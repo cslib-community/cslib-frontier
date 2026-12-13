@@ -11,8 +11,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.CorruptSender
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.HonestSender
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Sampling
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.StatisticalDistance.Product
 
 /-!
 # CRS-Hybrid 1-out-of-2 Oblivious Transfer: Fair-Coin (`sampleExp`) Protocol and Concrete DDH Bounds
@@ -78,6 +81,12 @@ no `IsPPT`, `UC.Realizes`, or `UC.Computational.EmulatesOn` statement is proved 
   `7 / 2 ^ κ` (`∅`), `3 / 2 ^ κ` (`{0}`), `6 / 2 ^ κ` (`{1}`), or `2 / 2 ^ κ` (`{0, 1}`).
 * `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_sampled_le_ideal`: unified 4-corruption concrete
   bound for `pvwOTProtocolIdeal` against `dummyAdversary` under any auxiliary-input sampler `draw`.
+* `Cslib.Crypto.Protocols.UC.pvwBothHonestMachineSampled`,
+  `Cslib.Crypto.Protocols.UC.pvwDDHDistinguisherSampled`,
+  `Cslib.Crypto.Protocols.UC.closeTo_eval_run_pvwBothHonestMachineSampled`,
+  `Cslib.Crypto.Protocols.UC.advantage_pvwOT_dummy_sampled_le`: fair-coin (`sampleExp`) both-honest
+  machine, sampled DDH distinguisher, statistical bridge, and unified 4-corruption advantage bound
+  for `pvwOTProtocol` and `pvwOTSim`.
 
 ## References
 
@@ -96,7 +105,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Probability
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Honest completeness and abort correctness -/
 
@@ -314,5 +323,509 @@ theorem advantage_pvwOT_dummy_sampled_le_ideal (F : DecodablePrimeOrderGroupFami
     rw [heq, Game.advantage_self]
   · simp only [h0, ↓reduceIte]
     exact advantage_pvwOT_honestSender_ideal F d h0 Z draw κ
+
+/-! ### Fair-coin (`sampleExp`) both-honest machine, sampled distinguisher, and unified bound -/
+
+/-- Fair-coin (`sampleExp`), clamped version of `pvwBothHonestMachine` for `C = ∅` with fixed `crs`
+and pre-fixed receiver key `pk₀` (#8377 / #5293). -/
+@[expose] noncomputable def pvwBothHonestMachineSampled (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (crs : CRSTriple) (κ : ℕ) (pk₀ : PVWRecvMsg) (dummy : Bool) :
+    Machine OracleSpec.empty PVWExecSpec where
+  State := PVWBothHonestState
+  init := pure {}
+  handle
+    | .inl (i, x), st =>
+      if i = 0 then
+        match x, st.senderMsgs with
+        | .send msgs, none => pure (none, { st with senderMsgs := some msgs })
+        | _, _ => pure (none, st)
+      else match x with
+        | .choose b =>
+          if st.recvBit.isNone then pure (none, { st with recvBit := some b })
+          else pure (none, st)
+        | .query => pure (st.recvOut, st)
+        | .send _ => pure (none, st)
+    | .inr (.inl _), st => pure (.inl none, st)
+    | .inr (.inr (.inl .readPK)), st =>
+      pure (.inr (.inl (.pk (if st.recvBit.isSome then
+        some (pvwClampRecvMsg (F.elemLenBound desc) pk₀) else none))), st)
+    | .inr (.inr (.inl (.deliverPK pk))), st =>
+      let B := F.elemLenBound desc
+      match st.senderMsgs, st.senderCT with
+      | some msgs, none =>
+        if st.recvBit.isSome && (pk == pvwClampRecvMsg B pk₀) then do
+          let payload : OTMessages Bool := if dummy then ⟨false, false⟩ else msgs
+          let ct ← ProbOracleComp.sample
+            (pvwSampleEncPairSampled F desc κ (clampCRS B crs) (pvwClampRecvMsg B pk₀) payload)
+          pure (.inr (.inl .ack), { st with senderCT := some (pvwClampSendMsg B ct) })
+        else pure (.inr (.inl .ack), st)
+      | _, _ => pure (.inr (.inl .ack), st)
+    | .inr (.inr (.inl .readCT)), st =>
+      pure (.inr (.inl (.ct (st.senderCT.map (pvwClampSendMsg (F.elemLenBound desc))))), st)
+    | .inr (.inr (.inl (.deliverCT ct))), st =>
+      match st.recvOut, st.senderMsgs, st.recvBit with
+      | none, some msgs, some b =>
+        if st.senderCT == some ct then
+          pure (.inr (.inl .ack), { st with recvOut := some (.delivered (msgs.select b)) })
+        else pure (.inr (.inl .ack), st)
+      | _, _, _ => pure (.inr (.inl .ack), st)
+    | .inr (.inr (.inl .abort)), st =>
+      match st.recvOut with
+      | none => pure (.inr (.inl .ack), { st with recvOut := some .aborted })
+      | some _ => pure (.inr (.inl .ack), st)
+    | .inr (.inr (.inr (.inl _))), st => pure (.inr (.inr (.inl none)), st)
+    | .inr (.inr (.inr (.inr ()))), st =>
+      pure (.inr (.inr (.inr (clampCRS (F.elemLenBound desc) crs))), st)
+
+/-- Fair-coin (`sampleExp`) explicit DDH distinguisher for the honest-sender reduction (`0 ∉ C`):
+embeds `(h, u, v)` as the CRS in `pvwFixedCRSMachineSampled` when `1 ∈ C` (`C = {1}`), or draws
+fresh `y ← F.sampleExp κ desc` for `crs = (h, y • g, y • h)` and embeds `(a, b)` as `pk₀` in
+`pvwBothHonestMachineSampled ... false` when `1 ∉ C` (`C = ∅`). -/
+@[expose] noncomputable def pvwDDHDistinguisherSampled (F : DecodablePrimeOrderGroupFamily)
+    (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) :
+    F.toPrimeOrderGroupFamily.DDHDistinguisher :=
+  if (1 : Fin 2) ∈ C then
+    fun κ desc h u v => do
+      let z ← draw κ
+      let crs : CRSTriple := { h := F.encode desc h, u := F.encode desc u, v := F.encode desc v }
+      (pvwFixedCRSMachineSampled F desc crs κ C).run (Z κ z)
+  else
+    fun κ desc h a b => do
+      let y ← F.toPrimeOrderGroupFamily.sampleExp κ desc
+      let z ← draw κ
+      let wg := F.encode desc (F.generator desc)
+      let wh := F.encode desc h
+      let crs : CRSTriple := { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
+      let pk₀ : PVWRecvMsg := { a := F.encode desc a, b := F.encode desc b }
+      (pvwBothHonestMachineSampled F.toPrimeOrderGroupFamily desc crs κ pk₀ false).run (Z κ z)
+
+private noncomputable def pvwBothHonestBudget (κ : ℕ) (st : PVWBothHonestState) : ℝ≥0∞ :=
+  (((if st.senderCT.isNone then (4 : ℝ≥0) else 0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞)
+
+private theorem closeTo_pvwBothHonest_deliverPK_sample {β : Type} (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (α y z : ZMod (F.order desc)) (A B : F.Carrier desc) (κ : ℕ)
+    (dummy : Bool) (pk : PVWRecvMsg) (st : PVWBothHonestState) (msgs : OTMessages Bool)
+    (hsm : st.senderMsgs = some msgs) (hct : st.senderCT = none)
+    {k₁ k₂ : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWBothHonestState → PMF β}
+    (hk : ∀ r s₁ s₂,
+      s₁ = s₂ ∧ (∀ ct, s₂.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct) →
+      CloseTo (k₁ (r, s₁)) (k₂ (r, s₂)) (pvwBothHonestBudget κ s₁)) :
+    let crs := crsOfExponents F desc α y z
+    let pk₀ : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
+    CloseTo
+      ((Machine.closeEval
+        (((pvwBothHonestMachineSampled F desc crs κ pk₀ dummy).handle
+          (.inr (.inr (.inl (.deliverPK pk))))).run st)).bind k₁)
+      ((Machine.closeEval
+        (((pvwBothHonestMachine F desc crs pk₀ dummy).handle
+          (.inr (.inr (.inl (.deliverPK pk))))).run st)).bind k₂)
+      (pvwBothHonestBudget κ st) := by
+  let crs := crsOfExponents F desc α y z
+  let pk₀ : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
+  have hcrs := clampCRS_crsOfExponents F desc α y z
+  have hpk := pvwClampRecvMsg_encode F desc A B
+  have hst0 : ∀ ct, st.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct :=
+    fun _ hc => by rw [hct] at hc; cases hc
+  by_cases hcond : (st.recvBit.isSome && (pk == pk₀)) = true
+  · have hcond' : st.recvBit.isSome = true ∧ pk = pk₀ := by
+      simpa only [Bool.and_eq_true, beq_iff_eq] using hcond
+    simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hsm, hct, hcrs, hpk,
+      hcond'.1, hcond'.2, pk₀, beq_self_eq_true, Bool.and_self, ↓reduceIte,
+      Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
+      pvwSampleEncPairSampled, pvwSampleEncPair, ProbComp.eval_bind, ProbComp.eval_pure,
+      bind_eval_pvwUnifExp, PMF.bind_bind, PMF.pure_bind]
+    let stWith : Option PVWSendMsg → PVWBothHonestState := fun ct =>
+      { senderMsgs := some msgs, senderCT := ct, recvBit := st.recvBit, recvOut := st.recvOut }
+    let ctOf : ZMod (F.order desc) → ZMod (F.order desc) → ZMod (F.order desc) →
+        ZMod (F.order desc) → PVWSendMsg := fun a₀ a₁ a₂ a₃ =>
+      pvwEncryptPair F desc crs pk₀ a₀.val a₁.val a₂.val a₃.val
+        (if dummy then ⟨false, false⟩ else msgs)
+    have hiid4 (μ : PMF (ZMod (F.order desc)))
+        (k : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWBothHonestState → PMF β) :
+        (Probability.PMF.iid μ 4).bind (fun v =>
+            k (.inr (.inl .ack), stWith (some (ctOf (v 0) (v 1) (v 2) (v 3))))) =
+          μ.bind fun a₀ => μ.bind fun a₁ => μ.bind fun a₂ => μ.bind fun a₃ =>
+            k (.inr (.inl .ack), stWith (some (ctOf a₀ a₁ a₂ a₃))) := by
+      simp only [Probability.PMF.iid, pmf_norm]; rfl
+    have hL : ((F.sampleExp κ desc).eval.bind fun s₀ => (F.sampleExp κ desc).eval.bind fun t₀ =>
+        (F.sampleExp κ desc).eval.bind fun s₁ => (F.sampleExp κ desc).eval.bind fun t₁ =>
+          k₁ (.inr (.inl .ack), stWith (some (pvwClampSendMsg (F.elemLenBound desc)
+            (pvwEncryptPair F desc crs pk₀ s₀ t₀ s₁ t₁
+              (if dummy then ⟨false, false⟩ else msgs)))))) =
+        ((Probability.PMF.iid ((F.sampleExp κ desc).eval.map
+            ((↑) : ℕ → ZMod (F.order desc))) 4).bind fun v =>
+          k₁ (.inr (.inl .ack), stWith (some (ctOf (v 0) (v 1) (v 2) (v 3))))) := by
+      rw [hiid4 _ k₁]
+      simp only [PMF.bind_map, Function.comp_def, ctOf, crs, pk₀, stWith]
+      refine congrArg _ (funext fun s₀ => congrArg _ (funext fun t₀ =>
+        congrArg _ (funext fun s₁ => congrArg _ (funext fun t₁ => ?_))))
+      rw [pvwClampSendMsg_encryptPair_encode]
+      simp only [pvwEncryptPair, pvwEncryptBranch, pvwBranchPK, crsOfExponents, Bool.false_eq_true,
+        ↓reduceIte, F.wordSub_encode, F.smul_encode, ZMod.natCast_zmod_val]
+    rw [hL, ← hiid4 (PMF.uniformOfFintype (ZMod (F.order desc))) k₂]
+    refine (((F.closeTo_uniform_sampleExp κ desc).symm.iid 4).bind (δ := (0 : ℝ≥0∞))
+      fun v _ => (hk (.inr (.inl .ack)) _ _ ⟨rfl, fun c hc => by
+        cases hc
+        exact pvwClampSendMsg_encryptPair_encode F desc α y z A B _ _ _ _ _⟩).mono
+        (by simp only [pvwBothHonestBudget, stWith, Option.isNone_some, Bool.false_eq_true,
+          ↓reduceIte, zero_div, ENNReal.coe_zero, le_rfl])).mono ?_
+    simp only [pvwBothHonestBudget, hct, Option.isNone_none, ↓reduceIte, add_zero,
+      ← ENNReal.coe_natCast, ← ENNReal.coe_mul]
+    exact ENNReal.coe_le_coe.mpr (le_of_eq (by rw [Nat.cast_ofNat, mul_one_div]))
+  · have hcondF : (st.recvBit.isSome && (pk == pk₀)) = false := Bool.eq_false_iff.mpr hcond
+    simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hsm, hct, hpk, pk₀,
+      hcondF, Bool.false_eq_true, ↓reduceIte, Machine.closeEval_pure, PMF.pure_bind]
+    exact hk _ st st ⟨rfl, hst0⟩
+
+private theorem closeTo_pvwBothHonest_deliverPK {β : Type} (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (α y z : ZMod (F.order desc)) (A B : F.Carrier desc) (κ : ℕ)
+    (dummy : Bool) (pk : PVWRecvMsg) (st : PVWBothHonestState)
+    (hst : ∀ ct, st.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct)
+    {k₁ k₂ : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWBothHonestState → PMF β}
+    (hk : ∀ r s₁ s₂,
+      s₁ = s₂ ∧ (∀ ct, s₂.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct) →
+      CloseTo (k₁ (r, s₁)) (k₂ (r, s₂)) (pvwBothHonestBudget κ s₁)) :
+    let crs := crsOfExponents F desc α y z
+    let pk₀ : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
+    CloseTo
+      ((Machine.closeEval
+        (((pvwBothHonestMachineSampled F desc crs κ pk₀ dummy).handle
+          (.inr (.inr (.inl (.deliverPK pk))))).run st)).bind k₁)
+      ((Machine.closeEval
+        (((pvwBothHonestMachine F desc crs pk₀ dummy).handle
+          (.inr (.inr (.inl (.deliverPK pk))))).run st)).bind k₂)
+      (pvwBothHonestBudget κ st) := by
+  rcases hsm : st.senderMsgs with _ | msgs <;> rcases hct : st.senderCT with _ | ct
+  · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hsm,
+      Machine.closeEval_pure, PMF.pure_bind]
+    exact hk _ st st ⟨rfl, hst⟩
+  · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hsm,
+      Machine.closeEval_pure, PMF.pure_bind]
+    exact hk _ st st ⟨rfl, hst⟩
+  · exact closeTo_pvwBothHonest_deliverPK_sample F desc α y z A B κ dummy pk st msgs hsm hct hk
+  · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hsm, hct,
+      Machine.closeEval_pure, PMF.pure_bind]
+    exact hk _ st st ⟨rfl, hst⟩
+
+private theorem closeTo_pvwBothHonest_inl {β : Type} (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (crs : CRSTriple) (κ : ℕ) (pk₀ : PVWRecvMsg) (dummy : Bool) (i : Fin 2)
+    (x : OTInput Bool) (st : PVWBothHonestState)
+    (hst : ∀ ct, st.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct)
+    {k₁ k₂ : Option (OTOutput Bool) × PVWBothHonestState → PMF β}
+    (hk : ∀ r s₁ s₂,
+      s₁ = s₂ ∧ (∀ ct, s₂.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct) →
+      CloseTo (k₁ (r, s₁)) (k₂ (r, s₂)) (pvwBothHonestBudget κ s₁)) :
+    CloseTo
+      ((Machine.closeEval
+        (((pvwBothHonestMachineSampled F desc crs κ pk₀ dummy).handle (.inl (i, x))).run
+          st)).bind k₁)
+      ((Machine.closeEval
+        (((pvwBothHonestMachine F desc crs pk₀ dummy).handle (.inl (i, x))).run st)).bind k₂)
+      (pvwBothHonestBudget κ st) := by
+  by_cases hi : i = 0
+  · subst hi
+    simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, ↓reduceIte]
+    cases x <;> cases st.senderMsgs <;> simp only [Machine.closeEval_pure, PMF.pure_bind] <;>
+      exact hk _ _ _ ⟨rfl, fun c hc => hst c hc⟩
+  · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hi, ↓reduceIte]
+    cases x
+    · simp only [Machine.closeEval_pure, PMF.pure_bind]; exact hk _ _ _ ⟨rfl, hst⟩
+    · by_cases hrb : st.recvBit.isNone <;>
+        simp only [hrb, Bool.false_eq_true, ↓reduceIte, Machine.closeEval_pure,
+          PMF.pure_bind] <;> exact hk _ _ _ ⟨rfl, hst⟩
+    · simp only [Machine.closeEval_pure, PMF.pure_bind]; exact hk _ _ _ ⟨rfl, hst⟩
+
+/-- On canonical CRS and public key encodings, `pvwBothHonestMachineSampled` and
+`pvwBothHonestMachine` are within statistical distance `4 / 2 ^ κ` for any client program type `β`
+(#8377 / #5293). -/
+theorem closeTo_eval_run_pvwBothHonestMachineSampled {β : Type} (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (α y z : ZMod (F.order desc)) (A B : F.Carrier desc) (κ : ℕ)
+    (dummy : Bool) (prog : ProbOracleComp PVWExecSpec β) :
+    let crs := crsOfExponents F desc α y z
+    let pk₀ : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
+    CloseTo ((pvwBothHonestMachineSampled F desc crs κ pk₀ dummy).run prog).eval
+      ((pvwBothHonestMachine F desc crs pk₀ dummy).run prog).eval
+      (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only
+  let crs := crsOfExponents F desc α y z
+  let pk₀ : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
+  have h4 : (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) = pvwBothHonestBudget κ {} := by
+    simp [pvwBothHonestBudget]
+  rw [h4]
+  refine Machine.closeTo_eval_run (pvwBothHonestMachineSampled F desc crs κ pk₀ dummy)
+    (pvwBothHonestMachine F desc crs pk₀ dummy)
+    (fun s₁ s₂ => s₁ = s₂ ∧
+      ∀ ct, s₂.senderCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct)
+    (pvwBothHonestBudget κ) (pvwBothHonestBudget κ {}) prog ?_ ?_
+  · intro k₁ k₂ hk
+    dsimp only [pvwBothHonestMachineSampled, pvwBothHonestMachine] at k₁ k₂ hk ⊢
+    simp only [ProbComp.eval_pure, PMF.pure_bind]
+    exact hk {} {} ⟨rfl, fun _ h => by cases h⟩
+  · intro q s₁ st k₁ k₂ ⟨hEq, hst⟩ hk
+    dsimp only [pvwBothHonestMachineSampled, pvwBothHonestMachine] at s₁ st k₁ k₂ hEq hst hk
+    subst s₁
+    rcases q with ⟨i, x⟩ | ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩
+    · exact closeTo_pvwBothHonest_inl F desc crs κ pk₀ dummy i x st hst hk
+    · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run,
+        Machine.closeEval_pure, PMF.pure_bind]
+      exact hk _ st st ⟨rfl, hst⟩
+    · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, pk₀,
+        pvwClampRecvMsg_encode, Machine.closeEval_pure, PMF.pure_bind]
+      exact hk _ st st ⟨rfl, hst⟩
+    · exact closeTo_pvwBothHonest_deliverPK F desc α y z A B κ dummy pk st hst hk
+    · have hmap : st.senderCT.map (pvwClampSendMsg (F.elemLenBound desc)) = st.senderCT := by
+        cases hct : st.senderCT with
+        | none => rfl
+        | some c => exact congrArg some (hst c hct)
+      simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, hmap,
+        Machine.closeEval_pure, PMF.pure_bind]
+      exact hk _ st st ⟨rfl, hst⟩
+    · obtain ⟨sm, sct, rb, ro⟩ := st
+      cases ro <;> cases sm <;> cases rb <;>
+        simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run,
+          Machine.closeEval_pure, PMF.pure_bind]
+      all_goals try (split_ifs <;> simp only [Machine.closeEval_pure, PMF.pure_bind])
+      all_goals exact hk _ _ _ ⟨rfl, hst⟩
+    · obtain ⟨sm, sct, rb, ro⟩ := st
+      cases ro <;>
+        simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run,
+          Machine.closeEval_pure, PMF.pure_bind] <;>
+        exact hk _ _ _ ⟨rfl, hst⟩
+    · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run,
+        Machine.closeEval_pure, PMF.pure_bind]
+      exact hk _ st st ⟨rfl, hst⟩
+    · simp only [pvwBothHonestMachineSampled, pvwBothHonestMachine, StateT.run, crs,
+        clampCRS_crsOfExponents, Machine.closeEval_pure, PMF.pure_bind]
+      exact hk _ st st ⟨rfl, hst⟩
+
+private theorem pvwUnifExp_bind_zmod_uc {α : Type} (q : ℕ) [NeZero q] (f : ℕ → PMF α) :
+    (pvwUnifExp q).eval.bind f =
+      (PMF.uniformOfFintype (ZMod q)).bind fun y => f y.val := by
+  rw [bind_eval_pvwUnifExp]
+
+private theorem closeTo_pvwDDHDistinguisherSampled_pt (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) (α b c : ZMod (F.order (d κ))) :
+    let g := F.generator (d κ)
+    CloseTo
+      (pvwDDHDistinguisherSampled F C Z draw κ (d κ) (α • g) (b • g) (c • g)).eval
+      (pvwDDHDistinguisher F C Z draw κ (d κ) (α • g) (b • g) (c • g)).eval
+      (((if (1 : Fin 2) ∈ C then (4 : ℝ≥0) else 5) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · simp only [pvwDDHDistinguisherSampled, pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind]
+    refine (CloseTo.bind_right (draw κ).eval fun z _ =>
+      closeTo_eval_run_pvwFixedCRSMachineSampled F (d κ) α b c κ C (Z κ z)).mono ?_
+    simp [h0, h1]
+  · let Fp := F.toPrimeOrderGroupFamily
+    have hL : (pvwDDHDistinguisherSampled F C Z draw κ (d κ) (α • F.generator (d κ))
+          (b • F.generator (d κ)) (c • F.generator (d κ))).eval =
+        ((Fp.sampleExp κ (d κ)).eval.map (Nat.cast : ℕ → ZMod (F.order (d κ)))).bind fun y =>
+          (draw κ).eval.bind fun z =>
+            ((pvwBothHonestMachineSampled Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y)) κ
+              { a := F.encode (d κ) (b • F.generator (d κ)),
+                b := F.encode (d κ) (c • F.generator (d κ)) } false).run (Z κ z)).eval := by
+      simp only [pvwDDHDistinguisherSampled, h1, ↓reduceIte, ProbComp.eval_bind, PMF.bind_map,
+        Function.comp_def, F.smul_encode, smul_smul, crsOfExponents, Fp]
+      refine congrArg _ (funext fun y => ?_)
+      rw [mul_comm (y : ZMod (F.order (d κ))) α]
+    have hR : (pvwDDHDistinguisher F C Z draw κ (d κ) (α • F.generator (d κ))
+          (b • F.generator (d κ)) (c • F.generator (d κ))).eval =
+        (PMF.uniformOfFintype (ZMod (F.order (d κ)))).bind fun y =>
+          (draw κ).eval.bind fun z =>
+            ((pvwBothHonestMachine Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y))
+              { a := F.encode (d κ) (b • F.generator (d κ)),
+                b := F.encode (d κ) (c • F.generator (d κ)) } false).run (Z κ z)).eval := by
+      simp only [pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, pvwUnifExp_bind_zmod_uc,
+        F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents, Fp]
+      refine congrArg _ (funext fun y => ?_)
+      rw [mul_comm y α]
+    rw [hL, hR]
+    simp only [h1, ↓reduceIte]
+    have h5 : (((5 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+        (1 / 2 ^ κ : ℝ≥0) + (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+      rw [← ENNReal.coe_add, ← add_div]; congr 1; norm_num
+    rw [h5]
+    exact (Fp.closeTo_uniform_sampleExp κ (d κ)).symm.bind fun y _ =>
+      CloseTo.bind_right (draw κ).eval fun z _ =>
+        closeTo_eval_run_pvwBothHonestMachineSampled Fp (d κ) α y (α * y)
+          (b • F.generator (d κ)) (c • F.generator (d κ)) κ false (Z κ z)
+
+private theorem closeTo_ddhReal_pvwDDHDistinguisherSampled (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    CloseTo
+      (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisherSampled F C Z draw) κ)
+      (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisher F C Z draw) κ)
+      (((if (1 : Fin 2) ∈ C then (4 : ℝ≥0) else 5) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment]
+  exact CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun b _ =>
+    closeTo_pvwDDHDistinguisherSampled_pt F d h0 Z draw κ α b (α * b)
+
+private theorem closeTo_ddhRandom_pvwDDHDistinguisherSampled (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    CloseTo
+      (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisherSampled F C Z draw) κ)
+      (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisher F C Z draw) κ)
+      (((if (1 : Fin 2) ∈ C then (4 : ℝ≥0) else 5) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment]
+  exact CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun b _ =>
+    CloseTo.bind_right _ fun c _ =>
+      closeTo_pvwDDHDistinguisherSampled_pt F d h0 Z draw κ α b c
+
+private theorem ddh_adv_pvwDDHDistinguisher_le_sampled (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+      (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisher F C Z draw) κ)
+      (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisher F C Z draw) κ) ≤
+    Game.advantage
+      (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisherSampled F C Z draw) κ)
+      (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+        (pvwDDHDistinguisherSampled F C Z draw) κ) +
+    (if (1 : Fin 2) ∈ C then (8 : ℝ≥0) else 10) / 2 ^ κ := by
+  have hreal := Game.closeTo_iff_advantage_le.mp
+    (closeTo_ddhReal_pvwDDHDistinguisherSampled F d h0 Z draw κ).symm
+  have hrand := Game.closeTo_iff_advantage_le.mp
+    (closeTo_ddhRandom_pvwDDHDistinguisherSampled F d h0 Z draw κ)
+  refine ((Game.advantage_triangle _ _ _).trans (add_le_add hreal
+    ((Game.advantage_triangle _ _ _).trans (add_le_add le_rfl hrand)))).trans_eq ?_
+  rw [add_left_comm]
+  congr 1
+  by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, ← add_div] <;> norm_num
+
+private theorem advantage_pvwOT_corruptSender_only_sampled_le (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)
+    (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) ≤
+      (6 : ℝ≥0) / 2 ^ κ := by
+  have hp : Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) C Z κ z).eval) ≤
+      (3 : ℝ≥0) / 2 ^ κ :=
+    Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
+      (advantage_pvwOTProtocol_ideal_le F d C Z κ z).trans_eq (by simp [h0, h1]; norm_num)
+  have hid := advantage_pvwOT_dummy_sampled_le_ideal F d C Z draw κ
+  simp only [h0, ↓reduceIte] at hid
+  have hs : Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) ≤
+      (3 : ℝ≥0) / 2 ^ κ :=
+    Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
+      (Game.closeTo_iff_advantage_le.mp
+        (closeTo_eval_exec_pvwOTSim_ideal F d C Z κ z).symm).trans_eq (by simp [h0, h1]; norm_num)
+  refine ((Game.advantage_triangle _ _ _).trans
+    (add_le_add hp ((Game.advantage_triangle _ _ _).trans (add_le_add hid hs)))).trans_eq ?_
+  rw [zero_add, ← add_div]; norm_num
+
+private theorem advantage_pvwOT_honestSender_sampled_le (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) ≤
+      Game.advantage
+        (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+          (pvwDDHDistinguisherSampled F C Z draw) κ)
+        (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+          (pvwDDHDistinguisherSampled F C Z draw) κ) +
+      (F.order (d κ) : ℝ≥0)⁻¹ +
+      (25 : ℝ≥0) / 2 ^ κ := by
+  have hp : Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) C Z κ z).eval) ≤
+      (if (1 : Fin 2) ∈ C then (6 : ℝ≥0) else 7) / 2 ^ κ :=
+    Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
+      (advantage_pvwOTProtocol_ideal_le F d C Z κ z).trans_eq (by
+        by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h0, h1] <;> norm_num)
+  have hs : Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) ≤
+      (if (1 : Fin 2) ∈ C then (7 : ℝ≥0) else 8) / 2 ^ κ :=
+    Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
+      (Game.closeTo_iff_advantage_le.mp
+        (closeTo_eval_exec_pvwOTSim_ideal F d C Z κ z).symm).trans_eq (by
+          by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h0, h1] <;> norm_num)
+  have hid := advantage_pvwOT_dummy_sampled_le_ideal F d C Z draw κ
+  simp only [h0, ↓reduceIte] at hid
+  have hddh := ddh_adv_pvwDDHDistinguisher_le_sampled F d h0 Z draw κ
+  have hslack : (if (1 : Fin 2) ∈ C then (6 : ℝ≥0) else 7) / 2 ^ κ +
+      ((if (1 : Fin 2) ∈ C then (8 : ℝ≥0) else 10) / 2 ^ κ +
+        (if (1 : Fin 2) ∈ C then (7 : ℝ≥0) else 8) / 2 ^ κ) ≤ (25 : ℝ≥0) / 2 ^ κ := by
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, ← add_div]
+    · exact div_le_div_of_nonneg_right (by norm_num) (by positivity)
+    · norm_num
+  refine ((Game.advantage_triangle _ _ _).trans
+    (add_le_add hp ((Game.advantage_triangle _ _ _).trans
+      (add_le_add (hid.trans (add_le_add hddh le_rfl)) hs)))).trans ?_
+  calc _ = Game.advantage
+        (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+          (pvwDDHDistinguisherSampled F C Z draw) κ)
+        (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+          (pvwDDHDistinguisherSampled F C Z draw) κ) +
+      (F.order (d κ) : ℝ≥0)⁻¹ +
+      ((if (1 : Fin 2) ∈ C then (6 : ℝ≥0) else 7) / 2 ^ κ +
+        ((if (1 : Fin 2) ∈ C then (8 : ℝ≥0) else 10) / 2 ^ κ +
+          (if (1 : Fin 2) ∈ C then (7 : ℝ≥0) else 8) / 2 ^ κ)) := by ring
+    _ ≤ _ := add_le_add le_rfl hslack
+
+/-- Unified four-corruption concrete distinguishing advantage bound for the fair-coin (`sampleExp`)
+sanitized protocol `pvwOTProtocol` against `fot Bool` with simulator `pvwOTSim` for the dummy
+adversary under any auxiliary-input sampler `draw` (#8377 / #5293). The bound is `0` on
+`C = {0, 1}`, `6 / 2 ^ κ` on `C = {0}`, and `ddhAdv(pvwDDHDistinguisherSampled) + q⁻¹ + 25 / 2 ^ κ`
+whenever `0 ∉ C` (`21 / 2 ^ κ ≤ 25 / 2 ^ κ` on `C = {1}`, `25 / 2 ^ κ` on `C = ∅`). -/
+theorem advantage_pvwOT_dummy_sampled_le (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (C : Finset (Fin 2)) (Z : PVWEnvironment)
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+      ((draw κ).eval.bind fun z =>
+        (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval)
+      ((draw κ).eval.bind fun z =>
+        (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) ≤
+      if (0 : Fin 2) ∈ C then
+        if (1 : Fin 2) ∈ C then 0 else (6 : ℝ≥0) / 2 ^ κ
+      else
+        Game.advantage
+          (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
+            (pvwDDHDistinguisherSampled F C Z draw) κ)
+          (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
+            (pvwDDHDistinguisherSampled F C Z draw) κ) +
+        (F.order (d κ) : ℝ≥0)⁻¹ +
+        (25 : ℝ≥0) / 2 ^ κ := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · by_cases h1 : (1 : Fin 2) ∈ C
+    · simp only [h0, h1, ↓reduceIte]
+      have heq : ((draw κ).eval.bind fun z =>
+            (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval) =
+          ((draw κ).eval.bind fun z =>
+            (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval) :=
+        congrArg _ (funext fun z => eval_exec_pvwOT_corruptBoth F d h0 h1 Z κ z)
+      rw [heq, Game.advantage_self]
+    · simp only [h0, h1, ↓reduceIte]
+      exact advantage_pvwOT_corruptSender_only_sampled_le F d h0 h1 Z draw κ
+  · simp only [h0, ↓reduceIte]
+    exact advantage_pvwOT_honestSender_sampled_le F d h0 Z draw κ
 
 end Cslib.Crypto.Protocols.UC

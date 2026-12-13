@@ -716,4 +716,1536 @@ theorem advantage_pvwOTProtocol_ideal_le (F : DecodablePrimeOrderGroupFamily) (d
   exact Game.closeTo_iff_advantage_le.mp
     (closeTo_eval_exec_pvwOTProtocol_ideal F d κ C (Z κ z))
 
+/-! ### Simulator sampling closeness and exact corrupt-both identity -/
+
+private noncomputable def pvwSimFromInit (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState) :
+    Machine OracleSpec.empty PVWExecSpec where
+  State := PVWSimState × OTState Bool
+  init := pure (s₀, {})
+  handle := (execMachine (fot Bool).toProtocol (pvwOTSim F d) κ C).handle
+
+private theorem eval_exec_pvwSim_eq_bind_init {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (prog : ProbOracleComp PVWExecSpec α) :
+    ((execMachine (fot Bool).toProtocol (pvwOTSim F d) κ C).run prog).eval =
+      (pvwOTSimAt F (d κ) κ C).init.eval.bind fun s₀ =>
+        ((pvwSimFromInit F d κ C s₀).run prog).eval := by
+  have hinit : (execMachine (fot Bool).toProtocol (pvwOTSim F d) κ C).init.eval =
+      (pvwOTSimAt F (d κ) κ C).init.eval.map (·, ({} : OTState Bool)) := by
+    dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      IdealFunctionality.toProtocol, fot, pvwOTSim]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    rfl
+  change (Machine.closeEval ((execMachine (fot Bool).toProtocol (pvwOTSim F d) κ C).link prog)) =
+    (pvwOTSimAt F (d κ) κ C).init.eval.bind fun s₀ =>
+      Machine.closeEval (Prod.fst <$> (execMachine (fot Bool).toProtocol (pvwOTSim F d) κ C).runFrom
+        prog (s₀, {}))
+  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample]
+  erw [hinit, PMF.bind_map]
+  rfl
+
+private structure PVWSimCanonInv (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (st : PVWSimState) : Prop where
+  hcrs : ∃ α y z : ZMod (F.order desc),
+    st.crs = crsOfExponents F.toPrimeOrderGroupFamily desc α y z
+  hcrsH : st.crs.h = F.encode desc ((st.alpha : ZMod (F.order desc)) • F.generator desc)
+  halpha : st.alpha < F.order desc
+  hy : st.y < F.order desc
+  hpk : ∀ sp, st.simPK = some sp →
+    (∃ ga gb : F.Carrier desc, sp.pk = { a := F.encode desc ga, b := F.encode desc gb }) ∧
+      sp.trap < F.order desc
+  hct : ∀ ct, st.simCT = some ct →
+    pvwClampSendMsg (F.toPrimeOrderGroupFamily.elemLenBound desc) ct = ct
+
+private theorem PVWSimCanonInv.sanitize {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+    {st : PVWSimState} (hst : PVWSimCanonInv F desc st) :
+    sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) st = st := by
+  let Fp := F.toPrimeOrderGroupFamily
+  let B := Fp.elemLenBound desc
+  obtain ⟨α, y, z, hcrs⟩ := hst.hcrs
+  have hcrsC : clampCRS B st.crs = st.crs := by
+    rw [hcrs]; exact clampCRS_crsOfExponents Fp desc α y z
+  have hpkC : st.simPK.map (fun sp =>
+      { pk := pvwClampRecvMsg B sp.pk, trap := sp.trap % F.order desc }) = st.simPK := by
+    cases hp : st.simPK with
+    | none => rfl
+    | some sp =>
+      obtain ⟨⟨ga, gb, hpkEq⟩, htr⟩ := hst.hpk sp hp
+      have hpc : pvwClampRecvMsg B sp.pk = sp.pk := by
+        rw [hpkEq]; exact pvwClampRecvMsg_encode Fp desc ga gb
+      simp only [Option.map_some, hpc, Nat.mod_eq_of_lt htr]
+  have hctC : st.simCT.map (pvwClampSendMsg B) = st.simCT := by
+    cases hc : st.simCT with
+    | none => rfl
+    | some ct =>
+      have hctEq := hst.hct ct hc
+      dsimp only [B] at *; rw [Option.map_some, hctEq]
+  cases st; simp only [sanitizePVWSimState, B] at hcrsC hpkC hctC ⊢
+  rw [hcrsC, Nat.mod_eq_of_lt hst.halpha, Nat.mod_eq_of_lt hst.hy, hpkC, hctC]
+
+private theorem eval_pvwOT_corruptBoth_net_step (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
+    (s₀ : PVWSimState)
+    (hsanS : sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+      (F.order (d κ)) s₀ = s₀)
+    (hsanP : sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+      (F.order (d κ)) ({} : PVWState) = {})
+    (hliftPure : ∀ r : RoutedNetR (OTOutput Bool) PVWFullNetR,
+      Machine.closeEval
+        ((fun x : (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState) × OTState Bool =>
+            (x.1.1, (x.1.2, x.2))) <$>
+          (corruptRouter C ((fot Bool).toProtocol κ C)).runFrom (liftNet (pure (r, s₀))) {}) =
+        PMF.pure (r, (s₀, {})))
+    (nq : PVWNetQ) :
+    ∃ r,
+      Machine.closeEval (((pvwFixedCRSMachineSampled F (d κ) s₀.crs κ C).handle
+        (.inr (.inr (.inl nq)))).run {}) = PMF.pure (r, {}) ∧
+      Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle
+        (.inr (.inr (.inl nq)))).run (s₀, {})) = PMF.pure (r, (s₀, {})) := by
+  cases nq with
+  | readPK =>
+    refine ⟨Sum.inr (Sum.inl (.pk none)), ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, pvwStep, hsanP, h1, ↓reduceIte, StateT.run,
+        Prod.map_apply, id_eq, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, h1, ↓reduceIte, StateT.run, Pure.pure]
+      exact hliftPure _
+  | deliverPK _ =>
+    refine ⟨Sum.inr (Sum.inl .ack), ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, pvwStep, hsanP, h0, ↓reduceIte, StateT.run,
+        Prod.map_apply, id_eq, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, h0, ↓reduceIte, StateT.run, Pure.pure]
+      exact hliftPure _
+  | readCT =>
+    refine ⟨Sum.inr (Sum.inl (.ct none)), ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, pvwStep, hsanP, h0, ↓reduceIte, StateT.run,
+        Prod.map_apply, id_eq, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, h0, ↓reduceIte, StateT.run, Pure.pure]
+      exact hliftPure _
+  | deliverCT _ | abort =>
+    refine ⟨Sum.inr (Sum.inl .ack), ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, pvwStep, hsanP, h1, ↓reduceIte, StateT.run,
+        Prod.map_apply, id_eq, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, Pure.pure]
+      exact hliftPure _
+
+private theorem eval_pvwOT_corruptBoth_step (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
+    (s₀ : PVWSimState)
+    (hclampC : clampCRS (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) s₀.crs = s₀.crs)
+    (hsanS : sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+      (F.order (d κ)) s₀ = s₀)
+    (hsanP : sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+      (F.order (d κ)) ({} : PVWState) = {})
+    (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) :
+    ∃ r,
+      Machine.closeEval (((pvwFixedCRSMachineSampled F (d κ) s₀.crs κ C).handle q).run {}) =
+        PMF.pure (r, {}) ∧
+      Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle q).run (s₀, {})) =
+        PMF.pure (r, (s₀, {})) := by
+  have hliftPure : ∀ r : RoutedNetR (OTOutput Bool) PVWFullNetR,
+      Machine.closeEval
+        ((fun x : (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState) × OTState Bool =>
+            (x.1.1, (x.1.2, x.2))) <$>
+          (corruptRouter C ((fot Bool).toProtocol κ C)).runFrom (liftNet (pure (r, s₀))) {}) =
+        PMF.pure (r, (s₀, {})) := fun r => by
+    erw [Machine.closeEval_map, closeEval_runFrom_liftNet, ProbOracleComp.runWith_pure,
+      PMF.pure_map]
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | nq | ⟨i, ⟨⟩⟩ | ⟨⟩
+  · have hi : i ∈ C := by fin_cases i <;> assumption
+    refine ⟨none, ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, pvwStep, hi, ↓reduceIte, hsanP, StateT.run,
+        Prod.map_apply, id_eq, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]
+    · erw [execMachine_handle_inl_of_mem _ _ _ _ hi]
+      simp only [StateT.run]; exact Machine.closeEval_pure _
+  · refine ⟨Sum.inl none, ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, StateT.run, hsanP, Machine.closeEval_pure]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, StateT.run, Pure.pure]; exact hliftPure _
+  · exact eval_pvwOT_corruptBoth_net_step F d κ h0 h1 s₀ hsanS hsanP hliftPure nq
+  · have hi : i ∈ C := by fin_cases i <;> assumption
+    refine ⟨Sum.inr (Sum.inr (Sum.inl (some s₀.crs))), ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, hsanP, hclampC, hi, ↓reduceIte, StateT.run,
+        Machine.closeEval_pure]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, hi, ↓reduceIte, StateT.run, Pure.pure]
+      exact hliftPure _
+  · refine ⟨Sum.inr (Sum.inr (Sum.inr s₀.crs)), ?_, ?_⟩
+    · simp only [pvwFixedCRSMachineSampled, hsanP, hclampC, StateT.run, Machine.closeEval_pure]
+    · erw [execMachine_handle_inr]
+      simp only [pvwOTSim, pvwOTSimAt, hsanS, StateT.run, Pure.pure]; exact hliftPure _
+
+private theorem eval_pvwOTProtocol_corruptBoth_crs {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C) (s₀ : PVWSimState)
+    (hcrs : ∃ a y z : ZMod (F.order (d κ)),
+      s₀.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) a y z)
+    (halpha : s₀.alpha < F.order (d κ)) (hy : s₀.y < F.order (d κ))
+    (hs₀ : s₀.simPK = none ∧ s₀.simCT = none ∧ s₀.recDone = false)
+    (prog : ProbOracleComp PVWExecSpec α) :
+    ((pvwFixedCRSMachineSampled F (d κ) s₀.crs κ C).run prog).eval =
+      ((pvwSimFromInit F d κ C s₀).run prog).eval := by
+  obtain ⟨a, y, z, hcrsEq⟩ := hcrs
+  have hclampC : clampCRS (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) s₀.crs = s₀.crs := by
+    rw [hcrsEq]; exact clampCRS_crsOfExponents F.toPrimeOrderGroupFamily (d κ) a y z
+  have hsanS : sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+      (F.order (d κ)) s₀ = s₀ := by
+    cases s₀; dsimp only at hs₀
+    simp only [sanitizePVWSimState, hclampC, Nat.mod_eq_of_lt halpha, Nat.mod_eq_of_lt hy,
+      hs₀.1, hs₀.2.1, Option.map_none]
+  have hsanP : sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+      (F.order (d κ)) ({} : PVWState) = {} := rfl
+  let M₁ := pvwFixedCRSMachineSampled F (d κ) s₀.crs κ C
+  let M₂ := pvwSimFromInit F d κ C s₀
+  refine Machine.eval_run_eq_of_kernel M₁ M₂ (fun st => st = (s₀, {})) (fun _ => PMF.pure {})
+    ?_ ?_
+    (by
+      dsimp only [M₁, M₂, pvwSimFromInit, pvwFixedCRSMachineSampled]
+      rw [ProbComp.eval_pure, ProbComp.eval_pure, PMF.pure_bind])
+    (fun _ hst => by
+      dsimp only [M₂, pvwSimFromInit] at hst
+      simp only [ProbComp.eval_pure, PMF.support_pure] at hst; exact hst)
+    prog
+  · intro q s₂ hEq
+    subst hEq
+    obtain ⟨r, h₁, h₂⟩ :=
+      eval_pvwOT_corruptBoth_step F d κ h0 h1 s₀ hclampC hsanS hsanP q
+    erw [PMF.pure_bind, h₁, h₂, PMF.pure_bind, PMF.pure_map]
+  · intro q s₂ hEq y hy
+    subst hEq
+    obtain ⟨r', _, h₂⟩ :=
+      eval_pvwOT_corruptBoth_step F d κ h0 h1 s₀ hclampC hsanS hsanP q
+    erw [h₂, PMF.mem_support_pure_iff] at hy
+    cases hy; rfl
+
+/-- When both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`), running `pvwOTProtocol` with `dummyAdversary`
+is identically distributed to running `fot Bool` with `pvwOTSim`. -/
+theorem eval_exec_pvwOT_corruptBoth (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
+    (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
+    (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval =
+      (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval := by
+  have hnot' : (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = false := by
+    rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, not_not]; exact Or.inl h0
+  rw [exec_dummyAdversary, eval_exec_pvwOTProtocol_eq_fixedCRS, exec, eval_exec_pvwSim_eq_bind_init]
+  dsimp only [pvwOTSimAt]
+  simp only [hnot', Bool.false_eq_true, ↓reduceIte, pvwCRS, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun y => ?_))
+  let q := F.order (d κ)
+  have hltα : α % q < q := Nat.mod_lt α (F.prime_order (d κ)).pos
+  have hlty : y % q < q := Nat.mod_lt y (F.prime_order (d κ)).pos
+  let s₀ : PVWSimState :=
+    { crs := ⟨F.smul (d κ, α % q, F.encode (d κ) (F.generator (d κ))),
+        F.smul (d κ, y % q, F.encode (d κ) (F.generator (d κ))),
+        F.smul (d κ, y % q, F.smul (d κ, α % q, F.encode (d κ) (F.generator (d κ))))⟩,
+      alpha := α % q, y := y % q }
+  have hsEq : s₀.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ)
+      (α : ZMod q) (y : ZMod q) ((α : ZMod q) * (y : ZMod q)) := by
+    dsimp only [s₀, crsOfExponents, q]
+    simp only [← ZMod.val_natCast, F.toPrimeOrderGroupFamily.smul_encode,
+      ZMod.natCast_zmod_val, smul_smul, mul_comm]
+  have hcrsEq :
+      (⟨F.smul (d κ, α, F.encode (d κ) (F.generator (d κ))),
+        F.smul (d κ, y, F.encode (d κ) (F.generator (d κ))),
+        F.smul (d κ, y, F.smul (d κ, α,
+          F.encode (d κ) (F.generator (d κ))))⟩ : CRSTriple) = s₀.crs := by
+    rw [hsEq]
+    simp only [crsOfExponents, F.toPrimeOrderGroupFamily.smul_encode, smul_smul, mul_comm]
+  rw [hcrsEq]
+  exact eval_pvwOTProtocol_corruptBoth_crs F d κ h0 h1 s₀
+    ⟨(α : ZMod q), (y : ZMod q), (α : ZMod q) * (y : ZMod q), hsEq⟩
+    hltα hlty ⟨rfl, rfl, rfl⟩ (Z κ z)
+
+private noncomputable def pvwSimBudget (C : Finset (Fin 2)) (κ : ℕ) (stS : PVWSimState) :
+    ℝ≥0∞ :=
+  ((((if (1 : Fin 2) ∈ C then (0 : ℝ≥0)
+      else if stS.simPK.isSome then 0
+      else if (0 : Fin 2) ∈ C then 1 else 2) +
+    (if (0 : Fin 2) ∈ C then (0 : ℝ≥0)
+      else if stS.simCT.isSome then 0 else 4)) / 2 ^ κ : ℝ≥0) : ℝ≥0∞)
+
+private theorem pvwSimBudget_mono_recDone {C : Finset (Fin 2)} {κ : ℕ} (stS : PVWSimState) :
+    pvwSimBudget C κ { stS with recDone := true } ≤ pvwSimBudget C κ stS := by
+  simp [pvwSimBudget]
+
+private theorem pvwSimBudget_add_simPK_le {C : Finset (Fin 2)} {κ : ℕ}
+    (h1 : (1 : Fin 2) ∉ C) (stS : PVWSimState) (hpk : stS.simPK = none) (sp : PVWSimPK) :
+    (((if (0 : Fin 2) ∈ C then (1 : ℝ≥0) else 2) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) +
+        pvwSimBudget C κ { stS with simPK := some sp } =
+      pvwSimBudget C κ stS := by
+  simp only [pvwSimBudget, h1, ↓reduceIte, hpk, Option.isSome_none, Option.isSome_some,
+    Bool.false_eq_true, ← ENNReal.coe_add, ← add_div]
+  congr 1; split_ifs <;> ring
+
+private theorem pvwSimBudget_add_simCT_le {C : Finset (Fin 2)} {κ : ℕ}
+    (h0 : (0 : Fin 2) ∉ C) (stS : PVWSimState) (hct : stS.simCT = none) (ct : PVWSendMsg) :
+    (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + pvwSimBudget C κ { stS with simCT := some ct } =
+      pvwSimBudget C κ stS := by
+  simp only [pvwSimBudget, h0, ↓reduceIte, hct, Option.isSome_none, Option.isSome_some,
+    Bool.false_eq_true, ← ENNReal.coe_add, ← add_div]
+  congr 1; ring
+
+private theorem closeTo_sampleExp_unif {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (desc : F.Desc) (κ : ℕ) {ε : ℝ≥0∞} (f g : ZMod (F.order desc) → PMF α)
+    (hf : ∀ r, CloseTo (f r) (g r) ε) :
+    CloseTo ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun r =>
+        f (r : ZMod (F.order desc)))
+      ((pvwUnifExp (F.order desc)).eval.bind fun r => g (r : ZMod (F.order desc)))
+      ((((1 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + ε) := by
+  have hL : ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun r =>
+        f (r : ZMod (F.order desc))) =
+      ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.map
+        (Nat.cast : ℕ → ZMod (F.order desc))).bind f := by
+    rw [PMF.bind_map]; rfl
+  have hR : ((pvwUnifExp (F.order desc)).eval.bind fun r => g (r : ZMod (F.order desc))) =
+      (PMF.uniformOfFintype (ZMod (F.order desc))).bind g := by
+    rw [bind_eval_pvwUnifExp]
+    simp only [ZMod.natCast_zmod_val]
+  rw [hL, hR]
+  exact ((F.toPrimeOrderGroupFamily.closeTo_uniform_sampleExp κ desc).symm.bind
+    fun r _ => hf r)
+
+private theorem closeTo_sampleExp_iid2 {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (desc : F.Desc) (κ : ℕ) {ε : ℝ≥0∞}
+    (f g : ZMod (F.order desc) → ZMod (F.order desc) → PMF α)
+    (hf : ∀ r₁ r₂, CloseTo (f r₁ r₂) (g r₁ r₂) ε) :
+    CloseTo
+      ((F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun r₁ =>
+        (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun r₂ =>
+          f (r₁ : ZMod (F.order desc)) (r₂ : ZMod (F.order desc)))
+      ((pvwUnifExp (F.order desc)).eval.bind fun r₁ =>
+        (pvwUnifExp (F.order desc)).eval.bind fun r₂ =>
+          g (r₁ : ZMod (F.order desc)) (r₂ : ZMod (F.order desc)))
+      ((((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + ε) := by
+  have h2 : (((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+      ((1 : ℝ≥0) / 2 ^ κ : ℝ≥0) + ((1 : ℝ≥0) / 2 ^ κ : ℝ≥0) := by
+    rw [← ENNReal.coe_add, ← add_div]; congr 1; norm_num
+  rw [h2, add_assoc]
+  exact closeTo_sampleExp_unif F desc κ
+    (fun r₁ => (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun r₂ =>
+      f r₁ (r₂ : ZMod (F.order desc)))
+    (fun r₁ => (pvwUnifExp (F.order desc)).eval.bind fun r₂ =>
+      g r₁ (r₂ : ZMod (F.order desc)))
+    fun r₁ => closeTo_sampleExp_unif F desc κ (f r₁) (g r₁) fun r₂ => hf r₁ r₂
+
+private theorem pvwUnifExp_bind_zmod {α : Type} (q : ℕ) [NeZero q] (f : ℕ → PMF α) :
+    (pvwUnifExp q).eval.bind f = (pvwUnifExp q).eval.bind fun w => f (w : ZMod q).val := by
+  simp only [bind_eval_pvwUnifExp, ZMod.natCast_zmod_val]
+
+private theorem pvwUnifExp_bind2_zmod {α : Type} (q : ℕ) [NeZero q] (f : ℕ → ℕ → PMF α) :
+    ((pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ => f w₁ w₂) =
+      (pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ =>
+        f (w₁ : ZMod q).val (w₂ : ZMod q).val := by
+  simp only [bind_eval_pvwUnifExp, ZMod.natCast_zmod_val]
+
+private theorem pvwUnifExp_bind3_zmod {α : Type} (q : ℕ) [NeZero q] (f : ℕ → ℕ → ℕ → PMF α) :
+    ((pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ =>
+        (pvwUnifExp q).eval.bind fun w₃ => f w₁ w₂ w₃) =
+      (pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ =>
+        (pvwUnifExp q).eval.bind fun w₃ =>
+          f (w₁ : ZMod q).val (w₂ : ZMod q).val (w₃ : ZMod q).val := by
+  simp only [bind_eval_pvwUnifExp, ZMod.natCast_zmod_val]
+
+private theorem pvwEncryptPair_mod_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (a y z : ZMod (F.order desc)) (ga gb : F.Carrier desc) (msgs : OTMessages Bool)
+    (s₀ t₀ s₁ t₁ : ℕ) :
+    let Fp := F.toPrimeOrderGroupFamily; let q := F.order desc
+    let pk : PVWRecvMsg := { a := Fp.encode desc ga, b := Fp.encode desc gb }
+    pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk s₀ t₀ s₁ t₁ msgs =
+      pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk
+        (s₀ : ZMod q).val (t₀ : ZMod q).val (s₁ : ZMod q).val (t₁ : ZMod q).val msgs := by
+  dsimp only
+  have hbpk : ∀ bit : Bool, ∃ gx gy : F.Carrier desc,
+      pvwBranchPK F.toPrimeOrderGroupFamily desc
+          (crsOfExponents F.toPrimeOrderGroupFamily desc a y z) bit
+          { a := F.toPrimeOrderGroupFamily.encode desc ga
+            b := F.toPrimeOrderGroupFamily.encode desc gb } =
+        ⟨F.toPrimeOrderGroupFamily.encode desc gx,
+          F.toPrimeOrderGroupFamily.encode desc gy⟩ := fun bit => by
+    cases bit <;>
+      simp only [pvwBranchPK, crsOfExponents, F.toPrimeOrderGroupFamily.wordSub_encode,
+        Bool.false_eq_true, ↓reduceIte] <;>
+      exact ⟨_, _, rfl⟩
+  obtain ⟨g0x, g0y, hb0⟩ := hbpk false
+  obtain ⟨g1x, g1y, hb1⟩ := hbpk true
+  simp only [pvwEncryptPair, pvwEncryptBranch, hb0, hb1]
+  simp only [crsOfExponents, F.toPrimeOrderGroupFamily.add_encode,
+    F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+
+private theorem closeTo_pvwSampleEncPairSampled {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ) {crs : CRSTriple}
+    (hcrs : ∃ a y z : ZMod (F.order desc),
+      crs = crsOfExponents F.toPrimeOrderGroupFamily desc a y z)
+    (ga gb : F.Carrier desc) (msgs : OTMessages Bool) {ε : ℝ≥0∞}
+    (f g : PVWSendMsg → PMF α)
+    (hfg : ∀ ct,
+      pvwClampSendMsg (F.toPrimeOrderGroupFamily.elemLenBound desc) ct = ct →
+      CloseTo (f ct) (g ct) ε) :
+    let B := F.toPrimeOrderGroupFamily.elemLenBound desc
+    let pk : PVWRecvMsg := { a := F.encode desc ga, b := F.encode desc gb }
+    CloseTo ((pvwSampleEncPairSampled F.toPrimeOrderGroupFamily desc κ crs pk msgs).eval.bind
+        fun ct => f (pvwClampSendMsg B ct))
+      ((pvwSampleEncPair F.toPrimeOrderGroupFamily desc crs pk msgs).eval.bind g)
+      ((((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + ε) := by
+  rcases hcrs with ⟨a, y, z, rfl⟩
+  let Fp := F.toPrimeOrderGroupFamily; let q := F.order desc; let B := Fp.elemLenBound desc
+  let pk : PVWRecvMsg := { a := Fp.encode desc ga, b := Fp.encode desc gb }
+  have h4 : (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+      (((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + (((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_add, ← add_div]; congr 1; norm_num
+  have hL :
+      ((pvwSampleEncPairSampled Fp desc κ (crsOfExponents Fp desc a y z) pk msgs).eval.bind
+          fun ct => f (pvwClampSendMsg B ct)) =
+        (Fp.sampleExp κ desc).eval.bind fun s₀ =>
+          (Fp.sampleExp κ desc).eval.bind fun t₀ =>
+            (Fp.sampleExp κ desc).eval.bind fun s₁ =>
+              (Fp.sampleExp κ desc).eval.bind fun t₁ =>
+                f (pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk (s₀ : ZMod q).val
+                  (t₀ : ZMod q).val (s₁ : ZMod q).val (t₁ : ZMod q).val msgs) := by
+    simp only [pvwSampleEncPairSampled, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind]
+    refine congrArg _ (funext fun s₀ => congrArg _ (funext fun t₀ =>
+      congrArg _ (funext fun s₁ => congrArg _ (funext fun t₁ => ?_))))
+    rw [pvwClampSendMsg_encryptPair_encode Fp desc a y z ga gb s₀ t₀ s₁ t₁ msgs,
+      pvwEncryptPair_mod_eq F desc a y z ga gb msgs s₀ t₀ s₁ t₁]
+  have hR :
+      ((pvwSampleEncPair Fp desc (crsOfExponents Fp desc a y z) pk msgs).eval.bind g) =
+        (pvwUnifExp q).eval.bind fun s₀ =>
+          (pvwUnifExp q).eval.bind fun t₀ =>
+            (pvwUnifExp q).eval.bind fun s₁ =>
+              (pvwUnifExp q).eval.bind fun t₁ =>
+                g (pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk (s₀ : ZMod q).val
+                  (t₀ : ZMod q).val (s₁ : ZMod q).val (t₁ : ZMod q).val msgs) := by
+    simp only [pvwSampleEncPair, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind]
+    refine congrArg _ (funext fun s₀ => congrArg _ (funext fun t₀ =>
+      congrArg _ (funext fun s₁ => congrArg _ (funext fun t₁ => ?_))))
+    rw [pvwEncryptPair_mod_eq F desc a y z ga gb msgs s₀ t₀ s₁ t₁]
+  dsimp only; rw [hL, hR, h4, add_assoc]
+  refine closeTo_sampleExp_iid2 F desc κ
+    (fun s₀ t₀ => (Fp.sampleExp κ desc).eval.bind fun s₁ =>
+      (Fp.sampleExp κ desc).eval.bind fun t₁ =>
+        f (pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk
+          s₀.val t₀.val (s₁ : ZMod q).val (t₁ : ZMod q).val msgs))
+    (fun s₀ t₀ => (pvwUnifExp q).eval.bind fun s₁ => (pvwUnifExp q).eval.bind fun t₁ =>
+      g (pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk
+        s₀.val t₀.val (s₁ : ZMod q).val (t₁ : ZMod q).val msgs))
+    fun s₀ t₀ => closeTo_sampleExp_iid2 F desc κ
+      (fun s₁ t₁ => f (pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk
+        s₀.val t₀.val s₁.val t₁.val msgs))
+      (fun s₁ t₁ => g (pvwEncryptPair Fp desc (crsOfExponents Fp desc a y z) pk
+        s₀.val t₀.val s₁.val t₁.val msgs))
+      fun s₁ t₁ => hfg _ (pvwClampSendMsg_encryptPair_encode Fp desc a y z ga gb _ _ _ _ msgs)
+
+private theorem simStep_closeEval_eq {F : DecodablePrimeOrderGroupFamily} (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState) (nq : PVWNetQ) (stS : PVWSimState)
+    (fSt : OTState Bool) :
+    Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl nq)))).run (stS, fSt)) =
+      (evalFotSimProg C (((pvwOTSimAt F (d κ) κ C).handle (.inr (.inl nq))).run stS) fSt).map
+        (fun x => (x.1.1, (x.1.2, x.2))) := by
+  dsimp only [pvwSimFromInit]
+  erw [execMachine_handle_inr (fot Bool).toProtocol (pvwOTSim F d) κ C (.inr (.inl nq)) (stS, fSt),
+    Machine.closeEval_map]
+  refine congr (congrArg PMF.map (funext fun ⟨⟨_, _⟩, _⟩ => rfl)) rfl
+
+private theorem idealStep_closeEval_eq {F : DecodablePrimeOrderGroupFamily} (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState) (nq : PVWNetQ) (stS : PVWSimState)
+    (fSt : OTState Bool) :
+    Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl nq)))).run (stS, fSt)) =
+      (evalFotSimProg C (((pvwOTSimAtIdeal F (d κ) C).handle (.inr (.inl nq))).run stS) fSt).map
+        (fun x => (x.1.1, (x.1.2, x.2))) := by
+  change pvwIdealStep F d κ C (.inr (.inr (.inl nq))) (stS, fSt) = _
+  rw [pvwIdealStep_inr]
+  exact congrArg (fun f => PMF.map f _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
+
+private theorem simStep_bind_eq {α : Type} {F : DecodablePrimeOrderGroupFamily} (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState) (nq : PVWNetQ) (stS : PVWSimState)
+    (fSt : OTState Bool)
+    (k : PVWExecSpec (.inr (.inr (.inl nq))) × (PVWSimState × OTState Bool) → PMF α) :
+    (Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl nq)))).run (stS, fSt))).bind k =
+      (evalFotSimProg C (((pvwOTSimAt F (d κ) κ C).handle (.inr (.inl nq))).run stS) fSt).bind
+        fun x => k (x.1.1, (x.1.2, x.2)) := by
+  rw [simStep_closeEval_eq]; erw [PMF.bind_map]; rfl
+
+private theorem idealStep_bind_eq {α : Type} {F : DecodablePrimeOrderGroupFamily} (d : ℕ → F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState) (nq : PVWNetQ) (stS : PVWSimState)
+    (fSt : OTState Bool)
+    (k : PVWExecSpec (.inr (.inr (.inl nq))) × (PVWSimState × OTState Bool) → PMF α) :
+    (Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl nq)))).run (stS, fSt))).bind k =
+      (evalFotSimProg C (((pvwOTSimAtIdeal F (d κ) C).handle (.inr (.inl nq))).run stS) fSt).bind
+        fun x => k (x.1.1, (x.1.2, x.2)) := by
+  rw [idealStep_closeEval_eq]; erw [PMF.bind_map]; rfl
+
+private theorem closeTo_simStep_det {α : Type} {F : DecodablePrimeOrderGroupFamily}
+    {d : ℕ → F.Desc} {κ : ℕ} {C : Finset (Fin 2)} {s₀ : PVWSimState}
+    {q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ}
+    (r : PVWExecSpec q) {s₁ s₂ st₁' st₂' : PVWSimState × OTState Bool}
+    {k₁ k₂ : PVWExecSpec q × (PVWSimState × OTState Bool) → PMF α}
+    (h1 : Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle q).run s₁) = PMF.pure (r, st₁'))
+    (h2 : Machine.closeEval (((pvwIdealFromInit F d κ C s₀).handle q).run s₂) = PMF.pure (r, st₂'))
+    (hk : CloseTo (k₁ (r, st₁')) (k₂ (r, st₂')) (pvwSimBudget C κ st₂'.1))
+    (hle : pvwSimBudget C κ st₂'.1 ≤ pvwSimBudget C κ s₂.1) :
+    CloseTo ((Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle q).run s₁)).bind k₁)
+      ((Machine.closeEval (((pvwIdealFromInit F d κ C s₀).handle q).run s₂)).bind k₂)
+      (pvwSimBudget C κ s₂.1) := by
+  rw [h1, h2]
+  erw [PMF.pure_bind, PMF.pure_bind]
+  exact hk.mono hle
+
+private theorem sanitize_simCT_canon {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+    {stS : PVWSimState} (hst : PVWSimCanonInv F desc stS) (ct : PVWSendMsg) :
+    sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc)
+        { stS with simCT := some ct } =
+      { stS with simCT := some (pvwClampSendMsg (F.toPrimeOrderGroupFamily.elemLenBound desc)
+        ct) } := by
+  have hcl := hst.sanitize
+  cases stS
+  simp only [sanitizePVWSimState, PVWSimState.mk.injEq] at hcl ⊢
+  exact ⟨hcl.1, hcl.2.1, hcl.2.2.1, hcl.2.2.2.1, rfl, trivial⟩
+
+private theorem closeTo_simStep_readPK_corrupt0 {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 2) ∈ C) (stS : PVWSimState) (_fSt : OTState Bool)
+    (hst : PVWSimCanonInv F (d κ) stS) (hpk : stS.simPK = none)
+    {f : PVWRecvMsg × PVWSimState → PMF α} {g : PVWRecvMsg × PVWSimState → PMF α}
+    (hfg : ∀ r st', PVWSimCanonInv F (d κ) st' →
+      CloseTo (f (r, sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+        (F.order (d κ)) st')) (g (r, st')) (pvwSimBudget C κ st')) :
+    let desc := d κ; let Fp := F.toPrimeOrderGroupFamily; let q := F.order desc
+    let wg := F.encode desc (F.generator desc)
+    CloseTo
+      ((Fp.sampleExp κ desc).eval.bind fun w =>
+        let w' := w % q
+        let pk : PVWRecvMsg :=
+          { a := F.smul (desc, w', wg), b := F.smul (desc, (w' * stS.alpha) % q, wg) }
+        f (pk, sanitizePVWSimState (Fp.elemLenBound desc) q { stS with simPK := some ⟨pk, w'⟩ }))
+      ((pvwUnifExp q).eval.bind fun w =>
+        let pk : PVWRecvMsg := { a := F.smul (desc, w, wg), b := F.smul (desc, w, stS.crs.h) }
+        g (pk, { stS with simPK := some ⟨pk, w⟩ }))
+      (pvwSimBudget C κ stS) := by
+  intro desc Fp q wg
+  let mkS : ZMod q → PVWRecvMsg × PVWSimState := fun w =>
+    let pk : PVWRecvMsg := ⟨F.encode desc (w • F.generator desc),
+      F.encode desc ((w * (stS.alpha : ZMod q)) • F.generator desc)⟩
+    (pk, { stS with simPK := some ⟨pk, w.val⟩ })
+  have hinv : ∀ w : ZMod q, PVWSimCanonInv F desc (mkS w).2 := fun w =>
+    { hst with hpk := (fun sp h => by
+        simp only [mkS, Option.some.injEq] at h; subst h; exact ⟨⟨_, _, rfl⟩, w.val_lt⟩) }
+  have hL : ∀ w : ℕ,
+      let w' := w % q
+      let pk : PVWRecvMsg :=
+        { a := F.smul (desc, w', wg), b := F.smul (desc, (w' * stS.alpha) % q, wg) }
+      (pk, sanitizePVWSimState (Fp.elemLenBound desc) q { stS with simPK := some ⟨pk, w'⟩ }) =
+        ((mkS (w : ZMod q)).1,
+          sanitizePVWSimState (Fp.elemLenBound desc) q (mkS (w : ZMod q)).2) := by
+    intro w
+    have hpkEq : (⟨F.smul (desc, w % q, wg),
+        F.smul (desc, (w % q * stS.alpha) % q, wg)⟩ : PVWRecvMsg) =
+        (mkS (w : ZMod q)).1 := by
+      dsimp only [mkS, wg, Fp, q]
+      simp only [← ZMod.val_natCast, F.toPrimeOrderGroupFamily.smul_encode,
+        ZMod.natCast_zmod_val]
+      congr 2; simp only [Nat.cast_mul, ZMod.natCast_zmod_val]
+    have hwq : w % q = (w : ZMod q).val := (ZMod.val_natCast (n := q) w).symm
+    dsimp only; rw [hpkEq, hwq]
+  have hR : ∀ w : ZMod q,
+      let pk : PVWRecvMsg := { a := F.smul (desc, w.val, wg), b := F.smul (desc, w.val, stS.crs.h) }
+      (pk, { stS with simPK := some { pk := pk, trap := w.val } }) = mkS w := fun w => by
+    have hb : F.smul (desc, w.val, stS.crs.h) =
+        F.encode desc ((w * (stS.alpha : ZMod q)) • F.generator desc) := by
+      rw [hst.hcrsH, F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val, smul_smul]
+    dsimp only [mkS, wg]
+    simp only [F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val, hb]
+  have hR' :
+      ((pvwUnifExp q).eval.bind fun w =>
+        let pkR : PVWRecvMsg := { a := F.smul (desc, w, wg), b := F.smul (desc, w, stS.crs.h) }
+        g (pkR, { stS with simPK := some (PVWSimPK.mk pkR w) })) =
+        (pvwUnifExp q).eval.bind fun w => g ((mkS (w : ZMod q)).1, (mkS (w : ZMod q)).2) := by
+    simp only [bind_eval_pvwUnifExp, hR, ZMod.natCast_zmod_val]
+  rw [← pvwSimBudget_add_simPK_le h1 stS hpk ⟨{ a := [], b := [] }, 0⟩]
+  simp only [h0, ↓reduceIte, hL]
+  rw [hR']
+  exact closeTo_sampleExp_unif F desc κ
+    (fun w => f ((mkS w).1, sanitizePVWSimState (Fp.elemLenBound desc) q (mkS w).2))
+    (fun w => g ((mkS w).1, (mkS w).2))
+    fun w => hfg (mkS w).1 (mkS w).2 (hinv w)
+
+private theorem closeTo_simStep_readPK_honest0 {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 2) ∉ C) (stS : PVWSimState) (_fSt : OTState Bool)
+    (hst : PVWSimCanonInv F (d κ) stS) (hpk : stS.simPK = none)
+    {f g : PVWRecvMsg × PVWSimState → PMF α}
+    (hfg : ∀ r st', PVWSimCanonInv F (d κ) st' →
+      CloseTo (f (r, sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+        (F.order (d κ)) st')) (g (r, st')) (pvwSimBudget C κ st')) :
+    let desc := d κ; let Fp := F.toPrimeOrderGroupFamily; let q := F.order desc
+    let wg := F.encode desc (F.generator desc)
+    CloseTo
+      ((Fp.sampleExp κ desc).eval.bind fun w₁ => (Fp.sampleExp κ desc).eval.bind fun w₂ =>
+        let pk : PVWRecvMsg := { a := F.smul (desc, w₁ % q, wg), b := F.smul (desc, w₂ % q, wg) }
+        f (pk, sanitizePVWSimState (Fp.elemLenBound desc) q { stS with simPK := some ⟨pk, 0⟩ }))
+      ((pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ =>
+        let pk : PVWRecvMsg := { a := F.smul (desc, w₁, wg), b := F.smul (desc, w₂, wg) }
+        g (pk, { stS with simPK := some ⟨pk, 0⟩ }))
+      (pvwSimBudget C κ stS) := by
+  intro desc Fp q wg
+  let mkS : ZMod q → ZMod q → PVWRecvMsg × PVWSimState := fun w₁ w₂ =>
+    let pk : PVWRecvMsg := ⟨F.encode desc (w₁ • F.generator desc),
+      F.encode desc (w₂ • F.generator desc)⟩
+    (pk, { stS with simPK := some ⟨pk, 0⟩ })
+  have hinv : ∀ w₁ w₂ : ZMod q, PVWSimCanonInv F desc (mkS w₁ w₂).2 := fun w₁ w₂ =>
+    { hst with hpk := (fun sp h => by
+        simp only [mkS, Option.some.injEq] at h; subst h
+        exact ⟨⟨_, _, rfl⟩, (F.prime_order desc).pos⟩) }
+  have hL : ∀ w₁ w₂ : ℕ,
+      let pk : PVWRecvMsg := { a := F.smul (desc, w₁ % q, wg), b := F.smul (desc, w₂ % q, wg) }
+      (pk, sanitizePVWSimState (Fp.elemLenBound desc) q { stS with simPK := some ⟨pk, 0⟩ }) =
+        ((mkS (w₁ : ZMod q) (w₂ : ZMod q)).1,
+          sanitizePVWSimState (Fp.elemLenBound desc) q (mkS (w₁ : ZMod q) (w₂ : ZMod q)).2) := by
+    intro w₁ w₂
+    have hpkEq : (⟨F.smul (desc, w₁ % q, wg),
+        F.smul (desc, w₂ % q, wg)⟩ : PVWRecvMsg) =
+        (mkS (w₁ : ZMod q) (w₂ : ZMod q)).1 := by
+      dsimp only [mkS, wg, q]
+      simp only [← ZMod.val_natCast, F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+    dsimp only; rw [hpkEq]
+  have hR : ∀ w₁ w₂ : ZMod q,
+      let pk : PVWRecvMsg := { a := F.smul (desc, w₁.val, wg), b := F.smul (desc, w₂.val, wg) }
+      (pk, { stS with simPK := some ⟨pk, 0⟩ }) = mkS w₁ w₂ := fun w₁ w₂ => by
+    dsimp only [mkS, wg]
+    simp only [F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+  have hR' :
+      ((pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ =>
+        let pkR : PVWRecvMsg := { a := F.smul (desc, w₁, wg), b := F.smul (desc, w₂, wg) }
+        g (pkR, { stS with simPK := some (PVWSimPK.mk pkR 0) })) =
+        (pvwUnifExp q).eval.bind fun w₁ => (pvwUnifExp q).eval.bind fun w₂ =>
+          g ((mkS (w₁ : ZMod q) (w₂ : ZMod q)).1, (mkS (w₁ : ZMod q) (w₂ : ZMod q)).2) := by
+    simp only [bind_eval_pvwUnifExp, hR, ZMod.natCast_zmod_val]
+  rw [← pvwSimBudget_add_simPK_le h1 stS hpk ⟨{ a := [], b := [] }, 0⟩]
+  simp only [h0, ↓reduceIte, hL]
+  rw [hR']
+  exact closeTo_sampleExp_iid2 F desc κ
+    (fun w₁ w₂ => f ((mkS w₁ w₂).1, sanitizePVWSimState (Fp.elemLenBound desc) q (mkS w₁ w₂).2))
+    (fun w₁ w₂ => g ((mkS w₁ w₂).1, (mkS w₁ w₂).2))
+    fun w₁ w₂ => hfg (mkS w₁ w₂).1 (mkS w₁ w₂).2 (hinv w₁ w₂)
+
+private theorem closeTo_simStep_readPK {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl .readPK))) × (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle
+        (.inr (.inr (.inl .readPK)))).run (stS, fSt))).bind k₁)
+      ((Machine.closeEval (((pvwIdealFromInit F d κ C s₀).handle
+        (.inr (.inr (.inl .readPK)))).run (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · refine closeTo_simStep_det
+      (Sum.inr (Sum.inl (.pk none)) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h1, ↓reduceIte, StateT.run,
+        evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h1, ↓reduceIte, StateT.run,
+        evalFotSimProg_pure, PMF.pure_map]; rfl
+  · cases hpk : stS.simPK with
+    | some sp =>
+      refine closeTo_simStep_det
+        (Sum.inr (Sum.inl (.pk (some sp.pk))) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+        ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+      · rw [simStep_closeEval_eq]
+        simp only [pvwOTSimAt, hst.sanitize, h1, ↓reduceIte, hpk, StateT.run,
+          evalFotSimProg_pure, PMF.pure_map]; rfl
+      · rw [idealStep_closeEval_eq]
+        simp only [pvwOTSimAtIdeal, h1, ↓reduceIte, hpk, StateT.run,
+          evalFotSimProg_pure, PMF.pure_map]; rfl
+    | none =>
+      rw [simStep_bind_eq, idealStep_bind_eq]
+      simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, h1, ↓reduceIte, hpk, StateT.run,
+        evalFotSimProg_bind, PMF.bind_bind]
+      refine CloseTo.mono (CloseTo.bind (CloseTo.refl _)
+        fun ⟨r, fSt'⟩ _ => ?_) (by simp only [zero_add]; exact le_rfl)
+      rcases r with _ | br
+      · dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+      · cases br with
+        | status sr =>
+          dsimp only
+          by_cases hrr : sr.receiverReady = true
+          · by_cases h0 : (0 : Fin 2) ∈ C
+            · simp only [hrr, ↓reduceIte, h0, evalFotSimProg_bind, evalFotSimProg_sample,
+                evalFotSimProg_pure, PMF.bind_map, Function.comp_apply, PMF.pure_bind,
+                PMF.bind_bind]
+              refine closeTo_simStep_readPK_corrupt0 F d κ h1 h0 stS fSt' hst hpk
+                (f := fun x => k₁ (.inr (.inl (.pk x.1)), (x.2, fSt')))
+                (g := fun x => k₂ (.inr (.inl (.pk x.1)), (x.2, fSt')))
+                fun pk st' hinv => ?_
+              exact hk _ _ _ (by rw [hinv.sanitize]) hinv
+            · simp only [hrr, ↓reduceIte, h0, evalFotSimProg_bind, evalFotSimProg_sample,
+                evalFotSimProg_pure, PMF.bind_map, Function.comp_apply, PMF.pure_bind,
+                PMF.bind_bind]
+              refine closeTo_simStep_readPK_honest0 F d κ h1 h0 stS fSt' hst hpk
+                (f := fun x => k₁ (.inr (.inl (.pk x.1)), (x.2, fSt')))
+                (g := fun x => k₂ (.inr (.inl (.pk x.1)), (x.2, fSt')))
+                fun pk st' hinv => ?_
+              exact hk _ _ _ (by rw [hinv.sanitize]) hinv
+          · have hrrF : sr.receiverReady = false := Bool.eq_false_iff.mpr hrr
+            simp only [hrrF, Bool.false_eq_true, ↓reduceIte, evalFotSimProg_pure, PMF.pure_bind]
+            exact hk _ _ _ rfl hst
+        | _ =>
+          dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+
+private theorem closeTo_simStep_deliverPK_corrupt1 {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C)
+    (s₀ : PVWSimState) (pk : PVWRecvMsg) (stS : PVWSimState) (fSt : OTState Bool)
+    (hst : PVWSimCanonInv F (d κ) stS) (hct : stS.simCT = none)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverPK pk))))).run
+          (stS, fSt))).bind k₁)
+      ((Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverPK pk))))).run
+          (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  by_cases hv : (F.isElem (d κ, pk.a) && F.isElem (d κ, pk.b)) = true
+  · obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp hv
+    obtain ⟨ga, hga⟩ := (F.isElem_eq_true_iff (d κ) pk.a).mp ha
+    obtain ⟨gb, hgb⟩ := (F.isElem_eq_true_iff (d κ) pk.b).mp hb
+    have hpkEq : pk = { a := F.encode (d κ) ga, b := F.encode (d κ) gb } := by
+      cases pk; simp only [PVWRecvMsg.mk.injEq]; exact ⟨hga.symm, hgb.symm⟩
+    rw [simStep_bind_eq, idealStep_bind_eq]
+    simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, h0, hct, h1, ↓reduceIte, hv, StateT.run,
+      evalFotSimProg_bind, PMF.bind_bind]
+    refine CloseTo.mono (CloseTo.bind (CloseTo.refl _)
+      fun ⟨r, fSt1⟩ _ => ?_) (by simp only [zero_add]; exact le_rfl)
+    rcases r with _ | br
+    · dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+    · cases br with
+      | status sr =>
+        dsimp only
+        by_cases hsr : sr.senderReady = true
+        · simp only [hsr, ↓reduceIte, evalFotSimProg_bind, PMF.bind_bind]
+          rw [← zero_add (pvwSimBudget C κ stS)]
+          refine CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt2⟩ _ => ?_
+          rw [← zero_add (pvwSimBudget C κ stS)]
+          refine CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt3⟩ _ => ?_
+          rw [← zero_add (pvwSimBudget C κ stS)]
+          refine CloseTo.bind (CloseTo.refl _) fun ⟨rq, fSt4⟩ _ => ?_
+          simp only [evalFotSimProg_sample, evalFotSimProg_pure, PMF.bind_map, PMF.pure_bind,
+            sanitize_simCT_canon hst, hpkEq]
+          rw [← pvwSimBudget_add_simCT_le h0 stS hct ⟨⟨[], []⟩, ⟨[], []⟩⟩]
+          let bit := match rq with | Sum.inl (some (.delivered b)) => b | _ => false
+          let msgs : OTMessages Bool :=
+            if pvwExtractChoice F.toPrimeOrderGroupFamily (d κ) stS.alpha
+                { a := F.encode (d κ) ga, b := F.encode (d κ) gb } = true
+            then { m₀ := false, m₁ := bit } else { m₀ := bit, m₁ := false }
+          refine closeTo_pvwSampleEncPairSampled F (d κ) κ hst.hcrs ga gb msgs
+            (ε := pvwSimBudget C κ { stS with simCT := some ⟨⟨[], []⟩, ⟨[], []⟩⟩ })
+            (fun ct => k₁ ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+              ({ stS with simCT := some ct }, fSt4)))
+            (fun ct => k₂ ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+              ({ stS with simCT := some ct }, fSt4)))
+            fun ct hbd => (hk _ _ _ rfl ({ hst with
+              hct := (fun c hc => by cases hc; exact hbd) } :
+              PVWSimCanonInv F (d κ) { stS with simCT := some ct })).mono rfl.le
+        · have hsrF : sr.senderReady = false := Bool.eq_false_iff.mpr hsr
+          simp only [hsrF, Bool.false_eq_true, ↓reduceIte, evalFotSimProg_pure, PMF.pure_bind]
+          exact hk _ _ _ rfl hst
+      | _ =>
+        dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+  · have hvF : (F.isElem (d κ, pk.a) && F.isElem (d κ, pk.b)) = false :=
+      Bool.eq_false_iff.mpr hv
+    refine closeTo_simStep_det
+      (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h0, ↓reduceIte, hct, h1, hvF, Bool.false_eq_true,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h0, ↓reduceIte, hct, h1, hvF, Bool.false_eq_true,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+
+private theorem closeTo_simStep_deliverPK_honest1_some {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (_h1 : (1 : Fin 2) ∉ C) (pk : PVWRecvMsg)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS)
+    {sp : PVWSimPK} (hpk : stS.simPK = some sp) (hct : stS.simCT = none)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((evalFotSimProg C (if pk = sp.pk then do
+          let ct ← ProbOracleComp.sample
+            (pvwSampleEncPairSampled F.toPrimeOrderGroupFamily (d κ) κ stS.crs sp.pk
+              ⟨false, false⟩)
+          pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+            sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
+              (F.order (d κ)) { stS with simCT := some ct })
+        else pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR), stS)) fSt).bind
+        fun x => k₁ (x.1.1, (x.1.2, x.2)))
+      ((evalFotSimProg C (if pk = sp.pk then do
+          let ct ← ProbOracleComp.sample
+            (pvwSampleEncPair F.toPrimeOrderGroupFamily (d κ) stS.crs sp.pk ⟨false, false⟩)
+          pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+            { stS with simCT := some ct })
+        else pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR), stS)) fSt).bind
+        fun x => k₂ (x.1.1, (x.1.2, x.2)))
+      (pvwSimBudget C κ stS) := by
+  by_cases heq : pk = sp.pk
+  · obtain ⟨⟨ga, gb, hpkEq⟩, _⟩ := hst.hpk sp hpk
+    simp only [heq, ↓reduceIte, evalFotSimProg_bind, evalFotSimProg_sample, evalFotSimProg_pure,
+      PMF.bind_map, Function.comp_apply, PMF.pure_bind, PMF.bind_bind,
+      sanitize_simCT_canon hst, hpkEq]
+    rw [← pvwSimBudget_add_simCT_le h0 stS hct ⟨⟨[], []⟩, ⟨[], []⟩⟩]
+    exact closeTo_pvwSampleEncPairSampled F (d κ) κ hst.hcrs ga gb ⟨false, false⟩
+      (ε := pvwSimBudget C κ { stS with simCT := some ⟨⟨[], []⟩, ⟨[], []⟩⟩ })
+      (fun ct => k₁ ((Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+        ({ stS with simCT := some ct }, fSt)))
+      (fun ct => k₂ ((Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+        ({ stS with simCT := some ct }, fSt)))
+      fun ct hbd => (hk _ _ _ rfl ({ hst with
+        hct := (fun c hc => by cases hc; exact hbd) } :
+        PVWSimCanonInv F (d κ) { stS with simCT := some ct })).mono
+        (by dsimp only [pvwSimBudget]; exact le_rfl)
+  · simp only [heq, ↓reduceIte, evalFotSimProg_pure, PMF.pure_bind]
+    exact hk _ _ _ rfl hst
+
+private noncomputable def pvwSimDeliverPKBranchL {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ) (pk : PVWRecvMsg)
+    (stS : PVWSimState) (fSt : OTState Bool)
+    (k₁ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) × (PVWSimState × OTState Bool) → PMF α)
+    (C : Finset (Fin 2)) (w₁ w₂ : ZMod (F.order desc)) : PMF α :=
+  let p : PVWRecvMsg :=
+    ⟨F.encode desc (w₁ • F.generator desc), F.encode desc (w₂ • F.generator desc)⟩
+  let st1 := { stS with simPK := some ⟨p, 0⟩ }
+  (evalFotSimProg C (if pk = p then do
+      let ct ← ProbOracleComp.sample
+        (pvwSampleEncPairSampled F.toPrimeOrderGroupFamily desc κ stS.crs p ⟨false, false⟩)
+      pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+        sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc)
+          { st1 with simCT := some ct })
+    else pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+      sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) st1))
+    fSt).bind fun x => k₁ (x.1.1, (x.1.2, x.2))
+
+private noncomputable def pvwSimDeliverPKBranchR {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (pk : PVWRecvMsg)
+    (stS : PVWSimState) (fSt : OTState Bool)
+    (k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) × (PVWSimState × OTState Bool) → PMF α)
+    (C : Finset (Fin 2)) (w₁ w₂ : ZMod (F.order desc)) : PMF α :=
+  let p : PVWRecvMsg :=
+    ⟨F.encode desc (w₁ • F.generator desc), F.encode desc (w₂ • F.generator desc)⟩
+  let st1 := { stS with simPK := some ⟨p, 0⟩ }
+  (evalFotSimProg C (if pk = p then do
+      let ct ← ProbOracleComp.sample
+        (pvwSampleEncPair F.toPrimeOrderGroupFamily desc stS.crs p ⟨false, false⟩)
+      pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+        { st1 with simCT := some ct })
+    else pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR), st1)) fSt).bind
+    fun x => k₂ (x.1.1, (x.1.2, x.2))
+
+private theorem closeTo_simStep_deliverPK_honest1_step {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (pk : PVWRecvMsg)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F desc stS)
+    (hct : stS.simCT = none)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F desc s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1))
+    (w₁ w₂ : ZMod (F.order desc)) :
+    CloseTo (pvwSimDeliverPKBranchL F desc κ pk stS fSt k₁ C w₁ w₂)
+      (pvwSimDeliverPKBranchR F desc pk stS fSt k₂ C w₁ w₂)
+      (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  dsimp only [pvwSimDeliverPKBranchL, pvwSimDeliverPKBranchR]
+  have hinv1 : PVWSimCanonInv F desc
+      { stS with simPK := some ⟨⟨F.encode desc (w₁ • F.generator desc),
+        F.encode desc (w₂ • F.generator desc)⟩, 0⟩ } :=
+    { hst with hpk := (fun sp h => by
+        simp only [Option.some.injEq] at h; subst h
+        exact ⟨⟨_, _, rfl⟩, (F.prime_order desc).pos⟩) }
+  by_cases heq : pk = ⟨F.encode desc (w₁ • F.generator desc),
+      F.encode desc (w₂ • F.generator desc)⟩
+  · simp only [heq, ↓reduceIte, evalFotSimProg_bind, evalFotSimProg_sample, evalFotSimProg_pure,
+      PMF.bind_map, Function.comp_apply, PMF.pure_bind, PMF.bind_bind]
+    have hsan := sanitize_simCT_canon hinv1
+    dsimp only at hsan
+    simp only [hsan]
+    refine (closeTo_pvwSampleEncPairSampled F desc κ hinv1.hcrs
+      (w₁ • F.generator desc) (w₂ • F.generator desc) ⟨false, false⟩ (ε := (0 : ℝ≥0∞))
+      (fun ct => k₁ (.inr (.inl .ack), ({ stS with simPK := some ⟨_, 0⟩, simCT := some ct }, fSt)))
+      (fun ct => k₂ (.inr (.inl .ack), ({ stS with simPK := some ⟨_, 0⟩, simCT := some ct }, fSt)))
+      fun ct hbd => (hk _ _ _ rfl ({ hinv1 with
+        hct := (fun c hc => by cases hc; exact hbd) } :
+        PVWSimCanonInv F desc
+          { stS with simPK := some ⟨_, 0⟩, simCT := some ct })).mono ?_).mono ?_
+    · dsimp only [pvwSimBudget]
+      simp only [h0, h1, ↓reduceIte, Option.isSome_some, add_zero, zero_div, ENNReal.coe_zero,
+        le_rfl]
+    · simp only [add_zero, le_rfl]
+  · simp only [heq, ↓reduceIte, evalFotSimProg_pure, PMF.pure_bind]
+    simp only [hinv1.sanitize]
+    refine (hk _ _ _ rfl hinv1).mono ?_
+    dsimp only [pvwSimBudget]
+    simp only [h0, h1, hct, ↓reduceIte, Option.isSome_some, Option.isSome_none,
+      Bool.false_eq_true, zero_add, le_rfl]
+
+private theorem closeTo_simStep_deliverPK_honest1_none {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (pk : PVWRecvMsg)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS)
+    (hpk : stS.simPK = none) (hct : stS.simCT = none)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((F.sampleExp κ (d κ)).eval.bind fun w₁ =>
+        (F.sampleExp κ (d κ)).eval.bind fun w₂ =>
+          (evalFotSimProg C (if pk =
+              { a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ))),
+                b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) }
+            then do
+              let ct ← ProbOracleComp.sample
+                (pvwSampleEncPairSampled F.toPrimeOrderGroupFamily (d κ) κ stS.crs
+                  { a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ))),
+                    b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) }
+                  ⟨false, false⟩)
+              pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+                sanitizePVWSimState (F.elemLenBound (d κ)) (F.order (d κ))
+                  { stS with
+                    simPK := some ⟨{
+                      a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ))),
+                      b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) },
+                      0⟩,
+                    simCT := some ct })
+            else pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+              sanitizePVWSimState (F.elemLenBound (d κ)) (F.order (d κ))
+                { stS with
+                  simPK := some ⟨{
+                    a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ))),
+                    b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) },
+                    0⟩,
+                  simCT := none }))
+            fSt).bind fun x => k₁ (x.1.1, (x.1.2, x.2)))
+      ((pvwUnifExp (F.order (d κ))).eval.bind fun w₁ =>
+        (pvwUnifExp (F.order (d κ))).eval.bind fun w₂ =>
+          (evalFotSimProg C (if pk =
+              { a := F.smul (d κ, w₁, F.encode (d κ) (F.generator (d κ))),
+                b := F.smul (d κ, w₂, F.encode (d κ) (F.generator (d κ))) }
+            then do
+              let ct ← ProbOracleComp.sample
+                (pvwSampleEncPair F.toPrimeOrderGroupFamily (d κ) stS.crs
+                  { a := F.smul (d κ, w₁, F.encode (d κ) (F.generator (d κ))),
+                    b := F.smul (d κ, w₂, F.encode (d κ) (F.generator (d κ))) }
+                  ⟨false, false⟩)
+              pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+                { stS with
+                  simPK := some ⟨{
+                    a := F.smul (d κ, w₁, F.encode (d κ) (F.generator (d κ))),
+                    b := F.smul (d κ, w₂, F.encode (d κ) (F.generator (d κ))) },
+                    0⟩,
+                  simCT := some ct })
+            else pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+              { stS with
+                simPK := some ⟨{
+                  a := F.smul (d κ, w₁, F.encode (d κ) (F.generator (d κ))),
+                  b := F.smul (d κ, w₂, F.encode (d κ) (F.generator (d κ))) },
+                  0⟩,
+                simCT := none })) fSt).bind
+            fun x => k₂ (x.1.1, (x.1.2, x.2)))
+      (pvwSimBudget C κ stS) := by
+  let desc := d κ; let q := F.order desc
+  let pOf : ZMod q → ZMod q → PVWRecvMsg := fun w₁ w₂ =>
+    ⟨F.encode desc (w₁ • F.generator desc), F.encode desc (w₂ • F.generator desc)⟩
+  have hpkL : ∀ w₁ w₂ : ℕ,
+      ({ a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ)))
+         b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) } :
+        PVWRecvMsg) = pOf (w₁ : ZMod q) (w₂ : ZMod q) := fun w₁ w₂ => by
+    dsimp only [pOf, desc, q]
+    simp only [← ZMod.val_natCast, F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+  have hpkR : ∀ w₁ w₂ : ℕ,
+      ({ a := F.smul (d κ, w₁, F.encode (d κ) (F.generator (d κ)))
+         b := F.smul (d κ, w₂, F.encode (d κ) (F.generator (d κ))) } : PVWRecvMsg) =
+        pOf (w₁ : ZMod q) (w₂ : ZMod q) := fun w₁ w₂ => by
+    dsimp only [pOf, desc, q]
+    simp only [F.toPrimeOrderGroupFamily.smul_encode]
+  rw [← pvwSimBudget_add_simPK_le h1 stS hpk ⟨{ a := [], b := [] }, 0⟩]
+  have h2 : (((if (0 : Fin 2) ∈ C then (1 : ℝ≥0) else 2) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) +
+      pvwSimBudget C κ { stS with simPK := some ⟨{ a := [], b := [] }, 0⟩ } =
+      (((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + (((4 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+    dsimp only [pvwSimBudget]
+    simp only [h0, h1, hct, ↓reduceIte, Option.isSome_some, Option.isSome_none,
+      Bool.false_eq_true, zero_add]
+  rw [h2]
+  have hnone : (none : Option PVWSendMsg) = stS.simCT := hct.symm
+  simp only [hnone]
+  simp_rw [hpkL, hpkR]
+  exact closeTo_sampleExp_iid2 F desc κ (pvwSimDeliverPKBranchL F desc κ pk stS fSt k₁ C)
+    (pvwSimDeliverPKBranchR F desc pk stS fSt k₂ C) fun w₁ w₂ =>
+    closeTo_simStep_deliverPK_honest1_step F desc κ h0 h1 pk stS fSt hst hct hk w₁ w₂
+
+private theorem closeTo_simStep_deliverPK {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState)
+    (pk : PVWRecvMsg) (stS : PVWSimState) (fSt : OTState Bool)
+    (hst : PVWSimCanonInv F (d κ) stS)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverPK pk)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverPK pk))))).run
+          (stS, fSt))).bind k₁)
+      ((Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverPK pk))))).run
+          (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · refine closeTo_simStep_det
+      (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h0, ↓reduceIte, StateT.run,
+        evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h0, ↓reduceIte, StateT.run,
+        evalFotSimProg_pure, PMF.pure_map]; rfl
+  · cases hct : stS.simCT with
+    | some _ =>
+      refine closeTo_simStep_det
+        (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+        ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+      · rw [simStep_closeEval_eq]
+        simp only [pvwOTSimAt, hst.sanitize, h0, ↓reduceIte, hct, StateT.run,
+          evalFotSimProg_pure, PMF.pure_map]; rfl
+      · rw [idealStep_closeEval_eq]
+        simp only [pvwOTSimAtIdeal, h0, ↓reduceIte, hct, StateT.run,
+          evalFotSimProg_pure, PMF.pure_map]; rfl
+    | none =>
+      by_cases h1 : (1 : Fin 2) ∈ C
+      · exact closeTo_simStep_deliverPK_corrupt1 F d κ h0 h1 s₀ pk stS fSt hst hct hk
+      · rw [simStep_bind_eq, idealStep_bind_eq]
+        simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, h0, ↓reduceIte, hct, h1,
+          StateT.run, evalFotSimProg_bind, PMF.bind_bind]
+        refine CloseTo.mono (CloseTo.bind (CloseTo.refl _)
+          fun ⟨r, fSt1⟩ _ => ?_) (by simp only [zero_add]; exact le_rfl)
+        rcases r with _ | br
+        · dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+        · cases br with
+          | status sr =>
+            dsimp only
+            by_cases hboth : (sr.senderReady && sr.receiverReady) = true
+            · simp only [hboth, ↓reduceIte]
+              cases hpk : stS.simPK with
+              | some sp =>
+                simp only [evalFotSimProg_bind, evalFotSimProg_pure, PMF.pure_bind, hst.sanitize]
+                exact closeTo_simStep_deliverPK_honest1_some
+                  F d κ h0 h1 pk stS fSt1 hst hpk hct hk
+              | none =>
+                simp only [evalFotSimProg_bind, evalFotSimProg_sample, evalFotSimProg_pure,
+                  PMF.bind_map, Function.comp_apply, PMF.pure_bind, PMF.bind_bind]
+                exact closeTo_simStep_deliverPK_honest1_none
+                  F d κ h0 h1 pk stS fSt1 hst hpk hct hk
+            · have hbothF : (sr.senderReady && sr.receiverReady) = false :=
+                Bool.eq_false_iff.mpr hboth
+              simp only [hbothF, Bool.false_eq_true, ↓reduceIte, evalFotSimProg_pure, PMF.pure_bind]
+              exact hk _ _ _ rfl hst
+          | _ =>
+            dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+
+private theorem closeTo_simStep_deliverCT_corrupt0_none {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 2) ∈ C) (ct : PVWSendMsg) (stS : PVWSimState)
+    (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS) (hpk : stS.simPK = none)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverCT ct)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    let desc := d κ; let Fp := F.toPrimeOrderGroupFamily; let q := F.order desc
+    let wg := F.encode desc (F.generator desc)
+    CloseTo
+      ((evalFotSimProg C (do
+          let w ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+          let w' := w % q
+          let pk : PVWRecvMsg :=
+            { a := F.smul (desc, w', wg), b := F.smul (desc, (w' * stS.alpha) % q, wg) }
+          let m₀ := pvwDecrypt Fp desc false w' ct
+          let m₁ := pvwDecrypt Fp desc true ((w' + q - stS.y) % q) ct
+          let _ ← queryNet (.inl (0, .send ⟨m₀, m₁⟩))
+          let _ ← queryNet (.inr .deliver)
+          pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+            sanitizePVWSimState (Fp.elemLenBound desc) q
+              { stS with simPK := some ⟨pk, w'⟩, recDone := true })) fSt).bind
+        fun x => k₁ (x.1.1, (x.1.2, x.2)))
+      ((evalFotSimProg C (do
+          let w ← ProbOracleComp.sample (pvwUnifExp q)
+          let pk : PVWRecvMsg := { a := F.smul (desc, w, wg), b := F.smul (desc, w, stS.crs.h) }
+          let m₀ := pvwDecrypt Fp desc false w ct
+          let m₁ := pvwDecrypt Fp desc true ((w + q - stS.y) % q) ct
+          let _ ← queryNet (.inl (0, .send ⟨m₀, m₁⟩))
+          let _ ← queryNet (.inr .deliver)
+          pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
+            { stS with simPK := some ⟨pk, w⟩, recDone := true })) fSt).bind
+        fun x => k₂ (x.1.1, (x.1.2, x.2)))
+      (pvwSimBudget C κ stS) := by
+  intro desc Fp q wg
+  let pkOf : ZMod q → PVWRecvMsg := fun w =>
+    ⟨F.encode desc (w • F.generator desc),
+      F.encode desc ((w * (stS.alpha : ZMod q)) • F.generator desc)⟩
+  let mkS : ZMod q → PVWSimState := fun w => { stS with simPK := some (PVWSimPK.mk (pkOf w) w.val) }
+  have hinv : ∀ w : ZMod q, PVWSimCanonInv F desc { mkS w with recDone := true } := fun w =>
+    { hst with hpk := (fun sp h => by
+        simp only [mkS, Option.some.injEq] at h; subst h; exact ⟨⟨_, _, rfl⟩, w.val_lt⟩) }
+  have hpL : ∀ w : ℕ,
+      (⟨F.smul (desc, w % q, wg),
+        F.smul (desc, (w % q * stS.alpha) % q, wg)⟩ : PVWRecvMsg) = pkOf (w : ZMod q) := fun w => by
+    dsimp only [pkOf, wg, q]
+    simp only [← ZMod.val_natCast, F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+    congr 2; simp only [Nat.cast_mul, ZMod.natCast_zmod_val]
+  have hpR : ∀ w : ZMod q,
+      F.smul (desc, w.val, stS.crs.h) =
+        F.encode desc ((w * (stS.alpha : ZMod q)) • F.generator desc) := fun w => by
+    rw [hst.hcrsH, F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val, smul_smul]
+  have hpkR : ∀ w : ZMod q,
+      (⟨F.smul (desc, w.val, wg), F.smul (desc, w.val, stS.crs.h)⟩ : PVWRecvMsg) =
+        pkOf w := fun w => by
+    dsimp only [pkOf, wg]; rw [hpR w]
+    simp only [F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+  rw [← pvwSimBudget_add_simPK_le h1 stS hpk ⟨{ a := [], b := [] }, 0⟩]
+  simp only [h0, ↓reduceIte, evalFotSimProg_bind, evalFotSimProg_sample, evalFotSimProg_pure,
+    PMF.bind_map, PMF.pure_bind, PMF.bind_bind, Function.comp_apply]
+  have hsanW : ∀ w : ZMod q, sanitizePVWSimState (Fp.elemLenBound desc) q
+      { stS with simPK := some (PVWSimPK.mk (pkOf w) w.val), recDone := true } =
+      { mkS w with recDone := true } := fun w => (hinv w).sanitize
+  simp_rw [hpL]; simp_rw [← ZMod.val_natCast (n := q)]
+  rw [pvwUnifExp_bind_zmod]; simp_rw [hpkR, hsanW]
+  let fL : ZMod q → PMF α := fun w =>
+    (evalFotSimProg C (queryNet (Sum.inl (0, OTInput.send
+      { m₀ := pvwDecrypt Fp desc false w.val ct
+        m₁ := pvwDecrypt Fp desc true (((w.val + q - stS.y : ℕ) : ZMod q).val) ct }))) fSt).bind
+      fun x =>
+        (evalFotSimProg C (queryNet (Sum.inr OTBackdoor.deliver)) x.2).bind fun x =>
+          k₁ (.inr (.inl .ack), ({ mkS w with recDone := true }, x.2))
+  let fR : ZMod q → PMF α := fun w =>
+    (evalFotSimProg C (queryNet (Sum.inl (0, OTInput.send
+      { m₀ := pvwDecrypt Fp desc false w.val ct
+        m₁ := pvwDecrypt Fp desc true (((w.val + q - stS.y : ℕ) : ZMod q).val) ct }))) fSt).bind
+      fun x =>
+        (evalFotSimProg C (queryNet (Sum.inr OTBackdoor.deliver)) x.2).bind fun x =>
+          k₂ (.inr (.inl .ack), ({ mkS w with recDone := true }, x.2))
+  refine (closeTo_sampleExp_unif F desc κ fL fR
+    (ε := pvwSimBudget C κ { stS with simPK := some ⟨⟨[], []⟩, 0⟩ }) fun w => ?_).mono rfl.le
+  dsimp only [fL, fR]
+  rw [← zero_add (pvwSimBudget C κ _)]
+  refine CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt2⟩ _ => ?_
+  rw [← zero_add (pvwSimBudget C κ _)]
+  refine CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt3⟩ _ => ?_
+  refine (hk _ _ _ rfl (hinv w)).mono ?_
+  dsimp only [pvwSimBudget, mkS]
+  exact le_rfl
+
+private theorem closeTo_simStep_deliverCT_corrupt0 {α : Type}
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)}
+    (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 2) ∈ C) (s₀ : PVWSimState) (ct : PVWSendMsg)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS)
+    (hdone : stS.recDone = false)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverCT ct)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverCT ct))))).run
+          (stS, fSt))).bind k₁)
+      ((Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverCT ct))))).run
+          (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  rw [simStep_bind_eq, idealStep_bind_eq]
+  simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, h1, hdone, h0, decide_false,
+    Bool.false_or, Bool.false_eq_true, ↓reduceIte, StateT.run, evalFotSimProg_bind, PMF.bind_bind]
+  refine CloseTo.mono (CloseTo.bind (CloseTo.refl _)
+    fun ⟨r, fSt1⟩ _ => ?_) (by simp only [zero_add]; exact le_rfl)
+  rcases r with _ | br
+  · dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+  · cases br with
+    | status sr =>
+      dsimp only
+      by_cases hrr : sr.receiverReady = true
+      · simp only [hrr, ↓reduceIte]
+        cases hpk : stS.simPK with
+        | some sp =>
+          have hst' : PVWSimCanonInv F (d κ) { stS with recDone := true } :=
+            { hst with hpk := hst.hpk }
+          simp only [evalFotSimProg_bind, evalFotSimProg_pure, PMF.pure_bind, PMF.bind_bind]
+          rw [← zero_add (pvwSimBudget C κ stS)]
+          refine CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt2⟩ _ => ?_
+          rw [← zero_add (pvwSimBudget C κ stS)]
+          refine CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt3⟩ _ => ?_
+          refine (hk _ _ _ ?_ hst').mono (pvwSimBudget_mono_recDone stS)
+          exact Prod.ext hst'.sanitize rfl
+        | none =>
+          exact closeTo_simStep_deliverCT_corrupt0_none F d κ h1 h0 ct stS fSt1 hst hpk hk
+      · have hrrF : sr.receiverReady = false := Bool.eq_false_iff.mpr hrr
+        simp only [hrrF, Bool.false_eq_true, ↓reduceIte, evalFotSimProg_pure, PMF.pure_bind]
+        exact hk _ _ _ rfl hst
+    | _ =>
+      dsimp only; simp only [evalFotSimProg_pure, PMF.pure_bind]; exact hk _ _ _ rfl hst
+
+private theorem closeTo_simStep_deliverCT {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState) (ct : PVWSendMsg)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl (.deliverCT ct)))) ×
+      (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverCT ct))))).run
+          (stS, fSt))).bind k₁)
+      ((Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl (.deliverCT ct))))).run
+          (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · refine closeTo_simStep_det
+      (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+  · cases hdone : stS.recDone with
+    | true =>
+      refine closeTo_simStep_det
+        (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+        ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+      · rw [simStep_closeEval_eq]
+        simp only [pvwOTSimAt, hst.sanitize, h1, hdone, decide_false, Bool.false_or, ↓reduceIte,
+          StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+      · rw [idealStep_closeEval_eq]
+        simp only [pvwOTSimAtIdeal, h1, hdone, decide_false, Bool.false_or, ↓reduceIte,
+          StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+    | false =>
+      by_cases h0 : (0 : Fin 2) ∈ C
+      · exact closeTo_simStep_deliverCT_corrupt0 F d κ h1 h0 s₀ ct stS fSt hst hdone hk
+      · by_cases hmatch : (stS.simCT == some ct) = true
+        · have hst' : PVWSimCanonInv F (d κ) { stS with recDone := true } :=
+            { hst with hpk := hst.hpk }
+          rw [simStep_bind_eq, idealStep_bind_eq]
+          simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, h1, hdone, h0, hmatch,
+            decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, StateT.run,
+            evalFotSimProg_bind, evalFotSimProg_pure, PMF.pure_bind, PMF.bind_bind, hst'.sanitize]
+          exact CloseTo.mono (CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt1⟩ _ =>
+            (hk _ _ _ rfl hst').mono (pvwSimBudget_mono_recDone stS))
+            (by simp only [zero_add]; exact le_rfl)
+        · have hmatchF : (stS.simCT == some ct) = false := Bool.eq_false_iff.mpr hmatch
+          refine closeTo_simStep_det
+            (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+            ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+          · rw [simStep_closeEval_eq]
+            simp only [pvwOTSimAt, hst.sanitize, h1, hdone, h0, hmatchF, decide_false,
+              Bool.false_or, Bool.false_eq_true, ↓reduceIte, StateT.run,
+              evalFotSimProg_pure, PMF.pure_map]; rfl
+          · rw [idealStep_closeEval_eq]
+            simp only [pvwOTSimAtIdeal, h1, hdone, h0, hmatchF, decide_false,
+              Bool.false_or, Bool.false_eq_true, ↓reduceIte, StateT.run,
+              evalFotSimProg_pure, PMF.pure_map]; rfl
+
+private theorem closeTo_simStep_inl {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState)
+    (i : Fin 2) (x : OTInput Bool) (stS : PVWSimState) (fSt : OTState Bool)
+    (hst : PVWSimCanonInv F (d κ) stS)
+    {k₁ k₂ : PVWExecSpec (.inl (i, x)) × (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval
+        (((pvwSimFromInit F d κ C s₀).handle (.inl (i, x))).run (stS, fSt))).bind k₁)
+      ((Machine.closeEval
+        (((pvwIdealFromInit F d κ C s₀).handle (.inl (i, x))).run (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  by_cases hi : i ∈ C
+  · refine closeTo_simStep_det (none : Option (OTOutput Bool)) ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · dsimp only [pvwSimFromInit]; erw [execMachine_handle_inl_of_mem _ _ _ _ hi]
+      simp only [StateT.run]; exact Machine.closeEval_pure _
+    · dsimp only [pvwIdealFromInit]; erw [execMachine_handle_inl_of_mem _ _ _ _ hi]
+      simp only [StateT.run]; exact Machine.closeEval_pure _
+  · have hEq :
+        Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle (.inl (i, x))).run (stS, fSt)) =
+          Machine.closeEval
+            (((pvwIdealFromInit F d κ C s₀).handle (.inl (i, x))).run (stS, fSt)) := by
+      simp only [pvwSimFromInit, pvwIdealFromInit]; rfl
+    rw [hEq]
+    refine CloseTo.mono (CloseTo.bind (CloseTo.refl _) fun ⟨r, ⟨stS', fSt'⟩⟩ hr => ?_)
+      (by simp only [zero_add]; exact le_rfl)
+    have hstEq : stS' = stS := by
+      dsimp only [pvwIdealFromInit] at hr
+      erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.mem_support_closeEval_map] at hr
+      rcases hr with ⟨_, _, h⟩; cases h; rfl
+    subst hstEq; exact hk r (stS', fSt') (stS', fSt') rfl hst
+
+private theorem closeTo_simStep_abort {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState)
+    (stS : PVWSimState) (fSt : OTState Bool) (hst : PVWSimCanonInv F (d κ) stS)
+    {k₁ k₂ : PVWExecSpec (.inr (.inr (.inl .abort))) × (PVWSimState × OTState Bool) → PMF α}
+    (hk : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+      CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1)) :
+    CloseTo
+      ((Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle (.inr (.inr (.inl .abort)))).run
+        (stS, fSt))).bind k₁)
+      ((Machine.closeEval (((pvwIdealFromInit F d κ C s₀).handle (.inr (.inr (.inl .abort)))).run
+        (stS, fSt))).bind k₂)
+      (pvwSimBudget C κ stS) := by
+  by_cases h1 : (1 : Fin 2) ∈ C <;> cases hdone : stS.recDone
+  · refine closeTo_simStep_det (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+  · refine closeTo_simStep_det (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h1, decide_true, Bool.true_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+  · have hst' : PVWSimCanonInv F (d κ) { stS with recDone := true } :=
+      { hst with hpk := hst.hpk }
+    rw [simStep_bind_eq, idealStep_bind_eq]
+    simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, h1, hdone, decide_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, StateT.run, evalFotSimProg_bind, evalFotSimProg_pure,
+      PMF.pure_bind, PMF.bind_bind, hst'.sanitize]
+    exact CloseTo.mono (CloseTo.bind (CloseTo.refl _) fun ⟨_, fSt1⟩ _ =>
+      (hk _ _ _ rfl hst').mono (pvwSimBudget_mono_recDone stS))
+      (by simp only [zero_add]; exact le_rfl)
+  · refine closeTo_simStep_det (Sum.inr (Sum.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+      ?_ ?_ (hk _ _ _ rfl hst) le_rfl
+    · rw [simStep_closeEval_eq]
+      simp only [pvwOTSimAt, hst.sanitize, h1, hdone, decide_false, Bool.false_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+    · rw [idealStep_closeEval_eq]
+      simp only [pvwOTSimAtIdeal, h1, hdone, decide_false, Bool.false_or, ↓reduceIte,
+        StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+
+private theorem closeEval_corruptRouter_liftNet_pure {κ : ℕ} {C : Finset (Fin 2)}
+    (r : RoutedNetR (OTOutput Bool) PVWFullNetR) (stS : PVWSimState) (fSt : OTState Bool) :
+    Machine.closeEval
+      ((fun x : (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState) × OTState Bool =>
+          (x.1.1, (x.1.2, x.2))) <$>
+        (corruptRouter C ((fot Bool).toProtocol κ C)).runFrom (liftNet (pure (r, stS))) fSt) =
+      PMF.pure (r, (stS, fSt)) := by
+  erw [Machine.closeEval_map, closeEval_runFrom_liftNet, ProbOracleComp.runWith_pure, PMF.pure_map]
+
+private theorem closeTo_eval_run_pvwSimFromInit {β : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (s₀ : PVWSimState)
+    (hs₀ : PVWSimCanonInv F (d κ) s₀) (prog : ProbOracleComp PVWExecSpec β) :
+    CloseTo ((pvwSimFromInit F d κ C s₀).run prog).eval
+      ((pvwIdealFromInit F d κ C s₀).run prog).eval
+      (pvwSimBudget C κ s₀) := by
+  refine Machine.closeTo_eval_run (pvwSimFromInit F d κ C s₀) (pvwIdealFromInit F d κ C s₀)
+    (fun s₁ s₂ => s₁ = s₂ ∧ PVWSimCanonInv F (d κ) s₂.1)
+    (fun s => pvwSimBudget C κ s.1) (pvwSimBudget C κ s₀) prog ?_ ?_
+  · intro k₁ k₂ hk
+    change CloseTo ((PMF.pure (s₀, {})).bind k₁) ((PMF.pure (s₀, {})).bind k₂)
+      (pvwSimBudget C κ s₀)
+    erw [PMF.pure_bind, PMF.pure_bind]
+    exact hk (s₀, {}) (s₀, {}) ⟨rfl, hs₀⟩
+  · intro q s₁ ⟨stS, fSt⟩ k₁ k₂ ⟨hEq, hst⟩ hk
+    subst s₁
+    have hk' : ∀ r s₁' s₂', s₁' = s₂' → PVWSimCanonInv F (d κ) s₂'.1 →
+        CloseTo (k₁ (r, s₁')) (k₂ (r, s₂')) (pvwSimBudget C κ s₂'.1) :=
+      fun r s₁' s₂' heq hi => heq ▸ hk r s₁' s₂' ⟨heq, hi⟩
+    rcases q with ⟨i, x⟩ | ⟨i, x⟩ | nq | ⟨i, ⟨⟩⟩ | ⟨⟩
+    · exact closeTo_simStep_inl F d κ C s₀ i x stS fSt hst hk'
+    · refine closeTo_simStep_det
+        (Sum.inl (none : Option (OTOutput Bool)) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+        ?_ ?_ (hk' _ _ _ rfl hst) le_rfl
+      · dsimp only [pvwSimFromInit]; erw [execMachine_handle_inr]
+        simp only [pvwOTSim, pvwOTSimAt, hst.sanitize, StateT.run, Pure.pure]
+        exact closeEval_corruptRouter_liftNet_pure _ stS fSt
+      · dsimp only [pvwIdealFromInit]; erw [execMachine_handle_inr]
+        simp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, Pure.pure]
+        exact closeEval_corruptRouter_liftNet_pure _ stS fSt
+    · cases nq with
+      | readPK => exact closeTo_simStep_readPK F d κ C s₀ stS fSt hst hk'
+      | deliverPK pk => exact closeTo_simStep_deliverPK F d κ C s₀ pk stS fSt hst hk'
+      | readCT =>
+        refine closeTo_simStep_det
+          (Sum.inr (Sum.inl (.ct (if (0 : Fin 2) ∈ C then none else stS.simCT))) :
+            RoutedNetR (OTOutput Bool) PVWFullNetR)
+          ?_ ?_ (hk' _ _ _ rfl hst) le_rfl
+        · rw [simStep_closeEval_eq]
+          simp only [pvwOTSimAt, hst.sanitize, StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+        · rw [idealStep_closeEval_eq]
+          simp only [pvwOTSimAtIdeal, StateT.run, evalFotSimProg_pure, PMF.pure_map]; rfl
+      | deliverCT ct => exact closeTo_simStep_deliverCT F d κ C s₀ ct stS fSt hst hk'
+      | abort => exact closeTo_simStep_abort F d κ C s₀ stS fSt hst hk'
+    · refine closeTo_simStep_det
+        (Sum.inr (Sum.inr (Sum.inl (if (i : Fin 2) ∈ C then some stS.crs else none))) :
+          RoutedNetR (OTOutput Bool) PVWFullNetR)
+        ?_ ?_ (hk' _ _ _ rfl hst) le_rfl
+      · dsimp only [pvwSimFromInit]; erw [execMachine_handle_inr]
+        simp only [pvwOTSim, pvwOTSimAt, hst.sanitize, StateT.run, Pure.pure]
+        exact closeEval_corruptRouter_liftNet_pure _ stS fSt
+      · dsimp only [pvwIdealFromInit]; erw [execMachine_handle_inr]
+        simp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, Pure.pure]
+        exact closeEval_corruptRouter_liftNet_pure _ stS fSt
+    · refine closeTo_simStep_det
+        (Sum.inr (Sum.inr (Sum.inr stS.crs)) : RoutedNetR (OTOutput Bool) PVWFullNetR)
+        ?_ ?_ (hk' _ _ _ rfl hst) le_rfl
+      · dsimp only [pvwSimFromInit]; erw [execMachine_handle_inr]
+        simp only [pvwOTSim, pvwOTSimAt, hst.sanitize, StateT.run, Pure.pure]
+        exact closeEval_corruptRouter_liftNet_pure _ stS fSt
+      · dsimp only [pvwIdealFromInit]; erw [execMachine_handle_inr]
+        simp only [pvwOTSimIdeal, pvwOTSimAtIdeal, StateT.run, Pure.pure]
+        exact closeEval_corruptRouter_liftNet_pure _ stS fSt
+
+private noncomputable def pvwSimInitState (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (α y z : ZMod (F.order desc)) : PVWSimState :=
+  { crs := crsOfExponents F.toPrimeOrderGroupFamily desc α y z, alpha := α.val, y := y.val }
+
+private theorem pvwSimInitState_canonInv (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (α y z : ZMod (F.order desc)) : PVWSimCanonInv F desc (pvwSimInitState F desc α y z) :=
+  ⟨⟨α, y, z, rfl⟩, by simp [pvwSimInitState, crsOfExponents], α.val_lt, y.val_lt,
+    (fun _ h => by cases h), (fun _ h => by cases h)⟩
+
+private theorem pvwSimInitState_eq_of_mod (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (α y z : ZMod (F.order desc)) :
+    (⟨⟨F.smul (desc, α.val, F.encode desc (F.generator desc)),
+        F.smul (desc, y.val, F.encode desc (F.generator desc)),
+        F.smul (desc, z.val, F.encode desc (F.generator desc))⟩,
+      α.val, y.val, none, none, false⟩ : PVWSimState) = pvwSimInitState F desc α y z := by
+  dsimp only [pvwSimInitState, crsOfExponents]
+  simp only [F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val]
+
+private theorem pvwSimInitState_eq_ddh (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (α y : ZMod (F.order desc)) :
+    (⟨⟨F.smul (desc, α.val, F.encode desc (F.generator desc)),
+        F.smul (desc, y.val, F.encode desc (F.generator desc)),
+        F.smul (desc, y.val, F.smul (desc, α.val, F.encode desc (F.generator desc)))⟩,
+      α.val, y.val, none, none, false⟩ : PVWSimState) = pvwSimInitState F desc α y (α * y) := by
+  dsimp only [pvwSimInitState, crsOfExponents]
+  simp only [F.toPrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm]
+
+private theorem closeTo_simInit_corrupt1 (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C)
+    (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
+    CloseTo
+      ((pvwOTSimAt F (d κ) κ C).init.eval.bind fun s₀ =>
+        ((pvwSimFromInit F d κ C s₀).run (Z κ z)).eval)
+      ((pvwOTSimAtIdeal F (d κ) C).init.eval.bind fun s₀ =>
+        ((pvwIdealFromInit F d κ C s₀).run (Z κ z)).eval)
+      ((((3 : ℝ≥0) + 4) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  let desc := d κ; let Fp := F.toPrimeOrderGroupFamily; let q := F.order desc
+  let sOf := pvwSimInitState F desc
+  have hC' : (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = true :=
+    Bool.and_eq_true_iff.mpr ⟨decide_eq_true_iff.mpr hC.1, decide_eq_true_iff.mpr hC.2⟩
+  dsimp only [pvwOTSimAt, pvwOTSimAtIdeal]
+  simp only [hC', ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  have h3 : ((((3 : ℝ≥0) + 4) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+      (((1 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + ((((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) +
+        pvwSimBudget C κ (sOf 0 0 0)) := by
+    dsimp only [pvwSimBudget, sOf, pvwSimInitState]
+    simp only [hC.1, hC.2, ↓reduceIte, Option.isSome_none, Bool.false_eq_true,
+      ← ENNReal.coe_add, ← add_div]
+    congr 1; ring
+  simp_rw [← ZMod.val_natCast (n := F.order (d κ))]
+  rw [pvwUnifExp_bind3_zmod (F.order (d κ))]
+  simp_rw [pvwSimInitState_eq_of_mod F (d κ)]
+  rw [h3]
+  exact closeTo_sampleExp_unif F (d κ) κ
+    (fun α => (Fp.sampleExp κ (d κ)).eval.bind fun y => (Fp.sampleExp κ (d κ)).eval.bind fun z' =>
+      ((pvwSimFromInit F d κ C (sOf α (y : ZMod q) (z' : ZMod q))).run (Z κ z)).eval)
+    (fun α => (pvwUnifExp q).eval.bind fun y => (pvwUnifExp q).eval.bind fun z' =>
+      ((pvwIdealFromInit F d κ C (sOf α (y : ZMod q) (z' : ZMod q))).run (Z κ z)).eval)
+    fun α => closeTo_sampleExp_iid2 F (d κ) κ
+      (fun y z' => ((pvwSimFromInit F d κ C (sOf α y z')).run (Z κ z)).eval)
+      (fun y z' => ((pvwIdealFromInit F d κ C (sOf α y z')).run (Z κ z)).eval)
+      fun y z' =>
+        (closeTo_eval_run_pvwSimFromInit F d κ C (sOf α y z')
+          (pvwSimInitState_canonInv F (d κ) α y z') (Z κ z)).mono
+          (by dsimp only [pvwSimBudget, sOf, pvwSimInitState]; exact le_rfl)
+
+private theorem closeTo_simInit_else (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {C : Finset (Fin 2)} (hC : ¬((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C))
+    (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
+    CloseTo
+      ((pvwOTSimAt F (d κ) κ C).init.eval.bind fun s₀ =>
+        ((pvwSimFromInit F d κ C s₀).run (Z κ z)).eval)
+      ((pvwOTSimAtIdeal F (d κ) C).init.eval.bind fun s₀ =>
+        ((pvwIdealFromInit F d κ C s₀).run (Z κ z)).eval)
+      ((((2 : ℝ≥0) + (if (1 : Fin 2) ∈ C then 0 else if (0 : Fin 2) ∈ C then 1 else 2) +
+        (if (0 : Fin 2) ∈ C then 0 else 4)) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  let desc := d κ; let q := F.order desc; let sOf := pvwSimInitState F desc
+  have hC' : (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = false := by
+    rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]; tauto
+  dsimp only [pvwOTSimAt, pvwOTSimAtIdeal]
+  simp only [hC', Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind]
+  have h2 : ((((2 : ℝ≥0) + (if (1 : Fin 2) ∈ C then 0 else if (0 : Fin 2) ∈ C then 1 else 2) +
+        (if (0 : Fin 2) ∈ C then 0 else 4)) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+      (((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + pvwSimBudget C κ (sOf 0 0 0) := by
+    dsimp only [pvwSimBudget, sOf, pvwSimInitState]
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ← ENNReal.coe_add, ← add_div]
+    congr 1; ring
+  simp_rw [← ZMod.val_natCast (n := F.order (d κ))]
+  rw [pvwUnifExp_bind2_zmod (F.order (d κ))]
+  simp_rw [pvwSimInitState_eq_ddh F (d κ)]
+  rw [h2]
+  exact closeTo_sampleExp_iid2 F (d κ) κ
+    (fun α y => ((pvwSimFromInit F d κ C (sOf α y (α * y))).run (Z κ z)).eval)
+    (fun α y => ((pvwIdealFromInit F d κ C (sOf α y (α * y))).run (Z κ z)).eval)
+    fun α y =>
+      (closeTo_eval_run_pvwSimFromInit F d κ C (sOf α y (α * y))
+        (pvwSimInitState_canonInv F (d κ) α y (α * y)) (Z κ z)).mono
+        (by dsimp only [pvwSimBudget, sOf, pvwSimInitState]; exact le_rfl)
+
+/-- Switching the fair-coin (`sampleExp`) sanitized simulator `pvwOTSim` to `pvwOTSimIdeal` against
+`fot Bool` yields `CloseTo` distance at most
+`((if 0 ∉ C ∧ 1 ∈ C then 3 else 2) + (if 1 ∈ C then 0 else if 0 ∈ C then 1 else 2) +
+  (if 0 ∈ C then 0 else 4)) / 2 ^ κ`
+(`8 / 2 ^ κ`, `3 / 2 ^ κ`, `7 / 2 ^ κ`, `2 / 2 ^ κ` on `∅`, `{0}`, `{1}`, `{0, 1}`). -/
+theorem closeTo_eval_exec_pvwOTSim_ideal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (C : Finset (Fin 2)) (Z : PVWEnvironment) (κ : ℕ) (z : List Bool) :
+    CloseTo (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval
+      (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) C Z κ z).eval
+      ((((if (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C then (3 : ℝ≥0) else 2) +
+        (if (1 : Fin 2) ∈ C then 0 else if (0 : Fin 2) ∈ C then 1 else 2) +
+        (if (0 : Fin 2) ∈ C then 0 else 4)) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  rw [exec, eval_exec_pvwSim_eq_bind_init, exec, eval_exec_pvwIdeal_eq_bind_init]
+  by_cases hC : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C
+  · convert closeTo_simInit_corrupt1 F d hC Z κ z using 2
+    simp [hC.1, hC.2]
+  · convert closeTo_simInit_else F d hC Z κ z using 2
+    simp [hC]
+
 end Cslib.Crypto.Protocols.UC
