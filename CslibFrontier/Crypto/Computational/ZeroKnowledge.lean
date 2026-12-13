@@ -171,7 +171,7 @@ in NP from any uniform one-way function. -/
 def GenerableZeroKnowledge {α : Type} (enc : α ↪ List Bool)
     (prover : ℕ → α → List Bool → Prover Unit)
     (isWitness : α → List Bool → Bool) : Prop :=
-  ∀ Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool),
+  ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
     IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z) →
     ∃ S : ℕ → α → List Bool → ProbComp (List Bool),
       IsPPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => S n a z) ∧
@@ -229,7 +229,7 @@ system with this property for every language in NP. Its commitments use generato
 def AuxiliaryInputZeroKnowledge {α : Type} (enc : α ↪ List Bool)
     (prover : ℕ → α → List Bool → Prover Unit)
     (isWitness : α → List Bool → Bool) : Prop :=
-  ∀ Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool),
+  ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
     IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z) →
     ∃ S : ℕ → α → List Bool → ProbComp (List Bool),
       IsPPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => S n a z) ∧
@@ -267,7 +267,7 @@ polynomial-time-generable families `a, w, z`, since `(a n, z n)` can be recomput
 theorem GenerableZeroKnowledge.advantage_negligible {α : Type} {enc : α ↪ List Bool}
     {prover : ℕ → α → List Bool → Prover Unit} {isWitness : α → List Bool → Bool}
     (h : GenerableZeroKnowledge enc prover isWitness)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z)) :
     ∃ S : ℕ → α → List Bool → ProbComp (List Bool),
       IsPPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => S n a z) ∧
@@ -284,7 +284,7 @@ theorem GenerableZeroKnowledge.advantage_negligible {α : Type} {enc : α ↪ Li
   obtain ⟨S, hS_ppt, hS_zk⟩ := h Vstar hV
   exact ⟨S, hS_ppt, fun a w z ha hw hz hw_sat adversary hadversary =>
     hS_zk a w z ha hw hz hw_sat (fun n view => adversary n (a n) (z n) view)
-      (hadversary.preprocess (input := encPair encUnary encBits)
+      (hadversary.preprocess (input := encProd encUnary encBits)
         (prepare := fun p => ((p.1, a p.1, z p.1), p.2)) (by fun_prop))⟩
 
 /-! ### Bundled computational zero-knowledge proof systems -/
@@ -322,7 +322,7 @@ gives `fun n => (1 / 3) ^ (k n)`
   `ZKProof.AuxiliaryInputZeroKnowledge`. -/
 structure ZKProof {α : Type} (enc : α ↪ List Bool) (A : Set α) (soundness : ℕ → ENNReal) where
   /-- The honest verifier, indexed by security parameter `n` and instance `a`. -/
-  verifier : ℕ → α → WordOracleComp Unit Bool
+  verifier : ℕ → α → FunctionOracleComp Unit Bool
   /-- The honest prover strategy, taking security parameter `n`, instance `a`, and witness `w`. -/
   prover : ℕ → α → List Bool → Prover Unit
   /-- The polynomial-time witness check used by the honest prover. -/
@@ -330,21 +330,21 @@ structure ZKProof {α : Type} (enc : α ↪ List Bool) (A : Set α) (soundness :
   /-- `isWitness` is computable in plain polynomial time. -/
   polyTime_isWitness :
     ComputableInPolyTime (fun p : α × List Bool => isWitness p.1 p.2)
-      (encPair enc encBits) encBool
+      (encProd enc encBits) encBool
   /-- `a ∈ A` if and only if some witness `w` satisfies `isWitness a w = true`. -/
   mem_iff_exists_witness : ∀ a, a ∈ A ↔ ∃ w, isWitness a w = true
   /-- The honest verifier is uniform strict oracle PPT in `(1^n, a)`. -/
   isOraclePPT_verifier :
-    IsOraclePPTOn (encPair encUnary enc) encBool (fun p : ℕ × α => verifier p.1 p.2)
+    IsOraclePPTOn (encProd encUnary enc) encBool (fun p : ℕ × α => verifier p.1 p.2)
   /-- The PPT program realizing the honest prover's interaction with a verifier program. -/
-  interact : ℕ → α → List Bool → WordOracleComp Unit (List Bool) → ProbComp (List Bool)
+  interact : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool) → ProbComp (List Bool)
   /-- `interact` has the exact output distribution of `prover.run`. -/
   eval_interact : ∀ n a w prog,
     ProbComp.eval (interact n a w prog) = zkRealView (prover n a w) prog
   /-- Running any uniform strict oracle PPT verifier against the honest prover is uniform strict
   PPT in `(1^n, a, w, z)`. -/
   isPPT_interact :
-    ∀ Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool),
+    ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
       IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z) →
       IsPPTOn (encInstanceWitnessAuxInput enc) encBits
         (fun ⟨n, a, w, z⟩ =>
@@ -403,7 +403,7 @@ fixed instance `a`, valid witness `w`, and arbitrary polynomially bounded auxili
 every full-input uniform strict PPT distinguisher. -/
 theorem AuxiliaryInputZeroKnowledge.zero_knowledge_const {zk : ZKProof enc A soundness}
     (h : zk.AuxiliaryInputZeroKnowledge)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z)) :
     ∃ S : ℕ → α → List Bool → ProbComp (List Bool),
       IsPPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => S n a z) ∧
@@ -443,7 +443,7 @@ theorem mem_IP (zk : ZKProof enc A soundness) (h : ∃ n, soundness n ≤ 1 / 3)
 (`zk.isWitness a w = true`), and every polynomial-time auxiliary input family `z : ℕ → List Bool`,
 the real interaction output and simulator output are computationally indistinguishable. -/
 theorem zero_knowledge_const (zk : ZKProof enc A soundness)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z)) :
     ∃ S : ℕ → α → List Bool → ProbComp (List Bool),
       IsPPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => S n a z) ∧

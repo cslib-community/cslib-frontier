@@ -191,7 +191,7 @@ private theorem computable_valid : ComputableInPolyTime valid encCNF encBool := 
   fun_prop
 
 private theorem computable_constraint :
-    ComputableInPolyTime constraint (encList (encPair encNat encBool))
+    ComputableInPolyTime constraint (encList (encProd encNat encBool))
       (encConstraint encSign encNat) := by
   unfold constraint signs
   fun_prop

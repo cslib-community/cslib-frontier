@@ -32,6 +32,8 @@ every shared oracle. Storage growth is controlled by the client's size bound, no
 * `IsTidyOraclePPTOn.iterate_spec`: certify a bounded loop and its final
   supported invariant.
 * `IsTidyOraclePPTOn.iterateWith_spec`: the step may capture the input.
+* `ComputesTidilyInTimeOn.iterate_to_zero`: a countdown loop at an explicit clock, the counter
+  in the state.
 
 ## References
 
@@ -56,7 +58,7 @@ namespace IsTidyOraclePPTOn
 omit [DecidableEq Operation] in
 /-- Counting down a stored counter commutes the word loop with the state loop. -/
 private theorem iterate_countdown {β : Type} (encode : ℕ × σ → β)
-    (step : σ → WordOracleComp Operation σ) (wordStep : β → WordOracleComp Operation β)
+    (step : σ → FunctionOracleComp Operation σ) (wordStep : β → FunctionOracleComp Operation β)
     (hstep : ∀ c state, wordStep (encode (c + 1, state)) =
       (fun next => encode (c, next)) <$> step state) (c count : ℕ) (state : σ) :
     OracleComp.iterate count wordStep (encode (c + count, state)) =
@@ -72,7 +74,7 @@ private theorem iterate_countdown {β : Type} (encode : ℕ × σ → β)
 The invariant holds for every possible result under every stateful oracle, and it is also
 established for the final state. -/
 theorem iterate_spec {initial : α → σ} {count : α → ℕ}
-    {step : σ → WordOracleComp Operation σ}
+    {step : σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsTidyOraclePPTOn stateEncoding stateEncoding step)
@@ -90,8 +92,8 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
   refine ⟨?_, fun a => OracleComp.iterate_invariant (invariant a) (hbase a)
     (fun i state hi hstate => hpreserve a i state hi hstate)⟩
   have hops := hstep.1
-  let encode : ℕ × σ ↪ List Bool := encPair encUnary stateEncoding
-  let body (pair : ℕ × σ) : WordOracleComp Operation (List Bool) :=
+  let encode : ℕ × σ ↪ List Bool := encProd encUnary stateEncoding
+  let body (pair : ℕ × σ) : FunctionOracleComp Operation (List Bool) :=
     if pair.1 = 0 then pure [] else (fun next => encode (pair.1 - 1, next)) <$> step pair.2
   have hbody : IsTidyOraclePPTOn encode encBits body := by
     apply ite (ComputableInPolyTime.decide_eq'
@@ -105,13 +107,13 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
             (ComputableInPolyTime.fst encode stateEncoding)).prod (.const 1))).prod
           (ComputableInPolyTime.snd encode stateEncoding))
   obtain ⟨_, kB, Body, hfiniteB, machine, cB, dB, hmachine⟩ := hbody
-  let wordStep : List Bool → WordOracleComp Operation (List Bool) :=
+  let wordStep : List Bool → FunctionOracleComp Operation (List Bool) :=
     Function.extend encode body (fun _ => pure [])
   have hwordStep (pair : ℕ × σ) : wordStep (encode pair) = body pair :=
     encode.injective.extend_apply _ _ pair
   have hencode (pair : ℕ × σ) :
       (encode pair).length = 2 * pair.1 + 1 + (stateEncoding pair.2).length := by
-    simp only [encode, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [encode, length_encProd, encUnary_apply, List.length_replicate]
   have hloop (c count : ℕ) (state : σ) :
       OracleComp.iterate count wordStep (encode (c + count, state)) =
         (fun final => encode (c, final)) <$> OracleComp.iterate count step state :=
@@ -150,7 +152,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
         have hnext' := ProbOracleComp.mem_support_of_mem oracle hnext
         obtain ⟨final, hfinal, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext'
         refine ⟨⟨final, by rw [Nat.sub_sub], hpreserve a n state hn hstate final hfinal⟩, ?_⟩
-        simp [encode, encPair_apply, frame]
+        simp [encode, encProd_apply, delimit]
       · rintro word ⟨state, rfl, hstate⟩
         have hlength := hencode (count a - count a, state)
         have hsize := hbound a (count a) state le_rfl hstate
@@ -181,10 +183,10 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
 /-- The loop body may capture the original input. The joint step certificate charges for both
 that input and the changing state; the client invariant describes only the changing state. -/
 theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
-    {step : α → σ → WordOracleComp Operation σ}
+    {step : α → σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsTidyOraclePPTOn (encPair input stateEncoding) stateEncoding
+    (hstep : IsTidyOraclePPTOn (encProd input stateEncoding) stateEncoding
       (fun pair => step pair.1 pair.2))
     (invariant : α → ℕ → σ → Prop) (hbase : ∀ a, invariant a 0 (initial a))
     (hpreserve : ∀ a i state, i < count a → invariant a i state →
@@ -198,7 +200,7 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
         invariant a (count a) state := by
   refine ⟨?_, fun a => OracleComp.iterate_invariant (invariant a) (hbase a)
     (fun i state hi hstate => hpreserve a i state hi hstate)⟩
-  let packedStep (pair : α × σ) : WordOracleComp Operation (α × σ) :=
+  let packedStep (pair : α × σ) : FunctionOracleComp Operation (α × σ) :=
     (fun next => (pair.1, next)) <$> step pair.1 pair.2
   have hpacked := (iterate_spec (step := packedStep) hcount
     (ComputableInPolyTime.id'.prod hinitial)
@@ -212,7 +214,7 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
     ((((PolyBounded.const 2).mul .self).add hsize).add (.const 1))
     (by
       rintro a i ⟨captured, state⟩ hi ⟨rfl, hstate⟩
-      simp only [length_encPair]
+      simp only [length_encProd]
       have := hbound captured i state hi hstate
       lia)).1
   refine (hpacked.map (ComputableInPolyTime.snd input stateEncoding)).congr ?_
@@ -224,10 +226,10 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
 /-- Captured-input steps may grow by a polynomially bounded amount depending on that input,
 for every possible next state under every stateful oracle. -/
 theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
-    {step : α → σ → WordOracleComp Operation σ}
+    {step : α → σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsTidyOraclePPTOn (encPair input stateEncoding) stateEncoding
+    (hstep : IsTidyOraclePPTOn (encProd input stateEncoding) stateEncoding
       (fun pair => step pair.1 pair.2))
     {growth : α → ℕ} (hpoly : PolyBounded (fun a => (input a).length) growth)
     (hgrowth : ∀ a state, ∀ next ∈ OracleComp.support (step a state),
@@ -246,5 +248,115 @@ theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
     exact hstate.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi) _)
 
 end IsTidyOraclePPTOn
+
+/-- **A countdown loop at an explicit clock.** If one machine tidily computes `step` within
+`tStep x` steps, another tidily writes `[]` when the counter `remaining x` is `0` and `[true]`
+otherwise within `tTest x` steps, each supported transition decreases a positive counter by one,
+and an invariant bounds `2 * tTest x + tStep x` by `tRound a` and the encoded state by `L a` on
+every reachable state, then one machine tidily performs all `remaining a` rounds within
+`(remaining a + 1) * (tRound a + 10 * L a + 33) + 8 * L a + 17` steps. The test counts twice
+because in the last round the tester also writes the empty word that stops the loop. The counter
+is part of the state, in the client's own encoding. A state encoding is nonempty so that a blank
+output can stop the machine. -/
+theorem ComputesTidilyInTimeOn.iterate_to_zero {σ Operation : Type} [DecidableEq Operation]
+    {enc : σ ↪ List Bool} {step : σ → FunctionOracleComp Operation σ} {remaining : σ → ℕ}
+    {tTest tStep tRound L : σ → ℕ}
+    (hstep : ComputesTidilyInTimeOn enc enc tStep step) (hne : ∀ a, enc a ≠ [])
+    (htest : ComputesTidilyInTimeOn enc encBits tTest
+      (fun x => (pure (if remaining x = 0 then [] else [true]) :
+        FunctionOracleComp Operation (List Bool))))
+    (hdec : ∀ a, 0 < remaining a → ∀ b ∈ OracleComp.support (step a),
+      remaining b + 1 = remaining a)
+    (inv : σ → ℕ → σ → Prop) (hbase : ∀ a, inv a 0 a)
+    (hpreserve : ∀ a i x, i < remaining a → inv a i x →
+      ∀ y ∈ OracleComp.support (step x), inv a (i + 1) y)
+    (htime : ∀ a i x, i ≤ remaining a → inv a i x → 2 * tTest x + tStep x ≤ tRound a)
+    (hbound : ∀ a i x, i ≤ remaining a → inv a i x → (enc x).length ≤ L a) :
+    ComputesTidilyInTimeOn enc enc
+      (fun a => (remaining a + 1) * (tRound a + 10 * L a + 33) + 8 * L a + 17)
+      (fun a => OracleComp.iterate (remaining a) step a) := by
+  classical
+  obtain ⟨hops, _, _, _, M, hM⟩ := hstep
+  obtain ⟨_, _, _, _, T, hT⟩ := htest
+  refine ⟨hops, _, _, inferInstance, (itePTM T M T).iterateWhile true, fun a => ?_⟩
+  let test (x : σ) : List Bool := if remaining x = 0 then [] else [true]
+  have hT' (x : σ) : T.ComputesTidily (enc x) (tTest x) (pure (test x)) := by
+    simpa only [encBits, Function.Embedding.coe_refl, id_map] using hT x
+  let program (w : List Bool) : FunctionOracleComp Operation (List Bool) :=
+    Function.extend enc (fun x => enc <$> step x) (fun _ => pure []) w
+  have hprog (x : σ) : program (enc x) = enc <$> step x :=
+    enc.injective.extend_apply _ _ x
+  let active (n : ℕ) (w : List Bool) := ∃ x, w = enc x ∧
+    remaining x + n = remaining a ∧ inv a n x
+  have hround (x : σ) (n : ℕ) (hn : n ≤ remaining a) (hx : inv a n x) :
+      (itePTM T M T).ComputesTidily (enc x) (tRound a + 10)
+        (if test x = [] then pure [] else enc <$> step x) := by
+    have h := ComputesTidily.ite (hT' x) (fun _ => hM x) (fun hw => by simpa [hw] using hT' x)
+    have ht := htime a n x hn hx
+    refine h.mono ?_
+    by_cases hz : remaining x = 0 <;> simp [test, hz] <;> omega
+  have hlo := ComputesTidily.iterateWhile (tm := itePTM T M T) true (step := program) active
+    (r := remaining a) (t := tRound a + 10) (L := L a) (w₀ := enc a)
+    ⟨a, rfl, by omega, hbase a⟩ (by
+      rintro n hn _ ⟨x, rfl, hr, hx⟩
+      have hpos : remaining x ≠ 0 := by omega
+      simpa only [hprog, test, hpos, ↓reduceIte, reduceCtorEq] using hround x n hn.le hx) (by
+      rintro n hn _ ⟨x, rfl, hr, hx⟩ _ oracle s s' w hw
+      rw [hprog] at hw
+      obtain ⟨y, hy, rfl⟩ :=
+        OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.mem_support_of_mem oracle hw)
+      have hd := hdec x (by omega) y hy
+      exact ⟨⟨y, rfl, by omega, hpreserve a n x hn hx y hy⟩, hne y⟩) (by
+      rintro _ ⟨x, rfl, hr, hx⟩
+      have hz : remaining x = 0 := by omega
+      simpa only [test, hz, ↓reduceIte] using hround x _ le_rfl hx) (by
+      rintro n hn _ ⟨x, rfl, _, hx⟩
+      exact hbound a n x hn hx)
+  rw [OracleComp.iterate_map (remaining a) step program enc hprog a] at hlo
+  refine hlo.mono (le_of_eq ?_)
+  ring
+
+/-- If each supported transition decreases a positive counter by one, one native
+word machine performs all the rounds in time linear in their number and polynomial in
+the maximum active state length. The only operation required on the counter is a test for
+zero. A state encoding is nonempty so that a blank output can stop the machine. -/
+theorem IsTidyOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [DecidableEq Operation]
+    {enc : σ ↪ List Bool} {step : σ → FunctionOracleComp Operation σ} {remaining size : σ → ℕ}
+    (hp : IsTidyOraclePPTOn enc enc step) (hne : ∀ a, enc a ≠ [])
+    (htest : ComputableInPolyTime (fun a => decide (remaining a = 0)) enc encBool)
+    (hdec : ∀ a, 0 < remaining a → ∀ b ∈ OracleComp.support (step a),
+      remaining b + 1 = remaining a)
+    (inv : σ → ℕ → σ → Prop) (hbase : ∀ a, inv a 0 a)
+    (hpreserve : ∀ a i x, i < remaining a → inv a i x →
+      ∀ y ∈ OracleComp.support (step x), inv a (i + 1) y)
+    (hbound : ∀ a i x, i ≤ remaining a → inv a i x → (enc x).length ≤ size a) :
+    ∃ Q : ℕ → ℕ, Cslib.PolynomiallyBounded Q ∧
+      ComputesTidilyInTimeOn enc enc (fun a => (remaining a + 1) * Q (size a))
+        (fun a => OracleComp.iterate (remaining a) step a) ∧
+      ∀ a z, z ∈ OracleComp.support (OracleComp.iterate (remaining a) step a) →
+        (enc z).length ≤ size a := by
+  classical
+  let : Finite Operation := hp.1
+  obtain ⟨c, d, hstep⟩ := hp.exists_tidy_clock
+  have htest' : IsTidyOraclePPTOn enc encBits
+      (fun x => (pure (if remaining x = 0 then [] else [true]) :
+        FunctionOracleComp Operation (List Bool))) := by
+    have h := IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Operation)
+      ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
+        (fun b : Bool => if b then ([] : List Bool) else [true])).comp htest)
+    simpa only [Function.comp_apply, decide_eq_true_eq] using h
+  obtain ⟨c', d', htest''⟩ := htest'.exists_tidy_clock
+  let Q (n : ℕ) := 2 * (c' * (n + 1) ^ d') + c * (n + 1) ^ d + 18 * n + 50
+  refine ⟨Q, by dsimp [Q]; fun_prop, ?_, fun a z hz => hbound a _ z le_rfl
+    (OracleComp.iterate_invariant (inv a) (hbase a) (hpreserve a) z hz)⟩
+  refine (ComputesTidilyInTimeOn.iterate_to_zero hstep hne htest'' hdec inv hbase hpreserve
+    (tRound := fun a => 2 * (c' * (size a + 1) ^ d') + c * (size a + 1) ^ d) (L := size)
+    (fun a i x hi hx => ?_) hbound).mono fun a => ?_
+  · have hs := hbound a i x hi hx
+    have h1 := Nat.mul_le_mul_left c' (Nat.pow_le_pow_left (Nat.add_le_add_right hs 1) d')
+    have h2 := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hs 1) d)
+    omega
+  · dsimp only [Q]
+    nlinarith [Nat.zero_le (remaining a * size a)]
 
 end Turing.MultiTapePTM.Internal.Oracle

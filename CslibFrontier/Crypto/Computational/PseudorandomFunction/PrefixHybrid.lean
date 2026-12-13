@@ -15,7 +15,8 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Prefix hybrids for word PRFs
@@ -60,7 +61,7 @@ theorem eval_prefixHybridGame_zero (valid : ℕ → List Bool → Bool)
       ProbComp.eval (prfRealGameOn valid family adversary n) := by
   let root (cache : List (List Bool × List Bool)) :=
     (cache.lookup []).elim (BitString.uniformList n) PMF.pure
-  have h := ProbOracleComp.runWith_simulation
+  have h := ProbOracleComp.runWith_map_fst_simulation
     (fun request cache => ProbComp.eval (prefixHybridOracle (valid n) family n 0 request.2 cache))
     (fun request seed =>
       (PMF.pure (prfOracleOn (valid n) family seed request.2)).map (·, seed))
@@ -68,11 +69,10 @@ theorem eval_prefixHybridGame_zero (valid : ℕ → List Bool → Bool)
       cases hquery : valid n request.2 <;> cases hcache : cache.lookup [] <;>
         simp [prefixHybridOracle, memoize, root, hquery, hcache, BitString.eval_sampleList,
           prfOracleOn, PMF.map, Function.comp_def]) (adversary n []) []
-  simp only [funext (ProbOracleComp.runWith_readOnly _ _)] at h
-  simpa [prefixHybridGame, prfRealGameOn, ProbOracleComp.run,
+  simpa [-PMF.pure_map, prefixHybridGame, prfRealGameOn, ProbOracleComp.run,
     ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_interpret,
-    BitString.eval_sampleList, root, PMF.map, Function.comp_def, OracleComp.evalWith_eq_interpret]
-    using congrArg (PMF.map Prod.fst) h
+    ProbOracleComp.runWith_readOnly, BitString.eval_sampleList, root, PMF.map_comp,
+    Function.comp_def, ← Function.id_def, PMF.map_id, OracleComp.evalWith_eq_interpret] using h
 
 /-- Once the cut covers all valid queries, a cached label is the reply itself. -/
 theorem prefixHybridOracle_eq_cachedRandomFunctionOracle
@@ -101,13 +101,9 @@ theorem prefixHybridOracle_bounds {valid : List Bool → Bool}
       (encMemoCache encBits encBits result.2).length ≤
         (encMemoCache encBits encBits cache).length + 4 * query.length + 2 * n + 3 := by
   cases hvalid : valid query
-  · simp only [prefixHybridOracle, hvalid, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hresult
-    subst result
+  · supp_cases hresult [prefixHybridOracle, hvalid, Bool.false_eq_true, ↓reduceIte]
     exact ⟨hcache, by simp, by dsimp; lia⟩
-  · simp only [prefixHybridOracle, hvalid, ↓reduceIte, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    obtain ⟨⟨seed, cache'⟩, hseed, rfl⟩ := hresult
+  · supp_cases hresult [prefixHybridOracle, hvalid, ↓reduceIte] with ⟨⟨seed, cache'⟩, hseed, rfl⟩
     obtain ⟨hwidth, hcache', hgrowth⟩ := memoize_call_size_le encBits encBits
       (fun _ : List Bool => BitString.uniformList n) (query.take cut) cache n hcache
       (fun _ hvalue => (BitString.length_of_mem_support_uniformList hvalue).le)
@@ -126,12 +122,12 @@ theorem isPPTOn_prefixHybridOracle {α : Type} {input : α ↪ List Bool}
     {n cut : α → ℕ} {query : α → List Bool} {cache : α → List (List Bool × List Bool)}
     (hValid : ComputableInPolyTime (fun a => valid a (query a)) input encBool)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hN : ComputableInPolyTime n input encUnary)
     (hCut : ComputableInPolyTime cut input encUnary)
     (hQuery : ComputableInPolyTime query input encBits)
     (hCache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
-    IsPPTOn input (encPair encBits (encMemoCache encBits encBits)) (fun a =>
+    IsPPTOn input (encProd encBits (encMemoCache encBits encBits)) (fun a =>
       prefixHybridOracle (valid a) family (n a) (cut a) (query a) (cache a)) := by
   unfold prefixHybridOracle
   refine IsPPTOn.cond hValid ?_ (((ComputableInPolyTime.const []).prod hCache).isPPTOn)
@@ -147,15 +143,15 @@ The output-length bound accounts for all oracle replies and for each stored pref
 theorem isPPTOn_prefixHybridGame {valid : ℕ → List Bool → Bool}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hLength : ∀ seed suffix, (family seed suffix).length ≤ seed.length)
     (hAdversary : IsOraclePPT encBool adversary) :
-    IsPPTOn (encPair encUnary encUnary) encBool
+    IsPPTOn (encProd encUnary encUnary) encBool
       (fun p => prefixHybridGame valid family adversary p.1 p.2) := by
   let cacheEncoding := encMemoCache encBits encBits
-  have hRun : IsPPTOn (encPair encUnary encUnary) (encPair encBool cacheEncoding)
+  have hRun : IsPPTOn (encProd encUnary encUnary) (encProd encBool cacheEncoding)
       (fun p : ℕ × ℕ => (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (fun request => prefixHybridOracle (valid p.1) family p.1 p.2 request.2))

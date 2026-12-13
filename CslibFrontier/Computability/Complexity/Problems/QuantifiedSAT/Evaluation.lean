@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.QuantifierFree
 public import CslibFrontier.Computability.Complexity.Classes.PH.QBF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word assignments for quantified SAT
@@ -62,17 +62,18 @@ theorem contains_trueVars (vs : List ℕ) (w : List Bool) (v : ℕ) :
 
 private theorem assigned_polyTime :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × ℕ => assigned p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList encNat) encBits) encNat) (encOption encBool) := by
+      (encProd (encProd (encList encNat) encBits) encNat) (encSilentOption encBool) := by
   unfold assigned
-  have hzip := (ComputableInPolyTime.zip encNat encBool).comp
-    ((fst _ _).prod ((bitsToList).comp (snd _ _)))
-  exact (listLookup encNat encBool).comp
-    ((snd _ _).prod (listReverseWithInput (hzip.comp (fst _ _))))
+  have hzip : ComputableInPolyTime (fun p : (List ℕ × List Bool) × ℕ => p.1.1.zip p.1.2)
+      (encProd (encProd (encList encNat) encBits) encNat) (encList (encProd encNat encBool)) := by
+    refine (ComputableInPolyTime.zip encNat encBool).comp (.prod (by polytime) ?_)
+    exact bitsToList.comp (by polytime)
+  polytime
 
 /-- Constructing the indicator list of a word assignment is polynomial-time. -/
 theorem trueVars_polyTime :
     ComputableInPolyTime (fun p : List ℕ × List Bool => trueVars p.1 p.2)
-      (encPair (encList encNat) encBits) (encList encNat) := by
+      (encProd (encList encNat) encBits) (encList encNat) := by
   unfold trueVars
   have h := assigned_polyTime
   fun_prop

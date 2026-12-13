@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearGadget
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Substitution into arithmetic formulas of unbounded fan-in
@@ -200,14 +201,11 @@ theorem totalDegree_polynomial_le_nodeCount [CommSemiring K] (F : SPFormula K n)
     rw [Formula.nodeCount_gate]
     cases op with
     | add k c =>
-      refine (congrArg totalDegree (polynomial_add c args)).trans_le <|
-        (totalDegree_finsetSum_le fun j _ => ?_).trans (Nat.le_succ _)
-      exact ((totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add])).trans <|
-        (ih j).trans (single_le_sum (f := fun j => (args j).nodeCount)
-          (fun _ _ => Nat.zero_le _) (mem_univ j))
+      total_degree [polynomial_add]
+      exact Nat.le_succ_of_le (single_le_sum (f := (·.nodeCount) ∘ args) (by simp) (mem_univ ‹_›))
     | mul k =>
-      exact (congrArg totalDegree (polynomial_mul args)).trans_le <|
-        ((totalDegree_finsetProd _ _).trans (sum_le_sum fun j _ => ih j)).trans (Nat.le_succ _)
+      total_degree [polynomial_mul]
+      exact Nat.le_succ _
     | const a => exact (totalDegree_C a).le.trans (Nat.zero_le _)
 
 end Cslib.Circuits.Arithmetic.SPFormula

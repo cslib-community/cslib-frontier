@@ -130,7 +130,7 @@ and return `false` exactly when it has halted with output `[true]`; answer `fals
 words. -/
 @[expose] def spaceDiagonal (G : ℕ → ℕ) (x : List Bool) : Bool :=
   if Diagonal.tinyDesc x then
-    Diagonal.verdict (budgetedUniversal (decodeDesc (unframe x), x.map eBit, 2 ^ G x.length,
+    Diagonal.verdict (budgetedUniversal (decodeDesc (undelimit x), x.map eBit, 2 ^ G x.length,
       G x.length))
   else false
 
@@ -164,7 +164,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
       (trueDoubleT.computableInLogSpace (encIn := encBits) (encOut := encTrueDoubled)
         (f := fun x => x) fun x => (trueDoubleT_run x).symm)
   obtain ⟨tAB, cAB, hAB⟩ : ComputableInLogSpace
-      (fun x => frame (eDesc (decodeDesc (tinyCut x))) ++ frame (encList encUnary (x.map eBit)))
+      (fun x => delimit (eDesc (decodeDesc (tinyCut x))) ++ delimit (encList encUnary (x.map eBit)))
       encBits encBits := by fun_prop
   obtain ⟨dAB, hAB⟩ := hAB.exists_computableTidilyInTimeAndSpace
   -- the clock and the budget, within space `O(G n)`
@@ -181,7 +181,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   -- the input of the budgeted universal machine, recomputed and never charged
   obtain ⟨kF, hF⟩ := ComputableTidilyInTimeAndSpace.append hAB hCt
     (encOut := eInS) (g := universalInput G) fun x => by
-    simp only [universalInput, eInS, encPair_apply, encBits_apply, List.append_assoc]; rfl
+    simp only [universalInput, eInS, encProd_apply, encBits_apply, List.append_assoc]; rfl
   -- the budgeted universal run and the verdict
   obtain ⟨cV, hV, -⟩ := computableInO_verdict.comp computableInO_budgetedUniversal
   obtain ⟨cU, hU⟩ := hF.computableInTimeAndSpace.comp_space hV
@@ -228,7 +228,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
         cases c <;> decide
     have hlen : (eInS (universalInput G x)).length + 1 ≤
         (2 * (eDesc (decodeDesc (tinyCut x))).length + 3 * G x.length + 12) * (x.length + 1) := by
-      simp only [universalInput, eInS, length_encPair, encUnary_apply, List.length_replicate,
+      simp only [universalInput, eInS, length_encProd, encUnary_apply, List.length_replicate,
         length_encNat_two_pow (G x.length), List.length_map] at hS ⊢
       nlinarith
     have h₁ := (length_encNat_mono hlen).trans (length_encNat_mul_le _ _)
@@ -257,17 +257,17 @@ that halts within the clock `2 ^ G n` and whose simulated configurations fit wit
 `G n`. -/
 theorem spaceDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (pad : List Bool) (G : ℕ → ℕ) {b : Bool}
-    (htiny : tinyDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true)
-    (hbudget : cfgSpace (desc eS eBit tm) ((frame (eDesc (desc eS eBit tm)) ++ pad).map eBit)
-      (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length) ≤
-      G (frame (eDesc (desc eS eBit tm)) ++ pad).length)
-    (hhalt : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
-    (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
-    spaceDiagonal G (frame (eDesc (desc eS eBit tm)) ++ pad) = !b := by
+    (htiny : tinyDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true)
+    (hbudget : cfgSpace (desc eS eBit tm) ((delimit (eDesc (desc eS eBit tm)) ++ pad).map eBit)
+      (2 ^ G (delimit (eDesc (desc eS eBit tm)) ++ pad).length) ≤
+      G (delimit (eDesc (desc eS eBit tm)) ++ pad).length)
+    (hhalt : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ G (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ G (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
+    spaceDiagonal G (delimit (eDesc (desc eS eBit tm)) ++ pad) = !b := by
   rw [Cfg.Halted] at hhalt
-  simp only [spaceDiagonal, htiny, ↓reduceIte, decodeDesc_unframe_frame_append,
+  simp only [spaceDiagonal, htiny, ↓reduceIte, decodeDesc_undelimit_delimit_append,
     budgetedUniversal_desc eS eBit tm _ _ _ hbudget, hhalt, hout]
   cases b <;> rfl
 
@@ -296,10 +296,10 @@ theorem setOf_spaceDiagonal_notMem_DSPACE {f G : ℕ → ℕ} (hlog : ∀ n, 4 *
   intro pad hpad
   have hpow := Nat.one_le_two_pow (n := 2 ^ (eDesc (desc eS eBit tm)).length)
   have hlen := (List.length_append ..).trans
-    (congrArg (· + pad.length) (length_frame (eDesc (desc eS eBit tm))))
-  have htiny : tinyDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true :=
-    tinyDesc_frame_append (by omega)
-  generalize hx : frame (eDesc (desc eS eBit tm)) ++ pad = x at hlen htiny
+    (congrArg (· + pad.length) (length_delimit (eDesc (desc eS eBit tm))))
+  have htiny : tinyDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true :=
+    tinyDesc_delimit_append (by omega)
+  generalize hx : delimit (eDesc (desc eS eBit tm)) ++ pad = x at hlen htiny
   obtain ⟨h₁, h₂⟩ := hN x.length (by omega)
   have hl := hlog x.length
   have hrun := htm x

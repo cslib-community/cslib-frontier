@@ -49,14 +49,14 @@ theorem sparseRootLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ
     (hz : ComputableInPolyTime z enc encNat)
     (hbase : base ∈ CountingFunction (max a 3 + 1) enc encNat)
     (horders : ComputableInPolyTime orders enc (encList encNat))
-    (hc : c ∈ CountingFunction a (encPair enc encNat) encNat)
-    (ht : target ∈ CountingFunction (max a 3 + 4) (encPair enc encNat) encNat) :
+    (hc : c ∈ CountingFunction a (encProd enc encNat) encNat)
+    (ht : target ∈ CountingFunction (max a 3 + 4) (encProd enc encNat) encNat) :
     (fun w => sparseRootLabelResidue (p w) (D w) (N w) (b w) (z w) (base w)
       (fun j => c (w, j)) (orders w) (fun j => target (w, j))) ∈
         CountingFunction (max a 3 + 4) enc encNat := by
   have hwidth : ComputableInPolyTime (fun w => N w + 1) enc encUnary := unary_succ.comp hN
   have hvalue := sparseDerivativeTestResidue_mem E hp hD hz hbase horders hc
-  have ht' : target ∈ CountingFunction (max a 3 + 1 + 3) (encPair enc encNat) encNat := by
+  have ht' : target ∈ CountingFunction (max a 3 + 1 + 3) (encProd enc encNat) encNat := by
     simpa only [Nat.add_assoc] using ht
   simpa only [sparseRootLabelResidue, Nat.add_assoc] using
     signLabelResidue_mem E hp (derivativeRootLabelPrecision_polyTime hD hb) hwidth hvalue ht'

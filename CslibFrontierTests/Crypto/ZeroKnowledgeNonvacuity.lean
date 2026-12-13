@@ -39,12 +39,12 @@ open scoped NNReal ENNReal
 /-! ### Helper lemmas -/
 
 private theorem eval_run_const_eq_zkRealView (reply : List Bool)
-    (prog : WordOracleComp Unit (List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval (prog.run (fun _ => pure reply)) = zkRealView (Prover.const reply) prog := by
   have hresp : (Prover.const (Operation := Unit) reply).respond =
       fun _ s => (PMF.pure reply).map (·, s) := by
     funext q s
-    simp [Prover.const]
+    simp [Prover.const, Prover.stateless]
   rw [ProbOracleComp.eval_run, zkRealView, Prover.run, hresp,
     ProbOracleComp.runWith_memoryless, PMF.map_comp,
     show (Prod.fst ∘ fun x : List Bool => (x, (Prover.const (Operation := Unit) reply).init)) = id
@@ -113,7 +113,7 @@ noncomputable def leakWitnessProver : ℕ → List Bool → List Bool → Prover
   fun _ _ w => Prover.const w
 
 /-- One-query malicious verifier: asks the prover one empty message and reads the first bit. -/
-noncomputable def askWitness : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool) :=
+noncomputable def askWitness : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool) :=
   fun _ _ _ => List.take 1 <$> ProbOracleComp.query ((), [])
 
 theorem isOraclePPTOn_askWitness :
@@ -122,7 +122,7 @@ theorem isOraclePPTOn_askWitness :
 
 theorem isOraclePPTWithAux_askWitness :
     IsOraclePPTWithAux encBits encBits (fun a z => askWitness a.length a z) := by
-  have h : IsOraclePPTOn (encPair encBits encBits) encBits
+  have h : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun (p : List Bool × List Bool) => askWitness p.1.length p.1 p.2) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const []) (ComputableInPolyTime.const 1)
   simpa [askWitness] using
@@ -182,11 +182,11 @@ theorem not_instanceAuxiliaryInputZeroKnowledge_leakWitness :
   intro hzk
   obtain ⟨S, _, _, _, _, hS⟩ :=
     hzk (fun x z => askWitness x.length x z) isOraclePPTWithAux_askWitness
-  have hD_on : IsPPTOn (encPair (encPair encBits encBits) encBits) encBool
+  have hD_on : IsPPTOn (encProd (encProd encBits encBits) encBits) encBool
       (fun p : (List Bool × List Bool) × List Bool => isTrueView p.1.2) := by
     unfold isTrueView
     ppt
-  have hD : IsPPTWithAux (encPair encBits encBits) encBool
+  have hD : IsPPTWithAux (encProd encBits encBits) encBool
       (fun (p : List Bool × List Bool) _ => isTrueView p.2) := by
     simpa using hD_on.isPPTWithAux_take
       (program := fun (p : List Bool × List Bool) _ => isTrueView p.2) 0 0

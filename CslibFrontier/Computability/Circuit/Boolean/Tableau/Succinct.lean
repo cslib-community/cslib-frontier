@@ -13,7 +13,7 @@ public import Mathlib.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Fields
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The tableau formula on bit-field labels
@@ -68,6 +68,8 @@ numbers (`wireLabel_resolve`, `wireOf_label`).
 
 * `Cslib.Circuits.Boolean.Tableau.wireLabel_resolve`, `Cslib.Circuits.Boolean.Tableau.wireOf_label`:
   the label of a reference is the label of the wire it resolves to, and decodes to that wire.
+* `Cslib.Circuits.Boolean.Tableau.eval_succinctCNF_val`: the wire values of an accepting run
+  satisfy the formula.
 * `Cslib.Circuits.Boolean.Tableau.satisfiable_succinctCNF_iff_tseitin`: the formula is
   equisatisfiable with the Tseitin formula of the tableau.
 * `Cslib.Circuits.Boolean.Tableau.satisfiable_succinctCNF_iff`: the formula is satisfiable exactly
@@ -548,85 +550,106 @@ private theorem getElem_gates {n T g : ℕ} (hg : g < (gates tm n T).length) :
 private theorem length_gates (n T : ℕ) : (gates tm n T).length = numGates k State T := by
   simp [gates]
 
+/-- A satisfying assignment of the Tseitin formula of the tableau, read at the wire of each label,
+satisfies the formula on labels. -/
+private theorem eval_succinctCNF_comp_wireOf {x : List Bool} {n T : ℕ} {τ : ℕ → Bool}
+    (hτ : (tseitinSatCNF x n (gates tm n T) (outWire k State n T)).eval τ = true) :
+    (succinctCNF tm x n T).eval (fun lab => τ (wireOf (k := k) (State := State) n T lab)) =
+      true := by
+  obtain ⟨hτo, hτx, hτφ⟩ := (eval_tseitinSatCNF_eq_true_iff _ _ _ _ _).1 hτ
+  rw [eval_tseitinCNF_eq_true_iff] at hτφ
+  have hgate {g : ℕ} (hg : g < numGates k State T) :
+      τ (n + g) = (gateCode tm n T g).1.value (τ ((gateCode tm n T g).2.getD 0 0))
+        (τ ((gateCode tm n T g).2.getD 1 0)) := by
+    have := hτφ g (by rwa [length_gates])
+    rwa [getElem_gates] at this
+  have h2 : 2 ≤ numGates k State T := by simp only [numGates]; omega
+  have hwire {t c : ℕ} {l : Loc k State} (hl : l.ColOK T c) (ht : t ≤ T) :
+      τ (wire n T t l c) = if t = 0 then initBit tm T c l
+        else (table tm l).1.value (τ ((table tm l).2.1.resolve n T t c))
+          (τ ((table tm l).2.2.resolve n T t c)) := by
+    have hwn : n + (wire n T t l c - n) = wire n T t l c := by simp only [wire]; omega
+    rw [← hwn, hgate (wire_sub_lt_numGates hl ht), gateCode_wire tm hl, value_gateAt]
+  rw [succinctCNF, CNF.eval_map_eq_true_iff]
+  intro idx _
+  refine eval_clauseOf tm (fun b => ?_) (fun i hi => ?_) ?_ (fun t ht c l hl => ?_) _ _ _
+  · have hb := hgate ((Bool.toNat_lt b).trans_le h2)
+    cases b <;> simpa [wireOf_constLabel, gateCode, Op.value] using hb
+  · simpa using hτx i hi
+  · simpa [outLabel, outWire, wireOf_posLabel _ (Nat.two_pow_pos _)] using hτo
+  · have hwin := table_inWindow (n := n) hl.lt tm l
+    rw [wireOf_posLabel _ (lt_of_lt_of_le hl.lt (numCols_le_two_pow T)), hwire hl ht]
+    rcases h : table tm l with ⟨op, left, right⟩
+    simp only [h] at hwin ⊢
+    rw [wireOf_label hwin.1, wireOf_label hwin.2]
+
+/-- **The wire values of an accepting run satisfy the formula on labels**: for `n < 2 T` and an
+input `y` of length `n` extending `x` on which `tm` has written exactly `[true]` after `T` steps,
+giving each label the value on `y` of its wire in the tableau satisfies `succinctCNF tm x n T`. -/
+theorem eval_succinctCNF_val {n T : ℕ} (hn : n < 2 * T) {x y : List Bool} (hy : y.length = n)
+    (hxy : x <+: y) (hout : OutView.ofList (tm.runFrom (tm.initCfg y) T).output = .one true) :
+    (succinctCNF tm x n T).eval
+      (fun lab => val tm T y (wireOf (k := k) (State := State) n T lab)) = true := by
+  subst hy
+  exact eval_succinctCNF_comp_wireOf tm (eval_tseitinSatCNF_evalCode (isCodeFrom_gates tm _ T) hxy
+    (by rw [evalOutput_gates tm hn, hout, decide_eq_true rfl]))
+
+/-- **A satisfying assignment of the tableau formula on labels pulls back along `wireLabel`**
+to satisfy the Tseitin formula of the tableau with the same fixed inputs and output. -/
+theorem eval_tseitinSatCNF_comp_wireLabel {n T : ℕ} (hn : n < 2 * T) {x : List Bool}
+    (hx : x.length ≤ n) {σ : ℕ → Bool} (hσ : (succinctCNF tm x n T).eval σ = true) :
+    (tseitinSatCNF x n (gates tm n T) (outWire k State n T)).eval
+      (fun w => σ (wireLabel k State n T w)) = true := by
+  have hcb : 2 * T < 2 ^ colBits T := Nat.lt_size_self _
+  have hpay {p : ℕ} (hp : p < 2 ^ colBits T) :
+      p < 2 ^ (slotBits k State + colBits T + timeBits T) := by nat_log
+  have hout_ok : (Loc.gf (k := k) (State := State) (.out (.one true)) true 7).ColOK T 0 := rfl
+  rw [succinctCNF, CNF.eval_map_eq_true_iff] at hσ
+  have hfield {j tag p : ℕ} (hj : j < 4) (htag : tag < 4)
+      (hp : p < 2 ^ (slotBits k State + colBits T + timeBits T)) :
+      (clauseOf tm x n T j tag p).eval σ = true := by
+    rw [← clauseAt_fields tm x n T p hj htag]
+    exact hσ _ (List.mem_range.2 (fields_lt_clauseBits hj htag hp))
+  refine (eval_tseitinSatCNF_eq_true_iff _ _ _ _ _).2 ⟨?_, fun i hi => ?_, ?_⟩
+  · have := hfield (j := 0) (tag := 3) (p := 0) (by omega) (by omega) (Nat.two_pow_pos _)
+    simpa [clauseOf, outWire, wireLabel_wire hout_ok, outLabel] using this
+  · have := hfield (j := 0) (tag := 1) (p := i) (by omega) (by omega) (hpay (by omega))
+    simpa [clauseOf, hi, wireLabel_of_lt (lt_of_lt_of_le hi hx)] using this
+  · rw [eval_tseitinCNF_eq_true_iff]
+    intro g hg
+    rw [getElem_gates]
+    by_cases hg₂ : g < 2
+    · have hcode : gateCode tm n T g = (.const (decide (g = 1)), []) := by
+        simp [gateCode, hg₂]
+      have hc := (forall_eval_tseitinClause_iff (.const (decide (g = 1)))
+        (constLabel (decide (g = 1))) 0 0 σ).1 fun j => by
+          have := hfield (j := j) (tag := 0) (p := g) (by omega) (by omega) (hpay (by omega))
+          simpa [clauseOf, j.isLt, hg₂] using this
+      have hw : n + g = n + (decide (g = 1)).toNat := by
+        rcases (by omega : g = 0 ∨ g = 1) with rfl | rfl <;> rfl
+      rwa [hcode, hw, wireLabel_const]
+    · obtain ⟨t, ht, l, c, hl, hw⟩ := exists_wire_eq (k := k) (State := State) (n := n)
+        (Nat.le_of_not_lt hg₂) (length_gates tm n T ▸ hg)
+      have hwn : n + (wire n T t l c - n) = wire n T t l c := by simp only [wire]; omega
+      have hp := fields_lt (d := timeBits T) (slot_lt_two_pow l)
+        (lt_of_lt_of_le hl.lt (numCols_le_two_pow T)) (lt_two_pow_timeBits ht)
+      have hpos := (forall_eval_posClause_iff tm σ n T t c l).1 fun j =>
+        clauseOf_pos tm x j ht hl ▸ hfield (by omega) (by omega) hp
+      have hwin := table_inWindow (n := n) hl.lt tm l
+      rw [← hw, gateCode_wire tm hl,
+        value_gateAt tm (fun w => σ (wireLabel k State n T w)), hwn, wireLabel_wire hl, hpos]
+      rcases h : table tm l with ⟨op, left, right⟩
+      simp only [h] at hwin ⊢
+      rw [wireLabel_resolve hwin.1, wireLabel_resolve hwin.2]
+
 /-- **The tableau formula on labels is equisatisfiable with the Tseitin formula of the tableau**
 with the same fixed inputs and output. -/
 theorem satisfiable_succinctCNF_iff_tseitin {n T : ℕ} (hn : n < 2 * T) {x : List Bool}
     (hx : x.length ≤ n) :
     (succinctCNF tm x n T).Satisfiable ↔
-      (tseitinSatCNF x n (gates tm n T) (outWire k State n T)).Satisfiable := by
-  have hcb : 2 * T < 2 ^ colBits T := Nat.lt_size_self _
-  have hpay {p : ℕ} (hp : p < 2 ^ colBits T) :
-      p < 2 ^ (slotBits k State + colBits T + timeBits T) :=
-    hp.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
-  have hout_ok : (Loc.gf (k := k) (State := State) (.out (.one true)) true 7).ColOK T 0 := rfl
-  constructor
-  · rintro ⟨σ, hσ⟩
-    rw [succinctCNF, CNF.eval_map_eq_true_iff] at hσ
-    have hfield {j tag p : ℕ} (hj : j < 4) (htag : tag < 4)
-        (hp : p < 2 ^ (slotBits k State + colBits T + timeBits T)) :
-        (clauseOf tm x n T j tag p).eval σ = true := by
-      rw [← clauseAt_fields tm x n T p hj htag]
-      exact hσ _ (List.mem_range.2 (fields_lt_clauseBits hj htag hp))
-    refine ⟨fun w => σ (wireLabel k State n T w),
-      (eval_tseitinSatCNF_eq_true_iff _ _ _ _ _).2 ⟨?_, fun i hi => ?_, ?_⟩⟩
-    · have := hfield (j := 0) (tag := 3) (p := 0) (by omega) (by omega) (Nat.two_pow_pos _)
-      simpa [clauseOf, outWire, wireLabel_wire hout_ok, outLabel] using this
-    · have := hfield (j := 0) (tag := 1) (p := i) (by omega) (by omega) (hpay (by omega))
-      simpa [clauseOf, hi, wireLabel_of_lt (lt_of_lt_of_le hi hx)] using this
-    · rw [eval_tseitinCNF_eq_true_iff]
-      intro g hg
-      rw [getElem_gates]
-      by_cases hg₂ : g < 2
-      · have hcode : gateCode tm n T g = (.const (decide (g = 1)), []) := by
-          simp [gateCode, hg₂]
-        have hc := (forall_eval_tseitinClause_iff (.const (decide (g = 1)))
-          (constLabel (decide (g = 1))) 0 0 σ).1 fun j => by
-            have := hfield (j := j) (tag := 0) (p := g) (by omega) (by omega) (hpay (by omega))
-            simpa [clauseOf, j.isLt, hg₂] using this
-        have hw : n + g = n + (decide (g = 1)).toNat := by
-          rcases (by omega : g = 0 ∨ g = 1) with rfl | rfl <;> rfl
-        rwa [hcode, hw, wireLabel_const]
-      · obtain ⟨t, ht, l, c, hl, hw⟩ := exists_wire_eq (k := k) (State := State) (n := n)
-          (Nat.le_of_not_lt hg₂) (length_gates tm n T ▸ hg)
-        have hwn : n + (wire n T t l c - n) = wire n T t l c := by simp only [wire]; omega
-        have hp := fields_lt (d := timeBits T) (slot_lt_two_pow l)
-          (lt_of_lt_of_le hl.lt (numCols_le_two_pow T)) (lt_two_pow_timeBits ht)
-        have hpos := (forall_eval_posClause_iff tm σ n T t c l).1 fun j =>
-          clauseOf_pos tm x j ht hl ▸ hfield (by omega) (by omega) hp
-        have hwin := table_inWindow (n := n) hl.lt tm l
-        rw [← hw, gateCode_wire tm hl,
-          value_gateAt tm (fun w => σ (wireLabel k State n T w)), hwn, wireLabel_wire hl, hpos]
-        rcases h : table tm l with ⟨op, left, right⟩
-        simp only [h] at hwin ⊢
-        rw [wireLabel_resolve hwin.1, wireLabel_resolve hwin.2]
-  · rintro ⟨τ, hτ⟩
-    obtain ⟨hτo, hτx, hτφ⟩ := (eval_tseitinSatCNF_eq_true_iff _ _ _ _ _).1 hτ
-    rw [eval_tseitinCNF_eq_true_iff] at hτφ
-    have hgate {g : ℕ} (hg : g < numGates k State T) :
-        τ (n + g) = (gateCode tm n T g).1.value (τ ((gateCode tm n T g).2.getD 0 0))
-          (τ ((gateCode tm n T g).2.getD 1 0)) := by
-      have := hτφ g (by rwa [length_gates])
-      rwa [getElem_gates] at this
-    have h2 : 2 ≤ numGates k State T := by simp only [numGates]; omega
-    have hwire {t c : ℕ} {l : Loc k State} (hl : l.ColOK T c) (ht : t ≤ T) :
-        τ (wire n T t l c) = if t = 0 then initBit tm T c l
-          else (table tm l).1.value (τ ((table tm l).2.1.resolve n T t c))
-            (τ ((table tm l).2.2.resolve n T t c)) := by
-      have hwn : n + (wire n T t l c - n) = wire n T t l c := by simp only [wire]; omega
-      rw [← hwn, hgate (wire_sub_lt_numGates hl ht), gateCode_wire tm hl, value_gateAt]
-    refine ⟨fun lab => τ (wireOf (k := k) (State := State) n T lab), ?_⟩
-    rw [succinctCNF, CNF.eval_map_eq_true_iff]
-    intro idx _
-    refine eval_clauseOf tm (fun b => ?_) (fun i hi => ?_) ?_ (fun t ht c l hl => ?_) _ _ _
-    · have hb := hgate ((Bool.toNat_lt b).trans_le h2)
-      cases b <;> simpa [wireOf_constLabel, gateCode, Op.value] using hb
-    · simpa using hτx i hi
-    · simpa [outLabel, outWire, wireOf_posLabel _ (Nat.two_pow_pos _)] using hτo
-    · have hwin := table_inWindow (n := n) hl.lt tm l
-      rw [wireOf_posLabel _ (lt_of_lt_of_le hl.lt (numCols_le_two_pow T)), hwire hl ht]
-      rcases h : table tm l with ⟨op, left, right⟩
-      simp only [h] at hwin ⊢
-      rw [wireOf_label hwin.1, wireOf_label hwin.2]
+      (tseitinSatCNF x n (gates tm n T) (outWire k State n T)).Satisfiable :=
+  ⟨fun ⟨_, hσ⟩ => ⟨_, eval_tseitinSatCNF_comp_wireLabel tm hn hx hσ⟩,
+    fun ⟨_, hτ⟩ => ⟨_, eval_succinctCNF_comp_wireOf tm hτ⟩⟩
 
 /-- **The tableau formula on labels is satisfiable** exactly when, on some input of length `n`
 extending `x`, the machine `tm` has written exactly `[true]` after `T` steps, whether or not it
@@ -677,10 +700,9 @@ theorem posLabel_lt {T t c : ℕ} (l : Loc k State) (hc : c < 2 ^ colBits T) (ht
 omit [DecidableEq State] in
 /-- The labels of the inputs `i < 2 T` fit in `labelBits` bits. -/
 theorem inputLabel_lt {T i : ℕ} (hi : i < 2 * T) : inputLabel i < 2 ^ labelBits k State T := by
-  have := (Nat.lt_size_self (2 * T)).trans_le (Nat.pow_le_pow_right (by norm_num)
-    (by omega : colBits T ≤ slotBits k State + colBits T + timeBits T))
-  rw [labelBits, Nat.pow_add, inputLabel]
-  omega
+  dsimp only [labelBits, colBits, inputLabel]
+  have : 1 + 4 * i < 4 * (2 * T) := by omega
+  nat_log
 
 omit [DecidableEq State] in
 /-- The labels of the constants fit in `labelBits` bits, for `1 ≤ T`. -/

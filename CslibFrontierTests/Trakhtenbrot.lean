@@ -5,51 +5,44 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Undecidability
+import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Binary
+import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Sentence
+import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Undecidability
+import Mathlib.ModelTheory.Graph
 
-/-! # Trakhtenbrot's theorem: checked instances
+/-! # Trakhtenbrot's theorem, fixed-vocabulary reductions, and monadic dichotomy: checked instances
+-/
 
-Finite satisfiability on small examples: fixed-size `SatOnFin` and `quantifierDepth` checks,
-an axiom of infinity that is satisfiable but not finitely satisfiable (so its negation is finitely
-valid but not valid), the standard arithmetic model, and the reduction sentences of a halting and a
-non-halting code. -/
+set_option linter.privateModule false
 
-@[expose] public section
+namespace CslibFrontierTests.Trakhtenbrot
 
-namespace Cslib.Tests.Trakhtenbrot
+section RawAndBinary
 
 open Cslib.Logic.FO Cslib.Logic.FO.RawFormula Cslib.Logic.FO.Trakhtenbrot
 open Nat.Partrec (Code)
 
-theorem not_finSat_falsum : ¬FinSat falsum := fun ⟨_, _, _, _, _, h⟩ => h
-
-theorem finSat_equal : FinSat (equal 0 0) := ⟨Unit, inferInstance, inferInstance,
-  fun _ _ => False, fun _ => (), rfl⟩
+private theorem finSat_equal : FinSat (equal 0 0) :=
+  ⟨Unit, inferInstance, inferInstance, fun _ _ => False, fun _ => (), rfl⟩
 
 /-- "Relation `0` is a strict order without a maximal element": an axiom of infinity. -/
-def infAx : RawFormula :=
+private def infAx : RawFormula :=
   conj (all 0 (neg (rel 0 [0, 0])))
     (conj (all 0 (all 1 (all 2 (imp (rel 0 [0, 1]) (imp (rel 0 [1, 2]) (rel 0 [0, 2]))))))
       (all 0 (ex 1 (rel 0 [0, 1]))))
 
-theorem realize_infAx {M : Type} {I : ℕ → List M → Prop} {v : ℕ → M} :
+private theorem realize_infAx {M : Type} {I : ℕ → List M → Prop} {v : ℕ → M} :
     infAx.Realize I v ↔ (∀ a, ¬I 0 [a, a]) ∧
       (∀ a b c, I 0 [a, b] → I 0 [b, c] → I 0 [a, c]) ∧ ∀ a, ∃ b, I 0 [a, b] := by
   simp [infAx]
 
-/-- The strict order of `ℕ` as relation `0`. -/
-def ltInterp : ℕ → List ℕ → Prop
+private def ltInterp : ℕ → List ℕ → Prop
   | 0, [a, b] => a < b
   | _, _ => False
 
-/-- The axiom of infinity holds in `ℕ`. -/
-theorem realize_infAx_nat : infAx.Realize ltInterp fun _ => 0 :=
-  realize_infAx.2 ⟨fun a => lt_irrefl a, fun _ _ _ => lt_trans, fun a => ⟨a + 1, a.lt_succ_self⟩⟩
-
-/-- The axiom of infinity has no finite model. -/
-theorem not_finSat_infAx : ¬FinSat infAx := by
+private theorem not_finSat_infAx : ¬FinSat infAx := by
   rintro ⟨M, _, ⟨m⟩, I, v, h⟩
   obtain ⟨hirr, htr, hser⟩ := realize_infAx.1 h
   let r : M → M → Prop := fun a b => I 0 [b, a]
@@ -59,77 +52,257 @@ theorem not_finSat_infAx : ¬FinSat infAx := by
   obtain ⟨b, hb⟩ := hser a
   exact ha b trivial hb
 
-/-- `¬infAx` is finitely valid, although it fails in `ℕ`. -/
-theorem finValid_neg_infAx : FinValid (neg infAx) := (finValid_neg_iff _).2 not_finSat_infAx
-
-theorem not_realize_neg_infAx_nat : ¬(neg infAx).Realize ltInterp fun _ => 0 :=
-  fun h => h realize_infAx_nat
-
-/-- The standard arithmetic relations are a model of the arithmetic axioms, at every size. -/
-example (N : ℕ) :
-    ∀ φ ∈ arithAxioms, φ.Realize (StdArith (N + 1)) fun _ => (⟨0, by omega⟩ : Fin (N + 1)) :=
-  realize_arithAxioms.2 (arithModel_stdArith (N + 1))
-
-/-- The constant-zero code halts, so its sentence is finitely satisfiable. -/
-theorem finSat_haltSentence_zero : FinSat (haltSentence Code.zero) :=
-  (eval_dom_iff_finSat _).1 trivial
-
-/-- `rfind' succ` searches for a zero of `n ↦ n + 1`, so it diverges. -/
-theorem not_dom_eval_rfind_succ : ¬(Code.eval (Code.rfind' Code.succ) 0).Dom := by
-  have : ¬(Nat.rfind fun _ => Part.some false).Dom := fun h => by
-    obtain ⟨n, hn, -⟩ := Nat.rfind_dom.1 h
+example : infAx.Realize ltInterp (fun _ => 0) ∧ FinValid (neg infAx) ∧
+    FinSat (haltSentence Code.zero) ∧ ¬FinSat (haltSentence (Code.rfind' Code.succ)) := by
+  refine ⟨realize_infAx.2 ⟨fun a => lt_irrefl a, fun _ _ _ => lt_trans,
+      fun a => ⟨a + 1, a.lt_succ_self⟩⟩,
+    (finValid_neg_iff _).2 not_finSat_infAx,
+    (eval_dom_iff_finSat _).1 trivial, fun h => ?_⟩
+  have : ¬(Nat.rfind fun _ => Part.some false).Dom := fun hr => by
+    obtain ⟨n, hn, -⟩ := Nat.rfind_dom.1 hr
     simp at hn
-  simpa [Code.eval] using this
+  exact this (by simpa [Code.eval] using (eval_dom_iff_finSat _).2 h)
 
-/-- The sentence of a diverging code has no finite model. -/
-theorem not_finSat_haltSentence_rfind_succ : ¬FinSat (haltSentence (Code.rfind' Code.succ)) :=
-  fun h => not_dom_eval_rfind_succ ((eval_dom_iff_finSat _).2 h)
+private def twoDistinct : RawFormula := ex 0 (ex 1 (neg (equal 0 1)))
 
-/-! ### Quantifier depth and fixed-size satisfiability (`SatOnFin`) -/
+example : quantifierDepth falsum = 0 ∧ quantifierDepth infAx = 3 ∧
+    quantifierDepth twoDistinct = 2 ∧
+    IsSentence (all 0 (rel 0 [0, 0])) ∧ ¬IsSentence (rel 0 [0, 1]) ∧
+    ¬IsSentence (all 0 (rel 0 [0, 1])) ∧ IsSentence (exClosure (rel 0 [0, 1])) ∧
+    IsSentence infAx := by decide
 
-example : quantifierDepth falsum = 0 := by decide
-example : quantifierDepth (equal 0 1) = 0 := by decide
-example : quantifierDepth (rel 0 []) = 0 := by decide
-example : quantifierDepth infAx = 3 := by decide
+example : checkSatOnFin 0 falsum = false ∧ checkSatOnFin 0 (equal 0 0) = true ∧
+    SatOnFin 0 (rel 0 []) ∧ SatOnFin 0 (neg (rel 0 [])) ∧
+    ¬SatOnFin 0 twoDistinct ∧ SatOnFin 1 twoDistinct := by
+  refine ⟨Bool.eq_false_iff.2 fun h => by
+        obtain ⟨_, _, hf⟩ := checkSatOnFin_eq_true_iff.1 h
+        exact hf,
+    checkSatOnFin_eq_true_iff.2 ⟨fun _ _ => False, fun _ => 0, rfl⟩,
+    ⟨fun _ _ => True, fun _ => 0, trivial⟩, ⟨fun _ _ => False, fun _ => 0, id⟩, ?_, ?_⟩
+  · rintro ⟨I, v, h⟩
+    simp only [twoDistinct, realize_ex, realize_neg, realize_equal, Function.update_self,
+      Function.update_of_ne (by decide : (0 : ℕ) ≠ 1)] at h
+    obtain ⟨a, b, hab⟩ := h
+    exact hab (Fin.ext (by omega))
+  · refine ⟨fun _ _ => False, fun _ => 0, ?_⟩
+    simp only [twoDistinct, realize_ex, realize_neg, realize_equal, Function.update_self,
+      Function.update_of_ne (by decide : (0 : ℕ) ≠ 1)]
+    exact ⟨0, 1, by decide⟩
 
-/-- `⊥` is not satisfiable on `Fin 1`, and `checkSatOnFin` agrees. -/
-theorem not_satOnFin_zero_falsum : ¬SatOnFin 0 falsum := fun ⟨_, _, h⟩ => h
+private def pairInterp : ℕ → List (Fin 2) → Prop := fun _ l => l = [0, 1]
 
-example : checkSatOnFin 0 falsum = false :=
-  Bool.eq_false_iff.2 fun h => not_satOnFin_zero_falsum (checkSatOnFin_eq_true_iff.1 h)
+example : IsTupleGadget (tupleGraph pairInterp 2) ([0, 1].map Sum.inl) ∧
+    ¬IsTupleGadget (tupleGraph pairInterp 2) ([1, 0].map Sum.inl) ∧
+    padArgs 2 (rel 5 [0, 1]) = rel 5 [0, 1] ∧
+    padArgs 3 (rel 5 [0, 1]) = rel 5 [0, 1, 1] ∧
+    padArgs 4 (all 0 (rel 5 [0, 0])) = all 0 (rel 5 [0, 0, 0, 0]) ∧
+    padArgs 3 (rel 5 []) = rel 5 [] ∧
+    ¬IsSentenceOver {(5, 1)} (padArgs 1 (all 0 (rel 5 [0, 0]))) ∧
+    ¬FinSat (padArgs 3 infAx) ∧
+    IsSentenceOver {(5, 3)} (neg (singleRel 5 3 infAx)) ∧
+    FinValid (neg (singleRel 5 3 infAx)) ∧ FinSat (singleRel 0 4 (equal 0 0)) := by
+  have hbin : ∀ a ∈ infAx.atoms, a.2 = 2 := by decide
+  exact ⟨(isTupleGadget_tupleGraph_iff pairInterp 2 (by decide) (by decide)).2 rfl,
+    fun h => absurd ((isTupleGadget_tupleGraph_iff pairInterp 2 (by decide) (by decide)).1 h)
+      (by simp [pairInterp]),
+    by simp, by simp, by simp, padArgs_rel_of_length_ne 3 5 (by decide),
+    fun h => by
+      have := h.2 (5, 2) (by simp [atoms])
+      simp at this,
+    fun h => not_finSat_infAx ((finSat_padArgs 3 hbin).1 h),
+    isSentenceOver_neg.2 (isSentenceOver_singleRel (by decide) infAx),
+    (finValid_neg_iff _).2 fun h => not_finSat_infAx ((finSat_singleRel 5 3 infAx).1 h),
+    (finSat_singleRel 0 4 _).2 finSat_equal⟩
 
-/-- `x₀ = x₀` is satisfiable on `Fin 1`, and `checkSatOnFin` agrees. -/
-theorem satOnFin_zero_equal : SatOnFin 0 (equal 0 0) :=
-  ⟨fun _ _ => False, fun _ => 0, rfl⟩
+end RawAndBinary
 
-example : checkSatOnFin 0 (equal 0 0) = true :=
-  checkSatOnFin_eq_true_iff.2 satOnFin_zero_equal
+section Sentence
 
-/-- Both a nullary raw atom `R()` and its negation are satisfiable on `Fin 1`. -/
-example : SatOnFin 0 (rel 0 []) := ⟨fun _ _ => True, fun _ => 0, trivial⟩
-example : SatOnFin 0 (neg (rel 0 [])) := ⟨fun _ _ => False, fun _ => 0, id⟩
+open FirstOrder FirstOrder.Language FirstOrder.Language.BoundedFormula Cslib.Logic.FO
+open scoped FirstOrder.Language.BoundedFormula.RawCoding
 
-/-- "There exist two distinct elements": `∃ x₀ ∃ x₁, x₀ ≠ x₁`. -/
-def twoDistinct : RawFormula := ex 0 (ex 1 (neg (equal 0 1)))
+private def graphSymbols : (Σ l, Language.graph.Relations l) ≃ Unit where
+  toFun _ := ()
+  invFun _ := ⟨2, .adj⟩
+  left_inv := fun ⟨_, .adj⟩ => rfl
+  right_inv := fun _ => rfl
 
-example : quantifierDepth twoDistinct = 2 := by decide
+private instance : Encodable (Σ l, Language.graph.Relations l) :=
+  Encodable.ofEquiv Unit graphSymbols
+private instance : Finite (Σ l, Language.graph.Relations l) :=
+  .of_equiv Unit graphSymbols.symm
 
-/-- `twoDistinct` fails on `Fin 1` (`n = 0`) and holds on `Fin 2` (`n = 1`). -/
-theorem not_satOnFin_zero_twoDistinct : ¬SatOnFin 0 twoDistinct := by
-  rintro ⟨I, v, h⟩
-  simp only [twoDistinct, realize_ex, realize_neg, realize_equal, Function.update_self,
-    Function.update_of_ne (by decide : (0 : ℕ) ≠ 1)] at h
-  obtain ⟨a, b, hab⟩ := h
-  exact hab (Fin.ext (by omega))
+private def symm : Language.graph.Sentence :=
+  ∀' ∀' (adj.boundedFormula₂ &0 &1 ⟹ adj.boundedFormula₂ &1 &0)
 
-theorem satOnFin_one_twoDistinct : SatOnFin 1 twoDistinct := by
-  refine ⟨fun _ _ => False, fun _ => 0, ?_⟩
-  simp only [twoDistinct, realize_ex, realize_neg, realize_equal, Function.update_self,
-    Function.update_of_ne (by decide : (0 : ℕ) ≠ 1)]
-  exact ⟨0, 1, by decide⟩
+private def irrefl : Language.graph.Sentence := ∀' ∼(adj.boundedFormula₂ &0 &0)
 
-/-- The axiom of infinity fails `SatOnFin n` at every finite size `n + 1`. -/
-example (n : ℕ) : ¬SatOnFin n infAx :=
-  fun h => not_finSat_infAx ((finSat_iff_exists_satOnFin infAx).2 ⟨n, h⟩)
+example : Encodable.encode (⟨2, adj⟩ : Σ l, Language.graph.Relations l) = 0 ∧
+    toRaw symm = .all 0 (.all 2 (.imp (.rel 0 [0, 2]) (.rel 0 [2, 0]))) := ⟨rfl, rfl⟩
 
-end Cslib.Tests.Trakhtenbrot
+example : quantifierRank symm = 2 ∧ quantifierRank irrefl = 1 ∧
+    RawFormula.levels (.all 5 (.all 3 (.rel 0 [3, 5]))) = .all 0 (.all 2 (.rel 0 [2, 0])) := by
+  rw [← quantifierDepth_toRaw, ← quantifierDepth_toRaw]
+  decide
+
+example : (fromRaw (L := Language.graph) (α := Empty) 0 (.all 0 (.rel 0 [0, 0]))).isSome ∧
+    fromRaw (L := Language.graph) (α := Empty) 0 (.all 2 (.rel 0 [2, 2])) = none ∧
+    fromRaw (L := Language.graph) (α := Empty) 0 (.all 0 (.rel 0 [0, 2])) = none ∧
+    fromRaw (L := Language.graph) (α := Empty) 0 (.all 0 (.rel 0 [0, 1])) = none ∧
+    (fromRaw (L := Language.graph) (α := ℕ) 0 (.all 0 (.rel 0 [0, 1]))).isSome ∧
+    fromRaw (L := Language.graph) (α := Empty) 0 (.all 0 (.rel 1 [0, 0])) = none ∧
+    fromRaw (L := Language.graph) (α := Empty) 0 (.all 0 (.rel 0 [0, 0, 0])) = none := by
+  refine ⟨isSome_fromRaw.2 ⟨rfl, ⟨⟨2, adj⟩, rfl, rfl⟩, by simp [RawFormula.NameOk]⟩,
+    by
+      rw [← Option.not_isSome_iff_eq_none, isSome_fromRaw]
+      simp [RawFormula.WellScoped],
+    by
+      rw [← Option.not_isSome_iff_eq_none, isSome_fromRaw]
+      simp [RawFormula.WellScoped, RawFormula.NameOk],
+    by
+      rw [← Option.not_isSome_iff_eq_none, isSome_fromRaw]
+      simp [RawFormula.WellScoped, RawFormula.NameOk],
+    isSome_fromRaw.2 ⟨rfl, ⟨⟨2, adj⟩, rfl, rfl⟩, by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+      exact ⟨Or.inl ⟨rfl, by decide⟩, Or.inr ⟨rfl, 0, rfl⟩⟩⟩,
+    by
+      rw [← Option.not_isSome_iff_eq_none, isSome_fromRaw]
+      rintro ⟨-, ⟨R, hR, -⟩, -⟩
+      have : Encodable.encode R = 0 := rfl
+      omega,
+    by
+      rw [← Option.not_isSome_iff_eq_none, isSome_fromRaw]
+      rintro ⟨-, ⟨⟨_, R⟩, -, h⟩, -⟩
+      cases R
+      simp at h⟩
+
+example : fromRaw 0 (RawFormula.levels (.all 5 (.all 3 (.rel 0 [3, 5])))) =
+    some (∀' ∀' adj.boundedFormula₂ &1 &0 : Language.graph.Sentence) := by
+  rw [show RawFormula.levels (.all 5 (.all 3 (.rel 0 [3, 5]))) =
+      toRaw (∀' ∀' adj.boundedFormula₂ &1 &0 : Language.graph.Sentence) by decide, fromRaw_toRaw]
+
+@[instance_reducible]
+private def noLoop : Language.graph.Structure Unit := (⊥ : SimpleGraph Unit).structure
+
+@[instance_reducible]
+private def loop : Language.graph.Structure Unit where
+  RelMap _ _ := True
+
+example : Sentence.FinSat irrefl ∧ ¬Sentence.FinValid irrefl ∧
+    Sentence.FinValid (∀' (&0 =' &0) : Language.graph.Sentence) := by
+  refine ⟨⟨Unit, noLoop, inferInstance, inferInstance, ?_⟩, fun h => ?_,
+    (Sentence.finValid_iff_toRaw _).2 fun M _ _ I ρ => by simp [Term.bdEqual]⟩
+  · simp only [irrefl, Sentence.Realize, Formula.Realize, realize_all, realize_not, realize_rel₂]
+    exact fun _ h => h
+  · have := @h Unit loop _ _
+    simp only [irrefl, Sentence.Realize, Formula.Realize, realize_all, realize_not,
+      realize_rel₂] at this
+    exact this () trivial
+
+private inductive TernaryRel : ℕ → Type
+  | rel3 : TernaryRel 3
+  deriving DecidableEq
+
+private def ternaryLang : Language := ⟨fun _ => Empty, TernaryRel⟩
+  deriving Language.IsRelational
+
+private def ternarySymbols : (Σ l, ternaryLang.Relations l) ≃ Unit where
+  toFun _ := ()
+  invFun _ := ⟨3, .rel3⟩
+  left_inv := fun ⟨_, .rel3⟩ => rfl
+  right_inv := fun _ => rfl
+
+private instance : Encodable (Σ l, ternaryLang.Relations l) :=
+  Encodable.ofEquiv Unit ternarySymbols
+private instance : Finite (Σ l, ternaryLang.Relations l) :=
+  .of_equiv Unit ternarySymbols.symm
+
+example : ¬ComputablePred (Sentence.FinSat (L := ternaryLang)) ∧
+    ¬REPred (Sentence.FinValid (L := ternaryLang)) :=
+  ⟨Sentence.not_computablePred_finSat (TernaryRel.rel3 : ternaryLang.Relations 3) (by decide),
+    Sentence.not_rePred_finValid (TernaryRel.rel3 : ternaryLang.Relations 3) (by decide)⟩
+
+private inductive MonadicRel : ℕ → Type
+  | flag : MonadicRel 0
+  | p0 : MonadicRel 1
+  | p1 : MonadicRel 1
+  deriving DecidableEq
+
+private def monadicLang : Language := ⟨fun _ => Empty, MonadicRel⟩
+  deriving Language.IsRelational
+
+private def monadicSymbols : (Σ l, monadicLang.Relations l) ≃ Fin 3 where
+  toFun | ⟨_, .flag⟩ => 0 | ⟨_, .p0⟩ => 1 | ⟨_, .p1⟩ => 2
+  invFun | ⟨0, _⟩ => ⟨0, .flag⟩ | ⟨1, _⟩ => ⟨1, .p0⟩ | ⟨_ + 2, _⟩ => ⟨1, .p1⟩
+  left_inv := fun ⟨_, r⟩ => by cases r <;> rfl
+  right_inv := fun ⟨i, hi⟩ => by rcases i with _ | _ | _ | i <;> first | rfl | omega
+
+private instance : Encodable (Σ l, monadicLang.Relations l) :=
+  Encodable.ofEquiv (Fin 3) monadicSymbols
+private instance : Finite (Σ l, monadicLang.Relations l) :=
+  .of_equiv (Fin 3) monadicSymbols.symm
+
+private def monadicUnary : monadicLang.Relations 1 ≃ Bool where
+  toFun | .p0 => false | .p1 => true
+  invFun | false => .p0 | true => .p1
+  left_inv := fun r => by cases r <;> rfl
+  right_inv := fun b => by cases b <;> rfl
+
+private instance : Finite (monadicLang.Relations 1) := .of_equiv Bool monadicUnary.symm
+
+private theorem monadicLang_monadic : ∀ l, 2 ≤ l → IsEmpty (monadicLang.Relations l) :=
+  fun _ hl => ⟨fun r => by cases r <;> omega⟩
+
+private def flagSentence : monadicLang.Sentence :=
+  BoundedFormula.rel (MonadicRel.flag : monadicLang.Relations 0) ![]
+
+private def allFourColors : monadicLang.Sentence :=
+  let r0 : monadicLang.Relations 1 := .p0
+  let r1 : monadicLang.Relations 1 := .p1
+  ((∃' (r0.boundedFormula₁ &0 ⊓ r1.boundedFormula₁ &0)) ⊓
+    (∃' (r0.boundedFormula₁ &0 ⊓ ∼(r1.boundedFormula₁ &0)))) ⊓
+  ((∃' (∼(r0.boundedFormula₁ &0) ⊓ r1.boundedFormula₁ &0)) ⊓
+    (∃' (∼(r0.boundedFormula₁ &0) ⊓ ∼(r1.boundedFormula₁ &0))))
+
+@[instance_reducible]
+private def fourColorStruct : monadicLang.Structure (Fin 4) where
+  RelMap
+    | .flag, _ => False
+    | .p0, xs => (xs 0).val / 2 = 1
+    | .p1, xs => (xs 0).val % 2 = 1
+
+/-- Rank-0 boundary and tight `2 ^ 2 = 4` small-model threshold for `monadicLang`. -/
+example : quantifierRank flagSentence = 0 ∧ quantifierRank allFourColors = 1 ∧
+    ¬RawFormula.SatOnFin 2 allFourColors.toRaw ∧ RawFormula.SatOnFin 3 allFourColors.toRaw ∧
+    PrimrecPred (Sentence.FinSat (L := monadicLang)) := by
+  refine ⟨by
+      rw [← quantifierDepth_toRaw]
+      decide,
+    by
+      rw [← quantifierDepth_toRaw]
+      decide,
+    ?_, ?_, Sentence.primrecPred_finSat_of_monadic monadicLang_monadic⟩
+  · intro h
+    obtain ⟨S, hS⟩ := (Sentence.exists_structure_fin_realize_iff_satOnFin 2 allFourColors).2 h
+    simp only [allFourColors, Sentence.Realize, Formula.Realize, realize_inf, realize_ex,
+      realize_not] at hS
+    obtain ⟨⟨⟨a, ha0, ha1⟩, ⟨b, hb0, hb1⟩⟩, ⟨⟨c, hc0, hc1⟩, ⟨d, hd0, hd1⟩⟩⟩ := hS
+    have hab : a.val ≠ b.val := fun heq => hb1 (Fin.ext heq ▸ ha1)
+    have hac : a.val ≠ c.val := fun heq => hc0 (Fin.ext heq ▸ ha0)
+    have had : a.val ≠ d.val := fun heq => hd0 (Fin.ext heq ▸ ha0)
+    have hbc : b.val ≠ c.val := fun heq => hc0 (Fin.ext heq ▸ hb0)
+    have hbd : b.val ≠ d.val := fun heq => hd0 (Fin.ext heq ▸ hb0)
+    have hcd : c.val ≠ d.val := fun heq => hd1 (Fin.ext heq ▸ hc1)
+    omega
+  · refine (Sentence.exists_structure_fin_realize_iff_satOnFin 3 allFourColors).1
+      ⟨fourColorStruct, ?_⟩
+    simp only [allFourColors, Sentence.Realize, Formula.Realize, realize_inf, realize_ex,
+      realize_not]
+    exact ⟨⟨⟨3, rfl, rfl⟩, ⟨2, rfl, fun (h : (2 : Fin 4).val % 2 = 1) => by omega⟩⟩,
+      ⟨⟨1, fun (h : (1 : Fin 4).val / 2 = 1) => by omega, rfl⟩,
+       ⟨0, fun (h : (0 : Fin 4).val / 2 = 1) => by omega,
+           fun (h : (0 : Fin 4).val % 2 = 1) => by omega⟩⟩⟩
+
+end Sentence
+
+end CslibFrontierTests.Trakhtenbrot

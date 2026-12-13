@@ -6,7 +6,7 @@ import CslibFrontier.Tactic.FOOperator
 
 /-! Regression clients for scoped operators, exact least fixed points, and certified synthesis. -/
 
-open FirstOrder Language Cslib.Logic.FO
+open FirstOrder Language Cslib.Logic Cslib.Logic.FO
 
 local instance {M : Type*} : Language.empty.Structure M := Language.emptyStructure
 
@@ -54,10 +54,10 @@ example : (LFP.lfp nestedPositive ![.var ()]).wellFormed LFP.policy = true := by
   fo_wf [nestedPositive, LFP.lfp, LFP.policy, LFP.shape]
 
 -- μR.R is empty, even though every relation is a fixed point of its body.
-example (b : Bool) : ¬ self.Realize LFP.interpretation Operator.RelEnv.empty (fun _ => b) := by
+example (b : Bool) : ¬ self.Realize LFP.interpretation ScopedEnv.empty (fun _ => b) := by
   have hp : LFP.Positive selfBody := by decide
   rw [self, LFP.realize_lfp selfBody hp]
-  have hle := LFP.lfp_le selfBody hp Operator.RelEnv.empty (fun _ => b) (R := ∅)
+  have hle := LFP.lfp_le selfBody hp ScopedEnv.empty (fun _ => b) (R := ∅)
     (by intro xs hx; exact hx)
   exact fun h => hle h
 
@@ -77,7 +77,7 @@ example {L : Language} {Γ : List ℕ} {α : Type} (φ : LFP.RawFormula L Γ α)
     LFP.Positive ((φ.weakenRel [k]).relabel (Sum.inl : α → α ⊕ Fin k)) := by
   unfold LFP.Positive
   rw [Operator.Formula.checkPolarity_relabel]
-  change (φ.relabelRel (Operator.RelVar.lift [k])).checkPolarity _ _ _ = true
+  change (φ.relabelRel (ScopedVar.lift [k])).checkPolarity _ _ _ = true
   rw [Operator.Formula.checkPolarity_relabelRel]
   exact Operator.Formula.checkPolarity_false _ φ true
 
@@ -92,23 +92,23 @@ private theorem positive : LFP.Positive body := by decide
 
 -- One formula defines equality to the captured source parameter for every assignment.
 private theorem parameter_iff (v : Bool → Bool) :
-    (LFP.lfp body ![.var true]).Realize LFP.interpretation Operator.RelEnv.empty v ↔
+    (LFP.lfp body ![.var true]).Realize LFP.interpretation ScopedEnv.empty v ↔
       v true = v false := by
   rw [LFP.realize_lfp body positive]
-  rw [← LFP.step_lfp body positive Operator.RelEnv.empty v]
+  rw [← LFP.step_lfp body positive ScopedEnv.empty v]
   simp [LFP.step, body]
 
-example : ¬ (LFP.lfp body ![.var true]).Realize LFP.interpretation Operator.RelEnv.empty id := by
+example : ¬ (LFP.lfp body ![.var true]).Realize LFP.interpretation ScopedEnv.empty id := by
   simp [parameter_iff]
 
-example : (LFP.lfp body ![.var true]).Realize LFP.interpretation Operator.RelEnv.empty
+example : (LFP.lfp body ![.var true]).Realize LFP.interpretation ScopedEnv.empty
     (fun _ => false) := (parameter_iff _).2 rfl
 
 -- The checked constructor also participates in the existing fo_realize simplification set.
 example (v : Bool → Bool) :
     (LFP.Formula.lfp ⟨body, rfl⟩ positive ![.var true]).Realize
-      Operator.RelEnv.empty v ↔
-      ![v true] ∈ (LFP.stepHom body positive Operator.RelEnv.empty v).lfp := by
+      ScopedEnv.empty v ↔
+      ![v true] ∈ (LFP.stepHom body positive ScopedEnv.empty v).lfp := by
   simp only [fo_realize]
   apply iff_of_eq
   congr 1 with i : 1
@@ -145,14 +145,14 @@ example (f : Set (Fin 0) →o Set (Fin 0)) : f.lfp = ∅ := by
 -- An empty domain still has one nullary tuple, so a true nullary body needs one stage.
 private def nullary : LFP.RawFormula Language.empty [0] (Empty ⊕ Fin 0) := .ofFO ⊤
 
-example : ((LFP.step nullary (Operator.RelEnv.empty (M := Empty)) Empty.elim)^[1]) ∅ =
-    (LFP.stepHom nullary (by decide) Operator.RelEnv.empty Empty.elim).lfp := by
+example : ((LFP.step nullary (ScopedEnv.empty : Operator.RelEnv [] Empty) Empty.elim)^[1]) ∅ =
+    (LFP.stepHom nullary (by decide) ScopedEnv.empty Empty.elim).lfp := by
   simpa using LFP.iterate_card_pow_eq_lfp nullary (by decide)
-    (Operator.RelEnv.empty (M := Empty)) Empty.elim
+    (ScopedEnv.empty : Operator.RelEnv [] Empty) Empty.elim
 
 example : (Fin.elim0 : Fin 0 → Empty) ∈
-    (LFP.stepHom nullary (by decide) Operator.RelEnv.empty Empty.elim).lfp := by
-  rw [← LFP.step_lfp nullary (by decide) Operator.RelEnv.empty Empty.elim]
+    (LFP.stepHom nullary (by decide) ScopedEnv.empty Empty.elim).lfp := by
+  rw [← LFP.step_lfp nullary (by decide) ScopedEnv.empty Empty.elim]
   simp [LFP.step, nullary]
 
 end FiniteStages
@@ -163,11 +163,11 @@ private def falseBody : Operator.Formula Language.empty TC.shape [] (Bool ⊕ Fi
 private def vertex (b : Bool) : Fin 1 → Language.empty.Term Bool := fun _ => .var b
 
 example : (TC.tc falseBody (TC.pair (vertex false) (vertex false))).Realize
-    TC.interpretation Operator.RelEnv.empty id :=
-  TC.realize_tc_refl falseBody (vertex false) Operator.RelEnv.empty id
+    TC.interpretation ScopedEnv.empty id :=
+  TC.realize_tc_refl falseBody (vertex false) ScopedEnv.empty id
 
 example : ¬ (TC.tc falseBody (TC.pair (vertex false) (vertex true))).Realize
-    TC.interpretation Operator.RelEnv.empty id := by
+    TC.interpretation ScopedEnv.empty id := by
   rw [TC.realize_tc_pair]
   intro h
   rcases h.cases_head with heq | ⟨c, hc, _⟩
@@ -177,7 +177,7 @@ example : ¬ (TC.tc falseBody (TC.pair (vertex false) (vertex true))).Realize
 
 example : (TC.tc (k := 0) (.ofFO (⊥ : Language.empty.Formula (Empty ⊕ Fin 0)))
     (TC.pair (k := 0) (Fin.elim0 : Fin 0 → Language.empty.Term Empty) Fin.elim0)).Realize
-    TC.interpretation (Operator.RelEnv.empty (M := Empty)) Empty.elim :=
+    TC.interpretation (ScopedEnv.empty : Operator.RelEnv [] Empty) Empty.elim :=
   TC.realize_tc_refl _ _ _ _
 
 end Closure
@@ -187,24 +187,24 @@ namespace Synthesis
 variable {L : Language} {ι : Type} {M : ι → Type} [∀ i, L.Structure (M i)] {α : Type}
 
 example (a b c : α) : Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-    (fun _ => Operator.RelEnv.empty) (fun _ v => v a = v b ∧ v b ≠ v c) := by
+    (fun _ => ScopedEnv.empty) (fun _ v => v a = v b ∧ v b ≠ v c) := by
   fo_definable
 
 example (a : α) : Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-    (fun _ => Operator.RelEnv.empty) (fun _ v => ∃ x, x = v a) := by
+    (fun _ => ScopedEnv.empty) (fun _ v => ∃ x, x = v a) := by
   fo_definable
 
 -- Tuple binders compose with fixed list conjunctions across the whole family of structures.
 example (a : α) (pairs : List (α × α)) :
     Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty)
+      (fun _ => ScopedEnv.empty)
       (fun i v => ∃ xs : Fin 2 → M i, xs 0 = v a ∧
         ∀ p ∈ pairs, v p.1 = v p.2) := by
   fo_definable
 
 -- Quantifying no variables does not assume the domain is inhabited.
 example : Operator.Definable (L := Language.empty) LFP.policy
-    (fun _ : Unit => Empty) (fun _ => LFP.interpretation) (fun _ => Operator.RelEnv.empty)
+    (fun _ : Unit => Empty) (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
     (fun _ (_ : Empty → Empty) => ∃ _xs : Fin 0 → Empty, True) := by
   fo_definable
 
@@ -213,14 +213,14 @@ example (indices : List (Fin 2)) :
     Operator.PolarityDefinable (L := Language.empty) LFP.policy
       (LFP.headMark (Γ := []) (k := 2)) true
       (fun _ : Set (Fin 2 → Bool) => Bool) (fun _ => LFP.interpretation)
-      (fun R => Operator.RelEnv.cons R Operator.RelEnv.empty)
+      (fun R => ScopedEnv.cons R ScopedEnv.empty)
       (fun R (_ : Empty → Bool) => ∃ xs : Fin 2 → Bool,
         xs ∈ R ∧ ∀ j ∈ indices, xs j = xs j) := by
   fo_definable
 
 example (r : L.Relations 2) (xs ys : Fin 1 → L.Term α) :
     Operator.Definable (L := L) TC.policy M (fun _ => TC.interpretation)
-      (fun _ => Operator.RelEnv.empty)
+      (fun _ => ScopedEnv.empty)
       (fun i v => Relation.ReflTransGen
         (fun us vs : Fin 1 → M i => Structure.RelMap r ![us 0, vs 0])
         (fun j => (xs j).realize v) (fun j => (ys j).realize v)) := by
@@ -232,7 +232,7 @@ private def seeded {A : Type} (a : A) : Set (Fin 1 → A) →o Set (Fin 1 → A)
 
 -- An ordinary Lean monotone operator is compiled to an LFP formula, including its positive body.
 example (a b : α) : Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-    (fun _ => Operator.RelEnv.empty) (fun _ v => ![v b] ∈ (seeded (v a)).lfp) := by
+    (fun _ => ScopedEnv.empty) (fun _ v => ![v b] ∈ (seeded (v a)).lfp) := by
   fo_definable
 
 private def reachStep {A : Type} [L.Structure A] (edge : L.Relations 2) (start : A) :
@@ -248,7 +248,7 @@ private def reachStep {A : Type} [L.Structure A] (edge : L.Relations 2) (start :
 -- The tactic also synthesizes the positive existential body of graph reachability.
 example (edge : L.Relations 2) (a b : α) :
     Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty)
+      (fun _ => ScopedEnv.empty)
       (fun _ v => ![v b] ∈ (reachStep edge (v a)).lfp) := by
   fo_definable
 
@@ -257,7 +257,7 @@ example : True := by
     have : Operator.PolarityDefinable (L := Language.empty) LFP.policy
         (LFP.headMark (Γ := []) (k := 1)) true
         (fun _ : Set (Fin 1 → Bool) => Bool) (fun _ => LFP.interpretation)
-        (fun R => Operator.RelEnv.cons R Operator.RelEnv.empty)
+        (fun R => ScopedEnv.cons R ScopedEnv.empty)
         (fun R v => ¬ v ∈ R) := by
       fo_definable
   trivial
@@ -268,7 +268,7 @@ example : True := by
     have : Operator.PolarityDefinable (L := Language.empty) LFP.policy
         (LFP.headMark (Γ := []) (k := 2)) true
         (fun _ : Set (Fin 2 → Bool) => Bool) (fun _ => LFP.interpretation)
-        (fun R => Operator.RelEnv.cons R Operator.RelEnv.empty)
+        (fun R => ScopedEnv.cons R ScopedEnv.empty)
         (fun R (_ : Empty → Bool) => ∃ xs : Fin 2 → Bool, xs ∉ R) := by
       fo_definable
   trivial

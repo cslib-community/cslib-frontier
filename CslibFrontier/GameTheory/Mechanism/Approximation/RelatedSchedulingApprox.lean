@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
 public import Mathlib.Data.Finset.Sort
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
@@ -82,16 +83,19 @@ No machine-model running-time claim is made in this module (the polynomial-time 
   equivalence `Fin (Fintype.card α) ≃ α` breaking ties by `LinearOrder α`.
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.jobLB`, `makespanLB`, `makespanLBOf`: sorted and
   unsorted lower-bound estimates `T_j` and `T_LB` ([Lavi2007], (12.2)–(12.3), p. 306).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.fracJobWork`, `fracLoadSorted`, `fracWork`:
-  fractional allocation and machine loads ([Lavi2007], Definition 12.4, p. 306).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.coupledRoundAlloc`, `coupledRoundMechanism`:
-  coupled uniform-threshold randomized rounding and its expected-load Archer–Tardos mechanism
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.jobBefore`, `fracJobWork`, `fracLoadSorted`,
+  `fracWork`: cumulative prior job weight, fractional allocation, and machine loads ([Lavi2007],
+  Definition 12.4, p. 306).
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.firstFracMachine`, `firstFracRatio`,
+  `coupledRoundSorted`, `coupledRoundAlloc`, `coupledRoundMechanism`: split-machine helper,
+  coupled uniform-threshold randomized rounding, and its expected-load Archer–Tardos mechanism
   ([Lavi2007], Definition 12.7, p. 307).
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.greedyRoundAlloc`: deterministic natural rounding
   of the fractional schedule ([Lavi2007], Exercise 12.3, p. 328).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.aasAlloc`, `aasWork`, `aasMechanism`:
-  Andelman–Azar–Sorani virtual-speed greedy algorithm and mechanism ([Lavi2007], Definition 12.9,
-  p. 308).
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.aasExponent`, `aasVirtualSpeedFrom`,
+  `prefixSumNat`, `aasNextEnd`, `aasEndIdx`, `aasAssignSorted`, `aasAllocFrom`, `aasAlloc`,
+  `aasWork`, `aasMechanism`: Andelman–Azar–Sorani virtual-speed rounding, greedy capacity
+  assignment, and resulting mechanism ([Lavi2007], Definition 12.9, p. 308).
 
 ## Main results
 
@@ -107,9 +111,9 @@ No machine-model running-time claim is made in this module (the polynomial-time 
   game-theoretic and ex-post `2`-approximation core).
 * `relatedMakespan_greedyRoundAlloc_le`, `not_isAntitoneWork_greedyRoundWork`: **Exercise 12.3**
   ([Lavi2007], p. 328).
-* `aasWork_isAntitoneWork`, `aasWork_hasIntegrableTail`, `relatedMakespan_aasAlloc_le`,
-  `aasMechanism_isDSIC`, `aasMechanism_isIR`: **Lemma 12.10** and **Theorem 12.11** ([Lavi2007],
-  pp. 308–309; deterministic DSIC, IR `5`-approximation core).
+* `aasWork_isAntitoneWork`, `aasWork_hasIntegrableTail`, `relatedMakespan_aasAlloc_le_makespanLBOf`,
+  `relatedMakespan_aasAlloc_le`, `aasMechanism_isDSIC`, `aasMechanism_isIR`: **Lemma 12.10** and
+  **Theorem 12.11** ([Lavi2007], pp. 308–309; deterministic DSIC, IR `5`-approximation core).
 
 ## References
 
@@ -164,8 +168,8 @@ private instance (f : α → ℝ) : Std.Total (descRel f) where
 
 /-- Canonical list of all elements of `α` sorted in nonincreasing order of `f`, breaking ties by
 increasing `LinearOrder α`. -/
-private noncomputable def descList (f : α → ℝ) : List α := by
-  classical exact (Finset.univ : Finset α).sort (descRel f)
+private noncomputable def descList (f : α → ℝ) : List α :=
+  open Classical in (Finset.univ : Finset α).sort (descRel f)
 
 private theorem length_descList (f : α → ℝ) : (descList f).length = Fintype.card α := by
   classical
@@ -216,51 +220,112 @@ theorem antitone_comp_descOrderEquiv (f : α → ℝ) : Antitone (f ∘ descOrde
   · exact hlt.le
   · exact heq.le
 
+open Classical in
+private theorem descOrderEquiv_symm_val (f : α → ℝ) (x : α) :
+    ((descOrderEquiv f).symm x).val =
+      (Finset.univ.filter fun y => descRel f y x ∧ y ≠ x).card := by
+  have himg : (Finset.Iio ((descOrderEquiv f).symm x)).image (descOrderEquiv f) =
+      Finset.univ.filter fun y => descRel f y x ∧ y ≠ x := by
+    ext y
+    simp only [Finset.mem_image, Finset.mem_Iio, Finset.mem_filter, Finset.mem_univ, true_and]
+    constructor
+    · rintro ⟨k, hk, rfl⟩
+      refine ⟨Equiv.apply_symm_apply _ x ▸ descRel_of_le f hk.le, fun h => hk.ne ?_⟩
+      rw [← h, Equiv.symm_apply_apply]
+    · rintro ⟨hrel, hne⟩
+      refine ⟨(descOrderEquiv f).symm y, ?_, Equiv.apply_symm_apply _ y⟩
+      have hle : (descOrderEquiv f).symm y ≤ (descOrderEquiv f).symm x := by
+        rw [le_iff_descRel f, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
+        exact hrel
+      exact hle.lt_of_ne fun h => hne ((descOrderEquiv f).symm.injective h)
+  rw [← Fin.card_Iio, ← Finset.card_image_of_injective _ (descOrderEquiv f).injective, himg]
+
+/-- Strict tie-breaking for `descOrderEquiv`: if two ranks `i < j` have equal score, the
+earlier rank holds the strictly smaller element in `LinearOrder α`. -/
+theorem descOrderEquiv_lt_of_eq (f : α → ℝ) {i j : Fin (Fintype.card α)} (hij : i < j)
+    (heq : f (descOrderEquiv f i) = f (descOrderEquiv f j)) :
+    descOrderEquiv f i < descOrderEquiv f j := by
+  rcases descRel_of_le f hij.le with hlt | ⟨_, hle⟩
+  · exact absurd heq hlt.ne'
+  · exact hle.lt_of_ne fun h => hij.ne ((descOrderEquiv f).injective h)
+
+/-- Characterization of `descOrderEquiv f`: it is the unique equivalence
+`e : Fin (Fintype.card α) ≃ α` sorting `f ∘ e` antitonely and breaking equal-score ties in
+increasing `LinearOrder α` order. -/
+theorem descOrderEquiv_eq_iff (f : α → ℝ) (e : Fin (Fintype.card α) ≃ α) :
+    descOrderEquiv f = e ↔
+      Antitone (f ∘ e) ∧
+        ∀ i j : Fin (Fintype.card α), i < j → f (e i) = f (e j) → e i < e j := by
+  constructor
+  · rintro rfl
+    exact ⟨antitone_comp_descOrderEquiv f, fun _ _ hij heq => descOrderEquiv_lt_of_eq f hij heq⟩
+  · rintro ⟨hanti, htie⟩
+    classical
+    have hrel_iff : ∀ a b : α, descRel f a b ↔ e.symm a ≤ e.symm b := fun a b => by
+      constructor
+      · intro hrel
+        by_contra hlt
+        have hba : e.symm b < e.symm a := not_le.mp hlt
+        have hfa_le : f a ≤ f b := by
+          simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hanti hba.le
+        rcases hrel with hgt | ⟨heq, hle⟩
+        · exact not_lt.mpr hfa_le hgt
+        · have hlt_ab := htie (e.symm b) (e.symm a) hba
+            (by simpa only [Equiv.apply_symm_apply] using heq)
+          simp only [Equiv.apply_symm_apply] at hlt_ab
+          exact not_lt.mpr hle hlt_ab
+      · intro hle
+        rcases hle.eq_or_lt with heq | hlt
+        · rw [e.symm.injective heq]
+          exact Or.inr ⟨rfl, le_rfl⟩
+        · have hfb_le : f b ≤ f a := by
+            simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hanti hlt.le
+          rcases hfb_le.lt_or_eq with hgt | heq
+          · exact Or.inl hgt
+          · refine Or.inr ⟨heq, ?_⟩
+            simpa only [Equiv.apply_symm_apply] using
+              (htie (e.symm a) (e.symm b) hlt
+                (by simpa only [Equiv.apply_symm_apply] using heq.symm)).le
+    refine Equiv.ext fun i => ?_
+    have hcount : ∀ x : α, ((descOrderEquiv f).symm x).val = (e.symm x).val := fun x => by
+      rw [descOrderEquiv_symm_val, ← Fin.card_Iio (e.symm x),
+        ← Finset.card_image_of_injective _ e.injective]
+      refine congrArg Finset.card ?_
+      ext y
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image, Finset.mem_Iio]
+      constructor
+      · rintro ⟨hrel, hne⟩
+        refine ⟨e.symm y, ?_, e.apply_symm_apply y⟩
+        exact ((hrel_iff y x).mp hrel).lt_of_ne fun h => hne (e.symm.injective h)
+      · rintro ⟨k, hk, rfl⟩
+        refine ⟨(hrel_iff (e k) x).mpr (by simpa only [Equiv.symm_apply_apply] using hk.le),
+          fun h => hk.ne ?_⟩
+        rw [← h, Equiv.symm_apply_apply]
+    have h1 := hcount (descOrderEquiv f i)
+    rw [Equiv.symm_apply_apply] at h1
+    have h2 : i = e.symm (descOrderEquiv f i) := Fin.ext h1
+    simpa only [Equiv.apply_symm_apply] using (congrArg e h2).symm
+
 /-- If `f : Fin k → ℝ` is already antitone, then `descOrderEquiv f` is the canonical identity
 `finCongr (Fintype.card_fin k)` (breaking equal-value ties in increasing index order). -/
 theorem descOrderEquiv_of_antitone {k : ℕ} {f : Fin k → ℝ} (hf : Antitone f) :
-    descOrderEquiv f = finCongr (Fintype.card_fin k) := by
-  ext i
-  have hcount : ∀ r : Fin k, ((descOrderEquiv f).symm r).val = r.val := by
-    intro r
-    have hmono : ∀ a b : Fin k, a < b →
-        (descOrderEquiv f).symm a < (descOrderEquiv f).symm b := by
-      intro a b hab
-      have hrel : descRel f a b := by
-        rcases (hf hab.le).lt_or_eq with hlt | heq
-        · exact Or.inl hlt
-        · exact Or.inr ⟨heq, hab.le⟩
-      have hle : (descOrderEquiv f).symm a ≤ (descOrderEquiv f).symm b := by
-        rw [le_iff_descRel f]; simpa using hrel
-      exact hle.lt_of_ne fun h => hab.ne ((descOrderEquiv f).symm.injective h)
-    have himg : (Finset.Iio r).image (descOrderEquiv f).symm =
-        Finset.Iio ((descOrderEquiv f).symm r) := by
-      ext t
-      simp only [Finset.mem_image, Finset.mem_Iio]
-      constructor
-      · rintro ⟨a, ha, rfl⟩; exact hmono a r ha
-      · intro ht
-        refine ⟨descOrderEquiv f t, ?_, by simp⟩
-        by_contra hge
-        rcases (not_lt.mp hge).eq_or_lt with rfl | hlt
-        · simp at ht
-        · exact (lt_asymm ht (by simpa using hmono r (descOrderEquiv f t) hlt)).elim
-    have hcard := congrArg Finset.card himg
-    rw [Finset.card_image_of_injective _ (descOrderEquiv f).symm.injective,
-      Fin.card_Iio, Fin.card_Iio] at hcard
-    exact hcard.symm
-  have h1 := hcount (descOrderEquiv f i)
-  rw [Equiv.symm_apply_apply] at h1
-  simpa [finCongr] using h1.symm
+    descOrderEquiv f = finCongr (Fintype.card_fin k) :=
+  (descOrderEquiv_eq_iff f (finCongr (Fintype.card_fin k))).mpr
+    ⟨fun _ _ hij => hf (Fin.le_def.mpr (Fin.le_def.mp hij)),
+      fun _ _ hij _ => Fin.lt_def.mpr (Fin.lt_def.mp hij)⟩
 
-private theorem descOrderEquiv_zero_max [Nonempty α] (f : α → ℝ) (x : α) :
+/-- The top-ranked element `descOrderEquiv f ⟨0, Fintype.card_pos⟩` achieves the maximum value of
+`f` over `α`. -/
+theorem descOrderEquiv_zero_max [Nonempty α] (f : α → ℝ) (x : α) :
     f x ≤ f (descOrderEquiv f ⟨0, Fintype.card_pos⟩) := by
   have h0 : (⟨0, Fintype.card_pos⟩ : Fin (Fintype.card α)) ≤ (descOrderEquiv f).symm x :=
     Fin.zero_le _
   have := antitone_comp_descOrderEquiv f h0
   simpa only [Function.comp_apply, Equiv.apply_symm_apply] using this
 
-private theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
+/-- Any element attaining the maximum score of `f` has `LinearOrder α` index at least
+`descOrderEquiv f ⟨0, Fintype.card_pos⟩`. -/
+theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
     (hx : f x = f (descOrderEquiv f ⟨0, Fintype.card_pos⟩)) :
     descOrderEquiv f ⟨0, Fintype.card_pos⟩ ≤ x := by
   have hrel := descRel_of_le f
@@ -271,91 +336,70 @@ private theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
   · linarith
   · exact hle
 
-/-- Order-statistic monotonicity: if `f ≤ g` pointwise, then the sorted descending values satisfy
-`f (descOrderEquiv f k) ≤ g (descOrderEquiv g k)` for every rank `k`. -/
-theorem descOrderEquiv_mono_of_le {f g : α → ℝ} (hfg : ∀ x, f x ≤ g x)
-    (k : Fin (Fintype.card α)) :
+/-- Characterization of the top-ranked element `descOrderEquiv f ⟨0, Fintype.card_pos⟩`:
+it maximizes `f` over `α`, breaking ties in favor of the smallest element under
+`LinearOrder α`. -/
+theorem descOrderEquiv_zero_eq_iff [Nonempty α] (f : α → ℝ) (i₀ : α) :
+    descOrderEquiv f ⟨0, Fintype.card_pos⟩ = i₀ ↔
+      (∀ x, f x ≤ f i₀) ∧ (∀ x, f x = f i₀ → i₀ ≤ x) := by
+  constructor
+  · rintro rfl
+    exact ⟨descOrderEquiv_zero_max f, fun _ hx => descOrderEquiv_zero_tie f hx⟩
+  · rintro ⟨hmax, htie⟩
+    set k := descOrderEquiv f ⟨0, Fintype.card_pos⟩
+    have hfk : f k = f i₀ := le_antisymm (hmax k) (descOrderEquiv_zero_max f i₀)
+    exact le_antisymm (descOrderEquiv_zero_tie f hfk.symm) (htie k hfk)
+
+private theorem descOrderEquiv_le_of_le_comp_equiv {f g : α → ℝ} (τ : α ≃ α)
+    (hfg : ∀ x, f x ≤ g (τ x)) (k : Fin (Fintype.card α)) :
     f (descOrderEquiv f k) ≤ g (descOrderEquiv g k) := by
   by_contra hlt
   push Not at hlt
   let S : Finset α := Finset.univ.filter fun x => f (descOrderEquiv f k) ≤ f x
   have hS_ge : k.val + 1 ≤ S.card := by
-    let T : Finset (Fin (Fintype.card α)) := Finset.univ.filter fun i => i ≤ k
-    have hT_card : T.card = k.val + 1 := by
-      have hT : T = Finset.Iic k := by ext i; simp [T]
-      rw [hT, Fin.card_Iic]
+    let T : Finset (Fin (Fintype.card α)) := Finset.Iic k
     have hsub : T.image (descOrderEquiv f) ⊆ S := by
       intro x hx
       obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hx
-      have hik : i ≤ k := (Finset.mem_filter.mp hi).2
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, antitone_comp_descOrderEquiv f hik⟩
-    calc k.val + 1 = T.card := hT_card.symm
+      exact Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, antitone_comp_descOrderEquiv f (Finset.mem_Iic.mp hi)⟩
+    calc k.val + 1 = T.card := (Fin.card_Iic k).symm
       _ = (T.image (descOrderEquiv f)).card :=
           (Finset.card_image_of_injective T (descOrderEquiv f).injective).symm
       _ ≤ S.card := Finset.card_le_card hsub
   have hS_le : S.card ≤ k.val := by
-    let U : Finset (Fin (Fintype.card α)) := Finset.univ.filter fun i => i < k
-    have hU_card : U.card = k.val := by
-      have hU : U = Finset.Iio k := by ext i; simp [U]
-      rw [hU, Fin.card_Iio]
-    have hsub : S.image (descOrderEquiv g).symm ⊆ U := by
+    let U : Finset (Fin (Fintype.card α)) := Finset.Iio k
+    have hsub : (S.image τ).image (descOrderEquiv g).symm ⊆ U := by
       intro i hi
-      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hi
+      obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hi
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
       have hfx : f (descOrderEquiv f k) ≤ f x := (Finset.mem_filter.mp hx).2
-      have hgx : g (descOrderEquiv g k) < g x := hlt.trans_le (hfx.trans (hfg x))
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      have hgx : g (descOrderEquiv g k) < g (τ x) := hlt.trans_le (hfx.trans (hfg x))
+      refine Finset.mem_Iio.mpr ?_
       by_contra hge
-      have hki : k ≤ (descOrderEquiv g).symm x := not_lt.mp hge
-      have := antitone_comp_descOrderEquiv g hki
+      have := antitone_comp_descOrderEquiv g (not_lt.mp hge)
       simp only [Function.comp_apply, Equiv.apply_symm_apply] at this
       linarith
-    calc S.card = (S.image (descOrderEquiv g).symm).card :=
-          (Finset.card_image_of_injective S (descOrderEquiv g).symm.injective).symm
+    calc S.card = (S.image τ).card := (Finset.card_image_of_injective S τ.injective).symm
+      _ = ((S.image τ).image (descOrderEquiv g).symm).card :=
+          (Finset.card_image_of_injective _ (descOrderEquiv g).symm.injective).symm
       _ ≤ U.card := Finset.card_le_card hsub
-      _ = k.val := hU_card
+      _ = k.val := Fin.card_Iio k
   omega
+
+/-- Order-statistic monotonicity: if `f ≤ g` pointwise, then the sorted descending values satisfy
+`f (descOrderEquiv f k) ≤ g (descOrderEquiv g k)` for every rank `k`. -/
+theorem descOrderEquiv_mono_of_le {f g : α → ℝ} (hfg : ∀ x, f x ≤ g x)
+    (k : Fin (Fintype.card α)) :
+    f (descOrderEquiv f k) ≤ g (descOrderEquiv g k) :=
+  descOrderEquiv_le_of_le_comp_equiv (Equiv.refl α) hfg k
 
 /-- Sorted descending scores are invariant under permuting the domain by any equivalence `σ`. -/
 theorem descOrderEquiv_comp_equiv (f : α → ℝ) (σ : α ≃ α) (k : Fin (Fintype.card α)) :
-    (f ∘ σ) (descOrderEquiv (f ∘ σ) k) = f (descOrderEquiv f k) := by
-  have hle : ∀ (g h : α → ℝ) (τ : α ≃ α), (∀ x, g x = h (τ x)) →
-      g (descOrderEquiv g k) ≤ h (descOrderEquiv h k) := by
-    intro g h τ hgh
-    by_contra hlt
-    push Not at hlt
-    let S : Finset α := Finset.univ.filter fun x => g (descOrderEquiv g k) ≤ g x
-    have hS_ge : k.val + 1 ≤ S.card := by
-      let T : Finset (Fin (Fintype.card α)) := Finset.Iic k
-      have hsub : T.image (descOrderEquiv g) ⊆ S := by
-        intro x hx
-        obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hx
-        exact Finset.mem_filter.mpr
-          ⟨Finset.mem_univ _, antitone_comp_descOrderEquiv g (Finset.mem_Iic.mp hi)⟩
-      calc k.val + 1 = T.card := (Fin.card_Iic k).symm
-        _ = (T.image (descOrderEquiv g)).card :=
-            (Finset.card_image_of_injective T (descOrderEquiv g).injective).symm
-        _ ≤ S.card := Finset.card_le_card hsub
-    have hS_le : S.card ≤ k.val := by
-      let U : Finset (Fin (Fintype.card α)) := Finset.Iio k
-      have hsub : (S.image τ).image (descOrderEquiv h).symm ⊆ U := by
-        intro i hi
-        obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hi
-        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
-        have hgx : g (descOrderEquiv g k) ≤ g x := (Finset.mem_filter.mp hx).2
-        have hhy : h (descOrderEquiv h k) < h (τ x) := hlt.trans_le (hgx.trans_eq (hgh x))
-        refine Finset.mem_Iio.mpr ?_
-        by_contra hge
-        have := antitone_comp_descOrderEquiv h (not_lt.mp hge)
-        simp only [Function.comp_apply, Equiv.apply_symm_apply] at this
-        linarith
-      calc S.card = (S.image τ).card := (Finset.card_image_of_injective S τ.injective).symm
-        _ = ((S.image τ).image (descOrderEquiv h).symm).card :=
-            (Finset.card_image_of_injective _ (descOrderEquiv h).symm.injective).symm
-        _ ≤ U.card := Finset.card_le_card hsub
-        _ = k.val := Fin.card_Iio k
-    omega
-  exact le_antisymm (hle (f ∘ σ) f σ fun _ => rfl)
-    (hle f (f ∘ σ) σ.symm fun x => by simp)
+    (f ∘ σ) (descOrderEquiv (f ∘ σ) k) = f (descOrderEquiv f k) :=
+  le_antisymm
+    (descOrderEquiv_le_of_le_comp_equiv σ (fun _ => le_rfl) k)
+    (descOrderEquiv_le_of_le_comp_equiv σ.symm (fun x => by simp) k)
 
 /-- Scaling a score function by `α > 0` leaves the canonical descending order unchanged. -/
 theorem descOrderEquiv_const_mul (f : α → ℝ) {c : ℝ} (hc : 0 < c) :
@@ -384,127 +428,47 @@ theorem descOrderEquiv_update_prefix_eq {f : α → ℝ} {i : α} {x : ℝ} (hxi
     let e' := descOrderEquiv (Function.update f i x)
     (∀ k : Fin (Fintype.card α), k < e.symm i → e' k = e k) ∧
       e.symm i ≤ e'.symm i := by
+  classical
   intro e e'
   set f' := Function.update f i x
-  -- Every element `a` strictly before `i` in `e` strictly precedes every element `b` at or after
-  -- `i` in `e` under `descRel f'`, and agrees with `descRel f` among elements before `i`.
-  have hlt_cross : ∀ {a b : α}, e.symm a < e.symm i → e.symm i ≤ e.symm b →
-      descRel f' a b ∧ a ≠ b := by
-    intro a b ha hb
-    have hne_ai : a ≠ i := fun h => by subst h; exact lt_irrefl _ ha
-    have hne_ab : a ≠ b := fun h => by subst h; exact (lt_of_lt_of_le ha hb).ne rfl
-    refine ⟨?_, hne_ab⟩
+  have hrank_eq : ∀ a : α, e.symm a < e.symm i → e'.symm a = e.symm a := fun a ha => by
+    have ha_ne : a ≠ i := fun h => ha.ne (congrArg e.symm h)
     have hfa_ge : f i ≤ f a := by
-      have := antitone_comp_descOrderEquiv f ha.le
-      simpa only [Function.comp_apply, Equiv.apply_symm_apply, e] using this
-    by_cases hbi : b = i
-    · subst hbi
-      left
-      simp only [f', Function.update_self, Function.update_of_ne hne_ai]
-      exact hxi.trans_le hfa_ge
-    · have hrel_ab : descRel f a b := (le_iff_descRel f (e.symm a) (e.symm b)).mp
-        (lt_of_lt_of_le ha hb).le |> fun h => by simpa [e] using h
-      simpa only [descRel, f', Function.update_of_ne hne_ai,
-        Function.update_of_ne hbi] using hrel_ab
-  -- First show `e'.symm a < e.symm i` for all `a` with `e.symm a < e.symm i`.
-  have hmaps : ∀ a : α, e.symm a < e.symm i → e'.symm a < e.symm i := by
-    intro a ha
-    by_contra hge
-    have hle : e.symm i ≤ e'.symm a := not_lt.mp hge
-    -- Every `b` with `e'.symm b ≤ e'.symm a` would have to be in `S`? Wait: look at `b` with
-    -- `e.symm b < e.symm i` vs `e'.symm b < e'.symm a`. Better: by pigeonhole, some `b` with
-    -- `e.symm i ≤ e.symm b` must have `e'.symm b < e.symm i ≤ e'.symm a`!
-    let S : Finset (Fin (Fintype.card α)) := Finset.Iio (e.symm i)
-    have hnot_sub : ¬ S.image e' ⊆ S.image e := by
-      intro hsub
-      have hcard : (S.image e').card = (S.image e).card := by
-        rw [Finset.card_image_of_injective _ e'.injective,
-          Finset.card_image_of_injective _ e.injective]
-      have heq_set : S.image e' = S.image e := Finset.eq_of_subset_of_card_le hsub hcard.ge
-      have ha_mem : a ∈ S.image e :=
-        Finset.mem_image.mpr ⟨e.symm a, Finset.mem_Iio.mpr ha, e.apply_symm_apply a⟩
-      rw [← heq_set] at ha_mem
-      obtain ⟨k, hk, hka⟩ := Finset.mem_image.mp ha_mem
-      have hk_eq : k = e'.symm a := by rw [← hka, e'.symm_apply_apply]
-      rw [hk_eq] at hk
-      exact (lt_of_lt_of_le (Finset.mem_Iio.mp hk) hle).ne rfl
-    obtain ⟨b, hb1, hb2⟩ := Finset.not_subset.mp hnot_sub
-    obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hb1
-    have hbi : e.symm i ≤ e.symm (e' k) := by
-      by_contra hlt
-      exact hb2 (Finset.mem_image.mpr ⟨e.symm (e' k), Finset.mem_Iio.mpr (not_le.mp hlt),
-        e.apply_symm_apply _⟩)
-    have ⟨hrel_ab, _⟩ := hlt_cross ha hbi
-    have hle_ak : e'.symm a ≤ k := by
-      have hiff := (le_iff_descRel f' (e'.symm a) k).mpr
-      change descRel f' (e' (e'.symm a)) (e' k) → _ at hiff
-      rw [e'.apply_symm_apply] at hiff
-      exact hiff hrel_ab
-    exact (lt_of_le_of_lt (hle.trans hle_ak) (Finset.mem_Iio.mp hk)).ne rfl
-  -- Now prove by strong induction on `k < e.symm i` that `e' k = e k`.
-  have hprefix : ∀ k : Fin (Fintype.card α), k < e.symm i → e' k = e k := by
-    intro k hk
-    -- Both `e' k` and `e k` lie in `{a | e.symm a < e.symm i}`:
-    have hset_eq : (Finset.Iio (e.symm i)).image e' = (Finset.Iio (e.symm i)).image e := by
-      refine (Finset.eq_of_subset_of_card_le ?_ ?_).symm
-      · intro a ha
-        obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp ha
-        exact Finset.mem_image.mpr
-          ⟨e'.symm (e r), Finset.mem_Iio.mpr (hmaps (e r) (by simpa using Finset.mem_Iio.mp hr)),
-            e'.apply_symm_apply _⟩
-      · rw [Finset.card_image_of_injective _ e.injective,
-          Finset.card_image_of_injective _ e'.injective]
-    -- Restricting both `e` and `e'` to `Iio (e.symm i)` gives two order-isomorphisms with the
-    -- same finite image and the same linear order `descRel f` (since `i` is not in the image).
-    have hmem_e' : ∀ r : Fin (Fintype.card α), r < e.symm i → e.symm (e' r) < e.symm i := by
-      intro r hr
-      have hmem : e' r ∈ (Finset.Iio (e.symm i)).image e :=
-        hset_eq ▸ Finset.mem_image.mpr ⟨r, Finset.mem_Iio.mpr hr, rfl⟩
-      obtain ⟨s, hs, hse⟩ := Finset.mem_image.mp hmem
-      have : e.symm (e' r) = s := by rw [← hse, e.symm_apply_apply]
-      rw [this]
-      exact Finset.mem_Iio.mp hs
-    have hmono_symm : ∀ r₁ r₂ : Fin (Fintype.card α),
-        r₁ < e.symm i → r₂ < e.symm i → (r₁ ≤ r₂ ↔ e.symm (e' r₁) ≤ e.symm (e' r₂)) := by
-      intro r₁ r₂ hr₁ hr₂
-      have hne1 : e' r₁ ≠ i := fun h => (h ▸ hmem_e' r₁ hr₁).ne rfl
-      have hne2 : e' r₂ ≠ i := fun h => (h ▸ hmem_e' r₂ hr₂).ne rfl
-      rw [le_iff_descRel f' r₁ r₂, le_iff_descRel f (e.symm (e' r₁)) (e.symm (e' r₂))]
-      change descRel f' (e' r₁) (e' r₂) ↔ descRel f (e (e.symm (e' r₁))) (e (e.symm (e' r₂)))
-      rw [e.apply_symm_apply, e.apply_symm_apply]
-      simp only [descRel, f', Function.update_of_ne hne1, Function.update_of_ne hne2]
-    -- A strictly increasing map `Fin m → Fin m` is the identity!
-    have hlt_imp : ∀ r₁ r₂ : Fin (Fintype.card α),
-        r₁ < e.symm i → r₂ < e.symm i → (r₁ < r₂ ↔ e.symm (e' r₁) < e.symm (e' r₂)) := by
-      intro r₁ r₂ hr₁ hr₂
-      rw [lt_iff_le_not_ge, lt_iff_le_not_ge, hmono_symm r₁ r₂ hr₁ hr₂, hmono_symm r₂ r₁ hr₂ hr₁]
-    have hcount : ∀ r : Fin (Fintype.card α), r < e.symm i → e.symm (e' r) = r := by
-      intro r hr
-      have h1 : ((Finset.Iio r).image (fun s => e.symm (e' s))) = Finset.Iio (e.symm (e' r)) := by
-        ext t
-        simp only [Finset.mem_image, Finset.mem_Iio]
-        constructor
-        · rintro ⟨s, hs, rfl⟩
-          exact (hlt_imp s r (hs.trans hr) hr).mp hs
-        · intro ht
-          have ht_lt : t < e.symm i := ht.trans (hmem_e' r hr)
-          refine ⟨e'.symm (e t), ?_, by simp⟩
-          have hs_lt : e'.symm (e t) < e.symm i := hmaps (e t) (by simpa using ht_lt)
-          exact (hlt_imp _ r hs_lt hr).mpr (by simpa using ht)
-      have hcard := congrArg Finset.card h1
-      have hinj : Function.Injective (fun s => e.symm (e' s)) :=
-        e.symm.injective.comp e'.injective
-      rw [Finset.card_image_of_injective _ hinj, Fin.card_Iio, Fin.card_Iio] at hcard
-      exact Fin.ext hcard.symm
-    have := hcount k hk
-    simpa [e] using congrArg e this
+      simpa only [Function.comp_apply, Equiv.apply_symm_apply, e] using
+        antitone_comp_descOrderEquiv f ha.le
+    refine Fin.ext ?_
+    rw [descOrderEquiv_symm_val f' a, descOrderEquiv_symm_val f a]
+    refine congrArg Finset.card ?_
+    ext y
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    by_cases hyi : y = i
+    · rw [hyi]
+      have hnot' : ¬ descRel f' i a := by
+        rintro (hlt | ⟨heq, _⟩)
+        · simp only [f', Function.update_self, Function.update_of_ne ha_ne] at hlt
+          linarith
+        · simp only [f', Function.update_self, Function.update_of_ne ha_ne] at heq
+          linarith
+      have hnot : ¬ descRel f i a := fun hrel => by
+        have hle : e.symm i ≤ e.symm a := by
+          rw [le_iff_descRel f, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
+          exact hrel
+        exact not_le.mpr ha hle
+      simp [hnot', hnot]
+    · simp only [descRel, f', Function.update_of_ne hyi, Function.update_of_ne ha_ne]
+  have hprefix : ∀ k : Fin (Fintype.card α), k < e.symm i → e' k = e k := fun k hk => by
+    have hk' : e'.symm (e k) = k := by
+      simpa only [Equiv.symm_apply_apply] using
+        hrank_eq (e k) (by simpa only [Equiv.symm_apply_apply] using hk)
+    calc e' k = e' (e'.symm (e k)) := congrArg e' hk'.symm
+      _ = e k := e'.apply_symm_apply _
   refine ⟨hprefix, ?_⟩
   by_contra hlt
   have hk := hprefix (e'.symm i) (not_le.mp hlt)
   rw [e'.apply_symm_apply] at hk
-  have := congrArg e.symm hk
-  rw [e.symm_apply_apply] at this
-  exact (not_le.mp hlt).ne this.symm
+  have hi_eq : e'.symm i = e.symm i := by
+    simpa only [e.symm_apply_apply] using (congrArg e.symm hk).symm
+  exact (not_le.mp hlt).ne hi_eq
 
 end DescSort
 
@@ -519,7 +483,7 @@ variable {m n : ℕ}
   ∑ k : Fin n with k ≤ j, p k
 
 /-- Strict prefix sum of sorted job weights `∑_{k < j} p k`. -/
-private def jobBefore (p : Fin n → ℝ) (j : Fin n) : ℝ :=
+@[expose] def jobBefore (p : Fin n → ℝ) (j : Fin n) : ℝ :=
   ∑ k : Fin n with k < j, p k
 
 /-- Prefix sum of sorted machine speeds `∑_{l ≤ i} s l`. -/
@@ -564,12 +528,6 @@ private theorem speedBefore_nonneg {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (i 
     0 ≤ speedBefore s i :=
   Finset.sum_nonneg fun l _ => (hs l).le
 
-private theorem speedPrefix_mono {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {i₁ i₂ : Fin m}
-    (h : i₁ ≤ i₂) : speedPrefix s i₁ ≤ speedPrefix s i₂ :=
-  Finset.sum_le_sum_of_subset_of_nonneg
-    (fun l hl => Finset.mem_filter.mpr ⟨Finset.mem_univ l, (Finset.mem_filter.mp hl).2.trans h⟩)
-    (fun l _ _ => (hs l).le)
-
 private theorem speedBefore_le_speedPrefix_of_lt {s : Fin m → ℝ} (hs : ∀ i, 0 < s i)
     {i₁ i₂ : Fin m} (h : i₁ < i₂) : speedPrefix s i₁ ≤ speedBefore s i₂ :=
   Finset.sum_le_sum_of_subset_of_nonneg
@@ -577,17 +535,10 @@ private theorem speedBefore_le_speedPrefix_of_lt {s : Fin m → ℝ} (hs : ∀ i
       lt_of_le_of_lt (Finset.mem_filter.mp hl).2 h⟩)
     (fun l _ _ => (hs l).le)
 
-private theorem speedBefore_succ_eq {s : Fin m → ℝ} {i : ℕ} (hi : i + 1 < m) :
-    speedBefore s ⟨i + 1, hi⟩ = speedPrefix s ⟨i, by omega⟩ := by
+private theorem speedBefore_eq_speedPrefix_of_val_eq_succ {s : Fin m → ℝ} {i₀ i₁ : Fin m}
+    (h : i₁.val = i₀.val + 1) : speedBefore s i₁ = speedPrefix s i₀ := by
   refine Finset.sum_congr ?_ fun _ _ => rfl
   ext l
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def, Fin.le_def]
-  omega
-
-private theorem jobBefore_succ_eq {p : Fin n → ℝ} {j : ℕ} (hj : j + 1 < n) :
-    jobBefore p ⟨j + 1, hj⟩ = jobPrefix p ⟨j, by omega⟩ := by
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext k
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def, Fin.le_def]
   omega
 
@@ -597,14 +548,6 @@ private theorem jobPrefix_last [NeZero n] (p : Fin n → ℝ) :
   ext k
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, iff_true, Fin.le_def]
   have hk := k.isLt
-  omega
-
-private theorem speedPrefix_last [NeZero m] (s : Fin m → ℝ) :
-    speedPrefix s ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩ = ∑ l : Fin m, s l := by
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext l
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, iff_true, Fin.le_def]
-  have hl := l.isLt
   omega
 
 /-- Per-job lower bound estimate `T_j = min_i max (p j / s i) (jobPrefix p j / speedPrefix s i)`
@@ -640,15 +583,14 @@ theorem jobLB_le_makespanLB [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) (
   simp only [makespanLB, hne, ↓reduceDIte]
   exact Finset.le_sup' (jobLB p s) (Finset.mem_univ j)
 
-/-- **Fractional Lemma 12.3** ([Lavi2007], §12.2.1, p. 306): for sorted nonnegative job weights
-`p` and sorted positive speeds `s`, any feasible fractional schedule `x` with makespan at most `T`
-and per-job ratio `p j / s i ≤ T` on its support satisfies `makespanLB p s ≤ T`. -/
-theorem makespanLB_le_of_fracFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+/-- Work form of the fractional Lemma 12.3: `y j i` is the work of sorted job `j` placed on sorted
+machine `i`. -/
+private theorem makespanLB_le_of_workFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
     (hp_anti : Antitone p) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i)
-    {T : ℝ} (hT0 : 0 ≤ T) (x : Fin n → Fin m → ℝ)
-    (hx_nonneg : ∀ j i, 0 ≤ x j i) (hx_sum : ∀ j, ∑ i, x j i = 1)
-    (hx_job : ∀ j i, 0 < x j i → p j / s i ≤ T)
-    (hx_load : ∀ i, (∑ j, x j i * p j) / s i ≤ T) :
+    {T : ℝ} (hT0 : 0 ≤ T) (y : Fin n → Fin m → ℝ)
+    (hy_nonneg : ∀ j i, 0 ≤ y j i) (hy_sum : ∀ j, ∑ i, y j i = p j)
+    (hy_job : ∀ j i, 0 < y j i → p j / s i ≤ T)
+    (hy_load : ∀ i, ∑ j, y j i ≤ T * s i) :
     makespanLB p s ≤ T := by
   simp only [makespanLB]
   split_ifs with hne
@@ -658,13 +600,13 @@ theorem makespanLB_le_of_fracFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j
     push Not at hlt
     let S : Finset (Fin m) := Finset.univ.filter fun i => p j / s i ≤ T
     have hS_ne : S.Nonempty := by
-      have hpos_ex : ∃ i : Fin m, 0 < x j i := by
-        by_contra hall
-        push Not at hall
-        have hsum0 : ∑ i, x j i ≤ 0 := Finset.sum_nonpos fun i _ => hall i
-        linarith [hx_sum j]
-      obtain ⟨i, hi⟩ := hpos_ex
-      exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hx_job j i hi⟩⟩
+      simp only [S, Finset.filter_nonempty_iff, Finset.mem_univ, true_and]
+      rcases (hp j).eq_or_lt with h0 | hpos
+      · exact ⟨0, by rw [← h0, zero_div]; exact hT0⟩
+      · rw [← hy_sum j] at hpos
+        obtain ⟨i, -, hi⟩ := Finset.exists_lt_of_sum_lt (f := fun _ => (0 : ℝ))
+          (by simpa using hpos)
+        exact ⟨i, hy_job j i hi⟩
     let i₀ : Fin m := S.max' hS_ne
     have hi₀_mem : i₀ ∈ S := S.max'_mem hS_ne
     have hp_le : p j / s i₀ ≤ T := (Finset.mem_filter.mp hi₀_mem).2
@@ -676,40 +618,50 @@ theorem makespanLB_le_of_fracFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j
       rcases max_choice (p j / s i₀) (jobPrefix p j / speedPrefix s i₀) with h | h
       · rw [h] at hmax_gt; linarith
       · rw [h] at hmax_gt; exact hmax_gt
-    -- Every job `k ≤ j` only has positive mass on machines `i ≤ i₀`.
-    have hzero_gt : ∀ k : Fin n, k ≤ j → ∀ i : Fin m, i₀ < i → x k i = 0 := by
+    -- Every job `k ≤ j` only has positive work on machines `i ≤ i₀`.
+    have hzero_gt : ∀ k : Fin n, k ≤ j → ∀ i : Fin m, i₀ < i → y k i = 0 := by
       intro k hkj i hi
       by_contra hne0
-      have hpos : 0 < x k i := (hx_nonneg k i).lt_of_ne' hne0
-      have hpk_le : p k / s i ≤ T := hx_job k i hpos
+      have hpk_le : p k / s i ≤ T := hy_job k i ((hy_nonneg k i).lt_of_ne' hne0)
       have hpj_le : p j / s i ≤ T :=
         (div_le_div_of_nonneg_right (hp_anti hkj) (hs i).le).trans hpk_le
       have hi_mem : i ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ i, hpj_le⟩
       exact (lt_of_lt_of_le hi (S.le_max' i hi_mem)).ne rfl
     have hsum_pref : jobPrefix p j ≤ T * speedPrefix s i₀ := by
       calc jobPrefix p j
-        _ = ∑ k : Fin n with k ≤ j, (∑ i : Fin m, x k i) * p k := by
-            refine Finset.sum_congr rfl fun k _ => ?_
-            rw [hx_sum k, one_mul]
-        _ = ∑ k : Fin n with k ≤ j, ∑ i : Fin m with i ≤ i₀, x k i * p k := by
+        _ = ∑ k : Fin n with k ≤ j, ∑ i : Fin m with i ≤ i₀, y k i := by
             refine Finset.sum_congr rfl fun k hk => ?_
-            rw [Finset.sum_mul]
+            rw [← hy_sum k]
             refine (Finset.sum_subset (Finset.filter_subset _ _) ?_).symm
             intro i _ hi
-            have hgt : i₀ < i := not_le.mp fun hle =>
-              hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hle⟩)
-            rw [hzero_gt k (Finset.mem_filter.mp hk).2 i hgt, zero_mul]
-        _ = ∑ i : Fin m with i ≤ i₀, ∑ k : Fin n with k ≤ j, x k i * p k := Finset.sum_comm
-        _ ≤ ∑ i : Fin m with i ≤ i₀, ∑ k : Fin n, x k i * p k :=
+            exact hzero_gt k (Finset.mem_filter.mp hk).2 i (not_le.mp fun hle =>
+              hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hle⟩))
+        _ = ∑ i : Fin m with i ≤ i₀, ∑ k : Fin n with k ≤ j, y k i := Finset.sum_comm
+        _ ≤ ∑ i : Fin m with i ≤ i₀, ∑ k : Fin n, y k i :=
             Finset.sum_le_sum fun i _ => Finset.sum_le_sum_of_subset_of_nonneg
-              (Finset.filter_subset _ _) fun k _ _ => mul_nonneg (hx_nonneg k i) (hp k)
-        _ ≤ ∑ i : Fin m with i ≤ i₀, T * s i :=
-            Finset.sum_le_sum fun i _ => (div_le_iff₀ (hs i)).mp (hx_load i)
+              (Finset.filter_subset _ _) fun k _ _ => hy_nonneg k i
+        _ ≤ ∑ i : Fin m with i ≤ i₀, T * s i := Finset.sum_le_sum fun i _ => hy_load i
         _ = T * speedPrefix s i₀ := by rw [speedPrefix, Finset.mul_sum]
     have hdiv_le : jobPrefix p j / speedPrefix s i₀ ≤ T :=
       (div_le_iff₀ (speedPrefix_pos hs i₀)).mpr hsum_pref
     linarith
   · exact hT0
+
+/-- **Fractional Lemma 12.3** ([Lavi2007], §12.2.1, p. 306): for sorted nonnegative job weights
+`p` and sorted positive speeds `s`, any feasible fractional schedule `x` with makespan at most `T`
+and per-job ratio `p j / s i ≤ T` on its support satisfies `makespanLB p s ≤ T`. -/
+theorem makespanLB_le_of_fracFeasible [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+    (hp_anti : Antitone p) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i)
+    {T : ℝ} (hT0 : 0 ≤ T) (x : Fin n → Fin m → ℝ)
+    (hx_nonneg : ∀ j i, 0 ≤ x j i) (hx_sum : ∀ j, ∑ i, x j i = 1)
+    (hx_job : ∀ j i, 0 < x j i → p j / s i ≤ T)
+    (hx_load : ∀ i, (∑ j, x j i * p j) / s i ≤ T) :
+    makespanLB p s ≤ T :=
+  makespanLB_le_of_workFeasible hp hp_anti hs hT0 (fun j i => x j i * p j)
+    (fun j i => mul_nonneg (hx_nonneg j i) (hp j))
+    (fun j => by rw [← Finset.sum_mul, hx_sum j, one_mul])
+    (fun j i h => hx_job j i (pos_of_mul_pos_left h (hp j)))
+    (fun i => (div_le_iff₀ (hs i)).mp (hx_load i))
 
 /-- Homogeneity of `makespanLB`: scaling all speeds by `α > 0` divides `makespanLB` by `α`. -/
 theorem makespanLB_const_mul [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) {α : ℝ} (hα : 0 < α) :
@@ -840,157 +792,90 @@ private def intervalOverlap (a b c d : ℝ) : ℝ :=
 private theorem intervalOverlap_nonneg (a b c d : ℝ) : 0 ≤ intervalOverlap a b c d :=
   le_max_left 0 _
 
-private theorem intervalOverlap_le_left {a b c d : ℝ} (hab : a ≤ b) :
-    intervalOverlap a b c d ≤ b - a := by
-  unfold intervalOverlap
-  exact max_le (sub_nonneg.mpr hab) (sub_le_sub (min_le_left b d) (le_max_left a c))
+private theorem intervalOverlap_eq_zero_of_ge {a b c d : ℝ} (hba : b ≤ a) :
+    intervalOverlap a b c d = 0 :=
+  max_eq_left (sub_nonpos.mpr ((min_le_left b d).trans (hba.trans (le_max_left a c))))
 
-private theorem intervalOverlap_le_right {a b c d : ℝ} (hcd : c ≤ d) :
-    intervalOverlap a b c d ≤ d - c := by
+private theorem intervalOverlap_eq_clamp_sub {a b c d : ℝ} (hab : a ≤ b) (hcd : c ≤ d) :
+    intervalOverlap a b c d = min b (max a d) - min b (max a c) := by
   unfold intervalOverlap
-  exact max_le (sub_nonneg.mpr hcd) (sub_le_sub (min_le_right b d) (le_max_right a c))
-
-private theorem intervalOverlap_add_adjacent {a b c d e : ℝ} (hcd : c ≤ d) (hde : d ≤ e) :
-    intervalOverlap a b c d + intervalOverlap a b d e = intervalOverlap a b c e := by
-  unfold intervalOverlap
-  by_cases h1 : b ≤ c
-  · have h2 : b ≤ d := h1.trans hcd
-    have h3 : min b d ≤ max a c := (min_le_left b d).trans (h1.trans (le_max_right a c))
-    have h4 : min b e ≤ max a d := (min_le_left b e).trans (h2.trans (le_max_right a d))
-    have h5 : min b e ≤ max a c := (min_le_left b e).trans (h1.trans (le_max_right a c))
-    rw [max_eq_left (sub_nonpos.mpr h3), max_eq_left (sub_nonpos.mpr h4),
-      max_eq_left (sub_nonpos.mpr h5), add_zero]
+  by_cases h1 : min b d ≤ max a c
+  · rw [max_eq_left (sub_nonpos.mpr h1)]
+    rcases le_total b d with hbd | hdb
+    · rw [min_eq_left hbd] at h1
+      rw [min_eq_left (hbd.trans (le_max_right a d)), min_eq_left h1, sub_self]
+    · rw [min_eq_right hdb] at h1
+      have hmax : max a d = max a c := by
+        rcases max_cases a c with ⟨h, _⟩ | ⟨h, _⟩
+        · rw [h, max_eq_left (by linarith)]
+        · rw [show d = c by linarith]
+      rw [hmax, sub_self]
   · push Not at h1
-    by_cases h2 : e ≤ a
-    · have h3 : d ≤ a := hde.trans h2
-      have h4 : min b d ≤ max a c := (min_le_right b d).trans (h3.trans (le_max_left a c))
-      have h5 : min b e ≤ max a d := (min_le_right b e).trans (h2.trans (le_max_left a d))
-      have h6 : min b e ≤ max a c := (min_le_right b e).trans (h2.trans (le_max_left a c))
-      rw [max_eq_left (sub_nonpos.mpr h4), max_eq_left (sub_nonpos.mpr h5),
-        max_eq_left (sub_nonpos.mpr h6), add_zero]
-    · push Not at h2
-      by_cases hab : b ≤ a
-      · have h3 : min b d ≤ max a c := (min_le_left b d).trans (hab.trans (le_max_left a c))
-        have h4 : min b e ≤ max a d := (min_le_left b e).trans (hab.trans (le_max_left a d))
-        have h5 : min b e ≤ max a c := (min_le_left b e).trans (hab.trans (le_max_left a c))
-        rw [max_eq_left (sub_nonpos.mpr h3), max_eq_left (sub_nonpos.mpr h4),
-          max_eq_left (sub_nonpos.mpr h5), add_zero]
-      · push Not at hab
-        rcases le_total d a with hda | had
-        · have h1' : min b d ≤ max a c := (min_le_right b d).trans (hda.trans (le_max_left a c))
-          rw [max_eq_left (sub_nonpos.mpr h1'), zero_add,
-            max_eq_left hda, max_eq_left (hcd.trans hda)]
-        · rcases le_total b d with hbd | hdb
-          · have h2' : min b e ≤ max a d := (min_le_left b e).trans (hbd.trans (le_max_right a d))
-            rw [max_eq_left (sub_nonpos.mpr h2'), add_zero,
-              min_eq_left hbd, min_eq_left (hbd.trans hde)]
-          · have h1_pos : 0 ≤ min b d - max a c := by
-              rw [min_eq_right hdb]
-              exact sub_nonneg.mpr (max_le had hcd)
-            have h2_pos : 0 ≤ min b e - max a d := by
-              rw [max_eq_right had]
-              exact sub_nonneg.mpr (le_min hdb hde)
-            have h3_pos : 0 ≤ min b e - max a c := by
-              have : max a c ≤ d := max_le had hcd
-              exact sub_nonneg.mpr (this.trans (le_min hdb hde))
-            rw [max_eq_right h1_pos, max_eq_right h2_pos, max_eq_right h3_pos,
-              min_eq_right hdb, max_eq_right had]
-            ring
+    have hca : c ≤ b := (le_max_right a c).trans_lt h1 |>.le.trans (min_le_left b d)
+    have had : a ≤ d := (le_max_left a c).trans_lt h1 |>.le.trans (min_le_right b d)
+    rw [max_eq_right (sub_nonneg.mpr h1.le), max_eq_right had, min_eq_right (max_le hab hca)]
 
 private theorem sum_intervalOverlap_fin {k : ℕ} (L R : ℝ) (f : Fin k → ℝ) (hf : ∀ i, 0 ≤ f i) :
     ∑ i : Fin k, intervalOverlap L R (∑ r : Fin k with r < i, f r)
         (∑ r : Fin k with r ≤ i, f r) =
       intervalOverlap L R 0 (∑ r : Fin k, f r) := by
-  induction k with
-  | zero =>
-    simp only [Finset.univ_eq_empty, Finset.sum_empty, intervalOverlap]
-    by_cases hL : L ≤ 0
-    · by_cases hR : R ≤ 0
-      · rw [min_eq_left hR, max_eq_right hL, max_eq_left (sub_nonpos.mpr hR)]
-      · rw [min_eq_right (le_of_not_ge hR), max_eq_right hL, sub_self, max_self]
-    · rw [max_eq_left (le_of_not_ge hL)]
-      have : min R 0 ≤ L := (min_le_right R 0).trans (le_of_not_ge hL)
-      rw [max_eq_left (sub_nonpos.mpr this)]
-  | succ k ih =>
-    rw [Fin.sum_univ_castSucc]
-    have hprev : ∀ i : Fin k,
-        (∑ r : Fin (k + 1) with r < i.castSucc, f r) =
-          ∑ r : Fin k with r < i, f r.castSucc := fun i => by
-      refine Finset.sum_nbij' (fun r => if h : r.val < k then ⟨r.val, h⟩ else i)
-        Fin.castSucc ?_ ?_ ?_ ?_ ?_
-      · intro r hr
-        have hlt : r.val < i.val := (Finset.mem_filter.mp hr).2
-        have hk : r.val < k := hlt.trans i.isLt
-        simp only [hk, ↓reduceDIte, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact hlt
-      · intro r hr
-        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hr).2⟩
-      · intro r hr
-        have hlt : r.val < i.val := (Finset.mem_filter.mp hr).2
-        have hk : r.val < k := hlt.trans i.isLt
-        simp [hk]
-      · intro r _
-        simp [r.isLt]
-      · intro r hr
-        have hlt : r.val < i.val := (Finset.mem_filter.mp hr).2
-        have hk : r.val < k := hlt.trans i.isLt
-        simp [hk]
-    have hprev_le : ∀ i : Fin k,
-        (∑ r : Fin (k + 1) with r ≤ i.castSucc, f r) =
-          ∑ r : Fin k with r ≤ i, f r.castSucc := fun i => by
-      refine Finset.sum_nbij' (fun r => if h : r.val < k then ⟨r.val, h⟩ else i)
-        Fin.castSucc ?_ ?_ ?_ ?_ ?_
-      · intro r hr
-        have hle : r.val ≤ i.val := (Finset.mem_filter.mp hr).2
-        have hk : r.val < k := lt_of_le_of_lt hle i.isLt
-        simp only [hk, ↓reduceDIte, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact hle
-      · intro r hr
-        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hr).2⟩
-      · intro r hr
-        have hle : r.val ≤ i.val := (Finset.mem_filter.mp hr).2
-        have hk : r.val < k := lt_of_le_of_lt hle i.isLt
-        simp [hk]
-      · intro r _
-        simp [r.isLt]
-      · intro r hr
-        have hle : r.val ≤ i.val := (Finset.mem_filter.mp hr).2
-        have hk : r.val < k := lt_of_le_of_lt hle i.isLt
-        simp [hk]
-    simp_rw [hprev, hprev_le]
-    rw [ih (fun r => f r.castSucc) (fun r => hf r.castSucc)]
-    have hlast_lt : (∑ r : Fin (k + 1) with r < Fin.last k, f r) = ∑ r : Fin k, f r.castSucc := by
-      have hflt : (Finset.univ.filter fun r : Fin (k + 1) => r < Fin.last k) =
-          Finset.univ.image Fin.castSucc := by
+  rcases le_total L R with hLR | hRL
+  · let F (m : ℕ) : ℝ := min R (max L (∑ r : Fin k with r.val < m, f r))
+    have hterm (i : Fin k) :
+        intervalOverlap L R (∑ r : Fin k with r < i, f r) (∑ r : Fin k with r ≤ i, f r) =
+          F (i.val + 1) - F i.val := by
+      have hlt_eq : (∑ r : Fin k with r < i, f r) = ∑ r : Fin k with r.val < i.val, f r := rfl
+      have hle_eq : (∑ r : Fin k with r ≤ i, f r) = ∑ r : Fin k with r.val < i.val + 1, f r :=
+        Finset.sum_congr (by
+          ext r
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+          exact Nat.lt_succ_iff.symm) fun _ _ => rfl
+      rw [hlt_eq, hle_eq, intervalOverlap_eq_clamp_sub hLR
+        (Finset.sum_le_sum_of_subset_of_nonneg
+          (fun r hr => Finset.mem_filter.mpr
+            ⟨Finset.mem_univ r, Nat.lt_succ_of_lt (Finset.mem_filter.mp hr).2⟩)
+          fun r _ _ => hf r)]
+    have hFk : F k = min R (max L (∑ r : Fin k, f r)) := by
+      have hfilt : (Finset.univ.filter fun r : Fin k => r.val < k) = Finset.univ := by
         ext r
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-        constructor
-        · intro h; exact ⟨⟨r.val, h⟩, Fin.ext rfl⟩
-        · rintro ⟨s, rfl⟩; exact s.isLt
-      rw [hflt, Finset.sum_image (fun _ _ _ _ h => Fin.castSucc_injective k h)]
-    have hlast_le : (∑ r : Fin (k + 1) with r ≤ Fin.last k, f r) = ∑ r : Fin (k + 1), f r := by
-      refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext r
-      simp [Fin.le_last]
-    rw [hlast_lt, hlast_le]
-    have h0le : (0 : ℝ) ≤ ∑ r : Fin k, f r.castSucc :=
-      Finset.sum_nonneg fun r _ => hf r.castSucc
-    have hle_tot : ∑ r : Fin k, f r.castSucc ≤ ∑ r : Fin (k + 1), f r := by
-      rw [Fin.sum_univ_castSucc]
-      linarith [hf (Fin.last k)]
-    exact intervalOverlap_add_adjacent h0le hle_tot
+        simp
+      simp only [F, hfilt]
+    rw [Finset.sum_congr rfl fun i _ => hterm i,
+      Fin.sum_univ_eq_sum_range (fun j => F (j + 1) - F j),
+      Finset.sum_range_sub F k, hFk, show F 0 = min R (max L 0) by simp [F],
+      intervalOverlap_eq_clamp_sub hLR (Finset.sum_nonneg fun r _ => hf r)]
+  · simp [intervalOverlap_eq_zero_of_ge hRL]
 
 /-- Work of sorted job `j` fractionally assigned to sorted machine `i` ([Lavi2007], Definition
 12.4, p. 306): the overlap length of job `j`'s interval `[jobBefore p j, jobPrefix p j]` with
 machine `i`'s capacity interval `[T_LB * speedBefore s i, T_LB * speedPrefix s i]`. -/
-noncomputable def fracJobWork [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def fracJobWork [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (j : Fin n) (i : Fin m) : ℝ :=
   let T := makespanLB p s
-  intervalOverlap (jobBefore p j) (jobPrefix p j) (T * speedBefore s i) (T * speedPrefix s i)
+  max 0 (min (jobPrefix p j) (T * speedPrefix s i) - max (jobBefore p j) (T * speedBefore s i))
 
 theorem fracJobWork_nonneg [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) (j : Fin n) (i : Fin m) :
     0 ≤ fracJobWork p s j i :=
   intervalOverlap_nonneg _ _ _ _
+
+/-- Fractional work of sorted job `j` on any single machine cannot exceed `p j`. -/
+theorem fracJobWork_le [NeZero m] {p : Fin n → ℝ} {j : Fin n} (hpj : 0 ≤ p j)
+    (s : Fin m → ℝ) (i : Fin m) : fracJobWork p s j i ≤ p j := by
+  simp only [fracJobWork]
+  have h1 := jobPrefix_eq_jobBefore_add p j
+  have h2 := min_le_left (jobPrefix p j) (makespanLB p s * speedPrefix s i)
+  have h3 := le_max_left (jobBefore p j) (makespanLB p s * speedBefore s i)
+  exact max_le hpj (by linarith)
+
+/-- Positive work of sorted job `j` on sorted machine `i` means their intervals cross: the job
+starts before the machine's capacity ends and ends after it starts. -/
+private theorem lt_of_fracJobWork_pos [NeZero m] {p : Fin n → ℝ} {s : Fin m → ℝ} {j : Fin n}
+    {i : Fin m} (h : 0 < fracJobWork p s j i) :
+    jobBefore p j < makespanLB p s * speedPrefix s i ∧
+      makespanLB p s * speedBefore s i < jobPrefix p j := by
+  simp only [fracJobWork, lt_max_iff, lt_self_iff_false, false_or, sub_pos,
+    max_lt_iff, lt_min_iff] at h
+  exact ⟨h.2.1, h.1.2⟩
 
 /-- Closed-form total fractional load of sorted machine `i` ([Lavi2007], Definition 12.4, p. 306):
 `min (T_LB * s i) (max 0 (P - T_LB * speedBefore s i))`. -/
@@ -1069,7 +954,7 @@ theorem sum_fracJobWork_eq [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j
       ∑ i : Fin m, intervalOverlap (jobBefore p j) (jobPrefix p j)
         (∑ l : Fin m with l < i, T * s l) (∑ l : Fin m with l ≤ i, T * s l) :=
     Finset.sum_congr rfl fun i _ => by
-      simp only [fracJobWork, speedBefore, speedPrefix, Finset.mul_sum, T]
+      simp only [fracJobWork, intervalOverlap, speedBefore, speedPrefix, Finset.mul_sum, T]
   rw [hrew, sum_intervalOverlap_fin _ _ (fun l => T * s l) (fun l => mul_nonneg hT (hs l).le)]
   simp only [intervalOverlap, ← Finset.mul_sum]
   have hA0 : 0 ≤ jobBefore p j := jobBefore_nonneg hp j
@@ -1089,10 +974,7 @@ theorem job_div_speed_le_makespanLB_of_fracJobWork_pos [NeZero m] {p : Fin n →
   set T := makespanLB p s
   have hT : 0 ≤ T := makespanLB_nonneg hp hs
   obtain ⟨ij, hij_p, hij_pref⟩ := exists_jobLB_minimizer p s j
-  have hC_lt_B : T * speedBefore s i < jobPrefix p j := by
-    simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-      sub_pos] at hpos
-    exact (le_max_right _ _).trans_lt (hpos.trans_le (min_le_left _ _))
+  have hC_lt_B : T * speedBefore s i < jobPrefix p j := (lt_of_fracJobWork_pos hpos).2
   have hB_le : jobPrefix p j ≤ T * speedPrefix s ij :=
     (div_le_iff₀ (speedPrefix_pos hs ij)).mp hij_pref
   have hi_le : i ≤ ij := by
@@ -1114,14 +996,8 @@ theorem fracJobWork_support_adjacent [NeZero m] {p : Fin n → ℝ} (hp : ∀ j,
   push Not at hgt
   set T := makespanLB p s
   have hT : 0 ≤ T := makespanLB_nonneg hp hs
-  have hA_lt_D1 : jobBefore p j < T * speedPrefix s i₁ := by
-    simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-      sub_pos] at h₁
-    exact (le_max_left _ _).trans_lt (h₁.trans_le (min_le_right _ _))
-  have hC2_lt_B : T * speedBefore s i₂ < jobPrefix p j := by
-    simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-      sub_pos] at h₂
-    exact (le_max_right _ _).trans_lt (h₂.trans_le (min_le_left _ _))
+  have hA_lt_D1 : jobBefore p j < T * speedPrefix s i₁ := (lt_of_fracJobWork_pos h₁).1
+  have hC2_lt_B : T * speedBefore s i₂ < jobPrefix p j := (lt_of_fracJobWork_pos h₂).2
   let iMid : Fin m := ⟨i₁.val + 1, by omega⟩
   have h1mid : i₁ < iMid := by simp [iMid, Fin.lt_def]
   have hmid2 : iMid < i₂ := by simp [iMid, Fin.lt_def]; omega
@@ -1161,13 +1037,13 @@ theorem fracWork_nonneg {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
       0 < (c (descOrderEquiv (fun r => (c r)⁻¹) k))⁻¹ := fun k => inv_pos.mpr (hc _)
   exact le_min (mul_nonneg (makespanLB_nonneg (fun j => hw _) hs) (hs _).le) (le_max_left 0 _)
 
-/-- **Lemma 12.6** ([Lavi2007], §12.2.1, p. 307, correcting the printed speed-direction typo):
-the fractional load `fracWork w` is antitone in each machine's unit cost `c i` (equivalently,
-monotone nondecreasing in its speed `s i = 1 / c i`). -/
-theorem fracWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
-    [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
-    IsAntitoneWork (fracWork (M := M) (J := J) w) := by
-  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+/-- Reducing `IsAntitoneWork` in positive unit costs `c` to monotonicity in positive speeds
+`s = fun k => (c k)⁻¹` under lowering a single machine's speed. -/
+private theorem isAntitoneWork_of_inv_mono {M : Type*} [DecidableEq M]
+    {g : (M → ℝ) → M → ℝ}
+    (hmono : ∀ ⦃s : M → ℝ⦄, (∀ m, 0 < s m) → ∀ (i : M) {x : ℝ}, 0 < x → x < s i →
+      g (Function.update s i x) i ≤ g s i) :
+    IsAntitoneWork (fun c => g fun k => (c k)⁻¹) := by
   intro c hc i a ha b hb hab
   rcases hab.eq_or_lt with rfl | hlt
   · exact le_rfl
@@ -1178,29 +1054,52 @@ theorem fracWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonem
   set sa : M → ℝ := fun k => (ca k)⁻¹
   set sb : M → ℝ := fun k => (cb k)⁻¹
   have hsa : ∀ k, 0 < sa k := fun k => inv_pos.mpr (hca k)
-  have hsb : ∀ k, 0 < sb k := fun k => inv_pos.mpr (hcb k)
-  have hsb_eq : sb = Function.update sa i b⁻¹ := by
-    funext k
+  have hsb_eq : sb = Function.update sa i b⁻¹ := funext fun k => by
     rcases eq_or_ne k i with rfl | hne
     · simp [sa, sb, cb]
     · simp [sa, sb, ca, cb, Function.update_of_ne hne]
   have hlt_s : b⁻¹ < sa i := by
     simpa only [sa, ca, Function.update_self] using inv_strictAnti₀ ha hlt
+  simpa only [sb, cb, sa, ca, hsb_eq] using hmono hsa i (inv_pos.mpr hb) hlt_s
+
+private theorem makespanLB_le_div_of_mul_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+    [Fintype J] {p : Fin (Fintype.card J) → ℝ} (hp : ∀ j, 0 ≤ p j) {f g : M → ℝ}
+    (hf : ∀ m, 0 < f m) {γ : ℝ} (hγ : 0 < γ) (hfg : ∀ m, γ * f m ≤ g m) :
+    haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+    makespanLB p (g ∘ descOrderEquiv g) ≤ makespanLB p (f ∘ descOrderEquiv f) / γ := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  rw [← makespanLB_const_mul p (f ∘ descOrderEquiv f) hγ]
+  refine makespanLB_anti_of_le hp (fun k => mul_pos hγ (hf (descOrderEquiv f k))) fun k => ?_
+  simpa only [Function.comp_apply, descOrderEquiv_const_mul f hγ] using
+    descOrderEquiv_mono_of_le hfg k
+
+/-- **Lemma 12.6** ([Lavi2007], §12.2.1, p. 307, correcting the printed speed-direction typo):
+the fractional load `fracWork w` is antitone in each machine's unit cost `c i` (equivalently,
+monotone nondecreasing in its speed `s i = 1 / c i`). -/
+theorem fracWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+    [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
+    IsAntitoneWork (fracWork (M := M) (J := J) w) := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  refine isAntitoneWork_of_inv_mono (g := fun s i =>
+    fracLoadSorted (w ∘ descOrderEquiv w) (s ∘ descOrderEquiv s) ((descOrderEquiv s).symm i))
+    fun sa hsa i x hx hlt_s => ?_
+  set sb := Function.update sa i x
+  have hsb : ∀ k, 0 < sb k := fun k => by
+    rcases eq_or_ne k i with rfl | hne
+    · simpa [sb] using hx
+    · simpa [sb, Function.update_of_ne hne] using hsa k
   have hsb_le_sa : ∀ k, sb k ≤ sa k := fun k => by
-    rw [hsb_eq]
     rcases eq_or_ne k i with rfl | hne
-    · simpa only [Function.update_self] using hlt_s.le
-    · simp [Function.update_of_ne hne]
-  set α : ℝ := a / b
-  have hα_pos : 0 < α := div_pos ha hb
-  have hα_lt_one : α < 1 := (div_lt_one hb).mpr hlt
+    · simpa [sb] using hlt_s.le
+    · simp [sb, Function.update_of_ne hne]
+  set α : ℝ := x / sa i
+  have hα_pos : 0 < α := div_pos hx (hsa i)
+  have hα_lt_one : α < 1 := (div_lt_one (hsa i)).mpr hlt_s
   have hα_mul : ∀ k, α * sa k ≤ sb k := fun k => by
-    rw [hsb_eq]
     rcases eq_or_ne k i with rfl | hne
-    · simp only [Function.update_self, sa, ca, α]
-      field_simp [ha.ne', hb.ne']
+    · simp only [sb, Function.update_self, α, div_mul_cancel₀ _ (hsa k).ne']
       exact le_rfl
-    · simp only [Function.update_of_ne hne]
+    · simp only [sb, Function.update_of_ne hne]
       exact mul_le_of_le_one_left (hsa k).le hα_lt_one.le
   set p := w ∘ descOrderEquiv w
   have hp : ∀ j, 0 ≤ p j := fun j => hw _
@@ -1208,33 +1107,14 @@ theorem fracWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonem
   set eb := descOrderEquiv sb
   set Ta := makespanLB p (sa ∘ ea)
   set Tb := makespanLB p (sb ∘ eb)
-  -- Key two-sided bound on `Tb`: `Ta ≤ Tb ≤ Ta / α = (b / a) * Ta`.
-  have hTa_le_Tb : Ta ≤ Tb := by
-    refine makespanLB_anti_of_le hp (fun k => hsb (eb k)) ?_
-    intro k
-    exact descOrderEquiv_mono_of_le hsb_le_sa k
-  have hTb_le : Tb ≤ Ta / α := by
-    have hscaled : makespanLB p (fun k => α * sa (ea k)) = Ta / α :=
-      makespanLB_const_mul p (sa ∘ ea) hα_pos
-    rw [← hscaled]
-    refine makespanLB_anti_of_le hp (fun k => mul_pos hα_pos (hsa (ea k))) ?_
-    intro k
-    have hmono := descOrderEquiv_mono_of_le hα_mul k
-    rw [descOrderEquiv_const_mul sa hα_pos] at hmono
-    exact hmono
-  -- Prefix stability: `eb` matches `ea` on all ranks `< ea.symm i`, and `ea.symm i ≤ eb.symm i`.
+  have hTa_le_Tb : Ta ≤ Tb :=
+    makespanLB_anti_of_le hp (fun k => hsb (eb k)) (descOrderEquiv_mono_of_le hsb_le_sa)
+  have hTb_le : Tb ≤ Ta / α := makespanLB_le_div_of_mul_le hp hsa hα_pos hα_mul
   obtain ⟨hpref_eq, hrank_le⟩ := descOrderEquiv_update_prefix_eq hlt_s
-  have hpref_eq' : ∀ k : Fin (Fintype.card M), k < ea.symm i → eb k = ea k := by
-    simpa only [ea, eb, hsb_eq] using hpref_eq
-  have hrank_le' : ea.symm i ≤ eb.symm i := by
-    simpa only [ea, eb, hsb_eq] using hrank_le
-  -- Bound `Tb * sb i ≤ Ta * sa i` and
-  -- `Ta * speedBefore (sa ∘ ea) (ea.symm i) ≤ Tb * speedBefore (sb ∘ eb) (eb.symm i)`.
   have hcap_le : Tb * (sb ∘ eb) (eb.symm i) ≤ Ta * (sa ∘ ea) (ea.symm i) := by
     simp only [Function.comp_apply, Equiv.apply_symm_apply]
     have hsbi : sb i = α * sa i := by
-      simp only [sa, sb, ca, cb, Function.update_self, α]
-      field_simp [ha.ne', hb.ne']
+      simp only [sb, Function.update_self, α, div_mul_cancel₀ _ (hsa i).ne']
     rw [hsbi]
     calc Tb * (α * sa i)
       _ ≤ (Ta / α) * (α * sa i) := mul_le_mul_of_nonneg_right hTb_le (mul_pos hα_pos (hsa i)).le
@@ -1247,37 +1127,151 @@ theorem fracWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonem
         _ = ∑ l : Fin (Fintype.card M) with l < ea.symm i, (sb ∘ eb) l := by
             refine Finset.sum_congr rfl fun l hl => ?_
             have hlt_l : l < ea.symm i := (Finset.mem_filter.mp hl).2
-            have hne_i : ea l ≠ i := fun h => by
-              have : l = ea.symm i := by rw [← h, ea.symm_apply_apply]
-              exact hlt_l.ne this
-            simp only [Function.comp_apply, hpref_eq' l hlt_l, hsb_eq, Function.update_of_ne hne_i]
+            have hne_i : descOrderEquiv sa l ≠ i :=
+              fun h => hlt_l.ne (by rw [← h, ea.symm_apply_apply])
+            simp only [Function.comp_apply, ea, eb, sb, hpref_eq l hlt_l,
+              Function.update_of_ne hne_i]
         _ ≤ ∑ l : Fin (Fintype.card M) with l < eb.symm i, (sb ∘ eb) l :=
             Finset.sum_le_sum_of_subset_of_nonneg
               (fun l hl => Finset.mem_filter.mpr
-                ⟨Finset.mem_univ l, lt_of_lt_of_le (Finset.mem_filter.mp hl).2 hrank_le'⟩)
+                ⟨Finset.mem_univ l, lt_of_lt_of_le (Finset.mem_filter.mp hl).2 hrank_le⟩)
               (fun l _ _ => (hsb (eb l)).le)
     calc Ta * speedBefore (sa ∘ ea) (ea.symm i)
       _ ≤ Tb * speedBefore (sa ∘ ea) (ea.symm i) :=
           mul_le_mul_of_nonneg_right hTa_le_Tb (speedBefore_nonneg (fun k => hsa (ea k)) _)
       _ ≤ Tb * speedBefore (sb ∘ eb) (eb.symm i) :=
           mul_le_mul_of_nonneg_left hsum_le (makespanLB_nonneg hp (fun k => hsb (eb k)))
-  change fracLoadSorted p (sb ∘ eb) (eb.symm i) ≤ fracLoadSorted p (sa ∘ ea) (ea.symm i)
   simp only [fracLoadSorted]
   exact min_le_min hcap_le (max_le_max_left 0 (sub_le_sub_left hbefore_le _))
 
-private theorem jobPrefix_max_pos_eq {n : ℕ} {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
-    (hne : (Finset.univ.filter fun j : Fin n => 0 < p j).Nonempty) :
-    ∑ j : Fin n, p j = jobPrefix p ((Finset.univ.filter fun j : Fin n => 0 < p j).max' hne) := by
-  set posJobs := Finset.univ.filter fun j : Fin n => 0 < p j
-  set jStar := posJobs.max' hne
-  rw [jobPrefix]
-  refine (Finset.sum_subset (Finset.filter_subset _ _) ?_).symm
-  intro j _ hj
-  have hgt : jStar < j := not_le.mp fun hle =>
-    hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hle⟩)
-  by_contra hne0
-  have hmem : j ∈ posJobs := Finset.mem_filter.mpr ⟨Finset.mem_univ j, (hp j).lt_of_ne' hne0⟩
-  exact (lt_of_lt_of_le hgt (posJobs.le_max' j hmem)).ne rfl
+private theorem eq_zero_or_exists_max_pos {n : ℕ} {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) :
+    (∀ j, p j = 0) ∨ ∃ jStar : Fin n, 0 < p jStar ∧ ∑ j : Fin n, p j = jobPrefix p jStar := by
+  let posJobs : Finset (Fin n) := Finset.univ.filter fun j => 0 < p j
+  by_cases hne : posJobs.Nonempty
+  · right
+    let jStar : Fin n := posJobs.max' hne
+    refine ⟨jStar, (Finset.mem_filter.mp (posJobs.max'_mem hne)).2, ?_⟩
+    rw [jobPrefix]
+    refine (Finset.sum_subset (Finset.filter_subset _ _) ?_).symm
+    intro j _ hj
+    have hgt : jStar < j := not_le.mp fun hle =>
+      hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hle⟩)
+    by_contra hne0
+    have hmem : j ∈ posJobs := Finset.mem_filter.mpr ⟨Finset.mem_univ j, (hp j).lt_of_ne' hne0⟩
+    exact (lt_of_lt_of_le hgt (posJobs.le_max' j hmem)).ne rfl
+  · left
+    intro j
+    exact le_antisymm
+      (not_lt.mp fun hpos => hne ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hpos⟩⟩) (hp j)
+
+/-- If machine `i` is strictly slowest under speed vector `v` and `jobLB` at `jStar` is strictly
+smaller than `p jStar / v i`, then `jStar`'s minimizer precedes `i` and total weight fits before
+machine `i`. -/
+private theorem sum_jobs_le_makespanLB_mul_speedBefore_of_strict_slowest
+    {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M] [Fintype J]
+    {p : Fin (Fintype.card J) → ℝ} (hp : ∀ j, 0 ≤ p j)
+    {jStar : Fin (Fintype.card J)} (hP_eq : ∑ j, p j = jobPrefix p jStar)
+    {v : M → ℝ} (hv : ∀ m, 0 < v m) {i : M} (hi_slow : ∀ r, r ≠ i → v i < v r)
+    {T0 : ℝ} (hjobLB : jobLB p (v ∘ descOrderEquiv v) jStar ≤ T0) (hT0_lt : T0 < p jStar / v i) :
+    haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+    ∑ j, p j ≤ makespanLB p (v ∘ descOrderEquiv v) *
+      speedBefore (v ∘ descOrderEquiv v) ((descOrderEquiv v).symm i) := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  set ev := descOrderEquiv v
+  have hrank_last : ∀ r : Fin (Fintype.card M), r ≠ ev.symm i → r < ev.symm i := fun r hr => by
+    have hne_i : ev r ≠ i := fun h => hr (by rw [← h, ev.symm_apply_apply])
+    have hle : r ≤ ev.symm i := by
+      rw [le_iff_descRel v r (ev.symm i), Equiv.apply_symm_apply]
+      exact Or.inl (hi_slow (ev r) hne_i)
+    exact hle.lt_of_ne hr
+  obtain ⟨rMin, -, hrMin⟩ := Finset.exists_mem_eq_inf' Finset.univ_nonempty
+    (fun r : Fin (Fintype.card M) =>
+      max (p jStar / (v ∘ ev) r) (jobPrefix p jStar / speedPrefix (v ∘ ev) r))
+  have hrMin_le_T0 :
+      max (p jStar / (v ∘ ev) rMin) (jobPrefix p jStar / speedPrefix (v ∘ ev) rMin) ≤ T0 :=
+    hrMin.symm.trans_le hjobLB
+  have hrMin_ne : rMin ≠ ev.symm i := by
+    intro heq
+    have h1 : p jStar / v i ≤ T0 := by
+      simpa only [heq, Function.comp_apply, Equiv.apply_symm_apply] using
+        (le_max_left _ _).trans hrMin_le_T0
+    linarith
+  have hrMin_lt : rMin < ev.symm i := hrank_last rMin hrMin_ne
+  have h1 : jobPrefix p jStar / speedPrefix (v ∘ ev) rMin ≤ makespanLB p (v ∘ ev) :=
+    (le_max_right _ _).trans (hrMin.symm.trans_le (jobLB_le_makespanLB p (v ∘ ev) jStar))
+  have h2 : ∑ j, p j ≤ makespanLB p (v ∘ ev) * speedPrefix (v ∘ ev) rMin := by
+    rw [hP_eq]
+    exact (div_le_iff₀ (speedPrefix_pos (fun r => hv (ev r)) rMin)).mp h1
+  exact h2.trans (mul_le_mul_of_nonneg_left
+    (speedBefore_le_speedPrefix_of_lt (fun r => hv (ev r)) hrMin_lt)
+    (makespanLB_nonneg hp fun r => hv (ev r)))
+
+/-- Threshold cost above which machine `i` receives zero load under any virtual speed vector `v`
+with `v i ≤ x⁻¹` and `α * (c r)⁻¹ ≤ v r` for `r ≠ i`. -/
+private noncomputable def largeCostThreshold {M J : Type*} [Fintype M] [Nonempty M] [Fintype J]
+    (p : Fin (Fintype.card J) → ℝ) (jStar : Fin (Fintype.card J)) (c : M → ℝ) (k₀ : M)
+    (α : ℝ) : ℝ :=
+  let cMax := Finset.univ.sup' Finset.univ_nonempty c
+  max (α⁻¹ * cMax) (max (p jStar * (α⁻¹ * cMax)) ((∑ j, p j) * (α⁻¹ * c k₀)) / p jStar)
+
+/-- Shared large-cost threshold bound for both `fracWork` (`α = 1`) and `aasWork` (`α = 2 / 5`):
+once `x > largeCostThreshold p jStar c k₀ α`, any positive virtual speed vector `v` with
+`v i ≤ x⁻¹` and `α * (c r)⁻¹ ≤ v r` (`r ≠ i`) places all job weight before `i`. -/
+private theorem sum_jobs_le_makespanLB_mul_speedBefore_of_large_cost {M J : Type*} [Fintype M]
+    [LinearOrder M] [Nonempty M] [Fintype J] {p : Fin (Fintype.card J) → ℝ} (hp : ∀ j, 0 ≤ p j)
+    {jStar : Fin (Fintype.card J)} (hjStar_pos : 0 < p jStar)
+    (hP_eq : ∑ j, p j = jobPrefix p jStar) {c : M → ℝ} (hc : c ∈ posCosts) {i k₀ : M}
+    (hk₀ : k₀ ≠ i) {α : ℝ} (hα : 0 < α) {x : ℝ}
+    (hx : largeCostThreshold p jStar c k₀ α < x)
+    {v : M → ℝ} (hv : ∀ m, 0 < v m) (hvi : v i ≤ x⁻¹)
+    (hvr : ∀ r, r ≠ i → α * (c r)⁻¹ ≤ v r) :
+    haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+    ∑ j, p j ≤ makespanLB p (v ∘ descOrderEquiv v) *
+      speedBefore (v ∘ descOrderEquiv v) ((descOrderEquiv v).symm i) := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  set cMax := Finset.univ.sup' Finset.univ_nonempty c
+  set P := ∑ j, p j
+  set T0 := max (p jStar * (α⁻¹ * cMax)) (P * (α⁻¹ * c k₀))
+  have hx_cMax : α⁻¹ * cMax < x := (le_max_left _ _).trans_lt hx
+  have hx_T0 : T0 < p jStar * x := by
+    have := (div_lt_iff₀ hjStar_pos).mp ((le_max_right _ _).trans_lt hx)
+    linarith
+  have hv_lt : ∀ r, r ≠ i → v i < v r := fun r hr => by
+    have hcr : α⁻¹ * c r < x :=
+      (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ r))
+        (inv_pos.mpr hα).le).trans_lt hx_cMax
+    have hinv : x⁻¹ < α * (c r)⁻¹ := by
+      simpa only [mul_inv, inv_inv] using inv_strictAnti₀ (mul_pos (inv_pos.mpr hα) (hc r)) hcr
+    exact (hvi.trans_lt hinv).trans_le (hvr r hr)
+  set ev := descOrderEquiv v
+  have hjobLB : jobLB p (v ∘ ev) jStar ≤ T0 := by
+    let rk := ev.symm k₀
+    have hvk : α * (c k₀)⁻¹ ≤ v k₀ := hvr k₀ hk₀
+    have hpos_vk : 0 < α * (c k₀)⁻¹ := mul_pos hα (inv_pos.mpr (hc k₀))
+    have hdiv_eq (a : ℝ) : a / (α * (c k₀)⁻¹) = a * (α⁻¹ * c k₀) := by
+      field_simp [hα.ne', (hc k₀).ne']
+    refine (Finset.inf'_le _ (Finset.mem_univ rk)).trans (max_le ?_ ?_)
+    · have h1 := (div_le_div_of_nonneg_left hjStar_pos.le hpos_vk hvk).trans_eq (hdiv_eq _)
+      have h2 := mul_le_mul_of_nonneg_left
+        (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ k₀)) (inv_pos.mpr hα).le)
+        hjStar_pos.le
+      simpa only [Function.comp_apply, Equiv.apply_symm_apply, rk] using
+        (h1.trans h2).trans (le_max_left _ _)
+    · have hsp_ge : α * (c k₀)⁻¹ ≤ speedPrefix (v ∘ ev) rk := by
+        rw [speedPrefix]
+        have hmem : rk ∈ Finset.univ.filter fun l : Fin (Fintype.card M) => l ≤ rk :=
+          Finset.mem_filter.mpr ⟨Finset.mem_univ rk, le_rfl⟩
+        exact hvk.trans (by
+          simpa only [Function.comp_apply, Equiv.apply_symm_apply, rk] using
+            Finset.single_le_sum (fun l _ => (hv (ev l)).le) hmem)
+      rw [← hP_eq]
+      exact ((div_le_div_of_nonneg_left (Finset.sum_nonneg fun j _ => hp j) hpos_vk hsp_ge).trans_eq
+        (hdiv_eq P)).trans (le_max_right _ _)
+  have hT0_lt : T0 < p jStar / v i :=
+    hx_T0.trans_le (by
+      rw [← div_inv_eq_mul]
+      exact div_le_div_of_nonneg_left hjStar_pos.le (hv i) hvi)
+  exact sum_jobs_le_makespanLB_mul_speedBefore_of_strict_slowest hp hP_eq hv hv_lt hjobLB hT0_lt
 
 private theorem hasIntegrableTail_of_antitone_of_eventually_zero {M : Type*} [DecidableEq M]
     {q : (M → ℝ) → M → ℝ} (hanti : IsAntitoneWork q)
@@ -1304,109 +1298,36 @@ theorem fracWork_eq_zero_of_large_cost {M J : Type*} [Fintype M] [LinearOrder M]
   obtain ⟨k₀, hk₀⟩ := exists_ne i
   set p := w ∘ descOrderEquiv w
   have hp : ∀ j, 0 ≤ p j := fun j => hw _
-  let posJobs : Finset (Fin (Fintype.card J)) := Finset.univ.filter fun j => 0 < p j
-  by_cases hne : posJobs.Nonempty
-  · let jStar : Fin (Fintype.card J) := posJobs.max' hne
-    have hjStar_pos : 0 < p jStar := (Finset.mem_filter.mp (posJobs.max'_mem hne)).2
-    have hP_eq : ∑ j : Fin (Fintype.card J), p j = jobPrefix p jStar := jobPrefix_max_pos_eq hp hne
-    let cMax : ℝ := Finset.univ.sup' Finset.univ_nonempty c
-    have hcMax_pos : 0 < cMax := (hc i).trans_le (Finset.le_sup' c (Finset.mem_univ i))
-    let P : ℝ := ∑ j : Fin (Fintype.card J), p j
-    let T0 : ℝ := max (p jStar * cMax) (P * c k₀)
-    let C : ℝ := max cMax (T0 / p jStar)
-    refine ⟨C, fun x hx => ?_⟩
-    have hx_gt_cMax : cMax < x := (le_max_left _ _).trans_lt hx
-    have hx_pos : 0 < x := hcMax_pos.trans hx_gt_cMax
-    have hx_gt_T0 : T0 < p jStar * x := by
-      have h := (div_lt_iff₀ hjStar_pos).mp ((le_max_right _ _).trans_lt hx)
-      linarith
-    set cx := Function.update c i x
-    have hcx : cx ∈ posCosts := update_mem_posCosts hc i hx_pos
-    set sx : M → ℝ := fun r => (cx r)⁻¹
-    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (hcx r)
-    set eM := descOrderEquiv sx
-    -- Machine `i` is strictly the slowest machine, so `eM.symm i = Fin.last _`.
-    have hi_slow : ∀ r : M, r ≠ i → sx i < sx r := fun r hr => by
-      simp only [sx, cx, Function.update_self, Function.update_of_ne hr]
-      exact inv_strictAnti₀ (hc r) ((Finset.le_sup' c (Finset.mem_univ r)).trans_lt hx_gt_cMax)
-    have hrank_last : ∀ r : Fin (Fintype.card M), r ≠ eM.symm i → r < eM.symm i := fun r hr => by
-      have hne_i : eM r ≠ i := fun h => hr (by rw [← h, eM.symm_apply_apply])
-      have hle : r ≤ eM.symm i := by
-        rw [le_iff_descRel sx r (eM.symm i), Equiv.apply_symm_apply]
-        exact Or.inl (hi_slow (eM r) hne_i)
-      exact hle.lt_of_ne hr
-    -- Since `p jStar / sx i = p jStar * x > T0 ≥ jobLB p (sx ∘ eM) jStar`, the minimizer `rMin`
-    -- of `jobLB` at `jStar` cannot be `eM.symm i`, hence `rMin < eM.symm i`!
-    have hjobLB_le_T0 : jobLB p (sx ∘ eM) jStar ≤ T0 := by
-      let rk : Fin (Fintype.card M) := eM.symm k₀
-      refine (Finset.inf'_le _ (Finset.mem_univ rk)).trans (max_le ?_ ?_)
-      · simp only [Function.comp_apply, Equiv.apply_symm_apply, sx, cx,
-          Function.update_of_ne hk₀, div_inv_eq_mul, rk]
-        exact (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ k₀))
-          hjStar_pos.le).trans (le_max_left _ _)
-      · have hsp_ge : (c k₀)⁻¹ ≤ speedPrefix (sx ∘ eM) rk := by
-          rw [speedPrefix]
-          have hmem : rk ∈ Finset.univ.filter fun l : Fin (Fintype.card M) => l ≤ rk :=
-            Finset.mem_filter.mpr ⟨Finset.mem_univ rk, le_rfl⟩
-          have hle := Finset.single_le_sum (fun l _ => (hsx (eM l)).le) hmem
-          simpa only [Function.comp_apply, Equiv.apply_symm_apply, sx, cx,
-            Function.update_of_ne hk₀, rk] using hle
-        have h1 : jobPrefix p jStar / speedPrefix (sx ∘ eM) rk ≤ P * c k₀ := by
-          rw [← hP_eq]
-          calc P / speedPrefix (sx ∘ eM) rk
-            _ ≤ P / (c k₀)⁻¹ := div_le_div_of_nonneg_left (Finset.sum_nonneg fun j _ => hp j)
-                (inv_pos.mpr (hc k₀)) hsp_ge
-            _ = P * c k₀ := div_inv_eq_mul P (c k₀)
-        exact h1.trans (le_max_right _ _)
-    obtain ⟨rMin, -, hrMin⟩ := Finset.exists_mem_eq_inf' Finset.univ_nonempty
-      (fun r : Fin (Fintype.card M) =>
-        max (p jStar / (sx ∘ eM) r) (jobPrefix p jStar / speedPrefix (sx ∘ eM) r))
-    have hrMin_le_T0 :
-        max (p jStar / (sx ∘ eM) rMin) (jobPrefix p jStar / speedPrefix (sx ∘ eM) rMin) ≤ T0 :=
-      hrMin.symm.trans_le hjobLB_le_T0
-    have hrMin_ne : rMin ≠ eM.symm i := by
-      intro heq
-      have h1 : p jStar / (sx ∘ eM) rMin ≤ T0 := (le_max_left _ _).trans hrMin_le_T0
-      rw [heq] at h1
-      simp only [Function.comp_apply, Equiv.apply_symm_apply, sx, cx, Function.update_self,
-        div_inv_eq_mul] at h1
-      linarith
-    have hrMin_lt : rMin < eM.symm i := hrank_last rMin hrMin_ne
-    have hP_le_before : P ≤ makespanLB p (sx ∘ eM) * speedBefore (sx ∘ eM) (eM.symm i) := by
-      have h1 : jobPrefix p jStar / speedPrefix (sx ∘ eM) rMin ≤ makespanLB p (sx ∘ eM) :=
-        (le_max_right _ _).trans (hrMin.symm.trans_le (jobLB_le_makespanLB p (sx ∘ eM) jStar))
-      have h2 : P ≤ makespanLB p (sx ∘ eM) * speedPrefix (sx ∘ eM) rMin := by
-        dsimp only [P]
-        rw [hP_eq]
-        exact (div_le_iff₀ (speedPrefix_pos (fun r => hsx (eM r)) rMin)).mp h1
-      exact h2.trans (mul_le_mul_of_nonneg_left
-        (speedBefore_le_speedPrefix_of_lt (fun r => hsx (eM r)) hrMin_lt)
-        (makespanLB_nonneg hp (fun r => hsx (eM r))))
-    change fracLoadSorted p (sx ∘ eM) (eM.symm i) = 0
-    simp only [fracLoadSorted]
-    have hmax0 : max 0 (P - makespanLB p (sx ∘ eM) * speedBefore (sx ∘ eM) (eM.symm i)) = 0 :=
-      max_eq_left (sub_nonpos.mpr hP_le_before)
-    have hTsi : 0 ≤ makespanLB p (sx ∘ eM) * (sx ∘ eM) (eM.symm i) :=
-      mul_nonneg (makespanLB_nonneg hp (fun r => hsx (eM r))) (hsx _).le
-    rw [show (∑ j : Fin (Fintype.card J), p j) = P from rfl, hmax0, min_eq_right hTsi]
+  rcases eq_zero_or_exists_max_pos hp with hp0 | ⟨jStar, hjStar_pos, hP_eq⟩
   · refine ⟨0, fun x hx => ?_⟩
-    have hcx : Function.update c i x ∈ posCosts := update_mem_posCosts hc i hx
     set sx : M → ℝ := fun r => (Function.update c i x r)⁻¹
-    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (hcx r)
-    set eM := descOrderEquiv sx
-    have hp0 : ∀ j, p j = 0 := fun j => le_antisymm
-      (not_lt.mp fun hpos => hne ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hpos⟩⟩) (hp j)
+    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (update_mem_posCosts hc i hx r)
     have hP0 : ∑ j : Fin (Fintype.card J), p j = 0 := Finset.sum_eq_zero fun j _ => hp0 j
-    have hT0 : makespanLB p (sx ∘ eM) = 0 := by
-      refine le_antisymm ?_ (makespanLB_nonneg hp fun r => hsx (eM r))
+    have hT0 : makespanLB p (sx ∘ descOrderEquiv sx) = 0 := by
+      refine le_antisymm ?_ (makespanLB_nonneg hp fun r => hsx (descOrderEquiv sx r))
       simp only [makespanLB]
       split_ifs with hneJ
-      · refine Finset.sup'_le _ _ fun j _ => ?_
-        refine (Finset.inf'_le _ (Finset.mem_univ ⟨0, Fintype.card_pos⟩)).trans ?_
+      · refine Finset.sup'_le _ _ fun j _ => (Finset.inf'_le _
+          (Finset.mem_univ ⟨0, Fintype.card_pos⟩)).trans ?_
         simp [jobPrefix, hp0]
       · exact le_rfl
-    change fracLoadSorted p (sx ∘ eM) (eM.symm i) = 0
+    change fracLoadSorted p (sx ∘ descOrderEquiv sx) ((descOrderEquiv sx).symm i) = 0
     simp [fracLoadSorted, hP0, hT0]
+  · refine ⟨largeCostThreshold p jStar c k₀ 1, fun x hx => ?_⟩
+    have hcMax_pos : 0 < Finset.univ.sup' Finset.univ_nonempty c :=
+      (hc i).trans_le (Finset.le_sup' c (Finset.mem_univ i))
+    have hx_pos : 0 < x := by
+      have h1 := (le_max_left _ _).trans_lt hx
+      rw [inv_one, one_mul] at h1
+      exact hcMax_pos.trans h1
+    set sx : M → ℝ := fun r => (Function.update c i x r)⁻¹
+    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (update_mem_posCosts hc i hx_pos r)
+    have hP_le := sum_jobs_le_makespanLB_mul_speedBefore_of_large_cost hp hjStar_pos hP_eq hc hk₀
+      one_pos hx hsx (by simp [sx]) (fun r hr => by simp [sx, Function.update_of_ne hr])
+    change fracLoadSorted p (sx ∘ descOrderEquiv sx) ((descOrderEquiv sx).symm i) = 0
+    simp only [fracLoadSorted, max_eq_left (sub_nonpos.mpr hP_le)]
+    exact min_eq_right (mul_nonneg (makespanLB_nonneg hp fun r => hsx (descOrderEquiv sx r))
+      (hsx _).le)
 
 /-- With at least two machines (`[Nontrivial M]`), `fracWork w` has an integrable tail on every
 `(a, ∞)`. -/
@@ -1426,14 +1347,16 @@ variable {m n : ℕ}
 
 /-- The earliest sorted machine receiving positive fractional work from job `j` (or machine `0` if
 `p j = 0` or no such machine exists). -/
-private noncomputable def firstFracMachine [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
-    (j : Fin n) : Fin m := by
-  classical
-  exact if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
+@[expose] noncomputable def firstFracMachine [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+    (j : Fin n) : Fin m :=
+  open Classical in
+  if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
     (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).min' h
   else ⟨0, NeZero.pos m⟩
 
-private theorem firstFracMachine_spec [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+/-- When `0 < p j`, `firstFracMachine p s j` receives positive fractional work and precedes every
+other sorted machine receiving positive fractional work from job `j`. -/
+theorem firstFracMachine_spec [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
     {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {j : Fin n} (hpj : 0 < p j) :
     0 < fracJobWork p s j (firstFracMachine p s j) ∧
       ∀ i : Fin m, 0 < fracJobWork p s j i → firstFracMachine p s j ≤ i := by
@@ -1452,15 +1375,32 @@ private theorem firstFracMachine_spec [NeZero m] {p : Fin n → ℝ} (hp : ∀ j
   exact ⟨(Finset.mem_filter.mp (Finset.min'_mem _ hne)).2,
     fun i hi => Finset.min'_le _ i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)⟩
 
+/-- If sorted machine `i₀` is the earliest machine receiving positive fractional work from job `j`,
+then `firstFracMachine p s j = i₀`. -/
+theorem firstFracMachine_eq_of_pos [NeZero m] {p : Fin n → ℝ} {s : Fin m → ℝ} {j : Fin n}
+    {i₀ : Fin m} (hpos : 0 < fracJobWork p s j i₀)
+    (hprev : ∀ k : Fin m, k < i₀ → fracJobWork p s j k = 0) :
+    firstFracMachine p s j = i₀ := by
+  classical
+  have hne : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty :=
+    ⟨i₀, Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hpos⟩⟩
+  simp only [firstFracMachine, hne, ↓reduceDIte]
+  refine le_antisymm
+    (Finset.min'_le _ i₀ (Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hpos⟩)) ?_
+  by_contra hlt
+  have hk := (Finset.mem_filter.mp (Finset.min'_mem _ hne)).2
+  rw [hprev _ (not_le.mp hlt)] at hk
+  exact lt_irrefl 0 hk
+
 /-- Fraction of job `j` placed on its first machine `firstFracMachine p s j` (`1` if `p j = 0`). -/
-private noncomputable def firstFracRatio [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def firstFracRatio [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (j : Fin n) : ℝ :=
   if p j = 0 then 1 else fracJobWork p s j (firstFracMachine p s j) / p j
 
 /-- Coupled threshold rounding on sorted jobs and machines ([Lavi2007], Definition 12.7, p. 307):
 for threshold `α ∈ [0, 1]`, job `j` goes to `i₀ = firstFracMachine p s j` if `α ≤ firstFracRatio`,
 and otherwise to `i₀ + 1` (which exists whenever `firstFracRatio < 1`). -/
-noncomputable def coupledRoundSorted [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def coupledRoundSorted [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (α : ℝ) (j : Fin n) : Fin m :=
   let i₀ := firstFracMachine p s j
   if α ≤ firstFracRatio p s j then i₀
@@ -1480,59 +1420,69 @@ private theorem fracJobWork_eq_zero_of_ne_pair [NeZero m] {p : Fin n → ℝ} (h
   have hle_val : (firstFracMachine p s j).val ≤ i.val := hle
   omega
 
-private theorem firstFracRatio_mem_Ioc [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
-    {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {j : Fin n} (hpj : 0 < p j) :
-    0 < firstFracRatio p s j ∧ firstFracRatio p s j ≤ 1 := by
-  obtain ⟨hpos, _⟩ := firstFracMachine_spec hp hs hpj
+private theorem firstFracRatio_of_pos [NeZero m] {p : Fin n → ℝ} (s : Fin m → ℝ) {j : Fin n}
+    (hpj : 0 < p j) :
+    firstFracRatio p s j = fracJobWork p s j (firstFracMachine p s j) / p j := by
   simp only [firstFracRatio, hpj.ne', ↓reduceIte]
-  refine ⟨div_pos hpos hpj, (div_le_one hpj).mpr ?_⟩
-  calc fracJobWork p s j (firstFracMachine p s j)
-    _ ≤ ∑ i : Fin m, fracJobWork p s j i :=
-        Finset.single_le_sum (fun i _ => fracJobWork_nonneg p s j i) (Finset.mem_univ _)
-    _ = p j := sum_fracJobWork_eq hp hs j
 
-private theorem firstFracMachine_succ_lt_of_ratio_lt_one [NeZero m] {p : Fin n → ℝ}
+/-- For nonnegative job weights, `firstFracRatio p s j` lies in `(0, 1]`. -/
+theorem firstFracRatio_mem_Ioc [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+    {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (j : Fin n) :
+    0 < firstFracRatio p s j ∧ firstFracRatio p s j ≤ 1 := by
+  rcases (hp j).eq_or_lt with h0 | hpj
+  · simp [firstFracRatio, ← h0]
+  · rw [firstFracRatio_of_pos s hpj]
+    exact ⟨div_pos (firstFracMachine_spec hp hs hpj).1 hpj,
+      (div_le_one hpj).mpr (fracJobWork_le (hp j) s _)⟩
+
+/-- At threshold `α = 0` (`greedyRoundAlloc`), every job `j` is assigned to
+`firstFracMachine p s j`. -/
+theorem coupledRoundSorted_zero_eq_firstFracMachine [NeZero m] (p : Fin n → ℝ)
+    (s : Fin m → ℝ) (j : Fin n) :
+    coupledRoundSorted p s 0 j = firstFracMachine p s j := by
+  have hratio : 0 ≤ firstFracRatio p s j := by
+    rcases lt_trichotomy (p j) 0 with hneg | h0 | hpos
+    · have hw0 : fracJobWork p s j (firstFracMachine p s j) = 0 := by
+        have h1 := jobPrefix_eq_jobBefore_add p j
+        have h2 := min_le_left (jobPrefix p j)
+          (makespanLB p s * speedPrefix s (firstFracMachine p s j))
+        have h3 := le_max_left (jobBefore p j)
+          (makespanLB p s * speedBefore s (firstFracMachine p s j))
+        have hle : fracJobWork p s j (firstFracMachine p s j) ≤ 0 := by
+          simp only [fracJobWork]
+          exact max_le le_rfl (by linarith)
+        exact le_antisymm hle (fracJobWork_nonneg p s j (firstFracMachine p s j))
+      simp only [firstFracRatio, hneg.ne, ↓reduceIte, hw0, zero_div, le_rfl]
+    · simp [firstFracRatio, h0]
+    · rw [firstFracRatio_of_pos s hpos]
+      exact div_nonneg (fracJobWork_nonneg _ _ _ _) hpos.le
+  simp only [coupledRoundSorted, hratio, ↓reduceIte]
+
+/-- A job split between its first machine `i₀` and the next machine `i₁ = i₀ + 1` (which carries
+the rest of the job) goes to `i₀` exactly when the threshold is at most the first fraction. -/
+theorem coupledRoundSorted_eq_ite_of_split [NeZero m] {p : Fin n → ℝ}
     (hp : ∀ j, 0 ≤ p j) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (hs_anti : Antitone s)
-    {j : Fin n} (hpj : 0 < p j) (hlt : firstFracRatio p s j < 1) :
-    ∃ h : (firstFracMachine p s j).val + 1 < m,
-      fracJobWork p s j ⟨(firstFracMachine p s j).val + 1, h⟩ =
-        p j - fracJobWork p s j (firstFracMachine p s j) := by
+    {j : Fin n} (hsplit : fracJobWork p s j (firstFracMachine p s j) < p j) :
+    ∃ i₁ : Fin m, i₁.val = (firstFracMachine p s j).val + 1 ∧
+      fracJobWork p s j i₁ = p j - fracJobWork p s j (firstFracMachine p s j) ∧
+      ∀ α, coupledRoundSorted p s α j =
+        if α ≤ firstFracRatio p s j then firstFracMachine p s j else i₁ := by
   set i₀ := firstFracMachine p s j
-  have hlt_work : fracJobWork p s j i₀ < p j := by
-    simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hlt
-    exact (div_lt_one hpj).mp hlt
-  have hex : ∃ i : Fin m, i ≠ i₀ ∧ 0 < fracJobWork p s j i := by
-    by_contra hall
-    push Not at hall
-    have hsum : ∑ i : Fin m, fracJobWork p s j i = fracJobWork p s j i₀ :=
-      Finset.sum_eq_single i₀
-        (fun i _ hi => le_antisymm (hall i hi) (fracJobWork_nonneg p s j i))
-        (fun h => (h (Finset.mem_univ i₀)).elim)
-    rw [sum_fracJobWork_eq hp hs j] at hsum
-    linarith
-  obtain ⟨i₁, hi₁_ne, hi₁_pos⟩ := hex
-  obtain ⟨hfirst_pos, hfirst_min⟩ := firstFracMachine_spec hp hs hpj
-  have hle := hfirst_min i₁ hi₁_pos
-  have hadj := fracJobWork_support_adjacent hp hs hs_anti hfirst_pos hi₁_pos
-  have hi₁_val : i₁.val = i₀.val + 1 := by
-    have hne : i₁.val ≠ i₀.val := fun hv => hi₁_ne (Fin.ext hv)
-    have hle_val : i₀.val ≤ i₁.val := hle
-    omega
-  have hlt_m : i₀.val + 1 < m := hi₁_val ▸ i₁.isLt
-  refine ⟨hlt_m, ?_⟩
-  let iNext : Fin m := ⟨i₀.val + 1, hlt_m⟩
-  have hne_pair : i₀ ≠ iNext := fun h => by
-    have := congrArg Fin.val h; simp [iNext] at this
+  have hpj : 0 < p j := (fracJobWork_nonneg p s j i₀).trans_lt hsplit
   have hsum := sum_fracJobWork_eq hp hs j
-  have htwo : ∑ i : Fin m, fracJobWork p s j i =
-      fracJobWork p s j i₀ + fracJobWork p s j iNext := by
-    rw [← Finset.sum_subset (Finset.subset_univ ({i₀, iNext} : Finset (Fin m))),
-      Finset.sum_pair hne_pair]
-    intro i _ hi
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
-    exact fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj hi.1
-      (fun hv => hi.2 (Fin.ext hv))
-  linarith
+  have hzero : ∀ i : Fin m, i ≠ i₀ → i.val ≠ i₀.val + 1 → fracJobWork p s j i = 0 :=
+    fun i h1 h2 => fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1 h2
+  by_cases hlt_m : i₀.val + 1 < m
+  · let i₁ : Fin m := ⟨i₀.val + 1, hlt_m⟩
+    have hne : i₀ ≠ i₁ := Fin.ne_of_val_ne (by simp [i₁])
+    rw [← Finset.sum_subset (Finset.subset_univ {i₀, i₁}) fun i _ hi => by
+      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
+      exact hzero i hi.1 fun h => hi.2 (Fin.ext h), Finset.sum_pair hne] at hsum
+    exact ⟨i₁, rfl, by linarith, fun α => by simp only [coupledRoundSorted, hlt_m, ↓reduceDIte,
+      i₀, i₁]⟩
+  · rw [Finset.sum_eq_single i₀ (fun i _ hi => hzero i hi (by have := i.isLt; omega))
+      (by simp)] at hsum
+    linarith
 
 /-- Key ex-post bound of **Theorem 12.8** ([Lavi2007], pp. 307–308): for every threshold
 `α ∈ [0, 1]` and every sorted machine `i`, the rounded work on `i` is at most
@@ -1542,226 +1492,94 @@ theorem coupledRoundSorted_work_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0
     {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (i : Fin m) :
     (∑ j : Fin n with coupledRoundSorted p s α j = i, p j) ≤ 2 * makespanLB p s * s i := by
   set T := makespanLB p s
-  have hT : 0 ≤ T := makespanLB_nonneg hp hs
-  -- Partition assigned jobs with `p j > 0` into:
-  --  (1) internal jobs: `fracJobWork p s j i = p j` (zero rounding excess)
-  --  (2) left-split jobs: `firstFracMachine p s j + 1 = i` (at most one, straddling `C i`)
-  --  (3) right-split jobs: `firstFracMachine p s j = i` and `fracJobWork < p j` (at most one)
-  let assigned : Finset (Fin n) :=
-    Finset.univ.filter fun j => coupledRoundSorted p s α j = i ∧ 0 < p j
-  let leftSplit : Finset (Fin n) :=
-    assigned.filter fun j => (firstFracMachine p s j).val + 1 = i.val
-  let rightSplit : Finset (Fin n) :=
-    assigned.filter fun j => firstFracMachine p s j = i ∧ fracJobWork p s j i < p j
-  have hsum_eq : (∑ j : Fin n with coupledRoundSorted p s α j = i, p j) =
-      ∑ j ∈ assigned, p j := by
-    refine (Finset.sum_subset ?_ ?_).symm
-    · intro j hj
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).2.1⟩
-    · intro j hj1 hj2
-      have hassign := (Finset.mem_filter.mp hj1).2
-      have hnot : ¬ 0 < p j := fun hpos =>
-        hj2 (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hassign, hpos⟩)
-      exact le_antisymm (not_lt.mp hnot) (hp j)
-  -- Every job `j ∈ assigned` has its rounding excess accounted for by `leftSplit` or `rightSplit`.
-  have hpoint : ∀ j ∈ assigned,
-      p j - fracJobWork p s j i ≤
-        (if j ∈ leftSplit then α * (T * s i) else 0) +
-        (if j ∈ rightSplit then (1 - α) * (T * s i) else 0) := by
-    intro j hj
-    obtain ⟨hassign, hpj⟩ := (Finset.mem_filter.mp hj).2
-    have hsub : 0 ≤ p j - fracJobWork p s j i := by
-      have := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p s j k) (Finset.mem_univ i)
-      rw [sum_fracJobWork_eq hp hs j] at this
-      linarith
-    set i₀ := firstFracMachine p s j
-    by_cases hcond : α ≤ firstFracRatio p s j
-    · -- Assigned to `i₀`, so `i₀ = i`.
-      have hi₀_eq : i₀ = i := by
-        simpa only [coupledRoundSorted, hcond, ↓reduceIte, i₀] using hassign
-      by_cases hlt : fracJobWork p s j i < p j
-      · have hjR : j ∈ rightSplit :=
-          Finset.mem_filter.mpr ⟨hj, hi₀_eq, hlt⟩
-        have hnotL : j ∉ leftSplit := by
-          intro hL
-          have hv := (Finset.mem_filter.mp hL).2
-          have hi₀_val : (firstFracMachine p s j).val = i.val := congrArg Fin.val hi₀_eq
-          omega
-        simp only [hnotL, hjR, ↓reduceIte, zero_add]
-        have hf_ge : α * p j ≤ fracJobWork p s j i := by
-          simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hcond
-          rw [show firstFracMachine p s j = i from hi₀_eq] at hcond
-          exact (le_div_iff₀ hpj).mp hcond
-        have hp_le : p j ≤ T * s i := by
-          have hpos : 0 < fracJobWork p s j i := hi₀_eq ▸ (firstFracMachine_spec hp hs hpj).1
-          exact (div_le_iff₀ (hs i)).mp
-            (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hpos)
-        nlinarith
-      · have heq : fracJobWork p s j i = p j := by
-          have := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p s j k) (Finset.mem_univ i)
-          rw [sum_fracJobWork_eq hp hs j] at this
-          linarith
-        rw [heq, sub_self]
-        have hTsi : 0 ≤ T * s i := mul_nonneg hT (hs i).le
-        have h1 : 0 ≤ (if j ∈ leftSplit then α * (T * s i) else 0) := by
-          split_ifs
-          · exact mul_nonneg hα0 hTsi
-          · exact le_rfl
-        have h2 : 0 ≤ (if j ∈ rightSplit then (1 - α) * (T * s i) else 0) := by
-          split_ifs
-          · exact mul_nonneg (sub_nonneg.mpr hα1) hTsi
-          · exact le_rfl
-        linarith
-    · -- Assigned to `i₀ + 1`, since `firstFracRatio p s j < α ≤ 1`.
-      have hrat_lt : firstFracRatio p s j < 1 := lt_of_lt_of_le (not_le.mp hcond) hα1
-      obtain ⟨hlt_m, hnext_work⟩ :=
-        firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hrat_lt
-      have hi_eq : (⟨i₀.val + 1, hlt_m⟩ : Fin m) = i := by
-        simpa only [coupledRoundSorted, hcond, hlt_m, ↓reduceIte, ↓reduceDIte, i₀] using hassign
-      have hi_val : i₀.val + 1 = i.val := congrArg Fin.val hi_eq
-      have hjL : j ∈ leftSplit := Finset.mem_filter.mpr ⟨hj, hi_val⟩
-      have hnotR : j ∉ rightSplit := by
-        intro hR
-        have := congrArg Fin.val (Finset.mem_filter.mp hR).2.1
-        omega
-      simp only [hjL, hnotR, ↓reduceIte, add_zero]
-      have hwork_i : fracJobWork p s j i = p j - fracJobWork p s j i₀ := hi_eq ▸ hnext_work
-      have hf_lt : fracJobWork p s j i₀ < α * p j := by
-        have hlt_a := not_le.mp hcond
-        simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hlt_a
-        exact (div_lt_iff₀ hpj).mp hlt_a
-      have hwork_i_pos : 0 < fracJobWork p s j i := by
-        rw [hwork_i]
-        have := (div_lt_one hpj).mp
-          (by simpa only [firstFracRatio, hpj.ne', ↓reduceIte] using hrat_lt)
-        linarith
-      have hp_le : p j ≤ T * s i :=
-        (div_le_iff₀ (hs i)).mp
-          (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hwork_i_pos)
-      rw [hwork_i]
-      nlinarith
-  -- At most one job's open interval `(jobBefore p j, jobPrefix p j)` can contain a point `x`.
-  have hcard_straddle : ∀ (S : Finset (Fin n)) (x : ℝ),
-      (∀ j ∈ S, jobBefore p j < x ∧ x < jobPrefix p j) → S.card ≤ 1 := by
-    intro S x hx
+  have hTs : 0 ≤ T * s i := mul_nonneg (makespanLB_nonneg hp hs) (hs i).le
+  -- The jobs whose open interval `(jobBefore p j, jobPrefix p j)` contains `x`: at most one.
+  let straddle (x : ℝ) : Finset (Fin n) :=
+    Finset.univ.filter fun j => jobBefore p j < x ∧ x < jobPrefix p j
+  have hstraddle : ∀ x, (straddle x).card ≤ 1 := fun x => by
     refine Finset.card_le_one.mpr fun j₁ hj₁ j₂ hj₂ => ?_
-    obtain ⟨hA1, hB1⟩ := hx j₁ hj₁
-    obtain ⟨hA2, hB2⟩ := hx j₂ hj₂
-    by_contra hne
+    simp only [straddle, Finset.mem_filter, Finset.mem_univ, true_and] at hj₁ hj₂
     have hstep : ∀ a b : Fin n, a < b → jobPrefix p a ≤ jobBefore p b := fun a b hab =>
       Finset.sum_le_sum_of_subset_of_nonneg
         (fun k hk => Finset.mem_filter.mpr
           ⟨Finset.mem_univ k, lt_of_le_of_lt (Finset.mem_filter.mp hk).2 hab⟩)
         (fun k _ _ => hp k)
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · linarith [hstep j₁ j₂ hlt]
-    · linarith [hstep j₂ j₁ hgt]
-  -- At most one job lies in `leftSplit` (any such job strictly straddles `T * speedBefore s i`).
-  have hcardL : leftSplit.card ≤ 1 := by
-    refine hcard_straddle leftSplit (T * speedBefore s i) fun j hj => ?_
-    have hjA := Finset.mem_filter.mp hj
-    have hpj : 0 < p j := (Finset.mem_filter.mp hjA.1).2.2
-    have hval : (firstFracMachine p s j).val + 1 = i.val := hjA.2
-    have hfirst_pos := (firstFracMachine_spec hp hs hpj).1
-    have hD0 : T * speedPrefix s (firstFracMachine p s j) = T * speedBefore s i := by
-      congr 1
-      have hlt : (firstFracMachine p s j).val + 1 < m := hval ▸ i.isLt
-      have := speedBefore_succ_eq (s := s) hlt
-      have hi_eq : (⟨(firstFracMachine p s j).val + 1, hlt⟩ : Fin m) = i := Fin.ext hval
-      rw [hi_eq] at this
-      exact this.symm
-    have hA_lt : jobBefore p j < T * speedBefore s i := by
-      rw [← hD0]
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos] at hfirst_pos
-      exact (le_max_left _ _).trans_lt (hfirst_pos.trans_le (min_le_right _ _))
-    have hcond : ¬ α ≤ firstFracRatio p s j := by
-      intro hc
-      have hassign := (Finset.mem_filter.mp hjA.1).2.1
-      simp only [coupledRoundSorted, hc, ↓reduceIte] at hassign
-      have := congrArg Fin.val hassign; omega
-    have hrat_lt : firstFracRatio p s j < 1 := lt_of_lt_of_le (not_le.mp hcond) hα1
-    obtain ⟨hlt_m, hnext_work⟩ :=
-      firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hrat_lt
-    have hi_eq : (⟨(firstFracMachine p s j).val + 1, hlt_m⟩ : Fin m) = i := Fin.ext hval
-    have hpos_i : 0 < fracJobWork p s j i := by
-      rw [← hi_eq, hnext_work]
-      have := (div_lt_one hpj).mp
-        (by simpa only [firstFracRatio, hpj.ne', ↓reduceIte] using hrat_lt)
+    rcases lt_trichotomy j₁ j₂ with h | h | h
+    · linarith [hstep _ _ h]
+    · exact h
+    · linarith [hstep _ _ h]
+  -- The rounding excess `p j - fracJobWork p s j i` of a job sent to `i` is below `α * T * s i`
+  -- for a job moved up from `i - 1`, which straddles `T * speedBefore s i`, and below
+  -- `(1 - α) * T * s i` for a job kept on `i` but split with `i + 1`, which straddles
+  -- `T * speedPrefix s i`.
+  have hpoint : ∀ j, (if coupledRoundSorted p s α j = i then p j - fracJobWork p s j i else 0) ≤
+      (if j ∈ straddle (T * speedBefore s i) then α * (T * s i) else 0) +
+        (if j ∈ straddle (T * speedPrefix s i) then (1 - α) * (T * s i) else 0) := by
+    intro j
+    have h0 : 0 ≤ (if j ∈ straddle (T * speedBefore s i) then α * (T * s i) else 0) +
+        (if j ∈ straddle (T * speedPrefix s i) then (1 - α) * (T * s i) else 0) := by
+      split_ifs <;> nlinarith
+    by_cases hj : coupledRoundSorted p s α j = i
+    swap
+    · simpa only [hj, ↓reduceIte] using h0
+    simp only [hj, ↓reduceIte]
+    rcases (hp j).eq_or_lt with h0p | hpj
+    · linarith [fracJobWork_nonneg p s j i]
+    have hfirst := (firstFracMachine_spec hp hs hpj).1
+    have hr := firstFracRatio_of_pos s hpj
+    rcases (fracJobWork_le (hp j) s (firstFracMachine p s j)).eq_or_lt with hfull | hsplit
+    · -- An unsplit job sits wholly on `i`: no excess.
+      obtain rfl : firstFracMachine p s j = i := by
+        have hα : α ≤ firstFracRatio p s j := by rwa [hr, hfull, div_self hpj.ne']
+        rw [← hj, coupledRoundSorted]; simp only [hα, ↓reduceIte]
       linarith
-    have hC_lt : T * speedBefore s i < jobPrefix p j := by
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos] at hpos_i
-      exact (le_max_right _ _).trans_lt (hpos_i.trans_le (min_le_left _ _))
-    exact ⟨hA_lt, hC_lt⟩
-  -- At most one job lies in `rightSplit` (any such job strictly straddles `T * speedPrefix s i`).
-  have hcardR : rightSplit.card ≤ 1 := by
-    refine hcard_straddle rightSplit (T * speedPrefix s i) fun j hj => ?_
-    have hjA := Finset.mem_filter.mp hj
-    have hpj : 0 < p j := (Finset.mem_filter.mp hjA.1).2.2
-    have hi₀_eq : firstFracMachine p s j = i := hjA.2.1
-    have hlt_work : fracJobWork p s j i < p j := hjA.2.2
-    have hpos_i : 0 < fracJobWork p s j i := hi₀_eq ▸ (firstFracMachine_spec hp hs hpj).1
-    have hA_lt : jobBefore p j < T * speedPrefix s i := by
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos] at hpos_i
-      exact (le_max_left _ _).trans_lt (hpos_i.trans_le (min_le_right _ _))
-    have hrat_lt : firstFracRatio p s j < 1 := by
-      simp only [firstFracRatio, hpj.ne', ↓reduceIte, hi₀_eq]
-      exact (div_lt_one hpj).mpr hlt_work
-    obtain ⟨hlt_m, hnext_work⟩ :=
-      firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hrat_lt
-    have hpos_next : 0 < fracJobWork p s j ⟨i.val + 1, hi₀_eq ▸ hlt_m⟩ := by
-      have hEq : (⟨(firstFracMachine p s j).val + 1, hlt_m⟩ : Fin m) =
-          ⟨i.val + 1, hi₀_eq ▸ hlt_m⟩ := Fin.ext (by simp [hi₀_eq])
-      rw [← hEq, hnext_work, hi₀_eq]
-      linarith
-    have hD_lt : T * speedPrefix s i < jobPrefix p j := by
-      have hsb : speedBefore s ⟨i.val + 1, hi₀_eq ▸ hlt_m⟩ = speedPrefix s i :=
-        speedBefore_succ_eq (hi₀_eq ▸ hlt_m)
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos, hsb] at hpos_next
-      exact (le_max_right _ _).trans_lt (hpos_next.trans_le (min_le_left _ _))
-    exact ⟨hA_lt, hD_lt⟩
-  -- Sum the pointwise excess inequality over `assigned`.
-  have hsum_excess :
-      (∑ j ∈ assigned, p j) - (∑ j ∈ assigned, fracJobWork p s j i) ≤ T * s i := by
-    rw [← Finset.sum_sub_distrib]
-    calc ∑ j ∈ assigned, (p j - fracJobWork p s j i)
-      _ ≤ ∑ j ∈ assigned,
-            ((if j ∈ leftSplit then α * (T * s i) else 0) +
-             (if j ∈ rightSplit then (1 - α) * (T * s i) else 0)) :=
-          Finset.sum_le_sum hpoint
-      _ = (∑ j ∈ assigned, if j ∈ leftSplit then α * (T * s i) else 0) +
-          (∑ j ∈ assigned, if j ∈ rightSplit then (1 - α) * (T * s i) else 0) :=
-          Finset.sum_add_distrib
-      _ = (leftSplit.card : ℝ) * (α * (T * s i)) +
-          (rightSplit.card : ℝ) * ((1 - α) * (T * s i)) := by
-          have hL : (∑ j ∈ assigned, if j ∈ leftSplit then α * (T * s i) else 0) =
-              (leftSplit.card : ℝ) * (α * (T * s i)) := by
-            rw [← Finset.sum_filter, Finset.filter_mem_eq_inter,
-              Finset.inter_eq_right.mpr (Finset.filter_subset _ _), Finset.sum_const, nsmul_eq_mul]
-          have hR : (∑ j ∈ assigned, if j ∈ rightSplit then (1 - α) * (T * s i) else 0) =
-              (rightSplit.card : ℝ) * ((1 - α) * (T * s i)) := by
-            rw [← Finset.sum_filter, Finset.filter_mem_eq_inter,
-              Finset.inter_eq_right.mpr (Finset.filter_subset _ _), Finset.sum_const, nsmul_eq_mul]
-          rw [hL, hR]
-      _ ≤ 1 * (α * (T * s i)) + 1 * ((1 - α) * (T * s i)) := by
-          have h1 : (leftSplit.card : ℝ) ≤ 1 := by exact_mod_cast hcardL
-          have h2 : (rightSplit.card : ℝ) ≤ 1 := by exact_mod_cast hcardR
-          have hTsi : 0 ≤ T * s i := mul_nonneg hT (hs i).le
-          exact add_le_add
-            (mul_le_mul_of_nonneg_right h1 (mul_nonneg hα0 hTsi))
-            (mul_le_mul_of_nonneg_right h2 (mul_nonneg (sub_nonneg.mpr hα1) hTsi))
-      _ = T * s i := by ring
-  have hfrac_le : ∑ j ∈ assigned, fracJobWork p s j i ≤ T * s i := by
-    calc ∑ j ∈ assigned, fracJobWork p s j i
-      _ ≤ ∑ j : Fin n, fracJobWork p s j i :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+    obtain ⟨i₁, hval, hwork₁, hcs⟩ := coupledRoundSorted_eq_ite_of_split hp hs hs_anti hsplit
+    have hpos₁ : 0 < fracJobWork p s j i₁ := by rw [hwork₁]; linarith
+    -- `j` straddles the boundary `T * speedBefore s i₁ = T * speedPrefix s i₀` of its two machines.
+    have hSB := speedBefore_eq_speedPrefix_of_val_eq_succ (s := s) hval
+    have hmid : jobBefore p j < T * speedBefore s i₁ ∧ T * speedBefore s i₁ < jobPrefix p j :=
+      ⟨hSB ▸ (lt_of_fracJobWork_pos hfirst).1, (lt_of_fracJobWork_pos hpos₁).2⟩
+    rw [hcs α, hr] at hj
+    split_ifs at hj with hα
+    · -- Kept on `i`: excess `p j - fracJobWork p s j i ≤ (1 - α) * p j`.
+      subst hj
+      rw [le_div_iff₀ hpj] at hα
+      have hpT := (div_le_iff₀ (hs _)).mp
+        (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hfirst)
+      rw [← hSB]
+      simp only [straddle, Finset.mem_filter, Finset.mem_univ, true_and, hmid, and_self,
+        ↓reduceIte]
+      split_ifs <;> nlinarith
+    · -- Moved up to `i`: excess `fracJobWork p s j i₀ < α * p j`.
+      subst hj
+      rw [not_le, div_lt_iff₀ hpj] at hα
+      have hpT := (div_le_iff₀ (hs _)).mp
+        (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hpos₁)
+      simp only [straddle, Finset.mem_filter, Finset.mem_univ, true_and, hmid, and_self,
+        ↓reduceIte, hwork₁]
+      split_ifs <;> nlinarith
+  have hfrac : ∑ j : Fin n with coupledRoundSorted p s α j = i, fracJobWork p s j i ≤ T * s i :=
+    calc _ ≤ ∑ j : Fin n, fracJobWork p s j i :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
             fun j _ _ => fracJobWork_nonneg p s j i
       _ = fracLoadSorted p s i := sum_fracJobWork_jobs hp hs i
       _ ≤ T * s i := min_le_left _ _
-  rw [hsum_eq]
+  have hexcess :
+      ∑ j : Fin n with coupledRoundSorted p s α j = i, (p j - fracJobWork p s j i) ≤ T * s i :=
+    calc _ ≤ ∑ j : Fin n, ((if j ∈ straddle (T * speedBefore s i) then α * (T * s i) else 0) +
+            (if j ∈ straddle (T * speedPrefix s i) then (1 - α) * (T * s i) else 0)) := by
+          rw [Finset.sum_filter]; exact Finset.sum_le_sum fun j _ => hpoint j
+      _ = (straddle (T * speedBefore s i)).card * (α * (T * s i)) +
+            (straddle (T * speedPrefix s i)).card * ((1 - α) * (T * s i)) := by
+          simp only [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter,
+            Finset.sum_const, nsmul_eq_mul]
+      _ ≤ 1 * (α * (T * s i)) + 1 * ((1 - α) * (T * s i)) := by
+          have hC : ((straddle (T * speedBefore s i)).card : ℝ) ≤ 1 := by exact_mod_cast hstraddle _
+          have hD : ((straddle (T * speedPrefix s i)).card : ℝ) ≤ 1 := by exact_mod_cast hstraddle _
+          exact add_le_add (mul_le_mul_of_nonneg_right hC (mul_nonneg hα0 hTs))
+            (mul_le_mul_of_nonneg_right hD (mul_nonneg (sub_nonneg.mpr hα1) hTs))
+      _ = T * s i := by ring
+  rw [Finset.sum_sub_distrib] at hexcess
   linarith
 
 /-- Coupled uniform-threshold randomized rounding allocation on arbitrary finite linearly ordered
@@ -1776,7 +1594,8 @@ machines `M` and jobs `J` ([Lavi2007], Definition 12.7, p. 307). -/
 
 /-- **Theorem 12.8 (ex-post `2`-approximation)** ([Lavi2007], §12.2.1, pp. 307–308): for every
 threshold `α ∈ [0, 1]`, `coupledRoundAlloc w c α` achieves makespan at most
-`2 * makespanLBOf w c ≤ 2 * optRelatedMakespan w c`. -/
+`2 * makespanLBOf w c` (hence at most `2 * optRelatedMakespan w c` by
+`makespanLBOf_le_optRelatedMakespan`). -/
 theorem relatedMakespan_coupledRoundAlloc_le {M J : Type*} [Fintype M] [LinearOrder M]
     [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) :
@@ -1821,69 +1640,31 @@ theorem optRelatedMakespan_le_two_mul_makespanLBOf {M J : Type*} [Fintype M] [Li
   (optRelatedMakespan_le w c (coupledRoundAlloc w c 0)).trans
     (relatedMakespan_coupledRoundAlloc_le hw hc le_rfl zero_le_one)
 
-private theorem setIntegral_Icc_ite_le {f : ℝ} (hf0 : 0 ≤ f) (hf1 : f ≤ 1) (v : ℝ) :
-    ∫ α in Set.Icc (0 : ℝ) 1, (if α ≤ f then v else 0) = f * v := by
+private theorem integrableOn_and_setIntegral_Icc_piecewise {f : ℝ} (a b : ℝ)
+    (hf0 : 0 ≤ f) (hf1 : f ≤ 1)
+    {g : ℝ → ℝ} (hg1 : ∀ α ∈ Set.Icc (0 : ℝ) f, g α = a)
+    (hg2 : ∀ α ∈ Set.Ioc f 1, g α = b) :
+    IntegrableOn g (Set.Icc 0 1) volume ∧
+      ∫ α in Set.Icc (0 : ℝ) 1, g α = f * a + (1 - f) * b := by
   have hunion : Set.Icc (0 : ℝ) 1 = Set.Icc 0 f ∪ Set.Ioc f 1 :=
     (Set.Icc_union_Ioc_eq_Icc hf0 hf1).symm
   have hdisj : Disjoint (Set.Icc (0 : ℝ) f) (Set.Ioc f 1) :=
     Set.disjoint_left.mpr fun _ h1 h2 => not_lt.mpr h1.2 h2.1
   have hmeas1 : volume (Set.Icc (0 : ℝ) f) ≠ ⊤ := by simp [Real.volume_Icc]
-  have hint1 : IntegrableOn (fun α : ℝ => if α ≤ f then v else 0) (Set.Icc 0 f) volume :=
-    (integrableOn_const (C := v) (hs := hmeas1)).congr_fun
-      (fun α hα => by simp [hα.2]) measurableSet_Icc
-  have hint2 : IntegrableOn (fun α : ℝ => if α ≤ f then v else 0) (Set.Ioc f 1) volume :=
-    (integrableOn_zero (μ := volume) (s := Set.Ioc f 1)).congr_fun
-      (fun α hα => by simp [not_le.mpr hα.1]) measurableSet_Ioc
-  rw [hunion, setIntegral_union hdisj measurableSet_Ioc hint1 hint2]
-  have h1 : ∫ α in Set.Icc (0 : ℝ) f, (if α ≤ f then v else 0) = f * v := by
-    rw [setIntegral_congr_fun measurableSet_Icc (g := fun _ => v) (fun α hα => by simp [hα.2]),
-      setIntegral_const, Measure.real, Real.volume_Icc, sub_zero,
-      ENNReal.toReal_ofReal hf0, smul_eq_mul]
-  have h2 : ∫ α in Set.Ioc f 1, (if α ≤ f then v else 0) = 0 := by
-    rw [setIntegral_congr_fun measurableSet_Ioc (g := fun _ => (0 : ℝ))
-      (fun α hα => by simp [not_le.mpr hα.1]), integral_zero]
-  rw [h1, h2, add_zero]
-
-private theorem setIntegral_Icc_ite_lt {f : ℝ} (hf0 : 0 ≤ f) (hf1 : f ≤ 1) (v : ℝ) :
-    ∫ α in Set.Icc (0 : ℝ) 1, (if f < α then v else 0) = (1 - f) * v := by
-  have hunion : Set.Icc (0 : ℝ) 1 = Set.Icc 0 f ∪ Set.Ioc f 1 :=
-    (Set.Icc_union_Ioc_eq_Icc hf0 hf1).symm
-  have hdisj : Disjoint (Set.Icc (0 : ℝ) f) (Set.Ioc f 1) :=
-    Set.disjoint_left.mpr fun _ h1 h2 => not_lt.mpr h1.2 h2.1
-  have hmeas2 : volume (Set.Ioc f 1) ≠ ⊤ := by simp [Real.volume_Ioc]
-  have hint1 : IntegrableOn (fun α : ℝ => if f < α then v else 0) (Set.Icc 0 f) volume :=
-    (integrableOn_zero (μ := volume) (s := Set.Icc 0 f)).congr_fun
-      (fun α hα => by simp [not_lt.mpr hα.2]) measurableSet_Icc
-  have hint2 : IntegrableOn (fun α : ℝ => if f < α then v else 0) (Set.Ioc f 1) volume :=
-    (integrableOn_const (C := v) (hs := hmeas2)).congr_fun
-      (fun α hα => by simp [hα.1]) measurableSet_Ioc
-  rw [hunion, setIntegral_union hdisj measurableSet_Ioc hint1 hint2]
-  have h1 : ∫ α in Set.Icc (0 : ℝ) f, (if f < α then v else 0) = 0 := by
-    rw [setIntegral_congr_fun measurableSet_Icc (g := fun _ => (0 : ℝ))
-      (fun α hα => by simp [not_lt.mpr hα.2]), integral_zero]
-  have h2 : ∫ α in Set.Ioc f 1, (if f < α then v else 0) = (1 - f) * v := by
-    rw [setIntegral_congr_fun measurableSet_Ioc (g := fun _ => v) (fun α hα => by simp [hα.1]),
-      setIntegral_const, Measure.real, Real.volume_Ioc,
-      ENNReal.toReal_ofReal (sub_nonneg.mpr hf1), smul_eq_mul]
-  rw [h1, h2, zero_add]
-
-private theorem integrableOn_Icc_ite_le {f : ℝ} (hf0 : 0 ≤ f) (hf1 : f ≤ 1) (v : ℝ) :
-    IntegrableOn (fun α : ℝ => if α ≤ f then v else 0) (Set.Icc 0 1) volume := by
-  rw [← Set.Icc_union_Ioc_eq_Icc hf0 hf1]
-  have hmeas1 : volume (Set.Icc (0 : ℝ) f) ≠ ⊤ := by simp [Real.volume_Icc]
-  exact ((integrableOn_const (C := v) (hs := hmeas1)).congr_fun
-      (fun α hα => by simp [hα.2]) measurableSet_Icc).union
-    ((integrableOn_zero (μ := volume) (s := Set.Ioc f 1)).congr_fun
-      (fun α hα => by simp [not_le.mpr hα.1]) measurableSet_Ioc)
-
-private theorem integrableOn_Icc_ite_lt {f : ℝ} (hf0 : 0 ≤ f) (hf1 : f ≤ 1) (v : ℝ) :
-    IntegrableOn (fun α : ℝ => if f < α then v else 0) (Set.Icc 0 1) volume := by
-  rw [← Set.Icc_union_Ioc_eq_Icc hf0 hf1]
-  have hmeas2 : volume (Set.Ioc f 1) ≠ ⊤ := by simp [Real.volume_Ioc]
-  exact ((integrableOn_zero (μ := volume) (s := Set.Icc 0 f)).congr_fun
-      (fun α hα => by simp [not_lt.mpr hα.2]) measurableSet_Icc).union
-    ((integrableOn_const (C := v) (hs := hmeas2)).congr_fun
-      (fun α hα => by simp [hα.1]) measurableSet_Ioc)
+  have hmeas2 : volume (Set.Ioc f 1) ≠ ⊤ := by simp
+  have hint1 : IntegrableOn g (Set.Icc 0 f) volume :=
+    (integrableOn_const (C := a) (hs := hmeas1)).congr_fun
+      (fun α hα => (hg1 α hα).symm) measurableSet_Icc
+  have hint2 : IntegrableOn g (Set.Ioc f 1) volume :=
+    (integrableOn_const (C := b) (hs := hmeas2)).congr_fun
+      (fun α hα => (hg2 α hα).symm) measurableSet_Ioc
+  refine ⟨hunion ▸ hint1.union hint2, ?_⟩
+  rw [hunion, setIntegral_union hdisj measurableSet_Ioc hint1 hint2,
+    setIntegral_congr_fun measurableSet_Icc hg1, setIntegral_const,
+    setIntegral_congr_fun measurableSet_Ioc hg2, setIntegral_const,
+    Measure.real, Measure.real, Real.volume_Icc, Real.volume_Ioc, sub_zero,
+    ENNReal.toReal_ofReal hf0, ENNReal.toReal_ofReal (sub_nonneg.mpr hf1),
+    smul_eq_mul, smul_eq_mul]
 
 /-- **Theorem 12.8 (unbiased expected load)** ([Lavi2007], §12.2.1, pp. 307–308): under uniform
 `α ∼ U[0, 1]`, the expected work assigned to every machine `i` by `coupledRoundAlloc` equals its
@@ -1922,81 +1703,60 @@ theorem integral_work_coupledRoundAlloc {M J : Type*} [Fintype M] [LinearOrder M
         fracJobWork p sSorted j r := by
     intro j
     rcases (hp j).eq_or_lt with hp0 | hpj
-    · have hf0 : fracJobWork p sSorted j r = 0 := by
-        have hle := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p sSorted j k)
-          (Finset.mem_univ r)
-        rw [sum_fracJobWork_eq hp hs j, ← hp0] at hle
-        exact le_antisymm hle (fracJobWork_nonneg p sSorted j r)
-      have hzero : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
+    · have hzero : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
           fun _ => 0 := funext fun _ => by simp [← hp0]
-      rw [hzero, hf0]
+      rw [hzero, le_antisymm ((fracJobWork_le (hp j) sSorted r).trans hp0.ge)
+        (fracJobWork_nonneg p sSorted j r)]
       exact ⟨integrableOn_zero, integral_zero _ _⟩
-    · set i₀ := firstFracMachine p sSorted j
-      set f := firstFracRatio p sSorted j
-      obtain ⟨hf0, hf1⟩ := firstFracRatio_mem_Ioc hp hs hpj
-      rcases hf1.eq_or_lt with hf_eq1 | hf_lt1
-      · have hwork_i0 : fracJobWork p sSorted j i₀ = p j := by
-          simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hf_eq1
-          exact (div_eq_one_iff_eq hpj.ne').mp hf_eq1
-        have hEqOn : Set.EqOn
-            (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0)
-            (fun _ => if i₀ = r then p j else 0) (Set.Icc 0 1) := fun α hα => by
-          have hle : α ≤ firstFracRatio p sSorted j := hf_eq1.symm ▸ hα.2
-          simp only [coupledRoundSorted, hle, ↓reduceIte, i₀]
-        have hmeas : volume (Set.Icc (0 : ℝ) 1) ≠ ⊤ := by simp [Real.volume_Icc]
-        refine ⟨(integrableOn_const (C := if i₀ = r then p j else 0) (hs := hmeas)).congr_fun
-            hEqOn.symm measurableSet_Icc, ?_⟩
-        rw [setIntegral_congr_fun measurableSet_Icc hEqOn, setIntegral_const, Measure.real,
-          Real.volume_Icc]
-        simp only [sub_zero, ENNReal.toReal_ofReal zero_le_one, one_smul]
-        by_cases hir : i₀ = r
-        · rw [← hir]
-          simp only [↓reduceIte, hwork_i0]
-        · simp only [hir, ↓reduceIte]
-          have hsum := sum_fracJobWork_eq hp hs j
-          have hrest : ∑ k ∈ Finset.univ.erase i₀, fracJobWork p sSorted j k = 0 := by
-            have := Finset.add_sum_erase Finset.univ (fracJobWork p sSorted j) (Finset.mem_univ i₀)
-            linarith
-          exact (Finset.sum_eq_zero_iff_of_nonneg (fun k _ => fracJobWork_nonneg p sSorted j k)).mp
-            hrest r (Finset.mem_erase.mpr ⟨Ne.symm hir, Finset.mem_univ r⟩) |>.symm
-      · obtain ⟨hlt_m, hnext_work⟩ :=
-          firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hf_lt1
-        let iNext : Fin (Fintype.card M) := ⟨i₀.val + 1, hlt_m⟩
-        have hne_pair : i₀ ≠ iNext := fun h => by
-          have := congrArg Fin.val h; simp [iNext] at this
-        have hcs : ∀ α : ℝ, coupledRoundSorted p sSorted α j = if α ≤ f then i₀ else iNext :=
-          fun α => by simp only [coupledRoundSorted, hlt_m, ↓reduceDIte, i₀, f, iNext]
-        by_cases h1 : r = i₀
-        · rw [h1]
-          have hfn : (fun α : ℝ => if coupledRoundSorted p sSorted α j = i₀ then p j else 0) =
-              fun α : ℝ => if α ≤ f then p j else 0 := funext fun α => by
-            rw [hcs α]
-            by_cases hc : α ≤ f <;> simp [hc, hne_pair.symm]
-          rw [hfn]
-          refine ⟨integrableOn_Icc_ite_le hf0.le hf_lt1.le (p j), ?_⟩
-          rw [setIntegral_Icc_ite_le hf0.le hf_lt1.le (p j)]
-          simp only [firstFracRatio, hpj.ne', ↓reduceIte, i₀]
-          exact div_mul_cancel₀ _ hpj.ne'
-        · by_cases h2 : r = iNext
-          · rw [h2]
-            have hfn : (fun α : ℝ => if coupledRoundSorted p sSorted α j = iNext then p j else 0) =
-                fun α : ℝ => if f < α then p j else 0 := funext fun α => by
-              rw [hcs α]
-              by_cases hc : α ≤ f
-              · simp [hc, not_lt.mpr hc, hne_pair]
-              · simp [hc, not_le.mp hc]
-            rw [hfn]
-            refine ⟨integrableOn_Icc_ite_lt hf0.le hf_lt1.le (p j), ?_⟩
-            rw [setIntegral_Icc_ite_lt hf0.le hf_lt1.le (p j), hnext_work]
-            simp only [firstFracRatio, hpj.ne', ↓reduceIte]
-            field_simp [hpj.ne']
-          · have hfn : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
-                fun _ => 0 := funext fun α => by
-              rw [hcs α]
-              by_cases hc : α ≤ f <;> simp [hc, Ne.symm h1, Ne.symm h2]
-            rw [hfn, fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1
-              (fun hv => h2 (Fin.ext hv))]
-            exact ⟨integrableOn_zero, integral_zero _ _⟩
+    set i₀ := firstFracMachine p sSorted j with hi₀
+    obtain ⟨hf0, hf1⟩ := firstFracRatio_mem_Ioc hp hs j
+    rcases (fracJobWork_le (hp j) sSorted i₀).eq_or_lt with hfull | hsplit
+    · -- Unsplit: every `α ≤ 1` sends `j` to `i₀`, which carries all of `j`.
+      have hf : firstFracRatio p sSorted j = 1 := by
+        rw [firstFracRatio_of_pos _ hpj, hfull, div_self hpj.ne']
+      obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise
+        (if i₀ = r then p j else 0) 0 zero_le_one le_rfl
+        (g := fun α => if coupledRoundSorted p sSorted α j = r then p j else 0)
+        (fun α hα => by
+          have hle : α ≤ firstFracRatio p sSorted j := hf ▸ hα.2
+          simp only [coupledRoundSorted, hle, ↓reduceIte, i₀])
+        (fun α hα => absurd hα.2 (not_le.mpr hα.1))
+      refine ⟨hint, heq.trans ?_⟩
+      rw [one_mul, sub_self, zero_mul, add_zero]
+      split_ifs with hir
+      · rw [← hir, hfull]
+      · have := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ {i₀, r})
+          fun k _ _ => fracJobWork_nonneg p sSorted j k
+        rw [Finset.sum_pair hir, sum_fracJobWork_eq hp hs j, hfull] at this
+        linarith [fracJobWork_nonneg p sSorted j r]
+    obtain ⟨iNext, hval, hnext_work, hcs⟩ :=
+      coupledRoundSorted_eq_ite_of_split hp hs hs_anti hsplit
+    rw [← hi₀] at hval hnext_work hcs
+    have hne_pair : i₀ ≠ iNext := Fin.ne_of_val_ne (by omega)
+    by_cases h1 : r = i₀
+    · rw [h1]
+      obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise (p j) 0 hf0.le hf1
+        (g := fun α => if coupledRoundSorted p sSorted α j = i₀ then p j else 0)
+        (fun α hα => by simp [hcs α, hα.2])
+        (fun α hα => by simp [hcs α, not_le.mpr hα.1, hne_pair.symm])
+      refine ⟨hint, heq.trans ?_⟩
+      rw [mul_zero, add_zero, firstFracRatio_of_pos _ hpj, div_mul_cancel₀ _ hpj.ne']
+    by_cases h2 : r = iNext
+    · rw [h2]
+      obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise 0 (p j) hf0.le hf1
+        (g := fun α => if coupledRoundSorted p sSorted α j = iNext then p j else 0)
+        (fun α hα => by simp [hcs α, hα.2, hne_pair])
+        (fun α hα => by simp [hcs α, not_le.mpr hα.1])
+      refine ⟨hint, heq.trans ?_⟩
+      rw [mul_zero, zero_add, hnext_work, firstFracRatio_of_pos _ hpj, ← hi₀]
+      field_simp
+    have hfn : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
+        fun _ => 0 := funext fun α => by
+      rw [hcs α]
+      by_cases hc : α ≤ firstFracRatio p sSorted j <;> simp [hc, Ne.symm h1, Ne.symm h2]
+    rw [hfn, fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1
+      fun hv => h2 (Fin.ext (hv.trans hval.symm))]
+    exact ⟨integrableOn_zero, integral_zero _ _⟩
   rw [integral_finsetSum Finset.univ fun j _ => (hterm j).1]
   calc ∑ j : Fin (Fintype.card J),
         ∫ α in Set.Icc (0 : ℝ) 1, if coupledRoundSorted p sSorted α j = r then p j else 0
@@ -2037,7 +1797,8 @@ p. 328): assigns each job in full to the first machine that receives a positive 
   coupledRoundAlloc w c 0 j
 
 /-- **Exercise 12.3 (part 1: `2`-approximation)** ([Lavi2007], p. 328): natural deterministic
-greedy rounding achieves makespan at most `2 * makespanLBOf w c ≤ 2 * optRelatedMakespan w c`. -/
+greedy rounding achieves makespan at most `2 * optRelatedMakespan w c` (via
+`relatedMakespan_coupledRoundAlloc_le` and `makespanLBOf_le_optRelatedMakespan`). -/
 theorem relatedMakespan_greedyRoundAlloc_le {M J : Type*} [Fintype M] [LinearOrder M]
     [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) :
@@ -2056,179 +1817,118 @@ theorem not_isAntitoneWork_greedyRoundWork :
   let c₁ : Fin 3 → ℝ := ![1 / 2, 1, 2]
   let c₂ : Fin 3 → ℝ := Function.update c₁ 1 (10 / 9)
   have hc₁ : c₁ ∈ posCosts := fun i => by fin_cases i <;> norm_num [c₁]
-  have hw_anti : Antitone w := fun a b hab => by
-    fin_cases a <;> fin_cases b <;> simp_all [w] <;> norm_num
-  have hs₁_anti : Antitone (fun i : Fin 3 => (c₁ i)⁻¹) := fun a b hab => by
-    fin_cases a <;> fin_cases b <;> simp_all [c₁] <;> norm_num
-  have hs₂_anti : Antitone (fun i : Fin 3 => (c₂ i)⁻¹) := fun a b hab => by
-    fin_cases a <;> fin_cases b <;> simp_all [c₂, c₁] <;> norm_num
-  have heJ : descOrderEquiv w = Equiv.refl (Fin 4) := by
-    ext i
-    exact congrArg Fin.val (congrArg (fun e => e i) (descOrderEquiv_of_antitone hw_anti))
-  have heM₁ : descOrderEquiv (fun i : Fin 3 => (c₁ i)⁻¹) = Equiv.refl (Fin 3) := by
-    ext i
-    exact congrArg Fin.val (congrArg (fun e => e i) (descOrderEquiv_of_antitone hs₁_anti))
-  have heM₂ : descOrderEquiv (fun i : Fin 3 => (c₂ i)⁻¹) = Equiv.refl (Fin 3) := by
-    ext i
-    exact congrArg Fin.val (congrArg (fun e => e i) (descOrderEquiv_of_antitone hs₂_anti))
-  set s₁ : Fin 3 → ℝ := fun i => (c₁ i)⁻¹
-  set s₂ : Fin 3 → ℝ := fun i => (c₂ i)⁻¹
+  have hw_nonneg : ∀ j : Fin 4, 0 ≤ w j := fun j => by fin_cases j <;> norm_num [w]
+  have heJ : descOrderEquiv w = Equiv.refl (Fin 4) :=
+    Equiv.ext fun i => Fin.ext (congrArg Fin.val (congrArg (fun e => e i)
+      (descOrderEquiv_of_antitone fun a b hab => by
+        fin_cases a <;> fin_cases b <;> first | exact absurd hab (by decide) | norm_num [w])))
   have hjp : ∀ j : Fin 4, jobPrefix w j = (![4, 7, 9, 10] : Fin 4 → ℝ) j := fun j => by
     fin_cases j <;> simp [jobPrefix, Finset.sum_filter, Fin.sum_univ_four, w] <;> norm_num
   have hjb : ∀ j : Fin 4, jobBefore w j = (![0, 4, 7, 9] : Fin 4 → ℝ) j := fun j => by
     fin_cases j <;> simp [jobBefore, Finset.sum_filter, Fin.sum_univ_four, w] <;> norm_num
-  have hsp1 : ∀ i : Fin 3, speedPrefix s₁ i = (![2, 3, 7 / 2] : Fin 3 → ℝ) i := fun i => by
-    fin_cases i <;> simp [speedPrefix, Finset.sum_filter, Fin.sum_univ_three, s₁, c₁] <;> norm_num
-  have hsb1 : ∀ i : Fin 3, speedBefore s₁ i = (![0, 2, 3] : Fin 3 → ℝ) i := fun i => by
-    (fin_cases i <;> simp [speedBefore, Finset.sum_filter, Fin.sum_univ_three, s₁, c₁]); norm_num
-  have hsp2 : ∀ i : Fin 3, speedPrefix s₂ i = (![2, 29 / 10, 17 / 5] : Fin 3 → ℝ) i := fun i => by
-    fin_cases i <;>
-      simp [speedPrefix, Finset.sum_filter, Fin.sum_univ_three, s₂, c₂, c₁] <;> norm_num
-  have hsb2 : ∀ i : Fin 3, speedBefore s₂ i = (![0, 2, 29 / 10] : Fin 3 → ℝ) i := fun i => by
-    (fin_cases i <;> simp [speedBefore, Finset.sum_filter, Fin.sum_univ_three, s₂, c₂, c₁])
-    norm_num
-  have hT₁ : makespanLB w s₁ = 3 := by
-    have hge : 3 ≤ makespanLB w s₁ := by
-      refine le_trans ?_ (jobLB_le_makespanLB w s₁ 1)
-      simp only [jobLB, Finset.le_inf'_iff, Finset.mem_univ, forall_const]
-      intro i
-      fin_cases i
-      · refine le_max_of_le_right ?_; rw [hjp, hsp1]; norm_num
-      · refine le_max_of_le_left ?_; norm_num [w, s₁, c₁]
-      · refine le_max_of_le_left ?_; norm_num [w, s₁, c₁]
-    have hle : makespanLB w s₁ ≤ 3 := by
-      simp only [makespanLB, Finset.univ_nonempty, ↓reduceDIte, Finset.sup'_le_iff,
-        Finset.mem_univ, forall_const]
-      intro j
-      fin_cases j
-      · refine (Finset.inf'_le _ (Finset.mem_univ (0 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₁, c₁]
-        · rw [hjp, hsp1]; norm_num
-      · refine (Finset.inf'_le _ (Finset.mem_univ (1 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₁, c₁]
-        · rw [hjp, hsp1]; norm_num
-      · refine (Finset.inf'_le _ (Finset.mem_univ (1 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₁, c₁]
-        · rw [hjp, hsp1]; norm_num
-      · refine (Finset.inf'_le _ (Finset.mem_univ (2 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₁, c₁]
-        · rw [hjp, hsp1]; norm_num
-    exact le_antisymm hle hge
-  have hT₂ : makespanLB w s₂ = 10 / 3 := by
-    have hge : 10 / 3 ≤ makespanLB w s₂ := by
-      refine le_trans ?_ (jobLB_le_makespanLB w s₂ 1)
-      simp only [jobLB, Finset.le_inf'_iff, Finset.mem_univ, forall_const]
-      intro i
-      fin_cases i
-      · refine le_max_of_le_right ?_; rw [hjp, hsp2]; norm_num
-      · refine le_max_of_le_left ?_; norm_num [w, s₂, c₂, c₁]
-      · refine le_max_of_le_left ?_; norm_num [w, s₂, c₂, c₁]
-    have hle : makespanLB w s₂ ≤ 10 / 3 := by
-      simp only [makespanLB, Finset.univ_nonempty, ↓reduceDIte, Finset.sup'_le_iff,
-        Finset.mem_univ, forall_const]
-      intro j
-      fin_cases j
-      · refine (Finset.inf'_le _ (Finset.mem_univ (0 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₂, c₂, c₁]
-        · rw [hjp, hsp2]; norm_num
-      · refine (Finset.inf'_le _ (Finset.mem_univ (1 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₂, c₂, c₁]
-        · rw [hjp, hsp2]; norm_num
-      · refine (Finset.inf'_le _ (Finset.mem_univ (1 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₂, c₂, c₁]
-        · rw [hjp, hsp2]; norm_num
-      · refine (Finset.inf'_le _ (Finset.mem_univ (2 : Fin 3))).trans (max_le ?_ ?_)
-        · norm_num [w, s₂, c₂, c₁]
-        · rw [hjp, hsp2]; norm_num
-    exact le_antisymm hle hge
-  have hcr0 : ∀ (s : Fin 3 → ℝ), (∀ i, 0 < s i) → ∀ j : Fin 4,
-      coupledRoundSorted w s 0 j = firstFracMachine w s j := fun s hs j => by
-    have hpj : 0 < w j := by fin_cases j <;> norm_num [w]
-    have h0le : (0 : ℝ) ≤ firstFracRatio w s j :=
-      (firstFracRatio_mem_Ioc (fun k => by fin_cases k <;> norm_num [w]) hs hpj).1.le
-    simp only [coupledRoundSorted, h0le, ↓reduceIte]
-  have hs₁_pos : ∀ i : Fin 3, 0 < s₁ i := fun i => by fin_cases i <;> norm_num [s₁, c₁]
-  have hs₂_pos : ∀ i : Fin 3, 0 < s₂ i := fun i => by fin_cases i <;> norm_num [s₂, c₂, c₁]
-  have hw_nonneg : ∀ j : Fin 4, 0 ≤ w j := fun j => by fin_cases j <;> norm_num [w]
-  have hfirst_eq : ∀ (s : Fin 3 → ℝ) (hs : ∀ i, 0 < s i) (j : Fin 4) (i : Fin 3),
-      0 < fracJobWork w s j i → (∀ k < i, fracJobWork w s j k = 0) →
-      firstFracMachine w s j = i := fun s hs j i hpos hprev => by
-    have hpj : 0 < w j := by fin_cases j <;> norm_num [w]
-    obtain ⟨hf_pos, hf_min⟩ := firstFracMachine_spec hw_nonneg hs hpj
-    refine le_antisymm (hf_min i hpos) ?_
-    by_contra hlt
-    exact hf_pos.ne' (hprev _ (not_le.mp hlt))
-  have ha1 : greedyRoundAlloc w c₁ = ![0, 0, 1, 2] := by
+  have halloc (c sp sb : Fin 3 → ℝ) (T : ℝ) (a : Fin 4 → Fin 3)
+      (hs_pos : ∀ i, 0 < (c i)⁻¹) (hs_anti : Antitone fun i => (c i)⁻¹)
+      (hsp : ∀ i, speedPrefix (fun k => (c k)⁻¹) i = sp i)
+      (hsb : ∀ i, speedBefore (fun k => (c k)⁻¹) i = sb i)
+      (hT_ge : ∀ i : Fin 3, T ≤ max (w 1 / (c i)⁻¹) (jobPrefix w 1 / sp i))
+      (hT_le : ∀ j : Fin 4, ∃ i : Fin 3, max (w j / (c i)⁻¹) (jobPrefix w j / sp i) ≤ T)
+      (hpos : ∀ j, 0 < intervalOverlap (jobBefore w j) (jobPrefix w j)
+        (T * sb (a j)) (T * sp (a j)))
+      (hprev : ∀ j k, k < a j →
+        intervalOverlap (jobBefore w j) (jobPrefix w j) (T * sb k) (T * sp k) = 0) :
+      greedyRoundAlloc w c = a := by
+    let s : Fin 3 → ℝ := fun i => (c i)⁻¹
+    have hT : makespanLB w s = T := le_antisymm
+      (by
+        simp only [makespanLB, Finset.univ_nonempty, ↓reduceDIte, Finset.sup'_le_iff,
+          Finset.mem_univ, forall_const]
+        intro j
+        obtain ⟨i, hi⟩ := hT_le j
+        exact (Finset.inf'_le _ (Finset.mem_univ i)).trans (by simpa only [s, hsp i] using hi))
+      ((Finset.le_inf'_iff _ _).mpr (fun i _ => by simpa only [s, hsp i] using hT_ge i) |>.trans
+        (jobLB_le_makespanLB w s 1))
     funext j
-    have hrew : greedyRoundAlloc w c₁ j = firstFracMachine w s₁ j := by
-      change (descOrderEquiv s₁)
-        (coupledRoundSorted (w ∘ descOrderEquiv w) (s₁ ∘ descOrderEquiv s₁) 0
-          ((descOrderEquiv w).symm j)) = firstFracMachine w s₁ j
-      rw [heJ, heM₁]
-      exact hcr0 s₁ hs₁_pos j
+    have hpj : 0 < w j := by fin_cases j <;> norm_num [w]
+    have h0le : (0 : ℝ) ≤ firstFracRatio w s j := (firstFracRatio_mem_Ioc hw_nonneg hs_pos j).1.le
+    have heM : descOrderEquiv (fun i => (c i)⁻¹) = Equiv.refl (Fin 3) :=
+      Equiv.ext fun i => Fin.ext (congrArg Fin.val (congrArg (fun e => e i)
+        (descOrderEquiv_of_antitone hs_anti)))
+    have hrew : greedyRoundAlloc w c j = firstFracMachine w s j := by
+      rw [greedyRoundAlloc, coupledRoundAlloc]
+      dsimp only
+      rw [heJ, heM]
+      change coupledRoundSorted w s 0 j = firstFracMachine w s j
+      simp only [coupledRoundSorted, h0le, ↓reduceIte]
+    obtain ⟨hf_pos, hf_min⟩ := firstFracMachine_spec hw_nonneg hs_pos hpj
     rw [hrew]
-    fin_cases j
-    · refine hfirst_eq s₁ hs₁_pos 0 0 ?_
-        (fun k hk => by fin_cases k <;> exact absurd hk (by decide))
-      simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-    · refine hfirst_eq s₁ hs₁_pos 1 0 ?_
-        (fun k hk => by fin_cases k <;> exact absurd hk (by decide))
-      simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-    · refine hfirst_eq s₁ hs₁_pos 2 1 ?_ (fun k hk => by
-        fin_cases k
-        · simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-        · exact absurd hk (by decide)
-        · exact absurd hk (by decide))
-      simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-    · refine hfirst_eq s₁ hs₁_pos 3 2 ?_ (fun k hk => by
-        fin_cases k
-        · simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-        · simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-        · exact absurd hk (by decide))
-      simp only [fracJobWork, hT₁, intervalOverlap, hjb, hjp, hsb1, hsp1]; norm_num
-  have ha2 : greedyRoundAlloc w c₂ = ![0, 0, 1, 1] := by
-    funext j
-    have hrew : greedyRoundAlloc w c₂ j = firstFracMachine w s₂ j := by
-      change (descOrderEquiv s₂)
-        (coupledRoundSorted (w ∘ descOrderEquiv w) (s₂ ∘ descOrderEquiv s₂) 0
-          ((descOrderEquiv w).symm j)) = firstFracMachine w s₂ j
-      rw [heJ, heM₂]
-      exact hcr0 s₂ hs₂_pos j
-    rw [hrew]
-    fin_cases j
-    · refine hfirst_eq s₂ hs₂_pos 0 0 ?_
-        (fun k hk => by fin_cases k <;> exact absurd hk (by decide))
-      simp only [fracJobWork, hT₂, intervalOverlap, hjb, hjp, hsb2, hsp2]; norm_num
-    · refine hfirst_eq s₂ hs₂_pos 1 0 ?_
-        (fun k hk => by fin_cases k <;> exact absurd hk (by decide))
-      simp only [fracJobWork, hT₂, intervalOverlap, hjb, hjp, hsb2, hsp2]; norm_num
-    · refine hfirst_eq s₂ hs₂_pos 2 1 ?_ (fun k hk => by
-        fin_cases k
-        · simp only [fracJobWork, hT₂, intervalOverlap, hjb, hjp, hsb2, hsp2]; norm_num
-        · exact absurd hk (by decide)
-        · exact absurd hk (by decide))
-      simp only [fracJobWork, hT₂, intervalOverlap, hjb, hjp, hsb2, hsp2]; norm_num
-    · refine hfirst_eq s₂ hs₂_pos 3 1 ?_ (fun k hk => by
-        fin_cases k
-        · simp only [fracJobWork, hT₂, intervalOverlap, hjb, hjp, hsb2, hsp2]; norm_num
-        · exact absurd hk (by decide)
-        · exact absurd hk (by decide))
-      simp only [fracJobWork, hT₂, intervalOverlap, hjb, hjp, hsb2, hsp2]; norm_num
+    have hfw : ∀ k, fracJobWork w s j k =
+        intervalOverlap (jobBefore w j) (jobPrefix w j) (T * sb k) (T * sp k) := fun k => by
+      rw [fracJobWork, hT]
+      simp only [intervalOverlap, s, hsb, hsp]
+    refine le_antisymm
+      (hf_min (a j) ((hfw (a j)).symm ▸ hpos j))
+      (by_contra fun hlt => hf_pos.ne' ((hfw _).symm ▸ hprev j _ (not_le.mp hlt)))
+  have ha1 : greedyRoundAlloc w c₁ = ![0, 0, 1, 2] :=
+    halloc c₁ ![2, 3, 7 / 2] ![0, 2, 3] 3 ![0, 0, 1, 2]
+      (fun i => by fin_cases i <;> norm_num [c₁])
+      (fun a b hab => by
+        fin_cases a <;> fin_cases b <;> first | exact absurd hab (by decide) | norm_num [c₁])
+      (fun i => by
+        fin_cases i <;> simp [speedPrefix, Finset.sum_filter, Fin.sum_univ_three, c₁] <;> norm_num)
+      (fun i => by
+        fin_cases i <;> simp [speedBefore, Finset.sum_filter, Fin.sum_univ_three, c₁]
+        norm_num)
+      (fun i => by
+        fin_cases i
+        · exact le_max_of_le_right (by rw [hjp]; norm_num)
+        · exact le_max_of_le_left (by norm_num [w, c₁])
+        · exact le_max_of_le_left (by norm_num [w, c₁]))
+      (fun j => by
+        fin_cases j
+        · exact ⟨0, max_le (by norm_num [w, c₁]) (by rw [hjp]; norm_num)⟩
+        · exact ⟨1, max_le (by norm_num [w, c₁]) (by rw [hjp]; norm_num)⟩
+        · exact ⟨1, max_le (by norm_num [w, c₁]) (by rw [hjp]; norm_num)⟩
+        · exact ⟨2, max_le (by norm_num [w, c₁]) (by rw [hjp]; norm_num)⟩)
+      (fun j => by fin_cases j <;> simp only [intervalOverlap, hjb, hjp] <;> norm_num)
+      (fun j k hk => by fin_cases j <;> fin_cases k <;>
+        first | exact absurd hk (by decide) | (simp only [intervalOverlap, hjb, hjp]; norm_num))
+  have ha2 : greedyRoundAlloc w c₂ = ![0, 0, 1, 1] :=
+    halloc c₂ ![2, 29 / 10, 17 / 5] ![0, 2, 29 / 10] (10 / 3) ![0, 0, 1, 1]
+      (fun i => by fin_cases i <;> norm_num [c₂, c₁])
+      (fun a b hab => by
+        fin_cases a <;> fin_cases b <;> first | exact absurd hab (by decide) | norm_num [c₂, c₁])
+      (fun i => by
+        fin_cases i <;>
+          simp [speedPrefix, Finset.sum_filter, Fin.sum_univ_three, c₂, c₁] <;> norm_num)
+      (fun i => by
+        fin_cases i <;> simp [speedBefore, Finset.sum_filter, Fin.sum_univ_three, c₂, c₁]
+        norm_num)
+      (fun i => by
+        fin_cases i
+        · exact le_max_of_le_right (by rw [hjp]; norm_num)
+        · exact le_max_of_le_left (by norm_num [w, c₂, c₁])
+        · exact le_max_of_le_left (by norm_num [w, c₂, c₁]))
+      (fun j => by
+        fin_cases j
+        · exact ⟨0, max_le (by norm_num [w, c₂, c₁]) (by rw [hjp]; norm_num)⟩
+        · exact ⟨1, max_le (by norm_num [w, c₂, c₁]) (by rw [hjp]; norm_num)⟩
+        · exact ⟨1, max_le (by norm_num [w, c₂, c₁]) (by rw [hjp]; norm_num)⟩
+        · exact ⟨2, max_le (by norm_num [w, c₂, c₁]) (by rw [hjp]; norm_num)⟩)
+      (fun j => by fin_cases j <;> simp only [intervalOverlap, hjb, hjp] <;> norm_num)
+      (fun j k hk => by fin_cases j <;> fin_cases k <;>
+        first | exact absurd hk (by decide) | (simp only [intervalOverlap, hjb, hjp]; norm_num))
   intro hanti
   have hle := hanti c₁ hc₁ 1 (by norm_num : (0 : ℝ) < 1) (by norm_num : (0 : ℝ) < 10 / 9)
     (by norm_num : (1 : ℝ) ≤ 10 / 9)
-  have hupd1 : Function.update c₁ 1 1 = c₁ := Function.update_eq_self 1 c₁
-  change work w (greedyRoundAlloc w c₂) 1 ≤
-    work w (greedyRoundAlloc w (Function.update c₁ 1 1)) 1 at hle
-  rw [hupd1, ha1, ha2] at hle
+  change work w (greedyRoundAlloc w c₂) 1 ≤ work w (greedyRoundAlloc w (Function.update c₁ 1 1)) 1
+    at hle
+  rw [show Function.update c₁ 1 1 = c₁ from Function.update_eq_self 1 c₁, ha1, ha2] at hle
   have hw1 : work w (![0, 0, 1, 2] : Fin 4 → Fin 3) 1 = 2 := by
-    have hf : (Finset.univ.filter fun j : Fin 4 => (![0, 0, 1, 2] : Fin 4 → Fin 3) j = 1) = {2} :=
-      by decide
-    rw [work, hf, Finset.sum_singleton]; norm_num [w]
+    rw [work, Finset.sum_filter, Fin.sum_univ_four]
+    norm_num [w]
   have hw2 : work w (![0, 0, 1, 1] : Fin 4 → Fin 3) 1 = 3 := by
-    have hf : (Finset.univ.filter fun j : Fin 4 => (![0, 0, 1, 1] : Fin 4 → Fin 3) j = 1) =
-        {2, 3} := by decide
-    rw [work, hf, Finset.sum_pair (by decide)]; norm_num [w]
+    rw [work, Finset.sum_filter, Fin.sum_univ_four]
+    norm_num [w]
   linarith
 
 end CoupledRounding
@@ -2261,17 +1961,23 @@ private theorem exists_aas_exp {sMax si : ℝ} (_hMax : 0 < sMax) (hsi : 0 < si)
     mul_le_mul_of_nonneg_left hpow_ge hsi.le
   linarith
 
-private noncomputable def aasExponent (sMax si : ℝ) : ℕ := by
-  classical
-  exact if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
+/-- Minimal integer exponent `k ≥ 1` such that `sMax / (5 / 2) ^ k ≤ si` (defaulting to `1` when
+`sMax ≤ 0` or `si ≤ 0`). -/
+noncomputable def aasExponent (sMax si : ℝ) : ℕ :=
+  open Classical in
+  if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
 
-private theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
+/-- For positive speeds `sMax, si > 0`, `aasExponent sMax si` is at least `1` and satisfies
+`sMax / (5 / 2) ^ (aasExponent sMax si) ≤ si`. -/
+theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
     1 ≤ aasExponent sMax si ∧ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ si := by
   classical
   simp only [aasExponent, hMax, hsi, and_self, ↓reduceDIte]
   exact Nat.find_spec (exists_aas_exp hMax hsi)
 
-private theorem aasExponent_min {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : ℕ}
+/-- Minimality of `aasExponent sMax si`: any `k ≥ 1` with `sMax / (5 / 2) ^ k ≤ si` satisfies
+`aasExponent sMax si ≤ k`. -/
+theorem aasExponent_min {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : ℕ}
     (hk1 : 1 ≤ k) (hk : sMax / (5 / 2 : ℝ) ^ k ≤ si) : aasExponent sMax si ≤ k := by
   classical
   simp only [aasExponent, hMax, hsi, and_self, ↓reduceDIte]
@@ -2282,6 +1988,30 @@ private theorem aasExponent_eq_one_of_ge {sMax si : ℝ} (hMax : 0 < sMax) (hsi 
   le_antisymm
     (aasExponent_min hMax hsi le_rfl (by rw [pow_one]; linarith))
     (aasExponent_spec hMax hsi).1
+
+/-- Exact characterization of `aasExponent sMax si = k` for positive speeds `sMax, si > 0`. -/
+theorem aasExponent_eq_iff {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : ℕ} :
+    aasExponent sMax si = k ↔
+      1 ≤ k ∧ sMax / (5 / 2 : ℝ) ^ k ≤ si ∧
+        (1 < k → si < sMax / (5 / 2 : ℝ) ^ (k - 1)) := by
+  constructor
+  · rintro rfl
+    refine ⟨(aasExponent_spec hMax hsi).1, (aasExponent_spec hMax hsi).2, fun hgt => ?_⟩
+    by_contra hle
+    push Not at hle
+    have hk_le := aasExponent_min hMax hsi (by omega) hle
+    omega
+  · rintro ⟨hk1, hle, hprev⟩
+    refine le_antisymm (aasExponent_min hMax hsi hk1 hle) ?_
+    by_contra hlt
+    have hlt' : aasExponent sMax si < k := not_le.mp hlt
+    have hk_gt1 : 1 < k := lt_of_le_of_lt (aasExponent_spec hMax hsi).1 hlt'
+    have hspec := (aasExponent_spec hMax hsi).2
+    have hpow : (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ (5 / 2 : ℝ) ^ (k - 1) :=
+      pow_le_pow_right₀ (by norm_num) (by omega)
+    have hdiv : sMax / (5 / 2 : ℝ) ^ (k - 1) ≤ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) :=
+      div_le_div_of_nonneg_left hMax.le (by positivity) hpow
+    linarith [hprev hk_gt1]
 
 private theorem two_fifths_mul_le_virtual {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si)
     (hle : si ≤ sMax) : (2 / 5 : ℝ) * si ≤ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) := by
@@ -2307,7 +2037,7 @@ private theorem two_fifths_mul_le_virtual {sMax si : ℝ} (hMax : 0 < sMax) (hsi
 /-- Virtual speed vector `d` of Definition 12.9 (p. 308) with designated fastest machine `i₀`:
 `d i₀ = (8 / 5) * s i₀`, and for `i ≠ i₀`, `d i = s i₀ / (5 / 2)^k` where `k ≥ 1` is minimal with
 `d i ≤ s i`. -/
-private noncomputable def aasVirtualSpeedFrom {M : Type*} [DecidableEq M] (i₀ : M) (s : M → ℝ)
+@[expose] noncomputable def aasVirtualSpeedFrom {M : Type*} [DecidableEq M] (i₀ : M) (s : M → ℝ)
     (i : M) : ℝ :=
   if i = i₀ then (8 / 5 : ℝ) * s i₀ else s i₀ / (5 / 2 : ℝ) ^ (aasExponent (s i₀) (s i))
 
@@ -2440,7 +2170,8 @@ section GreedyPrefix
 
 variable {m n : ℕ}
 
-private def prefixSumNat (p : Fin n → ℝ) (e : ℕ) : ℝ :=
+/-- Sum of the first `e` sorted job weights `∑ j : Fin n with j.val < e, p j`. -/
+@[expose] def prefixSumNat (p : Fin n → ℝ) (e : ℕ) : ℝ :=
   ∑ j : Fin n with j.val < e, p j
 
 private theorem prefixSumNat_zero (p : Fin n → ℝ) : prefixSumNat p 0 = 0 := by
@@ -2460,17 +2191,11 @@ private theorem prefixSumNat_mono {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {e
       ⟨Finset.mem_univ j, lt_of_lt_of_le (Finset.mem_filter.mp hj).2 h⟩)
     (fun j _ _ => hp j)
 
-private theorem filter_fin_lt_succ_eq_insert {k e : ℕ} (he : e < k) :
-    (Finset.univ.filter fun j : Fin k => j.val < e + 1) =
-      insert ⟨e, he⟩ (Finset.univ.filter fun j : Fin k => j.val < e) := by
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-  omega
-
-private theorem prefixSumNat_succ (p : Fin n → ℝ) {e : ℕ} (he : e < n) :
+/-- Stepping `prefixSumNat p` from `e` to `e + 1` adds `p ⟨e, he⟩`. -/
+theorem prefixSumNat_succ (p : Fin n → ℝ) {e : ℕ} (he : e < n) :
     prefixSumNat p (e + 1) = prefixSumNat p e + p ⟨e, he⟩ := by
   have hnot : (⟨e, he⟩ : Fin n) ∉ Finset.univ.filter fun j : Fin n => j.val < e := by simp
-  rw [prefixSumNat, prefixSumNat, filter_fin_lt_succ_eq_insert he, Finset.sum_insert hnot, add_comm]
+  rw [prefixSumNat, prefixSumNat, Finset.filter_fin_lt_succ he, Finset.sum_insert hnot, add_comm]
 
 private theorem prefixSumNat_eq_jobPrefix (p : Fin n → ℝ) (j : Fin n) :
     prefixSumNat p (j.val + 1) = jobPrefix p j := by
@@ -2502,17 +2227,19 @@ private theorem exists_aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : �
 
 /-- Smallest cutoff `e ∈ [start, n]` achieving work at least `target` from `start` (or `n` if the
 remaining jobs total less than `target`). -/
-private noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ := by
-  classical exact Nat.find (exists_aasNextEnd p start target)
+noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ :=
+  open Classical in Nat.find (exists_aasNextEnd p start target)
 
-private theorem aasNextEnd_le_n (p : Fin n → ℝ) (start : ℕ) (target : ℝ) :
+/-- `aasNextEnd` never exceeds `n`. -/
+theorem aasNextEnd_le_n (p : Fin n → ℝ) (start : ℕ) (target : ℝ) :
     aasNextEnd p start target ≤ n := by
   classical
   rcases Nat.find_spec (exists_aasNextEnd p start target) with h | ⟨_, h, _⟩
   · exact h.le
   · exact h
 
-private theorem start_le_aasNextEnd (p : Fin n → ℝ) {start : ℕ} (hstart : start ≤ n)
+/-- For `start ≤ n`, `aasNextEnd p start target` is at least `start`. -/
+theorem start_le_aasNextEnd (p : Fin n → ℝ) {start : ℕ} (hstart : start ≤ n)
     (target : ℝ) : start ≤ aasNextEnd p start target := by
   classical
   dsimp only [aasNextEnd]
@@ -2543,13 +2270,41 @@ private theorem aasNextEnd_le_of_target {p : Fin n → ℝ} {start e : ℕ} {tar
   classical
   exact Nat.find_min' (exists_aasNextEnd p start target) (Or.inr ⟨hse, hen, ht⟩)
 
+/-- Exact characterization of `aasNextEnd p start target = e` for `start ≤ e ≤ n`. -/
+theorem aasNextEnd_eq_iff (p : Fin n → ℝ) {start e : ℕ} (hse : start ≤ e) (hen : e ≤ n)
+    (target : ℝ) :
+    aasNextEnd p start target = e ↔
+      (∀ e' : ℕ, start ≤ e' → e' < e → prefixSumNat p e' - prefixSumNat p start < target) ∧
+        (e = n ∨ target ≤ prefixSumNat p e - prefixSumNat p start) := by
+  constructor
+  · rintro rfl
+    refine ⟨fun e' hse' he' => lt_target_of_lt_aasNextEnd p hse' he', ?_⟩
+    rcases (aasNextEnd_le_n p start target).eq_or_lt with h | h
+    · exact Or.inl h
+    · exact Or.inr (target_le_of_aasNextEnd_lt p h)
+  · rintro ⟨hlt, hge⟩
+    have hle : aasNextEnd p start target ≤ e := by
+      rcases hge with rfl | ht
+      · exact aasNextEnd_le_n p start target
+      · exact aasNextEnd_le_of_target hse hen ht
+    refine le_antisymm hle ?_
+    by_contra hlt'
+    have hlt_nat : aasNextEnd p start target < e := not_le.mp hlt'
+    have hlt_n : aasNextEnd p start target < n := lt_of_lt_of_le hlt_nat hen
+    have hstart : start ≤ aasNextEnd p start target :=
+      start_le_aasNextEnd p (hse.trans hen) target
+    have h1 := target_le_of_aasNextEnd_lt p hlt_n
+    have h2 := hlt (aasNextEnd p start target) hstart hlt_nat
+    linarith
+
 /-- Cumulative job cutoff after the first `r` sorted machines under capacity targets `cap`
 ([Lavi2007], Definition 12.9 step (iii), p. 308). -/
-private noncomputable def aasEndIdx (p : Fin n → ℝ) (cap : Fin m → ℝ) : ℕ → ℕ
+@[expose] noncomputable def aasEndIdx (p : Fin n → ℝ) (cap : Fin m → ℝ) : ℕ → ℕ
   | 0 => 0
   | r + 1 => if h : r < m then aasNextEnd p (aasEndIdx p cap r) (cap ⟨r, h⟩) else n
 
-private theorem aasEndIdx_le_n (p : Fin n → ℝ) (cap : Fin m → ℝ) (r : ℕ) :
+/-- Every cumulative cutoff `aasEndIdx p cap r` is at most `n`. -/
+theorem aasEndIdx_le_n (p : Fin n → ℝ) (cap : Fin m → ℝ) (r : ℕ) :
     aasEndIdx p cap r ≤ n := by
   cases r with
   | zero => exact Nat.zero_le n
@@ -2559,7 +2314,8 @@ private theorem aasEndIdx_le_n (p : Fin n → ℝ) (cap : Fin m → ℝ) (r : �
     · exact aasNextEnd_le_n _ _ _
     · exact le_rfl
 
-private theorem aasEndIdx_mono (p : Fin n → ℝ) (cap : Fin m → ℝ) {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
+/-- `aasEndIdx p cap` is monotone nondecreasing in the machine prefix count `r`. -/
+theorem aasEndIdx_mono (p : Fin n → ℝ) (cap : Fin m → ℝ) {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
     aasEndIdx p cap r₁ ≤ aasEndIdx p cap r₂ := by
   induction r₂, h using Nat.le_induction with
   | base => exact le_rfl
@@ -2613,20 +2369,21 @@ private theorem sum_cap_le_prefixSumNat_aasEndIdx {p : Fin n → ℝ} (cap : Fin
         simpa only [aasEndIdx, hrm, ↓reduceDIte] using hlt
       simpa only [aasEndIdx, hrm, ↓reduceDIte] using target_le_of_aasNextEnd_lt p hlt'
     have hnot : (⟨r, hrm⟩ : Fin m) ∉ Finset.univ.filter fun l : Fin m => l.val < r := by simp
-    rw [filter_fin_lt_succ_eq_insert hrm, Finset.sum_insert hnot]
+    rw [Finset.filter_fin_lt_succ hrm, Finset.sum_insert hnot]
     linarith
 
 /-- Sorted greedy assignment of Definition 12.9 step (iii) (p. 308): assigns job `j` to the first
 sorted machine `r` with `j.val < aasEndIdx p cap (r.val + 1)` (or the last machine if `j` is a
 zero-weight trailing job with `aasEndIdx p cap m ≤ j.val`). -/
-private noncomputable def aasAssignSorted [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
-    (j : Fin n) : Fin m := by
-  classical
-  exact if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty
-    then (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
-    else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
+@[expose] noncomputable def aasAssignSorted [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
+    (j : Fin n) : Fin m :=
+  open Classical in
+  if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty then
+    (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
+  else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
 
-private theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
+/-- Characterization of `aasAssignSorted p cap j = r` for jobs within `aasEndIdx p cap m`. -/
+theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
     {j : Fin n} (hj : j.val < aasEndIdx p cap m) (r : Fin m) :
     aasAssignSorted p cap j = r ↔
       aasEndIdx p cap r.val ≤ j.val ∧ j.val < aasEndIdx p cap (r.val + 1) := by
@@ -2666,6 +2423,17 @@ private theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : 
     have h2 : aasEndIdx p cap ((S.min' hS_ne).val + 1) ≤ aasEndIdx p cap r.val :=
       aasEndIdx_mono p cap hmin_lt
     omega
+
+/-- A trailing job `j` with `aasEndIdx p cap m ≤ j.val` is placed on the last sorted machine
+`m - 1`. -/
+theorem aasAssignSorted_eq_last_of_le [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
+    {j : Fin n} (hj : aasEndIdx p cap m ≤ j.val) :
+    aasAssignSorted p cap j = ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩ := by
+  unfold aasAssignSorted
+  refine dite_eq_right fun ⟨r, hr⟩ => ?_
+  have hlt := (Finset.mem_filter.mp hr).2
+  have hle := aasEndIdx_mono p cap (show r.val + 1 ≤ m from r.isLt)
+  omega
 
 /-- Exact sorted work formula for `aasAssignSorted` whenever total capacity covers all jobs
 (`∑ j, p j ≤ ∑ r, cap r`): machine `r` gets exact work
@@ -2826,304 +2594,73 @@ private theorem makespanLB_aas_slow_le {M J : Type*} [Fintype M] [LinearOrder M]
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   intro p d d'
   set ed := descOrderEquiv d
-  set ed' := descOrderEquiv d'
   set T := makespanLB p (d ∘ ed)
   have hp : ∀ j, 0 ≤ p j := fun j => hw _
   have hd : ∀ m, 0 < d m := aasVirtualSpeedFrom_pos hs
+  have hd_sorted : ∀ r, 0 < (d ∘ ed) r := fun r => hd (ed r)
+  have hT0 : 0 ≤ T := makespanLB_nonneg hp hd_sorted
+  have hdi : d i ≤ (1 / 4 : ℝ) * d i₀ := aasVirtualSpeedFrom_le_quarter_self hs hne
+  have hd'_eq : ∀ m, m ≠ i → d' m = d m := fun m hm => Function.update_of_ne hm _ _
   have hd' : ∀ m, 0 < d' m := fun m => by
-    rcases eq_or_ne m i with rfl | hmi
+    rcases eq_or_ne m i with rfl | hm
     · simpa [d'] using hβ
-    · simpa [d', Function.update_of_ne hmi] using hd m
-  have hT0 : 0 ≤ T := makespanLB_nonneg hp fun r => hd (ed r)
-  have hed0 : ed ⟨0, Fintype.card_pos⟩ = i₀ := descOrderEquiv_aasVirtualSpeedFrom_zero hs
-  set r₀ : Fin (Fintype.card M) := ed.symm i
-  have hr₀_pos : 0 < r₀.val := by
-    by_contra h0
-    have hr0_val : r₀.val = 0 := by omega
-    have hr0_eq : r₀ = ⟨0, Fintype.card_pos⟩ := Fin.ext hr0_val
-    have : i = i₀ := by rw [← ed.apply_symm_apply i, ← hed0]; exact congrArg ed hr0_eq
-    exact hne this
-  have hcard_ge2 : 2 ≤ Fintype.card M := by have := r₀.isLt; omega
-  let xOrig : Fin (Fintype.card J) → Fin (Fintype.card M) → ℝ := fun j r =>
-    if p j = 0 then (if r = ⟨0, Fintype.card_pos⟩ then 1 else 0)
-    else fracJobWork p (d ∘ ed) j r / p j
-  have hxO_nonneg : ∀ j r, 0 ≤ xOrig j r := fun j r => by
-    dsimp only [xOrig]; split_ifs
-    · exact zero_le_one
-    · exact le_rfl
-    · exact div_nonneg (fracJobWork_nonneg _ _ _ _) (hp j)
-  have hxO_sum : ∀ j, ∑ r : Fin (Fintype.card M), xOrig j r = 1 := fun j => by
-    dsimp only [xOrig]
-    by_cases hp0 : p j = 0
-    · simp only [hp0, ↓reduceIte]
-      rw [Fintype.sum_eq_single ⟨0, Fintype.card_pos⟩
-        (fun r hr => by simp only [hr, ↓reduceIte])]
-      simp only [↓reduceIte]
-    · simp only [hp0, ↓reduceIte, ← Finset.sum_div]
-      rw [sum_fracJobWork_eq hp (s := d ∘ ed) (fun r => hd (ed r)) j]
-      exact div_self hp0
-  have hxO_mul : ∀ j r, xOrig j r * p j = fracJobWork p (d ∘ ed) j r := fun j r => by
-    dsimp only [xOrig]
-    by_cases hp0 : p j = 0
-    · simp only [hp0, mul_zero]
-      have hle := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p (d ∘ ed) j k)
-        (Finset.mem_univ r)
-      rw [sum_fracJobWork_eq hp (s := d ∘ ed) (fun k => hd (ed k)) j, hp0] at hle
-      exact (le_antisymm hle (fracJobWork_nonneg _ _ _ _)).symm
-    · simp only [hp0, ↓reduceIte]
-      exact div_mul_cancel₀ _ hp0
-  have hxO_job : ∀ j r, 0 < xOrig j r → p j / d (ed r) ≤ T := fun j r hpos => by
-    by_cases hp0 : p j = 0
-    · rw [hp0, zero_div]; exact hT0
-    · have hfw : 0 < fracJobWork p (d ∘ ed) j r := by
-        have hpj : 0 < p j := (hp j).lt_of_ne' hp0
-        have := mul_pos hpos hpj
-        rwa [hxO_mul] at this
-      exact job_div_speed_le_makespanLB_of_fracJobWork_pos hp (s := d ∘ ed)
-        (fun k => hd (ed k)) (antitone_comp_descOrderEquiv d) hfw
-  let xShiftM : Fin (Fintype.card J) → M → ℝ := fun j m =>
-    let r := ed.symm m
-    if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-    else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-    else if r = r₀ then 0
-    else xOrig j r
-  let xNew : Fin (Fintype.card J) → Fin (Fintype.card M) → ℝ := fun j k => xShiftM j (ed' k)
-  refine makespanLB_le_of_fracFeasible hp (antitone_comp_descOrderEquiv w)
-    (fun k => hd' (ed' k)) (by positivity) xNew ?_ ?_ ?_ ?_
-  · intro j k
-    dsimp only [xNew, xShiftM]
-    split_ifs
-    · exact add_nonneg (hxO_nonneg _ _) (hxO_nonneg _ _)
-    · exact hxO_nonneg _ _
-    · exact le_rfl
-    · exact hxO_nonneg _ _
-  · intro j
-    have hrew : ∑ k : Fin (Fintype.card M), xNew j k = ∑ m : M, xShiftM j m :=
-      Equiv.sum_comp ed' (xShiftM j)
-    rw [hrew, ← Equiv.sum_comp ed (xShiftM j)]
-    have hsum_eq : ∑ r : Fin (Fintype.card M), xShiftM j (ed r) =
-        ∑ r : Fin (Fintype.card M), xOrig j r := by
-      have hterm : ∀ r : Fin (Fintype.card M), xShiftM j (ed r) =
-          if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-          else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-          else if r = r₀ then 0
-          else xOrig j r := fun r => by simp [xShiftM]
-      simp_rw [hterm]
-      have hsplit_left :
-          (∑ r : Fin (Fintype.card M) with r.val ≤ r₀.val,
-            if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-            else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-            else if r = r₀ then 0
-            else xOrig j r) =
-          ∑ r : Fin (Fintype.card M) with r.val ≤ r₀.val, xOrig j r := by
-        have hmem_r0 : r₀ ∈ Finset.univ.filter fun r : Fin (Fintype.card M) => r.val ≤ r₀.val :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, le_rfl⟩
-        rw [← Finset.add_sum_erase _ _ hmem_r0]
-        have hr0_val : (if r₀.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-            else if h : r₀.val < r₀.val then xOrig j ⟨r₀.val + 1, by omega⟩
-            else if r₀ = r₀ then 0 else xOrig j r₀) = 0 := by
-          simp [hr₀_pos.ne']
-        rw [hr0_val, zero_add]
-        have h0_mem : (⟨0, Fintype.card_pos⟩ : Fin (Fintype.card M)) ∈
-            (Finset.univ.filter fun r : Fin (Fintype.card M) => r.val ≤ r₀.val).erase r₀ :=
-          Finset.mem_erase.mpr ⟨fun h => hr₀_pos.ne' (congrArg Fin.val h).symm,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.zero_le _⟩⟩
-        rw [← Finset.add_sum_erase _ _ h0_mem]
-        simp only [↓reduceIte]
-        have hmid : (∑ r ∈ ((Finset.univ.filter fun r : Fin (Fintype.card M) =>
-              r.val ≤ r₀.val).erase r₀).erase ⟨0, Fintype.card_pos⟩,
-            if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-            else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-            else if r = r₀ then 0 else xOrig j r) =
-            ∑ s ∈ ((Finset.univ.filter fun s : Fin (Fintype.card M) =>
-              s.val ≤ r₀.val).erase ⟨0, Fintype.card_pos⟩).erase ⟨1, by omega⟩, xOrig j s := by
-          refine Finset.sum_nbij'
-            (fun r => if h : r.val + 1 < Fintype.card M then ⟨r.val + 1, h⟩ else r)
-            (fun s => ⟨s.val - 1, by omega⟩) ?_ ?_ ?_ ?_ ?_
-          · intro r hr
-            simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-            have hne0 : r.val ≠ 0 := fun hv => hr.1 (Fin.ext hv)
-            have hner : r.val ≠ r₀.val := fun hv => hr.2.1 (Fin.ext hv)
-            have hlt : r.val + 1 < Fintype.card M := by have := r₀.isLt; omega
-            simp only [hlt, ↓reduceDIte]
-            refine ⟨fun h => by have := congrArg Fin.val h; dsimp at this; omega,
-              fun h => by have := congrArg Fin.val h; dsimp at this; omega, by omega⟩
-          · intro s hs
-            simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and] at hs ⊢
-            have hne1 : s.val ≠ 1 := fun hv => hs.1 (Fin.ext hv)
-            have hne0 : s.val ≠ 0 := fun hv => hs.2.1 (Fin.ext hv)
-            refine ⟨fun h => by have := congrArg Fin.val h; dsimp at this; omega,
-              fun h => by have := congrArg Fin.val h; dsimp at this; omega, by omega⟩
-          · intro r hr
-            simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and] at hr
-            have hner : r.val ≠ r₀.val := fun hv => hr.2.1 (Fin.ext hv)
-            have hlt : r.val + 1 < Fintype.card M := by have := r₀.isLt; omega
-            ext; simp [hlt]
-          · intro s hs
-            simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and] at hs
-            have hne0 : s.val ≠ 0 := fun hv => hs.2.1 (Fin.ext hv)
-            have hlt : s.val - 1 + 1 < Fintype.card M := by have := s.isLt; omega
-            ext; simp only [hlt, ↓reduceDIte]; omega
-          · intro r hr
-            simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and] at hr
-            have hne0 : r.val ≠ 0 := fun hv => hr.1 (Fin.ext hv)
-            have hner : r.val ≠ r₀.val := fun hv => hr.2.1 (Fin.ext hv)
-            have hlt_r0 : r.val < r₀.val := by omega
-            have hlt_m : r.val + 1 < Fintype.card M := by have := r₀.isLt; omega
-            simp only [hne0, hlt_r0, hlt_m, ↓reduceIte, ↓reduceDIte]
-        rw [hmid]
-        have h0_mem' : (⟨0, Fintype.card_pos⟩ : Fin (Fintype.card M)) ∈
-            Finset.univ.filter fun s : Fin (Fintype.card M) => s.val ≤ r₀.val :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.zero_le _⟩
-        have h1_mem' : (⟨1, by omega⟩ : Fin (Fintype.card M)) ∈
-            (Finset.univ.filter fun s : Fin (Fintype.card M) => s.val ≤ r₀.val).erase
-              ⟨0, Fintype.card_pos⟩ :=
-          Finset.mem_erase.mpr ⟨by simp [Fin.ext_iff],
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr₀_pos⟩⟩
-        rw [← Finset.add_sum_erase _ _ h0_mem', ← Finset.add_sum_erase _ _ h1_mem']
-        ring
-      have hdisj : Disjoint (Finset.univ.filter fun r : Fin (Fintype.card M) => r.val ≤ r₀.val)
-          (Finset.univ.filter fun r : Fin (Fintype.card M) => r₀.val < r.val) :=
-        Finset.disjoint_filter.mpr fun _ _ h1 h2 => not_lt.mpr h1 h2
-      have hunion : (Finset.univ.filter fun r : Fin (Fintype.card M) => r.val ≤ r₀.val) ∪
-          (Finset.univ.filter fun r : Fin (Fintype.card M) => r₀.val < r.val) = Finset.univ := by
-        ext r
-        simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-        omega
-      rw [← hunion, Finset.sum_union hdisj, Finset.sum_union hdisj, hsplit_left]
-      congr 1
-      refine Finset.sum_congr rfl fun r hr => ?_
-      have hgt : r₀.val < r.val := (Finset.mem_filter.mp hr).2
-      have hne0 : r.val ≠ 0 := by omega
-      have hnotlt : ¬ r.val < r₀.val := by omega
-      have hner0 : r ≠ r₀ := fun h => by subst h; omega
-      simp [hne0, hnotlt, hner0]
-    rw [hsum_eq, hxO_sum]
-  · -- Per-job ratio `p j / d' (ed' k) ≤ (5/4) * T` whenever `xNew j k > 0`.
-    intro j k hpos
-    set m := ed' k
-    set r := ed.symm m
-    have hm_ne_i : m ≠ i := by
-      intro hmi
-      have hr_eq : r = r₀ := by simp only [r, r₀, hmi]
-      have : xNew j k = 0 := by
-        change (if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-          else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-          else if r = r₀ then 0 else xOrig j r) = 0
-        split_ifs with h0 hlt
-        · have := congrArg Fin.val hr_eq; omega
-        · have := congrArg Fin.val hr_eq; omega
-        · rfl
-      linarith
-    have hd'_eq : d' m = d m := Function.update_of_ne hm_ne_i _ _
-    have hdm_eq : d m = d (ed r) := by simp [r]
-    change p j / d' m ≤ (5 / 4 : ℝ) * T
-    rw [hd'_eq, hdm_eq]
-    have hleT : p j / d (ed r) ≤ T := by
-      dsimp only [xNew, xShiftM] at hpos
-      change 0 < (if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-        else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-        else if r = r₀ then 0 else xOrig j r) at hpos
-      split_ifs at hpos with h0 hlt hr0
-      · have hr_eq0 : r = ⟨0, Fintype.card_pos⟩ := Fin.ext h0
-        rcases lt_or_ge 0 (xOrig j ⟨0, Fintype.card_pos⟩) with h0pos | h0le
-        · exact hr_eq0 ▸ hxO_job j ⟨0, Fintype.card_pos⟩ h0pos
-        · have h1pos : 0 < xOrig j ⟨1, by omega⟩ := by linarith
-          have h1 := hxO_job j ⟨1, by omega⟩ h1pos
-          have hd_le : d (ed ⟨1, by omega⟩) ≤ d (ed r) :=
-            antitone_comp_descOrderEquiv d (by simp [hr_eq0])
-          exact (div_le_div_of_nonneg_left (hp j) (hd _) hd_le).trans h1
-      · have h1 := hxO_job j ⟨r.val + 1, by omega⟩ hpos
-        have hd_le : d (ed ⟨r.val + 1, by omega⟩) ≤ d (ed r) :=
-          antitone_comp_descOrderEquiv d (by simp [Fin.le_def])
-        exact (div_le_div_of_nonneg_left (hp j) (hd _) hd_le).trans h1
-      · linarith
-      · exact hxO_job j r hpos
-    linarith
-  · -- Per-machine load `(∑ j, xNew j k * p j) / d' (ed' k) ≤ (5/4) * T`.
-    intro k
-    set m := ed' k
-    set r := ed.symm m
-    have hload_orig : ∀ l : Fin (Fintype.card M),
-        ∑ j : Fin (Fintype.card J), xOrig j l * p j ≤ T * d (ed l) := fun l => by
-      simp_rw [hxO_mul]
-      rw [sum_fracJobWork_jobs hp (s := d ∘ ed) (fun q => hd (ed q)) l]
-      exact min_le_left _ _
+    · exact hd'_eq m hm ▸ hd m
+  -- The fractional schedule of Lemma 12.5 for `T`, indexed by machines.
+  let W : Fin (Fintype.card J) → M → ℝ := fun j m => fracJobWork p (d ∘ ed) j (ed.symm m)
+  have hW_nonneg : ∀ j m, 0 ≤ W j m := fun j m => fracJobWork_nonneg _ _ _ _
+  have hW_sum : ∀ j, ∑ m, W j m = p j := fun j =>
+    (Equiv.sum_comp ed.symm _).trans (sum_fracJobWork_eq hp hd_sorted j)
+  have hW_job : ∀ j m, 0 < W j m → p j / d m ≤ T := fun j m h => by
+    simpa using job_div_speed_le_makespanLB_of_fracJobWork_pos hp hd_sorted
+      (antitone_comp_descOrderEquiv d) h
+  have hW_load : ∀ m, ∑ j, W j m ≤ T * d m := fun m =>
+    (sum_fracJobWork_jobs hp hd_sorted (ed.symm m)).trans_le
+      ((min_le_left _ _).trans_eq (by simp only [Function.comp_apply, Equiv.apply_symm_apply, T]))
+  -- Move the work of machine `i` onto the fastest machine `i₀`, which is `4` times faster.
+  let Y : Fin (Fintype.card J) → M → ℝ := fun j m =>
+    if m = i then 0 else if m = i₀ then W j i₀ + W j i else W j m
+  have hY_sum : ∀ j, ∑ m, Y j m = p j := fun j => by
+    have h : ∀ m, Y j m =
+        W j m + (if m = i₀ then W j i else 0) - (if m = i then W j i else 0) := fun m => by
+      simp only [Y]; split_ifs <;> simp_all
+    simp only [h, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_ite_eq',
+      Finset.mem_univ, ↓reduceIte, add_sub_cancel_right, hW_sum]
+  have hY_nonneg : ∀ j m, 0 ≤ Y j m := fun j m => by
+    simp only [Y]; split_ifs <;> linarith [hW_nonneg j m, hW_nonneg j i, hW_nonneg j i₀]
+  have hY_job : ∀ j m, 0 < Y j m → p j / d' m ≤ 5 / 4 * T := fun j m h => by
+    refine le_trans ?_ (by linarith : T ≤ 5 / 4 * T)
     by_cases hmi : m = i
-    · have hr_eq : r = r₀ := by simp only [r, r₀, hmi]
-      have hsum0 : ∑ j : Fin (Fintype.card J), xNew j k * p j = 0 :=
-        Finset.sum_eq_zero fun j _ => by
-          have : xNew j k = 0 := by
-            change (if r.val = 0 then xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩
-              else if h : r.val < r₀.val then xOrig j ⟨r.val + 1, by omega⟩
-              else if r = r₀ then 0 else xOrig j r) = 0
-            split_ifs with h0 hlt
-            · have := congrArg Fin.val hr_eq; omega
-            · have := congrArg Fin.val hr_eq; omega
-            · rfl
-          rw [this, zero_mul]
-      rw [hsum0, zero_div]
-      positivity
-    · have hm_ne_i : m ≠ i := hmi
-      have hd'_eq : d' m = d (ed r) :=
-        (Function.update_of_ne hm_ne_i _ _).trans (by simp [r])
-      change (∑ j : Fin (Fintype.card J), xNew j k * p j) / d' m ≤ (5 / 4 : ℝ) * T
-      rw [hd'_eq, div_le_iff₀ (hd (ed r))]
-      by_cases h0 : r.val = 0
-      · have hr_eq0 : r = ⟨0, Fintype.card_pos⟩ := Fin.ext h0
-        have hsum : ∑ j : Fin (Fintype.card J), xNew j k * p j =
-            (∑ j, xOrig j ⟨0, Fintype.card_pos⟩ * p j) +
-            (∑ j, xOrig j ⟨1, by omega⟩ * p j) := by
-          rw [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          have : xNew j k = xOrig j ⟨0, Fintype.card_pos⟩ + xOrig j ⟨1, by omega⟩ := by
-            simp only [xNew, xShiftM, m, r, h0, ↓reduceIte]
-          rw [this, add_mul]
-        rw [hsum]
-        have h1ne0 : ed ⟨1, by omega⟩ ≠ i₀ := by
-          intro heq
-          have h := ed.injective (heq.trans hed0.symm)
-          have := congrArg Fin.val h; simp at this
-        have hq : d (ed ⟨1, by omega⟩) ≤ (1 / 4 : ℝ) * d (ed r) := by
-          rw [hr_eq0, hed0]
-          exact aasVirtualSpeedFrom_le_quarter_self hs h1ne0
-        have hl0 : ∑ j, xOrig j ⟨0, Fintype.card_pos⟩ * p j ≤ T * d (ed r) := by
-          simpa only [← hr_eq0] using hload_orig ⟨0, Fintype.card_pos⟩
-        have hl1 := hload_orig ⟨1, by omega⟩
-        have h1' : T * d (ed ⟨1, by omega⟩) ≤ T * ((1 / 4 : ℝ) * d (ed r)) :=
-          mul_le_mul_of_nonneg_left hq hT0
-        linarith
-      · by_cases hlt : r.val < r₀.val
-        · have hsum : ∑ j : Fin (Fintype.card J), xNew j k * p j =
-              ∑ j, xOrig j ⟨r.val + 1, by omega⟩ * p j :=
-            Finset.sum_congr rfl fun j _ => by
-              have : xNew j k = xOrig j ⟨r.val + 1, by omega⟩ := by
-                simp only [xNew, xShiftM, m, r, h0, hlt, ↓reduceIte, ↓reduceDIte]
-              rw [this]
-          rw [hsum]
-          have hd_le : d (ed ⟨r.val + 1, by omega⟩) ≤ d (ed r) :=
-            antitone_comp_descOrderEquiv d (by simp [Fin.le_def])
-          have h1 := hload_orig ⟨r.val + 1, by omega⟩
-          have h2 : T * d (ed ⟨r.val + 1, by omega⟩) ≤ T * d (ed r) :=
-            mul_le_mul_of_nonneg_left hd_le hT0
-          have h3 : 0 ≤ T * d (ed r) := mul_nonneg hT0 (hd (ed r)).le
-          linarith
-        · have hner0 : r ≠ r₀ := fun h => hm_ne_i (by
-            have := congrArg ed h; simpa [r, r₀] using this)
-          have hsum : ∑ j : Fin (Fintype.card J), xNew j k * p j =
-              ∑ j, xOrig j r * p j :=
-            Finset.sum_congr rfl fun j _ => by
-              have : xNew j k = xOrig j r := by
-                simp only [xNew, xShiftM, m, r, h0, hlt, hner0, ↓reduceIte, ↓reduceDIte]
-              rw [this]
-          rw [hsum]
-          have h1 := hload_orig r
-          have h3 : 0 ≤ T * d (ed r) := mul_nonneg hT0 (hd (ed r)).le
-          linarith
+    · simp [Y, hmi] at h
+    rw [hd'_eq m hmi]
+    by_cases hm0 : m = i₀
+    · subst hm0
+      simp only [Y, hmi, ↓reduceIte] at h
+      rcases (hW_nonneg j m).eq_or_lt with h0 | h0
+      · calc p j / d m ≤ p j / d i := div_le_div_of_nonneg_left (hp j) (hd i) (by linarith [hd i])
+          _ ≤ T := hW_job j i (by linarith)
+      · exact hW_job j m h0
+    · simp only [Y, hmi, hm0, ↓reduceIte] at h
+      exact hW_job j m h
+  have hY_load : ∀ m, ∑ j, Y j m ≤ 5 / 4 * T * d' m := fun m => by
+    by_cases hmi : m = i
+    · simp only [Y, hmi, ↓reduceIte, Finset.sum_const_zero]
+      exact mul_nonneg (by positivity) (hd' i).le
+    rw [hd'_eq m hmi]
+    by_cases hm0 : m = i₀
+    · subst hm0
+      simp only [Y, hmi, ↓reduceIte, Finset.sum_add_distrib]
+      nlinarith [hW_load m, hW_load i, mul_le_mul_of_nonneg_left hdi hT0]
+    · simp only [Y, hmi, hm0, ↓reduceIte]
+      nlinarith [hW_load m, mul_nonneg hT0 (hd m).le]
+  set ed' := descOrderEquiv d'
+  exact makespanLB_le_of_workFeasible hp (antitone_comp_descOrderEquiv w) (fun k => hd' (ed' k))
+    (by positivity) (fun j k => Y j (ed' k)) (fun j k => hY_nonneg j _)
+    (fun j => (Equiv.sum_comp ed' (Y j)).trans (hY_sum j)) (fun j k => hY_job j _)
+    (fun k => hY_load _)
 
 /-- Andelman–Azar–Sorani schedule parameterized by a designated fastest machine `i₀` and speed
 vector `s : M → ℝ`. -/
-private noncomputable def aasAllocFrom {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+@[expose] noncomputable def aasAllocFrom {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] (w : J → ℝ) (i₀ : M) (s : M → ℝ) (j : J) : M :=
   haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   let d := aasVirtualSpeedFrom i₀ s
@@ -3136,7 +2673,7 @@ private noncomputable def aasAllocFrom {M J : Type*} [Fintype M] [LinearOrder M]
 /-- The **Andelman–Azar–Sorani deterministic schedule** ([Lavi2007], Definition 12.9, p. 308):
 picks the fastest machine `i₀` (breaking ties by `LinearOrder M`), computes virtual speeds `d`,
 sorts machines by `(d, index)`, and runs greedy capacity-`T_LB(d) * d_r` assignment. -/
-noncomputable def aasAlloc {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+@[expose] noncomputable def aasAlloc {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] (w : J → ℝ) (c : M → ℝ) (j : J) : M :=
   let s : M → ℝ := fun k => (c k)⁻¹
   let i₀ : M := descOrderEquiv s ⟨0, Fintype.card_pos⟩
@@ -3146,6 +2683,28 @@ noncomputable def aasAlloc {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M
 @[expose] noncomputable def aasWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] (w : J → ℝ) (c : M → ℝ) (i : M) : ℝ :=
   work w (aasAlloc w c) i
+
+private theorem work_aasAllocFrom_eq_sum {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+    [Fintype J] [LinearOrder J] (w : J → ℝ) (i₀ : M) (s : M → ℝ) (i : M) :
+    haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+    let d := aasVirtualSpeedFrom i₀ s
+    let ed := descOrderEquiv d
+    let p := w ∘ descOrderEquiv w
+    let cap : Fin (Fintype.card M) → ℝ := fun r => makespanLB p (d ∘ ed) * (d ∘ ed) r
+    work w (aasAllocFrom w i₀ s) i =
+      ∑ j : Fin (Fintype.card J) with aasAssignSorted p cap j = ed.symm i, p j := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  intro d ed p cap
+  set eJ := descOrderEquiv w
+  rw [work]
+  refine (Finset.sum_equiv eJ ?_ ?_).symm
+  · intro j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    change aasAssignSorted p cap j = ed.symm i ↔
+      ed (aasAssignSorted p cap (eJ.symm (eJ j))) = i
+    rw [eJ.symm_apply_apply]
+    exact ⟨fun h => by rw [h, ed.apply_symm_apply], fun h => by rw [← h, ed.symm_apply_apply]⟩
+  · intro j _; rfl
 
 private theorem work_aasAllocFrom_eq {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {i₀ : M} {s : M → ℝ}
@@ -3162,18 +2721,7 @@ private theorem work_aasAllocFrom_eq {M J : Type*} [Fintype M] [LinearOrder M] [
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   intro d ed p T cap
   set eJ := descOrderEquiv w
-  have hwork : work w (aasAllocFrom w i₀ s) i =
-      ∑ j : Fin (Fintype.card J) with aasAssignSorted p cap j = ed.symm i, p j := by
-    rw [work]
-    refine (Finset.sum_equiv eJ ?_ ?_).symm
-    · intro j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      change aasAssignSorted p cap j = ed.symm i ↔
-        ed (aasAssignSorted p cap (eJ.symm (eJ j))) = i
-      rw [eJ.symm_apply_apply]
-      exact ⟨fun h => by rw [h, ed.apply_symm_apply], fun h => by rw [← h, ed.symm_apply_apply]⟩
-    · intro j _; rfl
-  rw [hwork]
+  rw [work_aasAllocFrom_eq_sum w i₀ s i]
   have hcov : ∑ j : Fin (Fintype.card J), p j ≤ ∑ r : Fin (Fintype.card M), cap r := by
     have := sum_jobs_le_makespanLB_mul_sum_speeds (p := p) (s := d ∘ ed) (fun j => hw (eJ j))
       (fun r => aasVirtualSpeedFrom_pos hs (ed r))
@@ -3202,18 +2750,7 @@ private theorem work_aasAllocFrom_bounds {M J : Type*} [Fintype M] [LinearOrder 
       have hval : r.val = 0 := congrArg Fin.val (ed.injective (heq.trans hed0.symm))
       omega
     exact aasVirtualSpeedFrom_le_quarter_self hs hne
-  have hwork : work w (aasAllocFrom w i₀ s) i =
-      ∑ j : Fin (Fintype.card J) with aasAssignSorted p cap j = ed.symm i, p j := by
-    rw [work]
-    refine (Finset.sum_equiv eJ ?_ ?_).symm
-    · intro j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      change aasAssignSorted p cap j = ed.symm i ↔
-        ed (aasAssignSorted p cap (eJ.symm (eJ j))) = i
-      rw [eJ.symm_apply_apply]
-      exact ⟨fun h => by rw [h, ed.apply_symm_apply], fun h => by rw [← h, ed.symm_apply_apply]⟩
-    · intro j _; rfl
-  rw [hwork]
+  rw [work_aasAllocFrom_eq_sum w i₀ s i]
   obtain ⟨h0, hpos⟩ := aasWorkSorted_upper_bound (p := p) (d := d ∘ ed) (fun j => hw (eJ j))
     (fun r => aasVirtualSpeedFrom_pos hs (ed r)) (antitone_comp_descOrderEquiv d) hgap (ed.symm i)
   have hcap_i : T * (d ∘ ed) (ed.symm i) = T * d i := by simp
@@ -3235,14 +2772,14 @@ private theorem work_aasAllocFrom_bounds {M J : Type*} [Fintype M] [LinearOrder 
     change ∑ j with aasAssignSorted p cap j = ed.symm i, p j ≤ 2 * cap (ed.symm i) at hpos'
     rwa [show cap (ed.symm i) = T * d i from hcap_i] at hpos'
 
-/-- **Theorem 12.11 (`5`-approximation)** ([Lavi2007], §12.2.1, pp. 308–309):
-`aasAlloc w c` achieves makespan at most `5 * makespanLBOf w c ≤ 5 * optRelatedMakespan w c`. -/
-theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
-    [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ} (hc : c ∈ posCosts) :
-    relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c := by
+/-- **Theorem 12.11 (`5`-approximation, makespan-lower-bound form)** ([Lavi2007], §12.2.1,
+pp. 308–309): `aasAlloc w c` achieves makespan at most `5 * makespanLBOf w c` (the polynomial-time
+clause is omitted and tracked under `#7789`). -/
+theorem relatedMakespan_aasAlloc_le_makespanLBOf {M J : Type*} [Fintype M] [LinearOrder M]
+    [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ}
+    (hc : c ∈ posCosts) :
+    relatedMakespan w c (aasAlloc w c) ≤ 5 * makespanLBOf w c := by
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
-  refine le_trans ?_ (mul_le_mul_of_nonneg_left (makespanLBOf_le_optRelatedMakespan hw hc)
-    (by norm_num))
   rw [relatedMakespan_le_iff]
   intro i
   set s : M → ℝ := fun k => (c k)⁻¹
@@ -3270,26 +2807,68 @@ theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [N
   have hci : c i * s i = 1 := mul_inv_cancel₀ (hc i).ne'
   have hTd0 : 0 ≤ Td := makespanLB_nonneg (fun j => hw _) fun r => aasVirtualSpeedFrom_pos hs (ed r)
   change c i * work w (aasAllocFrom w i₀ s) i ≤ 5 * Ts
-  by_cases hi0 : i = i₀
-  · have hdi : d i = (8 / 5 : ℝ) * s i := by simp [d, aasVirtualSpeedFrom, hi0]
-    have hw_le : work w (aasAllocFrom w i₀ s) i ≤ 2 * Td * s i := by
-      have := hb0 hi0; change work w (aasAllocFrom w i₀ s) i ≤ (5 / 4 : ℝ) * (Td * d i) at this
-      rw [hdi] at this; linarith
-    calc c i * work w (aasAllocFrom w i₀ s) i
-      _ ≤ c i * (2 * Td * s i) := mul_le_mul_of_nonneg_left hw_le (hc i).le
-      _ = 2 * Td * (c i * s i) := by ring
-      _ = 2 * Td := by rw [hci, mul_one]
-      _ ≤ 5 * Ts := by linarith
-  · have hdi_le : d i ≤ s i := aasVirtualSpeedFrom_le_of_ne hs hi0
-    have hw_le : work w (aasAllocFrom w i₀ s) i ≤ 2 * Td * s i := by
-      have h1 := hbne hi0; change work w (aasAllocFrom w i₀ s) i ≤ 2 * (Td * d i) at h1
+  have hw_le : work w (aasAllocFrom w i₀ s) i ≤ 2 * Td * s i := by
+    by_cases hi0 : i = i₀
+    · have hdi : d i = (8 / 5 : ℝ) * s i := by simp [d, aasVirtualSpeedFrom, hi0]
+      have h0 := hb0 hi0
+      change work w (aasAllocFrom w i₀ s) i ≤ (5 / 4 : ℝ) * (Td * d i) at h0
+      rw [hdi] at h0
+      linarith
+    · have hdi_le : d i ≤ s i := aasVirtualSpeedFrom_le_of_ne hs hi0
+      have h1 := hbne hi0
+      change work w (aasAllocFrom w i₀ s) i ≤ 2 * (Td * d i) at h1
       have h2 : Td * d i ≤ Td * s i := mul_le_mul_of_nonneg_left hdi_le hTd0
       linarith
-    calc c i * work w (aasAllocFrom w i₀ s) i
-      _ ≤ c i * (2 * Td * s i) := mul_le_mul_of_nonneg_left hw_le (hc i).le
-      _ = 2 * Td * (c i * s i) := by ring
-      _ = 2 * Td := by rw [hci, mul_one]
-      _ ≤ 5 * Ts := by linarith
+  calc c i * work w (aasAllocFrom w i₀ s) i
+    _ ≤ c i * (2 * Td * s i) := mul_le_mul_of_nonneg_left hw_le (hc i).le
+    _ = 2 * Td * (c i * s i) := by ring
+    _ = 2 * Td := by rw [hci, mul_one]
+    _ ≤ 5 * Ts := by linarith
+
+/-- **Theorem 12.11 (`5`-approximation)** ([Lavi2007], §12.2.1, pp. 308–309):
+`aasAlloc w c` achieves makespan at most `5 * optRelatedMakespan w c` (proved via
+`relatedMakespan_aasAlloc_le_makespanLBOf` and `makespanLBOf_le_optRelatedMakespan`; the
+polynomial-time clause is omitted and tracked under `#7789`). -/
+theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+    [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ} (hc : c ∈ posCosts) :
+    relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c :=
+  (relatedMakespan_aasAlloc_le_makespanLBOf hw hc).trans
+    (mul_le_mul_of_nonneg_left (makespanLBOf_le_optRelatedMakespan hw hc) (by norm_num))
+
+/-- If machine `i` does not exhaust the job list under `aasAllocFrom w i₀ s`, its assigned work is
+at least its capacity `makespanLB * aasVirtualSpeedFrom i₀ s i`. -/
+private theorem mul_le_work_aasAllocFrom_of_lt {M J : Type*} [Fintype M] [LinearOrder M]
+    [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {i₀ : M} {s : M → ℝ}
+    (hs : ∀ m, 0 < s m) (i : M)
+    (hfull :
+      haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+      let d := aasVirtualSpeedFrom i₀ s
+      let ed := descOrderEquiv d
+      let p := w ∘ descOrderEquiv w
+      aasEndIdx p (fun r => makespanLB p (d ∘ ed) * (d ∘ ed) r) ((ed.symm i).val + 1) <
+        Fintype.card J) :
+    haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+    let d := aasVirtualSpeedFrom i₀ s
+    let ed := descOrderEquiv d
+    makespanLB (w ∘ descOrderEquiv w) (d ∘ ed) * d i ≤ work w (aasAllocFrom w i₀ s) i := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  intro d ed
+  set p := w ∘ descOrderEquiv w
+  set cap : Fin (Fintype.card M) → ℝ := fun r => makespanLB p (d ∘ ed) * (d ∘ ed) r
+  rw [work_aasAllocFrom_eq hw hs i]
+  change makespanLB p (d ∘ ed) * d i ≤
+    prefixSumNat p (aasEndIdx p cap ((ed.symm i).val + 1)) -
+      prefixSumNat p (aasEndIdx p cap (ed.symm i).val)
+  change aasEndIdx p cap ((ed.symm i).val + 1) < Fintype.card J at hfull
+  have hlt' : aasNextEnd p (aasEndIdx p cap (ed.symm i).val) (cap (ed.symm i)) <
+      Fintype.card J := by
+    simpa only [aasEndIdx, (ed.symm i).isLt, ↓reduceDIte] using hfull
+  have hstep : aasEndIdx p cap ((ed.symm i).val + 1) =
+      aasNextEnd p (aasEndIdx p cap (ed.symm i).val) (cap (ed.symm i)) := by
+    simp only [aasEndIdx, (ed.symm i).isLt, ↓reduceDIte]
+  have hcap_eq : cap (ed.symm i) = makespanLB p (d ∘ ed) * d i := by simp [cap]
+  rw [hstep, ← hcap_eq]
+  exact target_le_of_aasNextEnd_lt p hlt'
 
 /-- Case A of Lemma 12.10: when the designated fastest machine `i₀` slows down to `x ≤ s i₀`, its
 assigned work under `aasAllocFrom w i₀` does not increase. -/
@@ -3313,17 +2892,8 @@ private theorem aasWorkFrom_mono_fastest {M J : Type*} [Fintype M] [LinearOrder 
   set γ := x / s i₀
   have hγ : 0 < γ := div_pos hx (hs i₀)
   obtain ⟨hd'_self, hd'_ge⟩ := aasVirtualSpeedFrom_update_fastest_ge hs hx hxle
-  -- `T' ≤ T / γ`, hence `T' * d' i₀ ≤ T * d i₀`.
-  have hT'_le : T' ≤ T / γ := by
-    have hscaled : makespanLB p (fun k => γ * (d ∘ ed) k) = T / γ :=
-      makespanLB_const_mul p (d ∘ ed) hγ
-    rw [← hscaled]
-    refine makespanLB_anti_of_le (fun j => hw _)
-      (fun k => mul_pos hγ (aasVirtualSpeedFrom_pos hs (ed k))) ?_
-    intro k
-    have hmono := descOrderEquiv_mono_of_le hd'_ge k
-    rw [descOrderEquiv_const_mul d hγ] at hmono
-    exact hmono
+  have hT'_le : T' ≤ T / γ :=
+    makespanLB_le_div_of_mul_le (fun j => hw _) (aasVirtualSpeedFrom_pos hs) hγ hd'_ge
   have hcap0_le : T' * d' i₀ ≤ T * d i₀ := by
     have hd'_eq : d' i₀ = γ * d i₀ := hd'_self
     rw [hd'_eq]
@@ -3369,18 +2939,12 @@ private theorem aasWorkFrom_mono_nonfastest {M J : Type*} [Fintype M] [LinearOrd
   set d' := aasVirtualSpeedFrom i₀ s'
   obtain ⟨hd'_other, hd'_cases⟩ := aasVirtualSpeedFrom_update_ne_cases hs hne hx hxle
   rcases hd'_cases with hd'_eq | hd'_drop
-  · -- Same breakpoint: `d' = d` identically!
-    have hdeq : d' = d := funext fun m => by
-      rcases eq_or_ne m i with rfl | hmi
-      · exact hd'_eq
-      · exact hd'_other m hmi
-    have hwork_eq : work w (aasAllocFrom w i₀ s') i = work w (aasAllocFrom w i₀ s) i := by
-      rw [work_aasAllocFrom_eq hw hs' i, work_aasAllocFrom_eq hw hs i]
-      simp only [d', d] at hdeq
-      simp only [hdeq]
-    exact hwork_eq.le
-  · -- Dropped at least one breakpoint: `d' = Function.update d i (d' i)`, `d' i ≤ (2/5) * d i`.
-    have hd'_upd : d' = Function.update d i (d' i) := funext fun m => by
+  · have hdeq : d' = d := funext fun m =>
+      (eq_or_ne m i).elim (fun h => h ▸ hd'_eq) (hd'_other m)
+    rw [work_aasAllocFrom_eq hw hs' i, work_aasAllocFrom_eq hw hs i]
+    simp only [d', d] at hdeq
+    simp only [hdeq, le_rfl]
+  · have hd'_upd : d' = Function.update d i (d' i) := funext fun m => by
       rcases eq_or_ne m i with rfl | hmi
       · simp
       · rw [Function.update_of_ne hmi]; exact hd'_other m hmi
@@ -3396,77 +2960,51 @@ private theorem aasWorkFrom_mono_nonfastest {M J : Type*} [Fintype M] [LinearOrd
     set cap' : Fin (Fintype.card M) → ℝ := fun r => T' * (d' ∘ ed') r
     have hp : ∀ j, 0 ≤ p j := fun j => hw _
     have hT0 : 0 ≤ T := makespanLB_nonneg hp fun r => aasVirtualSpeedFrom_pos hs (ed r)
-    -- `T ≤ T' ≤ (5 / 4) * T`.
-    have hT_le_T' : T ≤ T' := by
-      refine makespanLB_anti_of_le hp (fun r => aasVirtualSpeedFrom_pos hs' (ed' r)) ?_
-      intro k
-      refine descOrderEquiv_mono_of_le (fun m => ?_) k
-      rw [hd'_upd]
-      rcases eq_or_ne m i with rfl | hmi
-      · simpa using hd'_lt.le
-      · simp [Function.update_of_ne hmi]
+    have hT_le_T' : T ≤ T' :=
+      makespanLB_anti_of_le hp (fun r => aasVirtualSpeedFrom_pos hs' (ed' r))
+        (descOrderEquiv_mono_of_le fun m => by
+          rw [hd'_upd]
+          rcases eq_or_ne m i with rfl | hmi
+          · simpa using hd'_lt.le
+          · simp [Function.update_of_ne hmi])
     have hT'_le : T' ≤ (5 / 4 : ℝ) * T := by
       have h := makespanLB_aas_slow_le hw hne hs hd'_pos
       change makespanLB p (Function.update d i (d' i) ∘
         descOrderEquiv (Function.update d i (d' i))) ≤ (5 / 4 : ℝ) * T at h
       rwa [← hd'_upd] at h
     by_cases hfull : aasEndIdx p cap ((ed.symm i).val + 1) < Fintype.card J
-    · -- Machine `i` was full under `d`: `work ≥ T * d i`, while `work' ≤ 2 * T' * d' i ≤ T * d i`.
-      have hge : T * d i ≤ work w (aasAllocFrom w i₀ s) i := by
-        rw [work_aasAllocFrom_eq hw hs i]
-        change T * d i ≤ prefixSumNat p (aasEndIdx p cap ((ed.symm i).val + 1)) -
-          prefixSumNat p (aasEndIdx p cap (ed.symm i).val)
-        have hlt' : aasNextEnd p (aasEndIdx p cap (ed.symm i).val) (cap (ed.symm i)) <
-            Fintype.card J := by
-          simpa only [aasEndIdx, (ed.symm i).isLt, ↓reduceDIte] using hfull
-        have ht := target_le_of_aasNextEnd_lt p hlt'
-        have hcap_eq : cap (ed.symm i) = T * d i := by simp [cap]
-        have hstep_eq : aasEndIdx p cap ((ed.symm i).val + 1) =
-            aasNextEnd p (aasEndIdx p cap (ed.symm i).val) (cap (ed.symm i)) := by
-          simp only [aasEndIdx, (ed.symm i).isLt, ↓reduceDIte]
-        rw [hstep_eq, ← hcap_eq]
-        exact ht
+    · have hge : T * d i ≤ work w (aasAllocFrom w i₀ s) i :=
+        mul_le_work_aasAllocFrom_of_lt (i₀ := i₀) hw hs i hfull
       have hle : work w (aasAllocFrom w i₀ s') i ≤ 2 * (T' * d' i) :=
         (work_aasAllocFrom_bounds hw hs' i).2 hne
-      have hprod : 2 * (T' * d' i) ≤ T * d i := by
-        have h1 : T' * d' i ≤ ((5 / 4 : ℝ) * T) * ((2 / 5 : ℝ) * d i) :=
-          mul_le_mul hT'_le hd'_drop hd'_pos.le (by positivity)
-        linarith
-      exact hle.trans (hprod.trans hge)
+      have h1 : T' * d' i ≤ ((5 / 4 : ℝ) * T) * ((2 / 5 : ℝ) * d i) :=
+        mul_le_mul hT'_le hd'_drop hd'_pos.le (by positivity)
+      linarith
     · have he1_eq : aasEndIdx p cap ((ed.symm i).val + 1) = Fintype.card J :=
         le_antisymm (aasEndIdx_le_n p cap _) (not_lt.mp hfull)
       obtain ⟨hpref_eq, hrank_le⟩ := descOrderEquiv_update_prefix_eq hd'_lt
       have hed'_eq : ed' = descOrderEquiv (Function.update d i (d' i)) :=
         congrArg descOrderEquiv hd'_upd
-      have hpref_eq' : ∀ k : Fin (Fintype.card M), k < ed.symm i → ed' k = ed k := fun k hk => by
-        rw [hed'_eq]; exact hpref_eq k hk
-      have hrank_le' : ed.symm i ≤ ed'.symm i := by
-        rw [hed'_eq]; exact hrank_le
       have hcap_le : ∀ l : Fin (Fintype.card M), l.val < (ed.symm i).val → cap l ≤ cap' l := by
         intro l hl
-        have hlt_l : l < ed.symm i := hl
-        have hne_l : ed l ≠ i := fun h => hlt_l.ne (by rw [← h, ed.symm_apply_apply])
+        have hne_l : ed l ≠ i := fun h => (show l < ed.symm i from hl).ne
+          (by rw [← h, ed.symm_apply_apply])
         have hd_eq : (d' ∘ ed') l = (d ∘ ed) l := by
-          simp only [Function.comp_apply, hpref_eq' l hlt_l]
+          simp only [Function.comp_apply, hed'_eq, hpref_eq l hl]
           rw [hd'_upd, Function.update_of_ne hne_l]
         simp only [cap, cap', hd_eq]
         exact mul_le_mul_of_nonneg_right hT_le_T' (aasVirtualSpeedFrom_pos hs (ed l)).le
       have hstart_le : aasEndIdx p cap (ed.symm i).val ≤ aasEndIdx p cap' (ed'.symm i).val :=
         (aasEndIdx_mono_of_cap_le hp (ed.symm i).isLt.le hcap_le).trans
-          (aasEndIdx_mono p cap' hrank_le')
+          (aasEndIdx_mono p cap' (hed'_eq ▸ hrank_le))
       rw [work_aasAllocFrom_eq hw hs' i, work_aasAllocFrom_eq hw hs i]
       change prefixSumNat p (aasEndIdx p cap' ((ed'.symm i).val + 1)) -
           prefixSumNat p (aasEndIdx p cap' (ed'.symm i).val) ≤
         prefixSumNat p (aasEndIdx p cap ((ed.symm i).val + 1)) -
           prefixSumNat p (aasEndIdx p cap (ed.symm i).val)
       rw [he1_eq]
-      have h1 : prefixSumNat p (aasEndIdx p cap' ((ed'.symm i).val + 1)) ≤
-          prefixSumNat p (Fintype.card J) :=
-        prefixSumNat_mono hp (aasEndIdx_le_n p cap' _)
-      have h2 : prefixSumNat p (aasEndIdx p cap (ed.symm i).val) ≤
-          prefixSumNat p (aasEndIdx p cap' (ed'.symm i).val) :=
-        prefixSumNat_mono hp hstart_le
-      linarith
+      linarith [prefixSumNat_mono hp (aasEndIdx_le_n p cap' ((ed'.symm i).val + 1)),
+        prefixSumNat_mono hp hstart_le]
 
 /-- Bridge step of Case C of Lemma 12.10: when `s i₁ = s i₂` (both maximal), switching the
 designated fastest machine from `i₁` to `i₂` does not increase machine `i₁`'s assigned work. -/
@@ -3485,10 +3023,9 @@ private theorem aasWorkFrom_swap_fastest {M J : Type*} [Fintype M] [LinearOrder 
   have hT_eq : T₂ = T₁ := by
     have hcomp : d₂ = d₁ ∘ Equiv.swap i₁ i₂ := funext (aasVirtualSpeedFrom_swap hs heq)
     have hsorted : d₂ ∘ e₂ = d₁ ∘ e₁ := funext fun k => by
-      have h := descOrderEquiv_comp_equiv d₁ (Equiv.swap i₁ i₂) k
-      dsimp only [e₂, e₁, Function.comp_apply] at h ⊢
+      dsimp only [e₂, e₁, Function.comp_apply]
       rw [hcomp]
-      exact h
+      exact descOrderEquiv_comp_equiv d₁ (Equiv.swap i₁ i₂) k
     simp only [T₂, T₁, hsorted]
   set cap₁ : Fin (Fintype.card M) → ℝ := fun r => T₁ * (d₁ ∘ e₁) r
   have he1_0 : e₁ ⟨0, Fintype.card_pos⟩ = i₁ :=
@@ -3496,22 +3033,9 @@ private theorem aasWorkFrom_swap_fastest {M J : Type*} [Fintype M] [LinearOrder 
   have hr0 : e₁.symm i₁ = ⟨0, Fintype.card_pos⟩ := by rw [← he1_0, e₁.symm_apply_apply]
   by_cases hfull : aasEndIdx p cap₁ 1 < Fintype.card J
   · have hge : T₁ * d₁ i₁ ≤ work w (aasAllocFrom w i₁ s) i₁ := by
-      rw [work_aasAllocFrom_eq hw hs i₁]
-      change T₁ * d₁ i₁ ≤ prefixSumNat p (aasEndIdx p cap₁ ((e₁.symm i₁).val + 1)) -
-        prefixSumNat p (aasEndIdx p cap₁ (e₁.symm i₁).val)
-      rw [hr0]
-      have hlt' : aasNextEnd p (aasEndIdx p cap₁ 0) (cap₁ ⟨0, Fintype.card_pos⟩) <
-          Fintype.card J := by
-        simpa only [aasEndIdx, Fintype.card_pos, ↓reduceDIte] using hfull
-      have ht := target_le_of_aasNextEnd_lt p hlt'
-      have hcap0 : cap₁ ⟨0, Fintype.card_pos⟩ = T₁ * d₁ i₁ := by
-        simp only [cap₁, Function.comp_apply, he1_0]
-      have hstep : aasEndIdx p cap₁ 1 =
-          aasNextEnd p (aasEndIdx p cap₁ 0) (cap₁ ⟨0, Fintype.card_pos⟩) := by
-        simp only [aasEndIdx, Fintype.card_pos, ↓reduceDIte]
-      rw [show ((⟨0, Fintype.card_pos⟩ : Fin (Fintype.card M)).val + 1) = 1 from rfl,
-        hstep, ← hcap0]
-      exact ht
+      refine mul_le_work_aasAllocFrom_of_lt (i₀ := i₁) hw hs i₁ ?_
+      change aasEndIdx p cap₁ ((e₁.symm i₁).val + 1) < Fintype.card J
+      simpa only [hr0] using hfull
     have hle : work w (aasAllocFrom w i₂ s) i₁ ≤ 2 * (T₂ * d₂ i₁) :=
       (work_aasAllocFrom_bounds hw hs i₁).2 hne
     have hd1 : d₁ i₁ = (8 / 5 : ℝ) * s i₁ := by simp [d₁, aasVirtualSpeedFrom]
@@ -3526,27 +3050,25 @@ private theorem aasWorkFrom_swap_fastest {M J : Type*} [Fintype M] [LinearOrder 
     rw [hT_eq, hd2] at hle
     rw [hd1] at hge
     nlinarith [hs i₁]
-  · -- Machine `i₁` took ALL jobs under `d₁`, so its work equals `∑ j, w j ≥ work₂`!
+  · have hp : ∀ j, 0 ≤ p j := fun j => hw (descOrderEquiv w j)
     have he1_eq : aasEndIdx p cap₁ 1 = Fintype.card J :=
       le_antisymm (aasEndIdx_le_n p cap₁ 1) (not_lt.mp hfull)
-    have hwork1 : work w (aasAllocFrom w i₁ s) i₁ = ∑ j : Fin (Fintype.card J), p j := by
-      rw [work_aasAllocFrom_eq hw hs i₁, hr0]
-      simp only [aasEndIdx, prefixSumNat_zero, sub_zero, Fintype.card_pos, ↓reduceDIte]
-      have : aasNextEnd p 0 (cap₁ ⟨0, Fintype.card_pos⟩) = Fintype.card J := by
-        simpa only [aasEndIdx, Fintype.card_pos, ↓reduceDIte] using he1_eq
-      rw [this, prefixSumNat_ge_n p le_rfl]
-    have hwork2_le : work w (aasAllocFrom w i₂ s) i₁ ≤ ∑ j : Fin (Fintype.card J), p j := by
-      set cap₂ : Fin (Fintype.card M) → ℝ := fun r => T₂ * (d₂ ∘ e₂) r
+    have hall : work w (aasAllocFrom w i₁ s) i₁ = prefixSumNat p (Fintype.card J) := by
       rw [work_aasAllocFrom_eq hw hs i₁]
-      change prefixSumNat p (aasEndIdx p cap₂ ((e₂.symm i₁).val + 1)) -
-          prefixSumNat p (aasEndIdx p cap₂ (e₂.symm i₁).val) ≤ ∑ j : Fin (Fintype.card J), p j
-      have h1 : prefixSumNat p (aasEndIdx p cap₂ ((e₂.symm i₁).val + 1)) ≤
-          ∑ j : Fin (Fintype.card J), p j := by
-        rw [← prefixSumNat_ge_n p le_rfl]
-        exact prefixSumNat_mono (fun j => hw _) (aasEndIdx_le_n p cap₂ _)
-      have h2 : 0 ≤ prefixSumNat p (aasEndIdx p cap₂ (e₂.symm i₁).val) :=
-        Finset.sum_nonneg fun j _ => hw _
-      linarith
+      change prefixSumNat p (aasEndIdx p cap₁ ((e₁.symm i₁).val + 1)) -
+          prefixSumNat p (aasEndIdx p cap₁ (e₁.symm i₁).val) = prefixSumNat p (Fintype.card J)
+      rw [hr0]
+      change prefixSumNat p (aasEndIdx p cap₁ 1) - prefixSumNat p (aasEndIdx p cap₁ 0) = _
+      rw [he1_eq, aasEndIdx, prefixSumNat_zero, sub_zero]
+    rw [hall, work_aasAllocFrom_eq hw hs i₁]
+    set cap₂ : Fin (Fintype.card M) → ℝ := fun r => T₂ * (d₂ ∘ e₂) r
+    have hge0 : 0 ≤ prefixSumNat p (aasEndIdx p cap₂ (e₂.symm i₁).val) :=
+      prefixSumNat_zero p ▸ prefixSumNat_mono hp (Nat.zero_le _)
+    have hleN : prefixSumNat p (aasEndIdx p cap₂ ((e₂.symm i₁).val + 1)) ≤
+        prefixSumNat p (Fintype.card J) :=
+      prefixSumNat_mono hp (aasEndIdx_le_n p cap₂ ((e₂.symm i₁).val + 1))
+    change prefixSumNat p (aasEndIdx p cap₂ ((e₂.symm i₁).val + 1)) -
+        prefixSumNat p (aasEndIdx p cap₂ (e₂.symm i₁).val) ≤ prefixSumNat p (Fintype.card J)
     linarith
 
 /-- **Lemma 12.10** ([Lavi2007], §12.2.1, p. 309): the Andelman–Azar–Sorani deterministic work
@@ -3555,35 +3077,26 @@ nondecreasing in its speed `s i = 1 / c i`). -/
 theorem aasWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     IsAntitoneWork (aasWork (M := M) (J := J) w) := by
-  intro c hc i a ha b hb hab
-  rcases hab.eq_or_lt with rfl | hlt
-  · exact le_rfl
-  set ca := Function.update c i a
-  set cb := Function.update c i b
-  have hca : ca ∈ posCosts := update_mem_posCosts hc i ha
-  have hcb : cb ∈ posCosts := update_mem_posCosts hc i hb
-  set sa : M → ℝ := fun k => (ca k)⁻¹
-  set sb : M → ℝ := fun k => (cb k)⁻¹
-  have hsa : ∀ k, 0 < sa k := fun k => inv_pos.mpr (hca k)
-  have hsb : ∀ k, 0 < sb k := fun k => inv_pos.mpr (hcb k)
-  have hsb_eq : sb = Function.update sa i b⁻¹ := funext fun k => by
+  refine isAntitoneWork_of_inv_mono (g := fun s i =>
+    work w (aasAllocFrom w (descOrderEquiv s ⟨0, Fintype.card_pos⟩) s) i)
+    fun sa hsa i x hx hlt_s => ?_
+  set sb := Function.update sa i x
+  have hsb : ∀ k, 0 < sb k := fun k => by
     rcases eq_or_ne k i with rfl | hne
-    · simp [sa, sb, cb]
-    · simp [sa, sb, ca, cb, Function.update_of_ne hne]
-  have hlt_s : b⁻¹ < sa i := by
-    simpa only [sa, ca, Function.update_self] using inv_strictAnti₀ ha hlt
+    · simpa [sb] using hx
+    · simpa [sb, Function.update_of_ne hne] using hsa k
   set ia := descOrderEquiv sa ⟨0, Fintype.card_pos⟩
   set ib := descOrderEquiv sb ⟨0, Fintype.card_pos⟩
-  change work w (aasAllocFrom w ib sb) i ≤ work w (aasAllocFrom w ia sa) i
   by_cases hia : i = ia
   · rw [← hia]
     by_cases hib : i = ib
-    · rw [← hib, hsb_eq]
-      exact aasWorkFrom_mono_fastest hw hsa (inv_pos.mpr hb) hlt_s.le
+    · rw [← hib]
+      exact aasWorkFrom_mono_fastest hw hsa hx hlt_s.le
     · have hsib_le : sa ib ≤ sa i := hia ▸ descOrderEquiv_zero_max sa ib
-      have hbi_le_sib : b⁻¹ ≤ sa ib := by
+      have hx_le_sib : x ≤ sa ib := by
         have h1 : sb i ≤ sb ib := descOrderEquiv_zero_max sb i
-        rw [hsb_eq, Function.update_self, Function.update_of_ne (Ne.symm hib)] at h1
+        rw [show sb i = x from Function.update_self ..,
+          show sb ib = sa ib from Function.update_of_ne (Ne.symm hib) ..] at h1
         exact h1
       set sMid := Function.update sa i (sa ib)
       have hsMid : ∀ m, 0 < sMid m := fun m => by
@@ -3592,40 +3105,40 @@ theorem aasWork_isAntitoneWork {M J : Type*} [Fintype M] [LinearOrder M] [Nonemp
         · simpa [sMid, Function.update_of_ne hmi] using hsa m
       have hsMid_eq : sMid i = sMid ib := by
         simp [sMid, Function.update_of_ne (Ne.symm hib)]
-      have hsb_mid : sb = Function.update sMid i b⁻¹ := by
-        rw [hsb_eq]; simp [sMid]
+      have hsb_mid : sb = Function.update sMid i x := by simp [sb, sMid]
       have hstep1 : work w (aasAllocFrom w i sMid) i ≤ work w (aasAllocFrom w i sa) i :=
         aasWorkFrom_mono_fastest hw hsa (hsa ib) hsib_le
       have hstep2 : work w (aasAllocFrom w ib sMid) i ≤ work w (aasAllocFrom w i sMid) i :=
         aasWorkFrom_swap_fastest hw hib hsMid hsMid_eq
       have hstep3 : work w (aasAllocFrom w ib sb) i ≤ work w (aasAllocFrom w ib sMid) i := by
         rw [hsb_mid]
-        exact aasWorkFrom_mono_nonfastest hw hib hsMid (inv_pos.mpr hb)
-          (by simpa [sMid] using hbi_le_sib)
+        exact aasWorkFrom_mono_nonfastest hw hib hsMid hx (by simpa [sMid] using hx_le_sib)
       exact hstep3.trans (hstep2.trans hstep1)
   · have hib_eq : ib = ia := by
       have hmax_ia : ∀ m, sb m ≤ sb ia := fun m => by
-        rw [hsb_eq]
         by_cases hmi : m = i
-        · rw [hmi, Function.update_self, Function.update_of_ne (Ne.symm hia)]
+        · rw [hmi, show sb i = x from Function.update_self ..,
+            show sb ia = sa ia from Function.update_of_ne (Ne.symm hia) ..]
           exact hlt_s.le.trans (descOrderEquiv_zero_max sa i)
-        · rw [Function.update_of_ne hmi, Function.update_of_ne (Ne.symm hia)]
+        · rw [show sb m = sa m from Function.update_of_ne hmi ..,
+            show sb ia = sa ia from Function.update_of_ne (Ne.symm hia) ..]
           exact descOrderEquiv_zero_max sa m
       have hsb_eq_max : sb ib = sb ia :=
         le_antisymm (hmax_ia ib) (descOrderEquiv_zero_max sb ia)
       have hle1 : ib ≤ ia := descOrderEquiv_zero_tie sb hsb_eq_max.symm
       have hib_ne_i : ib ≠ i := by
         intro heq
-        rw [heq, hsb_eq, Function.update_self, Function.update_of_ne (Ne.symm hia)] at hsb_eq_max
+        rw [heq, show sb i = x from Function.update_self ..,
+          show sb ia = sa ia from Function.update_of_ne (Ne.symm hia) ..] at hsb_eq_max
         have := descOrderEquiv_zero_max sa i
         linarith
       have hsa_eq_max : sa ib = sa ia := by
-        simpa only [hsb_eq, Function.update_of_ne hib_ne_i,
+        simpa only [sb, Function.update_of_ne hib_ne_i,
           Function.update_of_ne (Ne.symm hia)] using hsb_eq_max
       have hle2 : ia ≤ ib := descOrderEquiv_zero_tie sa hsa_eq_max
       exact le_antisymm hle1 hle2
-    rw [hib_eq, hsb_eq]
-    exact aasWorkFrom_mono_nonfastest hw hia hsa (inv_pos.mpr hb) hlt_s.le
+    rw [hib_eq]
+    exact aasWorkFrom_mono_nonfastest hw hia hsa hx hlt_s.le
 
 /-- With at least two machines (`[Nontrivial M]`), `aasWork w` assigns zero work to machine `i`
 whenever `c i` is sufficiently large. -/
@@ -3637,148 +3150,55 @@ theorem aasWork_eq_zero_of_large_cost {M J : Type*} [Fintype M] [LinearOrder M] 
   obtain ⟨k₀, hk₀⟩ := exists_ne i
   set p := w ∘ descOrderEquiv w
   have hp : ∀ j, 0 ≤ p j := fun j => hw _
-  let posJobs : Finset (Fin (Fintype.card J)) := Finset.univ.filter fun j => 0 < p j
-  by_cases hne : posJobs.Nonempty
-  · let jStar : Fin (Fintype.card J) := posJobs.max' hne
-    have hjStar_pos : 0 < p jStar := (Finset.mem_filter.mp (posJobs.max'_mem hne)).2
-    have hP_eq : ∑ j : Fin (Fintype.card J), p j = jobPrefix p jStar := jobPrefix_max_pos_eq hp hne
-    let cMax : ℝ := Finset.univ.sup' Finset.univ_nonempty c
-    have hcMax_pos : 0 < cMax := (hc i).trans_le (Finset.le_sup' c (Finset.mem_univ i))
-    let P : ℝ := ∑ j : Fin (Fintype.card J), p j
-    let T0 : ℝ := max (p jStar * ((5 / 2 : ℝ) * cMax)) (P * ((5 / 2 : ℝ) * c k₀))
-    let C : ℝ := max ((5 / 2 : ℝ) * cMax) (T0 / p jStar)
-    refine ⟨C, fun x hx => ?_⟩
-    have hx_gt_cMax : (5 / 2 : ℝ) * cMax < x := (le_max_left _ _).trans_lt hx
-    have hx_pos : 0 < x := by linarith
-    have hx_gt_T0 : T0 < p jStar * x := by
-      have := (div_lt_iff₀ hjStar_pos).mp ((le_max_right _ _).trans_lt hx)
-      linarith
+  rcases eq_zero_or_exists_max_pos hp with hp0 | ⟨jStar, hjStar_pos, hP_eq⟩
+  · refine ⟨0, fun x _ => ?_⟩
+    have hw0 : ∀ j : J, w j = 0 := fun j => by
+      simpa [p] using hp0 ((descOrderEquiv w).symm j)
+    simp [aasWork, work, hw0]
+  · refine ⟨largeCostThreshold p jStar c k₀ (2 / 5), fun x hx => ?_⟩
+    have hcMax_pos : 0 < Finset.univ.sup' Finset.univ_nonempty c :=
+      (hc i).trans_le (Finset.le_sup' c (Finset.mem_univ i))
+    have hx_gt_cMax : (2 / 5 : ℝ)⁻¹ * Finset.univ.sup' Finset.univ_nonempty c < x :=
+      (le_max_left _ _).trans_lt hx
+    have hx_pos : 0 < x := (mul_pos (by norm_num) hcMax_pos).trans hx_gt_cMax
     set cx := Function.update c i x
-    have hcx : cx ∈ posCosts := update_mem_posCosts hc i hx_pos
     set sx : M → ℝ := fun r => (cx r)⁻¹
-    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (hcx r)
+    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (update_mem_posCosts hc i hx_pos r)
     set i₀ : M := descOrderEquiv sx ⟨0, Fintype.card_pos⟩
     have hmax : ∀ m, sx m ≤ sx i₀ := descOrderEquiv_zero_max sx
-    have hi_ne_i0 : i ≠ i₀ := by
-      intro heq
+    have hi_ne_i0 : i ≠ i₀ := fun heq => by
       have hle := hmax k₀
       rw [← heq] at hle
       simp only [sx, cx, Function.update_self, Function.update_of_ne hk₀] at hle
       have hck : c k₀ < x := by
         have := Finset.le_sup' c (Finset.mem_univ k₀)
+        norm_num at hx_gt_cMax
         linarith
-      have := inv_strictAnti₀ (hc k₀) hck
-      linarith
+      linarith [inv_strictAnti₀ (hc k₀) hck]
     set d := aasVirtualSpeedFrom i₀ sx
-    have hd : ∀ m, 0 < d m := aasVirtualSpeedFrom_pos hsx
     set ed := descOrderEquiv d
-    -- Since `d i ≤ sx i = x⁻¹ < (2/5) * cMax⁻¹ ≤ (2/5) * sx r ≤ d r` for all `r ≠ i`,
-    -- machine `i` is strictly the slowest virtual machine!
-    have hdi_lt : ∀ r : M, r ≠ i → d i < d r := fun r hr => by
-      have h1 : d i ≤ x⁻¹ := by
-        simpa only [sx, cx, Function.update_self] using aasVirtualSpeedFrom_le_of_ne hsx hi_ne_i0
-      have h2 : (2 / 5 : ℝ) * (c r)⁻¹ ≤ d r := by
+    have hP_le := sum_jobs_le_makespanLB_mul_speedBefore_of_large_cost hp hjStar_pos hP_eq hc hk₀
+      (by norm_num : (0 : ℝ) < 2 / 5) hx (aasVirtualSpeedFrom_pos hsx)
+      (by simpa only [sx, cx, Function.update_self] using aasVirtualSpeedFrom_le_of_ne hsx hi_ne_i0)
+      (fun r hr => by
         simpa only [sx, cx, Function.update_of_ne hr] using
-          two_fifths_mul_le_aasVirtualSpeedFrom hsx hmax r
-      have h3 : x⁻¹ < (2 / 5 : ℝ) * (c r)⁻¹ := by
-        have hcr : (5 / 2 : ℝ) * c r < x := by
-          have := Finset.le_sup' c (Finset.mem_univ r); linarith
-        have hinv := inv_strictAnti₀ (mul_pos (by norm_num) (hc r)) hcr
-        have heq : ((5 / 2 : ℝ) * c r)⁻¹ = (2 / 5 : ℝ) * (c r)⁻¹ := by
-          field_simp [(hc r).ne']
-        linarith
-      linarith
-    have hrank_last : ∀ r : Fin (Fintype.card M), r ≠ ed.symm i → r < ed.symm i := fun r hr => by
-      have hne_i : ed r ≠ i := fun h => hr (by rw [← h, ed.symm_apply_apply])
-      have hle : r ≤ ed.symm i := by
-        rw [le_iff_descRel d r (ed.symm i), Equiv.apply_symm_apply]
-        exact Or.inl (hdi_lt (ed r) hne_i)
-      exact hle.lt_of_ne hr
-    -- `jobLB p (d ∘ ed) jStar ≤ T0` (evaluated at `ed.symm k₀`).
-    have hjobLB_le_T0 : jobLB p (d ∘ ed) jStar ≤ T0 := by
-      let rk : Fin (Fintype.card M) := ed.symm k₀
-      have hdk : (2 / 5 : ℝ) * (c k₀)⁻¹ ≤ d k₀ := by
-        simpa only [sx, cx, Function.update_of_ne hk₀] using
-          two_fifths_mul_le_aasVirtualSpeedFrom hsx hmax k₀
-      have hpos_ck : (0 : ℝ) < (2 / 5 : ℝ) * (c k₀)⁻¹ :=
-        mul_pos (by norm_num) (inv_pos.mpr (hc k₀))
-      refine (Finset.inf'_le _ (Finset.mem_univ rk)).trans (max_le ?_ ?_)
-      · have h1 : p jStar / d k₀ ≤ p jStar / ((2 / 5 : ℝ) * (c k₀)⁻¹) :=
-          div_le_div_of_nonneg_left hjStar_pos.le hpos_ck hdk
-        have h2 : p jStar / ((2 / 5 : ℝ) * (c k₀)⁻¹) = p jStar * ((5 / 2 : ℝ) * c k₀) := by
-          field_simp [(hc k₀).ne']
-        have h3 : p jStar * ((5 / 2 : ℝ) * c k₀) ≤ p jStar * ((5 / 2 : ℝ) * cMax) := by
-          have := Finset.le_sup' c (Finset.mem_univ k₀)
-          nlinarith
-        simpa only [Function.comp_apply, Equiv.apply_symm_apply, rk] using
-          (h1.trans_eq h2).trans (h3.trans (le_max_left _ _))
-      · have hsp_ge : (2 / 5 : ℝ) * (c k₀)⁻¹ ≤ speedPrefix (d ∘ ed) rk := by
-          rw [speedPrefix]
-          have hmem : rk ∈ Finset.univ.filter fun l : Fin (Fintype.card M) => l ≤ rk :=
-            Finset.mem_filter.mpr ⟨Finset.mem_univ rk, le_rfl⟩
-          exact hdk.trans (by
-            simpa only [Function.comp_apply, Equiv.apply_symm_apply, rk] using
-              Finset.single_le_sum (fun l _ => (hd (ed l)).le) hmem)
-        have h1 : jobPrefix p jStar / speedPrefix (d ∘ ed) rk ≤
-            P / ((2 / 5 : ℝ) * (c k₀)⁻¹) := by
-          rw [← hP_eq]
-          exact div_le_div_of_nonneg_left (Finset.sum_nonneg fun j _ => hp j) hpos_ck hsp_ge
-        have h2 : P / ((2 / 5 : ℝ) * (c k₀)⁻¹) = P * ((5 / 2 : ℝ) * c k₀) := by
-          field_simp [(hc k₀).ne']
-        exact (h1.trans_eq h2).trans (le_max_right _ _)
-    obtain ⟨rMin, -, hrMin⟩ := Finset.exists_mem_eq_inf' Finset.univ_nonempty
-      (fun r : Fin (Fintype.card M) =>
-        max (p jStar / (d ∘ ed) r) (jobPrefix p jStar / speedPrefix (d ∘ ed) r))
-    have hrMin_le_T0 :
-        max (p jStar / (d ∘ ed) rMin) (jobPrefix p jStar / speedPrefix (d ∘ ed) rMin) ≤ T0 :=
-      hrMin.symm.trans_le hjobLB_le_T0
-    have hrMin_ne : rMin ≠ ed.symm i := by
-      intro heq
-      have h1 : p jStar / d i ≤ T0 := by
-        simpa only [heq, Function.comp_apply, Equiv.apply_symm_apply] using
-          (le_max_left _ _).trans hrMin_le_T0
-      have hdi_le : d i ≤ x⁻¹ := by
-        simpa only [sx, cx, Function.update_self] using aasVirtualSpeedFrom_le_of_ne hsx hi_ne_i0
-      have h2 : p jStar * x ≤ p jStar / d i := by
-        rw [← div_inv_eq_mul]
-        exact div_le_div_of_nonneg_left hjStar_pos.le (hd i) hdi_le
-      linarith
-    have hrMin_lt : rMin < ed.symm i := hrank_last rMin hrMin_ne
-    set T := makespanLB p (d ∘ ed)
-    set cap : Fin (Fintype.card M) → ℝ := fun r => T * (d ∘ ed) r
-    have hP_le_before : P ≤ ∑ l : Fin (Fintype.card M) with l.val < (ed.symm i).val, cap l := by
-      have h1 : jobPrefix p jStar / speedPrefix (d ∘ ed) rMin ≤ T :=
-        (le_max_right _ _).trans (hrMin.symm.trans_le (jobLB_le_makespanLB p (d ∘ ed) jStar))
-      have h2 : P ≤ T * speedPrefix (d ∘ ed) rMin := by
-        dsimp only [P]; rw [hP_eq]
-        exact (div_le_iff₀ (speedPrefix_pos (fun r => hd (ed r)) rMin)).mp h1
-      have h3 : T * speedPrefix (d ∘ ed) rMin ≤ T * speedBefore (d ∘ ed) (ed.symm i) :=
-        mul_le_mul_of_nonneg_left
-          (speedBefore_le_speedPrefix_of_lt (fun r => hd (ed r)) hrMin_lt)
-          (makespanLB_nonneg hp fun r => hd (ed r))
-      simpa only [cap, speedBefore, Finset.mul_sum, Fin.lt_def] using h2.trans h3
-    have hpref_eq_P : prefixSumNat p (aasEndIdx p cap (ed.symm i).val) = P := by
+          two_fifths_mul_le_aasVirtualSpeedFrom hsx hmax r)
+    set cap : Fin (Fintype.card M) → ℝ := fun r => makespanLB p (d ∘ ed) * (d ∘ ed) r
+    have hP_le_before : ∑ j, p j ≤ ∑ l : Fin (Fintype.card M) with l.val < (ed.symm i).val, cap l :=
+      by simpa only [cap, speedBefore, Finset.mul_sum, Fin.lt_def] using hP_le
+    have hle_P (k : ℕ) : prefixSumNat p (aasEndIdx p cap k) ≤ ∑ j, p j := by
+      rw [← prefixSumNat_ge_n p le_rfl]
+      exact prefixSumNat_mono hp (aasEndIdx_le_n p cap k)
+    have hpref_eq_P : prefixSumNat p (aasEndIdx p cap (ed.symm i).val) = ∑ j, p j := by
       by_cases hlt : aasEndIdx p cap (ed.symm i).val < Fintype.card J
-      · have hle1 := sum_cap_le_prefixSumNat_aasEndIdx cap (ed.symm i).isLt.le hlt
-        have hle2 : prefixSumNat p (aasEndIdx p cap (ed.symm i).val) ≤ P := by
-          dsimp only [P]; rw [← prefixSumNat_ge_n p le_rfl]
-          exact prefixSumNat_mono hp (aasEndIdx_le_n p cap _)
-        exact le_antisymm hle2 (hP_le_before.trans hle1)
+      · exact le_antisymm (hle_P _)
+          (hP_le_before.trans (sum_cap_le_prefixSumNat_aasEndIdx cap (ed.symm i).isLt.le hlt))
       · exact prefixSumNat_ge_n p (not_lt.mp hlt)
-    have hpref_next_eq_P : prefixSumNat p (aasEndIdx p cap ((ed.symm i).val + 1)) = P := by
-      refine le_antisymm ?_ ?_
-      · dsimp only [P]; rw [← prefixSumNat_ge_n p le_rfl]
-        exact prefixSumNat_mono hp (aasEndIdx_le_n p cap _)
-      · rw [← hpref_eq_P]
-        exact prefixSumNat_mono hp (aasEndIdx_mono p cap (Nat.le_succ _))
+    have hpref_next_eq_P : prefixSumNat p (aasEndIdx p cap ((ed.symm i).val + 1)) = ∑ j, p j :=
+      le_antisymm (hle_P _)
+        (hpref_eq_P ▸ prefixSumNat_mono hp (aasEndIdx_mono p cap (Nat.le_succ _)))
     change work w (aasAllocFrom w i₀ sx) i = 0
     rw [work_aasAllocFrom_eq hw hsx i, hpref_eq_P, hpref_next_eq_P, sub_self]
-  · refine ⟨0, fun x _ => ?_⟩
-    have hw0 : ∀ j : J, w j = 0 := fun j => by
-      have h : p ((descOrderEquiv w).symm j) = 0 := le_antisymm
-        (not_lt.mp fun hpos => hne ⟨_, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpos⟩⟩) (hp _)
-      simpa [p] using h
-    simp [aasWork, work, hw0]
 
 /-- With at least two machines (`[Nontrivial M]`), `aasWork w` has an integrable tail on every
 `(a, ∞)`. -/

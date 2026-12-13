@@ -11,13 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import Mathlib.Topology.Algebra.InfiniteSum.Basic
 public import Mathlib.Topology.MetricSpace.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -143,7 +144,7 @@ agent `i`. -/
   ∏ j ∈ (univ.erase i).filter (fun j => !s j), (1 - G.contagion j i)
 
 /-- Probability `1 - noContagionProb i s` that at least one unprotected peer contaminates `i`. -/
-def contagionProb (i : ι) (s : ι → Bool) : ℝ :=
+@[expose] def contagionProb (i : ι) (s : ι → Bool) : ℝ :=
   1 - G.noContagionProb i s
 
 /-- Critical protection cost `c_i(s_{-i}) = p_i L_i · noContagionProb i s` ([HealKunreuther2007],
@@ -235,7 +236,9 @@ theorem noContagionProb_le_one (h0 : ∀ j i, 0 ≤ G.contagion j i)
     G.noContagionProb i s ≤ 1 :=
   prod_le_one₀ (fun j _ => sub_nonneg.mpr (h1 j i)) fun j _ => sub_le_self 1 (h0 j i)
 
-private theorem contagionProb_nonneg (h0 : ∀ j i, 0 ≤ G.contagion j i)
+/-- The contagion probability `G.contagionProb i s` is nonnegative whenever all pairwise
+contagion probabilities lie in `[0, 1]`. -/
+theorem contagionProb_nonneg (h0 : ∀ j i, 0 ≤ G.contagion j i)
     (h1 : ∀ j i, G.contagion j i ≤ 1) (i : ι) (s : ι → Bool) :
     0 ≤ G.contagionProb i s :=
   sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i s)
@@ -259,7 +262,7 @@ theorem criticalCost_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ 
 
 /-- Synchronous deterministic best-response map: player `i` invests iff
 `investCost i ≤ criticalCost i s`. -/
-noncomputable def bestResponse (s : ι → Bool) : ι → Bool :=
+@[expose] noncomputable def bestResponse (s : ι → Bool) : ι → Bool :=
   fun i => decide (G.investCost i ≤ G.criticalCost i s)
 
 theorem bestResponse_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ G.loss i)
@@ -316,7 +319,7 @@ private theorem iterate_fixed_of_monotone_extensive {f : (ι → Bool) → (ι �
   rw [card_univ] at hle
   omega
 
-/-- **Heal–Kunreuther Theorem 1, constructive least pure Nash equilibrium**
+/-- **Heal–Kunreuther Theorem 1, constructive pure Nash equilibrium**
 ([HealKunreuther2007], §3, Theorem 1, p. 9): iterating synchronous best response `|ι|` times from
 `fun _ => false` produces a pure Nash equilibrium of `G.toCostGame`. -/
 theorem isPureNash_iterate_bestResponse_bot (hp : ∀ i, 0 ≤ G.directProb i)
@@ -730,10 +733,8 @@ theorem eventually_not_dominant_invest_symmetricIDSSpec {p q L c : ℝ}
       (symmetricIDSSpec (Fin (n + 1)) p q L c).toCostGame.IsPureNash (fun _ => false) := by
   have hpq_pos : 0 < p * q := mul_pos hp0 hq0
   have hpq_le1 : p * q ≤ 1 := by nlinarith
-  have hpow : Filter.Tendsto (fun n : ℕ => p * L * (1 - p * q) ^ n) Filter.atTop (nhds 0) := by
-    simpa only [mul_zero] using tendsto_const_nhds.mul
-      (tendsto_pow_atTop_nhds_zero_of_lt_one (r := 1 - p * q) (by linarith) (by linarith))
-  filter_upwards [hpow.eventually (gt_mem_nhds hc)] with n hn
+  filter_upwards [Real.eventually_mul_pow_lt (p * L) (1 - p * q)
+      (abs_lt.mpr ⟨by linarith, by linarith⟩) hc] with n hn
   have hcrit : ∀ i : Fin (n + 1),
       (symmetricIDSSpec (Fin (n + 1)) p q L c).criticalCost i (fun _ => false) =
         p * L * (1 - p * q) ^ n := fun i => by
@@ -898,10 +899,6 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
     rw [InterdependentSecuritySpec.contagionProb, symmetricIDSSpec_noContagionProb, hcard_other i s]
     dsimp only [symmetricIDSSpec]
     cases s i <;> cases s (1 - i) <;> simp <;> ring
-  have hexp_fin2 : ∀ F : (Fin 2 → Bool) → ℝ,
-      (∑ s : Fin 2 → Bool, F s) = ∑ b0 : Bool, ∑ b1 : Bool, F ![b0, b1] := fun F =>
-    (Fintype.sum_equiv (finTwoArrowEquiv Bool).symm (fun u : Bool × Bool => F ![u.1, u.2]) F
-      fun _ => rfl).symm.trans (Fintype.sum_prod_type fun u : Bool × Bool => F ![u.1, u.2])
   have hc_eq : c = p * L - (1 - θ) * (p ^ 2 * q * L) := by
     dsimp only [θ]
     field_simp [hden.ne']
@@ -909,11 +906,11 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
   -- Evaluate `deviationCost mix i b` for `b = true` and `b = false`.
   have hdev : ∀ (i : Fin 2) (b : Bool),
       G.deviationCost mix i b = c + (1 - θ) * p * q * L := fun i b => by
-    rw [CostGame.deviationCost_def, hexp_fin2]
+    rw [CostGame.deviationCost_def]
     cases b <;> fin_cases i <;>
-      simp only [Fin.zero_eta, Fin.mk_one, Fintype.sum_bool, productWeight_def,
-        Fin.prod_univ_two, hcost_eval, mix, Fin.isValue, update_self, hsub0, hsub1,
-        update_of_ne h10_ne, update_of_ne h01_ne, Matrix.cons_val_zero, Matrix.cons_val_one,
+      simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, Fin.zero_eta, Fin.mk_one,
+        productWeight_def, Fin.prod_univ_two, hcost_eval, mix, Fin.isValue, update_self,
+        hsub0, hsub1, update_of_ne h10_ne, update_of_ne h01_ne, Fin.cons_zero, Fin.cons_one,
         ↓reduceIte, Bool.false_eq_true, hc_eq] <;>
       ring
   have hMixed_wf : ∀ i, IsMixedStrategy (mix i) := fun _ =>

@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.Simulation
 public import CslibFrontier.Foundations.Data.BitString.Parity.Weight
-import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Tactic.Linarith
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -34,13 +35,17 @@ constant depth (`Threshold.parity_mem_constDepth`), and is in TC⁰
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.Threshold.negIf`,
+  `Cslib.Circuits.Boolean.Threshold.dualInputCircuit`,
   `Cslib.Circuits.Boolean.Threshold.signedLayerGate`,
-  `Cslib.Circuits.Boolean.Threshold.parityCircuit`: the depth-two threshold circuit for parity.
+  `Cslib.Circuits.Boolean.Threshold.parityCircuit`: the dual-rail input layer and depth-two
+  threshold circuit for parity.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.Threshold.exists_computes_parity`: the parity of `n` bits has a circuit
   of `n + 1` threshold gates and threshold depth two.
+* `Cslib.Circuits.Boolean.Threshold.totalFanIn_parityCircuit_le`: `O(n ^ 2)` wire count bound for
+  `Threshold.parityCircuit`.
 * `Cslib.Circuits.Boolean.Threshold.parity_mem_constDepth`: parity has threshold circuits of
   polynomial size and constant depth.
 
@@ -75,6 +80,10 @@ private theorem cost_program_negIf (b : Bool) : (negIf b).program.cost threshold
 @[simp] theorem size_negIf (b : Bool) : (negIf b).size = b.toNat := by
   cases b <;> rfl
 
+/-- The wire count of `negIf b` is `b.toNat`. -/
+@[simp] theorem totalFanIn_negIf (b : Bool) : (negIf b).totalFanIn = b.toNat := by
+  cases b <;> rfl
+
 /-- Under `thresholdCost`, `negIf b` has weighted depth `0`. -/
 @[simp] theorem depthWith_negIf (b : Bool) : (negIf b).depthWith thresholdCost = 0 := by
   cases b <;> simp [negIf]
@@ -83,6 +92,46 @@ private theorem cost_program_negIf (b : Bool) : (negIf b).program.cost threshold
 @[circuit_bound]
 theorem depth_negIf_le (b : Bool) : (negIf b).depth ≤ 1 := by
   cases b <;> simp [negIf]
+
+/-- Layer-0 dual-rail input preparation `(x, !x)` exposing all `n` inputs together with their
+negations using `n` negation gates (`depth ≤ 1`, `depthWith thresholdCost = 0`,
+`totalFanIn = n`, `size = n`). -/
+def dualInputCircuit (n : ℕ) : Circuit signature n (n + n) :=
+  (Circuit.id signature n).append (Circuit.pi fun i : Fin n => Circuit.oneGate .not fun _ => i)
+
+/-- On the first `n` outputs, `dualInputCircuit n` returns the original inputs. -/
+theorem eval_dualInputCircuit_castAdd (x : BitString n) (i : Fin n) :
+    (dualInputCircuit n).eval interpretation x (Fin.castAdd n i) = x i := by
+  simp only [dualInputCircuit, Circuit.eval_append, Fin.append_left, Circuit.id,
+    Circuit.eval_wiring]
+  rfl
+
+/-- On the last `n` outputs, `dualInputCircuit n` returns the negated inputs. -/
+theorem eval_dualInputCircuit_natAdd (x : BitString n) (i : Fin n) :
+    (dualInputCircuit n).eval interpretation x (Fin.natAdd n i) = !x i := by
+  simp only [dualInputCircuit, Circuit.eval_append, Fin.append_right, Circuit.eval_pi,
+    Circuit.eval_oneGate, interpretation_not]
+
+/-- The unweighted depth of `dualInputCircuit n` is at most `1`. -/
+@[circuit_bound]
+theorem depth_dualInputCircuit_le (n : ℕ) : (dualInputCircuit n).depth ≤ 1 := by
+  circuit_bound [dualInputCircuit]
+
+/-- Under `thresholdCost`, `dualInputCircuit n` has weighted depth `0`. -/
+@[simp] theorem depthWith_dualInputCircuit (n : ℕ) :
+    (dualInputCircuit n).depthWith thresholdCost = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  circuit_bound [dualInputCircuit, thresholdCost_not]
+
+/-- The wire count of `dualInputCircuit n` is `n`. -/
+@[simp] theorem totalFanIn_dualInputCircuit (n : ℕ) : (dualInputCircuit n).totalFanIn = n := by
+  simp only [dualInputCircuit, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring,
+    Circuit.totalFanIn_pi, Circuit.totalFanIn_oneGate, signature, Op.arity, zero_add, sum_const,
+    card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+
+/-- The gate count of `dualInputCircuit n` is `n`. -/
+@[simp] theorem size_dualInputCircuit (n : ℕ) : (dualInputCircuit n).size = n := by
+  simp [dualInputCircuit]
 
 /-- The `j`-th input of the output gate of `parityCircuit n`: the threshold gate "at least `j + 1`
 of the `n` bits are true", negated when `j` is odd. -/
@@ -161,6 +210,16 @@ theorem depthWith_parityCircuit_le : (parityCircuit n).depthWith thresholdCost �
 /-- The circuit has depth three, counting the negations. -/
 theorem depth_parityCircuit_le : (parityCircuit n).depth ≤ 3 := by
   circuit_bound [parityCircuit, signedLayerGate]
+
+/-- The circuit uses at most `n ^ 2 + 2 * n` wires. -/
+theorem totalFanIn_parityCircuit_le (n : ℕ) : (parityCircuit n).totalFanIn ≤ n ^ 2 + 2 * n := by
+  simp only [parityCircuit, signedLayerGate, Circuit.totalFanIn_comp,
+    Circuit.totalFanIn_oneGate, Circuit.totalFanIn_pi, totalFanIn_negIf, signature, Op.arity]
+  have hsum : ∑ j : Fin n, (n + (decide (j.val % 2 = 1)).toNat) ≤ n * (n + 1) :=
+    (sum_le_sum (g := fun _ => n + 1) fun j _ =>
+      Nat.add_le_add_left (Bool.toNat_le _) n).trans_eq
+      (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
+  nlinarith
 
 /-- **Parity in depth two**: the parity of `n` bits has a circuit of `n + 1` threshold gates and
 threshold depth two, with `n / 2` negations, so of `n + n / 2 + 1` gates and depth three in all.

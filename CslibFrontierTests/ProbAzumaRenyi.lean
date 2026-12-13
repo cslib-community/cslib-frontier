@@ -16,7 +16,6 @@ import CslibFrontier.Probability.Renyi
 import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.StochasticDomination.AdaptedBernoulliTail
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -36,8 +35,10 @@ Concrete checked instances for:
    off-support `⊤` behavior via `renyiDiv_eq_top_iff`, data processing (`renyiDiv_bind_le`,
    `renyiDiv_map_le`), adaptive two-stage composition (`renyiDiv_bind_pair_le`),
    `hockeyStick_le_of_renyiDiv_le` conversion, order boundary `¬ RenyiDifferentiallyPrivate … 1 ε`
-   on `PMF.pure`, and `Cslib.Privacy.RenyiDifferentiallyPrivate` on `randomizedResponse` and
-   `randomizedResponseSurvey`.
+   on `PMF.pure`, and `Cslib.Privacy.RenyiDifferentiallyPrivate` on `randomizedResponseLaw` (for
+   general `p ∈ (0, 1)` including `p = 2 / 3`, `p = 1 / 3`, `p = 1 / 2`, predicate composition,
+   sharpness below the optimal budget, and endpoint failure at `p = 0, 1`), `randomizedResponse`,
+   and `randomizedResponseSurvey`.
 -/
 
 set_option linter.privateModule false
@@ -194,19 +195,22 @@ example :
     (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 1 / 2)
   simp only [walkPos, Fin.sum_univ_zero, sub_zero, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at hmgf
+  have hV : 0 < ∑ k ∈ Finset.range 8, ((fun _ : ℕ => (4 : ℝ)) k) ^ 2 := by
+    simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+    norm_num
   have hge := seqProcess_ge_le adaptiveWalkStep walkPos (fun _ => 4) 8
     (fun k _ h _ => (adaptiveWalk_martingale k h).le)
-    (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 8)
+    (fun k _ h _ => adaptiveWalk_range k h) hV (by norm_num : (0 : ℝ) ≤ 8)
   simp only [walkPos, Fin.sum_univ_zero, zero_add, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at hge
   have hle := seqProcess_le_le adaptiveWalkStep walkPos (fun _ => 4) 8
     (fun k _ h _ => (adaptiveWalk_martingale k h).ge)
-    (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 8)
+    (fun k _ h _ => adaptiveWalk_range k h) hV (by norm_num : (0 : ℝ) ≤ 8)
   simp only [walkPos, Fin.sum_univ_zero, zero_sub, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at hle
   have habs := seqProcess_abs_sub_ge_le adaptiveWalkStep walkPos (fun _ => 4) 8
     (fun k _ h _ => adaptiveWalk_martingale k h)
-    (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 8)
+    (fun k _ h _ => adaptiveWalk_range k h) hV (by norm_num : (0 : ℝ) ≤ 8)
   simp only [walkPos, Fin.sum_univ_zero, sub_zero, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at habs
   exact ⟨htraj1, htraj2,
@@ -241,14 +245,14 @@ example :
       _root_.PMF.toOuterMeasure_apply_singleton, coin_apply_toReal]
     simp [halfProb]
   have hcount_hi := seqCount_ge_le adaptiveWalkStep (fun _ _ => {z : ℤ | 0 < z})
-    (fun _ => (1 / 2 : ℝ)) 8 (fun t _ h _ => by
+    (fun _ => (1 / 2 : ℝ)) 8 (by decide) (fun t _ h _ => by
       dsimp only [adaptiveWalkStep]
       split_ifs
       · rw [hpos_asym]; norm_num
       · rw [hpos_sym])
     (by norm_num : (0 : ℝ) ≤ 2)
   have hcount_lo := seqCount_le_le adaptiveWalkStep (fun _ _ => {z : ℤ | 0 < z})
-    (fun _ => (1 / 4 : ℝ)) 8 (fun t _ h _ => by
+    (fun _ => (1 / 4 : ℝ)) 8 (by decide) (fun t _ h _ => by
       dsimp only [adaptiveWalkStep]
       split_ifs
       · rw [hpos_asym]
@@ -455,5 +459,82 @@ example (n k : ℕ) :
     rw [h18] at h
     exact h.mono (le_of_eq (by norm_num)) le_rfl
   exact ⟨hrdp1, hrdp_survey, hrdp_comp, hdp⟩
+
+/- Concrete non-`3 / 4` randomized response witnesses (`p = 2 / 3`, `p = 1 / 3`, `p = 1 / 2`),
+arbitrary binary predicate composition, tightness below the optimal budget, and endpoint failure
+at `p = 0` and `p = 1`. -/
+example {α : ℝ} (hα : 1 < α) :
+    RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩) 2 (Real.log (3 / 2)) ∧
+    RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨1 / 3, by norm_num, by norm_num⟩) 2 (Real.log (3 / 2)) ∧
+    RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw halfProb) α 0 ∧
+    RenyiDifferentiallyPrivate HammingAdjacent
+      (fun x : Fin 3 → Bool => randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩ (x 0))
+      2 (Real.log (3 / 2)) ∧
+    ¬ RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩) 2 0 := by
+  have h23 : RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩) 2 (Real.log (3 / 2)) := by
+    have h := renyiDifferentiallyPrivate_randomizedResponseLaw
+      (p := ⟨2 / 3, by norm_num, by norm_num⟩) (by norm_num) (by norm_num) one_lt_two
+    refine h.mono (le_of_eq ?_)
+    norm_num
+  have h13 : RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨1 / 3, by norm_num, by norm_num⟩) 2 (Real.log (3 / 2)) := by
+    have h := renyiDifferentiallyPrivate_randomizedResponseLaw
+      (p := ⟨1 / 3, by norm_num, by norm_num⟩) (by norm_num) (by norm_num) one_lt_two
+    refine h.mono (le_of_eq ?_)
+    norm_num
+  have hhalf : RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw halfProb) α 0 := by
+    have h := renyiDifferentiallyPrivate_randomizedResponseLaw (p := halfProb)
+      (by norm_num [halfProb]) (by norm_num [halfProb]) hα
+    refine h.mono (le_of_eq ?_)
+    have hsum : ((1 / 2 : ℝ) ^ α) * (1 - 1 / 2 : ℝ) ^ (1 - α) +
+        (1 - 1 / 2 : ℝ) ^ α * (1 / 2 : ℝ) ^ (1 - α) = 1 := by
+      rw [show (1 - 1 / 2 : ℝ) = 1 / 2 by norm_num,
+        ← Real.rpow_add (by norm_num : (0 : ℝ) < 1 / 2), add_sub_cancel, Real.rpow_one]
+      norm_num
+    change Real.log ((1 / 2 : ℝ) ^ α * (1 - 1 / 2 : ℝ) ^ (1 - α) +
+      (1 - 1 / 2 : ℝ) ^ α * (1 / 2 : ℝ) ^ (1 - α)) / (α - 1) = 0
+    rw [hsum, Real.log_one, zero_div]
+  have hcomp : RenyiDifferentiallyPrivate HammingAdjacent
+      (fun x : Fin 3 → Bool => randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩ (x 0))
+      2 (Real.log (3 / 2)) := by
+    have h := renyiDifferentiallyPrivate_randomizedResponseLaw_comp HammingAdjacent
+      (fun x : Fin 3 → Bool => x 0) (p := ⟨2 / 3, by norm_num, by norm_num⟩)
+      (by norm_num) (by norm_num) one_lt_two
+    refine h.mono (le_of_eq ?_)
+    norm_num
+  have hnot0 : ¬ RenyiDifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨2 / 3, by norm_num, by norm_num⟩) 2 0 := by
+    rw [renyiDifferentiallyPrivate_randomizedResponseLaw_iff (by norm_num) (by norm_num)]
+    rintro ⟨_, hle⟩
+    have hval : Real.log ((2 / 3 : ℝ) ^ (2 : ℝ) * (1 - 2 / 3 : ℝ) ^ (1 - (2 : ℝ)) +
+        (1 - 2 / 3 : ℝ) ^ (2 : ℝ) * (2 / 3 : ℝ) ^ (1 - (2 : ℝ))) / ((2 : ℝ) - 1) =
+        Real.log (3 / 2) := by
+      norm_num
+    rw [Subtype.coe_mk, hval] at hle
+    exact not_lt_of_ge hle (Real.log_pos (by norm_num))
+  exact ⟨h23, h13, hhalf, hcomp, hnot0⟩
+
+example {α : ℝ} (hα : 1 < α) (ε : ℝ) :
+    ¬ RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 0) α ε ∧
+    ¬ RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 1) α ε := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have hle := h.2.2 (x := true) (y := false) trivial
+    have htop : renyiDiv α (randomizedResponseLaw 0 true) (randomizedResponseLaw 0 false) = ⊤ := by
+      rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
+      simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
+    rw [htop, top_le_iff] at hle
+    exact ENNReal.ofReal_ne_top hle
+  · have hle := h.2.2 (x := true) (y := false) trivial
+    have htop : renyiDiv α (randomizedResponseLaw 1 true) (randomizedResponseLaw 1 false) = ⊤ := by
+      rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
+      simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
+    rw [htop, top_le_iff] at hle
+    exact ENNReal.ofReal_ne_top hle
 
 end CslibFrontierTests.ProbAzumaRenyi

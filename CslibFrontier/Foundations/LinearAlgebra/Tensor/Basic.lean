@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Aviv Bar Natan
+Authors: Aviv Bar Natan, OpenAI, Samuel Schlesinger
 -/
 
 module
@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Matrix.Basic
+public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
+public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.RingTheory.Finiteness.Defs
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Finite tensors, restrictions and rank
@@ -59,22 +62,32 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
 * `Cslib.Tensor.IsRestriction.tprod`, `Cslib.Tensor.IsRestriction.tprodPi`,
   `Cslib.Tensor.IsRestriction.dsum`, `Cslib.Tensor.IsRestriction.swap12`,
   `Cslib.Tensor.IsRestriction.swap23`, `Cslib.Tensor.IsRestriction.swap13`,
-  `Cslib.Tensor.isRestriction_reindex`: closure of restriction.
+  `Cslib.Tensor.isRestriction_reindex`, `Cslib.Tensor.isRestriction_padTensor`,
+  `Cslib.Tensor.isRestriction_of_padTensor`: closure of restriction.
 * `Cslib.Tensor.isRestriction_dsum_comp`, `Cslib.Tensor.isRestriction_slSum_comp`,
   `Cslib.Tensor.isRestriction_dsum_const_of_card_le`: deleting, reordering and adding summands.
 * `Cslib.Tensor.tprod_comm`, `Cslib.Tensor.tprod_assoc`, `Cslib.Tensor.tprod_dsum`,
   `Cslib.Tensor.dsum_dsum`, `Cslib.Tensor.swap12_dsum`, `Cslib.Tensor.tprod_tprod_tprod_comm`:
   rearrangements, as equalities up to reindexing ([Pass][Pass2026], Lemma 2.10).
 * `Cslib.Tensor.swap12_mm`, `Cslib.Tensor.swap13_mm`, `Cslib.Tensor.tprod_mm_mm`,
-  `Cslib.Tensor.isRestriction_mm_tprod_swaps`, `Cslib.Tensor.isRestriction_mm_of_le`,
-  `Cslib.Tensor.isRestriction_mm_pow_tpow`: role exchanges, products, padding and powers of
-  matrix multiplication.
-* `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`, `Cslib.Tensor.rank_mm`: rank bounds.
+  `Cslib.Tensor.isRestriction_mm_tprod_swaps`, `Cslib.Tensor.isRestriction_mm_of_le_rect`,
+  `Cslib.Tensor.isRestriction_mm_of_le`, `Cslib.Tensor.isRestriction_mm_mul_dsum`,
+  `Cslib.Tensor.isRestriction_mm_pow_tpow`: role exchanges, products, padding, block-packing, and
+  powers of matrix multiplication.
+* `Cslib.Tensor.Rank.add`, `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`,
+  `Cslib.Tensor.rank_mm`: rank bounds.
+* `Cslib.Tensor.Rank.restrictScalars`: descending a tensor rank decomposition over a finite
+  extension of degree `d` costs at most `d²` ([OpenAI2026MatrixExponentNineFourths], §2.4).
+* `Cslib.Tensor.Rank.rank_flattening_submatrix_le`, `Cslib.Tensor.mm_output_minor`,
+  `Cslib.Tensor.mul_le_of_rank_mm`, `Cslib.Tensor.mul_self_le_of_rank_mm`: flattening lower
+  bounds for matrix multiplication.
 
 ## References
 
 * [P. Bürgisser, M. Clausen, M. A. Shokrollahi, *Algebraic Complexity
   Theory*][BurgisserClausenShokrollahi1997], Chapter 14
+* [OpenAI, *The matrix multiplication exponent is nine
+  fourths*][OpenAI2026MatrixExponentNineFourths], §2.4
 * [R. Pass, *Matrix Multiplication from Polynomial Packings*][Pass2026], §2
 -/
 
@@ -230,6 +243,40 @@ theorem dsum_const [MulZeroOneClass R] (n : ℕ) (T : Tensor R X Y Z) :
   ext
   simp only [dsum_apply, tprod_apply, unit_apply, ite_mul, one_mul, zero_mul]
 
+
+/-- Zero-pad `T : Tensor R (Fin a) (Fin b) (Fin c)` into `Fin a' × Fin b' × Fin c'`. -/
+def padTensor [Zero R] {a b c : ℕ} (a' b' c' : ℕ) (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    Tensor R (Fin a') (Fin b') (Fin c') :=
+  fun x y z =>
+    if hx : x.val < a then
+      if hy : y.val < b then
+        if hz : z.val < c then T ⟨x.val, hx⟩ ⟨y.val, hy⟩ ⟨z.val, hz⟩ else 0
+      else 0
+    else 0
+
+@[simp] theorem padTensor_apply [Zero R] {a b c : ℕ} (a' b' c' : ℕ)
+    (T : Tensor R (Fin a) (Fin b) (Fin c)) (x : Fin a') (y : Fin b') (z : Fin c') :
+    padTensor a' b' c' T x y z =
+      if hx : x.val < a then
+        if hy : y.val < b then
+          if hz : z.val < c then T ⟨x.val, hx⟩ ⟨y.val, hy⟩ ⟨z.val, hz⟩ else 0
+        else 0
+      else 0 :=
+  rfl
+
+@[simp] theorem padTensor_self [Zero R] {a b c : ℕ} (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    padTensor a b c T = T := by
+  funext x y z
+  simp only [padTensor_apply, x.isLt, y.isLt, z.isLt, ↓reduceDIte, Fin.eta]
+
+theorem map_padTensor [Zero R] [Zero R'] (f : R → R') (hf : f 0 = 0) {a b c : ℕ} (a' b' c' : ℕ)
+    (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    (padTensor a' b' c' T).map f = padTensor a' b' c' (T.map f) := by
+  funext x y z
+  simp only [map_apply, padTensor_apply]
+  split_ifs <;> simp only [hf]
+
+
 end Structural
 
 /-! ### Bilinear maps and restrictions -/
@@ -272,15 +319,7 @@ theorem bil_restrict [Fintype X] [Fintype Y] [Fintype X'] [Fintype Y'] [Fintype 
     (A : X → R) (B : Y → R) :
     (restrict α β γ S).bil A B = γ *ᵥ S.bil (α *ᵥ A) (β *ᵥ B) := by
   funext z
-  simp only [bil, restrict, Matrix.mulVec, dotProduct, Finset.sum_mul, Finset.mul_sum,
-    Finset.sum_comm (γ := Y') (α := Z'), Finset.sum_comm (γ := X') (α := Z'),
-    Finset.sum_comm (γ := Y) (α := Z'), Finset.sum_comm (γ := X) (α := Z'),
-    Finset.sum_comm (γ := Y) (α := X'), Finset.sum_comm (γ := X) (α := X'),
-    Finset.sum_comm (γ := Y) (α := Y'), Finset.sum_comm (γ := X) (α := Y'),
-    Finset.sum_comm (γ := Y) (α := X)]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [bil, restrict, Matrix.mulVec, dotProduct]
 
 /-- Two tensors with the same bilinear map are equal. -/
 theorem ext_of_bil [Fintype X] [Fintype Y] {T T' : Tensor R X Y Z}
@@ -301,9 +340,7 @@ theorem restrict_smul [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X R
     (γ : Matrix Z Z' R) (c : R) (S : Tensor R X' Y' Z') :
     restrict α β γ (c • S) = c • restrict α β γ S := by
   funext
-  simp only [restrict, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [restrict, Pi.smul_apply]
 
 /-- Restriction by identity matrices is the identity. -/
 theorem restrict_one [Fintype X] [Fintype Y] [Fintype Z] [DecidableEq X] [DecidableEq Y]
@@ -319,16 +356,7 @@ theorem restrict_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [
     (U : Tensor R X'' Y'' Z'') :
     restrict α β γ (restrict α' β' γ' U) = restrict (α' * α) (β' * β) (γ * γ') U := by
   funext
-  simp only [restrict, Matrix.mul_apply, Finset.sum_mul, Finset.mul_sum,
-    Finset.sum_comm (γ := X') (α := X''), Finset.sum_comm (γ := X') (α := Y''),
-    Finset.sum_comm (γ := X') (α := Z''), Finset.sum_comm (γ := Y') (α := X''),
-    Finset.sum_comm (γ := Y') (α := Y''), Finset.sum_comm (γ := Y') (α := Z''),
-    Finset.sum_comm (γ := Z') (α := X''), Finset.sum_comm (γ := Z') (α := Y''),
-    Finset.sum_comm (γ := Z') (α := Z''), Finset.sum_comm (γ := Z') (α := Y'),
-    Finset.sum_comm (γ := Z') (α := X'), Finset.sum_comm (γ := Y') (α := X')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [restrict, Matrix.mul_apply]
 
 /-- A tensor is a restriction of itself. -/
 theorem IsRestriction.refl [Fintype X] [Fintype Y] [Fintype Z] (T : Tensor R X Y Z) :
@@ -351,9 +379,7 @@ theorem swap12_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X
     (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (S : Tensor R X' Y' Z') :
     swap12 (restrict α β γ S) = restrict β α γ (swap12 S) := by
   funext
-  simp only [swap12_apply, restrict, Finset.sum_comm (γ := Y') (α := X')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [swap12_apply, restrict]
 
 /-- Exchanging the right input and the output of a restriction transposes the right encoder and
 the decoder and exchanges them (the transposition principle). -/
@@ -361,9 +387,7 @@ theorem swap23_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X
     (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (S : Tensor R X' Y' Z') :
     swap23 (restrict α β γ S) = restrict α γᵀ βᵀ (swap23 S) := by
   funext
-  simp only [swap23_apply, restrict, Matrix.transpose_apply]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
+  sum_ring [swap23_apply, restrict, Matrix.transpose_apply]
 
 /-- Exchanging the left input and the output of a restriction transposes the left encoder and
 the decoder and exchanges them. -/
@@ -371,11 +395,7 @@ theorem swap13_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X
     (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (S : Tensor R X' Y' Z') :
     swap13 (restrict α β γ S) = restrict γᵀ β αᵀ (swap13 S) := by
   funext
-  simp only [swap13_apply, restrict, Matrix.transpose_apply,
-    Finset.sum_comm (γ := Y') (α := Z'), Finset.sum_comm (γ := X') (α := Z'),
-    Finset.sum_comm (γ := X') (α := Y')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [swap13_apply, restrict, Matrix.transpose_apply]
 
 theorem IsRestriction.swap12 [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor R X Y Z}
     {S : Tensor R X' Y' Z'} (h : IsRestriction T S) : IsRestriction (swap12 T) (swap12 S) := by
@@ -446,14 +466,7 @@ theorem restrict_tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fin
     tprod (restrict α β γ S) (restrict α' β' γ' S') =
       restrict (α ⊗ₖ α') (β ⊗ₖ β') (γ ⊗ₖ γ') (tprod S S') := by
   ext ⟨x, x₂⟩ ⟨y, y₂⟩ ⟨z, z₂⟩
-  simp only [tprod_apply, restrict, Fintype.sum_prod_type, Matrix.kronecker_apply,
-    Finset.sum_mul, Finset.mul_sum,
-    Finset.sum_comm (γ := X'') (α := X'), Finset.sum_comm (γ := Y'') (α := X'),
-    Finset.sum_comm (γ := Y'') (α := Y'), Finset.sum_comm (γ := Z'') (α := X'),
-    Finset.sum_comm (γ := Z'') (α := Y'), Finset.sum_comm (γ := Z'') (α := Z')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [tprod_apply, restrict, Fintype.sum_prod_type, Matrix.kronecker_apply]
 
 theorem IsRestriction.tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fintype Y'']
     [Fintype Z''] {X₂ Y₂ Z₂ : Type*} {T : Tensor R X Y Z} {S : Tensor R X' Y' Z'}
@@ -470,6 +483,26 @@ def piKronecker {ι : Type*} [Fintype ι] (α : ι → Matrix X' X R) : Matrix (
 @[simp] theorem piKronecker_apply {ι : Type*} [Fintype ι] (α : ι → Matrix X' X R) (x' : ι → X')
     (x : ι → X) : piKronecker α x' x = ∏ i, α i (x' i) (x i) :=
   rfl
+
+/-- Matrix multiplication distributes through `piKronecker` over finite index families. -/
+theorem piKronecker_mul {ι Y Z : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y]
+    (α : ι → Matrix X Y R) (β : ι → Matrix Y Z R) :
+    piKronecker α * piKronecker β = piKronecker (fun i => α i * β i) := by
+  ext x z
+  simp only [Matrix.mul_apply, piKronecker_apply, ← Finset.prod_mul_distrib]
+  exact (Fintype.prod_sum fun i y => α i (x i) y * β i y (z i)).symm
+
+/-- `piKronecker` of identity matrices is the identity matrix. -/
+theorem piKronecker_one {ι : Type*} [Fintype ι] [DecidableEq X] :
+    piKronecker (fun _ : ι => (1 : Matrix X X R)) = 1 := by
+  ext x y
+  simp only [piKronecker_apply, Matrix.one_apply]
+  by_cases h : x = y
+  · subst h
+    simp
+  · obtain ⟨i, hi⟩ := Function.ne_iff.1 h
+    simp only [h, ↓reduceIte]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
 
 /-- Restriction is compatible with finite tensor products. -/
 theorem restrict_tprodPi {ι : Type*} [Fintype ι] [DecidableEq ι] [Fintype X'] [Fintype Y']
@@ -715,6 +748,58 @@ theorem isRestriction_dsum_const_of_card_le [Fintype X] [Fintype Y] [Fintype Z] 
     (T : Tensor R X Y Z) : IsRestriction (dsum fun _ : ι => T) (dsum fun _ : κ => T) :=
   (Function.Embedding.nonempty_of_card_le h).elim fun e => isRestriction_dsum_comp _ e e.injective
 
+
+
+/-- Zero-padding a tensor on `Fin a × Fin b × Fin c` to `Fin a' × Fin b' × Fin c'` is a
+restriction of the original tensor (by coordinate projection onto the initial block). -/
+theorem isRestriction_padTensor {a b c : ℕ} (a' b' c' : ℕ) (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    IsRestriction (padTensor a' b' c' T) T := by
+  refine ⟨Matrix.of fun x₀ x => if x₀.val = x.val then 1 else 0,
+    Matrix.of fun y₀ y => if y₀.val = y.val then 1 else 0,
+    Matrix.of fun z z₀ => if z.val = z₀.val then 1 else 0, ?_⟩
+  funext x y z
+  simp only [restrict, Matrix.of_apply, padTensor_apply]
+  by_cases hx : x.val < a
+  · simp only [hx, ↓reduceDIte]
+    rw [Fintype.sum_eq_single ⟨x.val, hx⟩
+      (fun x₀ hx₀ => by simp only [Fin.ext_iff.not.mp hx₀, ↓reduceIte, zero_mul,
+        Finset.sum_const_zero])]
+    by_cases hy : y.val < b
+    · simp only [hy, ↓reduceDIte]
+      rw [Fintype.sum_eq_single ⟨y.val, hy⟩
+        (fun y₀ hy₀ => by simp only [Fin.ext_iff.not.mp hy₀, ↓reduceIte, mul_zero, zero_mul,
+          Finset.sum_const_zero])]
+      by_cases hz : z.val < c
+      · simp only [hz, ↓reduceDIte]
+        rw [Fintype.sum_eq_single ⟨z.val, hz⟩
+          (fun z₀ hz₀ => by simp only [Ne.symm (Fin.ext_iff.not.mp hz₀), ↓reduceIte, mul_zero,
+            zero_mul])]
+        simp
+      · simp only [hz, ↓reduceDIte]
+        refine Finset.sum_eq_zero fun z₀ _ => ?_
+        have hne : z.val ≠ z₀.val := by omega
+        simp [hne]
+    · simp only [hy, ↓reduceDIte]
+      refine Finset.sum_eq_zero fun y₀ _ => Finset.sum_eq_zero fun z₀ _ => ?_
+      have hne : y₀.val ≠ y.val := by omega
+      simp [hne]
+  · simp only [hx, ↓reduceDIte]
+    refine Finset.sum_eq_zero fun x₀ _ => Finset.sum_eq_zero fun y₀ _ =>
+      Finset.sum_eq_zero fun z₀ _ => ?_
+    have hne : x₀.val ≠ x.val := by omega
+    simp [hne]
+
+/-- When `a ≤ a'`, `b ≤ b'`, and `c ≤ c'`, `T` is a restriction of `padTensor a' b' c' T` along
+`Fin.castLE`. -/
+theorem isRestriction_of_padTensor {a b c a' b' c' : ℕ}
+    (ha : a ≤ a') (hb : b ≤ b') (hc : c ≤ c') (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    IsRestriction T (padTensor a' b' c' T) := by
+  refine ⟨incl (Fin.castLE ha), incl (Fin.castLE hb), (incl (Fin.castLE hc))ᵀ, ?_⟩
+  funext x y z
+  rw [restrict_incl]
+  simp only [padTensor_apply, Fin.val_castLE, x.isLt, y.isLt, z.isLt, ↓reduceDIte, Fin.eta]
+
+
 /-! ### Rank -/
 
 /-- `T` has rank at most `r`: it is a restriction of `unit r`, so a bilinear algorithm with `r`
@@ -757,6 +842,26 @@ theorem isRestriction_unit_of_le {r r' : ℕ} (h : r ≤ r') :
 
 theorem Rank.mono {T : Tensor R X Y Z} {r r' : ℕ} (h : Rank r T) (hr : r ≤ r') : Rank r' T :=
   h.trans (isRestriction_unit_of_le hr)
+
+/-- The zero tensor has rank `0`. -/
+theorem Rank.zero : Rank 0 (0 : Tensor R X Y Z) :=
+  ⟨0, 0, 0, funext fun _ => funext fun _ => funext fun _ => by simp [restrict]⟩
+
+theorem Rank.add {T₁ T₂ : Tensor R X Y Z} {r₁ r₂ : ℕ} (h₁ : Rank r₁ T₁) (h₂ : Rank r₂ T₂) :
+    Rank (r₁ + r₂) (T₁ + T₂) := by
+  obtain ⟨α₁, β₁, γ₁, rfl⟩ := h₁
+  obtain ⟨α₂, β₂, γ₂, rfl⟩ := h₂
+  let e : Fin r₁ ⊕ Fin r₂ ≃ Fin (r₁ + r₂) := finSumFinEquiv
+  refine ⟨Matrix.of fun k x => Sum.elim (α₁ · x) (α₂ · x) (e.symm k),
+    Matrix.of fun k y => Sum.elim (β₁ · y) (β₂ · y) (e.symm k),
+    Matrix.of fun z k => Sum.elim (γ₁ z) (γ₂ z) (e.symm k), ?_⟩
+  funext x y z
+  simp only [Pi.add_apply, restrict_unit, Matrix.of_apply]
+  refine (Fintype.sum_equiv e.symm _
+    (fun s => Sum.elim (α₁ · x) (α₂ · x) s * Sum.elim (β₁ · y) (β₂ · y) s *
+      Sum.elim (γ₁ z) (γ₂ z) s) fun _ => rfl).trans ?_
+  simp [Fintype.sum_sum_type]
+
 
 theorem Rank.tprod {X₂ Y₂ Z₂ : Type*} {T : Tensor R X Y Z} {T' : Tensor R X₂ Y₂ Z₂} {r r' : ℕ}
     (h : Rank r T) (h' : Rank r' T') : Rank (r * r') (tprod T T') :=
@@ -891,28 +996,55 @@ theorem isRestriction_mm_of_eq {p q r p' q' r' : ℕ} (hp : p = p') (hq : q = q'
     IsRestriction (mm p q r : Tensor R _ _ _) (mm p' q' r') :=
   hp ▸ hq ▸ hr ▸ IsRestriction.refl _
 
-/-- Zero padding of matrices: `mm n n n` is a restriction of `mm n' n' n'` for `n ≤ n'`. -/
-theorem isRestriction_mm_of_le {n n' : ℕ} (h : n ≤ n') :
-    IsRestriction (mm n n n : Tensor R _ _ _) (mm n' n' n') := by
-  refine ⟨incl (Prod.map (Fin.castLE h) (Fin.castLE h)),
-    incl (Prod.map (Fin.castLE h) (Fin.castLE h)), (incl (Prod.map (Fin.castLE h) (Fin.castLE h)))ᵀ,
-    ?_⟩
+/-- Rectangular zero-padding of matrices: `mm p q r` is a restriction of `mm p' q' r'` whenever
+`p ≤ p'`, `q ≤ q'`, and `r ≤ r'`. -/
+theorem isRestriction_mm_of_le_rect {p q r p' q' r' : ℕ} (hp : p ≤ p') (hq : q ≤ q') (hr : r ≤ r') :
+    IsRestriction (mm p q r : Tensor R _ _ _) (mm p' q' r') := by
+  refine ⟨incl (Prod.map (Fin.castLE hp) (Fin.castLE hq)),
+    incl (Prod.map (Fin.castLE hq) (Fin.castLE hr)),
+    (incl (Prod.map (Fin.castLE hp) (Fin.castLE hr)))ᵀ, ?_⟩
   ext ⟨_, _⟩ ⟨_, _⟩ ⟨_, _⟩
   simp [restrict_incl, Fin.castLE_inj]
 
-/-- Tensor powers of matrix multiplication are matrix multiplication of the power. -/
-theorem isRestriction_mm_pow_tpow (v m : ℕ) :
-    IsRestriction (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) (tpow m (mm v v v)) := by
+/-- Zero padding of matrices: `mm n n n` is a restriction of `mm n' n' n'` for `n ≤ n'`. -/
+theorem isRestriction_mm_of_le {n n' : ℕ} (h : n ≤ n') :
+    IsRestriction (mm n n n : Tensor R _ _ _) (mm n' n' n') :=
+  isRestriction_mm_of_le_rect h h h
+
+/-- Block matrix multiplication: `mm (s₁ * p) (s₂ * q) (s₃ * r)` is a restriction of
+`s₁ * s₂ * s₃` independent copies of `mm p q r`. -/
+theorem isRestriction_mm_mul_dsum (s₁ s₂ s₃ p q r : ℕ) :
+    IsRestriction (mm (s₁ * p) (s₂ * q) (s₃ * r) : Tensor R _ _ _)
+      (dsum fun _ : Fin (s₁ * s₂ * s₃) => (mm p q r : Tensor R _ _ _)) := by
+  have h1 : IsRestriction (mm (s₁ * p) (s₂ * q) (s₃ * r) : Tensor R _ _ _)
+      (tprod (mm s₁ s₂ s₃) (mm p q r)) :=
+    (tprod_mm_mm (R := R) s₁ s₂ s₃ p q r).symm ▸ isRestriction_of_reindex _ _ _ _
+  have h2 : IsRestriction (tprod (mm s₁ s₂ s₃) (mm p q r) : Tensor R _ _ _)
+      (dsum fun _ : Fin (s₁ * s₂ * s₃) => (mm p q r : Tensor R _ _ _)) :=
+    (dsum_const (s₁ * s₂ * s₃) (mm p q r : Tensor R _ _ _)).symm ▸
+      IsRestriction.tprod (rank_mm (R := R) s₁ s₂ s₃) (IsRestriction.refl _)
+  exact h1.trans h2
+
+/-- Grouping the `m` row and column indices identifies the tensor power with matrix
+multiplication of side `v ^ m`. The same bijection reindexes all three legs. -/
+theorem exists_reindex_mm_pow (v m : ℕ) :
+    ∃ e : (Fin m → Fin v × Fin v) ≃ Fin (v ^ m) × Fin (v ^ m),
+      (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) = reindex e e e (tpow m (mm v v v)) := by
   let e : (Fin m → Fin v × Fin v) ≃ Fin (v ^ m) × Fin (v ^ m) :=
     (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => Fin v) (fun _ => Fin v)).trans
       (Equiv.prodCongr finFunctionFinEquiv finFunctionFinEquiv)
-  suffices (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) = reindex e e e (tpow m (mm v v v)) from
-    this ▸ isRestriction_reindex _ _ _ _
+  refine ⟨e, ?_⟩
   have he (p) : e.symm p = fun i =>
       (finFunctionFinEquiv.symm p.1 i, finFunctionFinEquiv.symm p.2 i) := rfl
   funext a b c
   simp only [reindex_apply, he, tpow_apply, mm_apply, Fintype.prod_ite_zero, Finset.prod_const_one]
   exact if_congr (by simp only [forall_and, ← funext_iff, EmbeddingLike.apply_eq_iff_eq]) rfl rfl
+
+/-- Tensor powers of matrix multiplication are matrix multiplication of the power. -/
+theorem isRestriction_mm_pow_tpow (v m : ℕ) :
+    IsRestriction (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) (tpow m (mm v v v)) := by
+  obtain ⟨e, h⟩ := exists_reindex_mm_pow (R := R) v m
+  exact h ▸ isRestriction_reindex e e e _
 
 /-- `mm 1 1 1` is the unit tensor `unit 1`, up to reindexing. -/
 theorem mm_one_one_one :
@@ -936,6 +1068,94 @@ theorem slSum_const (n : ℕ) (T : Tensor R X Y Z) :
   simp [mul_ite]
 
 end Semiring
+
+section RestrictScalars
+
+/-- Descending a rank witness costs at most the square of the extension degree, for any tensor
+defined over the base field. -/
+theorem Rank.restrictScalars {K L X Y Z : Type*} [Field K] [Field L] [Algebra K L]
+    [Module.Finite K L] {T : Tensor K X Y Z} {r : ℕ} (h : Rank r (T.map (algebraMap K L))) :
+    Rank (r * Module.finrank K L ^ 2) T := by
+  classical
+  obtain ⟨a, b, c, habc⟩ := h
+  obtain ⟨π, hπ⟩ := Module.Projective.exists_dual_eq_one K (one_ne_zero : (1 : L) ≠ 0)
+  let d := Module.finrank K L
+  let B := Module.finBasis K L
+  have expand (u v w : L) :
+      ∑ i : Fin d, ∑ j : Fin d, B.repr u i * B.repr v j * π (B i * B j * w) =
+        π (u * v * w) := by
+    conv_rhs => rw [← B.sum_repr u, Finset.sum_mul, Finset.sum_mul, map_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    conv_rhs => rw [← B.sum_repr v, Finset.mul_sum, Finset.sum_mul, map_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, smul_mul_assoc, map_smul, map_smul,
+      smul_eq_mul, smul_eq_mul, mul_assoc]
+  rw [pow_two]
+  let e : Fin r × Fin d × Fin d ≃ Fin (r * (d * d)) :=
+    ((Equiv.refl (Fin r)).prodCongr finProdFinEquiv).trans finProdFinEquiv
+  refine ⟨Matrix.of (fun k x => B.repr (a (e.symm k).1 x) (e.symm k).2.1),
+    Matrix.of (fun k y => B.repr (b (e.symm k).1 y) (e.symm k).2.2),
+    Matrix.of (fun z k => π (B (e.symm k).2.1 * B (e.symm k).2.2 * c z (e.symm k).1)), ?_⟩
+  funext x y z
+  have hxyz := congrFun (congrFun (congrFun habc x) y) z
+  rw [restrict_unit, Tensor.map_apply] at hxyz
+  rw [restrict_unit, ← e.sum_comp]
+  simp only [Matrix.of_apply, Equiv.symm_apply_apply, Fintype.sum_prod_type, expand, ← map_sum,
+    hxyz, Algebra.algebraMap_eq_smul_one, map_smul, hπ, smul_eq_mul, mul_one]
+
+end RestrictScalars
+
+section Flattening
+
+variable {K : Type*} [CommRing K] [Nontrivial K]
+
+/-- Every output flattening submatrix of a rank-`s` tensor has matrix rank at most `s`.
+The row and column selectors may repeat. -/
+theorem Rank.rank_flattening_submatrix_le {X Y Z I J : Type*} [Finite J] {s : ℕ}
+    {T : Tensor K X Y Z} (h : Rank s T) (rows : I → Z) (left : J → X) (right : J → Y) :
+    (Matrix.of fun i j => T (left j) (right j) (rows i)).rank ≤ s := by
+  classical
+  obtain ⟨α, β, γ, heq⟩ := h
+  let A : Matrix I (Fin s) K := Matrix.of fun i k => γ (rows i) k
+  let B : Matrix (Fin s) J K := Matrix.of fun k j => α k (left j) * β k (right j)
+  have hfac : (Matrix.of fun i j => T (left j) (right j) (rows i)) = A * B := by
+    ext i j
+    rw [← heq, Matrix.of_apply, restrict_unit, Matrix.mul_apply]
+    exact Finset.sum_congr rfl fun k _ => by simp only [A, B, Matrix.of_apply]; ring
+  rw [hfac]
+  exact (Matrix.rank_mul_le_left A B).trans (by simpa using Matrix.rank_le_card_width A)
+
+section
+
+variable {R : Type*} [Zero R] [One R]
+
+/-- Fixing the shared inner index gives an identity minor on the output coordinates. -/
+theorem mm_output_minor (p q r : ℕ) (j : Fin q) :
+    (Matrix.of fun (z z' : Fin p × Fin r) => (mm p q r : Tensor R _ _ _)
+      (z'.1, j) (j, z'.2) z) = 1 := by
+  ext x y
+  simp only [Matrix.of_apply, mm_apply, Matrix.one_apply]
+  grind [Prod.ext_iff]
+
+end
+
+/-- **The flattening bound.** A rank decomposition of `⟨p, q, r⟩` with `q ≥ 1` has at least `p r`
+terms. -/
+theorem mul_le_of_rank_mm {p q r s : ℕ} (hq : 0 < q) (h : Rank s (mm p q r : Tensor K _ _ _)) :
+    p * r ≤ s := by
+  let j : Fin q := ⟨0, hq⟩
+  have hle := h.rank_flattening_submatrix_le (id : Fin p × Fin r → _)
+    (fun z : Fin p × Fin r => (z.1, j)) (fun z => (j, z.2))
+  simpa only [id_eq, mm_output_minor, Matrix.rank_one, Fintype.card_prod, Fintype.card_fin]
+    using hle
+
+/-- A rank decomposition of `⟨v, v, v⟩` has at least `v ^ 2` terms. -/
+theorem mul_self_le_of_rank_mm {v s : ℕ} (h : Rank s (mm v v v : Tensor K _ _ _)) : v * v ≤ s := by
+  rcases Nat.eq_zero_or_pos v with rfl | hv
+  · simp
+  · exact mul_le_of_rank_mm hv h
+
+end Flattening
 
 end Tensor
 

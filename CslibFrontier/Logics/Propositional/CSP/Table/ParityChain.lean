@@ -55,8 +55,8 @@ theorem sem_evenTable (width : ℕ) (row : List Bool) :
 theorem booleanRelation_evenTable (width : ℕ) :
     booleanRelation arity sem (evenTable width) =
       {x : Fin width → Bool | parityOn Finset.univ x = false} := by
-  simp only [booleanRelation, sem_evenTable, arity_evenTable, List.length_ofFn, wordParity_ofFn,
-    true_and]
+  simp only [booleanRelation, relation, sem_evenTable, arity_evenTable, List.length_ofFn,
+    wordParity_ofFn, true_and]
 
 /-- All parity tables used by a chain are nonempty even delta-matroids. -/
 theorem isEvenDeltaMatroid_evenTable (width : ℕ) :

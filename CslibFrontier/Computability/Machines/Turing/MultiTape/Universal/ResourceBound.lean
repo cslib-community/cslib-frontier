@@ -97,7 +97,7 @@ theorem universal_bounds_le {D N J B L : ℕ} (hD : D ≤ B) (hN : N ≤ B) (hL 
     have hfirst : (2 * D + 1) * (D + 1) * (ctxBound D N J + 1) ≤ 180 * (M ^ 4 * J) :=
       (Nat.mul_le_mul (Nat.mul_le_mul (show 2 * D + 1 ≤ 2 * M by omega) hDM)
         (show ctxBound D N J + 1 ≤ 90 * (M ^ 2 * J) by omega)).trans (le_of_eq (by ring))
-    have hbits := length_encNat_le (N + 1)
+    have hbits := length_encNat_le_self (N + 1)
     have hdigits : ((encNat (N + 1)).length + 1) ^ 2 ≤ 4 * M ^ 2 :=
       (Nat.pow_le_pow_left (show (encNat (N + 1)).length + 1 ≤ 2 * M by omega) 2).trans
         (le_of_eq (by ring))
@@ -125,7 +125,7 @@ theorem computableInO_universal_polynomialBound : ComputableInO universal eIn eO
     let I := (eIn i).length
     have hI : I = 2 * descLen i.1 + 1 +
         (2 * (encList encUnary i.2.1).length + 1 + (encNat i.2.2).length) := by
-      simp only [I, length_encPair, descLen]
+      simp only [I, length_encProd, descLen]
     obtain ⟨ht, hs⟩ := universal_bounds_le
       (D := descLen i.1) (N := (encList encUnary i.2.1).length)
       (L := (encNat i.2.2).length) (J := i.2.2 + 1) (B := I)

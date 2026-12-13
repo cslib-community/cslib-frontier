@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # From sublinear interpolation-scale counting to `satExponent k = 0`, `¬ETH`, and `¬SETH`
@@ -52,8 +53,8 @@ Specifically:
    yields `DecidableInSubexpTime (KSAT k) encCNF CNF.numVars` via polynomial-time dense relabeling
    and clause-width checking (`DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale`).
 3. Subexponential-time decidability of `KSAT k` is equivalent to `satExponent k = 0`
-   (`satExponent_eq_zero_iff_decidableInSubexpTime`), refutes `ETH` at `k = 3`
-   (`not_ETH_of_decidableInSubexpTime`), and refutes `SETH` when established for all `k`
+   (`satExponent_eq_zero_iff_decidableInSubexpTime`), refutes `ETH` at `k = 3`,
+   and refutes `SETH` when established for all `k`
    (`not_SETH_of_forall_decidableInSubexpTime`).
 
 ## Main results
@@ -66,8 +67,8 @@ Specifically:
   `DecidableInSubexpTime (KSAT k)` from a dense-variable model counter at `interpolationScale`.
 * `Cslib.Complexity.satExponent_eq_zero_of_decidableInSubexpTime`,
   `Cslib.Complexity.satExponent_eq_zero_iff_decidableInSubexpTime`: `satExponent k = 0`.
-* `Cslib.Complexity.not_ETH_of_decidableInSubexpTime`,
-  `Cslib.Complexity.not_SETH_of_forall_decidableInSubexpTime`: refutation of `ETH` and `SETH`.
+* `Cslib.Complexity.not_SETH_of_forall_decidableInSubexpTime`: refutation of `SETH` from
+  subexponential-time decidability at every fixed width.
 
 ## References
 
@@ -184,10 +185,8 @@ theorem DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale {k : �
         _ = (M : ℝ) ^ dpos * XP ^ dpos := mul_pow _ _ _
     have hXP_eq : XP ^ (dpos + 1) =
         (2 : ℝ) ^ (A₁ * interpolationScale ψ.numVars) * (L + 1) ^ E := by
-      rw [mul_pow, ← pow_mul]
-      congr 1
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      congr 1; push_cast; ring
+      have : (0 : ℝ) < (L : ℝ) + 1 := by positivity
+      real_log [XP, X₀, P₀, A₁, E]
     have hXP_one : XP ≤ XP ^ (dpos + 1) := le_self_pow₀ hXP1 (Nat.succ_ne_zero dpos)
     have hXP_dpos : XP ^ dpos ≤ XP ^ (dpos + 1) := pow_le_pow_right₀ hXP1 (Nat.le_succ dpos)
     calc ((t ψ + ((encNat (count ψ)).length + 1) ^ dpos : ℕ) : ℝ)
@@ -228,12 +227,6 @@ theorem satExponent_eq_zero_of_decidableInSubexpTime {k : ℕ}
     (h : DecidableInSubexpTime (KSAT k) encCNF CNF.numVars) :
     satExponent k = 0 :=
   satExponent_eq_zero_iff_decidableInSubexpTime.2 h
-
-/-- Subexponential-time decidability of 3-SAT refutes the Exponential Time Hypothesis (`¬ETH`). -/
-theorem not_ETH_of_decidableInSubexpTime
-    (h : DecidableInSubexpTime (KSAT 3) encCNF CNF.numVars) : ¬ETH := by
-  rw [ETH_iff_satExponent_pos, satExponent_eq_zero_of_decidableInSubexpTime h]
-  exact lt_irrefl 0
 
 /-- Subexponential-time decidability of `k`-SAT for all `k` refutes the Strong Exponential Time
 Hypothesis (`¬SETH`). -/

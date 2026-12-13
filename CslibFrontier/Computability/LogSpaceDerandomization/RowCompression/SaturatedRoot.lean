@@ -10,10 +10,8 @@ module
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.GateClosure
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Relative comparison through saturation and exact sentinel coupling
@@ -119,16 +117,15 @@ private theorem eval_iterate_eq_sentinel {ι : Type u} {s : Finset ι} {n : ℕ 
 variable (R : ℝ) (hR : 0 ≤ R)
   (hrange : ∀ {ι : Type u} (s : Finset ι) (K : ℕ) (a b : State ι) (y : ι),
     |stateRootError H s K a b y| ≤ R)
-  (hrootExists : ∃ A : ℝ, 0 ≤ A ∧ ∀ d v r d' v' r',
-    |H d v r ^ (4⁻¹ : ℝ) - H d' v' r' ^ (4⁻¹ : ℝ)| ≤
-      A * (|d - d'| + |v - v'| + |r - r'|))
-  (hgate : ∀ d v r, θ ≤ r → H d v r = 0)
-include hR hrange hrootExists hgate
+include hR hrange
 
 /-- Relative fourth-root comparison for a saturated output with a closed rank gate.
 The input scalar contracts are independent of all schedules and entry magnitudes. -/
-theorem exists_iterate_root_bound (hθ : 0 < θ) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ {ι : Type u} (s : Finset ι) (n : ℕ → ℕ) (ρ : ℕ → ℝ)
+theorem iterate_root_bound {A : ℝ} (hA : 0 ≤ A)
+    (hroot : ∀ d v r d' v' r', |H d v r ^ (4⁻¹ : ℝ) - H d' v' r' ^ (4⁻¹ : ℝ)| ≤
+      A * (|d - d'| + |v - v'| + |r - r'|))
+    (hgate : ∀ d v r, θ ≤ r → H d v r = 0) (hθ : 0 < θ) :
+    ∀ {ι : Type u} (s : Finset ι) (n : ℕ → ℕ) (ρ : ℕ → ℝ)
       (Δ : ℕ → ι → Fin 2 → ℝ) (truth raw₀ loss : ι → Fin 2 → ℝ) (z η : ℝ) (K : ℕ),
       0 < η → η ≤ θ / 10000 → z ≤ η → 0 < K →
       ∀ (m : ℕ), 0 < m → (∀ i < m, K ≤ n i) → (∀ i < m, ρ i ≤ η) →
@@ -141,14 +138,12 @@ theorem exists_iterate_root_bound (hθ : 0 < θ) :
       |stateRootError H s K
         (iterate s n (fun _ => K) ρ Δ ⟨z, raw₀ + loss⟩ m)
         (iterate s n (fun _ => K) ρ (fun _ => 0) ⟨z, truth + loss⟩ m) y| ≤
-        C * prefixErrorBudget ε m := by
+        (8 * R + 3 * A) * (1 + 16 * (16 * (θ + 1) + 1)) * prefixErrorBudget ε m := by
   classical
-  obtain ⟨A, hA, hroot⟩ := hrootExists
   let L := 16 * (16 * (θ + 1) + 1)
   let c := 1 + L
   have hc1 : 1 ≤ c := by dsimp only [c, L]; linarith
   have hc0 : 0 ≤ c := by linarith
-  refine ⟨(8 * R + 3 * A) * c, mul_nonneg (by positivity) hc0, ?_⟩
   intro ι s n ρ Δ truth raw₀ loss z η K hη hmargin hz hK m hm hKn hρ
     hfirst hsecond hloss ε hε herr y hy
   let a : State ι := ⟨z, raw₀ + loss⟩
@@ -176,19 +171,15 @@ theorem exists_iterate_root_bound (hθ : 0 < θ) :
         hfirst hsecond hloss hcount (by intros; norm_num)
         (by intros; simp [uncompressedRow, clippedError])
         (by simp [prefixErrorBudget]) y hy
-      have hzero (D : Finset ι) : sentinelFirst D 0 (0 : ι → Fin 2 → ℝ) = 0 :=
-        funext fun _ => funext fun _ => by simp [sentinelFirst]
       dsimp only at ha hb
-      rw [hzero] at hb
+      rw [sentinelFirst_zero_zero] at hb
       have hs := (iterate_sentinelState_stability_of_clippedError_le
         (ρ := ρ) (L := L) (z := z) (loss := loss) m
         (by dsimp only [L]; linarith) hK (fun i hi => hK.trans_le (hKn i hi))
         hfirst hε hεlt herr).2 m (le_refl m)
       have hq : |firstRank s K modified.defaultValue modified.row -
           firstRank s K modifiedReference.defaultValue modifiedReference.row| ≤ c * E :=
-        (abs_max_sub_max_le_max _ _ _ _).trans (max_le hs.1
-          (abs_kthLargest_sub_kthLargest_le hK (mul_nonneg hc0 hE0)
-            (fun y hy => hs.2 y hy 0)))
+        abs_firstRank_sub_firstRank_le hs.1 (fun y hy => hs.2 y hy 0)
       unfold stateRootError
       rw [ha, hb]
       calc
@@ -221,5 +212,27 @@ theorem exists_iterate_root_bound (hθ : 0 < θ) :
       rw [stateRootError, hgate _ _ _ hqa, hgate _ _ _ hqb, sub_self, abs_zero]; positivity
   · exact (hrange s K actual reference y).trans
       (by nlinarith [not_le.mp hsmall, mul_nonneg hA (mul_nonneg hc0 hE0)])
+
+/-- The comparison `iterate_root_bound` with a constant that does not depend on the schedule. -/
+theorem exists_iterate_root_bound (hrootExists : ∃ A : ℝ, 0 ≤ A ∧ ∀ d v r d' v' r',
+      |H d v r ^ (4⁻¹ : ℝ) - H d' v' r' ^ (4⁻¹ : ℝ)| ≤
+        A * (|d - d'| + |v - v'| + |r - r'|))
+    (hgate : ∀ d v r, θ ≤ r → H d v r = 0) (hθ : 0 < θ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ {ι : Type u} (s : Finset ι) (n : ℕ → ℕ) (ρ : ℕ → ℝ)
+      (Δ : ℕ → ι → Fin 2 → ℝ) (truth raw₀ loss : ι → Fin 2 → ℝ) (z η : ℝ) (K : ℕ),
+      0 < η → η ≤ θ / 10000 → z ≤ η → 0 < K →
+      ∀ (m : ℕ), 0 < m → (∀ i < m, K ≤ n i) → (∀ i < m, ρ i ≤ η) →
+      (∀ y ∈ s, 0 ≤ truth y 0) → (∀ y ∈ s, |truth y 1| ≤ η / 2) →
+      (∀ y ∈ s, ∀ ν, |loss y ν| ≤ η / 2) →
+      ∀ (ε : ℕ → ℝ), (∀ i ≤ m, 0 ≤ ε i) →
+      (∀ i ≤ m, ∀ y ∈ s,
+        clippedError (truth y 0) (truth y 1) (uncompressedRow Δ raw₀ i y) ≤ ε i) →
+      ∀ y ∈ s,
+      |stateRootError H s K
+        (iterate s n (fun _ => K) ρ Δ ⟨z, raw₀ + loss⟩ m)
+        (iterate s n (fun _ => K) ρ (fun _ => 0) ⟨z, truth + loss⟩ m) y| ≤
+        C * prefixErrorBudget ε m := by
+  obtain ⟨A, hA, hroot⟩ := hrootExists
+  exact ⟨_, by positivity, iterate_root_bound H hsaturate R hR hrange hA hroot hgate hθ⟩
 
 end Cslib.RowCompression

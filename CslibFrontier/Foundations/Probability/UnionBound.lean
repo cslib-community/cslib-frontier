@@ -12,13 +12,16 @@ public import Mathlib.MeasureTheory.Measure.Typeclasses.Probability
 import Mathlib.MeasureTheory.Measure.Real
 
 /-!
-# The union bound as an existence statement
+# Union bounds for real-valued measures
 
 The probabilistic method finds an outcome that avoids a family of bad events by checking that
 their probabilities sum to less than one. Under a probability measure, an event of probability
 below one misses some outcome (`MeasureTheory.exists_notMem_of_measureReal_lt_one`), so the union
 bound gives an outcome outside every event `A i`, `i ∈ s`, once `∑ i ∈ s, P(A i) < 1`
-(`MeasureTheory.exists_forall_notMem_of_sum_le`). Neither statement needs measurability.
+(`MeasureTheory.exists_forall_notMem_of_sum_le`). For quantitative tail bounds under any finite
+measure, `MeasureTheory.measureReal_le_card_mul` bounds `μ.real E` by `J.card * c` whenever every
+outcome in `E` belongs to some `B i` (`i ∈ J`) of measure at most `c`. None of these statements
+needs measurability.
 
 ## Main results
 
@@ -26,6 +29,7 @@ bound gives an outcome outside every event `A i`, `i ∈ s`, once `∑ i ∈ s, 
   some outcome.
 * `MeasureTheory.exists_forall_notMem_of_sum_le`: the union bound, as the existence of an outcome
   that avoids every event.
+* `MeasureTheory.measureReal_le_card_mul`: uniform finite union bound for `μ.real`.
 -/
 
 public section
@@ -48,5 +52,15 @@ theorem exists_forall_notMem_of_sum_le {s : Finset ι} {A : ι → Set Ω} {b : 
   obtain ⟨ω, hω⟩ := exists_notMem_of_measureReal_lt_one
     (((measureReal_biUnion_finset_le s A).trans (Finset.sum_le_sum hA)).trans_lt hb)
   exact ⟨ω, fun i hi h => hω (mem_biUnion hi h)⟩
+
+/-- **Uniform finite union bound for `μ.real`**: if every outcome in `E` belongs to some bad event
+`B i` (`i ∈ J`) and each `B i` has measure at most `c`, then `μ.real E ≤ J.card * c`. -/
+theorem measureReal_le_card_mul (μ : Measure Ω) [IsFiniteMeasure μ] (J : Finset ι)
+    (B : ι → Set Ω) {E : Set Ω} {c : ℝ}
+    (hsub : ∀ x ∈ E, ∃ i ∈ J, x ∈ B i) (hB : ∀ i ∈ J, μ.real (B i) ≤ c) :
+    μ.real E ≤ J.card * c :=
+  ((measureReal_mono (fun x hx => let ⟨_, hi, hxi⟩ := hsub x hx; Set.mem_biUnion hi hxi)
+    (measure_ne_top μ _)).trans (measureReal_biUnion_finset_le J B)).trans <|
+    (Finset.sum_le_card_nsmul J _ c hB).trans_eq (nsmul_eq_mul _ _)
 
 end MeasureTheory

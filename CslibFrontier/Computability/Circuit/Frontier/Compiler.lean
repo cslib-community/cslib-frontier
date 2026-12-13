@@ -121,15 +121,12 @@ private theorem ncard_slot_le {r : ℕ} (hfan : c.FanInAtMost r) (w : Wire n c.s
     _ = r := by rw [ncard_coe_finset, Finset.card_range]
 
 /-- Two junctions fed by the same junction are equal. -/
-private theorem eq_of_feeder_eq_junction :
-    ∀ {j₁ j₂ j : Junction c}, feeder j₁ = .junction j → feeder j₂ = .junction j → j₁ = j₂
-  | ⟨_, ⟨0, _⟩⟩, _, _, h₁, _ => by cases h₁
-  | ⟨_, ⟨_ + 1, _⟩⟩, ⟨_, ⟨0, _⟩⟩, _, _, h₂ => by cases h₂
-  | ⟨_, ⟨_ + 1, _⟩⟩, ⟨_, ⟨_ + 1, _⟩⟩, _, h₁, h₂ => by
-    have h := (Vertex.junction.inj h₁).trans (Vertex.junction.inj h₂).symm
-    obtain ⟨rfl, h⟩ := Sigma.mk.inj_iff.mp h
-    cases Fin.mk.inj_iff.mp (eq_of_heq h)
-    rfl
+private theorem eq_of_feeder_eq_junction {j₁ j₂ j : Junction c}
+    (h₁ : feeder j₁ = .junction j) (h₂ : feeder j₂ = .junction j) : j₁ = j₂ := by
+  have he : Function.Injective (Sum.elim (Vertex.signal (c := c)) Vertex.junction) := by
+    exact Sum.elim_injective.mpr ⟨fun _ _ => Vertex.signal.inj, fun _ _ => Vertex.junction.inj,
+      fun _ _ h => nomatch h⟩
+  exact (he.comp (fiberPredecessor_injective consumed)) (h₁.trans h₂.symm)
 
 /-- **The degrees are bounded.** When the gates have fan-in at most `r ≥ 2`, every vertex has
 degree at most `r + 1`: a gate vertex has its argument edges and one outgoing edge, a junction
@@ -284,6 +281,16 @@ theorem ncard_readAt_le (v : Vertex c) : ((network c I Acc).readAt v).ncard ≤ 
   obtain ⟨_, rfl⟩ := site_eq_some hi
   obtain ⟨_, h⟩ := site_eq_some hi'
   exact Wire.input.inj (congrArg Subtype.val (Vertex.signal.inj h))
+
+/-- For fan-in at most `r ≥ 2`, a layout step needs at most `r + 2` edge values and input
+values beyond the first frontier: at most `r + 1` incident edges and one input. -/
+theorem ncard_frontier_union_add_ncard_readAt_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
+    (π : Layout (Vertex c)) {t : ℕ} (ht : t < Nat.card (Vertex c)) :
+    ((graph c).frontier π t ∪ (graph c).frontier π (t + 1)).ncard +
+        ((network c I Acc).readAt (π.symm ⟨t, ht⟩)).ncard ≤
+      ((graph c).frontier π t).ncard + (r + 2) :=
+  (Nat.add_le_add ((graph c).ncard_frontier_union_succ_le π ht (maxDegreeLE hr hfan _))
+    (ncard_readAt_le I Acc _)).trans_eq (Nat.add_assoc _ (r + 1) 1)
 
 /-- The inputs read in a set of vertices are the reachable inputs whose vertex lies in it. -/
 private theorem readIn_network (W : Set (Vertex c)) :

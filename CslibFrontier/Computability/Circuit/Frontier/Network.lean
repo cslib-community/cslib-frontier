@@ -475,17 +475,8 @@ theorem size_branchingProgram_le [Finite ι] [Finite U] [Nonempty U] [Finite E]
         refine Finset.sum_le_sum fun t ht => ?_
         have ht : t < Nat.card V := Finset.mem_range.mp ht
         refine (N.ncard_edges_le π ht).trans (Nat.pow_le_pow_right hq ?_)
-        -- Both frontiers lie in the first one and the edges at the vertex processed.
-        have hC : (N.frontier π t ∪ N.frontier π (t + 1)).ncard ≤ w + d :=
-          calc (N.frontier π t ∪ N.frontier π (t + 1)).ncard
-              ≤ (N.frontier π t ∪ N.incidenceSet (π.symm ⟨t, ht⟩)).ncard :=
-                ncard_le_ncard (union_subset subset_union_left (N.frontier_succ_subset π ht))
-                  (toFinite _)
-            _ ≤ (N.frontier π t).ncard + (N.incidenceSet (π.symm ⟨t, ht⟩)).ncard :=
-                ncard_union_le _ _
-            _ ≤ w + d := add_le_add ((N.ncard_frontier_le_width π t).trans hw) (hd _)
-        have := hm (π.symm ⟨t, ht⟩)
-        omega
+        exact Nat.add_le_add ((N.ncard_frontier_union_succ_le π ht (hd _)).trans
+          (Nat.add_le_add_right ((N.ncard_frontier_le_width π t).trans hw) d)) (hm _)
     _ = Nat.card V * Nat.card U ^ (w + d + m) := by simp
 
 /-- **The frontier counting lemma for networks.** Let the accepted inputs of a network be

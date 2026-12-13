@@ -1,3 +1,8 @@
+The finite-abelian Fourier-block definitions and cyclic DFT lemmas in
+CslibFrontier/Computability/Circuit/Linear/FourierBlock.lean are adapted from OpenAI's finite
+Fourier formalization in openai/math, revision 3344da59991ed94f9ba711217b29c1d760badfa6,
+under the Apache License, Version 2.0 (see LICENSE).
+
 The 3SUM/Exact Triangle reductions, finite counting/tensor lemmas and native matrix builder in
 CslibFrontier/Algorithms/ExactTriangle/{Defs,Weights,Lopsided,Hashing,Splitting,Witnesses}.lean,
 CslibFrontier/Algorithms/MatrixMultiplication/Schonhage/,
@@ -126,3 +131,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The fixed-sample estimation results in
+CslibFrontier/Probability/FiniteSampleInformation/Estimation.lean are ported from
+https://github.com/yuqkong-1844/finite-sample-information-monotones,
+revision 4e27ef9d167be69902385307d40123ec665dc532.
+Original formalization and mathematical credit: Yuqing Kong.
+Lean port and local adaptations: Christian Reitwiessner.
+
+Finite-Sample Information Monotones: a Lean 4 formalization accompanying
+"Limits of Finite-Sample Dependence Measures under Data Processing Inequality"
+Copyright (c) 2026 Yuqing Kong
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).

@@ -38,16 +38,16 @@ frozen flags. This indexed specification applies to raw inputs without a validit
 theorem subdivide_getElem? (I : FixedRotationInput)
     (i : Fin I.graph.edges.length) (k : Fin 3) :
     (subdivide I)[3 * i.val + k.val]? = some
-      ([((I.graph.edges[i].1, I.graph.vertices.length + 2 * i.val),
-          (I.orders.getD I.graph.edges[i].1 none).isSome),
-        ((I.graph.vertices.length + 2 * i.val, I.graph.vertices.length + 2 * i.val + 1), false),
-        ((I.graph.vertices.length + 2 * i.val + 1, I.graph.edges[i].2),
-          (I.orders.getD I.graph.edges[i].2 none).isSome)] : List Segment)[k] := by
+      ([⟨(I.graph.edges[i].1, I.graph.vertices.length + 2 * i.val),
+          (I.orders.getD I.graph.edges[i].1 none).isSome⟩,
+        ⟨(I.graph.vertices.length + 2 * i.val, I.graph.vertices.length + 2 * i.val + 1), false⟩,
+        ⟨(I.graph.vertices.length + 2 * i.val + 1, I.graph.edges[i].2),
+          (I.orders.getD I.graph.edges[i].2 none).isSome⟩] : List Segment)[k] := by
   let entries := I.graph.edges.zipIdx
   let emit : (ℕ × ℕ) × ℕ → List Segment := fun ((u, v), j) =>
-    [((u, I.graph.vertices.length + 2 * j), (I.orders.getD u none).isSome),
-      ((I.graph.vertices.length + 2 * j, I.graph.vertices.length + 2 * j + 1), false),
-      ((I.graph.vertices.length + 2 * j + 1, v), (I.orders.getD v none).isSome)]
+    [⟨(u, I.graph.vertices.length + 2 * j), (I.orders.getD u none).isSome⟩,
+      ⟨(I.graph.vertices.length + 2 * j, I.graph.vertices.length + 2 * j + 1), false⟩,
+      ⟨(I.graph.vertices.length + 2 * j + 1, v), (I.orders.getD v none).isSome⟩]
   have hi : i.val < entries.length := by simp [entries]
   have hprefix : ((entries.take i.val).flatMap emit).length = 3 * i.val := by
     simp [emit, List.length_flatMap, Nat.min_eq_left hi.le, Nat.mul_comm]
@@ -146,6 +146,17 @@ theorem subdivisionEdgeIndex_subdivisionDart (I : FixedRotationInput) (d : Dart 
     (subdivisionDart I (i, b)).1 from Fin.ext (by cases b <;> rfl)] using
     subdivisionEdgeIndex_edge ⟨i, if b then 2 else 0⟩
 
+private theorem originalDart_leftInverse (I : FixedRotationInput) :
+    Function.LeftInverse (fun d : Dart (subdivisionGraph I) =>
+      ((subdivisionEdgeIndex I d.1).original, d.2)) (subdivisionDart I) :=
+  fun d => Prod.ext
+    (congrArg SubdivisionEdgeIndex.original (subdivisionEdgeIndex_subdivisionDart I d)) rfl
+
+/-- Subdivision keeps original dart ends distinct, including the two ends of a loop. -/
+theorem subdivisionDart_injective (I : FixedRotationInput) :
+    Function.Injective (subdivisionDart I) :=
+  (originalDart_leftInverse I).injective
+
 /-- The selected outgoing end has its original center and its own fresh occurrence leaf. -/
 theorem subdivisionDart_endpoints (I : FixedRotationInput) (d : Dart I.graph) :
     (subdivisionDart I d).vertex = d.vertex ∧
@@ -197,10 +208,7 @@ def subdivisionDartEquiv (I : FixedRotationInput) (v : ℕ) (hv : v < I.graph.ve
     have he : subdivisionDart I a = d.val := subdivisionDart_of_original_vertex I d.val hd
     ⟨a, (subdivisionDart_endpoints I a).1.symm.trans
       ((congrArg Dart.vertex he).trans d.property)⟩
-  left_inv d := by
-    apply Subtype.ext
-    exact Prod.ext
-      (congrArg SubdivisionEdgeIndex.original (subdivisionEdgeIndex_subdivisionDart I d.val)) rfl
+  left_inv d := Subtype.ext (originalDart_leftInverse I d.val)
   right_inv d := by
     apply Subtype.ext
     apply subdivisionDart_of_original_vertex

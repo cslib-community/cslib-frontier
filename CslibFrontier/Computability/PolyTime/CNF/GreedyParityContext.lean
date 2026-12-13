@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
@@ -34,6 +35,10 @@ inputs is the unit context, which gives the fixed-counter bounds for `GreedyPari
 
 ## Main results
 
+* `GreedyContext.selectCertificate_bounds`, `GreedyContext.polyBounded_selectCertificate_space`,
+  `GreedyContext.greedyCertificate_bounds`, `GreedyContext.polyBounded_greedyCertificate_space`:
+  certificate-level time and independent polynomial-workspace bounds for `selectCertificate` and
+  `greedyCertificate`.
 * `GreedyContext.computableInO_greedy`: independent time and polynomial-workspace bounds.
 * `GreedyContext.count_greedy_eq_card_sat`: the fixed-counter correctness theorem pointwise.
 * `computableInO_selectBestTestRow`, `computableInO_greedyParityRows`,
@@ -58,18 +63,15 @@ variable {C : Type} (encC : C ↪ List Bool)
 /-- Counter input: the pair `(c, rows)` of the framed context `c`, then the concatenation of the
 framed rows, each row a bit string written as is (`encBits`). -/
 abbrev encContextRows : C × List (List Bool) ↪ List Bool :=
-  encPair encC (encList encBits)
+  encProd encC (encList encBits)
 
 /-- Full selector input: context, unary width and tuple length, and retained rows. -/
 def encInput : (C × ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encPair encC encSelectBestIn
+  encProd encC encSelectBestIn
 
 /-- Full greedy input: context, unary round parameter, width and tuple length, and rows. -/
 def encGreedyInput : (C × ℕ × ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encPair encC encGreedyIn
-
-/-- The original selector accumulator with the counter's runtime context retained. -/
-private def encAcc : (C × SelectBestAcc) ↪ List Bool := encPair encC encSelectBestAcc
+  encProd encC encGreedyIn
 
 variable {encC}
 
@@ -80,40 +82,85 @@ public section
 namespace Cslib.Logic.PL.CNF.GreedyContext
 
 open Finset Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
-variable {C : Type} {encC : C ↪ List Bool}
+variable {C : Type}
 
-private def augment (s : ℕ × C × SelectBestAcc) : C × List (List Bool) :=
-  (s.2.1, augCandidateRows (s.1, s.2.2))
+/-- Selector accumulator paired with the counter's retained runtime context. -/
+private structure CtxAcc (C : Type) where
+  /-- Runtime counter context carried unchanged across candidates. -/
+  ctx : C
+  /-- Underlying `SelectBestAcc` accumulator. -/
+  acc : SelectBestAcc
+
+/-- Internal selector input `(ctx, width, tupleLen, rows)` for `selectCertificate`. -/
+private structure SelectIn (C : Type) where
+  /-- Runtime counter context. -/
+  ctx : C
+  /-- Candidate row width `m` (encoded in unary). -/
+  width : ℕ
+  /-- Tuple length `P` (encoded in unary). -/
+  tupleLen : ℕ
+  /-- Retained parity-check rows. -/
+  rows : List (List Bool)
+
+/-- Internal greedy input `(ctx, rounds, width, tupleLen, rows)` for `greedyCertificate`. -/
+private structure GreedyIn (C : Type) where
+  /-- Runtime counter context. -/
+  ctx : C
+  /-- Round parameter `n` (`3n` greedy rounds, encoded in unary). -/
+  rounds : ℕ
+  /-- Candidate row width `m` (encoded in unary). -/
+  width : ℕ
+  /-- Tuple length `P` (encoded in unary). -/
+  tupleLen : ℕ
+  /-- Initial parity-check rows. -/
+  rows : List (List Bool)
+
+/-- Encoding of `CtxAcc C` matching `encProd encC encSelectBestAcc`. -/
+private enc_structure encAcc (encC : C ↪ List Bool) : CtxAcc C where
+  ctx : encC, acc : encSelectBestAcc
+
+/-- Encoding of `SelectIn C` matching `encInput encC`. -/
+private enc_structure encSelectIn (encC : C ↪ List Bool) : SelectIn C where
+  ctx : encC, width : encUnary, tupleLen : encUnary, rows : (encList encBits)
+
+/-- Encoding of `GreedyIn C` matching `encGreedyInput encC`. -/
+private enc_structure encGreedyInStruct (encC : C ↪ List Bool) : GreedyIn C where
+  ctx : encC, rounds : encUnary, width : encUnary, tupleLen : encUnary, rows : (encList encBits)
+
+variable {encC : C ↪ List Bool}
+
+private def augment (s : ℕ × CtxAcc C) : C × List (List Bool) :=
+  (s.2.ctx, augCandidateRows (s.1, s.2.acc))
 
 private theorem augment_polyTime : ComputableInPolyTime (augment (C := C))
-    (encPair encNat (encAcc encC)) (encPair encC (encList encBits)) := by
+    (encProd encNat (encAcc encC)) (encProd encC (encList encBits)) := by
   have := computableInPolyTime_augCandidateRows
-  fun_prop [augment, encAcc]
+  fun_prop [augment]
 
-private def finish (p : (ℕ × C × SelectBestAcc) × ℕ) : C × SelectBestAcc :=
-  (p.1.2.1, finishSelectBestStep ((p.1.1, p.1.2.2), p.2))
+private def finish (p : (ℕ × CtxAcc C) × ℕ) : CtxAcc C :=
+  ⟨p.1.2.ctx, finishSelectBestStep ((p.1.1, p.1.2.acc), p.2)⟩
 
 private theorem finish_polyTime : ComputableInPolyTime (finish (C := C))
-    (encPair (encPair encNat (encAcc encC)) encNat) (encAcc encC) := by
+    (encProd (encProd encNat (encAcc encC)) encNat) (encAcc encC) := by
   have := computableInPolyTime_finishSelectBestStep
-  fun_prop [finish, encAcc]
+  fun_prop [finish]
 
 private def step (count : C × List (List Bool) → ℕ)
-    (s : ℕ × C × SelectBestAcc) : C × SelectBestAcc :=
-  (s.2.1, selectBestStep (fun rows => count (s.2.1, rows)) (s.1, s.2.2))
+    (s : ℕ × CtxAcc C) : CtxAcc C :=
+  ⟨s.2.ctx, selectBestStep (fun rows => count (s.2.ctx, rows)) (s.1, s.2.acc)⟩
 
 private noncomputable def stepCertificate {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encPair encC (encList encBits)) encNat) :
-    NativeCertificate (step count) (encPair encNat (encAcc encC)) (encAcc encC) :=
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat) :
+    NativeCertificate (step count) (encProd encNat (encAcc encC)) (encAcc encC) :=
   let cId := NativeCertificate.linear (ComputableInO.of_linear
-    (.of_eq fun _ : ℕ × C × SelectBestAcc => rfl))
+    (.of_eq fun _ : ℕ × CtxAcc C => rfl))
   ((NativeCertificate.ofPolyTime finish_polyTime).comp
     (cId.prod (cCount.comp (NativeCertificate.ofPolyTime augment_polyTime)))).congr fun _ => rfl
 
 private theorem run_eq (count : C × List (List Bool) → ℕ) (c : C)
     (acc : SelectBestAcc) (j : ℕ) :
-    IndexFold.run (step count) j (c, acc) =
-      (j, c, (IndexFold.run (selectBestStep (fun rows => count (c, rows))) j acc).2) := by
+    IndexFold.run (step count) j ⟨c, acc⟩ =
+      (j, ⟨c, (IndexFold.run (selectBestStep (fun rows => count (c, rows))) j acc).2⟩) := by
   induction j with
   | zero => rfl
   | succ j ih =>
@@ -124,45 +171,59 @@ private theorem run_eq (count : C × List (List Bool) → ℕ) (c : C)
 
 private theorem run_params (count : C × List (List Bool) → ℕ) (c : C)
     (m P j : ℕ) (rows : List (List Bool)) :
-    let s := IndexFold.run (step count) j (c, (m, P), rows, none)
-    s.2.1 = c ∧ s.2.2.1 = (m, P) ∧ s.2.2.2.1 = rows := by
+    let s := IndexFold.run (step count) j ⟨c, ⟨(m, P), rows, none⟩⟩
+    s.2.ctx = c ∧ s.2.acc.dims = (m, P) ∧ s.2.acc.rows = rows := by
   induction j with
   | zero => exact ⟨rfl, rfl, rfl⟩
   | succ j ih =>
     simp only [IndexFold.run_succ, IndexFold.step, step, selectBestStep,
       ih.1, ih.2.1, ih.2.2, and_self]
 
-private def countIn (a : C × ℕ × ℕ × List (List Bool)) : ℕ :=
-  candidateTupleCount a.2.1 a.2.2.1
+private def countIn (a : SelectIn C) : ℕ :=
+  candidateTupleCount a.width a.tupleLen
 
 private theorem countIn_polyTime :
-    ComputableInPolyTime (countIn (C := C)) (encInput encC) encNat := by
-  unfold countIn encInput encSelectBestIn
+    ComputableInPolyTime (countIn (C := C)) (encSelectIn encC) encNat := by
+  unfold countIn
   exact computableInPolyTime_candidateTupleCount' (by fun_prop) (by fun_prop)
 
-private def initIn (a : C × ℕ × ℕ × List (List Bool)) : C × SelectBestAcc :=
-  (a.1, (a.2.1, a.2.2.1), a.2.2.2, none)
+private def initIn (a : SelectIn C) : CtxAcc C :=
+  ⟨a.ctx, ⟨(a.width, a.tupleLen), a.rows, none⟩⟩
 
 private theorem initIn_polyTime :
-    ComputableInPolyTime (initIn (C := C)) (encInput encC) (encAcc encC) := by
-  fun_prop [initIn, encInput, encSelectBestIn, encAcc, encSelectBestAcc]
+    ComputableInPolyTime (initIn (C := C)) (encSelectIn encC) (encAcc encC) := by
+  fun_prop [initIn]
 
-private def extract (r : ℕ × C × SelectBestAcc) : List Bool :=
-  r.2.2.2.2.elim (List.replicate r.2.2.1.1 false) Prod.fst
+private def extract (r : ℕ × CtxAcc C) : List Bool :=
+  r.2.acc.best.elim (List.replicate r.2.acc.dims.1 false) Prod.fst
 
 private theorem extract_polyTime :
-    ComputableInPolyTime (extract (C := C)) (encPair encNat (encAcc encC)) encBits := by
+    ComputableInPolyTime (extract (C := C)) (encProd encNat (encAcc encC)) encBits := by
   fun_prop [extract]
 
 private theorem selectCertificate_eq (count : C × List (List Bool) → ℕ)
-    (a : C × ℕ × ℕ × List (List Bool)) :
+    (a : SelectIn C) :
     (extract ∘ IndexFold.run (step count) (countIn a) ∘ initIn) a =
-      selectBestTestRow (fun rows => count (a.1, rows)) a.2.1 a.2.2.1 a.2.2.2 := by
-  have hp := (run_params count a.1 a.2.1 a.2.2.1
-    (candidateTupleCount a.2.1 a.2.2.1) a.2.2.2).2.1
+      selectBestTestRow (fun rows => count (a.ctx, rows)) a.width a.tupleLen a.rows := by
+  have hp := (run_params count a.ctx a.width a.tupleLen
+    (candidateTupleCount a.width a.tupleLen) a.rows).2.1
   rw [run_eq] at hp
   simp only [Function.comp_apply, countIn, initIn, run_eq, extract, selectBestTestRow]
   rw [congrArg Prod.fst hp]
+
+private noncomputable def selectCertStruct {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat) :
+    NativeCertificate
+      (fun a : SelectIn C => selectBestTestRow (fun rows => count (a.ctx, rows))
+        a.width a.tupleLen a.rows)
+      (encSelectIn encC) encBits :=
+  ((NativeCertificate.ofPolyTime extract_polyTime).comp
+    (IndexFold.certificate (NativeCertificate.ofPolyTime countIn_polyTime)
+      (NativeCertificate.ofPolyTime initIn_polyTime) (stepCertificate cCount))).congr
+    (selectCertificate_eq count)
+
+private def SelectIn.ofTuple (a : C × ℕ × ℕ × List (List Bool)) : SelectIn C :=
+  ⟨a.1, a.2.1, a.2.2.1, a.2.2.2⟩
 
 /-- One fixed native selector for all encoded contexts. Empty candidate spaces return the zero
 row, exactly as `selectBestTestRow`; otherwise its first-minimum semantics are unchanged. -/
@@ -172,53 +233,64 @@ noncomputable def selectCertificate {count : C × List (List Bool) → ℕ}
       (fun ((c, m, P, rows) : C × ℕ × ℕ × List (List Bool)) =>
         selectBestTestRow (fun rows => count (c, rows)) m P rows)
       (encInput encC) encBits :=
-  ((NativeCertificate.ofPolyTime extract_polyTime).comp
-    (IndexFold.certificate (NativeCertificate.ofPolyTime countIn_polyTime)
-      (NativeCertificate.ofPolyTime initIn_polyTime) (stepCertificate cCount))).congr
-    (selectCertificate_eq count)
+  (selectCertStruct cCount).comp (NativeCertificate.linear (ComputableInO.of_linear
+    (.of_eq (f := SelectIn.ofTuple) fun _ => rfl)))
 
-private def appendRow (p : (C × ℕ × ℕ × List (List Bool)) × List Bool) :
-    C × ℕ × ℕ × List (List Bool) :=
-  (p.1.1, p.1.2.1, p.1.2.2.1, p.1.2.2.2 ++ [p.2])
+private def appendRow (p : SelectIn C × List Bool) : SelectIn C :=
+  ⟨p.1.ctx, p.1.width, p.1.tupleLen, p.1.rows ++ [p.2]⟩
 
 private theorem appendRow_polyTime : ComputableInPolyTime (appendRow (C := C))
-    (encPair (encInput encC) encBits) (encInput encC) := by
-  fun_prop [appendRow, encInput, encSelectBestIn]
+    (encProd (encSelectIn encC) encBits) (encSelectIn encC) := by
+  fun_prop [appendRow]
 
 private def outerStep (count : C × List (List Bool) → ℕ)
-    (s : C × ℕ × ℕ × List (List Bool)) : C × ℕ × ℕ × List (List Bool) :=
-  (s.1, s.2.1, s.2.2.1, s.2.2.2 ++
-    [selectBestTestRow (fun rows => count (s.1, rows)) s.2.1 s.2.2.1 s.2.2.2])
+    (s : SelectIn C) : SelectIn C :=
+  ⟨s.ctx, s.width, s.tupleLen, s.rows ++
+    [selectBestTestRow (fun rows => count (s.ctx, rows)) s.width s.tupleLen s.rows]⟩
 
 private theorem outerStep_iterate (count : C × List (List Bool) → ℕ) (c : C)
     (m P i : ℕ) (rows : List (List Bool)) :
-    (outerStep count)^[i] (c, m, P, rows) =
-      (c, m, P, greedyParityRowsAt (fun rows => count (c, rows)) m P rows i) := by
+    (outerStep count)^[i] ⟨c, m, P, rows⟩ =
+      ⟨c, m, P, greedyParityRowsAt (fun rows => count (c, rows)) m P rows i⟩ := by
   induction i with
   | zero => rfl
   | succ i ih => rw [Function.iterate_succ_apply', ih, outerStep, greedyParityRowsAt_succ]
 
 private noncomputable def outerCertificate {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encPair encC (encList encBits)) encNat) :
-    NativeCertificate (outerStep count) (encInput encC) (encInput encC) :=
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat) :
+    NativeCertificate (outerStep count) (encSelectIn encC) (encSelectIn encC) :=
   let cId := NativeCertificate.linear (ComputableInO.of_linear
-    (.of_eq fun _ : C × ℕ × ℕ × List (List Bool) => rfl))
+    (.of_eq fun _ : SelectIn C => rfl))
   ((NativeCertificate.ofPolyTime appendRow_polyTime).comp
-    (cId.prod (selectCertificate cCount))).congr fun _ => rfl
+    (cId.prod (selectCertStruct cCount))).congr fun _ => rfl
 
-private def roundCount (a : C × ℕ × ℕ × ℕ × List (List Bool)) : ℕ := 3 * a.2.1
+private def roundCount (a : GreedyIn C) : ℕ := 3 * a.rounds
 
 private theorem roundCount_polyTime :
-    ComputableInPolyTime (roundCount (C := C)) (encGreedyInput encC) encNat := by
-  unfold roundCount encGreedyInput encGreedyIn
+    ComputableInPolyTime (roundCount (C := C)) (encGreedyInStruct encC) encNat := by
+  unfold roundCount
   exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
 
-private def outerInit (a : C × ℕ × ℕ × ℕ × List (List Bool)) :
-    C × ℕ × ℕ × List (List Bool) := (a.1, a.2.2)
+private def outerInit (a : GreedyIn C) : SelectIn C :=
+  ⟨a.ctx, a.width, a.tupleLen, a.rows⟩
 
 private theorem outerInit_polyTime :
-    ComputableInPolyTime (outerInit (C := C)) (encGreedyInput encC) (encInput encC) := by
-  fun_prop [outerInit, encGreedyInput, encGreedyIn, encInput]
+    ComputableInPolyTime (outerInit (C := C)) (encGreedyInStruct encC) (encSelectIn encC) := by
+  fun_prop [outerInit]
+
+private noncomputable def greedyCertStruct {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat) :
+    NativeCertificate
+      (fun a : GreedyIn C => greedyParityRows (fun rows => count (a.ctx, rows))
+        a.rounds a.width a.tupleLen a.rows)
+      (encGreedyInStruct encC) (encList encBits) :=
+  ((NativeCertificate.ofPolyTime (encSelectIn_rows_polyTime encC .id')).comp
+    (NativeCertificate.iterate (NativeCertificate.ofPolyTime roundCount_polyTime)
+      (NativeCertificate.ofPolyTime outerInit_polyTime) (outerCertificate cCount))).congr
+    fun ⟨_, _, _, _, _⟩ => by simp only [roundCount, outerInit, outerStep_iterate]; rfl
+
+private def GreedyIn.ofTuple (a : C × ℕ × ℕ × ℕ × List (List Bool)) : GreedyIn C :=
+  ⟨a.1, a.2.1, a.2.2.1, a.2.2.2.1, a.2.2.2.2⟩
 
 /-- One fixed machine runs `3n` greedy rounds for the runtime context. The context survives every
 candidate and round; the returned rows are the original `greedyParityRows` specialization. -/
@@ -228,10 +300,8 @@ noncomputable def greedyCertificate {count : C × List (List Bool) → ℕ}
       (fun ((c, n, m, P, rows) : C × ℕ × ℕ × ℕ × List (List Bool)) =>
         greedyParityRows (fun rows => count (c, rows)) n m P rows)
       (encGreedyInput encC) (encList encBits) :=
-  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd
-    (NativeCertificate.iterate (NativeCertificate.ofPolyTime roundCount_polyTime)
-      (NativeCertificate.ofPolyTime outerInit_polyTime) (outerCertificate cCount))))).congr
-    fun ⟨_, _, _, _, _⟩ => by simp only [roundCount, outerInit, outerStep_iterate]; rfl
+  (greedyCertStruct cCount).comp (NativeCertificate.linear (ComputableInO.of_linear
+    (.of_eq (f := GreedyIn.ofTuple) fun _ => rfl)))
 
 /-- The existing Lemma 6.2 correctness theorem, specialized at a runtime context. Positivity,
 initial support, and counter agreement on the stated bounded candidate systems are essential.
@@ -253,12 +323,11 @@ theorem count_greedy_eq_card_sat {V : Type*} [Fintype V] [DecidableEq V]
   countSys_greedyParityRows_eq_card_sat φ hn hP hinit_len hcount hinit
 
 private theorem input_le (c : C) (m P : ℕ) (rows : List (List Bool)) :
-    (encC c).length ≤ (encInput encC (c, m, P, rows)).length ∧
-    m ≤ (encInput encC (c, m, P, rows)).length ∧
-    P ≤ (encInput encC (c, m, P, rows)).length ∧
-    (encList encBits rows).length ≤ (encInput encC (c, m, P, rows)).length := by
-  simp only [encInput, encSelectBestIn, length_encPair, encUnary_apply, List.length_replicate]
-  exact ⟨by omega, by omega, by omega, by omega⟩
+    (encC c).length ≤ (encSelectIn encC ⟨c, m, P, rows⟩).length ∧
+    m ≤ (encSelectIn encC ⟨c, m, P, rows⟩).length ∧
+    P ≤ (encSelectIn encC ⟨c, m, P, rows⟩).length ∧
+    (encList encBits rows).length ≤ (encSelectIn encC ⟨c, m, P, rows⟩).length := by
+  enc_len [encSelectIn_apply]
 
 section
 variable {α β γ : Type} {ei : α ↪ List Bool} {eb : β ↪ List Bool} {eg : γ ↪ List Bool}
@@ -339,30 +408,38 @@ private theorem AdditiveBounds.iterate {n : α → ℕ} {init : α → β} {step
         (cn.time a + ci.time a + pMax a + B a + ((encNat (n a)).length + 1) ^ 2 + R)).le.trans
         (Nat.mul_le_mul_left _ (by dsimp only [P]; omega)))
 
-private theorem AdditiveBounds.computableInO {f : α → β} {c : NativeCertificate f ei eb}
-    {M : α → ℕ} {Pred : α → ℕ → Prop}
-    (h : AdditiveBounds c M Pred) (R : α → ℕ) (hR : ∀ a, Pred a (R a)) :
-    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO f ei eb (fun a => M a * (poly (ei a).length + R a))
-        (fun a => poly (ei a).length) := by
-  obtain ⟨P, ⟨poly, hpoly, hle⟩, hB⟩ := h
-  exact ⟨poly, hpoly, c.computes.mono_le
-    (fun a => ((hB a).2 (R a) (hR a)).trans
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hle a) _)))
-    (fun a => ((hB a).1).trans (hle a))⟩
+private theorem AdditiveBounds.exists_mono_poly {f : α → β} {c : NativeCertificate f ei eb}
+    {M : α → ℕ} {Pred : α → ℕ → Prop} (h : AdditiveBounds c M Pred) :
+    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
+      ∀ a, c.space a ≤ poly (ei a).length ∧
+        (∀ R, Pred a R → c.time a ≤ M a * (poly (ei a).length + R)) := by
+  obtain ⟨P, hP, hB⟩ := h
+  obtain ⟨poly, hpoly, hmono, hle⟩ := Cslib.GenericRAM.exists_mono_poly hP
+  exact ⟨poly, hpoly, hmono, fun a => ⟨(hB a).1.trans (hle a), fun R hR =>
+    ((hB a).2 R hR).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hle a) R))⟩⟩
+
+private theorem AdditiveBounds.comp_linear {g : α → β} {f : β → γ}
+    {c : NativeCertificate f eb eg} {M : β → ℕ} {Pred : β → ℕ → Prop}
+    (h : AdditiveBounds c M Pred) (hM : ∀ b, 1 ≤ M b) (hg : ∀ a, eb (g a) = ei a) :
+    AdditiveBounds (c.comp (NativeCertificate.linear (ComputableInO.of_linear (.of_eq hg))))
+      (fun a => M (g a)) (fun a R => Pred (g a) R) := by
+  obtain ⟨P, hP, hB⟩ := h
+  refine ⟨fun a => (ei a).length + P (g a),
+    PolyBounded.self.add
+      (hP.comp (PolyBounded.self.mono fun a => (congrArg List.length (hg a)).le)),
+    fun a => ⟨?_, fun R hR => ?_⟩⟩
+  · have := (hB (g a)).1
+    simp only [NativeCertificate.comp_space, NativeCertificate.linear_space]; omega
+  · have := (hB (g a)).2 R hR; have := hM (g a)
+    simp only [NativeCertificate.comp_time, NativeCertificate.linear_time]; nlinarith
 
 end
 
-private theorem select_bounds {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encPair encC (encList encBits)) encNat)
-    (hSpace : PolyBounded (fun r => (encPair encC (encList encBits) r).length) cCount.space) :
-    AdditiveBounds (selectCertificate cCount)
-      (fun a => candidateTupleCount a.2.1 a.2.2.1 + 1)
-      (fun a R => ∀ j ≤ candidateTupleCount a.2.1 a.2.2.1,
-        cCount.time (a.1, a.2.2.2 ++
-          [materializeTestRow a.2.1 (decodeTestTuple a.2.1 a.2.2.1 j)]) ≤ R) := by
-  obtain ⟨cOut, -, hOutLen⟩ := cCount.computes
-  obtain ⟨pSp, hpSp, hmSp, hSp⟩ := exists_mono_poly hSpace
+private theorem select_round_bounds {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat)
+    (hSpace : PolyBounded (fun r => (encProd encC (encList encBits) r).length) cCount.space) :
+    AdditiveBounds (IndexFold.roundCertificate (stepCertificate cCount))
+      (fun _ => 1) (fun s R => cCount.time (augment s) ≤ R) := by
   have hAug := NativeCertificate.ofPolyTime_isPolynomial (augment_polyTime (encC := encC))
   obtain ⟨Ps, hPs, hBs⟩ : AdditiveBounds (stepCertificate cCount)
       (fun _ => 1) (fun s R => cCount.time (augment s) ≤ R) :=
@@ -373,44 +450,61 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
         fun _ => ⟨by simp only [NativeCertificate.comp_space]; omega,
           fun _ _ => by simp only [NativeCertificate.comp_time, one_mul]; omega⟩⟩
       (fun _ => le_rfl)).comp_ofPolyTime (fun _ => le_rfl) finish_polyTime
-  have hRound : AdditiveBounds (IndexFold.roundCertificate (stepCertificate cCount))
-      (fun _ => 1) (fun s R => cCount.time (augment s) ≤ R) :=
-    ⟨fun p => (encPair encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 + Ps p,
-      by growth_poly, fun p => ⟨by
-      have := (hBs p).1; have : (encNat p.1).length + 1 ≤ ((encNat p.1).length + 1) ^ 2 := by
-        rw [sq]; nlinarith
-      change (encPair encNat (encAcc encC) p).length + ((encNat p.1).length + 1) +
-        (stepCertificate cCount).space p ≤ _; dsimp only; omega,
-      fun R hR => by
-        have h := (hBs p).2 R hR; rw [one_mul] at h ⊢
-        change (encPair encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 +
-          (stepCertificate cCount).time p ≤ _; dsimp only; omega⟩⟩
-  let qSys (L : ℕ) := pSp (5 * L + 2); let vBound (L : ℕ) := cOut * (qSys L + 1)
-  let bAcc (L : ℕ) := 12 * L + vBound L + 7; let lIdx (L : ℕ) := 2 * L * L + 1
+  refine ⟨fun p => (encProd encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 + Ps p,
+    by growth_poly, fun p => ⟨?_, fun R hR => ?_⟩⟩
+  · have := (hBs p).1
+    have : (encNat p.1).length + 1 ≤ ((encNat p.1).length + 1) ^ 2 := by rw [sq]; nlinarith
+    change (encProd encNat (encAcc encC) p).length + ((encNat p.1).length + 1) +
+      (stepCertificate cCount).space p ≤ _
+    dsimp only
+    omega
+  · have h := (hBs p).2 R hR
+    rw [one_mul] at h ⊢
+    change (encProd encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 +
+      (stepCertificate cCount).time p ≤ _
+    dsimp only
+    omega
+
+private theorem select_bounds_struct {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat)
+    (hSpace : PolyBounded (fun r => (encProd encC (encList encBits) r).length) cCount.space) :
+    AdditiveBounds (selectCertStruct cCount)
+      (fun a => candidateTupleCount a.width a.tupleLen + 1)
+      (fun a R => ∀ j ≤ candidateTupleCount a.width a.tupleLen,
+        cCount.time (a.ctx, a.rows ++
+          [materializeTestRow a.width (decodeTestTuple a.width a.tupleLen j)]) ≤ R) := by
+  obtain ⟨cOut, -, hOutLen⟩ := cCount.computes
+  obtain ⟨pSp, hpSp, hmSp, hSp⟩ := exists_mono_poly hSpace
+  let qSys (L : ℕ) := pSp (5 * L + 2)
+  let vBound (L : ℕ) := cOut * (qSys L + 1)
+  let bAcc (L : ℕ) := 12 * L + vBound L + 7
+  let lIdx (L : ℕ) := 2 * L * L + 1
   let bFull (L : ℕ) := 2 * lIdx L + 1 + bAcc L
-  have hbFullP : PolyBounded (fun a => (encInput encC a).length)
-      (fun a => bFull (encInput encC a).length) :=
+  have hbFullP : PolyBounded (fun a => (encSelectIn encC a).length)
+      (fun a => bFull (encSelectIn encC a).length) :=
     .of_polynomiallyBounded _ (by dsimp only [bFull, lIdx, bAcc, vBound, qSys]; fun_prop)
-  have hbFull : ∀ a : C × ℕ × ℕ × List (List Bool), ∀ j ≤ countIn a,
-      (encPair encNat (encAcc encC) ((IndexFold.step (step count))^[j] (0, initIn a))).length ≤
-        bFull (encInput encC a).length := by
+  have hbFull : ∀ a : SelectIn C, ∀ j ≤ countIn a,
+      (encProd encNat (encAcc encC) ((IndexFold.step (step count))^[j] (0, initIn a))).length ≤
+        bFull (encSelectIn encC a).length := by
     rintro ⟨c, m, P, rows⟩ j hj
     obtain ⟨hc_le, hm_le, hP_le, hrows_le⟩ := input_le (encC := encC) c m P rows
-    set L := (encInput encC (c, m, P, rows)).length
+    set L := (encSelectIn encC ⟨c, m, P, rows⟩).length
     let candRow (i : ℕ) := materializeTestRow m (decodeTestTuple m P i)
     have hq_i (i : ℕ) : cCount.space (c, rows ++ [candRow i]) ≤ qSys L := (hSp _).trans (hmSp (by
       enc_len [candRow, encList_append, List.append_nil, length_materializeTestRow]))
     have hv_i (i : ℕ) : (encNat (count (c, rows ++ [candRow i]))).length ≤ vBound L :=
       (hOutLen _).trans (Nat.mul_le_mul_left cOut (Nat.add_le_add_right (hq_i i) 1))
-    have hlIdx : (encNat (countIn (c, m, P, rows))).length ≤ lIdx L :=
+    have hlIdx : (encNat (countIn ⟨c, m, P, rows⟩)).length ≤ lIdx L :=
       (length_encNat_candidateTupleCount_le m P).trans (by
-        have := Nat.mul_le_mul hP_le (show 2 * m ≤ 2 * L by omega); dsimp only [lIdx]; nlinarith)
-    have hbAcc : (encAcc encC (IndexFold.run (step count) j (c, (m, P), rows, none)).2).length ≤
+        have := Nat.mul_le_mul hP_le (show 2 * m ≤ 2 * L by omega)
+        dsimp only [lIdx]
+        nlinarith)
+    have hbAcc : (encAcc encC (IndexFold.run (step count) j ⟨c, ⟨(m, P), rows, none⟩⟩).2).length ≤
         bAcc L := by
       have hb := length_encSelectBestAcc_run_le (fun r => count (c, r)) m P j rows
         (fun i _ => hv_i i)
-      simp only [run_eq, encAcc, length_encPair]; dsimp only [bAcc]; omega
-    exact (IndexFold.length_run_le (step count) (c, (m, P), rows, none) hj hbAcc).trans
+      enc_len [run_eq, encAcc_apply, bAcc]
+    exact (IndexFold.length_run_le (step count) ⟨c, ⟨(m, P), rows, none⟩⟩ hj hbAcc).trans
       (by dsimp only [bFull]; omega)
   have hLoop := AdditiveBounds.iterate
     (NativeCertificate.ofPolyTime (countIn_polyTime (encC := encC)))
@@ -419,17 +513,48 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
     (NativeCertificate.ofPolyTime_isPolynomial (countIn_polyTime (encC := encC)))
     (NativeCertificate.prod_isPolynomial _ _ (NativeCertificate.const_isPolynomial 0)
       (NativeCertificate.ofPolyTime_isPolynomial (initIn_polyTime (encC := encC))))
-    hRound (M := fun _ => 1) (fun _ => le_rfl) hbFullP (fun _ _ _ => le_rfl) hbFull
-  refine AdditiveBounds.mono (c := selectCertificate cCount)
+    (select_round_bounds cCount hSpace) (M := fun _ => 1) (fun _ => le_rfl) hbFullP
+    (fun _ _ _ => le_rfl) hbFull
+  refine AdditiveBounds.mono (c := selectCertStruct cCount)
     (hLoop.comp_ofPolyTime (fun _ => by omega) (extract_polyTime (encC := encC)))
     (fun _ => by dsimp only [countIn]; omega) fun ⟨c, m, P, rows⟩ R hR j hj => ?_
-  let st := IndexFold.run (step count) j (c, (m, P), rows, none)
+  let st := IndexFold.run (step count) j ⟨c, ⟨(m, P), rows, none⟩⟩
   have hparams := run_params count c m P j rows
   have haug_st : augment st = (c, rows ++ [materializeTestRow m (decodeTestTuple m P j)]) := by
     simp only [augment, augCandidateRows, candRowOfState]
-    rw [hparams.1, hparams.2.2, IndexFold.run_index (step count) j (c, (m, P), rows, none),
+    rw [hparams.1, hparams.2.2, IndexFold.run_index (step count) j ⟨c, ⟨(m, P), rows, none⟩⟩,
       congrArg Prod.fst hparams.2.1, congrArg Prod.snd hparams.2.1]
   exact haug_st ▸ hR j hj
+
+/-- Certificate-level workspace and time bounds for `selectCertificate`: independent polynomial
+workspace `poly(|input|)` and time `(candidateTupleCount m P + 1) * (poly(|input|) + R)`
+whenever every candidate counter call `j ≤ candidateTupleCount m P` takes at most `R` steps.
+The endpoint `j = (2m)^P` is included because the native iterator uses inclusive prefix maxima. -/
+theorem selectCertificate_bounds {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
+      ∀ a : C × ℕ × ℕ × List (List Bool),
+        let (c, m, P, rows) := a
+        (selectCertificate cCount).space a ≤ poly (encInput encC a).length ∧
+        (∀ R,
+          (∀ j ≤ candidateTupleCount m P,
+            cCount.time (c, rows ++ [materializeTestRow m (decodeTestTuple m P j)]) ≤ R) →
+          (selectCertificate cCount).time a ≤
+            (candidateTupleCount m P + 1) * (poly (encInput encC a).length + R)) := by
+  obtain ⟨poly, hpoly, hmono, hB⟩ :=
+    ((select_bounds_struct cCount hSpace).comp_linear (ei := encInput encC) (g := SelectIn.ofTuple)
+      (fun _ => Nat.succ_pos _) fun _ => rfl).exists_mono_poly
+  exact ⟨poly, hpoly, hmono, fun ⟨c, m, P, rows⟩ => hB (c, m, P, rows)⟩
+
+/-- Whenever `cCount` uses polynomial workspace, `selectCertificate cCount` uses polynomial
+workspace in the joint input encoding length. -/
+theorem polyBounded_selectCertificate_space {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    PolyBounded (fun a => (encInput encC a).length) (selectCertificate cCount).space := by
+  obtain ⟨poly, hpoly, _, hB⟩ := selectCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, fun ⟨c, m, P, rows⟩ => (hB (c, m, P, rows)).1⟩
 
 /-- Uniform selector time and polynomial workspace, measured in the full context/input encoding.
 The counter-time premise includes `j = (2m)^P`: the native iterator uses inclusive prefix maxima,
@@ -451,62 +576,101 @@ theorem computableInO_select {count : C × List (List Bool) → ℕ}
         (fun a =>
           let (_, m, P, _) := a
           (candidateTupleCount m P + 1) * (poly (encInput encC a).length + R a))
-        (fun a => poly (encInput encC a).length) :=
-  (select_bounds cCount hSpace).computableInO R hR
+        (fun a => poly (encInput encC a).length) := by
+  obtain ⟨poly, hpoly, _, hB⟩ := selectCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, (selectCertificate cCount).computes.mono_le
+    (fun ⟨c, m, P, rows⟩ => (hB (c, m, P, rows)).2 (R (c, m, P, rows)) (hR (c, m, P, rows)))
+    (fun ⟨c, m, P, rows⟩ => (hB (c, m, P, rows)).1)⟩
 
 private theorem greedy_input_le (c : C) (n m P : ℕ) (rows : List (List Bool)) :
-    (encC c).length ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
-    n ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
-    m ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
-    P ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
-    (encList encBits rows).length ≤ (encGreedyInput encC (c, n, m, P, rows)).length := by
-  simp only [encGreedyInput, encGreedyIn, encSelectBestIn, length_encPair,
-    encUnary_apply, List.length_replicate]
-  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+    (encC c).length ≤ (encGreedyInStruct encC ⟨c, n, m, P, rows⟩).length ∧
+    n ≤ (encGreedyInStruct encC ⟨c, n, m, P, rows⟩).length ∧
+    m ≤ (encGreedyInStruct encC ⟨c, n, m, P, rows⟩).length ∧
+    P ≤ (encGreedyInStruct encC ⟨c, n, m, P, rows⟩).length ∧
+    (encList encBits rows).length ≤ (encGreedyInStruct encC ⟨c, n, m, P, rows⟩).length := by
+  enc_len [encGreedyInStruct_apply]
 
-private theorem greedy_bounds {count : C × List (List Bool) → ℕ}
+private theorem greedy_bounds_struct {count : C × List (List Bool) → ℕ}
     (cCount : NativeCertificate count (encContextRows encC) encNat)
     (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
-    AdditiveBounds (greedyCertificate cCount)
-      (fun a => (3 * a.2.1 + 1) * (candidateTupleCount a.2.2.1 a.2.2.2.1 + 1))
-      (fun a R => ∀ i ≤ 3 * a.2.1, ∀ j ≤ candidateTupleCount a.2.2.1 a.2.2.2.1,
-        cCount.time (a.1,
-          greedyParityRowsAt (fun r => count (a.1, r)) a.2.2.1 a.2.2.2.1 a.2.2.2.2 i ++
-            [materializeTestRow a.2.2.1 (decodeTestTuple a.2.2.1 a.2.2.2.1 j)]) ≤ R) := by
+    AdditiveBounds (greedyCertStruct cCount)
+      (fun a => (3 * a.rounds + 1) * (candidateTupleCount a.width a.tupleLen + 1))
+      (fun a R => ∀ i ≤ 3 * a.rounds, ∀ j ≤ candidateTupleCount a.width a.tupleLen,
+        cCount.time (a.ctx,
+          greedyParityRowsAt (fun r => count (a.ctx, r)) a.width a.tupleLen a.rows i ++
+            [materializeTestRow a.width (decodeTestTuple a.width a.tupleLen j)]) ≤ R) := by
   have hOuter : AdditiveBounds (outerCertificate cCount)
-      (fun s => candidateTupleCount s.2.1 s.2.2.1 + 1)
-      (fun s R => ∀ j ≤ candidateTupleCount s.2.1 s.2.2.1,
-        cCount.time (s.1, s.2.2.2 ++
-          [materializeTestRow s.2.1 (decodeTestTuple s.2.1 s.2.2.1 j)]) ≤ R) :=
-    ((select_bounds cCount hSpace).id_prod (fun _ => Nat.succ_pos _)).comp_ofPolyTime
+      (fun s => candidateTupleCount s.width s.tupleLen + 1)
+      (fun s R => ∀ j ≤ candidateTupleCount s.width s.tupleLen,
+        cCount.time (s.ctx, s.rows ++
+          [materializeTestRow s.width (decodeTestTuple s.width s.tupleLen j)]) ≤ R) :=
+    ((select_bounds_struct cCount hSpace).id_prod (fun _ => Nat.succ_pos _)).comp_ofPolyTime
       (fun _ => Nat.succ_pos _) appendRow_polyTime
   let bOuter (L : ℕ) := 6 * L * L + 10 * L + 3
-  have hbOuterP : PolyBounded (fun a => (encGreedyInput encC a).length)
-      (fun a => bOuter (encGreedyInput encC a).length) :=
+  have hbOuterP : PolyBounded (fun a => (encGreedyInStruct encC a).length)
+      (fun a => bOuter (encGreedyInStruct encC a).length) :=
     .of_polynomiallyBounded _ (by dsimp only [bOuter]; fun_prop)
-  have hbOuter : ∀ a : C × ℕ × ℕ × ℕ × List (List Bool), ∀ i ≤ roundCount a,
-      (encInput encC ((outerStep count)^[i] (outerInit a))).length ≤
-        bOuter (encGreedyInput encC a).length := by
+  have hbOuter : ∀ a : GreedyIn C, ∀ i ≤ roundCount a,
+      (encSelectIn encC ((outerStep count)^[i] (outerInit a))).length ≤
+        bOuter (encGreedyInStruct encC a).length := by
     rintro ⟨c, n, m, P, rows₀⟩ i hi
     obtain ⟨hc_le, hn_le, hm_le, hP_le, hrows0_le⟩ := greedy_input_le (encC := encC) c n m P rows₀
-    set L := (encGreedyInput encC (c, n, m, P, rows₀)).length
+    set L := (encGreedyInStruct encC ⟨c, n, m, P, rows₀⟩).length
     dsimp only [roundCount, outerInit] at hi ⊢
-    simp only [outerStep_iterate, encInput, encSelectBestIn, length_encPair,
-      encUnary_apply, List.length_replicate, length_encList_greedyParityRowsAt]
     have hgrow : i * (2 * m + 1) ≤ (3 * L) * (2 * L + 1) :=
       Nat.mul_le_mul (by omega) (by omega)
     have hxp : (3 * L) * (2 * L + 1) = 6 * L * L + 3 * L := by ring
-    dsimp only [bOuter]; omega
-  refine AdditiveBounds.mono (c := greedyCertificate cCount) (AdditiveBounds.iterate
-    (NativeCertificate.ofPolyTime (roundCount_polyTime (encC := encC)))
-    (NativeCertificate.ofPolyTime (outerInit_polyTime (encC := encC)))
-    (NativeCertificate.ofPolyTime_isPolynomial (roundCount_polyTime (encC := encC)))
-    (NativeCertificate.ofPolyTime_isPolynomial (outerInit_polyTime (encC := encC)))
-    hOuter (M := fun a => candidateTupleCount a.2.2.1 a.2.2.2.1 + 1)
-    (fun _ => Nat.succ_pos _) hbOuterP
-    (fun ⟨c, _, m, P, rows₀⟩ i _ => by simp only [outerInit, outerStep_iterate, le_rfl])
-    hbOuter) (fun _ => le_rfl) fun ⟨c, n, m, P, rows₀⟩ R hR i hi => ?_
+    enc_len [outerStep_iterate, encSelectIn_apply, length_encList_greedyParityRowsAt, bOuter]
+  refine AdditiveBounds.mono (c := greedyCertStruct cCount)
+    ((AdditiveBounds.iterate
+      (NativeCertificate.ofPolyTime (roundCount_polyTime (encC := encC)))
+      (NativeCertificate.ofPolyTime (outerInit_polyTime (encC := encC)))
+      (NativeCertificate.ofPolyTime_isPolynomial (roundCount_polyTime (encC := encC)))
+      (NativeCertificate.ofPolyTime_isPolynomial (outerInit_polyTime (encC := encC)))
+      hOuter (M := fun a => candidateTupleCount a.width a.tupleLen + 1)
+      (fun _ => Nat.succ_pos _) hbOuterP
+      (fun ⟨c, _, m, P, rows₀⟩ i _ => by simp only [outerInit, outerStep_iterate, le_rfl])
+      hbOuter).comp_ofPolyTime
+      (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+      (encSelectIn_rows_polyTime encC .id'))
+    (fun _ => le_rfl) fun ⟨c, n, m, P, rows₀⟩ R hR i hi => ?_
   simpa only [outerInit, outerStep_iterate] using hR i hi
+
+/-- Certificate-level workspace and time bounds for `greedyCertificate`: independent polynomial
+workspace `poly(|input|)` and time
+`(3 * n + 1) * (candidateTupleCount m P + 1) * (poly(|input|) + R)` whenever every candidate
+counter call `i ≤ 3 * n`, `j ≤ candidateTupleCount m P` takes at most `R` steps. The endpoints
+`i = 3 * n` and `j = (2m)^P` are included because the native iterators use inclusive prefix
+maxima. -/
+theorem greedyCertificate_bounds {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
+      ∀ a : C × ℕ × ℕ × ℕ × List (List Bool),
+        let (c, n, m, P, rows) := a
+        (greedyCertificate cCount).space a ≤ poly (encGreedyInput encC a).length ∧
+        (∀ R,
+          (∀ i ≤ 3 * n, ∀ j ≤ candidateTupleCount m P,
+            cCount.time (c,
+              greedyParityRowsAt (fun r => count (c, r)) m P rows i ++
+                [materializeTestRow m (decodeTestTuple m P j)]) ≤ R) →
+          (greedyCertificate cCount).time a ≤
+            (3 * n + 1) * (candidateTupleCount m P + 1) *
+              (poly (encGreedyInput encC a).length + R)) := by
+  obtain ⟨poly, hpoly, hmono, hB⟩ :=
+    ((greedy_bounds_struct cCount hSpace).comp_linear (ei := encGreedyInput encC)
+      (g := GreedyIn.ofTuple) (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+      fun _ => rfl).exists_mono_poly
+  exact ⟨poly, hpoly, hmono, fun ⟨c, n, m, P, rows⟩ => hB (c, n, m, P, rows)⟩
+
+/-- Whenever `cCount` uses polynomial workspace, `greedyCertificate cCount` uses polynomial
+workspace in the joint input encoding length. -/
+theorem polyBounded_greedyCertificate_space {count : C × List (List Bool) → ℕ}
+    (cCount : NativeCertificate count (encContextRows encC) encNat)
+    (hSpace : PolyBounded (fun r => (encContextRows encC r).length) cCount.space) :
+    PolyBounded (fun a => (encGreedyInput encC a).length) (greedyCertificate cCount).space := by
+  obtain ⟨poly, hpoly, _, hB⟩ := greedyCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, fun ⟨c, n, m, P, rows⟩ => (hB (c, n, m, P, rows)).1⟩
 
 /-- One uniform machine and polynomial for all encoded contexts, with independent native time
 `O((3n + 1) ((2m)^P + 1) (poly(L) + R))` and workspace `O(poly(L))`, where `L` is the full
@@ -537,8 +701,12 @@ theorem computableInO_greedy {count : C × List (List Bool) → ℕ}
           let (_, n, m, P, _) := a
           (3 * n + 1) * (candidateTupleCount m P + 1) *
             (poly (encGreedyInput encC a).length + R a))
-        (fun a => poly (encGreedyInput encC a).length) :=
-  (greedy_bounds cCount hSpace).computableInO R hR
+        (fun a => poly (encGreedyInput encC a).length) := by
+  obtain ⟨poly, hpoly, _, hB⟩ := greedyCertificate_bounds cCount hSpace
+  exact ⟨poly, hpoly, (greedyCertificate cCount).computes.mono_le
+    (fun ⟨c, n, m, P, rows⟩ =>
+      (hB (c, n, m, P, rows)).2 (R (c, n, m, P, rows)) (hR (c, n, m, P, rows)))
+    (fun ⟨c, n, m, P, rows⟩ => (hB (c, n, m, P, rows)).1)⟩
 
 /-- Whenever `cCount` uses polynomial workspace, `greedyParityRows` runs in polynomial space. -/
 theorem computableInPolySpace_greedy {count : C × List (List Bool) → ℕ}
@@ -548,8 +716,8 @@ theorem computableInPolySpace_greedy {count : C × List (List Bool) → ℕ}
       (fun ((c, n, m, P, rows) : C × ℕ × ℕ × ℕ × List (List Bool)) =>
         greedyParityRows (fun r => count (c, r)) n m P rows)
       (encGreedyInput encC) (encList encBits) :=
-  let ⟨_, hP, hB⟩ := greedy_bounds cCount hSpace
-  (greedyCertificate cCount).computableInPolySpace (hP.mono fun a => (hB a).1)
+  (greedyCertificate cCount).computableInPolySpace
+    (polyBounded_greedyCertificate_space cCount hSpace)
 
 end Cslib.Logic.PL.CNF.GreedyContext
 
@@ -578,13 +746,13 @@ private theorem unitCounter_space {countSys : List (List Bool) → ℕ}
 
 /-- Re-encode a fixed-counter input as a unit-context input. -/
 private theorem unitInput {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (fun a : α => ((), a)) enc (encPair encUnit enc)
+    ComputableInO (fun a : α => ((), a)) enc (encProd encUnit enc)
       (fun a => (enc a).length + (enc a).length) (fun a => (enc a).length + (enc a).length) :=
   (ComputableInO.const ()).prod ComputableInO.id'
 
 private theorem length_unitInput {α : Type} (enc : α ↪ List Bool) (a : α) :
-    (encPair encUnit enc ((), a)).length = (enc a).length + 1 := by
-  simp only [length_encPair, encUnit_apply, List.length_nil]; omega
+    (encProd encUnit enc ((), a)).length = (enc a).length + 1 := by
+  enc_len [encUnit_apply]
 
 /-- **Fixed-counter per-round `ComputableInO` time and polynomial-workspace bound for
 `selectBestTestRow`** (with `countSys` and `cCount` fixed before runtime inputs `(m, P, rows)`). -/
@@ -677,14 +845,14 @@ theorem computableInPolySpace_greedyParityRows {countSys : List (List Bool) → 
     ComputableInPolySpace
       (fun (n, m, P, rows) => greedyParityRows countSys n m P rows)
       encGreedyIn (encList encBits) := by
-  obtain ⟨_, hP, hB⟩ := greedy_bounds (unitCounter cCount) (unitCounter_space cCount hSpace)
+  have hP := polyBounded_greedyCertificate_space (unitCounter cCount)
+    (unitCounter_space cCount hSpace)
   have hu : PolyBounded (fun a => (encGreedyIn a).length)
       (fun a => (encGreedyInput encUnit ((), a)).length) :=
     (PolyBounded.self.add (.const 1)).mono fun a => (length_unitInput encGreedyIn a).le
   exact (((greedyCertificate (unitCounter cCount)).comp ⟨_, _, unitInput encGreedyIn⟩).congr
     fun ⟨_, _, _, _⟩ => rfl).computableInPolySpace
-    (((PolyBounded.self.add .self).add (hP.comp hu)).mono fun a =>
-      Nat.add_le_add_left (hB ((), a)).1 _)
+    ((PolyBounded.self.add .self).add (hP.comp hu))
 
 end Cslib.Logic.PL.CNF
 

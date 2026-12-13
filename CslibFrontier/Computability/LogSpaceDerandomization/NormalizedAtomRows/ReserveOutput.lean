@@ -92,25 +92,24 @@ theorem actualEstimatedResidual_output_from_cost_reserves
           (side P ctx.sourceExponent) (side P ctx.usageExponent) ctx.direction ctx.sourceSuffix
           ctx.terminalSuffix ctx.terminalExponent ctx.residual σ x y ^ (4⁻¹ : ℝ)) ≤
       Cbound * ε ^ 4 := by
-  obtain ⟨_, _, hfloorbound⟩ := actual_normalized_fourth_moment_compatible HP hζ hs hmargin
-    hsmall hcapscale
-  obtain ⟨Cbound, hCbound, hout⟩ := hfloorbound floor hfloor hfloors hfloor1 hfloorθ
+  obtain ⟨Cbound, hCbound, hout⟩ := actual_normalized_fourth_moment_compatible HP hζ hs hmargin
+    hsmall hcapscale hfloor hfloors hfloor1 hfloorθ
   refine ⟨Cbound, hCbound, ?_⟩
   intro P J inst ctx children ε hε _ _ hreserve
   have hHPK : 0 < HP.K := FourthRootHierarchyParams.NormalizedRow.rank_pos HP
   have htol : 0 < ctx.tolerance ε := by dsimp only [ReserveOutputContext.tolerance]; positivity
   have hamp : 0 ≤ ctx.amplification ζ := by
     dsimp only [ReserveOutputContext.amplification]; positivity
-  have hr : 0 < reserveOutputContraction J := sub_pos.mpr
+  have hr : 0 < walkContraction J := sub_pos.mpr
     ((div_lt_one (by positivity)).mpr
       (by linarith [Nat.cast_nonneg (α := ℝ) J]))
-  have hr1 : reserveOutputContraction J < 1 := sub_lt_self _ (by positivity)
+  have hr1 : walkContraction J < 1 := sub_lt_self _ (by positivity)
   let B := commonMeanEnvelope ctx.roles ctx.direction ctx.sourceSuffix ctx.terminalSuffix
     ctx.sourceExponent ctx.terminalExponent ctx.usageExponent ctx.prefixLength
     ctx.preparationLipschitz ctx.gateLipschitz ζ (ctx.input children) (ctx.rawWalk children ζ ε)
     ctx.residual
   have hrawpay (i : ℕ) (_hi : i < ctx.prefixLength) :
-      32 * reserveOutputContraction J ^ (2 * ctx.rawSteps ζ ε (i + 1)) * ctx.payment ≤
+      32 * walkContraction J ^ (2 * ctx.rawSteps ζ ε (i + 1)) * ctx.payment ≤
         (ctx.tolerance ε) ^ 4 / (1 + ctx.amplification ζ) := by
     have hp := spectralWalkLength_payment hr hr1
       (by dsimp only [ResidualStage.payment]; positivity :
@@ -181,10 +180,10 @@ theorem actualEstimatedResidual_output_from_cost_reserves
           (by
             simpa only [ReserveOutputContext.rawSteps, Nat.add_sub_cancel] using
               Nat.le_max_left
-                (spectralWalkLength (reserveOutputContraction J)
+                (spectralWalkLength (walkContraction J)
                   ((rate ctx.terminalExponent)⁻¹ ^ 4 * 32 * ctx.payment)
                   ε (dyadicSlack ctx.prefixLength i))
-                (spectralWalkLength (reserveOutputContraction J)
+                (spectralWalkLength (walkContraction J)
                   ((1 + ctx.amplification ζ) * 32 * ctx.payment) (ctx.tolerance ε) 0))
     · simpa only [Fin.mk_one, Fin.isValue, one_ne_zero, ↓reduceIte, one_div] using
         actualSelectedSecondSignal_noise_le_dyadic HP hHPK ctx.direction

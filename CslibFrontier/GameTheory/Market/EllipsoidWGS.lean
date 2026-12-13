@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Ellipsoid.Basic
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import Mathlib.Analysis.Calculus.Deriv.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
@@ -39,8 +39,8 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
    equilibrium `pHat` has exact derivative `- expenditure pHat (Z (p t))`
    (`hasDerivAt_tatonnementLyapunov`), which under degree-`0` homogeneity, Walras's law, and weak
    gross substitutability (Lemma 6.4) is nonpositive everywhere and strictly negative at every
-   non-equilibrium price (`tatonnementLyapunov_antitone`,
-   `tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium`).
+   non-equilibrium price (`tatonnementLyapunov_antitoneOn`,
+   `tatonnementLyapunov_strictAntiOn_of_not_isWalrasianEquilibrium`).
 2. **Ellipsoid method for WGS exchange markets (`Section 6.7`, p. 156; Codenotti, McCune, and
    Varadarajan 2005):**
    pairing the quantitative separating hyperplane of **Lemma 6.7**
@@ -77,8 +77,8 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
 ## Main results
 
 * `Cslib.GameTheory.Market.hasDerivAt_tatonnementLyapunov`,
-  `Cslib.GameTheory.Market.tatonnementLyapunov_antitone`,
-  `Cslib.GameTheory.Market.tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium`: exact
+  `Cslib.GameTheory.Market.tatonnementLyapunov_antitoneOn`,
+  `Cslib.GameTheory.Market.tatonnementLyapunov_strictAntiOn_of_not_isWalrasianEquilibrium`: exact
   Lyapunov derivative and monotone/strict decay along continuous WGS tâtonnement trajectories.
 * `Cslib.GameTheory.Market.exists_ellipsoid_isWeakApproxEquilibrium_phantom`,
   `Cslib.GameTheory.Market.exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle`,
@@ -118,6 +118,11 @@ equilibrium `pHat` and speed weights `α`. -/
 noncomputable def tatonnementLyapunov [Fintype G] (α pHat p : G → ℝ) : ℝ :=
   (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g
 
+theorem tatonnementLyapunov_eq [Fintype G] (α pHat p : G → ℝ) :
+    tatonnementLyapunov α pHat p = (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g := by
+  unfold tatonnementLyapunov
+  rfl
+
 /-- **Exact Lyapunov time-derivative along continuous linear tâtonnement**
 ([CodenottiVaradarajan2007], Section 6.1.2, Eq. `(6.1)`, p. 137; Section 6.3.1, p. 143):
 for positive speeds `α g > 0` and Walras's law `hW`,
@@ -144,62 +149,55 @@ theorem hasDerivAt_tatonnementLyapunov [Fintype G] {Z : (G → ℝ) → G → �
   have hhalf := hsum.const_mul (1 / 2 : ℝ)
   have hval : (1 / 2 : ℝ) * ∑ g : G, 2 * ((p t g - pHat g) * Z (p t) g) =
       -expenditure pHat (Z (p t)) := by
-    have hsum2 : ∑ g : G, 2 * ((p t g - pHat g) * Z (p t) g) =
-        2 * (expenditure (p t) (Z (p t)) - expenditure pHat (Z (p t))) := by
-      rw [← mul_sum]; congr 1
-      simp only [sub_mul, sum_sub_distrib, expenditure_eq_sum]
-    rw [hsum2, hW hp, zero_sub]; ring
+    rw [← zero_sub (expenditure pHat _), ← hW hp]
+    sum_ring [expenditure_eq_sum]
   simpa only [tatonnementLyapunov, hval] using hhalf
 
 /-- **Lyapunov monotonicity under WGS continuous tâtonnement** ([CodenottiVaradarajan2007],
 Section 6.3.1, pp. 143–144): along any positive trajectory of `dπ_g/dt = α_g Z_g(π)` on `[a, b]`
-in a WGS economy, `tatonnementLyapunov α pHat (p b) ≤ tatonnementLyapunov α pHat (p a)`. -/
-theorem tatonnementLyapunov_antitone [Fintype G] {Z : (G → ℝ) → G → ℝ} {α pHat : G → ℝ}
+in a WGS economy, `tatonnementLyapunov α pHat (p t)` is antitone in `t ∈ [a, b]`. -/
+theorem tatonnementLyapunov_antitoneOn [Fintype G] {Z : (G → ℝ) → G → ℝ} {α pHat : G → ℝ}
     {p : ℝ → G → ℝ} (hH : IsHomogeneousDegZero Z) (hW : SatisfiesWalrasLaw Z)
     (hWGS : IsWeakGrossSubstitutes Z) (heq : IsWalrasianEquilibrium Z pHat)
-    {a b : ℝ} (hab : a ≤ b)
+    {a b : ℝ}
     (hode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Icc a b) p)
     (hα : ∀ g, 0 < α g)
     (hp : ∀ t ∈ Icc a b, ∀ g, 0 < p t g) :
-    tatonnementLyapunov α pHat (p b) ≤ tatonnementLyapunov α pHat (p a) := by
-  have hanti : AntitoneOn (fun τ => tatonnementLyapunov α pHat (p τ)) (Icc a b) := by
-    refine antitoneOn_of_deriv_nonpos (convex_Icc a b) ?_ ?_ ?_
-    · exact fun t ht =>
-        (hasDerivAt_tatonnementLyapunov hode hα hW ht (hp t ht)).continuousAt.continuousWithinAt
-    · exact fun t ht => (hasDerivAt_tatonnementLyapunov hode hα hW (interior_subset ht)
-        (hp t (interior_subset ht))).differentiableAt.differentiableWithinAt
-    · intro t ht
-      rw [(hasDerivAt_tatonnementLyapunov hode hα hW (interior_subset ht)
-        (hp t (interior_subset ht))).deriv]
-      linarith [hWGS.expenditure_nonneg_of_isWalrasianEquilibrium hH hW heq
-        (hp t (interior_subset ht))]
-  exact hanti ⟨le_rfl, hab⟩ ⟨hab, le_rfl⟩ hab
+    AntitoneOn (fun τ => tatonnementLyapunov α pHat (p τ)) (Icc a b) := by
+  refine antitoneOn_of_deriv_nonpos (convex_Icc a b) ?_ ?_ ?_
+  · exact fun t ht =>
+      (hasDerivAt_tatonnementLyapunov hode hα hW ht (hp t ht)).continuousAt.continuousWithinAt
+  · exact fun t ht => (hasDerivAt_tatonnementLyapunov hode hα hW (interior_subset ht)
+      (hp t (interior_subset ht))).differentiableAt.differentiableWithinAt
+  · intro t ht
+    rw [(hasDerivAt_tatonnementLyapunov hode hα hW (interior_subset ht)
+      (hp t (interior_subset ht))).deriv]
+    linarith [hWGS.expenditure_nonneg_of_isWalrasianEquilibrium hH hW heq
+      (hp t (interior_subset ht))]
 
 /-- **Strict Lyapunov decay away from equilibrium under WGS continuous tâtonnement**
-([CodenottiVaradarajan2007], Section 6.3.1, pp. 143–144): if `a < b` and the positive trajectory
-`p` does not visit an equilibrium on `(a, b)`, then
-`tatonnementLyapunov α pHat (p b) < tatonnementLyapunov α pHat (p a)`. -/
-theorem tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium [Fintype G]
+([CodenottiVaradarajan2007], Section 6.3.1, pp. 143–144): if the positive trajectory `p` does
+not visit an equilibrium on `(a, b)`, then `tatonnementLyapunov α pHat (p t)` is strictly antitone
+in `t ∈ [a, b]`. -/
+theorem tatonnementLyapunov_strictAntiOn_of_not_isWalrasianEquilibrium [Fintype G]
     {Z : (G → ℝ) → G → ℝ} {α pHat : G → ℝ} {p : ℝ → G → ℝ}
     (hH : IsHomogeneousDegZero Z) (hW : SatisfiesWalrasLaw Z)
     (hWGS : IsWeakGrossSubstitutes Z) (heq : IsWalrasianEquilibrium Z pHat)
-    {a b : ℝ} (hab : a < b)
+    {a b : ℝ}
     (hode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Icc a b) p)
     (hα : ∀ g, 0 < α g)
     (hp : ∀ t ∈ Icc a b, ∀ g, 0 < p t g)
     (hnot : ∀ t ∈ Ioo a b, ¬ IsWalrasianEquilibrium Z (p t)) :
-    tatonnementLyapunov α pHat (p b) < tatonnementLyapunov α pHat (p a) := by
-  have hstrict : StrictAntiOn (fun τ => tatonnementLyapunov α pHat (p τ)) (Icc a b) := by
-    refine strictAntiOn_of_deriv_neg (convex_Icc a b) ?_ ?_
-    · exact fun t ht =>
-        (hasDerivAt_tatonnementLyapunov hode hα hW ht (hp t ht)).continuousAt.continuousWithinAt
-    · intro t ht
-      rw [interior_Icc] at ht
-      rw [(hasDerivAt_tatonnementLyapunov hode hα hW (Ioo_subset_Icc_self ht)
-        (hp t (Ioo_subset_Icc_self ht))).deriv]
-      linarith [hWGS.expenditure_pos_of_not_isWalrasianEquilibrium hH hW heq
-        (hp t (Ioo_subset_Icc_self ht)) (hnot t ht)]
-  exact hstrict ⟨le_rfl, hab.le⟩ ⟨hab.le, le_rfl⟩ hab
+    StrictAntiOn (fun τ => tatonnementLyapunov α pHat (p τ)) (Icc a b) := by
+  refine strictAntiOn_of_deriv_neg (convex_Icc a b) ?_ ?_
+  · exact fun t ht =>
+      (hasDerivAt_tatonnementLyapunov hode hα hW ht (hp t ht)).continuousAt.continuousWithinAt
+  · intro t ht
+    rw [interior_Icc] at ht
+    rw [(hasDerivAt_tatonnementLyapunov hode hα hW (Ioo_subset_Icc_self ht)
+      (hp t (Ioo_subset_Icc_self ht))).deriv]
+    linarith [hWGS.expenditure_pos_of_not_isWalrasianEquilibrium hH hW heq
+      (hp t (Ioo_subset_Icc_self ht)) (hnot t ht)]
 
 end ContinuousTatonnement
 
@@ -366,7 +364,7 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
           nlinarith
       _ = (n : ℝ) := by simp [n]
   refine Ellipsoid.exists_center_mem_of_inner_ball_subset (Target := Target) (Inner := Ball)
-    (sep := wgsEllipsoidOracle Z' η) ?_ ?_ ?_ hr_pos hR_pos Subset.rfl hBall_in_R hN
+    (sep := wgsEllipsoidOracle Z' η) ?_ ?_ hr_pos hR_pos Subset.rfl hBall_in_R hN
   · intro z hz
     dsimp only [wgsEllipsoidOracle] at hz
     split_ifs at hz with hlow hhigh hZ0
@@ -379,19 +377,6 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
       hη0 hε0 hε1 hpStar_box hpStar_eq hz_box hnot
     rw [hZ0, expenditure_zero_right] at hsep
     linarith
-  · intro z a _ hz
-    dsimp only [wgsEllipsoidOracle] at hz
-    split_ifs at hz with hlow hhigh hZ0
-    · cases hz
-      intro h0
-      have := congrFun h0 (Classical.choose hlow)
-      simp at this
-    · cases hz
-      intro h0
-      have := congrFun h0 (Classical.choose hhigh)
-      simp at this
-    · cases hz
-      exact neg_ne_zero.2 hZ0
   · intro z a hz_not hz x hx
     dsimp only [wgsEllipsoidOracle] at hz
     split_ifs at hz with hlow hhigh hZ0
@@ -448,16 +433,10 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
         have h2 : δ / (2 * L) * L = δ / 2 := by field_simp [hL_pos.ne']
         linarith
       have hxz : (-Z z) ⬝ᵥ z = 0 := by
-        have hwal : expenditure z (Z z) = 0 := hWZ hz_pos
-        rw [expenditure_eq_sum] at hwal
-        simp only [dotProduct, Pi.neg_apply, neg_mul, sum_neg_distrib]
-        have hcomm : ∑ g : G, Z z g * z g = ∑ g : G, z g * Z z g :=
-          sum_congr rfl fun g _ => mul_comm _ _
-        linarith
+        rw [← neg_zero, ← hWZ hz_pos]
+        sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply]
       have hxx : (-Z z) ⬝ᵥ x = -expenditure pStar (Z z) - (x - pStar) ⬝ᵥ Z z := by
-        simp only [dotProduct, expenditure_eq_sum, Pi.neg_apply, Pi.sub_apply, ← sum_sub_distrib,
-          ← sum_neg_distrib]
-        exact sum_congr rfl fun g _ => by ring
+        sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply, Pi.sub_apply]
       have hdiff_ge : -(r * L) ≤ (x - pStar) ⬝ᵥ Z z := (abs_le.1 habs_le).1
       rw [hxx, hxz]
       linarith

@@ -116,10 +116,10 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
         ((machine.runList (clock.eval (enc a).length)
           (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
           ((BitString.enumList (p.eval (enc a).length)).map
-            (fun word => encPair enc encBits (a, word))) := by
+            (fun word => encProd enc encBits (a, word))) := by
   obtain ⟨ks, State, hfinite, source, sourceClock, hnon, hs⟩ := exists_guess_machine enc p
-  have hframe : ComputableInPolyTime (fun a => frame (enc a)) enc encBits :=
-    (ComputableInDegree.of_frame (f := fun a => frame (enc a))
+  have hframe : ComputableInPolyTime (fun a => delimit (enc a)) enc encBits :=
+    (ComputableInDegree.of_delimit (f := fun a => delimit (enc a))
       (encIn := enc) (encMid := encBits) fun _ => rfl).computableInPolyTime
   obtain ⟨c, d, ki, InitState, hfinite', initializer, hi⟩ :=
     Turing.MultiTapeTM.Internal.NormalForm.polyTime hframe
@@ -131,7 +131,7 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
   refine ⟨_, _, inferInstance, compiled, prepareClock + sourceClock,
     (nonblocking_ofDeterministic prepare).seq hnonrunner, fun a => ?_⟩
   have hprep : prepare.runFrom (prepare.initCfg (enc a)) (prepareClock.eval (enc a).length) =
-      wordsCfg (enc a) none (fun _ => []) (frame (enc a)) := by
+      wordsCfg (enc a) none (fun _ => []) (delimit (enc a)) := by
     simpa only [prepareClock, eval_mul, eval_C, eval_pow, eval_add, eval_X, eval_one,
       encBits_apply] using
       ((hi a).extendTapes (Fin.castAddEmb ks)).runFrom_initCfg_eq
@@ -141,25 +141,27 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     exact HaltsWithin.embed hnon _ (source.initialConfig (enc a)) _ _ _ (hs a).1
   constructor
   · simpa only [eval_add] using haltsWithin_seq_prependOutput prepare runner hnonrunner
-      (enc a) (frame (enc a)) _ _ hprep hrunner
+      (enc a) (delimit (enc a)) _ _ hprep hrunner
   · simp only [eval_add]
-    rw [runList_seq_prependOutput prepare runner (enc a) (frame (enc a))
+    rw [runList_seq_prependOutput prepare runner (enc a) (delimit (enc a))
       _ _ hprep hrunner, List.map_map]
     change ((runList runner (sourceClock.eval (enc a).length)
-      (runner.initialConfig (enc a)).tapes).map (fun final => frame (enc a) ++ final.output)).Perm _
+      (runner.initialConfig (enc a)).tapes).map
+        (fun final => delimit (enc a) ++ final.output)).Perm _
     rw [initialConfig_extendTapes, runList_embed]
     dsimp only [Config.emptyOracleEquiv]
     rw [List.map_map]
     change ((source.runList (sourceClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes).map (fun final => frame (enc a) ++ final.output)).Perm _
-    simpa only [List.map_map, Function.comp_def, encPair_apply, encBits_apply] using
-      ((hs a).2).map (frame (enc a) ++ ·)
+      (source.initialConfig (enc a)).tapes).map
+        (fun final => delimit (enc a) ++ final.output)).Perm _
+    simpa only [List.map_map, Function.comp_def, encProd_apply, encBits_apply] using
+      ((hs a).2).map (delimit (enc a) ++ ·)
 
 /-- Run the native verifier once for each witness. Equal Boolean outcomes retain separate List
 occurrences; all branches halt at one polynomial clock in the original encoded input length. -/
 theorem exists_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     (verifier : α × List Bool → Bool)
-    (hverify : ComputableInPolyTime verifier (encPair enc encBits) encBool) :
+    (hverify : ComputableInPolyTime verifier (encProd enc encBits) encBool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeCTM k Bool State)
       (clock : Polynomial ℕ), machine.Nonblocking ∧ ∀ a,
         machine.HaltsWithin (clock.eval (enc a).length) (machine.initialConfig (enc a)).tapes ∧
@@ -177,11 +179,11 @@ theorem exists_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
   have hnonconsumer := nonblocking_ofDeterministic nativeVerifier
   refine ⟨_, _, inferInstance, compiled, clock, hnon.comp hnonconsumer true, fun a => ?_⟩
   have hnative (word : List Bool) (hword : word.length = p.eval (enc a).length) :
-      nativeVerifier.runFrom (nativeVerifier.initCfg (encPair enc encBits (a, word)))
+      nativeVerifier.runFrom (nativeVerifier.initCfg (encProd enc encBits (a, word)))
         (verifyClock.eval (enc a).length) =
-      wordsCfg (encPair enc encBits (a, word)) none (fun _ => [])
+      wordsCfg (encProd enc encBits (a, word)) none (fun _ => [])
         (encBool (verifier (a, word))) := by
-    have htime : c * ((encPair enc encBits (a, word)).length + 1) ^ d ≤
+    have htime : c * ((encProd enc encBits (a, word)).length + 1) ^ d ≤
         verifyClock.eval (enc a).length := by
       simp [verifyClock, hword]
     exact ((hv (a, word)).mono htime le_rfl).runFrom_initCfg_eq
@@ -194,7 +196,7 @@ theorem exists_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     obtain ⟨word, hword, heq⟩ := List.mem_map.mp hout
     rw [← heq, haltsWithin_ofDeterministic_iff]
     change (nativeVerifier.runFrom
-      (nativeVerifier.initCfg (encPair enc encBits (a, word))) _).Halted
+      (nativeVerifier.initCfg (encProd enc encBits (a, word))) _).Halted
     rw [hnative word (BitString.length_of_mem_enumList hword)]
     rfl
   constructor
@@ -204,10 +206,10 @@ theorem exists_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
       (consumer.runList (verifyClock.eval (enc a).length)
         (consumer.initialConfig word).tapes).map Cfg.output
     have hfinish (word : List Bool) (hword : word ∈ BitString.enumList (p.eval (enc a).length)) :
-        finish (encPair enc encBits (a, word)) = [encBool (verifier (a, word))] := by
+        finish (encProd enc encBits (a, word)) = [encBool (verifier (a, word))] := by
       dsimp only [finish]
       rw [runList_ofDeterministic]
-      change [(nativeVerifier.runFrom (nativeVerifier.initCfg (encPair enc encBits (a, word)))
+      change [(nativeVerifier.runFrom (nativeVerifier.initCfg (encProd enc encBits (a, word)))
         (verifyClock.eval (enc a).length)).output] = _
       rw [hnative word (BitString.length_of_mem_enumList hword)]
       rfl

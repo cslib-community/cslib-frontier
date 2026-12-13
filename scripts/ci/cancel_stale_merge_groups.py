@@ -32,8 +32,8 @@ from datetime import datetime, timedelta, timezone
 WORKFLOW = "lean_action_ci.yml"
 QUEUE_PREFIX = "gh-readonly-queue/main/"
 ACTIVE = ("queued", "in_progress", "waiting", "pending", "requested")
-# Stale runs are tens of minutes old; the margin absorbs clock skew and a just-created ref.
-MIN_AGE = timedelta(minutes=5)
+# One minute absorbs clock skew and a just-created ref while cancelling superseded runs promptly.
+MIN_AGE = timedelta(minutes=1)
 
 Error = (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError)
 

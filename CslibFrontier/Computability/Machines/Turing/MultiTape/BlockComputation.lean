@@ -73,28 +73,31 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapePTM.BlockComputation
 
-open MultiTapeNTM.ChoiceTable
 
 variable {k q b : ℕ} {State : Type}
 
 /-- One interval's leaving control record and window contents. Failure is represented by an
 outer `Option`, rather than identifying it with any valid tape contents. -/
-abbrev View (k : ℕ) (State : Type) (b : ℕ) :=
-  BlockControl k State b × (Fin k → Fin 3 → ZMod b → Option Bool)
+@[ext]
+structure View (k : ℕ) (State : Type) (b : ℕ) : Type where
+  /-- The interval's leaving control record. -/
+  control : BlockControl k State b
+  /-- The interval's three-block work-tape window contents. -/
+  window : Fin k → Fin 3 → ZMod b → Option Bool
 
 variable (machine : MultiTapePTM k Bool State) (input : List Bool) (b : ℕ) [NeZero b]
   (σ : Schedule k q)
 
 /-- The source value contains the initial control and blank work tapes. -/
 @[expose] def initialView : View k State b :=
-  ((some machine.initial, 0, .empty), fun _ _ _ => none)
+  ⟨⟨some machine.initial, 0, .empty⟩, fun _ _ _ => none⟩
 
 /-- A window block is obtained from its last provider; a block never seen before is blank. -/
 @[expose] def enteringWindow (i : Fin q) (providers : Fin k → Fin 3 → Option (View k State b)) :
     Fin k → Fin 3 → ZMod b → Option Bool := fun h d =>
   match lastBefore (InWindow σ h (portBlock σ i h d)) i with
   | none => fun _ => none
-  | some j => ((providers h d).getD (initialView machine b)).2 h
+  | some j => ((providers h d).getD (initialView machine b)).window h
       (portOf σ j h (portBlock σ i h d))
 
 open scoped Classical in
@@ -105,10 +108,10 @@ inputs propagate. The replay checks the movement labels of all work heads and th
   previous.bind fun prev =>
     if ∀ h d, (providers h d).isSome then
       let c := machine.stepCoins (List.replicate b false)
-        (embedCfg (input := input) b (scheduleBlock σ i) prev.1
+        (embedCfg (input := input) b (scheduleBlock σ i) prev.control
           (enteringWindow machine b σ i providers))
       if ∀ head, c.blockIndex b head = scheduleBlock σ i head + σ i head then
-        some (c.blockControl b, c.windowContents b (scheduleBlock σ i))
+        some ⟨c.blockControl b, c.windowContents b (scheduleBlock σ i)⟩
       else none
     else none
 
@@ -158,8 +161,17 @@ theorem value_succ_eq_none {n : ℕ} (h : value machine input b σ n = none) :
 /-- The true value left by an interval, retaining its own window rather than the next window. -/
 @[expose] noncomputable def trueView : ℕ → View k State b
   | 0 => initialView machine b
-  | n + 1 => ((boundary machine input b (q := q) (n + 1)).blockControl b,
-      (boundary machine input b (q := q) (n + 1)).windowContents b (scheduleBlock σ n))
+  | n + 1 => ⟨(boundary machine input b (q := q) (n + 1)).blockControl b,
+      (boundary machine input b (q := q) (n + 1)).windowContents b (scheduleBlock σ n)⟩
+
+omit [NeZero b] in
+/-- The true view carries the boundary's control record, including at the initial boundary. -/
+theorem trueView_control (n : ℕ) :
+    (trueView machine input b σ n).control =
+      (boundary machine input b (q := q) n).blockControl b := by
+  cases n with
+  | zero => simp only [trueView, initialView, boundary, intervalStart_zero, Cfg.blockControl_init]
+  | succ n => rfl
 
 omit [NeZero b] in
 private theorem boundary_succ {n : ℕ} (hn : n < q) :
@@ -169,19 +181,6 @@ private theorem boundary_succ {n : ℕ} (hn : n < q) :
   simp only [Nat.succ_mul] at hmul
   have hlen : min b (q * b - n * b) = b := by omega
   simp only [boundary, intervalStart_succ, List.drop_replicate, List.take_replicate, hlen]
-
-omit [NeZero b] in
-private theorem control_trueView (n : ℕ) :
-    (trueView machine input b σ n).1 = (boundary machine input b (q := q) n).blockControl b := by
-  cases n with
-  | zero =>
-    have h : ∀ head : Option (Fin k),
-        ((Cfg.init machine.initial input).headPos head : ZMod b) = 0 :=
-      fun head => by rw [Cfg.headPos_init, Int.cast_zero]
-    simp only [trueView, initialView, boundary, intervalStart_zero, Cfg.blockControl,
-      funext h]
-    rfl
-  | succ n => rfl
 
 private theorem boundary_index {n : ℕ} (hn : n ≤ q) (hσ : Prefix machine input b σ n) :
     (boundary machine input b (q := q) n).blockIndex b = scheduleBlock σ n :=
@@ -230,12 +229,12 @@ private theorem gate_eq_some_iff (i : Fin q) (prev v : View k State b)
     (providers : Fin k → Fin 3 → Option (View k State b)) :
     gate machine input b σ i (some prev) providers = some v ↔
       (∀ h d, (providers h d).isSome) ∧
-        machine.IntervalStep b input (scheduleBlock σ i) (σ i) prev.1
-          (enteringWindow machine b σ i providers) (List.replicate b false) v.1 v.2 := by
+        machine.IntervalStep b input (scheduleBlock σ i) (σ i) prev.control
+          (enteringWindow machine b σ i providers) (List.replicate b false) v.control v.window := by
   classical
   simp only [gate, Option.bind_some]
   split_ifs with hproviders hmove <;>
-    simp_all [IntervalStep, Prod.ext_iff]
+    simp_all [IntervalStep, View.ext_iff]
 
 omit [NeZero b] in
 private theorem sign_cast_injective : Function.Injective (fun s : SignType => (s : ℤ)) := by
@@ -265,12 +264,12 @@ private theorem gate_true (i : Fin q) (hσ : Prefix machine input b σ i)
     gate machine input b σ i (some (trueView machine input b σ i)) providers = some v ↔
       actualSchedule machine input b (q := q) i = σ i ∧
         v = trueView machine input b σ (i + 1) := by
-  rw [gate_eq_some_iff, and_iff_right hproviders, control_trueView,
+  rw [gate_eq_some_iff, and_iff_right hproviders, trueView_control,
     enteringWindow_true machine input b σ i hσ providers hp]
   have hindex := boundary_index machine input b σ i.isLt.le hσ
   rw [← hindex, machine.intervalStep_view_iff b _ (by simp),
     ← boundary_succ machine input b i.isLt, move_iff, hindex]
-  exact ⟨fun ⟨hc, hw, hm⟩ => ⟨hm, Prod.ext hc.symm hw.symm⟩, fun ⟨hm, hv⟩ => hv ▸ ⟨rfl, rfl, hm⟩⟩
+  exact ⟨fun ⟨hc, hw, hm⟩ => ⟨hm, View.ext hc.symm hw.symm⟩, fun ⟨hm, hv⟩ => hv ▸ ⟨rfl, rfl, hm⟩⟩
 
 /-- A successful interval value is exactly the true leaving view, and validates every movement
 label in its prefix. In particular, success at the root validates all earlier labels. -/

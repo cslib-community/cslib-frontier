@@ -10,8 +10,9 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.FTRL
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -112,20 +113,6 @@ noncomputable def negEntropy (p : ι → ℝ) : ℝ :=
 theorem negEntropy_def (p : ι → ℝ) : negEntropy p = ∑ i, p i * Real.log (p i) := by
   rw [negEntropy]
 
-/-- Convert a point of the finite probability simplex to a `PMF`. -/
-private noncomputable def simplexToPMF {p : ι → ℝ} (hp : p ∈ simplex ι) : PMF ι :=
-  PMF.ofFintype (fun i => ENNReal.ofReal (p i)) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun i _ => hp.1 i), hp.2, ENNReal.ofReal_one])
-
-private theorem simplexToPMF_toReal {p : ι → ℝ} (hp : p ∈ simplex ι) (i : ι) :
-    ((simplexToPMF hp) i).toReal = p i := by
-  simp only [simplexToPMF, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hp.1 i)]
-
-private theorem mem_support_simplexToPMF_iff {p : ι → ℝ} (hp : p ∈ simplex ι) (i : ι) :
-    i ∈ (simplexToPMF hp).support ↔ 0 < p i := by
-  rw [PMF.mem_support_iff]
-  simp only [simplexToPMF, PMF.ofFintype_apply, ne_eq, ENNReal.ofReal_eq_zero, not_le]
-
 /-- Negative entropy is nonpositive on the probability simplex. -/
 theorem negEntropy_nonpos {p : ι → ℝ} (hp : p ∈ simplex ι) : negEntropy p ≤ 0 := by
   rw [negEntropy_def]
@@ -173,12 +160,12 @@ theorem strongConvexOnWrt_negEntropy :
     simp
   set m : ι → ℝ := a • p + b • q with hm_def
   have hm : m ∈ simplex ι := convex_simplex hp hq ha hb hab
-  have hsupp_p : (simplexToPMF hp).support ⊆ (simplexToPMF hm).support := fun i hi => by
-    rw [mem_support_simplexToPMF_iff] at hi ⊢
+  have hsupp_p : (ofRealWeights hp).support ⊆ (ofRealWeights hm).support := fun i hi => by
+    rw [mem_support_ofRealWeights_iff] at hi ⊢
     change 0 < a * p i + b * q i
     linarith [mul_pos ha_pos hi, mul_nonneg hb (hq.1 i)]
-  have hsupp_q : (simplexToPMF hq).support ⊆ (simplexToPMF hm).support := fun i hi => by
-    rw [mem_support_simplexToPMF_iff] at hi ⊢
+  have hsupp_q : (ofRealWeights hq).support ⊆ (ofRealWeights hm).support := fun i hi => by
+    rw [mem_support_ofRealWeights_iff] at hi ⊢
     change 0 < a * p i + b * q i
     linarith [mul_nonneg ha (hp.1 i), mul_pos hb_pos hi]
   have hkl_id :
@@ -210,7 +197,7 @@ theorem strongConvexOnWrt_negEntropy :
   have hpin_p := two_mul_dist_sq_le_sum_mul_log_div hsupp_p
   have hpin_q := two_mul_dist_sq_le_sum_mul_log_div hsupp_q
   rw [Cslib.Probability.PMF.dist_eq] at hpin_p hpin_q
-  simp only [simplexToPMF_toReal] at hpin_p hpin_q
+  simp only [ofRealWeights_toReal] at hpin_p hpin_q
   have hdist_p : ∑ i, |p i - m i| = b * ∑ i, |p i - q i| := by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
@@ -288,17 +275,13 @@ theorem isTimeVaryingFTRL_entropic_iff [Nonempty ι] {η : ℕ → ℝ} (hη : �
     intro t p hp
     set Z := ∑ j, Real.exp (-(η t * ∑ s ∈ range t, loss s j))
     have hZ : 0 < Z := Finset.sum_pos (fun _ _ => Real.exp_pos _) Finset.univ_nonempty
-    rw [timeVaryingFtrlObjective_def, negEntropy_def, Finset.sum_comm]
-    have hloss : ∑ i, ∑ s ∈ range t, p i * loss s i =
-        ∑ i, p i * (∑ s ∈ range t, loss s i) :=
-      Finset.sum_congr rfl fun i _ => (Finset.mul_sum ..).symm
-    rw [hloss, ← sub_div]
+    rw [timeVaryingFtrlObjective_def, negEntropy_def, ← sub_div]
     have hlog_pStar (i : ι) :
         Real.log (pStar t i) = -(η t * ∑ s ∈ range t, loss s i) - Real.log Z := by
       simp only [hpStar_def, entropicFTRLProb]
       rw [Real.log_div (Real.exp_pos _).ne' hZ.ne', Real.log_exp]
     have hterm : ∑ i, p i * Real.log (p i / pStar t i) - Real.log Z =
-        ∑ i, p i * Real.log (p i) + η t * ∑ i, p i * ∑ s ∈ range t, loss s i := by
+        ∑ i, p i * Real.log (p i) + η t * ∑ s ∈ range t, ∑ i, p i * loss s i := by
       have h1 : ∑ i, p i * Real.log (p i / pStar t i) =
           ∑ i, p i * Real.log (p i) - ∑ i, p i * Real.log (pStar t i) := by
         rw [← Finset.sum_sub_distrib]
@@ -306,15 +289,9 @@ theorem isTimeVaryingFTRL_entropic_iff [Nonempty ι] {η : ℕ → ℝ} (hη : �
         rcases (hp.1 i).eq_or_lt with hp0 | hp_pos
         · simp [← hp0]
         · rw [Real.log_div hp_pos.ne' (entropicFTRLProb_pos η loss t i).ne']; ring
-      have h2 : ∑ i, p i * Real.log (pStar t i) =
-          -(η t * ∑ i, p i * ∑ s ∈ range t, loss s i) - Real.log Z := by
-        have hstep : ∑ i, p i * Real.log (pStar t i) =
-            ∑ i, -(η t * (p i * ∑ s ∈ range t, loss s i)) - ∑ i, p i * Real.log Z := by
-          rw [← Finset.sum_sub_distrib]
-          refine Finset.sum_congr rfl fun i _ => by rw [hlog_pStar i]; ring
-        rw [hstep, Finset.sum_neg_distrib, ← Finset.mul_sum, ← Finset.sum_mul, hp.2, one_mul]
-      rw [h1, h2]
-      ring
+      rw [h1]
+      conv_lhs => arg 2; rw [← one_mul (Real.log Z), ← hp.2]
+      sum_ring [hlog_pStar, mul_sub]
     rw [hterm, add_div, mul_div_cancel_left₀ _ (hη t).ne']
   have hmin_pStar : IsTimeVaryingFTRL (simplex ι) (fun t p => negEntropy p / η t)
       (fun t p => ∑ i, p i * loss t i) pStar := by
@@ -328,11 +305,11 @@ theorem isTimeVaryingFTRL_entropic_iff [Nonempty ι] {η : ℕ → ℝ} (hη : �
       Finset.sum_eq_zero fun i _ => by
         rw [div_self (entropicFTRLProb_pos η loss t i).ne', Real.log_one, mul_zero]
     rw [hself, zero_div]
-    have hsupp : (simplexToPMF hp).support ⊆
-        (simplexToPMF (entropicFTRLProb_mem_simplex η loss t)).support := fun i _ =>
-      (mem_support_simplexToPMF_iff _ i).mpr (entropicFTRLProb_pos η loss t i)
+    have hsupp : (ofRealWeights hp).support ⊆
+        (ofRealWeights (entropicFTRLProb_mem_simplex η loss t)).support := fun i _ =>
+      (mem_support_ofRealWeights_iff _ i).mpr (entropicFTRLProb_pos η loss t i)
     have hgibbs := sum_mul_log_div_nonneg hsupp
-    simp only [simplexToPMF_toReal] at hgibbs
+    simp only [ofRealWeights_toReal] at hgibbs
     linarith [div_nonneg hgibbs (hη t).le]
   refine ⟨fun hx => ?_, fun h => h ▸ hmin_pStar⟩
   funext t
@@ -350,14 +327,14 @@ theorem isTimeVaryingFTRL_entropic_iff [Nonempty ι] {η : ℕ → ℝ} (hη : �
   rw [hself, zero_div, sub_left_inj, div_eq_zero_iff] at heq
   have hkl0 : ∑ i, x t i * Real.log (x t i / pStar t i) = 0 :=
     heq.resolve_right (hη t).ne'
-  have hsupp : (simplexToPMF (hx.mem t)).support ⊆
-      (simplexToPMF (entropicFTRLProb_mem_simplex η loss t)).support := fun i _ =>
-    (mem_support_simplexToPMF_iff _ i).mpr (entropicFTRLProb_pos η loss t i)
-  have hpmf : simplexToPMF (hx.mem t) = simplexToPMF (entropicFTRLProb_mem_simplex η loss t) :=
-    (sum_mul_log_div_eq_zero_iff hsupp).mp (by simpa only [simplexToPMF_toReal] using hkl0)
+  have hsupp : (ofRealWeights (hx.mem t)).support ⊆
+      (ofRealWeights (entropicFTRLProb_mem_simplex η loss t)).support := fun i _ =>
+    (mem_support_ofRealWeights_iff _ i).mpr (entropicFTRLProb_pos η loss t i)
+  have hpmf : ofRealWeights (hx.mem t) = ofRealWeights (entropicFTRLProb_mem_simplex η loss t) :=
+    (sum_mul_log_div_eq_zero_iff hsupp).mp (by simpa only [ofRealWeights_toReal] using hkl0)
   funext i
   have hi := congrArg (fun q : PMF ι => (q i).toReal) hpmf
-  simpa only [simplexToPMF_toReal] using hi
+  simpa only [ofRealWeights_toReal] using hi
 
 /-- **Hedge is entropic FTRL**: for `[Nonempty ι]` and constant `η > 0`, a sequence `x` is an FTRL
 run for `p ↦ negEntropy p / η` and linear losses `p ↦ ∑ i, p i * loss t i` on `simplex ι` iff
@@ -373,9 +350,8 @@ theorem isFTRL_hedge_iff [Nonempty ι] {η : ℝ} (hη : 0 < η) (loss : ℕ →
 /-- Linear losses `p ↦ ∑ i, p i * c i` are convex on `simplex ι`. -/
 private theorem convexOn_linear_loss (c : ι → ℝ) :
     ConvexOn ℝ (simplex ι) (fun p => ∑ i, p i * c i) :=
-  ⟨convex_simplex, fun p _ q _ a b _ _ _ => le_of_eq (by
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, Finset.sum_add_distrib,
-      Finset.mul_sum, mul_assoc])⟩
+  ⟨convex_simplex, fun _ _ _ _ _ _ _ _ _ => le_of_eq (by
+    sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul])⟩
 
 /-- Hölder's inequality (`ℓ∞`/`ℓ¹`) for bounded linear losses: if `|c i| ≤ L`, then
 `∑ i, p i * c i - ∑ i, q i * c i ≤ L * ∑ i, |p i - q i|`. -/

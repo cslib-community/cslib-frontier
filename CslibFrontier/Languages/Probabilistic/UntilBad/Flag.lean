@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
-public import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
+import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -33,16 +35,19 @@ This module eliminates both sources of per-proof boilerplate:
 2. **Monotone Boolean bad-flag combinators (`FlagBad`, `IsFlagMonotone`,
    `IdenticalUntilBad.of_flag`, `withBadFlag`)**: `IsFlagMonotone` discharges absorption once for
    any handler that keeps `true` latched; `IdenticalUntilBad.of_flag` reduces `IdenticalUntilBad` to
-   latched; `IdenticalUntilBad.of_flag` reduces `IdenticalUntilBad` to agreement on `(s, false)`
+   agreement on `(s, false)`
    transitions into `(s', false)`; `run_interpret_map_fst_of_flag` drops a flag whose marginal on
    `(a, s')` is independent of the flag bit; and `withBadFlag` packages a per-step `(a, (s', b'))`
    kernel into a monotone flagged handler automatically.
-3. **`ProbOracleComp.IdenticalUntilBad` and `ProbOracleComp.runWith` bad-event bounds**: lifts
-   `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`, `closeTo_run`, `closeTo_bind`,
-   `runWith_map_fst`, `toOuterMeasure_bad_le`, `toOuterMeasure_bad_choose_two_cost_le`, and
-   `toOuterMeasure_bad_choose_two_le` directly to `ProbOracleComp.runWith` under external query
-   budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual `Sum.inl`
-   case splits.
+3. **`ProbOracleComp.IdenticalUntilBad`, bad-event bounds, invariant-guarded coupling, and
+   cost-bounded liftings**: lifts `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`,
+   `closeTo_run`, `closeTo_bind`, `runWith_map_fst`, `toOuterMeasure_bad_le`,
+   `toOuterMeasure_bad_choose_two_cost_le`, `toOuterMeasure_bad_choose_two_le`,
+   and `IsCostBounded.measure_runWith_le` directly to `ProbOracleComp.runWith` under external
+   query budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual
+   `Sum.inl` case splits; adds `toOuterMeasure_runWith_le_of_good` for invariant-guarded two-cost
+   residual-budget coupling (without requiring `¬good` absorption) and
+   `toOuterMeasure_runWith_eq_zero_of_invariant` for zero-measure invariant discharge.
 
 ## Main definitions
 
@@ -79,10 +84,18 @@ This module eliminates both sources of per-proof boilerplate:
   `Cslib.ProbOracleComp.runWith_map_fst`,
   `Cslib.ProbOracleComp.runWith_withBadFlag_map_fst`: `ProbOracleComp.runWith` difference lemmas and
   flag combinators.
+* `Cslib.ProbOracleComp.closeTo_runWith_of_untilBad_inv`: the all-events `CloseTo` difference lemma
+  for two handlers that agree on the good states satisfying an invariant.
 * `Cslib.ProbOracleComp.toOuterMeasure_bad_le`,
   `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le`,
   `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_le`: linear and triangular bad-event union
   bounds for `ProbOracleComp.runWith`.
+* `Cslib.ProbOracleComp.toOuterMeasure_runWith_le_of_good`: invariant-guarded two-cost
+  residual-budget coupling for `ProbOracleComp.runWith` (without `¬good` absorption).
+* `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: zero-measure invariant
+  discharge for `ProbOracleComp.runWith`.
+* `Cslib.ProbOracleComp.IsCostBounded.measure_runWith_le`: lifting state measures across
+  private uniform sampling.
 
 ## References
 
@@ -107,15 +120,9 @@ distributions within `CloseTo` error equal to the probability of reaching a bad 
 theorem IdenticalUntilBad.closeTo_run (h : IdenticalUntilBad first second bad)
     (program : OracleComp spec α) (s : σ) :
     CloseTo ((interpret first program).run s) ((interpret second program).run s)
-      (((interpret first program).run s).toOuterMeasure {x | bad x.2}) := by
-  classical
-  intro event
-  have ht (μ : PMF (α × σ)) :
-      (μ.bind fun out => PMF.pure (decide (out ∈ event))) true = μ.toOuterMeasure event := by
-    change (μ.map (fun out => decide (out ∈ event))) true = _
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    exact congrArg _ (Set.ext fun _ => by simp)
-  simpa only [ht] using h.bind_apply_le program s (fun out => PMF.pure (decide (out ∈ event))) true
+      (((interpret first program).run s).toOuterMeasure {x | bad x.2}) :=
+  CloseTo.of_le_off_event {x : α × σ | bad x.2} fun ⟨a, s'⟩ hs' =>
+    (h.run_apply program s a s' hs').le
 
 /-- **All-events difference lemma for continuations**: postprocessing two identical-until-bad runs
 by a shared randomized continuation `next` preserves `CloseTo` within the bad-event probability. -/
@@ -132,19 +139,18 @@ theorem IdenticalUntilBad.sumHandler_lift_left {ι₁ : Type} {spec₁ : ι₁ �
     (left : (q : ι₁) → PMF (spec₁ q)) (h : IdenticalUntilBad first second bad) :
     IdenticalUntilBad
       (sumHandler (fun q => StateT.lift (left q)) first)
-      (sumHandler (fun q => StateT.lift (left q)) second) bad where
-  agree q s hs a s' hs' := by
-    cases q with
-    | inl q₁ => rfl
-    | inr q₂ => exact h.agree q₂ s hs a s' hs'
-  absorb_first q s hs x hx := by
-    cases q with
-    | inl q₁ => exact (Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ hs
-    | inr q₂ => exact h.absorb_first q₂ s hs x hx
-  absorb_second q s hs x hx := by
-    cases q with
-    | inl q₁ => exact (Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ hs
-    | inr q₂ => exact h.absorb_second q₂ s hs x hx
+      (sumHandler (fun q => StateT.lift (left q)) second) bad :=
+  have habsorb (right : (q : ι) → StateT σ PMF (spec q))
+      (hr : ∀ q s, bad s → ∀ x ∈ (right q s).support, bad x.2) :
+      ∀ q s, bad s → ∀ x ∈ (sumHandler (fun q => StateT.lift (left q)) right q s).support,
+        bad x.2
+    | .inl _, _, hs, _, hx => (Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ hs
+    | .inr q₂, s, hs, x, hx => hr q₂ s hs x hx
+  { agree
+      | .inl _, _, _, _, _, _ => rfl
+      | .inr q₂, s, hs, a, s', hs' => h.agree q₂ s hs a s' hs'
+    absorb_first := habsorb first h.absorb_first
+    absorb_second := habsorb second h.absorb_second }
 
 end CloseToAndSum
 
@@ -391,6 +397,49 @@ theorem runWith_withBadFlag_map_fst (step : (q : Query) → State → PMF (spec 
   runWith_map_fst (withBadFlag step) unflagged
     (fun q s' b' => (withBadFlag_map_fst step q s' b').trans (hstep q s')) program s b
 
+/-- Invariant-restricted identical-until-bad bound for `ProbOracleComp.runWith`. -/
+theorem closeTo_runWith_of_untilBad_inv
+    (h₁ h₂ : (q : Query) → StateT State PMF (spec q)) (inv bad : State → Prop)
+    (hinv₁ : ∀ q s, inv s → ¬bad s → ∀ a s', (a, s') ∈ (h₁ q s).support → ¬bad s' → inv s')
+    (habsorb₁ : ∀ q s, bad s → ∀ x ∈ (h₁ q s).support, bad x.2)
+    (hagree : ∀ q s, inv s → ¬bad s → ∀ a s', ¬bad s' → h₁ q s (a, s') = h₂ q s (a, s'))
+    (prog : ProbOracleComp spec α) {s₀ : State} (hi₀ : inv s₀) (hb₀ : ¬bad s₀) :
+    CloseTo (runWith h₁ prog s₀) (runWith h₂ prog s₀)
+      ((runWith h₁ prog s₀).toOuterMeasure {x | bad x.2}) := by
+  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
+  let lift (h : (q : Query) → StateT State PMF (spec q)) :=
+    sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) h
+  have hinv' : ∀ q s, inv s → ¬bad s → ∀ a s', (a, s') ∈ (lift h₁ q s).support → ¬bad s' → inv s'
+    | .inl _, _, hs, _, a, s', hmem, _ =>
+      Eq.mpr (congrArg inv (PMF.snd_eq_of_mem_support_lift (z := (a, s')) hmem)) hs
+    | .inr q, s, hs, hnbs, a, s', hmem, hnbs' => hinv₁ q s hs hnbs a s' hmem hnbs'
+  have habsorb' : ∀ q s, bad s → ∀ x ∈ (lift h₁ q s).support, bad x.2
+    | .inl _, _, hs, _, hmem => (PMF.snd_eq_of_mem_support_lift hmem).symm ▸ hs
+    | .inr q, s, hs, x, hmem => habsorb₁ q s hs x hmem
+  have hagree' : ∀ q s, inv s → ¬bad s → ∀ a s', ¬bad s' → lift h₁ q s (a, s') = lift h₂ q s (a, s')
+    | .inl _, _, _, _, _, _, _ => rfl
+    | .inr q, s, hs, hnbs, a, s', hnbs' => hagree q s hs hnbs a s' hnbs'
+  have hle : ∀ s, inv s → ¬bad s → ∀ a s', ¬bad s' →
+      (interpret (lift h₁) prog).run s (a, s') ≤ (interpret (lift h₂) prog).run s (a, s') := by
+    induction prog using OracleComp.induction with
+    | pure _ => exact fun _ _ _ _ _ _ => le_rfl
+    | query_bind q cont ih =>
+      intro s hs hnbs a s' hnbs'
+      simp only [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query,
+        PMF.monad_bind_eq_bind, PMF.bind_apply]
+      refine tsum_le_tsum fun y => ?_
+      by_cases hyb : bad y.2
+      · rw [(PMF.apply_eq_zero_iff _ (a, s')).mpr fun hm =>
+          hnbs' (bad_of_mem_support_run habsorb' (cont y.1) hyb (a, s') hm), mul_zero]
+        exact zero_le
+      · by_cases hy : y ∈ (lift h₁ q s).support
+        · rw [show y = (y.1, y.2) from rfl, hagree' q s hs hnbs y.1 y.2 hyb]
+          exact mul_le_mul_of_nonneg_left
+            (ih y.1 y.2 (hinv' q s hs hnbs y.1 y.2 hy hyb) hyb a s' hnbs') zero_le
+        · rw [(PMF.apply_eq_zero_iff _ _).mpr hy, zero_mul]
+          exact zero_le
+  exact CloseTo.of_le_off_event _ fun ⟨a, s'⟩ hnbs' => hle s₀ hi₀ hb₀ a s' hnbs'
+
 /-! ### Bad-event union bounds for `ProbOracleComp.runWith` -/
 
 /-- **Accumulated probability of a bad state under `ProbOracleComp.runWith`.** Let each external
@@ -471,5 +520,110 @@ theorem toOuterMeasure_bad_choose_two_le {handler : (q : Query) → StateT State
           hstep q s hs)
       (fun q s hs x hx hgood => by simpa only [add_zero] using hgrow q s hs x hx hgood)
       hn (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) program) hs
+
+/-- **Invariant-guarded two-cost residual-budget coupling for `ProbOracleComp.runWith`.**
+Suppose `first` and `second` are stateful external oracle handlers, `good : State → Prop` is a
+good-state predicate, and `a b : Set (α × State)` satisfy `x ∈ a → x ∈ b` on good final states.
+If from every good state `s`:
+- on good next states (`good x.2`), `first q s x ≤ second q s x` (without requiring `¬good` to be
+  absorbing);
+- whenever the residual budgets satisfy `used₁ s + cost₁ q ≤ Q₁` and `used₂ s + cost₂ q ≤ Q₂`,
+  one call to `first q s` leaves `good` with probability at most `cost₁ q * δ₁ + cost₂ q * δ₂`;
+- every supported transition of `first q s` from `good s` to `good r.2` increases `used₁` by at
+  most `cost₁ q` and `used₂` by at most `cost₂ q`;
+
+then for any `ProbOracleComp` program with external cost budgets `k₁, k₂` satisfying
+`used₁ s + k₁ ≤ Q₁` and `used₂ s + k₂ ≤ Q₂`, starting at a good state `s`,
+`(runWith first prog s).toOuterMeasure a ≤`
+`(runWith second prog s).toOuterMeasure b + k₁ * δ₁ + k₂ * δ₂`. -/
+theorem toOuterMeasure_runWith_le_of_good
+    (first second : (q : Query) → StateT State PMF (spec q))
+    (good : State → Prop) (a b : Set (α × State))
+    (cost₁ cost₂ : Query → ℕ) (used₁ used₂ : State → ℕ) (Q₁ Q₂ : ℕ) (δ₁ δ₂ : ℝ≥0∞)
+    (hterm : ∀ x, good x.2 → x ∈ a → x ∈ b)
+    (hagree : ∀ q s, good s → ∀ x, good x.2 → first q s x ≤ second q s x)
+    (hstep : ∀ q s, good s → used₁ s + cost₁ q ≤ Q₁ → used₂ s + cost₂ q ≤ Q₂ →
+      (first q s).toOuterMeasure {r | ¬good r.2} ≤ cost₁ q * δ₁ + cost₂ q * δ₂)
+    (hgrow : ∀ q s, good s → ∀ r ∈ (first q s).support, good r.2 →
+      used₁ r.2 ≤ used₁ s + cost₁ q ∧ used₂ r.2 ≤ used₂ s + cost₂ q)
+    {prog : ProbOracleComp spec α} {k₁ k₂ : ℕ}
+    (hk₁ : IsCostBounded (Sum.elim (fun _ => 0) cost₁) prog k₁)
+    (hk₂ : IsCostBounded (Sum.elim (fun _ => 0) cost₂) prog k₂)
+    {s : State} (hs : good s) (hQ₁ : used₁ s + k₁ ≤ Q₁) (hQ₂ : used₂ s + k₂ ≤ Q₂) :
+    (runWith first prog s).toOuterMeasure a ≤
+      (runWith second prog s).toOuterMeasure b + k₁ * δ₁ + k₂ * δ₂ := by
+  classical
+  induction hk₁ generalizing s k₂ with
+  | pure v k₁ =>
+    simp only [runWith_pure, PMF.toOuterMeasure_pure_apply]
+    split_ifs with ha hb
+    · exact le_self_add.trans le_self_add
+    · exact (hb (hterm (v, s) hs ha)).elim
+    all_goals exact zero_le
+  | liftBind q cont k₁ _ ih =>
+    obtain ⟨hle₂, hcont₂⟩ := IsCostBounded.liftBind_iff.mp hk₂
+    cases q with
+    | inl m =>
+      simp only [Sum.elim_inl, Nat.add_zero, Nat.sub_zero] at hQ₁ hQ₂ hcont₂ ⊢
+      rw [runWith_bind, runWith_bind, add_assoc]
+      simp only [runWith_eq_run_interpret, OracleComp.run_interpret_query, StateT.lift,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+      simpa only [not_true_eq_false, Set.ofPred_false, PMF.toOuterMeasure_apply,
+        Set.indicator_empty, tsum_zero, add_zero, runWith_eq_run_interpret] using
+        PMF.toOuterMeasure_bind_le_of_good (ProbComp.unifOracle m) (ProbComp.unifOracle m)
+          (fun x => runWith first (cont x) s) (fun x => runWith second (cont x) s) a b
+          (fun _ => True) ((k₁ : ℝ≥0∞) * δ₁ + (k₂ : ℝ≥0∞) * δ₂) (fun _ _ _ => le_rfl)
+          fun x _ _ => by simpa only [add_assoc] using ih x (hcont₂ x) hs hQ₁ hQ₂
+    | inr q =>
+      simp only [Sum.elim_inr] at hQ₁ hle₂ hcont₂ ⊢
+      rw [runWith_bind, runWith_bind,
+        show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
+        runWith_query, runWith_query]
+      set K : ℝ≥0∞ := (k₁ : ℝ≥0∞) * δ₁ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * δ₂
+      have htsum := PMF.toOuterMeasure_bind_le_of_good (first q s) (second q s)
+        (fun x => runWith first (cont x.1) x.2) (fun x => runWith second (cont x.1) x.2)
+        a b (fun x => good x.2) K
+        (fun x _ hgx => hagree q s hs x hgx)
+        fun x hx hgx => by
+          obtain ⟨hg₁, hg₂⟩ := hgrow q s hs x hx hgx
+          simpa only [K, add_assoc] using ih x.1 (hcont₂ x.1) hgx (by omega) (by omega)
+      refine htsum.trans ((add_le_add le_rfl (hstep q s hs (by omega) (by omega))).trans_eq ?_)
+      have hk₂ : ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) + (cost₂ q : ℝ≥0∞) = (k₂ : ℝ≥0∞) := by
+        exact_mod_cast Nat.sub_add_cancel hle₂
+      simp only [K, Nat.cast_add]
+      conv_rhs => rw [← hk₂]
+      ring
+
+/-- If `inv` is an invariant of `oracle` holding at `s`, then any event disjoint from `inv` on the
+final state has outer measure zero under `runWith oracle prog s`. -/
+theorem toOuterMeasure_runWith_eq_zero_of_invariant
+    (oracle : (q : Query) → StateT State PMF (spec q)) (inv : State → Prop)
+    (hstep : ∀ q s, inv s → ∀ a s', (a, s') ∈ (oracle q s).support → inv s')
+    (prog : ProbOracleComp spec α) {s : State} (hs : inv s)
+    {event : Set (α × State)} (hdisj : ∀ x ∈ event, ¬inv x.2) :
+    (runWith oracle prog s).toOuterMeasure event = 0 := by
+  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+  rintro ⟨a, s'⟩ hsupp hev
+  exact hdisj (a, s') hev (runWith_invariant oracle inv hstep prog s hs a s' hsupp)
+
+/-! ### Cost-bounded state measures for `ProbOracleComp` -/
+
+/-- If each external call `q` increases `size : State → ℕ` by at most `cost q` on every supported
+transition, then any `cost`-bounded `ProbOracleComp` increases `size` by at most `n` under
+`runWith` (private coin draws leave `State` unchanged). -/
+theorem IsCostBounded.measure_runWith_le {cost : Query → ℕ} {program : ProbOracleComp spec α}
+    {n : ℕ} (h : IsCostBounded (Sum.elim (fun _ => 0) cost) program n)
+    (oracle : (q : Query) → StateT State PMF (spec q)) (size : State → ℕ)
+    (hstep : ∀ q s res s', (res, s') ∈ (oracle q s).support → size s' ≤ size s + cost q)
+    {s s' : State} {result : α}
+    (hmem : (result, s') ∈ (runWith oracle program s).support) :
+    size s' ≤ size s + n := by
+  rw [runWith_eq_run_interpret] at hmem
+  refine h.measure_le _ size (fun q st res st' hx => ?_) hmem
+  cases q with
+  | inl m =>
+    have heq : st' = st := Cslib.Probability.PMF.snd_eq_of_mem_support_lift (z := (res, st')) hx
+    simp [heq]
+  | inr q => exact hstep q st res st' hx
 
 end Cslib.ProbOracleComp

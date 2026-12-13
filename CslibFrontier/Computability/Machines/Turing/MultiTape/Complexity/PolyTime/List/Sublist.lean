@@ -46,11 +46,11 @@ private theorem foldl_consumeHead_isEmpty (pattern input : List α) :
 /-- The standard Boolean subsequence test is polynomial-time with any framed element encoding. -/
 theorem isSublist [LawfulBEq α] (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × List α => p.1.isSublist p.2)
-      (encPair (encList enc) (encList enc)) encBool := by
+      (encProd (encList enc) (encList enc)) encBool := by
   have hhead := (head? enc).comp (fst (encList enc) enc)
   have hnext := (optionSome enc).comp (snd (encList enc) enc)
   have hstep : ComputableInPolyTime (fun p : List α × α => consumeHead p.1 p.2)
-      (encPair (encList enc) enc) (encList enc) :=
+      (encProd (encList enc) enc) (encList enc) :=
     (beq hhead hnext).ite ((tail (encA := enc)).comp (fst _ _)) (fst _ _)
   have hfold := foldl_of_bounded_growth (growth := 0)
     (snd (encList enc) (encList enc)) (fst (encList enc) (encList enc)) hstep

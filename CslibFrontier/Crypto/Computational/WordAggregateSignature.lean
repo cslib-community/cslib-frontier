@@ -83,7 +83,7 @@ structure WordAggregateSignatureScheme where
     ProbComp (List Bool)
   /-- `aggregate` is uniform strict PPT. -/
   aggregate_ppt : IsPPTOn
-    (encPair encBits (encPair (encList encBits) (encPair (encList encBits) (encList encBits))))
+    (encProd encBits (encProd (encList encBits) (encProd (encList encBits) (encList encBits))))
     encBits fun t => aggregate t.1 t.2.1 t.2.2.1 t.2.2.2
   /-- The deterministic aggregate verification algorithm `aggregateVerify param pks ms sigAg`. -/
   aggregateVerify : List Bool → List (List Bool) → List (List Bool) → List Bool → Bool
@@ -91,7 +91,7 @@ structure WordAggregateSignatureScheme where
   aggregateVerify_polyTime : ComputableInPolyTime
     (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
       aggregateVerify t.1 t.2.1 t.2.2.1 t.2.2.2)
-    (encPair encBits (encPair (encList encBits) (encPair (encList encBits) encBits))) encBool
+    (encProd encBits (encProd (encList encBits) (encProd (encList encBits) encBits))) encBool
 
 namespace WordAggregateSignatureScheme
 
@@ -102,7 +102,7 @@ challenge public key, it makes signing queries and outputs a candidate forgery `
 -/
 abbrev ASIGForger : Type :=
   (ℕ × List Bool) × List Bool →
-    WordOracleComp Unit (List (List Bool) × List (List Bool) × List Bool)
+    FunctionOracleComp Unit (List (List Bool) × List (List Bool) × List Bool)
 
 /-- An adversary of Attack Game 15.3: on the security parameter and the system parameter, it
 outputs `(pks, ms, pks', ms', sigAg)`. -/
@@ -112,22 +112,22 @@ abbrev SBAdversary : Type :=
 
 /-- The input encoding of an `ASIGForger`. -/
 abbrev asigInputEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary encBits) encBits
+  encProd (encProd encUnary encBits) encBits
 
 /-- The output encoding of an `ASIGForger`. -/
 abbrev asigOutputEnc : List (List Bool) × List (List Bool) × List Bool ↪ List Bool :=
-  encPair (encList encBits) (encPair (encList encBits) encBits)
+  encProd (encList encBits) (encProd (encList encBits) encBits)
 
 /-- The input encoding of an `SBAdversary`. -/
 abbrev sbAsigInputEnc : ℕ × List Bool ↪ List Bool :=
-  encPair encUnary encBits
+  encProd encUnary encBits
 
 /-- The output encoding of an `SBAdversary`. -/
 abbrev sbAsigOutputEnc :
     List (List Bool) × List (List Bool) × List (List Bool) × List (List Bool) × List Bool ↪
       List Bool :=
-  encPair (encList encBits)
-    (encPair (encList encBits) (encPair (encList encBits) (encPair (encList encBits) encBits)))
+  encProd (encList encBits)
+    (encProd (encList encBits) (encProd (encList encBits) (encProd (encList encBits) encBits)))
 
 /-- Correctness of an aggregate signature scheme ([BonehShoup2023], Definition 15.4, p. 630) for
 the vector lengths that `bound n` admits: on every supported system parameter, aggregating

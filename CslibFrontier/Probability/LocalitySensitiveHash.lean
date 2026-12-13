@@ -11,8 +11,11 @@ public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.SpecificLimits.Basic
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Locality-sensitive hashing and AND/OR amplification
@@ -110,8 +113,7 @@ theorem collisionProb_nonneg (seed : PMF ι) (hash : ι → X → Y) (x x' : X) 
 
 theorem collisionProb_le_one (seed : PMF ι) (hash : ι → X → Y) (x x' : X) :
     collisionProb seed hash x x' ≤ 1 :=
-  ENNReal.toReal_le_of_le_ofReal zero_le_one
-    (ENNReal.ofReal_one.symm ▸ PMF.toOuterMeasure_le_one _ _)
+  PMF.toOuterMeasure_toReal_le_one _ _
 
 @[simp]
 theorem collisionProb_self (seed : PMF ι) (hash : ι → X → Y) (x : X) :
@@ -130,19 +132,13 @@ theorem collisionProb_triangle (seed : PMF ι) (hash : ι → X → Y) (x y z : 
     1 - collisionProb seed hash x z ≤
       (1 - collisionProb seed hash x y) + (1 - collisionProb seed hash y z) := by
   have hcompl (a b : X) : 1 - collisionProb seed hash a b =
-      (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal := by
-    have h := PMF.toOuterMeasure_toReal_add_compl seed {i | hash i a = hash i b}
-    change _ + (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal = 1 at h
-    rw [collisionProb]
-    linarith
+      (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal :=
+    (PMF.toOuterMeasure_toReal_compl seed {i | hash i a = hash i b}).symm
   rw [hcompl, hcompl, hcompl]
-  refine ENNReal.toReal_le_add ((MeasureTheory.measure_mono ?_).trans
-    (MeasureTheory.measure_union_le _ _))
-    (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)
-  intro i hi
-  by_contra hno
-  simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_not] at hi hno
-  exact hi (hno.1.trans hno.2)
+  refine PMF.toOuterMeasure_toReal_le_add seed fun i hi => by
+    by_contra hno
+    simp only [Set.mem_ofPred_eq, not_or, not_not] at hi hno
+    exact hi (hno.1.trans hno.2)
 
 /-! ### Locality-sensitive families -/
 
@@ -180,6 +176,13 @@ theorem IsLocalitySensitive.not_far {prob : X → X → ℝ} {near far : X → X
 @[expose] def andHash (hash : ι → X → Y) (k : ℕ) (seeds : Fin k → ι) (x : X) : Fin k → Y :=
   fun j => hash (seeds j) x
 
+/-- Box representation of the collision set for the AND construction. -/
+theorem setOf_andHash_eq (hash : ι → X → Y) (k : ℕ) (x x' : X) :
+    {s : Fin k → ι | andHash hash k s x = andHash hash k s x'} =
+      Set.pi Set.univ fun _ : Fin k => {i | hash i x = hash i x'} := by
+  ext s
+  simp only [andHash, funext_iff, Set.mem_ofPred_eq, Set.mem_pi, Set.mem_univ, true_implies]
+
 /-- `k` independently keyed hashes all collide with probability `p ^ k`. -/
 theorem collisionProb_andHash (seed : PMF ι) (hash : ι → X → Y) (k : ℕ) (x x' : X) :
     collisionProb (PMF.iid seed k) (andHash hash k) x x' = collisionProb seed hash x x' ^ k := by
@@ -189,19 +192,26 @@ theorem collisionProb_andHash (seed : PMF ι) (hash : ι → X → Y) (k : ℕ) 
     simp only [andHash, funext_iff, Set.mem_ofPred_eq]
   rw [collisionProb, hset, PMF.toOuterMeasure_iid_forall, ENNReal.toReal_pow, collisionProb]
 
+/-- Transport sensitivity through a `k`-fold power law `prob' x x' = prob x x' ^ k`. -/
+theorem IsLocalitySensitive.pow_of_eq {prob prob' : X → X → ℝ} {near far : X → X → Prop}
+    {p₁ p₂ : ℝ} (h : IsLocalitySensitive prob near far p₁ p₂) (hp₁ : 0 ≤ p₁) (k : ℕ)
+    (heq : ∀ x x', prob' x x' = prob x x' ^ k) (h0 : ∀ x x', 0 ≤ prob x x') :
+    IsLocalitySensitive prob' near far (p₁ ^ k) (p₂ ^ k) where
+  le_of_near x x' hx := by
+    rw [heq]
+    exact pow_le_pow_left₀ hp₁ (h.le_of_near x x' hx) k
+  le_of_far x x' hx := by
+    rw [heq]
+    exact pow_le_pow_left₀ (h0 x x') (h.le_of_far x x' hx) k
+
 /-- The AND construction turns a `(p₁, p₂)`-sensitive family into a `(p₁ ^ k, p₂ ^ k)`-sensitive
 one. -/
 theorem IsLocalitySensitive.and {seed : PMF ι} {hash : ι → X → Y} {near far : X → X → Prop}
     {p₁ p₂ : ℝ} (h : IsLocalitySensitive (collisionProb seed hash) near far p₁ p₂)
     (hp₁ : 0 ≤ p₁) (k : ℕ) :
     IsLocalitySensitive (collisionProb (PMF.iid seed k) (andHash hash k))
-      near far (p₁ ^ k) (p₂ ^ k) where
-  le_of_near x x' hx := by
-    rw [collisionProb_andHash]
-    exact pow_le_pow_left₀ hp₁ (h.le_of_near x x' hx) k
-  le_of_far x x' hx := by
-    rw [collisionProb_andHash]
-    exact pow_le_pow_left₀ (collisionProb_nonneg _ _ _ _) (h.le_of_far x x' hx) k
+      near far (p₁ ^ k) (p₂ ^ k) :=
+  h.pow_of_eq hp₁ k (collisionProb_andHash seed hash k) (collisionProb_nonneg seed hash)
 
 /-! ### The OR construction -/
 
@@ -213,17 +223,27 @@ noncomputable def orCollisionProb (seed : PMF ι) (hash : ι → X → Y) (L : �
 /-- One of `L` independently keyed hashes collides with probability `1 - (1 - p) ^ L`. -/
 theorem orCollisionProb_eq (seed : PMF ι) (hash : ι → X → Y) (L : ℕ) (x x' : X) :
     orCollisionProb seed hash L x x' = 1 - (1 - collisionProb seed hash x x') ^ L := by
-  have h := PMF.toOuterMeasure_iid_exists seed {i | hash i x = hash i x'} L
-  simp only [Set.mem_ofPred_eq] at h
-  rw [orCollisionProb, h, ENNReal.toReal_sub_of_le (pow_le_one₀ (by positivity) tsub_le_self)
-    ENNReal.one_ne_top, ENNReal.toReal_pow,
-    ENNReal.toReal_sub_of_le (PMF.toOuterMeasure_le_one _ _) ENNReal.one_ne_top,
-    ENNReal.toReal_one, collisionProb]
+  have hle := PMF.toOuterMeasure_le_one seed {i | hash i x = hash i x'}
+  rw [orCollisionProb, collisionProb]
+  ennreal_to_real using PMF.toOuterMeasure_iid_exists seed {i | hash i x = hash i x'} L
 
 /-- `p ↦ 1 - (1 - p) ^ L` is monotone on probabilities. -/
 theorem one_sub_one_sub_pow_le_one_sub_one_sub_pow {p q : ℝ} (hpq : p ≤ q) (hq : q ≤ 1)
     (L : ℕ) : 1 - (1 - p) ^ L ≤ 1 - (1 - q) ^ L :=
   sub_le_sub_left (pow_le_pow_left₀ (by linarith) (by linarith) L) 1
+
+/-- Transport sensitivity through an OR-amplification law
+`prob' x x' = 1 - (1 - prob x x') ^ L`. -/
+theorem IsLocalitySensitive.or_of_eq {prob prob' : X → X → ℝ} {near far : X → X → Prop}
+    {p₁ p₂ : ℝ} (h : IsLocalitySensitive prob near far p₁ p₂) (hp₂ : p₂ ≤ 1) (L : ℕ)
+    (heq : ∀ x x', prob' x x' = 1 - (1 - prob x x') ^ L) (h1 : ∀ x x', prob x x' ≤ 1) :
+    IsLocalitySensitive prob' near far (1 - (1 - p₁) ^ L) (1 - (1 - p₂) ^ L) where
+  le_of_near x x' hx := by
+    rw [heq]
+    exact one_sub_one_sub_pow_le_one_sub_one_sub_pow (h.le_of_near x x' hx) (h1 x x') L
+  le_of_far x x' hx := by
+    rw [heq]
+    exact one_sub_one_sub_pow_le_one_sub_one_sub_pow (h.le_of_far x x' hx) hp₂ L
 
 /-- The OR construction turns a `(p₁, p₂)`-sensitive family into a
 `(1 - (1 - p₁) ^ L, 1 - (1 - p₂) ^ L)`-sensitive one. -/
@@ -231,14 +251,8 @@ theorem IsLocalitySensitive.or {seed : PMF ι} {hash : ι → X → Y} {near far
     {p₁ p₂ : ℝ} (h : IsLocalitySensitive (collisionProb seed hash) near far p₁ p₂)
     (hp₂ : p₂ ≤ 1) (L : ℕ) :
     IsLocalitySensitive (orCollisionProb seed hash L) near far (1 - (1 - p₁) ^ L)
-      (1 - (1 - p₂) ^ L) where
-  le_of_near x x' hx := by
-    rw [orCollisionProb_eq]
-    exact one_sub_one_sub_pow_le_one_sub_one_sub_pow (h.le_of_near x x' hx)
-      (collisionProb_le_one _ _ _ _) L
-  le_of_far x x' hx := by
-    rw [orCollisionProb_eq]
-    exact one_sub_one_sub_pow_le_one_sub_one_sub_pow (h.le_of_far x x' hx) hp₂ L
+      (1 - (1 - p₂) ^ L) :=
+  h.or_of_eq hp₂ L (orCollisionProb_eq seed hash L) (collisionProb_le_one seed hash)
 
 /-! ### Banding and the S-curve -/
 
@@ -260,19 +274,29 @@ theorem sCurve_mono {k L : ℕ} {p q : ℝ} (hp : 0 ≤ p) (hpq : p ≤ q) (hq :
   one_sub_one_sub_pow_le_one_sub_one_sub_pow (pow_le_pow_left₀ hp hpq k)
     (pow_le_one₀ (hp.trans hpq) hq) L
 
+/-- Transport sensitivity through a banding law `prob' x x' = sCurve k L (prob x x')`. -/
+theorem IsLocalitySensitive.sCurve_of_eq {prob prob' : X → X → ℝ} {near far : X → X → Prop}
+    {p₁ p₂ : ℝ} (h : IsLocalitySensitive prob near far p₁ p₂)
+    (hp₁ : 0 ≤ p₁) (hp₂ : p₂ ≤ 1) (k L : ℕ)
+    (heq : ∀ x x', prob' x x' = sCurve k L (prob x x'))
+    (h0 : ∀ x x', 0 ≤ prob x x') (h1 : ∀ x x', prob x x' ≤ 1) :
+    IsLocalitySensitive prob' near far (sCurve k L p₁) (sCurve k L p₂) where
+  le_of_near x x' hx := by
+    rw [heq]
+    exact sCurve_mono hp₁ (h.le_of_near x x' hx) (h1 x x')
+  le_of_far x x' hx := by
+    rw [heq]
+    exact sCurve_mono (h0 x x') (h.le_of_far x x' hx) hp₂
+
 /-- Banding turns a `(p₁, p₂)`-sensitive family into a `(sCurve k L p₁, sCurve k L p₂)`-sensitive
 one. -/
 theorem IsLocalitySensitive.banded {seed : PMF ι} {hash : ι → X → Y} {near far : X → X → Prop}
     {p₁ p₂ : ℝ} (h : IsLocalitySensitive (collisionProb seed hash) near far p₁ p₂)
     (hp₁ : 0 ≤ p₁) (hp₂ : p₂ ≤ 1) (k L : ℕ) :
     IsLocalitySensitive (orCollisionProb (PMF.iid seed k) (andHash hash k) L) near far
-      (sCurve k L p₁) (sCurve k L p₂) where
-  le_of_near x x' hx := by
-    rw [orCollisionProb_andHash]
-    exact sCurve_mono hp₁ (h.le_of_near x x' hx) (collisionProb_le_one _ _ _ _)
-  le_of_far x x' hx := by
-    rw [orCollisionProb_andHash]
-    exact sCurve_mono (collisionProb_nonneg _ _ _ _) (h.le_of_far x x' hx) hp₂
+      (sCurve k L p₁) (sCurve k L p₂) :=
+  h.sCurve_of_eq hp₁ hp₂ k L (orCollisionProb_andHash seed hash k L)
+    (collisionProb_nonneg seed hash) (collisionProb_le_one seed hash)
 
 /-- **Near pairs.** If `p₁ ≤ p ≤ 1` and `log (1/δ) ≤ L p₁ ^ k`, banding misses with probability
 at most `δ`: `(1 - p ^ k) ^ L ≤ exp (-L p ^ k) ≤ δ`. -/
@@ -280,13 +304,11 @@ theorem le_sCurve {k L : ℕ} {p p₁ δ : ℝ} (hp₁ : 0 ≤ p₁) (hp₁p : p
     (hδ : 0 < δ) (hL : Real.log δ⁻¹ ≤ L * p₁ ^ k) :
     1 - δ ≤ sCurve k L p := by
   rw [sCurve, sub_le_sub_iff_left]
-  calc (1 - p ^ k) ^ L ≤ Real.exp (-p ^ k) ^ L :=
-        pow_le_pow_left₀ (sub_nonneg.2 (pow_le_one₀ (hp₁.trans hp₁p) hp))
-          (Real.one_sub_le_exp_neg _) L
-    _ = Real.exp (-(L * p ^ k)) := by rw [← Real.exp_natCast_mul]; ring_nf
-    _ ≤ Real.exp (-Real.log δ⁻¹) := Real.exp_le_exp.2 (neg_le_neg
-        (hL.trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hp₁ hp₁p k) (Nat.cast_nonneg L))))
-    _ = δ := by rw [Real.log_inv, neg_neg, Real.exp_log hδ]
+  have h1 : (1 - p ^ k) ^ L ≤ Real.exp (-p ^ k) ^ L :=
+    pow_le_pow_left₀ (sub_nonneg.2 (pow_le_one₀ (hp₁.trans hp₁p) hp))
+      (Real.one_sub_le_exp_neg _) L
+  have h2 := hL.trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hp₁ hp₁p k) (Nat.cast_nonneg L))
+  exact h1.trans (by real_log [h2])
 
 /-- **Far pairs.** If `0 ≤ p ≤ p₂ ≤ 1`, banding collides with probability at most `L p₂ ^ k`, by
 Bernoulli's inequality `1 - L p ^ k ≤ (1 - p ^ k) ^ L`. -/
@@ -337,6 +359,25 @@ theorem exists_sCurve_gap {p₁ p₂ δ δ' : ℝ} (hp₂ : 0 ≤ p₂) (hp₁�
         nlinarith
     _ = δ' := add_halves δ'
 
+/-- Abstract banded amplification for any `[0, 1]`-valued collision probability family admitting
+an S-curve composition `prob' k L x x' = sCurve k L (prob x x')`. -/
+theorem IsLocalitySensitive.exists_sCurve_of_eq {prob : X → X → ℝ}
+    (prob' : ℕ → ℕ → X → X → ℝ) {near far : X → X → Prop} {p₁ p₂ δ δ' : ℝ}
+    (h : IsLocalitySensitive prob near far p₁ p₂)
+    (hp₂ : 0 ≤ p₂) (hp₁₂ : p₂ < p₁) (hp₁ : p₁ ≤ 1) (hδ : 0 < δ) (hδ' : 0 < δ')
+    (heq : ∀ k L x x', prob' k L x x' = sCurve k L (prob x x'))
+    (h0 : ∀ x x', 0 ≤ prob x x') (h1 : ∀ x x', prob x x' ≤ 1) :
+    ∃ k : ℕ, ∃ L : ℕ, L = ⌈Real.log δ⁻¹ / p₁ ^ k⌉₊ ∧
+      IsLocalitySensitive (prob' k L) near far (1 - δ) δ' := by
+  obtain ⟨k, L, hL, hnear, hfar⟩ := exists_sCurve_gap hp₂ hp₁₂ hp₁ hδ hδ'
+  exact ⟨k, L, hL,
+    fun x x' hx => by
+      rw [heq]
+      exact hnear _ (h.le_of_near x x' hx) (h1 x x'),
+    fun x x' hx => by
+      rw [heq]
+      exact hfar _ (h0 x x') (h.le_of_far x x' hx)⟩
+
 /-- **Banded amplification.** A `(near, far, p₁, p₂)`-sensitive family with `0 ≤ p₂ < p₁ ≤ 1`
 can be amplified by banding with `k` rows and `L = ⌈log (1/δ) / p₁ ^ k⌉₊` bands so that near
 pairs collide with probability at least `1 - δ` and far pairs with probability at most `δ'`. -/
@@ -346,14 +387,9 @@ theorem IsLocalitySensitive.exists_banded {seed : PMF ι} {hash : ι → X → Y
     (hp₁₂ : p₂ < p₁) (hp₁ : p₁ ≤ 1) (hδ : 0 < δ) (hδ' : 0 < δ') :
     ∃ k : ℕ, ∃ L : ℕ, L = ⌈Real.log δ⁻¹ / p₁ ^ k⌉₊ ∧
       IsLocalitySensitive (orCollisionProb (PMF.iid seed k) (andHash hash k) L) near far
-        (1 - δ) δ' := by
-  obtain ⟨k, L, hL, hnear, hfar⟩ := exists_sCurve_gap hp₂ hp₁₂ hp₁ hδ hδ'
-  exact ⟨k, L, hL,
-    fun x x' hx => by
-      rw [orCollisionProb_andHash]
-      exact hnear _ (h.le_of_near x x' hx) (collisionProb_le_one _ _ _ _),
-    fun x x' hx => by
-      rw [orCollisionProb_andHash]
-      exact hfar _ (collisionProb_nonneg _ _ _ _) (h.le_of_far x x' hx)⟩
+        (1 - δ) δ' :=
+  h.exists_sCurve_of_eq (fun k L => orCollisionProb (PMF.iid seed k) (andHash hash k) L)
+    hp₂ hp₁₂ hp₁ hδ hδ' (orCollisionProb_andHash seed hash)
+    (collisionProb_nonneg seed hash) (collisionProb_le_one seed hash)
 
 end Cslib.Probability

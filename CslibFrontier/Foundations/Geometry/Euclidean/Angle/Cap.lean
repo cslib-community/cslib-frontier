@@ -13,7 +13,6 @@ public import Mathlib.Data.Finset.Prod
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 
 /-!
@@ -28,9 +27,9 @@ cap are close to each other:
 * `InnerProductGeometry.le_sum_offDiag_inner`: `n` of them have inner products summing, over the
   ordered pairs of distinct indices, to at least `n ^ 2 κ ^ 2 - n`. Indeed their sum `S` has
   `‖S‖ ≥ ⟪S, x⟫ ≥ n κ`, and `‖S‖ ^ 2` is `n` plus that sum (`norm_sum_sq_real`).
-* `InnerProductGeometry.sum_offDiag_angle_le`: if moreover `κ ≥ √2 / 2`, these inner products lie
-  in `[0, 1]`, where `arccos` is concave, so by Jensen's inequality the angles over the
-  `n (n - 1)` ordered pairs sum to at most `n (n - 1) arccos ((n κ ^ 2 - 1) / (n - 1))`.
+* `InnerProductGeometry.sum_offDiag_angle_le`: if moreover `n ≥ 2` and `κ ≥ √2 / 2`, these inner
+  products lie in `[0, 1]`, where `arccos` is concave, so by Jensen's inequality the angles over
+  the `n (n - 1)` ordered pairs sum to at most `n (n - 1) arccos ((n κ ^ 2 - 1) / (n - 1))`.
 * `InnerProductGeometry.card_mul_sq_sub_le_of_le_inner`: conversely, a cap holds few almost
   orthogonal vectors. If `n` vectors of norm at most `1` have pairwise inner products at most
   `γ ≤ 1` and inner products at least `κ ≥ 0` with a vector of norm at most `1`, then
@@ -76,9 +75,11 @@ theorem two_mul_sq_sub_one_le_inner {x y z : V} (hx : ‖x‖ = 1) (hy : ‖y‖
     2 * κ ^ 2 - 1 ≤ ⟪y, z⟫ := by
   have hκ1 : κ ≤ 1 := hyx.trans ((real_inner_le_norm y x).trans_eq (by rw [hy, hx, one_mul]))
   have hyx' : angle y x ≤ arccos κ :=
-    angle_eq_arccos_inner_of_norm_eq_one hy hx ▸ arccos_le_arccos hyx
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hy hx ▸
+      arccos_le_arccos hyx
   have hxz' : angle x z ≤ arccos κ := by
-    rw [angle_comm, angle_eq_arccos_inner_of_norm_eq_one hz hx]
+    rw [angle_comm,
+      Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz hx]
     exact arccos_le_arccos hzx
   have hπ : 2 * arccos κ ≤ π := by linarith [arccos_le_pi_div_two.2 hκ]
   rw [inner_eq_cos_angle_of_norm_eq_one hy hz]
@@ -163,10 +164,10 @@ theorem card_mul_sq_sub_le_of_le_abs_inner {x : V} (hx : ‖x‖ ≤ 1) {s : Fin
       _ = |⟪y i, y j⟫| := by rw [abs_mul, abs_mul, hσabs, hσabs, one_mul, one_mul]
       _ ≤ γ := hyy i hi j hj hij
 
-/-- **Angles in a cap.** If `n` unit vectors have inner products at least `κ ≥ √2 / 2` with a
+/-- **Angles in a cap.** If `n ≥ 2` unit vectors have inner products at least `κ ≥ √2 / 2` with a
 unit vector, the angles between them over the `n (n - 1)` ordered pairs of distinct indices sum
 to at most `n (n - 1) arccos ((n κ ^ 2 - 1) / (n - 1))`. -/
-theorem sum_offDiag_angle_le {x : V} (hx : ‖x‖ = 1) {s : Finset ι} {y : ι → V}
+theorem sum_offDiag_angle_le {x : V} (hx : ‖x‖ = 1) {s : Finset ι} (hs : 2 ≤ #s) {y : ι → V}
     (hy : ∀ i ∈ s, ‖y i‖ = 1) {κ : ℝ} (hκ : √2 / 2 ≤ κ) (hyx : ∀ i ∈ s, κ ≤ ⟪y i, x⟫) :
     ∑ p ∈ s.offDiag, angle (y p.1) (y p.2) ≤
       #s * (#s - 1) * arccos ((#s * κ ^ 2 - 1) / (#s - 1)) := by
@@ -179,15 +180,9 @@ theorem sum_offDiag_angle_le {x : V} (hx : ‖x‖ = 1) {s : Finset ι} {y : ι 
     fun p hp => by
       obtain ⟨h1, h2, -⟩ := mem_offDiag.1 hp
       exact ⟨hy _ h1, hy _ h2, hyx _ h1, hyx _ h2⟩
-  rw [sum_congr rfl fun p hp => angle_eq_arccos_inner_of_norm_eq_one (hoff p hp).1
-    (hoff p hp).2.1]
-  rcases lt_or_ge #s 2 with hs | hs
-  · -- At most one vector: there are no pairs.
-    have h0 : s.offDiag = ∅ := by
-      rw [← card_eq_zero, offDiag_card]
-      interval_cases #s <;> rfl
-    rw [h0, sum_empty]
-    interval_cases #s <;> simp
+  rw [sum_congr rfl fun p hp =>
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hoff p hp).1
+      (hoff p hp).2.1]
   have hs1 : (0 : ℝ) < #s - 1 := by cast_linarith [hs]
   have hcard : (#s.offDiag : ℝ) = #s * (#s - 1) := by
     rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]

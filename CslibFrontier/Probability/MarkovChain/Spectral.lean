@@ -11,7 +11,10 @@ public import CslibFrontier.Probability.ChiSquare
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Algebra.Module.LinearMap.End
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.InnerProductSpace.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Exp
@@ -154,11 +157,8 @@ noncomputable def lazy (P : MarkovChain S) : MarkovChain S where
 
 /-- Pointwise transition probabilities of `P.lazy` without `DecidableEq`. -/
 theorem lazy_apply_eq (P : MarkovChain S) (x y : S) :
-    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y := by
-  change ((PMF.uniformOfFintype Bool).bind fun b => if b then P x else PMF.pure x) y = _
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte,
-    Bool.false_eq_true]
+    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y :=
+  PMF.uniformOfFintype_bool_bind_apply (fun b => if b then P x else PMF.pure x) y
 
 /-- Transition probabilities of `P.lazy`: `(1 / 2) P(x, y) + (1 / 2) 1_{y = x}`. -/
 theorem lazy_apply [DecidableEq S] (P : MarkovChain S) (x y : S) :
@@ -231,8 +231,7 @@ noncomputable def stepOp : MarkovChain S →* Module.End ℝ (S → ℝ) where
     { toFun f x := ∑ y, (P x y).toReal * f y
       map_add' f g := funext fun x => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' c f := funext fun x => by
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        exact sum_congr rfl fun y _ => by ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   map_one' := LinearMap.ext fun f => funext fun x => sum_pure_toReal_mul (mem_univ x) f
   map_mul' P Q := LinearMap.ext fun f => funext fun x => sum_bind_mul (P x) Q f
 
@@ -262,12 +261,8 @@ theorem stepOp_lazy_apply (P : MarkovChain S) (f : S → ℝ) (x : S) :
   have h1 : (1 : MarkovChain S).stepOp f x = f x := by simp
   rw [← h1, stepOp_apply, stepOp_apply, stepOp_apply, ← sum_add_distrib, sum_div]
   refine sum_congr rfl fun y _ => ?_
-  have hne1 : (2 : ℝ≥0∞)⁻¹ * P x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((P x).apply_ne_top y)
-  have hne2 : (2 : ℝ≥0∞)⁻¹ * PMF.pure x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((PMF.pure x).apply_ne_top y)
-  rw [lazy_apply_eq, ENNReal.toReal_add hne1 hne2, ENNReal.toReal_mul, ENNReal.toReal_mul,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_apply]
+  rw [lazy_apply_eq, one_apply]
+  ennreal_to_real
   ring
 
 /-- `ℓ^∞` contraction of `P.stepOp` ([LevinPeres2017], Exercise 12.1(a), p. 177). -/
@@ -408,6 +403,11 @@ theorem IsReversible.sum_mul_stepOp_comm {P : MarkovChain S} {π : PMF S}
 noncomputable def dirichletForm (P : MarkovChain S) (π : PMF S) (f : S → ℝ) : ℝ :=
   (1 / 2) * ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (f x - f y) ^ 2
 
+theorem dirichletForm_eq_sum (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
+    P.dirichletForm π f =
+      (1 / 2) * ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (f x - f y) ^ 2 := by
+  rfl
+
 theorem dirichletForm_nonneg (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
     0 ≤ P.dirichletForm π f :=
   mul_nonneg (by positivity) <| sum_nonneg fun _ _ => sum_nonneg fun _ _ =>
@@ -431,16 +431,14 @@ theorem dirichletForm_sub_const (P : MarkovChain S) (π : PMF S) (f : S → ℝ)
 /-- Passing to the lazy chain halves the Dirichlet form. -/
 theorem dirichletForm_lazy (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
     P.lazy.dirichletForm π f = P.dirichletForm π f / 2 := by
-  unfold dirichletForm
-  have hterm (x y : S) :
-      (π x).toReal * (P.lazy x y).toReal * (f x - f y) ^ 2 =
-        ((π x).toReal * (P x y).toReal * (f x - f y) ^ 2) / 2 := by
-    rcases eq_or_ne x y with rfl | hxy
-    · simp
-    · rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-      ring
-  simp_rw [hterm, ← sum_div]
-  ring
+  simp only [dirichletForm, mul_div_assoc, sum_div]
+  congr 1
+  refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
+  rcases eq_or_ne x y with rfl | hxy
+  · simp
+  · rw [lazy_apply_of_ne P hxy]
+    ennreal_to_real
+    ring
 
 /-- **Dirichlet form identity for reversible Markov chains** ([LevinPeres2017], Lemma 13.6,
 pp. 181–182): `𝓔(f) = ⟨f, f⟩_π - ⟨f, P f⟩_π`. -/
@@ -448,10 +446,6 @@ theorem IsReversible.dirichletForm_eq_sub {P : MarkovChain S} {π : PMF S}
     (hrev : P.IsReversible π) (f : S → ℝ) :
     P.dirichletForm π f =
       (∑ x, (π x).toReal * f x ^ 2) - ∑ x, (π x).toReal * f x * P.stepOp f x := by
-  have hexp (x y : S) : (π x).toReal * (P x y).toReal * (f x - f y) ^ 2 =
-      (π x).toReal * (P x y).toReal * f x ^ 2 -
-        2 * ((π x).toReal * f x * ((P x y).toReal * f y)) +
-        (π x).toReal * (P x y).toReal * f y ^ 2 := by ring
   have h1 : ∑ x, ∑ y, (π x).toReal * (P x y).toReal * f x ^ 2 =
       ∑ x, (π x).toReal * f x ^ 2 := by
     refine sum_congr rfl fun x _ => ?_
@@ -461,13 +455,12 @@ theorem IsReversible.dirichletForm_eq_sub {P : MarkovChain S} {π : PMF S}
     rw [sum_comm]
     refine sum_congr rfl fun y _ => ?_
     simp_rw [hrev.toReal_mul_eq _ y, mul_assoc, ← mul_sum, ← sum_mul, sum_toReal, one_mul]
-  have hcross : ∑ x, ∑ y, 2 * ((π x).toReal * f x * ((P x y).toReal * f y)) =
-      2 * ∑ x, (π x).toReal * f x * P.stepOp f x := by
-    rw [mul_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← mul_sum, stepOp_apply, ← mul_sum]
-  unfold dirichletForm
-  simp_rw [hexp, sum_add_distrib, sum_sub_distrib, h1, h2, hcross]
+  have h : P.dirichletForm π f =
+      (1 / 2) * (∑ x, ∑ y, (π x).toReal * (P x y).toReal * f x ^ 2 +
+        ∑ x, ∑ y, (π x).toReal * (P x y).toReal * f y ^ 2) -
+        ∑ x, (π x).toReal * f x * P.stepOp f x := by
+    sum_ring [dirichletForm, stepOp_apply]
+  rw [h, h1, h2]
   ring
 
 theorem IsReversible.dirichletForm_le_two_mul {P : MarkovChain S} {π : PMF S}
@@ -479,23 +472,32 @@ theorem IsReversible.dirichletForm_le_two_mul {P : MarkovChain S} {π : PMF S}
 
 /-! ### Spectral contraction `λ_*`, absolute spectral gap `γ_*`, and spectral gap `γ` -/
 
-private theorem nonempty_meanZeroPos [Nontrivial S] {π : PMF S} (hπ : ∀ x, π x ≠ 0) :
+private theorem nonempty_meanZeroPos_of_support_nontrivial {π : PMF S}
+    (hπ : π.support.Nontrivial) :
     Nonempty {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
   classical
-  obtain ⟨a, b, hab⟩ := exists_pair_ne S
-  have ha : 0 < (π a).toReal := ENNReal.toReal_pos (hπ a) (π.apply_ne_top a)
-  have hb : 0 < (π b).toReal := ENNReal.toReal_pos (hπ b) (π.apply_ne_top b)
+  obtain ⟨a, ha, b, hb, hab⟩ := hπ
+  have ha_pos : 0 < (π a).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff π a).1 ha) (π.apply_ne_top a)
+  have hb_pos : 0 < (π b).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff π b).1 hb) (π.apply_ne_top b)
   let f : S → ℝ := fun x =>
     (if x = a then (π a).toReal⁻¹ else 0) - if x = b then (π b).toReal⁻¹ else 0
   refine ⟨⟨f, ?_, ?_⟩⟩
   · have hsum_a : ∑ x, (π x).toReal * (if x = a then (π a).toReal⁻¹ else 0) = 1 := by
-      simp [mul_ite, ha.ne']
+      simp [mul_ite, ha_pos.ne']
     have hsum_b : ∑ x, (π x).toReal * (if x = b then (π b).toReal⁻¹ else 0) = 1 := by
-      simp [mul_ite, hb.ne']
+      simp [mul_ite, hb_pos.ne']
     simp_rw [f, mul_sub, sum_sub_distrib, hsum_a, hsum_b, sub_self]
-  · refine sum_pos' (fun x _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
-      ⟨a, mem_univ a, mul_pos ha (sq_pos_iff.mpr ?_)⟩
-    simp [f, hab, ha.ne']
+  · refine sum_pos' (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
+      ⟨a, mem_univ a, mul_pos ha_pos (sq_pos_iff.mpr ?_)⟩
+    simp [f, hab, ha_pos.ne']
+
+private theorem nonempty_meanZeroPos [Nontrivial S] {π : PMF S} (hπ : ∀ x, π x ≠ 0) :
+    Nonempty {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
+  obtain ⟨a, b, hab⟩ := exists_pair_ne S
+  exact nonempty_meanZeroPos_of_support_nontrivial
+    ⟨a, (PMF.mem_support_iff π a).2 (hπ a), b, (PMF.mem_support_iff π b).2 (hπ b), hab⟩
 
 /-- The **`ℓ²(π)` spectral contraction** `λ_*` of `(P, π)` ([LevinPeres2017], `(12.6)` and
 `(12.8)`): the operator norm of `P.stepOp` on the `π`-mean-zero functions of positive `ℓ²(π)`
@@ -515,6 +517,29 @@ noncomputable def spectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=
   ⨅ f : {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2},
     P.dirichletForm π f.val / ∑ x, (π x).toReal * f.val x ^ 2
 
+private theorem isEmpty_meanZeroPos_of_support_subsingleton {π : PMF S}
+    (hπ : π.support.Subsingleton) :
+    IsEmpty {f : S → ℝ //
+      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
+  classical
+  refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
+  obtain ⟨x₀, hx₀⟩ := π.support_nonempty
+  have hzero : ∀ x, x ≠ x₀ → (π x).toReal = 0 := fun x hx => by
+    have hnot : x ∉ π.support := fun hmem => hx (hπ hmem hx₀)
+    have hpx : π x = 0 := not_not.1 ((PMF.mem_support_iff π x).not.1 hnot)
+    rw [hpx, ENNReal.toReal_zero]
+  rw [← add_sum_erase _ _ (mem_univ x₀),
+    sum_eq_zero fun x hx => by rw [hzero x (ne_of_mem_erase hx), zero_mul], add_zero]
+    at hmean hpos
+  rcases mul_eq_zero.mp hmean with h0 | h0
+  · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
+  · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
+
+theorem spectralGap_eq_zero_of_support_subsingleton (P : MarkovChain S) {π : PMF S}
+    (hπ : π.support.Subsingleton) : P.spectralGap π = 0 := by
+  have := isEmpty_meanZeroPos_of_support_subsingleton hπ
+  exact Real.iInf_of_isEmpty _
+
 theorem spectralContraction_nonneg (P : MarkovChain S) (π : PMF S) :
     0 ≤ P.spectralContraction π :=
   Real.iSup_nonneg fun _ => Real.sqrt_nonneg _
@@ -532,28 +557,16 @@ theorem one_sub_absSpectralGap (P : MarkovChain S) (π : PMF S) :
 theorem spectralGap_nonneg (P : MarkovChain S) (π : PMF S) : 0 ≤ P.spectralGap π :=
   Real.iInf_nonneg fun f => div_nonneg (P.dirichletForm_nonneg π f.val) f.property.2.le
 
-private theorem isEmpty_meanZeroPos_of_subsingleton [Subsingleton S] (π : PMF S) :
-    IsEmpty {f : S → ℝ //
-      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
-  refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
-  obtain ⟨x₀, _⟩ := π.support_nonempty
-  have huniv : (univ : Finset S) = {x₀} := by ext y; simp [Subsingleton.elim y x₀]
-  rw [huniv, sum_singleton] at hmean hpos
-  rcases mul_eq_zero.mp hmean with h0 | h0
-  · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
-  · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
-
 @[simp]
 theorem spectralContraction_eq_zero_of_subsingleton [Subsingleton S] (P : MarkovChain S)
     (π : PMF S) : P.spectralContraction π = 0 := by
-  have := isEmpty_meanZeroPos_of_subsingleton π
+  have := isEmpty_meanZeroPos_of_support_subsingleton (π := π) Set.subsingleton_of_subsingleton
   simp [spectralContraction]
 
 @[simp]
 theorem spectralGap_eq_zero_of_subsingleton [Subsingleton S] (P : MarkovChain S) (π : PMF S) :
-    P.spectralGap π = 0 := by
-  have := isEmpty_meanZeroPos_of_subsingleton π
-  simp [spectralGap]
+    P.spectralGap π = 0 :=
+  P.spectralGap_eq_zero_of_support_subsingleton Set.subsingleton_of_subsingleton
 
 private theorem IsStationary.bddAbove_spectralContraction {P : MarkovChain S} {π : PMF S}
     (hπ : P.IsStationary π) :
@@ -684,21 +697,16 @@ private theorem IsReversible.spectralContraction_le_of_abs_sum_mul_stepOp_le
     have hdiff : 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 =
         (∑ x, (π x).toReal * u x * P.stepOp u x) -
           ∑ x, (π x).toReal * v x * P.stepOp v x := by
-      rw [← sum_sub_distrib, show 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 =
-          2 * t * ∑ x, (π x).toReal * f x * P.stepOp (P.stepOp f) x +
-            2 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 by rw [hcomm]; ring,
-        mul_sum, mul_sum, ← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [u, v, map_add, map_sub, map_smul, Pi.add_apply, Pi.sub_apply, Pi.smul_apply,
-        smul_eq_mul]
-      ring
+      trans 2 * t * (∑ x, (π x).toReal * f x * P.stepOp (P.stepOp f) x) +
+          2 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2
+      · rw [hcomm]
+        ring
+      · sum_ring [u, v, map_add, map_sub, map_smul, Pi.add_apply, Pi.sub_apply, Pi.smul_apply,
+          smul_eq_mul]
     have hsum_sq : (∑ x, (π x).toReal * u x ^ 2) + ∑ x, (π x).toReal * v x ^ 2 =
         2 * (t ^ 2 * ∑ x, (π x).toReal * f x ^ 2 +
           ∑ x, (π x).toReal * P.stepOp f x ^ 2) := by
-      rw [← sum_add_distrib, mul_sum, ← sum_add_distrib, mul_sum]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [u, v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-      ring
+      sum_ring [u, v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
     calc 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2
         ≤ |∑ x, (π x).toReal * u x * P.stepOp u x| +
             |∑ x, (π x).toReal * v x * P.stepOp v x| := by
@@ -774,6 +782,20 @@ theorem spectralGap_mul_le_dirichletForm (P : MarkovChain S) (π : PMF S) (f : S
   · rw [← hzero, mul_zero]
     exact P.dirichletForm_nonneg π g
   · exact (le_div_iff₀ hpos).mp (ciInf_le (P.bddBelow_spectralGap π) ⟨g, hg_mean, hpos⟩)
+
+/-- Variational characterization of `c ≤ P.spectralGap π` assuming only that `π.support` has at
+least two states (zero-mass states are permitted). -/
+theorem le_spectralGap_iff_of_support_nontrivial {P : MarkovChain S} {π : PMF S}
+    (hπ : π.support.Nontrivial) {c : ℝ} :
+    c ≤ P.spectralGap π ↔
+      ∀ f : S → ℝ, ∑ x, (π x).toReal * f x = 0 → 0 < ∑ x, (π x).toReal * f x ^ 2 →
+        c ≤ P.dirichletForm π f / ∑ x, (π x).toReal * f x ^ 2 := by
+  have := nonempty_meanZeroPos_of_support_nontrivial hπ
+  refine ⟨fun hle f hf hpos => ?_, fun h => le_ciInf fun ⟨f, hf, hpos⟩ => h f hf hpos⟩
+  have hpoinc := P.spectralGap_mul_le_dirichletForm π f
+  rw [hf] at hpoinc
+  simp only [sub_zero] at hpoinc
+  exact hle.trans ((le_div_iff₀ hpos).mpr hpoinc)
 
 /-- Variational characterization of `c ≤ P.spectralGap π` ([LevinPeres2017], Lemma 13.7,
 `(13.3)`, p. 182). -/

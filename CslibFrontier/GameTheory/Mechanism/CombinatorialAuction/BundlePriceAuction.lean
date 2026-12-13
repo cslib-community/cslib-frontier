@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.BiddingLanguage
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -82,8 +82,8 @@ pp. 292–294) and Exercise 11.7 (p. 299) of [BlumrosenNisan2007]:
 1. **Price upper bound in the proof of Theorem 11.36 (p. 294):** the prose states that a bundle
    price "will clearly never exceed its value", whereas an increment of size `ε` from a strictly
    positive utility `0 < v_i(S) - p_i(S) < ε` pushes `p_i(S)` into `(v_i(S), v_i(S) + ε)`. The
-   exact invariant bound proved here is `p i S ≤ max 0 (v i S - v i ∅) + ε` (witnessed tight in
-   `CslibFrontierTests.GameTheory.BundlePriceAuction`).
+   invariant proved here is `p i S ≤ max 0 (v i S - v i ∅) + ε`, which is not claimed to be tight;
+   `CslibFrontierTests.GameTheory.BundlePriceAuction` checks a price exceeding its value.
 2. **Active-bidder eligibility in Exercise 11.7 (p. 299):** with anonymous prices `p(S)` alone,
    maximizing `∑ i, p (T_i)` without tracking which bidder bid on `T_i` can assign a high-priced
    bundle to a low-value bidder who never demanded it (even for additive valuations on one item).
@@ -92,7 +92,8 @@ pp. 292–294) and Exercise 11.7 (p. 299) of [BlumrosenNisan2007]:
    preserving a single anonymous price vector observed by all bidders.
 3. **Superadditivity quantifier in Exercise 11.7 (p. 299):** as noted in `BiddingLanguage.lean`,
    all Exercise 11.7 results hold under disjoint-bundle superadditivity (`IsSuperadditive`, §11.4.1,
-   p. 280) and the weaker normalization condition `∀ i, 0 ≤ v i ∅`.
+   p. 280) and the hypothesis `∀ i, 0 ≤ v i ∅`, which for superadditive valuations is the usual
+   normalization `v i ∅ = 0`.
 
 No polynomial-time or polynomial-round complexity claims are made here: as remarked on p. 294, both
 the number of rounds and per-round winner determination can be exponential in the worst case.
@@ -180,11 +181,6 @@ theorem IsBundleDemand.isEpsBundleDemand {M : Type*} {v p : Finset M → ℝ} {S
     IsEpsBundleDemand v p ε S :=
   fun T => by linarith [hS T]
 
-/-- `0`-bundle demand coincides with exact bundle demand. -/
-theorem isEpsBundleDemand_zero_iff {M : Type*} {v p : Finset M → ℝ} {S : Finset M} :
-    IsEpsBundleDemand v p 0 S ↔ IsBundleDemand v p S := by
-  simp [IsEpsBundleDemand, IsBundleDemand]
-
 /-- A *competitive equilibrium* with personalized bundle prices `p : N → Finset M → ℝ` and
 allocation `a : Allocation N M` ([BlumrosenNisan2007], Definition 11.33, p. 293): every bidder
 receives a demand bundle under their personalized prices `p i`, and `a` maximizes seller revenue
@@ -214,20 +210,6 @@ theorem IsCompetitiveEquilibrium.isEpsCompetitiveEquilibrium {N M : Type*} [Fint
   demand i := (heq.demand i).isEpsBundleDemand hε
   revenue_max := heq.revenue_max
 
-/-- **Proposition 11.34** ([BlumrosenNisan2007], §11.7.2, p. 293): in any competitive equilibrium
-`(p, a)`, the allocation `a` maximizes social welfare over all allocations `b`. -/
-theorem IsCompetitiveEquilibrium.welfare_le {N M : Type*} [Fintype N]
-    {v p : N → Finset M → ℝ} {a : Allocation N M}
-    (heq : IsCompetitiveEquilibrium v p a) (b : Allocation N M) :
-    welfare v b ≤ welfare v a := by
-  have hdem : ∑ i : N, (v i (b.bundle i) - p i (b.bundle i)) ≤
-      ∑ i : N, (v i (a.bundle i) - p i (a.bundle i)) :=
-    Finset.sum_le_sum fun i _ => heq.demand i (b.bundle i)
-  simp only [Finset.sum_sub_distrib] at hdem
-  have hrev := heq.revenue_max b
-  unfold welfare
-  linarith
-
 /-- **Approximate First Welfare Theorem for `ε`-competitive equilibria** ([BlumrosenNisan2007],
 Theorem 11.36, p. 294): in any `ε`-competitive equilibrium `(p, a)`, the allocation `a` achieves
 social welfare within `|N| * ε` of every allocation `b`. -/
@@ -243,6 +225,14 @@ theorem IsEpsCompetitiveEquilibrium.welfare_le {N M : Type*} [Fintype N]
   unfold welfare
   linarith
 
+/-- **Proposition 11.34** ([BlumrosenNisan2007], §11.7.2, p. 293): in any competitive equilibrium
+`(p, a)`, the allocation `a` maximizes social welfare over all allocations `b`. -/
+theorem IsCompetitiveEquilibrium.welfare_le {N M : Type*} [Fintype N]
+    {v p : N → Finset M → ℝ} {a : Allocation N M}
+    (heq : IsCompetitiveEquilibrium v p a) (b : Allocation N M) :
+    welfare v b ≤ welfare v a := by
+  simpa using (heq.isEpsCompetitiveEquilibrium le_rfl).welfare_le b
+
 /-- **Second Welfare Theorem for personalized bundle prices** ([BlumrosenNisan2007], §11.7.2,
 p. 293): any welfare-maximizing allocation `a` together with personalized prices `p i S = v i S`
 forms a competitive equilibrium. -/
@@ -257,19 +247,12 @@ private def emptyAlloc (N M : Type*) : Allocation N M where
   bundle _ := ∅
   disjoint _ _ _ := disjoint_empty_left _
 
-private theorem finite_allocation (N M : Type*) [Finite N] [Finite M] :
-    Finite (Allocation N M) := by
-  have := Fintype.ofFinite N
-  have := Fintype.ofFinite M
-  exact Finite.of_injective Allocation.bundle fun _ _ h => Allocation.ext h
-
 /-- **Universal existence of personalized competitive equilibria** ([BlumrosenNisan2007], §11.7.2,
 p. 293): for any finite bidder and item sets and arbitrary real valuations `v`, there exist
 personalized bundle prices `p` and an allocation `a` forming a competitive equilibrium. -/
 theorem exists_isCompetitiveEquilibrium {N M : Type*} [Fintype N] [Finite M]
     (v : N → Finset M → ℝ) :
     ∃ (p : N → Finset M → ℝ) (a : Allocation N M), IsCompetitiveEquilibrium v p a := by
-  have : Finite (Allocation N M) := finite_allocation N M
   have : Nonempty (Allocation N M) := ⟨emptyAlloc N M⟩
   obtain ⟨a, ha⟩ := Finite.exists_max (welfare v)
   exact ⟨v, a, isCompetitiveEquilibrium_self_of_welfare_le ha⟩
@@ -417,20 +400,19 @@ theorem IBundleInvariant.update {N M : Type*} [Fintype N] [Fintype M] [Decidable
     have hrest := sum_le_sum fun i (_ : i ∈ univ.erase i₀) => houter i
     linarith
 
+open Classical in
 /-- Zeroing out bundles with nonpositive price in an allocation yields a feasible allocation with
 the same revenue when prices are nonnegative and vanish on `∅`. -/
 private noncomputable def stripZeroPrice {N M : Type*} (p : N → Finset M → ℝ) (a : Allocation N M) :
-    Allocation N M := by
-  classical
-  exact
-    { bundle := fun i => if 0 < p i (a.bundle i) then a.bundle i else ∅
-      disjoint := fun i₁ i₂ hne => by
-        dsimp only [Function.onFun]
-        split_ifs
-        · exact a.disjoint hne
-        · exact disjoint_empty_right _
-        · exact disjoint_empty_left _
-        · exact disjoint_empty_left _ }
+    Allocation N M where
+  bundle i := if 0 < p i (a.bundle i) then a.bundle i else ∅
+  disjoint i₁ i₂ hne := by
+    dsimp only [Function.onFun]
+    split_ifs
+    · exact a.disjoint hne
+    · exact disjoint_empty_right _
+    · exact disjoint_empty_left _
+    · exact disjoint_empty_left _
 
 /-- Existence of a revenue-maximizing allocation that leaves zero-price bundles unallocated
 ([BlumrosenNisan2007], Figure 11.4, p. 293). -/
@@ -440,7 +422,6 @@ private theorem exists_revMax_pos_alloc {N M : Type*} [Fintype N] [Finite M]
       (∀ b : Allocation N M, ∑ i, p i (b.bundle i) ≤ ∑ i, p i (a.bundle i)) ∧
       (∀ i, a.bundle i ≠ ∅ → 0 < p i (a.bundle i)) := by
   classical
-  have : Finite (Allocation N M) := finite_allocation N M
   have : Nonempty (Allocation N M) := ⟨emptyAlloc N M⟩
   obtain ⟨a₀, ha₀⟩ := Finite.exists_max fun a : Allocation N M => ∑ i, p i (a.bundle i)
   refine ⟨stripZeroPrice p a₀, fun b => (ha₀ b).trans_eq ?_, fun i hi => ?_⟩
@@ -535,8 +516,7 @@ private theorem iBundleLoop_terminates {N M : Type*} [Fintype N] [Fintype M] [De
       rw [hstep]
       obtain ⟨hp', hinc⟩ := hp.update hε (fun i _ => hD_dem i) hact
       refine ih _ hp' ?_
-      push_cast at hlt
-      linarith
+      cast_linarith
     · have hstep : iBundleLoop v ε (fuel + 1) p = ⟨p, a⟩ := by
         simp only [iBundleLoop, a, D, hact, ↓reduceIte]
       rw [hstep]
@@ -574,34 +554,6 @@ theorem iBundle_welfare_le {N M : Type*} [Fintype N] [Fintype M] [DecidableEq M]
     (v : N → Finset M → ℝ) {ε : ℝ} (hε : 0 < ε) (b : Allocation N M) :
     welfare v b - (Fintype.card N : ℝ) * ε ≤ welfare v (iBundle v ε).alloc :=
   (iBundle_isEpsCompetitiveEquilibrium v hε).1.welfare_le b
-
-/-- If every bidder already demands `∅` at all-zero prices (`∀ i S, v i S ≤ v i ∅`), `iBundle v ε`
-terminates immediately at zero prices and the empty allocation. -/
-theorem iBundle_eq_empty_of_demand_empty {N M : Type*} [Fintype N] [Fintype M] [DecidableEq M]
-    {v : N → Finset M → ℝ} (h0 : ∀ i, IsBundleDemand (v i) (fun _ => 0) ∅) (ε : ℝ) :
-    (iBundle v ε).price = (fun _ _ => 0) ∧ ∀ i : N, (iBundle v ε).alloc.bundle i = ∅ := by
-  classical
-  have hfuel : iBundleFuel v ε = Nat.floor (iBundleBoundSum v ε / ε) + 1 := rfl
-  have hD : ∀ i, iBundleChooseDemand v (fun _ _ => 0) i = ∅ := fun i => by
-    simp [iBundleChooseDemand, h0 i]
-  have hno : ¬ ∃ i : N, (iBundleChooseAlloc (N := N) (M := M) (fun _ _ => 0)).bundle i = ∅ ∧
-      iBundleChooseDemand v (fun _ _ => 0) i ≠ ∅ := by
-    rintro ⟨i, -, hne⟩
-    exact hne (hD i)
-  have halloc : ∀ i : N, (iBundleChooseAlloc (N := N) (M := M) (fun _ _ => 0)).bundle i = ∅ := by
-    intro i
-    have hex := exists_revMax_pos_alloc (N := N) (M := M) (p := fun _ _ => 0)
-      (fun _ _ => le_rfl) (fun _ => rfl)
-    have hspec := hex.choose_spec.2
-    simp only [iBundleChooseAlloc, hex, ↓reduceDIte]
-    by_contra hne
-    exact lt_irrefl (0 : ℝ) (hspec i hne)
-  have hloop : iBundle v ε = ⟨fun _ _ => 0, iBundleChooseAlloc (fun _ _ => 0)⟩ := by
-    unfold iBundle
-    rw [hfuel]
-    simp only [iBundleLoop, hno, ↓reduceIte]
-  rw [hloop]
-  exact ⟨rfl, halloc⟩
 
 /-! ### Anonymous bundle prices and superadditive valuations (Exercise 11.7, p. 299) -/
 
@@ -664,25 +616,6 @@ theorem val_le_of_isSuperadditive_of_welfare_max {N M : Type*} [Fintype N] [Deci
     have hsup_j := hsup j (a.disjoint hij)
     linarith [hv0 i]
 
-private theorem sum_le_of_isSuperadditive_nonneg_empty {M ι : Type*} [DecidableEq M]
-    {v : Finset M → ℝ} (hv0 : 0 ≤ v ∅) (hsup : IsSuperadditive v)
-    (W : Finset ι) {f : ι → Finset M} (hdisj : (W : Set ι).PairwiseDisjoint f) :
-    ∑ i ∈ W, v (f i) ≤ v (W.biUnion f) := by
-  classical
-  induction W using Finset.induction with
-  | empty => simpa using hv0
-  | insert i W hiW ih =>
-    have hW_disj : (W : Set ι).PairwiseDisjoint f :=
-      hdisj.subset (Finset.coe_subset.2 (subset_insert i W))
-    have hi_disj : Disjoint (f i) (W.biUnion f) := by
-      rw [Finset.disjoint_left]
-      intro x hxi hxW
-      obtain ⟨j, hjW, hxj⟩ := mem_biUnion.1 hxW
-      exact Finset.disjoint_left.1
-        (hdisj (mem_insert_self i W) (mem_insert_of_mem hjW) (fun h => hiW (h ▸ hjW))) hxi hxj
-    rw [sum_insert hiW, biUnion_insert]
-    exact (add_le_add le_rfl (ih hW_disj)).trans (hsup hi_disj)
-
 /-- **Exact anonymous competitive equilibrium for superadditive valuations** ([BlumrosenNisan2007],
 Exercise 11.7, p. 299): if every valuation is superadditive and satisfies `0 ≤ v k ∅`, then any
 welfare-maximizing allocation `a` is supported by anonymous bundle prices `p : Finset M → ℝ`
@@ -729,7 +662,7 @@ theorem exists_anon_isCompetitiveEquilibrium_of_isSuperadditive {N M : Type*} [F
                 refine sum_congr rfl fun k _ => sum_congr rfl fun i hi => ?_
                 rw [(mem_filter.1 hi).2]
           _ ≤ ∑ k : N, v k (z.bundle k) :=
-                sum_le_sum fun k _ => sum_le_of_isSuperadditive_nonneg_empty (hv0 k) (hsup k) _
+                sum_le_sum fun k _ => (hsup k).sum_le_biUnion (hv0 k) _
                   fun i₁ _ i₂ _ hne => b.disjoint hne
           _ = welfare v z := rfl
       have hsum_a : welfare v a ≤ ∑ i : N, p (a.bundle i) :=
@@ -883,7 +816,6 @@ private theorem exists_revMax_eligible_alloc {N M : Type*} [Fintype N] [Finite M
       ∀ b : Allocation N M, IsEligibleAlloc st.bidders b →
         ∑ i, st.price (b.bundle i) ≤ ∑ i, st.price (a.bundle i) := by
   classical
-  have : Finite (Allocation N M) := finite_allocation N M
   let : Fintype (Allocation N M) := Fintype.ofFinite (Allocation N M)
   let cands : Finset (Allocation N M) := univ.filter (IsEligibleAlloc st.bidders)
   have hne : cands.Nonempty :=
@@ -972,8 +904,7 @@ private theorem anonIBundleLoop_terminates {N M : Type*} [Fintype N] [Fintype M]
       rw [hstep]
       obtain ⟨hst', hinc⟩ := hst.update hε (fun i _ => hD_dem i) hact
       refine ih _ hst' ?_
-      push_cast at hlt
-      linarith
+      cast_linarith
     · have hstep : anonIBundleLoop v ε (fuel + 1) st = ⟨st.price, st.bidders, a⟩ := by
         simp only [anonIBundleLoop, a, D, hact, ↓reduceIte]
       dsimp only
@@ -1171,24 +1102,14 @@ private theorem sum_price_le_eligible_rev_add {N M : Type*} [Fintype N] [Decidab
           have hih := ih ℬ'.card hℬ'_lt ℬ' rfl hℬ'_disj hℬ'_pos
           have hsum' : ∑ R ∈ ℬ', st.price R = st.price (S₁ ∪ S₂) + ∑ R ∈ ℬ₀, st.price R :=
             sum_insert hu_notMem
-          have hcast : ((ℬ'.card - 1 : ℕ) : ℝ) + 1 = ((ℬ.card - 1 : ℕ) : ℝ) := by
-            have : (ℬ'.card - 1) + 1 = ℬ.card - 1 := by omega
-            exact_mod_cast this
-          have herr_eq :
-              2 * ((ℬ'.card - 1 : ℕ) : ℝ) * ε + 2 * ε = 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε := by
-            rw [← hcast]
-            ring
-          linarith
+          have hcard : (ℬ'.card - 1) + 1 = ℬ.card - 1 := by omega
+          cast_nlinarith
         · -- Subcase: `p(S₁ ∪ S₂) = 0`; drop both `S₁` and `S₂` (`card` drops by `2`).
           have hpu0 : st.price (S₁ ∪ S₂) = 0 := le_antisymm (not_lt.1 hpu) (hst.price_nonneg _)
           have hℬ₀_lt : ℬ₀.card < n := by omega
           have hih := ih ℬ₀.card hℬ₀_lt ℬ₀ rfl hℬ₀_disj hℬ₀_pos
-          have hcast : ((ℬ₀.card - 1 : ℕ) : ℝ) + 1 ≤ ((ℬ.card - 1 : ℕ) : ℝ) := by
-            have : (ℬ₀.card - 1) + 1 ≤ ℬ.card - 1 := by omega
-            exact_mod_cast this
-          have herr : 2 * (((ℬ₀.card - 1 : ℕ) : ℝ) + 1) * ε ≤ 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε :=
-            mul_le_mul_of_nonneg_right (by linarith) hε
-          linarith
+          have hcard : (ℬ₀.card - 1) + 1 ≤ ℬ.card - 1 := by omega
+          cast_nlinarith
 
 /-- **Exercise 11.7 (`ε`-welfare bound)** ([BlumrosenNisan2007], p. 299): for superadditive
 valuations (`∀ i, IsSuperadditive (v i)`) with `∀ i, 0 ≤ v i ∅` and bid increment `0 < ε`, the
@@ -1241,13 +1162,8 @@ theorem anonIBundle_welfare_le_of_isSuperadditive {N M : Type*} [Fintype N] [Fin
       ∑ i : N, (v i (out.alloc.bundle i) - out.price (out.alloc.bundle i)) :=
     sum_le_sum fun i _ => hdem i (b.bundle i)
   simp only [sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul] at hsum_dem
-  have hcard_le : ((ℬ.card - 1 : ℕ) : ℝ) ≤ ((Fintype.card N - 1 : ℕ) : ℝ) := by
-    exact_mod_cast Nat.sub_le_sub_right hℬ_card 1
-  have herr_le : 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε ≤ 2 * ((Fintype.card N - 1 : ℕ) : ℝ) * ε :=
-    mul_le_mul_of_nonneg_right (by linarith) hε.le
   unfold welfare
-  push_cast
-  linarith
+  cast_nlinarith [Nat.sub_le_sub_right hℬ_card 1]
 
 /-- **Exercise 11.7 (exact social efficiency for sufficiently fine increment `ε`)**
 ([BlumrosenNisan2007], p. 299): for superadditive valuations (`∀ i, IsSuperadditive (v i)`) with
@@ -1260,7 +1176,6 @@ theorem exists_eps_anonIBundle_optimal_of_isSuperadditive {N M : Type*} [Fintype
     ∃ ε₀ : ℝ, 0 < ε₀ ∧ ∀ ε : ℝ, 0 < ε → ε < ε₀ →
       ∀ b : Allocation N M, welfare v b ≤ welfare v (anonIBundle v ε).alloc := by
   classical
-  have : Finite (Allocation N M) := finite_allocation N M
   let : Fintype (Allocation N M) := Fintype.ofFinite (Allocation N M)
   have : Nonempty (Allocation N M) := ⟨emptyAlloc N M⟩
   obtain ⟨aOpt, haOpt⟩ := Finite.exists_max (welfare v)

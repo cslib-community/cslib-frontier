@@ -54,8 +54,8 @@ for positive literals and one gate for each other node), preserving evaluation
 `Circuit.IsDeterministicDecomposable` allows internal NOT gates (so negating any d-D costs one
 gate), whereas `NNF` pushes negations to leaves, a gap witnessed per-graph for balanced-cut cubic
 `3`-edge-coloured expanders in `CslibFrontier/Computability/Circuit/NNF/Negation/Separation.lean`
-(`CubicEdgeColoring.ddnnf_negation_separation`, conditional exponential family step
-`NNF.exponential_separation_of_expanders`, open unconditionally under #4668).
+(`CubicEdgeColoring.ddnnf_negation_separation`, unconditional exponential separation
+`NNF.exponential_separation`).
 
 ## Main definitions
 
@@ -108,17 +108,11 @@ is an OR, no input makes two distinct arguments of it true. -/
       (line.op = .or → ∀ x : Fin n → Bool, Pairwise fun a b =>
         ¬(p.trace Boolean.interpretation x (line.wires a) = true ∧
           p.trace Boolean.interpretation x (line.wires b) = true)) := by
-  unfold IsDeterministic
-  rw [Fin.forall_fin_succ']
-  refine and_congr (forall_congr' fun k => ?_) ?_
-  · generalize hk : (p.gate line).lines k.castSucc = l
-    rw [lines_gate_castSucc] at hk
-    subst hk
-    simp [Line.mapWires]
-  · generalize hk : (p.gate line).lines (Fin.last g) = l
-    rw [lines_gate_last] at hk
-    subst hk
-    simp [Line.mapWires]
+  refine (forall_lines_gate_iff p line fun l => l.op = .or → ∀ x : Fin n → Bool,
+    Pairwise fun a b =>
+      ¬((p.gate line).trace Boolean.interpretation x (l.wires a) = true ∧
+        (p.gate line).trace Boolean.interpretation x (l.wires b) = true)).trans ?_
+  simp [IsDeterministic, Line.mapWires]
 
 /-- A *deterministic decomposable circuit* (d-D): a De Morgan circuit whose ANDs are decomposable
 and whose ORs are deterministic, with NOT gates anywhere

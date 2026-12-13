@@ -40,10 +40,11 @@ example : ternary ∈ RotationCSPSAT (fun _ => 3) (fun _ _ => true) :=
 
 -- NP membership supplies an actual accepted polynomial-length witness for this raw record.
 example : ∃ (p : Polynomial ℕ) (V : RotationInstance Unit × List Bool → Bool),
-    ComputableInPolyTime V (encPair (encRotationInstance encUnit) encBits) encBool ∧
+    ComputableInPolyTime V (encProd (encRotationInstance encUnit) encBits) encBool ∧
       ∃ w : List Bool, w.length = p.eval (encRotationInstance encUnit ternary).length ∧
         V (ternary, w) = true := by
-  obtain ⟨p, V, hV, hcorrect⟩ := RotationCSPSAT.mem_NP encUnit (fun _ => 3) (fun _ _ => true)
+  obtain ⟨p, V, hV, hcorrect⟩ :=
+    mem_NP.1 (RotationCSPSAT.mem_NP encUnit (fun _ => 3) (fun _ _ => true))
   exact ⟨p, V, hV, (hcorrect ternary).mp
     ⟨by decide, by decide, fun _ => false, by decide⟩⟩
 

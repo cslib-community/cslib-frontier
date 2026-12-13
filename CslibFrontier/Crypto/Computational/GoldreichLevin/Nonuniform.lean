@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
@@ -152,17 +153,14 @@ theorem exists_card_candidate_eq {X : Type*} [Fintype X] (pred : X → BitString
     ∃ (masks : Fin k → BitString n) (guess : BitString k),
       #good ≤ 2 ^ (k + 1) * #{x | candidate (pred x) masks guess = target x} := by
   classical
-  by_contra hcon
-  push Not at hcon
   have hsum := card_mul_le_two_mul_sum_card_candidate_eq pred target ε hε hk hsize good hgood
-  have hlt : 2 ^ (k + 1) * ∑ mg : (Fin k → BitString n) × BitString k,
-      #{x | candidate (pred x) mg.1 mg.2 = target x} <
-        (Fintype.card (Fin k → BitString n) * 2 ^ k) * #good := by
-    simpa only [mul_sum, sum_const, card_univ, Fintype.card_prod, BitString.card, smul_eq_mul]
-      using sum_lt_sum_of_nonempty (univ_nonempty (α := (Fin k → BitString n) × BitString k))
-        fun mg _ => hcon mg.1 mg.2
-  rw [pow_succ, mul_assoc] at hlt
-  exact hlt.not_ge (le_of_eq_of_le (by ring) (Nat.mul_le_mul_left (2 ^ k) hsum))
+  obtain ⟨⟨masks, guess⟩, -, h⟩ := exists_le_of_card_mul_le_sum
+    (s := (univ : Finset ((Fin k → BitString n) × BitString k))) univ_nonempty (c := #good)
+    (f := fun mg => 2 ^ (k + 1) * #{x | candidate (pred x) mg.1 mg.2 = target x}) <| by
+      rw [card_univ, Nat.cast_id, Fintype.card_prod, BitString.card, ← mul_sum, pow_succ,
+        mul_assoc (2 ^ k)]
+      exact le_of_eq_of_le (by ring) (Nat.mul_le_mul_left (2 ^ k) hsum)
+  exact ⟨masks, guess, h⟩
 
 /-- **Nonuniform Goldreich–Levin decoding, density form.** Under the hypotheses of
 `exists_card_candidate_eq`, the corrected-majority candidate equals the target for at least

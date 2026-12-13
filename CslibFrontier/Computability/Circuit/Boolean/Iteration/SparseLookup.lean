@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
 import CslibFrontier.Computability.Circuit.Boolean.Minterms
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Sparse hardwired lookup
@@ -27,9 +28,8 @@ whose words differ only in their first bit.
   the number of possible half-words.
 * `Cslib.Circuits.Boolean.Iteration.exists_lookupOr` gives the total operation for a table
   with repeated or missing keys.
-* `Cslib.Circuits.Boolean.Iteration.synthesis_flaggedWords` and
-  `Cslib.Circuits.Boolean.Iteration.synthesis_allMinterms` convert between binary words and
-  families of flags with linear cost in the number of possible words.
+* `Cslib.Circuits.Boolean.Iteration.synthesis_flaggedWords` converts a family of word flags
+  to bitwise outputs with linear cost in the number of possible words.
 * `Cslib.Circuits.Boolean.Iteration.synthesis_payloadBlock` returns the bitwise OR of the
   payloads of flagged table rows.
 
@@ -99,30 +99,16 @@ theorem synthesis_payloadBlock {k : ℕ} (s : Set (BooleanFunction a))
   exact ⟨fun ⟨_, ⟨j, rfl, hj⟩, hbit⟩ => ⟨j, hj, hbit⟩,
     fun ⟨j, hj, hbit⟩ => ⟨value j, ⟨j, rfl, hj⟩, hbit⟩⟩
 
-/-- Compute all equality indicators for an available word by sharing its prefix minterms. -/
-theorem synthesis_allMinterms {k : ℕ} (s : Set (BooleanFunction a))
-    (bits : BitString a → BitString k) (hb : wires bits ⊆ s) :
-    Synthesis interpretation s
-      (Set.range fun w : BitString k => fun x => decide (bits x = w))
-      (4 * 2 ^ k) := by
-  refine (Synthesis.circuit (I := interpretation) (s := s) (mintermCircuit k)
-    (fun i x => bits x i) fun i => hb ⟨i, rfl⟩).mono .rfl ?_ ?_
-  · rintro _ ⟨w, rfl⟩
-    exact ⟨BitString.equivFin k w, funext fun _ => by simp⟩
-  · have := size_mintermCircuit_add_three_le k
-    lia
-
 /-- Testing a whole key reuses the minterm for each half-word. -/
 private theorem synthesize_matches {l r : ℕ} (keys : Fin M → BitString (l + r)) :
     Synthesis interpretation (inputs (l + r))
       (Set.range fun j x => decide (keys j = x))
-      (4 * 2 ^ l + 4 * 2 ^ r + M) := by
+      ((4 * 2 ^ l - 3) + (4 * 2 ^ r - 3) + M) := by
   let left (w : BitString l) : BooleanFunction (l + r) := fun x => decide (x ∘ Fin.castAdd r = w)
   let right (w : BitString r) : BooleanFunction (l + r) := fun x => decide (x ∘ Fin.natAdd l = w)
   let halves := Set.range left ∪ Set.range right
   have hblock {k : ℕ} (get : Fin k → Fin (l + r)) :=
-    synthesis_allMinterms (inputs (l + r)) (fun x => x ∘ get)
-      (by rintro _ ⟨i, rfl⟩; exact ⟨get i, rfl⟩)
+    synthesis_mintermCircuit (inputs (l + r)) (fun x => x ∘ get) fun i => ⟨get i, rfl⟩
   have hmatch (j : Fin M) : Synthesis interpretation halves {fun x => decide (keys j = x)} 1 :=
     ((Synthesis.of_mem (I := interpretation) (s := halves)
       (f := left (keys j ∘ Fin.castAdd r)) (Or.inl ⟨_, rfl⟩)).and
@@ -148,9 +134,7 @@ theorem synthesis_tableMatches (s : Set (BooleanFunction a)) (bits : BitString a
     fun i => hb ⟨i, rfl⟩).mono .rfl ?_ ?_
   · rintro _ ⟨j, rfl⟩
     exact ⟨j, funext fun x => congrFun (hd (bits x)) j⟩
-  · have := Nat.pow_le_pow_right (by decide : 0 < 2) hl
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) hr
-    lia
+  · nat_log
 
 /-- Emit a full payload word in two halves. The minterm budget is exponential only in a
 half-word, even with arbitrary flags or repeated payloads. -/
@@ -165,9 +149,7 @@ theorem synthesis_tablePayload (s : Set (BooleanFunction a)) (marked : Fin M →
     (synthesis_payloadBlock s marked hm fun j => values j ∘ Fin.natAdd l)).mono .rfl ?_ ?_
   · rintro _ ⟨i, rfl⟩
     exact Fin.addCases (fun i => Or.inl ⟨i, rfl⟩) (fun i => Or.inr ⟨i, rfl⟩) i
-  · have := Nat.pow_le_pow_right (by decide : 0 < 2) hl
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) hr
-    lia
+  · nat_log
 
 private theorem synthesis_singleLookupOr {k : ℕ} (s : Set (BooleanFunction a))
     (key : BitString a → BitString n) (hk : wires key ⊆ s) (keys : Fin M → BitString n)

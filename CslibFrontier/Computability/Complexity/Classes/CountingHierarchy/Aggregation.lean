@@ -63,7 +63,7 @@ variable {α : Type} {enc : α ↪ List Bool} {a : ℕ}
 
 /-- Count all accepted bitstrings of a polynomial-time unary width using one uniform evaluator. -/
 theorem count_bits (D : Decoder enc) {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : V ∈ CountingFunction a (encPair enc encBits) encBool)
+    (hV : V ∈ CountingFunction a (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => acceptCount V x (r x)) ∈ CountingFunction (a + 1) enc encNat := by
   obtain ⟨A, hA, hV⟩ := hV
@@ -73,7 +73,7 @@ theorem count_bits (D : Decoder enc) {V : α × List Bool → Bool} {r : α → 
 /-- Sum polynomial-bit nonnegative values over exponentially many short indices. The summand
 certificate supplies a uniform output bound on all instance/index pairs. -/
 theorem sum_bits (D : Decoder enc) {f : α × List Bool → ℕ} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => ∑ w : Fin (r x) → Bool, f (x, List.ofFn w)) ∈
       CountingFunction (a + 1) enc encNat := by
@@ -83,7 +83,7 @@ theorem sum_bits (D : Decoder enc) {f : α × List Bool → ℕ} {r : α → ℕ
 
 /-- Signed polynomial-bit summands have the same one-level summation cost. -/
 theorem sum_bits_int (D : Decoder enc) {f : α × List Bool → ℤ} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encIntBin)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encIntBin)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => ∑ w : Fin (r x) → Bool, f (x, List.ofFn w)) ∈
       CountingFunction (a + 1) enc encIntBin := by
@@ -94,7 +94,7 @@ theorem sum_bits_int (D : Decoder enc) {f : α × List Bool → ℤ} {r : α →
 open Classical in
 /-- Existential quantification over bitstrings of a polynomial-time unary width costs one level. -/
 theorem exists_bits (D : Decoder enc) {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : V ∈ CountingFunction a (encPair enc encBits) encBool)
+    (hV : V ∈ CountingFunction a (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => decide (∃ w : List Bool, w.length = r x ∧ V (x, w) = true)) ∈
       CountingFunction (a + 1) enc encBool := by
@@ -104,7 +104,7 @@ theorem exists_bits (D : Decoder enc) {V : α × List Bool → Bool} {r : α →
 open Classical in
 /-- Universal quantification counts rejecting indices and tests whether that count is zero. -/
 theorem forall_bits (D : Decoder enc) {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : V ∈ CountingFunction a (encPair enc encBits) encBool)
+    (hV : V ∈ CountingFunction a (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => decide (∀ w : Fin (r x) → Bool, V (x, List.ofFn w) = true)) ∈
       CountingFunction (a + 1) enc encBool := by
@@ -115,8 +115,8 @@ theorem forall_bits (D : Decoder enc) {V : α × List Bool → Bool} {r : α →
 /-- A same-level uniform restriction can mask summands by zero, with no extra counting level. -/
 theorem sum_bits_restrict (D : Decoder enc) {f : α × List Bool → ℕ}
     {V : α × List Bool → Bool} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
-    (hV : V ∈ CountingFunction a (encPair enc encBits) encBool)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
+    (hV : V ∈ CountingFunction a (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => ∑ w : Fin (r x) → Bool,
       if V (x, List.ofFn w) then f (x, List.ofFn w) else 0) ∈
@@ -126,8 +126,8 @@ theorem sum_bits_restrict (D : Decoder enc) {f : α × List Bool → ℕ}
 /-- A uniform same-level restriction also preserves the signed summation bound. -/
 theorem sum_bits_int_restrict (D : Decoder enc) {f : α × List Bool → ℤ}
     {V : α × List Bool → Bool} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encIntBin)
-    (hV : V ∈ CountingFunction a (encPair enc encBits) encBool)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encIntBin)
+    (hV : V ∈ CountingFunction a (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => ∑ w : Fin (r x) → Bool,
       if V (x, List.ofFn w) then f (x, List.ofFn w) else 0) ∈
@@ -137,7 +137,7 @@ theorem sum_bits_int_restrict (D : Decoder enc) {f : α × List Bool → ℤ}
 /-- Reduction of a short-index sum modulo a uniformly accessible short modulus has the same
 level. Natural remainder is total, with n % 0 = n; positive moduli have the usual residue bound. -/
 theorem sum_bits_mod (D : Decoder enc) {f : α × List Bool → ℕ} {r modulus : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
     (hr : ComputableInPolyTime r enc encUnary)
     (hm : modulus ∈ CountingFunction a enc encNat) :
     (fun x => (∑ w : Fin (r x) → Bool, f (x, List.ofFn w)) % modulus x) ∈

@@ -29,12 +29,12 @@ namespace Cslib.Circuits.Program
 open Cslib.Logic.RealArithmetic
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-private def andPrefix : List Bool := frame (encFormulaToken FormulaToken.and)
-private def orPrefix : List Bool := frame (encFormulaToken FormulaToken.or)
-private def notPrefix : List Bool := frame (encFormulaToken FormulaToken.not)
+private def andPrefix : List Bool := delimit (encFormulaToken FormulaToken.and)
+private def orPrefix : List Bool := delimit (encFormulaToken FormulaToken.or)
+private def notPrefix : List Bool := delimit (encFormulaToken FormulaToken.not)
 
 private def equalityWord (word : List Bool) : List Bool :=
-  frame (encFormulaToken (FormulaToken.eqZero word))
+  delimit (encFormulaToken (FormulaToken.eqZero word))
 
 private theorem equalityWord_polyTime : ComputableInPolyTime equalityWord encBits encBits := by
   let tail := encSum encBits (encSum encUnit (encSum encUnit encUnit))

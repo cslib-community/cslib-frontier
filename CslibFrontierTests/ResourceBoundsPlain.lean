@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
 import CslibFrontier.Computability.Complexity.Parameterized
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 import CslibFrontier.Tactic.PolyTime
@@ -205,7 +206,7 @@ example {α β γ : Type} (enc : α ↪ List Bool) {encA : α ↪ List Bool} {en
     ComputableInPolySpace (id : α → α) enc enc ∧
     ComputableInPolySpace (fun a => g (f a)) encA encC ∧
     ComputableInPolySpace (fun a => if c a then (f a, g' a) else (f a, h a))
-      encA (encPair encB encC) ∧
+      encA (encProd encB encC) ∧
     ComputableInFPTTime (id : List Bool → List Bool) encBits encBits κ := by
   fail_if_success have : ComputableInPolySpace _u encBits encBool := by fun_prop
   exact ⟨by fun_prop, by fun_prop, by fun_prop,
@@ -242,11 +243,11 @@ example (κ : List Bool → ℕ) : single ∈ PSPACE encBits ∧ single ∈ FPT 
 compose with plain preprocessing. -/
 example {α : Type} {enc : α ↪ List Bool} {f : α → Logic.PL.QBF ℕ}
     (hf : ComputableInPolyTime f enc encQBF) :
-    ComputableInO Prod.fst (encPair encBits encBits) encBits
-      (fun p => (encPair encBits encBits p).length)
-      (fun p => (encPair encBits encBits p).length) ∧
-    ComputableInSpace Prod.fst (encPair encBits encBits) encBits
-      (fun p => (encPair encBits encBits p).length) ∧
+    ComputableInO Prod.fst (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length)
+      (fun p => (encProd encBits encBits p).length) ∧
+    ComputableInSpace Prod.fst (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) ∧
     ComputableInPolySpace
       (fun word : List Bool => word.foldl (fun reversed bit => bit :: reversed) [])
       encBits encBits ∧
@@ -263,5 +264,17 @@ example {α : Type} {enc : α ↪ List Bool} {f : α → Logic.PL.QBF ℕ}
     ⟨dec, hdec, hA⟩,
     ⟨_, hcomp, fun a => hA (f a)⟩,
     ⟨g, hg, hSAT⟩⟩
+
+/-- `TQBF` frame and state encodings match the former right-nested tuple encodings. -/
+example (f : TQBF.Frame) :
+    TQBF.encFrame f =
+      encProd TQBF.encToken (encProd (encSilentOption encBool) (encList TQBF.encToken))
+        (f.token, f.first, f.rest) := rfl
+
+example (s : TQBF.State) :
+    TQBF.encState s =
+      encProd (encList TQBF.encToken)
+        (encProd (encList TQBF.encFrame) (encProd (encSilentOption encBool) encBool))
+        (s.input, s.stack, s.value, s.ok) := rfl
 
 end CslibFrontierTests.ResourceBoundsPlain

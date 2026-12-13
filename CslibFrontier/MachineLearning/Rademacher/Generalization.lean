@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import CslibFrontier.Probability.BoundedDifferences
-public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Rademacher generalization bounds
@@ -187,7 +187,9 @@ private theorem ciSup_expect_sub_swapSamples_le {m : ℕ} {F : Set (Z → ℝ)} 
       (𝔼 i, signVal (σ i) * (f : Z → ℝ) (p.2 i)) +
         𝔼 i, signVal (!σ i) * (f : Z → ℝ) (p.1 i) := by
     rw [← Finset.expect_add_distrib]
-    exact Finset.expect_congr rfl fun _ _ => by rw [signVal_not]; ring
+    exact Finset.expect_congr rfl fun _ _ => by
+      rw [signVal_not]
+      ring
   rw [expect_sub_swapSamples, hsplit]
   exact add_le_add
     (le_ciSup (bddAbove_range_expect_signVal_mul (fun (g : F) i => (g : Z → ℝ) (p.2 i))
@@ -335,8 +337,9 @@ private theorem exp_neg_two_mul_sq_le {m : ℕ} (hm : 0 < m) {a b δ : ℝ} (hab
         -2 * ((b - a) ^ 2 * (Real.log (1 / δ) / (2 * m))) / ((b - a) ^ 2 / m) = Real.log δ := by
       rw [one_div, Real.log_inv]
       field_simp
-    rw [mul_pow, Real.sq_sqrt (div_nonneg (Real.log_nonneg (by rw [le_div_iff₀ hδ]; linarith))
-      (by positivity)), hdiv, Real.exp_log hδ]
+    rw [mul_pow, Real.sq_sqrt (div_nonneg (Real.log_nonneg (by
+        rw [le_div_iff₀ hδ]
+        linarith)) (by positivity)), hdiv, Real.exp_log hδ]
   · rw [Real.sqrt_eq_zero'.2 (div_nonpos_of_nonpos_of_nonneg (Real.log_nonpos (by positivity)
       ((div_le_one hδ).2 hδ1.le)) (by positivity))]
     simpa using hδ1.le
@@ -370,6 +373,7 @@ theorem rademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ} (hm : 0 
   have hmean : ∑ S, (P S).toReal * Φ S ≤ 2 * rademacherComplexity D F m :=
     sum_pi_mul_ciSup_sub_le_two_mul_rademacherComplexity D hm hB
   have htail := (hasBoundedDifferences_ciSup_sub D hm hab.le hF).pi_ge_mean_add (fun _ => D)
+    ((sum_div_sq hm (b - a)).symm ▸ div_pos (sq_pos_of_pos (sub_pos.2 hab)) (Nat.cast_pos.2 hm))
     (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
   rw [sum_div_sq hm] at htail
   have hsub : {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <
@@ -380,8 +384,7 @@ theorem rademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ} (hm : 0 
     change (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S
     linarith
   calc _ ≤ (P.toOuterMeasure {S | (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S}).toReal :=
-        ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-          (P.toOuterMeasure.mono hsub)
+        Probability.PMF.toOuterMeasure_toReal_mono P hsub
     _ ≤ Real.exp (-2 * ε ^ 2 / ((b - a) ^ 2 / m)) := htail
     _ ≤ δ := exp_neg_two_mul_sq_le hm hab hδ
 
@@ -407,41 +410,37 @@ theorem empiricalRademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ}
     simpa only [one_div_div] using exp_neg_two_mul_sq_le hm hab (half_pos hδ)
   -- McDiarmid's lower tail for `R̂_S(F)` at confidence `δ / 2`.
   have htail := (hasBoundedDifferences_empiricalRademacherComplexity (m := m) hab.le
-    hF).pi_le_mean_sub (fun _ => D) (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
+    hF).pi_le_mean_sub (fun _ => D)
+    ((sum_div_sq hm (b - a)).symm ▸ div_pos (sq_pos_of_pos (sub_pos.2 hab)) (Nat.cast_pos.2 hm))
+    (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
   rw [sum_div_sq hm, ← rademacherComplexity_def] at htail
-  have hsub : {S : Fin m → Z | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * empiricalRademacherComplexity F S +
-      3 * ε < ∑ z, (D z).toReal * f z} ⊆
-      {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <
-        ∑ z, (D z).toReal * f z} ∪
-        {S | empiricalRademacherComplexity F S ≤ rademacherComplexity D F m - ε} := by
-    rintro S ⟨f, hf, hlt⟩
-    by_contra hS
-    simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_exists, not_and, not_lt,
-      not_le] at hS
-    linarith [hS.1 f hf, hS.2]
-  calc _ ≤ (P.toOuterMeasure _).toReal :=
-        ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-          (P.toOuterMeasure.mono hsub)
-    _ ≤ _ := ENNReal.toReal_le_add (MeasureTheory.measure_union_le _ _)
-          (Probability.PMF.toOuterMeasure_ne_top _ _) (Probability.PMF.toOuterMeasure_ne_top _ _)
-    _ ≤ δ / 2 + δ / 2 := add_le_add h1 (htail.trans hexp)
-    _ = δ := add_halves δ
+  refine (Probability.PMF.toOuterMeasure_toReal_le_add P
+    (s := {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <
+      ∑ z, (D z).toReal * f z})
+    (t := {S | empiricalRademacherComplexity F S ≤ rademacherComplexity D F m - ε})
+    ?_).trans (by linarith [h1, htail.trans hexp])
+  rintro S ⟨f, hf, hlt⟩
+  by_contra hS
+  simp only [Set.mem_ofPred_eq, not_or, not_exists, not_and, not_lt, not_le] at hS
+  linarith [hS.1 f hf, hS.2]
 
 /-- **Generalization bound for a finite class** with values in `[0, 1]`, through Massart's
-lemma: the probability that some `f ∈ F` has
+lemma: for `m > 0` draws from `D`, the probability that some `f ∈ F` has
 `E_D f > Ê_S f + 2 √(2 log |F| / m) + √(log (1 / δ) / (2 m))` is at most `δ`
-[MohriRostamizadehTalwalkar2018, Theorem 3.3 and Theorem 3.7]. This illustrates the method;
-Hoeffding's inequality with a union bound gives the sharper `√(log (|F| / δ) / (2 m))`. -/
+[MohriRostamizadehTalwalkar2018, Theorem 3.3 and Theorem 3.7]. When `F = ∅`, the existential bad
+event is empty (probability `0 ≤ δ`) independently of the numerical threshold. This illustrates the
+method; Hoeffding's inequality with a union bound gives the sharper `√(log (|F| / δ) / (2 m))`. -/
 theorem rademacher_generalization_bound_of_finset (D : PMF Z) {m : ℕ} (hm : 0 < m)
     {F : Finset (Z → ℝ)} (hF : ∀ f ∈ F, ∀ z, f z ∈ Set.Icc 0 1) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * √(2 * Real.log F.card / m) +
         √(Real.log (1 / δ) / (2 * m)) < ∑ z, (D z).toReal * f z}).toReal ≤ δ := by
+  rcases F.eq_empty_or_nonempty with rfl | hFne
+  · simp [hδ.le]
   have hR : rademacherComplexity D (F : Set (Z → ℝ)) m ≤ √(2 * Real.log F.card / m) := by
-    simpa only [one_mul] using rademacherComplexity_le_of_finset D zero_le_one
-      (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) m
-  refine le_trans (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-    ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure.mono ?_))
+    simpa only [one_mul] using rademacherComplexity_le_of_finset D hFne zero_le_one
+      (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) hm
+  refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_generalization_bound D hm zero_lt_one (F := (F : Set (Z → ℝ))) hF hδ)
   rintro S ⟨f, hf, hlt⟩
   refine ⟨f, hf, ?_⟩

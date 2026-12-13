@@ -63,13 +63,13 @@ abbrev encCircuit (m : ℕ) : (Σ n, Circuit signature n m) ↪ List Bool :=
 De Morgan images of its operations. -/
 theorem encCode_apply (code : List (Op × List ℕ) × List ℕ) :
     encCode code = Boolean.encCode (code.1.map fun g => (toDeMorgan g.1, g.2), code.2) := by
-  simp [encList, encPair, encOp, Function.comp_def, List.flatMap_map]
+  simp [encList, encOp, Function.comp_def, List.flatMap_map]
 
 /-- A monotone circuit is encoded as its De Morgan reading. -/
 theorem encCircuit_apply {m : ℕ} (c : Σ n, Circuit signature n m) :
     encCircuit m c = Boolean.encCircuit m ⟨c.1, c.2.mapOp toDeMorgan⟩ := by
   rw [Circuit.encCircuit_apply, Boolean.encCircuit_apply, Circuit.code_mapOp]
-  simp only [encPair]
+  simp only [encProd]
   exact congrArg _ (encCode_apply _)
 
 end Cslib.Circuits.Monotone

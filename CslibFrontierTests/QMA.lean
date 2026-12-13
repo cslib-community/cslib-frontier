@@ -89,7 +89,7 @@ example (q : Polynomial ℕ) : PromiseProblem.ofSet HeadOrEmpty ∈
 /-! ### Containments -/
 
 private theorem head_mem_NP : {w : List Bool | w.headD false = true} ∈ NP encBits :=
-  ⟨0, fun x => x.1.headD false, by fun_prop, fun _ => by simp⟩
+  mem_NP.2 ⟨0, fun x => x.1.headD false, by fun_prop, fun _ => by simp⟩
 
 -- `NP ⊆ QMA`, with perfect completeness and soundness `0` for promise problems.
 example : {w : List Bool | w.headD false = true} ∈ QMA encBits := NP_subset_QMA head_mem_NP

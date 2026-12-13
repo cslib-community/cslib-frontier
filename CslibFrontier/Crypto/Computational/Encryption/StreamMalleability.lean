@@ -13,8 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Malleabilit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The one-block PRF cipher is not CCA-secure
@@ -70,7 +69,7 @@ open scoped NNReal
 masked message, and that differs from the original whenever the masked message does. -/
 private theorem prfCipher_decrypt_ivStreamXorBody (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     {n : ℕ} {k msg delta ct : List Bool}
     (hk : k ∈ (ProbComp.eval ((prfCipher family hpoly hlen).keyGen n)).support)
@@ -102,21 +101,19 @@ polynomial-time. -/
 private theorem computableInPolyTime_prfCipherMaul :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => ivStreamXorBody p.1 (List.replicate p.1 true) p.2)
-      (encPair encUnary encBits) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encUnary encBits)
-  exact computableInPolyTime_ivStreamXorBody hp.fst'
-    ((ComputableInPolyTime.bitsReplicate true).comp hp.fst') hp.snd'
+      (encProd encUnary encBits) encBits :=
+  computableInPolyTime_ivStreamXorBody (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- `prfCipherCCAAdversary` is an efficient oracle adversary. -/
 theorem isOraclePPT_prfCipherCCAAdversary : IsOraclePPT encBool prfCipherCCAAdversary :=
   SymmetricCipher.isOraclePPT_maulCCAAdversary computableInPolyTime_prfCipherMaul false
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) .id')
+    (by realize_ppt)
 
 /-- For `n ≥ 1`, XORing `1ⁿ` into an honest encryption of `bit^n` under `prfCipher` gives a
 different word that decrypts to the complement `(!bit)^n`. -/
 private theorem maul_prfCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (bit : Bool) {n : ℕ} (hn : 1 ≤ n) {k ct : List Bool}
     (hk : k ∈ (ProbComp.eval ((prfCipher family hpoly hlen).keyGen n)).support)
@@ -138,7 +135,7 @@ against `prfCipher` with probability `1`, for every family and every `1 ≤ n`
 ([BonehShoup2023], Section 9.2.1). -/
 theorem eval_ccaOneTimeGame_prfCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (bit : Bool) {n : ℕ} (hn : 1 ≤ n) :
     ProbComp.eval ((prfCipher family hpoly hlen).ccaOneTimeGame prfCipherCCAAdversary bit n) =
@@ -152,7 +149,7 @@ theorem eval_ccaOneTimeGame_prfCipher (family : List Bool → List Bool → List
 (`PseudorandomFunction.indcpa_prfCipher`). -/
 theorem not_oneTimeINDCCA_prfCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     ¬ (prfCipher family hpoly hlen).OneTimeINDCCA :=
   SymmetricCipher.not_oneTimeINDCCA_of_maul _ computableInPolyTime_prfCipherMaul false 1
@@ -162,7 +159,7 @@ theorem not_oneTimeINDCCA_prfCipher (family : List Bool → List Bool → List B
 Section 9.2.1). -/
 theorem not_indcca_prfCipher (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     ¬ (prfCipher family hpoly hlen).INDCCA :=
   fun hcca => not_oneTimeINDCCA_prfCipher family hpoly hlen hcca.oneTimeINDCCA

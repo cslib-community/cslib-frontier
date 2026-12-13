@@ -319,8 +319,6 @@ example :
       curPotential (exactAdj clrsNet) r.ca ≤ curPotential (exactAdj clrsNet) s0 := by
   have hspec := discharge_spec (isAdjacency_exactAdj clrsNet) tabulateCA_eq 1
     (caInv_init clrsNet_st)
-  exact ⟨hspec.1, hspec.2.1, hspec.2.2.2.1,
-    curPotential_discharge_le (isAdjacency_exactAdj clrsNet) tabulateCA_eq 1
-      (caInv_init clrsNet_st)⟩
+  exact ⟨hspec.inv, hspec.isRun, hspec.inactive, hspec.curPotential_le⟩
 
 end CslibFrontierTests.RelabelToFront

@@ -63,7 +63,7 @@ theorem targets_nodup (gs : List GateCode) : (targets gs).Nodup :=
 /-- There are at most as many distinct target wires as gates. -/
 theorem targets_length_le (gs : List GateCode) : (targets gs).length ≤ gs.length := by
   exact (List.eraseDupsBy_sublist (r := fun a b : ℕ => decide (a = b))
-    (gs.map target)).length_le.trans_eq (List.length_map ..)
+    (l := gs.map target)).length_le.trans_eq (List.length_map ..)
 
 /-- A wire occurs in the target list exactly when some gate targets it. -/
 @[simp] theorem mem_targets_iff {gs : List GateCode} {j : ℕ} :
@@ -85,23 +85,12 @@ theorem lt_of_mem_targets {gs : List GateCode} (hgs : ∀ g ∈ gs, g.WellFormed
 
 end GateCode
 
-private theorem getD_foldl_pathStep_of_forall_ne (gs : List GateCode) (j : ℕ)
-    (s path : List Bool) (sign : Bool) (havoid : ∀ g ∈ gs, GateCode.target g ≠ j) :
-    (gs.foldl pathStep (s, path, sign)).1.getD j false = s.getD j false := by
-  induction gs generalizing s path sign with
-  | nil => rfl
-  | cons g gs ih =>
-    obtain ⟨b, t, cs⟩ := g
-    have hg : t ≠ j := havoid _ List.mem_cons_self
-    cases b <;> simp only [List.foldl_cons, pathStep] <;>
-      rw [ih _ _ _ (fun g hg => havoid g (List.mem_cons_of_mem _ hg)), List.getD_set_ne hg]
-
 /-- A path preserves every input bit that no gate targets, for arbitrary path words and codes. -/
 theorem getD_pathRun_of_not_mem_targets (gs : List GateCode) (x path : List Bool) (j : ℕ)
     (hj : j ∉ GateCode.targets gs) :
-    (pathRun gs x path).1.getD j false = x.getD j false := by
-  exact getD_foldl_pathStep_of_forall_ne gs j x path false
-    fun g hg heq => hj (GateCode.mem_targets_iff.mpr ⟨g, hg, heq⟩)
+    (pathRun gs x path).1.getD j false = x.getD j false :=
+  getD_foldl_pathStep_of_forall_ne gs
+    (fun g hg heq => hj (GateCode.mem_targets_iff.mpr ⟨g, hg, heq⟩)) x path false
 
 /-- A path contributes zero to an output that disagrees with an untargeted input bit. -/
 theorem pathTerm_eq_zero_of_not_mem_targets (gs : List GateCode) (x y path : List Bool)

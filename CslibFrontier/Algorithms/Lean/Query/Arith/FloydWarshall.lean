@@ -31,6 +31,9 @@ through queries; its control flow does not depend on the answers.
 
 * `Cslib.Query.cost_floydWarshall`: exactly `n ^ 3` additions and `n ^ 3` multiplications under
   every oracle.
+* `Cslib.Query.eval_floydWarshall_eq_simpleWalkSum`: under an oracle answering semiring additions
+  and multiplications honestly over an additively idempotent semiring `S`, Floyd–Warshall returns
+  `simpleWalkSum W` for every cycle-absorbed weight matrix `W`.
 * `Cslib.Query.isShortestDistances_floydWarshall`: under an oracle answering additions and
   multiplications honestly over `MinTropical R`, Floyd–Warshall returns the shortest-distance
   matrix of every weight matrix without negative cycles.
@@ -79,15 +82,27 @@ theorem cost_floydWarshall [One S] (oracle : {ι : Type} → ArithQuery S ι →
     List.length_finRange, smul_eq_mul]
   ring
 
-variable {R : Type} [LinearOrderedAddCommMonoidWithTop R]
-
-theorem eval_fwRound (oracle : {ι : Type} → ArithQuery (MinTropical R) ι → ι)
+theorem eval_fwRound [Add S] [Mul S] (oracle : {ι : Type} → ArithQuery S ι → ι)
     (hadd : ∀ a b, oracle (.add a b) = a + b) (hmul : ∀ a b, oracle (.mul a b) = a * b) {n : ℕ}
-    (D : Matrix (Fin n) (Fin n) (MinTropical R)) (k : Fin n) :
+    (D : Matrix (Fin n) (Fin n) S) (k : Fin n) :
     (fwRound D k).eval oracle = fwStep D k := by
   rw [fwRound, FreeM.eval_tabulateMatrix]
   ext i j
   simp only [Matrix.of_apply, FreeM.eval_bind, FreeM.eval_lift, hmul, hadd, fwStep]
+
+/-- **Algebraic correctness of Floyd–Warshall.** Under an oracle answering semiring additions and
+multiplications honestly over an additively idempotent semiring `S`, Floyd–Warshall returns
+`simpleWalkSum W` for every cycle-absorbed weight matrix `W`. -/
+theorem eval_floydWarshall_eq_simpleWalkSum [Semiring S] [IsAddIdempotent S]
+    (oracle : {ι : Type} → ArithQuery S ι → ι)
+    (hadd : ∀ a b, oracle (.add a b) = a + b) (hmul : ∀ a b, oracle (.mul a b) = a * b) {n : ℕ}
+    {W : Matrix (Fin n) (Fin n) S} (hW : CycleAbsorbed W) :
+    (floydWarshall n W).eval oracle = simpleWalkSum W := by
+  rw [floydWarshall, FreeM.eval_foldlM oracle fwRound fwStep (eval_fwRound oracle hadd hmul)]
+  ext i j
+  exact foldl_fwStep_apply_eq_simpleWalkSum hW List.mem_finRange i j
+
+variable {R : Type} [LinearOrderedAddCommMonoidWithTop R]
 
 /-- **Correctness of Floyd–Warshall.** Under an oracle that answers additions and
 multiplications honestly, Floyd–Warshall returns the shortest-distance matrix of every weight
@@ -97,7 +112,7 @@ theorem isShortestDistances_floydWarshall
     (hadd : ∀ a b, oracle (.add a b) = a + b) (hmul : ∀ a b, oracle (.mul a b) = a * b) {n : ℕ}
     {W : Matrix (Fin n) (Fin n) (MinTropical R)} (hW : NoNegCycle W) :
     IsShortestDistances W ((floydWarshall n W).eval oracle) := by
-  rw [floydWarshall, FreeM.eval_foldlM oracle fwRound fwStep (eval_fwRound oracle hadd hmul)]
-  exact isShortestDistances_foldl_fwStep hW List.mem_finRange
+  rw [eval_floydWarshall_eq_simpleWalkSum oracle hadd hmul (cycleAbsorbed_iff_noNegCycle.mpr hW)]
+  exact isShortestDistances_simpleWalkSum hW
 
 end Cslib.Query

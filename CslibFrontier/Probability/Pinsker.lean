@@ -30,6 +30,8 @@ The finite-distribution forms, in terms of statistical distance, are in `Probabi
 
 * `Cslib.Probability.ofReal_two_mul_sq_measureReal_sub_le_klDiv`: Pinsker for an event.
 * `Cslib.Probability.ofReal_tvDist_sq_div_two_le_klDiv`: Pinsker with Mathlib's `tvDist`.
+* `Cslib.Probability.abs_measureReal_sub_le_sqrt_of_klDiv_le`: the advantage of a test, that is
+  of a measurable event, is at most `√(K / 2)` when `klDiv μ ν ≤ K`.
 
 ## References
 
@@ -104,5 +106,20 @@ theorem ofReal_tvDist_sq_div_two_le_klDiv {mα : MeasurableSpace α}
     probReal_compl_eq_one_sub (μ := ν) hs.measurableSet]
   convert h using 2
   ring
+
+/-- **Pinsker's inequality**, advantage form: if `klDiv μ ν ≤ K` (in nats), then every measurable
+event `s`, viewed as a test between `μ` and `ν`, has advantage `|μ s - ν s| ≤ √(K / 2)`. -/
+theorem abs_measureReal_sub_le_sqrt_of_klDiv_le {mα : MeasurableSpace α} {μ ν : Measure α}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {s : Set α} (hs : MeasurableSet s) {K : ℝ}
+    (hK : klDiv μ ν ≤ ENNReal.ofReal K) : |μ.real s - ν.real s| ≤ √(K / 2) := by
+  have h := (ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs).trans hK
+  rcases le_or_gt K 0 with hK0 | hK0
+  · rw [ENNReal.ofReal_of_nonpos hK0, nonpos_iff_eq_zero, ENNReal.ofReal_eq_zero] at h
+    have hzero : μ.real s - ν.real s = 0 := by nlinarith [sq_nonneg (μ.real s - ν.real s)]
+    rw [hzero, abs_zero]
+    exact Real.sqrt_nonneg _
+  · rw [ENNReal.ofReal_le_ofReal_iff hK0.le] at h
+    rw [← Real.sqrt_sq_eq_abs]
+    exact Real.sqrt_le_sqrt (by linarith)
 
 end Cslib.Probability

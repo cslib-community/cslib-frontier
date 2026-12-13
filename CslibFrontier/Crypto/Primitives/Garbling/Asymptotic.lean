@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Asymptotic simulation privacy of garbling schemes
@@ -78,9 +81,9 @@ differences from the source's formal setting. -/
 @[expose] def Scheme.PrvSimSecure (G : Scheme Fn) (Φ : SideInfo Fn Λ) (encFn : Fn ↪ List Bool)
     (encΛ : Λ ↪ List Bool) : Prop :=
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → PrvSimAdversary Fn σ),
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B →
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B →
       ∃ S : ℕ → PrvSimulator Λ,
-        IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+        IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
           (fun (k, y, φ) => S k y φ) ∧
         Negligible fun k => prvSimAdvantage G Φ k (S k) (B k)
 
@@ -106,9 +109,9 @@ garbled input is its input (`CslibFrontierTests.Crypto.GarblingScheme`). -/
 @[expose] def Scheme.PrvSimSecureUniversal (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
   ∃ S : ℕ → PrvSimulator Λ,
-    IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView (fun (k, y, φ) => S k y φ) ∧
+    IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView (fun (k, y, φ) => S k y φ) ∧
       ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → PrvSimAdversary Fn σ),
-        TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B →
+        TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B →
           Negligible fun k => prvSimAdvantage G Φ k (S k) (B k)
 
 /-- One simulator for every adversary gives a simulator for each adversary:
@@ -118,5 +121,32 @@ theorem Scheme.PrvSimSecureUniversal.prvSimSecure {G : Scheme Fn} {Φ : SideInfo
     G.PrvSimSecure Φ encFn encΛ :=
   let ⟨S, hS, hneg⟩ := h
   fun σ encσ B hB => ⟨S, hS, hneg σ encσ B hB⟩
+
+/-- Asymptotic `prv.sim` reduction from a polynomial upper bound on the adversary's chosen function
+encoding length: if every polynomial-time upper bound `P` on `|(encFn query.fn)|` admits a
+negligible function bounding `prvSimAdvantage G Φ k (S k) (B k)` whenever `scale * P k ≤ 2 ^ k`,
+then `prvSimAdvantage` is negligible. -/
+theorem Scheme.negligible_prvSimAdvantage_of_poly_length_bound
+    {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ List Bool}
+    {σ : Type} {encσ : σ ↪ List Bool}
+    {S : ℕ → PrvSimulator Λ} {B : ℕ → PrvSimAdversary Fn σ}
+    (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B)
+    (scale : ℕ)
+    (hred : ∀ P : ℕ → ℕ, ComputableInPolyTime P encUnary encUnary →
+      (∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+        (encFn query.fn).length ≤ P k) →
+      ∃ adv : ℕ → NNReal, Negligible adv ∧
+        ∀ k, scale * P k ≤ 2 ^ k → prvSimAdvantage G Φ k (S k) (B k) ≤ adv k) :
+    Negligible fun k => prvSimAdvantage G Φ k (S k) (B k) := by
+  obtain ⟨c, d, hlen⟩ := exists_length_fn_le_of_isPPT hB
+  let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
+  have hPpoly : ComputableInPolyTime P encUnary encUnary := by
+    simp only [P]
+    polytime
+  obtain ⟨adv, hadv, hle⟩ := hred P hPpoly hlen
+  have hsmall : PolynomiallyBounded fun k => scale * P k := by
+    have := hPpoly.polynomiallyBounded
+    fun_prop
+  negligible eventually (hsmall.eventually_lt_two_pow.mono fun k hk => hle k hk.le)
 
 end Cslib.Crypto.Garbling

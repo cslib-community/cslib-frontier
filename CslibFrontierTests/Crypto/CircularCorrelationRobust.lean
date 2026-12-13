@@ -36,7 +36,7 @@ def constHash : List Bool → List Bool → List Bool := fun _ _ => []
 /-- The constant hash is evaluated in polynomial time, so it fails circular correlation robustness
 only through the security condition. -/
 theorem constHash_polyTime :
-    ComputableInPolyTime (fun (label, tweak) => constHash label tweak) (encPair encBits encBits)
+    ComputableInPolyTime (fun (label, tweak) => constHash label tweak) (encProd encBits encBits)
       encBits :=
   ComputableInPolyTime.const []
 
@@ -64,13 +64,13 @@ noncomputable def firstBitZero : OracleDistinguisher := fun k _ => do
 
 theorem firstBitZero_isOraclePPT : IsOraclePPT encBool firstBitZero := by
   have hq : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate (2 * p.1 + 3) false)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     polytime
-  have hlim : ComputableInPolyTime (fun _ : ℕ × List Bool => 1) (encPair encUnary encBits)
+  have hlim : ComputableInPolyTime (fun _ : ℕ × List Bool => 1) (encProd encUnary encBits)
       encUnary :=
     ComputableInPolyTime.const 1
   have hout : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => !(p.2.headD true))
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold firstBitZero
   exact ((IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
@@ -102,7 +102,7 @@ theorem eval_realExperiment_firstBitZero (k : ℕ) :
     have hzero : (0 : Bool) = false := rfl
     simp [CCR.keyed, CCR.oracle, hconst, zeroQuery, CCR.codec, labelCodec, List.ofFn_succ, hzero]
   simp only [PRF.realExperiment, OracleCodec.run_adapt, firstBitZero, ProbOracleComp.run_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.wordOracle, hdecode, map_pure,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.functionOracle, hdecode, map_pure,
     hreply, pure_bind, ProbOracleComp.run_pure, List.headD_cons, Bool.not_false,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
 
@@ -117,7 +117,7 @@ theorem eval_idealExperiment_firstBitZero (k : ℕ) :
     obtain ⟨key, colour⟩ := label
     simp [CCR.codec, labelCodec, List.ofFn_succ]
   simp only [PRF.idealExperiment, OracleCodec.run_adapt, firstBitZero, ProbOracleComp.run_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.wordOracle, hdecode, map_pure,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.functionOracle, hdecode, map_pure,
     pure_bind, ProbOracleComp.run_pure, hreply, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
   have hquery : (PMF.uniformOfFintype

@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.Selective
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Finset.Tournament
+import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Set.Finite.List
 
@@ -105,29 +105,17 @@ length `n` taking at most `(n + 1) * (2 * n + 1)` bits: at most `n + 1` instance
 in the list encoding. -/
 theorem exists_advice_polyTime_of_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (hA : A ∈ PSel enc) :
-    ∃ D : List α × α → Bool, ComputableInPolyTime D (encPair (encList enc) enc) encBool ∧
+    ∃ D : List α × α → Bool, ComputableInPolyTime D (encProd (encList enc) enc) encBool ∧
       ∃ adv : ℕ → List α, (∀ n, (encList enc (adv n)).length ≤ (n + 1) * (2 * n + 1)) ∧
         ∀ a, a ∈ A ↔ D (adv (enc a).length, a) = true := by
   classical
   obtain ⟨f, hf, hsel⟩ := hA
   obtain ⟨adv, hadv⟩ := hsel.exists_advice enc
-  refine ⟨fun p => p.1.any fun y => decide (f p.2 y = p.2 ∨ f y p.2 = p.2), ?_, adv,
+  refine ⟨fun p => p.1.any fun y => decide (f p.2 y = p.2 ∨ f y p.2 = p.2), by polytime, adv,
     fun n => ?_, fun a => ?_⟩
-  · have hx : ComputableInPolyTime (fun q : (List α × α) × α => q.1.2)
-        (encPair (encPair (encList enc) enc) enc) enc :=
-      (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-    have hy : ComputableInPolyTime (fun q : (List α × α) × α => q.2)
-        (encPair (encPair (encList enc) enc) enc) enc := ComputableInPolyTime.snd _ _
-    exact ComputableInPolyTime.anyWithInput (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.decide_or
-        (ComputableInPolyTime.decide_eq' (hf.comp (hx.prod hy)) hx)
-        (ComputableInPolyTime.decide_eq' (hf.comp (hy.prod hx)) hx))
   · rw [length_encList]
-    refine (List.sum_le_length_nsmul _ (2 * n + 1) fun x hx => ?_).trans
-      ((List.length_map _).symm ▸ smul_eq_mul ((adv n).length) _ ▸
-        Nat.mul_le_mul_right (2 * n + 1) (hadv n).1)
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    rw [((hadv n).2.1 y hy).2]
+    exact (List.sum_map_le_length_mul fun y hy => by rw [((hadv n).2.1 y hy).2]).trans
+      (Nat.mul_le_mul_right (2 * n + 1) (hadv n).1)
   · simp only [(hadv _).2.2 a rfl, List.any_eq_true, decide_eq_true_eq]
 
 open Circuits.Boolean in
@@ -136,9 +124,9 @@ theorem PSel_subset_PPolyOn {α : Type} {enc : α ↪ List Bool} : PSel enc ⊆ 
   intro A hA
   obtain ⟨D, hD, adv, hadv, hA⟩ := exists_advice_polyTime_of_mem_PSel hA
   obtain ⟨M, hM, hDM⟩ := PPoly.exists_of_polyTime hD
-  refine ⟨{x | frame (encList enc (adv x.length)) ++ x ∈ M}, PPoly.of_advice hM _
+  refine ⟨{x | delimit (encList enc (adv x.length)) ++ x ∈ M}, PPoly.of_advice hM _
     ((show PolynomiallyBounded fun n => (n + 1) * (2 * n + 1) by fun_prop).mono_of_le hadv)
     (fun _ => Iff.rfl), fun a => ?_⟩
-  exact (hA a).trans ((hDM (adv (enc a).length, a)).trans (by rw [encPair_apply]; rfl))
+  exact (hA a).trans ((hDM (adv (enc a).length, a)).trans (by rw [encProd_apply]; rfl))
 
 end Cslib.Complexity

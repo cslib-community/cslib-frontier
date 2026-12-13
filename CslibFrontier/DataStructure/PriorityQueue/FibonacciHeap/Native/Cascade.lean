@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Dom
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Source
 public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.DataStructure.Memory.RecordLink
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -45,21 +46,14 @@ arithmetic overflow obligations remain part of the original admissible source hi
     (s.mem (d 1 + d 0 + d 2) ≠ 0 → s.mem (d 1 + 6 * d 0 + d 2) ≠ 0 →
       cutSafe w ![d 0, d 1, d 2, s.mem (d 1 + d 0 + d 2) - 1] s)
 
-private theorem realizes_cascadeStep_history : Realizes .exact
+/-- The same original cascading-cut source step, without an added source-history hypothesis.
+Its intrinsic admissibility premise supplies fitting values for the mark/count writes. -/
+theorem realizes_cascadeStep : Realizes .exact
     (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (cascadeStep (d 2)))
-    (.refl _) (WordEncoding.encode (α := Option ℕ))
-    (fun w d s => cascadeStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (DataStructure.link (E := Memory.spec 0) ((layout (d 0) (d 1)).methods 0)
-          (cascadeStep (d 2)))))
-    (fun _ _ => 0) := by
-  realize [realizes_cut]
-  all_goals try first
-    | exact h.1.1.of_le (by have := h.1.2.1; omega)
-    | exact h.1.2.2 (by assumption) (by assumption)
-    | omega
-  have hv := h.2
+    (.refl _) (WordEncoding.encode (α := Option ℕ)) cascadeStepSafe (fun _ _ => 0) := by
+  realize [realizes_cut] with hv
+  all_goals try first | fits [h.1, h.2.1] | exact h.2.2 (by assumption) (by assumption) | omega
   clear h
   simp only [DataStructure.link, cascadeStep, rd, wr, PFunctor.FreeM.liftM_bind,
     Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
@@ -67,14 +61,6 @@ private theorem realizes_cascadeStep_history : Realizes .exact
     StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
     Memory.read, Memory.write, Memory.step_read, Memory.step_write,
     Memory.valid, ite_true, ite_false]
-
-/-- The same original cascading-cut source step, without an added source-history hypothesis.
-Its intrinsic admissibility premise supplies fitting values for the mark/count writes. -/
-theorem realizes_cascadeStep : Realizes .exact
-    (fun d : Fin 3 → ℕ => DataStructure.link (E := Memory.spec 0)
-      ((layout (d 0) (d 1)).methods 0) (cascadeStep (d 2)))
-    (.refl _) (WordEncoding.encode (α := Option ℕ)) cascadeStepSafe (fun _ _ => 0) :=
-  realizes_cascadeStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- The existing forest supplies the actual cut domain whenever the body reaches its cut
 branch. No additional numeric parent or subtraction hypothesis is assumed. -/
@@ -126,7 +112,7 @@ theorem cascade_whileSafe {n K w base fuel : ℕ} {s : IndexedMinPQ.State n}
     rcases hi.2 with rfl | ⟨cur, ts, rfl, hc, hv, hcv, hcur⟩
     · contradiction
     obtain ⟨hrec, hpost⟩ :=
-      (Record.wp_iff _ _ _).mp (cascadeStep_progress (hfit.of_le (by omega)) hc hv hcv hcur)
+      (Record.wp_iff _ _ _).mp (cascadeStep_progress (w := w) (by fits) hc hv hcv hcur)
     obtain ⟨_, hres, habs, hinv⟩ :=
       (Record.refinement (layout n base) w).simulates_client (cascadeStep cur) hi.1 hrec
     dsimp only [Record.refinement] at hres habs hinv
@@ -158,9 +144,7 @@ theorem realizes_cascade : Realizes .exact
       ((layout (d 0) (d 1)).methods 0) (cascade (d 0 + 1) (d 2)))
     (.refl _) (WordEncoding.encode (α := Unit)) cascadeSafe (fun _ _ => 0) := by
   realize [realizes_cascadeStep] rewriting [link_cascade_eq_boundedWhile]
-  all_goals first
-    | exact h.1.of_le (by omega)
-    | exact fun _ => h.2.2
+  all_goals first | fits [h.1] | exact fun _ => h.2.2
 
 /-- The original source proof supplies admissible history as well as the marked-node fuel
 bound. Thus the native while domain follows from the existing forest and allocation invariant. -/
@@ -173,8 +157,8 @@ theorem cascadeSafe_of_cascading {n K w base : ℕ} {s : IndexedMinPQ.State n}
     cascadeSafe w ![n, base, z.val] mem := by
   have hfuel : (view n ((layout n base).abs mem)).numMarked < n + 1 :=
     h.numMarked ▸ Nat.lt_succ_of_le (markedCount_le_n _)
-  have hrec := (Record.wp_iff _ _ _).mp
-    (wp_cascade (hfit.of_le (by omega)) (n + 1) h hv hzv hz hfuel) |>.1
+  have hrec :=
+    ((Record.wp_iff _ _ _).mp (wp_cascade (w := w) (by fits) (n + 1) h hv hzv hz hfuel)).1
   have hval : (Memory.spec w).ValidHistory mem ((Memory.spec w).clientHistory mem
       (DataStructure.link (E := Memory.spec w) ((layout n base).methods w) (cascade (n + 1) z))) :=
     ((Record.refinement (layout n base) w).simulates_client (cascade (n + 1) z) halloc hrec).1

@@ -10,8 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Internal Path-Allocation Loop (`bufEnsureLoopGenProg`)
@@ -24,7 +28,7 @@ Internal node-allocating path builder shared privately with `Insert`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufEnsureLoopGen`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufEnsureLoopGen`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufEnsureLoop_spec`
 -/
 
@@ -32,15 +36,10 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
@@ -55,103 +54,25 @@ trie node `u < maxNodes` (`d = ((rt, u), (cur, ch))`). -/
   let idx1 ← pure (4 * u + 1)
   let idx2 ← pure (4 * u + 2)
   let zero_v ← pure 0
-  writePackedGenProg ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idx0), d.2.1)
-  writePackedGenProg ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idx1), d.2.2)
-  writePackedGenProg ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idx2), zero_v)
+  writePackedGenProg ((((rt.base, rt.offMeta), (rt.gBits, rt.w)), idx0), d.2.1)
+  writePackedGenProg ((((rt.base, rt.offMeta), (rt.gBits, rt.w)), idx1), d.2.2)
+  writePackedGenProg ((((rt.base, rt.offMeta), (rt.gBits, rt.w)), idx2), zero_v)
 
-private theorem realizes_bufAllocMetaRt :
-    Realizes .exact bufAllocMetaRtProg
+private theorem realizesBounded_bufAllocMetaRt :
+    RealizesBounded .exact bufAllocMetaRtProg
       (WordEncoding.encode (α := (BufRt × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit))
-      (fun w d _ => BufRtEnvGen w d.1.1 ∧ d.1.2 < brMaxNodes d.1.1)
+      (fun w d _ => d.1.1.Valid w ∧ d.1.2 < d.1.1.maxNodes)
       (fun _ _ => 0) := by
   unfold bufAllocMetaRtProg
-  have hwp := realizes_writePackedGen
+  have hwp := realizesBounded_writePackedGen
   realize
   all_goals
     rcases d with ⟨⟨rt, u⟩, ⟨cur, ch⟩⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hu⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brMaxNodes] at hu ⊢
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
+    obtain ⟨hv, hu⟩ := h
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
-
-private theorem bufAllocMetaRtProg_spec {c U V w n_max base ep u cur ch : ℕ} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
-    (hu : u < maxTrieNodesWhp c n_max)
-    (hcur : cur < maxTrieNodesWhp c n_max) (hch : ch < 2 ^ bCharWhp n_max) :
-    let rt := mkBufRt c U V w n_max base ep
-    let prog := bufAllocMetaRtProg ((rt, u), (cur, ch))
-    let s' := (Memory.spec 0).clientState s prog
-    s'.frontier = s.frontier ∧
-    memoryCost prog s = 12 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    BufEpFrame base c U V w n_max ep s.mem s'.mem ∧
-    readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s'.mem (4 * u + 0) = cur ∧
-    readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s'.mem (4 * u + 1) = ch ∧
-    readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s'.mem (4 * u + 2) = 0 ∧
-    (∀ idx < 6 * maxTrieNodesWhp c n_max,
-      idx ≠ 4 * u → idx ≠ 4 * u + 1 → idx ≠ 4 * u + 2 →
-      readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s'.mem idx =
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem idx) ∧
-    (∀ a, a < base + brOffMeta rt ∨
-      base + brOffMeta rt +
-        packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤ a →
-      s'.mem a = s.mem a) := by
-  have hth := henv.2.2.2.1
-  have hw := henv.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hm_seg := (rt_seg_le c U V w n_max base ep hep).2.2.2.1
-  obtain ⟨_, _, _, _, _, hmt_lt, _, hpbc_lt⟩ := large_bounds_lt_n_max hth
-  have hcur_g : cur < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hch_g : ch < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have h0_g : 0 < 2 ^ globalPtrBits n_max := Nat.two_pow_pos _
-  have hi0 : 4 * u < 6 * maxTrieNodesWhp c n_max := by omega
-  have hi1 : 4 * u + 1 < 6 * maxTrieNodesWhp c n_max := by omega
-  have hi2 : 4 * u + 2 < 6 * maxTrieNodesWhp c n_max := by omega
-  set rt := mkBufRt c U V w n_max base ep
-  unfold bufAllocMetaRtProg
-  simp only [pure_bind]
-  set m1 := writePacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * u) cur
-  set m2 := writePacked (base + brOffMeta rt) (globalPtrBits n_max) w m1 (4 * u + 1) ch
-  set m3 := writePacked (base + brOffMeta rt) (globalPtrBits n_max) w m2 (4 * u + 2) 0
-  have hs'_eq : (Memory.spec 0).clientState s
-      (writePackedGenProg ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), 4 * u), cur) >>=
-        fun _ =>
-          writePackedGenProg
-            ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), 4 * u + 1), ch) >>= fun _ =>
-            writePackedGenProg
-              ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), 4 * u + 2), 0)) =
-      { mem := m3, frontier := s.frontier } := rfl
-  rw [hs'_eq]
-  refine ⟨rfl, rfl, ?_,
-    ((bufEpFrame_writeMeta hw hep hi0).trans (bufEpFrame_writeMeta hw hep hi1)).trans
-      (bufEpFrame_writeMeta hw hep hi2),
-    ?_, ?_, readPacked_writePacked_self _ _ _ m2 (4 * u + 2) h0_g,
-    fun idx _ hn0 hn1 hn2 => ?_, fun a ha => ?_⟩
-  · refine validProg_bind (validProg_writePacked hw hgk hi0 hm_seg) ?_
-    rw [clientState_writePackedGen]
-    refine validProg_bind (validProg_writePacked hw hgk hi1 hm_seg) ?_
-    rw [clientState_writePackedGen]
-    exact validProg_writePacked hw hgk hi2 hm_seg
-  · exact (readPacked_writePacked_of_ne hw m2 (by omega) 0).trans
-      ((readPacked_writePacked_of_ne hw m1 (by omega) ch).trans
-        (readPacked_writePacked_self _ _ _ s.mem (4 * u) hcur_g))
-  · exact (readPacked_writePacked_of_ne hw m2 (by omega) 0).trans
-      (readPacked_writePacked_self _ _ _ m1 (4 * u + 1) hch_g)
-  · exact (readPacked_writePacked_of_ne hw m2 hn2 0).trans
-      ((readPacked_writePacked_of_ne hw m1 hn1 ch).trans
-        (readPacked_writePacked_of_ne hw s.mem hn0 cur))
-  · exact (writePacked_outside hw _ hi2 _ (by cases ha <;> omega)).trans
-      ((writePacked_outside hw _ hi1 _ (by cases ha <;> omega)
-        ).trans (writePacked_outside hw _ hi0 _ (by cases ha <;> omega)))
+    | exact (rt_meta_slot_safe hv (by omega)).1
+    | exact (rt_meta_slot_safe hv (by omega)).2
 
 /-- Allocate one missing child node `u := nodeAlloc` along `(cur, ch)`
 (`d = ((rt, (cur, ch)), r_nxt)`). -/
@@ -160,69 +81,125 @@ private theorem bufAllocMetaRtProg_spec {c U V w n_max base ep u cur ch : ℕ} {
   let rt := d.1.1
   let cur ← pure d.1.2.1
   let ch ← pure d.1.2.2
-  let addrNA ← pure (brBase rt + brHdrNA rt)
+  let addrNA ← pure (rt.base + rt.hdrNA)
   let u ← Memory.read addrNA
   let u1 ← pure (u + 1)
   Memory.write addrNA u1
-  let idxC ← pure (cur * brPowBChar rt + ch)
-  writePackedGenProg ((((brBase rt, brOffChild rt), (brGBits rt, brW rt)), idxC), u)
+  let idxC ← pure (cur * rt.powBChar + ch)
+  writePackedGenProg ((((rt.base, rt.offChild), (rt.gBits, rt.w)), idxC), u)
   bufAllocMetaRtProg ((rt, u), (cur, ch))
   pure (u, d.2)
 
+private theorem memoryCost_bufAllocNodeRtProg (d : (BufRt × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    memoryCost (bufAllocNodeRtProg d) s = 18 := by
+  unfold bufAllocNodeRtProg bufAllocMetaRtProg
+  simp only [pure_bind, memoryCost_bind', memoryCost_memRead_and_write.1,
+    memoryCost_memRead_and_write.2, memoryCost_writePackedGen, memoryCost_pure]
+
 /-- Precondition for `bufAllocNodeRtProg`. -/
 private def BufAllocNodePre (w : ℕ) (d : (BufRt × (ℕ × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  BufRtEnvGen w d.1.1 ∧
-  d.1.2.1 < brMaxNodes d.1.1 ∧
-  d.1.2.2 < brPowBChar d.1.1 ∧
-  s.mem (brBase d.1.1 + brHdrNA d.1.1) < brMaxNodes d.1.1
+  d.1.1.Valid w ∧
+  d.1.2.1 < d.1.1.maxNodes ∧
+  d.1.2.2 < d.1.1.powBChar ∧
+  s.mem (d.1.1.base + d.1.1.hdrNA) < d.1.1.maxNodes
 
-private theorem realizes_bufAllocNodeRt :
-    Realizes .exact bufAllocNodeRtProg
+private theorem realizesBounded_bufAllocNodeRt :
+    RealizesBounded .exact bufAllocNodeRtProg
       (WordEncoding.encode (α := (BufRt × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       BufAllocNodePre
       (fun _ _ => 0) := by
   unfold bufAllocNodeRtProg
-  have hwp := realizes_writePackedGen
-  have ham := realizes_bufAllocMetaRt
+  have hwp := realizesBounded_writePackedGen
+  have ham := realizesBounded_bufAllocMetaRt
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
   have hcr_r : ∀ a s', (Memory.spec 0).clientResult s' (Memory.read a) = s'.mem a := fun _ _ => rfl
   realize
   all_goals
     rcases d with ⟨⟨rt, ⟨cur, ch⟩⟩, r_nxt⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hcur, hch, hu_lt⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brMaxNodes, brPowBChar, brBase, brHdrNA] at hcur hch hu_lt
-    have hmt_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.1
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
-    have hna32 : brHdrNA (mkBufRt c U V w n_max base ep) < 32 :=
-      (rt_disj_le c U V w n_max base ep hep).1
-    have hprod_le : cur * 2 ^ bCharWhp n_max ≤ trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      exact Nat.mul_le_mul_right _ hcur.le
-    have hidx_lt : cur * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max :=
-      mul_add_lt_mul_bound hcur hch
+    obtain ⟨hv, hcur, hch, hu_lt⟩ := h
+    obtain ⟨hfit, hsafe⟩ :=
+      rt_child_slot_safe hv (mul_add_lt_mul_bound hcur hch)
     simp only [hcs_r, hcr_r] at *
     first
-    | exact henv.fits_hdr_addr hna32
-    | exact henv.fits_of_le_n_max (by dsimp [mkBufRt, brBase, brHdrNA, brPowBChar] at *; omega)
-    | exact rt_child_safe henv hep hidx_lt
-    | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
-    | (dsimp only [mkBufRt, brBase, brHdrNA, brMaxNodes] at *; omega)
+    | exact hv.fits_hdrNA
+    | exact (rt_meta_slot_safe hv (by omega)).1
+    | exact hfit
+    | exact hsafe
+    | exact hv
+    | exact hu_lt
 
-private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : ℕ}
+private theorem rwConfined_bufAllocNodeRt {w cur ch r_nxt : ℕ} {rt : BufRt} {s : Memory.State}
+    (hv : rt.Valid w) (hcur : cur < rt.maxNodes) (hch : ch < rt.powBChar)
+    (hu_lt : s.mem (rt.base + rt.hdrNA) < rt.maxNodes) :
+    Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s (bufAllocNodeRtProg ((rt, (cur, ch)), r_nxt)) := by
+  have hw := hv.hw_pos
+  have hidxC := mul_add_lt_mul_bound hcur hch
+  set u := s.mem (rt.base + rt.hdrNA)
+  have haNA : rt.base + rt.hdrNA ∈ rt.hdrSet ∪ rt.childSet ∪ rt.metaSet :=
+    Or.inl (Or.inl (Or.inl rfl))
+  have hcR : rt.childSet ⊆ rt.hdrSet ∪ rt.childSet ∪ rt.metaSet :=
+    fun _ ha => Or.inl (Or.inr ha)
+  have hmR : rt.metaSet ⊆ rt.hdrSet ∪ rt.childSet ∪ rt.metaSet := fun _ ha => Or.inr ha
+  have hm0 : 4 * u < 6 * rt.maxNodes := by omega
+  have hm1 : 4 * u + 1 < 6 * rt.maxNodes := by omega
+  have hm2 : 4 * u + 2 < 6 * rt.maxNodes := by omega
+  have hmeta : ∀ s0, Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s0 (bufAllocMetaRtProg ((rt, u), (cur, ch))) := by
+    intro s0
+    unfold bufAllocMetaRtProg
+    simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+    refine Memory.RWConfined.bind_same
+      (rwConfined_writePackedGen (N := rt.metaEntries) hw hm0 hmR hmR) ?_
+    refine Memory.RWConfined.bind_same
+      (rwConfined_writePackedGen (N := rt.metaEntries) hw hm1 hmR hmR) ?_
+    exact rwConfined_writePackedGen (N := rt.metaEntries) hw hm2 hmR hmR
+  unfold bufAllocNodeRtProg
+  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+  refine Memory.RWConfined.read_bind haNA (Memory.RWConfined.write_bind haNA ?_)
+  refine Memory.RWConfined.bind_same (rwConfined_writePackedGen hw hidxC hcR hcR) ?_
+  refine Memory.RWConfined.bind_same (hmeta _) ?_
+  exact Memory.RWConfined.pure _
+
+private theorem bufAllocNodeRt_step {w cur ch r_nxt : ℕ} {rt : BufRt}
     {tr : BufTrie} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
-    (hrep : BufTrieMemRep base c U V w n_max ep tr s.mem)
-    (_halloc : 1 ≤ tr.nodeAlloc)
-    (hu_lt : tr.nodeAlloc < maxTrieNodesWhp c n_max)
-    (hcur : cur < tr.nodeAlloc) (hch : ch < 2 ^ bCharWhp n_max) :
-    let rt := mkBufRt c U V w n_max base ep
+    (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem)
+    (hu_lt : tr.nodeAlloc < rt.maxNodes) (hcur : cur < tr.nodeAlloc) (hch : ch < rt.powBChar) :
+    CostBoundedStep w rt.endAddr s
+      (bufAllocNodeRtProg ((rt, (cur, ch)), r_nxt))
+      { mem := writePacked (rt.base + rt.offMeta) rt.gBits rt.w
+          (writePacked (rt.base + rt.offMeta) rt.gBits rt.w
+            (writePacked (rt.base + rt.offMeta) rt.gBits rt.w
+              (writePacked (rt.base + rt.offChild) rt.gBits rt.w
+                (Function.update s.mem (rt.base + rt.hdrNA) (tr.nodeAlloc + 1))
+                (cur * rt.powBChar + ch) tr.nodeAlloc)
+              (4 * tr.nodeAlloc) cur) (4 * tr.nodeAlloc + 1) ch) (4 * tr.nodeAlloc + 2) 0,
+        frontier := s.frontier } (tr.nodeAlloc, r_nxt) 18 := by
+  obtain rfl := hv.hwEq
+  have hw := hv.hw_pos
+  have hgk := hv.hgBits
+  have hT := BufTables.of_rep hrep
+  have hc_seg := hv.child_seg_le_end
+  have hm_seg := hv.meta_seg_le_end
+  have hidxC := mul_add_lt_mul_bound (hcur.trans hu_lt) hch
+  have hi0 : 4 * tr.nodeAlloc < 6 * rt.maxNodes := by omega
+  have hi1 : 4 * tr.nodeAlloc + 1 < 6 * rt.maxNodes := by omega
+  have hi2 : 4 * tr.nodeAlloc + 2 < 6 * rt.maxNodes := by omega
+  unfold bufAllocNodeRtProg bufAllocMetaRtProg
+  simp only [pure_bind]
+  exact .mono ((CostBoundedStep.memRead hv.hdrNA_lt_end hT.hdrNA_eq).bind
+    ((CostBoundedStep.memWrite hv.hdrNA_lt_end (by fits [hv.fits_four_maxNodes])).bind
+    ((CostBoundedStep.writePackedGen hw hgk hidxC hc_seg).bind
+    (((CostBoundedStep.writePackedGen hw hgk hi0 hm_seg).bind
+      ((CostBoundedStep.writePackedGen hw hgk hi1 hm_seg).bind
+        (CostBoundedStep.writePackedGen hw hgk hi2 hm_seg))).bind
+      (.pure _ _)))))
+
+private theorem bufAllocNodeRtProg_spec {w cur ch r_nxt : ℕ} {rt : BufRt}
+    {tr : BufTrie} {s : Memory.State}
+    (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem)
+    (hu_lt : tr.nodeAlloc < rt.maxNodes) (hcur : cur < tr.nodeAlloc) (hch : ch < rt.powBChar) :
     let prog := bufAllocNodeRtProg ((rt, (cur, ch)), r_nxt)
     let u := tr.nodeAlloc
     let tr1 : BufTrie :=
@@ -235,220 +212,50 @@ private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : �
     let s' := (Memory.spec 0).clientState s prog
     s'.frontier = s.frontier ∧
     (Memory.spec 0).clientResult s prog = (u, r_nxt) ∧
-    memoryCost prog s = 18 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    BufTrieMemRep base c U V w n_max ep tr1 s'.mem ∧
-    BufEpFrame base c U V w n_max ep s.mem s'.mem := by
-  have hth := henv.2.2.2.1
-  have hw := henv.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  set rt := mkBufRt c U V w n_max base ep
-  obtain ⟨hna_lt_sp, _, hc_seg, _, _⟩ :
-      base + brHdrNA rt < base + largeSpaceWhp c U V w n_max ∧
-      base + brHdrIA rt < base + largeSpaceWhp c U V w n_max ∧
-      base + brOffChild rt + packedWords (trieChildEntriesWhp c n_max) (globalPtrBits n_max) w ≤
-        base + largeSpaceWhp c U V w n_max ∧
-      base + brOffMeta rt + packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤
-        base + largeSpaceWhp c U V w n_max ∧
-      base + brOffItems rt + packedWords (6 * qEpochWhp n_max + 6) (globalPtrBits n_max) w ≤
-        base + largeSpaceWhp c U V w n_max := rt_seg_le c U V w n_max base ep hep
-  obtain ⟨hna32, hia32, hna_ne_ia, h32_c, hc_le_m, hm_le_i⟩ :
-      brHdrNA rt < 32 ∧ brHdrIA rt < 32 ∧ brHdrNA rt ≠ brHdrIA rt ∧ 32 ≤ brOffChild rt ∧
-      brOffChild rt + packedWords (trieChildEntriesWhp c n_max) (globalPtrBits n_max) w ≤
-        brOffMeta rt ∧
-      brOffMeta rt + packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤
-        brOffItems rt := rt_disj_le c U V w n_max base ep hep
-  have hmt_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.1
+    ValidProg w rt.endAddr s prog ∧
+    rt.MemRep tr1 s'.mem ∧
+    Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s prog := by
+  have hrep' := hrep
+  obtain ⟨-, hia, -, -, -, hpar, hlf, hit⟩ := hrep'
+  have hT := BufTables.of_rep hrep
   set u := tr.nodeAlloc
-  have hmem_na : s.mem (base + brHdrNA rt) = u := (bufTrieMemRep_iff_rt.mp hrep).2.2.1
-  have hu1_fit : Fits w (u + 1) := henv.fits_of_le_n_max (by omega)
-  have hu_g : u < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hcur_max : cur < maxTrieNodesWhp c n_max := hcur.trans hu_lt
-  set idxC := cur * 2 ^ bCharWhp n_max + ch
-  have hidxC : idxC < trieChildEntriesWhp c n_max :=
-    mul_add_lt_mul_bound hcur_max hch
-  set s1 : Memory.State :=
-    { mem := Function.update s.mem (base + brHdrNA rt) (u + 1), frontier := s.frontier }
-  set s2 : Memory.State :=
-    { mem := writePacked (base + brOffChild rt) (globalPtrBits n_max) w s1.mem idxC u,
-      frontier := s.frontier }
-  have hm_spec := bufAllocMetaRtProg_spec henv hep hu_lt hcur_max hch (s := s2)
-  dsimp only at hm_spec
-  change _ ∧ _ ∧ _ ∧ _ ∧
-    readPacked (base + brOffMeta rt) _ _ _ _ = _ ∧
-    readPacked (base + brOffMeta rt) _ _ _ _ = _ ∧
-    readPacked (base + brOffMeta rt) _ _ _ _ = _ ∧
-    (∀ idx < 6 * maxTrieNodesWhp c n_max, _ → _ → _ →
-      readPacked (base + brOffMeta rt) _ _ _ _ = readPacked (base + brOffMeta rt) _ _ _ _) ∧
-    (∀ a, a < base + brOffMeta rt ∨
-      base + brOffMeta rt + packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤ a →
-      _ = _) at hm_spec
-  obtain ⟨hfr3, hmc3, hvp3, hbfr3, hm0_eq, hm1_eq, hm2_eq, hm_oth, hm_out⟩ := hm_spec
-  set s3 := (Memory.spec 0).clientState s2 (bufAllocMetaRtProg ((rt, u), (cur, ch)))
+  have hcur_max : cur < rt.maxNodes := hcur.trans hu_lt
+  have hu_g : u < 2 ^ rt.gBits := hu_lt.trans hv.hmaxNodesCap
+  have hcur_g : cur < 2 ^ rt.gBits := hcur_max.trans hv.hmaxNodesCap
+  have hch_g : ch < 2 ^ rt.gBits :=
+    hch.trans_le (hv.hpowBChar ▸ Nat.pow_le_pow_right (by decide) hv.hbCharG)
+  have hstep := bufAllocNodeRt_step hv hrep hu_lt hcur hch (r_nxt := r_nxt)
   dsimp only
-  unfold bufAllocNodeRtProg
-  simp only [pure_bind]
-  have hs'_eq : (Memory.spec 0).clientState s
-      (Memory.read (brBase rt + brHdrNA rt) >>= fun u' =>
-        Memory.write (brBase rt + brHdrNA rt) (u' + 1) >>= fun _ =>
-          writePackedGenProg
-            ((((brBase rt, brOffChild rt), (brGBits rt, brW rt)), cur * brPowBChar rt + ch), u')
-            >>= fun _ =>
-            bufAllocMetaRtProg ((rt, u'), (cur, ch)) >>= fun _ => pure (u', r_nxt)) = s3 := by
-    rw [clientState_bind, clientState_memRead, clientResult_memRead,
-      show brBase rt = base from rfl, hmem_na, clientState_bind,
-      clientState_memWrite, clientState_bind, clientState_writePackedGen,
-      clientState_bind, StateTransitionSpec.clientState_pure]
-    rfl
-  have hres_eq : (Memory.spec 0).clientResult s
-      (Memory.read (brBase rt + brHdrNA rt) >>= fun u' =>
-        Memory.write (brBase rt + brHdrNA rt) (u' + 1) >>= fun _ =>
-          writePackedGenProg
-            ((((brBase rt, brOffChild rt), (brGBits rt, brW rt)), cur * brPowBChar rt + ch), u')
-            >>= fun _ =>
-            bufAllocMetaRtProg ((rt, u'), (cur, ch)) >>= fun _ => pure (u', r_nxt)) =
-      (u, r_nxt) := by
-    rw [clientResult_bind, clientState_memRead, clientResult_memRead,
-      show brBase rt = base from rfl, hmem_na, clientResult_bind,
-      clientState_memWrite, clientResult_bind, clientState_writePackedGen,
-      clientResult_bind, StateTransitionSpec.clientResult_pure]
-  have hmc_eq : memoryCost
-      (Memory.read (brBase rt + brHdrNA rt) >>= fun u' =>
-        Memory.write (brBase rt + brHdrNA rt) (u' + 1) >>= fun _ =>
-          writePackedGenProg
-            ((((brBase rt, brOffChild rt), (brGBits rt, brW rt)), cur * brPowBChar rt + ch), u')
-            >>= fun _ =>
-            bufAllocMetaRtProg ((rt, u'), (cur, ch)) >>= fun _ => pure (u', r_nxt)) s = 18 := by
-    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [clientState_memRead, clientResult_memRead, show brBase rt = base from rfl, hmem_na,
-      memoryCost_memRead_and_write.1, clientState_memWrite, memoryCost_memRead_and_write.2,
-      clientState_writePackedGen, memoryCost_writePackedGen]
-    change 1 + (1 + (4 + (memoryCost (bufAllocMetaRtProg ((rt, u), (cur, ch))) s2 + 0))) = 18
-    rw [hmc3]
-  have hvp_eq : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (Memory.read (brBase rt + brHdrNA rt) >>= fun u' =>
-        Memory.write (brBase rt + brHdrNA rt) (u' + 1) >>= fun _ =>
-          writePackedGenProg
-            ((((brBase rt, brOffChild rt), (brGBits rt, brW rt)), cur * brPowBChar rt + ch), u')
-            >>= fun _ =>
-            bufAllocMetaRtProg ((rt, u'), (cur, ch)) >>= fun _ => pure (u', r_nxt)) := by
-    refine validProg_bind (validProg_read hna_lt_sp) ?_
-    rw [clientState_memRead, clientResult_memRead, show brBase rt = base from rfl, hmem_na]
-    refine validProg_bind (validProg_write hna_lt_sp hu1_fit) ?_
-    rw [clientState_memWrite]
-    refine validProg_bind (validProg_writePacked hw hgk hidxC hc_seg) ?_
-    rw [clientState_writePackedGen]
-    exact validProg_bind hvp3 (validProg_pure _)
-  rw [hs'_eq]
-  have hbfr_all : BufEpFrame base c U V w n_max ep s.mem s3.mem :=
-    ((bufEpFrame_write_hdrNA hw hep).trans (bufEpFrame_writeChild hw hep hidxC)).trans hbfr3
-  refine ⟨hfr3, hres_eq, hmc_eq, hvp_eq, ?_, hbfr_all⟩
-  -- Prove `BufTrieMemRep` for `tr1` on `s3.mem`
-  have hs2_hdrNA : s2.mem (base + brHdrNA rt) = u + 1 := by
-    dsimp only [s2, s1]
-    rw [writePacked_outside hw _ hidxC _ (by omega), Function.update_self]
-  have hs3_hdrNA : s3.mem (base + brHdrNA rt) = u + 1 :=
-    (hm_out _ (Or.inl (by omega))).trans hs2_hdrNA
-  have hs2_hdrIA : s2.mem (base + brHdrIA rt) = s.mem (base + brHdrIA rt) := by
-    dsimp only [s2, s1]
-    rw [writePacked_outside hw _ hidxC _ (by omega),
-      Function.update_of_ne (by omega)]
-  have hs3_hdrIA : s3.mem (base + brHdrIA rt) = s.mem (base + brHdrIA rt) :=
-    (hm_out _ (Or.inl (by omega))).trans hs2_hdrIA
-  have hs3_child : ∀ v < maxTrieNodesWhp c n_max, ∀ c' < 2 ^ bCharWhp n_max,
-      readPacked (base + brOffChild rt) (globalPtrBits n_max) w s3.mem
-        (v * 2 ^ bCharWhp n_max + c') =
-        Function.update tr.trieChild cur (Function.update (tr.trieChild cur) ch u) v c' := by
-    intro v hv c' hc'
-    have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max :=
-      mul_add_lt_mul_bound hv hc'
-    have hs3_s2 : readPacked (base + brOffChild rt) (globalPtrBits n_max) w s3.mem
-        (v * 2 ^ bCharWhp n_max + c') =
-        readPacked (base + brOffChild rt) (globalPtrBits n_max) w s2.mem
-          (v * 2 ^ bCharWhp n_max + c') :=
-      readPacked_congr hw (hidx := hvc_lt) fun a ⟨ha1, ha2⟩ => hm_out a (Or.inl (by omega))
-    rw [hs3_s2]
-    dsimp only [s2]
-    by_cases hvc : v = cur ∧ c' = ch
-    · rcases hvc with ⟨rfl, rfl⟩
-      simp only [Function.update_self]
-      exact readPacked_writePacked_self _ _ _ s1.mem idxC hu_g
-    · have hne_idx : v * 2 ^ bCharWhp n_max + c' ≠ idxC :=
-        fun heq => hvc ((child_idx_eq_iff hc' hch).mp heq)
-      rw [readPacked_writePacked_of_ne hw s1.mem hne_idx u]
-      dsimp only [s1]
-      rw [readPacked_update_outside hw hvc_lt (Or.inl (by omega))]
-      have hrep_c : readPacked (base + brOffChild rt) (globalPtrBits n_max) w s.mem
-          (v * 2 ^ bCharWhp n_max + c') = tr.trieChild v c' := by
-        have hc_r := hrep.2.2.2.2.1 v hv c' hc'
-        rcases hep with rfl | rfl <;> exact hc_r
-      rw [hrep_c]
-      by_cases hv_eq : v = cur
-      · subst hv_eq
-        have hc_ne : c' ≠ ch := fun h => hvc ⟨rfl, h⟩
-        simp [hc_ne]
-      · simp [hv_eq]
-  have hs2_meta : ∀ idx < 6 * maxTrieNodesWhp c n_max,
-      readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s2.mem idx =
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem idx := by
-    intro idx hidx
-    dsimp only [s2, s1]
-    exact (readPacked_writePacked_disjoint hw hidx hidxC (Or.inr (by omega))).trans
-      (readPacked_update_outside hw hidx (Or.inl (by omega)))
-  have hs3_items : ∀ idx < 6 * qEpochWhp n_max + 6,
-      readPacked (base + brOffItems rt) (globalPtrBits n_max) w s3.mem idx =
-        readPacked (base + brOffItems rt) (globalPtrBits n_max) w s.mem idx := by
-    intro idx hidx
-    have h32 : readPacked (base + brOffItems rt) (globalPtrBits n_max) w s3.mem idx =
-        readPacked (base + brOffItems rt) (globalPtrBits n_max) w s2.mem idx :=
-      readPacked_congr hw (hidx := hidx) fun a ⟨ha1, _⟩ => hm_out a (Or.inr (by omega))
-    rw [h32]
-    dsimp only [s2, s1]
-    exact (readPacked_writePacked_disjoint hw hidx hidxC (Or.inr (by omega))).trans
-      (readPacked_update_outside hw hidx (Or.inl (by omega)))
-  obtain ⟨_, hia, _, hhia, _, hpar, hlf, hit⟩ := bufTrieMemRep_iff_rt.mp hrep
-  rw [bufTrieMemRep_iff_rt]
-  dsimp only
-  refine ⟨by omega, hia, hs3_hdrNA, hs3_hdrIA.trans hhia, hs3_child,
-    fun w' hw1 hw_lt => ?_, fun w' hw_lt => ?_, fun id hid => ?_⟩
-  · by_cases hwu : w' = u
-    · subst hwu
-      simp only [Function.update_self]
-      exact ⟨hm0_eq, hm1_eq⟩
-    · have hw_u : w' < u := by omega
-      simp only [Function.update_of_ne hwu]
-      exact ⟨(hm_oth _ (by omega) (by omega) (by omega) (by omega)).trans
-          ((hs2_meta _ (by omega)).trans (hpar w' hw1 hw_u).1),
-        (hm_oth _ (by omega) (by omega) (by omega) (by omega)).trans
-          ((hs2_meta _ (by omega)).trans (hpar w' hw1 hw_u).2)⟩
-  · by_cases hwu : w' = u
-    · subst hwu
-      simp only [Function.update_self]
-      exact ⟨hm2_eq, fun hnz => absurd rfl hnz⟩
-    · have hw_u : w' < u := by omega
-      simp only [Function.update_of_ne hwu]
-      exact ⟨(hm_oth _ (by omega) (by omega) (by omega) (by omega)).trans
-          ((hs2_meta _ (by omega)).trans (hlf w' hw_u).1),
-        fun hnz => (hm_oth _ (by omega) (by omega) (by omega) (by omega)).trans
-          ((hs2_meta _ (by omega)).trans ((hlf w' hw_u).2 hnz))⟩
-  · exact ⟨(hs3_items _ (by omega)).trans (hit id hid).1,
-      (hs3_items _ (by omega)).trans (hit id hid).2.1,
-      (hs3_items _ (by omega)).trans (hit id hid).2.2⟩
+  rw [hstep.clientState_eq]
+  refine ⟨rfl, hstep.clientResult_eq, hstep.validProg, ?_,
+    rwConfined_bufAllocNodeRt hv hcur_max hch (hT.hdrNA_eq.symm ▸ hu_lt)⟩
+  clear hstep
+  refine (((((hT.writeHdrNA hv (u + 1)).writeChild hv hcur_max hch hu_g).writeMeta hv
+    (show 4 * u < 6 * rt.maxNodes by omega) hcur_g).writeMeta hv
+    (show 4 * u + 1 < 6 * rt.maxNodes by omega) hch_g).writeMeta hv
+    (show 4 * u + 2 < 6 * rt.maxNodes by omega)
+    (Nat.two_pow_pos _)).memRep (show u + 1 ≤ _ by omega) hia (fun _ _ _ _ => rfl)
+    (fun v hv1 hv' => ?_) (fun v hv' => ?_) hit
+  · obtain hv' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hv' <;> update_simp
+    exacts [hpar v hv1 hv', ⟨rfl, rfl⟩]
+  · obtain hv' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hv' <;> update_simp
+    exacts [hlf v hv', ⟨rfl, fun h => absurd rfl h⟩]
 
 /-- Precondition for one step of `bufEnsurePath` (`p = (rt, (cur, r_cur))`). -/
 def BufEnsureStepPre (w : ℕ) : BufRt × (ℕ × ℕ) → Memory.State → Prop
   | (rt, (cur, _)), s =>
-    BufRtEnvGen w rt ∧
-    cur < brMaxNodes rt ∧
-    s.mem (brBase rt + brHdrNA rt) < brMaxNodes rt
+    rt.Valid w ∧
+    cur < rt.maxNodes ∧
+    s.mem (rt.base + rt.hdrNA) < rt.maxNodes
 
 /-- One character-allocation step of `bufEnsurePath`. -/
 def bufEnsureStepProg : BufRt × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (rt, (cur, r_cur)) => do
-    let ch ← pure (r_cur &&& brMaskBChar rt)
-    let idx ← pure (cur * brPowBChar rt + ch)
-    let nxt ← readPackedGenProg (((brBase rt, brOffChild rt), (brGBits rt, brW rt)), idx)
-    let r_nxt ← pure (r_cur >>> brBChar rt)
+    let ch ← pure (r_cur &&& rt.maskBChar)
+    let idx ← pure (cur * rt.powBChar + ch)
+    let nxt ← readPackedGenProg (((rt.base, rt.offChild), (rt.gBits, rt.w)), idx)
+    let r_nxt ← pure (r_cur >>> rt.bChar)
     if nxt = 0 then
       bufAllocNodeRtProg ((rt, (cur, ch)), r_nxt)
     else
@@ -456,77 +263,193 @@ def bufEnsureStepProg : BufRt × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
 
 private theorem memoryCost_bufEnsureStepProg_pos (p : BufRt × (ℕ × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (bufEnsureStepProg p) s := by
+  rcases p with ⟨rt, ⟨cur, r_cur⟩⟩
   unfold bufEnsureStepProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
   rw [memoryCost_bind, memoryCost_readPackedGen]
   omega
 
-private theorem realizes_bufEnsureStep :
-    Realizes .exact bufEnsureStepProg
+private theorem memoryCost_bufEnsureStepProg_le (p : BufRt × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (bufEnsureStepProg p) s ≤ 20 := by
+  rcases p with ⟨rt, ⟨cur, r_cur⟩⟩
+  unfold bufEnsureStepProg
+  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+  rw [memoryCost_bind, memoryCost_readPackedGen]
+  split_ifs <;> simp [memoryCost_bufAllocNodeRtProg]
+
+private theorem realizesBounded_bufEnsureStep :
+    RealizesBounded .exact bufEnsureStepProg
       (WordEncoding.encode (α := BufRt × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       BufEnsureStepPre
       (fun _ _ => 0) := by
   unfold bufEnsureStepProg
-  have hrp := realizes_readPackedGen
-  have han := realizes_bufAllocNodeRt
+  have hrp := realizesBounded_readPackedGen
+  have han := realizesBounded_bufAllocNodeRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize
   all_goals
     rcases d with ⟨rt, ⟨cur, r_cur⟩⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hcur, hna_lt⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brMaxNodes] at hcur
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
-    have hch_lt : r_cur &&& (2 ^ bCharWhp n_max - 1) < 2 ^ bCharWhp n_max := by
-      rw [Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos _)
-    have hidx_lt : cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1)) <
-        trieChildEntriesWhp c n_max :=
-      mul_add_lt_mul_bound hcur hch_lt
+    obtain ⟨hv, hcur, hna_lt⟩ := h
+    obtain ⟨hch_lt, hfit, hsafe⟩ := rt_child_step_safe hv hcur r_cur
+    simp only [hcs] at *
     first
-    | exact rt_child_safe henv hep hidx_lt
-    | (dsimp only [mkBufRt, brMaxNodes, brMaskBChar, brPowBChar, brBChar, brBase, brOffChild,
-         brGBits, brW] at hna_lt ⊢
-       simp only [hcs] at *
-       first
-       | exact henv.fits_of_le_n_max (hidx_lt.le.trans htc_n)
-       | exact ⟨⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩, hcur, hch_lt, hna_lt⟩)
+    | exact hfit
+    | exact hsafe
+    | exact ⟨hv, hcur, hch_lt, hna_lt⟩
 
 /-- Parameter-free wrapper for `iterate bufEnsureStepProg`. -/
 def bufEnsureLoopGenProg :
     (BufRt × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((rt, x), rem) => iterate bufEnsureStepProg rt rem x
 
-theorem realizes_bufEnsureLoopGen :
-    Realizes .exact bufEnsureLoopGenProg
+theorem realizesBounded_bufEnsureLoopGen :
+    RealizesBounded .exact bufEnsureLoopGenProg
       (WordEncoding.encode (α := (BufRt × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       (fun w ((rt, x), rem) s => iterationSafe bufEnsureStepProg BufEnsureStepPre w rt rem x s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀
+  RealizesBounded.iterate₀
     (WordEncoding.encode (α := BufRt))
     (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_bufEnsureStep
+    realizesBounded_bufEnsureStep
     memoryCost_bufEnsureStepProg_pos
 
-theorem bufEnsureLoop_spec {c U V w n_max base ep : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1) :
-    let rt := mkBufRt c U V w n_max base ep
+private theorem bufEnsureStep_exec {w cu rc : ℕ} {rt : BufRt} {trk : BufTrie} {t : Memory.State}
+    (hv : rt.Valid w) (hrep : rt.MemRep trk t.mem) (hcu_max : cu < rt.maxNodes) :
+    let ch := rc % 2 ^ rt.bChar
+    let next : Memory.Prog (ℕ × ℕ) := if trk.trieChild cu ch = 0 then
+        bufAllocNodeRtProg ((rt, (cu, ch)), rc / 2 ^ rt.bChar)
+      else pure (trk.trieChild cu ch, rc / 2 ^ rt.bChar)
+    (Memory.spec 0).clientState t (bufEnsureStepProg (rt, (cu, rc))) =
+      (Memory.spec 0).clientState t next ∧
+    (Memory.spec 0).clientResult t (bufEnsureStepProg (rt, (cu, rc))) =
+      (Memory.spec 0).clientResult t next ∧
+    (ValidProg w rt.endAddr t next →
+      ValidProg w rt.endAddr t (bufEnsureStepProg (rt, (cu, rc)))) ∧
+    (Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+        (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) t next →
+      Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+        (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) t (bufEnsureStepProg (rt, (cu, rc)))) := by
+  obtain rfl := hv.hwEq
+  have hw := hv.hw_pos
+  have hch_lt : rc % 2 ^ rt.bChar < rt.powBChar :=
+    lt_of_lt_of_eq (Nat.mod_lt _ (Nat.two_pow_pos rt.bChar)) hv.hpowBChar.symm
+  have hch_eq : rc &&& rt.maskBChar = rc % 2 ^ rt.bChar := by
+    rw [hv.hmaskBChar, Nat.and_two_pow_sub_one_eq_mod]
+  have hr : rc >>> rt.bChar = rc / 2 ^ rt.bChar := Nat.shiftRight_eq_div_pow _ _
+  have hidx : cu * rt.powBChar + (rc &&& rt.maskBChar) = cu * rt.powBChar + rc % 2 ^ rt.bChar := by
+    rw [hch_eq]
+  have hnxt : readPacked (rt.base + rt.offChild) rt.gBits rt.w t.mem
+      (cu * rt.powBChar + (rc &&& rt.maskBChar)) = trk.trieChild cu (rc % 2 ^ rt.bChar) := by
+    rw [hidx]
+    exact hrep.2.2.2.2.1 cu hcu_max _ hch_lt
+  have hidxC := hidx.symm ▸ mul_add_lt_mul_bound hcu_max hch_lt
+  dsimp only [bufEnsureStepProg]
+  simp only [pure_bind]
+  refine ⟨?_, ?_, fun h => ?_, fun h => ?_⟩
+  · rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen, hnxt, hch_eq, hr]
+  · rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen, hnxt, hch_eq, hr]
+  · refine validProg_bind (validProg_readPacked (s := t) hw hidxC hv.child_seg_le_end) ?_
+    rw [clientState_readPackedGen, clientResult_readPackedGen, hnxt, hch_eq, hr]
+    exact h
+  · simp only [← PFunctor.FreeM.bind_eq_bind]
+    refine Memory.RWConfined.bind_same
+      ((rwConfined_readPackedGen (s := t) (N := rt.childEntries) hw hidxC
+        (R := rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) (fun _ ha => Or.inl (Or.inr ha))).mono
+        Set.Subset.rfl (Set.empty_subset _)) ?_
+    rw [clientState_readPackedGen, clientResult_readPackedGen, hnxt, hch_eq, hr]
+    exact h
+
+private theorem bufEnsureStep_spec {w rem k r_cur cur : ℕ} {rt : BufRt}
+    {tr trk : BufTrie} {s t : Memory.State} {cu rc : ℕ}
+    (hv : rt.Valid w) (hk : k < rem)
+    (hrep : rt.MemRep trk t.mem) (halloc : 1 ≤ trk.nodeAlloc)
+    (hna_rem : trk.nodeAlloc + (rem - k) ≤ rt.maxNodes) (hcu : cu < trk.nodeAlloc)
+    (hchild_lt : ∀ v ch, trk.trieChild v ch < trk.nodeAlloc)
+    (hli_ia : ∀ w' < trk.nodeAlloc, trk.nodeLeafItem w' ≤ trk.itemAlloc)
+    (hia : trk.itemAlloc = tr.itemAlloc) (hfr : t.frontier = s.frontier)
+    (hpath : bufEnsurePath rt.bChar r_cur rem 0 tr cur =
+      bufEnsurePath rt.bChar rc (rem - k) 0 trk cu) :
+    BufEnsureStepPre w (rt, (cu, rc)) t ∧
+    Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) t (bufEnsureStepProg (rt, (cu, rc))) ∧
+    ValidProg w rt.endAddr t (bufEnsureStepProg (rt, (cu, rc))) ∧
+    ∃ trk',
+      rt.MemRep trk' ((Memory.spec 0).clientState t (bufEnsureStepProg (rt, (cu, rc)))).mem ∧
+      1 ≤ trk'.nodeAlloc ∧
+      trk'.nodeAlloc + (rem - (k + 1)) ≤ rt.maxNodes ∧
+      ((Memory.spec 0).clientResult t (bufEnsureStepProg (rt, (cu, rc)))).1 < trk'.nodeAlloc ∧
+      (∀ v ch, trk'.trieChild v ch < trk'.nodeAlloc) ∧
+      (∀ w' < trk'.nodeAlloc, trk'.nodeLeafItem w' ≤ trk'.itemAlloc) ∧
+      trk'.itemAlloc = tr.itemAlloc ∧
+      ((Memory.spec 0).clientState t (bufEnsureStepProg (rt, (cu, rc)))).frontier = s.frontier ∧
+      bufEnsurePath rt.bChar r_cur rem 0 tr cur =
+        bufEnsurePath rt.bChar
+          ((Memory.spec 0).clientResult t (bufEnsureStepProg (rt, (cu, rc)))).2
+          (rem - (k + 1)) 0 trk'
+          ((Memory.spec 0).clientResult t (bufEnsureStepProg (rt, (cu, rc)))).1 := by
+  have hu_lt : trk.nodeAlloc < rt.maxNodes := by omega
+  have hcu_max : cu < rt.maxNodes := hcu.trans hu_lt
+  set ch := rc % 2 ^ rt.bChar with hch_def
+  have hch_lt : ch < rt.powBChar :=
+    lt_of_lt_of_eq (Nat.mod_lt _ (Nat.two_pow_pos rt.bChar)) hv.hpowBChar.symm
+  obtain ⟨hst, hres, hvp, hrw⟩ := bufEnsureStep_exec hv hrep hcu_max (rc := rc)
+  refine ⟨⟨hv, hcu_max, hrep.2.2.1 ▸ hu_lt⟩, ?_⟩
+  rw [hst, hres]
+  rw [show rem - k = rem - (k + 1) + 1 by omega] at hpath
+  dsimp only [bufEnsurePath] at hpath
+  rw [laneGet_zero_eq_mod, ← hch_def] at hpath
+  by_cases hn0 : trk.trieChild cu ch = 0
+  · rw [ite_eq_left hn0, bufEnsurePath_add_off] at hpath
+    obtain ⟨hfr_a, hres_a, hvp_a, hrep_a, hrw_a⟩ :=
+      bufAllocNodeRtProg_spec hv hrep hu_lt hcu hch_lt (r_nxt := rc / 2 ^ rt.bChar) (s := t)
+    have hnext : (if trk.trieChild cu ch = 0 then
+        bufAllocNodeRtProg ((rt, (cu, ch)), rc / 2 ^ rt.bChar)
+      else pure (trk.trieChild cu ch, rc / 2 ^ rt.bChar)) =
+        bufAllocNodeRtProg ((rt, (cu, ch)), rc / 2 ^ rt.bChar) := ite_eq_left hn0
+    rw [hnext] at hvp hrw ⊢
+    rw [hres_a]
+    set u := trk.nodeAlloc
+    set tr_step : BufTrie :=
+      { trk with
+        nodeAlloc := u + 1
+        trieChild := Function.update trk.trieChild cu (Function.update (trk.trieChild cu) ch u)
+        nodeParent := Function.update trk.nodeParent u cu
+        nodeChar := Function.update trk.nodeChar u ch
+        nodeLeafItem := Function.update trk.nodeLeafItem u 0 }
+    refine ⟨hrw hrw_a, hvp hvp_a, tr_step, hrep_a, Nat.le_add_left 1 u,
+      by
+        dsimp only [tr_step]
+        omega,
+      Nat.lt_succ_self u, fun v c' => ?_, fun w' hw' => ?_, hia, hfr_a.trans hfr, hpath⟩
+    · dsimp only [tr_step]
+      rcases eq_or_ne v cu with rfl | hne
+      · rcases eq_or_ne c' ch with rfl | hne'
+        · simp
+        · simp [hne', (hchild_lt v c').trans (Nat.lt_succ_self u)]
+      · simp [hne, (hchild_lt v c').trans (Nat.lt_succ_self u)]
+    · obtain hw' | rfl := Nat.lt_succ_iff_lt_or_eq.mp hw' <;> update_simp [tr_step]
+      exacts [hli_ia w' hw', Nat.zero_le _]
+  · rw [ite_eq_right hn0, bufEnsurePath_add_off] at hpath
+    have hnext : (if trk.trieChild cu ch = 0 then
+        bufAllocNodeRtProg ((rt, (cu, ch)), rc / 2 ^ rt.bChar)
+      else pure (trk.trieChild cu ch, rc / 2 ^ rt.bChar)) =
+        pure (trk.trieChild cu ch, rc / 2 ^ rt.bChar) := ite_eq_right hn0
+    rw [hnext] at hvp hrw ⊢
+    exact ⟨hrw (Memory.RWConfined.pure _), hvp (validProg_pure _), trk, hrep, halloc, by omega,
+      hchild_lt cu ch, hchild_lt, hli_ia, hia, hfr, hpath⟩
+
+theorem bufEnsureLoop_spec {w : ℕ} {rt : BufRt} (hv : rt.Valid w) :
     ∀ rem (tr : BufTrie) (cur r_cur : ℕ) (s : Memory.State),
-      BufTrieMemRep base c U V w n_max ep tr s.mem →
+      rt.MemRep tr s.mem →
       1 ≤ tr.nodeAlloc →
-      tr.nodeAlloc + rem ≤ maxTrieNodesWhp c n_max →
+      tr.nodeAlloc + rem ≤ rt.maxNodes →
       cur < tr.nodeAlloc →
       (∀ v ch, tr.trieChild v ch < tr.nodeAlloc) →
       (∀ w' < tr.nodeAlloc, tr.nodeLeafItem w' ≤ tr.itemAlloc) →
       let prog := bufEnsureLoopGenProg ((rt, (cur, r_cur)), rem)
-      let pPure := bufEnsurePath (bCharWhp n_max) r_cur rem 0 tr cur
+      let pPure := bufEnsurePath rt.bChar r_cur rem 0 tr cur
       let tr1 := pPure.1
       let leaf := pPure.2
       let s1 := (Memory.spec 0).clientState s prog
@@ -534,206 +457,46 @@ theorem bufEnsureLoop_spec {c U V w n_max base ep : ℕ}
       s1.frontier = s.frontier ∧
       ((Memory.spec 0).clientResult s prog).1 = leaf ∧
       memoryCost prog s ≤ 20 * rem ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-      BufTrieMemRep base c U V w n_max ep tr1 s1.mem ∧
-      BufEpFrame base c U V w n_max ep s.mem s1.mem ∧
+      ValidProg w rt.endAddr s prog ∧
+      rt.MemRep tr1 s1.mem ∧
+      Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+        (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s prog ∧
       leaf < tr1.nodeAlloc ∧
       tr1.itemAlloc = tr.itemAlloc ∧
       tr1.nodeLeafItem leaf ≤ tr1.itemAlloc := by
-  intro rt rem
-  have hw := henv.2.1
-  have hc_seg := (rt_seg_le c U V w n_max base ep hep).2.2.1
-  induction rem with
-  | zero =>
-    intro tr cur r_cur s hrep _ _ hcur _ hli_ia
-    exact ⟨trivial, rfl, rfl, Nat.zero_le _, validProg_pure _,
-      hrep, BufEpFrame.refl _, hcur, rfl, hli_ia cur hcur⟩
-  | succ rem ih =>
-    intro tr cur r_cur s hrep halloc hna_rem hcur hchild_lt hli_ia
-    have hu_lt : tr.nodeAlloc < maxTrieNodesWhp c n_max := by omega
-    have hcur_max : cur < maxTrieNodesWhp c n_max := hcur.trans hu_lt
-    have hmem_na : s.mem (brBase rt + brHdrNA rt) = tr.nodeAlloc := by
-      have h := hrep.2.2.1; rcases hep with rfl | rfl <;> exact h
-    have hpre : BufEnsureStepPre w (rt, (cur, r_cur)) s :=
-      ⟨⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩, hcur_max, hmem_na ▸ hu_lt⟩
-    set ch := r_cur % 2 ^ bCharWhp n_max with hch_def
-    have hch_eq : r_cur &&& brMaskBChar rt = ch := by
-      dsimp only [rt, mkBufRt, brMaskBChar, ch]
-      exact Nat.and_two_pow_sub_one_eq_mod r_cur (bCharWhp n_max)
-    have hch_lt : ch < 2 ^ bCharWhp n_max := Nat.mod_lt _ (Nat.two_pow_pos _)
-    set idx := cur * 2 ^ bCharWhp n_max + ch
-    have hidx_lt : idx < trieChildEntriesWhp c n_max :=
-      mul_add_lt_mul_bound hcur_max hch_lt
-    set r_nxt := r_cur / 2 ^ bCharWhp n_max with hr_def
-    have hr_eq : r_cur >>> brBChar rt = r_nxt := by
-      dsimp only [rt, mkBufRt, brBChar, r_nxt]
-      exact Nat.shiftRight_eq_div_pow r_cur (bCharWhp n_max)
-    have hrep_ch : readPacked (brBase rt + brOffChild rt) (brGBits rt) (brW rt) s.mem
-        (cur * brPowBChar rt + (r_cur &&& brMaskBChar rt)) = tr.trieChild cur ch := by
-      rw [hch_eq]
-      have hc := hrep.2.2.2.2.1 cur hcur_max ch hch_lt
-      rcases hep with rfl | rfl <;> exact hc
-    set stepP := bufEnsureStepProg (rt, (cur, r_cur))
-    have hidx_rt : cur * brPowBChar rt + (r_cur &&& brMaskBChar rt) = idx := by
-      rw [hch_eq]; rfl
-    dsimp only [bufEnsurePath]
-    rw [laneGet_zero_eq_mod]
-    by_cases hn0 : tr.trieChild cur ch = 0
-    · rw [ite_eq_left hn0, bufEnsurePath_add_off]
-      set u := tr.nodeAlloc
-      set tr_step : BufTrie :=
-        { tr with
-          nodeAlloc := u + 1
-          trieChild := Function.update tr.trieChild cur (Function.update (tr.trieChild cur) ch u)
-          nodeParent := Function.update tr.nodeParent u cur
-          nodeChar := Function.update tr.nodeChar u ch
-          nodeLeafItem := Function.update tr.nodeLeafItem u 0 }
-      obtain ⟨hfr_a, hres_a, hmc_a, hvp_a, hrep_a, hbfr_a⟩ :=
-        bufAllocNodeRtProg_spec henv hep hrep halloc hu_lt hcur hch_lt (r_nxt := r_nxt) (s := s)
-      set s_step := (Memory.spec 0).clientState s (bufAllocNodeRtProg ((rt, (cur, ch)), r_nxt))
-      have hstep_st : (Memory.spec 0).clientState s stepP = s_step := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind]
-        rw [clientState_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, hrep_ch, ite_eq_left hn0, hch_eq, hr_eq]
-      have hstep_res : (Memory.spec 0).clientResult s stepP = (u, r_nxt) := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind]
-        rw [clientResult_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, hrep_ch, ite_eq_left hn0, hch_eq, hr_eq]
-        exact hres_a
-      have hstep_mc : memoryCost stepP s = 20 := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-        rw [memoryCost_readPackedGen, clientState_readPackedGen, clientResult_readPackedGen,
-          hrep_ch, ite_eq_left hn0, hch_eq, hr_eq, hmc_a]
-      have hstep_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s stepP := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind]
-        refine validProg_bind (validProg_readPacked hw (hidx_rt.symm ▸ hidx_lt) hc_seg) ?_
-        rw [clientState_readPackedGen, clientResult_readPackedGen, hrep_ch, hch_eq, hr_eq,
-          ite_eq_left hn0]
-        exact hvp_a
-      have hchild_step : ∀ v c', tr_step.trieChild v c' < tr_step.nodeAlloc := by
-        intro v c'
-        dsimp only [tr_step]
-        by_cases hv : v = cur
-        · subst hv
-          by_cases hc' : c' = ch
-          · subst hc'; simp
-          · simp only [Function.update_self, Function.update_of_ne hc']
-            exact (hchild_lt v c').trans (Nat.lt_succ_self u)
-        · simp only [Function.update_of_ne hv]
-          exact (hchild_lt v c').trans (Nat.lt_succ_self u)
-      have hli_step : ∀ w' < tr_step.nodeAlloc, tr_step.nodeLeafItem w' ≤ tr_step.itemAlloc := by
-        intro w' hw'
-        dsimp only [tr_step] at hw' ⊢
-        by_cases hwu : w' = u
-        · subst hwu; simp
-        · rw [Function.update_of_ne hwu]
-          exact hli_ia w' (by omega)
-      obtain ⟨hsafe_r, hfr_r, hres_r, hmc_r, hvp_r, hrep_r, hbfr_r, hlf_lt, hia_r, hli_r⟩ :=
-        ih tr_step u r_nxt s_step hrep_a (by dsimp [tr_step]; omega)
-          (by dsimp [tr_step, u]; omega) (by dsimp [tr_step]; omega) hchild_step hli_step
-      have hst_all : (Memory.spec 0).clientState s
-          (bufEnsureLoopGenProg ((rt, (cur, r_cur)), rem + 1)) =
-          (Memory.spec 0).clientState s_step (bufEnsureLoopGenProg ((rt, (u, r_nxt)), rem)) := by
-        change (Memory.spec 0).clientState s
-          (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s') = _
-        rw [clientState_bind, hstep_st, hstep_res]
-        rfl
-      have hres_all : (Memory.spec 0).clientResult s
-          (bufEnsureLoopGenProg ((rt, (cur, r_cur)), rem + 1)) =
-          (Memory.spec 0).clientResult s_step (bufEnsureLoopGenProg ((rt, (u, r_nxt)), rem)) := by
-        change (Memory.spec 0).clientResult s
-          (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s') = _
-        rw [clientResult_bind, hstep_st, hstep_res]
-        rfl
-      rw [hst_all, hres_all]
-      refine ⟨⟨hpre, ?_⟩, hfr_r.trans hfr_a, hres_r, ?_, ?_, hrep_r, hbfr_a.trans hbfr_r,
-        hlf_lt, hia_r, hli_r⟩
-      · rw [clientState_width, hstep_st, clientResult_width, hstep_res]
-        exact hsafe_r
-      · change memoryCost (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s') s ≤
-          20 * (rem + 1)
-        simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-        change memoryCost stepP s +
-          memoryCost (bufEnsureLoopGenProg
-            ((rt, (Memory.spec 0).clientResult s stepP), rem))
-            ((Memory.spec 0).clientState s stepP) ≤ 20 * (rem + 1)
-        rw [hstep_st, hstep_res, hstep_mc]
-        omega
-      · change ValidProg w (base + largeSpaceWhp c U V w n_max) s
-          (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s')
-        refine validProg_bind hstep_vp ?_
-        change ValidProg w (base + largeSpaceWhp c U V w n_max)
-          ((Memory.spec 0).clientState s stepP)
-          (bufEnsureLoopGenProg ((rt, (Memory.spec 0).clientResult s stepP), rem))
-        rw [hstep_st, hstep_res]
-        exact hvp_r
-    · rw [ite_eq_right hn0, bufEnsurePath_add_off]
-      set nxt := tr.trieChild cur ch
-      have hstep_st : (Memory.spec 0).clientState s stepP = s := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind]
-        rw [clientState_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, hrep_ch, ite_eq_right hn0]
-        rfl
-      have hstep_res : (Memory.spec 0).clientResult s stepP = (nxt, r_nxt) := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind]
-        rw [clientResult_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, hrep_ch, ite_eq_right hn0, hr_eq]
-        rfl
-      have hstep_mc : memoryCost stepP s = 2 := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-        rw [memoryCost_readPackedGen, clientState_readPackedGen, clientResult_readPackedGen,
-          hrep_ch, ite_eq_right hn0]
-        rfl
-      have hstep_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s stepP := by
-        dsimp only [stepP, bufEnsureStepProg]
-        simp only [pure_bind]
-        refine validProg_bind (validProg_readPacked hw (hidx_rt.symm ▸ hidx_lt) hc_seg) ?_
-        rw [clientState_readPackedGen, clientResult_readPackedGen, hrep_ch, ite_eq_right hn0]
-        exact validProg_pure _
-      obtain ⟨hsafe_r, hfr_r, hres_r, hmc_r, hvp_r, hrep_r, hbfr_r, hlf_lt, hia_r, hli_r⟩ :=
-        ih tr nxt r_nxt s hrep halloc (by omega) (hchild_lt cur ch) hchild_lt hli_ia
-      have hst_all : (Memory.spec 0).clientState s
-          (bufEnsureLoopGenProg ((rt, (cur, r_cur)), rem + 1)) =
-          (Memory.spec 0).clientState s (bufEnsureLoopGenProg ((rt, (nxt, r_nxt)), rem)) := by
-        change (Memory.spec 0).clientState s
-          (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s') = _
-        rw [clientState_bind, hstep_st, hstep_res]
-        rfl
-      have hres_all : (Memory.spec 0).clientResult s
-          (bufEnsureLoopGenProg ((rt, (cur, r_cur)), rem + 1)) =
-          (Memory.spec 0).clientResult s (bufEnsureLoopGenProg ((rt, (nxt, r_nxt)), rem)) := by
-        change (Memory.spec 0).clientResult s
-          (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s') = _
-        rw [clientResult_bind, hstep_st, hstep_res]
-        rfl
-      rw [hst_all, hres_all]
-      refine ⟨⟨hpre, ?_⟩, hfr_r, hres_r, ?_, ?_, hrep_r, hbfr_r, hlf_lt, hia_r, hli_r⟩
-      · rw [clientState_width, hstep_st, clientResult_width, hstep_res]
-        exact hsafe_r
-      · change memoryCost (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s') s ≤
-          20 * (rem + 1)
-        simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-        change memoryCost stepP s +
-          memoryCost (bufEnsureLoopGenProg
-            ((rt, (Memory.spec 0).clientResult s stepP), rem))
-            ((Memory.spec 0).clientState s stepP) ≤ 20 * (rem + 1)
-        rw [hstep_st, hstep_res, hstep_mc]
-        omega
-      · change ValidProg w (base + largeSpaceWhp c U V w n_max) s
-          (stepP >>= fun s' => iterate bufEnsureStepProg rt rem s')
-        refine validProg_bind hstep_vp ?_
-        change ValidProg w (base + largeSpaceWhp c U V w n_max)
-          ((Memory.spec 0).clientState s stepP)
-          (bufEnsureLoopGenProg ((rt, (Memory.spec 0).clientResult s stepP), rem))
-        rw [hstep_st, hstep_res]
-        exact hvp_r
+  intro rem tr cur r_cur s hrep halloc hna_rem hcur hchild_lt hli_ia
+  let inv : ℕ → ℕ × ℕ → Memory.State → Prop := fun k a t => ∃ trk : BufTrie,
+    rt.MemRep trk t.mem ∧ 1 ≤ trk.nodeAlloc ∧
+    trk.nodeAlloc + (rem - k) ≤ rt.maxNodes ∧ a.1 < trk.nodeAlloc ∧
+    (∀ v ch, trk.trieChild v ch < trk.nodeAlloc) ∧
+    (∀ w' < trk.nodeAlloc, trk.nodeLeafItem w' ≤ trk.itemAlloc) ∧
+    trk.itemAlloc = tr.itemAlloc ∧ t.frontier = s.frontier ∧
+    bufEnsurePath rt.bChar r_cur rem 0 tr cur = bufEnsurePath rt.bChar a.2 (rem - k) 0 trk a.1
+  have hstep : ∀ k < rem, ∀ a t, inv k a t →
+      BufEnsureStepPre w (rt, a) t ∧
+      Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+        (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) t (bufEnsureStepProg (rt, a)) ∧
+      ValidProg w rt.endAddr t (bufEnsureStepProg (rt, a)) ∧
+      inv (k + 1) ((Memory.spec 0).clientResult t (bufEnsureStepProg (rt, a)))
+        ((Memory.spec 0).clientState t (bufEnsureStepProg (rt, a))) := by
+    rintro k hk ⟨cu, rc⟩ t ⟨trk, hrepk, hallock, hna_k, hcu, hck, hlik, hiak, hfrk, hpk⟩
+    obtain ⟨hpre, hrw_s, hvp_s, trk', hrep', halloc', hna', hlt', hck', hlik', hiak', hfr', hp'⟩ :=
+      bufEnsureStep_spec hv hk hrepk hallock hna_k hcu hck hlik hiak hfrk hpk
+    exact ⟨hpre, hrw_s, hvp_s, trk', hrep', halloc', hna', hlt', hck', hlik', hiak', hfr', hp'⟩
+  have hrw : Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
+      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s (bufEnsureLoopGenProg ((rt, (cur, r_cur)), rem)) :=
+    Memory.RWConfined.iterate inv
+      ⟨tr, hrep, halloc, hna_rem, hcur, hchild_lt, hli_ia, rfl, rfl, rfl⟩
+      fun k hk a t hi => ⟨(hstep k hk a t hi).2.1, (hstep k hk a t hi).2.2.2⟩
+  obtain ⟨hsafe, hvp, trf, hrepf, -, -, hlt, -, hlif, hiaf, hfrf, hpathf⟩ :=
+    validProg_iterate_of_inv inv
+      (fun k hk a t hi => ⟨(hstep k hk a t hi).1, (hstep k hk a t hi).2.2⟩)
+      (a := (cur, r_cur)) ⟨tr, hrep, halloc, hna_rem, hcur, hchild_lt, hli_ia, rfl, rfl, rfl⟩
+  rw [Nat.sub_self] at hpathf
+  rw [hpathf]
+  exact ⟨hsafe, hfrf, rfl, memoryCost_iterate_le_of _ 20 rt
+    (fun a => memoryCost_bufEnsureStepProg_le (rt, a)) rem _ s, hvp, hrepf, hrw, hlt, hiaf,
+    hlif _ hlt⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

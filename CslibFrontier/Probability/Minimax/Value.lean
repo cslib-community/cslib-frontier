@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -90,23 +91,13 @@ existence theorem; see the module documentation for its relation to mathlib4#393
     ∃ q : StdSimplex K J, ∀ i, v ≤ ∑ j, q.weights j * M i j
 
 omit [IsStrictOrderedRing K] in
-/-- A point of the standard simplex given by its weight vector. -/
-private theorem exists_stdSimplex_weights_eq {ι : Type*} [Fintype ι] {w : ι → K}
-    (hw0 : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) : ∃ p : StdSimplex K ι, ⇑p.weights = w := by
-  change w ∈ Set.range fun p : StdSimplex K ι => (p.weights : ι → K)
-  rw [StdSimplex.range_toFun_comp_weights]
-  exact ⟨Set.mem_iInter.2 hw0, hw1⟩
-
-omit [IsStrictOrderedRing K] in
 /-- Weight vectors `p` and `q` of mixed strategies, with `p` paying at most `v` against every
 column and `q` collecting at least `v` against every row, witness that `v` is the value. -/
 theorem IsMinimaxValue.of_weights {M : I → J → K} {v : K} {p : I → K} {q : J → K}
     (hp0 : ∀ i, 0 ≤ p i) (hp1 : ∑ i, p i = 1) (hp : ∀ j, ∑ i, p i * M i j ≤ v)
     (hq0 : ∀ j, 0 ≤ q j) (hq1 : ∑ j, q j = 1) (hq : ∀ i, v ≤ ∑ j, q j * M i j) :
-    IsMinimaxValue M v := by
-  obtain ⟨p', rfl⟩ := exists_stdSimplex_weights_eq hp0 hp1
-  obtain ⟨q', rfl⟩ := exists_stdSimplex_weights_eq hq0 hq1
-  exact ⟨⟨p', hp⟩, q', hq⟩
+    IsMinimaxValue M v :=
+  ⟨⟨.ofFintype p hp0 hp1, hp⟩, .ofFintype q hq0 hq1, hq⟩
 
 /-- If `p` pays at most `c` against every column, it pays at most `c` against every mixed column
 strategy. -/

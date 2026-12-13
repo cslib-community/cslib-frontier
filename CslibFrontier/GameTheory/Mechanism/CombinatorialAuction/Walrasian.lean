@@ -13,12 +13,12 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.BooleanAlgebra
 public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -111,6 +111,10 @@ structure Allocation (N M : Type*) where
   bundle : N → Finset M
   /-- Distinct bidders receive disjoint bundles (`Sᵢ ∩ Sⱼ = ∅` for `i ≠ j`). -/
   disjoint : Pairwise (Function.onFun Disjoint bundle)
+
+instance {N M : Type*} [Finite N] [Finite M] : Finite (Allocation N M) :=
+  have := Fintype.ofFinite M
+  Finite.of_injective Allocation.bundle fun _ _ => Allocation.ext
 
 /-- The *social welfare* `∑ i, v i (a.bundle i)` obtained by allocation `a` under valuation
 profile `v` ([BlumrosenNisan2007], Definition 11.2, p. 268). -/
@@ -654,8 +658,7 @@ theorem exists_isLPROptimal_noEquilibriumVal :
         rw [Finset.sum_const, nsmul_eq_mul]
         cases i <;> simp only [noEquilibriumVal, Bool.false_eq_true, ↓reduceIte] <;>
           split_ifs with hS
-        · have hc : (1 : ℝ) ≤ (S.card : ℝ) := by exact_mod_cast Finset.card_pos.mpr hS
-          linarith
+        · cast_linarith only [Finset.card_pos.mpr hS]
         · positivity
         · norm_num [hS]
         · positivity

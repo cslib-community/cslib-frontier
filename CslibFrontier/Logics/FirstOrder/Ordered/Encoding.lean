@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.Logics.FirstOrder.Encoding.Power
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -154,31 +155,32 @@ noncomputable def inputLength : (language v.powerLanguage).Formula (Fin 1) :=
 noncomputable def inputBit : (language v.powerLanguage).Formula (Fin 1) :=
   v.prefixBit v.count (.var 0)
 
-private theorem frame_true_iff (w : List Bool) (p : ℕ) :
-    (frame w)[p]? = some true ↔
+private theorem delimit_true_iff (w : List Bool) (p : ℕ) :
+    (delimit w)[p]? = some true ↔
       ∃ j < w.length, p = 2 * j ∨ (w[j]? = some true ∧ p = 2 * j + 1) := by
   constructor
   · intro h
     have hp := (List.getElem?_eq_some_iff.mp h).choose
-    rw [length_frame] at hp
+    rw [length_delimit] at hp
     have hne : p ≠ 2 * w.length := fun he => by
-      rw [he, getElem?_frame_two_mul_length] at h; contradiction
+      rw [he, getElem?_delimit_two_mul_length] at h
+      contradiction
     have hj : p / 2 < w.length := by omega
     refine ⟨p / 2, hj, ?_⟩
     rcases Nat.mod_two_eq_zero_or_one p with hm | hm
     · exact Or.inl (by omega)
     · have he : p = 2 * (p / 2) + 1 := by omega
-      rw [he, getElem?_frame_two_mul_add_one hj] at h
+      rw [he, getElem?_delimit_two_mul_add_one hj] at h
       exact Or.inr ⟨h, he⟩
   · rintro ⟨j, hj, he | ⟨hb, he⟩⟩
-    · rw [he, getElem?_frame_two_mul hj]
-    · rw [he, getElem?_frame_two_mul_add_one hj, hb]
+    · rw [he, getElem?_delimit_two_mul hj]
+    · rw [he, getElem?_delimit_two_mul_add_one hj, hb]
 
-private theorem shifted_frame_true_iff (w : List Bool) (base p : ℕ) :
-    base ≤ p ∧ (frame w)[p - base]? = some true ↔
+private theorem shifted_delimit_true_iff (w : List Bool) (base p : ℕ) :
+    base ≤ p ∧ (delimit w)[p - base]? = some true ↔
       ∃ j < w.length, p = base + 2 * j ∨
         (w[j]? = some true ∧ p = base + 2 * j + 1) := by
-  rw [frame_true_iff]
+  rw [delimit_true_iff]
   constructor
   · rintro ⟨hp, j, hj, he | ⟨hb, he⟩⟩
     exacts [⟨j, hj, Or.inl (by omega)⟩, ⟨j, hj, Or.inr ⟨hb, by omega⟩⟩]
@@ -208,9 +210,9 @@ private theorem realize_prefixEnd {a : EncodedStructure} (ha : v.WellFormed a)
       RelMap (L := v.inputLanguage) (Sum.inl v.powerLt) x ↔ x 0 < x 1 := Iff.rfl
   induction m generalizing α with
   | zero =>
-    have hn : a.1 < B := (card_le_length_encStructure a).trans_lt hB
-    rw [prefixEnd, realize_frameEnd _ _ _ _ a.1 hn hlt (fun _ => Iff.rfl)]
-    fo_simp [Nat.zero_add, encStructurePrefix_zero, length_frame, encUnary_apply,
+    have hn : a.card < B := (card_le_length_encStructure a).trans_lt hB
+    rw [prefixEnd, realize_frameEnd _ _ _ _ a.card hn hlt (fun _ => Iff.rfl)]
+    fo_simp [Nat.zero_add, encStructurePrefix_zero, length_delimit, encUnary_apply,
       List.length_replicate]
   | succ m ih =>
     have hm' : m < v.count := by omega
@@ -218,17 +220,19 @@ private theorem realize_prefixEnd {a : EncodedStructure} (ha : v.WellFormed a)
     have hi : m + 1 = i.val + 1 := rfl
     have hp := v.prefix_length_lt ha hB (Nat.le_of_lt hm')
     have hs := v.prefix_length_lt ha hB hm
-    rw [hi, v.encStructurePrefix_succ, List.length_append, length_frame] at hs
+    rw [hi, v.encStructurePrefix_succ, List.length_append, length_delimit] at hs
     have hlen : (v.table a (v.symbol i)).length < B := by omega
     have hdom (j : Fin B) : (v.tableDomain i).Realize ![j] ↔
-        j.val < (v.table a (v.symbol i)).length := by rw [ha.length_table]; exact Iff.rfl
+        j.val < (v.table a (v.symbol i)).length := by
+      rw [ha.length_table]
+      exact Iff.rfl
     fo_simp [prefixEnd, dite_eq_left hm']
     constructor
     · rintro ⟨u, hu, hf⟩
       have hb := (ih (Nat.le_of_lt hm') _ (Sum.elim env u)).mp hu
       have he := (realize_frameEnd _ _ _ _ _ hlen hlt hdom).mp hf
       fo_simp at hb he
-      simpa only [hi, v.encStructurePrefix_succ, List.length_append, length_frame, Nat.add_assoc,
+      simpa only [hi, v.encStructurePrefix_succ, List.length_append, length_delimit, Nat.add_assoc,
         ← (hb : (v.encStructurePrefix a i.val).length = (u ()).val)] using
         (he : (u ()).val + 2 * (v.table a (v.symbol i)).length + 1 = (last.realize env).val)
     · intro he
@@ -236,7 +240,7 @@ private theorem realize_prefixEnd {a : EncodedStructure} (ha : v.WellFormed a)
         (ih (Nat.le_of_lt hm') _ _).mpr rfl,
         (realize_frameEnd _ _ _ _ _ hlen hlt hdom).mpr ?_⟩
       fo_simp
-      simpa only [hi, v.encStructurePrefix_succ, List.length_append, length_frame, Nat.add_assoc]
+      simpa only [hi, v.encStructurePrefix_succ, List.length_append, length_delimit, Nat.add_assoc]
         using he
 
 /-- The direct first-order length formula equals the length of the native machine input.
@@ -260,28 +264,31 @@ private theorem realize_prefixBit {a : EncodedStructure} (ha : v.WellFormed a)
   let _ := v.powerStructure a B
   induction m generalizing α with
   | zero =>
-    have hdom (j : Fin B) : v.elementDomain.Realize ![j] ↔ j.val < (encUnary a.1).length := by
-      simp only [encUnary_apply, List.length_replicate]; rfl
-    have hbit (j : Fin B) (hj : j.val < (encUnary a.1).length) :
+    have hdom (j : Fin B) : v.elementDomain.Realize ![j] ↔ j.val < (encUnary a.card).length := by
+      simp only [encUnary_apply, List.length_replicate]
+      rfl
+    have hbit (j : Fin B) (hj : j.val < (encUnary a.card).length) :
         (⊤ : v.inputLanguage.Formula (Fin 1)).Realize ![j] ↔
-          (encUnary a.1)[j.val]? = some true := by
+          (encUnary a.card)[j.val]? = some true := by
       fo_simp [encUnary_apply, List.getElem?_replicate,
-        ite_eq_left (by simpa using hj : j.val < a.1)]
+        ite_eq_left (by simpa using hj : j.val < a.card)]
     have hf := realize_frameBit v.elementDomain ⊤ (zero v.powerLanguage) pos env
-      (encUnary a.1) hdom hbit
+      (encUnary a.card) hdom hbit
     fo_simp [Nat.zero_add] at hf
     simpa only [prefixBit, encStructurePrefix_zero] using
-      hf.trans (frame_true_iff _ _).symm
+      hf.trans (delimit_true_iff _ _).symm
   | succ m ih =>
     have hm' : m < v.count := by omega
     let i : Fin v.count := ⟨m, hm'⟩
     have hi : m + 1 = i.val + 1 := rfl
     have hp := v.prefix_length_lt ha hB (Nat.le_of_lt hm')
     have hdom (j : Fin B) : (v.tableDomain i).Realize ![j] ↔
-        j.val < (v.table a (v.symbol i)).length := by rw [ha.length_table]; exact Iff.rfl
+        j.val < (v.table a (v.symbol i)).length := by
+      rw [ha.length_table]
+      exact Iff.rfl
     have hbit (j : Fin B) (hj : j.val < (v.table a (v.symbol i)).length) :
         (v.tableBit i).Realize ![j] ↔ (v.table a (v.symbol i))[j.val]? = some true := by
-      change (j.val < a.1 ^ (v.symbol i).1 ∧
+      change (j.val < a.card ^ (v.symbol i).1 ∧
         (v.table a (v.symbol i)).getD j.val false = true) ↔ _
       simp [← ha.length_table, hj]
     fo_simp [prefixBit, dite_eq_left hm']
@@ -291,12 +298,12 @@ private theorem realize_prefixBit {a : EncodedStructure} (ha : v.WellFormed a)
       have hb := (v.realize_prefixEnd ha hB (Nat.le_of_lt hm') _ _).mp hu
       have hf' := (realize_frameBit _ _ _ _ _ _ hdom hbit).mp hf
       fo_simp at hb hf'
-      exact (shifted_frame_true_iff _ _ _).mpr (hb ▸ hf')
+      exact (shifted_delimit_true_iff _ _ _).mpr (hb ▸ hf')
     · refine ⟨fun _ => ⟨(v.encStructurePrefix a m).length, hp⟩,
         (v.realize_prefixEnd ha hB (Nat.le_of_lt hm') _ _).mpr rfl,
         (realize_frameBit _ _ _ _ _ _ hdom hbit).mpr ?_⟩
       fo_simp
-      exact (shifted_frame_true_iff _ _ _).mp hf
+      exact (shifted_delimit_true_iff _ _ _).mp hf
 
 /-- The direct first-order input-bit formula recognizes precisely the set bits of the existing
 native machine encoding, including its frame markers and rejecting terminators and padding. -/

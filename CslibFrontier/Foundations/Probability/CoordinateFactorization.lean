@@ -32,6 +32,23 @@ private theorem expect_filter_eq_expect_product {R A : Type*} [Fintype R] [Decid
         ({a | v a} : Finset A), f z :=
   expect_equiv _ (fun σ => by simp) fun σ _ => hF σ
 
+/-- Average the coordinate `t` first, under an event of another coordinate `s` and an event of `t`.
+The value may depend on all coordinates. -/
+theorem expect_pi_split_filter {R A : Type*} [Fintype R] [DecidableEq R]
+    [Fintype A] [Nonempty A] {s t : R} (hst : s ≠ t)
+    (p q : A → Prop) [DecidablePred p] [DecidablePred q]
+    (f : ({j : R // j ≠ t} → A) → A → ℝ) :
+    (𝔼 σ ∈ ({σ : R → A | p (σ s) ∧ q (σ t)} : Finset _), f (fun j => σ j) (σ t)) =
+      𝔼 σ ∈ ({σ : R → A | p (σ s)} : Finset _), 𝔼 a ∈ ({a | q a} : Finset A),
+        f (fun j => σ j) a := by
+  have hsource := expect_filter_eq_expect_product hst p (fun _ => True)
+    (fun σ => 𝔼 a ∈ ({a | q a} : Finset A), f (fun j => σ j) a)
+    (fun z => 𝔼 a ∈ ({a | q a} : Finset A), f z.1 a) fun _ => rfl
+  simp only [and_true, filter_true_of_mem, mem_univ, forall_const, expect_product,
+    Fintype.expect_const] at hsource
+  rw [expect_filter_eq_expect_product hst p q (fun σ => f (fun j => σ j) (σ t))
+    (fun z => f z.1 z.2) fun _ => rfl, hsource, expect_product]
+
 /-- Factor a terminal-only value from a function of all other coordinates, conditioning
 on an old source event and a terminal event. This never introduces a second full seed. -/
 theorem expect_pi_split_mul_filter {R A : Type*} [Fintype R] [DecidableEq R]
@@ -42,13 +59,7 @@ theorem expect_pi_split_mul_filter {R A : Type*} [Fintype R] [DecidableEq R]
       L (fun j => σ j) * G (σ t)) =
     (𝔼 σ ∈ ({σ : R → A | p (σ s)} : Finset _), L (fun j => σ j)) *
       (𝔼 a ∈ ({a | q a} : Finset A), G a) := by
-  have hpair := expect_filter_eq_expect_product hst p q (fun σ => L (fun j => σ j) * G (σ t))
-    (fun z => L z.1 * G z.2) fun _ => rfl
-  have hsource := expect_filter_eq_expect_product hst p (fun _ => True)
-    (fun σ => L (fun j => σ j)) (fun z => L z.1) fun _ => rfl
-  simp only [and_true, filter_true_of_mem, mem_univ, forall_const, expect_product,
-    Fintype.expect_const] at hsource
-  rw [hpair, hsource, expect_product]
+  rw [expect_pi_split_filter hst p q fun rest a => L rest * G a]
   simp_rw [← mul_expect]
   rw [← expect_mul]
 

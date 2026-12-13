@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Combinatorics.FiniteCover
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Cslib.Computability.Circuit.Boolean.Counting
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.Floor.Semiring
@@ -270,26 +271,26 @@ def constWord (N : ℕ) (w : List Bool) : List (Formula signature N) :=
     evalWord (constWord N w) T = w := by
   simp only [evalWord, constWord, List.map_map, Function.comp_def, Formula.eval_const, List.map_id']
 
-/-- Lift `Turing.MultiTapeTM.frame` to a list of De Morgan formulas: each formula `F` becomes
+/-- Lift `Cslib.Encoding.delimit` to a list of De Morgan formulas: each formula `F` becomes
 `[Formula.const true, F]`, terminated by `[Formula.const false]`. -/
 def frameWord {N : ℕ} (fs : List (Formula signature N)) : List (Formula signature N) :=
   fs.flatMap (fun F => [Formula.const true, F]) ++ [Formula.const false]
 
 @[simp] theorem evalWord_frameWord {N : ℕ} (fs : List (Formula signature N)) (T : BitString N) :
-    evalWord (frameWord fs) T = frame (evalWord fs T) := by
+    evalWord (frameWord fs) T = delimit (evalWord fs T) := by
   induction fs with
   | nil => rfl
   | cons F fs ih =>
     have hcons : frameWord (F :: fs) = Formula.const true :: F :: frameWord fs := rfl
-    rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, frame_cons]
+    rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, delimit_cons]
 
-/-- Lift `Turing.MultiTapeTM.encPair` to two lists of De Morgan formulas. -/
+/-- Lift `Cslib.Encoding.encProd` to two lists of De Morgan formulas. -/
 def pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N)) : List (Formula signature N) :=
   frameWord fs₁ ++ fs₂
 
 @[simp] theorem evalWord_pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N))
     (T : BitString N) :
-    evalWord (pairWord fs₁ fs₂) T = frame (evalWord fs₁ T) ++ evalWord fs₂ T := by
+    evalWord (pairWord fs₁ fs₂) T = delimit (evalWord fs₁ T) ++ evalWord fs₂ T := by
   simp only [pairWord, evalWord_append, evalWord_frameWord]
 
 /-- The formula word on `2 ^ n` variables encoding a single sample `(List.ofFn y, f y)` where
@@ -300,9 +301,9 @@ def sampleWord (n : ℕ) (y : BitString n) : List (Formula signature (2 ^ n)) :=
 
 @[simp] theorem evalWord_sampleWord (n : ℕ) (y : BitString n) (T : BitString (2 ^ n)) :
     evalWord (sampleWord n y) T =
-      encPair encBits encBool (List.ofFn y, ((MCSP.truthTable n).symm T) y) := by
+      encProd encBits encBool (List.ofFn y, ((MCSP.truthTable n).symm T) y) := by
   simp only [sampleWord, evalWord_pairWord, evalWord_constWord, evalWord_cons, evalWord_nil,
-    Formula.eval_input, encPair_apply, encBits_apply, encBool_apply, MCSP.truthTable_symm_apply]
+    Formula.eval_input, encProd_apply, encBits_apply, encBool_apply, MCSP.truthTable_symm_apply]
 
 /-- The formula word on `2 ^ n` variables whose evaluation on a truth table `T` equals
 `SuccinctMCSP.enc (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s)`. -/
@@ -315,7 +316,7 @@ def succinctWord (n : ℕ) (S : Finset (BitString n)) (s : ℕ) : List (Formula 
 private theorem evalWord_flatMap_sampleWord (n : ℕ) (l : List (BitString n))
     (T : BitString (2 ^ n)) :
     evalWord (l.flatMap fun y => frameWord (sampleWord n y)) T =
-      encList (encPair encBits encBool)
+      encList (encProd encBits encBool)
         (l.map fun y => (List.ofFn y, ((MCSP.truthTable n).symm T) y)) := by
   induction l with
   | nil => rfl
@@ -332,7 +333,7 @@ encoding `SuccinctMCSP.enc (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n
         (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s) := by
   rw [SuccinctMCSP.enc_apply, SuccinctMCSP.toRaw_apply, SuccinctMCSP.rawSamples_ofFunction]
   simp only [succinctWord, evalWord_pairWord, evalWord_constWord, evalWord_flatMap_sampleWord,
-    encPair_apply, SuccinctMCSP.Instance.ofFunction]
+    encProd_apply, SuccinctMCSP.Instance.ofFunction]
 
 private theorem leafSize_le_one_of_mem_constWord {N : ℕ} {w : List Bool}
     {F : Formula signature N} (hF : F ∈ constWord N w) : F.leafSize ≤ 1 := by
@@ -530,14 +531,8 @@ theorem exists_formula_separating_gapMCSP_of_queryList {s₁ s₂ : ℕ → ℕ}
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_all_ofFunction_SuccinctMCSP n qs
   have hsum : (qs.map fun p =>
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
-        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤ qs.length * L := by
-    have hmap := List.sum_le_length_nsmul
-      (qs.map fun p => formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
-        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))) L (by
-      intro x hx
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-      exact hL p hp)
-    simpa only [List.length_map, smul_eq_mul] using hmap
+        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤ qs.length * L :=
+    List.sum_map_le_length_mul hL
   refine ⟨F, hFleaf.trans hsum, fun T hyes => ?_, fun T hnoT => ?_⟩
   · rw [hFeval T, decide_eq_true_eq]
     intro p hp
@@ -1033,19 +1028,10 @@ theorem exists_formula_separating_approxMCSP_of_agrees
   have hsum : (qs.map fun p =>
       formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤
         (2 ^ n + 1) * B := by
-    have hmap := List.sum_le_length_nsmul
-      (qs.map fun p => formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))) B
-      (by
-        intro x hx
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
-        refine hB (Finset.univ.image (ωs j)).card ?_
-        calc (Finset.univ.image (ωs j)).card
-            ≤ (Finset.univ : Finset (Fin (k n * (M + 2)))).card := Finset.card_image_le
-          _ = k n * (M + 2) := by simp)
-    refine hmap.trans ?_
-    simp only [qs, List.length_map, List.length_ofFn, smul_eq_mul]
-    exact Nat.mul_le_mul_right B (Nat.le_succ _)
+    refine (List.sum_map_le_length_mul (c := B) fun p hp => ?_).trans ?_
+    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
+      exact hB _ (Finset.card_image_le.trans (by simp))
+    · simpa only [qs, List.length_ofFn, Nat.cast_id] using Nat.mul_le_mul_right B (Nat.le_succ _)
   refine ⟨F, hFleaf.trans hsum, fun T hT => ?_, fun T hT => ?_⟩
   · rw [hFeval T, decide_eq_true_eq]
     intro p hp

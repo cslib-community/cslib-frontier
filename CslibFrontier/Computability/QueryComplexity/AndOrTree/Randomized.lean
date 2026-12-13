@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 
 /-!
 # Evaluating the AND–OR tree with zero error in `n ^ (log₄ 3)` expected queries
@@ -51,7 +52,8 @@ leaves the zero-error randomized complexity is at most `3 ^ k = n ^ (log₄ 3) �
 
 Saks and Wigderson [Saks and Wigderson][SaksWigderson1986] proved the matching lower bound
 `R₀ = Ω(n ^ (log₂ α))` for the NAND tree, so the directional algorithm is optimal up to a
-constant factor. That lower bound is not formalized here.
+constant factor; that lower bound is formalized in
+`CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson`.
 
 ## Main definitions
 
@@ -132,9 +134,10 @@ otherwise. -/
 @[expose] def directionalTree : (d : ℕ) → DirectionalCoins d → DecisionTree (Fin d → Bool) Bool
   | 0, _ => .node Fin.elim0 (.leaf false) (.leaf true)
   | d + 1, ω =>
-    let t₀ := (directionalTree d (coinsEquiv d ω).2.1).mapQueries (Fin.cons false)
-    let t₁ := (directionalTree d (coinsEquiv d ω).2.2).mapQueries (Fin.cons true)
-    cond (coinsEquiv d ω).1 (nandThen t₁ t₀) (nandThen t₀ t₁)
+    let (b, ω₀, ω₁) := coinsEquiv d ω
+    let t₀ := (directionalTree d ω₀).mapQueries (Fin.cons false)
+    let t₁ := (directionalTree d ω₁).mapQueries (Fin.cons true)
+    cond b (nandThen t₁ t₀) (nandThen t₀ t₁)
 
 theorem directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : DirectionalCoins d) :
     directionalTree (d + 1) ((coinsEquiv d).symm (b, ω₀, ω₁)) =
@@ -186,6 +189,11 @@ theorem cost_directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : Directiona
 /-- The **directional algorithm**: evaluate a uniformly random child first and short-circuit. -/
 noncomputable def directional (d : ℕ) : RandomizedDecisionTree (Fin d → Bool) Bool :=
   uniformMixture (directionalTree d)
+
+/-- Unfolding equation for `directional`. -/
+theorem directional_eq (d : ℕ) :
+    directional d = uniformMixture (directionalTree d) := by
+  rw [directional]
 
 /-- The directional algorithm is always correct. -/
 theorem directional_computes (d : ℕ) : (directional d).Computes 0 (nandTree d) :=
@@ -269,6 +277,10 @@ theorem expectedCost_directional_le (k : ℕ) :
 NAND tree: the positive root of `2 α² = α + 4`. -/
 noncomputable def directionalRate : ℝ := (1 + √33) / 4
 
+/-- Unfolding equation for `directionalRate`. -/
+theorem directionalRate_eq : directionalRate = (1 + √33) / 4 := by
+  rw [directionalRate]
+
 private theorem five_lt_sqrt_33 : 5 < √(33 : ℝ) :=
   (Real.lt_sqrt (by norm_num)).2 (by norm_num)
 
@@ -289,6 +301,24 @@ theorem directionalRate_lt_seven_fourths : directionalRate < 7 / 4 := by
 /-- `α ^ 2 < 3`, so the sharp rate improves on the `3 ^ k` bound at even depth `2k`. -/
 theorem directionalRate_sq_lt_three : directionalRate ^ 2 < 3 := by
   linarith [two_mul_directionalRate_sq, directionalRate_lt_seven_fourths]
+
+/-- `3 / 4 < log₂ α`: the NAND-tree exponent `log₂ ((1 + √33) / 4) ≈ 0.75373` strictly exceeds
+`3 / 4`. -/
+theorem three_quarters_lt_logb_directionalRate :
+    (3 / 4 : ℝ) < Real.logb 2 directionalRate := by
+  have h2 := two_mul_directionalRate_sq
+  have h32 := three_halves_lt_directionalRate
+  have hα_gt : (28 : ℝ) / 17 < directionalRate := by nlinarith
+  have hα4 : (8 : ℝ) < directionalRate ^ 4 := by
+    have h4 : 8 * directionalRate ^ 4 = 17 * directionalRate + 36 := by
+      linear_combination (4 * directionalRate ^ 2 + 2 * directionalRate + 9) * h2
+    linarith
+  have hlog : Real.logb 2 (8 : ℝ) < Real.logb 2 (directionalRate ^ 4) :=
+    Real.logb_lt_logb (by norm_num) (by norm_num) hα4
+  rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num)] at hlog
+  norm_num at hlog
+  linarith
 
 /-- **The sharp bound for the directional algorithm**, after Snir [Snir][Snir1985]: with
 `α = directionalRate`, the expected cost at depth `d` is at most `α ^ d` on value `true` and
@@ -371,16 +401,11 @@ theorem zeroErrorComplexity_andOrTree_le (k : ℕ) : zeroErrorComplexity (andOrT
   let ⟨_, hμ, hc⟩ := exists_computes_zero_expectedCost_andOrTree_le k
   zeroErrorComplexity_le hμ hc
 
-private theorem pow_rpow_logb_eq {a b : ℝ} (ha : 0 < a) (ha1 : a ≠ 1) (hb : 0 < b) (k : ℕ) :
-    (a ^ k) ^ Real.logb a b = b ^ k := by
-  rw [← Real.rpow_natCast, ← Real.rpow_mul ha.le, mul_comm, Real.rpow_mul ha.le,
-    Real.rpow_logb ha ha1 hb, Real.rpow_natCast]
-
 /-- `R₀(T_{2,k}) ≤ n ^ (log₄ 3) ≈ n ^ 0.793` for the AND–OR tree `T_{2,k}` on `n = 4 ^ k`
 leaves. -/
 theorem zeroErrorComplexity_andOrTree_le_rpow (k : ℕ) :
     zeroErrorComplexity (andOrTree k) ≤ ((4 : ℝ) ^ k) ^ Real.logb 4 3 := by
-  rw [pow_rpow_logb_eq (by norm_num) (by norm_num) (by norm_num)]
+  rw [Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num)]
   exact zeroErrorComplexity_andOrTree_le k
 
 /-- **Randomness helps for the AND–OR tree**: `R₀(T_{2,k}) < D(T_{2,k})` for `k ≥ 1`. -/
@@ -415,7 +440,7 @@ theorem zeroErrorComplexity_andOrTree_le_rpow_rate (k : ℕ) :
       (directionalRate - 1 / 2) * ((4 : ℝ) ^ k) ^ Real.logb 2 directionalRate := by
   have hα : 0 < directionalRate := by linarith [three_halves_lt_directionalRate]
   have h4 : (4 : ℝ) ^ k = (2 : ℝ) ^ (2 * k) := by rw [pow_mul]; norm_num
-  rw [h4, pow_rpow_logb_eq (by norm_num) (by norm_num) hα]
+  rw [h4, Real.pow_rpow_logb (by norm_num) (by norm_num) hα]
   exact zeroErrorComplexity_andOrTree_le_rate k
 
 end Cslib.QueryComplexity

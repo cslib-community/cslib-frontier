@@ -20,6 +20,13 @@ namespace CslibFrontierTests.WordRAM
 
 open Cslib.WordRAM
 
+/-- Even an unreachable random draw in an until-loop appears in the assembled instructions. -/
+example {r : ℕ} (i : Fin r) (pc : ℕ) :
+    let c : Code .standard r := .branch (.eq i i) .skip (.loopUntil (.eq i i) (.rand i i))
+    ¬Program.IsRandFree (c.assemble pc) := by
+  intro c h
+  exact (Code.isRandFree_assemble.mp h).2
+
 /-! ## The machine -/
 
 /-- Overflow faults (`8` at width `3`, or `5 + 5` at width `3`), running off the end of a program

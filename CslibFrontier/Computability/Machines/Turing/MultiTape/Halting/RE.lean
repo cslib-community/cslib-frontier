@@ -1,15 +1,22 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Computability.RE
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Recursively enumerable sets
@@ -30,6 +37,9 @@ computable (`Turing.MultiTapeTM.IsRE.rePred`).
 
 ## Main results
 
+* `Turing.MultiTapeTM.isRE_setOf_exists`: the projection `{a | ∃ t, P a t}` of a polynomial-time
+  predicate is recursively enumerable.
+* `Turing.MultiTapeTM.isRE_haltingProblem`: the native halting problem is recursively enumerable.
 * `Turing.MultiTapeTM.IsRE.empty`, `Turing.MultiTapeTM.IsRE.univ`: the empty and universal sets
   are recursively enumerable under every encoding.
 * `Turing.MultiTapeTM.IsRE.rePred`, `Turing.MultiTapeTM.IsRE.rePred_bits`: the bridge to Mathlib's
@@ -52,33 +62,35 @@ def IsRE (L : Set α) (enc : α ↪ List Bool) : Prop :=
   ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
     ∀ a, a ∈ L ↔ tm.Halts (enc a)
 
+/-- The projection of a polynomial-time predicate, with its witness in unary, is recursively
+enumerable: search for the least witness. -/
+theorem isRE_setOf_exists {α : Type} {encIn : α ↪ List Bool} {P : α → ℕ → Bool}
+    (hP : ComputableInPolyTime (fun p : α × ℕ => P p.1 p.2) (encProd encIn encUnary) encBool) :
+    IsRE {a | ∃ t, P a t = true} encIn := by
+  obtain ⟨k, State, hfin, tm, _, _, -, h⟩ := exists_unboundedSearch (encOut := encBits)
+    (f := fun a t => if P a t then some [] else none) (.ite' hP (.const _) (.const _))
+  exact ⟨k, State, hfin, tm, fun a => by rw [h]; simp⟩
+
+/-- **The halting problem is recursively enumerable**: search for a step count at which the
+universal simulator reports halting. -/
+theorem isRE_haltingProblem : IsRE haltingProblem (encProd encBits encBits) := by
+  let P : List Bool × List Bool → ℕ → Bool :=
+    fun p t => (Universal.universal (Universal.decodeDesc p.1, p.2.map Universal.eBit, t)).2
+  have hP : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => P q.1 q.2)
+      (encProd (encProd encBits encBits) encUnary) encBool := by polytime [P]
+  exact isRE_setOf_exists hP
+
 /-- The empty set is recursively enumerable under every encoding. -/
 theorem IsRE.empty (enc : α ↪ List Bool) : IsRE (∅ : Set α) enc := by
-  let spin : MultiTapeTM 0 Bool Unit :=
-    MultiTapeTM.ofTr () fun _ _ _ =>
-      { inputTape := 0, workTapes := Fin.elim0, output := none, state := some () }
-  refine ⟨0, Unit, inferInstance, spin, fun a => ?_⟩
-  simp only [Set.mem_empty_iff_false, false_iff]
-  rintro ⟨t, ht⟩
-  have hstate : ∀ n, (spin.runFrom (spin.initCfg (enc a)) n).state = some () := by
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih =>
-      rw [runFrom, Function.iterate_succ_apply', ← runFrom, MultiTapeTM.step_of_state ih]
-      simp [spin, Action.apply]
-  exact Option.some_ne_none () ((hstate t).symm.trans ht)
+  obtain ⟨k, State, hfin, tm, h⟩ := isRE_setOf_exists (encIn := encBits) (P := fun _ _ => false)
+    (.const false)
+  exact ⟨k, State, hfin, tm, fun a => by simpa using h (enc a)⟩
 
 /-- The universal set is recursively enumerable under every encoding. -/
 theorem IsRE.univ (enc : α ↪ List Bool) : IsRE (Set.univ : Set α) enc := by
-  let halt : MultiTapeTM 0 Bool Unit :=
-    MultiTapeTM.ofTr () fun _ _ _ =>
-      { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
-  refine ⟨0, Unit, inferInstance, halt, fun a => ?_⟩
-  simp only [Set.mem_univ, true_iff]
-  refine ⟨1, ?_⟩
-  rw [runFrom_one, MultiTapeTM.step_of_state (q := ()) rfl]
-  simp [halt, Action.apply]
+  obtain ⟨k, State, hfin, tm, h⟩ := isRE_setOf_exists (encIn := encBits) (P := fun _ _ => true)
+    (.const true)
+  exact ⟨k, State, hfin, tm, fun a => by simpa using h (enc a)⟩
 
 /-- A set that is recursively enumerable with respect to a computable encoding is recursively
 enumerable in Mathlib's sense. -/

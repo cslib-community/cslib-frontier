@@ -78,7 +78,7 @@ theorem pushWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
   | nil =>
     have hs : cfg.tapes.workTapeSymbols tape = none := by
       simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _)
-    simp [runBranch, pushWorkWord_step_blank tape cfg hstate hs]
+    simp [runBranch_cons, pushWorkWord_step_blank tape cfg hstate hs]
   | cons bit rest ih =>
     have hs : cfg.tapes.workTapeSymbols tape = some bit := by
       simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _)
@@ -92,12 +92,18 @@ theorem pushWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
       have h := hword (j + 1) (by simpa using Nat.succ_le_succ hj)
       simpa [next, Int.add_assoc, Int.add_comm (1 : ℤ)] using h
     have hrun := ih next rfl hsuffix
-    rw [List.length_cons, List.replicate_succ, runBranch,
+    rw [List.length_cons, List.replicate_succ, runBranch_cons,
       pushWorkWord_step_bit tape bit cfg hstate hs]
     change (pushWorkWord tape).runBranch next _ = _
     rw [hrun]
     simp [next, Function.update, List.reverse_cons, List.append_assoc, Int.add_assoc,
       Int.add_comm (1 : ℤ)]
+
+/-- A native push offers at most one transition occurrence. -/
+theorem pushWorkWord_actions_length_le_one {wordIn : List Bool} (tape : Fin k)
+    (cfg : AuxPDA.Cfg k Bool Bool Unit wordIn) : ((pushWorkWord tape).actions cfg).length ≤ 1 := by
+  cases hc : cfg.tapes.state <;> cases hw : cfg.tapes.workTapeSymbols tape <;>
+    simp [actions, pushWorkWord, hc, hw]
 
 /-- Every push branch halts within the word length plus the closing blank test. -/
 theorem pushWorkWord_haltsWithin {wordIn : List Bool} (tape : Fin k)
@@ -107,11 +113,9 @@ theorem pushWorkWord_haltsWithin {wordIn : List Bool} (tape : Fin k)
       cfg.tapes.workTapes tape (cfg.tapes.workTapePos tape + (j : ℤ)) = word[j]?) :
     (pushWorkWord tape).HaltsWithin (word.length + 1) cfg := by
   rw [← List.length_replicate (a := (0 : ℕ)) (n := word.length + 1)]
-  refine (pushWorkWord tape).haltsWithin_of_runBranch_of_actions_length_le_one
-    ?_ (pushWorkWord_runBranch tape cfg word hstate hword) rfl
-  intro c
-  cases hc : c.tapes.state <;> cases hw : c.tapes.workTapeSymbols tape <;>
-    simp [actions, pushWorkWord, hc, hw]
+  exact (pushWorkWord tape).haltsWithin_of_runBranch_of_actions_length_le_one
+    (pushWorkWord_actions_length_le_one tape)
+    (pushWorkWord_runBranch tape cfg word hstate hword) rfl
 
 private def writeWorkBitAction (tape : Fin k) (bit : Bool) : Turing.Action k Bool Unit :=
   ⟨0, fun i => if i = tape then (some (some bit), 1) else (none, 0), none, some ()⟩
@@ -211,6 +215,43 @@ private theorem writeWordBlock_cons (initial : ℤ → Option Bool) (pos : ℤ) 
     · exact Function.update_of_ne hz _ _
 
 open MultiTapeTM.CopyBlock in
+/-- Replay a marked write scan. The stack at each step depends on the remaining suffix:
+a pop keeps that suffix above its original tail, while a guess keeps the whole stack. -/
+private theorem runBranch_writeMarkedWord {wordIn : List Bool} {σ : Type*} (tape : Fin k)
+    (M : CountingAuxPDA k Bool σ Unit) (occurrence : Bool → ℕ) (stack : List Bool → List σ)
+    (stepBit : ∀ (cfg : Turing.Cfg k Bool Unit wordIn) bit suffix,
+      cfg.state = some () → (cfg.workTapeSymbols tape).isSome →
+      M.step? ⟨cfg, stack (bit :: suffix)⟩ (occurrence bit) =
+        some ⟨writeWorkBit tape bit cfg, stack suffix⟩)
+    (stepBlank : ∀ (cfg : Turing.Cfg k Bool Unit wordIn),
+      cfg.state = some () → cfg.workTapeSymbols tape = none →
+      M.step? ⟨cfg, stack []⟩ 0 = some ⟨{ cfg with state := none }, stack []⟩)
+    (cfg : Turing.Cfg k Bool Unit wordIn) (word : List Bool) (hstate : cfg.state = some ())
+    (hmarks : ∀ j < word.length, (cfg.workTapes tape (cfg.workTapePos tape + (j : ℤ))).isSome)
+    (hblank : cfg.workTapes tape (cfg.workTapePos tape + (word.length : ℤ)) = none) :
+    M.runBranch ⟨cfg, stack word⟩ (word.map occurrence ++ [0]) =
+      some ⟨{cfg with
+        state := none
+        workTapes := Function.update cfg.workTapes tape
+          (writeBlock (cfg.workTapes tape) (cfg.workTapePos tape)
+            (fun j => word[j.toNat]?) word.length)
+        workTapePos := Function.update cfg.workTapePos tape
+          (cfg.workTapePos tape + (word.length : ℤ))}, stack []⟩ := by
+  induction word generalizing cfg with
+  | nil =>
+    have hs : cfg.workTapeSymbols tape = none := by
+      simpa [Turing.Cfg.workTapeSymbols] using hblank
+    simp [runBranch_cons, stepBlank cfg hstate hs]
+  | cons bit word ih =>
+    have hm : (cfg.workTapeSymbols tape).isSome := by
+      simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (by simp)
+    obtain ⟨hmarks', hblank'⟩ := writeWorkBit_marked_suffix tape cfg bit hmarks hblank
+    simp only [List.map_cons, List.cons_append, runBranch_cons, stepBit cfg bit word hstate hm,
+      Option.bind_some]
+    rw [ih _ rfl hmarks' hblank']
+    simp [writeWorkBit, Function.update, writeWordBlock_cons, Int.add_assoc, Int.add_comm (1 : ℤ)]
+
+open MultiTapeTM.CopyBlock in
 /-- With one nonblank work cell per bit, followed by a blank, the native transfer pops the
 specified top-first word. It writes the word into those same cells and stops at the blank. -/
 theorem popWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
@@ -227,24 +268,20 @@ theorem popWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
             (fun j => word[j.toNat]?) word.length)
         workTapePos := Function.update cfg.tapes.workTapePos tape
           (cfg.tapes.workTapePos tape + (word.length : ℤ))}, rest⟩ := by
-  induction word generalizing cfg with
-  | nil =>
-    have hs : cfg.tapes.workTapeSymbols tape = none := by
-      simpa [Turing.Cfg.workTapeSymbols] using hblank
-    simp [runBranch, popWorkWord_step_blank tape cfg hstate hs, hstack]
-  | cons bit word ih =>
-    have hm : (cfg.tapes.workTapeSymbols tape).isSome := by
-      simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (by simp)
-    let next : AuxPDA.Cfg k Bool Bool Unit wordIn :=
-      ⟨writeWorkBit tape bit cfg.tapes, word ++ rest⟩
-    obtain ⟨hmark', hblank'⟩ := writeWorkBit_marked_suffix tape cfg.tapes bit hmarks hblank
-    have hrun := ih next rfl rfl hmark' hblank'
-    rw [List.length_cons, List.replicate_succ, runBranch,
-      popWorkWord_step_bit tape bit cfg (word ++ rest) hstate hstack hm]
-    change (popWorkWord tape).runBranch next _ = _
-    rw [hrun]
-    simp [next, writeWorkBit, Function.update, writeWordBlock_cons, Int.add_assoc,
-      Int.add_comm (1 : ℤ)]
+  rcases cfg with ⟨tapes, stack⟩
+  change stack = word ++ rest at hstack
+  subst stack
+  simpa only [List.map_const', ← List.replicate_succ', List.nil_append] using
+    runBranch_writeMarkedWord tape (popWorkWord tape) (fun _ => 0) (· ++ rest)
+      (fun c bit suffix hs hm => popWorkWord_step_bit tape bit ⟨c, bit :: suffix ++ rest⟩
+        (suffix ++ rest) hs rfl hm)
+      (fun c => popWorkWord_step_blank tape ⟨c, rest⟩) tapes word hstate hmarks hblank
+
+/-- A native pop offers at most one transition occurrence. -/
+theorem popWorkWord_actions_length_le_one {wordIn : List Bool} (tape : Fin k)
+    (cfg : AuxPDA.Cfg k Bool Bool Unit wordIn) : ((popWorkWord tape).actions cfg).length ≤ 1 := by
+  cases hc : cfg.tapes.state <;> cases hw : cfg.tapes.workTapeSymbols tape <;>
+    cases ht : cfg.topSym <;> simp [actions, popWorkWord, hc, hw, ht]
 
 /-- Every pop branch for the marked word halts within its length plus the closing blank test. -/
 theorem popWorkWord_haltsWithin {wordIn : List Bool} (tape : Fin k)
@@ -255,11 +292,9 @@ theorem popWorkWord_haltsWithin {wordIn : List Bool} (tape : Fin k)
     (hblank : cfg.tapes.workTapes tape (cfg.tapes.workTapePos tape + (word.length : ℤ)) = none) :
     (popWorkWord tape).HaltsWithin (word.length + 1) cfg := by
   rw [← List.length_replicate (a := (0 : ℕ)) (n := word.length + 1)]
-  refine (popWorkWord tape).haltsWithin_of_runBranch_of_actions_length_le_one
-    ?_ (popWorkWord_runBranch tape cfg word rest hstate hstack hmarks hblank) rfl
-  intro c
-  cases hc : c.tapes.state <;> cases hw : c.tapes.workTapeSymbols tape <;>
-    cases ht : c.topSym <;> simp [actions, popWorkWord, hc, hw, ht]
+  exact (popWorkWord tape).haltsWithin_of_runBranch_of_actions_length_le_one
+    (popWorkWord_actions_length_le_one tape)
+    (popWorkWord_runBranch tape cfg word rest hstate hstack hmarks hblank) rfl
 
 /-! ### Guessing a word into a marked interval -/
 
@@ -313,22 +348,9 @@ theorem guessWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
             (fun j => word[j.toNat]?) word.length)
         workTapePos := Function.update cfg.tapes.workTapePos tape
           (cfg.tapes.workTapePos tape + (word.length : ℤ))}, cfg.stack⟩ := by
-  induction word generalizing cfg with
-  | nil =>
-    have hs : cfg.tapes.workTapeSymbols tape = none := by
-      simpa [Turing.Cfg.workTapeSymbols] using hblank
-    simp [runBranch, guessWorkWord_step_blank tape cfg hstate hs]
-  | cons bit word ih =>
-    have hm : (cfg.tapes.workTapeSymbols tape).isSome := by
-      simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (by simp)
-    let next : AuxPDA.Cfg k Bool StackSym Unit wordIn :=
-      ⟨writeWorkBit tape bit cfg.tapes, cfg.stack⟩
-    obtain ⟨hmark', hblank'⟩ := writeWorkBit_marked_suffix tape cfg.tapes bit hmarks hblank
-    rw [trace_cons, runBranch, guessWorkWord_step_bit tape bit cfg hstate hm]
-    change (guessWorkWord tape).runBranch next _ = _
-    rw [ih next rfl hmark' hblank']
-    simp [next, writeWorkBit, Function.update, writeWordBlock_cons, Int.add_assoc,
-      Int.add_comm (1 : ℤ)]
+  exact runBranch_writeMarkedWord tape (guessWorkWord tape) Bool.toNat (fun _ => cfg.stack)
+    (fun c bit _ => guessWorkWord_step_bit tape bit ⟨c, cfg.stack⟩)
+    (fun c => guessWorkWord_step_blank tape ⟨c, cfg.stack⟩) cfg.tapes word hstate hmarks hblank
 
 private theorem guessWorkWord_actions_length {wordIn : List Bool} (tape : Fin k)
     (cfg : AuxPDA.Cfg k Bool StackSym Unit wordIn) (hstate : cfg.tapes.state = some ()) :

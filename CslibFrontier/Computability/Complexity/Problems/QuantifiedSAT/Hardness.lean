@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Tabl
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Parsing
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Hardness of bounded-alternation quantified SAT
@@ -38,18 +36,15 @@ open Cslib.Logic.PL _root_.Turing _root_.Turing.MultiTapeTM ComputableInPolyTime
 private theorem even_verifier {α : Type} {enc : α ↪ List Bool} {A : Set α} {i : ℕ}
     (hA : A ∈ SigmaP i enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      (∀ n, 1 ≤ p.eval n) ∧ ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      (∀ n, 1 ≤ p.eval n) ∧ ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, a ∈ A ↔ Alternation true (List.replicate i (2 * p.eval (enc a).length))
         (fun w => V (a, w) = true) := by
   obtain ⟨p, V, hV, hAV⟩ := exists_replicate_of_mem_SigmaP hA
   let p' := p + 1
   let trim (x : α × List Bool) :=
     trimUniformBlocks (List.replicate i p) (enc x.1).length (2 * p'.eval (enc x.1).length) x.2
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
-  refine ⟨p', fun x => V (x.1, trim x), fun _ => by simp [p'],
-    hV.comp ((fst _ _).prod (computableInPolyTime_trimUniformBlocks _ hn
-      (unary_mul.comp ((const 2).prod ((unary_eval p').comp hn))) (snd _ _))), fun a => ?_⟩
+  have _ := @computableInPolyTime_trimUniformBlocks
+  refine ⟨p', fun x => V (x.1, trim x), fun _ => by simp [p'], by polytime [trim], fun a => ?_⟩
   rw [hAV a]
   simpa only [List.length_replicate, List.map_replicate, trim] using
     (alternation_trimUniformBlocks (q := true) (ps := List.replicate i p) (n := (enc a).length)
@@ -87,7 +82,7 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   obtain ⟨p, V, hp, hV, hAV⟩ := even_verifier hA
   let r := !(Bool.not^[i] true)
   let W (x : α × List Bool) := if r then V x else !(V x)
-  have hW : ComputableInPolyTime W (encPair enc encBits) encBool := by
+  have hW : ComputableInPolyTime W (encProd enc encBits) encBool := by
     unfold W
     cases r <;> fun_prop
   obtain ⟨c, d, k, State, hfinite, tm, htm⟩ :=
@@ -96,22 +91,13 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   classical
   let width (a : α) := i * p.eval (enc a).length
   let time (a : α) := c * (2 * (enc a).length + 2 * width a + 2) ^ d
-  let tab (a : α) := CookLevin.tableau tm (frame (enc a)) (2 * width a) (time a)
+  let tab (a : α) := CookLevin.tableau tm (delimit (enc a)) (2 * width a) (time a)
   let f (a : α) := instanceOfTableau (tab a) (width a) (2 * p.eval (enc a).length) i r
-  have hn : ComputableInPolyTime (fun a : α => p.eval (enc a).length) enc encUnary :=
-    (unary_eval p).comp (encoding_length enc)
-  have hw : ComputableInPolyTime width enc encUnary := unary_mul.comp ((const i).prod hn)
-  have htab : ComputableInPolyTime tab enc
-      (encList (encList (encPair CookLevin.encVar encBool))) := by
-    have hc := CookLevin.computableInPolyTime_tableau tm
-    have hframe := bitsFrame enc
-    unfold tab time
-    fun_prop
-  have hf := instanceOfTableau_polyTime i r htab hw (unary_mul.comp ((const 2).prod hn))
+  have _ := @instanceOfTableau_polyTime
+  have _ := @polytime_orientMatrix
+  have _ := @polytime_tableauDNF
   refine ⟨fun a => orientMatrix r ⟨(f a).blocks, tableauDNF (tab a) (width a)⟩,
-    (polytime_orientMatrix r).comp
-      (encoding_mk_polyTime (encPrenexQBF_blocks_polyTime hf) (polytime_tableauDNF htab hw)),
-    ?_, ?_⟩
+    by polytime [f, tab, time, width], ?_, ?_⟩
   · intro a
     have hmul : i * (2 * p.eval (enc a).length) = 2 * width a := by dsimp only [width]; ring
     have well := instanceOfTableau_wellFormed (tab a) (width a) _ i hi hmul r
@@ -141,14 +127,13 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   let z := block σ (width a) 0 0 ++ block σ (width a) 1 0
   have hz : z.length = 2 * width a := by simp [z, length_block, two_mul]
   have hrun := (htm (a, z)).runFrom_initCfg
-  have hlen : (encPair enc encBits (a, z)).length = 2 * (enc a).length + 2 * width a + 1 := by
-    simp only [length_encPair, encBits_apply, hz]
-    omega
-  rw [hlen, encPair_apply, encBits_apply] at hrun
+  have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * width a + 1 := by
+    enc_len [hz]
+  rw [hlen, encProd_apply, encBits_apply] at hrun
   have hbase : (baseFormula (tab a) (width a)).eval σ = W (a, z) := by
     rw [Bool.eq_iff_iff, eval_baseFormula]
     change (∃ τ, CookLevin.certWord τ (2 * width a) = z ∧ (tab a).eval τ = true) ↔ _
-    rw [← hz, show tab a = CookLevin.tableau tm (frame (enc a)) z.length (time a) by rw [hz],
+    rw [← hz, show tab a = CookLevin.tableau tm (delimit (enc a)) z.length (time a) by rw [hz],
       CookLevin.exists_eval_tableau_iff,
       show time a = c * (2 * (enc a).length + 2 * width a + 1 + 1) ^ d from rfl, hrun.2]
     simpa only [encBool_apply, List.cons.injEq, and_true] using and_iff_right hrun.1

@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Extract
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time BCS trace extraction and standard-model collision reduction
@@ -83,14 +79,11 @@ theorem computableInPolyTime_bcsExtractTable (d : ℕ)
       (fun a => bcsExtractTable decSym defaultSym (tr_MT a) d (rt a))
       encIn (encOracleTable d encSym) := by
   refine ComputableInPolyTime.finFn fun idx => ?_
-  have hleaf := computableInPolyTime_extractLeafFromTrace d htr hrt
-    (ComputableInPolyTime.const idx.val)
-  convert hleaf.optionElimWithInput (body := fun _ bits => decSym bits)
-    (ComputableInPolyTime.const defaultSym)
-    (hdec.comp (ComputableInPolyTime.snd encIn encBits)) using 1
-  funext a
-  simp only [bcsExtractTable]
-  cases extractLeafFromTrace (tr_MT a) d (rt a) idx.val <;> rfl
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun a => (extractLeafFromTrace (tr_MT a) d (rt a) idx.val).elim defaultSym decSym)
+      encIn encSym).of_enc_eq fun a => by
+    simp only [bcsExtractTable]
+    cases extractLeafFromTrace (tr_MT a) d (rt a) idx.val <;> rfl
 
 /-- Straight-line extraction of all `r` committed round oracle tables from a Merkle trace
 (`bcsExtractOracles`) runs in polynomial time. -/
@@ -106,8 +99,7 @@ theorem computableInPolyTime_bcsExtractOracles (r d : ℕ)
       (fun a => bcsExtractOracles decSym defaultSym (tr_MT a) d (roots a))
       encIn (encFinFn r (encOracleTable d encSym)) :=
   ComputableInPolyTime.finFn fun j =>
-    computableInPolyTime_bcsExtractTable d defaultSym hdec htr
-      ((ComputableInPolyTime.finFn_apply encBits j).comp hroots)
+    computableInPolyTime_bcsExtractTable d defaultSym hdec htr (by realize_ppt)
 
 /-- Straight-line BCS witness extraction (`bcsExtractWitness`) runs in polynomial time when the
 underlying straight-line IOP extractor `iopExtract` and symbol decoder `decSym` run in polynomial
@@ -120,7 +112,7 @@ theorem computableInPolyTime_bcsExtractWitness (r d : ℕ)
     {decSym : List Bool → Sym} (defaultSym : Sym)
     (hiopExtract : ComputableInPolyTime
       (fun p : Stmt × (Fin r → OracleTable d Sym) => iopExtract p.1 p.2)
-      (encPair encStmt (encFinFn r (encOracleTable d encSym))) encWit)
+      (encProd encStmt (encFinFn r (encOracleTable d encSym))) encWit)
     (hdec : ComputableInPolyTime decSym encBits encSym)
     {tr_MT : γ → List (List Bool × List Bool)} {x : γ → Stmt}
     {roots : γ → Fin r → List Bool}
@@ -129,9 +121,8 @@ theorem computableInPolyTime_bcsExtractWitness (r d : ℕ)
     (hroots : ComputableInPolyTime roots encIn (encFinFn r encBits)) :
     ComputableInPolyTime
       (fun a => bcsExtractWitness iopExtract decSym defaultSym (tr_MT a) (x a) (roots a))
-      encIn encWit :=
-  hiopExtract.comp
-    (hx.prod (computableInPolyTime_bcsExtractOracles r d defaultSym hdec htr hroots))
+      encIn encWit := by
+  realize_ppt [bcsExtractWitness]
 
 /-- Finding the first opening in a BCS proof that disagrees with straight-line trace extraction
 (`bcsFindTraceConflict`) runs in polynomial time. -/
@@ -151,18 +142,13 @@ theorem computableInPolyTime_bcsFindTraceConflict
     ComputableInPolyTime
       (fun a => bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a))
       encIn
-      (encOption (encPair (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
-  ComputableInPolyTime.findWithInput
-    ((ComputableInPolyTime.zip (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)).comp
-      ((hqueries.comp (hx.prod (computableInPolyTime_bcsChallenge hhFS hx
-        (encBCSProof_roots_polyTime r Sym encSym hprf)))).prod
-        (encBCSProof_openings_polyTime r Sym encSym hprf)))
-    (ComputableInPolyTime.bne (encB := encOption encBits)
-      (computableInPolyTime_extractLeafFromTrace d (htr.comp (.fst _ _))
-        (ComputableInPolyTime.finFn_apply'
-          ((encBCSProof_roots_polyTime r Sym encSym hprf).comp (.fst _ _)) (by fun_prop))
-        (by fun_prop))
-      (by fun_prop))
+      (encSilentOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) := by
+  have _ := @computableInPolyTime_extractLeafFromTrace
+  have _ : ComputableInPolyTime
+      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) => (prf p.1).roots p.2.1.1)
+      (encProd encIn (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) encBits :=
+    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
+  realize_ppt [bcsFindTraceConflict]
 
 /-- Deterministic trace collision extraction for the BCS transform (`bcsExtractTraceCollision`)
 runs in polynomial time. -/
@@ -173,7 +159,7 @@ theorem computableInPolyTime_bcsExtractTraceCollision
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {H : List Bool → List Bool → List Bool}
     {hFS : Stmt → List (List Bool) → Chal}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hqueries : ComputableInPolyTime (fun p : Stmt × (Fin r → Chal) => iop.queries p.1 p.2)
       (encIOPTranscript r encStmt encChal) (encIOPQueryList r d))
@@ -187,22 +173,13 @@ theorem computableInPolyTime_bcsExtractTraceCollision
     (hprf : ComputableInPolyTime prf encIn (encBCSProof r Sym encSym)) :
     ComputableInPolyTime
       (fun a => bcsExtractTraceCollision iop H (k a) encSym hFS (tr_MT a) (x a) (prf a))
-      encIn (encPair encBits encBits) := by
-  let encElem : ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) ↪ List Bool :=
-    encPair (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)
-  have hfind := computableInPolyTime_bcsFindTraceConflict hqueries hhFS htr hx hprf
-  have hfst := ComputableInPolyTime.fst encIn encElem
-  have hcol : ComputableInPolyTime
-      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
-        extractTraceCollision H (k p.1) (tr_MT p.1) p.2.1.2.val (encSym p.2.2.leaf) p.2.2.path)
-      (encPair encIn encElem) (encPair encBits encBits) :=
-    computableInPolyTime_extractTraceCollision hH hlen
-      (hk.comp hfst) (htr.comp hfst) (by fun_prop) (by fun_prop) (by fun_prop)
-  convert hfind.optionElimWithInput
-    (body := fun a (e : (Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
-      extractTraceCollision H (k a) (tr_MT a) e.1.2.val (encSym e.2.leaf) e.2.path)
-    (ComputableInPolyTime.const ([], [])) hcol using 1
-  funext a
+      encIn (encProd encBits encBits) := by
+  have _ := computableInPolyTime_bcsFindTraceConflict hqueries hhFS htr hx hprf
+  have _ := @computableInPolyTime_extractTraceCollision
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun a => (bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a)).elim ([], [])
+        fun e => extractTraceCollision H (k a) (tr_MT a) e.1.2.val (encSym e.2.leaf) e.2.path)
+      encIn (encProd encBits encBits)).of_enc_eq fun a => ?_
   unfold bcsExtractTraceCollision
   cases bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a) <;> rfl
 
@@ -315,7 +292,7 @@ theorem isPPT_bcsTraceCollisionFinder {encStmt : Stmt ↪ List Bool} {encSym : S
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {H : List Bool → List Bool → List Bool}
     {hFS : Stmt → List (List Bool) → Chal}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hqueries : ComputableInPolyTime (fun p : Stmt × (Fin r → Chal) => iop.queries p.1 p.2)
       (encIOPTranscript r encStmt encChal) (encIOPQueryList r d))
@@ -323,9 +300,9 @@ theorem isPPT_bcsTraceCollisionFinder {encStmt : Stmt ↪ List Bool} {encSym : S
       (encFSTranscript encStmt) encChal)
     {adversary : BCSTraceAdversary r Stmt Sym}
     (hadversary : IsPPT (encBCSTraceOutput r Stmt Sym encStmt encSym) adversary) :
-    IsPPT (encPair encBits encBits) (bcsTraceCollisionFinder iop H encSym hFS adversary) :=
+    IsPPT (encProd encBits encBits) (bcsTraceCollisionFinder iop H encSym hFS adversary) :=
   hadversary.bind_with (computableInPolyTime_bcsExtractTraceCollision hH hlen hqueries hhFS
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).isPPTOn
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).isPPTOn
 
 /-- **Standard-model trace-extraction BCS binding from collision resistance**: if `H` is
 collision-resistant (`CollisionResistant H`), every uniform strict PPT trace-recording BCS adversary
@@ -337,7 +314,7 @@ theorem CollisionResistant.bcsTraceBinding_negligible
     {hFS : Stmt → List (List Bool) → Chal}
     (hcr : CollisionResistant H)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hqueries : ComputableInPolyTime (fun p : Stmt × (Fin r → Chal) => iop.queries p.1 p.2)
       (encIOPTranscript r encStmt encChal) (encIOPQueryList r d))

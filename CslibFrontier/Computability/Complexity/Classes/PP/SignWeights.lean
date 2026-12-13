@@ -77,7 +77,7 @@ factors is polynomial-time computable in unary. -/
 theorem GapP.newmanPoly_mem {M : α → ℕ} {g : α → ℤ} (hg : g ∈ GapP enc)
     (hM : ComputableInPolyTime M enc encUnary) :
     (fun a => newmanPoly (M a) (g a)) ∈ GapP enc := by
-  have htwo : (fun _ : α × ℕ => (2 : ℤ)) ∈ GapP (encPair enc encUnary) :=
+  have htwo : (fun _ : α × ℕ => (2 : ℤ)) ∈ GapP (encProd enc encUnary) :=
     GapP.add_mem GapP.one_mem GapP.one_mem
   have hpow := GapP.pow_mem_polyTime htwo (.snd enc encUnary)
   exact GapP.prod_range_mem

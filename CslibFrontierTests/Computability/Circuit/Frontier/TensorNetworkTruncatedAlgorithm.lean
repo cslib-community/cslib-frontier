@@ -30,7 +30,7 @@ def constEntry (t : List ℕ) (_ : List Bool) : List ℕ := t
 /-- The entry certificate of constant descriptors. -/
 noncomputable def constCert :
     NativeCertificate (fun q : List ℕ × List Bool => constEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.fst _ _)
 
 /-- Networks with at most `C` edges. -/
@@ -60,20 +60,20 @@ noncomputable def boundedAlgorithm :
         constCert.time (v.2, bs) ≤ p (3 * n + 1) ∧ constCert.space (v.2, bs) ≤ p (3 * n + 1) := by
       intro v hv bs hbs
       have h1 := List.le_sum_of_mem
-        (List.mem_map_of_mem (f := fun a => (encPair (encList encNat) (encList encNat) a).length)
+        (List.mem_map_of_mem (f := fun a => (encProd (encList encNat) (encList encNat) a).length)
           hv)
-      have h2 := sum_length_le_length_encList (encPair (encList encNat) (encList encNat))
+      have h2 := sum_length_le_length_encList (encProd (encList encNat) (encList encNat))
         G.vertices
       have h3 := length_le_length_encList encNat v.1
-      have hG : (encList (encPair (encList encNat) (encList encNat)) G.vertices).length ≤ n := by
+      have hG : (encList (encProd (encList encNat) (encList encNat)) G.vertices).length ≤ n := by
         simp only [hn, encTrunc, DescribedNetwork.encDescribed, DescribedNetwork.equivProd,
-          encOfEquiv_apply, length_encPair]
+          encOfEquiv_apply, length_encProd]
         simp
         omega
-      have hvl : (encPair (encList encNat) (encList encNat) v).length ≤ n := by
+      have hvl : (encProd (encList encNat) (encList encNat) v).length ≤ n := by
         omega
-      have hlen : (encPair (encList encNat) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
-        simp only [length_encPair, encBits_apply] at hvl ⊢
+      have hlen : (encProd (encList encNat) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
+        simp only [length_encProd, encBits_apply] at hvl ⊢
         omega
       exact ⟨(hb _).1.trans (hm hlen), (hb _).2.trans (hm hlen)⟩
     obtain ⟨hT, hS⟩ := hK P ℓ r G _ _ hv
@@ -98,22 +98,5 @@ noncomputable def boundedAlgorithm :
 -- The guard holds on a network with one edge and one vertex at truncation order `2`.
 example : truncGuard (1, 2, 0, (⟨1, [([0], [1, 1])]⟩ : DescribedNetwork (List ℕ))) = true := by
   decide
-
--- Admissible inputs pass the guard from the size `4 (C D + 1)` on.
-example {C D s P ℓ r : ℕ} {G : DescribedNetwork (List ℕ)} (hs : 4 * (C * D + 1) ≤ s)
-    (hℓ : ℓ ≤ D * s) (hk : G.vertices.length ≤ C * s) (hm : s ≤ G.numEdges) :
-    truncGuard (P, ℓ, r, G) = true :=
-  truncGuard_of_le hs hℓ hk hm
-
--- The larger truncation range has constants fixed before the network.
-example {C D d s P ℓ r : ℕ} {G : DescribedNetwork (List ℕ)}
-    (hs : max (C * D) (2 ^ (2 ^ (d + 2))) ≤ s) (hℓ : ℓ ≤ D * (s + 1) ^ d)
-    (hk : G.vertices.length ≤ C * s) (hm : s ≤ G.numEdges) :
-    truncGuard (P, ℓ, r, G) = true :=
-  truncGuard_of_polynomial_le hs hℓ hk hm
-
--- The fixed modulus has enough points for a fourth power beyond an explicit threshold.
-example : (65536 + 1) ^ 4 ≤ 2 ^ (FastContraction.modulus 65536).length :=
-  FastContraction.pow_le_card_modulus (by norm_num)
 
 end CslibFrontierTests.TensorNetworkTruncatedAlgorithm

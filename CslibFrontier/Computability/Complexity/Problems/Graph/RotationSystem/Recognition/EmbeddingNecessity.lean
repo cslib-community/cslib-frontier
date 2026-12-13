@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Reco
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRecut
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEmbedding
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
-import CslibFrontier.Foundations.Geometry.Polygonal.ComplexMul
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Fintype.Card
@@ -40,9 +40,8 @@ pieces nonhorizontal. Indexed segment-pair events are identified with actual con
 before the regularization bijection converts their parity to the reference rank bit.
 Both loop ends, parallel occurrences, isolates and declared vertex stars are retained.
 
-This is original finite polygonal geometry. Move realization, Hanani–Tutte and the
-converse recognition direction remain open under
-[#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+The theorem `query_eq_true_iff_feasible` in `Correctness.lean` uses this necessity
+direction with move realization and polygonal Hanani–Tutte to characterize the query.
 -/
 
 public section
@@ -637,7 +636,7 @@ theorem query_eq_true_of_unfrozen_embedding {I : FixedRotationInput} (hI : Valid
     (subdivisionGraph_endpoints_declared hI)
     (referenceDrawing I).vertex (referenceDrawing_vertices_injective hI)
   refine query_eq_true_of_positioned_frozen_embedding hI E hE hV fun e he => False.elim ?_
-  simp only [frozenGraph, Segment.frozen] at hF he
+  simp only [frozenGraph] at hF
   exact List.not_mem_nil (hF ▸ List.mem_map_of_mem (List.mem_filter.mpr
     ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩))
 

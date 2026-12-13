@@ -42,10 +42,11 @@ theorem formulaTokensDecoder_decode_encFormula {n : ℕ} (p : Formula n) :
       some ((encFormula_tokens n p).map FormulaToken.encodeTerms) := by
   apply (formulaTokensDecoder.decode_eq_some_iff _ _).2
   rw [encFormula_apply]
-  change ((encFormula_tokens n p).map FormulaToken.encodeTerms).flatMap (frame ∘ encFormulaToken) =
-    (encFormula_tokens n p).flatMap (frame ∘ encFormulaTokenEncoding n)
+  change ((encFormula_tokens n p).map FormulaToken.encodeTerms).flatMap
+    (delimit ∘ encFormulaToken) =
+    (encFormula_tokens n p).flatMap (delimit ∘ encFormulaTokenEncoding n)
   rw [List.flatMap_map]
-  exact List.flatMap_congr fun token _ => congrArg frame (encFormulaToken_encodeTerms token)
+  exact List.flatMap_congr fun token _ => congrArg delimit (encFormulaToken_encodeTerms token)
 
 /-- The bits of an equality or inequality term payload fit strictly inside the formula word. -/
 theorem formulaTermWord_length_lt_of_decode {word term : List Bool} {tokens : List FormulaToken}

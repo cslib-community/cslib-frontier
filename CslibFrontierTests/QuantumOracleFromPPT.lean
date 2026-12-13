@@ -30,7 +30,7 @@ example :
       (forall n x,
         (family.output n x (fun _ _ => false) (ket fun _ => false) (norm_ket _)).map
             (fun output => output.headD false) =
-          PMF.pure ((encPair encUnary encBits (n, x)).reverse.headD false)) ∧
+          PMF.pure ((encProd encUnary encBits (n, x)).reverse.headD false)) ∧
       (family.output 0 [true] (fun _ _ => false) (ket fun _ => false) (norm_ket _)).map
           (fun output => output.headD false) = PMF.pure true ∧
       (forall n ell,
@@ -55,9 +55,9 @@ example :
   refine ⟨family, certificate, ?_, ?_, hresources, certificate.computes, ?_⟩
   · intro n x
     simpa using hlaw n x
-  · simpa [encPair_apply, frame, encUnary_apply] using hlaw 0 [true]
+  · simpa [encProd_apply, delimit, encUnary_apply] using hlaw 0 [true]
   · apply certificate.resources_isPolynomial
-    simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encPair,
+    simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encProd,
       encUnary_apply, List.length_replicate]
     fun_prop
 

@@ -68,7 +68,7 @@ example : ∃ t : ℕ → ℕ,
     simpa only [List.any_eq_true, BitString.mem_enumList, Polynomial.eval_X] using
       (CircuitSAT.isVerifier c).symm
   have hbuildPoly : ComputableInPolyTime (certificateQuery (r := fun _ => 1) family (fun _ => 0))
-      (encPair encBits encBits) (encCircuit 1) :=
+      (encProd encBits encBits) (encCircuit 1) :=
     computableInPolyTime_certificateQuery
       (.const 1) (.const 1) (.const 0) (.const decoder.code)
   obtain ⟨d, _, hbuild⟩ := hbuildPoly.exists_degree
@@ -86,10 +86,10 @@ example : ∃ t : ℕ → ℕ,
     cases b
     · exact Nat.le_max_left _ _
     · exact Nat.le_max_right _ _
-  have hpair : (encPair encBits encBits (x, [b])).length + 1 = 2 * x.length + 3 := by
-    simp only [length_encPair, encBits_apply, List.length_cons, List.length_nil]
+  have hpair : (encProd encBits encBits (x, [b])).length + 1 = 2 * x.length + 3 := by
+    simp only [length_encProd, encBits_apply, List.length_cons, List.length_nil]
   change x.length + x.length +
-    (((encPair encBits encBits (x, [b])).length + 1) ^ d +
+    (((encProd encBits encBits (x, [b])).length + 1) ^ d +
       cost (certificateQuery (r := fun _ => 1) family (fun _ => 0) (x, [b]))) ≤ 1 * t x.length + 1
   rw [hpair]
   dsimp [t]

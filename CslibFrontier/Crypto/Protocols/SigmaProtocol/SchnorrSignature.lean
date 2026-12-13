@@ -18,18 +18,10 @@ import CslibFrontier.Probability.PMF
 Schnorr signatures ([BonehShoup2023], Section 19.2) are the Fiat–Shamir signatures of Schnorr's
 Sigma protocol. Over a vector space of prime order `q` with a nonzero base `g`, the commitment
 `r • g` of a uniform `r` takes each value with probability at most `1 / q`
-(`schnorr_commit_map_fst_le`). The Fiat–Shamir theorem then bounds the success of a forger making
-at most `Qs` signing calls and `Qro` hash calls by
-
-`Qs · (Qs + Qro) / q + (Qro + 1) / N + √((Qro + 1) · ε')`,
-
-where `N` is the number of challenges and `ε'` the probability that the forking reduction computes
-a discrete logarithm of the public key (`schnorr_succProbability_eufCmaGame_le_ideal`). This is
-an ideal-sampling step toward [BonehShoup2023], Theorem 19.7, not the cited result: it is the
-bound (19.21) of Theorem 19.16 at `δ = 1 / q`, with `Qs · (Qs + Qro) / q` in place of the slightly
-larger `Qs · (Qs + Qro + 1) / q`, for one group, the key drawn at the `PMF` level by
-`schnorrKeyGen g`, and one forger. It does not prove the forking reduction efficient. Security of
-the native scheme under the discrete-logarithm assumption is
+(`schnorr_commit_map_fst_le`). The generic typed Fiat–Shamir bound is
+`succProbability_eufCmaGame_le` in `CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir`.
+EUF-CMA security of the native strict-PPT Schnorr signature scheme under the discrete-logarithm
+assumption ([BonehShoup2023], Theorem 19.7) is
 `PrimeOrderGroupFamily.DiscreteLog.eufCma_schnorrNativeROMScheme` in
 `CslibFrontier.Crypto.Computational.SchnorrSignature.Security`.
 
@@ -44,11 +36,6 @@ the native scheme under the discrete-logarithm assumption is
 * `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_commit_map_fst_le`: Schnorr commitments are
   `1 / q`-unpredictable.
 
-## Ideal-sampling step toward Theorem 19.7
-
-* `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_succProbability_eufCmaGame_le_ideal`: the
-  concrete random-oracle bound for Schnorr signatures at one group.
-
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -61,7 +48,7 @@ the native scheme under the discrete-logarithm assumption is
 namespace Cslib.Crypto.Protocols.SigmaProtocol
 
 open Probability ROMSignature
-open scoped ENNReal NNReal
+open scoped ENNReal
 
 variable {q : ℕ} [Fact q.Prime] {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
   {ι : C ↪ ZMod q} {g : G}
@@ -104,36 +91,5 @@ theorem schnorrROMScheme_correct (ι : C ↪ ZMod q) (g : G) :
     (schnorrROMScheme (M := M) ι g).Correct :=
   fiatShamir_correct (Function.Embedding.refl _) schnorr_complete fun _ h =>
     mem_support_schnorrKeyGen h
-
-variable [DecidableEq C]
-
-/-- Ideal-sampling step toward [BonehShoup2023], Theorem 19.7, not the cited result: at a fixed
-group with a nonzero base, with the key drawn at the `PMF` level by `schnorrKeyGen g`, a forger
-making at most `Qs` signing calls and `Qro` hash calls succeeds with probability at most
-`Qs · (Qs + Qro) / q + (Qro + 1) / N + √((Qro + 1) · ε')`, where `N` is the number of challenges
-and `ε'` the probability that the forking reduction computes a discrete logarithm of the public
-key, returning zero on a failed fork. This is the bound (19.21) of Theorem 19.16 at `δ = 1 / q`,
-with `Qs · (Qs + Qro) / q` in place of the slightly larger `Qs · (Qs + Qro + 1) / q`. Missing are
-the efficiency of the forking reduction and the asymptotic statement; for the native scheme they
-are `PrimeOrderGroupFamily.isPPTOn_schnorrForkingAdversary` and
-`PrimeOrderGroupFamily.DiscreteLog.eufCma_schnorrNativeROMScheme`. -/
-theorem schnorr_succProbability_eufCmaGame_le_ideal (hg : g ≠ 0)
-    (A : Forger G M (G × ZMod q) (M × G) C) {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
-    (Game.succProbability (eufCmaGame (fiatShamir (Function.Embedding.refl _) (schnorr ι g)
-      (schnorrKeyGen g)) A) : ℝ) ≤
-      Qs * (Qs + Qro) / q + (Qro + 1) / Fintype.card C +
-        √((Qro + 1) * Game.succProbability (oneWayGame (schnorrKeyGen g)
-          (fun α u => α • g = u) (FiatShamir.reduction (Function.Embedding.refl _) (schnorr ι g)
-            (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id ι)
-            (linearExtract ι) 0 A Qs Qro))) := by
-  have hq : (q : ℝ≥0) ≠ 0 := by exact_mod_cast (Fact.out : q.Prime).ne_zero
-  have h := succProbability_eufCmaGame_le (P := schnorr ι g) (δ := (q : ℝ≥0)⁻¹)
-    (Function.Embedding.refl _)
-    (fun _ h => mem_support_schnorrKeyGen h)
-    (schnorr_specialSoundness.specialSoundOn (schnorrKeyGen g)) schnorr_specialHVZK
-    (fun key _ t => by
-      rw [ENNReal.coe_inv hq, ENNReal.coe_natCast]
-      exact schnorr_commit_map_fst_le (ι := ι) hg key.1 key.2 t) 0 A hA
-  rwa [NNReal.coe_inv, NNReal.coe_natCast, ← div_eq_mul_inv] at h
 
 end Cslib.Crypto.Protocols.SigmaProtocol

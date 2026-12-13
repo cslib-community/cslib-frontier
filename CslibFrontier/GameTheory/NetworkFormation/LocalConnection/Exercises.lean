@@ -10,9 +10,9 @@ module
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Bounds
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -78,11 +78,7 @@ section PathInstability
 /-- Exact distance in `pathGraph n`: `dist i j = (j - i) + (i - j)`. -/
 private theorem dist_pathGraph {n : ℕ} (i j : Fin n) :
     (pathGraph n).dist i j = ((j : ℕ) - i + (i - j)) := by
-  have hconn : (pathGraph n).Reachable i j :=
-    (connected_pathGraph.mpr (by have := i.isLt; omega)) i j
-  have hed := edist_pathGraph i j
-  rw [← hconn.coe_dist_eq_edist] at hed
-  exact Nat.cast_injective hed
+  rw [SimpleGraph.dist, edist_pathGraph, ENat.toNat_natCast]
 
 /-- Walk along consecutive vertices of `pathGraph n` inside a graph `H` that retains every path edge
 between `a` and `b` (`a ≤ b`). -/
@@ -299,10 +295,8 @@ private theorem not_mem_forward_edge_pathGraph {n : ℕ} {α : ℝ} (hα_pos : 0
             sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
     have hadd_eq : (∑ x : Fin n, if x = vk1 then (1 : ℕ) else 0) = 1 := by simp
     omega
-  have hstrictR : (∑ x : Fin n, (H.dist vk x : ℝ)) <
-      ∑ x : Fin n, ((pathGraph n).dist vk x : ℝ) := by exact_mod_cast hstrict
-  dsimp only [H] at hstrictR
-  linarith
+  dsimp only [H] at hstrict
+  cast_linarith [hstrict]
 
 /-- **Long paths are never unilateral pure Nash equilibria** ([TardosWexler2007], Exercise 19.4,
 p. 513): for every `n ≥ 6` and every `α ≥ 0`, `SimpleGraph.pathGraph n` cannot be formed by a pure
@@ -337,7 +331,7 @@ section NonStarEquilibrium
 
 /-- Internal-sponsored strategy profile on `Fin 4` forming the 4-vertex path `0 — 1 — 2 — 3`:
 player `1` buys `{0, 2}`, player `2` buys `{3}`, and the leaves `0, 3` buy nothing. -/
-def path4Profile : Profile (Fin 4)
+@[expose] def path4Profile : Profile (Fin 4)
   | 0 => ∅
   | 1 => LinkSet.ofFinset 1 {0, 2}
   | 2 => LinkSet.ofFinset 2 {3}
@@ -352,15 +346,9 @@ theorem formedGraph_path4Profile : formedGraph path4Profile = pathGraph 4 := by
 /-- `pathGraph 4` is not a star graph `starGraph r` for any center `r : Fin 4`. -/
 theorem pathGraph_four_ne_starGraph (r : Fin 4) : pathGraph 4 ≠ starGraph r := by
   intro h
-  fin_cases r
-  · have ha : (pathGraph 4).Adj 1 2 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
-  · have ha : (pathGraph 4).Adj 2 3 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
-  · have ha : (pathGraph 4).Adj 0 1 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
-  · have ha : (pathGraph 4).Adj 0 1 := by rw [pathGraph_adj]; left; rfl
-    rw [h, starGraph_adj] at ha; exact absurd ha (by decide)
+  have hd := (isUniversal_starGraph_self (r := r)).dist_le_two (0 : Fin 4) 3
+  rw [← h, dist_pathGraph] at hd
+  exact (by decide : ¬ (3 : ℕ) ≤ 2) hd
 
 private theorem sum_dist_ge_three_fin4 {H : SimpleGraph (Fin 4)} {u : Fin 4}
     (hr : ∀ v : Fin 4, H.Reachable u v) :
@@ -378,8 +366,6 @@ private theorem sum_dist_ge_four_of_nonadj_fin4 {H : SimpleGraph (Fin 4)} {u w :
   have hw_mem : w ∈ univ.erase u := mem_erase.mpr ⟨huw.symm, mem_univ w⟩
   have hcard2 : ((univ.erase u).erase w).card = 2 := by
     rw [card_erase_of_mem hw_mem]; fin_cases u <;> decide
-  have hw2 : (2 : ℝ) ≤ (H.dist u w : ℝ) := by
-    exact_mod_cast (hr w).one_lt_dist_of_ne_of_not_adj huw hnadj
   have hrest : (2 : ℝ) ≤ ∑ v ∈ (univ.erase u).erase w, (H.dist u v : ℝ) :=
     calc (2 : ℝ) = ∑ _v ∈ (univ.erase u).erase w, (1 : ℝ) := by
           rw [sum_const, hcard2, nsmul_eq_mul, mul_one]; norm_num
@@ -387,7 +373,7 @@ private theorem sum_dist_ge_four_of_nonadj_fin4 {H : SimpleGraph (Fin 4)} {u w :
           exact_mod_cast (hr v).pos_dist_of_ne (ne_of_mem_erase (mem_erase.mp hv).2).symm
   rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, Nat.cast_zero, add_zero,
     ← sum_erase_add _ _ hw_mem]
-  linarith
+  cast_linarith [(hr w).one_lt_dist_of_ne_of_not_adj huw hnadj]
 
 private theorem exists_nonadj_of_deg_le_two_fin4 {H : SimpleGraph (Fin 4)} [DecidableRel H.Adj]
     {u : Fin 4} (hdeg : (H.neighborFinset u).card ≤ 2) :
@@ -407,15 +393,8 @@ private theorem path4_playerECost_le {α : ℝ} (hα₀ : 0 ≤ α) (u : Fin 4) 
   have hconn : (formedGraph path4Profile).Connected := by
     rw [formedGraph_path4Profile]
     exact connected_pathGraph.mpr (by decide)
-  let s' := Function.update path4Profile u a
-  by_cases htop : playerECost α s' u = ⊤
-  · rw [htop]; exact le_top
-  · have hr' : ∀ v : Fin 4, (formedGraph s').Reachable u v := playerECost_ne_top_iff.mp htop
-    rw [playerECost_eq_ofReal_of_connected hα₀ hconn u,
-      playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
-      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' u),
-      playerCost_def, playerCost_def, formedGraph_path4Profile]
-    simpa only [s', Function.update_self] using h hr'
+  apply (playerECost_le_iff_of_forall_reachable hα₀ (hconn u)).mpr
+  simpa only [playerCost_def, Function.update_self, formedGraph_path4Profile] using h
 
 private theorem path4_leaf_mem_of_reachable (u l : Fin 4) (hul : u ≠ l) (hl0 : path4Profile l = ∅)
     (hin : ∀ w : Fin 4, w ≠ u → l ∉ path4Profile w) (a : LinkSet (Fin 4) u)
@@ -466,9 +445,8 @@ private theorem path4_leaf_equilibrium {α : ℝ} (hα : 2 ≤ α) (u nb : Fin 4
     have h4 := sum_dist_ge_four_of_nonadj_fin4 hr' hne hnadj
     rw [h1, Nat.cast_one, mul_one]
     linarith
-  · have ha2 : (2 : ℝ) ≤ (a.neighbors.card : ℝ) := by exact_mod_cast h2
-    have h3 := sum_dist_ge_three_fin4 hr'
-    nlinarith
+  · have h3 := sum_dist_ge_three_fin4 hr'
+    cast_nlinarith [h2]
 
 private theorem path4_inner_equilibrium {α : ℝ} (hα : 2 ≤ α) (u l : Fin 4) (hul : u ≠ l)
     (hl0 : path4Profile l = ∅) (hin : ∀ w : Fin 4, w ≠ u → l ∉ path4Profile w)
@@ -488,10 +466,8 @@ private theorem path4_inner_equilibrium {α : ℝ} (hα : 2 ≤ α) (u l : Fin 4
   · have h4 := heq_dist heq
     rw [heq]
     linarith
-  · have hcard : ((path4Profile u).neighbors.card : ℝ) + 1 ≤ (a.neighbors.card : ℝ) := by
-      exact_mod_cast hlt
-    have h3d := sum_dist_ge_three_fin4 hr'
-    nlinarith
+  · have h3d := sum_dist_ge_three_fin4 hr'
+    cast_nlinarith [hlt]
 
 private theorem path4_dist_sum (u : Fin 4) :
     (∑ v : Fin 4, ((pathGraph 4).dist u v : ℝ)) = if u = 0 ∨ u = 3 then 6 else 4 := by
@@ -620,7 +596,7 @@ theorem IsPureNash.isTree_of_lt_alpha [Nonempty V] {α : ℝ} {s : Profile V} (h
   have hnot_br : ¬ (formedGraph s).IsBridge e := fun hbr =>
     (isBridge_iff_forall_cycle_notMem he_edge).mp hbr p hp he_mem
   induction e using Sym2.ind with
-  | h a b =>
+  | mk a b =>
     have hab_adj : (formedGraph s).Adj a b := (mem_edgeSet _).mp he_edge
     have howner : ∃ u v : V, v ∈ s u ∧ ¬ (formedGraph s).IsBridge s(u, v) :=
       (formedGraph_adj.mp hab_adj).elim
@@ -650,10 +626,7 @@ theorem IsPureNash.isTree_of_lt_alpha [Nonempty V] {α : ℝ} {s : Profile V} (h
             have hnat :
                 (formedGraph s').dist u w ≤ (formedGraph s).dist u w + (Fintype.card V - 2) := by
               omega
-            have hcast : ((formedGraph s').dist u w : ℝ) ≤
-                ((formedGraph s).dist u w : ℝ) + ((Fintype.card V - 2 : ℕ) : ℝ) := by
-              exact_mod_cast hnat
-            linarith
+            cast_linarith [hnat]
         _ = ((Fintype.card V - 1 : ℕ) : ℝ) * ((Fintype.card V - 2 : ℕ) : ℝ) := by
             rw [sum_const, card_erase_of_mem (mem_univ u), card_univ, nsmul_eq_mul]
     have hcard_er : ((s' u).neighbors.card : ℝ) = ((s u).neighbors.card : ℝ) - 1 := by
@@ -669,12 +642,7 @@ theorem IsPureNash.isTree_of_card_sq_lt [Nonempty V] {α : ℝ} {s : Profile V} 
     (hα : (Fintype.card V : ℝ) ^ 2 < α) :
     (formedGraph s).IsTree := by
   refine hs.isTree_of_lt_alpha (lt_of_le_of_lt ?_ hα)
-  have h1 : ((Fintype.card V - 1 : ℕ) : ℝ) ≤ (Fintype.card V : ℝ) := by
-    exact_mod_cast Nat.sub_le (Fintype.card V) 1
-  have h2 : ((Fintype.card V - 2 : ℕ) : ℝ) ≤ (Fintype.card V : ℝ) := by
-    exact_mod_cast Nat.sub_le (Fintype.card V) 2
-  nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card V - 1),
-    Nat.cast_nonneg (α := ℝ) (Fintype.card V - 2)]
+  cast_nlinarith only [Nat.sub_le (Fintype.card V) 1, Nat.sub_le (Fintype.card V) 2]
 
 /-- **Exercise 19.7 (constant Price of Anarchy)** ([TardosWexler2007], p. 513;
 [FabrikantLuthraManevaPapadimitriouShenker2003], Theorem 2): when `α > n²`, every pure Nash

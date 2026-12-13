@@ -64,7 +64,7 @@ example (test : List Bool → Fin 0 → Bool) :
 example {α β : Type} (input : α ↪ List Bool) (element : β ↪ List Bool)
     (values : α → List β) (test : α × β → Bool)
     (hvalues : ComputableInPolyTime values input (encList element))
-    (htest : ComputableInPolyTime test (encPair input element) encBool) :
+    (htest : ComputableInPolyTime test (encProd input element) encBool) :
     ComputableInPolyTime
       (fun x => let entries := values x; entries.all fun value => test (x, value))
       input encBool := by
@@ -75,7 +75,7 @@ example {α β : Type} (input : α ↪ List Bool) (element : β ↪ List Bool)
 example {α β : Type} (input : α ↪ List Bool) (element : β ↪ List Bool)
     (values : α → List β) (test : α × β → Bool)
     (hvalues : ComputableInPolyTime values input (encList element))
-    (htest : ComputableInPolyTime test (encPair input element) encBool) :
+    (htest : ComputableInPolyTime test (encProd input element) encBool) :
     ComputableInPolyTime (fun x => (values x).any fun value => test (x, value))
       input encBool := by
   polytime
@@ -83,19 +83,19 @@ example {α β : Type} (input : α ↪ List Bool) (element : β ↪ List Bool)
 -- Raw and framed Boolean words use their existing list interfaces.
 example : ComputableInPolyTime
     (fun p : List Bool × Bool => p.1.all fun bit => bit == p.2)
-    (encPair encBits encBool) encBool := by polytime
+    (encProd encBits encBool) encBool := by polytime
 
 example : ComputableInPolyTime
     (fun p : List Bool × Bool => p.1.all (fun bit => bit == p.2))
-    (encPair (encList encBool) encBool) encBool := by polytime
+    (encProd (encList encBool) encBool) encBool := by polytime
 
 example : ComputableInPolyTime
     (fun p : List ℕ × ℕ => p.1.any fun n => n == p.2)
-    (encPair (encList encNat) encNat) encBool := by polytime
+    (encProd (encList encNat) encNat) encBool := by polytime
 
 example : ComputableInPolyTime
     (fun p : List ℕ × ℕ => p.1.any fun n => n == p.2)
-    (encPair (encList encUnary) encUnary) encBool := by polytime
+    (encProd (encList encUnary) encUnary) encBool := by polytime
 
 -- Separate certificates at each fixed index give no uniform runtime-index certificate.
 example (test : List Bool → ℕ → Bool)
@@ -128,7 +128,7 @@ private def repeatRows (p : List Bool × ℕ) : List (List Bool) :=
   (fun rows => p.1 :: rows)^[p.2] []
 
 private theorem repeatRows_spec :
-    ComputableInPolyTime repeatRows (encPair encBits encUnary) (encList encBits) ∧
+    ComputableInPolyTime repeatRows (encProd encBits encUnary) (encList encBits) ∧
       ∀ p, (repeatRows p).length = p.2 ∧ ∀ row ∈ repeatRows p, row = p.1 := by
   unfold repeatRows
   refine ComputableInPolyTime.iterateWith_spec (par := Prod.fst)
@@ -149,7 +149,7 @@ private theorem repeatRows_spec :
 -- A nested loop composes the row certificate; no intermediate representation is supplied here.
 example : ComputableInPolyTime (fun p : List Bool × ℕ =>
     (List.range p.2).flatMap fun n => repeatRows (p.1, n))
-    (encPair encBits encUnary) (encList encBits) := by
+    (encProd encBits encUnary) (encList encBits) := by
   have h := repeatRows_spec.1
   polytime
 
@@ -158,7 +158,7 @@ example : (encList encBits (repeatRows ([true, false], 3))).length = 15 := by de
 
 private abbrev TaggedRowsInput := (List (List Bool) × List Bool) × List (List Bool)
 private abbrev taggedRowsInputEncoding :=
-  encPair (encPair (encList encBits) encBits) (encList encBits)
+  encProd (encProd (encList encBits) encBits) (encList encBits)
 
 private def tagRows (p : TaggedRowsInput) : List (List Bool) :=
   p.1.1.foldl (fun rows row => (row ++ p.1.2) :: rows) p.2
@@ -179,7 +179,7 @@ private theorem tagRows_polytime :
   intro p state row hrow
   have hsize := SizedListEncoding.length_elem_le
     (encA := encBits) (encL := encList encBits) p.1.1 row hrow
-  simp only [encList_cons, List.length_append, length_frame, encBits_apply] at hsize ⊢
+  simp only [encList_cons, List.length_append, length_delimit, encBits_apply] at hsize ⊢
   lia
 
 -- A downstream traversal consumes the accumulated rows through the ordinary list API.
@@ -198,7 +198,7 @@ private def skipCopies (p : (Bool × ℕ) × List Bool) : List Bool :=
 
 -- Prefix membership, rather than a global growth claim, rules out the doubling branch.
 private theorem skipCopies_spec :
-    ComputableInPolyTime skipCopies (encPair (encPair encBool encUnary) encBits) encBits ∧
+    ComputableInPolyTime skipCopies (encProd (encProd encBool encUnary) encBits) encBits ∧
       ∀ p, skipCopies p = p.2 := by
   unfold skipCopies
   refine ComputableInPolyTime.foldlWith_spec (encA := encBool) (encL := encList encBool)
@@ -207,7 +207,7 @@ private theorem skipCopies_spec :
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (fun p _ state => state = p.2) (by simp) ?_
     (size := fun p => p.2.length) (ComputableInPolyTime.polyBounded
-      (input := encPair (encPair encBool encUnary) encBits) (by fun_prop)) ?_
+      (input := encProd (encProd encBool encUnary) encBits) (by fun_prop)) ?_
   · intro p consumed state bit hprefix hstate
     have hbit : bit = p.1.1 := List.eq_of_mem_replicate (hprefix.subset (by simp))
     simp [hbit, hstate]
@@ -219,7 +219,7 @@ example : skipCopies ((true, 3), [true, false]) = [true, false] := skipCopies_sp
 -- A standard outer operation leaves the fold's meaningful step and growth contracts usable.
 example (step : List Bool → Bool → List Bool) (growth : ℕ)
     (hstep : ComputableInPolyTime (fun pair : List Bool × Bool => step pair.1 pair.2)
-      (encPair encBits encBool) encBits)
+      (encProd encBits encBool) encBits)
     (hgrowth : ∀ word bit, (step word bit).length ≤ word.length + growth) :
     ComputableInPolyTime (fun word : List Bool => (word.foldl step []).reverse)
       encBits encBits := by
@@ -231,7 +231,7 @@ example (step : List Bool → Bool → List Bool) (growth : ℕ)
 example {α β : Type} (item : α ↪ List Bool) (stateElement : β ↪ List Bool)
     (step : List β → α → List β) (growth : ℕ)
     (hstep : ComputableInPolyTime (fun pair : List β × α => step pair.1 pair.2)
-      (encPair (encList stateElement) item) (encList stateElement))
+      (encProd (encList stateElement) item) (encList stateElement))
     (hgrowth : ∀ state value, (encList stateElement (step state value)).length ≤
       (encList stateElement state).length + growth) :
     ComputableInPolyTime
@@ -243,7 +243,7 @@ example {α : Type} (item altItem : α ↪ List Bool)
     [ListEncoding altItem (encList item)] [SizedListEncoding altItem (encList item)]
     (step : List Bool → α → List Bool) (growth : ℕ)
     (hstep : ComputableInPolyTime (fun pair : List Bool × α => step pair.1 pair.2)
-      (encPair encBits altItem) encBits)
+      (encProd encBits altItem) encBits)
     (hgrowth : ∀ state value, (step state value).length ≤ state.length + growth) :
     ComputableInPolyTime (fun list : List α => list.foldl step [])
       (encList item) encBits := by
@@ -280,7 +280,7 @@ variable {γ α β : Type} (input : γ ↪ List Bool) (element : α ↪ List Boo
     (hlist : ComputableInPolyTime list input listEncoding)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : ComputableInPolyTime (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair input stateEncoding) element) stateEncoding)
+      (encProd (encProd input stateEncoding) element) stateEncoding)
     (growth : γ → ℕ) (hpoly : PolyBounded (fun x => (input x).length) growth)
     (hgrowth : ∀ x state value, value ∈ list x →
       (stateEncoding (step x state value)).length ≤ (stateEncoding state).length + growth x)
@@ -330,7 +330,7 @@ variable {otherListEncoding₁ otherListEncoding₂ : List α ↪ List Bool}
     [hsize₂ : SizedListEncoding otherElement₂ otherListEncoding₂]
     (_hotherStep : ComputableInPolyTime
       (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair input stateEncoding) otherCallbackElement) stateEncoding)
+      (encProd (encProd input stateEncoding) otherCallbackElement) stateEncoding)
 
 include hencoding₁ hsize₁ hencoding₂ hsize₂ _hotherStep
 
@@ -397,10 +397,10 @@ private theorem taggedBits_growth (p : List Bool × List Bool) (state : List Boo
   simp [Nat.add_left_comm]
 
 -- Both raw and framed source words infer the callback encoding from ordinary constructors.
-example : ComputableInPolyTime taggedBits (encPair encBits encBits) encBits := by
+example : ComputableInPolyTime taggedBits (encProd encBits encBits) encBits := by
   have hpoly : PolyBounded (fun p : List Bool × List Bool =>
-      (encPair encBits encBits p).length) (fun p => p.1.length + 1) :=
-    ComputableInPolyTime.polyBounded (input := encPair encBits encBits) (by fun_prop)
+      (encProd encBits encBits p).length) (fun p => p.1.length + 1) :=
+    ComputableInPolyTime.polyBounded (input := encProd encBits encBits) (by fun_prop)
   have hgrowth := taggedBits_growth
   unfold taggedBits
   polytime
@@ -408,10 +408,10 @@ example : ComputableInPolyTime taggedBits (encPair encBits encBits) encBits := b
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => let tag := p.1;
       p.2.foldl (fun state bit => tag ++ bit :: state) [])
-    (encPair encBits (encList encBool)) encBits := by
+    (encProd encBits (encList encBool)) encBits := by
   have hpoly : PolyBounded (fun p : List Bool × List Bool =>
-      (encPair encBits (encList encBool) p).length) (fun p => p.1.length + 1) :=
-    ComputableInPolyTime.polyBounded (input := encPair encBits (encList encBool)) (by fun_prop)
+      (encProd encBits (encList encBool) p).length) (fun p => p.1.length + 1) :=
+    ComputableInPolyTime.polyBounded (input := encProd encBits (encList encBool)) (by fun_prop)
   have hgrowth := taggedBits_growth
   polytime
 
@@ -424,7 +424,7 @@ variable {α β : Type} (input : α ↪ List Bool) (stateEncoding : β ↪ List 
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : ComputableInPolyTime (fun p : α × β => step p.1 p.2)
-      (encPair input stateEncoding) stateEncoding)
+      (encProd input stateEncoding) stateEncoding)
     (growth : α → ℕ) (hpoly : PolyBounded (fun x => (input x).length) growth)
     (hgrowth : ∀ x state, (stateEncoding (step x state)).length ≤
       (stateEncoding state).length + growth x)
@@ -463,8 +463,8 @@ end CapturedIteration
 -- Accumulating captured rows infers the framed state and pays for each copied row.
 example : ComputableInPolyTime
     (fun p : List Bool × ℕ => (fun rows => p.1 :: rows)^[p.2] [])
-    (encPair encBits encUnary) (encList encBits) := by
-  have hpoly : PolyBounded (fun p : List Bool × ℕ => (encPair encBits encUnary p).length)
+    (encProd encBits encUnary) (encList encBits) := by
+  have hpoly : PolyBounded (fun p : List Bool × ℕ => (encProd encBits encUnary p).length)
       (fun p => 2 * p.1.length + 1) :=
     ComputableInPolyTime.polyBounded (by polytime)
   have hgrowth (p : List Bool × ℕ) (rows : List (List Bool)) :

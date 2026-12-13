@@ -23,12 +23,20 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
 * `Set.sum_ncard_inter_mul`: double counting weighted incidences within a finite set.
 * `Set.ncard_eq_sum_ncard_fiberwise`: a finite set mapped into a finset is the disjoint union of
   its fibers (`Finset.card_eq_sum_card_fiberwise`).
+* `Set.sum_ncard_fiber_mem`, `Set.sum_ncard_fiber`: summing the fiber cardinalities of `f` over a
+  finset `t` counts `{a | f a ∈ t}`, and summing over all values counts `Nat.card α`.
 * `Set.ncard_le_mul_ncard_image`: a finite set whose fibers under `f` have at most `n` elements
   has at most `n` times as many elements as its image (`Finset.card_le_mul_card_image`).
 * `Set.ncard_image_le_ncard_image_of_factorsThrough`: if `f` factors through `g` on `s`, then
   `f` takes at most as many values on `s` as `g`.
 * `Set.encard_lt_coe_iff_finite_ncard_lt`: `encard` and `ncard` agree below a natural number
   (`Set.encard_le_coe_iff_finite_ncard_le`).
+* `Set.encard_le_three_of_subset`: a subset of `{a, b, c}` has at most three elements
+  (`Finset.card_le_three`).
+* `Set.exists_triple_of_encard_le_three`: a nonempty set with `encard ≤ 3` is the range of some
+  triple `Fin 3 → α`.
+* `Set.encard_le_coe_iff_forall_finset`: `s.encard ≤ k` iff every finite subset of `s` has
+  cardinality at most `k`.
 * `Set.finite_setOf_le_ncard_fiber`, `Set.mul_ncard_setOf_le_ncard_fiber_le`: a finite set has
   finitely many fibers with at least `n ≠ 0` elements, and at most `s.ncard / n` of them.
 -/
@@ -66,6 +74,61 @@ theorem encard_lt_coe_iff_finite_ncard_lt {s : Set α} {k : ℕ} :
   · rw [← hs.cast_ncard_eq]
     exact_mod_cast h
 
+/-- A subset of `{a, b, c}` has at most three elements, counted with `encard`. -/
+theorem encard_le_three_of_subset {s : Set α} (a b c : α) (h : s ⊆ {a, b, c}) :
+    s.encard ≤ 3 :=
+  calc
+    s.encard ≤ ({a, b, c} : Set α).encard := encard_le_encard h
+    _ ≤ ({b, c} : Set α).encard + 1 := encard_insert_le {b, c} a
+    _ ≤ ({c} : Set α).encard + 1 + 1 := add_le_add (encard_insert_le {c} b) le_rfl
+    _ = 3 := by rw [encard_singleton]; rfl
+
+/-- A nonempty set with at most three elements is listed by some triple of its elements. -/
+theorem exists_triple_of_encard_le_three {s : Set α} (hne : s.Nonempty) (h3 : s.encard ≤ 3) :
+    ∃ l : Fin 3 → α, (∀ i, l i ∈ s) ∧ ∀ m ∈ s, ∃ i, l i = m := by
+  have hfin : s.Finite := finite_of_encard_le_coe h3
+  have hn : s.encard = s.ncard := hfin.cast_ncard_eq.symm
+  have h0 : s.ncard ≠ 0 := (ncard_pos hfin).2 hne |>.ne'
+  have h3' : s.ncard ≤ 3 := by exact_mod_cast hn ▸ h3
+  obtain h | h | h : s.ncard = 1 ∨ s.ncard = 2 ∨ s.ncard = 3 := by omega
+  · have h1 : s.encard = 1 := by
+      rw [hn, h]
+      rfl
+    obtain ⟨a, rfl⟩ := encard_eq_one.1 h1
+    exact ⟨fun _ => a, fun _ => rfl, fun m hm => ⟨0, by simpa using hm.symm⟩⟩
+  · have h2 : s.encard = 2 := by
+      rw [hn, h]
+      rfl
+    obtain ⟨a, b, -, rfl⟩ := encard_eq_two.1 h2
+    refine ⟨fun | 0 => a | 1 => b | 2 => b,
+      fun | 0 => by simp | 1 => by simp | 2 => by simp, fun m hm => ?_⟩
+    rcases hm with rfl | rfl
+    exacts [⟨0, rfl⟩, ⟨1, rfl⟩]
+  · have h3e : s.encard = 3 := by
+      rw [hn, h]
+      rfl
+    obtain ⟨a, b, e, -, -, -, rfl⟩ := encard_eq_three.1 h3e
+    refine ⟨fun | 0 => a | 1 => b | 2 => e,
+      fun | 0 => by simp | 1 => by simp | 2 => by simp, fun m hm => ?_⟩
+    rcases hm with rfl | rfl | rfl
+    exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩]
+
+/-- A set has at most `k` elements, counted with `encard`, iff every finite subset has cardinality
+at most `k`. -/
+theorem encard_le_coe_iff_forall_finset {s : Set α} {k : ℕ} :
+    s.encard ≤ k ↔ ∀ t : Finset α, (t : Set α) ⊆ s → t.card ≤ k := by
+  refine ⟨fun h t ht => ?_, fun h => ?_⟩
+  · simpa only [encard_coe_eq_coe_finsetCard, Nat.cast_le] using (encard_le_encard ht).trans h
+  · classical
+    by_contra! hlt
+    obtain ⟨t, hts, ht⟩ := exists_subset_encard_eq (k := ((k + 1 : ℕ) : ℕ∞))
+      (by simpa only [Nat.cast_add, Nat.cast_one] using Order.add_one_le_of_lt hlt)
+    have htFin : t.Finite := finite_of_encard_eq_coe ht
+    have hcard : htFin.toFinset.card = k + 1 := by
+      rw [← Nat.cast_inj (R := ℕ∞), ← encard_coe_eq_coe_finsetCard, Finite.coe_toFinset, ht]
+    have := h htFin.toFinset (by simpa using hts)
+    omega
+
 /-- A finite set that `f` maps into the finset `t` is the disjoint union of its fibers over
 `t`. -/
 theorem ncard_eq_sum_ncard_fiberwise {s : Set α} (hs : s.Finite) {f : α → β} {t : Finset β}
@@ -76,6 +139,20 @@ theorem ncard_eq_sum_ncard_fiberwise {s : Set α} (hs : s.Finite) {f : α → β
   refine Finset.sum_congr rfl fun b _ => ?_
   rw [← ncard_coe_finset, Finset.coe_filter]
   rfl
+
+/-- Summing the fiber cardinalities of `f` over a finset `t` counts `{a | f a ∈ t}`. -/
+theorem sum_ncard_fiber_mem (f : α → β) (t : Finset β) (h : {a | f a ∈ t}.Finite) :
+    ∑ b ∈ t, {a | f a = b}.ncard = {a | f a ∈ t}.ncard := by
+  rw [ncard_eq_sum_ncard_fiberwise h fun _ ha => ha]
+  refine Finset.sum_congr rfl fun b hb => congrArg ncard <| Set.ext fun a => ?_
+  simp only [mem_ofPred_eq]
+  exact ⟨fun ha => ⟨ha.symm ▸ hb, ha⟩, And.right⟩
+
+/-- The fiber cardinalities of `f : α → β` sum to `Nat.card α`. -/
+theorem sum_ncard_fiber [Finite α] [Fintype β] (f : α → β) :
+    ∑ b, {a | f a = b}.ncard = Nat.card α := by
+  simpa only [Finset.mem_univ, ofPred_true, ncard_univ] using
+    sum_ncard_fiber_mem f Finset.univ (toFinite _)
 
 /-- A finite set whose fibers under `f` have at most `n` elements has at most `n` times as many
 elements as its image. -/

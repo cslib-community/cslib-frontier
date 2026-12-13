@@ -77,8 +77,8 @@ theorem memoize_call_size_le [LawfulBEq Key] (keyEncoding : Key ↪ List Bool)
     (hresult : result ∈ support (memoize compute key cache)) :
     (valueEncoding result.1).length ≤ maxValue ∧
       (∀ entry ∈ result.2, (valueEncoding entry.2).length ≤ maxValue) ∧
-      (encList (encPair keyEncoding valueEncoding) result.2).length ≤
-        (encList (encPair keyEncoding valueEncoding) cache).length +
+      (encList (encProd keyEncoding valueEncoding) result.2).length ≤
+        (encList (encProd keyEncoding valueEncoding) cache).length +
           4 * (keyEncoding key).length + 2 * maxValue + 3 := by
   rcases mem_support_memoize compute key cache hresult with
     ⟨hlookup, hnext⟩ | ⟨_, hvalue, hnext⟩
@@ -89,7 +89,7 @@ theorem memoize_call_size_le [LawfulBEq Key] (keyEncoding : Key ↪ List Bool)
     rw [hnext]
     refine ⟨hbound, ?_, ?_⟩
     · simpa using And.intro hbound hcache
-    · simp only [encList_cons, List.length_append, length_frame, length_encPair]
+    · simp only [encList_cons, List.length_append, length_delimit, length_encProd]
       lia
 
 end Cslib.ProbOracleComp
@@ -106,30 +106,31 @@ cached occurrence. The inhabitant of `Value` is never returned. -/
 theorem IsOraclePPTOn.memoize {Operation α Key Value : Type} [DecidableEq Operation]
     [Finite Operation] [BEq Key] [LawfulBEq Key] [Nonempty Value] {input : α ↪ List Bool}
     {keyEncoding : Key ↪ List Bool} {valueEncoding : Value ↪ List Bool}
-    {compute : α → Key → WordOracleComp Operation Value} {query : α → Key}
+    {compute : α → Key → FunctionOracleComp Operation Value} {query : α → Key}
     {cache : α → List (Key × Value)}
     (hcompute : IsOraclePPTOn input valueEncoding (fun a => compute a (query a)))
     (hquery : ComputableInPolyTime query input keyEncoding)
     (hcache : ComputableInPolyTime cache input
-      (encList (encPair keyEncoding valueEncoding))) :
-    IsOraclePPTOn input (encPair valueEncoding (encList (encPair keyEncoding valueEncoding)))
+      (encList (encProd keyEncoding valueEncoding))) :
+    IsOraclePPTOn input (encProd valueEncoding (encList (encProd keyEncoding valueEncoding)))
       (fun a => memoize (compute a) (query a) (cache a)) := by
   let found (a : α) := (cache a).lookup (query a)
-  have hfound : ComputableInPolyTime found input (encOption valueEncoding) :=
-    (ComputableInPolyTime.listLookup keyEncoding valueEncoding).comp (hquery.prod hcache)
+  have hfound : ComputableInPolyTime found input (encSilentOption valueEncoding) :=
+    ComputableInPolyTime.listLookup_with hcache hquery
   have hhit : ComputableInPolyTime
       (fun a => ((found a).getD (Classical.arbitrary Value), cache a)) input
-      (encPair valueEncoding (encList (encPair keyEncoding valueEncoding))) := by fun_prop
+      (encProd valueEncoding (encList (encProd keyEncoding valueEncoding))) := by fun_prop
   have hmiss : ComputableInPolyTime
       (fun pair : α × Value => (pair.2, (query pair.1, pair.2) :: cache pair.1))
-      (encPair input valueEncoding)
-      (encPair valueEncoding (encList (encPair keyEncoding valueEncoding))) := by fun_prop
+      (encProd input valueEncoding)
+      (encProd valueEncoding (encList (encProd keyEncoding valueEncoding))) := by fun_prop
   refine (IsOraclePPTOn.cond (condition := fun a => (found a).isSome) (by fun_prop)
     hhit.isOraclePPTOn
     (hcompute.map_with (f := fun a value => (value, (query a, value) :: cache a)) hmiss)).congr
     fun a _ _ _ => ?_
   simp only [Cslib.memoize, found]
-  cases (cache a).lookup (query a) <;> simp only [Option.isSome_none, Option.isSome_some, Option.getD_some,
-    bind_pure_comp, Bool.false_eq_true, ite_false, ite_true]
+  cases (cache a).lookup (query a) <;>
+    simp only [Option.isSome_none, Option.isSome_some, Option.getD_some,
+      bind_pure_comp, Bool.false_eq_true, ite_false, ite_true]
 
 end Cslib.Probability
