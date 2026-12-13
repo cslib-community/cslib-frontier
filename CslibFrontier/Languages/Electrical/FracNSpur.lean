@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Order.Round
 public import Mathlib.Data.Rat.Floor
-import Mathlib.Tactic.Qify
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Integer-boundary spur offsets of a fractional-N frequency plan
@@ -109,23 +109,18 @@ theorem distEnclosure_spec {r lo hi : ℤ} {x : ℚ} (hr : 0 < r) (h2 : 2 ∣ r)
   have hhalf := distMul_le_half (x := x) hrq
   have h0 := distMul_nonneg (x := x) (r := (r : ℚ))
   split_ifs with h₁ h₂ h₃ <;> push_cast [hhalf']
-  · have h₁' : (hi : ℚ) ≤ k * r + r := by exact_mod_cast h₁
-    have h₂' : 2 * (hi : ℚ) ≤ 2 * (k * r) + r := by exact_mod_cast h₂
-    have hm := hmin (by linarith)
-    rw [abs_of_nonneg (by linarith)] at hupk
-    refine ⟨?_, by linarith⟩
-    have : x - k * r ≤ (k + 1) * r - x := by linarith
-    rw [min_eq_left this] at hm; linarith
-  · have h₁' : (hi : ℚ) ≤ k * r + r := by exact_mod_cast h₁
-    have h₃' : 2 * ((k : ℚ) * r) + r ≤ 2 * lo := by exact_mod_cast h₃
-    have hm := hmin (by linarith)
-    rw [abs_of_nonpos (by linarith)] at hupk1
-    refine ⟨?_, by linarith⟩
-    have : (k + 1) * r - x ≤ x - k * r := by linarith
-    rw [min_eq_right this] at hm; linarith
-  · have h₁' : (hi : ℚ) ≤ k * r + r := by exact_mod_cast h₁
-    have hm := hmin (by linarith)
-    exact ⟨le_trans (min_le_min (by linarith) (by linarith)) hm, hhalf⟩
+  · have hm := hmin (by cast_linarith)
+    rw [abs_of_nonneg (by cast_linarith)] at hupk
+    refine ⟨?_, by cast_linarith⟩
+    have : x - k * r ≤ (k + 1) * r - x := by cast_linarith
+    rw [min_eq_left this] at hm; cast_linarith
+  · have hm := hmin (by cast_linarith)
+    rw [abs_of_nonpos (by cast_linarith)] at hupk1
+    refine ⟨?_, by cast_linarith⟩
+    have : (k + 1) * r - x ≤ x - k * r := by cast_linarith
+    rw [min_eq_right this] at hm; cast_linarith
+  · have hm := hmin (by cast_linarith)
+    exact ⟨le_trans (min_le_min (by cast_linarith) (by cast_linarith)) hm, hhalf⟩
   · refine ⟨h0, le_min hhalf ?_⟩
     rcases le_total x ((k + 1) * r) with h | h
     · rw [abs_of_nonpos (by linarith)] at hupk1
@@ -165,18 +160,13 @@ private lemma not_mem_of_disjointIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
   unfold disjointIcc at h; unfold Mem
   intro hm
   split_ifs at h hm <;> simp only [Bool.or_eq_true, decide_eq_true_eq] at h <;>
-    rcases h with h | h <;> qify at h <;> linarith [hm.1, hm.2]
+    rcases h with h | h <;> cast_linarith [hm.1, hm.2]
 
 private lemma mem_of_containsIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
     (h : b.containsIcc u v = true) (hu : (u : ℚ) ≤ δ) (hv : δ ≤ v) : b.Mem δ := by
   unfold containsIcc at h; unfold Mem
-  split_ifs at h ⊢ <;> simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  · have h1 : (b.lo : ℚ) ≤ u := by exact_mod_cast h.1
-    have h2 : (v : ℚ) ≤ b.hi := by exact_mod_cast h.2
-    exact ⟨by linarith, by linarith⟩
-  · have h1 : (b.lo : ℚ) < u := by exact_mod_cast h.1
-    have h2 : (v : ℚ) < b.hi := by exact_mod_cast h.2
-    exact ⟨by linarith, by linarith⟩
+  split_ifs at h ⊢ <;> simp only [Bool.and_eq_true, decide_eq_true_eq] at h <;>
+    exact ⟨by cast_linarith, by cast_linarith⟩
 
 end OffsetBand
 
@@ -200,8 +190,7 @@ private lemma not_isBadOffset_of_surelyGood {bad : List OffsetBand} {lo hi lb : 
   have hδ' : (lb : ℚ) ≤ δ := hδ.resolve_left hne
   simp only [surelyGood, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   rcases h with h | h
-  · have : (hi : ℚ) < lb := by exact_mod_cast h
-    linarith
+  · cast_linarith
   · exact OffsetBand.not_mem_of_disjointIcc (h b hb) (by push_cast; exact max_le hlo hδ') hhi hm
 
 private lemma isBadOffset_of_surelyBad {bad : List OffsetBand} {lo hi lb : ℤ} {δ : ℚ}
@@ -209,8 +198,7 @@ private lemma isBadOffset_of_surelyBad {bad : List OffsetBand} {lo hi lb : ℤ} 
     (hδ : δ = 0 ∨ (lb : ℚ) ≤ δ) : IsBadOffset bad δ := by
   simp only [surelyBad, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
   obtain ⟨h0, b, hb, hc⟩ := h
-  have h0' : (0 : ℚ) < lo := by exact_mod_cast h0
-  have hne : δ ≠ 0 := by intro h; linarith
+  have hne : δ ≠ 0 := by intro h; cast_linarith
   exact ⟨hne, b, hb, OffsetBand.mem_of_containsIcc hc
     (by push_cast; exact max_le hlo (hδ.resolve_left hne)) hhi⟩
 
@@ -444,8 +432,7 @@ private lemma mem_widened {f x : ℚ} {lo hi : ℤ} {D : ℕ} (hf : (lo : ℚ) �
   have hD : (0 : ℚ) ≤ D := Nat.cast_nonneg D
   have h1 : (D : ℚ) * lo ≤ D * f := mul_le_mul_of_nonneg_left hf.1 hD
   have h2 : (D : ℚ) * f ≤ D * hi := mul_le_mul_of_nonneg_left hf.2 hD
-  push_cast
-  constructor <;> linarith [abs_le.mp hx]
+  constructor <;> cast_linarith [abs_le.mp hx]
 
 /-- `obsDiv D` times a reading lies in the widened cell, widened again by `obsDiv D · obsErr`. -/
 private lemma reading_mem {f x y : ℚ} {lo hi : ℤ} {D : ℕ} (hod : 0 < p.obsDiv D)
@@ -539,11 +526,8 @@ private lemma fires_of_surelyFires {D : ℕ} {r : ℤ} {y : ℚ} {e : ℤ × ℤ
     p.Flags r y := by
   simp only [surelyFires, Bool.and_eq_true, decide_eq_true_eq] at h
   have hd : (0 : ℚ) < p.obsDiv D := by exact_mod_cast hod
-  have h1 : (0 : ℚ) < e.1 := by exact_mod_cast h.1
-  have h2 : (e.2 : ℚ) < p.obsDiv D * p.threshold := by exact_mod_cast h.2
-  constructor
-  · exact pos_of_mul_pos_right (by linarith) hd.le
-  · exact lt_of_mul_lt_mul_left (by linarith) hd.le
+  exact ⟨pos_of_mul_pos_right (by cast_linarith) hd.le,
+    lt_of_mul_lt_mul_left (by cast_linarith) hd.le⟩
 
 private lemma quiet_of_surelyQuiet {D : ℕ} {r : ℤ} {y : ℚ} {e : ℤ × ℤ} (hod : 0 < p.obsDiv D)
     (h : p.surelyQuiet D e = true)
@@ -552,11 +536,7 @@ private lemma quiet_of_surelyQuiet {D : ℕ} {r : ℤ} {y : ℚ} {e : ℤ × ℤ
   simp only [surelyQuiet, Bool.or_eq_true, decide_eq_true_eq] at h
   have hd : (0 : ℚ) < p.obsDiv D := by exact_mod_cast hod
   rintro ⟨h1, h2⟩
-  rcases h with h | h
-  · have : (e.2 : ℚ) ≤ 0 := by exact_mod_cast h
-    nlinarith
-  · have : (p.obsDiv D : ℚ) * p.threshold ≤ e.1 := by exact_mod_cast h
-    nlinarith
+  rcases h with h | h <;> cast_nlinarith
 
 private lemma offset_enc (hF : ValidFacts p) {f x : ℚ} {lo hi : ℤ} {D : ℕ} (s : Bool)
     (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) (hx : |x - D * f| ≤ p.vcoErr) :
@@ -652,9 +632,7 @@ private lemma spurForced_of_cellBad (hv : p.valid = true) {bad : List OffsetBand
   simp only [cellBad, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq,
     List.all_eq_true] at hc
   obtain ⟨⟨b, hb, h1, h2⟩, hc⟩ := hc
-  have h1' : (b.lo : ℚ) ≤ lo := by exact_mod_cast h1
-  have h2' : (hi : ℚ) < b.hi := by exact_mod_cast h2
-  refine ⟨exists_outcome hv ⟨b, hb, by linarith, by linarith, rfl⟩ s, ?_⟩
+  refine ⟨exists_outcome hv ⟨b, hb, by cast_linarith, by cast_linarith, rfl⟩ s, ?_⟩
   rintro δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩
   exact isBad_of_cellBadAt (validFacts hv) hD hf (hc D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
 
