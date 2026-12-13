@@ -3364,6 +3364,7 @@ public import CslibFrontier.Probability.AffineSolutionSampling
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei.BondyChvatal
 public import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
 public import CslibFrontier.DataStructure.WordRAM.RegisterReduceRand
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurPosDef
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
 public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
 public import CslibFrontier.Foundations.Analysis.Calculus.Taylor
@@ -14864,6 +14865,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.L
 public import CslibFrontier.Computability.BlumComplexity.Union
 public import CslibFrontier.Crypto.Primitives.SLHDSA.HashCalls
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
+public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 public import CslibFrontier.Computability.Automata.Weighted.Rounding
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.FixedLinesUpperBound
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
