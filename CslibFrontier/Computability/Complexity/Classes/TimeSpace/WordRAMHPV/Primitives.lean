@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Tactic.EncLen
@@ -474,6 +475,21 @@ private lemma regs_set_lt {w : ℕ} {regs : List ℕ} (hw : ∀ v ∈ regs, v < 
       · exact hw u List.mem_cons_self
       · exact ih (fun x hx => hw x (List.mem_cons_of_mem _ hx)) _ hu'
 
+/-- Any value returned by `interpChecked B w f args` is strictly less than `2 ^ w`. -/
+theorem interpChecked_lt_two_pow {B : Basis} {w : ℕ} {f : B.Op} {args : List ℕ} {val : ℕ}
+    (hi : interpChecked B w f args = some val) : val < 2 ^ w := by
+  unfold interpChecked at hi
+  cases hb : B.interp w f (fun i => args.getD i.val 0) with
+  | none =>
+    rw [hb] at hi
+    cases hi
+  | some x =>
+    rw [hb] at hi
+    dsimp only at hi
+    split_ifs at hi with hlt
+    · exact (Option.some.inj hi) ▸ hlt
+    · cases hi
+
 private lemma stepAdvanceTM_wordsLt_op {B : Basis} {r w twoPowW lv : ℕ} {p : Program B r}
     {s : TMCPU} (o : Op B r) (hp : p[s.pc]? = some (.op o)) (htp : twoPowW = 2 ^ w)
     (hsw : s.WordsLt w (programPCBound p)) (hlv : lv < 2 ^ w) :
@@ -502,20 +518,7 @@ private lemma stepAdvanceTM_wordsLt_op {B : Basis} {r w twoPowW lv : ℕ} {p : P
       simp only [Option.elim_none]
       exact ⟨⟨Nat.zero_le _, fun _ h => by cases h⟩, WriteInfo.none_wordsLt w⟩
     | some val =>
-      have hval : val < 2 ^ w := by
-        unfold interpChecked at hi
-        cases hb : B.interp w f _ with
-        | none =>
-          rw [hb] at hi
-          cases hi
-        | some x =>
-          rw [hb] at hi
-          dsimp only at hi
-          by_cases hlt : x < 2 ^ w
-          · simp only [hlt, ↓reduceIte, Option.some.injEq] at hi
-            exact hi ▸ hlt
-          · simp only [hlt, ↓reduceIte] at hi
-            cases hi
+      have hval : val < 2 ^ w := interpChecked_lt_two_pow hi
       simp only [Option.elim_some]
       exact ⟨⟨hpc, regs_set_lt hsw.2 hval⟩, WriteInfo.none_wordsLt w⟩
 
@@ -758,17 +761,6 @@ theorem initMem_inSpace :
   · rfl
   · simp only [encBits_apply, List.getD_eq_getElem?_getD]
 
-private lemma log2_encProd_bound {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool)
-    (p : α × β) :
-    Nat.log2 (encProd encA encB p).length ≤ (encA p.1).length + Nat.log2 (encB p.2).length + 4 := by
-  rw [length_encProd]
-  have h1 := Nat.log2_add_le_sum (2 * (encA p.1).length + 1) (encB p.2).length
-  have h2 := Nat.log2_add_le_sum (2 * (encA p.1).length) 1
-  have h3 := Nat.log2_two_mul_le (encA p.1).length
-  have h4 := Nat.log2_le_self (encA p.1).length
-  have h0 : Nat.log2 1 = 0 := by decide
-  omega
-
 /-- `initMem` with a general context `(x, aux)` where `x = q.2.1`. -/
 theorem initMem_ctx_inSpace {α : Type} {encA : α ↪ List Bool} :
     ComputableInSpace (fun q : ℕ × (List Bool × α) => initMem q.2.1 q.1)
@@ -778,7 +770,7 @@ theorem initMem_ctx_inSpace {α : Type} {encA : α ↪ List Bool} :
       (encProd encNat (encProd encBits encA)) (encProd encNat encBits) :=
     .pair (.fst encNat _) ((ComputableInLogSpace.fst encBits encA).comp' (.snd encNat _))
   refine (initMem_inSpace.comp_logSpace hproj).weaken ⟨5, fun q => ?_⟩
-  have h1 := log2_encProd_bound encNat (encProd encBits encA) q
+  have h1 := Turing.MultiTapeTM.log2_length_encProd_le encNat (encProd encBits encA) q
   have h2 : Nat.log2 (encBits q.2.1).length ≤ Nat.log2 (encProd encBits encA q.2).length :=
     Nat.log2_mono_le (length_le_encProd_left encBits encA q.2)
   have h3 : Nat.log2 (encNat q.1).length ≤ (encNat q.1).length := Nat.log2_le_self _
