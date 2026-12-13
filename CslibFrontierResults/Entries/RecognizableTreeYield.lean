@@ -17,6 +17,9 @@ register_result "context-free-eq-yield-recognizable-trees" where
   title := "Context-free languages are the yields of recognizable tree languages"
   topic := "automata theory"
   sources := [
+    { paper := GecsegSteinby2015,
+      theorem := "Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7",
+      locator := "arXiv:1509.06233v1, Def. 3.1.1 (p. 123), pp. 127–128" },
     { paper := GecsegSteinby1997,
       theorem := unverified,
       locator := unverified }
@@ -33,12 +36,18 @@ register_result "context-free-eq-yield-recognizable-trees" where
     Cslib.Automata.Tree.language_derivationTreesTopDownDFTA,
     Cslib.Automata.Tree.isRegular_derivationTrees
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent automated source check (0 human reviews) by \
+    reviewer-codex-edemaine on PR #16481 (2026-12-13) against GecsegSteinby2015 \
+    (https://arxiv.org/pdf/1509.06233v1, Def. 3.1.1 p. 123, Thm. 3.2.7 / Thm. 3.2.9 / \
+    Cor. 3.2.10 pp. 127–128); GecsegSteinby1997 §14 print locators remain unverified."
   scope := "Over any finite frontier alphabet T (universe-polymorphic), a language L : Language T \
     is context-free (Mathlib ContextFreeGrammar) iff L is the yieldLanguage of a regular \
     (recognizable) ΣX-tree language over A.withLeaves T for some finite ranked alphabet A, and \
     equivalently iff L is the yieldLanguage of a deterministic top-down recognizable (TopDownDFTA) \
     tree language (with derivationTrees g recognized by derivationTreesTopDownDFTA g). \
-    Frontier leaves in T yield singleton words while nullary operator symbols in A yield [] (ε), \
-    covering ε-rules and empty-word languages without ε-free restrictions and without requiring \
-    finite grammar nonterminal types (GecsegSteinby1997 print locators unverified)."
+    Checked against GecsegSteinby2015 (arXiv:1509.06233v1, Def. 3.1.1, Thm. 3.2.9, Cor. 3.2.10, \
+    Thm. 3.2.7). Frontier leaves in T yield singleton words while nullary operator symbols in A \
+    yield [] (ε), covering ε-rules and empty-word languages without ε-free restrictions and \
+    without requiring finite grammar nonterminal types (GecsegSteinby1997 print locators \
+    unverified)."

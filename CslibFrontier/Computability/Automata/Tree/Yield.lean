@@ -18,7 +18,8 @@ import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 
 This module formalizes the characterization of context-free word languages as yields of
 recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Languages*
-[GecsegSteinby1997] (cf. Comon et al., *Tree Automata Techniques and Applications*
+[GecsegSteinby1997] and their open monograph *Tree Automata* [GecsegSteinby2015]
+(`arXiv:1509.06233v1`; cf. Comon et al., *Tree Automata Techniques and Applications*
 [ComonEtAl2008]):
 
 * **`ΣX`-trees and yields** (`RankedAlphabet.withLeaves`, `RTree.yield`, `yieldLanguage`):
@@ -38,7 +39,7 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   finite tree automaton `derivationTreesTopDownDFTA g : TopDownDFTA ((ruleAlphabet g).withLeaves T)`
   (even when `g.NT` is infinite, by indexing active grammar symbols), from which bottom-up
   recognizability `isRegular_derivationTrees` follows via `TopDownDFTA.isRegular`
-  [GecsegSteinby1997].
+  ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9; cf. [GecsegSteinby1997]).
 * **Recognizable tree languages have context-free yields** (`NFTA.toCFG`, `NFTA.language_toCFG`,
   `IsRegular.isContextFree_yieldLanguage`): a computable translation from any bottom-up `NFTA`
   over `A.withLeaves T` to a Mathlib `ContextFreeGrammar T` generating the exact yield language,
@@ -48,7 +49,7 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   `T` is context-free if and only if it is the yield of a regular tree language over
   `A.withLeaves T` for some finite ranked alphabet `A`, and equivalently if and only if it is
   the yield of a deterministic top-down recognizable (`TopDownDFTA`) tree language
-  [GecsegSteinby1997].
+  ([GecsegSteinby2015], Definition 3.1.1, Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7).
 * **Single-hole context yields** (`Context.leftYield`, `Context.rightYield`,
   `Context.yield_subst`, `Context.leftYield_comp`, `Context.rightYield_comp`,
   `Context.yield_iter`): left and right frontier yields of single-hole `ΣX`-contexts, together
@@ -83,19 +84,22 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   `Cslib.Automata.Tree.isRegular_derivationTrees`,
   `Cslib.Automata.Tree.exists_isRegular_yieldLanguage_of_isContextFree`: exact bridge between CFG
   derivations and derivation trees, deterministic top-down and regular recognizability of the
-  derivation-tree language, and the aggregate yield direction [GecsegSteinby1997].
+  derivation-tree language ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9), and the aggregate
+  yield direction ([GecsegSteinby2015], Corollary 3.2.10; [GecsegSteinby1997]).
 * `Cslib.Automata.Tree.NFTA.language_toCFG`,
   `Cslib.Automata.Tree.IsRegular.isContextFree_yieldLanguage`: the yield of every regular tree
   language is context-free [GecsegSteinby1997].
 * `Cslib.Automata.Tree.isContextFree_iff_exists_isRegular_yield`,
   `Cslib.Automata.Tree.isContextFree_iff_exists_topDownDFTA_yield`: a language over a finite
-  alphabet is context-free if and only if it is the yield of a recognizable (equivalently,
-  deterministic top-down recognizable) tree language [GecsegSteinby1997].
+  alphabet is context-free if and only if it is the yield of a recognizable
+  ([GecsegSteinby1997]) or equivalently deterministic top-down recognizable ([GecsegSteinby2015],
+  Theorems 3.2.7 and 3.2.9, Corollary 3.2.10) tree language.
 
 ## References
 
 * [F. Gécseg and M. Steinby, *Tree Languages*, in *Handbook of Formal Languages, Volume 3:
   Beyond Words*][GecsegSteinby1997]
+* [F. Gécseg and M. Steinby, *Tree Automata*][GecsegSteinby2015]
 * [H. Comon, M. Dauchet, R. Gilleron, F. Jacquemard, D. Lugiez, C. Löding, S. Tison, and
   M. Tommasi, *Tree Automata Techniques and Applications*][ComonEtAl2008]
 -/
@@ -372,9 +376,10 @@ private noncomputable def activeEquiv {T : Type u} [Fintype T] [DecidableEq T]
   Fintype.equivFin _
 
 /-- A deterministic top-down finite tree automaton (`TopDownDFTA`) recognizing `derivationTrees g`
-[GecsegSteinby1997]. States index the active grammar symbols of `g` (without requiring `g.NT` to be
-finite); a state `s` accepts a frontier leaf `a` iff `s = .terminal a`, and accepts a rule node
-`r` iff `s = .nonterminal r.input`, dispatching child `i` to state `r.output[i]`. -/
+([GecsegSteinby2015], Theorem 3.2.9). States index the active grammar symbols of `g` (without
+requiring `g.NT` to be finite); a state `s` accepts a frontier leaf `a` iff `s = .terminal a`, and
+accepts a rule node `r` iff `s = .nonterminal r.input`, dispatching child `i` to state
+`r.output[i]`. -/
 noncomputable def derivationTreesTopDownDFTA {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     TopDownDFTA ((ruleAlphabet g).withLeaves T) where
@@ -444,7 +449,7 @@ private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype
       · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun ⟨h', _⟩ => absurd h' h⟩
 
 /-- The deterministic top-down finite tree automaton `derivationTreesTopDownDFTA g` recognizes
-`derivationTrees g` [GecsegSteinby1997]. -/
+`derivationTrees g` ([GecsegSteinby2015], Theorem 3.2.9). -/
 @[simp] theorem language_derivationTreesTopDownDFTA {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     (derivationTreesTopDownDFTA g).language = derivationTrees g := by
@@ -453,7 +458,7 @@ private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype
     derivationTreesTopDownDFTA_init, Equiv.symm_apply_apply]
   rfl
 
-/-- **Recognizability of derivation trees** [GecsegSteinby1997]:
+/-- **Recognizability of derivation trees** ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9):
 the set of derivation trees of any context-free grammar `g` over a finite alphabet `T` is a
 regular (recognizable) tree language, following directly from deterministic top-down
 recognizability (`derivationTreesTopDownDFTA`, `TopDownDFTA.isRegular`). -/
@@ -610,9 +615,10 @@ theorem isContextFree_iff_exists_isRegular_yield {T : Type u} [Fintype T] [Decid
     fun ⟨_, _, hK, hEq⟩ => hEq ▸ hK.isContextFree_yieldLanguage⟩
 
 /-- **Context-free languages as yields of deterministic top-down recognizable tree languages**
-[GecsegSteinby1997]: a word language `L : Language T` over a finite alphabet `T` is context-free if
-and only if it is the yield of a tree language recognized by a deterministic top-down finite tree
-automaton (`TopDownDFTA`) over `A.withLeaves T` for some finite ranked alphabet `A`. -/
+([GecsegSteinby2015], Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7): a word language
+`L : Language T` over a finite alphabet `T` is context-free if and only if it is the yield of a
+tree language recognized by a deterministic top-down finite tree automaton (`TopDownDFTA`) over
+`A.withLeaves T` for some finite ranked alphabet `A`. -/
 theorem isContextFree_iff_exists_topDownDFTA_yield {T : Type u} [Fintype T] [DecidableEq T]
     (L : Language T) :
     L.IsContextFree ↔
