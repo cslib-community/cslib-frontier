@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Group.Action.End
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.GroupTheory.GroupAction.Primitive
 
+import CslibFrontier.Foundations.GroupTheory.CompositionFactors
 import Mathlib.Data.Finite.Perm
 
 /-!
@@ -75,6 +76,7 @@ open scoped Pointwise
 
 namespace Cslib.GroupTheory.Perm
 
+open Cslib.GroupTheory
 open Cslib.GroupTheory.JordanHolderAndSchurZassenhaus
 
 /-! ### 1. Block Systems and Primitivity -/
@@ -390,188 +392,43 @@ theorem InLuksGamma.mono {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) {G : Type*} [Gro
   exact ⟨S, hS, fun i => let ⟨φ, hφ⟩ := hSemb i
     ⟨emb.comp φ, (Equiv.Perm.ofSubtype_injective.comp e.permCongrHom.injective).comp hφ⟩⟩
 
-private theorem normal_map_subgroupOf {G H : Type*} [Group G] [Group H]
-    (f : G →* H) (hf : Function.Injective f) {A B : Subgroup G} [hN : (A.subgroupOf B).Normal] :
-    ((A.map f).subgroupOf (B.map f)).Normal :=
-  ⟨fun ⟨_, a, ha, ha_eq⟩ ⟨a', ha', ha'eq⟩ ⟨_, b, hb, hb_eq⟩ =>
-    ⟨b * a * b⁻¹, hN.conj_mem ⟨a, ha⟩ ((hf (ha'eq.trans ha_eq.symm)) ▸ ha') ⟨b, hb⟩, by
-      simp [map_mul, map_inv, ha_eq, hb_eq]⟩⟩
-
-private noncomputable def factorEquivMap {G H : Type*} [Group G] [Group H]
-    (f : G →* H) (hf : Function.Injective f) {A B : Subgroup G} (hAB : A ≤ B)
-    [(A.subgroupOf B).Normal] [((A.map f).subgroupOf (B.map f)).Normal] :
-    (B ⧸ A.subgroupOf B) ≃* (B.map f ⧸ (A.map f).subgroupOf (B.map f)) :=
-  QuotientGroup.congr (A.subgroupOf B) ((A.map f).subgroupOf (B.map f))
-    (Subgroup.equivMapOfInjective B f hf) <| by
-    ext ⟨y, hy⟩
-    simp only [Subgroup.mem_map, Subgroup.mem_subgroupOf]
-    exact ⟨fun ⟨⟨x, _⟩, hxA, hEq⟩ => ⟨x, hxA, congrArg Subtype.val hEq⟩,
-      fun ⟨x, hxA, hEq⟩ => ⟨⟨x, hAB hxA⟩, hxA, Subtype.ext hEq⟩⟩
-
-private theorem normal_comap_subgroupOf {G H : Type*} [Group G] [Group H]
-    (f : G →* H) {A B : Subgroup H} [hN : (A.subgroupOf B).Normal] :
-    ((A.comap f).subgroupOf (B.comap f)).Normal :=
-  ⟨fun ⟨a, haB⟩ haA ⟨b, hbB⟩ => by
-    change f (b * a * b⁻¹) ∈ A
-    rw [map_mul, map_mul, map_inv]
-    exact hN.conj_mem ⟨f a, haB⟩ haA ⟨f b, hbB⟩⟩
-
-private noncomputable def factorEquivComap {G H : Type*} [Group G] [Group H]
-    (f : G →* H) (hf : Function.Surjective f) {A B : Subgroup H}
-    [(A.subgroupOf B).Normal] [((A.comap f).subgroupOf (B.comap f)).Normal] :
-    (B.comap f ⧸ (A.comap f).subgroupOf (B.comap f)) ≃* (B ⧸ A.subgroupOf B) :=
-  let ψ : B.comap f →* B ⧸ A.subgroupOf B :=
-    (QuotientGroup.mk' (A.subgroupOf B)).comp (f.subgroupComap B)
-  (QuotientGroup.quotientMulEquivOfEq (show (A.comap f).subgroupOf (B.comap f) = ψ.ker by
-    ext ⟨x, hx⟩
-    change f x ∈ A ↔ (f.subgroupComap B ⟨x, hx⟩ : B ⧸ A.subgroupOf B) = 1
-    rw [QuotientGroup.eq_one_iff]
-    rfl)).trans
-    (QuotientGroup.quotientKerEquivOfSurjective ψ
-      ((QuotientGroup.mk'_surjective (A.subgroupOf B)).comp (f.subgroupComap_surjective B hf)))
-
-private def subnormalMapHom {G H : Type*} [Group G] [Group H]
-    (f : G →* H) (hf : Function.Injective f) :
-    (subnormalRel G).Hom (subnormalRel H) where
-  toFun := Subgroup.map f
-  map_rel' h := ⟨Subgroup.map_mono h.1, @normal_map_subgroupOf _ _ _ _ f hf _ _ h.2⟩
-
-private def subnormalComapHom {G H : Type*} [Group G] [Group H] (f : G →* H) :
-    (subnormalRel H).Hom (subnormalRel G) where
-  toFun := Subgroup.comap f
-  map_rel' h := ⟨Subgroup.comap_mono h.1, @normal_comap_subgroupOf _ _ _ _ f _ _ h.2⟩
-
-private def mapSubnormalChain {G H : Type*} [Group G] [Group H]
-    (e : G ≃* H) (S : SubnormalChain G) : SubnormalChain H where
-  series := S.series.map (subnormalMapHom e.toMonoidHom e.injective)
-  head_eq_bot := by
-    simp only [RelSeries.head_map, S.head_eq_bot]
-    exact Subgroup.map_bot e.toMonoidHom
-  last_eq_top := by
-    simp only [RelSeries.last_map, S.last_eq_top]
-    exact Subgroup.map_top_of_surjective e.toMonoidHom e.surjective
+private theorem InLuksGamma.embed_of_isCompFactor {d : ℕ} {S G : Type*} [Group S] [Group G]
+    (hG : InLuksGamma d G) (hS : IsCompFactor S G) :
+    ∃ φ : S →* Equiv.Perm (Fin d), Function.Injective φ :=
+  let ⟨T, j, hT, ⟨e⟩⟩ := hS
+  let ⟨φ, hφ⟩ := hG.forall_factor T hT j
+  ⟨φ.comp e.toMonoidHom, hφ.comp e.injective⟩
 
 /-- Transfer of `InLuksGamma` along a group isomorphism `G ≃* H`. -/
 theorem InLuksGamma.of_mulEquiv {d : ℕ} {G H : Type*} [Group G] [Group H]
     (hG : InLuksGamma d G) (e : G ≃* H) : InLuksGamma d H := by
-  obtain ⟨S, hS, hSemb⟩ := hG
-  let T := mapSubnormalChain e S
-  have hfac : ∀ i : Fin T.series.length,
-      Nonempty (T.factor i ≃* S.factor (i.cast rfl)) := fun i => by
-    let j : Fin S.series.length := i.cast rfl
-    have := normal_map_subgroupOf e.toMonoidHom e.injective
-      (A := S.series j.castSucc) (B := S.series j.succ)
-    exact ⟨(factorEquivMap e.toMonoidHom e.injective (S.series.step j).1).symm⟩
-  refine ⟨T, fun i => ?_, fun i => ?_⟩
-  · obtain ⟨ei⟩ := hfac i
-    have := hS (i.cast rfl)
-    exact ei.isSimpleGroup
-  · obtain ⟨ei⟩ := hfac i
-    obtain ⟨φ, hφ⟩ := hSemb (i.cast rfl)
-    exact ⟨φ.comp ei.toMonoidHom, hφ.comp ei.injective⟩
-
-private theorem appendSubnormalChain_connect {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
-    (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N)) :
-    (SN.series.map (subnormalMapHom N.subtype Subtype.coe_injective)).last =
-      (SQ.series.map (subnormalComapHom (QuotientGroup.mk' N))).head := by
-  simp only [RelSeries.last_map, RelSeries.head_map, SN.last_eq_top, SQ.head_eq_bot]
-  change (⊤ : Subgroup N).map N.subtype = (QuotientGroup.mk' N).ker
-  rw [Subgroup.map_top, Subgroup.range_subtype, QuotientGroup.ker_mk']
-
-private def appendSubnormalChain {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
-    (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N)) : SubnormalChain G where
-  series :=
-    (SN.series.map (subnormalMapHom N.subtype Subtype.coe_injective)).smash
-      (SQ.series.map (subnormalComapHom (QuotientGroup.mk' N)))
-      (appendSubnormalChain_connect N SN SQ)
-  head_eq_bot := by
-    simp only [RelSeries.head_smash, RelSeries.head_map, SN.head_eq_bot]
-    exact Subgroup.map_bot N.subtype
-  last_eq_top := by
-    simp only [RelSeries.last_smash, RelSeries.last_map, SQ.last_eq_top]
-    exact Subgroup.comap_top (QuotientGroup.mk' N)
-
-private theorem appendSubnormalChain_factor_castAdd {G : Type*} [Group G] (N : Subgroup G)
-    [N.Normal] (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
-    (j : Fin SN.series.length) :
-    Nonempty ((appendSubnormalChain N SN SQ).factor ((j.castAdd SQ.series.length).cast rfl) ≃*
-      SN.factor j) := by
-  let i : Fin (appendSubnormalChain N SN SQ).series.length :=
-    (j.castAdd SQ.series.length).cast rfl
-  have h0 : (appendSubnormalChain N SN SQ).series i.castSucc =
-      (SN.series j.castSucc).map N.subtype :=
-    RelSeries.smash_castAdd (appendSubnormalChain_connect N SN SQ) j
-  have h1 : (appendSubnormalChain N SN SQ).series i.succ = (SN.series j.succ).map N.subtype :=
-    RelSeries.smash_succ_castAdd (appendSubnormalChain_connect N SN SQ) j
-  have := normal_map_subgroupOf N.subtype Subtype.coe_injective
-    (A := SN.series j.castSucc) (B := SN.series j.succ)
-  exact ⟨(QuotientGroup.equivQuotientSubgroupOfOfEq h0 h1).trans
-    (factorEquivMap N.subtype Subtype.coe_injective (SN.series.step j).1).symm⟩
-
-private theorem appendSubnormalChain_factor_natAdd {G : Type*} [Group G] (N : Subgroup G)
-    [N.Normal] (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
-    (j : Fin SQ.series.length) :
-    Nonempty ((appendSubnormalChain N SN SQ).factor ((j.natAdd SN.series.length).cast rfl) ≃*
-      SQ.factor j) := by
-  let i : Fin (appendSubnormalChain N SN SQ).series.length :=
-    (j.natAdd SN.series.length).cast rfl
-  have h0 : (appendSubnormalChain N SN SQ).series i.castSucc =
-      (SQ.series j.castSucc).comap (QuotientGroup.mk' N) :=
-    RelSeries.smash_natAdd (appendSubnormalChain_connect N SN SQ) j
-  have h1 : (appendSubnormalChain N SN SQ).series i.succ =
-      (SQ.series j.succ).comap (QuotientGroup.mk' N) :=
-    RelSeries.smash_succ_natAdd (appendSubnormalChain_connect N SN SQ) j
-  have := normal_comap_subgroupOf (QuotientGroup.mk' N)
-    (A := SQ.series j.castSucc) (B := SQ.series j.succ)
-  exact ⟨(QuotientGroup.equivQuotientSubgroupOfOfEq h0 h1).trans
-    (factorEquivComap (QuotientGroup.mk' N) (QuotientGroup.mk'_surjective N))⟩
-
-private theorem appendSubnormalChain_isComposition {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
-    {SN : SubnormalChain N} {SQ : SubnormalChain (G ⧸ N)}
-    (hSN : SN.IsComposition) (hSQ : SQ.IsComposition) :
-    (appendSubnormalChain N SN SQ).IsComposition := fun i =>
-  Fin.addCases (m := SN.series.length) (n := SQ.series.length)
-    (motive := fun k => IsSimpleGroup ((appendSubnormalChain N SN SQ).factor (k.cast rfl)))
-    (fun j => by
-      obtain ⟨e⟩ := appendSubnormalChain_factor_castAdd N SN SQ j
-      have := hSN j
-      exact e.isSimpleGroup)
-    (fun j => by
-      obtain ⟨e⟩ := appendSubnormalChain_factor_natAdd N SN SQ j
-      have := hSQ j
-      exact e.isSimpleGroup)
-    (i.cast rfl)
+  have : Finite G := hG.finite
+  have : Finite H := Finite.of_equiv G e.toEquiv
+  obtain ⟨S, hS⟩ := exists_composition_subnormalChain H
+  exact ⟨S, hS, fun i =>
+    hG.embed_of_isCompFactor ((isCompFactor_of_mulEquiv e).mpr ⟨S, i, hS, ⟨MulEquiv.refl _⟩⟩)⟩
 
 /-- Extension closure of Luks's class `Γ_d`: if `N ⊴ G`, `N ∈ Γ_d`, and `G ⧸ N ∈ Γ_d`, then
 `G ∈ Γ_d`. -/
 theorem inLuksGamma_of_normal_quotient {d : ℕ} {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
     (hN : InLuksGamma d N) (hQ : InLuksGamma d (G ⧸ N)) : InLuksGamma d G := by
-  obtain ⟨SN, hSN_comp, hSN_emb⟩ := hN
-  obtain ⟨SQ, hSQ_comp, hSQ_emb⟩ := hQ
-  refine ⟨appendSubnormalChain N SN SQ, appendSubnormalChain_isComposition N hSN_comp hSQ_comp,
-    fun i => Fin.addCases (m := SN.series.length) (n := SQ.series.length)
-      (motive := fun k => ∃ φ : (appendSubnormalChain N SN SQ).factor (k.cast rfl) →*
-        Equiv.Perm (Fin d), Function.Injective φ)
-      (fun j => ?_) (fun j => ?_) (i.cast rfl)⟩
-  · obtain ⟨e⟩ := appendSubnormalChain_factor_castAdd N SN SQ j
-    obtain ⟨φ, hφ⟩ := hSN_emb j
-    exact ⟨φ.comp e.toMonoidHom, hφ.comp e.injective⟩
-  · obtain ⟨e⟩ := appendSubnormalChain_factor_natAdd N SN SQ j
-    obtain ⟨φ, hφ⟩ := hSQ_emb j
-    exact ⟨φ.comp e.toMonoidHom, hφ.comp e.injective⟩
+  have : Finite N := hN.finite
+  have : Finite (G ⧸ N) := hQ.finite
+  have : Finite G := (Nat.card_pos_iff.mp <|
+    (Subgroup.card_eq_card_quotient_mul_card_subgroup N).symm ▸
+      Nat.mul_pos Nat.card_pos Nat.card_pos).2
+  obtain ⟨S, hS⟩ := exists_composition_subnormalChain G
+  exact ⟨S, hS, fun i =>
+    ((isCompFactor_of_normal_or_quotient N).mp ⟨S, i, hS, ⟨MulEquiv.refl _⟩⟩).elim
+      hN.embed_of_isCompFactor hQ.embed_of_isCompFactor⟩
 
 /-- Quotient closure of Luks's class `Γ_d`: if `G ∈ Γ_d` and `N ⊴ G`, then `G ⧸ N ∈ Γ_d`. -/
 theorem inLuksGamma_quotient {d : ℕ} {G : Type*} [Group G] (hG : InLuksGamma d G)
     (N : Subgroup G) [N.Normal] : InLuksGamma d (G ⧸ N) := by
   have : Finite G := hG.finite
-  obtain ⟨SN, hSN_comp⟩ := exists_composition_subnormalChain N
-  obtain ⟨SQ, hSQ_comp⟩ := exists_composition_subnormalChain (G ⧸ N)
-  let S := appendSubnormalChain N SN SQ
-  have hS_comp := appendSubnormalChain_isComposition N hSN_comp hSQ_comp
-  refine ⟨SQ, hSQ_comp, fun j => ?_⟩
-  obtain ⟨e⟩ := appendSubnormalChain_factor_natAdd N SN SQ j
-  obtain ⟨φ, hφ⟩ := hG.forall_factor S hS_comp ((j.natAdd SN.series.length).cast rfl)
-  exact ⟨φ.comp e.symm.toMonoidHom, hφ.comp e.symm.injective⟩
+  obtain ⟨SQ, hSQ⟩ := exists_composition_subnormalChain (G ⧸ N)
+  exact ⟨SQ, hSQ, fun j => hG.embed_of_isCompFactor
+    ((isCompFactor_of_normal_or_quotient N).mpr (Or.inr ⟨SQ, j, hSQ, ⟨MulEquiv.refl _⟩⟩))⟩
 
 /-- Surjective homomorphic images of groups in `Γ_d` remain in `Γ_d`. -/
 theorem InLuksGamma.of_surjective {d : ℕ} {G H : Type*} [Group G] [Group H]
