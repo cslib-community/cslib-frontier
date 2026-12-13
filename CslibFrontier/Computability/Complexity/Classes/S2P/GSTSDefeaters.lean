@@ -1235,7 +1235,7 @@ private theorem computableInPolyTime_psatWitCheck {γ : Type} {encIn : γ ↪ Li
   have hD := computableInPolyTime_psatNil hD'
   have _ : ComputableInPolyTime (fun x => D' x (w x).1) encIn encBool :=
     hD'.comp (g := fun x => (x, (w x).1)) (by polytime)
-  have hφ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
+  have _ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
   have _ := @computableInPolyTime_witCheckBody γ encIn (fun x χ => D' x (χ, [])) hD
     (fun x => (psatPad (m x) (w x).1, (w x).2)) (by polytime)
   have _ := hD.comp (g := fun x => (x, psatPad (m x) (w x).1)) (by polytime)
@@ -1896,17 +1896,10 @@ private theorem card_bad_R1_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
 
 /-! ### Part 9: Stage-2 adaptive self-reduction walk and union bound -/
 
-private def poolSlice (poolBits : ℕ) (R : List Bool) (t : ℕ) : List Bool :=
-  (R.drop (t * poolBits)).take poolBits
-
-private theorem poolSlice_ofFn_blocksEquiv {numPools poolBits : ℕ}
-    (r : BitString (numPools * poolBits)) (t : Fin numPools) :
-    poolSlice poolBits (List.ofFn r) t.val = List.ofFn (blocksEquiv numPools poolBits r t) :=
-  Cslib.BitString.listBlock_ofFn r t
-
 private def randWalkStep (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (k₂ p₂ : ℕ) (R₂ : List Bool) (φ : CNF ℕ) (β : List Bool) (i : ℕ) : List Bool :=
-  β ++ [estV V p b k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * i + 1)) (pinCNF φ (β ++ [true]))]
+  β ++ [estV V p b k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * i + 1))
+    (pinCNF φ (β ++ [true]))]
 
 private def randWalkPrefix (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (k₂ p₂ : ℕ) (R₂ : List Bool) (φ : CNF ℕ) (k : ℕ) : List Bool :=
@@ -1947,14 +1940,16 @@ private theorem randWalkPrefix_succ (V : CNF ℕ × List Bool → Bool) (p : Pol
     (b : Bool) (k₂ p₂ : ℕ) (R₂ : List Bool) (φ : CNF ℕ) (i : ℕ) :
     randWalkPrefix V p b k₂ p₂ R₂ φ (i + 1) =
       randWalkPrefix V p b k₂ p₂ R₂ φ i ++
-        [estV V p b k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * i + 1))
+        [estV V p b k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * i + 1))
           (pinCNF φ (randWalkPrefix V p b k₂ p₂ R₂ φ i ++ [true]))] := by
   simp only [randWalkPrefix, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
     randWalkStep]
 
 private theorem randWalkPrefix_congr (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (k₂ p₂ : ℕ) {R₂ R₂' : List Bool} (φ : CNF ℕ) (k : ℕ)
-    (hagree : ∀ j < k, poolSlice (k₂ * p₂) R₂ (2 * j + 1) = poolSlice (k₂ * p₂) R₂' (2 * j + 1)) :
+    (hagree : ∀ j < k,
+      Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 1) =
+        Cslib.BitString.listBlock (k₂ * p₂) R₂' (2 * j + 1)) :
     randWalkPrefix V p b k₂ p₂ R₂ φ k = randWalkPrefix V p b k₂ p₂ R₂' φ k := by
   induction k with
   | zero => rfl
@@ -1973,6 +1968,24 @@ private def stage2Query (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
   else
     pinCNF φ (randWalkPrefix V p b k₂ p₂ R₂ φ ((t.val - 2) / 2) ++ [false])
 
+private theorem stage2Query_child (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
+    (b : Bool) (L k₂ p₂ : ℕ) (φ : CNF ℕ)
+    (P : Fin (2 * L + 1) → BitString (k₂ * p₂)) (j : ℕ) (bit : Bool)
+    (hidx : cond bit (2 * j + 1) (2 * j + 2) < 2 * L + 1) :
+    stage2Query V p b L k₂ p₂ φ P ⟨cond bit (2 * j + 1) (2 * j + 2), hidx⟩ =
+      pinCNF φ (randWalkPrefix V p b k₂ p₂
+        (List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)) φ j ++ [bit]) := by
+  dsimp only [stage2Query]
+  cases bit
+  · have hne0 : 2 * j + 2 ≠ 0 := by omega
+    have heven : (2 * j + 2) % 2 ≠ 1 := by omega
+    have hdiv : (2 * j + 2 - 2) / 2 = j := by omega
+    simp only [Bool.cond_false, hne0, heven, ↓reduceIte, hdiv]
+  · have hne0 : 2 * j + 1 ≠ 0 := by omega
+    have hodd : (2 * j + 1) % 2 = 1 := by omega
+    have hdiv : (2 * j + 1 - 1) / 2 = j := by omega
+    simp only [Bool.cond_true, hne0, hodd, ↓reduceIte, hdiv]
+
 private theorem stage2Query_indep (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (L k₂ p₂ : ℕ) (φ : CNF ℕ)
     (P P' : Fin (2 * L + 1) → BitString (k₂ * p₂)) (t : Fin (2 * L + 1))
@@ -1983,11 +1996,14 @@ private theorem stage2Query_indep (V : CNF ℕ × List Bool → Bool) (p : Polyn
   · simp [h0]
   · simp only [h0, ↓reduceIte]
     have hpool : ∀ s : Fin (2 * L + 1), s ≠ t →
-        poolSlice (k₂ * p₂) (List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)) s.val =
-        poolSlice (k₂ * p₂) (List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P')) s.val := by
+        Cslib.BitString.listBlock (k₂ * p₂)
+          (List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)) s.val =
+        Cslib.BitString.listBlock (k₂ * p₂)
+          (List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P')) s.val := by
       intro s hs
-      rw [poolSlice_ofFn_blocksEquiv, poolSlice_ofFn_blocksEquiv,
-        (blocksEquiv _ _).apply_symm_apply, (blocksEquiv _ _).apply_symm_apply, hagree s hs]
+      rw [Cslib.BitString.listBlock_ofFn, Cslib.BitString.listBlock_ofFn,
+        Cslib.BitString.block_blocksEquiv_symm, Cslib.BitString.block_blocksEquiv_symm,
+        hagree s hs]
     have hcongr : ∀ k : ℕ, 2 * k ≤ t.val →
         randWalkPrefix V p b k₂ p₂
           (List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)) φ k =
@@ -2015,21 +2031,6 @@ private theorem length_stage2Query_le (V : CNF ℕ × List Bool → Bool) (p : P
   · exact (length_encCNF_pinCNF_bounds φ _).2.trans (pinBound_mono hφ)
   · exact (length_encCNF_pinCNF_bounds φ _).2.trans (pinBound_mono hφ)
 
-private def splitCoordEquiv {ι α : Type*} [DecidableEq ι] (t : ι) :
-    (ι → α) ≃ α × ({s : ι // s ≠ t} → α) where
-  toFun P := (P t, fun s => P s.val)
-  invFun pr s := if h : s = t then pr.1 else pr.2 ⟨s, h⟩
-  left_inv P := by
-    funext s
-    by_cases h : s = t
-    · subst h
-      simp
-    · simp [h]
-  right_inv pr := by
-    refine Prod.ext (by simp) ?_
-    funext s
-    simp [s.property]
-
 open scoped Classical in
 private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (b : Bool) (L : ℕ) {φ : CNF ℕ} (hφ : (encCNF φ).length ≤ L) :
@@ -2046,32 +2047,28 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
   let badAt (t : Fin numPools) : Finset (Fin numPools → BitString poolBits) :=
     univ.filter fun P => ¬ GoodEst V p k₂ p₂ (List.ofFn (P t))
       (stage2Query V p b L k₂ p₂ φ P t)
-  have hbij : ((univ : Finset (BitString (numPools * poolBits))).filter fun R₂ =>
-      ∃ t : Fin numPools,
-        ¬ GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv numPools poolBits R₂ t))
-          (stage2Query V p b L k₂ p₂ φ (blocksEquiv numPools poolBits R₂) t)).card =
-      ((univ : Finset (Fin numPools → BitString poolBits)).filter fun P =>
-        ∃ t : Fin numPools, ¬ GoodEst V p k₂ p₂ (List.ofFn (P t))
-          (stage2Query V p b L k₂ p₂ φ P t)).card :=
+  let badP : Finset (Fin numPools → BitString poolBits) :=
+    univ.filter fun P => ∃ t, P ∈ badAt t
+  let bad : Finset (BitString (numPools * poolBits)) :=
+    univ.filter fun R₂ => ∃ t : Fin numPools,
+      ¬ GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv numPools poolBits R₂ t))
+        (stage2Query V p b L k₂ p₂ φ (blocksEquiv numPools poolBits R₂) t)
+  have hbij : bad.card = badP.card :=
     Finset.card_equiv (blocksEquiv numPools poolBits) fun R₂ => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  have hsub : ((univ : Finset (Fin numPools → BitString poolBits)).filter fun P =>
-      ∃ t : Fin numPools, ¬ GoodEst V p k₂ p₂ (List.ofFn (P t))
-        (stage2Query V p b L k₂ p₂ φ P t)) ⊆ (univ : Finset (Fin numPools)).biUnion badAt := by
-    intro P hP
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hP
-    obtain ⟨t, ht⟩ := hP
-    exact Finset.mem_biUnion.2 ⟨t, Finset.mem_univ t, by simp [badAt, ht]⟩
+      simp only [bad, badP, badAt, Finset.mem_filter, Finset.mem_univ, true_and]
+  have hsub : badP ⊆ (univ : Finset (Fin numPools)).biUnion badAt := fun P hP => by
+    obtain ⟨t, ht⟩ := (Finset.mem_filter.1 hP).2
+    exact Finset.mem_biUnion.2 ⟨t, Finset.mem_univ t, ht⟩
   have hterm : ∀ t : Fin numPools,
       ((badAt t).card : ℝ) ≤
         2 * (2 : ℝ) ^ (numPools * poolBits) * Real.exp (-((L + 6 : ℕ) : ℝ)) := by
     intro t
-    let e := splitCoordEquiv (α := BitString poolBits) t
-    have hsplit : (badAt t).card =
-        ∑ rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
-          ((univ : Finset (BitString poolBits)).filter fun x =>
-            ¬ GoodEst V p k₂ p₂ (List.ofFn x)
-              (stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, rest)) t)).card := by
+    let e := Equiv.funSplitAt t (BitString poolBits)
+    let fiber (rest : {s : Fin numPools // s ≠ t} → BitString poolBits) :
+        Finset (BitString poolBits) :=
+      univ.filter fun x => ¬ GoodEst V p k₂ p₂ (List.ofFn x)
+        (stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, rest)) t)
+    have hsplit : (badAt t).card = ∑ rest, (fiber rest).card := by
       have hcard_prod : (badAt t).card =
           ((univ : Finset (BitString poolBits ×
             ({s : Fin numPools // s ≠ t} → BitString poolBits))).filter fun pr =>
@@ -2082,75 +2079,45 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
         have hq : stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, (e P).2)) t =
             stage2Query V p b L k₂ p₂ φ P t :=
           stage2Query_indep V p b L k₂ p₂ φ _ _ t fun s hs => by
-            simp [e, splitCoordEquiv, hs]
+            simp [e, hs]
         simp only [badAt, Finset.mem_filter, Finset.mem_univ, true_and, hfst, hq]
       rw [hcard_prod, Finset.card_filter, Fintype.sum_prod_type, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun rest _ => ?_
-      rw [← Finset.card_filter]
-    rw [hsplit, Nat.cast_sum]
-    have hfiber_le : ∀ rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
-        (((univ : Finset (BitString poolBits)).filter fun x =>
-          ¬ GoodEst V p k₂ p₂ (List.ofFn x)
-            (stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, rest)) t)).card : ℝ) ≤
-          2 * (2 : ℝ) ^ poolBits * Real.exp (-((L + 6 : ℕ) : ℝ)) := by
-      intro rest
-      have hlen := length_stage2Query_le V p b L k₂ p₂ hφ (e.symm (fun _ => false, rest)) t
-      have hp : p.eval (encCNF (stage2Query V p b L k₂ p₂ φ
-          (e.symm (fun _ => false, rest)) t)).length ≤ p₂ :=
-        polynomial_eval_mono p hlen
+      exact Finset.sum_congr rfl fun rest _ => by rw [← Finset.card_filter]
+    have hfiber_le : ∀ rest, ((fiber rest).card : ℝ) ≤
+        2 * (2 : ℝ) ^ poolBits * Real.exp (-((L + 6 : ℕ) : ℝ)) := fun rest => by
+      have hp := polynomial_eval_mono p
+        (length_stage2Query_le V p b L k₂ p₂ hφ (e.symm (fun _ => false, rest)) t)
       have h := card_bad_goodEst_le V p _ k₂ p₂ hp
-      have hexp : -(k₂ : ℝ) / 128 = -((L + 6 : ℕ) : ℝ) := by
-        simp only [k₂]
-        push_cast
-        ring
-      rwa [hexp] at h
+      rwa [show -(k₂ : ℝ) / 128 = -((L + 6 : ℕ) : ℝ) by simp only [k₂]; push_cast; ring] at h
     have hcard_rest : (Fintype.card ({s : Fin numPools // s ≠ t} → BitString poolBits) : ℝ) =
         (2 : ℝ) ^ (2 * L * poolBits) := by
-      rw [Fintype.card_fun, Cslib.BitString.card]
       have hsub_card : Fintype.card {s : Fin numPools // s ≠ t} = 2 * L := by
         rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique]
         omega
-      rw [hsub_card]
+      rw [Fintype.card_fun, Cslib.BitString.card, hsub_card]
       push_cast
       rw [← pow_mul, mul_comm]
-    calc ∑ rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
-          (((univ : Finset (BitString poolBits)).filter fun x =>
-            ¬ GoodEst V p k₂ p₂ (List.ofFn x)
-              (stage2Query V p b L k₂ p₂ φ (e.symm (fun _ => false, rest)) t)).card : ℝ)
-        ≤ ∑ _rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
+    calc ((badAt t).card : ℝ)
+      _ = ∑ rest, ((fiber rest).card : ℝ) := by rw [hsplit, Nat.cast_sum]
+      _ ≤ ∑ _rest : {s : Fin numPools // s ≠ t} → BitString poolBits,
             (2 * (2 : ℝ) ^ poolBits * Real.exp (-((L + 6 : ℕ) : ℝ))) :=
           Finset.sum_le_sum fun rest _ => hfiber_le rest
       _ = (Fintype.card ({s : Fin numPools // s ≠ t} → BitString poolBits) : ℝ) *
             (2 * (2 : ℝ) ^ poolBits * Real.exp (-((L + 6 : ℕ) : ℝ))) := by
           simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
       _ = 2 * (2 : ℝ) ^ (numPools * poolBits) * Real.exp (-((L + 6 : ℕ) : ℝ)) := by
-          rw [hcard_rest]
-          have hpow : (2 : ℝ) ^ (numPools * poolBits) =
-              (2 : ℝ) ^ (2 * L * poolBits) * (2 : ℝ) ^ poolBits := by
-            rw [← pow_add]
-            congr 1
-            simp only [numPools]
-            ring
-          rw [hpow]
+          rw [hcard_rest, show (2 : ℝ) ^ (numPools * poolBits) =
+              (2 : ℝ) ^ (2 * L * poolBits) * (2 : ℝ) ^ poolBits by
+            rw [← pow_add]; congr 1; simp only [numPools]; ring]
           ring
-  have htotal : (((univ : Finset (BitString (numPools * poolBits))).filter fun R₂ =>
-      ∃ t : Fin numPools,
-        ¬ GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv numPools poolBits R₂ t))
-          (stage2Query V p b L k₂ p₂ φ (blocksEquiv numPools poolBits R₂) t)).card : ℝ) ≤
+  have htotal : (bad.card : ℝ) ≤
       ((2 * L + 1 : ℕ) : ℝ) * (2 * Real.exp (-((L + 6 : ℕ) : ℝ))) *
         (2 : ℝ) ^ (numPools * poolBits) := by
-    have h1 : (((univ : Finset (BitString (numPools * poolBits))).filter fun R₂ =>
-        ∃ t : Fin numPools,
-          ¬ GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv numPools poolBits R₂ t))
-            (stage2Query V p b L k₂ p₂ φ (blocksEquiv numPools poolBits R₂) t)).card : ℝ) ≤
-        ∑ t : Fin numPools, ((badAt t).card : ℝ) := by
+    have h1 : (bad.card : ℝ) ≤ ∑ t : Fin numPools, ((badAt t).card : ℝ) := by
       rw [hbij]
-      have hle : ((univ : Finset (Fin numPools → BitString poolBits)).filter fun P =>
-          ∃ t : Fin numPools, ¬ GoodEst V p k₂ p₂ (List.ofFn (P t))
-            (stage2Query V p b L k₂ p₂ φ P t)).card ≤ ∑ t : Fin numPools, (badAt t).card :=
-        (Finset.card_le_card hsub).trans Finset.card_biUnion_le
-      exact_mod_cast hle
-    calc _ ≤ ∑ t : Fin numPools, ((badAt t).card : ℝ) := h1
+      exact_mod_cast (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+    calc (bad.card : ℝ)
+      _ ≤ ∑ t : Fin numPools, ((badAt t).card : ℝ) := h1
       _ ≤ ∑ _t : Fin numPools,
             (2 * (2 : ℝ) ^ (numPools * poolBits) * Real.exp (-((L + 6 : ℕ) : ℝ))) :=
           Finset.sum_le_sum fun t _ => hterm t
@@ -2158,14 +2125,9 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
             (2 : ℝ) ^ (numPools * poolBits) := by
           simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, numPools]
           ring
-  have hu := stage2_union_bound L
-  have hmul := mul_le_mul_of_nonneg_right hu
+  have hmul := mul_le_mul_of_nonneg_right (stage2_union_bound L)
     (show (0 : ℝ) ≤ (2 : ℝ) ^ (numPools * poolBits) by positivity)
-  have h24 : (24 : ℝ) * (((univ : Finset (BitString (numPools * poolBits))).filter fun R₂ =>
-      ∃ t : Fin numPools,
-        ¬ GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv numPools poolBits R₂ t))
-          (stage2Query V p b L k₂ p₂ φ (blocksEquiv numPools poolBits R₂) t)).card : ℝ) ≤
-      (2 : ℝ) ^ (numPools * poolBits) := by
+  have h24 : (24 : ℝ) * (bad.card : ℝ) ≤ (2 : ℝ) ^ (numPools * poolBits) := by
     linarith [htotal.trans hmul]
   exact_mod_cast h24
 
@@ -2184,7 +2146,7 @@ private theorem computableInPolyTime_randWalk (V : CNF ℕ × List Bool → Bool
       (fun q : (γ × List Bool) × ℕ =>
         randWalkStep V p (b q.1.1) (k₂ q.1.1) (p₂ q.1.1) (R₂ q.1.1) (φ q.1.1) q.1.2 q.2)
       (encProd (encProd encIn encBits) encUnary) encBits := by
-    polytime [randWalkStep, estV, estCount, poolSlice]
+    polytime [randWalkStep, estV, estCount, Cslib.BitString.listBlock]
   exact ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encUnary)
     (encL := encList encUnary) (encB := encBits) (encP := encIn)
     (par := id) (list := fun x => List.range (φ x).distinctVars.length)
@@ -2361,8 +2323,10 @@ private theorem stage2_accept_pool_good (V : CNF ℕ × List Bool → Bool) (p :
     (hno : ∀ j < k,
       let R₂ := List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)
       let α := randWalkPrefix V p b k₂ p₂ R₂ φ j
-      estV V p b k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1)) (pinCNF φ (α ++ [true])) = true ∨
-      estV V p b k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2)) (pinCNF φ (α ++ [false])) = true) :
+      estV V p b k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 1))
+        (pinCNF φ (α ++ [true])) = true ∨
+      estV V p b k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 2))
+        (pinCNF φ (α ++ [false])) = true) :
     let R₂ := List.ofFn ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)
     let α := randWalkPrefix V p b k₂ p₂ R₂ φ k
     ∃ t : Fin (2 * L + 1),
@@ -2382,14 +2346,14 @@ private theorem stage2_accept_pool_good (V : CNF ℕ × List Bool → Bool) (p :
     dsimp only at hor
     have ht1 : 2 * j + 1 < 2 * L + 1 := by omega
     have ht2 : 2 * j + 2 < 2 * L + 1 := by omega
-    have hs1 : poolSlice (k₂ * p₂) R₂ (2 * j + 1) = List.ofFn (P ⟨2 * j + 1, ht1⟩) := by
-      have := poolSlice_ofFn_blocksEquiv ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)
-        ⟨2 * j + 1, ht1⟩
-      simpa only [R₂, (blocksEquiv _ _).apply_symm_apply] using this
-    have hs2 : poolSlice (k₂ * p₂) R₂ (2 * j + 2) = List.ofFn (P ⟨2 * j + 2, ht2⟩) := by
-      have := poolSlice_ofFn_blocksEquiv ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P)
-        ⟨2 * j + 2, ht2⟩
-      simpa only [R₂, (blocksEquiv _ _).apply_symm_apply] using this
+    have hs1 : Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 1) =
+        List.ofFn (P ⟨2 * j + 1, ht1⟩) := by
+      simpa [R₂] using Cslib.BitString.listBlock_ofFn
+        ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P) ⟨2 * j + 1, ht1⟩
+    have hs2 : Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 2) =
+        List.ofFn (P ⟨2 * j + 2, ht2⟩) := by
+      simpa [R₂] using Cslib.BitString.listBlock_ofFn
+        ((blocksEquiv (2 * L + 1) (k₂ * p₂)).symm P) ⟨2 * j + 2, ht2⟩
     rw [hs1, hs2] at hor
     rw [hs1] at hstep
     cases hdt : estV V p b k₂ p₂ (List.ofFn (P ⟨2 * j + 1, ht1⟩))
@@ -2400,16 +2364,12 @@ private theorem stage2_accept_pool_good (V : CNF ℕ × List Bool → Bool) (p :
         · exact absurd (hdt.symm.trans ht) (by decide)
         · exact hf
       refine ⟨⟨2 * j + 2, ht2⟩, ?_, ?_⟩
-      · have hne0 : 2 * j + 2 ≠ 0 := by omega
-        have heven : (2 * j + 2) % 2 ≠ 1 := by omega
-        have hdiv : (2 * j + 2 - 2) / 2 = j := by omega
-        simp only [stage2Query, R₂, hne0, heven, ↓reduceIte, hdiv, hstep, hdt]
+      · simpa only [Bool.cond_false, R₂, hstep, hdt] using
+          stage2Query_child V p b L k₂ p₂ φ P j false ht2
       · simpa only [hstep, hdt] using hdf
     · refine ⟨⟨2 * j + 1, ht1⟩, ?_, ?_⟩
-      · have hne0 : 2 * j + 1 ≠ 0 := by omega
-        have hodd : (2 * j + 1) % 2 = 1 := by omega
-        have hdiv : (2 * j + 1 - 1) / 2 = j := by omega
-        simp only [stage2Query, R₂, hne0, hodd, ↓reduceIte, hdiv, hstep, hdt]
+      · simpa only [Bool.cond_true, R₂, hstep, hdt] using
+          stage2Query_child V p b L k₂ p₂ φ P j true ht1
       · simp only [hstep, hdt]
 
 private theorem range_find?_eq_some_lt_false {n i : ℕ} {P : ℕ → Bool}
@@ -2427,13 +2387,13 @@ private def randTripleOf (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ
   let φ := padToLen m (F₂₀ x)
   let pb := k₂ * p₂
   let β := randWalk V p b k₂ p₂ R₂ φ
-  if !estV V p b k₂ p₂ (poolSlice pb R₂ 0) φ then
+  if !estV V p b k₂ p₂ (Cslib.BitString.listBlock pb R₂ 0) φ then
     (φ, φ, φ)
   else
     match (List.range φ.distinctVars.length).find? fun i =>
       let α := β.take i
-      !estV V p b k₂ p₂ (poolSlice pb R₂ (2 * i + 1)) (pinCNF φ (α ++ [true])) &&
-      !estV V p b k₂ p₂ (poolSlice pb R₂ (2 * i + 2)) (pinCNF φ (α ++ [false])) with
+      !estV V p b k₂ p₂ (Cslib.BitString.listBlock pb R₂ (2 * i + 1)) (pinCNF φ (α ++ [true])) &&
+      !estV V p b k₂ p₂ (Cslib.BitString.listBlock pb R₂ (2 * i + 2)) (pinCNF φ (α ++ [false])) with
     | some i =>
       let α := β.take i
       (pinCNF φ α, pinCNF φ (α ++ [false]), pinCNF φ (α ++ [true]))
@@ -2457,7 +2417,7 @@ private theorem randTripleOf_lengths (V : CNF ℕ × List Bool → Bool) (p : Po
   have hloF : m ≤ (encCNF φ).length := le_length_encCNF_padToLen m _
   have hmL : m ≤ L := hloF.trans hhiF
   dsimp only [randTripleOf]
-  cases estV V p b k₂ p₂ (poolSlice (k₂ * p₂) R₂ 0) φ
+  cases estV V p b k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ 0) φ
   · simp only [Bool.not_false, ite_true]
     have hhi := hhiF.trans (le_pinBound L)
     exact ⟨hloF, hhi, hloF, hhi, hloF, hhi⟩
@@ -2484,20 +2444,20 @@ private theorem randTripleOf_lengths (V : CNF ℕ × List Bool → Bool) (p : Po
 private theorem estV_branch_or_of_step_false (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (bstar : Bool) {k₂ p₂ : ℕ} (R₂ : List Bool) (φ : CNF ℕ)
     {j : ℕ} (hj : j ≤ φ.distinctVars.length)
-    (hbj : ((!estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1))
+    (hbj : ((!estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 1))
         (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [true]))) &&
-      (!estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2))
+      (!estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 2))
         (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [false])))) = false) :
     let α := randWalkPrefix V p bstar k₂ p₂ R₂ φ j
-    estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1))
+    estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 1))
       (pinCNF φ (α ++ [true])) = true ∨
-    estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2))
+    estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 2))
       (pinCNF φ (α ++ [false])) = true := by
   dsimp only
   rw [← take_randWalkPrefix V p bstar k₂ p₂ R₂ φ hj]
-  cases h1 : estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 1))
+  cases h1 : estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 1))
       (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [true]))
-  · cases h2 : estV V p bstar k₂ p₂ (poolSlice (k₂ * p₂) R₂ (2 * j + 2))
+  · cases h2 : estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) R₂ (2 * j + 2))
         (pinCNF φ ((randWalk V p bstar k₂ p₂ R₂ φ).take j ++ [false]))
     · simp [h1, h2] at hbj
     · exact Or.inr h2
@@ -2535,27 +2495,27 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
   have hR₂_eq : List.ofFn ((blocksEquiv numPools poolBits).symm P) = List.ofFn R₂ := by
     simp only [P, (blocksEquiv _ _).symm_apply_apply]
   have hslice_eq : ∀ t : Fin numPools,
-      poolSlice poolBits (List.ofFn R₂) t.val = List.ofFn (P t) :=
-    fun t => poolSlice_ofFn_blocksEquiv R₂ t
-  have hpool0_eq : poolSlice poolBits (List.ofFn R₂) 0 = List.ofFn (P ⟨0, by omega⟩) :=
+      Cslib.BitString.listBlock poolBits (List.ofFn R₂) t.val = List.ofFn (P t) :=
+    fun t => Cslib.BitString.listBlock_ofFn R₂ t
+  have hpool0_eq :
+      Cslib.BitString.listBlock poolBits (List.ofFn R₂) 0 = List.ofFn (P ⟨0, by omega⟩) :=
     hslice_eq ⟨0, by omega⟩
   let β := randWalk V p bstar k₂ p₂ (List.ofFn R₂) φ
   dsimp only [randTripleOf]
-  cases hd0 : estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) 0) φ
+  cases hd0 : estV V p bstar k₂ p₂ (Cslib.BitString.listBlock poolBits (List.ofFn R₂) 0) φ
   · simp only [Bool.not_false, ite_true]
-    left
     have hg0 := hR₂ ⟨0, by omega⟩
     simp only [stage2Query, ↓reduceIte] at hg0
     rw [← hpool0_eq] at hg0
-    exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg0
-      (show estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) 0) φ ≠ decide (φ ∈ SAT) by
-        simp [hd0, hF₂_sat])
+    exact Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos hg0
+      (show estV V p bstar k₂ p₂ (Cslib.BitString.listBlock poolBits (List.ofFn R₂) 0) φ ≠
+        decide (φ ∈ SAT) by simp [hd0, hF₂_sat]))
   · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
     cases hfind : (List.range φ.distinctVars.length).find? fun i =>
         let α := β.take i
-        !estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * i + 1))
+        !estV V p bstar k₂ p₂ (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 1))
           (pinCNF φ (α ++ [true])) &&
-        !estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * i + 2))
+        !estV V p bstar k₂ p₂ (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 2))
           (pinCNF φ (α ++ [false])) with
     | some i =>
       have hi : i < φ.distinctVars.length := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
@@ -2574,57 +2534,41 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
       have hg_cur : GoodEst V p k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ (β.take i)) := by
         have h := hR₂ tcur
         rwa [hqcur] at h
-      have hgood_ch : ∀ (bit : Bool) (hidx : (if bit then 2 * i + 1 else 2 * i + 2) < numPools),
+      have hgood_ch : ∀ (bit : Bool) (hidx : cond bit (2 * i + 1) (2 * i + 2) < numPools),
           GoodEst V p k₂ p₂
-            (poolSlice poolBits (List.ofFn R₂) (if bit then 2 * i + 1 else 2 * i + 2))
-            (pinCNF φ (β.take i ++ [bit])) := by
-        intro bit hidx
-        have h := hR₂ ⟨if bit then 2 * i + 1 else 2 * i + 2, hidx⟩
-        have hq : stage2Query V p bstar L k₂ p₂ φ P
-            ⟨if bit then 2 * i + 1 else 2 * i + 2, hidx⟩ = pinCNF φ (β.take i ++ [bit]) := by
-          dsimp only [stage2Query]
-          rw [hR₂_eq]
-          cases bit
-          · have hne0 : 2 * i + 2 ≠ 0 := by omega
-            have hev : (2 * i + 2) % 2 ≠ 1 := by omega
-            have hd : (2 * i + 2 - 2) / 2 = i := by omega
-            simp only [Bool.false_eq_true, hne0, hev, ↓reduceIte, hd, ← htake_eq]
-          · have hne0 : 2 * i + 1 ≠ 0 := by omega
-            have hod : (2 * i + 1) % 2 = 1 := by omega
-            have hd : (2 * i + 1 - 1) / 2 = i := by omega
-            simp only [hne0, hod, ↓reduceIte, hd, ← htake_eq]
-        rw [hq] at h
-        rwa [hslice_eq ⟨if bit then 2 * i + 1 else 2 * i + 2, hidx⟩]
-      have hg_t := hgood_ch true (by
-        simp only [ite_true]
-        omega)
-      have hg_f := hgood_ch false (by
-        simp only [Bool.false_eq_true, ite_false]
-        omega)
+            (Cslib.BitString.listBlock poolBits (List.ofFn R₂)
+              (cond bit (2 * i + 1) (2 * i + 2)))
+            (pinCNF φ (β.take i ++ [bit])) := fun bit hidx => by
+        have h := hR₂ ⟨cond bit (2 * i + 1) (2 * i + 2), hidx⟩
+        rw [stage2Query_child V p bstar L k₂ p₂ φ P i bit hidx, hR₂_eq, ← htake_eq] at h
+        rwa [hslice_eq ⟨cond bit (2 * i + 1) (2 * i + 2), hidx⟩]
+      have hg_t : GoodEst V p k₂ p₂
+          (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 1))
+          (pinCNF φ (β.take i ++ [true])) := by
+        simpa only [Bool.cond_true] using hgood_ch true (by simp only [Bool.cond_true]; omega)
+      have hg_f : GoodEst V p k₂ p₂
+          (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 2))
+          (pinCNF φ (β.take i ++ [false])) := by
+        simpa only [Bool.cond_false] using hgood_ch false (by simp only [Bool.cond_false]; omega)
       by_cases hsat : pinCNF φ (β.take i) ∈ SAT
       · rcases (pinCNF_mem_SAT_iff_or φ (β.take i)).1 hsat with hsf | hst
-        · right
-          left
-          exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_f
-            (show estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * i + 2))
-              (pinCNF φ (β.take i ++ [false])) ≠ decide (pinCNF φ (β.take i ++ [false]) ∈ SAT) by
-              simp [hpred.2, hsf])
-        · right
-          right
-          exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_t
-            (show estV V p bstar k₂ p₂ (poolSlice poolBits (List.ofFn R₂) (2 * i + 1))
-              (pinCNF φ (β.take i ++ [true])) ≠ decide (pinCNF φ (β.take i ++ [true]) ∈ SAT) by
-              simp [hpred.1, hst])
-      · left
-        have hcurT' : estV V p bstar k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ (β.take i)) = true :=
-          hcurT
-        exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_cur
+        · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_f
+            (show estV V p bstar k₂ p₂
+              (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 2))
+              (pinCNF φ (β.take i ++ [false])) ≠
+              decide (pinCNF φ (β.take i ++ [false]) ∈ SAT) by simp [hpred.2, hsf])))
+        · exact Or.inr (Or.inr (err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_t
+            (show estV V p bstar k₂ p₂
+              (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 1))
+              (pinCNF φ (β.take i ++ [true])) ≠
+              decide (pinCNF φ (β.take i ++ [true]) ∈ SAT) by simp [hpred.1, hst])))
+      · exact Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_cur
           (show estV V p bstar k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ (β.take i)) ≠
-            decide (pinCNF φ (β.take i) ∈ SAT) by simp [hcurT', hsat])
+            decide (pinCNF φ (β.take i) ∈ SAT) by
+            simpa only [decide_eq_false hsat, ne_eq, Bool.not_eq_false] using hcurT))
     | none =>
       cases hev : pinEval (φ, β)
       · simp only [Bool.not_false, ite_true]
-        left
         obtain ⟨tcur, hqcur, hcurT⟩ := stage2_accept_pool_good V p bstar L k₂ p₂ hφ_le P
           (by rwa [← hpool0_eq]) φ.distinctVars.length le_rfl fun j hj => by
             dsimp only
@@ -2640,18 +2584,16 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
         have hnsat : pinCNF φ β ∉ SAT := by
           rw [pinCNF_mem_SAT_iff_pinEval hlenβ]
           simp [hev]
-        have hcurT' : estV V p bstar k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ β) = true := hcurT
-        exact err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_cur
+        exact Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_cur
           (show estV V p bstar k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ β) ≠
-            decide (pinCNF φ β ∈ SAT) by simp [hcurT', hnsat])
+            decide (pinCNF φ β ∈ SAT) by
+            simp only [decide_eq_false hnsat, ne_eq, Bool.not_eq_false]
+            exact hcurT))
       · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
         have hF₂₀_eval : (F₂₀ x).eval (pinAssign φ β) = true := by
-          rw [← eval_padToLen _ m (F₂₀ x)]
-          exact hev
+          rwa [← eval_padToLen _ m (F₂₀ x)]
         let cert := SAT.padCertificate (F₂₀ x) ((F₂₀ x).vars.map (pinAssign φ β))
-        have hwit : witCheck (estV V p bstar k₁ p₁ (List.ofFn R₁)) m
-            (decodeWit m (backWit (x, cert))) = true :=
-          hback cert (SAT.isWitness_padCertificate hF₂₀_eval)
+        have hwit := hback cert (SAT.isWitness_padCertificate hF₂₀_eval)
         have hdef := extractTriple_defeats (estV V p bstar k₁ p₁ (List.ofFn R₁)) φ hwit
         have hlen3 := extractTriple_mem_pinBound (estV V p bstar k₁ p₁ (List.ofFn R₁)) φ hwit
         rcases hdef with hd1 | hd2 | hd3
@@ -2794,15 +2736,15 @@ private theorem computableInPolyTime_randSamplerOf (V : CNF ℕ × List Bool →
     let β := randWalk V p (mr.2.getD 0 false) k₂ p₂ (R₂Of mr) φ
     (List.range φ.distinctVars.length).find? fun i =>
       let α := β.take i
-      !estV V p (mr.2.getD 0 false) k₂ p₂ (poolSlice pb (R₂Of mr) (2 * i + 1))
+      !estV V p (mr.2.getD 0 false) k₂ p₂ (Cslib.BitString.listBlock pb (R₂Of mr) (2 * i + 1))
         (pinCNF φ (α ++ [true])) &&
-      !estV V p (mr.2.getD 0 false) k₂ p₂ (poolSlice pb (R₂Of mr) (2 * i + 2))
+      !estV V p (mr.2.getD 0 false) k₂ p₂ (Cslib.BitString.listBlock pb (R₂Of mr) (2 * i + 2))
         (pinCNF φ (α ++ [false]))
   have hfind : ComputableInPolyTime findBr encMR (encOption encUnary) := by
     refine ComputableInPolyTime.findWithInput (by polytime) ?_
     have _ := hφ.comp (ComputableInPolyTime.fst encMR encUnary)
     have _ := hβ.comp (ComputableInPolyTime.fst encMR encUnary)
-    polytime [poolSlice, R₂Of]
+    polytime [Cslib.BitString.listBlock, R₂Of]
   have hcert : ComputableInPolyTime (fun mr =>
       SAT.padCertificate (F₂₀ (instOf mr)) ((F₂₀ (instOf mr)).vars.map
         (pinAssign (padToLen mr.1 (F₂₀ (instOf mr)))
@@ -2862,8 +2804,9 @@ private theorem computableInPolyTime_randSamplerOf (V : CNF ℕ × List Bool →
       encMR (encProd encCNF (encProd encCNF encCNF)) := by polytime
   have hcond : ComputableInPolyTime (fun mr : ℕ × List Bool =>
       !estV V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
-        (poolSlice (k₂Poly.eval mr.1 * p₂Poly.eval mr.1) (R₂Of mr) 0)
-        (padToLen mr.1 (F₂₀ (instOf mr)))) encMR encBool := by polytime [poolSlice, R₂Of]
+        (Cslib.BitString.listBlock (k₂Poly.eval mr.1 * p₂Poly.eval mr.1) (R₂Of mr) 0)
+        (padToLen mr.1 (F₂₀ (instOf mr)))) encMR encBool := by
+    polytime [Cslib.BitString.listBlock, R₂Of]
   have htriple : ComputableInPolyTime
       (fun mr => randTripleOf V p F₂₀ backWit
         (k₁Poly.eval mr.1) (p₁Poly.eval mr.1) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
@@ -3052,10 +2995,8 @@ theorem gsts_randomized_sat_defeater_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP encCN
     simp only [Polynomial.eval_X] at h1
     have hlen : (encInst (m, b, R₁)).length ≤
         (Polynomial.C 2 * Polynomial.X + Polynomial.C 4 + lenR₁Poly).eval m := by
-      simp only [encInst, length_encProd, encUnary_apply, encBool_apply, encBits_apply,
-        List.length_replicate, List.length_singleton, Polynomial.eval_add, Polynomial.eval_mul,
-        Polynomial.eval_C, Polynomial.eval_X]
-      omega
+      enc_len [encInst, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+        Polynomial.eval_X]
     simpa only [LPoly, Polynomial.eval_comp] using h1.trans (polynomial_eval_mono PF hlen)
   let L'Poly : Polynomial ℕ := pinBoundPoly.comp LPoly
   let k₂Poly : Polynomial ℕ := Polynomial.C 128 * (LPoly + Polynomial.C 6)
