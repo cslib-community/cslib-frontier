@@ -8,15 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
 
 /-!
 # Concrete Zero-Error Security Bounds for Joint-State Signatures
 
-Packages the exact distributional identities `eval_exec_jucSig_eq` and `jucSig_close` for
-Canetti–Rabin joint-state signatures (`jucSigProtocol m` vs
-`(fsig.multiSession (Fin m)).toProtocol`, [CanettiRabin2003]) into `Game.IndistinguishableWithin`
-statements over arbitrary concrete resource predicates and auxiliary samplers `draw`.
+Packages the exact distributional identity `eval_exec_jucSig_eq` (and its arbitrary-adversary
+lift via `exec_eq_exec_dummy` and `exec_compSim`) for Canetti–Rabin joint-state signatures
+(`jucSigProtocol m` vs `(fsig.multiSession (Fin m)).toProtocol`, [CanettiRabin2003]) into
+`Game.IndistinguishableWithin` statements over arbitrary concrete resource predicates and auxiliary
+samplers `draw`.
 
 ## Model scope
 
@@ -44,7 +45,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Turing.MultiTapeTM Cslib.Probability
+open Cslib.Probability
 open scoped NNReal
 
 /-- Original library theorem in `cslib-frontier`'s fixed-session, static-corruption, pull-based UC

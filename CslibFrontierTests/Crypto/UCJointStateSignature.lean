@@ -787,49 +787,26 @@ example :
     jucSig_emulatesOn_admissible 2 (jucRealNetPort 2) (dummyAdversary 2 _ _) hdummy
   exact ⟨Sim, w.eligible, w.close ∅ _ htest⟩
 
+/-- Concrete `0`-error `Game.IndistinguishableWithin` client on the 8-query environment
+`twoSessionEnv`, exercising both `jucSig_dummy_indistinguishableWithin` and
+`jucSig_indistinguishableWithin` across arbitrary static corruption `C` and sampler `draw`. -/
+example (C : Finset (Fin 2)) (draw : Computational.Sampler) (κ : ℕ) :
+    Game.advantage
+        (Computational.sampled (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C twoSessionEnv)
+          draw κ)
+        (Computational.sampled (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) C
+          twoSessionEnv) draw κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C twoSessionEnv)
+            draw κ)
+          (Computational.sampled (exec (fsig.multiSession (Fin 2)).toProtocol
+            (compSim (jucSigSim 2) (dummyAdversary 2 _ _)) C twoSessionEnv) draw κ) = 0 := by
+  have h1 := jucSig_dummy_indistinguishableWithin 2 C draw (fun _ (_ : Unit) _ => True)
+    κ () twoSessionEnv trivial
+  have h2 := jucSig_indistinguishableWithin 2 (dummyAdversary 2 _ _) C draw
+    (fun _ (_ : Unit) _ => True) κ () twoSessionEnv trivial
+  exact ⟨le_antisymm h1 zero_le, le_antisymm h2 zero_le⟩
+
 end Cslib.Crypto.Protocols.UC.JointStateSignaturePPTTests
 
 end
-
-/-! ## Concrete `Game.IndistinguishableWithin` checks (`JointStateSignature.Concrete`) -/
-
-section ConcreteUCJointStateSignature
-
-namespace CslibFrontierTests.Crypto.ConcreteUCJointStateSignature
-
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
-
-private def emptySigEnv :
-    Environment 2 (SubSessionInput (Fin 2) SigInput) SigOutput (JucRoutedQ 2) JucRoutedR :=
-  fun _ _ => pure true
-
-/-- Evaluated `0`-error check (`emptySigEnv`, `m = 2`) for `jucSig_dummy_indistinguishableWithin`
-and `jucSig_indistinguishableWithin` across arbitrary static corruption `C`. -/
-example (C : Finset (Fin 2)) (κ : ℕ) :
-    (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C emptySigEnv κ []).eval = PMF.pure true ∧
-      Game.advantage
-          ((exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C emptySigEnv κ []).eval)
-          ((exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) C emptySigEnv κ []).eval) =
-        0 ∧
-      Game.advantage
-          ((exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C emptySigEnv κ []).eval)
-          ((exec (fsig.multiSession (Fin 2)).toProtocol
-            (compSim (jucSigSim 2) (dummyAdversary 2 _ _)) C emptySigEnv κ []).eval) = 0 := by
-  have heval :
-      (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C emptySigEnv κ []).eval = PMF.pure true := by
-    suffices h :
-        PMF.map (fun _ => true) (corruptRouter C (jucSigProtocol 2 κ C)).init.eval =
-          PMF.pure true by
-      simpa [exec_dummyAdversary, Machine.run, Machine.link, emptySigEnv, ProbComp.eval_map,
-        ProbComp.eval_pure] using h
-    exact _root_.PMF.map_const _ true
-  have h1 := jucSig_dummy_indistinguishableWithin 2 C (fun _ => pure [])
-    (fun _ (_ : Unit) _ => True) κ () emptySigEnv trivial
-  have h2 := jucSig_indistinguishableWithin 2 (dummyAdversary 2 _ _) C (fun _ => pure [])
-    (fun _ (_ : Unit) _ => True) κ () emptySigEnv trivial
-  simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] at h1 h2
-  exact ⟨heval, le_antisymm h1 zero_le, le_antisymm h2 zero_le⟩
-
-end CslibFrontierTests.Crypto.ConcreteUCJointStateSignature
-
-end ConcreteUCJointStateSignature

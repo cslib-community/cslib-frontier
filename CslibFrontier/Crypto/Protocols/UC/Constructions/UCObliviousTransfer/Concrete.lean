@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Computational
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.HonestSender
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
 
 /-!
 # Concrete Ideal-Sampling DDH Transfer Helpers for CRS-Hybrid 1-out-of-2 OT
@@ -56,7 +57,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
 private theorem advantage_pvwOT_le_ideal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -149,9 +150,11 @@ theorem pvwOTIdeal_indistinguishableWithin_of_reduction_within
 
 /-- Conditional algebraic transfer step (not a concrete security theorem; see #5293 and #8377) for
 the ideal-sampling protocol `pvwOTProtocolIdeal F d` against `dummyAdversary` and
-`pvwOTSimIdeal F d`: eliminates `absorbAdversary` via `exec_dummyAdversary` and packages the
-advantage bound into `Game.IndistinguishableWithin` using the caller-supplied `hWithin` hypothesis
-on `pvwDDHDistinguisher F C Z draw`. -/
+`pvwOTSimIdeal F d`: delegates to `pvwOTIdeal_indistinguishableWithin_of_reduction_within` at
+`dummyAdversary` (simplifying `compSim (pvwOTSimIdeal F d) (dummyAdversary 2 _ _)` via
+`exec_compSim` and `absorbAdversary_dummy`) and packages the advantage bound into
+`Game.IndistinguishableWithin` using the caller-supplied `hWithin` hypothesis on
+`pvwDDHDistinguisher F C Z draw`. -/
 theorem pvwOTIdeal_dummy_indistinguishableWithin_of_reduction_within
     (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (C : Finset (Fin 2)) (draw : Computational.Sampler)
@@ -173,19 +176,10 @@ theorem pvwOTIdeal_dummy_indistinguishableWithin_of_reduction_within
       WithinUC
       (fun κ r =>
         if (0 : Fin 2) ∈ C then 0 else εDDH κ (mapRes κ r) + (F.order (d κ) : ℝ≥0)⁻¹) := by
+  have h := pvwOTIdeal_indistinguishableWithin_of_reduction_within F d C (dummyAdversary 2 _ _) draw
+    hDDH WithinUC mapRes
+    (fun h0 κ r Z hw => by simpa only [absorbAdversary_dummy] using hWithin h0 κ r Z hw)
   intro κ r Z hw
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [h0, ↓reduceIte]
-    have heq : (Computational.sampled
-        (exec (pvwOTProtocolIdeal F d) (dummyAdversary 2 _ _) C Z) draw κ) =
-        Computational.sampled (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) C Z) draw κ := by
-      simp only [Computational.sampled]
-      exact congrArg _ (funext fun z => eval_exec_pvwOT_corruptSender_ideal F d h0 Z κ z)
-    rw [heq, Game.advantage_self]
-  · simp only [h0, ↓reduceIte]
-    refine (advantage_pvwOT_dummy_sampled_le_ideal F d C Z draw κ).trans ?_
-    simp only [h0, ↓reduceIte]
-    exact add_le_add (hDDH κ (mapRes κ r) (pvwDDHDistinguisher F C Z draw) (hWithin h0 κ r Z hw))
-      le_rfl
+  simpa only [Computational.sampled, exec_compSim, absorbAdversary_dummy] using h κ r Z hw
 
 end Cslib.Crypto.Protocols.UC

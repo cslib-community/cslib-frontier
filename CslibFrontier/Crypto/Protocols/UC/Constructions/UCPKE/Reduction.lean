@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreBound
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
@@ -38,6 +39,9 @@ These identities are intermediate steps toward the computational UC PKE realizat
   lowered execution against `hybridOracle` equals `hybridWordGame`.
 * `Cslib.Crypto.Protocols.UC.succProbability_hybridWordGame_sub_eq`: exact adjacent-hop identity.
 * `Cslib.Crypto.Protocols.UC.eval_cca2GameOn_pkeCCA2Adversary`: dyadic-averaging identity.
+* `Cslib.Crypto.Protocols.UC.advantage_pkeProtocol_eq_cca2`: exact concrete multiplicative equality
+  relating UC distinguishing advantage (`0 ∉ C`) to `dyadicSize (hops κ)` times the 1CCA advantage
+  of `pkeCCA2Adversary`.
 
 ## References
 
@@ -51,6 +55,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM UCPKEInternal
+open scoped NNReal
 
 /-! ### Saved-coin hybrid game, adjacent-hop identity, and dyadic averaging -/
 
@@ -493,5 +498,97 @@ theorem eval_cca2GameOn_pkeCCA2Adversary (E : WordPKEScheme) (C : Finset (Fin 2)
         simp only [ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith, p2Guess,
           decPKESavedState.decode_enc, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.bind_const]
   rw [hL, ProbComp.eval_bind_sampleDyadicIndex_guard]; rfl
+
+/-- Original library algebraic identity helper (not a security theorem; #5293, #8377): for
+`0 ∉ C`, equates the UC distinguishing advantage of `(A, C, Z, draw)` between `pkeProtocol E`
+(which uses a sealed-key `0 ∈ C` corruption model when `0 ∈ C`) and
+`(fpke E.validMsg E.dummy).toProtocol` with simulator `compSim (pkeSim E) A` to
+`dyadicSize (hops κ)` times the 1CCA advantage of `pkeCCA2Adversary E C draw clk decBound machine
+hops`, given reply-fitting bounds `hfitR` and `hfitI` (with respect to `pkeSim E`, `RepliesFitOn`)
+at `κ` on `(draw κ).eval.support` under cap `L`, and a saved-coin realization `machine`. -/
+theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.LeakagePPT)
+    (hCorr : E.Correct) {Q R : Type}
+    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
+    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
+    (Z : Environment 2 PKEInput PKEOutput Q R) (L : ℕ → List Bool → ℕ)
+    (draw : ℕ → ProbComp (List Bool)) (clk decBound : ℕ → List Bool → ℕ) (hops : ℕ → ℕ)
+    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
+    (hsaved : ∀ (p : ℕ × List Bool) (Store : Type)
+      (oracle : pkeExecWire.Channel × List Bool → StateT Store PMF (List Bool)) (s : Store),
+      ProbOracleComp.runWith oracle
+        (encBool <$> (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire (L p.1 p.2)) s =
+        (BitString.uniformList (clk p.1 p.2)).bind fun coins =>
+          ProbOracleComp.runWith oracle
+            (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
+              coins (encProd encUnary encBits p)) s)
+    (κ : ℕ)
+    (hfitR : ∀ aux, aux ∈ (draw κ).eval.support → ∀ s0,
+      s0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support →
+      RepliesFitOn (corruptRouter C (pkeProtocol E κ C)) WordInterface.empty pkeExecWire
+        0 (L κ aux) (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
+        (absorbAdversary C A Z κ aux) s0 ())
+    (hfitI : ∀ aux, aux ∈ (draw κ).eval.support → ∀ s0,
+      s0 ∈ (execMachine (fpke E.validMsg E.dummy).toProtocol
+        (pkeSim E) κ C).init.eval.support →
+      RepliesFitOn (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C)
+        WordInterface.empty pkeExecWire 0 (L κ aux)
+        (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
+        (absorbAdversary C A Z κ aux) s0 ())
+    (hqb : ∀ aux, aux ∈ (draw κ).eval.support →
+      ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire (L κ aux)).IsQueryBounded (hops κ))
+    (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
+    let adv := pkeCCA2Adversary E C draw clk decBound machine hops
+    Game.advantage (Computational.sampled (exec (pkeProtocol E) A C Z) draw κ)
+      (Computational.sampled
+        (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) draw κ) =
+      dyadicSize (hops κ) * Game.advantage
+        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
+        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+          adv true κ).eval := by
+  let Z' := absorbAdversary C A Z
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool :=
+    fun p => (Z' p.1 p.2).lowerWith pkeExecWire (L p.1 p.2)
+  have hreal : Computational.sampled (exec (pkeProtocol E) A C Z) draw κ =
+      hybridWordGame E C draw clk machine 0 κ := by
+    rw [Computational.sampled, show (draw κ).eval.bind (fun aux =>
+        (exec (pkeProtocol E) A C Z κ aux).eval) =
+        (draw κ).eval.bind (fun aux => (ProbOracleComp.runWith (pkeExecWire.encodeOracle
+          (hybridOracle E 0 κ C)) (prog (κ, aux)) {}).map Prod.fst) from
+      PMF.bind_congr_on_support _ _ _ fun aux haux => by
+        rw [exec_eq_exec_dummy (pkeProtocol E) A, exec_dummyAdversary]
+        exact eval_run_pkeProtocol_eq_runWith_hybrid_zero hCorr κ C 0 (L κ aux) (Z' κ aux)
+          (hfitR aux haux)]
+    exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog
+      (fun κ' aux' Store oracle s => hsaved (κ', aux') Store oracle s) 0 κ
+  have hideal : Computational.sampled
+      (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) draw κ =
+      hybridWordGame E C draw clk machine (hops κ) κ := by
+    rw [Computational.sampled, show (draw κ).eval.bind (fun aux =>
+        (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z κ aux).eval) =
+        (draw κ).eval.bind (fun aux => (ProbOracleComp.runWith (pkeExecWire.encodeOracle
+          (hybridOracle E (hops κ) κ C)) (prog (κ, aux)) {}).map Prod.fst) from
+      PMF.bind_congr_on_support _ _ _ fun aux haux => by
+        rw [exec_compSim]
+        exact eval_run_ideal_eq_runWith_hybrid_of_queryBounded E (hops κ) κ h0 0 (L κ aux)
+          (Z' κ aux) (hfitI aux haux) (hqb aux haux)]
+    exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog
+      (fun κ' aux' Store oracle s => hsaved (κ', aux') Store oracle s) (hops κ) κ
+  rw [hreal, hideal]
+  have htel := Game.succProbability_hybrid_reduction
+    (fun sp => hybridWordGame E C draw clk machine sp κ)
+    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) false κ).eval)
+    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) true κ).eval)
+    (hops κ) (dyadicSize (hops κ)) (lt_dyadicSize (hops κ)).le 1
+    (fun sp _ => by
+      rw [one_mul]
+      exact succProbability_hybridWordGame_sub_eq hLeak C draw clk decBound machine hdecSat sp κ)
+  rw [← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops false κ,
+    ← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops true κ, mul_one] at htel
+  apply NNReal.eq
+  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, htel,
+    abs_mul, Nat.abs_cast]
 
 end Cslib.Crypto.Protocols.UC
