@@ -323,7 +323,7 @@ theorem isSchurStable_of_posDef_stein {Φ P : Matrix n n ℝ} (hP : P.PosDef)
 
 /-- The inverse of a square matrix over a field commutes with a ring homomorphism to a
 field. -/
-private theorem map_nonsing_inv {K L : Type*} [Field K] [Field L] (f : K →+* L)
+theorem map_nonsing_inv {K L : Type*} [Field K] [Field L] (f : K →+* L)
     (M : Matrix n n K) : M⁻¹.map f = (M.map f)⁻¹ := by
   by_cases h : IsUnit M.det
   · refine (inv_eq_right_inv ?_).symm
