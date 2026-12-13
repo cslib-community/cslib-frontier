@@ -253,7 +253,7 @@ theorem SAT_polyTimeReducible_LeftSAT :
   refine ⟨fun φ => ⟨φ, List.replicate φ.vars.length false⟩, by fun_prop, fun φ => ?_⟩
   rw [mem_LeftSAT]
   refine ⟨fun ⟨σ, hσ⟩ => ⟨List.length_replicate .., σ, hσ, ?_⟩, fun ⟨_, σ, hσ, _⟩ => ⟨σ, hσ⟩⟩
-  simpa using WitnessTree.replicate_false_le (w := φ.vars.map σ)
+  simpa using List.replicate_false_le (w := φ.vars.map σ)
 
 /-! ### The witness tree of `SAT` -/
 

@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedSecretExpansion
--- Reads private `matrixSeed`, `generatedPair`, and unexposed `Xofs.sampleSecretExpansionViews`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SharedSecretExpansion
--- Reads private `publicDraw` and `runSigningProgram` from `PublicPairSigning`.
-import all CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
--- Reads private `plant_off` and `uniform_plant`, plus unexposed `Xofs.withKeySeedExpansion`.
-import all CslibFrontier.Crypto.Computational.MLDSA.KeySeedSearch
+public import CslibFrontier.Crypto.Computational.MLDSA.KeySeedSearch
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -38,7 +35,8 @@ open scoped ENNReal
 
 /-- Successful key generation produces a public-key hash equal to its own private Algorithm 33
 prefix. This is the exceptional honest representative input in the shared-row comparison. -/
-def SecretExpansionViews.publicHashMatch {s : Level} (v : SecretExpansionViews s) : Bool :=
+@[expose] def SecretExpansionViews.publicHashMatch {s : Level}
+    (v : SecretExpansionViews s) : Bool :=
   v.pair.any fun pk => v.shared.h256.readBytes (encodePublic s v.publicSeed.toList pk.t) 64 ==
     v.secretSeed.toList
 
@@ -82,17 +80,18 @@ private theorem replace_expansion (H : Xofs) (s : Level) (seed : FixedBytes 32)
 private abbrev SeedScore (s : Level) (α : Type) :=
   Xofs → FixedBytes 32 → Option (MLDSA.PublicKey s.params) → FixedBytes 32 → FixedBytes 64 → PMF α
 
-private def gen {s : Level} (H : Xofs) (rho : FixedBytes 32) (rows : Nonce s × Fin 481 → Byte) :=
-  generatedPair (H.expandA s rho.toList) (vectors s (rowPair s rows))
+private def gen {s : Level} (H : Xofs) (rho : FixedBytes 32)
+    (rows : SecretNonce s × Fin 481 → Byte) :=
+  generatedPair (H.expandA s rho.toList) (secretVectors s (secretRowPair s rows))
 
 private noncomputable def scoreRefresh {s : Level} {α : Type} (H : Xofs) (seed : FixedBytes 32)
-    (rows : Nonce s × Fin 481 → Byte) (score : SeedScore s α) : PMF α :=
+    (rows : SecretNonce s × Fin 481 → Byte) (score : SeedScore s α) : PMF α :=
   let rho := matrixSeed H s seed
   (PMF.uniformOfFintype (FixedBytes 128)).bind fun fresh =>
     score (H.withKeySeedExpansion s seed fresh) rho (gen H rho rows) seed (expansionSeed H s seed)
 
 private theorem score_programmed {s : Level} {α : Type} (H : Xofs) (xi rho : FixedBytes 32)
-    (r : FixedBytes 64) (K : FixedBytes 32) (rows : Nonce s × Fin 481 → Byte)
+    (r : FixedBytes 64) (K : FixedBytes 32) (rows : SecretNonce s × Fin 481 → Byte)
     (score : SeedScore s α) :
     scoreRefresh (H.withKeySeedExpansion s xi (Fin.append rho (Fin.append r K))) xi rows score =
       (PMF.uniformOfFintype (FixedBytes 128)).bind fun fresh =>
@@ -111,7 +110,7 @@ private theorem score_programmed {s : Level} {α : Type} (H : Xofs) (xi rho : Fi
   simp only [F, replace_expansion]; rfl
 
 private theorem refresh_fixed {s : Level} {α : Type} (base : Xofs) {a b : ℕ}
-    (ha : 272 ≤ a) (hb : 128 ≤ b) (xi : FixedBytes 32) (rows : Nonce s × Fin 481 → Byte)
+    (ha : 272 ≤ a) (hb : 128 ≤ b) (xi : FixedBytes 32) (rows : SecretNonce s × Fin 481 → Byte)
     (score : SeedScore s α) :
     ((base.uniformPrefixes a b).bind fun H => scoreRefresh H xi rows score) =
       (PMF.uniformOfFintype (FixedBytes 32)).bind fun rho =>
@@ -121,7 +120,8 @@ private theorem refresh_fixed {s : Level} {α : Type} (base : Xofs) {a b : ℕ}
   let P := PMF.uniformOfFintype (FixedBytes 32)
   let U := PMF.uniformOfFintype (FixedBytes 64)
   let B := PMF.uniformOfFintype (FixedBytes 128)
-  rw [← uniform_plant base s xi ha hb (fun H => scoreRefresh H xi rows score)]
+  rw [← base.uniformPrefixes_withKeySeedExpansion s xi ha hb
+    (fun H => scoreRefresh H xi rows score)]
   have each (H : Xofs) :
       (B.bind fun out => scoreRefresh (H.withKeySeedExpansion s xi out) xi rows score) =
         P.bind fun rho => U.bind fun r => B.bind fun fresh =>
@@ -133,12 +133,13 @@ private theorem refresh_fixed {s : Level} {α : Type} (base : Xofs) {a b : ℕ}
   change (R.bind fun H => B.bind fun out => _) = _
   simp_rw [each]
   pmf_swap with rho r
-  exact uniform_plant base s xi ha hb (fun H => score H rho (gen H rho rows) xi r)
+  exact base.uniformPrefixes_withKeySeedExpansion s xi ha hb
+    (fun H => score H rho (gen H rho rows) xi r)
 
 /-- Replace the 128 bytes at the input which generated both seeds, preserving every other
 SHAKE response and the suffix at that input. The key pair has already been drawn. -/
-noncomputable def SecretExpansionViews.refreshKeySeed {s : Level} (v : SecretExpansionViews s) :
-    PMF Xofs :=
+@[expose] noncomputable def SecretExpansionViews.refreshKeySeed {s : Level}
+    (v : SecretExpansionViews s) : PMF Xofs :=
   (PMF.uniformOfFintype (FixedBytes 128)).map fun fresh =>
     v.background.withKeySeedExpansion s v.keySeed fresh
 
@@ -147,19 +148,20 @@ private theorem refresh_law {s : Level} {α : Type} (base : Xofs) {a b : ℕ}
     ((base.sampleSecretExpansionViews s ha hb).bind fun v => v.refreshKeySeed.bind fun H =>
       score H v.publicSeed v.pair v.keySeed v.secretSeed) =
     (PMF.uniformOfFintype (FixedBytes 32)).bind fun xi =>
-      (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun rows =>
+      (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun rows =>
       (PMF.uniformOfFintype (FixedBytes 32)).bind fun rho =>
       (PMF.uniformOfFintype (FixedBytes 64)).bind fun r =>
       (base.uniformPrefixes a b).bind fun H => score H rho (gen H rho rows) xi r := by
   let S := PMF.uniformOfFintype (FixedBytes 32)
-  let V := PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)
+  let V := PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)
   let R := base.uniformPrefixes a b
   have avg : ((base.sampleSecretExpansionViews s ha hb).bind fun v => v.refreshKeySeed.bind fun H =>
       score H v.publicSeed v.pair v.keySeed v.secretSeed) =
       R.bind fun H => S.bind fun xi => V.bind fun rows => scoreRefresh H xi rows score := by
-    simp only [Xofs.sampleSecretExpansionViews, SecretExpansionViews.refreshKeySeed, pmf_norm,
-      R, independent_tables, scoreRefresh, gen, matrixSeed_bytes]
-    rfl
+    simpa only [SecretExpansionViews.refreshKeySeed, PMF.bind_map, Function.comp_def, scoreRefresh,
+      gen] using base.sampleSecretExpansionViews_bind_background s ha hb
+      (fun bg xi sec pub pair => (PMF.uniformOfFintype (FixedBytes 128)).bind fun fresh =>
+        score (bg.withKeySeedExpansion s xi fresh) pub pair xi sec)
   rw [avg, PMF.bind_comm R S]
   simp_rw [PMF.bind_comm R V]
   simp only [R, S, V, refresh_fixed base ((by decide : 272 ≤ 528).trans ha)
@@ -169,7 +171,7 @@ private theorem independent_law {s : Level} {α : Type} (base : Xofs) {a b : ℕ
     (ha : 528 ≤ a) (hb : 481 ≤ b) (score : SeedScore s α) :
     ((base.sampleSecretExpansionViews s ha hb).bind fun v => v.refreshKeySeed.bind fun H =>
       score H v.publicSeed v.pair v.keySeed v.secretSeed) =
-    (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun rows =>
+    (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun rows =>
       (PMF.uniformOfFintype (FixedBytes 32)).bind fun rho =>
       (base.uniformPrefixes a b).bind fun H =>
       (PMF.uniformOfFintype (FixedBytes 32)).bind fun xi =>
@@ -217,7 +219,7 @@ theorem publicHashMatch_le (s : Level) (base : Xofs) {a b : ℕ} (ha : 528 ≤ a
         (v.background.withKeySeedExpansion s v.keySeed fresh).h256.readBytes
           (encodePublic s v.publicSeed.toList pk.t) 64 =
         v.background.h256.readBytes (encodePublic s v.publicSeed.toList pk.t) 64 := by
-      apply plant_off
+      apply Xofs.read_withKeySeedExpansion_of_length_ne
       rw [Keccak.length_bytesToBitsLE, length_encodePublic, FixedBytes.length_toList]
       cases s <;> decide
     simp only [SecretExpansionViews.refreshKeySeed, PMF.bind_map, Function.comp_def, test, read,
@@ -234,7 +236,7 @@ theorem publicHashMatch_le (s : Level) (base : Xofs) {a b : ℕ} (ha : 528 ≤ a
   exact List.ofFn_inj.mp (hx.symm.trans hy)
 
 /-- A raw SHAKE256 address hits the key-expansion input or one of the secret-vector inputs. -/
-def hitsExpansionInput (s : Level) (key : FixedBytes 32) (secret : FixedBytes 64)
+@[expose] def hitsExpansionInput (s : Level) (key : FixedBytes 32) (secret : FixedBytes 64)
     (address : Option (List Bool)) : Bool :=
   address.any fun x => decide (x = keySeedInput s key ∨
     ∃ j : Fin (s.params.ℓ + s.params.k), x = Keccak.bytesToBitsLE (nonceInput secret.toList j.val))
@@ -299,8 +301,9 @@ theorem Xofs.refreshKeySeed_queryHit_le {s : Level} (base : Xofs) {a b : ℕ}
 
 namespace QuantumSigningForger
 
--- The challenger retains earlier writes so it can compare the responses at the measured address.
-private noncomputable def queryWrites (C : QuantumSigningForger) (s : Level) (j : ℕ)
+/-- Run the public-pair signing experiment up to coherent query `j` and record both the prior
+terminal signing writes and the measured query address. -/
+@[expose] noncomputable def queryWrites (C : QuantumSigningForger) (s : Level) (j : ℕ)
     (H : Xofs) (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) :
     PMF (List (TerminalSigningWrite s) × Option (Address C)) :=
   let pk := encodePublic s rho.toList pair.t
@@ -311,7 +314,7 @@ private noncomputable def queryWrites (C : QuantumSigningForger) (s : Level) (j 
 
 /-- Measure the address actually supplied to the selected coherent query of the public-pair
 signing experiment. An absent query, SHAKE128 query or invalid padding returns `none`. -/
-noncomputable def publicPairQueryAddress (C : QuantumSigningForger) (s : Level) (j : ℕ)
+@[expose] noncomputable def publicPairQueryAddress (C : QuantumSigningForger) (s : Level) (j : ℕ)
     (H : Xofs) (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) : PMF (Option (List Bool)) :=
   (C.queryWrites s j H rho pair).map fun x => Xofs.shake256QueryInput x.2
 

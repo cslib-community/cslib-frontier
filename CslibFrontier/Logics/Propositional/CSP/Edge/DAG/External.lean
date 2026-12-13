@@ -184,7 +184,7 @@ theorem IsFDAG.valid_complete_cut (h : T.IsFDAG sem f) (hp : T.PairedCopies)
       ⟨x, a.time, !a.incoming⟩).flip f) := by
   let b : Arc F := ⟨x, a.time, !a.incoming⟩
   let S := T.cutAt cs a
-  have hbc : b.copy = a.copy := Prod.ext hxa rfl
+  have hbc : b.copy = a.copy := Copy.ext hxa rfl
   have hS := h.subgraph (cutAt_subgraph T cs ha h.supported) (h.supported.cutAt cs a)
   have hparts := hp.cutAt hc
   have has : a ∈ S.arcs := mem_filter.mpr ⟨ha, Or.inr rfl⟩

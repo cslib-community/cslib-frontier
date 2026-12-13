@@ -142,7 +142,7 @@ theorem distColoring_ne {s k n : ℕ} (hkn : k < n) {x : ZMod n → ℕ} (hx : F
       (fun i => window x (u + ((j + 1 : ℕ) : ZMod n)) (((j + 1 : ℕ) : ℤ) * i)) =
         fun i => y (i + 1) := by
     constructor <;> funext i <;> simp only [window, hy] <;> congr 1 <;> push_cast <;> ring
-  simp only [Fin.coe_clamp, e.1, e.2] at hj
+  simp only [Fin.val_clamp, e.1, e.2] at hj
   omega
 
 /-! ### Anchors -/
@@ -397,7 +397,6 @@ private theorem exists_seq_of_relatesInSteps {L : Type*} {R : L → L → Prop} 
 private theorem IsFlexible.exists_walks {L : Type*} {R : L → L → Prop} {q : L} {K : ℕ}
     (h : IsFlexible R q K) : ∃ W : ℕ → ℕ → L, ∀ m, K ≤ m →
       W m 0 = q ∧ W m m = q ∧ ∀ i < m, R (W m i) (W m (i + 1)) := by
-  classical
   refine ⟨fun m => if hm : K ≤ m then (exists_seq_of_relatesInSteps (h m hm)).choose
     else fun _ => q, fun m hm => ?_⟩
   simp only [dite_eq_left hm]

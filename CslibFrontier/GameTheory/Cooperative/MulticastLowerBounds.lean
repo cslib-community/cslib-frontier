@@ -11,15 +11,13 @@ public import CslibFrontier.Computability.Communication.Disjointness
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 import CslibFrontier.Computability.Communication.Operations
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Multicast Cost Sharing: Randomized Communication, Message, and Round Lower Bounds
+# Multicast Cost Sharing: Randomized Communication, Cut-Link, and Round Lower Bounds
 
 This module completes the distributed complexity lower bounds for multicast cost sharing from
 [FeigenbaumPapadimitriouShenker2001] and [FeigenbaumSchapiraShenker2007], Chapter 14
@@ -44,18 +42,19 @@ This module completes the distributed complexity lower bounds for multicast cost
      (`Protocol.le_ecomplexityFun_disjointnessMulticast_shServiced`) two-party protocol across any
      of the `m` bridge cuts requires `Ω(n) = Ω(|P|)` bits. Setting `m = n` gives `n = |P| / 3`
      (linearly many) separating bridge links (`disjointnessBridgeLinks_card`).
-2. **Theorem 14.2 (bidirectional `2`-message-per-link and `Ω(diam(T))`-round lower bounds for
+2. **Theorem 14.2 (marginal cut-link bid dependence and `Ω(diam(T))`-round lower bound for
    `MC`)** ([FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007], p. 370):
-   - **Bidirectional `2`-message necessity**: on a single cost-`1` trunk link with an upstream
-     receiver and a downstream receiver across a cut link, `mcMechanism` decisions at the upstream
-     node depend strictly on the downstream bid and decisions at the downstream node depend
-     strictly on the upstream bid (`mc_requires_upward_info`, `mc_requires_downward_info`), so
-     at least one upward and one downward message (`≥ 2` messages) must traverse the link.
-   - **Exact `diam(T)` synchronous round lower bound**: defines synchronous neighbor-only
-     message-passing protocols `SyncTreeProtocol` on `RootedTree.toSimpleGraph`, proves the
-     light-cone locality invariant (`SyncTreeProtocol.runOutput_eq_of_eq_on_ball`), and constructs
-     the two-branch tree `vBranchMulticast d` of exact diameter `2 d`
-     (`vBranchTree_reachableWithin_two_mul`) on which any synchronous protocol computing `MC`
+   - **Cut-link bid dependence**: on a single cost-`1` trunk link with an upstream receiver and a
+     downstream receiver across a cut link, `mcMechanism` decisions at the upstream node depend
+     strictly on the downstream bid and decisions at the downstream node depend strictly on the
+     upstream bid (`mc_requires_upward_info`, `mc_requires_downward_info`), matching the two-way
+     information transfer behind Theorem 14.2's bidirectional `2`-message argument.
+   - **Synchronous `2 d`-round lower bound**: defines synchronous neighbor-only message-passing
+     protocols `SyncTreeProtocol` on `RootedTree.toSimpleGraph`, proves the light-cone locality
+     invariant (`SyncTreeProtocol.runOutput_eq_of_eq_on_ball`), and constructs the two-branch tree
+     `vBranchMulticast d` whose hop distance is at most `2 d`
+     (`vBranchTree_reachableWithin_two_mul`) and whose opposite leaves are at distance at least
+     `2 d` (`vBranchTree_not_reachableWithin_leaves`), so any synchronous protocol computing `MC`
      requires at least `2 d` rounds (`mc_syncRounds_ge_diam`).
 
 ## Main definitions
@@ -65,10 +64,13 @@ This module completes the distributed complexity lower bounds for multicast cost
   reducing `Cslib.Communication.disjointness` to `shMechanism` across `m` bridge cuts.
 * `Cslib.GameTheory.RootedTree.toSimpleGraph`, `Cslib.GameTheory.RootedTree.ReachableWithin`:
   undirected tree graph and `r`-hop ball relation.
+* `Cslib.GameTheory.twoLinkMC`: `3`-vertex two-link multicast instance demonstrating cut-link bid
+  dependence for `mcMechanism`.
 * `Cslib.GameTheory.SyncTreeProtocol`: synchronous neighbor-only message-passing protocol on a
   rooted tree.
 * `Cslib.GameTheory.VBranchNode`, `Cslib.GameTheory.vBranchTree`,
-  `Cslib.GameTheory.vBranchMulticast`: diameter-`2 d` two-branch multicast instance.
+  `Cslib.GameTheory.vBranchMulticast`: two-branch multicast instance with hop diameter `2 d` for
+  `d ≥ 1` (`vBranchTree_reachableWithin_two_mul`, `vBranchTree_not_reachableWithin_leaves`).
 
 ## Main results
 
@@ -85,10 +87,14 @@ This module completes the distributed complexity lower bounds for multicast cost
   randomized (public-coin and private-coin) and deterministic `Ω(|P|)` communication lower bounds
   for `SH`.
 * `Cslib.GameTheory.mc_requires_upward_info`, `Cslib.GameTheory.mc_requires_downward_info`:
-  bidirectional `2`-message-per-link necessity for `MC` (**Theorem 14.2**).
+  marginal `MC` service-bit dependence on the remote receiver's bid across cut link `(1, 2)` of
+  `twoLinkMC` (cut-link dependence steps motivating **Theorem 14.2**; an asynchronous
+  two-message protocol model is not formalized).
 * `Cslib.GameTheory.SyncTreeProtocol.runOutput_eq_of_eq_on_ball`,
-  `Cslib.GameTheory.mc_syncRounds_ge_diam`: light-cone locality and exact `2 d = diam(T)`
-  synchronous round lower bound for `MC` (**Theorem 14.2**).
+  `Cslib.GameTheory.vBranchTree_reachableWithin_two_mul`,
+  `Cslib.GameTheory.vBranchTree_not_reachableWithin_leaves`,
+  `Cslib.GameTheory.mc_syncRounds_ge_diam`: light-cone locality, `≤ 2 d` hop bound, `≥ 2 d`
+  opposite-leaf distance lower bound, and `2 d` synchronous round lower bound (**Theorem 14.2**).
 
 ## References
 
@@ -241,7 +247,7 @@ theorem disjointnessMulticast_shShare (n m : ℕ)
 Bob's `y : BitString n`: Alice's receiver `i` bids `1 / (3 (i + 1))` if `x i = true` and
 `1 / (3 (i + 1) + 1)` otherwise; Bob's pair `(i, c)` bids `1 / (3 (i + 1))` if `y i = true` and
 `1 / (3 (i + 1) + 1)` otherwise. -/
-noncomputable def disjointnessBidProfile (n : ℕ) (x y : BitString n) :
+@[expose] noncomputable def disjointnessBidProfile (n : ℕ) (x y : BitString n) :
     Fin n ⊕ (Fin n × Bool) → ℝ
   | Sum.inl i =>
     if x i = true then (1 : ℝ) / ((3 * (i.val + 1) : ℕ) : ℝ)
@@ -279,108 +285,44 @@ private theorem exists_common_true_of_card_le {n : ℕ} {x y : BitString n} {s :
     (hcard : s ≤ (Finset.univ.filter fun j : Fin n ⊕ (Fin n × Bool) =>
       disjDenom x y j ≤ s).card) :
     ∃ i : Fin n, x i = true ∧ y i = true := by
-  let Q := Finset.univ.filter fun j : Fin n ⊕ (Fin n × Bool) => disjDenom x y j ≤ s
-  change s ≤ Q.card at hcard
   let k := s / 3
-  let r := s % 3
-  have hsr : s = 3 * k + r := (Nat.div_add_mod s 3).symm
-  have hr_lt : r < 3 := Nat.mod_lt s (by decide)
+  let A : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val < k
   let QA := Finset.univ.filter fun i : Fin n => disjDenom x y (Sum.inl i) ≤ s
   let QB := Finset.univ.filter fun p : Fin n × Bool => disjDenom x y (Sum.inr p) ≤ s
-  have hQ_card : Q.card = QA.card + QB.card := by
-    have h1 : Q = QA.map ⟨Sum.inl, Sum.inl_injective⟩ ∪ QB.map ⟨Sum.inr, Sum.inr_injective⟩ := by
-      ext j
-      cases j with
-      | inl i => simp [Q, QA, QB]
-      | inr p => simp [Q, QA, QB]
-    rw [h1, Finset.card_union_of_disjoint, Finset.card_map, Finset.card_map]
-    refine Finset.disjoint_left.mpr fun j hA hB => ?_
-    obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp hA
-    obtain ⟨_, _, h⟩ := Finset.mem_map.mp hB
-    simp at h
-  have hA_sub : ∀ i ∈ QA, i.val < k := fun i hi => by
-    have hle : disjDenom x y (Sum.inl i) ≤ s := (Finset.mem_filter.mp hi).2
-    have h3 : 3 * (i.val + 1) ≤ disjDenom x y (Sum.inl i) := by
-      dsimp [disjDenom]; split_ifs <;> omega
-    omega
-  have hB_sub : ∀ p ∈ QB, p.1.val < k := fun p hp => by
-    have hle : disjDenom x y (Sum.inr p) ≤ s := (Finset.mem_filter.mp hp).2
-    have h3 : 3 * (p.1.val + 1) ≤ disjDenom x y (Sum.inr p) := by
-      dsimp [disjDenom]; split_ifs <;> omega
-    omega
-  have hQA_le_k : QA.card ≤ k := by
-    calc QA.card = (QA.image Fin.val).card :=
-          (Finset.card_image_of_injective QA Fin.val_injective).symm
-      _ ≤ (Finset.range k).card := Finset.card_le_card fun a ha => by
-          obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp ha
-          exact Finset.mem_range.mpr (hA_sub i hi)
-      _ = k := Finset.card_range k
-  have hQB_le_2k : QB.card ≤ 2 * k := by
-    let img := QB.image fun p : Fin n × Bool => (p.1.val, p.2)
-    have hinj : Function.Injective (fun p : Fin n × Bool => (p.1.val, p.2)) :=
-      fun a b h => Prod.ext (Fin.ext (Prod.mk.inj h).1) (Prod.mk.inj h).2
-    calc QB.card = img.card := (Finset.card_image_of_injective QB hinj).symm
-      _ ≤ (Finset.range k ×ˢ (Finset.univ : Finset Bool)).card := Finset.card_le_card fun a ha => by
-          obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp ha
-          exact Finset.mem_product.mpr ⟨Finset.mem_range.mpr (hB_sub p hp), Finset.mem_univ _⟩
-      _ = 2 * k := by
-          rw [Finset.card_product, Finset.card_range, Finset.card_univ, Fintype.card_bool]; omega
-  have hr0 : r = 0 := by omega
-  have hk_pos : 0 < k := by omega
-  have hQA_eq : QA.card = k := by omega
-  have hQB_eq : QB.card = 2 * k := by omega
-  have hk_le_n : k ≤ n := by
-    have := Finset.card_le_univ QA
-    rw [Fintype.card_fin] at this
-    omega
-  let i₀ : Fin n := ⟨k - 1, by omega⟩
-  have hi₀_QA : i₀ ∈ QA := by
-    by_contra hnot
-    have hlt : QA.card ≤ k - 1 := by
-      calc QA.card = (QA.image Fin.val).card :=
-            (Finset.card_image_of_injective QA Fin.val_injective).symm
-        _ ≤ (Finset.range (k - 1)).card := Finset.card_le_card fun a ha => by
-            obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp ha
-            have hlt_k := hA_sub i hi
-            have hne : i.val ≠ k - 1 := fun h => by
-              have hi_eq : i = i₀ := Fin.ext h
-              exact hnot (hi_eq ▸ hi)
-            exact Finset.mem_range.mpr (by omega)
-        _ = k - 1 := Finset.card_range (k - 1)
-    omega
-  have hi₀_QB : (i₀, false) ∈ QB := by
-    by_contra hnot
-    let img := QB.image fun p : Fin n × Bool => (p.1.val, p.2)
-    have hinj : Function.Injective (fun p : Fin n × Bool => (p.1.val, p.2)) :=
-      fun a b h => Prod.ext (Fin.ext (Prod.mk.inj h).1) (Prod.mk.inj h).2
-    have hsub : img ⊆ (Finset.range k ×ˢ (Finset.univ : Finset Bool)).erase (k - 1, false) := by
-      intro a ha
-      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp ha
-      refine Finset.mem_erase.mpr ⟨fun heq => hnot ?_,
-        Finset.mem_product.mpr ⟨Finset.mem_range.mpr (hB_sub p hp), Finset.mem_univ _⟩⟩
-      have h1 : p.1 = i₀ := Fin.ext (by simpa [i₀] using (Prod.mk.inj heq).1)
-      have h2 : p.2 = false := (Prod.mk.inj heq).2
-      have hp_eq : p = (i₀, false) := Prod.ext h1 h2
-      exact hp_eq ▸ hp
-    have hmem_box : (k - 1, false) ∈ Finset.range k ×ˢ (Finset.univ : Finset Bool) :=
-      Finset.mem_product.mpr ⟨Finset.mem_range.mpr (by omega), Finset.mem_univ _⟩
-    have hle := Finset.card_le_card hsub
-    rw [Finset.card_image_of_injective QB hinj, Finset.card_erase_of_mem hmem_box,
-      Finset.card_product, Finset.card_range, Finset.card_univ, Fintype.card_bool] at hle
-    omega
-  have hx_i₀ : x i₀ = true := by
-    have hle := (Finset.mem_filter.mp hi₀_QA).2
-    dsimp only [disjDenom] at hle
-    cases hx : x i₀
-    · rw [hx] at hle; simp only [Bool.false_eq_true, ↓reduceIte, i₀] at hle; omega
+  have hQ_card : (Finset.univ.filter fun j : Fin n ⊕ (Fin n × Bool) =>
+      disjDenom x y j ≤ s).card = QA.card + QB.card := by
+    simp only [QA, QB, Finset.card_filter, Fintype.sum_sum_type]
+  have hlt {b : Bool} {i : Fin n}
+      (h : (if b = true then 3 * (i.val + 1) else 3 * (i.val + 1) + 1) ≤ s) : i.val < k := by
+    split_ifs at h <;> omega
+  have hQA_sub : QA ⊆ A := fun i hi =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt (Finset.mem_filter.mp hi).2⟩
+  have hQB_sub : QB ⊆ A ×ˢ (Finset.univ : Finset Bool) := fun p hp =>
+    Finset.mem_product.mpr
+      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt (Finset.mem_filter.mp hp).2⟩,
+        Finset.mem_univ _⟩
+  have hA_le_k : A.card ≤ k :=
+    (Finset.card_le_card_of_injOn Fin.val (fun _ hi => Finset.mem_range.mpr
+      (Finset.mem_filter.mp hi).2) Fin.val_injective.injOn).trans_eq (Finset.card_range k)
+  have hAB : (A ×ˢ (Finset.univ : Finset Bool)).card = 2 * A.card := by
+    simp [Finset.card_product, mul_comm]
+  have hQA_eq : QA = A := Finset.eq_of_subset_of_card_le hQA_sub (by finset_card)
+  have hQB_eq : QB = A ×ˢ Finset.univ := Finset.eq_of_subset_of_card_le hQB_sub (by finset_card)
+  have hs_eq : s = 3 * k := by finset_card
+  let i₀ : Fin n := ⟨k - 1, by finset_card⟩
+  have hi₀A : i₀ ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+    change k - 1 < k
+    omega⟩
+  have htrue {b : Bool}
+      (h : (if b = true then 3 * (i₀.val + 1) else 3 * (i₀.val + 1) + 1) ≤ s) : b = true := by
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, i₀] at h
+      omega
     · rfl
-  have hy_i₀ : y i₀ = true := by
-    have hle := (Finset.mem_filter.mp hi₀_QB).2
-    dsimp only [disjDenom] at hle
-    cases hy : y i₀
-    · rw [hy] at hle; simp only [Bool.false_eq_true, ↓reduceIte, i₀] at hle; omega
-    · rfl
-  exact ⟨i₀, hx_i₀, hy_i₀⟩
+  exact ⟨i₀,
+    htrue (Finset.mem_filter.mp (show i₀ ∈ QA from hQA_eq ▸ hi₀A)).2,
+    htrue (Finset.mem_filter.mp
+      (show (i₀, false) ∈ QB from hQB_eq ▸ Finset.mem_product.mpr ⟨hi₀A, Finset.mem_univ false⟩)).2⟩
 
 private theorem exists_common_true_of_shMechanism_nonempty {n m : ℕ} {x y : BitString n}
     (hne : ((disjointnessMulticast n m).shMechanism.serviced
@@ -583,11 +525,11 @@ theorem Protocol.le_ecomplexityFun_disjointnessMulticast_shServiced {n m : ℕ} 
 
 end ShapleyDisjointness
 
-/-! ## 2. Theorem 14.2: Bidirectional `2`-message and `Ω(diam(T))`-round lower bounds for `MC` -/
+/-! ## 2. Theorem 14.2: Cut-link bid dependence and `Ω(diam(T))`-round lower bound for `MC` -/
 
 section MarginalCostLowerBounds
 
-/-! ### Bidirectional `2`-message-per-link necessity (Theorem 14.2, p. 370) -/
+/-! ### Marginal cut-link bid dependence for `MC` (Theorem 14.2 motivation, p. 370) -/
 
 /-- Two-link path multicast instance (`0 — 1 — 2`, trunk link `(0, 1)` of cost `1`, cut link
 `(1, 2)` of cost `0`) with upstream receiver `false` at node `1` and downstream receiver `true` at
@@ -601,7 +543,31 @@ def twoLinkMC : MulticastInstance (Fin 3) Bool where
     | false => ⟨1, by omega⟩
     | true => ⟨2, by omega⟩
 
-private theorem twoLinkMC_cost (R : Finset Bool) :
+/-- Edge-cost specification of `twoLinkMC`: trunk link `1` costs `1`, and all other vertices
+cost `0`. -/
+@[simp] theorem twoLinkMC_edgeCost (v : Fin 3) :
+    twoLinkMC.edgeCost v = if v.val = 1 then 1 else 0 := by
+  rfl
+
+/-- Receiver `false` of `twoLinkMC` sits at the upstream node `1`. -/
+@[simp] theorem twoLinkMC_loc_false : twoLinkMC.loc false = ⟨1, by omega⟩ := by
+  rfl
+
+/-- Receiver `true` of `twoLinkMC` sits at the downstream node `2`. -/
+@[simp] theorem twoLinkMC_loc_true : twoLinkMC.loc true = ⟨2, by omega⟩ := by
+  rfl
+
+/-- Root of `twoLinkMC.tree`: vertex `0`. -/
+@[simp] theorem twoLinkMC_tree_root : twoLinkMC.tree.root = ⟨0, by omega⟩ := by
+  rfl
+
+/-- Parent pointer of `twoLinkMC.tree`: `0 ↦ 0`, `1 ↦ 0`, and `2 ↦ 1`. -/
+@[simp] theorem twoLinkMC_tree_parent (v : Fin 3) :
+    twoLinkMC.tree.parent v = ⟨v.val - 1, by omega⟩ := by
+  rfl
+
+/-- Total tree cost of any subset `R : Finset Bool` in `twoLinkMC`: `1` iff `R` is nonempty. -/
+theorem twoLinkMC_cost (R : Finset Bool) :
     twoLinkMC.toCostSharingGame.cost R = if R.Nonempty then 1 else 0 := by
   rw [MulticastInstance.toCostSharingGame_cost_eq_sum]
   rw [Finset.sum_eq_single (⟨1, by omega⟩ : Fin 3)
@@ -658,10 +624,11 @@ private theorem bool_unitCost_mc_flip {V : Type*} [Fintype V] [DecidableEq V]
         linarith
     exact (M.isGreatest_isWelfareMaximizingSet_mcReceivers b₁).2 huniv (Finset.mem_univ _)
 
-/-- **Theorem 14.2 (upward message necessity)**: across cut link `(1, 2)` of `twoLinkMC`, the
-upstream receiver `false` (at node `1`) has fixed bid `1 / 2`, yet its `MC` membership bit depends
-strictly on the downstream bid at node `2` (`0` vs. `1`). Thus at least one upward message must
-traverse link `(1, 2)`. -/
+/-- **Cut-link upward bid dependence**: a single-link marginal bid-dependence step (motivating
+Theorem 14.2's two-message discussion, without formalizing a two-message asynchronous protocol
+bound): across cut link `(1, 2)` of `twoLinkMC`, the upstream receiver `false` (at node `1`) has
+fixed bid `1 / 2`, yet its `MC` membership bit depends strictly on the downstream bid at node `2`
+(`0` vs. `1`). -/
 theorem mc_requires_upward_info :
     let b₀ : Bool → ℝ := fun j => if j = false then 1 / 2 else 0
     let b₁ : Bool → ℝ := fun j => if j = false then 1 / 2 else 1
@@ -670,11 +637,11 @@ theorem mc_requires_upward_info :
     false ∈ twoLinkMC.mcMechanism.serviced b₁ :=
   bool_unitCost_mc_flip twoLinkMC twoLinkMC_cost false
 
-/-- **Theorem 14.2 (downward message necessity)**: across cut link `(1, 2)` of `twoLinkMC`, the
-downstream receiver `true` (at node `2`) has fixed bid `1 / 2`, yet its `MC` membership bit depends
-strictly on the upstream bid at node `1` (`0` vs. `1`). Thus at least one downward message must
-traverse link `(1, 2)`. Together with `mc_requires_upward_info`, at least `2` messages must cross
-the link. -/
+/-- **Cut-link downward bid dependence**: a single-link marginal bid-dependence step (motivating
+Theorem 14.2's two-message discussion, without formalizing a two-message asynchronous protocol
+bound): across cut link `(1, 2)` of `twoLinkMC`, the downstream receiver `true` (at node `2`) has
+fixed bid `1 / 2`, yet its `MC` membership bit depends strictly on the upstream bid at node `1`
+(`0` vs. `1`). -/
 theorem mc_requires_downward_info :
     let b₀ : Bool → ℝ := fun j => if j = true then 1 / 2 else 0
     let b₁ : Bool → ℝ := fun j => if j = true then 1 / 2 else 1
@@ -733,7 +700,7 @@ namespace SyncTreeProtocol
 variable {V In State Msg Out : Type*} {T : RootedTree V}
 
 /-- State of every node after `r` synchronous communication rounds on local input profile `inp`. -/
-noncomputable def runState (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) :
+@[expose] noncomputable def runState (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) :
     ℕ → V → State
   | 0, u => P.init u (inp u)
   | r + 1, u =>
@@ -742,10 +709,31 @@ noncomputable def runState (P : SyncTreeProtocol T In State Msg Out) (inp : V �
     P.update u (prev u) fun v =>
       if T.toSimpleGraph.Adj u v then some (P.send v u (prev v)) else none
 
+/-- Round-`0` state of `runState`: every node `u` holds its initial state `P.init u (inp u)`. -/
+@[simp] theorem runState_zero (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (u : V) :
+    P.runState inp 0 u = P.init u (inp u) :=
+  rfl
+
+/-- Successor round of `runState`: node `u` updates from `P.runState inp r` using neighbor
+messages along `T.toSimpleGraph.Adj u`. -/
+theorem runState_succ (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (r : ℕ)
+    (u : V) :
+    P.runState inp (r + 1) u =
+      letI := Classical.propDecidable
+      let prev := P.runState inp r
+      P.update u (prev u) fun v =>
+        if T.toSimpleGraph.Adj u v then some (P.send v u (prev v)) else none :=
+  rfl
+
 /-- Local output of node `u` after `r` synchronous rounds on local input profile `inp`. -/
-noncomputable def runOutput (P : SyncTreeProtocol T In State Msg Out) (inp : V → In)
+@[expose] noncomputable def runOutput (P : SyncTreeProtocol T In State Msg Out) (inp : V → In)
     (r : ℕ) (u : V) : Out :=
   P.output u (P.runState inp r u)
+
+/-- Round-`0` output of `runOutput`: `P.output u (P.init u (inp u))`. -/
+@[simp] theorem runOutput_zero (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (u : V) :
+    P.runOutput inp 0 u = P.output u (P.init u (inp u)) :=
+  rfl
 
 /-- **Light-cone locality**: after `r` synchronous rounds, node `u`'s state depends only on local
 inputs at vertices within graph distance `r` of `u`. -/
@@ -783,7 +771,7 @@ theorem runOutput_eq_of_eq_on_ball (P : SyncTreeProtocol T In State Msg Out)
 
 end SyncTreeProtocol
 
-/-- Vertices of the two-branch rooted tree of depth `d + 1` and diameter `2 d`:
+/-- Vertices of the two-branch rooted tree of depth `d + 1` (hop upper bound `2 d` for `d ≥ 1`):
 `root`, `trunk` (child of `root`, link cost `1`), and two zero-cost branches `branch false k` and
 `branch true k` of length `d` hanging off `trunk`. -/
 inductive VBranchNode (d : ℕ)
@@ -806,14 +794,15 @@ instance instFintypeVBranchNode (d : ℕ) : Fintype (VBranchNode d) :=
       right_inv := fun x => by cases x <;> rfl }
 
 /-- Parent pointer for `vBranchTree d`. -/
-def vBranchParent {d : ℕ} : VBranchNode d → VBranchNode d
+@[expose] def vBranchParent {d : ℕ} : VBranchNode d → VBranchNode d
   | .root => .root
   | .trunk => .root
   | .branch side step =>
     if h : step.val = 0 then .trunk
     else .branch side ⟨step.val - 1, by omega⟩
 
-private theorem vBranchParent_iter_branch {d : ℕ} (side : Bool) :
+/-- Iterating `vBranchParent` `k + 1` times from `branch side k` reaches `trunk`. -/
+theorem vBranchParent_iter_branch {d : ℕ} (side : Bool) :
     ∀ (k : ℕ) (hk : k < d), vBranchParent^[k + 1] (VBranchNode.branch side ⟨k, hk⟩) = .trunk
   | 0, hk => by simp [vBranchParent]
   | k + 1, hk => by
@@ -824,8 +813,10 @@ private theorem vBranchParent_iter_branch {d : ℕ} (side : Bool) :
     rw [hstep]
     exact vBranchParent_iter_branch side k (by omega)
 
-/-- Rooted two-branch tree `vBranchTree d` with diameter `2 d` (for `d ≥ 1`). -/
-def vBranchTree (d : ℕ) : RootedTree (VBranchNode d) where
+/-- Rooted two-branch tree `vBranchTree d` with hop upper bound `2 d` for `d ≥ 1`
+(`vBranchTree_reachableWithin_two_mul`) and opposite-leaf distance `≥ 2 d`
+(`vBranchTree_not_reachableWithin_leaves`, when `d ≥ 1`). -/
+@[expose] def vBranchTree (d : ℕ) : RootedTree (VBranchNode d) where
   root := .root
   parent := vBranchParent
   parent_root := rfl
@@ -883,8 +874,9 @@ private theorem abs_vBranchCoord_sub_le_of_reachableWithin {d : ℕ} :
       have htri := abs_sub_le (vBranchCoord u) (vBranchCoord z) (vBranchCoord v)
       omega
 
-/-- Every pair of vertices in `vBranchTree d` (`1 ≤ d`) is reachable within `2 d` hops, so the
-diameter of `vBranchTree d` is at most `2 d` (and attained between the two opposite leaves). -/
+/-- Every pair of vertices in `vBranchTree d` (`1 ≤ d`) is reachable within `2 d` hops
+(a `≤ 2 d` hop upper bound, matched between the two opposite leaves by
+`vBranchTree_not_reachableWithin_leaves`). -/
 theorem vBranchTree_reachableWithin_two_mul {d : ℕ} (hd : 1 ≤ d) (u v : VBranchNode d) :
     (vBranchTree d).ReachableWithin (2 * d) u v := by
   have hmono : ∀ {a b : ℕ} {x y : VBranchNode d}, a ≤ b →
@@ -953,10 +945,34 @@ theorem vBranchTree_reachableWithin_two_mul {d : ℕ} (hd : 1 ≤ d) (u v : VBra
   have h2 := hsymm (hto_trunk v)
   simpa only [two_mul] using htrans h1 h2
 
-/-- Diameter-`2 d` two-branch multicast instance `vBranchMulticast d hd`: trunk link `(root, trunk)`
-has cost `1`, all `2 d` branch links have cost `0`, receiver `false` sits at the end of the `false`
-branch, and receiver `true` sits at the end of the `true` branch (distance `2 d`). -/
-def vBranchMulticast (d : ℕ) (hd : 1 ≤ d) : MulticastInstance (VBranchNode d) Bool where
+/-- The two opposite leaves of `vBranchTree d` are not reachable within fewer than `2 * d` hops,
+matching the `2 * d` hop upper bound of `vBranchTree_reachableWithin_two_mul`. -/
+theorem vBranchTree_not_reachableWithin_leaves {d r : ℕ} (hr : r < 2 * d) :
+    ¬ (vBranchTree d).ReachableWithin r
+      (.branch false ⟨d - 1, by omega⟩) (.branch true ⟨d - 1, by omega⟩) := by
+  intro hreach
+  have hd : 1 ≤ d := by omega
+  have hcoord := abs_vBranchCoord_sub_le_of_reachableWithin r hreach
+  have hL :
+      vBranchCoord (VBranchNode.branch (d := d) false ⟨d - 1, Nat.sub_lt hd Nat.one_pos⟩) =
+        -(d : ℤ) := by
+    simp only [vBranchCoord]
+    omega
+  have hR :
+      vBranchCoord (VBranchNode.branch (d := d) true ⟨d - 1, Nat.sub_lt hd Nat.one_pos⟩) =
+        (d : ℤ) := by
+    simp only [vBranchCoord]
+    omega
+  rw [hL, hR] at hcoord
+  have : |-(d : ℤ) - (d : ℤ)| = 2 * (d : ℤ) := by
+    rw [show -(d : ℤ) - (d : ℤ) = -(2 * (d : ℤ)) by ring, abs_neg, abs_of_nonneg (by omega)]
+  omega
+
+/-- Two-branch multicast instance `vBranchMulticast d hd` (hop diameter `2 d` via
+`vBranchTree_reachableWithin_two_mul` and `vBranchTree_not_reachableWithin_leaves`): trunk link
+`(root, trunk)` has cost `1`, all `2 d` branch links have cost `0`, receiver `false` sits at the
+end of the `false` branch, and receiver `true` sits at the end of the `true` branch. -/
+@[expose] def vBranchMulticast (d : ℕ) (hd : 1 ≤ d) : MulticastInstance (VBranchNode d) Bool where
   tree := vBranchTree d
   edgeCost
     | .trunk => 1
@@ -967,7 +983,9 @@ def vBranchMulticast (d : ℕ) (hd : 1 ≤ d) : MulticastInstance (VBranchNode d
     | false => .branch false ⟨d - 1, by omega⟩
     | true => .branch true ⟨d - 1, by omega⟩
 
-private theorem vBranchMulticast_cost (d : ℕ) (hd : 1 ≤ d) (R : Finset Bool) :
+/-- Total tree cost of any subset `R : Finset Bool` in `vBranchMulticast d hd`: `1` iff `R` is
+nonempty. -/
+theorem vBranchMulticast_cost (d : ℕ) (hd : 1 ≤ d) (R : Finset Bool) :
     (vBranchMulticast d hd).toCostSharingGame.cost R = if R.Nonempty then 1 else 0 := by
   rw [MulticastInstance.toCostSharingGame_cost_eq_sum]
   rw [Finset.sum_eq_single VBranchNode.trunk
@@ -986,9 +1004,10 @@ private theorem vBranchMulticast_cost (d : ℕ) (hd : 1 ≤ d) (R : Finset Bool)
 
 /-- **Theorem 14.2 (`Ω(diam(T))` synchronous round lower bound for `MC`)**
 ([FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007], p. 370): on the
-diameter-`2 d` tree `vBranchMulticast d hd`, any synchronous neighbor-only message-passing protocol
+two-branch tree `vBranchMulticast d hd` (whose opposite leaves require `2 d` hops by
+`vBranchTree_not_reachableWithin_leaves`), any synchronous neighbor-only message-passing protocol
 that correctly outputs at each node the `MC` service bit of any resident receiver requires at least
-`2 d` (`= diam(T)`) rounds. -/
+`2 d` rounds. -/
 theorem mc_syncRounds_ge_diam {d : ℕ} (hd : 1 ≤ d) {State Msg : Type*}
     (P : SyncTreeProtocol (vBranchTree d) ℝ State Msg Bool) {r : ℕ}
     (hcorrect : ∀ (b : Bool → ℝ),
@@ -1007,20 +1026,8 @@ theorem mc_syncRounds_ge_diam {d : ℕ} (hd : 1 ≤ d) {State Msg : Type*}
     if v = uL then b₀ false else if v = uR then b₀ true else 0
   let inp₁ : VBranchNode d → ℝ := fun v =>
     if v = uL then b₁ false else if v = uR then b₁ true else 0
-  have hnot_reach : ¬ (vBranchTree d).ReachableWithin r uL uR := by
-    intro hreach
-    have hcoord := abs_vBranchCoord_sub_le_of_reachableWithin r hreach
-    have hL : vBranchCoord uL = -(d : ℤ) := by
-      simp only [uL, vBranchMulticast, vBranchCoord]
-      omega
-    have hR : vBranchCoord uR = (d : ℤ) := by
-      simp only [uR, vBranchMulticast, vBranchCoord]
-      omega
-    rw [hL, hR] at hcoord
-    have : |-(d : ℤ) - (d : ℤ)| = 2 * (d : ℤ) := by
-      rw [show -(d : ℤ) - (d : ℤ) = -(2 * (d : ℤ)) by ring, abs_neg,
-        abs_of_nonneg (by omega)]
-    omega
+  have hnot_reach : ¬ (vBranchTree d).ReachableWithin r uL uR :=
+    vBranchTree_not_reachableWithin_leaves (by omega)
   have heq_ball : ∀ w, (vBranchTree d).ReachableWithin r uL w → inp₀ w = inp₁ w := by
     intro w hw
     have hwR : w ≠ uR := fun h => hnot_reach (h ▸ hw)

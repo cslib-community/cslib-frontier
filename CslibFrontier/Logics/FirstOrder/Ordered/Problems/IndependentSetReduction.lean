@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 import CslibFrontier.Tactic.FirstOrder
-import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # Quantifier-free projection from ordered `SAT` to `IndependentSet`, `Clique`, and `VertexCover`
@@ -73,9 +72,9 @@ open FirstOrder Language Structure CategoryTheory
 
 section SatToIndependentSet
 
-private def isAnchor0 : qfNumericLanguage.Formula (Fin 2 × Fin 4) :=
-  QFNumeric.isMax (0, 0) ⊓
-    (QFNumeric.isZero (0, 1) ⊓ (QFNumeric.isZero (0, 2) ⊓ QFNumeric.isZero (0, 3)))
+private def isAnchorAt {r : ℕ} (i : Fin r) : qfNumericLanguage.Formula (Fin r × Fin 4) :=
+  QFNumeric.isMax (i, 0) ⊓
+    (QFNumeric.isZero (i, 1) ⊓ (QFNumeric.isZero (i, 2) ⊓ QFNumeric.isZero (i, 3)))
 
 private def conflictGuard : qfNumericLanguage.Formula (Fin 2 × Fin 4) :=
   QFNumeric.varEq (0, 2) (1, 2) ⊓
@@ -83,10 +82,6 @@ private def conflictGuard : qfNumericLanguage.Formula (Fin 2 × Fin 4) :=
 
 private def sizeClauseGuard : qfNumericLanguage.Formula (Fin 1 × Fin 4) :=
   QFNumeric.isZero (0, 0) ⊓ (QFNumeric.isZero (0, 2) ⊓ QFNumeric.isZero (0, 3))
-
-private def sizeAnchorGuard : qfNumericLanguage.Formula (Fin 1 × Fin 4) :=
-  QFNumeric.isMax (0, 0) ⊓
-    (QFNumeric.isZero (0, 1) ⊓ (QFNumeric.isZero (0, 2) ⊓ QFNumeric.isZero (0, 3)))
 
 private def anchorToClauseFormula :
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin 4) :=
@@ -108,10 +103,10 @@ def satToIndependentSetFormula :
           (.guardAnd conflictGuard (.const true)))
         (.const false))
       (.branch (QFNumeric.isZero (1, 0))
-        (.branch isAnchor0 anchorToClauseFormula (.const true))
+        (.branch (isAnchorAt (0 : Fin 2)) anchorToClauseFormula (.const true))
         (.const true))
   | _, .size =>
-    .branch sizeClauseGuard (.const true) (.guardAnd sizeAnchorGuard (.const true))
+    .branch sizeClauseGuard (.const true) (.guardAnd (isAnchorAt (0 : Fin 1)) (.const true))
 
 /-- Dimension-4 full-tuple interpretation reducing `Ordered.SAT` to `Ordered.IndependentSet`
 without `BIT`. -/
@@ -121,8 +116,8 @@ noncomputable def satToIndependentSetInterpretation :
 
 theorem isQFProjection_satToIndependentSetInterpretation :
     satToIndependentSetInterpretation.IsQFProjection := by
-  fo_qf [satToIndependentSetInterpretation, satToIndependentSetFormula, isAnchor0, conflictGuard,
-    sizeClauseGuard, sizeAnchorGuard, anchorToClauseFormula]
+  fo_qf [satToIndependentSetInterpretation, satToIndependentSetFormula, isAnchorAt, conflictGuard,
+    sizeClauseGuard, anchorToClauseFormula]
 
 /-! ### Tuple-level structure and clique-partition proof -/
 
@@ -149,9 +144,10 @@ private theorem eq_anchorTuple_iff {n : ℕ} [Fact (2 ≤ n)] (u : Fin 4 → Fin
     (u 0 = QFNumeric.maxFin n ∧ (u 1 = 0 ∧ (u 2 = 0 ∧ u 3 = 0))) ↔ u = anchorTuple n :=
   ⟨fun ⟨h0, h1, h2, h3⟩ => tuple4_ext h0 h1 h2 h3, fun h => h ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
 
-private theorem realize_isAnchor0 {n : ℕ} [Fact (2 ≤ n)] (u v : Fin 4 → Fin n) :
-    isAnchor0.Realize (fun p : Fin 2 × Fin 4 => (![u, v] p.1) p.2) ↔ u = anchorTuple n := by
-  fo_simp [isAnchor0, eq_anchorTuple_iff]
+private theorem realize_isAnchorAt {n r : ℕ} [Fact (2 ≤ n)] (i : Fin r)
+    (u : Fin r → Fin 4 → Fin n) :
+    (isAnchorAt i).Realize (fun p : Fin r × Fin 4 => u p.1 p.2) ↔ u i = anchorTuple n := by
+  fo_simp [isAnchorAt, eq_anchorTuple_iff]
 
 private theorem realize_anchorToClause {n : ℕ} [Fact (2 ≤ n)] [FO.cnf.Structure (Fin n)]
     (u v : Fin 4 → Fin n) :
@@ -165,7 +161,7 @@ private theorem relMap_size_iff (M : Structure FO.cnf) (u : Fin 4 → Fin M.size
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.size ![u] ↔
       (u 0 = 0 ∧ u 2 = 0 ∧ u 3 = 0) ∨ u = anchorTuple M.size := by
   fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, sizeClauseGuard,
-    sizeAnchorGuard, eq_anchorTuple_iff]
+    isAnchorAt, eq_anchorTuple_iff]
   exact ⟨fun h => h.imp_right And.right,
     fun h => h.elim .inl fun h => .inr ⟨fun hc => QFNumeric.zero_ne_maxFin (h ▸ hc.1).symm, h⟩⟩
 
@@ -207,7 +203,7 @@ private theorem adj_junk_to_clause (M : Structure FO.cnf) {u v : Fin 4 → Fin M
     (hu0 : u 0 ≠ 0) (huan : u ≠ anchorTuple M.size) (hv0 : v 0 = 0) :
     (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v] := by
   fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, hu0, hv0,
-    realize_isAnchor0, huan]
+    realize_isAnchorAt (0 : Fin 2) ![u, v], huan]
 
 private theorem adj_anchor_to_clause_iff (M : Structure FO.cnf) {v : Fin 4 → Fin M.size}
     (hv0 : v 0 = 0) :
@@ -218,7 +214,7 @@ private theorem adj_anchor_to_clause_iff (M : Structure FO.cnf) {v : Fin 4 → F
           v 3 ≠ QFNumeric.maxFin M.size)) := by
   have han0 : (anchorTuple M.size) 0 ≠ 0 := QFNumeric.zero_ne_maxFin.symm
   fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, han0, hv0,
-    realize_isAnchor0, realize_anchorToClause]
+    realize_isAnchorAt (0 : Fin 2) ![anchorTuple M.size, v], realize_anchorToClause]
 
 private theorem not_adj_clause_to_top (M : Structure FO.cnf) {u v : Fin 4 → Fin M.size}
     (hu0 : u 0 = 0) (hv0 : v 0 ≠ 0) :
@@ -231,127 +227,145 @@ private theorem adj_clause_to_clause_iff (M : Structure FO.cnf) {u v : Fin 4 →
       u 1 = v 1 ∨ (u 1 ≠ v 1 ∧ u 2 = v 2 ∧ u 3 = 0 ∧ v 3 = QFNumeric.maxFin M.size) := by
   fo_simp [satToIndependentSetInterpretation, satToIndependentSetFormula, conflictGuard, hu0, hv0]
 
-end SatToIndependentSet
+private def pickTuple {n : ℕ} [Fact (2 ≤ n)] (b : Fin n → Bool) (x : Fin n → Fin n) :
+    Option (Fin n) → (Fin 4 → Fin n)
+  | some c => ![0, c, x c, if b c then 0 else QFNumeric.maxFin n]
+  | none => anchorTuple n
 
-private theorem mem_SAT_iff_mem_IndependentSet
-    {hI : satToIndependentSetInterpretation.toDomainInterpretation.Admissible}
-    (M : Structure FO.cnf) :
-    M ∈ SAT ↔
-      satToIndependentSetInterpretation.toDomainInterpretation.map hI M ∈ IndependentSet := by
-  have hiso := satToIndependentSetInterpretation.mem_of_isoClosed
-    FO.sizedGraph.isoClosed_IndependentSet (by decide) (hI := hI) M
-  change _ ↔ satToIndependentSetInterpretation.toDomainInterpretation.map hI M ∈
-    {N : Structure FO.sizedGraph | Bundled.of (c := FO.sizedGraph.Structure) N ∈
-      FO.sizedGraph.IndependentSet}
-  rw [← hiso, mem_SAT]
-  change FO.cnf.Satisfiable M ↔ ∃ s : Set (Fin 4 → Fin M.size),
+private theorem blockOf_pickTuple {n : ℕ} [Fact (2 ≤ n)] (b : Fin n → Bool) (x : Fin n → Fin n)
+    (o : Option (Fin n)) : blockOf (pickTuple b x o) = o := by
+  cases o with
+  | some c => simp [pickTuple, blockOf]
+  | none => simp [pickTuple, blockOf, anchorTuple, QFNumeric.zero_ne_maxFin.symm]
+
+private theorem pickTuple_spec {M : Structure FO.cnf} {A : Fin M.size → Prop}
+    {b : Fin M.size → Bool} {x : Fin M.size → Fin M.size}
+    (hlit : ∀ c, RelMap (M := M) (FO.cnf.lit (b c)) ![c, x c])
+    (htrue : ∀ c, A (x c) ↔ b c = true) (c : Fin M.size) :
+    ((pickTuple b x (some c)) 3 = 0 ∧
+        RelMap (M := M) FO.cnf.pos ![c, (pickTuple b x (some c)) 2] ∧
+        A ((pickTuple b x (some c)) 2)) ∨
+      ((pickTuple b x (some c)) 3 = QFNumeric.maxFin M.size ∧
+        RelMap (M := M) FO.cnf.neg ![c, (pickTuple b x (some c)) 2] ∧
+        ¬ A ((pickTuple b x (some c)) 2)) := by
+  have hl := hlit c
+  cases hbc : b c
+  · rw [hbc, FO.cnf.lit_false] at hl
+    exact .inr ⟨by simp [pickTuple, hbc], hl,
+      fun hAx => Bool.false_ne_true (hbc ▸ (htrue c).mp hAx)⟩
+  · rw [hbc, FO.cnf.lit_true] at hl
+    exact .inl ⟨by simp [pickTuple, hbc], hl, (htrue c).mpr hbc⟩
+
+private theorem mem_independentSet_tupleStructure_iff (M : Structure FO.cnf) :
+    (letI := satToIndependentSetInterpretation.tupleStructure M;
+      Bundled.of (c := FO.sizedGraph.Structure) (Fin 4 → Fin M.size) ∈
+        FO.sizedGraph.IndependentSet) ↔
+      ∃ s : Set (Fin 4 → Fin M.size), s.ncard = Nat.card (Option (Fin M.size)) ∧
+        s.Pairwise fun u v =>
+          ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap
+            FO.sizedGraph.adj ![u, v] := by
+  change (∃ s : Set (Fin 4 → Fin M.size),
     s.ncard = {u | (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.size
       ![u]}.ncard ∧
     s.Pairwise fun u v =>
-      ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v]
+      ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap
+        FO.sizedGraph.adj ![u, v]) ↔ _
   rw [ncard_size_satToIndependentSet M]
-  constructor
-  · rintro ⟨A, hA⟩
-    choose b x hlit htrue using
-      fun c => Prod.exists.mp ((FO.cnf.clauseSatisfied_iff A c).mp (hA c))
-    let pick (c : Fin M.size) : Fin 4 → Fin M.size :=
-      ![0, c, x c, if b c then 0 else QFNumeric.maxFin M.size]
-    have hpick0 (c : Fin M.size) : (pick c) 0 = 0 := rfl
-    have hpick1 (c : Fin M.size) : (pick c) 1 = c := rfl
-    have hpick_spec (c : Fin M.size) :
-        ((pick c) 3 = 0 ∧ RelMap (M := M) FO.cnf.pos ![c, (pick c) 2] ∧ A ((pick c) 2)) ∨
-        ((pick c) 3 = QFNumeric.maxFin M.size ∧
-          RelMap (M := M) FO.cnf.neg ![c, (pick c) 2] ∧ ¬ A ((pick c) 2)) := by
-      have hl : RelMap (M := M) (FO.cnf.lit (b c)) ![c, x c] := hlit c
-      cases hbc : b c
-      · rw [hbc, FO.cnf.lit_false] at hl
-        exact .inr ⟨by simp [pick, hbc], hl,
-          fun hAx => Bool.false_ne_true (hbc ▸ (htrue c).mp hAx)⟩
-      · rw [hbc, FO.cnf.lit_true] at hl
-        exact .inl ⟨by simp [pick, hbc], hl, (htrue c).mpr hbc⟩
-    let f : Option (Fin M.size) → (Fin 4 → Fin M.size)
-      | some c => pick c
-      | none => anchorTuple M.size
-    have han0 : (anchorTuple M.size) 0 ≠ 0 := QFNumeric.zero_ne_maxFin.symm
-    have hf_block (o : Option (Fin M.size)) : blockOf (f o) = o := by
-      cases o with
-      | some c => simp [f, blockOf, hpick0 c, hpick1 c]
-      | none => simp [f, blockOf, han0]
-    have hf_inj : Function.Injective f := Function.LeftInverse.injective hf_block
-    refine ⟨Set.range f, ?_, ?_⟩
-    · rw [← Set.image_univ, Set.ncard_image_of_injective _ hf_inj, Set.ncard_univ]
-    · rintro _ ⟨o₁, rfl⟩ _ ⟨o₂, rfl⟩ hne hadj
-      have ho_ne : o₁ ≠ o₂ := fun h => hne (congrArg f h)
-      cases o₁ with
-      | some c₁ =>
-        cases o₂ with
-        | some c₂ =>
-          have hc_ne : c₁ ≠ c₂ := fun h => ho_ne (congrArg some h)
-          dsimp only [f] at hadj
-          rw [adj_clause_to_clause_iff M (hpick0 c₁) (hpick0 c₂), hpick1 c₁, hpick1 c₂] at hadj
-          obtain ⟨_, hx_eq, hs1, hs2⟩ := hadj.resolve_left hc_ne
-          rcases hpick_spec c₁ with ⟨_, _, hA1⟩ | ⟨hbad, _, _⟩
-          · rcases hpick_spec c₂ with ⟨hbad, _, _⟩ | ⟨_, _, hnA2⟩
-            · exact QFNumeric.zero_ne_maxFin (hbad.symm.trans hs2)
-            · exact hnA2 (hx_eq ▸ hA1)
-          · exact QFNumeric.zero_ne_maxFin (hs1.symm.trans hbad)
-        | none => exact not_adj_clause_to_top M (hpick0 c₁) han0 hadj
-      | none =>
-        cases o₂ with
-        | none => exact ho_ne rfl
-        | some c₂ =>
-          dsimp only [f] at hadj
-          rw [adj_anchor_to_clause_iff M (hpick0 c₂), hpick1 c₂] at hadj
-          rcases hpick_spec c₂ with ⟨hs, hpos, _⟩ | ⟨hs, hneg, _⟩
-          · exact hadj.elim (fun h => h.2 hpos) (fun h => h.1 hs)
-          · rcases hadj with ⟨hz, _⟩ | ⟨_, ⟨_, hnneg⟩ | hnemax⟩
-            · exact QFNumeric.zero_ne_maxFin (hz.symm.trans hs)
-            · exact hnneg hneg
-            · exact hnemax hs
-  · rintro ⟨s, hs_card, hind⟩
-    have hinj : Function.Injective (fun a : s => blockOf a.val) := by
-      rintro ⟨u, hu⟩ ⟨v, hv⟩ hblk
-      by_contra hne
-      have huv : u ≠ v := fun h => hne (Subtype.ext h)
-      dsimp only [blockOf] at hblk
-      by_cases hu0 : u 0 = 0 <;> by_cases hv0 : v 0 = 0
-      · simp only [hu0, hv0, ↓reduceIte, Option.some.injEq] at hblk
-        exact hind hu hv huv (adj_same_clause M hu0 hv0 hblk)
-      · simp [hu0, hv0] at hblk
-      · simp [hu0, hv0] at hblk
-      · exact hind hu hv huv (adj_top_block M hu0 hv0)
-    obtain ⟨-, hsurj⟩ := hinj.bijective_of_nat_card_le (by rw [Nat.card_coe_set_eq, hs_card])
-    obtain ⟨⟨uTop, huTop⟩, hTopBlk⟩ := hsurj none
-    have huTop0 : uTop 0 ≠ 0 := fun hz => by simp [blockOf, hz] at hTopBlk
-    obtain ⟨⟨uZero, huZero⟩, hZeroBlk⟩ := hsurj (some 0)
-    have huZero0 : uZero 0 = 0 := of_not_not fun hnz => by simp [blockOf, hnz] at hZeroBlk
-    have huTop_eq : uTop = anchorTuple M.size := of_not_not fun huan =>
-      hind huTop huZero (fun h => huTop0 (h ▸ huZero0)) (adj_junk_to_clause M huTop0 huan huZero0)
-    have han_mem : anchorTuple M.size ∈ s := huTop_eq ▸ huTop
-    refine ⟨fun x => ∃ u ∈ s, u 0 = 0 ∧ u 2 = x ∧ u 3 = 0, fun c => ?_⟩
-    obtain ⟨⟨v, hv⟩, hvBlk⟩ := hsurj (some c)
-    have hv0 : v 0 = 0 := of_not_not fun hnz => by simp [blockOf, hnz] at hvBlk
-    have hv1 : v 1 = c := by simpa [blockOf, hv0] using hvBlk
-    have han_ne_v : anchorTuple M.size ≠ v :=
-      fun h => QFNumeric.zero_ne_maxFin (hv0 ▸ congrFun h 0).symm
-    have hnadj_an :
-        ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj
-          ![anchorTuple M.size, v] :=
-      hind han_mem hv han_ne_v
-    rw [adj_anchor_to_clause_iff M hv0, hv1] at hnadj_an
-    by_cases hv3_zero : v 3 = 0
-    · have hpos : RelMap (M := M) FO.cnf.pos ![c, v 2] :=
-        of_not_not fun hnpos => hnadj_an (.inl ⟨hv3_zero, hnpos⟩)
-      exact ⟨v 2, .inl ⟨hpos, ⟨v, hv, hv0, rfl, hv3_zero⟩⟩⟩
-    · by_cases hv3_max : v 3 = QFNumeric.maxFin M.size
-      · have hneg : RelMap (M := M) FO.cnf.neg ![c, v 2] :=
-          of_not_not fun hnneg => hnadj_an (.inr ⟨hv3_zero, .inl ⟨hv3_max, hnneg⟩⟩)
-        refine ⟨v 2, .inr ⟨hneg, fun ⟨u, hu, hu0, hu2, hu3⟩ => ?_⟩⟩
-        have huv : u ≠ v :=
-          fun h => QFNumeric.zero_ne_maxFin (hu3.symm.trans ((congrFun h 3).trans hv3_max))
-        exact hind hu hv huv ((adj_clause_to_clause_iff M hu0 hv0).mpr
-          ((em (u 1 = v 1)).imp_right fun hc => ⟨hc, hu2, hu3, hv3_max⟩))
-      · exact False.elim (hnadj_an (.inr ⟨hv3_zero, .inr hv3_max⟩))
+
+private theorem independentSet_tupleStructure_of_satisfiable (M : Structure FO.cnf)
+    (hM : FO.cnf.Satisfiable M) :
+    letI := satToIndependentSetInterpretation.tupleStructure M
+    Bundled.of (c := FO.sizedGraph.Structure) (Fin 4 → Fin M.size) ∈
+      FO.sizedGraph.IndependentSet := by
+  obtain ⟨A, hA⟩ := hM
+  choose b x hlit htrue using
+    fun c => Prod.exists.mp ((FO.cnf.clauseSatisfied_iff A c).mp (hA c))
+  have hf_inj : Function.Injective (pickTuple b x) :=
+    Function.LeftInverse.injective (blockOf_pickTuple b x)
+  rw [mem_independentSet_tupleStructure_iff]
+  refine ⟨Set.range (pickTuple b x),
+    by rw [← Set.image_univ, Set.ncard_image_of_injective _ hf_inj, Set.ncard_univ], ?_⟩
+  rintro _ ⟨o₁, rfl⟩ _ ⟨o₂, rfl⟩ hne hadj
+  have ho_ne : o₁ ≠ o₂ := fun h => hne (congrArg (pickTuple b x) h)
+  cases o₁ with
+  | some c₁ =>
+    cases o₂ with
+    | some c₂ =>
+      have hc_ne : c₁ ≠ c₂ := fun h => ho_ne (congrArg some h)
+      rw [adj_clause_to_clause_iff M rfl rfl] at hadj
+      obtain ⟨_, hx_eq, hs1, hs2⟩ := hadj.resolve_left hc_ne
+      rcases pickTuple_spec (b := b) (x := x) hlit htrue c₁ with ⟨_, _, hA1⟩ | ⟨hbad, _, _⟩
+      · rcases pickTuple_spec (b := b) (x := x) hlit htrue c₂ with ⟨hbad, _, _⟩ | ⟨_, _, hnA2⟩
+        · exact QFNumeric.zero_ne_maxFin (hbad.symm.trans hs2)
+        · exact hnA2 (hx_eq ▸ hA1)
+      · exact QFNumeric.zero_ne_maxFin (hs1.symm.trans hbad)
+    | none => exact not_adj_clause_to_top M rfl QFNumeric.zero_ne_maxFin.symm hadj
+  | none =>
+    cases o₂ with
+    | none => exact ho_ne rfl
+    | some c₂ =>
+      rw [show pickTuple b x none = anchorTuple M.size from rfl,
+        adj_anchor_to_clause_iff M (v := pickTuple b x (some c₂)) rfl] at hadj
+      rcases pickTuple_spec (b := b) (x := x) hlit htrue c₂ with ⟨hs, hpos, _⟩ | ⟨hs, hneg, _⟩
+      · exact hadj.elim (fun h => h.2 hpos) (fun h => h.1 hs)
+      · rcases hadj with ⟨hz, _⟩ | ⟨_, ⟨_, hnneg⟩ | hnemax⟩
+        · exact QFNumeric.zero_ne_maxFin (hz.symm.trans hs)
+        · exact hnneg hneg
+        · exact hnemax hs
+
+private theorem blockOf_injective_on_indep (M : Structure FO.cnf)
+    {s : Set (Fin 4 → Fin M.size)}
+    (hind : s.Pairwise fun u v =>
+      ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj ![u, v]) :
+    Function.Injective (fun a : s => blockOf a.val) := by
+  rintro ⟨u, hu⟩ ⟨v, hv⟩ hblk
+  by_contra hne
+  have huv : u ≠ v := fun h => hne (Subtype.ext h)
+  dsimp only [blockOf] at hblk
+  by_cases hu0 : u 0 = 0 <;> by_cases hv0 : v 0 = 0
+  · simp only [hu0, hv0, ↓reduceIte, Option.some.injEq] at hblk
+    exact hind hu hv huv (adj_same_clause M hu0 hv0 hblk)
+  · simp [hu0, hv0] at hblk
+  · simp [hu0, hv0] at hblk
+  · exact hind hu hv huv (adj_top_block M hu0 hv0)
+
+private theorem satisfiable_of_independentSet_tupleStructure (M : Structure FO.cnf)
+    (h : letI := satToIndependentSetInterpretation.tupleStructure M;
+      Bundled.of (c := FO.sizedGraph.Structure) (Fin 4 → Fin M.size) ∈
+        FO.sizedGraph.IndependentSet) :
+    FO.cnf.Satisfiable M := by
+  rw [mem_independentSet_tupleStructure_iff] at h
+  obtain ⟨s, hs_card, hind⟩ := h
+  obtain ⟨-, hsurj⟩ := (blockOf_injective_on_indep M hind).bijective_of_nat_card_le
+    (by rw [Nat.card_coe_set_eq, hs_card])
+  obtain ⟨⟨uTop, huTop⟩, hTopBlk⟩ := hsurj none
+  have huTop0 : uTop 0 ≠ 0 := fun hz => by simp [blockOf, hz] at hTopBlk
+  obtain ⟨⟨uZero, huZero⟩, hZeroBlk⟩ := hsurj (some 0)
+  have huZero0 : uZero 0 = 0 := of_not_not fun hnz => by simp [blockOf, hnz] at hZeroBlk
+  have han_mem : anchorTuple M.size ∈ s :=
+    (of_not_not fun huan => hind huTop huZero (fun h => huTop0 (h ▸ huZero0))
+      (adj_junk_to_clause M huTop0 huan huZero0) : uTop = anchorTuple M.size) ▸ huTop
+  refine ⟨fun x => ∃ u ∈ s, u 0 = 0 ∧ u 2 = x ∧ u 3 = 0, fun c => ?_⟩
+  obtain ⟨⟨v, hv⟩, hvBlk⟩ := hsurj (some c)
+  have hv0 : v 0 = 0 := of_not_not fun hnz => by simp [blockOf, hnz] at hvBlk
+  have hv1 : v 1 = c := by simpa [blockOf, hv0] using hvBlk
+  have hnadj_an : ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap
+      FO.sizedGraph.adj ![anchorTuple M.size, v] :=
+    hind han_mem hv (fun h => QFNumeric.zero_ne_maxFin (hv0 ▸ congrFun h 0).symm)
+  rw [adj_anchor_to_clause_iff M hv0, hv1] at hnadj_an
+  by_cases hv3_zero : v 3 = 0
+  · exact ⟨v 2, .inl ⟨of_not_not fun hnpos => hnadj_an (.inl ⟨hv3_zero, hnpos⟩),
+      ⟨v, hv, hv0, rfl, hv3_zero⟩⟩⟩
+  · by_cases hv3_max : v 3 = QFNumeric.maxFin M.size
+    · refine ⟨v 2, .inr ⟨of_not_not fun hnneg => hnadj_an (.inr ⟨hv3_zero, .inl ⟨hv3_max, hnneg⟩⟩),
+        fun ⟨u, hu, hu0, hu2, hu3⟩ => ?_⟩⟩
+      have huv : u ≠ v :=
+        fun h => QFNumeric.zero_ne_maxFin (hu3.symm.trans ((congrFun h 3).trans hv3_max))
+      exact hind hu hv huv ((adj_clause_to_clause_iff M hu0 hv0).mpr
+        ((em (u 1 = v 1)).imp_right fun hc => ⟨hc, hu2, hu3, hv3_max⟩))
+    · exact False.elim (hnadj_an (.inr ⟨hv3_zero, .inr hv3_max⟩))
+
+end SatToIndependentSet
 
 /-- **Exact `IndependentSet` preservation of `satToIndependentSetInterpretation`**: on every ordered
 `FO.cnf` structure `M`, the dimension-4 image belongs to `Ordered.IndependentSet` if and only if
@@ -360,14 +374,17 @@ theorem mem_IndependentSet_satToIndependentSetInterpretation
     {hI : satToIndependentSetInterpretation.toDomainInterpretation.Admissible}
     (M : Structure FO.cnf) :
     satToIndependentSetInterpretation.toDomainInterpretation.map hI M ∈ IndependentSet ↔
-      M ∈ SAT :=
-  (mem_SAT_iff_mem_IndependentSet M).symm
+      M ∈ SAT := by
+  rw [satToIndependentSetInterpretation.mem_query_iff_tupleStructure
+    FO.sizedGraph.isoClosed_IndependentSet (fun _ => Iff.rfl) (by decide) M, mem_SAT]
+  exact ⟨satisfiable_of_independentSet_tupleStructure M,
+    independentSet_tupleStructure_of_satisfiable M⟩
 
 /-- **`Ordered.SAT` quantifier-free projection reduces to `Ordered.IndependentSet`**
 (without `BIT`). -/
 theorem sat_qfProjectionReduces_IndependentSet : QFProjectionReduces SAT IndependentSet :=
   QFProjectionReduces.of_qfProjection isQFProjection_satToIndependentSetInterpretation (by decide)
-    mem_SAT_iff_mem_IndependentSet
+    fun M => (mem_IndependentSet_satToIndependentSetInterpretation M).symm
 
 /-- **`Ordered.SAT` quantifier-free projection reduces to `Ordered.Clique`** (without `BIT`). -/
 theorem sat_qfProjectionReduces_Clique : QFProjectionReduces SAT Clique :=

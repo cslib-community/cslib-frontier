@@ -41,7 +41,6 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeNTM.ChoiceTable
 open MultiTapeNTM.ConfigurationGraph
 
 variable {k : ℕ} {Q : Type}
@@ -71,7 +70,7 @@ whole windows. Every runtime work cell and every head position is explicitly enc
   /-- Explicit local windows using ternary symbol codes. -/
   cells : Fin k → List ℕ
   /-- Finite summary of emitted output. -/
-  track : OutputTrack
+  track : OutputSummary
 
 /-- Signed movement on the natural coordinates of a finite window. Valid replay heads do not
 attempt a left move at zero before their remaining-step counter reaches zero. -/
@@ -94,7 +93,7 @@ not allocate a long gap. -/
     cells := fun h => match (a.workTapes h).1 with
       | none => s.cells h
       | some b => (s.cells h).set (s.heads h) (symbolCode b)
-    track := s.track.emit a.output }
+    track := s.track.append a.output }
 
 /-- One replay tick. Even after the simulated machine halts, the duration counter decreases. -/
 @[expose] noncomputable def tick (M : MultiTapeTM k Bool Q) (s : Config k Q)
@@ -140,7 +139,7 @@ structure Represents (s : Config k Q) (c : Cfg k Bool Q w) (base : Fin k → ℤ
   inputLength : s.inputLength = w.length
   inputPos : s.inputPos = c.inputPos.val
   control : s.control = c.state
-  track : s.track = OutputTrack.ofWord c.output
+  track : s.track = OutputSummary.ofList c.output
   heads : ∀ h, c.workTapePos h = base h + (s.heads h : ℤ)
   cells : ∀ h i, i < (s.cells h).length →
     cellOfCode ((s.cells h).getD i 0) = c.workTapes h (base h + i)
@@ -175,7 +174,7 @@ theorem Represents.applyAction {s : Config k Q} {c : Cfg k Bool Q w} {base : Fin
   refine ⟨hs.inputLength, ?_, rfl, ?_, fun h => ?_, fun h i hi => ?_⟩
   · simpa only [QueryReplay.applyAction, Action.apply_inputPos, hs.inputLength, hs.inputPos] using
       inputMove_native c a.inputTape
-  · simp only [QueryReplay.applyAction, Action.apply_output, hs.track, OutputTrack.ofWord_append]
+  · simp only [QueryReplay.applyAction, Action.apply_output, hs.track, OutputSummary.ofList_append]
   · simp only [QueryReplay.applyAction, Action.apply_workTapePos, hs.heads h,
       move_cast _ _ (hpos h)]
     ring
@@ -301,21 +300,21 @@ and its semantic correspondence are provided by `QueryReplayLoad` and `QueryRepl
     width := width
     remaining := width
     inputPos :=
-      let p : ℤ := width * J none + (v.1.2.1 none).val + 1
+      let p : ℤ := width * J none + (v.control.offsets none).val + 1
       if 0 ≤ p ∧ p < inputLength + 2 then p.toNat else 0
-    control := v.1.1
-    heads := fun h => width + (v.1.2.1 (some h)).val
+    control := v.control.state
+    heads := fun h => width + (v.control.offsets (some h)).val
     cells := fun h => List.ofFn fun r : Fin (3 * width) =>
-      symbolCode (windowCell width J v.2 h (width * (J (some h) - 1) + r))
-    track := v.1.2.2 }
+      symbolCode (windowCell width J v.window h (width * (J (some h) - 1) + r))
+    track := v.control.track }
 
 /-- Decoded local data represents precisely the existing embedded native configuration. -/
 theorem loadView_represents (width : ℕ) (J : Option (Fin k) → ℤ)
     (v : View k Q width) :
-    Represents (loadView w.length width J v) (embedCfg (input := w) width J v.1 v.2)
+    Represents (loadView w.length width J v) (embedCfg (input := w) width J v.control v.window)
       (fun h => width * (J (some h) - 1)) := by
   refine ⟨rfl, ?_, rfl,
-    by simp only [loadView, embedCfg, OutputTrack.ofWord_toWord], fun h => ?_, fun h i hi => ?_⟩
+    by simp only [loadView, embedCfg, OutputSummary.ofList_toList], fun h => ?_, fun h i hi => ?_⟩
   · simp only [loadView, embedCfg, inputPosOfCoord]
     split_ifs <;> rfl
   · simp only [loadView, embedCfg]
@@ -328,12 +327,13 @@ storing that word in its state. -/
 theorem runFrom_loadView_represents (M : MultiTapeTM k Bool Q) (width : ℕ) [NeZero width]
     (J : Option (Fin k) → ℤ) (v : View k Q width) {t : ℕ} (ht : t ≤ width) :
     Represents ((machine M).runFrom w (loadView w.length width J v) t)
-      (M.runFrom (embedCfg (input := w) width J v.1 v.2) t)
+      (M.runFrom (embedCfg (input := w) width J v.control v.window) t)
       (fun h => width * (J (some h) - 1)) := by
   refine runFrom_represents M (loadView_represents width J v) rfl
     (fun _ => by simp only [loadView, List.length_ofFn]) (fun h => ?_) ht
-  have := ZMod.val_lt (v.1.2.1 (some h))
-  simp only [loadView]; omega
+  have := ZMod.val_lt (v.control.offsets (some h))
+  simp only [loadView]
+  omega
 
 /-- A requested replay is halted at exactly its width, even if the native machine halts sooner. -/
 theorem halted_runFrom_loadView (M : MultiTapeTM k Bool Q) (width : ℕ)
@@ -352,18 +352,18 @@ theorem live_runFrom_loadView (M : MultiTapeTM k Bool Q) (width : ℕ)
 /-- Decode the final local data back to a leaving view. Absolute work origins are multiples of
 `width`, so they do not affect the head residues. -/
 @[expose] def result (width : ℕ) (s : Config k Q) : View k Q width :=
-  ((s.control, fun head => match head with
+  ⟨⟨s.control, fun head => match head with
     | none => (((s.inputPos : ℤ) - 1 : ℤ) : ZMod width)
-    | some h => (s.heads h : ZMod width), s.track),
-    fun h d r => cellOfCode ((s.cells h).getD (d * width + r.val) 0))
+    | some h => (s.heads h : ZMod width), s.track⟩,
+    fun h d r => cellOfCode ((s.cells h).getD (d * width + r.val) 0)⟩
 
 /-- A represented replay returns the native control and the contents of the original windows. -/
 theorem Represents.result_eq {s : Config k Q} {c : Cfg k Bool Q w}
     (width : ℕ) [NeZero width] (J : Option (Fin k) → ℤ)
     (hs : Represents s c (fun h => width * (J (some h) - 1)))
     (hlen : ∀ h, (s.cells h).length = 3 * width) :
-    result width s = (c.blockControl width, c.windowContents width J) := by
-  refine Prod.ext (Prod.ext hs.control (Prod.ext (funext fun head => ?_) hs.track))
+    result width s = ⟨c.blockControl width, c.windowContents width J⟩ := by
+  refine View.ext (BlockControl.ext hs.control (funext fun head => ?_) hs.track)
     (funext₃ fun h d r => ?_)
   · cases head with
     | none => simp only [result, Cfg.blockControl, Cfg.headPos_none, hs.inputPos]
@@ -379,8 +379,9 @@ theorem Represents.result_eq {s : Config k Q} {c : Cfg k Bool Q w}
 theorem result_runFrom_loadView (M : MultiTapeTM k Bool Q) (width : ℕ) [NeZero width]
     (J : Option (Fin k) → ℤ) (v : View k Q width) :
     result width ((machine M).runFrom w (loadView w.length width J v) width) =
-      ((M.runFrom (embedCfg (input := w) width J v.1 v.2) width).blockControl width,
-        (M.runFrom (embedCfg (input := w) width J v.1 v.2) width).windowContents width J) :=
+      ⟨(M.runFrom (embedCfg (input := w) width J v.control v.window) width).blockControl width,
+        (M.runFrom (embedCfg (input := w) width J v.control v.window) width).windowContents
+          width J⟩ :=
   Represents.result_eq width J (runFrom_loadView_represents M width J v le_rfl) fun _ => by
     simp [length_cells_runFrom, loadView]
 

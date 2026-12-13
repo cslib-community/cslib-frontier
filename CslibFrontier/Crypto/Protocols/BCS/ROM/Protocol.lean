@@ -11,21 +11,20 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.Crypto.Computational.MerkleTree.Prog
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
-# Two-channel BCS random-oracle protocol, completeness, and RBR knowledge soundness
+# Two-channel BCS random-oracle protocol, completeness, and deterministic RBR extraction
 
 Defines the two-channel random-oracle interface `BCSROMSpec Stmt Chal := MerkleHashSpec ⊕ₒ
 BCSFSSpec Stmt Chal`, the transcript-chained Fiat–Shamir bridge `chainedFS`, the oracle-program BCS
 prover and verifier (`bcsProveROM`, `bcsVerifyROM`), perfect completeness in the lazy two-channel
 random-oracle model (`bcsHonestROMGame_eq_pure_true`), per-channel query cost functions
-(`bcsMTCost`, `bcsFSCost`), and the round-by-round IOP knowledge-soundness predicate
-`IOPRoundByRoundKnowledgeSoundness` ([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024],
-Construction 25.1.1, Remark 25.1.3, Chapter 26, and Chapter 31, Definition 31.1.6 and Theorem
-31.3.1).
+(`bcsMTCost`, `bcsFSCost`), and the deterministic-extraction round-by-round IOP predicate
+`IOPDeterministicRoundByRoundKnowledgeSoundness` (a deterministic-extraction special case stronger
+than [ChiesaYogev2024], Chapter 31, Definition 31.1.6, which remains open in #6042 and #5293;
+compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Construction 25.1.1, Remark 25.1.3,
+and Chapter 26).
 
 ## Main definitions
 
@@ -38,8 +37,10 @@ Construction 25.1.1, Remark 25.1.3, Chapter 26, and Chapter 31, Definition 31.1.
   `Cslib.Crypto.Protocols.BCS.bcsOracleDist`, `Cslib.Crypto.Protocols.BCS.bcsHonestROMProg`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestROMGame`: oracle-program BCS prover, verifier, and honest
   lazy-ROM completeness game.
-* `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness`: round-by-round knowledge
-  soundness of a `PublicCoinIOP` with a straight-line IOP extractor.
+* `Cslib.Crypto.Protocols.BCS.IOPDeterministicRoundByRoundKnowledgeSoundness`: deterministic
+  straight-line round-by-round extraction predicate for a `PublicCoinIOP` (strictly stronger than
+  [ChiesaYogev2024], Definition 31.1.6's two-phase per-round experiment, which remains open in
+  #6042 and #5293).
 * `Cslib.Crypto.Protocols.BCS.bcsMTCost`, `Cslib.Crypto.Protocols.BCS.bcsFSCost`: per-call query
   costs on the Merkle and Fiat–Shamir channels.
 
@@ -52,17 +53,16 @@ Construction 25.1.1, Remark 25.1.3, Chapter 26, and Chapter 31, Definition 31.1.
   `Cslib.Crypto.Protocols.BCS.bcsVerifyROM_bcsProveROM_eq_true`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestROMGame_eq_pure_true`: deterministic `OracleComp.evalPure`
   simulation against `chainedFS` and perfect completeness in the lazy two-channel ROM.
-* `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`,
-  `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
-  reduction from round-by-round knowledge soundness to round-by-round soundness for the induced
+* `IOPDeterministicRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`,
+  `IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
+  reduction from deterministic round-by-round extraction to round-by-round soundness for the induced
   language and witness recovery along good challenge steps.
 
 ## References
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapter 25 (Construction 25.1.1 and Remark 25.1.3) and Chapter 31 (Definition 31.1.6 and
-  Theorem 31.3.1).
+  Chapter 25 (Construction 25.1.1 and Remark 25.1.3) and Chapter 26.
 -/
 
 public section
@@ -141,22 +141,32 @@ private theorem rootPrefix_eq_take_append {r : ℕ} (roots : Fin r → List Bool
   have hlt : m < (List.ofFn roots).length := by simpa using hm
   simpa only [List.getElem_ofFn] using List.take_succ_eq_append_getElem hlt
 
-/-- Structural round loop for `bcsChallengesProg`. -/
-private def bcsChallengesAuxProg {r : ℕ} {Stmt Chal : Type} (x : Stmt)
-    (roots : Fin r → List Bool) :
-    (m : ℕ) → m ≤ r → OracleComp (BCSFSSpec Stmt Chal) (Fin m → Chal)
-  | 0, _ => return Fin.elim0
-  | m + 1, hm => do
-    let prev ← bcsChallengesAuxProg x roots m (Nat.le_of_succ_le hm)
-    let c ← OracleComp.query (spec := BCSFSSpec Stmt Chal)
-      (x, rootPrefix roots ⟨m, hm⟩, List.ofFn prev)
-    return Fin.snoc prev c
-
 /-- Sequentially query the transcript-chained Fiat–Shamir oracle to derive all `r` round challenges
 `(c_0, ..., c_{r-1})` from `(x, roots)`. -/
 def bcsChallengesProg {r : ℕ} {Stmt Chal : Type} (x : Stmt)
     (roots : Fin r → List Bool) : OracleComp (BCSFSSpec Stmt Chal) (Fin r → Chal) :=
-  bcsChallengesAuxProg x roots r le_rfl
+  match r, roots with
+  | 0, _ => return Fin.elim0
+  | _ + 1, roots => do
+    let prev ← bcsChallengesProg x (Fin.init roots)
+    let c ← OracleComp.query (spec := BCSFSSpec Stmt Chal)
+      (x, List.ofFn roots, List.ofFn prev)
+    return Fin.snoc prev c
+
+/-- Zero-round defining equation for `bcsChallengesProg`. -/
+theorem bcsChallengesProg_zero {Stmt Chal : Type} (x : Stmt) (roots : Fin 0 → List Bool) :
+    bcsChallengesProg (Chal := Chal) x roots = return Fin.elim0 := by
+  rw [bcsChallengesProg]
+
+/-- Successor-round defining equation for `bcsChallengesProg`. -/
+theorem bcsChallengesProg_succ {r : ℕ} {Stmt Chal : Type} (x : Stmt)
+    (roots : Fin (r + 1) → List Bool) :
+    bcsChallengesProg (Chal := Chal) x roots = do
+      let prev ← bcsChallengesProg x (Fin.init roots)
+      let c ← OracleComp.query (spec := BCSFSSpec Stmt Chal)
+        (x, List.ofFn roots, List.ofFn prev)
+      return Fin.snoc prev c := by
+  rw [bcsChallengesProg]
 
 private theorem snoc_eq_restrict {r m : ℕ} {α : Type} {f : Fin m → α} {a : α} {g : Fin r → α}
     (hm : m + 1 ≤ r)
@@ -175,31 +185,41 @@ private theorem ofFn_snoc_chainedFS {r m : ℕ} {Stmt Chal : Type} (hm : m + 1 �
   rw [rootPrefix_eq_take_append roots hm, ← chainedFSChallenges_concat,
     ← rootPrefix_eq_take_append roots hm, rootPrefix_eq_take_ofFn]
 
-private theorem evalPure_bcsChallengesAuxProg {r : ℕ} {Stmt Chal : Type}
-    (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) (roots : Fin r → List Bool) :
-    ∀ (m : ℕ) (hm : m ≤ r),
-      List.ofFn (OracleComp.evalPure f (bcsChallengesAuxProg x roots m hm)) =
-        chainedFSChallenges f x ((List.ofFn roots).take m) ∧
-      ∀ i : Fin m,
-        OracleComp.evalPure f (bcsChallengesAuxProg x roots m hm) i =
-          bcsChallenge (chainedFS f) x roots ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm⟩
-  | 0, _ => ⟨by simp [bcsChallengesAuxProg], fun i => i.elim0⟩
-  | m + 1, hm => by
-    obtain ⟨hlist, hidx⟩ := evalPure_bcsChallengesAuxProg f x roots m (Nat.le_of_succ_le hm)
-    simp only [bcsChallengesAuxProg, OracleComp.evalPure_bind, OracleComp.evalPure_query,
+private theorem evalPure_bcsChallengesProg_aux {Stmt Chal : Type}
+    (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) :
+    ∀ {r : ℕ} (roots : Fin r → List Bool),
+      List.ofFn (OracleComp.evalPure f (bcsChallengesProg x roots)) =
+        chainedFSChallenges f x (List.ofFn roots) ∧
+      OracleComp.evalPure f (bcsChallengesProg x roots) =
+        bcsChallenge (chainedFS f) x roots
+  | 0, _ => ⟨by simp [bcsChallengesProg], funext fun i => i.elim0⟩
+  | r + 1, roots => by
+    obtain ⟨hlist, hfn⟩ := evalPure_bcsChallengesProg_aux f x (Fin.init roots)
+    have hroots : List.ofFn roots = List.ofFn (Fin.init roots) ++ [roots (Fin.last r)] :=
+      List.ofFn_succ_last
+    have htake : (List.ofFn roots).take (r + 1) = List.ofFn roots :=
+      List.take_of_length_le (by simp)
+    have hlast : f (x, List.ofFn roots,
+        List.ofFn (OracleComp.evalPure f (bcsChallengesProg x (Fin.init roots)))) =
+        bcsChallenge (chainedFS f) x roots (Fin.last r) := by
+      rw [hlist, bcsChallenge, chainedFS, rootPrefix_eq_take_ofFn, Fin.val_last, htake, hroots,
+        List.dropLast_concat]
+    simp only [bcsChallengesProg, OracleComp.evalPure_bind, OracleComp.evalPure_query,
       OracleComp.evalPure_pure]
-    have hc : f (x, rootPrefix roots ⟨m, hm⟩,
-        List.ofFn (OracleComp.evalPure f (bcsChallengesAuxProg x roots m (Nat.le_of_succ_le hm)))) =
-        bcsChallenge (chainedFS f) x roots ⟨m, hm⟩ := by
-      rw [hlist, bcsChallenge, chainedFS, rootPrefix_eq_take_append roots hm, List.dropLast_concat]
-    exact ⟨ofFn_snoc_chainedFS hm f x roots hlist hc, snoc_eq_restrict hm hidx hc⟩
+    refine ⟨?_, funext (Fin.lastCases (by simpa using hlast) fun j => by
+      simp only [Fin.snoc_castSucc, hfn, bcsChallenge, rootPrefix_eq_take_ofFn, Fin.val_castSucc,
+        hroots, List.take_append_of_le_length (by simp [Nat.succ_le_of_lt j.isLt] :
+          j.val + 1 ≤ (List.ofFn (Fin.init roots)).length)])⟩
+    rw [List.ofFn_succ_last, Fin.snoc_last, hlast, hroots, chainedFSChallenges_concat]
+    simp only [Fin.snoc_castSucc, hlist, bcsChallenge, rootPrefix_eq_take_ofFn, ← hroots,
+      Fin.val_last, htake]
 
 @[simp]
 theorem evalPure_bcsChallengesProg {r : ℕ} {Stmt Chal : Type}
     (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) (roots : Fin r → List Bool) :
     OracleComp.evalPure f (bcsChallengesProg x roots) =
       bcsChallenge (chainedFS f) x roots :=
-  funext (evalPure_bcsChallengesAuxProg f x roots r le_rfl).2
+  (evalPure_bcsChallengesProg_aux f x roots).2
 
 section ROMProtocol
 
@@ -415,17 +435,20 @@ section RBRKnowledge
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
-/-- **Round-by-round knowledge soundness** of a `PublicCoinIOP` for relation `rel` with
-straight-line IOP extractor `iopExtract`, doomed-prefix predicate `doomed`, and non-escaping round
-transitions `goodStep` (compare `IOPRoundByRoundSoundness` and [ChiesaYogev2024], Chapter 31,
-Definition 31.1.6 and Theorem 31.3.1, as well as state-restoration knowledge soundness in
-[BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 26, Theorem 26.1.1; note that
-`extract_of_doomed` here is deterministic on complete `doomed` transcripts):
+/-- Deterministic-extraction special case of round-by-round knowledge soundness for a
+`PublicCoinIOP` (strictly stronger than [ChiesaYogev2024], Chapter 31, Definition 31.1.6's
+two-phase per-round experiment, and not a formalization of Definition 31.1.6, which remains open
+in #6042 and #5293; compare `IOPRoundByRoundSoundness` and straight-line state-restoration
+knowledge soundness in [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 26,
+Theorem 26.1.1). Given relation
+`rel`, deterministic straight-line IOP extractor `iopExtract`, doomed-prefix predicate `doomed`,
+and non-escaping round transitions `goodStep`:
 1. Every statement `x` starts in `doomed x []` on the empty transcript prefix.
 2. Every non-escaping challenge `goodStep x pref π c` preserves `doomed`.
 3. On any complete transcript `List.ofFn (fun j => (oracles j, chals j))` that remains `doomed`, if
-   `iopVerify` accepts `oracles` at `chals`, then `iopExtract x oracles` satisfies `rel x`. -/
-structure IOPRoundByRoundKnowledgeSoundness (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+   `iopVerify` accepts `oracles` at `chals`, then `iopExtract x oracles` deterministically satisfies
+   `rel x`. -/
+structure IOPDeterministicRoundByRoundKnowledgeSoundness (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (rel : Stmt → Wit → Prop) (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
     (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop) :
@@ -434,20 +457,20 @@ structure IOPRoundByRoundKnowledgeSoundness (iop : PublicCoinIOP r d Stmt Wit Sy
   init_doomed : ∀ x, doomed x []
   /-- Every non-escaping challenge preserves `doomed`. -/
   step_doomed : ∀ x pref π c, doomed x pref → goodStep x pref π c → doomed x (pref ++ [(π, c)])
-  /-- On any doomed complete transcript accepted by `iopVerify`, `iopExtract` recovers a valid
-  witness for `x`. -/
+  /-- On any doomed complete transcript accepted by `iopVerify`, `iopExtract` deterministically
+  recovers a valid witness for `x`. -/
   extract_of_doomed : ∀ x (oracles : Fin r → OracleTable d Sym) (chals : Fin r → Chal),
     doomed x (List.ofFn fun j : Fin r => (oracles j, chals j)) →
       iopVerify iop x chals oracles = true → rel x (iopExtract x oracles)
 
-/-- `IOPRoundByRoundKnowledgeSoundness` for `rel` implies `IOPRoundByRoundSoundness` for the
-associated language `{x | ∃ w, rel x w}` with the same `goodStep` relation. -/
-theorem IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness
+/-- `IOPDeterministicRoundByRoundKnowledgeSoundness` for `rel` implies `IOPRoundByRoundSoundness`
+for the associated language `{x | ∃ w, rel x w}` with the same `goodStep` relation. -/
+theorem IOPDeterministicRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep) :
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep) :
     IOPRoundByRoundSoundness iop {x | ∃ w, rel x w}
       (fun x pref => x ∉ {x | ∃ w, rel x w} ∧ doomed x pref) goodStep where
   init_doomed x hx := ⟨hx, hks.init_doomed x⟩
@@ -456,14 +479,15 @@ theorem IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness
     Bool.eq_false_iff.mpr fun hver =>
       hd.1 ⟨iopExtract x oracles, hks.extract_of_doomed x oracles chals hd.2 hver⟩
 
-/-- If every round's challenge satisfies `goodStep` under `IOPRoundByRoundKnowledgeSoundness` and
-`iopVerify` accepts, then `iopExtract` recovers a valid witness for `x`. -/
-theorem IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps
+/-- If every round's challenge satisfies `goodStep` under
+`IOPDeterministicRoundByRoundKnowledgeSoundness` and `iopVerify` accepts, then `iopExtract`
+recovers a valid witness for `x`. -/
+theorem IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
     (x : Stmt) (oracles : Fin r → OracleTable d Sym) (chals : Fin r → Chal)
     (hsteps : ∀ j : Fin r,
       goodStep x ((List.ofFn fun i : Fin r => (oracles i, chals i)).take j.val)

@@ -75,13 +75,7 @@ sizes as `2 * j + 1`. On a concrete set, discharge the size hypothesis of
 side with `norm_num [Nat.choose]`. Level weights are `levelWeight k f` from
 `BooleanAnalysis.LevelWeight`, and `BitString.noiseStability_eq_sum_levelWeight` there turns noise
 stability into a sum over levels. Import `BooleanAnalysis.TransitiveSymmetric` as well to use
-`BitString.fourierCoeff_eq_of_card_eq`, which this module imports privately. The checked clients
-in
-[CslibFrontierTests/BooleanAnalysisMajorityFourier.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisMajorityFourier.lean)
-compute the coefficients of majority of three and five bits, check two of them by brute force,
-check each step of the proof on small cases, compare the level weights and noise stability of
-majority of three and five bits, and follow the size of the coefficients of majority of seven bits
-across the levels.
+`BitString.fourierCoeff_eq_of_card_eq`, which this module imports privately.
 
 ## Main results
 

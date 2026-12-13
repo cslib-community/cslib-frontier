@@ -96,7 +96,7 @@ private theorem exists_rank_subalgebra {R S : Type*} [CommRing R] [CommRing S] [
 
 /-- **Rank transfer.** An integer tensor of rank at most `r` over a field of characteristic `p`
 has rank at most `r` over every algebraically closed field of characteristic `p`. -/
-theorem Rank.transfer {F KK : Type} [Field F] [Field KK] [IsAlgClosed KK] (p : ℕ) [CharP F p]
+theorem Rank.transfer {F KK : Type*} [Field F] [Field KK] [IsAlgClosed KK] (p : ℕ) [CharP F p]
     [CharP KK p] (T : Tensor ℤ X Y Z) {r : ℕ} (h : Rank r (T.map (Int.castRingHom F))) :
     Rank r (T.map (Int.castRingHom KK)) := by
   obtain ⟨R, _, _, ⟨φF⟩, ⟨φK⟩⟩ := exists_common_ring F KK p

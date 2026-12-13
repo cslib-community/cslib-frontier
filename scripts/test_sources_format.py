@@ -300,6 +300,55 @@ class CanonicalTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "would change the text"):
                 sf.canonical("One sentence. Another one.\n")
 
+    def test_multiple_spaces_and_tabs_after_sentence_end(self) -> None:
+        # Double or triple spaces (and tabs) after sentence punctuation must split cleanly
+        # without leaving trailing whitespace / Markdown hard breaks.
+        for sep in ("  ", "   ", "\t", " \t "):
+            with self.subTest(sep=sep):
+                raw = f"First sentence.{sep}Second sentence.\n"
+                expected = "First sentence.\nSecond sentence.\n"
+                self.assertEqual(sf.canonical(raw), expected)
+                self.assertEqual(sf.canonical(expected), expected)
+                self.assertEqual(sf.unformatted(raw), [1])
+                self.assertEqual(sf.unformatted(expected), [])
+                self.assertEqual(sf.compare(raw, expected), [])
+        # Abbreviations, protected spans, and mid-sentence double spaces remain intact.
+        self.assertSplits("Dr.  Smith arrived.  He spoke.", "Dr.  Smith arrived.", "He spoke.")
+        self.assertSplits("One  two.  Three.", "One  two.", "Three.")
+        self.assertSplits("See `a.  B` here.  Next.", "See `a.  B` here.", "Next.")
+
+    def test_math_skips_code_spans_and_checks_backslash_parity(self) -> None:
+        # `$` inside backtick code spans must not close an earlier stray `$`.
+        self.assertSplits("Price $5. Next sentence mentions `foo$` here.",
+                          "Price $5.", "Next sentence mentions `foo$` here.")
+        self.assertSplits("Price $5. Also `$a$` here.", "Price $5.", "Also `$a$` here.")
+        self.assertSplits("Display $$a `$$` b. C$$ done. Next.",
+                          "Display $$a `$$` b. C$$ done.", "Next.")
+        # Even backslashes (`\\$`, `\\$$`) do not escape `$`; odd backslashes (`\$`, `\\\$`) do.
+        self.assertSplits(r"End \\$foo. Bar$ done. Next.",
+                          r"End \\$foo. Bar$ done.", "Next.")
+        self.assertSplits(r"Math $a. B \\$ done. Next.",
+                          r"Math $a. B \\$ done.", "Next.")
+        self.assertSplits(r"Price \$5. Next sentence.", r"Price \$5.", "Next sentence.")
+        self.assertSplits(r"Price \\\$5. Next sentence.", r"Price \\\$5.", "Next sentence.")
+        self.assertSplits(r"Math $x \$ y. Z$ done. Next.",
+                          r"Math $x \$ y. Z$ done.", "Next.")
+        self.assertSplits(r"Display \\$$a. B$$ done. Next.",
+                          r"Display \\$$a. B$$ done.", "Next.")
+        self.assertSplits(r"Display $$a. B \\$$ done. Next.",
+                          r"Display $$a. B \\$$ done.", "Next.")
+        # Escaped `\$` immediately before `$$...$$` or `$...$` must advance by 1, not skip over `$$`.
+        self.assertSplits(r"Cost \$$$a. B$$. Next sentence. Also $x$ here.",
+                          r"Cost \$$$a. B$$.", "Next sentence.", "Also $x$ here.")
+        self.assertSplits(r"Cost \$$a. B$ done. Next.",
+                          r"Cost \$$a. B$ done.", "Next.")
+        self.assertSplits(r"Cost \$$5. Next.", r"Cost \$$5.", "Next.")
+        # Linear-time sanity check on pathological unclosed dollars and backslash runs.
+        many_dollars = " ".join(["$a"] * 2000) + "\n"
+        self.assertEqual(sf.canonical(many_dollars), many_dollars)
+        self.assertEqual(sf.canonical("\\" * 4000 + "$a. B$ done.\n"),
+                         "\\" * 4000 + "$a. B$ done.\n")
+
 
 class CommandTest(unittest.TestCase):
     def run_main(self, *args: str) -> tuple[int, str]:

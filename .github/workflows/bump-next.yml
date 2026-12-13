@@ -1,0 +1,67 @@
+name: bump/next
+
+# Keeps the branch `bump/next` at `main` plus the next cslib pin (policy/build-and-files.md, "The
+# `bump/next` branch"). All the logic is in scripts/bump_next.py, run from `main`: it merges
+# `main` into the branch, advances the pins to the head of upstream cslib `main`, pushes, starts
+# Lean CI on the branch and keeps one tracking issue for whatever needs a person.
+#
+# The push needs the secret BUMP_NEXT_TOKEN; the workflow's own GITHUB_TOKEN cannot do it:
+# - The `bump branches` ruleset on `refs/heads/bump/**` restricts updates to accounts with the
+#   admin or maintain role. GITHUB_TOKEN acts as the Actions app, which has no role and which
+#   GitHub does not accept as a bypass actor of a repository ruleset here.
+# - GITHUB_TOKEN also cannot push commits that change `.github/workflows/`, which a merge of
+#   `main` contains whenever a workflow changed there since the last merge.
+# BUMP_NEXT_TOKEN is therefore a token whose actor the ruleset authorizes: one of an account with
+# the admin or maintain role on this repository, with `contents: write` and `workflows: write`.
+# The script never pushes with GITHUB_TOKEN. When the secret is missing, the run does no work,
+# says so in the tracking issue and fails; when the push is rejected (a token without the role
+# or without `workflows: write`), it reports the rejection there and fails. Either way the
+# branch stays as it was and the next run starts again from it.
+#
+# GITHUB_TOKEN does the rest: it reads the branch's Lean CI runs, writes the issue and starts
+# Lean CI with `gh workflow run lean_action_ci.yml --ref bump/next`. The script starts that run
+# itself because the workflow has no `push` trigger for the branch, and `workflow_dispatch` is
+# one of the two events that a GITHUB_TOKEN may start.
+#
+# A manual run does the same as a scheduled one. The script never pushes with force.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-next
+  cancel-in-progress: false
+
+jobs:
+  bump-next:
+    if: github.repository == 'cslib-community/cslib-frontier'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read    # the push uses BUMP_NEXT_TOKEN, not this token
+      actions: write    # read the branch's Lean CI runs and start one
+      issues: write     # the tracking issue
+    steps:
+      # The whole history, for the merge. No stored credential: `lake update` elaborates the
+      # dependencies' Lake configurations in this checkout, so the script hands the push token to
+      # the one `git push` and removes every token from `lake`'s environment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      # elan only, without the Actions cache entry that .github/actions/install-lean saves: the
+      # new pin's toolchain is installed by elan when `lake update` first runs under it.
+      - name: Install elan
+        run: |
+          .github/actions/install-lean/install.sh lean-toolchain
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Merge main, advance the pin, push and start Lean CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ secrets.BUMP_NEXT_TOKEN }}
+        run: python3 -B scripts/bump_next.py --repo "$GITHUB_REPOSITORY"

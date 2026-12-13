@@ -87,7 +87,7 @@ theorem ptr_eq_iff (r s : Fin L.ptrRegs) : y.ptr r = y.ptr s ↔ x.ptr r = x.ptr
 
 /-- The next control label is unchanged by a heap embedding. -/
 theorem next (i : Instr M L) : i.next x = i.next y := by
-  cases i <;> simp [Instr.next, h.pc, h.data, h.ptr_eq_iff]
+  cases i <;> simp [Instr.next, Instr.nextWith, h.pc, h.data, h.ptr_eq_iff]
 
 private theorem setPtr (r : Fin L.ptrRegs) (p : Pointer)
     (hp : ∀ a, p = some a → a < x.heap.length) :

@@ -5,14 +5,24 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Crypto.Computational.InaccessibleEntropy.OneWay
+import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
 import CslibFrontier.Crypto.Computational.SecondPreimageResistant
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Computational.ShoupComposition
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for second-preimage resistance
+# Second-preimage resistance and Shoup composition tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Tests for second-preimage resistance
 
 Checks for `CslibFrontier/Crypto/Game/SecondPreimage.lean` and
 `CslibFrontier/Crypto/Computational/SecondPreimageResistant.lean` as a `module` client with
@@ -32,9 +42,6 @@ ordinary imports:
   `not_secondPreimageResistant_const_empty` for the `SecondPreimageResistant` row of
   `assumptions.md`.
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.SecondPreimageResistant
 
 open Cslib Cslib.Crypto Cslib.ProbComp Cslib.Probability Cslib.Probability.PMF
@@ -266,3 +273,142 @@ theorem not_secondPreimageResistant_const_empty : ¬ SecondPreimageResistant (fu
   not_secondPreimageResistantOn_const [] (Filter.Eventually.of_forall fun _ _ _ => rfl)
 
 end CslibFrontierTests.Crypto.SecondPreimageResistant
+
+namespace Merged_ShoupComposition
+
+/-!
+## Module-client tests for `ShoupComposition` and compact-key `rompelCompression`
+
+Exercises the exported `module` surface of `CslibFrontier.Crypto.Computational.ShoupComposition`
+and `CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision`: concrete evaluation
+of `shoupComposeEval`, planted-input and uniform-pushforward properties of `shoupPackMasks`,
+finite-`n` loss (`dyadicSize 3 = 4`) of `succProbability_targetCollisionGame_shoupCompose_le` on a
+concrete XOR compression step, `isPPT_shoupComposeAdversary`, and the end-to-end `(Nat.log 2 n + 1)`
+shrinkage and `O(|y| log t)` key-length bounds (`rompelCompression_keyLen_le`,
+`OneWay.exists_shrinkingCollisionGrid_rompelCompression`).
+-/
+
+-- This regression module intentionally exports no declarations.
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+-- Concrete evaluation of `shoupComposeKeyLen` and `shoupComposeEval` through the public
+-- `@[expose]` cascade surface (`b = 2, s = 1, t = 3, baseKeyLen = 2`, key length `2 + 4 = 6`):
+example :
+    let h : ℕ → List Bool → List Bool → List Bool :=
+      fun _ k w => [k.headD false != w.headD false, w.getD 1 false != w.getD 2 false]
+    shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3) 0 = 6 ∧
+      shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) h 0
+        [true, false, false, true, true, false] [true, true, false, true, true] = [true, true] := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hv1 : padicValNat 2 1 = 0 := by
+    rw [Nat.padicValNat_def, multiplicity_eq_zero_of_not_dvd (by decide : ¬ 2 ∣ 1)]
+  have hv2 : padicValNat 2 2 = 1 := by
+    rw [Nat.padicValNat_def, Nat.Prime.multiplicity_self]
+  have hv3 : padicValNat 2 3 = 0 := by
+    rw [Nat.padicValNat_def, multiplicity_eq_zero_of_not_dvd (by decide : ¬ 2 ∣ 3)]
+  refine ⟨by decide, ?_⟩
+  dsimp only [shoupComposeEval, shoupCascade, shoupState, shoupStepInput, shoupChunk]
+  rw [hv1, hv2, hv3]
+  decide
+
+-- Planted step-input recovery and uniform mask distribution on concrete 3-to-2 XOR compression:
+example :
+    let step : List Bool → List Bool :=
+      fun w => BitString.listXor 2 [w.take 2, w.drop 2]
+    let x := [true, false, true, true, false]
+    let T := [false, true, true, false]
+    let masks := shoupPackMasks 2 1 3 2 step x T
+    shoupStepInput 2 1 masks x 2 (shoupState 2 1 step masks x 1) =
+        BitString.listRow 2 (padicValNat 2 2) T ++ shoupChunk 2 1 2 x ∧
+      (BitString.uniformList (shoupMasksLen 2 3)).map (shoupPackMasks 2 1 3 2 step x) =
+        BitString.uniformList 4 :=
+  ⟨shoupStepInput_shoupPackMasks _ (fun _ _ => BitString.length_listXor _ _)
+      (by decide) (by decide) _ _,
+    uniformList_map_shoupPackMasks 2 1 3 2 _ (fun _ _ => BitString.length_listXor _ _)
+      (by decide) (by decide) _⟩
+
+-- Concrete finite-`n` reduction bound (`dyadicSize 3 = 4`) and `IsPPT` preservation on an explicit
+-- keyed `3 → 2`-bit XOR step family:
+example (adversary : TargetCollisionFinder) (ha : adversary.IsPPT) :
+    let h : ℕ → List Bool → List Bool → List Bool :=
+      fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2]
+    (shoupComposeAdversary (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) h adversary).IsPPT ∧
+      Game.succProbability
+        (ProbComp.eval
+          (targetCollisionGame
+            (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
+            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) h)
+            (fun _ x => x.length == 5) adversary 0)) ≤
+        4 * Game.succProbability
+          (ProbComp.eval
+            (targetCollisionGame (fun _ => 2) h (fun _ w => w.length == 3)
+              (shoupComposeAdversary (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3)
+                h adversary) 0)) := by
+  intro h
+  have hh : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => h p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits := by
+    let pid := ComputableInPolyTime.id' (encIn := encKeyedInput encBits)
+    have hk := ComputableInPolyTime.bitsRowWithInput (.const 2) (.const 0) pid.snd'.fst'
+    have hw1 := ComputableInPolyTime.bitsTakeWithInput pid.snd'.snd' (.const 2)
+    have hw2 := ComputableInPolyTime.bitsDropWithInput pid.snd'.snd' (.const 2)
+    exact ComputableInPolyTime.bitsXorWithInput (.const 2)
+      (ComputableInPolyTime.cons' hk
+        (ComputableInPolyTime.cons' hw1 (ComputableInPolyTime.cons' hw2 (.const []))))
+  refine ⟨isPPT_shoupComposeAdversary (.const 2) (.const 2) (.const 1) (.const 3) hh
+      (fun _ _ _ _ _ => BitString.length_listXor _ _) ha, ?_⟩
+  have hbound := succProbability_targetCollisionGame_shoupCompose_le
+    (baseKeyLen := fun _ => 2) (outLen := fun _ => 2) (s := fun _ => 1)
+    (t := fun _ => 3) (L := fun _ => 5) (h := h)
+    adversary 0 (by decide) (by decide) (by decide) (fun _ _ _ _ => BitString.length_listXor _ _)
+  have hdyad : (dyadicSize 3 : ℝ≥0) = 4 := by
+    have : dyadicSize 3 = 4 := by decide
+    exact_mod_cast this
+  rw [hdyad] at hbound
+  exact hbound
+
+end Merged_ShoupComposition
+
+/-!
+## Client check of the concrete Theorem 4.5 endpoint
+
+An ordinary `module` client of `OneWay.rompelBase_logGap` ([HHRVW2020], Section 4.2,
+Theorem 4.5, p. 21), for a length-preserving `OneWay` function `g`:
+
+* the concrete function `F₀` reads `rompelBaseInLen n n = n ^ 2 + 2 * n + (Nat.log 2 n + 1)`
+  bits, quadratic in `n` because of the affine hash seed;
+* on inputs of exactly that width, the accessible-set family at threshold exponent
+  `Nat.ceil (256 * 3) + 1` has an eventual `3 * log₂ n / n` entropy gap, and every uniform strict
+  PPT adversary escapes it with negligible probability.
+-/
+
+namespace CslibFrontierTests.Crypto.RompelLogGap
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+
+/-- For a length-preserving one-way function, `F₀` reads `n` preimage bits, an `n * n + n`-bit
+affine seed and a `(Nat.log 2 n + 1)`-bit prefix field. -/
+example (n : ℕ) : rompelBaseInLen n n = n ^ 2 + 2 * n + (Nat.log 2 n + 1) := by
+  simp only [rompelBaseInLen, rompelSeedWidth, rompelTruncWidth]
+  ring
+
+/-- `OneWay.rompelBase_logGap` at `d = 3` for a length-preserving `OneWay` function, stated on the
+`rompelBaseInLen n n`-bit inputs of the concrete function. -/
+example {g : List Bool → List Bool} (hg : OneWay g)
+    (hlen : ∀ w : List Bool, (g w).length = w.length) :
+    (∃ N₀ : ℕ, ∀ n, N₀ ≤ n →
+      accessibleSetExpectation
+          (rompelAccessibleSet (Nat.ceil (256 * (3 : ℝ)) + 1) g id n) ≤
+        PMF.conditionalEntropy
+          ((PMF.uniformOfFintype (BitString (rompelBaseInLen n n))).map fun b =>
+            (wordToFinMap (rompelBaseInLen n n) (rompelBaseOutLen n n)
+              (rompelBaseEvalWord g id n) b, b)) -
+          3 * Real.logb 2 n / n) ∧
+    ∀ A : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits A →
+      Negligible fun n => Game.succProbability (ProbComp.eval
+        (accessibleEscapeGame (rompelBaseEvalWord g id) (fun k => rompelBaseInLen k k)
+          (rompelAccessibleSet (Nat.ceil (256 * (3 : ℝ)) + 1) g id) A n)) :=
+  hg.rompelBase_logGap hlen (by fun_prop) (by norm_num)
+
+end CslibFrontierTests.Crypto.RompelLogGap

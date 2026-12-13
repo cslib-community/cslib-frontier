@@ -149,8 +149,11 @@ nginx's unchanged 4 GiB buffering limit. It is a hint, not a reservation or ackn
 
 The client then sends `Content-Type: application/vnd.cslib.cache-delta.v1+tar`, with the complete
 inventory, complete mapping and requested archive payloads. Before installing anything, the
-server validates uploaded SHA-256 digests and independently hashes every retained omitted
-object under the same lock. The inventory must still describe exactly every mapping reference;
+server validates uploaded SHA-256 digests and verifies every retained omitted object under the
+same lock: each retained path is checked with `Lstat` and `safeFile`, and the server either hashes
+the file from disk or reuses an in-memory SHA-256 digest previously verified by this server
+process when its full `syscall.Stat_t` identity and metadata `(Dev, Ino, Size, Mtim, Ctim, Mode,
+Uid, Gid)` match unchanged. The inventory must still describe exactly every mapping reference;
 ancestor mappings never stand in for checking actual objects. If GC removed an omitted archive,
 the commit returns 412 without publishing the mapping; the client retries once with a full
 package. Concurrent identical publishers succeed, and conflicting retained bytes still return

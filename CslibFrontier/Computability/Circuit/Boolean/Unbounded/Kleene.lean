@@ -323,36 +323,39 @@ private theorem kleeneOp_eq_ite (op : Op) (l : List (Option Bool)) :
 
 @[local fun_prop]
 private theorem computableInPolyTime_kleeneAnd :
-    ComputableInPolyTime kleeneAnd (encList (encOption encBool)) (encOption encBool) := by
+    ComputableInPolyTime kleeneAnd (encList (encSilentOption encBool))
+      (encSilentOption encBool) := by
   unfold kleeneAnd
   fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_kleeneOr :
-    ComputableInPolyTime kleeneOr (encList (encOption encBool)) (encOption encBool) := by
+    ComputableInPolyTime kleeneOr (encList (encSilentOption encBool))
+      (encSilentOption encBool) := by
   unfold kleeneOr
   fun_prop
 
 private theorem computableInPolyTime_kleeneStep :
     ComputableInPolyTime (fun p : List (Option Bool) × (Op × List ℕ) => kleeneStep p.1 p.2)
-      (encProd (encList (encOption encBool)) (Circuit.encGate encOp))
-      (encList (encOption encBool)) := by
+      (encProd (encList (encSilentOption encBool)) (Circuit.encGate encOp))
+      (encList (encSilentOption encBool)) := by
   have hop : ComputableInPolyTime Op.toNat encOp encUnary :=
     ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
   have hargs : ComputableInPolyTime
       (fun p : List (Option Bool) × (Op × List ℕ) => p.2.2.map (p.1.getD · none))
-      (encProd (encList (encOption encBool)) (Circuit.encGate encOp))
-      (encList (encOption encBool)) := by
+      (encProd (encList (encSilentOption encBool)) (Circuit.encGate encOp))
+      (encList (encSilentOption encBool)) := by
     refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
-    exact ComputableInPolyTime.listGetD_binary (encA := encOption encBool)
-      (encL := encList (encOption encBool)) none (by fun_prop) (by fun_prop)
+    exact ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool)
+      (encL := encList (encSilentOption encBool)) none (by fun_prop) (by fun_prop)
   have hnot : ComputableInPolyTime
       (fun p : List (Option Bool) × (Op × List ℕ) =>
         ((p.2.2.map (p.1.getD · none)).headD none).map (!·))
-      (encProd (encList (encOption encBool)) (Circuit.encGate encOp)) (encOption encBool) :=
+      (encProd (encList (encSilentOption encBool)) (Circuit.encGate encOp))
+        (encSilentOption encBool) :=
     (ComputableInPolyTime.of_finite (fun a : Option Bool => a.map (!·))).comp
-      ((ComputableInPolyTime.headD (encA := encOption encBool)
-        (encL := encList (encOption encBool)) none).comp hargs)
+      ((ComputableInPolyTime.headD (encA := encSilentOption encBool)
+        (encL := encList (encSilentOption encBool)) none).comp hargs)
   simp only [kleeneStep, kleeneOp_eq_ite]
   polytime
 
@@ -361,10 +364,10 @@ time. -/
 @[fun_prop]
 theorem computableInPolyTime_kleeneEval {γ : Type} {encIn : γ ↪ List Bool}
     {ρ : γ → List (Option Bool)} {gates : γ → List (Op × List ℕ)}
-    (hρ : ComputableInPolyTime ρ encIn (encList (encOption encBool)))
+    (hρ : ComputableInPolyTime ρ encIn (encList (encSilentOption encBool)))
     (hgates : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp))) :
     ComputableInPolyTime (fun a => kleeneEval (ρ a) (gates a)) encIn
-      (encList (encOption encBool)) :=
+      (encList (encSilentOption encBool)) :=
   ComputableInPolyTime.foldl_of_bounded_growth hgates hρ computableInPolyTime_kleeneStep
     (growth := 7) fun values g => by
       simp only [kleeneStep, encList_append, List.length_append, encList_cons, encList_nil,

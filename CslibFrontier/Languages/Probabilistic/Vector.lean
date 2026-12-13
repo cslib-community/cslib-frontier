@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Collecting runs in finite tuples and vectors
@@ -36,16 +37,18 @@ values with the product distribution `PMF.pi`.
   coordinatewise.
 * `Cslib.ProbComp.mem_support_pi_iff`, `Cslib.ProbComp.mem_support_replicateFin_iff`: its special
   case for closed programs, even for infinite types.
-* `Cslib.ProbComp.eval_pi_eq_piFin`, `Cslib.ProbComp.eval_pi_map_ofFn`: homogeneous `pi` evaluates
-  to `PMF.piFin` without finiteness assumptions and agrees with `(List.finRange m).mapM` under
+* `Cslib.OracleComp.evalWith_pi_eq_piFin`, `Cslib.ProbComp.eval_pi_eq_piFin`: dependent `pi`
+  evaluates to `PMF.piFin` without finiteness assumptions on the coordinate types.
+* `Cslib.ProbComp.eval_pi_map_ofFn`: homogeneous `pi` agrees with `(List.finRange m).mapM` under
   `List.ofFn`.
 * `Cslib.ProbComp.eval_pi`, `Cslib.ProbComp.eval_replicateFin`: independent finite coordinates have
   the product law `PMF.pi`.
 * `Cslib.ProbComp.eval_pi_uniform`: independent uniform coordinates are uniform on the tuple.
 * `Cslib.ProbComp.eval_pi_map`, `Cslib.ProbComp.eval_replicateFin_map_coords`: coordinatewise maps
   commute with `pi` and `replicateFin`.
-* `Cslib.ProbComp.eval_bind_pi_update`: resampling one coordinate of `pi programs` from its own
-  program leaves the law unchanged.
+* `Cslib.ProbComp.eval_bind_pi_update_of`, `Cslib.ProbComp.eval_bind_pi_update`: replacing one
+  coordinate of `pi programs` by a fresh draw from `p'` (or its own program) evaluates to
+  `pi (Function.update programs j p')`.
 * `Cslib.ProbComp.eval_bind_restrict_pi`, `Cslib.ProbComp.eval_map_restrict_pi`: restricting
   `eval (pi programs)` to `I : Finset (Fin m)` runs only the programs in `I`.
 * `Cslib.ProbComp.eval_replicateFin_map`: list-valued encodings preserve the joint law.
@@ -161,6 +164,15 @@ theorem mem_supportWith_pi_iff (possible : (q : Query) → Set (spec q)) {m : �
     refine ⟨fun ⟨first, h0, rest, hs, hEq⟩ => hEq ▸ Fin.cases h0 hs, fun hr => ?_⟩
     exact ⟨r 0, hr 0, fun j => r j.succ, fun j => hr j.succ, funext (Fin.cases rfl fun _ => rfl)⟩
 
+/-- The output law of a tuple of oracle computations is the product of the coordinate laws. -/
+theorem evalWith_pi_eq_piFin (oracle : (q : Query) → PMF (spec q)) :
+    ∀ {m : ℕ} {β : Fin m → Type v} (programs : ∀ i, OracleComp spec (β i)),
+      evalWith oracle (pi programs) = Probability.PMF.piFin (fun i => evalWith oracle (programs i))
+  | 0, _, _ => rfl
+  | m + 1, _, programs => by
+    simp only [pi_succ, Probability.PMF.piFin, evalWith_bind, evalWith_map,
+      evalWith_pi_eq_piFin oracle (fun i => programs i.succ)]
+
 end OracleComp
 
 namespace ProbComp
@@ -196,8 +208,7 @@ theorem eval_pi_map {m : ℕ} {α β : Fin m → Type}
     simp only [OracleComp.pi_zero, eval_pure, PMF.pure_map]
     exact congrArg PMF.pure (funext fun i => i.elim0)
   | succ m ih =>
-    simp only [OracleComp.pi_succ, eval_bind, eval_map, ih, PMF.bind_map, PMF.map_bind,
-      PMF.map_comp]
+    simp only [OracleComp.pi_succ, ih, pmf_norm]
     exact congrArg _ (funext fun _ => congrArg (PMF.map · _)
       (funext fun _ => funext (Fin.cases rfl fun _ => rfl)))
 
@@ -209,8 +220,7 @@ theorem eval_pi_map {m : ℕ} {α β : Fin m → Type}
     simp only [OracleComp.pi_zero, eval_pure]
     exact congrArg PMF.pure (funext fun i => i.elim0)
   | succ m ih =>
-    simp only [OracleComp.pi_succ, eval_bind, eval_map, eval_pure,
-      ih (fun i => x i.succ), PMF.pure_bind, PMF.pure_map]
+    simp only [OracleComp.pi_succ, ih (fun i => x i.succ), pmf_norm]
     exact congrArg PMF.pure (funext fun i => Fin.cases rfl (fun _ => rfl) i)
 
 /-- Coordinatewise monadic bind distributes over `eval (OracleComp.pi ...)`. -/
@@ -221,15 +231,10 @@ theorem eval_pi_bind {m : ℕ} {α β : Fin m → Type}
         eval (OracleComp.pi (fun i => q i (a i))) := by
   induction m with
   | zero =>
-    simp only [OracleComp.pi_zero, eval_pure, PMF.pure_bind]
+    simp only [OracleComp.pi_zero, pmf_norm]
   | succ m ih =>
-    simp only [OracleComp.pi_succ, eval_bind, eval_map, ih,
-      PMF.bind_bind, PMF.bind_map, PMF.map_bind]
-    refine congrArg (eval (p 0)).bind (funext fun a0 => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (eval (OracleComp.pi fun i => p i.succ)).bind (funext fun a_rest => ?_)
-    refine congrArg (eval (q 0 a0)).bind (funext fun b0 => ?_)
-    rfl
+    simp only [OracleComp.pi_succ, ih, pmf_norm]
+    pmf_swap
 
 /-- Pairing independent coordinate programs in `OracleComp.pi` is equivalent to binding two
 independent `OracleComp.pi` runs. -/
@@ -259,42 +264,51 @@ theorem eval_pi_comm {m k : ℕ} {α : Fin m → Fin k → Type}
   | succ k ih =>
     simp only [OracleComp.pi_succ (m := k)]
     rw [eval_pi_bind]
-    simp only [eval_pi_map, ih (fun i s => p i s.succ),
-      eval_bind, eval_map, PMF.map_bind, PMF.map_comp]
+    simp only [eval_pi_map, ih (fun i s => p i s.succ), pmf_norm]
     refine congrArg (eval (OracleComp.pi fun i => p i 0)).bind (funext fun first => ?_)
     refine congrArg (PMF.map · _) (funext fun rest => ?_)
     ext i s
     exact Fin.cases rfl (fun _ => rfl) s
+
+/-- Replacing one coordinate `j` of `pi programs` by a fresh draw from `p'` evaluates to
+`pi (Function.update programs j p')`. -/
+theorem eval_bind_pi_update_of {m : ℕ} {α : Fin m → Type} (programs : (i : Fin m) → ProbComp (α i))
+    (j : Fin m) (p' : ProbComp (α j)) :
+    (eval p').bind (fun t => (eval (OracleComp.pi programs)).map fun r =>
+      Function.update r j t) = eval (OracleComp.pi (Function.update programs j p')) := by
+  induction m with
+  | zero => exact j.elim0
+  | succ m ih =>
+    cases j using Fin.cases with
+    | zero =>
+      simp only [OracleComp.pi_succ, Function.update_self, pmf_norm, Fin.update_cons_zero,
+        PMF.bind_const]
+      refine congrArg (eval p').bind (funext fun t => congrArg (PMF.map (Fin.cons t)) ?_)
+      exact eval_pi_congr fun i => by rw [Function.update_of_ne (Fin.succ_ne_zero i)]
+    | succ k =>
+      simp only [OracleComp.pi_succ, Function.update_of_ne (Fin.succ_ne_zero k).symm, pmf_norm,
+        ← Fin.cons_update]
+      pmf_swap with x
+      have hupd : (fun i : Fin m => Function.update programs k.succ p' i.succ) =
+          Function.update (fun i : Fin m => programs i.succ) k p' :=
+        funext fun i => by
+          rcases eq_or_ne i k with rfl | hne
+          · simp
+          · simp [hne, Fin.succ_inj]
+      rw [hupd, ← ih (fun i => programs i.succ) k p']
+      simp only [pmf_norm]
 
 /-- Resampling one coordinate of `pi programs` from its own program leaves the law unchanged. -/
 theorem eval_bind_pi_update {m : ℕ} {α : Fin m → Type} (programs : (i : Fin m) → ProbComp (α i))
     (j : Fin m) :
     (eval (programs j)).bind (fun t => (eval (OracleComp.pi programs)).map fun r =>
       Function.update r j t) = eval (OracleComp.pi programs) := by
-  induction m with
-  | zero => exact j.elim0
-  | succ m ih =>
-    cases j using Fin.cases with
-    | zero =>
-      simp only [OracleComp.pi_succ, eval_bind, eval_map, PMF.map_bind, PMF.map_comp,
-        Function.comp_def, Fin.update_cons_zero, PMF.bind_const]
-    | succ k =>
-      simp only [OracleComp.pi_succ, eval_bind, eval_map, PMF.map_bind, PMF.map_comp,
-        Function.comp_def, ← Fin.cons_update]
-      rw [PMF.bind_comm]
-      refine congrArg (eval (programs 0)).bind (funext fun x => ?_)
-      conv_rhs => rw [← ih (fun i => programs i.succ) k]
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simpa only [Function.update_eq_self] using eval_bind_pi_update_of programs j (programs j)
 
-/-- Evaluating a homogeneous `OracleComp.pi` run produces `PMF.piFin` of the coordinate laws,
-without any finiteness assumption on `α`. -/
-theorem eval_pi_eq_piFin :
-    ∀ {m : ℕ} (programs : Fin m → ProbComp α),
-      eval (OracleComp.pi programs) = Probability.PMF.piFin fun i => eval (programs i)
-  | 0, _ => rfl
-  | _ + 1, programs => by
-    simp only [OracleComp.pi_succ, Probability.PMF.piFin, eval_bind, eval_map,
-      eval_pi_eq_piFin (fun i => programs i.succ)]
+/-- Evaluating a tuple of closed programs produces the product of their coordinate laws. -/
+theorem eval_pi_eq_piFin {m : ℕ} {β : Fin m → Type} (programs : ∀ i, ProbComp (β i)) :
+    eval (OracleComp.pi programs) = Probability.PMF.piFin fun i => eval (programs i) :=
+  OracleComp.evalWith_pi_eq_piFin unifOracle programs
 
 /-- Mapping `List.ofFn` over `eval (OracleComp.pi programs)` has the same law as
 `eval ((List.finRange m).mapM programs)`. -/
@@ -363,13 +377,11 @@ theorem eval_bind_restrict_pi {m : ℕ} {α : Fin m → Type} {β : Type}
           Fin.cases (motive := fun idx => idx ∈ I → α idx) z
             (fun j hj => I'.restrict rest ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj⟩⟩)
             idx h) hz (fun _ _ => rfl) i hi)
-    simp only [OracleComp.pi_succ, OracleComp.piRestrict, eval_bind, eval_map, PMF.bind_bind,
-      PMF.bind_map]
+    simp only [OracleComp.pi_succ, OracleComp.piRestrict, pmf_norm]
     by_cases h0 : (0 : Fin (m + 1)) ∈ I
-    · simp only [dite_eq_left h0, eval_bind, eval_map, PMF.bind_bind, PMF.bind_map,
-        Function.comp_def]
+    · simp only [dite_eq_left h0, pmf_norm]
       exact congrArg _ (funext fun first => htail (fun _ => first) first fun _ => rfl)
-    · simp only [dite_eq_right h0, eval_map, PMF.bind_map, Function.comp_def]
+    · simp only [dite_eq_right h0, pmf_norm]
       rw [congrArg (eval (programs 0)).bind
         (funext fun first => htail (fun hk => (h0 hk).elim) first fun hk => (h0 hk).elim),
         PMF.bind_const]

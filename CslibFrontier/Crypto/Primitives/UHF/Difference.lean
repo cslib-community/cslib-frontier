@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZMod
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational difference unpredictability
@@ -79,7 +79,6 @@ recognition, sampling and evaluation requirements from Definition 7.4. -/
   Game.Indistinguishable (differenceGame setup valid H encY) (fun _ _ => PMF.pure false)
     (IsPPTOn (encProd encUnary encD) (encDifferenceGuess encM encBits))
 
-open ComputableInPolyTime in
 /-- If the encoded zero is efficiently available from setup, a collision guess gives a
 difference guess with the same success probability. This transports computational DUF security
 across arbitrary digest encodings using the zero prediction of [BonehShoup2023], p. 269. -/
@@ -93,12 +92,8 @@ theorem IsComputationalDUF.isComputationalUHF_of_zero_polyTime [∀ d, Decidable
   intro A hA
   let B : ℕ × D → ProbComp (DifferenceGuess M (List Bool)) :=
     fun p => (fun guess => DifferenceGuess.mk guess (encY p.2 0)) <$> A p
-  let encInput := encProd encUnary encD
-  let encGuess := encCollisionGuess encM
-  have hD := (snd encUnary encD).comp (fst encInput encGuess)
-  have hB : IsPPTOn encInput (encDifferenceGuess encM encBits) B :=
-    hA.map_with (encDifferenceGuess_mk_polyTime encM encBits
-      (snd encInput encGuess) (hzero.comp hD))
+  have hB : IsPPTOn (encProd encUnary encD) (encDifferenceGuess encM encBits) B := by
+    realize_ppt [B]
   have heq (n : ℕ) : differenceGame setup valid H encY B n = collisionGame setup valid H A n := by
     have hdiff (d : D) (k : K d) (guess : CollisionGuess M) :
         encY d (H n d k guess.second - H n d k guess.first) = encY d 0 ↔

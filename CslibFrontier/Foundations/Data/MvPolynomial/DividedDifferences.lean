@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Data.Finsupp.Weight
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Finsupp.Order
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Ring.GeomSum
@@ -71,16 +73,14 @@ private theorem monomial_divided_differences (x : Fin n → A) (e : Fin n →₀
     refine ⟨D, ?_, fun j => ?_, fun hz => by omega, fun j => ?_⟩
     · have hsum : (∑ j, D j * (C (x j) - X j)) =
           (∑ j, d j * (C (x j) - X j)) * X i + C (eval x q) * (C (x i) - X i) := by
-        simp only [D, add_mul, Finset.sum_add_distrib, ite_mul, zero_mul, Finset.sum_ite_eq',
-          Finset.mem_univ, ↓reduceIte, Finset.sum_mul]
-        exact congrArg (· + _) (Finset.sum_congr rfl fun _ _ => by ring)
+        sum_ring [D, add_mul, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
       rw [hsum, ← hd, ← hq, map_mul, eval_X, map_mul]
       change C (eval x q) * C (x i) - q * X i = _
       ring
-    · refine totalDegree_add_le ?_ (by split_ifs <;> simp)
-      by_cases hz : e'.degree = 0
-      · simp [hzero hz j]
-      · exact (totalDegree_mul_le (hbound j) (totalDegree_X_le i)).trans (by omega)
+    · by_cases hz : e'.degree = 0
+      · simp only [D, hzero hz j, zero_mul, zero_add]
+        total_degree
+      · total_degree
     · rw [← hq, pderiv_mul]
       simp only [D, map_add, map_mul, eval_X, hdiag]
       rcases eq_or_ne j i with rfl | hj
@@ -100,9 +100,7 @@ theorem polynomial_divided_differences (x : Fin n → A)
   classical
   choose D hdiff hdeg _ hdiag using
     (fun e : Fin n →₀ ℕ => monomial_divided_differences x e (p.coeff e))
-  refine ⟨fun i => ∑ e ∈ p.support, D e i, ?_,
-    fun i => totalDegree_finsetSum_le fun e he => (hdeg e i).trans
-      (by have : e.degree ≤ p.totalDegree := le_totalDegree he; omega), fun i => ?_⟩
+  refine ⟨fun i => ∑ e ∈ p.support, D e i, ?_, fun i => by total_degree, fun i => ?_⟩
   · calc
       C (eval x p) - p =
           ∑ e ∈ p.support, (C (eval x (monomial e (p.coeff e))) -
@@ -110,9 +108,7 @@ theorem polynomial_divided_differences (x : Fin n → A)
         conv_lhs => rw [p.as_sum]
         simp only [map_sum, Finset.sum_sub_distrib]
       _ = ∑ i, (∑ e ∈ p.support, D e i) * (C (x i) - X i) := by
-        simp_rw [hdiff]
-        rw [Finset.sum_comm]
-        simp only [Finset.sum_mul]
+        sum_ring [hdiff]
   · conv_rhs => rw [p.as_sum]
     simp only [map_sum, hdiag]
 
@@ -130,20 +126,16 @@ theorem purePowerDifference_mul (x : A) (i : Fin n) (d : ℕ) :
   simpa only [purePowerDifference, mul_comm] using h
 
 theorem purePowerDifference_degree (x : A) (i : Fin n) (d : ℕ) :
-    (purePowerDifference x i d).totalDegree ≤ d :=
-  totalDegree_finsetSum_le fun k hk =>
-    (totalDegree_C_mul_le ..).trans <|
-      (totalDegree_X_pow_le i k).trans (Nat.le_of_lt_succ (Finset.mem_range.mp hk))
+    (purePowerDifference x i d).totalDegree ≤ d := by
+  total_degree [purePowerDifference]
 
 theorem purePowerDifference_lower_degree (x : A) (i : Fin n) {d : ℕ} (hd : 1 ≤ d) :
     (purePowerDifference x i d - X i ^ d).totalDegree < d := by
   classical
   simp only [purePowerDifference, Finset.sum_range_succ, Nat.sub_self, pow_zero,
     C_1, one_mul, add_sub_cancel_right]
-  exact (totalDegree_finsetSum_le (d := d - 1) fun k hk =>
-    (totalDegree_C_mul_le ..).trans <|
-      (totalDegree_X_pow_le i k).trans (Nat.le_sub_one_of_lt (Finset.mem_range.mp hk))).trans_lt
-    (by omega)
+  refine Nat.lt_of_le_of_lt (m := d - 1) ?_ (by omega)
+  total_degree
 
 theorem purePowerDifference_diagonal (x : Fin n → A) (i : Fin n) (d : ℕ) :
     eval x (purePowerDifference (x i) i d) = (d + 1 : ℕ) * x i ^ d := by

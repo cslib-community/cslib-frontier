@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedR
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Tactic.Space
 
 /-!
 # Retained-rank source weights for subdivision
@@ -58,6 +59,7 @@ theorem sourceWeight_eq_generatedWeight {w n : ℕ} (width rank seedWidth : Cont
     finProdFinEquiv_val_div, finProdFinEquiv_val_mod]
   exact SeedRank.weightRank_eq_generatedWeight code (ctx, z.2.val) seed z hcode
 
+open scoped SeedRank in
 /-- The source weight is an admissible native component of the subdivision callback.
 The bound on the numeric seed width charges the accumulator even when the encoded
 rank is short. -/
@@ -74,19 +76,14 @@ theorem sourceWeight_inSpace [Inhabited Context] (encContext : Context ↪ List 
       (fun q => (encQuery encContext q).length) := by
   let encQ := encQuery encContext
   let encCodeContext := encProd encContext encNat
-  have hid := budget_id (enc := encQ) (S := fun q => (encQ q).length) (.refl _)
-  have hctx := encQuery_context_budget encContext hid
-  have hlabel := encQuery_fromLabel_budget encContext hid
-  have hwidth := budget_comp_linear hw hctx
-  have hseed := SeedRank.encRequest_mk_budget encCodeContext
-    (budget_prod hctx (budget_natMod hlabel hwidth))
-    (budget_comp_linear hr hctx) (budget_comp_linear hs hctx)
   have hreq : ComputableInSpace (weightRequest width rank seedWidth) encQ
-      (SeedRank.encWeightRequest encCodeContext) (fun q => (encQ q).length) :=
-    SeedRank.encWeightRequest_mk_budget encCodeContext hseed (budget_natDiv hlabel hwidth)
+      (SeedRank.encWeightRequest encCodeContext) (fun q => (encQ q).length) := by
+    space [weightRequest]
+  have hctx := encQuery_context_budget encContext
+    (budget_id (enc := encQ) (S := fun q => (encQ q).length) (.refl _))
   have hwidthSize := (hsize.comp (Query.context : Query Context → Context)).trans hctx.length_le
-  have h := budget_comp (SeedRank.weightRank_inSpace encCodeContext code hc) hreq
+  unfold sourceWeight
+  exact budget_comp (SeedRank.weightRank_inSpace encCodeContext code hc) hreq
     (hreq.length_le.add hwidthSize)
-  exact h
 
 end Turing.QueryMachine.Subdivision

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Amplification.Family
 public import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
-import Mathlib.Tactic.IrreducibleDef
 
 /-!
 # Fixed amplification parameters for the arithmetic expanders
@@ -49,10 +48,14 @@ namespace Cslib.PCP.ConstraintGraph.Amplification.Arithmetic
 open HadamardTester RotationMap
 
 /-- A fixed killing rate large enough for the concrete arithmetic spectral bound. -/
-irreducible_def killRate : ℕ := 4 ^ 162 + 1
+@[no_expose, irreducible] def killRate : ℕ := 4 ^ 162 + 1
+
+theorem killRate_def : killRate = 4 ^ 162 + 1 := by rw [killRate]
 
 /-- The walk length required by the powering bound over the fixed answer alphabet. -/
-irreducible_def walkLength : ℕ := 2 * 4 ^ 166
+@[no_expose, irreducible] def walkLength : ℕ := 2 * 4 ^ 166
+
+theorem walkLength_def : walkLength = 2 * 4 ^ 166 := by rw [walkLength]
 
 /-- A soundness threshold supported by the exact second-moment bound. -/
 noncomputable def gap : ℝ := 1 / 2 ^ 61
@@ -83,7 +86,7 @@ theorem walkLength_eq :
 theorem gain :
     2 ≤ Amplification.gain 840 (Fintype.card SelectedAlphabet)
         (Fintype.card (AffinePlaneFamilyLabel (ZMod 257) 257))
-        walkLength killRate (1 - 9 / (400 * (257 : ℝ) ^ 16)) gap := by
+        walkLength killRate (1 - 3 / (10 * (257 : ℝ) ^ 8)) gap := by
   rw [card_affinePlaneFamilyLabel (ZMod.finEquiv 257).toEquiv.symm, card_alphabet_composeSelected,
     killRate_def, walkLength_def]
   norm_num [Amplification.gain, retention, gap]

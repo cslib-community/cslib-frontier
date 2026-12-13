@@ -29,7 +29,7 @@ variable {Rel V : Type}
 /-- The complete occurrence word consists of the old body and the appended indexed scope. -/
 theorem occurrences_append_scope (F : CSP Rel V) (r : Rel) (scope : List V) :
     (F ++ [Constraint.mk r scope]).occurrences = F.occurrences ++
-      scope.zipIdx.map (fun (v, j) => (F.length, j, v)) := by
+      scope.zipIdx.map (fun (v, j) => ⟨F.length, j, v⟩) := by
   simp [CSP.occurrences, CSP.varCNF, Cslib.Logic.PL.occurrences, List.zipIdx_append,
     List.zipIdx_map, List.flatMap_append, List.map_flatMap, List.map_map, Function.comp_def]
 
@@ -52,8 +52,8 @@ theorem record_occurrenceRecordEquiv_symm (F : CSP Rel V)
   congrArg Subtype.val ((occurrenceRecordEquiv F).apply_symm_apply record)
 
 private def appendedScopeRecord (F : CSP Rel V) (scope : List V) :
-    F.Occurrence ⊕ Fin scope.length → ℕ × ℕ × V :=
-  Sum.elim Occurrence.record (fun j => (F.length, j.val, scope[j.val]))
+    F.Occurrence ⊕ Fin scope.length → OccurrenceRecord V :=
+  Sum.elim Occurrence.record (fun j => ⟨F.length, j.val, scope[j.val]⟩)
 
 private theorem appendedScopeRecord_mem (F : CSP Rel V) (r : Rel) (scope : List V)
     (o : F.Occurrence ⊕ Fin scope.length) :
@@ -73,9 +73,9 @@ private theorem appendedScopeRecord_bijective (F : CSP Rel V) (r : Rel) (scope :
   constructor
   · rintro (a | a) (b | b) he
     · exact congrArg Sum.inl (Occurrence.record_injective (Subtype.mk.inj he))
-    · exact absurd (congrArg Prod.fst (Subtype.mk.inj he)) a.1.isLt.ne
-    · exact absurd (congrArg Prod.fst (Subtype.mk.inj he)).symm b.1.isLt.ne
-    · exact congrArg Sum.inr (Fin.ext (congrArg (·.2.1) (Subtype.mk.inj he)))
+    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)) a.1.isLt.ne
+    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)).symm b.1.isLt.ne
+    · exact congrArg Sum.inr (Fin.ext (congrArg OccurrenceRecord.pos (Subtype.mk.inj he)))
   · rintro ⟨record, hm⟩
     rw [occurrences_append_scope, List.mem_append] at hm
     rcases hm with hm | hm
@@ -83,7 +83,7 @@ private theorem appendedScopeRecord_bijective (F : CSP Rel V) (r : Rel) (scope :
       exact ⟨Sum.inl o, Subtype.ext ho⟩
     · obtain ⟨⟨v, j⟩, hj, rfl⟩ := List.mem_map.mp hm
       obtain ⟨hjl, hjv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hj)
-      exact ⟨Sum.inr ⟨j, hjl⟩, Subtype.ext (Prod.ext rfl (Prod.ext rfl hjv))⟩
+      exact ⟨Sum.inr ⟨j, hjl⟩, Subtype.ext (OccurrenceRecord.ext rfl rfl hjv)⟩
 
 /-- Original-body occurrences and the appended scope indices parametrize the exact original
 occurrence type. Constraint and argument positions remain distinct when variable labels repeat. -/
@@ -104,7 +104,7 @@ theorem record_appendScopeOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel) (scope :
 theorem record_appendScopeOccurrenceEquiv_inr (F : CSP Rel V) (r : Rel) (scope : List V)
     (j : Fin scope.length) :
     (appendScopeOccurrenceEquiv F r scope (Sum.inr j)).record =
-      (F.length, j.val, scope[j.val]) := by
+      ⟨F.length, j.val, scope[j.val]⟩ := by
   exact record_occurrenceRecordEquiv_symm _ _
 
 /-- Function-indexed scopes use the same actual occurrence coordinates, without replacing
@@ -125,7 +125,7 @@ theorem record_appendOfFnOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel) {n : ℕ}
 /-- The appended function-indexed scope has precisely its supplied variable at each position. -/
 theorem record_appendOfFnOccurrenceEquiv_inr (F : CSP Rel V) (r : Rel) {n : ℕ}
     (scope : Fin n → V) (j : Fin n) :
-    (appendOfFnOccurrenceEquiv F r scope (Sum.inr j)).record = (F.length, j.val, scope j) := by
+    (appendOfFnOccurrenceEquiv F r scope (Sum.inr j)).record = ⟨F.length, j.val, scope j⟩ := by
   change (appendScopeOccurrenceEquiv F r (List.ofFn scope)
     (Sum.inr (finCongr (List.length_ofFn (f := scope)).symm j))).record = _
   rw [record_appendScopeOccurrenceEquiv_inr]

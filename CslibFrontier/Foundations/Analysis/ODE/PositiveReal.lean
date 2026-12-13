@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 
@@ -201,10 +202,7 @@ omit [Fintype n] in
 private theorem re_star_dotProduct (v w : m → ℂ) :
     (star v ⬝ᵥ w).re = (fun j => (v j).re) ⬝ᵥ (fun j => (w j).re) +
       (fun j => (v j).im) ⬝ᵥ (fun j => (w j).im) := by
-  simp only [dotProduct, Complex.re_sum, Pi.star_apply, mul_re, star_def, conj_re, conj_im,
-    ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [dotProduct, Complex.re_sum, Pi.star_apply, mul_re, star_def, conj_re, conj_im]
 
 variable [DecidableEq n]
 
@@ -305,7 +303,7 @@ private theorem integral_steady_le {ω : ℝ} (hω : ω ≠ 0) (ρ α β T : ℝ
   linarith
 
 /-- `∫₀ᵀ e^{-α t} dt ≤ 1 / α` for `α > 0`. -/
-private theorem integral_exp_neg_mul_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
+theorem integral_exp_neg_mul_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
     ∫ t in 0..T, Real.exp (-(α * t)) ≤ 1 / α := by
   simp_rw [← neg_mul]
   rw [intervalIntegral.integral_comp_mul_left (fun t => Real.exp t) (neg_ne_zero.2 hα.ne'),

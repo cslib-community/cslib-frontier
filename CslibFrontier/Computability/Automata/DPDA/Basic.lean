@@ -28,6 +28,7 @@ generic. The DCFL predicate imposes finiteness.
 
 * `Cslib.Automata.DPDA` and `DPDA.Config` describe machines and configurations.
 * `DPDA.Move` names the destination state and stack replacement in the transition table.
+* `DPDA.enabledMove?` selects a move from the state and the visible symbols.
 * `DPDA.step?` computes the next configuration, if any, and `DPDA.Step` is its graph.
 * The `Acceptor` instance recognizes words by final state with the whole input consumed.
 
@@ -79,20 +80,29 @@ structure Config (State Symbol Γ : Type*) where
 @[expose] def initial (M : DPDA State Symbol Γ) (word : List Symbol) : Config State Symbol Γ :=
   ⟨M.start, word, [M.bottom]⟩
 
-/-- Compute the unique enabled move. An empty stack admits no move. -/
+/-- A selected transition with its input-consumption decision. -/
+structure EnabledMove (State Γ : Type*) where
+  /-- The destination state and stack replacement. -/
+  move : Move State Γ
+  /-- Whether the move reads one input symbol. -/
+  consumesInput : Bool
+
+/-- Select the enabled move from the control state, unread input head and stack top. An empty
+stack admits no move. With a stack top, an epsilon move takes precedence over an input move. -/
+@[expose] def enabledMove? (M : DPDA State Symbol Γ) (q : State)
+    (next : Option Symbol) (top : Option Γ) : Option (EnabledMove State Γ) :=
+  top.bind fun γ =>
+    match M.transition q γ none with
+    | some move => some ⟨move, false⟩
+    | none => next.bind fun a =>
+      (M.transition q γ (some a)).map fun move => ⟨move, true⟩
+
+/-- Apply the selected move to the unread input and stack. -/
 @[expose] def step? (M : DPDA State Symbol Γ) (c : Config State Symbol Γ) :
     Option (Config State Symbol Γ) :=
-  match c.stack with
-  | [] => none
-  | γ :: tail =>
-    match M.transition c.state γ none with
-    | some move => some ⟨move.state, c.input, move.replacement ++ tail⟩
-    | none =>
-      match c.input with
-      | [] => none
-      | a :: rest =>
-        (M.transition c.state γ (some a)).map fun move =>
-          ⟨move.state, rest, move.replacement ++ tail⟩
+  (M.enabledMove? c.state c.input.head? c.stack.head?).map fun action =>
+    ⟨action.move.state, if action.consumesInput then c.input.tail else c.input,
+      action.move.replacement ++ c.stack.tail⟩
 
 /-- The one-step transition relation on configurations. -/
 @[expose] def Step (M : DPDA State Symbol Γ) (c d : Config State Symbol Γ) : Prop :=
@@ -103,7 +113,7 @@ theorem step_of_epsilon {M : DPDA State Symbol Γ} {q : State} {γ : Γ} {move :
     {input : List Symbol} {tail : List Γ}
     (h : M.transition q γ none = some move) :
     M.Step ⟨q, input, γ :: tail⟩ ⟨move.state, input, move.replacement ++ tail⟩ := by
-  simp [Step, step?, h]
+  simp [Step, step?, enabledMove?, h]
 
 /-- An input transition reads the next symbol and updates the control and stack. -/
 theorem step_of_symbol {M : DPDA State Symbol Γ} {q : State} {γ : Γ} {move : Move State Γ}
@@ -111,7 +121,7 @@ theorem step_of_symbol {M : DPDA State Symbol Γ} {q : State} {γ : Γ} {move : 
     (h : M.transition q γ (some a) = some move) :
     M.Step ⟨q, a :: input, γ :: tail⟩ ⟨move.state, input, move.replacement ++ tail⟩ := by
   cases he : M.transition q γ none with
-  | none => simp [Step, step?, he, h]
+  | none => simp [Step, step?, enabledMove?, he, h]
   | some _ => exact absurd h (by simp [M.epsilon_exclusive q γ a (by simp [he])])
 
 /-- Any two steps starting at the same configuration have the same target. -/

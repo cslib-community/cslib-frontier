@@ -121,30 +121,30 @@ abbrev encResultCode := encSum (encList encExpansionCode)
   | .inr (.inl m) => (decodeMeeting F m).map Forest.Result.augment
   | .inr (.inr m) => (decodeMeeting F m).map Forest.Result.blossom
 
-private theorem mapM_some {α : Type*} (xs : List α) :
-    xs.mapM (fun a => some a) = some xs := by
-  simpa only [List.map_id, Option.pure_def, id_eq] using
-    (List.mapM_pure (m := Option) (l := xs) (f := id))
-
 /-- Expansion codes are lossless even for externally supplied malformed forest histories. -/
 @[simp] theorem decodeExpansion_codeExpansion {F : CSP Table ℕ} (e : Forest.Expansion F) :
     decodeExpansion F (codeExpansion e) = some e := by
   rcases e with ⟨input, outputs⟩
   simp [decodeExpansion, codeExpansion, List.mapM_map, Function.comp_def,
-    EdgeAugmenting.getElem?_occurrenceIndex, mapM_some]
+    EdgeAugmenting.getElem?_occurrenceIndex, ← Option.pure_def, -Option.bind_eq_bind,
+    List.mapM_pure (f := fun x => x)]
 
 /-- Meeting codes retain the full log, roots and partial copy. -/
 @[simp] theorem decodeMeeting_codeMeeting {F : CSP Table ℕ} (m : Forest.Meeting F) :
     decodeMeeting F (codeMeeting m) = some m := by
   rcases m with ⟨roots, older, current, output⟩
   simp [decodeMeeting, codeMeeting, List.mapM_map, Function.comp_def,
-    EdgeAugmenting.getElem?_occurrenceIndex, mapM_some]
+    EdgeAugmenting.getElem?_occurrenceIndex, ← Option.pure_def, -Option.bind_eq_bind,
+    List.mapM_pure (f := fun x => x)]
 
 /-- The complete result bridge is lossless, with no semantic or forest invariant premise. -/
 @[simp] theorem decode_code {F : CSP Table ℕ} (r : Forest.Result F) :
     decode F (code r) = some r := by
   cases r with
-  | exhausted es => simp [decode, code, List.mapM_map, Function.comp_def, mapM_some]
+  | exhausted es =>
+    simpa [decode, code, List.mapM_map, Function.comp_def, Option.pure_def] using
+      congrArg (Option.map Forest.Result.exhausted)
+        (List.mapM_pure (m := Option) (f := id) (l := es))
   | augment m => simp [decode, code]
   | blossom m => simp [decode, code]
 

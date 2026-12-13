@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time evaluation of circuit codes over finite signatures and carriers
@@ -124,10 +120,8 @@ protected theorem computableInPolyTime_evalOutputs (I : Interpretation σ U) (d 
     {code : α → List (σ.Op × List ℕ) × List ℕ} {x : α → List U}
     (hcode : ComputableInPolyTime code encIn (Circuit.encCode eOp))
     (hx : ComputableInPolyTime x encIn (encList eU)) :
-    ComputableInPolyTime (fun a => evalOutputs I d (code a) (x a)) encIn (encList eU) :=
-  mapWithInput hcode.snd' (listGetD_binary d
-    ((Circuits.computableInPolyTime_evalCode I d hx hcode.fst').comp (fst encIn encNat))
-    (snd encIn encNat))
+    ComputableInPolyTime (fun a => evalOutputs I d (code a) (x a)) encIn (encList eU) := by
+  polytime [evalOutputs]
 
 end FiniteCarrier
 

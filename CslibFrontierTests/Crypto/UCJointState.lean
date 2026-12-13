@@ -6,6 +6,7 @@ Authors: Karn Seth
 
 import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontierTests.Crypto.UCMultiSession
 
@@ -361,8 +362,8 @@ theorem lazy_sampling_witness :
   intro prog
   have hE : ((SSP.parFin (fun _ : Fin 2 => coinMachine)).run prog).eval true =
       (2 : ENNReal)⁻¹ := by
-    simp only [Machine.run, Machine.link, SSP.parFin, coinMachine, prog,
-      OracleComp.pi_succ, OracleComp.pi_zero, Machine.runFrom_bind, Machine.runFrom_query,
+    simp only [Machine.run, Machine.link, SSP.parFin, SSP.prodOfDep, SSP.parFinDep, coinMachine,
+      prog, OracleComp.pi_succ, OracleComp.pi_zero, Machine.runFrom_bind, Machine.runFrom_query,
       Machine.runFrom_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
       Machine.closeProgram_map, Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, ProbComp.eval_unifFin, pure_bind, map_bind, Functor.map_map,
@@ -550,11 +551,7 @@ private theorem drawFairBits_isQueryBounded (k : ℕ) : (drawFairBits k).IsQuery
   induction k with
   | zero => exact OracleComp.IsCostBounded.pure false 0
   | succ k ih =>
-    have hbit : (ProbComp.uniform Bool).IsQueryBounded 1 := by
-      dsimp only [OracleComp.IsQueryBounded, ProbComp.uniform, ProbComp.unifFin]
-      rw [PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
-      exact OracleComp.IsCostBounded.query (Fintype.card Bool - 1)
-    refine (hbit.bind fun b => ih.bind fun acc =>
+    refine ((ProbComp.isQueryBounded_uniform Bool).bind fun b => ih.bind fun acc =>
       OracleComp.IsCostBounded.pure (xor b acc) 0).mono (by omega)
 
 private theorem drawFairBits_bind_isQueryBounded_le {α : Type} (k n : ℕ) (cont : Bool → ProbComp α)

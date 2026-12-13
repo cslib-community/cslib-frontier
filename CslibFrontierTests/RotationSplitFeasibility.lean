@@ -1,13 +1,13 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, OpenAI
 -/
 
 module
 -- upstream: local-only (tests of the directed split feasibility theorem)
 
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SplitFeasibility
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SplitFeasibility
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Correctness
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.IntervalCases
@@ -16,14 +16,14 @@ import Mathlib.Tactic.IntervalCases
 fiber in a graph containing parallel edges and an isolated vertex. All feasibility witnesses
 come from a checked original successor certificate, without a query-completeness premise. -/
 
-public section
+set_option linter.privateModule false
 
 open Cslib.Complexity.Graph Cslib.Complexity.Graph.RotationRecognition
 
 namespace Cslib.Tests.RotationSplitFeasibility
 
 /-- A loop, two parallel occurrences, and an isolated vertex. -/
-@[expose] def input : FixedRotationInput :=
+def input : FixedRotationInput :=
   ⟨⟨[0, 1, 2], [(0, 0), (0, 1), (0, 1)]⟩, List.replicate 3 none⟩
 
 private def cert : RotationCertificate := ⟨[1, 2, 4, 5, 0, 3]⟩
@@ -113,5 +113,16 @@ example (h : Feasible (split input 0 [1, 2])) :
   obtain ⟨r, hg, _, hc⟩ := (feasible_split_iff hvalid (by decide) (by rfl)
     (by decide) (by decide) (by simp [fiber_zero])).mp h
   exact ⟨r, hg, hc⟩
+
+private def fixedTwoLoops (word : List ℕ) : FixedRotationInput :=
+  ⟨⟨[0], [(0, 0), (0, 0)]⟩, [some word]⟩
+
+-- The same valid graph admits the consecutive order but no genus-zero interleaved order.
+example : Feasible (fixedTwoLoops [0, 1, 2, 3]) ∧ ¬ Feasible (fixedTwoLoops [0, 2, 1, 3]) := by
+  refine ⟨((query_eq_true_iff_feasible _).mp (by decide +kernel)).2, fun h => ?_⟩
+  have hv := (validate_eq_true_iff (fixedTwoLoops [0, 2, 1, 3])).mp (by decide +kernel)
+  have hq := (query_eq_true_iff_feasible _).mpr ⟨hv, h⟩
+  have hno : query (fixedTwoLoops [0, 2, 1, 3]) = false := by decide +kernel
+  exact Bool.false_ne_true (hno.symm.trans hq)
 
 end Cslib.Tests.RotationSplitFeasibility

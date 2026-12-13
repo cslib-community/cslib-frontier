@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Replay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Resource
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Retained
 
 /-! A concrete single-round machine composed with the multi-round source loop. -/
@@ -22,15 +22,16 @@ open Turing.DoubleCounting.SourceRoundLoop
 
 /-- The caller retains its counter and supplies a continuation for each verdict branch. -/
 example :
-    let E := encProd encNat (encOption encVerdict)
+    let E := encProd encNat (encSilentOption encVerdict)
     ComputableInSpace (fun p : ℕ × Option Cslib.DoubleCounting.ControllerVerdict =>
       match p.2 with
       | none => none
       | some (.bad radius) => some (p.1 + radius)
       | some (.decided answer) => some (if answer then p.1 else p.1 + 1))
-      E (encOption encNat) (fun p => (E p).length) := by
+      E (encSilentOption encNat) (fun p => (E p).length) := by
   have hmissing :=
-    budget_const (Bs := fun a => (encNat a).length) (encIn := encNat) (encB := encOption encNat)
+    budget_const (Bs := fun a => (encNat a).length) (encIn := encNat)
+      (encB := encSilentOption encNat)
       none
   have hadd := budget_natAdd (fst encNat encNat) (snd encNat encNat)
   have hcounter := fst encNat encBool
@@ -66,45 +67,6 @@ example : ComputableInSpace
 
 -- The first call counts no new vertex, and the final membership call returns a valid negative.
 example : (scan.run [] [false, false, false, false]) = .inr (some (.decided false)) := rfl
-
-/-- Whole-loop typed replay consumes the stabilized negative and excludes an invalid return. -/
-example :
-    let replay := replayTypedRounds oneVertex source callback entry (fun _ => some true) []
-      callback memberEntry (fun _ => some false) (start () 1)
-    replay [false, false, false, false] = some (some (.decided false), []) ∧
-      ∀ verdict, replay [false, false, true, false] ≠ some (some verdict, []) := by
-  dsimp only
-  have h (bits : List Bool) (verdict : Cslib.DoubleCounting.ControllerVerdict) :=
-    firstHalting_iff_replayTypedRounds oneVertex source callback entry (fun _ => some true) []
-      callback memberEntry (fun _ => some false) () 1 bits verdict
-  constructor
-  · exact (h _ _).mp ⟨NondeterministicQueryMachine.firstHalting_append_singleton scan []
-      [false, false, false] false rfl rfl, rfl⟩
-  · intro verdict hr
-    obtain ⟨_, hrun⟩ := (h _ _).mpr hr
-    change (scan.run [] [false, false, true, false]) = .inr (some verdict) at hrun
-    have hrejected : scan.run [] [false, false, true, false] = .inr none := rfl
-    rw [hrejected] at hrun
-    cases hrun
-
--- Enter a different register state and leave two bits for the enclosing loop.
-example :
-    let initial : Registers Unit := ⟨(), 3, 2, ⟨0, 0⟩⟩
-    let r := start () 1
-    let round := SourceRound.machine (roundContext oneVertex source initial) callback entry
-      (fun _ => some true)
-    let run := round.readReply SourceRound.answer [] (SourceRound.entry
-      (roundContext oneVertex source r))
-    run [false, false, false, true, false] = some (⟨⟨1, 0⟩, false⟩, [true, false]) ∧
-      run [false, false, true, true, false] = none := by
-  dsimp only
-  constructor
-  · apply (readSourceRoundReply_iff oneVertex source callback entry (fun _ => some true)
-      _ _ [] _ _ _).mpr
-    refine ⟨[false, false], rfl, (SourceRound.firstHalting_iff_replayScan _ callback entry
-      (fun _ => some true) [] [false, false] _).mp ⟨?_, rfl⟩⟩
-    exact NondeterministicQueryMachine.firstHalting_append_singleton _ [] [false] false rfl rfl
-  · rfl
 
 -- The same concrete machine has the composed clock on every branch and every input.
 example (input : List Bool) : scan.HaltsWithin input 15 := by
@@ -211,14 +173,14 @@ example (bits : List Bool) :
 example :
     ComputableInSpace (retainedRoundEntry (τ := Option Bool) retainedSize retainedSource)
       (encRegisters encBool)
-      (encProd encBool (SourceRound.encMachineState (Option Bool) (encOption encBool)))
+      (encProd encBool (SourceRound.encMachineState (Option Bool) (encSilentOption encBool)))
       (fun r => (encRegisters encBool r).length) :=
-  retainedRoundEntry_inSpace retainedSize retainedSource encBool (encOption encBool)
+  retainedRoundEntry_inSpace retainedSize retainedSource encBool (encSilentOption encBool)
     (budget_const 1) (budget_const 0)
 
 /-- Certify the transition of the context-dependent round plugged into the source loop. -/
 example :
-    let encCallee := encOption encBool
+    let encCallee := encSilentOption encBool
     let encRound := encProd encBool (SourceRound.encMachineState (Option Bool) encCallee)
     let encStep := encProd encRound encReadChoice
     let round := retainedRound retainedSize retainedSource optionalCallback retainedStart id
@@ -226,19 +188,19 @@ example :
     ComputableInSpace round.next encStep encRound (fun p => (encStep p).length) := by
   dsimp only
   refine retainedRound_next_inSpace retainedSize retainedSource optionalCallback retainedStart id
-    (start false 1) encBool (encOption encBool) ?_ ?_ ?_ ?_
+    (start false 1) encBool (encSilentOption encBool) ?_ ?_ ?_ ?_
   · exact budget_ite (fst encBool SourceRound.encState)
       (budget_const (some true)) (budget_const none)
-  · exact of_inO (ComputableInDegree.id' (enc := encOption encBool)).inO_one
+  · exact of_inO (ComputableInDegree.id' (enc := encSilentOption encBool)).inO_one
   · exact budget_const true
-  · exact fst (encOption encBool) encReadChoice
+  · exact fst (encSilentOption encBool) encReadChoice
 
 /-- Both retained entries have one round clock and admit a bound on every selector prefix. -/
 example (enabled : Bool) (input bits : List Bool) :
     let r := start enabled 1
     let round := retainedRound retainedSize retainedSource optionalCallback retainedStart id r
     let encRound := encProd encBool
-      (SourceRound.encMachineState (Option Bool) (encOption encBool))
+      (SourceRound.encMachineState (Option Bool) (encSilentOption encBool))
     round.HaltsWithin input (SourceRound.roundClock 1 0) ∧
       (encRound (round.run input bits)).length ≤
         2 * (encBool enabled).length + 1 +
@@ -248,12 +210,12 @@ example (enabled : Bool) (input bits : List Bool) :
   · exact retainedRound_haltsWithin retainedSize retainedSource optionalCallback retainedStart id
       (start enabled 1) input 0 (fun _ _ _ _ => rfl)
   · refine retainedRound_length_run_le retainedSize retainedSource optionalCallback retainedStart id
-      (start enabled 1) encBool (encOption encBool) input bits 2 ?_
+      (start enabled 1) encBool (encSilentOption encBool) input bits 2 ?_
     intro req _ choices
     rw [optionalCallback.replay_of_halted input rfl choices]
     cases enabled
-    · exact (show (encOption encBool none).length ≤ 2 by decide)
-    · exact (show (encOption encBool (some true)).length ≤ 2 by decide)
+    · exact (show (encSilentOption encBool none).length ≤ 2 by decide)
+    · exact (show (encSilentOption encBool (some true)).length ≤ 2 by decide)
 
 /-- The retained round and final membership share an all-branch loop clock. -/
 example (input : List Bool) : retainedLoop.HaltsWithin input
