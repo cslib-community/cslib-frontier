@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 
 /-!
 # Bit-string entries of finite wire covers
@@ -32,7 +31,7 @@ open Circuits.Arithmetic.Separation.Prices (binaryWireProduct)
 variable {I E : Type} {K : Type*} [DecidableEq I] [Fintype E] [DecidableEq E] [CommSemiring K]
 
 /-- Supply index at a party when every incident wire carries one shared bit string. -/
-def incidentLeg (src dst : E → I) (w : E → ℕ) (p : I)
+@[expose] def incidentLeg (src dst : E → I) (w : E → ℕ) (p : I)
     (x : (e : {e // src e = p ∨ dst e = p}) → BitString (w e.val)) :
     (binaryWireProduct K src dst w).Index p := fun e j =>
   BitString.equivFin _ (x ⟨e, by
@@ -43,7 +42,7 @@ def incidentLeg (src dst : E → I) (w : E → ℕ) (p : I)
 
 omit [Fintype E] [DecidableEq E] in
 /-- The placed wire is the equality indicator on its two endpoint coordinates. -/
-theorem wire_entry (d : ℕ) (src dst : I) (y : ∀ p, (wire K d src dst).Index p) :
+private theorem wire_entry (d : ℕ) (src dst : I) (y : ∀ p, (wire K d src dst).Index p) :
     (wire K d src dst).entry y =
       @ite K _ (instDecidableEqFin d (y src ⟨0, rfl⟩) (y dst ⟨1, rfl⟩)) 1 0 :=
   unit_two_entry (K := K) (fun j => y (![src, dst] j) ⟨j, rfl⟩)
@@ -85,12 +84,13 @@ abbrev WireEnds (src dst : E → I) (b : E → ℕ) (p : I) :=
 @[expose] def wireKernel (src dst : E → I) (b : E → ℕ) (y : (p : I) → WireEnds src dst b p) : K :=
   ∏ e, if y (src e) e ⟨0, rfl⟩ = y (dst e) e ⟨1, rfl⟩ then 1 else 0
 
-/-- Any finite cover between binary wire products yields tables on explicit exterior and
-incident bit strings, including zero-width wires and self-loops. -/
-theorem exists_entries_of_width_cover {S : Type} [Fintype S] [DecidableEq S] {m : ℕ}
-    (src dst : E → I) (a z : S → I) (b : E → ℕ) (w : Fin m → S → ℕ)
+/-- A cover indexed by any finite type between binary wire products yields tables on
+explicit exterior and incident bit strings, including zero-width wires and self-loops. -/
+theorem exists_entries_of_width_cover {S : Type} [Fintype S] [DecidableEq S]
+    {κ : Type} [Fintype κ]
+    (src dst : E → I) (a z : S → I) (b : E → ℕ) (w : κ → S → ℕ)
     (h : (binaryWireProduct K src dst b).CoveredBy (fun k => binaryWireProduct K a z (w k))) :
-    ∃ L : (k : Fin m) → (p : I) → WireEnds src dst b p →
+    ∃ L : (k : κ) → (p : I) → WireEnds src dst b p →
         ((e : {e // a e = p ∨ z e = p}) → BitString (w k e.val)) → K,
       ∀ x, wireKernel src dst b x =
         ∑ k, ∑ y : (e : S) → BitString (w k e), ∏ p, L k p (x p) (fun e => y e.val) := by
