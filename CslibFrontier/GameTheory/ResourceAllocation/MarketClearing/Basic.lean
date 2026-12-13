@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
-import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Analysis.Calculus.FDeriv.Prod
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -50,7 +49,7 @@ Definitions 21.5–21.8 and Eq. (21.38)).
 
 public section
 
-open Filter Set
+open Set
 open scoped Topology
 
 namespace Cslib.GameTheory
@@ -243,29 +242,6 @@ theorem elasticityEfficiencyBound_le_three_fourths {c : ℝ} (hc : 1 ≤ c) :
     elasticityEfficiencyBound c ≤ 3 / 4 := by
   rw [← elasticityEfficiencyBound_one]
   exact elasticityEfficiencyBound_strictAntiOn.antitoneOn le_rfl hc hc
-
-/-! ### Shared bid-profile summation helpers -/
-
-/-- A nonnegative bid vector with at least one nonzero entry has strictly positive sum. -/
-theorem sum_pos_of_nonneg_exists_ne_zero {ι : Type*} [Fintype ι] {θ : ι → ℝ}
-    (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) : 0 < ∑ i, θ i := by
-  obtain ⟨i₀, hi₀⟩ := hne
-  exact Finset.sum_pos' (fun i _ => hθ i) ⟨i₀, Finset.mem_univ _, (hθ i₀).lt_of_ne' hi₀⟩
-
-/-- Nonnegativity and total-bid formula after updating a single user's bid `θ i` to `t ≥ 0`. -/
-theorem update_nonneg_and_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {θ : ι → ℝ} (hθ : ∀ j, 0 ≤ θ j) (i : ι) {t : ℝ} (ht : 0 ≤ t) :
-    (∀ j, 0 ≤ Function.update θ i t j) ∧
-      ∑ j, Function.update θ i t j = t + ∑ j ∈ Finset.univ.erase i, θ j := by
-  refine ⟨fun j => by by_cases hj : j = i <;> simp [hj, ht, hθ], ?_⟩
-  exact Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ z => z) θ t
-
-/-- If every user faces positive competing bids, the total bid is strictly positive. -/
-theorem sum_pos_of_sum_erase_pos {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]
-    {θ : ι → ℝ} (hθ : ∀ i, 0 ≤ θ i) (h : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θ j) :
-    0 < ∑ j, θ j :=
-  (h (Classical.arbitrary ι)).trans_le
-    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun j _ _ => hθ j)
 
 /-! ### Basic properties of `IsSmoothMarketClearing` and `clearingPrice` -/
 

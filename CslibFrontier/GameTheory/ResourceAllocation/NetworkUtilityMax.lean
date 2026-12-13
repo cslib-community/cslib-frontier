@@ -272,8 +272,10 @@ theorem IsWirelessKKT.isWirelessOptimum [Fintype R] [Fintype L] [Fintype S] [Dec
   refine ⟨hkkt.feasible, fun x' f' hfeas' => ?_⟩
   have hpt : ∀ r, W.utility r (x' r) - W.routePrice p r * x' r ≤
       W.utility r (x r) - W.routePrice p r * x r := fun r =>
-    NetworkUtilityModel.priceTaking_optimal_of_derivWithin (hconc r) (hdiff r) (hkkt.feasible.1 r)
-      (hkkt.deriv_le r) (hkkt.deriv_eq_of_pos r) (hfeas'.1 r)
+    NetworkUtilityModel.IsKKT.priceTaking_optimal
+      (M := { W.toNetworkUtilityModel with capacity := W.scheduledCapacity f })
+      ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.price_nonneg, hkkt.comp_slack,
+        hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩ hconc hdiff r (hfeas'.1 r)
   have hsum := Finset.sum_le_sum fun r (_ : r ∈ Finset.univ) => hpt r
   simp only [Finset.sum_sub_distrib] at hsum
   rw [W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad p x',
@@ -324,7 +326,8 @@ theorem IsWirelessOptimum.exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype 
     (g := Sum.elim (fun r => derivWithin (W.utility r) (Ici 0) (x r)) 0)
     (W.isWirelessFeasible_iff_constraintMap_le.1 hopt.1) fun d hd => by
       rw [← Sum.elim_comp_inl_inr d, sumElim_dotProduct_sumElim, zero_dotProduct, add_zero]
-      refine W.derivWithin_dotProduct_nonpos hdiff hopt.1.1 (hd.mono fun t ht => ?_)
+      refine W.derivWithin_dotProduct_nonpos (fun r => hdiff r (x r) (hopt.1.1 r))
+        (hd.mono fun t ht => ?_)
       have hfeas : W.IsWirelessFeasible (x + t • (d ∘ Sum.inl)) (f + t • (d ∘ Sum.inr)) :=
         W.isWirelessFeasible_iff_constraintMap_le.2 <| by
           convert ht using 2
@@ -512,7 +515,7 @@ theorem IsWirelessDualTrajectory.tendsto_of_myopic [Fintype R] [Fintype L] [Fint
       (∀ r, 0 < xStar r →
         Tendsto (fun t => W.routePrice (p t) r) atTop (𝓝 (W.routePrice pStar r))) ∧
       ((∀ r, 0 < xStar r) → Function.Injective W.routePrice → Tendsto p atTop (𝓝 pStar)) :=
-  W.toNetworkUtilityModel.tendsto_of_myopic_drift hcap hU hstrict hkkt.feasible.1 hkkt.deriv_le
+  W.toNetworkUtilityModel.tendsto_of_myopic_drift hU hstrict hkkt.feasible.1 hkkt.deriv_le
     hkkt.deriv_eq_of_pos htraj.2
     (fun t ht l => ⟨W.scheduledCapacity_nonneg hcap (hf_dist t ht) l,
       W.scheduledCapacity_le_capacity hcap (hf_dist t ht) l⟩)

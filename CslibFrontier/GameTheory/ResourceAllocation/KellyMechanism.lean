@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.NashEquilibrium
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -160,7 +161,10 @@ private theorem twoTierLinearGame_isNashEquilibrium [Fintype ι] [DecidableEq ι
   set G := twoTierLinearGame i₀ a b
   set w : ι → ℝ := fun i => if i = i₀ then w₀ else w₁
   have hW_pos : 0 < W := hw₀.trans_lt h0_lt
-  have hsum_w : ∑ i, w i = W := (twoTierLinearGame_sum_twoTier i₀ w₀ w₁).trans hsum
+  have hsum_w : ∑ i, w i = W := by
+    simpa [w, Nat.cast_sub (Fintype.card_pos_iff.mpr ⟨i₀⟩)] using
+      (Fintype.sum_ite_mem_const ({i₀} : Finset ι) w₀ w₁).trans (by
+        simpa [Nat.cast_sub (Fintype.card_pos_iff.mpr ⟨i₀⟩)] using hsum)
   have hprice : G.price w = W := by simp [price, G, twoTierLinearGame, hsum_w]
   have halloc : ∀ i, G.allocation w i = if i = i₀ then w₀ / W else w₁ / W :=
     twoTierLinearGame_allocation_twoTier i₀ a b hsum

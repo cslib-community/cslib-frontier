@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -10,9 +10,6 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Lyapunov
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.PropFair
-import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.Tactic.FieldSimp
@@ -283,7 +280,6 @@ the pointwise Lyapunov drift bound (used for both wireline Eqs. (22.13)+(22.15) 
 relaxed Max-Weight Eqs. (22.15)+(22.21)). -/
 theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
     {x : ℝ → R → ℝ} {svc : ℝ → L → ℝ} {p : ℝ → L → ℝ} {xStar : R → ℝ} {pStar : L → ℝ}
-    (hcap : ∀ l, 0 ≤ M.capacity l)
     (hU : ∀ r, IsAdmissibleUtility (M.utility r))
     (hstrict : ∀ r, StrictConcaveOn ℝ (Ici 0) (M.utility r))
     (hxStar0 : ∀ r, 0 ≤ xStar r)
@@ -307,6 +303,7 @@ theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
       (∀ r, 0 < xStar r →
         Tendsto (fun t => M.routePrice (p t) r) atTop (𝓝 (M.routePrice pStar r))) ∧
       ((∀ r, 0 < xStar r) → Function.Injective M.routePrice → Tendsto p atTop (𝓝 pStar)) := by
+  have hcap : ∀ l, 0 ≤ M.capacity l := fun l => (hsvc 0 le_rfl l).1.trans (hsvc 0 le_rfl l).2
   have hanti : ∀ r, StrictAntiOn (derivWithin (M.utility r) (Ici 0)) (Ici 0) :=
     fun r => (hstrict r).strictAntiOn_derivWithin (hU r).differentiableOn
   let X : R → ℝ := fun r => max (x 0 r) ((∑ l ∈ M.route r, M.capacity l) + 1)
@@ -438,8 +435,9 @@ theorem lyapunov_sub_le_integral_of_pointwise [Fintype R] [Fintype L]
   rw [heq]
   have hrhs_int : IntervalIntegrable
       (fun s => ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r))
-      volume a b :=
-    intervalIntegrable_fun_sum fun r _ =>
+      volume a b := by
+    simpa only [Finset.sum_fn, Pi.sub_apply, NetworkUtilityModel.routePrice] using
+      IntervalIntegrable.sum Finset.univ fun r _ =>
       ((hx_int r).sub (intervalIntegrable_const (c := xStar r))).continuousOn_mul
         ((continuousOn_finsetSum _ fun l _ => continuousOn_of_integral_traj (hp l) ha hb).sub
           continuousOn_const)
@@ -626,7 +624,7 @@ theorem IsDualPriceTrajectory.tendsto_of_myopic [Fintype R] [Finite L] [Decidabl
         Tendsto (fun t => M.routePrice (p t) r) atTop (𝓝 (M.routePrice pStar r))) ∧
       ((∀ r, 0 < xStar r) → Function.Injective M.routePrice → Tendsto p atTop (𝓝 pStar)) := by
   let : Fintype L := Fintype.ofFinite L
-  exact M.tendsto_of_myopic_drift hcap hU hstrict hkkt.feasible.1 hkkt.deriv_le
+  exact M.tendsto_of_myopic_drift hU hstrict hkkt.feasible.1 hkkt.deriv_le
     hkkt.deriv_eq_of_pos htraj.2 (fun _ _ l => ⟨hcap l, le_rfl⟩) hx0 hctrl_le hctrl_eq
     fun t ht => M.dual_lyapunov_integrand_le hkkt.feasible (htraj.1 t ht) hkkt.price_nonneg
       hkkt.comp_slack

@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -38,6 +38,173 @@ open Filter MeasureTheory Set
 open scoped Topology
 
 namespace Cslib.GameTheory
+
+/-- Enlarging a modulus radius `r` on the nonnegative orthant by a small margin `ρ > 0` increases
+oscillation of a continuous function `g` by at most `η`. -/
+private theorem exists_enlarged_orthant_modulus {L : Type*} [Finite L]
+    {g : (L → ℝ) → L → ℝ} (hg_cont : ContinuousOn g {q | ∀ l', 0 ≤ q l'})
+    {p₀ : L → ℝ} (hp₀ : ∀ l', 0 ≤ p₀ l') {r ε η : ℝ} (hr : 0 ≤ r) (hη : 0 < η) (l : L)
+    (hg_mod : ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - p₀ l'| ≤ r) → |g q l - g p₀ l| ≤ ε) :
+    ∃ ρ > 0, ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - p₀ l'| ≤ ρ + r) →
+      |g q l - g p₀ l| ≤ ε + η := by
+  let : Fintype L := Fintype.ofFinite L
+  let bigBox : Set (L → ℝ) := Set.pi Set.univ fun l' => Icc 0 (p₀ l' + r + 1)
+  have hbig_comp : IsCompact bigBox := isCompact_univ_pi fun _ => isCompact_Icc
+  have hbig_cont : ContinuousOn (fun q => g q l) bigBox :=
+    ((continuous_apply l).continuousOn.comp hg_cont (mapsTo_univ _ _)).mono
+      fun q hq l' => (hq l' (Set.mem_univ l')).1
+  obtain ⟨ρ, hρ_pos, hρ_uc⟩ :=
+    Metric.uniformContinuousOn_iff.mp (hbig_comp.uniformContinuousOn_of_continuous hbig_cont) η hη
+  refine ⟨min (ρ / 2) 1, lt_min (half_pos hρ_pos) zero_lt_one, fun q hq0 hq_dist => ?_⟩
+  let q' : L → ℝ := fun l' => max (max 0 (p₀ l' - r)) (min (p₀ l' + r) (q l'))
+  have hq'_nn : ∀ l', 0 ≤ q' l' := fun l' => (le_max_left 0 _).trans (le_max_left _ _)
+  have hq'_le : ∀ l', q' l' ≤ p₀ l' + r := fun l' =>
+    max_le (max_le (by linarith [hp₀ l']) (by linarith)) (min_le_left _ _)
+  have hq'_ge : ∀ l', p₀ l' - r ≤ q' l' := fun l' => (le_max_right 0 _).trans (le_max_left _ _)
+  have hq'_big : q' ∈ bigBox := fun l' _ => ⟨hq'_nn l', (hq'_le l').trans (by linarith)⟩
+  have hq_big : q ∈ bigBox := fun l' _ =>
+    ⟨hq0 l', by linarith [(abs_le.mp (hq_dist l')).2, (min_le_right (ρ / 2) 1 : min (ρ / 2) 1 ≤ 1)]⟩
+  have hdist_qq' : dist q q' < ρ := by
+    rw [dist_pi_lt_iff hρ_pos]
+    intro l'
+    rw [Real.dist_eq]
+    have hd := abs_le.mp (hq_dist l')
+    have hρ2 : min (ρ / 2) 1 ≤ ρ / 2 := min_le_left _ _
+    dsimp only [q']
+    rcases le_or_gt (q l') (p₀ l' - r) with hlo | hmid1
+    · have hmax0 : max 0 (p₀ l' - r) = p₀ l' - r := max_eq_right (by linarith [hq0 l'])
+      rw [hmax0, min_eq_right (by linarith), max_eq_left hlo,
+        abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hlo)]
+      linarith
+    · rcases le_or_gt (q l') (p₀ l' + r) with hmid2 | hhi
+      · rw [min_eq_right hmid2, max_eq_right (max_le (hq0 l') hmid1.le), sub_self, abs_zero]
+        exact hρ_pos
+      · rw [min_eq_left hhi.le, max_eq_right (max_le (by linarith [hp₀ l']) (by linarith)),
+          abs_of_nonneg (by linarith)]
+        linarith
+  have hg_qq' := hρ_uc q hq_big q' hq'_big hdist_qq'
+  rw [Real.dist_eq] at hg_qq'
+  have hg_q' := hg_mod q' hq'_nn fun l' =>
+    abs_le.mpr ⟨by linarith [hq'_ge l'], by linarith [hq'_le l']⟩
+  have htri : |g q l - g p₀ l| ≤ |g q l - g q' l| + |g q' l - g p₀ l| := by
+    simpa only [sub_add_sub_cancel] using abs_add_le (g q l - g q' l) (g q' l - g p₀ l)
+  linarith
+
+/-- Endpoint approximation relating `p (t + δ) l - p t l` to Euler grid endpoints
+`seq k₂ l - seq k₁ l` when `k₁ = ⌈t / h⌉` and `k₂ = ⌊(t + δ) / h⌋`. -/
+private theorem abs_sub_euler_endpoints_le {L : Type*} {seq : ℕ → L → ℝ} {p : ℝ → L → ℝ}
+    {h t δ B tol : ℝ} (l : L) (hh : 0 < h) (ht : 0 ≤ t) (hB : 0 ≤ B) (hhδ : h ≤ δ)
+    (hlip : ∀ s ∈ Ici (0 : ℝ), ∀ u ∈ Ici (0 : ℝ), |p u l - p s l| ≤ B * |u - s|)
+    (hunif : ∀ s ∈ Icc (0 : ℝ) (t + δ), |projEulerInterp seq h s l - p s l| < tol) :
+    |(p (t + δ) l - p t l) - (seq (Nat.floor ((t + δ) / h)) l - seq (Nat.ceil (t / h)) l)| ≤
+      2 * tol + 2 * B * h := by
+  let k₁ : ℕ := Nat.ceil (t / h)
+  let k₂ : ℕ := Nat.floor ((t + δ) / h)
+  have hδ : 0 < δ := hh.trans_le hhδ
+  have hk1_lo : t ≤ (k₁ : ℝ) * h := (div_le_iff₀ hh).mp (Nat.le_ceil _)
+  have hk1_hi : (k₁ : ℝ) * h ≤ t + h := by
+    have h1 := mul_le_mul_of_nonneg_right (Nat.ceil_lt_add_one (div_nonneg ht hh.le)).le hh.le
+    have h2 : (t / h + 1) * h = t + h := by field_simp [hh.ne']
+    linarith
+  have hk2_hi : (k₂ : ℝ) * h ≤ t + δ :=
+    (le_div_iff₀ hh).mp (Nat.floor_le (div_nonneg (by linarith) hh.le))
+  have hk2_lo : t + δ - h ≤ (k₂ : ℝ) * h := by
+    have h1 := mul_le_mul_of_nonneg_right (Nat.lt_floor_add_one ((t + δ) / h)).le hh.le
+    have h2 : ((t + δ) / h) * h = t + δ := div_mul_cancel₀ _ hh.ne'
+    linarith
+  have hu1 := hunif ((k₁ : ℝ) * h) ⟨ht.trans hk1_lo, by linarith⟩
+  have hu2 := hunif ((k₂ : ℝ) * h) ⟨by linarith, hk2_hi⟩
+  rw [projEulerInterp_nat_mul _ hh] at hu1 hu2
+  have hp1 := hlip t ht ((k₁ : ℝ) * h) (ht.trans hk1_lo)
+  rw [abs_of_nonneg (sub_nonneg.mpr hk1_lo)] at hp1
+  have hp2 := hlip ((k₂ : ℝ) * h) (Set.mem_Ici.mpr (by linarith)) (t + δ)
+    (Set.mem_Ici.mpr (by linarith))
+  rw [abs_of_nonneg (sub_nonneg.mpr hk2_hi)] at hp2
+  have hlip1 : |p ((k₁ : ℝ) * h) l - p t l| ≤ B * h :=
+    hp1.trans (mul_le_mul_of_nonneg_left (by linarith) hB)
+  have hlip2 : |p (t + δ) l - p ((k₂ : ℝ) * h) l| ≤ B * h :=
+    hp2.trans (mul_le_mul_of_nonneg_left (by linarith) hB)
+  have hsub : (p (t + δ) l - p t l) - (seq k₂ l - seq k₁ l) =
+      (p (t + δ) l - p ((k₂ : ℝ) * h) l) - (seq k₂ l - p ((k₂ : ℝ) * h) l) +
+      (p ((k₁ : ℝ) * h) l - p t l) + (seq k₁ l - p ((k₁ : ℝ) * h) l) := by ring
+  rw [hsub]
+  have htri1 := abs_add_le
+    ((p (t + δ) l - p ((k₂ : ℝ) * h) l) - (seq k₂ l - p ((k₂ : ℝ) * h) l) +
+      (p ((k₁ : ℝ) * h) l - p t l))
+    (seq k₁ l - p ((k₁ : ℝ) * h) l)
+  have htri2 := abs_add_le
+    ((p (t + δ) l - p ((k₂ : ℝ) * h) l) - (seq k₂ l - p ((k₂ : ℝ) * h) l))
+    (p ((k₁ : ℝ) * h) l - p t l)
+  have htri3 := abs_sub
+    (p (t + δ) l - p ((k₂ : ℝ) * h) l)
+    (seq k₂ l - p ((k₂ : ℝ) * h) l)
+  linarith
+
+private theorem ceil_div_lt_floor_add_div {t δ h : ℝ} (ht : 0 ≤ t) (hh : 0 < h)
+    (h2h : 2 * h ≤ δ) : Nat.ceil (t / h) < Nat.floor ((t + δ) / h) := by
+  have h1 : (Nat.ceil (t / h) : ℝ) < t / h + 1 := Nat.ceil_lt_add_one (div_nonneg ht hh.le)
+  have h2 : (t + δ) / h - 1 < (Nat.floor ((t + δ) / h) : ℝ) := by
+    linarith [Nat.lt_floor_add_one ((t + δ) / h)]
+  have h3 : (t + δ) / h - t / h = δ / h := by ring
+  have h4 : 2 ≤ δ / h := (le_div_iff₀ hh).mpr (by linarith)
+  exact_mod_cast (by linarith : (Nat.ceil (t / h) : ℝ) < (Nat.floor ((t + δ) / h) : ℝ))
+
+private theorem mul_step_mem_Icc_of_mem_Ico {t δ h : ℝ} (ht : 0 ≤ t) (hδ : 0 ≤ δ) (hh : 0 < h)
+    {k : ℕ} (hk : k ∈ Finset.Ico (Nat.ceil (t / h)) (Nat.floor ((t + δ) / h))) :
+    t ≤ (k : ℝ) * h ∧ (k : ℝ) * h ≤ t + δ := by
+  have hk1 : (Nat.ceil (t / h) : ℝ) ≤ (k : ℝ) := Nat.cast_le.mpr (Finset.mem_Ico.mp hk).1
+  have hk2 : (k : ℝ) ≤ (Nat.floor ((t + δ) / h) : ℝ) :=
+    Nat.cast_le.mpr (Finset.mem_Ico.mp hk).2.le
+  have hlo : t / h ≤ (Nat.ceil (t / h) : ℝ) := Nat.le_ceil _
+  have hhi : (Nat.floor ((t + δ) / h) : ℝ) ≤ (t + δ) / h :=
+    Nat.floor_le (div_nonneg (by linarith) hh.le)
+  exact ⟨(div_le_iff₀ hh).mp (hlo.trans hk1), (le_div_iff₀ hh).mp (hk2.trans hhi)⟩
+
+private theorem sub_ceil_floor_mul_bounds {t δ h : ℝ} (ht : 0 ≤ t) (hh : 0 < h)
+    (h2h : 2 * h ≤ δ) :
+    δ - 2 * h ≤ ((Nat.floor ((t + δ) / h) - Nat.ceil (t / h) : ℕ) : ℝ) * h ∧
+      ((Nat.floor ((t + δ) / h) - Nat.ceil (t / h) : ℕ) : ℝ) * h ≤ δ := by
+  have hδ : 0 < δ := by linarith
+  have hlt := ceil_div_lt_floor_add_div ht hh h2h
+  rw [Nat.cast_sub hlt.le]
+  have h1 : (Nat.ceil (t / h) : ℝ) < t / h + 1 := Nat.ceil_lt_add_one (div_nonneg ht hh.le)
+  have h2 : t / h ≤ (Nat.ceil (t / h) : ℝ) := Nat.le_ceil _
+  have h3 : (Nat.floor ((t + δ) / h) : ℝ) ≤ (t + δ) / h :=
+    Nat.floor_le (div_nonneg (by linarith) hh.le)
+  have h4 : (t + δ) / h - 1 < (Nat.floor ((t + δ) / h) : ℝ) := by
+    linarith [Nat.lt_floor_add_one ((t + δ) / h)]
+  have hdiv : (t + δ) / h - t / h = δ / h := by ring
+  constructor
+  · have hmul := mul_le_mul_of_nonneg_right
+      (by linarith : δ / h - 2 ≤ (Nat.floor ((t + δ) / h) : ℝ) - (Nat.ceil (t / h) : ℝ)) hh.le
+    have h6 : (δ / h - 2) * h = δ - 2 * h := by field_simp [hh.ne']
+    linarith
+  · have hmul := mul_le_mul_of_nonneg_right
+      (by linarith : (Nat.floor ((t + δ) / h) : ℝ) - (Nat.ceil (t / h) : ℝ) ≤ δ / h) hh.le
+    have h6 : δ / h * h = δ := div_mul_cancel₀ δ hh.ne'
+    linarith
+
+private theorem abs_eulerSeq_sub_limit_le {L : Type*} {seq : ℕ → L → ℝ} {p : ℝ → L → ℝ}
+    {h t δ B tol : ℝ} (hh : 0 < h) (ht : 0 ≤ t) (hδ : 0 ≤ δ) (hB : 0 ≤ B)
+    (hlip : ∀ l', ∀ s ∈ Ici (0 : ℝ), ∀ u ∈ Ici (0 : ℝ), |p u l' - p s l'| ≤ B * |u - s|)
+    (hunif : ∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l', |projEulerInterp seq h s l' - p s l'| < tol)
+    {k : ℕ} (hk : k ∈ Finset.Ico (Nat.ceil (t / h)) (Nat.floor ((t + δ) / h))) (l' : L) :
+    |seq k l' - p t l'| ≤ tol + B * δ := by
+  obtain ⟨hk_lo, hk_hi⟩ := mul_step_mem_Icc_of_mem_Ico ht hδ hh hk
+  have hu_eq : projEulerInterp seq h ((k : ℝ) * h) l' = seq k l' :=
+    projEulerInterp_nat_mul seq hh k l'
+  have h1 := hunif ((k : ℝ) * h) ⟨ht.trans hk_lo, hk_hi⟩ l'
+  have h2 := hlip l' t ht ((k : ℝ) * h) (ht.trans hk_lo)
+  rw [abs_of_nonneg (sub_nonneg.mpr hk_lo)] at h2
+  have h3 : B * ((k : ℝ) * h - t) ≤ B * δ := mul_le_mul_of_nonneg_left (by linarith) hB
+  have htri : |seq k l' - p t l'| ≤
+      |projEulerInterp seq h ((k : ℝ) * h) l' - p ((k : ℝ) * h) l'| +
+      |p ((k : ℝ) * h) l' - p t l'| := by
+    rw [← hu_eq]
+    simpa only [sub_add_sub_cancel] using abs_add_le
+      (projEulerInterp seq h ((k : ℝ) * h) l' - p ((k : ℝ) * h) l')
+      (p ((k : ℝ) * h) l' - p t l')
+  linarith
 
 /-- Bundled state and invariants for extracting a limiting selection and Carathéodory derivative
 along a convergent subsequence of projected Euler interpolants. -/
@@ -173,7 +340,7 @@ private theorem bilinear_maxWeight_approx {L S : Type*} [Fintype L] (ctx : Compa
   have hr0 : N₀ ≤ ψ r := ((le_max_left _ _).trans (le_max_left _ _)).trans (hψ_mono.id_le r)
   have hrNu : Nu ≤ ψ r := ((le_max_right _ _).trans (le_max_left _ _)).trans (hψ_mono.id_le r)
   have hlt : ctx.k₁ t (ψ r) < ctx.k₂ t δ (ψ r) :=
-    ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r)) (hN₀ (ψ r) hr0)
+    ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r)) (by linarith [hN₀ (ψ r) hr0])
   have hcard_pos : (0 : ℝ) < ((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) :=
     Nat.cast_pos.mpr (Nat.sub_pos_of_lt hlt)
   have hper_k : ∀ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
@@ -263,8 +430,9 @@ private theorem diffQuot_of_tele {L S : Type*} [Fintype L]
     (by positivity : (0 : ℝ) < η / 4)
     (lt_min (div_pos (mul_pos hη hδ) (by positivity : (0 : ℝ) < 16 * D)) hhnCap)
   have hpos := ctx.hhn_pos (ψ r)
-  have hlt := ceil_div_lt_floor_add_div ht.le hpos (hN₀ (ψ r) hr0)
-  have hgrid_end := abs_sub_euler_endpoints_le l hpos ht.le ctx.hB0 (hN₀ (ψ r) hr0)
+  have h2h : 2 * ctx.hn (ψ r) ≤ δ := by linarith [hN₀ (ψ r) hr0]
+  have hlt := ceil_div_lt_floor_add_div ht.le hpos h2h
+  have hgrid_end := abs_sub_euler_endpoints_le l hpos ht.le ctx.hB0 (by linarith)
     (ctx.hp_lip l) fun s hs =>
       (hunif s hs l).trans_le ((min_le_left _ _).trans (min_le_right _ _))
   have htele_r := htele r hr0 (fun s hs l' => (hunif s hs l').trans_le (min_le_right _ _))
@@ -297,12 +465,11 @@ private theorem diffQuot_of_tele {L S : Type*} [Fintype L]
   have hhnD : ctx.hn (ψ r) * D < η * δ / 16 := by
     linarith [(lt_div_iff₀ (by positivity : (0 : ℝ) < 16 * D)).mp
       (hhn_small.trans_le (min_le_left _ _))]
-  obtain ⟨hlen_lo, hlen_hi⟩ := sub_ceil_floor_mul_bounds ht.le hpos (hN₀ (ψ r) hr0)
-  have hcval_abs : |cval| ≤ D := by
-    have htri := abs_sub_le gPt 0 (ctx.c₀ l + svcAvg)
-    rw [sub_zero, zero_sub, abs_neg] at htri
-    linarith [htri, abs_add_le (ctx.c₀ l) svcAvg,
-      ctx.hMsvc (ctx.fAvg t δ (ψ r)) (ctx.fAvg_mem t δ (ψ r)) l, ctx.hB0]
+  obtain ⟨hlen_lo, hlen_hi⟩ := sub_ceil_floor_mul_bounds ht.le hpos h2h
+  have hcval_abs : |cval| ≤ D :=
+    (abs_sub gPt (ctx.c₀ l + svcAvg)).trans <| by
+      linarith [abs_add_le (ctx.c₀ l) svcAvg,
+        ctx.hMsvc (ctx.fAvg t δ (ψ r)) (ctx.fAvg_mem t δ (ψ r)) l, ctx.hB0]
   have hL_diff : |Llen * cval - δ * cval| ≤ 2 * ctx.hn (ψ r) * D := by
     rw [show Llen * cval - δ * cval = -(δ - Llen) * cval by ring, abs_mul, abs_neg,
       abs_of_nonneg (sub_nonneg.mpr hlen_hi)]
@@ -338,7 +505,8 @@ private theorem diffQuot_bounds {L S : Type*} [Fintype L] (ctx : CompactSelEuler
   constructor
   · have hneg := ctx.diffQuot_of_tele ht hδ hN₀ hψ_mono hψ_lim l hε hg_mod (-1) (Or.inr rfl)
       zero_lt_one zero_lt_one fun r hr0 _ _ => by
-        have hlt := ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r)) (hN₀ (ψ r) hr0)
+        have hlt := ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r))
+          (show 2 * ctx.hn (ψ r) ≤ δ by linarith [hN₀ (ψ r) hr0])
         have hsum_le : ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
             ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
               (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) ≤
@@ -360,9 +528,12 @@ private theorem diffQuot_bounds {L S : Type*} [Fintype L] (ctx : CompactSelEuler
       (by positivity : 0 < ctx.p t l / 4) (by positivity : 0 < ctx.p t l / 4 / (ctx.B + 1))
       fun r hr0 hunif hhn_lt => by
         have hpos := ctx.hhn_pos (ψ r)
-        have hlt := ceil_div_lt_floor_add_div ht.le hpos (hN₀ (ψ r) hr0)
+        have hlt := ceil_div_lt_floor_add_div ht.le hpos
+          (show 2 * ctx.hn (ψ r) ≤ δ by linarith [hN₀ (ψ r) hr0])
         have hBhn_lt : ctx.B * ctx.hn (ψ r) < ctx.p t l / 4 :=
-          mul_lt_of_lt_div_add_one ctx.hB0 (by positivity) hhn_lt
+          (mul_le_mul_of_nonneg_left hhn_lt.le ctx.hB0).trans_lt <|
+            (mul_lt_mul_of_pos_right (lt_add_one ctx.B) (by positivity)).trans_eq
+              (mul_div_cancel₀ _ hB1_pos.ne')
         have heq : ctx.seq (ψ r) (ctx.k₂ t δ (ψ r)) l - ctx.seq (ψ r) (ctx.k₁ t (ψ r)) l =
             ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
               ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
@@ -454,7 +625,9 @@ private theorem exists_deriv_eq_projDrift {L S : Type*} [Fintype L] [Finite S]
     filter_upwards [hδ_lim.eventually (Iio_mem_nhds (div_pos hρ_pos hB1))] with r hr q hq0 hq_dist
     have hdist : dist q (ctx.p t) < ρ := (dist_pi_lt_iff hρ_pos).mpr fun l' => by
       rw [Real.dist_eq]
-      exact (hq_dist l').trans_lt (mul_lt_of_lt_div_add_one ctx.hB0 hρ_pos hr)
+      exact (hq_dist l').trans_lt <| (mul_le_mul_of_nonneg_left hr.le ctx.hB0).trans_lt <|
+        (mul_lt_mul_of_pos_right (lt_add_one ctx.B) (div_pos hρ_pos hB1)).trans_eq
+          (mul_div_cancel₀ _ hB1.ne')
     exact (by simpa only [Real.dist_eq] using hρ hq0 hdist : |ctx.g q l - ctx.g (ctx.p t) l| < ε).le
   have hlower : ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fStar l) ≤
       deriv (fun s => ctx.p s l) t := le_of_forall_pos_le_add fun ε hε => by
@@ -483,7 +656,9 @@ private theorem exists_deriv_eq_projDrift {L S : Type*} [Fintype L] [Finite S]
         filter_upwards [hmod_ev (half_pos hε),
           hδ_lim.eventually (Iio_mem_nhds (div_pos hppos h4B1))] with r hmod hδr
         have h4B : 4 * ctx.B * (1 / ((χ r : ℝ) + 1)) < ctx.p t l :=
-          mul_lt_of_lt_div_add_one (by linarith [ctx.hB0]) hppos hδr
+          (mul_le_mul_of_nonneg_left hδr.le (by linarith [ctx.hB0])).trans_lt <|
+            (mul_lt_mul_of_pos_right (lt_add_one (4 * ctx.B)) (div_pos hppos h4B1)).trans_eq
+              (mul_div_cancel₀ _ h4B1.ne')
         exact (hfm_deriv (χ r) l (ε / 2) (half_pos hε) hmod).2 h4B
       have hlim := le_of_tendsto_of_tendsto hslope_lim
         ((tendsto_const_nhds.sub (tendsto_const_nhds.add hsvc_l_lim)).add tendsto_const_nhds) hev
@@ -569,21 +744,26 @@ theorem exists_projDrift_trajectory_of_compactSelection {L S : Type*} [Fintype L
   let u : ℕ → ℝ → L → ℝ := fun n => projEulerInterp (seq n) (hseq n)
   have hseq_nn : ∀ n k l, 0 ≤ seq n k l := fun n =>
     projEulerSeq_nonneg g c₀ svc sel hp₀ (hseq n)
-  have hstep : ∀ n k l, |seq n (k + 1) l - seq n k l| ≤ hseq n * B := fun n k l =>
-    abs_max_zero_add_sub_le (hseq_nn n k l) (hh_pos n).le
-      (hB (seq n k) (hseq_nn n k) (sel (seq n k)) (hsel_mem _ (hseq_nn n k)) l)
+  have hstep : ∀ n k l, |seq n (k + 1) l - seq n k l| ≤ hseq n * B := fun n k l => by
+    have h1 := (abs_max_sub_max_le_abs
+      (seq n k l + hseq n * (g (seq n k) l - (c₀ l + svc (sel (seq n k)) l)))
+      (seq n k l) 0).trans_eq
+      (by rw [add_sub_cancel_left, abs_mul, abs_of_pos (hh_pos n)])
+    rw [max_comm _ 0, max_eq_left (hseq_nn n k l)] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_left
+      (hB (seq n k) (hseq_nn n k) (sel (seq n k)) (hsel_mem _ (hseq_nn n k)) l) (hh_pos n).le)
   have hu0 : ∀ n, u n 0 = p₀ := fun n => projEulerInterp_zero (seq n) (hseq n)
   have hu_lip : ∀ n l, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
       |u n t l - u n s l| ≤ B * |t - s| := fun n l s hs t ht =>
     abs_projEulerInterp_sub_le (hh_pos n) (hstep n) hs ht l
   obtain ⟨diag, p, hdiag_mono, hp0, hp_lip, hp_unif⟩ :=
-    exists_subseq_tendstoUniformly_on_Icc hB0 hu0 hu_lip
+    exists_subseq_tendstoUniformly_on_Icc hu0 hu_lip
   have hp_nn : ∀ t ∈ Ici (0 : ℝ), ∀ l, 0 ≤ p t l := fun t ht l => by
     by_contra hlt
     push Not at hlt
     obtain ⟨N, hN⟩ := hp_unif t ht (-p t l) (neg_pos.mpr hlt)
     have h1 := hN N le_rfl t ⟨ht, le_rfl⟩ l
-    have h2 : 0 ≤ u (diag N) t l := projEulerInterp_nonneg (hseq_nn (diag N)) (hh_pos _) ht l
+    have h2 : 0 ≤ u (diag N) t l := projEulerInterp_nonneg (hseq_nn (diag N)) (hh_pos _) l
     rw [abs_lt] at h1
     linarith
   have hsvc_cont : Continuous svc := svc.continuous_of_finiteDimensional

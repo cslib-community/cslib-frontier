@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -254,74 +253,6 @@ theorem isWeightedPropFair_iff_exists_kkt [Fintype R] [Finite L] [DecidableEq L]
     have h2 : p l * M.linkLoad x l = p l * M.capacity l := by linarith [hkkt.comp_slack l]
     linarith
 
-/-- On a nonempty network with positive capacities, sending `cMin / |R|` on every route is
-strictly positive and feasible. -/
-private theorem exists_pos_isFeasible [Fintype R] [Finite L] [DecidableEq L] [Nonempty R]
-    (hroute : ∀ r, (M.route r).Nonempty) (hcap : ∀ l, 0 < M.capacity l) :
-    ∃ x₀ : R → ℝ, M.IsFeasible x₀ ∧ (∀ r, 0 < x₀ r) ∧
-      ∃ cMax > 0, ∀ x, M.IsFeasible x → ∀ r, x r ≤ cMax := by
-  let : Fintype L := Fintype.ofFinite L
-  obtain ⟨r₀⟩ := ‹Nonempty R›
-  obtain ⟨l₀, _⟩ := hroute r₀
-  have hL : (Finset.univ : Finset L).Nonempty := ⟨l₀, Finset.mem_univ l₀⟩
-  let cMin : ℝ := Finset.univ.inf' hL M.capacity
-  let cMax : ℝ := Finset.univ.sup' hL M.capacity
-  have hcMin_pos : 0 < cMin := (Finset.lt_inf'_iff hL).mpr fun l _ => hcap l
-  have hcard_pos : (0 : ℝ) < (Fintype.card R : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  refine ⟨fun _ => cMin / (Fintype.card R : ℝ), ⟨fun _ => (div_pos hcMin_pos hcard_pos).le,
-    fun l => ?_⟩, fun _ => div_pos hcMin_pos hcard_pos, cMax,
-    lt_of_lt_of_le (hcap l₀) (Finset.le_sup' M.capacity (Finset.mem_univ l₀)), fun x hx r => ?_⟩
-  · have h1 : M.linkLoad (fun _ => cMin / (Fintype.card R : ℝ)) l ≤
-        ∑ _r : R, cMin / (Fintype.card R : ℝ) :=
-      Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ =>
-        (div_pos hcMin_pos hcard_pos).le
-    have h2 : ∑ _r : R, cMin / (Fintype.card R : ℝ) = cMin := by
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hcard_pos.ne']
-    exact (h1.trans h2.le).trans (Finset.inf'_le M.capacity (Finset.mem_univ l))
-  · obtain ⟨l, hl⟩ := hroute r
-    have h1 : x r ≤ M.linkLoad x l :=
-      Finset.single_le_sum (f := x) (fun r' _ => hx.1 r')
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
-    exact (h1.trans (hx.2 l)).trans (Finset.le_sup' M.capacity (Finset.mem_univ l))
-
-/-- Logarithmic coercivity: any positive rate vector bounded above by `cMax` with one coordinate
-below `exp (-B / wMin)` has strictly lower weighted log-welfare than `x₀`. -/
-private theorem sum_mul_log_lt_of_coord_lt [Fintype R] [Nonempty R]
-    {w x₀ y : R → ℝ} {cMax ε : ℝ} (hw : ∀ r, 0 < w r) (hypos : ∀ r, 0 < y r)
-    (hy_le : ∀ r, y r ≤ cMax)
-    (hlog_ε : Real.log ε ≤
-      -((∑ r, w r * (|Real.log cMax| + |Real.log (x₀ r)|) + 1) /
-        Finset.univ.inf' Finset.univ_nonempty w))
-    {r₁ : R} (hr₁ : y r₁ < ε) :
-    ∑ r, w r * Real.log (y r) < ∑ r, w r * Real.log (x₀ r) := by
-  classical
-  let wMin : ℝ := Finset.univ.inf' Finset.univ_nonempty w
-  have hwMin_pos : 0 < wMin := (Finset.lt_inf'_iff _).mpr fun r _ => hw r
-  let B : ℝ := ∑ r, w r * (|Real.log cMax| + |Real.log (x₀ r)|) + 1
-  have hB_pos : 0 < B := by
-    have hsum0 : 0 ≤ ∑ r, w r * (|Real.log cMax| + |Real.log (x₀ r)|) :=
-      Finset.sum_nonneg fun r _ => mul_nonneg (hw r).le (by positivity)
-    linarith
-  have h1 : w r₁ * Real.log (y r₁) ≤ -B := by
-    have hly : Real.log (y r₁) ≤ -(B / wMin) := (Real.log_le_log (hypos r₁) hr₁.le).trans hlog_ε
-    have hwm : wMin ≤ w r₁ := Finset.inf'_le w (Finset.mem_univ r₁)
-    have hdiv : 0 ≤ B / wMin := div_nonneg hB_pos.le hwMin_pos.le
-    have hcancel : wMin * (-(B / wMin)) = -B := by field_simp [hwMin_pos.ne']
-    exact (mul_le_mul_of_nonneg_left hly (hw r₁).le).trans (by nlinarith)
-  have h2 : ∑ r ∈ Finset.univ.erase r₁, w r * Real.log (y r) ≤ ∑ r, w r * |Real.log cMax| :=
-    (Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
-      ((Real.log_le_log (hypos r) (hy_le r)).trans (le_abs_self _)) (hw r).le).trans <|
-      Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun r _ _ =>
-        mul_nonneg (hw r).le (abs_nonneg _)
-  have h3 : -(∑ r, w r * |Real.log (x₀ r)|) ≤ ∑ r, w r * Real.log (x₀ r) := by
-    rw [← Finset.sum_neg_distrib]
-    refine Finset.sum_le_sum fun r _ => ?_
-    nlinarith [neg_abs_le (Real.log (x₀ r)), hw r]
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ r₁)]
-  have hB_exp : B = ∑ r, w r * |Real.log cMax| + ∑ r, w r * |Real.log (x₀ r)| + 1 := by
-    simp only [B, mul_add, Finset.sum_add_distrib]
-  linarith
-
 /-- **Existence and uniqueness of weighted proportionally fair allocation** ([OzdaglarSrikant2007],
 §22.1, Eqs. (22.8)–(22.12), p. 574): for positive bids `w`, positive link capacities, and nonempty
 routes, there is a unique weighted proportionally fair rate vector `x*`, together with link
@@ -334,43 +265,67 @@ theorem existsUnique_isWeightedPropFair [Fintype R] [Finite L] [DecidableEq L]
   classical
   let : Fintype L := Fintype.ofFinite L
   have hex : ∃ x, M.IsWeightedPropFair w x := by
-    by_cases hR : Nonempty R
-    · have : Nonempty R := hR
-      obtain ⟨x₀, hx₀_feas, hx₀_pos, cMax, _, hfeas_le_cMax⟩ := M.exists_pos_isFeasible hroute hcap
-      let xMin : ℝ := Finset.univ.inf' Finset.univ_nonempty x₀
-      let wMin : ℝ := Finset.univ.inf' Finset.univ_nonempty w
-      let B : ℝ := ∑ r, w r * (|Real.log cMax| + |Real.log (x₀ r)|) + 1
-      let ε : ℝ := min xMin (Real.exp (-(B / wMin)))
-      have hε_pos : 0 < ε :=
-        lt_min ((Finset.lt_inf'_iff _).mpr fun r _ => hx₀_pos r) (Real.exp_pos _)
-      have hε_le_x₀ : ∀ r, ε ≤ x₀ r := fun r =>
-        (min_le_left _ _).trans (Finset.inf'_le x₀ (Finset.mem_univ r))
-      have hlog_ε : Real.log ε ≤ -(B / wMin) :=
-        (Real.log_le_log hε_pos (min_le_right _ _)).trans (Real.log_exp _).le
-      let K : Set (R → ℝ) := {x | M.IsFeasible x ∧ ∀ r, ε ≤ x r}
-      have hK_compact : IsCompact K := by
-        have hclosed : IsClosed {x : R → ℝ | ∀ r, ε ≤ x r} := by
-          simpa only [Set.ofPred_forall] using
-            isClosed_iInter fun r => isClosed_le continuous_const (continuous_apply r)
-        exact (M.isCompact_isFeasible hroute fun l => (hcap l).le).inter_right hclosed
-      have hcont_log : ContinuousOn (fun x : R → ℝ => ∑ r, w r * Real.log (x r)) K :=
-        continuousOn_finsetSum _ fun r _ => continuousOn_const.mul <|
-          Real.continuousOn_log.comp (continuous_apply r).continuousOn
-            fun x hx => ne_of_gt (lt_of_lt_of_le hε_pos (hx.2 r))
-      obtain ⟨xStar, hxStar_K, hxStar_max⟩ :=
-        hK_compact.exists_isMaxOn ⟨x₀, hx₀_feas, hε_le_x₀⟩ hcont_log
-      refine ⟨xStar, (M.isWeightedPropFair_iff_max_log hw).mpr
-        ⟨hxStar_K.1, fun r => lt_of_lt_of_le hε_pos (hxStar_K.2 r), fun y hy hypos => ?_⟩⟩
-      by_cases hyK : ∀ r, ε ≤ y r
-      · exact hxStar_max ⟨hy, hyK⟩
-      · push Not at hyK
-        obtain ⟨r₁, hr₁⟩ := hyK
-        exact (sum_mul_log_lt_of_coord_lt hw hypos (hfeas_le_cMax y hy) hlog_ε hr₁).le.trans
-          (hxStar_max ⟨hx₀_feas, hε_le_x₀⟩)
-    · have : IsEmpty R := not_nonempty_iff.mp hR
-      refine ⟨isEmptyElim, ⟨fun r => isEmptyElim r, fun l => by
-        simp only [linkLoad, Finset.univ_eq_empty, Finset.filter_empty, Finset.sum_empty]
-        exact (hcap l).le⟩, fun r => isEmptyElim r, fun _ _ => by simp⟩
+    rcases isEmpty_or_nonempty R with _ | ⟨⟨r₀⟩⟩
+    · exact ⟨isEmptyElim, ⟨fun r => isEmptyElim r, fun l => by
+        simp [linkLoad, (hcap l).le]⟩, fun r => isEmptyElim r, fun _ _ => by simp⟩
+    have : Nonempty R := ⟨r₀⟩
+    obtain ⟨l₀, _⟩ := hroute r₀
+    have hL : (Finset.univ : Finset L).Nonempty := ⟨l₀, Finset.mem_univ l₀⟩
+    set cMin := Finset.univ.inf' hL M.capacity
+    have hcMin : 0 < cMin := (Finset.lt_inf'_iff hL).2 fun l _ => hcap l
+    have hcard : (0 : ℝ) < Fintype.card R := Nat.cast_pos.2 Fintype.card_pos
+    set x₀ : R → ℝ := fun _ => cMin / Fintype.card R
+    have hx₀_pos : 0 < cMin / Fintype.card R := div_pos hcMin hcard
+    have hx₀ : M.IsFeasible x₀ := ⟨fun _ => hx₀_pos.le, fun l =>
+      ((Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ =>
+          hx₀_pos.le).trans_eq <| by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hcard.ne']).trans
+        (Finset.inf'_le M.capacity (Finset.mem_univ l))⟩
+    set cMax := ∑ l : L, M.capacity l
+    have hy_le : ∀ {y}, M.IsFeasible y → ∀ r, y r ≤ cMax := fun hy r =>
+      (M.le_sum_capacity_of_linkLoad_le hroute (fun l => (hcap l).le) hy.1 hy.2 r).trans
+        (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun l _ _ => (hcap l).le)
+    set wMin := Finset.univ.inf' Finset.univ_nonempty w
+    have hwMin : 0 < wMin := (Finset.lt_inf'_iff _).2 fun r _ => hw r
+    set B := (∑ r, w r * max (Real.log cMax) 0) - (∑ r, w r * Real.log (x₀ r)) + 1
+    have hB : 0 < B := by
+      have hle : ∑ r, w r * Real.log (x₀ r) ≤ ∑ r, w r * max (Real.log cMax) 0 :=
+        Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
+          ((Real.log_le_log hx₀_pos (hy_le hx₀ r)).trans (le_max_left _ _)) (hw r).le
+      linarith
+    set ε := min (cMin / Fintype.card R) (Real.exp (-(B / wMin)))
+    have hε : 0 < ε := lt_min hx₀_pos (Real.exp_pos _)
+    have hε_x₀ : x₀ ∈ Ici (fun _ : R => ε) := fun _ => min_le_left _ _
+    have hK_compact : IsCompact ({x | M.IsFeasible x} ∩ Ici (fun _ : R => ε)) :=
+      (M.isCompact_isFeasible hroute).inter_right isClosed_Ici
+    obtain ⟨xStar, ⟨hxStar_f, hxStar_ε⟩, hxStar_max⟩ :=
+      hK_compact.exists_isMaxOn ⟨x₀, hx₀, hε_x₀⟩ <|
+      continuousOn_finsetSum _ fun r _ => continuousOn_const.mul <|
+        Real.continuousOn_log.comp (continuous_apply r).continuousOn fun x hx =>
+          (hε.trans_le (hx.2 r)).ne'
+    refine ⟨xStar, (M.isWeightedPropFair_iff_max_log hw).2
+      ⟨hxStar_f, fun r => hε.trans_le (hxStar_ε r), fun y hy hypos => ?_⟩⟩
+    by_cases hyK : y ∈ Ici (fun _ : R => ε)
+    · exact hxStar_max ⟨hy, hyK⟩
+    · obtain ⟨r₁, hr₁⟩ : ∃ r, y r < ε := by simpa [Ici, Pi.le_def] using hyK
+      have hlog₁ : Real.log (y r₁) ≤ -(B / wMin) :=
+        ((Real.log_le_log (hypos r₁) hr₁.le).trans (Real.log_le_log hε (min_le_right _ _))).trans
+          (Real.log_exp _).le
+      have h1 : w r₁ * Real.log (y r₁) ≤ -B :=
+        (mul_le_mul_of_nonneg_left hlog₁ (hw r₁).le).trans <|
+          (mul_le_mul_of_nonpos_right (Finset.inf'_le w (Finset.mem_univ r₁))
+            (neg_nonpos.2 (div_pos hB hwMin).le)).trans_eq
+              (by rw [mul_neg, mul_div_cancel₀ _ hwMin.ne'])
+      have h2 : ∑ r ∈ Finset.univ.erase r₁, w r * Real.log (y r) ≤
+          ∑ r, w r * max (Real.log cMax) 0 :=
+        (Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
+          ((Real.log_le_log (hypos r) (hy_le hy r)).trans (le_max_left _ _)) (hw r).le).trans <|
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun r _ _ =>
+            mul_nonneg (hw r).le (le_max_right _ _)
+      have hlt : ∑ r, w r * Real.log (y r) ≤ ∑ r, w r * Real.log (x₀ r) := by
+        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ r₁)]
+        linarith
+      exact hlt.trans (hxStar_max ⟨hx₀, hε_x₀⟩)
   obtain ⟨x, hx⟩ := hex
   obtain ⟨p, hkkt⟩ := M.isWeightedPropFair_iff_exists_kkt.mp hx
   exact ⟨⟨x, hx, fun y hy => hy.eq_of_isWeightedPropFair hw hx⟩, ⟨x, p, hx, hkkt⟩⟩

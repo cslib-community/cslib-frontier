@@ -7,15 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Characterization
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.FunctionalForm
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import Mathlib.Analysis.Convex.Mul
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -62,8 +62,7 @@ worst-case efficiency ratio `ρ(D_c) = G(c) = (2 * √c + 1) / (√c + 1) ^ 2`
 
 public section
 
-open Filter Set
-open scoped Topology
+open Set
 
 namespace Cslib.GameTheory
 
@@ -103,7 +102,9 @@ private theorem existsUnique_clearingPrice_powerElasticity {ι : Type*} [Fintype
         ∑ i, powerElasticityMechanism c (((∑ i, θ i) / C) ^ c) (θ i) = C) ∧
       ∀ p, 0 < p ∧ ∑ i, powerElasticityMechanism c p (θ i) = C →
         p = ((∑ i, θ i) / C) ^ c := by
-  have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
+  have hW_pos : 0 < ∑ i, θ i :=
+    let ⟨i, hi⟩ := hne
+    Finset.sum_pos' (fun j _ => hθ j) ⟨i, Finset.mem_univ _, (hθ i).lt_of_ne' hi⟩
   refine ⟨⟨Real.rpow_pos_of_pos (div_pos hW_pos hC) c, ?_⟩, fun p ⟨hp, hsum⟩ => ?_⟩
   · simp only [powerElasticityMechanism_apply, ← Finset.sum_mul]
     rw [← Real.rpow_mul (div_pos hW_pos hC).le, show c * (-1 / c) = -1 by field_simp [hc.ne'],
@@ -152,7 +153,9 @@ theorem isRegularMarketClearing_powerElasticity {c : ℝ} (hc : 1 ≤ c) :
       (hθ : ∀ s, 0 ≤ θ s) (hne : ∃ s, θ s ≠ 0) (r : Fin R) :
       marketPayoff (powerElasticityMechanism c) ⟨C, fun _ => u⟩ θ r =
         u (C * θ r / ∑ s, θ s) - C ^ (1 - c) * (θ r * (∑ s, θ s) ^ (c - 1)) := by
-    have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
+    have hW_pos : 0 < ∑ s, θ s :=
+      let ⟨s, hs⟩ := hne
+      Finset.sum_pos' (fun i _ => hθ i) ⟨s, Finset.mem_univ _, (hθ s).lt_of_ne' hs⟩
     have hp := clearingPrice_powerElasticity hc_pos (by simpa using hR) hC hθ hne
     have halloc : marketAllocation (powerElasticityMechanism c) C θ r = C * θ r / ∑ s, θ s := by
       rw [marketAllocation_apply, hp, powerElasticityMechanism_apply,
@@ -172,21 +175,13 @@ theorem isRegularMarketClearing_powerElasticity {c : ℝ} (hc : 1 ≤ c) :
     refine ((concaveOn_const (u C) (convex_Ioi 0)).sub
       (((convexOn_rpow hc).subset Ioi_subset_Ici_self (convex_Ioi 0)).smul
         (Real.rpow_nonneg hC.le (1 - c)))).congr fun t (ht_pos : 0 < t) => ?_
-    obtain ⟨hupd0, hsum_t⟩ := update_nonneg_and_sum (θ := fun s => if s = r then 0 else θ s)
-      (fun s => by
-        split_ifs with hs
-        · exact le_rfl
-        · rw [hzero s hs]) r ht_pos.le
-    have hupd_eq :
-        Function.update θ r t = Function.update (fun s => if s = r then 0 else θ s) r t := by
+    have hupd_eq : Function.update θ r t = Pi.single r t := by
       funext s
-      by_cases hs : s = r <;> simp [hs]
-    rw [hupd_eq, hpay hR hC u hupd0 ⟨r, by simp [ht_pos.ne']⟩ r, Function.update_self]
-    have herase0 : ∑ s ∈ Finset.univ.erase r, (if s = r then 0 else θ s) = 0 :=
-      Finset.sum_eq_zero fun s hs => by
-        simp [Finset.ne_of_mem_erase hs, hzero s (Finset.ne_of_mem_erase hs)]
-    rw [hsum_t, herase0, add_zero, mul_div_cancel_right₀ _ ht_pos.ne',
-      mul_comm t, ← Real.rpow_add_one ht_pos.ne', sub_add_cancel]
+      by_cases hs : s = r <;> simp [hs, hzero]
+    rw [hupd_eq, hpay hR hC u (fun s => by by_cases hs : s = r <;> simp [hs, ht_pos.le])
+      ⟨r, by simp [ht_pos.ne']⟩ r, Pi.single_eq_same, Fintype.sum_pi_single',
+      mul_div_cancel_right₀ _ ht_pos.ne', mul_comm t,
+      ← Real.rpow_add_one ht_pos.ne', sub_add_cancel]
     rfl
   · intro R hR C hC u hu r θ hθ ⟨s₀, hs₀_ne, hs₀_nz⟩
     set S := ∑ s ∈ Finset.univ.erase r, θ s
@@ -227,17 +222,21 @@ theorem isRegularMarketClearing_powerElasticity {c : ℝ} (hc : 1 ≤ c) :
           (hprop_conc.2 hx hy ha hb hab)⟩
     refine (huf_conc.sub (hg_conv.smul (Real.rpow_nonneg hC.le (1 - c)))).congr
       fun t (ht0 : 0 ≤ t) => ?_
-    obtain ⟨hupd0, hsum_t⟩ := update_nonneg_and_sum hθ r ht0
+    have hupd0 : ∀ s, 0 ≤ Function.update θ r t s := le_update_iff.2 ⟨ht0, fun s _ => hθ s⟩
+    have hsum_t : ∑ s, Function.update θ r t s = t + S :=
+      Finset.sum_apply_update_of_mem (Finset.mem_univ r) (fun _ z => z) θ t
     rw [hpay hR hC u hupd0 ⟨s₀, by simp [Function.update_of_ne hs₀_ne, hs₀_nz]⟩ r,
       Function.update_self, hsum_t]
     rfl
 
 private theorem invPriceScale_powerElasticity {c μ : ℝ} (hc : 1 ≤ c) (hμ : 0 < μ) :
     invPriceScale (powerElasticityMechanism c) μ = μ ^ c := by
-  have hθ0 : ∀ i : Fin 2, 0 ≤ (![μ, 0] : Fin 2 → ℝ) i := fun i => by fin_cases i <;> simp [hμ.le]
-  have hne : ∃ i : Fin 2, (![μ, 0] : Fin 2 → ℝ) i ≠ 0 := ⟨0, by simp [hμ.ne']⟩
-  simp [invPriceScale, clearingPrice_powerElasticity (zero_lt_one.trans_le hc) le_rfl
-    zero_lt_one hθ0 hne]
+  have hB : priceScale (powerElasticityMechanism c) (μ ^ c) = μ := by
+    rw [priceScale, powerElasticityMechanism_apply, one_mul, ← Real.rpow_mul hμ.le,
+      show c * (-1 / c) = -1 by field_simp [(zero_lt_one.trans_le hc).ne'],
+      Real.rpow_neg_one, inv_inv]
+  simpa only [hB] using (isRegularMarketClearing_powerElasticity hc).invPriceScale_priceScale
+    (Real.rpow_pos_of_pos hμ c)
 
 private theorem deriv_invPriceScale_powerElasticity {c μ : ℝ} (hc : 1 ≤ c) (hμ : 0 < μ) :
     deriv (invPriceScale (powerElasticityMechanism c)) μ = c * μ ^ (c - 1) := by
@@ -318,7 +317,8 @@ theorem isMarketNashEquilibrium_powerElasticity_iff_kkt
   rw [(isRegularMarketClearing_powerElasticity hc).isMarketNashEquilibrium_iff_kkt hcard hC hU]
   refine and_congr_right fun hθ0 => and_congr_right fun her => ?_
   set μ := (∑ j, θ j) / G.capacity
-  have hμ_pos : 0 < μ := div_pos (sum_pos_of_sum_erase_pos hθ0 her) hC
+  have hμ_pos : 0 < μ := div_pos ((her (Classical.arbitrary ι)).trans_le
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun j _ _ => hθ0 j)) hC
   have hrhs_eq (y : ℝ) :
       invPriceScale (powerElasticityMechanism c) μ * (1 - y / G.capacity) +
         μ * deriv (invPriceScale (powerElasticityMechanism c)) μ * (y / G.capacity) =
@@ -349,25 +349,22 @@ theorem IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le
     hcard hC hθ0 hne.exists_ne_zero]
   set C := G.capacity
   set d := G.allocation θ
-  have hW_pos := sum_pos_of_sum_erase_pos hθ0 herase
+  have hW_pos : 0 < ∑ j, θ j := (herase (Classical.arbitrary ι)).trans_le
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun j _ _ => hθ0 j)
   have hsum_d : ∑ i, d i = C := G.sum_allocation_eq_capacity hW_pos.ne'
   have hd_feas : G.IsFeasibleAllocation d := G.isFeasibleAllocation_allocation hC.le hθ0
-  set lam := ((∑ j, θ j) / C) ^ c
-  set modDeriv : ι → ℝ → ℝ := fun i z =>
-    derivWithin (G.utility i) (Ici 0) z * ((1 - z / C) / (1 + (c - 1) * (z / C)))
   have hden_pos : ∀ i, 0 < 1 + (c - 1) * (d i / C) := fun i => by
     nlinarith [div_nonneg (hd_feas.1 i) hC.le]
-  have hvi : ∑ i, modDeriv i (d i) * (x i - d i) ≤ 0 :=
+  have hvi : ∑ i, derivWithin (G.utility i) (Ici 0) (d i) *
+      ((1 - d i / C) / (1 + (c - 1) * (d i / C))) * (x i - d i) ≤ 0 :=
     KellyGame.simplex_variational_of_kkt (Real.rpow_nonneg (div_pos hW_pos hC).le c) hsum_d
       (fun i => by
-        dsimp only [modDeriv]
         rw [← mul_div_assoc, div_le_iff₀ (hden_pos i)]
         linarith [hle i])
       (fun i hi_pos => by
-        dsimp only [modDeriv]
         rw [← mul_div_assoc, div_eq_iff (hden_pos i).ne']
         linarith [heq i hi_pos])
-      hd_feas.1 hx
+      hx
   have hsum_pt := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
     pointwise_powerElasticity_bound (hU i) (hU0 i) hc hC
       ⟨hd_feas.1 i, G.isFeasibleAllocation_le_capacity hd_feas i⟩

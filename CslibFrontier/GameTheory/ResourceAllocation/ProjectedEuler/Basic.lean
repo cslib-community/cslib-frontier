@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -14,8 +14,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Projected Euler discretization and uniqueness for projected orthant dynamics
@@ -25,10 +23,9 @@ This module provides:
 1. **Monotonicity and uniqueness**: `sub_mul_projDrift_sub_le` and
    `eqOn_of_monotone_projDrift_traj` prove global uniqueness on `[0, ∞)` for Carathéodory
    projected-orthant trajectories with monotone unprojected drift.
-2. **Projected Euler scheme and grid estimates**: `projEulerSeq`, `projEulerInterp`, global
-   Lipschitz estimates for the piecewise-linear interpolant (`abs_projEulerInterp_sub_le`), and
-   grid-endpoint and continuity-modulus helpers used by the compact-selection existence theorem
-   in `ProjectedEuler.CompactSelection`.
+2. **Projected Euler scheme and Lipschitz bounds**: `projEulerSeq`, `projEulerInterp`,
+   grid-point evaluation (`projEulerInterp_zero`, `projEulerInterp_nat_mul`), nonnegativity
+   (`projEulerInterp_nonneg`), and global Lipschitz estimates (`abs_projEulerInterp_sub_le`).
 
 ## Main definitions
 
@@ -39,6 +36,7 @@ This module provides:
 
 * `Cslib.GameTheory.sub_mul_projDrift_sub_le`
 * `Cslib.GameTheory.eqOn_of_monotone_projDrift_traj`
+* `Cslib.GameTheory.abs_projEulerInterp_sub_le`
 -/
 
 public section
@@ -135,23 +133,13 @@ theorem projEulerSeq_nonneg {L S : Type*}
   | 0, l => hp₀ l
   | _ + 1, _ => le_max_left 0 _
 
-theorem abs_max_zero_add_sub_le {a d h B : ℝ} (ha : 0 ≤ a) (hh : 0 ≤ h)
-    (hd : |d| ≤ B) : |max 0 (a + h * d) - a| ≤ h * B := by
-  rcases le_or_gt 0 (a + h * d) with hpos | hneg
-  · rw [max_eq_right hpos, add_sub_cancel_left, abs_mul, abs_of_nonneg hh]
-    exact mul_le_mul_of_nonneg_left hd hh
-  · rw [max_eq_left hneg.le, zero_sub, abs_neg, abs_of_nonneg ha]
-    have h1 : a ≤ h * (-d) := by linarith
-    have h2 : -d ≤ B := (neg_le_abs d).trans hd
-    have h3 : h * (-d) ≤ h * B := mul_le_mul_of_nonneg_left h2 hh
-    linarith
-
 theorem projEulerInterp_zero {L : Type*} (seq : ℕ → L → ℝ) (h : ℝ) :
     projEulerInterp seq h 0 = seq 0 := by
   funext l
   simp [projEulerInterp]
 
-private theorem projEulerInterp_nat_mul {L : Type*} (seq : ℕ → L → ℝ) {h : ℝ} (hh : 0 < h)
+/-- `projEulerInterp` agrees with `seq k` at every grid point `k * h` (`h > 0`). -/
+theorem projEulerInterp_nat_mul {L : Type*} (seq : ℕ → L → ℝ) {h : ℝ} (hh : 0 < h)
     (k : ℕ) (l : L) : projEulerInterp seq h ((k : ℝ) * h) l = seq k l := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · simp [projEulerInterp]
@@ -160,12 +148,12 @@ private theorem projEulerInterp_nat_mul {L : Type*} (seq : ℕ → L → ℝ) {h
       Nat.floor_natCast, sub_self, sub_zero, one_mul, zero_mul, add_zero]
 
 theorem projEulerInterp_nonneg {L : Type*} {seq : ℕ → L → ℝ}
-    (hseq : ∀ k l, 0 ≤ seq k l) {h t : ℝ} (hh : 0 < h) (ht : 0 ≤ t) (l : L) :
+    (hseq : ∀ k l, 0 ≤ seq k l) {h t : ℝ} (hh : 0 < h) (l : L) :
     0 ≤ projEulerInterp seq h t l := by
   unfold projEulerInterp
   split_ifs with hle
   · exact hseq 0 l
-  · have hdiv : 0 ≤ t / h := div_nonneg ht hh.le
+  · have hdiv : 0 ≤ t / h := div_nonneg (not_le.mp hle).le hh.le
     have hθ0 : 0 ≤ t / h - (Nat.floor (t / h) : ℝ) := sub_nonneg.mpr (Nat.floor_le hdiv)
     have hθ1 : t / h - (Nat.floor (t / h) : ℝ) ≤ 1 := by
       linarith [Nat.lt_floor_add_one (t / h)]
@@ -259,172 +247,5 @@ theorem abs_projEulerInterp_sub_le {L : Type*} {seq : ℕ → L → ℝ} {h B : 
   · rw [abs_sub_comm (projEulerInterp seq h t l), abs_sub_comm t s,
       abs_of_nonneg (sub_nonneg.mpr hts)]
     exact abs_projEulerInterp_sub_le_of_le hh hstep ht hts l
-
-/-- Enlarging a modulus radius `r` on the nonnegative orthant by a small margin `ρ > 0` increases
-oscillation of a continuous function `g` by at most `η`. -/
-theorem exists_enlarged_orthant_modulus {L : Type*} [Finite L]
-    {g : (L → ℝ) → L → ℝ} (hg_cont : ContinuousOn g {q | ∀ l', 0 ≤ q l'})
-    {p₀ : L → ℝ} (hp₀ : ∀ l', 0 ≤ p₀ l') {r ε η : ℝ} (hr : 0 ≤ r) (hη : 0 < η) (l : L)
-    (hg_mod : ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - p₀ l'| ≤ r) → |g q l - g p₀ l| ≤ ε) :
-    ∃ ρ > 0, ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - p₀ l'| ≤ ρ + r) →
-      |g q l - g p₀ l| ≤ ε + η := by
-  let : Fintype L := Fintype.ofFinite L
-  let bigBox : Set (L → ℝ) := Set.pi Set.univ fun l' => Icc 0 (p₀ l' + r + 1)
-  have hbig_comp : IsCompact bigBox := isCompact_univ_pi fun _ => isCompact_Icc
-  have hbig_cont : ContinuousOn (fun q => g q l) bigBox :=
-    ((continuous_apply l).continuousOn.comp hg_cont (mapsTo_univ _ _)).mono
-      fun q hq l' => (hq l' (Set.mem_univ l')).1
-  obtain ⟨ρ, hρ_pos, hρ_uc⟩ :=
-    Metric.uniformContinuousOn_iff.mp (hbig_comp.uniformContinuousOn_of_continuous hbig_cont) η hη
-  refine ⟨min (ρ / 2) 1, lt_min (half_pos hρ_pos) zero_lt_one, fun q hq0 hq_dist => ?_⟩
-  let q' : L → ℝ := fun l' => max (max 0 (p₀ l' - r)) (min (p₀ l' + r) (q l'))
-  have hq'_nn : ∀ l', 0 ≤ q' l' := fun l' => (le_max_left 0 _).trans (le_max_left _ _)
-  have hq'_le : ∀ l', q' l' ≤ p₀ l' + r := fun l' =>
-    max_le (max_le (by linarith [hp₀ l']) (by linarith)) (min_le_left _ _)
-  have hq'_ge : ∀ l', p₀ l' - r ≤ q' l' := fun l' => (le_max_right 0 _).trans (le_max_left _ _)
-  have hq'_big : q' ∈ bigBox := fun l' _ => ⟨hq'_nn l', (hq'_le l').trans (by linarith)⟩
-  have hq_big : q ∈ bigBox := fun l' _ =>
-    ⟨hq0 l', by linarith [(abs_le.mp (hq_dist l')).2, (min_le_right (ρ / 2) 1 : min (ρ / 2) 1 ≤ 1)]⟩
-  have hdist_qq' : dist q q' < ρ := by
-    rw [dist_pi_lt_iff hρ_pos]
-    intro l'
-    rw [Real.dist_eq]
-    have hd := abs_le.mp (hq_dist l')
-    have hρ2 : min (ρ / 2) 1 ≤ ρ / 2 := min_le_left _ _
-    dsimp only [q']
-    rcases le_or_gt (q l') (p₀ l' - r) with hlo | hmid1
-    · have hmax0 : max 0 (p₀ l' - r) = p₀ l' - r := max_eq_right (by linarith [hq0 l'])
-      rw [hmax0, min_eq_right (by linarith), max_eq_left hlo,
-        abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hlo)]
-      linarith
-    · rcases le_or_gt (q l') (p₀ l' + r) with hmid2 | hhi
-      · rw [min_eq_right hmid2, max_eq_right (max_le (hq0 l') hmid1.le), sub_self, abs_zero]
-        exact hρ_pos
-      · rw [min_eq_left hhi.le, max_eq_right (max_le (by linarith [hp₀ l']) (by linarith)),
-          abs_of_nonneg (by linarith)]
-        linarith
-  have hg_qq' := hρ_uc q hq_big q' hq'_big hdist_qq'
-  rw [Real.dist_eq] at hg_qq'
-  have hg_q' := hg_mod q' hq'_nn fun l' =>
-    abs_le.mpr ⟨by linarith [hq'_ge l'], by linarith [hq'_le l']⟩
-  have htri : |g q l - g p₀ l| ≤ |g q l - g q' l| + |g q' l - g p₀ l| := by
-    simpa only [sub_add_sub_cancel] using abs_add_le (g q l - g q' l) (g q' l - g p₀ l)
-  linarith
-
-/-- Endpoint approximation relating `p (t + δ) l - p t l` to Euler grid endpoints
-`seq k₂ l - seq k₁ l` when `k₁ = ⌈t / h⌉` and `k₂ = ⌊(t + δ) / h⌋`. -/
-theorem abs_sub_euler_endpoints_le {L : Type*} {seq : ℕ → L → ℝ} {p : ℝ → L → ℝ}
-    {h t δ B tol : ℝ} (l : L) (hh : 0 < h) (ht : 0 ≤ t) (hB : 0 ≤ B) (hh3 : h < δ / 3)
-    (hlip : ∀ s ∈ Ici (0 : ℝ), ∀ u ∈ Ici (0 : ℝ), |p u l - p s l| ≤ B * |u - s|)
-    (hunif : ∀ s ∈ Icc (0 : ℝ) (t + δ), |projEulerInterp seq h s l - p s l| < tol) :
-    |(p (t + δ) l - p t l) - (seq (Nat.floor ((t + δ) / h)) l - seq (Nat.ceil (t / h)) l)| ≤
-      2 * tol + 2 * B * h := by
-  let k₁ : ℕ := Nat.ceil (t / h)
-  let k₂ : ℕ := Nat.floor ((t + δ) / h)
-  have hδ : 0 < δ := by linarith
-  have hk1_lo : t ≤ (k₁ : ℝ) * h := (div_le_iff₀ hh).mp (Nat.le_ceil _)
-  have hk1_hi : (k₁ : ℝ) * h ≤ t + h := by
-    have h1 := mul_le_mul_of_nonneg_right (Nat.ceil_lt_add_one (div_nonneg ht hh.le)).le hh.le
-    have h2 : (t / h + 1) * h = t + h := by field_simp [hh.ne']
-    linarith
-  have hk2_hi : (k₂ : ℝ) * h ≤ t + δ :=
-    (le_div_iff₀ hh).mp (Nat.floor_le (div_nonneg (by linarith) hh.le))
-  have hk2_lo : t + δ - h ≤ (k₂ : ℝ) * h := by
-    have h1 := mul_le_mul_of_nonneg_right (Nat.lt_floor_add_one ((t + δ) / h)).le hh.le
-    have h2 : ((t + δ) / h) * h = t + δ := div_mul_cancel₀ _ hh.ne'
-    linarith
-  have hu1 := hunif ((k₁ : ℝ) * h) ⟨ht.trans hk1_lo, by linarith⟩
-  have hu2 := hunif ((k₂ : ℝ) * h) ⟨by linarith, hk2_hi⟩
-  rw [projEulerInterp_nat_mul _ hh] at hu1 hu2
-  have hp1 := hlip t ht ((k₁ : ℝ) * h) (ht.trans hk1_lo)
-  rw [abs_of_nonneg (sub_nonneg.mpr hk1_lo)] at hp1
-  have hp2 := hlip ((k₂ : ℝ) * h) (Set.mem_Ici.mpr (by linarith)) (t + δ)
-    (Set.mem_Ici.mpr (by linarith))
-  rw [abs_of_nonneg (sub_nonneg.mpr hk2_hi)] at hp2
-  have hlip1 : |p ((k₁ : ℝ) * h) l - p t l| ≤ B * h :=
-    hp1.trans (mul_le_mul_of_nonneg_left (by linarith) hB)
-  have hlip2 : |p (t + δ) l - p ((k₂ : ℝ) * h) l| ≤ B * h :=
-    hp2.trans (mul_le_mul_of_nonneg_left (by linarith) hB)
-  have hsub : (p (t + δ) l - p t l) - (seq k₂ l - seq k₁ l) =
-      (p (t + δ) l - p ((k₂ : ℝ) * h) l) - (seq k₂ l - p ((k₂ : ℝ) * h) l) +
-      (p ((k₁ : ℝ) * h) l - p t l) + (seq k₁ l - p ((k₁ : ℝ) * h) l) := by ring
-  rw [hsub]
-  have htri1 := abs_add_le
-    ((p (t + δ) l - p ((k₂ : ℝ) * h) l) - (seq k₂ l - p ((k₂ : ℝ) * h) l) +
-      (p ((k₁ : ℝ) * h) l - p t l))
-    (seq k₁ l - p ((k₁ : ℝ) * h) l)
-  have htri2 := abs_add_le
-    ((p (t + δ) l - p ((k₂ : ℝ) * h) l) - (seq k₂ l - p ((k₂ : ℝ) * h) l))
-    (p ((k₁ : ℝ) * h) l - p t l)
-  have htri3 := abs_sub
-    (p (t + δ) l - p ((k₂ : ℝ) * h) l)
-    (seq k₂ l - p ((k₂ : ℝ) * h) l)
-  linarith
-
-theorem ceil_div_lt_floor_add_div {t δ h : ℝ} (ht : 0 ≤ t) (hh : 0 < h)
-    (hh3 : h < δ / 3) : Nat.ceil (t / h) < Nat.floor ((t + δ) / h) := by
-  have h1 : (Nat.ceil (t / h) : ℝ) < t / h + 1 := Nat.ceil_lt_add_one (div_nonneg ht hh.le)
-  have h2 : (t + δ) / h - 1 < (Nat.floor ((t + δ) / h) : ℝ) := by
-    linarith [Nat.lt_floor_add_one ((t + δ) / h)]
-  have h3 : (t + δ) / h - t / h = δ / h := by ring
-  have h4 : 3 < δ / h := (lt_div_iff₀ hh).mpr (by linarith)
-  exact_mod_cast (by linarith : (Nat.ceil (t / h) : ℝ) < (Nat.floor ((t + δ) / h) : ℝ))
-
-private theorem mul_step_mem_Icc_of_mem_Ico {t δ h : ℝ} (ht : 0 ≤ t) (hδ : 0 ≤ δ) (hh : 0 < h)
-    {k : ℕ} (hk : k ∈ Finset.Ico (Nat.ceil (t / h)) (Nat.floor ((t + δ) / h))) :
-    t ≤ (k : ℝ) * h ∧ (k : ℝ) * h ≤ t + δ := by
-  have hk1 : (Nat.ceil (t / h) : ℝ) ≤ (k : ℝ) := Nat.cast_le.mpr (Finset.mem_Ico.mp hk).1
-  have hk2 : (k : ℝ) ≤ (Nat.floor ((t + δ) / h) : ℝ) :=
-    Nat.cast_le.mpr (Finset.mem_Ico.mp hk).2.le
-  have hlo : t / h ≤ (Nat.ceil (t / h) : ℝ) := Nat.le_ceil _
-  have hhi : (Nat.floor ((t + δ) / h) : ℝ) ≤ (t + δ) / h :=
-    Nat.floor_le (div_nonneg (by linarith) hh.le)
-  exact ⟨(div_le_iff₀ hh).mp (hlo.trans hk1), (le_div_iff₀ hh).mp (hk2.trans hhi)⟩
-
-theorem sub_ceil_floor_mul_bounds {t δ h : ℝ} (ht : 0 ≤ t) (hh : 0 < h)
-    (hh3 : h < δ / 3) :
-    δ - 2 * h ≤ ((Nat.floor ((t + δ) / h) - Nat.ceil (t / h) : ℕ) : ℝ) * h ∧
-      ((Nat.floor ((t + δ) / h) - Nat.ceil (t / h) : ℕ) : ℝ) * h ≤ δ := by
-  have hδ : 0 < δ := by linarith
-  have hlt := ceil_div_lt_floor_add_div ht hh hh3
-  rw [Nat.cast_sub hlt.le]
-  have h1 : (Nat.ceil (t / h) : ℝ) < t / h + 1 := Nat.ceil_lt_add_one (div_nonneg ht hh.le)
-  have h2 : t / h ≤ (Nat.ceil (t / h) : ℝ) := Nat.le_ceil _
-  have h3 : (Nat.floor ((t + δ) / h) : ℝ) ≤ (t + δ) / h :=
-    Nat.floor_le (div_nonneg (by linarith) hh.le)
-  have h4 : (t + δ) / h - 1 < (Nat.floor ((t + δ) / h) : ℝ) := by
-    linarith [Nat.lt_floor_add_one ((t + δ) / h)]
-  have hdiv : (t + δ) / h - t / h = δ / h := by ring
-  constructor
-  · have hmul := mul_le_mul_of_nonneg_right
-      (by linarith : δ / h - 2 ≤ (Nat.floor ((t + δ) / h) : ℝ) - (Nat.ceil (t / h) : ℝ)) hh.le
-    have h6 : (δ / h - 2) * h = δ - 2 * h := by field_simp [hh.ne']
-    linarith
-  · have hmul := mul_le_mul_of_nonneg_right
-      (by linarith : (Nat.floor ((t + δ) / h) : ℝ) - (Nat.ceil (t / h) : ℝ) ≤ δ / h) hh.le
-    have h6 : δ / h * h = δ := div_mul_cancel₀ δ hh.ne'
-    linarith
-
-theorem abs_eulerSeq_sub_limit_le {L : Type*} {seq : ℕ → L → ℝ} {p : ℝ → L → ℝ}
-    {h t δ B tol : ℝ} (hh : 0 < h) (ht : 0 ≤ t) (hδ : 0 ≤ δ) (hB : 0 ≤ B)
-    (hlip : ∀ l', ∀ s ∈ Ici (0 : ℝ), ∀ u ∈ Ici (0 : ℝ), |p u l' - p s l'| ≤ B * |u - s|)
-    (hunif : ∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l', |projEulerInterp seq h s l' - p s l'| < tol)
-    {k : ℕ} (hk : k ∈ Finset.Ico (Nat.ceil (t / h)) (Nat.floor ((t + δ) / h))) (l' : L) :
-    |seq k l' - p t l'| ≤ tol + B * δ := by
-  obtain ⟨hk_lo, hk_hi⟩ := mul_step_mem_Icc_of_mem_Ico ht hδ hh hk
-  have hu_eq : projEulerInterp seq h ((k : ℝ) * h) l' = seq k l' :=
-    projEulerInterp_nat_mul seq hh k l'
-  have h1 := hunif ((k : ℝ) * h) ⟨ht.trans hk_lo, hk_hi⟩ l'
-  have h2 := hlip l' t ht ((k : ℝ) * h) (ht.trans hk_lo)
-  rw [abs_of_nonneg (sub_nonneg.mpr hk_lo)] at h2
-  have h3 : B * ((k : ℝ) * h - t) ≤ B * δ := mul_le_mul_of_nonneg_left (by linarith) hB
-  have htri : |seq k l' - p t l'| ≤
-      |projEulerInterp seq h ((k : ℝ) * h) l' - p ((k : ℝ) * h) l'| +
-      |p ((k : ℝ) * h) l' - p t l'| := by
-    rw [← hu_eq]
-    simpa only [sub_add_sub_cancel] using abs_add_le
-      (projEulerInterp seq h ((k : ℝ) * h) l' - p ((k : ℝ) * h) l')
-      (p ((k : ℝ) * h) l' - p t l')
-  linarith
 
 end Cslib.GameTheory

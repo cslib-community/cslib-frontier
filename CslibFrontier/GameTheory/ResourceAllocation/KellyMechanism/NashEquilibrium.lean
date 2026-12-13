@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -372,14 +371,17 @@ theorem existsUnique_isNashEquilibrium {G : KellyGame ι} (hcard : 2 ≤ Fintype
       HasDerivWithinAt (G.modifiedUtility i)
         ((1 - x / G.capacity) * derivWithin (G.utility i) (Ici 0) x) (Icc 0 G.capacity) x :=
     fun i _ hx => hasDerivWithinAt_modifiedUtility (hU i) hx
-  obtain ⟨dStar, hdStar, hmaxStar⟩ := exists_simplex_maximizer hC.le fun i x hx =>
+  let Gmod : KellyGame ι := ⟨G.capacity, G.modifiedUtility⟩
+  obtain ⟨dStar, hdStar, hmaxStar⟩ := Gmod.exists_isSocialOptimum hC.le fun i x hx =>
     (hderiv i x hx).continuousWithinAt
   have hgameUnique : ∀ d, G.IsGameOptimum d → d = dStar := fun d hd =>
     simplex_maximizer_unique_of_strictConcaveOn hstrict hd.1 hdStar hd.2 hmaxStar
   have hsumStar : ∑ i, dStar i = G.capacity :=
-    simplex_maximizer_sum_eq_capacity (fun i => modifiedUtility_strictMonoOn hC (hU i))
-      hdStar hmaxStar
-  obtain ⟨μStar, hleStar, heqStar⟩ := simplex_kkt_of_maximizer hC hderiv hdStar hsumStar hmaxStar
+    IsSocialOptimum.sum_eq_capacity (G := Gmod) (fun i => modifiedUtility_strictMonoOn hC (hU i))
+      ⟨hdStar, hmaxStar⟩
+  obtain ⟨μStar, hleStar, heqStar⟩ := simplex_kkt_of_maximizer (G := G)
+    (fun i => hderiv i (dStar i) ⟨hdStar.1 i, G.isFeasibleAllocation_le_capacity hdStar i⟩)
+    hdStar hmaxStar
   have hltCStar : ∀ i, dStar i < G.capacity := fun i =>
     lt_of_le_of_ne (G.isFeasibleAllocation_le_capacity hdStar i) fun heqC => by
       obtain ⟨j, hj⟩ := Finset.card_pos.mp (by
@@ -420,7 +422,9 @@ theorem existsUnique_isNashEquilibrium {G : KellyGame ι} (hcard : 2 ≤ Fintype
     obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hC hU).mp hne
     have hfeas := G.isFeasibleAllocation_allocation hC.le hw
     refine ⟨hfeas, fun x hx => simplex_maximizer_of_kkt
-      (fun i => (hstrict i).concaveOn) hderiv hfeas
+      (fun i => (hstrict i).concaveOn)
+      (fun i => hderiv i (G.allocation w i) ⟨hfeas.1 i, G.isFeasibleAllocation_le_capacity hfeas i⟩)
+      hfeas
       (hne.sum_allocation_eq_capacity hC fun j => (hU j).strictMonoOn)
       (hne.price_pos hC fun j => (hU j).strictMonoOn).le
       (fun i => by rw [mul_comm]; exact hle i)
@@ -451,9 +455,7 @@ theorem IsNashEquilibrium.variational_inequality {G : KellyGame ι} (hC : 0 < G.
   · obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hC hU).mp hne
     have hμpos : 0 < G.price w := hne.price_pos hC fun j => (hU j).strictMonoOn
     exact simplex_variational_of_kkt
-      (f' := fun i t => derivWithin (G.utility i) (Ici 0) t * (1 - t / G.capacity))
-      hμpos.le (hne.sum_allocation_eq_capacity hC fun j => (hU j).strictMonoOn)
-      hle heq (G.allocation_nonneg hC.le hw) hx
+      hμpos.le (hne.sum_allocation_eq_capacity hC fun j => (hU j).strictMonoOn) hle heq hx
 
 end NashEquilibrium
 

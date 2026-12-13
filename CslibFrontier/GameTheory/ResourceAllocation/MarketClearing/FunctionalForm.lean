@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
-public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Inverse
 import Mathlib.Analysis.Convex.Continuous
@@ -34,7 +32,20 @@ differentiable on `(0, ∞)`, and satisfies the elasticity inequality `Λ(μ) �
 ## Main definitions
 
 * `Cslib.GameTheory.priceScale`: inverse unit demand `B(p) = (D p 1)⁻¹`.
-* `Cslib.GameTheory.invPriceScale`: inverse price scale `Λ(μ) = clearingPrice D 1 ![μ, 0]`.
+* `Cslib.GameTheory.invPriceScale`: inverse price scale `Λ(μ)` inverting `priceScale D` on
+  `(0, ∞)`.
+
+## Main results
+
+* `Cslib.GameTheory.IsRegularMarketClearing.demand_eq_div_priceScale`,
+  `clearingPrice_eq_iff_priceScale`, `clearingPrice_eq_invPriceScale`: separable demand
+  `D(p, θ) = θ / B(p)` and clearing-price characterization.
+* `Cslib.GameTheory.IsRegularMarketClearing.priceScale_pos`, `priceScale_strictMonoOn`,
+  `priceScale_concaveOn`, `priceScale_differentiableOn`: regularity of `B = priceScale D`.
+* `Cslib.GameTheory.IsRegularMarketClearing.invPriceScale_spec`, `invPriceScale_priceScale`,
+  `invPriceScale_strictMonoOn`, `invPriceScale_convexOn`, `invPriceScale_differentiableOn`,
+  `invPriceScale_le_mul_deriv`: inverse-scale identities, convexity, differentiability, and
+  elasticity bound `Λ(μ) ≤ μ Λ'(μ)`.
 
 ## References
 
@@ -53,13 +64,13 @@ namespace Cslib.GameTheory
 
 section Steps1To4
 
-private theorem concaveOn_of_tendsto {s : Set ℝ} (hs : Convex ℝ s) {F : ℕ → ℝ → ℝ} {f : ℝ → ℝ}
+private theorem concaveOn_of_tendsto {s : Set ℝ} {F : ℕ → ℝ → ℝ} {f : ℝ → ℝ}
     (hconc : ∀ n, ConcaveOn ℝ s (F n)) (hlim : ∀ x ∈ s, Tendsto (fun n => F n x) atTop (𝓝 (f x))) :
     ConcaveOn ℝ s f :=
-  ⟨hs, fun x hx y hy a b ha hb hab =>
+  ⟨(hconc 0).1, fun x hx y hy a b ha hb hab =>
     le_of_tendsto_of_tendsto
       (((hlim x hx).const_smul a).add ((hlim y hy).const_smul b))
-      (hlim _ (hs hx hy ha hb hab))
+      (hlim _ ((hconc 0).1 hx hy ha hb hab))
       (Eventually.of_forall fun n => (hconc n).2 hx hy ha hb hab)⟩
 
 /-- Step 1 of Theorem 21.10 ([Johari2007], p. 555): every mechanism `D ∈ 𝒟` yields concave
@@ -99,10 +110,10 @@ private theorem IsRegularMarketClearing.concaveOn_priceTaking {D : ℝ → ℝ �
       (fun t => marketPayoff D ⟨Cseq n, fun _ => u⟩ (Function.update (bg n) 0 t) 0) := fun n =>
     hD.concaveOn_payoff_nonneg (n + 2) (by omega) (Cseq n) (hCseq_pos n) u hu 0 (bg n)
       (fun _ => hθStar0) ⟨Fin.succ 0, Fin.succ_ne_zero 0, hθStar_pos.ne'⟩
-  refine concaveOn_of_tendsto (convex_Ici 0) hconc_n fun t (ht0 : 0 ≤ t) => ?_
+  refine concaveOn_of_tendsto hconc_n fun t (ht0 : 0 ≤ t) => ?_
   set pseq : ℕ → ℝ := fun n => clearingPrice D (Cseq n) (Function.update (bg n) 0 t)
   have hupd0 : ∀ n i, 0 ≤ Function.update (bg n) 0 t i := fun n =>
-    (update_nonneg_and_sum (fun _ => hθStar0) 0 ht0).1
+    le_update_iff.2 ⟨ht0, fun _ _ => hθStar0⟩
   have hupd_ne : ∀ n, ∃ i, Function.update (bg n) 0 t i ≠ 0 := fun n =>
     ⟨Fin.succ 0, by simp [bg, hθStar_pos.ne']⟩
   have hsum_upd : ∀ n p, ∑ r : Fin (n + 2), D p (Function.update (bg n) 0 t r) =
@@ -130,7 +141,8 @@ private theorem IsRegularMarketClearing.concaveOn_priceTaking {D : ℝ → ℝ �
     obtain ⟨N, hN⟩ := exists_nat_gt (D L t / (g μ - g L))
     refine ⟨N, fun n hn => ?_⟩
     have hlow : D L t + ((n + 1 : ℕ) : ℝ) * g L ≤ Cseq n := by
-      have hn_gt : D L t / (g μ - g L) < ((n + 1 : ℕ) : ℝ) := by cast_linarith [hn]
+      have hn_gt : D L t / (g μ - g L) < ((n + 1 : ℕ) : ℝ) :=
+        hN.trans_le (Nat.cast_le.2 (Nat.le_succ_of_le hn))
       nlinarith [(div_lt_iff₀ (sub_pos.2 hL_lt)).1 hn_gt]
     have hhigh : Cseq n ≤ D H t + ((n + 1 : ℕ) : ℝ) * g H := by
       nlinarith [hD.smooth.nonneg _ (hsub_Ioi (hLH ▸ right_mem_uIcc)) t ht0]
@@ -219,10 +231,10 @@ private theorem IsRegularMarketClearing.demand_eq_mul_unit {D : ℝ → ℝ → 
     rw [haff θ hθ, hb_eq, ha_eq]
     ring⟩
 
-private theorem convexOn_payment_of_payoff {s : Set ℝ} (hs : Convex ℝ s) {a w : ℝ → ℝ}
+private theorem convexOn_payment_of_payoff {s : Set ℝ} {a w : ℝ → ℝ}
     (hconc : ∀ n : ℕ, ConcaveOn ℝ s (fun t => 1 / ((n : ℝ) + 1) * a t - w t)) :
     ConvexOn ℝ s w :=
-  (concaveOn_of_tendsto hs hconc fun t _ => by
+  (concaveOn_of_tendsto hconc fun t _ => by
     simpa only [zero_mul, zero_sub] using
       (tendsto_one_div_add_atTop_nhds_zero_nat.mul_const (a t)).sub_const (w t)).neg.congr
     fun t _ => neg_neg (w t)
@@ -235,7 +247,7 @@ private theorem IsRegularMarketClearing.convexOn_payment_pos {D : ℝ → ℝ �
     ConvexOn ℝ (Ioi 0)
       (fun t => clearingPrice D C (Function.update θ r t) *
         marketAllocation D C (Function.update θ r t) r) :=
-  convexOn_payment_of_payoff (convex_Ioi 0)
+  convexOn_payment_of_payoff
     (a := fun t => marketAllocation D C (Function.update θ r t) r) fun n =>
       (hD.concaveOn_payoff_pos R hR C hC _
         (KellyGame.isAdmissibleUtility_linear (by positivity : (0 : ℝ) < 1 / ((n : ℝ) + 1)))
@@ -249,7 +261,7 @@ private theorem IsRegularMarketClearing.convexOn_payment_nonneg {D : ℝ → ℝ
     ConvexOn ℝ (Ici 0)
       (fun t => clearingPrice D C (Function.update θ r t) *
         marketAllocation D C (Function.update θ r t) r) :=
-  convexOn_payment_of_payoff (convex_Ici 0)
+  convexOn_payment_of_payoff
     (a := fun t => marketAllocation D C (Function.update θ r t) r) fun n =>
       (hD.concaveOn_payoff_nonneg R hR C hC _
         (KellyGame.isAdmissibleUtility_linear (by positivity : (0 : ℝ) < 1 / ((n : ℝ) + 1)))
@@ -266,9 +278,8 @@ section PriceScale
 @[expose] noncomputable def priceScale (D : ℝ → ℝ → ℝ) (p : ℝ) : ℝ :=
   (D p 1)⁻¹
 
-/-- The inverse of `priceScale D`, defined by `Λ(μ) = clearingPrice D 1 ![μ, 0]`
-(Step 5 of Theorem 21.10, [Johari2007], p. 556). -/
-@[expose] noncomputable def invPriceScale (D : ℝ → ℝ → ℝ) (μ : ℝ) : ℝ :=
+/-- The inverse of `priceScale D` on `(0, ∞)` (Step 5 of Theorem 21.10, [Johari2007], p. 556). -/
+noncomputable def invPriceScale (D : ℝ → ℝ → ℝ) (μ : ℝ) : ℝ :=
   clearingPrice D 1 ![μ, 0]
 
 namespace IsRegularMarketClearing
@@ -317,7 +328,9 @@ theorem clearingPrice_eq_invPriceScale {ι : Type*} [Fintype ι]
     {C : ℝ} (hC : 0 < C) {θ : ι → ℝ} (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) :
     clearingPrice D C θ = invPriceScale D ((∑ i, θ i) / C) :=
   (hD.clearingPrice_eq_iff_priceScale hcard hC hθ hne).2 <|
-    hD.invPriceScale_spec (div_pos (sum_pos_of_nonneg_exists_ne_zero hθ hne) hC)
+    hD.invPriceScale_spec <| div_pos
+      (let ⟨i, hi⟩ := hne
+       Finset.sum_pos' (fun j _ => hθ j) ⟨i, Finset.mem_univ _, (hθ i).lt_of_ne' hi⟩) hC
 
 private theorem differentiableAt_priceScale (hD : IsRegularMarketClearing D) {p : ℝ} (hp : 0 < p) :
     DifferentiableAt ℝ (priceScale D) p :=

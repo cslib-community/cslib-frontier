@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
@@ -263,15 +264,15 @@ theorem IsMarketNashEquilibrium.variational_inequality_powerElasticity
     hreg.marketAllocation_eq_kellyAllocation hcard hC hθ0 hne.exists_ne_zero
   rw [hd_eq]
   set C := G.capacity
-  have hW_pos : 0 < ∑ j, θ j := sum_pos_of_sum_erase_pos hθ0 herase
+  have hW_pos : 0 < ∑ j, θ j := (herase (Classical.arbitrary ι)).trans_le
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun j _ _ => hθ0 j)
   have hd_feas : G.IsFeasibleAllocation (G.allocation θ) :=
     G.isFeasibleAllocation_allocation hC.le hθ0
-  set lam := ((∑ j, θ j) / C) ^ c
   have hden_pos : ∀ i, 0 < 1 + (c - 1) * (G.allocation θ i / C) :=
     fun i => zero_lt_one.trans_le (one_le_elasticityDenom hc hC (hd_feas.1 i))
   refine KellyGame.simplex_variational_of_kkt
     (Real.rpow_nonneg (div_pos hW_pos hC).le c) (G.sum_allocation_eq_capacity hW_pos.ne')
-    (fun i => ?_) (fun i hdi => ?_) hd_feas.1 hx
+    (fun i => ?_) (fun i hdi => ?_) hx
   · rw [derivWithin_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i), div_mul_eq_mul_div,
       div_le_iff₀ (hden_pos i)]
     linarith [hle i]

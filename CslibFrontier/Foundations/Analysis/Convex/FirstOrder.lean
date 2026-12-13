@@ -368,17 +368,13 @@ theorem ConcaveOn.continuousOn_derivWithin_Ici {a : ℝ} {f : ℝ → ℝ}
     exact hneg.neg.congr fun x _ => by simp only [Pi.neg_apply, deriv.neg', neg_neg]
   intro x hx
   rcases (mem_Ici.mp hx).eq_or_lt with rfl | hax
-  · have hanti : ∀ y ∈ Ici a, derivWithin f (Ici a) y ≤ derivWithin f (Ici a) a := fun y hy => by
-      rcases (mem_Ici.mp hy).eq_or_lt with rfl | hay
-      · exact le_rfl
-      · nlinarith [hconc.le_add_mul_of_hasDerivWithinAt le_rfl hy (hdiff a le_rfl).hasDerivWithinAt,
-          hconc.le_add_mul_of_hasDerivWithinAt hy le_rfl (hdiff y hy).hasDerivWithinAt]
-    have hsl : Tendsto (slope f a) (𝓝[>] a) (𝓝 (derivWithin f (Ici a) a)) := by
+  · have hsl : Tendsto (slope f a) (𝓝[>] a) (𝓝 (derivWithin f (Ici a) a)) := by
       simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using
         hasDerivWithinAt_iff_tendsto_slope.mp
           ((hdiff a le_rfl).hasDerivWithinAt.mono Ioi_subset_Ici_self)
     refine tendsto_order.2 ⟨fun b hb => ?_, fun b hb =>
-      Filter.eventually_of_mem self_mem_nhdsWithin fun y hy => (hanti y hy).trans_lt hb⟩
+      Filter.eventually_of_mem self_mem_nhdsWithin fun y hy =>
+        (hconc.antitoneOn_derivWithin hdiff le_rfl hy hy).trans_lt hb⟩
     obtain ⟨z, hzb, haz⟩ := ((hsl.eventually (Ioi_mem_nhds hb)).and self_mem_nhdsWithin).exists
     rw [slope_comm] at hzb
     have hcont_z : ContinuousWithinAt (slope f z) (Ici a) a := by
@@ -387,13 +383,8 @@ theorem ConcaveOn.continuousOn_derivWithin_Ici {a : ℝ} {f : ℝ → ℝ}
         (continuousWithinAt_id.sub continuousWithinAt_const) (sub_ne_zero.2 (mem_Ioi.mp haz).ne)
     filter_upwards [hcont_z.eventually (Ioi_mem_nhds hzb),
       nhdsWithin_le_nhds (Iio_mem_nhds haz), self_mem_nhdsWithin] with y hy (hyz : y < z) hya
-    have hle : slope f z y ≤ derivWithin f (Ici a) y := by
-      rw [slope_def_field]
-      have htan := hconc.le_add_mul_of_hasDerivWithinAt hya (mem_Ioi.mp haz).le
-        (hdiff y hya).hasDerivWithinAt
-      rw [div_le_iff_of_neg (sub_neg.mpr hyz)]
-      linarith
-    exact hy.trans_le hle
+    exact (slope_comm f z y ▸ hy).trans_le
+      (hconc.slope_le_derivWithin hya (mem_Ioi.mp haz).le hyz (hdiff y hya))
   · have heq : derivWithin f (Ici a) =ᶠ[𝓝 x] deriv f :=
       Filter.eventually_of_mem (Ioi_mem_nhds hax) fun y hy =>
         derivWithin_of_mem_nhds (Ici_mem_nhds hy)

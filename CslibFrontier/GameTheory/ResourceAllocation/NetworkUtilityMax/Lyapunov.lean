@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -9,17 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 public import Mathlib.Topology.UniformSpace.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.ContDiff.Basic
+import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -28,7 +26,7 @@ import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Order.Compact
 
 /-!
-# Projected-drift Lyapunov, Barbalat, and Cesàro-average analysis tools
+# Projected-drift Lyapunov and Barbalat analysis tools
 
 This module provides the domain-independent real-analysis and Carathéodory integral-trajectory
 infrastructure shared by wireline and wireless dual congestion control ([OzdaglarSrikant2007],
@@ -40,8 +38,6 @@ infrastructure shared by wireline and wireless dual congestion control ([Ozdagla
   Carathéodory integral differentiation identity (`lyapunov_sub_eq_integral`), monotonicity
   (`antitoneOn_lyapunov_of_pointwise_nonpos`), and integral Barbalat convergence criterion
   (`tendsto_zero_of_lyapunov_pointwise_le_neg`).
-* Continuous-time Cesàro integral averaging (`tendsto_cesaro_integral`) and pointwise-sum
-  interval integrability (`intervalIntegrable_fun_sum`).
 
 ## Main definitions
 
@@ -61,7 +57,7 @@ open scoped Topology
 
 namespace Cslib.GameTheory
 
-/-! ### Uniform inverse modulus, interval-integrable sums, and Cesàro averages -/
+/-! ### Uniform inverse modulus and integral Barbalat lemma -/
 
 /-- Uniform continuity of the inverse of any strictly antitone function on a bounded interval
 `[0, X]`: small changes in `f a` force small changes in `a` (without assuming continuity of `f`). -/
@@ -116,16 +112,6 @@ theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (
       hb_lim ha_lim fun n => by
         rw [abs_sub_comm]
         exact hp_f (φ n)
-
-/-- Pointwise finite sums of interval-integrable functions are interval-integrable. -/
-theorem intervalIntegrable_fun_sum {ι : Type*} {s : Finset ι} {f : ι → ℝ → ℝ}
-    {μ : Measure ℝ} {a b : ℝ} (h : ∀ i ∈ s, IntervalIntegrable (f i) μ a b) :
-    IntervalIntegrable (fun t => ∑ i ∈ s, f i t) μ a b := by
-  have hfun : (fun t => ∑ i ∈ s, f i t) = ∑ i ∈ s, f i := by
-    ext t
-    simp only [Finset.sum_apply]
-  rw [hfun]
-  exact IntervalIntegrable.sum s h
 
 /-- Integral Barbalat lemma: if `V ≥ 0` on `[0, ∞)` satisfies `V b - V a ≤ ∫ s in a..b, -φ s`
 for all `0 ≤ a ≤ b` with `φ ≥ 0` uniformly continuous on `[0, ∞)`, then `φ t → 0` as `t → ∞`. -/
@@ -193,59 +179,6 @@ private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
   have hVN_nonneg : 0 ≤ V (tN + δ) := hV0 (tN + δ) (mem_Ici.mpr (by linarith))
   have hN_mul : V 0 < (N : ℝ) * ((ε / 2) * δ) := (div_lt_iff₀ hstep_pos).mp hN
   push_cast at hVN
-  linarith
-
-/-- Continuous-time Cesàro average of a function tending to `c` tends to `c`. -/
-theorem tendsto_cesaro_integral {φ : ℝ → ℝ} {c : ℝ}
-    (hlim : Tendsto φ atTop (𝓝 c))
-    (hint : ∀ T ∈ Ici (0 : ℝ), IntervalIntegrable φ volume 0 T) :
-    Tendsto (fun T => (1 / T) * ∫ t in (0 : ℝ)..T, φ t) atTop (𝓝 c) := by
-  rw [Metric.tendsto_atTop] at hlim ⊢
-  intro ε hε
-  obtain ⟨M, hM⟩ := hlim (ε / 2) (half_pos hε)
-  let M₀ : ℝ := max M 0
-  have hM₀_nn : 0 ≤ M₀ := le_max_right M 0
-  have hM_le : M ≤ M₀ := le_max_left M 0
-  let C : ℝ := |∫ t in (0 : ℝ)..M₀, (φ t - c)|
-  have hC0 : 0 ≤ C := abs_nonneg _
-  refine ⟨max (M₀ + 1) (2 * C / ε + 1), fun T hT => ?_⟩
-  have hT_gt : M₀ < T := lt_of_lt_of_le (by linarith) (le_trans (le_max_left _ _) hT)
-  have hT_pos : 0 < T := lt_of_le_of_lt hM₀_nn hT_gt
-  have hsub_int_0T : IntervalIntegrable (fun t => φ t - c) volume 0 T :=
-    (hint T hT_pos.le).sub intervalIntegrable_const
-  have hsub_int_0M : IntervalIntegrable (fun t => φ t - c) volume 0 M₀ :=
-    (hint M₀ hM₀_nn).sub intervalIntegrable_const
-  have hsub_int_MT : IntervalIntegrable (fun t => φ t - c) volume M₀ T :=
-    hsub_int_0M.symm.trans hsub_int_0T
-  have hsplit : (1 / T) * (∫ t in (0 : ℝ)..T, φ t) - c =
-      (1 / T) * ((∫ t in (0 : ℝ)..M₀, (φ t - c)) + ∫ t in M₀..T, (φ t - c)) := by
-    rw [intervalIntegral.integral_add_adjacent_intervals hsub_int_0M hsub_int_MT,
-      intervalIntegral.integral_sub (hint T hT_pos.le) intervalIntegrable_const,
-      intervalIntegral.integral_const, sub_zero, smul_eq_mul]
-    field_simp [hT_pos.ne']
-  have htail : |∫ t in M₀..T, (φ t - c)| ≤ (ε / 2) * (T - M₀) := by
-    rw [← Real.norm_eq_abs]
-    have h1 := intervalIntegral.norm_integral_le_of_norm_le_const (C := ε / 2)
-      (a := M₀) (b := T) (f := fun t => φ t - c) fun t ht => by
-        rw [uIoc_of_le hT_gt.le] at ht
-        have hlt := hM t (hM_le.trans ht.1.le)
-        rw [Real.dist_eq] at hlt
-        simpa only [Real.norm_eq_abs] using hlt.le
-    rwa [abs_of_nonneg (sub_nonneg.mpr hT_gt.le)] at h1
-  rw [Real.dist_eq, hsplit, abs_mul, abs_of_pos (one_div_pos.mpr hT_pos)]
-  have htri : |(∫ t in (0 : ℝ)..M₀, (φ t - c)) + ∫ t in M₀..T, (φ t - c)| ≤
-      C + (ε / 2) * (T - M₀) :=
-    (abs_add_le _ _).trans (add_le_add le_rfl htail)
-  have hC_small : (1 / T) * C < ε / 2 := by
-    have h1 : 2 * C / ε < T := lt_of_lt_of_le (by linarith) (le_trans (le_max_right _ _) hT)
-    have h2 : 2 * C < T * ε := (div_lt_iff₀ hε).mp h1
-    rw [one_div, inv_mul_eq_div, div_lt_iff₀ hT_pos]
-    linarith
-  have htail_small : (1 / T) * ((ε / 2) * (T - M₀)) ≤ ε / 2 := by
-    rw [one_div, inv_mul_eq_div, div_le_iff₀ hT_pos]
-    nlinarith [hM₀_nn, hε]
-  have hmul := mul_le_mul_of_nonneg_left htri (one_div_pos.mpr hT_pos).le
-  rw [mul_add] at hmul
   linarith
 
 /-! ### Projected drift and quadratic Lyapunov machinery -/
@@ -367,8 +300,8 @@ theorem lyapunov_sub_eq_integral {L : Type*} [Fintype L]
     rw [hcongr, intervalIntegral.integral_const_mul] at hprod
     rw [hq_eq right_mem_uIcc, hq_eq left_mem_uIcc] at hprod
     linarith [sq (p b l - pStar l), sq (p a l - pStar l)]
-  have hint_sum : IntervalIntegrable (fun s => ∑ l, (p s l - pStar l) * d s l) volume a b :=
-    intervalIntegrable_fun_sum fun l _ => (hcoord l).1
+  have hint_sum : IntervalIntegrable (fun s => ∑ l, (p s l - pStar l) * d s l) volume a b := by
+    simpa only [Finset.sum_fn] using IntervalIntegrable.sum Finset.univ fun l _ => (hcoord l).1
   refine ⟨hint_sum, ?_⟩
   rw [intervalIntegral.integral_finsetSum fun l _ => (hcoord l).1]
   unfold lyapunov

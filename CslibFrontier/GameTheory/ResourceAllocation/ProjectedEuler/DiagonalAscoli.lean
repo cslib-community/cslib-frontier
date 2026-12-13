@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Basic.Finite.Defs
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Order.Filter.AtTopBot.Defs
+public import Mathlib.Order.Interval.Set.Defs
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Topology.ContinuousMap.Bounded.ArzelaAscoli
@@ -21,13 +21,10 @@ import Mathlib.Topology.MetricSpace.Equicontinuity
 
 This module provides a domain-independent diagonal Arzelà–Ascoli theorem
 (`exists_subseq_tendstoUniformly_on_Icc`) for sequences of uniformly Lipschitz curves
-`u : ℕ → ℝ → L → ℝ` starting at a fixed initial value `p₀ : L → ℝ`, together with the shared
-Lipschitz slack helper `mul_lt_of_lt_div_add_one`.
+`u : ℕ → ℝ → L → ℝ` starting at a fixed initial value `p₀ : L → ℝ`.
 
 ## Main results
 
-* `Cslib.GameTheory.mul_lt_of_lt_div_add_one`: converts `a < ε / (B + 1)` into `B * a < ε` for
-  nonnegative `B`.
 * `Cslib.GameTheory.exists_subseq_tendstoUniformly_on_Icc`: extracts a strictly monotone diagonal
   subsequence converging uniformly on every `[0, T]` to a `B`-Lipschitz curve with `p 0 = p₀`.
 -/
@@ -39,17 +36,12 @@ open scoped BoundedContinuousFunction Topology
 
 namespace Cslib.GameTheory
 
-/-- For nonnegative `B` and positive `ε`, `a < ε / (B + 1)` implies `B * a < ε`. -/
-theorem mul_lt_of_lt_div_add_one {B a ε : ℝ} (hB : 0 ≤ B) (hε : 0 < ε) (ha : a < ε / (B + 1)) :
-    B * a < ε := by
-  have hB1 : (0 : ℝ) < B + 1 := by linarith
-  have hmul : (B + 1) * (ε / (B + 1)) = ε := mul_div_cancel₀ ε hB1.ne'
-  rcases eq_or_lt_of_le hB with rfl | hBpos
-  · simpa using hε
-  · have h1 : B * a < B * (ε / (B + 1)) := mul_lt_mul_of_pos_left ha hBpos
-    have h2 : B * (ε / (B + 1)) ≤ (B + 1) * (ε / (B + 1)) :=
-      mul_le_mul_of_nonneg_right (by linarith) (div_nonneg hε.le hB1.le)
-    linarith
+/-- For nonnegative `B` and positive `ε`, `a ≤ ε / (B + 1)` implies `B * a < ε`. -/
+private theorem mul_lt_of_le_div_add_one {B a ε : ℝ} (hB : 0 ≤ B) (hε : 0 < ε)
+    (ha : a ≤ ε / (B + 1)) : B * a < ε := by
+  have hB1 : 0 < B + 1 := by linarith
+  exact (mul_le_mul_of_nonneg_left ha hB).trans_lt <|
+    (mul_lt_mul_of_pos_right (lt_add_one B) (div_pos hε hB1)).trans_eq (mul_div_cancel₀ ε hB1.ne')
 
 /-- Single-interval Arzelà–Ascoli extraction on `[0, T]` for uniformly Lipschitz functions. -/
 private theorem exists_subseq_tendstoUniformly_Icc {L : Type*} [Finite L]
@@ -69,7 +61,7 @@ private theorem exists_subseq_tendstoUniformly_Icc {L : Type*} [Finite L]
     BoundedContinuousFunction.mkOfCompact
       ⟨fun x => u (φ n) x.val, continuous_iff_continuousAt.mpr fun x =>
         Metric.continuousAt_iff.mpr fun ε hε => ⟨ε / (B + 1), by positivity, fun y hy =>
-          (hdist_u n y x).trans_lt (mul_lt_of_lt_div_add_one hB hε hy)⟩⟩
+          (hdist_u n y x).trans_lt (mul_lt_of_le_div_add_one hB hε hy.le)⟩⟩
   let s : Set (L → ℝ) := Set.pi Set.univ fun l => Icc (p₀ l - B * T) (p₀ l + B * T)
   have hs : IsCompact s := isCompact_univ_pi fun _ => isCompact_Icc
   have hmem : ∀ (fn : BoundedContinuousFunction (Icc (0 : ℝ) T) (L → ℝ)) (x : Icc (0 : ℝ) T),
@@ -86,7 +78,7 @@ private theorem exists_subseq_tendstoUniformly_Icc {L : Type*} [Finite L]
     refine ⟨ε / (B + 1), by positivity, fun y hy fn => ?_⟩
     obtain ⟨n, hn⟩ := fn.prop
     rw [← hn]
-    exact (hdist_u n x y).trans_lt (mul_lt_of_lt_div_add_one hB hε (dist_comm y x ▸ hy))
+    exact (hdist_u n x y).trans_lt (mul_lt_of_le_div_add_one hB hε (dist_comm y x ▸ hy).le)
   have hcomp : IsCompact (closure (Set.range f)) :=
     BoundedContinuousFunction.arzela_ascoli s hs (Set.range f) hmem hequi
   obtain ⟨g, _, ψ, hψ_mono, hψ_lim⟩ :=
@@ -115,7 +107,7 @@ private structure MonoSeq where
 /-- Diagonal Arzelà–Ascoli extraction on `[0, ∞)` for a sequence of uniformly `B`-Lipschitz
 trajectories starting at `p₀`. -/
 theorem exists_subseq_tendstoUniformly_on_Icc {L : Type*} [Finite L]
-    {u : ℕ → ℝ → L → ℝ} {p₀ : L → ℝ} {B : ℝ} (hB : 0 ≤ B)
+    {u : ℕ → ℝ → L → ℝ} {p₀ : L → ℝ} {B : ℝ}
     (hu0 : ∀ n, u n 0 = p₀)
     (hlip : ∀ n l, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ), |u n t l - u n s l| ≤ B * |t - s|) :
     ∃ (diag : ℕ → ℕ) (p : ℝ → L → ℝ), StrictMono diag ∧
@@ -123,6 +115,13 @@ theorem exists_subseq_tendstoUniformly_on_Icc {L : Type*} [Finite L]
       (∀ l, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ), |p t l - p s l| ≤ B * |t - s|) ∧
       ∀ T ∈ Ici (0 : ℝ), ∀ ε > 0, ∃ N, ∀ n ≥ N, ∀ t ∈ Icc (0 : ℝ) T, ∀ l,
         |u (diag n) t l - p t l| < ε := by
+  rcases isEmpty_or_nonempty L with _ | ⟨⟨l₀⟩⟩
+  · exact ⟨id, fun _ => isEmptyElim, strictMono_id, funext isEmptyElim, fun l => isEmptyElim l,
+      fun _ _ _ _ => ⟨0, fun _ _ _ _ l => isEmptyElim l⟩⟩
+  have hB : 0 ≤ B := by
+    have h := hlip 0 l₀ 0 le_rfl 1 zero_le_one
+    simp only [sub_zero, abs_one, mul_one] at h
+    exact (abs_nonneg _).trans h
   let chooseStep : (k : ℕ) → (φ : ℕ → ℕ) → DiagStep L u k φ := fun k φ =>
     let hex := exists_subseq_tendstoUniformly_Icc (T := (k : ℝ) + 1) hB hu0 hlip φ
     let hspec := Classical.choose_spec (Classical.choose_spec hex)

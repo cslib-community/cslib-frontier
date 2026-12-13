@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -14,15 +14,14 @@ public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Order.Monotone.Basic
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
-import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
-import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -282,6 +281,8 @@ other user has slope `b`. -/
   capacity := 1
   utility := fun i x => (if i = i₀ then a else b) * x
 
+/-- Every user in `twoTierLinearGame i₀ a b` has an admissible linear utility when `0 < a` and
+`0 < b`. -/
 theorem twoTierLinearGame_admissible [DecidableEq ι] (i₀ : ι) {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
     ∀ i, IsAdmissibleUtility ((twoTierLinearGame i₀ a b).utility i) := fun i => by
   dsimp only [twoTierLinearGame]
@@ -289,6 +290,8 @@ theorem twoTierLinearGame_admissible [DecidableEq ι] (i₀ : ι) {a b : ℝ} (h
   · exact isAdmissibleUtility_linear ha
   · exact isAdmissibleUtility_linear hb
 
+/-- Allocating the full unit capacity to the high-slope user `i₀` is socially optimal for
+`twoTierLinearGame i₀ a b` with welfare `a` whenever `0 ≤ a` and `b ≤ a`. -/
 theorem twoTierLinearGame_isSocialOptimum [Fintype ι] [DecidableEq ι] (i₀ : ι) {a b : ℝ}
     (ha : 0 ≤ a) (hba : b ≤ a) :
     (twoTierLinearGame i₀ a b).IsSocialOptimum (Pi.single i₀ 1) ∧
@@ -308,29 +311,31 @@ theorem twoTierLinearGame_isSocialOptimum [Fintype ι] [DecidableEq ι] (i₀ : 
     _ ≤ a * 1 := mul_le_mul_of_nonneg_left hx.2 ha
     _ = a := mul_one a
 
-theorem twoTierLinearGame_sum_twoTier [Fintype ι] [DecidableEq ι] (i₀ : ι) (v₀ v₁ : ℝ) :
-    ∑ i : ι, (if i = i₀ then v₀ else v₁) = v₀ + ((Fintype.card ι - 1 : ℕ) : ℝ) * v₁ := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀),
-    Finset.sum_eq_card_nsmul (b := v₁) fun i hi => by simp [Finset.ne_of_mem_erase hi],
-    Finset.card_erase_of_mem (Finset.mem_univ i₀), Finset.card_univ, nsmul_eq_mul]
-  simp
-
+/-- Proportional allocation of a two-tier bid vector `(v₀, v₁)` in `twoTierLinearGame i₀ a b`
+with total bid `W`. -/
 theorem twoTierLinearGame_allocation_twoTier [Fintype ι] [DecidableEq ι] (i₀ : ι) (a b : ℝ)
     {v₀ v₁ W : ℝ} (hsum : v₀ + ((Fintype.card ι - 1 : ℕ) : ℝ) * v₁ = W) (i : ι) :
     (twoTierLinearGame i₀ a b).allocation (fun j => if j = i₀ then v₀ else v₁) i =
       if i = i₀ then v₀ / W else v₁ / W := by
-  rw [allocation, twoTierLinearGame_sum_twoTier, hsum]
+  have hW : ∑ j : ι, (if j = i₀ then v₀ else v₁) = W := by
+    simpa [Nat.cast_sub (Fintype.card_pos_iff.mpr ⟨i₀⟩)] using
+      (Fintype.sum_ite_mem_const ({i₀} : Finset ι) v₀ v₁).trans (by
+        simpa [Nat.cast_sub (Fintype.card_pos_iff.mpr ⟨i₀⟩)] using hsum)
+  rw [allocation, hW]
   dsimp only [twoTierLinearGame]
   split_ifs <;> simp
 
+/-- Aggregate welfare of a two-tier allocation `(d₀, d₁)` in `twoTierLinearGame i₀ a b`. -/
 theorem twoTierLinearGame_welfare_twoTier [Fintype ι] [DecidableEq ι] (i₀ : ι) (a b d₀ d₁ : ℝ) :
     (twoTierLinearGame i₀ a b).welfare (fun j => if j = i₀ then d₀ else d₁) =
       a * d₀ + ((Fintype.card ι - 1 : ℕ) : ℝ) * (b * d₁) := by
   have heq : (fun j : ι => (twoTierLinearGame i₀ a b).utility j (if j = i₀ then d₀ else d₁)) =
-      fun j => if j = i₀ then a * d₀ else b * d₁ := funext fun j => by
+      fun j => if j ∈ ({i₀} : Finset ι) then a * d₀ else b * d₁ := funext fun j => by
     dsimp only [twoTierLinearGame]
+    simp only [Finset.mem_singleton]
     split_ifs <;> rfl
-  rw [welfare, heq, twoTierLinearGame_sum_twoTier]
+  rw [welfare, heq, Fintype.sum_ite_mem_const]
+  simp [Nat.cast_sub (Fintype.card_pos_iff.mpr ⟨i₀⟩)]
 
 end PropAllocAndLinear
 
@@ -348,49 +353,6 @@ theorem isCompact_isFeasibleAllocation {G : KellyGame ι} :
 private theorem nonempty_feasibleAllocation {G : KellyGame ι} (hC : 0 ≤ G.capacity) :
     ({d : ι → ℝ | G.IsFeasibleAllocation d}).Nonempty :=
   ⟨0, fun _ => le_rfl, by simp [hC]⟩
-
-/-- Existence of a maximizer of any separable continuous objective `∑_i f_i(x_i)` over the feasible
-simplex `{d | G.IsFeasibleAllocation d}`. -/
-theorem exists_simplex_maximizer {G : KellyGame ι} (hC : 0 ≤ G.capacity)
-    {f : ι → ℝ → ℝ} (hcont : ∀ i, ContinuousOn (f i) (Icc 0 G.capacity)) :
-    ∃ d, G.IsFeasibleAllocation d ∧
-      ∀ x, G.IsFeasibleAllocation x → ∑ i, f i (x i) ≤ ∑ i, f i (d i) := by
-  obtain ⟨d, hd, hmax⟩ := isCompact_isFeasibleAllocation.exists_isMaxOn
-    (nonempty_feasibleAllocation hC) <| continuousOn_finsetSum _ fun i _ =>
-      (hcont i).comp (continuous_apply i).continuousOn fun d hd =>
-        ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩
-  exact ⟨d, hd, fun x hx => hmax hx⟩
-
-/-- Any maximizer of a strictly increasing separable objective on the feasible simplex exhausts the
-resource capacity. -/
-theorem simplex_maximizer_sum_eq_capacity [Nonempty ι] {G : KellyGame ι}
-    {f : ι → ℝ → ℝ} (hmono : ∀ i, StrictMonoOn (f i) (Icc 0 G.capacity))
-    {d : ι → ℝ} (hd : G.IsFeasibleAllocation d)
-    (hmax : ∀ x, G.IsFeasibleAllocation x → ∑ i, f i (x i) ≤ ∑ i, f i (d i)) :
-    ∑ i, d i = G.capacity := by
-  classical
-  refine le_antisymm hd.2 (not_lt.mp fun hlt => ?_)
-  obtain ⟨i₀⟩ := ‹Nonempty ι›
-  set δ := G.capacity - ∑ i, d i
-  set x := Function.update d i₀ (d i₀ + δ)
-  have hx_feas : G.IsFeasibleAllocation x := by
-    refine ⟨fun i => ?_, ?_⟩
-    · by_cases hi : i = i₀
-      · subst hi
-        simp only [x, Function.update_self]
-        linarith [hd.1 i]
-      · simp only [x, Function.update_of_ne hi]
-        exact hd.1 i
-    · linarith [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i₀) (fun _ t => t) d
-        (d i₀ + δ)]
-  have hdi₀ : d i₀ ∈ Icc 0 G.capacity := ⟨hd.1 i₀, G.isFeasibleAllocation_le_capacity hd i₀⟩
-  have hxi₀ : d i₀ + δ ∈ Icc 0 G.capacity :=
-    ⟨by linarith [hd.1 i₀],
-      by linarith [Finset.add_sum_erase Finset.univ d (Finset.mem_univ i₀),
-        Finset.sum_nonneg (s := Finset.univ.erase i₀) fun j _ => hd.1 j]⟩
-  have hle := hmax x hx_feas
-  rw [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i₀) f d (d i₀ + δ)] at hle
-  linarith [hmono i₀ hdi₀ hxi₀ (lt_add_of_pos_right (d i₀) (sub_pos.mpr hlt))]
 
 /-- Pairwise first-order optimality condition on the simplex: at a social optimum `d`, if user `i`
 receives positive allocation `d i > 0`, shifting infinitesimal capacity from `i` to `j` cannot
@@ -448,38 +410,40 @@ theorem IsSocialOptimum.swap_deriv_le {G : KellyGame ι} {d : ι → ℝ} (hd : 
   linarith [hasDerivWithinAt_nonpos_of_eventually_le hφ_deriv
     (Filter.mem_of_superset (Icc_mem_nhdsGE hdi) hφ_max)]
 
-/-- First-order KKT necessity on the simplex: a capacity-exhausting maximizer of a differentiable
-separable objective admits a common shadow price `μ`. -/
-theorem simplex_kkt_of_maximizer {G : KellyGame ι} (hC : 0 < G.capacity)
-    {f f' : ι → ℝ → ℝ}
-    (hd_deriv : ∀ i, ∀ x ∈ Icc 0 G.capacity, HasDerivWithinAt (f i) (f' i x) (Icc 0 G.capacity) x)
-    {d : ι → ℝ} (hd : G.IsFeasibleAllocation d) (hsum : ∑ i, d i = G.capacity)
+/-- First-order KKT necessity on the simplex: a maximizer of a separable objective differentiable
+within `[0, C]` at `d` admits a common shadow price `μ`. -/
+theorem simplex_kkt_of_maximizer {G : KellyGame ι}
+    {f : ι → ℝ → ℝ} {f' d : ι → ℝ}
+    (hd_deriv : ∀ i, HasDerivWithinAt (f i) (f' i) (Icc 0 G.capacity) (d i))
+    (hd : G.IsFeasibleAllocation d)
     (hmax : ∀ x, G.IsFeasibleAllocation x → ∑ i, f i (x i) ≤ ∑ i, f i (d i)) :
-    ∃ μ, (∀ i, f' i (d i) ≤ μ) ∧ (∀ i, 0 < d i → f' i (d i) = μ) := by
+    ∃ μ, (∀ i, f' i ≤ μ) ∧ (∀ i, 0 < d i → f' i = μ) := by
   have hopt : (⟨G.capacity, f⟩ : KellyGame ι).IsSocialOptimum d := ⟨hd, hmax⟩
-  have hswap : ∀ i j, 0 < d i → f' j (d j) ≤ f' i (d i) := fun i j hdi => by
+  have hswap : ∀ i j, 0 < d i → f' j ≤ f' i := fun i j hdi => by
     by_cases hij : i = j
     · subst hij
       exact le_rfl
-    · exact hopt.swap_deriv_le hij hdi
-        (hd_deriv i (d i) ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩)
-        (hd_deriv j (d j) ⟨hd.1 j, G.isFeasibleAllocation_le_capacity hd j⟩)
-  obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ) (f := d) (hsum.symm ▸ hC)
-  exact ⟨f' i₀ (d i₀), fun j => hswap i₀ j hi₀,
-    fun j hj => le_antisymm (hswap i₀ j hi₀) (hswap j i₀ hj)⟩
+    · exact hopt.swap_deriv_le hij hdi (hd_deriv i) (hd_deriv j)
+  by_cases hpos : ∃ i₀, 0 < d i₀
+  · obtain ⟨i₀, hi₀⟩ := hpos
+    exact ⟨f' i₀, fun j => hswap i₀ j hi₀,
+      fun j hj => le_antisymm (hswap i₀ j hi₀) (hswap j i₀ hj)⟩
+  · rcases isEmpty_or_nonempty ι with _ | _
+    · exact ⟨0, isEmptyElim, isEmptyElim⟩
+    · obtain ⟨i₀, hi₀⟩ := Finite.exists_max f'
+      exact ⟨f' i₀, hi₀, fun i hi => absurd ⟨i, hi⟩ hpos⟩
 
-/-- Variational inequality `∑_i f'_i(d_i) (x_i - d_i) ≤ 0` from simplex KKT conditions. -/
+/-- Variational inequality `∑_i f'_i (x_i - d_i) ≤ 0` from simplex KKT conditions. -/
 theorem simplex_variational_of_kkt {G : KellyGame ι}
-    {f' : ι → ℝ → ℝ} {d : ι → ℝ} {μ : ℝ} (hμ : 0 ≤ μ) (hsum : ∑ i, d i = G.capacity)
-    (hle : ∀ i, f' i (d i) ≤ μ) (heq : ∀ i, 0 < d i → f' i (d i) = μ)
-    (hd0 : ∀ i, 0 ≤ d i) {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
-    ∑ i, f' i (d i) * (x i - d i) ≤ 0 := by
-  calc ∑ i, f' i (d i) * (x i - d i)
+    {f' d : ι → ℝ} {μ : ℝ} (hμ : 0 ≤ μ) (hsum : ∑ i, d i = G.capacity)
+    (hle : ∀ i, f' i ≤ μ) (heq : ∀ i, 0 < d i → f' i = μ)
+    {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
+    ∑ i, f' i * (x i - d i) ≤ 0 := by
+  calc ∑ i, f' i * (x i - d i)
       ≤ ∑ i, μ * (x i - d i) := by
         refine Finset.sum_le_sum fun i _ => ?_
-        rcases eq_or_lt_of_le (hd0 i) with h0 | hpos
-        · rw [← h0, sub_zero]
-          exact mul_le_mul_of_nonneg_right (h0 ▸ hle i) (hx.1 i)
+        rcases le_or_gt (d i) 0 with hle0 | hpos
+        · exact mul_le_mul_of_nonneg_right (hle i) (by linarith [hx.1 i])
         · rw [heq i hpos]
     _ = μ * (∑ i, x i - ∑ i, d i) := by
         rw [← Finset.mul_sum, Finset.sum_sub_distrib]
@@ -487,21 +451,21 @@ theorem simplex_variational_of_kkt {G : KellyGame ι}
 
 /-- First-order KKT sufficiency for concave separable objectives on the feasible simplex. -/
 theorem simplex_maximizer_of_kkt {G : KellyGame ι}
-    {f f' : ι → ℝ → ℝ}
+    {f : ι → ℝ → ℝ} {f' d : ι → ℝ}
     (hconc : ∀ i, ConcaveOn ℝ (Icc 0 G.capacity) (f i))
-    (hd_deriv : ∀ i, ∀ x ∈ Icc 0 G.capacity, HasDerivWithinAt (f i) (f' i x) (Icc 0 G.capacity) x)
-    {d : ι → ℝ} (hd : G.IsFeasibleAllocation d) (hsum : ∑ i, d i = G.capacity)
-    {μ : ℝ} (hμ : 0 ≤ μ) (hle : ∀ i, f' i (d i) ≤ μ) (heq : ∀ i, 0 < d i → f' i (d i) = μ)
+    (hd_deriv : ∀ i, HasDerivWithinAt (f i) (f' i) (Icc 0 G.capacity) (d i))
+    (hd : G.IsFeasibleAllocation d) (hsum : ∑ i, d i = G.capacity)
+    {μ : ℝ} (hμ : 0 ≤ μ) (hle : ∀ i, f' i ≤ μ) (heq : ∀ i, 0 < d i → f' i = μ)
     {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
     ∑ i, f i (x i) ≤ ∑ i, f i (d i) := by
-  have htan : ∑ i, f i (x i) ≤ ∑ i, (f i (d i) + f' i (d i) * (x i - d i)) :=
+  have htan : ∑ i, f i (x i) ≤ ∑ i, (f i (d i) + f' i * (x i - d i)) :=
     Finset.sum_le_sum fun i _ =>
       (hconc i).le_add_mul_of_hasDerivWithinAt
         ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩
         ⟨hx.1 i, G.isFeasibleAllocation_le_capacity hx i⟩
-        (hd_deriv i (d i) ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩)
+        (hd_deriv i)
   rw [Finset.sum_add_distrib] at htan
-  linarith [simplex_variational_of_kkt hμ hsum hle heq hd.1 hx]
+  linarith [simplex_variational_of_kkt hμ hsum hle heq hx]
 
 /-- Uniqueness of maximizers of strictly concave separable objectives on the feasible simplex. -/
 theorem simplex_maximizer_unique_of_strictConcaveOn {G : KellyGame ι}
@@ -561,6 +525,36 @@ theorem IsCompetitiveEquilibrium.isSocialOptimum {G : KellyGame ι} (hC : 0 < G.
   change ∑ i, G.utility i (x i) ≤ ∑ i, G.utility i (G.allocation w i)
   linarith
 
+/-- Every social optimum for strictly increasing utilities exhausts the resource capacity. -/
+theorem IsSocialOptimum.sum_eq_capacity [Nonempty ι] {G : KellyGame ι}
+    (hmono : ∀ i, StrictMonoOn (G.utility i) (Icc 0 G.capacity))
+    {d : ι → ℝ} (hd : G.IsSocialOptimum d) :
+    ∑ i, d i = G.capacity := by
+  classical
+  refine le_antisymm hd.1.2 (not_lt.mp fun hlt => ?_)
+  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  set δ := G.capacity - ∑ i, d i
+  set x := Function.update d i₀ (d i₀ + δ)
+  have hx_feas : G.IsFeasibleAllocation x := by
+    refine ⟨fun i => ?_, ?_⟩
+    · by_cases hi : i = i₀
+      · subst hi
+        simp only [x, Function.update_self]
+        linarith [hd.1.1 i]
+      · simp only [x, Function.update_of_ne hi]
+        exact hd.1.1 i
+    · linarith [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i₀) (fun _ t => t) d
+        (d i₀ + δ)]
+  have hdi₀ : d i₀ ∈ Icc 0 G.capacity := ⟨hd.1.1 i₀, G.isFeasibleAllocation_le_capacity hd.1 i₀⟩
+  have hxi₀ : d i₀ + δ ∈ Icc 0 G.capacity :=
+    ⟨by linarith [hd.1.1 i₀],
+      by linarith [Finset.add_sum_erase Finset.univ d (Finset.mem_univ i₀),
+        Finset.sum_nonneg (s := Finset.univ.erase i₀) fun j _ => hd.1.1 j]⟩
+  have hle := hd.2 x hx_feas
+  rw [welfare, welfare, Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i₀) G.utility d
+    (d i₀ + δ)] at hle
+  linarith [hmono i₀ hdi₀ hxi₀ (lt_add_of_pos_right (d i₀) (sub_pos.mpr hlt))]
+
 /-- First-order KKT characterization of `SYSTEM` optima for admissible utilities. -/
 theorem isSocialOptimum_iff_kkt [Nonempty ι] {G : KellyGame ι} (hC : 0 < G.capacity)
     (hU : ∀ i, IsAdmissibleUtility (G.utility i)) {d : ι → ℝ} :
@@ -569,35 +563,30 @@ theorem isSocialOptimum_iff_kkt [Nonempty ι] {G : KellyGame ι} (hC : 0 < G.cap
         ∃ μ, 0 < μ ∧
           (∀ i, derivWithin (G.utility i) (Ici 0) (d i) ≤ μ) ∧
           (∀ i, 0 < d i → derivWithin (G.utility i) (Ici 0) (d i) = μ) := by
-  have hderiv_Icc : ∀ i, ∀ x ∈ Icc 0 G.capacity,
-      HasDerivWithinAt (G.utility i) (derivWithin (G.utility i) (Ici 0) x)
-        (Icc 0 G.capacity) x := fun i x hx =>
-    ((hU i).hasDerivWithinAt hx.1).mono fun _ hz => hz.1
+  have _ := hC
   constructor
-  · rintro ⟨hd, hmax⟩
-    have hsum := simplex_maximizer_sum_eq_capacity
-      (fun i => (hU i).strictMonoOn.mono fun _ hz => hz.1) hd hmax
-    obtain ⟨μ, hle, heq⟩ := simplex_kkt_of_maximizer hC hderiv_Icc hd hsum hmax
+  · intro hopt
+    have hsum := hopt.sum_eq_capacity fun i => (hU i).strictMonoOn.mono fun _ hz => hz.1
+    obtain ⟨μ, hle, heq⟩ := simplex_kkt_of_maximizer
+      (fun i => ((hU i).hasDerivWithinAt (hopt.1.1 i)).mono Icc_subset_Ici_self) hopt.1 hopt.2
     obtain ⟨i₀⟩ := ‹Nonempty ι›
-    exact ⟨hd, hsum, μ, ((hU i₀).derivWithin_pos (hd.1 i₀)).trans_le (hle i₀), hle, heq⟩
+    exact ⟨hopt.1, hsum, μ, ((hU i₀).derivWithin_pos (hopt.1.1 i₀)).trans_le (hle i₀), hle, heq⟩
   · rintro ⟨hd, hsum, μ, hμ, hle, heq⟩
     refine ⟨hd, fun x hx => simplex_maximizer_of_kkt
-      (fun i => (hU i).concaveOn.subset (fun _ hz => hz.1) (convex_Icc 0 G.capacity))
-      hderiv_Icc hd hsum hμ.le hle heq hx⟩
-
-/-- Every social optimum for strictly increasing utilities exhausts the resource capacity. -/
-theorem IsSocialOptimum.sum_eq_capacity [Nonempty ι] {G : KellyGame ι}
-    (hmono : ∀ i, StrictMonoOn (G.utility i) (Icc 0 G.capacity))
-    {d : ι → ℝ} (hd : G.IsSocialOptimum d) :
-    ∑ i, d i = G.capacity :=
-  simplex_maximizer_sum_eq_capacity hmono hd.1 hd.2
+      (fun i => (hU i).concaveOn.subset Icc_subset_Ici_self (convex_Icc 0 G.capacity))
+      (fun i => ((hU i).hasDerivWithinAt (hd.1 i)).mono Icc_subset_Ici_self)
+      hd hsum hμ.le hle heq hx⟩
 
 /-- Existence of a socially optimal allocation for `SYSTEM` with positive capacity and continuous
 utilities on `[0, C]`. -/
 theorem exists_isSocialOptimum {G : KellyGame ι} (hC : 0 ≤ G.capacity)
     (hcont : ∀ i, ContinuousOn (G.utility i) (Icc 0 G.capacity)) :
-    ∃ d, G.IsSocialOptimum d :=
-  exists_simplex_maximizer hC hcont
+    ∃ d, G.IsSocialOptimum d := by
+  obtain ⟨d, hd, hmax⟩ := isCompact_isFeasibleAllocation.exists_isMaxOn
+    (nonempty_feasibleAllocation hC) <| continuousOn_finsetSum _ fun i _ =>
+      (hcont i).comp (continuous_apply i).continuousOn fun d hd =>
+        ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩
+  exact ⟨d, hd, fun x hx => hmax hx⟩
 
 /-- Existence and uniqueness of the socially optimal allocation for `SYSTEM` with strictly concave
 continuous utilities on `[0, C]`. -/
@@ -615,9 +604,9 @@ exists a competitive equilibrium `(w, μ)`, and its allocation `G.allocation w` 
 theorem exists_isCompetitiveEquilibrium [Nonempty ι] {G : KellyGame ι} (hC : 0 < G.capacity)
     (hU : ∀ i, IsAdmissibleUtility (G.utility i)) :
     ∃ w μ, G.IsCompetitiveEquilibrium w μ ∧ G.IsSocialOptimum (G.allocation w) := by
-  obtain ⟨d, hd, hmax⟩ := exists_simplex_maximizer hC.le fun i =>
+  obtain ⟨d, hopt⟩ := G.exists_isSocialOptimum hC.le fun i =>
     (hU i).continuousOn.mono fun _ hz => hz.1
-  obtain ⟨_, hsum, μ, hμ, hle, heq⟩ := (isSocialOptimum_iff_kkt hC hU).mp ⟨hd, hmax⟩
+  obtain ⟨hd, hsum, μ, hμ, hle, heq⟩ := (isSocialOptimum_iff_kkt hC hU).mp hopt
   set w : ι → ℝ := fun i => μ * d i
   have hw : ∀ i, 0 ≤ w i := fun i => mul_nonneg hμ.le (hd.1 i)
   have hprice : μ = G.price w := by

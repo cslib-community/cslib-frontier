@@ -331,11 +331,64 @@ theorem cesaroSchedule_isScheduleDist [Fintype S] {f : ℝ → S → ℝ} {T : �
   rw [← intervalIntegral.integral_finsetSum fun s _ => hf_int s]
   have hle : ∫ t in (0 : ℝ)..T, ∑ s, f t s ≤ ∫ _t in (0 : ℝ)..T, (1 : ℝ) :=
     intervalIntegral.integral_mono_on hT.le
-      (intervalIntegrable_fun_sum fun s _ => hf_int s) intervalIntegrable_const
-      fun t ht => (hf_dist t ht).2
+      (by simpa only [Finset.sum_fn] using IntervalIntegrable.sum Finset.univ fun s _ => hf_int s)
+      intervalIntegrable_const fun t ht => (hf_dist t ht).2
   rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_one] at hle
   have hmul := mul_le_mul_of_nonneg_left hle (div_nonneg zero_le_one hT.le)
   have hinv : (1 / T) * T = 1 := by field_simp [hT.ne']
+  linarith
+
+/-- Continuous-time Cesàro average of a function tending to `c` tends to `c`. -/
+private theorem tendsto_cesaro_integral {φ : ℝ → ℝ} {c : ℝ}
+    (hlim : Tendsto φ atTop (𝓝 c))
+    (hint : ∀ T ∈ Ici (0 : ℝ), IntervalIntegrable φ volume 0 T) :
+    Tendsto (fun T => (1 / T) * ∫ t in (0 : ℝ)..T, φ t) atTop (𝓝 c) := by
+  rw [Metric.tendsto_atTop] at hlim ⊢
+  intro ε hε
+  obtain ⟨M, hM⟩ := hlim (ε / 2) (half_pos hε)
+  let M₀ : ℝ := max M 0
+  have hM₀_nn : 0 ≤ M₀ := le_max_right M 0
+  have hM_le : M ≤ M₀ := le_max_left M 0
+  let C : ℝ := |∫ t in (0 : ℝ)..M₀, (φ t - c)|
+  have hC0 : 0 ≤ C := abs_nonneg _
+  refine ⟨max (M₀ + 1) (2 * C / ε + 1), fun T hT => ?_⟩
+  have hT_gt : M₀ < T := lt_of_lt_of_le (by linarith) (le_trans (le_max_left _ _) hT)
+  have hT_pos : 0 < T := lt_of_le_of_lt hM₀_nn hT_gt
+  have hsub_int_0T : IntervalIntegrable (fun t => φ t - c) volume 0 T :=
+    (hint T hT_pos.le).sub intervalIntegrable_const
+  have hsub_int_0M : IntervalIntegrable (fun t => φ t - c) volume 0 M₀ :=
+    (hint M₀ hM₀_nn).sub intervalIntegrable_const
+  have hsub_int_MT : IntervalIntegrable (fun t => φ t - c) volume M₀ T :=
+    hsub_int_0M.symm.trans hsub_int_0T
+  have hsplit : (1 / T) * (∫ t in (0 : ℝ)..T, φ t) - c =
+      (1 / T) * ((∫ t in (0 : ℝ)..M₀, (φ t - c)) + ∫ t in M₀..T, (φ t - c)) := by
+    rw [intervalIntegral.integral_add_adjacent_intervals hsub_int_0M hsub_int_MT,
+      intervalIntegral.integral_sub (hint T hT_pos.le) intervalIntegrable_const,
+      intervalIntegral.integral_const, sub_zero, smul_eq_mul]
+    field_simp [hT_pos.ne']
+  have htail : |∫ t in M₀..T, (φ t - c)| ≤ (ε / 2) * (T - M₀) := by
+    rw [← Real.norm_eq_abs]
+    have h1 := intervalIntegral.norm_integral_le_of_norm_le_const (C := ε / 2)
+      (a := M₀) (b := T) (f := fun t => φ t - c) fun t ht => by
+        rw [uIoc_of_le hT_gt.le] at ht
+        have hlt := hM t (hM_le.trans ht.1.le)
+        rw [Real.dist_eq] at hlt
+        simpa only [Real.norm_eq_abs] using hlt.le
+    rwa [abs_of_nonneg (sub_nonneg.mpr hT_gt.le)] at h1
+  rw [Real.dist_eq, hsplit, abs_mul, abs_of_pos (one_div_pos.mpr hT_pos)]
+  have htri : |(∫ t in (0 : ℝ)..M₀, (φ t - c)) + ∫ t in M₀..T, (φ t - c)| ≤
+      C + (ε / 2) * (T - M₀) :=
+    (abs_add_le _ _).trans (add_le_add le_rfl htail)
+  have hC_small : (1 / T) * C < ε / 2 := by
+    have h1 : 2 * C / ε < T := lt_of_lt_of_le (by linarith) (le_trans (le_max_right _ _) hT)
+    have h2 : 2 * C < T * ε := (div_lt_iff₀ hε).mp h1
+    rw [one_div, inv_mul_eq_div, div_lt_iff₀ hT_pos]
+    linarith
+  have htail_small : (1 / T) * ((ε / 2) * (T - M₀)) ≤ ε / 2 := by
+    rw [one_div, inv_mul_eq_div, div_le_iff₀ hT_pos]
+    nlinarith [hM₀_nn, hε]
+  have hmul := mul_le_mul_of_nonneg_left htri (one_div_pos.mpr hT_pos).le
+  rw [mul_add] at hmul
   linarith
 
 /-- **Long-run Cesàro schedule time-fraction optimality** ([OzdaglarSrikant2007], §22.1, p. 578):
@@ -373,8 +426,9 @@ theorem IsWirelessDualTrajectory.isWirelessOptimum_of_cesaro_cluster [Fintype R]
       have hload_lim : Tendsto (fun t => W.linkLoad (x t) l) atTop (𝓝 (W.linkLoad xStar l)) :=
         tendsto_finsetSum _ fun r _ => (tendsto_pi_nhds.mp hxlim r)
       have hload_int : ∀ T ∈ Ici (0 : ℝ), IntervalIntegrable (fun t => W.linkLoad (x t) l)
-          volume 0 T := fun T hT =>
-        intervalIntegrable_fun_sum fun r _ => hx_int r T hT
+          volume 0 T := fun T hT => by
+        simpa only [Finset.sum_fn, NetworkUtilityModel.linkLoad] using
+          IntervalIntegrable.sum _ fun r _ => hx_int r T hT
       have hces_load := (tendsto_cesaro_integral hload_lim hload_int).comp hTn
       have hces_svc : Tendsto (fun n => W.scheduledCapacity (cesaroSchedule f (Tn n)) l)
           atTop (𝓝 (W.scheduledCapacity fLim l)) :=
@@ -387,8 +441,9 @@ theorem IsWirelessDualTrajectory.isWirelessOptimum_of_cesaro_cluster [Fintype R]
             W.scheduledCapacity (cesaroSchedule f (Tn n)) l ≤ P / Tn n := by
         filter_upwards [hTn_pos] with n hn
         have hsvc_int : IntervalIntegrable (fun t => W.scheduledCapacity (f t) l)
-            volume 0 (Tn n) :=
-          intervalIntegrable_fun_sum fun s _ => (hf_int s (Tn n) hn.le).mul_const _
+            volume 0 (Tn n) := by
+          simpa only [Finset.sum_fn, scheduledCapacity] using IntervalIntegrable.sum _ fun s _ =>
+            (hf_int s (Tn n) hn.le).mul_const _
         have hdiff_le : ∫ t in (0 : ℝ)..(Tn n), (W.linkLoad (x t) l - W.scheduledCapacity (f t) l) ≤
             p (Tn n) l - p 0 l := by
           have h1 := (htraj.2 l (Tn n) hn.le).2
@@ -752,9 +807,13 @@ theorem wirelessDualIter_lyapunov_le [Fintype R] [Fintype L] [Fintype S]
           (rate (p k) r - xStar r) ≤ 0 := Finset.sum_nonpos fun r _ => by
         have h1 := utility_sub_clampedMyopicRate_le (hU r) (q := W.routePrice (p k) r) (hX0 r)
           ⟨hkkt.feasible.1 r, hxStar_le r⟩
-        have h2 := NetworkUtilityModel.priceTaking_optimal_of_derivWithin (hU r).concaveOn
-          (hU r).differentiableOn (hkkt.feasible.1 r) (hkkt.deriv_le r) (hkkt.deriv_eq_of_pos r)
-          (hrate_mem k r).1
+        have h2 : W.utility r (rate (p k) r) - W.routePrice pStar r * rate (p k) r ≤
+            W.utility r (xStar r) - W.routePrice pStar r * xStar r :=
+          NetworkUtilityModel.IsKKT.priceTaking_optimal
+            (M := { W.toNetworkUtilityModel with capacity := W.scheduledCapacity fStar })
+            ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.price_nonneg, hkkt.comp_slack,
+              hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩
+            (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn) r (hrate_mem k r).1
         nlinarith
       have hcs_np : ∑ l, (p k l - pStar l) * (W.linkLoad xStar l - W.scheduledCapacity fStar l) ≤
           0 := Finset.sum_nonpos fun l _ => by

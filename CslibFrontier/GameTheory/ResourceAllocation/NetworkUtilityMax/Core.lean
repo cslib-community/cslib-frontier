@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
@@ -17,7 +17,6 @@ import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Multi-link Network Utility Maximization (`NUM`) core model and KKT theory
@@ -211,22 +210,6 @@ theorem isSocialOptimum_of_priceTaking [Fintype R] [Finite L] [DecidableEq L]
   change ∑ r, M.utility r (y r) ≤ ∑ r, M.utility r (x r)
   linarith
 
-/-- Price-taking optimality from the KKT stationarity conditions for one source: a concave utility
-`u` differentiable on `[0, ∞)` with `u'(x) ≤ q`, and `u'(x) = q` when `x > 0`, has
-`u t - q t ≤ u x - q x` for all `t ≥ 0`. -/
-theorem priceTaking_optimal_of_derivWithin {u : ℝ → ℝ} {x q t : ℝ}
-    (hconc : ConcaveOn ℝ (Ici 0) u) (hdiff : DifferentiableOn ℝ u (Ici 0)) (hx : 0 ≤ x)
-    (hle : derivWithin u (Ici 0) x ≤ q) (heq : 0 < x → derivWithin u (Ici 0) x = q)
-    (ht : 0 ≤ t) :
-    u t - q * t ≤ u x - q * x := by
-  have htan := hconc.le_add_mul_of_hasDerivWithinAt hx ht (hdiff x hx).hasDerivWithinAt
-  have hprod : (derivWithin u (Ici 0) x - q) * (t - x) ≤ 0 := by
-    rcases eq_or_lt_of_le hx with hx0 | hxpos
-    · rw [← hx0, sub_zero]
-      exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hle)) ht
-    · rw [heq hxpos, sub_self, zero_mul]
-  linarith
-
 /-- **Price-taking decentralization** ([OzdaglarSrikant2007], §22.1, Eqs. (22.6)–(22.7),
 pp. 573–574): at any KKT pair `(x, p)` for concave utilities differentiable on `[0, ∞)`, each
 source `r` maximizes its price-taking net utility `U_r(t) - q_r t` over `t ≥ 0` at `t = x_r`. -/
@@ -235,9 +218,15 @@ theorem IsKKT.priceTaking_optimal [Fintype R] [DecidableEq L] {M : NetworkUtilit
     (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r))
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0))
     (r : R) {t : ℝ} (ht : 0 ≤ t) :
-    M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r :=
-  priceTaking_optimal_of_derivWithin (hconc r) (hdiff r) (hkkt.feasible.1 r) (hkkt.deriv_le r)
-    (hkkt.deriv_eq_of_pos r) ht
+    M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r := by
+  have hφ : ConcaveOn ℝ (Ici 0) (fun s => M.utility r s - M.routePrice p r * s) :=
+    ((hconc r).sub ((convexOn_id (convex_Ici 0)).smul
+      (Finset.sum_nonneg fun l _ => hkkt.price_nonneg l))).congr fun _ _ => rfl
+  exact (hφ.isMaxOn_Ici_iff (hkkt.feasible.1 r)
+    ((hdiff r (x r) (hkkt.feasible.1 r)).hasDerivWithinAt.sub
+      (by simpa only [mul_one] using
+        ((hasDerivAt_id' (x r)).const_mul (M.routePrice p r)).hasDerivWithinAt))).2
+    ⟨sub_nonpos.2 (hkkt.deriv_le r), fun hx => sub_eq_zero.2 (hkkt.deriv_eq_of_pos r hx)⟩ ht
 
 /-- **KKT sufficiency** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5), p. 573): every KKT pair
 `(x, p)` for concave differentiable utilities is socially optimal. -/
@@ -315,13 +304,13 @@ theorem exists_prices_of_forall_eventually_le [Fintype R] [Finite L] [DecidableE
 nonnegative: if `x + t • d` is nonnegative and no better than `x` for small `t ≥ 0`, then the
 directional derivative `∑_r U'_r(x_r) d_r` is nonpositive. -/
 theorem derivWithin_dotProduct_nonpos [Fintype R] {x d : R → ℝ}
-    (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) (hx : ∀ r, 0 ≤ x r)
+    (hdiff : ∀ r, DifferentiableWithinAt ℝ (M.utility r) (Ici 0) (x r))
     (hev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
       (∀ r, 0 ≤ (x + t • d) r) ∧ M.welfare (x + t • d) ≤ M.welfare x) :
     (fun r => derivWithin (M.utility r) (Ici 0) (x r)) ⬝ᵥ d ≤ 0 :=
   hasDerivWithinAt_nonpos_of_eventually_le
     (HasDerivWithinAt.fun_sum fun r _ => hasDerivWithinAt_comp_add_mul
-      (hdiff r (x r) (hx r)).hasDerivWithinAt (hev.mono fun t ht => by simpa using ht.1 r))
+      (hdiff r).hasDerivWithinAt (hev.mono fun t ht => by simpa using ht.1 r))
     (hev.mono fun t ht => by simpa [welfare] using ht.2)
 
 /-- **KKT necessity** ([OzdaglarSrikant2007], §22.1, Eqs. (22.2)–(22.5), p. 573): every socially
@@ -332,7 +321,8 @@ theorem IsSocialOptimum.exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) :
     ∃ p : L → ℝ, M.IsKKT x p := by
   obtain ⟨p, hp0, hcs, hle, heq⟩ := M.exists_prices_of_forall_eventually_le hopt.1 fun d hd =>
-    M.derivWithin_dotProduct_nonpos hdiff hopt.1.1 (hd.mono fun _ ht => ⟨ht.1, hopt.2 _ ht⟩)
+    M.derivWithin_dotProduct_nonpos (fun r => hdiff r (x r) (hopt.1.1 r))
+      (hd.mono fun _ ht => ⟨ht.1, hopt.2 _ ht⟩)
   exact ⟨p, hopt.1, hp0, hcs, hle, heq⟩
 
 /-- **KKT characterization of multi-link NUM** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5),
@@ -356,16 +346,23 @@ theorem le_sum_capacity_of_linkLoad_le [Fintype R] [DecidableEq L]
       (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
   exact (h1.trans (hload l)).trans (Finset.single_le_sum (fun l' _ => hcap l') hl)
 
-/-- Compactness of the feasible rate polytope `{x | M.IsFeasible x}` when every route is nonempty
-and link capacities are nonnegative. -/
+/-- Compactness of the feasible rate polytope `{x | M.IsFeasible x}` when every route is
+nonempty. -/
 theorem isCompact_isFeasible [Fintype R] [DecidableEq L]
-    (hroute : ∀ r, (M.route r).Nonempty) (hcap : ∀ l, 0 ≤ M.capacity l) :
-    IsCompact {x : R → ℝ | M.IsFeasible x} :=
-  (isCompact_univ_pi fun r : R => isCompact_Icc (a := (0 : ℝ))
-    (b := ∑ l ∈ M.route r, M.capacity l)).of_isClosed_subset
-    (by simpa only [M.isFeasible_iff_constraintMap_le] using
-      isClosed_le M.constraintMap.continuous_of_finiteDimensional continuous_const)
-    fun x hx r _ => ⟨hx.1 r, M.le_sum_capacity_of_linkLoad_le hroute hcap hx.1 hx.2 r⟩
+    (hroute : ∀ r, (M.route r).Nonempty) :
+    IsCompact {x : R → ℝ | M.IsFeasible x} := by
+  by_cases hcap : ∀ l, 0 ≤ M.capacity l
+  · exact (isCompact_univ_pi fun r : R => isCompact_Icc (a := (0 : ℝ))
+      (b := ∑ l ∈ M.route r, M.capacity l)).of_isClosed_subset
+      (by simpa only [M.isFeasible_iff_constraintMap_le] using
+        isClosed_le M.constraintMap.continuous_of_finiteDimensional continuous_const)
+      fun x hx r _ => ⟨hx.1 r, M.le_sum_capacity_of_linkLoad_le hroute hcap hx.1 hx.2 r⟩
+  · push Not at hcap
+    obtain ⟨l, hl⟩ := hcap
+    have hempty : {x : R → ℝ | M.IsFeasible x} = ∅ := Set.eq_empty_iff_forall_notMem.2 fun x hx =>
+      hl.not_ge ((Finset.sum_nonneg fun r _ => hx.1 r).trans (hx.2 l))
+    rw [hempty]
+    exact isCompact_empty
 
 /-- Existence of a socially optimal rate allocation when every source uses at least one link, link
 capacities are nonnegative, and utilities are continuous on `[0, ∞)`. -/
@@ -378,7 +375,7 @@ theorem exists_isSocialOptimum [Fintype R] [DecidableEq L]
   have hcont_w : ContinuousOn M.welfare {x : R → ℝ | M.IsFeasible x} :=
     continuousOn_finsetSum _ fun r _ =>
       (hcont r).comp (continuous_apply r).continuousOn fun x hx => hx.1 r
-  obtain ⟨x, hx, hmax⟩ := (M.isCompact_isFeasible hroute hcap).exists_isMaxOn hne hcont_w
+  obtain ⟨x, hx, hmax⟩ := (M.isCompact_isFeasible hroute).exists_isMaxOn hne hcont_w
   exact ⟨x, hx, fun y hy => hmax hy⟩
 
 /-- Existence of a KKT optimal primal-dual pair `(x, p)` solving multi-link NUM
