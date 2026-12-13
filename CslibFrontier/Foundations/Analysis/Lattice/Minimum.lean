@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Module.Submodule.Pointwise
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.MeasureTheory.Group.GeometryOfNumbers
@@ -51,6 +52,8 @@ For a full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) 
 * `ZLattice.successiveMinimum_mono`: `λ_j(L) ≤ λ_k(L)` for `j ≤ k ≤ n`.
 * `ZLattice.exists_linearIndependent_norm_le_successiveMinimum`: a full-rank discrete lattice has
   `k` linearly independent vectors of norm at most `λ_k(L)`.
+* `ZLattice.minimum_smul` and `ZLattice.successiveMinimum_smul`: scaling of `λ₁` and `λ_k` by
+  `|c|` for arbitrary `ℤ`-submodules, real scalars `c`, and indices `k`.
 * `Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le`: Minkowski's first theorem for closed
   balls.
 * `ZLattice.minimum_le_sqrt_mul_covolume_rpow`: `λ₁(L) ≤ √n · det(L)^{1/n}` in the Euclidean
@@ -65,6 +68,7 @@ For a full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) 
 public section
 
 open Module Metric MeasureTheory
+open scoped Pointwise
 
 namespace ZLattice
 
@@ -248,6 +252,105 @@ theorem minimum_le_successiveMinimum (L : Submodule ℤ E) [DiscreteTopology L] 
   successiveMinimum_one L hL ▸ successiveMinimum_mono L hk1 hk
 
 end SuccessiveMinimum
+
+section Scaling
+
+private theorem zero_smul_submodule {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) : (0 : ℝ) • L = ⊥ := by
+  rw [eq_bot_iff]
+  intro x hx
+  obtain ⟨y, _, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
+  rw [zero_smul]
+  exact Submodule.zero_mem ⊥
+
+/-- Scaling a `ℤ`-submodule by any real scalar `c` scales its first minimum by `|c|`. -/
+theorem minimum_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) (c : ℝ) :
+    minimum (c • L) = |c| * minimum L := by
+  by_cases hc : c = 0
+  · rw [hc, zero_smul_submodule, minimum_bot, abs_zero, zero_mul]
+  by_cases hL : L = ⊥
+  · have hcL : c • L = ⊥ := by
+      rw [hL, eq_bot_iff]
+      intro x hx
+      obtain ⟨y, hy, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
+      rw [(Submodule.mem_bot ℤ).mp hy, smul_zero]
+      exact Submodule.zero_mem ⊥
+    rw [hcL, hL, minimum_bot, mul_zero]
+  · have habs : 0 < |c| := abs_pos.mpr hc
+    have hcL : c • L ≠ ⊥ := by
+      obtain ⟨u, hu, hu0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hL
+      intro hbot
+      have hcu : c • u ∈ (⊥ : Submodule ℤ E) :=
+        hbot ▸ (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨u, hu, rfl⟩
+      exact smul_ne_zero hc hu0 ((Submodule.mem_bot ℤ).mp hcu)
+    apply le_antisymm
+    · rw [← div_le_iff₀' habs, le_minimum_iff hL]
+      intro u hu hu0
+      rw [div_le_iff₀' habs]
+      have hcu : c • u ∈ c • L := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨u, hu, rfl⟩
+      have hle := minimum_le_norm hcu (smul_ne_zero hc hu0)
+      rwa [norm_smul, Real.norm_eq_abs] at hle
+    · rw [le_minimum_iff hcL]
+      intro v hv hv0
+      obtain ⟨u, hu, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hv
+      have hu0 : u ≠ 0 := fun h0 ↦ hv0 (by rw [h0, smul_zero])
+      rw [norm_smul, Real.norm_eq_abs]
+      exact mul_le_mul_of_nonneg_left (minimum_le_norm hu hu0) habs.le
+
+/-- Scaling an arbitrary `ℤ`-submodule by any real scalar `c` scales every successive minimum by
+`|c|`. -/
+theorem successiveMinimum_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) (c : ℝ) (k : ℕ) :
+    successiveMinimum (c • L) k = |c| * successiveMinimum L k := by
+  by_cases hc : c = 0
+  · rw [hc, zero_smul_submodule, abs_zero, zero_mul]
+    rcases Nat.eq_zero_or_pos k with rfl | hk
+    · exact successiveMinimum_zero ⊥
+    · have hempty : {r : ℝ | 0 ≤ r ∧ k ≤ finrank ℝ (Submodule.span ℝ
+          {v : E | v ∈ (⊥ : Submodule ℤ E) ∧ ‖v‖ ≤ r})} = ∅ := by
+        ext r
+        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and, not_le]
+        intro _
+        have hsub : Submodule.span ℝ {v : E | v ∈ (⊥ : Submodule ℤ E) ∧ ‖v‖ ≤ r} = ⊥ :=
+          Submodule.span_eq_bot.mpr fun v hv ↦ (Submodule.mem_bot ℤ).mp hv.1
+        rw [hsub, finrank_bot]
+        exact hk
+      rw [successiveMinimum, hempty, Real.sInf_empty]
+  · have habs : 0 < |c| := abs_pos.mpr hc
+    let φ : E ≃ₗ[ℝ] E := LinearEquiv.smulOfNeZero ℝ E c hc
+    have hfinrank (r : ℝ) :
+        finrank ℝ (Submodule.span ℝ {v : E | v ∈ c • L ∧ ‖v‖ ≤ |c| * r}) =
+          finrank ℝ (Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r}) := by
+      have himg : {v : E | v ∈ c • L ∧ ‖v‖ ≤ |c| * r} =
+          φ '' {v : E | v ∈ L ∧ ‖v‖ ≤ r} := by
+        ext v
+        simp only [Set.mem_ofPred_eq, Set.mem_image, Submodule.mem_smul_pointwise_iff_exists,
+          φ, LinearEquiv.smulOfNeZero_apply]
+        constructor
+        · rintro ⟨⟨u, hu, rfl⟩, hnorm⟩
+          rw [norm_smul, Real.norm_eq_abs] at hnorm
+          exact ⟨u, ⟨hu, le_of_mul_le_mul_left hnorm habs⟩, rfl⟩
+        · rintro ⟨u, ⟨hu, hnorm⟩, rfl⟩
+          refine ⟨⟨u, hu, rfl⟩, ?_⟩
+          rw [norm_smul, Real.norm_eq_abs]
+          exact mul_le_mul_of_nonneg_left hnorm habs.le
+      rw [himg]
+      change finrank ℝ (Submodule.span ℝ (φ.toLinearMap '' {v : E | v ∈ L ∧ ‖v‖ ≤ r})) = _
+      rw [← Submodule.map_span]
+      exact ((Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r}).equivMapOfInjective φ.toLinearMap
+        φ.injective).symm.finrank_eq
+    have hset :
+        {r : ℝ | 0 ≤ r ∧ k ≤ finrank ℝ (Submodule.span ℝ {v : E | v ∈ c • L ∧ ‖v‖ ≤ r})} =
+        |c| • {r : ℝ | 0 ≤ r ∧ k ≤ finrank ℝ (Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r})} := by
+      ext r
+      rw [Set.mem_smul_set_iff_inv_smul_mem₀ habs.ne']
+      have hmul : |c| * (|c|⁻¹ * r) = r := by rw [← mul_assoc, mul_inv_cancel₀ habs.ne', one_mul]
+      simp only [Set.mem_ofPred_eq, smul_eq_mul, mul_nonneg_iff_of_pos_left (inv_pos.mpr habs)]
+      rw [← hfinrank (|c|⁻¹ * r), hmul]
+    rw [successiveMinimum, successiveMinimum, hset, Real.sInf_smul_of_nonneg habs.le, smul_eq_mul]
+
+end Scaling
 
 end ZLattice
 

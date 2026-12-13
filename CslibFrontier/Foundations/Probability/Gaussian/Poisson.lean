@@ -18,6 +18,8 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 
 * `ZLattice.gaussianMass_eq_tsum_dual`: the shifted Gaussian mass equals its convergent
   dual-lattice Fourier series, with width and covolume factors explicit.
+* `ZLattice.gaussianMass_zero_poisson_eq`: real-valued Poisson summation for the centered
+  Gaussian mass at positive width.
 
 ## References
 
@@ -60,5 +62,15 @@ theorem gaussianMass_eq_tsum_dual (s : ℝ) (hs : 0 < s) (c : E) :
     fourier_gaussianWeight s hs, mul_assoc, tsum_mul_left] at h
   rw [gaussianMass, Complex.ofReal_tsum, h]
   ring
+
+/-- Real-valued Poisson summation for the centered Gaussian mass at positive width:
+`ρ_s(L) = (s ^ n / covolume L) * ρ_{1 / s}(L*)`. -/
+theorem gaussianMass_zero_poisson_eq (s : ℝ) (hs : 0 < s) :
+    gaussianMass L s 0 = s ^ finrank ℝ E / covolume L volume *
+      gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 := by
+  apply Complex.ofReal_injective
+  simpa only [inner_zero_left, neg_zero, Real.fourierChar.map_zero_eq_one, Circle.coe_one,
+    mul_one, gaussianMass, sub_zero, Complex.ofReal_mul, Complex.ofReal_div, Complex.ofReal_pow,
+    Complex.ofReal_tsum] using gaussianMass_eq_tsum_dual L s hs 0
 
 end ZLattice
