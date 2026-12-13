@@ -5986,6 +5986,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.KalorkotiFormulaLow
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.WordROM
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeletePrep
+public import CslibFrontier.Computability.Languages.QuotientBy
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
 public import CslibFrontier.Foundations.BooleanAnalysis.Anticoncentration

@@ -24,9 +24,6 @@ register_result "regular-closure-prefix-suffix-infix" where
     Language.IsRegular.suffixes,
     Language.IsRegular.infixes
   ]
-  corollaries := [
-    Language.infixes_eq_suffixes_prefixes
-  ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by t5-rev-16622 at commit 4780b6f132 \
     against Yu1997 §1 and §4.2, pp. 89–90 (Theorem 4.3 and Fig. 13); \
