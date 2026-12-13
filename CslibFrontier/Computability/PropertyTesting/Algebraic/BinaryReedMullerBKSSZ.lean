@@ -26,6 +26,8 @@ import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -151,20 +153,12 @@ private theorem vecOfBool_vecToBool {n : ℕ} (x : Fin n → ZMod 2) : vecOfBool
 private theorem vecToBool_vecOfBool {n : ℕ} (b : Fin n → Bool) : vecToBool (vecOfBool b) = b :=
   funext fun i => zmod2ToBool_boolToZMod2 (b i)
 
-private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  fin_cases a <;> rfl
-
 private theorem zmod2_vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 :=
-  funext fun i => zmod2_add_self (v i)
-
-private theorem zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b := by
-  have hadd := congrArg (a + ·) h
-  rw [← add_assoc, zmod2_add_self, zero_add, add_zero] at hadd
-  exact hadd.symm
+  funext fun i => CharTwo.add_self_eq_zero (v i)
 
 private theorem zmod2_vec_eq_of_add_eq_zero {n : ℕ} {u v : Fin n → ZMod 2} (h : u + v = 0) :
     u = v :=
-  funext fun i => zmod2_eq_of_add_eq_zero (congrFun h i)
+  funext fun i => CharTwo.add_eq_zero.mp (congrFun h i)
 
 private theorem exists_coord_eq_one {n : ℕ} {a : Fin n → ZMod 2} (ha : a ≠ 0) :
     ∃ i : Fin n, a i = 1 := by
@@ -324,7 +318,7 @@ private theorem diff_zero_eq_zero_of_deg_zero {n : ℕ} {f : (Fin (n + 1) → ZM
     f (Fin.cons (0 : ZMod 2) y) + f (Fin.cons (1 : ZMod 2) y) = 0 := by
   obtain ⟨P, hP, rfl⟩ := Code.mem_reedMuller.1 hf
   rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.1 (Nat.le_zero.1 hP)]
-  simp only [MvPolynomial.eval_C, zmod2_add_self]
+  simp only [MvPolynomial.eval_C, CharTwo.add_self_eq_zero]
 
 private theorem diff_zero_mem_reedMuller {n d : ℕ}
     {f : (Fin (n + 1) → ZMod 2) → ZMod 2} (hf : f ∈ Code.reedMuller (ZMod 2) (n + 1) d) :
@@ -403,7 +397,7 @@ private theorem pow_sub_le_hammingNorm_reedMuller {n d : ℕ}
     by_cases hh0 : h = 0
     · have hsame (y : Fin n → ZMod 2) :
           f (Fin.cons (1 : ZMod 2) y) = f (Fin.cons (0 : ZMod 2) y) :=
-        (zmod2_eq_of_add_eq_zero (congrFun hh0 y)).symm
+        (CharTwo.add_eq_zero.mp (congrFun hh0 y)).symm
       have hg0 : g ≠ 0 := fun hg0 => hf0 <| funext fun x => by
         rw [← Fin.cons_self_tail x]
         rcases ZMod.eq_zero_or_one (x 0) with h0 | h0
@@ -520,7 +514,7 @@ private theorem sum_mul_indicator_eq_sum_powerset {n : ℕ} (h : (Fin n → ZMod
       · exact absurd (hx i h0) (mem_compl.1 hi)
     · rw [ite_eq_right hx]; push Not at hx
       obtain ⟨i, hxi, hiS⟩ := hx
-      exact prod_eq_zero (mem_compl.2 hiS) (by rw [hxi]; exact zmod2_add_self 1)
+      exact prod_eq_zero (mem_compl.2 hiS) (by rw [hxi]; exact CharTwo.add_self_eq_zero 1)
   simp only [hgval, mul_ite, mul_one, mul_zero, ← sum_filter]
   refine (sum_nbij (fun T => fun i => if i ∈ T then (1 : ZMod 2) else 0) ?_ ?_ ?_
     fun _ _ => rfl).symm
@@ -605,14 +599,55 @@ private theorem kwise_surjective_reedMuller_zmod2 {n d : ℕ} (S : Finset (Fin n
     refine ⟨⟨fun x => if hx : x ∈ S then y ⟨x, hx⟩ else 0, mem_reedMuller_of_ge (by omega) _⟩, ?_⟩
     ext x; simp [x.property]
 
-/-- **Exact minimum distance `2 ^ (n - d)` and `(2 ^ (d + 1) - 1)`-wise uniformity** (`d ≤ n`)
-[Reed1954] [Muller1954]. -/
+open scoped Classical in
+private theorem kwise_uniform_reedMuller_zmod2 {n d : ℕ} (S : Finset (Fin n → ZMod 2))
+    (hS : #S < 2 ^ (d + 1)) (y : S → ZMod 2) :
+    #{g : Code.reedMuller (ZMod 2) n d | (fun x : S => g.val x.val) = y} * 2 ^ #S =
+      Fintype.card (Code.reedMuller (ZMod 2) n d) := by
+  have hsurj := kwise_surjective_reedMuller_zmod2 S hS
+  let res : Code.reedMuller (ZMod 2) n d → S → ZMod 2 := fun g x => g.val x.val
+  let F : (S → ZMod 2) → Finset (Code.reedMuller (ZMod 2) n d) := fun y' =>
+    univ.filter fun g => res g = y'
+  have hcard_eq : ∀ y' : S → ZMod 2, #(F y') = #(F y) := fun y' => by
+    obtain ⟨g₀, hg₀⟩ := hsurj (y - y')
+    refine Finset.card_bij (fun g _ => g + g₀) (fun g hg => ?_)
+      (fun _ _ _ _ h => add_right_cancel h)
+      fun g hg => ⟨g - g₀, ?_, sub_add_cancel g g₀⟩
+    · simp only [F, mem_filter, mem_univ, true_and] at hg ⊢
+      ext x
+      have h1 := congrFun hg x
+      have h2 := congrFun hg₀ x
+      dsimp only [res] at h1 h2 ⊢
+      rw [Submodule.coe_add, Pi.add_apply, h1, h2, Pi.sub_apply, add_sub_cancel]
+    · simp only [F, mem_filter, mem_univ, true_and] at hg ⊢
+      ext x
+      have h1 := congrFun hg x
+      have h2 := congrFun hg₀ x
+      dsimp only [res] at h1 h2 ⊢
+      rw [Submodule.coe_sub, Pi.sub_apply, h1, h2, Pi.sub_apply, sub_sub_cancel]
+  have hsum : Fintype.card (Code.reedMuller (ZMod 2) n d) =
+      ∑ y' : S → ZMod 2, #(F y') := by
+    simpa [F, card_univ] using
+      (Finset.card_eq_sum_card_fiberwise (f := res) (s := univ) (t := univ)
+        fun _ _ => mem_univ _)
+  rw [hsum]
+  simp_rw [hcard_eq]
+  rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_coe, ZMod.card, smul_eq_mul, mul_comm]
+
+open scoped Classical in
+/-- **Exact minimum distance `2 ^ (n - d)`, `(2 ^ (d + 1) - 1)`-wise coordinate surjectivity, and
+`(2 ^ (d + 1) - 1)`-wise uniformity** (`d ≤ n`) [Reed1954] [Muller1954]. -/
 theorem minDist_and_kwise_reedMuller_zmod2 {n d : ℕ} (hdn : d ≤ n) :
     Code.minDist (Code.reedMuller (ZMod 2) n d : Set ((Fin n → ZMod 2) → ZMod 2)) =
       ((2 ^ (n - d) : ℕ) : ℕ∞) ∧
-    ∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
-      Surjective (fun (g : Code.reedMuller (ZMod 2) n d) (x : S) => g.val x.val) :=
-  ⟨minDist_reedMuller_zmod2 hdn, kwise_surjective_reedMuller_zmod2⟩
+    (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
+      Surjective (fun (g : Code.reedMuller (ZMod 2) n d) (x : S) => g.val x.val)) ∧
+    (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
+      ∀ y : S → ZMod 2,
+        #{g : Code.reedMuller (ZMod 2) n d | (fun x : S => g.val x.val) = y} * 2 ^ #S =
+          Fintype.card (Code.reedMuller (ZMod 2) n d)) :=
+  ⟨minDist_reedMuller_zmod2 hdn, kwise_surjective_reedMuller_zmod2,
+    kwise_uniform_reedMuller_zmod2⟩
 
 private theorem flatSum_eq_zero_of_mem_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
     (hf : f ∈ Code.reedMuller (ZMod 2) n d) (x₀ : Fin n → ZMod 2) (v : FlatFrame n (d + 1)) :
@@ -904,18 +939,16 @@ private theorem exists_linearEquiv_dot_eq {n r : ℕ} (hrn : r ≤ n)
     { toFun := fun x k => ∑ i : Fin n, b k i * x i
       map_add' := fun _ _ => by ext k; simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' := fun _ _ => by
-        ext k; simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        exact sum_congr rfl fun _ _ => by ring }
+        ext k
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   have hMinj : Injective M := (injective_iff_map_eq_zero M).2 fun x hx => funext fun i₀ => by
     obtain ⟨c, hc⟩ := hlinSurj (Pi.single i₀ (1 : ZMod 2))
     calc x i₀ = ∑ i : Fin n, (Pi.single i₀ (1 : ZMod 2) : Fin n → ZMod 2) i * x i := by
           rw [sum_eq_single i₀ (fun _ _ hb => by simp [hb]) (by simp)]; simp
       _ = ∑ i : Fin n, (linComb c) i * x i := by rw [hc]
-      _ = ∑ i : Fin n, (∑ k : Fin n, c k * b k i) * x i := sum_congr rfl fun i _ => by
-          simp [linComb, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
       _ = ∑ k : Fin n, c k * (M x k) := by
-          simp_rw [sum_mul, mul_assoc]; rw [sum_comm]
-          exact sum_congr rfl fun _ _ => (mul_sum ..).symm
+          sum_ring [linComb, M, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply, Pi.smul_apply,
+            smul_eq_mul]
       _ = 0 := by simp [hx]
   refine ⟨LinearEquiv.ofBijective M (Finite.injective_iff_bijective.1 hMinj), fun j x => ?_⟩
   change ∑ i : Fin n, b (Fin.castLE hrn j) i * x i = ∑ i : Fin n, a j i * x i
@@ -950,7 +983,7 @@ private theorem eq_on_affine_of_hammingNorm_lt {n m d : ℕ}
   have hD0 : D = 0 := by
     by_contra hne
     exact absurd (pow_sub_le_hammingNorm_reedMuller hDmem hne) (not_le.2 hnorm)
-  exact fun y => zmod2_eq_of_add_eq_zero (congrFun hD0 y)
+  exact fun y => CharTwo.add_eq_zero.mp (congrFun hD0 y)
 
 private theorem eq_on_hyperplane_of_card_lt {n d : ℕ} (hn : 1 ≤ n)
     {a : Fin n → ZMod 2} (ha : a ≠ 0) (b : ZMod 2)
@@ -983,7 +1016,8 @@ private theorem eq_on_hyperplane_of_card_lt {n d : ℕ} (hn : 1 ≤ n)
         #{x : Fin (m + 1) → ZMod 2 | (∑ i, a i * x i) = b ∧ P x ≠ Q x} :=
       card_le_card_of_injOn emb (fun y hy => by
         simp only [mem_coe, mem_filter, mem_univ, true_and, Pi.add_apply] at hy ⊢
-        exact ⟨hemb_dot y, fun hEq => hy (by rw [hEq, zmod2_add_self])⟩) fun _ _ _ _ h => hemb_inj h
+        exact ⟨hemb_dot y, fun hEq => hy (by rw [hEq, CharTwo.add_self_eq_zero])⟩)
+          fun _ _ _ _ h => hemb_inj h
     rw [show m + 1 - 1 - d = m - d by omega] at hcard
     exact hle.trans_lt hcard
   have hEq_emb := eq_on_affine_of_hammingNorm_lt hP hQ emb _ _ hemb_eq hDnorm
@@ -1033,7 +1067,7 @@ private theorem eq_on_inter_hyperplanes_of_card_lt {n d : ℕ} (hn : 2 ≤ n)
         #{x : Fin (m + 2) → ZMod 2 | (∑ i, a₁ i * x i) = b ∧ (∑ i, a₂ i * x i) = b ∧ P x ≠ Q x} :=
       card_le_card_of_injOn emb (fun y hy => by
         simp only [mem_coe, mem_filter, mem_univ, true_and, Pi.add_apply] at hy ⊢
-        exact ⟨hemb_dot₁ y, hemb_dot₂ y, fun hEq => hy (by rw [hEq, zmod2_add_self])⟩)
+        exact ⟨hemb_dot₁ y, hemb_dot₂ y, fun hEq => hy (by rw [hEq, CharTwo.add_self_eq_zero])⟩)
         fun _ _ _ _ h => hemb_inj h
     rw [show m + 2 - 2 - d = m - d by omega] at hcard
     exact hle.trans_lt hcard
@@ -1089,7 +1123,8 @@ private theorem anfSliceCoeff_eq_add {n k : ℕ} (hkn : k ≤ n)
     anfSliceCoeff hkn P j S =
       (∑ T ∈ S.powerset, P j (setInd T)) +
         (∑ T ∈ (insert (Fin.castLE hkn j) S).powerset, P j (setInd T)) := by
-  simp only [anfSliceCoeff, sum_powerset_insert hjS, ← add_assoc, zmod2_add_self, zero_add]
+  simp only [anfSliceCoeff, sum_powerset_insert hjS, ← add_assoc, CharTwo.add_self_eq_zero,
+    zero_add]
 
 private theorem anfSliceCoeff_compat {n k : ℕ} (hkn : k ≤ n)
     (P : Fin k → (Fin n → ZMod 2) → ZMod 2)
@@ -1101,10 +1136,12 @@ private theorem anfSliceCoeff_compat {n k : ℕ} (hkn : k ≤ n)
       anfSliceCoeff hkn P j S + anfSliceCoeff hkn P j (insert (Fin.castLE hkn i) S) := by
   have hL : anfSliceCoeff hkn P i S + anfSliceCoeff hkn P i (insert (Fin.castLE hkn j) S) =
       ∑ T ∈ S.powerset, P i (setInd (insert (Fin.castLE hkn i) (insert (Fin.castLE hkn j) T))) := by
-    simp only [anfSliceCoeff, sum_powerset_insert hjS, ← add_assoc, zmod2_add_self, zero_add]
+    simp only [anfSliceCoeff, sum_powerset_insert hjS, ← add_assoc, CharTwo.add_self_eq_zero,
+      zero_add]
   have hR : anfSliceCoeff hkn P j S + anfSliceCoeff hkn P j (insert (Fin.castLE hkn i) S) =
       ∑ T ∈ S.powerset, P j (setInd (insert (Fin.castLE hkn j) (insert (Fin.castLE hkn i) T))) := by
-    simp only [anfSliceCoeff, sum_powerset_insert hiS, ← add_assoc, zmod2_add_self, zero_add]
+    simp only [anfSliceCoeff, sum_powerset_insert hiS, ← add_assoc, CharTwo.add_self_eq_zero,
+      zero_add]
   rw [hL, hR]
   refine sum_congr rfl fun T _ => ?_
   rw [insert_comm]
@@ -1135,7 +1172,8 @@ private theorem anf_sewing_step_compat {n k : ℕ} (hkn : k ≤ n)
   have hcomb : α (insert (Fin.castLE hkn j₀) S) + α (insert (Fin.castLE hkn j) S) =
       b j (insert (Fin.castLE hkn j₀) S) + b j₀ (insert (Fin.castLE hkn j) S) := by
     have hadd := congrArg₂ (· + ·) h1 h2
-    have h2z := zmod2_add_self (α (insert (Fin.castLE hkn j₀) (insert (Fin.castLE hkn j) S)))
+    have h2z :=
+      CharTwo.add_self_eq_zero (α (insert (Fin.castLE hkn j₀) (insert (Fin.castLE hkn j) S)))
     calc _ = α (insert (Fin.castLE hkn j₀) S) + α (insert (Fin.castLE hkn j) S) +
           (α (insert (Fin.castLE hkn j₀) (insert (Fin.castLE hkn j) S)) +
             α (insert (Fin.castLE hkn j₀) (insert (Fin.castLE hkn j) S))) := by
@@ -1143,7 +1181,7 @@ private theorem anf_sewing_step_compat {n k : ℕ} (hkn : k ≤ n)
       _ = _ := by
           rw [← hadd]
           ring
-  have h2a := zmod2_add_self (b j (insert (Fin.castLE hkn j₀) S))
+  have h2a := CharTwo.add_self_eq_zero (b j (insert (Fin.castLE hkn j₀) S))
   calc b j₀ S + α (insert (Fin.castLE hkn j₀) S) + α (insert (Fin.castLE hkn j) S)
       = b j₀ S + (b j (insert (Fin.castLE hkn j₀) S) +
           b j₀ (insert (Fin.castLE hkn j) S)) := by rw [add_assoc, hcomb]
@@ -1185,7 +1223,7 @@ private theorem anf_sewing_step {n d k : ℕ} (hdk : d + 2 ≤ k) (hkn : k ≤ n
       Classical.choose_spec (exists_castLE_notMem hdk hkn (by omega : #S ≤ d))
     by_cases hjj₀ : j = j₀
     · subst hjj₀
-      rw [add_assoc, zmod2_add_self, add_zero]
+      rw [add_assoc, CharTwo.add_self_eq_zero, add_zero]
     · have hne_val : Fin.castLE hkn j ≠ Fin.castLE hkn j₀ :=
         fun h => hjj₀ (Fin.castLE_injective hkn h)
       exact anf_sewing_step_compat hkn b α
@@ -1295,7 +1333,7 @@ private theorem chi_dot_eq {n : ℕ} (a : Fin n → ZMod 2) (x : Fin n → Bool)
         rw [hvi, Bool.toNat_true, pow_one]
         rcases ZMod.eq_zero_or_one (∑ j ∈ S, vecOfBool x j) with hs | hs
         · rw [hs, add_zero]; norm_num
-        · rw [hs, zmod2_add_self]; norm_num
+        · rw [hs, CharTwo.add_self_eq_zero]; norm_num
   rw [hpar]
   have hsum : (∑ i ∈ univ.filter (fun i : Fin n => a i = 1), vecOfBool x i) =
       ∑ i : Fin n, a i * vecOfBool x i := by
@@ -1372,7 +1410,7 @@ private theorem badHyperplanes_sew_on_frame {n d : ℕ} (hdn : d + 6 ≤ n) (b :
     simp only [e, shiftedCoord, Equiv.coe_fn_symm_mk, LinearEquiv.apply_symm_apply, Pi.add_apply]
     rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
       rcases ZMod.eq_zero_or_one (y (Fin.castLE hdn j)) with hy | hy <;>
-      simp [hy, zmod2_add_self]
+      simp [hy, CharTwo.add_self_eq_zero]
   let P' : Fin (d + 6) → (Fin n → ZMod 2) → ZMod 2 := fun j y => Pof (a j) (haG j) (e.symm y)
   have hP'mem (j : Fin (d + 6)) : P' j ∈ Code.reedMuller (ZMod 2) n d := by
     convert comp_affine_mem_reedMuller (hPmem (a j) (haG j)) (E.symm fun _ => 1 + b)
@@ -1431,7 +1469,7 @@ private theorem badHyperplanes_sew_global {n d : ℕ} (hdn : d + 6 ≤ n) (b : Z
           rw [← h0]
           rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
             rcases ZMod.eq_zero_or_one (E x (Fin.castLE hdn j)) with he | he <;>
-            simp [he, zmod2_add_self] at h1 ⊢
+            simp [he, CharTwo.add_self_eq_zero] at h1 ⊢
         exact absurd ((hQ_aj j x hxj).trans (hpair (a j) v (haG j) hv (hvmem j) x hxj hx.1)) hx.2
     have hcard_zero : #{x : Fin n → ZMod 2 |
           ∀ j : Fin (d + 6), e x (Fin.castLE hdn j) = 0} = 2 ^ (n - (d + 6)) := by
@@ -1554,15 +1592,15 @@ private theorem card_badHyperplanes_lt {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod
   rw [heq]; exact hPdist v hv
 
 open scoped Classical in
-/-- **BKSSZ hyperplane-sewing bound** (`d + 6 ≤ n`)
-[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
-theorem bkssz_hyperplane_sewing_bound {n d : ℕ} (hdn : d + 6 ≤ n)
+/-- **BKSSZ hyperplane-sewing bound** (`d + 6 ≤ n`) for an affine hyperplane
+`{x | ∑ i, a i * x i = b}` [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
+theorem bkssz_hyperplane_sewing_bound {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod 2)
     {f : (Fin n → ZMod 2) → ZMod 2} (hfar : (2 : ℝ) ^ (-(d + 3 : ℤ)) ≤ relDistRM n d f) :
     #{a : Fin n → ZMod 2 | a ≠ 0 ∧
       ∃ P ∈ Code.reedMuller (ZMod 2) n d,
-        (#{x : Fin n → ZMod 2 | (∑ i, a i * x i) = 1 ∧ f x ≠ P x} : ℝ) ≤
+        (#{x : Fin n → ZMod 2 | (∑ i, a i * x i) = b ∧ f x ≠ P x} : ℝ) ≤
           (2 : ℝ) ^ (-(d + 5 : ℤ)) * 2 ^ (n - 1)} < 2 ^ (d + 5) :=
-  card_badHyperplanes_lt hdn 1 hfar
+  card_badHyperplanes_lt hdn b hfar
 
 /-! ### Stage 3: BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester -/
 
@@ -1635,7 +1673,7 @@ private theorem exists_linearEquiv_swap_nonzero {n : ℕ} {u₁ u₂ : Fin n →
         map_add' := fun _ _ => by simp only [map_add, add_smul]; abel
         map_smul' := fun _ _ => by
           simp only [map_smul, RingHom.id_apply, smul_add, smul_eq_mul, mul_smul] }
-    have hLsum : L (u₁ + u₂) = 0 := by rw [map_add, hL1, hL2, zmod2_add_self]
+    have hLsum : L (u₁ + u₂) = 0 := by rw [map_add, hL1, hL2, CharTwo.add_self_eq_zero]
     have hTinv (x : Fin n → ZMod 2) : Tfun (Tfun x) = x := by
       change (x + L x • (u₁ + u₂)) + L (x + L x • (u₁ + u₂)) • (u₁ + u₂) = x
       rw [map_add, map_smul, hLsum, smul_zero, add_zero, add_assoc, zmod2_vec_add_self, add_zero]
@@ -1707,7 +1745,7 @@ private theorem flatSum_ne_zero_of_card_err_eq_one {n d : ℕ}
         if f (p.1 + ∑ j, c j • p.2.val j) ≠ P (p.1 + ∑ j, c j • p.2.val j) then 1 else 0 := by
     rcases ZMod.eq_zero_or_one (f (p.1 + ∑ j, c j • p.2.val j)) with h1 | h1 <;>
       rcases ZMod.eq_zero_or_one (P (p.1 + ∑ j, c j • p.2.val j)) with h2 | h2 <;>
-      simp [h1, h2, zmod2_add_self]
+      simp [h1, h2, CharTwo.add_self_eq_zero]
   simp only [hterm]
   obtain ⟨c₀, hc₀⟩ := card_eq_one.1 hN1
   rw [← sum_filter, hc₀, sum_singleton]
@@ -1981,7 +2019,7 @@ private theorem hyperplaneLin_dot {n : ℕ} (a : Fin (n + 1) → ZMod 2) (ha : a
     (y : Fin n → ZMod 2) : (∑ i : Fin (n + 1), a i * hyperplaneLin a ha y i) = 0 := by
   rw [Fin.sum_univ_succAbove _ (pivotCoord a ha)]
   simp only [hyperplaneLin, LinearMap.coe_mk, AddHom.coe_mk, Fin.insertNth_apply_same,
-    Fin.insertNth_apply_succAbove, pivotCoord_spec a ha, one_mul, zmod2_add_self]
+    Fin.insertNth_apply_succAbove, pivotCoord_spec a ha, one_mul, CharTwo.add_self_eq_zero]
 
 private theorem hyperplaneEmb_dot {n : ℕ} (a : Fin (n + 1) → ZMod 2) (ha : a ≠ 0)
     (b : ZMod 2) (y : Fin n → ZMod 2) :
@@ -2011,7 +2049,7 @@ private theorem hyperplaneLin_eq_self {n : ℕ} (a : Fin (n + 1) → ZMod 2) (ha
   simp only [hyperplaneLin, hyperplaneProj, LinearMap.coe_mk, AddHom.coe_mk,
     Fin.insertNth_apply_same]
   rw [Fin.sum_univ_succAbove _ (pivotCoord a ha), pivotCoord_spec a ha, one_mul] at hx
-  exact (zmod2_eq_of_add_eq_zero hx).symm
+  exact (CharTwo.add_eq_zero.mp hx).symm
 
 private theorem hyperplaneEmb_eq_self {n : ℕ} (a : Fin (n + 1) → ZMod 2) (ha : a ≠ 0)
     (b : ZMod 2) {x : Fin (n + 1) → ZMod 2} (hx : (∑ i, a i * x i) = b) :
@@ -2023,7 +2061,7 @@ private theorem hyperplaneEmb_eq_self {n : ℕ} (a : Fin (n + 1) → ZMod 2) (ha
   rw [Fin.sum_univ_succAbove _ (pivotCoord a ha), pivotCoord_spec a ha, one_mul] at hx
   have hadd := congrArg (· + ∑ j : Fin n, a ((pivotCoord a ha).succAbove j) *
     x ((pivotCoord a ha).succAbove j)) hx
-  rw [add_assoc, zmod2_add_self, add_zero] at hadd
+  rw [add_assoc, CharTwo.add_self_eq_zero, add_zero] at hadd
   exact hadd.symm
 
 private theorem hyperplaneLin_injective {n : ℕ} (a : Fin (n + 1) → ZMod 2) (ha : a ≠ 0) :
@@ -2205,7 +2243,7 @@ private theorem monomial_translate_add_mem_lowDegree {n d : ℕ} (uBool : Fin n 
     have hbit (i : Fin n) : BitString.bitVal (ZMod 2) ((b + uBool) i) =
         BitString.bitVal (ZMod 2) (b i) + BitString.bitVal (ZMod 2) (uBool i) := by
       simp only [Pi.add_apply, Bool.add_eq_xor]
-      cases b i <;> cases uBool i <;> simp [BitString.bitVal, zmod2_add_self]
+      cases b i <;> cases uBool i <;> simp [BitString.bitVal, CharTwo.add_self_eq_zero]
     simp_rw [hbit]
     rw [prod_add]
     exact sum_congr rfl fun _ _ => by ring
@@ -2220,7 +2258,7 @@ private theorem monomial_translate_add_mem_lowDegree {n d : ℕ} (uBool : Fin n 
     have hSterm : (∏ i ∈ S \ S, BitString.bitVal (ZMod 2) (uBool i)) •
         BitString.monomial (ZMod 2) S = BitString.monomial (ZMod 2) S := by simp
     rw [hSterm, add_right_comm, show BitString.monomial (ZMod 2) S + BitString.monomial (ZMod 2) S =
-      0 from funext fun _ => zmod2_add_self _, zero_add]
+      0 from funext fun _ => CharTwo.add_self_eq_zero _, zero_add]
   rw [hdiff]
   refine Submodule.sum_mem _ fun T hT =>
     Submodule.smul_mem _ _ (BitString.monomial_mem_lowDegree ?_)
@@ -2237,7 +2275,7 @@ private theorem translate_add_mem_reedMuller {n d : ℕ}
   have hadd (b : Fin n → Bool) : vecOfBool b + u = vecOfBool (b + uBool) := funext fun i => by
     simp only [Pi.add_apply, vecOfBool, boolToZMod2, uBool, vecToBool, zmod2ToBool, Bool.add_eq_xor]
     cases b i <;> rcases ZMod.eq_zero_or_one (u i) with hu | hu <;>
-      simp [hu, BitString.bitVal, zmod2_add_self]
+      simp [hu, BitString.bitVal, CharTwo.add_self_eq_zero]
   have hgoal : (fun b : Fin n → Bool => f (vecOfBool b + u) + f (vecOfBool b)) =
       fun b => (fun y => f (vecOfBool y)) (b + uBool) + (fun y => f (vecOfBool y)) b :=
     funext fun b => by rw [hadd b]
@@ -2410,9 +2448,12 @@ private theorem bad_hyperplanes_ge_of_deg_succ {m d : ℕ} (hdm : d + 1 ≤ m)
       ext y; simp only [zero_add, hyperplaneEmb, Pi.single_zero, add_comm]
     refine ⟨fun h0 => ?_, fun h1 => ?_⟩
     · convert Submodule.add_mem _ hdiff h0 using 1
-      ext y; simp only [Function.comp_apply, Pi.add_apply, add_assoc, zmod2_add_self, add_zero]
+      ext y
+      simp only [Function.comp_apply, Pi.add_apply, add_assoc, CharTwo.add_self_eq_zero, add_zero]
     · convert Submodule.add_mem _ h1 hdiff using 1
-      ext y; simp only [Function.comp_apply, Pi.add_apply, ← add_assoc, zmod2_add_self, zero_add]
+      ext y
+      simp only [Function.comp_apply, Pi.add_apply, ← add_assoc, CharTwo.add_self_eq_zero,
+        zero_add]
   let T : Finset {a : Fin (m + 1) → ZMod 2 // a ≠ 0} := univ.filter fun a => a.val ∉ S
   have hTsub : T ×ˢ (univ : Finset (ZMod 2)) ⊆ B := by
     rintro ⟨a, b⟩ hab
@@ -2470,7 +2511,7 @@ private theorem bad_hyperplanes_ge_of_not_deg_succ {m d : ℕ}
       simp only [Pi.add_apply, Pi.mul_apply, P₀, P₁, L, Function.comp_apply]
       rcases ZMod.eq_zero_or_one (∑ i, a.val i * x i) with hx0 | hx1
       · rw [hx0, zero_mul, add_zero, hyperplaneEmb_eq_self a.val a.property 0 hx0]
-      · rw [hx1, one_mul, ← add_assoc, zmod2_add_self, zero_add,
+      · rw [hx1, one_mul, ← add_assoc, CharTwo.add_self_eq_zero, zero_add,
           hyperplaneEmb_eq_self a.val a.property 1 hx1]
     apply hf1; rw [hf_eq, mem_reedMuller_zmod2_iff_lowDegree]
     have hmul := BitString.mul_mem_lowDegree (mem_reedMuller_zmod2_iff_lowDegree.1 hL)
@@ -2723,7 +2764,9 @@ private theorem bkssz_rmFlatTest_amplify {n d : ℕ} (hdn : d + 1 ≤ n)
   exact (Real.one_sub_pow_le_one_div_one_add_mul hp_nn hp_le1 k).trans
     ((div_le_div_iff₀ (by linarith) (by norm_num)).2 (by linarith))
 
-/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester**
+/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester** (`k` repeated
+trials of `rmFlatTest n d`, bounding both the query-index cardinality and the image of `query r` for
+every random choice `r` by `4 / ε + 256 * 2 ^ d`)
 [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
 theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
     (∀ g : (Fin n → Bool) → Bool, ofBoolTable g ∈ Code.reedMuller (ZMod 2) n d →
@@ -2733,14 +2776,45 @@ theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
         1 - (rmFlatTest n d).acceptProb g) ∧
     (∀ g : (Fin n → Bool) → Bool, ∀ ε : ℝ, 0 < ε → ε ≤ relDistRM n d (ofBoolTable g) →
       let k := max ⌈2 / ((2 : ℝ) ^ d * ε)⌉₊ 128
-      ((rmFlatTest n d).repeatAll k).acceptProb g ≤ 1 / 3) := by
+      ((rmFlatTest n d).repeatAll k).acceptProb g ≤ 1 / 3) ∧
+    (∀ ε : ℝ, 0 < ε →
+      let k := max ⌈2 / ((2 : ℝ) ^ d * ε)⌉₊ 128
+      (fun {P R Q Γ : Type} [Fintype Q] (_ : PCP.LocalTest P R Q Γ) => (Fintype.card Q : ℝ))
+          ((rmFlatTest n d).repeatAll k) ≤ 4 / ε + 256 * (2 : ℝ) ^ d ∧
+      ∀ r, (#(univ.image (((rmFlatTest n d).repeatAll k).query r)) : ℝ) ≤
+          4 / ε + 256 * (2 : ℝ) ^ d) := by
   have : Nonempty (FlatFrame n (d + 1)) := nonempty_flatFrame hdn
   refine ⟨fun g hg k => ?_, bkssz_rmFlatTest_single_sound hdn,
-    fun g _ hε hdist => bkssz_rmFlatTest_amplify hdn g hε hdist⟩
-  rw [PCP.LocalTest.acceptProb_repeatAll]
-  have h1 : (rmFlatTest n d).acceptProb g = 1 :=
-    (PCP.LocalTest.acceptProb_eq_one_iff _).2 fun r =>
-      (passes_rmFlatTest_iff n d g r).2 ((mem_reedMuller_zmod2_iff_forall_flatSum _).1 hg r.1 r.2)
-  rw [h1, one_pow]
+    fun g _ hε hdist => bkssz_rmFlatTest_amplify hdn g hε hdist, fun ε hε => ?_⟩
+  · rw [PCP.LocalTest.acceptProb_repeatAll]
+    have h1 : (rmFlatTest n d).acceptProb g = 1 :=
+      (PCP.LocalTest.acceptProb_eq_one_iff _).2 fun r =>
+        (passes_rmFlatTest_iff n d g r).2 ((mem_reedMuller_zmod2_iff_forall_flatSum _).1 hg r.1 r.2)
+    rw [h1, one_pow]
+  · intro k
+    have hcard : (Fintype.card (Fin k × (Fin (d + 1) → ZMod 2)) : ℝ) =
+        (k : ℝ) * (2 * (2 : ℝ) ^ d) := by
+      rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_fin, ZMod.card,
+        pow_succ']
+      push_cast
+      ring
+    have hk_le : (k : ℝ) ≤ 2 / ((2 : ℝ) ^ d * ε) + 128 := by
+      dsimp only [k]
+      rw [Nat.cast_max]
+      exact max_le
+        ((Nat.ceil_lt_add_one (by positivity)).le.trans (by linarith))
+        (by norm_num; positivity)
+    have hQ_le :
+        (Fintype.card (Fin k × (Fin (d + 1) → ZMod 2)) : ℝ) ≤ 4 / ε + 256 * (2 : ℝ) ^ d := by
+      rw [hcard]
+      calc (k : ℝ) * (2 * (2 : ℝ) ^ d)
+          ≤ (2 / ((2 : ℝ) ^ d * ε) + 128) * (2 * (2 : ℝ) ^ d) :=
+            mul_le_mul_of_nonneg_right hk_le (by positivity)
+        _ = 4 / ε + 256 * (2 : ℝ) ^ d := by
+            have hd_ne : (2 : ℝ) ^ d ≠ 0 := by positivity
+            field_simp [hd_ne]
+            ring
+    refine ⟨hQ_le, fun r => ?_⟩
+    exact (Nat.cast_le.mpr (card_image_le.trans_eq card_univ)).trans hQ_le
 
 end Cslib.PropertyTesting.ReedMuller

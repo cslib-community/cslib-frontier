@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sigma
 
@@ -69,7 +70,7 @@ open scoped BigOperators ENNReal
 /-- CNOT gates copying the listed Boolean output wires into fresh qubits starting at `base`.
 Output `j` reads `outQubit z outputs[j]`, so an invalid wire reads the compiler's zero qubit. -/
 @[expose] def outputCopyCodes (z base : ℕ) (outputs : List ℕ) : List GateCode :=
-  outputs.zipIdx.map fun p => (false, base + p.2, [outQubit z p.1])
+  outputs.zipIdx.map fun p => ⟨false, base + p.2, [outQubit z p.1]⟩
 
 /-- The compiler's zero qubit. -/
 @[expose] def samplerZero (n : ℕ) (code : List (Op × List ℕ) × List ℕ) : ℕ :=
@@ -156,22 +157,22 @@ theorem readBit_classicalRun_outputCopyCodes {W z base : ℕ} {outputs : List �
     (hj : j < outputs.length) :
     readBit (classicalRun (outputCopyCodes z base outputs) X) (base + j) =
       readBit X (outQubit z (outputs.getD j 0)) := by
-  have hlt (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs) : g.2.1 < W := by
+  have hlt (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs) : g.target < W := by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hg
     have := (List.mem_zipIdx hp).2.1
     dsimp only; omega
-  have hnd : ((outputCopyCodes z base outputs).map fun g => g.2.1).Nodup := by
+  have hnd : ((outputCopyCodes z base outputs).map GateCode.target).Nodup := by
     rw [outputCopyCodes, List.map_map]
     change (outputs.zipIdx.map ((fun i => base + i) ∘ Prod.snd)).Nodup
     simpa only [List.map_map] using
       (List.nodup_zipIdx_map_snd outputs).map fun i j h => by omega
   have hread (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs)
-      (g' : GateCode) (hg' : g' ∈ outputCopyCodes z base outputs) : g.2.1 ∉ g'.2.2 := by
+      (g' : GateCode) (hg' : g' ∈ outputCopyCodes z base outputs) : g.target ∉ g'.controls := by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hg
     obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hg'
     have hout : outQubit z p'.1 ≤ z := by unfold outQubit; omega
     simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
-  have hmem : ((false, base + j, [outQubit z (outputs.getD j 0)]) : GateCode) ∈
+  have hmem : (⟨false, base + j, [outQubit z (outputs.getD j 0)]⟩ : GateCode) ∈
       outputCopyCodes z base outputs :=
     List.mem_map.mpr ⟨(outputs[j], j),
       List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hj),
@@ -272,12 +273,9 @@ theorem samplerDist_eq_outputDist {n m : ℕ} (C : Circuits.Circuit signature n 
       Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, div_eq_mul_inv]
     ring_nf
   refine PMF.ext fun y => ?_
-  rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  change (measureOut (Circuit.run (Circuit.ofCodes W (samplerCodes n C.code)) X₀)
-      (Circuit.norm_run _ _) (samplerReadout C) y).toReal =
-    ((C.outputDist interpretation) y).toReal
-  rw [measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _), hprob,
-    Circuit.outputDist, Probability.PMF.toReal_uniformOfFintype_map_apply]
+  ennreal_to_real
+  rw [samplerDist, measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _),
+    hprob, Circuit.outputDist, Probability.PMF.toReal_uniformOfFintype_map_apply]
 
 variable {γ : Type} {enc : γ ↪ List Bool}
 

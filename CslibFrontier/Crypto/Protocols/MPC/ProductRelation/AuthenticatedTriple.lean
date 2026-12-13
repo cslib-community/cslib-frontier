@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Two-Party Authenticated Sharing, Authenticated Beaver Triples, and 7-Relation Reduction
@@ -565,10 +565,7 @@ theorem eval_checkAuthTriple_eq_pure {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q
           honestPartiesRun q 7 hq dd.fst dd.snd) := by
     simp only [checkAuthTriple, ProbComp.eval_bind]
     refine PMF.bind_congr_on_support _ _ _ fun dd hdd => ?_
-    simp only [deal, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hdd
-    rcases hdd with ⟨e₁, _, a02, _, b02, _, hdd'⟩
-    rcases hdd'.symm with rfl
+    supp_cases hdd [deal] with ⟨e₁, a02, b02, rfl⟩
     have hcons :
         (e₁.toDeal t₁).triples = toTripleShares k1₁ k2₁ (extractTriple (e₁.toDeal t₁).triples) ∧
         ((honestC2 t₁ t₂ e₁ a02 b02).toDeal t₂).triples =
@@ -653,9 +650,7 @@ private theorem productRelations_of_mem_support_packChooseInputs {q : ℕ} {σ :
     (hx : (t₁, t₂, st) ∈
       (ProbComp.eval (AuthTripleInstance.packChooseInputs chooseInputs)).support) :
     ProductRelations t₁ t₂ := by
-  simp only [AuthTripleInstance.packChooseInputs, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hx
-  rcases hx with ⟨⟨inst, st'⟩, hinst, rfl, rfl, rfl⟩
+  supp_cases hx [AuthTripleInstance.packChooseInputs] with ⟨⟨inst, st'⟩, hinst, rfl, rfl, rfl⟩
   exact (productRelations_toTripleShares_iff
     inst.k1₁ inst.k2₁ inst.k1₂ inst.k2₂ inst.triple1 inst.triple2).mpr (hvalid inst st hinst)
 

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import Mathlib.Tactic.FunProp
 
@@ -145,9 +146,7 @@ private theorem length_encSystem_le (F : XORSAT.Dense.System) (w : ℕ)
     (XORSAT.Dense.encSystem F).length ≤ F.length * (4 * w + 5) := by
   have h := length_encList_le XORSAT.Dense.encRow F (b := 2 * w + 2) fun r hr ↦ by
     have := hw r hr
-    simp only [XORSAT.Dense.encRow_apply, XORSAT.Dense.encRowFields, length_encProd,
-      encBits_apply, encBool_apply, List.length_singleton]
-    omega
+    enc_len [XORSAT.Dense.encRow_apply, XORSAT.Dense.encRowFields]
   exact h.trans_eq (by rw [show 2 * (2 * w + 2) + 1 = 4 * w + 5 by omega])
 
 private theorem row_length_le_encBoolMat {m : List (List Bool)} {r : List Bool} (hr : r ∈ m) :
@@ -262,9 +261,7 @@ theorem computableInPolyTime_solveQuadGauss :
     have hs3 : (encZ4List st.lin).length ≤ 9 * maxW q :=
       (length_encZ4List_le st.lin).trans (by omega)
     have hsq : (maxW q + 1) ^ 2 = maxW q ^ 2 + 2 * maxW q + 1 := by ring
-    simp only [encGaussState_apply, encGaussStateFields, length_encProd, encUnary_apply,
-      encBool_apply, List.length_replicate, List.length_singleton, sizeFn, hsq]
-    omega
+    enc_len [encGaussState_apply, encGaussStateFields, sizeFn, hsq]
   exact computableInPolyTime_post.comp
     (ComputableInPolyTime.iterate_spec (by fun_prop) (by fun_prop) computableInPolyTime_gaussStep
       inv hbase hpres (PolyBounded.of_forall_le 60 2 fun _ ↦ le_rfl) hbound).1

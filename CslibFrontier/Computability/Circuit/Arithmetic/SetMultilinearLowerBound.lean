@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRankUpper
 public import CslibFrontier.Computability.Circuit.Arithmetic.WordPolynomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Lower bound for set-multilinear formulas computing iterated matrix multiplication
@@ -252,15 +252,12 @@ theorem IsSetMultilinear.two_rpow_sub_le_nodeCount_of_imm {k : ℕ} {w : Fin d �
   have hGup := hup hblk hG (productDepth_subst ρ F)
   rw [hGP, relRank_rename (blk := Sigma.fst) f (fun _ => by simp [blk']),
     relRank_wordPoly (Nat.two_pow_pos _), nodeCount_subst] at hGup
-  have hsum_le : (2 : ℝ) ^ (-(k : ℝ) / 2) ≤ 2 ^ (-((∑ i, w i).natAbs : ℝ) / 2) := by
-    refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
-    have hsum : (∑ i, w i).natAbs ≤ k := by simpa using hw d le_rfl
-    cast_linarith [hsum]
-  have hsplit : (2 : ℝ) ^ (c - (k : ℝ) / 2) * 2 ^ (-c) = 2 ^ (-(k : ℝ) / 2) := by
-    rw [← Real.rpow_add two_pos]
-    ring_nf
-  exact le_of_mul_le_mul_right (hsplit.trans_le (hsum_le.trans hGup))
-    (Real.rpow_pos_of_pos two_pos _)
+  have hsum : ((∑ i, w i).natAbs : ℝ) ≤ k := by
+    exact_mod_cast (by simpa using hw d le_rfl : (∑ i, w i).natAbs ≤ k)
+  have hpos : (0 : ℝ) < F.nodeCount :=
+    pos_of_mul_pos_left (lt_of_lt_of_le (Real.rpow_pos_of_pos two_pos _) hGup)
+      (Real.rpow_pos_of_pos two_pos _).le
+  real_log [hGup]
 
 /-- **LST Lemma 15 for syntactically set-multilinear formulas** (ECCC TR21-081 rev. 1, §5,
 statement p. 11, proof p. 12, explicit form): let `10 d ≤ k`, `2 ^ k ≤ n` and `1 ≤ Δ`. If `F`

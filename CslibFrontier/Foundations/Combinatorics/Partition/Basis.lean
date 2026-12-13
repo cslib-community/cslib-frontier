@@ -317,7 +317,9 @@ private theorem coeff_gapFactor {K : Type*} [Field K] (k j : ℕ) :
   · have : ¬(k + 1) ∣ j := fun h => hkj (Nat.le_of_dvd hj h)
     simp [hkj, this, hj.ne']
 
-private theorem coeff_prod_gapFactor {K : Type*} [Field K] (d m : ℕ) :
+/-- `gapCount d m` is the coefficient of `X ^ m` in
+`∏_{k < d} (1 + X ^ (k + 1)) / (1 - X ^ (k + 1))`. -/
+theorem coeff_prod_gapFactor {K : Type*} [Field K] (d m : ℕ) :
     coeff m (∏ k ∈ range d, (1 + X ^ (k + 1)) * (1 - X ^ (k + 1))⁻¹ : K⟦X⟧) = gapCount d m := by
   induction d generalizing m with
   | zero => simp [gapCount, coeff_one]

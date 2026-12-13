@@ -170,13 +170,11 @@ theorem card_component_edges_eq_dual {G : Graph} (r : RotationSystem G)
   simpa only [Fintype.card_coe] using Fintype.card_congr (r.componentEdgeDualEquiv hG d)
 
 open Classical in
-/-- In each edge component, every dual face is exactly one nonempty source vertex fiber.
-Declared isolated source points are absent from this dart-indexed correspondence. -/
-noncomputable def componentDualFaceVertexEquiv {G : Graph} (r : RotationSystem G)
+private abbrev componentDualFaceVertexMap {G : Graph} (r : RotationSystem G)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
-    ↥(r.dualRotation.componentFaceIndices (r.dualDartEquiv d).vertex) ≃
+    ↥(r.dualRotation.componentFaceIndices (r.dualDartEquiv d).vertex) →
       ↥(G.componentVertexSet d.vertex) :=
-  Equiv.ofBijective (fun i =>
+  fun i =>
     let a := (Dart.indexEquiv r.dualGraph).symm i.val
     let b := r.dualDartEquiv.symm a
     ⟨b.reverse.vertex, by
@@ -184,8 +182,14 @@ noncomputable def componentDualFaceVertexEquiv {G : Graph} (r : RotationSystem G
       apply (mem_componentVertexSet_dart _ hG b.reverse).mpr
       have hdb := (r.sameComponent_dual_iff hG d b).mp (by
         simpa only [b, Equiv.apply_symm_apply] using hc)
-      exact hdb.trans (sameComponent_reverse hG b)⟩) ⟨by
-    intro i j hij
+      exact hdb.trans (sameComponent_reverse hG b)⟩
+
+open Classical in
+private theorem componentDualFaceVertexMap_bijective {G : Graph} (r : RotationSystem G)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
+    Function.Bijective (r.componentDualFaceVertexMap hG d) := by
+  refine ⟨?_, ?_⟩
+  · intro i j hij
     let a := (Dart.indexEquiv r.dualGraph).symm i.val
     let b := (Dart.indexEquiv r.dualGraph).symm j.val
     have hc : r.dualRotation.faceNext.SameCycle a b := by
@@ -197,8 +201,8 @@ noncomputable def componentDualFaceVertexEquiv {G : Graph} (r : RotationSystem G
     have hab : a = b := (r.dualRotation.existsUnique_faceRepresentative a).unique
       ⟨.rfl, hi⟩ ⟨hc, hj⟩
     apply Subtype.ext
-    exact (Dart.indexEquiv r.dualGraph).symm.injective hab, by
-    intro v
+    exact (Dart.indexEquiv r.dualGraph).symm.injective hab
+  · intro v
     have hv := (Finset.mem_filter.mp v.property).2
     obtain ⟨a, ha⟩ := Dart.exists_of_sameComponent d v.val hv
     let q := r.dualDartEquiv a.reverse
@@ -219,7 +223,18 @@ noncomputable def componentDualFaceVertexEquiv {G : Graph} (r : RotationSystem G
       have h := (r.dual_sameFace_iff a.reverse (r.dualDartEquiv.symm b)).mp (by
         simpa only [q, Equiv.apply_symm_apply] using hqb)
       simp only [Dart.reverse_reverse] at h
-      simpa only [Equiv.symm_apply_apply, Dart.reverse_reverse] using h.symm.trans ha⟩
+      simpa only [componentDualFaceVertexMap, Equiv.symm_apply_apply,
+        Dart.reverse_reverse] using h.symm.trans ha
+
+open Classical in
+/-- In each edge component, every dual face is exactly one nonempty source vertex fiber.
+Declared isolated source points are absent from this dart-indexed correspondence. -/
+noncomputable def componentDualFaceVertexEquiv {G : Graph} (r : RotationSystem G)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
+    ↥(r.dualRotation.componentFaceIndices (r.dualDartEquiv d).vertex) ≃
+      ↥(G.componentVertexSet d.vertex) :=
+  Equiv.ofBijective (r.componentDualFaceVertexMap hG d)
+    (r.componentDualFaceVertexMap_bijective hG d)
 
 /-- The dual face count in an edge component is its number of distinct source vertices. -/
 theorem card_component_dual_faces_eq_vertices {G : Graph} (r : RotationSystem G)

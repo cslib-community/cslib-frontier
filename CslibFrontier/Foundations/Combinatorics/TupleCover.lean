@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -85,8 +86,6 @@ private theorem exists_mul_card_tupleCover (R : Finset α) (hR : R.Nonempty)
     (hFY : ∀ g : Fin t → α, (∀ i, g i ∈ R) → F g ∈ Y) :
     ∃ y ∈ Y, #R ≤ s * #(tupleCover R F y) := by
   classical
-  by_contra hcon
-  push Not at hcon
   -- every tuple of elements of `R` consists of elements covered by its image
   have hcount : #(Fintype.piFinset fun _ : Fin t => R) ≤
       ∑ y ∈ Y, #(Fintype.piFinset fun _ : Fin t => tupleCover R F y) := by
@@ -117,20 +116,13 @@ private theorem exists_mul_card_tupleCover (R : Finset α) (hR : R.Nonempty)
     have hYe : Y = ∅ := Finset.card_eq_zero.1 (by simpa using hY)
     have := hFY (fun i => i.elim0) (fun i => i.elim0)
     simp [hYe] at this
-  · have hlt : ∀ y ∈ Y, s ^ t * #(tupleCover R F y) ^ t < #R ^ t := fun y hy => by
-      rw [← mul_pow]
-      exact Nat.pow_lt_pow_left (hcon y hy) ht.ne'
-    have h1 : s ^ t * #R ^ t ≤ ∑ y ∈ Y, s ^ t * #(tupleCover R F y) ^ t := by
-      rw [← Finset.mul_sum]
-      exact Nat.mul_le_mul_left _ hcount
-    have hYne : Y.Nonempty := by
-      obtain ⟨a, ha⟩ := hR
-      exact ⟨_, hFY (fun _ => a) fun _ => ha⟩
-    have h2 : ∑ y ∈ Y, s ^ t * #(tupleCover R F y) ^ t < ∑ _y ∈ Y, #R ^ t :=
-      Finset.sum_lt_sum_of_nonempty hYne hlt
-    rw [Finset.sum_const, smul_eq_mul] at h2
-    have h3 : #Y * #R ^ t ≤ s ^ t * #R ^ t := Nat.mul_le_mul_right _ hY.le
-    omega
+  · obtain ⟨a, ha⟩ := hR
+    have hYne : Y.Nonempty := ⟨_, hFY (fun _ => a) fun _ => ha⟩
+    have hle : #Y * #R ^ t ≤ ∑ y ∈ Y, (s * #(tupleCover R F y)) ^ t := by
+      simp_rw [mul_pow, ← Finset.mul_sum]
+      exact (Nat.mul_le_mul_right _ hY.le).trans (Nat.mul_le_mul_left _ hcount)
+    obtain ⟨y, hy, hge⟩ := Finset.exists_le_of_card_mul_le_sum hYne hle
+    exact ⟨y, hy, le_of_not_gt fun hlt => (Nat.pow_lt_pow_left hlt ht.ne').not_ge hge⟩
 
 /-- **Fractional covering.** If `F` maps the `t`-tuples of elements of a nonempty finite set `R`
 into a set `Y` of fewer than `s ^ t` values, then some value `y ∈ Y` covers at least a `1 / s`

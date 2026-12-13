@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import Mathlib.Algebra.CharP.Defs
-import Mathlib.Algebra.CharP.Two
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Round-3 UOV block public keys and signing linearization
@@ -210,14 +208,10 @@ theorem isUpperTriangular_blockMatrix {P1 : Matrix (Fin v) (Fin v) R}
   intro a b hab
   obtain ⟨i | i, rfl⟩ := finSumFinEquiv.surjective a <;>
     obtain ⟨j | j, rfl⟩ := finSumFinEquiv.surjective b
-  · simp only [id_eq, finSumFinEquiv_apply_left, Fin.lt_def, Fin.val_castAdd] at hab
-    simpa [blockMatrix] using hP1 hab
-  · simp only [id_eq, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.lt_def,
-      Fin.val_castAdd, Fin.val_natAdd] at hab
-    omega
+  · simpa [blockMatrix] using hP1 (by fin_index [id_eq, finSumFinEquiv_apply_left] : j < i)
+  · fin_index [id_eq, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
   · simp [blockMatrix]
-  · simp only [id_eq, finSumFinEquiv_apply_right, Fin.lt_def, Fin.val_natAdd] at hab
-    simpa [blockMatrix] using hP3 (show j < i by omega)
+  · simpa [blockMatrix] using hP3 (by fin_index [id_eq, finSumFinEquiv_apply_right] : j < i)
 
 /-- The restricted oil-space matrix `Oᵀ P1 O + Oᵀ P2 + oilBlock O P1 P2` (`[Oᵀ Iₘ] Pᵢ [O; Iₘ]`)
 induces an alternating bilinear form in every characteristic ([UOV2026], §3.1, p. 12). -/
@@ -258,7 +252,9 @@ private theorem toQuadraticForm'_blockMatrix_oilEmbed (O : Matrix (Fin v) (Fin m
       Matrix.dotProduct_transpose_mulVec, dotProduct_comm]
   have h2 : (O *ᵥ x) ⬝ᵥ (P2 *ᵥ x) = x ⬝ᵥ ((O.transpose * P2) *ᵥ x) := by
     rw [← Matrix.mulVec_mulVec, Matrix.dotProduct_transpose_mulVec, dotProduct_comm]
-  rw [Matrix.toQuadraticForm'_apply, Matrix.toQuadraticForm'_apply, Matrix.toQuadraticForm'_apply,
+  rw [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
+    Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
+    Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
     oilEmbed_apply, append_dotProduct_blockMatrix_mulVec, h1, h2]
   simp only [Matrix.sub_mulVec, Matrix.neg_mul, Matrix.neg_mulVec, dotProduct_sub, dotProduct_neg]
   ring

@@ -166,7 +166,9 @@ def opaCert : NetlistCert where
     ⟨[[1], [0, 1]], [(1610595703125/1610586132736 : ℚ), (1917718359375/1917702897664 : ℚ)]⟩⟩
 
 /-- **The certificate is accepted against the macromodel text.** -/
-theorem opaText_check : checkText opaText opaCert = true := by decide +kernel
+theorem opaText_check : checkText opaText opaCert = true := by
+  rw [checkText, opaText_parse]
+  decide +kernel
 
 /-- The computed output rows of the realization of `opaText`: `C = [1, RL1]`,
 `D = [0, RO1 + RL1]`. -/
@@ -461,7 +463,9 @@ def tipdCert : NetlistCert where
       981348171805273906380321363092249357131448320000) : ℚ)]⟩⟩
 
 /-- **The certificate is accepted against the TIPD118 text.** -/
-theorem tipdText_check : checkText tipdText tipdCert = true := by decide +kernel
+theorem tipdText_check : checkText tipdText tipdCert = true := by
+  rw [checkText, tipdText_parse]
+  decide +kernel
 
 /-- **Certified exponential stability and realization of TIPD118** described by `tipdText`. -/
 theorem tipd_guarantee : tipdCert.Guarantee tipdParsed :=
@@ -1508,8 +1512,101 @@ def tipdRangeCert : CapacitanceRangeCert where
   lo := 1 / 10 ^ 18
   hi := 1 / 10 ^ 5
 
+private theorem rangeCert_check_of_parts (cert : CapacitanceRangeCert) (c : Netlist) (C₀ : ℚ)
+    (Â : List (List ℚ)) (hcap : c.capacitance? cert.branch = some C₀)
+    (hA : rowsMul cert.dec.k cert.dec.k cert.dec.k cert.E₁₁ cert.dec.A = Â)
+    (hhead : (c.check && Nat.blt cert.branch c.branches.length &&
+      cert.dec.check c.size c.eSparse c.fSparse &&
+      isEquilibriumSparse c.size c.fSparse c.bList cert.z₀ &&
+      isZeroSparse (blk₁₂ cert.dec.k (cert.dec.bar (c.capacitanceRows cert.branch))) &&
+      isZeroSparse (blk₂₁ cert.dec.k (cert.dec.bar (c.capacitanceRows cert.branch))) &&
+      isZeroSparse (blk₂₂ cert.dec.k (cert.dec.bar (c.capacitanceRows cert.branch))) &&
+      eqSparse (sparseOfRows cert.E₁₁) (blk₁₁ cert.dec.k (cert.dec.bar c.eSparse)) &&
+      eqSparse (sparseOfRows cert.Δ₁₁)
+        (blk₁₁ cert.dec.k (cert.dec.bar (c.capacitanceRows cert.branch))) &&
+      decide (0 < cert.α) && decide (0 < cert.lo) && decide (cert.lo ≤ cert.hi) &&
+      coversIcc cert.lo cert.hi cert.pieces) = true)
+    (hpieces : cert.pieces.all (fun p => p.check cert.dec.k Â cert.E₁₁ cert.Δ₁₁ C₀ cert.α) =
+      true) :
+    cert.check c = true := by
+  rw [CapacitanceRangeCert.check, hcap]
+  dsimp only
+  rw [hhead, Bool.true_and, hA]
+  exact hpieces
+
+private theorem list_all_take_drop {α : Type*} {p : α → Bool} (n : ℕ) (l : List α)
+    (h₁ : (l.take n).all p = true) (h₂ : (l.drop n).all p = true) : l.all p = true := by
+  rw [← List.take_append_drop n l, List.all_append, h₁, h₂]
+  rfl
+
+private def tipdRangeA : List (List ℚ) :=
+[
+    [(-6482686953740301/53928667771565678000 : ℚ), (-120540000/17053740301 : ℚ),
+      (-150025201/170537403010 : ℚ), (-16930500/17053740301 : ℚ), (1220201/17053740301000 : ℚ),
+      (1/1000 : ℚ)],
+    [(14821745400/17053740301 : ℚ), (-656206500894/85268701505 : ℚ),
+      (-14820540000/17053740301 : ℚ), (121745400/17053740301 : ℚ), (1205400/17053740301 : ℚ), 0],
+    [(252050000/17053740301 : ℚ), (14820540000/17053740301 : ℚ),
+      (-252200025201/17053740301000 : ℚ), (1901195/17053740301 : ℚ),
+      (-150025201/17053740301000 : ℚ), 0],
+    [(-2070500/17053740301 : ℚ), (-121745400/17053740301 : ℚ), (1901195/17053740301 : ℚ),
+      (-17099805/17053740301 : ℚ), (-169305/17053740301 : ℚ), 0],
+    [(-20500/17053740301 : ℚ), (-1205400/17053740301 : ℚ), (-150025201/17053740301000 : ℚ),
+      (-169305/17053740301 : ℚ), (-170525201/17053740301000 : ℚ), 0],
+    [0, 0, 0, 0, 0, (-1/1000 : ℚ)]]
+
+private theorem tipdRange_head :
+    tipdParsed.netlist.capacitance? tipdRangeCert.branch = some (17 / 250000000) ∧
+      rowsMul 6 6 6 tipdRangeCert.E₁₁ tipdRangeCert.dec.A = tipdRangeA ∧
+      (tipdParsed.netlist.check &&
+        Nat.blt tipdRangeCert.branch tipdParsed.netlist.branches.length &&
+        tipdRangeCert.dec.check tipdParsed.netlist.size tipdParsed.netlist.eSparse
+          tipdParsed.netlist.fSparse &&
+        isEquilibriumSparse tipdParsed.netlist.size tipdParsed.netlist.fSparse
+          tipdParsed.netlist.bList tipdRangeCert.z₀ &&
+        isZeroSparse (blk₁₂ 6 (tipdRangeCert.dec.bar (tipdParsed.netlist.capacitanceRows 16))) &&
+        isZeroSparse (blk₂₁ 6 (tipdRangeCert.dec.bar (tipdParsed.netlist.capacitanceRows 16))) &&
+        isZeroSparse (blk₂₂ 6 (tipdRangeCert.dec.bar (tipdParsed.netlist.capacitanceRows 16))) &&
+        eqSparse (sparseOfRows tipdE₁₁) (blk₁₁ 6 (tipdRangeCert.dec.bar
+          tipdParsed.netlist.eSparse)) &&
+        eqSparse (sparseOfRows tipdΔ₁₁) (blk₁₁ 6 (tipdRangeCert.dec.bar
+          (tipdParsed.netlist.capacitanceRows 16))) &&
+        decide (0 < tipdRangeCert.α) && decide (0 < tipdRangeCert.lo) &&
+        decide (tipdRangeCert.lo ≤ tipdRangeCert.hi) &&
+        coversIcc tipdRangeCert.lo tipdRangeCert.hi tipdRangeCert.pieces) = true := by
+  decide +kernel
+
+private def tipdPieceOk (p : CapacitanceInterval) : Bool :=
+  p.check 6 tipdRangeA tipdE₁₁ tipdΔ₁₁ (17 / 250000000) 9
+
+private theorem tipdRange_p0 : (tipdRangeCert.pieces.take 3).all tipdPieceOk = true := by
+  decide +kernel
+private theorem tipdRange_p1 :
+    ((tipdRangeCert.pieces.drop 3).take 3).all tipdPieceOk = true := by decide +kernel
+private theorem tipdRange_p2 :
+    ((tipdRangeCert.pieces.drop 6).take 3).all tipdPieceOk = true := by decide +kernel
+private theorem tipdRange_p3 :
+    ((tipdRangeCert.pieces.drop 9).take 3).all tipdPieceOk = true := by decide +kernel
+private theorem tipdRange_p4 :
+    ((tipdRangeCert.pieces.drop 12).take 3).all tipdPieceOk = true := by decide +kernel
+private theorem tipdRange_p5 :
+    ((tipdRangeCert.pieces.drop 15).take 3).all tipdPieceOk = true := by decide +kernel
+private theorem tipdRange_p6 :
+    (tipdRangeCert.pieces.drop 18).all tipdPieceOk = true := by decide +kernel
+
 /-- **The range certificate is accepted** for the circuit read from `tipdText`. -/
-theorem tipdRangeCert_check : tipdRangeCert.check tipdParsed.netlist = true := by decide +kernel
+theorem tipdRangeCert_check : tipdRangeCert.check tipdParsed.netlist = true := by
+  obtain ⟨hcap, hA, hhead⟩ := tipdRange_head
+  refine rangeCert_check_of_parts tipdRangeCert tipdParsed.netlist (17 / 250000000) tipdRangeA
+    hcap hA hhead ?_
+  change tipdRangeCert.pieces.all tipdPieceOk = true
+  refine list_all_take_drop 3 _ tipdRange_p0 ?_
+  refine list_all_take_drop 3 _ tipdRange_p1 ?_
+  refine list_all_take_drop 3 _ tipdRange_p2 ?_
+  refine list_all_take_drop 3 _ tipdRange_p3 ?_
+  refine list_all_take_drop 3 _ tipdRange_p4 ?_
+  refine list_all_take_drop 3 _ tipdRange_p5 ?_
+  exact tipdRange_p6
 
 /-- **Free-response stability of TIPD118 for every `C9 ∈ [1 aF, 10 µF]`**, with `R4 = 8.2 Ω`: the
 netlist read from `tipdText` (`tipdText_parse`) is well formed and `C9` (branch 16) is a
@@ -1814,11 +1911,65 @@ def tipd47RangeCert : CapacitanceRangeCert where
   lo := 47 / 10 ^ 10
   hi := 1 / 10 ^ 7
 
+private def tipd47RangeA : List (List ℚ) :=
+[
+    [(-7431385552275467/101990661159233826000 : ℚ), (-46060000/10750758489 : ℚ),
+      (-99669589/107507584890 : ℚ), (-32111000/32252275467 : ℚ), (1398767/32252275467000 : ℚ),
+      (1/1000 : ℚ)],
+    [(9846520600/10750758489 : ℚ), (-88615313122/17917930815 : ℚ), (-3282020000/3583586163 : ℚ),
+      (46520600/10750758489 : ℚ), (460600/10750758489 : ℚ), 0],
+    [(167450000/10750758489 : ℚ), (3282020000/3583586163 : ℚ), (-55849889863/3583586163000 : ℚ),
+      (684130/10750758489 : ℚ), (-99669589/10750758489000 : ℚ), 0],
+    [(-2373500/32252275467 : ℚ), (-46520600/10750758489 : ℚ), (684130/10750758489 : ℚ),
+      (-32432110/32252275467 : ℚ), (-321110/32252275467 : ℚ), 0],
+    [(-23500/32252275467 : ℚ), (-460600/10750758489 : ℚ), (-99669589/10750758489000 : ℚ),
+      (-321110/32252275467 : ℚ), (-322508767/32252275467000 : ℚ), 0],
+    [0, 0, 0, 0, 0, (-1/1000 : ℚ)]]
+
+private theorem tipd47Range_head :
+    tipd47Parsed.netlist.capacitance? tipd47RangeCert.branch = some (17 / 250000000) ∧
+      rowsMul 6 6 6 tipd47RangeCert.E₁₁ tipd47RangeCert.dec.A = tipd47RangeA ∧
+      (tipd47Parsed.netlist.check &&
+        Nat.blt tipd47RangeCert.branch tipd47Parsed.netlist.branches.length &&
+        tipd47RangeCert.dec.check tipd47Parsed.netlist.size tipd47Parsed.netlist.eSparse
+          tipd47Parsed.netlist.fSparse &&
+        isEquilibriumSparse tipd47Parsed.netlist.size tipd47Parsed.netlist.fSparse
+          tipd47Parsed.netlist.bList tipd47RangeCert.z₀ &&
+        isZeroSparse
+          (blk₁₂ 6 (tipd47RangeCert.dec.bar (tipd47Parsed.netlist.capacitanceRows 16))) &&
+        isZeroSparse
+          (blk₂₁ 6 (tipd47RangeCert.dec.bar (tipd47Parsed.netlist.capacitanceRows 16))) &&
+        isZeroSparse
+          (blk₂₂ 6 (tipd47RangeCert.dec.bar (tipd47Parsed.netlist.capacitanceRows 16))) &&
+        eqSparse (sparseOfRows tipdE₁₁) (blk₁₁ 6 (tipd47RangeCert.dec.bar
+          tipd47Parsed.netlist.eSparse)) &&
+        eqSparse (sparseOfRows tipdΔ₁₁) (blk₁₁ 6 (tipd47RangeCert.dec.bar
+          (tipd47Parsed.netlist.capacitanceRows 16))) &&
+        decide (0 < tipd47RangeCert.α) && decide (0 < tipd47RangeCert.lo) &&
+        decide (tipd47RangeCert.lo ≤ tipd47RangeCert.hi) &&
+        coversIcc tipd47RangeCert.lo tipd47RangeCert.hi tipd47RangeCert.pieces) = true := by
+  decide +kernel
+
+private def tipd47PieceOk (p : CapacitanceInterval) : Bool :=
+  p.check 6 tipd47RangeA tipdE₁₁ tipdΔ₁₁ (17 / 250000000) 9
+
+private theorem tipd47Range_p0 : (tipd47RangeCert.pieces.take 2).all tipd47PieceOk = true := by
+  decide +kernel
+private theorem tipd47Range_p1 : (tipd47RangeCert.pieces.drop 2).all tipd47PieceOk = true := by
+  decide +kernel
+
+private theorem tipd47RangeCert_check : tipd47RangeCert.check tipd47Parsed.netlist = true := by
+  obtain ⟨hcap, hA, hhead⟩ := tipd47Range_head
+  refine rangeCert_check_of_parts tipd47RangeCert tipd47Parsed.netlist (17 / 250000000) tipd47RangeA
+    hcap hA hhead ?_
+  change tipd47RangeCert.pieces.all tipd47PieceOk = true
+  exact list_all_take_drop 2 _ tipd47Range_p0 tipd47Range_p1
+
 /-- **With `R4 = 4.7 Ω`, free-response stability of TIPD118 for every real
 `C9 ∈ [4.7 nF, 100 nF]`**, at the rate `9 s⁻¹` (`CapacitanceRangeCert.Guarantee`, as for
 `tipd_range`). -/
 theorem tipd47_range : tipd47RangeCert.Guarantee tipd47Parsed.netlist :=
-  CapacitanceRangeCert.guarantee_of_check (by decide +kernel)
+  CapacitanceRangeCert.guarantee_of_check tipd47RangeCert_check
 
 /-! ### Negative client: no isolation resistor -/
 

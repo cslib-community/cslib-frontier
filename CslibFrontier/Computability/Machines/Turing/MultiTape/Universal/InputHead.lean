@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -130,8 +131,7 @@ private theorem stepWith_prefix_space :
   let width (dc : Desc × SCfg) := (encDC dc).length
   let clip (c : WCtx) : WCtx := (c.1, c.sym.map (min (width c.1 - 1)))
   have hwidth (dc : Desc × SCfg) : descLen dc.1 < width dc - 1 := by
-    simp only [width, encDC, length_encProd, descLen, eDesc_apply]
-    omega
+    enc_len [width, encDC, descLen, eDesc_apply]
   have hclip (c : WCtx) : eSym (clip c).sym = (eSym c.sym).take (width c.1) := by
     have hw : width c.1 - 1 + 1 = width c.1 := by have := hwidth c.1; omega
     obtain ⟨dc, _ | a⟩ := c
@@ -148,9 +148,7 @@ private theorem stepWith_prefix_space :
     (fun c => by dsimp [bits, width]; omega) (fun c => ?_)⟩
   have := List.length_take_le (width c.1) (eSym c.sym)
   have hc' := congrArg List.length (hclip c)
-  simp only [Function.comp_apply, bits, eWCtx, length_encProd, clip,
-    WCtx.sym, width, encDC] at *
-  omega
+  enc_len [Function.comp_apply, bits, eWCtx, clip, WCtx.sym, width, encDC] at *
 
 /-- A single fixed machine executes the universal transition on a reachable configuration with
 a local input marker and a supplied scanned symbol. Its work cells are linear in description

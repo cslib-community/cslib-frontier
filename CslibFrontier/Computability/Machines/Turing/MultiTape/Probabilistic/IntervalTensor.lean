@@ -108,29 +108,47 @@ work tape `h`; entry `d : Fin 3` is block `J h + d - 1`. -/
 
 end View
 
+/-- A *control record* with blocks of length `b`: a state, the offset of every head in its block,
+and the track of the output. -/
+@[ext]
+structure BlockControl (k : ℕ) (State : Type) (b : ℕ) where
+  /-- The control state of a control record. -/
+  state : Option State
+  /-- The offset of every head in its block in a control record. -/
+  offsets : Option (Fin k) → ZMod b
+  /-- The output track of a control record. -/
+  track : OutputSummary
+
+instance [DecidableEq State] {b : ℕ} : DecidableEq (BlockControl k State b) :=
+  fun c₁ c₂ =>
+    decidable_of_iff (c₁.state = c₂.state ∧ c₁.offsets = c₂.offsets ∧ c₁.track = c₂.track)
+      ⟨fun ⟨hs, ho, ht⟩ => BlockControl.ext hs ho ht, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
+
+instance [Fintype State] {b : ℕ} [NeZero b] : Fintype (BlockControl k State b) :=
+  Fintype.ofEquiv (Option State × (Option (Fin k) → ZMod b) × OutputSummary)
+    { toFun := fun (state, offsets, track) => ⟨state, offsets, track⟩
+      invFun := fun c => (c.state, c.offsets, c.track)
+      left_inv := fun (_, _, _) => rfl
+      right_inv := fun _ => rfl }
+
 section Embed
 
 variable (b : ℕ) [NeZero b] {input : List Bool}
 
-/-- A *control record* with blocks of length `b`: a state, the offset of every head in its block,
-and the track of the output. -/
-abbrev BlockControl (k : ℕ) (State : Type) (b : ℕ) :=
-  Option State × (Option (Fin k) → ZMod b) × OutputSummary
-
 /-- The control record of a configuration: its state, the offset `p mod b` of every head, and the
 track of its output. -/
 @[expose] def Cfg.blockControl (c : Cfg k Bool State input) :
-    BlockControl k State b :=
-  (c.state, fun head => (c.headPos head : ZMod b), OutputSummary.ofList c.output)
+    BlockControl k State b where
+  state := c.state
+  offsets head := (c.headPos head : ZMod b)
+  track := OutputSummary.ofList c.output
 
 omit [NeZero b] in
 /-- The start configuration has its initial state, zero head offsets and empty output. -/
 theorem Cfg.blockControl_init (q₀ : State) :
-    (Cfg.init q₀ input : Cfg k Bool State input).blockControl b = (some q₀, 0, .empty) := by
-  have h : ∀ head, ((Cfg.init q₀ input : Cfg k Bool State input).headPos head : ZMod b) = 0 :=
-    fun head => by rw [Cfg.headPos_init, Int.cast_zero]
-  rw [Cfg.blockControl, funext h]
-  rfl
+    (Cfg.init q₀ input : Cfg k Bool State input).blockControl b = ⟨some q₀, 0, .empty⟩ := by
+  refine BlockControl.ext rfl (funext fun head => ?_) rfl
+  simp only [Cfg.blockControl, Cfg.headPos_init, Int.cast_zero, Pi.zero_apply]
 
 /-- The input head position with coordinate `p`, that is, stored position `p + 1`, or the
 left end when `p + 1` is out of range. -/
@@ -150,11 +168,11 @@ head at `b * J + offset`, the work tapes holding `w` on the windows and blank el
 output with the track of `c`. -/
 @[expose] def embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) : Cfg k Bool State input where
-  state := c.1
-  inputPos := inputPosOfCoord input (b * J none + (c.2.1 none).val)
+  state := c.state
+  inputPos := inputPosOfCoord input (b * J none + (c.offsets none).val)
   workTapes := windowCell b J w
-  workTapePos h := b * J (some h) + (c.2.1 (some h)).val
-  output := c.2.2.toList
+  workTapePos h := b * J (some h) + (c.offsets (some h)).val
+  output := c.track.toList
 
 variable {b}
 
@@ -168,7 +186,7 @@ omit [NeZero b] in
 /-- The embedded configuration has the output track of its record. -/
 @[simp] theorem ofList_output_embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) :
-    OutputSummary.ofList (embedCfg (input := input) b J c w).output = c.2.2 :=
+    OutputSummary.ofList (embedCfg (input := input) b J c w).output = c.track :=
   OutputSummary.ofList_toList _
 
 /-- The cells of the window entries lie in the three blocks around the block index. -/

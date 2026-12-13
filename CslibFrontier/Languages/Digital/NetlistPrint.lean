@@ -28,7 +28,8 @@ cards that `print` writes are private to this module.
 
 **The text.** `print P` writes the title line `.title netlist`, a line `.input net` per input,
 a line `inst dff q d` per flip-flop, a line `inst type y a [b]` per gate (in the order of
-`P.netlist.gates`, with the type in lower case), and `.end`.
+`P.netlist.gates`, with the type in lower case; a lookup table is `inst lut4 y a b c d init`,
+with its truth table in binary, the most significant bit first), and `.end`.
 
 **The normal form** (`Cslib.Digital.Text.ParsedNetlist.isPrintable`): the netlist is well
 formed (`Cslib.Digital.Netlist.WellFormed`, so the gates are in topological order); there is a
@@ -61,12 +62,22 @@ private def keyword : Op → List Char
   | .or => "or".toList
   | .xor => "xor".toList
   | .xnor => "xnor".toList
+  | .lut4 _ => "lut4".toList
+
+/-- The truth table of a lookup table in binary, the most significant bit first. -/
+private def initWord (v : BitVec 16) : List Char :=
+  List.ofFn fun i : Fin 16 => if v.getMsbD i then '1' else '0'
+
+/-- The words after the operands of a gate: the truth table of a lookup table. -/
+private def params : Op → List (List Char)
+  | .lut4 v => [initWord v]
+  | _ => []
 
 /-- The words of a card. -/
 private def cardWords : Card → List (List Char)
   | .input n => [".input".toList, n]
   | .dff c => [c.inst, "dff".toList, c.q, c.d]
-  | .gate c => c.inst :: keyword c.op :: c.out :: c.args
+  | .gate c => c.inst :: keyword c.op :: c.out :: (c.args ++ params c.op)
 
 /-- The name of net `k`. -/
 private def netName (names : List (List Char)) (k : ℕ) : List Char := names.getD k []
@@ -118,6 +129,25 @@ private def Card.Printable : Card → Prop
   | .gate c => isInstName c.inst = true ∧ isName c.out = true ∧ (∀ a ∈ c.args, isName a = true) ∧
       c.args.length = signature.Arity c.op
 
+private theorem mem_initWord {v : BitVec 16} {c : Char} (hc : c ∈ initWord v) :
+    c = '0' ∨ c = '1' := by
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.1 hc
+  split <;> simp
+
+private theorem isName_of_mem_params {op : Op} {w : List Char} (hw : w ∈ params op) :
+    isName w = true := by
+  cases op with
+  | lut4 v =>
+    simp only [params, List.mem_cons, List.not_mem_nil, or_false] at hw
+    subst hw
+    have hc : (initWord v).all Cslib.Electrical.Text.isNameChar = true :=
+      List.all_eq_true.2 fun c hc => by rcases mem_initWord hc with rfl | rfl <;> rfl
+    have hi : ¬List.IsInfix ['/', '/'] (initWord v) := fun h => by
+      rcases mem_initWord (h.subset (List.mem_cons_self ..)) with h | h <;> cases h
+    rw [isName, hc, decide_eq_false hi]
+    simp [initWord]
+  | _ => simp [params] at hw
+
 private theorem isWord_cardWords {c : Card} (hc : c.Printable) : ∀ w ∈ cardWords c, IsWord w := by
   have hlit {w : List Char} (h : w.all (fun c => !isBlank c && c != '\n') = true) (hne : w ≠ []) :
     IsWord w := isWord_lit hne h
@@ -145,13 +175,47 @@ private theorem isWord_cardWords {c : Card} (hc : c.Printable) : ∀ w ∈ cardW
     · exact hinst h1
     · cases c.op <;> exact hlit (by simp only [keyword]; decide) (by simp [keyword])
     · exact isWord_of_name h2
-    · exact isWord_of_name (h3.1 w hw)
+    · rcases List.mem_append.1 hw with hw | hw
+      · exact isWord_of_name (h3.1 w hw)
+      · exact isWord_of_name (isName_of_mem_params hw)
 
-private theorem opOf_keyword (op : Op) : opOf (lower (keyword op)) = some op := by
-  cases op <;> rfl
+private theorem initOf_initWord (v : BitVec 16) : initOf (initWord v) = some v := by
+  have hlen : (initWord v).length = 16 := by simp [initWord]
+  have hall : (initWord v).all (fun c => c == '0' || c == '1') = true :=
+    List.all_eq_true.2 fun c hc => by rcases mem_initWord hc with rfl | rfl <;> rfl
+  rw [initOf, dite_eq_left_of_eq_true (eq_true ⟨hlen, hall⟩), Option.some.injEq]
+  refine BitVec.eq_of_getMsbD_eq fun i hi => ?_
+  rw [BitVec.getMsbD_cast, BitVec.getMsbD_ofBoolListBE, List.getD_eq_getElem _ _ (by simpa)]
+  simp only [initWord, List.getElem_map, List.getElem_ofFn]
+  split <;> simp_all
 
-private theorem lower_keyword_ne (op : Op) : lower (keyword op) ≠ "dff".toList := by
-  cases op <;> simp only [keyword] <;> decide
+/-- **Reading a printed gate line**: the words after the instance name give back the gate. -/
+private theorem instCard_gate {inst out : List Char} {op : Op} {args : List (List Char)}
+    (hinst : isName inst = true) (hall : (out :: (args ++ params op)).all isName = true)
+    (hlen : args.length = signature.Arity op) :
+    instCard inst (keyword op :: out :: (args ++ params op)) =
+      .ok (.gate ⟨inst, out, op, args⟩) := by
+  cases op with
+  | lut4 v =>
+    match args, hlen with
+    | [a, b, c, d], _ =>
+      simp only [params, List.cons_append, List.nil_append] at hall ⊢
+      rw [instCard]
+      simp only [hinst, hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, keyword]
+      simp [lower, initOf_initWord]
+  | not =>
+    match args, hlen with
+    | [a], _ =>
+      simp only [params, List.append_nil] at hall ⊢
+      rw [instCard]
+      simp only [hinst, hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, keyword]
+      simp [lower, opOf]
+  | and | or | xor | xnor =>
+    match args, hlen with
+    | [a, b], _ =>
+      simp only [params, List.append_nil, List.all_cons, List.all_nil, Bool.and_true,
+        Bool.and_eq_true] at hall ⊢
+      simp [instCard, hinst, hall, keyword, lower, opOf]
 
 private theorem instCard_cardWords {c : Card} (hc : c.Printable) (hi : ∀ n, c ≠ .input n) :
     ∃ inst ws, cardWords c = inst :: ws ∧ inst.head? ≠ some '*' ∧ inst.head? ≠ some '.' ∧
@@ -178,13 +242,10 @@ private theorem instCard_cardWords {c : Card} (hc : c.Printable) (hi : ∀ n, c 
     refine ⟨c.inst, _, rfl, (hhead h1).1, (hhead h1).2, ?_⟩
     have h1' : isName c.inst = true := by
       simp only [isInstName, Bool.and_eq_true] at h1; exact h1.1
-    have hall : (keyword c.op :: c.out :: c.args).tail.all isName = true := by
-      simp only [List.tail_cons, List.all_cons, h2, Bool.true_and]
-      exact List.all_eq_true.2 h3
-    simp only [instCard, h1', Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      List.tail_cons] at hall ⊢
-    simp only [hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, lower_keyword_ne,
-      opOf_keyword, h4]
+    have hall : (c.out :: (c.args ++ params c.op)).all isName = true := by
+      simp only [List.all_cons, h2, Bool.true_and, List.all_append, Bool.and_eq_true]
+      exact ⟨List.all_eq_true.2 h3, List.all_eq_true.2 fun w hw => isName_of_mem_params hw⟩
+    exact instCard_gate h1' hall h4
 
 private theorem cards_cardWords {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
     cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++

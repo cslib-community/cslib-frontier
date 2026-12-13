@@ -14,8 +14,9 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.NAry
 
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -164,11 +165,7 @@ theorem evalMonomial_charVal_lt_of_ne [DecidableEq Var] {m m' : TropMonomial Var
   · obtain ⟨x, hx', hnx⟩ := Finset.not_subset.mp hs
     have hpos : 0 < (m'.support \ m.support).card :=
       Finset.card_pos.mpr ⟨x, Finset.mem_sdiff.mpr ⟨hx', hnx⟩⟩
-    have h1 : ((m'.support ∩ m.support).card : ℝ) ≤ (m.support.card : ℝ) :=
-      Nat.cast_le.mpr hinter
-    have h2 : (1 : ℝ) ≤ ((m'.support \ m.support).card : ℝ) := by
-      exact_mod_cast hpos
-    linarith
+    cast_linarith
 
 /-- Indicator monomial of a finite set `S : Finset Var`. -/
 @[expose] noncomputable def finsetMonomial (S : Finset Var) : TropMonomial Var :=
@@ -232,11 +229,11 @@ inductive TropPoly (Var : Type*) where
   | mul : TropPoly Var → TropPoly Var → TropPoly Var
   deriving DecidableEq
 
+open Classical in
 /-- The finset of distinct monomials appearing in a formal tropical polynomial `p`. -/
 @[expose] noncomputable def TropPoly.monomialSet (p : TropPoly Var) :
-    Finset (TropMonomial Var) := by
-  classical
-  exact match p with
+    Finset (TropMonomial Var) :=
+  match p with
   | .constZero => {0}
   | .var x => {Finsupp.single x 1}
   | .add p q => p.monomialSet ∪ q.monomialSet
@@ -910,7 +907,8 @@ theorem TropCircuit.balanced_rect_decomp [DecidableEq Var] {Γ : TropCircuit Var
           rcases Finset.mem_union.mp (monomialFinsetSup_mul_subset S₁ S₂ hx1) with h1 | h2
           · exact Finset.mem_union_left _ (Finset.mem_inter.mpr ⟨h1, hx2⟩)
           · exact Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨h2, hx2⟩)
-        exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+        dsimp only [μ]
+        finset_card
       obtain ⟨u₀, hu₀_ndead, _, hu₀_le, hu₀_gt⟩ :=
         TropCircuit.exists_threshold_gate (Γ := Γ) (dead := dead) (μ := μ) (B := 2 * X.card / 3)
           (by simp [μ, monomialFinsetSup]) (by simp [μ]) hμ_var hμ_union hμ_mul (by omega)
@@ -927,12 +925,8 @@ theorem TropCircuit.balanced_rect_decomp [DecidableEq Var] {Γ : TropCircuit Var
           have hmult_ab := hmult_d (a + b) hab_mem x
           simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxa hxb hmult_ab
           omega
-        have hsum_le : μ (Γ.relAbove dead u₀ Γ.output) + μ (Γ.belowMask dead u₀) ≤ X.card := by
-          dsimp only [μ]
-          rw [← Finset.card_union_of_disjoint hdisj]
-          exact Finset.card_le_card (Finset.union_subset Finset.inter_subset_right
-            Finset.inter_subset_right)
-        omega
+        dsimp only [μ] at hu₀_gt ⊢
+        finset_card
       exact ⟨u₀, hu₀_ndead, Γ.relAbove dead u₀ Γ.output, Γ.belowMask dead u₀, rfl,
         habove_bound, hu₀_le⟩
   obtain ⟨r, hr, g, h, hdecomp, hbal⟩ :=

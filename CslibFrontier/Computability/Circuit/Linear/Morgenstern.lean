@@ -22,14 +22,13 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Morgenstern's `Ω(N log N)` Linear-Circuit Bound and the Walsh–Hadamard Rigidity Dichotomy
@@ -558,12 +557,7 @@ private theorem mul_logb_le_of_isHadamard_of_norm_det_le {K : Type*} [RCLike K] 
     rw [Fintype.card_fin] at hnd
     rw [← hnd]
     exact pow_le_pow_left₀ (norm_nonneg _) hdet 2
-  rw [← pow_mul] at hsq
-  have hlog := Real.logb_le_logb_of_le one_lt_two (by positivity) hsq
-  rw [← Real.rpow_natCast (n : ℝ) n, Real.logb_rpow_eq_mul_logb_of_pos hnR_pos,
-    ← Real.rpow_natCast B (s * 2), Real.logb_rpow_eq_mul_logb_of_pos hB_pos, Nat.cast_mul,
-    Nat.cast_ofNat] at hlog
-  linarith [show (s : ℝ) * 2 * Real.logb 2 B = 2 * Real.logb 2 B * (s : ℝ) by ring]
+  real_log [Real.logb, hsq]
 
 /-- **Morgenstern's `Ω(n log n)` bound for Hadamard matrices (`innerSize`, `1 / 2 ≤ M`):**
 over `ℝ` or `ℂ` (`[RCLike K]`), every arbitrary-depth fan-in-2 circuit
@@ -753,23 +747,7 @@ theorem depth_sylvesterHadamardCircuit_le (K : Type*) [CommRing K] (k : ℕ) :
   induction k with
   | zero => simp [sylvesterHadamardCircuit]
   | succ k ih =>
-    have htop_depth : (fwhtTopStage K k).depth ≤ 1 := by
-      unfold fwhtTopStage fwhtTopGate
-      exact Circuit.depth_pi_le _ fun _ => by simp
-    have hpar_depth :
-        ((sylvesterHadamardCircuit K k).parallel (sylvesterHadamardCircuit K k)).depth ≤ k := by
-      unfold Circuit.parallel
-      refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
-      · exact (Circuit.depth_comp_le _ _).trans (by simpa using ih)
-      · exact (Circuit.depth_comp_le _ _).trans (by simpa using ih)
-    have heq_pow : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by ring
-    dsimp only [sylvesterHadamardCircuit]
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    have hinner :
-        (((sylvesterHadamardCircuit K k).parallel (sylvesterHadamardCircuit K k)).comp
-          (Circuit.wiring (affineSignature K) (finCongr heq_pow))).depth ≤ k :=
-      (Circuit.depth_comp_le _ _).trans (by simpa using hpar_depth)
-    omega
+    circuit_bound [sylvesterHadamardCircuit, fwhtTopStage, fwhtTopGate, Circuit.parallel]
 
 /-- Block relation for `sylvesterHadamard K (k + 1)` on lower (`u`) and upper (`2 ^ k + u`)
 columns in terms of `j = i % 2 ^ k` and the top-bit sign `if i < 2 ^ k then 1 else -1`. -/

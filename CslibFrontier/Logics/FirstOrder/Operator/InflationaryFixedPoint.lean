@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Logics.FirstOrder.Operator.Relabel
-import Mathlib.Data.Set.Card
-import Mathlib.Order.Iterate
 
 /-!
 # First-order logic with inflationary fixed points and Gurevich–Shelah (`FO(IFP) = FO(LFP)`)
@@ -191,17 +190,13 @@ theorem ifpVal_eq_apply_empty_of_subsingleton {α : Type z} [Subsingleton α] (F
   ext x
   constructor
   · intro hx
-    have hex : ∃ m, x ∈ stage F m := mem_ifpVal.mp hx
-    have hm₀ : x ∈ stage F (Nat.find hex) := Nat.find_spec hex
-    rcases hfind : Nat.find hex with _ | m
-    · rw [hfind] at hm₀; exact False.elim hm₀
-    · rw [hfind] at hm₀
-      have hnot : x ∉ stage F m :=
-        Nat.find_min hex (by rw [hfind]; exact Nat.lt_succ_self m)
-      have hempty : stage F m = ∅ := Set.eq_empty_of_forall_notMem fun y hy =>
-        hnot (Subsingleton.elim y x ▸ hy)
-      rw [stage_succ, hempty, Set.empty_union] at hm₀
-      exact hm₀
+    obtain ⟨n, hn⟩ := mem_ifpVal.mp hx
+    obtain ⟨m, -, -, hnot, hm₀⟩ :=
+      Nat.exists_not_and_succ (P := (x ∈ stage F ·)) (Nat.zero_le n) id hn
+    have hempty : stage F m = ∅ := Set.eq_empty_of_forall_notMem fun y hy =>
+      hnot (Subsingleton.elim y x ▸ hy)
+    rw [stage_succ, hempty, Set.empty_union] at hm₀
+    exact hm₀
   · intro hx
     exact stage_subset_ifpVal F 1 (by rwa [stage_one])
 

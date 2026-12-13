@@ -101,4 +101,24 @@ private example : (2 : ℝ) ^ (2 * (1 / 2 : ℝ) * (2 : ℕ)) ≤ (4 : ℕ) ∧
     (2 : ℝ) ^ (2 * (1 / 2 : ℝ) * (2 : ℕ)) = (4 : ℕ) :=
   ⟨linear_two_wldc_lower_bound hadamard2 (by decide) isLinearWeakLDC_hadamard2, by norm_num⟩
 
+private example :
+    oneOfTwoRule.toNonadaptivePlan.queries 0 = some 0 ∧
+    oneOfTwoRule.toNonadaptivePlan.queries 1 = none ∧
+    oneOfTwoRule.toNonadaptivePlan.decide ![some true, none] = true ∧
+    (⟨∅, Nat.zero_le 0, fun _ => false⟩ : NonadaptiveRule 1 Bool Bool 0) ∈
+      (Finset.univ : Finset (NonadaptiveRule 1 Bool Bool 0)) := by
+  refine ⟨?_, ?_, ?_, Finset.mem_univ _⟩
+  · rw [NonadaptiveRule.toNonadaptivePlan_queries]
+    simp only [oneOfTwoRule, Finset.card_singleton, Nat.zero_lt_one, ↓reduceDIte,
+      Fin.coe_ofNat_eq_mod, Nat.zero_mod, Option.some.injEq]
+    exact Finset.mem_singleton.mp (Subtype.coe_prop _)
+  · rw [NonadaptiveRule.toNonadaptivePlan_queries]
+    simp [oneOfTwoRule]
+  · rw [NonadaptiveRule.toNonadaptivePlan_decide]
+    have hcard : oneOfTwoRule.querySet.card = 1 := rfl
+    have hidx : ∀ j : oneOfTwoRule.querySet, (oneOfTwoRule.querySet.equivFin j).val = 0 :=
+      fun j => Nat.lt_one_iff.mp (hcard ▸ (oneOfTwoRule.querySet.equivFin j).isLt)
+    simp_rw [hidx]
+    rfl
+
 end CslibFrontierTests.LocallyDecodableBridge

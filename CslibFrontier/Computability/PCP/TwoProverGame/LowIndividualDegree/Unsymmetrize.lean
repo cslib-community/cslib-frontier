@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SymmetricSoundness
 public import CslibFrontier.Computability.PCP.TwoProverGame.Symmetrize
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Point agreement for general projective low-degree strategies
@@ -27,7 +27,7 @@ public section
 namespace Cslib.PCP.LowIndividualDegree
 
 open Cslib.Quantum Finset
-open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_map_equiv map_equiv_apply)
+open Cslib.Probability.PMF (map_equiv_apply)
 open scoped BigOperators MatrixOrder ComplexOrder Matrix.Norms.L2Operator
 
 variable {F ι κ : Type*} [Field F] [Fintype F] [DecidableEq F]
@@ -36,11 +36,9 @@ variable {F ι κ : Type*} [Field F] [Fintype F] [DecidableEq F]
 omit [Field F] [Fintype F] [DecidableEq F] in
 private theorem assignLineRoles_swap {m : ℕ} (line point : Question F m) :
     (assignLineRoles line point).map Prod.swap = assignLineRoles line point := by
-  let e : Bool ≃ Bool := ⟨Bool.not, Bool.not, Bool.not_not, Bool.not_not⟩
-  let f (r : Bool) := if r then (line, point) else (point, line)
-  have h : Prod.swap ∘ f = f ∘ e := by funext r; cases r <;> rfl
-  change ((uniformOfFintype Bool).map f).map Prod.swap = (uniformOfFintype Bool).map f
-  rw [PMF.map_comp, h, ← PMF.map_comp, uniformOfFintype_map_equiv e]
+  dsimp only [assignLineRoles]
+  relabel_uniform (Equiv.mk (!·) (!·) Bool.not_not Bool.not_not) with r
+  cases r <;> rfl
 
 private theorem branchQuestions_swap (n : ℕ) (b : Branch) :
     (branchQuestions (F := F) n b).map Prod.swap = branchQuestions n b := by

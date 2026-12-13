@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The key-distribution switch for the adaptive ML-DSA public-pair signer
@@ -146,10 +147,7 @@ private theorem secretRow_sq_le (C : QuantumSigningForger) (s : Level) (base : X
     _ ≤ 4 * (m : ℝ) * ∑ _j ∈ Finset.range m, ((2 : ℝ) ^ 256)⁻¹ := by
       apply mul_le_mul_of_nonneg_left _ (by positivity)
       refine Finset.sum_le_sum fun j _ => ?_
-      have p := C.secretRow_changedResponse_le s base ha hb share j
-      change ((V.bind fun v => v.refreshKeySeed.bind fun H => hits v H j) true) ≤ _ at p
-      exact (ENNReal.toReal_mono (by norm_num : (2 ^ 256 : ENNReal)⁻¹ ≠ ⊤) p).trans_eq (by
-        rw [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat])
+      ennreal_to_real using C.secretRow_changedResponse_le s base ha hb share j
     _ = _ := by
       simp
       ring
@@ -169,20 +167,14 @@ private theorem nativeFullPair_le_independentExpandS (C : QuantumSigningForger) 
   have u := le_of_sq_le_sq h₁ (by positivity)
   rw [sub_sq_comm] at h₂
   have v := le_of_sq_le_sq h₂ (by positivity)
-  have inc := Real.sqrt_le_sqrt (ENNReal.toReal_mono
-    ((C.independentExpandSGame s base a b).apply_ne_top true) right)
+  ennreal_to_real at left right
+  have inc := Real.sqrt_le_sqrt right
   have roots : √((C.secretRowDeviceGame s base ha hb true true).toReal) ≤
       √((C.independentExpandSGame s base a b true).toReal) + 4 * (m : ℝ) / 2^128 := by
     linarith only [u, v, inc]
   have sq := pow_le_pow_left₀ (Real.sqrt_nonneg _) roots 2
   rw [Real.sq_sqrt ENNReal.toReal_nonneg] at sq
-  have e := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨(C.secretRowDeviceGame s base ha hb true).apply_ne_top true,
-      by norm_num⟩) left
-  rw [ENNReal.toReal_add ((C.secretRowDeviceGame s base ha hb true).apply_ne_top true)
-    (by norm_num),
-    ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] at e
-  exact e.trans (add_le_add_left sq _)
+  exact left.trans (add_le_add_left sq _)
 
 /-- Transfer fresh-digest success of the native-key public-pair signer to a uniform MLWE pair
 plus the real-versus-uniform advantage of its explicit test. Each coherent query contributes

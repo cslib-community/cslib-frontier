@@ -10,8 +10,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.BitString.Discriminator
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -101,10 +102,8 @@ private theorem abs_sum_mul_indicator_eq_le {X Y α : Type*} [Fintype X] [Fintyp
       ((2 : ℝ) ^ Fintype.card X)⁻¹ * ∑ S : Finset X,
         ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
           ((if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0)) := by
-    simp_rw [hind, mul_left_comm _ (((2 : ℝ) ^ Fintype.card X)⁻¹), ← mul_sum]
-    congr 1
-    simp_rw [mul_sum]
-    exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+    simp_rw [hind]
+    sum_ring
   have hS_le (S : Finset X) :
       |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
         ((if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0))| ≤
@@ -113,11 +112,8 @@ private theorem abs_sum_mul_indicator_eq_le {X Y α : Type*} [Fintype X] [Fintyp
         (∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
           ((if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0))) =
         ∑ x : X, (∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          (if q y then chi ℝ S (e (v y)) else 0)) * (if p x then chi ℝ S (e (u x)) else 0) :=
-      sum_congr rfl fun x _ => by
-        rw [sum_mul]
-        exact sum_congr rfl fun y _ => by
-          rw [mul_comm (if p x then chi ℝ S (e (u x)) else 0), ← mul_assoc]
+          (if q y then chi ℝ S (e (v y)) else 0)) * (if p x then chi ℝ S (e (u x)) else 0) := by
+      sum_ring
     rw [hrew, sum_mul_ite_chi_eq_sub]
     simp_rw [sum_mul_ite_chi_eq_sub, sum_sub_distrib]
     let A (b : Bool) := univ.filter fun x => p x ∧ parityOn S (e (u x)) = b
@@ -177,6 +173,20 @@ private theorem indicator_le_decomp :
       · simp [show ¬ (a % 2 = 1 ∧ b % 2 = 0) by omega, show (b ≤ a ↔ a = b) by omega]
     · simp [hq, show a ≠ b by omega, show (b ≤ a ↔ b / 2 ≤ a / 2) by omega]
 
+/-- Binary-prefix disjoint decomposition of `1_{b < a}` for `a < 2 ^ K` and arbitrary `b : ℕ`. -/
+theorem indicator_lt_decomp {K a b : ℕ} (ha : a < 2 ^ K) :
+    (if b < a then (1 : ℝ) else 0) =
+      ∑ l : Fin K,
+        if (a / 2 ^ l.val) % 2 = 1 ∧ (b / 2 ^ l.val) % 2 = 0 ∧
+            a / 2 ^ (l.val + 1) = b / 2 ^ (l.val + 1) then (1 : ℝ) else 0 := by
+  have h := indicator_le_decomp K a b ha
+  have hsplit : (if b ≤ a then (1 : ℝ) else 0) =
+      (if a = b then (1 : ℝ) else 0) + (if b < a then (1 : ℝ) else 0) := by
+    by_cases hlt : b < a
+    · simp [hlt, hlt.le, hlt.ne']
+    · by_cases heq : a = b <;> simp [hlt, heq, show b ≤ a ↔ a = b by omega]
+  linarith
+
 /-- **Linear-threshold correlation bound via discrepancy**: for finite `X, Y` with `|X| = 2 ^ K`,
 any distribution `ν` on `X × Y`, any `g : X → Y → Bool`, and any separable real linear threshold
 predicate `θ ≤ A x + B y`,
@@ -216,9 +226,8 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
           (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y / 2 ^ l.val) % 2 = 0 ∧
               (rank x).val / 2 ^ (l.val + 1) = cut y / 2 ^ (l.val + 1) then (1 : ℝ) else 0) := by
       simp_rw [S_ind, hcut_iff, fun x y => indicator_le_decomp K (rank x).val (cut y) (rank x).isLt,
-        mul_add, sum_add_distrib, mul_sum, true_and]
-      congr 1
-      exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+        true_and]
+      sum_ring
     rw [hsplit]
     have h0 := abs_sum_mul_indicator_eq_le ν g (fun x => (rank x).val) cut
       (fun _ => True) (fun _ => True)
@@ -229,8 +238,7 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
           (abs_add_le _ _).trans (add_le_add le_rfl (abs_sum_le_sum_abs _ _))
       _ ≤ 4 * discrepancy ν g + ∑ _l : Fin K, (4 * discrepancy ν g) :=
           add_le_add h0 (sum_le_sum fun l _ => hl l)
-      _ = ((K : ℝ) + 1) * (4 * discrepancy ν g) := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+      _ = ((K : ℝ) + 1) * (4 * discrepancy ν g) := by sum_ring [Fintype.card_fin]
   have hsign_rew :
       ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) * signVal (decide (θ ≤ A x + B y)) =
       S_full - 2 * S_ind := by
@@ -284,14 +292,9 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
   have havg : (1 / 2 : ℝ) ≤
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
         (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) := by
-    calc (1 / 2 : ℝ) = (∑ p : BitString mA × BitString mB, (ν p).toReal) * (1 / 2) := by
-          rw [Cslib.Probability.PMF.sum_toReal ν, one_mul]
-      _ = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
-          rw [Fintype.sum_prod_type]; simp_rw [sum_mul]
-      _ ≤ _ := sum_le_sum fun x _ => sum_le_sum fun y _ =>
-          mul_le_mul_of_nonneg_left
-            (hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y))
-            ENNReal.toReal_nonneg
+    rw [← Fintype.sum_prod_type']
+    exact Cslib.Probability.PMF.le_sum_toReal_mul_of_support ν fun ⟨x, y⟩ _ =>
+      hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y)
   let T : ℝ := ∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
     (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)
   let U : ℝ := ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * signVal (g x y)
@@ -299,16 +302,7 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
         (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) =
       T - (1 / 2 : ℝ) * U := by
-    have hsplit (x : BitString mA) (y : BitString mB) :
-        (ν (x, y)).toReal * (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) =
-        (∑ k : Fin S, (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)) -
-        (1 / 2 : ℝ) * ((ν (x, y)).toReal * signVal (g x y)) := by
-      rw [← mul_assoc, mul_sub, mul_sum, mul_comm ((ν (x, y)).toReal * signVal (g x y)) (1 / 2)]
-    simp_rw [hsplit, sum_sub_distrib]
-    congr 1
-    · exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
-    · simp_rw [← mul_sum]
-      rfl
+    sum_ring [T, U]
   have hcardA : Fintype.card (BitString mA) = 2 ^ mA := by
     simp [Fintype.card_fin, Fintype.card_bool]
   have hk_bound (k : Fin S) :
@@ -331,7 +325,7 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
           add_le_add (sum_le_sum fun k _ => hk_bound k)
             (mul_le_mul_of_nonneg_left (abs_sum_le_discrepancy ν g univ univ) (by norm_num))
       _ = ((S : ℝ) * (8 * (mA : ℝ) + 9) + 1 / 2) * discrepancy ν g := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+          sum_ring [Fintype.card_fin]
   linarith
 
 end Cslib.Communication

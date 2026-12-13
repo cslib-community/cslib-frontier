@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.GameTheory.Bimatrix.Symmetric
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -251,13 +252,8 @@ theorem isVertex_of_symCompletelyLabeled {G : BimatrixGame M M}
     IsVertex G.matP (rhsP M M) z := by
   refine isVertex_of_card_tightRows hnd hrec hz ?_
   let T := tightRows G.matP (rhsP M M) z
-  have hsub : (univ : Finset M) ⊆ T.toLeft ∪ T.toRight := fun i _ => by
-    rw [mem_union, mem_toLeft, mem_toRight]
-    exact hcl i
-  calc Fintype.card M = #(univ : Finset M) := (card_univ).symm
-    _ ≤ #(T.toLeft ∪ T.toRight) := card_le_card hsub
-    _ ≤ #T.toLeft + #T.toRight := card_union_le _ _
-    _ = #T := card_toLeft_add_card_toRight
+  exact card_univ.symm.trans_le <| (card_le_card_add_card (t₁ := T.toLeft) (t₂ := T.toRight)
+    fun i _ => by rw [mem_toLeft, mem_toRight]; exact hcl i).trans_eq card_toLeft_add_card_toRight
 
 /-- **Exact set of completely represented vertices of `P`**: under nondegeneracy, nonnegativity,
 and no all-zero column, the completely represented vertices of `P` are precisely `{0}` together

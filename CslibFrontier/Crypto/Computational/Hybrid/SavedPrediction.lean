@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
 
@@ -149,17 +149,8 @@ theorem isPPTOn_save {Param : Type} {input : Param ↪ List Bool}
     (hwidth : ComputableInPolyTime width input encUnary)
     (htrial : ComputableInPolyTime trial input encBool) :
     IsPPTOn input encBits (fun a => save c d (width a) (trial a) (front a) (back a)) := by
-  have hbudget : ComputableInPolyTime
-      (fun a => coinBudget c d (width a) (front a) (back a)) input encUnary := by
-    unfold coinBudget
-    fun_prop
-  have hresult : ComputableInPolyTime
-      (fun p : Param × List Bool =>
-        Description.encoding ⟨true, trial p.1, front p.1, back p.1, p.2⟩)
-      (encProd input encBits) encBits :=
-    ComputableInPolyTime.encoding_comp (by fun_prop)
-  simpa only [save, bind_pure_comp] using
-    (ComputableInPolyTime.sampleList hbudget).map_with hresult
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [save, coinBudget]
 
 attribute [program_certificate] isPPTOn_save
 
@@ -283,8 +274,8 @@ theorem isPolyTime_codeBound {Param : Type} {input : Param ↪ List Bool}
     (hwidth : ComputableInPolyTime width input encUnary) :
     ComputableInPolyTime (fun a => codeBound (baseSize a) (count a) c d (width a))
       input encUnary := by
-  unfold codeBound contextBound
-  polytime
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [codeBound, contextBound]
 
 private theorem length_save {c d width : ℕ} {trial : Bool} {front back code : List Bool}
     (hcode : code ∈ (ProbComp.eval (save c d width trial front back)).support) :
@@ -396,13 +387,8 @@ theorem isPPTOn_splice {Param : Type} {input : Param ↪ List Bool} {output : α
     IsPPTOn input encBits (fun a =>
       splice output (base a) (replacement a) (original a) (before a) (after a) c d (width a)
         (trial a)) := by
-  unfold splice
-  apply (hreplacement.replicate (hbefore)).bind_with
-  apply ((horiginal.preprocess
-    (ComputableInPolyTime.fst input (encList (encProd output encBool)))).replicate
-      ((hafter.comp (ComputableInPolyTime.fst input
-        (encList (encProd output encBool)))))).bind_with
-  apply isPPTOn_save c d <;> exact (by fun_prop)
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [splice, save, coinBudget]
 
 attribute [program_certificate] isPPTOn_splice
 
@@ -417,8 +403,8 @@ theorem isPPTOn_sample {Param : Type} {input : Param ↪ List Bool} {output : α
     (hwidth : ComputableInPolyTime width input encUnary) :
     IsPPTOn input encBits (fun a =>
       sample output (base a) (replacement a) (original a) (count a) c d (width a)) := by
-  unfold sample Description.encoding
-  ppt
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [sample, Description.encoding, splice, save, coinBudget]
 
 attribute [program_certificate hreplacement] isPPTOn_sample
 

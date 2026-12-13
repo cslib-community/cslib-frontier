@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Se
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.SeparatorJoin
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Smaller polygonal drawings at a separating pair
@@ -34,6 +35,7 @@ public section
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
 open Cslib.Polygonal
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 /-- A regular drawing of one augmented side, with its rotation and its dart map into the source. -/
 structure SeparatorSideDrawing {G : Graph} (D : PolygonalDrawing G) (marked : ℕ → Prop)
@@ -153,15 +155,9 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
     · exact hT.2 (hb'.symm ▸ ha)
   have hca : a.1 ∉ keep := heOut a.reverse ha
   have hcb : b.1 ∉ keep := heOut b.reverse hb
-  have hcab : a.1 ∉ insert b.1 keep := fun h =>
-    (Finset.mem_insert.mp h).elim hne hca
-  have hcount := (insert a.1 (insert b.1 keep)).card_le_univ
-  rw [Finset.card_insert_of_notMem hcab, Finset.card_insert_of_notMem hcb,
-    Fintype.card_fin] at hcount
   have hsmall : J.edges.length < G.edges.length := by
     simp only [J, Graph.separatorSide, List.length_cons, List.length_ofFn]
-    change keep.card + 1 < G.edges.length
-    omega
+    finset_card
   obtain ⟨n, path, inner, hstart, hfinish, hfrom, hto, heInj, hiInj, hin⟩ :=
     Dart.exists_path_of_induced_reachable a b hT.1 hT.2
       (fun h => hab (congrArg Dart.vertex h)) ha hb hreach
@@ -302,7 +298,7 @@ theorem HasRegularContacts.exists_smaller_separatorComponent {G : Graph} {D : Po
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices)
     (hopposite : ∀ w, Function.Injective fun d : {d : Dart G // d.vertex = w} =>
       d.val.reverse.vertex)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u v : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) (huv : u ≠ v)
     (C E : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v}).ConnectedComponent)
     (hCE : C ≠ E) (hE : ∃ x ∈ E.supp, x.val ∈ G.vertices) :
@@ -343,7 +339,7 @@ private theorem HasRegularContacts.exists_separatorComponent_payload {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent)
     {a b : Dart G} (ha : a.vertex = u) (hb : b.vertex = v.val)
@@ -603,7 +599,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_separatingPair {G : Grap
     (hopposite : ∀ w, Function.Injective fun d : {d : Dart G // d.vertex = w} =>
       d.val.reverse.vertex)
     {marked : ℕ → Prop} (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (C E : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent)
     (hCE : C ≠ E) (hC : ∃ x ∈ C.supp, x.val ∈ G.vertices)

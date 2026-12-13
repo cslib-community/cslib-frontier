@@ -30,6 +30,11 @@ compression into a square grid `Fin m × Fin m`.
 * `Cslib.PermutationPattern.ContainsPermutation`: existence of strictly increasing row and column
   selections realizing a permutation `p : Equiv.Perm (Fin k)` in `S`.
 * `Cslib.PermutationPattern.AvoidsPermutation`: negation of `ContainsPermutation`.
+* `Cslib.PermutationPattern.ContainsListPattern`,
+  `Cslib.PermutationPattern.AvoidsListPattern`: list-indexed permutation pattern containment and
+  avoidance.
+* `Cslib.PermutationPattern.pattern231`: the permutation pattern `(2, 3, 1)` on `Fin 3`
+  (`0 ↦ 1`, `1 ↦ 2`, `2 ↦ 0`).
 
 ## Main results
 
@@ -240,5 +245,21 @@ theorem avoidsPermutation_rev_col_iff {n : ℕ} {β : Type*} [Preorder β] [Deci
     have himg : (S.image fun q => (q.1.rev, q.2)).image (fun q => (q.1.rev, q.2)) = S := by
       simp only [Finset.image_image, Function.comp_def, Fin.rev_rev, Prod.eta, Finset.image_id']
     exact h (by simpa only [hπ, himg] using containsPermutation_rev_col hp)
+
+/-- Pattern `π` occurs in list `X` at strictly increasing indices `time` whose entries form an
+order-isomorphic realization of `π`. -/
+@[expose] def ContainsListPattern {α : Type*} [Preorder α] {s : ℕ} (π : Equiv.Perm (Fin s))
+    (X : List α) : Prop :=
+  ∃ (time : Fin s → ℕ) (key : Fin s → α),
+    StrictMono time ∧ StrictMono key ∧ ∀ i, X[time i]? = some (key (π i))
+
+/-- List `X` avoids permutation pattern `π`. -/
+@[expose] def AvoidsListPattern {α : Type*} [Preorder α] {s : ℕ} (π : Equiv.Perm (Fin s))
+    (X : List α) : Prop :=
+  ¬ ContainsListPattern π X
+
+/-- The permutation pattern `231` on `Fin 3`, mapping `0 ↦ 1`, `1 ↦ 2`, and `2 ↦ 0`. -/
+@[expose] def pattern231 : Equiv.Perm (Fin 3) :=
+  (Equiv.swap (0 : Fin 3) 1).trans (Equiv.swap (0 : Fin 3) 2)
 
 end Cslib.PermutationPattern

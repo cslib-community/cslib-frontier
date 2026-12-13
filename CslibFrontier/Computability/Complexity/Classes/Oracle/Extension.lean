@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 
 /-!
 # Extension oracles
@@ -102,9 +103,7 @@ instance (c : FiniteFieldCode) : NeZero c.f.natDegree := ⟨c.irreducible.natDeg
 /-- The field named by a code has `p ^ deg f` elements. -/
 theorem FiniteFieldCode.natCard_adjoinRoot (c : FiniteFieldCode) :
     Nat.card (AdjoinRoot c.f) = c.p ^ c.f.natDegree := by
-  have := c.monic.finite_adjoinRoot
-  rw [Module.natCard_eq_pow_finrank (K := ZMod c.p), Nat.card_zmod,
-    (AdjoinRoot.powerBasis' c.monic).finrank, AdjoinRoot.powerBasis'_dim]
+  rw [AdjoinRoot.natCard_of_monic c.monic, Nat.card_zmod]
 
 /-- A **naming** of the finite fields: for every code, an isomorphism of the field it names with
 the field `GaloisField p (deg f)` of the same order. -/

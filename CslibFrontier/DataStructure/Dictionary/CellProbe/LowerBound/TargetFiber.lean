@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PoolSymmetry
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Probability.PMF.Symmetry
 import Mathlib.GroupTheory.Perm.Support.Finset.Basic
-import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Section 8.1 Observation/Target Fiber Bound
@@ -68,22 +68,13 @@ private theorem card_perm_map_eq_mul_choose_le {β : Type*} [Fintype β] [Decida
     (A B : Finset β) :
     (Finset.univ.filter fun π : Equiv.Perm β => A.map π.toEmbedding = B).card *
       (Fintype.card β).choose A.card ≤ Fintype.card (Equiv.Perm β) := by
-  by_cases hcard : B.card = A.card
-  · have hpart := PMF.card_mul_card_filter_eq_of_equiv Finset.univ
-      (fun π : Equiv.Perm β => A.map π.toEmbedding) (Finset.univ.powersetCard A.card)
-      (fun π _ => Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, Finset.card_map _⟩) B
-      fun C hC => by
-        obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_map_finset_eq C B
-          ((Finset.mem_powersetCard.mp hC).2.trans hcard.symm)
-        refine ⟨Equiv.mulLeft σ, fun _ => by simp only [Finset.mem_univ], fun π => ?_⟩
-        rw [Equiv.coe_mulLeft, show (σ * π).toEmbedding = π.toEmbedding.trans σ.toEmbedding
-          from rfl, ← Finset.map_map, ← hσ]
-        exact Finset.map_inj
-    rw [Finset.card_powersetCard, Finset.card_univ, Finset.card_univ, mul_comm] at hpart
-    exact hpart.le
-  · rw [Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun π _
-        (h : A.map π.toEmbedding = B) => hcard (h ▸ Finset.card_map _)), zero_mul]
-    exact Nat.zero_le _
+  have heq : (Finset.univ.filter fun π : Equiv.Perm β => A.map π.toEmbedding = B) =
+      Finset.univ.filter fun π : Equiv.Perm β => A.image π = B :=
+    Finset.filter_congr fun π _ => by simp only [Finset.map_eq_image, Equiv.coe_toEmbedding]
+  rw [heq, Equiv.Perm.card_filter_image_eq, Fintype.card_perm]
+  split_ifs
+  · rw [mul_comm, ← mul_assoc, Nat.choose_mul_factorial_mul_factorial (Finset.card_le_univ A)]
+  · simp
 
 /-- Fixing an additive shift `f + δ` on a subset `S` restricts `δ : α → β` to at most
 `|β|^(|α| - |S|)` choices. -/

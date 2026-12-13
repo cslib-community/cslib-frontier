@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native decoding of a raw packed register
@@ -136,56 +137,26 @@ private theorem count_le_encoding (q : Args) : count q ≤ (encList encNat q.ban
 
 private theorem valid_inSpace :
     ComputableInSpace valid encArgs encBool (fun q => (encArgs q).length) := by
-  have hid := budget_id (enc := encArgs) (.refl _)
-  have hpar := encArgs_params_budget hid
-  have hb := encParams_valueWidth_budget hpar
-  have hm := encParams_chunkWidth_budget hpar
-  have hp := encParams_modulus_budget hpar
-  have hr := encParams_chunkCount_budget hpar
-  have hbank := encArgs_bank_budget hid
-  have hnot := fun {f : Args → Bool} (h : ComputableInSpace f encArgs encBool
-    (fun q => (encArgs q).length)) => budget_finite (encC := encBool) Bool.not h
-  have hand := fun {f g : Args → Bool} (hf : ComputableInSpace f encArgs encBool
-    (fun q => (encArgs q).length)) (hg : ComputableInSpace g encArgs encBool
-    (fun q => (encArgs q).length)) => budget_finite (encC := encBool)
-      (fun a : Bool × Bool => a.1 && a.2) (budget_prod hf hg)
-  have hpos := hnot (budget_natIsZero hm)
-  have hwidth := hnot (budget_natLt (budget_comp_linear natSize hp) hm)
-  have hcapacity := hnot (budget_natLt (budget_natMul hr hm) hb)
-  have hrows := hnot (budget_natLt (budget_length hbank) hr)
-  have hpad := budget_comp_linear bankPadding_inSpace (budget_prod hp hbank)
-  refine (hand (hand (hand (hand hpos hwidth) hcapacity) hrows) hpad).of_enc_eq fun q => ?_
-  simp only [valid, ← decide_not, not_lt, ← ne_eq, ← Nat.pos_iff_ne_zero]
+  have : ComputableInSpace (fun q : Args => q.bank.all fun v => decide (q.params.modulus ≤ v))
+      encArgs encBool (fun q => (encArgs q).length) :=
+    budget_comp_linear bankPadding_inSpace
+      (by space : ComputableInSpace (fun q : Args => (q.params.modulus, q.bank))
+        encArgs (encProd encNat (encList encNat)) fun q => (encArgs q).length)
+  space [valid]
 
 private theorem step_inSpace :
     ComputableInSpace step encWork encWork (fun s => (encWork s).length) := by
-  have hid := budget_id (enc := encWork) (.refl _)
-  have hq := encWork_args_budget hid
-  have hj := encWork_index_budget hid
-  have hout := encWork_out_budget hid
-  have hpar := encArgs_params_budget hq
-  have hm := encParams_chunkWidth_budget hpar
-  have hp := encParams_modulus_budget hpar
-  have hr := encParams_chunkCount_budget hpar
-  have ht := encParams_target_budget hpar
-  have hbank := encArgs_bank_budget hq
-  have hindex := budget_natAdd (budget_natMul ht hr) (budget_natDiv hj hm)
-  have hcell := budget_getD hbank hindex
-  have hbit := budget_natTestBit (budget_natMod hcell hp) (budget_natMod hj hm)
-  exact (encWork_mk_budget hq (budget_natSucc hj) (budget_snoc hout hbit)).of_enc_eq
-    fun _ => rfl
+  space [step, bit]
 
 /-- Uniform native work space is linear in the actual binary arguments, including the output
 word. No finite lookup on banks and no list of bit indices is used by the certificate. -/
 theorem decode_inSpace :
     ComputableInSpace decode encArgs (encList encBool) (fun q => (encArgs q).length) := by
-  have hid := budget_id (enc := encArgs) (.refl _)
-  have hb := encParams_valueWidth_budget (encArgs_params_budget hid)
-  have hn := budget_ite valid_inSpace hb
-    (budget_const (encB := encNat) 0)
-  have hinit := encWork_mk_budget hid
-    (budget_const (encB := encNat) 0)
-    (budget_const (encB := encList encBool) [])
+  have hn : ComputableInSpace count encArgs encNat (fun q => (encArgs q).length) := by
+    have := valid_inSpace
+    space [count]
+  have hinit : ComputableInSpace (fun q : Args => (⟨q, 0, []⟩ : Work)) encArgs encWork
+      (fun q => (encArgs q).length) := by space
   have hstate (q : Args) (i : ℕ) (hi : i ≤ count q) :
       (encWork (step^[i] ⟨q, 0, []⟩)).length ≤ 16 * ((encArgs q).length + 1) := by
     rw [iterate_step]
@@ -198,7 +169,7 @@ theorem decode_inSpace :
     simp only [encWork_apply, encWorkFields, length_encProd, Nat.zero_add, List.nil_append] at ⊢
     rw [hout]
     omega
-  have hloop := ComputableInSpace.iterate (hn.of_enc_eq fun _ => rfl) hinit step_inSpace
+  have hloop := ComputableInSpace.iterate hn hinit step_inSpace
     (Q := fun q => 16 * ((encArgs q).length + 1))
     (B := fun q => 16 * ((encArgs q).length + 1)) hstate hstate
   refine (encWork_out_budget hloop).weaken ?_ |>.of_enc_eq ?_

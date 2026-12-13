@@ -205,7 +205,6 @@ theorem findBest_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n →
             redCost (fun e => (C e : ℤ)) st.price i₀ k) ∧
         res.bestJ = j₀.val ∧
         (res.bestVal : ℤ) = redCost (fun e => (C e : ℤ)) st.price i₀ j₀ := by
-  have outputFits : Fits w ws.outBase := hfit_ws.of_le (by omega)
   have outputAllocated : ws.outBase ≤ s₀.frontier := Nat.le_trans (by omega) hws.hfrontier
   let rowBase := ws.bC + i₀.val * ws.n
   let d : ScanRowArgs := ⟨ws.n, rowBase, ws.bPrice⟩
@@ -223,7 +222,7 @@ theorem findBest_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n →
       let jk : Fin ws.n := ⟨b.idx, hk⟩
       obtain ⟨hrow, hprice⟩ := rowReads_before_output hws i₀ jk
       obtain ⟨hrc_le, hrc_z⟩ := ham.redCost_read hC_le hp_nn hp_le i₀ jk
-      refine ⟨⟨hfit1, outputFits.of_le hrow.le, outputFits.of_le hprice.le,
+      refine ⟨⟨hfit1, by fits [hrow.le], by fits [hprice.le],
         hfit_rc.of_le hrc_le, hfit_ws.of_le (by have := jk.isLt; lia)⟩, ?_⟩
       unfold findBestStep scanCell
       framed_walk
@@ -325,7 +324,6 @@ theorem findSecond_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n �
       | none => res.hasSecond = 0
       | some wVal =>
         res.hasSecond = 1 ∧ (res.secondVal : ℤ) = wVal ∧ res.secondVal ≤ 2 * W + ws.eps := by
-  have outputFits : Fits w ws.outBase := hfit_ws.of_le (by omega)
   have outputAllocated : ws.outBase ≤ s₀.frontier := Nat.le_trans (by omega) hws.hfrontier
   let cZ : Fin ws.n × Fin ws.n → ℤ := fun e => (C e : ℤ)
   let rowBase := ws.bC + i₀.val * ws.n
@@ -345,7 +343,7 @@ theorem findSecond_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n �
       let jk : Fin ws.n := ⟨b.idx, hk⟩
       obtain ⟨hrow, hprice⟩ := rowReads_before_output hws i₀ jk
       obtain ⟨hrc_le, hrc_z⟩ := ham.redCost_read hC_le hp_nn hp_le i₀ jk
-      refine ⟨⟨hfit1, outputFits.of_le hrow.le, outputFits.of_le hprice.le,
+      refine ⟨⟨hfit1, by fits [hrow.le], by fits [hprice.le],
         hfit_rc.of_le hrc_le, hfit_ws.of_le (by have := jk.isLt; lia)⟩, ?_⟩
       unfold findSecondStep scanCell
       framed_walk

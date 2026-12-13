@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificate
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Analysis.Polynomial.Basic
 import Mathlib.Analysis.RCLike.Lemmas
@@ -218,17 +219,19 @@ private theorem exists_reduced {N D : ℝ[X]} (hD : D ≠ 0) :
     · rw [← ofReal_eq_zero, hDx, mul_eq_zero, or_iff_right hgx]
     · rw [ofReal_div, hNx, hDx, mul_div_mul_left _ _ hgx]
 
-/-- **A real-rational map of two-slit rings.** Let `N` and `D ≠ 0` be real polynomials of degree at
-most `d`. If `N / D` maps `[0, s]` into `[0, s']` (with no zero of `D` there), maps `[1, ∞)` into
-`[1, ∞]` (`D x = 0` being allowed only where `N x ≠ 0`), and `s' < 1`, then
-`twoSlitCap s ≤ d * twoSlitCap s'`. The common zeros of `N` and `D` are cancelled over `ℂ`; the
-behaviour at `∞` follows from that on `[1, ∞)` (`Polynomial.tendsto_eval_div_cocompact`). -/
-theorem twoSlitCap_le_mul_of_eval_div {N D : ℝ[X]} {d : ℕ} {s s' : ℝ} (hD : D ≠ 0)
+/-- **A real-rational map of two-slit rings.** Let `N` and `D` be real polynomials of degree at
+most `d`. If `N / D` maps `[0, s]` into `[0, s']` (with no zero of `D` there, which entails
+`D ≠ 0` since `0 ≤ s`), maps `[1, ∞)` into `[1, ∞]` (`D x = 0` being allowed only where
+`N x ≠ 0`), and `s' < 1`, then `twoSlitCap s ≤ d * twoSlitCap s'`. The common zeros of `N` and
+`D` are cancelled over `ℂ`; the behaviour at `∞` follows from that on `[1, ∞)`
+(`Polynomial.tendsto_eval_div_cocompact`). -/
+theorem twoSlitCap_le_mul_of_eval_div {N D : ℝ[X]} {d : ℕ} {s s' : ℝ}
     (hN : N.natDegree ≤ d) (hDd : D.natDegree ≤ d) (hs : 0 ≤ s) (hs' : s' < 1)
     (hE : ∀ x ∈ Icc 0 s, D.eval x ≠ 0 ∧ N.eval x / D.eval x ∈ Icc 0 s')
     (hF : ∀ x, 1 ≤ x → D.eval x ≠ 0 → 1 ≤ N.eval x / D.eval x)
     (hpole : ∀ x, 1 ≤ x → D.eval x = 0 → N.eval x ≠ 0) :
     twoSlitCap s ≤ d * twoSlitCap s' := by
+  have hD : D ≠ 0 := fun h0 => (hE 0 ⟨le_rfl, hs⟩).1 (by simp [h0])
   obtain ⟨p, q, hq0, hpN, hqD, hpq, hval⟩ := exists_reduced (N := N) hD
   have hval' : ∀ x : ℝ, 1 ≤ x → (q.eval (x : ℂ) = 0 ↔ D.eval x = 0) ∧
       (D.eval x ≠ 0 → p.eval (x : ℂ) / q.eval (x : ℂ) = ((N.eval x / D.eval x : ℝ) : ℂ)) :=
@@ -281,6 +284,21 @@ theorem MeetsGainSpec.one_le {P Q : ℝ[X]} {wp ws L M c : ℝ} (h : MeetsGainSp
   have := h1.trans h2
   rwa [div_le_iff₀ hL, le_mul_iff_one_le_right hc] at this
 
+/-- A gain specification implies every weaker one: with a passband `[0, wp'] ⊆ [0, wp]`, a stopband
+`[ws', ∞) ⊆ [ws, ∞)`, a passband ratio `L' ≥ L` and a stopband ratio `0 < M' ≤ M`. -/
+theorem MeetsGainSpec.mono {P Q : ℝ[X]} {wp ws L M c wp' ws' L' M' : ℝ}
+    (h : MeetsGainSpec P Q wp ws L M c) (hwp : wp' ≤ wp) (hws : ws ≤ ws') (hL : 0 < L)
+    (hLL : L ≤ L') (hM : 0 < M') (hMM : M' ≤ M) : MeetsGainSpec P Q wp' ws' L' M' c := by
+  have hc : 0 ≤ c := by
+    have h0 : 0 ≤ gainSq P Q ws := by rw [gainSq]; positivity
+    have := h0.trans (h.stop ws (mem_Ici.mpr le_rfl)).2
+    rwa [le_div_iff₀ (hM.trans_le hMM), zero_mul] at this
+  refine ⟨fun ω hω => ?_, fun ω hω => ?_⟩
+  · obtain ⟨h0, h1, h2⟩ := h.pass ω ⟨hω.1, hω.2.trans hwp⟩
+    exact ⟨h0, (div_le_div_of_nonneg_left hc hL hLL).trans h1, h2⟩
+  · obtain ⟨h0, h1⟩ := h.stop ω (mem_Ici.mpr (hws.trans hω))
+    exact ⟨h0, h1.trans (div_le_div_of_nonneg_left hc hM hMM)⟩
+
 /-- The gain specification in the variable `y = (ω / ws) ^ 2`, for `A` and `B` the squared
 magnitudes of `P` and `Q` at `ω = ws √y`. -/
 private theorem MeetsGainSpec.bands {P Q : ℝ[X]} {wp ws L M c : ℝ}
@@ -319,61 +337,6 @@ private theorem MeetsGainSpec.bands {P Q : ℝ[X]} {wp ws L M c : ℝ}
     exact ⟨hB y (by linarith) hQy, h1⟩
   exact ⟨hpass, hstop, hA⟩
 
-/-- **The reduction of a filter to two-slit rings** (Lemma 1 of the proof for #10482,
-milestone 6). If `P / Q` meets the gain specification with reference level `c > 0`, band edges
-`0 ≤ wp` and `0 < ws`, and ratios `0 < L < M`, and `P` and `Q` have degree at most `d`, then
-`twoSlitCap ((wp / ws) ^ 2) ≤ d * twoSlitCap ((L - 1) / (M - 1))`. The map is
-`u = (c / G - 1) / (M - 1)` in the variable `x = (ω / ws) ^ 2`. -/
-theorem twoSlitCap_le_mul_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d : ℕ}
-    (h : MeetsGainSpec P Q wp ws L M c) (hc : 0 < c) (hwp : 0 ≤ wp) (hws : 0 < ws) (hL : 0 < L)
-    (hLM : L < M) (hP : P.natDegree ≤ d) (hQ : Q.natDegree ≤ d) :
-    twoSlitCap ((wp / ws) ^ 2) ≤ d * twoSlitCap ((L - 1) / (M - 1)) := by
-  have hL1 := h.one_le hc hwp hL
-  have hM1 : 0 < M - 1 := by linarith
-  obtain ⟨hpass, hstop, hA⟩ := h.bands hwp hws
-  set S : ℝ[X] := C (ws ^ 2) * X
-  set A := P.magSq.comp S
-  set B := Q.magSq.comp S
-  have hdeg : ∀ R : ℝ[X], (R.magSq.comp S).natDegree ≤ R.natDegree := fun R =>
-    natDegree_comp_le.trans (by
-      have := natDegree_magSq_le R
-      have : S.natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le
-      nlinarith)
-  refine twoSlitCap_le_mul_of_eval_div (N := C c * B - A) (D := C (M - 1) * A) ?_
-    ((natDegree_sub_le _ _).trans (max_le ((natDegree_C_mul_le _ _).trans
-      ((hdeg Q).trans hQ)) ((hdeg P).trans hP)))
-    ((natDegree_C_mul_le _ _).trans ((hdeg P).trans hP)) (by positivity)
-    ((div_lt_one hM1).mpr (by linarith)) ?_ ?_ ?_
-  · obtain ⟨hB0, h1, -⟩ := hpass 0 ⟨le_rfl, by positivity⟩
-    intro h0
-    have := congrArg (eval 0) h0
-    rw [eval_mul, eval_C, eval_zero, mul_eq_zero, or_iff_right hM1.ne'] at this
-    rw [this, zero_div] at h1
-    exact absurd h1 (not_le.mpr (div_pos hc hL))
-  · intro y hy
-    obtain ⟨hB0, h1, h2⟩ := hpass y hy
-    have hA0 : 0 < A.eval y := by
-      have := (div_pos hc hL).trans_le h1
-      exact (div_pos_iff_of_pos_right hB0).mp this
-    rw [div_le_div_iff₀ hL hB0] at h1
-    rw [div_le_iff₀ hB0] at h2
-    simp only [eval_sub, eval_mul, eval_C]
-    refine ⟨by positivity, div_nonneg (by linarith) (by positivity), ?_⟩
-    rw [div_le_div_iff₀ (by positivity) hM1]
-    nlinarith
-  · intro y hy hD
-    obtain ⟨hB0, h1⟩ := hstop y hy
-    simp only [eval_sub, eval_mul, eval_C] at hD ⊢
-    have hA0 : 0 < A.eval y :=
-      lt_of_le_of_ne (hA y (by linarith)) (fun h => hD (by rw [← h, mul_zero]))
-    rw [div_le_div_iff₀ hB0 (by linarith)] at h1
-    rw [le_div_iff₀ (by positivity)]
-    nlinarith
-  · intro y hy hD h0
-    simp only [eval_sub, eval_mul, eval_C, mul_eq_zero, hM1.ne', false_or] at hD h0
-    rw [hD, sub_zero] at h0
-    exact (mul_pos hc (hstop y hy).1).ne' h0
-
 open Bornology in
 /-- **A filter meeting the gain specification is proper**: `deg P ≤ deg Q`. The stopband bound
 `G ω ≤ c / M` holds for all large `ω`, while `G ω → ∞` if `deg P > deg Q`. -/
@@ -408,6 +371,58 @@ theorem MeetsGainSpec.natDegree_le {P Q : ℝ[X]} {wp ws L M c : ℝ}
   rw [← mul_div_assoc, div_lt_one (pow_pos (norm_pos_iff.mpr hx3) 2)] at hx1
   linarith
 
+/-- **The reduction of a filter to two-slit rings** (Lemma 1 of the proof for #10482,
+milestone 6). If `P / Q` meets the gain specification with reference level `c > 0`, passband edge
+`0 ≤ wp`, and ratios `0 < L < M` (which entail `0 < ws` and `deg P ≤ deg Q`), and `Q` has degree
+at most `d`, then `twoSlitCap ((wp / ws) ^ 2) ≤ d * twoSlitCap ((L - 1) / (M - 1))`. The map is
+`u = (c / G - 1) / (M - 1)` in the variable `x = (ω / ws) ^ 2`. -/
+theorem twoSlitCap_le_mul_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d : ℕ}
+    (h : MeetsGainSpec P Q wp ws L M c) (hc : 0 < c) (hwp : 0 ≤ wp) (hL : 0 < L)
+    (hLM : L < M) (hQ : Q.natDegree ≤ d) :
+    twoSlitCap ((wp / ws) ^ 2) ≤ d * twoSlitCap ((L - 1) / (M - 1)) := by
+  have hws : 0 < ws := by
+    by_contra hle
+    rw [not_lt] at hle
+    have hp0 := (h.pass 0 ⟨le_rfl, hwp⟩).2.1
+    have hs0 := (h.stop 0 (mem_Ici.mpr hle)).2
+    have hdiv : c / M < c / L := div_lt_div_of_pos_left hc hL hLM
+    linarith
+  have hP : P.natDegree ≤ d := h.natDegree_le.trans hQ
+  have hL1 := h.one_le hc hwp hL
+  have hM1 : 0 < M - 1 := by linarith
+  obtain ⟨hpass, hstop, hA⟩ := h.bands hwp hws
+  set S : ℝ[X] := C (ws ^ 2) * X
+  set A := P.magSq.comp S
+  set B := Q.magSq.comp S
+  have : P.magSq.natDegree ≤ d := (natDegree_magSq_le P).trans hP
+  have : Q.magSq.natDegree ≤ d := (natDegree_magSq_le Q).trans hQ
+  refine twoSlitCap_le_mul_of_eval_div (N := C c * B - A) (D := C (M - 1) * A)
+    (by nat_degree) (by nat_degree) (by positivity)
+    ((div_lt_one hM1).mpr (by linarith)) ?_ ?_ ?_
+  · intro y hy
+    obtain ⟨hB0, h1, h2⟩ := hpass y hy
+    have hA0 : 0 < A.eval y := by
+      have := (div_pos hc hL).trans_le h1
+      exact (div_pos_iff_of_pos_right hB0).mp this
+    rw [div_le_div_iff₀ hL hB0] at h1
+    rw [div_le_iff₀ hB0] at h2
+    simp only [eval_sub, eval_mul, eval_C]
+    refine ⟨by positivity, div_nonneg (by linarith) (by positivity), ?_⟩
+    rw [div_le_div_iff₀ (by positivity) hM1]
+    nlinarith
+  · intro y hy hD
+    obtain ⟨hB0, h1⟩ := hstop y hy
+    simp only [eval_sub, eval_mul, eval_C] at hD ⊢
+    have hA0 : 0 < A.eval y :=
+      lt_of_le_of_ne (hA y (by linarith)) (fun h => hD (by rw [← h, mul_zero]))
+    rw [div_le_div_iff₀ hB0 (by linarith)] at h1
+    rw [le_div_iff₀ (by positivity)]
+    nlinarith
+  · intro y hy hD h0
+    simp only [eval_sub, eval_mul, eval_C, mul_eq_zero, hM1.ne', false_or] at hD h0
+    rw [hD, sub_zero] at h0
+    exact (mul_pos hc (hstop y hy).1).ne' h0
+
 /-- **The filter certificate check.** For rational band edges `wp`, `ws`, a rational upper bound
 `e2` on the passband ratio minus one and a rational lower bound `a2` on the stopband ratio, it
 checks `0 ≤ wp`, `0 < ws`, `0 ≤ e2 < a2 - 1`, and the Landen certificate refuting
@@ -425,15 +440,14 @@ theorem lt_max_natDegree_of_filterCertOk {P Q : ℝ[X]} {wp ws e2 a2 : ℚ} {L M
     (h : MeetsGainSpec P Q wp ws L M c) (hc : 0 < c) (hL : 0 < L) (hLe : L ≤ 1 + e2)
     (hM : a2 ≤ M) : d < max P.natDegree Q.natDegree := by
   simp only [filterCertOk, Bool.and_eq_true, decide_eq_true_eq] at hcert
-  obtain ⟨⟨⟨⟨hwp, hws⟩, he0⟩, hea⟩, hok⟩ := hcert
+  obtain ⟨⟨⟨⟨hwp, _⟩, he0⟩, hea⟩, hok⟩ := hcert
   have hwp' : (0 : ℝ) ≤ wp := by exact_mod_cast hwp
-  have hws' : (0 : ℝ) < ws := by exact_mod_cast hws
   have hea' : (e2 : ℝ) < a2 - 1 := by exact_mod_cast hea
   have hL1 := h.one_le hc hwp' hL
   by_contra hle
   rw [not_lt] at hle
-  have hcap := twoSlitCap_le_mul_of_meetsGainSpec h hc hwp' hws' hL (by linarith)
-    (le_of_max_le_left hle) (le_of_max_le_right hle)
+  have hcap := twoSlitCap_le_mul_of_meetsGainSpec h hc hwp' hL (by linarith)
+    (le_of_max_le_right hle)
   refine not_twoSlitCap_le_mul hok ?_
   have hmono : (L - 1) / (M - 1) ≤ (e2 : ℝ) / (a2 - 1) := by
     calc (L - 1) / (M - 1) ≤ (L - 1) / (a2 - 1) :=

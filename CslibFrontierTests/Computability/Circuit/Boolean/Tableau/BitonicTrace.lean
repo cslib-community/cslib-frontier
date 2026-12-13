@@ -12,15 +12,16 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.BitonicTrace
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.Tableau.BitonicTrace`
 
-Concrete boundary and functional witnesses for `bitonicLayers`, `bitonicPartner`,
-`flatBitonicSort`, `outView`, `inputSymAt`, and `acceptsAtTime_iff_exists_bitonicTraceWitness`.
+Concrete boundary and functional witnesses for the reused `bitonicLayerParams` and
+`xorBitonicSort` interface, `outView`, `inputSymAt`, and
+`acceptsAtTime_iff_exists_bitonicTraceWitness`.
 -/
 
 public section
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Tableau.BitonicTrace
 
-open Cslib Cslib.Circuits.Boolean.Tableau Turing MultiTapeNTM
+open Cslib Cslib.BitonicSort Cslib.Circuits.Boolean.Tableau Turing MultiTapeNTM
 
 /-- A 1-work-tape NTM that writes `true` at cell `0`, moves right then left, and outputs the
 read symbol before halting in `3 = 2 ^ 2 - 1` steps. -/
@@ -37,16 +38,13 @@ def stuckNTM : MultiTapeNTM 1 Bool Unit where
   q₀ := ()
   Tr _ _ _ _ := False
 
--- Concrete `bitonicLayers` schedule and triangular length for `m = 3`.
-example : bitonicLayers 3 = [(0, 0), (1, 1), (1, 0), (2, 2), (2, 1), (2, 0)] := rfl
-example : (bitonicLayers 4).length = 10 := rfl
+-- Concrete `bitonicLayerParams` schedule and triangular length for `m = 3, 4`.
+example : bitonicLayerParams 3 = [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2)] := rfl
+example : (bitonicLayerParams 4).length = 10 ∧ numBitonicLayers 4 = 10 := ⟨rfl, rfl⟩
 
--- Concrete `bitonicPartner` values matching XOR with `2 ^ h`.
-example : bitonicPartner 1 5 = 7 ∧ bitonicPartner 1 7 = 5 := by decide
-
--- `flatBitonicSort` sorts an unsorted `8`-element array in ascending order.
+-- `xorBitonicSort` sorts an unsorted `8`-element array in ascending order.
 example :
-    flatBitonicSort (m := 3) (fun n : ℕ => n) ![5, 1, 7, 3, 6, 2, 8, 0] =
+    xorBitonicSort (fun n : ℕ => n) 3 true ![5, 1, 7, 3, 6, 2, 8, 0] =
       ![0, 1, 2, 3, 5, 6, 7, 8] := by
   funext i
   fin_cases i <;> decide

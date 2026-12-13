@@ -78,6 +78,7 @@ private noncomputable def idealShortPair {s : Level} (matrix : Option (PublicMat
 
 /-- Run the given game when Algorithm 33 succeeds on fresh 481-byte rows for both short
 vectors. This reproduces secret expansion's finite rejection cap in the pair test. -/
+@[expose]
 noncomputable def withSecretExpansionSuccess (s : Level) (g : Game) : Game :=
   (PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)).bind fun x =>
     (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).bind fun y =>
@@ -137,12 +138,11 @@ private theorem source_eq_matrixGame (C : QuantumSigningForger) {s : Level} (bas
       ((base.uniformPrefixes a b).bind fun H =>
         (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed => matrixGame H seed run) := by
   intro run
-  unfold QuantumSigningForger.independentExpandSGame
-  rw [← bind_secretSuccess]
+  rw [QuantumSigningForger.independentExpandSGame, ← bind_secretSuccess]
   congr 1 with H : 1
   simp_rw [Xofs.fullPairExperiment_eq_expand, Xofs.expandKeySeed_withExpandSStream]
-  rw [PMF.bind_comm, ← bind_secretSuccess]
-  congr 1 with seed : 1
+  rw [← bind_secretSuccess]
+  pmf_swap with seed
   have hr : (((H.expandKeySeed s seed).drop 32).take 64).length = 64 := by
     simp [show (H.expandKeySeed s seed).length = 128 from H.h256.length_read ..]
   have he : ∀ G, (H.withExpandSStream G).expandA s ((H.expandKeySeed s seed).take 32) =

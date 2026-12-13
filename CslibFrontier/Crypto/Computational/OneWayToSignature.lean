@@ -17,16 +17,17 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Equivalence between one-way functions and one-time digital signatures, and necessity for EUF-CMA
@@ -151,8 +152,6 @@ private theorem isPPTOn_sigToOwfForgerBody (S : SignatureScheme)
     {adversary : Inverter} (hadversary : IsPPT encBits adversary) :
     IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => sigToOwfForgerBody S evaluate schedule adversary p.1 p.2) := by
-  have := isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
-    (bound := fun p : ℕ × List Bool => schedule (p.1 + 1)) (by realize_ppt)
   realize_ppt [sigToOwfForgerBody]
 
 /-- Any digital signature scheme that is existentially unforgeable under one-time chosen-message
@@ -287,7 +286,7 @@ attribute [local fun_prop] computableInPolyTime_frames IsPPTOn.replicate
 theorem isPPTOn_lamportKeyGen {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
     IsPPTOn encUnary (encProd encBits encBits) (lamportKeyGen f) := by
-  ppt [lamportKeyGen]
+  realize_ppt [lamportKeyGen]
 
 @[program_certificate]
 theorem isPPTOn_lamportSign :
@@ -313,13 +312,9 @@ theorem lamportVerify_lamportSign (f : List Bool → List Bool) (n : ℕ)
     (msg : List Bool) (hmsg : msg.length = n)
     (sig : List Bool) (hsig : sig ∈ (ProbComp.eval (lamportSign keys.2 msg)).support) :
     lamportVerify f keys.1 msg sig = true := by
-  simp only [lamportKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨skWords, hskWords, rfl⟩ := hkeys
+  supp_cases hkeys [lamportKeyGen] with ⟨skWords, hskWords, rfl⟩
   obtain ⟨hskLen, hskElem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hskWords
-  simp only [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
-  subst hsig
+  supp_cases hsig [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte]
   simp only [lamportVerify, frames_encList_bits, List.length_map, List.length_range, hskLen, hmsg,
     beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true,
     beq_iff_eq]
@@ -461,13 +456,7 @@ theorem isPPT_lamportInverter {f : List Bool → List Bool}
     IsPPT encBits (lamportInverter f hf adversary) := by
   have := (lamportScheme f hf).isPPTOn_run_oneTimeSigningOracle hadversary
   have := isPPTOn_lamportSimKeys hf
-  have hj := isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
-    (bound := fun p : ℕ × List Bool => 2 * p.1) (by realize_ppt)
-  have := ComputableInPolyTime.unary_div_const 2
-  unfold lamportInverter
-  exact (hj.bind_with
-    (IsPPTOn.ite (ComputableInPolyTime.unary_lt' (by realize_ppt) (by realize_ppt))
-      (by realize_ppt) (by realize_ppt))).isPPT
+  realize_ppt [lamportInverter]
 
 private theorem map_true_le_sum_of_pointwise {β : Type*} {m : ℕ}
     (p : PMF β) (win : β → Bool) (q : ℕ → PMF β) (invWin : ℕ → β → Bool)
@@ -678,10 +667,7 @@ theorem succProbability_eufOneTimeGame_lamport_le {f : List Bool → List Bool}
         htrial_eq
     have hpos : (0 : ℝ≥0) < dyadicSize (2 * n) := by exact_mod_cast dyadicSize_pos (2 * n)
     rw [hinv_eq, Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos.ne']
-    have hsum_ne_top : (∑ j : Fin (dyadicSize (2 * n)), (trial j.val) true) ≠ ⊤ :=
-      ne_of_lt (ENNReal.sum_lt_top.mpr fun j _ => (PMF.apply_ne_top _ _).lt_top)
-    have hmono := ENNReal.toNNReal_mono hsum_ne_top htotal_ennreal
-    rwa [ENNReal.toNNReal_sum fun j _ => PMF.apply_ne_top _ _] at hmono
+    ennreal_to_nnreal [Game.succProbability] using htotal_ennreal
   · obtain rfl : n = 0 := by omega
     have hinv0 :
         ProbComp.eval (inversionGameOn f valid (lamportInverter f hf adversary) 0) =

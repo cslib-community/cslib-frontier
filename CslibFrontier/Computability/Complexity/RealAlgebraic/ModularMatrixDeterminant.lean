@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.UnaryModularList
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Small modular determinants at the entry evaluator's level
@@ -54,22 +54,8 @@ private theorem modularMatrixRows_polyTime {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (he : ComputableInPolyTime entries enc (encList encNat)) :
     ComputableInPolyTime (fun w => modularMatrixRows (n w) (entries w)) enc encIntTable := by
-  have hctx : ComputableInPolyTime (fun q : TableIndex α => q.1.1)
-      (encProd (encProd enc encUnary) encUnary) enc := by fun_prop
-  have hr : ComputableInPolyTime (fun q : TableIndex α => q.1.2)
-      (encProd (encProd enc encUnary) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun q : TableIndex α => q.2)
-      (encProd (encProd enc encUnary) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hnb := (ComputableInPolyTime.unary_to_binary.comp hn).comp hctx
-  have hindex := ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' hr hnb) hc
-  have hlookup : ComputableInPolyTime
-      (fun q : TableIndex α => ((entries q.1.1)[q.1.2 * n q.1.1 + q.2]?.getD 0))
-      (encProd (encProd enc encUnary) encUnary) encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      ComputableInPolyTime.listGetD_binary 0 (he.comp hctx) hindex
-  exact computableInPolyTime_tabulateTable hn hn (ComputableInPolyTime.intBin_natCast.comp hlookup)
+  exact computableInPolyTime_tabulateTable hn hn
+    (ComputableInPolyTime.intBin_natCast.comp (by polytime))
 
 /-- Each entry is reduced before collection. The resulting short integer
 table is passed to Frontier's certified polynomial-time determinant program. -/
@@ -80,11 +66,10 @@ theorem modularMatrixDeterminant_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (he : entry ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => modularMatrixDeterminant (p w) (n w) (fun i => entry (w, i))) ∈
       CountingFunction a enc encNat := by
-  have hlist := unaryModularList_mem (ComputableInPolyTime.unary_mul' hn hn)
+  have hlist := unaryModularList_mem (count := fun w => n w * n w) (by polytime)
     (ComputableInPolyTime.binary_max' (.const 1) hp) (fun _ => by positivity) he
   have hrows := CountingFunction.map (CountingFunction.prod (CountingFunction.of_polyTime hn) hlist)
-    (modularMatrixRows_polyTime (ComputableInPolyTime.fst encUnary (encList encNat))
-      (ComputableInPolyTime.snd encUnary (encList encNat)))
+    (modularMatrixRows_polyTime (.fst _ _) (.snd _ _))
   simpa only [modularMatrixDeterminant] using CountingFunction.map
     (CountingFunction.prod (CountingFunction.map hrows Rational.detRows_polytime)
       (CountingFunction.of_polyTime hp))

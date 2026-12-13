@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Copy
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Input
 
 /-!
 # Composing the actual copied spans with the original product input

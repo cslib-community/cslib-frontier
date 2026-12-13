@@ -31,7 +31,8 @@ parameter-free `Memory.Prog` subroutines across focused parallel submodules unde
 * `SuccinctWhpBTreeProg.Lookup`, `Delete`, `Update`: read-only lookup, lazy leaf deletion, and
   in-place value update (`btreeLookupLayoutProg`, `btreeDeleteLayoutProg`, `btreeUpdateLayoutProg`,
   `btreeLookupGenProg`, `btreeDeleteGenProg`, `btreeUpdateGenProg`).
-* `SuccinctWhpBTreeProg.Insert`: top-down proactive-split insertion (`btreeInsertGenProg`).
+* `SuccinctWhpBTreeProg.Insert`: top-down proactive-split insertion (`btreeInsertLayoutProg`,
+  `btreeInsertGenProg`).
 
 ## Main definitions
 
@@ -39,8 +40,8 @@ parameter-free `Memory.Prog` subroutines across focused parallel submodules unde
   `BTreeLayoutUpdatePre`, `BTreeLayoutInsertPre`, `BTreeQueryGenPre`, `BTreeModGenPre`:
   layout and static preconditions for B+-tree operations.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupLayoutProg`,
-  `btreeDeleteLayoutProg`, `btreeUpdateLayoutProg`:
-  layout-parameterized `Memory.Prog` implementations of lookup, lazy leaf deletion, and update.
+  `btreeDeleteLayoutProg`, `btreeUpdateLayoutProg`, `btreeInsertLayoutProg`:
+  layout-parameterized `Memory.Prog` implementations of all four SWAR B+-tree operations.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg`,
   `btreeDeleteGenProg`, `btreeUpdateGenProg`, `btreeInsertGenProg`:
   parameter-free `Memory.Prog` implementations of all four SWAR B+-tree operations.
@@ -55,6 +56,9 @@ parameter-free `Memory.Prog` subroutines across focused parallel submodules unde
   specification, framed triple, and `RealizesBounded .exact` certificate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateLayoutProg_spec`,
   `framedTriple_btreeUpdateLayout`, `realizesBounded_btreeUpdateLayout`: layout-level update
+  specification, framed triple, and `RealizesBounded .exact` certificate.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeInsertLayoutProg_spec`,
+  `framedTriple_btreeInsertLayout`, `realizesBounded_btreeInsertLayout`: layout-level insertion
   specification, framed triple, and `RealizesBounded .exact` certificate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_btreeLookupGen`,
   `realizes_btreeDeleteGen`, `realizes_btreeUpdateGen`, `realizes_btreeInsertGen`:

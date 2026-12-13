@@ -11,8 +11,8 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch.Or
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchParameters
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SubdivisionEndpoints
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Initial data for the subdivided STCON seed search
@@ -57,17 +57,8 @@ private def setup (p : SeedSearchParameters) : SeedSearchSetup :=
 private theorem setup_inSpace :
     ComputableInSpace setup encSeedSearchParameters encSeedSearchSetup
       (fun p => (encSeedSearchParameters p).length) := by
-  have hid := budget_id (enc := encSeedSearchParameters) (.refl _)
-  have hids := budget_comp_linear subdivisionEndpointIDs_inSpace (budget_prod
-    (encSeedSearchParameters_graph_budget hid)
-    (encSubdivisionSize_chainBound_budget (encSeedSearchSize_subdivision_budget
-      (encSeedSearchParameters_search_budget hid))))
-  have he := snd encSeedSearchParameters (encProd encNat encNat)
-  have h := budget_comp_linear (encSeedSearchSetup_mk_budget
-    (fst encSeedSearchParameters (encProd encNat encNat))
-    (budget_comp_linear (fst encNat encNat) he)
-    (budget_comp_linear (snd encNat encNat) he)) (budget_prod hid hids)
-  exact h
+  have := subdivisionEndpointIDs_inSpace
+  space [setup]
 
 /-- Convert a row-major original-source position to its offset-zero subdivision ID. -/
 @[expose] def SeedSearchSetup.originalSourceID (s : SeedSearchSetup) (position : ℕ) : ℕ :=
@@ -77,11 +68,9 @@ private theorem setup_inSpace :
 theorem originalSourceID_inSpace :
     ComputableInSpace (fun p : SeedSearchSetup × ℕ => p.1.originalSourceID p.2)
       (encProd encSeedSearchSetup encNat) encNat
-      (fun p => (encProd encSeedSearchSetup encNat p).length) :=
-  (budget_comp_linear rootID_inSpace (budget_prod (snd encSeedSearchSetup encNat)
-    (encSubdivisionSize_chainBound_budget (encSeedSearchSize_subdivision_budget
-      (encSeedSearchParameters_search_budget (encSeedSearchSetup_parameters_budget
-        (fst encSeedSearchSetup encNat))))))).of_enc_eq fun _ => rfl
+      (fun p => (encProd encSeedSearchSetup encNat p).length) := by
+  have := rootID_inSpace
+  space [SeedSearchSetup.originalSourceID]
 
 variable {k : ℕ} {State : Type} [Fintype State]
 

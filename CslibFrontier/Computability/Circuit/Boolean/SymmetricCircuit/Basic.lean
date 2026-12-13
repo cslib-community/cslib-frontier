@@ -176,7 +176,7 @@ namespace GateOp
 
 /-- Evaluate a gate operation given a structure `A` on `Fin n`, the total number `deg` of children,
 and the number `trueCount` of children evaluating to `true`. -/
-noncomputable def evalCount {L : Language.{u, v}} {n : ℕ} (A : L.Structure (Fin n))
+@[expose] noncomputable def evalCount {L : Language.{u, v}} {n : ℕ} (A : L.Structure (Fin n))
     (deg trueCount : ℕ) : GateOp L n → Bool
   | .const b => b
   | .eq u v => decide (u = v)
@@ -245,6 +245,10 @@ noncomputable def trueChildrenCount (C : RelCircuit L n) (A : L.Structure (Fin n
     (g : Fin C.size) : ℕ :=
   ((C.children g).filter fun h => C.evalGate A h = true).card
 
+theorem trueChildrenCount_eq (C : RelCircuit L n) (A : L.Structure (Fin n)) (g : Fin C.size) :
+    C.trueChildrenCount A g = ((C.children g).filter fun h => C.evalGate A h = true).card := by
+  rfl
+
 theorem evalGate_eq (C : RelCircuit L n) (A : L.Structure (Fin n)) (g : Fin C.size) :
     C.evalGate A g =
       (C.op g).evalCount A (C.children g).card (C.trueChildrenCount A g) := by
@@ -265,6 +269,10 @@ theorem evalGate_eq (C : RelCircuit L n) (A : L.Structure (Fin n)) (g : Fin C.si
 /-- Evaluate the output gate of `C` on an `L`-structure `A` with carrier `Fin n`. -/
 noncomputable def eval (C : RelCircuit L n) (A : L.Structure (Fin n)) : Bool :=
   C.evalGate A C.out
+
+@[simp] theorem eval_eq (C : RelCircuit L n) (A : L.Structure (Fin n)) :
+    C.eval A = C.evalGate A C.out := by
+  rfl
 
 @[simp] theorem evalGate_const (C : RelCircuit L n) (A : L.Structure (Fin n)) (g : Fin C.size)
     {b : Bool} (h : C.op g = .const b) : C.evalGate A g = b := by
@@ -500,6 +508,11 @@ def autGroup (C : RelCircuit L n) :
   one_mem' := C.isAut_one
   mul_mem' h₁ h₂ := h₁.mul h₂
   inv_mem' h := h.inv
+
+@[simp] theorem mem_autGroup_iff (C : RelCircuit L n)
+    (p : Equiv.Perm (Fin n) × Equiv.Perm (Fin C.size)) :
+    p ∈ C.autGroup ↔ C.IsAut p.1 p.2 := by
+  rfl
 
 /-- The stabilizer projection of a gate `g`: all vertex permutations `π` that extend to some
 circuit automorphism fixing `g`. -/

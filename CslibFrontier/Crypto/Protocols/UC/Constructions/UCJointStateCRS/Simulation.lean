@@ -11,9 +11,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Si
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Shared-CRS Corrupt-Committer Simulation and Binding for `UCJointStateCRS`
@@ -250,7 +251,7 @@ private noncomputable def corruptSlotIdeal (F : PrimeOrderGroupFamily) (desc : F
   match stR with
   | .waiting => ({}, .idle)
   | .committed c =>
-    let valid := decide (c.c₁.length ≤ elemLenBound F desc ∧ c.c₂.length ≤ elemLenBound F desc)
+    let valid := decide (c.c₁.length ≤ F.elemLenBound desc ∧ c.c₂.length ≤ F.elemLenBound desc)
     let ext := if valid then dualModeExtract F desc x.val wDelta c else none
     ({ recState := .committed (if valid then some c else none), extracted := ext },
       .committed (ext.getD false) true)
@@ -267,14 +268,14 @@ private noncomputable def corruptCommitterIdeal (F : PrimeOrderGroupFamily) (d :
 
 private theorem sanitize_corruptCommitterIdeal (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) (x s t : ZMod (F.order (d κ))) (st : JucCRSState m) :
-    sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ))
+    sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ))
         (corruptCommitterIdeal F d m κ C x s t st).1 =
       (corruptCommitterIdeal F d m κ C x s t st).1 := by
   have hx : x.val % F.order (d κ) = x.val := Nat.mod_eq_of_lt x.val_lt
   have hs : s.val % F.order (d κ) = s.val := Nat.mod_eq_of_lt s.val_lt
-  have hcEnc : ∀ g, clampWord (elemLenBound F (d κ)) (F.encode (d κ) g) = F.encode (d κ) g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound F (d κ) g)
-  have hslots : (fun j : Fin m => sanitizeJucCRSSimSlot (elemLenBound F (d κ)) (F.order (d κ))
+  have hcEnc : ∀ g, clampWord (F.elemLenBound (d κ)) (F.encode (d κ) g) = F.encode (d κ) g :=
+    fun g => clampWord_of_le (F.length_encode_le_elemLenBound (d κ) g)
+  have hslots : (fun j : Fin m => sanitizeJucCRSSimSlot (F.elemLenBound (d κ)) (F.order (d κ))
       ((corruptCommitterIdeal F d m κ C x s t st).1.slots j)) =
       (corruptCommitterIdeal F d m κ C x s t st).1.slots := by
     funext j
@@ -283,7 +284,7 @@ private theorem sanitize_corruptCommitterIdeal (F : PrimeOrderGroupFamily) (d : 
       simp only [corruptCommitterIdeal, hr, corruptSlotIdeal, sanitizeJucCRSSimSlot,
         Option.map_none]
     | committed c =>
-      by_cases hv : c.c₁.length ≤ elemLenBound F (d κ) ∧ c.c₂.length ≤ elemLenBound F (d κ)
+      by_cases hv : c.c₁.length ≤ F.elemLenBound (d κ) ∧ c.c₂.length ≤ F.elemLenBound (d κ)
       · simp only [corruptCommitterIdeal, hr, corruptSlotIdeal, hv, and_self, decide_true,
           ↓reduceIte, sanitizeJucCRSSimSlot, Option.map_none]
       · simp only [corruptCommitterIdeal, hr, corruptSlotIdeal, decide_eq_false hv,
@@ -304,8 +305,8 @@ private theorem corruptCommitterIdeal_recState (F : PrimeOrderGroupFamily) (d : 
     (j : Fin m) :
     ((corruptCommitterIdeal F d m κ C x s t st).1.slots j).recState = match (st j).receiver with
       | .waiting => .waiting
-      | .committed c => .committed (if decide (c.c₁.length ≤ elemLenBound F (d κ) ∧
-          c.c₂.length ≤ elemLenBound F (d κ)) then some c else none)
+      | .committed c => .committed (if decide (c.c₁.length ≤ F.elemLenBound (d κ) ∧
+          c.c₂.length ≤ F.elemLenBound (d κ)) then some c else none)
       | .opened _ => .opened := by
   cases h : (st j).receiver <;> simp only [corruptCommitterIdeal, corruptSlotIdeal, h]
 
@@ -367,7 +368,7 @@ private theorem sanitize_corruptCommitterIdeal_update (F : PrimeOrderGroupFamily
     (st : JucCRSState m) (j : Fin m) (rc : CRSReceiverState) :
     let pair := corruptSlotIdeal F (d κ) x (simInitCorrupt F (d κ) m x s t).wDelta rc
     let cur := corruptCommitterIdeal F d m κ C x s t st
-    sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ))
+    sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ))
         { cur.1 with slots := Function.update cur.1.slots j pair.1 } =
       { cur.1 with slots := Function.update cur.1.slots j pair.1 } := by
   simpa only [corruptCommitterIdeal_update] using
@@ -427,11 +428,11 @@ theorem eval_exec_jucCRS_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ → F.
     (fun _ => (stS0, fSt0)) (fun st => st = JucCRSState.empty m) rfl rfl
     fun q st hst => ?_
   subst hst
-  have hclamp : clampCRS (elemLenBound F (d κ)) (crsOfExponents F (d κ) x s t) =
+  have hclamp : clampCRS (F.elemLenBound (d κ)) (crsOfExponents F (d κ) x s t) =
       crsOfExponents F (d κ) x s t := clampCRS_crsOfExponents F (d κ) x s t
-  have hsan : sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ)) stS0 = stS0 := by
+  have hsan : sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stS0 = stS0 := by
     have h := sanitize_corruptCommitterIdeal F d m κ C x s t (JucCRSState.empty m)
-    change sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ)) stS0 = stS0 at h
+    change sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stS0 = stS0 at h
     exact h
   have hcrs_stS0 : ({ h := stS0.wh, u := stS0.wu, v := stS0.wv } : CRSTriple) =
       crsOfExponents F (d κ) x s t := rfl
@@ -442,8 +443,7 @@ theorem eval_exec_jucCRS_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ → F.
   · have hi : i ∈ C := by fin_cases i <;> assumption
     erw [closeEval_execIdeal_inl_of_mem F d m κ hi]
     simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, hi, ↓reduceIte,
-      StateT.run, JucCRSSlot.ofPair_toPair, Function.update_eq_self, Machine.closeEval_map,
-      Machine.closeEval_pure, PMF.pure_map]
+      StateT.run, JucCRSSlot.ofPair_toPair, Function.update_eq_self, uc_norm, pmf_norm]
     exact ⟨mem_support_pure_snd rfl, rfl⟩
   · erw [closeEval_execIdeal_inr]
     rcases qNet with ⟨i, req⟩ | ⟨j, qj⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
@@ -454,13 +454,13 @@ theorem eval_exec_jucCRS_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ → F.
     · cases qj with
       | readCommit | readOpen =>
         simp only [h0, ↓reduceIte, JucCRSSlot.toPair, JucCRSState.empty, JucCRSSlot.ofPair,
-          Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
+          uc_norm, pmf_norm]
         rw [show Function.update (JucCRSState.empty m) j { } = JucCRSState.empty m from
           Function.update_eq_self j (JucCRSState.empty m)]
         exact hRet
       | deliverCommit | deliverOpen =>
         simp only [h1, ↓reduceIte, JucCRSSlot.ofPair_toPair, Function.update_eq_self,
-          Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
+          uc_norm, pmf_norm]
         exact hRet
     · rw [hcrs_stS0, hclamp]
       by_cases hi : i ∈ C <;>
@@ -580,11 +580,10 @@ private theorem corruptStep_deliverOpen_accept (F : PrimeOrderGroupFamily) (d : 
   dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, jucCRSSim,
     jucCRSSimWith, StateT.run]
   rw [sanitize_corruptCommitterIdeal]
-  simp only [h0, h1, ↓reduceIte, JucCRSSlot.toPair, hinv j, hrv, JucCRSSlot.ofPair,
-    decide_true, Bool.true_or, hclamp, hver, Machine.closeEval_map,
-    Machine.closeEval_pure, PMF.pure_map, corruptCommitterIdeal_update,
-    corruptCommitterIdeal_crs, corruptCommitterIdeal_slot,
-    corruptSlotIdeal, hlen, and_self, hext, beq_self_eq_true, Bool.and_self]
+  simp only [h0, h1, ↓reduceIte, JucCRSSlot.toPair, hinv j, hrv, JucCRSSlot.ofPair, decide_true,
+    Bool.true_or, hclamp, hver, corruptCommitterIdeal_update, corruptCommitterIdeal_crs,
+    corruptCommitterIdeal_slot, corruptSlotIdeal, hlen, and_self, hext, beq_self_eq_true,
+    Bool.and_self, uc_norm, pmf_norm]
   erw [evalMultiFcomSimProg_party_then_backdoor h0 j]
   simp only [corruptCommitterIdeal_session, hrv, corruptSlotIdeal, hlen, and_self, hext,
     Option.getD_some, ValComState.stepInput, ValComState.applyOpen, ValComState.committed,
@@ -615,8 +614,7 @@ private theorem corruptStep_party (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
           (corruptCommitterIdeal F d m κ C x s t st).2) from rfl]
     erw [closeEval_execIdeal_inl_of_mem F d m κ h0]
     simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, h0, ↓reduceIte,
-      StateT.run, JucCRSSlot.ofPair_toPair, Function.update_eq_self, Machine.closeEval_map,
-      Machine.closeEval_pure, PMF.pure_map]
+      StateT.run, JucCRSSlot.ofPair_toPair, Function.update_eq_self, uc_norm, pmf_norm]
     exact ⟨mem_support_pure_snd hinv, rfl⟩
   · have hi1 : i = 1 := by omega
     subst hi1
@@ -629,10 +627,9 @@ private theorem corruptStep_party (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
     cases hrv : (st ssid).receiver <;> cases inp <;>
       simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, h1, h10,
         ↓reduceIte, StateT.run, JucCRSSlot.toPair, hrv, JucCRSSlot.ofPair, mk_slot_eq hrv,
-        Function.update_eq_self, Machine.closeEval_map, Machine.closeEval_pure,
-        corruptCommitterIdeal_session, corruptSlotIdeal, Option.getD_some,
-        ValComState.stepInput, ValComState.receiverView, ValComState.committed,
-        Bool.false_eq_true, PMF.pure_map]
+        Function.update_eq_self, corruptCommitterIdeal_session, corruptSlotIdeal, Option.getD_some,
+        ValComState.stepInput, ValComState.receiverView, ValComState.committed, Bool.false_eq_true,
+        uc_norm, pmf_norm]
     all_goals erw [(Function.update_eq_self_iff
       (f := (corruptCommitterIdeal F d m κ C x s t st).2.sessions) (a := ssid)).mpr]
     all_goals try simp only [corruptCommitterIdeal_session, hrv, corruptSlotIdeal]
@@ -682,8 +679,8 @@ private theorem corruptStep_deliverOpen (F : PrimeOrderGroupFamily) (d : ℕ →
       simp only [h0, h1, hclamp, JucCRSSlot.toPair, hrv, decide_true, Bool.true_or, Bool.true_and,
         hvF, Bool.false_eq_true, ↓reduceIte, JucCRSSlot.ofPair, mk_slot_eq hrv,
         Function.update_eq_self, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-      cases decide (c.c₁.length ≤ elemLenBound F (d κ) ∧
-          c.c₂.length ≤ elemLenBound F (d κ)) with
+      cases decide (c.c₁.length ≤ F.elemLenBound (d κ) ∧
+          c.c₂.length ≤ F.elemLenBound (d κ)) with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         exact hRet
@@ -729,8 +726,7 @@ private theorem eval_fixedCRS_eq_ideal_corruptCommitter_of_ne (F : PrimeOrderGro
           jucCRSSimWith, StateT.run]
         rw [hsan_st]
         simp only [h0, ↓reduceIte, JucCRSSlot.toPair, hinv j, JucCRSSlot.ofPair,
-          mk_slot_committer_eq (hinv j), Function.update_eq_self, Machine.closeEval_map,
-          Machine.closeEval_pure, PMF.pure_map]
+          mk_slot_committer_eq (hinv j), Function.update_eq_self, uc_norm, pmf_norm]
         exact hRet
       | deliverCommit c => exact corruptStep_deliverCommit F d κ h0 h1 x s t j c st hinv
       | deliverOpen o => exact corruptStep_deliverOpen F d κ h0 h1 x s t ht j o st hinv
@@ -771,8 +767,7 @@ theorem advantage_jucCRS_corruptCommitter_le (F : PrimeOrderGroupFamily) (d : �
       (Z κ z) (simInitCorrupt F desc m x s t,
         ({ secParam := κ, corrupted := C, sessions := fun _ => some .idle } :
           MultiSessionState 2 (Fin m) CommitmentState))).map Prod.fst
-  refine Game.advantage_bind_le_nnreal _ _ _ fun x => ?_
-  refine Game.advantage_bind_le_nnreal _ _ _ fun s => ?_
+  peel_binds x s
   exact F.advantage_bind_sampleExp_of_eq_of_ne κ desc ((x : ZMod qOrd) * s)
     (realG (x : ZMod qOrd) (s : ZMod qOrd)) (idealG (x : ZMod qOrd) (s : ZMod qOrd))
     fun t ht => eval_fixedCRS_eq_ideal_corruptCommitter_of_ne F d m κ h0 h1 x s t ht (Z κ z)

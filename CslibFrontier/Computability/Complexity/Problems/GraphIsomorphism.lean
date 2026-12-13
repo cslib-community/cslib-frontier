@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -165,22 +163,15 @@ def verifier : GraphIsomorphismInstance × List Bool → Bool :=
 /-- The verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encProd encGraphIsomorphism encBits) encBool := by
-  have hlen : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance × List ℕ => x.1.first.distinctVertices.length)
-      (encProd encGraphIsomorphism (encList encNat)) encUnary :=
-    (length_list encNat).comp (by fun_prop)
-  refine Graph.computableInPolyTime_verifyOrdering (by fun_prop)
-    (bool_and' (((length_list encNat).comp (snd _ _)).decide_eq' hlen) ?_)
-  refine allWithInput (range.comp hlen)
-    (allWithInput (range.comp (hlen.comp (fst _ _))) ?_)
-  exact (Graph.computableInPolyTime_adjBool_comp (by fun_prop) (by fun_prop) (by fun_prop)).beq
-    (Graph.computableInPolyTime_adjIndex (by fun_prop) (by fun_prop) (by fun_prop))
+    ComputableInPolyTime verifier (encProd encGraphIsomorphism encBits) encBool :=
+  Graph.computableInPolyTime_verifyOrdering (by polytime) (by polytime)
 
 /-- `verifier` is a verifier for `GraphIsomorphism` with certificates whose length is the square
 of the length of the encoded pair of graphs. -/
 theorem isVerifier :
-    IsVerifier encGraphIsomorphism (Polynomial.X ^ 2) verifier GraphIsomorphism := by
+    ∀ a, a ∈ GraphIsomorphism ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraphIsomorphism a).length ∧
+      verifier (a, w) = true := by
   have hset : GraphIsomorphism =
       {x : GraphIsomorphismInstance | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ x.second.vertices) ∧
         p.length = x.first.distinctVertices.length ∧
@@ -220,7 +211,7 @@ theorem isVerifier :
 
 /-- **`GraphIsomorphism ∈ NP`.** -/
 theorem mem_NP : GraphIsomorphism ∈ NP encGraphIsomorphism :=
-  ⟨Polynomial.X ^ 2, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X ^ 2, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end GraphIsomorphism
 

@@ -7,7 +7,9 @@ import argparse
 import csv
 import datetime as dt
 import hashlib
+import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -17,10 +19,42 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 VERSION = "tokei 12.1.2"
 METRICS = ("code", "comments", "blanks", "files")
+MIN_GIT_DATE = dt.date(2005, 4, 7)  # Initial Git release; earlier dates indicate epoch-0/clock skew.
+MAX_SPAN_DAYS = 3650  # Bound carried-forward daily span against skewed ancient timestamps.
 
 
 def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args])
+
+
+def _write_atomic(path: Path, text: str, *, newline: str | None = None) -> None:
+    """Write `text` to `path` atomically via a same-directory temporary file and `os.replace`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline=newline,
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(text)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def _utc_date(timestamp: int) -> dt.date | None:
+    try:
+        return dt.datetime.fromtimestamp(timestamp, dt.timezone.utc).date()
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def daily_snapshots(repo, ref, until):
@@ -28,18 +62,56 @@ def daily_snapshots(repo, ref, until):
 
     Compare timestamps but choose by ancestry order, even with skewed commit clocks.
     """
-    commits = [line.split() for line in git(
-        repo, "rev-list", "--first-parent", "--reverse", "--timestamp", ref
-    ).decode().splitlines()]
-    first = min(dt.datetime.fromtimestamp(int(t), dt.timezone.utc).date() for t, _ in commits)
+    raw_lines = git(
+        repo, "rev-list", "--first-parent", "--reverse", "--timestamp", "--end-of-options", ref, "--"
+    ).decode().splitlines()
+    if not raw_lines:
+        return []
+    timestamps: list[int] = []
+    shas: list[str] = []
+    for line in raw_lines:
+        ts_str, sha = line.split()
+        timestamps.append(int(ts_str))
+        shas.append(sha)
+    n = len(timestamps)
+    # Suffix minima are non-decreasing in ancestry order: the last index i with
+    # timestamps[i] < cutoff is identically the last index i with suf_min[i] < cutoff.
+    suf_min = [0] * n
+    cur = timestamps[-1]
+    for i in range(n - 1, -1, -1):
+        if timestamps[i] < cur:
+            cur = timestamps[i]
+        suf_min[i] = cur
+
+    dates = [d for t in timestamps if (d := _utc_date(t)) is not None]
+    if not dates:
+        return []
+    raw_first = min(dates)
+    if raw_first > until:
+        return []
+    sane_dates = [d for d in dates if MIN_GIT_DATE <= d <= until]
+    if sane_dates:
+        first = min(sane_dates)
+        if (until - first).days > MAX_SPAN_DAYS:
+            first = until - dt.timedelta(days=MAX_SPAN_DAYS)
+    elif (until - raw_first).days > MAX_SPAN_DAYS:
+        # Only pre-Git/epoch-0 timestamps exist far in the past: emit a single snapshot at `until`
+        # instead of tens of thousands of duplicate carry-forward rows.
+        first = until
+    else:
+        first = raw_first
+
     rows = []
     day = first
+    cutoff = int(dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), dt.timezone.utc).timestamp())
+    pos = 0
     while day <= until:
-        cutoff = int(dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), dt.timezone.utc).timestamp())
-        eligible = [sha for timestamp, sha in commits if int(timestamp) < cutoff]
-        if eligible:
-            rows.append((day.isoformat(), eligible[-1]))
+        while pos < n and suf_min[pos] < cutoff:
+            pos += 1
+        if pos > 0:
+            rows.append((day.isoformat(), shas[pos - 1]))
         day += dt.timedelta(days=1)
+        cutoff += 86400
     return rows
 
 
@@ -56,7 +128,7 @@ def count_snapshot(repo, sha, tokei, categories):
     # Do not extract tar paths or symlinks; write only regular Lean blobs under a temporary root.
     with tempfile.TemporaryDirectory(prefix="frontier-stats-") as scratch:
         root = Path(scratch)
-        proc = subprocess.Popen(["git", "-C", str(repo), "archive", sha], stdout=subprocess.PIPE)
+        proc = subprocess.Popen(["git", "-C", str(repo), "archive", "--", sha], stdout=subprocess.PIPE)
         try:
             with tarfile.open(fileobj=proc.stdout, mode="r|") as archive:
                 for member in archive:
@@ -111,19 +183,21 @@ def build(repo, ref, until, tokei, config, cache, output):
         else:
             print(f"Counting {date} {sha[:10]}", flush=True)
             counts = count_snapshot(repo, sha, tokei, categories)
-            saved.write_text(json.dumps(counts, sort_keys=True) + "\n")
+            _write_atomic(saved, json.dumps(counts, sort_keys=True) + "\n")
         snapshots.append({"date": date, "commit": sha, "categories": counts})
     output.mkdir(parents=True, exist_ok=True)
     data = {"schema": 1, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "head": git(repo, "rev-parse", ref).decode().strip(), "tokei": VERSION,
+            "head": git(repo, "rev-parse", "--verify", "--end-of-options", ref).decode().strip(),
+            "tokei": VERSION,
             "categories": categories, "snapshots": snapshots}
-    (output / "data.json").write_text(json.dumps(data, indent=2) + "\n")
-    with (output / "data.csv").open("w", newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow(["date", "commit", "category", *METRICS])
-        for row in snapshots:
-            for cat, counts in row["categories"].items():
-                writer.writerow([row["date"], row["commit"], cat, *(counts[m] for m in METRICS)])
+    _write_atomic(output / "data.json", json.dumps(data, indent=2) + "\n")
+    csv_buf = io.StringIO()
+    writer = csv.writer(csv_buf)
+    writer.writerow(["date", "commit", "category", *METRICS])
+    for row in snapshots:
+        for cat, counts in row["categories"].items():
+            writer.writerow([row["date"], row["commit"], cat, *(counts[m] for m in METRICS)])
+    _write_atomic(output / "data.csv", csv_buf.getvalue(), newline="")
     for name in ("index.html", "style.css", "dashboard.js"):
         shutil.copyfile(HERE / name, output / name)
     print(f"Built {len(snapshots)} daily snapshots in {output}")

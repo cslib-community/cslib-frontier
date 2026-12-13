@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
 
@@ -19,7 +20,8 @@ import CslibFrontier.Tactic.Realize
 
 Layout-parameterized and static-`SuccinctWhp` `Memory.Prog` implementations, `O(1)`
 specifications, `Memory.RWConfined`/`Memory.FramedTriple` frames, and `RealizesBounded .exact`
-certificates for `btreeUpdate`.
+certificates for `btreeUpdate` (with unfolding equation `btreeUpdateGenProg_eq` for external
+callers).
 
 ## Main definitions
 
@@ -34,8 +36,8 @@ certificates for `btreeUpdate`.
   `framedTriple_btreeUpdateLayout`, `realizesBounded_btreeUpdateLayout`: layout-level exact
   refinement, `memoryCost ≤ 274`, confinement, and `RealizesBounded .exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg_spec`,
-  `realizes_btreeUpdateGen`: backward-compatible static `SuccinctWhp` specification and
-  realization certificates.
+  `realizesBounded_btreeUpdateGen`, `realizes_btreeUpdateGen`: backward-compatible static
+  `SuccinctWhp` specification and realization certificates.
 -/
 
 public section
@@ -65,15 +67,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
     else do
       let v' ← wordUpdateAtGenProg (((r.wValLane, rank), newVal), nd.valsWord)
       writeBTreeNodeLayoutProg ((r, leafIdx), ⟨nd.metaWord, nd.keysWord, v'⟩)
-
-private theorem btreeUpdate_nd_vals_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w rank newVal cnt : ℕ} {nd : BTreeNode} (hv : r.Valid B w) (hrc : rank < cnt)
-    (hcnt_le : cnt ≤ 2 * r.tMin - 1) (hval : newVal < 2 ^ r.wValLane)
-    (hvw_cnt : nd.valsWord < 2 ^ (cnt * r.wValLane)) :
-    wordUpdateAt r.wValLane rank newVal nd.valsWord < 2 ^ r.wVals := by
-  rw [hv.hwVals]
-  exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
-    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
 
 private theorem btreeUpdateLayout_hit_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q newVal leafIdx rank : ℕ} {sl : BTreeSlice} {s : Memory.State}
@@ -267,6 +260,16 @@ theorem realizesBounded_btreeUpdateLayout :
     let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
     btreeUpdateLayoutProg ((r, q), newVal)
 
+/-- Unfolding equation for `btreeUpdateGenProg` into `whpBTreeSliceRefProg` and
+`btreeUpdateLayoutProg`. -/
+theorem btreeUpdateGenProg_eq (cp : WhpCoreParams) (base sIdx q newVal : ℕ) :
+    btreeUpdateGenProg ((((cp, base), sIdx), q), newVal) =
+      (do
+        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+        btreeUpdateLayoutProg ((r, q), newVal)) := by
+  unfold btreeUpdateGenProg
+  rfl
+
 theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -294,7 +297,7 @@ theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ
     simpa only [r, whpBTreeSliceRef, wp_large_wVal hth] using hval
   obtain ⟨hfr, hmc, _, hrep', hnef, hout⟩ :=
     btreeUpdateLayoutProg_spec hr_val hr_rep hr_sl hq' hv' (s := s)
-  have hhef := whp_nodeOut_hdrFrame henv hsIdx hout
+  have hhef := whp_nodeOut_hdrFrame (tR := true) henv.2.1 hth hout
   unfold btreeUpdateGenProg
   dsimp only
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
@@ -318,7 +321,7 @@ private theorem BTreeModGenPre.toGenAndUpdateLayout {w base sIdx q val : ℕ} {c
   obtain ⟨h1, h2, h3⟩ := h.toLayoutUpdate
   exact ⟨⟨h1, h2⟩, h3⟩
 
-private theorem realizesBounded_btreeUpdateGen :
+theorem realizesBounded_btreeUpdateGen :
     RealizesBounded .exact btreeUpdateGenProg
       (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
       (encode (α := Unit))

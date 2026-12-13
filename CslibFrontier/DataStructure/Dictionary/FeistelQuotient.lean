@@ -17,10 +17,10 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.ChooseLog
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Rat.Cast.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -608,8 +608,7 @@ theorem nat_sub_two_mul_le_sq {N D : ℕ} {μ : ℚ} (hμ0 : 0 ≤ μ) (hμD : �
     exact sq_nonneg _
   · have hle' : 2 * D ≤ N := by omega
     rw [Nat.cast_sub hle', Nat.cast_mul, Nat.cast_ofNat]
-    have hN : (2 : ℚ) * (D : ℚ) ≤ (N : ℚ) := by exact_mod_cast hle'
-    nlinarith
+    cast_nlinarith
 
 /-- **3-wise independent Feistel bucket overflow bound**: under a 3-wise independent hash
 `H : ι → Q → Fin (2 ^ m)`, for any `D ≥ 1` and `S : Finset (Fin U)` with
@@ -650,8 +649,7 @@ theorem expect_feistelXor_overflow_le_on {U b m D : ℕ}
   have hpt : 𝔼 i, ((N i - 2 * D : ℕ) : ℚ) * (D : ℚ) ≤ (D : ℚ) :=
     (expect_le_expect fun i _ => nat_sub_two_mul_le_sq hμ0 hμD).trans hvar
   rw [← expect_mul] at hpt
-  have hD_pos : (0 : ℚ) < (D : ℚ) := by exact_mod_cast hD
-  nlinarith
+  cast_nlinarith
 
 end ProbabilityBounds
 

@@ -353,7 +353,6 @@ private theorem init_peerSystem (peer : ReactiveNode 2 Unit) (b₀ : peer.State)
   intro j; fin_cases j <;> first | rfl | exact hp
 
 private def pEnv01 : Envelope 2 Unit := ⟨0, 1, .input, ()⟩
-private def pEnv10 : Envelope 2 Unit := ⟨1, 0, .subroutineOutput, ()⟩
 
 /-- State/log check: after 4 steps with `haltingPeer`, both writes from node `0` are logged, node
 `1` is in `ts.halted`, and node `1`'s state counter remains `1` (the second write skipped its

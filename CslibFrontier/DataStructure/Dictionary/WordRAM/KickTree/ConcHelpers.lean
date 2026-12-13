@@ -12,8 +12,10 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 public import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -53,6 +55,8 @@ open Cslib.Probability
 open Finset
 open scoped BigOperators ENNReal
 
+attribute [local wram_arith] qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff cubbyExp
+
 /-- Per-bucket router capacity `4 * Dynamic.logLogFactor n_max + 4`. -/
 @[expose] def bktCapKick (n_max : ℕ) : ℕ :=
   4 * Dynamic.logLogFactor n_max + 4
@@ -73,16 +77,7 @@ theorem bktTableCells_bounds {m : ℕ} (hm : 1 ≤ m) :
   · decide
   · unfold bktTableCells bktTableExp
     rw [max_eq_left hm2]
-    set r := Nat.clog 2 m
-    have hm_le : m ≤ 2 ^ r := Nat.le_pow_clog Nat.one_lt_two m
-    have h2m : 2 ^ r ≤ 2 * m := (Nat.pow_clog_lt_mul Nat.one_lt_two (by omega)).le
-    have hexp : 2 ^ (3 * r + 2) = 4 * (2 ^ r) ^ 3 := by
-      rw [Nat.pow_add, ← Nat.pow_mul, Nat.mul_comm 3 r]
-      ring
-    rw [hexp]
-    refine ⟨Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hm_le 3), ?_⟩
-    calc 4 * (2 ^ r) ^ 3 ≤ 4 * (2 * m) ^ 3 := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left h2m 3)
-      _ = 32 * m ^ 3 := by ring
+    exact ⟨by nat_log, by nat_log⟩
 
 private theorem pow_three_le_choose : ∀ m : ℕ, 2 ≤ m → m ^ 3 ≤ 6 * m.choose 3 + 8 * m.choose 2
   | 0, hm => absurd hm (by decide)
@@ -129,9 +124,7 @@ theorem bktTableCells_le_choose (m : ℕ) :
 /-- Above `kickThreshold c`, `4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max`. -/
 theorem cEff_add_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max := by
-  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
+  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by wram_omega
   have hbm : qTabKick c ≤ bMinKick c := by
     rw [bMinKick_eq]
     have hq1 : 1 ≤ qTabKick c := by omega
@@ -162,6 +155,13 @@ theorem sixtyFive_le_logLogFactor {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
   (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
     ((by decide : 2 ^ 65 ≤ 64000000000000000000).trans (le_slabScale_of_kickThreshold hth))
 
+/-- Limb-count admissibility `5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max` above `kickThreshold c`. -/
+theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max := by
+  have hm := log_ge_of_kickThreshold hth
+  have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
+  exact (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos hb4)
+
 private theorem cLoc01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
     cLoc01Seed hs5 s0 s1 u < 2 ^ (cubbyExp n_max + 1) :=
@@ -183,7 +183,7 @@ private theorem bWrap_lt_two {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
       (slabScale n_max) ^ 6 :=
     cubbySize_eq_slabScale_pow n_max ▸ Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max)
   have hcf_lo := cubbiesPerFac_bounds hth
-  exact Nat.div_lt_of_lt_mul (by omega)
+  stride_omega
 
 private theorem pfx01_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
@@ -197,8 +197,9 @@ private theorem pfx01_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
 /-- Bound `inPre01Seed < 2 ^ SuccinctWhp.w0Whp U` when `keyBits U` fits `bWhp + cubbyExp + 2`. -/
 theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
-    inPre01Seed hs5 s0 s1 u < 2 ^ SuccinctWhp.w0Whp U := by
+    (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
+    inPre01Seed (bkt_hs5 hth) s0 s1 u < 2 ^ SuccinctWhp.w0Whp U := by
+  have hs5 := bkt_hs5 hth
   have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
   have hell65 := sixtyFive_le_logLogFactor hth
@@ -208,8 +209,7 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
         u.val >>> Nat.log 2 n_max := by
       rw [← Nat.shiftRight_add, ← Nat.shiftRight_add]
       congr 1
-      unfold SuccinctWhp.bWhp cubbyExp
-      omega
+      wram_omega
     rw [hsh, Nat.shiftRight_eq_div_pow]
     by_cases hm : Nat.log 2 n_max ≤ keyBits U
     · refine Nat.div_lt_of_lt_mul ?_
@@ -226,8 +226,7 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
         SuccinctWhp.bWhp n_max + cubbyExp n_max + 2))
   have hq_exp :
       keyBits U - Nat.log 2 n_max + (SuccinctWhp.bWhp n_max + cubbyExp n_max + 2) ≤ keyBits U := by
-    unfold SuccinctWhp.bWhp cubbyExp at hkey ⊢
-    omega
+    wram_omega
   have hq_sh := (Nat.shiftLeft_lt hquot_lt).trans_le (Nat.pow_le_pow_right two_pos hq_exp)
   have hcomb1 :
       ((facOfSeed0 hs5 s0 u ||| (cLoc01Seed hs5 s0 s1 u <<< SuccinctWhp.bWhp n_max)) |||
@@ -243,9 +242,10 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
 /-- Rewrites `(encodeKey c U n_max θ u).cLocal` in terms of `cLoc01Seed` using `Seed 0` and
 `Seed 1`. -/
 theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+    (hth : kickThreshold c ≤ n_max)
     (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
-    (encodeKey c U n_max θ u).cLocal = cLoc01Seed hs5 (θ 0) (θ 1) u := by
+    (encodeKey c U n_max θ u).cLocal = cLoc01Seed (bkt_hs5 hth) (θ 0) (θ 1) u := by
+  have hs5 := bkt_hs5 hth
   have hmax_cf : max 1 (cubbiesPerFac n_max) = cubbiesPerFac n_max :=
     max_eq_right (Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth))
   have hf : ((u.val &&& (2 ^ SuccinctWhp.bWhp n_max - 1)) ^^^
@@ -291,14 +291,16 @@ theorem evalSingleSeed_eq_evalSalted {c U n_max : ℕ} (j : Fin 32)
 /-- Rewrites `(encodeKey c U n_max θ u).sPref` as `intraNREquiv` applied to the pre-permutation
 `inPre01Seed` slot. -/
 theorem encodeKey_sPref_eq_prePerm {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
+    (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
     (encodeKey c U n_max θ u).sPref =
       (intraNREquiv c U n_max θ
-        (facOfSeed0 hs5 (θ 0) u ||| (cLoc01Seed hs5 (θ 0) (θ 1) u <<< SuccinctWhp.bWhp n_max))
+        (facOfSeed0 (bkt_hs5 hth) (θ 0) u |||
+          (cLoc01Seed (bkt_hs5 hth) (θ 0) (θ 1) u <<< SuccinctWhp.bWhp n_max))
         ⟨((((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) ^^^
-          evalSingleSeed c U n_max 2 θ 0 (inPre01Seed hs5 (θ 0) (θ 1) u) (cubbyExp n_max)) %
-            cubbySize n_max,
+          evalSingleSeed c U n_max 2 θ 0 (inPre01Seed (bkt_hs5 hth) (θ 0) (θ 1) u)
+            (cubbyExp n_max)) % cubbySize n_max,
           Nat.mod_lt _ (Nat.two_pow_pos _)⟩).val := by
+  have hs5 := bkt_hs5 hth
   have hmax_cf : max 1 (cubbiesPerFac n_max) = cubbiesPerFac n_max :=
     max_eq_right (Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth))
   change (intraNREquiv c U n_max θ
@@ -313,20 +315,14 @@ theorem encodeKey_sPref_eq_prePerm {c U n_max : ℕ} (hth : kickThreshold c ≤ 
           ((((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) >>> cubbyExp n_max) <<<
             (SuccinctWhp.bWhp n_max + cubbyExp n_max + 2)))
         (cubbyExp n_max)) % cubbySize n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩).val = _
-  simp only [encodeKey_fac_eq_facOfSeed0 hs5 θ u, encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u,
+  simp only [encodeKey_fac_eq_facOfSeed0 hs5 θ u, encodeKey_cLocal_eq_cLoc01Seed hth θ u,
     hmax_cf, inPre01Seed]
 
 /-- Separates a packed low-and-shifted-high pair when the low part is strictly below `2 ^ sh`. -/
 theorem or_shift_inj {a₁ b₁ a₂ b₂ sh : ℕ} (ha₁ : a₁ < 2 ^ sh) (ha₂ : a₂ < 2 ^ sh)
     (heq : (a₁ ||| (b₁ <<< sh)) = (a₂ ||| (b₂ <<< sh))) : a₁ = a₂ ∧ b₁ = b₂ := by
   rw [Nat.or_shiftLeft_eq_add_mul ha₁, Nat.or_shiftLeft_eq_add_mul ha₂] at heq
-  have hmod := congrArg (· % 2 ^ sh) heq
-  have hdiv := congrArg (· / 2 ^ sh) heq
-  have hpos : 0 < 2 ^ sh := Nat.two_pow_pos sh
-  simp only [Nat.mul_comm (2 ^ sh), Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ha₁,
-    Nat.mod_eq_of_lt ha₂, Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt ha₁,
-    Nat.div_eq_of_lt ha₂, Nat.zero_add] at hmod hdiv
-  exact ⟨hmod, hdiv⟩
+  stride_omega
 
 private theorem inPre01Seed_split {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
@@ -369,7 +365,7 @@ private theorem inPre01Seed_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_m
   have hfac : (encodeKey c U n_max θ u₁).fac = (encodeKey c U n_max θ u₂).fac := by
     rw [encodeKey_fac_eq_facOfSeed0 hs5 θ, encodeKey_fac_eq_facOfSeed0 hs5 θ, hθ0, hfeq]
   have hcl : (encodeKey c U n_max θ u₁).cLocal = (encodeKey c U n_max θ u₂).cLocal := by
-    rw [encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ, encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ,
+    rw [encodeKey_cLocal_eq_cLoc01Seed hth θ, encodeKey_cLocal_eq_cLoc01Seed hth θ,
       hθ0, hθ1, hceq]
   have hbw : (encodeKey c U n_max θ u₁).bWrap = (encodeKey c U n_max θ u₂).bWrap := by
     change ((u₁.val >>> SuccinctWhp.bWhp n_max) &&& (cubbySize n_max - 1)) /
@@ -378,7 +374,7 @@ private theorem inPre01Seed_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_m
         max 1 (cubbiesPerFac n_max)
     rw [hmax_cf, hbw_eq]
   have hsp : (encodeKey c U n_max θ u₁).sPref = (encodeKey c U n_max θ u₂).sPref := by
-    rw [encodeKey_sPref_eq_prePerm hth hs5 θ u₁, encodeKey_sPref_eq_prePerm hth hs5 θ u₂,
+    rw [encodeKey_sPref_eq_prePerm hth θ u₁, encodeKey_sPref_eq_prePerm hth θ u₂,
       hθ0, hθ1]
     simp only [hfeq, hceq, hpeq, hseq]
   have hq : (encodeKey c U n_max θ u₁).quot = (encodeKey c U n_max θ u₂).quot := hq_eq
@@ -390,25 +386,25 @@ private theorem inPre01Seed_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_m
 /-- Cross-cubby separation and intra-cubby `(inPre01Seed, uSlot)` injectivity. -/
 theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) :
     (∀ u₁ u₂ : Fin U,
-      (facOfSeed0 hs5 s0 u₁ ≠ facOfSeed0 hs5 s0 u₂ ∨
-        cLoc01Seed hs5 s0 s1 u₁ ≠ cLoc01Seed hs5 s0 s1 u₂) →
-      (⟨inPre01Seed hs5 s0 s1 u₁, inPre01Seed_lt hth hkey hs5 s0 s1 u₁⟩ :
+      (facOfSeed0 (bkt_hs5 hth) s0 u₁ ≠ facOfSeed0 (bkt_hs5 hth) s0 u₂ ∨
+        cLoc01Seed (bkt_hs5 hth) s0 s1 u₁ ≠ cLoc01Seed (bkt_hs5 hth) s0 s1 u₂) →
+      (⟨inPre01Seed (bkt_hs5 hth) s0 s1 u₁, inPre01Seed_lt hth hkey s0 s1 u₁⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U)) ≠
-      ⟨inPre01Seed hs5 s0 s1 u₂, inPre01Seed_lt hth hkey hs5 s0 s1 u₂⟩) ∧
+      ⟨inPre01Seed (bkt_hs5 hth) s0 s1 u₂, inPre01Seed_lt hth hkey s0 s1 u₂⟩) ∧
     (∀ u₁ u₂ : Fin U,
-      (⟨inPre01Seed hs5 s0 s1 u₁, inPre01Seed_lt hth hkey hs5 s0 s1 u₁⟩ :
+      (⟨inPre01Seed (bkt_hs5 hth) s0 s1 u₁, inPre01Seed_lt hth hkey s0 s1 u₁⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U)) =
-      ⟨inPre01Seed hs5 s0 s1 u₂, inPre01Seed_lt hth hkey hs5 s0 s1 u₂⟩ →
+      ⟨inPre01Seed (bkt_hs5 hth) s0 s1 u₂, inPre01Seed_lt hth hkey s0 s1 u₂⟩ →
       (((u₁.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) =
         (((u₂.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) →
       u₁ = u₂) :=
   ⟨fun _ _ hdiff heq => by
-    obtain ⟨hf, hc, _, _⟩ := inPre01Seed_parts_eq hth hs5 s0 s1 (congrArg Fin.val heq)
+    obtain ⟨hf, hc, _, _⟩ := inPre01Seed_parts_eq hth (bkt_hs5 hth) s0 s1 (congrArg Fin.val heq)
     exact hdiff.elim (fun h => h hf) (fun h => h hc),
-   fun u₁ u₂ hpeq hseq => inPre01Seed_inj hth hs5 s0 s1 u₁ u₂ (congrArg Fin.val hpeq) hseq⟩
+   fun u₁ u₂ hpeq hseq => inPre01Seed_inj hth (bkt_hs5 hth) s0 s1 u₁ u₂ (congrArg Fin.val hpeq)
+    hseq⟩
 
 /-- Keys in `Z` mapping to Zone-1 `(f, cl, r)` `sPref`-bucket under seed prefix `θ`. -/
 @[expose] def sPrefBucket (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (Z : Finset (Fin U))
@@ -426,14 +422,15 @@ theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_
 
 /-- Rewrites `cubbyLoad` in terms of `facOfSeed0` and `cLoc01Seed`. -/
 theorem cubbyLoad_eq_fac0_cLoc01 {c U n_max : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+    (hth : kickThreshold c ≤ n_max)
     (θ : KickSeedPrefix c U n_max 32) (S : Finset (Fin U))
     (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)) :
     cubbyLoad c U n_max θ S f cl =
-      #{u ∈ S | facOfSeed0 hs5 (θ 0) u = f.val ∧ cLoc01Seed hs5 (θ 0) (θ 1) u = cl.val} := by
+      #{u ∈ S | facOfSeed0 (bkt_hs5 hth) (θ 0) u = f.val ∧
+        cLoc01Seed (bkt_hs5 hth) (θ 0) (θ 1) u = cl.val} := by
   unfold cubbyLoad
   refine congrArg Finset.card (Finset.filter_congr fun u _ => ?_)
-  rw [encodeKey_fac_eq_facOfSeed0 hs5 θ u, encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u]
+  rw [encodeKey_fac_eq_facOfSeed0 (bkt_hs5 hth) θ u, encodeKey_cLocal_eq_cLoc01Seed hth θ u]
 
 private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
@@ -448,7 +445,7 @@ private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
           (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
           (⟨0, Nat.two_pow_pos _⟩,
-            ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u⟩)).val &&&
+            ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey (θ 0) (θ 1) u⟩)).val &&&
           (cubbySize n_max - 1))) = s.val) := by
   intro pfx
   have hev_eq : evalSingleSeed c U n_max 2 θ 0 (inPre01Seed hs5 (θ 0) (θ 1) u) (cubbyExp n_max) =
@@ -456,24 +453,24 @@ private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤
         (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
         (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
         (⟨0, Nat.two_pow_pos _⟩,
-          ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u⟩)).val &&&
+          ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey (θ 0) (θ 1) u⟩)).val &&&
         (cubbySize n_max - 1)) :=
     evalSingleSeed_eq_evalSalted 2 θ (Nat.two_pow_pos _)
-      (inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u) (cubbyExp n_max)
+      (inPre01Seed_lt hth hkey (θ 0) (θ 1) u) (cubbyExp n_max)
   have hp : (encodeKey c U n_max θ u).sPref =
       (intraNREquiv c U n_max θ pfx
         ⟨((((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) ^^^
           evalSingleSeed c U n_max 2 θ 0 (inPre01Seed hs5 (θ 0) (θ 1) u) (cubbyExp n_max)) %
             cubbySize n_max,
           Nat.mod_lt _ (Nat.two_pow_pos _)⟩).val := by
-    rw [encodeKey_sPref_eq_prePerm hth hs5 θ u, hf, hc]
+    rw [encodeKey_sPref_eq_prePerm hth θ u, hf, hc]
   have hlt :
       ((((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) ^^^
       ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
         (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
         (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
         (⟨0, Nat.two_pow_pos _⟩,
-          ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u⟩)).val &&&
+          ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey (θ 0) (θ 1) u⟩)).val &&&
         (cubbySize n_max - 1))) < cubbySize n_max :=
     Nat.xor_lt_two_pow
       (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))
@@ -485,36 +482,36 @@ private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤
 /-- Rewrites `sPrefLoad` at `intraNREquiv` image `s` in terms of the pre-permutation XOR slot. -/
 theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (Z : Finset (Fin U))
     (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))
     (s : Fin (cubbySize n_max)) :
     let pfx := f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)
     sPrefLoad c U n_max θ Z f cl (intraNREquiv c U n_max θ pfx s) =
-      #{u ∈ Z.attach | facOfSeed0 hs5 (θ 0) u.val = f.val ∧
-        cLoc01Seed hs5 (θ 0) (θ 1) u.val = cl.val ∧
+      #{u ∈ Z.attach | facOfSeed0 (bkt_hs5 hth) (θ 0) u.val = f.val ∧
+        cLoc01Seed (bkt_hs5 hth) (θ 0) (θ 1) u.val = cl.val ∧
         ((((u.val.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) ^^^
           ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
             (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
             (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
             (⟨0, Nat.two_pow_pos _⟩,
-              ⟨inPre01Seed hs5 (θ 0) (θ 1) u.val,
-                inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u.val⟩)).val &&&
+              ⟨inPre01Seed (bkt_hs5 hth) (θ 0) (θ 1) u.val,
+                inPre01Seed_lt hth hkey (θ 0) (θ 1) u.val⟩)).val &&&
             (cubbySize n_max - 1))) = s.val} := by
+  have hs5 := bkt_hs5 hth
   unfold sPrefLoad sPrefBucket
   refine Finset.card_bij (fun u hu => ⟨u, (Finset.mem_filter.mp hu).1⟩) ?_
     (fun _ _ _ _ h => congrArg Subtype.val h) ?_
   · intro u hu
     obtain ⟨_, hf, hc, hsp⟩ := Finset.mem_filter.mp hu
     have hf0 := (encodeKey_fac_eq_facOfSeed0 hs5 θ u).symm.trans hf
-    have hc0 := (encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u).symm.trans hc
+    have hc0 := (encodeKey_cLocal_eq_cLoc01Seed hth θ u).symm.trans hc
     exact Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, hf0, hc0,
       (encodeKey_sPref_iff hth hkey hs5 θ f cl s u hf0 hc0).mp hsp⟩
   · intro u hu
     obtain ⟨_, hf0, hc0, hxor⟩ := Finset.mem_filter.mp hu
     exact ⟨u.val, Finset.mem_filter.mpr ⟨u.property,
       (encodeKey_fac_eq_facOfSeed0 hs5 θ u.val).trans hf0,
-      (encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u.val).trans hc0,
+      (encodeKey_cLocal_eq_cLoc01Seed hth θ u.val).trans hc0,
       (encodeKey_sPref_iff hth hkey hs5 θ f cl s u.val hf0 hc0).mpr hxor⟩, Subtype.ext rfl⟩
 
 /-- Raw intra-cubby slot field extracted from `u : Fin U` before `Seed 2` masking. -/
@@ -549,7 +546,7 @@ theorem evalSalted_goodTop_kWise {c U n_max kDeg : ℕ}
         (p : Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W) =>
         BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
+          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α, t1, t2⟩
           (p.1, p.2.val)) := by
   have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
       cTabKick c * SuccinctWhp.bCharWhp n_max :=
@@ -589,7 +586,7 @@ theorem toOuterMeasure_singleSeed_of_bot_dens_le {c U n_max kDeg sOut : ℕ} {α
   exact hbot (fun t2 p => maskLowBits sOut
     (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α₀, (t1, t2))
+      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α₀, t1, t2⟩
       (saltMap p.1, p.2.val)))
     (hh_raw.maskLowBits hsOut)
 
@@ -627,18 +624,18 @@ concentration to bottom-table density. -/
 theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (hk : kDeg ≤ kIndepKick n_max)
+    (hk : kDeg ≤ kIndepKick n_max)
     (ZOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max → Finset (Fin U))
     (P01 : SingleKickSeed c U n_max → SingleKickSeed c U n_max → Prop)
     (hZ : ∀ s0 s1, P01 s0 s1 → #(ZOf s0 s1) ≤ 8 * n_max)
     (Bad2 : ∀ (s0 s1 : SingleKickSeed c U n_max),
       ({x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ (ZOf s0 s1).image (fun u =>
-        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+        (⟨inPre01Seed (bkt_hs5 hth) s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)) → Prop)
     (hbot : ∀ (s0 s1 : SingleKickSeed c U n_max), P01 s0 s1 →
       ∀ {Bot₂ : Type} [Fintype Bot₂]
         (H : Bot₂ → {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ (ZOf s0 s1).image (fun u =>
-          (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+          (⟨inPre01Seed (bkt_hs5 hth) s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
             Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)),
         IsKWiseIndependentHash kDeg H →
         ∀ [DecidablePred (fun t2 : Bot₂ => Bad2 s0 s1 (H t2))],
@@ -649,15 +646,14 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have h640 := bCharWhp_ge_mul_ell hth
-  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold cubbyExp
-    omega
+  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   refine toOuterMeasure_kickSeed_of_bot_dens_le hth hk hsix_le_b 2
     (fun (_ : Unit) => (⟨0, Nat.two_pow_pos _⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)))
     (fun _ _ _ => rfl) _ fun θ₀ => ?_
   by_cases hp01 : P01 (θ₀ 0) (θ₀ 1)
   · let W₂ := (ZOf (θ₀ 0) (θ₀ 1)).image fun u =>
-      (⟨inPre01Seed hs5 (θ₀ 0) (θ₀ 1) u, inPre01Seed_lt hth hkey hs5 (θ₀ 0) (θ₀ 1) u⟩ :
+      (⟨inPre01Seed (bkt_hs5 hth) (θ₀ 0) (θ₀ 1) u,
+          inPre01Seed_lt hth hkey (θ₀ 0) (θ₀ 1) u⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U))
     refine ⟨W₂, fun h => Bad2 (θ₀ 0) (θ₀ 1) (fun z => h ((), z)),
       Finset.card_image_le.trans (hZ _ _ hp01), ?_, ?_⟩
@@ -670,15 +666,6 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
     simp only [Finset.filter_false, Finset.dens_empty, NNRat.cast_zero]
     positivity
 
-/-- Limb-count admissibility `5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max` above `kickThreshold c`. -/
-theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max := by
-  have hm := log_ge_of_kickThreshold hth
-  have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
-  exact (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos hb4)
-
 /-- Product bound `numBucketsWhp n_max * cubbiesPerFac n_max * cubbySize n_max ≤ n_max`. -/
 theorem numFac_mul_cubbies_mul_cubbySize_le (n_max : ℕ) :
     SuccinctWhp.numBucketsWhp n_max * cubbiesPerFac n_max * cubbySize n_max ≤ n_max := by
@@ -690,11 +677,11 @@ theorem numFac_mul_cubbies_mul_cubbySize_le (n_max : ℕ) :
 
 /-- Derives global `#Z ≤ M * n_max` from per-cubby load bound `≤ M * cubbySize n_max`. -/
 theorem card_le_mul_nMax_of_cubbyLoad_le {c U n_max M : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+    (hth : kickThreshold c ≤ n_max)
     (s0 s1 : SingleKickSeed c U n_max) (Z : Finset (Fin U))
     (hcub : ∀ (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)),
-      #{u ∈ Z | facOfSeed0 hs5 s0 u = f.val ∧ cLoc01Seed hs5 s0 s1 u = cl.val} ≤
-        M * cubbySize n_max) :
+      #{u ∈ Z | facOfSeed0 (bkt_hs5 hth) s0 u = f.val ∧
+        cLoc01Seed (bkt_hs5 hth) s0 s1 u = cl.val} ≤ M * cubbySize n_max) :
     #Z ≤ M * n_max := by
   let θ : KickSeedPrefix c U n_max 32 := fun i => if i = 1 then s1 else s0
   have hcf_pos : 0 < cubbiesPerFac n_max := Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth)
@@ -707,7 +694,7 @@ theorem card_le_mul_nMax_of_cubbyLoad_le {c U n_max M : ℕ}
     _ ≤ ∑ _f : Fin (SuccinctWhp.numBucketsWhp n_max),
           ∑ _cl : Fin (cubbiesPerFac n_max), (M * cubbySize n_max) := by
         refine Finset.sum_le_sum fun f _ => Finset.sum_le_sum fun cl _ => ?_
-        rw [cubbyLoad_eq_fac0_cLoc01 hth hs5 θ Z f cl]
+        rw [cubbyLoad_eq_fac0_cLoc01 hth θ Z f cl]
         exact hcub f cl
     _ = M * (SuccinctWhp.numBucketsWhp n_max * cubbiesPerFac n_max * cubbySize n_max) := by
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
@@ -722,8 +709,7 @@ theorem keyBits_lt_log_of_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
   have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
   have hell := sixtyFive_le_logLogFactor hth
-  unfold SuccinctWhp.bWhp cubbyExp at hkey
-  omega
+  wram_omega
 
 /-- In the tiny-universe edge case `keyBits U < bWhp + cubbyExp + 2`, `sPrefLoad ≤ 2`. -/
 theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
@@ -736,9 +722,7 @@ theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c 
   have hquot0 : ∀ u : Fin U, (encodeKey c U n_max θ u).quot = 0 := by
     intro u
     have hq := (valid_encodeKey hth θ u).2.2.2.2
-    have hfb : fullQuotBits U n_max = 0 := by
-      unfold fullQuotBits bucketIndexBits
-      omega
+    have hfb : fullQuotBits U n_max = 0 := by wram_omega
     rw [hfb, pow_zero] at hq
     omega
   let g (u : Fin U) : Fin 2 := ⟨(encodeKey c U n_max θ u).bWrap, (valid_encodeKey hth θ u).2.2.1⟩

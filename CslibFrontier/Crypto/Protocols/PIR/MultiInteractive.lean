@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PIR.Interactive
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Multi-server interactive private information retrieval and full-coalition lower bounds
@@ -321,11 +322,10 @@ theorem isTPrivate_one_iff : P.IsTPrivate 1 ↔ P.IsPrivate := by
   · obtain ⟨s, rfl⟩ := Finset.card_eq_one.mp h1
     have hrec (idx : ι) : ProbComp.eval (P.coalitionTranscript {s} x idx) =
         (ProbComp.eval (P.serverTranscript s x idx)).map (List.map (s, ·)) := by
-      simp only [serverTranscript, coalitionTranscript, ProbComp.eval_map, PMF.map_comp]
-      congr 1
-      funext cd
+      simp only [serverTranscript, coalitionTranscript, ProbComp.eval_map]
+      rw [PMF.map_comp]
+      refine (PMF.map_map_eq_map _ fun cd => ?_).symm
       simp only [Function.comp_apply, List.map_map]
-      symm
       refine (List.map_congr_left fun ⟨s', _⟩ hmem => ?_).trans (List.map_id _)
       exact Prod.ext (Finset.mem_singleton.mp (of_decide_eq_true (List.mem_filter.mp hmem).2)).symm
         rfl
@@ -347,13 +347,11 @@ theorem isPrivate_toInteractiveScheme_of_card_le [Fintype S] {t : ℕ}
       (ProbComp.eval (P.coalitionTranscript Finset.univ x idx)).map
         (fun tr => MultiRoundTree.leafOfBits P.toInteractiveScheme.protocol
           (tr.map (ChannelMsg.bit ∘ Prod.snd))) := by
-    rw [InteractiveScheme.eval_transcript, coalitionTranscript, ProbComp.eval_map, PMF.map_comp]
-    congr 1
-    funext cd
-    simp only [Function.comp_apply, toInteractiveScheme, Finset.mem_univ, decide_true,
-      List.filter_true]
-    exact (MultiRoundTree.leafOfBits_map_bit_execTrace P.serverBit (fun _ => []) P.tree
-      x cd.2 (idx, cd.1)).symm
+    rw [InteractiveScheme.eval_transcript, coalitionTranscript, ProbComp.eval_map]
+    refine (PMF.map_map_eq_map _ fun cd => ?_).symm
+    simp only [toInteractiveScheme, Finset.mem_univ, decide_true, List.filter_true]
+    exact MultiRoundTree.leafOfBits_map_bit_execTrace P.serverBit (fun _ => []) P.tree
+      x cd.2 (idx, cd.1)
   rw [hleaf i, hleaf i', hprivate Finset.univ (by simpa using hcard) x i i']
 
 /-- **Full-coalition multi-round lower bound (`|S| ≤ t`)**

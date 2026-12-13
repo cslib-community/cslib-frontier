@@ -186,22 +186,6 @@ variable {n q : ℕ}
     if h : i.val ∈ S then u ⟨i.val, h⟩
     else z ⟨i.val, Finset.mem_sdiff.mpr ⟨i.property, h⟩⟩
 
-/-- Canonical bijection splitting `QuditConfig n q` into `S` and `Sᶜ`. -/
-private def splitEquiv (S : Finset (Fin n)) :
-    QuditConfig n q ≃ (S → Fin q) × ((Sᶜ : Finset (Fin n)) → Fin q) where
-  toFun x := (fun i => x i.val, fun i => x i.val)
-  invFun p := combineSplit S p.fst p.snd
-  left_inv x := by
-    funext i
-    by_cases h : i ∈ S
-    · simp only [combineSplit, h, dite_true]
-    · simp only [combineSplit, h, dite_false]
-  right_inv p := by
-    ext i
-    · simp only [combineSplit, i.property, dite_true]
-    · have hi : i.val ∉ S := Finset.mem_compl.mp i.property
-      simp only [combineSplit, hi, dite_false]
-
 /-- Lift a local subspace `W ≤ ((S → Fin q) → ℂ)` on subsystem `S ⊆ Fin n` to the full `n`-qudit
 register `EuclideanSpace ℂ (QuditConfig n q)`: vectors whose slice on `S` for every fixed
 assignment outside `S` lies in `W`. -/
@@ -330,48 +314,64 @@ theorem iInf_liftSubspace {ι : Type*} (I : Finset ι) (S : ι → Finset (Fin n
   refine iInf_congr fun j => iInf_congr fun hj => ?_
   exact liftSubspace_mono (Finset.subset_biUnion_of_mem S hj) (W j)
 
+private theorem combineSplit_restrict_compl (S : Finset (Fin n)) (u : S → Fin q)
+    (w : (Sᶜ : Finset (Fin n)) → Fin q) :
+    (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val) = w :=
+  congrArg Prod.snd ((configSplitEquiv S).right_inv (u, w))
+
+private theorem combineSplit_restrict_mem (S : Finset (Fin n)) (u : S → Fin q)
+    (w : (Sᶜ : Finset (Fin n)) → Fin q) :
+    (fun i : S => combineSplit S u w i.val) = u :=
+  congrArg Prod.fst ((configSplitEquiv S).right_inv (u, w))
+
+private theorem liftSubspaceEquiv_invFun_mem (S : Finset (Fin n))
+    (W : Submodule ℂ ((S → Fin q) → ℂ)) (g : ((Sᶜ : Finset (Fin n)) → Fin q) → W) :
+    (WithLp.toLp 2 fun x : Fin n → Fin q => (g (fun i => x i.val)).val (fun i => x i.val)) ∈
+      liftSubspace S W := by
+  intro w
+  have heq : (fun u : S → Fin q =>
+        (g (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val)).val
+          (fun i : S => combineSplit S u w i.val)) = (g w).val := by
+    funext u
+    rw [combineSplit_restrict_compl, combineSplit_restrict_mem]
+  simpa only [WithLp.ofLp_toLp, heq] using (g w).property
+
+private theorem liftSubspaceEquiv_left_inv (S : Finset (Fin n))
+    (W : Submodule ℂ ((S → Fin q) → ℂ)) (ψ : liftSubspace S W) :
+    (⟨WithLp.toLp 2 fun x : Fin n → Fin q =>
+        ψ.val.ofLp (combineSplit S (fun i => x i.val) (fun i => x i.val)),
+      liftSubspaceEquiv_invFun_mem S W
+        (fun w => ⟨fun u => ψ.val.ofLp (combineSplit S u w), ψ.property w⟩)⟩ :
+      liftSubspace S W) = ψ := by
+  ext x
+  change ψ.val.ofLp (combineSplit S (fun i => x i.val) (fun i => x i.val)) = ψ.val.ofLp x
+  have hx : combineSplit S (fun i => x i.val) (fun i => x i.val) = x :=
+    (configSplitEquiv S).left_inv x
+  rw [hx]
+
+private theorem liftSubspaceEquiv_right_inv (S : Finset (Fin n))
+    (W : Submodule ℂ ((S → Fin q) → ℂ)) (g : ((Sᶜ : Finset (Fin n)) → Fin q) → W) :
+    (fun w =>
+      (⟨fun u => (g (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val)).val
+          (fun i : S => combineSplit S u w i.val),
+        liftSubspaceEquiv_invFun_mem S W g w⟩ : W)) = g := by
+  funext w
+  ext u
+  dsimp only
+  rw [combineSplit_restrict_compl, combineSplit_restrict_mem]
+
 /-- Linear equivalence identifying `liftSubspace S W` with `((Sᶜ) → Fin q) → W`. -/
 private noncomputable def liftSubspaceEquiv (S : Finset (Fin n))
     (W : Submodule ℂ ((S → Fin q) → ℂ)) :
     liftSubspace S W ≃ₗ[ℂ] (((Sᶜ : Finset (Fin n)) → Fin q) → W) where
   toFun ψ w := ⟨fun u => ψ.val.ofLp (combineSplit S u w), ψ.property w⟩
   invFun g :=
-    ⟨WithLp.toLp 2 fun x => (g (fun i => x i.val)).val (fun i => x i.val), by
-      intro w
-      have heq : (fun u : S → Fin q =>
-            (g (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val)).val
-              (fun i : S => combineSplit S u w i.val)) = (g w).val := by
-        funext u
-        have h1 : (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val) = w := by
-          funext i
-          have hi : i.val ∉ S := Finset.mem_compl.mp i.property
-          simp only [combineSplit, hi, dite_false]
-        have h2 : (fun i : S => combineSplit S u w i.val) = u := by
-          funext i
-          simp only [combineSplit, i.property, dite_true]
-        rw [h1, h2]
-      simpa only [WithLp.ofLp_toLp, heq] using (g w).property⟩
-  map_add' := fun _ _ => by funext w; ext u; rfl
-  map_smul' := fun _ _ => by funext w; ext u; rfl
-  left_inv := fun ψ => by
-    ext x
-    change ψ.val.ofLp (combineSplit S (fun i => x i.val) (fun i => x i.val)) = ψ.val.ofLp x
-    have hx : combineSplit S (fun i => x i.val) (fun i => x i.val) = x :=
-      (splitEquiv S).left_inv x
-    rw [hx]
-  right_inv := fun g => by
-    funext w
-    ext u
-    change (g (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val)).val
-      (fun i : S => combineSplit S u w i.val) = (g w).val u
-    have h1 : (fun i : (Sᶜ : Finset (Fin n)) => combineSplit S u w i.val) = w := by
-      funext i
-      have hi : i.val ∉ S := Finset.mem_compl.mp i.property
-      simp only [combineSplit, hi, dite_false]
-    have h2 : (fun i : S => combineSplit S u w i.val) = u := by
-      funext i
-      simp only [combineSplit, i.property, dite_true]
-    rw [h1, h2]
+    ⟨WithLp.toLp 2 fun x => (g (fun i => x i.val)).val (fun i => x i.val),
+      liftSubspaceEquiv_invFun_mem S W g⟩
+  map_add' _ _ := funext fun _ => Subtype.ext (funext fun _ => rfl)
+  map_smul' _ _ := funext fun _ => Subtype.ext (funext fun _ => rfl)
+  left_inv := liftSubspaceEquiv_left_inv S W
+  right_inv := liftSubspaceEquiv_right_inv S W
 
 /-- Exact complex dimension of a lifted subspace:
 `finrank ℂ (liftSubspace S W) = q ^ (n - S.card) * finrank ℂ W`. -/
@@ -420,7 +420,7 @@ theorem liftOp_mulVec_combineSplit (S : Finset (Fin n))
     (liftOp S A *ᵥ v) (combineSplit S u₀ w) =
       (A *ᵥ (fun u : S → Fin q => v (combineSplit S u w))) u₀ := by
   simp only [mulVec, dotProduct]
-  rw [← Fintype.sum_equiv (splitEquiv S).symm _ _ fun _ => rfl, Fintype.sum_prod_type]
+  rw [← Fintype.sum_equiv (configSplitEquiv S).symm _ _ fun _ => rfl, Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun u _ => ?_
   rw [Finset.sum_eq_single w]
   · change liftOp S A (combineSplit S u₀ w) (combineSplit S u w) * v (combineSplit S u w) =
@@ -464,7 +464,7 @@ theorem codeSubspace_liftOp (S : Finset (Fin n))
   · intro hψ
     funext x
     have hx : x = combineSplit S (fun i => x i.val) (fun i => x i.val) :=
-      ((splitEquiv S).left_inv x).symm
+      ((configSplitEquiv S).left_inv x).symm
     conv_lhs => rw [hx]
     conv_rhs => rw [hx]
     rw [liftOp_mulVec_combineSplit]

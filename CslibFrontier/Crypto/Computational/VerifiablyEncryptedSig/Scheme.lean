@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level BGLS verifiably encrypted signatures over decodable pairing families
@@ -184,25 +183,13 @@ theorem isValidVES_eq_isSome_decodeVES (P : DecodablePairingGroupFamily) (d : P.
   rw [isValidVES_eq_isSome_decodeVES, decodeVES_encodeVES]; rfl
 
 /-- `isValidVES` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_isValidVES (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => isValidVES P p.1 p.2)
       (encProd P.G₀.encDesc encBits) encBool := by
-  let E := encProd P.G₀.encDesc encBits
-  have hd : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => p.1) E P.G₀.encDesc := by
-    fun_prop
-  have hw : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => p.2) E encBits := by fun_prop
-  have hdec : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => vesPairDecoder.decode p.2)
-      E encWordPair := vesPairDecoder.computableInPolyTime.comp hw
-  have hre : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => encWordPair (vesPairDecoder.decode p.2)) E encBits :=
-    hdec.of_enc_eq fun _ => rfl
-  have hframe : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => decide (encWordPair (vesPairDecoder.decode p.2) = p.2))
-      E encBool := (hre.beq hw).of_enc_eq fun p => by simp [beq_eq_decide]; rfl
-  have h1 := P.computableInPolyTime_isElem₀_app hd ((ComputableInPolyTime.fst _ _).comp hdec)
-  have h2 := P.computableInPolyTime_isElem₀_app hd ((ComputableInPolyTime.snd _ _).comp hdec)
-  exact (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' hframe h1) h2).of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime encWordPair (encProd encBits encBits) encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  realize_ppt [isValidVES]
 
 /-! ### Word-level adjudicator key generation -/
 
@@ -243,7 +230,7 @@ theorem closeTo_vesAdjKeyGenWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.
 /-- Word-level adjudicator key generation is uniform strict PPT. -/
 theorem isPPTOn_vesAdjKeyGenWord (P : PairingGroupFamily) :
     IsPPTOn (encVESKeyGenInput P) encVESAdjKeyPair (fun x => vesAdjKeyGenWord P x.1 x.2) := by
-  ppt [vesAdjKeyGenWord]
+  realize_ppt [vesAdjKeyGenWord]
 
 /-! ### Word-level VES creation, verification, re-randomization, and adjudication -/
 
@@ -260,7 +247,7 @@ and returns `encWordPair (skS • h + r • pkA₁, r • g₀)`. -/
 theorem isPPTOn_vesCreateWord (P : PairingGroupFamily) :
     IsPPTOn (encVESCreateInput P) encBits
       (fun x => vesCreateWord P x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2) := by
-  ppt [vesCreateWord]
+  realize_ppt [vesCreateWord]
 
 /-- Word-level VES verification on an encoded digest `hWord`: checks canonical framing and `G₀`
 membership via `isValidVES`, and checks `pair ω g₁ = pair h pkS + pair μ pkA₂` in `GT`. -/
@@ -277,29 +264,7 @@ theorem computableInPolyTime_vesVerifyWord (P : DecodablePairingGroupFamily) :
       (fun x : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
         vesVerifyWord P x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2)
       (encVESVerifyInput P.toPairingGroupFamily) encBool := by
-  let E := encVESVerifyInput P.toPairingGroupFamily
-  have hd : ComputableInPolyTime (fun x : _ => x.1) E P.G₀.encDesc := by fun_prop
-  have hpkS : ComputableInPolyTime (fun x : _ => x.2.1) E encBits := by fun_prop
-  have hpkA : ComputableInPolyTime (fun x : _ => x.2.2.1) E encBits := by fun_prop
-  have hh : ComputableInPolyTime (fun x : _ => x.2.2.2.1) E encBits := by fun_prop
-  have hv : ComputableInPolyTime (fun x : _ => x.2.2.2.2) E encBits := by fun_prop
-  have hvalid := (computableInPolyTime_isValidVES P).comp (hd.prod hv)
-  have hdec := vesPairDecoder.computableInPolyTime.comp hv
-  have hω := (ComputableInPolyTime.fst encBits encBits).comp hdec
-  have hμ := (ComputableInPolyTime.snd encBits encBits).comp hdec
-  have hlhs := P.computableInPolyTime_pairEncoded.comp
-    (hd.prod (hω.prod (P.G₁.computableInPolyTime_encode_generator hd)))
-  have hrhs := P.GT.computableInPolyTime_add.comp (hd.prod
-    ((P.computableInPolyTime_pairEncoded.comp (hd.prod (hh.prod hpkS))).prod
-      (P.computableInPolyTime_pairEncoded.comp (hd.prod (hμ.prod hpkA)))))
-  have heq : ComputableInPolyTime
-      (fun x : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        let p := vesPairDecoder.decode x.2.2.2.2
-        decide (P.pairEncoded (x.1, p.1, P.G₁.encode x.1 (P.G₁.generator x.1)) =
-          P.GT.add (x.1, P.pairEncoded (x.1, x.2.2.2.1, x.2.1),
-            P.pairEncoded (x.1, p.2, x.2.2.1))))
-      E encBool := (hlhs.beq hrhs).of_enc_eq fun _ => by simp [beq_eq_decide]
-  exact (ComputableInPolyTime.bool_and' hvalid heq).of_enc_eq fun _ => rfl
+  realize_ppt [vesVerifyWord]
 
 /-- Word-level public re-randomization of an encoded VES pair using fresh blinding scalar
 `r' ← P.G₀.sampleExp n d`. -/
@@ -315,7 +280,7 @@ theorem computableInPolyTime_vesVerifyWord (P : DecodablePairingGroupFamily) :
 theorem isPPTOn_vesReRandWord (P : PairingGroupFamily) :
     IsPPTOn (encVESReRandInput P) encBits
       (fun x => vesReRandWord P x.1 x.2.1 x.2.2.1 x.2.2.2) := by
-  ppt [vesReRandWord]
+  realize_ppt [vesReRandWord]
 
 /-- Word-level adjudication: given adjudicator secret key word `skAWord` and VES word `vesWord`,
 extracts `ω - skA • μ = ω + (q - skA % q) • μ` as a `G₀` element word. -/
@@ -330,23 +295,7 @@ theorem computableInPolyTime_vesAdjudicateWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool =>
         vesAdjudicateWord P x.1 x.2.1 x.2.2)
       (encDescBitsPair P.G₀.encDesc) encBits := by
-  let E := encDescBitsPair P.G₀.encDesc
-  have hd : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => x.1) E
-      P.G₀.encDesc := by fun_prop
-  have hsk : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => ofBits x.2.1) E
-      encNat := by
-    dsimp only [E, encDescBitsPair]
-    fun_prop
-  have hdec := vesPairDecoder.computableInPolyTime.comp
-    (by fun_prop : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => x.2.2) E
-      encBits)
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hneg := hq.binary_sub' (hsk.binary_mod' hq)
-  exact (P.G₀.computableInPolyTime_add.comp (hd.prod
-    (((ComputableInPolyTime.fst encBits encBits).comp hdec).prod
-      (P.G₀.computableInPolyTime_smul.comp
-        (hd.prod (hneg.prod ((ComputableInPolyTime.snd encBits encBits).comp hdec))))))).of_enc_eq
-    fun _ => rfl
+  realize_ppt [vesAdjudicateWord]
 
 /-- On canonical inputs, `vesAdjudicateWord` equals the encoded algebraic adjudication
 `adjudicate skA v`. -/

@@ -20,9 +20,8 @@ import Mathlib.Tactic.LinearCombination
 
 Algebraic fixed-first-coordinate DDH rerandomization ([BonehShoup2023], Section 10.11,
 Exercises 10.8 and 10.11, pp. 425–426) formulated directly over an additive `ZMod q`-module
-`G` with base element `g : G`, shared by both `PrimeOrderGroupFamily` Multi-DDH reductions
-(`CslibFrontier/Crypto/Computational/DiffieHellman/MultiDDH.lean`) and fixed-group threshold
-DDH-PRF reductions (`CslibFrontier/Crypto/Protocols/ThresholdPRF.lean`).
+`G` with base element `g : G`, used by `PrimeOrderGroupFamily` Multi-DDH reductions
+(`CslibFrontier/Crypto/Computational/DiffieHellman/MultiDDH.lean`).
 
 ## Main definitions
 
@@ -105,8 +104,7 @@ theorem finiteMultiDDHRerandomizeLaw_real {G : Type*} [AddCommGroup G] (q : ℕ)
   rw [finiteMultiDDHRealTupleLaw,
     ← PMF.uniformOfFintype_prod_map_fst (α := ι → ZMod q) (β := ι → ZMod q),
     PMF.map_comp, finiteMultiDDHRerandomizeLaw]
-  relabel_uniform
-    (fun r : ι → ZMod q × ZMod q => (fun i => (r i).1 + (r i).2 * β, fun i => (r i).2))
+  relabel_uniform (fun r => (fun i => (r i).1 + (r i).2 * β, fun i => (r i).2))
   · intro r₁ r₂ h
     funext i
     have h₁ := congr_fun (Prod.mk.inj h).1 i
@@ -124,9 +122,8 @@ theorem finiteMultiDDHRerandomizeLaw_random {G : Type*} [AddCommGroup G] (q : �
     finiteMultiDDHRerandomizeLaw q g ι (α • g) (β • g) (γ • g) =
       finiteMultiDDHRandomTupleLaw q g ι := by
   rw [finiteMultiDDHRandomTupleLaw, finiteMultiDDHRerandomizeLaw]
-  relabel_uniform
-    (fun r : ι → ZMod q × ZMod q => fun i =>
-      ((r i).1 + (r i).2 * β, α * ((r i).1 + (r i).2 * β) + (r i).2 * (γ - α * β)))
+  relabel_uniform (fun r i =>
+    ((r i).1 + (r i).2 * β, α * ((r i).1 + (r i).2 * β) + (r i).2 * (γ - α * β)))
   · intro r₁ r₂ h
     funext i
     have hi := Prod.mk.inj (congr_fun h i)

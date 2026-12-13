@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.AuthCodes
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PairwiseIndependentHash.Universal
@@ -91,11 +92,8 @@ theorem succProbability_impersonationGame_le_of_impProb_le {S M K : ℕ → Type
     {c : ∀ n, AuthCode (S n) (M n) (K n)} {adv : ∀ n, PMF (M n)} {n : ℕ} {p : ℝ≥0}
     (hp : ∀ m : M n, impProb (c n) m ≤ p) :
     Game.succProbability (impersonationGame c adv n) ≤ p := by
-  have htrue : (impersonationGame c adv n) true ≤ p := by
-    rw [impersonationGame_apply_true]
-    exact Cslib.Probability.PMF.tsum_mul_le_of_forall_le (adv n) fun m => hp m
-  simpa only [Game.succProbability, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top htrue
+  rw [Game.succProbability_le_iff_apply_true_le, impersonationGame_apply_true]
+  exact Cslib.Probability.PMF.tsum_mul_le_of_forall_le (adv n) fun m => hp m
 
 /-- Concrete `Game.SuccWithin` impersonation bound for an authentication code family whenever every
 message has impersonation probability at most `ε n r`. -/
@@ -166,16 +164,12 @@ private theorem not_succWithin_impersonationGame_of_witness {Resource : Type*}
   classical
   let adv : ∀ m, PMF (M m) := fun m =>
     PMF.pure (if hm : m = n then hm ▸ mBad else Classical.arbitrary (M m))
-  intro hsucc
-  have hbound : Game.succProbability (impersonationGame c adv n) ≤ ε n r₀ :=
-    hsucc n r₀ adv (hWithin _)
-  have himp : p ≤ Game.succProbability (impersonationGame c adv n) := by
-    refine ENNReal.le_toNNReal_of_coe_le ?_ (PMF.apply_ne_top _ true)
-    rw [impersonationGame_apply_true, tsum_eq_single mBad]
-    · simpa only [adv, dite_true, PMF.pure_apply, ite_true, one_mul] using hmBad
-    · intro m hm
-      simp only [adv, dite_true, PMF.pure_apply, hm, ↓reduceIte, zero_mul]
-  exact not_lt_of_ge (himp.trans hbound) hε
+  refine Game.SuccWithin.not_of_lt n r₀ adv (hWithin _)
+    (hε.trans_le <| Game.le_succProbability_iff_le_apply_true.mpr ?_)
+  rw [impersonationGame_apply_true, tsum_eq_single mBad]
+  · simpa only [adv, dite_true, PMF.pure_apply, ite_true, one_mul] using hmBad
+  · intro m hm
+    simp only [adv, dite_true, PMF.pure_apply, hm, ↓reduceIte, zero_mul]
 
 /-- General impersonation refutation: if `Within` permits point-mass forgeries at `(n, r₀)` and
 `ε n r₀ < |S n| / |M n|`, then `Game.SuccWithin` fails. -/
@@ -323,24 +317,21 @@ theorem succProbability_substitutionGame_le_of_subJointProb_le {S T K : ℕ → 
     (hp : ∀ s : S n, ∀ t : T n, ∀ s' t', s' ≠ s →
       subJointProb (c n).toAuthCode (s, t) (s', t') ≤ p) :
     Game.succProbability (substitutionGame c msgDist adv n) ≤ Fintype.card (T n) * p := by
-  have htrue : (substitutionGame c msgDist adv n) true ≤
-      ((Fintype.card (T n) * p : ℝ≥0) : ℝ≥0∞) := by
-    classical
-    rw [substitutionGame, PMF.bind_apply]
-    refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le (msgDist n) fun s => ?_
-    rw [substitutionGiven_apply_true (c n) (adv n) s, ENNReal.coe_mul, ENNReal.coe_natCast]
-    calc ∑ t : T n, ∑' forgery : S n × T n, adv n (s, t) forgery *
-          (if forgery.1 ≠ s then subJointProb (c n).toAuthCode (s, t) forgery else 0)
-        ≤ ∑ _t : T n, (p : ℝ≥0∞) := by
-          refine Finset.sum_le_sum fun t _ =>
-            Cslib.Probability.PMF.tsum_mul_le_of_forall_le (adv n (s, t)) fun forgery => ?_
-          split_ifs with hs
-          · exact hp s t forgery.1 forgery.2 hs
-          · exact zero_le
-      _ = (Fintype.card (T n) : ℝ≥0∞) * p := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  simpa only [Game.succProbability, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top htrue
+  classical
+  rw [Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul, ENNReal.coe_natCast,
+    substitutionGame, PMF.bind_apply]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le (msgDist n) fun s => ?_
+  rw [substitutionGiven_apply_true (c n) (adv n) s]
+  calc ∑ t : T n, ∑' forgery : S n × T n, adv n (s, t) forgery *
+        (if forgery.1 ≠ s then subJointProb (c n).toAuthCode (s, t) forgery else 0)
+      ≤ ∑ _t : T n, (p : ℝ≥0∞) := by
+        refine Finset.sum_le_sum fun t _ =>
+          Cslib.Probability.PMF.tsum_mul_le_of_forall_le (adv n (s, t)) fun forgery => ?_
+        split_ifs with hs
+        · exact hp s t forgery.1 forgery.2 hs
+        · exact zero_le
+    _ = (Fintype.card (T n) : ℝ≥0∞) * p := by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
 /-- Concrete `Game.SuccWithin` adaptive substitution bound from a `subJointProb` upper bound. -/
 theorem succWithin_substitutionGame_of_subJointProb_le {Resource : Type*} {S T K : ℕ → Type*}
@@ -466,12 +457,12 @@ theorem not_succWithin_substitutionGame_cartesian {Resource : Type*} {S T K : �
     hsucc n r₀ adv (hWithin fAtk)
   have hsuccGe : (Fintype.card (T n) : ℝ≥0)⁻¹ ≤
       Game.succProbability (substitutionGame c msgDist adv n) := by
-    refine ENNReal.le_toNNReal_of_coe_le ?_ (PMF.apply_ne_top _ true)
-    rw [substitutionGame, PMF.bind_apply]
-    calc (((Fintype.card (T n) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)
+    rw [Game.le_succProbability_iff_le_apply_true,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
+      substitutionGame, PMF.bind_apply]
+    calc (Fintype.card (T n) : ℝ≥0∞)⁻¹
         = (∑' s : S n, (msgDist n) s) * (Fintype.card (T n) : ℝ≥0∞)⁻¹ := by
-          rw [PMF.tsum_coe, one_mul,
-            ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+          rw [PMF.tsum_coe, one_mul]
       _ = ∑' s : S n, (msgDist n) s *
             ∑ t : T n, (Fintype.card (T n) : ℝ≥0∞)⁻¹ * impProb (c n).toAuthCode (s, t) := by
           rw [← ENNReal.tsum_mul_right]

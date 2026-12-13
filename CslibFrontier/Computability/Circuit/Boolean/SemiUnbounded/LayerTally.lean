@@ -43,9 +43,9 @@ abbrev LayerTranscript (C : LayeredSemiUnboundedCircuit G) (k : ℕ) :=
 
 /-- Gates represented in a transcript. -/
 @[expose] noncomputable def LayerTranscript.selected [Fintype G] (t : LayerTranscript C k) :
-    Finset {g // C.layer g = k} := by
-  classical
-  exact univ.filter fun g => (t g).isSome
+    Finset {g // C.layer g = k} :=
+  open scoped Classical in
+  univ.filter fun g => (t g).isSome
 
 /-- Weight contributed by a selected tree, with zero for a skipped gate. -/
 @[expose] def LayerTranscript.weightAt (t : LayerTranscript C k) (w : G → ℕ)

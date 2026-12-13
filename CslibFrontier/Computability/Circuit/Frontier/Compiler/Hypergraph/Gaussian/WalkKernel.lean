@@ -80,12 +80,10 @@ theorem stepWeight_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c
 
 theorem stepWeight_le {r : ℕ} (hr : 2 ≤ r) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c K₀) :
     stepWeight c K₀ r θ x y ≤ θ := by
-  have hx1 : (1 : ℝ) ≤ (bipBranch c K₀ r x : ℝ) := by exact_mod_cast one_le_bipBranch c K₀ hr x
-  have hy1 : (1 : ℝ) ≤ (bipBranch c K₀ r y : ℝ) := by exact_mod_cast one_le_bipBranch c K₀ hr y
   have hx : (1 : ℝ) ≤ √(bipBranch c K₀ r x : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg _)).mpr (by linarith)
+    one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr x)
   have hy : (1 : ℝ) ≤ √(bipBranch c K₀ r y : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg _)).mpr (by linarith)
+    one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr y)
   have hden : (1 : ℝ) ≤ √(√(bipBranch c K₀ r x : ℝ) * √(bipBranch c K₀ r y : ℝ)) :=
     (le_sqrt zero_le_one (by positivity)).mpr (by nlinarith)
   exact div_le_self hθ hden
@@ -390,9 +388,8 @@ theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost 
     obtain ⟨y, hadj, heq⟩ := exists_step_of_walkMax_lt c K₀ r θ m hlt
     exact Finset.mem_biUnion.mpr ⟨y, Finset.mem_filter.mpr ⟨Finset.mem_univ y, hadj⟩,
       Finset.mem_filter.mpr ⟨Finset.mem_univ z, hadj, hlt, heq⟩⟩
-  have hbr1 : (1 : ℝ) ≤ (bipBranch c K₀ r x : ℝ) := by exact_mod_cast one_le_bipBranch c K₀ hr x
   have h1_br : (1 : ℝ) ≤ √(bipBranch c K₀ r x : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg _)).mpr (by linarith)
+    one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr x)
   have hterm (y : BipNode c K₀) :
       ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 ≤ θ ^ (2 * (m + 1)) := by
     calc ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2

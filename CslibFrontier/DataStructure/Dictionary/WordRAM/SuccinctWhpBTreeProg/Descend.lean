@@ -16,9 +16,9 @@ import CslibFrontier.Tactic.Realize
 /-!
 # Layout-Parameterized Read-Only Root-to-Leaf B+-Tree Descent (`descendLoopLayoutProg`)
 
-Implements and certifies the bounded `iterate` read-only root-to-leaf descent subroutine
-`descendLoopLayoutProg` over `Basis.exact` with `RealizesBounded`, `Memory.RWConfined`, and
-`Memory.FramedTriple`.
+Implements and certifies the bounded `iterate` read-only root-to-leaf descent subroutines
+`descendLoopLayoutProg` and `descendLoopGenProg` over `Basis.exact` with `RealizesBounded` /
+`Realizes`, `Memory.RWConfined`, and `ValidProg`.
 -/
 
 public section
@@ -96,7 +96,6 @@ private theorem realizesBounded_descendStepLayout :
     have ht := hval.htMin
     have h4k := hval.h4key
     have h2v := hval.h2val
-    have hk_cap := hval.hkeyCap
     obtain ⟨hcur_lt, hcnt_le, _, hkw_cnt, _, _, hlanes⟩ :=
       validSubtree_root_bounds_gen (Nat.le_trans (by decide) hval.two_le_tMin)
         hval.hmetaCap hhi hv
@@ -119,9 +118,8 @@ private theorem realizesBounded_descendStepLayout :
     | exact (by nlinarith : r.wValLane < r.w)
     | (rw [swarRankScalarProg_eq_pure, StateTransitionSpec.clientResult_pure]
        have hrank_le : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
-           (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord := by
-         rw [swarRank_eq_count_lt (by omega) hk_cap (hqhi.trans_lt hhi) hkw_cnt hlanes]
-         exact (card_filter_le _ _).trans_eq (card_range _)
+           (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord :=
+         swarRank_le_cnt _ _ _ _ _
        have hprod : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
            (sl.nodes cur).keysWord * r.wValLane < r.w := by
          have hle : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
@@ -138,6 +136,24 @@ def DescendLoopLayoutPre (w : ℕ) :
     ((BTreeSliceRef × ℕ) × ℕ) × ℕ → Memory.State → Prop
   | ((d0, cur), fuel), s =>
     iterationSafe descendStepLayoutProg DescendStepLayoutPre w d0 fuel cur s
+
+/-- Zero-fuel base case for `DescendLoopLayoutPre`. -/
+@[simp] theorem descendLoopLayoutPre_zero (w : ℕ) (d0 : BTreeSliceRef × ℕ) (cur : ℕ)
+    (s : Memory.State) :
+    DescendLoopLayoutPre w ((d0, cur), 0) s :=
+  trivial
+
+/-- Step-1 elimination for `DescendLoopLayoutPre`: positive fuel `fuel + 1` requires the initial
+read-only descent subtree invariants at `((r, q), cur)`. -/
+theorem descendLoopLayoutPre_succ_exists {w q cur fuel : ℕ} {r : BTreeSliceRef}
+    {s : Memory.State} (h : DescendLoopLayoutPre w (((r, q), cur), fuel + 1) s) :
+    ∃ B sl isRoot lo hi mf T,
+      r.Valid B w ∧
+      r.MemRep B.nSlice sl s.mem ∧
+      T.rootIdx = cur ∧
+      lo ≤ q ∧ q ≤ hi ∧ hi < 2 ^ r.fpBits ∧
+      ValidSubtree isRoot r.fpBits r.wValLane r.tMin sl.alloc sl.nodes lo hi mf T :=
+  h.1
 
 theorem realizesBounded_descendLoopLayout :
     RealizesBounded .exact descendLoopLayoutProg
@@ -279,6 +295,17 @@ theorem descendLoopLayoutProg_spec {isRoot : Bool}
     · simpa only [hst, hres] using ih_rw
     · simpa only [hst, hres] using ih_safe
 
+/-- Sufficient introduction rule for `DescendLoopLayoutPre` at arbitrary fuel `fuel` from
+valid subtree invariants. -/
+theorem descendLoopLayoutPre_of_validSubtree {isRoot : Bool}
+    {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur fuel lo hi : ℕ}
+    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {T : BTreeTree} {s : Memory.State}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
+    (hrt : T.rootIdx = cur) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hhi : hi < 2 ^ r.fpBits)
+    (hT : ValidSubtree isRoot r.fpBits r.wValLane r.tMin sl.alloc sl.nodes lo hi mf T) :
+    DescendLoopLayoutPre w (((r, q), cur), fuel) s :=
+  (descendLoopLayoutProg_spec hv hrep hrt hqlo hqhi hhi hT).2.2.2.2
+
 /-- Bounded `iterate` loop refining `descendToLeaf`
 (`d = (((((cp, base), sIdx), q), cur), fuel)`). -/
 @[irreducible] def descendLoopGenProg :
@@ -288,11 +315,19 @@ theorem descendLoopLayoutProg_spec {isRoot : Bool}
     descendLoopLayoutProg (((r, q), cur), fuel)
 
 /-- Precondition for `descendLoopGenProg` (`d = (((((cp, base), sIdx), q), cur), fuel)`). -/
-def DescendLoopGenPre (w : ℕ) :
+@[expose] def DescendLoopGenPre (w : ℕ) :
     ((((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ) × ℕ → Memory.State → Prop
   | (((((cp, base), sIdx), q), cur), fuel), s =>
     WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp ∧
       DescendLoopLayoutPre w (((whpBTreeSliceRef cp base sIdx, q), cur), fuel) s
+
+/-- Characterization of `DescendLoopGenPre`. -/
+theorem descendLoopGenPre_iff {w : ℕ} {cp : WhpCoreParams} {base sIdx q cur fuel : ℕ}
+    {s : Memory.State} :
+    DescendLoopGenPre w (((((cp, base), sIdx), q), cur), fuel) s ↔
+      WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp ∧
+        DescendLoopLayoutPre w (((whpBTreeSliceRef cp base sIdx, q), cur), fuel) s :=
+  Iff.rfl
 
 private theorem realizesBounded_descendLoopGen :
     RealizesBounded .exact descendLoopGenProg

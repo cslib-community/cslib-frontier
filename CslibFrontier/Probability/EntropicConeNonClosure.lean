@@ -11,6 +11,9 @@ public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.MethodOfTypes
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.GroupTheory.Index
@@ -107,13 +110,8 @@ private lemma xor3_pmf_const_on_support {α β γ : Type*} [Finite α] [Finite �
     have hmem' : ((y, z), x) ∈ (P.map fun t => ((t.1.2, t.2), t.1.1)).support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨((x, y), z), hmem, rfl⟩
     have h3 := conditionalEntropy_eq_zero_apply_eq_fst _ hX hmem'
-    have h4 : (P.map fun t => ((t.1.2, t.2), t.1.1)) ((y, z), x) = P ((x, y), z) := by
-      rw [PMF.map_apply, tsum_eq_single ((x, y), z)]
-      · simp
-      · rintro ⟨⟨x', y'⟩, z'⟩ hne
-        have hneq : ((y, z), x) ≠ ((y', z'), x') := fun heq =>
-          hne (by cases heq; rfl)
-        simp [hneq]
+    have h4 : (P.map fun t => ((t.1.2, t.2), t.1.1)) ((y, z), x) = P ((x, y), z) :=
+      map_apply_eq_of_unique P (a₀ := ((x, y), z)) rfl fun ⟨⟨_, _⟩, _⟩ _ h => by cases h; rfl
     have h5 := mutualInfo_eq_zero_apply_eq_mul (P.map fun t => (t.1.2, t.2)) hYZ y z
     simp only [PMF.map_comp] at h3 h5
     have h3' : (P.map fun t => ((t.1.2, t.2), t.1.1)) ((y, z), x) =
@@ -132,18 +130,16 @@ private lemma xor3_pmf_const_on_support {α β γ : Type*} [Finite α] [Finite �
     change (P.map Prod.fst) (x₁, y₀) ≠ 0
     rw [hmul]
     exact mul_ne_zero hx₁ hy₀
-  obtain ⟨⟨⟨x₁', y₀'⟩, z₀⟩, hmem₁, heq₁⟩ := (PMF.mem_support_map_iff _ _ _).mp hxy₀
-  rcases Prod.mk.inj heq₁ with ⟨rfl, rfl⟩
-  have hz₀ : z₀ ∈ PZ.support := (PMF.mem_support_map_iff _ _ _).mpr ⟨((x₁', y₀'), z₀), hmem₁, rfl⟩
+  supp_cases hxy₀ with ⟨⟨⟨x₁', y₀'⟩, z₀⟩, hmem₁, rfl, rfl⟩
+  have hz₀ : z₀ ∈ PZ.support := (PMF.mem_support_map_iff _ _ _).mpr ⟨((x₁, y₀), z₀), hmem₁, rfl⟩
   have hxz₀ : (x₂, z₀) ∈ (P.map fun t => (t.1.1, t.2)).support := by
     have hmul := mutualInfo_eq_zero_apply_eq_mul (P.map fun t => (t.1.1, t.2)) hXZ x₂ z₀
     simp only [PMF.map_comp] at hmul
     change (P.map fun t => (t.1.1, t.2)) (x₂, z₀) ≠ 0
     rw [hmul]
     exact mul_ne_zero hx₂ hz₀
-  obtain ⟨⟨⟨x₂', y₁⟩, z₀'⟩, hmem₂, heq₂⟩ := (PMF.mem_support_map_iff _ _ _).mp hxz₀
-  rcases Prod.mk.inj heq₂ with ⟨rfl, rfl⟩
-  exact (heq_x_z x₁' y₀' z₀' hmem₁).trans (heq_x_z x₂' y₁ z₀' hmem₂).symm
+  supp_cases hxz₀ with ⟨⟨⟨x₂', y₁⟩, z₀'⟩, hmem₂, rfl, rfl⟩
+  exact (heq_x_z x₁ y₀ z₀' hmem₁).trans (heq_x_z x₂' y₁ z₀' hmem₂).symm
 
 private lemma entropy_eq_logb_card_of_const_on_support {α : Type*} [Finite α] (p : PMF α)
     (hconst : ∀ x y : α, x ∈ p.support → y ∈ p.support → p x = p y) :
@@ -296,9 +292,7 @@ private lemma xor3PMF_pairs_and_triple {n : ℕ} (hn : 3 ≤ n) :
     entVec (xor3PMF n) ({⟨0, by omega⟩} ∪ {⟨1, by omega⟩} ∪ {⟨2, by omega⟩}) = 2 := by
   have hlog4 : entropy (PMF.uniformOfFintype (Bool × Bool)) = 2 := by
     rw [entropy_uniform, Fintype.card_prod, Fintype.card_bool]
-    have h4 : ((2 * 2 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
-    rw [h4, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
-    ring
+    real_log [Real.logb]
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [Finset.singleton_union, entVec_pair, xor3PMF, PMF.map_comp]
     rw [entropy_map_of_injective _ (fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h => by
@@ -347,14 +341,7 @@ theorem entropicRegion_ssubset_almostEntropic {n : ℕ} (hn : 3 ≤ n) :
     (by simp only [h, Pi.smul_apply, smul_eq_mul, hp12]; norm_num)
     (by simp only [h, Pi.smul_apply, smul_eq_mul, ht012]; norm_num)
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm1
-  have hlog2 : Real.logb 2 ((m : ℝ) ^ (2 : ℕ)) = 1 := by
-    rw [Real.logb_pow, ← hm_log]
-    ring
-  have hm2 : (m : ℝ) ^ (2 : ℕ) = 2 := by
-    have hpow := Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1)
-      (pow_pos hm_pos 2)
-    rw [hlog2, Real.rpow_one] at hpow
-    exact hpow.symm
+  have hm2 : (m : ℝ) ^ (2 : ℕ) = 2 := by real_log [Real.logb, hm_log]
   have hm2_nat : m ^ 2 = 2 := by exact_mod_cast hm2
   rcases m with _ | _ | m
   · norm_num at hm2_nat
@@ -912,16 +899,11 @@ private lemma abs_groupEntVec_div_sub_entVec_le {n N : ℕ} {α : Fin n → Type
     lt_of_lt_of_le (mul_pos (inv_pos.mpr hbase_pos) hpow_pos) hsand.1
   have hlog_u : Real.logb 2 ((typeClass N (margCount count S)).card : ℝ) ≤
       (N : ℝ) * entropy (empiricalPMF N hN (margCount count S) (margCount_sum count hsum S)) := by
-    have := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hcard_pos hsand.2
-    rwa [Real.logb_rpow (by norm_num) (by norm_num)] at this
+    real_log [Real.logb, hsand.2]
   have hlog_l : -((Fintype.card (∀ i : ↥S, α i) : ℝ) * Real.logb 2 (N + 1 : ℝ)) +
       (N : ℝ) * entropy (empiricalPMF N hN (margCount count S) (margCount_sum count hsum S)) ≤
       Real.logb 2 ((typeClass N (margCount count S)).card : ℝ) := by
-    have hle := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-      (mul_pos (inv_pos.mpr hbase_pos) hpow_pos) hsand.1
-    rw [Real.logb_mul (inv_ne_zero hbase_pos.ne') hpow_pos.ne', Real.logb_inv,
-      Real.logb_pow, Real.logb_rpow (by norm_num) (by norm_num)] at hle
-    exact hle
+    real_log [Real.logb, hsand.1]
   have hlogN_nn : 0 ≤ Real.logb 2 (N + 1 : ℝ) :=
     Real.logb_nonneg (by norm_num) (by linarith)
   rw [abs_le]
@@ -949,29 +931,21 @@ private lemma tendsto_logb_add_one_div (c : ℝ) :
     have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
     have hsq : 0 < Real.sqrt ((k + 1 : ℕ) : ℝ) := Real.sqrt_pos.mpr (by linarith)
     refine ⟨div_nonneg (Real.logb_nonneg (by norm_num) (by linarith)) (by linarith), ?_⟩
-    have hln : Real.log (((k + 1 : ℕ) : ℝ) + 1) ≤ 2 * Real.sqrt ((k + 1 : ℕ) : ℝ) := by
-      have h1 := Real.log_le_sub_one_of_pos
-        (show 0 < Real.sqrt (((k + 1 : ℕ) : ℝ) + 1) by positivity)
-      have h2 : Real.log (((k + 1 : ℕ) : ℝ) + 1) =
-          2 * Real.log (Real.sqrt (((k + 1 : ℕ) : ℝ) + 1)) := by
-        rw [Real.log_sqrt (by linarith)]
-        ring
-      have h3 : Real.sqrt (((k + 1 : ℕ) : ℝ) + 1) - 1 ≤ Real.sqrt ((k + 1 : ℕ) : ℝ) := by
-        have hsq1 : Real.sqrt (((k + 1 : ℕ) : ℝ) + 1) ≤ Real.sqrt ((k + 1 : ℕ) : ℝ) + 1 := by
-          rw [← Real.sqrt_sq (by positivity : 0 ≤ Real.sqrt ((k + 1 : ℕ) : ℝ) + 1)]
-          apply Real.sqrt_le_sqrt
-          nlinarith [Real.sq_sqrt (by linarith : (0 : ℝ) ≤ ((k + 1 : ℕ) : ℝ))]
-        linarith
+    have h1 := Real.log_le_sub_one_of_pos
+      (show 0 < Real.sqrt (((k + 1 : ℕ) : ℝ) + 1) by positivity)
+    have h3 : Real.sqrt (((k + 1 : ℕ) : ℝ) + 1) - 1 ≤ Real.sqrt ((k + 1 : ℕ) : ℝ) := by
+      have hsq1 : Real.sqrt (((k + 1 : ℕ) : ℝ) + 1) ≤ Real.sqrt ((k + 1 : ℕ) : ℝ) + 1 := by
+        rw [← Real.sqrt_sq (by positivity : 0 ≤ Real.sqrt ((k + 1 : ℕ) : ℝ) + 1)]
+        apply Real.sqrt_le_sqrt
+        nlinarith [Real.sq_sqrt (by linarith : (0 : ℝ) ≤ ((k + 1 : ℕ) : ℝ))]
       linarith
-    rw [Real.logb, div_div, div_le_div_iff₀ (by positivity) (by positivity)]
+    have hln : Real.log (((k + 1 : ℕ) : ℝ) + 1) ≤ 2 * Real.sqrt ((k + 1 : ℕ) : ℝ) := by
+      real_log [h1, h3]
     have hmul : Real.sqrt ((k + 1 : ℕ) : ℝ) * Real.sqrt ((k + 1 : ℕ) : ℝ) = ((k + 1 : ℕ) : ℝ) :=
       Real.mul_self_sqrt (by linarith)
-    have hstep := mul_le_mul_of_nonneg_right hln
-      (by positivity : 0 ≤ Real.log 2 * Real.sqrt ((k + 1 : ℕ) : ℝ))
-    calc Real.log (((k + 1 : ℕ) : ℝ) + 1) * (Real.log 2 * Real.sqrt ((k + 1 : ℕ) : ℝ))
-        ≤ 2 * Real.sqrt ((k + 1 : ℕ) : ℝ) * (Real.log 2 * Real.sqrt ((k + 1 : ℕ) : ℝ)) := hstep
-      _ = 2 * (Real.log 2 * (Real.sqrt ((k + 1 : ℕ) : ℝ) * Real.sqrt ((k + 1 : ℕ) : ℝ))) := by ring
-      _ = 2 * (Real.log 2 * ((k + 1 : ℕ) : ℝ)) := by rw [hmul]
+    rw [Real.logb, div_div, div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith [mul_le_mul_of_nonneg_right hln
+      (by positivity : 0 ≤ Real.log 2 * Real.sqrt ((k + 1 : ℕ) : ℝ))]
   have hsq_tend : Tendsto (fun k : ℕ => 2 / (Real.log 2 * Real.sqrt ((k + 1 : ℕ) : ℝ)))
       atTop (nhds 0) := by
     have h1 : Tendsto (fun k : ℕ => Real.sqrt ((k + 1 : ℕ) : ℝ)) atTop atTop :=

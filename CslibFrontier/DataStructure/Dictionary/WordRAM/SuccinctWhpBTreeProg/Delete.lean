@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Certified SWAR B+-Tree Lazy Leaf Deletion (`btreeDeleteLayoutProg`, `btreeDeleteGenProg`)
@@ -137,15 +138,9 @@ private theorem btreeDeleteLayout_hit_eval {r : BTreeSliceRef} {B : BTreePoolBou
     rw [clientState_bind, clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg,
       clientState_bind, clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg]
     rfl
-  · unfold btreeDeleteLayoutProg
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1]
-    simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte, hcnt_div]
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, clientState_wordDeleteAtGenProg,
-      clientResult_wordDeleteAtGenProg, memoryCost_wordDeleteAtGenProg,
-      memoryCost_bind, clientState_wordDeleteAtGenProg,
-      clientResult_wordDeleteAtGenProg, memoryCost_wordDeleteAtGenProg,
-      memoryCost_writeBTreeNodeLayout]
-    omega
+  · prog_cost [btreeDeleteLayoutProg, hst, hres1, Nat.one_ne_zero, hcnt_div,
+      clientState_wordDeleteAtGenProg, clientResult_wordDeleteAtGenProg,
+      memoryCost_wordDeleteAtGenProg, memoryCost_writeBTreeNodeLayout]
 
 theorem btreeDeleteLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
@@ -174,9 +169,7 @@ theorem btreeDeleteLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
       rw [clientState_bind, hst, hres0]
       rfl
     have hmc' : memoryCost (btreeDeleteLayoutProg (r, q)) s ≤ 274 := by
-      unfold btreeDeleteLayoutProg
-      rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
-      simpa [memoryCost_pure] using hmc.trans (by decide)
+      prog_cost [btreeDeleteLayoutProg, hst, hres0]
     refine ⟨by rw [hs'_eq], hmc', hrw', ?_, ?_, fun _ _ => by rw [hs'_eq]⟩
     · rw [hs'_eq, hdel0]
       exact hrep
@@ -344,7 +337,7 @@ theorem btreeDeleteGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
   obtain ⟨hr_val, hr_rep, hr_sl, hq', hend⟩ := whpBTreeSlice_gen_setup henv hsIdx hins hv hrep hq
   obtain ⟨hfr, hmc, _, hrep', hnef, hout⟩ :=
     btreeDeleteLayoutProg_spec hr_val hr_rep hr_sl hq' (s := s)
-  have hhef := whp_nodeOut_hdrFrame henv hsIdx hout
+  have hhef := whp_nodeOut_hdrFrame (tR := true) henv.2.1 hth hout
   unfold btreeDeleteGenProg
   dsimp only
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind]

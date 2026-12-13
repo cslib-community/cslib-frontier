@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -251,10 +252,8 @@ theorem map_extractSlice_eval_randFillComp (bits arrBase len : ℕ) (x : Data 6)
     let e := finCongr (Nat.sub_add_cancel (Nat.one_le_two_pow (n := bits)))
     dsimp only [randFillComp]
     rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind,
-      ← PMF.pi_uniformOfFintype, PMF.pi_fin_succ, PMF.pi_uniformOfFintype,
-      ← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-    congr 1 with k : 1
-    dsimp only [Function.comp_apply]
+      ← PMF.pi_uniformOfFintype, PMF.pi_fin_succ, PMF.pi_uniformOfFintype]
+    relabel_uniform e with k
     rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp,
       ← ih (arrBase + 1) (randFillStepData arrBase k.val x), PMF.map_comp]
     exact PMF.map_congr_on_support _ _ _ fun z hz =>
@@ -661,8 +660,7 @@ theorem charBitsCode_exec {w n_max : ℕ} {x : Data 9}
     (charBitsData n_max x).mem = x.mem := by
   refine ⟨?_, by wram_simp [charBitsData], by wram_simp [charBitsData],
     by wram_simp [charBitsData], rfl⟩
-  have hfit_log : Fits w (Nat.log 2 (max n_max 2)) :=
-    hfit_n.of_le (Nat.log_le_self 2 (max n_max 2))
+  have hfit_log : Fits w (Nat.log 2 (max n_max 2)) := by fits [Nat.log_le_self 2 (max n_max 2)]
   unfold charBitsCode charBitsData
   wram_exec
   refine WP.Exact.of_exec (maxCode_exec regPtr regKey regTmp _) ?_
@@ -951,8 +949,6 @@ theorem tabLoop_exec {w base b d M : ℕ} {T : Fin (d * 2 ^ b) → Fin (2 ^ M)} 
       exact hrep.2.2.2.2 ⟨idx, hidx_lt⟩
     set newAcc : Fin (2 ^ M) :=
       ⟨acc.val ^^^ (T ⟨idx, hidx_lt⟩).val, Nat.xor_lt_two_pow acc.isLt (T ⟨idx, hidx_lt⟩).isLt⟩
-    have hfit_ch : Fits w ch := hfit_u.of_le Nat.and_le_left
-    have hfit_shr : Fits w (u >>> b) := hfit_u.of_le (Nat.shiftRight_le u b)
     refine WP.Exact.exists_exec
       (WP.Exact.loop_iter (by simp only [Cond.Holds, hptr, hend]; omega) ?_)
     wram_exec (disch := first | fits | omega | wram_omega)
@@ -960,7 +956,7 @@ theorem tabLoop_exec {w base b d M : ℕ} {T : Fin (d * 2 ^ b) → Fin (2 ^ M)} 
         show acc.val ^^^ (T ⟨idx, hidx_lt⟩).val = newAcc.val from rfl]
     wram_call (ih (j + 1) (u >>> b) newAcc _ (by omega) hmem (by wram_simp [hbase])
       (by wram_simp [hnext_eq]) (by wram_simp [hend]) (by wram_simp [hb]) (by wram_simp [hpowB])
-      (by wram_simp [hmaskB]) (by wram_simp) (by wram_simp) hfit_shr)
+      (by wram_simp [hmaskB]) (by wram_simp) (by wram_simp) (by fits))
       with y ⟨hy_out, hy_base, hy_mem⟩
     exact ⟨by omega, hy_out.trans (by simp only [simpleTabAux, ch, idx, hidx_lt, ↓reduceDIte,
       newAcc]), hy_base, hy_mem⟩
@@ -997,7 +993,7 @@ theorem evalCode_execWithin {w base b d M u : ℕ} {T : Fin (d * 2 ^ b) → Fin 
   unfold evalCode
   refine WP.exists_execWithin (WP.Exact.toWP ?_)
   wram_exec
-  refine WP.Exact.of_exec (evalSetupCode_exec hrep hbase hfit_space hfit_d) ?_
+  wram_call (evalSetupCode_exec hrep hbase hfit_space hfit_d)
   wram_exec
   wram_call (tabLoop_exec hrep hfit_space (by fits) d 0 u ⟨0, Nat.two_pow_pos M⟩ _
     (by omega) rfl (by wram_simp [evalSetupData, hbase])
@@ -1008,8 +1004,6 @@ theorem evalCode_execWithin {w base b d M u : ℕ} {T : Fin (d * 2 ^ b) → Fin 
     with yLoop ⟨hy_out, hy_base, hy_mem⟩
   change yLoop.regs regOut = (simpleTab b d M T u).val at hy_out
   set tab := simpleTab b d M T u
-  have hfit_and : Fits w ((tab.val + tab.val + 1) &&& (2 ^ M - 1)) :=
-    (by fits : Fits w (tab.val + tab.val + 1)).of_le Nat.and_le_left
   wram_exec (disch := first | fits | omega | wram_omega)
     [evalFinishCode, hy_base, hy_out, hy_mem, hrep.2.2.2.1]
   exact ⟨by wram_simp [tabulatedOddStride, oddStride, tab, Nat.two_mul],

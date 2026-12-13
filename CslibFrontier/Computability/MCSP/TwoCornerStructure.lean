@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.MCSP.Restrictions
 public import CslibFrontier.Computability.Circuit.WireNumber
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Two-corner certificate accounting and gate classification
@@ -1311,9 +1312,7 @@ private theorem card_flip_charge (p : Program signature n g) (root : Wire n g)
   let R := T.filter fun j => stamp j = (root, true)
   let chosen := T.filter fun j => ∃ k ∈ A, stamp j ∈ reqCorner p root (!b) k
   let U := (T \ R) \ chosen
-  have hTU : T.card ≤ U.card + chosen.card + R.card :=
-    Finset.card_le_card_sdiff_add_card.trans
-      (Nat.add_le_add_right Finset.card_le_card_sdiff_add_card _)
+  have hTU : T.card ≤ U.card + chosen.card + R.card := by finset_card [T, R, chosen]
   have hU (j : Fin g) (hj : j ∈ U) :
       stamp j ∈ states ∧ ∃ k, stamp j ∈ reqCorner p root (!b) k ∧
         (k ∈ S \ badGates p root → stamp j ∉ reqCorner p root b k) := by
@@ -1343,14 +1342,10 @@ private theorem card_flip_charge (p : Program signature n g) (root : Wire n g)
     obtain ⟨hjT, he⟩ := Finset.mem_filter.mp hj
     exact Finset.mem_sdiff.mpr ⟨Finset.mem_image.mpr ⟨j, hTS hjT, rfl⟩,
       he.symm ▸ root_notMem_allArgs p root⟩
-  have hR := Finset.card_le_card hRoot
-  rw [Finset.card_image_of_injective _ (gateState_injective (!b))] at hR
-  have hsplit := Finset.card_inter_add_card_sdiff states (allArgs p root)
-  rw [Finset.inter_comm] at hsplit
-  have hs : states.card = S.card := Finset.card_image_of_injective _ (gateState_injective (!b))
-  have hClean : (S \ badGates p root).card = A.card + B.card := by
-    rw [hPart, Finset.card_union_of_disjoint hDisj]
-  have hS := Finset.card_inter_add_card_sdiff S (badGates p root)
+  have hRS : R.card + (allArgs p root ∩ states).card ≤ S.card := by
+    finset_card [R.image stamp, states, allArgs p root, gateState_injective (!b)]
+  have hClean : A.card + B.card + (S ∩ badGates p root).card = S.card := by
+    finset_card [S, badGates p root, A, B]
   have hChosen : chosen.card ≤ 2 * (A ∩ Z).card := by
     apply card_children_le_of_requests p root (!b) (!b) chosen _
     intro j hj
@@ -1438,9 +1433,7 @@ private theorem card_flipMany_add_flipT_le (p : Program signature n g) (root : W
     (flipMany p root b).card + (flipT p root b).card ≤
       3 * (flipS p root b ∩ badGates p root).card + 3 * sharedBool p root (!b) := by
   obtain ⟨hM, hMT⟩ := card_flipMany_and_flipT_tight p root h0 h1 b
-  have hLe : (flipMany p root b ∩ zSet p root (!b)).card ≤ (flipMany p root b).card :=
-    Finset.card_le_card Finset.inter_subset_left
-  omega
+  finset_card [flipMany p root b, zSet p root (!b)]
 private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (v : Bool)
     (S A T Z Side : Finset (Fin g))
     (hAT : A.card + T.card ≤ (S ∩ badGates p root).card + sharedBool p root v + 2 * (A ∩ Z).card)
@@ -1454,17 +1447,9 @@ private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (
       Z.card ≤ 2 * (badFlip p root).card + shared p root := by
   let D := Z \ (badGates p root ∪ T)
   have hCover : Z.card ≤ D.card + T.card + (Z ∩ badGates p root).card := by
-    rw [← Finset.card_sdiff_add_card_inter Z (badGates p root),
-      show D = (Z \ badGates p root) \ T from sdiff_sdiff_left.symm]
-    exact Nat.add_le_add_right Finset.card_le_card_sdiff_add_card _
-  have hDisjoint : Disjoint (Z ∩ badGates p root) T :=
-    Finset.disjoint_left.mpr fun _ hk hkT =>
-      (Finset.mem_sdiff.mp (hT hkT)).2 (Finset.mem_inter.mp hk).2
-  have hBad : (Z ∩ badGates p root).card + T.card ≤ (badFlip p root).card :=
-    (Finset.card_union_of_disjoint hDisjoint).symm.trans_le <|
-      Finset.card_le_card (Finset.union_subset
-        (Finset.inter_subset_right.trans Finset.subset_union_left)
-        (hT.trans Finset.subset_union_right))
+    finset_card [Z, badGates p root, T]
+  have hBad : (Z ∩ badGates p root).card + T.card ≤ (badFlip p root).card := by
+    finset_card [badFlip, flipGates, Z, badGates p root, T, S0 p root ∪ S1 p root]
   let ledger := Z.image (gateState (n := n) v)
   have hc : ledger.card = Z.card := Finset.card_image_of_injective _ (gateState_injective v)
   have hBudget := sum_card_inter_req_le_bool p root v (D ∪ Side) ledger
@@ -1475,12 +1460,10 @@ private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (
       _ = (∑ _k ∈ D, (2 : ℕ)) + ∑ _k ∈ Side, (1 : ℕ) := by
         simp [Finset.sum_const, mul_comm]
       _ ≤ _ := Nat.add_le_add (Finset.sum_le_sum hZ) (Finset.sum_le_sum hSide)
-  have hC : (A ∩ Z).card ≤ D.card := Finset.card_le_card hAZ
-  have hA : (A ∩ Z).card ≤ A.card := Finset.card_le_card Finset.inter_subset_left
   have hShared : sharedBool p root v ≤ shared p root := by
     have hh := sharedBool_add p root
     cases v <;> omega
-  exact ⟨by omega, by omega⟩
+  finset_card [A, Z, D]
 private theorem side_z_diff_req (p : Program signature n g) (root : Wire n g) {b : Bool}
     (hb : cornerValue p b root = true) (hnbRoot : cornerValue p (!b) root = true)
     {k : Fin g} (hk : k ∈ zSet p root (!b) \ (badGates p root ∪ flipT p root b)) :
@@ -1687,10 +1670,8 @@ private theorem card_flipGates_le_sum (p : Program signature n g) (root : Wire n
     (flipGates p root).card ≤
       (flipMany p root false).card + (flipT p root false).card +
         (flipMany p root true).card + (flipT p root true).card := by
-  refine (Finset.card_le_card (flip_gates_sub p root h0 h1)).trans ?_
-  refine (Finset.card_union_le ..).trans (Nat.add_le_add_right ?_ _)
-  refine (Finset.card_union_le ..).trans ?_
-  exact Nat.add_right_comm _ _ _ ▸ Nat.add_le_add_right (Finset.card_union_le ..) _
+  finset_card [flip_gates_sub p root h0 h1, flipGates p root,
+    flipMany p root false, flipT p root false, flipMany p root true, flipT p root true]
 
 private theorem card_otherBad_sdiff_le (p : Program signature n g) (root : Wire n g)
     (S A T : Finset (Fin g)) (hSubFlip : flipGates p root \ S ⊆ A ∪ T) :
@@ -1710,18 +1691,9 @@ private theorem card_otherBad_sdiff_le (p : Program signature n g) (root : Wire 
             (Finset.mem_union_right _ (hSubFlip (Finset.mem_sdiff.mpr ⟨hFlip, hNot⟩)))
       · exact Finset.mem_union_right _ (Finset.mem_union_left _ hOR)
     · exact Finset.mem_union_right _ (Finset.mem_union_right _ hAND)
-  calc
-    (otherBad p root \ S).card
-        ≤ (((badGates p root \ S) ∪ (A ∪ T)) ∪ (badSideOR p root ∪ badSideAND p root)).card :=
-      Finset.card_le_card hSub
-    _ ≤ ((badGates p root \ S) ∪ (A ∪ T)).card + (badSideOR p root ∪ badSideAND p root).card :=
-      Finset.card_union_le _ _
-    _ ≤ ((badGates p root \ S).card + (A.card + T.card)) +
-        ((badSideOR p root).card + (badSideAND p root).card) :=
-      Nat.add_le_add
-        ((Finset.card_union_le _ _).trans (Nat.add_le_add_left (Finset.card_union_le _ _) _))
-        (Finset.card_union_le _ _)
-    _ = _ := by simp only [Nat.add_assoc]
+  finset_card [otherBad p root \ S, badGates p root \ S, A, T,
+    badSideOR p root ∪ badSideAND p root,
+    Finset.card_union_le (badSideOR p root) (badSideAND p root)]
 
 private theorem card_otherBad_sdiff_flipS_le (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) (b : Bool) :
@@ -1763,10 +1735,8 @@ private theorem card_badFlip_le_tight (p : Program signature n g) (root : Wire n
   have hBT1 : (flipMany p root true).card + (flipT p root true).card ≤
       3 * (badGates p root).card + 3 * sharedBool p root false := hSide true
   have hFlip := card_flipGates_le_sum p root h0 h1
-  have hBF : (badFlip p root).card ≤ (badGates p root).card + (flipGates p root).card :=
-    Finset.card_union_le ..
   have hShAdd := sharedBool_add p root
-  omega
+  finset_card [badFlip, badGates p root, flipGates p root]
 
 /-- Tight bound on `badSideOR.card + badSideAND.card`. -/
 private theorem card_badSideOR_add_badSideAND_le_tight (p : Program signature n g) (root : Wire n g)
@@ -1785,12 +1755,7 @@ theorem card_otherBad_le_tight (p : Program signature n g) (root : Wire n g)
     (otherBad p root).card ≤ 9 * (badGates p root).card + 5 * shared p root := by
   have hBF := card_badFlip_le_tight p root h0 h1
   have hSide := card_badSideOR_add_badSideAND_le_tight p root h0 h1
-  have hOB : (otherBad p root).card ≤
-      (badFlip p root).card + ((badSideOR p root).card + (badSideAND p root).card) :=
-    (Finset.card_union_le ..).trans <|
-      (Nat.add_le_add_right (Finset.card_union_le ..) _).trans_eq (Nat.add_assoc ..)
-  exact hOB.trans ((Nat.add_le_add hBF hSide).trans_eq (by
-    rw [Nat.add_add_add_comm, ← Nat.add_mul, ← Nat.add_mul]))
+  finset_card [otherBad, badFlip p root, badSideOR p root, badSideAND p root]
 
 /-- Gates outside the clean decomposition are bounded by nine times the total slack. -/
 theorem card_otherBad_le_slack (p : Program signature n g) (root : Wire n g)
@@ -1820,31 +1785,18 @@ theorem card_otherBad_sdiff_S0_add_S1_le_tight (p : Program signature n g) (root
   obtain ⟨hAND, hOR⟩ := badSide_charge_le_pair p root h0 h1
   have hPack0 := card_badDual_add_Z1_add_S0_le p root h0
   have hPack1 := card_Z0_add_S1_le p root h1
-  have hBadSplit0 :
-      (badGates p root \ S0 p root).card + (S0 p root ∩ badGates p root).card =
-        (badGates p root).card := by
-    rw [Finset.inter_comm]
-    exact Finset.card_sdiff_add_card_inter (badGates p root) (S0 p root)
-  have hBadSplit1 :
-      (badGates p root \ S1 p root).card + (S1 p root ∩ badGates p root).card =
-        (badGates p root).card := by
-    rw [Finset.inter_comm]
-    exact Finset.card_sdiff_add_card_inter (badGates p root) (S1 p root)
   have hShAdd := sharedBool_add p root
-  omega
+  finset_card [badGates p root, S0 p root, S1 p root]
 
 /-- Tight bound `(dualOtherBad p root).card ≤ 2 * badGates.card + 2 * shared`. -/
 theorem card_dualOtherBad_le_tight (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
     (dualOtherBad p root).card ≤ 2 * (badGates p root).card + 2 * shared p root := by
   classical
-  have hBound : (badDual p root).card + (badSideOR p root).card + (badSideAND p root).card ≤
-      2 * (badGates p root).card + 2 * shared p root := by
-    obtain ⟨hAND, hOR⟩ := badSide_charge_le_pair p root h0 h1
-    have hPack0 := card_badDual_add_Z1_add_S0_le p root h0
-    have hPack1 := card_Z0_add_S1_le p root h1
-    have hShAdd := sharedBool_add p root
-    omega
+  obtain ⟨hAND, hOR⟩ := badSide_charge_le_pair p root h0 h1
+  have hPack0 := card_badDual_add_Z1_add_S0_le p root h0
+  have hPack1 := card_Z0_add_S1_le p root h1
+  have hShAdd := sharedBool_add p root
   have hSub : dualOtherBad p root ⊆
       badDual p root ∪ badSideOR p root ∪ badSideAND p root := by
     intro k hk
@@ -1863,9 +1815,7 @@ theorem card_dualOtherBad_le_tight (p : Program signature n g) (root : Wire n g)
             rw [he] at hkV1; cases hkV1
       · exact Finset.mem_union_left _ (Finset.mem_union_right _ hOR)
     · exact Finset.mem_union_right _ hAND
-  exact ((Finset.card_le_card hSub).trans
-    ((Finset.card_union_le ..).trans (Nat.add_le_add_right (Finset.card_union_le ..) _))).trans
-    hBound
+  finset_card [dualOtherBad p root, badDual p root, badSideOR p root, badSideAND p root]
 /-- Any gate outside `otherBad` is also outside `badFlip`. -/
 theorem not_badFlip_of_not_otherBad {p : Program signature n g} {root : Wire n g} {k : Fin g}
     (hk : k ∉ otherBad p root) : k ∉ badFlip p root :=

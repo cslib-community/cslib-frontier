@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Rat
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -173,10 +173,8 @@ theorem IsBestApprox.abs_sub_le_of_isFareyBracket {x r : ℚ} {M : ℕ} {a c : �
   have hb : (0 : ℚ) < b := Nat.cast_pos.2 F.b_pos
   have hd : (0 : ℚ) < d := Nat.cast_pos.2 F.d_pos
   have hlen : (c : ℚ) / d - a / b = 1 / (b * d) := by
-    have : ((c * b - a * d : ℤ) : ℚ) = 1 := by exact_mod_cast F.det
-    push_cast at this
     field_simp
-    linarith
+    cast_linarith [F.det]
   have h₁ := hr.2 _ F.den_left_le
   have h₂ := hr.2 _ F.den_right_le
   rw [abs_of_nonneg (by linarith : (0 : ℚ) ≤ x - a / b)] at h₁

@@ -36,6 +36,8 @@ The integral form needs neither real powers nor an asymptotic convention.
 * `Finset.card_filter_powerset_card_le_eq_sum_choose`: count bounded-size subsets of a finset.
 * `Finset.card_filter_card_le_eq_sum_choose`: the specialization to a finite type.
 * `Finset.card_powersetCard_filter_subset`: count `k`-subsets of `s` containing a fixed `t ⊆ s`.
+* `Finset.powersetCard_filter_subset_eq_powersetCard`: filtering `k`-subsets of `s` to those
+  contained in a fixed `t ⊆ s` yields `t.powersetCard k`.
 * `Finset.card_filter_card_le_mul_pow_le`: the weighted bound for any size threshold.
 * `Finset.card_filter_card_le_third_pow_three_mul_four_pow_le`: the one-third bound.
 -/
@@ -119,5 +121,14 @@ theorem card_powersetCard_filter_subset [DecidableEq α] {s t : Finset α} {k : 
       exact ⟨⟨union_subset (hB.1.trans sdiff_subset) hts,
         by rw [card_union_of_disjoint hdisj, hB.2]; omega⟩, subset_union_right⟩
   rw [hbij, card_powersetCard, card_sdiff_of_subset hts]
+
+/-- Filtering `k`-element subsets of `s` to those contained in a fixed subset `t ⊆ s` yields
+`t.powersetCard k`. -/
+theorem powersetCard_filter_subset_eq_powersetCard [DecidableEq α] {s t : Finset α} {k : ℕ}
+    (hts : t ⊆ s) :
+    (s.powersetCard k).filter (· ⊆ t) = t.powersetCard k := by
+  ext x
+  simp only [mem_filter, mem_powersetCard]
+  exact ⟨fun hx ↦ ⟨hx.2, hx.1.2⟩, fun hx ↦ ⟨⟨hx.1.trans hts, hx.2⟩, hx.1⟩⟩
 
 end Finset

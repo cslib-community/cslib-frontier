@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Tactic.Realize
@@ -23,8 +24,8 @@ First-stage memory-client subroutines of Bertsekas's auction algorithm:
 * `fillCProg`: reads each signed input entry and stores the shifted, scaled unsigned integer cost
   `ws.scale * (cost (i, j) + M)` in row-major order at `ws.bC`.
 
-All inner iteration step functions, state encodings (`ScanState`), and per-step `realize`
-certificates remain `private` to this module.
+All inner iteration step functions and per-step `realize` certificates remain `private` to this
+module.
 
 ## Main definitions
 
@@ -69,15 +70,6 @@ instance : WordEncoding ScanArgs := ⟨2, encScanArgs⟩
 
 end
 
-private structure ScanState where
-  idx : ℕ
-  curM : ℕ
-
-private word_enc_structure encScanState : ScanState where
-  idx : wordWords, curM : wordWords
-
-private instance : WordEncoding ScanState := ⟨2, encScanState⟩
-
 private theorem pairIndex_of_lt {n k : ℕ} (hk : k < n * n) :
     ∃ i j : Fin n, i.val * n + j.val = k := by
   have hn_pos : 0 < n := by by_contra h0; simp [Nat.eq_zero_of_not_pos h0] at hk
@@ -86,45 +78,36 @@ private theorem pairIndex_of_lt {n k : ℕ} (hk : k < n * n) :
 
 /-! ### Scanning input costs for `M ≤ maxMag` -/
 
-private def scanMaxStep (x : ScanArgs × ScanState) : Memory.Prog ScanState := do
-  let d := x.1
-  let st := x.2
-  let raw ← Memory.read (d.matBase + st.idx)
-  let mag := raw / 2
-  if st.curM < mag then
-    pure ⟨st.idx + 1, mag⟩
-  else
-    pure ⟨st.idx + 1, st.curM⟩
-
-private abbrev ScanMaxStepSafe (w : ℕ) (x : ScanArgs × ScanState) (_ : Memory.State) : Prop :=
-  Fits w 2 ∧ Fits w (x.1.matBase + x.2.idx) ∧ Fits w (x.2.idx + 1)
-
-private theorem scanMaxStep_realizes :
-    Realizes .exact scanMaxStep (appendWords encScanArgs encScanState) encScanState
-      ScanMaxStepSafe (fun _ _ => 0) := by
-  unfold scanMaxStep
-  realize
-  all_goals
-    rcases h with ⟨_, _, _⟩
-    first | assumption | omega
+private def scanMaxFoldStep (x : (Unit × ℕ) × ℕ) : Memory.Prog ℕ :=
+  let mag := x.2 / 2
+  pure (if x.1.2 < mag then mag else x.1.2)
 
 public section
 
 /-- Scan `d.total` `Signed.encode` words from `d.matBase`, returning `max |cost|`. -/
-def scanMaxProg (d : ScanArgs) : Memory.Prog ℕ := do
-  let res ← iterate scanMaxStep d d.total ⟨0, 0⟩
-  pure res.curM
+def scanMaxProg (d : ScanArgs) : Memory.Prog ℕ :=
+  arrayFoldProg scanMaxFoldStep () d.matBase d.total 0
 
 /-- Word-width safety predicate for `scanMaxProg`. -/
-def ScanMaxSafe (w : ℕ) (d : ScanArgs) (s : Memory.State) : Prop :=
-  iterationSafe scanMaxStep ScanMaxStepSafe w d d.total ⟨0, 0⟩ s
+def ScanMaxSafe (w : ℕ) (d : ScanArgs) (_ : Memory.State) : Prop :=
+  Fits w 2 ∧ Fits w (d.matBase + d.total)
 
 /-- `realize` certificate for `scanMaxProg`. -/
 theorem scanMaxProg_realizes :
     Realizes .exact scanMaxProg encScanArgs wordWords ScanMaxSafe (fun _ _ => 0) := by
+  have hstep : Realizes .exact scanMaxFoldStep WordEncoding.encode WordEncoding.encode
+      (fun w _ _ => Fits w 2) (fun _ _ => 0) := by
+    unfold scanMaxFoldStep
+    realize
+    all_goals first | decide | exact h
+  have hfold := realizes_arrayFoldProg (Env := Unit) (Acc := ℕ)
+    (pre := fun w (((_, base), len), _) _ => Fits w 2 ∧ Fits w (base + len))
+    hstep fun _ _ _ _ _ _ _ ⟨h2, hfit⟩ =>
+      ⟨hfit, fun _ _ => True, trivial, fun _ _ _ _ => ⟨h2, rfl, trivial⟩⟩
   unfold scanMaxProg
-  realize [scanMaxStep_realizes]
-  exact h
+  realize [hfold]
+  · exact h.1
+  · exact h.2
 
 /-- Specification of `scanMaxProg`: preserves memory state, incurs cost `≤ n * n`, and bounds
 every entry's magnitude by the returned `M ≤ maxM`. -/
@@ -143,41 +126,29 @@ theorem scanMaxProg_spec {w n matBase maxM : ℕ} {cost : Fin n × Fin n → ℤ
       (Memory.spec 0).clientState s₀ (scanMaxProg d) = s₀ ∧
       M ≤ maxM ∧ ∀ i j : Fin n, (cost (i, j)).natAbs ≤ M := by
   let d : ScanArgs := ⟨matBase, n * n⟩
-  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀) (S := ∅)
-    (body := scanMaxStep) (safe := ScanMaxStepSafe) (d := d) (n := n * n) (a₀ := ⟨0, 0⟩)
-    (c := 1)
-    (fun k st t => t = s₀ ∧ st.idx = k ∧ st.curM ≤ maxM ∧
-      ∀ idx < k, s₀.mem (matBase + idx) / 2 ≤ st.curM)
-    ⟨rfl, rfl, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk st t ⟨ht, hidx, hle, hprev⟩ _ => by
-      subst t hidx
-      have hdiv_le : s₀.mem (matBase + st.idx) / 2 ≤ maxM := by
+  have hfold := arrayFoldProg_framed (w := w) (c := 0) (step := scanMaxFoldStep) (env := ())
+    (base := matBase) (len := n * n) (init := 0) (s := s₀)
+    (fun k curM => curM ≤ maxM ∧ ∀ idx < k, s₀.mem (matBase + idx) / 2 ≤ curM)
+    hfr ⟨Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    fun k hk curM ⟨hle, hprev⟩ => by
+      have hdiv_le : s₀.mem (matBase + k) / 2 ≤ maxM := by
         obtain ⟨i, j, hij⟩ := pairIndex_of_lt hk
         simpa [← hij, hcost_mem i j, Signed.encode_div_two] using hmag i j
-      refine ⟨⟨hfit2, by region_omega, by region_omega⟩, ?_⟩
-      unfold scanMaxStep
-      framed_walk
-      · rename_i hlt
-        refine ⟨rfl, rfl, hdiv_le, fun idx hidx_lt => ?_⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hidx_lt with hlt' | rfl
-        · exact (hprev idx hlt').trans hlt.le
-        · exact le_rfl
-      · rename_i hle'
-        refine ⟨rfl, rfl, hle, fun idx hidx_lt => ?_⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hidx_lt with hlt' | rfl
-        · exact hprev idx hlt'
-        · exact Nat.le_of_not_lt hle')
-    fun _ _ h _ => h
+      dsimp only [scanMaxFoldStep]
+      refine Memory.FramedTriple.pure ⟨⟨?_, fun idx hidx => ?_⟩, rfl⟩
+      · split_ifs <;> omega
+      · rcases Nat.lt_succ_iff_lt_or_eq.mp hidx with hlt | rfl
+        · have := hprev idx hlt
+          split_ifs <;> omega
+        · split_ifs <;> omega
   have hft : Memory.FramedTriple w s₀ (scanMaxProg d) (n * n) ∅ fun M t =>
-      t = s₀ ∧ M ≤ maxM ∧ ∀ i j : Fin n, (cost (i, j)).natAbs ≤ M := by
+      (M ≤ maxM ∧ ∀ idx < n * n, s₀.mem (matBase + idx) / 2 ≤ M) ∧ t = s₀ := by
     unfold scanMaxProg
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-      fun _ t ⟨ht, _, hM_le, hprev⟩ _ => Memory.FramedTriple.pure ⟨ht, hM_le, fun i j => by
-        simpa [hcost_mem i j, Signed.encode_div_two] using
-          hprev (i.val * n + j.val) (Cslib.Matrix.pairIndex_lt (i, j))⟩)
-      (by omega) fun _ _ => id
-  obtain ⟨hv, hmc, -, hs_eq, hM_le, hM_ge⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hsafe, hv, hmc, hs_eq, hM_le, hM_ge⟩
+    exact hfold.mono (by simp) fun _ _ => id
+  obtain ⟨hv, hmc, -, ⟨hM_le, hprev⟩, hs_eq⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨⟨hfit2, hfit_end⟩, hv, hmc, hs_eq, hM_le, fun i j => by
+    simpa [hcost_mem i j, Signed.encode_div_two] using
+      hprev (i.val * n + j.val) (Cslib.Matrix.pairIndex_lt (i, j))⟩
 
 end
 

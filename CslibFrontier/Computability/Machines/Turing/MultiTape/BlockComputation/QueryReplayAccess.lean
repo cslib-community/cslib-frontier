@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native extraction of a local replay result
@@ -50,8 +50,8 @@ abbrev RawResult (k : ℕ) (Q : Type) :=
 /-- Interpret explicit returned data at a positive block width. -/
 @[expose] def RawResult.toView (width : ℕ) : RawResult k Q → View k Q width :=
   fun (control, residues, track, cells) =>
-    ((control, fun h => (residues h : ZMod width), track),
-      fun h d r => cellOfCode ((cells h).getD (d * width + r.val) 0))
+    ⟨⟨control, fun h => (residues h : ZMod width), track⟩,
+      fun h d r => cellOfCode ((cells h).getD (d * width + r.val) 0)⟩
 
 @[simp] theorem workResidue_cast (width position : ℕ) [NeZero width] :
     (workResidue width position : ZMod width) = (position : ZMod width) := by
@@ -69,7 +69,7 @@ boundaries and every explicitly stored work-window cell. -/
 theorem toView_rawResult (s : Config k Q) (width : ℕ) [NeZero width]
     (hwidth : s.width = width) :
     (rawResult s).toView width = result width s := by
-  refine Prod.ext (Prod.ext rfl (Prod.ext (funext fun h => ?_) rfl)) rfl
+  refine View.ext (BlockControl.ext rfl (funext fun h => ?_) rfl) rfl
   cases h <;> simp [RawResult.toView, rawResult, result, hwidth]
 
 /-- The guarded work residue never exceeds the runtime block width. -/
@@ -95,48 +95,20 @@ variable [Finite Q]
   encProd (encFinite (Option Q)) (encProd (encPi encNat)
     (encProd (encFinite OutputSummary) (encPi (encList encNat))))
 
-private theorem workResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => workResidue p.1 p.2) (encProd encNat encNat) encNat
-    (fun p => (encProd encNat encNat p).length) := by
-  have hw := fst encNat encNat
-  have hp := snd encNat encNat
-  refine (budget_ite (budget_natIsZero hw) (budget_const 0)
-    (budget_natMod hp hw)).of_enc_eq ?_
-  intro p
-  simp only [workResidue, Bool.decide_iff]
-
-private theorem inputResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => inputResidue p.1 p.2) (encProd encNat encNat) encNat
-    (fun p => (encProd encNat encNat p).length) := by
-  have hw := fst encNat encNat
-  have hp := snd encNat encNat
-  refine (budget_ite (budget_natIsZero hw) (budget_const 0)
-    (budget_ite (budget_natIsZero hp) (budget_natPred hw)
-      (budget_natMod (budget_natPred hp) hw))).of_enc_eq ?_
-  intro p
-  simp only [inputResidue, Bool.decide_iff]
-
 /-- Uniform native extraction of the state-returning local replay result. -/
 theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encConfig
     encRawResult (fun s => (encConfig s).length) := by
   classical
-  have hcontrol := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.fst'
-  have hheads := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst'
-  have hcells := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.snd'.fst'
-  have htrack := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.snd'.snd'
   have hres (h : Option (Fin k)) : ComputableInSpace
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
     cases h with
-    | none =>
-      exact budget_comp_linear inputResidue_inSpace
-        (budget_prod width_inSpace inputPos_inSpace)
-    | some i =>
-      have hhead := budget_comp_linear (of_inO (ComputableInO.pi_apply encNat i)) hheads
-      exact budget_comp_linear workResidue_inSpace (budget_prod width_inSpace hhead)
-  have hr := pi_linear hres
-  exact (budget_prod hcontrol (budget_prod hr (budget_prod htrack hcells))).of_enc_eq
-    fun _ => rfl
+    | none => space [rawResult, inputResidue]
+    | some _ => space [rawResult, workResidue]
+  exact (budget_prod (encConfig_control_budget (k := k) (Q := Q) (budget_id (.refl _)))
+    (budget_prod (pi_linear hres)
+      (budget_prod (encConfig_track_budget (k := k) (Q := Q) (budget_id (.refl _)))
+        (encConfig_cells_budget (k := k) (Q := Q) (budget_id (.refl _)))))).of_enc_eq fun _ => rfl
 
 /-- Returned data fits in linear local-window space. Its type and encoding do not contain the
 original input, and all head residues are bounded by the runtime width. -/

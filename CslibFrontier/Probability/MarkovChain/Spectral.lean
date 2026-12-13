@@ -11,7 +11,10 @@ public import CslibFrontier.Probability.ChiSquare
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Algebra.Module.LinearMap.End
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.InnerProductSpace.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Exp
@@ -154,11 +157,8 @@ noncomputable def lazy (P : MarkovChain S) : MarkovChain S where
 
 /-- Pointwise transition probabilities of `P.lazy` without `DecidableEq`. -/
 theorem lazy_apply_eq (P : MarkovChain S) (x y : S) :
-    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y := by
-  change ((PMF.uniformOfFintype Bool).bind fun b => if b then P x else PMF.pure x) y = _
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte,
-    Bool.false_eq_true]
+    P.lazy x y = 2⁻¹ * P x y + 2⁻¹ * PMF.pure x y :=
+  PMF.uniformOfFintype_bool_bind_apply (fun b => if b then P x else PMF.pure x) y
 
 /-- Transition probabilities of `P.lazy`: `(1 / 2) P(x, y) + (1 / 2) 1_{y = x}`. -/
 theorem lazy_apply [DecidableEq S] (P : MarkovChain S) (x y : S) :
@@ -231,8 +231,7 @@ noncomputable def stepOp : MarkovChain S →* Module.End ℝ (S → ℝ) where
     { toFun f x := ∑ y, (P x y).toReal * f y
       map_add' f g := funext fun x => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' c f := funext fun x => by
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        exact sum_congr rfl fun y _ => by ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   map_one' := LinearMap.ext fun f => funext fun x => sum_pure_toReal_mul (mem_univ x) f
   map_mul' P Q := LinearMap.ext fun f => funext fun x => sum_bind_mul (P x) Q f
 
@@ -262,12 +261,8 @@ theorem stepOp_lazy_apply (P : MarkovChain S) (f : S → ℝ) (x : S) :
   have h1 : (1 : MarkovChain S).stepOp f x = f x := by simp
   rw [← h1, stepOp_apply, stepOp_apply, stepOp_apply, ← sum_add_distrib, sum_div]
   refine sum_congr rfl fun y _ => ?_
-  have hne1 : (2 : ℝ≥0∞)⁻¹ * P x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((P x).apply_ne_top y)
-  have hne2 : (2 : ℝ≥0∞)⁻¹ * PMF.pure x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((PMF.pure x).apply_ne_top y)
-  rw [lazy_apply_eq, ENNReal.toReal_add hne1 hne2, ENNReal.toReal_mul, ENNReal.toReal_mul,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_apply]
+  rw [lazy_apply_eq, one_apply]
+  ennreal_to_real
   ring
 
 /-- `ℓ^∞` contraction of `P.stepOp` ([LevinPeres2017], Exercise 12.1(a), p. 177). -/
@@ -436,16 +431,14 @@ theorem dirichletForm_sub_const (P : MarkovChain S) (π : PMF S) (f : S → ℝ)
 /-- Passing to the lazy chain halves the Dirichlet form. -/
 theorem dirichletForm_lazy (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
     P.lazy.dirichletForm π f = P.dirichletForm π f / 2 := by
-  unfold dirichletForm
-  have hterm (x y : S) :
-      (π x).toReal * (P.lazy x y).toReal * (f x - f y) ^ 2 =
-        ((π x).toReal * (P x y).toReal * (f x - f y) ^ 2) / 2 := by
-    rcases eq_or_ne x y with rfl | hxy
-    · simp
-    · rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-      ring
-  simp_rw [hterm, ← sum_div]
-  ring
+  simp only [dirichletForm, mul_div_assoc, sum_div]
+  congr 1
+  refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
+  rcases eq_or_ne x y with rfl | hxy
+  · simp
+  · rw [lazy_apply_of_ne P hxy]
+    ennreal_to_real
+    ring
 
 /-- **Dirichlet form identity for reversible Markov chains** ([LevinPeres2017], Lemma 13.6,
 pp. 181–182): `𝓔(f) = ⟨f, f⟩_π - ⟨f, P f⟩_π`. -/
@@ -453,10 +446,6 @@ theorem IsReversible.dirichletForm_eq_sub {P : MarkovChain S} {π : PMF S}
     (hrev : P.IsReversible π) (f : S → ℝ) :
     P.dirichletForm π f =
       (∑ x, (π x).toReal * f x ^ 2) - ∑ x, (π x).toReal * f x * P.stepOp f x := by
-  have hexp (x y : S) : (π x).toReal * (P x y).toReal * (f x - f y) ^ 2 =
-      (π x).toReal * (P x y).toReal * f x ^ 2 -
-        2 * ((π x).toReal * f x * ((P x y).toReal * f y)) +
-        (π x).toReal * (P x y).toReal * f y ^ 2 := by ring
   have h1 : ∑ x, ∑ y, (π x).toReal * (P x y).toReal * f x ^ 2 =
       ∑ x, (π x).toReal * f x ^ 2 := by
     refine sum_congr rfl fun x _ => ?_
@@ -466,13 +455,12 @@ theorem IsReversible.dirichletForm_eq_sub {P : MarkovChain S} {π : PMF S}
     rw [sum_comm]
     refine sum_congr rfl fun y _ => ?_
     simp_rw [hrev.toReal_mul_eq _ y, mul_assoc, ← mul_sum, ← sum_mul, sum_toReal, one_mul]
-  have hcross : ∑ x, ∑ y, 2 * ((π x).toReal * f x * ((P x y).toReal * f y)) =
-      2 * ∑ x, (π x).toReal * f x * P.stepOp f x := by
-    rw [mul_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← mul_sum, stepOp_apply, ← mul_sum]
-  unfold dirichletForm
-  simp_rw [hexp, sum_add_distrib, sum_sub_distrib, h1, h2, hcross]
+  have h : P.dirichletForm π f =
+      (1 / 2) * (∑ x, ∑ y, (π x).toReal * (P x y).toReal * f x ^ 2 +
+        ∑ x, ∑ y, (π x).toReal * (P x y).toReal * f y ^ 2) -
+        ∑ x, (π x).toReal * f x * P.stepOp f x := by
+    sum_ring [dirichletForm, stepOp_apply]
+  rw [h, h1, h2]
   ring
 
 theorem IsReversible.dirichletForm_le_two_mul {P : MarkovChain S} {π : PMF S}
@@ -709,21 +697,16 @@ private theorem IsReversible.spectralContraction_le_of_abs_sum_mul_stepOp_le
     have hdiff : 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 =
         (∑ x, (π x).toReal * u x * P.stepOp u x) -
           ∑ x, (π x).toReal * v x * P.stepOp v x := by
-      rw [← sum_sub_distrib, show 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 =
-          2 * t * ∑ x, (π x).toReal * f x * P.stepOp (P.stepOp f) x +
-            2 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 by rw [hcomm]; ring,
-        mul_sum, mul_sum, ← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [u, v, map_add, map_sub, map_smul, Pi.add_apply, Pi.sub_apply, Pi.smul_apply,
-        smul_eq_mul]
-      ring
+      trans 2 * t * (∑ x, (π x).toReal * f x * P.stepOp (P.stepOp f) x) +
+          2 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2
+      · rw [hcomm]
+        ring
+      · sum_ring [u, v, map_add, map_sub, map_smul, Pi.add_apply, Pi.sub_apply, Pi.smul_apply,
+          smul_eq_mul]
     have hsum_sq : (∑ x, (π x).toReal * u x ^ 2) + ∑ x, (π x).toReal * v x ^ 2 =
         2 * (t ^ 2 * ∑ x, (π x).toReal * f x ^ 2 +
           ∑ x, (π x).toReal * P.stepOp f x ^ 2) := by
-      rw [← sum_add_distrib, mul_sum, ← sum_add_distrib, mul_sum]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [u, v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-      ring
+      sum_ring [u, v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
     calc 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2
         ≤ |∑ x, (π x).toReal * u x * P.stepOp u x| +
             |∑ x, (π x).toReal * v x * P.stepOp v x| := by

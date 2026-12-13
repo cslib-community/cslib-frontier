@@ -100,7 +100,7 @@ promoted tail entry from `GlobalMeta`. -/
   | ((((cp, (metaBase, itemBase)), b), (b_win, n')), (q_u, v_u)) => do
     winShrinkLeftGenProg ((cp, metaBase), (b_win, n'))
     writeCompItemGenProg (((cp, itemBase), b_win), (q_u, v_u))
-    compRemoveTailGMOnlyGenProg ((cp, metaBase), b)
+    gmRemoveTailOnlyProg ((cpToGmParams cp, metaBase), b)
 
 /-- Single step `k` of `K`-step compacted slab promotion for bucket `b`. -/
 @[expose] def compPromoteStepGenProg :

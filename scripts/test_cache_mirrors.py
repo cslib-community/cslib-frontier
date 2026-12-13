@@ -124,7 +124,7 @@ class MirrorFixture(unittest.TestCase):
                 if "/forbidden/" in self.path:
                     self.send_error(403)
                     return
-                if "/server-error/" in self.path:
+                if "/server-error/" in self.path and not fixture.release.is_set():
                     self.send_error(501)
                     return
                 if self.path.endswith(".jsonl"):
@@ -159,6 +159,8 @@ class MirrorFixture(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
+                if "/truncated/" in self.path and not fixture.release.is_set():
+                    data = data[:10]  # Drop the connection before the promised Content-Length.
                 try:
                     self.wfile.write(data)
                 except BrokenPipeError:
@@ -195,6 +197,51 @@ class MirrorFixture(unittest.TestCase):
 @unittest.skipUnless(os.name == "posix" and shutil.which("curl") and shutil.which("git"),
                      "mirror integration requires POSIX, curl and git")
 class MirrorTests(MirrorFixture):
+    def test_cold_hosted_pr_retries_one_transient_origin_after_fallback(self):
+        self.check_cold_retry("server-error")
+
+    def test_cold_hosted_pr_retries_truncated_mapping_after_fallback(self):
+        self.check_cold_retry("truncated")
+
+    def check_cold_retry(self, origin):
+        urls = f"{self.base}/{origin} {self.base}/forbidden"
+        env = dict(self.env, COMPLEXITYLIB_CACHE_URLS=urls, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT="15")
+
+        def recover(delay):
+            self.assertTrue(10 <= delay <= 30)
+            self.assertEqual([r.split("/")[1] for r in self.requests], [origin, "forbidden"])
+            self.release.set()
+
+        with patch.object(restore, "time", wraps=time) as clock:
+            clock.sleep.side_effect = recover
+            self.assertTrue(restore.restore(self.root, env, missing=True))
+            clock.sleep.assert_called_once()
+        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(self.events()[0]["endpoint"], f"{self.base}/{origin}/a0")
+
+    def test_retry_preserves_budget_and_skips_warm_or_non_pr_builds(self):
+        env = dict(self.env, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_URLS=self.base + "/a " + self.base + "/b")
+
+        def run(changes, code, elapsed):
+            with patch.object(restore, "run", return_value=subprocess.CompletedProcess(
+                    [], code, stdout="false")) as invoke, patch.object(restore, "time") as clock:
+                clock.monotonic.side_effect = [0] + [elapsed] * 10
+                self.assertFalse(restore.restore(self.root, {**env, **changes}, missing=True))
+                return clock.sleep.call_count, invoke.call_count
+
+        for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"COMPLEXITYLIB_CACHE_BASE_FIRST": "false"}):
+            self.assertEqual(run(changes, 124, 0), (0, 3))
+        self.assertEqual(run({}, 124, 535), (0, 3))
+        self.assertEqual(run({}, 1, 0), (0, 3))
+        self.assertEqual(run({}, 124, 0), (1, 4))
+        (self.root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+        self.assertEqual(run({}, 124, 0), (0, 3))
+
     def test_primary_success_does_not_contact_secondary(self):
         result = self.fetch("/primary", "/fallback")
         self.assertRegex(result.stdout, r"cache origin 1/2: completed in \d+\.\ds:")
@@ -252,6 +299,16 @@ class MirrorTests(MirrorFixture):
         self.assertEqual([event["endpoint"] for event in self.events()],
                          [self.base + "/partial/a0", self.base + "/fallback/a0"])
         self.assertEqual(len(list(self.artifacts.iterdir())), 2)
+
+    def test_only_a_missed_pr_top_up_signals_the_publication_fallback(self):
+        output = self.root / "outputs"
+        for path, missing, base_first in (("/primary", True, "true"), ("/miss", False, "true"),
+                                          ("/miss", True, "false"), ("/miss", True, "true")):
+            output.write_text("")
+            self.fetch(path, missing=missing, GITHUB_OUTPUT=str(output),
+                       COMPLEXITYLIB_CACHE_BASE_FIRST=base_first)
+            signal = missing and base_first == "true" and path == "/miss"
+            self.assertEqual(output.read_text(), "miss=true\n" if signal else "")
 
     def test_all_misses_report_source_fallback(self):
         result = self.fetch("/miss", "/other/miss")
@@ -318,9 +375,41 @@ class MirrorTests(MirrorFixture):
         result = self.fetch("/primary", "/fallback", missing=True)
         self.assertIn("0 of them are not current", result.stdout)
         self.assertIn("cache origin 1/2: completed", result.stdout)
-        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(len(self.events()), 0)
         self.assertFalse(any(request.endswith(".art") or "/fallback/" in request
                              for request in self.requests))
+
+        # Direct one_origin call also skips writing header-only missing.jsonl and invoking lake.
+        with tempfile.TemporaryDirectory() as work_dir:
+            work = Path(work_dir)
+            self.assertEqual(restore.one_origin(self.root, self.base + "/primary", work, True), 0)
+            self.assertFalse((work / "missing.jsonl").exists())
+            self.assertEqual(len(self.events()), 0)
+
+    def test_one_without_work_and_invalid_toolchain_are_rejected_cleanly(self):
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+             "--one", self.base + "/primary", "--checkout", str(self.root)],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("--one requires --work", res.stderr)
+        with self.assertRaises(ValueError):
+            restore.one_origin(self.root, self.base + "/primary", None, False)
+
+        for bad_tc in ("", "../../etc/passwd", "foo..bar", "leanprover/lean4:v4?x=1",
+                       "/leading-slash", "lean 4"):
+            with self.subTest(bad_tc=bad_tc):
+                (self.root / "lean-toolchain").write_text(bad_tc + "\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    restore.read_toolchain_scope(self.root)
+                self.requests.clear()
+                with tempfile.TemporaryDirectory() as work_dir:
+                    self.assertEqual(
+                        restore.one_origin(self.root, self.base + "/primary", Path(work_dir), False),
+                        1,
+                    )
+                self.assertEqual(self.requests, [])
 
     def test_duplicate_inputs_fall_back_even_if_filtered_as_current(self):
         trace = self.root / ".lake/build/Current.trace"
@@ -478,6 +567,67 @@ class MirrorTests(MirrorFixture):
                     self.assertEqual(sorted(p.name for p in self.artifacts.iterdir()),
                                      ["0000000000000002.art"])
                     self.assertFalse(any(old_base in req for req in self.requests))
+
+    def test_pull_request_base_chain_precedes_a_branch_cut_off_by_a_shallow_fetch(self):
+        # #13693. `main` is O - F - six commits - N - U1 - U2 - T with O and N published, the
+        # branch is one commit on F, and HEAD merges it into T as a pull request build does. A
+        # clone of depth 5 holds O on the branch's side and N on the base's side, but not the
+        # commits that connect them, and it has no remote to deepen from.
+        self.git("checkout", "-qb", "main")
+        clock = iter(range(1_700_001_000, 1_700_002_000, 10))
+
+        def commit(name):
+            (self.root / "step.txt").write_text(name)
+            self.git("add", "step.txt")
+            self.git("commit", "-qm", name, timestamp=next(clock))
+            return self.git("rev-parse", "HEAD")
+
+        old = commit("O")
+        commit("F")
+        self.git("checkout", "-qb", "feature")
+        (self.root / "feat.txt").write_text("feature\n")
+        self.git("add", "feat.txt")
+        self.git("commit", "-qm", "feature", timestamp=next(clock))
+        self.git("checkout", "-q", "main")
+        for index in range(6):
+            commit(f"M{index}")
+        new = commit("N")
+        commit("U1")
+        commit("U2")
+        commit("T")
+        self.git("checkout", "-qb", "pr-merge")
+        self.git("merge", "-q", "--no-ff", "-m", "merge feature", "feature", timestamp=next(clock))
+        temporary = tempfile.TemporaryDirectory(prefix="cache shallow ")
+        self.addCleanup(temporary.cleanup)
+        clone = Path(temporary.name) / "clone"
+        self.git("clone", "-q", "--no-local", "--depth=5", "--branch", "pr-merge",
+                 str(self.root), str(clone))
+        run_git(clone, self.env, "remote", "remove", "origin")
+        self.assertEqual(run_git(clone, self.env, "rev-list", "--count", "HEAD"), "9")
+        self.revision_mappings = {
+            old: b'"2026-03-17"\n["0000000000000001","0000000000000001.ltar"]\n',
+            new: b'"2026-03-17"\n["0000000000000002","0000000000000002.ltar"]\n',
+        }
+        # O is the base that a stale event would record: it is in the clone through the branch's
+        # parent, and it must not come before the base parent's chain. Without the setting, as
+        # for a pull request into a branch that does not publish, the order is unchanged.
+        for base_first, restored in (("true", new), ("", old), ("false", old)):
+            with self.subTest(base_first=base_first):
+                self.requests.clear()
+                env = {**self.env, "COMPLEXITYLIB_CACHE_URLS": self.base + "/by-rev",
+                       "COMPLEXITYLIB_CACHE_BASE_FIRST": base_first}
+                result = subprocess.run(
+                    [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+                     "--checkout", str(clone)],
+                    cwd=clone, env=env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"Remote cache: {restored}", result.stdout)
+                self.assertEqual(any(old in request for request in self.requests),
+                                 restored == old)
+        self.assertEqual(restore.base_revisions(clone)[3], new)
+        self.assertEqual(restore.base_revisions(self.root, limit=0), [])
+        self.git("checkout", "-q", "main")
+        self.assertEqual(restore.base_revisions(self.root), [])
 
     def pin_mathlib(self, revision, message, timestamp):
         manifest = {"version": "1.1.0", "packages": [
@@ -711,6 +861,26 @@ class OtherBranchTests(MirrorFixture):
         self.assertIn("--from-branch needs --origin", self.from_branch(expect=2).stderr)
         self.assertIn("plain branch name",
                       self.from_branch("/by-rev", branch="../x", expect=2).stderr)
+        for bad_branch in (
+            "foo..bar",
+            "bump/a..b",
+            "bump/next.lock",
+            "bump.lock/next",
+            "foo.lock",
+            "-flag",
+            "--upload-pack",
+            "bump/-next",
+            ".hidden",
+            "bump.",
+            "bump/next\n",
+        ):
+            with self.subTest(bad_branch=bad_branch):
+                self.assertIsNone(restore.BRANCH_NAME.fullmatch(bad_branch))
+                with self.assertRaises(ValueError):
+                    restore.branch_ref(bad_branch)
+        for good_branch in ("bump/next", "main", "release/v1.2.3", "foo.locked"):
+            with self.subTest(good_branch=good_branch):
+                self.assertIsNotNone(restore.BRANCH_NAME.fullmatch(good_branch))
         self.assertEqual(self.requests, [])
 
     def test_unconfirmed_shutdown_is_exit_125_for_the_workflow_to_stop_on(self):
@@ -756,6 +926,9 @@ class CandidateRevisionsTests(unittest.TestCase):
                         GIT_AUTHOR_EMAIL="fixture@example.invalid",
                         GIT_COMMITTER_EMAIL="fixture@example.invalid")
         self.git("init", "-q", "-b", "main")
+        # No background writers during the long commit sequences or fixture teardown.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
 
     def git(self, *args, timestamp=None):
         return run_git(self.root, self.env, *args, timestamp=timestamp)
@@ -854,6 +1027,44 @@ class CandidateRevisionsTests(unittest.TestCase):
         revs = restore.candidate_revisions(self.root, limit=4, stalled_limit=5)
         self.assertLess(revs.index(mid2), revs.index(extra1))
         self.assertLess(revs.index(extra1), revs.index(base))
+
+    def test_candidate_revisions_zero_limit_and_deep_branch_clock_skew_invariants(self):
+        # Zero limit returns empty immediately without spawning git.
+        with patch.object(restore.subprocess, "check_output",
+                          side_effect=AssertionError("must not invoke git")):
+            self.assertEqual(restore.candidate_revisions(self.root, limit=0), [])
+
+        # Merge-parent non-starvation at small limit on a 110-commit side branch.
+        old_base = self.commit("base", "0", "B", timestamp=1_700_009_000)
+        self.git("checkout", "-qb", "feature")
+        for i in range(110):
+            self.commit("feat", str(i), f"F{i}", timestamp=1_700_005_000 + i)
+        self.git("checkout", "-q", "main")
+        new_main = self.commit("main", "1", "M", timestamp=1_700_001_000)
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-ff", "-m", "merge main", "main", timestamp=1_700_010_000)
+
+        revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(new_main, revs)
+        self.assertLessEqual(revs.index(new_main), 2)
+
+        # Clock-skew topological invariant at small limit: ancestor `old_base` (with a newer
+        # timestamp than `main`) must never precede its own descendants on `main`.
+        self.git("checkout", "-qb", "skew-short", old_base)
+        self.commit("short", "1", "S1", timestamp=1_700_005_000)
+        self.git("checkout", "-qb", "skew-long", old_base)
+        descendants = []
+        for i in range(70):
+            descendants.append(self.commit("long", str(i), f"L{i}", timestamp=1_700_001_000 + i))
+        self.git("checkout", "-q", "skew-short")
+        self.git("merge", "-q", "--no-ff", "-m", "merge skew", "skew-long", timestamp=1_700_010_000)
+
+        skew_revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(descendants[-2], skew_revs)
+        if old_base in skew_revs:
+            for desc in descendants:
+                if desc in skew_revs:
+                    self.assertLess(skew_revs.index(desc), skew_revs.index(old_base))
 
 
 @unittest.skipUnless(os.name == "posix", "owned process-group shutdown requires POSIX")

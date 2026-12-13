@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Logics.Propositional.OrderingPrinciple
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
@@ -18,11 +19,12 @@ public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
@@ -69,11 +71,12 @@ bottleneck [SegerlindBussImpagliazzo2004], Esteban, Galesi, and Messner's `Res(k
    `(1 / (2 * (k + 1))) ^ j` (constant in `n`, failing precisely at `j = k + 1`). By induction on
    `j ≤ k` via the greedy block-disjoint packing vs. block-cover dichotomy, every `k`-DNF `F`
    collapses under `blockRestrict ω` to a decision tree of depth at most
-   `xorHeight k k b ≤ b * xorHeightConst k` except on a fraction at most `(1 / 2) ^ b` of
-   outcomes.
+   `xorHeight k k b ≤ b * xorHeightConst k` (`xorHeight_le`) except on a fraction at most
+   `(1 / 2) ^ b` of outcomes.
 5. **Strict infinite exponential hierarchy `Res(k) ⊊ Res(k + 1)`:**
    Combining `blockSwitching_prob_le` with `ResK.exists_refutableInWidth_restrictBy_of_decisionTree`
-   and `CNF.orderingExtStrategy n` yields, for every `k ≥ 1`, the explicit `(3 * (k + 1))`-CNF
+   and `CNF.orderingExtStrategy n` yields, for every `n ≥ 1` (and every `k ≥ 1` for the
+   superpolynomial separation), the explicit `(3 * (k + 1))`-CNF
    family `resKHierarchyCNF k n := xorLiftCNF k (CNF.orderingExt n)` on `≤ 2 * (k + 1) * n ^ 2`
    variables with `O_k(n³)` clauses that admits `O_k(n³)` DAG-like `Res(k + 1)` refutations while
    every DAG-like `Res(k)` refutation requires size at least
@@ -105,13 +108,13 @@ below are presented as self-contained formalizations in this library's exact mod
   switching lemma for `j`-DNFs (`j ≤ k`).
 * `Cslib.Logic.PL.ResKHierarchy.resK_size_lower_bound_xorLiftCNF`: parametric `2 ^ b` DAG-like
   `Res(k)` size lower bound from a `W`-pebble `DuplicatorStrategy`.
-* `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_exponential`: for every `k ≥ 1` and `n ≥ 8`,
+* `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_exponential`: for every `n ≥ 1`,
   `O_k(n³)` `Res(k + 1)` refutation vs. `2 ^ Ω_k(n)` DAG-like `Res(k)` lower bound on
   `resKHierarchyCNF k n`.
 * `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_superpolynomial`: strict infinite separation
   `Res(k) ⊊ Res(k + 1)` (`k ≥ 1`) against every polynomial degree `d`.
-* `Cslib.Logic.PL.ResKHierarchy.resolution_vs_res2_exponential_separation`: explicit `k = 1`
-  exponential separation between canonical Resolution and `Res(2)`.
+* `Cslib.Logic.PL.ResKHierarchy.resolution_vs_res2_exponential_separation`: explicit `k = 1`,
+  `n ≥ 1` exponential separation between canonical Resolution and `Res(2)`.
 
 ## References
 
@@ -137,7 +140,7 @@ open Cslib.BitString Finset
 /-! ### Section 1: `(k + 1)`-ary XOR gadget and `xorLiftCNF` -/
 
 /-- All `(k + 1)`-bit vectors with parity `b`. -/
-def xorVecs (k : ℕ) (b : Bool) : List (Fin (k + 1) → Bool) :=
+@[expose] def xorVecs (k : ℕ) (b : Bool) : List (Fin (k + 1) → Bool) :=
   (BitString.enum (k + 1)).filter fun a => parity (k + 1) a == b
 
 theorem mem_xorVecs {k : ℕ} {b : Bool} {a : Fin (k + 1) → Bool} :
@@ -157,7 +160,7 @@ theorem length_xorVecs (k : ℕ) (b : Bool) : (xorVecs k b).length = 2 ^ k := by
   simp
 
 /-- The clause forbidding block `v` from taking bit-pattern `a`: false iff `∀ r, σ (v, r) = a r`. -/
-private def forbidBlock {V : Type*} {k : ℕ} (v : V) (a : Fin (k + 1) → Bool) :
+@[expose] def forbidBlock {V : Type*} {k : ℕ} (v : V) (a : Fin (k + 1) → Bool) :
     Clause (V × Fin (k + 1)) :=
   (List.finRange (k + 1)).map fun r => ((v, r), !a r)
 
@@ -188,14 +191,14 @@ private theorem eval_forbidBlock_eq_false_iff {V : Type*} {k : ℕ} (σ : V × F
     cases a r <;> simp
 
 /-- `(k + 1)`-ary XOR lift of a single clause `c` to a CNF over `V × Fin (k + 1)`. -/
-def xorLiftClause {V : Type*} (k : ℕ) : Clause V → CNF (V × Fin (k + 1))
+@[expose] def xorLiftClause {V : Type*} (k : ℕ) : Clause V → CNF (V × Fin (k + 1))
   | [] => [[]]
   | (v, pol) :: rest =>
     (xorVecs k (!pol)).flatMap fun a =>
       (xorLiftClause k rest).map fun d => forbidBlock v a ++ d
 
 /-- `(k + 1)`-ary XOR lift of a CNF formula `φ` over `V` to `V × Fin (k + 1)`. -/
-def xorLiftCNF {V : Type*} (k : ℕ) (φ : CNF V) : CNF (V × Fin (k + 1)) :=
+@[expose] def xorLiftCNF {V : Type*} (k : ℕ) (φ : CNF V) : CNF (V × Fin (k + 1)) :=
   φ.flatMap (xorLiftClause k)
 
 theorem eval_xorLiftClause {V : Type*} (k : ℕ) (σ : V × Fin (k + 1) → Bool) :
@@ -252,7 +255,8 @@ theorem not_satisfiable_xorLiftCNF {V : Type*} (k : ℕ) {φ : CNF V} (h : ¬ φ
   rw [eval_xorLiftCNF] at hσ
   exact h ⟨fun v => parity (k + 1) fun r => σ (v, r), hσ⟩
 
-private theorem length_of_mem_xorLiftClause {V : Type*} (k : ℕ) :
+/-- Every clause generated by `xorLiftClause k c` has length `c.length * (k + 1)`. -/
+theorem length_of_mem_xorLiftClause {V : Type*} (k : ℕ) :
     ∀ {c : Clause V} {d : Clause (V × Fin (k + 1))},
       d ∈ xorLiftClause k c → d.length = c.length * (k + 1)
   | [], d, hd => by
@@ -264,7 +268,8 @@ private theorem length_of_mem_xorLiftClause {V : Type*} (k : ℕ) :
     rw [List.length_append, length_forbidBlock, length_of_mem_xorLiftClause k hd', List.length_cons]
     ring
 
-private theorem length_xorLiftClause {V : Type*} (k : ℕ) :
+/-- The number of clauses in `xorLiftClause k c` is `(2 ^ k) ^ c.length`. -/
+theorem length_xorLiftClause {V : Type*} (k : ℕ) :
     ∀ c : Clause V, (xorLiftClause k c).length = (2 ^ k) ^ c.length
   | [] => rfl
   | (v, pol) :: rest => by
@@ -272,7 +277,9 @@ private theorem length_xorLiftClause {V : Type*} (k : ℕ) :
       List.sum_replicate, smul_eq_mul, length_xorVecs, length_xorLiftClause k rest,
       List.length_cons, pow_succ']
 
-private theorem length_le_of_mem_xorLiftCNF {V : Type*} {k w : ℕ} {φ : CNF V}
+/-- Upper bound on the lengths of clauses in `xorLiftCNF k φ` when clauses in `φ` have length
+at most `w`. -/
+theorem length_le_of_mem_xorLiftCNF {V : Type*} {k w : ℕ} {φ : CNF V}
     (hw : ∀ c ∈ φ, c.length ≤ w) {d : Clause (V × Fin (k + 1))} (hd : d ∈ xorLiftCNF k φ) :
     d.length ≤ w * (k + 1) := by
   simp only [xorLiftCNF, List.mem_flatMap] at hd
@@ -1134,14 +1141,89 @@ private theorem mem_restrictBy_xorLiftCNF {V : Type*} {k : ℕ} {φ : CNF V} (ω
 
 /-- Every block-projecting restriction collapses clause width of `xorLiftCNF k φ` back to `w`. -/
 theorem width_le_of_mem_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k w : ℕ} {φ : CNF V}
-    (hw : ∀ c ∈ φ, c.length ≤ w) (ω : V → BlockSample k)
+    (hw : ∀ c ∈ φ, c.width ≤ w) (ω : V → BlockSample k)
     {c' : Clause (V × Fin (k + 1))} (hc' : c' ∈ (xorLiftCNF k φ).restrictBy (blockRestrict ω)) :
     c'.width ≤ w := by
   obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
   calc Clause.width (c.map (projectedLiteral ω))
-      ≤ (c.map (projectedLiteral ω)).length := List.toFinset_card_le _
-    _ = c.length := List.length_map _
+      = (c.toFinset.image (projectedLiteral ω)).card := by simp [Clause.width, List.toFinset_map]
+    _ ≤ c.width := Finset.card_image_le
     _ ≤ w := hw c hc
+
+private abbrev liftDuplicatorMem {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
+    (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k)
+    (τ : V × Fin (k + 1) → Bool) (d : Finset (V × Fin (k + 1))) : Prop :=
+  d.card ≤ W ∧
+    S.Mem (fun v =>
+      xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (τ (v, (ω v).freeCoord)))
+      (d.image Prod.fst)
+
+private theorem liftDuplicatorStrategy_nonempty {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
+    (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k) :
+    ∃ τ d, liftDuplicatorMem S ω τ d := by
+  obtain ⟨σ, d, hSd⟩ := S.nonempty
+  refine ⟨fun p => xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ p.1),
+    d.image (fun v => (v, (ω v).freeCoord)), ?_, ?_⟩
+  · exact Finset.card_image_le.trans (S.card_le hSd)
+  · have himg : (d.image (fun v => (v, (ω v).freeCoord))).image Prod.fst = d := by
+      ext v
+      simp
+    have heq : (fun v => xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits)
+        (xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (σ v))) = σ :=
+      funext fun v => Bool.bne_self_left _ _
+    rw [himg, heq]
+    exact hSd
+
+private theorem liftDuplicatorStrategy_extend {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
+    (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k)
+    {τ : V × Fin (k + 1) → Bool} {d : Finset (V × Fin (k + 1))}
+    (h : liftDuplicatorMem S ω τ d) (hlt : d.card < W) (p : V × Fin (k + 1)) :
+    ∃ τ', (∀ x ∈ d, τ' x = τ x) ∧ liftDuplicatorMem S ω τ' (insert p d) := by
+  rcases h with ⟨_, hSd⟩
+  rcases p with ⟨v, r⟩
+  have himg_lt : (d.image Prod.fst).card < W := Finset.card_image_le.trans_lt hlt
+  obtain ⟨σ', hσ'_agree, hS'⟩ := S.extend hSd himg_lt v
+  let τ' : V × Fin (k + 1) → Bool := fun p =>
+    if p ∈ d then τ p
+    else xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ' p.1)
+  have hτ'_agree : ∀ x ∈ d, τ' x = τ x := fun x hx => by simp [τ', hx]
+  have hS'_τ' :
+      S.Mem (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
+          (τ' (u, (ω u).freeCoord)))
+        ((insert (v, r) d).image Prod.fst) := by
+    rw [Finset.image_insert]
+    have hfun_eq :
+        (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
+          (τ' (u, (ω u).freeCoord))) = σ' := by
+      funext u
+      by_cases hmem : (u, (ω u).freeCoord) ∈ d
+      · have hu_img : u ∈ d.image Prod.fst :=
+          Finset.mem_image.2 ⟨(u, (ω u).freeCoord), hmem, rfl⟩
+        simp only [τ', hmem, ↓reduceIte]
+        exact (hσ'_agree u hu_img).symm
+      · simp only [τ', hmem, ↓reduceIte]
+        exact Bool.bne_self_left _ _
+    rw [hfun_eq]
+    exact hS'
+  exact ⟨τ', hτ'_agree, (Finset.card_insert_le _ _).trans hlt, hS'_τ'⟩
+
+private theorem liftDuplicatorStrategy_not_falsifies {V : Type*} [DecidableEq V] {k W : ℕ}
+    {φ : CNF V} (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k)
+    {τ : V × Fin (k + 1) → Bool} {d : Finset (V × Fin (k + 1))}
+    (h : liftDuplicatorMem S ω τ d)
+    (c' : Clause (V × Fin (k + 1))) (hc' : c' ∈ (xorLiftCNF k φ).restrictBy (blockRestrict ω))
+    (hf : ∀ l ∈ c', l.1 ∈ d ∧ τ l.1 ≠ l.2) : False := by
+  rcases h with ⟨-, hSd⟩
+  obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
+  refine S.not_falsifies hSd c hc fun l hl => ?_
+  have hfl := hf (projectedLiteral ω l) (List.mem_map.2 ⟨l, hl, rfl⟩)
+  refine ⟨Finset.mem_image.2 ⟨(l.1, (ω l.1).freeCoord), hfl.1, rfl⟩, ?_⟩
+  intro heq
+  apply hfl.2
+  simp only [projectedLiteral]
+  dsimp only at heq
+  rw [← heq]
+  exact (Bool.bne_self_left _ _).symm
 
 /-- **Deterministic `DuplicatorStrategy` preservation**: for every outcome `ω : V → BlockSample k`,
 any `W`-pebble `DuplicatorStrategy` for `φ` lifts directly to a `W`-pebble `DuplicatorStrategy`
@@ -1149,68 +1231,13 @@ for `(xorLiftCNF k φ).restrictBy (blockRestrict ω)`. -/
 private def liftDuplicatorStrategy {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
     (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k) :
     CNF.DuplicatorStrategy ((xorLiftCNF k φ).restrictBy (blockRestrict ω)) W where
-  Mem τ d :=
-    d.card ≤ W ∧
-      S.Mem (fun v =>
-        xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (τ (v, (ω v).freeCoord)))
-        (d.image Prod.fst)
-  nonempty := by
-    obtain ⟨σ, d, hSd⟩ := S.nonempty
-    refine ⟨fun p => xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ p.1),
-      d.image (fun v => (v, (ω v).freeCoord)), ?_, ?_⟩
-    · exact Finset.card_image_le.trans (S.card_le hSd)
-    · have himg : (d.image (fun v => (v, (ω v).freeCoord))).image Prod.fst = d := by
-        ext v
-        simp
-      have heq : (fun v => xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits)
-          (xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (σ v))) = σ := by
-        funext v
-        cases parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits <;> cases σ v <;> rfl
-      rw [himg, heq]
-      exact hSd
+  Mem := liftDuplicatorMem S ω
+  nonempty := liftDuplicatorStrategy_nonempty S ω
   card_le h := h.1
   restrict h hed :=
     ⟨(Finset.card_le_card hed).trans h.1, S.restrict h.2 (Finset.image_subset_image hed)⟩
-  extend := by
-    rintro τ d ⟨hdW, hSd⟩ hlt ⟨v, r⟩
-    have himg_lt : (d.image Prod.fst).card < W := Finset.card_image_le.trans_lt hlt
-    obtain ⟨σ', hσ'_agree, hS'⟩ := S.extend hSd himg_lt v
-    let τ' : V × Fin (k + 1) → Bool := fun p =>
-      if p ∈ d then τ p
-      else xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ' p.1)
-    have hτ'_agree : ∀ x ∈ d, τ' x = τ x := fun x hx => by simp [τ', hx]
-    have hS'_τ' :
-        S.Mem (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
-            (τ' (u, (ω u).freeCoord)))
-          ((insert (v, r) d).image Prod.fst) := by
-      rw [Finset.image_insert]
-      have hfun_eq :
-          (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
-            (τ' (u, (ω u).freeCoord))) = σ' := by
-        funext u
-        by_cases hmem : (u, (ω u).freeCoord) ∈ d
-        · have hu_img : u ∈ d.image Prod.fst :=
-            Finset.mem_image.2 ⟨(u, (ω u).freeCoord), hmem, rfl⟩
-          simp only [τ', hmem, ↓reduceIte]
-          exact (hσ'_agree u hu_img).symm
-        · simp only [τ', hmem, ↓reduceIte]
-          cases parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits <;> cases σ' u <;> rfl
-      rw [hfun_eq]
-      exact hS'
-    exact ⟨τ', hτ'_agree, (Finset.card_insert_le _ _).trans hlt, hS'_τ'⟩
-  not_falsifies := by
-    rintro τ d ⟨-, hSd⟩ c' hc' hf
-    obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
-    refine S.not_falsifies hSd c hc fun l hl => ?_
-    have hfl := hf (projectedLiteral ω l) (List.mem_map.2 ⟨l, hl, rfl⟩)
-    refine ⟨Finset.mem_image.2 ⟨(l.1, (ω l.1).freeCoord), hfl.1, rfl⟩, ?_⟩
-    intro heq
-    apply hfl.2
-    simp only [projectedLiteral]
-    dsimp only at heq
-    rw [← heq]
-    cases parityOn (Finset.univ.erase (ω l.1).freeCoord) (ω l.1).bits <;>
-      cases τ (l.1, (ω l.1).freeCoord) <;> rfl
+  extend h hlt p := liftDuplicatorStrategy_extend S ω h hlt p
+  not_falsifies h c' hc' hf := liftDuplicatorStrategy_not_falsifies S ω h c' hc' hf
 
 /-- Resolution width lower bound for every block-projecting restriction of `xorLiftCNF k φ`. -/
 theorem le_of_refutableInWidth_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k W w : ℕ}
@@ -1265,14 +1292,14 @@ private lemma blockProb_and_of_disjoint {V : Type*} [Fintype V] [DecidableEq V] 
 private lemma blockProb_exists_le {V ι : Type*} [Fintype V] [DecidableEq V] [Fintype ι] {k : ℕ}
     (P : ι → (V → BlockSample k) → Prop) :
     blockProb (fun ω => ∃ a, P a ω) ≤ ∑ a : ι, blockProb (P a) := by
-  simp only [blockProb]
-  rw [← ENNReal.toReal_sum fun a _ => Probability.PMF.toOuterMeasure_ne_top _ _,
-    show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
-  exact ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun a _ =>
-      Probability.PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_iUnion_fintype_le _ _)
+  unfold blockProb
+  rw [Set.ofPred_exists]
+  simpa only [Finset.mem_univ, Set.iUnion_true] using
+    Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le
+      (Probability.PMF.uniformOfFintype _) Finset.univ fun a => {ω | P a ω}
 
-private lemma card_blockSample (k : ℕ) :
+/-- Cardinality of the block-sample space `BlockSample k`. -/
+theorem card_blockSample (k : ℕ) :
     Fintype.card (BlockSample k) = (k + 1) * 2 ^ (k + 1) := by
   have heq : Fintype.card (BlockSample k) = Fintype.card (Fin (k + 1) × (Fin (k + 1) → Bool)) :=
     Fintype.card_congr
@@ -1586,14 +1613,10 @@ private lemma blockProb_forall_not_termSatBy_le {V : Type*} [Fintype V] [Decidab
       blockProb_and_of_disjoint hdisj (fun _ _ h => not_congr (termSatBy_congr_blocks h))
         hdep_rest]
     have hnot : blockProb (fun ω => ¬ SBI.termSatisfiedBy (blockRestrict ω) t) =
-        1 - blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) := by
-      have h := Probability.PMF.toOuterMeasure_toReal_add_compl
+        1 - blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) :=
+      Probability.PMF.toOuterMeasure_toReal_compl
         (Probability.PMF.uniformOfFintype (V → BlockSample k))
         {ω | SBI.termSatisfiedBy (blockRestrict ω) t}
-      unfold blockProb
-      change ((Probability.PMF.uniformOfFintype (V → BlockSample k)).toOuterMeasure
-        {ω | SBI.termSatisfiedBy (blockRestrict ω) t}ᶜ).toReal = _
-      linarith
     have hts := htspec t List.mem_cons_self
     have hsat_ge : (1 / (2 * (k + 1) : ℝ)) ^ j ≤
         blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) := by
@@ -1776,7 +1799,7 @@ private lemma add_xorHeight_le (k : ℕ) :
       _ = b * (k + 2) ^ (2 * (j + 1)) * (2 * (k + 1)) ^ ((j + 1) * (j + 2) / 2) := by rw [htri]
 
 /-- Explicit linear-in-`b` upper bound on `xorHeight k k b`. -/
-private theorem xorHeight_le (k b : ℕ) : xorHeight k k b ≤ b * xorHeightConst k := by
+theorem xorHeight_le (k b : ℕ) : xorHeight k k b ≤ b * xorHeightConst k := by
   have h := (Nat.le_add_left _ _).trans (add_xorHeight_le k k le_rfl b)
   simpa [xorHeightConst, mul_assoc] using h
 
@@ -1889,7 +1912,7 @@ admitting a `W`-pebble `DuplicatorStrategy` with `max w (3 * xorHeight k k b) < 
 DAG-like `Res(k)` refutation of `xorLiftCNF k φ` has size at least `2 ^ b`. -/
 theorem resK_size_lower_bound_xorLiftCNF {V : Type*} [Finite V] [DecidableEq V]
     {k w W b s : ℕ} {φ : CNF V}
-    (hw : ∀ c ∈ φ, c.length ≤ w) (S : CNF.DuplicatorStrategy φ W)
+    (hw : ∀ c ∈ φ, c.width ≤ w) (S : CNF.DuplicatorStrategy φ W)
     (hdepth : max w (3 * xorHeight k k b) < W)
     (href : ResK.RefutableInSize k (xorLiftCNF k φ) s) :
     2 ^ b ≤ s := by
@@ -1944,7 +1967,7 @@ theorem resK_size_lower_bound_xorLiftCNF {V : Type*} [Finite V] [DecidableEq V]
 
 /-- The explicit separating `(3 * (k + 1))`-CNF family: the `(k + 1)`-ary XOR lift of the
 Bonet–Galesi `3`-CNF extended ordering principle `EGT_n`. -/
-def resKHierarchyCNF (k n : ℕ) : CNF (CNF.OrdExtVar n × Fin (k + 1)) :=
+@[expose] def resKHierarchyCNF (k n : ℕ) : CNF (CNF.OrdExtVar n × Fin (k + 1)) :=
   xorLiftCNF k (CNF.orderingExt n)
 
 /-- Cubic coefficient for the `Res(k + 1)` refutation size of `resKHierarchyCNF k n`. -/
@@ -2015,61 +2038,75 @@ theorem refutableInSize_resKHierarchyCNF {k n : ℕ} (hn : 1 ≤ n) :
     (fun _ hc => CNF.length_le_three_of_mem_orderingExt hc) (CNF.refutableInSize_orderingExt hn)
   simpa [resKHierarchyCNF, resKUpperConst, mul_assoc, mul_left_comm, mul_comm] using h
 
-/-- **Exponential `2 ^ Ω_k(n)` DAG-like `Res(k)` size lower bound** on `resKHierarchyCNF k n`
-for every `k ≥ 1`. -/
-theorem resKHierarchyCNF_resK_size_ge {k n s : ℕ} (_hk : 1 ≤ k) (hn : 8 ≤ n)
+/-- DAG-like `Res(k)` size lower bound on `resKHierarchyCNF k n`. For `n < 8`, the bound is
+`1`: a refutation contains the empty DNF and therefore at least one line. -/
+theorem resKHierarchyCNF_resK_size_ge {k n s : ℕ}
     (href : ResK.RefutableInSize k (resKHierarchyCNF k n) s) :
     2 ^ ((n / 2 - 1) / (3 * xorHeightConst k)) ≤ s := by
   let b := (n / 2 - 1) / (3 * xorHeightConst k)
-  have h3h : 3 * xorHeight k k b < n / 2 := by
-    have h1 := xorHeight_le k b
-    have h2 : 3 * xorHeight k k b ≤ b * (3 * xorHeightConst k) := by nlinarith
-    have h3 : b * (3 * xorHeightConst k) ≤ n / 2 - 1 := Nat.div_mul_le_self _ _
-    omega
-  have hdepth : max 3 (3 * xorHeight k k b) < n / 2 := max_lt (by omega) h3h
-  exact resK_size_lower_bound_xorLiftCNF
-    (fun _ hc => CNF.length_le_three_of_mem_orderingExt hc)
-    (CNF.orderingExtStrategy n) hdepth href
+  by_cases hn : 8 ≤ n
+  · have h3h : 3 * xorHeight k k b < n / 2 := by
+      have h1 := xorHeight_le k b
+      have h2 : 3 * xorHeight k k b ≤ b * (3 * xorHeightConst k) := by nlinarith
+      have h3 : b * (3 * xorHeightConst k) ≤ n / 2 - 1 := Nat.div_mul_le_self _ _
+      omega
+    have hdepth : max 3 (3 * xorHeight k k b) < n / 2 := max_lt (by omega) h3h
+    exact resK_size_lower_bound_xorLiftCNF
+      (fun _ hc => CNF.width_le_three_of_mem_orderingExt hc)
+      (CNF.orderingExtStrategy n) hdepth href
+  · have hC : 0 < xorHeightConst k := by
+      unfold xorHeightConst
+      positivity
+    have hb : b = 0 := Nat.div_eq_of_lt (by omega)
+    obtain ⟨ls, _, hbot, hlen⟩ := href
+    have hls : 1 ≤ ls.length := by
+      cases ls with
+      | nil => simp at hbot
+      | cons _ _ => simp
+    change 2 ^ b ≤ s
+    rw [hb, pow_zero]
+    exact hls.trans hlen
 
-/-- **Strict infinite exponential `Res(k) ⊊ Res(k + 1)` hierarchy theorem**: for every `k ≥ 1`
-and `n ≥ 8`, `resKHierarchyCNF k n` is an explicit unsatisfiable `(3 * (k + 1))`-CNF that admits
+/-- **Finite quantitative `Res(k)` versus `Res(k + 1)` bounds**: for every `n ≥ 1`,
+`resKHierarchyCNF k n` is an explicit unsatisfiable `(3 * (k + 1))`-CNF that admits
 a cubic-in-`n` DAG-like `Res(k + 1)` refutation (`≤ resKUpperConst k * n ^ 3` lines), while every
 DAG-like `Res(k)` refutation requires exponential size at least
 `2 ^ ((n / 2 - 1) / (3 * xorHeightConst k))`. -/
-theorem resK_strict_hierarchy_exponential {k n : ℕ} (hk : 1 ≤ k) (hn : 8 ≤ n) :
+theorem resK_strict_hierarchy_exponential {k n : ℕ} (hn : 1 ≤ n) :
     ¬ (resKHierarchyCNF k n).Satisfiable ∧
     (∀ c ∈ resKHierarchyCNF k n, c.width ≤ 3 * (k + 1)) ∧
     ResK.RefutableInSize (k + 1) (resKHierarchyCNF k n) (resKUpperConst k * n ^ 3) ∧
     ∀ s, ResK.RefutableInSize k (resKHierarchyCNF k n) s →
       2 ^ ((n / 2 - 1) / (3 * xorHeightConst k)) ≤ s :=
-  ⟨not_satisfiable_resKHierarchyCNF (by omega),
+  ⟨not_satisfiable_resKHierarchyCNF hn,
     fun _ hc => width_le_resKHierarchyCNF k n hc,
-    refutableInSize_resKHierarchyCNF (by omega),
-    fun _ href => resKHierarchyCNF_resK_size_ge hk hn href⟩
+    refutableInSize_resKHierarchyCNF hn,
+    fun _ href => resKHierarchyCNF_resK_size_ge href⟩
 
 /-- **Explicit `k = 1` exponential separation between canonical Resolution and `Res(2)`**: for
-every `n ≥ 8`, `resKHierarchyCNF 1 n` is an unsatisfiable `6`-CNF admitting an `O(n³)` `Res(2)`
+every `n ≥ 1`, `resKHierarchyCNF 1 n` is an unsatisfiable `6`-CNF admitting an `O(n³)` `Res(2)`
 refutation while every canonical resolution refutation of size `s` satisfies
 `2 ^ ((n / 2 - 1) / 108) ≤ 3 * s`. -/
-theorem resolution_vs_res2_exponential_separation {n : ℕ} (hn : 8 ≤ n) :
+theorem resolution_vs_res2_exponential_separation {n : ℕ} (hn : 1 ≤ n) :
     ¬ (resKHierarchyCNF 1 n).Satisfiable ∧
     (∀ c ∈ resKHierarchyCNF 1 n, c.width ≤ 6) ∧
     ResK.RefutableInSize 2 (resKHierarchyCNF 1 n) (resKUpperConst 1 * n ^ 3) ∧
     ∀ s, (resKHierarchyCNF 1 n).RefutableInSize s →
       2 ^ ((n / 2 - 1) / 108) ≤ 3 * s := by
   have hC : 3 * xorHeightConst 1 = 108 := by decide
-  refine ⟨not_satisfiable_resKHierarchyCNF (by omega),
+  refine ⟨not_satisfiable_resKHierarchyCNF hn,
     fun _ hc => width_le_resKHierarchyCNF 1 n hc,
-    refutableInSize_resKHierarchyCNF (by omega),
+    refutableInSize_resKHierarchyCNF hn,
     fun s href => ?_⟩
   rw [← hC]
-  exact resKHierarchyCNF_resK_size_ge le_rfl hn href.toResK
+  exact resKHierarchyCNF_resK_size_ge href.toResK
 
 /-- **Superpolynomial `Res(k) ⊊ Res(k + 1)` hierarchy separation**: for every `k ≥ 1` and every
 polynomial degree `d : ℕ`, for all sufficiently large `n`, `resKHierarchyCNF k n` has a cubic
 `Res(k + 1)` refutation (`≤ resKUpperConst k * n ^ 3`) yet no DAG-like `Res(k)` refutation of
-size `≤ n ^ d`. -/
-theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (hk : 1 ≤ k) (d : ℕ) :
+size `≤ n ^ d`. The positive-level guard records the non-vacuous scope of the registered
+hierarchy separation; it is not needed to show that the denominator is positive. -/
+theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (_hk : 1 ≤ k) (d : ℕ) :
     ∃ n₀ : ℕ, ∀ n ≥ n₀,
       ¬ (resKHierarchyCNF k n).Satisfiable ∧
       (∀ c ∈ resKHierarchyCNF k n, c.width ≤ 3 * (k + 1)) ∧
@@ -2077,17 +2114,17 @@ theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (hk : 1 ≤ k) (d : ℕ)
       ¬ ResK.RefutableInSize k (resKHierarchyCNF k n) (n ^ d) := by
   let D := 3 * xorHeightConst k
   have hDpos : 1 ≤ D := by
-    have : 0 < D := by simp only [D, xorHeightConst]; positivity
+    have : 0 < D := by
+      simp only [D, xorHeightConst]
+      positivity
     omega
   obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.mp
     (eventually_mul_add_one_pow_lt_pow (((2 * D + 4 : ℕ) : ℝ) ^ d) d (by norm_num : (1 : ℝ) < 2))
   refine ⟨max 8 (2 * (D * m₀ + 2)), fun n hn => ?_⟩
-  have hn8 : 8 ≤ n := (le_max_left _ _).trans hn
-  refine ⟨not_satisfiable_resKHierarchyCNF (by omega),
-    fun _ hc => width_le_resKHierarchyCNF k n hc,
-    refutableInSize_resKHierarchyCNF (by omega),
-    fun href => ?_⟩
-  have hlb := resKHierarchyCNF_resK_size_ge hk hn8 href
+  obtain ⟨hunsat, hwidth, hupper, hlower⟩ :=
+    resK_strict_hierarchy_exponential (k := k) (n := n) (by omega)
+  refine ⟨hunsat, hwidth, hupper, fun href => ?_⟩
+  have hlb := hlower _ href
   let m := (n / 2 - 1) / D
   have hm0 : m₀ ≤ m := by
     have h1 : 2 * (D * m₀ + 2) ≤ n := (le_max_right _ _).trans hn

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Constraints
 public import CslibFrontier.Computability.PCP.GenericComposition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -155,17 +154,15 @@ theorem isPolyTime_composeEdge [Fintype α] [Finite I] [Finite P] [Finite R] [Fi
     ComputableInPolyTime
       (fun x => composeEdge impl number (edge x) (index x) (coins x) (query x))
       input (Edge.encoding (encTableCoinsQuery coinsEncoding queryEncoding)) := by
-  have hpos : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : (α → α → Bool) × R × Q => impl.query p.1 p.2.1 p.2.2)
       (encProd (encPi (encPi encBool)) (encProd coinsEncoding queryEncoding))
       (encFinite ((Fin 2 × I) ⊕ P)) := .of_finite _
-  have htriple := (Edge.encoding_constraint_polyTime _ hedge).prod (hcoins.prod hquery)
-  exact Edge.encoding_mk_polyTime _ (ComputableInPolyTime.unary_add.comp
-    ((ComputableInPolyTime.unary_mul.comp (hindex.prod (.const width))).prod
-      ((ComputableInPolyTime.of_finite (encOut := encUnary)
-        fun ω => (number (.inr (.inr ω))).val).comp hcoins)))
-    (isPolyTime_composePosition number hindex (Edge.encoding_src_polyTime _ hedge)
-      (Edge.encoding_dst_polyTime _ hedge) (hpos.comp htriple)) htriple
+  have _ : ComputableInPolyTime (fun x => (number (.inr (.inr (coins x)))).val)
+      input encUnary :=
+    (ComputableInPolyTime.of_finite (encIn := coinsEncoding) (encOut := encUnary)
+      fun ω => (number (.inr (.inr ω))).val).comp hcoins
+  polytime [composeEdge, encTableCoinsQuery]
 
 /-- The verifier's edge predicate charges all supplied finite tables and query answers. -/
 @[fun_prop]
@@ -363,7 +360,7 @@ theorem unsatVal_compose_eq (hreal : impl.Realizes T) [Fintype R] [Fintype Q] [N
 /-- Full executable composition preserves satisfiability. -/
 theorem satisfiable_compose_iff (hreal : impl.Realizes T)
     [Fintype R] [Finite Q] [Nonempty R] [Nonempty Q]
-    [Nonempty α] [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
+    [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}
     (hsound : T.Sound decode δ) (hδ : 0 < δ) (number : ComposeSlot I P R ≃ Fin width)
     (coins : List R) (queries : List Q) (g : Graph (α → α → Bool))
@@ -405,7 +402,7 @@ theorem unsatVal_composeTabulated_eq (hreal : impl.Realizes T) [Fintype R] [Fint
 /-- Tabulated full composition preserves satisfiability. -/
 theorem satisfiable_composeTabulated_iff (hreal : impl.Realizes T)
     [Fintype R] [Finite Q] [Nonempty R] [Nonempty Q]
-    [Nonempty α] [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
+    [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}
     (hsound : T.Sound decode δ) (hδ : 0 < δ) (number : ComposeSlot I P R ≃ Fin width)
     (coins : List R) (queries : List Q) (g : Graph (α → α → Bool))

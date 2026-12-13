@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.WramOmega
@@ -327,14 +328,12 @@ theorem isSome_locateSlot_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) :
   simp [dom]
 
 theorem card_dom_le (tm : StorageTableMeta I m) : tm.dom.card ≤ m :=
-  calc tm.dom.card
-      ≤ (univ.biUnion fun i : Fin m => (tm.slots i).toFinset).card :=
-        card_le_card fun k hk =>
-          let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
-          mem_biUnion.mpr ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩
-    _ ≤ ∑ i : Fin m, (tm.slots i).toFinset.card := card_biUnion_le
-    _ ≤ ∑ _i : Fin m, 1 := sum_le_sum fun i _ => by cases tm.slots i <;> simp
-    _ = m := by simp
+  (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin m))) (n := 1)
+    (fun i => (tm.slots i).toFinset)
+    (fun k hk =>
+      let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
+      ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩)
+    fun i _ => by cases tm.slots i <;> simp).trans_eq (by simp)
 
 theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
     ∃ i : Fin m, tm.slots i = none := by
@@ -352,6 +351,10 @@ theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
 def empty (I m : ℕ) : StorageTableMeta I m where
   slots := fun _ => none
   inj_slots := fun _ _ _ h => nomatch h
+
+/-- Every slot of `StorageTableMeta.empty` is `none`. -/
+@[simp]
+theorem slots_empty (i : Fin m) : (empty I m).slots i = none := by rfl
 
 @[simp]
 theorem dom_empty : (empty I m).dom = ∅ := by
@@ -382,6 +385,11 @@ variable {I m Q V : ℕ}
 payload-slot read. -/
 def query (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) : Option (Fin Q × Fin V) :=
   (tbl.tableMeta.locateSlot k).map tbl.payload
+
+/-- Unfold `StorageTable.query` in terms of `locateSlot` and `payload`. -/
+theorem query_eq_map_payload (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
+    tbl.query k = (tbl.tableMeta.locateSlot k).map tbl.payload := by
+  rfl
 
 theorem isSome_query_iff (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
     (tbl.query k).isSome ↔ k ∈ tbl.tableMeta.dom := by
@@ -414,6 +422,15 @@ def overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) (qv : Fin Q × Fin 
 theorem tableMeta_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) (hk : k ∈ tbl.tableMeta.dom) :
     (tbl.overwrite k qv hk).tableMeta = tbl.tableMeta := by rfl
+
+/-- `StorageTable.overwrite` updates `payload` only at `locateSlot k`. -/
+theorem payload_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
+    (qv : Fin Q × Fin V) (hk : k ∈ tbl.tableMeta.dom) :
+    (tbl.overwrite k qv hk).payload =
+      Function.update tbl.payload
+        ((tbl.tableMeta.locateSlot k).get (tbl.tableMeta.isSome_locateSlot_iff k |>.mpr hk))
+        qv := by
+  rfl
 
 private theorem storageTable_query_eq_some_iff (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) :
@@ -598,6 +615,28 @@ def replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I)) (qv_new : F
             rw [Function.update_of_ne hjj] at hj
             exact tbl.tableMeta.inj_slots i j k' hi hj }
     payload := Function.update tbl.payload i₀ qv_new }
+
+/-- `StorageTable.replace` updates `tableMeta.slots` only at `locateSlot k_old`. -/
+theorem slots_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
+    (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
+    (hnew : k_new ∉ tbl.tableMeta.dom.erase k_old) :
+    (tbl.replace k_old k_new qv_new hold hnew).tableMeta.slots =
+      Function.update tbl.tableMeta.slots
+        ((tbl.tableMeta.locateSlot k_old).get
+          (tbl.tableMeta.isSome_locateSlot_iff k_old |>.mpr hold))
+        (some k_new) := by
+  rfl
+
+/-- `StorageTable.replace` updates `payload` only at `locateSlot k_old`. -/
+theorem payload_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
+    (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
+    (hnew : k_new ∉ tbl.tableMeta.dom.erase k_old) :
+    (tbl.replace k_old k_new qv_new hold hnew).payload =
+      Function.update tbl.payload
+        ((tbl.tableMeta.locateSlot k_old).get
+          (tbl.tableMeta.isSome_locateSlot_iff k_old |>.mpr hold))
+        qv_new := by
+  rfl
 
 @[simp]
 theorem dom_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))

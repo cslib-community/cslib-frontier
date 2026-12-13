@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Cslib.Probability.PMF
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
+import CslibFrontier.Probability.PMF.Pointwise
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -74,13 +75,13 @@ theorem check_eq_true_iff [Semiring K] [DecidableEq K] {M : Matrix (Fin w) (Fin 
   simp [check, List.sum_ofFn, funext_iff, vecMul, dotProduct]
 
 /-- **One observed value is a function of the others**: for `v ≠ 0` with `v ᵥ* M = 0`, there is
-a position `i₀` such that for every seed `s` the value at `i₀` is the fixed linear combination
-`-(v i₀)⁻¹ ∑_{i ≠ i₀} vᵢ (M *ᵥ s)ᵢ` of the other observed values. -/
+a position `i₀` with `v i₀ ≠ 0` such that for every seed `s` the value at `i₀` is the fixed linear
+combination `-(v i₀)⁻¹ ∑_{i ≠ i₀} vᵢ (M *ᵥ s)ᵢ` of the other observed values. -/
 theorem exists_eq_neg_inv_mul_sum [Field K] {M : Matrix (Fin w) (Fin n) K} {v : Fin w → K}
-    (hv : v ≠ 0) (hvM : v ᵥ* M = 0) : ∃ i₀, ∀ s : Fin n → K,
+    (hv : v ≠ 0) (hvM : v ᵥ* M = 0) : ∃ i₀, v i₀ ≠ 0 ∧ ∀ s : Fin n → K,
     (M *ᵥ s) i₀ = -(v i₀)⁻¹ * ∑ i ∈ Finset.univ.erase i₀, v i * (M *ᵥ s) i := by
   obtain ⟨i₀, hi₀⟩ := Function.ne_iff.1 hv
-  refine ⟨i₀, fun s => ?_⟩
+  refine ⟨i₀, hi₀, fun s => ?_⟩
   have e : v ⬝ᵥ (M *ᵥ s) = 0 := by rw [dotProduct_mulVec, hvM, zero_dotProduct]
   rw [dotProduct, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)] at e
   rw [eq_comm, neg_mul, neg_eq_iff_eq_neg, inv_mul_eq_iff_eq_mul₀ hi₀]
@@ -93,18 +94,14 @@ theorem map_uniformOfFintype_ne [Semiring K] [Fintype K] {M : Matrix (Fin w) (Fi
     {v : Fin w → K} (hv : v ≠ 0) (hvM : v ᵥ* M = 0) :
     (Probability.PMF.uniformOfFintype (Fin n → K)).map (M *ᵥ ·) ≠
       Probability.PMF.uniformOfFintype (Fin w → K) := by
-  classical
   obtain ⟨i₀, hi₀⟩ := Function.ne_iff.1 hv
   intro e
   have hx := DFunLike.congr_fun e (Pi.single i₀ 1)
-  rw [PMF.map_apply, Probability.PMF.uniformOfFintype_apply] at hx
-  refine ENNReal.inv_ne_zero.2 (ENNReal.natCast_ne_top _) (hx.symm.trans ?_)
-  refine tsum_eq_zero_iff.2 fun s => ?_
-  split_ifs with hs
-  · have h0 : v ⬝ᵥ (M *ᵥ s) = 0 := by rw [dotProduct_mulVec, hvM, zero_dotProduct]
-    rw [← hs, dotProduct_single, mul_one] at h0
-    exact absurd h0 hi₀
-  · rfl
+  rw [Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun s _ hs => by
+    have h0 : v ⬝ᵥ (M *ᵥ s) = 0 := by rw [dotProduct_mulVec, hvM, zero_dotProduct]
+    rw [hs, dotProduct_single, mul_one] at h0; exact hi₀ h0,
+    Probability.PMF.uniformOfFintype_apply] at hx
+  exact ENNReal.inv_ne_zero.2 (ENNReal.natCast_ne_top _) hx.symm
 
 /-- **The window is longer than the rank**: for `v ≠ 0` with `v ᵥ* M = 0`, the rank of `M` is
 less than the number `w` of observed values (`Matrix.leftKernelDim_add_rank`). A uniform seed

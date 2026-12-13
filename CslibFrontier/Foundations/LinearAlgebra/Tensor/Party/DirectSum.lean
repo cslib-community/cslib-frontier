@@ -27,7 +27,7 @@ public section
 
 namespace Cslib.PartyTensor
 
-variable {K I : Type} [Fintype I]
+variable {K : Type*} {I : Type} [Fintype I]
 
 /-- The block direct sum at every party. With no parties both blocks contribute to the scalar. -/
 @[expose] def directSum [AddZeroClass K] (s t : PartyTensor K I) : PartyTensor K I where

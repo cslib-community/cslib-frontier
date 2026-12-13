@@ -103,6 +103,11 @@ from urllib.parse import quote
 if __name__ == "__main__":
     sys.modules.setdefault("queue_pr", sys.modules[__name__])
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import gh_records  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "cslib-community/cslib-frontier"
 # The checks the `main` ruleset requires (Settings → Rules → main), each with the GitHub App that
@@ -644,18 +649,9 @@ def _record_line(line: str) -> str:
 
 
 def _unfenced_lines(body: str) -> list[str]:
-    """The lines of `body` outside fenced code blocks, where examples of records are quoted."""
-    lines, fence = [], None
-    for raw in body.splitlines():
-        stripped = raw.strip()
-        if fence is not None:
-            if stripped.startswith(fence):
-                fence = None
-        elif stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
-        else:
-            lines.append(raw)
-    return lines
+    """The lines of `body` outside CommonMark fenced code blocks, where examples of records are
+    quoted (`gh_records.unfenced_lines`)."""
+    return [line for _, line in gh_records.unfenced_lines(body)]
 
 
 def _record(raw: str) -> tuple[str, re.Match[str]] | None:
@@ -665,6 +661,14 @@ def _record(raw: str) -> tuple[str, re.Match[str]] | None:
         if match := pattern.fullmatch(line):
             return kind, match
     return None
+
+
+def _hold_expires(owner: str, until: str, post: ReviewPost) -> datetime.datetime:
+    """Effective expiry of a `HOLD` line, capping `ci-wait` holds at `CI_WAIT_HOLD_LEASE`."""
+    parsed = _record_time(until)
+    if gh_records.is_ci_wait_owner(owner):
+        return min(parsed, _posted_time(post) + gh_records.CI_WAIT_HOLD_LEASE)
+    return parsed
 
 
 def _releases(owner: str, by: str, author: str) -> bool:
@@ -771,7 +775,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                     "by a later **APPROVE** with `Supersedes: <reason>`")
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
-    releases: list[tuple[tuple[int, int], str, str]] = []
+    released_holds: set[tuple[int, int]] = set()
     claims: list[tuple[tuple[int, int], str, str, ReviewPost]] = []
     claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
@@ -789,7 +793,18 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             if kind == "HOLD":
                 holds.append(((index, number), match[1], match[2], match[3].strip(), post))
             elif kind == "HOLD-RELEASED":
-                releases.append(((index, number), match[1], post.author))
+                rel_by = match[1]
+                rel_reason = gh_records.clean_reason(match[2])
+                open_holds = [h for h in holds if h[0] not in released_holds]
+                exact_match = any(_releases(h[1], rel_by, post.author) for h in open_holds)
+                for h_pos, h_owner, h_until, _, h_post in open_holds:
+                    if (_releases(h_owner, rel_by, post.author)
+                            or (rel_reason.startswith("expired")
+                                and _hold_expires(h_owner, h_until, h_post) <= _posted_time(post))
+                            or (not exact_match and bool(rel_by) and bool(rel_reason)
+                                and not rel_reason.startswith("expired")
+                                and gh_records.is_ci_wait_owner(h_owner))):
+                        released_holds.add(h_pos)
             elif match[1] == sha:
                 if kind == "CLAIM":
                     claims.append(((index, number), match[2], match[3], post))
@@ -800,14 +815,23 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             advisories.append(f"{post.url}: {_excerpt(free_text[0])}")
 
     for position, owner, until, reason, post in holds:
-        released = any(_releases(owner, by, author) and later > position
-                       for later, by, author in releases)
-        if not released and _record_time(until) > now:
-            where = (f", posted from the `{MAINTAINER_LOGIN}` account"
-                     if owner in MAINTAINER_IDS else "")
-            refusals.append(f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
-                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
-                            f"{where}")
+        if position in released_holds:
+            continue
+        expires = _hold_expires(owner, until, post)
+        if expires > now:
+            if gh_records.is_ci_wait_owner(owner):
+                shown = expires.strftime("%Y-%m-%dT%H:%MZ")
+                refusals.append(
+                    f"HOLD owner={owner} until={shown} is in force ({post.url}): {reason}; "
+                    "any write-access reviewer or coordinator releases it with "
+                    "`HOLD-RELEASED by=<id> reason=...` once CI and advisory notices are checked")
+            else:
+                where = (f", posted from the `{MAINTAINER_LOGIN}` account"
+                         if owner in MAINTAINER_IDS else "")
+                refusals.append(
+                    f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
+                    f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
+                    f"{where}")
 
     for position, by, until, post in claims:
         if by == reviewer:
@@ -856,19 +880,38 @@ RECORD_LABEL_LINE = re.compile(
     rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
     r"(?::\*\*|\*\*:|:)(.*)")
 SCOPE_VALUE = re.compile(r"whole|(delta from|restack of) `?([0-9a-f]{7,40})`?")
+RECORD_SECTION_BREAK = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)")
+LIST_ITEM_INDENT = re.compile(r"([ \t]*)(?:[-*+][ \t]+|\d+\.[ \t]+)")
 
 
 def _record_fields(body: str) -> dict[str, str]:
-    """The text after each record label in `body`, up to the next label; the first of each wins."""
+    """The text after each record label in `body`, up to the next label or section boundary
+    (blank line, heading, horizontal rule, record control line, or sibling list item); the first
+    of each label wins."""
     fields: dict[str, str] = {}
     current = None
+    bullet_indent: int | None = None
     for line in _unfenced_lines(body):
         if match := RECORD_LABEL_LINE.match(line):
             current = match[1] if match[1] not in fields else None
             if current is not None:
                 fields[current] = match[2].strip()
+                item = LIST_ITEM_INDENT.match(line)
+                bullet_indent = len(item[1].expandtabs(4)) if item else None
+            else:
+                bullet_indent = None
         elif current is not None and current != "Scope":
-            fields[current] = f"{fields[current]} {line.strip()}".strip()
+            if (not line.strip() or RECORD_SECTION_BREAK.match(line)
+                    or _record(line) is not None or SUPERSEDES_LINE.match(line)):
+                current = None
+                bullet_indent = None
+            elif (bullet_indent is not None
+                  and (item := LIST_ITEM_INDENT.match(line)) is not None
+                  and len(item[1].expandtabs(4)) <= bullet_indent):
+                current = None
+                bullet_indent = None
+            else:
+                fields[current] = f"{fields[current]} {line.strip()}".strip()
     return fields
 
 

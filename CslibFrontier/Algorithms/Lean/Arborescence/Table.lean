@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Arborescence.ChuLiuEdmonds
 import CslibFrontier.Foundations.Data.List.ArgMin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.MinMax
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Materialized-table Chu–Liu/Edmonds
@@ -339,10 +338,8 @@ private theorem getElem_otherCycleCost (c : CostTable β n) (f : ParentTable n)
     (otherCycleCost c f inCycle)[x.val] = ∑ y ∈ C.erase x, c[y.val][f[y.val].val] := by
   unfold otherCycleCost
   simp only [Vector.getElem_ofFn, (hC x).mpr hx, ↓reduceIte, foldl_add_filter, zero_add]
-  rw [← List.sum_toFinset _ ((List.nodup_finRange n).filter _)]
-  congr 1
-  ext y
-  simp [hC, and_comm]
+  exact ((List.nodup_finRange n).filter _).sum_map_eq_sum_of_mem_iff fun y => by
+    simp [hC, and_comm]
 
 /-- Materialize `bestExit` for every vertex `w : Fin n`. -/
 @[expose] def bestExitTable (a : AdjTable n) (c : CostTable β n)

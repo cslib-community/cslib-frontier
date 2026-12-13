@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -221,14 +222,12 @@ theorem dealSoundnessGame_succWithin (ι : ∀ κ, C κ ↪ ZMod (q κ))
     Game.SuccWithin (fun A κ => dealSoundnessGame (ι κ) (pk κ) (s κ) (A κ)) Within
       (fun κ _ => (Fintype.card (C κ) : ℝ≥0)⁻¹) := fun κ _ A _ => by
   classical
-  have hle : (dealSoundnessGame (ι κ) (pk κ) (s κ) (A κ)) true ≤
-      (Fintype.card (C κ) : ℝ≥0∞)⁻¹ := by
-    refine PMF.bind_apply_le_on_support _ fun p _ => ?_
-    by_cases hp : p.dealing.ValidOn (pk κ) (s κ)
-    · simp [hp]
-    · refine le_trans (PMF.map_true_mono _ fun c _ hc => ?_)
-        (DealProof.map_acceptedBy_apply_true_le (ι κ) (hg κ) (pk κ) (hs κ) p hp)
-      exact decide_eq_true (of_decide_eq_true hc).1
-  exact (ENNReal.toNNReal_mono (by simp) hle).trans_eq (by simp)
+  refine Game.succProbability_le_iff_apply_true_le.mpr ?_
+  rw [ENNReal.coe_inv (by simp), ENNReal.coe_natCast]
+  refine PMF.bind_apply_le_on_support _ fun p _ => ?_
+  by_cases hp : p.dealing.ValidOn (pk κ) (s κ)
+  · simp [hp]
+  · exact le_trans (PMF.map_true_mono _ fun c _ hc => decide_eq_true (of_decide_eq_true hc).1)
+      (DealProof.map_acceptedBy_apply_true_le (ι κ) (hg κ) (pk κ) (hs κ) p hp)
 
 end Cslib.Crypto.Protocols.SecretSharing.PVSS

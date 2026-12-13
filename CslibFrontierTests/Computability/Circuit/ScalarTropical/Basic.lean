@@ -17,8 +17,8 @@ import Mathlib.Tactic.NormNum
 
 Concrete witnesses exercising:
 * the `ZeroIdRule.toZero` vs. `ZeroIdRule.toId` boundary on `0 · extId`;
-* `ApproxRaywise.of_boundedError`, `recession_eq_target`, and `card_addGateSet` on a 3-input
-  `(max, +, ·_{≥0})` circuit computing `max (x₀ + x₁ + x₂) (2 · x₀) + 5` (exercising `add`,
+* `Tropical.ApproxRaywise.of_boundedError`, `recession_eq_target`, and `card_addGateSet` on a
+  3-input `(max, +, ·_{≥0})` circuit computing `max (x₀ + x₁ + x₂) (2 · x₀) + 5` (exercising `add`,
   `scale`, `ext`, and `const`);
 * `exists_balancedAddGate` on the support-3 generator `(1, 1, 1)`, verifying
   `k < 3 * |supp| ≤ 2 * k` and `gate ∈ addGateSet`.
@@ -124,17 +124,26 @@ example :
     simp [maxScaleSumPlusFiveCircuit]
   refine ⟨(card_addGateSet _).trans hcost, hcost,
     recession_eq_target (mode := .max) (rule := .toZero) (C := maxScaleSumPlusFiveCircuit)
-      (target := fun x => max (x 0 + x 1 + x 2) (2 * x 0)) ?_ ?_⟩
+      (target := fun x => max (x 0 + x 1 + x 2) (2 * x 0)) ?_
+      (fun x _ => by rw [eval_maxScaleSumPlusFiveCircuit]; rfl) ?_⟩
   · intro M hM x _
     have h1 : M * x 0 + M * x 1 + M * x 2 = M * (x 0 + x 1 + x 2) := by ring
     have h2 : 2 * (M * x 0) = M * (2 * x 0) := by ring
     rw [h1, h2, mul_max_of_nonneg _ _ hM.le]
-  · refine ApproxRaywise.of_boundedError 5
-      (fun x _ => by rw [eval_maxScaleSumPlusFiveCircuit]; rfl)
+  · exact Tropical.ApproxRaywise.of_boundedError (B := 5)
+      (fun _ hx _ hM => Tropical.smul_mem_nonnegCone hx hM.le)
       (fun x _ => by
         rw [eval_maxScaleSumPlusFiveCircuit]
         simp only [Option.getD_some, add_sub_cancel_left]
         norm_num)
+
+/-- Negative witness: `x ↦ x₀` is not within raywise sublinear error of `0` on `ℝ_{≥ 0}¹`. -/
+example : ¬ Tropical.ApproxRaywise (Tropical.nonnegCone 1) (fun x => x 0) 0 := fun h => by
+  have h1 := h.eq_of_tendsto (g := fun x => x 0) (fun _ _ _ _ => by simp)
+    (fun x _ => tendsto_const_nhds.congr' <| by
+      filter_upwards [Filter.eventually_gt_atTop (0 : ℝ)] with M hM
+      simp [mul_div_cancel_left₀ _ hM.ne']) (fun _ => 1) (fun _ => zero_le_one)
+  norm_num at h1
 
 private def g1 : Fin 3 → ℝ := fun _ => 1
 

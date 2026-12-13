@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -113,7 +112,7 @@ oracle with shift words and reads leakage words, and returns a saved state; `gue
 receives the saved state and the word of the challenge key. -/
 structure WordReuseAdversary where
   /-- Read the view, query the shift oracle, and return a saved state. -/
-  query : ℕ → List Bool → WordOracleComp Unit (List Bool)
+  query : ℕ → List Bool → FunctionOracleComp Unit (List Bool)
   /-- Read the saved state and the key word, and return a bit. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
 
@@ -257,8 +256,8 @@ def replyWordOf (m n w t : ℕ) (helper : List Bool) (coins : List ℕ)
         Cslib.Matrix.binaryEntry (n + 1) w helper i (j + 1) * coins.getD j 0).sum +
       if lightShift m w t request then Cslib.Matrix.binaryEntry m w request 0 i else 0)
 
-/-- The simulator's word oracle on helper word `helper`: a request of `m * w` bits is answered with
-`replyWordOf` on fresh `w`-bit coins, any other request with `[]`. -/
+/-- The simulator's function oracle on helper word `helper`: a request of `m * w` bits is answered
+with `replyWordOf` on fresh `w`-bit coins, any other request with `[]`. -/
 private noncomputable def simHandler (m n w t : ℕ) (helper : List Bool)
     (request : Unit × List Bool) : ProbComp (List Bool) :=
   if request.2.length = m * w then do
@@ -323,17 +322,17 @@ theorem keyWord_eq_replyWordOf {m n w : ℕ} (A : _root_.Matrix (Fin m) (Fin n) 
     List.getD_ofFn, ZMod.natCast_zmod_val, _root_.Matrix.mulVec, dotProduct]
   split_ifs <;> simp [hδ]
 
-/-- Each request has the same reply law from the simulator's word oracle as from the typed
+/-- Each request has the same reply law from the simulator's function oracle as from the typed
 simulator's oracle, presented through `shiftCodec`. -/
 private theorem eval_simHandler {m n w : ℕ} (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
     (c : Fin m → ZMod (2 ^ w)) (t : ℕ) (request : Unit × List Bool) :
     ProbComp.eval (simHandler m n w t (helperWord ⟨A, c, ()⟩) request) =
-      ProbComp.eval ((shiftCodec m w (encVector m w)).wordOracle (fun δ => do
+      ProbComp.eval ((shiftCodec m w (encVector m w)).functionOracle (fun δ => do
         let s' ← ProbComp.uniform (Fin n → ZMod (2 ^ w))
         return c + A *ᵥ s' + clampShift t δ) request) := by
   obtain ⟨⟨⟩, word⟩ := request
   by_cases hlen : word.length = m * w
-  · simp only [simHandler, OracleCodec.wordOracle, shiftCodec, hlen, ↓reduceIte,
+  · simp only [simHandler, OracleCodec.functionOracle, shiftCodec, hlen, ↓reduceIte,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
       ProbComp.eval_replicate_sampleBinaryNat, ProbComp.eval_uniform, PMF.bind_map,
       PMF.map_bind, Function.comp_def, PMF.pure_map]
@@ -342,7 +341,7 @@ private theorem eval_simHandler {m n w : ℕ} (A : _root_.Matrix (Fin m) (Fin n)
       (LWE.binaryEntry_toBinary_augmentedMatrix_zero A c)
       (LWE.binaryEntry_toBinary_augmentedMatrix_succ A c)]
     rfl
-  · simp [simHandler, OracleCodec.wordOracle, shiftCodec, hlen]
+  · simp [simHandler, OracleCodec.functionOracle, shiftCodec, hlen]
 
 /-- The word program has the law of the simulator. -/
 private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (x : Input m k l w) :
@@ -354,7 +353,7 @@ private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (
     ProbOracleComp.eval_run]
   have hhandler : (fun request => ProbComp.eval (simHandler (m κ) (k κ + l κ) (w κ) (t κ)
       (helperWord ⟨M, c, ()⟩) request)) = fun request =>
-      ProbComp.eval ((shiftCodec (m κ) (w κ) (encVector (m κ) (w κ))).wordOracle (fun δ => do
+      ProbComp.eval ((shiftCodec (m κ) (w κ) (encVector (m κ) (w κ))).functionOracle (fun δ => do
         let s' ← ProbComp.uniform (Fin (k κ + l κ) → ZMod (2 ^ w κ))
         return c + M *ᵥ s' + clampShift (t κ) δ) request) :=
     funext fun request => eval_simHandler M c (t κ) request
@@ -364,9 +363,6 @@ private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (
 /-! ### Polynomial-time computation of the simulated helper word -/
 
 section PolyTime
-
-attribute [local fun_prop] ComputableInPolyTime.binary_mul' ComputableInPolyTime.unary_le'
-  ComputableInPolyTime.listGetDWithInput
 
 /-- `replyWordOf` is computed in polynomial time from polynomial-time inputs. -/
 theorem computableInPolyTime_replyWordOf {α : Type} {input : α ↪ List Bool}
@@ -379,9 +375,7 @@ theorem computableInPolyTime_replyWordOf {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => replyWordOf (m a) (n a) (w a) (t a) (helper a) (coins a) (request a))
       input encBits := by
-  unfold replyWordOf
-  apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-  realize_ppt [lightShift]
+  realize_ppt [replyWordOf, lightShift]
 
 end PolyTime
 
@@ -394,19 +388,7 @@ private theorem computableInPolyTime_words :
       (encInput m k l w) (encProd encUnary (encProd encBits encBits)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-/-- The security parameter and helper word of a distinguisher input are computable in polynomial
-time from its encoding. -/
-private theorem computableInPolyTime_view :
-    ComputableInPolyTime (fun x : Input m k l w => (x.secParam, helperWord x.helper))
-      (encInput m k l w) (encProd encUnary encBits) :=
-  computableInPolyTime_words.fst'.prod computableInPolyTime_words.snd'.snd'
-
-/-- The key word of a distinguisher input is computable in polynomial time from its encoding. -/
-private theorem computableInPolyTime_keyWord :
-    ComputableInPolyTime (fun x : Input m k l w => keyWord x.key) (encInput m k l w) encBits :=
-  computableInPolyTime_words.snd'.fst'
-
-/-- Every reply of the simulator's word oracle has at most `m * w` bits. -/
+/-- Every reply of the simulator's function oracle has at most `m * w` bits. -/
 private theorem length_le_of_mem_support_simHandler {m n w t : ℕ} {helper : List Bool}
     {request : Unit × List Bool} {reply : List Bool}
     (h : reply ∈ (ProbComp.eval (simHandler m n w t helper request)).support) :
@@ -428,37 +410,21 @@ theorem isPPT_commonMatrixSimulator (hm : ComputableInPolyTime m encUnary encUna
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary)
     {A : WordReuseAdversary} (hA : A.IsPPT) :
     (commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A).IsPPT := by
-  let input := encInput m k l w
-  let Call := Input m k l w × (Unit × List Bool) × Unit
-  let encCall : Call ↪ List Bool := encHandlerCall input (encFinEnum Unit) (encFinEnum Unit)
-  have hκ : ComputableInPolyTime (fun x : Input m k l w => x.secParam) input encUnary :=
+  have _ : ComputableInPolyTime (fun x : Input m k l w => x.secParam) (encInput m k l w) encUnary :=
     computableInPolyTime_words.fst'
-  have hhelper : ComputableInPolyTime (fun x : Input m k l w => helperWord x.helper) input
-      encBits :=
-    computableInPolyTime_words.snd'.snd'
-  have hkey := computableInPolyTime_keyWord (m := m) (k := k) (l := l) (w := w)
-  -- The simulator's word oracle is PPT.
-  have hsim : IsPPTOn encCall encBits (fun call : Call => simHandler (m call.1.secParam)
-      (k call.1.secParam + l call.1.secParam) (w call.1.secParam) (t call.1.secParam)
-      (helperWord call.1.helper) call.2.1) := by
-    unfold simHandler
-    exact IsPPTOn.ite (by realize_ppt)
-      (((ComputableInPolyTime.sampleBinaryNat (by realize_ppt)).replicate
-        (by realize_ppt)).bind_with (by realize_ppt))
-      (by realize_ppt)
-  have hhandler : IsPPTOn encCall (encProd encBits (encFinEnum Unit))
-      (fun ⟨x, request, state⟩ => (StateT.lift (simHandler (m x.secParam)
-        (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)
-        request) : StateT Unit ProbComp (List Bool)) state) := by
-    realize_ppt [StateT.lift]
-  have hrun := hA.query.isPPTOn_runState (input := input) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
+  have _ : ComputableInPolyTime (fun x : Input m k l w => helperWord x.helper)
+      (encInput m k l w) encBits := computableInPolyTime_words.snd'.snd'
+  have _ : ComputableInPolyTime (fun x : Input m k l w => keyWord x.key)
+      (encInput m k l w) encBits := computableInPolyTime_words.snd'.fst'
+  have hrun := hA.query.isPPTOn_runState (input := encInput m k l w)
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
+    (prepare := fun x => (x.secParam, helperWord x.helper))
     (oracle := fun x request => StateT.lift (simHandler (m x.secParam)
         (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)
         request))
     (initial := fun _ => ()) (resources := fun x _ => m x.secParam * w x.secParam)
-    computableInPolyTime_view hhandler (by realize_ppt) (fun _ _ => True)
-    (fun _ => trivial) (by realize_ppt) fun x request state _ result hresult => by
+    (by realize_ppt) (by realize_ppt [StateT.lift, simHandler]) (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt) fun x request state _ result hresult => by
       supp_cases hresult [StateT.lift] with ⟨reply, hreply, rfl⟩
       exact ⟨trivial, length_le_of_mem_support_simHandler hreply, Nat.le_add_right _ _⟩
   refine (hrun.bind_with (second := fun x out => A.guess x.secParam out.1 (keyWord x.key))

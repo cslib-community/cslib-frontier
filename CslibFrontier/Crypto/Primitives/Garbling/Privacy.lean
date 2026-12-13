@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
@@ -178,8 +178,8 @@ some wire numbered below `j`. -/
   ∃ k, r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat < j
 
 instance {τ : Circuit.Topology n m s} (a : Wire n s → Bool) (j : ℕ) (r : Row τ) :
-    Decidable (IsHidden a j r) := by
-  unfold IsHidden; infer_instance
+    Decidable (IsHidden a j r) :=
+  inferInstanceAs (Decidable (∃ k, r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat < j))
 
 /-- Argument slot `k` of row `r` is a target of step `j` when it reads the inactive colour, for
 the active colours `a`, of wire `j`. -/
@@ -188,8 +188,8 @@ the active colours `a`, of wire `j`. -/
   r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat = j
 
 instance {τ : Circuit.Topology n m s} (a : Wire n s → Bool) (j : ℕ) (r : Row τ)
-    (k : Fin (τ.arity r.1)) : Decidable (IsTarget a j r k) := by
-  unfold IsTarget; infer_instance
+    (k : Fin (τ.arity r.1)) : Decidable (IsTarget a j r k) :=
+  inferInstanceAs (Decidable (r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat = j))
 
 /-- Hybrid view `j` with oracle `O`: rows hidden below wire `j` are taken from `R`; in the other
 rows, the mask term of each target slot of step `j` is the oracle's answer. -/
@@ -361,17 +361,13 @@ theorem isQueryBounded_reduction (C : Circuit σ n m) (I : Interpretation σ Boo
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → ProbComp Bool) (j : ℕ) :
     (reduction C I F tw x D j).IsQueryBounded (Fintype.card (Slot C.topology)) := by
-  have h := (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : T => K × Bool)
-    (ProbComp.uniform (Wire n C.size × Bool → K))).bind fun key =>
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform (Wire n C.size → Bool))).bind
-      fun perm =>
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform (Row C.topology → K × Bool))).bind
-      fun R =>
+  refine ProbOracleComp.isCostBounded_sample_bind fun key =>
+    ProbOracleComp.isCostBounded_sample_bind fun perm =>
+      ProbOracleComp.isCostBounded_sample_bind fun R => ?_
+  simpa only [Finset.length_toList, Finset.card_univ] using
     (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool) tw
-      (Finset.univ : Finset (Slot C.topology)).toList).bind fun O =>
-    ProbOracleComp.IsQueryBounded.sample (D (hybridView C I F tw x j key perm R O))
-  simp only [Finset.length_toList, Finset.card_univ, Nat.zero_add, Nat.add_zero] at h
-  exact h
+      (Finset.univ : Finset (Slot C.topology)).toList).bind_zero_right fun O =>
+      ProbOracleComp.IsQueryBounded.sample (D (hybridView C I F tw x j key perm R O))
 
 /-- Against a table `f`, the reduction samples hybrid view `j` with the table at the slots' tweaks
 in place of the target mask terms. -/
@@ -452,8 +448,10 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     refine Prod.ext (funext fun ⟨w, c⟩ => ?_) hperm
     subst hperm
     by_cases hc : c = C.program.trace I x w + perm₁ w
-    · subst hc; exact congrArg Prod.fst (congr_fun hA w)
-    · rw [Bool.eq_not_of_ne hc]; exact congr_fun hB w
+    · subst hc
+      exact congrArg Prod.fst (congr_fun hA w)
+    · rw [Bool.eq_not_of_ne hc]
+      exact congr_fun hB w
   · simp only [Fintype.card_prod, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
       Finset.card_univ, mul_pow]
     rw [show Fintype.card (Wire n C.size) * 2 =

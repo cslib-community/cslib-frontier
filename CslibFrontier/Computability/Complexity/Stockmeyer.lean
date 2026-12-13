@@ -14,13 +14,12 @@ public import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
 import CslibFrontier.Computability.Complexity.Fagin.Power
 import CslibFrontier.Computability.Complexity.Fagin.Tableau
 import CslibFrontier.Computability.Complexity.Fagin.Tableau.Semantics
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
 import CslibFrontier.Foundations.ModelTheory.Basic
 import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FirstOrder.Simp
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Stockmeyer's theorem: second-order logic captures the polynomial hierarchy (`SO = PH`)
@@ -53,7 +52,7 @@ Stockmeyer's descriptive-complexity characterization of the polynomial hierarchy
    verifier `V`, we pad all `k` certificate blocks uniformly to `L = uLen ^ D` (where
    `uLen = |frame (encStructure a)| = 2 * N + 1`), wrap `V` in a deterministic polynomial-time
    machine `tm` that extracts the `k` actual prefixes of lengths `ps[j].eval N`, and work on the
-   power structure `(Fin B, v.powerStructure a B)` for `B = a.1 ^ d`.
+   power structure `(Fin B, v.powerStructure a B)` for `B = a.card ^ d`.
    Each certificate block `j < k` is quantified as an unconstrained unary relation `W_j` on `Fin B`.
    In the innermost block `k - 1`, we co-quantify `W_{k-1}` together with auxiliary relations for
    `v.layoutMatrix`, addition and multiplication graphs on `Fin B`, and the deterministic Cook–Levin
@@ -116,7 +115,7 @@ parameter `N`. -/
 private def witnessInputAt {ι : Type} [Finite ι] {arity : ι → ℕ}
     (ℓ : ESO.Sentence.Layout (blockESO arity)) {m : ℕ} (e : Fin m ≃ ι)
     (a : EncodedStructure) (N : ℕ) (w : List Bool) : EncodedStructure :=
-  (a.1, a.2 ++ List.ofFn fun j : Fin m => witnessTableAt ℓ a.1 N w (e j))
+  ⟨a.card, a.tables ++ List.ofFn fun j : Fin m => witnessTableAt ℓ a.card N w (e j)⟩
 
 private theorem length_witnessTableAt {ι : Type} [Finite ι] {arity : ι → ℕ}
     (ℓ : ESO.Sentence.Layout (blockESO arity)) (n N : ℕ) (w : List Bool) (i : ι) :
@@ -135,10 +134,10 @@ private theorem wellFormed_witnessTablesAt {ι : Type} [Finite ι] {arity : ι �
     (ℓ : ESO.Sentence.Layout (blockESO arity)) {m : ℕ} (e : Fin m ≃ ι)
     (a : EncodedStructure) (N : ℕ) (w : List Bool) :
     (ESO.varLanguage.vocabulary arity e).WellFormed
-      (a.1, List.ofFn fun j : Fin m => witnessTableAt ℓ a.1 N w (e j)) := by
+      ⟨a.card, List.ofFn fun j : Fin m => witnessTableAt ℓ a.card N w (e j)⟩ := by
   refine ⟨List.length_ofFn, fun (j : Fin m) => ?_⟩
-  change ((List.ofFn fun j : Fin m => witnessTableAt ℓ a.1 N w (e j)).getD j []).length =
-    a.1 ^ arity (e j)
+  change ((List.ofFn fun j : Fin m => witnessTableAt ℓ a.card N w (e j)).getD j []).length =
+    a.card ^ arity (e j)
   simp [length_witnessTableAt]
 
 private theorem wellFormed_witnessInputAt_iff {L : Language.{u, v}} (v : Vocabulary L)
@@ -148,37 +147,39 @@ private theorem wellFormed_witnessInputAt_iff {L : Language.{u, v}} (v : Vocabul
     (v.sum (ESO.varLanguage.vocabulary arity e)).WellFormed (witnessInputAt ℓ e a N w) ↔
       v.WellFormed a :=
   (Vocabulary.wellFormed_sum_iff v (ESO.varLanguage.vocabulary arity e)
-    a.1 a.2 _ List.length_ofFn).trans (and_iff_left (wellFormed_witnessTablesAt ℓ e a N w))
+    a.card a.tables _ List.length_ofFn).trans (and_iff_left (wellFormed_witnessTablesAt ℓ e a N w))
 
 private theorem decode_witnessInputAt {L : Language.{u, v}} [L.IsRelational] (v : Vocabulary L)
     {ι : Type} [Finite ι] {arity : ι → ℕ}
     (ℓ : ESO.Sentence.Layout (blockESO arity)) {m : ℕ} (e : Fin m ≃ ι)
     (a : EncodedStructure) (N : ℕ) (w : List Bool) (ha : v.WellFormed a) :
     (v.sum (ESO.varLanguage.vocabulary arity e)).decode (witnessInputAt ℓ e a N w) =
-      @sumStructure L (ESO.varLanguage arity) (Fin a.1) (v.decode a)
-        (ESO.varLanguage.structure (ℓ.certRel a.1 N w)) := by
+      @sumStructure L (ESO.varLanguage arity) (Fin a.card) (v.decode a)
+        (ESO.varLanguage.structure (ℓ.certRel a.card N w)) := by
   refine FirstOrder.Language.Structure.ext_of_isRelational fun {k} r x => ?_
-  change Fin _ → Fin a.1 at x
+  change Fin _ → Fin a.card at x
   cases r with
   | inl r =>
     change ((v.sum (ESO.varLanguage.vocabulary arity e)).table
-      (a.1, a.2 ++ List.ofFn fun j : Fin m => witnessTableAt ℓ a.1 N w (e j))
+      ⟨a.card, a.tables ++ List.ofFn fun j : Fin m => witnessTableAt ℓ a.card N w (e j)⟩
       ⟨k, Sum.inl r⟩).getD (tupleIndex x) false = true ↔ _
-    erw [Vocabulary.table_sum_inl v (ESO.varLanguage.vocabulary arity e) a.1 a.2 _ ha.1 ⟨k, r⟩]
+    erw [Vocabulary.table_sum_inl v (ESO.varLanguage.vocabulary arity e)
+      a.card a.tables _ ha.1 ⟨k, r⟩]
     rfl
   | inr r =>
     obtain ⟨i, rfl⟩ := r
     change ((v.sum (ESO.varLanguage.vocabulary arity e)).table
-      (a.1, a.2 ++ List.ofFn fun j : Fin m => witnessTableAt ℓ a.1 N w (e j))
+      ⟨a.card, a.tables ++ List.ofFn fun j : Fin m => witnessTableAt ℓ a.card N w (e j)⟩
       ⟨arity i, Sum.inr ⟨i, rfl⟩⟩).getD (tupleIndex x) false = true ↔ _
     erw [Vocabulary.table_sum_inr v (ESO.varLanguage.vocabulary arity e)
-      a.1 a.2 _ ha.1 ⟨arity i, ⟨i, rfl⟩⟩]
-    change ((List.ofFn fun j : Fin m => witnessTableAt ℓ a.1 N w (e j)).getD
+      a.card a.tables _ ha.1 ⟨arity i, ⟨i, rfl⟩⟩]
+    change ((List.ofFn fun j : Fin m => witnessTableAt ℓ a.card N w (e j)).getD
       (e.symm i : ℕ) []).getD (tupleIndex x) false = true ↔ _
     rw [List.getD_eq_getElem _ [] (by simp), List.getElem_ofFn, Equiv.apply_symm_apply]
-    erw [getD_witnessTableAt ℓ a.1 N w i x]
+    erw [getD_witnessTableAt ℓ a.card N w i x]
     rfl
 
+@[local fun_prop]
 private theorem computableInPolyTime_witnessTableAt {ι : Type} [Finite ι] {arity : ι → ℕ}
     (ℓ : ESO.Sentence.Layout (blockESO arity)) (i : ι)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -187,15 +188,9 @@ private theorem computableInPolyTime_witnessTableAt {ι : Type} [Finite ι] {ari
     (hN : ComputableInPolyTime N encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => witnessTableAt ℓ (n x) (N x) (w x) i) encIn encBits := by
-  unfold witnessTableAt
-  refine mapToBitsWithInput (range.comp ((unary_pow (arity i)).comp hn)) ?_
-  refine bitsGetDWithInput (hw.comp (fst encIn encUnary)) ?_ false
-  unfold ESO.Sentence.Layout.position
-  exact unary_add'
-    (unary_mul' (const (ℓ.block i : ℕ))
-      ((unary_pow ℓ.degree).comp (hN.comp (fst encIn encUnary))))
-    (snd encIn encUnary)
+  polytime [witnessTableAt, ESO.Sentence.Layout.position]
 
+@[local fun_prop]
 private theorem computableInPolyTime_witnessInputAt {ι : Type} [Finite ι] {arity : ι → ℕ}
     (ℓ : ESO.Sentence.Layout (blockESO arity)) {m : ℕ} (e : Fin m ≃ ι)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -204,15 +199,7 @@ private theorem computableInPolyTime_witnessInputAt {ι : Type} [Finite ι] {ari
     (hN : ComputableInPolyTime N encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => witnessInputAt ℓ e (a x) (N x) (w x)) encIn encStructure := by
-  unfold witnessInputAt
-  have ha1 : ComputableInPolyTime (fun x => (a x).1) encIn encUnary :=
-    (fst encUnary (encList encBits)).comp ha
-  have ha2 : ComputableInPolyTime (fun x => (a x).2) encIn (encList encBits) :=
-    (snd encUnary (encList encBits)).comp ha
-  refine ha1.prod (listAppend' ha2 ?_)
-  simpa only [List.ofFn_eq_map] using
-    mapConst (List.finRange m) fun j _ =>
-      computableInPolyTime_witnessTableAt ℓ (e j) ha1 hN hw
+  polytime [witnessInputAt]
 
 /-- Slice the leading certificate block of length `ℓ.polynomial.eval N`, materialize the expanded
 structure, and pass the remaining certificate tail to `V'`. -/
@@ -229,34 +216,18 @@ private theorem computableInPolyTime_sliceBlockVerifier {ι : Type} [Finite ι] 
     (hV'poly : ComputableInPolyTime V' (encProd (encProd encStructure encUnary) encBits) encBool) :
     ComputableInPolyTime (sliceBlockVerifier ℓ e V')
       (encProd (encProd encStructure encUnary) encBits) encBool := by
-  have ha : ComputableInPolyTime (fun p : (EncodedStructure × ℕ) × List Bool => p.1.1)
-      (encProd (encProd encStructure encUnary) encBits) encStructure :=
-    (fst encStructure encUnary).comp (fst (encProd encStructure encUnary) encBits)
-  have hN : ComputableInPolyTime (fun p : (EncodedStructure × ℕ) × List Bool => p.1.2)
-      (encProd (encProd encStructure encUnary) encBits) encUnary :=
-    (snd encStructure encUnary).comp (fst (encProd encStructure encUnary) encBits)
-  have hw : ComputableInPolyTime (fun p : (EncodedStructure × ℕ) × List Bool => p.2)
-      (encProd (encProd encStructure encUnary) encBits) encBits :=
-    snd (encProd encStructure encUnary) encBits
-  have hlen : ComputableInPolyTime
-      (fun p : (EncodedStructure × ℕ) × List Bool => ℓ.polynomial.eval p.1.2)
-      (encProd (encProd encStructure encUnary) encBits) encUnary :=
-    (unary_eval ℓ.polynomial).comp hN
-  have htake := bitsTakeWithInput hw hlen
-  have hdrop := bitsDropWithInput hw hlen
-  have hmat := computableInPolyTime_witnessInputAt ℓ e ha hN htake
-  exact hV'poly.comp ((hmat.prod hN).prod hdrop)
+  polytime [sliceBlockVerifier]
 
 /-- Lift a per-block slice equivalence through one existential or universal `Alternation` quantifier
 while rejecting invalid inputs cleanly under both polarities. -/
 private theorem alternation_cons_of_slice {ι : Type} [Finite ι] {arity : ι → ℕ}
     (ℓ : ESO.Sentence.Layout (blockESO arity)) {q : Bool} {ps' : List (Polynomial ℕ)}
     {V : (EncodedStructure × ℕ) × List Bool → Bool} {a : EncodedStructure} {N : ℕ}
-    (haN : a.1 ≤ N) (hNpos : 0 < N) {Valid : Prop}
-    {P : (∀ i, Set (Fin (arity i) → Fin a.1)) → Prop}
+    (haN : a.card ≤ N) (hNpos : 0 < N) {Valid : Prop}
+    {P : (∀ i, Set (Fin (arity i) → Fin a.card)) → Prop}
     (hslice : ∀ w₁, w₁.length = ℓ.polynomial.eval N →
       (Alternation (!q) (ps'.map fun p => p.eval N) (fun w₂ => V ((a, N), w₁ ++ w₂) = true) ↔
-        Valid ∧ P (ℓ.certRel a.1 N w₁))) :
+        Valid ∧ P (ℓ.certRel a.card N w₁))) :
     (Valid ∧ match q with | false => ∀ R, P R | true => ∃ R, P R) ↔
       Alternation q ((ℓ.polynomial :: ps').map fun p => p.eval N)
         (fun w => V ((a, N), w) = true) := by
@@ -266,7 +237,7 @@ private theorem alternation_cons_of_slice {ι : Type} [Finite ι] {arity : ι �
     · simp only [List.map_cons, alternation_false_cons]
       constructor
       · intro h w₁ hw₁
-        exact (hslice w₁ hw₁).2 (h (ℓ.certRel a.1 N w₁))
+        exact (hslice w₁ hw₁).2 (h (ℓ.certRel a.card N w₁))
       · intro h R
         obtain ⟨w₁, hw₁, hrel⟩ := ℓ.exists_certificate haN hNpos R
         exact hrel ▸ (hslice w₁ hw₁).1 (h w₁ hw₁)
@@ -276,7 +247,7 @@ private theorem alternation_cons_of_slice {ι : Type} [Finite ι] {arity : ι �
         obtain ⟨w₁, hw₁, hrel⟩ := ℓ.exists_certificate haN hNpos R
         exact ⟨w₁, hw₁, (hslice w₁ hw₁).2 (hrel.symm ▸ hR)⟩
       · rintro ⟨w₁, hw₁, h⟩
-        exact ⟨ℓ.certRel a.1 N w₁, (hslice w₁ hw₁).1 h⟩
+        exact ⟨ℓ.certRel a.card N w₁, (hslice w₁ hw₁).1 h⟩
   · simp only [hval, false_and] at hslice ⊢
     cases q
     · simp only [List.map_cons, alternation_false_cons]
@@ -293,14 +264,12 @@ private theorem exists_unordered_alternatingVerifier_aux :
     ∃ (ps : List (Polynomial ℕ)) (V : (EncodedStructure × ℕ) × List Bool → Bool),
       ps.length = k ∧
       ComputableInPolyTime V (encProd (encProd encStructure encUnary) encBits) encBool ∧
-      ∀ (a : EncodedStructure) (N : ℕ), a.1 ≤ N → 0 < N →
-        ((v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.1))) ↔
+      ∀ (a : EncodedStructure) (N : ℕ), a.card ≤ N → 0 < N →
+        ((v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.card))) ↔
           Alternation q (ps.map fun p => p.eval N) fun w => V ((a, N), w) = true)
   | L, _, q, _, .nil φ, v => by
     obtain ⟨f, hf, hdec⟩ := L_subset_P (v.queryLanguage_mem_L φ)
-    refine ⟨[], fun p => f p.1.1, rfl,
-      hf.comp ((fst encStructure encUnary).comp (fst (encProd encStructure encUnary) encBits)),
-      fun a N _ _ => ?_⟩
+    refine ⟨[], fun p => f p.1.1, rfl, by polytime, fun a N _ _ => ?_⟩
     simp only [List.map_nil, alternation_nil]
     rw [← hdec a, Vocabulary.mem_queryLanguage]
     rfl
@@ -319,21 +288,21 @@ private theorem exists_unordered_alternatingVerifier_aux :
         Alternation (!q) (ps'.map fun p => p.eval N) (fun w₂ => V ((a, N), w₁ ++ w₂) = true) ↔
           (v.WellFormed a ∧
             (letI := v.decode a;
-              letI := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.1 N w₁);
-              ψ.Realize (Fin a.1))) := by
+              letI := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.card N w₁);
+              ψ.Realize (Fin a.card))) := by
       have heq (w₂ : List Bool) :
           V ((a, N), w₁ ++ w₂) = V' ((witnessInputAt ℓ e a N w₁, N), w₂) := by
         simp only [V, sliceBlockVerifier, List.take_left' hw₁, List.drop_left' hw₁]
       simp_rw [heq]
       rw [← hV' (witnessInputAt ℓ e a N w₁) N haN hNpos, wellFormed_witnessInputAt_iff]
       refine and_congr_right fun ha => ?_
-      exact iff_of_eq (congrArg (@SO.PrefixSentence.Realize _ _ _ ψ (Fin a.1))
+      exact iff_of_eq (congrArg (@SO.PrefixSentence.Realize _ _ _ ψ (Fin a.card))
         (decode_witnessInputAt v ℓ e a N w₁ ha))
     have hstep := alternation_cons_of_slice ℓ haN hNpos
       (P := fun R =>
         letI := v.decode a
         letI := ESO.varLanguage.structure (arity := arity) R
-        ψ.Realize (Fin a.1)) hslice
+        ψ.Realize (Fin a.card)) hslice
     cases q <;> exact hstep
 
 private theorem queryLanguage_mem_of_prefixSentence {L : Language.{u, v}} [L.IsRelational]
@@ -343,15 +312,10 @@ private theorem queryLanguage_mem_of_prefixSentence {L : Language.{u, v}} [L.IsR
       ComputableInPolyTime V (encProd encStructure encBits) encBool ∧
       IsAlternatingVerifier encStructure q ps V (v.queryLanguage {M | Φ.Realize M}) := by
   obtain ⟨ps, V, hps, hVpoly, hV⟩ := exists_unordered_alternatingVerifier_aux Φ v
-  let V₀ : EncodedStructure × List Bool → Bool := fun p => V ((p.1, (encStructure p.1).length), p.2)
-  have hV₀poly : ComputableInPolyTime V₀ (encProd encStructure encBits) encBool :=
-    hVpoly.comp (((fst encStructure encBits).prod
-      ((encoding_length encStructure).comp (fst encStructure encBits))).prod
-      (snd encStructure encBits))
-  refine ⟨ps, V₀, hps, hV₀poly, fun a => ?_⟩
-  have hN : 0 < (encStructure a).length := by enc_len [encStructure]
+  refine ⟨ps, fun p => V ((p.1, (encStructure p.1).length), p.2), hps, by polytime, fun a => ?_⟩
   rw [Vocabulary.mem_queryLanguage]
-  exact hV a (encStructure a).length (card_le_length_encStructure a) hN
+  exact hV a (encStructure a).length (card_le_length_encStructure a)
+    (by enc_len [encStructure_apply, encStructureFields])
 
 /-- Every `Σ_k^1`-definable class of finite structures has its query language in `Σ_k^P`. -/
 theorem SO.SigmaOneDefinable.queryLanguage_mem_SigmaP {L : Language.{u, v}} [L.IsRelational]
@@ -361,7 +325,7 @@ theorem SO.SigmaOneDefinable.queryLanguage_mem_SigmaP {L : Language.{u, v}} [L.I
   obtain ⟨Φ, hΦ⟩ := hK
   have hEq : v.queryLanguage K = v.queryLanguage {M | Φ.Realize M} := by
     ext a
-    have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
+    have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.card))
     simp only [Vocabulary.mem_queryLanguage]
     exact and_congr_right fun _ => hΦ (v.decoded a)
   rw [hEq]
@@ -375,7 +339,7 @@ theorem SO.PiOneDefinable.queryLanguage_mem_PiP {L : Language.{u, v}} [L.IsRelat
   obtain ⟨Φ, hΦ⟩ := hK
   have hEq : v.queryLanguage K = v.queryLanguage {M | Φ.Realize M} := by
     ext a
-    have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
+    have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.card))
     simp only [Vocabulary.mem_queryLanguage]
     exact and_congr_right fun _ => hΦ (v.decoded a)
   rw [hEq]
@@ -415,17 +379,15 @@ private theorem exists_ordered_alternatingVerifier_aux :
     ∃ (ps : List (Polynomial ℕ)) (V : (EncodedStructure × ℕ) × List Bool → Bool),
       ps.length = k ∧
       ComputableInPolyTime V (encProd (encProd encStructure encUnary) encBits) encBool ∧
-      ∀ (a : EncodedStructure) (N : ℕ), a.1 ≤ N → 0 < N →
-        ((v.WellFormed a ∧ ∃ hn : 2 ≤ a.1,
-            letI : Fact (2 ≤ a.1) := ⟨hn⟩
+      ∀ (a : EncodedStructure) (N : ℕ), a.card ≤ N → 0 < N →
+        ((v.WellFormed a ∧ ∃ hn : 2 ≤ a.card,
+            letI : Fact (2 ≤ a.card) := ⟨hn⟩
             letI := v.decode a
-            Φ.Realize (Fin a.1)) ↔
+            Φ.Realize (Fin a.card)) ↔
           Alternation q (ps.map fun p => p.eval N) fun w => V ((a, N), w) = true)
   | L, _, q, _, .nil φ, v => by
     obtain ⟨f, hf, hdec⟩ := L_subset_P (FO.Ordered.queryLanguage_mem_L v φ)
-    refine ⟨[], fun p => f p.1.1, rfl,
-      hf.comp ((fst encStructure encUnary).comp (fst (encProd encStructure encUnary) encBits)),
-      fun a N _ _ => ?_⟩
+    refine ⟨[], fun p => f p.1.1, rfl, by polytime, fun a N _ _ => ?_⟩
     simp only [List.map_nil, alternation_nil]
     rw [← hdec a, FO.Ordered.queryLanguage, Set.mem_ofPred_eq]
     rfl
@@ -444,48 +406,48 @@ private theorem exists_ordered_alternatingVerifier_aux :
       computableInPolyTime_sliceBlockVerifier ℓ e hV'poly, fun a N haN hNpos => ?_⟩
     have hslice (w₁ : List Bool) (hw₁ : w₁.length = ℓ.polynomial.eval N) :
         Alternation (!q) (ps'.map fun p => p.eval N) (fun w₂ => V ((a, N), w₁ ++ w₂) = true) ↔
-          ((v.WellFormed a ∧ 2 ≤ a.1) ∧
-            ∀ hn : 2 ≤ a.1,
-              letI : Fact (2 ≤ a.1) := ⟨hn⟩
+          ((v.WellFormed a ∧ 2 ≤ a.card) ∧
+            ∀ hn : 2 ≤ a.card,
+              letI : Fact (2 ≤ a.card) := ⟨hn⟩
               letI := v.decode a
-              letI := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.1 N w₁)
-              ψ.Realize (Fin a.1)) := by
+              letI := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.card N w₁)
+              ψ.Realize (Fin a.card)) := by
       have heq (w₂ : List Bool) :
           V ((a, N), w₁ ++ w₂) = V' ((witnessInputAt ℓ e a N w₁, N), w₂) := by
         simp only [V, sliceBlockVerifier, List.take_left' hw₁, List.drop_left' hw₁]
       simp_rw [heq]
       rw [← hV' (witnessInputAt ℓ e a N w₁) N haN hNpos, wellFormed_witnessInputAt_iff]
-      have hiff (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
-          (letI : Fact (2 ≤ a.1) := ⟨hn⟩;
-            letI : (L.sum (ESO.varLanguage arity)).Structure (Fin a.1) :=
+      have hiff (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
+          (letI : Fact (2 ≤ a.card) := ⟨hn⟩;
+            letI : (L.sum (ESO.varLanguage arity)).Structure (Fin a.card) :=
               v'.decode (witnessInputAt ℓ e a N w₁);
-            ψ'.Realize (Fin a.1)) ↔
-            (letI : Fact (2 ≤ a.1) := ⟨hn⟩;
+            ψ'.Realize (Fin a.card)) ↔
+            (letI : Fact (2 ≤ a.card) := ⟨hn⟩;
               letI := v.decode a;
-              letI := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.1 N w₁);
-              ψ.Realize (Fin a.1)) := by
-        let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+              letI := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.card N w₁);
+              ψ.Realize (Fin a.card)) := by
+        let _ : Fact (2 ≤ a.card) := ⟨hn⟩
         let _ := v.decode a
-        let _ := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.1 N w₁)
+        let _ := ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.card N w₁)
         have hdec := decode_witnessInputAt v ℓ e a N w₁ ha
-        have hstr : @sumStructure _ _ (Fin a.1) (v'.decode (witnessInputAt ℓ e a N w₁))
-            (inferInstance : FO.Ordered.numericLanguage.Structure (Fin a.1)) =
-            @sumStructure _ _ (Fin a.1)
-              (@sumStructure L (ESO.varLanguage arity) (Fin a.1) (v.decode a)
-                (ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.1 N w₁)))
-              (inferInstance : FO.Ordered.numericLanguage.Structure (Fin a.1)) :=
-          congrArg (fun s => @sumStructure _ _ (Fin a.1) s _) hdec
-        exact (iff_of_eq (congrArg (@SO.PrefixSentence.Realize _ _ _ ψ' (Fin a.1)) hstr)).trans
-          (ψ.realize_onLHom (orderedSwapMap L (ESO.varLanguage arity)) (Fin a.1))
+        have hstr : @sumStructure _ _ (Fin a.card) (v'.decode (witnessInputAt ℓ e a N w₁))
+            (inferInstance : FO.Ordered.numericLanguage.Structure (Fin a.card)) =
+            @sumStructure _ _ (Fin a.card)
+              (@sumStructure L (ESO.varLanguage arity) (Fin a.card) (v.decode a)
+                (ESO.varLanguage.structure (arity := arity) (ℓ.certRel a.card N w₁)))
+              (inferInstance : FO.Ordered.numericLanguage.Structure (Fin a.card)) :=
+          congrArg (fun s => @sumStructure _ _ (Fin a.card) s _) hdec
+        exact (iff_of_eq (congrArg (@SO.PrefixSentence.Realize _ _ _ ψ' (Fin a.card)) hstr)).trans
+          (ψ.realize_onLHom (orderedSwapMap L (ESO.varLanguage arity)) (Fin a.card))
       exact ⟨fun ⟨ha, hn, hψ⟩ => ⟨⟨ha, hn⟩, fun hn' => (hiff ha hn').1 hψ⟩,
         fun ⟨⟨ha, hn⟩, hψ⟩ => ⟨ha, hn, (hiff ha hn).2 (hψ hn)⟩⟩
     have hstep := alternation_cons_of_slice ℓ haN hNpos
       (P := fun R =>
-        ∀ hn : 2 ≤ a.1,
-          letI : Fact (2 ≤ a.1) := ⟨hn⟩
+        ∀ hn : 2 ≤ a.card,
+          letI : Fact (2 ≤ a.card) := ⟨hn⟩
           letI := v.decode a
           letI := ESO.varLanguage.structure (arity := arity) R
-          ψ.Realize (Fin a.1)) hslice
+          ψ.Realize (Fin a.card)) hslice
     refine Iff.trans ?_ hstep
     cases q
     · exact ⟨fun ⟨ha, hn, h⟩ => ⟨⟨ha, hn⟩, fun R _ => h R⟩,
@@ -502,14 +464,9 @@ private theorem ordered_encodedLanguage_mem_of_prefixSentence {L : Language.{u, 
       IsAlternatingVerifier encStructure q ps V
         (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) := by
   obtain ⟨ps, V, hps, hVpoly, hV⟩ := exists_ordered_alternatingVerifier_aux Φ v
-  let V₀ : EncodedStructure × List Bool → Bool := fun p => V ((p.1, (encStructure p.1).length), p.2)
-  have hV₀poly : ComputableInPolyTime V₀ (encProd encStructure encBits) encBool :=
-    hVpoly.comp (((fst encStructure encBits).prod
-      ((encoding_length encStructure).comp (fst encStructure encBits))).prod
-      (snd encStructure encBits))
-  refine ⟨ps, V₀, hps, hV₀poly, fun a => ?_⟩
-  have hN : 0 < (encStructure a).length := by enc_len [encStructure]
-  exact hV a (encStructure a).length (card_le_length_encStructure a) hN
+  refine ⟨ps, fun p => V ((p.1, (encStructure p.1).length), p.2), hps, by polytime, fun a =>
+    hV a (encStructure a).length (card_le_length_encStructure a)
+      (by enc_len [encStructure_apply, encStructureFields])⟩
 
 /-- Every ordered `Σ_k^1`-definable query has its encoded language in `Σ_k^P`. -/
 theorem SO.Ordered.SigmaOneDefinable.encodedLanguage_mem_SigmaP {L : Language.{u, v}}
@@ -1183,33 +1140,6 @@ private noncomputable def phAcceptMatrix (k : ℕ) :
     (phMatrixLanguage v (m := m) (State := State) k).Sentence :=
   FO.acceptSentence (phTableauRels v (m := m) (State := State) k)
 
-omit [Fintype State] [DecidableEq State] in
-/-- Canonical witness interpretation of `FO.TableauVar m State` on `Fin B` for certificate `w`. -/
-private def canonicalTableauR (B : ℕ) (u w : List Bool) :
-    ∀ idx : FO.TableauVar m State, Set (Fin (FO.tableauArity m State idx) → Fin B)
-  | .inl (.inl ()) => {x : Fin 1 → Fin B | (x 0 : ℕ) = u.length + w.length}
-  | .inl (.inr (.inl ())) =>
-    {x : Fin 1 → Fin B | w[(x 0 : ℕ) - 1 - u.length]? = some true}
-  | .inl (.inr (.inr (.inl q))) =>
-    {x : Fin 1 → Fin B | (Feature.state q).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inl (.inr (.inr (.inr o))) =>
-    {x : Fin 1 → Fin B | (Feature.out o).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inl ()) =>
-    {x : Fin 2 → Fin B |
-      (Feature.inPos (x 1 : ℕ)).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inl i)) =>
-    {x : Fin 2 → Fin B |
-      (Feature.head i (x 1 : ℤ)).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inr (.inl i))) =>
-    {x : Fin 2 → Fin B |
-      (Feature.head i (-(x 1 : ℤ))).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inr (.inr (.inl (i, s))))) =>
-    {x : Fin 2 → Fin B |
-      (Feature.cell i (x 1 : ℤ) s).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inr (.inr (.inr (i, s))))) =>
-    {x : Fin 2 → Fin B |
-      (Feature.cell i (-(x 1 : ℤ)) s).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-
 /-- Exact deterministic soundness of `phValidMatrix`: any auxiliary assignment satisfying
 `phValidMatrix` makes `phAcceptMatrix` agree with `tm` accepting `u ++ packedWord W L` within
 `B - 1` steps. -/
@@ -1240,7 +1170,7 @@ private theorem realize_phAccept_iff_of_valid {a : EncodedStructure} (ha : v.Wel
   let _ := v.powerStructure a B
   let _ := witnessStackStructure (L₀ := v.powerLanguage) W_prev
   let _ := ESO.varLanguage.structure R_last
-  have hu1 : 1 ≤ u.length := by simp only [u, length_delimit]; omega
+  have hu1 : 1 ≤ u.length := by enc_len [u]
   have hB1 : 1 < B := by omega
   have hlt : ∀ x : Fin 2 → Fin B, RelMap (phLt v (m := m) (State := State) k) x ↔ x 0 < x 1 := by
     intro x
@@ -1289,7 +1219,7 @@ private theorem realize_phAccept_iff_of_valid {a : EncodedStructure} (ha : v.Wel
     induction n with
     | zero => simpa [runFrom] using (FO.realize_initSentence hlt hB1).1 hinit
     | succ n ih => exact FO.agreesAt_step_of_realize_stepSentence tm hlt hI hstep hn (ih (by omega))
-  exact FO.realize_acceptSentence_iff_of_agreesAt hB1 hlt (hAgrees (B - 1) (by omega))
+  exact FO.realize_acceptSentence_iff_of_agreesAt (by omega) hlt (hAgrees (B - 1) (by omega))
 
 /-- Always-exists completeness of `phValidMatrix`: for every choice of witnesses `W`, there exists
 an auxiliary assignment `R_aux` making `phValidMatrix` hold (regardless of acceptance). -/
@@ -1315,7 +1245,7 @@ private theorem exists_valid_phAux {a : EncodedStructure} (ha : v.WellFormed a)
     (v.realize_layoutESOSentence ha (by omega) I_in).2 ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩
   let R_add : Set (Fin 3 → Fin B) := {x | (x 0 : ℕ) + (x 1 : ℕ) = (x 2 : ℕ)}
   let R_mul : Set (Fin 3 → Fin B) := {x | (x 0 : ℕ) * (x 1 : ℕ) = (x 2 : ℕ)}
-  let R_tab := canonicalTableauR tm B u w
+  let R_tab := FO.canonicalTableauR tm B u w
   let R_aux : ∀ idx : AuxVar v.count m State, Set (Fin (auxArity v.count m State idx) → Fin B)
     | .inl b => I_in b
     | .inr (.inl l) => R_lay l
@@ -1329,7 +1259,7 @@ private theorem exists_valid_phAux {a : EncodedStructure} (ha : v.WellFormed a)
   let _ := v.powerStructure a B
   let _ := witnessStackStructure (L₀ := v.powerLanguage) W_prev
   let _ := ESO.varLanguage.structure R_last
-  have hu1 : 1 ≤ u.length := by simp only [u, length_delimit]; omega
+  have hu1 : 1 ≤ u.length := by enc_len [u]
   have hB1 : 1 < B := by omega
   have hbound_u : u.length + (k + 1) * u.length ^ D + 1 < B := hbound
   have hlt : ∀ x : Fin 2 → Fin B, RelMap (phLt v (m := m) (State := State) k) x ↔ x 0 < x 1 := by
@@ -1598,31 +1528,7 @@ private theorem computableInPolyTime_padVerifier (ps : List (Polynomial ℕ)) (D
     {V : EncodedStructure × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encStructure encBits) encBool) :
     ComputableInPolyTime (padVerifier ps D V) (encProd encStructure encBits) encBool := by
-  unfold padVerifier
-  have ha : ComputableInPolyTime (fun p : EncodedStructure × List Bool => p.1)
-      (encProd encStructure encBits) encStructure :=
-    fst encStructure encBits
-  have hw : ComputableInPolyTime (fun p : EncodedStructure × List Bool => p.2)
-      (encProd encStructure encBits) encBits :=
-    snd encStructure encBits
-  have hN : ComputableInPolyTime (fun p : EncodedStructure × List Bool => (encStructure p.1).length)
-      (encProd encStructure encBits) encUnary :=
-    (encoding_length encStructure).comp ha
-  have hL : ComputableInPolyTime
-      (fun p : EncodedStructure × List Bool => (2 * (encStructure p.1).length + 1) ^ D)
-      (encProd encStructure encBits) encUnary :=
-    (unary_pow D).comp (unary_add' (unary_mul' (const 2) hN) (const 1))
-  have hblocks : ComputableInPolyTime
-      (fun p : EncodedStructure × List Bool =>
-        (List.finRange ps.length).map fun j =>
-          (p.2.drop (j.val * (2 * (encStructure p.1).length + 1) ^ D)).take
-            (ps[j].eval (encStructure p.1).length))
-      (encProd encStructure encBits) (encList encBits) :=
-    mapConst (List.finRange ps.length) fun j _ =>
-      bitsTakeWithInput
-        (bitsDropWithInput hw (unary_mul' (const j.val) hL))
-        ((unary_eval ps[j]).comp hN)
-  exact hV.comp (ha.prod (bitsFlatten hblocks))
+  polytime [padVerifier]
 
 private theorem padVerifier_packedWord {ps : List (Polynomial ℕ)} {D : ℕ}
     (hD : ∀ (j : Fin ps.length) (N : ℕ), 1 ≤ N → ps[j].eval N ≤ (2 * N + 1) ^ D)
@@ -1632,7 +1538,7 @@ private theorem padVerifier_packedWord {ps : List (Polynomial ℕ)} {D : ℕ}
     let L := (2 * N + 1) ^ D;
     padVerifier ps D V (a, packedWord W L) =
       V (a, ((List.finRange ps.length).map fun j => wordOfUnary (W j) (ps[j].eval N)).flatten) := by
-  have hN : 1 ≤ (encStructure a).length := by enc_len [encStructure]
+  have hN : 1 ≤ (encStructure a).length := by enc_len [encStructure_apply, encStructureFields]
   simp only [padVerifier, packedWord]
   refine congrArg (fun l => V (a, l.flatten)) (List.map_congr_left fun j _ => ?_)
   rw [drop_take_flatten_finRange _ (fun i => length_wordOfUnary (W i) _) j (hD j _ hN),
@@ -1676,7 +1582,7 @@ private theorem zipWith_eq_map_finRange {α β γ : Type*} (f : α → β → γ
 
 /-- Core power-structure bridge for `PH`: any language of encoded structures verified by `k + 1`
 alternating blocks of polarity `q` has a `PrefixSentence v.powerLanguage q (k + 1)` on sufficiently
-large canonical power structures `Fin (a.1 ^ d)`. -/
+large canonical power structures `Fin (a.card ^ d)`. -/
 private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.{u, v}}
     (v : Vocabulary L) {q : Bool} {k : ℕ} {ps : List (Polynomial ℕ)}
     {V : EncodedStructure × List Bool → Bool} {A : Set EncodedStructure}
@@ -1685,8 +1591,8 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
     (hV : IsAlternatingVerifier encStructure q ps V A) :
     ∃ d : ℕ, 1 ≤ d ∧ (∀ i : Fin v.count, v.arity i ≤ d) ∧
       ∃ Ψ : SO.PrefixSentence v.powerLanguage q (k + 1), ∀ a : EncodedStructure,
-        v.WellFormed a → 2 ≤ a.1 →
-        (a ∈ A ↔ letI := v.powerStructure a (a.1 ^ d); Ψ.Realize (Fin (a.1 ^ d))) := by
+        v.WellFormed a → 2 ≤ a.card →
+        (a ∈ A ↔ letI := v.powerStructure a (a.card ^ d); Ψ.Realize (Fin (a.card ^ d))) := by
   obtain ⟨D, hD⟩ := exists_pow_bound_polys ps
   obtain ⟨t₀, _, ht₀, -, m, State, hfin, tm, htm⟩ :=
     computableInPolyTime_padVerifier ps D hVpoly
@@ -1697,22 +1603,20 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
       t₀ ((2 * N + 1) + (k + 1) * (2 * N + 1) ^ D) + (k + 1) + 1) (by fun_prop)
   refine ⟨d, hd, har, buildPHPrefix v tm D q k 0, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
-  have huLen_eq : (delimit (encStructure a)).length = 2 * (encStructure a).length + 1 :=
-    length_delimit (encStructure a)
   have hbound : (delimit (encStructure a)).length +
-      (0 + k + 1) * (delimit (encStructure a)).length ^ D + 1 < a.1 ^ d := by
-    simp only [Nat.zero_add, huLen_eq]; omega
-  let _ := v.powerStructure a (a.1 ^ d)
+      (0 + k + 1) * (delimit (encStructure a)).length ^ D + 1 < a.card ^ d := by
+    enc_len [Nat.zero_add] at hB ⊢
+  let _ := v.powerStructure a (a.card ^ d)
   change a ∈ A ↔
     (letI := witnessStackStructure (L₀ := v.powerLanguage)
-      (Fin.elim0 : Fin 0 → Set (Fin 1 → Fin (a.1 ^ d)));
-      (buildPHPrefix v tm D q k 0).Realize (Fin (a.1 ^ d)))
+      (Fin.elim0 : Fin 0 → Set (Fin 1 → Fin (a.card ^ d)));
+      (buildPHPrefix v tm D q k 0).Realize (Fin (a.card ^ d)))
   rw [realize_buildPHPrefix v tm ha k 0 q Fin.elim0 (by omega) hbound, hV a]
-  have hns_le : ∀ n ∈ ps.map fun p => p.eval (encStructure a).length, n ≤ a.1 ^ d := by
+  have hns_le : ∀ n ∈ ps.map fun p => p.eval (encStructure a).length, n ≤ a.card ^ d := by
     rintro _ hn
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hn
     obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.1 hp
-    have hN1 : 1 ≤ (encStructure a).length := by enc_len [encStructure]
+    have hN1 : 1 ≤ (encStructure a).length := by enc_len [encStructure_apply, encStructureFields]
     have h1 : ps[idx].eval (encStructure a).length ≤ (2 * (encStructure a).length + 1) ^ D :=
       hD ⟨idx, hidx⟩ (encStructure a).length hN1
     have h2' : (2 * (encStructure a).length + 1) ^ D ≤
@@ -1722,12 +1626,12 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
   rw [← unaryListAlt_iff_alternation q (ps.map fun p => p.eval (encStructure a).length)
     (fun w => V (a, w) = true) hns_le, List.length_map, hps]
   refine (unaryListAlt_congr fun Ss hSs => ?_).symm
-  let W0 : Fin (0 + k + 1) → Set (Fin 1 → Fin (a.1 ^ d)) :=
+  let W0 : Fin (0 + k + 1) → Set (Fin 1 → Fin (a.card ^ d)) :=
     fun j => appendFinList Fin.elim0 Ss (Fin.cast (by omega) j)
-  let Wp : Fin ps.length → Set (Fin 1 → Fin (a.1 ^ d)) := fun j => W0 (Fin.cast (by omega) j)
+  let Wp : Fin ps.length → Set (Fin 1 → Fin (a.card ^ d)) := fun j => W0 (Fin.cast (by omega) j)
   set wPad := packedWord Wp ((2 * (encStructure a).length + 1) ^ D)
   have hW_eq : packedWord W0 ((delimit (encStructure a)).length ^ D) = wPad := by
-    simp only [wPad, packedWord, huLen_eq]
+    simp only [wPad, packedWord, length_delimit]
     exact congrArg List.flatten (List.ext_getElem (by simp [hps]) fun i hi₁ hi₂ => by simp [Wp])
   have hzip : (List.zipWith (fun S n => wordOfUnary S n) Ss
         (ps.map fun p => p.eval (encStructure a).length)).flatten =
@@ -1750,11 +1654,9 @@ private theorem exists_powerPrefixSentence_of_alternatingVerifier {L : Language.
     rwa [hzip]
   · have hlen_pair : (encProd encStructure encBits (a, wPad)).length =
         (2 * (encStructure a).length + 1) + (k + 1) * (2 * (encStructure a).length + 1) ^ D := by
-      rw [encProd_apply, List.length_append, encBits_apply, length_delimit, length_packedWord]
-      change 2 * (encStructure a).length + 1 + ps.length * _ = _
-      rw [hps]
+      enc_len [wPad, length_packedWord, hps]
     obtain ⟨hhalt, hout⟩ := (htm (a, wPad)).runFrom_of_le (show t₀ (encProd encStructure encBits
-        (a, wPad)).length ≤ a.1 ^ d - 1 by rw [hlen_pair]; omega)
+        (a, wPad)).length ≤ a.card ^ d - 1 by rw [hlen_pair]; omega)
     rw [encProd_apply, encBits_apply] at hhalt hout
     rw [padVerifier_packedWord hD V a Wp, ← hzip, hacc, encBool_apply] at hout
     dsimp only
@@ -1894,10 +1796,10 @@ private theorem of_powerPrefixSentence {L : Language.{u, v}} [L.IsRelational]
     (v : Vocabulary L) {K : Set (Bundled.{0} L.Structure)} (hK : IsoClosed K)
     {q : Bool} {k d : ℕ} (hd : 1 ≤ d) (har : ∀ i : Fin v.count, v.arity i ≤ d)
     (Ψ : PrefixSentence v.powerLanguage q (k + 1))
-    (hΨ : ∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.1 →
+    (hΨ : ∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.card →
       (a ∈ v.queryLanguage K ↔
-        letI := v.powerStructure a (a.1 ^ d)
-        Ψ.Realize (Fin (a.1 ^ d)))) :
+        letI := v.powerStructure a (a.card ^ d)
+        Ψ.Realize (Fin (a.card ^ d)))) :
     ∃ Φ : PrefixSentence L q (k + 1),
       ∀ (M : Bundled.{0} L.Structure) [Finite M], M ∈ K ↔ Φ.Realize M := by
   obtain ⟨φ_small, hsmall⟩ := FO.Definable.inter_card_le_one v hK

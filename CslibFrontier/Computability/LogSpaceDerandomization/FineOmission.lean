@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # True mass of omitted fine bins
@@ -91,15 +92,13 @@ theorem omitted_fine_cost_le (M c : ℕ) (hc : 0 < c) (h : ℤ) (hh : h < 0)
     (homit : M ≤ scaleCutoff c h) :
     binNormCost 4 (h : ℝ) ≤
       (2 : ℝ) ^ (1 / 2 - (M : ℝ) / (2 * c)) * scaleMajorant h := by
-  have hcR : (0 : ℝ) < c := by exact_mod_cast hc
   have hhR : (h : ℝ) < 0 := by exact_mod_cast hh
   have habs : (h.natAbs : ℝ) = -(h : ℝ) := by
     rw [← abs_of_neg hhR]
     simp
-  have hcut : (M : ℝ) ≤ c * (1 + (h.natAbs : ℝ)) := by exact_mod_cast homit
   have hbudget : (M : ℝ) / (2 * c) ≤ (1 + -(h : ℝ)) / 2 := by
-    rw [div_le_iff₀ (by positivity)]
-    nlinarith [habs]
+    rw [div_le_iff₀ (by cast_linarith), ← habs]
+    exact (show (M : ℝ) ≤ c * (1 + h.natAbs) by exact_mod_cast homit).trans_eq (by ring)
   rw [binNormCost, ite_eq_right (not_le.mpr hhR), scaleMajorant,
     ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
   exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
@@ -125,11 +124,10 @@ theorem omission_tail_le_parent {A a u : ℝ} (M c i : ℕ) (hc : 0 < c)
     (2 : ℝ) ^ (1 / 2 - (M : ℝ) / (2 * c)) ≤
       (2 : ℝ) ^ (-precision (16 * c) A M i a u - A) := by
   have hcR : (0 : ℝ) < c := by exact_mod_cast hc
-  have hAi : A ≤ A * i := le_mul_of_one_le_right (by linarith) (by exact_mod_cast hi)
   have hla := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) ha.le ha1
   have hlu := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) hu.le hu1
   have hp : precision (16 * c) A M i a u ≤ (M : ℝ) / (16 * c) - A := by
-    dsimp only [precision]; linarith
+    dsimp only [precision]; cast_nlinarith
   have hratio : (M : ℝ) / (2 * c) = 8 * ((M : ℝ) / (16 * c)) := by field_simp; ring
   exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
 

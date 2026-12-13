@@ -12,10 +12,9 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.LinearAlgebra.Span.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.LinearAlgebra.Span.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Expected outcome of a fold over independent inputs
@@ -87,12 +86,8 @@ theorem sum_prod_mul_foldl_ofFn_eq_foldValue (step : S → C → S) (φ : S → 
   | succ m ih =>
     rw [← (Fin.consEquiv fun _ : Fin (m + 1) => C).sum_comp, Fintype.sum_prod_type,
       foldValue_succ]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    rw [← ih (fun j => w (j + 1)) (step s c), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun τ _ => ?_
-    simp only [Fin.consEquiv, Equiv.coe_fn_mk, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
-      List.ofFn_succ, List.foldl_cons, Fin.val_zero, Fin.val_succ]
-    ring
+    sum_ring [← ih (fun j => w (j + 1)), Fin.consEquiv, Equiv.coe_fn_mk, Fin.prod_univ_succ,
+      Fin.cons_zero, Fin.cons_succ, List.ofFn_succ, List.foldl_cons, Fin.val_zero, Fin.val_succ]
 
 end Fold
 

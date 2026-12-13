@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Renfei Zhou. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Renfei Zhou, Christian Reitwiessner
 -/
 
 module
@@ -12,10 +12,9 @@ public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.DescFactorial
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -313,17 +312,10 @@ theorem dist_uniform_embedding_to_fun {T α : Type*} [Fintype T] [DecidableEq T]
   have hj : Function.Injective j := fun _ _ h => DFunLike.ext' h
   let InjSet : Finset (T → α) := univ.image j
   have hInj_ne : InjSet.Nonempty := univ_nonempty.image j
-  have hmap_eq : (PMF.uniformOfFintype (T ↪ α)).map j = PMF.uniformOfFinset InjSet hInj_ne := by
-    ext f
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply,
-      tsum_fintype, InjSet, card_image_of_injective univ hj, card_univ]
-    by_cases hf : f ∈ univ.image j
-    · obtain ⟨e, _, rfl⟩ := mem_image.mp hf
-      simp only [hf, ↓reduceIte, eq_comm (a := j e), hj.eq_iff, Fintype.sum_ite_eq']
-    · simp [hf, fun e => (ne_of_mem_of_not_mem (mem_image_of_mem j (mem_univ e)) hf).symm]
+  have hmap_eq : (PMF.uniformOfFintype (T ↪ α)).map j = PMF.uniformOfFinset InjSet hInj_ne :=
+    map_uniformOfFinset_of_injOn univ univ_nonempty hj.injOn
   have hunif_eq : PMF.uniformOfFintype (T → α) =
-      PMF.uniformOfFinset (univ : Finset (T → α)) univ_nonempty :=
-    PMF.ext fun _ => by simp [PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply]
+      PMF.uniformOfFinset (univ : Finset (T → α)) univ_nonempty := rfl
   rw [hmap_eq, hunif_eq, dist_uniformOfFinset_of_card_le hInj_ne univ_nonempty (card_le_univ _),
     card_univ]
   have hsub : #(univ \ InjSet) ≤ #(univ.filter fun f : T → α => ¬ Function.Injective f) :=
@@ -400,27 +392,18 @@ theorem uniform_embedding_sameBin_le {t m e : ℕ} (ht : 1 ≤ t) (htm : t ≤ 2
   let i0 : Fin t := ⟨0, ht⟩
   let EvQ (q : Fin (2 ^ (m - e))) : Set (Fin t ↪ Fin (2 ^ m)) :=
     {emb | ∀ i : Fin t, emb i ∈ dyadicBinFinset he q}
-  have hsub : {emb : Fin t ↪ Fin (2 ^ m) |
-      ∀ i : Fin t, (emb i).val / 2 ^ e = (emb i0).val / 2 ^ e} ⊆
-      ⋃ q ∈ (Finset.univ : Finset (Fin (2 ^ (m - e)))), EvQ q := by
-    intro emb hemb
-    rw [Set.mem_iUnion₂]
-    refine ⟨⟨(emb i0).val / 2 ^ e, div_two_pow_lt_sub he (emb i0)⟩, Finset.mem_univ _, fun i => ?_⟩
-    exact (mem_dyadicBinFinset_iff he _ (emb i)).mpr (hemb i)
-  let μ := (PMF.uniformOfFintype (Fin t ↪ Fin (2 ^ m))).toOuterMeasure
-  have hm1 := (MeasureTheory.measure_mono (μ := μ) hsub).trans
-    (MeasureTheory.measure_biUnion_finset_le (μ := μ) Finset.univ EvQ)
-  have hmeas := (ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun _ _ =>
-    toOuterMeasure_ne_top _ _) hm1).trans_eq
-    (ENNReal.toReal_sum fun _ _ => toOuterMeasure_ne_top _ _)
+  let p := PMF.uniformOfFintype (Fin t ↪ Fin (2 ^ m))
   have hq_le (q : Fin (2 ^ (m - e))) :
-      (μ (EvQ q)).toReal ≤ ((2 ^ e : ℝ) / (2 ^ m : ℝ)) ^ t := by
+      (p.toOuterMeasure (EvQ q)).toReal ≤ ((2 ^ e : ℝ) / (2 ^ m : ℝ)) ^ t := by
     have hp := prob_uniformOfFintype_embedding_forall_mem_le (T := Fin t) (α := Fin (2 ^ m))
       (by simpa) (dyadicBinFinset he q)
-    simpa only [μ, EvQ, card_dyadicBinFinset, Fintype.card_fin, Nat.cast_pow,
+    simpa only [p, EvQ, card_dyadicBinFinset, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat] using hp
-  refine hmeas.trans ((Finset.sum_le_sum fun q _ => hq_le q).trans_eq ?_)
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  refine (PMF.toOuterMeasure_toReal_le_card_mul p Finset.univ EvQ ?_ fun q _ => hq_le q).trans_eq ?_
+  · intro emb hemb
+    exact ⟨⟨(emb i0).val / 2 ^ e, div_two_pow_lt_sub he (emb i0)⟩, Finset.mem_univ _,
+      fun i => (mem_dyadicBinFinset_iff he _ (emb i)).mpr (hemb i)⟩
+  rw [Finset.card_univ, Fintype.card_fin]
   push_cast
   have hBK : (2 ^ (m - e) : ℝ) * (2 ^ e : ℝ) = (2 ^ m : ℝ) := by
     norm_cast

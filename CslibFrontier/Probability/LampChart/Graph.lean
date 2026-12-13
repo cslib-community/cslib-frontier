@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.LampChart.Reports
 public import Mathlib.Algebra.Group.Fin.Basic
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.DeriveFintype
 import Mathlib.Tactic.Linarith
 
 /-!

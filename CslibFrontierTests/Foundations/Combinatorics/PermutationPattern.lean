@@ -28,20 +28,16 @@ namespace Cslib.PermutationPattern.Tests
 
 open Cslib.PermutationPattern
 
-/-- Asymmetric 3-cycle `231` (`0 ↦ 1, 1 ↦ 2, 2 ↦ 0`), distinct from its inverse `312`. -/
-@[expose] def perm231 : Equiv.Perm (Fin 3) :=
-  (Equiv.swap (0 : Fin 3) 1).trans (Equiv.swap (0 : Fin 3) 2)
-
-/-- The point set `{(1, 0), (2, 1), (0, 2)}` in `(col, row)` coordinates realizes `perm231`. -/
+/-- The point set `{(1, 0), (2, 1), (0, 2)}` in `(col, row)` coordinates realizes `pattern231`. -/
 @[expose] def set231 : Finset (Fin 3 × Fin 3) := {(1, 0), (2, 1), (0, 2)}
 
-/-- Positive containment witness for `perm231`. -/
-theorem contains_perm231 : ContainsPermutation perm231 set231 :=
+/-- Positive containment witness for `pattern231`. -/
+theorem contains_perm231 : ContainsPermutation pattern231 set231 :=
   ⟨id, id, strictMono_id, strictMono_id, by decide⟩
 
-/-- Asymmetry boundary check: `set231` avoids `perm231.symm` (`312`), ruling out swapped
+/-- Asymmetry boundary check: `set231` avoids `pattern231.symm` (`312`), ruling out swapped
 `(col, row)` conventions. -/
-theorem avoids_perm312 : AvoidsPermutation perm231.symm set231 := by
+theorem avoids_perm312 : AvoidsPermutation pattern231.symm set231 := by
   rintro ⟨r, c, hr, hc, hmem⟩
   have hbij : ∀ f : Fin 3 → Fin 3, StrictMono f → f = id := fun f hf => by
     funext i
@@ -69,6 +65,73 @@ theorem avoids_id_fin2 :
 example : 3 ≤ permutationExtremal (Equiv.refl (Fin 2)) 2 := by
   have hcard : ({(0, 0), (0, 1), (1, 0)} : Finset (Fin 2 × Fin 2)).card = 3 := by decide
   exact hcard ▸ card_le_permutationExtremal avoids_id_fin2
+
+/-- Empty-pattern (`k = 0`) boundary checks: every finite set (including `∅`) contains the unique
+`Fin 0` permutation, so `∅` does not avoid it and `permutationExtremal` is `0` via empty `sup`. -/
+example (S : Finset (Fin 2 × Fin 2)) : ContainsPermutation (Equiv.refl (Fin 0)) S :=
+  containsPermutation_zero (Equiv.refl (Fin 0)) S
+
+example : ¬ AvoidsPermutation (Equiv.refl (Fin 0)) (∅ : Finset (Fin 2 × Fin 2)) :=
+  fun h => h (containsPermutation_zero (Equiv.refl (Fin 0)) ∅)
+
+example : permutationExtremal (Equiv.refl (Fin 0)) 2 = 0 :=
+  permutationExtremal_eq_zero_of_le_one (by decide) (Equiv.refl (Fin 0)) 2
+
+/-- Size-`1` (`k = 1`) boundary checks: `∅` avoids `Equiv.refl (Fin 1)`, every nonempty set
+contains it (so any avoiding set is empty), and `permutationExtremal` is `0`. -/
+example : AvoidsPermutation (Equiv.refl (Fin 1)) (∅ : Finset (Fin 2 × Fin 2)) :=
+  fun ⟨_, _, _, _, h⟩ => Finset.notMem_empty _ (h 0)
+
+example : ContainsPermutation (Equiv.refl (Fin 1)) ({(0, 0)} : Finset (Fin 2 × Fin 2)) :=
+  ⟨fun _ => 0, fun _ => 0,
+    fun i j hij => (lt_irrefl i (Subsingleton.elim j i ▸ hij)).elim,
+    fun i j hij => (lt_irrefl i (Subsingleton.elim j i ▸ hij)).elim,
+    fun _ => Finset.mem_singleton_self _⟩
+
+example (S : Finset (Fin 3 × Fin 3)) (h : AvoidsPermutation (Equiv.refl (Fin 1)) S) : S = ∅ :=
+  eq_empty_of_avoidsPermutation_of_le_one (by decide) h
+
+example : permutationExtremal (Equiv.refl (Fin 1)) 3 = 0 :=
+  permutationExtremal_eq_zero_of_le_one (by decide) (Equiv.refl (Fin 1)) 3
+
+/-- Concrete `k = 2` evaluation of `permutationLinearConstant`, two-sided extremal bound at
+`n = 2`, and `n = 0` boundary check. -/
+example : permutationLinearConstant 2 = 18 := by decide
+
+example :
+    3 ≤ permutationExtremal (Equiv.refl (Fin 2)) 2 ∧
+      permutationExtremal (Equiv.refl (Fin 2)) 2 ≤ permutationLinearConstant 2 * 2 := by
+  have hcard : ({(0, 0), (0, 1), (1, 0)} : Finset (Fin 2 × Fin 2)).card = 3 := by decide
+  exact ⟨hcard ▸ card_le_permutationExtremal avoids_id_fin2,
+    permutationExtremal_le_linear (Equiv.refl (Fin 2)) 2⟩
+
+example (n : ℕ) :
+    permutationExtremal (Equiv.refl (Fin 2)) n ≤ permutationLinearConstant 2 * n :=
+  permutationExtremal_le_linear (Equiv.refl (Fin 2)) n
+
+example : permutationExtremal (Equiv.refl (Fin 2)) 0 = 0 :=
+  permutationExtremal_zero (Equiv.refl (Fin 2))
+
+/-- Marcus–Tardos upper bound applied to `set231` avoiding `pattern231.symm` (`312`), and
+to a compressed non-`Fin` avoiding point set in `ℕ × ℕ`. -/
+example : set231.card ≤ permutationLinearConstant 3 * 3 :=
+  card_le_permutationLinearConstant_mul_dimension avoids_perm312
+
+example :
+    ({(0, 0), (0, 2), (2, 0)} : Finset (ℕ × ℕ)).card ≤ permutationLinearConstant 2 * 2 := by
+  let S : Finset (ℕ × ℕ) := {(0, 0), (0, 2), (2, 0)}
+  have hc : (S.image Prod.fst).card ≤ 2 := by decide
+  have hr : (S.image Prod.snd).card ≤ 2 := by decide
+  have havoid : AvoidsPermutation (Equiv.refl (Fin 2)) S := by
+    rintro ⟨r, c, hr_mono, hc_mono, hmem⟩
+    have h0 := hmem 0
+    have h1 := hmem 1
+    have hlt_r : r 0 < r 1 := hr_mono (by decide)
+    have hlt_c : c 0 < c 1 := hc_mono (by decide)
+    simp only [S, Equiv.refl_apply, Finset.mem_insert, Finset.mem_singleton, Prod.ext_iff]
+      at h0 h1
+    omega
+  exact card_le_permutationLinearConstant_mul_of_card_le 2 hc hr havoid
 
 /-- Shared cardinality contradiction: `Fin 3` does not embed strictly into `{0, 1}`. -/
 private theorem no_strictMono_fin3_into_pair {rows : Fin 3 → ℕ}

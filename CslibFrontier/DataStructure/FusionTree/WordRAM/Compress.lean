@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
 public import CslibFrontier.DataStructure.FusionTree.Multiplier
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -96,14 +97,8 @@ private def splitResult (w : ℕ) (x : Data 21) : Data 21 :=
 private theorem exec_split {w : ℕ} (x : Data 21)
     (hx : Fits w (x.regs query)) (hbase : x.regs 2 = radix w) :
     Exec w split x (splitResult w x) 6 := by
-  have ha : Fits w (x.regs query &&& x.regs positions) := hx.of_le Nat.and_le_left
-  have hq := ha.of_le (Nat.div_le_self _ (radix w))
-  have hqq := hq.of_le (Nat.div_le_self _ (radix w))
-  have hm := ha.of_le (Nat.mod_le _ (radix w))
-  have hqm := hq.of_le (Nat.mod_le _ (radix w))
-  have hqqm := hqq.of_le (Nat.mod_le _ (radix w))
   unfold split splitResult
-  wram_exec [hbase]
+  wram_exec * []
 
 /-- A masked window inside the third half-word digit depends only on that digit. -/
 private theorem window_eq {w L p D : ℕ} (hL : L + (w - 2 * (w / 2)) ≤ w / 2)
@@ -156,7 +151,7 @@ private theorem split_left {w : ℕ} (hw : 2 ≤ w) (x : Data 21)
       (Schoolbook.leftRegs 3 3) = x.regs query &&& x.regs positions := by
   have hβ : 0 < radix w := Nat.zero_lt_one.trans (one_lt_radix hw)
   have ha : x.regs query &&& x.regs positions < radix w ^ 3 := by
-    refine (hx.of_le Nat.and_le_left).trans_le ?_
+    refine (show Fits w (x.regs query &&& x.regs positions) by fits).trans_le ?_
     rw [radix, ← pow_mul]
     exact Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
   refine ⟨?_, by simpa +decide [Multiword.value, Schoolbook.leftRegs, Schoolbook.registers,
@@ -224,14 +219,11 @@ theorem exec {w L M : ℕ} (hw : 2 ≤ w) (x : Data 21)
   have hv12 : v.regs 12 = d2 := by rw [← third_digit v hvb, hv]
   have hdigit : Fits w d2 :=
     (Nat.mod_lt _ (Nat.zero_lt_one.trans (one_lt_radix hw))).trans (radix_fits hw)
-  have hd : Fits w (d2 >>> (w - 2 * (w / 2))) :=
-    hdigit.of_le (Nat.shiftRight_eq_div_pow _ _ ▸ Nat.div_le_self _ _)
-  have hmask : Fits w ((d2 >>> (w - 2 * (w / 2))) &&& x.regs retained) := hd.of_le Nat.and_le_left
   have huo : (splitResult w (Workspace.setupResult w x)).regs offset = w - 2 * (w / 2) := by
     simp +decide [splitResult, Workspace.setupResult, Workspace.base, Workspace.zero, ho]
   have hur' : (splitResult w (Workspace.setupResult w x)).regs retained = x.regs retained := by
     simp +decide [splitResult, Workspace.setupResult, Workspace.base, Workspace.zero]
-  wram_exec [hv12, huo, hur']
+  wram_exec * [hv12, huo, hur']
   wram_simp
   exact ⟨window_eq hL hD, hvm⟩
 

@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Dictatorship
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
-import Mathlib.Topology.Connected.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -466,9 +465,9 @@ private theorem edgePoint_close_interior_dart
   have hfar (u : V) : ε ≤ dist (edgePoint d ⟨t, ht0.le, ht1.le⟩ : MetricGraph W) (vertex u) := by
     rw [_root_.dist_comm, dist_vertex_edgePoint]
     exact le_min (by linarith [min_le_left (t * W.weight d.edge) ((1 - t) * W.weight d.edge),
-        vertexDist_nonneg W.weight_nonneg (G := W.graph) u d.fst])
+        ENNReal.toReal_nonneg (a := vertexDist W.graph W.weight u d.fst)])
       (by linarith [min_le_right (t * W.weight d.edge) ((1 - t) * W.weight d.edge),
-        vertexDist_nonneg W.weight_nonneg (G := W.graph) u d.snd])
+        ENNReal.toReal_nonneg (a := vertexDist W.graph W.weight u d.snd)])
   revert hdy_lt
   induction y using MetricGraph.ind with
   | vertex u => exact fun h => absurd h (hfar u).not_gt

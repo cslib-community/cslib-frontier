@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -401,13 +402,10 @@ private theorem linear_le_two_pow {L : ℕ} (hL : 17 ≤ L) : 4096 * L + 3648 �
   | succ L hL ih => rw [pow_succ 2 L]; omega
 
 /-- Taking a square root at most halves the binary logarithm. -/
-private theorem log_lt_two_mul_log_sqrt_add_two {m : ℕ} (hm : m ≠ 0) :
+private theorem log_lt_two_mul_log_sqrt_add_two (m : ℕ) :
     Nat.log 2 m < 2 * Nat.log 2 m.sqrt + 2 := by
-  refine Nat.log_lt_of_lt_pow hm ?_
-  calc m < (m.sqrt + 1) ^ 2 := Nat.lt_succ_sqrt' m
-    _ ≤ (2 ^ (Nat.log 2 m.sqrt + 1)) ^ 2 :=
-        Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by norm_num) m.sqrt) 2
-    _ = 2 ^ (2 * Nat.log 2 m.sqrt + 2) := by rw [← pow_mul]; ring_nf
+  have : m < (m.sqrt + 1) ^ 2 := Nat.lt_succ_sqrt' m
+  nat_log
 
 /-- The polylogarithmic factors are below `2 ^ (a / 2 - a / 16)` for `a ≥ 2 ^ 20`. -/
 private theorem poly_log_add_div_le {a : ℕ} (ha : 2 ^ 20 ≤ a) :
@@ -423,16 +421,9 @@ private theorem four_mul_pow_le {n M E : ℕ} (hE : E = n.choose 2) (hn : 2 ≤ 
     4 * (4 * (2 * M * E + 1)) ^ (4 * Nat.clog 2 E) ≤
       M ^ (16 * Nat.log 2 n) * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2) := by
   have hlog1 : 1 ≤ Nat.log 2 n := Nat.log_pos (by norm_num) hn
-  have hn2 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
   have hE1 : 1 ≤ E := hE ▸ Nat.choose_pos hn
-  have hEpow : E ≤ 2 ^ (2 * (Nat.log 2 n + 1)) :=
-    calc E ≤ n ^ 2 := hE ▸ Nat.choose_le_pow n 2
-      _ ≤ (2 ^ (Nat.log 2 n + 1)) ^ 2 := Nat.pow_le_pow_left hn2.le 2
-      _ = 2 ^ (2 * (Nat.log 2 n + 1)) := by rw [← pow_mul]; ring_nf
-  have hcE : Nat.clog 2 E ≤ 2 * (Nat.log 2 n + 1) := Nat.clog_le_of_le_pow hEpow
-  have h12E : 12 * E ≤ 2 ^ (2 * Nat.log 2 n + 6) :=
-    calc 12 * E ≤ 16 * 2 ^ (2 * (Nat.log 2 n + 1)) := by omega
-      _ = 2 ^ (2 * Nat.log 2 n + 6) := by ring
+  have hEn : E ≤ n ^ 2 := hE ▸ Nat.choose_le_pow n 2
+  have hcE : Nat.clog 2 E ≤ 2 * (Nat.log 2 n + 1) := by nat_log
   have h4 : 4 * (2 * M * E + 1) ≤ M * (12 * E) := by
     have : 1 ≤ M * E := Nat.mul_pos hM hE1
     nlinarith
@@ -443,19 +434,13 @@ private theorem four_mul_pow_le {n M E : ℕ} (hE : E = n.choose 2) (hn : 2 ≤ 
       _ = M ^ (4 * Nat.clog 2 E) * (12 * E) ^ (4 * Nat.clog 2 E) := mul_pow _ _ _
       _ ≤ M ^ (16 * Nat.log 2 n) * (12 * E) ^ (4 * Nat.clog 2 E) :=
           Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hM (by omega))
-  have hB : (12 * E) ^ (4 * Nat.clog 2 E) ≤ 2 ^ (16 * (Nat.log 2 n + 3) ^ 2) :=
-    calc (12 * E) ^ (4 * Nat.clog 2 E) ≤ (2 ^ (2 * Nat.log 2 n + 6)) ^ (4 * Nat.clog 2 E) :=
-          Nat.pow_le_pow_left h12E _
-      _ = 2 ^ ((2 * Nat.log 2 n + 6) * (4 * Nat.clog 2 E)) := by rw [← pow_mul]
-      _ ≤ 2 ^ (16 * (Nat.log 2 n + 3) ^ 2) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-  calc 4 * (4 * (2 * M * E + 1)) ^ (4 * Nat.clog 2 E)
-      ≤ 4 * (M ^ (16 * Nat.log 2 n) * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2)) :=
-        Nat.mul_le_mul_left _ (hA.trans (Nat.mul_le_mul_left _ hB))
-    _ = M ^ (16 * Nat.log 2 n) * (4 * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2)) := by ring
-    _ = M ^ (16 * Nat.log 2 n) * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2) := by
-        generalize 16 * (Nat.log 2 n + 3) ^ 2 = Y
-        rw [pow_add]
-        ring
+  have hB : (12 * E) ^ (4 * Nat.clog 2 E) ≤ 2 ^ (16 * (Nat.log 2 n + 3) ^ 2) := by
+    have : (4 + (Nat.log 2 n + 1) * 2) * (4 * Nat.clog 2 E) ≤
+        16 * (Nat.log 2 n + 3) ^ 2 := by nlinarith
+    nat_log
+  refine (Nat.mul_le_mul_left 4 (hA.trans (Nat.mul_le_mul_left _ hB))).trans ?_
+  rw [← mul_assoc, mul_comm 4, mul_assoc]
+  exact Nat.mul_le_mul_left _ (by nat_log)
 
 /-- **Absorbing the logarithmic factors.** For `n ≥ 2 ^ 80` and `M ≥ 1`, the factor of the explicit
 bound times `2 ^ (⌊n ^ (1 / 4)⌋ / 16)` is at most `M ^ (16 log₂ n) · 2 ^ (⌊n ^ (1 / 4)⌋ / 2)`. -/
@@ -465,8 +450,8 @@ private theorem four_mul_pow_mul_le {n M E : ℕ} (hE : E = n.choose 2) (hn : 2 
       M ^ (16 * Nat.log 2 n) * 2 ^ (n.sqrt.sqrt / 2) := by
   have hs : 2 ^ 40 ≤ n.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hn)
   have ha : 2 ^ 20 ≤ n.sqrt.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hs)
-  have hlogn := log_lt_two_mul_log_sqrt_add_two (m := n) (by omega)
-  have hlogs := log_lt_two_mul_log_sqrt_add_two (m := n.sqrt) (by omega)
+  have hlogn := log_lt_two_mul_log_sqrt_add_two n
+  have hlogs := log_lt_two_mul_log_sqrt_add_two n.sqrt
   have hkey := poly_log_add_div_le ha
   have hsq : 16 * (Nat.log 2 n + 3) ^ 2 ≤ 16 * (4 * Nat.log 2 n.sqrt.sqrt + 6) ^ 2 :=
     Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2)
@@ -487,9 +472,9 @@ private theorem pow_mul_two_pow_div_le {n M : ℕ} (hn : 2 ^ 136 ≤ n)
   have hs : 2 ^ 68 ≤ n.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hn)
   have ha : 2 ^ 34 ≤ n.sqrt.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hs)
   have hb : 2 ^ 17 ≤ n.sqrt.sqrt.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) ha)
-  have hlogn := log_lt_two_mul_log_sqrt_add_two (m := n) (by omega)
-  have hlogs := log_lt_two_mul_log_sqrt_add_two (m := n.sqrt) (by omega)
-  have hloga := log_lt_two_mul_log_sqrt_add_two (m := n.sqrt.sqrt) (by omega)
+  have hlogn := log_lt_two_mul_log_sqrt_add_two n
+  have hlogs := log_lt_two_mul_log_sqrt_add_two n.sqrt
+  have hloga := log_lt_two_mul_log_sqrt_add_two n.sqrt.sqrt
   have hL : 17 ≤ Nat.log 2 n.sqrt.sqrt.sqrt := Nat.le_log_of_pow_le (by norm_num) hb
   have hpoly := linear_le_two_pow hL
   have hpow : 2 ^ Nat.log 2 n.sqrt.sqrt.sqrt ≤ n.sqrt.sqrt.sqrt := Nat.pow_log_le_self 2 (by omega)
@@ -500,15 +485,8 @@ private theorem pow_mul_two_pow_div_le {n M : ℕ} (hn : 2 ^ 136 ≤ n)
     have : n.sqrt.sqrt.sqrt * (512 * Nat.log 2 n + 64) =
         512 * (n.sqrt.sqrt.sqrt * Nat.log 2 n) + 64 * n.sqrt.sqrt.sqrt := by ring
     omega
-  calc M ^ (16 * Nat.log 2 n) * 2 ^ (n.sqrt.sqrt / 32)
-      ≤ (2 ^ n.sqrt.sqrt.sqrt) ^ (16 * Nat.log 2 n) * 2 ^ (n.sqrt.sqrt / 32) :=
-        Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hM _)
-    _ = 2 ^ (n.sqrt.sqrt.sqrt * (16 * Nat.log 2 n) + n.sqrt.sqrt / 32) := by
-        rw [← pow_mul, ← pow_add]
-    _ ≤ 2 ^ (n.sqrt.sqrt / 16) := Nat.pow_le_pow_right (by norm_num) (by
-        have : n.sqrt.sqrt.sqrt * (16 * Nat.log 2 n) = 16 * (n.sqrt.sqrt.sqrt * Nat.log 2 n) := by
-          ring
-        omega)
+  have : n.sqrt.sqrt.sqrt * (16 * Nat.log 2 n) = 16 * (n.sqrt.sqrt.sqrt * Nat.log 2 n) := by ring
+  nat_log
 
 /-- The explicit bound, with the factor `M ^ (16 log₂ n)` for the coefficients. -/
 private theorem two_pow_div_sixteen_le {n k M : ℕ}

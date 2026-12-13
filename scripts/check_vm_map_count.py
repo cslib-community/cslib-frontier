@@ -32,6 +32,7 @@ from typing import TextIO
 
 ROOT = Path(__file__).resolve().parent.parent
 PROC_MAX_MAP_COUNT = Path("/proc/sys/vm/max_map_count")
+PROC_SELF_MAPS = Path("/proc/self/maps")
 
 # Measured baseline: at ~7,035 root modules (`CslibFrontier.lean`), `CslibFrontierResults` alone
 # maps ~46,400 VMAs (~9,267 transitive modules * 5 files) and `CslibFrontier` maps >75,000 VMAs.
@@ -40,9 +41,10 @@ BASELINE_NON_ROOT_VMAS = 40_000
 SAFETY_HEADROOM_VMAS = 20_000
 DEFAULT_MIN_MAP_COUNT = 131_072
 RECOMMENDED_SYSCTL = 262_144
+DEFAULT_MEASURE_TIMEOUT = 120.0
 
-IMPORT_LINE = re.compile(r"^\s*(?:public\s+)?import\s+[A-Za-z_][A-Za-z_0-9.]*\s*$")
-MODULE_NAME = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*$")
+IMPORT_LINE = re.compile(r"\A[ \t]*(?:public[ \t]+)?import[ \t]+[A-Za-z_][A-Za-z_0-9.]*[ \t]*\Z")
+MODULE_NAME = re.compile(r"\A[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*\Z")
 ARTIFACT_SUFFIXES = (".olean.server", ".olean.private", ".olean", ".ir.sig", ".ir")
 
 
@@ -73,6 +75,21 @@ def required_map_count(root: Path, explicit_min: int | None = None) -> tuple[int
     return max(DEFAULT_MIN_MAP_COUNT, estimated if root_modules else 0), root_modules
 
 
+def _is_shared_library(path: str) -> bool:
+    """Return True if a `/proc/self/maps` pathname names a `.so` or `.so.<version>` library."""
+    if not path or path.startswith("["):
+        return False
+    clean = path[:-len(" (deleted)")] if path.endswith(" (deleted)") else path
+    name = clean.rsplit("/", 1)[-1]
+    if name.endswith(".so"):
+        return len(name) > 3
+    idx = name.rfind(".so.")
+    if idx <= 0:
+        return False
+    version = name[idx + 4:]
+    return bool(version) and all(part.isascii() and part.isdigit() for part in version.split("."))
+
+
 def classify_maps(maps_text: str) -> dict[str, int]:
     """Classify `/proc/self/maps` lines by Lean artifact suffix and shared-library/other regions."""
     counts: Counter[str] = Counter()
@@ -87,7 +104,7 @@ def classify_maps(maps_text: str) -> dict[str, int]:
                 matched = True
                 break
         if not matched:
-            if ".so" in path:
+            if _is_shared_library(path):
                 counts[".so"] += 1
             else:
                 counts["other"] += 1
@@ -144,7 +161,9 @@ def preflight(root: Path = ROOT, out: TextIO = sys.stdout,
     return 0
 
 
-def measure_importer(modules: list[str], root: Path = ROOT) -> subprocess.CompletedProcess[str]:
+def measure_importer(
+    modules: list[str], root: Path = ROOT, timeout: float = DEFAULT_MEASURE_TIMEOUT
+) -> subprocess.CompletedProcess[str]:
     """Run `lake env lean --run` on a temporary file importing `modules` and printing `/proc/self/maps`."""
     for module in modules:
         if not MODULE_NAME.match(module):
@@ -164,18 +183,34 @@ def measure_importer(modules: list[str], root: Path = ROOT) -> subprocess.Comple
             cwd=root,
             capture_output=True,
             text=True,
+            timeout=timeout,
         )
 
 
 def run_measure(modules: list[str], root: Path = ROOT, out: TextIO = sys.stdout,
                 max_map_count: int | None = None, as_json: bool = False,
-                proc_path: Path = PROC_MAX_MAP_COUNT) -> int:
+                proc_path: Path = PROC_MAX_MAP_COUNT,
+                maps_path: Path = PROC_SELF_MAPS,
+                timeout: float = DEFAULT_MEASURE_TIMEOUT) -> int:
     """Measure live `/proc/self/maps` inside a `lean` importer process and compare with the limit."""
-    limit = max_map_count if max_map_count is not None else read_max_map_count(proc_path)
-    if limit is None and not Path("/proc/self/maps").exists():
+    try:
+        limit = max_map_count if max_map_count is not None else read_max_map_count(proc_path)
+    except (OSError, ValueError) as error:
+        out.write(f"FAIL  Linux vm.max_map_count measurement: cannot read {proc_path}: {error}\n")
+        return 1
+    if not maps_path.exists():
         out.write("Measurement requires Linux `/proc/self/maps`.\n")
         return 2
-    result = measure_importer(modules, root=root)
+    try:
+        result = measure_importer(modules, root=root, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        out.write(
+            f"FAIL  importer measurement for {', '.join(modules)} timed out after {timeout:g}s\n"
+        )
+        return 1
+    except ValueError as error:
+        out.write(f"FAIL  {error}\n")
+        return 1
     if result.returncode != 0:
         sig_note = ""
         if result.returncode < 0:

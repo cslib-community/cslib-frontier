@@ -13,12 +13,8 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -217,8 +213,7 @@ private theorem le_layer_cake_sum {x u : ℝ} (hu : 0 < u) {S : ℕ}
             hu.le).trans hge]
         simp
       rw [hall]
-      push_cast at hx ⊢
-      linarith
+      cast_linarith
     · rw [sum_range_succ, ite_eq_right hge, add_zero]
       exact ih (le_of_not_ge hge)
 
@@ -434,8 +429,8 @@ theorem IsIdentical.expectedMakespan_le_log_div_log_log
         G.optMakespan := by
   set m : ℕ := Fintype.card M
   have hm3 : (3 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
-  have hlogm_gt1 : 1 < Real.log (m : ℝ) := Real.one_lt_log_of_three_le hm3
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hlogm_gt1 : 1 < Real.log (m : ℝ) := Cslib.ForMathlib.Real.one_lt_log_of_three_le hm3
   have hloglog_pos : 0 < Real.log (Real.log (m : ℝ)) := Real.log_pos hlogm_gt1
   rcases G.optMakespan_nonneg.eq_or_lt with hopt0 | hopt_pos
   · rw [G.expectedMakespan_eq_zero_of_optMakespan_eq_zero hopt0.symm p, ← hopt0, mul_zero]
@@ -455,7 +450,7 @@ theorem IsIdentical.expectedMakespan_le_log_div_log_log
       have hsq : √x * √x = x := Real.mul_self_sqrt (by linarith)
       nlinarith
     have hT_ge2 : 2 ≤ T := by linarith
-    have hlog3_gt1 : 1 < Real.log 3 := Real.one_lt_log_of_three_le le_rfl
+    have hlog3_gt1 : 1 < Real.log 3 := Cslib.ForMathlib.Real.one_lt_log_of_three_le le_rfl
     have hlogT2 : Real.log x / 2 + 1 < Real.log (T / 2) := by
       have hT2_eq : T / 2 = 3 * (T / 6) := by ring
       rw [hT2_eq, Real.log_mul (by norm_num) (by linarith)]
@@ -490,12 +485,11 @@ theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
     (hw : ∀ i, G.weight i ≤ G.optMakespan / Real.log (Fintype.card M)) :
     G.expectedMakespan p ≤ 7 * G.optMakespan := by
   set m : ℕ := Fintype.card M
-  have hm2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
-  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by linarith)
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by cast_linarith only [hm])
   rcases G.optMakespan_nonneg.eq_or_lt with hopt0 | hopt_pos
   · rw [G.expectedMakespan_eq_zero_of_optMakespan_eq_zero hopt0.symm p, ← hopt0, mul_zero]
-  · have hlog3_gt1 : 1 < Real.log 3 := Real.one_lt_log_of_three_le le_rfl
+  · have hlog3_gt1 : 1 < Real.log 3 := Cslib.ForMathlib.Real.one_lt_log_of_three_le le_rfl
     have h7 : (7 : ℝ) = 6 + 1 := by norm_num
     rw [h7]
     refine hId.expectedMakespan_le_add_one_of_machine_tail hp.1 (by norm_num) fun j => ?_
@@ -506,8 +500,7 @@ theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
         show (6 * G.optMakespan * Real.log 3 - 6 * G.optMakespan + 2 * G.optMakespan) /
             (G.optMakespan / Real.log (m : ℝ)) = (6 * Real.log 3 - 4) * Real.log (m : ℝ) by
           field_simp; ring]
-      push_cast
-      nlinarith
+      cast_nlinarith
     exact G.prob_subset_load_ge_le_one_div_pow hp.1 j univ 2
       (z := G.optMakespan / Real.log (m : ℝ)) (μ := 2 * G.optMakespan) (t := 6 * G.optMakespan)
       (div_pos hopt_pos hlogm_pos) (by linarith) (by linarith)

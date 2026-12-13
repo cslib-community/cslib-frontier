@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.Uniform
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Module
 
 /-!
@@ -228,9 +229,8 @@ message. -/
 theorem map_challenge [NeZero q] (g : G) (μ a : ZMod q) :
     (PMF.uniformOfFintype (ZMod q)).map (fun b => challenge g (μ • g) a b) =
       (PMF.uniformOfFintype (ZMod q)).map fun b => b • g := by
-  conv_rhs => rw [← PMF.uniformOfFintype_map_add_left (a * μ), PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun b => ?_)
-  simp only [Function.comp_def, challenge_smul]
+  relabel_uniform (a * μ + ·) with b
+  exact challenge_smul g μ a b
 
 end Scheme
 
@@ -319,15 +319,13 @@ theorem bind_map_decide_parallel_challenge_le (g : G) (μ x : ZMod q) {z : G}
         (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun b =>
           PMF.pure (decide (D (fun i => b i • g) =
             fun i => a i • (z - sign x (μ • g)) + b i • x • g)) := by
-    conv_rhs => rw [← PMF.uniformOfFintype_map_add_left (fun i => a i * μ), PMF.bind_map]
-    rw [← PMF.bind_pure_comp]
-    refine congrArg _ (funext fun b => congrArg PMF.pure (decide_eq_decide.mpr ?_))
+    relabel_uniform ((fun i => a i * μ) + ·) with b
     have h₁ : (fun i => challenge g (μ • g) (a i) (b i)) =
         fun i => (a i * μ + b i) • g := funext fun i => challenge_smul g μ (a i) (b i)
     have h₂ : (fun i => challenge (x • g) z (a i) (b i)) =
         fun i => a i • (z - sign x (μ • g)) + (a i * μ + b i) • x • g :=
       funext fun i => by simp only [challenge, sign]; module
-    rw [h₁, h₂]; rfl
+    simp only [Function.comp_apply, Pi.add_apply, h₁, h₂]
   simp_rw [hmask]
   rw [PMF.bind_comm]
   refine PMF.bind_apply_le_on_support _ fun b _ => ?_
@@ -364,14 +362,13 @@ theorem bind_decide_challenge_pmf_le (g : G) (μ x : ZMod q) {z : G} (hz : z ≠
           match r with
           | some y => decide (y = a • (z - sign x (μ • g)) + u • x • g)
           | none => false := by
-    conv_rhs => rw [← PMF.uniformOfFintype_map_add_left (a * μ), PMF.bind_map]
-    refine congrArg _ (funext fun b => ?_)
+    relabel_uniform (a * μ + ·) with b
     have h₁ : challenge g (μ • g) a b = (a * μ + b) • g := challenge_smul g μ a b
     have h₂ :
         challenge (x • g) z a b = a • (z - sign x (μ • g)) + (a * μ + b) • x • g := by
       simp only [challenge, sign]
       module
-    simp only [Function.comp_apply, h₁, h₂]
+    simp only [h₁, h₂]
   simp_rw [hshift]
   rw [PMF.bind_comm]
   refine PMF.bind_apply_le_on_support _ fun u _ => ?_
@@ -415,8 +412,7 @@ theorem bind_decide_disavows_pmf_le (g : G) (μ x : ZMod q)
             | some (d₁, d₂) =>
                 decide (Disavows (x • g) (sign x (μ • g)) a₁ b₁ a₂ (u₂ - a₂ * μ) d₁ d₂)
             | none => false := by
-    rw [← Probability.PMF.uniformOfFintype_bind_sub_right (a₂ * μ)]
-    refine congrArg _ (funext fun u₂ => ?_)
+    relabel_uniform ← (· - a₂ * μ) with u₂
     rw [challenge_smul_sub]
   simp_rw [hshift₂]
   refine PMF.bind_apply_le_on_support _ fun a₁ _ => ?_

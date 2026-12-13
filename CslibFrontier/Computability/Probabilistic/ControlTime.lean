@@ -26,13 +26,18 @@ bounds `(tapes, states)`.
 
 ## Main definitions
 
-* `Cslib.Probability.StageControlBudget`, `Cslib.Probability.StageControlBudget.Le`: single-stage
-  finite-control budget `(tapes, states, steps)` and componentwise ordering.
+* `Cslib.Probability.StageControlBudget`, `Cslib.Probability.StageControlBudget.Le`,
+  `Cslib.Probability.StageControlBudget.IsPolynomial`: single-stage finite-control budget
+  `(tapes, states, steps)`, componentwise ordering, and polynomial schedule families with constant
+  tape and control-state counts and polynomially bounded step limits.
 * `Cslib.Probability.PolyControlBudget`, `Cslib.Probability.PolyControlBudget.eval`,
   `Cslib.Probability.PolyControlBudget.Le`: polynomial-in-input-length finite-control budget
   `(tapes, states, coeff, degree)` and componentwise ordering.
 * `Cslib.Probability.ComputesInControlTimeOn`: uniform halting fair-coin realization within
   explicit tape, control-state, and step bounds.
+* `Cslib.Probability.StageControlWithin`: single-stage finite-control admissibility on an
+  `n`-indexed admitted input predicate `Admit n a` with a per-`(n, a)` clock witness
+  `T₀ : ℕ × α → ℕ` (preserving the distinction from total-encoded-input-length clocks).
 
 ## Main results
 
@@ -42,6 +47,9 @@ bounds `(tapes, states)`.
   t)`.
 * `Cslib.Probability.not_computesInControlTimeOn_zero_states`: zero control states cannot realize
   any `ProbComp` program because every `MultiTapePTM` has an `initial : State`.
+* `Cslib.Probability.StageControlWithin.mono`: componentwise budget monotonicity.
+* `Cslib.Probability.not_stageControlWithin_zero_states`: zero control states reject every
+  program.
 
 ## References
 
@@ -69,6 +77,17 @@ structure StageControlBudget where
 /-- Componentwise ordering on single-stage finite-control budgets. -/
 @[expose] def StageControlBudget.Le (a b : StageControlBudget) : Prop :=
   a.tapes ≤ b.tapes ∧ a.states ≤ b.states ∧ a.steps ≤ b.steps
+
+/-- A family `budget : ℕ → StageControlBudget` is polynomial when its finite-control machine
+dimensions `(tapes, states)` stay constant across `n` and its step budget grows at most
+polynomially in `n`. -/
+structure StageControlBudget.IsPolynomial (budget : ℕ → StageControlBudget) : Prop where
+  /-- Work-tape count is constant across `n`. -/
+  tapes_const : ∀ n, (budget n).tapes = (budget 0).tapes
+  /-- Control-state cardinality is constant across `n`. -/
+  states_const : ∀ n, (budget n).states = (budget 0).states
+  /-- Step limit grows polynomially in `n`. -/
+  steps_poly : PolynomiallyBounded fun n => (budget n).steps
 
 /-- Concrete polynomial-in-length finite-control budget, with step bound
 `coeff * (len + 1) ^ degree`. -/
@@ -140,5 +159,35 @@ theorem not_computesInControlTimeOn_zero_states {α β : Type} {input : α ↪ L
   have : Nonempty State := ⟨machine.initial⟩
   have hpos : 0 < Nat.card State := Nat.card_pos
   omega
+
+/-- Finite-control admissibility for a uniform program `program : ℕ → α → ProbComp β` on
+inputs satisfying `Admit n a`: some per-`(n, a)` clock witness `T₀ : ℕ × α → ℕ` realizes
+`(fun x => program x.1 x.2)` in `ComputesInControlTimeOn` within `(b.tapes, b.states)` and
+satisfies `T₀ (n, a) ≤ b.steps` whenever `Admit n a` holds. Unlike clocks depending only on the
+total encoded input length, `T₀` may depend directly on `(n, a)`. -/
+@[expose] def StageControlWithin {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (Admit : ℕ → α → Prop) (n : ℕ) (b : StageControlBudget)
+    (program : ℕ → α → ProbComp β) : Prop :=
+  ∃ T₀ : ℕ × α → ℕ, (∀ a, Admit n a → T₀ (n, a) ≤ b.steps) ∧
+    ComputesInControlTimeOn (encProd encUnary input) output b.tapes b.states T₀
+      (fun x => program x.1 x.2)
+
+/-- Enlarging the `StageControlBudget` componentwise preserves `StageControlWithin`. -/
+theorem StageControlWithin.mono {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    {Admit : ℕ → α → Prop} {n : ℕ} {b₁ b₂ : StageControlBudget}
+    {program : ℕ → α → ProbComp β}
+    (h : StageControlWithin input output Admit n b₁ program) (hle : b₁.Le b₂) :
+    StageControlWithin input output Admit n b₂ program := by
+  rcases h with ⟨T₀, hsteps, hctrl⟩
+  exact ⟨T₀, fun a ha => (hsteps a ha).trans hle.2.2,
+    hctrl.mono hle.1 hle.2.1 fun _ => le_rfl⟩
+
+/-- Zero control states cannot satisfy `StageControlWithin`. -/
+theorem not_stageControlWithin_zero_states {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {Admit : ℕ → α → Prop} {n tapes steps : ℕ}
+    {program : ℕ → α → ProbComp β} :
+    ¬ StageControlWithin input output Admit n ⟨tapes, 0, steps⟩ program := by
+  rintro ⟨_, _, hctrl⟩
+  exact not_computesInControlTimeOn_zero_states hctrl
 
 end Cslib.Probability

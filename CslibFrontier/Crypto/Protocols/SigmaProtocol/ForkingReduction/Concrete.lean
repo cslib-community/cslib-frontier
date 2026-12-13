@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Query-bounded concrete bounds for general forking reductions
@@ -161,12 +161,7 @@ theorem negligible_forkBound {Qro : ℕ → ℕ} {cardC : ℕ → ℕ+} {succ : 
     (hQ : PolynomiallyBounded Qro) (hC : Negligible fun n => (((cardC n : ℕ) : ℝ≥0)⁻¹))
     (hsucc : Negligible succ) :
     Negligible fun n => forkBound (Qro n) (cardC n) (succ n) := by
-  have hQ1 : PolynomiallyBounded fun n => Qro n + 1 := hQ.add (.const 1)
-  have hfirst : Negligible fun n => ((Qro n + 1 : ℕ) : ℝ≥0) / ((cardC n : ℕ) : ℝ≥0) := by
-    simpa only [div_eq_mul_inv, mul_comm] using hC.polynomiallyBounded_mul hQ1
-  have hprod : Negligible fun n => ((Qro n + 1 : ℕ) : ℝ≥0) * succ n := by
-    simpa only [mul_comm] using hsucc.polynomiallyBounded_mul hQ1
-  exact hfirst.add hprod.sqrt
+  negligible [forkBound]
 
 end ForkBound
 
@@ -283,8 +278,7 @@ theorem forkingProgramGame_false_indistinguishable
   (forkingProgramGame_false_within first σ κ hκ samples hzero).indistinguishable
     PolynomiallyBounded
     (fun _ ⟨Qro, hQ, hA⟩ => ⟨Qro, hQ, Filter.Eventually.of_forall hA⟩)
-    (fun Q' hQ' => by
-      simpa only [div_eq_mul_inv, mul_comm] using hC.polynomiallyBounded_mul (hQ'.add (.const 1)))
+    (fun Q' hQ' => by negligible)
 
 end ConcreteForkingGames
 

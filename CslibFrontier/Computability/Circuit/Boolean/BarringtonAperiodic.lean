@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.PolyLength
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.GroupTheory.Solvable
@@ -79,8 +80,9 @@ aperiodic monoid programs [BarringtonTherien1988]:
 
 ## Main definitions
 
-* `Cslib.BranchingPrograms.IsAperiodicMonoid`, `Cslib.BranchingPrograms.LocalMonoid`,
-  `Cslib.BranchingPrograms.IsSolvableMonoid`: aperiodic and solvable monoids.
+* `Cslib.BranchingPrograms.LocalMonoid`,
+  `Cslib.BranchingPrograms.IsSolvableMonoid`: local submonoids and solvable monoids (reusing
+  `Cslib.IsAperiodicMonoid` from `CslibFrontier.Foundations.Algebra.AperiodicMonoid`).
 * `Cslib.BranchingPrograms.BoolAnd`, `Cslib.BranchingPrograms.ShiftReset`,
   `Cslib.BranchingPrograms.ResetWreath`, `Cslib.BranchingPrograms.AperiodicResetMonoid`,
   `Cslib.BranchingPrograms.SolvableResetMonoid`: inductive finite monoid constructions.
@@ -125,22 +127,6 @@ namespace Cslib.BranchingPrograms
 open Finset Function
 
 /-! ### 1. Aperiodic and solvable monoids -/
-
-/-- A monoid `M` is *aperiodic* (group-free) if every element's powers eventually stabilize:
-for every `m : M`, there exists `t : ℕ` with `m ^ (t + 1) = m ^ t`
-[BarringtonTherien1988]. -/
-@[expose] def IsAperiodicMonoid (M : Type*) [Monoid M] : Prop :=
-  ∀ m : M, ∃ t : ℕ, m ^ (t + 1) = m ^ t
-
-private theorem pow_eq_of_pow_succ_eq {M : Type*} [Monoid M] {m : M} {t : ℕ}
-    (h : m ^ (t + 1) = m ^ t) : ∀ k : ℕ, t ≤ k → m ^ k = m ^ t := by
-  intro k hk
-  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hk
-  clear hk
-  induction r with
-  | zero => rw [add_zero]
-  | succ r ih =>
-    rw [← add_assoc, pow_succ, ih, ← pow_succ, h]
 
 /-- The local submonoid `e M e = {x : M | e * x = x ∧ x * e = x}` at an idempotent `e` of `M`,
 which is a monoid with identity `e`. Its unit group `Units (LocalMonoid e he)` is the maximal

@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Games
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Concrete bounds and tightness attacks for universal and $\text{universal}_2$ projective hashes
@@ -148,15 +150,13 @@ private theorem eval_universalDist_dhTriple_true (F : PrimeOrderGroupFamily) (d 
   simp only [PMF.monad_bind_eq_bind, ProbOracleComp.run_pure, ProbComp.eval_pure,
     PMF.pure_bind, ↓reduceIte]
   refine PMF.bind_apply_of_forall _ fun σ => PMF.bind_apply_of_forall _ fun τ => ?_
-  have hbij := F.smul_generator_bijective d
   have hproj : (σ + τ) • F.generator d = projHashAux F d σ τ (F.generator d) := by
     simp [projHashAux, projHash, add_smul]
-  have hiff : ∀ ζ : ZMod (F.order d),
-      (ζ • F.generator d = projHashAux F d σ τ (F.generator d)) ↔ ζ = σ + τ :=
-    fun ζ => ⟨fun h => hbij.1 (h.trans hproj.symm), fun h => h ▸ hproj⟩
-  simp only [PMF.bind_apply, PMF.pure_apply, hiff]
-  rw [tsum_eq_single (σ + τ) (fun ζ hne => by simp [hne])]
-  simp [PMF.uniformOfFintype_apply, ZMod.card]
+  rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := σ + τ) fun ζ _ hne => by
+    have : ζ • F.generator d ≠ projHashAux F d σ τ (F.generator d) :=
+      fun h => hne ((F.smul_generator_bijective d).1 (h.trans hproj.symm))
+    simp [this]]
+  simp [PMF.uniformOfFintype_apply, ZMod.card, hproj]
 
 /-- Exact distinguishing advantage `1 - (F.order d)⁻¹` attained by `dhTripleDistinguisher F d`. -/
 theorem advantage_universalDistGame_dhTripleDistinguisher (F : PrimeOrderGroupFamily)
@@ -171,11 +171,7 @@ theorem advantage_universalDistGame_dhTripleDistinguisher (F : PrimeOrderGroupFa
       (universalDistExperiment F d (dhTripleDistinguisher F d) true) = (F.order d : ℝ≥0)⁻¹ := by
     rw [Game.succProbability, eval_universalDist_dhTriple_true, ENNReal.toNNReal_inv,
       ENNReal.toNNReal_natCast]
-  have hle : (F.order d : ℝ≥0)⁻¹ ≤ 1 := by
-    rw [inv_le_one₀ (Nat.cast_pos.mpr (F.prime_order d).pos)]
-    exact_mod_cast (F.prime_order d).pos
-  rw [← NNReal.coe_inj, Game.coe_advantage, hsucc0, hsucc1,
-    NNReal.coe_sub hle, NNReal.coe_one, abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle))]
+  rw [Game.advantage_eq_tsub_of_le (hsucc0 ▸ Game.succProbability_le_one _), hsucc0, hsucc1]
 
 /-- Concrete `Q / F.order (d n)` `Game.SuccWithin` bound for `universal2GuessGame`. -/
 theorem universal2GuessGame_succWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
