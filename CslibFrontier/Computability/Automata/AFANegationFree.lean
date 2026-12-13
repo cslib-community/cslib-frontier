@@ -75,7 +75,7 @@ theorem dualRail_isMonotone : A.dualRail.IsMonotone := by
   exact ⟨v, hv, fun p hp => hUU' (h1 p hp), fun p hp => hUU' (h2 p hp)⟩
 
 /-- The vectors of `A.dualRail` encode those of `A` with both polarities. -/
-theorem evalVec_dualRail (w : List α) :
+private theorem evalVec_dualRail (w : List α) :
     A.dualRail.evalVec w A.dualRail.accept = {x | (x.1 ∈ A.evalVec w A.accept) = x.2} := by
   induction w with
   | nil => rfl
@@ -150,13 +150,14 @@ theorem accepts_withFinal (hA : A.IsMonotone) : A.withFinal.accepts = A.accepts 
   exact ((A.evalVec_withFinal hA w).2 A.start).trans (and_iff_left fun _ => rfl)
 
 /-- **One final state** [Yu1997, §2.3.3, Theorem 2.11]: a negation-free AFA with state set `σ`
-has an equivalent negation-free AFA on `Option σ` (one more state) whose final states are a new
-state and, only if the empty word is accepted, the start state. -/
+has an equivalent negation-free AFA on `Option σ` (one more state) whose final states lie in
+`{none, B.start}`: exactly one final state `none` if the empty word is not accepted, and at most
+two otherwise. -/
 theorem exists_isMonotone_accepts_eq_option (hA : A.IsMonotone) :
     ∃ B : AFA α (Option σ), B.IsMonotone ∧ B.accepts = A.accepts ∧
-      B.accept ⊆ {none, some A.start} ∧ ([] ∉ A.accepts → B.accept = {none}) := by
+      B.accept ⊆ {none, B.start} ∧ ([] ∉ A.accepts → B.accept = {none}) := by
   refine ⟨A.withFinal, A.withFinal_isMonotone hA, A.accepts_withFinal hA, ?_, fun h => ?_⟩
-  · rintro o (rfl | ⟨rfl, -⟩) <;> simp
+  · rintro o (rfl | ⟨rfl, -⟩) <;> simp [withFinal]
   · ext o
     simp only [withFinal, Set.mem_ofPred_eq, Set.mem_singleton_iff, or_iff_left_iff_imp]
     exact fun h' => absurd h'.2 h

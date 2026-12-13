@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Automata.AFANegationFree
 /-! # Collected results: AFA without negations -/
 
 register_result "afa-without-negations" where
-  title := "AFA normal forms: removing negations (2|Q| states) and one final state (k + 1 states)"
+  title := "AFA without negations (2|Q| states); one final state if λ ∉ L, at most two otherwise"
   topic := "automata theory"
   sources := [
     { paper := Yu1997,
@@ -29,10 +29,16 @@ register_result "afa-without-negations" where
     AFA.accepts_withFinal,
     AFA.withFinal_isMonotone
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by fidelity-rev-16619 at commit \
+    05454641a9 against Yu1997 §2.3.1–§2.3.3, pp. 55–60; Theorem 2.11's statement was then \
+    revised to name B.start instead of some A.start, as the check requested; \
+    https://github.com/cslib-community/cslib-frontier/pull/16619#issuecomment-7674270959; agent \
+    review is not human review."
   scope := "AFA are Frontier's AFA (arbitrary Boolean transition functions g q a on vectors \
     Set σ). 'Without negations' is formalized as AFA.IsMonotone: every g q a is monotone, which \
-    for Boolean functions is the same as being expressible with ∧ and ∨ only (and the constants). \
+    for Boolean functions on a finite state set is the same as being expressible with ∧ and ∨ \
+    only (and the constants); for infinite σ it is semantic monotonicity. \
     For every AFA on σ the AFA dualRail on σ × Bool, with exactly 2|σ| states, is monotone and \
     accepts the same language; its state (q, b) computes whether q computes b (Theorem 2.10). \
     Theorem 2.11: a monotone AFA on σ has an equivalent monotone AFA withFinal on Option σ (one \
