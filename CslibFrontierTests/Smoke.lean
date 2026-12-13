@@ -4,7 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier
+module
+
 import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 import Cslib.Foundations.Data.PFunctor.Free

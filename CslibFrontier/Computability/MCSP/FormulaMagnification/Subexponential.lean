@@ -38,8 +38,6 @@ and samples explicitly.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.subexponentiallyBounded_computableFunctionsLogBound`: the circuit
-  counting exponent remains subexponential for a subexponential size threshold.
 * `Cslib.Circuits.Boolean.subexponentiallyBounded_ofFunctionEncLength`,
   `Cslib.Circuits.Boolean.subexponentiallyBounded_approxMCSPQueryEncLength`: the encoded length of
   a `SuccinctMCSP` query, and in particular the query length of the magnification reduction,
@@ -65,17 +63,6 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Filter
-
-/-- The explicit circuit-counting exponent is subexponentially bounded whenever the
-circuit-size threshold is. A polynomial upper bound suffices here, so the ceiling logarithm in
-the counting exponent does not require a separate asymptotic estimate. -/
-theorem subexponentiallyBounded_computableFunctionsLogBound {s : ℕ → ℕ}
-    (hs : SubexponentiallyBounded s) :
-    SubexponentiallyBounded (fun n => computableFunctionsLogBound n (s n)) := by
-  exact ((hs.add (.const 1)).mul
-    (((SubexponentiallyBounded.const 2).mul
-      ((SubexponentiallyBounded.id.add hs).add (.const 1))).add (.const 3))).mono_of_le
-    fun n => computableFunctionsLogBound_le_poly n (s n)
 
 /-- The encoded length `SuccinctMCSP.ofFunctionEncLength n (q n) (s n)` of a `SuccinctMCSP`
 query is subexponential when both its number of samples `q` and its circuit-size threshold `s`

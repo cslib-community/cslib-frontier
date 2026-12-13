@@ -238,7 +238,7 @@ Step 4b ensures a terminal output was not newly discovered at the current copy. 
 @[expose] def right (m : Meeting F) : Ancestry F := m.older.ancestry m.output.var
 
 /-- Terminal copied constraint and its actual chronological timestamp. -/
-@[expose] def copy (m : Meeting F) : Copy F := (m.current.input.1, m.older.length)
+@[expose] def copy (m : Meeting F) : Copy F := ⟨m.current.input.1, m.older.length⟩
 
 /-- The forest at the instant the feasible already-visited output is encountered. -/
 @[expose] def toDAG (m : Meeting F) : DAG F :=

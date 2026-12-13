@@ -173,6 +173,15 @@ def decisionClause (M : Trail) : Clause ℕ :=
 
 end Trail
 
+/-- The literals of a concatenation of trails are those of the first, then those of the second. -/
+@[simp] theorem lits_append (M N : Trail) : Trail.lits (M ++ N) = Trail.lits M ++ Trail.lits N :=
+  List.map_append ..
+
+/-- The variables of a concatenation of trails are those of the first, then those of the
+second. -/
+@[simp] theorem vars_append (M N : Trail) : Trail.vars (M ++ N) = Trail.vars M ++ Trail.vars N :=
+  List.map_append ..
+
 /-- A state: the distinguished failure state, or a trail and a clause database. -/
 inductive State
   /-- The failure state. -/

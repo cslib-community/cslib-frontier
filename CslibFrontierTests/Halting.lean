@@ -189,9 +189,9 @@ example :
       2500 * ((encProd eDesc encBits
         (oneTransitionDescription, [true, false])).length) ^ 2 := by
   refine ⟨rfl, rfl, ?_, Hardwire.descLen_hardwire_le _ _, ?_⟩
-  · -- The concrete comparison unfolds nested framed structure and list encodings.
-    set_option maxRecDepth 10000 in
-      decide
+  · simp only [descLen, eDesc_apply, eKey_apply, eAct_apply, length_encProd,
+      Cslib.Encoding.length_encList, encUnary_apply, List.length_replicate]
+    decide
   · exact Hardwire.descLen_hardwire_le _ _
 
 /-- Halt at once if the input starts with `true`, and stay in place forever otherwise. -/
@@ -307,6 +307,14 @@ example :
 by searching for a root. -/
 example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
   isRE_setOf_exists (by fun_prop)
+
+/-- Bitstring `IsRE` agrees with `REPred`. -/
+example :
+    (IsRE (Set.univ : Set (List Bool)) encBits ↔
+      REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool)))) ∧
+    IsRE {w : List Bool | w = []} encBits :=
+  ⟨isRE_bits_iff_rePred,
+    isRE_bits_iff_rePred.mpr ((Primrec.eq.comp .id (.const [])).computablePred.to_re)⟩
 
 end CslibFrontierTests.Halting
 

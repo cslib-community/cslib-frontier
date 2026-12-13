@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.PropertyTesting.Majority
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Binary arithmetic for the strict-majority tester
@@ -30,19 +30,14 @@ namespace Cslib.BitString
 
 open Turing.MultiTapeTM
 
+attribute [local fun_prop] ComputableInPolyTime.binary_mul'
+
 /-- For fixed probe budget and tolerance, the comparison on the binary length and number of
 sampled ones has a uniform deterministic polynomial-time realization. -/
 theorem computableInPolyTime_majoritySampleAccepts (k : ℕ) (δ : ℚ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (majoritySampleAccepts p.1 k δ p.2))
       (encProd encNat encNat) encBool := by
-  have hn := ComputableInPolyTime.fst encNat encNat
-  have hhalf : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / 2) (encProd encNat encNat) encNat := by
-    simpa only [Nat.shiftRight_eq_div_pow, Nat.pow_one] using hn.binary_shiftRight' (.const 1)
-  have hM := ComputableInPolyTime.binary_two_pow.comp
-    (ComputableInPolyTime.unary_succ.comp (ComputableInPolyTime.binary_log_two.comp hn))
-  exact .binary_le'
-    (.binary_mul' (.const (4 * δ.den * k)) (hhalf.binary_add' (.const 1)))
-    (.binary_mul' hM (.binary_add'
-      (.binary_mul' (.const (4 * δ.den)) (.snd encNat encNat)) (.const (δ.num.toNat * k))))
+  unfold majoritySampleAccepts
+  exact .binary_le' (by polytime) (by polytime)
 
 end Cslib.BitString

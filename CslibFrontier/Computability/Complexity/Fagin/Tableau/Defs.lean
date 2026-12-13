@@ -148,9 +148,9 @@ noncomputable def readFormula (i : Fin m) (s : Option Bool) {V : Type*} (vT : V)
 
 /-- Formula expressing `(Feature.sit y).Holds (cfg t)` at time variable `vT : V`. -/
 noncomputable def sitFormula (y : Situation m State) {V : Type*} (vT : V) : L'.Formula V :=
-  rel₁ (r.state (some y.1)) vT ⊓
-    inReadFormula r y.2.1 vT ⊓
-    Formula.iInf fun i : Fin m => readFormula r i (y.2.2 i) vT
+  rel₁ (r.state (some y.state)) vT ⊓
+    inReadFormula r y.inputSymbol vT ⊓
+    Formula.iInf fun i : Fin m => readFormula r i (y.workTapeSymbols i) vT
 
 /-- Formula expressing that the input head moves to `vJ` from its position at time `vT` under
 direction `d`. -/

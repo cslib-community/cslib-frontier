@@ -61,7 +61,8 @@ theorem getD_vars_incidenceEdgeIndex {F : CSP Rel V} (o : F.Occurrence) (fallbac
 
 /-- The original raw occurrence getter at an actual incidence index returns its own record. -/
 theorem getD_occurrences_incidenceEdgeIndex {F : CSP Rel V} (o : F.Occurrence)
-    (fallback : ℕ × ℕ × V) : F.occurrences.getD (incidenceEdgeIndex o) fallback = o.record := by
+    (fallback : CSP.OccurrenceRecord V) :
+    F.occurrences.getD (incidenceEdgeIndex o) fallback = o.record := by
   rw [List.getD_eq_getElem _ _ (by
     simpa only [incidenceGraph_edges, List.length_map] using incidenceEdgeIndex_lt o)]
   exact List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))

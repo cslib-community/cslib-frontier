@@ -96,11 +96,11 @@ theorem splitFisher_isEquilibrium : splitFisher.IsEquilibrium eqAlloc eqPrices :
 /-- **Lemma 5.2 (positive witness):** at `eqPrices = ![5, 5]`, both the source cut and the sink cut
 are minimum cuts in `N(eqPrices)`. -/
 theorem splitFisher_eqPrices_minCuts :
-    cutWeight (splitFisher.equalityNetwork eqPrices)
-        ({.source} : Finset (FlowVertex (Fin 2) (Fin 2))) =
+    ↑(cutWeight (splitFisher.equalityNetwork eqPrices)
+        ({.source} : Finset (FlowVertex (Fin 2) (Fin 2)))) =
         minRealCutBetween (splitFisher.equalityNetwork eqPrices) .source .sink ∧
-      cutWeight (splitFisher.equalityNetwork eqPrices)
-          (Finset.univ \ ({.sink} : Finset (FlowVertex (Fin 2) (Fin 2)))) =
+      ↑(cutWeight (splitFisher.equalityNetwork eqPrices)
+          (Finset.univ \ ({.sink} : Finset (FlowVertex (Fin 2) (Fin 2))))) =
         minRealCutBetween (splitFisher.equalityNetwork eqPrices) .source .sink :=
   (exists_isEquilibrium_iff_minCut (by simp [eqPrices, Fin.forall_fin_two])
     splitFisher_isNonDegenerate.buyer_nonsatiated splitFisher_isNonDegenerate.good_desired).1

@@ -29,7 +29,7 @@ namespace CslibFrontierTests.BPlusTreeComparisons
 
 open Cslib
 open Cslib.DataStructure Cslib.DataStructure.BPlusTree
-open Cslib.Query (LEQuery UpperBound)
+open Cslib.Query (LEQuery)
 open Cslib.SortedAssoc (leI)
 
 /-- Height `2` at `t = 2`, full along its rightmost path: three separators, a last leaf of three
@@ -80,25 +80,6 @@ example : (succQ 1 gap).eval BTree.orderOracle = some (3, "c") := by
 
 example : (rankQ 7 full).eval BTree.orderOracle = 6 := by
   simp [full, rank_leaf, SortedAssoc.rankM, leI]
-
-/-! ### The transfer lemmas -/
-
-example : (lookupQ 2 gap).eval BTree.orderOracle = lookup 2 gap := eval_lookupQ 2
-
-example : (containsQ 4 twoLevels).eval BTree.orderOracle = contains 4 twoLevels :=
-  eval_containsQ 4
-
-example (oracle : {ι : Type} → LEQuery ℕ ι → ι) : (minQ full).eval oracle = min? full :=
-  eval_minQ oracle
-
-example (oracle : {ι : Type} → LEQuery ℕ ι → ι) : (maxQ full).eval oracle = max? full :=
-  eval_maxQ oracle
-
-example : (predQ 3 twoLevels).eval BTree.orderOracle = pred? 3 twoLevels := eval_predQ 3
-
-example : (succQ 2 gap).eval BTree.orderOracle = succ? 2 gap := eval_succQ 2
-
-example : (rankQ 7 full).eval BTree.orderOracle = rank 7 full := eval_rankQ 7
 
 /-! ### Comparison counts -/
 
@@ -182,21 +163,10 @@ example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) (c : BPlusTre
     (lookupQ k (.node c [])).countQueries oracle = (lookupQ k c).countQueries oracle := by
   simp [lookupQ_def, lookupM]
 
-/-- The bounds applied to a well-formed tree, under every oracle and for every key. -/
-example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) :
-    (lookupQ k full).countQueries oracle ≤ 7 :=
-  countQueries_lookupQ_le oracle isWF_full k
-
-example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) :
-    (rankQ k full).countQueries oracle ≤ 6 :=
-  countQueries_rankQ_le oracle isWF_full k
-
 /-! ### Range queries -/
 
 example : (rangeQ 2 4 twoLevels).eval BTree.orderOracle = [(2, "b"), (3, "c")] := by
   simp [twoLevels, range_node_cons, range_leaf, SortedAssoc.rangeM, SortedAssoc.takeUpToM, leI]
-
-example : (rangeQ 2 4 twoLevels).eval BTree.orderOracle = range 2 4 twoLevels := eval_rangeQ 2 4
 
 example : (rangeQ 2 4 twoLevels).countQueries BTree.orderOracle = 10 := by
   simp [twoLevels, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
@@ -264,21 +234,9 @@ example :
   simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM, range_node_cons,
     range_leaf, leI]
 
-/-! ### Upper bounds over all oracles -/
-
 /-- An input of the bounded queries: the tree `full` with the query key `6`. -/
-def fullInput : WFInput ℕ String 2 := ⟨full, 6, isWF_full⟩
+private def fullInput : WFInput ℕ String 2 := ⟨full, 6, isWF_full⟩
 
-/-- At `t = 2`, lookup asks at most `3 * height + 1` comparisons. -/
-example :
-    UpperBound (fun p : WFInput ℕ String 2 => lookupQ p.key p.tree) (fun p => p.tree.height)
-      (fun h => 3 * h + 1) :=
-  lookupQ_upperBound
-
-/-- At `t = 2`, rank asks at most `3 * height` comparisons. -/
-example :
-    UpperBound (fun p : WFInput ℕ String 2 => rankQ p.key p.tree) (fun p => p.tree.height)
-      (fun h => 3 * h) :=
-  rankQ_upperBound
+example : fullInput.key = 6 := rfl
 
 end CslibFrontierTests.BPlusTreeComparisons

@@ -8,11 +8,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.RealArithmetic.FormulaWordValidation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Logics.RealArithmetic.FormulaBooleanEvaluation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -523,9 +521,9 @@ private theorem gateCount_polyTime {α : Type} {input : α ↪ List Bool} {word 
 
 /-- Compute the compiler's total number of coordinates in unary. -/
 theorem formulaEquationArity_polyTime :
-    ComputableInPolyTime formulaEquationArity encBits encUnary :=
-  let hgate := gateCount_polyTime (input := encBits) id'
-  unary_add' length_bits (unary_add' hgate (unary_add' hgate hgate))
+    ComputableInPolyTime formulaEquationArity encBits encUnary := by
+  have _ := formulaWordTokens_polyTime
+  polytime [formulaEquationArity]
 
 private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index child : α → ℕ}
@@ -533,20 +531,19 @@ private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     (hc : ComputableInPolyTime child input encNat) :
     EncodedTermPolyTime input (fun a => childTerm (word a) (index a) (child a)) := by
   have hcount := gateCount_polyTime hw
-  have hrank := unary_add' (length_bits_comp hw) (binary_min_unary' hcount hc)
-  have hguard := decide_and (binary_lt' hi hc) (binary_lt' hc (unary_to_binary.comp hcount))
-  refine (ite_decide hguard (varWord_polyTime.comp hrank)
-    (.const (encTerm 0 (.const 0)))).of_enc_eq ?_
-  intro a
-  change encTerm _ (childTerm (word a) (index a) (child a)) =
-    if index a < child a ∧ child a < gateCount (word a) then
-      varWord ((word a).length + min (gateCount (word a)) (child a))
-    else encTerm 0 (.const 0)
+  have _ : ComputableInPolyTime (fun a => gateCount (word a)) input encNat :=
+    unary_to_binary.comp hcount
+  have _ := varWord_polyTime
+  refine (by polytime : ComputableInPolyTime
+      (fun a => if index a < child a ∧ child a < gateCount (word a) then
+        varWord ((word a).length + min (gateCount (word a)) (child a))
+      else encTerm 0 (.const 0)) input encBits).of_enc_eq fun a => ?_
+  change encTerm _ (childTerm (word a) (index a) (child a)) = _
   unfold childTerm
   by_cases h : index a < child a ∧ child a < gateCount (word a)
   · rw [ite_eq_left h, dite_eq_left h, encTerm_var_word, min_eq_right h.2.le]
     rfl
-  · rw [ite_eq_right h, dite_eq_right h, encTerm_const]
+  · simp only [ite_eq_right h, dite_eq_right h, encTerm_const, encBits_apply]
 
 private theorem booleanTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index : α → ℕ}
@@ -554,17 +551,14 @@ private theorem booleanTerm_polyTime {α : Type} {input : α ↪ List Bool}
     EncodedTermPolyTime input (fun a => booleanTerm (word a) (index a)) := by
   let left (a : α) := (formulaWordChildIndices (word a) (index a)).getD 0 0
   let right (a : α) := (formulaWordChildIndices (word a) (index a)).getD 1 0
-  have hchildren := formulaWordChildIndices_polyTime.comp (hw.prod hi)
-  have hl : ComputableInPolyTime left input encNat := listGetD_binary 0 hchildren (.const 0)
-  have hr : ComputableInPolyTime right input encNat := listGetD_binary 0 hchildren (.const 1)
+  have _ := formulaWordChildIndices_polyTime
+  have hl : ComputableInPolyTime left input encNat := by polytime
+  have hr : ComputableInPolyTime right input encNat := by polytime
   have hentry (l r : Bool) : EncodedTermPolyTime input (fun a =>
       (bitTerm (formulaWordGateValueWithAnswer (word a) (index a) false
-        (fun j => if j = left a then l else r)) : Term (formulaEquationArity (word a)))) := by
-    have hread : ComputableInPolyTime (fun p : α × ℕ => if p.2 = left p.1 then l else r)
-        (encProd input encNat) encBool :=
-      ite_decide (decide_eq' (snd input encNat) (hl.comp (fst input encNat))) (.const l) (.const r)
-    exact EncodedTermPolyTime.bit
-      (formulaWordGateValueWithAnswer_polyTime hw hi (.const false) hread)
+        (fun j => if j = left a then l else r)) : Term (formulaEquationArity (word a)))) :=
+    EncodedTermPolyTime.bit
+      (formulaWordGateValueWithAnswer_polyTime hw hi (.const false) (by polytime))
   have hright := childTerm_polyTime hw hi hr
   exact EncodedTermPolyTime.select (childTerm_polyTime hw hi hl)
     (EncodedTermPolyTime.select hright (hentry true true) (hentry true false))
@@ -603,11 +597,11 @@ private abbrev encGate := encProd encBits encUnary
 
 private theorem boundedGate_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => (boundedGate p.1 p.2).val) encGate encUnary := by
-  have hi := snd encBits encUnary
-  have hcount := gateCount_polyTime (fst encBits encUnary)
-  refine (ite_decide (unary_lt' hi hcount) hi (.const 0)).of_enc_eq ?_
-  intro p
-  apply congrArg encUnary
+  have _ := gateCount_polyTime (fst encBits encUnary)
+  have hcomp : ComputableInPolyTime
+      (fun p : List Bool × ℕ => if p.2 < gateCount p.1 then p.2 else 0) encGate encUnary := by
+    polytime
+  refine hcomp.of_enc_eq fun p => congrArg encUnary ?_
   unfold boundedGate
   split <;> simp_all [root]
 
@@ -621,18 +615,15 @@ private theorem gateSquareWords_polyTime :
   let atom (p : List Bool × ℕ) : Term (n p) :=
     (formulaWordGateTerm p.1 (i p)).rename (inputCoord p.1)
   have hw := fst encBits encUnary
-  have hi := unary_to_binary.comp boundedGate_polyTime
-  have hsource := hw.prod hi
-  have hlength := length_bits_comp hw
-  have hcount := gateCount_polyTime hw
-  have hbit : EncodedTermPolyTime encGate bit :=
-    EncodedTermPolyTime.var (unary_add' hlength boundedGate_polyTime)
-  have hfirst : EncodedTermPolyTime encGate first :=
-    EncodedTermPolyTime.var (unary_add' hlength (unary_add' hcount boundedGate_polyTime))
-  have hsecond : EncodedTermPolyTime encGate second := EncodedTermPolyTime.var
-    (unary_add' hlength (unary_add' hcount (unary_add' hcount boundedGate_polyTime)))
+  have _ := boundedGate_polyTime
+  have hi : ComputableInPolyTime (fun p : List Bool × ℕ => (i p).val) encGate encNat :=
+    unary_to_binary.comp boundedGate_polyTime
+  have _ := gateCount_polyTime hw
+  have hbit : EncodedTermPolyTime encGate bit := EncodedTermPolyTime.var (by polytime)
+  have hfirst : EncodedTermPolyTime encGate first := EncodedTermPolyTime.var (by polytime)
+  have hsecond : EncodedTermPolyTime encGate second := EncodedTermPolyTime.var (by polytime)
   have hatom : EncodedTermPolyTime encGate atom :=
-    (encTerm_formulaWordGateTerm_polyTime.comp hsource).of_enc_eq fun p =>
+    (encTerm_formulaWordGateTerm_polyTime.comp (hw.prod hi)).of_enc_eq fun p =>
       congrArg encBits (encTerm_rename (inputCoord p.1) (fun _ => rfl) _)
   have hone := EncodedTermPolyTime.const (input := encGate) (n := n) 1
   have hoff := hone.sub hbit
@@ -644,22 +635,18 @@ private theorem gateSquareWords_polyTime :
     (squareWords_cons_polyTime (hoff.mul ((hatom.mul hfirst).sub hone)) hempty)
   have hlt := squareWords_cons_polyTime (hbit.mul ((hatom.mul (hfirst.mul hfirst)).add hone))
     (squareWords_cons_polyTime (hoff.mul (hatom.sub (hsecond.mul hsecond))) hempty)
-  have hrequest := formulaWordComparisonRequest_polyTime.comp hsource
-  have hfield : ComputableInPolyTime FormulaComparisonRequest.isStrict
-      encFormulaComparisonRequest encBool := by fun_prop
-  have hstrict := hrequest.optionElimWithInput (body := fun _ request => request.isStrict)
-    (.const false)
-    (hfield.comp (snd encGate encFormulaComparisonRequest))
+  have hreq := formulaWordComparisonRequest_polyTime.comp (hw.prod hi)
+  have hstrict : ComputableInPolyTime
+      (fun p : List Bool × ℕ => (formulaWordComparisonRequest p.1 (i p)).elim false (·.isStrict))
+      encGate encBool :=
+    hreq.optionElimWithInput (.const false) (by polytime)
   refine squareWords_cons_polyTime hconstraint
-    (((optionIsSome hrequest).ite' (hstrict.ite' hlt heq) hnone).of_enc_eq ?_)
-  intro p
+    (((optionIsSome hreq).ite' (hstrict.ite' hlt heq) hnone).of_enc_eq fun p => ?_)
   change squareWords (gateEquations p.1 (i p)) = _
   cases h : formulaWordComparisonRequest p.1 (boundedGate p.1 p.2) with
   | none => simp [gateEquations, i, h, bit]
   | some request =>
-    cases hs : request.isStrict with
-    | false => simp [gateEquations, i, h, hs, bit, first, atom]
-    | true => simp [gateEquations, i, h, hs, bit, first, second, atom]
+    cases hs : request.isStrict <;> simp [gateEquations, i, h, hs, bit, first, second, atom]
 
 /-- Construct the canonical term word for the formula equation in polynomial time. Each gate
 contributes the framed words of its local equations twice, with fixed arithmetic tags. The

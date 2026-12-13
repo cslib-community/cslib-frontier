@@ -248,9 +248,9 @@ private theorem coinStore_onInput_isPPTOn :
         (encProd encBits encBits) encBits := by
       have hsome : ComputableInPolyTime
           (fun p : List Bool × List Bool => some p.2)
-          (encProd encBits encBits) (encOption encBits) := by
+          (encProd encBits encBits) (encSilentOption encBits) := by
         fun_prop
-      exact (ComputableInPolyTime.of_eq (encIn := encOption encBits) (encOut := encBits)
+      exact (ComputableInPolyTime.of_eq (encIn := encSilentOption encBits) (encOut := encBits)
         (f := coinPartyPort.reply) (fun _ => rfl)).comp hsome
     have hstate : ComputableInPolyTime (fun p : List Bool × List Bool => p.2)
         (encProd encBits encBits) encBits := by
@@ -389,7 +389,7 @@ theorem coinStore_reply_grows_with_state (s : List Bool) :
     change _ ∈ OracleComp.support (ProbOracleComp.sample _)
     rw [ProbOracleComp.support_sample, hdec]
     exact hsupp
-  · simp [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply]
+  · simp [coinPartyPort, WordPort.party, coinInputPort, encSilentOption_some, encBits_apply]
 
 /-! ### 3. Interactive environment witness and `SubstitutionGrowth` integration -/
 
@@ -408,7 +408,7 @@ private noncomputable def coinExec :=
   WordInterface.exec coinPartyPort unitPort
 
 private noncomputable def coinConstQuery (q : (Fin 2 × Bool) ⊕ Unit) (e : EnvParam) :
-    WordOracleComp coinExec.Channel (List Bool) :=
+    FunctionOracleComp coinExec.Channel (List Bool) :=
   coinExec.reply q <$>
     ProbOracleComp.lowerWith coinExec e.replyBound (ProbOracleComp.query q)
 
@@ -424,9 +424,9 @@ private theorem isOraclePPTOn_coinConstQuery (q : (Fin 2 × Bool) ⊕ Unit) :
 /-- `coinEnv` is uniform strict oracle PPT (`Environment.IsPPT`). -/
 theorem coinEnv_isPPT : coinEnv.IsPPT coinPartyPort unitPort := by
   let q1 := coinConstQuery (Sum.inl ((0 : Fin 2), true))
-  let q2 : EnvParam → List Bool → WordOracleComp coinExec.Channel (List Bool) :=
+  let q2 : EnvParam → List Bool → FunctionOracleComp coinExec.Channel (List Bool) :=
     fun e _ => coinConstQuery (Sum.inl ((1 : Fin 2), false)) e
-  let q3 : EnvParam → List Bool → WordOracleComp coinExec.Channel (List Bool) :=
+  let q3 : EnvParam → List Bool → FunctionOracleComp coinExec.Channel (List Bool) :=
     fun e _ => coinConstQuery (Sum.inr ()) e
   have hq1 : IsOraclePPTOn encEnvParam encBits q1 := isOraclePPTOn_coinConstQuery _
   have hq2 : IsOraclePPTOn (encProd encEnvParam encBits) encBits (fun x => q2 x.1 x.2) :=
@@ -449,7 +449,7 @@ theorem coinEnv_isPPT : coinEnv.IsPPT coinPartyPort unitPort := by
     have hdec : ComputableInPolyTime
         (fun pair : (EnvParam × List Bool) × List Bool =>
           coinPartyPort.replyDecoder.decode pair.1.2)
-        (encProd (encProd encEnvParam encBits) encBits) (encOption encBits) :=
+        (encProd (encProd encEnvParam encBits) encBits) (encSilentOption encBits) :=
       coinPartyPort.replyDecoder.computableInPolyTime.comp hproj
     have hlist : ComputableInPolyTime
         (fun pair : (EnvParam × List Bool) × List Bool =>
@@ -511,13 +511,13 @@ theorem coinEnv_run_coinStore_wordHandle_isOraclePPTOn :
   exact ⟨cert, coinEnv_isPPT.isOraclePPTOn_run_wordHandle cert (by fun_prop)
     (ComputableInPolyTime.of_eq fun _ => rfl)⟩
 
-/-- Empty word oracle on `WordInterface.empty`. -/
-@[expose] public noncomputable def emptyWordOracle :
+/-- Empty function oracle on `WordInterface.empty`. -/
+@[expose] public noncomputable def emptyFunctionOracle :
     WordInterface.empty.Channel × List Bool → StateT Unit PMF (List Bool)
   | cw, _ => cw.1.elim
 
 private theorem runWith_lowerWith_empty_sample {α : Type} (k : ℕ) (p : ProbComp α) :
-    ProbOracleComp.runWith emptyWordOracle
+    ProbOracleComp.runWith emptyFunctionOracle
         (ProbOracleComp.lowerWith WordInterface.empty k (ProbOracleComp.sample p)) () =
       p.eval.map (·, ()) := by
   rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample, ProbOracleComp.runWith_sample]
@@ -530,16 +530,16 @@ theorem coinStore_wordRun_delivers_coin
     (cert : PPTCertificate coinStore.toProtocol WordInterface.empty
       (WordInterface.protocol coinPartyPort unitPort))
     (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.runWith emptyWordOracle
+    ProbOracleComp.runWith emptyFunctionOracle
       (wordRun coinStore.toProtocol WordInterface.empty coinPartyPort unitPort
         cert.codec coinEnv (fun e => ⟨e.secParam, e.replyBound, ∅⟩) id ⟨κ, 2, z⟩) () (true, ()) =
       (1 / 2 : ENNReal) ∧
-    ProbOracleComp.runWith emptyWordOracle
+    ProbOracleComp.runWith emptyFunctionOracle
       (wordRun coinStore.toProtocol WordInterface.empty coinPartyPort unitPort
         cert.codec coinEnv (fun e => ⟨e.secParam, e.replyBound, ∅⟩) id ⟨κ, 1, z⟩) () (true, ()) =
       0 := by
   have hrun (k : ℕ) :
-      ProbOracleComp.runWith emptyWordOracle
+      ProbOracleComp.runWith emptyFunctionOracle
         (wordRun coinStore.toProtocol WordInterface.empty coinPartyPort unitPort
           cert.codec coinEnv (fun e => ⟨e.secParam, e.replyBound, ∅⟩) id ⟨κ, k, z⟩) () =
         (ProbComp.uniform Bool).eval.map (fun c =>
@@ -548,7 +548,7 @@ theorem coinStore_wordRun_delivers_coin
           | some (b :: _) => b
           | _ => false, ())) := by
     have hproto0 (s : (coinStore.toProtocol κ ∅).State) :
-        ProbOracleComp.runWith emptyWordOracle
+        ProbOracleComp.runWith emptyFunctionOracle
           (ProbOracleComp.lowerWith WordInterface.empty k
             ((coinStore.toProtocol κ ∅).handle
               (Sum.inl (coinPartyPort.queryDecoder.decode
@@ -561,7 +561,7 @@ theorem coinStore_wordRun_delivers_coin
       let s' : List Bool := s
       let q0 := coinPartyPort.queryDecoder.decode (coinPartyPort.query ((0 : Fin 2), true))
       have hq0 : q0 = ((0 : Fin 2), true) := coinPartyPort.queryDecoder.decode_enc _
-      change ProbOracleComp.runWith emptyWordOracle
+      change ProbOracleComp.runWith emptyFunctionOracle
           (ProbOracleComp.lowerWith WordInterface.empty k
             (ProbOracleComp.sample ((coinStore.onInput q0.1 q0.2).run s'))) () = _
       rw [hq0, runWith_lowerWith_empty_sample]
@@ -572,7 +572,7 @@ theorem coinStore_wordRun_delivers_coin
         (ProbComp.uniform Bool).eval (fun x => (x, ()))) ?_
       rfl
     have hproto1 (s : (coinStore.toProtocol κ ∅).State) :
-        ProbOracleComp.runWith emptyWordOracle
+        ProbOracleComp.runWith emptyFunctionOracle
           (ProbOracleComp.lowerWith WordInterface.empty k
             ((coinStore.toProtocol κ ∅).handle
               (Sum.inl (coinPartyPort.queryDecoder.decode
@@ -582,18 +582,18 @@ theorem coinStore_wordRun_delivers_coin
       let s' : List Bool := s
       let q1 := coinPartyPort.queryDecoder.decode (coinPartyPort.query ((1 : Fin 2), false))
       have hq1 : q1 = ((1 : Fin 2), false) := coinPartyPort.queryDecoder.decode_enc _
-      change ProbOracleComp.runWith emptyWordOracle
+      change ProbOracleComp.runWith emptyFunctionOracle
           (ProbOracleComp.lowerWith WordInterface.empty k
             (ProbOracleComp.sample ((coinStore.onInput q1.1 q1.2).run s'))) () = _
       rw [hq1, runWith_lowerWith_empty_sample, coinStore_onInput_one_eval]
       exact PMF.pure_map (fun x : Option (List Bool) × List Bool => (x, ())) (some s', s')
     have hprotoU (s : (coinStore.toProtocol κ ∅).State) :
-        ProbOracleComp.runWith emptyWordOracle
+        ProbOracleComp.runWith emptyFunctionOracle
           (ProbOracleComp.lowerWith WordInterface.empty k
             ((coinStore.toProtocol κ ∅).handle (Sum.inr ()) s)) () =
           PMF.pure (((), s), ()) := by
       let s' : List Bool := s
-      change ProbOracleComp.runWith emptyWordOracle
+      change ProbOracleComp.runWith emptyFunctionOracle
           (ProbOracleComp.lowerWith WordInterface.empty k
             (ProbOracleComp.sample ((coinStore.onBackdoor ()).run s'))) () = _
       rw [runWith_lowerWith_empty_sample, coinStore_onBackdoor_eval]
@@ -636,7 +636,7 @@ theorem coinStore_wordRun_delivers_coin
           (List.take 2 (coinPartyPort.reply (some [x]))) = some [x] := by
       intro x
       have hlen : (coinPartyPort.reply (some [x])).length = 2 := by
-        simp [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply]
+        simp [coinPartyPort, WordPort.party, coinInputPort, encSilentOption_some, encBits_apply]
       rw [List.take_of_length_le (by omega), coinPartyPort.replyDecoder.decode_enc]
     simp only [hfit, Bool.true_xor, PMF.map_apply, ProbComp.eval_uniform,
       PMF.uniformOfFintype_apply, Fintype.card_bool]

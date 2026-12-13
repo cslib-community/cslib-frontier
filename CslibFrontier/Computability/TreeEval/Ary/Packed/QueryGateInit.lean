@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
+import CslibFrontier.Tactic.Space
 
 /-!
 # Charged initialization of the same-input interpolation loop
@@ -74,15 +75,10 @@ theorem prepare_inSpace (encG : γ ↪ List Bool) :
       (initializationSpace encG) := by
   have hin : (fun q : Input γ => (encInput encG q).length) ≼ initializationSpace encG :=
     .of_le fun q => by simp only [initializationSpace]; omega
-  have hid := budget_id hin
-  have hgrid := encInput_grid_budget encG hid
-  have hlimit := budget_natPow_variable (encGridParams_alphabet_budget hgrid)
-    (encGridParams_coords_budget hgrid)
-    (show (fun q : Input γ => (q.grid.coords + 1) * (encNat q.grid.alphabet).length +
-      (encNat q.grid.coords).length + 1) ≼ initializationSpace encG from
-      .of_le fun q => by simp only [initializationSpace]; omega)
-  exact encParams_mk_budget encG (encInput_context_budget encG hid) hgrid
-    (encInput_point_budget encG hid) hlimit
+  have := budget_natPow_variable (encIn := encInput encG) (a := fun q : Input γ => q.grid.alphabet)
+    (n := fun q : Input γ => q.grid.coords) (by space) (by space)
+    (.of_le fun q => Nat.add_le_add_right (Nat.add_le_add_right (Nat.le_add_left _ _) _) 1)
+  space [prepare]
 
 /-- Fresh counters are initialized after the charged power computation. -/
 theorem initial_prepare_inSpace (encG : γ ↪ List Bool) :

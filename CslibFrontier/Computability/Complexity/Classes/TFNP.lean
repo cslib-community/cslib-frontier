@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -25,23 +24,25 @@ solution is the length of its description, as in Megiddo and Papadimitriou
 [MegiddoPapadimitriou1991]. Instances are encoded by `enc : α ↪ List Bool`, and a verifier reads
 the pair `encProd enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Complexity.NP`.
 
-* `Cslib.Complexity.FNP`: relations that are *polynomially balanced* (every solution of `a` has
-  length at most `p (enc a).length` for a polynomial `p`) and *polynomial-time decidable*. These
-  are the two conditions of [Papadimitriou, Section 10.3][Papadimitriou94]. Balance is a property
-  of the relation itself: unlike the certificates of `NP`, solutions have no prescribed length.
-  `Cslib.Complexity.mem_FNP_iff_exists_bounded` gives the equivalent form in which the length bound
-  is part of the decided predicate.
+* `Cslib.Complexity.FNP`: relations whose graph `Cslib.Complexity.searchGraph R` is *polynomially
+  balanced* (`Cslib.Complexity.PolyBalanced`: every solution of `a` has length polynomial in
+  `(enc a).length`) and in `P`. These are the two conditions of
+  [Papadimitriou, Section 10.3][Papadimitriou94]. `Cslib.Complexity.mem_FNP` states them with a
+  polynomial bound and a decider, and `Cslib.Complexity.mem_FNP_iff_exists_bounded` gives the
+  equivalent form in which the length bound is part of the decided predicate.
 * `Cslib.Complexity.SolvesSearch R f`: a function `f : α → Option (List Bool)` *solves* `R` if
   `f a = some w` only for solutions `w` of `a`, and `f a = none` only when `a` has no solution.
 * `Cslib.Complexity.FPSearch`: the relations in `FNP` solved by a polynomial-time function, with
-  outputs encoded by `encOption encBits`. This is Papadimitriou's class `FP` of search problems
-  [Papadimitriou, Section 10.3][Papadimitriou94]; it is named `FPSearch` to distinguish it from
-  the class of polynomial-time computable functions.
+  outputs encoded by `encSilentOption encBits`. This is Papadimitriou's class `FP` of search
+  problems [Papadimitriou, Section 10.3][Papadimitriou94]; it is named `FPSearch` to distinguish it
+  from the class of polynomial-time computable functions.
 * `Cslib.Complexity.TFNP`: the *total* relations in `FNP`, those for which every instance has a
   solution [MegiddoPapadimitriou1991].
 
-`NP` is the class of domains of `FNP` relations (`Cslib.Complexity.mem_NP_iff_exists_FNP`), and
-the domain of a relation in `FPSearch` is in `P` (`Cslib.Complexity.searchDomain_mem_P`). Hence
+`NP` is the class of domains of `FNP` relations (`Cslib.Complexity.mem_NP_iff_exists_FNP`): both
+classes are defined by polynomially balanced witness sets in `P`, so the domain of a relation is
+the projection of its graph. The domain of a relation in `FPSearch` is in `P`
+(`Cslib.Complexity.searchDomain_mem_P`). Hence
 `FNP enc ⊆ FPSearch enc` implies `NP enc ⊆ P enc`
 (`Cslib.Complexity.NP_subset_P_of_FNP_subset_FPSearch`). The converse, and the search-to-decision
 reduction for `SAT`, are in `CslibFrontier.Computability.Complexity.Classes.TFNP.SearchToDecision`.
@@ -70,7 +71,7 @@ many-one reduction between the domains (`Cslib.Complexity.SearchReducible.polyTi
 
 ## Main definitions
 
-* `Cslib.Complexity.searchDomain`, `Cslib.Complexity.IsTotalSearch`,
+* `Cslib.Complexity.searchDomain`, `Cslib.Complexity.searchGraph`, `Cslib.Complexity.IsTotalSearch`,
   `Cslib.Complexity.SolvesSearch`.
 * `Cslib.Complexity.FNP`, `Cslib.Complexity.FPSearch`, `Cslib.Complexity.TFNP`.
 * `Cslib.Complexity.verifierSearch`: the search problem of a verifier.
@@ -123,6 +124,17 @@ def searchDomain (R : α → List Bool → Prop) : Set α := {a | ∃ w, R a w}
 
 theorem mem_searchDomain {a : α} : a ∈ searchDomain R ↔ ∃ w, R a w := Iff.rfl
 
+/-- The graph of the search problem `R`: its instance–solution pairs. -/
+def searchGraph (R : α → List Bool → Prop) : Set (α × List Bool) := {x | R x.1 x.2}
+
+@[simp]
+theorem mem_searchGraph {x : α × List Bool} : x ∈ searchGraph R ↔ R x.1 x.2 := Iff.rfl
+
+/-- The domain of a search problem is the projection of its graph. -/
+theorem image_fst_searchGraph : Prod.fst '' searchGraph R = searchDomain R := by
+  ext a
+  simp [searchDomain]
+
 /-- The search problem `R` is *total*: every instance has a solution. -/
 def IsTotalSearch (R : α → List Bool → Prop) : Prop := ∀ a, ∃ w, R a w
 
@@ -167,20 +179,17 @@ end Basic
 
 /-! ### The classes -/
 
-/-- The search problems in `FNP` with respect to the encoding `enc` of instances: relations that
-are polynomially balanced, every solution of `a` having length at most `p (enc a).length` for a
-polynomial `p`, and decided by a polynomial-time function of the instance and the candidate
-solution [Papadimitriou, Section 10.3][Papadimitriou94]. -/
+/-- The search problems in `FNP` with respect to the encoding `enc` of instances: relations whose
+graph is polynomially balanced, every solution of `a` having length polynomial in `(enc a).length`,
+and decided in polynomial time [Papadimitriou, Section 10.3][Papadimitriou94]. -/
 def FNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
-  {R | (∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length) ∧
-    ∃ V : α × List Bool → Bool, ComputableInPolyTime V (encProd enc encBits) encBool ∧
-      ∀ a w, R a w ↔ V (a, w) = true}
+  {R | PolyBalanced enc (searchGraph R) ∧ searchGraph R ∈ P (encProd enc encBits)}
 
 /-- The search problems in `FNP` solved by a polynomial-time function, Papadimitriou's class `FP`
 of search problems [Papadimitriou, Section 10.3][Papadimitriou94]. -/
 def FPSearch (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ f : α → Option (List Bool),
-    ComputableInPolyTime f enc (encOption encBits) ∧ SolvesSearch R f}
+    ComputableInPolyTime f enc (encSilentOption encBits) ∧ SolvesSearch R f}
 
 /-- The total search problems in `FNP` [Megiddo and Papadimitriou][MegiddoPapadimitriou1991]. -/
 def TFNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
@@ -188,14 +197,28 @@ def TFNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
 
 variable {enc : α ↪ List Bool} {R S : α → List Bool → Prop}
 
+/-- The graph of a search problem is polynomially balanced exactly when its solutions have length
+at most `p (enc a).length` for a polynomial `p`. -/
+theorem polyBalanced_searchGraph_iff : PolyBalanced enc (searchGraph R) ↔
+    ∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length :=
+  ⟨fun h => let ⟨p, hp⟩ := h.exists_polynomial; ⟨p, fun a w h => hp (a, w) h⟩,
+    fun ⟨p, hp⟩ => ⟨_, .polynomial_eval p, fun _ hx => hp _ _ hx⟩⟩
+
+theorem mem_FNP_iff : R ∈ FNP enc ↔
+    PolyBalanced enc (searchGraph R) ∧ searchGraph R ∈ P (encProd enc encBits) :=
+  Iff.rfl
+
+/-- **`FNP` with a polynomial bound and a decider**: a relation is in `FNP` exactly when its
+solutions have length at most `p (enc a).length` for a polynomial `p`, and a polynomial-time
+function decides it. -/
 theorem mem_FNP : R ∈ FNP enc ↔
     (∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length) ∧
       ∃ V : α × List Bool → Bool, ComputableInPolyTime V (encProd enc encBits) encBool ∧
         ∀ a w, R a w ↔ V (a, w) = true :=
-  Iff.rfl
+  and_congr polyBalanced_searchGraph_iff (exists_congr fun _ => and_congr_right' Prod.forall)
 
 theorem mem_FPSearch : R ∈ FPSearch enc ↔ R ∈ FNP enc ∧ ∃ f : α → Option (List Bool),
-    ComputableInPolyTime f enc (encOption encBits) ∧ SolvesSearch R f :=
+    ComputableInPolyTime f enc (encSilentOption encBits) ∧ SolvesSearch R f :=
   Iff.rfl
 
 theorem mem_TFNP : R ∈ TFNP enc ↔ R ∈ FNP enc ∧ IsTotalSearch R := Iff.rfl
@@ -235,13 +258,9 @@ theorem exists_total_of_mem_FPSearch (hR : R ∈ FPSearch enc) (htot : IsTotalSe
 
 /-! ### Domains and `NP` -/
 
-/-- **Domains of `FNP` relations are in `NP`**: a solution, framed and padded, is a certificate. -/
-theorem searchDomain_mem_NP (hR : R ∈ FNP enc) : searchDomain R ∈ NP enc := by
-  obtain ⟨⟨p, hp⟩, V, hV, hR⟩ := mem_FNP.mp hR
-  exact mem_NP_of_witness (encW := encBits)
-    ⟨fun w => w, fun _ => rfl, ComputableInPolyTime.id'.exists_degree⟩
-    hV
-    (fun a w => (hR a w).symm) fun a w h => ⟨w, h, hp a w h⟩
+/-- **Domains of `FNP` relations are in `NP`**: the domain is the projection of the graph. -/
+theorem searchDomain_mem_NP (hR : R ∈ FNP enc) : searchDomain R ∈ NP enc :=
+  ⟨_, hR.1, hR.2, image_fst_searchGraph⟩
 
 /-- The search problem of a verifier: the certificates of the prescribed length that it accepts. -/
 def verifierSearch (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool → Bool) (a : α)
@@ -256,14 +275,9 @@ theorem verifierSearch_mem_FNP {p : Polynomial ℕ} {V : α × List Bool → Boo
     fun x => decide (x.2.length = p.eval (enc x.1).length) && V x, by fun_prop, fun a w => ?_⟩
   simp only [verifierSearch, Bool.and_eq_true, decide_eq_true_eq]
 
-/-- A verifier verifies exactly the domain of its search problem. -/
-theorem IsVerifier.searchDomain_eq {p : Polynomial ℕ} {V : α × List Bool → Bool} {A : Set α}
-    (h : IsVerifier enc p V A) : searchDomain (verifierSearch enc p V) = A :=
-  Set.ext fun a => (h a).symm
-
 /-- **`NP` is the class of domains of `FNP` relations.** -/
 theorem mem_NP_iff_exists_FNP {A : Set α} : A ∈ NP enc ↔ ∃ R ∈ FNP enc, searchDomain R = A :=
-  ⟨fun ⟨_, _, hV, hA⟩ => ⟨_, verifierSearch_mem_FNP hV, hA.searchDomain_eq⟩,
+  ⟨fun ⟨W, hW, hWP, hA⟩ => ⟨fun a w => (a, w) ∈ W, ⟨hW, hWP⟩, image_fst_searchGraph.symm.trans hA⟩,
     fun ⟨_, hR, hA⟩ => hA ▸ searchDomain_mem_NP hR⟩
 
 /-- **Domains of `FPSearch` relations are in `P`**: test whether the solver finds a solution. -/
@@ -303,26 +317,38 @@ theorem searchDomain_searchSum : searchDomain (searchSum R S) = searchDomain R �
     | false :: u, hw => .inr ⟨u, hw⟩,
     fun h => h.elim (fun ⟨u, hu⟩ => ⟨true :: u, hu⟩) fun ⟨u, hu⟩ => ⟨false :: u, hu⟩⟩
 
+/-- Solutions of a disjoint sum of polynomially balanced relations are polynomially balanced. -/
+theorem length_le_of_searchSum {p q : Polynomial ℕ}
+    (hp : ∀ a w, R a w → w.length ≤ p.eval (enc a).length)
+    (hq : ∀ a w, S a w → w.length ≤ q.eval (enc a).length) {a : α} {w : List Bool}
+    (h : searchSum R S a w) : w.length ≤ (p + q + 1).eval (enc a).length := by
+  simp only [Polynomial.eval_add, Polynomial.eval_one]
+  match w, h with
+  | true :: u, h =>
+    have := hp a u h
+    simp only [List.length_cons]; omega
+  | false :: u, h =>
+    have := hq a u h
+    simp only [List.length_cons]; omega
+
+/-- Deciders `V` of `R` and `W` of `S` decide the disjoint sum: a solution is a nonempty word whose
+tail is checked by `V` or `W` according to its first bit. -/
+theorem searchSum_iff {V W : α × List Bool → Bool} (hRV : ∀ a w, R a w ↔ V (a, w) = true)
+    (hSW : ∀ a w, S a w ↔ W (a, w) = true) (a : α) (w : List Bool) :
+    searchSum R S a w ↔
+      (!w.isEmpty && if w.headD false then V (a, w.tail) else W (a, w.tail)) = true := by
+  match w with
+  | [] => simp
+  | true :: u => simp [hRV]
+  | false :: u => simp [hSW]
+
 /-- `FNP` is closed under disjoint sums. -/
 theorem searchSum_mem_FNP (hR : R ∈ FNP enc) (hS : S ∈ FNP enc) : searchSum R S ∈ FNP enc := by
   obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.mp hR
   obtain ⟨⟨q, hq⟩, W, hW, hSW⟩ := mem_FNP.mp hS
-  refine mem_FNP.mpr ⟨⟨p + q + 1, fun a w h => ?_⟩,
+  exact mem_FNP.mpr ⟨⟨p + q + 1, fun _ _ => length_le_of_searchSum hp hq⟩,
     fun x => !x.2.isEmpty && if x.2.headD false then V (x.1, x.2.tail) else W (x.1, x.2.tail),
-    ?_, fun a w => ?_⟩
-  · simp only [Polynomial.eval_add, Polynomial.eval_one]
-    match w, h with
-    | true :: u, h =>
-      have := hp a u h
-      simp only [List.length_cons]; omega
-    | false :: u, h =>
-      have := hq a u h
-      simp only [List.length_cons]; omega
-  · fun_prop
-  · match w with
-    | [] => simp
-    | true :: u => simp [hRV]
-    | false :: u => simp [hSW]
+    by fun_prop, searchSum_iff hRV hSW⟩
 
 /-- The disjoint sum of search problems whose domains cover all instances is total. -/
 theorem isTotalSearch_searchSum (h : ∀ a, a ∈ searchDomain R ∨ a ∈ searchDomain S) :
@@ -345,25 +371,33 @@ theorem exists_searchSum_mem_TFNP {A : Set α} (hA : A ∈ NP enc) (hA' : A ∈ 
   rw [hSA]
   exact em _
 
+/-- **A solver of a disjoint sum decides the first domain.** If the domains of `R` and `S` are
+disjoint and `f` solves `searchSum R S`, an instance is in the domain of `R` exactly when `f`
+returns a solution tagged `true`. -/
+theorem SolvesSearch.mem_searchDomain_iff_headD {f : α → Option (List Bool)}
+    (hsolve : SolvesSearch (searchSum R S) f)
+    (hdisj : Disjoint (searchDomain R) (searchDomain S)) (a : α) :
+    a ∈ searchDomain R ↔ ((f a).getD []).headD false = true := by
+  cases ha : f a with
+  | none =>
+    have := hsolve.notMem ha
+    rw [searchDomain_searchSum] at this
+    exact ⟨fun h => (this (.inl h)).elim, fun h => by simp at h⟩
+  | some w =>
+    have hw := hsolve.rel ha
+    rcases w with _ | ⟨_ | _, u⟩
+    · exact hw.elim
+    · exact ⟨fun h => (Set.disjoint_left.1 hdisj h ⟨u, hw⟩).elim, fun h => by simp at h⟩
+    · exact ⟨fun _ => rfl, fun _ => ⟨u, hw⟩⟩
+
 /-- **Solving a disjoint sum decides the first domain.** If the domains of `R` and `S` are
 disjoint and `searchSum R S` is in `FPSearch`, the domain of `R` is in `P`: an instance is in it
 exactly when the solver returns a solution tagged `true`. -/
 theorem searchDomain_mem_P_of_searchSum_mem_FPSearch (hRS : searchSum R S ∈ FPSearch enc)
     (hdisj : Disjoint (searchDomain R) (searchDomain S)) : searchDomain R ∈ P enc := by
   obtain ⟨-, f, hf, hsolve⟩ := mem_FPSearch.mp hRS
-  refine mem_P.mpr ⟨fun a => ((f a).getD []).headD false, by fun_prop, fun a => ?_⟩
-  · change a ∈ searchDomain R ↔ ((f a).getD []).headD false = true
-    cases ha : f a with
-    | none =>
-      have := hsolve.notMem ha
-      rw [searchDomain_searchSum] at this
-      exact ⟨fun h => (this (.inl h)).elim, fun h => by simp at h⟩
-    | some w =>
-      have hw := hsolve.rel ha
-      rcases w with _ | ⟨_ | _, u⟩
-      · exact hw.elim
-      · exact ⟨fun h => (Set.disjoint_left.1 hdisj h ⟨u, hw⟩).elim, fun h => by simp at h⟩
-      · exact ⟨fun _ => rfl, fun _ => ⟨u, hw⟩⟩
+  exact mem_P.mpr ⟨fun a => ((f a).getD []).headD false, by fun_prop,
+    hsolve.mem_searchDomain_iff_headD hdisj⟩
 
 /-- **If every `TFNP` relation is in `FPSearch`, then `NP ∩ coNP ⊆ P`** for the encoding `enc`
 [MegiddoPapadimitriou1991]. -/

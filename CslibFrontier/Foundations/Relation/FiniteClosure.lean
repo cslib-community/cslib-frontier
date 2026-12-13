@@ -44,7 +44,7 @@ variable {α : Type*} (r : α → α → Prop)
     · exact .inl h
     · exact .inr ⟨b, hb, hR hR'⟩
 
-theorem lfp_reflTransGenRule : (reflTransGenRule r).lfp = {p | ReflTransGen r p.1 p.2} := by
+private theorem lfp_reflTransGenRule : (reflTransGenRule r).lfp = {p | ReflTransGen r p.1 p.2} := by
   apply le_antisymm
   · refine OrderHom.lfp_le _ ?_
     rintro ⟨a, a'⟩ ((rfl : a = a') | ⟨b, hb, hR⟩)
@@ -59,27 +59,27 @@ variable [Fintype α] [DecidableEq α] [DecidableRel r]
 
 /-- One application of the closure rules of `ReflTransGen r` to a finite relation. -/
 @[expose] def reflTransGenStep (R : Finset (α × α)) : Finset (α × α) :=
-  Finset.univ.filter fun p => p.1 = p.2 ∨ ∃ b, r p.1 b ∧ (b, p.2) ∈ R
+  letI : DecidablePred (· ∈ reflTransGenRule r R) := fun p => by
+    dsimp only [reflTransGenRule, DFunLike.coe, OrderHom.instFunLike, Set.mem_ofPred_eq,
+      Finset.mem_coe]
+    infer_instance
+  Finset.univ.filter (· ∈ reflTransGenRule r R)
 
 /-- The reflexive-transitive closure of a decidable relation on a finite type, as a `Finset`. -/
 @[expose] def reflTransGenFinset : Finset (α × α) :=
   ((reflTransGenStep r)^[Fintype.card (α × α)]) ∅
 
-theorem coe_iterate_reflTransGenStep (k : ℕ) :
-    (((reflTransGenStep r)^[k] ∅ : Finset (α × α)) : Set (α × α)) =
-      ((reflTransGenRule r)^[k]) ⊥ := by
+/-- A pair belongs to the computed closure exactly when its endpoints are related by a path. -/
+theorem mem_reflTransGenFinset {a b : α} : (a, b) ∈ reflTransGenFinset r ↔ ReflTransGen r a b := by
   have hcoe : Function.Semiconj (fun R : Finset (α × α) => (R : Set (α × α)))
       (reflTransGenStep r) (reflTransGenRule r) := by
     intro R
     ext p
-    simp only [reflTransGenStep, Finset.coe_filter, Finset.mem_univ, true_and,
-      Set.mem_ofPred_eq]
-    rfl
-  simpa only [Finset.coe_empty, Set.bot_eq_empty] using hcoe.iterate_right k ∅
-
-theorem mem_reflTransGenFinset {a b : α} : (a, b) ∈ reflTransGenFinset r ↔ ReflTransGen r a b := by
-  rw [← Finset.mem_coe, reflTransGenFinset, coe_iterate_reflTransGenStep,
-    OrderHom.iterate_card_bot_eq_lfp, lfp_reflTransGenRule]
+    simp only [reflTransGenStep, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
+  have hclosure : (reflTransGenFinset r : Set (α × α)) = (reflTransGenRule r).lfp := by
+    simpa only [reflTransGenFinset, Finset.coe_empty, ← Set.bot_eq_empty,
+      OrderHom.iterate_card_bot_eq_lfp] using hcoe.iterate_right (Fintype.card (α × α)) ∅
+  rw [← Finset.mem_coe, hclosure, lfp_reflTransGenRule]
   rfl
 
 end Relation

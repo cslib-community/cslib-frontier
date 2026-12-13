@@ -7,12 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
+public import CslibFrontier.GameTheory.LoadBalancing.MixedNash
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedPureLower
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -317,7 +320,8 @@ theorem expectedLoad_relatedMixedLowerNE {k B : ℕ} [NeZero B] (hk : 1 ≤ k)
         have hv := congrArg (fun m : RelatedMixedLowerMachine k B => m.tier.val) h
         simp only [relatedMixedDetTarget] at hv
         rcases hr with rfl | hr0
-        · simp only [Fin.val_last] at hv; omega
+        · simp only [Fin.val_last] at hv
+          omega
         · omega
       rw [relatedMixedLowerNE_inl, ite_eq_right hne, zero_mul]
   by_cases hlast : r = Fin.last k
@@ -341,7 +345,9 @@ theorem expectedLoad_relatedMixedLowerNE {k B : ℕ} [NeZero B] (hk : 1 ≤ k)
     by_cases hr0 : r.val = 0
     · rw [hdet_zero (.inr hr0), hr0, Nat.cast_zero]
     · set t : Fin (k - 1) := ⟨r.val - 1, by omega⟩
-      have ht_succ : t.val + 1 = r.val := by simp only [t]; omega
+      have ht_succ : t.val + 1 = r.val := by
+        simp only [t]
+        omega
       let u' : Fin (relatedPureLowerTierCount k (t.val + 1)) :=
         u.cast (congrArg (relatedPureLowerTierCount k) ht_succ.symm)
       let emb : Fin (2 * (t.val + 1)) → RelatedMixedLowerDetJob k B := fun v => ⟨t, u', v, b⟩
@@ -363,10 +369,13 @@ theorem expectedLoad_relatedMixedLowerNE {k B : ℕ} [NeZero B] (hk : 1 ≤ k)
           cases hv
           exact RelatedMixedLowerMachine.ext_val (Fin.ext ht_succ.symm) (by simp [u']) rfl
       simp only [relatedMixedLowerNE_inl, ite_mul, one_mul, zero_mul, ← sum_filter, hfilt]
-      rw [sum_image (fun _ _ _ _ h => by cases h; rfl)]
+      rw [sum_image (fun _ _ _ _ h => by
+        cases h
+        rfl)]
       simp only [emb, relatedMixedLower, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
         ← ht_succ, pow_succ]
-      push_cast; field_simp
+      push_cast
+      field_simp
 
 /-- For `k ≥ 1` and `B ≥ 1`, `relatedMixedLowerNE k B` is a mixed Nash equilibrium of
 `relatedMixedLower k B`. -/
@@ -405,7 +414,9 @@ theorem isMixedNash_relatedMixedLowerNE {k B : ℕ} [NeZero B] (hk : 1 ≤ k) :
       obtain rfl : j = relatedMixedDetTarget k B x :=
         not_ne_iff.mp fun hne => by simp [relatedMixedLowerNE_inl, hne] at hpos
       have hnotlast : (relatedMixedDetTarget k B x).tier ≠ Fin.last k :=
-        Fin.ne_of_val_ne (by simp [relatedMixedDetTarget]; omega)
+        Fin.ne_of_val_ne (by
+          simp only [relatedMixedDetTarget, Fin.val_last]
+          omega)
       rw [ite_eq_right hnotlast, relatedMixedLowerNE_inl, ite_eq_left rfl, sub_self, zero_mul,
         add_zero, relatedMixedLowerNE_inl]
       by_cases hj'_eq : j' = relatedMixedDetTarget k B x
@@ -416,15 +427,11 @@ theorem isMixedNash_relatedMixedLowerNE {k B : ℕ} [NeZero B] (hk : 1 ≤ k) :
         have hnn : 0 ≤ (2 : ℝ) ^ x.tier.val / (2 : ℝ) ^ j'.tier.val := by positivity
         by_cases hj'_last : j'.tier = Fin.last k
         · rw [ite_eq_left hj'_last]
-          have hlt : (x.tier.val : ℝ) + 1 ≤ (k : ℝ) - 1 := by
-            simpa [Nat.cast_sub hk] using (Nat.cast_le (α := ℝ)).mpr x.tier.isLt
-          push_cast; linarith
+          cast_linarith only [hnn, show x.tier.val + 2 ≤ k by have := x.tier.isLt; omega]
         · rw [ite_eq_right hj'_last]
           by_cases hrt : x.tier.val + 1 ≤ j'.tier.val
-          · have hrt' : ((x.tier.val + 1 : ℕ) : ℝ) ≤ (j'.tier.val : ℝ) := by exact_mod_cast hrt
-            linarith
-          · have hge := add_two_pow_div_ge (a := x.tier.val) (b := j'.tier.val) (by omega)
-            push_cast; linarith
+          · cast_linarith only [hnn, hrt]
+          · cast_linarith only [add_two_pow_div_ge (a := x.tier.val) (b := j'.tier.val) (by omega)]
     | inr r =>
       have hj_last : j.tier = Fin.last k :=
         not_ne_iff.mp fun hne => by simp [relatedMixedLowerNE, hne] at hpos
@@ -492,45 +499,26 @@ private theorem expectedMakespan_relatedMixedLowerNE_ge_quarter_of_ballsIntoBins
     (d := d) rfl (by omega) hB hd h2d hcond
   have hp_nn : ∀ i j, 0 ≤ relatedMixedLowerNE k B i j :=
     fun i j => ((isMixedNash_relatedMixedLowerNE (B := B) hk).1 i).nonneg j
-  calc (d : ℝ) / 4 = ((d : ℝ) / 2) * (1 / 2 : ℝ) := by ring
-    _ ≤ ((d : ℝ) / 2) * ∑ f : Fin ((2 * k - 1) * B) → Fin B,
-          if ∃ b : Fin B, d ≤ #(univ.filter fun r : Fin ((2 * k - 1) * B) => f r = b) then
-            (1 / (B : ℝ)) ^ ((2 * k - 1) * B) else 0 :=
-        mul_le_mul_of_nonneg_left htail (by positivity)
-    _ = ∑ f : Fin ((2 * k - 1) * B) → Fin B, ((d : ℝ) / 2) *
-          (if ∃ b : Fin B, d ≤ #(univ.filter fun r : Fin ((2 * k - 1) * B) => f r = b) then
-            (1 / (B : ℝ)) ^ ((2 * k - 1) * B) else 0) := mul_sum _ _ _
-    _ ≤ ∑ f : Fin ((2 * k - 1) * B) → Fin B,
-          productWeight (relatedMixedLowerNE k B) (liftTopAssignment k B f) *
-            (relatedMixedLower k B).makespan (liftTopAssignment k B f) := by
-        refine sum_le_sum fun f _ => ?_
-        rw [productWeight_liftTopAssignment]
-        split_ifs with hex
-        · obtain ⟨b, hb⟩ := hex
-          have hms_ge :
-              (d : ℝ) / 2 ≤ (relatedMixedLower k B).makespan (liftTopAssignment k B f) :=
-            (div_le_div_of_nonneg_right (Nat.cast_le.mpr hb) zero_le_two).trans
-              ((load_liftTopAssignment_top hk f b).symm.trans_le
-                ((relatedMixedLower k B).load_le_makespan _ _))
-          exact mul_comm ((d : ℝ) / 2) _ ▸ mul_le_mul_of_nonneg_left hms_ge (by positivity)
-        · rw [mul_zero]
-          exact mul_nonneg (by positivity) ((relatedMixedLower k B).makespan_nonneg _)
-    _ ≤ (relatedMixedLower k B).expectedMakespan (relatedMixedLowerNE k B) := by
-        rw [expectedMakespan, ← sum_image (f := fun A =>
-            productWeight (relatedMixedLowerNE k B) A * (relatedMixedLower k B).makespan A)
-          (fun _ _ _ _ h => liftTopAssignment_injective k B h)]
-        exact sum_le_univ_sum_of_nonneg fun A =>
-          mul_nonneg (productWeight_nonneg hp_nn A) ((relatedMixedLower k B).makespan_nonneg A)
-
-/-- Shared threshold bound for `k ≥ 16`: `e < log k` and `1 < log (log k)`. -/
-private theorem exp_one_lt_log_of_sixteen_le {k : ℕ} (hk : 16 ≤ k) :
-    Real.exp 1 < Real.log (k : ℝ) ∧ 1 < Real.log (Real.log (k : ℝ)) := by
-  have hlog16 : Real.log (16 : ℝ) = 4 * Real.log 2 := by
-    rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.log_pow]; norm_num
-  have hx : Real.exp 1 < Real.log (k : ℝ) :=
-    (by linarith [Real.log_two_gt_d9, Real.exp_one_lt_d9] : Real.exp 1 < Real.log (16 : ℝ)).trans_le
-      (Real.log_le_log (by norm_num) (by exact_mod_cast hk))
-  exact ⟨hx, Real.log_exp 1 ▸ Real.log_lt_log (Real.exp_pos 1) hx⟩
+  have hsum_le : ((d : ℝ) / 2) * (1 / 2 : ℝ) ≤
+      ∑ f : Fin ((2 * k - 1) * B) → Fin B,
+        productWeight (relatedMixedLowerNE k B) (liftTopAssignment k B f) *
+          (relatedMixedLower k B).makespan (liftTopAssignment k B f) := by
+    simp_rw [productWeight_liftTopAssignment]
+    refine mul_le_sum_mul_of_tail_le (by positivity) (fun _ => by positivity)
+      (fun f => (relatedMixedLower k B).makespan_nonneg _) (fun f ⟨b, hb⟩ => ?_) htail
+    exact (div_le_div_of_nonneg_right (Nat.cast_le.mpr hb) zero_le_two).trans
+      ((load_liftTopAssignment_top hk f b).symm.trans_le
+        ((relatedMixedLower k B).load_le_makespan _ _))
+  have hsub : ∑ f : Fin ((2 * k - 1) * B) → Fin B,
+        productWeight (relatedMixedLowerNE k B) (liftTopAssignment k B f) *
+          (relatedMixedLower k B).makespan (liftTopAssignment k B f) ≤
+      (relatedMixedLower k B).expectedMakespan (relatedMixedLowerNE k B) := by
+    rw [expectedMakespan, ← sum_image (f := fun A =>
+        productWeight (relatedMixedLowerNE k B) A * (relatedMixedLower k B).makespan A)
+      (fun _ _ _ _ h => liftTopAssignment_injective k B h)]
+    exact sum_le_univ_sum_of_nonneg fun A =>
+      mul_nonneg (productWeight_nonneg hp_nn A) ((relatedMixedLower k B).makespan_nonneg A)
+  linarith
 
 /-- Shared threshold verification for `B = k ^ (18 * k)` and `d = ⌊4 * k * log k / log (log k)⌋₊`
 when `k ≥ 16`. -/
@@ -544,17 +532,12 @@ private theorem ballsIntoBins_params_of_ge_sixteen {k : ℕ} (hk : 16 ≤ k) :
     3 * (k : ℝ) * Real.log (k : ℝ) / Real.log (Real.log (k : ℝ)) ≤ (d : ℝ) := by
   intro B d
   have hk_real : (16 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-  obtain ⟨hx_gt_e, hy_gt1⟩ := exp_one_lt_log_of_sixteen_le hk
+  obtain ⟨hx_gt_e, hy_gt1⟩ := Real.exp_one_lt_log_of_sixteen_le hk_real
   set x : ℝ := Real.log (k : ℝ)
-  have he_gt2 : (2 : ℝ) < Real.exp 1 := by
-    linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
-  have hx_pos : 0 < x := by linarith
+  have hx_pos : 0 < x := (Real.exp_pos 1).trans hx_gt_e
   set y : ℝ := Real.log x
   have hy_pos : 0 < y := by linarith
-  have hy_le_x_div2 : y ≤ x / 2 := by
-    have h1 := Real.log_le_sub_one_of_pos (div_pos hx_pos (Real.exp_pos 1))
-    rw [Real.log_div hx_pos.ne' (Real.exp_pos 1).ne', Real.log_exp] at h1
-    linarith [div_le_div_of_nonneg_left hx_pos.le (by norm_num : (0 : ℝ) < 2) he_gt2.le]
+  have hy_le_x_div2 : y ≤ x / 2 := Real.log_le_half_of_pos hx_pos
   have hxy_ge2 : 2 ≤ x / y := (le_div_iff₀ hy_pos).mpr (by linarith)
   have hd_le_real : (d : ℝ) ≤ 4 * (k : ℝ) * x / y := Nat.floor_le (by positivity)
   have hd_ge_3 : 3 * (k : ℝ) * x / y ≤ (d : ℝ) := by
@@ -581,52 +564,30 @@ private theorem ballsIntoBins_params_of_ge_sixteen {k : ℕ} (hk : 16 ≤ k) :
     set a : ℕ := 2 * k - 1
     have ha_pos : (0 : ℝ) < (a : ℝ) := by exact_mod_cast (by omega : 0 < a)
     have hd_pos_r : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
-    -- Suffices to compare `3^a * (2 * d)^d ≤ B * a^d` via logarithms.
     suffices hpow : 3 ^ a * 2 ^ d * d ^ d ≤ B * a ^ d from
       (Nat.mul_le_mul_left _ (Nat.factorial_le_pow d)).trans hpow
-    have hlog_lhs_le : Real.log ((3 : ℝ) ^ a * (2 : ℝ) ^ d * (d : ℝ) ^ d) ≤
-        Real.log ((B : ℝ) * (a : ℝ) ^ d) := by
-      rw [Real.log_mul (by positivity) (by positivity),
-        Real.log_mul (by positivity) (by positivity),
-        Real.log_mul (by positivity) (by positivity),
-        Real.log_pow, Real.log_pow, Real.log_pow, Real.log_pow]
-      have hlogB : Real.log (B : ℝ) = (18 * (k : ℝ)) * x := by
-        simp only [B, Nat.cast_pow, Real.log_pow]
-        push_cast; ring
-      rw [hlogB]
-      -- Term 1: `a * log 3 ≤ 2 * k * x`.
-      have hterm1 : (a : ℝ) * Real.log 3 ≤ 2 * (k : ℝ) * x := by
-        have ha_le : (a : ℝ) ≤ 2 * (k : ℝ) := by exact_mod_cast (by omega : a ≤ 2 * k)
-        have hlog3 : Real.log 3 ≤ x := Real.log_le_log (by norm_num) (by linarith)
-        nlinarith [Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 3)]
-      -- Term 2: `d * (log 2 + log d - log a) ≤ 16 * k * x`.
-      have hterm2 :
-          (d : ℝ) * Real.log 2 + (d : ℝ) * Real.log (d : ℝ) - (d : ℝ) * Real.log (a : ℝ) ≤
-            16 * (k : ℝ) * x := by
-        have hrew :
-            (d : ℝ) * Real.log 2 + (d : ℝ) * Real.log (d : ℝ) - (d : ℝ) * Real.log (a : ℝ) =
-              (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ)) := by
-          rw [Real.log_div (by positivity) ha_pos.ne', Real.log_mul (by norm_num) hd_pos_r.ne']
-          ring
-        have hratio_le : 2 * (d : ℝ) / (a : ℝ) ≤ 8 * x := by
-          have hd_le_4kx : (d : ℝ) ≤ 4 * (k : ℝ) * x :=
-            hd_le_real.trans (div_le_self (by positivity) hy_gt1.le)
-          have ha_ge_kr : (k : ℝ) ≤ (a : ℝ) := by exact_mod_cast (by omega : k ≤ a)
-          rw [div_le_iff₀ ha_pos]; nlinarith
-        have hlog_ratio : Real.log (2 * (d : ℝ) / (a : ℝ)) ≤ 4 * y := by
-          have h1 := Real.log_le_log (by positivity) hratio_le
-          have hlog8 : Real.log 8 ≤ 3 := by
-            rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.log_pow, Nat.cast_ofNat]
-            linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-          rw [Real.log_mul (by norm_num) hx_pos.ne'] at h1; linarith
-        rw [hrew]
-        calc (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ))
-            ≤ (d : ℝ) * (4 * y) := mul_le_mul_of_nonneg_left hlog_ratio hd_pos_r.le
-          _ ≤ (4 * (k : ℝ) * x / y) * (4 * y) :=
-            mul_le_mul_of_nonneg_right hd_le_real (by positivity)
-          _ = 16 * (k : ℝ) * x := by field_simp [hy_pos.ne']; ring
-      linarith
-    exact_mod_cast (Real.log_le_log_iff (by positivity) (by positivity)).mp hlog_lhs_le
+    have hterm1 : (a : ℝ) * Real.log 3 ≤ 2 * (k : ℝ) * x := by
+      have hlog3 : Real.log 3 ≤ x := Real.log_le_log (by norm_num) (by linarith)
+      cast_nlinarith only [hlog3, show a ≤ 2 * k by omega,
+        Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 3)]
+    have hratio_le : 2 * (d : ℝ) / (a : ℝ) ≤ 8 * x := by
+      have hd_le_4kx : (d : ℝ) ≤ 4 * (k : ℝ) * x :=
+        hd_le_real.trans (div_le_self (by positivity) hy_gt1.le)
+      rw [div_le_iff₀ ha_pos]
+      cast_nlinarith only [hd_le_4kx, hx_pos, show k ≤ a by omega]
+    have hlog_ratio : Real.log (2 * (d : ℝ) / (a : ℝ)) ≤ 4 * y := by
+      real_log [y, hratio_le,
+        show Real.log 2 ≤ 1 by linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]]
+    have hterm2 : (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ)) ≤ 16 * (k : ℝ) * x :=
+      calc (d : ℝ) * Real.log (2 * (d : ℝ) / (a : ℝ))
+          ≤ (d : ℝ) * (4 * y) := mul_le_mul_of_nonneg_left hlog_ratio hd_pos_r.le
+        _ ≤ (4 * (k : ℝ) * x / y) * (4 * y) :=
+          mul_le_mul_of_nonneg_right hd_le_real (by positivity)
+        _ = 16 * (k : ℝ) * x := by
+            field_simp [hy_pos.ne']
+            ring
+    exact_mod_cast (show (3 : ℝ) ^ a * (2 : ℝ) ^ d * (d : ℝ) ^ d ≤ (B : ℝ) * (a : ℝ) ^ d by
+      real_log [B, x, hterm1, hterm2])
   exact ⟨hB2, hd_ge_2a, h2d_le_aB, hcond, hd_ge_3⟩
 
 /-- Opaque helper for the replication factor `k ^ (18 * k)` to keep kernel reduction from
@@ -636,7 +597,9 @@ private def relatedMixedRep (k : ℕ) : ℕ := k ^ (18 * k)
 private theorem relatedMixedRep_eq (k : ℕ) : relatedMixedRep k = k ^ (18 * k) := rfl
 
 private instance (k : ℕ) : NeZero (relatedMixedRep k) :=
-  ⟨by rw [relatedMixedRep_eq]; rcases k with _ | k <;> positivity⟩
+  ⟨by
+    rw [relatedMixedRep_eq]
+    rcases k with _ | k <;> positivity⟩
 
 private theorem le_card_relatedMixedLowerMachine (k B : ℕ) :
     B ≤ Fintype.card (RelatedMixedLowerMachine k B) := by
@@ -654,19 +617,13 @@ private theorem log_card_relatedMixedLowerMachine_le {k B : ℕ} [NeZero B] (hk 
     (hB : B = k ^ (18 * k)) :
     Real.log (Fintype.card (RelatedMixedLowerMachine k B)) ≤ 21 * k * Real.log k := by
   subst hB
-  have hk_real : (2 : ℝ) ≤ k := by exact_mod_cast hk
   have hM : (Fintype.card (RelatedMixedLowerMachine k (k ^ (18 * k))) : ℝ) ≤
       2 ^ (k + 1) * (k : ℝ) ^ k * (k : ℝ) ^ (18 * k) := by
     exact_mod_cast card_relatedMixedLowerMachine_le k _
-  have hkx := mul_pos (by linarith : (0 : ℝ) < k) (Real.log_pos (by linarith : (1 : ℝ) < k))
-  calc _ ≤ Real.log (2 ^ (k + 1) * (k : ℝ) ^ k * (k : ℝ) ^ (18 * k)) :=
-        Real.log_le_log (Nat.cast_pos.mpr Fintype.card_pos) hM
-    _ = ((k : ℝ) + 1) * Real.log 2 + 19 * k * Real.log k := by
-        rw [Real.log_mul (by positivity) (by positivity),
-          Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow, Real.log_pow]
-        push_cast; ring
-    _ ≤ 21 * k * Real.log k := by
-        linarith [Real.add_mul_log_two_le (d := 1) hk_real zero_le_one]
+  have hcard_pos : (0 : ℝ) < Fintype.card (RelatedMixedLowerMachine k (k ^ (18 * k))) :=
+    Nat.cast_pos.mpr Fintype.card_pos
+  have hk_r : (2 : ℝ) ≤ k := by exact_mod_cast hk
+  real_log [hM, Real.add_mul_log_two_le (d := 1) (x := k) hk_r zero_le_one]
 
 /-- **Asymptotic step shared by the `(k, k ^ (18 * k))` family and its padding**: if `k ≥ 16`,
 `B = k ^ (18 * k) ≤ X`, `log X ≤ C * k * log k` and `c * C ≤ 3 / 4`, then
@@ -683,16 +640,14 @@ private theorem mul_log_div_log_log_log_mul_le {k B X : ℕ} [NeZero B] {c C opt
   have hdEM := (expectedMakespan_relatedMixedLowerNE_ge_quarter_of_ballsIntoBins
     (by omega) hB2 hd_ge_2a h2d_le_aB hcond).trans hEM
   have hk_real : (16 : ℝ) ≤ k := by exact_mod_cast hk
-  obtain ⟨hx_gt_e, hy_gt1⟩ := exp_one_lt_log_of_sixteen_le hk
+  obtain ⟨hx_gt_e, hy_gt1⟩ := Real.exp_one_lt_log_of_sixteen_le hk_real
   set x : ℝ := Real.log k
   set y : ℝ := Real.log x
   have hx_gt1 : 1 < x := by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
   -- `k < log X` from `log X ≥ log B = 18 * k * log k`, hence `log (log k) < log (log (log X))`.
-  have hlogB : Real.log B = 18 * k * x := by
-    simp only [hB, Nat.cast_pow, Real.log_pow, Nat.cast_mul, Nat.cast_ofNat]
-    ring
-  have hBX_log := Real.log_le_log (Nat.cast_pos.mpr (NeZero.pos B)) (Nat.cast_le.mpr hBX)
-  have hk_lt : (k : ℝ) < Real.log X := by nlinarith only [hk_real, hBX_log, hx_gt1, hlogB]
+  have hk_lt : (k : ℝ) < Real.log X := by
+    have : (k : ℝ) ^ (18 * k) ≤ X := by exact_mod_cast hB ▸ hBX
+    real_log [this, show 1 < Real.log (k : ℝ) from hx_gt1]
   have hy_lt : y < Real.log (Real.log (Real.log X)) :=
     Real.log_lt_log (by linarith) (Real.log_lt_log (by linarith) hk_lt)
   have hratio : Real.log X / Real.log (Real.log (Real.log X)) ≤ C * k * x / y :=
@@ -742,7 +697,9 @@ private theorem equilibrium_cost_relatedMixedLowerNE_le_k {k B : ℕ} [NeZero B]
     obtain rfl : y = relatedMixedDetTarget k B t :=
       not_ne_iff.mp fun hne => by simp [relatedMixedLowerNE_inl, hne] at hpos
     have hnotlast : (relatedMixedDetTarget k B t).tier ≠ Fin.last k :=
-      Fin.ne_of_val_ne (by simp [relatedMixedDetTarget]; omega)
+      Fin.ne_of_val_ne (by
+        simp only [relatedMixedDetTarget, Fin.val_last]
+        omega)
     rw [ite_eq_right hnotlast, relatedMixedLowerNE_inl, ite_eq_left rfl, sub_self, zero_mul,
       add_zero]
     simp only [relatedMixedLower, relatedMixedDetTarget]
@@ -800,8 +757,8 @@ theorem exists_relatedMixedNash_makespan_ge_log_div_log_log_log {m : ℕ} [NeZer
     -- `log m ≤ log (Mfn (k + 1)) ≤ 21 * (k + 1) * log (k + 1) ≤ 63 * k * log k`.
     have hlogm_le : Real.log m ≤ 63 * k * Real.log k := by
       have h := log_card_relatedMixedLowerMachine_le (k := k + 1) (by omega) (relatedMixedRep_eq _)
-      push_cast at h
-      linarith [Real.log_le_log (by positivity) (Nat.cast_le.mpr hm_lt_next.le) |>.trans h,
+      cast_linarith only [
+        (Real.log_le_log (by positivity) (Nat.cast_le.mpr hm_lt_next.le)).trans h,
         Real.add_one_mul_log_add_one_le (x := k) (by exact_mod_cast (by omega : 2 ≤ k))]
     refine ⟨_, (card_relatedMixedLowerJob_le_card_machine k B).trans hMk_le,
       padIdle (relatedMixedLower k B) eJ eM (1 / k) (by positivity),
@@ -824,33 +781,27 @@ theorem exists_relatedMixedNash_makespan_ge_log_div_log_log_log {m : ℕ} [NeZer
     push Not at hlarge
     refine ⟨m, le_rfl, unitIdenticalGame m, uniformMixedProfile m,
       isMixedNash_uniformMixedProfile m,
-      by rw [optMakespan_unitIdenticalGame]; exact zero_lt_one, ?_⟩
+      by
+        rw [optMakespan_unitIdenticalGame]
+        exact zero_lt_one,
+      ?_⟩
     rw [optMakespan_unitIdenticalGame, mul_one]
     have h1_le_EM := one_le_expectedMakespan_unitIdenticalGame m
     suffices hsmall : Real.log (m : ℝ) / Real.log (Real.log (Real.log (m : ℝ))) ≤ 3200 by
       linarith
     have hm_pos : (0 : ℝ) < m := by positivity
-    have hlog2 := Real.log_two_gt_d9
-    have hlog2' := Real.log_two_lt_d9
-    have hlog_pow (n : ℕ) : Real.log ((2 : ℝ) ^ n) = n * Real.log 2 := by
-      rw [Real.log_pow]
     by_cases hm20 : m ≤ 2 ^ 20
-    · have hlo := Real.log_le_log (by norm_num)
-        (show (2 : ℝ) ^ 4 ≤ m by exact_mod_cast (by omega : 2 ^ 4 ≤ m))
-      have hhi := Real.log_le_log hm_pos (show (m : ℝ) ≤ 2 ^ 20 by exact_mod_cast hm20)
-      rw [hlog_pow] at hlo hhi
-      push_cast at hlo hhi
-      exact log_div_log_log_log_le (a := 2.7725) (b := 13.87) (by norm_num) (by linarith)
-        (by linarith) (by norm_num)
+    · exact log_div_log_log_log_le (a := 2.7725) (b := 13.87) (by norm_num)
+        (by real_log [show (2 : ℝ) ^ 4 ≤ m by exact_mod_cast (by omega : 2 ^ 4 ≤ m),
+          Real.log_two_gt_d9])
+        (by real_log [show (m : ℝ) ≤ 2 ^ 20 by exact_mod_cast hm20, Real.log_two_lt_d9])
+        (by norm_num)
     · -- `log m ≤ log (Mfn 16) ≤ 21 * 16 * log 16 = 1344 * log 2`.
-      have hlo := Real.log_le_log (by norm_num)
-        (show (2 : ℝ) ^ 20 ≤ m by exact_mod_cast (by omega : 2 ^ 20 ≤ m))
       have hhi := (Real.log_le_log hm_pos (Nat.cast_le.mpr hlarge.le)).trans
         (log_card_relatedMixedLowerMachine_le (k := 16) (by norm_num) (relatedMixedRep_eq 16))
-      rw [show ((16 : ℕ) : ℝ) = 2 ^ 4 by norm_num, hlog_pow] at hhi
-      rw [hlog_pow] at hlo
-      push_cast at hlo hhi
-      exact log_div_log_log_log_le (a := 13.86) (b := 932) (by norm_num) (by linarith)
-        (by linarith) (by norm_num)
+      exact log_div_log_log_log_le (a := 13.86) (b := 932) (by norm_num)
+        (by real_log [show (2 : ℝ) ^ 20 ≤ m by exact_mod_cast (by omega : 2 ^ 20 ≤ m),
+          Real.log_two_gt_d9])
+        (by real_log [hhi, Real.log_two_lt_d9]) (by norm_num)
 
 end Cslib.GameTheory.LoadBalancingGame

@@ -118,7 +118,7 @@ theorem isPolyTime_sampleEdge {Input : Type} {input : Input ↪ List Bool} {enc 
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hrandom : ComputableInPolyTime random input encBits) :
     ComputableInPolyTime (fun x => (graph x).sampleEdge (random x))
-      input (encOption (Edge.encoding enc)) := by
+      input (encSilentOption (Edge.encoding enc)) := by
   unfold sampleEdge
   fun_prop
 
@@ -126,11 +126,13 @@ theorem isPolyTime_sampleEdge {Input : Type} {input : Input ↪ List Bool} {enc 
 def edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → α) (eval : C → α → α → Bool) :
     PCPVerifier (Graph C) where
   coins g := Nat.clog 2 g.edges.length
-  queries p :=
-    (p.1.sampleEdge p.2).elim (List.replicate (2 * width) 0) (Edge.proofQueries width)
-  verdict p :=
-    (p.1.1.sampleEdge p.1.2).elim true
-      (fun edge => edge.proofVerdict width decode eval p.2)
+  queries
+    | (g, random) =>
+      (g.sampleEdge random).elim (List.replicate (2 * width) 0) (Edge.proofQueries width)
+  verdict
+    | ((g, random), answers) =>
+      (g.sampleEdge random).elim true
+        (fun edge => edge.proofVerdict width decode eval answers)
 
 /-- A local check uses the ceiling of the binary logarithm of the edge count. -/
 @[simp]

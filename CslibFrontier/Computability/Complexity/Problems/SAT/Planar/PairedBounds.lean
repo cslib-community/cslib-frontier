@@ -19,7 +19,6 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.SplitIfs
 
 /-!
 # Quantitative bounds for the paired-port compiler
@@ -248,7 +247,7 @@ private theorem placedClauses_bounds (φ : CNF ℕ) :
 /-- Every actual vertex and route point lies in the explicit nonnegative grid rectangle.
 This quantitative statement does not assert geometric separation. -/
 theorem drawing_fits (φ : CNF ℕ) :
-    Graph.drawingFits (positions φ, routes φ) (gridWidth φ) (gridHeight φ) := by
+    Graph.drawingFits ⟨positions φ, routes φ⟩ (gridWidth φ) (gridHeight φ) := by
   constructor
   · intro p hp
     rcases List.mem_append.mp hp with hp | hp
@@ -379,7 +378,7 @@ theorem length_routes (φ : CNF ℕ) :
 /-- Exact number of listed incidence-route segments: three per source literal, sixteen per
 ordinary ring, 407 per paired crossover, and four per retained path gap. -/
 theorem drawingSegmentCount_eq (φ : CNF ℕ) :
-    Graph.drawingSegmentCount (positions φ, routes φ) =
+    Graph.drawingSegmentCount ⟨positions φ, routes φ⟩ =
       3 * φ.vars.length + 16 * (ordinaryCells φ).length +
         407 * (crossingSites φ).length + 4 * PlanarCompile.linkCount φ := by
   have hs := original_route_cost φ (crossingSites φ) (fun r => r.consecutivePairs.length) 3
@@ -393,7 +392,7 @@ theorem drawingSegmentCount_eq (φ : CNF ℕ) :
 
 /-- Exact Manhattan wire length of the actual drawing data. -/
 theorem drawingWireLength_eq (φ : CNF ℕ) :
-    Graph.drawingWireLength (positions φ, routes φ) =
+    Graph.drawingWireLength ⟨positions φ, routes φ⟩ =
       150 * φ.vars.length + 800 * (ordinaryCells φ).length +
         2192 * (crossingSites φ).length + 80 * PlanarCompile.linkCount φ := by
   have hs := original_route_cost φ (crossingSites φ) wireLength 150
@@ -413,7 +412,7 @@ theorem routes_length_le (φ : CNF ℕ) :
 
 /-- The actual segment count is quadratically bounded in source incidence size. -/
 theorem drawingSegmentCount_le (φ : CNF ℕ) :
-    Graph.drawingSegmentCount (positions φ, routes φ) ≤
+    Graph.drawingSegmentCount ⟨positions φ, routes φ⟩ ≤
       12000 * (φ.numVars + φ.length + φ.vars.length + 1) ^ 2 := by
   have ho := ordinaryCells_length_le φ
   have hc := crossingSites_length_le φ
@@ -426,7 +425,7 @@ theorem drawingSegmentCount_le (φ : CNF ℕ) :
 
 /-- The actual Manhattan wire length is quadratically bounded in source incidence size. -/
 theorem drawingWireLength_le (φ : CNF ℕ) :
-    Graph.drawingWireLength (positions φ, routes φ) ≤
+    Graph.drawingWireLength ⟨positions φ, routes φ⟩ ≤
       400000 * (φ.numVars + φ.length + φ.vars.length + 1) ^ 2 := by
   have ho := ordinaryCells_length_le φ
   have hc := crossingSites_length_le φ

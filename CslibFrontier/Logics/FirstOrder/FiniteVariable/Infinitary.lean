@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Logic.Small.Basic
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Basic.Countable.Small
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
@@ -1092,17 +1093,14 @@ theorem realize_walkFormula {V : Type w₁} (G : SimpleGraph V) (d : ℕ) (a : F
       · have hcongr : (walkFormula d).Realize (Function.update (Function.update a 2 z) 0 z) ↔
             (walkFormula d).Realize (Function.update a 0 z) :=
           (walkFormula d).realize_congr fun j hj => by
-            rcases freeVars_walkFormula_subset d hj with rfl | rfl
-            · simp only [Function.update_self]
-            · simp only [Function.update_of_ne (by decide : (1 : Fin 3) ≠ 0),
-                Function.update_of_ne (by decide : (1 : Fin 3) ≠ 2)]
-        simp only [Function.update_self, Function.update_of_ne (by decide : (2 : Fin 3) ≠ 0),
-          exists_eq_left, hcongr]
+            rcases freeVars_walkFormula_subset d hj with rfl | rfl <;> update_simp
+        simp only [Cslib.Tactic.UpdateSimp.reduceUpdate, exists_eq_left, hcongr]
     rw [hstep]
     have hex (z : V) : (walkFormula d).Realize (Function.update a 0 z) ↔
         ∃ q : G.Walk z (a 1), q.length = d := by
       refine (ih (Function.update a 0 z)).trans ?_
-      rw [Function.update_self, Function.update_of_ne (by decide : (1 : Fin 3) ≠ 0)]
+      rw [show Function.update a 0 z 0 = z by update_simp,
+        show Function.update a 0 z 1 = a 1 by update_simp]
     simp_rw [hex]
     generalize a 0 = u, a 1 = v
     refine ⟨fun ⟨z, hadj, q, hq⟩ => ⟨.cons hadj q, congrArg (· + 1) hq⟩, ?_⟩
@@ -1171,8 +1169,7 @@ theorem realize_connectedInfinitary_iff_preconnected {V : Type w₁} (G : Simple
     let := G.structure
     simp only [connectedInfinitary, InfinitaryGenFormula.realize_all]
   rw [h1]
-  simp only [realize_reachableInfinitary,
-    Function.update_of_ne (by decide : (0 : Fin 3) ≠ 1), Function.update_self]
+  simp only [realize_reachableInfinitary, Cslib.Tactic.UpdateSimp.reduceUpdate]
   rfl
 
 /-- **Graph connectivity is definable in `L^3_{∞ω}`** on all nonempty simple graphs. -/

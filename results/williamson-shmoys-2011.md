@@ -651,7 +651,7 @@ Of the 541 numbered items across Chapters 1–17 and Appendices A–B, 26 (4.8%)
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
 | Definition B.1, Polynomial-time algorithm / class P | Definition | 457 / 457 | **Covered.** `Cslib.Complexity.P` in [P.lean](../CslibFrontier/Computability/Complexity/Classes/P.lean). |
-| Definition B.2, Problem class NP | Definition | 458 / 458 | **Covered.** `Cslib.Complexity.NP` and `Cslib.Complexity.IsVerifier` in [NP.lean](../CslibFrontier/Computability/Complexity/Classes/NP.lean). |
+| Definition B.2, Problem class NP | Definition | 458 / 458 | **Covered.** `Cslib.Complexity.NP` and `Cslib.Complexity.mem_NP` in [NP.lean](../CslibFrontier/Computability/Complexity/Classes/NP.lean). |
 | Definition B.3, Polynomial-time reduction | Definition | 458 / 458 | **Covered.** `Cslib.Complexity.PolyTimeReducible` in [Reduction.lean](../CslibFrontier/Computability/Complexity/Reduction.lean). |
 | Definition B.4, NP-complete problem | Definition | 458 / 458 | **Covered.** `Cslib.Complexity.NPComplete` in [Reduction.lean](../CslibFrontier/Computability/Complexity/Reduction.lean). |
 | Theorem B.5, Polynomial-time algorithm for any NP-complete problem implies P = NP | Theorem | 458 / 458 | **Covered.** `Cslib.Complexity.NPComplete.P_eq_NP_of_mem_P` in [Reduction.lean](../CslibFrontier/Computability/Complexity/Reduction.lean). |

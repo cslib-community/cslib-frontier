@@ -28,7 +28,7 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
   equilibrium via `Mechanism.isBayesNash_iff`.
 * `AllPay.eq_equilibriumBid_of_isBayesNash`: for `n ≥ 2`, it is the unique strictly increasing
   symmetric Bayes–Nash equilibrium on `[0, h]`.
-* `AllPay.equilibriumBid_uniform`: for the uniform distribution on `[0, 1]`,
+* `AllPay.equilibriumBid_uniform`: for `n ≥ 1` bidders under the uniform distribution on `[0, 1]`,
   `b_AP(v) = (n − 1) / n · v^n`.
 * `AllPay.integral_sum_payment_equilibriumBid_eq_vickrey` and
   `AllPay.integral_sum_payment_equilibriumBid_eq_firstPrice`: **revenue equivalence** of the
@@ -47,7 +47,8 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
   general i.i.d. priors with densities.
 * `SingleParameter.AllPay.eq_equilibriumBid_of_isBayesNash`: uniqueness among strictly increasing
   symmetric equilibria on `[0, h]` for `n ≥ 2`.
-* `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n`.
+* `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n` for
+  `n ≥ 1`.
 * `SingleParameter.AllPay.integral_sum_payment_equilibriumBid_eq_vickrey`,
   `SingleParameter.AllPay.integral_sum_payment_equilibriumBid_eq_firstPrice`: general i.i.d.
   revenue equivalence with the Vickrey and first-price auctions.
@@ -146,9 +147,9 @@ theorem continuousOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ]
     ((hasValueDensity_continuousOn_measureReal_Iic hμ).pow (n - 1))).congr
     fun _ hv => equilibriumBid_eq_firstPrice_mul hμ n hv
 
-/-- **Uniform specialization**: for the uniform distribution on `[0, 1]`, the all-pay equilibrium
-bid is `(n − 1) / n · v ^ n` on `[0, 1]`. -/
-theorem equilibriumBid_uniform (n : ℕ) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) :
+/-- **Uniform specialization**: for `n ≥ 1` bidders and the uniform distribution on `[0, 1]`, the
+all-pay equilibrium bid is `(n − 1) / n · v ^ n` on `[0, 1]`. -/
+theorem equilibriumBid_uniform {n : ℕ} (hn : 1 ≤ n) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) :
     equilibriumBid (volume.restrict (Icc (0 : ℝ) 1)) n v = ((n : ℝ) - 1) / n * v ^ n := by
   have : IsProbabilityMeasure (volume.restrict (Icc (0 : ℝ) 1)) :=
     ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
@@ -158,10 +159,8 @@ theorem equilibriumBid_uniform (n : ℕ) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) 
       exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv.2⟩⟩
     rw [measureReal_def, Measure.restrict_apply measurableSet_Iic, hset, Real.volume_Icc,
       sub_zero, ENNReal.toReal_ofReal hv.1]
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp [equilibriumBid]
   rw [equilibriumBid_eq_firstPrice_mul hasValueDensity_uniform n hv,
-    FirstPrice.equilibriumBid_uniform n hv, hIic, uniformBid, mul_assoc, ← pow_succ',
+    FirstPrice.equilibriumBid_uniform hn hv, hIic, uniformBid, mul_assoc, ← pow_succ',
     Nat.sub_add_cancel hn]
 
 variable [Fintype ι]
