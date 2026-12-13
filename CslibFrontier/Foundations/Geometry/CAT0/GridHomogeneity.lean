@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Multicolor
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Multicolor
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Data.Int.Interval
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Linarith
