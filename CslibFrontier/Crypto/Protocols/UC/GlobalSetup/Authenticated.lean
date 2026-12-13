@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.PortView
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 
 /-!
 # Authenticated views of a global setup
@@ -53,6 +54,9 @@ requests it forwards on behalf of others.
 
 * `AuthEmulatesDummyWithin.emulates` absorbs the adversary without broadening its access.
 * `AuthEmulatesWithin.compose` replaces a child under a disjoint reservation.
+* `AuthEmulatesWithin.compose_children` obtains this separation from sibling session paths.
+* `AuthEmulatesWithin.trans` chains replacements under one reservation.
+* `AuthEmulatesWithin.application` restricts the final environment to its own origin.
 
 These original results use the existing execution and static corruption model. Composition charges
 the same call budgets as `GEmulatesWithin.compose`. No dynamic allocation or running-time
@@ -78,7 +82,7 @@ variable {I Q : Type} {B : Q → Type} {D E : Set I}
 /-- The setup receives the caller and a request. The reply type depends on the request. -/
 abbrev Stamped (I : Type) (B : Q → Type) (r : Caller I × Q) := B r.2
 
-/-- A component can use only the positions in its reservation. -/
+/-- Restrict the first field of a request to a set of positions or permitted caller origins. -/
 abbrev Inside (D : Set I) (B : Q → Type) (r : D × Q) := B r.2
 
 /-- Install a component's positions on the global interface. -/
@@ -151,12 +155,11 @@ private theorem frozen_bound {A : ScopedAdv D owner AQ AR NQ NR B}
 by the same corruption set that controls the party inputs. -/
 @[expose] def routeAccess (A : ScopedAdv D owner AQ AR NQ NR B) :
     GlobalAdversary n AQ AR NQ NR (Stamped I B) :=
-  fun κ C => bindAdv (B := Stamped I B) (install (access D owner C))
-    (fun k _ => A k C) κ C
-
-private def routedAt (A : ScopedAdv D owner AQ AR NQ NR B) (C : Finset (Fin n)) :
-    GlobalAdversary n AQ AR NQ NR (Stamped I B) :=
-  bindAdv (install (access D owner C)) (atCorruption A C)
+  fun κ C => atSet C κ C
+where
+  /-- Freeze the corruption set when absorbing the caller into a larger machine. -/
+  atSet (C : Finset (Fin n)) : GlobalAdversary n AQ AR NQ NR (Stamped I B) :=
+    bindAdv (install (access D owner C)) (fun k _ => A k C)
 
 /-- Binding a permitted origin preserves the budget of every adversary and simulator. -/
 theorem routeAccess_polyBounded {A : ScopedAdv D owner AQ AR NQ NR B}
@@ -311,12 +314,12 @@ theorem AuthEmulatesDummyWithin.emulates {pD : Polynomial ℕ}
   let f := Prod.map (Set.inclusion (access_subset_outside D owner C)) (id : Q → Q)
   have ha := bindAdv_polyBounded (B := Inside (outside D owner C) B) f (frozen_bound hA C)
   have ht := hadv C _ _ (gAbsorbAdversary_polyBounded C ha hZ) κ z
-  erw [← absorbAdv_bind, bindAdv_comp] at ht
-  have he : routedAt (fun κ C => gCompSim (atCorruption S C) (atCorruption A C) κ C) C =
-      gCompSim (routedAt S C) (routedAt A C) :=
+  erw [← gAbsorbAdversary_bind, bindAdv_comp] at ht
+  have he : routeAccess.atSet (fun κ C => gCompSim (atCorruption S C) (atCorruption A C) κ C) C =
+      gCompSim (routeAccess.atSet S C) (routeAccess.atSet A C) :=
     bindAdv_gCompSim (B := Stamped I B) (install (access D owner C))
       (atCorruption S C) (atCorruption A C)
-  change gAdvantage G _ _ (routedAt A C) (routedAt (fun k c =>
+  change gAdvantage G _ _ (routeAccess.atSet A C) (routeAccess.atSet (fun k c =>
     gCompSim (atCorruption S c) (atCorruption A c) k c) C) C _ κ z ≤ _
   rw [he, gAdvantage_gCompSim]
   exact ht
@@ -367,17 +370,17 @@ theorem AuthEmulatesDummyWithin.compose {pρ pD : Polynomial ℕ} {ε : Polynomi
   let w := Prod.map (Set.inclusion (widen D E owner C)) (id : Q → Q)
   have hz := bindEnv_polyBounded (B := Inside (outside D owner C) B) w hZ
   have ht := hadv C _ _ (gAbsorbHybrid_polyBounded C ho hz) κ z
-  erw [← absorb_bind, bindOuter_comp, bindEnv_comp] at ht
-  have he : routedAt (fun κ C => gHybridSim (In := In) (Out := Out)
+  erw [← gAbsorbHybrid_bind, bindOuter_comp, bindEnv_comp] at ht
+  have he : routeAccess.atSet (fun κ C => gHybridSim (In := In) (Out := Out)
       (NetQ := NQ) (NetR := NR) (T C) κ C) C =
-      gHybridSim (routedAt S C) := by
+      gHybridSim (routeAccess.atSet S C) := by
     change bindAdv (B := Stamped I B) (install (access (D ∪ E) owner C))
       (gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR) (T C)) = _
     erw [bindAdv_gHybridSim]
     unfold T
     erw [bindAdv_comp]
     rfl
-  change gAdvantage G _ _ _ (routedAt (fun k c => gHybridSim (In := In) (Out := Out)
+  change gAdvantage G _ _ _ (routeAccess.atSet (fun k c => gHybridSim (In := In) (Out := Out)
     (NetQ := NQ) (NetR := NR) (T c) k c) C) C _ κ z ≤ _
   unfold GlobalPort.compose
   erw [bindTarget_gCompose, bindTarget_gCompose, he, gAdvantage_gCompose,
@@ -396,5 +399,19 @@ theorem AuthEmulatesWithin.compose {pρ g : Polynomial ℕ}
   have hD : AuthEmulatesDummyWithin G owner π φ (g.comp (Polynomial.X + 1)) (ε 1) :=
     ⟨S, fun κ C => (hS κ C).mono (hg.le_eval_comp κ), hadv⟩
   exact (hD.compose hρ hd).emulates
+
+/-- Replace a child when both reservations project into different branches of one session
+tree. Only the assigned positions need paths. No allocation scheme is imposed on the setup. -/
+theorem AuthEmulatesWithin.compose_children {Root Label : Type} {p : SessionPath Root Label}
+    {i j : Label} {pρ g : Polynomial ℕ}
+    {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesWithin G owner π φ g ε)
+    (hρ : ρ.PolyBounded pρ) (path : I → SessionPath Root Label) (hne : i ≠ j)
+    (hd : Set.MapsTo path D (p.child i).subtree)
+    (he : Set.MapsTo path E (p.child j).subtree) :
+    AuthEmulatesWithin G owner (GlobalPort.compose ρ π) (GlobalPort.compose ρ φ)
+      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
+  exact h.compose hρ (Set.disjoint_left.mpr fun _ hx hy =>
+    Set.disjoint_left.mp (p.disjoint_children hne) (hd hx) (he hy))
 
 end Cslib.Crypto.Protocols.UC.GlobalPort

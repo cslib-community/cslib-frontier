@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableRO
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
-# Public reads before authorized programming
+# Cache coverage under authenticated global calls
 
 A real protocol reserves the functionality position for replacement but has no connection
 under that position. The adversary can use corrupted party positions. The surrounding
@@ -25,6 +24,7 @@ computation can use arbitrary foreign controllers. All three can read the target
 ## Main results
 
 * `globalExec_eq` exposes the joint output and oracle state without any resource hypothesis.
+* `Covered.run` and `Covered.commit` track cache growth across reads and authorized batches.
 * `globalExec_covered` bounds the target cache under pointwise call budgets.
 * `preserves_cached` shows that other callers preserve the target's cached answers.
 
@@ -51,6 +51,21 @@ private theorem covered_mono {t : Sid} {j k : Nat} {s : State Sid V} (h : Covere
   exact ⟨xs, hl.trans le, hx⟩
 
 variable [DecidableEq Sid] [DecidableEq X]
+
+/-- A controller adds at most the length of its batch to an existing cover. Repeated or
+previously cached addresses need no special treatment. -/
+theorem Covered.commit {t : Sid} {k : ℕ} {s : State Sid V}
+    (h : Covered t k s) (w : Writes V) :
+    Covered t (k + w.length) (ProgrammableRO.commit t w s) := by
+  obtain ⟨xs, len, tracks⟩ := h
+  refine ⟨xs ++ w.keys, by simpa [List.keys] using len, ?_⟩
+  intro x hx
+  rw [List.mem_append]
+  by_cases hw : x ∈ w.keys
+  · exact Or.inr hw
+  · exact Or.inl (tracks x (by
+      simpa [ProgrammableRO.commit, patch_apply, List.dlookup_eq_none.mpr hw] using hx))
+
 variable [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
 
 private theorem covered_read {t u : Sid} (x : X) {k : Nat} {s : State Sid V}
@@ -87,17 +102,17 @@ and even corrupted parties with this same session identifier. -/
 
 /-- A client can adaptively read the target and program other sessions. Each external
 call accounts for at most one new target address, independently of the batch sizes. -/
-theorem covered_prefix {α : Type} (t : Sid) (κ q : ℕ)
+theorem Covered.run {α : Type} {t : Sid} {k : ℕ} {s₀ : State Sid V}
+    (h₀ : Covered t k s₀) (κ q : ℕ)
     (client : ProbOracleComp (Inside (others n t) (Reply Sid V)) α)
     (budget : ProbOracleComp.IsQueryBounded client q) (out : α) (s : State Sid V)
-    (hs : (out, s) ∈ (ProbOracleComp.runWith (kernel n t V κ) client empty).support) :
-    Covered t q s := by
-  have pre : q ≤ q ∧ Covered t (q - q) (empty : State Sid V) :=
-    ⟨le_rfl, [], by simp, fun x hx => by simp [empty] at hx⟩
+    (hs : (out, s) ∈ (ProbOracleComp.runWith (kernel n t V κ) client s₀).support) :
+    Covered t (k + q) s := by
+  have pre : q ≤ q ∧ Covered t (k + (q - q)) s₀ := ⟨le_rfl, by simpa using h₀⟩
   erw [ProbOracleComp.runWith_eq_run_interpret] at hs
-  suffices h : 0 ≤ q ∧ Covered t (q - 0) s by simpa using h.2
+  suffices h : 0 ≤ q ∧ Covered t (k + (q - 0)) s by simpa using h.2
   apply ProbOracleComp.IsQueryBounded.run_interpret_invariant (kernel n t V κ)
-    (fun rem st => rem ≤ q ∧ Covered t (q - rem) st) ?_ ?_ budget pre out s hs
+    (fun rem st => rem ≤ q ∧ Covered t (k + (q - rem)) st) ?_ ?_ budget pre out s hs
   · intro r st h
     exact ⟨by omega, covered_mono h.2 (by omega)⟩
   · rintro rem ⟨c, ⟨u, x⟩ | w⟩ st ⟨hr, h⟩ ans st' hsupport
@@ -112,6 +127,16 @@ theorem covered_prefix {α : Type} (t : Sid) (κ q : ℕ)
       obtain ⟨xs, len, tracks⟩ := h
       exact ⟨by omega, xs, by omega,
         fun x hx => tracks x (by rwa [other] at hx)⟩
+
+/-- Starting from the empty cache, the query budget covers every target address in the
+resulting state. The client has no target controller access. -/
+theorem covered_prefix {α : Type} (t : Sid) (κ q : ℕ)
+    (client : ProbOracleComp (Inside (others n t) (Reply Sid V)) α)
+    (budget : ProbOracleComp.IsQueryBounded client q) (out : α) (s : State Sid V)
+    (hs : (out, s) ∈ (ProbOracleComp.runWith (kernel n t V κ) client empty).support) :
+    Covered t q s := by
+  have h : Covered t 0 (empty : State Sid V) := ⟨[], le_rfl, fun _ hx => by simp [empty] at hx⟩
+  simpa using h.run κ q client budget out s hs
 
 /-- Any adaptive continuation without the target controller preserves previously cached
 answers for the target. This includes arbitrary reads and repeated writes to other sessions. -/
@@ -194,13 +219,12 @@ variable (ht : (⟨t, none⟩ : Position Sid n) ∈ D)
 /-- The real protocol, adversary and context linked before running the shared oracle.
 Only the target functionality's position is missing from the resulting interface. -/
 @[expose] def realClient : ProbOracleComp (Inside (others n t) (Reply Sid V)) Bool :=
-  let B := Reply Sid V
-  let O := Inside (others n t) B
-  let adv := bindAdv (n := n) (B := O) (Prod.map (Set.inclusion (access_subset_others D t C)) id)
-    (fun k _ => A k C)
-  let env := bindEnv (B := O) (Prod.map (Set.inclusion (outside_subset_others ht C)) id) Z
-  let proto := bindTarget (B := O) (realPort D t) π
-  (shareRight (routeCorrupt C (proto κ C))).link (gAbsorbAdversary C adv env κ z)
+  let O := Inside (others n t) (Reply Sid V)
+  (shareRight (routeCorrupt C (bindTarget (B := O) (realPort D t) π κ C))).link
+    (gAbsorbAdversary C
+      (bindAdv (B := O) (Prod.map (Set.inclusion (access_subset_others D t C)) id)
+        (fun k _ => A k C))
+      (bindEnv (B := O) (Prod.map (Set.inclusion (outside_subset_others ht C)) id) Z) κ z)
 
 /-- The ordinary execution is the first marginal of a run that also records the live
 oracle state. Other controllers can still program their sessions during this run. -/
@@ -226,7 +250,7 @@ theorem globalExec_eq :
     erw [bindTarget_comp, bindTarget_comp, bindAdv_comp, bindEnv_comp]
     rfl
   rw [frozen, gExec_eq_gExec_dummy]
-  erw [absorbAdv_bind (B := R) f C adv env, gExec_dummyAdversary,
+  erw [gAbsorbAdversary_bind (B := R) f C adv env, gExec_dummyAdversary,
     Machine.eval_run_eq_bind_closeEval]
   have h : (resource n Sid V κ).init.eval = PMF.pure empty := rfl
   erw [h, PMF.pure_bind]
@@ -248,23 +272,12 @@ theorem globalExec_covered {qπ qA qZ : ℕ}
     (hs : (b, s) ∈
       (ProbOracleComp.runWith (kernel n t V κ) (realClient ht π A C Z κ z) empty).support) :
     Covered t (ucAbsorbBound (ucAbsorbBound qZ qA) qπ) s := by
-  let B := Reply Sid V
-  let O := Inside (others n t) B
-  let adv := bindAdv (n := n) (B := O) (Prod.map (Set.inclusion (access_subset_others D t C)) id)
-    (fun k _ => A k C)
-  let env := bindEnv (B := O) (Prod.map (Set.inclusion (outside_subset_others ht C)) id) Z
-  let proto := bindTarget (B := O) (realPort D t) π
-  have ha : (adv κ C).IsBounded qA := by
-    refine ⟨hA.1, fun i st => ?_⟩
-    apply ProbOracleComp.isQueryBounded_simulate_withSamples _ (hA.2 i st)
-    rintro (_ | _) <;> exact .query _
-  have hz : OracleComp.IsQueryBounded (env κ z) qZ := by
-    apply ProbOracleComp.isQueryBounded_simulate_withSamples _ hZ
-    rintro (_ | _) <;> exact .query _
-  have hp : (proto κ C).IsBounded qπ :=
-    ⟨hπ.1, fun i st => ProbOracleComp.isQueryBounded_simulate_withSamples
-      (handler := fun x => ProbOracleComp.query (spec := O) (realPort D t x))
-      (fun _ => .query _) (hπ.2 i st)⟩
+  let O := Inside (others n t) (Reply Sid V)
+  have ha := bindAdv_isBounded (B := O) (A := fun k _ => A k C) (κ := κ) (C := C)
+    (Prod.map (Set.inclusion (access_subset_others D t C)) id) hA
+  have hz := bindEnv_isQueryBounded (B := O) (Z := Z)
+    (Prod.map (Set.inclusion (outside_subset_others ht C)) id) hZ
+  have hp := bindTarget_isBounded (B := O) (π := π) (realPort D t) hπ
   have hpc := gAbsorbAdversary_isBounded_at C ha hz
   have hpr := isBounded_shareRight ((isBounded_routeCorrupt C hp).mono (Nat.le_succ _))
   apply covered_prefix t κ _ _ _ b s hs

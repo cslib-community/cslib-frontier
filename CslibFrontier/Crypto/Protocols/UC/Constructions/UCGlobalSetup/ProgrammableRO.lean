@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 /-!
 # Authenticated programming of a shared classical random oracle
 
+This construction uses an overwritable cache with no public flag for programmed cells.
 Anyone can read any session, even before it starts. A session's functionality can issue any
 number of atomic batch writes. Each batch replaces the listed answers, including those
 returned by earlier reads. The caller's proof must account for any observable change.
@@ -39,6 +40,7 @@ batch in one activation. Protocols that limit writes must enforce that limit the
 
 * `program_iff` and `program_access` characterize successful and denied writes.
 * `read_eval` relates the answer and the next state to the library's random oracle.
+* `read_program_eq_sample` gives the joint law for installing a fresh uniform answer.
 * `read_installed` identifies the visible value when a batch repeats a key.
 -/
 
