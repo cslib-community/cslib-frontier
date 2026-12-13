@@ -346,18 +346,7 @@ private def fin3Equiv :
 private theorem pmf_map_fin3_iid :
     PMF.map fin3Equiv (PMF.iid (PMF.uniformOfFintype (ZMod (primeFields.order d7))) 3) =
       PMF.uniformOfFintype (ZMod 3 → ZMod (primeFields.order d7)) := by
-  ext f
-  rw [PMF.map_apply, tsum_eq_single (fin3Equiv.symm f)]
-  · rw [fin3Equiv.apply_symm_apply]
-    split_ifs
-    · rw [PMF.iid_apply]
-      simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, ZMod.card, Finset.prod_const,
-        Finset.card_fin, Nat.cast_pow, ENNReal.inv_pow]
-    · contradiction
-  · intro g hg
-    simp only [ite_eq_right_iff]
-    intro h
-    exact absurd (fin3Equiv.eq_symm_apply.mpr h.symm) hg
+  rw [PMF.iid_uniformOfFintype, Probability.PMF.uniformOfFintype_map_equiv]
 
 private theorem bdWordRealGame_d7_close_typed (n : ℕ) :
     (bdWordPassiveRealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
