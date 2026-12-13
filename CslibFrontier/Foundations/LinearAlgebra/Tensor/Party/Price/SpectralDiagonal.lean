@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
+import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Foundations.Geometry.DiagonalCoordinates
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
 import CslibFrontier.Tactic.LinarithCast
@@ -33,9 +33,9 @@ Euclidean patch laws.
 
 ## Main results
 
-`delta_mono` compares supports via binary units. `dist_zeroLift` preserves distances.
-`isBarycenter_zeroLift` preserves
-barycenters, and `rate_zeroLift_le` assumes `DiagonalRate.Axioms` for the lifted space.
+`delta_mono` compares supports via binary units. `dist_zeroLift` shows that `zeroLift`
+preserves distances, and `isBarycenter_zeroLift` gives the barycenter law.
+`rate_zeroLift_le_of_axioms` assumes `DiagonalRate.Axioms` for the lifted space.
 
 ## References
 
@@ -80,6 +80,7 @@ variable {Y : Type*}
 @[expose] noncomputable def zeroLift (a : Y) : WithLp 2 (Y × SpareHilbert) :=
   WithLp.toLp 2 (a, 0)
 
+/-- Placing the spare coordinates at zero preserves distances. -/
 @[simp] theorem dist_zeroLift [PseudoMetricSpace Y] (a b : Y) :
     dist (zeroLift a) (zeroLift b) = dist a b := by
   rw [zeroLift, zeroLift, WithLp.prod_dist_eq_add (by norm_num)]
@@ -98,19 +99,20 @@ theorem isBarycenter_zeroLift {ι : Type*} [Fintype ι] {w : ι → ℝ} {u : ι
 
 variable [DecidableEq (WithLp 2 (Y × SpareHilbert))]
 
-/-- On a unit star in the CAT(0)-Hilbert product, the diagonal rate is bounded in
-terms of the number of row labels, allowing sites to coincide. This step for #8623 assumes
-the diagonal rate axioms and gives the constant five in the ball estimate. -/
-theorem rate_zeroLift_le [CompleteCAT0Space Y] (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
+/-- Assuming the lifted spectral rate satisfies the diagonal rate axioms, a nonempty
+unit star has scale at most five times the square root of the logarithm of the label
+count. This conditional step leaves verification of the axioms open. -/
+theorem rate_zeroLift_le_of_axioms [CompleteCAT0Space Y]
+    (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
     (hδ : DiagonalRate.Axioms S.delta)
-    {d : ℕ} (u : Fin d → Y) (o : Y) (hu : ∀ i, dist (u i) o ≤ 1) :
+    {d : ℕ} (hd₁ : 1 ≤ d) (u : Fin d → Y) (o : Y) (hu : ∀ i, dist (u i) o ≤ 1) :
     S.toPricedSpace.scale (zeroLift ∘ u) ≤ 5 * √(Real.log d) := by
   classical
   by_cases hd : 3 ≤ d
   swap
   · change S.delta (univ.image (zeroLift ∘ u)) ≤ _
     match d with
-    | 0 => simp [S.delta_empty]
+    | 0 => omega
     | 1 =>
       have h := S.delta_pair (zeroLift (u 0)) (zeroLift (u 0))
       simpa [Finset.univ_unique, Function.comp_def] using h.le
