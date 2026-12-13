@@ -300,13 +300,13 @@ open Mirror
 variable {c : Netlist} {S : Mirror}
 
 /-- Negating behavior of `oddPotential` under the mirror map `σ`. -/
-theorem oddPotential_node (hS : S.check c = true) (φ : Fin c.nodes → ℝ) (k : ℕ) :
+theorem oddPotential_node {n : ℕ} (hS : S.check c = true) (φ : Fin n → ℝ) (k : ℕ) :
     S.oddPotential φ (S.node k) = -S.oddPotential φ k := by
   simp only [oddPotential, node_node hS]
   ring
 
 /-- `oddPotential` vanishes on any fixed point of `σ`. -/
-theorem oddPotential_of_eq (φ : Fin c.nodes → ℝ) {k : ℕ} (hk : S.node k = k) :
+theorem oddPotential_of_eq {n : ℕ} (φ : Fin n → ℝ) {k : ℕ} (hk : S.node k = k) :
     S.oddPotential φ k = 0 := by
   simp [oddPotential, hk]
 
