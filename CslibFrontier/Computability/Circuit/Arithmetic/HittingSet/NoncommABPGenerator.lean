@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NoncommABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPGenerator
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -26,20 +26,19 @@ degree `d` and width at most `W` over any field of characteristic zero.
 
 ## Construction
 
-1. **Computable superdiagonal lift (`genSuperdiagTuple`):** given a `d`-coordinate point
-   `pt : List ℕ`, forms the `n`-tuple of `(d + 1) × (d + 1)` integer matrices whose `x`-th matrix
-   has entry `(pt.getD i 0) ^ x` at `(i, i + 1)` and `0` elsewhere. Casting entries into any
-   `[Field F]` recovers `superdiagPoint (pointToVec F d pt)` exactly
-   (`tupleToMatrices_genSuperdiagTuple`).
-2. **Hitting-set transfer (`genNoncommABPHittingSet`):** maps `genSuperdiagTuple n d` over the
-   certified ROABP hitting-set generator `genROABPHittingSet d W (n - 1)` from
+1. **Computable superdiagonal lift:** internally maps each `d`-coordinate point `pt : List ℕ`
+   to an `n`-tuple of `(d + 1) × (d + 1)` integer matrices whose `x`-th matrix has entry
+   `(pt.getD i 0) ^ x` at `(i, i + 1)` and `0` elsewhere. Casting entries into any `[Field F]`
+   via `tupleToMatrices` recovers `superdiagPoint (pointToVec F d pt)` verbatim.
+2. **Hitting-set transfer (`genNoncommABPHittingSet`):** maps the internal superdiagonal matrix-
+   tuple pass over the certified ROABP hitting-set generator `genROABPHittingSet d W (n - 1)` from
    `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ROABPGenerator.lean`. Over any
    `[Field F]`, this reproduces `noncommABPHittingSet F n d W` verbatim
    (`toFinset_map_genNoncommABPHittingSet`); over `[Field F] [CharZero F]`, transferring
    `exists_mem_noncommABPHittingSet_lift_ne_zero` yields
    `exists_mem_genNoncommABPHittingSet_lift_ne_zero`.
 3. **Native multi-tape quasipolynomial runtime (`exists_computableInO_genNoncommABPHittingSet`):**
-   certifies that mapping `genSuperdiagTuple n d` over a binary-encoded point list runs in
+   certifies that mapping the superdiagonal lift over a binary-encoded point list runs in
    polynomial time (`ComputableInPolyTime`) on unary `(n, d)` and `encNatPointList` (since each
    coordinate is raised to unary exponent `x < n`), then composes this polynomial-time post-pass
    with `exists_computableInO_genROABPHittingSet` at `(d, W, n - 1)`. Because raising a
@@ -74,7 +73,6 @@ degree `d` and width at most `W` over any field of characteristic zero.
 * `Cslib.Circuits.Arithmetic.encNoncommABPParams`,
   `Cslib.Circuits.Arithmetic.encNatMatrixTupleList`: documented unary parameter-triple and binary
   matrix-tuple-list encodings.
-* `Cslib.Circuits.Arithmetic.genSuperdiagTuple`: computable integer version of `superdiagPoint`.
 * `Cslib.Circuits.Arithmetic.genNoncommABPHittingSet`: computable quasipolynomial matrix
   hitting-set generator for non-commutative ABPs.
 * `Cslib.Circuits.Arithmetic.tupleToMatrices`: casts a generated `List (List (List ℕ))` tuple into
@@ -111,11 +109,14 @@ open Turing.MultiTapeTM
 
 /-! ### Encodings and computable matrix generator definitions -/
 
-/-- Unary encoding of a non-commutative ABP parameter triple `(n, d, W)`. -/
+/-- Unary encoding of a non-commutative ABP parameter triple `(n, d, W)` as a right-nested
+`encProd` of `encUnary` encodings (`n` and `d` framed, `W` unframed). -/
 abbrev encNoncommABPParams : (ℕ × ℕ × ℕ) ↪ List Bool :=
   encProd encUnary (encProd encUnary encUnary)
 
-/-- Binary encoding of a list of `n`-tuples of `(d + 1) × (d + 1)` matrices over `ℕ`. -/
+/-- Binary encoding of a list of `n`-tuples of `(d + 1) × (d + 1)` matrices over `ℕ` as four
+nested framed `encList` encodings (tuple list, `n` variable matrices, `d + 1` rows, `d + 1`
+columns) with binary-encoded (`encNat`) entries. -/
 abbrev encNatMatrixTupleList : List (List (List (List ℕ))) ↪ List Bool :=
   encList (encList (encList (encList encNat)))
 
@@ -127,7 +128,7 @@ private def genSuperdiagMatrix (d : ℕ) (pt : List ℕ) (x : ℕ) : List (List 
       if j = i + 1 then (pt.getD i 0) ^ x else 0
 
 /-- Computable `n`-tuple of `(d + 1) × (d + 1)` superdiagonal integer matrices for `pt`. -/
-def genSuperdiagTuple (n d : ℕ) (pt : List ℕ) : List (List (List ℕ)) :=
+private def genSuperdiagTuple (n d : ℕ) (pt : List ℕ) : List (List (List ℕ)) :=
   (List.range n).map fun x => genSuperdiagMatrix d pt x
 
 /-- Computable quasipolynomial matrix hitting-set generator for homogeneous layered non-commutative
@@ -159,8 +160,7 @@ private theorem length_row_of_mem_genSuperdiagMatrix {d : ℕ} {pt : List ℕ} {
   simp
 
 /-- Every tuple emitted by `genSuperdiagTuple n d pt` contains `n` matrices. -/
-@[simp]
-theorem length_genSuperdiagTuple (n d : ℕ) (pt : List ℕ) :
+private theorem length_genSuperdiagTuple (n d : ℕ) (pt : List ℕ) :
     (genSuperdiagTuple n d pt).length = n := by
   dsimp only [genSuperdiagTuple]
   simp
@@ -200,31 +200,16 @@ theorem length_genNoncommABPHittingSet_le (n d W : ℕ) :
 
 /-- Casting `genSuperdiagTuple n d pt` into any field `F` agrees exactly with
 `superdiagPoint (pointToVec F d pt)`. -/
-theorem tupleToMatrices_genSuperdiagTuple {F : Type*} [Field F] (n d : ℕ) (pt : List ℕ) :
+private theorem tupleToMatrices_genSuperdiagTuple {F : Type*} [Field F] (n d : ℕ)
+    (pt : List ℕ) :
     tupleToMatrices F n d (genSuperdiagTuple n d pt) =
       superdiagPoint (pointToVec F d pt) := by
   funext x
   ext i j
-  have hx : x.val < (genSuperdiagTuple n d pt).length := by
-    rw [length_genSuperdiagTuple]
-    exact x.isLt
-  have hi : i.val < (genSuperdiagMatrix d pt x.val).length := by
-    rw [length_genSuperdiagMatrix]
-    exact i.isLt
-  have hj : j.val < ((List.range (d + 1)).map
-      fun j' => if j' = i.val + 1 then (pt.getD i.val 0) ^ x.val else 0).length := by
-    simpa only [List.length_map, List.length_range] using j.isLt
   simp only [tupleToMatrices, Matrix.of_apply, superdiagPoint_apply, pointToVec,
-    List.getD_eq_getElem?_getD]
-  rw [List.getElem?_eq_getElem hx]
-  simp only [Option.getD_some, genSuperdiagTuple, List.getElem_map, List.getElem_range]
-  rw [List.getElem?_eq_getElem hi]
-  simp only [Option.getD_some, genSuperdiagMatrix, List.getElem_map, List.getElem_range]
-  rw [List.getElem?_eq_getElem hj]
-  simp only [Option.getD_some, List.getElem_map, List.getElem_range]
-  split_ifs with h
-  · simp [List.getD_eq_getElem?_getD]
-  · simp
+    genSuperdiagTuple, genSuperdiagMatrix, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_range, x.isLt, i.isLt, j.isLt, Option.map_some, Option.getD_some]
+  split_ifs <;> simp
 
 /-- Exact membership equivalence between `noncommABPHittingSet F n d W` and the matrix tuples
 produced by `genNoncommABPHittingSet n d W` cast into any field `F`. -/
@@ -269,127 +254,41 @@ theorem exists_mem_genNoncommABPHittingSet_lift_ne_zero {F : Type*} [Field F] [C
 
 /-! ### Native multi-tape quasipolynomial running-time certificate -/
 
-private theorem computableInPolyTime_genSuperdiagMatrix :
-    ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List ℕ) × ℕ => genSuperdiagMatrix q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encUnary encUnary) (encList encNat)) encUnary)
-      (encList (encList encNat)) := by
-  let enc0 := encProd (encProd (encProd encUnary encUnary) (encList encNat)) encUnary
-  let enc1 := encProd enc0 encUnary
-  let enc2 := encProd enc1 encUnary
-  have hrows : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List ℕ) × ℕ => List.range (q.1.1.2 + 1)) enc0 (encList encUnary) := by
-    polytime
-  have hcols : ComputableInPolyTime
-      (fun r : (((ℕ × ℕ) × List ℕ) × ℕ) × ℕ => List.range (r.1.1.1.2 + 1))
-      enc1 (encList encUnary) := by
-    polytime
-  have hcond : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => decide (s.2 = s.1.2 + 1))
-      enc2 encBool := by
-    polytime
-  have hget : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => s.1.1.1.2.getD s.1.2 0)
-      enc2 encNat :=
-    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) 0
-  have hpow : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => (s.1.1.1.2.getD s.1.2 0) ^ s.1.1.2)
-      enc2 encNat :=
-    ComputableInPolyTime.binary_pow' hget (by polytime)
-  have hentry : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ =>
-        if s.2 = s.1.2 + 1 then (s.1.1.1.2.getD s.1.2 0) ^ s.1.1.2 else 0)
-      enc2 encNat := by
-    have hite := ComputableInPolyTime.ite hcond hpow (.const 0)
-    exact hite.of_enc_eq fun s => by simp
-  exact ComputableInPolyTime.mapWithInput hrows (ComputableInPolyTime.mapWithInput hcols hentry)
-
 private theorem computableInPolyTime_mapGenSuperdiagTuple :
     ComputableInPolyTime
       (fun q : (ℕ × ℕ) × List (List ℕ) => q.2.map (genSuperdiagTuple q.1.1 q.1.2))
       (encProd (encProd encUnary encUnary) encNatPointList) encNatMatrixTupleList := by
-  let enc0 := encProd (encProd encUnary encUnary) encNatPointList
-  let enc1 := encProd enc0 (encList encNat)
-  have hpts : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List (List ℕ) => q.2) enc0 encNatPointList := by
-    polytime
-  have hrange : ComputableInPolyTime
-      (fun r : ((ℕ × ℕ) × List (List ℕ)) × List ℕ => List.range r.1.1.1)
-      enc1 (encList encUnary) := by
-    polytime
-  have harg : ComputableInPolyTime
-      (fun s : (((ℕ × ℕ) × List (List ℕ)) × List ℕ) × ℕ => ((s.1.1.1, s.1.2), s.2))
-      (encProd enc1 encUnary)
-      (encProd (encProd (encProd encUnary encUnary) (encList encNat)) encUnary) := by
-    polytime
-  have hmat := computableInPolyTime_genSuperdiagMatrix.comp harg
-  exact ComputableInPolyTime.mapWithInput hpts (ComputableInPolyTime.mapWithInput hrange hmat)
+  polytime [genSuperdiagTuple, genSuperdiagMatrix]
 
-private theorem exists_computableInO_stage1 :
-    ∃ C₁ : ℕ, ComputableInO
-      (fun q : ℕ × ℕ × ℕ =>
-        ((q.1, q.2.1), genROABPHittingSet q.2.1 q.2.2 (q.1 - 1)))
-      encNoncommABPParams
-      (encProd (encProd encUnary encUnary) encNatPointList)
-      (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ (C₁ * (Nat.clog 2 q.2.1 + 1)))
-      (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ (C₁ * (Nat.clog 2 q.2.1 + 1))) := by
-  obtain ⟨C₀, hroabp⟩ := exists_computableInO_genROABPHittingSet
-  have hprep_pt : ComputableInPolyTime
-      (fun q : ℕ × ℕ × ℕ => (q.2.1, q.2.2, q.1 - 1)) encNoncommABPParams encROABPParams := by
-    polytime
-  obtain ⟨Tp, Sp, hTp, hSp, hprep⟩ := hprep_pt.exists_computableInO
-  obtain ⟨cp, dp, hTp_le⟩ := hTp.exists_le
-  obtain ⟨cps, dps, hSp_le⟩ := hSp.exists_le
-  have hpts := hroabp.comp hprep
-  have hnd_pt : ComputableInPolyTime
-      (fun q : ℕ × ℕ × ℕ => (q.1, q.2.1)) encNoncommABPParams (encProd encUnary encUnary) := by
-    polytime
-  obtain ⟨Tn, Sn, hTn, hSn, hnd⟩ := hnd_pt.exists_computableInO
-  obtain ⟨cn, dn, hTn_le⟩ := hTn.exists_le
-  obtain ⟨cns, dns, hSn_le⟩ := hSn.exists_le
-  set D := max (max dp dps) (max dn dns)
-  set K := cp + cps + cn + cns + 2
-  refine ⟨C₀ + 2 * D, (hnd.prod hpts).mono K (fun q => ?_) (fun q => ?_)⟩
+private theorem exists_computableInO_comp_polyTime
+    {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
+    {g : α → β} {h : β → γ} {B : α → ℕ} (hB : ∀ a, 1 ≤ B a)
+    (hg : ComputableInO g encIn encMid B B) (hh : ComputableInPolyTime h encMid encOut) :
+    ∃ D : ℕ, ComputableInO (h ∘ g) encIn encOut
+      (fun a => B a ^ D) (fun a => B a ^ D) := by
+  obtain ⟨c, hl⟩ := hg.length_le
+  obtain ⟨D, hhO⟩ := hh.exists_computableInO_pow
+  refine ⟨D + 1, (hhO.comp hg).mono ((2 * (c + 1)) ^ D + 1) ?_ ?_⟩
   all_goals
-    rcases q with ⟨n, d, W⟩
-    generalize hQ : n + d + W + 2 = Q
-    set L1 := Nat.clog 2 d + 1
-    have hQ2 : 2 ≤ Q := by omega
-    have hL1 : 1 ≤ L1 := Nat.succ_pos _
-    have hlen : (encNoncommABPParams (n, d, W)).length + 1 ≤ Q ^ 2 := by
-      have h2Q : (encNoncommABPParams (n, d, W)).length + 1 ≤ 2 * Q := by
-        have h : (encNoncommABPParams (n, d, W)).length + 1 ≤ 2 * (n + d + W + 2) := by
-          enc_len [encNoncommABPParams]
-        omega
-      exact h2Q.trans (Nat.mul_le_mul_right Q hQ2 |>.trans_eq (sq Q).symm)
-    have hpow_len {e : ℕ} (he : e ≤ D) :
-        ((encNoncommABPParams (n, d, W)).length + 1) ^ e ≤ Q ^ ((C₀ + 2 * D) * L1) := by
-      calc ((encNoncommABPParams (n, d, W)).length + 1) ^ e
-          ≤ (Q ^ 2) ^ e := Nat.pow_le_pow_left hlen e
-        _ = Q ^ (2 * e) := by rw [← pow_mul]
-        _ ≤ Q ^ (2 * D) := Nat.pow_le_pow_right (by omega) (by omega)
-        _ ≤ Q ^ ((C₀ + 2 * D) * L1) :=
-            Nat.pow_le_pow_right (by omega)
-              ((Nat.le_add_left _ _).trans (Nat.le_mul_of_pos_right _ hL1))
-    have hroabp_le : (d + W + (n - 1) + 2) ^ (C₀ * L1) ≤ Q ^ ((C₀ + 2 * D) * L1) := by
-      calc (d + W + (n - 1) + 2) ^ (C₀ * L1)
-          ≤ Q ^ (C₀ * L1) := Nat.pow_le_pow_left (by omega) _
-        _ ≤ Q ^ ((C₀ + 2 * D) * L1) :=
-            Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right L1 (Nat.le_add_right _ _))
-    have h1 := (hTn_le (n, d, W)).trans (Nat.mul_le_mul_left _ (hpow_len (by omega)))
-    have h2 := (hTp_le (n, d, W)).trans (Nat.mul_le_mul_left _ (hpow_len (by omega)))
-    have h3 := (hSn_le (n, d, W)).trans (Nat.mul_le_mul_left _ (hpow_len (by omega)))
-    have h4 := (hSp_le (n, d, W)).trans (Nat.mul_le_mul_left _ (hpow_len (by omega)))
-    set P := Q ^ ((C₀ + 2 * D) * L1)
-    have hK : cn * P + (cp * P + P) ≤ K * (P + 1) := by
-      calc cn * P + (cp * P + P) = (cn + cp + 1) * P := by ring
-        _ ≤ K * (P + 1) := Nat.mul_le_mul (by omega) (Nat.le_succ P)
-    have hKs : cns * P + (cps * P + P) ≤ K * (P + 1) := by
-      calc cns * P + (cps * P + P) = (cns + cps + 1) * P := by ring
-        _ ≤ K * (P + 1) := Nat.mul_le_mul (by omega) (Nat.le_succ P)
-    dsimp only [L1] at hroabp_le
-    dsimp only
-    omega
+    intro a
+    have hBa := hB a
+    have hpow_le : B a ≤ B a ^ (D + 1) := by
+      calc B a = B a ^ 1 := (pow_one _).symm
+        _ ≤ B a ^ (D + 1) := Nat.pow_le_pow_right hBa (Nat.le_add_left 1 D)
+    have h1 : (encMid (g a)).length + 1 ≤ 2 * (c + 1) * B a := by
+      have := hl a; nlinarith
+    have hmid : ((encMid (g a)).length + 1) ^ D ≤ (2 * (c + 1)) ^ D * B a ^ (D + 1) := by
+      calc ((encMid (g a)).length + 1) ^ D
+          ≤ (2 * (c + 1) * B a) ^ D := Nat.pow_le_pow_left h1 D
+        _ = (2 * (c + 1)) ^ D * B a ^ D := mul_pow _ _ D
+        _ ≤ (2 * (c + 1)) ^ D * B a ^ (D + 1) :=
+            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hBa (Nat.le_succ D))
+    have hadd : B a + ((encMid (g a)).length + 1) ^ D ≤
+        ((2 * (c + 1)) ^ D + 1) * B a ^ (D + 1) := by
+      calc B a + ((encMid (g a)).length + 1) ^ D
+          ≤ B a ^ (D + 1) + (2 * (c + 1)) ^ D * B a ^ (D + 1) := Nat.add_le_add hpow_le hmid
+        _ = ((2 * (c + 1)) ^ D + 1) * B a ^ (D + 1) := by ring
+    exact hadd.trans (Nat.mul_le_mul_left _ (Nat.le_succ _))
 
 /-- **Native multi-tape quasipolynomial time, workspace, and output-length certificate for
 `genNoncommABPHittingSet`:** on unary `(n, d, W)`, `genNoncommABPHittingSet n d W` (with
@@ -399,63 +298,55 @@ parameters `1 ≤ n, d, W`, `additive_quasipoly_le_mul (n := d) (w := W) (δ := 
 `(n * d * W + 2) ^ (2 * C * (Nat.clog 2 d + 1))`. -/
 theorem exists_computableInO_genNoncommABPHittingSet :
     ∃ C : ℕ, ComputableInO
-      (fun q : ℕ × ℕ × ℕ => genNoncommABPHittingSet q.1 q.2.1 q.2.2)
+      (fun q : ℕ × ℕ × ℕ => let (n, d, W) := q; genNoncommABPHittingSet n d W)
       encNoncommABPParams encNatMatrixTupleList
-      (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ (C * (Nat.clog 2 q.2.1 + 1)))
-      (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ (C * (Nat.clog 2 q.2.1 + 1))) := by
-  obtain ⟨C₁, hstage1⟩ := exists_computableInO_stage1
-  obtain ⟨c₁, hlen1⟩ := hstage1.length_le
-  obtain ⟨Tm, Sm, hTm, hSm, hmap⟩ := computableInPolyTime_mapGenSuperdiagTuple.exists_computableInO
-  obtain ⟨ct, dt, hTm_le⟩ := hTm.exists_le
-  obtain ⟨cs, ds, hSm_le⟩ := hSm.exists_le
-  set D := max dt ds
-  set M := (2 * (c₁ + 1)) ^ D
-  set K := (ct + cs + 1) * M + 1
-  refine ⟨C₁ * (D + 1), (hmap.comp hstage1).mono K (fun q => ?_) (fun q => ?_)⟩
+      (fun q => let (n, d, W) := q; (n + d + W + 2) ^ (C * (Nat.clog 2 d + 1)))
+      (fun q => let (n, d, W) := q; (n + d + W + 2) ^ (C * (Nat.clog 2 d + 1))) := by
+  obtain ⟨C₀, hroabp⟩ := exists_computableInO_genROABPHittingSet
+  obtain ⟨dp, hprep⟩ := (by polytime : ComputableInPolyTime
+    (fun q : ℕ × ℕ × ℕ => (q.2.1, q.2.2, q.1 - 1))
+    encNoncommABPParams encROABPParams).exists_computableInO_pow
+  have hnd :=
+    (by fun_prop : ComputableInO (fun q : ℕ × ℕ × ℕ => (q.1, q.2.1))
+      encNoncommABPParams (encProd encUnary encUnary) _ _)
+  have hstage1 : ComputableInO
+      (fun q : ℕ × ℕ × ℕ => ((q.1, q.2.1), genROABPHittingSet q.2.1 q.2.2 (q.1 - 1)))
+      encNoncommABPParams (encProd (encProd encUnary encUnary) encNatPointList)
+      (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ ((C₀ + 2 * dp + 2) * (Nat.clog 2 q.2.1 + 1)))
+      (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ ((C₀ + 2 * dp + 2) * (Nat.clog 2 q.2.1 + 1))) := by
+    refine (hnd.prod (hroabp.comp hprep)).mono 4 (fun q => ?_) (fun q => ?_)
+    all_goals
+      rcases q with ⟨n, d, W⟩
+      set Q := n + d + W + 2
+      set L1 := Nat.clog 2 d + 1
+      set P := Q ^ ((C₀ + 2 * dp + 2) * L1)
+      have hQ2 : 2 ≤ Q := by omega
+      have hL1 : 1 ≤ L1 := Nat.succ_pos _
+      have hlen : (encNoncommABPParams (n, d, W)).length + 1 ≤ Q ^ 2 := by
+        have h2Q : (encNoncommABPParams (n, d, W)).length + 1 ≤ 2 * Q := by
+          enc_len [encNoncommABPParams]
+        nlinarith
+      have h1 : ((encNoncommABPParams (n, d, W)).length + 1) ^ dp ≤ P :=
+        ((Nat.pow_le_pow_left hlen dp).trans_eq (by rw [← pow_mul])).trans
+          (Nat.pow_le_pow_right (by omega)
+            (le_trans (by omega) (Nat.le_mul_of_pos_right _ hL1)))
+      have h2 : (d + W + (n - 1) + 2) ^ (C₀ * L1) ≤ P :=
+        (Nat.pow_le_pow_left (by omega) _).trans
+          (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right L1 (by omega)))
+      dsimp only [L1] at h2
+      have h3 : Q ^ 2 ≤ P :=
+        Nat.pow_le_pow_right (by omega) (le_trans (by omega) (Nat.le_mul_of_pos_right _ hL1))
+      have hm1 : (encProd encUnary encUnary (n, d)).length ≤
+          (encNoncommABPParams (n, d, W)).length := by enc_len [encNoncommABPParams]
+      dsimp only at hnd ⊢
+      omega
+  obtain ⟨D, hcomp⟩ := exists_computableInO_comp_polyTime
+    (fun _ => Nat.one_le_pow _ _ (by omega)) hstage1 computableInPolyTime_mapGenSuperdiagTuple
+  refine ⟨(C₀ + 2 * dp + 2) * D, hcomp.mono_le ?_ ?_⟩
   all_goals
-    rcases q with ⟨n, d, W⟩
-    generalize hQ : n + d + W + 2 = Q
-    set L1 := Nat.clog 2 d + 1
-    set B := Q ^ (C₁ * L1)
-    set mid := ((n, d), genROABPHittingSet d W (n - 1))
-    set midLen := (encProd (encProd encUnary encUnary) encNatPointList mid).length
-    have hB1 : 1 ≤ B := Nat.one_le_pow _ _ (by omega)
-    have hmid : midLen + 1 ≤ 2 * (c₁ + 1) * B := by
-      have hl := hlen1 (n, d, W)
-      dsimp only at hl
-      rw [hQ] at hl
-      calc midLen + 1 ≤ c₁ * (B + 1) + 1 := Nat.add_le_add_right hl 1
-        _ ≤ c₁ * (2 * B) + 2 * B :=
-            Nat.add_le_add (Nat.mul_le_mul_left c₁ (by omega)) (by omega)
-        _ = 2 * (c₁ + 1) * B := by ring
-    set P := Q ^ (C₁ * (D + 1) * L1)
-    have hpow {e : ℕ} (he : e ≤ D) : (midLen + 1) ^ e ≤ M * P := by
-      have hBpow : B ^ e ≤ P := by
-        dsimp only [B, P]
-        rw [← pow_mul]
-        refine Nat.pow_le_pow_right (by omega) ?_
-        calc C₁ * L1 * e = C₁ * e * L1 := by ring
-          _ ≤ C₁ * (D + 1) * L1 :=
-              Nat.mul_le_mul_right L1 (Nat.mul_le_mul_left C₁ (by omega))
-      calc (midLen + 1) ^ e ≤ (2 * (c₁ + 1) * B) ^ e := Nat.pow_le_pow_left hmid e
-        _ = (2 * (c₁ + 1)) ^ e * B ^ e := mul_pow _ _ e
-        _ ≤ M * P := Nat.mul_le_mul (Nat.pow_le_pow_right (by omega) he) hBpow
-    have hB_le : B ≤ P :=
-      Nat.pow_le_pow_right (by omega)
-        (Nat.mul_le_mul_right L1 (Nat.le_mul_of_pos_right C₁ (Nat.succ_pos D)))
-    have hM1 : 1 ≤ M := Nat.one_le_pow _ _ (by omega)
-    have hbound {c : ℕ} (hc : c ≤ ct + cs) : B + c * (M * P) ≤ K * (P + 1) := by
-      calc B + c * (M * P) ≤ M * P + c * (M * P) :=
-            Nat.add_le_add (hB_le.trans (Nat.le_mul_of_pos_left P hM1)) le_rfl
-        _ = (c + 1) * M * P := by ring
-        _ ≤ K * (P + 1) :=
-            Nat.mul_le_mul ((Nat.mul_le_mul_right M (by omega)).trans (Nat.le_succ _))
-              (Nat.le_succ P)
-    have ht := (hTm_le mid).trans (Nat.mul_le_mul_left ct (hpow (le_max_left dt ds)))
-    have hs := (hSm_le mid).trans (Nat.mul_le_mul_left cs (hpow (le_max_right dt ds)))
-    have hKt := hbound (Nat.le_add_right ct cs)
-    have hKs := hbound (Nat.le_add_left cs ct)
-    omega
+    rintro ⟨n, d, W⟩
+    simp only [← pow_mul]
+    exact Nat.pow_le_pow_right (by omega) (by ring_nf; rfl)
 
 /-! ### Boundary and non-vacuity checks -/
 
