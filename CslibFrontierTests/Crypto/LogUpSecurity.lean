@@ -43,7 +43,6 @@ example : logUpFracCheckWord 11 5 [1, 2, 1] [3, 2, 1] [0, 1, 2] = true := by
   have hp : Nat.Prime 11 := by decide
   have h6 : (6 : ZMod 11)⁻¹ = 2 := ZMod.inv_eq_of_mul_eq_one 11 6 2 (by decide)
   have h7 : (7 : ZMod 11)⁻¹ = 8 := ZMod.inv_eq_of_mul_eq_one 11 7 8 (by decide)
-  have h8 : (8 : ZMod 11)⁻¹ = 7 := ZMod.inv_eq_of_mul_eq_one 11 8 7 (by decide)
   have hne1 : (5 : ZMod 11) + (1 : ℕ) ≠ 0 := by decide
   have hne2 : (5 : ZMod 11) + (2 : ℕ) ≠ 0 := by decide
   have hne3 : (5 : ZMod 11) + (3 : ℕ) ≠ 0 := by decide
@@ -309,7 +308,8 @@ theorem logUp_wraparound_boundary :
     rcases hx with rfl | rfl | rfl <;> exact h2ne
   · intro y hy
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-    subst hy; exact h2ne
+    subst hy
+    exact h2ne
 
 /-- Without pole avoidance (`(β + x) % q ≠ 0`), Lean's `0⁻¹ = 0` convention lets `f = [1, 2]`
 agree algebraically with `t = [1]`, `m = [1]` at `β = 1` over `ZMod 3`, whereas `logUpFracCheckWord`

@@ -10,17 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Interactive.Basic
-public import CslibFrontier.Computability.Interactive.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Protocols.LogUp
+public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level algorithms and interactive reductions for Bayer–Groth grand products and LogUp
@@ -44,6 +42,38 @@ and compiled word-oracle verifiers (`Cslib.Probability.FunctionOracleComp`) buil
 Soundness and completeness theorems, Fiat–Shamir random-oracle reductions, `IP` membership on
 prime-modulus promise domains, and boundary refutations live in
 `CslibFrontier.Crypto.Computational.LogUp.Security`.
+
+## Main definitions
+
+* `Cslib.Crypto.LogUp.GrandProdInstance`, `Cslib.Crypto.LogUp.PrimeGrandProdInstance`,
+  `Cslib.Crypto.LogUp.encGrandProdInstance`, `Cslib.Crypto.LogUp.encPrimeGrandProdInstance`:
+  binary-encoded grand-product instances and prime-modulus promise domain.
+* `Cslib.Crypto.LogUp.LogUpInstance`, `Cslib.Crypto.LogUp.PrimeLogUpInstance`,
+  `Cslib.Crypto.LogUp.encLogUpInstance`, `Cslib.Crypto.LogUp.encPrimeLogUpInstance`:
+  binary-encoded LogUp instances and prime-modulus promise domain.
+* `Cslib.Crypto.LogUp.grandProdCheckWord`, `Cslib.Crypto.LogUp.logUpWellFormedWord`,
+  `Cslib.Crypto.LogUp.logUpMultsWord`, `Cslib.Crypto.LogUp.logUpFracCheckWord`:
+  deterministic word-level modular evaluators and checkers.
+* `Cslib.Crypto.LogUp.grandProdReduction`, `Cslib.Crypto.LogUp.logUpVerifyCond`,
+  `Cslib.Crypto.LogUp.logUpReduction`: plain-model interactive reductions and LogUp verification
+  predicate.
+* `Cslib.Crypto.LogUp.grandProdWordVerifier`, `Cslib.Crypto.LogUp.logUpWordVerifier`,
+  `Cslib.Crypto.LogUp.logUpHonestWordProver`: compiled word-oracle verifiers and honest prover.
+
+## Main results
+
+* `Cslib.Crypto.LogUp.grandProdCheckWord_iff`, `Cslib.Crypto.LogUp.logUpWellFormedWord_iff`,
+  `Cslib.Crypto.LogUp.logUpFracCheckWord_iff`: exact `ZMod` bridges for the word checkers.
+* `Cslib.Crypto.LogUp.computableInPolyTime_grandProdCheckWord`,
+  `Cslib.Crypto.LogUp.computableInPolyTime_logUpWellFormedWord`,
+  `Cslib.Crypto.LogUp.computableInPolyTime_logUpMultsWord`,
+  `Cslib.Crypto.LogUp.computableInPolyTime_logUpFracCheckWord`: binary polynomial-time
+  certificates for the deterministic word algorithms.
+* `Cslib.Crypto.LogUp.isOraclePPTOn_grandProdWordVerifier`,
+  `Cslib.Crypto.LogUp.isOraclePPTOn_grandProdWordVerifier_default`,
+  `Cslib.Crypto.LogUp.isOraclePPTOn_logUpWordVerifier`,
+  `Cslib.Crypto.LogUp.isOraclePPTOn_logUpWordVerifier_default`: strict oracle-PPT verifier
+  certificates.
 -/
 
 public section
@@ -308,7 +338,8 @@ theorem logUpMultsWord_mem_lt {q : ℕ} {f : List ℕ} (hf : f.length < q) (t : 
     ∀ c ∈ logUpMultsWord q f t, c < q := by
   intro c hc
   by_cases hq : q = 0
-  · subst hq; simp [logUpMultsWord] at hc
+  · subst hq
+    simp [logUpMultsWord] at hc
   · simp only [logUpMultsWord, hq, ↓reduceIte, List.mem_map] at hc
     obtain ⟨y, _, rfl⟩ := hc
     exact (List.count_le_length.trans (by simp)).trans_lt hf
@@ -520,17 +551,8 @@ private abbrev encScalarListInput : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
   change ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List ℕ => p.2.foldl (grandProdStep p.1) (if p.1.1 = 0 then 0 else 1 % p.1.1))
     encScalarListInput encNat
-  have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1)
-      encScalarListInput (encProd encNat encNat) := by polytime
-  have hlist : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
-      encScalarListInput (encList encNat) := by polytime
-  have hinit : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List ℕ => if p.1.1 = 0 then 0 else 1 % p.1.1)
-      encScalarListInput encNat := by polytime
-  have hbound : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
-      encScalarListInput encNat := by polytime
-  refine ComputableInPolyTime.foldlWith_nat_le hpar hlist hinit hbound
-    computableInPolyTime_grandProdStep
+  refine ComputableInPolyTime.foldlWith_nat_le (bound := fun p => p.1.1)
+    (by polytime) (by polytime) (by polytime) (by polytime) computableInPolyTime_grandProdStep
     (fun p => by
       split_ifs with h
       · simp
@@ -649,14 +671,9 @@ private theorem computableInPolyTime_logUpWitnessStep :
   change ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List ℕ => p.2.foldl (logUpWitnessStep p.1) 0)
     encScalarListInput encNat
-  have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1)
-      encScalarListInput (encProd encNat encNat) := by polytime
-  have hl : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
-      encScalarListInput (encList encNat) := by polytime
-  have hbound : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
-      encScalarListInput encNat := by polytime
-  refine ComputableInPolyTime.foldlWith_nat_le hpar hl
-    (ComputableInPolyTime.const 0) hbound computableInPolyTime_logUpWitnessStep
+  refine ComputableInPolyTime.foldlWith_nat_le (bound := fun p => p.1.1)
+    (by polytime) (by polytime) (ComputableInPolyTime.const 0) (by polytime)
+    computableInPolyTime_logUpWitnessStep
     (fun _ => Nat.zero_le _) fun p _ _ _ _ => by
       simp only [logUpWitnessStep]
       split_ifs with h
@@ -749,6 +766,15 @@ verifier samples a scalar challenge `β : ZMod q`. -/
 abbrev logUpSpec (q : ℕ) : Spec :=
   [.prover (List ℕ) (OracleInterface.full _), .verifier (ZMod q)]
 
+/-- Verification predicate for Haböck's LogUp lookup argument in prime field `ZMod q`:
+deduplicated table `t`, `f.length < q`, matching multiplicity length with entries `< q`,
+pole avoidance for both `f` and `t`, and equality of the logarithmic-derivative sums. -/
+abbrev logUpVerifyCond (q : ℕ) [Fact (Nat.Prime q)]
+    (f t : List (ZMod q)) (m : List ℕ) (β : ZMod q) : Prop :=
+  t.Nodup ∧ f.length < q ∧ m.length = t.length ∧ (∀ j : Fin t.length, m.getD j.val 0 < q) ∧
+    (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
+    logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β
+
 /-- Plain-model interactive reduction for Haböck's LogUp lookup argument in prime field `ZMod q`:
 honest prover computes multiplicities `t.map (fun y => f.count y)`, verifier validates `t.Nodup`,
 `f.length < q`, `m.length = t.length`, `∀ j, m[j] < q`, samples `β : ZMod q`, avoids poles, and
@@ -765,15 +791,8 @@ checks equality of the logarithmic-derivative sums. -/
       decide := fun ft r => do
         let m : List ℕ ← OracleComp.query
           (spec := OracleSpec.empty ⊕ₒ msgSpec (logUpSpec q)) (.inr (.inl ()))
-        let f := ft.1
-        let t := ft.2
-        let β : ZMod q := r.1
-        let ok : Prop :=
-          t.Nodup ∧ f.length < q ∧ m.length = t.length ∧
-            (∀ j : Fin t.length, m.getD j.val 0 < q) ∧
-            (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
-            logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β
-        return open Classical in if decide ok then some () else none }
+        return open Classical in
+          if decide (logUpVerifyCond q ft.1 ft.2 m r.1) then some () else none }
 
 /-- Word-level Bayer–Groth grand-product verifier sampling `γ ← sampleModNat coinWidth q` and
 forwarding `encNat γ` to the untyped prover oracle. -/
@@ -806,10 +825,8 @@ forwarding `encNat γ` to the untyped prover oracle. -/
 /-- Compiled polynomial-time honest word prover for `logUpWordVerifier`, outputting
 `encList encNat (logUpMultsWord inst.modulus inst.witness inst.table)`. -/
 @[expose] noncomputable def logUpHonestWordProver (inst : LogUpInstance) :
-    Complexity.Prover Unit where
-  State := Unit
-  init := ()
-  respond _ _ := PMF.pure (encNatList (logUpMultsWord inst.modulus inst.witness inst.table), ())
+    Complexity.Prover Unit :=
+  Complexity.Prover.const (encNatList (logUpMultsWord inst.modulus inst.witness inst.table))
 
 /-! ### Oracle-PPT verifier certificates -/
 
@@ -818,33 +835,10 @@ forwarding `encNat γ` to the untyped prover oracle. -/
 theorem isOraclePPTOn_grandProdWordVerifier :
     IsOraclePPTOn (encProd encUnary encGrandProdInstance) encBool
       (fun p => grandProdWordVerifier p.1 p.2) := by
-  let encIn := encProd encUnary encGrandProdInstance
-  have hSample : IsOraclePPTOn encIn encNat
-      (fun p => ProbOracleComp.sample (sampleModNat p.1 p.2.modulus)) :=
-    (isPPTOn_sampleModNat (by polytime) (by polytime)).isOraclePPTOn (Operation := Unit)
-  have hSend : IsOraclePPTOn (encProd encIn encNat) encBits
-      (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
-    IsOraclePPTOn.query_take ()
-      ((ComputableInPolyTime.of_eq (f := encNat) (encIn := encNat) (encOut := encBits)
-        fun _ => rfl).comp (by polytime))
-      (ComputableInPolyTime.const 0)
-  have hPost : ComputableInPolyTime
-      (fun u : ((ℕ × GrandProdInstance) × ℕ) × List Bool =>
-        grandProdCheckWord u.1.1.2.modulus u.1.2 u.1.1.2.left u.1.1.2.right)
-      (encProd (encProd encIn encNat) encBits) encBool :=
-    computableInPolyTime_grandProdCheckWord.comp
-      (by polytime : ComputableInPolyTime
-        (fun u : ((ℕ × GrandProdInstance) × ℕ) × List Bool =>
-          ((u.1.1.2.modulus, u.1.2), (u.1.1.2.left, u.1.1.2.right)))
-        (encProd (encProd encIn encNat) encBits)
-        (encProd (encProd encNat encNat) (encProd encNatList encNatList)))
-  have hBody : IsOraclePPTOn encIn encBool (fun p => do
-      let γ ← ProbOracleComp.sample (sampleModNat p.1 p.2.modulus)
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
-      return grandProdCheckWord p.2.modulus γ p.2.left p.2.right) :=
-    hSample.bind_with (hSend.bind_with (hPost.isOraclePPTOn (Operation := Unit)))
-  simpa only [grandProdWordVerifier] using
-    IsOraclePPTOn.cond (by polytime) hBody ((ComputableInPolyTime.const false).isOraclePPTOn)
+  have _ : IsPPTOn (encProd encUnary encGrandProdInstance) encNat
+      (fun p => sampleModNat p.1 p.2.modulus) :=
+    isPPTOn_sampleModNat (by polytime) (by polytime)
+  realize_ppt [grandProdWordVerifier]
 
 /-- Fixed-margin `grandProdWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
 polynomial time in `encGrandProdInstance` alone. -/
@@ -854,59 +848,15 @@ theorem isOraclePPTOn_grandProdWordVerifier_default :
   isOraclePPTOn_grandProdWordVerifier.preprocess
     (prepare := fun inst : GrandProdInstance => (defaultCoinWidth inst.modulus, inst)) (by polytime)
 
-private theorem isOraclePPTOn_logUpWordStep :
-    IsOraclePPTOn (encProd (encProd encUnary encLogUpInstance) encBits) encBool
-      (fun u : (ℕ × LogUpInstance) × List Bool =>
-        let m := decodeMultsWord u.2
-        if logUpMultsAdmissibleWord u.1.2.modulus u.1.2.table m then do
-          let β ← ProbOracleComp.sample (sampleModNat u.1.1 u.1.2.modulus)
-          let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat β)
-          return logUpFracCheckWord u.1.2.modulus β u.1.2.witness u.1.2.table m
-        else
-          return false) := by
-  let encIn := encProd encUnary encLogUpInstance
-  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
-      (fun u => ProbOracleComp.sample (sampleModNat u.1.1 u.1.2.modulus)) :=
-    (isPPTOn_sampleModNat (by polytime) (by polytime)).isOraclePPTOn (Operation := Unit)
-  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
-      (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
-    IsOraclePPTOn.query_take ()
-      ((ComputableInPolyTime.of_eq (f := encNat) (encIn := encNat) (encOut := encBits)
-        fun _ => rfl).comp (by polytime))
-      (ComputableInPolyTime.const 0)
-  have hPost : ComputableInPolyTime
-      (fun u : (((ℕ × LogUpInstance) × List Bool) × ℕ) × List Bool =>
-        logUpFracCheckWord u.1.1.1.2.modulus u.1.2 u.1.1.1.2.witness u.1.1.1.2.table
-          (decodeMultsWord u.1.1.2))
-      (encProd (encProd (encProd encIn encBits) encNat) encBits) encBool :=
-    computableInPolyTime_logUpFracCheckWord.comp
-      (by polytime : ComputableInPolyTime
-        (fun u : (((ℕ × LogUpInstance) × List Bool) × ℕ) × List Bool =>
-          ((u.1.1.1.2.modulus, u.1.2),
-            (u.1.1.1.2.witness, (u.1.1.1.2.table, decodeMultsWord u.1.1.2))))
-        (encProd (encProd (encProd encIn encBits) encNat) encBits)
-        (encProd (encProd encNat encNat) (encProd encNatList (encProd encNatList encNatList))))
-  have hThen : IsOraclePPTOn (encProd encIn encBits) encBool (fun u => do
-      let β ← ProbOracleComp.sample (sampleModNat u.1.1 u.1.2.modulus)
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat β)
-      return logUpFracCheckWord u.1.2.modulus β u.1.2.witness u.1.2.table
-        (decodeMultsWord u.2)) :=
-    hSample.bind_with (hSend.bind_with (hPost.isOraclePPTOn (Operation := Unit)))
-  exact IsOraclePPTOn.cond (by polytime) hThen ((ComputableInPolyTime.const false).isOraclePPTOn)
-
 /-- `logUpWordVerifier` runs in strict oracle polynomial time in `(coinWidth, inst)` with
 `coinWidth` encoded in unary and `inst` in binary (`encLogUpInstance`). -/
 theorem isOraclePPTOn_logUpWordVerifier :
     IsOraclePPTOn (encProd encUnary encLogUpInstance) encBool
       (fun p => logUpWordVerifier p.1 p.2) := by
-  let encIn := encProd encUnary encLogUpInstance
-  have hAsk : IsOraclePPTOn encIn encBits
-      (fun p => List.take (multListLimit p.2.modulus p.2.table) <$>
-        ProbOracleComp.query ((), [])) :=
-    IsOraclePPTOn.query_take () (ComputableInPolyTime.const []) (by polytime)
-  simpa only [logUpWordVerifier] using
-    IsOraclePPTOn.cond (by polytime) (hAsk.bind_with isOraclePPTOn_logUpWordStep)
-      ((ComputableInPolyTime.const false).isOraclePPTOn)
+  have _ : IsPPTOn (encProd (encProd encUnary encLogUpInstance) encBits) encNat
+      (fun u => sampleModNat u.1.1 u.1.2.modulus) :=
+    isPPTOn_sampleModNat (by polytime) (by polytime)
+  realize_ppt [logUpWordVerifier]
 
 /-- Fixed-margin `logUpWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
 polynomial time in `encLogUpInstance` alone. -/

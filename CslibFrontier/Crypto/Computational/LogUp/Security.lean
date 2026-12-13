@@ -10,21 +10,23 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Interactive.Basic
-public import CslibFrontier.Computability.Interactive.Plain
+public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Crypto.Computational.LogUp.Scheme
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Crypto.Protocols.LogUp
 public import CslibFrontier.Foundations.Control.Monad.Memoize
+import CslibFrontier.Computability.Interactive.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
 /-!
@@ -55,7 +57,36 @@ non-interactive security properties:
    probability at most `(Q + 1) * (D / q)` (grand product) and `(Q + 1) * ((S - 1) / q)` (LogUp).
 4. **Negative refutation (`grandProdWordVerifier_le_one_rejects`):** proves that `q ≤ 1` is
    deterministically rejected with acceptance probability `0`. Concrete boundary counterexamples
-   live in `CslibFrontierTests/Crypto/LogUpSecurity.lean`.
+   live in `CslibFrontierTests.Crypto.LogUpSecurity`.
+
+## Main definitions
+
+* `Cslib.Crypto.LogUp.grandProdIPVerifier`, `Cslib.Crypto.LogUp.logUpIPVerifier`:
+  guarded strict oracle-PPT verifiers for `IP` membership on prime-modulus promise domains.
+* `Cslib.Crypto.LogUp.fsGrandProdVerifyROM`, `Cslib.Crypto.LogUp.fsGrandProdGame`:
+  lazy-ROM Fiat–Shamir grand-product verifier and adaptive soundness experiment.
+* `Cslib.Crypto.LogUp.fsLogUpVerifyROM`, `Cslib.Crypto.LogUp.fsLogUpProveROM`,
+  `Cslib.Crypto.LogUp.fsLogUpGame`: lazy-ROM Fiat–Shamir LogUp prover, verifier, and adaptive
+  soundness experiment.
+
+## Main results
+
+* `Cslib.Crypto.LogUp.grandProdReduction_complete`,
+  `Cslib.Crypto.LogUp.grandProdReduction_sound_of_ne`,
+  `Cslib.Crypto.LogUp.logUpReduction_complete`,
+  `Cslib.Crypto.LogUp.logUpReduction_sound_of_invalid`: plain-model completeness and soundness.
+* `Cslib.Crypto.LogUp.grandProdWordVerifier_complete`,
+  `Cslib.Crypto.LogUp.grandProdWordVerifier_sound`,
+  `Cslib.Crypto.LogUp.grandProdWordVerifier_negligible_sound`,
+  `Cslib.Crypto.LogUp.grandProd_mem_IP`: word-level grand-product security and `IP` membership.
+* `Cslib.Crypto.LogUp.logUpWordVerifier_complete`,
+  `Cslib.Crypto.LogUp.logUpWordVerifier_sound`,
+  `Cslib.Crypto.LogUp.logUpWordVerifier_negligible_sound`,
+  `Cslib.Crypto.LogUp.logUp_mem_IP`: word-level LogUp security and `IP` membership.
+* `Cslib.Crypto.LogUp.fsGrandProd_complete_rom`, `Cslib.Crypto.LogUp.fsGrandProd_sound_rom_le`,
+  `Cslib.Crypto.LogUp.fsLogUp_complete_rom`, `Cslib.Crypto.LogUp.fsLogUp_sound_rom_le`:
+  completeness and adaptive `Q`-query ROM Fiat–Shamir soundness.
+* `Cslib.Crypto.LogUp.grandProdWordVerifier_le_one_rejects`: deterministic rejection for `q ≤ 1`.
 -/
 
 public section
@@ -74,28 +105,36 @@ private theorem sampleModNat_zmod_outerMeasure_le (width q : ℕ) [NeZero q] (S 
   (closeTo_uniform_sampleModNat width q).symm S
 
 private theorem acceptProb_sampleModNat_le (width q : ℕ) [NeZero q]
-    (next : ℕ → FunctionOracleComp Unit Bool) (P : Complexity.Prover Unit) (S : Set (ZMod q))
-    (hvanish : ∀ γ : ℕ, (γ : ZMod q) ∉ S → acceptProb (next γ) P = 0) :
-    acceptProb (ProbOracleComp.sample (sampleModNat width q) >>= next) P ≤
+    (check : ℕ → Bool) (P : Complexity.Prover Unit) (S : Set (ZMod q))
+    (hcheck : ∀ γ : ℕ, check γ = true → (γ : ZMod q) ∈ S) :
+    acceptProb (do
+      let γ ← ProbOracleComp.sample (sampleModNat width q)
+      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
+      return check γ) P ≤
       (PMF.uniformOfFintype (ZMod q)).toOuterMeasure S + (q : ℝ≥0∞) / 2 ^ width := by
   rw [acceptProb_sample_bind]
-  have hle : ∑' γ : ℕ, (ProbComp.eval (sampleModNat width q)) γ * acceptProb (next γ) P ≤
+  have hle : ∑' γ : ℕ, (ProbComp.eval (sampleModNat width q)) γ *
+      acceptProb (do
+        let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
+        return check γ) P ≤
       ((ProbComp.eval (sampleModNat width q)).map (Nat.cast : ℕ → ZMod q)).toOuterMeasure S := by
     rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
     refine tsum_le_tsum fun γ => ?_
     by_cases hmem : (γ : ZMod q) ∈ S
     · simp only [Set.mem_preimage, hmem, Set.indicator_of_mem]
       exact mul_le_of_le_one_right zero_le (_root_.PMF.coe_le_one _ true)
-    · simp [hmem, hvanish γ hmem]
+    · have hc : check γ = false := Bool.eq_false_iff.mpr fun h => hmem (hcheck γ h)
+      have hz : acceptProb (do
+          let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
+          return check γ) P = 0 := by
+        rw [hc]
+        refine acceptProb_eq_zero P fun x hx => ?_
+        simp only [Prover.run_bind, Prover.run_pure, Prover.run_map, Prover.run_query] at hx
+        supp_cases hx
+        rfl
+      rw [hz, mul_zero]
+      exact zero_le
   exact hle.trans (sampleModNat_zmod_outerMeasure_le width q S)
-
-private theorem acceptProb_query_return_eq_zero (w : List Bool) (P : Complexity.Prover Unit) :
-    acceptProb (do let _ ← List.take 0 <$> ProbOracleComp.query ((), w); return false) P = 0 := by
-  refine acceptProb_eq_zero P fun x hx => ?_
-  simp only [Prover.run_bind, Prover.run_pure, Prover.run_map, Prover.run_query,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hx
-  obtain ⟨_, _, h⟩ := hx
-  exact (Prod.ext_iff.mp h).1
 
 private theorem uniform_pole_avoidance_compl_le (q : ℕ) [NeZero q] (t : List (ZMod q)) :
     (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {β : ZMod q | ∀ y ∈ t, β + y ≠ 0}ᶜ ≤
@@ -116,61 +155,6 @@ private theorem uniform_pole_avoidance_compl_le (q : ℕ) [NeZero q] (t : List (
   simp only [Finset.mem_coe, Finset.filter_mem_eq_inter, Finset.univ_inter,
     ZMod.card q, ← div_eq_mul_inv]
   exact ENNReal.div_le_div_right (Nat.cast_le.mpr Finset.card_image_le) (q : ℝ≥0∞)
-
-private theorem runWith_memoize_bad_le {Query Out : Type} [BEq Query]
-    (q : ℕ) [NeZero q] (ε : ℝ≥0∞)
-    (bad : List (Query × ZMod q) → Prop)
-    (hbase : ¬ bad [])
-    (hstep : ∀ query cache, ¬ bad cache →
-      (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {v | bad ((query, v) :: cache)} ≤ ε)
-    {prog : ProbOracleComp (fun _ : Query => ZMod q) Out} {k : ℕ}
-    (hk : prog.IsQueryBounded k) :
-    (ProbOracleComp.runWith (memoize fun _ : Query => PMF.uniformOfFintype (ZMod q)) prog
-      []).toOuterMeasure {r | bad r.2} ≤
-      (k : ℝ≥0∞) * ε := by
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  refine OracleComp.toOuterMeasure_bad_le_const (bad := bad) (Sum.elim (fun _ => 0) (fun _ => 1))
-    ε ?_ hk hbase
-  intro call cache hgood
-  cases call with
-  | inl m =>
-    simp only [Sum.elim_inl, Nat.cast_zero, zero_mul, StateT.lift, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply,
-      Set.mem_ofPred_eq, hgood, ↓reduceIte, mul_zero, tsum_zero, le_rfl]
-  | inr query =>
-    dsimp only [OracleComp.sumHandler]
-    simp only [Sum.elim_inr, Nat.cast_one, one_mul]
-    cases hlu : cache.lookup query with
-    | some v =>
-      rw [memoize_of_some _ _ _ _ hlu]
-      simp [PMF.monad_pure_eq_pure, PMF.toOuterMeasure_pure_apply, hgood]
-    | none =>
-      rw [memoize_of_none _ _ _ hlu]
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq]
-      refine (le_of_eq ?_).trans (hstep query cache hgood)
-      rw [PMF.toOuterMeasure_apply]
-      refine tsum_congr fun v => ?_
-      by_cases hv : bad ((query, v) :: cache) <;> simp [hv]
-
-private theorem query_memoize_mem_support {Query : Type} [BEq Query] [LawfulBEq Query] {q : ℕ}
-    (dist : Query → _root_.PMF (ZMod q)) (key : Query) (cache : List (Query × ZMod q))
-    {v : ZMod q} {cache' : List (Query × ZMod q)}
-    (hmem : (v, cache') ∈ (memoize dist key cache).support) :
-    (key, v) ∈ cache' := by
-  cases hlu : cache.lookup key with
-  | some v₀ =>
-    rw [memoize_of_some _ _ _ _ hlu, PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    obtain ⟨rfl, rfl⟩ := hmem
-    exact List.mem_of_lookup_eq_some hlu
-  | none =>
-    simp only [memoize_of_none _ _ _ hlu, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-    obtain ⟨ans, _, hans⟩ := hmem
-    rw [Prod.mk.injEq] at hans
-    obtain ⟨rfl, rfl⟩ := hans
-    exact List.mem_cons_self
 
 private theorem rom_query_game_sound_le {Query : Type} [BEq Query] [LawfulBEq Query]
     (q : ℕ) [NeZero q] (ε : ℝ≥0∞)
@@ -194,56 +178,59 @@ private theorem rom_query_game_sound_le {Query : Type} [BEq Query] [LawfulBEq Qu
     let v ← ProbOracleComp.query key
     return condb key && check key v
   let μ := ProbOracleComp.runWith (memoize fun _ : Query => PMF.uniformOfFintype (ZMod q)) prog []
-  have hQ_game : prog.IsQueryBounded (Q + 1) := by
-    refine hQ.bind_on_support fun key _ => ?_
-    exact (OracleComp.IsCostBounded.query (spec := _)
-      (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inr key)).bind fun _ => .pure _ 0
-  have hsupp : ∀ r ∈ μ.support, r.1 = true → bad r.2 := by
-    intro ⟨ok, cache'⟩ hmem htrue
-    simp only [μ, prog, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-    obtain ⟨⟨key, c1⟩, _, ⟨v, c2⟩, hqm, heq⟩ := hmem
-    obtain ⟨h1, h2⟩ := Prod.ext_iff.mp heq
-    dsimp only at h1 h2
-    rw [h1] at htrue
-    rw [h2]
-    have hkv := query_memoize_mem_support _ key c1 hqm
-    simp only [Bool.and_eq_true] at htrue
-    exact hwin key v c2 (hcond key htrue.1) htrue.2 hkv
+  have hQ_game : prog.IsQueryBounded (Q + 1) :=
+    hQ.bind_on_support fun key _ =>
+      (OracleComp.IsCostBounded.query (spec := _)
+        (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inr key)).bind fun _ => .pure _ 0
   have hle_bad : μ.toOuterMeasure {r | r.1 = true} ≤ μ.toOuterMeasure {r | bad r.2} := by
-    classical
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun r => ?_
-    by_cases hmem : r ∈ μ.support
-    · by_cases hr1 : r.1 = true
-      · simp [hr1, hsupp r hmem hr1]
-      · simp [hr1]
-    · have h0 : μ r = 0 := Classical.not_not.mp (mt (_root_.PMF.mem_support_iff μ r).mpr hmem)
-      rw [Set.indicator_apply, Set.indicator_apply, h0]
-      simp
-  have hbound := runWith_memoize_bad_le q ε bad hbase hstep hQ_game
-  simpa only [Nat.cast_add, Nat.cast_one] using hle_bad.trans hbound
+    refine μ.toOuterMeasure_mono fun ⟨ok, cache'⟩ ⟨htrue, hmem⟩ => ?_
+    simp only [μ, prog, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure] at hmem
+    supp_cases hmem with ⟨⟨key, c1⟩, _, ⟨v, c2⟩, hqm, rfl, rfl⟩
+    have hkv : (key, v) ∈ cache' := by
+      rcases (RandomOracle.mem_support_memoize_iff _ key c1 (v, cache')).mp hqm with
+        ⟨hlookup, hnext⟩ | ⟨_, _, hnext⟩
+      · dsimp only at hlookup hnext
+        rw [hnext]
+        obtain ⟨_, _, hlist, _⟩ := List.lookup_eq_some_iff.mp hlookup
+        simp [hlist]
+      · dsimp only at hnext
+        rw [hnext]
+        exact List.mem_cons_self
+    simp only [Set.mem_ofPred_eq, Bool.and_eq_true] at htrue
+    exact hwin key v cache' (hcond key htrue.1) htrue.2 hkv
+  have hmem_step : ∀ query cache, ¬ bad cache →
+      (memoize (fun _ : Query => PMF.uniformOfFintype (ZMod q)) query cache).toOuterMeasure
+        {x | bad x.2} ≤ ((fun _ : Query => 1) query : ℕ) * ε := by
+    intro query cache hgood
+    simp only [Nat.cast_one, one_mul]
+    cases hlu : cache.lookup query with
+    | some v =>
+      rw [memoize_of_some _ _ _ _ hlu]
+      simp [PMF.monad_pure_eq_pure, PMF.toOuterMeasure_pure_apply, hgood]
+    | none =>
+      rw [memoize_of_none _ _ _ hlu]
+      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq]
+      refine (le_of_eq ?_).trans (hstep query cache hgood)
+      rw [PMF.toOuterMeasure_apply]
+      refine tsum_congr fun v => ?_
+      by_cases hv : bad ((query, v) :: cache) <;> simp [hv]
+  have hbound := ProbOracleComp.toOuterMeasure_bad_le (bad := bad)
+    (fun _ => 1) (fun _ => ε) 0 hmem_step (fun _ _ _ _ _ _ => by simp) hQ_game hQ_game hbase
+  simpa only [Nat.cast_add, Nat.cast_one, mul_zero, add_zero] using hle_bad.trans hbound
 
 private theorem logUpMultsWord_getD_eq {q : ℕ} (hp : Nat.Prime q) {f t : List ℕ}
     (j : Fin (t.map (Nat.cast : ℕ → ZMod q)).length) :
     (logUpMultsWord q f t).getD j.val 0 =
       (f.map (Nat.cast : ℕ → ZMod q)).count (t.map (Nat.cast : ℕ → ZMod q))[j] := by
-  have : NeZero q := ⟨hp.ne_zero⟩
   have hlen : (logUpMultsWord q f t).length = t.length := logUpMultsWord_length hp.pos f t
   have hlt : j.val < t.length := by simpa using j.isLt
-  rw [List.getD_eq_getElem _ _ (by rw [hlen]; exact hlt)]
+  rw [List.getD_eq_getElem _ _ (hlen.symm ▸ hlt)]
   simp only [logUpMultsWord, hp.ne_zero, ↓reduceIte, Fin.getElem_fin, List.getElem_map,
     List.count_eq_countP, List.countP_map]
-  congr 1
-  funext z
-  apply Bool.eq_iff_iff.mpr
-  simp only [Function.comp_def, beq_iff_eq]
-  constructor
-  · intro h
-    rw [← ZMod.natCast_mod z q, ← ZMod.natCast_mod t[j.val] q, h]
-  · intro h
-    have hv := congrArg ZMod.val h
-    simpa [ZMod.val_natCast] using hv
+  refine congrArg (List.countP · f) (funext fun z => Bool.eq_iff_iff.mpr ?_)
+  simpa [Function.comp_def, beq_iff_eq] using (ZMod.natCast_eq_natCast_iff' z t[j.val] q).symm
 
 private theorem ennreal_cast_sub_one (n : ℕ) :
     ((n - 1 : ℕ) : ℝ≥0∞) = (n : ℝ≥0∞) - 1 := by
@@ -252,13 +239,9 @@ private theorem ennreal_cast_sub_one (n : ℕ) :
 private theorem ennreal_sum_div_toNNReal_le {x : ℝ≥0∞} {a q w : ℕ} (hq : q ≠ 0)
     (hx : x ≤ (a : ℝ≥0∞) / q + (q : ℝ≥0∞) / 2 ^ w) :
     x.toNNReal ≤ (a : ℝ≥0) * (1 / (q : ℝ≥0)) + (q : ℝ≥0) / 2 ^ w := by
-  have hq_ne : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq
-  have hfin : (a : ℝ≥0∞) / q + (q : ℝ≥0∞) / 2 ^ w < ⊤ := by finiteness
-  have hle := ENNReal.toNNReal_mono hfin.ne hx
-  rw [ENNReal.toNNReal_add (by finiteness) (by finiteness), ENNReal.toNNReal_div,
-    ENNReal.toNNReal_div, ENNReal.toNNReal_natCast, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat, div_eq_mul_inv, ← one_div] at hle
-  exact hle
+  have : NeZero q := ⟨hq⟩
+  rw [mul_one_div]
+  ennreal_to_nnreal using hx
 
 private theorem logUp_honest_mults_spec {q : ℕ} {f t : List (ZMod q)} (hf : f.length < q) :
     let m := t.map (fun y => f.count y)
@@ -310,12 +293,6 @@ private theorem one_fourth_add_inv_pow_64_le_one_third :
     ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat] using
     ENNReal.coe_le_coe.mpr hnn
 
-private def logUpVerifyCond (q : ℕ) [Fact (Nat.Prime q)]
-    (f t : List (ZMod q)) (m : List ℕ) (β : ZMod q) : Prop :=
-  t.Nodup ∧ f.length < q ∧ m.length = t.length ∧ (∀ j : Fin t.length, m.getD j.val 0 < q) ∧
-    (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
-    logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β
-
 private theorem logUpVerifyCond_honest {q : ℕ} [Fact (Nat.Prime q)] {f t : List (ZMod q)}
     (hnodup : t.Nodup) (hf : f.length < q) (hsub : ∀ x ∈ f, x ∈ t) {β : ZMod q}
     (htβ : ∀ y ∈ t, β + y ≠ 0) :
@@ -338,16 +315,14 @@ private theorem logUpReduction_outputOn (q : ℕ) [Fact (Nat.Prime q)]
       open Classical in if logUpVerifyCond q ft.1 ft.2 τ.1 τ.2.1 then some () else none := by
   have h : (logUpReduction q).verifier.outputOn ft τ =
       open Classical in
-      if decide (ft.2.Nodup ∧ ft.1.length < q ∧ τ.1.length = ft.2.length ∧
-          (∀ j : Fin ft.2.length, τ.1.getD j.val 0 < q) ∧
-          (∀ x ∈ ft.1, τ.2.1 + x ≠ 0) ∧ (∀ y ∈ ft.2, τ.2.1 + y ≠ 0) ∧
-          logUpWitnessEval ft.1 τ.2.1 =
-            logUpTableEval ft.2 (fun j => τ.1.getD j.val 0) τ.2.1)
-      then some () else none := rfl
+      if decide (logUpVerifyCond q ft.1 ft.2 τ.1 τ.2.1) then some () else none := rfl
   rw [h]
   classical
-  by_cases hok : logUpVerifyCond q ft.1 ft.2 τ.1 τ.2.1 <;>
-    simp [logUpVerifyCond]
+  split_ifs with h1 h2 h3
+  · rfl
+  · exact absurd (of_decide_eq_true h1) h2
+  · exact absurd (decide_eq_true h3) h1
+  · rfl
 
 /-! ### Plain-model interactive completeness and soundness -/
 
@@ -422,7 +397,8 @@ theorem logUpReduction_complete (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod
   refine (tsum_le_tsum fun β => ?_).trans
     (by rw [← PMF.toOuterMeasure_apply]; exact uniform_pole_avoidance_compl_le q t)
   by_cases htβ : ∀ y ∈ t, β + y ≠ 0
-  · simp [logUpVerifyCond_honest hnodup hf hsub htβ]
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true (logUpVerifyCond_honest hnodup hf hsub htβ))]
+    simp
   · exact (mul_le_of_le_one_right zero_le (by split_ifs <;> simp)).trans
       (le_of_eq (by simp [Set.mem_ofPred_eq, htβ]))
 
@@ -440,7 +416,9 @@ private theorem logUpReduction_sound_prefix {q : ℕ} [Fact (Nat.Prime q)] {f t 
   classical
   rcases hpre with ⟨hnodup, hf, _, hm_lt⟩
   have hex : ∃ x ∈ f, x ∉ t := by
-    by_contra hno; push Not at hno; exact hbad ⟨hnodup, hf, hno⟩
+    by_contra hno
+    push Not at hno
+    exact hbad ⟨hnodup, hf, hno⟩
   refine le_trans (tsum_le_tsum
     (g := {β : ZMod q | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
       logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β}.indicator
@@ -533,23 +511,13 @@ theorem grandProdWordVerifier_sound (coinWidth : ℕ) (inst : GrandProdInstance)
     fun heq => hbad ⟨hp.one_lt, heq⟩
   rw [grandProdWordVerifier]
   simp only [decide_eq_true hp.one_lt, ↓reduceIte]
-  let S : Set (ZMod inst.modulus) :=
-    {γ | ((inst.left.map (Nat.cast : ℕ → ZMod inst.modulus)).map (γ + ·)).prod =
-      ((inst.right.map (Nat.cast : ℕ → ZMod inst.modulus)).map (γ + ·)).prod}
-  have hvan : ∀ γ : ℕ, (γ : ZMod inst.modulus) ∉ S →
-      acceptProb (do
-        let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
-        return grandProdCheckWord inst.modulus γ inst.left inst.right) P = 0 := by
-    intro γ hnot
-    have hc : grandProdCheckWord inst.modulus γ inst.left inst.right = false :=
-      Bool.eq_false_iff.mpr fun h => hnot (by
-        simpa only [S, Set.mem_ofPred_eq, List.map_map, Function.comp_def] using
-          (grandProdCheckWord_iff hp.one_lt inst.left inst.right).mp h)
-    simpa [hc] using acceptProb_query_return_eq_zero (encNat γ) P
-  refine (acceptProb_sampleModNat_le coinWidth inst.modulus _ P S hvan).trans ?_
   have hU := toOuterMeasure_grandProd_eval_eq_le hne
   rw [← (Monotone.map_max (f := (Nat.cast : ℕ → ℝ≥0∞)) fun _ _ => Nat.cast_le.mpr)]
-  simpa only [S, List.length_map, ZMod.card inst.modulus] using add_le_add hU le_rfl
+  refine (acceptProb_sampleModNat_le coinWidth inst.modulus
+    (fun γ => grandProdCheckWord inst.modulus γ inst.left inst.right) P _ fun γ h => ?_).trans
+    (by simpa only [List.length_map, ZMod.card inst.modulus] using add_le_add hU le_rfl)
+  simpa only [Set.mem_ofPred_eq, List.map_map, Function.comp_def] using
+    (grandProdCheckWord_iff hp.one_lt inst.left inst.right).mp h
 
 /-- Asymptotic `Negligible` soundness error of `grandProdWordVerifier` for any family of invalid
 prime-modulus instances with polynomially bounded column lengths, whenever `1 / q n` and
@@ -650,14 +618,16 @@ theorem logUpWordVerifier_complete (coinWidth : ℕ) (inst : LogUpInstance)
       ∑' β : ℕ, (ProbComp.eval (sampleModNat coinWidth inst.modulus)) β *
         if logUpFracCheckWord inst.modulus β inst.witness inst.table m = true then 1 else 0 := by
     simp only [logUpWordVerifier, hwf_b, ↓reduceIte, acceptProb, Prover.run_bind, Prover.run_map,
-      Prover.run_query, logUpHonestWordProver, StateT.run, _root_.PMF.pure_bind,
-      _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
-    rw [List.take_of_length_le hlim, decodeMultsWord_encList]; simp only [hadm, ↓reduceIte]
-    change acceptProb _
-      { State := Unit, init := (), respond := fun _ _ => .pure (encNatList m, ()) } = _
-    rw [acceptProb_sample_bind]; refine tsum_congr fun β => congrArg (_ * ·) ?_
+      Prover.run_query, logUpHonestWordProver, Prover.const, Prover.stateless, StateT.run,
+      _root_.PMF.pure_bind, _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
+    rw [List.take_of_length_le hlim, decodeMultsWord_encList]
+    simp only [hadm, ↓reduceIte]
+    change acceptProb _ (Complexity.Prover.const (encNatList m)) = _
+    rw [acceptProb_sample_bind]
+    refine tsum_congr fun β => congrArg (_ * ·) ?_
     simp only [acceptProb, Prover.run_bind, Prover.run_map, Prover.run_query, Prover.run_pure,
-      StateT.run, _root_.PMF.bind_map, _root_.PMF.pure_bind, Function.comp_def]
+      Prover.const, Prover.stateless, StateT.run, _root_.PMF.bind_map, _root_.PMF.pure_bind,
+      Function.comp_def]
     by_cases hb : logUpFracCheckWord inst.modulus β inst.witness inst.table m = true <;> simp [hb]
   rw [hacc]
   let S : Set (ZMod inst.modulus) :=
@@ -670,7 +640,8 @@ theorem logUpWordVerifier_complete (coinWidth : ℕ) (inst : LogUpInstance)
   by_cases hmem : (β : ZMod inst.modulus) ∈ S
   · have hsubZ : ∀ x ∈ inst.witness.map (Nat.cast : ℕ → ZMod inst.modulus),
         x ∈ inst.table.map (Nat.cast : ℕ → ZMod inst.modulus) := fun _ hx => by
-      obtain ⟨x₀, hx₀, rfl⟩ := List.mem_map.mp hx; exact hsub x₀ hx₀
+      obtain ⟨x₀, hx₀, rfl⟩ := List.mem_map.mp hx
+      exact hsub x₀ hx₀
     have hfrac : logUpFracCheckWord inst.modulus β inst.witness inst.table m = true :=
       (logUpFracCheckWord_iff hp hlen).mpr
         ⟨fun x hx => hmem _ (hsub x hx), fun y hy => hmem _ (List.mem_map.mpr ⟨y, hy, rfl⟩),
@@ -691,13 +662,12 @@ theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
   · have hwf_b : logUpWellFormedWord inst = true := (logUpWellFormedWord_iff inst).mpr hwf
     have hex : ∃ x ∈ inst.witness.map (Nat.cast : ℕ → ZMod inst.modulus),
         x ∉ inst.table.map (Nat.cast : ℕ → ZMod inst.modulus) := by
-      by_contra hno; push Not at hno
+      by_contra hno
+      push Not at hno
       exact hbad ⟨hwf, fun x hx => hno (x : ZMod inst.modulus) (List.mem_map.mpr ⟨x, hx, rfl⟩)⟩
-    simp only [logUpWordVerifier, hwf_b, ↓reduceIte, acceptProb,
-      ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    simp only [Prover.run_bind, Prover.run_map, Prover.run_query, PMF.toOuterMeasure_bind_apply]
-    refine Probability.PMF.tsum_mul_le_of_forall_le _ fun p => ?_
-    rcases p with ⟨rawM, s'⟩
+    simp only [logUpWordVerifier, hwf_b, ↓reduceIte, acceptProb, Prover.run_bind, Prover.run_map,
+      Prover.run_query, _root_.PMF.map_bind, _root_.PMF.bind_apply]
+    refine Probability.PMF.tsum_mul_le_of_forall_le _ fun ⟨rawM, s'⟩ => ?_
     set m := decodeMultsWord rawM
     by_cases hadm : logUpMultsAdmissibleWord inst.modulus inst.table m = true
     · simp only [hadm, ↓reduceIte]
@@ -705,38 +675,23 @@ theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
         simpa [logUpMultsAdmissibleWord, List.all_eq_true] using hadm
       have hm_lt : ∀ j : Fin (inst.table.map (Nat.cast : ℕ → ZMod inst.modulus)).length,
           m.getD j.val 0 < inst.modulus := fun j => by
-        have hlt : j.val < m.length := by rw [hm_parts.1]; simpa using j.isLt
-        rw [List.getD_eq_getElem _ _ hlt]; exact hm_parts.2 _ (List.getElem_mem hlt)
-      let P' : Complexity.Prover Unit := { P with init := s' }
-      let body : FunctionOracleComp Unit Bool := do
-        let β ← ProbOracleComp.sample (sampleModNat coinWidth inst.modulus)
-        let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat β)
-        return logUpFracCheckWord inst.modulus β inst.witness inst.table m
-      let S : Set (ZMod inst.modulus) :=
-        {β | (∀ x ∈ inst.witness.map (Nat.cast : ℕ → ZMod inst.modulus), β + x ≠ 0) ∧
-          (∀ y ∈ inst.table.map (Nat.cast : ℕ → ZMod inst.modulus), β + y ≠ 0) ∧
-          logUpWitnessEval (inst.witness.map Nat.cast) β =
-            logUpTableEval (inst.table.map Nat.cast) (fun j => m.getD j.val 0) β}
-      have hvan : ∀ β : ℕ, (β : ZMod inst.modulus) ∉ S →
-          acceptProb (do
-            let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat β)
-            return logUpFracCheckWord inst.modulus β inst.witness inst.table m) P' = 0 := by
-        intro β hnot
-        have hc : logUpFracCheckWord inst.modulus β inst.witness inst.table m = false :=
-          Bool.eq_false_iff.mpr fun h => hnot <| by
-            have hf := (logUpFracCheckWord_iff hp hm_parts.1).mp h
-            exact ⟨fun _ hx => by obtain ⟨x₀, hx₀, rfl⟩ := List.mem_map.mp hx; exact hf.1 x₀ hx₀,
-              fun _ hy => by obtain ⟨y₀, hy₀, rfl⟩ := List.mem_map.mp hy; exact hf.2.1 y₀ hy₀,
-              hf.2.2⟩
-        simpa [hc] using acceptProb_query_return_eq_zero (encNat β) P'
-      have heq_ap : (P.run body s').toOuterMeasure (Prod.fst ⁻¹' {true}) = acceptProb body P' := by
-        rw [acceptProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]; rfl
-      rw [heq_ap]
+        have hlt : j.val < m.length := by
+          rw [hm_parts.1]
+          simpa using j.isLt
+        rw [List.getD_eq_getElem _ _ hlt]
+        exact hm_parts.2 _ (List.getElem_mem hlt)
       have hU := toOuterMeasure_logUp_eval_eq_le hwf.2.1 (by simpa using hwf.2.2) hm_lt (Or.inl hex)
       rw [ennreal_cast_sub_one] at hU
-      exact (acceptProb_sampleModNat_le coinWidth inst.modulus _ P' S hvan).trans
-        (add_le_add hU le_rfl)
-    · simp [hadm, Prover.run_pure, PMF.toOuterMeasure_pure_apply]
+      refine (acceptProb_sampleModNat_le coinWidth inst.modulus
+        (fun β => logUpFracCheckWord inst.modulus β inst.witness inst.table m)
+        { P with init := s' } _ fun β h => ?_).trans (add_le_add hU le_rfl)
+      have hf := (logUpFracCheckWord_iff hp hm_parts.1).mp h
+      refine ⟨fun _ hx => ?_, fun _ hy => ?_, hf.2.2⟩
+      · obtain ⟨x₀, hx₀, rfl⟩ := List.mem_map.mp hx
+        exact hf.1 x₀ hx₀
+      · obtain ⟨y₀, hy₀, rfl⟩ := List.mem_map.mp hy
+        exact hf.2.1 y₀ hy₀
+    · simp [hadm, Prover.run_pure]
   · have hwf_b : logUpWellFormedWord inst = false :=
       Bool.eq_false_iff.mpr fun h => hwf ((logUpWellFormedWord_iff inst).mp h)
     have hz : acceptProb (logUpWordVerifier coinWidth inst) P = 0 :=
@@ -744,7 +699,8 @@ theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
         simp only [logUpWordVerifier, hwf_b, Bool.false_eq_true, ↓reduceIte,
           Prover.run_pure, PMF.mem_support_pure_iff] at hx
         exact hx ▸ rfl
-    rw [hz]; exact zero_le
+    rw [hz]
+    exact zero_le
 
 /-- Asymptotic `Negligible` soundness error of `logUpWordVerifier` for any family of invalid
 prime-modulus instances with polynomially bounded witness and table lengths, whenever `1 / q n` and
@@ -821,7 +777,8 @@ theorem logUp_mem_IP :
     have htot := (add_le_add h1 (zmod_div_two_pow_defaultCoinWidth_le
       a.val.modulus)).trans one_fourth_add_inv_pow_64_le_one_third
     have hsum : (2 / 3 : ℝ≥0∞) + 1 / 3 = 1 := by
-      rw [← ENNReal.add_div]; norm_num
+      rw [← ENNReal.add_div]
+      norm_num
       exact ENNReal.div_self (by norm_num) (by norm_num)
     have h23 : (2 / 3 : ℝ≥0∞) = 1 - 1 / 3 := by
       have hsub := (ENNReal.add_sub_cancel_right (a := (2 / 3 : ℝ≥0∞)) (b := (1 / 3 : ℝ≥0∞))
@@ -933,7 +890,8 @@ theorem fsGrandProd_sound_rom_le (q D : ℕ) [Fact (Nat.Prime q)]
       refine hmono.trans ((toOuterMeasure_grandProd_eval_eq_le hcond.1).trans ?_)
       simpa only [ZMod.card q] using ENNReal.div_le_div_right (Nat.cast_le.mpr hcond.2) (q : ℝ≥0∞)
     · have hzero : {v : ZMod q | bad ((ab, v) :: cache)} = ∅ := by
-        ext v; simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+        ext v
+        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
         rintro ⟨e, hmem, hc, hchk⟩
         rcases List.mem_cons.mp hmem with rfl | hrest
         · exact hcond hc
@@ -959,10 +917,7 @@ logarithmic-derivative sums. -/
 @[expose] def fsLogUpVerifyROM (q : ℕ) [Fact (Nat.Prime q)] (f t : List (ZMod q)) (m : List ℕ) :
     ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) Bool := do
   let β ← ProbOracleComp.query ((f, t), m)
-  return open Classical in decide
-    (t.Nodup ∧ f.length < q ∧ m.length = t.length ∧ (∀ j : Fin t.length, m.getD j.val 0 < q) ∧
-      (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
-      logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β)
+  return open Classical in decide (logUpVerifyCond q f t m β)
 
 /-- Honest non-interactive Fiat–Shamir LogUp prover returning `m = t.map (f.count ·)` after
 evaluating `H((f, t), m)`. -/
@@ -1012,18 +967,7 @@ theorem fsLogUp_complete_rom (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod q)
       simp
     · simp only [show β ∈ {β : ZMod q | ∀ y ∈ t, β + y ≠ 0}ᶜ from htβ, Set.indicator_of_mem]
       exact mul_le_of_le_one_right zero_le (Probability.PMF.toOuterMeasure_le_one _ _)
-  refine (le_of_eq ?_).trans (hle.trans (uniform_pole_avoidance_compl_le q t))
-  have hb : ((PMF.uniformOfFintype (ZMod q)).bind fun β =>
-      _root_.PMF.pure (decide (t.Nodup ∧ f.length < q ∧ m.length = t.length ∧
-          (∀ j : Fin t.length, m.getD j.val 0 < q) ∧ (∀ x ∈ f, β + x ≠ 0) ∧
-          (∀ y ∈ t, β + y ≠ 0) ∧
-          logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β),
-        [(((f, t), m), β)])) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun β =>
-        _root_.PMF.pure (decide (logUpVerifyCond q f t m β), [(((f, t), m), β)]) :=
-    congrArg (_root_.PMF.bind _) (funext fun β =>
-      congrArg _root_.PMF.pure (Prod.ext (Bool.eq_iff_iff.mpr (by simp [logUpVerifyCond])) rfl))
-  exact congrArg (fun p : _root_.PMF _ => p.toOuterMeasure {r | r.1 = true}ᶜ) hb
+  refine hle.trans (uniform_pole_avoidance_compl_le q t)
 
 /-- **Adaptive soundness of Fiat–Shamir LogUp in the lazy random-oracle model**: any `Q`-query
 adaptive probabilistic prover wins `fsLogUpGame q S P` with probability at most
@@ -1063,12 +1007,15 @@ theorem fsLogUp_sound_rom_le (q S : ℕ) [Fact (Nat.Prime q)]
       exact (MeasureTheory.OuterMeasure.mono _ hsub_v).trans (hU.trans
         (ENNReal.div_le_div_right (tsub_le_tsub_right (Nat.cast_le.mpr hcap) 1) (q : ℝ≥0∞)))
     · have hzero : {v : ZMod q | bad ((((f, t), m), v) :: cache)} = ∅ := by
-        ext v; simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+        ext v
+        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
         rintro ⟨e, hmem, hc, hchk⟩
         rcases List.mem_cons.mp hmem with rfl | hrest
         · have hv' := of_decide_eq_true hchk
           have hex : ∃ x ∈ f, x ∉ t := by
-            by_contra hno; push Not at hno; exact hc.1 ⟨hv'.1, hv'.2.1, hno⟩
+            by_contra hno
+            push Not at hno
+            exact hc.1 ⟨hv'.1, hv'.2.1, hno⟩
           exact hpre ⟨hv'.1, hv'.2.1, hv'.2.2.1, hv'.2.2.2.1, hex, hc.2⟩
         · exact hgood ⟨e, hrest, hc, hchk⟩
       simp [hzero]
@@ -1076,9 +1023,7 @@ theorem fsLogUp_sound_rom_le (q S : ℕ) [Fact (Nat.Prime q)]
       let key ← P
       let v ← ProbOracleComp.query key
       return condb key && check key v) := by
-    refine bind_congr fun ⟨⟨f, t⟩, m⟩ => ?_
-    simp only [fsLogUpVerifyROM, condb, cond, check, logUpVerifyCond, bind_assoc, pure_bind]
-    congr 1; funext β; congr 1; exact Bool.eq_iff_iff.mpr (by simp [decide_eq_true_eq])
+    simp only [fsLogUpGame, fsLogUpVerifyROM, condb, cond, check, bind_assoc, pure_bind]
   rw [heq]
   exact rom_query_game_sound_le q (((S : ℝ≥0∞) - 1) / q) P hQ cond condb
     (fun k hk => of_decide_eq_true hk) check bad (by simp [bad]) hstep
