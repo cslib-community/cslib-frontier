@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.UnindexedLeaf
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -24,9 +25,10 @@ un-indexed salted-leaf overlay lift in `CslibFrontier.Crypto.Protocols.Ligero.Un
    Fiat–Shamir cache, an `s`-round interleaved root-and-challenge loop `bcsFsLoop` is identically
    distributed to sampling `cs : Fin s → Chal` uniformly upfront, running the Merkle-only
    `bcsRootsLoop`, and programming `bcsProgramFS` into the Fiat–Shamir cache.
-3. **Batched distinct Merkle queries (`runWith_queryFinProg_eq`)**: querying `r` pairwise-distinct
-   keys from an empty Merkle cache yields `r` independent uniform `BitString σ` digests and
-   populates `idxCache`.
+3. **Batched distinct Merkle queries (`runWith_pi_query_eq`, `runWith_pi_query_empty`)**: querying
+   `r` pairwise-distinct keys absent from an initial Merkle cache `c` via `OracleComp.pi` yields `r`
+   independent uniform `BitString σ` digests and overlays `idxCache` onto `c` (specializing to
+   `idxCache` when `c` is empty).
 
 These are original supporting identities for lazy-ROM BCS compilation (motivated by
 [BenSassonChiesaSpooner2016] and [ChiesaYogev2024]; no internal theorem or chapter locators are
@@ -40,8 +42,6 @@ attributed).
   challenge vector.
 * `Cslib.Crypto.Protocols.BCS.bcsFsLoop`: interleaved `s`-round root-and-Fiat–Shamir loop in
   `BCSROMSpec`.
-* `Cslib.Crypto.Protocols.BCS.queryFinProg`: sequential query of a `Fin r`-indexed family of
-  Merkle-hash keys.
 
 ## Main results
 
@@ -53,9 +53,10 @@ attributed).
   chained Fiat–Shamir challenges.
 * `Cslib.Crypto.Protocols.BCS.runWith_bcsFsLoop_presample`: exact Fiat–Shamir pre-sampling from an
   empty initial Fiat–Shamir cache.
-* `Cslib.Crypto.Protocols.BCS.evalPure_queryFinProg`,
-  `Cslib.Crypto.Protocols.BCS.runWith_queryFinProg_eq`: pure semantics and uniform-digest /
-  `idxCache` law for `queryFinProg` on injective keys.
+* `Cslib.Crypto.Protocols.BCS.runWith_pi_query_eq`,
+  `Cslib.Crypto.Protocols.BCS.runWith_pi_query_empty`: uniform-digest / `idxCache` overlay law for
+  `OracleComp.pi` on injective Merkle-hash keys disjoint from an initial cache (and empty-cache
+  specialization).
 
 ## References
 
@@ -86,17 +87,8 @@ theorem runWith_bcs_liftLeft {Stmt Chal α : Type} [DecidableEq Stmt] [Decidable
         (Cache.sum cMT cFS) =
       (runWith (answer (fun _ => BitString.uniformList σ)) P cMT).map
         fun p => (p.1, Cache.sum p.2 cFS) := by
-  induction P using OracleComp.induction generalizing cMT with
-  | pure _ => simp only [liftLeft_pure, runWith_pure, PMF.pure_map]
-  | query_bind q cont ih =>
-    rw [liftLeft_freeMBind, liftLeft_query, runWith_freeMBind, runWith_query,
-      runWith_freeMBind, runWith_query, bcsOracleDist_eq_sum, answer_sum_inl,
-      PMF.bind_map, PMF.map_bind]
-    congr 1
-    funext p
-    dsimp only [Function.comp_apply]
-    rw [← bcsOracleDist_eq_sum]
-    exact ih p.1 p.2
+  rw [bcsOracleDist_eq_sum]
+  exact runWith_answer_sum_liftLeft _ _ P cMT cFS
 
 /-- Program the `r` transcript-chained Fiat–Shamir entries `(x, rts_{≤j}, cs_{<j}) ↦ cs_j`. -/
 @[expose] def bcsProgramFS {Stmt Chal : Type} [DecidableEq Stmt] [DecidableEq Chal] (x : Stmt) :
@@ -308,82 +300,71 @@ theorem runWith_bcsFsLoop_presample {r : ℕ} {Stmt Chal : Type} [DecidableEq St
     rw [PMF.bind_comm]
     rfl
 
-/-- Sequentially query a `Fin r`-indexed family of Merkle-hash keys. -/
-@[expose] def queryFinProg : (r : ℕ) → (Fin r → List Bool) →
-    OracleComp MerkleHashSpec (Fin r → List Bool)
-  | 0, _ => pure Fin.elim0
-  | r + 1, ks => do
-    let prev ← queryFinProg r (Fin.init ks)
-    let v ← OracleComp.query (ks (Fin.last r))
-    pure (Fin.snoc prev v)
-
-/-- Pure-oracle semantics of `queryFinProg`. -/
-theorem evalPure_queryFinProg (h : List Bool → List Bool) :
-    ∀ r (ks : Fin r → List Bool), evalPure h (queryFinProg r ks) = fun i => h (ks i)
-  | 0, _ => funext fun i => i.elim0
-  | r + 1, ks => by
-    simp only [queryFinProg, evalPure_bind, evalPure_queryFinProg h r, evalPure_query,
-      evalPure_pure]
-    funext i
-    refine Fin.lastCases (by simp only [Fin.snoc_last]) (fun j => ?_) i
-    simp only [Fin.snoc_castSucc, Fin.init_def]
-
-/-- Querying `r` pairwise-distinct keys from an empty Merkle cache yields uniform `BitString σ`
-digests and populates `idxCache`. -/
-theorem runWith_queryFinProg_eq (σ : ℕ) :
-    ∀ r (ks : Fin r → List Bool), Function.Injective ks →
-      runWith (answer (fun _ => BitString.uniformList σ)) (queryFinProg r ks) (fun _ => none) =
+/-- Querying `r` pairwise-distinct keys absent from `c` via `OracleComp.pi` yields independent
+uniform `BitString σ` digests and overlays `idxCache` onto `c`. -/
+theorem runWith_pi_query_eq (σ : ℕ) :
+    ∀ r (ks : Fin r → List Bool) (c : Cache MerkleHashSpec),
+      Function.Injective ks → (∀ i, c (ks i) = none) →
+      runWith (answer (fun _ => BitString.uniformList σ))
+          (OracleComp.pi fun i : Fin r => OracleComp.query (spec := MerkleHashSpec) (ks i)) c =
         (PMF.uniformOfFintype (Fin r → BitString σ)).map fun y =>
-          ((fun i => List.ofFn (y i)), idxCache ks (fun i => List.ofFn (y i)))
-  | 0, ks, _ => by
-    simp only [queryFinProg, runWith_pure]
+          ((fun i => List.ofFn (y i)), cacheOverlay c (idxCache ks fun i => List.ofFn (y i)))
+  | 0, ks, c, _, _ => by
+    simp only [OracleComp.pi_zero, runWith_pure]
     have hc : (fun y : Fin 0 → BitString σ =>
-        ((fun i : Fin 0 => List.ofFn (y i)), idxCache ks (fun i => List.ofFn (y i)))) =
-        Function.const _ (Fin.elim0, fun _ => none) := funext fun _ =>
-      Prod.ext (funext fun i => i.elim0) (funext fun _ => idxCache_eq_none fun ⟨i, _⟩ => i.elim0)
+        ((fun i : Fin 0 => List.ofFn (y i)),
+          cacheOverlay c (idxCache ks fun i => List.ofFn (y i)))) =
+        Function.const _ (fun i => i.elim0, c) := funext fun _ =>
+      Prod.ext (funext fun i => i.elim0) (funext fun _ => by
+        simp only [cacheOverlay, Function.const_apply]
+        rw [idxCache_eq_none, Option.none_or]
+        rintro ⟨i, _⟩
+        exact i.elim0)
     rw [hc, PMF.map_const]
-  | r + 1, ks, hinj => by
-    have hinj' : Function.Injective (Fin.init ks) := fun _ _ h =>
-      Fin.castSucc_injective r (hinj h)
-    let eSnoc : (Fin r → BitString σ) × BitString σ ≃ (Fin (r + 1) → BitString σ) :=
-      (Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => BitString σ)
-    have hsnoc : (PMF.uniformOfFintype ((Fin r → BitString σ) × BitString σ)).map eSnoc =
-        PMF.uniformOfFintype (Fin (r + 1) → BitString σ) := by relabel_uniform eSnoc
-    rw [← hsnoc, PMF.map_comp, ← uniformOfFintype_prod, PMF.map_bind]
-    simp only [queryFinProg, runWith_bind, runWith_queryFinProg_eq σ r (Fin.init ks) hinj',
-      PMF.bind_map, Function.comp_def, runWith_query]
-    congr 1
-    funext yPrev
-    have hnone : idxCache (Fin.init ks) (fun i => List.ofFn (yPrev i))
-        (ks (Fin.last r)) = none :=
-      idxCache_eq_none fun ⟨i, hi⟩ => Fin.castSucc_ne_last i (hinj hi)
-    rw [answer_of_none _ _ _ hnone, BitString.uniformList, PMF.bind_map, PMF.bind_map,
-      PMF.map_comp]
-    simp only [Function.comp_def, runWith_pure, PMF.map]
-    congr 1
-    funext yLast
-    congr 1
-    have hfn : Fin.snoc (α := fun _ => List Bool) (fun i => List.ofFn (yPrev i))
-        (List.ofFn yLast) = fun i => List.ofFn (Fin.snoc (α := fun _ => BitString σ)
-          yPrev yLast i) := funext fun i =>
-      Fin.lastCases (by simp only [Fin.snoc_last]) (fun _ => by simp only [Fin.snoc_castSucc]) i
-    change (Fin.snoc _ _, _) =
-      ((fun i => List.ofFn (Fin.snoc (α := fun _ => BitString σ) yPrev yLast i)),
-        idxCache ks (fun i => List.ofFn (Fin.snoc (α := fun _ => BitString σ) yPrev yLast i)))
-    refine Prod.ext hfn (funext fun q => ?_)
-    dsimp only
-    rcases eq_or_ne q (ks (Fin.last r)) with rfl | hq
-    · rw [Function.update_self, idxCache_self hinj, Fin.snoc_last]
+  | r + 1, ks, c, hinj, hnone => by
+    have hinj' : Function.Injective (fun i : Fin r => ks i.succ) := fun _ _ h =>
+      Fin.succ_injective r (hinj h)
+    let eCons := Fin.consEquiv (fun _ : Fin (r + 1) => BitString σ)
+    have hcons : (PMF.uniformOfFintype (BitString σ × (Fin r → BitString σ))).map eCons =
+        PMF.uniformOfFintype (Fin (r + 1) → BitString σ) := by relabel_uniform eCons
+    rw [← hcons, PMF.map_comp, ← uniformOfFintype_prod, PMF.map_bind]
+    simp only [OracleComp.pi_succ, runWith_bind, runWith_query, answer_of_none _ _ _ (hnone 0),
+      BitString.uniformList, PMF.bind_map, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun y₀ => ?_)
+    have hnone' : ∀ i : Fin r,
+        Function.update c (ks 0) (some (List.ofFn y₀)) (ks i.succ) = none := fun i => by
+      rw [Function.update_of_ne (fun h => Fin.succ_ne_zero i (hinj h)), hnone i.succ]
+    have hih := runWith_pi_query_eq σ r _ _ hinj' hnone'
+    rw [BitString.uniformList] at hih
+    rw [runWith_map, hih, PMF.map_comp, PMF.map_comp]
+    refine congrArg (PMF.map · _) (funext fun yRest => ?_)
+    simp only [Function.comp_apply, Prod.map_apply, id_eq, eCons, Fin.consEquiv_apply]
+    refine Prod.ext (funext fun i => Fin.cases (by simp) (fun _ => by simp) i)
+      (funext fun q => ?_)
+    dsimp only [cacheOverlay]
+    rcases eq_or_ne q (ks 0) with rfl | hq
+    · rw [idxCache_eq_none (fun ⟨i, hi⟩ => Fin.succ_ne_zero i (hinj hi)), Option.none_or,
+        Function.update_self, idxCache_self hinj 0, Fin.cons_zero, Option.some_or]
     · rw [Function.update_of_ne hq]
-      by_cases hex : ∃ i : Fin r, Fin.init ks i = q
+      by_cases hex : ∃ i : Fin r, ks i.succ = q
       · rcases hex with ⟨i, rfl⟩
-        rw [idxCache_self hinj' i]
-        dsimp only [Fin.init_def]
-        rw [idxCache_self hinj i.castSucc, Fin.snoc_castSucc]
+        rw [idxCache_self hinj' i, idxCache_self hinj i.succ, Fin.cons_succ]
       · rw [idxCache_eq_none hex, idxCache_eq_none]
         rintro ⟨j, hj⟩
-        cases j using Fin.lastCases with
-        | last => exact hq hj.symm
-        | cast i => exact hex ⟨i, hj⟩
+        cases j using Fin.cases with
+        | zero => exact hq hj.symm
+        | succ i => exact hex ⟨i, hj⟩
+
+/-- Empty-cache specialization of `runWith_pi_query_eq`: querying `r` pairwise-distinct keys from an
+empty Merkle cache yields independent uniform `BitString σ` digests and populates `idxCache`. -/
+theorem runWith_pi_query_empty (σ r : ℕ) (ks : Fin r → List Bool) (hinj : Function.Injective ks) :
+    runWith (answer (fun _ => BitString.uniformList σ))
+        (OracleComp.pi fun i : Fin r => OracleComp.query (spec := MerkleHashSpec) (ks i))
+        (fun _ => none) =
+      (PMF.uniformOfFintype (Fin r → BitString σ)).map fun y =>
+        ((fun i => List.ofFn (y i)), idxCache ks fun i => List.ofFn (y i)) := by
+  refine (runWith_pi_query_eq σ r ks (fun _ => none) hinj (fun _ => rfl)).trans ?_
+  exact congrArg (PMF.map · _) (funext fun _ =>
+    Prod.ext rfl (funext fun _ => Option.or_none))
 
 end Cslib.Crypto.Protocols.BCS

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.FsPresample
 public import CslibFrontier.Crypto.Protocols.Ligero.UnindexedLeafIOP
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -67,16 +68,16 @@ An inline private example over `ZMod 11` (`n = 2`, `d = 1`, `t = 1`, `nonceBits 
   view of the composed `(μ + 3)`-round IOP.
 * `Cslib.Crypto.Protocols.Ligero.unindexedQuerySet`, `unindexedColAtQuerySet`: distinct queried
   Round-0 column indices and column lookup over the opened set.
-* `Cslib.Crypto.Protocols.Ligero.unindexedOpeningsProg`, `buildUnindexedProofProg`: Merkle-only
-  proof builder from pre-sampled Round-0 leaf digests, opened nonces, and an `UnindexedView`.
+* `Cslib.Crypto.Protocols.Ligero.unindexedLvl0`, `unindexedViewPubSym`, `unindexedOpeningsProg`,
+  `buildUnindexedProofProg`: padded Round-0 leaf-digest level, round-`j ≠ 0` public-symbol lookup,
+  and Merkle-only proof builder from pre-sampled Round-0 leaf digests, opened nonces, and an
+  `UnindexedView`.
 * `Cslib.Crypto.Protocols.Ligero.UnindexedBcsDist`, `unindexedRunFromView`, `unindexedProveGame`,
   `unindexedOverlayAtChal`: post-proof-adaptive distinguisher, witness-free simulated continuation,
   real `bcsProveROM` game, and per-challenge hidden-overlay hybrid.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Ligero.lengthSafeMT_unindexedOpeningsProg`,
-  `lengthSafeMT_buildUnindexedProof`: length-separation safety of the Merkle-only proof builder.
 * `Cslib.Crypto.Protocols.Ligero.unindexed_fixed_inj_nonce_eq_overlay`: exact equivalence between
   `bcsProveROM` and the pre-sampled-FS hidden-overlay hybrid on injective nonces.
 * `Cslib.Crypto.Protocols.Ligero.unindexed_overlay_step_closeTo_of_card`: per-challenge overlay
@@ -160,6 +161,18 @@ variable {F : Type} {μ dSc m nLin nQuad w n k d rRep t nonceBits σ : ℕ} {α 
       MerkleOpening (UnindexedSaltedSym F dSc m n rRep nonceBits))
   pure (opSc ++ [⟨.pubSym (.respSym tr.resp), pResp⟩] ++ opCol)
 
+/-- Padded Round-0 leaf-digest level of length `2 ^ d` from `n` column digests and a padding
+digest. -/
+@[expose] def unindexedLvl0 (colH : Fin n → List Bool) (padH : List Bool) (d : ℕ) :
+    List (List Bool) :=
+  List.ofFn fun idx : Fin (2 ^ d) => if h : idx.val < n then colH ⟨idx.val, h⟩ else padH
+
+/-- Public oracle symbol for round `j ≠ 0` of the composed IOP, read from an `UnindexedView`. -/
+@[expose] def unindexedViewPubSym (tr : UnindexedView F μ dSc m n rRep t)
+    (j : Fin (μ + 3)) (h0 : j.val ≠ 0) : ComposedOracleSym F dSc m n rRep :=
+  if hsc : j.val ≤ μ then .scPolySym (tr.scPolys ⟨j.val - 1, by omega⟩)
+  else if j.val = μ + 1 then .syncSym else .respSym tr.resp
+
 /-- Build a full un-indexed `BCSProof` from Round-0 leaf digests, opened nonces, and `tr`. -/
 @[expose] def buildUnindexedProofProg (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ)
     (d : ℕ) (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t)
@@ -168,15 +181,11 @@ variable {F : Type} {μ dSc m nLin nQuad w n k d rRep t nonceBits σ : ℕ} {α 
     OracleComp MerkleHashSpec
       (BCSProof (μ + 3) (UnindexedSaltedSym F dSc m n rRep nonceBits)) := do
   let padH ← OracleComp.query (encUnindexedSym codec (.pubSym .syncSym))
-  let lvl0 : List (List Bool) :=
-    List.ofFn fun idx : Fin (2 ^ d) => if h : idx.val < n then colH ⟨idx.val, h⟩ else padH
+  let lvl0 := unindexedLvl0 colH padH d
   let roots ← bcsRootsLoop (r := μ + 3) (fun j _ =>
     if h0 : j.val = 0 then merkleRootFromLvlProg d lvl0
-    else
-      let pubSym : ComposedOracleSym F dSc m n rRep :=
-        if hsc : j.val ≤ μ then .scPolySym (tr.scPolys ⟨j.val - 1, by omega⟩)
-        else if j.val = μ + 1 then .syncSym else .respSym tr.resp
-      merkleRootProg (oracleLeaves (encUnindexedSym codec) d (fun _ => .pubSym pubSym)))
+    else merkleRootProg (oracleLeaves (encUnindexedSym codec) d
+      (fun _ => .pubSym (unindexedViewPubSym tr j h0))))
     (μ + 3) le_rfl chals
   let ops ← unindexedOpeningsProg codec d lvl0 tr (chals ⟨μ + 2, by omega⟩).colQuery openNu
   pure { roots := roots, openings := ops }
@@ -261,29 +270,7 @@ starting from an empty two-channel random-oracle cache. -/
 
 /-! ### Length-separation safety and pure-oracle equivalence -/
 
-/-- `unindexedOpeningsProg` avoids all length-`codec.leafLen` queries whenever `lvl0` consists of
-`σ`-bit digests. -/
-theorem lengthSafeMT_unindexedOpeningsProg
-    (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (d : ℕ)
-    {lvl0 : List (List Bool)} (hlvl : ∀ z ∈ lvl0, z.length = σ)
-    (tr : UnindexedView F μ dSc m n rRep t) (qIdx : Fin t → Fin n)
-    (openNu : ↥(unindexedQuerySet qIdx) → BitString nonceBits) :
-    LengthSafeMT σ codec.leafLen (unindexedOpeningsProg codec d lvl0 tr qIdx openNu)
-      (fun _ => True) := by
-  have hsep : codec.leafLen ≠ 3 * σ + 1 := codec.encProdNode_ne
-  refine lengthSafeMT_bind (lengthSafeMT_mapM (p := fun _ => True) _ fun _ _ =>
-    lengthSafeMT_bind (lengthSafeMT_merklePathProg hsep _ _
-      (fun _ => encUnindexedSym_pub_len_ne codec _) 0) fun _ _ => lengthSafeMT_pure trivial)
-    fun _ _ => ?_
-  refine lengthSafeMT_bind (lengthSafeMT_merklePathProg hsep _ _
-    (fun _ => encUnindexedSym_pub_len_ne codec _) 0) fun _ _ => ?_
-  refine lengthSafeMT_bind (lengthSafeMT_mapM (p := fun _ => True) _ fun _ _ =>
-    lengthSafeMT_bind (lengthSafeMT_merklePathLoopProg hsep d _ hlvl) fun _ _ =>
-      lengthSafeMT_pure trivial) fun _ _ => lengthSafeMT_pure trivial
-
-/-- `buildUnindexedProofProg` avoids all length-`codec.leafLen` queries (pure length separation)
-whenever every column digest has length `σ`. -/
-theorem lengthSafeMT_buildUnindexedProof
+private theorem lengthSafeMT_buildUnindexedProof
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ)
     (d : ℕ) (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t)
     (tr : UnindexedView F μ dSc m n rRep t) (colH : Fin n → List Bool)
@@ -291,12 +278,11 @@ theorem lengthSafeMT_buildUnindexedProof
     (openNu : ↥(unindexedQuerySet (chals ⟨μ + 2, by omega⟩).colQuery) → BitString nonceBits) :
     LengthSafeMT σ codec.leafLen (buildUnindexedProofProg codec d chals tr colH openNu)
       (fun _ => True) := by
-  dsimp only [buildUnindexedProofProg]
+  dsimp only [buildUnindexedProofProg, unindexedOpeningsProg]
   have hsep : codec.leafLen ≠ 3 * σ + 1 := codec.encProdNode_ne
   refine lengthSafeMT_bind (lengthSafeMT_query (encUnindexedSym_pub_len_ne codec .syncSym))
     fun padH hpad => ?_
-  have hlvl : ∀ z ∈ (List.ofFn fun idx : Fin (2 ^ d) =>
-      if h : idx.val < n then colH ⟨idx.val, h⟩ else padH), z.length = σ := fun z hz => by
+  have hlvl : ∀ z ∈ unindexedLvl0 colH padH d, z.length = σ := fun z hz => by
     rcases List.mem_ofFn.mp hz with ⟨idx, rfl⟩
     by_cases h : idx.val < n <;> simp only [h, ↓reduceDIte, hcolLen, hpad]
   refine lengthSafeMT_bind (lengthSafeMT_bcsRootsLoop _ (fun j _ => by
@@ -304,12 +290,34 @@ theorem lengthSafeMT_buildUnindexedProof
     · simp only [h0, ↓reduceDIte]; exact lengthSafeMT_merkleRootFromLvlProg hsep d hlvl
     · simp only [h0, ↓reduceDIte]
       exact lengthSafeMT_merkleRootProg hsep _ _ (fun _ => encUnindexedSym_pub_len_ne codec _))
-    _ _ _) fun _ _ => ?_
-  exact lengthSafeMT_bind (lengthSafeMT_unindexedOpeningsProg codec d hlvl tr _ openNu)
-    fun _ _ => lengthSafeMT_pure trivial
+    _ _ _) fun _ _ => lengthSafeMT_bind (p₁ := fun _ => True) ?_ fun _ _ =>
+      lengthSafeMT_pure trivial
+  refine lengthSafeMT_bind (lengthSafeMT_mapM (p := fun _ => True) _ fun _ _ =>
+    lengthSafeMT_bind (lengthSafeMT_merklePathProg hsep _ _
+      (fun _ => encUnindexedSym_pub_len_ne codec _) 0) fun _ _ => lengthSafeMT_pure trivial)
+    fun _ _ => lengthSafeMT_bind (lengthSafeMT_merklePathProg hsep _ _
+      (fun _ => encUnindexedSym_pub_len_ne codec _) 0) fun _ _ =>
+    lengthSafeMT_bind (lengthSafeMT_mapM (p := fun _ => True) _ fun _ _ =>
+      lengthSafeMT_bind (lengthSafeMT_merklePathLoopProg hsep d _ hlvl) fun _ _ =>
+        lengthSafeMT_pure trivial) fun _ _ => lengthSafeMT_pure trivial
 
-private def mkLvl0 (colH : Fin n → List Bool) (padH : List Bool) (d : ℕ) : List (List Bool) :=
-  List.ofFn fun idx : Fin (2 ^ d) => if h : idx.val < n then colH ⟨idx.val, h⟩ else padH
+private theorem composed_proveRound_eq_viewPubSym [Field F] [DecidableEq F]
+    (hnd : n ≤ 2 ^ d) (x : ComposedStmt F μ dSc m nLin nQuad w n k α)
+    (V : Fin m → Fin n → F) (m0 : LigeroBlinding F n rRep)
+    (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t)
+    (j : Fin (μ + 3)) (h0 : j.val ≠ 0) :
+    (composedSumcheckLigeroIOP (t := t) α hnd m0).proveRound j x V
+        (prefixChallenges chals j) =
+      fun _ => unindexedViewPubSym (mkUnindexedView x V m0 chals) j h0 := by
+  funext idx
+  rcases j with ⟨s, hs⟩
+  dsimp only [composedSumcheckLigeroIOP, prefixChallenges, unindexedViewPubSym,
+    mkUnindexedView] at h0 ⊢
+  by_cases hsc : s ≤ μ
+  · simp only [h0, hsc, ↓reduceDIte]
+  · by_cases hsy : s = μ + 1
+    · subst hsy; simp only [Nat.succ_ne_zero, Nat.not_succ_le_self, ↓reduceDIte, ↓reduceIte]
+    · simp only [h0, hsc, hsy, ↓reduceDIte, ↓reduceIte]
 
 private noncomputable def honestRoundRoot [Field F] [DecidableEq F]
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (hnd : n ≤ 2 ^ d)
@@ -329,26 +337,28 @@ private noncomputable def bcsProveUnindexedExposed [Field F] [DecidableEq F]
     OracleComp (BCSROMSpec (ComposedStmt F μ dSc m nLin nQuad w n k α)
       (ComposedChal F m nLin nQuad n rRep t))
       (BCSProof (μ + 3) (UnindexedSaltedSym F dSc m n rRep nonceBits)) := do
-  let colH ← liftLeft (queryFinProg n fun i =>
-    encUnindexedLeaf codec.colEnc (nonces i) (ligeroHonestCol m0 V i))
+  let colH ← liftLeft (OracleComp.pi fun i : Fin n =>
+    OracleComp.query (spec := MerkleHashSpec)
+      (encUnindexedLeaf codec.colEnc (nonces i) (ligeroHonestCol m0 V i)))
   let padH ← liftLeft (OracleComp.query (encUnindexedSym codec (.pubSym .syncSym)))
-  let lvl0 := mkLvl0 colH padH d
+  let lvl0 := unindexedLvl0 colH padH d
   let rc ← bcsFsLoop x (honestRoundRoot codec hnd x V m0 lvl0) (μ + 3) le_rfl
   let tr := mkUnindexedView x V m0 rc.2
   let ops ← liftLeft (unindexedOpeningsProg codec d lvl0 tr
     (rc.2 ⟨μ + 2, by omega⟩).colQuery (fun s => nonces s.val))
   pure { roots := rc.1, openings := ops }
 
-private theorem mkLvl0_eq_leafLevel [Field F] [DecidableEq F]
+private theorem unindexedLvl0_eq_leafLevel [Field F] [DecidableEq F]
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (hTree : List Bool → List Bool)
     (hnd : n ≤ 2 ^ d) (x : ComposedStmt F μ dSc m nLin nQuad w n k α)
     (V : Fin m → Fin n → F) (m0 : LigeroBlinding F n rRep) (nonces : Fin n → BitString nonceBits) :
-    mkLvl0 (fun i => hTree (encUnindexedLeaf codec.colEnc (nonces i) (ligeroHonestCol m0 V i)))
+    unindexedLvl0
+        (fun i => hTree (encUnindexedLeaf codec.colEnc (nonces i) (ligeroHonestCol m0 V i)))
         (hTree (encUnindexedSym codec (.pubSym .syncSym))) d =
       merkleLeafLevel (fun _ => hTree) [] (oracleLeaves (encUnindexedSym codec) d
         ((unindexedSaltedIOP (t := t) α hnd m0 nonces).proveRound
           ⟨0, by omega⟩ x V Fin.elim0)) := by
-  dsimp only [mkLvl0, merkleLeafLevel]
+  dsimp only [unindexedLvl0, merkleLeafLevel]
   rw [clog_length_oracleLeaves]
   refine List.ext_getElem (by simp only [List.length_ofFn, List.length_map, List.length_range])
     fun idx h1 _ => ?_
@@ -373,62 +383,17 @@ private theorem evalPure_honestRoundRoot [Field F] [DecidableEq F]
     evalPure hTree (honestRoundRoot codec hnd x V m0 lvl0 j
         (prefixChallenges (bcsChallenge (chainedFS f) x hRts) j)) = hRts j := by
   intro iop lvl0 hRts
-  have htab : iop.proveRound j x V (prefixChallenges (bcsChallenge (chainedFS f) x hRts) j) =
-      bcsHonestTables iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V j :=
-    (congrFun (bcsHonestTables_eq_iopProverOracles iop (fun _ => hTree) []
-      (encUnindexedSym codec) (chainedFS f) x V) j).symm
   dsimp only [honestRoundRoot, hRts, bcsHonestRoots]
-  rw [← htab]
+  rw [congrFun (bcsHonestTables_eq_iopProverOracles iop (fun _ => hTree) []
+    (encUnindexedSym codec) (chainedFS f) x V) j]
   rcases j with ⟨s, hs⟩
   by_cases h0 : s = 0
   · subst h0
     simp only [↓reduceIte, evalPure_merkleRootFromLvlProg, merkleRoot, merkleLevel,
-      clog_length_oracleLeaves, lvl0]
-    exact congrArg (fun p => ((merkleParents (fun _ => hTree) [])^[d]
-      (merkleLeafLevel (fun _ => hTree) [] (oracleLeaves (encUnindexedSym codec) d
-        (iop.proveRound ⟨0, hs⟩ x V p)))).headD []) (Subsingleton.elim _ _)
-  · simp only [h0, ↓reduceIte, evalPure_merkleRootProg]
-    congr 2; funext idx
-    simp only [iop, unindexedSaltedIOP, h0, ↓reduceIte]
-    rfl
-
-private theorem bcsHonestTables_rounds [Field F] [DecidableEq F]
-    (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (hTree : List Bool → List Bool)
-    (f : BCSFSQuery (ComposedStmt F μ dSc m nLin nQuad w n k α)
-      (ComposedChal F m nLin nQuad n rRep t) → ComposedChal F m nLin nQuad n rRep t)
-    (hnd : n ≤ 2 ^ d) (x : ComposedStmt F μ dSc m nLin nQuad w n k α)
-    (V : Fin m → Fin n → F) (m0 : LigeroBlinding F n rRep) (nonces : Fin n → BitString nonceBits) :
-    let iop := unindexedSaltedIOP (t := t) α hnd m0 nonces
-    let hTabs := bcsHonestTables iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V
-    let hCs := bcsHonestChallenges iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V
-    hTabs ⟨0, by omega⟩ = iop.proveRound ⟨0, by omega⟩ x V Fin.elim0 ∧
-    (∀ i : Fin μ, hTabs ⟨i.val + 1, by omega⟩ = fun _ => .pubSym (.scPolySym (Polynomial.toFn
-      (dSc + 1) (Cslib.Interactive.Sumcheck.roundPoly (x.scPoly V)
-        (fun j : Fin i.val => (hCs ⟨j.val + 1, by omega⟩).scChal))))) ∧
-    hTabs ⟨μ + 2, by omega⟩ = fun _ => .pubSym (.respSym (ligeroHonestResp
-      (x.derivedLigero (fun i => (hCs ⟨i.val + 1, by omega⟩).scChal)
-        (MvPolynomial.eval (fun i => (hCs ⟨i.val + 1, by omega⟩).scChal) (x.scPoly V)))
-      V m0 (hCs ⟨μ + 1, by omega⟩).ligRep)) := by
-  intro iop hTabs hCs
-  have htabs_eq := bcsHonestTables_eq_iopProverOracles iop (fun _ => hTree) []
-    (encUnindexedSym codec) (chainedFS f) x V
-  refine ⟨?_, fun i => ?_, ?_⟩
-  · dsimp only [hTabs]
-    rw [htabs_eq]
-    dsimp only [iopProverOracles]
-    exact congrArg _ (Subsingleton.elim _ _)
-  · dsimp only [hTabs]; rw [htabs_eq]
-    funext idx
-    simp only [iopProverOracles, iop, unindexedSaltedIOP, composedSumcheckLigeroIOP,
-      prefixChallenges, show i.val + 1 ≠ 0 by omega, show i.val + 1 ≤ μ by omega,
-      ↓reduceIte, ↓reduceDIte]
-    rfl
-  · dsimp only [hTabs]; rw [htabs_eq]
-    funext idx
-    simp only [iopProverOracles, iop, unindexedSaltedIOP, composedSumcheckLigeroIOP,
-      prefixChallenges, show μ + 2 ≠ 0 by omega, show ¬ (μ + 2 ≤ μ) by omega,
-      show μ + 2 ≠ μ + 1 by omega, ↓reduceIte, ↓reduceDIte]
-    rfl
+      clog_length_oracleLeaves, iopProverOracles, lvl0]
+    rw [show prefixChallenges _ ⟨0, hs⟩ = Fin.elim0 from Subsingleton.elim _ _]
+  · simp only [h0, ↓reduceIte, evalPure_merkleRootProg, iopProverOracles, iop, unindexedSaltedIOP,
+      bcsHonestChallenges]
 
 private theorem evalPure_bcsProveUnindexedExposed [Field F] [DecidableEq F]
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (hTree : List Bool → List Bool)
@@ -443,7 +408,18 @@ private theorem evalPure_bcsProveUnindexedExposed [Field F] [DecidableEq F]
   set iop := unindexedSaltedIOP (t := t) α hnd m0 nonces
   set hRts := bcsHonestRoots iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V
   set hCs := bcsHonestChallenges iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V
-  rcases bcsHonestTables_rounds codec hTree f hnd x V m0 nonces with ⟨htab0, htabSc, htabR⟩
+  have htabs := bcsHonestTables_eq_iopProverOracles iop (fun _ => hTree) []
+    (encUnindexedSym codec) (chainedFS f) x V
+  have htab_ne (j : Fin (μ + 3)) (h0 : j.val ≠ 0) :
+      bcsHonestTables iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V j =
+        fun _ => .pubSym (unindexedViewPubSym (mkUnindexedView x V m0 hCs) j h0) := by
+    rw [htabs]; dsimp only [iopProverOracles, iop, unindexedSaltedIOP]
+    simp only [h0, ↓reduceIte]
+    exact funext fun idx => congrArg UnindexedSaltedSym.pubSym
+      (congrFun (composed_proveRound_eq_viewPubSym hnd x V m0 hCs j h0) idx)
+  have htab0 : bcsHonestTables iop (fun _ => hTree) [] (encUnindexedSym codec) (chainedFS f) x V
+      ⟨0, by omega⟩ = iop.proveRound ⟨0, by omega⟩ x V Fin.elim0 := by
+    rw [htabs]; exact congrArg (iop.proveRound ⟨0, by omega⟩ x V) (Subsingleton.elim _ _)
   rcases evalPure_bcsFsLoop_eq hTree f x _ hRts
     (evalPure_honestRoundRoot codec hTree f hnd x V m0 nonces) (μ + 3) le_rfl with ⟨hr, hc, _⟩
   have hloop : evalPure (bcsOracle hTree f) (bcsFsLoop x (honestRoundRoot codec hnd x V m0
@@ -451,66 +427,32 @@ private theorem evalPure_bcsProveUnindexedExposed [Field F] [DecidableEq F]
         (iop.proveRound ⟨0, by omega⟩ x V Fin.elim0)))) (μ + 3) le_rfl) = (hRts, hCs) :=
     Prod.ext (funext hr) (funext hc)
   dsimp only [bcsProveUnindexedExposed, unindexedOpeningsProg, bcsProve, bcsHonestOpenings]
-  simp only [evalPure_bind, evalPure_liftLeft, evalPure_queryFinProg, evalPure_query, evalPure_pure]
-  rw [mkLvl0_eq_leafLevel (t := t) codec hTree hnd x V m0 nonces, hloop]
+  simp only [evalPure_bind, evalPure_liftLeft, evalPure_pi, evalPure_query, evalPure_pure]
+  rw [unindexedLvl0_eq_leafLevel (t := t) codec hTree hnd x V m0 nonces, hloop]
   simp only [evalPure_mapM, evalPure_bind, evalPure_merklePathProg, evalPure_merklePathLoopProg,
     evalPure_pure]
-  congr 1
-  have hqs : iop.queries x hCs =
-      List.ofFn (fun i : Fin μ => (⟨i.val + 1, by omega⟩, (0 : Fin (2 ^ d)))) ++
-      [(⟨μ + 2, by omega⟩, (0 : Fin (2 ^ d)))] ++
-      List.ofFn (fun q : Fin t => (⟨0, by omega⟩,
-        ⟨((hCs ⟨μ + 2, by omega⟩).colQuery q).val,
-          lt_of_lt_of_le ((hCs ⟨μ + 2, by omega⟩).colQuery q).isLt hnd⟩)) := rfl
-  change _ = (iop.queries x hCs).map _
-  rw [hqs]
+  refine congrArg (BCSProof.mk hRts) ?_
+  change _ = (List.ofFn (fun i : Fin μ => ((⟨i.val + 1, by omega⟩ : Fin (μ + 3)),
+        (0 : Fin (2 ^ d)))) ++
+    [((⟨μ + 2, by omega⟩ : Fin (μ + 3)), (0 : Fin (2 ^ d)))] ++
+    List.ofFn (fun q : Fin t => ((⟨0, by omega⟩ : Fin (μ + 3)),
+      (⟨((hCs ⟨μ + 2, by omega⟩).colQuery q).val,
+        lt_of_lt_of_le ((hCs ⟨μ + 2, by omega⟩).colQuery q).isLt hnd⟩ : Fin (2 ^ d))))).map _
   simp only [List.map_append, List.map_ofFn, List.map_cons, List.map_nil, ← List.ofFn_eq_map]
-  congr 1
-  · congr 1
-    · congr 1; funext i
-      dsimp only [Function.comp_apply, mkUnindexedView]
-      rw [htabSc i, Fin.val_zero]
-    · dsimp only [mkUnindexedView]
-      rw [htabR, Fin.val_zero]
-  · congr 1; funext q
-    dsimp only [Function.comp_apply, mkUnindexedView]
+  refine congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·) (congrArg List.ofFn (funext fun i => ?_)) ?_)
+    (congrArg List.ofFn (funext fun q => ?_))
+  · dsimp only [Function.comp_apply]
+    rw [htab_ne ⟨i.val + 1, by omega⟩ (Nat.succ_ne_zero _), Fin.val_zero]
+    simp only [unindexedViewPubSym, show i.val + 1 ≤ μ by omega, ↓reduceDIte, Nat.add_sub_cancel]
+  · rw [htab_ne ⟨μ + 2, by omega⟩ (Nat.succ_ne_zero _), Fin.val_zero]
+    simp only [unindexedViewPubSym, show ¬ (μ + 2 ≤ μ) by omega,
+      show μ + 2 ≠ μ + 1 by omega, ↓reduceDIte, ↓reduceIte]
+  · dsimp only [Function.comp_apply, mkUnindexedView]
     rw [htab0]
-    congr 1
-    · simp only [unindexedSaltedIOP, ↓reduceIte, ((hCs ⟨μ + 2, by omega⟩).colQuery q).isLt,
-        ↓reduceDIte, Fin.eta]
-    · simp only [merklePath, clog_length_oracleLeaves]
-
-private theorem bcsRootsLoop_honest_eq_view [Field F] [DecidableEq F]
-    (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (hnd : n ≤ 2 ^ d)
-    (x : ComposedStmt F μ dSc m nLin nQuad w n k α) (V : Fin m → Fin n → F)
-    (m0 : LigeroBlinding F n rRep) (lvl0 : List (List Bool))
-    (chals : Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t) :
-    let tr := mkUnindexedView x V m0 chals
-    ∀ s (hs : s ≤ μ + 3),
-      bcsRootsLoop (honestRoundRoot codec hnd x V m0 lvl0) s hs
-          (fun i => chals ⟨i.val, lt_of_lt_of_le i.isLt hs⟩) =
-        bcsRootsLoop (r := μ + 3) (fun j _ =>
-          if h0 : j.val = 0 then merkleRootFromLvlProg d lvl0
-          else
-            let pubSym : ComposedOracleSym F dSc m n rRep :=
-              if hsc : j.val ≤ μ then .scPolySym (tr.scPolys ⟨j.val - 1, by omega⟩)
-              else if j.val = μ + 1 then .syncSym else .respSym tr.resp
-            merkleRootProg (oracleLeaves (encUnindexedSym codec) d (fun _ => .pubSym pubSym))) s hs
-          (fun i => chals ⟨i.val, lt_of_lt_of_le i.isLt hs⟩) := by
-  intro tr s' hs'
-  refine bcsRootsLoop_congr chals ?_ s' hs'
-  rintro ⟨s, hs⟩
-  dsimp only [honestRoundRoot, tr, mkUnindexedView]
-  by_cases h0 : s = 0
-  · simp only [h0, ↓reduceIte, ↓reduceDIte]
-  · simp only [h0, ↓reduceIte, ↓reduceDIte]
-    congr 2; funext idx
-    dsimp only [composedSumcheckLigeroIOP, prefixChallenges]
-    by_cases hsc : s ≤ μ
-    · simp only [h0, hsc, ↓reduceDIte]
-    · by_cases hsy : s = μ + 1
-      · subst hsy; simp only [Nat.succ_ne_zero, Nat.not_succ_le_self, ↓reduceDIte, ↓reduceIte]
-      · simp only [h0, hsc, hsy, ↓reduceDIte, ↓reduceIte]
+    exact congrArg₂ MerkleOpening.mk
+      (by simp only [iop, unindexedSaltedIOP, ↓reduceIte,
+        ((hCs ⟨μ + 2, by omega⟩).colQuery q).isLt, ↓reduceDIte, Fin.eta])
+      (by simp only [merklePath, clog_length_oracleLeaves, iop])
 
 private theorem buildUnindexedProof_cache_split_eq [Field F]
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ) (d : ℕ)
@@ -536,38 +478,21 @@ private theorem buildUnindexedProof_cache_split_eq [Field F]
         (buildUnindexedProofProg codec d chals tr (fun i => .ofFn (y i)) (fun s => nonces s.val))
         cOpen).map fun p => (p.1, cacheOverlay p.2 ov) := by
   intro tr qIdx cOpen ov
-  have hcol : ∀ s : ↥(unindexedQuerySet qIdx),
-      unindexedColAtQuerySet qIdx tr.cols s = ligeroHonestCol m0 V s.val :=
-    unindexedColAtQuerySet_comp qIdx (ligeroHonestCol m0 V)
   have hcSplit : idxCache (fun i : Fin n =>
         encUnindexedLeaf codec.colEnc (nonces i) (ligeroHonestCol m0 V i))
       (fun i => List.ofFn (y i)) = cacheOverlay cOpen ov := by
     rw [idxCache_split (unindexedQuerySet qIdx) _ _ hkinj]
-    congr 1
-    dsimp only [cOpen]
-    congr 1
-    exact funext fun s => congrArg (encUnindexedLeaf codec.colEnc (nonces s.val)) (hcol s).symm
-  have hOpenLen : ∀ q v, cOpen q = some v → v.length = σ := fun q v hv => by
-    by_cases hex : ∃ s : ↥(unindexedQuerySet qIdx),
-        encUnindexedLeaf codec.colEnc (nonces s.val) (unindexedColAtQuerySet qIdx tr.cols s) = q
-    · rcases hex with ⟨s, rfl⟩
-      have hoInj : Function.Injective fun s : ↥(unindexedQuerySet qIdx) =>
-          encUnindexedLeaf codec.colEnc (nonces s.val) (unindexedColAtQuerySet qIdx tr.cols s) := by
-        intro a b hab
-        dsimp only at hab
-        rw [hcol a, hcol b] at hab
-        exact Subtype.ext (hkinj hab)
-      rw [show cOpen _ = _ from idxCache_self hoInj s] at hv
-      cases hv; exact List.length_ofFn
-    · rw [show cOpen q = none from idxCache_eq_none hex] at hv; cases hv
-  have hOvLen : ∀ q, (ov q).isSome → q.length = codec.leafLen := fun q hq => by
-    by_cases hex : ∃ u : {i : Fin n // i ∉ unindexedQuerySet qIdx},
-        encUnindexedLeaf codec.colEnc (nonces u.val) (ligeroHonestCol m0 V u.val) = q
-    · rcases hex with ⟨u, rfl⟩; exact encUnindexedLeaf_length codec.colEnc _ _
-    · rw [show ov q = none from idxCache_eq_none hex] at hq; cases hq
+    exact congrArg (cacheOverlay · ov) (congrArg (idxCache · _) (funext fun s =>
+      congrArg (encUnindexedLeaf codec.colEnc (nonces s.val))
+        (unindexedColAtQuerySet_comp qIdx (ligeroHonestCol m0 V) s).symm))
   rw [hcSplit]
   exact ((lengthSafeMT_buildUnindexedProof codec d chals tr (fun i => List.ofFn (y i))
-    (fun _ => List.length_ofFn) (fun s => nonces s.val)) cOpen hOpenLen).1 ov hOvLen
+    (fun _ => List.length_ofFn) (fun s => nonces s.val)) cOpen
+    (fun _ _ hv => by obtain ⟨_, _, rfl⟩ := idxCache_eq_some hv; exact List.length_ofFn)).1 ov
+    (fun _ hq => by
+      obtain ⟨_, hv⟩ := Option.isSome_iff_exists.mp hq
+      obtain ⟨_, rfl, _⟩ := idxCache_eq_some hv
+      exact encUnindexedLeaf_length codec.colEnc _ _)
 
 /-! ### Overlay reduction and classical-ROM HVZK lift -/
 
@@ -600,35 +525,30 @@ theorem unindexed_fixed_inj_nonce_eq_overlay [Field F] [DecidableEq F] [Fintype 
   rw [hinit]
   dsimp only [bcsProveUnindexedExposed, unindexedOverlayAtChal]
   simp only [Probability.PMF.monad_bind_eq_bind, runWith_bind, runWith_bcs_liftLeft,
-    runWith_queryFinProg_eq σ n _ hkinj, runWith_bcsFsLoop_presample, runWith_pure, pmf_norm]
+    runWith_pi_query_empty σ n _ hkinj, runWith_bcsFsLoop_presample, runWith_pure, pmf_norm]
   pmf_swap with chals y
-  set tr := mkUnindexedView x V m0 chals
-  set ov := idxCache
-    (fun u : {i : Fin n // i ∉ unindexedQuerySet (chals ⟨μ + 2, by omega⟩).colQuery} =>
-      encUnindexedLeaf codec.colEnc (nonces u.val) (ligeroHonestCol m0 V u.val))
-    (fun u => List.ofFn (y u.val))
-  have hsum : ∀ (c' : Cache MerkleHashSpec)
+  have hsum : ∀ (c' ov : Cache MerkleHashSpec)
         (cFS : Cache (BCSFSSpec (ComposedStmt F μ dSc m nLin nQuad w n k α)
           (ComposedChal F m nLin nQuad n rRep t))),
       cacheOverlay (Cache.sum c' cFS) (Cache.sum ov (fun _ => none)) =
         Cache.sum (cacheOverlay c' ov) cFS :=
-    fun _ _ => funext fun | .inl _ => rfl | .inr _ => rfl
+    fun _ _ _ => funext fun | .inl _ => rfl | .inr _ => rfl
   simp_rw [hsum]
-  trans ((runWith (answer (fun _ => BitString.uniformList σ))
-      (buildUnindexedProofProg codec d chals tr (fun i => .ofFn (y i)) (fun s => nonces s.val))
-      (idxCache (fun i : Fin n =>
-          encUnindexedLeaf codec.colEnc (nonces i) (ligeroHonestCol m0 V i))
-        (fun i => List.ofFn (y i)))).bind fun pc =>
-        (runWith (answer (bcsOracleDist _ _ σ)) (D pc.1)
-          (Cache.sum pc.2 (bcsProgramFS x pc.1.roots chals))).map Prod.fst)
-  · dsimp only [buildUnindexedProofProg]
-    simp only [runWith_bind, PMF.bind_bind, runWith_pure, PMF.pure_bind]
-    congr 1; funext ⟨padH, _⟩
-    rw [bcsRootsLoop_honest_eq_view codec hnd x V m0
-      (mkLvl0 (fun i => List.ofFn (y i)) padH d) chals (μ + 3) le_rfl]
-    rfl
-  · rw [buildUnindexedProof_cache_split_eq codec d x V m0 hkinj chals y, PMF.bind_map]
-    rfl
+  refine Eq.trans ?_ ((congrArg (PMF.bind · fun pc =>
+      (runWith (answer (bcsOracleDist _ _ σ)) (D pc.1)
+        (Cache.sum pc.2 (bcsProgramFS x pc.1.roots chals))).map Prod.fst)
+    (buildUnindexedProof_cache_split_eq codec d x V m0 hkinj chals y)).trans
+      (PMF.bind_map _ _ _))
+  dsimp only [buildUnindexedProofProg]
+  simp only [runWith_bind, PMF.bind_bind, runWith_pure, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun ⟨padH, _⟩ =>
+    congrArg (fun p => (runWith _ p _).bind _) ?_)
+  exact bcsRootsLoop_congr chals (fun j => by
+    dsimp only [honestRoundRoot]
+    by_cases h0 : j.val = 0
+    · simp only [h0, ↓reduceIte, ↓reduceDIte]
+    · simp only [h0, ↓reduceIte, ↓reduceDIte,
+        composed_proveRound_eq_viewPubSym hnd x V m0 chals j h0]) (μ + 3) le_rfl
 
 /-- Per-challenge unopened-column overlay removal: when `chals` opens at least `t'` distinct
 columns (`t' ≤ |unindexedQuerySet qIdx|`), dropping all hidden un-indexed leaf entries shifts any
