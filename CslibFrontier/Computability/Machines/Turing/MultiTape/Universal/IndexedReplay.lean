@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Signed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Sum
 import CslibFrontier.Tactic.Degree
 
@@ -169,7 +168,7 @@ private theorem step_degree :
   change DegreeBounded len (fun c => stepTime c) 3
   simpa only [stepTime, pow_two] using (((hviews.mul hg).mul hl).add (hn.mul (hp.mul hp)))
 
-/-- A private state consists of the encoded tape configuration and its emitted symbols. -/
+/-- A framed tape configuration followed by a list of unary-encoded output symbols. -/
 enc_structure eState : State where cfg : eCfg, output : (encList encUnary)
 
 /-- The current private input tape, simulation state, and one indexed replay bit. -/
@@ -181,7 +180,7 @@ structure TickInput where
   /-- Index of the transition occurrence. -/
   bit : Bool
 
-/-- The framed job symbols, tape state, and replay bit. -/
+/-- Frame the list of unary-encoded input symbols and the state, then append the replay bit. -/
 enc_structure eTickInput : TickInput where
   input : (encList encUnary), current : eState, bit : encBool
 
@@ -208,33 +207,21 @@ private theorem apply_onInput_degree (d : Desc) :
   exact (hnext.of_enc_eq (fun _ => rfl)).mono (by decide) (by decide)
 
 private theorem equalsConstant_degree {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (a : α) :
-    ComputableInDegree (fun b : α => decide (a = b)) enc encBool 1 1 := by
-  have h := (ComputableInO.eq enc).comp'
-    ((ComputableInO.const (encIn := enc) (encMid := enc) a).prod ComputableInO.id')
-  refine h.computableInDegree ⟨((enc a).length + 1) ^ 2 + 2, fun b => ?_⟩
-    ⟨6 * ((enc a).length + 1), fun b => ?_⟩ (by decide)
-  · simp only [pow_one]
-    generalize (enc a).length = A
-    generalize (enc b).length = B
-    have hB : A + B + 1 ≤ (A + 1) * (B + 1) := by nlinarith
-    calc
-      _ ≤ 2 * (B + 1) + (A + 1) * ((A + 1) * (B + 1)) :=
-        Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ hB)
-      _ = _ := by ring
-  · simp only [pow_one, length_encProd]
-    nlinarith
+    ComputableInDegree (fun b : α => decide (a = b)) enc encBool 2 0 :=
+  ((ComputableInDegree.eq enc).comp
+    ((ComputableInDegree.const a).prod ComputableInDegree.id')).mono (by decide) (by decide)
 
 private theorem verdict_degree :
-    ComputableInDegree verdict (encList encUnary) encSign 1 1 := by
+    ComputableInDegree verdict (encList encUnary) encSign 2 0 := by
   have hpos := equalsConstant_degree (encList encUnary) [1]
   have hneg := equalsConstant_degree (encList encUnary) [0]
   have h : ComputableInDegree (fun out : List ℕ =>
       if decide ([1] = out) then SignType.pos
       else if decide ([0] = out) then SignType.neg else SignType.zero)
-      (encList encUnary) encSign 1 1 :=
+      (encList encUnary) encSign 2 0 :=
     ComputableInDegree.ite_le hpos (ComputableInDegree.const SignType.pos)
       (ComputableInDegree.ite_le hneg (ComputableInDegree.const SignType.neg)
-        (ComputableInDegree.const SignType.zero) (d := 1) (e := 0) (by decide) (by decide))
+        (ComputableInDegree.const SignType.zero) (d := 2) (e := 0) (by decide) (by decide))
       (by decide) (by decide)
   refine h.of_enc_eq fun out => ?_
   rcases out with _ | ⟨a, _ | ⟨b, rest⟩⟩
@@ -245,7 +232,7 @@ private theorem verdict_degree :
 
 private theorem allowedIndex_degree :
     ComputableInDegree (fun p : Option ℕ × Bool => allowedIndex p.1 p.2)
-      (encProd eSym encBool) encBool 1 1 := by
+      (encProd eSym encBool) encBool 2 0 := by
   have htwo := (equalsConstant_degree eSym (some 2)).comp (ComputableInDegree.fst eSym encBool)
   have hone := (equalsConstant_degree eSym (some 1)).comp (ComputableInDegree.fst eSym encBool)
   have hb := ComputableInDegree.snd eSym encBool
@@ -293,15 +280,7 @@ the padded suffix after a halt both require zero bits. -/
 
 private theorem all_not_ofFn {t : ℕ} (bits : Fin t → Bool) :
     (List.ofFn bits).all (!·) = true ↔ bits = fun _ => false := by
-  constructor
-  · intro h
-    funext i
-    have hi := List.all_eq_true.mp h _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
-    simpa using hi
-  · rintro rfl
-    exact List.all_eq_true.mpr fun b hb => by
-      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hb
-      rfl
+  simp [List.all_eq_true, funext_iff]
 
 /-- Any weighting of the terminal signs that sends zero to zero has the same indexed
 witness sum as its reweighted signed transition system. -/
