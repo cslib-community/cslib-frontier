@@ -233,7 +233,7 @@ theorem exists_small_exceptional_set_regularXor
   have hbound := dens_exists_xor_syndrome_discrepancy_le A
     (card_pos.mp (by rw [hA]; positivity))
     (fun _ hx => (mem_filter.mp hx).2) hcap (by positivity) hsize
-    (τ := ((2 : ℝ) ^ r)⁻¹) (by positivity)
+    (τ := ((2 : ℝ) ^ r)⁻¹)
     (fun _ : Fin m → Fin b → Fin n → Bool => tests) (fun _ => hc)
   refine ⟨_, hbound.trans ?_, ?_⟩
   · rw [Nat.cast_pow, Nat.cast_ofNat]
