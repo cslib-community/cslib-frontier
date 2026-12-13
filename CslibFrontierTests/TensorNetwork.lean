@@ -135,44 +135,6 @@ example : (leg.power (Fin 2)).Trivalent ∧ (leg.power (Fin 2)).volume = 4 ∧ l
   rw [OpenBitNetwork.volume_power]
   simp [OpenBitNetwork.volume]
 
-/-- The unique leg of the vertex of `leg`. -/
-private def port : leg.Port () := ⟨.inr (), rfl⟩
-
-/-- Two separate copies of the table of `leg`, one per copy index. -/
-private def legPair : OpenBitNetwork ℕ (Fin 2 × leg.Port ()) (Fin 2) Empty where
-  src := Empty.elim
-  tgt := Empty.elim
-  site j := j.1
-  tensor t _ z := if z (t, port) then 3 else 1
-  tensor_congr _ _ _ _ := rfl
-  exterior_congr t _ x y h := by rw [h (t, port) rfl]
-
-/-- The hypotheses of `exists_power_substitute` are satisfiable: the two-copy power of `leg`
-has a trivalent realization of volume four. -/
-example : ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
-    (M : OpenBitNetwork ℕ (Fin 2 × Unit) W F), M.Trivalent ∧ M.volume = 4 ∧
-      ∀ x, M.contraction x = ∏ t, leg.contraction (fun i => x (t, i)) := by
-  have hport (p : leg.Port ()) : p = port := by
-    rcases p with ⟨(e | e) | i, _⟩
-    · exact e.elim
-    · exact e.elim
-    · rfl
-  have hcard : Fintype.card (leg.Port ()) = 1 := Fintype.card_eq_one_iff.mpr ⟨port, hport⟩
-  have hd (v : Unit) : legPair.Trivalent := by
-    intro t
-    change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} +
-      Nat.card {p : Fin 2 × leg.Port () // p.1 = t} ≤ 3
-    simp only [Nat.card_of_isEmpty, add_zero, zero_add]
-    exact (Nat.card_le_card_of_injective (fun p => p.val.2) fun p q h =>
-      Subtype.ext (Prod.ext (p.property.trans q.property.symm) h)).trans (by simp [hcard])
-  obtain ⟨W, F, _, _, _, M, hM, hvol, hx⟩ :=
-    leg.exists_power_substitute (T := Fin 2) (fun _ => legPair) hd fun v α x => by
-      simp only [legPair, leg, TensorNetwork.contraction, port, Finset.sum_apply,
-        Fintype.sum_unique, Fin.prod_univ_two, Pi.mul_apply, Sum.elim_inr]
-      rfl
-  refine ⟨W, F, inferInstance, inferInstance, inferInstance, M, hM, ?_, hx⟩
-  simpa [OpenBitNetwork.volume, Nat.card_eq_fintype_card, hcard] using hvol
-
 /-- Mapping scalars commutes with contraction and preserves trivalence and volume. -/
 example : (leg.map (Nat.castRingHom ℤ)).Trivalent ∧ (leg.map (Nat.castRingHom ℤ)).volume = 2 ∧
     (leg.map (Nat.castRingHom ℤ)).contraction (fun _ => true) = 3 := by

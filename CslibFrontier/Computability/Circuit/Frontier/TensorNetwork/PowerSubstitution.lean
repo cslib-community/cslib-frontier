@@ -7,7 +7,7 @@ Authors: OpenAI, Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 import Mathlib.Algebra.BigOperators.Pi
 
@@ -121,7 +121,7 @@ theorem Trivalent.map [NonAssocSemiring R] [NonAssocSemiring S] {N : OpenBitNetw
     (hN : N.Trivalent) (f : R →+* S) : (N.map f).Trivalent := hN
 
 /-- Mapping scalars leaves the volume unchanged. -/
-theorem volume_map [NonAssocSemiring R] [NonAssocSemiring S] (N : OpenBitNetwork R I V E)
+@[simp] theorem volume_map [NonAssocSemiring R] [NonAssocSemiring S] (N : OpenBitNetwork R I V E)
     (f : R →+* S) : (N.map f).volume = N.volume := rfl
 
 /-- Contraction commutes with mapping every local tensor by a semiring homomorphism. -/
@@ -153,7 +153,7 @@ end Arity
 
 section Substitute
 
-variable {R I V E T : Type} [Finite I] [Fintype V] [Fintype E] [DecidableEq E] [Fintype T]
+variable {R : Type*} {I V E T : Type} [Finite I] [Fintype V] [Fintype E] [DecidableEq E] [Fintype T]
   [CommSemiring R] (N : OpenBitNetwork R I V E)
 
 /-- The legs at a vertex of the grouped power are one copy of the old legs per index. -/
@@ -220,24 +220,10 @@ theorem exists_power_substitute_of_arityLE {u : ℕ} {C : ℝ} (hN : N.ArityLE u
       (M : OpenBitNetwork R (T × I) W F), M.Trivalent ∧
       (M.volume : ℝ) ≤ C * (Nat.card V + 2 * Nat.card E + Nat.card I) ∧
       ∀ x, M.contraction x = ∏ t, N.contraction (fun i => x (t, i)) := by
-  classical
-  let table (v : V) (z : N.Port v → Bool) : R := N.tensor v
-    (fun e => if hs : N.src e = v then z ⟨.inl (.inl e), hs⟩
-      else if ht : N.tgt e = v then z ⟨.inl (.inr e), ht⟩ else false)
-    (fun i => if hi : N.site i = v then z ⟨.inr i, hi⟩ else false)
-  have htable (v : V) (α : E → Bool) (x : I → Bool) :
-      table v (fun p => Sum.elim (Sum.elim α α) x p.val) = N.tensor v α x := by
-    refine (congrFun (N.tensor_congr v _ α ?_) _).trans (N.exterior_congr v _ _ _ ?_)
-    · intro e he
-      by_cases hs : N.src e = v
-      · simp [hs]
-      · simp [hs, he.resolve_left hs]
-    · intro i hi
-      simp [hi]
-  choose U H _ _ _ D hD hvol hD' using fun v => ht (N.Port v) (hN v) (table v)
+  choose U H _ _ _ D hD hvol hD' using fun v => ht (N.Port v) (hN v) (N.portTable v)
   obtain ⟨W, F, _, _, _, M, hM, hMvol, hMx⟩ := N.exists_power_substitute D hD fun v α x => by
     rw [hD']
-    exact Finset.prod_congr rfl fun t _ => htable v (α t) (x t)
+    exact Finset.prod_congr rfl fun t _ => N.portTable_apply v (α t) (x t)
   refine ⟨W, F, inferInstance, inferInstance, inferInstance, M, hM, ?_, hMx⟩
   have hsum := Finset.sum_le_sum (s := Finset.univ) fun v _ => hvol v
   rw [← Nat.cast_sum, ← hMvol, ← Finset.mul_sum, Finset.sum_add_distrib, ← Nat.cast_sum,
