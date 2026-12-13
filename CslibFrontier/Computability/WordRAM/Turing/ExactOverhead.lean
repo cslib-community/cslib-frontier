@@ -7,8 +7,13 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Defs
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 import CslibFrontier.Computability.WordRAM.ExactDegree
-public import CslibFrontier.Computability.WordRAM.Turing.Overhead
+import CslibFrontier.Computability.WordRAM.Turing.Overhead
 
 /-!
 # Width-sensitive simulation overhead for the exact basis
@@ -30,7 +35,7 @@ namespace Cslib.WordRAM
 open Turing.MultiTapeTM
 
 /-- Exact word-RAM execution on a fixed program has cubic overhead per step in
-the product of word width and the number of available cells. -/
+the product of word width and a bound on the number of stored cells. -/
 theorem Program.computableInO_of_executes_exact
     {α : Type} {encIn : α ↪ List Bool} {r : ℕ}
     (p : Program .exact r) {words : α → List ℕ} {f width steps Tw Sw Te Se Ts Ss : α → ℕ}
