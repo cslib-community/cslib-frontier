@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Fin.Prod
 public import CslibFrontier.Computability.Circuit.Boolean.SortingTrace
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 
 /-!
 # Native generation of forward and inverse bitonic layers
@@ -169,6 +168,7 @@ theorem layer_uniform {α : Type} {enc : α ↪ List Bool} {n r k : α → ℕ}
       (Circuit.computableInPolyTime_code_replicate (by polytime) hn
         (pair_uniform up hr hf)) (gather_uniform hn hr)
 
+/-- Payload wire index in the inverse permutation. -/
 theorem scatter_val (n r : ℕ) (i : Fin ((n + n) * r)) :
     (scatter n r i).val =
       if i.val / r < n then i.val % r + (r + r) * (i.val / r)
