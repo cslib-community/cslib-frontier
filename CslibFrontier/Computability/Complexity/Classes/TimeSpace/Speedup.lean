@@ -15,7 +15,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
+import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
@@ -502,6 +505,53 @@ private theorem sq_size_succ_le_of_le_mul_pow {K b n m : ℕ} (hm : m ≤ K * (n
     (Nat.add_le_add_right (Nat.size_le_size (hm.trans (Nat.le_add_right _ _))) 1).trans
       (size_mul_pow_add_le K b n)
 
+/-- An oracle whose cost is independent of `x` cannot inspect past the framing of `x`, so
+long enough inputs encode `ι x = []`. -/
+private theorem virtual_nil_of_const_oracle {ι : List Bool → List Bool}
+    {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
+    (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
+    (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
+    {G : ℕ} (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G) :
+    ∃ B, ∀ x : List Bool, B ≤ x.length → ι x = [] := by
+  obtain ⟨c, ⟨_, _, _, M_L, hML⟩, _⟩ := hlook
+  refine ⟨c * (G + 1), fun x hx => ?_⟩
+  have hrun (j : ℕ) (hj : j ≤ 1) :
+      (M_L.runFrom (M_L.initCfg (delimit x)) (c * (G + 1))).output = eSym (look (x, j)) := by
+    have hfin := (hML (x, j)).runFrom_of_le (J := c * (G + 1))
+      (Nat.mul_le_mul_left c (by have := hL x j (by omega); omega))
+    simpa only [encProd_apply, encBits_apply] using (M_L.matches_runFrom_append
+      (delimit x) (encNat j) (by rw [length_delimit]; omega)).output.trans hfin.2
+  have hinp := (hlookEq x 0 (by omega)).symm.trans
+    ((eSym.injective ((hrun 0 (by omega)).symm.trans (hrun 1 le_rfl))).trans
+      (hlookEq x 1 (by omega)))
+  rcases hxnil : ι x with _ | _ <;> simp [inputSymbol, hxnil] at hinp ⊢
+
+/-- When `D = 0`, a constant-cost oracle forces `ι x = []` on all long inputs, so `g` is
+constant outside a finite set and `{x | g x = true}` lies in every `Σ₂TIME` class. -/
+private theorem mem_SigmaTwoTIME_of_virtualRun_zero {k : ℕ} {State : Type}
+    {M : MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
+    {T S : List Bool → ℕ} (hM : ∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x))
+    {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
+    (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
+    (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
+    {G : ℕ} (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G) (t : ℕ → ℕ) :
+    {x | g x = true} ∈ SigmaTwoTIME encBits t := by
+  obtain ⟨B, hnil⟩ := virtual_nil_of_const_oracle hlook hlookEq hL
+  obtain ⟨cg, hgTM⟩ := computableInTimeAndSpace_of_exists_finite_ne (encIn := encBits)
+    (encOut := encBool) ⟨g (List.replicate B false),
+      (Set.finite_iUnion fun m : Fin B => List.finite_length_eq Bool m.val).subset fun x hx =>
+        Set.mem_iUnion.mpr ⟨⟨x.length, Nat.lt_of_not_ge fun hge =>
+          hx <| List.singleton_injective
+            (((hnil x hge ▸ hM x).runFrom_of_le (le_max_left (T x) _)).2.symm.trans
+              ((hnil (List.replicate B false) (by simp) ▸
+                hM (List.replicate B false)).runFrom_of_le (le_max_right (T x) _)).2)⟩, rfl⟩⟩
+  exact mem_SigmaTwoTIME_iff.mpr ⟨fun p => g p.1, 0,
+    (ComputableInO.of_bounds hgTM (cg + 1) (fun _ => by nlinarith) (fun _ => Nat.zero_le _)
+      fun x => by rw [show (encBool (g x)).length = 1 from rfl]; nlinarith).comp_linear
+        (ComputableInO.fst encBits (encProd encBits encBits)), fun _ L _ =>
+    ⟨fun h => ⟨List.replicate L false, List.length_replicate, fun _ _ => h⟩,
+      fun ⟨_, _, hv⟩ => hv (List.replicate L false) List.length_replicate⟩⟩
+
 /-- **The speedup by a virtual run, with polynomial bounds.** Let `M` compute the bit `g x` from an
 input `ι x` of length `O(n ^ a)`, where `n` is the length of `x`, within time `O(n ^ (2 u))` and
 work space `O(n ^ v)`, and let a symbol of `ι x` be computable from `x` and its position within time
@@ -513,12 +563,15 @@ theorem mem_SigmaTwoTIME_succ_pow_of_virtualRun {k : ℕ} {State : Type} [Finite
     {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
     (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
     (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
-    {G N Kt Ks a u v D : ℕ} (hD : 0 < D)
+    {G N Kt Ks a u v D : ℕ}
     (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ D)
     (hN : ∀ x, (ι x).length ≤ N * (x.length + 1) ^ a)
     (hT : ∀ x, T x ≤ Kt * (x.length + 1) ^ (2 * u))
     (hS : ∀ x, S x ≤ Ks * (x.length + 1) ^ v) :
     {x | g x = true} ∈ SigmaTwoTIME encBits (fun n => (n + 1) ^ (u + v + D)) := by
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · exact mem_SigmaTwoTIME_of_virtualRun_zero hM hlook hlookEq
+      (fun x j hj => by simpa only [pow_zero, Nat.mul_one] using hL x j hj) _
   let DN := 8 * (2 * N + a + 2) ^ 2
   let DT := 8 * (2 * Kt + 2 * u + 2) ^ 2
   refine mem_SigmaTwoTIME_of_virtualRun (ι := ι) (T := T) (S := S)

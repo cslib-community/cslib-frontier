@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Jonathan Katz
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
-import CslibFrontier.Crypto.Protocols.UC.HetMultiSession
+import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -126,7 +125,7 @@ private def dynTouchProg :
   let r₀ ← ProbOracleComp.query (42, Sum.inl ((0 : Fin 2), false))
   pure (r₁, r₀)
 
-private theorem dynTouchProg_bounded : dynTouchProg.IsQueryBounded 3 :=
+private theorem dynTouchProg_bounded : OracleComp.IsQueryBounded dynTouchProg 3 :=
   ((IsCostBounded.query (Sum.inr (42, Sum.inl ((0 : Fin 2), true)))).bind fun _ =>
     (IsCostBounded.query (Sum.inr (999, Sum.inl ((0 : Fin 2), false)))).bind fun _ =>
       (IsCostBounded.query (Sum.inr (42, Sum.inl ((0 : Fin 2), false)))).bind fun _ =>
@@ -154,7 +153,7 @@ theorem dynTouchProg_touched_and_bridge :
       ((dynSessionRouter (SID := ℕ) ∅ (idealLatch.toProtocol 0 ∅)).runFrom
         dynTouchProg (fun _ => none))).support →
       ∃ S : Finset ℕ, S.card ≤ 3 ∧ ∀ sid, (s' sid).isSome → sid ∈ S) ∧
-    ((SSP.allocMachine ℕ 3 _).link dynTouchProg).IsQueryBounded 3 ∧
+    OracleComp.IsQueryBounded ((SSP.allocMachine ℕ 3 _).link dynTouchProg) 3 ∧
     ((dynSessionRouter (SID := ℕ) ∅ (idealLatch.toProtocol 0 ∅)).run dynTouchProg).eval =
       ((SSP.parFin fun _ : Fin 4 => corruptRouter ∅ (idealLatch.toProtocol 0 ∅)).run
         ((SSP.allocMachine ℕ 3 _).link dynTouchProg)).eval :=
@@ -980,6 +979,237 @@ example :
     rfl
   rw [advantage, hreal, hid, Game.advantage_pure_false]
   simp [Game.succProbability]
+
+/-! ### Composed upper bounds and OR-hybrid sharpness witnesses -/
+
+open scoped NNReal in
+private theorem bernoulliRat_eval_true_toNNReal {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (r : ℝ≥0) (hr : (r : ℝ) = p) : ((ProbComp.bernoulliRat p).eval true).toNNReal = r := by
+  apply NNReal.eq
+  rw [hr]
+  exact ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc hp0 hp1
+
+open scoped NNReal in
+/-- `composeFamily_coinOutput_emulatesDummyWithin` composes nontrivial per-session rational coins
+`1 / 10` and `3 / 10` into the `EmulatesDummyWithin` upper bound `1 / 10 + 3 / 10`. -/
+example :
+    EmulatesDummyWithin
+      (composeFamily (orMultiHybrid 2) fun j : Fin 2 =>
+        coinOutputProto (In := Unit) (NQ := Unit)
+          (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)))
+      (composeFamily (orMultiHybrid 2) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+      (Polynomial.C 2 + 1)
+      (fun _ _ => (1 / 10 : ℝ≥0) + 3 / 10) := by
+  have h1_10 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 1 / 10) (by norm_num) (1 / 10) (by norm_num)
+  have h3_10 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 3 / 10) (by norm_num) (3 / 10) (by norm_num)
+  have h := composeFamily_coinOutput_emulatesDummyWithin
+    (fun j : Fin 2 => ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10))
+    (fun _ => ProbComp.isQueryBounded_bernoulliRat _)
+  simp only [Fin.sum_univ_two, Fin.isValue, ite_true, Fin.reduceEq, ite_false, h1_10, h3_10] at h
+  exact h
+
+open scoped NNReal in
+private theorem advantage_c1_orMulti_eq
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) :
+    let c1 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c1 j))
+          ⟨∅, askOnceEnv, []⟩ 0)
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+          ⟨∅, askOnceEnv, []⟩ 0) = 13 / 25 := by
+  intro c1
+  have h1_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 1 / 5) (by norm_num) (1 / 5) (by norm_num)
+  have h2_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 2 / 5) (by norm_num) (2 / 5) (by norm_num)
+  have h0 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 0) (by norm_num) 0 (by norm_num)
+  have hs1 : (1 : ℝ≥0) - 1 / 5 = 4 / 5 := by
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  have hs2 : (1 : ℝ≥0) - 2 / 5 = 3 / 5 := by
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  rw [advantage_composeFamily_coinOutput_eq c1 S 0]
+  simp only [c1, Fin.prod_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
+  rw [h1_5, h2_5, h0, hs1, hs2, tsub_zero]
+  apply NNReal.eq
+  rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+  norm_num
+
+open scoped NNReal in
+/-- `m = 3` OR sharpness (`![1 / 5, 2 / 5, 0]`), Bonferroni bracketing (`![1 / 5, 2 / 5, 1 / 5]`),
+and zero-overlap exactness (`![0, 2 / 5, 0]`). -/
+example
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) :
+    let c1 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    let c2 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat (1 / 5)]
+    let c3 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat 0, ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c1 j))
+          ⟨∅, askOnceEnv, []⟩ 0)
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+          ⟨∅, askOnceEnv, []⟩ 0) = 13 / 25 ∧
+      (3 / 5 : ℝ) ≤
+        (Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (NQ := Unit) (c2 j))
+            ⟨∅, askOnceEnv, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+            ⟨∅, askOnceEnv, []⟩ 0) : ℝ) ∧
+      (Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (NQ := Unit) (c2 j))
+            ⟨∅, askOnceEnv, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+            ⟨∅, askOnceEnv, []⟩ 0) : ℝ) ≤ 4 / 5 ∧
+      Game.advantage
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c3 j))
+          ⟨∅, askOnceEnv, []⟩ 0)
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
+          ⟨∅, askOnceEnv, []⟩ 0) = 2 / 5 := by
+  let c2 : Fin 3 → ProbComp Bool := ![
+    ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat (1 / 5)]
+  let c3 : Fin 3 → ProbComp Bool := ![
+    ProbComp.bernoulliRat 0, ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+  have h1_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 1 / 5) (by norm_num) (1 / 5) (by norm_num)
+  have h2_5 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 2 / 5) (by norm_num) (2 / 5) (by norm_num)
+  have h0 := bernoulliRat_eval_true_toNNReal
+    (by norm_num : (0 : ℚ) ≤ 0) (by norm_num) 0 (by norm_num)
+  have hs2 : (1 : ℝ≥0) - 2 / 5 = 3 / 5 := by
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  refine ⟨advantage_c1_orMulti_eq S, ?_, ?_, ?_⟩
+  · have hb := (bonferroni_le_advantage_coinOutput c2 S 0).1
+    have hioi : ∀ i : Fin 3,
+        ∑ j ∈ Finset.Ioi i,
+          (((c2 i).eval true).toNNReal : ℝ) * (((c2 j).eval true).toNNReal : ℝ) =
+        ∑ j : Fin 3, if i < j then
+          (((c2 i).eval true).toNNReal : ℝ) * (((c2 j).eval true).toNNReal : ℝ) else 0 :=
+      fun i => by rw [← Finset.sum_filter]; congr 1; ext j; simp
+    simp_rw [hioi] at hb
+    simp only [c2, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Fin.isValue] at hb
+    rw [h1_5, h2_5] at hb
+    norm_num [Fin.lt_def] at hb
+    exact hb
+  · have hb := (bonferroni_le_advantage_coinOutput c2 S 0).2
+    simp only [c2, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons] at hb
+    rw [h1_5, h2_5] at hb
+    norm_num at hb
+    exact hb
+  · rw [advantage_composeFamily_coinOutput_eq c3 S 0]
+    simp only [c3, Fin.prod_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
+    rw [h2_5, h0, hs2, tsub_zero]
+    apply NNReal.eq
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+
+open scoped NNReal in
+/-- Direct `Game.IndistinguishableWithin.not_of_lt`, `EmulatesDummyWithin`, and `EmulatesWithin`
+refutations (`13 / 25 > 1 / 2`) plus heterogeneous sum-factor sharpness (`c = 1 / 2 < 1` on
+`![1, 2, 0]`) via `not_composeFamily_sum_factor_lt`. -/
+example
+    (S : ExecAdversary 1 Unit Bool
+      (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit (MultiNetQ 3 Unit (RoutedNetQ 1 Unit Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) :
+    let c1 : Fin 3 → ProbComp Bool := ![
+      ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c1 j)))
+        (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S)
+        ucWithinCalls (fun _ _ => 1 / 2) ∧
+      ¬ EmulatesDummyWithin
+        (composeFamily (orMultiHybrid 3) fun j =>
+          coinOutputProto (In := Unit) (NQ := Unit) (c1 j))
+        (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+        1 (fun _ _ => 1 / 2) ∧
+      ¬ EmulatesWithin
+        (composeFamily (orMultiHybrid 3) fun j =>
+          coinOutputProto (In := Unit) (NQ := Unit) (c1 j))
+        (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+        1 (fun _ _ _ => 1 / 2) ∧
+      ∃ N : ℕ, 0 < N ∧ (∀ j : Fin 3, (![1, 2, 0] : Fin 3 → ℚ) j / N ≤ 1) ∧
+        let coin : Fin 3 → ProbComp Bool :=
+          fun j => ProbComp.bernoulliRat ((![1, 2, 0] : Fin 3 → ℚ) j / N)
+        let ε : Fin 3 → ℝ≥0 := fun j => ((coin j).eval true).toNNReal
+        EmulatesDummyWithin
+          (composeFamily (orMultiHybrid 3) fun j =>
+            coinOutputProto (In := Unit) (NQ := Unit) (coin j))
+          (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
+          (Polynomial.C 3 + 1) (fun _ _ => ∑ j : Fin 3, ε j) ∧
+        ∀ S', ¬ Game.IndistinguishableWithin
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+            coinOutputProto (In := Unit) (NQ := Unit) (coin j)))
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
+              falseInitProto (In := Unit) (NQ := Unit)) S')
+          ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0) * ∑ j : Fin 3, ε j) := by
+  have hlt1 : (1 / 2 : ℝ≥0) < 13 / 25 := by
+    rw [← NNReal.coe_lt_coe]
+    norm_num
+  have hsharp := not_composeFamily_sum_factor_lt (m := 3) ![1, 2, 0]
+    (fun j => by fin_cases j <;> norm_num) ⟨(0 : Fin 3), by norm_num⟩
+    (c := 1 / 2) (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine Game.IndistinguishableWithin.not_of_lt 0 1 ⟨∅, askOnceEnv, []⟩
+      (askOnceEnv_withinCalls 0) ?_
+    rw [advantage_c1_orMulti_eq S]
+    exact hlt1
+  · rintro ⟨S', _, hadv⟩
+    have hle :
+        Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (In := Unit) (NQ := Unit)
+                ((![ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5),
+                  ProbComp.bernoulliRat 0] : Fin 3 → ProbComp Bool) j))
+            ⟨∅, askOnceEnv, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
+              falseInitProto (In := Unit) (NQ := Unit)) S'
+            ⟨∅, askOnceEnv, []⟩ 0) ≤ 1 / 2 :=
+      hadv ∅ askOnceEnv 1 (fun κ _ => (askOnceEnv_withinCalls κ).mono (by simp)) 0 []
+    rw [advantage_c1_orMulti_eq S'] at hle
+    exact not_le_of_gt hlt1 hle
+  · intro h
+    obtain ⟨S', _, _, _, hadv⟩ := h _ _ (dummyAdversary 1 _ _) 1 (dummyAdversary_polyBounded 1 _ _)
+    have hle :
+        Game.advantage
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (In := Unit) (NQ := Unit)
+                ((![ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5),
+                  ProbComp.bernoulliRat 0] : Fin 3 → ProbComp Bool) j))
+            ⟨∅, askOnceEnv, []⟩ 0)
+          (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
+              falseInitProto (In := Unit) (NQ := Unit)) S'
+            ⟨∅, askOnceEnv, []⟩ 0) ≤ 1 / 2 :=
+      hadv ∅ askOnceEnv 1 (fun κ _ => (askOnceEnv_withinCalls κ).mono (by simp)) 0 []
+    rw [advantage_c1_orMulti_eq S'] at hle
+    exact not_le_of_gt hlt1 hle
+  · obtain ⟨N, hN, hw_le, _, hE, hnot⟩ := hsharp
+    exact ⟨N, hN, hw_le, hE, hnot⟩
 
 end CslibFrontierTests.Crypto.UCHetMultiSession
 

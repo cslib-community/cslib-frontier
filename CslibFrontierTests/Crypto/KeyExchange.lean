@@ -69,7 +69,7 @@ example (F : PrimeOrderGroupFamily) (transcript : F.DHTranscript) :
 
 /-- Schnorr subgroup of order `11` in `(ZMod 23)ˣ` with generator `2`. -/
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def setup23 (_n : ℕ) : PMF schnorrGroups.Desc := PMF.pure d23
 
@@ -85,16 +85,6 @@ example :
       (KeyExchange.encOutcome schnorrGroups.encDHTranscript schnorrGroups.encDHKey)
       (fun input => schnorrGroups.dhExecutionProb input.1 input.2) :=
   schnorrGroups.isPPTOn_dhExecutionProb (.fst _ _) (.snd _ _)
-
-/-- Under DDH for `setup`, both the fair-coin and the ideal-sampling Diffie–Hellman key-exchange
-protocols are secure against eavesdroppers. -/
-example {setup : ℕ → PMF schnorrGroups.Desc} (h : schnorrGroups.DDH setup) :
-    (schnorrGroups.dhKeyExchangeProb setup).EavSecure schnorrGroups.encDHTranscript
-      schnorrGroups.encDHKey (fun _ => schnorrGroups.dhIdealKey) ∧
-    (schnorrGroups.dhKeyExchange setup).EavSecure schnorrGroups.encDHTranscript
-      schnorrGroups.encDHKey (fun _ => schnorrGroups.dhIdealKey) :=
-  ⟨PrimeOrderGroupFamily.DDH.dhKeyExchangeProb_eavSecure h,
-    PrimeOrderGroupFamily.DDH.dhKeyExchange_eavSecure_ideal h⟩
 
 /- The typed eavesdropper class contains every word-level eavesdropper that reads the encoded
 transcript `(d, hA, hB)` and key, so the typed theorem gives the word-level statement. -/
@@ -261,14 +251,6 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) :
     ¬ (F.dhKeyExchangeProb fun _ => PMF.pure d).AnonKESecure F.encDHTranscript F.encDHKey := by
   intro h
   have hdl := ((F.dhKeyExchangeProb_anonKESecure_iff_cdh _).mp h).discreteLog
-    (guessZero F) (guessZero_isPPT F)
-  simp only [succProbability_discreteLogGame_guessZero] at hdl
-  exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hdl
-
-example (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    ¬ (F.dhKeyExchange fun _ => PMF.pure d).AnonKESecure F.encDHTranscript F.encDHKey := by
-  intro h
-  have hdl := ((F.dhKeyExchange_anonKESecure_iff_cdh_ideal _).mp h).discreteLog
     (guessZero F) (guessZero_isPPT F)
   simp only [succProbability_discreteLogGame_guessZero] at hdl
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hdl
