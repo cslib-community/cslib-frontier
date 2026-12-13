@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.LinearAlgebra.SquarefreeMoments
-import Mathlib.Analysis.SpecialFunctions.Exp
+import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -20,7 +20,9 @@ import Mathlib.Tactic.Ring
 
 A strictly positive pairwise Boolean model has a quadratic multilinear log score. This file
 uses an explicit coefficient record for that score, separates its data-dependent terms, and
-then applies the hidden-state obstruction from `PositiveLifts`.
+then applies the hidden-state obstruction from `PositiveLifts`. Throughout this module,
+"quadratic score" means the displayed explicit coefficient representation, which exposes the
+four factor families used by the proof.
 
 ## Main definitions
 
@@ -30,6 +32,9 @@ then applies the hidden-state obstruction from `PositiveLifts`.
 
 ## Main results
 
+* `card_add_three_le_of_shared_product_moments` improves the two separate moment bounds when
+  their middle state family is shared.
+* `card_add_three_le_of_shared_product_odds` transfers that improvement to controlled mixtures.
 * `ControlledQuadraticScore.eval_eq_split` separates every quadratic score into a visible base,
   a hidden/control weight, direct second-control multipliers, and hidden/data multipliers.
 * `ControlledQuadraticScore.expSum_eq_controlledMixture` factors the positive marginal obtained
@@ -55,21 +60,6 @@ open scoped BigOperators
 
 variable {K I J : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
   [Fintype I] [Nonempty I]
-
-omit [Fintype I] in
-private theorem exists_missing_positive_value [Finite I] (z : I → K) (hz : ∀ i, 0 < z i)
-    {a b : K} (hab : a ≠ b) :
-    ∃ i, ∀ k, b * z k ≠ a * z i := by
-  let := Fintype.ofFinite I
-  rcases hab.lt_or_gt with h | h
-  · obtain ⟨i, _, hi⟩ := Finset.exists_min_image Finset.univ (fun k => b * z k)
-      Finset.univ_nonempty
-    exact ⟨i, fun k => ((mul_lt_mul_of_pos_right h (hz i)).trans_le
-      (hi k (Finset.mem_univ k))).ne'⟩
-  · obtain ⟨i, _, hi⟩ := Finset.exists_max_image Finset.univ (fun k => b * z k)
-      Finset.univ_nonempty
-    exact ⟨i, fun k => ((hi k (Finset.mem_univ k)).trans_lt
-      (mul_lt_mul_of_pos_right h (hz i))).ne⟩
 
 /-- A shared-state improvement to the hidden-state bound. Two product-moment identities use the
 same middle family `b j * z i j`, while their outer multipliers `a` and `c` differ at every
@@ -118,65 +108,52 @@ theorem card_add_three_le_of_shared_product_moments
   · intro j hj
     by_cases hab : a j = b j
     · right
-      obtain ⟨i, hi⟩ := exists_missing_positive_value (fun k => z k j)
+      obtain ⟨d, hd, hpos⟩ := exists_positive_fiber_avoiding_rescale r (fun k => z k j) hr
         (fun k => hz k j hj) (show c j ≠ b j from fun h => hac j hj (hab.trans h.symm))
-      refine ⟨c j * z i j, ne_of_gt (Finset.sum_pos' ?_
-        ⟨.inr (.inr i), Finset.mem_univ _, by simpa [weights₁, points] using hr i⟩)⟩
-      intro k _
-      rcases k with k | k
-      · change 0 ≤ if a j * z k j = c j * z i j then (0 : K) else 0
-        split <;> rfl
-      · rcases k with k | k
-        · simp [weights₁, points, hi k]
-        · change 0 ≤ if c j * z k j = c j * z i j then r k else 0
-          split
-          · exact (hr k).le
-          · exact le_rfl
+      refine ⟨d, ?_⟩
+      simp only [Fintype.sum_sum_type, weights₁, Sum.elim_inl, Sum.elim_inr, ite_self,
+        Finset.sum_const_zero, zero_add]
+      simp only [points, Sum.elim_inl, Sum.elim_inr, hd, ↓reduceIte,
+        Finset.sum_const_zero, zero_add]
+      exact ne_of_gt hpos
     · left
-      obtain ⟨i, hi⟩ := exists_missing_positive_value (fun k => z k j)
+      obtain ⟨d, hd, hpos⟩ := exists_positive_fiber_avoiding_rescale p (fun k => z k j) hp
         (fun k => hz k j hj) hab
-      refine ⟨a j * z i j, ne_of_gt (Finset.sum_pos' ?_
-        ⟨.inl i, Finset.mem_univ _, by simpa [weights₀, points] using hp i⟩)⟩
-      intro k _
-      rcases k with k | k
-      · change 0 ≤ if a j * z k j = a j * z i j then p k else 0
-        split
-        · exact (hp k).le
-        · exact le_rfl
-      · rcases k with k | k
-        · simp [weights₀, points, hi k]
-        · change 0 ≤ if c j * z k j = a j * z i j then (0 : K) else 0
-          split <;> rfl
+      refine ⟨d, ?_⟩
+      simp only [Fintype.sum_sum_type, weights₀, Sum.elim_inl, Sum.elim_inr, ite_self,
+        Finset.sum_const_zero, add_zero]
+      simp only [points, Sum.elim_inl, Sum.elim_inr, hd, ↓reduceIte,
+        Finset.sum_const_zero, add_zero]
+      exact ne_of_gt hpos
 
 /-- If two product-odds comparisons share their state factors, the two moment witnesses share
 one block. Consequently `N + 3 ≤ 3R`, rather than the `N + 4 ≤ 4R` bound obtained by treating
 the comparisons separately. -/
 theorem card_add_three_le_of_shared_product_odds
     (base : Bool → Finset J → K) (w : Bool → Bool → I → K)
-    (b : J → K) (z : I → J → K) (t : Bool → J → K) (s : Finset J)
+    (b : J → K) (z : I → J → K) (t : Bool → J → K) (d : Bool → K) (s : Finset J)
     (hbase : ∀ u S, S ⊆ s → base u S ≠ 0) (hw : ∀ u i, 0 < w u false i)
     (hz : ∀ i j, j ∈ s → 0 < z i j) (ht : ∀ j ∈ s, t false j ≠ t true j)
     (hodds : ∀ u S, S ⊆ s →
       (∏ j ∈ S, t u j) * controlledMixture base w b (fun _ => z) u false S =
-        controlledMixture base w b (fun _ => z) u true S) :
+        d u * controlledMixture base w b (fun _ => z) u true S) :
     s.card + 3 ≤ 3 * Fintype.card I := by
-  refine card_add_three_le_of_shared_product_moments (w false false) (w false true)
-    (w true false) (w true true) z (t false) b (t true) s (hw false) (hw true) hz ht
-    ?_ ?_
-  · intro S hS
-    have h := hodds false S hS
+  have hmoment (u : Bool) : ∀ S ⊆ s,
+      (∑ i, w u false i * ∏ j ∈ S, (t u j * z i j)) =
+        ∑ i, (d u * w u true i) * ∏ j ∈ S, (b j * z i j) := by
+    intro S hS
+    have h := hodds u S hS
     simp only [controlledMixture, Bool.false_eq_true, ↓reduceIte, one_mul] at h
-    rw [mul_left_comm, mul_right_inj' (hbase false S hS), Finset.mul_sum] at h
+    rw [mul_left_comm, mul_left_comm (d u), mul_right_inj' (hbase u S hS),
+      Finset.mul_sum, Finset.mul_sum] at h
     simpa only [Finset.prod_mul_distrib, mul_assoc, mul_left_comm, mul_comm] using h
-  · intro S hS
-    have h := hodds true S hS
-    simp only [controlledMixture, Bool.false_eq_true, ↓reduceIte, one_mul] at h
-    rw [mul_left_comm, mul_right_inj' (hbase true S hS), Finset.mul_sum] at h
-    simpa only [Finset.prod_mul_distrib, mul_assoc, mul_left_comm, mul_comm] using h
+  exact card_add_three_le_of_shared_product_moments (w false false)
+    (fun i => d false * w false true i) (w true false) (fun i => d true * w true true i)
+    z (t false) b (t true) s (hw false) (hw true) hz ht (hmoment false) (hmoment true)
 
 /-- Coefficients of a multilinear quadratic score on two control bits, data bits indexed by `J`,
-and hidden bits indexed by `H`. Cross terms are recorded once; the same-family pair tables may be
-nonsymmetric and include diagonal entries, which is harmless and makes the representation total. -/
+and hidden bits indexed by `H`. The same-family pair tables are ordered, may be nonsymmetric, and
+include diagonal entries; this redundant parameterization is harmless for the evaluated score. -/
 structure ControlledQuadraticScore (J H : Type*) where
   /-- Constant term. -/
   constant : ℝ
@@ -225,13 +202,13 @@ variable {J H : Type*}
 
 /-- Terms depending on the data and first control, but not on the hidden word or second
 control. -/
-def baseScore (q : ControlledQuadraticScore J H) (u : Bool) (S : Finset J) : ℝ :=
+@[expose] def baseScore (q : ControlledQuadraticScore J H) (u : Bool) (S : Finset J) : ℝ :=
   (∑ j ∈ S, q.dataLinear j) +
     bitVal ℝ u * ∑ j ∈ S, q.controlData false j +
     ∑ j ∈ S, ∑ k ∈ S, q.dataData j k
 
 /-- Terms independent of the data bits. -/
-def weightScore (q : ControlledQuadraticScore J H) (u v : Bool) (h : H → Bool)
+@[expose] def weightScore (q : ControlledQuadraticScore J H) (u v : Bool) (h : H → Bool)
     [Fintype H] : ℝ :=
   q.constant +
     q.controlLinear false * bitVal ℝ u + q.controlLinear true * bitVal ℝ v +
@@ -244,12 +221,9 @@ def weightScore (q : ControlledQuadraticScore J H) (u v : Bool) (h : H → Bool)
     bitVal ℝ v * ∑ i, q.controlHidden true i * bitVal ℝ (h i) +
     ∑ i, ∑ l, q.hiddenHidden i l * bitVal ℝ (h i) * bitVal ℝ (h l)
 
-/-- Coefficient of the interaction between the second control and one data bit. -/
-def directScore (q : ControlledQuadraticScore J H) (j : J) : ℝ :=
-  q.controlData true j
-
 /-- Sum of the interactions between one data bit and the fixed hidden word. -/
-def stateScore (q : ControlledQuadraticScore J H) (h : H → Bool) (j : J) [Fintype H] : ℝ :=
+@[expose] def stateScore (q : ControlledQuadraticScore J H) (h : H → Bool) (j : J)
+    [Fintype H] : ℝ :=
   ∑ i, q.dataHidden j i * bitVal ℝ (h i)
 
 /-- Every quadratic score splits into the four kinds of terms visible after fixing the hidden
@@ -258,8 +232,8 @@ the second control, and a hidden-state multiplier for each selected data bit. -/
 theorem eval_eq_split (q : ControlledQuadraticScore J H) (u v : Bool) (S : Finset J)
     (h : H → Bool) [Fintype H] :
     q.eval u v S h = baseScore q u S + weightScore q u v h +
-      ∑ j ∈ S, (bitVal ℝ v * directScore q j + stateScore q h j) := by
-  simp only [eval, baseScore, weightScore, directScore, stateScore,
+      ∑ j ∈ S, (bitVal ℝ v * q.controlData true j + stateScore q h j) := by
+  simp only [eval, baseScore, weightScore, stateScore,
     Finset.sum_add_distrib, Finset.mul_sum]
   ring
 
@@ -270,7 +244,7 @@ theorem expSum_eq_controlledMixture (q : ControlledQuadraticScore J H) (u v : Bo
     (∑ h : H → Bool, Real.exp (q.eval u v S h)) =
       controlledMixture (fun a T => Real.exp (baseScore q a T))
         (fun a b h => Real.exp (weightScore q a b h))
-        (fun j => Real.exp (directScore q j))
+        (fun j => Real.exp (q.controlData true j))
         (fun _ h j => Real.exp (stateScore q h j)) u v S := by
   classical
   rw [controlledMixture, Finset.mul_sum]
@@ -292,8 +266,8 @@ variable {J H : Type*} [Fintype J] [Fintype H] [DecidableEq H]
 /-- An original lower bound in the exact interior quadratic model. If flipping the second control
 multiplies the visible mass by a product whose per-coordinate multipliers differ between the two
 values of the first control, then `m` positive hidden bits provide too few states unless
-`N + 3 ≤ 3 * 2 ^ m`. The score record is an explicit coefficient presentation of every
-multilinear polynomial of degree at most two on these bits. -/
+`N + 3 ≤ 3 * 2 ^ m`. The statement takes the displayed explicit coefficient record as its
+representation of the quadratic score. -/
 theorem card_add_three_le_of_positiveQuadratic_odds
     (q : ControlledQuadraticScore J H) (t : J → ℝ) (ht : ∀ j, t j ≠ 1)
     (hodds : ∀ u S,
@@ -306,17 +280,17 @@ theorem card_add_three_le_of_positiveQuadratic_odds
     (ControlledQuadraticScore.baseScore q u S)
   let w (u v : Bool) (h : H → Bool) := Real.exp
     (ControlledQuadraticScore.weightScore q u v h)
-  let b (j : J) := Real.exp (ControlledQuadraticScore.directScore q j)
+  let b (j : J) := Real.exp (q.controlData true j)
   let z (h : H → Bool) (j : J) := Real.exp
     (ControlledQuadraticScore.stateScore q h j)
   have hbound := card_add_three_le_of_shared_product_odds base w b z
-    (fun u j => if u then t j else 1) Finset.univ
+    (fun u j => if u then t j else 1) (fun _ => 1) Finset.univ
     (fun _ _ _ => Real.exp_ne_zero _) (fun _ _ => Real.exp_pos _)
     (fun _ _ _ => Real.exp_pos _) (fun j _ => by simpa using (ht j).symm) (by
       intro u S _
       rw [← ControlledQuadraticScore.expSum_eq_controlledMixture,
         ← ControlledQuadraticScore.expSum_eq_controlledMixture]
-      exact hodds u S)
+      simpa using hodds u S)
   simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool] using hbound
 
 -- The shared-state improvement excludes one positive hidden bit for four changed data bits.
