@@ -7,10 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Crypto.Computational.SchnorrSignature
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -213,44 +215,6 @@ theorem computableInPolyTime_dvsCommitWords {α : Type} {enc : α ↪ List Bool}
 
 /-! ### 3. Key generation, signing, verifier simulation, and verification -/
 
-/-- Binary-encoded subtraction `(a % q - b % q) mod q`. -/
-def dvsScalarSubBits (q a b : ℕ) : List Bool :=
-  ((a % q + q - b % q) % q).bits
-
-/-- Arithmetic interpretation of `dvsScalarSubBits` in `ZMod q`. -/
-theorem ofBits_dvsScalarSubBits {q : ℕ} [NeZero q] (a b : ℕ) :
-    (ofBits (dvsScalarSubBits q a b) : ZMod q) = (a : ZMod q) - b := by
-  have hq : 0 < q := NeZero.pos q
-  have hle : b % q ≤ a % q + q := (Nat.mod_lt _ hq).le.trans (Nat.le_add_left _ _)
-  simp only [dvsScalarSubBits, ofBits_bits, ZMod.natCast_mod, Nat.cast_sub hle, Nat.cast_add,
-    ZMod.natCast_self, add_zero]
-
-/-- Word equality between `dvsScalarSubBits` and canonical `ZMod.val.bits` subtraction. -/
-theorem dvsScalarSubBits_eq_zmod_sub {q : ℕ} [NeZero q] (a : ℕ) (b : ZMod q) :
-    dvsScalarSubBits q a b.val = ((a : ZMod q) - b).val.bits := by
-  have h : (((a % q + q - b.val % q) % q : ℕ) : ZMod q) = (a : ZMod q) - b := by
-    simpa [dvsScalarSubBits, ofBits_bits] using ofBits_dvsScalarSubBits (q := q) a b.val
-  have hv := congrArg ZMod.val h
-  simp only [ZMod.val_natCast, Nat.mod_mod] at hv
-  simp only [dvsScalarSubBits, hv]
-
-@[fun_prop]
-theorem computableInPolyTime_dvsScalarSubBits {α : Type} {enc : α ↪ List Bool}
-    {q a b : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (ha : ComputableInPolyTime a enc encNat) (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => dvsScalarSubBits (q x) (a x) (b x)) enc encBits := by
-  unfold dvsScalarSubBits
-  realize_ppt
-
-@[fun_prop]
-private theorem computableInPolyTime_dvsScalarSubWords {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {a b : α → List Bool} (hq : ComputableInPolyTime q enc encNat)
-    (ha : ComputableInPolyTime a enc encBits) (hb : ComputableInPolyTime b enc encBits) :
-    ComputableInPolyTime (fun x => dvsScalarSubBits (q x) (ofBits (a x)) (ofBits (b x)))
-      enc encBits :=
-  computableInPolyTime_dvsScalarSubBits hq (ComputableInPolyTime.bitsToNat.comp ha)
-    (ComputableInPolyTime.bitsToNat.comp hb)
-
 /-- Fair-coin DVS key generation at parameter `n` and description `d`: draws `skS, skV` via
 `F.sampleExp n d`, normalizes modulo `q`, and returns `(encDVSPublicKey, encDVSSecretKey)`. -/
 noncomputable def dvsNativeKeyGen (n : ℕ) (d : F.Desc) : ProbComp (List Bool × List Bool) := do
@@ -319,7 +283,7 @@ def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (rand : Rand (F.order d))
   let cSim' := F.encScalar d rand.cSim
   let sSim' := F.encScalar d rand.sSim
   let r' := F.encScalar d rand.r
-  let c1 := dvsScalarSubBits (F.order d) (ofBits roOut) rand.cSim.val
+  let c1 := (subModNat (F.order d) (ofBits roOut) rand.cSim.val).bits
   let s1 := F.schnorrRespondBits (d, sk.skSWord, r', c1)
   encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
 
@@ -329,9 +293,20 @@ def dvsSimSignWords (d : F.Desc) (skVWord : List Bool) (rand : Rand (F.order d))
   let cSim' := F.encScalar d rand.cSim
   let sSim' := F.encScalar d rand.sSim
   let r' := F.encScalar d rand.r
-  let c2 := dvsScalarSubBits (F.order d) (ofBits roOut) rand.cSim.val
+  let c2 := (subModNat (F.order d) (ofBits roOut) rand.cSim.val).bits
   let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
   encDVSSigWord ⟨cSim', sSim', c2, s2⟩
+
+private theorem subModNat_bits_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (a : ℕ) (y : ZMod (F.order d)) :
+    (subModNat (F.order d) a y.val).bits = F.encScalar d ((a : ZMod (F.order d)) - y) := by
+  have hc : ((subModNat (F.order d) a y.val : ℕ) : ZMod (F.order d)) =
+      (a : ZMod (F.order d)) - y := by
+    rw [subModNat, ZMod.natCast_add_sub_mod_eq_sub, ZMod.natCast_mod, ZMod.natCast_zmod_val]
+  have hv' := (ZMod.val_natCast_of_lt
+    (show subModNat (F.order d) a y.val < F.order d from
+      Nat.mod_lt _ (F.prime_order d).pos)).symm.trans (congrArg ZMod.val hc)
+  simp [hv', PrimeOrderGroupFamily.encScalar, encNat_apply]
 
 /-- On canonical keys `skS, pkS = skS • g, pkV`, `dvsSignWords` decodes to
 `DesignatedVerifierSig.sign`. -/
@@ -343,15 +318,9 @@ theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
           rand roOut)) =
       sign (F.generator d) (fun _ _ _ _ _ => (ofBits roOut : ZMod (F.order d)))
         skS pkV msg rand := by
-  have hv : ∀ x : ZMod (F.order d), x.val.bits = F.encScalar d x := fun _ => rfl
-  simp only [dvsSignWords, dvsSigWordDecoder.decode_enc, dvsSigOfWords, sign]
-  ext
-  · simpa [ZMod.natCast_zmod_val] using
-      ofBits_dvsScalarSubBits (q := F.order d) (ofBits roOut) rand.cSim.val
-  · rw [dvsScalarSubBits_eq_zmod_sub, hv, schnorrRespondBits_encScalar]
-    simp [encScalar, ofBits_bits]
-  · simp [encScalar, ofBits_bits]
-  · simp [encScalar, ofBits_bits]
+  simp only [dvsSignWords, dvsSigWordDecoder.decode_enc, dvsSigOfWords, sign,
+    F.subModNat_bits_eq d (ofBits roOut) rand.cSim, schnorrRespondBits_encScalar]
+  ext <;> simp [encScalar, ofBits_bits]
 
 /-- On canonical verifier secret key `skV`, `dvsSimSignWords` decodes to
 `DesignatedVerifierSig.simSign`. -/
@@ -361,15 +330,9 @@ theorem dvsSigOfWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
         (dvsSigWordDecoder.decode (F.dvsSimSignWords d (F.encScalar d skV) rand roOut)) =
       simSign (F.generator d) (fun _ _ _ _ _ => (ofBits roOut : ZMod (F.order d)))
         pkS skV msg rand := by
-  have hv : ∀ x : ZMod (F.order d), x.val.bits = F.encScalar d x := fun _ => rfl
-  simp only [dvsSimSignWords, dvsSigWordDecoder.decode_enc, dvsSigOfWords, simSign]
-  ext
-  · simp [encScalar, ofBits_bits]
-  · simp [encScalar, ofBits_bits]
-  · simpa [ZMod.natCast_zmod_val] using
-      ofBits_dvsScalarSubBits (q := F.order d) (ofBits roOut) rand.cSim.val
-  · rw [dvsScalarSubBits_eq_zmod_sub, hv, schnorrRespondBits_encScalar]
-    simp [encScalar, ofBits_bits]
+  simp only [dvsSimSignWords, dvsSigWordDecoder.decode_enc, dvsSigOfWords, simSign,
+    F.subModNat_bits_eq d (ofBits roOut) rand.cSim, schnorrRespondBits_encScalar]
+  ext <;> simp [encScalar, ofBits_bits]
 
 private def dvsROMSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sSim : ℕ) :
     List Bool :=
@@ -423,7 +386,7 @@ private def dvsROMSigFinish (d : F.Desc) (skWord c : List Bool) (r cSim sSim : �
   let r' := (r % F.order d).bits
   let cSim' := (cSim % F.order d).bits
   let sSim' := (sSim % F.order d).bits
-  let c1 := dvsScalarSubBits (F.order d) (ofBits c) (ofBits cSim')
+  let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
   let s1 := F.schnorrRespondBits (d, skWord, r', c1)
   encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
 
@@ -445,7 +408,7 @@ private def dvsROMSimFinish (d : F.Desc) (skVWord c : List Bool) (r cSim sSim : 
   let r' := (r % F.order d).bits
   let cSim' := (cSim % F.order d).bits
   let sSim' := (sSim % F.order d).bits
-  let c2 := dvsScalarSubBits (F.order d) (ofBits c) (ofBits cSim')
+  let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
   let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
   encDVSSigWord ⟨cSim', sSim', c2, s2⟩
 
@@ -478,7 +441,7 @@ noncomputable def dvsROMSign (n : ℕ) (d : F.Desc) (w : ℕ) (skWord msg : List
   let r2 := F.schnorrRecoverCommitBits (d, sk.pkVWord, cSim', sSim')
   let c ← List.take w <$>
     ProbOracleComp.query ((), encDVSHashQuery ⟨sk.pkSWord, sk.pkVWord, r1, r2, msg⟩)
-  let c1 := dvsScalarSubBits (F.order d) (ofBits c) (ofBits cSim')
+  let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
   let s1 := F.schnorrRespondBits (d, sk.skSWord, r', c1)
   return encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
 
@@ -496,7 +459,7 @@ noncomputable def dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord
   let r2 := F.schnorrCommitBits (d, r')
   let c ← List.take w <$>
     ProbOracleComp.query ((), encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r1, r2, msg⟩)
-  let c2 := dvsScalarSubBits (F.order d) (ofBits c) (ofBits cSim')
+  let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
   let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
   return encDVSSigWord ⟨cSim', sSim', c2, s2⟩
 
@@ -711,7 +674,7 @@ theorem runWith_dvsROMSign (n : ℕ) (d : F.Desc) (w : ℕ) (keyLaw : PMF (List 
       ⟨sk.pkSWord, sk.pkVWord, F.schnorrCommitBits (d, r'),
         F.schnorrRecoverCommitBits (d, sk.pkVWord, cSim', sSim'), msg⟩)
     (fun r' cSim' sSim' c =>
-      let c1 := dvsScalarSubBits (F.order d) (ofBits c) (ofBits cSim')
+      let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
       encDVSSigWord ⟨c1, F.schnorrRespondBits (d, sk.skSWord, r', c1), cSim', sSim'⟩)]
   refine congrArg (PMF.bind _) (funext fun rand => ?_)
   have hcSimVal : ofBits (F.encScalar d rand.cSim) = rand.cSim.val := by
@@ -759,7 +722,7 @@ theorem runWith_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord m
       ⟨pk.pkSWord, pk.pkVWord, F.schnorrRecoverCommitBits (d, pk.pkSWord, cSim', sSim'),
         F.schnorrCommitBits (d, r'), msg⟩)
     (fun r' cSim' sSim' c =>
-      let c2 := dvsScalarSubBits (F.order d) (ofBits c) (ofBits cSim')
+      let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
       encDVSSigWord ⟨cSim', sSim', c2, F.schnorrRespondBits (d, skVWord, r', c2)⟩)]
   refine congrArg (PMF.bind _) (funext fun rand => ?_)
   have hcSimVal : ofBits (F.encScalar d rand.cSim) = rand.cSim.val := by
@@ -941,11 +904,10 @@ theorem runWith_dvsSign_ideal_eq_simSign_ideal (d : F.Desc) (w : ℕ)
   relabel_uniform (Equiv.subLeft (ofBits (List.ofFn c) : ZMod (F.order d))) with c₁
   congr 1
   refine Prod.ext ?_ rfl
-  have hv : ∀ x : ZMod (F.order d), x.val.bits = F.encScalar d x := fun _ => rfl
   have hof (x : ZMod (F.order d)) : (ofBits (F.encScalar d x) : ZMod (F.order d)) = x := by
     simp [encScalar, ofBits_bits]
-  simp only [dvsSignWords, dvsSimSignWords, Equiv.subLeft_apply, dvsScalarSubBits_eq_zmod_sub,
-    sub_sub_cancel, hv, hof, schnorrRespondBits_encScalar, mul_comm, Prod.map_apply]
+  simp only [dvsSignWords, dvsSimSignWords, Equiv.subLeft_apply, F.subModNat_bits_eq d,
+    sub_sub_cancel, hof, schnorrRespondBits_encScalar, mul_comm, Prod.map_apply]
 
 /-- **Computational interactive non-transferability**: under any stateful `BitString w` hash handler
 and any starting cache `state`, native signing (`dvsROMSign` with `skS`) and native verifier
