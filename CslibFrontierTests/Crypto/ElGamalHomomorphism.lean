@@ -19,6 +19,7 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Protocols.ElGamalMixnet
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Logic.Equiv.Fin.Rotate
+import CslibFrontier.Crypto.Computational.ElGamal.Concrete
 
 /-!
 # ElGamal Homomorphism, Malleability, One-Wayness, and Mixnet Tests
@@ -371,5 +372,205 @@ theorem negative_witnesses_decide :
   refine ⟨by decide, by decide, by decide, by decide, by decide⟩
 
 end CslibFrontierTests.Crypto.ElGamalMixnet
+
+/-! ### Finite-control concrete ElGamal security and sharpness witnesses -/
+
+namespace CslibFrontierTests.Crypto.ElGamalConcrete
+
+open Cslib Cslib.Probability Cslib.Probability.ControlTime Cslib.Crypto Cslib.Crypto.Encryption
+  Cslib.Crypto.PrimeOrderGroupFamily CslibFrontierTests.Crypto.ElGamalHomomorphism
+  Turing.MultiTapeTM
+open scoped NNReal
+
+private theorem indcpa_bit_elgamal_concrete_d23
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame fun _ => PMF.pure d23)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame fun _ => PMF.pure d23)
+      (WithinDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily) ε) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval
+          (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb fun _ => d23)
+            (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalEncryptProb
+              schnorrDecodableGroups.toPrimeOrderGroupFamily.encodeBit fun _ => d23)
+            adversary false n))
+      (fun adversary n =>
+        ProbComp.eval
+          (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb fun _ => d23)
+            (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalEncryptProb
+              schnorrDecodableGroups.toPrimeOrderGroupFamily.encodeBit fun _ => d23)
+            adversary true n))
+      (WithinStageControl encBool)
+      fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 4 / 2 ^ n :=
+  schnorrDecodableGroups.toPrimeOrderGroupFamily.indcpaControlWithin_elGamalBitEncryptProb hDDH
+
+private theorem indcpa_group_elgamal_concrete_d23
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame fun _ => PMF.pure d23)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame fun _ => PMF.pure d23)
+      (WithinDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily) ε) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval
+          (gameOn (schnorrDecodableGroups.elGamalGroupValid fun _ => d23)
+            (schnorrDecodableGroups.elGamalKeyGenProb fun _ => d23)
+            (schnorrDecodableGroups.elGamalEncryptProb (fun _ m => m) fun _ => d23)
+            adversary false n))
+      (fun adversary n =>
+        ProbComp.eval
+          (gameOn (schnorrDecodableGroups.elGamalGroupValid fun _ => d23)
+            (schnorrDecodableGroups.elGamalKeyGenProb fun _ => d23)
+            (schnorrDecodableGroups.elGamalEncryptProb (fun _ m => m) fun _ => d23)
+            adversary true n))
+      (WithinStageControl encBits)
+      fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 4 / 2 ^ n :=
+  indcpaControlWithin_elGamalGroupEncryptProb (F := schnorrDecodableGroups) hDDH
+    (ComputableInPolyTime.const d23)
+
+private theorem kdf_lhl_concrete_d23
+    (keyLen bound : schnorrDecodableGroups.Desc → ℕ)
+    (msgLen : ℕ → ℕ)
+    (hbound : ∀ x : schnorrDecodableGroups.Carrier d23,
+      (schnorrDecodableGroups.encode d23 x).length ≤ bound d23)
+    (hkeyAll : ∀ n, keyLen d23 = msgLen n) :
+    Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.withSeed.kdfRealGame
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.seededSetup
+          (fun _ => PMF.pure d23)
+          (schnorrDecodableGroups.toPrimeOrderGroupFamily.linearHashSeedLen msgLen bound))
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.linearHashKDF keyLen bound))
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.withSeed.kdfIdealGame
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.seededSetup
+          (fun _ => PMF.pure d23)
+          (schnorrDecodableGroups.toPrimeOrderGroupFamily.linearHashSeedLen msgLen bound))
+        msgLen)
+      (WithinKDFControl schnorrDecodableGroups.toPrimeOrderGroupFamily.withSeed)
+      (fun n _ => NNReal.sqrt ((2 : ℝ≥0) ^ (msgLen n) / (11 : ℝ≥0)) / 2) :=
+  schnorrDecodableGroups.toPrimeOrderGroupFamily.kdfControlWithin_linearHashKDF
+    (WithinKDFControl schnorrDecodableGroups.toPrimeOrderGroupFamily.withSeed)
+    (fun _ => PMF.pure d23) keyLen bound msgLen (fun _ => 11)
+    (fun _ => by norm_num)
+    (fun n _ hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; exact hkeyAll n)
+    (fun _ _ hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; exact hbound)
+    (fun _ _ hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl)
+
+private theorem hybrid_hashed_elgamal_concrete_d23
+    {keyLen : ℕ → ℕ} {H : schnorrDecodableGroups.Desc × List Bool → List Bool}
+    {encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool)}
+    {εDDH εKDF : ℕ → ControlProfile → ℝ≥0} {εDEM : ℕ → StageControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame fun _ => PMF.pure d23)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame fun _ => PMF.pure d23)
+      (WithinDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily) εDDH)
+    (hKDF : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.kdfRealGame (fun _ => PMF.pure d23) H)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.kdfIdealGame (fun _ => PMF.pure d23) keyLen)
+      (WithinKDFControl schnorrDecodableGroups.toPrimeOrderGroupFamily) εKDF)
+    (hDEM : Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval (Encryption.demKeyGame keyLen encryptSym adv false n))
+      (fun adv n => ProbComp.eval (Encryption.demKeyGame keyLen encryptSym adv true n))
+      (WithinStageControl encBits) εDEM)
+    (hH : ComputableInPolyTime H (encProd schnorrDecodableGroups.encDesc encBits) encBits)
+    (hencryptSym : IsPPTOn (encKeyedInput encBits) encBits
+      (fun ⟨n, k, msg⟩ => encryptSym n k msg)) :
+    ∃ kD sD cD dD kK sK cK dK kT sT cT dT kC sC cC dC kG sG cG dG : ℕ,
+      1 ≤ cD ∧ 1 ≤ dD ∧ 1 ≤ cK ∧ 1 ≤ dK ∧ 1 ≤ cT ∧ 1 ≤ dT ∧ 1 ≤ cC ∧ 1 ≤ dC ∧
+        1 ≤ cG ∧ 1 ≤ dG ∧
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval
+          (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb fun _ => d23)
+            (hybridEncrypt
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.hashedElGamalEncapsProb H
+                fun _ => d23) encryptSym) adversary false n))
+        (fun adversary n => ProbComp.eval
+          (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb fun _ => d23)
+            (hybridEncrypt
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.hashedElGamalEncapsProb H
+                fun _ => d23) encryptSym) adversary true n))
+        (WithinStageControl encBits)
+        fun n B =>
+          2 * εDDH n
+              (prepareControlProfile kD sD cD dD (twoStageWrapperControlProfile kT sT cT dT B)) +
+            2 * εKDF n
+              (prepareControlProfile kK sK cK dK (twoStageWrapperControlProfile kT sT cT dT B)) +
+            εDEM n (hybridToDEMControlProfile kC sC cC dC kG sG cG dG B) +
+            8 / 2 ^ n :=
+  schnorrDecodableGroups.toPrimeOrderGroupFamily.indcpaControlWithin_hybrid_hashedElGamal
+    hDDH hKDF hDEM hH (ComputableInPolyTime.const d23) hencryptSym
+
+private theorem concrete_bit_elgamal_refutation_d23 :
+    ∃ _B : StageControlProfile,
+      ¬ Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval
+            (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb
+                fun _ => d23)
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalEncryptProb
+                schnorrDecodableGroups.toPrimeOrderGroupFamily.encodeBit fun _ => d23)
+              adversary false n))
+          (fun adversary n => ProbComp.eval
+            (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb
+                fun _ => d23)
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalEncryptProb
+                schnorrDecodableGroups.toPrimeOrderGroupFamily.encodeBit fun _ => d23)
+              adversary true n))
+          (WithinStageControl encBool) (fun _ _ => (0 : ℝ≥0)) := by
+  obtain ⟨B, _, _, hw⟩ := (isPPT_elGamalZeroExponentAdversary
+    schnorrDecodableGroups.toPrimeOrderGroupFamily
+    (ComputableInPolyTime.const d23)).exists_withinStageControl
+  refine ⟨B, @not_indcpaControlWithin_elGamalBitEncryptProb_const
+    schnorrDecodableGroups.toPrimeOrderGroupFamily _ _ 6 B (hw 6) ?_⟩
+  change (0 : ℝ≥0) < (11 : ℝ≥0)⁻¹ - 2 / 2 ^ 6
+  norm_num
+
+private theorem concrete_kem_constKdf_refutation_d23 :
+    ∃ _B : ControlProfile,
+      ¬ Game.IndistinguishableWithin
+          (fun D m => ProbComp.eval
+            (Encryption.kemRealGame
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb
+                fun _ => d23)
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.hashedElGamalEncapsProb
+                (fun _ => List.replicate 4 false) fun _ => d23) D m))
+          (fun D m => ProbComp.eval
+            (Encryption.kemIdealGame (fun _ => 4)
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb
+                fun _ => d23)
+              (schnorrDecodableGroups.toPrimeOrderGroupFamily.hashedElGamalEncapsProb
+                (fun _ => List.replicate 4 false) fun _ => d23) D m))
+          WithinDistinguisherControl (fun _ _ => (1 : ℝ≥0) / 2) := by
+  obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_constKdfKEMDistinguisher 4)
+  exact ⟨B, schnorrDecodableGroups.toPrimeOrderGroupFamily.not_kemControlWithin_constKdf
+    (fun _ => d23) B (hw 6) (lt_tsub_iff_right.mpr (by norm_num))⟩
+
+private theorem concrete_hybrid_constKdf_refutation_d23 :
+    ∃ _B : StageControlProfile,
+      ¬ Game.IndistinguishableWithin
+          (fun adversary m => ProbComp.eval
+            (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb
+                fun _ => d23)
+              (hybridEncrypt
+                (schnorrDecodableGroups.toPrimeOrderGroupFamily.hashedElGamalEncapsProb
+                  (fun _ => List.replicate (4 + 1) false) fun _ => d23)
+                (Encryption.otpKeyWordEncrypt (fun _ => 4 + 1)))
+              adversary false m))
+          (fun adversary m => ProbComp.eval
+            (game (schnorrDecodableGroups.toPrimeOrderGroupFamily.elGamalKeyGenProb
+                fun _ => d23)
+              (hybridEncrypt
+                (schnorrDecodableGroups.toPrimeOrderGroupFamily.hashedElGamalEncapsProb
+                  (fun _ => List.replicate (4 + 1) false) fun _ => d23)
+                (Encryption.otpKeyWordEncrypt (fun _ => 4 + 1)))
+              adversary true m))
+          (WithinStageControl encBits) (fun _ _ => (1 : ℝ≥0) / 2) := by
+  obtain ⟨B, _, _, hw⟩ := (isPPT_constKdfHybridAdversary 4).exists_withinStageControl
+  exact ⟨B, schnorrDecodableGroups.toPrimeOrderGroupFamily.not_indcpaControlWithin_hybrid_constKdf
+    (fun _ => d23) B (hw 6) (by norm_num)⟩
+
+end CslibFrontierTests.Crypto.ElGamalConcrete
 
 end
