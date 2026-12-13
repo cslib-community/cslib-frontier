@@ -209,26 +209,25 @@ private theorem balancedSchedule_construct_of_scopes {n' Q r b w : ℕ}
   let scope := listScopeFamily n' augScopes
   let edge : Fin edges.length → Fin augScopes.length × Fin n' := fun i =>
     let e := finToScopeIncidence n' augScopes i
-    (scopeFactorOf scope e, scopeVarOf scope e)
+    (e.factor, e.var)
   have hedges_eq : BalancedSchedules.edgesOfFin edge = edges := by
     refine List.ext_getElem (by simp only [BalancedSchedules.edgesOfFin, List.length_ofFn])
       fun i hi _ => ?_
-    simp only [BalancedSchedules.edgesOfFin, List.getElem_ofFn, edge, scopeFactorOf, scopeVarOf,
-      finToScopeIncidence, edges]
+    simp only [BalancedSchedules.edgesOfFin, List.getElem_ofFn, edge, finToScopeIncidence, edges]
   have hinj_edge : Function.Injective edge := fun i₁ i₂ heq =>
     (bijective_finToScopeIncidence n' augScopes).1 <|
-      Sigma.subtype_ext (congrArg Prod.fst heq) (congrArg Prod.snd heq)
+      ScopeIncidence.ext (congrArg Prod.fst heq) (congrArg Prod.snd heq)
   have hb_edge : ∀ e : Fin edges.length,
       #{e' : Fin edges.length | (edge e').2 = (edge e).2} ≤ b := fun e =>
     (Finset.card_le_card_of_injOn (fun e' => (edge e').1)
       (fun e' he' => mem_filter.mpr ⟨mem_univ _,
-        (mem_filter.mp he').2 ▸ (finToScopeIncidence n' augScopes e').2.property⟩)
+        (mem_filter.mp he').2 ▸ (finToScopeIncidence n' augScopes e').mem⟩)
       (fun _ he₁ _ he₂ hf_eq => hinj_edge (Prod.ext hf_eq
         ((mem_filter.mp he₁).2.trans (mem_filter.mp he₂).2.symm)))).trans (hb (edge e).2)
   have hw_edge : ∀ e : Fin edges.length,
       #{e' : Fin edges.length | (edge e').1 = (edge e).1} ≤ w := fun e =>
     (Finset.card_le_card_of_injOn (fun e' => (edge e').2)
-      (fun e' he' => (mem_filter.mp he').2 ▸ (finToScopeIncidence n' augScopes e').2.property)
+      (fun e' he' => (mem_filter.mp he').2 ▸ (finToScopeIncidence n' augScopes e').mem)
       (fun _ he₁ _ he₂ hv_eq => hinj_edge (Prod.ext
         ((mem_filter.mp he₁).2.trans (mem_filter.mp he₂).2.symm) hv_eq))).trans (hw (edge e).1)
   have hpow : (r ^ Q) ^ 2 = r ^ (2 * Q) := by rw [← pow_mul, mul_comm Q 2]
@@ -256,7 +255,7 @@ private theorem balancedSchedule_construct_of_scopes {n' Q r b w : ℕ}
     · have hno_e : ¬ ∃ e : Fin edges.length, (edge e).1 = f := by
         rintro ⟨e, rfl⟩
         exact notMem_empty _ (hemp ▸ show (edge e).2 ∈ scope (edge e).1 from
-          (finToScopeIncidence n' augScopes e).2.property)
+          (finToScopeIncidence n' augScopes e).mem)
       rw [factorAssignOfList_of_empty hr n' Q augScopes _ hemp t,
         show d f = _ from hempty f hno_e]
     · have hf_lt : f.val < scheds.2.length :=
@@ -271,8 +270,9 @@ private theorem balancedSchedule_construct_of_scopes {n' Q r b w : ℕ}
   rw [ha_eq, hd_eq]
   have hcard_inc : Fintype.card (ScopeIncidence scope) = edges.length := by
     simpa only [Fintype.card_fin] using Fintype.card_congr (scopeIncidenceEquivFin n' augScopes)
-  have hocc_eq : occupancy (incidenceLabel (scopeVarOf scope) (scopeFactorOf scope) a d) u =
-      occupancy (fun i : Fin edges.length => (a (edge i).2, d (edge i).1)) u :=
+  have hocc_eq :
+      occupancy (incidenceLabel (ScopeIncidence.var (scope := scope)) ScopeIncidence.factor a d) u =
+        occupancy (fun i : Fin edges.length => (a (edge i).2, d (edge i).1)) u :=
     Fintype.card_congr ((scopeIncidenceEquivFin n' augScopes).subtypeEquiv fun e => by
       simp only [edge, incidenceLabel, finToScopeIncidence_scopeIncidenceEquivFin])
   rw [hcard_inc, hocc_eq, ← hpow]
