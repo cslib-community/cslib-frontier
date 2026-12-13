@@ -3629,8 +3629,8 @@ private lemma tryC1_verifyStep_sq_some {B : Basis} {r : ℕ} {p : Program B r} {
         trans tryC1StartCode sav4 (w, 2 ^ w) σM1 mw (code + 1)
         · simp [hpvBody_eq, tryC1Body, tryC1Verify, sav4, tryC1Frame, hrla_ok, hmww', hlk']
         · exact tryC1StartCode_tryC1Frame
-    · exact tryC1_verifyStep_sub5 hw hEval hlmem hLT hRT htAw hBT hσv hσw hσl hmv hmw hml hmww
-        hM4 hqt hcode ha2_lt hBM hPot hr_ok_iff hbad ha2_eq
+    · exact tryC1_verifyStep_sub5 (av := av) hw hEval hlmem hLT hRT htAw hBT hσv hσw hσl hmv
+        hmw hml hmww hM4 hqt hcode ha2_lt hBM hPot hr_ok_iff hbad ha2_eq
         hrla_bd hrla_ok hrla_ok_iff hrla_w_iff (Bool.eq_false_iff.mpr hmww') hFail hNext hsav4_bd
   · have hrla_f := Bool.eq_false_iff.mpr hrla_ok
     refine hFail (by rw [hstep, ite_eq_left (by simp [hrla_f])]) (sav4, some rla) a2 ha2_lt
