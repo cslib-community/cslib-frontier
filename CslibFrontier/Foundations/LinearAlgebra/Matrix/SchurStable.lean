@@ -92,6 +92,7 @@ and decay to `0`, while the energy bound keeps `‖(μ⁻¹ Φ) ^ k x₀‖` awa
 * `Matrix.sqrt_mul_pow_le_norm_pow_mulVec`,
   `Matrix.exists_mem_spectrum_le_norm_of_posSemidef_stein`,
   `Matrix.not_isSchurStable_of_posSemidef_stein`
+* `Matrix.map_nonsing_inv`
 -/
 
 public section

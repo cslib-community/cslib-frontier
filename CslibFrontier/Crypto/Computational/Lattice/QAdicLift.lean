@@ -76,12 +76,10 @@ the primal lattice `intLattice B` (`M = matR B`) and the inner-product dual latt
   invertible `M`, given caller-supplied `K` and `∀ j, |(M⁻¹ *ᵥ e₀) j| / q^K < 1 / 2`.
 * `Cslib.Crypto.qAdicLift_exact_primal`, `Cslib.Crypto.qAdicLift_exact_dual`: specializations of
   `qAdicLift_exact` to primal `intLattice B` and dual `(intLattice B)*`.
-* `Cslib.Crypto.isPPTOn_qAdicLiftProb`: unconditional strict-PPT certificate via
-  `IsPPTOn.iterateWith_spec`, bounding intermediate state bit-sizes via exact rational target
-  recomputation and `ComputableInPolyTime.polyBounded_length`.
-* `Cslib.Crypto.ratSolve_ofMatrix_eq_inv_mulVec`, `Cslib.Crypto.matQ_det_ne_zero`: exact rational
-  linear-solve inversion and integer-to-rational nonsingularity helpers reused in the lifting
-  analysis and downstream lattice reductions.
+* `Cslib.Crypto.isPPTOn_qAdicLiftProb`: unconditional strict-PPT certificate uniformly over
+  arbitrary ambient context `(α, encCtx)` via `IsPPTOn.iterateWith_spec`, bounding intermediate
+  state bit-sizes via exact rational target recomputation and
+  `ComputableInPolyTime.polyBounded_length`.
 * `Cslib.Crypto.qAdicLiftProb_succProb_ge`, `Cslib.Crypto.qAdicLiftProb_succProb_ge_primal`,
   `Cslib.Crypto.qAdicLiftProb_succProb_ge_dual`: finite-round adaptive union-bound success step
   (`≥ 1 - K * δ`) via `ProbComp.iterate_failure_toReal_le_mul`.
@@ -132,21 +130,14 @@ variable {n : ℕ}
 
 private theorem round_intCast_add_of_abs_lt_half (z : ℤ) {δ : ℝ} (hδ : |δ| < 1 / 2) :
     round ((z : ℝ) + δ) = z := by
-  rw [round_eq, add_assoc, Int.floor_intCast_add]
   have ⟨hlo, hhi⟩ := abs_lt.mp hδ
-  have hfl : ⌊δ + 1 / 2⌋ = 0 := Int.floor_eq_iff.mpr ⟨by linarith, by linarith⟩
-  rw [hfl, add_zero]
+  exact round_eq_iff.mpr ⟨by linarith, by linarith⟩
 
 private theorem round_rat_eq_of_cast_abs_sub_lt_half (x : ℚ) (z : ℤ)
     (h : |(x : ℝ) - (z : ℝ)| < 1 / 2) : round x = z := by
-  have hQ : |x - (z : ℚ)| < (1 / 2 : ℚ) := by
-    have hcast : ((|x - (z : ℚ)| : ℚ) : ℝ) < ((1 / 2 : ℚ) : ℝ) := by
-      simpa only [Rat.cast_abs, Rat.cast_sub, Rat.cast_intCast, Rat.cast_div, Rat.cast_one,
-        Rat.cast_ofNat] using h
-    exact Rat.cast_lt.mp hcast
-  rw [round_eq]
-  have ⟨hlo, hhi⟩ := abs_lt.mp hQ
-  exact Int.floor_eq_iff.mpr ⟨by linarith, by linarith⟩
+  rw [← Int.map_round (Rat.castHom ℝ) Rat.cast_strictMono x, Rat.coe_castHom]
+  have ⟨hlo, hhi⟩ := abs_lt.mp h
+  exact round_eq_iff.mpr ⟨by linarith, by linarith⟩
 
 private theorem int_mul_ediv_add_eq_of_zmod_eq {q : ℕ} {a b : ℤ}
     (h : (b : ZMod q) = (a : ZMod q)) :
@@ -220,13 +211,13 @@ private theorem qAdicLiftTargets_eq {q k : ℕ} (hq : 0 < q) (M : Matrix (Fin n)
 `j`, then `qAdicLiftReconstruct` recovers `c₀` exactly (for arbitrary `c₀ ∈ ℤⁿ`, including negative
 entries at `q = 2`). -/
 theorem qAdicLift_exact {q K : ℕ} (hq : 0 < q) {M : Matrix (Fin n) (Fin n) ℝ}
-    (hM : IsUnit M.det) (c₀ : Fin n → ℤ) (e₀ : Fin n → ℝ) (s : ℕ → Fin n → ℤ)
+    (hM : M.det ≠ 0) (c₀ : Fin n → ℤ) (e₀ : Fin n → ℝ) (s : ℕ → Fin n → ℤ)
     (horacle : ∀ i < K, ∀ j : Fin n,
       (s i j : ZMod q) = (qAdicLiftCoords q c₀ s i j : ZMod q))
     (hsmall : ∀ j : Fin n, |(M⁻¹ *ᵥ e₀) j| / (q : ℝ) ^ K < 1 / 2) :
     qAdicLiftReconstruct q K M (M *ᵥ (fun j => (c₀ j : ℝ)) + e₀) s = c₀ := by
   have hqpos : (0 : ℝ) < (q : ℝ) ^ K := pow_pos (Nat.cast_pos.mpr hq) K
-  have hinv : M⁻¹ * M = 1 := Matrix.nonsing_inv_mul M hM
+  have hinv : M⁻¹ * M = 1 := Matrix.nonsing_inv_mul M (isUnit_iff_ne_zero.mpr hM)
   funext j
   unfold qAdicLiftReconstruct
   have hcoord : (M⁻¹ *ᵥ qAdicLiftTargets q M (M *ᵥ (fun i => (c₀ i : ℝ)) + e₀) s K) j =
@@ -255,7 +246,8 @@ theorem qAdicLift_exact_primal {q K : ℕ} (hq : 0 < q) {B : Matrix (Fin n) (Fin
       WithLp.toLp 2 (matR B *ᵥ fun j => (cHat j : ℝ)) = toVecℤ (B *ᵥ c₀) ∧
       WithLp.toLp 2 (matR B *ᵥ fun j => (cHat j : ℝ)) ∈ intLattice B := by
   have hc : qAdicLiftReconstruct q K (matR B) (matR B *ᵥ (fun j => (c₀ j : ℝ)) + e₀) s = c₀ :=
-    qAdicLift_exact hq (Matrix.isUnit_det_of_left_inverse (matR_inv_mul hB)) c₀ e₀ s horacle hsmall
+    qAdicLift_exact hq (Matrix.isUnit_det_of_left_inverse (matR_inv_mul hB)).ne_zero
+      c₀ e₀ s horacle hsmall
   have hvec : WithLp.toLp 2 (matR B *ᵥ fun j => (c₀ j : ℝ)) = toVecℤ (B *ᵥ c₀) := by
     ext r
     exact (congrFun (ofLp_toVecℤ_mulVec B c₀) r).symm
@@ -288,7 +280,7 @@ theorem qAdicLift_exact_dual {q K : ℕ} (hq : 0 < q) {B : Matrix (Fin n) (Fin n
     exact hunitB.ringInverse
   have hsmall' : ∀ j : Fin n, |(((matR B)⁻¹ᵀ)⁻¹ *ᵥ e₀) j| / (q : ℝ) ^ K < 1 / 2 := by
     simpa only [hinv_trans] using hsmall
-  have hc := qAdicLift_exact hq hunitDual c₀ e₀ s horacle hsmall'
+  have hc := qAdicLift_exact hq hunitDual.ne_zero c₀ e₀ s horacle hsmall'
   refine ⟨hc, ?_⟩
   rw [hc, mem_dual_intLattice_iff hB]
   exact ⟨c₀, rfl⟩
@@ -299,11 +291,6 @@ end AlgebraicLifting
 
 attribute [local irreducible] encRat encIntBin encNat encUnary RatTable.enc
   LinearSystemInput.enc LinearSolveResult.enc
-
-private theorem getD_map_intCast (l : List ℤ) (i : ℕ) :
-    (l.map (Int.cast : ℤ → ℚ)).getD i 0 = (l.getD i 0 : ℚ) := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases l[i]? <;> simp
 
 /-- Row-wise rational matrix-vector multiplication `M *ᵥ v` on a `RatTable` and `List ℚ`. -/
 private def ratTableMulVec (M : RatTable) (v : List ℚ) : List ℚ :=
@@ -483,7 +470,8 @@ private theorem qAdicLiftSizeInv_advance (inp : QAdicLiftInput) {i : ℕ} {st : 
           List.sum_map_range, List.sum_map_range, List.sum_map_range, Finset.mul_sum,
           ← Finset.sum_add_distrib]
         refine Finset.sum_congr rfl fun c _ => ?_
-        rw [getD_map_intCast, getD_map_intCast, getD_map_intCast, List.getD_map_range _ 0 c.isLt]
+        rw [← Int.cast_zero (R := ℚ), List.getD_map, List.getD_map, List.getD_map,
+          List.getD_map_range _ 0 c.isLt]
         push_cast
         ring
       rw [hmul]
@@ -493,54 +481,41 @@ private theorem qAdicLiftSizeInv_advance (inp : QAdicLiftInput) {i : ℕ} {st : 
 
 private theorem qAdicLiftInput_enc_bounds (inp : QAdicLiftInput) :
     let L := (QAdicLiftInput.enc inp).length
-    inp.q.size ≤ L ∧ inp.rounds ≤ L ∧ inp.basis.numCols ≤ L := by
-  intro L
-  have hL : (encProd encNat (encProd encUnary (encProd RatTable.enc (encList encRat)))
-      (inp.q, inp.rounds, inp.basis, inp.target)).length = L := by
-    rw [← QAdicLiftInput.enc_apply]
-  have hr1 :=
-    (length_le_encProd_right encNat _ (inp.q, inp.rounds, inp.basis, inp.target)).trans_eq hL
-  have hr2 := (length_le_encProd_right encUnary _ (inp.rounds, inp.basis, inp.target)).trans hr1
-  have hbasis := (length_le_encProd_left RatTable.enc _ (inp.basis, inp.target)).trans hr2
-  have hbL : (encProd encUnary (encProd encUnary (encList (encList encRat)))
-      (inp.basis.numRows, inp.basis.numCols, inp.basis.rows)).length ≤ L := by
-    rwa [← RatTable.enc_apply]
-  have hcols : (encUnary inp.basis.numCols).length ≤ L :=
-    (length_le_encProd_left encUnary _ _).trans ((length_le_encProd_right encUnary _ _).trans hbL)
-  exact ⟨by simpa only [encNat_apply, Nat.size_eq_bits_len] using
-      (length_le_encProd_left encNat _ _).trans_eq hL,
-    by simpa only [encUnary_apply, List.length_replicate] using
-      (length_le_encProd_left encUnary _ _).trans hr1,
-    by simpa only [encUnary_apply, List.length_replicate] using hcols⟩
+    inp.q.size ≤ L ∧ inp.rounds ≤ L ∧ inp.basis.numCols ≤ L :=
+  ⟨by simpa only [encNat_apply, Nat.size_eq_bits_len] using QAdicLiftInput.enc_q_length_le inp,
+   by simpa only [encUnary_apply, List.length_replicate] using
+     QAdicLiftInput.enc_rounds_length_le inp,
+   by simpa only [encUnary_apply, List.length_replicate] using
+     (RatTable.enc_numCols_length_le inp.basis).trans (QAdicLiftInput.enc_basis_length_le inp)⟩
 
-private theorem q_pow_le_two_pow_sq (inp : QAdicLiftInput) {i : ℕ} (hi : i ≤ inp.rounds) :
-    inp.q ^ i ≤ 2 ^ ((QAdicLiftInput.enc inp).length ^ 2) := by
-  set L := (QAdicLiftInput.enc inp).length
+private theorem q_pow_le_two_pow_sq (inp : QAdicLiftInput) {i L : ℕ} (hi : i ≤ inp.rounds)
+    (hL : (QAdicLiftInput.enc inp).length ≤ L) :
+    inp.q ^ i ≤ 2 ^ (L ^ 2) := by
   obtain ⟨hqSize, hrounds, -⟩ := qAdicLiftInput_enc_bounds inp
   have hq_lt : inp.q < 2 ^ L :=
-    (Nat.lt_size_self inp.q).trans_le (Nat.pow_le_pow_right (by omega) hqSize)
+    (Nat.lt_size_self inp.q).trans_le (Nat.pow_le_pow_right (by omega) (hqSize.trans hL))
   calc
     inp.q ^ i ≤ (2 ^ L) ^ i := Nat.pow_le_pow_left hq_lt.le i
     _ = 2 ^ (L * i) := (pow_mul 2 L i).symm
     _ ≤ 2 ^ (L ^ 2) := by
       rw [sq]
-      exact Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left L (hi.trans hrounds))
+      exact Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left L ((hi.trans hrounds).trans hL))
 
-private theorem length_qAdicLiftStateEnc_le (inp : QAdicLiftInput) {i c d : ℕ}
+private theorem length_qAdicLiftStateEnc_le (inp : QAdicLiftInput) {i c d L : ℕ}
     {st : QAdicLiftState} (hi : i ≤ inp.rounds) (hinv : QAdicLiftSizeInv inp i st)
     (hrecomp : ∀ p : QAdicLiftInput × List ℤ × ℕ,
       (encList encRat (qAdicLiftRecomputeTarget p.1 p.2.1 p.2.2)).length ≤
-        c * ((encProd QAdicLiftInput.enc (encProd (encList encIntBin) encNat) p).length + 1) ^ d) :
-    let L := (QAdicLiftInput.enc inp).length
+        c * ((encProd QAdicLiftInput.enc (encProd (encList encIntBin) encNat) p).length + 1) ^ d)
+    (hL : (QAdicLiftInput.enc inp).length ≤ L) :
     let B := 2 * L + 1 + (2 * (L * (2 * (L ^ 2 + 2) + 1)) + 1 + (L ^ 2 + 1))
     (encQAdicLiftState st).length ≤ 2 * (c * (B + 1) ^ d) + 1 + B := by
-  intro L B
+  intro B
   dsimp only [QAdicLiftSizeInv] at hinv
   set k := if inp.q = 0 then 0 else i
   obtain ⟨hqPow, haLen, haBound, htEq⟩ := hinv
   have hqk : inp.q ^ k ≤ 2 ^ (L ^ 2) :=
-    q_pow_le_two_pow_sq inp (by cases hq : inp.q <;> simp [k, hq, hi])
-  have hcols : inp.basis.numCols ≤ L := (qAdicLiftInput_enc_bounds inp).2.2
+    q_pow_le_two_pow_sq inp (by cases hq : inp.q <;> simp [k, hq, hi]) hL
+  have hcols : inp.basis.numCols ≤ L := (qAdicLiftInput_enc_bounds inp).2.2.trans hL
   have ha : (encList encIntBin st.acc).length ≤ L * (2 * (L ^ 2 + 2) + 1) :=
     (length_encList_le encIntBin _ fun z hz => by
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hz
@@ -555,7 +530,7 @@ private theorem length_qAdicLiftStateEnc_le (inp : QAdicLiftInput) {i c d : ℕ}
   have hpair : (encProd QAdicLiftInput.enc (encProd (encList encIntBin) encNat)
       (inp, st.acc, st.qPow)).length ≤ B := by
     rw [length_encProd, length_encProd]
-    dsimp only [B, L]
+    dsimp only [B]
     gcongr
   have ht : (encList encRat st.target).length ≤ c * (B + 1) ^ d :=
     htEq ▸ (hrecomp (inp, st.acc, st.qPow)).trans (by gcongr)
@@ -564,12 +539,17 @@ private theorem length_qAdicLiftStateEnc_le (inp : QAdicLiftInput) {i c d : ℕ}
   omega
 
 /-- **Unconditional strict-PPT certificate for `qAdicLiftProb`** (step toward `#1213`): whenever
-the mod-`q` oracle `O` is strict PPT (`IsPPTOn (encList encRat) (encList encIntBin) O`), the
-finite-round `q`-adic coordinate lifting combinator `qAdicLiftProb O` is unconditionally strict PPT
-on `QAdicLiftInput.enc`. -/
-theorem isPPTOn_qAdicLiftProb {O : List ℚ → ProbComp (List ℤ)}
-    (hO : IsPPTOn (encList encRat) (encList encIntBin) O) :
-    IsPPTOn QAdicLiftInput.enc (encList encIntBin) (qAdicLiftProb O) := by
+the mod-`q` oracle `O : α → List ℚ → ProbComp (List ℤ)` is strict PPT uniformly in ambient
+context `α` (`IsPPTOn (encProd encCtx (encList encRat)) (encList encIntBin) (fun p => O p.1 p.2)`),
+the finite-round `q`-adic coordinate lifting combinator `fun p => qAdicLiftProb (O p.1) p.2` is
+unconditionally strict PPT on `encProd encCtx QAdicLiftInput.enc` (including degenerate inputs such
+as `q = 0`). -/
+theorem isPPTOn_qAdicLiftProb {α : Type} {encCtx : α ↪ List Bool}
+    {O : α → List ℚ → ProbComp (List ℤ)}
+    (hO : IsPPTOn (encProd encCtx (encList encRat)) (encList encIntBin) (fun p => O p.1 p.2)) :
+    IsPPTOn (encProd encCtx QAdicLiftInput.enc) (encList encIntBin)
+      (fun p => qAdicLiftProb (O p.1) p.2) := by
+  let encIn := encProd encCtx QAdicLiftInput.enc
   have _ : ComputableInPolyTime (fun p : ℤ × ℕ => ((p.1 % (p.2 : ℤ)).toNat : ℤ))
       (encProd encIntBin encNat) encIntBin := intBin_natCast.comp intBin_emodNat
   have hrecomp : ComputableInPolyTime
@@ -577,26 +557,26 @@ theorem isPPTOn_qAdicLiftProb {O : List ℚ → ProbComp (List ℤ)}
       (encProd QAdicLiftInput.enc (encProd (encList encIntBin) encNat)) (encList encRat) := by
     realize_ppt [qAdicLiftRecomputeTarget]
   obtain ⟨c, d, hrecomp_bd⟩ := hrecomp.polyBounded_length.exists_le
-  have hadv : ComputableInPolyTime
-      (fun p : (QAdicLiftInput × QAdicLiftState) × List ℤ => qAdicLiftAdvance p.1.1 p.1.2 p.2)
-      (encProd (encProd QAdicLiftInput.enc encQAdicLiftState) (encList encIntBin))
-      encQAdicLiftState := by
-    realize_ppt [qAdicLiftAdvance]
-  have hstep : IsPPTOn (encProd QAdicLiftInput.enc encQAdicLiftState) encQAdicLiftState
-      (fun p => qAdicLiftStep O p.1 p.2) :=
-    (hO.preprocess (by realize_ppt)).map_with
-      (f := fun (p : QAdicLiftInput × QAdicLiftState) raw => qAdicLiftAdvance p.1 p.2 raw) hadv
-  have hloop : IsPPTOn QAdicLiftInput.enc encQAdicLiftState
-      (fun inp => OracleComp.iterate inp.rounds (qAdicLiftStep O inp) (qAdicLiftInit inp)) :=
+  have hstep : IsPPTOn (encProd encIn encQAdicLiftState) encQAdicLiftState
+      (fun p => qAdicLiftStep (O p.1.1) p.1.2 p.2) :=
+    (hO.preprocess (input := encProd encIn encQAdicLiftState)
+      (prepare := fun p : (α × QAdicLiftInput) × QAdicLiftState => (p.1.1, p.2.target))
+      (by realize_ppt)).map_with
+      (f := fun (p : (α × QAdicLiftInput) × QAdicLiftState) raw => qAdicLiftAdvance p.1.2 p.2 raw)
+      (by realize_ppt [qAdicLiftAdvance])
+  have hloop : IsPPTOn encIn encQAdicLiftState
+      (fun p => OracleComp.iterate p.2.rounds (qAdicLiftStep (O p.1) p.2) (qAdicLiftInit p.2)) :=
     (IsPPTOn.iterateWith_spec (by realize_ppt) (by realize_ppt [qAdicLiftInit]) hstep
-      QAdicLiftSizeInv qAdicLiftSizeInv_init
-      (fun inp _ st _ hinv next hnext => by
+      (fun p => QAdicLiftSizeInv p.2) (fun p => qAdicLiftSizeInv_init p.2)
+      (fun p _ st _ hinv next hnext => by
         rw [qAdicLiftStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
         obtain ⟨raw, -, rfl⟩ := hnext
-        exact qAdicLiftSizeInv_advance inp hinv raw)
+        exact qAdicLiftSizeInv_advance p.2 hinv raw)
       (by growth_poly)
-      (fun inp _ _ hi hinv => length_qAdicLiftStateEnc_le inp hi hinv hrecomp_bd)).1
-  exact hloop.map_with (by realize_ppt [qAdicLiftFinish])
+      (fun p _ _ hi hinv => length_qAdicLiftStateEnc_le p.2 hi hinv hrecomp_bd
+        (length_le_encProd_right encCtx QAdicLiftInput.enc p))).1
+  exact hloop.map_with (f := fun (p : α × QAdicLiftInput) st => qAdicLiftFinish p.2 st)
+    (by realize_ppt [qAdicLiftFinish])
 
 end PPTCertificate
 
@@ -617,26 +597,6 @@ private def GoodLiftState (q : ℕ) (MR : Matrix (Fin n) (Fin n) ℝ) (c₀ : Fi
     (∀ j : Fin n, (q : ℤ) ^ i * c j + st.acc.getD j.val 0 = c₀ j) ∧
     (∀ r : Fin n, (st.target.getD r.val 0 : ℝ) =
       (MR *ᵥ fun j => (c j : ℝ)) r + e₀ r / (q : ℝ) ^ i)
-
-/-- For an invertible rational square matrix `M`, `ratSolve` on `(RowTable.ofMatrix M, rhs)`
-returns the unique solution `M⁻¹ *ᵥ rhs` entrywise. -/
-theorem ratSolve_ofMatrix_eq_inv_mulVec (M : Matrix (Fin n) (Fin n) ℚ)
-    (hM : M.det ≠ 0) (rhs : List ℚ) (j : Fin n) :
-    ((ratSolve ⟨RowTable.ofMatrix M, rhs⟩).solution.getD []).getD j.val 0 =
-      (M⁻¹ *ᵥ fun r : Fin n => rhs.getD r.val 0) j := by
-  have hunit : IsUnit M.det := isUnit_iff_ne_zero.mpr hM
-  have hto : (RowTable.ofMatrix M).toMatrix = M := RowTable.toMatrix_ofMatrix M
-  have hspec := ratSolve_spec ⟨RowTable.ofMatrix M, rhs⟩
-  dsimp only [RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix] at hspec
-  have hcons : ∃ x : Fin n → ℚ, M *ᵥ x = fun r : Fin n => rhs.getD r.val 0 :=
-    ⟨M⁻¹ *ᵥ _, by rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv M hunit, Matrix.one_mulVec]⟩
-  obtain ⟨sol, hsol⟩ := Option.ne_none_iff_exists'.mp fun hnone =>
-    (hspec.2.mp hnone) (by rwa [hto])
-  have hmul : M *ᵥ (fun j : Fin n => sol.getD j.val 0) = fun i : Fin n => rhs.getD i.val 0 :=
-    hto ▸ (hspec.1 sol hsol).2
-  rw [hsol, Option.getD_some]
-  have h := congrFun (congrArg (M⁻¹ *ᵥ ·) hmul) j
-  rwa [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M hunit, Matrix.one_mulVec] at h
 
 private theorem probComp_map_toOuterMeasure_le {α β : Type} (p : ProbComp α)
     (f : α → β) {A : Set α} {B : Set β} (hsub : ∀ a ∈ A, f a ∈ B) :
@@ -678,7 +638,8 @@ private theorem goodLiftState_step_of_oracle {q i : ℕ} (hq : 0 < q)
         ((M.map (Rat.cast : ℚ → ℝ)) *ᵥ fun j => (s j : ℝ)) r := by
       simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, Rat.cast_sum, Rat.cast_mul]
       exact Finset.sum_congr rfl fun j _ => by
-        rw [getD_map_intCast, List.getD_map_range _ 0 j.isLt, hs_toNat j, Rat.cast_intCast]
+        rw [← Int.cast_zero (R := ℚ), List.getD_map, List.getD_map_range _ 0 j.isLt, hs_toNat j,
+          Rat.cast_intCast]
     rw [hbs]
     exact qAdicLift_target_step hq (M.map (Rat.cast : ℚ → ℝ)) c s e₀ hs_zmod r
 
@@ -786,8 +747,7 @@ theorem qAdicLiftProb_succProb_ge {q K : ℕ} (hq : 0 < q)
       (ProbComp.iterate_failure_toReal_le_mul K (qAdicLiftStep O inp)
         (qAdicLiftInit inp) (GoodLiftState q MR c₀ e₀) hinit hδ hstep)]
 
-/-- Lifting a nonsingular integer matrix `B` to `ℚ` preserves nonsingularity. -/
-theorem matQ_det_ne_zero {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
+private theorem matQ_det_ne_zero {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     (B.map (Int.cast : ℤ → ℚ)).det ≠ 0 :=
   ((Int.castRingHom ℚ).map_det B).symm ▸ Int.cast_ne_zero.mpr hB
 
