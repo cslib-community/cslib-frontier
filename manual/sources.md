@@ -849,9 +849,11 @@ Cited in [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositio
 
 Albert Atserias and Moritz Müller.
 *Simple General Magnification of Circuit Lower Bounds*. arXiv:2503.24061, 2025 (bibliography key `AtseriasMuller2025`). https://arxiv.org/abs/2503.24061 ; v1 PDF https://arxiv.org/pdf/2503.24061v1 (SHA-256 `d9d62db075e2e5fff4b3f7a22dd0e2dcae1ee91c67059607b276ff149ac2f670`).
-Checked directly on 2026-12-11 UTC against v1: Theorem 12 (Section 2, pp. 6–7, attributed there to Chen, McKay, Murray and Williams, CCC 2019), whose binary-search step over a lexicographically sorted list the circuit layer formalizes; v2 was checked only for the theorem's numbering, which is unchanged.
-Only the circuit-side binary search is formalized here; the step placing the witness language in `NE` is open and tracked in cslib-frontier#798.
-Cited by [SortedSearch.lean](../CslibFrontier/Computability/Circuit/Boolean/SortedSearch.lean).
+Checked directly on 2026-12-11 UTC against v1: the definition of `q`-sparse (Section 1.1, p. 2) and Theorem 12 (Section 2, pp. 6–7, attributed there to Chen, McKay, Murray and Williams, CCC 2019), whose binary-search step over a lexicographically sorted list the circuit layer formalizes; v2 was checked only for the theorem's numbering, which is unchanged.
+For every real `γ`, [SparseWitnessNE.lean](../CslibFrontier/Computability/Complexity/Magnification/SparseWitnessNE.lean) proves that the witness language belongs to `NE` and combines this with the circuit bound (registered in [AtseriasMullerSparseMagnification.lean](../CslibFrontierResults/Entries/AtseriasMullerSparseMagnification.lean)).
+The input field width sets the row-certificate length.
+At the canonical width the source time bound guarantees that accepted rows are exactly the length-`n` members of `Q`.
+Cited by [QSparse.lean](../CslibFrontier/Computability/Languages/QSparse.lean), [SortedSearch.lean](../CslibFrontier/Computability/Circuit/Boolean/SortedSearch.lean), [SparseWitness.lean](../CslibFrontier/Computability/Complexity/Magnification/SparseWitness.lean), [SparseWitnessNE.lean](../CslibFrontier/Computability/Complexity/Magnification/SparseWitnessNE.lean) and [SizeAtTop.lean](../CslibFrontier/Computability/Circuit/Boolean/SizeAtTop.lean).
 The Chen–McKay–Murray–Williams paper itself was not inspected and has no bibliography entry.
 
 <a id="attiyabarnoydolev1995"></a>
@@ -1591,6 +1593,16 @@ Eli Ben-Sasson, Lior Goldberg, Swastik Kopparty and Shubhangi Saraf.
 The library's key is `BenSassonGoldbergKoppartySaraf2020`.
 Bibliographic metadata checked via DOI and DBLP records on 2026-11-24 UTC; the primary PDF was not directly inspected in this pass, so internal theorem and page locators are not claimed.
 Cited in [FRI/DeepALI.lean](../CslibFrontier/Crypto/Protocols/FRI/DeepALI.lean) for out-of-domain DEEP quotienting (`deepQuotientPoly`, `deepQuotientWord`) and the DEEP-ALI algebraic linking protocol (`DeepALISystem`, `deepALIGame`), whose correlated-agreement soundness bounds compose integer Johnson list-size bounds with smooth batched FRI ([bciks20](#bciks20)).
+
+<a id="bhattacharjeeetal2025"></a>
+## bhattacharjeeetal2025
+
+Somnath Bhattacharjee, Mrinal Kumar, Shanthanu S. Rai, Varun Ramanathan, Ramprasad Saptharishi and Shubhangi Saraf.
+"Closure under factorization from a result of Furstenberg."
+Preprint arXiv:2506.23214 (also ECCC TR25-084), 2025 (bibliography key `BhattacharjeeEtAl2025`).
+Not peer reviewed as cited here.
+Bibliographic metadata checked via the arXiv API on 2026-12-10 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [BorderFactorClosure.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Factorization/BorderFactorClosure.lean) as inspiration for the Furstenberg-diagonal route to the exact-to-border polynomial factorization bound (`approximatedWithin_of_dvd`, tracking `#14351`; primary-source registration remains open).
 
 <a id="bhr12"></a>
 ## bhr12
@@ -4466,6 +4478,7 @@ Gayathri Garimella, Mike Rosulek, and Jaspal Singh.
 *Advances in Cryptology -- CRYPTO 2022*, LNCS 13507, 323–352, Springer, 2022 (bibliography key `GarimellaRosulekSingh2022`). https://doi.org/10.1007/978-3-031-15802-5_12 . Bibliographic metadata checked via Springer LNCS record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover).
 Also motivates the original slack-OKVS analysis in [OKVS.lean](../CslibFrontier/Crypto/Primitives/OKVS.lean) (`Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`, uniform decoding outside the encoded row space) and the VOLE-OPRF unmatched-output bounds in [VOLE/PSI/SlackOPRF.lean](../CslibFrontier/Crypto/Protocols/VOLE/PSI/SlackOPRF.lean), which are not statements of the paper's theorems.
+The two-stage spatial-hashing protocol analysis in [StructureAwarePSI/TwoStage.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/TwoStage.lean) (`3δ` cell leakage, error bound and semi-honest simulation in the ideal-VOLE, non-programmable full random-function and ideal-stage-2 hybrid) is likewise original analysis after the paper.
 
 <a id="garsiawachs1977"></a>
 ## garsiawachs1977
@@ -9493,7 +9506,7 @@ Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/Noncommutat
 Lucas Piske, Jaspal Singh, Ni Trieu, Vladimir Kolesnikov, and Vassilis Zikas.
 "Distance-Aware OT with Application to Fuzzy PSI."
 *Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security (CCS 2025)*, pp. 4679–4691, ACM, 2025 (bibliography key `PiskeSinghTrieuKolesnikovZikas2025`). https://doi.org/10.1145/3719027.3744857 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
-Motivated the original `da-ROT` geometry, wraparound counterexample, batched-OT 1D construction, and `L_p` additive-share composition formalization in [DistanceAwareOT/Basic.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/Basic.lean) (`ModBand`, `modBand_iff_natNear`, `modBand_false_match_of_lt`, `DaROTProtocol`, `daROT1DOfBatchOT`, `daROTLpOfAdditive`).
+Motivated the original `da-ROT` geometry, wraparound counterexample, batched-OT 1D construction, and `L_p` additive-share composition formalization in [DistanceAwareOT/Basic.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/Basic.lean) (`ModBand`, `modBand_iff_natNear`, `modBand_false_match_of_lt`, `DaROTProtocol`, `daROT1DOfBatchOT`, `daROTLpOfAdditive`) and the preprocessing DIF-based 1D `da-ROT` formalization in [DistanceAwareOT/DIF.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/DIF.lean) (`cycWindow_sum`, `daROT1DOfDIF`, `daROT1DOfDIF_correct`, `daROT1DOfDIF_keys`, `daROT1DOfDIF_far_collision`).
 
 <a id="plautroughgarden20"></a>
 ## plautroughgarden20
@@ -10114,7 +10127,7 @@ The iteration is formalized from the presentation of Chattopadhyay and Liao (202
 Hans Samelson, Robert M. Thrall and Oscar Wesler.
 "A Partition Theorem for Euclidean n-Space."
 *Proceedings of the American Mathematical Society* 9(5), 805–807, 1958 (bibliography key `SamelsonThrallWesler1958`). https://doi.org/10.2307/2033091 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any ordered commutative ring in `lcp_unique_of_unitUpperTriangular`).
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any linearly strictly ordered ring in `lcp_unique_of_unitUpperTriangular`).
 
 <a id="santha1995"></a>
 ## santha1995
@@ -11357,6 +11370,15 @@ Aron van Baarsen and Sihang Pu.
 "Fuzzy Private Set Intersection with Large Hyperballs."
 *Advances in Cryptology -- EUROCRYPT 2024*, LNCS 14655, 340–369, Springer, 2024 (bibliography key `vanBaarsenPu2024`). https://doi.org/10.1007/978-3-031-58740-5_12 ; IACR ePrint 2024/330, https://eprint.iacr.org/2024/330 . Bibliographic metadata checked against Springer LNCS / IACR ePrint (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Motivated the original statistical two-message `FuzzyMapping` abstractions, black-box Fuzzy PSI compiler steps, and Diffie–Hellman `OPRF2` exact-equality witness in [FuzzyMapping.lean](../CslibFrontier/Crypto/Protocols/FuzzyMapping.lean) toward `#14000`.
+
+<a id="vanbaarsenpu2025"></a>
+## vanbaarsenpu2025
+
+Aron van Baarsen and Sihang Pu.
+"Fuzzy Private Set Intersection from VOLE."
+*Advances in Cryptology -- ASIACRYPT 2025, Part V*, LNCS, 327–360, Springer, 2025 (bibliography key `vanBaarsenPu2025`; https://doi.org/10.1007/978-981-95-5116-3_11 ; full version IACR Cryptology ePrint Archive, Paper 2025/911, https://eprint.iacr.org/2025/911).
+Bibliographic metadata checked against the Crossref record of the DOI and the open ePrint abstract page (revised 2025-10-15) on 2026-12-12 UTC; the full PDF was not read, so internal theorem, figure or page locators are not claimed.
+Motivated the original analysis of a cell-tagged VOLE-OPRF fuzzy matching construction in [FuzzyVOLEPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Basic.lean) (`L_∞` correctness conditioned on full-rank first- and second-layer encodings `hP`, `hQ`, and exact semi-honest sender privacy in the ideal-VOLE hybrid), which is not a statement of the paper's theorems.
 
 <a id="vanderzanden2015"></a>
 ## vanderzanden2015
