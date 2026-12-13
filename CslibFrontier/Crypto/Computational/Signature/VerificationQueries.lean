@@ -9,21 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.Forgery.VerificationQueries
 public import CslibFrontier.Crypto.Computational.WordSignature
-public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level signature security with verification queries (`SUFCMA`, `SUFCMAVq`)
@@ -59,8 +52,10 @@ asymptotic equivalence `S.SUFCMAVq ↔ S.SUFCMA`:
 ## Main results
 
 * `Cslib.Crypto.WordSignatureScheme.SUFCMA.eufCma`: strong unforgeability implies `EUFCMA`.
-* `Cslib.Crypto.WordSignatureScheme.sufCmaVqGame_eq_vqForgeExperiment`: `sufCmaVqGame` has the
-  exact Boolean law of `vqForgeExperiment` under `Signer.ofSign S.sign`.
+* `Cslib.Crypto.WordSignatureScheme.sufCmaGame_eq_forgeExperiment`,
+  `Cslib.Crypto.WordSignatureScheme.sufCmaVqGame_eq_vqForgeExperiment`: `sufCmaGame` and
+  `sufCmaVqGame` have the exact Boolean laws of `forgeExperiment` and `vqForgeExperiment` under
+  `Signer.ofSign S.sign`.
 * `Cslib.Crypto.WordSignatureScheme.SUFCMAVq.sufCma`: Attack Game 6.2 security implies `SUFCMA`.
 * `Cslib.Crypto.WordSignatureScheme.eval_sufCmaGame_wordVqToForger_eq_forgeExperiment`,
   `Cslib.Crypto.WordSignatureScheme.succProbability_sufCmaVqGame_le_mul_add`,
@@ -121,39 +116,21 @@ theorem isPPTOn_run_signingPairOracle (S : WordSignatureScheme) {adversary : For
             (S.signingPairOracle caller.2.2))
           (adversary caller.1 caller.2.1)).run []) := by
   obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encProd (encProd encUnary (encProd encBits encBits))
-        (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encBits encBits))))
-      (encProd encBits (encList (encProd encBits encBits)))
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((Unit × List Bool) × List (List Bool × List Bool)) =>
-        S.signingPairOracle pair.1.2.2 pair.2.1 pair.2.2) := by
-    unfold signingPairOracle
-    let EIn := encProd (encProd encUnary (encProd encBits encBits))
-      (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encBits encBits)))
-    have hsignArg : ComputableInPolyTime
-        (fun pair : (ℕ × (List Bool × List Bool)) ×
-            ((Unit × List Bool) × List (List Bool × List Bool)) =>
-          (pair.1.2.2, pair.2.1.2))
-        EIn (encProd encBits encBits) := by fun_prop
-    have hres : ComputableInPolyTime
-        (fun pair : ((ℕ × (List Bool × List Bool)) ×
-            ((Unit × List Bool) × List (List Bool × List Bool))) × List Bool =>
-          (pair.2, (pair.1.2.1.2, pair.2) :: pair.1.2.2))
-        (encProd EIn encBits) (encProd encBits (encList (encProd encBits encBits))) := by
-      fun_prop
-    exact (S.sign_ppt.preprocess hsignArg).bind_with hres.isPPTOn
+  have _ := S.sign_ppt
   apply hadversary.run_interpret_preprocess
     (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (List Bool × List Bool)))
     (resources := fun caller query =>
       4 * (c * (2 * caller.2.2.length + query.length + 2) ^ d) + 8 * query.length + 12)
-    (by fun_prop) hhandler (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+    (by fun_prop)
+    (by
+      simp only [signingPairOracle]
+      realize_ppt)
+    (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
   intro caller request pairs _ result hresult
-  simp only [signingPairOracle, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-  obtain ⟨sig, hsig, rfl⟩ := hresult
+  dsimp only [signingPairOracle] at hresult
+  supp_cases hresult with ⟨sig, hsig, rfl⟩
   have hsigLen := hlen (caller.2.2, request.2) sig hsig
   simp only [encBits_apply, length_encProd] at hsigLen
   have hsig_le : sig.length ≤ c * (2 * caller.2.2.length + request.2.length + 2) ^ d :=
@@ -167,18 +144,12 @@ for any oracle-PPT `Forger`. -/
 theorem isPPTOn_sufCmaGame (S : WordSignatureScheme) {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (S.sufCmaGame adversary) := by
-  have hverify := S.verify_polyTime
-  have hout : ComputableInPolyTime
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((List Bool × List Bool) × List (List Bool × List Bool)) =>
-        S.verify pair.1.2.1 pair.2.1.1 pair.2.1.2 && !pair.2.2.contains pair.2.1)
-      (encProd (encProd encUnary (encProd encBits encBits))
-        (encProd (encProd encBits encBits) (encList (encProd encBits encBits))))
-      encBool := by
-    simp only [List.contains_eq_mem]
-    fun_prop
-  exact S.keyGen_ppt.bind_with
-    ((S.isPPTOn_run_signingPairOracle hadversary).bind_with hout.isPPTOn)
+  have _ := S.verify_polyTime
+  have _ := S.keyGen_ppt
+  have _ := S.isPPTOn_run_signingPairOracle hadversary
+  unfold sufCmaGame
+  simp only [List.contains_eq_mem]
+  realize_ppt
 
 /-- The `WordSignatureScheme` `sufCmaGame` experiment is uniformly strict PPT, independently of
 unused auxiliary input. -/
@@ -298,39 +269,15 @@ theorem isPPTOn_run_sufCmaVqOracle (S : WordSignatureScheme) {adversary : VqForg
             (S.sufCmaVqOracle caller.2.1 caller.2.2))
           (adversary caller.1 caller.2.1)).run ⟨[], false⟩) := by
   obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
-  have hverify := S.verify_polyTime
-  have hhandler : IsPPTOn
-      (encProd (encProd encUnary (encProd encBits encBits))
-        (encProd (encProd encBool encBits) encVqState))
-      (encProd encBits encVqState)
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-        S.sufCmaVqOracle pair.1.2.1 pair.1.2.2 pair.2.1 pair.2.2) := by
-    unfold sufCmaVqOracle
-    let EIn := encProd (encProd encUnary (encProd encBits encBits))
-      (encProd (encProd encBool encBits) encVqState)
-    have hsignArg : ComputableInPolyTime
-        (fun pair : (ℕ × (List Bool × List Bool)) ×
-            ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-          (pair.1.2.2, pair.2.1.2))
-        EIn (encProd encBits encBits) := by fun_prop
-    have hres : ComputableInPolyTime
-        (fun pair : ((ℕ × (List Bool × List Bool)) ×
-            ((Bool × List Bool) × VqOracleState (List Bool) (List Bool))) × List Bool =>
-          (pair.2,
-            (⟨(pair.1.2.1.2, pair.2) :: pair.1.2.2.log, pair.1.2.2.won⟩ :
-              VqOracleState (List Bool) (List Bool))))
-        (encProd EIn encBits) (encProd encBits encVqState) := by
-      fun_prop
-    exact IsPPTOn.ite (by fun_prop)
-      (ComputableInPolyTime.isPPTOn (by
-        simp only [List.contains_eq_mem]
-        fun_prop))
-      ((S.sign_ppt.preprocess hsignArg).bind_with hres.isPPTOn)
+  have _ := S.sign_ppt
+  have _ := S.verify_polyTime
   refine isPPTOn_run_vqOracle
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1)) (by fun_prop)
     (keyFn := fun caller : ℕ × (List Bool × List Bool) => caller.2.2) (by fun_prop)
-    hhandler c d ?_ hadversary
+    (by
+      simp only [sufCmaVqOracle, List.contains_eq_mem]
+      realize_ppt)
+    c d ?_ hadversary
   intro caller request st result hresult
   dsimp only [sufCmaVqOracle] at hresult
   split_ifs at hresult
@@ -343,9 +290,10 @@ parameter for any oracle-PPT `VqForger`. -/
 @[program_certificate]
 theorem isPPTOn_sufCmaVqGame (S : WordSignatureScheme) {adversary : VqForger}
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
-    IsPPTOn encUnary encBool (S.sufCmaVqGame adversary) :=
-  S.keyGen_ppt.bind_with ((S.isPPTOn_run_sufCmaVqOracle hadversary).bind_with
-    (ComputableInPolyTime.isPPTOn (by fun_prop)))
+    IsPPTOn encUnary encBool (S.sufCmaVqGame adversary) := by
+  have _ := S.keyGen_ppt
+  have _ := S.isPPTOn_run_sufCmaVqOracle hadversary
+  realize_ppt [sufCmaVqGame]
 
 /-- The `WordSignatureScheme` Attack Game 6.2 experiment is uniformly strict PPT, independently of
 unused auxiliary input. -/
@@ -470,6 +418,27 @@ theorem succProbability_sufCmaVqGame_zero (S : WordSignatureScheme)
 
 /-! ### Direction 1: `SUFCMAVq` implies `SUFCMA` (`sufToVqForgerOn`) -/
 
+/-- At each security parameter `n`, `S.sufCmaGame adversary n` has the exact Boolean law of
+`forgeExperiment (S.keyGen n) (Signer.ofSign S.sign) (fun pk _ msg sig => S.verify pk msg sig)
+freshPair (adversary.toTyped n)`. -/
+theorem sufCmaGame_eq_forgeExperiment (S : WordSignatureScheme)
+    (adversary : Forger) (n : ℕ) :
+    ProbComp.eval (S.sufCmaGame adversary n) =
+      ProbComp.eval
+        (forgeExperiment (S.keyGen n) (Signer.ofSign S.sign)
+          (fun pk _ msg sig => S.verify pk msg sig) freshPair
+          (adversary.toTyped n)) := by
+  simp only [sufCmaGame, forgeExperiment, Forger.toTyped, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
+  have hrun := Forger.eval_runLogWith_rename_state (adversary n pk) (fun w => w)
+    (Signer.ofSign S.sign sk) (S.signingPairOracle sk) List.reverse fun request log => by
+      simp [ProbOracleComp.logOracle, signingPairOracle, Signer.ofSign_apply,
+        ProbComp.eval_map, PMF.map_comp, Function.comp_def, List.reverse_append]
+  dsimp only [List.reverse_nil] at hrun ⊢
+  rw [← hrun, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨msg, sig⟩, log⟩ _ => ?_
+  simp [Function.comp_apply, freshPair, List.contains_eq_mem]
+
 /-- When `sigBound n L` bounds honest signature lengths on `L`-bit messages under keys from
 `S.keyGen n`, running `sufToVqForgerOn sigBound adversary` in `S.sufCmaVqGame` has the exact
 Boolean law of `S.sufCmaGame adversary n`. -/
@@ -481,20 +450,11 @@ theorem eval_sufCmaVqGame_sufToVqForgerOn (S : WordSignatureScheme)
     (adversary : Forger) :
     ProbComp.eval (S.sufCmaVqGame (sufToVqForgerOn sigBound adversary) n) =
       ProbComp.eval (S.sufCmaGame adversary n) := by
-  simp only [sufCmaVqGame, sufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  rw [show (fun a : Unit × VqOracleState (List Bool) (List Bool) => PMF.pure a.2.won) =
-    PMF.pure ∘ fun x => x.2.won from rfl, PMF.bind_pure_comp]
-  rw [eval_run_sufToVqForgerOn_eq n adversary pk (S.signingPairOracle sk)
-    (S.sufCmaVqOracle pk sk) (fun ⟨⟨⟩, msg⟩ pairs => by
-      simp only [sufCmaVqOracle, signingPairOracle, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-      refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-      rw [List.take_of_length_le (hsigBound pk sk hkeys msg sig hsig)])]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨msg, sig⟩, pairs⟩ _ => ?_
-  simp only [sufCmaVqOracle, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, encProd_apply,
-    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, Bool.false_or,
-    Bool.and_comm]
+  rw [S.sufCmaVqGame_eq_vqForgeExperiment, S.sufCmaGame_eq_forgeExperiment]
+  exact eval_vqForgeExperimentWithFreshness_sufToVqForgerOn _ (Signer.ofSign S.sign) _ _ id
+    (fun pk sk hkeys _ msg prog hprog sig hsig =>
+      hsigBound pk sk hkeys msg sig (Option.some.inj hprog ▸ hsig))
+    adversary
 
 /-- Attack Game 6.2 security (`SUFCMAVq`) implies strong unforgeability (`SUFCMA`). -/
 theorem SUFCMAVq.sufCma {S : WordSignatureScheme} (h : S.SUFCMAVq) : S.SUFCMA := by
@@ -617,18 +577,17 @@ theorem succProbability_sufCmaVqGame_le_mul (S : WordSignatureScheme)
         (ProbComp.eval
           (S.sufCmaGame
             (wordVqToForger (fun _ _ => true) sigBound width Qv true adversary) n)) := by
-  simp only [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) ?_
-  rw [eval_sufCmaVqGame_eq_restrict,
-    eval_sufCmaGame_wordVqToForger_eq_restrict S width Qv hsigBound]
-  exact eval_vqForgeExperiment_le_mul_sampleModIndex_of_dvd (S.keyGen n) (Signer.ofSign S.sign)
+  have hle := eval_vqForgeExperiment_le_mul_sampleModIndex_of_dvd
+    (S.keyGen n) (Signer.ofSign S.sign)
     (fun pk _ msg sig => S.verify pk msg sig) (fun _ _ => true) (fun _ _ _ _ => rfl)
     (fun keys hkeys _ m _ hprog sig hsig => by
       obtain ⟨rfl⟩ := hprog
       exact S.verify_sign n keys.1 keys.2 hkeys m sig hsig)
     (width n) (Qv n) hdvd
     (isVerificationQueryBounded_restrictVqToKeySupport S n (Qv n) adversary hQv)
+  rw [← eval_sufCmaVqGame_eq_restrict,
+    ← eval_sufCmaGame_wordVqToForger_eq_restrict S width Qv hsigBound] at hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Every `SUFCMA`-secure `WordSignatureScheme` is `SUFCMAVq`-secure: the unrestricted-message
 signature analogue of [BonehShoup2023] Section 6.2, Theorem 6.1 (stated there for MACs,

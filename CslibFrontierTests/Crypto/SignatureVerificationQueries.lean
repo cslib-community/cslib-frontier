@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Computational.Signature.VerificationQueries
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime.Init
 
 set_option linter.privateModule false
 
