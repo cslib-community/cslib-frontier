@@ -12,11 +12,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Security
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.Compose
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Protocol
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Realize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimCore
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimCore
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimCore
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
 import CslibFrontier.Probability.PMF.Support
@@ -188,8 +188,8 @@ private theorem hCom2ProtocolOfFot_eq_const (cap : ℕ → ℕ) (κ : ℕ) (C : 
     hCom2ProtocolOfFot cap κ C = hCom2ProtocolOfFot (fun _ => cap κ) κ C :=
   composeFamily_congr_at rfl fun s => hComProtocolOfFot_eq_const s cap κ C
 
-/-- Every activation of `stringOTProtocol len` makes at most `8 * len κ + 3 * κ + 6` calls, for
-any capacity/length function `len : ℕ → ℕ`. -/
+/-- Every activation of `hComProtocolOfFot sender cap` makes at most
+`hComFotProtocolBudget cap κ` calls, for any `cap : ℕ → ℕ`. -/
 theorem hComProtocolOfFot_isBounded (sender : Fin 2) (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) :
     (hComProtocolOfFot sender cap κ C).IsBounded (hComFotProtocolBudget cap κ) := by
@@ -238,7 +238,7 @@ private theorem comAndSim_isBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
 
 end ActivationBudgets
 
-/-! ### 3. Corruption-pattern-indexed concrete error formulas -/
+/-! ### 2. Corruption-pattern-indexed concrete error formulas -/
 
 section ConcreteErrors
 
@@ -807,7 +807,7 @@ theorem hComAndProtocolOfFot_concreteEmulates (cap qA : ℕ → ℕ) {Q R : Type
 
 end ConcreteSecurityTheorems
 
-/-! ### 5. Non-vacuity and soundness sharpness witnesses -/
+/-! ### 4. Non-vacuity and soundness sharpness witnesses -/
 
 section NonVacuityAndSharpness
 
