@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
-public import CslibFrontier.Probability.BitString
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -270,60 +271,28 @@ theorem listRow_subfieldVOLEMask {κ M m : ℕ} (hm : m < M) (u v delta : List B
     BitString.listRow κ m (subfieldVOLEMask κ M u v delta) =
       if u.getD m false then BitString.listXor κ [BitString.listRow κ m v, delta]
       else BitString.listRow κ m v := by
-  let f (i : ℕ) : List Bool :=
-    if u.getD i false then BitString.listXor κ [BitString.listRow κ i v, delta]
-    else BitString.listRow κ i v
-  have hlen (i : ℕ) : (f i).length = κ := by
-    dsimp only [f]
-    split_ifs <;> simp [BitString.length_listXor, BitString.listRow]
-  have hsplit : List.range M = List.range m ++ m :: (List.range (M - m - 1)).map (· + m + 1) := by
-    rw [show M = m + (1 + (M - m - 1)) by omega, List.range_add, List.range_add]
-    simp [List.range_one, List.map_map, Function.comp_def, Nat.add_assoc, Nat.add_comm]
-  have hpref : ((List.range m).map f).flatten.length = m * κ := by
-    rw [List.length_flatten, List.map_map]
-    simp [Function.comp_def, hlen]
-  dsimp only [subfieldVOLEMask, BitString.listRow]
-  change (((List.range M).map f).flatten.drop (m * κ) ++ List.replicate κ false).take κ = f m
-  rw [hsplit, List.map_append, List.map_cons, List.flatten_append, List.flatten_cons,
-    List.drop_left' hpref, List.append_assoc, List.take_left' (hlen m)]
+  rw [subfieldVOLEMask, BitString.listRow_flatten (fun w hw => by
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
+    split_ifs <;> simp [BitString.length_listXor, BitString.listRow]) (by simpa using hm)]
+  simp [List.getD_eq_getElem?_getD, hm]
 
 /-- `subfieldVOLEMask κ M u · delta` is an involution on words of length `M * κ`. -/
 theorem subfieldVOLEMask_involutive {κ M : ℕ} (u : List Bool) {v : List Bool}
     (hv : v.length = M * κ) (delta : List Bool) :
     subfieldVOLEMask κ M u (subfieldVOLEMask κ M u v delta) delta = v := by
-  have hrow_eq (m : ℕ) (hm : m < M) :
+  have hrow (m : ℕ) (hm : m < M) :
       (if u.getD m false then
           BitString.listXor κ [BitString.listRow κ m (subfieldVOLEMask κ M u v delta), delta]
         else BitString.listRow κ m (subfieldVOLEMask κ M u v delta)) =
-      (v.drop (m * κ)).take κ := by
+      BitString.listRow κ m v := by
     rw [listRow_subfieldVOLEMask hm]
-    have hrv : BitString.listRow κ m v = (v.drop (m * κ)).take κ := by
-      have hle : κ ≤ (v.drop (m * κ)).length := by
-        rw [List.length_drop, hv]
-        exact Nat.le_sub_of_add_le (by
-          rw [add_comm, ← Nat.succ_mul]
-          exact Nat.mul_le_mul_right κ hm)
-      rw [BitString.listRow, List.take_append_of_le_length hle]
-    split_ifs with hb
+    split_ifs
     · rw [BitString.listXor_pair_comm κ _ delta,
         BitString.listXor_pair_comm κ (BitString.listRow κ m v) delta,
-        BitString.listXor_pair_self_left_of_length delta (by simp [BitString.listRow]), hrv]
-    · exact hrv
-  rw [subfieldVOLEMask, List.map_congr_left fun m hm => hrow_eq m (List.mem_range.mp hm)]
-  clear hrow_eq
-  induction M generalizing v with
-  | zero =>
-    simp [List.eq_nil_of_length_eq_zero (by simpa using hv)]
-  | succ M ih =>
-    rw [List.range_succ_eq_map, List.map_cons, List.flatten_cons, List.map_map, Nat.zero_mul,
-      List.drop_zero]
-    have hdrop : (v.drop κ).length = M * κ := by
-      rw [List.length_drop, hv, Nat.succ_mul]
-      omega
-    have htail : ((List.range M).map fun i => (v.drop ((i + 1) * κ)).take κ).flatten =
-        v.drop κ := by
-      simpa only [List.drop_drop, Nat.add_mul, Nat.one_mul, Nat.add_comm] using ih hdrop
-    simp [Function.comp_def, htail]
+        BitString.listXor_pair_self_left_of_length delta (by simp [BitString.listRow])]
+    · rfl
+  rw [subfieldVOLEMask, List.map_congr_left fun m hm => hrow m (List.mem_range.mp hm)]
+  exact BitString.flatten_listRows_of_length hv
 
 private theorem uniformList_map_subfieldVOLEMask (κ M : ℕ) (u delta : List Bool) :
     (BitString.uniformList (M * κ)).map (fun v => subfieldVOLEMask κ M u v delta) =
@@ -376,9 +345,7 @@ private theorem subfieldVOLECorrelation_rsample_true_step (M : ℕ → ℕ) (n :
       refine Probability.PMF.bind_congr_on_support _ _ _ fun v hv => ?_
       simp [subfieldVOLEMask_involutive u' (BitString.length_of_mem_support_uniformList hv) delta]
 
-/-- Both reverse samplers of the ideal subfield-VOLE correlation reproduce its joint distribution
-identically. -/
-theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (n : ℕ) :
+private theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (n : ℕ) :
     ProbComp.eval (do
       let p ← (do
         let u ← BitString.sampleList (M n)
@@ -428,10 +395,10 @@ theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (
         exact PMF.bind_const _ _
       · pmf_swap
 
-/-- **Ideal subfield-VOLE correlation generator** over `𝔽₂ ⊆ 𝔽₂^n` of batch length `M n`:
+/-- Ideal subfield-VOLE correlation generator over `𝔽₂ ⊆ 𝔽₂^n` of batch length `M n`:
 party `false` (VOLE sender) gets `u ++ v` (`u ∈ 𝔽₂^{M n}`, `v ∈ (𝔽₂^n)^{M n}`); party `true`
 (VOLE receiver) gets `Δ ++ w` (`Δ ∈ 𝔽₂^n`, `w = v ⊕ u · Δ`). Both reverse samplers are exact. -/
-@[expose] noncomputable def subfieldVOLECorrelation (M : ℕ → ℕ)
+noncomputable def subfieldVOLECorrelation (M : ℕ → ℕ)
     (hM : ComputableInPolyTime M encUnary encUnary) : ReverseSampleableCorrelation :=
   ReverseSampleableCorrelation.ofExact
     { sample := fun n => do
@@ -449,5 +416,79 @@ party `false` (VOLE sender) gets `u ++ v` (`u ∈ 𝔽₂^{M n}`, `v ∈ (𝔽�
         return delta ++ subfieldVOLEMask n (M n) (r.take (M n)) (r.drop (M n)) delta)
     (fun known => by cases known <;> realize_ppt)
     (subfieldVOLECorrelation_rsample_exact M)
+
+/-- Sampling specification of `subfieldVOLECorrelation`. -/
+theorem subfieldVOLECorrelation_sample (M : ℕ → ℕ)
+    (hM : ComputableInPolyTime M encUnary encUnary) (n : ℕ) :
+    (subfieldVOLECorrelation M hM).sample n = do
+      let u ← BitString.sampleList (M n)
+      let v ← BitString.sampleList (M n * n)
+      let delta ← BitString.sampleList n
+      return (u ++ v, delta ++ subfieldVOLEMask n (M n) u v delta) := by
+  unfold subfieldVOLECorrelation; rfl
+
+/-- Reverse-sampling specification of `subfieldVOLECorrelation`. -/
+theorem subfieldVOLECorrelation_rsample (M : ℕ → ℕ)
+    (hM : ComputableInPolyTime M encUnary encUnary) (known : Bool) (n : ℕ) (r : List Bool) :
+    (subfieldVOLECorrelation M hM).rsample known n r =
+      if known then do
+        let u ← BitString.sampleList (M n)
+        return u ++ subfieldVOLEMask n (M n) u (r.drop n) (r.take n)
+      else do
+        let delta ← BitString.sampleList n
+        return delta ++ subfieldVOLEMask n (M n) (r.take (M n)) (r.drop (M n)) delta := by
+  unfold subfieldVOLECorrelation; rfl
+
+/-! Negative non-vacuity witness: a degenerate constant-empty `PCG` for `subfieldVOLECorrelation`
+fails both `PCG.Correct` and `PCG.SecureAt true` with advantage `1`. -/
+private example :
+    let C := subfieldVOLECorrelation (fun _ => 1) (by realize_ppt)
+    let bad : PCG C :=
+      { gen := fun _ => pure ([], [])
+        isPPT_gen := by realize_ppt
+        expand := fun _ _ _ => []
+        polyTime_expand := fun _ => by realize_ppt }
+    ¬ bad.Correct ∧ ¬ bad.SecureAt true := by
+  intro C bad
+  let dec := Decoder.pair Decoder.bits Decoder.bits
+  let D (snd : Bool) : Distinguisher := fun _ w =>
+    pure ((if snd then (dec.decode w).2 else (dec.decode w).1).length == 0)
+  have hD (snd : Bool) : IsPPT encBool (D snd) := by
+    have _ := dec.computableInPolyTime
+    cases snd <;> realize_ppt [D]
+  have hconst_ne : (Game.advantage (PMF.pure true) (PMF.pure false) : NNReal) ≠ 0 := by
+    norm_num [Game.advantage, Game.succProbability]
+  refine ⟨fun h => not_negligible_const hconst_ne ?_, fun h => not_negligible_const hconst_ne ?_⟩
+  · have hneg := h (D false) (hD false)
+    have hL (n : ℕ) : distinguishingGame (bad.realCorrelation n) (D false n) = PMF.pure true := by
+      simp only [distinguishingGame_eq_bind, PCG.realCorrelation, bad, ProbComp.eval_pure,
+        PMF.pure_map, PMF.monad_bind_eq_bind, PMF.pure_bind, D, dec.decode_enc,
+        Bool.false_eq_true, ↓reduceIte, List.length_nil, beq_self_eq_true]
+    have hR (n : ℕ) : distinguishingGame (C.dist n) (D false n) = PMF.pure false := by
+      simp only [distinguishingGame_eq_bind, CorrelationGenerator.dist, C,
+        subfieldVOLECorrelation_sample, ProbComp.eval_bind, BitString.eval_sampleList,
+        ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.pure_map, PMF.bind_bind,
+        PMF.pure_bind, D, dec.decode_enc, Bool.false_eq_true, ↓reduceIte]
+      trans (BitString.uniformList 1).bind fun _ => PMF.pure false
+      · refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
+        have hu_len := BitString.length_of_mem_support_uniformList hu
+        simp [hu_len, Nat.one_add, PMF.bind_const]
+      · exact PMF.bind_const _ _
+    simpa only [hL, hR] using hneg
+  · have hneg := h (D true) (hD true)
+    have hL (n : ℕ) : distinguishingGame (bad.realView true n) (D true n) = PMF.pure true := by
+      simp only [distinguishingGame_eq_bind, PCG.realView, bad, ProbComp.eval_pure,
+        PMF.pure_map, PMF.monad_bind_eq_bind, PMF.pure_bind, D, dec.decode_enc, ↓reduceIte,
+        List.length_nil, beq_self_eq_true]
+    have hR (n : ℕ) : distinguishingGame (bad.idealView true n) (D true n) = PMF.pure false := by
+      simp only [distinguishingGame_eq_bind, PCG.idealView, C, subfieldVOLECorrelation_rsample,
+        bad, ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
+        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, D, dec.decode_enc]
+      trans (BitString.uniformList 1).bind fun _ => PMF.pure false
+      · refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
+        have hu_len := BitString.length_of_mem_support_uniformList hu
+        simp [hu_len, Nat.one_add]
+      · exact PMF.bind_const _ _
+    simpa only [hL, hR] using hneg
 
 end Cslib.Crypto

@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Probabilistic.Vector
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -304,7 +303,7 @@ theorem ComputationallyIndistinguishable.replicate_bind {orig repl : ℕ → Pro
     simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind,
       bind_assoc] using (sequenceTest_advantage (repl n) (orig n) (count n) (test n)).le
 
-/-- Repeating two PPT samplers parameterized by a shared PPT setup `setup`, where single-sample
+/-- Repeating two PPT samplers parameterized by a shared setup `setup`, where single-sample
 indistinguishability holds with the setup output revealed alongside the sample (framed via
 `encProd encBits encBits`), and applying an efficient postprocessor preserves computational
 indistinguishability. -/

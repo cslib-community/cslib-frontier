@@ -7,10 +7,8 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DualLPN
 public import CslibFrontier.Crypto.Computational.PCG
 public import CslibFrontier.Crypto.Protocols.VOLE.PCG
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -43,17 +41,22 @@ Tracked under `#13167` and `#5293`: `subfieldVOLEPCG_secure` proves the Security
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.VOLE.svoleGenWord`, `Cslib.Crypto.Protocols.VOLE.svoleExpandWord`,
-  `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG`: word-level `G_sVOLE` with uniform random `Δ`.
+* `Cslib.Crypto.Protocols.VOLE.svoleGenWord`, `Cslib.Crypto.Protocols.VOLE.svoleCompressWord`,
+  `Cslib.Crypto.Protocols.VOLE.svoleExpandWord`, `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG`:
+  word-level `G_sVOLE` seed generation, compression, expansion, and `PCG` bundle with uniform
+  random `Δ`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_valid_of_mem_support`: exact word-level VOLE
-  relation on every supported seed of `svoleGenWord`.
+* `Cslib.Crypto.Protocols.VOLE.svoleCompressWord_eq_pcgCompress`,
+  `Cslib.Crypto.Protocols.VOLE.eval_svoleGenWord`,
+  `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_of_seeds`,
+  `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_valid_of_mem_support`: word-to-typed bridges and
+  exact word-level VOLE relation on every supported seed of `svoleGenWord`.
 * `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secureAt_false`,
   `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secureAt_true`,
-  `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secure`: Definition 12 PCG security for both
-  parties.
+  `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secure`: Definition 12 PCG security steps toward
+  Theorem 24 for both corrupted parties.
 
 ## References
 
@@ -71,13 +74,10 @@ open Cslib.Crypto Cslib.Crypto.Protocols.MPC Probability Turing.MultiTapeTM
 
 /-! ### Word-level seed generation and polynomial-time local expansion -/
 
-/-- Bit length of one encoded `BitString n`-valued GGM-tree DPF key for `C` at parameter `n`. -/
-@[expose] def svoleKeyLen (C : RegularCode) (n : ℕ) : ℕ :=
+private def svoleKeyLen (C : RegularCode) (n : ℕ) : ℕ :=
   n + C.blockDepth n * (n + 2) + n
 
-/-- Word-level generation of one regular-error block for global key `delta`: returns
-`(senderKey ++ point, receiverKey)`. -/
-@[expose] noncomputable def svoleBlockGenWord (generator : List Bool → List Bool)
+private noncomputable def svoleBlockGenWord (generator : List Bool → List Bool)
     (C : RegularCode) (n : ℕ) (delta : List Bool) : ProbComp (List Bool × List Bool) := do
   let point ← BitString.sampleList (C.blockDepth n)
   let (k0, k1) ← dpfGenPairWord generator n point delta
@@ -86,14 +86,13 @@ open Cslib.Crypto Cslib.Crypto.Protocols.MPC Probability Turing.MultiTapeTM
 /-- Word-level seed generation for `G_sVOLE` with uniform random `Δ`: returns `(k₀, k₁)` where
 `k₀` flattens the `t` pairs `(senderKey_j ++ point_j)` and `k₁` is `Δ` followed by the `t`
 flattened `receiverKey_j`. -/
-@[expose] noncomputable def svoleGenWord (generator : List Bool → List Bool)
+noncomputable def svoleGenWord (generator : List Bool → List Bool)
     (C : RegularCode) (n : ℕ) : ProbComp (List Bool × List Bool) := do
   let delta ← BitString.sampleList n
   let blocks ← OracleComp.replicate (C.blocks n) (svoleBlockGenWord generator C n delta)
   return ((blocks.map Prod.fst).flatten, delta ++ (blocks.map Prod.snd).flatten)
 
-/-- The list of `(column, eval)` terms across all blocks and offsets for `svoleCompressWord`. -/
-@[expose] def svoleTermsWord (generator : List Bool → List Bool) (C : RegularCode)
+private def svoleTermsWord (generator : List Bool → List Bool) (C : RegularCode)
     (b : Bool) (n : ℕ) (keys : List (List Bool)) : List (List Bool × List Bool) :=
   (List.range (C.blocks n)).flatMap fun j =>
     let key := keys.getD j []
@@ -102,7 +101,7 @@ flattened `receiverKey_j`. -/
 
 /-- Word-level full-domain DPF evaluation compressed by the columns of `C`, returning `C.length n`
 concatenated `n`-bit blocks (length `C.length n * n`). -/
-@[expose] def svoleCompressWord (generator : List Bool → List Bool) (C : RegularCode)
+def svoleCompressWord (generator : List Bool → List Bool) (C : RegularCode)
     (b : Bool) (n : ℕ) (keys : List (List Bool)) : List Bool :=
   let terms := svoleTermsWord generator C b n keys
   ((List.range (C.length n)).map fun m =>
@@ -111,7 +110,7 @@ concatenated `n`-bit blocks (length `C.length n * n`). -/
 /-- Word-level local expansion `Expand(σ, n, seed)` for `G_sVOLE`:
 - `σ = false` (VOLE sender): parses `t` blocks `(senderKey_j, point_j)` and outputs `u ++ v`;
 - `σ = true` (VOLE receiver): parses `Δ` and `t` `receiverKey_j` and outputs `Δ ++ w`. -/
-@[expose] def svoleExpandWord (generator : List Bool → List Bool) (C : RegularCode)
+def svoleExpandWord (generator : List Bool → List Bool) (C : RegularCode)
     (σ : Bool) (n : ℕ) (seed : List Bool) : List Bool :=
   let L := svoleKeyLen C n
   let d := C.blockDepth n
@@ -185,7 +184,7 @@ theorem svoleExpandWord_polyTime {generator : List Bool → List Bool}
   have _ := hC.syndrome
   cases σ <;> realize_ppt [svoleExpandWord, svoleKeyLen]
 
-/-- **Subfield-VOLE PCG** ([BoyleCouteauGilboaIshaiKohlScholl2019], Fig. 3) packaged as a
+/-- Subfield-VOLE PCG ([BoyleCouteauGilboaIshaiKohlScholl2019], Fig. 3) packaged as a
 `PCG (subfieldVOLECorrelation C.length hC.length)`. -/
 @[expose] noncomputable def subfieldVOLEPCG {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) {C : RegularCode}
@@ -198,69 +197,50 @@ theorem svoleExpandWord_polyTime {generator : List Bool → List Bool}
 
 /-! ### Exact word-level subfield-VOLE validity -/
 
-private theorem listXor_eq_ofFn_listSum (n : ℕ) (ws : List (List Bool)) :
-    BitString.listXor n ws = List.ofFn (ws.map (BitString.ofList n)).sum := by
-  have h := BitString.listXor_eq_ofFn_sum n (fun i : Fin ws.length => ws[i.val])
-  rw [show (List.ofFn fun i : Fin ws.length => ws[i.val]) = ws from
-    List.ext_getElem (by simp) fun _ _ _ => by simp] at h
-  rw [h, ← List.sum_ofFn]
-  congr 2
-  exact List.ext_getElem (by simp) fun _ _ _ => by simp
-
-private theorem listRows_flatten_of_len {t width : ℕ} (ws : List (List Bool))
-    (ht : ws.length = t) (hlen : ∀ w ∈ ws, w.length = width) :
-    BitString.listRows t width ws.flatten = ws := by
-  apply List.ext_getElem (by simp [BitString.listRows, ht])
-  intro j hj _
-  have hj' : j < ws.length := by simpa [BitString.listRows, ht] using hj
-  have hpref : (ws.take j).flatten.length = j * width := by
-    rw [List.length_flatten, List.map_congr_left (g := fun _ => width) fun w hw =>
-      hlen w (List.mem_of_mem_take hw)]
-    simp [hj'.le]
-  simp only [BitString.listRows, List.getElem_map, List.getElem_range, BitString.listRow]
-  conv_lhs => rw [← List.take_append_drop j ws, List.drop_eq_getElem_cons hj']
-  rw [List.flatten_append, List.flatten_cons, List.drop_left' hpref, List.append_assoc,
-    List.take_left' (hlen ws[j] (List.getElem_mem hj'))]
-
 /-- Word-level full-domain DPF compression matches `pcgCompress` on encoded keys. -/
 theorem svoleCompressWord_eq_pcgCompress (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (b : Bool) (n : ℕ)
     (keys : Fin (C.blocks n) → DPFTreeKey n (C.blockDepth n) (BitString n)) :
-    let H : Fin (C.blocks n) → BitString (C.blockDepth n) → Fin (C.length n) → Bool :=
-      fun j x m => (C.column n j.val (List.ofFn x)).getD m.val false
     svoleCompressWord generator C b n (List.ofFn fun j => encodeDPFTreeKey (keys j)) =
       (List.ofFn fun m : Fin (C.length n) =>
-        List.ofFn (pcgCompress H (fun j x => (treeDPF (wordPRG generator n) id).eval b
-          (keys j) x) m)).flatten := by
-  intro H
+        List.ofFn (pcgCompress (pcgCode C n)
+          (fun j x => (treeDPF (wordPRG generator n) id).eval b (keys j) x) m)).flatten := by
   dsimp only [svoleCompressWord, svoleTermsWord]
   congr 1
   apply List.ext_getElem (by simp)
   intro m hm _
   have hm' : m < C.length n := by simpa using hm
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, listXor_eq_ofFn_listSum]
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
+  set ws := List.map (fun p : List Bool × List Bool => if p.1.getD m false then p.2 else [])
+    ((List.range (C.blocks n)).flatMap fun j =>
+      (BitString.enumList (C.blockDepth n)).map fun x =>
+        (C.column n j x, dpfEvalWord generator n (C.blockDepth n) b
+          ((List.ofFn fun k => encodeDPFTreeKey (keys k)).getD j []) x))
+  have hxor : BitString.listXor n ws = List.ofFn (ws.map (BitString.ofList n)).sum := by
+    have h1 := BitString.listXor_eq_ofFn_sum n (fun i : Fin ws.length => ws[i.val])
+    rw [List.ofFn_getElem, ← List.sum_ofFn] at h1
+    simpa [List.ofFn_getElem_eq_map] using h1
+  rw [hxor]
   congr 1
-  rw [List.map_map, List.map_flatMap, show (List.range (C.blocks n)).flatMap _ =
-      ((List.range (C.blocks n)).map _).flatten from rfl, List.sum_flatten,
-    List.map_map, pcgCompress, ← List.sum_ofFn]
+  simp only [ws, List.map_map, List.map_flatMap, Function.comp_def]
+  rw [show ((List.range (C.blocks n)).flatMap _) = ((List.range (C.blocks n)).map _).flatten from
+    rfl, List.sum_flatten, pcgCompress, ← List.sum_ofFn]
   congr 1
   apply List.ext_getElem (by simp)
   intro j hj _
   have hj' : j < C.blocks n := by simpa using hj
-  simp only [Function.comp_def, List.getElem_map, List.getElem_range, List.getElem_ofFn]
-  have hmap : List.map (fun p : List Bool × List Bool =>
-        BitString.ofList n (if p.1.getD m false then p.2 else []))
-      (List.map (fun x => (C.column n j x,
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
+  have hmap : List.map (fun x => BitString.ofList n (if (C.column n j x).getD m false then
         dpfEvalWord generator n (C.blockDepth n) b
-          ((List.ofFn fun k => encodeDPFTreeKey (keys k)).getD j []) x))
-        (BitString.enumList (C.blockDepth n))) =
+          ((List.ofFn fun k => encodeDPFTreeKey (keys k)).getD j []) x else []))
+      (BitString.enumList (C.blockDepth n)) =
       (BitString.enum (C.blockDepth n)).map fun x =>
-        if H ⟨j, hj'⟩ x ⟨m, hm'⟩ then
+        if pcgCode C n ⟨j, hj'⟩ x ⟨m, hm'⟩ then
           (treeDPF (wordPRG generator n) id).eval b (keys ⟨j, hj'⟩) x else 0 := by
-    rw [BitString.enumList_eq_map_ofFn, List.map_map, List.map_map]
+    rw [BitString.enumList_eq_map_ofFn, List.map_map]
     refine List.map_congr_left fun x _ => ?_
     simp only [Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hj',
-      ↓reduceDIte, Option.getD_some, H]
+      ↓reduceDIte, Option.getD_some, pcgCode]
     split_ifs
     · rw [dpfEvalWord_eq generator hlen, BitString.ofList_ofFn]
     · ext i
@@ -275,11 +255,7 @@ theorem eval_svoleGenWord (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (n : ℕ) :
     ProbComp.eval (svoleGenWord generator C n) =
       (ProbComp.eval (pcgGen (wordPRG generator n) (C.blocks n) (d := C.blockDepth n))).map
-        fun s =>
-          ((List.ofFn fun j =>
-              encodeDPFTreeKey (s.blocks j).senderKey ++ List.ofFn (s.blocks j).point).flatten,
-           List.ofFn s.delta ++
-             (List.ofFn fun j => encodeDPFTreeKey (s.blocks j).receiverKey).flatten) := by
+        fun s => (pcgSenderSeedWord s, List.ofFn s.delta ++ pcgReceiverKeyWord s) := by
   have hblk (Δ : BitString n) :
       ProbComp.eval (svoleBlockGenWord generator C n (List.ofFn Δ)) =
         (ProbComp.eval (pcgBlockGen (wordPRG generator n) (d := C.blockDepth n) Δ)).map
@@ -298,30 +274,28 @@ theorem eval_svoleGenWord (generator : List Bool → List Bool)
   dsimp only [Function.comp_def]
   rw [ProbComp.eval_replicate_map (hblk Δ) (C.blocks n), ← OracleComp.map_ofFn_replicateFin,
     ProbComp.eval_map, PMF.bind_map, PMF.bind_map]
-  exact congrArg _ (funext fun blks => by simp [PMF.pure_map, Function.comp_def, List.map_ofFn])
+  exact congrArg _ (funext fun blks => by
+    simp [pcgSenderSeedWord, pcgReceiverKeyWord, PMF.pure_map, Function.comp_def, List.map_ofFn])
 
 /-- Word-level `svoleExpandWord` on encoded `PCGSeeds` matches `pcgExpand`. -/
 theorem svoleExpandWord_of_seeds (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (n : ℕ)
     (s : PCGSeeds n (C.blockDepth n) (C.blocks n)) :
-    let H : Fin (C.blocks n) → BitString (C.blockDepth n) → Fin (C.length n) → Bool :=
-      fun j x m => (C.column n j.val (List.ofFn x)).getD m.val false
-    let k0 := (List.ofFn fun j =>
-      encodeDPFTreeKey (s.blocks j).senderKey ++ List.ofFn (s.blocks j).point).flatten
-    let k1 := List.ofFn s.delta ++
-      (List.ofFn fun j => encodeDPFTreeKey (s.blocks j).receiverKey).flatten
-    svoleExpandWord generator C false n k0 = List.ofFn (pcgSenderBits H s) ++
-        (List.ofFn fun m => List.ofFn ((pcgExpand (wordPRG generator n) H s).v m)).flatten ∧
-      svoleExpandWord generator C true n k1 = List.ofFn s.delta ++
-        (List.ofFn fun m => List.ofFn ((pcgExpand (wordPRG generator n) H s).w m)).flatten := by
-  intro H k0 k1
+    let ex := pcgExpand (wordPRG generator n) (pcgCode C n) s
+    svoleExpandWord generator C false n (pcgSenderSeedWord s) =
+        List.ofFn (pcgSenderBits (pcgCode C n) s) ++
+          (List.ofFn fun m => List.ofFn (ex.v m)).flatten ∧
+      svoleExpandWord generator C true n (List.ofFn s.delta ++ pcgReceiverKeyWord s) =
+        List.ofFn s.delta ++ (List.ofFn fun m => List.ofFn (ex.w m)).flatten := by
+  intro ex
   let row (j : Fin (C.blocks n)) :=
     encodeDPFTreeKey (s.blocks j).senderKey ++ List.ofFn (s.blocks j).point
-  have hblks : BitString.listRows (C.blocks n) (svoleKeyLen C n + C.blockDepth n) k0 =
-      List.ofFn row :=
-    listRows_flatten_of_len _ (by simp) fun w hw => by
-      obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hw
-      simp [length_encodeDPFTreeKey, svoleKeyLen]
+  have hblks : BitString.listRows (C.blocks n) (svoleKeyLen C n + C.blockDepth n)
+      (pcgSenderSeedWord s) = List.ofFn row := by
+    simpa [pcgSenderSeedWord] using BitString.listRows_flatten (width := svoleKeyLen C n +
+      C.blockDepth n) (List.ofFn row) fun w hw => by
+        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hw
+        simp [row, length_encodeDPFTreeKey, svoleKeyLen]
   have hk0 : (List.ofFn row).map (·.take (svoleKeyLen C n)) =
       List.ofFn fun j => encodeDPFTreeKey (s.blocks j).senderKey := by
     rw [List.map_ofFn]
@@ -330,22 +304,24 @@ theorem svoleExpandWord_of_seeds (generator : List Bool → List Bool)
       List.ofFn fun j => List.ofFn (s.blocks j).point := by
     rw [List.map_ofFn]
     exact congrArg List.ofFn (funext fun j => List.drop_left' (length_encodeDPFTreeKey _))
-  have hk1 : BitString.listRows (C.blocks n) (svoleKeyLen C n) (k1.drop n) =
+  have hk1 : BitString.listRows (C.blocks n) (svoleKeyLen C n)
+      ((List.ofFn s.delta ++ pcgReceiverKeyWord s).drop n) =
       List.ofFn fun j => encodeDPFTreeKey (s.blocks j).receiverKey := by
-    rw [show k1.drop n = _ from List.drop_left' (by simp : (List.ofFn s.delta).length = n)]
-    exact listRows_flatten_of_len _ (by simp) fun w hw => by
-      obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hw
-      exact length_encodeDPFTreeKey _
+    rw [List.drop_left' (by simp : (List.ofFn s.delta).length = n)]
+    simpa [pcgReceiverKeyWord] using BitString.listRows_flatten (width := svoleKeyLen C n)
+      (List.ofFn fun j => encodeDPFTreeKey (s.blocks j).receiverKey) fun w hw => by
+        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hw
+        exact length_encodeDPFTreeKey _
   refine ⟨?_, ?_⟩
   · dsimp only [svoleExpandWord, Bool.false_eq_true, ↓reduceIte]
     rw [hblks, hk0, hpts, C.syndrome_ofFn, svoleCompressWord_eq_pcgCompress generator hlen]
     rfl
   · dsimp only [svoleExpandWord, ↓reduceIte]
-    rw [show k1.take n = List.ofFn s.delta from List.take_left' (by simp), hk1,
+    rw [List.take_left' (by simp : (List.ofFn s.delta).length = n), hk1,
       svoleCompressWord_eq_pcgCompress generator hlen]
     rfl
 
-/-- **Exact word-level subfield-VOLE validity**: on every seed pair `(k₀, k₁)` in the support of
+/-- Exact word-level subfield-VOLE validity: on every seed pair `(k₀, k₁)` in the support of
 `svoleGenWord`, the expanded words satisfy `w = subfieldVOLEMask n M u v Δ` and
 `v = subfieldVOLEMask n M u w Δ`. -/
 theorem svoleExpandWord_valid_of_mem_support (generator : List Bool → List Bool)
@@ -362,18 +338,13 @@ theorem svoleExpandWord_valid_of_mem_support (generator : List Bool → List Boo
   rw [eval_svoleGenWord generator hlen, PMF.mem_support_map_iff] at hmem
   obtain ⟨s, hs, hpair⟩ := hmem
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
-  set H : Fin (C.blocks n) → BitString (C.blockDepth n) → Fin (C.length n) → Bool :=
-    fun j x m => (C.column n j.val (List.ofFn x)).getD m.val false
-  set ex := pcgExpand (wordPRG generator n) H s
+  set ex := pcgExpand (wordPRG generator n) (pcgCode C n) s
   set vs := (List.ofFn fun m => List.ofFn (ex.v m)).flatten
-  have hvalid := pcgExpand_valid_of_mem_support H hs
+  have hvalid := pcgExpand_valid_of_mem_support (pcgCode C n) hs
   obtain ⟨hr0, hr1⟩ := svoleExpandWord_of_seeds generator hlen C n s
-  have hrows_v : BitString.listRows (C.length n) n vs = List.ofFn fun k => List.ofFn (ex.v k) :=
-    listRows_flatten_of_len _ (by simp) fun w hw => by
-      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hw
-      simp
   have hw_mask : (List.ofFn fun m => List.ofFn (ex.w m)).flatten =
-      subfieldVOLEMask n (C.length n) (List.ofFn (pcgSenderBits H s)) vs (List.ofFn s.delta) := by
+      subfieldVOLEMask n (C.length n) (List.ofFn (pcgSenderBits (pcgCode C n) s)) vs
+        (List.ofFn s.delta) := by
     dsimp only [subfieldVOLEMask]
     congr 1
     apply List.ext_getElem (by simp)
@@ -381,10 +352,10 @@ theorem svoleExpandWord_valid_of_mem_support (generator : List Bool → List Boo
     have hm' : m < C.length n := by simpa using hm
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
       List.getD_eq_getElem?_getD, List.getElem?_ofFn, hm', ↓reduceDIte, Option.getD_some]
-    have hrow_v : BitString.listRow n m vs = List.ofFn (ex.v ⟨m, hm'⟩) := by
-      simpa [BitString.listRows, hm'] using congrArg (fun l => l[m]?) hrows_v
+    have hrow_v : BitString.listRow n m vs = List.ofFn (ex.v ⟨m, hm'⟩) :=
+      BitString.listRow_flatten_ofFn (fun k => List.ofFn (ex.v k)) (fun _ => by simp) ⟨m, hm'⟩
     rw [hrow_v]
-    cases hb : pcgSenderBits H s ⟨m, hm'⟩
+    cases hb : pcgSenderBits (pcgCode C n) s ⟨m, hm'⟩
     · simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hvalid ⟨m, hm'⟩, show ex.u ⟨m, hm'⟩ = 0 from funext fun _ => hb, zero_mul, zero_add]
     · simp only [↓reduceIte, BitString.listXor_pair, BitString.ofList_ofFn]
@@ -393,8 +364,9 @@ theorem svoleExpandWord_valid_of_mem_support (generator : List Bool → List Boo
   have hv_len : vs.length = C.length n * n := by
     simp [vs, List.length_flatten, List.map_ofFn, Function.comp_def]
   dsimp only
-  rw [hr0, hr1, List.take_left' (by simp : (List.ofFn (pcgSenderBits H s)).length = C.length n),
-    List.drop_left' (by simp : (List.ofFn (pcgSenderBits H s)).length = C.length n),
+  rw [hr0, hr1, List.take_left' (by simp : (List.ofFn (pcgSenderBits (pcgCode C n) s)).length =
+      C.length n),
+    List.drop_left' (by simp : (List.ofFn (pcgSenderBits (pcgCode C n) s)).length = C.length n),
     List.take_left' (by simp : (List.ofFn s.delta).length = n),
     List.drop_left' (by simp : (List.ofFn s.delta).length = n)]
   exact ⟨by rw [hw_mask], by rw [hw_mask, subfieldVOLEMask_involutive _ hv_len]⟩
@@ -446,10 +418,9 @@ private theorem eval_svoleSingleBlock_eq_sampled (generator : List Bool → List
     eval_treeDPFKeyProg, PMF.map_comp, PMF.bind_map, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ks _ => ?_
   have hk := length_encodeDPFTreeKey (if b then ks.2 else ks.1)
-  simp only [PMF.pure_map, Function.comp_def, Prod.map, svoleKeyLen,
-    List.take_left' hk, List.drop_left' hk, List.take_left' hd]
-  rw [← List.append_assoc, List.drop_left' (by simp [hk, hd])]
-  cases b <;> rfl
+  simp only [PMF.pure_map, Function.comp_def, Prod.map, svoleKeyLen, List.take_left' hk,
+    List.drop_left' hk, List.take_left' hd]
+  rw [← List.append_assoc, List.drop_left' (by simp [hk, hd]), apply_ite encodeDPFTreeKey]
 
 private theorem svoleReplicate_indistinguishable {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
@@ -542,35 +513,6 @@ private theorem eval_replicate_svoleSingleBlock (generator : List Bool → List 
       rw [svoleKeyLen, List.drop_left' (length_encodeDPFTreeKey k0)]
   exact ProbComp.eval_replicate_map h1 (C.blocks n)
 
-private theorem mem_support_replicate_svoleBlockGenWord (generator : List Bool → List Bool)
-    (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (n : ℕ)
-    {delta : List Bool} (hd : delta.length = n) :
-    ∀ t (blks : List (List Bool × List Bool)),
-      blks ∈ (ProbComp.eval
-          (OracleComp.replicate t (svoleBlockGenWord generator C n delta))).support →
-      blks.length = t ∧ ∀ p ∈ blks,
-        p.1.length = svoleKeyLen C n + C.blockDepth n ∧ p.2.length = svoleKeyLen C n
-  | 0, blks, h => by
-    rw [OracleComp.replicate_zero] at h
-    supp_cases h
-    simp
-  | t + 1, blks, h => by
-    rw [OracleComp.replicate_succ] at h
-    supp_cases h with ⟨p, hp, rest, hrest, rfl⟩
-    obtain ⟨hlen_r, hall_r⟩ :=
-      mem_support_replicate_svoleBlockGenWord generator hlen C n hd t rest hrest
-    refine ⟨by simp [hlen_r], fun q hq => ?_⟩
-    rcases List.mem_cons.mp hq with rfl | hq'
-    · dsimp only [svoleBlockGenWord] at hp
-      supp_cases hp with ⟨pt, hpt, ks, hks, rfl⟩
-      rw [BitString.eval_sampleList] at hpt
-      have hpt_len := BitString.length_of_mem_support_uniformList hpt
-      rw [eval_dpfGenPairWord generator hlen n (C.blockDepth n) pt delta hpt_len hd,
-        PMF.mem_support_map_iff] at hks
-      obtain ⟨⟨k0, k1⟩, _, rfl⟩ := hks
-      simp [Prod.map, length_encodeDPFTreeKey, hpt_len, svoleKeyLen]
-    · exact hall_r q hq'
-
 private theorem eval_svoleRun_singleBlock (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (b : Bool) (n : ℕ)
     (proc : ℕ → List Bool → List (List Bool) → ProbComp (List Bool))
@@ -597,9 +539,11 @@ private theorem eval_svoleRun_singleBlock (generator : List Bool → List Bool)
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
   exact ⟨delta, hdelta, blks, hblks, rfl⟩
 
-/-- **Corrupted-sender PCG security (`σ = false`)** for `subfieldVOLEPCG`: the sender's seed `k₀`
-together with the receiver's expanded output `(Δ, w)` is computationally indistinguishable from `k₀`
-together with `(Δ', v ⊕ u · Δ')` for a fresh uniform `Δ'`. -/
+/-- Corrupted-sender (`σ = false`) step toward [BoyleCouteauGilboaIshaiKohlScholl2019],
+Theorem 24 (Security half only, not the full cited result; `#13167`, `#5293`). The sender's seed
+`k₀` together with the receiver's expanded output `(Δ, w)` is computationally indistinguishable from
+`k₀` together with `(Δ', v ⊕ u · Δ')` for a fresh uniform `Δ'`. Full Theorem 24 (`PCG.Correct` /
+`PCG.IsSecure`) remains open under `#13167`, `#5293`. -/
 theorem subfieldVOLEPCG_secureAt_false {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
     (hC : C.IsEfficient) (hblockLen : PolynomiallyBounded fun n => 2 ^ C.blockDepth n) :
@@ -639,40 +583,13 @@ theorem subfieldVOLEPCG_secureAt_false {generator : List Bool → List Bool}
   have hR : svoleRun C (svoleSingleBlock generator C false) procIdeal =
       (subfieldVOLEPCG hprg.polyTime hC hblockLen).idealView false := by
     funext n
-    simp only [PCG.idealView, subfieldVOLEPCG, subfieldVOLECorrelation,
-      ReverseSampleableCorrelation.ofExact, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    simp only [PCG.idealView, subfieldVOLEPCG, subfieldVOLECorrelation_rsample, Bool.false_eq_true,
+      ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind]
     exact eval_svoleRun_singleBlock generator hprg.length_eq C false n procIdeal _
       fun _ _ _ _ _ _ => by simp [procIdeal, mkView, PMF.map, Function.comp_def]
   rw [PCG.SecureAt, ← hL, ← hR]
   exact h1.trans (hmid ▸ h2)
-
-private theorem eval_replicate_svoleIdealBlock_split (C : RegularCode) (n : ℕ) :
-    ∀ t : ℕ,
-      (ProbComp.eval (OracleComp.replicate t (svoleIdealBlock C n))).map
-        (fun xs => (xs.map (·.take (svoleKeyLen C n)), xs.map (·.drop (svoleKeyLen C n)))) =
-      (ProbComp.eval (OracleComp.replicate t (BitString.sampleList (svoleKeyLen C n)))).bind
-        fun keys =>
-          (ProbComp.eval (OracleComp.replicate t (BitString.sampleList (C.blockDepth n)))).map
-            fun pts => (keys, pts)
-  | 0 => by simp
-  | t + 1 => by
-    have ih := eval_replicate_svoleIdealBlock_split C n t
-    simp only [OracleComp.replicate_succ, svoleIdealBlock, ProbComp.eval_bind, ProbComp.eval_map,
-      BitString.eval_sampleList, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-    rw [PMF.bind_comm (BitString.uniformList (C.blockDepth n))]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
-    have hk_len := BitString.length_of_mem_support_uniformList hkey
-    rw [PMF.bind_map, Function.comp_def, PMF.bind_comm (ProbComp.eval (OracleComp.replicate t
-      (BitString.sampleList (svoleKeyLen C n))))]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun pt _ => ?_
-    trans ((ProbComp.eval (OracleComp.replicate t (svoleIdealBlock C n))).map
-        (fun xs => (xs.map (·.take (svoleKeyLen C n)),
-          xs.map (·.drop (svoleKeyLen C n))))).map (fun p => (key :: p.1, pt :: p.2))
-    · rw [PMF.map_comp, PMF.map_comp]
-      exact congrArg _ (funext fun rest => by simp [List.take_left' hk_len, List.drop_left' hk_len])
-    · rw [ih]
-      simp [PMF.map, Function.comp_def]
 
 private theorem eval_replicate_svoleIdealBlock_bind {α : Type} (C : RegularCode) (n : ℕ)
     (f : List (List Bool) → List (List Bool) → PMF α) :
@@ -683,8 +600,11 @@ private theorem eval_replicate_svoleIdealBlock_bind {α : Type} (C : RegularCode
         (ProbComp.eval (OracleComp.replicate (C.blocks n)
           (BitString.sampleList (C.blockDepth n)))).bind fun pts => f keys pts := by
   have h := congrArg (fun d => d.bind fun kp => f kp.1 kp.2)
-    (eval_replicate_svoleIdealBlock_split C n (C.blocks n))
-  simpa only [PMF.bind_map, PMF.bind_bind, Function.comp_def] using h
+    (eval_replicate_append_split (BitString.sampleList (C.blockDepth n))
+      (BitString.sampleList (svoleKeyLen C n)) (svoleKeyLen C n)
+      (fun _ hk => BitString.length_of_mem_support_uniformList
+        (by simpa only [BitString.eval_sampleList] using hk)) (C.blocks n))
+  simpa only [svoleIdealBlock, PMF.bind_map, PMF.bind_bind, Function.comp_def] using h
 
 private theorem svoleTrue_real_ideal_eq (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (n : ℕ)
@@ -697,23 +617,32 @@ private theorem svoleTrue_real_ideal_eq (generator : List Bool → List Bool)
       C.syndrome n (xs.map (·.drop L)) =
         (svoleExpandWord generator C false n (blks.map Prod.fst).flatten).take (C.length n) := by
   intro L xs
-  obtain ⟨hblks_len, hall⟩ :=
-    mem_support_replicate_svoleBlockGenWord generator hlen C n hd (C.blocks n) blks hblks
+  obtain ⟨hblks_len, hmem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hblks
+  have hall (p : List Bool × List Bool) (hp : p ∈ blks) :
+      p.1.length = L + C.blockDepth n ∧ p.2.length = L := by
+    have hps := hmem p hp
+    supp_cases hps [svoleBlockGenWord] with ⟨pt, hpt, ks, hks, rfl⟩
+    have hpt_len := BitString.length_of_mem_support_uniformList (by simpa using hpt)
+    rw [eval_dpfGenPairWord generator hlen n (C.blockDepth n) pt delta hpt_len hd,
+      PMF.mem_support_map_iff] at hks
+    rcases hks with ⟨⟨k0, k1⟩, _, rfl⟩
+    simp [Prod.map, length_encodeDPFTreeKey, hpt_len, L, svoleKeyLen]
   have hrows : BitString.listRows (C.blocks n) (L + C.blockDepth n) (blks.map Prod.fst).flatten =
-      blks.map Prod.fst :=
-    listRows_flatten_of_len _ (by simp [hblks_len]) fun w hw => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hw
-      exact (hall p hp).1
+      blks.map Prod.fst := by
+    simpa [hblks_len] using BitString.listRows_flatten (width := L + C.blockDepth n)
+      (blks.map Prod.fst) fun w hw => by
+        rcases List.mem_map.mp hw with ⟨p, hp, rfl⟩
+        exact (hall p hp).1
   refine ⟨?_, ?_⟩
-  · rw [List.map_map]
-    exact List.map_congr_left fun p hp => List.take_left' (hall p hp).2
+  · simpa [xs] using List.map_congr_left fun p hp =>
+      List.take_left' (l₂ := p.1.drop L) (hall p hp).2
   · change C.syndrome n (xs.map (·.drop L)) =
       (C.syndrome n ((BitString.listRows (C.blocks n) (L + C.blockDepth n)
         (blks.map Prod.fst).flatten).map (·.drop L)) ++ _).take (C.length n)
     rw [hrows, List.take_left' (by simp [RegularCode.syndrome])]
     congr 1
-    rw [List.map_map, List.map_map]
-    exact List.map_congr_left fun p hp => List.drop_left' (hall p hp).2
+    simpa [xs] using List.map_congr_left fun p hp =>
+      List.drop_left' (l₂ := p.1.drop L) (hall p hp).2
 
 private def svoleTrueView (generator : List Bool → List Bool) (C : RegularCode) (n : ℕ)
     (delta u : List Bool) (keys : List (List Bool)) : List Bool :=
@@ -721,9 +650,12 @@ private def svoleTrueView (generator : List Bool → List Bool) (C : RegularCode
   let w := (svoleExpandWord generator C true n k1).drop n
   encProd encBits encBits (k1, u ++ subfieldVOLEMask n (C.length n) u w delta)
 
-/-- **Corrupted-receiver PCG security (`σ = true`)** for `subfieldVOLEPCG`: the receiver's seed
+/-- Corrupted-receiver (`σ = true`) step toward [BoyleCouteauGilboaIshaiKohlScholl2019],
+Theorem 24 (Security half only, not the full cited result; `#13167`, `#5293`). Under a
+length-doubling PRG and regular dual-LPN (`C.DualLPN`, Remark 9), the receiver's seed
 `k₁ = (Δ, receiverKeys)` together with the sender's expanded output `(u, v)` is computationally
-indistinguishable from `k₁` together with `(u', w ⊕ u' · Δ)` for uniform `u'`. -/
+indistinguishable from `k₁` together with `(u', w ⊕ u' · Δ)` for uniform `u'`. Full Theorem 24
+(`PCG.Correct` / `PCG.IsSecure`) remains open under `#13167`, `#5293`. -/
 theorem subfieldVOLEPCG_secureAt_true {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
     (hC : C.IsEfficient) (hLPN : C.DualLPN)
@@ -769,30 +701,34 @@ theorem subfieldVOLEPCG_secureAt_true {generator : List Bool → List Bool}
       (subfieldVOLEPCG hprg.polyTime hC hblockLen).realView true := by
     funext n
     rw [PCG.realView, PMF.map]
-    refine eval_svoleRun_singleBlock generator hprg.length_eq C true n procReal _
-      fun delta blks hd hblks hmem htd => ?_
-    obtain ⟨htake_k1, hsyn⟩ := svoleTrue_real_ideal_eq generator hprg.length_eq C n hd hblks
-    have hval := (svoleExpandWord_valid_of_mem_support generator hprg.length_eq C n hmem).2
-    rw [htd] at hval
-    simp only [subfieldVOLEPCG, procReal, svoleTrueView, ProbComp.eval_pure, ↓reduceIte,
-      Function.comp_def, htake_k1, hsyn, ← hval]
+    exact eval_svoleRun_singleBlock generator hprg.length_eq C true n procReal _
+      fun delta blks hd hblks hmem htd => by
+        obtain ⟨htake_k1, hsyn⟩ := svoleTrue_real_ideal_eq generator hprg.length_eq C n hd hblks
+        have hval := (svoleExpandWord_valid_of_mem_support generator hprg.length_eq C n hmem).2
+        simp only [subfieldVOLEPCG, procReal, svoleTrueView, ProbComp.eval_pure, ↓reduceIte,
+          Function.comp_def, htake_k1, hsyn, ← htd ▸ hval]
   have hR : svoleRun C (svoleSingleBlock generator C true) procIdeal =
       (subfieldVOLEPCG hprg.polyTime hC hblockLen).idealView true := by
     funext n
-    simp only [PCG.idealView, subfieldVOLEPCG, subfieldVOLECorrelation,
-      ReverseSampleableCorrelation.ofExact, ↓reduceIte, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine eval_svoleRun_singleBlock generator hprg.length_eq C true n procIdeal _
-      fun delta blks hd hblks _ htd => ?_
-    simp only [procIdeal, svoleTrueView, ProbComp.eval_bind, BitString.eval_sampleList,
-      ProbComp.eval_pure, ↓reduceIte,
-      (svoleTrue_real_ideal_eq generator hprg.length_eq C n hd hblks).1, htd]
+    simp only [PCG.idealView, subfieldVOLEPCG, subfieldVOLECorrelation_rsample, ↓reduceIte,
+      ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind]
+    exact eval_svoleRun_singleBlock generator hprg.length_eq C true n procIdeal _
+      fun delta blks hd hblks _ htd => by
+        simp only [procIdeal, svoleTrueView, ProbComp.eval_bind, BitString.eval_sampleList,
+          ProbComp.eval_pure, ↓reduceIte,
+          (svoleTrue_real_ideal_eq generator hprg.length_eq C n hd hblks).1, htd]
   rw [PCG.SecureAt, ← hL, ← hR]
   exact h1.trans (hmid1.symm ▸ h2.trans (hmid2 ▸ h3))
 
-/-- **PCG security for `subfieldVOLEPCG`** (Security half of
-[BoyleCouteauGilboaIshaiKohlScholl2019], Theorem 24, with regular noise of Remark 9): secure
-against both a corrupted sender (`false`) and a corrupted receiver (`true`). -/
+/-- Step toward [BoyleCouteauGilboaIshaiKohlScholl2019], Theorem 24 (Security half only, not the
+full cited result; `#13167`, `#5293`): `subfieldVOLEPCG` satisfies Definition 12 `PCG.Secure`
+against both a corrupted sender (`false`) and a corrupted receiver (`true`), with uniform random
+`Δ` and regular noise of Remark 9.
+
+Open gaps relative to Theorem 24 (`#13167`, `#5293`): `PCG.Correct` / `PCG.IsSecure` remain open,
+the code `C` is a fixed efficient family with polynomially bounded `2 ^ C.blockDepth n`, and the
+dual-LPN assumption uses regular weight-`t` noise (Remark 9) rather than `HW_t`. -/
 theorem subfieldVOLEPCG_secure {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
     (hC : C.IsEfficient) (hLPN : C.DualLPN)
