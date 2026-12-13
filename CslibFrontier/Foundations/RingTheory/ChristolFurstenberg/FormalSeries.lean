@@ -36,13 +36,14 @@ section operators `cartierOp` and `cartierIter`.
   FormalSeries R`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.PolyToSeriesSpec`: Bundled specification of
   `polyToSeries` (coefficients, `X`-mapping, and injectivity).
-* `Cslib.RingTheory.ChristolAutomaticSeries.seriesDilate`: Exponent dilation `f(X^m)`.
+* `Cslib.RingTheory.ChristolAutomaticSeries.seriesDilate`: Exponent dilation `f(X^m)` (`m ≠ 0`).
 * `Cslib.RingTheory.ChristolAutomaticSeries.cartierOp`: Cartier section operator `Λ_{q, r}`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.cartierIter`: Iterated Cartier operator `Λ_{q, k, r}`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.CartierOpSpec`: Bundled section decomposition,
   Frobenius semi-linearity, and LSD composition laws for `cartierOp` and `cartierIter`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.evalSeriesPoly`: Evaluation of `P ∈ R[X][Y]` at `f`.
-* `Cslib.RingTheory.ChristolAutomaticSeries.IsAlgebraicSeries`: Algebraicity over `R[X]`.
+* `Cslib.RingTheory.ChristolAutomaticSeries.IsAlgebraicSeries`: Algebraicity over `R[X]` for an
+  integral domain `R`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.IsOreAlgebraicSeries`: Nontrivial Ore `q`-linearized
   algebraic relation over `F[X]`.
 * `Cslib.RingTheory.ChristolAutomaticSeries.seriesQKernel`: The `q`-kernel of `f`.
@@ -423,13 +424,16 @@ theorem polyToSeries_spec : PolyToSeriesSpec R where
     FormalSeries R :=
   Polynomial.eval₂ polyToSeries f P
 
-/-- `f ∈ R[[X]]` is algebraic over `R[X]` if `P(X, f(X)) = 0` for some nonzero `P ∈ R[X][Y]`. -/
-@[expose] def IsAlgebraicSeries (f : FormalSeries R) : Prop :=
+/-- `f ∈ R[[X]]` over an integral domain `R` is algebraic over `R[X]` if `P(X, f(X)) = 0` for
+some nonzero `P ∈ R[X][Y]`. -/
+-- Integral-domain restriction prevents collapse on rings with zero divisors or nilpotents.
+@[expose, nolint unusedArguments] def IsAlgebraicSeries [IsDomain R] (f : FormalSeries R) : Prop :=
   ∃ P : Polynomial (Polynomial R), P ≠ 0 ∧ evalSeriesPoly P f = 0
 
-/-- A formal power series satisfying a trinomial equation `a(X) * f ^ d + b(X) * f + c(X) = 0`
-with `d ≥ 2` and `a ≠ 0` is algebraic over `R[X]`. -/
-theorem isAlgebraicSeries_of_trinomial_eq {a b c : Polynomial R} {d : ℕ} (hd : 2 ≤ d) (ha : a ≠ 0)
+/-- A formal power series over an integral domain `R` satisfying a trinomial equation
+`a(X) * f ^ d + b(X) * f + c(X) = 0` with `d ≥ 2` and `a ≠ 0` is algebraic over `R[X]`. -/
+theorem isAlgebraicSeries_of_trinomial_eq [IsDomain R] {a b c : Polynomial R} {d : ℕ}
+    (hd : 2 ≤ d) (ha : a ≠ 0)
     {f : FormalSeries R} (heq : polyToSeries a * f ^ d + polyToSeries b * f + polyToSeries c = 0) :
     IsAlgebraicSeries f := by
   let P : Polynomial (Polynomial R) :=
@@ -453,8 +457,10 @@ end CommRingSeries
 
 /-! ### Exponent dilation, Frobenius identity, and Cartier operators -/
 
-/-- Exponent dilation `f(X^m)` inserting zeros at all indices not divisible by `m`. -/
-@[expose] def seriesDilate {R : Type u} [Zero R] (m : ℕ) (f : FormalSeries R) : FormalSeries R :=
+/-- Exponent dilation `f(X^m)` (`m ≠ 0`) inserting zeros at all indices not divisible by `m`. -/
+-- Nonzero exponent restricts the public domain so `n / m` never divides by zero.
+@[expose, nolint unusedArguments] def seriesDilate {R : Type u} [Zero R] (m : ℕ) [NeZero m]
+    (f : FormalSeries R) : FormalSeries R :=
   ⟨fun n => if m ∣ n then f.coeff (n / m) else 0⟩
 
 /-- P. Cartier's section operator `Λ_{q, r}(f) = ∑_{n ≥ 0} f_{q n + r} X^n`. -/
@@ -594,8 +600,8 @@ theorem formalSeries_pow_card_pow_eq_dilate (f : FormalSeries F) (k : ℕ) :
   have hqk : Fintype.card F ^ k = p ^ ((e : ℕ) * k) := by
     rw [hcard, pow_mul]
   ext n
-  rw [hqk, coeff_pow_prime_pow p f ((e : ℕ) * k) n, ← hqk]
   dsimp only [seriesDilate]
+  rw [hqk, coeff_pow_prime_pow p f ((e : ℕ) * k) n, ← hqk]
   by_cases hdvd : Fintype.card F ^ k ∣ n
   · simp only [hdvd, ↓reduceIte, finiteField_pow_card_pow]
   · simp only [hdvd, ↓reduceIte]
@@ -657,21 +663,21 @@ theorem cartierOp_section_semilinear_and_iter : CartierOpSpec F := by
     have hqk_pos : 0 < q ^ k := pow_pos hq_pos k
     ext n
     rw [formalSeries_coeff_sum, Finset.sum_eq_single (n % q ^ k)]
-    · rw [coeff_seriesX_pow_mul, formalSeries_pow_card_pow_eq_dilate, ← hq_def]
+    · rw [coeff_seriesX_pow_mul, formalSeries_pow_card_pow_eq_dilate]
       have hrem_le : n % q ^ k ≤ n := Nat.mod_le n (q ^ k)
       have hsub_eq : n - n % q ^ k = q ^ k * (n / q ^ k) := by
         have hdm := Nat.div_add_mod n (q ^ k)
         omega
       simp only [hrem_le, ↓reduceIte]
       dsimp only [seriesDilate, cartierIter]
-      rw [hsub_eq]
+      rw [← hq_def, hsub_eq]
       simp only [dvd_mul_right, ↓reduceIte, Nat.mul_div_right _ hqk_pos, Nat.div_add_mod]
     · intro r hr hne
       have hrlt : r < q ^ k := Finset.mem_range.mp hr
-      rw [coeff_seriesX_pow_mul, formalSeries_pow_card_pow_eq_dilate, ← hq_def]
+      rw [coeff_seriesX_pow_mul, formalSeries_pow_card_pow_eq_dilate]
       by_cases hle : r ≤ n
-      · simp only [hle, ↓reduceIte]
-        dsimp only [seriesDilate]
+      · simp only [hle, ↓reduceIte, seriesDilate]
+        rw [← hq_def]
         have hndvd : ¬ q ^ k ∣ n - r := by
           rintro ⟨t, ht⟩
           have hn_eq : n = q ^ k * t + r := by omega

@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
-public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
+import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -68,7 +69,7 @@ theorem Trace.fork_subgraph (h : Trace sem f m) (hF : EdgeInstance F)
   let b : Arc F := ⟨m.output, m.older.length, true⟩
   have ha : a ∈ m.prunedDAG.arcs := by simp [a, h.pruned_arcs]
   have hb : b ∈ m.prunedDAG.arcs := by simp [b, h.pruned_arcs]
-  have hc : a.copy = b.copy := Prod.ext ((mem_partners sem f _ _).mp h.partner).1 rfl
+  have hc : a.copy = b.copy := Copy.ext ((mem_partners sem f _ _).mp h.partner).1 rfl
   have hQ {x} (hx : x ∈ (terminalPair a b).arcs) : x = a ∨ x = b := by
     simpa only [terminalPair, Finset.mem_insert, Finset.mem_singleton] using hx
   have hqs : (terminalPair a b).Supported := fun _ hx => by
@@ -99,10 +100,10 @@ theorem Trace.prepare_fork_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
   simp only [forkDAG, DAG.union, terminalPair, Finset.mem_union, Finset.mem_singleton] at hc
   rcases hc with (hc | hc) | rfl
   · obtain ⟨t, ht, he⟩ := hw.mem_copies.mp hc
-    exact (congrArg Prod.snd he) ▸
+    exact (congrArg Copy.time he) ▸
       (h.expansion.grown.ancestry_chronological _).rel_of_mem_take_of_mem_drop hs ht
   · obtain ⟨t, ht, he⟩ := hz.mem_copies.mp hc
-    exact (congrArg Prod.snd he) ▸ h.prefix_time_lt_right_drop k hk hs ht
+    exact (congrArg Copy.time he) ▸ h.prefix_time_lt_right_drop k hk hs ht
   · exact (m.older.mem_arcs
       (h.expansion.grown.ancestry_arcs _ (List.mem_of_mem_take hs)).1).2
 
@@ -136,7 +137,7 @@ theorem Trace.constraint_first_copies (h : Trace sem f m) {c : Copy F}
     have hod : m.commonNodes.length - 1 = 2 * k + 1 := by omega
     rw [hod, (m.older.ancestry u).nodes_getElem?_odd (m.older.ancestry_length u) k hk] at hn
     simpa only [h.expansion.grown.ancestry_times_eq_stamp u, List.getElem_map, inArc,
-      Arc.copy] using Sum.inr.inj (Option.some.inj hn)
+      Arc.copy, Function.uncurry] using Sum.inr.inj (Option.some.inj hn)
   exact ⟨hside (m.ancestor_constraint_index_lt hc).1 (m.ancestor_at_common_index hc).1 hs,
     hside (m.ancestor_constraint_index_lt hc).2 (m.ancestor_at_common_index hc).2 ht⟩
 
@@ -169,7 +170,7 @@ theorem Trace.constraint_children_ne (h : Trace sem f m) {c : Copy F}
   have hcopies := h.constraint_first_copies hc hs ht
   have hinput := Log.incoming_time_unique
     (h.expansion.grown.ancestry_arcs _ hsl).1 (h.expansion.grown.ancestry_arcs _ htr).1
-    rfl rfl (congrArg Prod.snd (hcopies.1.trans hcopies.2.symm))
+    rfl rfl (congrArg Copy.time (hcopies.1.trans hcopies.2.symm))
   intro hv
   have houtput := h.expansion.grown.indegree
     (h.expansion.grown.ancestry_arcs _ hsl).2 (h.expansion.grown.ancestry_arcs _ htr).2
@@ -204,10 +205,10 @@ theorem Trace.constraint_fork_earliest (h : Trace sem f m) {c : Copy F}
       (hp : DirectedPath (m.older.toDAG m.roots) p m.older.stamp) (he : p.steps = s :: tail)
       (ho : p.steps.Pairwise (fun s t => m.older.stamp s.1 < m.older.stamp t.1))
       (hs : (inArc m.older.stamp s).copy = c) (d) (hd : d ∈ (pathDAG p m.older.stamp).copies) :
-      c.2 ≤ d.2 := by
+      c.time ≤ d.time := by
     obtain ⟨u, hu, heq⟩ := hp.mem_copies.mp hd
     rw [he] at hu ho
-    rw [← congrArg Prod.snd hs, ← congrArg Prod.snd heq]
+    rw [← congrArg Copy.time hs, ← congrArg Copy.time heq]
     exact (List.mem_cons.mp hu).elim (fun h => h ▸ le_rfl) fun hu =>
       ((List.pairwise_cons.mp ho).1 u hu).le
   refine ⟨Finset.mem_union_left _ (Finset.mem_union_left _ (hw.mem_copies.mpr ⟨s, hsm, hcs.1⟩)),
@@ -218,7 +219,7 @@ theorem Trace.constraint_fork_earliest (h : Trace sem f m) {c : Copy F}
       (List.drop_sublist k _)) hcs.1 d hd
   · exact hmin _ t _ hz hdr ((h.expansion.grown.ancestry_chronological _).sublist
       (List.drop_sublist k _)) hcs.2 d hd
-  · exact (congrArg Prod.snd hcs.1).symm.trans_le
+  · exact (congrArg Copy.time hcs.1).symm.trans_le
       (m.older.mem_arcs (h.expansion.grown.ancestry_arcs _ hsl).1).2.le
 
 /-- The root-side input at a constraint LCA is a leaf of the selected suffix fork. -/
@@ -240,7 +241,7 @@ theorem Trace.constraint_fork_leaf (h : Trace sem f m) (hF : EdgeInstance F)
   have hcs := h.constraint_first_copies hc hs ht
   have haeq := Log.incoming_time_unique (h.expansion.grown.ancestry_arcs _ hsl).1
     (h.expansion.grown.ancestry_arcs _ htr).1 rfl rfl
-    (congrArg Prod.snd (hcs.1.trans hcs.2.symm))
+    (congrArg Copy.time (hcs.1.trans hcs.2.symm))
   have hin : s.1 = t.1 := congrArg Arc.occurrence haeq
   have hls : s.1.var = (m.left.walk.drop k).start := (hdl ▸ hw.walk.1).1
   have hrs : t.1.var = (m.right.walk.drop k).start := (hdr ▸ hz.walk.1).1
@@ -272,9 +273,9 @@ theorem Trace.constraint_fork_incoming_eq (h : Trace sem f m) (hF : EdgeInstance
   have haT := hsub.2.2 ha
   simp only [h.pruned_arcs, Finset.mem_insert, List.mem_toFinset] at haT
   rcases haT with rfl | rfl | haT
-  · exact absurd (congrArg Prod.snd hac) hbound.ne'
-  · exact absurd (congrArg Prod.snd hac) hbound.ne'
-  · exact Log.incoming_time_unique haT hA hi rfl (congrArg Prod.snd hac)
+  · exact absurd (congrArg Copy.time hac) hbound.ne'
+  · exact absurd (congrArg Copy.time hac) hbound.ne'
+  · exact Log.incoming_time_unique haT hA hi rfl (congrArg Copy.time hac)
 
 /-- Source Lemma 41's constraint-LCA surgery: flip the actual root-to-left-child path,
 remove its root-side input, and reverse that child's LCA incidence. The full remaining
@@ -292,7 +293,7 @@ theorem Trace.reroot_constraint_fork (h : Trace sem f m) (hF : EdgeInstance F)
   obtain ⟨hkl, hsval⟩ := List.getElem?_eq_some_iff.mp hs
   have hsm : s ∈ (m.left.walk.drop k).steps := Walk.steps_drop_of_getElem? hs ▸ List.mem_cons_self
   have hcopy : (inArc m.older.stamp s).copy = (outArc m.older.stamp s).copy :=
-    Prod.ext (Walk.steps_drop_of_getElem? hs ▸ (h.left_directed.walk.drop k).1).2.1 rfl
+    Copy.ext (Walk.steps_drop_of_getElem? hs ▸ (h.left_directed.walk.drop k).1).2.1 rfl
   have hstep {a} (ha : a ∈ ({inArc m.older.stamp s, outArc m.older.stamp s} : Finset _)) :
       a ∈ (m.forkDAG k).arcs :=
     (mem_forkDAG_arcs _ _ _).mpr (.inl (Finset.mem_biUnion.mpr ⟨s, List.mem_toFinset.mpr hsm, ha⟩))
@@ -320,7 +321,7 @@ theorem Trace.constraint_cycle_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
     let z := m.right.walk.drop (k + 1)
     (blossomDAG (((w.snoc m.current.input m.output).append z.reverse).snoc t.2 s.2)
       (w.steps.map (fun u => m.older.stamp u.1) ++ [m.older.length] ++
-        (z.steps.map fun u => m.older.stamp u.1).reverse ++ [c.2]) (w.steps.length + 1)).IsFDAG
+        (z.steps.map fun u => m.older.stamp u.1).reverse ++ [c.time]) (w.steps.length + 1)).IsFDAG
       sem ((m.left.walk.take (k + 1)).flip f) := by
   let k := (m.commonNodes.length - 1) / 2
   let w := m.left.walk.drop (k + 1)
@@ -331,17 +332,17 @@ theorem Trace.constraint_cycle_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
   have hdl := Walk.steps_drop_of_getElem? hs
   have hdr := Walk.steps_drop_of_getElem? ht
   have hcs := h.constraint_first_copies hc hs ht
-  have hst : m.older.stamp s.1 = c.2 := congrArg Prod.snd hcs.1
-  have htt : m.older.stamp t.1 = c.2 := congrArg Prod.snd hcs.2
+  have hst : m.older.stamp s.1 = c.time := congrArg Copy.time hcs.1
+  have htt : m.older.stamp t.1 = c.time := congrArg Copy.time hcs.2
   have hnew : (outArc m.older.stamp s).reverse ∈ R.arcs :=
     mem_reroot_arcs.mpr (Or.inl rfl)
-  have hwlt : ∀ u ∈ w.steps, c.2 < m.older.stamp u.1 :=
+  have hwlt : ∀ u ∈ w.steps, c.time < m.older.stamp u.1 :=
     fun u hu => hst ▸ h.stamp_gt_of_drop_succ hs hu
-  have hzlt : ∀ u ∈ z.steps, c.2 < m.older.stamp u.1 :=
+  have hzlt : ∀ u ∈ z.steps, c.time < m.older.stamp u.1 :=
     fun u hu => htt ▸ h.stamp_gt_of_drop_succ ht hu
-  have hlate : c.2 < m.older.length :=
+  have hlate : c.time < m.older.length :=
     hst ▸ (m.older.mem_arcs (h.expansion.grown.ancestry_arcs _ (List.mem_of_getElem? hs)).1).2
-  have hsurvive : ∀ a ∈ (m.forkDAG k).arcs, c.2 < a.time → a ∈ R.arcs := fun a ha hl =>
+  have hsurvive : ∀ a ∈ (m.forkDAG k).arcs, c.time < a.time → a ∈ R.arcs := fun a ha hl =>
     mem_reroot_arcs.mpr (.inr ⟨ha, fun he => hl.ne' ((congrArg Arc.time he).trans hst),
       fun he => hl.ne' ((congrArg Arc.time he).trans hst)⟩)
   have hpath {p : Walk F} {u} (hu : u ∈ p.steps) {a}
@@ -371,7 +372,7 @@ theorem Trace.constraint_cycle_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
   change a ∈ blossomArcs
     (((w.snoc m.current.input m.output).append z.reverse).steps ++ [(t.2, s.2)])
     ((w.steps.map (fun u => m.older.stamp u.1) ++ [m.older.length] ++
-      (z.steps.map fun u => m.older.stamp u.1).reverse) ++ [c.2]) (w.steps.length + 1) at ham
+      (z.steps.map fun u => m.older.stamp u.1).reverse) ++ [c.time]) (w.steps.length + 1) at ham
   rw [blossomArcs_append_after _ _ _ hlen hpivot] at ham
   rcases List.mem_append.mp ham with ham | ham
   · have hclass := blossomArcs_meeting_mem m.older.stamp m.older.stamp w.steps z.steps
@@ -387,7 +388,7 @@ theorem Trace.constraint_cycle_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
     · exact hsurvive _ ((mem_forkDAG_arcs _ _ _).mpr
         (.inr (.inl (hpath (p := m.right.walk.drop k) (hdr ▸ List.mem_cons_of_mem t hu) ha))))
         (ha.elim (· ▸ hzlt u hu) (· ▸ hzlt u hu))
-  · rcases (show a = ⟨t.2, c.2, false⟩ ∨ a = ⟨s.2, c.2, true⟩ by simpa using ham) with rfl | rfl
+  · rcases (by simpa using ham : a = ⟨t.2, c.time, false⟩ ∨ a = ⟨s.2, c.time, true⟩) with rfl | rfl
     · simpa only [outArc, htt] using hrightPort
     · simpa only [Arc.reverse, outArc, hst, Bool.not_false] using hnew
 
@@ -436,15 +437,15 @@ theorem Trace.constraint_cycle_isWalk (h : Trace sem f m) (hF : EdgeInstance F)
   have hz := h.right_directed.drop hT.supported (k + 1)
   have hj : ((w.snoc m.current.input m.output).append z.reverse).IsWalk :=
     h.drop_join_isWalk hF hf (k + 1) (by have := m.ancestor_constraint_length hc; omega)
-  have hleftlate : ∀ u ∈ w.steps, c.2 < m.older.stamp u.1 :=
-    fun u hu => congrArg Prod.snd hcs.1 ▸ h.stamp_gt_of_drop_succ hs hu
-  have hrightlate : ∀ u ∈ z.steps, c.2 < m.older.stamp u.1 :=
-    fun u hu => congrArg Prod.snd hcs.2 ▸ h.stamp_gt_of_drop_succ ht hu
+  have hleftlate : ∀ u ∈ w.steps, c.time < m.older.stamp u.1 :=
+    fun u hu => congrArg Copy.time hcs.1 ▸ h.stamp_gt_of_drop_succ hs hu
+  have hrightlate : ∀ u ∈ z.steps, c.time < m.older.stamp u.1 :=
+    fun u hu => congrArg Copy.time hcs.2 ▸ h.stamp_gt_of_drop_succ ht hu
   have hsa := h.left_directed.outgoing s hsm
   have hta := h.right_directed.outgoing t htm
   have hused {u} {p} (hp : p ∈ (m.older.ancestry u).walk.steps) : p.2 ∈ m.older.used :=
     m.older.ancestry_edges_subset _ (List.mem_flatMap.mpr ⟨p, hp, by simp⟩)
-  have hnot : ∀ a ∈ m.prunedDAG.arcs, a.time = c.2 → a.occurrence ∈ m.older.used →
+  have hnot : ∀ a ∈ m.prunedDAG.arcs, a.time = c.time → a.occurrence ∈ m.older.used →
       a.occurrence ∉ ((w.snoc m.current.input m.output).append z.reverse).edges := by
     intro a ha hat hau ho
     rw [Walk.edges_append, Walk.edges_reverse] at ho
@@ -468,11 +469,11 @@ theorem Trace.constraint_cycle_isWalk (h : Trace sem f m) (hF : EdgeInstance F)
       obtain ⟨_, _, he⟩ := List.mem_iff_append.mp hp
       rcases (Walk.linked_append_iff _ _ _).mp (he ▸ hw'.1) with ⟨_, _, hc', _⟩
       exact hc'
-    exact (hcon h.right_directed.walk htm).symm.trans ((congrArg Prod.fst hcs.2).trans
-      ((congrArg Prod.fst hcs.1).symm.trans (hcon h.left_directed.walk hsm)))
+    exact (hcon h.right_directed.walk htm).symm.trans ((congrArg Copy.constraint hcs.2).trans
+      ((congrArg Copy.constraint hcs.1).symm.trans (hcon h.left_directed.walk hsm)))
   · exact fun he => h.constraint_children_ne hc hs ht (congrArg Occurrence.var he).symm
-  · exact hnot (outArc m.older.stamp t) hta (congrArg Prod.snd hcs.2) (hused htm)
-  · exact hnot (outArc m.older.stamp s) hsa (congrArg Prod.snd hcs.1) (hused hsm)
+  · exact hnot (outArc m.older.stamp t) hta (congrArg Copy.time hcs.2) (hused htm)
+  · exact hnot (outArc m.older.stamp s) hsa (congrArg Copy.time hcs.1) (hused hsm)
 
 /-- The raw constraint-LCA extractor supplies precisely the rerooted cycle just proved
 to be an f-DAG, with its actual timestamps and child incidences. -/
@@ -612,15 +613,15 @@ theorem Trace.blossom_times_nodup (h : Trace sem f m) {b : BlossomData F}
   · exact h.join_times_nodup _ (by have := m.ancestor_variable_length ha; omega)
   · let k := (m.commonNodes.length - 1) / 2
     have hcs := h.constraint_first_copies ha hs ht
-    have hlast : c.2 < m.older.length := congrArg Prod.snd hcs.1 ▸
+    have hlast : c.time < m.older.length := congrArg Copy.time hcs.1 ▸
       (m.older.mem_arcs (h.expansion.grown.ancestry_arcs _ (List.mem_of_getElem? hs)).1).2
     have hlateSide : ∀ {v : V} {x : Occurrence F × Occurrence F},
         (m.older.ancestry v).walk.steps[k]? = some x → (inArc m.older.stamp x).copy = c →
-        ∀ t' ∈ (m.older.ancestry v).times.drop (k + 1), c.2 < t' := by
+        ∀ t' ∈ (m.older.ancestry v).times.drop (k + 1), c.time < t' := by
       intro v x hx hxc t' ht'
       rw [h.ancestry_times_drop] at ht'
       obtain ⟨w, hw, rfl⟩ := List.mem_map.mp ht'
-      exact (congrArg Prod.snd hxc) ▸ h.stamp_gt_of_drop_succ hx hw
+      exact (congrArg Copy.time hxc) ▸ h.stamp_gt_of_drop_succ hx hw
     refine List.nodup_append.mpr ⟨h.join_times_nodup (k + 1)
       (by have := m.ancestor_constraint_length ha; omega),
       by simp, fun t' ht' u hu => ?_⟩
@@ -657,7 +658,7 @@ theorem Trace.variable_prepare_empty (h : Trace sem f m) (hF : EdgeInstance F)
   have hab := (mem_partners sem f _ _).mp h.partner
   let a : Arc F := ⟨m.current.input, m.older.length, true⟩
   let b : Arc F := ⟨m.output, m.older.length, true⟩
-  have hbc : b.copy = m.copy := Prod.ext hab.1.symm rfl
+  have hbc : b.copy = m.copy := Copy.ext hab.1.symm rfl
   have ham : a ∈ m.prunedDAG.arcs := by rw [h.pruned_arcs]; simp [a]
   have hbm : b ∈ m.prunedDAG.arcs := by rw [h.pruned_arcs]; simp [b]
   have hfirst (q : Walk F) (hq : DirectedPath m.prunedDAG q m.older.stamp) (d : Arc F)

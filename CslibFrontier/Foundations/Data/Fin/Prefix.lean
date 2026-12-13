@@ -24,6 +24,8 @@ One-step splitting lemmas for quantifiers, filtered cardinalities and sums over
 * `Fin.exists_val_lt_succ`: splits an existential quantifier over `v.val < k + 1`.
 * `Fin.card_filter_val_lt_succ`: increments `(S.filter fun v => v.val < k).card` by one index.
 * `Fin.sum_filter_val_lt_succ`: extends a filtered prefix sum by one index.
+* `Fin.sum_pad_zero`: padding a sum over `Fin m` into `Fin r` (`m ≤ r`) with zeros leaves the sum
+  unchanged.
 -/
 
 public section
@@ -73,5 +75,18 @@ theorem card_filter_val_lt_succ {n k : ℕ} (hk : k < n) (S : Finset (Fin n)) :
     simp [and_comm]
   simpa only [hfilter, ← Finset.card_eq_sum_ones] using
     sum_filter_val_lt_succ hk (· ∈ S) (fun _ => (1 : ℕ))
+
+/-- Padding a sum over `Fin m` into `Fin r` (`m ≤ r`) with zeros leaves the sum unchanged. -/
+theorem sum_pad_zero {M : Type*} [AddCommMonoid M] {m r : ℕ} (hmr : m ≤ r) (f : Fin m → M) :
+    (∑ k : Fin r, if hk : (k : ℕ) < m then f ⟨k.val, hk⟩ else 0) = ∑ k : Fin m, f k := by
+  symm
+  refine Finset.sum_of_injOn (Fin.castLE hmr) (fun _ _ _ _ h => Fin.castLE_injective hmr h)
+    (fun _ _ => Finset.mem_coe.mpr (Finset.mem_univ _)) ?_ ?_
+  · intro k _ hk
+    have hge : ¬ (k : ℕ) < m := fun hlt =>
+      hk ⟨⟨k.val, hlt⟩, Finset.mem_coe.mpr (Finset.mem_univ _), Fin.ext rfl⟩
+    simp only [hge, ↓reduceDIte]
+  · intro k _
+    simp only [Fin.val_castLE, k.isLt, ↓reduceDIte, Fin.eta]
 
 end Fin

@@ -7,16 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.GenericGroup.BabyStepGiantStep
-import CslibFrontier.Crypto.Computational.GenericGroup.Basic
-import CslibFrontier.Crypto.Computational.GenericGroup.DiffieHellman
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.GenericGroup.DiscreteLog
+import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 import CslibFrontier.Probability.PMF.EmbeddingPerm
-import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
-import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Generic Group Model Tests (BSGS, CDH, DLog, Linear Games, Recursive DLog)
@@ -450,6 +445,23 @@ example (e T : ℕ) : e * T + 6 * e * Nat.clog 2 e * Nat.clog 2 1 = e * T := by
 
 /-- `1 ≤ e` is needed in `isQueryBounded_recursiveDlog`: at `e = 0`, the bound formula vanishes. -/
 example (q T : ℕ) : 0 * T + 6 * 0 * Nat.clog 2 0 * Nat.clog 2 q = 0 := by simp
+
+/-- Ordinary external `module` clients can unfold all five concrete generic-group solver
+definitions in `GenericGroup.Concrete` (`bsgsDlogAdversary`, `bsgsSqrtDlogAdversary`,
+`bsgsCdhAdversary`, `bsgsSqrtCdhAdversary`, and `recursiveDlogAdversary`) by `rfl`. -/
+example {q : ℕ} {S : Type} [DecidableEq S] (m n ℓ : ℕ) (g u v : S) :
+    bsgsDlogAdversary (q := q) m n g u = OracleComp.liftRight (babyStepGiantStep m n g u) ∧
+    bsgsSqrtDlogAdversary q g u =
+      bsgsDlogAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u ∧
+    bsgsCdhAdversary (q := q) m n g u v = OracleComp.liftRight (do
+      let α ← babyStepGiantStep m n g u
+      if α.val = 0 then OracleComp.query (GroupQuery.label 0) else power v α.val) ∧
+    bsgsSqrtCdhAdversary q g u v =
+      bsgsCdhAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u v ∧
+    recursiveDlogAdversary ℓ g u =
+      OracleComp.liftRight ((fun k => (k : ZMod (2 ^ ℓ))) <$>
+        recursiveDlog (subgroupDlog 2) 2 ℓ g u) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.GenericGroupRecursiveDlog
 

@@ -108,17 +108,17 @@ private def bppStepInsts (R T : ℕ → ℕ)
   let evalG := (Reversible.codes (bppInW R T ℓ) z code.1).map (GateCode.shift (bppXBase T n ℓ))
   let copyG := copyQueryCodes (bppXBase T n ℓ) z (T ℓ + 1) code.2
   let storeG : List GateCode :=
-    [(false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]),
-     (false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s])]
-  ((evalG ++ copyG).map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-    ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g))
+    [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
+     ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩]
+  ((evalG ++ copyG).map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+    ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate ⟨false, g⟩)
 
 private def bppAllPost (R T : ℕ → ℕ)
     (stepCircuits : ∀ ls : ℕ × ℕ, Circuit signature (bppInW R T ls.1) (T ls.1 + 1))
     (outCircuits : ∀ ℓ, Circuit signature (bppInW R T ℓ) 1) (n ℓ : ℕ) : OracleCircuit :=
   ((List.range (T ℓ)).flatMap (bppStepInsts R T stepCircuits n ℓ)) ++
     ((compileBoolBitCodes (bppInW R T ℓ) (bppXBase T n ℓ) (outCircuits ℓ).code).map
-      fun g => OracleGateCode.gate (false, g))
+      fun g => OracleGateCode.gate ⟨false, g⟩)
 
 private def bppReplayDesc (R T gatesSum : ℕ → ℕ)
     (stepCircuits : ∀ ls : ℕ × ℕ, Circuit signature (bppInW R T ls.1) (T ls.1 + 1))
@@ -131,7 +131,7 @@ private def bppReplayDesc (R T gatesSum : ℕ → ℕ)
     outputWidth := 1
     instructions :=
       ((moveInputCodes (bppXBase T n ℓ) ℓ ++
-        hadamardCodes (bppXBase T n ℓ + ℓ) (R ℓ)).map fun g => OracleGateCode.gate (false, g)) ++
+        hadamardCodes (bppXBase T n ℓ + ℓ) (R ℓ)).map fun g => OracleGateCode.gate ⟨false, g⟩) ++
       bppAllPost R T stepCircuits outCircuits n ℓ }
 
 private theorem computableInPolyTime_bppReplayDesc {R T gatesSum : ℕ → ℕ}
@@ -224,8 +224,8 @@ private theorem isClassical_bppStepInsts {R T gatesSum : ℕ → ℕ}
     let evalG := (Reversible.codes (bppInW R T ℓ) z code.1).map (GateCode.shift (bppXBase T n ℓ))
     let copyG := copyQueryCodes (bppXBase T n ℓ) z (T ℓ + 1) code.2
     let storeG : List GateCode :=
-      [(false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]),
-       (false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s])]
+      [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
+       ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩]
     IsClassical (bppTotalW R T gatesSum n ℓ) (evalG ++ copyG) ∧
       IsClassical (bppTotalW R T gatesSum n ℓ) (copyG ++ evalG.reverse ++ storeG) := by
   dsimp only
@@ -241,8 +241,8 @@ private theorem isClassical_bppStepInsts {R T gatesSum : ℕ → ℕ}
       (copyQueryCodes (bppXBase T n ℓ) z (T ℓ + 1) code.2) :=
     isClassical_copyQueryCodes code.2 (by dsimp [bppXBase]; omega) (by omega)
   have hstore : IsClassical (bppTotalW R T gatesSum n ℓ)
-      [(false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]),
-       (false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s])] := by
+      [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
+       ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩] := by
     intro g hg
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl <;>
@@ -439,15 +439,15 @@ private theorem bppStepInsts_query_reply {k m : ℕ}
           rw [hsw_len]
           omega),
         Option.getD_none]
-  obtain ⟨hY₁_low, hY₁_out⟩ :=
-    readBit_shiftedCodes_outQubit (stepCircuits (x.length, s)) hz_le hsw_len hY₀_low hY₀_blk
+  obtain ⟨hY₁_out_blk, hY₁_out⟩ :=
+    Reversible.readBit_shiftedCodes_outQubit (stepCircuits (x.length, s)) hz_le hsw_len hY₀_blk
   let Y₁ := classicalRun evalG Y₀
   have hY₂_rw : classicalRun (evalG ++ copyG) Y₀ = classicalRun copyG Y₁ :=
     classicalRun_append evalG copyG Y₀
   rw [hY₂_rw]
   refine ⟨by
     rw [readBit_classicalRun_copyQueryCodes code.2 (by omega) (by omega) Y₁ Q,
-      ite_eq_right (lt_irrefl Q), hY₁_low Q (by omega)], ?_⟩
+      ite_eq_right (lt_irrefl Q), hY₁_out_blk Q (.inl (by omega)), hY₀_low Q (by omega)], ?_⟩
   have hstep_val := bppStepFn_stageWord machine A R T x r hs
   have hfn_len :
       (bppStepFn machine R T ((x.length, s), bppStageWord machine A R T x r s)).length = Q := by
@@ -476,8 +476,9 @@ private theorem bppStepInsts_query_reply {k m : ℕ}
       ⟨i, hiQ⟩
     rw [hwFin] at hsem
     rw [List.getElem_ofFn, readBit_classicalRun_copyQueryCodes code.2 (by omega) (by omega) Y₁ i,
-      ite_eq_left hiQ, hY₁_low i (by omega), Bool.false_xor, hY₁_out ⟨i, hiQ⟩, hsem,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂, Option.getD_some]
+      ite_eq_left hiQ, hY₁_out_blk i (.inl (by omega)), hY₀_low i (by omega), Bool.false_xor,
+      hY₁_out ⟨i, hiQ⟩, hsem, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂,
+      Option.getD_some]
   have htr_len : (bppTranscript machine A R T x r).length = T x.length :=
     machine.length_oracleReplies _ (T x.length) _
   rw [languageOracleBit, hofFn_q, hstep_val]
@@ -528,7 +529,7 @@ private theorem eval_bppStepInsts_ket {k m : ℕ}
   let evalG := (Reversible.codes (bppInW R T x.length) z code.1).map (GateCode.shift xB)
   let copyG := copyQueryCodes xB z Q code.2
   let ansW := xB + x.length + R x.length + s
-  let storeG : List GateCode := [(false, ansW, [Q]), (false, Q, [ansW])]
+  let storeG : List GateCode := [⟨false, ansW, [Q]⟩, ⟨false, Q, [ansW]⟩]
   have hz_le : xB + (z + 1) ≤ W := by dsimp only [z, code]; omega
   have heval_cls_sub : IsClassical (z + 1) (Reversible.codes (bppInW R T x.length) z code.1) :=
     Reversible.isClassical_codes le_rfl (Nat.lt_succ_self z)
@@ -536,8 +537,8 @@ private theorem eval_bppStepInsts_ket {k m : ℕ}
   let Y₀ := bppStageKet machine A R T (W := W) xB x r s
   obtain ⟨hY₂_Q, hreply⟩ := bppStepInsts_query_reply machine A stepCircuits hstepEval x r hs hlen
   have hsi_eq : bppStepInsts R T stepCircuits 0 x.length s =
-      ((evalG ++ copyG).map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-        ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g)) := rfl
+      ((evalG ++ copyG).map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+        ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate ⟨false, g⟩) := rfl
   rw [hsi_eq, OracleCircuit.toCircuit_append, OracleCircuit.toCircuit_append,
     Quantum.Circuit.eval_append, Quantum.Circuit.eval_append,
     OracleCircuit.toCircuit_map_gateCode, OracleCircuit.toCircuit_map_gateCode,
