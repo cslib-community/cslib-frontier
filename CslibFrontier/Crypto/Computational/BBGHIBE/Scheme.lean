@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
 
@@ -30,15 +29,13 @@ word-level setup/key-generation/delegation/encryption/decryption algorithms buil
 and delegation compatibility, and uniform strict-PPT certificates (`isPPTOn_bbgWordSetup`,
 `computableInPolyTime_bbgWordDecrypt`).
 
-The certified selective-ID IND-sID-CPA reduction to `BGWBroadcastEnc.DecisionBDHEHard` lives in
+The certified selective-ID IND-sID-CPA reduction and intermediate security step under the novel
+asymmetric `BGWBroadcastEnc.DecisionBDHEHard` assumption live in
 `CslibFrontier.Crypto.Computational.BBGHIBE.Security`.
 
 ## Main definitions
 
-* `Cslib.Crypto.BBGHIBE.decodeValidBBGID`, `Cslib.Crypto.BBGHIBE.isPrefixNatList`,
-  `Cslib.Crypto.BBGHIBE.firstDiffIdxNat`, `Cslib.Crypto.BBGHIBE.bbgWordGetD`: canonical
-  hierarchical identity decoding, prefix test, first-difference lookup, and computed-default word
-  indexing shared with `BBGHIBE.Security`.
+* `Cslib.Crypto.BBGHIBE.decodeValidBBGID`: canonical hierarchical identity decoding.
 * `Cslib.Crypto.BBGHIBE.BBGWordMPK`, `Cslib.Crypto.BBGHIBE.encBBGWordMPK`,
   `Cslib.Crypto.BBGHIBE.BBGWordMSK`, `Cslib.Crypto.BBGHIBE.encBBGWordMSK`,
   `Cslib.Crypto.BBGHIBE.BBGWordSK`, `Cslib.Crypto.BBGHIBE.encBBGWordSK`,
@@ -53,10 +50,7 @@ The certified selective-ID IND-sID-CPA reduction to `BGWBroadcastEnc.DecisionBDH
 
 ## Main results
 
-* `Cslib.Crypto.BBGHIBE.decodeValidBBGID_eq_some_iff`,
-  `Cslib.Crypto.BBGHIBE.isPrefixNatList_eq_true_iff`,
-  `Cslib.Crypto.BBGHIBE.firstDiffIdxNat_spec`: correctness of canonical identity decoding, prefix
-  testing, and first-difference lookup.
+* `Cslib.Crypto.BBGHIBE.decodeValidBBGID_eq_some_iff`: correctness of canonical identity decoding.
 * `Cslib.Crypto.BBGHIBE.natCast_add_dotProductNat_eq_bbgIdSum`,
   `Cslib.Crypto.BBGHIBE.cappedAddFold_hash₀`, `Cslib.Crypto.BBGHIBE.cappedAddFold_hash₁`:
   algebraic bridge lemmas for modular dot-product and capped-fold identity hashes.
@@ -155,152 +149,23 @@ theorem decodeValidBBGID_eq_some_iff {q ℓ : ℕ} {w : List Bool} {ids : List �
     (ComputableInPolyTime.ite hcond
       ((ComputableInPolyTime.optionSome (encList encNat)).comp (by fun_prop)) (.const none))
 
-/-- Boolean prefix test on `List ℕ`. -/
-@[expose] def isPrefixNatList (a b : List ℕ) : Bool :=
-  decide (a.length ≤ b.length) && (b.take a.length == a)
-
-/-- `isPrefixNatList a b = true ↔ a <+: b`. -/
-theorem isPrefixNatList_eq_true_iff {a b : List ℕ} :
-    isPrefixNatList a b = true ↔ a <+: b := by
-  simp only [isPrefixNatList, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-  constructor
-  · rintro ⟨_, htake⟩
-    exact ⟨b.drop a.length, by
-      have h := List.take_append_drop a.length b
-      rwa [htake] at h⟩
-  · rintro ⟨c, rfl⟩
-    exact ⟨by simp, by simp⟩
-
-/-- `isPrefixNatList` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_isPrefixNatList {γ : Type} {encIn : γ ↪ List Bool}
-    {a b : γ → List ℕ} (ha : ComputableInPolyTime a encIn (encList encNat))
-    (hb : ComputableInPolyTime b encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => isPrefixNatList (a x) (b x)) encIn encBool := by
-  have hle : ComputableInPolyTime (fun x => decide ((a x).length ≤ (b x).length)) encIn encBool :=
-    ComputableInPolyTime.unary_le' (by fun_prop) (by fun_prop)
-  have htake : ComputableInPolyTime (fun x => (b x).take (a x).length) encIn (encList encNat) :=
-    ComputableInPolyTime.listTakeWithInput hb (by fun_prop)
-  exact hle.bool_and' (htake.beq ha)
-
-/-- First index `j` where `ids` and `target` differ (in unary; equals `ids.length` if none). -/
-@[expose] def firstDiffIdxNat (ids target : List ℕ) : ℕ :=
-  (List.range ids.length).findIdx fun i => decide (ids.getD i 0 ≠ target.getD i 0)
-
-/-- When `ids` has strictly positive components and is not a prefix of `target`,
-`firstDiffIdxNat ids target` is strictly less than `ids.length` and witnesses a differing
-coordinate. -/
-theorem firstDiffIdxNat_spec {ids target : List ℕ} (hpos : ∀ x ∈ ids, 0 < x)
-    (hnp : ¬ (ids <+: target)) :
-    firstDiffIdxNat ids target < ids.length ∧
-      ids.getD (firstDiffIdxNat ids target) 0 ≠ target.getD (firstDiffIdxNat ids target) 0 := by
-  set p : ℕ → Bool := fun i => decide (ids.getD i 0 ≠ target.getD i 0)
-  have hex : ∃ i ∈ List.range ids.length, p i = true := by
-    by_contra hall
-    have heq (i : ℕ) (hi : i < ids.length) : ids.getD i 0 = target.getD i 0 := by
-      have hp : p i ≠ true := fun h => hall ⟨i, List.mem_range.mpr hi, h⟩
-      simpa [p] using hp
-    by_cases hlen : ids.length ≤ target.length
-    · refine hnp ⟨target.drop ids.length, List.ext_getElem (by simp [hlen]) fun i hi _ => ?_⟩
-      by_cases h : i < ids.length
-      · simpa [List.getElem_append_left h, List.getD_eq_getElem?_getD, h,
-          lt_of_lt_of_le h hlen] using heq i h
-      · simp [List.getElem_append_right (Nat.le_of_not_lt h),
-          Nat.add_sub_cancel' (Nat.le_of_not_lt h)]
-    · have htlt : target.length < ids.length := Nat.lt_of_not_le hlen
-      have hz := heq target.length htlt
-      simp only [List.getD_eq_getElem?_getD, htlt, getElem?_pos, Option.getD_some,
-        List.getElem?_eq_none le_rfl, Option.getD_none] at hz
-      exact Nat.ne_of_gt (hpos ids[target.length] (List.getElem_mem htlt)) hz
-  have hlt : (List.range ids.length).findIdx p < (List.range ids.length).length :=
-    List.findIdx_lt_length.mpr hex
-  have hsat := List.findIdx_getElem (xs := List.range ids.length) (p := p) (w := hlt)
-  simp only [List.length_range, List.getElem_range] at hlt hsat
-  exact ⟨hlt, by simpa [firstDiffIdxNat, p] using hsat⟩
-
-/-- `firstDiffIdxNat` is computable in polynomial time (unary output). -/
-@[fun_prop] theorem computableInPolyTime_firstDiffIdxNat {γ : Type} {encIn : γ ↪ List Bool}
-    {ids target : γ → List ℕ} (hi : ComputableInPolyTime ids encIn (encList encNat))
-    (ht : ComputableInPolyTime target encIn (encList encNat)) :
-    ComputableInPolyTime (fun a => firstDiffIdxNat (ids a) (target a)) encIn encUnary := by
-  have hrange :
-      ComputableInPolyTime (fun a => List.range (ids a).length) encIn (encList encUnary) :=
-    ComputableInPolyTime.range.comp (by fun_prop)
-  have hpred : ComputableInPolyTime
-      (fun p : γ × ℕ => decide ((ids p.1).getD p.2 0 ≠ (target p.1).getD p.2 0))
-      (encProd encIn encUnary) encBool := by
-    have _ : ComputableInPolyTime (fun p : γ × ℕ => (ids p.1).getD p.2 0)
-        (encProd encIn encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (hi.comp (by fun_prop)) (by fun_prop) 0
-    have _ : ComputableInPolyTime (fun p : γ × ℕ => (target p.1).getD p.2 0)
-        (encProd encIn encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (ht.comp (by fun_prop)) (by fun_prop) 0
-    realize_ppt
-  exact ComputableInPolyTime.findIdxWithInput hrange hpred
-
-/-- Read a list of words at unary index `i`, falling back to a computed default `zero`. -/
-@[expose] def bbgWordGetD (l : List (List Bool)) (i : ℕ) (zero : List Bool) : List Bool :=
-  if i < l.length then l.getD i [] else zero
-
-/-- `bbgWordGetD` agrees pointwise with `List.getD`. -/
-theorem bbgWordGetD_eq_getD (l : List (List Bool)) (i : ℕ) (zero : List Bool) :
-    bbgWordGetD l i zero = l.getD i zero := by
-  unfold bbgWordGetD
-  split_ifs with h <;> simp [List.getD_eq_getElem?_getD, h]
-
-/-- `bbgWordGetD` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_bbgWordGetD {γ : Type} {encIn : γ ↪ List Bool}
-    {l : γ → List (List Bool)} {i : γ → ℕ} {zero : γ → List Bool}
-    (hl : ComputableInPolyTime l encIn (encList encBits))
-    (hi : ComputableInPolyTime i encIn encUnary)
-    (hz : ComputableInPolyTime zero encIn encBits) :
-    ComputableInPolyTime (fun a => bbgWordGetD (l a) (i a) (zero a)) encIn encBits := by
-  have hlt : ComputableInPolyTime (fun a => decide (i a < (l a).length)) encIn encBool :=
-    ComputableInPolyTime.unary_lt' hi (by fun_prop)
-  have hget : ComputableInPolyTime (fun a => (l a).getD (i a) []) encIn encBits :=
-    ComputableInPolyTime.listGetDWithInput hl hi []
-  exact ComputableInPolyTime.ite_decide hlt hget hz
-
 /-- Casting `(δ : ZMod q) + dotProductNat q ids hs` into `ZMod q` equals `bbgIdSum` on
 `ids.map Nat.cast` against `hs`. -/
 theorem natCast_add_dotProductNat_eq_bbgIdSum (q δ : ℕ) (ids hs : List ℕ) :
     (δ : ZMod q) + (PrimeOrderGroupFamily.dotProductNat q ids hs : ZMod q) =
       bbgIdSum (δ : ZMod q) (fun i : Fin hs.length => (hs[i] : ZMod q)) (ids.map Nat.cast) := by
-  rw [PrimeOrderGroupFamily.dotProductNat_cast]
-  unfold bbgIdSum
+  rw [PrimeOrderGroupFamily.dotProductNat_cast, bbgIdSum_eq_sum_padID]
   congr 1
-  have hzip : ((ids.zip hs).map fun p => (p.1 : ZMod q) * (p.2 : ZMod q)) =
-      List.ofFn fun i : Fin (min ids.length hs.length) =>
-        (ids[i.val]'(lt_of_lt_of_le i.isLt (Nat.min_le_left _ _)) : ZMod q) *
-          (hs[i.val]'(lt_of_lt_of_le i.isLt (Nat.min_le_right _ _)) : ZMod q) := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    simp only [List.length_map, List.length_zip] at hi
-    simp [List.getElem_zip]
-  rw [hzip, List.sum_ofFn]
-  dsimp only
-  have hfilt : (∑ i : Fin (ids.map (Nat.cast : ℕ → ZMod q)).length,
-      (ids.map (Nat.cast : ℕ → ZMod q))[i] *
-        if hi : i.val < hs.length then (hs[(⟨i.val, hi⟩ : Fin hs.length)] : ZMod q) else 0) =
-      ∑ i ∈ Finset.univ.filter
-          (fun i : Fin (ids.map (Nat.cast : ℕ → ZMod q)).length => i.val < hs.length),
-        (ids.map (Nat.cast : ℕ → ZMod q))[i] *
-          if hi : i.val < hs.length then (hs[(⟨i.val, hi⟩ : Fin hs.length)] : ZMod q) else 0 := by
-    symm
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-    simp [hi]
-  rw [hfilt]
-  refine Finset.sum_bij
-    (fun (i : Fin (min ids.length hs.length)) _ =>
-      (⟨i.val, by simpa using lt_of_lt_of_le i.isLt (Nat.min_le_left _ _)⟩ :
-        Fin (ids.map (Nat.cast : ℕ → ZMod q)).length))
-    (fun i _ => Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, lt_of_lt_of_le i.isLt (Nat.min_le_right _ _)⟩)
-    (fun _ _ _ _ h => Fin.ext (congrArg (Fin.val (n := (ids.map _).length)) h))
-    (fun j hj => ⟨⟨j.val, lt_min (by simpa using j.isLt) (Finset.mem_filter.mp hj).2⟩,
-      Finset.mem_univ _, Fin.ext rfl⟩)
-    fun i _ => by
-      have hlt : i.val < hs.length := lt_of_lt_of_le i.isLt (Nat.min_le_right _ _)
-      simp [hlt]
+  induction ids generalizing hs with
+  | nil => simp [bbgPadID]
+  | cons a as ih =>
+    cases hs with
+    | nil => simp
+    | cons b bs =>
+      rw [List.zip_cons_cons, List.map_cons, List.sum_cons, ih]
+      simp only [List.length_cons, Fin.sum_univ_succ, bbgPadID, List.map_cons, Fin.getElem_fin,
+        Fin.val_zero, Fin.val_succ, List.getD_cons_zero, List.getD_cons_succ,
+        List.getElem_cons_zero, List.getElem_cons_succ]
 
 end WordHelpers
 
@@ -428,15 +293,15 @@ rerandomization `t`, using only `mpk` and `sk`. -/
   let zero₀ := P.G₀.encode d 0
   let hash₀ := P.G₀.cappedAddFold (P.G₀.elemLenBound d) d mpk.h₀Zero
     ((List.range ids.length).map fun i =>
-      P.G₀.smul (d, ids.getD i 0, bbgWordGetD mpk.hsZero i zero₀))
-  let hNext := bbgWordGetD mpk.hsZero ids.length zero₀
+      P.G₀.smul (d, ids.getD i 0, mpk.hsZero.getD i zero₀))
+  let hNext := mpk.hsZero.getD ids.length zero₀
   { a₀ := P.G₀.add (d,
-      P.G₀.add (d, sk.a₀, P.G₀.smul (d, idNext, bbgWordGetD sk.bs 0 zero₀)),
+      P.G₀.add (d, sk.a₀, P.G₀.smul (d, idNext, sk.bs.getD 0 zero₀)),
       P.G₀.smul (d, t, P.G₀.add (d, hash₀, P.G₀.smul (d, idNext, hNext))))
     a₁ := P.G₀.add (d, sk.a₁, P.G₀.smul (d, t, P.G₀.encode d (P.G₀.generator d)))
     bs := (List.range (mpk.hsZero.length - (ids.length + 1))).map fun j =>
-      P.G₀.add (d, bbgWordGetD sk.bs.tail j zero₀,
-        P.G₀.smul (d, t, bbgWordGetD mpk.hsZero (ids.length + 1 + j) zero₀)) }
+      P.G₀.add (d, sk.bs.tail.getD j zero₀,
+        P.G₀.smul (d, t, mpk.hsZero.getD (ids.length + 1 + j) zero₀)) }
 
 /-- Deterministic word-level BBG '05 constant-size encryption of `m` to `ids`
 with randomness `s`. -/
@@ -446,7 +311,7 @@ with randomness `s`. -/
   let zero₁ := P.G₁.encode d 0
   let hash₁ := P.G₁.toFamily.cappedAddFold (P.G₁.toFamily.elemLenBound d) d mpk.h₀One
     ((List.range ids.length).map fun i =>
-      P.G₁.toFamily.smul (d, ids.getD i 0, bbgWordGetD mpk.hsOne i zero₁))
+      P.G₁.toFamily.smul (d, ids.getD i 0, mpk.hsOne.getD i zero₁))
   { c₀ := P.G₁.toFamily.smul (d, s, P.G₁.encode d (P.G₁.generator d))
     c₁ := P.G₁.toFamily.smul (d, s, hash₁)
     c₂ := P.GT.toFamily.add (d, P.GT.toFamily.smul (d, s, P.pairEncoded (d, mpk.g₂, mpk.u₁)), m) }
@@ -551,19 +416,19 @@ private theorem cappedAddFold_hash_ofFamily (F : PrimeOrderGroupFamily) {d : F.D
     F.cappedAddFold (F.elemLenBound d) d (F.encode d h₀)
         ((List.range ids.length).map fun i =>
           F.smul (d, ids.getD i 0,
-            bbgWordGetD (List.ofFn fun j => F.encode d (hs j)) i (F.encode d 0))) =
+            (List.ofFn fun j => F.encode d (hs j)).getD i (F.encode d 0))) =
       F.encode d (h₀ + ∑ i : Fin (ids.map (Nat.cast : ℕ → ZMod (F.order d))).length,
         (ids.map (Nat.cast : ℕ → ZMod (F.order d)))[i.val] •
           if hi : i.val < ℓ then hs ⟨i.val, hi⟩ else 0) := by
   have hmap : ((List.range ids.length).map fun i =>
         F.smul (d, ids.getD i 0,
-          bbgWordGetD (List.ofFn fun j => F.encode d (hs j)) i (F.encode d 0))) =
+          (List.ofFn fun j => F.encode d (hs j)).getD i (F.encode d 0))) =
       ((List.range ids.length).map fun i =>
         (ids.getD i 0 : ZMod (F.order d)) •
           if hi : i < ℓ then hs ⟨i, hi⟩ else 0).map (F.encode d) := by
     rw [List.map_map]
     refine List.map_congr_left fun i _ => ?_
-    simp only [Function.comp_apply, bbgWordGetD_eq_getD, List.getD_eq_getElem?_getD]
+    simp only [Function.comp_apply, List.getD_eq_getElem?_getD]
     split_ifs with h <;> simp [h, F.smul_encode]
   rw [hmap, F.cappedAddFold_eq_encode _ d (F.length_encode_le_elemLenBound d),
     List.map_range_eq_ofFn, List.sum_ofFn]
@@ -579,7 +444,7 @@ theorem cappedAddFold_hash₀ {d : P.G₀.Desc} {ℓ : ℕ} (mpk : BBGMPK P d �
     P.G₀.cappedAddFold (P.G₀.elemLenBound d) d (bbgWordMPKOfTyped P mpk).h₀Zero
         ((List.range ids.length).map fun i =>
           P.G₀.smul (d, ids.getD i 0,
-            bbgWordGetD (bbgWordMPKOfTyped P mpk).hsZero i (P.G₀.encode d 0))) =
+            (bbgWordMPKOfTyped P mpk).hsZero.getD i (P.G₀.encode d 0))) =
       P.G₀.encode d (bbgHash₀ P mpk (ids.map Nat.cast)) :=
   cappedAddFold_hash_ofFamily P.G₀ mpk.h₀Zero mpk.hsZero ids
 
@@ -588,7 +453,7 @@ theorem cappedAddFold_hash₁ {d : P.G₀.Desc} {ℓ : ℕ} (mpk : BBGMPK P d �
     P.G₁.toFamily.cappedAddFold (P.G₁.toFamily.elemLenBound d) d (bbgWordMPKOfTyped P mpk).h₀One
         ((List.range ids.length).map fun i =>
           P.G₁.toFamily.smul (d, ids.getD i 0,
-            bbgWordGetD (bbgWordMPKOfTyped P mpk).hsOne i (P.G₁.encode d 0))) =
+            (bbgWordMPKOfTyped P mpk).hsOne.getD i (P.G₁.encode d 0))) =
       P.G₁.encode d (bbgHash₁ P mpk (ids.map Nat.cast)) :=
   cappedAddFold_hash_ofFamily P.G₁.toFamily mpk.h₀One mpk.hsOne ids
 
@@ -636,9 +501,8 @@ theorem bbgWordDelegateDet_eq (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List 
   let mpkZ := bbgMPKOf P mskZ
   let skZ := bbgSecretKey P mskZ (ids.map Nat.cast) (r : ZMod (P.G₀.order d))
   rw [bbgWordMPKOf_eq, bbgWordSecretKey_eq, bbgWordSecretKey_eq]
-  have hhead : bbgWordGetD (bbgWordSKOfTyped P skZ).bs 0 (P.G₀.encode d 0) =
+  have hhead : (bbgWordSKOfTyped P skZ).bs.getD 0 (P.G₀.encode d 0) =
       P.G₀.encode d (skZ.bs.headD 0) := by
-    rw [bbgWordGetD_eq_getD]
     cases h : skZ.bs <;> simp [bbgWordSKOfTyped, h]
   have hdel : bbgWordDelegateDet P (bbgWordMPKOfTyped P mpkZ) ids (bbgWordSKOfTyped P skZ)
       idNext t = bbgWordSKOfTyped P (bbgDelegateDet P mpkZ (ids.map Nat.cast) skZ
@@ -646,7 +510,7 @@ theorem bbgWordDelegateDet_eq (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List 
     refine BBGWordSK.ext ?_ ?_ ?_
     · dsimp only [bbgWordDelegateDet, bbgDelegateDet]
       rw [show (bbgWordMPKOfTyped P mpkZ).desc = d from rfl, cappedAddFold_hash₀, hhead]
-      simp only [bbgWordSKOfTyped, bbgWordGetD_eq_getD, bbgWordMPKOfTyped,
+      simp only [bbgWordSKOfTyped, bbgWordMPKOfTyped,
         List.getD_eq_getElem?_getD, List.length_ofFn, List.length_map, hids, ↓reduceDIte,
         getElem?_pos, List.getElem_ofFn, Option.getD_some, P.G₀.smul_encode, P.G₀.add_encode]
     · simp only [bbgWordDelegateDet, bbgWordSKOfTyped, bbgWordMPKOfTyped, bbgDelegateDet,
@@ -663,7 +527,7 @@ theorem bbgWordDelegateDet_eq (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List 
       have hjt : j < skZ.bs.tail.length := by omega
       simp only [bbgWordDelegateDet, bbgWordSKOfTyped, bbgDelegateDet, bbgWordMPKOfTyped,
         List.getElem_map, List.getElem_range, List.getElem_zipWith, ← List.map_tail,
-        List.length_map, bbgWordGetD_eq_getD, List.getD_eq_getElem?_getD, List.length_ofFn,
+        List.length_map, List.getD_eq_getElem?_getD, List.length_ofFn,
         hkj, ↓reduceDIte, hjt, getElem?_pos, List.getElem_ofFn, Option.getD_some,
         P.G₀.smul_encode, P.G₀.add_encode]
   rw [hdel, bbg_delegateDet_eq_secretKey P mskZ (ids.map Nat.cast) (by simpa using hids)]

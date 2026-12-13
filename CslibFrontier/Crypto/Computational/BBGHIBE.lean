@@ -26,8 +26,8 @@ It achieves **constant 3-element ciphertexts** `BBGCT P d` (`c₀, c₁ ∈ G₁
 **constant 2-pairing decryption** regardless of the maximum hierarchy depth `ℓ` or the identity
 depth `k ≤ ℓ`.
 
-The word-level scheme, uniform strict-PPT selective-ID reduction to
-`BGWBroadcastEnc.DecisionBDHEHard`, and asymptotic IND-sID-CPA theorem live in
+The word-level scheme, uniform strict-PPT selective-ID reduction, and intermediate selective-ID
+IND-sID-CPA step under the novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` assumption live in
 `CslibFrontier.Crypto.Computational.BBGHIBE.Scheme` and `.Security`.
 
 ## Soundness guard on identities

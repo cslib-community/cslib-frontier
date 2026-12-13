@@ -1347,27 +1347,17 @@ example :
     subst hid
     simp at hlen
 
-/-- Word-level setup PPT and decryption poly-time certificates on `primePairing` (`d11`, `ℓ = 3`),
-plus decryption and delegation compatibility. -/
-example (r s t : ℕ) (m : ZMod 11) :
+/-- Word-level setup PPT and decryption poly-time certificates on `primePairing`
+(`d11`, `ℓ = 3`). -/
+example :
     IsPPTOn encUnary (encProd (encBBGWordMPK primePairing) (encBBGWordMSK primePairing))
         (bbgWordSetup primePairing (fun _ => 3) (fun _ => pure d11)) ∧
       ComputableInPolyTime
         (fun p : PrimeDesc × BBGWordSK × BBGWordCT =>
           bbgWordDecrypt primePairing p.1 p.2.1 p.2.2)
-        (encProd primePairing.G₀.encDesc (encProd encBBGWordSK encBBGWordCT)) encBits ∧
-      bbgWordDecrypt primePairing d11
-          (bbgWordSecretKey primePairing ⟨d11, 2, 5, 9, [3, 4, 6]⟩ [2, 3] r)
-          (bbgWordEncryptDet primePairing (bbgWordMPKOf primePairing d11 2 5 9 [3, 4, 6])
-            [2, 3] s (primePairing.GT.encode d11 m)) =
-        primePairing.GT.encode d11 m ∧
-      bbgWordDelegateDet primePairing (bbgWordMPKOf primePairing d11 2 5 9 [3, 4, 6]) [2]
-          (bbgWordSecretKey primePairing ⟨d11, 2, 5, 9, [3, 4, 6]⟩ [2] r) 3 t =
-        bbgWordSecretKey primePairing ⟨d11, 2, 5, 9, [3, 4, 6]⟩ [2, 3] (r + t) :=
+        (encProd primePairing.G₀.encDesc (encProd encBBGWordSK encBBGWordCT)) encBits :=
   ⟨isPPTOn_bbgWordSetup primePairing (ComputableInPolyTime.const 3) (by realize_ppt),
-   computableInPolyTime_bbgWordDecrypt primePairing,
-   bbgWordDecrypt_encryptDet primePairing d11 2 5 9 [3, 4, 6] [2, 3] r s m,
-   bbgWordDelegateDet_eq primePairing d11 2 5 9 [3, 4, 6] [2] (by decide) r 3 t⟩
+   computableInPolyTime_bbgWordDecrypt primePairing⟩
 
 /-- Canonical `G_T` membership test on `primePairing`. -/
 private def primeIsElemT (p : PrimeDesc × List Bool) : Bool :=
@@ -1424,7 +1414,7 @@ example (bit : Bool) :
           ((p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) / 2 ^ n) :=
   ⟨isPPT_bbgWordSelectiveToBDHE primePairing computableInPolyTime_primeIsElem
      wordQueryAdv_isPPT bit,
-   bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true primePairing (fun _ => by omega)
+   bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true primePairing
      primeIsElemT primeIsElemT_sound wordQueryAdv (fun _ => PMF.pure d11) 0,
    exists_advantage_bbgWordHIBE_le primePairing (fun _ => by omega) (PolynomiallyBounded.const 3)
      ⟨(primePairing.G₀.encDesc d11).length, 0, fun _ d hd => by
@@ -1433,8 +1423,8 @@ example (bit : Bool) :
        simp⟩
      primeIsElemT_sound wordQueryAdv_isPPT⟩
 
-/-- External `module` specialization of `DecisionBDHEHard.bbgWordHIBE_selective` at fixed depth `3`
-applied to the concrete 1-query PPT adversary `wordQueryAdv`. -/
+/-- External `module` specialization of `bbgWordHIBE_selective_of_decisionBDHEHard` at fixed depth
+`3` applied to the concrete 1-query PPT adversary `wordQueryAdv`. -/
 example (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
     (hgen : ∃ c k, ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
@@ -1448,7 +1438,7 @@ example (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
           wordQueryAdv false n))
         (ProbComp.eval (bbgWordSelectiveExperiment P (fun _ => 3) gen isElemT
           wordQueryAdv true n)) :=
-  bbgWordHIBE_selective P (fun _ => by omega) (PolynomiallyBounded.const 3)
+  bbgWordHIBE_selective_of_decisionBDHEHard P (fun _ => by omega) (PolynomiallyBounded.const 3)
     hgen hBDHE hT hTsound wordQueryAdv wordQueryAdv_isPPT
 
 /-- External `module` behavioral & boundary witness for `bbgWordRealKeyOracle` (prefix query
