@@ -25,7 +25,12 @@ register_result "state-complexity-nfa-determinization" where
     NFA.stateComplexity_accepts_le,
     Language.exists_nfa_stateComplexity_eq
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by fidelity-rev-16602-r3 at commit \
+    b31e3cc4b7 against Yu1997 §2.2, pp. 49–50 (NFA definition, Lemma 2.2), §5.1, p. 96 and \
+    §5.1.2, pp. 102–103; \
+    https://github.com/cslib-community/cslib-frontier/pull/16602#issuecomment-7673695052; agent \
+    review is not human review."
   scope := "Upper bound: the language of a Mathlib NFA with n states has state complexity at \
     most 2^n (via NFA.toDFA on Set σ); Mathlib's NFA may have a set of start states, which only \
     strengthens this bound. Tightness: over any alphabet with three distinct letters and for \
