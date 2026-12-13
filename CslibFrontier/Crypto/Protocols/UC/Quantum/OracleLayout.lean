@@ -18,13 +18,14 @@ It determines the placements of query and read gates and transports them when a 
 is hosted in a larger register. Both routed and extractable oracles use these placements.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.Crypto.Protocols.UC.Quantum.Extraction
+namespace Cslib.Crypto.Protocols.UC.Quantum.OracleLayout
 
 open Cslib.Quantum Cslib.Quantum.CompressedOracle Matrix Finset
 
 /-- The embedding of `Fin (m + k)` that is `f` on the first `m` and `g` on the last `k`. -/
+@[expose]
 def appendEmb {β : Type} {m k : ℕ} (f : Fin m ↪ β) (g : Fin k ↪ β) (h : ∀ i j, f i ≠ g j) :
     Fin (m + k) ↪ β :=
   ⟨Fin.append ⇑f ⇑g, fun i j hij => by
@@ -67,6 +68,7 @@ structure DBLayout (V : Type) [Wires V] (X : Type) (n : ℕ) where
 
 /-- The gate `|s⟩ ↦ |s ⊕ v⟩` on `n` wires, XOR with the constant `v`: the reset of the scratch
 after a read. -/
+@[expose]
 noncomputable def xorConstGate {n : ℕ} (v : Fin n → Bool) : Gate n :=
   ⟨xorMat v, xorMat_mem_unitaryGroup v⟩
 
@@ -74,13 +76,13 @@ namespace DBLayout
 
 variable {V : Type} [Wires V] {X : Type} {n : ℕ} (L : DBLayout V X n)
 
-/-! #### Positions of the wires -/
-
 /-- The positions of the database wires in the register. -/
+@[expose]
 def dbPos : X × Fin (n + 1) ↪ Fin (Wires.card V) :=
   L.db.trans (Wires.equiv (W := V)).toEmbedding
 
 /-- The positions of the scratch wires in the register. -/
+@[expose]
 def scrPos : Fin n ↪ Fin (Wires.card V) :=
   L.scr.trans (Wires.equiv (W := V)).toEmbedding
 
@@ -91,22 +93,27 @@ theorem scrPos_apply (i : Fin n) : L.scrPos i = Wires.equiv (W := V) (L.scr i) :
   rfl
 
 /-- **The database wires of a basis state**. -/
+@[expose]
 def dbWires (z : Fin (Wires.card V) → Bool) : DenseWires X n :=
   fun x i => z (L.dbPos (x, i))
 
 /-- The scratch wires of a basis state. -/
+@[expose]
 def scrBits (z : Fin (Wires.card V) → Bool) : Fin n → Bool :=
   fun i => z (L.scrPos i)
 
 /-- The wires `w` miss the database. -/
+@[expose]
 def MissesDB {k : ℕ} (w : Fin k ↪ V) : Prop :=
   ∀ i p, w i ≠ L.db p
 
 /-- **The wires `w` are not the oracle's**: they miss the database and the scratch. -/
+@[expose]
 def OwnsNot {k : ℕ} (w : Fin k ↪ V) : Prop :=
   L.MissesDB w ∧ ∀ i j, w i ≠ L.scr j
 
 /-- The address wires `aw` and the output wires `ow` of a query: not the oracle's, and disjoint. -/
+@[expose]
 def QueryWires {a : ℕ} (aw : Fin a ↪ V) (ow : Fin n ↪ V) : Prop :=
   L.OwnsNot aw ∧ L.OwnsNot ow ∧ ∀ i j, aw i ≠ ow j
 
@@ -117,14 +124,14 @@ theorem QueryWires.disjoint {a : ℕ} {aw : Fin a ↪ V} {ow : Fin n ↪ V}
 theorem missesDB_scr : L.MissesDB L.scr :=
   fun i p h => L.db_ne_scr p i h.symm
 
-/-! #### The placements of the gates -/
-
 /-- The `n + 1` wires of register `x`. -/
+@[expose]
 def regEmb (x : X) : Fin (n + 1) ↪ V :=
   ⟨fun i => L.db (x, i), fun _ _ h => (Prod.ext_iff.1 (L.db.injective h)).2⟩
 
 /-- **The wires of the read gate** at `x`: the scratch, then register `x`, the order of
 `readWiresEquiv`. -/
+@[expose]
 def readEmb (x : X) : Fin (n + (n + 1)) ↪ V :=
   appendEmb L.scr (L.regEmb x) fun i j h => L.db_ne_scr (x, j) i h.symm
 
@@ -132,6 +139,7 @@ variable [Fintype X]
 
 /-- The database wires in the order of `dbWiresEquiv`: `X` enumerated by `Fintype.equivFin`, and
 in each register its `n + 1` wires. -/
+@[expose]
 noncomputable def dbEnum : Fin (Fintype.card X * (n + 1)) ↪ V :=
   (finProdFinEquiv.symm.trans
     ((Fintype.equivFin X).symm.prodCongr (Equiv.refl _))).toEmbedding.trans L.db
@@ -142,6 +150,7 @@ theorem dbEnum_finProdFinEquiv (x : X) (i : Fin (n + 1)) :
 
 /-- **The wires of the query gate**: the address wires `aw`, the output wires `ow`, then the
 database in the order of `dbWiresEquiv`, the order of `queryWiresEquiv`. -/
+@[expose]
 noncomputable def queryEmb {a : ℕ} (aw : Fin a ↪ V) (ow : Fin n ↪ V) (h : L.QueryWires aw ow) :
     Fin (a + n + Fintype.card X * (n + 1)) ↪ V :=
   appendEmb (appendEmb aw ow h.disjoint) L.dbEnum fun i j => by
@@ -179,27 +188,14 @@ theorem readWiresEquiv_comp_readEmb (x : X) (z : Fin (Wires.card V) → Bool) :
     rw [readEmb, appendEmb_natAdd]
     rfl
 
-
-omit [Fintype X] in
-/-- **A classical read** at `x`: the read gate on the scratch and register `x`, a measurement of
-the scratch with outcome `v`, the reset `xorConstGate v` of the scratch, then `cont v`. -/
-noncomputable def readStep {α : Type} (x : X)
-    (cont : (Fin n → Bool) → ProbOracleComp (ClosedPorts V) α) :
-    ProbOracleComp (ClosedPorts V) α :=
-  PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨n + (n + 1), L.readEmb x, .unitary (readGate n)⟩))
-    fun _ => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨n, L.scr, .measure⟩)) fun v =>
-      PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨n, L.scr, .unitary (xorConstGate v)⟩))
-        fun _ => cont v
-
 end DBLayout
-
-/-! ### Layouts along an embedding -/
 
 namespace DBLayout
 
 variable {V V' : Type} [Wires V] [Wires V'] {X : Type} {n : ℕ}
 
 /-- **The layout moved along an embedding of the wires.** -/
+@[expose]
 def map (L : DBLayout V X n) (f : V ↪ V') : DBLayout V' X n where
   db := L.db.trans f
   scr := L.scr.trans f
@@ -219,17 +215,6 @@ variable (L : DBLayout V X n) (f : V ↪ V')
 
 theorem readEmb_map (x : X) : (L.map f).readEmb x = (L.readEmb x).trans f := by
   rw [readEmb, readEmb, appendEmb_trans]
-  rfl
-
-theorem dbEnum_map [Fintype X] : (L.map f).dbEnum = L.dbEnum.trans f :=
-  rfl
-
-/-- **Renaming the wires of a read step** is the read step of the moved layout. -/
-theorem simulate_wireMap_readStep {α : Type} (x : X)
-    (cont : (Fin n → Bool) → ProbOracleComp (ClosedPorts V) α) :
-    ProbOracleComp.simulate (wireMap f) (L.readStep x cont) =
-      (L.map f).readStep x fun v => ProbOracleComp.simulate (wireMap f) (cont v) := by
-  rw [readStep, readStep, readEmb_map]
   rfl
 
 end DBLayout
@@ -252,4 +237,4 @@ theorem appendEmb_lent (l : Fin (a + n) ↪ WZ) (h : ∀ i j,
     simp only [appendEmb_natAdd]
     rfl
 
-end Cslib.Crypto.Protocols.UC.Quantum.Extraction
+end Cslib.Crypto.Protocols.UC.Quantum.OracleLayout

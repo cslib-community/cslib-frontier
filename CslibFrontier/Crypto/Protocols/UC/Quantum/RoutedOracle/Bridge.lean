@@ -7,7 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Basic
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Bridge
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleEmbedding
 
 /-!
 # The typed table isometry on a routed oracle's wires
@@ -23,13 +23,15 @@ beside the caller's wires.
 * `DBLayout.typedBridge_query` intertwines a placed coherent query and the table-controlled XOR.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.Crypto.Protocols.UC.Quantum.Extraction.DBLayout
+namespace Cslib.Crypto.Protocols.UC.Quantum.OracleLayout.DBLayout
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.FreshPair
+open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Matrix Finset
+
 open Cslib.Quantum.TableRegister hiding valueProj
+
 open scoped Kronecker
 
 variable {W : Type} [Wires W] {V : Type} [Wires V] {X : Type} {n : ℕ}
@@ -39,6 +41,7 @@ variable {W : Type} [Wires W] {V : Type} [Wires V] {X : Type} {n : ℕ}
 /-- **The embedding of the basis states** of the program's register with the reference, next to a
 database, into the register of `V`: the program's wires on `ι`, the database on the database wires
 in the dense layout, and every other wire `0`. -/
+@[expose]
 noncomputable def typedBridgeEmb (hι : L.Avoids ι) :
     ClosedDev W Ref × Database A ↪ ClosedDev V Ref where
   toFun p :=
@@ -86,6 +89,7 @@ variable [Fintype X] [DecidableEq X] [∀ x, Fintype (A x)] [∀ x, DecidableEq 
   [∀ x, Nonempty (A x)] [Fintype Ref] [DecidableEq Ref]
 
 /-- Compression of a purified typed table, followed by placement on the oracle's wires. -/
+@[expose]
 noncomputable def typedBridge (hι : L.Avoids ι) :
     EuclideanSpace ℂ (ClosedDev W Ref × Table A) →ₗ[ℂ] EuclideanSpace ℂ (ClosedDev V Ref) :=
   (embedVecLin (typedBridgeEmb Ref enc hι)).comp (J (ClosedDev W Ref) A).toEuclideanLin
@@ -216,7 +220,6 @@ theorem typedBridge_measure (hι : L.Avoids ι) {k : ℕ} (w : Fin k ↪ W) (x :
   rw [placedOutcome_eq, outcomeProjection_eq_diagonal]
   exact diagonal_apply_ne _ fun h => c.property ⟨p', h.symm⟩
 
-
 section Query
 
 variable {a : ℕ} {aw : Fin a ↪ W} {ow : Fin n ↪ W}
@@ -266,11 +269,7 @@ omit [Fintype X] [DecidableEq X] [∀ x, Fintype (A x)] [∀ x, DecidableEq (A x
 private theorem typedTableGate_eq (addr : (Fin a → Bool) → Option X) (T : Table A) :
     xorGate (typedTableAnswer enc addr T) =
       dbQueryGate addr (fun x => (some (T x)).map (enc x)) := by
-  have he : typedTableAnswer enc addr T = tableAnswer addr (fun x => enc x (T x)) := by
-    funext c
-    cases addr c <;> rfl
-  rw [he]
-  exact tableQueryGate_eq_dbQueryGate addr _
+  rfl
 
 private theorem placedGate_typedQuery_bridgeEmb (hι : L.Avoids ι)
     (hq : L.QueryWires (aw.trans ι) (ow.trans ι)) (addr : (Fin a → Bool) → Option X)
@@ -359,7 +358,8 @@ private theorem placedGate_typedQuery_compl (hι : L.Avoids ι)
       exact L.queryWiresEquiv_comp_queryEmb _ _ hq zc
   · exact absurd (zero_mul _) hne
 
-/-- **The query commutes with `Jw`** (DFMS Theorem 4.3.1 through the layout): the query gate
+/-- The query step in the execution proof lifts the intertwining identity of
+[DonFehrMajenzSchaffner2022, Theorem 4.3.1] to the wire layout. The gate
 `typedQueryGate enc addr` on the program's address and output wires and the database maps `Jw φ` to
 `Jw` of the table query gate, controlled by the table. -/
 theorem typedBridge_query (hι : L.Avoids ι) (hq : L.QueryWires (aw.trans ι) (ow.trans ι))
@@ -376,4 +376,4 @@ theorem typedBridge_query (hι : L.Avoids ι) (hq : L.QueryWires (aw.trans ι) (
 
 end Query
 
-end Cslib.Crypto.Protocols.UC.Quantum.Extraction.DBLayout
+end Cslib.Crypto.Protocols.UC.Quantum.OracleLayout.DBLayout

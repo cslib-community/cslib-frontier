@@ -65,29 +65,4 @@ theorem dbSize_le_of_typedDenseQuery_apply_ne_zero (enc : (x : X) → V x ↪ (F
       exact Nat.le_succ _
     · exact (h rfl).elim
 
-/-- A typed query maps every sparse wire state to a state with at most one additional
-occupied register. The register `R` can include an entangled reference. -/
-theorem DenseCSparse.toEuclideanLin_typedDenseQuery {k : ℕ}
-    {φ : EuclideanSpace ℂ (Ctrl × (((Fin w → Bool) × R) × DenseWires X w))}
-    (hφ : DenseCSparse k φ) (enc : (x : X) → V x ↪ (Fin w → Bool)) (addr : Ctrl → Option X) :
-    DenseCSparse (k + 1) ((typedDenseQuery R enc addr).toEuclideanLin φ) := by
-  intro i hi
-  simp only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct]
-  refine sum_eq_zero fun j _ => ?_
-  by_cases hij : typedDenseQuery R enc addr i j = 0
-  · rw [hij, zero_mul]
-  · have hle := dbSize_le_of_typedDenseQuery_apply_ne_zero enc addr hij
-    rw [hφ j (by omega), mul_zero]
-
-/-- With the read scratch initially zero, each measured scratch word leaves at most one
-additional register occupied. The matrix is the branch on the database after scratch reset. -/
-theorem dbSize_le_of_typedReadReg_outcome_ne_zero (enc : (x : X) → V x ↪ (Fin w → Bool))
-    (x : X) (s : Fin w → Bool) {b b' : DenseWires X w}
-    (h : scratchBlock (atWireRegister x (typedReadReg (enc x))) s (fun _ => false) b b' ≠ 0) :
-    dbSize (dbDec b) ≤ dbSize (dbDec b') + 1 := by
-  rw [scratchBlock_apply, atWireRegister_apply] at h
-  split_ifs at h with hoff
-  · exact dbSize_le_of_eq_off fun y hy => congrArg regDec (hoff y hy)
-  · exact (h rfl).elim
-
 end Cslib.Quantum.CompressedOracle

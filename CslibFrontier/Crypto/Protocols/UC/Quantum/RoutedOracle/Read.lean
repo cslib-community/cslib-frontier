@@ -24,11 +24,13 @@ normalization, so it also gives the probability and residual state of an adaptiv
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC.Quantum.Extraction.DBLayout
+namespace Cslib.Crypto.Protocols.UC.Quantum.OracleLayout.DBLayout
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.FreshPair
+open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Matrix Finset
+
 open Cslib.Quantum.TableRegister hiding valueProj
+
 open scoped Kronecker
 
 variable {W U X : Type} [Wires W] [Wires U] [Fintype X] [DecidableEq X]
@@ -178,4 +180,4 @@ theorem typedBridge_read (hι : L.Avoids ι) (x : X) (h : Fin n → Bool)
     (measuredRead_compl Ref enc hι x h) (readBlock_mul_J (W := W) Ref enc x h) φ
   simpa only [measuredRead, Matrix.toLpLin_mul_same, LinearMap.comp_apply] using hh
 
-end Cslib.Crypto.Protocols.UC.Quantum.Extraction.DBLayout
+end Cslib.Crypto.Protocols.UC.Quantum.OracleLayout.DBLayout

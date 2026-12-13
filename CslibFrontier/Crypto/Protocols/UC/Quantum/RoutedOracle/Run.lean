@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Theorem
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleStartState
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -23,84 +22,15 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.FreshPair
-  Cslib.Crypto.Protocols.UC.Quantum.Extraction Matrix Finset
+open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
+  Cslib.Crypto.Protocols.UC.Quantum.OracleLayout Matrix Finset
+
 open Cslib.Quantum.TableRegister hiding valueProj
+
 open scoped Kronecker NNReal ENNReal
 
 variable {X : Type} [Fintype X] {n : ℕ} {WZ : Type} [Wires WZ]
   {Ref : Type} [Fintype Ref] [DecidableEq Ref]
-
-/-- The program's wires of the table oracle's joint register sit first in the compressed
-oracle's. -/
-private theorem progPos_progEmb (i : Fin (Wires.card WZ)) :
-    progPos (progEmb (X := X) (n := n) WZ) (Fin.castAdd 0 i) =
-      Fin.castAdd (Wires.card (ROWires X n)) i := by
-  have h1 : Wires.equiv (W := WZ ⊕ Empty) (Sum.inl ((Wires.equiv (W := WZ)).symm i)) =
-      Fin.castAdd 0 i := by
-    rw [wires_equiv_inl, Equiv.apply_symm_apply]
-    rfl
-  rw [← h1, progPos_equiv]
-  change Wires.equiv (W := WZ ⊕ ROWires X n) (Sum.inl ((Wires.equiv (W := WZ)).symm i)) = _
-  rw [wires_equiv_inl, Equiv.apply_symm_apply]
-
-omit [Fintype Ref] [DecidableEq Ref] in
-/-- **The program's register alone, in the compressed oracle's joint register**: its wires
-first, every other wire `0`. -/
-private theorem devEmb_progEmb (zW : Fin (Wires.card (WZ ⊕ Empty)) → Bool) (r : Ref) :
-    DBLayout.devEmb Ref (avoids_progEmb (X := X) (n := n) WZ) (zW, r) =
-      (zeroIndex (Wires.card (ROWires X n))
-        (fun i : Fin (Wires.card WZ) => zW (Fin.castAdd 0 i)), r) := by
-  refine Prod.ext ?_ rfl
-  funext j
-  change DBLayout.assemble (jointLayout WZ) (progEmb WZ) zW (dbEmbed X n fun _ => none) j = _
-  induction j using Fin.addCases with
-  | left i =>
-    have h := DBLayout.assemble_progPos (jointLayout (X := X) (n := n) WZ) (progEmb WZ) zW
-      (dbEmbed X n fun _ => none) (Fin.castAdd 0 i)
-    rw [progPos_progEmb] at h
-    rw [h]
-    exact (Fin.append_left (fun i => zW (Fin.castAdd 0 i)) (fun _ => false) i).symm
-  | right k =>
-    by_cases hdb : ∃ p, (jointLayout (X := X) (n := n) WZ).dbPos p = Fin.natAdd _ k
-    · obtain ⟨p, hp⟩ := hdb
-      rw [← hp, (avoids_progEmb WZ).assemble_dbPos, hp]
-      simp [zeroIndex]
-    · rw [DBLayout.assemble_of_not _ _ _ _ _ hdb]
-      · simp [zeroIndex]
-      · rintro ⟨i, hi⟩
-        rw [show i = Fin.castAdd 0 (i : Fin (Wires.card WZ)) from rfl, progPos_progEmb] at hi
-        exact absurd (congrArg Fin.val hi) (by simp; omega)
-
-/-- **The bridge's start state is the compressed oracle's**: the program's state with the table
-oracle's (empty) register, embedded with every other wire `0`, is the program's state with the
-compressed oracle's register at `0`. -/
-theorem embedVec_devEmb_zeroExtVec (ψ : EuclideanSpace ℂ (ClosedDev WZ Ref)) :
-    embedVec (DBLayout.devEmb Ref (avoids_progEmb (X := X) (n := n) WZ))
-        (zeroExtVec (Wires.card Empty) ψ) =
-      zeroExtVec (Wires.card (ROWires X n)) ψ := by
-  ext ⟨z, r⟩
-  by_cases hz : ∃ x, zeroIndex (Wires.card (ROWires X n)) x = z
-  · obtain ⟨x, rfl⟩ := hz
-    have h1 : ((zeroIndex (Wires.card (ROWires X n)) x, r) :
-        ClosedDev (WZ ⊕ ROWires X n) Ref) =
-        DBLayout.devEmb Ref (avoids_progEmb (X := X) (n := n) WZ)
-          (zeroIndex (Wires.card Empty) x, r) := by
-      rw [devEmb_progEmb]
-      congr 2
-      funext i
-      exact (Fin.append_left x (fun _ => false) i).symm
-    have hR : (zeroExtVec (Wires.card (ROWires X n)) ψ).ofLp
-        (zeroIndex (Wires.card (ROWires X n)) x, r) = ψ.ofLp (x, r) :=
-      embedVec_apply_embed (e := zeroExtEmb _) ψ (x, r)
-    rw [hR, h1, embedVec_apply_embed]
-    exact embedVec_apply_embed (e := zeroExtEmb _) ψ (x, r)
-  · rw [embedVec_apply_of_not, zeroExtVec, embedVec_apply_of_not]
-    · rintro ⟨⟨x, r'⟩, h⟩
-      exact hz ⟨x, congrArg Prod.fst h⟩
-    · rintro ⟨⟨zW, r'⟩, h⟩
-      rw [devEmb_progEmb] at h
-      exact hz ⟨_, congrArg Prod.fst h⟩
 
 variable [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)]
   [∀ x, Nonempty (A x)] [∀ x, DecidableEq (A x)] {a : ℕ} {β : Type}
@@ -127,7 +57,7 @@ private theorem run_eq_pure [Finite β]
   have h := runFrom_pathMass_eq_histMass addr enc Z (PurifiedOracle.allPlus ψ₀) score
   rw [pathMass_allPlus_eq_expect (V := WZ ⊕ Empty) (Ref := Ref) (Val := A) _ ψ₀ h₀,
     DBLayout.typedBridge_allPlus,
-    RoutedOracle.embedVec_devEmb_zeroExtVec,
+    embedVec_devEmb_zeroExtVec roLayout,
     histMass_eq_sum_runWith (V := WZ ⊕ ROWires X n) _ _ h₁] at h
   simpa only [score, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
     ite_true] using h.symm
@@ -150,3 +80,94 @@ theorem run_compressed_eq_table
   QMachine.run_eq_of_bool _ _ ρ (fun B => run_eq_finite addr enc B ρ) Z
 
 end Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
+
+/-! ## A masked coherent query followed by a classical read -/
+
+namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.Probe
+
+open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC.Quantum
+  Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle Cslib.Quantum.CompressedOracle
+
+/-- Decode the one-bit address. -/
+private def addr (c : Fin 1 → Bool) : Option Bool := some (c 0)
+
+/-- Encode each Boolean table entry in one bit. -/
+private def enc (_ : Bool) : Bool ↪ (Fin 1 → Bool) :=
+  ⟨fun v _ => v, fun _ _ h => congrFun h 0⟩
+
+/-- Both addresses carry a Boolean value. -/
+private abbrev Values (_ : Bool) := Bool
+
+/-- A query borrows the two wires for the address and answer. -/
+private abbrev Ports := QPorts (Fin 2) (Port.Lend (X := Bool) 1 1) (Port.Reply Values)
+
+/-- The answer wire of the caller. -/
+private def response : Fin 1 ↪ Fin 2 := ⟨fun _ => 1, fun _ _ _ => Subsingleton.elim _ _⟩
+
+/-- Compare the answer wire of a coherent query with a classical read at one. -/
+private noncomputable def probe : ProbOracleComp Ports Bool := do
+  let _ ← ProbOracleComp.query (spec := Ports)
+    (.inr ⟨.query (!·), Function.Embedding.refl _⟩)
+  let x ← ProbOracleComp.query (spec := Ports)
+    (.inl ⟨1, response, .measure⟩)
+  let a ← ProbOracleComp.query (spec := Ports) (.inr ⟨.read true, Function.Embedding.ofIsEmpty⟩)
+  return x 0 == a
+
+/-- The masked query preserves the address and adds the entry at one on the active branch. -/
+private def answer (T : Bool → Bool) (c : Fin 1 → Bool) : Fin 1 → Bool :=
+  fun _ => c 0 && T true
+
+private theorem tableResponse (T : Bool → Bool) :
+    ((TableRO Values addr enc).host (Fin 2)).runFrom probe T = (do
+      let _ ← ProbOracleComp.query (spec := ClosedPorts (Fin 2 ⊕ Empty))
+        (.inl ⟨2, Function.Embedding.inl, .unitary (xorGate (answer T))⟩)
+      let x ← ProbOracleComp.query (spec := ClosedPorts (Fin 2 ⊕ Empty))
+        (.inl ⟨1, response.trans Function.Embedding.inl, .measure⟩)
+      return (x 0 == T true, T)) := by
+  have h : typedTableAnswer enc (routedAddr addr (!·)) T = answer T := by
+    funext c j
+    rw [typedTableAnswer_routedAddr]
+    change _ = (c 0 && T true)
+    cases hc : c 0 <;> simp [addr, hc]
+    rfl
+  rw [← h]
+  rfl
+
+/- From address one and answer zero, the measured answer agrees with the read with certainty. -/
+private example :
+    (CompressedRO Values addr enc).run probe (basis ![true, false]) = PMF.pure true := by
+  rw [run_compressed_eq_table, QMachine.run_eq_bind]
+  suffices ∀ T : Bool → Bool, (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ Empty))
+      (Prod.fst <$> ((TableRO Values addr enc).host (Fin 2)).runFrom probe T)
+      (zeroExtend (basis ![true, false]) (Wires.card Empty))).map Prod.fst = PMF.pure true by
+    simp_rw [this]
+    simp
+  intro T
+  rw [tableResponse, zeroExtend_basis]
+  simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
+  let w := Function.Embedding.inl.trans (Wires.equiv (W := Fin 2 ⊕ Empty)).toEmbedding
+  have gate : (basis (zeroIndex 0 ![true, false])).evolve (place w (xorGate (answer T))) =
+      basis ![true, T true] := by
+    have hg : xorGate (answer T) = Gate.ofPerm (xorPerm (answer T)) := by
+      apply Subtype.ext
+      ext y z
+      exact (xorGate_apply _ _ _).trans (Gate.ofPerm_apply _ _ _).symm
+    rw [hg]
+    apply evolve_basis_ofPerm w (xorPerm (answer T))
+    · intro i
+      rw [xorPerm_apply]
+      fin_cases i
+      · rfl
+      · change T true = false + (true && T true)
+        cases T true <;> rfl
+    · intro j hj
+      fin_cases j
+      · exact (hj ⟨0, rfl⟩).elim
+      · exact (hj ⟨1, rfl⟩).elim
+  erw [gate, measure_basis]
+  simp only [PMF.pure_bind, PMF.pure_map]
+  change PMF.pure (T true == T true) = _
+  simp
+
+end Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.Probe

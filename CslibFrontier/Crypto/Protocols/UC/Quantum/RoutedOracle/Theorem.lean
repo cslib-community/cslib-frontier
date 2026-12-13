@@ -7,6 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Read
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleStartState
 
 /-!
 # The table and compressed implementations of a routed oracle
@@ -20,12 +21,13 @@ private state. A measured scratch word outside the encoding has zero weight.
 * `runFrom_pathMass_eq_histMass` identifies the two path scores for every client and input vector.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.FreshPair
-  Cslib.Crypto.Protocols.UC.Quantum.Extraction Matrix Finset
+open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
+  Cslib.Crypto.Protocols.UC.Quantum.OracleLayout Matrix Finset
+
 open Cslib.Quantum.TableRegister hiding valueProj
 
 variable {X : Type} [Fintype X] [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)]
@@ -127,20 +129,17 @@ section Joint
 
 variable (WZ : Type) [Wires WZ]
 
-/-- The oracle register occupies the right summand of a hosted client's wires. -/
-noncomputable def jointLayout : DBLayout (WZ ⊕ ROWires X n) X n :=
-  roLayout.map Function.Embedding.inr
+/-- The compressed register in the hosted machine. -/
+noncomputable abbrev jointLayout : DBLayout (WZ ⊕ ROWires X n) X n :=
+  OracleLayout.jointLayout roLayout WZ
 
-/-- The client wires in the table execution embed in the compressed execution. -/
-def progEmb : WZ ⊕ Empty ↪ WZ ⊕ ROWires X n :=
-  Function.Embedding.sumMap (Function.Embedding.refl WZ) Function.Embedding.ofIsEmpty
+/-- Embed the table caller into the compressed machine. -/
+abbrev progEmb : WZ ⊕ Empty ↪ WZ ⊕ ROWires X n :=
+  OracleLayout.progEmb WZ
 
 omit [DecidableEq X] in
-/-- The lifted client wires avoid the database and read scratch. -/
-theorem avoids_progEmb : (jointLayout (X := X) (n := n) WZ).Avoids (progEmb WZ) := by
-  rintro (w | e)
-  · exact ⟨fun _ => Sum.inl_ne_inr, fun _ => Sum.inl_ne_inr⟩
-  · exact e.elim
+theorem avoids_progEmb : (jointLayout (X := X) (n := n) WZ).Avoids (progEmb WZ) :=
+  OracleLayout.avoids_progEmb roLayout WZ
 
 end Joint
 

@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedSparse
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Layout
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.OraclePlacement
 
 /-!
 # Sparsity at a routed oracle call
 
-For every history of an arbitrary caller linked to `CompressedRO`, `cSparse_link_zeroVec`
+For every history of an arbitrary caller linked to `CompressedRO`, `cSparse_link`
 bounds the number of occupied cells by the sum of the caller's query and read bounds.
-`cSparse_link` also handles an arbitrary initially sparse state and reference. Its
+The bound allows an arbitrary initially sparse state and reference. Its
 single-activation step, `exists_cSparse_handle`, factors each history at the point where
 the reply reaches the continuation. A read measures and resets the scratch before that point.
 
@@ -29,7 +29,8 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Extraction FreshPair Matrix
+open Cslib.Quantum Cslib.Quantum.CompressedOracle OracleLayout OracleHistory Matrix
+
 open scoped Kronecker
 
 variable {W X Ref : Type} [Wires W] [Fintype X] [Fintype Ref] [DecidableEq Ref] {a w : ℕ}
@@ -49,15 +50,6 @@ private theorem cSparse_query_of_dbWires [DecidableEq X]
     submatrix_apply] at h
   have hg := dbSize_le_of_typedDenseQuery_apply_ne_zero enc addr (left_ne_zero_of_mul h)
   rwa [gateSplit_apply, gateSplit_apply, he, he] at hg
-
-/-- A placed query routed around `S` increases sparsity by at most one. -/
-theorem cSparse_placedQuery [DecidableEq X] (aw : Fin a ↪ W) (ow : Fin w ↪ W)
-    (hq : L.QueryWires aw ow) (addr : (Fin a → Bool) → Option X) (S : X → Bool)
-    {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev W Ref)} (hψ : L.CSparse Ref k ψ) :
-    L.CSparse Ref (k + 1) ((placedGate Ref (L.queryEmb aw ow hq)
-      (typedQueryGate enc (routedAddr addr S))).toEuclideanLin ψ) := by
-  exact cSparse_query_of_dbWires enc _ (L.queryWiresEquiv_comp_queryEmb aw ow hq)
-    (routedAddr addr S) hψ
 
 private theorem cSparse_readGate (x : X) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev W Ref)}
     (hψ : L.CSparse Ref k ψ) : L.CSparse Ref (k + 1)
@@ -154,85 +146,57 @@ theorem cSparse_link [DecidableEq X] {α : Type} (addr : (Fin a → Bool) → Op
       ((placedKraus Ref _ h).toEuclideanLin ψ) := by
   let M := (CompressedRO V addr enc).host W
   let L' : DBLayout (W ⊕ ROWires X w) X w := roLayout.map Function.Embedding.inr
-  have main (Y : ProbOracleComp (QPorts W (Port.Lend a w) (Port.Reply V)) α) :
-      ∀ {t k : ℕ}, OracleComp.IsCostBounded (portCost (fun _ => 1)) Y t →
-        ∀ {φ : EuclideanSpace ℂ (ClosedDev (W ⊕ ROWires X w) Ref)}, L'.CSparse Ref k φ →
-          ∀ b : History (Prod.fst <$> M.runFrom Y ()),
-            L'.CSparse Ref (k + t) ((placedKraus Ref _ b).toEuclideanLin φ) := by
-    induction Y using PFunctor.FreeM.rec with
-    | pure y =>
-      intro t k _ φ hφ b
-      change L'.CSparse Ref (k + t) ((placedKraus Ref (PFunctor.FreeM.pure y) ()).toEuclideanLin φ)
-      rw [placedKraus_pure, Matrix.toLpLin_one, LinearMap.id_apply]
-      exact fun z hz => hφ z (by omega)
-    | liftBind qq cont ih =>
-      intro t k hY φ hφ
-      obtain ⟨hc, hr⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hY
-      rcases qq with d | (⟨d, wires, U | _⟩ | ⟨q, l⟩)
-      · rintro ⟨i, b⟩
-        exact ih i (hr i) hφ b
-      · intro b
-        let cont' := fun _ : Unit => Prod.fst <$> M.runFrom (cont ()) ()
-        have he := placedKraus_unitary (Ref := Ref) (wires.trans Function.Embedding.inl) U cont' b
-        have hf := (L'.keepsDB_placedGate Ref (w := wires.trans Function.Embedding.inl)
-          (fun _ _ => Sum.inl_ne_inr) U).cSparse_apply hφ
-        have hh := ih () (hr ()) hf b
-        simp only [portCost, Nat.sub_zero, ← toEuclideanLin_mul_apply] at hh
-        exact (congrArg (fun A : Matrix (ClosedDev (W ⊕ ROWires X w) Ref) _ ℂ =>
-          L'.CSparse Ref (k + t) (A.toEuclideanLin φ)) he).mpr hh
-      · rintro ⟨v, b⟩
-        let cont' := fun v => Prod.fst <$> M.runFrom (cont v) ()
-        have he := placedKraus_measure (Ref := Ref) (wires.trans Function.Embedding.inl) cont' v b
-        have hf := (L'.keepsDB_placedOutcome Ref
-          (wires.trans Function.Embedding.inl) v).cSparse_apply hφ
-        have hh := ih v (hr v) hf b
-        simp only [portCost, Nat.sub_zero, ← toEuclideanLin_mul_apply] at hh
-        exact (congrArg (fun A : Matrix (ClosedDev (W ⊕ ROWires X w) Ref) _ ℂ =>
-          L'.CSparse Ref (k + t) (A.toEuclideanLin φ)) he).mpr hh
-      · let K := fun v : Port.Reply V q × Unit => Prod.fst <$> M.runFrom (cont v.1) v.2
-        have step :
-            (Prod.fst <$> M.runFrom (PFunctor.FreeM.liftBind (.inr (.inr ⟨q, l⟩)) cont) ()) =
-              (ProbOracleComp.simulate (wireMap (resolve l))
-                (((CompressedRO V addr enc).handle q).run ()) >>= K) := by
-          change (Prod.fst <$> M.runFrom (OracleComp.query
-            (spec := probOracleSpec (QPorts W (Port.Lend a w) (Port.Reply V)))
-            (.inr (.inr ⟨q, l⟩)) >>= cont) ()) = _
-          rw [Machine.runFrom_bind, map_bind]
-          exact congrArg (· >>= K) (M.runFrom_query (.inr ⟨q, l⟩) ())
-        rw [step]
-        intro b
-        obtain ⟨v, b', χ, hχ, hb⟩ := exists_cSparse_handle enc addr q (resolve l) K b hφ
-        rw [hb]
-        have hk := ih v (hr v) hχ b'
-        change 1 ≤ t at hc
-        change L'.CSparse Ref ((k + 1) + (t - 1)) _ at hk
-        rwa [show (k + 1) + (t - 1) = k + t by omega] at hk
   have hl : M.link Z = Prod.fst <$> M.runFrom Z () := by
     simp only [Machine.link, show M.init = pure () from rfl, ProbOracleComp.sample_pure, pure_bind]
   revert h
-  change ∀ h : History (M.link Z), _
   rw [hl]
-  exact main Z hZ hψ
-
-/-- From zeroed wires and an arbitrary reference state, every linked history of a caller
-with at most `q` coherent queries and `r` classical reads has at most `q + r` occupied cells. -/
-theorem cSparse_link_zeroVec [DecidableEq X] {α : Type} (addr : (Fin a → Bool) → Option X)
-    {Z : ProbOracleComp (QPorts W (Port.Lend a w) (Port.Reply V)) α} {q r : ℕ}
-    (hq : OracleComp.IsCostBounded (portCost (fun | .query _ => 1 | .read _ => 0)) Z q)
-    (hr : OracleComp.IsCostBounded (portCost (fun | .query _ => 0 | .read _ => 1)) Z r)
-    (ρ : EuclideanSpace ℂ Ref) (h : History (((CompressedRO V addr enc).host W).link Z)) :
-    (roLayout.map Function.Embedding.inr).CSparse Ref (q + r)
-      ((placedKraus Ref _ h).toEuclideanLin (zeroVec ρ)) := by
-  have ht := hq.add hr
-  have he : (fun i : ℕ ⊕ (QOp W ⊕ (Σ p : Port X, Port.Lend a w p ↪ W)) =>
-      portCost (fun | .query _ => 1 | .read _ => 0) i +
-        portCost (fun | .query _ => 0 | .read _ => 1) i) = portCost (fun _ => 1) := by
-    funext i
-    rcases i with d | (op | ⟨p, l⟩)
-    · rfl
-    · rfl
-    · cases p <;> rfl
-  rw [he] at ht
-  simpa only [Nat.zero_add] using cSparse_link enc addr ht (cSparse_zeroVec _ ρ) h
+  clear hl
+  induction Z using PFunctor.FreeM.rec generalizing t k ψ with
+  | pure y =>
+    intro b
+    change L'.CSparse Ref (k + t) ((placedKraus Ref (PFunctor.FreeM.pure y) ()).toEuclideanLin ψ)
+    rw [placedKraus_pure, Matrix.toLpLin_one, LinearMap.id_apply]
+    exact fun z hz => hψ z (lt_of_le_of_lt (Nat.le_add_right k t) hz)
+  | liftBind qq cont ih =>
+    obtain ⟨hc, hr⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hZ
+    rcases qq with d | (⟨d, wires, U | _⟩ | ⟨q, l⟩)
+    · rintro ⟨i, b⟩
+      exact ih i (hr i) hψ b
+    · intro b
+      let cont' := fun _ : Unit => Prod.fst <$> M.runFrom (cont ()) ()
+      have he := placedKraus_unitary (Ref := Ref) (wires.trans Function.Embedding.inl) U cont' b
+      have hf := (L'.keepsDB_placedGate Ref (w := wires.trans Function.Embedding.inl)
+        (fun _ _ => Sum.inl_ne_inr) U).cSparse_apply hψ
+      have hh := ih () (hr ()) hf b
+      simp only [portCost, Nat.sub_zero, ← toEuclideanLin_mul_apply] at hh
+      exact (congrArg (fun A : Matrix (ClosedDev (W ⊕ ROWires X w) Ref) _ ℂ =>
+        L'.CSparse Ref (k + t) (A.toEuclideanLin ψ)) he).mpr hh
+    · rintro ⟨v, b⟩
+      let cont' := fun v => Prod.fst <$> M.runFrom (cont v) ()
+      have he := placedKraus_measure (Ref := Ref) (wires.trans Function.Embedding.inl) cont' v b
+      have hf := (L'.keepsDB_placedOutcome Ref
+        (wires.trans Function.Embedding.inl) v).cSparse_apply hψ
+      have hh := ih v (hr v) hf b
+      simp only [portCost, Nat.sub_zero, ← toEuclideanLin_mul_apply] at hh
+      exact (congrArg (fun A : Matrix (ClosedDev (W ⊕ ROWires X w) Ref) _ ℂ =>
+        L'.CSparse Ref (k + t) (A.toEuclideanLin ψ)) he).mpr hh
+    · let K := fun v : Port.Reply V q × Unit => Prod.fst <$> M.runFrom (cont v.1) v.2
+      have step :
+          (Prod.fst <$> M.runFrom (PFunctor.FreeM.liftBind (.inr (.inr ⟨q, l⟩)) cont) ()) =
+            (ProbOracleComp.simulate (wireMap (resolve l))
+              (((CompressedRO V addr enc).handle q).run ()) >>= K) := by
+        change (Prod.fst <$> M.runFrom (OracleComp.query
+          (spec := probOracleSpec (QPorts W (Port.Lend a w) (Port.Reply V)))
+          (.inr (.inr ⟨q, l⟩)) >>= cont) ()) = _
+        rw [Machine.runFrom_bind, map_bind]
+        exact congrArg (· >>= K) (M.runFrom_query (.inr ⟨q, l⟩) ())
+      rw [step]
+      intro b
+      obtain ⟨v, b', χ, hχ, hb⟩ := exists_cSparse_handle enc addr q (resolve l) K b hψ
+      rw [hb]
+      have hk := ih v (hr v) hχ b'
+      change 1 ≤ t at hc
+      change L'.CSparse Ref ((k + 1) + (t - 1)) _ at hk
+      rwa [show (k + 1) + (t - 1) = k + t by omega] at hk
 
 end Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle

@@ -24,10 +24,7 @@ and `CompressedRO`, the compressed database of [Zhandry2019] on wires.
   when `addr c = some x` and `S x = false`, and `0` otherwise. The caller passes, at every call, the
   addresses it answers itself (its programmed cells, or a whole slice it sends to another instance
   of the oracle), and applies its own XOR for them: where `S` holds, the oracle is the identity. The
-  excluded set is a predicate, not a `Finset`, since it may be huge or cofinite. Since XOR gates
-  compose by the pointwise XOR of their functions (`Cslib.Quantum.xorGate_mul`), the routed query
-  followed by the caller's XOR is the XOR gate of the overlaid table. `read x` replies the value at
-  `x`.
+  excluded set can vary between queries. A classical read at `x` returns `T x`.
 * **Routing.** The query of `S` is the query of the decoder `routedAddr addr S`, which sends the
   addresses where `S` holds to `none`. So every statement about one query holds for an arbitrary
   decoder, and is instantiated at each call.
@@ -43,7 +40,7 @@ and `CompressedRO`, the compressed database of [Zhandry2019] on wires.
   typed compressed query `typedQueryGate enc (routedAddr addr S)` on the lent wires and the
   database. A read of `x` is the typed read gate on the scratch and register `x`, a measurement of
   the scratch with the outcome `h`, the reset of the scratch, and the reply `typedDecode (enc x) h`
-  (`readStep`), as `DBLayout.readStep` does for bit strings.
+  (`readStep`).
 
 ## Main definitions
 
@@ -61,7 +58,7 @@ and `CompressedRO`, the compressed database of [Zhandry2019] on wires.
 
 * `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_of_true`,
   `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_of_false`,
-  `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_false`: routing.
+  `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_of_none`: routing.
 * `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.typedTableAnswer_routedAddr`: the answers of a
   routed query.
 
@@ -71,13 +68,11 @@ and `CompressedRO`, the compressed database of [Zhandry2019] on wires.
   Indifferentiability*][Zhandry2019]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.Extraction
-
-/-! ### The ports -/
+open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleLayout
 
 section Ports
 
@@ -107,14 +102,13 @@ abbrev Port.Reply (V : X → Type) : Port X → Type
 
 end Ports
 
-/-! ### Routing -/
-
 section Routing
 
 variable {X : Type} {a : ℕ}
 
 /-- **The decoder of a query routed around `S`**: `addr`, with the addresses where `S` holds sent
 to `none`. -/
+@[expose]
 def routedAddr (addr : (Fin a → Bool) → Option X) (S : X → Bool) : (Fin a → Bool) → Option X :=
   fun c => (addr c).filter fun x => !S x
 
@@ -130,12 +124,6 @@ theorem routedAddr_of_false {addr : (Fin a → Bool) → Option X} {S : X → Bo
 theorem routedAddr_of_none {addr : (Fin a → Bool) → Option X} (S : X → Bool) {c : Fin a → Bool}
     (hc : addr c = none) : routedAddr addr S c = none := by
   simp [routedAddr, hc]
-
-/-- Routing around no address changes nothing. -/
-theorem routedAddr_false (addr : (Fin a → Bool) → Option X) :
-    routedAddr addr (fun _ => false) = addr := by
-  funext c
-  cases h : addr c <;> simp [routedAddr, h]
 
 /-- **The answers of a routed query**: the encoding of `T x` at an address `x` where `S` fails,
 and `0` where `S` holds and off the addresses. -/
@@ -154,8 +142,6 @@ theorem typedTableAnswer_routedAddr {V : X → Type} {w : ℕ} (enc : (x : X) �
 
 end Routing
 
-/-! ### The machines -/
-
 section Register
 
 variable (X : Type) (w : ℕ)
@@ -163,6 +149,7 @@ variable (X : Type) (w : ℕ)
 /-- **The register of the compressed oracle**: the database wires `X × Fin (w + 1)` (the flag of
 register `x`, then its `w` value wires), then the `w` wires of the read scratch. That is
 `|X| (w + 1) + w` wires: dense by design, one register per address. -/
+@[expose]
 def ROWires : Type :=
   (X × Fin (w + 1)) ⊕ Fin w
 
@@ -176,6 +163,7 @@ noncomputable instance instWiresROWires [Fintype X] : Wires (ROWires X w) where
 variable {X w}
 
 /-- **The layout of the database** on the register: the database wires and the scratch. -/
+@[expose]
 def roLayout [Fintype X] : DBLayout (ROWires X w) X w where
   db := Function.Embedding.inl
   scr := Function.Embedding.inr
@@ -192,6 +180,7 @@ variable {X : Type} {V : X → Type} [∀ x, Nonempty (V x)] [∀ x, Fintype (V 
 /-- **A typed classical read** of `x` on the layout `L`: the typed read gate on the scratch and
 register `x`, a measurement of the scratch with the outcome `h`, the reset `xorConstGate h` of the
 scratch, then `cont` at the decoded value `typedDecode (enc x) h`. -/
+@[expose]
 noncomputable def readStep (L : DBLayout U X w) (x : X)
     (cont : V x → ProbOracleComp (ClosedPorts U) α) : ProbOracleComp (ClosedPorts U) α :=
   PFunctor.FreeM.liftBind
@@ -223,6 +212,7 @@ noncomputable abbrev TableRO : QMachine Empty (fun _ : Empty => Empty) OracleSpe
 
 /-- The wires of the query gate in an activation: the lent address and output wires, then the
 database in the order of `dbEnum`, the order of `queryWiresEquiv`. -/
+@[expose]
 noncomputable def queryActWires :
     Fin (a + w + Fintype.card X * (w + 1)) ↪ ROWires X w ⊕ Fin (a + w) :=
   appendEmb Function.Embedding.inr (roLayout.dbEnum.trans Function.Embedding.inl)

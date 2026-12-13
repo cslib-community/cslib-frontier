@@ -23,8 +23,9 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 
-open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Quantum.TableRegister Extraction FreshPair
-  Matrix Finset
+open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Quantum.TableRegister
+  OracleLayout OracleHistory Matrix Finset
+
 open scoped Kronecker
 
 variable {X : Type} [Fintype X] [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)]
@@ -209,7 +210,7 @@ private theorem exists_typedBridge_link (addr : (Fin a → Bool) → Option X)
     simp only [Machine.link, show M.init = pure () from rfl, ProbOracleComp.sample_pure, pure_bind]
   have hs := DBLayout.typedBridge_allPlus Ref enc (avoids_progEmb W)
     (zeroExtVec (Wires.card Empty) ψ)
-  rw [embedVec_devEmb_zeroExtVec] at hs
+  rw [embedVec_devEmb_zeroExtVec (roLayout (X := X) (w := n))] at hs
   revert h
   change ∀ h : History (M.link Z), _
   rw [hl, ← hs]
@@ -219,7 +220,7 @@ omit [DecidableEq X] in
 private theorem cSparse_initial (ψ : EuclideanSpace ℂ (ClosedDev W Ref)) :
     (jointLayout (X := X) (n := n) W).CSparse Ref 0 (zeroExtVec (Wires.card (ROWires X n)) ψ) := by
   classical
-  rw [← embedVec_devEmb_zeroExtVec]
+  rw [← embedVec_devEmb_zeroExtVec (roLayout (X := X) (w := n))]
   intro z hz
   apply embedVec_apply_of_not
   rintro ⟨d, rfl⟩
