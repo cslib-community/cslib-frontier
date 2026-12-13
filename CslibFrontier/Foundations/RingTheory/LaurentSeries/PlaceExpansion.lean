@@ -39,11 +39,15 @@ open scoped PowerSeries LaurentSeries nonZeroDivisors
 variable {A : Type*} [CommRing A] [IsDomain A] [IsDiscreteValuationRing A]
 
 /-- Power-series expansion of the elements regular at a place with perfect residue field. -/
-theorem exists_powerSeriesExpansion (p : ℕ) [Fact p.Prime] [CharP A p]
+theorem exists_powerSeriesExpansion (p : ℕ) [CharP A p]
     [PerfectRing (ResidueField A) p]
     (π : A) (hπ : Irreducible π) :
     ∃ f : A →+* PowerSeries (ResidueField A), Function.Injective f ∧ f π = PowerSeries.X ∧
       ∀ a, PowerSeries.constantCoeff (f a) = residue A a := by
+  have : Fact p.Prime := ⟨(CharP.char_is_prime_or_zero A p).resolve_right fun hp => by
+    subst hp
+    exact zero_ne_one <|
+      (PerfectRing.bijective_frobenius (R := ResidueField A) (p := 0)).1 (by simp)⟩
   let S := AdicCompletion (maximalIdeal A) A
   let i := algebraMap A S
   have hi : Function.Injective i := AdicCompletion.of_injective (maximalIdeal A) A
@@ -88,7 +92,7 @@ theorem exists_powerSeriesExpansion (p : ℕ) [Fact p.Prime] [CharP A p]
 /-- A Laurent expansion at a discrete valuation sends the chosen uniformizer to X
 and every regular element to a power series with the specified residue. -/
 theorem exists_laurentExpansion (K : Type*) [Field K] [Algebra A K] [IsFractionRing A K]
-    (p : ℕ) [Fact p.Prime] [CharP A p] [PerfectRing (ResidueField A) p]
+    (p : ℕ) [CharP A p] [PerfectRing (ResidueField A) p]
     (π : A) (hπ : Irreducible π) :
     ∃ φ : K →+* LaurentSeries (ResidueField A),
       φ (algebraMap A K π) = HahnSeries.single 1 1 ∧
