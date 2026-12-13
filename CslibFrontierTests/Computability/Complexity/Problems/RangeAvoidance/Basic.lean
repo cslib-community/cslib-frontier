@@ -84,6 +84,12 @@ theorem solveTwoLocal_andOrNot_avoids :
     RangeAvoidance andOrNotInst (solveTwoLocal andOrNotInst.val) :=
   solveTwoLocal_rangeAvoidance andOrNotInst andOrNotData_isKLocal_two
 
+example : solveTwoLocal ⟨1, 1, ([], [0])⟩ ≠ [] := by
+  intro h
+  have hlen := congrArg List.length h
+  rw [length_solveTwoLocal] at hlen
+  simp at hlen
+
 theorem api_smoke :
     (∀ j : Fin andOrNotInst.val.outputLen,
       ∃ S : Finset (Fin andOrNotInst.val.inputLen), S.card ≤ 2 ∧
