@@ -163,7 +163,7 @@ variable [Fintype Chal] [AddCommGroup Chal] [Fintype W]
 
 /-- Straight-line compressed-oracle extractor joint state for the BCS transform (zero rewinding):
 runs `bcsVerifyAugment` against the two-channel compressed oracle `compTwoRun`. -/
-noncomputable def bcsQromExtractorState [DecidableEq Chal]
+@[expose] noncomputable def bcsQromExtractorState [DecidableEq Chal]
     (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
@@ -349,7 +349,7 @@ theorem bcs_qrom_knowledge_soundness [DecidableEq Chal]
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
     (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
-    {ε : ℝ} (hε0 : 0 ≤ ε)
+    {ε : ℝ}
     (hε : ∀ (x : Stmt) (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
       doomed x pref →
       ((univ.filter fun c : Chal => ¬ goodStep x pref π c).card : ℝ) ≤
@@ -394,6 +394,9 @@ theorem bcs_qrom_knowledge_soundness [DecidableEq Chal]
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
+  have hε0 : 0 ≤ ε := nonneg_of_mul_nonneg_left ((Nat.cast_nonneg _).trans
+    (hε (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) [] (fun _ => defaultSym) (hks.init_doomed _)))
+    (Nat.cast_pos.mpr Fintype.card_pos)
   let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
   let R := bcsAugReadout iop encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc
     hfs_inv hmt_leaf hmt_node hK
@@ -433,7 +436,7 @@ theorem bcs_qrom_knowledge_soundness_expanded [DecidableEq Chal]
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
     (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
-    {ε : ℝ} (hε0 : 0 ≤ ε)
+    {ε : ℝ}
     (hε : ∀ (x : Stmt) (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
       doomed x pref →
       ((univ.filter fun c : Chal => ¬ goodStep x pref π c).card : ℝ) ≤
@@ -478,7 +481,10 @@ theorem bcs_qrom_knowledge_soundness_expanded [DecidableEq Chal]
         12 * Q_MT' ^ 2 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
-  obtain ⟨h1, h2, h3⟩ := bcs_qrom_knowledge_soundness R_FS x₁₀ x₂₀ w₀ hks hε0 hε encSym decSym
+  have hε0 : 0 ≤ ε := nonneg_of_mul_nonneg_left ((Nat.cast_nonneg _).trans
+    (hε (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) [] (fun _ => defaultSym) (hks.init_doomed _)))
+    (Nat.cast_pos.mpr Fintype.card_pos)
+  obtain ⟨h1, h2, h3⟩ := bcs_qrom_knowledge_soundness R_FS x₁₀ x₂₀ w₀ hks hε encSym decSym
     hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK A hinit
   refine ⟨h1, h2, ?_⟩
   dsimp only at h3 ⊢
@@ -628,14 +634,6 @@ private theorem bcsD1_escape_le {s : Finset (BitString 12)} (hs : ∀ c, c ∈ s
   rw [heq, card_singleton, Nat.cast_one, card_bitString12]
   norm_num
 
-private theorem expect_pos_of_single {Ω : Type*} [Fintype Ω] (f : Ω → ℝ)
-    (hnn : ∀ ω, 0 ≤ f ω) (ω₀ : Ω) (hpos : 0 < f ω₀) :
-    0 < 𝔼 ω : Ω, f ω := by
-  have : Nonempty Ω := ⟨ω₀⟩
-  rw [Finset.expect_univ, NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast]
-  exact mul_pos (inv_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos))
-    (lt_of_lt_of_le hpos (single_le_sum (fun ω _ => hnn ω) (mem_univ ω₀)))
-
 private theorem bcsD1_rhs_lt_one :
     (((1 + 1 * (1 + 1) : ℕ) : ℝ) *
         Real.sqrt (6 * (3 * ((1 + 1 * (1 + 1) : ℕ) : ℝ) +
@@ -679,7 +677,8 @@ private example :
     (fun _ => false) bcsD1Prf bcsD1ToBits bcsD1MtEnc bcsD1FsDecode bcsD1FsEnc
     bcsD1_hfs_inv bcsD1_hmt_leaf bcsD1_hmt_node (fun _ _ => le_rfl) bcsD1Alg (norm_ket _).le
   refine ⟨?_, ?_, by rw [card_bitString12]; exact bcsD1_rhs_lt_one⟩
-  · refine expect_pos_of_single _ (fun _ => measureProb_nonneg _ _) (fun _ => 0, fun _ => 0) ?_
+  · refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
+      ⟨(fun _ => 0, fun _ => 0), mem_univ _, ?_⟩
     dsimp only
     rw [bcsD1Alg_runAt_zero, measureProb_ket, ite_eq_left]
     · exact zero_lt_one
@@ -733,7 +732,7 @@ private example :
         2 * ((1 * (1 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (12 : ℕ)
     (∃ x w, bcsD1Rel x w) ∧ 0 < pAcc ∧ 0 < pFail ∧ pFail ≤ rhs ∧ rhs < 1 := by
   obtain ⟨_, hacc_eq, hfail_le⟩ := bcs_qrom_knowledge_soundness (K := 1) (bitStringQromRange 12)
-    (Sum.inl false) (Sum.inl (false, 0)) () bcsD1_rbr_ks (ε := (1 : ℝ) / 4096) (by norm_num)
+    (Sum.inl false) (Sum.inl (false, 0)) () bcsD1_rbr_ks (ε := (1 : ℝ) / 4096)
     (fun _ _ _ _ => bcsD1_escape_le fun _ => by
       simp only [mem_filter, mem_univ, true_and, not_not])
     (fun b => [b]) (fun l => l.headD false) (fun _ => rfl) false
@@ -745,7 +744,8 @@ private example :
         (univ.filter fun a =>
           bcsVerify bcsD1Iop (fun _ b => List.ofFn (H.1 (bcsD1MtEnc b))) [] (fun b => [b])
             (chainedFS (H.2 ∘ bcsD1FsEnc)) false (bcsD1Prf a) = true) := by
-    refine expect_pos_of_single _ (fun _ => measureProb_nonneg _ _) (fun _ => 0, fun _ => 0) ?_
+    refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
+      ⟨(fun _ => 0, fun _ => 0), mem_univ _, ?_⟩
     dsimp only
     rw [bcsD1Alg_runAt_zero, measureProb_ket, ite_eq_left]
     · exact zero_lt_one
