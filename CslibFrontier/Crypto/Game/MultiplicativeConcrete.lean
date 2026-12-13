@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.PMF.Coin
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -41,7 +43,8 @@ hybrid bounds, asymptotic recovery, and exact Bernoulli tightness.
   `Cslib.Crypto.Game.indistinguishable_div_of_output_comparisons`: `hops n`-step sharp hybrid sum
   and asymptotic `Game.Indistinguishable` bridge.
 * `Cslib.Crypto.Game.exists_advantage_eq_div_of_output_comparisons`: exact Bernoulli tightness
-  witness achieving `advantage real ideal = (ρ - 1 + ε) / ρ` for any `1 ≤ ρ` and `ε ≤ 1`.
+  witness achieving `advantage real ideal = (ρ - 1 + ε) / ρ` for any `1 ≤ ρ` and `ε ≤ 1`
+  (necessary since `advantage ≤ 1`).
 -/
 
 public section
@@ -60,22 +63,16 @@ theorem advantage_le_div_of_output_comparisons (real ideal : Game) {ρ ε : ℝ}
     (hYes : (real.succProbability : ℝ) ≤ ρ * (ideal.succProbability : ℝ) + ε)
     (hNo : (real.failProbability : ℝ) ≤ ρ * (ideal.failProbability : ℝ) + ε) :
     (advantage real ideal : ℝ) ≤ (ρ - 1 + ε) / ρ := by
-  have hpos : 0 < ρ := lt_of_lt_of_le zero_lt_one hρ
-  have totR : (real.succProbability : ℝ) + (real.failProbability : ℝ) = 1 := by
+  have hpos : 0 < ρ := zero_lt_one.trans_le hρ
+  have totR : (real.succProbability : ℝ) + real.failProbability = 1 := by
     exact_mod_cast real.succProbability_add_failProbability
-  have totI : (ideal.succProbability : ℝ) + (ideal.failProbability : ℝ) = 1 := by
+  have totI : (ideal.succProbability : ℝ) + ideal.failProbability = 1 := by
     exact_mod_cast ideal.succProbability_add_failProbability
   have r1 : (real.succProbability : ℝ) ≤ 1 := NNReal.coe_le_one.mpr real.succProbability_le_one
-  have r0 : 0 ≤ (real.succProbability : ℝ) := NNReal.coe_nonneg _
-  have f0 : 0 ≤ (real.failProbability : ℝ) := NNReal.coe_nonneg _
-  have f1 : (real.failProbability : ℝ) ≤ 1 := by linarith
-  have hdiff1 : ρ * ((real.succProbability : ℝ) - ideal.succProbability) ≤ ρ - 1 + ε := by
-    nlinarith [mul_le_mul_of_nonneg_left r1 (sub_nonneg.mpr hρ)]
-  have hdiff2 : ρ * ((ideal.succProbability : ℝ) - real.succProbability) ≤ ρ - 1 + ε := by
-    nlinarith [mul_le_mul_of_nonneg_left f1 (sub_nonneg.mpr hρ)]
-  rw [coe_advantage, abs_le]
-  exact ⟨neg_le.mp ((le_div_iff₀ hpos).mpr (by linarith)),
-    (le_div_iff₀ hpos).mpr (by linarith)⟩
+  have f1 : (real.failProbability : ℝ) ≤ 1 := by linarith [NNReal.coe_nonneg real.succProbability]
+  rw [coe_advantage, abs_le, neg_le, le_div_iff₀ hpos, le_div_iff₀ hpos]
+  exact ⟨by nlinarith [mul_le_mul_of_nonneg_left f1 (sub_nonneg.mpr hρ)],
+    by nlinarith [mul_le_mul_of_nonneg_left r1 (sub_nonneg.mpr hρ)]⟩
 
 /-- **Sharp abort-aware multiplicative advantage bound**: when the ideal `PMF (Option Bool)` can
 abort (`none`), `(· == some true)` and `(· == some false)` comparisons yield `(ρ - 1 + ε) / ρ`. -/
@@ -137,21 +134,11 @@ theorem advantage_abort_map_eq (ideal : PMF (Option Bool)) :
   have hnn :
       succProbability (ideal.map (· == some true)) + succProbability (ideal.map Option.isNone) =
         succProbability ((ideal.map (· == some false)).map Bool.not) := by
-    rw [← ENNReal.coe_inj, ENNReal.coe_add, coe_succProbability_ennreal,
-      coe_succProbability_ennreal, coe_succProbability_ennreal, hsum]
-  have hreal :
-      (succProbability (ideal.map (· == some true)) : ℝ) +
-          succProbability (ideal.map Option.isNone) =
-        succProbability ((ideal.map (· == some false)).map Bool.not) := by
-    exact_mod_cast hnn
+    rw [← ENNReal.coe_inj, ENNReal.coe_add]
+    simpa only [coe_succProbability_ennreal] using hsum
   apply NNReal.eq
-  rw [coe_advantage]
-  have hsub :
-      (succProbability (ideal.map (· == some true)) : ℝ) -
-          succProbability ((ideal.map (· == some false)).map Bool.not) =
-        -(succProbability (ideal.map Option.isNone) : ℝ) := by
-    linarith
-  rw [hsub, abs_neg, abs_of_nonneg (NNReal.coe_nonneg _)]
+  rw [advantage_comm, coe_advantage, ← hnn, NNReal.coe_add, add_sub_cancel_left,
+    abs_of_nonneg (NNReal.coe_nonneg _)]
 
 end AdvantageAndCloseTo
 
@@ -255,7 +242,6 @@ theorem indistinguishableWithin_hybrid_div_of_output_comparisons
 a `PolyResource` schedule and `(ρ n (r n) - 1 + ε n (r n)) / ρ n (r n)` is negligible along every
 schedule, two-sided `(ρ, ε)` comparisons imply `Game.Indistinguishable`. -/
 theorem indistinguishable_div_of_output_comparisons
-    {Adversary Resource : Type*}
     {real ideal : Adversary → ℕ → Game}
     {Within : ℕ → Resource → Adversary → Prop}
     {Admissible : Adversary → Prop}
@@ -278,47 +264,32 @@ end ConcreteWithinLifts
 
 section Tightness
 
-private noncomputable def tightIdealBernoulli (ρ ε : ℝ≥0) (hρ : 1 ≤ ρ) : Game :=
-  have hleNN : (1 - ε) / ρ ≤ 1 :=
-    div_le_one_of_le₀ ((tsub_le_self : 1 - ε ≤ 1).trans hρ) zero_le
-  have hle : (((1 - ε) / ρ : ℝ≥0) : ℝ≥0∞) ≤ 1 := ENNReal.coe_le_one_iff.mpr hleNN
-  have hsum : ∑ b : Bool, cond b (((1 - ε) / ρ : ℝ≥0) : ℝ≥0∞)
-      (1 - (((1 - ε) / ρ : ℝ≥0) : ℝ≥0∞)) = 1 := by
-    rw [Fintype.sum_bool]
-    simp only [Bool.cond_true, Bool.cond_false]
-    rw [add_comm, tsub_add_cancel_of_le hle]
-  PMF.ofFintype (fun b => cond b (((1 - ε) / ρ : ℝ≥0) : ℝ≥0∞)
-    (1 - (((1 - ε) / ρ : ℝ≥0) : ℝ≥0∞))) hsum
-
-/-- **Exact tightness of `(ρ - 1 + ε) / ρ`**: for any `1 ≤ ρ` and `ε ≤ 1`, there exist two
-games `real` and `ideal` satisfying both `(ρ, ε)` output comparisons whose distinguishing advantage
-equals `(ρ - 1 + ε) / ρ` (matching `ε = ρ - 1 + ε` when `ρ = 1`). -/
+/-- **Exact tightness of `(ρ - 1 + ε) / ρ`**: for any `1 ≤ ρ` and `ε ≤ 1` (necessary since
+`advantage ≤ 1`), there exist two games `real` and `ideal` satisfying both `(ρ, ε)` output
+comparisons whose distinguishing advantage equals `(ρ - 1 + ε) / ρ` (matching `ε = ρ - 1 + ε`
+when `ρ = 1`). -/
 theorem exists_advantage_eq_div_of_output_comparisons (ρ ε : ℝ≥0) (hρ : 1 ≤ ρ) (hε : ε ≤ 1) :
     ∃ real ideal : Game,
       real.succProbability ≤ ρ * ideal.succProbability + ε ∧
         real.failProbability ≤ ρ * ideal.failProbability + ε ∧
         advantage real ideal = (ρ - 1 + ε) / ρ := by
-  have hpos : (0 : ℝ) < ρ := lt_of_lt_of_le zero_lt_one (by exact_mod_cast hρ)
-  have hsucc : succProbability (tightIdealBernoulli ρ ε hρ) = (1 - ε) / ρ := by
-    simp [tightIdealBernoulli, succProbability]
+  have hpos : (0 : ℝ) < ρ := zero_lt_one.trans_le (NNReal.coe_le_coe.mpr hρ)
+  have hle1 : (1 - ε) / ρ ≤ 1 := div_le_one_of_le₀ (tsub_le_self.trans hρ) zero_le
+  let ideal : Game :=
+    Probability.PMF.coin ⟨((1 - ε) / ρ : ℝ≥0), NNReal.coe_nonneg _, NNReal.coe_le_coe.mpr hle1⟩
+  have hsucc : ideal.succProbability = (1 - ε) / ρ := by
+    rw [succProbability, Probability.PMF.coin_apply, ite_eq_left rfl, ENNReal.ofReal_coe_nnreal,
+      ENNReal.toNNReal_coe]
   have hmul : ρ * ((1 - ε) / ρ) + ε = 1 := by
-    apply NNReal.eq
-    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_one, NNReal.coe_sub hε]
-    field_simp [ne_of_gt hpos]
-    ring
-  have hadv : advantage (PMF.pure true) (tightIdealBernoulli ρ ε hρ) = (ρ - 1 + ε) / ρ := by
-    apply NNReal.eq
-    rw [coe_advantage, hsucc]
-    have hpure : (succProbability (PMF.pure true) : ℝ) = 1 := by simp [succProbability]
-    have hle1 : (((1 - ε) / ρ : ℝ≥0) : ℝ) ≤ 1 :=
-      NNReal.coe_le_coe.mpr (div_le_one_of_le₀ ((tsub_le_self : 1 - ε ≤ 1).trans hρ) zero_le)
-    rw [hpure, abs_of_nonneg (sub_nonneg.mpr hle1)]
-    simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub hρ, NNReal.coe_sub hε,
-      NNReal.coe_one]
-    field_simp [ne_of_gt hpos]
-    ring
-  exact ⟨PMF.pure true, tightIdealBernoulli ρ ε hρ,
-    by simp [succProbability, hsucc, hmul], by simp [failProbability], hadv⟩
+    rw [mul_div_cancel₀ _ (zero_lt_one.trans_le hρ).ne', tsub_add_cancel_of_le hε]
+  refine ⟨PMF.pure true, ideal, by rw [hsucc, hmul]; simp [succProbability],
+    by simp [failProbability], NNReal.eq ?_⟩
+  rw [coe_advantage, hsucc, show (succProbability (PMF.pure true) : ℝ) = 1 by
+      simp [succProbability],
+    abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_one.mpr hle1))]
+  simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub hρ, NNReal.coe_sub hε, NNReal.coe_one]
+  field_simp [hpos.ne']
+  ring
 
 end Tightness
 

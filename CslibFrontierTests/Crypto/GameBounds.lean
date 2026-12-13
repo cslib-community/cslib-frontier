@@ -7,15 +7,12 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Multiplicative
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Forking
-import CslibFrontier.Probability.Forking
-import CslibFrontier.Probability.PMF
-import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Probability.PMF.Coin
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -314,16 +311,19 @@ open scoped ENNReal NNReal Probability
 private theorem one_le_three_halves : (1 : ℝ≥0) ≤ 3 / 2 := NNReal.coe_le_coe.mp (by norm_num)
 private theorem one_le_four_thirds : (1 : ℝ≥0) ≤ 4 / 3 := NNReal.coe_le_coe.mp (by norm_num)
 
+private theorem div_three_halves_quarter :
+    ((3 / 2 : ℝ≥0) - 1 + 1 / 4) / (3 / 2 : ℝ≥0) = 1 / 2 := by
+  apply NNReal.eq
+  simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub one_le_three_halves, NNReal.coe_one]
+  norm_num
+
 private noncomputable def bernGame (p : ℝ≥0) (hp : p ≤ 1) : Game :=
-  have hle : (p : ℝ≥0∞) ≤ 1 := ENNReal.coe_le_one_iff.mpr hp
-  PMF.ofFintype (fun b => cond b (p : ℝ≥0∞) (1 - (p : ℝ≥0∞))) (by
-    rw [Fintype.sum_bool]
-    simp only [Bool.cond_true, Bool.cond_false]
-    rw [add_comm, tsub_add_cancel_of_le hle])
+  Probability.PMF.coin ⟨p, p.coe_nonneg, NNReal.coe_le_coe.mpr hp⟩
 
 private theorem succProbability_bernGame (p : ℝ≥0) (hp : p ≤ 1) :
     succProbability (bernGame p hp) = p := by
-  simp [bernGame, succProbability]
+  rw [bernGame, succProbability, Probability.PMF.coin_apply, ite_eq_left rfl,
+    ENNReal.ofReal_coe_nnreal, ENNReal.toNNReal_coe]
 
 private theorem failProbability_bernGame (p : ℝ≥0) (hp : p ≤ 1) :
     failProbability (bernGame p hp) = 1 - p := by
@@ -381,13 +381,9 @@ example :
   have hNo : failProbability (PMF.pure true) ≤
       (3 / 2 : ℝ≥0) * succProbability (quarterAbortIdeal.map (· == some false)) + 1 / 4 := by
     exact_mod_cast hNoR
-  have hdiv : ((3 / 2 : ℝ≥0) - 1 + 1 / 4) / (3 / 2 : ℝ≥0) = 1 / 2 := by
-    apply NNReal.eq
-    simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub one_le_three_halves, NNReal.coe_one]
-    norm_num
   refine ⟨advantage_le_div_of_multiplicative_comparisons (PMF.pure true) quarterAbortIdeal
     (by norm_num) hYesR hNoR, ?_⟩
-  rw [← hdiv]
+  rw [← div_three_halves_quarter]
   exact closeTo_div_of_multiplicative_comparisons (PMF.pure true) quarterAbortIdeal
     (ρ := 3 / 2) (ε := 1 / 4) one_le_three_halves hYes hNo
 
@@ -398,13 +394,9 @@ example :
         Probability.CloseTo real ideal ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
   obtain ⟨real, ideal, hYes, hNo, hadv⟩ := exists_advantage_eq_div_of_output_comparisons
     (3 / 2 : ℝ≥0) (1 / 4 : ℝ≥0) one_le_three_halves (NNReal.coe_le_coe.mp (by norm_num))
-  have hdiv : ((3 / 2 : ℝ≥0) - 1 + 1 / 4) / (3 / 2 : ℝ≥0) = 1 / 2 := by
-    apply NNReal.eq
-    simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub one_le_three_halves, NNReal.coe_one]
-    norm_num
   refine ⟨real, ideal, advantage_le_div_of_output_comparisons real ideal (by norm_num)
-    (by exact_mod_cast hYes) (by exact_mod_cast hNo), hadv.trans hdiv, ?_⟩
-  rw [← hdiv]
+    (by exact_mod_cast hYes) (by exact_mod_cast hNo), hadv.trans div_three_halves_quarter, ?_⟩
+  rw [← div_three_halves_quarter]
   exact closeTo_div_of_output_comparisons real ideal one_le_three_halves hYes hNo
 
 private structure Budget where
@@ -561,29 +553,21 @@ example :
         (fun adv n => (capAbortIdeal adv n).map (· == some true))
         withinMinCap (fun _ _ => 1 / 2) := by
   have hdiv : (fun (_ : ℕ) (_ : Budget) => ((3 / 2 : ℝ≥0) - 1 + 1 / 4) / (3 / 2 : ℝ≥0)) =
-      fun _ _ => 1 / 2 := by
-    funext _ _; apply NNReal.eq
-    simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub one_le_three_halves, NNReal.coe_one]
-    norm_num
+      fun _ _ => 1 / 2 := funext fun _ => funext fun _ => div_three_halves_quarter
   rw [← hdiv]
   refine indistinguishableWithin_div_of_multiplicative_comparisons _ capAbortIdeal withinMinCap
     (fun _ _ => 3 / 2) (fun _ _ => 1 / 4) (fun _ _ _ _ => one_le_three_halves) ?_ ?_
   · intro n b adv hw
     have hn : adv n ≤ n := hw.trans (min_le_left n b.cap)
-    simp only [capBernGame, capAbortIdeal, hn, ↓reduceIte, bernGame]
+    simp only [capBernGame, capAbortIdeal, hn, ↓reduceIte, succProbability_bernGame]
     exact NNReal.coe_le_coe.mp (by
-      simp only [NNReal.coe_add, NNReal.coe_mul, succProbability, PMF.ofFintype_apply,
-        Bool.cond_true, ENNReal.coe_one, ENNReal.toNNReal_one, quarterAbortIdeal_true,
-        ENNReal.toNNReal_coe]
+      simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_one, succProbability,
+        quarterAbortIdeal_true, ENNReal.toNNReal_coe]
       norm_num)
   · intro n b adv hw
     have hn : adv n ≤ n := hw.trans (min_le_left n b.cap)
-    simp only [capBernGame, capAbortIdeal, hn, ↓reduceIte, bernGame]
-    exact NNReal.coe_le_coe.mp (by
-      simp only [NNReal.coe_add, NNReal.coe_mul, failProbability, succProbability,
-        PMF.ofFintype_apply, Bool.cond_false, ENNReal.coe_one, tsub_self, ENNReal.toNNReal_zero,
-        quarterAbortIdeal_false, ENNReal.toNNReal_coe]
-      norm_num)
+    simp only [capBernGame, capAbortIdeal, hn, ↓reduceIte, failProbability_bernGame, tsub_self]
+    exact zero_le
 
 example :
     let p : ℕ → ℝ≥0 := fun n => 1 - 1 / (2 : ℝ≥0) ^ n
@@ -634,13 +618,10 @@ example :
         div_le_one_of_le₀ (one_le_pow₀ (NNReal.coe_le_coe.mp (by norm_num))) zero_le
       rw [sq]
       exact mul_le_of_le_one_right zero_le h2le
-    have hadv1 : (1 : ℝ≥0) ≤ (1 + 1 / (2 : ℝ≥0) ^ n) * p n + 1 / (2 : ℝ≥0) ^ n := by
-      dsimp only [p]
-      calc (1 : ℝ≥0)
-          = (1 + 1 / (2 : ℝ≥0) ^ n) * (1 - 1 / (2 : ℝ≥0) ^ n) + (1 / (2 : ℝ≥0) ^ n) ^ 2 := h1
-        _ ≤ (1 + 1 / (2 : ℝ≥0) ^ n) * (1 - 1 / (2 : ℝ≥0) ^ n) + 1 / (2 : ℝ≥0) ^ n :=
-            add_le_add le_rfl hsq
-    exact (succProbability_bernGame 1 le_rfl).le.trans hadv1
+    exact calc (1 : ℝ≥0)
+        = (1 + 1 / (2 : ℝ≥0) ^ n) * (1 - 1 / (2 : ℝ≥0) ^ n) + (1 / (2 : ℝ≥0) ^ n) ^ 2 := h1
+      _ ≤ (1 + 1 / (2 : ℝ≥0) ^ n) * (1 - 1 / (2 : ℝ≥0) ^ n) + 1 / (2 : ℝ≥0) ^ n :=
+          add_le_add le_rfl hsq
   · intro n b adv hw
     have hn : adv n ≤ n := hw.trans (min_le_left n b.cap)
     simp only [capBernGame, hn, ↓reduceIte, failProbability_bernGame, tsub_self]
@@ -708,20 +689,44 @@ example :
         withinMinCap (fun _ _ => 7 / 16) := by
   obtain ⟨real, ideal, _, _, hadv⟩ := exists_advantage_eq_div_of_output_comparisons
     (3 / 2 : ℝ≥0) (1 / 4 : ℝ≥0) one_le_three_halves (NNReal.coe_le_coe.mp (by norm_num))
-  have hval : ((3 / 2 : ℝ≥0) - 1 + 1 / 4) / (3 / 2 : ℝ≥0) = 1 / 2 := by
-    apply NNReal.eq
-    simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub one_le_three_halves, NNReal.coe_one]
-    norm_num
   have hlt : (7 / 16 : ℝ≥0) < advantage real ideal := by
-    rw [hadv, hval]
+    rw [hadv, div_three_halves_quarter]
     exact NNReal.coe_lt_coe.mp (by norm_num)
   exact ⟨real, ideal,
     IndistinguishableWithin.not_of_lt 0 ⟨0⟩ (fun _ => 0) (by simp [withinMinCap]) hlt⟩
 
+-- Necessity of `1 ≤ ρ` in `advantage_le_div_of_output_comparisons` (`ρ = 1 / 2`, `ε = 1 / 2`)
+-- and of `ε ≤ 1` in `exists_advantage_eq_div_of_output_comparisons` (`ρ = 3 / 2`, `ε = 3 / 2`).
+example :
+    (have hhalf : (1 / 2 : ℝ≥0) ≤ 1 := NNReal.coe_le_coe.mp (by norm_num)
+      let real : Game := bernGame (1 / 2) hhalf
+      let ideal : Game := PMF.pure true
+      (real.succProbability : ℝ) ≤ (1 / 2) * ideal.succProbability + 1 / 2 ∧
+        (real.failProbability : ℝ) ≤ (1 / 2) * ideal.failProbability + 1 / 2 ∧
+        ¬ (advantage real ideal : ℝ) ≤ (1 / 2 - 1 + 1 / 2) / (1 / 2)) ∧
+      ¬ ∃ real ideal : Game,
+        advantage real ideal = ((3 / 2 : ℝ≥0) - 1 + 3 / 2) / (3 / 2 : ℝ≥0) := by
+  have hhalf : (1 / 2 : ℝ≥0) ≤ 1 := NNReal.coe_le_coe.mp (by norm_num)
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · rw [succProbability_bernGame]
+    simp only [succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_div,
+      NNReal.coe_one]
+    norm_num
+  · rw [failProbability_bernGame, NNReal.coe_sub hhalf]
+    simp only [failProbability, PMF.pure_apply, Bool.false_eq_true, ↓reduceIte,
+      ENNReal.toNNReal_zero, NNReal.coe_div, NNReal.coe_one, NNReal.coe_zero]
+    norm_num
+  · rw [coe_advantage, succProbability_bernGame]
+    simp only [succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_div,
+      NNReal.coe_one]
+    norm_num
+  · rintro ⟨real, ideal, heq⟩
+    have hle : (advantage real ideal : ℝ) ≤ 1 := NNReal.coe_le_one.mpr (advantage_le_one real ideal)
+    rw [heq] at hle
+    simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub one_le_three_halves,
+      NNReal.coe_one] at hle
+    norm_num at hle
+
 end CslibFrontierTests.Crypto.ConcreteGameMultiplicative
-
-end
-
-section
 
 end
