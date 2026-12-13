@@ -10,15 +10,14 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.HashAndSign
-public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -80,9 +79,10 @@ oracle or auxiliary hardness assumptions), whereas `WordSignatureScheme.EUFCMA` 
 ## References
 
 * Brent Waters, *Efficient Identity-Based Encryption Without Random Oracles*, Advances in
-  Cryptology — EUROCRYPT 2005, LNCS 3494, pp. 114–127, Springer, 2005.
+  Cryptology — EUROCRYPT 2005, LNCS 3494, pp. 114–127, Springer, 2005 (not yet verified
+  against PDF).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 13.3 (hash-and-sign composition).
+  Section 13.3 (hash-and-sign composition, locator not verified).
 -/
 
 public section
@@ -130,65 +130,25 @@ structure WatersSig where
   sig2Word : List Bool
   deriving DecidableEq, Repr
 
-/-- Encoding of `WatersPK` as a framed tuple `(secParam, g1Word, g2Word, uPrimeWord, uWords)`. -/
-enc_structure encWatersPK : WatersPK where
-  secParam : encUnary,
-  g1Word : encBits,
-  g2Word : encBits,
-  uPrimeWord : encBits,
-  uWords : (encList encBits)
+/-- Encoding and total polynomial-time decoder for `WatersPK`. -/
+dec_structure encWatersPK watersPKDecoder : WatersPK where
+  secParam : Decoder.unary,
+  g1Word : Decoder.bits,
+  g2Word : Decoder.bits,
+  uPrimeWord : Decoder.bits,
+  uWords : (Decoder.list Decoder.bits)
 
-/-- Encoding of `WatersSK` as a framed tuple `(secParam, skElemWord, uPrimeWord, uWords)`. -/
-enc_structure encWatersSK : WatersSK where
-  secParam : encUnary,
-  skElemWord : encBits,
-  uPrimeWord : encBits,
-  uWords : (encList encBits)
+/-- Encoding and total polynomial-time decoder for `WatersSK`. -/
+dec_structure encWatersSK watersSKDecoder : WatersSK where
+  secParam : Decoder.unary,
+  skElemWord : Decoder.bits,
+  uPrimeWord : Decoder.bits,
+  uWords : (Decoder.list Decoder.bits)
 
-/-- Encoding of `WatersSig` as a framed pair `(sig1Word, sig2Word)`. -/
-enc_structure encWatersSig : WatersSig where
-  sig1Word : encBits,
-  sig2Word : encBits
-
-/-- Total polynomial-time decoder for `encWatersPK`. -/
-@[expose] def watersPKDecoder : Decoder encWatersPK :=
-  (Decoder.unary.pair
-    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair (Decoder.list Decoder.bits))))).map
-    (fun (secParam, g1Word, g2Word, uPrimeWord, uWords) =>
-      ⟨secParam, g1Word, g2Word, uPrimeWord, uWords⟩)
-    (fun pk => (pk.secParam, pk.g1Word, pk.g2Word, pk.uPrimeWord, pk.uWords))
-    (fun _ => rfl)
-    (fun _ => by simp only [encWatersPK_apply])
-
-/-- Total polynomial-time decoder for `encWatersSK`. -/
-@[expose] def watersSKDecoder : Decoder encWatersSK :=
-  (Decoder.unary.pair
-    (Decoder.bits.pair (Decoder.bits.pair (Decoder.list Decoder.bits)))).map
-    (fun (secParam, skElemWord, uPrimeWord, uWords) =>
-      ⟨secParam, skElemWord, uPrimeWord, uWords⟩)
-    (fun sk => (sk.secParam, sk.skElemWord, sk.uPrimeWord, sk.uWords))
-    (fun _ => rfl)
-    (fun _ => by simp only [encWatersSK_apply])
-
-/-- Total polynomial-time decoder for `encWatersSig`. -/
-@[expose] def watersSigDecoder : Decoder encWatersSig :=
-  (Decoder.bits.pair Decoder.bits).map
-    (fun t => ⟨t.1, t.2⟩)
-    (fun s => (s.sig1Word, s.sig2Word))
-    (fun _ => rfl)
-    (fun _ => by simp only [encWatersSig_apply])
-
-@[fun_prop] theorem computableInPolyTime_watersPKDecode :
-    ComputableInPolyTime watersPKDecoder.decode encBits encWatersPK :=
-  watersPKDecoder.computableInPolyTime
-
-@[fun_prop] theorem computableInPolyTime_watersSKDecode :
-    ComputableInPolyTime watersSKDecoder.decode encBits encWatersSK :=
-  watersSKDecoder.computableInPolyTime
-
-@[fun_prop] theorem computableInPolyTime_watersSigDecode :
-    ComputableInPolyTime watersSigDecoder.decode encBits encWatersSig :=
-  watersSigDecoder.computableInPolyTime
+/-- Encoding and total polynomial-time decoder for `WatersSig`. -/
+dec_structure encWatersSig watersSigDecoder : WatersSig where
+  sig1Word : Decoder.bits,
+  sig2Word : Decoder.bits
 
 /-! ### Typed and word-level Waters programmable hash -/
 
@@ -201,40 +161,11 @@ variable (P : DecodablePairingGroupFamily)
     (us : List (P.G₀.Carrier d)) (msg : List Bool) : P.G₀.Carrier d :=
   (msg.zip us).foldl (fun acc p => if p.1 then acc + p.2 else acc) u'
 
-/-- Algebraic linearity of `watersHashElem`: shifting the initial accumulator shifts the output
-additively. -/
-private theorem foldl_watersHashElem_shift (d : P.G₀.Desc) (u'₀ u' : P.G₀.Carrier d)
-    (us : List (P.G₀.Carrier d)) (msg : List Bool) :
-    (msg.zip us).foldl (fun acc p => if p.1 then acc + p.2 else acc) (u'₀ + u') =
-      u'₀ + (msg.zip us).foldl (fun acc p => if p.1 then acc + p.2 else acc) u' := by
-  induction msg generalizing u' us with
-  | nil => simp
-  | cons b msg ih =>
-    cases us with
-    | nil => simp
-    | cons u us =>
-      simp only [List.zip_cons_cons, List.foldl_cons]
-      cases b with
-      | false => exact ih u' us
-      | true =>
-        simp only [↓reduceIte]
-        rw [add_assoc, ih (u' + u) us]
-
-/-- Shifting the constant base `u'` in `watersHashElem` shifts the hash output additively. -/
-theorem watersHashElem_add_left (d : P.G₀.Desc) (u'₀ u' : P.G₀.Carrier d)
-    (us : List (P.G₀.Carrier d)) (msg : List Bool) :
-    watersHashElem P d (u'₀ + u') us msg = u'₀ + watersHashElem P d u' us msg :=
-  foldl_watersHashElem_shift P d u'₀ u' us msg
-
 /-- Sanitize an untrusted word into a canonical `P.G₀.encode d` element word with fallback `0`. -/
 @[expose] def watersSanitizeElem (d : P.G₀.Desc) (w : List Bool) : List Bool :=
   if P.isElem₀ (d, w) then w else P.G₀.encode d 0
 
-@[simp] theorem isElem₀_encode (d : P.G₀.Desc) (x : P.G₀.Carrier d) :
-    P.isElem₀ (d, P.G₀.encode d x) = true :=
-  P.toDecodableG₀.isElem_encode d x
-
-theorem watersSanitizeElem_mem_range (d : P.G₀.Desc) (w : List Bool) :
+private theorem watersSanitizeElem_mem_range (d : P.G₀.Desc) (w : List Bool) :
     watersSanitizeElem P d w ∈ Set.range (P.G₀.encode d) := by
   unfold watersSanitizeElem
   split_ifs with h
@@ -243,7 +174,8 @@ theorem watersSanitizeElem_mem_range (d : P.G₀.Desc) (w : List Bool) :
 
 @[simp] theorem watersSanitizeElem_encode (d : P.G₀.Desc) (x : P.G₀.Carrier d) :
     watersSanitizeElem P d (P.G₀.encode d x) = P.G₀.encode d x := by
-  simp only [watersSanitizeElem, isElem₀_encode, ↓reduceIte]
+  have h : P.isElem₀ (d, P.G₀.encode d x) = true := P.toDecodableG₀.isElem_encode d x
+  simp only [watersSanitizeElem, h, ↓reduceIte]
 
 @[fun_prop] theorem computableInPolyTime_watersSanitizeElem {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {w : α → List Bool} (hd : ComputableInPolyTime d enc P.G₀.encDesc)
@@ -253,20 +185,21 @@ theorem watersSanitizeElem_mem_range (d : P.G₀.Desc) (w : List Bool) :
   exact (P.computableInPolyTime_isElem₀_app hd hw).ite hw
     (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
 
-/-- One word-level Waters fold step adding a sanitized base word when the message bit is `true`. -/
-@[expose] def watersHashStep (d : P.G₀.Desc) (acc : List Bool) (bitElem : Bool × List Bool) :
-    List Bool :=
-  if bitElem.1 then P.G₀.add (d, acc, watersSanitizeElem P d bitElem.2) else acc
-
 /-- Word-level Waters hash using sanitized group element words so length invariants hold
 unconditionally. -/
 @[expose] def watersHashWord (d : P.G₀.Desc) (uPrimeWord : List Bool)
     (uWords : List (List Bool)) (msg : List Bool) : List Bool :=
-  (msg.zip uWords).foldl (watersHashStep P d) (watersSanitizeElem P d uPrimeWord)
+  (msg.zip uWords).foldl
+    (fun acc bitElem => if bitElem.1 then P.G₀.add (d, acc, watersSanitizeElem P d bitElem.2)
+      else acc)
+    (watersSanitizeElem P d uPrimeWord)
 
 private theorem watersHashWord_aux (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
     (us : List (P.G₀.Carrier d)) (msg : List Bool) :
-    (msg.zip (us.map (P.G₀.encode d))).foldl (watersHashStep P d) (P.G₀.encode d u') =
+    (msg.zip (us.map (P.G₀.encode d))).foldl
+      (fun acc bitElem => if bitElem.1 then P.G₀.add (d, acc, watersSanitizeElem P d bitElem.2)
+        else acc)
+      (P.G₀.encode d u') =
       P.G₀.encode d (watersHashElem P d u' us msg) := by
   induction msg generalizing u' us with
   | nil => simp [watersHashElem]
@@ -274,8 +207,7 @@ private theorem watersHashWord_aux (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
     cases us with
     | nil => simp [watersHashElem]
     | cons u us =>
-      simp only [List.map_cons, List.zip_cons_cons, List.foldl_cons, watersHashStep,
-        watersHashElem]
+      simp only [List.map_cons, List.zip_cons_cons, List.foldl_cons, watersHashElem]
       cases b with
       | false => exact ih u' us
       | true =>
@@ -287,8 +219,7 @@ theorem watersHashWord_encode_eq (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
     (us : List (P.G₀.Carrier d)) (msg : List Bool) :
     watersHashWord P d (P.G₀.encode d u') (us.map (P.G₀.encode d)) msg =
       P.G₀.encode d (watersHashElem P d u' us msg) := by
-  simp only [watersHashWord, watersSanitizeElem_encode]
-  exact watersHashWord_aux P d u' us msg
+  simpa only [watersHashWord, watersSanitizeElem_encode] using watersHashWord_aux P d u' us msg
 
 @[fun_prop] theorem computableInPolyTime_watersHashWord {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {uPrimeWord : α → List Bool}
@@ -301,17 +232,18 @@ theorem watersHashWord_encode_eq (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
       enc encBits := by
   obtain ⟨c, k, hlen⟩ := P.G₀.exists_length_encode_le
   have _ := hd.polyBounded_length
+  let step : P.G₀.Desc → List Bool → Bool × List Bool → List Bool := fun d' acc bitElem =>
+    if bitElem.1 then P.G₀.add (d', acc, watersSanitizeElem P d' bitElem.2) else acc
   refine ComputableInPolyTime.foldlWith_inv (encA := encProd encBool encBits)
     (encL := encList (encProd encBool encBits)) (par := d)
     (list := fun a => (msg a).zip (uWords a))
     (init := fun a => watersSanitizeElem P (d a) (uPrimeWord a))
-    (step := watersHashStep P) hd (by realize_ppt) (by realize_ppt)
-    (by realize_ppt [watersHashStep])
+    (step := step) hd (by realize_ppt) (by realize_ppt) (by realize_ppt [step])
     (inv := fun a acc => acc ∈ Set.range (P.G₀.encode (d a)))
     (fun a => watersSanitizeElem_mem_range P (d a) (uPrimeWord a)) ?_
     (size := fun a => c * ((P.G₀.encDesc (d a)).length + 1) ^ k) (by growth_poly) ?_
   · rintro a acc ⟨b, w⟩ _ ⟨x, rfl⟩
-    dsimp only [watersHashStep]
+    dsimp only [step]
     cases b
     · exact ⟨x, rfl⟩
     · obtain ⟨y, hy⟩ := watersSanitizeElem_mem_range P (d a) w
@@ -339,42 +271,6 @@ variable (P : DecodablePairingGroupFamily)
   (encWatersPK ⟨n, g1Word, g2Word, uPrimeWord, uWords⟩,
    encWatersSK ⟨n, skElemWord, uPrimeWord, uWords⟩)
 
-/-- Input tuple type for `watersKeyPairOfExps`. -/
-abbrev KeyExpInput (P : DecodablePairingGroupFamily) :=
-  ℕ × P.G₀.Desc × ℕ × ℕ × ℕ × List ℕ
-
-/-- Framed encoding for `KeyExpInput P`. -/
-abbrev encKeyExpInput (P : DecodablePairingGroupFamily) :
-    KeyExpInput P ↪ List Bool :=
-  encProd encUnary (encProd P.G₀.encDesc
-    (encProd encNat (encProd encNat (encProd encNat (encList encNat)))))
-
-@[fun_prop] theorem computableInPolyTime_watersKeyPairOfExps :
-    ComputableInPolyTime
-      (fun p : KeyExpInput P =>
-        watersKeyPairOfExps P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-      (encKeyExpInput P) (encProd encBits encBits) := by
-  realize_ppt [watersKeyPairOfExps]
-
-/-- Deterministic word-level Waters signature from explicit exponent `r`. -/
-@[expose] def watersSignWithNonce (d : P.G₀.Desc) (sk : WatersSK) (msg : List Bool) (r : ℕ) :
-    List Bool :=
-  let hWord := watersHashWord P d sk.uPrimeWord sk.uWords msg
-  let skElem := watersSanitizeElem P d sk.skElemWord
-  let gWord := P.G₀.encode d (P.G₀.generator d)
-  let sig1Word := P.G₀.add (d, skElem, P.G₀.smul (d, r, hWord))
-  let sig2Word := P.G₀.smul (d, r, gWord)
-  encWatersSig ⟨sig1Word, sig2Word⟩
-
-@[fun_prop] theorem computableInPolyTime_watersSignWithNonce {description : ℕ → P.G₀.Desc}
-    (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
-    ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × ℕ =>
-        watersSignWithNonce P (description (watersSKDecoder.decode q.1.1).secParam)
-          (watersSKDecoder.decode q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encBits) encNat) encBits := by
-  realize_ppt [watersSignWithNonce]
-
 /-- Waters key generation at security parameter `n` for group description `description n`. -/
 @[expose] noncomputable def watersKeyGen (description : ℕ → P.G₀.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
@@ -390,8 +286,13 @@ abbrev encKeyExpInput (P : DecodablePairingGroupFamily) :
     ProbComp (List Bool) :=
   let sk := watersSKDecoder.decode skWord
   if skWord == encWatersSK sk then do
-    let r ← P.G₀.sampleExp sk.secParam (description sk.secParam)
-    return watersSignWithNonce P (description sk.secParam) sk msg r
+    let d := description sk.secParam
+    let r ← P.G₀.sampleExp sk.secParam d
+    let gWord := P.G₀.encode d (P.G₀.generator d)
+    let hWord := watersHashWord P d sk.uPrimeWord sk.uWords msg
+    let σ₁Word := P.G₀.add (d, watersSanitizeElem P d sk.skElemWord, P.G₀.smul (d, r, hWord))
+    let σ₂Word := P.G₀.smul (d, r, gWord)
+    return encWatersSig ⟨σ₁Word, σ₂Word⟩
   else
     return []
 
@@ -427,7 +328,7 @@ theorem isPPTOn_watersSign {description : ℕ → P.G₀.Desc}
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
     IsPPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool => watersSign P description p.1 p.2) := by
-  realize_ppt [watersSign, watersSignWithNonce]
+  realize_ppt [watersSign]
 
 @[fun_prop] theorem computableInPolyTime_watersVerify {description : ℕ → P.G₀.Desc}
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
@@ -437,21 +338,6 @@ theorem isPPTOn_watersSign {description : ℕ → P.G₀.Desc}
   realize_ppt [watersVerify]
 
 /-! ### Completeness and algebraic CDH extraction -/
-
-private theorem encode_smul_companion_of_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (b : ZMod (F.order d)) :
-    ∀ (C : F.Companion), C = F.self →
-      F.encode d (b • F.generator d) = C.encode d (b • C.generator d) := by
-  intro C hC
-  subst hC
-  rfl
-
-private theorem pairing_smul_eq_of_sym (hSym : P.G₁ = P.G₀.self) (d : P.G₀.Desc)
-    (a b : ZMod (P.G₀.order d)) :
-    P.pairEncoded (d, P.G₀.encode d (a • P.G₀.generator d), P.G₀.encode d (b • P.G₀.generator d)) =
-      P.GT.encode d ((a * b) • P.GT.generator d) := by
-  rw [encode_smul_companion_of_eq P.G₀ d b P.G₁ hSym, P.pairEncoded_encode,
-    P.pair_smul_generator_smul_generator]
 
 /-- Verification equivalence on canonical public keys: `watersVerify` succeeds iff `sigWord`
 decodes cleanly to `encWatersSig ⟨encode σ₁, encode σ₂⟩` with `msg.length = us.length` and the
@@ -476,15 +362,19 @@ theorem watersVerify_eq_true_iff (hSym : P.G₁ = P.G₀.self) (description : �
             σ₂ = s₂ • P.G₀.generator (description n) ∧
             s₁ = sg₁ * sg₂ + sg₀ * s₂ := by
   intro pkWord
+  have hisElem (x : P.G₀.Carrier (description n)) :
+      P.isElem₀ (description n, P.G₀.encode (description n) x) = true :=
+    P.toDecodableG₀.isElem_encode (description n) x
   have hall : (us.map (P.G₀.encode (description n))).all
       (fun w => P.isElem₀ (description n, w)) = true :=
-    List.all_eq_true.mpr (by simp only [List.mem_map, forall_exists_index, and_imp,
-      forall_apply_eq_imp_iff₂, isElem₀_encode, implies_true])
+    List.all_eq_true.mpr fun _ hw => by
+      obtain ⟨u, _, rfl⟩ := List.mem_map.mp hw
+      exact hisElem u
   constructor
   · intro hv
     dsimp only [pkWord, watersVerify] at hv
-    rw [watersPKDecoder.decode_enc] at hv
-    simp only [beq_self_eq_true, Bool.true_and, List.length_map, isElem₀_encode, hall,
+    rw [watersPKDecoder.decode_enc, hall] at hv
+    simp only [beq_self_eq_true, Bool.true_and, List.length_map, hisElem,
       Bool.and_true, Bool.and_eq_true, beq_iff_eq] at hv
     rcases hv with ⟨⟨⟨⟨hsigCan, hlen⟩, he1⟩, he2⟩, hpair⟩
     obtain ⟨σ₁', _, hσ₁⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he1
@@ -509,20 +399,22 @@ theorem watersVerify_eq_true_iff (hSym : P.G₁ = P.G₀.self) (description : �
       show P.G₀.encode (description n) (P.G₀.generator (description n)) =
         P.G₀.encode (description n)
           ((1 : ZMod (P.G₀.order (description n))) • P.G₀.generator (description n)) by simp,
-      pairing_smul_eq_of_sym P hSym, pairing_smul_eq_of_sym P hSym, pairing_smul_eq_of_sym P hSym,
+      P.pairEncoded_smul_smul_self hSym, P.pairEncoded_smul_smul_self hSym,
+      P.pairEncoded_smul_smul_self hSym,
       P.GT.add_encode, (P.GT.encode_injective (description n)).eq_iff, ← add_smul] at hpair
     have hinj := P.GT.toFamily.smul_generator_injective (description n) hpair
     simpa only [mul_one] using hinj
   · rintro ⟨hlen, σ₁, σ₂, rfl, sg₁, sg₂, sg₀, rfl, rfl, hh, s₁, s₂, rfl, rfl, heq⟩
     dsimp only [pkWord, watersVerify]
-    rw [watersPKDecoder.decode_enc, watersSigDecoder.decode_enc]
-    simp only [beq_self_eq_true, Bool.true_and, List.length_map, hlen, isElem₀_encode, hall,
-      Bool.and_self]
+    rw [watersPKDecoder.decode_enc, watersSigDecoder.decode_enc, hall]
+    simp only [beq_self_eq_true, Bool.true_and, List.length_map, hlen,
+      hisElem, Bool.and_true]
     rw [watersHashWord_encode_eq, hh,
       show P.G₀.encode (description n) (P.G₀.generator (description n)) =
         P.G₀.encode (description n)
           ((1 : ZMod (P.G₀.order (description n))) • P.G₀.generator (description n)) by simp,
-      pairing_smul_eq_of_sym P hSym, pairing_smul_eq_of_sym P hSym, pairing_smul_eq_of_sym P hSym,
+      P.pairEncoded_smul_smul_self hSym, P.pairEncoded_smul_smul_self hSym,
+      P.pairEncoded_smul_smul_self hSym,
       P.GT.add_encode, beq_iff_eq, (P.GT.encode_injective (description n)).eq_iff, ← add_smul, heq,
       mul_one]
 
@@ -565,7 +457,7 @@ theorem watersVerify_sign (hSym : P.G₁ = P.G₀.self) (description : ℕ → P
   dsimp only [watersSign] at hsig
   rw [watersSKDecoder.decode_enc] at hsig
   simp only [beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, watersSignWithNonce] at hsig
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
   rcases hsig with ⟨r, _, rfl⟩
   obtain ⟨ξ, hξ⟩ := P.G₀.smul_generator_surjective d (watersHashElem P d u' us msg)
   dsimp only at hξ

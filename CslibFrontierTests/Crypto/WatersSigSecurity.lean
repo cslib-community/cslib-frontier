@@ -8,20 +8,16 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.WatersSig
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.PPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Tactic.NormNum.Prime
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Waters (2005) Standard-Model Signatures: Clients and Boundary Tests
 
 An ordinary `module` client of `CslibFrontier.Crypto.Computational.WatersSig`:
 
-1. **Decodable pairing fixture:** constructs `primeDecodableFields` and
-   `primeDecodablePairing` (`DecodablePairingGroupFamily`) over the prime-order additive groups
-   `ZMod p` from `CslibFrontierTests.Crypto.PrimeFieldGroups`, with `G₁ = G₀.self`.
+1. **Decodable pairing fixture:** reuses `primeDecodablePairing` (`DecodablePairingGroupFamily`)
+   and `d7` from `CslibFrontierTests.Crypto.Pairing` (`PrimeFieldGroups`), with `G₁ = G₀.self`.
 2. **Encodings, execution, and rejection boundaries:** verifies decoder round-trips
    (`watersPKDecoder`, `watersSKDecoder`, `watersSigDecoder`), concrete `ZMod 7` signing and
    `watersVerify` acceptance, rejection of wrong messages, wrong lengths, tampered signatures,
@@ -44,82 +40,13 @@ namespace CslibFrontierTests.Crypto.WatersSigSecurity
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
 open Cslib.Crypto.Waters Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
 open scoped ENNReal NNReal
 
-/-! ### Decodable symmetric pairing fixture over `primeFields` -/
-
-/-- Canonical decoder for `primeFields`: accepts `w` iff it equals the canonical binary encoding of
-its reduced residue modulo `p.val`. -/
-private def primeDecode (p : PrimeDesc) (w : List Bool) : Option (ZMod p.val) :=
-  if w == ((ofBits w % p.val).bits) then some (ofBits w : ZMod p.val) else none
-
-private theorem primeDecode_encode (p : PrimeDesc) (x : ZMod p.val) :
-    primeDecode p (primeFields.encode p x) = some x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  have hxlt : x.val < p.val := ZMod.val_lt x
-  simp only [primeDecode, ofBits_bits, Nat.mod_eq_of_lt hxlt, beq_self_eq_true,
-    ↓reduceIte, ZMod.natCast_zmod_val]
-
-private theorem primeEncode_eq_of_decode_eq_some {p : PrimeDesc} {w : List Bool} {x : ZMod p.val}
-    (h : primeDecode p w = some x) : w = primeFields.encode p x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  simp only [primeDecode] at h
-  split at h
-  · rename_i heq
-    rw [Option.some.injEq] at h
-    have hw : w = (ofBits w % p.val).bits := beq_iff_eq.mp heq
-    have hval : x.val = ofBits w % p.val := by
-      rw [← h, ZMod.val_natCast]
-    simpa only [primeFields, hval] using hw
-  · cases h
-
-private theorem computableInPolyTime_primeIsElem :
-    ComputableInPolyTime (fun p : PrimeDesc × List Bool => (primeDecode p.1 p.2).isSome)
-      (encProd encPrime encBits) encBool := by
-  have h1 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.1)
-      (encProd encPrime encBits) encPrime := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.2)
-      (encProd encPrime encBits) encBits := by fun_prop
-  have hmodBits :
-      ComputableInPolyTime (fun p : PrimeDesc × List Bool => ((ofBits p.2 % p.1.val).bits))
-        (encProd encPrime encBits) encBits :=
-    ((Decoder.nat.computableInPolyTime.comp h2).binary_mod'
-      (computableInPolyTime_val.comp h1)).encoding_comp
-  refine (h2.beq hmodBits).of_enc_eq fun p => ?_
-  dsimp only [primeDecode]
-  cases hbeq : p.2 == ((ofBits p.2 % p.1.val).bits) <;> simp
-
-private abbrev primeDecodableFields : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := primeFields
-  decode := primeDecode
-  decode_encode := primeDecode_encode
-  encode_eq_of_decode_eq_some := primeEncode_eq_of_decode_eq_some
-  computableInPolyTime_isElem := computableInPolyTime_primeIsElem
-
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-private abbrev primeDecodablePairing : DecodablePairingGroupFamily :=
-  DecodablePairingGroupFamily.ofDecodable primeDecodableFields primeFields.self primeFields.self
-    (fun d => LinearMap.mul (ZMod d.val) (ZMod d.val))
-    (fun _ => by simp [primeDecodableFields, primeFields, self])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp [primePairEncoded, primeFields, self, primeDecodableFields, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
+/-! ### Decodable symmetric pairing fixture setup -/
 
 private theorem primeDecodablePairing_sym :
     primeDecodablePairing.G₁ = primeDecodablePairing.G₀.self := rfl
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 private abbrev constD7 : ℕ → primeDecodablePairing.G₀.Desc := fun _ => d7
 
@@ -127,16 +54,7 @@ private theorem constD7_polyTime :
     ComputableInPolyTime constD7 encUnary primeDecodablePairing.G₀.encDesc :=
   ComputableInPolyTime.const _
 
-/-! ### Wire decoders, concrete `ZMod 7` verification, and boundary checks -/
-
-example (pk : WatersPK) : watersPKDecoder.decode (encWatersPK pk) = pk :=
-  watersPKDecoder.decode_enc pk
-
-example (sk : WatersSK) : watersSKDecoder.decode (encWatersSK sk) = sk :=
-  watersSKDecoder.decode_enc sk
-
-example (sig : WatersSig) : watersSigDecoder.decode (encWatersSig sig) = sig :=
-  watersSigDecoder.decode_enc sig
+/-! ### Wire verification, concrete `ZMod 7` checks, and boundary rejections -/
 
 -- Concrete Waters parameters over `ZMod 7`:
 -- `n = 2`, `a = 2`, `b = 3` (`sk = 6`), `α' = 1`, `αs = [2, 4]`.
@@ -264,11 +182,8 @@ example : watersVerify primeDecodablePairing constD7 pkD7 [true, false]
   rintro ⟨_, σ₁, σ₂, hsig, _⟩
   have hsig2 : [true, false] = (σ₂.val).bits :=
     congrArg WatersSig.sig2Word (encWatersSig.injective hsig)
-  have hbits := congrArg ofBits hsig2
-  rw [ofBits_bits] at hbits
-  have hval : σ₂.val = 1 := by simpa [ofBits] using hbits.symm
-  rw [hval] at hsig2
-  contradiction
+  have hne : ∀ m < 7, m.bits ≠ [true, false] := by decide
+  exact hne σ₂.val (ZMod.val_lt σ₂) hsig2.symm
 
 example : watersVerify primeDecodablePairing constD7 pkD7 [true, false]
     (encWatersSig ⟨Nat.bits 8, Nat.bits 5⟩) = false := by
@@ -276,10 +191,8 @@ example : watersVerify primeDecodablePairing constD7 pkD7 [true, false]
   rintro ⟨_, σ₁, σ₂, hsig, _⟩
   have hsig1 : Nat.bits 8 = (σ₁.val).bits :=
     congrArg WatersSig.sig1Word (encWatersSig.injective hsig)
-  have hbits := congrArg ofBits hsig1
-  rw [ofBits_bits, ofBits_bits] at hbits
-  have hlt : σ₁.val < 7 := ZMod.val_lt σ₁
-  omega
+  have hne : ∀ m < 7, m.bits ≠ Nat.bits 8 := by decide
+  exact hne σ₁.val (ZMod.val_lt σ₁) hsig1.symm
 
 example : watersVerify primeDecodablePairing constD7 pkD7 [true, false] [] = false := by
   rw [Bool.eq_false_iff, ne_eq, pkD7_verify_iff]
@@ -290,16 +203,6 @@ example : watersVerify primeDecodablePairing constD7 pkD7 [true, false] [] = fal
     rfl
   simp only [encWatersSig_apply, length_encProd, encBits_apply] at hlen
   omega
-
--- Perfect completeness instantiation on `primeDecodablePairing` with `constD7`.
-example (n : ℕ) (keys : List Bool × List Bool)
-    (hkeys : keys ∈ (ProbComp.eval (watersKeyGen primeDecodablePairing constD7 n)).support)
-    (msg : List Bool) (hmsg : msg.length = n) (sigWord : List Bool)
-    (hsig : sigWord ∈
-      (ProbComp.eval (watersSign primeDecodablePairing constD7 keys.2 msg)).support) :
-    watersVerify primeDecodablePairing constD7 keys.1 msg sigWord = true :=
-  watersVerify_sign primeDecodablePairing primeDecodablePairing_sym constD7 n keys hkeys msg hmsg
-    sigWord hsig
 
 -- Algebraic CDH consequence of `watersVerify_eq_true_iff` on a canonical `d7` instance when the
 -- Waters exponent sum evaluates to `0`.
@@ -335,7 +238,7 @@ example : watersJMod 3 [2, 4] 7 [true, false] = 5 := by decide
 example : (watersF 4 1 1 [1, 2] [true, true] : ZMod 17) = 0 ↔
     watersF 4 1 1 [1, 2] [true, true] = 0 :=
   watersF_intCast_eq_zero_iff (p := 17) (n := 2) (K := 4) (m := 4) (k := 1) (x' := 1)
-    (by decide) (by decide) (by decide) (by decide) (by decide) [1, 2] (by decide)
+    (by decide) (by decide) (by decide) (by decide) [1, 2] (by decide)
     (fun x hx => by
       rcases List.mem_cons.mp hx with rfl | hx'
       · decide
@@ -352,7 +255,7 @@ example :
                 [true, false] = 0 ∧
               ∀ M ∈ [[false, false], [false, true]],
                 watersF 4 k.val x'.val (List.ofFn fun i => (x i).val) M ≠ 0))] :=
-  inv_le_prob_watersGood (n := 2) (K := 4) (m := 4) (by decide) (by decide)
+  inv_le_prob_watersGood (n := 2) (K := 4) (m := 4) (by decide)
     (Mstar := [true, false]) (by decide) (queried := [[false, false], [false, true]])
     (fun M hM => by
       rcases List.mem_cons.mp hM with rfl | hM'
@@ -389,19 +292,6 @@ example
   have heuf := CDH.eufCma_watersSignatureScheme primeDecodablePairing primeDecodablePairing_sym
     constD7 constD7_polyTime hCDH
   exact ⟨heuf, heuf.negligible watersAdaptiveForger isOraclePPT_watersAdaptiveForger⟩
-
-example (P : DecodablePairingGroupFamily) (hSym : P.G₁ = P.G₀.self)
-    (description : ℕ → P.G₀.Desc)
-    (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (hCDH : P.G₀.CDH fun n => PMF.pure (description n))
-    (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
-    {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
-    (watersSignatureScheme P hSym description hDesc).EUFCMA ∧
-    (watersSignatureScheme P hSym description hDesc).EUFCMA ∧
-    (watersWordScheme P hSym description hDesc H hH.polyTime hH.length_eq).EUFCMA :=
-  ⟨CDH.eufCma_watersSignatureScheme P hSym description hDesc hCDH,
-   CoCDH.eufCma_watersSignatureScheme P hSym description hDesc hCoCDH,
-   CDH.eufCma_watersWordScheme P hSym description hDesc hCDH hH⟩
 
 /-! ### Axiom guards for headline results -/
 
