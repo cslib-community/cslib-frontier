@@ -173,14 +173,16 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
       dyadicSize (hops κ) * Game.advantage
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv true κ).eval :=
-    fun κ => advantage_pkeProtocol_eq_cca2 hLeak hCorr A h0 Z
-      (fun κ' aux => LH ⟨κ', 0, aux⟩) draw clk decBound hops machine hsaved κ
+    fun κ => advantage_pkeProtocol_eq_cca2 hCorr A h0 Z
+      (fun aux => LH ⟨κ, 0, aux⟩) draw clk decBound hops machine κ
+      (hLeak.dummy_valid κ) (hLeak.dummy_idem κ) (fun aux _ => hsaved (κ, aux))
       (fun aux _ s0 hs0 =>
         (hfitR ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap (Nat.le_max_left _ _))
       (fun aux _ s0 hs0 =>
         (hfitI ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap (Nat.le_max_right _ _))
       (fun aux haux => (hqProg (κ, aux)).1.mono
-        (clock_le_savedCoinBudget cq dq cz dz κ (by simpa using hauxLen κ aux haux))) hdecSat
+        (clock_le_savedCoinBudget cq dq cz dz κ (by simpa using hauxLen κ aux haux)))
+      (hdecSat κ)
   change Negligible fun κ => Game.advantage _ _
   simp_rw [hadvEq]
   negligible
@@ -244,29 +246,6 @@ theorem emulatesOn_pkeProtocol_admissibleTesters {E : WordPKEScheme} (hPPT : E.I
 
 /-! ### Specialization to bit-word `WordINDCCA2` and `fpkeWord` -/
 
-/-- Length-only leakage PPT certificate for a `WordPKEScheme` built from `(keyGen, encrypt,
-decrypt)` with default `validMsg := fun _ _ => true` and `dummy := fun _ m => List.replicate
-m.length false`. -/
-theorem wordPKEScheme_leakagePPT
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)} :
-    ({ keyGen, encrypt, decrypt } : WordPKEScheme).LeakagePPT :=
-  ⟨.const true, by realize_ppt, fun _ _ _ => rfl, fun _ m _ => by simp⟩
-
-/-- Equivalence of `({ keyGen, encrypt, decrypt } : WordPKEScheme).validPair` and bit-length
-equality `m₀.length == m₁.length`. -/
-theorem wordPKEScheme_validPair
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)} :
-    ({ keyGen, encrypt, decrypt } : WordPKEScheme).validPair =
-      fun _ _ m₀ m₁ => m₀.length == m₁.length := by
-  funext _ _ m₀ m₁
-  simp only [WordPKEScheme.validPair, Bool.true_and]
-  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-  exact ⟨fun h => by simpa using congrArg List.length h, fun h => by rw [h]⟩
-
 /-- Original library theorem in `cslib-frontier`'s pull-based strict-PPT UC model (no ITM UC
 theorem is claimed): specializes `emulatesOn_pkeProtocol_admissibleTesters` to
 `Encryption.WordINDCCA2` and `fpkeWord` (all bit strings valid, length-only leakage
@@ -297,8 +276,9 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
       (pkeTargetProfile Q R) (pkeProtocol E) fpkeWord.toProtocol := by
   let E : WordPKEScheme := { keyGen, encrypt, decrypt }
   have hPPT : E.IsPPT := ⟨hKeyGen, hEncrypt, hDecrypt⟩
-  exact emulatesOn_pkeProtocol_admissibleTesters hPPT
-    (wordPKEScheme_leakagePPT (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) hCorr
+  have hLeak : E.LeakagePPT :=
+    ⟨.const true, by realize_ppt [E], fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
+  exact emulatesOn_pkeProtocol_admissibleTesters hPPT hLeak hCorr
     ((wordPKEScheme_validPair (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) ▸ hCCA)
     control
 

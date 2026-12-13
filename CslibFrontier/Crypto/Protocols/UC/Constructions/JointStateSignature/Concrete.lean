@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
+public import CslibFrontier.Crypto.Protocols.UC.Computational
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Defs
+import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
 
 /-!
 # Concrete Zero-Error Security Bounds for Joint-State Signatures
@@ -44,9 +46,6 @@ session count `m`, corruption set `C`, adversary `A`, environment `Z`, and auxil
 public section
 
 namespace Cslib.Crypto.Protocols.UC
-
-open Cslib.Probability
-open scoped NNReal
 
 /-- Original library theorem in `cslib-frontier`'s fixed-session, static-corruption, pull-based UC
 model (#8377, #5293; not [Canetti2020] ITM UC): zero-error concrete `Game.IndistinguishableWithin`
@@ -85,15 +84,9 @@ theorem jucSig_indistinguishableWithin (m : ℕ) {Q R : Type}
         (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z) draw κ)
       Within (fun _ _ => 0) := by
   intro κ _ Z _
-  have heq : (Computational.sampled (exec (jucSigProtocol m) A C Z) draw κ) =
-      Computational.sampled
-        (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z) draw κ := by
-    simp only [Computational.sampled]
-    refine congrArg _ (funext fun z => ?_)
-    exact (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).trans
-      ((eval_exec_jucSig_eq m C (absorbAdversary C A Z) κ z).trans
-        (congrArg ProbComp.eval (exec_compSim _ (jucSigSim m) A C Z κ z)).symm)
-  dsimp only
-  rw [heq, Game.advantage_self]
+  have h : (fun z => (exec (jucSigProtocol m) A C Z κ z).eval) = fun z =>
+      (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z κ z).eval :=
+    funext fun z => by rw [exec_eq_exec_dummy, exec_compSim, eval_exec_jucSig_eq]
+  simp only [Computational.sampled, h, Game.advantage_self, le_rfl]
 
 end Cslib.Crypto.Protocols.UC

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 
 /-!
@@ -22,9 +21,9 @@ corruption sets `C ⊆ Fin 2`, in `cslib-frontier`'s single-session, pull-port U
 
 * **Corrupted decryptor (`(0 : Fin 2) ∈ C`, unconditional):**
   `pkeProtocol_corruptDecryptor_indistinguishableWithin` proves exact `0` distinguishing
-  advantage unconditionally without `E.LeakagePPT`, `E.Correct`, or 1CCA assumptions. Under
+  advantage unconditionally without leakage-consistency, `E.Correct`, or 1CCA assumptions. Under
   `pkeProtocol E`'s **sealed-key corruption model**
-  (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`), `pkeProtocol E` ignores
+  (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid`), `pkeProtocol E` ignores
   `C`, seals `(pk, sk)` inside `RealPKEState`, discards key-generation coins without exposing them
   on any port, and restricts a corrupted decryptor `0 ∈ C` to party `0`'s port interface via
   `corruptRouter C` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key
@@ -82,39 +81,39 @@ whose `RepliesFitOn` bound at `κ` on `(draw κ).eval.support` depends on the de
     (mapRes : ℕ → UCRes → Res) (hops : ℕ → UCRes → ℕ)
     (κ : ℕ) (r : UCRes) (Z : Environment 2 PKEInput PKEOutput Q R) : Prop :=
   (0 : Fin 2) ∉ C →
-    ∃ (L clk decBound : ℕ → List Bool → ℕ) (k : ℕ) (Control : Type)
+    ∃ (L : List Bool → ℕ) (clk decBound : ℕ → List Bool → ℕ) (k : ℕ) (Control : Type)
       (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel),
       (∀ aux, aux ∈ (draw κ).eval.support → ∀ s0,
         s0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support →
         RepliesFitOn (corruptRouter C (pkeProtocol E κ C)) WordInterface.empty pkeExecWire
-          0 (L κ aux) (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
+          0 (L aux) (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
           (absorbAdversary C A Z κ aux) s0 ()) ∧
       (∀ aux, aux ∈ (draw κ).eval.support → ∀ s0,
         s0 ∈ (execMachine (fpke E.validMsg E.dummy).toProtocol
           (pkeSim E) κ C).init.eval.support →
         RepliesFitOn (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C)
-          WordInterface.empty pkeExecWire 0 (L κ aux)
+          WordInterface.empty pkeExecWire 0 (L aux)
           (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
           (absorbAdversary C A Z κ aux) s0 ()) ∧
-      (∀ (p : ℕ × List Bool) (Store : Type)
+      (∀ aux, aux ∈ (draw κ).eval.support → ∀ (Store : Type)
         (oracle : pkeExecWire.Channel × List Bool → StateT Store PMF (List Bool)) (s : Store),
         ProbOracleComp.runWith oracle
-          (encBool <$> (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire (L p.1 p.2)) s =
-          (BitString.uniformList (clk p.1 p.2)).bind fun coins =>
+          (encBool <$> (absorbAdversary C A Z κ aux).lowerWith pkeExecWire (L aux)) s =
+          (BitString.uniformList (clk κ aux)).bind fun coins =>
             ProbOracleComp.runWith oracle
               (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
-                coins (encProd encUnary encBits p)) s) ∧
+                coins (encProd encUnary encBits (κ, aux))) s) ∧
       (∀ aux, aux ∈ (draw κ).eval.support →
-        ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire (L κ aux)).IsQueryBounded
+        ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire (L aux)).IsQueryBounded
           (hops κ r)) ∧
-      (∀ κ' keys, keys ∈ (E.keyGen κ').eval.support → ∀ c,
-        (encSilentOption encBits (E.decrypt κ' keys.2 c)).length ≤ decBound κ' c) ∧
+      (∀ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
+        (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) ∧
       WithinCCA κ (mapRes κ r)
         (pkeCCA2Adversary E C draw clk decBound machine (fun _ => hops κ r))
 
 /-- Original library theorem in `cslib-frontier`'s pull-based UC model for corrupted decryptor
 (`0 ∈ C`, i.e., `C = {0}` or `{0, 1}`): exact `0`-error `Game.IndistinguishableWithin` bound
-holding unconditionally without `E.LeakagePPT`, `E.Correct`, or 1CCA security, under
+holding unconditionally without leakage-consistency, `E.Correct`, or 1CCA security, under
 `pkeProtocol E`'s sealed-key corruption model (ignores `C`, seals `(pk, sk)` in `RealPKEState`,
 discards key-generation coins, and allows only black-box port queries via `corruptRouter C`,
 strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure). -/
@@ -128,13 +127,8 @@ theorem pkeProtocol_corruptDecryptor_indistinguishableWithin (E : WordPKEScheme)
         (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) draw κ)
       Within (fun _ _ => 0) := by
   intro κ _ Z _
-  have heq : Computational.sampled (exec (pkeProtocol E) A C Z) draw κ =
-      Computational.sampled
-        (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) draw κ :=
-    congrArg (fun f => (draw κ).eval.bind f)
-      (funext fun aux => eval_exec_pkeProtocol_of_mem E A h0 Z κ aux)
-  dsimp only
-  rw [heq, Game.advantage_self]
+  simp only [Computational.sampled, eval_exec_pkeProtocol_of_mem E A h0 Z, Game.advantage_self,
+    le_rfl]
 
 /-- Conditional algebraic transfer step (not a concrete security theorem; #5293, #8377): combines
 `pkeProtocol_corruptDecryptor_indistinguishableWithin` (`0 ∈ C`, sealed-key corruption model) and
@@ -143,7 +137,9 @@ theorem pkeProtocol_corruptDecryptor_indistinguishableWithin (E : WordPKEScheme)
 `PKESavedCoinWithin` depends on `pkeSim E` via `RepliesFitOn` and assumes `WithinCCA` on the
 proof-constructed `pkeCCA2Adversary`. -/
 theorem pkeProtocol_indistinguishableWithin_of_reduction_within {E : WordPKEScheme}
-    (hLeak : E.LeakagePPT) (hCorr : E.Correct) {Q R : Type}
+    (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
+    (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
+    (hCorr : E.Correct) {Q R : Type}
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     (C : Finset (Fin 2)) (draw : Computational.Sampler)
     {Res UCRes : Type*} {WithinCCA : ℕ → Res → Encryption.WordCCA2Adversary → Prop}
@@ -169,8 +165,8 @@ theorem pkeProtocol_indistinguishableWithin_of_reduction_within {E : WordPKESche
     dsimp only [PKESavedCoinWithin] at hW
     obtain ⟨L, clk, decBound, k, Control, machine, hfitR, hfitI, hsaved, hqb, hdecSat, hAdvW⟩ :=
       hW h0
-    rw [advantage_pkeProtocol_eq_cca2 hLeak hCorr A h0 Z L draw clk decBound (fun _ => hops κ r)
-      machine hsaved κ hfitR hfitI hqb hdecSat]
+    rw [advantage_pkeProtocol_eq_cca2 hCorr A h0 Z L draw clk decBound (fun _ => hops κ r)
+      machine κ (hdummyValid κ) (hdummyIdem κ) hsaved hfitR hfitI hqb hdecSat]
     exact mul_le_mul_of_nonneg_left (hCCA κ (mapRes κ r) _ hAdvW) zero_le
 
 /-- Conditional algebraic transfer step (not a concrete security theorem; #5293, #8377):
@@ -203,8 +199,7 @@ theorem pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within
         if (0 : Fin 2) ∈ C then 0 else dyadicSize (hops κ r) * εCCA κ (mapRes κ r)) := by
   let E : WordPKEScheme := { keyGen, encrypt, decrypt }
   exact pkeProtocol_indistinguishableWithin_of_reduction_within
-    (wordPKEScheme_leakagePPT (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt))
-    hCorr A C draw
+    (fun _ _ _ => rfl) (fun _ m _ => by simp) hCorr A C draw
     ((wordPKEScheme_validPair (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) ▸ hCCA)
     mapRes hops
 

@@ -800,10 +800,9 @@ private theorem pkeSavedCoinWithin_dummy_of_replyFit {E : WordPKEScheme} {Z : Pr
     (draw : Computational.Sampler) {hops : ℕ}
     (hqb : ∀ L κ aux, ((absorbAdversary ∅ (dummyAdversary 2 _ _) Z κ aux).lowerWith
       pkeExecWire L).IsQueryBounded hops)
-    (decBound : ℕ → List Bool → ℕ)
-    (hdecSat : ∀ κ' keys, keys ∈ (E.keyGen κ').eval.support → ∀ c,
-      (encSilentOption encBits (E.decrypt κ' keys.2 c)).length ≤ decBound κ' c)
-    (κ : ℕ) :
+    (decBound : ℕ → List Bool → ℕ) (κ : ℕ)
+    (hdecSat : ∀ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
     PKESavedCoinWithin E ∅ (dummyAdversary 2 _ _) draw
       (fun _ (_ : Unit) _ => True) (fun _ _ => ()) (fun _ _ => hops) κ () Z := by
   intro _
@@ -821,13 +820,13 @@ private theorem pkeSavedCoinWithin_dummy_of_replyFit {E : WordPKEScheme} {Z : Pr
     hZ'.preprocess (input := encProd encUnary encBits)
       (prepare := fun p : ℕ × List Bool => ⟨p.1, LH p.1 p.2, p.2⟩) hprep
   obtain ⟨k, Control, _, machine, cm, dm, _, hsaved⟩ := hprog.exists_savedCoins
-  exact ⟨LH, fun κ' aux => cm * ((encProd encUnary encBits (κ', aux)).length + 1) ^ dm, decBound,
+  exact ⟨LH κ, fun κ' aux => cm * ((encProd encUnary encBits (κ', aux)).length + 1) ^ dm, decBound,
     k, Control, machine,
     fun aux _ s0 hs0 => (hfitR ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap
       (Nat.le_max_left _ _),
     fun aux _ s0 hs0 => (hfitI ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap
       (Nat.le_max_right _ _),
-    hsaved, fun aux _ => hqb (LH κ aux) κ aux, hdecSat, trivial⟩
+    fun aux _ => hsaved (κ, aux), fun aux _ => hqb (LH κ aux) κ aux, hdecSat, trivial⟩
 
 -- 5. Positive concrete UC PKE client on the 7-query `emptyRoundTripEnv` (`trivialPKE`, `hops = 7`):
 --    exercises `pkeProtocol_corruptDecryptor_indistinguishableWithin` (`C = {0}`, `{0, 1}`) and
@@ -870,8 +869,8 @@ example (κ : ℕ) :
     rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact OracleComp.IsCostBounded.pure _ 0
   have hW := pkeSavedCoinWithin_dummy_of_replyFit emptyRoundTripEnv_isPPT emptyRoundTripEnv_replyFit
-    (fun _ => pure []) hqb (fun _ _ => 10)
-    (fun _ _ _ _ => by simp [trivialPKE, encSilentOption, encOption, encBits]) κ
+    (fun _ => pure []) hqb (fun _ _ => 10) κ
+    (fun _ _ _ => by simp [trivialPKE, encSilentOption, encOption, encBits])
   have hCCA : Game.IndistinguishableWithin
       (fun adv n => (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
         trivialPKE.encrypt trivialPKE.decrypt adv false n).eval)
@@ -884,8 +883,8 @@ example (κ : ℕ) :
         trivialPKE.encrypt trivialPKE.decrypt adv true n).eval := rfl
     dsimp only
     rw [heq, Game.advantage_self]
-  have hEmpty := pkeProtocol_indistinguishableWithin_of_reduction_within trivialPKE_leakagePPT
-    trivialPKE_correct (dummyAdversary 2 _ _) ∅ (fun _ => pure []) hCCA
+  have hEmpty := pkeProtocol_indistinguishableWithin_of_reduction_within (fun _ _ _ => rfl)
+    (fun _ _ _ => rfl) trivialPKE_correct (dummyAdversary 2 _ _) ∅ (fun _ => pure []) hCCA
     (fun _ _ => ()) (fun _ _ => 7) κ () emptyRoundTripEnv hW
   simp only [Finset.notMem_empty, ↓reduceIte, mul_zero] at hEmpty
   exact ⟨le_antisymm h0 zero_le, le_antisymm h01 zero_le, le_antisymm hEmpty zero_le⟩
@@ -921,8 +920,8 @@ example :
   have hE : WordPKEScheme.mk idPKEWord.keyGen idPKEWord.encrypt idPKEWord.decrypt
       (fun _ _ => true) (fun _ m => List.replicate m.length false) = idPKEWord := rfl
   have hW := pkeSavedCoinWithin_dummy_of_replyFit wordDistEnv_isPPT wordDistEnv_replyFit
-    wordDistDraw hqb (fun _ c => (encSilentOption encBits (some c)).length)
-    (fun _ _ _ _ => le_rfl) 0
+    wordDistDraw hqb (fun _ c => (encSilentOption encBits (some c)).length) 0
+    (fun _ _ _ => le_rfl)
   have hle := pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within
     (keyGen := idPKEWord.keyGen) (encrypt := idPKEWord.encrypt) (decrypt := idPKEWord.decrypt)
     (hE.symm ▸ idPKEWord_correct) (dummyAdversary 2 _ _) ∅ wordDistDraw hCCA (fun _ _ => ())
