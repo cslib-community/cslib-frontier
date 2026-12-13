@@ -584,15 +584,13 @@ private theorem crtPrefixTest_wrong_guess_fixed_out [DecidableEq IV]
       ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩)
     (fun hIn => eSplit.symm (hIn, hOut)) wStar (fun hIn mask i => hIn (eIdx i) mask)
     (uniformOfFintype_map_equiv (gateQueryRowEquiv nMask eIdx)) base fun hIn mask i => ?_
-  have hsubMem :
-      gateQueryEmbedding iv sub candFun i ∈
-        wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active :=
-    Finset.mem_image_of_mem (gateQueryEmbedding iv sub candFun) (Finset.mem_univ i)
+  have hsubMem : gateQueryEmbedding iv sub candFun i ∈
+      wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active :=
+    Finset.mem_image_of_mem _ (Finset.mem_univ i)
   rw [show (⟨(honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-        (eSplit.symm (hIn, hOut))).iv, sub i,
-      candidateLabel (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-        (eSplit.symm (hIn, hOut))) wStar (sub i)⟩ : H5Query IV nMult lam) = emb i from rfl,
-    add_comm _ (base mask i)]
+      (eSplit.symm (hIn, hOut))).iv, sub i, candidateLabel (honestCRTMaskTable iv L0 uPrefix
+      wPrefix active F maskInput (eSplit.symm (hIn, hOut))) wStar (sub i)⟩ : H5Query IV nMult lam)
+      = emb i from rfl, add_comm _ (base mask i)]
   simp [honestCRTMaskTable, eSplit, eIdx, gateQueryEmbeddingEquiv, Equiv.subtypeEquivRight,
     Equiv.subtypeEquiv, emb, base, (hnot i).1, (hnot i).2.1, (hnot i).2.2, hsubMem]
 
