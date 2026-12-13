@@ -22,18 +22,17 @@ import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
 /-!
-# Jacobi's Exact Four-Square Counting Formula and Lagrange's Theorem
+# Jacobi's Exact Four-Square Counting Formula
 
 Computable (`0` `noncomputable` public definitions) formalization of C. G. J. Jacobi's (1829) exact
-four-square counting formula `r₄(n) = 8 ∑_{d ∣ n, ¬ 4 ∣ d} d` and J.-L. Lagrange's (1770)
-four-square theorem, with a zero-`Real`, zero-`Complex` public import closure:
+four-square counting formula `r₄(n) = 8 ∑_{d ∣ n, ¬ 4 ∣ d} d`, with a zero-`Real`, zero-`Complex`
+public import closure:
 
 * Computable `Finset` of signed integer four-square representations `fourSquareReps n` and exact
   count `fourSquareCount n = r₄(n)` with base value `fourSquareCount_zero`.
 * Exact odd formula `fourSquareCount_odd` (`r₄(u) = 8 σ₁(u)`), even formula
   `fourSquareCount_two_pow_mul_odd` (`r₄(2^k · u) = 24 σ₁(u)`), unified formula
-  `jacobi_fourSquareCount`, coprime multiplicativity `fourSquareCount_coprime_mul`, and
-  `lagrange_four_squares` as a positivity corollary.
+  `jacobi_fourSquareCount`, and coprime multiplicativity `fourSquareCount_coprime_mul`.
 
 ## Main definitions
 
@@ -55,8 +54,6 @@ four-square theorem, with a zero-`Real`, zero-`Complex` public import closure:
   `r₄(n) = 8 ∑_{d ∣ n, ¬ 4 ∣ d} d` for all `n ≥ 1`.
 * `Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_coprime_mul`: coprime
   multiplicativity `r₄(m n) · 8 = r₄(m) · r₄(n)`.
-* `Cslib.NumberTheory.QuadraticFormsAndFourSquares.lagrange_four_squares`: every `n : ℕ` is a sum
-  of four natural squares.
 
 ## Implementation notes
 
@@ -70,7 +67,8 @@ The proof counts Hurwitz quaternions of norm `n` (`hurwitzNormSet n`):
    `|hurwitzNormSet u| = 24 σ₁(u)` by strong induction on odd `u`.
 
 `HurwitzQuaternions` and `HurwitzModPrime` are private proof imports so the public import closure
-depends only on elementary `ℕ`/`ℤ`/`Finset` APIs.
+depends only on elementary `ℕ`/`ℤ`/`Finset` APIs. For qualitative four-square existence (Lagrange's
+four-square theorem), Mathlib already provides `Nat.sum_four_squares`.
 
 ## References
 
@@ -78,8 +76,6 @@ depends only on elementary `ℕ`/`ℤ`/`Finset` APIs.
   1829, §§40, 65–66.
 * A. Hurwitz, *Ueber die Zahlentheorie der Quaternionen*, Nachr. Ges. Wiss. Göttingen Math.-Phys.
   Kl. (1896), 313–340.
-* J.-L. Lagrange, *Démonstration d'un théorème d'arithmétique*, Nouv. Mém. Acad. Roy. Sci.
-  Belles-Lettres Berlin (1770, publ. 1772), 123–133.
 -/
 
 namespace Cslib.NumberTheory.QuadraticFormsAndFourSquares
@@ -1062,29 +1058,6 @@ theorem fourSquareCount_coprime_mul {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n) (h
     have h2g : 2 ∣ Nat.gcd (2 ^ a * u) (2 ^ b * v) := Nat.dvd_gcd h2m h2n
     rw [hcop.gcd_eq_one] at h2g
     omega
-
-/-- **Lagrange's (1770) Four-Square Theorem:** every `n : ℕ` is a sum of four squares in `ℕ`. -/
-theorem lagrange_four_squares (n : ℕ) : ∃ a b c d : ℕ, a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = n := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact ⟨0, 0, 0, 0, rfl⟩
-  · have hjac := jacobi_fourSquareCount hn
-    have h1mem : 1 ∈ (Finset.Icc 1 n).filter (fun d => d ∣ n ∧ ¬ 4 ∣ d) := by
-      simp only [Finset.mem_filter, Finset.mem_Icc]
-      exact ⟨⟨le_rfl, hn⟩, one_dvd n, by decide⟩
-    have hsum_pos : 1 ≤ ∑ d ∈ (Finset.Icc 1 n).filter (fun d => d ∣ n ∧ ¬ 4 ∣ d), d :=
-      Finset.single_le_sum (f := fun d => d) (fun _ _ => Nat.zero_le _) h1mem
-    have hcnt_pos : 0 < (fourSquareReps n).card := by
-      change 0 < fourSquareCount n
-      omega
-    obtain ⟨⟨a, b, c, d⟩, hq⟩ := Finset.card_pos.mp hcnt_pos
-    rw [mem_fourSquareReps_iff] at hq
-    dsimp only at hq
-    refine ⟨a.natAbs, b.natAbs, c.natAbs, d.natAbs, ?_⟩
-    have hZ : ((a.natAbs ^ 2 + b.natAbs ^ 2 + c.natAbs ^ 2 + d.natAbs ^ 2 : ℕ) : ℤ) = (n : ℤ) := by
-      push_cast
-      rw [sq_abs, sq_abs, sq_abs, sq_abs]
-      exact hq
-    exact_mod_cast hZ
 
 end
 

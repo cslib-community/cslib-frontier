@@ -31,8 +31,9 @@ theory:
    Doubled-coordinate Hurwitz integer quaternion ring (`HurwitzQuat`), norm-Euclidean left
    division, enumeration of all `24` Hurwitz units (A. Hurwitz 1896), explicit `M₂(ZMod p)`
    representation giving `p + 1` norm-`p` left ideals for odd primes `p`, and C. G. J. Jacobi's
-   (1829) exact formula `r₄(n) = 8 ∑_{d ∣ n, ¬ 4 ∣ d} d` with odd, even, coprime-multiplicativity,
-   and J.-L. Lagrange's (1770) four-square corollaries.
+   (1829) exact formula `r₄(n) = 8 ∑_{d ∣ n, ¬ 4 ∣ d} d` with odd, even, and
+   coprime-multiplicativity corollaries (for qualitative four-square existence, Mathlib provides
+   `Nat.sum_four_squares`).
 
 ## Main definitions
 
@@ -67,8 +68,7 @@ theory:
   `Cslib.NumberTheory.QuadraticFormsAndFourSquares.jacobi_fourSquareCount`,
   `Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_odd`,
   `Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_two_pow_mul_odd`,
-  `Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_coprime_mul`,
-  `Cslib.NumberTheory.QuadraticFormsAndFourSquares.lagrange_four_squares`.
+  `Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_coprime_mul`.
 
 ## Implementation notes
 
@@ -83,8 +83,7 @@ closure remains free of `Real`, `Complex`, and matrix-algebra dependencies.
   `∑_{h=0}^n C_h x^{n-h} y^h = P`*, Giorn. Mat. Battaglini **46** (1908), 33–90.
 * A. Nitaj, *L'algorithme de Cornacchia*, Expo. Math. **13** (1995), no. 4, 358–365.
 * J.-L. Lagrange, *Solution d'un problème d'arithmétique*, Mélanges Philos. Math. Soc. Roy. Turin
-  **4** (1766–1769, publ. 1773), Œuvres de Lagrange, Vol. 1, 671–731; *Démonstration d'un théorème
-  d'arithmétique*, Nouv. Mém. Acad. Roy. Sci. Belles-Lettres Berlin (1770, publ. 1772), 123–133.
+  **4** (1766–1769, publ. 1773), Œuvres de Lagrange, Vol. 1, 671–731.
 * A. Hurwitz, *Ueber die Zahlentheorie der Quaternionen*, Nachr. Ges. Wiss. Göttingen Math.-Phys.
   Kl. (1896), 313–340.
 * C. G. J. Jacobi, *Fundamenta Nova Theoriae Functionum Ellipticarum*, Borntraeger, Königsberg,
