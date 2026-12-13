@@ -8318,6 +8318,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Assigns
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteEvaluatorCorrect
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationOracle
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Padding
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerify
 public import CslibFrontier.Foundations.Data.Int.Residue
@@ -11419,6 +11420,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEd
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSCorrect
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.LowerBound
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Asymptotics
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalSimulation
 public import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CheckGens
@@ -16211,6 +16213,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMean
 public import CslibFrontier.Computability.PostCorrespondence.OfTM0
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.DarbouxNormalForm
 public import CslibFrontier.Computability.Languages.RegularSubstitution
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Gadget
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Latch
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.OrderCount
@@ -16875,6 +16878,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpPr
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Round
 public import CslibFrontier.Computability.Circuit.Frontier.SumsetBridge
 public import CslibFrontier.Computability.Communication.NOF.Grolmusz
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteReloc
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Words
