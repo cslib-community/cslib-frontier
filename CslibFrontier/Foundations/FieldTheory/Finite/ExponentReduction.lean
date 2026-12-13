@@ -57,7 +57,7 @@ open Finset MvPolynomial
   if n = 0 then 0 else (n - 1) % (q - 1) + 1
 
 /-- Zero reduces to zero under `redExp`. -/
-theorem redExp_zero (q : ℕ) : redExp q 0 = 0 := rfl
+@[simp] theorem redExp_zero (q : ℕ) : redExp q 0 = 0 := rfl
 
 /-- For `1 < q`, every reduced exponent is at most `q - 1`. -/
 theorem redExp_le {q n : ℕ} (hq : 1 < q) : redExp q n ≤ q - 1 := by
