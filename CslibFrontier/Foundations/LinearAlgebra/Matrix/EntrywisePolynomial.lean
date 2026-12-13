@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Polynomial.Eval.Degree
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.AlonPerturbedIdentityAndXorSplitting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Rank after applying a polynomial to each entry
