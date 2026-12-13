@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Iteration
--- Reads the private explicit-clock lemmas `tidy_of_inO`, `tidy_map_with_retained` and
--- `time_map_with_retained`, which state tidy computability and so cannot be public in this
--- layer, as `Capture.lean` reads `Internal/Oracle/Time.lean`.
-import all CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -83,9 +79,9 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, v.1)) :=
     ⟨inferInstance, _, _, inferInstance, queryTakePTM op, fun v => by
       simpa using (runsWords_queryTakePTM op v.1 v.2 []).computesTidily_map⟩
-  obtain ⟨c, h⟩ := tidy_map_with_retained (frame := state) (keep := id) (post := update)
+  obtain ⟨c, h⟩ := hq.map_with_retained (frame := state) (keep := id) (post := update)
     (read := fun s => Tq s + (state s).length) (Sp := Sq) (Sk := fun s => (state s).length)
-    (finish := fun s => (List.wordsLe Bool (limit s)).sup (fun r => Tu (s, r))) hq
+    (finish := fun s => (List.wordsLe Bool (limit s)).sup (fun r => Tu (s, r)))
     (hrequest.mono 1 (fun s => by omega) (fun s => by omega))
     (hF.mono 1 (fun s => by omega) (fun s => by omega)) hupdate
     (fun s State oracle st z hz => by
@@ -116,11 +112,24 @@ private theorem countdownZero_tidy {σ Operation : Type} [DecidableEq Operation]
         FunctionOracleComp Operation (List Bool))) := by
   have h := ComputableInO.ite (encMid := encBits) hzero (ComputableInO.const ([] : List Bool))
     (ComputableInO.const [true])
-  obtain ⟨k, Q, hQ, M, c, hM⟩ := tidy_of_inO (Operation := Operation) h
+  obtain ⟨c, _, k, Q, hQ, M, hM⟩ :=
+    Internal.Oracle.ComputesTidilyInTimeOn.of_inO (Operation := Operation) h
   refine ⟨2 * c, inferInstance, k, Q, hQ, M, fun x => ?_⟩
   refine ((hM x).mono ?_).congr fun State oracle s => ?_
-  · split <;> nlinarith
+  · simp only [ite_self]
+    nlinarith
   · simp [encBits, decide_eq_true_eq]
+
+private theorem computesOracleInTimeOn_of_tidy {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {t : α → ℕ}
+    {program : α → FunctionOracleComp Operation β}
+    (h : Internal.Oracle.ComputesTidilyInTimeOn input output t program) :
+    ComputesOracleInTimeOn input output t program := by
+  obtain ⟨hops, k, Q, hQ, M, hM⟩ := h
+  exact ⟨hops, k, Q, hQ, M, fun a State oracle s =>
+    ⟨((hM a).runOracle oracle s).symm,
+      ((hM a) []).halted oracle s (M.initialConfig (input a))
+        (Cfg.init_eq_wordsCfg M.initial (input a)) (fun _ => rfl)⟩⟩
 
 /-- **A countdown loop of queries at an explicit clock.** Let a program prepare a state from its
 input and keep a framed word, each within `read a` steps, then run `countdownStep` until the
@@ -204,10 +213,11 @@ theorem exists_computesOracleInTimeAndQueriesOn_countdown
       (hbase _) (fun i x hi hx y hy => ?_) z.1 hz')
     obtain ⟨reply, hl, rfl⟩ := hsupp x y hy
     exact hpreserve _ i x reply hi hx hl
-  obtain ⟨c, hm⟩ := time_map_with_retained hR hprepare hkeep hpost hfin
+  obtain ⟨c, hM⟩ := hR.map_with_retained hprepare hkeep hpost hfin
   have hstepQ (x : σ) : (step x).IsQueryBounded 1 :=
     ProbOracleComp.isCostBounded_query_map_bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  refine ⟨c * (6 * cz + 3 * cs + 43), hm.mono fun a => ?_, fun a => ?_⟩
+  refine ⟨c * (6 * cz + 3 * cs + 43), (computesOracleInTimeOn_of_tidy hM).mono fun a => ?_,
+    fun a => ?_⟩
   · dsimp only [tRound]
     generalize remaining (prepare a) = r
     generalize round (prepare a) = q

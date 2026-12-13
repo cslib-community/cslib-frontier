@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -31,8 +32,8 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
   products and synthetic division by `X + m`.
 * `Cslib.Crypto.BonehBoyenSig.QSDHInput`, `encQSDHInput`, `QSDHAdversary`: word-level `q`-SDH
   instance bundle and strict-PPT adversary interface.
-* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`: the `q`-SDH experiment and asymptotic
-  hardness predicate.
+* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`, `qsdhGuessGen`: the `q`-SDH experiment,
+  asymptotic hardness predicate, and trivial `0`-SDH generator-guessing adversary.
 
 ## Main results
 
@@ -42,6 +43,9 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
 * `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_polyProd`,
   `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_polyDivLinear`: uniform plain polynomial-time
   certificates.
+* `Cslib.Crypto.BonehBoyenSig.isPPT_qsdhGuessGen`,
+  `Cslib.Crypto.BonehBoyenSig.qsdhGame_qsdhGuessGen_apply_true`: uniform strict-PPT certificate
+  and exact `E_{d ← setup n}[1 / order d]` winning probability of `qsdhGuessGen`.
 -/
 
 public section
@@ -49,7 +53,7 @@ public section
 namespace Cslib.Crypto.BonehBoyenSig
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Polynomial products and synthetic division modulo `q` -/
 
@@ -409,5 +413,47 @@ in tests). -/
     ∀ adversary : QSDHAdversary P,
       adversary.IsPPT →
       Negligible fun n => Game.succProbability (qsdhGame P deg setup adversary n)
+
+/-- Trivial uniform strict-PPT `q`-SDH adversary guessing `(0, g₀)`, which wins `qsdhGame` iff
+the secret exponent satisfies `x = 1`, i.e., with probability `E_{d ← setup n}[1 / order d]`. -/
+@[expose] def qsdhGuessGen (P : PairingGroupFamily) : QSDHAdversary P :=
+  fun _ inp => pure (0, P.G₀.encode inp.desc (P.G₀.generator inp.desc))
+
+/-- `qsdhGuessGen` is uniformly strict PPT. -/
+theorem isPPT_qsdhGuessGen (P : PairingGroupFamily) : (qsdhGuessGen P).IsPPT := by
+  rw [QSDHAdversary.IsPPT]
+  realize_ppt [qsdhGuessGen]
+
+/-- Exact winning probability mass of `qsdhGuessGen` in `qsdhGame`: for every degree schedule
+`deg`, setup law `setup`, and security parameter `n`, `qsdhGuessGen` wins with probability
+`∑' d, setup n d * (P.G₀.order d)⁻¹`. -/
+theorem qsdhGame_qsdhGuessGen_apply_true (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
+    qsdhGame P deg setup (qsdhGuessGen P) n true =
+      ∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹) := by
+  simp only [qsdhGame, qsdhGuessGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ProbComp.eval_pure, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  refine tsum_congr fun d => congrArg (setup n d * ·) ?_
+  have heq : ∀ x : ZMod (P.G₀.order d),
+      (x + ((0 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 ∧
+        P.G₀.encode d (P.G₀.generator d) =
+          P.G₀.encode d ((x + ((0 : ℕ) : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)) ↔
+      x = 1 := by
+    intro x
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    constructor
+    · rintro ⟨hx0, henc⟩
+      have h1 : (1 : ZMod (P.G₀.order d)) • P.G₀.generator d =
+          (x + 0)⁻¹ • P.G₀.generator d := by
+        simpa only [one_smul, Nat.cast_zero] using P.G₀.encode_injective d henc
+      have hsc := P.G₀.smul_generator_injective d h1
+      have hx0' : x ≠ 0 := by simpa only [Nat.cast_zero, add_zero] using hx0
+      simpa only [one_mul, add_zero, inv_mul_cancel₀ hx0'] using congrArg (· * x) hsc
+    · rintro rfl
+      rw [Nat.cast_zero, add_zero, inv_one, one_smul]
+      exact ⟨one_ne_zero, rfl⟩
+  simp only [heq]
+  rw [Cslib.Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
 
 end Cslib.Crypto.BonehBoyenSig

@@ -52,7 +52,8 @@ theorem conjTranspose_sqrtEffect (M : POVM A ι) (a : A) : (M.sqrtEffect a)ᴴ =
 theorem norm_outcomeVector_sq (M : POVM A ι) (ψ : EuclideanSpace ℂ ι) (a : A) :
     ‖M.outcomeVector ψ a‖ ^ 2 = M.prob ψ a := by
   apply Complex.ofReal_injective
-  rw [ofReal_prob, Complex.ofReal_pow, ← EuclideanSpace.star_dotProduct_self_eq_norm_sq,
+  rw [ofReal_prob, Complex.ofReal_pow,
+    ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
     outcomeVector, WithLp.ofLp_toLp, star_mulVec, ← dotProduct_mulVec, mulVec_mulVec,
     conjTranspose_sqrtEffect, sqrtEffect_mul_self]
 

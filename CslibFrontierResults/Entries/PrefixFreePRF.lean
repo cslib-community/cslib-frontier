@@ -63,7 +63,9 @@ register_result "cascade-multi-query-universality" where
   ]
   theorems := [
     Cslib.Crypto.PseudorandomFunctionOver.isMultiQueryUHF_cascade,
-    Cslib.Crypto.UHF.succProbability_multiQueryGame_cascade_le_pointwise
+    Cslib.Crypto.UHF.succProbability_multiQueryGame_cascade_le,
+    Cslib.Crypto.UHF.isOraclePPT_cascadeMultiQueryReduction,
+    Cslib.Crypto.UHF.isQueryBounded_cascadeMultiQueryReduction
   ]
   scope := "A uniform strict PPT adversary submits a batch of aligned bit words before seeing \
     replies. The hash uses a uniform n-bit key and n-bit digests. Width and block cap are \
@@ -74,10 +76,11 @@ register_result "cascade-multi-query-universality" where
     and block cap. \
     Only the empty word can be valid when either is zero. \
     The single-pair result also follows in this regime. The single-pair entry covers the route \
-    through Theorem 7.3 for small alphabets. The uniform reduction gives asymptotic security. \
-    The pointwise witness of (7.11) may vary with the parameter. Its advantage is for the \
-    ordinary one-block PRF game, as in (6.15), and the birthday term counts unordered pairs, \
-    choose(Q, 2) over 2^n."
+    through Theorem 7.3 for small alphabets. The uniform reduction `cascadeMultiQueryReduction` \
+    is certified strict oracle PPT and `Q n`-query bounded across all security parameters, \
+    incurring the fair-coin dyadic sampling factor `dyadicSize (ℓ n + 1) * dyadicSize (Q n)` \
+    (at most 4 * (ℓ n + 1) * Q n for positive caps) on the one-block PRF advantage, and the \
+    birthday term counts unordered pairs, choose(Q n, 2) over 2^n."
 
 register_result "cbc-mac-computational-universality" where
   title := "CBC-MAC from a secure PRF is computationally universal"
@@ -169,7 +172,9 @@ register_result "nested-mac-word-prf" where
     a block width at least n. The real game uses two independent uniform keys, with zeros \
     appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
     function on the same bounded whole-block domain, including the empty message. Both \
-    return empty replies for malformed words. The pointwise companion to (6.20) retains \
-    the exact pair count for every query cap. If the cap exceeds the positive-width block \
-    alphabet, the birthday term already bounds advantage by one. At width zero only the \
-    empty word is valid. The certified inner wrapper may vary with n."
+    return empty replies for malformed words. The uniform concrete companion to (6.20) retains \
+    the exact pair count for every query cap, using explicit strict oracle-PPT outer and inner \
+    wrappers (`UHF.cascadeMultiQueryReduction`) across all security parameters with the \
+    fair-coin dyadic sampling factor `dyadicSize (ℓ n + 1) * dyadicSize (Q n)`. If the cap \
+    exceeds the positive-width block alphabet, the birthday term already bounds advantage by \
+    one. At width zero only the empty word is valid."

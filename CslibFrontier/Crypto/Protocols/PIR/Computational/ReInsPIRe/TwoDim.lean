@@ -67,7 +67,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE
 open scoped BigOperators
 
 /-! ### CMux-Tree Folding -/

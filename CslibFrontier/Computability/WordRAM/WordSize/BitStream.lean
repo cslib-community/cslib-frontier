@@ -54,11 +54,14 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 ## Main results
 
 * `packedWords_zero`, `packedWords_mono`, `mul_le_mul_packedWords`, `bit_div_lt_packedWords`,
-  `width_le_three_mul_half`, `packedWords_succ_le`: tight sizing and limb-capacity bounds.
+  `width_le_three_mul_half`, `packedWords_succ_le`, `mul_div_decomp`,
+  `packedWords_eq_div_add_ite`: tight sizing, overflow-free division decomposition, and
+  limb-capacity bounds.
 * `readBit_eq_testBit`, `testBit_readWord`, `readBit_writeWord`: bit-level interface lemmas.
 * `readWord_lt`, `readWord_writeWord_self`, `readWord_writeWord_of_ne`, `writeWord_lt_two_pow`,
   `writeWord_outside`, `readWord_congr`, `readWord_eq_readPacked`, `writeWord_eq_writePacked`,
-  `PackedMem.write`, `PackedMem.congr`, `packedMem_zero`: pure bit-stream and invariant laws.
+  `PackedMem.write`, `PackedMem.congr`, `PackedMem.unique`, `packedMem_zero`: pure bit-stream and
+  invariant laws.
 * `readSliceCode_execBounded`, `writeSliceCode_execBounded`: frontier-bounded `ExecBounded`
   specifications for an arbitrary frontier limit `L` guarded by `hact`.
 * `readWordSingleCode_execBounded`, `writeWordSingleCode_execBounded`,
@@ -134,6 +137,22 @@ theorem packedWords_succ_le {S w₁ w₂ C : ℕ} (hC : w₁ ≤ C * w₂) :
 
 /-! ## Section 2: Overflow-free offset decomposition for arbitrary `w₁` -/
 
+/-- Overflow-free decomposition of `(N * w₁) / w₂` into `w₂`-quotient and remainder terms. -/
+theorem mul_div_decomp {N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
+    (N * w₁) / w₂ = N * (w₁ / w₂) + ((N / w₂) * (w₁ % w₂) + ((N % w₂) * (w₁ % w₂)) / w₂) := by
+  have h : N * w₁ = N * (w₁ % w₂) + (N * (w₁ / w₂)) * w₂ := by
+    conv_lhs => rw [← Nat.div_add_mod w₁ w₂]
+    ring
+  rw [h, Nat.add_mul_div_right _ _ hw₂, Nat.add_comm, ← BitPackedArray.wordOffset_eq_mul_div hw₂]
+  rfl
+
+/-- Express `packedWords S w₁ w₂` as `(S * w₁) / w₂` plus `1` iff `(S * w₁) % w₂ ≠ 0`. -/
+theorem packedWords_eq_div_add_ite {S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
+    packedWords S w₁ w₂ = (S * w₁) / w₂ + if (S * w₁) % w₂ = 0 then 0 else 1 := by
+  rw [packedWords]
+  have := Nat.succ_mul (S * w₁ / w₂) w₂
+  split_ifs <;> stride_omega
+
 private def wideWordOffset (w₁ w₂ idx : ℕ) : ℕ :=
   idx * (w₁ / w₂) + BitPackedArray.wordOffset (w₁ % w₂) w₂ idx
 
@@ -141,22 +160,12 @@ private def wideBitOffset (w₁ w₂ idx : ℕ) : ℕ :=
   BitPackedArray.bitOffset (w₁ % w₂) w₂ idx
 
 private theorem wideWordOffset_eq_mul_div {w₁ w₂ idx : ℕ} (hw₂ : 0 < w₂) :
-    wideWordOffset w₁ w₂ idx = (idx * w₁) / w₂ := by
-  rw [wideWordOffset, BitPackedArray.wordOffset_eq_mul_div hw₂]
-  have h : idx * w₁ = idx * (w₁ % w₂) + (idx * (w₁ / w₂)) * w₂ := by
-    conv_lhs => rw [← Nat.div_add_mod w₁ w₂]
-    ring
-  rw [h, Nat.add_mul_div_right _ _ hw₂, Nat.add_comm]
+    wideWordOffset w₁ w₂ idx = (idx * w₁) / w₂ :=
+  (mul_div_decomp hw₂).symm
 
 private theorem wideBitOffset_eq_mul_mod (w₁ w₂ idx : ℕ) :
     wideBitOffset w₁ w₂ idx = (idx * w₁) % w₂ := by
   rw [wideBitOffset, BitPackedArray.bitOffset_eq_mul_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
-
-private theorem packedWords_eq_wideOffset {S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
-    packedWords S w₁ w₂ = wideWordOffset w₁ w₂ S + if wideBitOffset w₁ w₂ S = 0 then 0 else 1 := by
-  rw [packedWords, wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod]
-  have := Nat.succ_mul (S * w₁ / w₂) w₂
-  split_ifs <;> stride_omega
 
 /-! ## Section 3: Pure continuous bit-stream layout -/
 
@@ -537,6 +546,38 @@ theorem PackedMem.congr {base S w₁ w₂ : ℕ} {src mem₁ mem₂ : ℕ → �
     have hlt : bit / w₂ < packedWords S w₁ w₂ := (Nat.div_lt_iff_lt_mul hw₂).mpr hhi
     rw [readBit_eq_testBit hw₂, ← heq _ (Nat.le_add_right _ _) (by omega), ← readBit_eq_testBit hw₂]
     exact h.trailing bit hlo hhi
+
+/-- Two `PackedMem` representations of the same active slice agree word-for-word on
+`[base, base + packedWords S w₁ w₂)`. -/
+theorem PackedMem.unique {base S w₁ w₂ : ℕ} {src m₁ m₂ : ℕ → ℕ}
+    (h₁ : PackedMem base S w₁ w₂ src m₁) (h₂ : PackedMem base S w₁ w₂ src m₂)
+    {a : ℕ} (hlo : base ≤ a) (hhi : a < base + packedWords S w₁ w₂) : m₁ a = m₂ a := by
+  rcases Nat.eq_zero_or_pos w₂ with rfl | hw₂
+  · exact absurd (by simpa [packedWords] using hhi) (Nat.not_lt.mpr hlo)
+  refine Nat.eq_of_testBit_eq fun b => ?_
+  by_cases hb : b < w₂
+  · set bit := (a - base) * w₂ + b
+    have hpos_lt : bit < packedWords S w₁ w₂ * w₂ := by stride_omega
+    have hdiv : bit / w₂ = a - base := by stride_omega
+    have hmod : bit % w₂ = b := by stride_omega
+    have hr (m : ℕ → ℕ) : readBit base w₂ m bit = (m a).testBit b := by
+      rw [readBit_eq_testBit hw₂, hdiv, hmod, Nat.add_sub_cancel' hlo]
+    rw [← hr m₁, ← hr m₂]
+    by_cases hp : bit < S * w₁
+    · have hw₁ : 0 < w₁ := Nat.pos_of_ne_zero fun h => by simp [h] at hp
+      have hi : bit / w₁ < S := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+      have hk : bit % w₁ < w₁ := Nat.mod_lt _ hw₁
+      have heq : bit / w₁ * w₁ + bit % w₁ = bit := by
+        rw [Nat.mul_comm]
+        exact Nat.div_add_mod _ _
+      have htb (m : ℕ → ℕ) : readBit base w₂ m bit =
+          (readWord base w₁ w₂ m (bit / w₁)).testBit (bit % w₁) := by
+        simp only [testBit_readWord, hk, heq, decide_true, Bool.true_and]
+      rw [htb m₁, htb m₂, h₁.read_eq _ hi, h₂.read_eq _ hi]
+    · rw [h₁.trailing _ (Nat.not_lt.mp hp) hpos_lt, h₂.trailing _ (Nat.not_lt.mp hp) hpos_lt]
+  · have hpow : 2 ^ w₂ ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) (Nat.not_lt.mp hb)
+    rw [Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (h₁.mem_lt a hlo hhi) hpow),
+      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (h₂.mem_lt a hlo hhi) hpow)]
 
 /-- A zero-initialized segment `[base, base + packedWords S w₁ w₂)` packs the all-zero source
 memory. -/
@@ -1597,8 +1638,7 @@ private theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {m
   set rem := (N * w₁) % w₂
   split_ifs with hrem
   · have hend : packedWords N w₁ w₂ = (N * w₁) / w₂ + 1 := by
-      rw [packedWords_eq_wideOffset hw₂, wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod,
-        ite_eq_right_iff.mpr (fun hn => by omega)]
+      rw [packedWords_eq_div_add_ite hw₂, ite_eq_right_iff.mpr (fun hn => by omega)]
     refine ⟨fun a ha =>
         Function.update_of_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha (Nat.le_add_right _ _))) _ _,
       fun a ha => Function.update_of_ne (by omega) _ _, fun a => ?_, fun bit hbit => ?_,
@@ -1622,7 +1662,7 @@ private theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {m
   · refine ⟨fun _ _ => rfl, fun _ _ => rfl, hmem, fun _ _ => rfl, fun bit hlo hhi => ?_⟩
     have hdm := Nat.div_add_mod (N * w₁) w₂
     have hend : packedWords N w₁ w₂ * w₂ = N * w₁ := by
-      rw [packedWords_eq_wideOffset hw₂, wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod,
+      rw [packedWords_eq_div_add_ite hw₂,
         ite_eq_left_iff.mpr (fun hn => absurd (by omega) hn), Nat.add_zero, Nat.mul_comm]
       omega
     omega
@@ -1634,9 +1674,17 @@ private theorem packedEnd_exec {base N w₁ w₂ L : ℕ} {x : Data 10} (hw₂ :
       y.regs 0 = base ∧ y.regs 1 = N ∧ y.regs 9 = w₁ ∧
       y.regs 3 = base + (N * w₁) / w₂ ∧ y.regs 5 = (N * w₁) % w₂ ∧
       y.regs 6 = base + packedWords N w₁ w₂ := by
-  have hpe := packedWords_eq_wideOffset (S := N) (w₁ := w₁) hw₂
-  obtain ⟨x₁, h1, hm₁, h0, h1', _, h9, h3, h5⟩ := wideOffsetCode_execBounded (L := L) hw₂ hx hr0
-    hr1 hr9 (by fits)
+  have hpe := packedWords_eq_div_add_ite (S := N) (w₁ := w₁) hw₂
+  have hfit_div : Fits w₂ (base + wideWordOffset w₁ w₂ N) := by
+    rw [wideWordOffset_eq_mul_div hw₂]
+    have : base + N * w₁ / w₂ ≤ base + packedWords N w₁ w₂ := by
+      rw [hpe]
+      omega
+    fits
+  obtain ⟨x₁, h1, hm₁, h0, h1', _, h9, h3, h5⟩ :=
+    wideOffsetCode_execBounded (L := L) hw₂ hx hr0 hr1 hr9 hfit_div
+  rw [wideWordOffset_eq_mul_div hw₂] at h3
+  rw [wideBitOffset_eq_mul_mod] at h5
   have hsuf : ∃ y : Data 10, ExecWithin w₂
       (.seq (.op (.const 4 0)) <| .seq (.op (.copy 6 3)) <|
       .branch (.lt 4 5) (.seq (.op (.const 4 1)) (.op (.exactBin .add 6 6 4))) .skip) x₁ y 5 ∧
@@ -1646,14 +1694,10 @@ private theorem packedEnd_exec {base N w₁ w₂ L : ℕ} {x : Data 10} (hw₂ :
     have h1f : Fits w₂ 1 := Nat.one_lt_two_pow (by omega)
     refine WP.exists_execWithin ?_
     wram_exec [h3, h5, h1f]
-    · wram_simp [hm₁, h0, h1', h9, h3, h5, wideWordOffset_eq_mul_div hw₂,
-        wideBitOffset_eq_mul_mod]
-      rw [hpe, ite_eq_right_iff.mpr (fun hn => by omega), wideWordOffset_eq_mul_div hw₂,
-        Nat.add_assoc]
-    · wram_simp [hm₁, h0, h1', h9, h3, h5, wideWordOffset_eq_mul_div hw₂,
-        wideBitOffset_eq_mul_mod]
-      rw [hpe, ite_eq_left_iff.mpr (fun hn => absurd (by omega) hn), Nat.add_zero,
-        wideWordOffset_eq_mul_div hw₂]
+    · wram_simp [hm₁, h0, h1', h9, h3, h5]
+      rw [hpe, ite_eq_right_iff.mpr (fun hn => by omega), Nat.add_assoc]
+    · wram_simp [hm₁, h0, h1', h9, h3, h5]
+      rw [hpe, ite_eq_left_iff.mpr (fun hn => absurd (by omega) hn), Nat.add_zero]
     · exact hfit.of_le (by
         rw [hpe, ite_eq_right_iff.mpr (fun hn => by omega)]
         omega)
@@ -1673,9 +1717,8 @@ private theorem maskTail_exec {base N w₁ w₂ : ℕ} {x : Data 10} (hw₂ : 0 
     have hpow : Fits w₂ (2 ^ rem) := Nat.pow_lt_pow_right Nat.one_lt_two hrl
     have h1f : Fits w₂ 1 := Nat.one_lt_two_pow (by omega)
     have hbd : base + (N * w₁) / w₂ < base + packedWords N w₁ w₂ := by
-      have := packedWords_eq_wideOffset (S := N) (w₁ := w₁) hw₂
-      rw [wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod,
-        ite_eq_right_iff.mpr (fun hn => by omega)] at this
+      have := packedWords_eq_div_add_ite (S := N) (w₁ := w₁) hw₂
+      rw [ite_eq_right_iff.mpr (fun hn => by omega)] at this
       omega
     have hpre : ∃ x₁ : Data 10, ExecWithin w₂
         (.seq (.op (.const 6 1)) <| .seq (.op (.exactBin .shiftLeft 6 6 5)) <|

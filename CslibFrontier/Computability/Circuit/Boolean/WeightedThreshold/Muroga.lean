@@ -46,14 +46,6 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
 `{-1, 0, 1}` matrices bounds both `|w_int i|` and `|θ_int|` uniformly by `(k + 1)^{(k + 1) / 2}`
 (without the `2^{-k}` `{±1/2}`-centering factor of [Muroga1971], Theorem 9.3.2.1).
 
-## Main definitions
-
-* `Cslib.Circuits.Boolean.WeightedThreshold.intLtfEval`: computable integer-weight linear
-  threshold evaluation on `BitString k` with ties accepted (`.toNat`-product form matching
-  `ltfEval`; see `WeightedThreshold.evalLTF` in
-  `CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation` for the
-  `if`-sum form).
-
 ## Main results
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_int_sep_of_real_sep`: Hadamard-bounded integer
@@ -80,27 +72,6 @@ public section
 namespace Cslib.Circuits.Boolean.WeightedThreshold
 
 open Finset Module Matrix
-
-/-- Integer-weight linear threshold function `decide (θ ≤ ∑ i, w i * (x i).toNat)` on
-`BitString k`, accepting ties to match `ltfEval`. This uses the `.toNat`-product form matching
-`ltfEval` and linear-algebraic dot products (`ltfEval_intCast`); for the extensionally equal
-`if`-sum form `∑ i, if y i then w i else 0` used by binary carry-chain synthesis (without
-publicly importing this module's matrix/span dependencies), see `WeightedThreshold.evalLTF` in
-`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation`. -/
-@[expose]
-def intLtfEval {k : ℕ} (w : Fin k → ℤ) (θ : ℤ) (x : BitString k) : Bool :=
-  decide (θ ≤ ∑ i : Fin k, w i * (x i).toNat)
-
-/-- Evaluating real-weight `ltfEval` on integer-cast weights and threshold equals `intLtfEval`. -/
-@[simp]
-theorem ltfEval_intCast {k : ℕ} (w : Fin k → ℤ) (θ : ℤ) (x : BitString k) :
-    ltfEval (fun i => (w i : ℝ)) (θ : ℝ) x = intLtfEval w θ x := by
-  rw [ltfEval, intLtfEval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-  have hsum :
-      (∑ i : Fin k, (w i : ℝ) * ((x i).toNat : ℝ)) =
-        ((∑ i : Fin k, w i * ((x i).toNat : ℤ) : ℤ) : ℝ) := by
-    simp only [Int.cast_sum, Int.cast_mul, Int.cast_natCast]
-  rw [hsum, Int.cast_le]
 
 private theorem pow_succ_le_factorial_succ_sq (k : ℕ) :
     (k + 1) ^ (k + 1) ≤ ((k + 1).factorial) ^ 2 := by

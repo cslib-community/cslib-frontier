@@ -212,7 +212,7 @@ theorem keyGen_eq_of_mem_sampleSigningMaskSeeds {base : Xofs} {s : Level} {seed 
     read_ne_maskSeed_length h _ (by have := Keccak.length_bytesToBitsLE x; omega) k
   exact Xofs.keyGen_congr_of_reads level setup (agree_off_sampleSigningMaskSeeds h).1
     (bytes _ _ (by simp [FixedBytes.toList]))
-    (fun _ => bytes _ _
+    (fun _ _ => bytes _ _
       (by simp [nonceInput, Xofs.expandKeySeed, pair.background.h256.length_read]))
     fun x hx => bytes _ _ (ne_of_eq_of_ne hx (by cases level <;> decide))
 

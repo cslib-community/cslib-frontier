@@ -221,7 +221,7 @@ example :
     norm_num [t, FpTree.eval] at h1
   · have hdepth : litCircuit8.depth = 0 := by rw [FpCircuit.depth, FpCircuit.gateDepth]; rfl
     have h := fpCircuit_fpFourierTail_le (p := 3) (n := 8) (s := 2) (k := 8)
-      (by decide) (by decide) litCircuit8 (by rw [hdepth]; decide)
+      (by decide) litCircuit8 (by rw [hdepth]; decide)
     exact h.trans_eq (by simp [litCircuit8]; norm_num)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.FpFourierSwitching

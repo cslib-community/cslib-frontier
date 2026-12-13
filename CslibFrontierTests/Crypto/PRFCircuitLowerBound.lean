@@ -226,4 +226,60 @@ private theorem booleanPRF_uniform :
   simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self]
   exact negligible_zero
 
+/-! ### 5. Concrete downstream distinguisher witnesses -/
+
+/-- Minimal distinguisher querying the all-zero `n`-bit string and returning its first bit. -/
+private def zeroQueryAdv : OracleDistinguisher := fun n _ => do
+  let r ← ProbOracleComp.query ((), List.replicate n false)
+  pure (r.headD false)
+
+/-- Concrete witnesses for `firstBitDistinguisher` on truncated replies and at `n = 0`. -/
+example :
+    evalBooleanOracle zeroQueryAdv 2 proj0 = PMF.pure false ∧
+    ProbComp.eval ((firstBitDistinguisher zeroQueryAdv 2 []).run fun req =>
+      pure (if req.2.length = 2 then booleanOracle 2 (fun x => !x 0) req.2 ++ [false] else [])) =
+        PMF.pure true ∧
+    ProbComp.eval ((firstBitDistinguisher zeroQueryAdv 0 []).run fun req =>
+      pure (if req.2 = [] then [true, false] else [false])) = PMF.pure true := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp [evalBooleanOracle, ProbOracleComp.run, zeroQueryAdv, ProbComp.eval_pure,
+      booleanOracle, proj0, BitString.ofList]
+  · rw [← evalBooleanOracle_eq_run_firstBit zeroQueryAdv (f := fun x => !x 0)
+      (fun q => if q.length = 2 then booleanOracle 2 (fun x => !x 0) q ++ [false] else [])
+      (fun q => by
+        simp only [booleanOracle]
+        split_ifs <;> simp only [List.cons_append, List.take_succ_cons, List.take_zero,
+          List.take_nil])]
+    simp [evalBooleanOracle, ProbOracleComp.run, zeroQueryAdv, ProbComp.eval_pure,
+      booleanOracle, BitString.ofList]
+  · simp [ProbOracleComp.run, interpret_firstBitDistinguisher, zeroQueryAdv, ProbComp.eval_pure]
+
+/-- Concrete accept/reject evaluation of `isolatedVarDistinguisher` on `proj0`, `parity2`, and
+boundary `n = 0`. -/
+example :
+    evalBooleanOracle isolatedVarDistinguisher 2 proj0 = PMF.pure true ∧
+    evalBooleanOracle isolatedVarDistinguisher 2 parity2 = PMF.pure false ∧
+    evalBooleanOracle isolatedVarDistinguisher 0 (fun _ => false) = PMF.pure false := by
+  simp only [evalBooleanOracle_isolatedVarDistinguisher]
+  refine ⟨congrArg PMF.pure ?_, congrArg PMF.pure ?_, congrArg PMF.pure ?_⟩
+  · decide
+  · decide
+  · decide
+
+/-- Concrete accept/reject evaluation of `criticalPathDistinguisher` on `parity2` (accept),
+`and2` (accept), a `3`-bit mux (reject), and `n = 1` (reject). -/
+example :
+    let and2 : BooleanFunction 2 := fun x => x 0 && x 1
+    let mux3 : BooleanFunction 3 := fun x => if x 2 then (x 0 ^^ x 1) else (x 0 && x 1)
+    evalBooleanOracle criticalPathDistinguisher 2 parity2 = PMF.pure true ∧
+    evalBooleanOracle criticalPathDistinguisher 2 and2 = PMF.pure true ∧
+    evalBooleanOracle criticalPathDistinguisher 3 mux3 = PMF.pure false ∧
+    evalBooleanOracle criticalPathDistinguisher 1 (fun _ => false) = PMF.pure false := by
+  simp only [evalBooleanOracle_criticalPathDistinguisher]
+  refine ⟨congrArg PMF.pure ?_, congrArg PMF.pure ?_, congrArg PMF.pure ?_, congrArg PMF.pure ?_⟩
+  · decide
+  · decide
+  · decide
+  · decide
+
 end CslibFrontierTests.Crypto.PRFCircuitLowerBound

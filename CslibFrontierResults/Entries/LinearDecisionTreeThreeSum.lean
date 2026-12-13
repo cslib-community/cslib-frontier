@@ -72,48 +72,83 @@ register_result "zaslavsky-ternary-hyperplane-sign-patterns" where
     (card_realizableLexPerms_le) and yields Fredman sorting in at most \
     2 * S.card * Nat.clog 2 (m + 1) + 2 * (m - 1) queries (countQueries_fredmanSort_realizable_le)."
 
-register_result "gronlund-pettie-linear-decision-tree-3sum-ksum" where
-  title := "Grønlund–Pettie deterministic 4-linear 3SUM / Convolution-3SUM and k-SUM decision trees"
+register_result "gronlund-pettie-linear-decision-tree-3sum" where
+  title := "Grønlund–Pettie deterministic 4-linear 3SUM decision trees"
   topic := "query complexity"
   sources := [
     { paper := GronlundPettie2018,
-      theorem := "Theorem 1.1 (decision tree), Theorem 1.2 (k-SUM case), Theorem 1.5 \
-        (deterministic decision tree)",
-      locator := "arXiv:1404.0799v3, §1.2 p. 3, §1 p. 5, §4 pp. 8–9, §6 p. 15, §7 p. 20" }
+      theorem := "Theorem 1.1 (decision tree)",
+      locator := "arXiv:1404.0799v3, §1 p. 5, §4 pp. 8–9" }
   ]
   theorems := [
     Cslib.Query.ThreeSum.eval_realThreeSetSum4Linear,
     Cslib.Query.ThreeSum.countQueries_realThreeSetSum4Linear_le,
     Cslib.Query.ThreeSum.eval_realThreeSum4Linear,
     Cslib.Query.ThreeSum.eval_realThreeSum4Linear_int,
-    Cslib.Query.ThreeSum.countQueries_realThreeSum4Linear_le,
+    Cslib.Query.ThreeSum.countQueries_realThreeSum4Linear_le
+  ]
+  corollaries := [
+    Cslib.Query.ThreeSum.hasSolution_iff_hasDistinctThreeSum_real
+  ]
+  review := .recorded
+  reviewNote := "Checked GronlundPettie2018 arXiv:1404.0799v3 (SHA-256 ff52ba97, June 2, 2014: \
+    Theorem 1.1 p. 5 and §4 pp. 8–9 for 4-linear 3SUM); published JACM 65(4) Art. 22 pagination \
+    uninspected on disk. Awaits independent PR review; not human review."
+  scope := "Deterministic ternary linear sign decision trees in FreeM (LinearSignQuery _ 4) with \
+    certified L1 integer weight norm ≤ 4 for 3-set and distinct-position Real and \
+    unrestricted-integer 3SUM in ≤ 24 * n^(3/2) * √(log₂(n + 2)) queries. Randomized decision \
+    trees, ZeroTriangle, and subquadratic RAM running times are not included."
+
+register_result "gronlund-pettie-linear-decision-tree-conv3sum" where
+  title := "Grønlund–Pettie deterministic 4-linear Convolution-3SUM decision trees"
+  topic := "query complexity"
+  sources := [
+    { paper := GronlundPettie2018,
+      theorem := "Theorem 1.5 (deterministic decision tree)",
+      locator := "arXiv:1404.0799v3, §1 p. 5, §7 p. 20" }
+  ]
+  theorems := [
     Cslib.Query.ThreeSum.eval_realThreeArrayConv3Sum4Linear,
     Cslib.Query.ThreeSum.countQueries_realThreeArrayConv3Sum4Linear_le,
     Cslib.Query.ThreeSum.eval_realConv3Sum4Linear,
     Cslib.Query.ThreeSum.eval_realConv3Sum4Linear_int,
-    Cslib.Query.ThreeSum.countQueries_realConv3Sum4Linear_le,
+    Cslib.Query.ThreeSum.countQueries_realConv3Sum4Linear_le
+  ]
+  corollaries := [
+    Cslib.Query.ThreeSum.convolution_iff_hasRealConvolution
+  ]
+  review := .recorded
+  reviewNote := "Checked GronlundPettie2018 arXiv:1404.0799v3 (SHA-256 ff52ba97, June 2, 2014: \
+    Theorem 1.5 p. 5 and §7 p. 20 for deterministic Convolution-3SUM); published JACM 65(4) \
+    Art. 22 pagination uninspected on disk. Awaits independent PR review; not human review."
+  scope := "Deterministic ternary linear sign decision trees in FreeM (LinearSignQuery _ 4) with \
+    certified L1 integer weight norm ≤ 4 for 3-array and one-array Real and unrestricted-integer \
+    Convolution-3SUM in ≤ 20 * n^(3/2) * √(log₂(n + 2)) queries. Randomized decision trees and \
+    subquadratic RAM running times are not included."
+
+register_result "gronlund-pettie-linear-decision-tree-ksum" where
+  title := "Grønlund–Pettie deterministic k-SUM linear decision trees"
+  topic := "query complexity"
+  sources := [
+    { paper := GronlundPettie2018,
+      theorem := "Theorem 1.2 (k-SUM case)",
+      locator := "arXiv:1404.0799v3, §1.2 p. 3, §1 p. 5, §6 p. 15" }
+  ]
+  theorems := [
     Cslib.Query.ThreeSum.eval_realEvenKSum,
     Cslib.Query.ThreeSum.countQueries_realEvenKSum_le,
     Cslib.Query.ThreeSum.eval_realOddKSum,
     Cslib.Query.ThreeSum.countQueries_realOddKSum_le
   ]
-  corollaries := [
-    Cslib.Query.ThreeSum.hasSolution_iff_hasDistinctThreeSum_real,
-    Cslib.Query.ThreeSum.convolution_iff_hasRealConvolution
-  ]
   review := .recorded
   reviewNote := "Checked GronlundPettie2018 arXiv:1404.0799v3 (SHA-256 ff52ba97, June 2, 2014: \
-    §1.2 p. 3 for even k ≥ 4, Theorem 1.1 p. 5 and §4 pp. 8–9 for 4-linear 3SUM, Theorem 1.2 p. 5 \
-    and §6 p. 15 for odd (2k - 2)-linear k-SUM, Theorem 1.5 p. 5 and §7 p. 20 for deterministic \
-    Convolution-3SUM); published JACM 65(4) Art. 22 pagination uninspected on disk. Awaits \
-    independent PR review; not human review."
+    §1.2 p. 3 for even k ≥ 4, Theorem 1.2 p. 5 and §6 p. 15 for odd (2k - 2)-linear k-SUM); \
+    published JACM 65(4) Art. 22 pagination uninspected on disk. Awaits independent PR review; \
+    not human review."
   scope := "Deterministic ternary linear sign decision trees in FreeM (LinearSignQuery _ s) with \
-    certified L1 integer weight norm ≤ s: (1) 4-linear 3-set and distinct-position Real and \
-    unrestricted-integer 3SUM in ≤ 24 * n^(3/2) * √(log₂(n + 2)) queries; (2) 4-linear 3-array \
-    and one-array Real/Integer Convolution-3SUM in ≤ 20 * n^(3/2) * √(log₂(n + 2)) queries; \
-    (3) (2k - 2)-linear odd k-SUM (k = 2r + 1 ≥ 3, r ≥ 1; unit-coefficient k-SUM rather than \
-    arbitrary real-coefficient k-LDT of Theorem 1.2) in ≤ (32 * r^2 + 24) * n^(k/2) * \
-    √(log₂(n + 2)) queries; (4) k-linear even k-SUM (k = 2r; correctness for all r, query bound \
-    ≤ ((2r)^2 + 4r + 6) * n^r for r ≥ 2, while r = 1 makes Θ(n log n) queries). Randomized \
-    decision trees, general real-coefficient k-LDT, ZeroTriangle, and subquadratic RAM running \
-    times are not included."
+    certified L1 integer weight norm ≤ s: (1) (2k - 2)-linear odd k-SUM (k = 2r + 1 ≥ 3, r ≥ 1; \
+    unit-coefficient k-SUM rather than arbitrary real-coefficient k-LDT of Theorem 1.2) in \
+    ≤ (32 * r^2 + 24) * n^(k/2) * √(log₂(n + 2)) queries; (2) k-linear even k-SUM (k = 2r; \
+    correctness for all r, query bound ≤ ((2r)^2 + 4r + 6) * n^r for r ≥ 2, while r = 1 makes \
+    Θ(n log n) queries). Randomized decision trees and general real-coefficient k-LDT are not \
+    included."

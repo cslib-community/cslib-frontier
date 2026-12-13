@@ -182,27 +182,17 @@ private theorem map_untermEmpty_terminal (w : List α) :
 /-- Every D0L language is an ED0L language (using no nonterminals). -/
 theorem IsD0L.isED0L {L : _root_.Language α} (h : IsD0L L) : IsED0L L := by
   obtain ⟨G, rfl⟩ := h
-  let h' : Hom (Symbol α Empty) (Symbol α Empty) :=
-    Hom.lift fun s => (G.morphism [untermEmpty s]).map Symbol.terminal
-  let E : ED0LSystem α := ⟨Empty, inferInstance, ⟨h', G.axiomWord.map Symbol.terminal⟩⟩
-  have hstep : ∀ w : List α, h' (w.map Symbol.terminal) = (G.morphism w).map Symbol.terminal := by
-    intro w
-    induction w with
-    | nil => simp
-    | cons a u ih =>
-      rw [List.map_cons, h'.map_cons, ih, G.morphism.map_cons, List.map_append]
-      simp [h', Hom.lift_eq_flatMap, untermEmpty]
-  have hword : ∀ n, E.toD0LSystem.word n = (G.word n).map Symbol.terminal := by
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih => rw [D0LSystem.word_succ, ih, hstep, D0LSystem.word_succ]
-  refine ⟨E, ?_⟩
+  let e : α ≃ Symbol α Empty :=
+    { toFun := Symbol.terminal
+      invFun := untermEmpty
+      left_inv := fun _ => rfl
+      right_inv := fun | .terminal _ => rfl | .nonterminal e => e.elim }
+  refine ⟨⟨Empty, inferInstance, G.mapEquiv e⟩, ?_⟩
   ext w
-  change w.map Symbol.terminal ∈ E.toD0LSystem.language ↔ w ∈ G.language
-  simp only [D0LSystem.mem_language_iff, hword]
-  exact ⟨fun ⟨n, hn⟩ => ⟨n, List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hn⟩,
-    fun ⟨n, hn⟩ => ⟨n, by rw [hn]⟩⟩
+  change w.map Symbol.terminal ∈ (G.mapEquiv e).language ↔ w ∈ G.language
+  simp only [D0LSystem.mem_language_iff, D0LSystem.word_mapEquiv]
+  exact ⟨fun ⟨n, hn⟩ => ⟨n, List.map_injective_iff.mpr e.injective hn⟩,
+    fun ⟨n, hn⟩ => ⟨n, congrArg (List.map Symbol.terminal) hn⟩⟩
 
 /-- Every 0L language is an E0L language (using no nonterminals). -/
 theorem Is0L.isE0L {L : _root_.Language α} (h : Is0L L) : IsE0L L := by

@@ -37,7 +37,13 @@ example :
 example (S : Finset (Fin 4 → ZMod 2)) (hS : #S < 8) :
     Function.Surjective
       (fun (g : Code.reedMuller (ZMod 2) 4 2) (x : S) => g.val x.val) :=
-  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2) (by decide)).2 S hS
+  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2) (by decide)).2.1 S hS
+
+open scoped Classical in
+example (S : Finset (Fin 4 → ZMod 2)) (hS : #S < 8) (y : S → ZMod 2) :
+    #{g : Code.reedMuller (ZMod 2) 4 2 | (fun x : S => g.val x.val) = y} * 2 ^ #S =
+      Fintype.card (Code.reedMuller (ZMod 2) 4 2) :=
+  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2) (by decide)).2.2 S hS y
 
 -- 2. Concrete AKKLR `(d + 1)`-flat characterization witnesses (positive, negative, and `n ≤ d`).
 example (x₀ : Fin 3 → ZMod 2) (v : FlatFrame 3 2) :
@@ -89,16 +95,16 @@ private theorem relDistRM_coord0_ge_half :
   linarith
 
 open scoped Classical in
-example :
+example (b : ZMod 2) :
     #{a : Fin 6 → ZMod 2 | a ≠ 0 ∧
       ∃ P ∈ Code.reedMuller (ZMod 2) 6 0,
-        (#{x : Fin 6 → ZMod 2 | (∑ i, a i * x i) = 1 ∧ x 0 ≠ P x} : ℝ) ≤
+        (#{x : Fin 6 → ZMod 2 | (∑ i, a i * x i) = b ∧ x 0 ≠ P x} : ℝ) ≤
           (2 : ℝ) ^ (-(0 + 5 : ℤ)) * 2 ^ (6 - 1)} < 32 := by
   have hfar : (2 : ℝ) ^ (-(0 + 3 : ℤ)) ≤ relDistRM 6 0 (fun x : Fin 6 → ZMod 2 => x 0) := by
     calc (2 : ℝ) ^ (-(0 + 3 : ℤ)) = 1 / 8 := by norm_num
       _ ≤ 1 / 2 := by norm_num
       _ ≤ relDistRM 6 0 (fun x : Fin 6 → ZMod 2 => x 0) := relDistRM_coord0_ge_half
-  simpa using bkssz_hyperplane_sewing_bound (n := 6) (d := 0) (by decide) hfar
+  simpa using bkssz_hyperplane_sewing_bound (n := 6) (d := 0) (by decide) b hfar
 
 -- 4. Concrete completeness, soundness, and amplification witnesses for `rmFlatTest`.
 example (k : ℕ) : ((rmFlatTest 3 1).repeatAll k).acceptProb (fun _ => false) = 1 := by
@@ -109,16 +115,21 @@ example (k : ℕ) : ((rmFlatTest 3 1).repeatAll k).acceptProb (fun _ => false) =
   exact Submodule.zero_mem _
 
 example :
-    ((rmFlatTest 6 0).repeatAll (max ⌈2 / ((2 : ℝ) ^ 0 * (1 / 2))⌉₊ 128)).acceptProb
-      (fun x : Fin 6 → Bool => x 0) ≤ 1 / 3 := by
+    let k := max ⌈2 / ((2 : ℝ) ^ 0 * (1 / 2))⌉₊ 128
+    ((rmFlatTest 6 0).repeatAll k).acceptProb (fun x : Fin 6 → Bool => x 0) ≤ 1 / 3 ∧
+    (fun {P R Q Γ : Type} [Fintype Q] (_ : PCP.LocalTest P R Q Γ) => (Fintype.card Q : ℝ))
+        ((rmFlatTest 6 0).repeatAll k) ≤ 4 / (1 / 2 : ℝ) + 256 * (2 : ℝ) ^ 0 ∧
+    ∀ r, (#(Finset.univ.image (((rmFlatTest 6 0).repeatAll k).query r)) : ℝ) ≤
+        4 / (1 / 2 : ℝ) + 256 * (2 : ℝ) ^ 0 := by
+  intro _k
   have htbl : ofBoolTable (fun x : Fin 6 → Bool => x 0) = fun x : Fin 6 → ZMod 2 => x 0 := by
     funext x
     change (if decide (x 0 = 1) then (1 : ZMod 2) else 0) = x 0
     generalize x 0 = v
     fin_cases v <;> rfl
-  obtain ⟨_, _, hamp⟩ := bkssz_rmFlatTest_complete_and_sound (n := 6) (d := 0) (by decide)
-  refine hamp (fun x : Fin 6 → Bool => x 0) (1 / 2) (by norm_num) ?_
-  rw [htbl]
-  exact relDistRM_coord0_ge_half
+  obtain ⟨_, _, hamp, hq⟩ := bkssz_rmFlatTest_complete_and_sound (n := 6) (d := 0) (by decide)
+  exact ⟨hamp (fun x : Fin 6 → Bool => x 0) (1 / 2) (by norm_num)
+      (by rw [htbl]; exact relDistRM_coord0_ge_half),
+    (hq (1 / 2) (by norm_num)).1, fun r => (hq (1 / 2) (by norm_num)).2 r⟩
 
 end CslibFrontierTests.BinaryReedMullerBKSSZ

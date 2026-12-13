@@ -30,7 +30,8 @@ of `α` is assumed only where needed (for example, in the sharp `Fintype.card α
 * `Cslib.Language.OLSystem`: a 0L system with parallel step relation `Step`, `n`-step derivation
   `DerivesIn` (via `Relation.RelatesInSteps`), derivation `Derives`, and generated `language`.
 * `Cslib.Language.D0LSystem`: a D0L system with word sequence `word`, `language`, `growth`,
-  coercion `toOLSystem`, sequence equivalence `SeqEquiv`, and language equivalence `LangEquiv`.
+  coercion `toOLSystem`, alphabet transport `mapEquiv`, sequence equivalence `SeqEquiv`, and
+  language equivalence `LangEquiv`.
 
 ## Main results
 
@@ -54,6 +55,8 @@ of `α` is assumed only where needed (for example, in the sharp `Fintype.card α
   `Cslib.Language.D0LSystem.exists_langEquiv_not_seqEquiv`: sequence equivalence equals agreement
   of the two morphisms on the generated language, coincides with language equivalence for strictly
   growing sequences, and is strictly stronger than language equivalence in general.
+* `Cslib.Language.D0LSystem.word_mapEquiv`, `Cslib.Language.D0LSystem.seqEquiv_mapEquiv_iff`:
+  transport invariance of D0L word sequences and sequence equivalence under alphabet bijections.
 
 ## References
 
@@ -617,6 +620,30 @@ theorem exists_langEquiv_not_seqEquiv :
   · have h1 := hseq 1
     have hne : G₁.word 1 ≠ G₂.word 1 := by decide
     exact hne h1
+
+/-! ### Transport along alphabet equivalences -/
+
+/-- Transport a D0L system along an alphabet equivalence `e : α ≃ β`. -/
+@[expose] def mapEquiv {β : Type*} (e : α ≃ β) (G : D0LSystem α) : D0LSystem β :=
+  ⟨Hom.lift fun b => (G.morphism [e.symm b]).map e, G.axiomWord.map e⟩
+
+private theorem mapEquiv_morphism_map {β : Type*} (e : α ≃ β) (G : D0LSystem α) (w : List α) :
+    (G.mapEquiv e).morphism (w.map e) = (G.morphism w).map e := by
+  rw [mapEquiv, Hom.lift_eq_flatMap, List.flatMap_map,
+    G.morphism.apply_eq_flatMap w, List.map_flatMap]
+  exact List.flatMap_congr fun a _ => by simp only [Equiv.symm_apply_apply]
+
+/-- Iterating a transported D0L system commutes with `List.map e`. -/
+theorem word_mapEquiv {β : Type*} (e : α ≃ β) (G : D0LSystem α) (n : ℕ) :
+    (G.mapEquiv e).word n = (G.word n).map e := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [word_succ, word_succ, ih, mapEquiv_morphism_map]
+
+/-- Transport along an alphabet equivalence preserves and reflects sequence equivalence. -/
+theorem seqEquiv_mapEquiv_iff {β : Type*} (e : α ≃ β) (G₁ G₂ : D0LSystem α) :
+    (G₁.mapEquiv e).SeqEquiv (G₂.mapEquiv e) ↔ G₁.SeqEquiv G₂ := by
+  simp only [SeqEquiv, word_mapEquiv, (List.map_injective_iff.mpr e.injective).eq_iff]
 
 /-! ### Checked boundary examples -/
 
