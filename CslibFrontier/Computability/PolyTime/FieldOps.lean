@@ -57,7 +57,7 @@ public section
 
 namespace Cslib
 
-open Finset Polynomial Turing.MultiTapeTM
+open Turing.MultiTapeTM
 
 namespace FieldOps
 
@@ -328,8 +328,9 @@ theorem interp (h : IsPolyTime ops encπ encα) {s : γ → π} {v y : γ → Li
       refine max_le hP.1 ?_
       rw [length_basisNum]
       split_ifs <;> omega,
-      fun c hc => (ops (s x)).mem_padd_closed (P := fun a => (encα a).length ≤ B (s x))
-        (hadd_le (s x)) _ _ hc⟩)
+      fun c hc => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.1 hc
+        exact hadd_le (s x) _ _⟩)
     (size := fun x => ((v x).length + 1) * (2 * B (s x) + 1)) (by growth_poly)
     (fun x _ P _ hP => (length_encList_le encα P hP.2).trans
       (Nat.mul_le_mul_right _ hP.1))).1

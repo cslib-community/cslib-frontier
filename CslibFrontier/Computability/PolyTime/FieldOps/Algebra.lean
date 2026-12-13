@@ -155,7 +155,7 @@ theorem lagrangeEval_closed (ops : FieldOps α) {P : α → Prop}
   simp [pmulLinear]
 
 /-- Every coefficient returned by `ops.padd p q` is an output of `ops.add`. -/
-theorem mem_padd_closed (ops : FieldOps α) {P : α → Prop}
+private theorem mem_padd_closed (ops : FieldOps α) {P : α → Prop}
     (hadd : ∀ a b, P (ops.add a b)) (p q : List α) {a : α} (ha : a ∈ ops.padd p q) : P a := by
   obtain ⟨_, _, rfl⟩ := List.mem_map.1 ha
   exact hadd _ _
@@ -235,21 +235,16 @@ namespace RingLawful
 
 variable {α : Type} {R : Type*} [CommRing R] {ops : FieldOps α} {toRing : α → R}
 
-private theorem map_foldl {β : Type*} {f : α → β} {op : α → α → α} {op' : β → β → β}
-    (hop : ∀ a b, f (op a b) = op' (f a) (f b)) (init : α) (ls : List α) :
-    f (ls.foldl op init) = (ls.map f).foldl op' (f init) := by
-  induction ls generalizing init with
-  | nil => rfl
-  | cons x ls ih => rw [List.foldl_cons, List.map_cons, List.foldl_cons, ih, hop]
-
 /-- `toRing` commutes with `ops.listProd`. -/
 theorem map_listProd (h : ops.RingLawful toRing) (ls : List α) :
     toRing (ops.listProd ls) = (ls.map toRing).prod := by
-  rw [listProd, map_foldl h.toRing_mul, h.toRing_one, List.prod_eq_foldl]
+  rw [listProd, ← List.foldl_map_hom (fun a b => (h.toRing_mul a b).symm),
+    h.toRing_one, List.prod_eq_foldl]
 
 private theorem map_foldl_add (h : ops.RingLawful toRing) (ls : List α) :
     toRing (ls.foldl ops.add ops.zero) = (ls.map toRing).sum := by
-  rw [map_foldl h.toRing_add, h.toRing_zero, List.sum_eq_foldl]
+  rw [← List.foldl_map_hom (fun a b => (h.toRing_add a b).symm),
+    h.toRing_zero, List.sum_eq_foldl]
 
 /-- Coefficient-list addition represents polynomial addition. -/
 theorem ofCoeffList_padd (h : ops.RingLawful toRing) (P Q : List α) :
