@@ -133,7 +133,6 @@ private theorem sqrt_mul_inv_lt {Q x : ℝ} (hQ : 0 ≤ Q) (hx : 0 ≤ x)
 margins relative to `clock`, `proxyConcreteError clock qOrd n m wDL < 1`. -/
 theorem proxyConcreteError_lt_one (clock qOrd n m : ℕ) (wDL : ℝ≥0)
     (hord : 12 * clock ^ 2 < qOrd)
-    (hn : 6 * (3 * clock + 2) < 2 ^ n)
     (hm : 18 * (clock + 2) ^ 3 < 2 ^ m)
     (hw : (wDL : ℝ) + 1 / (2 ^ n : ℝ) < 1 / (1944 * ((clock + 2 : ℕ) : ℝ) ^ 6)) :
     proxyConcreteError clock qOrd n m wDL < 1 := by
@@ -145,9 +144,6 @@ theorem proxyConcreteError_lt_one (clock qOrd n m : ℕ) (wDL : ℝ≥0)
   have ht1 : ((clock * (2 * clock) : ℕ) : ℝ) / qOrd < 1 / 6 := by
     rw [div_lt_div_iff₀ hqpos (by norm_num)]
     exact_mod_cast (by nlinarith : (clock * (2 * clock)) * 6 < 1 * qOrd)
-  have ht2 : ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n < 1 / 6 := by
-    rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
-    exact_mod_cast (by omega : (3 * clock + 2) * 6 < 1 * 2 ^ n)
   have ht34 : Q / 2 ^ m + 2 * Q ^ 2 / 2 ^ m < 1 / 6 := by
     have hsum : Q / 2 ^ m + 2 * Q ^ 2 / 2 ^ m =
         (((clock + 2) + 2 * (clock + 2) ^ 2 : ℕ) : ℝ) / 2 ^ m := by
@@ -161,6 +157,15 @@ theorem proxyConcreteError_lt_one (clock qOrd n m : ℕ) (wDL : ℝ≥0)
     calc 6 * Q ^ 6 * ((wDL : ℝ) + 1 / 2 ^ n)
         < 6 * Q ^ 6 * (1 / (1944 * Q ^ 6)) := mul_lt_mul_of_pos_left hw (by positivity)
       _ = 1 / 324 := by field_simp; ring
+  have ht2 : ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n < 1 / 6 := by
+    have hQ5 : (1 : ℝ) ≤ Q ^ 5 := one_le_pow₀ (by linarith)
+    have hnum : ((3 * clock + 2 : ℕ) : ℝ) ≤ 6 * Q ^ 6 := by
+      have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by simp only [Q]; push_cast; linarith
+      nlinarith
+    have hinv : (1 : ℝ) / 2 ^ n ≤ (wDL : ℝ) + 1 / 2 ^ n := le_add_of_nonneg_left wDL.coe_nonneg
+    have hmul : ((3 * clock + 2 : ℕ) : ℝ) * (1 / 2 ^ n) < 1 / 324 :=
+      lt_of_le_of_lt (mul_le_mul hnum hinv (by positivity) (by positivity)) hQ6
+    linarith [show ((3 * clock + 2 : ℕ) : ℝ) / 2 ^ n = _ from div_eq_mul_one_div _ _]
   have hQ2_le : 6 * Q ^ 2 * ((wDL : ℝ) + 1 / 2 ^ n) < 1 / 324 := by
     have hpow : Q ^ 2 ≤ Q ^ 6 := by
       have hQ4 : (1 : ℝ) ≤ Q ^ 4 := one_le_pow₀ (by linarith)

@@ -235,7 +235,7 @@ section ConcreteTests
 open Cslib.Crypto.DecodablePrimeOrderGroupFamily Cslib.Probability.ControlTime
 
 example : proxyConcreteError 1 (2 ^ 20) 21 21 0 < 1 := by
-  refine proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 0 (by norm_num) (by norm_num) (by norm_num) ?_
+  refine proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 0 (by norm_num) (by norm_num) ?_
   norm_num
 
 example {k : ℕ} {Control : Type} [Finite Control]
