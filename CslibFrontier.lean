@@ -11945,6 +11945,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.KS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyBounds
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.PoleBlowupAndNewton
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ThomSign
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.AbortErase
 public import CslibFrontier.Computability.Circuit.Arithmetic.Hessian
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
 public import CslibFrontier.Crypto.Protocols.PKE.NaorYung

@@ -7,19 +7,22 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamirNIZK
+public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.AbortErase
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
 
 /-!
 # Multi-Round (`μ`-Round) Aborting Fiat–Shamir Programmable-ROM Zero-Knowledge
 
-Extends the 1-round aborting programmable-ROM Fiat–Shamir NIZK theorem in
-`CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamirNIZK` to `μ`-round public-coin
-provers with rejection-sampling aborts.
+Generalizes aborting programmable-ROM Fiat–Shamir zero-knowledge to `μ`-round public-coin provers
+with rejection-sampling aborts. This module covers adaptive programmable-ROM zero-knowledge only
+(no multi-round verifier or completeness theorem is defined here).
 
 Rather than assuming per-round conditional query unpredictability (which forces `δ ≥ 1` whenever
 any later round is deterministic `PMF.pure`), this module uses:
@@ -30,40 +33,38 @@ any later round is deterministic `PMF.pure`), this module uses:
    so distinct rounds of a single proof attempt never self-collide and hitting any prior cache of
    length `M` occurs with probability at most `M * δ`.
 3. **Multi-round abort erasure** (`Option Prf`, `mrFSEraseGame`): when a proof attempt aborts with
-   `none`, all `μ` programmed entries from that attempt are erased from the RO cache, costing at
-   most `Qro * δ` against adaptive future RO queries via the shared `closeTo_erase_aborted_entries`
-   and `closeTo_twoChannel_rom` machinery.
-
-Total concrete adaptive multi-query bound: `Qp * (μ * Qp + Qro) * δ + Qp * εHvzk` (and
-computational-HVZK variant `Qp * (μ * Qp + Qro) * δ + εHvzk`, with no simulator-efficiency claim).
+   `none`, all `μ` programmed entries from that attempt are erased from the RO cache via
+   `Cslib.RandomOracle.closeTo_twoChannel_rom_erase`, yielding the concrete adaptive multi-query
+   bound `Qp * (μ * Qp + Qro) * δ + Qp * εHvzk` (with no simulator-efficiency claim).
 
 ## Main definitions
 
 * `MRQuery`, `MultiRoundFSBody`, `MultiRoundFSProver`, `MultiRoundFSProver.SaltUnpredictable`.
 * `mrFSBodyRealRun`, `mrFSBodyInteractiveRun`, `mrFSRealRun`, `mrFSInteractiveRun`.
-* `MultiRoundDistSpec`, `MultiRoundCallBounded`, `mrFSRealHandler`, `mrFSProgStep`,
-  `mrFSProgHandler`.
+* `MultiRoundDistSpec`, `mrFSRealHandler`, `mrFSProgStep`, `mrFSProgHandler`.
 * `mrFSRealGame`, `mrFSEraseGame`, `mrFSSimGame`.
 
 ## Main results
 
 * `mrFSRealRun_closeTo`: single-attempt prior-cache collision bound `cs.length * δ`.
+* `mrFS_real_closeTo_erase`: adaptive real-to-erased `CloseTo` hop `Qp * (μ * Qp + Qro) * δ`.
 * `multiRoundFS_programmableROM_zk_bound`: statistical erased-abort multi-round ROM-ZK bound.
-* `multiRoundFS_programmableROM_zk_bound_comp`: computational-HVZK hook variant.
 
 ## References
 
 * [V. Lyubashevsky, *Fiat–Shamir with Aborts: Applications to Lattice and Factoring-Based
   Signatures*][Lyubashevsky2009], ASIACRYPT 2009 (locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Section 20.3.3 (multi-round aborting extension; locator not verified).
+  Section 19.4 (aborting Sigma protocols), Section 20.3.3 (Fiat–Shamir transform), and
+  Section 20.3.5 (Attack Game 20.3 and bound (20.9); multi-round aborting extension locator not
+  verified).
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.SigmaProtocol
 
-open Cslib Cslib.Probability Cslib.Crypto Cslib.OracleComp
+open Cslib Cslib.Probability Cslib.Crypto Cslib.OracleComp Cslib.RandomOracle
 open scoped BigOperators ENNReal NNReal
 
 /-! ## 1. Salted Round-Tagged Multi-Round Aborting FS Prover -/
@@ -75,7 +76,8 @@ deterministic (`PMF.pure`). -/
 structure MRQuery (Salt Payload : Type) where
   /-- Per-attempt fresh salt or randomized first-round commitment. -/
   salt : Salt
-  /-- Domain-separating round tag (strictly distinct across the `μ` rounds of one attempt). -/
+  /-- Domain-separating round tag (`mrFSBodyRealRun` and `mrFSBodyInteractiveRun` tag remaining
+  rounds in strictly decreasing countdown order from `μ - 1` down to `0`). -/
   round : ℕ
   /-- Round payload (statement, transcript prefix, and current round message). -/
   payload : Payload
@@ -109,7 +111,8 @@ deterministic `PMF.pure`. -/
     (P : MultiRoundFSProver Salt Payload C Prf μ) (δ : ℝ≥0) : Prop :=
   ∀ s : Salt, (P.init.map Prod.fst) s ≤ (δ : ℝ≥0∞)
 
-/-- Run a `μ`-round body with fixed `salt` against the lazy memoized oracle `memoize dist`. -/
+/-- Run a `μ`-round body with fixed `salt` against the lazy memoized oracle `memoize dist`
+(tagging remaining rounds in countdown order `μ - 1, …, 0`). -/
 @[expose] noncomputable def mrFSBodyRealRun {Salt Payload C Prf : Type}
     [DecidableEq Salt] [DecidableEq Payload]
     (dist : MRQuery Salt Payload → PMF C) (s : Salt) :
@@ -146,15 +149,6 @@ non-abort and `none` (erasing all `μ` entries `es` and the salt) on abort. -/
     PMF (Option (List (MRQuery Salt Payload × C) × Prf)) :=
   P.init.bind fun st => (mrFSBodyInteractiveRun dist st.1 (P.body st.1 st.2)).map fun ep =>
     ep.2.map fun p => (ep.1, p)
-
-private theorem mr_lookup_eq_none {K V : Type} [DecidableEq K]
-    {cs : List (K × V)} {q : K} (h : ∀ e ∈ cs, e.1 ≠ q) : cs.lookup q = none := by
-  induction cs with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm (h (k, v) List.mem_cons_self))]
-    exact ih fun e he => h e (List.mem_cons_of_mem _ he)
 
 private theorem mrFSBodyRealRun_len_le {Salt Payload C Prf : Type}
     [DecidableEq Salt] [DecidableEq Payload] (dist : MRQuery Salt Payload → PMF C) (s : Salt) :
@@ -200,14 +194,14 @@ private theorem mrFSBodyRealRun_eq_of_fresh {Salt Payload C Prf : Type}
     simp only [mrFSBodyRealRun, mrFSBodyInteractiveRun, PMF.map_bind, PMF.map_comp,
       Function.comp_def, List.append_assoc, List.singleton_append]
     refine congrArg (PMF.bind commit) (funext fun ⟨pl, st⟩ => ?_)
-    have hnone : cs.lookup ⟨s, μ, pl⟩ = none := mr_lookup_eq_none fun e he heq => by
-      have hle := hfresh e he (by rw [heq])
-      rw [heq] at hle
-      dsimp only at hle
-      omega
+    have hnone : cs.lookup ⟨s, μ, pl⟩ = none :=
+      List.lookup_eq_none_of_forall_ne fun e he heq => by
+        have hle := hfresh e he (by rw [heq])
+        rw [heq] at hle
+        dsimp only at hle
+        omega
     rw [memoize_of_none _ _ _ hnone]
-    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind]
+    simp only [pmf_norm]
     refine congrArg (PMF.bind _) (funext fun c => ?_)
     refine mrFSBodyRealRun_eq_of_fresh dist s (next st c) ((⟨s, μ, pl⟩, c) :: cs) fun e he hs => ?_
     rcases List.mem_cons.mp he with rfl | htl
@@ -225,39 +219,26 @@ theorem mrFSRealRun_closeTo {Salt Payload C Prf : Type}
         fun ep => (ep.2, ep.1 ++ cs))
       ((cs.length : ℝ≥0∞) * (δ : ℝ≥0∞)) := fun E => by
   let hit : Set (Salt × P.InitState) := {st | ∃ e ∈ cs, e.1.salt = st.1}
-  have hhit_le : P.init.toOuterMeasure hit ≤ (cs.length : ℝ≥0∞) * (δ : ℝ≥0∞) := by
-    have h := RandomOracle.toOuterMeasure_exists_mem_fst_eq_le hU
+  have hbad := Probability.PMF.toOuterMeasure_bind_le_add_of_le P.init
+    (fun st => mrFSBodyRealRun dist st.1 (P.body st.1 st.2) cs)
+    (fun st => (mrFSBodyInteractiveRun dist st.1 (P.body st.1 st.2)).map
+      fun ep => (ep.2, ep.1 ++ cs))
+    E E hit 0 fun st _ hnot => by
+      rw [mrFSBodyRealRun_eq_of_fresh dist st.1 (P.body st.1 st.2) cs
+        fun e he hs => (hnot ⟨e, he, hs⟩).elim, add_zero]
+  rw [mrFSRealRun]
+  refine hbad.trans (by
+    rw [add_zero]
+    have hhit := RandomOracle.toOuterMeasure_exists_mem_fst_eq_le hU
       (cs.map fun e => (e.1.salt, e.2))
-    simpa only [hit, List.mem_map, List.length_map, exists_exists_and_eq_and] using h
-  simp only [mrFSRealRun, PMF.toOuterMeasure_bind_apply]
-  calc _ ≤ ∑' st, (P.init st *
-          ((mrFSBodyInteractiveRun dist st.1 (P.body st.1 st.2)).map
-            fun ep => (ep.2, ep.1 ++ cs)).toOuterMeasure E + P.init st * hit.indicator 1 st) :=
-        tsum_le_tsum fun st => by
-          rw [← mul_add]
-          refine mul_le_mul_of_nonneg_left ?_ zero_le
-          by_cases hh : st ∈ hit
-          · rw [Set.indicator_of_mem hh, Pi.one_apply]
-            exact (Probability.PMF.toOuterMeasure_le_one _ E).trans le_add_self
-          · have hfr : ∀ e ∈ cs, e.1.salt = st.1 → μ ≤ e.1.round :=
-              fun e he hs => (hh ⟨e, he, hs⟩).elim
-            rw [mrFSBodyRealRun_eq_of_fresh dist st.1 (P.body st.1 st.2) cs hfr]
-            exact le_self_add
-    _ = _ + P.init.toOuterMeasure hit := by
-        rw [tsum_add, ← Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
-    _ ≤ _ := add_le_add le_rfl hhit_le
+    simpa only [hit, List.mem_map, List.length_map, exists_exists_and_eq_and] using
+      add_le_add le_rfl hhit)
 
 /-! ## 2. Adaptive Multi-Query Games and Abort-Erasure Programmable-ROM ZK -/
 
 /-- Two-channel oracle spec for adaptive multi-round Fiat–Shamir NIZK distinguishers. -/
 abbrev MultiRoundDistSpec (W X Query C Prf : Type) : OracleSpec ((W × X) ⊕ Query) :=
   (fun _ : W × X => Option Prf) ⊕ₒ (fun _ : Query => C)
-
-/-- Separate prove-call (`Qp`) and hash-call (`Qro`) budgets over `MultiRoundDistSpec`. -/
-@[expose] def MultiRoundCallBounded {W X Query C Prf α : Type}
-    (D : OracleComp (MultiRoundDistSpec W X Query C Prf) α) (Qp Qro : ℕ) : Prop :=
-  IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) D Qp ∧
-    IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) D Qro
 
 section MultiRoundFS
 variable {W X Salt Payload C Prf : Type} [DecidableEq Salt] [DecidableEq Payload]
@@ -312,17 +293,25 @@ untouched on `none` (abort). -/
     (D : OracleComp (MultiRoundDistSpec W X (MRQuery Salt Payload) C Prf) Bool) : Game :=
   ((interpret (mrFSProgHandler dist (fun _ => simulate) valid) D).run []).map Prod.fst
 
-private theorem mrFS_real_closeTo_erase {μ : ℕ} (dist : MRQuery Salt Payload → PMF C)
+/-- **Real-to-erased adaptive programmable-ROM hop**: replacing `mrFSRealHandler` with honest
+non-abort overwrite programming (`mrFSEraseGame`) shifts output laws by at most
+`Qp * (μ * Qp + Qro) * δ` in `CloseTo` (no simulator-efficiency claim). -/
+theorem mrFS_real_closeTo_erase {μ : ℕ} (dist : MRQuery Salt Payload → PMF C)
     {prove : W → X → MultiRoundFSProver Salt Payload C Prf μ} {R : W → X → Prop}
     {valid : W → X → Bool} {δ : ℝ≥0} (hvalid : ∀ w x, valid w x = true → R w x)
     (hUnpred : ∀ w x, R w x → (prove w x).SaltUnpredictable δ)
     {D : OracleComp (MultiRoundDistSpec W X (MRQuery Salt Payload) C Prf) Bool} {Qp Qro : ℕ}
-    (hD : MultiRoundCallBounded D Qp Qro) :
+    (hD : TwoChannelCallBounded D Qp Qro) :
     CloseTo (mrFSRealGame dist prove valid D) (mrFSEraseGame dist prove valid D)
       ((Qp * (μ * Qp + Qro) : ℕ) * (δ : ℝ≥0∞)) := by
-  have h := closeTo_twoChannel_rom μ (δ : ℝ≥0∞) dist (mrFSRealHandler dist prove valid)
-    (mrFSProgHandler dist (fun w x => mrFSInteractiveRun dist (prove w x)) valid)
-    (fun _ _ => rfl) (fun _ _ => rfl)
+  let raw : W × X → PMF (Salt × List (MRQuery Salt Payload × C) × Option Prf) := fun (w, x) =>
+    (prove w x).init.bind fun st =>
+      (mrFSBodyInteractiveRun dist st.1 ((prove w x).body st.1 st.2)).map fun ep =>
+        (st.1, ep.1, ep.2)
+  exact closeTo_twoChannel_rom_erase μ (δ : ℝ≥0∞) dist MRQuery.salt (fun wx => valid wx.1 wx.2)
+    (mrFSRealHandler dist prove valid)
+    (mrFSProgStep (fun w x => mrFSInteractiveRun dist (prove w x)) valid) raw
+    (fun _ _ => rfl)
     (fun ⟨w, x⟩ cs r hr => by
       dsimp only [mrFSRealHandler] at hr
       cases hv : valid w x <;> simp only [hv, Bool.false_eq_true, ↓reduceIte, mrFSRealRun] at hr
@@ -330,56 +319,22 @@ private theorem mrFS_real_closeTo_erase {μ : ℕ} (dist : MRQuery Salt Payload 
         exact Nat.le_add_right _ _
       · supp_cases hr with ⟨st, _, hb⟩
         exact mrFSBodyRealRun_len_le dist st.1 _ cs hb)
-    (fun ⟨w, x⟩ cs cont qro hhcont => by
-      dsimp only [mrFSRealHandler, mrFSProgHandler, prependEntriesHandler, mrFSProgStep]
-      cases hv : valid w x
-      · simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_map, List.nil_append]
-        exact (CloseTo.refl _).mono zero_le
-      · simp only [↓reduceIte]
-        have hU := hUnpred w x (hvalid w x hv)
-        let hP := prependEntriesHandler dist
-          (mrFSProgStep (fun w' x' => mrFSInteractiveRun dist (prove w' x')) valid)
-        let runE (a : Option Prf) (s : List (MRQuery Salt Payload × C)) : PMF Bool :=
-          ((interpret hP (cont a)).run s).map Prod.fst
-        let raw : PMF (Salt × List (MRQuery Salt Payload × C) × Option Prf) :=
-          (prove w x).init.bind fun st =>
-            (mrFSBodyInteractiveRun dist st.1 ((prove w x).body st.1 st.2)).map fun ep =>
-              (st.1, ep.1, ep.2)
-        have h1 := (mrFSRealRun_closeTo dist (prove w x) hU cs).bind_left (fun r => runE r.1 r.2)
-        have hMid :
-            ((prove w x).init.bind fun st =>
-              ((mrFSBodyInteractiveRun dist st.1 ((prove w x).body st.1 st.2)).map
-                fun ep => (ep.2, ep.1 ++ cs))).bind (fun r => runE r.1 r.2) =
-            raw.bind fun (_, es, op) => runE op (es ++ cs) := by
-          simp only [raw, pmf_norm]
-        rw [hMid] at h1
-        have h2 := closeTo_erase_aborted_entries dist
-          (mrFSProgStep (fun w' x' => mrFSInteractiveRun dist (prove w' x')) valid)
-          MRQuery.salt raw
-          (fun s => by
-            have : raw.map Prod.fst = (prove w x).init.map Prod.fst := by
-              simp only [raw, PMF.map, Function.comp_def, pmf_norm, PMF.bind_const]
-            exact this ▸ hU s)
-          (fun k es op hr => by
-            dsimp only [raw] at hr
-            supp_cases hr with ⟨st, _, ep, hep, rfl, rfl, rfl⟩
-            exact mrFSBodyInteractiveRun_salt dist st.1 ((prove w x).body st.1 st.2) hep)
-          cs cont (hhcont none)
-        have hRhs :
-            (((mrFSInteractiveRun dist (prove w x)).map fun
-                | some (es, p) => (some p, es) | none => (none, [])).map
-              fun r => (r.1, r.2 ++ cs)).bind (fun r => runE r.1 r.2) =
-            raw.bind fun (_, es, op) =>
-              op.elim (runE none cs) fun p => runE (some p) (es ++ cs) := by
-          simp only [raw, mrFSInteractiveRun, pmf_norm]
-          exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun
-            | (_, some _) => rfl | (_, none) => rfl))
-        change CloseTo _ _ _
-        rw [hRhs]
-        refine (h1.trans h2).mono (le_of_eq ?_)
-        rw [← add_mul, ← Nat.cast_add])
-    D hD.1 hD.2 []
-  simpa only [mrFSRealGame, mrFSEraseGame, List.length_nil, zero_add] using h
+    (fun ⟨w, x⟩ hv => ⟨fun cs => by simp only [mrFSRealHandler, hv, Bool.false_eq_true, ↓reduceIte],
+      by simp only [mrFSProgStep, hv, Bool.false_eq_true, ↓reduceIte]⟩)
+    (fun ⟨w, x⟩ hv s => (show (raw (w, x)).map Prod.fst = (prove w x).init.map Prod.fst by
+      simp only [raw, PMF.map, Function.comp_def, pmf_norm, PMF.bind_const]) ▸
+      hUnpred w x (hvalid w x hv) s)
+    (fun ⟨w, x⟩ _ k es op hr => by
+      supp_cases hr [raw] with ⟨st, _, ep, hep, rfl, rfl, rfl⟩
+      exact mrFSBodyInteractiveRun_salt dist st.1 ((prove w x).body st.1 st.2) hep)
+    (fun ⟨w, x⟩ hv cs => by
+      simpa only [mrFSRealHandler, hv, ↓reduceIte, raw, pmf_norm] using
+        mrFSRealRun_closeTo dist (prove w x) (hUnpred w x (hvalid w x hv)) cs)
+    (fun ⟨w, x⟩ hv => by
+      simp only [mrFSProgStep, hv, ↓reduceIte, raw, mrFSInteractiveRun, pmf_norm]
+      exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun
+        | (_, some _) => rfl | (_, none) => rfl)))
+    hD
 
 /-- **Multi-round aborting FS programmable-ROM ZK (statistical HVZK form)**: under initial-salt
 `δ`-unpredictability and injective round-tagged encoding (allowing deterministic `PMF.pure` later
@@ -395,7 +350,7 @@ theorem multiRoundFS_programmableROM_zk_bound {μ : ℕ} (dist : MRQuery Salt Pa
     (hSim : ∀ w x, R w x →
       CloseTo (mrFSInteractiveRun dist (prove w x)) (simulate x) (εHvzk : ℝ≥0∞))
     {D : OracleComp (MultiRoundDistSpec W X (MRQuery Salt Payload) C Prf) Bool} {Qp Qro : ℕ}
-    (hD : MultiRoundCallBounded D Qp Qro) :
+    (hD : TwoChannelCallBounded D Qp Qro) :
     |((mrFSRealGame dist prove valid D) true).toReal -
       ((mrFSSimGame dist simulate valid D) true).toReal| ≤
       (Qp : ℝ) * ((μ : ℝ) * Qp + Qro) * δ + (Qp : ℝ) * εHvzk := by
@@ -416,33 +371,13 @@ theorem multiRoundFS_programmableROM_zk_bound {μ : ℕ} (dist : MRQuery Salt Pa
       (((Qp * (μ * Qp + Qro) : ℕ) * δ + (Qp : ℝ≥0) * εHvzk : ℝ≥0) : ℝ≥0∞) := by
     simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast] using
       (mrFS_real_closeTo_erase dist hvalid hUnpred hD).trans h2
-  have habs := closeTo_game_abs_sub_le h12
-  push_cast at habs
-  exact habs
-
-/-- **Multi-round aborting FS programmable-ROM ZK (computational-HVZK hook)**: combines the
-`Qp * (μ * Qp + Qro) * δ` programming and abort-erasure hop with any computational bound `εHvzk`
-between `mrFSEraseGame` and `mrFSSimGame`. -/
-theorem multiRoundFS_programmableROM_zk_bound_comp {μ : ℕ} (dist : MRQuery Salt Payload → PMF C)
-    {prove : W → X → MultiRoundFSProver Salt Payload C Prf μ}
-    {simulate : X → PMF (Option (List (MRQuery Salt Payload × C) × Prf))}
-    {R : W → X → Prop} {valid : W → X → Bool} {δ : ℝ≥0} {εHvzk : ℝ}
-    (hvalid : ∀ w x, valid w x = true → R w x)
-    (hUnpred : ∀ w x, R w x → (prove w x).SaltUnpredictable δ)
-    {D : OracleComp (MultiRoundDistSpec W X (MRQuery Salt Payload) C Prf) Bool} {Qp Qro : ℕ}
-    (hD : MultiRoundCallBounded D Qp Qro)
-    (hComp : |((mrFSEraseGame dist prove valid D) true).toReal -
-      ((mrFSSimGame dist simulate valid D) true).toReal| ≤ εHvzk) :
-    |((mrFSRealGame dist prove valid D) true).toReal -
-      ((mrFSSimGame dist simulate valid D) true).toReal| ≤
-      (Qp : ℝ) * ((μ : ℝ) * Qp + Qro) * δ + εHvzk := by
-  have h1 : CloseTo (mrFSRealGame dist prove valid D) (mrFSEraseGame dist prove valid D)
-      (((Qp * (μ * Qp + Qro) : ℕ) * δ : ℝ≥0) : ℝ≥0∞) := by
-    simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
-      mrFS_real_closeTo_erase dist hvalid hUnpred hD
-  have habs := closeTo_game_abs_sub_le h1
-  push_cast at habs
-  exact (abs_sub_le _ _ _).trans (add_le_add habs hComp)
+  have hadv : ((Game.advantage (mrFSRealGame dist prove valid D)
+      (mrFSSimGame dist simulate valid D) : ℝ≥0) : ℝ) ≤
+      (((Qp * (μ * Qp + Qro) : ℕ) * δ + (Qp : ℝ≥0) * εHvzk : ℝ≥0) : ℝ) :=
+    NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp h12)
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hadv
+  push_cast at hadv
+  exact hadv
 
 end MultiRoundFS
 
@@ -464,7 +399,7 @@ private example :
     let dist : MRQuery (Fin 256) Bool → PMF Bool := fun _ => PMF.uniformOfFintype Bool
     δ < 1 ∧ P.SaltUnpredictable δ ∧
     ∀ (D : OracleComp (MultiRoundDistSpec Unit Unit (MRQuery (Fin 256) Bool) Bool (Fin 256)) Bool),
-      MultiRoundCallBounded D 1 1 →
+      TwoChannelCallBounded D 1 1 →
       |((mrFSRealGame dist (fun _ _ => P) (fun _ _ => true) D) true).toReal -
         ((mrFSSimGame dist (fun _ => mrFSInteractiveRun dist P)
           (fun _ _ => true) D) true).toReal| ≤ (3 : ℝ) / 256 := by
@@ -478,13 +413,14 @@ private example :
     change (PMF.uniformOfFintype (Fin 256)).map id s ≤ _
     rw [PMF.map_id, PMF.uniformOfFintype_apply, Fintype.card_fin,
       ENNReal.coe_inv (show (256 : ℝ≥0) ≠ 0 by norm_num), ENNReal.coe_ofNat]
-    norm_cast
+    norm_num
   refine ⟨hδLt, hU, fun D hD => ?_⟩
-  have hb := multiRoundFS_programmableROM_zk_bound (R := fun (_ : Unit) (_ : Unit) => True)
-    (valid := fun _ _ => true) (εHvzk := 0) dist (fun _ _ _ => trivial) (fun _ _ _ => hU)
-    (fun _ _ _ => CloseTo.refl _) hD
-  refine hb.trans (le_of_eq ?_)
-  dsimp only [δ]
-  norm_num
+  have hz := multiRoundFS_programmableROM_zk_bound dist (R := fun _ _ => True)
+    (prove := fun _ _ => P) (simulate := fun _ => mrFSInteractiveRun dist P)
+    (valid := fun _ _ => true) (δ := δ) (εHvzk := 0)
+    (fun _ _ _ => trivial) (fun _ _ _ => hU) (fun _ _ _ => CloseTo.refl _) hD
+  dsimp only [δ] at hz
+  norm_num at hz ⊢
+  exact hz
 
 end Cslib.Crypto.Protocols.SigmaProtocol
