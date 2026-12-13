@@ -373,8 +373,8 @@ private theorem isQueryBounded_sendAdvQueries {n wIn wOut : ℕ} {AdvQ AdvR : Ty
     exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ => ih).mono
       (by simp [Nat.add_comm])
 
-/-- Exact total-call budget of `maliciousGMWAuthHonestEnv n wIn wOut C x target`: `n` input
-calls, one backdoor call per entry of `gmwWireSpec` and `gmwPartyOpenWires`, and `1` final
+/-- Total-call budget (`IsQueryBounded`) of `maliciousGMWAuthHonestEnv n wIn wOut C x target`: `n`
+input calls, one backdoor call per entry of `gmwWireSpec` and `gmwPartyOpenWires`, and `1` final
 output poll (`0` private coin flips). -/
 theorem maliciousGMWAuthHonestEnv_isQueryBounded (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
@@ -428,9 +428,10 @@ private theorem runFrom_sendPartyInputs_fsfe {n wIn wOut : ℕ} {AdvQ AdvR : Typ
     · rw [hout' j fun h => hj (.tail _ h)]
       exact Function.update_of_ne (fun (h : j = i) => hj (List.mem_cons.mpr (.inl h))) _ _
 
-/-- If `g x target ≠ MPC.circuitFunctionality n wIn wOut C x target`, then against `fsfe g` at
-`C = ∅`, NO adversary/simulator `S` can make `maliciousGMWAuthHonestEnv n wIn wOut C x target`
-output `true` with any nonzero probability (`eval = PMF.pure false`). -/
+/-- If `g x target ≠ MPC.circuitFunctionality n wIn wOut C x target`, then against `fsfe g`
+with empty corruption set `∅`, NO adversary/simulator `S` can make
+`maliciousGMWAuthHonestEnv n wIn wOut C x target` output `true` with any nonzero probability
+(`eval = PMF.pure false`). -/
 theorem eval_exec_fsfe_maliciousGMWAuthHonestEnv_ne {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     (g : (Fin n → BitString wIn) → (Fin n → BitString wOut))

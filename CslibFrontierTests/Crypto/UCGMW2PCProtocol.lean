@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # UC GMW 2PC, receiver AND, OT-completeness malicious GMW, and helper OT tests
@@ -657,26 +656,91 @@ end CslibFrontierTests.Crypto.UCHelperOT
 -/
 namespace CslibFrontierTests.Crypto.OTCompletenessConcrete
 
-open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.GMW2PC (andCircuit)
 open scoped NNReal
 
 private example :
+    let AAuth : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+        (Unit ⊕ RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2))
+        (Unit ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR 2)) Unit Unit :=
+      fun _ _ => { State := Unit, init := pure (), handle := fun _ => pure () }
+    let ρStatic : HybridProtocol 2 Unit Unit Unit Unit
+        (SFEInput (BitString 1)) (SFEOutput (BitString 1)) :=
+      fun _ _ => {
+        State := Unit
+        init := pure ()
+        handle := fun
+          | .inl _ => pure none
+          | .inr _ => pure () }
+    let AStatic : ExecAdversary 2 Unit Unit (Unit ⊕ GMWAuthRealQ 2 1)
+        (Unit ⊕ GMWAuthRealR 2 1) Unit Unit :=
+      fun _ _ => { State := Unit, init := pure (), handle := fun _ => pure () }
+    let ρDyn : DynHybridProtocol Unit 2 Unit Unit Unit Unit
+        (SFEInput (BitString 1)) (SFEOutput (BitString 1)) :=
+      fun _ _ => {
+        State := Unit
+        init := pure ()
+        handle := fun
+          | .inl _ => pure none
+          | .inr _ => pure () }
+    let ADyn : ExecAdversary 2 Unit Unit (DynNetQ Unit Unit (GMWAuthRealQ 2 1))
+        (Unit ⊕ GMWAuthRealR 2 1) Unit Unit :=
+      fun _ _ => { State := Unit, init := pure (), handle := fun _ => pure () }
     ucCompSimBound (ucCompSimBound 4 2) 1 = 29 ∧
     ucCompSimBound 9 1 = 19 ∧
+    RealizesWithin (maliciousGMWAuthProtocol 2 1 1 andCircuit)
+      (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit))
+      (Polynomial.X * Polynomial.C 5 + Polynomial.C 4) (fun _ _ _ => 0) ∧
+    (∀ κ Cset, ((compSim (compSim (maliciousGMWAuthSim 2 1 1 andCircuit)
+        (hybridSim (dummyAdversary 2 (RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2))
+          (RoutedNetR AuthGMWOutput (AuthGMWBackR 2))))) AAuth) κ Cset).IsBounded 29) ∧
     Game.IndistinguishableWithin
-      (ucDummyGame (UC.compose (maliciousGMWAuthHybrid 2 1 1 andCircuit)
-        (fAuthGMW 2 (gmwCap 2 1 1 andCircuit)).toProtocol))
+      (ucGame (UC.compose (maliciousGMWAuthHybrid 2 1 1 andCircuit)
+        (fAuthGMW 2 (gmwCap 2 1 1 andCircuit)).toProtocol) AAuth)
       (ucGame (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)).toProtocol
-        (compSim (maliciousGMWAuthSim 2 1 1 andCircuit)
+        (compSim (compSim (maliciousGMWAuthSim 2 1 1 andCircuit)
           (hybridSim (dummyAdversary 2 (RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2))
-            (RoutedNetR AuthGMWOutput (AuthGMWBackR 2))))))
-      ucWithinCalls (fun _ _ => 0) :=
-  ⟨rfl, rfl, (maliciousGMWAuth_compose_auth_dummy_indistinguishableWithin 2 1 1 andCircuit
+            (RoutedNetR AuthGMWOutput (AuthGMWBackR 2))))) AAuth))
+      ucWithinCalls (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (ucGame (UC.compose ρStatic (maliciousGMWAuthProtocol 2 1 1 andCircuit)) AStatic)
+      (ucGame (UC.compose ρStatic (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)).toProtocol)
+        (compSim (hybridSim (maliciousGMWAuthSim 2 1 1 andCircuit)) AStatic))
+      ucWithinCalls (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (ucDummyGame (composeDyn ρDyn (maliciousGMWAuthProtocol 2 1 1 andCircuit)))
+      (ucGame (composeDyn ρDyn (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)).toProtocol)
+        (dynHybridSim (maliciousGMWAuthSim 2 1 1 andCircuit)))
+      (StaticDynRouterWithin ρDyn) (fun _ _ => 0) ∧
+    (∀ κ Cset, ((compSim (dynHybridSim (maliciousGMWAuthSim 2 1 1 andCircuit)) ADyn) κ
+        Cset).IsBounded 19) ∧
+    Game.IndistinguishableWithin
+      (ucGame (composeDyn ρDyn (maliciousGMWAuthProtocol 2 1 1 andCircuit)) ADyn)
+      (ucGame (composeDyn ρDyn (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)).toProtocol)
+        (compSim (dynHybridSim (maliciousGMWAuthSim 2 1 1 andCircuit)) ADyn))
+      ucWithinCalls (fun _ _ => 0) := by
+  intro AAuth ρStatic AStatic ρDyn ADyn
+  have hAuth := maliciousGMWAuth_compose_auth_indistinguishableWithin 2 1 1 andCircuit
     (fAuthGMW 2 (gmwCap 2 1 1 andCircuit)).toProtocol (dummyAdversary 2 _ _)
+    (qAuth := fun _ => 1) (qA := fun _ => 1)
     (fun κ C => by simpa using dummyAdversary_polyBounded 2 _ _ κ C)
     (Game.IndistinguishableWithin.refl _ ucWithinCalls)
-    ucWithinCalls (fun _ q => q) (fun _ _ _ h => h)).2⟩
+    AAuth (fun _ _ => ⟨OracleComp.IsCostBounded.pure _ 1,
+      fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩)
+  have hDyn := maliciousGMWAuth_composeDyn_indistinguishableWithin 2 1 1 andCircuit ρDyn ADyn
+    (qρ := fun _ => 1) (qA := fun _ => 1)
+    (fun _ _ => ⟨OracleComp.IsCostBounded.pure _ 1,
+      fun q _ => by cases q <;> exact OracleComp.IsCostBounded.pure _ 1⟩)
+    (fun _ _ => ⟨OracleComp.IsCostBounded.pure _ 1,
+      fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩)
+  exact ⟨rfl, rfl,
+    maliciousGMWAuth_realizesWithin 2 1 1 andCircuit,
+    hAuth.1, hAuth.2,
+    maliciousGMWAuth_compose_indistinguishableWithin 2 1 1 andCircuit ρStatic AStatic
+      ucWithinCalls,
+    maliciousGMWAuth_composeDyn_dummy_indistinguishableWithin 2 1 1 andCircuit ρDyn,
+    hDyn.1, hDyn.2⟩
 
 private example :
     let S0 : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
@@ -721,7 +785,7 @@ private example :
       (r := 2 + (gmwWireSpec 2 1 1 andCircuit).length +
         (gmwPartyOpenWires 2 1 1 andCircuit 0).length + 1)
       andCircuit gFalse S0 xTrue 0 hne []
-      ((maliciousGMWAuthHonestEnv_isQueryBounded 2 1 1 andCircuit xTrue 0 0 []).mono le_rfl)
+      (maliciousGMWAuthHonestEnv_isQueryBounded 2 1 1 andCircuit xTrue 0 0 [])
       (by norm_num),
     not_realizes_maliciousGMWAuth_wrongSFE andCircuit gFalse xTrue 0 hne⟩
 

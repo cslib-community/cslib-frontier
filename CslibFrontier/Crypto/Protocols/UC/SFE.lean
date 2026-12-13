@@ -382,7 +382,7 @@ theorem SFEState.monotone_of_mem_support_runFrom {n : ℕ} {In Out α : Type}
 
 /-- **Write-once input lock and delivery/abort monotonicity for `execMachine`:** across any
 program run against `execMachine (fsfe f).toProtocol S κ C`, every reachable final functionality
-state satisfies `SFEState.Monotone` relative to `st₀.2`. -/
+state satisfies `SFEState.Monotone` relative to `sP₀`. -/
 theorem SFEState.monotone_of_mem_support_execMachine {n : ℕ} {In Out AdvQ AdvR α : Type}
     (f : (Fin n → In) → (Fin n → Out))
     (S : ExecAdversary n (SFEInput In) (SFEOutput Out) (SFEBackdoor n) (SFEBackdoorReply n)
