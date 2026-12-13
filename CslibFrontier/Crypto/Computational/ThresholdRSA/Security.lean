@@ -2914,7 +2914,7 @@ private theorem rawSharesCont_le_unitInv (parties threshold qC qD : ℕ)
     rfl
   rw [hdy_eq]
   have hu_le := (realIdxGame_le_unitInv_rawShares parties threshold qC qD n desc w hN1 hps hqs he A
-    rawC.indices C' hC'_nodup hC'_lt hC'_len (fun _ => mem_extendCorruptList_of_mem)
+    rawC.indices C' hC'_nodup hC'_lt hC'_len (fun _ hi => List.mem_append_left _ hi)
     rawShares hrs_len (hq forgeInput)).trans
     (add_le_add le_rfl (show ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n ≤
       ((qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n by gcongr))
@@ -2959,7 +2959,7 @@ private theorem succProbability_staticUnverifiedThreshRSAEufCmaGame_le_rawC
   have hC'_len : C'.length = threshold - 1 :=
     extendCorruptList_length (by have := w.hthreshold_le; omega) (by omega)
   rw [realSubGame_eq_rawSharesCont w A n rawC.indices C' hC'_nodup hC'_lt hC'_len
-    fun c hc => mem_extendCorruptList_of_mem hc]
+    fun _ hc => List.mem_append_left _ hc]
   have hcl_list := closeTo_uniform_replicate_sampleModNat w hp' hq' (threshold - 1)
   have hcl_game :
       (((PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).map
