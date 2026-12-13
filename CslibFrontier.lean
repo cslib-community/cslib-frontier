@@ -11424,6 +11424,7 @@ public import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
+public import CslibFrontier.Computability.Circuit.Arithmetic.SignedCountingPolynomial
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedCrossover
 public import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 public import CslibFrontier.Computability.Languages.RegularLanguage
