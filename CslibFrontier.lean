@@ -13700,6 +13700,7 @@ public import CslibFrontier.MachineLearning.Rademacher.LinearL1
 public import CslibFrontier.Computability.Distributed.SelfStabilization.DijkstraRing.UniformRing
 public import CslibFrontier.MachineLearning.OnlineLearning.AdaGrad
 public import CslibFrontier.Computability.Machines.ReadMachine.Tidy
+public import CslibFrontier.Probability.MarkovChain.Matthews
 public import CslibFrontier.MachineLearning.LossMinimization.Hinge
 public import CslibFrontier.Computability.Circuit.Rational.Determinant
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
