@@ -19,16 +19,9 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Fin.ProdGraph
 import CslibFrontier.Probability.Extractor.LeftoverHash
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Data.Finset.Sort
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Logic.Function.DependsOn
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -39,9 +32,9 @@ This module constructs unconditional explicit `𝔽₂`-linear strong seeded ext
 (`Cslib.AffineDisperser.Li.IsLinearStrongExtractor`) toward #7793, reusing existing Toeplitz
 matrix, binary field, Reed–Solomon, Hadamard, and binary Johnson machinery:
 
-1. **Linear Toeplitz hashing (`Cslib.BitString.toeplitzLinearExt`)**: multiplying
+1. **Linear Toeplitz hashing (`Cslib.BitString.toeplitzMul`)**: multiplying
    `x : BitString n` by a random `m × n` Boolean Toeplitz matrix (without an additive offset) is a
-   two-universal family (`Cslib.BitString.isTwoUniversal_toeplitzLinear`, next to the affine
+   two-universal family (`Cslib.BitString.isTwoUniversal_toeplitzMul`, next to the affine
    Toeplitz hash) and hence an `IsLinearStrongExtractor` with seed length
    `m + n - 1` whenever `m + 2 log₂ δ⁻¹ ≤ k` (`isLinearStrongExtractor_toeplitz`), improving on the
    `m * n`-bit seed of `BitString.LinearHash` while preserving `𝔽₂`-linearity in `x`.
@@ -112,12 +105,13 @@ open scoped ENNReal
 section Toeplitz
 
 /-- **Linear Toeplitz hashing is an `𝔽₂`-linear strong seeded extractor**: with seed length
-`m + n - 1`, `toeplitzLinearExt n m` extracts `m` bits with error `δ / 2` from any source of
+`m + n - 1`, `fun x a => toeplitzMul a x` extracts `m` bits with error `δ / 2` from any source of
 min-entropy at least `m + 2 log₂ δ⁻¹`. -/
 theorem isLinearStrongExtractor_toeplitz (n m : ℕ) {δ : ℝ} (hδ : 0 < δ) {k : ℝ}
     (hk : m + 2 * Real.logb 2 δ⁻¹ ≤ k) :
-    IsLinearStrongExtractor (toeplitzLinearExt n m) k (δ / 2) := by
-  refine ⟨(isTwoUniversal_toeplitzLinear n m).isStrongExtractor_of_logb_le hδ ?_, fun a x y => ?_⟩
+    IsLinearStrongExtractor
+      (fun (x : BitString n) (a : BitString (m + n - 1)) => toeplitzMul a x) k (δ / 2) := by
+  refine ⟨(isTwoUniversal_toeplitzMul m n).isStrongExtractor_of_logb_le hδ ?_, fun a x y => ?_⟩
   · rwa [BitString.logb_card]
   · exact Matrix.mulVec_add (Matrix.toeplitz a) x y
 
