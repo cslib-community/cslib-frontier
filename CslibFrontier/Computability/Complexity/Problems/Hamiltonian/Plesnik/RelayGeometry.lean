@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routed
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Flatten
-import Mathlib.Data.List.Infix
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -54,10 +53,6 @@ private theorem orderAt_initial_lane (F : Formula n) (c : Fin F.length) (literal
     List.getElem_flatMap_prefix_add clauses block hc hl]
   simp only [clauses, block, List.getElem_map, List.getElem_finRange, Option.some.injEq]
   exact Prod.ext (Fin.ext rfl) (Fin.ext rfl)
-
-private theorem order_len (F : Formula n) (k : Nat) : (orderAt F k).length = 3 * F.length := by
-  rw [orderAt, (route_perm _ _).length_eq]
-  simp [occurrences, List.length_flatMap, List.map_const', Nat.mul_comm]
 
 /-- The pieces of the installed relay column in bottom-to-top order. -/
 @[expose] def column (F : Formula n) (j : Fin (columns F)) : List (ColumnPiece (Occurrence F)) :=
@@ -104,7 +99,7 @@ theorem columnLane_separate (F : Formula n) (j : Fin (columns F))
 theorem columnLane_end_le (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) :
     columnLane F j i.val + ((column F j)[i.val].before).length ≤ 3 * F.length := by
-  rw [← columnLane_succ, ← order_len F j.val, ← (column_ports F j).1]
+  rw [← columnLane_succ, ← orderAt_length F j.val, ← (column_ports F j).1]
   exact ((List.take_prefix _ _).sublist.flatMap _).length_le
 
 /-- The absolute lane index of a tile port selects the same occurrence in the layer order. -/
@@ -322,8 +317,7 @@ theorem placedTile_disjoint_of_column_lt (F : Formula n) {j k : Fin (columns F)}
   refine Set.disjoint_left.mpr fun p hpr hps => ?_
   have hj := (placedTile_support_bounds F j i hr hpr).1.2
   have hk := (placedTile_support_bounds F k l hs hps).1.1
-  have hsep : (j.val : ℝ) + 1 ≤ k.val := by exact_mod_cast (Nat.succ_le_of_lt h)
-  linarith
+  cast_linarith [show j.val < k.val from h]
 
 /-- Route supports in distinct pieces of a column are disjoint. -/
 theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
@@ -416,17 +410,13 @@ theorem relayArm_tile_contact (F : Formula n) (j lane : ℕ) (upper east : Bool)
     · simp only [Bool.false_eq_true, ite_false, Nat.add_zero] at hal har ⊢
       by_contra hne
       rcases lt_or_gt_of_ne hne with h | h
-      · have h' : (k.val : ℝ) + 1 ≤ j := by exact_mod_cast (Nat.succ_le_of_lt h)
-        linarith
-      · have h' : (j : ℝ) + 1 ≤ k.val := by exact_mod_cast (Nat.succ_le_of_lt h)
-        linarith
+      · cast_linarith
+      · cast_linarith
     · simp only [ite_true] at hal har ⊢
       by_contra hne
       rcases lt_or_gt_of_ne hne with h | h
-      · have h' : (k.val : ℝ) ≤ j := by exact_mod_cast (Nat.le_of_lt_succ h)
-        linarith
-      · have h' : (j : ℝ) + 2 ≤ k.val := by exact_mod_cast (Nat.succ_le_of_lt h)
-        linarith
+      · cast_linarith
+      · cast_linarith
   have hk' : (k.val : ℝ) = (j : ℝ) + ((if east then 1 else 0 : ℕ) : ℝ) := by
     exact_mod_cast hk
   have hx : p.1 = (47 * j + if east then 47 else 45 : ℝ) := by
@@ -507,10 +497,8 @@ theorem relayBridge_disjoint_tile (F : Formula n) (j lane : ℕ) (k : Fin (colum
   obtain ⟨hx, _⟩ := relayBridge_bounds hp
   obtain ⟨⟨hl, hr⟩, _⟩ := placedTile_support_bounds F k i hr hq
   rcases le_or_gt k.val j with h | h
-  · have h' : (k.val : ℝ) ≤ j := by exact_mod_cast h
-    linarith
-  · have h' : (j : ℝ) + 1 ≤ k.val := by exact_mod_cast (Nat.succ_le_of_lt h)
-    linarith
+  · cast_linarith
+  · cast_linarith
 
 /-- Distinct host-cycle connectors have disjoint supports. -/
 theorem relayBridge_bridge_contact {j k lane l : ℕ} {p : ℝ × ℝ}
@@ -650,15 +638,12 @@ theorem relayTurn_disjoint_tile (F : Formula n) (j : ℕ) (down : Bool)
   obtain ⟨⟨hxl, hxr⟩, ⟨hyl, hyr⟩⟩ := placedTile_support_bounds F k i hr hr'
   have outsideGap (g : ℕ) (hx : p.1 = 47 * (g : ℝ) + 46) : False := by
     rcases le_or_gt k.val g with h | h
-    · have h' : (k.val : ℝ) ≤ g := by exact_mod_cast h
-      linarith
-    · have h' : (g : ℝ) + 1 ≤ k.val := by exact_mod_cast (Nat.succ_le_of_lt h)
-      linarith
+    · cast_linarith
+    · cast_linarith
   rcases relayTurn_shape ht with hx | hx | hy
   · exact outsideGap j hx
   · apply outsideGap (j + 1)
-    push_cast
-    linarith
+    cast_linarith
   · cases down
     · have h := columnLane_end_le F k i
       rw [← columnLane_succ] at h
@@ -683,8 +668,7 @@ theorem relayTurn_disjoint_turn {j k lanes : ℕ} (hjk : j < k) (hlen : 0 < lane
   obtain ⟨⟨_, hj⟩, hjy⟩ := relayTurn_bounds hlen hp
   obtain ⟨⟨hk, _⟩, hky⟩ := relayTurn_bounds hlen hq
   by_cases hgap : j + 2 ≤ k
-  · have h : (j : ℝ) + 2 ≤ k := by exact_mod_cast hgap
-    linarith
+  · cast_linarith
   · have he : k = j + 1 := by omega
     have h : (1 : ℝ) ≤ lanes := by exact_mod_cast (Nat.one_le_iff_ne_zero.mpr (Nat.ne_of_gt hlen))
     by_cases hpar : j % 2 = 0
@@ -743,9 +727,7 @@ theorem relayTurn_arm_contact {j k lanes lane : ℕ} {down upper east : Bool}
     rcases relayTurn_shape hp with hx | hx | hx
     · obtain rfl := (relayArm_gap hq hx).symm
       exact ⟨Or.inl rfl, hx⟩
-    · have hx' : p.1 = 47 * ((j + 1 : ℕ) : ℝ) + 46 := by
-        push_cast
-        linarith
+    · have hx' : p.1 = 47 * ((j + 1 : ℕ) : ℝ) + 46 := by cast_linarith
       have h := relayArm_gap hq hx'
       exact ⟨Or.inr h.symm, h ▸ hx'⟩
     · exfalso
@@ -830,11 +812,8 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
   have hx' : p.1 ≤ 0 := hx.trans (by norm_num)
   have hk : k.val = 0 := by
     by_contra hne
-    have h : (1 : ℝ) ≤ k.val := by exact_mod_cast (Nat.one_le_iff_ne_zero.mpr hne)
-    linarith
-  have hz : p.1 = 0 := by
-    have hk' : (k.val : ℝ) = 0 := by exact_mod_cast hk
-    linarith
+    cast_linarith [Nat.one_le_iff_ne_zero.mpr hne]
+  have hz : p.1 = 0 := by cast_linarith
   obtain ⟨lane, u, hu⟩ := placedTile_side_contact F k i hr ht
     (Or.inl (by simp [hk, hz]))
   have he : laneHeight (columnLane F k i.val + lane.val) u =
@@ -896,10 +875,8 @@ theorem clauseBridge_cap_contact {a c : ℕ} {r : Route} (hr : r ∈ (placedClau
   obtain ⟨hmin, hmax⟩ := placedClause_band c hr hq
   have hc : a ≤ c ∧ c ≤ a + 1 := by
     constructor <;> by_contra! h
-    · have h' : (c : ℝ) + 1 ≤ a := by exact_mod_cast h
-      linarith
-    · have h' : (a : ℝ) + 2 ≤ c := by exact_mod_cast h
-      linarith
+    · cast_linarith
+    · cast_linarith
   have hsplit : c = a ∨ c = a + 1 := by omega
   rcases hsplit with rfl | rfl
   · refine Or.inl ⟨rfl, Prod.ext (by simpa [realPoint] using hx) ?_⟩
@@ -909,15 +886,13 @@ theorem clauseBridge_cap_contact {a c : ℕ} {r : Route} (hr : r ∈ (placedClau
   · refine Or.inr ⟨rfl, Prod.ext (by simpa [realPoint] using hx) ?_⟩
     change p.2 = ((laneHeight (3 * (a + 1)) false : ℤ) : ℝ)
     rw [Int.cast_natCast, (clauseBridge_heights a).2]
-    push_cast at hmin
-    linarith
+    cast_linarith
 
 /-- Different clause connectors run in disjoint vertical intervals. -/
 theorem clauseBridge_disjoint {a c : ℕ} (hac : a < c) :
     Disjoint (support (clauseBridge a)) (support (clauseBridge c)) := by
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  have h : (a : ℝ) + 1 ≤ c := by exact_mod_cast (Nat.succ_le_of_lt hac)
-  linarith [(clauseBridge_support hp).2.2, (clauseBridge_support hq).2.1]
+  cast_linarith [(clauseBridge_support hp).2.2, (clauseBridge_support hq).2.1]
 
 /-- Clause-arm contacts with the host connector are at its exit and entry ports. -/
 theorem clauseBridge_arm_contact {a c : ℕ} {literal : Fin 3} {upper : Bool}
@@ -990,8 +965,7 @@ theorem clauseTurn_disjoint_tile (F : Formula n) (nonempty : 0 < F.length)
       simp only [eq, Nat.cast_zero] at hxhi
       linarith
     | succ k =>
-      have hj : (1 : ℝ) ≤ j.val := by exact_mod_cast (show 1 ≤ j.val by omega)
-      linarith
+      cast_linarith
   · have h := columnLane_end_le F j i
     rw [← columnLane_succ] at h
     have hpos := before_pos ((column F j)[i.val])
