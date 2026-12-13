@@ -908,7 +908,7 @@ private theorem dhMulti_runtime_concrete_checks
     dhMulti_concreteEmulates_of_ddh_of_reduction_within F descDecoder gen sidDecoder control hDesc
       hElem hcap₁ hcap₂ mapRes hDDH hMap⟩
 
--- Shared-setup `dhMulti_all_*` check using the weakened `∅`-only adversary bound `hA_s`.
+-- Shared-setup `dhMulti_indistinguishableWithin_*` check using the `∅`-only adversary bound `hA_s`.
 private theorem dhMulti_withinUC_checks
     {AdvQ AdvR UCRes DDHRes : Type}
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
@@ -952,7 +952,7 @@ private theorem dhMulti_withinUC_checks
   ⟨dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen SID qZ mapRes
       (fun κ r test hW hC => (hQ₂ κ r test hW hC).of_le fun q => by rcases q with _ | _ <;> simp)
       hDDH hMap₂,
-    dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A_s hA_s
+    dhMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A_s hA_s
       qZ mapRes hQ₃ hDDH hMap₃⟩
 
 end CslibFrontierTests.Crypto.UCMultiDHKeyExchange

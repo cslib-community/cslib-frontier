@@ -40,14 +40,14 @@ separations (#11047, #8377, #6043).
   `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within`) live in
   `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/Concrete.lean`; this module
   builds on them without duplicating them.
-* **Call-budgeted protocols and shared-setup transfers:**
+* **Call-budgeted protocols for `composeMulti`:**
   `compSim_dhMultiSim_isBounded`, `fkeGroup_isBounded`, `dhReal_isBounded`,
   `fkeGroupMulti_isBounded`, `dhMultiReal_init_isQueryBounded`, and
   `dhMultiReal_handle_isQueryBounded_of_secParam` establish exact per-activation call budgets
-  (providing the `IsBounded` components used by independent `composeMulti` as well as shared-setup
-  `dhMultiReal`). Shared-setup `dhMultiReal` achieves session-independent `O(1)` simulator budget
-  `dhSimBound κ orderBits` and factor-`1` DDH loss over caller-supplied computational `WithinUC`
-  predicates (`dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within`).
+  (supplying the `IsBounded` components used alongside
+  `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within` in `DHKeyExchange/Concrete.lean`,
+  where shared-setup `dhMultiReal` achieves session-independent `O(1)` simulator budget
+  `dhSimBound κ orderBits` and factor-`1` DDH loss).
 * **Runtime-aware concrete UC (`RuntimeBudget` / `ConcreteProfile.ofRuntime`):**
   1. Unconditional `0`-error corrupted-session runtime security
      (`dhMulti_corrupt_dummy_concreteWitness`,
@@ -94,8 +94,6 @@ separations (#11047, #8377, #6043).
   `Cslib.Crypto.Protocols.UC.dhMultiReal_init_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.dhMultiReal_handle_isQueryBounded_of_secParam`: concrete per-activation
   call budgets.
-* `Cslib.Crypto.Protocols.UC.dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within`:
-  unified all-`C` concrete DDH transfer step for shared-setup `dhMultiReal`.
 * `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_dummy_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_concreteEmulates`: unconditional `0`-error corrupted
@@ -351,44 +349,7 @@ theorem dhMultiReal_handle_isQueryBounded_of_secParam (F : DecodablePrimeOrderGr
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
     exact (Machine.isQueryBounded_runFrom hAuth hq auths).mono (by simp [dhSimBound])
 
-/-! ### 2. Unified All-`C` Multi-Session Bounds and `composeMulti` Comparison -/
-
-/-- Conditional all-`C` concrete general-adversary DDH transfer helper for `dhMultiReal`.
-Unifies `C.Nonempty` (`0` error) and `C = ∅` (factor-`1` DDH loss), pairing
-`compSim (dhMultiSim F SID) A` with session-independent simulator budget `dhSimBound κ orderBits`
-via `compSim_dhMultiSim_isBounded`. -/
-theorem dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within
-    {UCRes DDHRes : Type*} (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (SID : Type) [DecidableEq SID] {AdvQ AdvR : Type}
-    (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
-      (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR)
-    {qA : ℕ → ℕ} (hA : ∀ κ, (A κ ∅).IsBounded (qA κ))
-    {WithinUC : ℕ → UCRes → UCTest 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
-      AdvQ AdvR → Prop}
-    {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
-    {εDDH : ℕ → DDHRes → NNReal} (qZ : ℕ → UCRes → ℕ) (mapRes : ℕ → UCRes → DDHRes)
-    (hQ : ∀ κ r test, WithinUC κ r test → test.corrupted = ∅ → ucWithinCalls κ (qZ κ r) test)
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
-      (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval) WithinDDH εDDH)
-    (hMap : ∀ κ r test, WithinUC κ r test → test.corrupted = ∅ →
-      WithinDDH κ (mapRes κ r)
-        (dhMultiDistinguisherOfQueryBounded F SID (fun _ => ucAbsorbBound (qZ κ r) (qA κ))
-          A test.env test.aux)) :
-    Game.IndistinguishableWithin
-      (ucGame (dhMultiReal F gen SID) A)
-      (ucGame (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A))
-      WithinUC fun κ r =>
-        εDDH κ (mapRes κ r) + (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          10 * (ucAbsorbBound (qZ κ r) (qA κ) + 1 : ℝ≥0) / 2 ^ κ := by
-  intro κ r test hW
-  rcases test.corrupted.eq_empty_or_nonempty with _ | hNE
-  · exact dhMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A hA
-      qZ mapRes hQ hDDH hMap κ r test hW
-  · exact le_trans (dhMulti_corrupt_indistinguishableWithin F gen SID A (Resource := UCRes)
-      κ r test hNE) bot_le
-
-/-! ### 3. Runtime-Aware Concrete UC Security (`RuntimeBudget`) -/
+/-! ### 2. Runtime-Aware Concrete UC Security (`RuntimeBudget`) -/
 
 /-- Wire reply bit-length cap `max (descBits + 3) (elemBits + 4)` sufficient for every honest
 (`C = ∅`) reply on both `keGroupMultiPartyPort` and `dhMultiRealNetPort` when every generated
@@ -1857,7 +1818,7 @@ theorem dhMulti_concreteEmulates_of_ddh_of_reduction_within
   exact ⟨compSim (dhMultiSim F SID) A, hw.eligible, fun κ b C Z draw hT => hw.carry κ b C Z draw hT,
     fun κ b C Z draw hT => hw.bound κ b C Z draw hT⟩
 
-/-! #### 4. Multi-Session `7`-Query and `RuntimeBudget` Separations -/
+/-! ### 3. Multi-Session `7`-Query and `RuntimeBudget` Separations -/
 
 /-- Explicit `7`-call multi-session environment probing a fixed session `sid₀`: queries party `0`
 for `.params` (`d`), triggers party `0` and party `1` `.key` in session `sid₀`, reads both leaked

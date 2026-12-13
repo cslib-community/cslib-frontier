@@ -330,38 +330,34 @@ theorem exists_queryBounded_stageControl_of_withinEnv
       ProbOracleComp.query (iface.decodeQuery cw.1 cw.2)
   let Z' : Environment n I O Q R := fun _ z => Decoder.bool.decode <$>
     ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))
-  have hsim : ∀ z (σ : Type)
-      (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q)) (s : σ),
-      ProbOracleComp.runWith oracle (ProbOracleComp.simulate lift
-          (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s =
-        ProbOracleComp.runWith (iface.encodeOracle oracle)
-          (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s := fun z σ oracle s => by
+  have hsim : ∀ z (σ : Type) (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q))
+      (s : σ), ProbOracleComp.runWith oracle (ProbOracleComp.simulate lift
+        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s =
+      ProbOracleComp.runWith (iface.encodeOracle oracle)
+        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s := fun z σ oracle s => by
     uc_norm [runWith_norm, lift]
-    congr 1; funext ⟨ch, w⟩ t
-    exact (iface.encodeOracle_apply oracle ch w t).symm
+    congr 1; funext ⟨ch, w⟩ t; exact (iface.encodeOracle_apply oracle ch w t).symm
   have hpad : ∀ z, z.length ≤ auxLen → ∀ (σ : Type)
       (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q)) (s : σ),
       ProbOracleComp.runWith (iface.encodeOracle oracle)
           (M.runOracle (T ⟨κ, rc, z⟩) (encEnvParam ⟨κ, rc, z⟩)) s =
         ProbOracleComp.runWith (iface.encodeOracle oracle)
           (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s ∧
-      ∀ final ∈ (ProbOracleComp.runWith (iface.encodeOracle oracle)
-          (M.runOracleConfigFrom b.steps
-            (M.initialConfig (encEnvParam ⟨κ, rc, z⟩))) s).support,
-        final.1.tapes.state = none := fun z hz σ oracle s => by
-    obtain ⟨_, hhalt⟩ := hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s
-    have hp := MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M
-      (iface.encodeOracle oracle) (M.initialConfig (encEnvParam ⟨κ, rc, z⟩))
-      (hTle rc hrc z hz) s hhalt
-    refine ⟨?_, fun final hm => hhalt final (by change final ∈ _ at hm; rwa [hp] at hm)⟩
-    rw [MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hp]
+      ∀ f ∈ (ProbOracleComp.runWith (iface.encodeOracle oracle) (M.runOracleConfigFrom b.steps
+          (M.initialConfig (encEnvParam ⟨κ, rc, z⟩))) s).support, f.1.tapes.state = none :=
+    fun z hz σ oracle s => by
+      obtain ⟨_, hhalt⟩ := hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s
+      have hp := MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M
+        (iface.encodeOracle oracle) (M.initialConfig (encEnvParam ⟨κ, rc, z⟩))
+        (hTle rc hrc z hz) s hhalt
+      refine ⟨?_, fun f hm => hhalt f (by change f ∈ _ at hm; rwa [hp] at hm)⟩
+      simp only [MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map, hp]
   refine ⟨Z', fun _ z => ?_, fun _ z => ?_,
       ⟨k, Control, hfin, M, hk, hcard, fun z hz σ oracle s => ?_⟩,
       fun z hz σ oracle inv hstep s hs => ?_⟩
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
-      ProbOracleComp.isQueryBounded_simulate_withSamples
-        (fun q => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
+      ProbOracleComp.isQueryBounded_simulate_withSamples (fun _ =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
         (isQueryBounded_ptm_runFrom M _ _)
   · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
     rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
@@ -371,19 +367,15 @@ theorem exists_queryBounded_stageControl_of_withinEnv
           (OracleComp.IsCostBounded.query (Sum.inr _))
   · obtain ⟨hrun, hhalt⟩ := hpad z hz σ oracle s
     refine ⟨?_, hhalt⟩
-    change ProbOracleComp.runWith oracle (⇑encBool <$> (Decoder.bool.decode <$>
-        ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)))) s = _
+    dsimp only [Z']
     rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hsim z σ oracle s, PMF.map_comp]
     dsimp only [PMF.map]
     refine (PMF.bind_congr_on_support _ _ _ fun ⟨bits, s'⟩ hm => ?_).trans (PMF.bind_pure _)
     rw [← hrun, ← (hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s).1,
       ProbOracleComp.runWith_map, PMF.mem_support_map_iff] at hm
-    obtain ⟨⟨b0, s0⟩, _, hbm⟩ := hm
-    rcases Prod.mk.inj hbm with ⟨rfl, rfl⟩
+    obtain ⟨⟨b0, s0⟩, _, hbm⟩ := hm; rcases Prod.mk.inj hbm with ⟨rfl, rfl⟩
     simp only [Function.comp_def, Prod.map_apply, Decoder.decode_enc, id_eq]
-  · change PMF.map Prod.fst (ProbOracleComp.runWith oracle (Z κ z) s) =
-      PMF.map Prod.fst (ProbOracleComp.runWith oracle (Decoder.bool.decode <$>
-        ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s)
+  · dsimp only [Z']
     rw [ProbOracleComp.runWith_map, hsim z σ oracle s, ← (hpad z hz σ oracle s).1,
       ← (hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s).1]
     uc_norm [runWith_norm, Decoder.decode_enc]
