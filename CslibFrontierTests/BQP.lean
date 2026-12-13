@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.BQP
+public import CslibFrontier.Computability.Complexity.Classes.BQP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.BQP.ReturnTest
 import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -203,5 +204,124 @@ example (A : Set (List Bool)) : ¬∀ x,
   · have := (h []).2 hx
     rw [acceptProb_hadamardOnce] at this
     norm_num at this
+
+/-! ### Universal quantum simulation and advice -/
+
+private def notAndHadamard : List GateCode :=
+  [⟨false, 0, []⟩, ⟨true, 1, []⟩]
+
+example : Universal.validCircuit 2 2 (Universal.encodeCircuit 2 2 notAndHadamard) = true :=
+  Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ notAndHadamard, g.WellFormed 2)
+
+example : Universal.decodeCircuit 2 2 (Universal.encodeCircuit 2 2 notAndHadamard) =
+    notAndHadamard :=
+  Universal.decodeCircuit_encodeCircuit (by decide) (by decide)
+
+-- Non-vacuity: an empty bitstring is too short to encode one `slotWidth 2` gate slot.
+example : Universal.validCircuit 2 1 [] = false := by decide
+
+private theorem acceptProb_nil_cons {w : ℕ} (hw : 0 < w) (b : Bool) :
+    Quantum.acceptProb w [] [b] = if b then 1 else 0 := by
+  unfold Quantum.acceptProb
+  simp only [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
+    mem_accepting hw, inputState]
+  cases b <;> rfl
+
+-- Exact single-copy simulation of a NOT gate on qubit `0` starting from `|0⟩` gives `1`.
+example :
+    Quantum.acceptProb (UniversalSim.singleWidth 1 1 1) (UniversalSim.singleCodes 1 1 1)
+        ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) = 1 := by
+  rw [UniversalSim.acceptProb_singleCodes_encodeCircuit (by decide) (by decide) (by decide)
+    (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed 1) rfl]
+  have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
+  norm_num
+
+-- Majority amplification on a circuit accepting `[false]` (`≥ 2/3`) vs rejecting `[true]`
+-- (`≤ 1/3`).
+example :
+    1 - (8 / 9) ^ 2 ≤
+      Quantum.acceptProb (UniversalSim.amplifyWidth 1 1 1 2)
+        (UniversalSim.amplifyCodes 1 1 1 2)
+        ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) := by
+  refine UniversalSim.one_sub_le_acceptProb_amplifyCodes (by decide) (by decide)
+    (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
+      g.WellFormed 1))
+    (Universal.length_encodeCircuit 1 1 _).le rfl ?_
+  rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
+  norm_num
+
+example :
+    Quantum.acceptProb (UniversalSim.amplifyWidth 1 1 1 2)
+        (UniversalSim.amplifyCodes 1 1 1 2)
+        ([true] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) ≤ (8 / 9) ^ 2 := by
+  refine UniversalSim.acceptProb_amplifyCodes_le (by decide) (by decide)
+    (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
+      g.WellFormed 1))
+    (Universal.length_encodeCircuit 1 1 _).le rfl ?_
+  rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1) [] [true]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1) true]
+  norm_num
+
+private def linW (n : ℕ) : ℕ := n + 1
+private def constS (_ : ℕ) : ℕ := 1
+
+private theorem hlinW_mono : Monotone linW := fun _ _ h => Nat.add_le_add_right h 1
+private theorem hconstS_mono : Monotone constS := fun _ _ _ => le_rfl
+
+example :
+    boundedUniversalPromise linW constS ∈
+      PromiseBQP (BoundedUniversalInput.enc hlinW_mono hconstS_mono) :=
+  boundedUniversalPromise_mem_PromiseBQP hlinW_mono hconstS_mono
+    (by unfold linW; fun_prop) (by unfold constS; fun_prop)
+    (fun n => Nat.le_succ n) (fun n => Nat.succ_pos n)
+
+example :
+    (⟨1, [false], Universal.encodeCircuit 2 1 [⟨false, 0, []⟩], rfl,
+      Universal.length_encodeCircuit 2 1 _,
+      Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
+        g.WellFormed 2)⟩ : BoundedUniversalInput linW constS) ∈
+      (boundedUniversalPromise linW constS).yes := by
+  dsimp only [boundedUniversalPromise, Set.mem_setOf_eq, linW, constS]
+  rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 2) [] [false]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 2) false]
+  norm_num
+
+example : FirstBit ∈ BQPWithClassicalAdvice encBits :=
+  BQP_subset_BQPWithClassicalAdvice encBits firstBit_mem_BQP
+
+example : FirstBit ∈ BQPPoly :=
+  BQPWithClassicalAdvice_encBits_eq_BQPPoly ▸
+    BQP_subset_BQPWithClassicalAdvice encBits firstBit_mem_BQP
+
+example : FirstBit ∈ BQPQPoly encBits :=
+  BQP_subset_BQPQPoly encBits firstBit_mem_BQP
+
+example : FirstBitᶜ ∈ BQPQPoly encBits :=
+  compl_mem_BQPQPoly (BQP_subset_BQPQPoly encBits firstBit_mem_BQP)
+
+example : FirstBit ∈ BQPQCircuitPoly encBits :=
+  (BQPQCircuitPoly_eq_BQPQPoly encBits).symm ▸ BQP_subset_BQPQPoly encBits firstBit_mem_BQP
+
+example : FirstBit ∈ QMAQPoly encBits :=
+  BQPQPoly_subset_QMAQPoly encBits (BQP_subset_BQPQPoly encBits firstBit_mem_BQP)
+
+example : ∀ q : Polynomial ℕ, ∃ (V : UniformVerifierFamily)
+    (ψ : ∀ n, Qubits (V.witnessLength n)), (∀ n, ‖ψ n‖ = 1) ∧ ∀ x : List Bool,
+      (x ∈ FirstBit →
+        1 - ((2 : ℝ) ^ q.eval (encBits x).length)⁻¹ ≤
+          V.acceptProb (encBits x) (ψ (encBits x).length)) ∧
+      (x ∉ FirstBit →
+        V.acceptProb (encBits x) (ψ (encBits x).length) ≤
+          ((2 : ℝ) ^ q.eval (encBits x).length)⁻¹) :=
+  mem_BQPQPoly_iff_forall_errorExponent.mp (BQP_subset_BQPQPoly encBits firstBit_mem_BQP)
 
 end CslibFrontierTests.BQP
