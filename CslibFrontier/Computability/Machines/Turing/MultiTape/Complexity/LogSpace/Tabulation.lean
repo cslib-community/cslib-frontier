@@ -420,26 +420,15 @@ theorem ComputableInLogSpace.inSpace_of_unary {σ β : Type} {e : σ ↪ List Bo
     nlinarith
 
 /-- A logspace decision procedure on a unary size parameter and an arbitrary encoded query
-can be run in polynomial space when the size parameter is supplied in binary. The native
-composition recomputes each requested bit of the expanded frame; its address has only
-linear length in the compact input. -/
+can be run in polynomial space when the size parameter is supplied in binary, as an immediate
+consequence of `ComputableInLogSpace.inSpace_of_unary`. -/
 theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
     {f : ℕ × σ → Bool} (hf : ComputableInLogSpace f (encProd encUnary e) encBool) :
-    ComputableInPolySpace f (encProd encNat e) encBool := by
-  have same : Expansion e e := by
-    have hi : ComputableInSpace (fun x => x) e e (fun x => (e x).length) := by space
-    obtain ⟨_, h⟩ := hi.exists_inO
-    refine ⟨⟨_, h.computableInBigO⟩, 1, fun x => ?_⟩
-    simpa using (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self :
-      (encNat ((e x).length + 1)).length ≤ (e x).length + 1)
-  have pair := unary_reencoding.toExpansion.pair same
-  obtain ⟨_, c, h⟩ := after_expansion pair.expand pair.address hf
-  apply ComputableInPolySpace.of_inSpace (S := fun a => (encProd encNat e a).length)
-    ⟨fun n => n, by fun_prop, fun _ => le_rfl⟩
-  refine ⟨_, c + 1, h.mono (fun _ => le_rfl) (fun a => ?_), fun a => ?_⟩
-  · exact Nat.mul_le_mul_right _ (Nat.le_succ c)
-  · simp only [encBool_apply, List.length_cons, List.length_nil]
-    exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (by omega))
+    ComputableInPolySpace f (encProd encNat e) encBool :=
+  ComputableInPolySpace.of_inSpace ⟨fun n => n, by fun_prop, fun p => by
+    have := Nat.log2_le_self (e p.2).length
+    simp only [length_encProd, length_encNat_eq_size, encBool_apply, List.length_singleton]
+    omega⟩ hf.inSpace_of_unary
 
 private theorem UnaryTupleEncoding.reencoding {α : Type} {e : α ↪ List Bool}
     (h : UnaryTupleEncoding e) : ∃ compact, Reencoding e compact := by

@@ -16,11 +16,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Space
@@ -95,141 +95,31 @@ private theorem computableInSpace_wiring_of_unaryLogSpace {wiring : WiringQuery 
     (hw : ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool) :
     ComputableInSpace wiring (encWiringQuery ℕ encNat encNat) encBool
       (fun q => q.index.size + (encWiringQuery ℕ encNat encNat q).length.log2) := by
-  let payload := encProd encGate (encProd encNat (encProd encBits (encProd encBits encBits)))
-  let pack : ℕ × Gate × ℕ × List Bool × List Bool × List Bool → WiringQuery ℕ
-    | (n, g, i, a, b, c) => ⟨n, g, i, a, b, c⟩
-  let fields (q : WiringQuery ℕ) := (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)
-  have hpack : ComputableInLogSpace pack (encProd encUnary payload)
-      (encWiringQuery ℕ encUnary encNat) :=
-    ComputableInLogSpace.of_eq fun ⟨_, _, _, _, _, _⟩ => rfl
-  have hbin := (hw.comp hpack).inSpace_of_unary
-  have hback := hbin.of_encIn_eq fields (encWiringQuery_apply ℕ encNat encNat)
-  refine hback.weaken ⟨2, fun q => ?_⟩
-  have hle : (payload (q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)).length ≤
+  have hbin := (hw.comp (ComputableInLogSpace.of_eq
+    (f := fun p : ℕ × Gate × ℕ × List Bool × List Bool × List Bool =>
+      (⟨p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩ : WiringQuery ℕ))
+    (encIn := encWiringQueryFields ℕ encUnary encNat) fun _ => rfl)).inSpace_of_unary
+  refine (hbin.of_encIn_eq
+    (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
+    (encWiringQuery_apply ℕ encNat encNat)).weaken ⟨2, fun q => ?_⟩
+  have hle : (encProd encGate (encProd encNat (encProd encBits (encProd encBits encBits)))
+      (q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)).length ≤
       (encWiringQuery ℕ encNat encNat q).length := by
     simpa only [encWiringQuery_apply, encWiringQueryFields] using
-      length_le_encProd_right encNat payload (fields q)
-  have hlog : (payload (q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)).length.log2 ≤
-      (encWiringQuery ℕ encNat encNat q).length.log2 := by
-    simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (b := 2) hle
-  simp only [fields, Function.comp_apply, pack, encBool_apply, List.length_singleton]
+      length_le_encProd_right encNat _
+        (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)
+  have hlog := Nat.log_mono_right (b := 2) hle
+  simp only [← Nat.log2_eq_log_two, Function.comp_apply, encBool_apply,
+    List.length_singleton] at hlog ⊢
   omega
 
-/-! ### Reusable small-space combinators and bit-streaming primitives -/
-
-private theorem logSpace_inSpace_self {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {f : α → β} (hf : ComputableInLogSpace f encIn encOut) :
-    ComputableInSpace f encIn encOut (fun a => (encOut (f a)).length + (encIn a).length.log2) := by
-  obtain ⟨t, c, h⟩ := hf
-  refine ⟨t, max c 1, h.mono (fun _ => le_rfl) fun a => ?_, fun a => ?_⟩
-  · have h1 := Nat.mul_le_mul_right ((encIn a).length.log2 + 1) (le_max_left c 1)
-    exact h1.trans (Nat.mul_le_mul_left (max c 1) (by dsimp only; omega))
-  · have h1 : 1 ≤ max c 1 := le_max_right c 1
-    dsimp only
-    nlinarith
-
-private theorem budget_natMax {α : Type} {enc : α ↪ List Bool} {S a b : α → ℕ}
-    (ha : ComputableInSpace a enc encNat S) (hb : ComputableInSpace b enc encNat S) :
-    ComputableInSpace (fun x => max (a x) (b x)) enc encNat S :=
-  (budget_ite (budget_natLt ha hb) hb ha).of_enc_eq fun x => by
-    simp only [decide_eq_true_eq]
-    by_cases h : a x < b x
-    · simp [h, Nat.max_eq_right h.le]
-    · simp [h, Nat.max_eq_left (Nat.le_of_not_lt h)]
-
-/-- Stream a logspace-projected bit word through a linear-space state transition whose states
-stay within a constant multiple of the initial state size, charging only the registers and the
-logarithm of the read-only input length. -/
-private theorem foldl_bits_context {α ρ σ : Type} {encA : α ↪ List Bool} {encR : ρ ↪ List Bool}
-    {encS : σ ↪ List Bool} {init : ρ → σ} {proj : α → List Bool} {step : σ → Bool → σ}
-    (hinit : ComputableInSpace init encR encS fun r => (encR r).length)
-    (hproj : ComputableInLogSpace proj encA encBits)
-    (hstep : ComputableInSpace (fun p : σ × Bool => step p.1 p.2) (encProd encS encBool) encS
-      fun p => (encProd encS encBool p).length)
-    (hbound : ∃ c, ∀ (s₀ : σ) (l : List Bool) (i : ℕ), i ≤ l.length →
-      (encS ((l.take i).foldl step s₀)).length ≤ c * ((encS s₀).length + 1)) :
-    ComputableInSpace (fun p : ρ × α => (proj p.2).foldl step (init p.1))
-      (encProd encR encA) encS
-      fun p => (encR p.1).length + (encA p.2).length.log2 := by
-  obtain ⟨ts, cs, hstepM, -⟩ := hstep
-  obtain ⟨cb, hcb⟩ := hbound
-  let B (p : σ × List Bool) := cb * ((encS p.1).length + 1)
-  let Q (p : σ × List Bool) := cs * (2 * B p + 3)
-  let R (p : σ × List Bool) (i : ℕ) :=
-    ts ((p.2.take i).foldl step p.1, p.2.getD i false) + 2 * B p + 1
-  obtain ⟨cf, hfoldM⟩ := hstepM.foldl_bits_pair_stream_sum (R := R) (Q := Q) (B := B)
-    (fun p i hi => by
-      have h1 := hcb p.1 p.2 i hi.le
-      have h2 := hcb p.1 p.2 (i + 1) hi
-      dsimp only [R, B] at h1 h2 ⊢
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-      omega)
-    (fun p i hi => by
-      have h1 := hcb p.1 p.2 i hi.le
-      dsimp only [Q, B] at h1 ⊢
-      refine Nat.mul_le_mul_left cs ?_
-      simp only [length_encProd, encBool_apply, List.length_singleton]
-      omega)
-    (fun p i hi => hcb p.1 p.2 i hi)
-  have hfold : ComputableInSpace (fun p : σ × List Bool => p.2.foldl step p.1)
-      (encProd encS encBits) encS fun p => (encS p.1).length := by
-    refine ⟨_, max (cf * (cs * (2 * cb + 3) + cb + 1)) cb,
-      hfoldM.mono (fun _ => le_rfl) fun p => ?_, fun p => ?_⟩
-    · refine (Nat.mul_le_mul_left cf ?_).trans
-        ((Nat.mul_assoc ..).ge.trans (Nat.mul_le_mul_right _ (le_max_left _ _)))
-      dsimp only [Q, B]
-      have hL : 1 ≤ (encS p.1).length + 1 := Nat.succ_pos _
-      generalize (encS p.1).length + 1 = L at hL ⊢
-      nlinarith
-    · have hfin := hcb p.1 p.2 p.2.length le_rfl
-      rw [List.take_length] at hfin
-      exact hfin.trans (Nat.mul_le_mul_right _ (le_max_right _ _))
-  have hfoldA : ComputableInSpace (fun q : σ × α => (proj q.2).foldl step q.1)
-      (encProd encS encA) encS fun q => (encS q.1).length + (encA q.2).length.log2 :=
-    hfold.comp_logSpace_context (f := fun q : σ × α => (q.1, proj q.2))
-      (S := fun a => (encA a).length.log2) (by logspace)
-      (.of_le fun _ => Nat.le_add_right _ _)
-      fun _ => le_rfl
-  have hinitP : ComputableInSpace (fun p : ρ × α => init p.1) (encProd encR encA) encS
-      fun p => (encR p.1).length + (encA p.2).length.log2 := by
-    have hreg := budget_registers (encR := encR) (encA := encA)
-      (Bs := fun p => (encR p.1).length + (encA p.2).length.log2) (.refl _)
-    space
-  exact budget_let (S := fun a => (encA a).length.log2)
-    hinitP hfoldA (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
+/-! ### Streaming multilinear indicator evaluation -/
 
 private theorem length_encNat_le_of_le_max {x y m : ℕ} (hxy : x ≤ max y m) :
     (encNat x).length ≤ (encNat y).length + (encNat m).length := by
   rcases le_total y m with h | h
   · exact (length_encNat_mono (hxy.trans (max_eq_right h).le)).trans (Nat.le_add_left _ _)
   · exact (length_encNat_mono (hxy.trans (max_eq_left h).le)).trans (Nat.le_add_right _ _)
-
-/-! ### Streaming multilinear indicator evaluation -/
-
-private def litFactorMod (p : ℕ) (b : Bool) (r : ℕ) : ℕ :=
-  if p = 0 then 0 else if b then r % p else (1 % p + (p - r % p)) % p
-
-private theorem litFactorMod_mod (p : ℕ) (b : Bool) (r : ℕ) :
-    litFactorMod p b (r % p) = litFactorMod p b r := by
-  by_cases hp : p = 0
-  · simp [litFactorMod, hp]
-  · cases b <;> simp [litFactorMod, hp]
-
-private theorem natCast_litFactorMod {p : ℕ} [NeZero p] (b : Bool) (r : ℕ) :
-    ((litFactorMod p b r : ℕ) : ZMod p) = WireLit.litFactor b (r : ZMod p) := by
-  have hp : p ≠ 0 := NeZero.ne p
-  cases b with
-  | true => simp [litFactorMod, WireLit.litFactor, hp, ZMod.natCast_mod]
-  | false =>
-    simp only [litFactorMod, WireLit.litFactor, hp, Bool.false_eq_true, ↓reduceIte,
-      ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_sub_mod_eq_neg]
-    ring
-
-private theorem budget_litFactorMod {α : Type} {enc : α ↪ List Bool} {S p r : α → ℕ}
-    {b : α → Bool} (hp : ComputableInSpace p enc encNat S)
-    (hb : ComputableInSpace b enc encBool S) (hr : ComputableInSpace r enc encNat S) :
-    ComputableInSpace (fun x => litFactorMod (p x) (b x) (r x)) enc encNat S := by
-  space [litFactorMod]
 
 private structure IndState where
   modulus : ℕ
@@ -254,7 +144,7 @@ private def indStep (s : IndState) (b : Bool) : IndState :=
       payload := false }
   else if b then { s with payload := true }
   else
-    let factor := litFactorMod s.modulus (s.label.headD false) s.rem
+    let factor := litFactorNat s.modulus (s.label.headD false) s.rem
     { s with
       label := s.label.tail,
       acc := (s.acc * factor) % s.modulus,
@@ -267,8 +157,8 @@ private def finishInd (s : IndState) : ℕ :=
 
 private def indProd (p : ℕ) : List Bool → List ℕ → ℕ
   | [], _ => 1 % p
-  | b :: bs, [] => (litFactorMod p b 0 * indProd p bs []) % p
-  | b :: bs, r :: rs => (litFactorMod p b r * indProd p bs rs) % p
+  | b :: bs, [] => (litFactorNat p b 0 * indProd p bs []) % p
+  | b :: bs, r :: rs => (litFactorNat p b r * indProd p bs rs) % p
 
 private theorem indProd_lt {p : ℕ} (hp : 0 < p) (a : List Bool) (z : List ℕ) :
     indProd p a z < p := by
@@ -286,10 +176,10 @@ private theorem natCast_indProd {p : ℕ} [NeZero p] (a : List Bool) (z : List �
     rw [Fin.prod_univ_succ]
     cases z with
     | nil =>
-      simp only [indProd, ZMod.natCast_mod, Nat.cast_mul, natCast_litFactorMod, ih []]
+      simp only [indProd, ZMod.natCast_mod, Nat.cast_mul, natCast_litFactorNat, ih []]
       rfl
     | cons r rs =>
-      simp only [indProd, ZMod.natCast_mod, Nat.cast_mul, natCast_litFactorMod, ih rs]
+      simp only [indProd, ZMod.natCast_mod, Nat.cast_mul, natCast_litFactorNat, ih rs]
       rfl
 
 private theorem indProd_eq_evalIndicatorMod {p : ℕ} (hp : 0 < p) (a : List Bool) (z : List ℕ) :
@@ -309,10 +199,10 @@ private theorem indProd_nil (p : ℕ) (hp : p ≠ 0) (a : List Bool) :
   | nil => simp [indProd]
   | cons b bs ih =>
     cases b with
-    | true => simp [indProd, litFactorMod, hp]
+    | true => simp [indProd, litFactorNat]
     | false =>
-      have h1 : litFactorMod p false 0 = 1 % p := by
-        simp [litFactorMod, hp]
+      have h1 : litFactorNat p false 0 = 1 % p := by
+        simp [litFactorNat, subModNat, hp]
       rw [indProd, ih, h1]
       simp only [List.all_cons, Bool.not_false, Bool.true_and]
       split_ifs <;> simp
@@ -358,7 +248,7 @@ private theorem foldl_indStep_bounds (l : List Bool) (s : IndState) :
 private theorem foldl_indStep_delimit (p : ℕ) (hp : p ≠ 0) (b : Bool) (bs : List Bool)
     (acc rem pow2 : ℕ) (hrem : rem < p) (bits : List Bool) :
     (Cslib.Encoding.delimit bits).foldl indStep ⟨p, b :: bs, acc, rem, pow2, false⟩ =
-      ⟨p, bs, (acc * litFactorMod p b ((rem + pow2 * bits.foldr Nat.bit 0) % p)) % p,
+      ⟨p, bs, (acc * litFactorNat p b ((rem + pow2 * bits.foldr Nat.bit 0) % p)) % p,
         0, 1 % p, false⟩ := by
   induction bits generalizing rem pow2 with
   | nil =>
@@ -400,7 +290,7 @@ private theorem finishInd_foldl_encNatList (p : ℕ) (hp : p ≠ 0) (z : List �
       change finishInd ((Cslib.Encoding.delimit (encNat r) ++ encNatList rs).foldl indStep _) = _
       rw [List.foldl_append, foldl_indStep_delimit p hp b bs acc 0 (1 % p) hpos (encNat r)]
       simp only [encNat_apply, zero_add, Nat.foldr_bit_bits, Nat.mod_mul_mod, one_mul,
-        litFactorMod_mod]
+        litFactorNat_mod]
       rw [ih bs _ (Nat.mod_lt _ hpos), indProd, Nat.mod_mul_mod, Nat.mul_mod_mod, Nat.mul_assoc]
 
 private theorem evalIndicatorModSafe_eq_fold (p : ℕ) (a : List Bool) (z : List ℕ) :
@@ -430,8 +320,6 @@ private theorem indStep_inSpace :
         fun w => (encBits w).length) hlab
   have _ := budget_comp_linear
     (of_inO (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one) hlab
-  have _ := budget_litFactorMod (encIndState_modulus_budget (fst encIndState encBool)) hhead
-    (encIndState_rem_budget (fst encIndState encBool))
   space [indStep]
 
 private theorem evalIndicatorModSafe_context {α : Type} {encA : α ↪ List Bool}
@@ -478,7 +366,7 @@ private theorem natModSafe_context {α : Type} {encA : α ↪ List Bool} {proj :
   · simp [hp]
   · simp only [hp, ↓reduceIte]
     rw [← indProd_eq_evalIndicatorMod (Nat.pos_of_ne_zero hp)]
-    simp [indProd, litFactorMod, hp, Nat.mul_mod_mod]
+    simp [indProd, litFactorNat, Nat.mul_mod_mod]
 
 /-! ### Streaming `evalWiringByEnumeration` in small space -/
 
@@ -490,27 +378,6 @@ the logarithm of the encoded query length. -/
   (encI q.index).length + q.layer.size + q.modulus.size +
     (C q.index).width (q.layer + 1) + (C q.index).width q.layer +
     (encWiringMLEQuery I encI encNat q).length.log2
-
-private theorem encWiringMLEQuery_logSpace_fields {I : Type} (encI : I ↪ List Bool) :
-    let encQ := encWiringMLEQuery I encI encNat
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.index) encQ encI ∧
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.gate) encQ encGate ∧
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.layer) encQ encNat ∧
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.modulus) encQ encNat ∧
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.z) encQ encNatList ∧
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.y) encQ encNatList ∧
-    ComputableInLogSpace (fun q : WiringMLEQuery I => q.w) encQ encNatList := by
-  open ComputableInLogSpace in
-  have hF : ComputableInLogSpace
-      (fun q : WiringMLEQuery I => (q.index, q.gate, q.layer, q.modulus, q.z, q.y, q.w))
-      (encWiringMLEQuery I encI encNat) (encWiringMLEQueryFields I encI encNat) :=
-    of_eq (encWiringMLEQuery_apply I encI encNat)
-  have h1 := snd' hF
-  have h2 := snd' h1
-  have h3 := snd' h2
-  have h4 := snd' h3
-  have h5 := snd' h4
-  exact ⟨fst' hF, fst' h1, fst' h2, fst' h3, fst' h4, fst' h5, snd' h5⟩
 
 private def wiringLowBitsAddr {I : Type} (C : I → LayeredCircuit) (p : ℕ × WiringMLEQuery I) :
     WiringQuery I :=
@@ -553,23 +420,19 @@ private theorem length_sum_wiringLowBitsTerm_le {I : Type} (encI : I ↪ List Bo
     (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool) (q : WiringMLEQuery I) :
     (encNat (∑ j ∈ Finset.range ((C q.index).wiringTripleCount q.layer),
       wiringLowBitsTerm C wiring (j, q))).length ≤ 2 * (wiringSpaceBound encI C q + 1) := by
-  have hmax : max q.modulus 1 ≤ 2 ^ q.modulus.size :=
-    max_le (Nat.lt_size_self _).le Nat.one_le_two_pow
   have hle : ∑ j ∈ Finset.range ((C q.index).wiringTripleCount q.layer),
-      wiringLowBitsTerm C wiring (j, q) ≤
-      2 ^ ((C q.index).width (q.layer + 1) + 2 * (C q.index).width q.layer + q.modulus.size) := by
-    calc _ ≤ (Finset.range ((C q.index).wiringTripleCount q.layer)).card • 2 ^ q.modulus.size :=
-          Finset.sum_le_card_nsmul _ _ _ fun j _ => by
-            dsimp only [wiringLowBitsTerm]
-            split
-            · exact (Nat.mod_lt _ (by omega)).le.trans hmax
-            · exact Nat.zero_le _
-      _ = _ := by
-          simp only [Finset.card_range, smul_eq_mul, LayeredCircuit.wiringTripleCount, ← pow_add]
-          congr 1
-          omega
-  have hlen := length_encNat_le_of_lt_two_pow
-    (hle.trans_lt (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)))
+      wiringLowBitsTerm C wiring (j, q) <
+      2 ^ ((C q.index).width (q.layer + 1) + 2 * (C q.index).width q.layer +
+        q.modulus.size + 1) := by
+    refine (Finset.sum_le_card_nsmul _ _ (2 ^ q.modulus.size) fun j _ => ?_).trans_lt ?_
+    · dsimp only [wiringLowBitsTerm]
+      split
+      · exact (Nat.mod_lt _ (by omega)).le.trans
+          (max_le (Nat.lt_size_self _).le Nat.one_le_two_pow)
+      · exact Nat.zero_le _
+    · simp only [Finset.card_range, smul_eq_mul, LayeredCircuit.wiringTripleCount, ← pow_add]
+      exact Nat.pow_lt_pow_right one_lt_two (by omega)
+  have := length_encNat_le_of_lt_two_pow hle
   simp only [wiringSpaceBound]
   omega
 
@@ -589,77 +452,67 @@ theorem computableInSpace_evalWiringByEnumeration {I : Type} {encI : I ↪ List 
   let encQ := encWiringMLEQuery I encI encNat
   let B := wiringSpaceBound encI C
   let T (p : ℕ × WiringMLEQuery I) := (encNat p.1).length + B p.2
-  obtain ⟨hidxL, hgateL, hlayerL, hmodL, hzL, hyL, hwL⟩ := encWiringMLEQuery_logSpace_fields encI
   have ofLog {β : Type} {encB : β ↪ List Bool} {g : WiringMLEQuery I → β}
-      (hg : ComputableInLogSpace g encQ encB) (h : (fun q => (encB (g q)).length) ≼ B) :
-      ComputableInSpace g encQ encB B :=
-    (logSpace_inSpace_self hg).weaken
+      (hg : ComputableInLogSpace g encQ encB) (h : (fun q => (encB (g q)).length) ≼ B) :=
+    ((budget_id (.refl _)).comp_logSpace hg).weaken
       (h.add (.of_le fun q => by dsimp only [B, encQ, wiringSpaceBound]; omega))
-  have hidx := ofLog hidxL (.of_le fun q => by dsimp only [B, wiringSpaceBound]; omega)
-  have hgate := ofLog hgateL ⟨1, fun q => by
-    have : (encGate q.gate).length = 1 := by cases q.gate <;> decide
-    dsimp only; omega⟩
-  have hlayer := ofLog hlayerL (.of_le fun q => by
-    simp only [B, wiringSpaceBound, length_encNat_eq_size]; omega)
-  have hmod := ofLog hmodL (.of_le fun q => by
-    simp only [B, wiringSpaceBound, length_encNat_eq_size]; omega)
-  have hkIn : ComputableInSpace (fun q : WiringMLEQuery I => (C q.index).width q.layer)
-      encQ encNat B :=
-    budget_comp (g := fun p : I × ℕ => (C p.1).width p.2) hwidth (budget_prod hidx hlayer)
-      (.of_le fun q => by dsimp only [B, wiringSpaceBound]; omega)
-  have hkOut : ComputableInSpace (fun q : WiringMLEQuery I => (C q.index).width (q.layer + 1))
-      encQ encNat B :=
-    budget_comp (g := fun p : I × ℕ => (C p.1).width p.2) hwidth
-      (budget_prod hidx (budget_natSucc hlayer))
-      (.of_le_linear 1 2 fun q => by
-        have hadd := length_encNat_add_le_add q.layer 1
-        simp only [length_encNat_eq_size, show (1 : ℕ).size = 1 by decide] at hadd
-        dsimp only [B, wiringSpaceBound]; omega)
-  have hn := budget_twoPow hkIn (.of_le fun q => by dsimp only [B, wiringSpaceBound]; omega)
-  have _ := budget_twoPow hkOut (.of_le fun q => by dsimp only [B, wiringSpaceBound]; omega)
-  have hcount : ComputableInSpace (fun q => (C q.index).wiringTripleCount q.layer)
-      encQ encNat B := by
-    space [LayeredCircuit.wiringTripleCount]
+  have hidx := ofLog (encWiringMLEQuery_index_logSpace I encI encNat)
+    (.of_le fun q => by dsimp only [B, wiringSpaceBound]; omega)
+  have hgate := ofLog (encWiringMLEQuery_gate_logSpace I encI encNat) ⟨1, fun q =>
+    (by cases q.gate <;> decide : (encGate q.gate).length = 1).trans_le
+      (Nat.le_mul_of_pos_right 1 (Nat.succ_pos _))⟩
+  have hlayer := ofLog (encWiringMLEQuery_layer_logSpace I encI encNat)
+    (.of_le fun q => by simp only [B, wiringSpaceBound, length_encNat_eq_size]; omega)
+  have hmod := ofLog (encWiringMLEQuery_modulus_logSpace I encI encNat)
+    (.of_le fun q => by simp only [B, wiringSpaceBound, length_encNat_eq_size]; omega)
+  have hkIn := budget_comp (g := fun p : I × ℕ => (C p.1).width p.2) hwidth
+    (budget_prod hidx hlayer) (.of_le fun q => by dsimp only [B, wiringSpaceBound]; omega)
+  have hkOut := budget_comp (g := fun p : I × ℕ => (C p.1).width p.2) hwidth
+    (budget_prod hidx (budget_natSucc hlayer)) (.of_le_linear 1 2 fun q => by
+      have := length_encNat_add_le_add q.layer 1
+      simp only [length_encNat_eq_size, show (1 : ℕ).size = 1 by decide] at this
+      dsimp only [B, wiringSpaceBound]
+      omega)
+  have hleIn (q : WiringMLEQuery I) : (C q.index).width q.layer ≤ B q := by
+    dsimp only [B, wiringSpaceBound]; omega
+  have hleOut (q : WiringMLEQuery I) : (C q.index).width (q.layer + 1) ≤ B q := by
+    dsimp only [B, wiringSpaceBound]; omega
+  have hn := budget_twoPow hkIn (.of_le hleIn)
+  have hcount : ComputableInSpace (fun q => (C q.index).wiringTripleCount q.layer) encQ encNat B :=
+    budget_natMul (budget_natMul (budget_twoPow hkOut (.of_le hleOut)) hn) hn
   have hcov : CoversContext encNat encQ T :=
-    .of_le fun p => by dsimp only [T, B, encQ, wiringSpaceBound]; omega
-  have hlog : (fun p : ℕ × WiringMLEQuery I => (encQ p.2).length.log2) ≼ T :=
     .of_le fun p => by dsimp only [T, B, encQ, wiringSpaceBound]; omega
   have lift {β : Type} {encB : β ↪ List Bool} {g : WiringMLEQuery I → β}
       (hg : ComputableInSpace g encQ encB B) :=
-    budget_ofInput hg hcov (.of_le fun p => Nat.le_add_left _ _)
+    budget_ofInput hg hcov (.of_le fun _ => Nat.le_add_left _ _)
   have hj := budget_registers hcov
   have hmodT := lift hmod
   have hnT := lift hn
-  have hbits {k v : ℕ × WiringMLEQuery I → ℕ}
-      (hk : ComputableInSpace k (encProd encNat encQ) encNat T)
-      (hv : ComputableInSpace v (encProd encNat encQ) encNat T) (hkb : k ≼ T) :=
-    budget_bitsReverse (budget_comp_linear listToBits (budget_lowBits hk hv hkb))
+  have hbits {k : WiringMLEQuery I → ℕ} {v : ℕ × WiringMLEQuery I → ℕ}
+      (hk : ComputableInSpace k encQ encNat B)
+      (hv : ComputableInSpace v (encProd encNat encQ) encNat T) (hkb : ∀ q, k q ≤ B q) :=
+    budget_bitsReverse (budget_comp_linear listToBits
+      (budget_lowBits (lift hk) hv (.of_le fun p => (hkb p.2).trans (Nat.le_add_left _ _))))
   have haddr : ComputableInSpace (wiringLowBitsAddr C) (encProd encNat encQ)
       (encWiringQuery I encI encNat) T :=
     encWiringQuery_mk_budget I encI encNat (lift hidx) (lift hgate) (lift hlayer)
-      (hbits (lift hkOut) (budget_natDiv (budget_natDiv hj hnT) hnT)
-        (.of_le fun p => by dsimp only [T, B, wiringSpaceBound]; omega))
-      (hbits (lift hkIn) (budget_natMod (budget_natDiv hj hnT) hnT)
-        (.of_le fun p => by dsimp only [T, B, wiringSpaceBound]; omega))
-      (hbits (lift hkIn) (budget_natMod hj hnT)
-        (.of_le fun p => by dsimp only [T, B, wiringSpaceBound]; omega))
+      (hbits hkOut (budget_natDiv (budget_natDiv hj hnT) hnT) hleOut)
+      (hbits hkIn (budget_natMod (budget_natDiv hj hnT) hnT) hleIn)
+      (hbits hkIn (budget_natMod hj hnT) hleIn)
   have _ := budget_comp_linear hw haddr
-  have hweight {g : WiringQuery I → List Bool} {proj : WiringMLEQuery I → List ℕ}
-      (hg : ComputableInSpace (fun p : ℕ × WiringMLEQuery I =>
-        (p.2.modulus, g (wiringLowBitsAddr C p))) (encProd encNat encQ) (encProd encNat encBits) T)
+  have hwt {g : WiringQuery I → List Bool} {proj : WiringMLEQuery I → List ℕ}
+      (hg : ComputableInSpace (fun p => g (wiringLowBitsAddr C p)) (encProd encNat encQ) encBits T)
       (hp : ComputableInLogSpace proj encQ encNatList) :=
-    budget_let (S := fun q => (encQ q).length.log2) hg (evalIndicatorModSafe_context hp) hcov hlog
-  have _ := hweight (g := WiringQuery.outGate) (by space) hzL
-  have _ := hweight (g := WiringQuery.leftGate) (by space) hyL
-  have _ := hweight (g := WiringQuery.rightGate) (by space) hwL
-  have _ := budget_natMax hmodT (budget_const 1)
+    budget_let (S := fun q => (encQ q).length.log2) (budget_prod hmodT hg)
+      (evalIndicatorModSafe_context hp) hcov
+      (BigOLe.trans (.of_le fun _ => Nat.le_add_left _ _) hcov)
+  have _ := hwt (encWiringQuery_outGate_budget _ _ _ haddr) (encWiringMLEQuery_z_logSpace _ _ _)
+  have _ := hwt (encWiringQuery_leftGate_budget _ _ _ haddr) (encWiringMLEQuery_y_logSpace _ _ _)
+  have _ := hwt (encWiringQuery_rightGate_budget _ _ _ haddr) (encWiringMLEQuery_w_logSpace _ _ _)
   have hterm : ComputableInSpace (wiringLowBitsTerm C wiring) (encProd encNat encQ) encNat T := by
     space [wiringLowBitsTerm]
-  have htot : ComputableInSpace
-      (fun q => ∑ j ∈ Finset.range ((C q.index).wiringTripleCount q.layer),
-        wiringLowBitsTerm C wiring (j, q)) encQ encNat B :=
-    (hcount.sumWith hterm ⟨2, length_sum_wiringLowBitsTerm_le encI C wiring⟩).weaken
-      ⟨2, fun q => by dsimp only [B, encQ, wiringSpaceBound]; omega⟩
+  have htot := (hcount.sumWith hterm ⟨2, length_sum_wiringLowBitsTerm_le encI C wiring⟩).weaken
+    (show _ ≼ B from ⟨2, fun q => by dsimp only [B, encQ, wiringSpaceBound]; omega⟩)
   exact (budget_natMod htot (budget_natMax hmod (budget_const 1))).of_enc_eq fun q =>
     congrArg encNat (evalWiringByEnumeration_eq_lowBits C wiring q)
 
@@ -677,44 +530,16 @@ logarithm of the encoded query length. -/
     else 0) +
     (encLineEquation I encI q).length.log2 + 1
 
-private theorem encLineEquation_logSpace_fields {I : Type} (encI : I ↪ List Bool) :
-    let enc := encLineEquation I encI
-    ComputableInLogSpace (fun q : LineEquation I => q.index) enc encI ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.layer) enc encNat ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.modulus) enc encNat ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.point) enc encNatList ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.left) enc encNatList ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.right) enc encNatList ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.claim) enc encNat ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.atZero) enc encNat ∧
-    ComputableInLogSpace (fun q : LineEquation I => q.atOne) enc encNat := by
-  open ComputableInLogSpace in
-  have hF : ComputableInLogSpace
-      (fun q : LineEquation I =>
-        (q.index, q.layer, q.modulus, q.point, q.left, q.right, q.claim, q.atZero, q.atOne))
-      (encLineEquation I encI) (encLineEquationFields I encI) :=
-    of_eq (encLineEquation_apply I encI)
-  have h1 := snd' hF
-  have h2 := snd' h1
-  have h3 := snd' h2
-  have h4 := snd' h3
-  have h5 := snd' h4
-  have h6 := snd' h5
-  have h7 := snd' h6
-  exact ⟨fst' hF, fst' h1, fst' h2, fst' h3, fst' h4, fst' h5, fst' h6, fst' h7, snd' h7⟩
-
 private def lineToWiringMLE {I : Type} (g : Gate) (q : LineEquation I) : WiringMLEQuery I :=
   ⟨q.index, g, q.layer, q.modulus, q.point, q.left, q.right⟩
 
 private theorem lineToWiringMLE_logSpace {I : Type} (encI : I ↪ List Bool) (g : Gate) :
     ComputableInLogSpace (lineToWiringMLE g) (encLineEquation I encI)
-      (encWiringMLEQuery I encI encNat) := by
-  obtain ⟨hidx, hlayer, hmod, hpt, hleft, hright, -, -, -⟩ := encLineEquation_logSpace_fields encI
-  have hF : ComputableInLogSpace
-      (fun q : LineEquation I => (q.index, g, q.layer, q.modulus, q.point, q.left, q.right))
-      (encLineEquation I encI) (encWiringMLEQueryFields I encI encNat) := by
-    logspace
-  exact hF.congr fun q => (encWiringMLEQuery_apply I encI encNat (lineToWiringMLE g q)).symm
+      (encWiringMLEQuery I encI encNat) :=
+  (by logspace : ComputableInLogSpace
+    (fun q : LineEquation I => (q.index, g, q.layer, q.modulus, q.point, q.left, q.right))
+    (encLineEquation I encI) (encWiringMLEQueryFields I encI encNat)).congr fun q =>
+    (encWiringMLEQuery_apply I encI encNat (lineToWiringMLE g q)).symm
 
 private theorem log2_lineToWiringMLE_le {I : Type} (encI : I ↪ List Bool) (g : Gate)
     (q : LineEquation I) :
@@ -748,18 +573,18 @@ private theorem lineEquation_validGuard_inSpace {I : Type} {encI : I ↪ List Bo
   let Sc (q : LineEquation I) :=
     (encI q.index).length + q.layer.size + q.modulus.size + ((C q.index).depth).size +
       (enc q).length.log2
-  obtain ⟨hidxL, hlayerL, hmodL, -, -, -, -, -, -⟩ := encLineEquation_logSpace_fields encI
-  have hidxC : ComputableInSpace (fun q : LineEquation I => q.index) enc encI Sc :=
-    (logSpace_inSpace_self hidxL).mono_le fun q => by dsimp only [Sc, enc]; omega
-  have hlayerC : ComputableInSpace (fun q : LineEquation I => q.layer) enc encNat Sc :=
-    (logSpace_inSpace_self hlayerL).mono_le fun q => by
-      simp only [Sc, enc, length_encNat_eq_size]; omega
-  have hmodC : ComputableInSpace (fun q : LineEquation I => q.modulus) enc encNat Sc :=
-    (logSpace_inSpace_self hmodL).mono_le fun q => by
-      simp only [Sc, enc, length_encNat_eq_size]; omega
-  have hdepthC : ComputableInSpace (fun q : LineEquation I => (C q.index).depth) enc encNat Sc :=
-    budget_comp (g := fun ι => (C ι).depth) hdepth hidxC
-      (.of_le fun q => by dsimp only [Sc]; omega)
+  have ofLog {β : Type} {encB : β ↪ List Bool} {g : LineEquation I → β}
+      (hg : ComputableInLogSpace g enc encB)
+      (h : ∀ q, (encB (g q)).length + (enc q).length.log2 ≤ Sc q) :=
+    ((budget_id (.refl _)).comp_logSpace hg).mono_le h
+  have hidxC := ofLog (encLineEquation_index_logSpace I encI) fun q => by
+    dsimp only [Sc, enc]; omega
+  have _ := ofLog (encLineEquation_layer_logSpace I encI) fun q => by
+    simp only [Sc, enc, length_encNat_eq_size]; omega
+  have _ := ofLog (encLineEquation_modulus_logSpace I encI) fun q => by
+    simp only [Sc, enc, length_encNat_eq_size]; omega
+  have _ : ComputableInSpace (fun q : LineEquation I => (C q.index).depth) enc encNat Sc :=
+    budget_comp (g := fun ι => (C ι).depth) hdepth hidxC (.of_le fun q => by dsimp only [Sc]; omega)
   space
 
 /-- **Small-space decider for `LineEquation.Correct`** from a direct linear-space binary wiring
@@ -782,24 +607,19 @@ theorem exists_computableInSpace_lineEquation {I : Type} {encI : I ↪ List Bool
       ∀ q, dec q = true ↔ q.Correct C := by
   let enc := encLineEquation I encI
   have heval := computableInSpace_evalWiringByEnumeration hwidth hw
-  obtain ⟨-, -, hmodL, -, -, -, hclaimL, hat0L, hat1L⟩ := encLineEquation_logSpace_fields encI
   have hcond := lineEquation_validGuard_inSpace hdepth
   let St (q : LineEquation I) :=
     (encI q.index).length + q.layer.size + q.modulus.size +
       (C q.index).width (q.layer + 1) + (C q.index).width q.layer + (enc q).length.log2
   have hmodT : ComputableInSpace (fun q : LineEquation I => q.modulus) enc encNat St :=
-    (logSpace_inSpace_self hmodL).mono_le fun q => by
-      have := length_encNat_eq_size q.modulus
-      dsimp only [St, enc]
-      omega
+    ((budget_id (.refl _)).comp_logSpace (encLineEquation_modulus_logSpace I encI)).mono_le
+      fun q => by simp only [St, enc, length_encNat_eq_size]; omega
   let red (proj : LineEquation I → ℕ) (q : LineEquation I) :=
     if q.modulus = 0 then 0 else proj q % q.modulus
   have hred {proj : LineEquation I → ℕ} (hp : ComputableInLogSpace proj enc encNat) :
       ComputableInSpace (red proj) enc encNat St :=
     (bindWith (h := LineEquation.modulus) (Sg := fun q => (enc q).length.log2)
-      hmodT (natModSafe_context hp)).weaken ⟨3, fun q => by
-        dsimp only [St]
-        omega⟩
+      hmodT (natModSafe_context hp)).weaken ⟨3, fun q => by dsimp only [St]; omega⟩
   let W (g : Gate) (q : LineEquation I) := evalWiringByEnumeration C wiring (lineToWiringMLE g q)
   have hW (g : Gate) : ComputableInSpace (W g) enc encNat St :=
     (heval.comp_logSpace (lineToWiringMLE_logSpace encI g)).weaken ⟨3, fun q => by
@@ -810,9 +630,9 @@ theorem exists_computableInSpace_lineEquation {I : Type} {encI : I ↪ List Bool
       (W .add q * ((red LineEquation.atZero q + red LineEquation.atOne q) % q.modulus) +
         W .mul q * ((red LineEquation.atZero q * red LineEquation.atOne q) % q.modulus)) %
           q.modulus)) enc encBool St := by
-    have _ := hred hclaimL
-    have _ := hred hat0L
-    have _ := hred hat1L
+    have _ := hred (encLineEquation_claim_logSpace I encI)
+    have _ := hred (encLineEquation_atZero_logSpace I encI)
+    have _ := hred (encLineEquation_atOne_logSpace I encI)
     have _ := hW .add
     have _ := hW .mul
     space
@@ -829,9 +649,7 @@ theorem exists_computableInSpace_lineEquation {I : Type} {encI : I ↪ List Bool
   · simp only [red, W, lineToWiringMLE, hi, hm, hm.ne', decide_true, Bool.and_self, ↓reduceIte,
       decide_eq_true_eq, true_and]
     simp only [← ZMod.natCast_eq_natCast_iff', Nat.cast_add, Nat.cast_mul, ZMod.natCast_mod]
-  · simp [hi, hm]
-  · simp [hi, hm]
-  · simp [hi, hm]
+  all_goals simp [hi, hm]
 
 /-- **Small-space decider for `LineEquation.Correct` from unary-index wiring**: Boolean-cube /
 `ZMod p` step toward doubly-efficient GKR wiring delegation, following [Thaler][Thaler2022], §4.6.6

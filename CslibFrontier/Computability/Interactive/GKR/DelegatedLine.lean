@@ -65,7 +65,7 @@ structure LineEquation (I : Type) where
   atOne : ℕ
 
 /-- Encode the layer, scalars and coordinate entries in binary. -/
-enc_structure encLineEquation (I : Type) (encI : I ↪ List Bool) : LineEquation I where
+enc_structure encLineEquation (I : Type) (encI : I ↪ List Bool) : LineEquation I logspace where
   index : encI,
   layer : encNat,
   modulus : encNat,

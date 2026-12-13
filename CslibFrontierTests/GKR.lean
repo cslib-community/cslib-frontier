@@ -141,22 +141,6 @@ private theorem parWiring_eq :
 
 private theorem parWiring_logSpace :
     ComputableInLogSpace parWiring (encWiringQuery ℕ encUnary encNat) encBool := by
-  have hF : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
-      (encWiringQuery ℕ encUnary encNat) (encWiringQueryFields ℕ encUnary encNat) :=
-    ComputableInLogSpace.of_eq (encWiringQuery_apply ℕ encUnary encNat)
-  have h1 := ComputableInLogSpace.snd' hF
-  have h2 := ComputableInLogSpace.snd' h1
-  have h3 := ComputableInLogSpace.snd' h2
-  have h4 := ComputableInLogSpace.snd' h3
-  have _ : ComputableInLogSpace (fun q : WiringQuery ℕ => q.gate)
-      (encWiringQuery ℕ encUnary encNat) encGate := ComputableInLogSpace.fst' h1
-  have _ : ComputableInLogSpace (fun q : WiringQuery ℕ => q.outGate)
-      (encWiringQuery ℕ encUnary encNat) encBits := ComputableInLogSpace.fst' h3
-  have _ : ComputableInLogSpace (fun q : WiringQuery ℕ => q.leftGate)
-      (encWiringQuery ℕ encUnary encNat) encBits := ComputableInLogSpace.fst' h4
-  have _ : ComputableInLogSpace (fun q : WiringQuery ℕ => q.rightGate)
-      (encWiringQuery ℕ encUnary encNat) encBits := ComputableInLogSpace.snd' h4
   logspace [parWiring]
 
 private theorem parLine_correct_iff (n i : ℕ) (hi : i < n + 1) (claim atZero atOne : ℕ) :
