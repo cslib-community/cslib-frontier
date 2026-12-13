@@ -219,7 +219,7 @@ private theorem line_polynomial_of_eq {L : Finset (Point F m)} {f : L → F} {d 
 
 /-- Appending a constant coordinate preserves the degree of the line answer in both
 directions. In particular, the degree bound is the same before and after transport. -/
-theorem lineHasDegree_append_iff (x : F) (u v : Point F m) (d : ℕ)
+private theorem lineHasDegree_append_iff (x : F) (u v : Point F m) (d : ℕ)
     (f : linePoints u v → F) :
     LineHasDegree (f ∘ (appendLineEquiv x (linePoints u v)).symm) d ↔
       LineHasDegree f d := by

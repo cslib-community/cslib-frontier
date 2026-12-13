@@ -106,10 +106,7 @@ theorem exists_projective_polynomial_POVMs {k : ℕ} (D : ℕ)
     change (𝔼 u : Pt, (1 - Measurement.agreement φ (L.map (f u)) (decodedPoint C.bob u))) ≤ σ
       at hpointA
     simpa only [L, hswapPoint Gₐ] using hpointA
-  · have hagree := Measurement.one_sub_agreement_le_of_close φ L R PL PR
-      (fun a => QuantumStrategy.commute_liftedEffects Gₐ Pᵦ a a)
-      (fun a => QuantumStrategy.commute_liftedEffects Pₐ Pᵦ a a) hLR hL hR
-    linarith only [hagree]
+  · linarith only [Measurement.one_sub_agreement_le_of_close φ L R PL PR hLR hL hR]
 
 /-- Disagreement bounds for the low-individual-degree verifier. -/
 structure SoundnessErrors where

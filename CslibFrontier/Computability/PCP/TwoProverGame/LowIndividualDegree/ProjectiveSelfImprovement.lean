@@ -131,24 +131,6 @@ private theorem boundedness_le_evaluatedGap
   rw [P.effect_none_eq_one_sub_successfulEffect, mul_sub, mul_one, map_sub, Complex.sub_re]
   linarith only [hle]
 
-private theorem successfulMismatch_evaluate_eq_sub
-    (φ : AlgState (Matrix (ι × ι) (ι × ι) ℂ))
-    (A : Point F (n + 1) → Measurement F (Matrix (ι × ι) (ι × ι) ℂ))
-    (N : Measurement (Option Poly) (Matrix (ι × ι) (ι × ι) ℂ))
-    (hc : ∀ a u b, Commute ((A u).effect b) (N.effect a)) (u : Point F (n + 1)) :
-    Measurement.successfulMismatch φ (evaluatePolynomialMeasurement N u) (A u) =
-      (φ N.successfulEffect).re -
-        ∑ b, (φ ((A u).effect b * (evaluatePolynomialMeasurement N u).effect (some b))).re := by
-  have hd (b : F) :
-      Commute ((A u).effect b) ((evaluatePolynomialMeasurement N u).effect (some b)) := by
-    rw [evaluatePolynomialMeasurement_effect_some]
-    exact Commute.sum_right _ _ _ fun a _ => hc _ _ _
-  unfold Measurement.successfulMismatch
-  simp only [mul_sub, mul_one, map_sub, Complex.sub_re, sum_sub_distrib, ← (hd _).eq,
-    ← Complex.re_sum, ← map_sum]
-  change (φ (evaluatePolynomialMeasurement N u).successfulEffect).re - _ = _
-  rw [evaluatePolynomialMeasurement_successfulEffect]
-
 private theorem exists_roundedSymmetricSelfImprovement
     (S : QuantumStrategy Q Q Ans Ans ι ι) (G : POVM (Option Poly) ι) (η : ℝ)
     (hM : S.bob = S.alice)
@@ -225,18 +207,31 @@ private theorem exists_roundedSymmetricSelfImprovement
       Commute ((A u).effect b) ((QuantumStrategy.rightMeasurement (ι := ι) N).effect a) :=
     (Measurement.commute_map_right (C.alice (.point u)) decodePoint _ (fun c =>
       (commute_kroneckerOne_oneKronecker ((S.alice (.point u)).effect c) (N.effect a)).symm) b).symm
-  have hmatch : 1 - (2 * ζ + 2 * s) ≤ Measurement.agreement C.state PL PR :=
-    (le_of_eq (by dsimp only [s]; ring)).trans
-      (Measurement.one_sub_agreement_le_of_close C.state HL HR PL PR
-        (fun a => hcomm H P a a) (fun a => hcomm P P a a) hcomplete haL haR)
+  have hmatch : 1 - (2 * ζ + 2 * s) ≤ Measurement.agreement C.state PL PR := by
+    have hagree := Measurement.one_sub_agreement_le_of_close C.state HL HR PL PR hcomplete haL haR
+    linarith only [hagree]
   refine ⟨P, Z, hP, hZ, hmajor, ?_, ?_, ?_, ?_⟩
   · linarith only [hmass, (abs_le.mp hmL).2]
   · have hpt (u : Point F (n + 1)) :
         Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement PR u) (A u) ≤
           Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement HR u) (A u) +
             (s + t) := by
-      rw [successfulMismatch_evaluate_eq_sub _ _ _ (hA P),
-        successfulMismatch_evaluate_eq_sub _ _ _ (hA H)]
+      have hbad (N : Measurement (Option Poly) (Matrix (ι × ι) (ι × ι) ℂ))
+          (hc : ∀ a b, Commute ((A u).effect b) (N.effect a)) :
+          Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement N u) (A u) =
+            (C.state N.successfulEffect).re - ∑ b,
+              (C.state ((A u).effect b *
+                (evaluatePolynomialMeasurement N u).effect (some b))).re := by
+        have hd (b : F) :
+            Commute ((A u).effect b) ((evaluatePolynomialMeasurement N u).effect (some b)) := by
+          rw [evaluatePolynomialMeasurement_effect_some]
+          exact Commute.sum_right _ _ _ fun a _ => hc a b
+        unfold Measurement.successfulMismatch
+        simp only [mul_sub, mul_one, map_sub, Complex.sub_re, sum_sub_distrib, ← (hd _).eq,
+          ← Complex.re_sum, ← map_sum]
+        change (C.state (evaluatePolynomialMeasurement N u).successfulEffect).re - _ = _
+        rw [evaluatePolynomialMeasurement_successfulEffect]
+      rw [hbad PR (fun a b => hA P a u b), hbad HR (fun a b => hA H a u b)]
       linarith only [(abs_le.mp hmR).1, (abs_le.mp (hscore u)).2]
     have he := expect_le_expect (s := univ) fun u _ => hpt u
     rw [Finset.expect_add_distrib, Fintype.expect_const] at he

@@ -194,7 +194,7 @@ distinct slices uniformly, perform their measurements and apply the polynomial r
   Measurement.mixture (Cslib.Probability.PMF.uniformOfFintype (Fin k ↪ F))
     (fun x => pasteProjectiveSlices x M hM)
 
-theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)] [inst : Fintype (Fin k ↪ F)]
+theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)] [Fintype (Fin k ↪ F)]
     (M : F → Measurement (Option (BoundedPolynomial F m d)) A)
     (hM : ∀ t, (M t).IsProjective) (a : Option (BoundedPolynomial F (m + 1) d)) :
     (pasteSlices k M hM).effect a = ∑ x,
