@@ -16,20 +16,19 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Zero-Base Relocated Lowering & Table-Initialization Prefix (`ResizableReloc`)
 
-Provides the zero-base relocated embedding (`relocEmbRMixed`), relocated compilers
-(`compileMixedROpReloc`, `compileMixedRCodeReloc`), shared table-initialization prefix
-(`wrapRInitPrefixBody`), width-blindness lemmas, relocated deterministic and distributional
-lowering theorems (`compileMixedRCodeReloc_demonicExec`, `compileMixedRCodeReloc_execRCodeDist`),
-and the initialization prefix demonic certificate (`wrapRInitPrefixBody_demonicExec`) on top of
+Provides the zero-base relocated embedding (`relocEmbRMixed`), relocated compiler
+(`compileMixedRCodeReloc`), shared table-initialization prefix (`wrapRInitPrefixBody`),
+width-blindness lemmas, relocated deterministic and distributional lowering theorems
+(`compileMixedRCodeReloc_demonicExec`, `compileMixedRCodeReloc_execRCodeDist`), and the
+initialization prefix demonic certificate (`wrapRInitPrefixBody_demonicExec`) on top of
 `CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableLower`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed`: zero-base relocated `RData` embedding
   inserting `tabMem` in `[0, len)` and shifting `[0, frontier)` upward by `len`.
-* `Cslib.DataStructure.WordRAM.FourRussians.compileMixedROpReloc`,
-  `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc`: relocated single-op and
-  `RCode` compilers shifting loads, stores, and `grow` offsets above `[0, len)`.
+* `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc`: relocated uncapped `RCode`
+  compiler shifting loads, stores, and `grow` offsets above `[0, len)`.
 * `Cslib.DataStructure.WordRAM.FourRussians.wrapRInitPrefixBody`: shared initialization prefix
   computing `(tableWords, scrWords)`, growing zeroed workspace, building the lookup bank, shrinking
   scratch, and resetting auxiliary registers.
@@ -37,9 +36,8 @@ and the initialization prefix demonic certificate (`wrapRInitPrefixBody_demonicE
 ## Main results
 
 * `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_injective`,
-  `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_set`,
-  `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_bounded`: injectivity, register-update
-  commutation, and word-boundedness for `relocEmbRMixed`.
+  `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_bounded`: injectivity and
+  word-boundedness for `relocEmbRMixed`.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc_not_readsWidth`,
   `Cslib.DataStructure.WordRAM.FourRussians.wrapRInitPrefixBody_not_readsWidth`: width-blindness
   preservation for `compileMixedRCodeReloc` and `wrapRInitPrefixBody`.
@@ -57,18 +55,6 @@ namespace Cslib.DataStructure.WordRAM.FourRussians
 
 open Cslib.WordRAM Cslib.WordRAM.FourRussians Cslib.WordRAM.Resizable
 open scoped ENNReal
-
-private theorem rl_subAux_4 {qTab mScr space' w Lc Lf : ℕ} (B : BankSpec qTab)
-    (h : 4 < subAuxCount qTab mScr) :
-    subAuxRegs B mScr 0 space' w Lc Lf ⟨4, h⟩ = space' := by
-  dsimp only [subAuxRegs]
-  rw [ite_eq_right (by decide : 4 ≠ 0), ite_eq_right (by decide : 4 ≠ 1),
-    ite_eq_right (by decide : 4 ≠ 2), ite_eq_right (by decide : 4 ≠ 3), ite_eq_left rfl,
-    Nat.zero_add]
-
-private theorem rl_ne7 {r_ds qTab mScr : ℕ} (hm7 : 7 ≤ mScr) {j k : Fin 7} (h : j.val ≠ k.val) :
-    subScrReg r_ds qTab mScr hm7 j ≠ subScrReg r_ds qTab mScr hm7 k :=
-  fun e => h (congrArg Fin.val (subScrReg_inj hm7 e))
 
 section RelocEmbeddings
 
@@ -122,45 +108,45 @@ end RelocEmbeddings
 
 section RelocWrappersAndWidth
 
-/-- Compile one `MixedOpFamily` op with zero-base relocation above `[0, len)`. -/
-@[expose] def compileMixedROpReloc {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ}
+private def compileMixedROpReloc {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ}
     {lc lf : Option ℕ} (hm : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
-    (hm7 : 7 ≤ mScr) :
+    (hm1 : 1 ≤ mScr) :
     Op (F.toBasis .standard lc lf) r_ds → Code .standard (r_ds + subAuxCount qTab mScr)
   | .load d a =>
     let rLen := subFrontierReg r_ds qTab mScr
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
+    let s0 := subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩
     .seq (.op (.bin .add s0 (Fin.castAdd _ a) rLen))
       (.seq (.op (.load (Fin.castAdd _ d) s0)) (.op (.const s0 0)))
   | .store a s =>
     let rLen := subFrontierReg r_ds qTab mScr
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
+    let s0 := subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩
     .seq (.op (.bin .add s0 (Fin.castAdd _ a) rLen))
       (.seq (.op (.store s0 (Fin.castAdd _ s))) (.op (.const s0 0)))
   | o => compileMixedSubOp hm emitOp o
 
 /-- Compile uncapped `MixedOpFamily` `RCode` with zero-base relocation above `[0, len)` (storing
 `len = tableWords` in `subFrontierReg`). -/
-@[expose] def compileMixedRCodeReloc {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ}
-    (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr)
+def compileMixedRCodeReloc {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ}
+    (hm : nScr ≤ mScr) (hm1 : 1 ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
     (c : RCode (F.toBasis .standard none none) r_ds) :
     RCode .standard (r_ds + subAuxCount qTab mScr) :=
   let lift := Fin.castAdd (subAuxCount qTab mScr)
   let rLen := subFrontierReg r_ds qTab mScr
-  expandRCodeWithGrow (fun o => RCode.ofCode (compileMixedROpReloc hm emitOp hm7 o))
+  expandRCodeWithGrow (fun o => RCode.ofCode (compileMixedROpReloc hm emitOp hm1 o))
     (fun d => .seq (.grow (lift d)) (.op (.bin .sub (lift d) (lift d) rLen))) lift c
 
 /-- Shared `initCode` prefix: record `base = x₀.frontier` in `subBaseReg`, compute
 `(tableWords, scrWords)`, grow zeroed `[base, base + extraWords)`, build the lookup table bank at
 `base`, shrink away scratch `[base + tabW, base + extraWords)`, record `base + tabW` in
 `subFrontierReg`, and zero all `mScr` scratch registers. -/
-@[expose] def wrapRInitPrefixBody (r_ds : ℕ) {qTab : ℕ} (B : BankSpec qTab) (mScr : ℕ)
-    (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr) :
+def wrapRInitPrefixBody (r_ds : ℕ) {qTab : ℕ} (B : BankSpec qTab) (mScr : ℕ)
+    (hmB : B.buildScr ≤ mScr) :
     RCode .standard (r_ds + subAuxCount qTab mScr) :=
+  let hm7 : 7 ≤ mScr := Nat.le_trans (by decide : 7 ≤ 16) ((Nat.le_add_left 16 _).trans hmB)
   let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
   let s1 := subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩
   let s2 := subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩
@@ -171,30 +157,29 @@ section RelocWrappersAndWidth
   let scr5 := fun j : Fin 5 => subScrReg r_ds qTab mScr hm7 ⟨j.val + 2, by omega⟩
   let rBase := subBaseReg r_ds qTab mScr
   let rFr := subFrontierReg r_ds qTab mScr
-  .seq (.grow rBase)
-    (.seq .shrink
-      (.seq (RCode.ofCode (bankSpanCode B (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr)
-          s0 rFr scr5))
-        (.seq (.op (.bin .add s2 s0 rFr))
-          (.seq ((growZeroCode s2 s0 s3 s4 s5 s6).mapSimulates Basis.Simulates.exactStandard)
-            (.seq (RCode.ofCode (buildBankCode B (subEnvReg r_ds qTab mScr) rBase
-                (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
-                (subScrReg r_ds qTab mScr hmB)))
-              (.seq ((shrinkCode rFr s0 s1 s2).mapSimulates Basis.Simulates.exactStandard)
-                (.seq (.grow rFr)
-                  (.seq .shrink
-                    (RCode.ofCode (clearRangeCode (r_ds + 5 + (4 * qTab + 1)) mScr (by
-                      dsimp only [subAuxCount]
-                      omega)))))))))))
+  let p1 := .seq (.seq (.grow rBase) .shrink)
+    (RCode.ofCode (bankSpanCode B (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr)
+      s0 rFr scr5))
+  let p2 := .seq (.op (.bin .add s2 s0 rFr))
+    ((growZeroCode s2 s0 s3 s4 s5 s6).mapSimulates Basis.Simulates.exactStandard)
+  let p3 := .seq (RCode.ofCode (buildBankCode B (subEnvReg r_ds qTab mScr) rBase
+      (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+      (subScrReg r_ds qTab mScr hmB)))
+    ((shrinkCode rFr s0 s1 s2).mapSimulates Basis.Simulates.exactStandard)
+  let p4 := .seq (.seq (.grow rFr) .shrink)
+    (RCode.ofCode (clearRangeCode (r_ds + 5 + (4 * qTab + 1)) mScr (by
+      dsimp only [subAuxCount]
+      omega)))
+  .seq p1 (.seq p2 (.seq p3 p4))
 
 /-- Width-blindness preservation for `compileMixedRCodeReloc`. -/
 theorem compileMixedRCodeReloc_not_readsWidth {F : MixedOpFamily}
-    {r_ds qTab nScr mScr : ℕ} (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr)
+    {r_ds qTab nScr mScr : ℕ} (hm : nScr ≤ mScr) (hm1 : 1 ≤ mScr)
     {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}
     (hnw : ∀ {r'} env i rk rx dst scr, ¬(emitOp (r' := r') env i rk rx dst scr).ReadsWidth)
     {c : RCode (F.toBasis .standard none none) r_ds} (hc : ¬c.ReadsWidth) :
-    ¬(compileMixedRCodeReloc hm hm7 emitOp c).ReadsWidth := by
+    ¬(compileMixedRCodeReloc hm hm1 emitOp c).ReadsWidth := by
   refine expandRCodeWithGrow_not_readsWidth (fun o ho => ?_) (fun _ => ?_) hc
   · cases o with
     | const | copy => exact id
@@ -214,11 +199,11 @@ theorem compileMixedRCodeReloc_not_readsWidth {F : MixedOpFamily}
 
 /-- `wrapRInitPrefixBody` does not read the machine word width. -/
 theorem wrapRInitPrefixBody_not_readsWidth {r_ds qTab : ℕ} (B : BankSpec qTab)
-    (mScr : ℕ) (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr) :
-    ¬(wrapRInitPrefixBody r_ds B mScr hm7 hmB).ReadsWidth := by
+    (mScr : ℕ) (hmB : B.buildScr ≤ mScr) :
+    ¬(wrapRInitPrefixBody r_ds B mScr hmB).ReadsWidth := by
   intro hr
   simp only [wrapRInitPrefixBody, RCode.ReadsWidth, RCode.readsWidth_ofCode] at hr
-  rcases hr with h | h | h | h | h | h | h | h | h | h
+  rcases hr with ((h | h) | h) | (h | h) | (h | h) | ((h | h) | h)
   · cases h
   · cases h
   · exact bankSpanCode_not_readsWidth _ _ _ _ _ _ h
@@ -235,54 +220,54 @@ end RelocWrappersAndWidth
 section RelocLowering
 
 private theorem compileMixedRCodeReloc_cap_eq {F : MixedOpFamily} {r_ds qTab nScr mScr Lc Lf : ℕ}
-    (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr)
+    (hm : nScr ≤ mScr) (hm1 : 1 ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r') :
     ∀ c : RCode (F.toBasis .standard none none) r_ds,
       expandRCodeWithGrow
           (fun o => RCode.ofCode
-            (compileMixedROpReloc (lc := some Lc) (lf := some Lf) hm emitOp hm7 o))
+            (compileMixedROpReloc (lc := some Lc) (lf := some Lf) hm emitOp hm1 o))
           (fun d => .seq (.grow (Fin.castAdd _ d))
             (.op (.bin .sub (Fin.castAdd _ d) (Fin.castAdd _ d) (subFrontierReg r_ds qTab mScr))))
           (Fin.castAdd _) (capMixedR Lc Lf c) =
-        compileMixedRCodeReloc hm hm7 emitOp c
+        compileMixedRCodeReloc hm hm1 emitOp c
   | .skip | .grow _ | .shrink | .rand _ _ => rfl
   | .op (.const _ _) | .op (.copy _ _) | .op (.load _ _) | .op (.store _ _) => rfl
   | .op (.alu (.inl _) _ _) | .op (.alu (.inr _) _ _) => rfl
   | .seq c₁ c₂ =>
-    congrArg₂ RCode.seq (compileMixedRCodeReloc_cap_eq hm hm7 emitOp c₁)
-      (compileMixedRCodeReloc_cap_eq hm hm7 emitOp c₂)
+    congrArg₂ RCode.seq (compileMixedRCodeReloc_cap_eq hm hm1 emitOp c₁)
+      (compileMixedRCodeReloc_cap_eq hm hm1 emitOp c₂)
   | .branch _ c₁ c₂ =>
-    congrArg₂ (RCode.branch _) (compileMixedRCodeReloc_cap_eq hm hm7 emitOp c₁)
-      (compileMixedRCodeReloc_cap_eq hm hm7 emitOp c₂)
-  | .loop _ body => congrArg (RCode.loop _) (compileMixedRCodeReloc_cap_eq hm hm7 emitOp body)
+    congrArg₂ (RCode.branch _) (compileMixedRCodeReloc_cap_eq hm hm1 emitOp c₁)
+      (compileMixedRCodeReloc_cap_eq hm hm1 emitOp c₂)
+  | .loop _ body => congrArg (RCode.loop _) (compileMixedRCodeReloc_cap_eq hm hm1 emitOp body)
   | .loopUntil _ body =>
-    congrArg (RCode.loopUntil _) (compileMixedRCodeReloc_cap_eq hm hm7 emitOp body)
+    congrArg (RCode.loopUntil _) (compileMixedRCodeReloc_cap_eq hm hm1 emitOp body)
 
 private theorem subRReloc_addr_bracket {qTab K nScr r_ds mScr w Lc Lf len L_peak : ℕ}
-    (B : BankSpec qTab) (hm7 : 7 ≤ mScr) (tabMem : ℕ → ℕ) (x y : RData r_ds)
+    (B : BankSpec qTab) (hm1 : 1 ≤ mScr) (tabMem : ℕ → ℕ) (x y : RData r_ds)
     (hx_fr : x.frontier ≤ L_peak) (hfit_pk : Fits w (L_peak + len)) (a : Fin r_ds)
     (ha : x.regs a < x.frontier) (hy_fr : y.frontier = x.frontier)
     (op2 : Code .standard (r_ds + subAuxCount qTab mScr))
     (h2 : ExecBounded (B := .standard) w (x.frontier + len) op2
       ((relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x).toData.set
-        (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩) (x.regs a + len))
+        (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩) (x.regs a + len))
       ((relocEmbRMixed B r_ds mScr len w Lc Lf tabMem y).toData.set
-        (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩) (x.regs a + len)) 1) :
+        (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩) (x.regs a + len)) 1) :
     RDemonicExec (B := .standard) w (L_peak + len)
-      (RCode.ofCode (.seq (.op (.bin .add (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩)
+      (RCode.ofCode (.seq (.op (.bin .add (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩)
           (Fin.castAdd _ a) (subFrontierReg r_ds qTab mScr)))
-        (.seq op2 (.op (.const (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩) 0)))))
-      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 5 (K + nScr))
+        (.seq op2 (.op (.const (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩) 0)))))
+      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 3 (K + nScr))
       (· = relocEmbRMixed B r_ds mScr len w Lc Lf tabMem y) := by
-  let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
+  let s0 := subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩
   let emb := relocEmbRMixed B r_ds mScr len w Lc Lf tabMem
-  have hs0_fr : Fin.append x.regs (subAuxRegs B mScr 0 len w Lc Lf)
-      (subFrontierReg r_ds qTab mScr) = len := by
+  have hs0_fr : (emb x).regs (subFrontierReg r_ds qTab mScr) = len := by
     rw [show subFrontierReg r_ds qTab mScr = Fin.natAdd r_ds ⟨4, by
         dsimp only [subAuxCount]
-        omega⟩ from rfl, Fin.append_right]
-    exact rl_subAux_4 B _
+        omega⟩ from rfl, show (emb x).regs _ = subAuxRegs B mScr 0 len w Lc Lf _ from
+        Fin.append_right _ _ _, subAuxRegs_frontier B _]
+    omega
   have hfit_a : Fits w (x.regs a + len) := (by omega : x.regs a + len < L_peak + len).trans hfit_pk
   have e1 : ExecBounded (B := .standard) w (x.frontier + len)
       (.op (.bin .add s0 (Fin.castAdd _ a) (subFrontierReg r_ds qTab mScr)))
@@ -290,54 +275,44 @@ private theorem subRReloc_addr_bracket {qTab K nScr r_ds mScr w Lc Lf len L_peak
     ExecBounded.op trivial (by
       change (some ((emb x).regs (Fin.castAdd _ a) + (emb x).regs (subFrontierReg r_ds qTab mScr))
         >>= Data.put w (emb x).toData s0) = _
-      rw [show (emb x).regs (Fin.castAdd _ a) = x.regs a from Fin.append_left _ _ _,
-        show (emb x).regs (subFrontierReg r_ds qTab mScr) = len from hs0_fr]
+      rw [show (emb x).regs (Fin.castAdd _ a) = x.regs a from Fin.append_left _ _ _, hs0_fr]
       simp only [Bind.bind, Option.bind, Data.put, hfit_a, ↓reduceIte])
+  have hs0_y : (emb y).toData.regs s0 = 0 := by
+    have heq0 : s0 = Fin.natAdd r_ds ⟨5 + (4 * qTab + 1), by
+        dsimp only [subAuxCount]
+        omega⟩ := Fin.ext (by
+      dsimp only [s0]
+      rw [subScr_val, Fin.val_natAdd]
+      dsimp only
+      omega)
+    change Fin.append y.regs (subAuxRegs B mScr 0 len w Lc Lf) s0 = 0
+    rw [heq0, Fin.append_right]
+    exact subAuxRegs_of_ge B le_rfl
   have heq : ((emb y).toData.set s0 (x.regs a + len)).set s0 0 = (emb y).toData := by
-    refine Data.ext (funext fun reg => ?_) rfl
-    rcases eq_or_ne reg s0 with rfl | hs
-    · rw [Data.set_regs, Function.update_self]
-      have heq0 : s0 = Fin.natAdd r_ds ⟨5 + (4 * qTab + 1), by
-          dsimp only [subAuxCount]
-          omega⟩ := Fin.ext (by
-        dsimp only [s0]
-        rw [subScr_val, Fin.val_natAdd]
-        dsimp only
-        omega)
-      change 0 = Fin.append y.regs (subAuxRegs B mScr 0 len w Lc Lf) s0
-      rw [heq0, Fin.append_right]
-      have hm (n : ℕ) (hn : n < 5) : 5 + (4 * qTab + 1) ≠ n := by omega
-      dsimp only [subAuxRegs]
-      rw [ite_eq_right (hm 0 (by decide)), ite_eq_right (hm 1 (by decide)),
-        ite_eq_right (hm 2 (by decide)), ite_eq_right (hm 3 (by decide)),
-        ite_eq_right (hm 4 (by decide)),
-        dite_eq_right (Nat.not_lt.mpr (Nat.add_sub_cancel_left 5 _).ge)]
-    · simp only [Data.set_regs]
-      update_simp
+    rw [Data.set_set, ← hs0_y, Data.set_eq_self]
   have e3 : ExecBounded (B := .standard) w (x.frontier + len) (.op (.const s0 0))
       ((emb y).toData.set s0 (x.regs a + len)) (emb y).toData 1 := by
     have e3' := ExecBounded.const (B := .standard) (w := w) (L := x.frontier + len)
       (x := (emb y).toData.set s0 (x.regs a + len)) (d := s0) (fits_zero w)
-    rw [heq] at e3'
-    exact e3'
+    rwa [heq] at e3'
   exact (RDemonicExec.of_execBounded (Nat.add_le_add_right hx_fr len) le_rfl
     (e1.seq (h2.seq e3))).mono (by omega)
     fun _ h => h.trans (RData.ext rfl rfl (congrArg (· + len) hy_fr.symm))
 
 private theorem subRReloc_load_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak : ℕ}
-    (B : BankSpec qTab) (hm7 : 7 ≤ mScr) (tabMem : ℕ → ℕ) (x : RData r_ds)
+    (B : BankSpec qTab) (hm1 : 1 ≤ mScr) (tabMem : ℕ → ℕ) (x : RData r_ds)
     (hx_fr : x.frontier ≤ L_peak) (hfit_pk : Fits w (L_peak + len)) (d a : Fin r_ds)
     (ha : x.regs a < x.frontier) :
     RDemonicExec (B := .standard) w (L_peak + len)
-      (RCode.ofCode (.seq (.op (.bin .add (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩)
+      (RCode.ofCode (.seq (.op (.bin .add (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩)
           (Fin.castAdd _ a) (subFrontierReg r_ds qTab mScr)))
-        (.seq (.op (.load (Fin.castAdd _ d) (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩)))
-          (.op (.const (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩) 0)))))
-      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 5 (K + nScr))
+        (.seq (.op (.load (Fin.castAdd _ d) (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩)))
+          (.op (.const (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩) 0)))))
+      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 3 (K + nScr))
       (· = relocEmbRMixed B r_ds mScr len w Lc Lf tabMem (x.set d (x.mem (x.regs a)))) := by
   let emb := relocEmbRMixed B r_ds mScr len w Lc Lf tabMem
-  let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-  refine subRReloc_addr_bracket (K := K) (nScr := nScr) B hm7 tabMem x
+  let s0 := subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩
+  refine subRReloc_addr_bracket (K := K) (nScr := nScr) B hm1 tabMem x
     (x.set d (x.mem (x.regs a))) hx_fr hfit_pk a ha rfl _ ?_
   have hld : ((emb x).toData.set s0 (x.regs a + len)).mem
       (((emb x).toData.set s0 (x.regs a + len)).regs s0) = x.mem (x.regs a) := by
@@ -349,30 +324,30 @@ private theorem subRReloc_load_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak
     rw [show (emb (x.set d (x.mem (x.regs a)))).toData =
         (emb x).toData.set (Fin.castAdd _ d) (x.mem (x.regs a)) from
         congrArg RData.toData (relocEmbRMixed_set B r_ds mScr len w Lc Lf tabMem x d _)]
-    exact Data.ext (Function.update_comm (subScr_ne_left hm7 ⟨0, by omega⟩ d) _ _ _) rfl
+    exact Data.ext (Function.update_comm (subScr_ne_left hm1 ⟨0, by omega⟩ d) _ _ _) rfl
   exact hcomm ▸ hld ▸ ExecBounded.load (by
     rw [Data.set_regs, Function.update_self]
     omega)
 
 private theorem subRReloc_store_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak : ℕ}
-    (B : BankSpec qTab) (hm7 : 7 ≤ mScr) (tabMem : ℕ → ℕ) (x : RData r_ds)
+    (B : BankSpec qTab) (hm1 : 1 ≤ mScr) (tabMem : ℕ → ℕ) (x : RData r_ds)
     (hx_fr : x.frontier ≤ L_peak) (hfit_pk : Fits w (L_peak + len)) (a s : Fin r_ds)
     (ha : x.regs a < x.frontier) :
     RDemonicExec (B := .standard) w (L_peak + len)
-      (RCode.ofCode (.seq (.op (.bin .add (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩)
+      (RCode.ofCode (.seq (.op (.bin .add (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩)
           (Fin.castAdd _ a) (subFrontierReg r_ds qTab mScr)))
-        (.seq (.op (.store (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩) (Fin.castAdd _ s)))
-          (.op (.const (subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩) 0)))))
-      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 5 (K + nScr))
+        (.seq (.op (.store (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩) (Fin.castAdd _ s)))
+          (.op (.const (subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩) 0)))))
+      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 3 (K + nScr))
       (· = relocEmbRMixed B r_ds mScr len w Lc Lf tabMem
         ⟨x.regs, Function.update x.mem (x.regs a) (x.regs s), x.frontier⟩) := by
   let emb := relocEmbRMixed B r_ds mScr len w Lc Lf tabMem
-  let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-  refine subRReloc_addr_bracket (K := K) (nScr := nScr) B hm7 tabMem x
+  let s0 := subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩
+  refine subRReloc_addr_bracket (K := K) (nScr := nScr) B hm1 tabMem x
     ⟨x.regs, Function.update x.mem (x.regs a) (x.regs s), x.frontier⟩ hx_fr hfit_pk a ha rfl _ ?_
   have hs_eq : ((emb x).toData.set s0 (x.regs a + len)).regs (Fin.castAdd _ s) = x.regs s := by
     dsimp only [Data.set_regs, emb, relocEmbRMixed, RData.toData]
-    rw [Function.update_of_ne (subScr_ne_left hm7 ⟨0, by omega⟩ s).symm, Fin.append_left]
+    rw [Function.update_of_ne (subScr_ne_left hm1 ⟨0, by omega⟩ s).symm, Fin.append_left]
   have ha_eq : ((emb x).toData.set s0 (x.regs a + len)).regs s0 = x.regs a + len :=
     Function.update_self _ _ _
   have hwr : ((emb x).toData.set s0 (x.regs a + len)).write (x.regs a + len) (x.regs s) =
@@ -407,7 +382,7 @@ private theorem relocEmbRMixed_rep {qTab r_ds mScr len w Lc Lf : ℕ} (B : BankS
 
 private theorem subRRelocStep_demonic {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds w
     Lc Lf len L_peak : ℕ} (L : MixedSubLower F qTab nScr K aMax w₀) {mScr : ℕ}
-    (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
+    (hm : nScr ≤ mScr) (hm1 : 1 ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
     (hok : (L.B.bank 0 w Lc Lf).Ok w) (hflc : Fits w Lc)
     (hflf : Fits w Lf) {tabMem : ℕ → ℕ} (hrep : (L.B.bank 0 w Lc Lf).Rep tabMem)
     (htab_bd : ∀ a < len, Fits w (tabMem a)) (hlen_ge : L.B.tableWords Lc Lf ≤ len)
@@ -415,8 +390,8 @@ private theorem subRRelocStep_demonic {F : MixedOpFamily} {qTab nScr K aMax w₀
     {o : Op (F.toBasis .standard (some Lc) (some Lf)) r_ds} {x y : RData r_ds}
     (hx_fr : x.frontier ≤ L_peak) (hx : x.Bounded w) (ho : evalResizable w o x = some y) :
     y.Bounded w ∧ RDemonicExec w (L_peak + len)
-      (RCode.ofCode (compileMixedROpReloc hm L.emitOp hm7 o))
-      (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem x) (max 5 (K + nScr))
+      (RCode.ofCode (compileMixedROpReloc hm L.emitOp hm1 o))
+      (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem x) (max 3 (K + nScr))
       (· = relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem y) := by
   let emb := relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem
   have hfr_pk : (emb x).frontier ≤ L_peak + len := Nat.add_le_add_right hx_fr len
@@ -436,10 +411,10 @@ private theorem subRRelocStep_demonic {F : MixedOpFamily} {qTab nScr K aMax w₀
       rfl).mono (by omega) fun _ h => h.symm
   | load d a =>
     rcases Option.ite_none_right_eq_some.mp ho with ⟨ha, ⟨⟩⟩
-    exact subRReloc_load_demonic L.B hm7 tabMem x hx_fr hfit_pk d a ha
+    exact subRReloc_load_demonic L.B hm1 tabMem x hx_fr hfit_pk d a ha
   | store a s =>
     rcases Option.ite_none_right_eq_some.mp ho with ⟨ha, ⟨⟩⟩
-    exact subRReloc_store_demonic L.B hm7 tabMem x hx_fr hfit_pk a s ha
+    exact subRReloc_store_demonic L.B hm1 tabMem x hx_fr hfit_pk a s ha
   | alu f d args =>
     obtain ⟨v, hfv, hput⟩ := Option.bind_eq_some_iff.mp ho
     rcases Option.ite_none_right_eq_some.mp hput with ⟨hf, ⟨⟩⟩
@@ -460,7 +435,7 @@ private theorem subRRelocGrow_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak 
     RDemonicExec (B := .standard) w (L_peak + len)
       (.seq (.grow (Fin.castAdd _ dst))
         (.op (.bin .sub (Fin.castAdd _ dst) (Fin.castAdd _ dst) (subFrontierReg r_ds qTab mScr))))
-      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 5 (K + nScr)) fun y' => ∃ mem₀,
+      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) (max 3 (K + nScr)) fun y' => ∃ mem₀,
         DemonicGrow w x.frontier 1 x.mem mem₀ ∧
         y' = relocEmbRMixed B r_ds mScr len w Lc Lf tabMem
           ⟨Function.update x.regs dst x.frontier, mem₀, x.frontier + 1⟩ ∧
@@ -484,26 +459,19 @@ private theorem subRRelocGrow_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak 
       dsimp only [x1, emb, relocEmbRMixed]
       rw [Function.update_of_ne hne.symm, show rLen = Fin.natAdd r_ds ⟨4, by
         dsimp only [subAuxCount]
-        omega⟩ from rfl, Fin.append_right]
-      exact rl_subAux_4 B _
+        omega⟩ from rfl, Fin.append_right, subAuxRegs_frontier]
+      omega
     have hx1_eq : x1.set (lift dst) x.frontier =
         emb ⟨Function.update x.regs dst x.frontier, mem₀, x.frontier + 1⟩ := by
-      refine RData.ext (funext (Fin.addCases (fun a => ?_) (fun b => ?_))) rfl (by
+      have h1 : x1.set (lift dst) x.frontier =
+          (emb ⟨x.regs, mem₀, x.frontier + 1⟩).set (lift dst) x.frontier := by
+        refine RData.ext ?_ rfl (by
+          dsimp only [x1, emb, relocEmbRMixed, RData.set]
+          omega)
         dsimp only [x1, emb, relocEmbRMixed, RData.set]
-        omega)
-      · rcases eq_or_ne a dst with rfl | ha
-        · simp only [x1, emb, relocEmbRMixed, RData.set_regs, lift, Function.update_self,
-            Fin.append_left]
-        · have hne' : lift a ≠ lift dst := fun h =>
-            ha (Fin.ext (congrArg (Fin.val (n := r_ds + subAuxCount qTab mScr)) h))
-          dsimp only [x1, emb, relocEmbRMixed, RData.set_regs]
-          update_simp [lift]
-          simp only [Fin.append_left]
-          update_simp
-      · have hne' : Fin.natAdd r_ds b ≠ lift dst := (Fin.castAdd_ne_natAdd dst b).symm
-        dsimp only [x1, emb, relocEmbRMixed, RData.set_regs, lift]
-        update_simp
-        exact Fin.append_right _ _ _ |>.trans (Fin.append_right _ _ _).symm
+        exact Function.update_idem _ _ _
+      exact h1.trans (relocEmbRMixed_set B r_ds mScr len w Lc Lf tabMem
+        ⟨x.regs, mem₀, x.frontier + 1⟩ dst x.frontier).symm
     have hsub : evalResizable (B := .standard) w (.alu (.bin .sub) (lift dst) ![lift dst, rLen])
         x1 = some (x1.set (lift dst) x.frontier) := by
       change (some (x1.regs (lift dst) - x1.regs rLen) >>= RData.put w x1 (lift dst)) = _
@@ -513,9 +481,8 @@ private theorem subRRelocGrow_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak 
     exact RDemonicExec.op hfr' (hsub.trans (congrArg some hx1_eq))
       ⟨mem₀, hg₀, rfl, hx.grow hfit hg₀⟩) fun _ => id).mono (by omega) fun _ => id
 
-private theorem relocEmbRMixed_shrink_step {qTab r_ds mScr len w Lc Lf L : ℕ} (B : BankSpec qTab)
-    (tabMem : ℕ → ℕ) {z : RData r_ds} (_hle : z.frontier ≤ L) (h1 : 1 ≤ z.frontier)
-    (hz : z.Bounded w) :
+private theorem relocEmbRMixed_shrink_step {qTab r_ds mScr len w Lc Lf : ℕ} (B : BankSpec qTab)
+    (tabMem : ℕ → ℕ) {z : RData r_ds} (h1 : 1 ≤ z.frontier) (hz : z.Bounded w) :
     1 ≤ (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem z).frontier ∧
       ⟨(relocEmbRMixed B r_ds mScr len w Lc Lf tabMem z).regs,
         clear (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem z).mem
@@ -533,7 +500,7 @@ private theorem relocEmbRMixed_shrink_step {qTab r_ds mScr len w Lc Lf L : ℕ} 
 because every load and store is shifted upward above `[0, len)`. -/
 theorem compileMixedRCodeReloc_demonicExec {F : MixedOpFamily} {qTab nScr K aMax w₀
     r_ds w Lc Lf len L_peak : ℕ} (L : MixedSubLower F qTab nScr K aMax w₀) {mScr : ℕ}
-    (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
+    (hm : nScr ≤ mScr) (hm1 : 1 ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
     (hok : (L.B.bank 0 w Lc Lf).Ok w) (hflc : Fits w Lc)
     (hflf : Fits w Lf) {tabMem : ℕ → ℕ}
     (hrep : (L.B.bank 0 w Lc Lf).Rep tabMem) (htab_bd : ∀ a < len, Fits w (tabMem a))
@@ -541,26 +508,26 @@ theorem compileMixedRCodeReloc_demonicExec {F : MixedOpFamily} {qTab nScr K aMax
     {c : RCode (F.toBasis .standard none none) r_ds} {x : RData r_ds} {T : ℕ}
     {P : RData r_ds → Prop} (hx : x.Bounded w)
     (h : RDemonicExec w L_peak (capMixedR Lc Lf c) x T P) :
-    RDemonicExec w (L_peak + len) (compileMixedRCodeReloc hm hm7 L.emitOp c)
-      (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem x) (max 5 (K + nScr) * T) fun y' =>
+    RDemonicExec w (L_peak + len) (compileMixedRCodeReloc hm hm1 L.emitOp c)
+      (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem x) (max 3 (K + nScr) * T) fun y' =>
         ∃ y, y' = relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem y ∧ P y ∧ y.Bounded w := by
-  rw [← compileMixedRCodeReloc_cap_eq hm hm7 L.emitOp c]
+  rw [← compileMixedRCodeReloc_cap_eq hm hm1 L.emitOp c]
   exact expandRCodeWithGrow_demonicExec_if (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem)
-    (fun z => z.Bounded w) (fun _ => True) True (by omega : 1 ≤ max 5 (K + nScr))
+    (fun z => z.Bounded w) (fun _ => True) True (by omega : 1 ≤ max 3 (K + nScr))
     (fun _ hle => Nat.add_le_add_right hle len)
     (relocEmbRMixed_set L.B r_ds mScr len w Lc Lf tabMem)
     (fun _ _ _ _ hz hv => hz.set (Fits.of_le (hz.regs_fits _) hv))
-    (fun _ _ _ _ hfr hz ho => subRRelocStep_demonic L hm hm7 haw hok hflc hflf hrep
+    (fun _ _ _ _ hfr hz ho => subRRelocStep_demonic L hm hm1 haw hok hflc hflf hrep
       htab_bd hlen_ge hfit_pk hfr hz ho)
     (subRRelocGrow_demonic L.B tabMem hfit_pk)
-    (fun _ _ hle h1 hz => relocEmbRMixed_shrink_step L.B tabMem hle h1 hz)
+    (fun _ _ _ h1 hz => relocEmbRMixed_shrink_step L.B tabMem h1 hz)
     (RCode.allOps_true _) (Or.inl trivial) h hx
 
 /-- Relocated zero-base compilation lowers `ExecRCodeDist` without write confinement hypotheses
 because every load and store is shifted upward above `[0, len)`. -/
 theorem compileMixedRCodeReloc_execRCodeDist {F : MixedOpFamily} {qTab nScr K aMax w₀
     r_ds w Lc Lf len L_peak : ℕ} (L : MixedSubLower F qTab nScr K aMax w₀) {mScr : ℕ}
-    (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
+    (hm : nScr ≤ mScr) (hm1 : 1 ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
     (hok : (L.B.bank 0 w Lc Lf).Ok w) (hflc : Fits w Lc)
     (hflf : Fits w Lf) {tabMem : ℕ → ℕ}
     (hrep : (L.B.bank 0 w Lc Lf).Rep tabMem) (htab_bd : ∀ a < len, Fits w (tabMem a))
@@ -568,22 +535,22 @@ theorem compileMixedRCodeReloc_execRCodeDist {F : MixedOpFamily} {qTab nScr K aM
     {c : RCode (F.toBasis .standard none none) r_ds} {x : RData r_ds} {μ : PMF (RData r_ds)}
     {T : ℝ≥0∞} (hx : x.Bounded w)
     (h : ExecRCodeDist w (capMixedR Lc Lf c) x μ T L_peak) :
-    ExecRCodeDist w (compileMixedRCodeReloc hm hm7 L.emitOp c)
+    ExecRCodeDist w (compileMixedRCodeReloc hm hm1 L.emitOp c)
         (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem x)
         (μ.map (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem))
-        ((max 5 (K + nScr) : ℕ) * T) (L_peak + len) ∧ ∀ y ∈ μ.support, y.Bounded w := by
-  rw [← compileMixedRCodeReloc_cap_eq hm hm7 L.emitOp c]
+        ((max 3 (K + nScr) : ℕ) * T) (L_peak + len) ∧ ∀ y ∈ μ.support, y.Bounded w := by
+  rw [← compileMixedRCodeReloc_cap_eq hm hm1 L.emitOp c]
   exact expandRCodeWithGrow_execRCodeDist_if (L_peak' := L_peak + len)
     (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem)
     (relocEmbRMixed_injective L.B r_ds mScr len w Lc Lf tabMem)
-    (fun z => z.Bounded w) (fun _ => True) True (by omega : 1 ≤ max 5 (K + nScr))
+    (fun z => z.Bounded w) (fun _ => True) True (by omega : 1 ≤ max 3 (K + nScr))
     (fun _ hle => Nat.add_le_add_right hle len)
     (relocEmbRMixed_set L.B r_ds mScr len w Lc Lf tabMem)
     (fun _ _ _ _ hz hv => hz.set (Fits.of_le (hz.regs_fits _) hv))
-    (fun _ _ _ _ hfr hz ho => subRRelocStep_demonic L hm hm7 haw hok hflc hflf hrep
+    (fun _ _ _ _ hfr hz ho => subRRelocStep_demonic L hm hm1 haw hok hflc hflf hrep
       htab_bd hlen_ge hfit_pk hfr hz ho)
     (subRRelocGrow_demonic L.B tabMem hfit_pk)
-    (fun _ _ hle h1 hz => relocEmbRMixed_shrink_step L.B tabMem hle h1 hz)
+    (fun _ _ _ h1 hz => relocEmbRMixed_shrink_step L.B tabMem h1 hz)
     (RCode.allOps_true _) (Or.inl trivial) h hx
 
 end RelocLowering
@@ -611,73 +578,70 @@ private theorem wrap_mid_pres {r_ds qTab mScr w base Lc Lf : ℕ}
     (hpres _ (Nat.add_lt_add_left (by decide) r_ds)).trans hm.wEq,
     fun i => (hpres _ (Nat.lt_add_right 4 i.isLt)).trans (hm.leftEq i)⟩
 
-private theorem rdemonic_seq_assoc {r w L : ℕ} {B : Basis} {a b : RCode B r}
-    {x : RData r} {T₁ : ℕ} {Q : RData r → Prop}
-    (h : RDemonicExec w L (a.seq b) x T₁ Q) :
-    ∀ {c : RCode B r} {T₂ : ℕ} {P : RData r → Prop},
-      (∀ y, Q y → RDemonicExec w L c y T₂ P) →
-      RDemonicExec w L (a.seq (b.seq c)) x (T₁ + T₂) P := by
-  generalize hc : a.seq b = ab at h
+private theorem rdemonic_post_bounded {B : Basis} {r w L_peak T : ℕ} {c : RCode B r}
+    {x : RData r} {P : RData r → Prop} (h : RDemonicExec w L_peak c x T P) :
+    x.Bounded w → RDemonicExec w L_peak c x T fun y => P y ∧ y.Bounded w := by
   induction h with
-  | seq h1 h2 =>
-    cases hc
-    intro _ _ _ hc'
-    exact (h1.seq fun z hz => (h2 z hz).seq hc').mono (Nat.add_assoc _ _ _).symm.le fun _ => id
-  | mono _ hle hPQ ih =>
-    intro _ _ _ hc'
-    exact (ih hc fun y hy => hc' y (hPQ y hy)).mono (Nat.add_le_add_right hle _) fun _ => id
-  | _ => cases hc
+  | skip hL hp => exact fun hx => .skip hL ⟨hp, hx⟩
+  | op hL he hp => exact fun hx => .op hL he ⟨hp, hx.evalResizable he⟩
+  | grow hL hf hp => exact fun hx => .grow hL hf fun m hm => ⟨hp m hm, hx.grow hf hm⟩
+  | shrink hL hk hp => exact fun hx => .shrink hL hk ⟨hp, hx.shrink hk⟩
+  | rand hL hf hp =>
+    exact fun hx => .rand hL hf fun v hv => ⟨hp v hv, hx.set (Fits.of_le (hx.regs_fits _) hv)⟩
+  | seq _ _ ih₁ ih₂ => exact fun hx => (ih₁ hx).seq fun y ⟨hy, hyb⟩ => ih₂ y hy hyb
+  | branch_pos hc _ ih => exact fun hx => .branch_pos hc (ih hx)
+  | branch_neg hc _ ih => exact fun hx => .branch_neg hc (ih hx)
+  | loop_exit hL hc hp => exact fun hx => .loop_exit hL hc ⟨hp, hx⟩
+  | loop_iter hc _ _ ihb ihl =>
+    exact fun hx => .loop_iter hc (ihb hx) fun y ⟨hy, hyb⟩ => ihl y hy hyb
+  | loopUntil_exit hL hc hp => exact fun hx => .loopUntil_exit hL hc ⟨hp, hx⟩
+  | loopUntil_iter hc _ _ ihb ihl =>
+    exact fun hx => .loopUntil_iter hc (ihb hx) fun y ⟨hy, hyb⟩ => ihl y hy hyb
+  | mono _ hT hPQ ih => exact fun hx => .mono (ih hx) hT fun y ⟨hp, hb⟩ => ⟨hPQ y hp, hb⟩
 
-private theorem rdemonic_seq_assoc_left {r w L : ℕ} {B : Basis} {a b c : RCode B r}
-    {x : RData r} {T : ℕ} {P : RData r → Prop}
-    (h : RDemonicExec w L ((a.seq b).seq c) x T P) :
-    RDemonicExec w L (a.seq (b.seq c)) x T P := by
-  generalize habc : (a.seq b).seq c = abc at h
-  induction h with
-  | seq h1 h2 =>
-    cases habc
-    exact rdemonic_seq_assoc h1 h2
-  | mono _ hle hPQ ih => exact (ih habc).mono hle hPQ
-  | _ => cases habc
+private theorem rdemonic_bounded_of_eq {B : Basis} {r w L_peak T : ℕ} {c : RCode B r}
+    {x y : RData r} (hx : x.Bounded w) (h : RDemonicExec w L_peak c x T (· = y)) :
+    y.Bounded w :=
+  let ⟨_, ⟨rfl, hb⟩, _⟩ := (rdemonic_post_bounded h hx).exists_post_frontier_le
+  hb
 
 private theorem demonicExec_grow_shrink_set {r w L_peak : ℕ} (dst : Fin r) {x : RData r}
-    (hL : x.frontier + 1 ≤ L_peak) (hfit : Fits w (x.frontier + 1))
-    (hz : ∀ a, x.frontier ≤ a → x.mem a = 0) :
+    (hL : x.frontier + 1 ≤ L_peak) (hfit : Fits w (x.frontier + 1)) (hx : x.Bounded w) :
     RDemonicExec (B := .standard) w L_peak (.seq (.grow dst) .shrink) x 2
       (· = ⟨Function.update x.regs dst x.frontier, x.mem, x.frontier⟩) :=
   RDemonicExec.seq (B := .standard) (T₁ := 1) (T₂ := 1)
     (Q := fun y => ∃ mem₁, DemonicGrow w x.frontier 1 x.mem mem₁ ∧
       y = ⟨Function.update x.regs dst x.frontier, mem₁, x.frontier + 1⟩)
     (RDemonicExec.grow hL hfit fun mem₁ hg => ⟨mem₁, hg, rfl⟩)
-    fun _ ⟨mem₁, ⟨hg1, _, hg3⟩, hy⟩ => by
-      subst hy
-      have hclr : clear mem₁ x.frontier 1 = x.mem := funext fun a => by
-        dsimp only [clear]
-        split_ifs with h
-        · exact (hz a h.1).symm
-        · exact if ha : a < x.frontier then hg1 a ha
-            else (hg3 a (by omega)).trans (hz a (by omega)).symm
-      exact RDemonicExec.shrink hL (Nat.succ_pos _) (hclr ▸ rfl)
+    fun _ ⟨_, hg, hy⟩ => hy ▸
+      RDemonicExec.shrink hL (Nat.succ_pos _) ((clear_demonicGrow_eq hx hg).symm ▸ rfl)
 
 private theorem bankSpan_regs_inj {r_ds qTab mScr : ℕ} (hm7 : 7 ≤ mScr) :
     let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
     let scr5 := fun j : Fin 5 => subScrReg r_ds qTab mScr hm7 ⟨j.val + 2, by omega⟩
     Function.Injective ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, s0,
       subFrontierReg r_ds qTab mScr, scr5 0, scr5 1, scr5 2, scr5 3, scr5 4] := fun a b h => by
-  let vec : Fin 9 → Fin (r_ds + subAuxCount qTab mScr) :=
-    ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
-      subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subFrontierReg r_ds qTab mScr,
-      subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩]
   let vals : Fin 9 → ℕ := fun i =>
     if i.val < 2 then r_ds + i.val else if i.val = 3 then r_ds + 4 else
       r_ds + 5 + (4 * qTab + 1) + (if i.val = 2 then 0 else i.val - 2)
-  have hval (i : Fin 9) : (vec i).val = vals i := by
-    fin_cases i <;> rfl
+  have hval (i : Fin 9) : (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
+      subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subFrontierReg r_ds qTab mScr,
+      subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
+      subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
+      subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩] i).val = vals i := by fin_cases i <;> rfl
   have hv := (hval a).symm.trans ((congrArg Fin.val h).trans (hval b))
   dsimp only [vals] at hv
   exact Fin.ext (by split_ifs at hv <;> omega)
+
+private theorem bankSpec_tableWords_add_one_le {qTab : ℕ} (B : BankSpec qTab) (Lc Lf : ℕ) :
+    B.tableWords Lc Lf + 1 ≤ max 1 (B.extraWords Lc Lf) := by
+  by_cases hq : qTab = 0
+  · subst hq
+    simp only [BankSpec.tableWords, Fin.sum_univ_zero, Nat.zero_add, le_max_iff, le_rfl, true_or]
+  · have hscr1 : 1 ≤ B.scrWords Lc Lf :=
+      Nat.one_le_two_pow.trans (Finset.le_sup (f := fun t : Fin qTab =>
+        2 ^ (B.cMax * (B.cap Lc Lf t + 1))) (Finset.mem_univ ⟨0, Nat.pos_of_ne_zero hq⟩))
+    exact le_trans (Nat.add_le_add_left hscr1 _) (le_max_right _ _)
 
 private theorem wrapRInit_step1_span {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr) {initRegs : Fin r_ds → ℕ}
@@ -702,90 +666,34 @@ private theorem wrapRInit_step1_span {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
     ⟨Function.update x₀.regs rBase base, x₀.mem, base⟩
   have h10 : RDemonicExec (B := .standard) w L_peak (.seq (.grow rBase) .shrink) x₀ 2 (· = x₁) := by
     simpa only [x₁, hFr] using demonicExec_grow_shrink_set rBase (hFr ▸ hL_pk1) (hFr ▸ hfit1)
-      fun _ ha => hm0.bounded.zero_above ha
+      hm0.bounded
+  have hx₁_bd : x₁.Bounded w := rdemonic_bounded_of_eq hm0.bounded h10
   have hne_b {reg : Fin (r_ds + subAuxCount qTab mScr)} (hv : reg.val ≠ r_ds + 2) :
       x₁.regs reg = x₀.regs reg := Function.update_of_ne (Fin.ne_of_val_ne hv) _ _
-  have hx₁_bd : x₁.Bounded w :=
-    ⟨⟨fun i => by
-        dsimp only [x₁, RData.toData]
-        rcases eq_or_ne i rBase with rfl | hi
-        · rw [Function.update_self]
-          fits
-        · rw [Function.update_of_ne hi]
-          exact hm0.bounded.regs_fits i,
-      hm0.bounded.mem_fits⟩, show Fits w base from hFr ▸ hm0.bounded.frontier_fits,
-      fun _ ha => hm0.bounded.zero_above (hFr ▸ ha)⟩
   have hx₁ : WrapInitMid mScr w base Lc Lf initRegs x₁ :=
     ⟨hx₁_bd, Function.update_self _ _ _,
-      (hne_b (by
-        dsimp only [subLcReg]
-        omega)).trans hm0.lcEq,
-      (hne_b (by
-        dsimp only [subLfReg]
-        omega)).trans hm0.lfEq,
-      (hne_b (by
-        dsimp only [subWReg]
-        omega)).trans hm0.wEq,
+      (hne_b (Nat.ne_of_lt (Nat.lt_add_of_pos_right two_pos))).trans hm0.lcEq,
+      (hne_b (Nat.ne_of_lt (Nat.add_lt_add_left (by decide) r_ds))).trans hm0.lfEq,
+      (hne_b (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) r_ds))).trans hm0.wEq,
       fun j => (hne_b (Nat.ne_of_lt (Nat.lt_add_right 2 j.isLt))).trans (hm0.leftEq j)⟩
   obtain ⟨y, hy, hym, hyT, hyS, hyp⟩ := bankSpanCode_execWithin B (subLcReg r_ds qTab mScr)
     (subLfReg r_ds qTab mScr) s0 rFr scr5 (bankSpan_regs_inj hm7) (x := x₁.toData) hx₁.lcEq
     hx₁.lfEq hw0 hcap hfit_tw
   let x₂ : RData (r_ds + subAuxCount qTab mScr) := ⟨y.regs, x₀.mem, base⟩
-  have h2 := RDemonicExec.of_execBounded (x := x₁) (Nat.le_of_succ_le hL_pk1) (Nat.zero_le _)
-    (ExecBounded.of_execWithin_regOnly (bankSpanCode_isRegOnly B _ _ _ _ _) hy)
-  have hx₂_bd : x₂.Bounded w :=
-    ⟨(Data.ext rfl hym : y = x₂.toData) ▸ hy.bounded hx₁_bd.1, hx₁_bd.frontier_fits,
-      fun _ ha => hx₁_bd.zero_above ha⟩
-  refine ⟨x₂, (h10.seq fun _ h => h ▸ (RData.ext rfl hym rfl :
-      (⟨y.regs, y.mem, x₁.frontier⟩ : RData _) = x₂) ▸ h2).mono (Nat.add_comm _ _).le fun _ => id,
-    rfl, rfl, hyT, hyS, wrap_mid_pres hx₂_bd hx₁ fun reg hlt => hyp reg
+  have h2 : RDemonicExec (B := .standard) w L_peak
+      (RCode.ofCode (bankSpanCode B (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr)
+        s0 rFr scr5)) x₁ (bankSpanTime qTab) (· = x₂) :=
+    (RData.ext rfl hym rfl : (⟨y.regs, y.mem, x₁.frontier⟩ : RData _) = x₂) ▸
+      RDemonicExec.of_execBounded (x := x₁) (Nat.le_of_succ_le hL_pk1) (Nat.zero_le _)
+        (ExecBounded.of_execWithin_regOnly (bankSpanCode_isRegOnly B _ _ _ _ _) hy)
+  have hx₂_bd : x₂.Bounded w := rdemonic_bounded_of_eq hx₁_bd h2
+  refine ⟨x₂, (h10.seq_eq h2).mono (Nat.add_comm _ _).le fun _ => id, rfl, rfl, hyT, hyS,
+    wrap_mid_pres hx₂_bd hx₁ fun reg hlt => hyp reg
       (sub_lt5_ne_scr hm7 (Nat.lt_succ_of_lt hlt) _)
       (Fin.ne_of_val_ne (by
         rw [subFr_val]
         omega))
       fun k => (sub_lt5_ne_scr hm7 (Nat.lt_succ_of_lt hlt) ⟨k.val + 2, by omega⟩).symm⟩
-
-private theorem wrapRInit_growZero_bd {r_ds qTab mScr w base Lc Lf : ℕ} {B : BankSpec qTab}
-    (hm7 : 7 ≤ mScr) {x₂ : RData (r_ds + subAuxCount qTab mScr)}
-    (hx₂_bd : x₂.Bounded w) (hFr : x₂.frontier = base)
-    (h1 : Fits w 1) (hfit_ext : Fits w (base + B.extraWords Lc Lf)) :
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-    let s2 := subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩
-    let s3 := subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩
-    let s4 := subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩
-    let s5 := subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩
-    let s6 := subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩
-    (growZeroPost s2 s0 s3 s4 s5 s6 (x₂.set s2 (B.extraWords Lc Lf))).Bounded w := by
-  intro s0 s2 s3 s4 s5 s6
-  have hex_fit : Fits w (B.extraWords Lc Lf) := by fits
-  have hx₃_bd := hx₂_bd.set (i := s2) hex_fit
-  refine ⟨⟨fun i => ?_, hx₂_bd.mem_fits⟩,
-    by simpa only [growZeroPost, RData.set, Function.update_self, hFr] using hfit_ext,
-    fun _ ha => hx₂_bd.zero_above (Nat.le_trans (Nat.le_add_right _ _)
-      (by simpa only [growZeroPost, RData.set, Function.update_self] using ha))⟩
-  dsimp only [growZeroPost, RData.toData]
-  have ne7 := @rl_ne7 r_ds qTab mScr hm7
-  rcases eq_or_ne i s3 with rfl | h3
-  · rw [Function.update_self]
-    exact fits_zero w
-  · rcases eq_or_ne i s4 with rfl | h4
-    · update_simp [ne7]
-      dsimp only [RData.set]
-      rw [Function.update_self]
-      exact hex_fit
-    · rcases eq_or_ne i s0 with rfl | h0
-      · update_simp [ne7]
-        split_ifs
-        · exact hx₃_bd.regs_fits s0
-        · exact hx₃_bd.frontier_fits
-      · rcases eq_or_ne i s6 with rfl | h6
-        · update_simp [ne7]
-          exact h1
-        · rcases eq_or_ne i s5 with rfl | h5
-          · update_simp [ne7]
-            exact fits_zero w
-          · update_simp [h3, h4, h0, h6, h5]
-            exact hx₃_bd.regs_fits i
 
 private theorem wrapRInit_growZero {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr) {initRegs : Fin r_ds → ℕ}
@@ -826,84 +734,19 @@ private theorem wrapRInit_growZero {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
       (by simpa only [x₃, RData.set, Function.update_self, hFr] using hL_pk)
       (by simpa only [x₃, RData.set, Function.update_self, hFr] using hfit_ext)).mapSimulates
       Basis.Simulates.exactStandard
+  have e34 : RDemonicExec (B := .standard) w L_peak (.seq (.op (.bin .add s2 s0 rFr))
+      ((growZeroCode s2 s0 s3 s4 s5 s6).mapSimulates Basis.Simulates.exactStandard))
+      x₂ (5 * B.extraWords Lc Lf + 7) (· = x₄) :=
+    (e3.seq_eq e4').mono (by omega) fun _ => id
   have hpres_gz {reg : Fin (r_ds + subAuxCount qTab mScr)} (hlt : reg.val < r_ds + 5) :
       x₄.regs reg = x₂.regs reg := by
     have hn (k : Fin 7) : reg ≠ subScrReg r_ds qTab mScr hm7 k := sub_lt5_ne_scr hm7 hlt k
     dsimp only [x₄, growZeroPost, x₃, RData.set]
     update_simp [hn]
-  refine ⟨x₄, (e3.seq fun _ h => h ▸ e4').mono (by omega) fun _ => id,
-    by simp only [x₄, growZeroPost, x₃, RData.set, Function.update_self, hFr], rfl,
+  refine ⟨x₄, e34, by simp only [x₄, growZeroPost, x₃, RData.set, Function.update_self, hFr], rfl,
     (hpres_gz (Nat.add_lt_add_left (by decide) r_ds)).trans hrFr,
-    wrap_mid_pres (wrapRInit_growZero_bd hm7 hm2.bounded hFr h1 hfit_ext) hm2
+    wrap_mid_pres (rdemonic_bounded_of_eq hm2.bounded e34) hm2
       fun _ hlt => hpres_gz (Nat.lt_succ_of_lt hlt)⟩
-
-private theorem wrapRInit_shrink_bounded {r_ds qTab mScr w base Lc Lf : ℕ} {B : BankSpec qTab}
-    (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr) {initRegs : Fin r_ds → ℕ}
-    {x₄ : RData (r_ds + subAuxCount qTab mScr)} (hm4 : WrapInitMid mScr w base Lc Lf initRegs x₄)
-    {y₅ : Data (r_ds + subAuxCount qTab mScr)} {x₅ : RData (r_ds + subAuxCount qTab mScr)}
-    (hx₅ : x₅ = ⟨y₅.regs, y₅.mem, base + B.extraWords Lc Lf⟩)
-    (hx₅_bd : x₅.Bounded w) (h1 : Fits w 1) (hex_fit : Fits w (B.extraWords Lc Lf))
-    (hfit_tw : Fits w (base + B.tableWords Lc Lf))
-    (hy₅b : y₅.regs (subBaseReg r_ds qTab mScr) = base)
-    (hy₅l : y₅.regs (subLcReg r_ds qTab mScr) = Lc)
-    (hy₅f : y₅.regs (subLfReg r_ds qTab mScr) = Lf)
-    (hy₅w : y₅.regs (subWReg r_ds qTab mScr) = w)
-    (hy₅p : ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
-      (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → y₅.regs reg = x₄.regs reg)
-    (hy₅z : ∀ a, base + B.tableWords Lc Lf ≤ a → a < base + B.extraWords Lc Lf → y₅.mem a = 0)
-    (hx₅_rFr : x₅.regs (subFrontierReg r_ds qTab mScr) = B.scrWords Lc Lf) :
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-    let s1 := subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩
-    let s2 := subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩
-    let x₆ := shrinkPost (subFrontierReg r_ds qTab mScr) s0 s1 s2 x₅
-    x₆.frontier = base + B.tableWords Lc Lf ∧ x₆.Bounded w ∧
-      WrapInitMid mScr w base Lc Lf initRegs x₆ := by
-  intro s0 s1 s2 x₆
-  have hfr6 : x₆.frontier = base + B.tableWords Lc Lf := by
-    dsimp only [x₆, shrinkPost]
-    rw [hx₅_rFr, hx₅]
-    dsimp only [BankSpec.extraWords]
-    omega
-  have hx₆_bd : x₆.Bounded w := by
-    have ne7 := @rl_ne7 r_ds qTab mScr hm7
-    refine ⟨⟨fun i => ?_, fun a => by
-        dsimp only [x₆, shrinkPost, clear, RData.toData]
-        split_ifs
-        · exact fits_zero w
-        · exact hx₅_bd.mem_fits a⟩,
-      hfr6 ▸ hfit_tw, fun a ha => by
-        dsimp only [x₆, shrinkPost, clear]
-        split_ifs
-        · rfl
-        · rw [hfr6] at ha
-          exact if hae : a < base + B.extraWords Lc Lf then hx₅ ▸ hy₅z a ha hae
-            else hx₅_bd.zero_above (hx₅.symm ▸ Nat.le_of_not_lt hae)⟩
-    dsimp only [x₆, shrinkPost, RData.toData]
-    rw [hx₅_rFr]
-    rcases eq_or_ne i s0 with rfl | h0'
-    · rw [Function.update_self]
-      exact hex_fit.of_le (Nat.le_add_left _ _)
-    · rcases eq_or_ne i s2 with rfl | h2
-      · update_simp [ne7]
-        exact h1
-      · rcases eq_or_ne i s1 with rfl | h1'
-        · update_simp [ne7]
-          exact fits_zero w
-        · update_simp [h0', h2, h1']
-          exact hx₅_bd.regs_fits i
-  have hsh_lt {reg : Fin (r_ds + subAuxCount qTab mScr)} (hlt : reg.val < r_ds + 5) :
-      x₆.regs reg = y₅.regs reg := by
-    have hn (k : Fin 7) : reg ≠ subScrReg r_ds qTab mScr hm7 k := sub_lt5_ne_scr hm7 hlt k
-    dsimp only [x₆, shrinkPost]
-    update_simp [hn]
-    rw [hx₅]
-  exact ⟨hfr6, hx₆_bd, ⟨hx₆_bd, (hsh_lt (Nat.add_lt_add_left (by decide) r_ds)).trans hy₅b,
-    (hsh_lt (Nat.lt_add_of_pos_right (by decide))).trans hy₅l,
-    (hsh_lt (Nat.add_lt_add_left (by decide) r_ds)).trans hy₅f,
-    (hsh_lt (Nat.add_lt_add_left (by decide) r_ds)).trans hy₅w, fun j =>
-      (hsh_lt (Nat.lt_add_right 5 j.isLt)).trans ((hy₅p _
-        (fun u => (sub_lt5_ne_env (Nat.lt_add_right 5 j.isLt) u).symm)
-        fun k => subScr_ne_left hmB k j).trans (hm4.leftEq j))⟩⟩
 
 private theorem wrapRInit_build_shrink {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr) {initRegs : Fin r_ds → ℕ}
@@ -930,37 +773,28 @@ private theorem wrapRInit_build_shrink {r_ds qTab mScr w base Lc Lf L_peak : ℕ
       x₆.regs ∘ subEnvReg r_ds qTab mScr = (B.bank base w Lc Lf).env ∧
       WrapInitMid mScr w base Lc Lf initRegs x₆ := by
   intro s0 s1 s2 rFr
-  obtain ⟨y₅, hy₅, hy₅e, hy₅r, hy₅z, hy₅o, hy₅b, hy₅l, hy₅f, hy₅w, hy₅p⟩ :=
+  have hlt (k : ℕ) (hk : k < 5 := by decide) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
+  obtain ⟨y₅, hy₅, hy₅e, hy₅r, hy₅z, hy₅o, _, _, _, _, hy₅p⟩ :=
     buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
       (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
       (subScrReg r_ds qTab mScr hmB) hw0 hfit_ext hprog
-      (fun _ _ h => Fin.ext (by
-        have hv := congrArg (Fin.val (n := r_ds + subAuxCount qTab mScr)) h
-        simp only [subEnv_val] at hv
-        omega))
-      (subScrReg_inj hmB) (fun _ j => (subScr_ne_env hmB j _).symm)
-      (fun u => ⟨(sub_lt5_ne_env (Nat.add_lt_add_left (by decide) r_ds) u).symm,
-        (sub_lt5_ne_env (Nat.lt_add_of_pos_right (by decide)) u).symm,
-        (sub_lt5_ne_env (Nat.add_lt_add_left (by decide) r_ds) u).symm,
-        (sub_lt5_ne_env (Nat.add_lt_add_left (by decide) r_ds) u).symm⟩)
-      (fun j => ⟨(sub_lt5_ne_scr hmB (Nat.add_lt_add_left (by decide) r_ds) j).symm,
-        (sub_lt5_ne_scr hmB (Nat.lt_add_of_pos_right (by decide)) j).symm,
-        (sub_lt5_ne_scr hmB (Nat.add_lt_add_left (by decide) r_ds) j).symm,
-        (sub_lt5_ne_scr hmB (Nat.add_lt_add_left (by decide) r_ds) j).symm⟩)
+      (fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))) (subScrReg_inj hmB)
+      (fun _ j => (subScr_ne_env hmB j _).symm)
+      (fun u => ⟨(sub_lt5_ne_env (hlt 2) u).symm, (sub_lt5_ne_env (hlt 0) u).symm,
+        (sub_lt5_ne_env (hlt 1) u).symm, (sub_lt5_ne_env (hlt 3) u).symm⟩)
+      (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2) j).symm, (sub_lt5_ne_scr hmB (hlt 0) j).symm,
+        (sub_lt5_ne_scr hmB (hlt 1) j).symm, (sub_lt5_ne_scr hmB (hlt 3) j).symm⟩)
       (x := x₄.toData) hm4.baseEq hm4.lcEq hm4.lfEq hm4.wEq hzero
   let x₅ : RData (r_ds + subAuxCount qTab mScr) := ⟨y₅.regs, y₅.mem, base + B.extraWords Lc Lf⟩
   have hx₅_bd : x₅.Bounded w := ⟨hy₅.bounded hm4.bounded.1, hfit_ext,
     fun a ha => (hy₅o a (Or.inr ha)).trans (hm4.bounded.zero_above (hFr ▸ ha))⟩
-  have hd_sh : [rFr, s0, s1, s2].Nodup := by
-    have hn (j : Fin 7) : rFr ≠ subScrReg r_ds qTab mScr hm7 j :=
-      sub_lt5_ne_scr hm7 (Nat.add_lt_add_left (by decide) r_ds) j
-    exact List.nodup_cons.mpr ⟨by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro (h | h | h) <;> exact hn _ h,
-      (by decide : ([0, 1, 2] : List (Fin 7)).Nodup).map (subScrReg_inj hm7)⟩
+  have hd_sh : [rFr, s0, s1, s2].Nodup := List.nodup_cons.mpr ⟨by
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro (h | h | h) <;> exact sub_lt5_ne_scr hm7 (hlt 4) _ h,
+    (by decide : ([0, 1, 2] : List (Fin 7)).Nodup).map (subScrReg_inj hm7)⟩
   have hx₅_rFr : x₅.regs rFr = B.scrWords Lc Lf :=
-    (hy₅p rFr (fun u => (sub_lt5_ne_env (Nat.add_lt_add_left (by decide) r_ds) u).symm)
-      (fun j => (sub_lt5_ne_scr hmB (Nat.add_lt_add_left (by decide) r_ds) j).symm)).trans hrFr
+    (hy₅p rFr (fun u => (sub_lt5_ne_env (hlt 4) u).symm)
+      (fun j => (sub_lt5_ne_scr hmB (hlt 4) j).symm)).trans hrFr
   let x₆ := shrinkPost rFr s0 s1 s2 x₅
   have e6 : RDemonicExec (B := .standard) w L_peak
       ((shrinkCode rFr s0 s1 s2).mapSimulates Basis.Simulates.exactStandard) x₅
@@ -968,107 +802,114 @@ private theorem wrapRInit_build_shrink {r_ds qTab mScr w base Lc Lf L_peak : ℕ
     hx₅_rFr ▸ (shrinkCode_exec hx₅_bd hd_sh h1 hL_pk
       (hx₅_rFr.symm ▸ (Nat.le_add_left _ _).trans (Nat.add_assoc base _ _).le)).mapSimulates
       Basis.Simulates.exactStandard
-  obtain ⟨hfr6, hx₆_bd, hm₆⟩ := wrapRInit_shrink_bounded hm7 hmB hm4 rfl hx₅_bd h1 (by fits)
-    (hfit_ext.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) base))
-    hy₅b hy₅l hy₅f hy₅w hy₅p hy₅z hx₅_rFr
+  have hfr6 : x₆.frontier = base + B.tableWords Lc Lf := by
+    dsimp only [x₆, shrinkPost, x₅, BankSpec.extraWords]
+    rw [show y₅.regs rFr = B.scrWords Lc Lf from hx₅_rFr]
+    omega
+  have hx₆_bd : x₆.Bounded w := rdemonic_bounded_of_eq hx₅_bd e6
+  have hm₆ : WrapInitMid mScr w base Lc Lf initRegs x₆ :=
+    wrap_mid_pres hx₆_bd hm4 fun reg hlt' => by
+      dsimp only [x₆, shrinkPost, x₅]
+      update_simp [fun k => sub_lt5_ne_scr hm7 (Nat.lt_succ_of_lt hlt') k]
+      exact hy₅p reg (fun u => (sub_lt5_ne_env (Nat.lt_succ_of_lt hlt') u).symm)
+        fun k => (sub_lt5_ne_scr hmB (Nat.lt_succ_of_lt hlt') k).symm
   have hx₆_mem_lt : ∀ a < base + B.tableWords Lc Lf, x₆.mem a = y₅.mem a := fun a ha => by
     dsimp only [x₆, shrinkPost, clear, x₅]
     rw [show y₅.regs rFr = _ from hx₅_rFr]
     exact ite_eq_right_iff.mpr fun h => by
       dsimp only [BankSpec.extraWords] at h
       omega
-  refine ⟨x₆, ((RDemonicExec.of_execBounded (x := x₄) (hFr ▸ hL_pk) hFr.ge hy₅).seq
-      fun _ h => (h.trans (show _ = x₅ from RData.ext rfl rfl hFr)) ▸ e6).mono
+  refine ⟨x₆, ((RDemonicExec.of_execBounded (x := x₄) (hFr ▸ hL_pk) hFr.ge hy₅).seq_eq
+      ((RData.ext rfl rfl hFr : (⟨y₅.regs, y₅.mem, x₄.frontier⟩ : RData _) = x₅) ▸ e6)).mono
       (by omega) fun _ => id, hfr6,
     bank_rep_preserves_outside hy₅r fun a _ ha2 => hx₆_mem_lt a ha2,
     fun a ha => (hx₆_mem_lt a (Nat.lt_add_right _ ha)).trans (hy₅o a (Or.inl ha)),
     fun _ ha => hx₆_bd.zero_above (hfr6 ▸ ha), funext fun u => by
-      have h0 : subEnvReg r_ds qTab mScr u ≠ s0 := (subScr_ne_env hm7 ⟨0, by omega⟩ u).symm
-      have h1' : subEnvReg r_ds qTab mScr u ≠ s1 := (subScr_ne_env hm7 ⟨1, by omega⟩ u).symm
-      have h2 : subEnvReg r_ds qTab mScr u ≠ s2 := (subScr_ne_env hm7 ⟨2, by omega⟩ u).symm
+      have hn (k : Fin 7) : subEnvReg r_ds qTab mScr u ≠ subScrReg r_ds qTab mScr hm7 k :=
+        (subScr_ne_env hm7 k u).symm
       dsimp only [x₆, shrinkPost, x₅, Function.comp_apply]
-      update_simp using congrFun hy₅e u, hm₆⟩
+      update_simp [hn] using congrFun hy₅e u, hm₆⟩
 
-private theorem wrapRInit_clearAux_regs {r_ds qTab mScr w base Lc Lf : ℕ}
+private theorem wrapRInit_clear_aux {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
     (B : BankSpec qTab) {initRegs : Fin r_ds → ℕ}
     {x₆ : RData (r_ds + subAuxCount qTab mScr)}
+    (hL_pk1 : base + B.tableWords Lc Lf + 1 ≤ L_peak)
+    (hfit1 : Fits w (base + B.tableWords Lc Lf + 1))
     (hm₆ : WrapInitMid mScr w base Lc Lf initRegs x₆)
-    (hx₆_e : x₆.regs ∘ subEnvReg r_ds qTab mScr = (B.bank base w Lc Lf).env)
-    {y₈ : Data (r_ds + subAuxCount qTab mScr)}
-    (hy₈_p : ∀ reg : Fin (r_ds + subAuxCount qTab mScr),
-      reg.val < r_ds + 5 + (4 * qTab + 1) ∨ r_ds + 5 + (4 * qTab + 1) + mScr ≤ reg.val →
-      y₈.regs reg = (⟨Function.update x₆.regs (subFrontierReg r_ds qTab mScr)
-        (base + B.tableWords Lc Lf), x₆.mem, base + B.tableWords Lc Lf⟩ :
-        RData (r_ds + subAuxCount qTab mScr)).regs reg)
-    (hy₈_z : ∀ reg : Fin (r_ds + subAuxCount qTab mScr),
-      r_ds + 5 + (4 * qTab + 1) ≤ reg.val → reg.val < r_ds + 5 + (4 * qTab + 1) + mScr →
-      y₈.regs reg = 0) :
-    (∀ j, y₈.regs (Fin.natAdd r_ds j) =
+    (hx₆_fr : x₆.frontier = base + B.tableWords Lc Lf)
+    (hx₆_e : x₆.regs ∘ subEnvReg r_ds qTab mScr = (B.bank base w Lc Lf).env) :
+    let rFr := subFrontierReg r_ds qTab mScr
+    ∃ x₈, RDemonicExec (B := .standard) w L_peak
+        (.seq (.seq (.grow rFr) .shrink)
+          (RCode.ofCode (clearRangeCode (r_ds + 5 + (4 * qTab + 1)) mScr (by
+            dsimp only [subAuxCount]
+            omega)))) x₆ (mScr + 2) (· = x₈) ∧
+      x₈.frontier = base + B.tableWords Lc Lf ∧ x₈.mem = x₆.mem ∧
+      (∀ j, x₈.regs (Fin.natAdd r_ds j) =
         subAuxRegs B mScr base (B.tableWords Lc Lf) w Lc Lf j) ∧
-      ∀ i : Fin r_ds, y₈.regs (Fin.castAdd (subAuxCount qTab mScr) i) = initRegs i := by
-  refine ⟨fun j => ?_, fun i => (hy₈_p _ (Or.inl (by
-      rw [Fin.val_castAdd]
-      omega))).trans ((Function.update_of_ne (Fin.castAdd_ne_natAdd i ⟨4, by
+      ∀ i : Fin r_ds, x₈.regs (Fin.castAdd (subAuxCount qTab mScr) i) = initRegs i := by
+  intro rFr
+  let x₇ : RData (r_ds + subAuxCount qTab mScr) :=
+    ⟨Function.update x₆.regs rFr (base + B.tableWords Lc Lf), x₆.mem, base + B.tableWords Lc Lf⟩
+  have e7 : RDemonicExec (B := .standard) w L_peak (.seq (.grow rFr) .shrink) x₆ 2 (· = x₇) := by
+    simpa only [x₇, hx₆_fr] using demonicExec_grow_shrink_set rFr
+      (hx₆_fr.symm ▸ hL_pk1) (hx₆_fr.symm ▸ hfit1) hm₆.bounded
+  obtain ⟨y₈, hy₈, hy₈_m, hy₈_p, hy₈_z⟩ := clearRangeCode_execBounded (B := .standard) (w := w)
+    (L := 0) (r_ds + 5 + (4 * qTab + 1)) mScr (by
+      dsimp only [subAuxCount]
+      omega) x₇.toData
+  let x₈ : RData (r_ds + subAuxCount qTab mScr) := ⟨y₈.regs, x₇.mem, x₇.frontier⟩
+  have e8 : RDemonicExec (B := .standard) w L_peak
+      (RCode.ofCode (clearRangeCode (r_ds + 5 + (4 * qTab + 1)) mScr (by
         dsimp only [subAuxCount]
-        omega⟩) _ _).trans (hm₆.leftEq i))⟩
-  by_cases hj : j.val < 5 + (4 * qTab + 1)
-  · have hne4 (hj4 : j.val ≠ 4) : Fin.natAdd r_ds j ≠ subFrontierReg r_ds qTab mScr :=
-      Fin.ne_of_val_ne (by
-        rw [Fin.val_natAdd, subFr_val]
-        omega)
-    have hreg {tgt : Fin (r_ds + subAuxCount qTab mScr)} (ht : r_ds + j.val = tgt.val) :
-        Fin.natAdd r_ds j = tgt := Fin.ext ((Fin.val_natAdd r_ds j).trans ht)
-    rw [hy₈_p _ (Or.inl (by
-      rw [Fin.val_natAdd]
-      omega))]
-    dsimp only [subAuxRegs]
-    split_ifs with h0 h1 h2 h3 h4 h5
-    · rw [Function.update_of_ne (hne4 (by omega)), hreg (tgt := subLcReg r_ds qTab mScr) (h0 ▸ rfl)]
-      exact hm₆.lcEq
-    · rw [Function.update_of_ne (hne4 (by omega)), hreg (tgt := subLfReg r_ds qTab mScr) (h1 ▸ rfl)]
-      exact hm₆.lfEq
-    · rw [Function.update_of_ne (hne4 (by omega)),
-        hreg (tgt := subBaseReg r_ds qTab mScr) (h2 ▸ rfl)]
-      exact hm₆.baseEq
-    · rw [Function.update_of_ne (hne4 (by omega)), hreg (tgt := subWReg r_ds qTab mScr) (h3 ▸ rfl)]
-      exact hm₆.wEq
-    · rw [hreg (by
+        omega))) x₇ mScr (· = x₈) :=
+    (RData.ext rfl hy₈_m rfl : (⟨y₈.regs, y₈.mem, x₇.frontier⟩ : RData _) = x₈) ▸
+      RDemonicExec.of_execBounded (x := x₇) (by
+        dsimp only [x₇]
+        omega) (Nat.zero_le _) hy₈
+  have hpres_lt4 {reg : Fin (r_ds + subAuxCount qTab mScr)} (hlt : reg.val < r_ds + 4) :
+      x₈.regs reg = x₆.regs reg :=
+    (hy₈_p _ (Or.inl (by omega))).trans (Function.update_of_ne (Fin.ne_of_val_ne (by
+      rw [subFr_val]
+      omega)) _ _)
+  have haux₈ : ∀ j, x₈.regs (Fin.natAdd r_ds j) =
+      subAuxRegs B mScr base (B.tableWords Lc Lf) w Lc Lf j :=
+    subAuxRegs_eq_of B
+      ((hpres_lt4 (Nat.lt_add_of_pos_right (by decide))).trans hm₆.lcEq)
+      ((hpres_lt4 (Nat.add_lt_add_left (by decide) r_ds)).trans hm₆.lfEq)
+      ((hpres_lt4 (Nat.add_lt_add_left (by decide) r_ds)).trans hm₆.baseEq)
+      ((hpres_lt4 (Nat.add_lt_add_left (by decide) r_ds)).trans hm₆.wEq)
+      ((hy₈_p _ (Or.inl (by
         rw [subFr_val]
-        omega), Function.update_self]
-    · rw [Function.update_of_ne (hne4 (by omega)),
-        hreg (tgt := subEnvReg r_ds qTab mScr ⟨j.val - 5, h5⟩)
-          (show r_ds + j.val = r_ds + 5 + (j.val - 5) by omega)]
-      exact congrFun hx₆_e ⟨j.val - 5, h5⟩
-    · omega
-  · rw [hy₈_z _ (by
-      rw [Fin.val_natAdd]
-      omega) (by
-      have := j.isLt
-      dsimp only [subAuxCount] at this
-      rw [Fin.val_natAdd]
-      omega)]
-    dsimp only [subAuxRegs]
-    split_ifs <;> omega
-
-private theorem rdemonic_seq_assoc_eq {r w L : ℕ} {B : Basis} {a b c : RCode B r}
-    {x y : RData r} {T₁ T₂ : ℕ} {P : RData r → Prop}
-    (h : RDemonicExec w L (a.seq b) x T₁ (· = y)) (hc : RDemonicExec w L c y T₂ P) :
-    RDemonicExec w L (a.seq (b.seq c)) x (T₁ + T₂) P :=
-  rdemonic_seq_assoc h fun _ hy => hy ▸ hc
+        omega))).trans (Function.update_self _ _ _))
+      (funext fun u => (hy₈_p _ (Or.inl (by
+        rw [subEnv_val]
+        omega))).trans ((Function.update_of_ne (Fin.ne_of_val_ne (by
+          rw [subEnv_val, subFr_val]
+          omega)) _ _).trans (congrFun hx₆_e u)))
+      fun j hj => hy₈_z _ (by
+        rw [Fin.val_natAdd]
+        omega) (by
+        have := j.isLt
+        dsimp only [subAuxCount] at this
+        rw [Fin.val_natAdd]
+        omega)
+  exact ⟨x₈, (e7.seq_eq e8).mono (by omega) fun _ => id, rfl, rfl, haux₈,
+    fun i => (hpres_lt4 (Nat.lt_add_right 4 i.isLt)).trans (hm₆.leftEq i)⟩
 
 /-- Full demonic execution certificate for `wrapRInitPrefixBody`, growing
 `[base, base + extraWords)`, building `B.bank`, shrinking scratch, and resetting aux registers. -/
 theorem wrapRInitPrefixBody_demonicExec {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
-    (B : BankSpec qTab) (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr)
+    (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
     {x₀ : RData (r_ds + subAuxCount qTab mScr)}
     (hw0 : B.w₀ ≤ w) (hprog : ∀ t, (B.prog t).length ≤ 2 ^ w)
-    (hL_pk : base + (B.extraWords Lc Lf + 1) ≤ L_peak)
-    (hfit_ex1 : Fits w (base + (B.extraWords Lc Lf + 1))) (hx₀ : x₀.Bounded w)
+    (hL_pk : base + max 1 (B.extraWords Lc Lf) ≤ L_peak)
+    (hfit_ext : Fits w (base + max 1 (B.extraWords Lc Lf))) (hx₀ : x₀.Bounded w)
     (hFr : x₀.frontier = base) (hLc : x₀.regs (subLcReg r_ds qTab mScr) = Lc)
     (hLf : x₀.regs (subLfReg r_ds qTab mScr) = Lf)
     (hW : x₀.regs (subWReg r_ds qTab mScr) = w) :
-    ∃ x_fin, RDemonicExec (B := .standard) w L_peak (wrapRInitPrefixBody r_ds B mScr hm7 hmB) x₀
-        (B.buildTime Lc Lf + 9 * (B.extraWords Lc Lf + 1) + bankSpanTime qTab + mScr + 16)
+    ∃ x_fin, RDemonicExec (B := .standard) w L_peak (wrapRInitPrefixBody r_ds B mScr hmB) x₀
+        (B.buildTime Lc Lf + 9 * B.extraWords Lc Lf + bankSpanTime qTab + mScr + 16)
         (· = x_fin) ∧
       x_fin.Bounded w ∧ x_fin.frontier = base + B.tableWords Lc Lf ∧
       (B.bank base w Lc Lf).Rep x_fin.mem ∧ (∀ a < base, x_fin.mem a = x₀.mem a) ∧
@@ -1077,55 +918,33 @@ theorem wrapRInitPrefixBody_demonicExec {r_ds qTab mScr w base Lc Lf L_peak : �
       ∀ i : Fin r_ds,
         x_fin.regs (Fin.castAdd (subAuxCount qTab mScr) i) =
           x₀.regs (Fin.castAdd (subAuxCount qTab mScr) i) := by
+  let hm7 : 7 ≤ mScr := Nat.le_trans (by decide : 7 ≤ 16) ((Nat.le_add_left 16 _).trans hmB)
   have h1 : Fits w 1 := by fits
   have htw_ex : B.tableWords Lc Lf ≤ B.extraWords Lc Lf := Nat.le_add_right _ _
-  have hL_pk_ex : base + B.extraWords Lc Lf ≤ L_peak := by omega
-  have hfit_ext : Fits w (base + B.extraWords Lc Lf) := by fits
+  have hL_pk_ex : base + B.extraWords Lc Lf ≤ L_peak :=
+    (Nat.add_le_add_left (le_max_right _ _) _).trans hL_pk
+  have hfit_ex' : Fits w (base + B.extraWords Lc Lf) := by fits
+  have htw1 := bankSpec_tableWords_add_one_le B Lc Lf
   have hcap : ∀ t, B.cMax * (B.cap Lc Lf t + 1) < w :=
     B.cMax_mul_cap_add_one_lt_of_fits_scr
-      (hfit_ext.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _)))
+      (hfit_ex'.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _)))
   obtain ⟨x₂, e12, hx₂_fr, hx₂_m, hx₂_s0, hx₂_rf, hm₂⟩ :=
     wrapRInit_step1_span (base := base) (L_peak := L_peak) B hm7 hw0 hcap (by fits)
       (by omega) (by fits) ⟨hx₀, rfl, hLc, hLf, hW, fun _ => rfl⟩ hFr
   obtain ⟨x₄, e34, hx₄_fr, hx₄_m, hx₄_rf, hm₄⟩ :=
-    wrapRInit_growZero B hm7 h1 hL_pk_ex hfit_ext hm₂ hx₂_fr hx₂_s0 hx₂_rf
-  obtain ⟨x₆, e56, hx₆_fr, hx₆_r, hx₆_m, hx₆_z, hx₆_e, hm₆⟩ :=
-    wrapRInit_build_shrink B hm7 hmB h1 hw0 hprog hL_pk_ex hfit_ext hm₄ hx₄_fr hx₄_rf
+    wrapRInit_growZero B hm7 h1 hL_pk_ex hfit_ex' hm₂ hx₂_fr hx₂_s0 hx₂_rf
+  obtain ⟨x₆, e56, hx₆_fr, hx₆_r, hx₆_m, _, hx₆_e, hm₆⟩ :=
+    wrapRInit_build_shrink B hm7 hmB h1 hw0 hprog hL_pk_ex hfit_ex' hm₄ hx₄_fr hx₄_rf
       fun a ha _ => hx₄_m ▸ hx₂_m ▸ hx₀.zero_above (hFr ▸ Nat.le_trans (Nat.le_add_right _ _) ha)
-  let rFr := subFrontierReg r_ds qTab mScr
-  let x₇ : RData (r_ds + subAuxCount qTab mScr) :=
-    ⟨Function.update x₆.regs rFr (base + B.tableWords Lc Lf), x₆.mem, base + B.tableWords Lc Lf⟩
-  have e7 : RDemonicExec (B := .standard) w L_peak (.seq (.grow rFr) .shrink) x₆ 2 (· = x₇) := by
-    simpa only [x₇, hx₆_fr] using demonicExec_grow_shrink_set rFr
-      (hx₆_fr.symm ▸ show base + B.tableWords Lc Lf + 1 ≤ L_peak by omega)
-      (hx₆_fr.symm ▸ hfit_ex1.of_le (by omega)) fun _ ha => hx₆_z _ (hx₆_fr ▸ ha)
-  obtain ⟨y₈, hy₈, hy₈_m, hy₈_p, hy₈_z⟩ := clearRangeCode_execBounded (B := .standard) (w := w)
-    (L := 0) (r_ds + 5 + (4 * qTab + 1)) mScr (by
-      dsimp only [subAuxCount]
-      omega) x₇.toData
-  let x₈ : RData (r_ds + subAuxCount qTab mScr) := ⟨y₈.regs, x₇.mem, x₇.frontier⟩
-  have hx₈_bd : x₈.Bounded w := ⟨(Data.ext rfl hy₈_m : y₈ = x₈.toData) ▸ hy₈.bounded ⟨fun i => by
-      dsimp only [x₇, RData.toData]
-      rcases eq_or_ne i rFr with rfl | hi
-      · rw [Function.update_self]
-        exact hfit_ex1.of_le (by omega)
-      · rw [Function.update_of_ne hi]
-        exact hm₆.bounded.regs_fits i,
-    hm₆.bounded.mem_fits⟩, hfit_ex1.of_le (by
-      dsimp only [x₈, x₇]
-      omega), fun _ ha => hx₆_z _ ha⟩
-  obtain ⟨haux₈, hleft₈⟩ := wrapRInit_clearAux_regs B hm₆ hx₆_e hy₈_p hy₈_z
+  obtain ⟨x₈, e78, hx₈_fr, hx₈_m, haux₈, hleft₈⟩ :=
+    wrapRInit_clear_aux B ((Nat.add_le_add_left htw1 base).trans hL_pk)
+      (hfit_ext.of_le (Nat.add_le_add_left htw1 base)) hm₆ hx₆_fr hx₆_e
   have hscr_le : B.scrWords Lc Lf ≤ B.extraWords Lc Lf := Nat.le_add_left _ _
-  have e78 := rdemonic_seq_assoc_eq e7
-    ((RData.ext rfl hy₈_m rfl : (⟨y₈.regs, y₈.mem, x₇.frontier⟩ : RData _) = x₈) ▸
-      RDemonicExec.of_execBounded (x := x₇) (by
-        dsimp only [x₇]
-        omega) (Nat.zero_le _) hy₈)
-  have e58 := rdemonic_seq_assoc_eq e56 e78
-  have e38 := rdemonic_seq_assoc_eq e34 e58
-  have e18 := rdemonic_seq_assoc_left (rdemonic_seq_assoc_eq e12 e38)
-  exact ⟨x₈, e18.mono (by omega) fun _ => id, hx₈_bd, rfl, hx₆_r,
-    fun a ha => (hx₆_m a ha).trans (hx₄_m ▸ hx₂_m ▸ rfl), haux₈, hleft₈⟩
+  have e18 : RDemonicExec (B := .standard) w L_peak (wrapRInitPrefixBody r_ds B mScr hmB) x₀
+      (B.buildTime Lc Lf + 9 * B.extraWords Lc Lf + bankSpanTime qTab + mScr + 16) (· = x₈) :=
+    (e12.seq_eq (e34.seq_eq (e56.seq_eq e78))).mono (by omega) fun _ => id
+  exact ⟨x₈, e18, rdemonic_bounded_of_eq hx₀ e18, hx₈_fr, hx₈_m ▸ hx₆_r,
+    fun a ha => (hx₈_m ▸ hx₆_m a ha).trans (hx₄_m ▸ hx₂_m ▸ rfl), haux₈, hleft₈⟩
 
 end WrapRInit
 
@@ -1146,39 +965,34 @@ private theorem relocTestProg_eval (k : ℕ) (x : Fin (2 ^ k)) :
       WordRAM.Executes (3 * (k + 1)) relocTestProg (.init [k, x.val]) (relocTestOp k x) t := by
   have h2f : Fits (3 * (k + 1)) 2 :=
     lt_of_lt_of_le (by decide : 2 < 2 ^ 3) (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  have h1f : Fits (3 * (k + 1)) 1 := h2f.of_le (by decide)
-  have hlt : x.val + 1 < 2 ^ (3 * (k + 1)) :=
+  have h1f : Fits (3 * (k + 1)) 1 := by fits
+  have hlt : Fits (3 * (k + 1)) (x.val + 1) :=
     Nat.lt_of_le_of_lt x.isLt (Nat.pow_lt_pow_right Nat.one_lt_two (by omega : k < 3 * (k + 1)))
-  let d0 : Data 2 := .init [k, x.val]
-  let d1 := d0.set 0 2
+  let d1 := (Data.init (r := 2) [k, x.val]).set 0 2
   let d2 := d1.set 0 x.val
   let d3 := d2.set 1 1
-  let d4 := d3.set 0 (x.val + 1)
-  have hd2 : d1.mem (d1.regs 0) = x.val := by
-    rw [show d1.regs 0 = 2 from by simp only [d1, Data.set_regs, Function.update_self]]
-    rfl
-  have hd4r0 : d3.regs 0 = x.val := by
-    simp only [d3, d2, Data.set_regs, Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1),
-      Function.update_self]
-  have hd4r1 : d3.regs 1 = 1 := by simp only [d3, Data.set_regs, Function.update_self]
-  have hs0 : step (3 * (k + 1)) relocTestProg ⟨0, d0⟩ = .next ⟨1, d1⟩ := by
+  have hr0 : d3.regs 0 = x.val := by
+    dsimp only [d3, d2, Data.set_regs]
+    update_simp
+  have hr1 : d3.regs 1 = 1 := by simp only [d3, Data.set_regs, Function.update_self]
+  have hs0 : step (3 * (k + 1)) relocTestProg ⟨0, .init [k, x.val]⟩ = .next ⟨1, d1⟩ := by
     dsimp only [step, relocTestProg, List.getElem?_cons_zero, Op.eval, Data.put]
-    simp only [show Fits (3 * (k + 1)) 2 from h2f, ↓reduceIte]
+    simp only [h2f, ↓reduceIte]
     rfl
   have hs1 : step (3 * (k + 1)) relocTestProg ⟨1, d1⟩ = .next ⟨2, d2⟩ := by
     dsimp only [step, relocTestProg, List.getElem?_cons_zero, List.getElem?_cons_succ, Op.eval]
-    rw [hd2]
+    rw [show d1.regs 0 = 2 from by simp only [d1, Data.set_regs, Function.update_self]]
+    rfl
   have hs2 : step (3 * (k + 1)) relocTestProg ⟨2, d2⟩ = .next ⟨3, d3⟩ := by
     dsimp only [step, relocTestProg, List.getElem?_cons_zero, List.getElem?_cons_succ, Op.eval,
       Data.put]
-    simp only [show Fits (3 * (k + 1)) 1 from h1f, ↓reduceIte]
+    simp only [h1f, ↓reduceIte]
     rfl
-  have hs3 : step (3 * (k + 1)) relocTestProg ⟨3, d3⟩ = .next ⟨4, d4⟩ := by
+  have hs3 : step (3 * (k + 1)) relocTestProg ⟨3, d3⟩ = .next ⟨4, d3.set 0 (x.val + 1)⟩ := by
     dsimp only [step, relocTestProg, List.getElem?_cons_zero, List.getElem?_cons_succ, Op.eval,
       Op.bin, StandardOp.eval, BinOp.eval, Function.comp_def, Matrix.cons_val_zero,
       Matrix.cons_val_one, Data.put, Bind.bind, Option.bind]
-    simp only [hd4r0, hd4r1, show Fits (3 * (k + 1)) (x.val + 1) from hlt, ↓reduceIte]
-    rfl
+    simp only [hr0, hr1, hlt, ↓reduceIte]
   have hr : WordRAM.run (3 * (k + 1)) relocTestProg 5 (State.init [k, x.val]) =
       some (relocTestOp k x, 5) := by
     dsimp only [run, State.init]
@@ -1311,17 +1125,16 @@ private example :
     let x0 : RData 2 := ⟨![1, 1], fun _ => 0, 0⟩
     let c : RCode (relocTestFamily.toBasis .standard none none) 2 :=
       .seq (.op (.alu (.inr (0 : Fin 1)) 1 ![0, 1])) (.seq (.grow 0) (.op (.store 0 1)))
-    ¬(compileMixedRCodeReloc (LookupEmitter.wordAligned_nScr.le.trans (by decide)) le_rfl
+    ¬(compileMixedRCodeReloc LookupEmitter.wordAligned_nScr.le le_rfl
         relocTestLower.emitOp c).ReadsWidth ∧
-      RDemonicExec 8 5 (compileMixedRCodeReloc (LookupEmitter.wordAligned_nScr.le.trans (by decide))
+      RDemonicExec 8 5 (compileMixedRCodeReloc LookupEmitter.wordAligned_nScr.le
           le_rfl relocTestLower.emitOp c)
-        (relocEmbRMixed relocTestBank 2 7 4 8 1 0 relocTestMem x0) 18 fun y' =>
+        (relocEmbRMixed relocTestBank 2 1 4 8 1 0 relocTestMem x0) 18 fun y' =>
           y'.regs (Fin.castAdd _ 1) = 2 ∧ y'.mem 4 = 2 ∧ y'.mem 4 ≠ 0 ∧ y'.mem 3 = 2 ∧
           y'.frontier = 5 := by
   intro x0 c
-  have hm : LookupEmitter.wordAligned.nScr ≤ 7 :=
-    LookupEmitter.wordAligned_nScr.le.trans (by decide)
-  have hnw : ¬(compileMixedRCodeReloc hm le_rfl relocTestLower.emitOp c).ReadsWidth :=
+  have hnw : ¬(compileMixedRCodeReloc LookupEmitter.wordAligned_nScr.le le_rfl
+      relocTestLower.emitOp c).ReadsWidth :=
     compileMixedRCodeReloc_not_readsWidth _ _ relocTestLower.hnw (by
       rintro (h | h | h) <;> cases h)
   have hres : RDemonicExec 8 1 (capMixedR 1 0 c) x0 3
@@ -1345,9 +1158,9 @@ private example :
   have hx0 : x0.Bounded 8 :=
     ⟨⟨fun i => by fin_cases i <;> decide, fun _ => show Fits 8 0 by decide⟩,
       show Fits 8 0 by decide, fun _ _ => rfl⟩
-  have hcomp := compileMixedRCodeReloc_demonicExec relocTestLower (mScr := 7) (len := 4)
-    (L_peak := 1) (tabMem := relocTestMem) hm le_rfl (by decide) relocTestBank_ok
-    (by decide) (by decide) relocTestBank_rep (fun a ha => by
+  have hcomp := compileMixedRCodeReloc_demonicExec relocTestLower (mScr := 1) (len := 4)
+    (L_peak := 1) (tabMem := relocTestMem) LookupEmitter.wordAligned_nScr.le le_rfl (by decide)
+    relocTestBank_ok (by decide) (by decide) relocTestBank_rep (fun a ha => by
       dsimp only [relocTestMem]
       split_ifs <;> decide) (by decide) (by decide) hx0 hres
   refine ⟨hnw, hcomp.mono (by
@@ -1355,22 +1168,20 @@ private example :
       decide) ?_⟩
   rintro _ ⟨y, hy, ⟨hr1, hm0, hf1⟩, _⟩
   subst hy
-  have hr : (relocEmbRMixed relocTestBank 2 7 4 8 1 0 relocTestMem y).regs (Fin.castAdd _ 1) = 2 :=
-    (Fin.append_left y.regs (subAuxRegs relocTestBank 7 0 4 8 1 0) 1).trans hr1
+  have hr : (relocEmbRMixed relocTestBank 2 1 4 8 1 0 relocTestMem y).regs (Fin.castAdd _ 1) = 2 :=
+    (Fin.append_left y.regs (subAuxRegs relocTestBank 1 0 4 8 1 0) 1).trans hr1
   exact ⟨hr, hm0, fun h => absurd (hm0.symm.trans h) (by decide), rfl, congrArg (· + 4) hf1⟩
 
 private example :
     let x0 : RData 2 := ⟨![1, 0], fun _ => 0, 0⟩
-    let emb := relocEmbRMixed relocTestBank 2 7 4 8 1 0 relocTestMem
+    let emb := relocEmbRMixed relocTestBank 2 1 4 8 1 0 relocTestMem
     let c : RCode (relocTestFamily.toBasis .standard none none) 2 :=
       .seq (.rand 1 0) (.op (.alu (.inr (0 : Fin 1)) 0 ![0, 1]))
     ∃ μ : PMF (RData 2),
-      ExecRCodeDist 8 (compileMixedRCodeReloc (LookupEmitter.wordAligned_nScr.le.trans (by decide))
+      ExecRCodeDist 8 (compileMixedRCodeReloc LookupEmitter.wordAligned_nScr.le
         le_rfl relocTestLower.emitOp c) (emb x0) (μ.map emb) 12 4 ∧
       ∀ y ∈ μ.support, 1 ≤ y.regs 0 ∧ y.regs 0 ≤ 2 ∧ y.Bounded 8 ∧ (emb y).mem 3 = 2 := by
   intro x0 emb c
-  have hm : LookupEmitter.wordAligned.nScr ≤ 7 :=
-    LookupEmitter.wordAligned_nScr.le.trans (by decide)
   have hx0 : x0.Bounded 8 :=
     ⟨⟨fun i => by fin_cases i <;> decide, fun _ => show Fits 8 0 by decide⟩,
       show Fits 8 0 by decide, fun _ _ => rfl⟩
@@ -1399,13 +1210,13 @@ private example :
     ((ExecRCodeDist.rand (L_peak := 0) le_rfl (by decide)).seq_const
       (fun y hy => ExecRCodeDist.of_demonicExec (hstep y hy)) (fun _ _ => le_rfl)).mono
       (by norm_num)
-  have hcomp := compileMixedRCodeReloc_execRCodeDist relocTestLower (mScr := 7) (len := 4)
-    (L_peak := 0) (tabMem := relocTestMem) hm le_rfl (by decide) relocTestBank_ok
-    (by decide) (by decide) relocTestBank_rep (fun a _ => by
+  have hcomp := compileMixedRCodeReloc_execRCodeDist relocTestLower (mScr := 1) (len := 4)
+    (L_peak := 0) (tabMem := relocTestMem) LookupEmitter.wordAligned_nScr.le le_rfl (by decide)
+    relocTestBank_ok (by decide) (by decide) relocTestBank_rep (fun a _ => by
       dsimp only [relocTestMem]
       split_ifs <;> decide) (by decide) (by decide) hx0 hdist
   refine ⟨_, hcomp.1.mono (by
-      simp only [LookupEmitter.wordAligned_nScr, show max 5 (5 + 1) = 6 from rfl, Nat.cast_ofNat]
+      simp only [LookupEmitter.wordAligned_nScr, show max 3 (5 + 1) = 6 from rfl, Nat.cast_ofNat]
       norm_num),
     fun y hy => ?_⟩
   rcases (PMF.mem_support_bind_iff _ _ _).mp hy with ⟨z, hz, hyz⟩
@@ -1422,10 +1233,10 @@ private example :
     let initMem : ℕ → ℕ := fun a => if a < 2 then a + 10 else 0
     let x0 : RData (1 + subAuxCount 1 18) :=
       ⟨Fin.append ![42] (subAuxRegs relocTestBank 18 0 0 8 1 0), initMem, 2⟩
-    ¬(wrapRInitPrefixBody 1 relocTestBank 18 (by decide) le_rfl).ReadsWidth ∧
-      ∃ x_fin, RDemonicExec (B := .standard) 8 71
-          (wrapRInitPrefixBody 1 relocTestBank 18 (by decide) le_rfl)
-          x0 (relocTestBank.buildTime 1 0 + 9 * (relocTestBank.extraWords 1 0 + 1) +
+    ¬(wrapRInitPrefixBody 1 relocTestBank 18 le_rfl).ReadsWidth ∧
+      ∃ x_fin, RDemonicExec (B := .standard) 8 70
+          (wrapRInitPrefixBody 1 relocTestBank 18 le_rfl)
+          x0 (relocTestBank.buildTime 1 0 + 9 * relocTestBank.extraWords 1 0 +
             bankSpanTime 1 + 18 + 16) (· = x_fin) ∧
         x_fin.frontier = 6 ∧ (relocTestBank.bank 2 8 1 0).Rep x_fin.mem ∧
         x_fin.mem 4 = 1 ∧ x_fin.mem 5 = 2 ∧ x_fin.mem 0 = 10 ∧
@@ -1450,8 +1261,8 @@ private example :
   have hl0 : x0.regs (Fin.castAdd (subAuxCount 1 18) 0) = 42 :=
     Fin.append_left (![42] : Fin 1 → ℕ) (subAuxRegs relocTestBank 18 0 0 8 1 0) 0
   obtain ⟨x_fin, he, _, hfr, hrep, hmem, haux, hleft⟩ := wrapRInitPrefixBody_demonicExec
-    (r_ds := 1) (mScr := 18) (w := 8) (base := 2) (Lc := 1) (Lf := 0) (L_peak := 71) relocTestBank
-    (by decide) le_rfl (by decide) (fun t => by
+    (r_ds := 1) (mScr := 18) (w := 8) (base := 2) (Lc := 1) (Lf := 0) (L_peak := 70) relocTestBank
+    le_rfl (by decide) (fun t => by
       fin_cases t
       dsimp only [relocTestBank, relocTestProg]
       decide) (by decide) (by decide) hx0 rfl
@@ -1484,7 +1295,7 @@ private example :
   have hb0 : x0.regs (subBaseReg 1 1 18) = 0 := by
     rw [show subBaseReg 1 1 18 = Fin.natAdd 1 ⟨2, by decide⟩ from rfl, hxr]
     rfl
-  exact ⟨wrapRInitPrefixBody_not_readsWidth relocTestBank 18 (by decide) le_rfl, x_fin, he, hfr,
+  exact ⟨wrapRInitPrefixBody_not_readsWidth relocTestBank 18 le_rfl, x_fin, he, hfr,
     hrep, hm4, hm5, hmem 0 (by decide), (hleft 0).trans hl0, hb2,
     fun h => absurd (hb2.symm.trans (h.trans hb0)) (by decide)⟩
 
