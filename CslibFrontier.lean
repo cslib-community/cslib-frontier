@@ -2213,7 +2213,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Bareiss.ActiveReach
 public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
-public import CslibFrontier.Foundations.Data.Finset.Half
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisScore
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Covering
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.PPT

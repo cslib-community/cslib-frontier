@@ -274,4 +274,33 @@ theorem predictor_auxFormula {g : BitString n → Bool} {X : Set (Fin m → BitS
   predictor_eq_some_iff.2 fun q =>
     le_antisymm ((eval_auxFormula hp q).1 Z hZ) ((eval_auxFormula hp q).2 Z hZ)
 
+/-- Non-vacuity witness for Lemma 6.1 and `predictor_auxFormula` on a one-bit singleton set:
+the rejecting protocol gives a depth-0 formula predicting `gᵐ(Z) = (true)`. -/
+private example :
+    let g : BitString 1 → Bool := fun x => x 0
+    let Z : Fin 1 → BitString 1 := fun _ _ => true
+    let p : Protocol (Fin 1 → BitString 1) (Fin 1 → BitString 1) (Option (Fin 1 × Fin 1)) :=
+      .output none
+    (∃ φ : Formula signature (1 * 1 + 2 ^ 1), φ.depthWith binaryCost ≤ 0 ∧
+      ∀ q : BitString 1 → Bool, φ.eval interpretation (auxInput Z q) = q (rowValues g Z)) ∧
+    predictor (auxFormula g p {Z} {Z}) Z = some (fun _ => true) := by
+  intro g Z p
+  have hp : p.Solves (composeKW g) {Z} {Z} := by
+    intro x hx y hy
+    rw [Set.mem_singleton_iff.1 hx, Set.mem_singleton_iff.1 hy]
+    exact fun _ => rfl
+  obtain ⟨φ, hd, -, hφ⟩ := exists_auxFormula hp
+  exact ⟨⟨φ, hd, hφ Z rfl⟩, predictor_auxFormula hp rfl⟩
+
+/-- Boundary witness: the constant formula `false` has predictor `none`, since no auxiliary
+variable `p_c` is constantly false. -/
+private example :
+    let Z : Fin 1 → BitString 1 := fun _ _ => true
+    predictor (Formula.const false : Formula signature (1 * 1 + 2 ^ 1)) Z = none := by
+  intro Z
+  cases h : predictor (Formula.const false : Formula signature (1 * 1 + 2 ^ 1)) Z
+  · rfl
+  · rw [predictor_eq_some_iff] at h
+    exact (Bool.false_ne_true (h fun _ => true)).elim
+
 end Cslib.Circuits.Boolean
