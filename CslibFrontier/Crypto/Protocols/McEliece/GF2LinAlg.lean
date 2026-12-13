@@ -15,6 +15,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg.Augmented
 import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Tactic.RealizePPT
 
@@ -501,50 +502,9 @@ private theorem drop_toZModVec_eq {r c : ℕ} {v : List ℕ} :
   rw [bitsToZMod_zmodVecToBits]
   simp [toZModVec_apply, List.getD, List.getElem?_drop]
 
-private theorem firstNonzero_zero_lt {v : List ℕ} {piv i : ℕ}
-    (h : firstNonzero v = some piv) (hi : i < piv) : v.getD i 0 = 0 := by
-  have hpiv := of_firstNonzero_eq_some h
-  have hlt : i < v.length := hi.trans hpiv.1
-  rw [firstNonzero, Option.map_eq_some_iff] at h
-  rcases h with ⟨⟨x, idx⟩, hfind, rfl⟩
-  rw [List.find?_eq_some_iff_getElem] at hfind
-  rcases hfind with ⟨j, hj, hjeq, hmin⟩
-  simp only [List.length_zipIdx, List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at hj hjeq hmin
-  by_contra hne
-  have hmin_i := hmin.2 i (by omega)
-  simp only [Bool.not_eq_true', bne_eq_false_iff_eq] at hmin_i
-  simp only [List.getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hne
-  exact hne hmin_i
-
-private theorem insertBasis_zero_lt {p : ℕ} {B : PivotBasis} {v : List ℕ}
-    (hB : ∀ pr ∈ B, ∀ i < pr.index, pr.row.getD i 0 = 0) :
-    ∀ pr ∈ insertBasis p B v, ∀ i < pr.index, pr.row.getD i 0 = 0 := by
-  unfold insertBasis
-  dsimp only
-  cases hfn : firstNonzero (reduceVec p B v) with
-  | none => exact hB
-  | some piv =>
-    intro pr hpr i hi
-    rcases List.mem_append.mp hpr with hprB | hprS
-    · exact hB pr hprB i hi
-    · rw [List.mem_singleton] at hprS
-      subst hprS
-      dsimp only at hi
-      rw [scaleMod_getD, firstNonzero_zero_lt hfn hi, mul_zero, Nat.zero_mod]
-
-private theorem vecListInsert_zero_lt (p : ℕ) (B : PivotBasis) (vs : List (List ℕ))
-    (hB : ∀ pr ∈ B, ∀ i < pr.index, pr.row.getD i 0 = 0) :
-    ∀ pr ∈ vecListInsert p B vs, ∀ i < pr.index, pr.row.getD i 0 = 0 := by
-  unfold vecListInsert
-  induction vs generalizing B with
-  | nil => exact hB
-  | cons v vs ih =>
-    simp only [List.foldl_cons]
-    exact ih _ (insertBasis_zero_lt hB)
-
 private theorem colAugBasis_zero_lt (r c : ℕ) (Mbits : List Bool) :
     ∀ pr ∈ colAugBasis r c Mbits, ∀ i < pr.index, pr.row.getD i 0 = 0 :=
-  vecListInsert_zero_lt 2 [] _ (fun _ h => by cases h)
+  getD_eq_zero_of_lt_index_vecListInsert (fun _ h => by cases h)
 
 private theorem ker_spanOfBasis_colAug {r c : ℕ} {Mbits : List Bool} {Bsub : PivotBasis}
     (hsub : ∀ pr ∈ Bsub, pr ∈ colAugBasis r c Mbits ∧ r ≤ pr.index) :
