@@ -27,47 +27,94 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Probabilistic Cocks IBE: Key Extraction, Decryption Error, and IND-CPA Security
+# Probabilistic Single-Identity Cocks Public-Key Encryption: Decryption Error and IND-CPA Security
 
-Formalizes the probabilistic key generation, private-key extraction, word-level encryption,
-negligible decryption-error bound, and uniform strict-PPT IND-CPA / multi-bit WordINDCPA security
-reduction to `QuadraticResiduosityHard` for Clifford Cocks' quadratic-residuosity identity-based
-encryption scheme (*An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA
-International Conference on Cryptography and Coding, 2001):
+Formalizes the probabilistic single-identity public-key encryption scheme, deterministic Blum-root
+key extraction, negligible CRT-boundary decryption-error bounds, and uniform strict-PPT
+single-identity `Encryption.INDCPA` / multi-bit `Encryption.WordINDCPA` security reductions to
+`QuadraticResiduosityHard` for Clifford Cocks' quadratic-residuosity encryption scheme
+(*An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA International Conference
+on Cryptography and Coding, 2001), as intermediate single-identity steps toward full Cocks IBE
+tracked in `#5293`:
 
-* **Keys and PKG extraction (`encSecretKey`, `publicKey`, `secretKey`, `masterKeyGen`,
-  `extractKeyNat`, `extractKey`, `keyGen`)**: `masterKeyGen gen` outputs the master public key
-  `encNat (d.p * d.q)` and master secret key `(d.p, d.q)`; `extractKey` extracts the principal
-  Blum square-root receiver key `(usePos, r)` for any identity residue `a ∈ jacobiPosSet d.p d.q`
-  in deterministic polynomial time (`computableInPolyTime_extractKey`, `extractKeyNat_correct`).
-  For the challenge-identity chosen-plaintext security game (`Encryption.INDCPA`), `keyGen gen`
-  draws `d ← gen n`, a fair sign bit `usePos`, and `rRaw ← ProbComp.sampleModNat (n + |N|) N`,
-  publishing `pk = ⟨N, ±r^2 mod N⟩` and keeping `sk = ⟨N, (usePos, r)⟩`. Its public-key marginal
-  is within `5 / 2 ^ n` statistical distance of `idealPublicKeyLaw` (uniform `a ∈ J_N^{+1}`)
-  whenever `d` is an `n`-bit Blum modulus (`closeTo_keyGen_idealPublicKeyLaw`).
+* **Keys and Blum-root extraction (`encSecretKey`, `publicKey`, `secretKey`, `extractKeyNat`,
+  `extractKey`, `keyGen`)**: `extractKey` extracts the principal Blum square-root receiver key
+  `(usePos, r)` for any identity residue `a ∈ jacobiPosSet d.p d.q` in deterministic polynomial
+  time (`computableInPolyTime_extractKey`, `extractKeyNat_correct`). For the single-identity
+  public-key game (`Encryption.INDCPA`), `keyGen gen` draws `d ← gen n`, a fair sign bit `usePos`,
+  and `rRaw ← ProbComp.sampleModNat (n + |N|) N`, publishing `pk = ⟨N, ±r^2 mod N⟩` and keeping
+  `sk = ⟨N, (usePos, r)⟩` (`isPPTOn_keyGen`).
 * **Encryption and decryption (`encryptBitNat`, `encryptPairNat`, `encrypt`, `decrypt`,
   `encryptWord`, `decryptWord`)**: `encrypt n pk m` samples two independent masks
   `t₁, t₂ ← sampleJacobiSign m n N` and forms `(t₁ + a * t₁⁻¹ mod N, t₂ - a * t₂⁻¹ mod N)`. Both
   1-bit encryption and bitwise multi-bit encryption (`encryptWord`) are certified uniform strict
   PPT (`isPPTOn_encrypt`, `isPPTOn_encryptWord`), while `decrypt` and `decryptWord` are
-  computable in deterministic polynomial time.
-* **CRT-boundary decryption-error analysis (`toOuterMeasure_decrypt_encrypt_ne_le`,
-  `toOuterMeasure_decrypt_encrypt_keyGen_ne_le`,
+  computable in deterministic polynomial time (`computableInPolyTime_decrypt`,
+  `computableInPolyTime_decryptWord`).
+* **CRT-boundary decryption-error analysis (`card_nonunit_one_add_mul_inv_le`,
+  `toOuterMeasure_decrypt_encrypt_ne_le`, `toOuterMeasure_decrypt_encrypt_keyGen_ne_le`,
   `toOuterMeasure_decrypt_extractKey_encrypt_ne_le`,
   `toOuterMeasure_decryptWord_encryptWord_ne_le`)**: outside the `1 / 2 ^ n` rejection-sampling
-  tail and the at most `(d.p - 1) + (d.q - 1)` units violating `IsUnit (1 + r * t⁻¹)`
-  (`card_nonunit_one_add_mul_inv_le`, fraction `≤ 8 / 2 ^ n` in `jacobiSignSet d.p d.q m`),
-  decryption succeeds deterministically by `CocksIBE.jacobiSym_encryptBit_add`, bounding
-  per-bit decryption failure by `9 / 2 ^ n`.
-* **Security reduction from `QuadraticResiduosityHard` (`qrDistinguisher`,
-  `advantage_game_le_qr`, `indcpa_cocksIBE`, `wordINDCPA_cocksIBE`)**: given a QR challenge
-  `(N, y)`, `qrDistinguisher` flips a random branch `usePos`, sets `pk = ⟨N, if usePos then y
-  else -y⟩`, places the adversary's challenge bit `m_bit` in the `y`-branch and a dummy `false`
-  in the `(-y)`-branch, and returns `guess ^^ bit`. For `y ∈ QR_N`, `-y ∈ QNR_N^{+1}` hides
-  the dummy branch identically (`idealEncryptBit_eq_of_mem_positiveNonresidues`), matching the
-  ideal challenge-identity game; for `y ∈ QNR_N^{+1}`, the `y`-branch hides `m_bit` identically.
-  This yields the concrete bound `Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n` and asymptotic
-  `Encryption.INDCPA` and `Encryption.WordINDCPA` from `QuadraticResiduosityHard` alone.
+  tail (`closeTo_encrypt_idealEncrypt`) and the at most `(d.p - 1) + (d.q - 1)` units violating
+  `IsUnit (1 + r * t⁻¹)` (fraction `≤ 8 / 2 ^ n` in `jacobiSignSet d.p d.q m`), decryption
+  succeeds deterministically by `CocksIBE.jacobiSym_encryptBit_add`, bounding per-bit decryption
+  failure by `9 / 2 ^ n`.
+* **Single-identity public-key QR reduction (`qrDistinguisher`, `isPPTOn_qrDistinguisher`,
+  `advantage_game_le_qr`, `indcpa_cocksPKE`, `wordINDCPA_cocksPKE`,
+  `wordINDCPA_cocksPKE_of_isPPTOn`)**: given a QR challenge `(N, y)`, `qrDistinguisher` flips a
+  random branch `usePos`, sets `pk = ⟨N, if usePos then y else -y⟩`, places the adversary's
+  challenge bit `m_bit` in the `y`-branch and a dummy `false` in the `(-y)`-branch, and returns
+  `guess ^^ bit`. For `y ∈ QR_N`, `-y ∈ QNR_N^{+1}` hides the dummy branch identically
+  (`idealEncryptBit_eq_of_mem_positiveNonresidues`), matching the ideal single-identity game; for
+  `y ∈ QNR_N^{+1}`, the `y`-branch hides `m_bit` identically. This yields the concrete bound
+  `Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n` and asymptotic `Encryption.INDCPA` and
+  `Encryption.WordINDCPA` from `QuadraticResiduosityHard` alone.
+
+## Scope
+
+* Single-identity public-key security only (`Encryption.INDCPA` and `Encryption.WordINDCPA`):
+  `keyGen` directly samples one public key `(N, ±r^2)` without an identity space, identity hashing
+  (random oracle), or a private-key extraction oracle. Full adaptive or selective multi-identity
+  IBE security (`Encryption.WordIBE`, `Encryption.IBESemanticOn`, `Encryption.IBESelectiveOn`)
+  for Cocks IBE remains open in `#5293`.
+
+## Main definitions
+
+* `Cslib.Crypto.CocksIBE.encSecretKey`, `Cslib.Crypto.CocksIBE.publicKey`,
+  `Cslib.Crypto.CocksIBE.secretKey`: encodings for single-identity public keys `⟨N, a⟩` and
+  secret keys `⟨N, (usePos, r)⟩`.
+* `Cslib.Crypto.CocksIBE.extractKeyNat`, `Cslib.Crypto.CocksIBE.extractKey`: deterministic
+  polynomial-time Blum-root key extraction for `a ∈ jacobiPosSet d.p d.q`.
+* `Cslib.Crypto.CocksIBE.keyGen`: single-identity public-key Cocks key generator.
+* `Cslib.Crypto.CocksIBE.encryptBitNat`, `Cslib.Crypto.CocksIBE.encryptPairNat`,
+  `Cslib.Crypto.CocksIBE.encrypt`, `Cslib.Crypto.CocksIBE.decrypt`,
+  `Cslib.Crypto.CocksIBE.encryptWord`, `Cslib.Crypto.CocksIBE.decryptWord`: 1-bit and bitwise
+  multi-bit Cocks encryption and decryption algorithms.
+* `Cslib.Crypto.CocksIBE.qrDistinguisher`: uniform strict-PPT QR reduction distinguisher.
+
+## Main results
+
+* `Cslib.Crypto.CocksIBE.computableInPolyTime_extractKey`,
+  `Cslib.Crypto.CocksIBE.extractKeyNat_correct`: polynomial-time Blum-root key extraction and
+  correctness on `jacobiPosSet d.p d.q`.
+* `Cslib.Crypto.CocksIBE.isPPTOn_keyGen`, `Cslib.Crypto.CocksIBE.isPPTOn_encrypt`,
+  `Cslib.Crypto.CocksIBE.computableInPolyTime_decrypt`, `Cslib.Crypto.CocksIBE.isPPTOn_encryptWord`,
+  `Cslib.Crypto.CocksIBE.computableInPolyTime_decryptWord`,
+  `Cslib.Crypto.CocksIBE.isPPTOn_qrDistinguisher`: polynomial-time and uniform strict-PPT
+  certificates.
+* `Cslib.Crypto.CocksIBE.encryptBitNat_eq_encryptBit_val`,
+  `Cslib.Crypto.CocksIBE.closeTo_encrypt_idealEncrypt`,
+  `Cslib.Crypto.CocksIBE.card_nonunit_one_add_mul_inv_le`,
+  `Cslib.Crypto.CocksIBE.toOuterMeasure_decrypt_encrypt_ne_le`,
+  `Cslib.Crypto.CocksIBE.toOuterMeasure_decrypt_encrypt_keyGen_ne_le`,
+  `Cslib.Crypto.CocksIBE.toOuterMeasure_decrypt_extractKey_encrypt_ne_le`,
+  `Cslib.Crypto.CocksIBE.toOuterMeasure_decryptWord_encryptWord_ne_le`: ideal encryption closeness,
+  CRT non-unit count, and `9 / 2 ^ n` per-bit / word decryption-error bounds.
+* `Cslib.Crypto.CocksIBE.advantage_game_le_qr`, `Cslib.Crypto.CocksIBE.indcpa_cocksPKE`,
+  `Cslib.Crypto.CocksIBE.wordINDCPA_cocksPKE`,
+  `Cslib.Crypto.CocksIBE.wordINDCPA_cocksPKE_of_isPPTOn`: quantitative single-identity QR
+  reduction bound and asymptotic single-identity public-key `INDCPA` and `WordINDCPA` security
+  steps toward `#5293`.
 
 ## References
 
@@ -92,24 +139,12 @@ private instance (d : ModulusDesc) : NeZero (d.p * d.q) :=
 private instance (d : ModulusDesc) : Fact (1 < d.p * d.q) :=
   ⟨d.one_lt_mul⟩
 
-private theorem val_neg_ne_zero (d : ModulusDesc) {a : ZMod (d.p * d.q)} (ha : a ≠ 0) :
-    (-a).val = (d.p * d.q - a.val % (d.p * d.q)) % (d.p * d.q) := by
-  have hlt₁ : a.val < d.p * d.q := a.val_lt
-  have hlt₂ : (-a).val < d.p * d.q := (-a).val_lt
-  have hpos₁ : 0 < a.val := Nat.pos_of_ne_zero fun h => ha ((ZMod.val_eq_zero _).mp h)
-  have hpos₂ : 0 < (-a).val := Nat.pos_of_ne_zero fun h =>
-    ha (neg_eq_zero.mp ((ZMod.val_eq_zero _).mp h))
-  have hsum : ((-a).val + a.val) % (d.p * d.q) = 0 := by
-    rw [← ZMod.val_add, neg_add_cancel, ZMod.val_zero]
-  obtain ⟨k, hk⟩ := Nat.dvd_of_mod_eq_zero hsum
-  have hk1 : k = 1 := by nlinarith
-  subst hk1
-  rw [Nat.mod_eq_of_lt hlt₁, Nat.mod_eq_of_lt (by omega)]
-  omega
-
 private theorem val_neg_unit (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
-    (-u.val).val = (d.p * d.q - u.val.val % (d.p * d.q)) % (d.p * d.q) :=
-  val_neg_ne_zero d u.ne_zero
+    (-u.val).val = (d.p * d.q - u.val.val % (d.p * d.q)) % (d.p * d.q) := by
+  have : NeZero (u.val : ZMod (d.p * d.q)) := ⟨u.ne_zero⟩
+  have hpos : 0 < u.val.val := Nat.pos_of_ne_zero fun h => u.ne_zero ((ZMod.val_eq_zero _).mp h)
+  rw [ZMod.val_neg_of_ne_zero, Nat.mod_eq_of_lt u.val.val_lt,
+    Nat.mod_eq_of_lt (Nat.sub_lt (Nat.pos_of_ne_zero (NeZero.ne _)) hpos)]
 
 attribute [local fun_prop] computableInPolyTime_powMod
   GoldwasserMicali.computableInPolyTime_isQuadResidueNat
@@ -127,29 +162,22 @@ private theorem computableInPolyTime_modulusDesc_q :
   (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair) (encIn := encModulusDesc)
     (encOut := encProd encNat encNat) fun _ => rfl).snd'
 
-/-! ### Key encodings, master setup, PKG extraction, and challenge-identity keygen -/
+/-! ### Key encodings, Blum-root extraction, and single-identity public-key generation -/
 
-/-- Encoding of a Cocks identity secret key `(N, (usePos, r))`: modulus `N`, branch-sign bit
+/-- Encoding of a Cocks receiver secret key `(N, (usePos, r))`: modulus `N`, branch-sign bit
 `usePos`, and modular square root `r` of `if usePos then a else -a`. -/
 abbrev encSecretKey : ℕ × Bool × ℕ ↪ List Bool :=
   encProd encNat (encProd encBool encNat)
 
-/-- Encoded Cocks challenge-identity public key `⟨N, a⟩`. -/
+/-- Encoded single-identity Cocks public key `⟨N, a⟩`. -/
 @[expose] def publicKey (N a : ℕ) : List Bool :=
   encProd encNat encNat (N, a)
 
-/-- Encoded Cocks identity secret key `⟨N, (usePos, r)⟩`. -/
+/-- Encoded Cocks receiver secret key `⟨N, (usePos, r)⟩`. -/
 @[expose] def secretKey (N : ℕ) (usePos : Bool) (r : ℕ) : List Bool :=
   encSecretKey (N, usePos, r)
 
-/-- Master key-generation algorithm for the PKG: draw `d ← gen n` and output master public key
-`encNat (d.p * d.q)` together with master secret key `encProd encNat encNat (d.p, d.q)`. -/
-@[expose] noncomputable def masterKeyGen (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
-    ProbComp (List Bool × List Bool) := do
-  let d ← gen n
-  return (encNat (d.p * d.q), encProd encNat encNat (d.p, d.q))
-
-/-- Arithmetic PKG key extraction for Blum primes `(p, q)` and residue `a` (`J_{p*q}(a) = 1`):
+/-- Arithmetic Blum-root key extraction for Blum primes `(p, q)` and residue `a` (`J_{p*q}(a) = 1`):
 return `(true, r)` with `r = blumSqrt(a)` when `isQuadResidueNat p q a = true`, and
 `(false, r)` with `r = blumSqrt(-a mod (p * q))` otherwise. -/
 @[expose] def extractKeyNat (p q a : ℕ) : Bool × ℕ :=
@@ -158,21 +186,14 @@ return `(true, r)` with `r = blumSqrt(a)` when `isQuadResidueNat p q a = true`, 
   if GoldwasserMicali.isQuadResidueNat p q a then (true, powMod N a e)
   else (false, powMod N (N - a % N) e)
 
-/-- Word-level PKG key extraction mapping `(msk, a)` to `secretKey (p * q) res.1 res.2`. -/
+/-- Word-level Blum-root key extraction mapping `(msk, a)` to `secretKey (p * q) res.1 res.2`. -/
 @[expose] def extractKey (msk : List Bool) (a : ℕ) : List Bool :=
   let p := ofBits (undelimit msk)
   let q := ofBits (dropDelimited msk)
   let res := extractKeyNat p q a
   secretKey (p * q) res.1 res.2
 
-/-- `masterKeyGen gen` is uniformly strict PPT whenever `gen` is. -/
-theorem isPPTOn_masterKeyGen {gen : ℕ → ProbComp ModulusDesc}
-    (hgen : IsPPTOn encUnary encModulusDesc gen) :
-    IsPPTOn encUnary (encProd encBits encBits) (masterKeyGen gen) := by
-  realize_ppt [masterKeyGen]
-
-/-- `extractKeyNat` is computable in polynomial time on binary naturals `(p, q, a)`. -/
-theorem computableInPolyTime_extractKeyNat {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_extractKeyNat {α : Type} {input : α ↪ List Bool}
     {p q a : α → ℕ}
     (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat)
@@ -223,14 +244,13 @@ theorem extractKeyNat_correct (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
     have hneg_qr := neg_mem_quadResidueSet_of_mem_positiveNonresidues d hblum ha_nr
     have hbs := blumSqrt_sq d.p d.q hblum hneg_qr
     have hval_neg : d.p * d.q - a.val.val % (d.p * d.q) = (-a).val.val := by
-      have hne0 : a.val.val ≠ 0 := fun h0 => a.ne_zero ((ZMod.val_eq_zero _).mp h0)
-      rw [Units.val_neg, val_neg_unit d a, Nat.mod_eq_of_lt a.val.val_lt,
-        Nat.mod_eq_of_lt (by omega)]
+      have : NeZero (a.val : ZMod (d.p * d.q)) := ⟨a.ne_zero⟩
+      rw [Units.val_neg, ZMod.val_neg_of_ne_zero, Nat.mod_eq_of_lt a.val.val_lt]
     dsimp only [extractKeyNat]
     simp only [htest, Bool.false_eq_true, ↓reduceIte, hval_neg, hpow (-a), hbs.1, and_self]
 
-/-- Challenge-identity Cocks key generation: draw `d ← gen n`, a fair branch bit `usePos`, and
-`rRaw ← ProbComp.sampleModNat (n + |N|) N` (`r := unitOrOne N rRaw`), set
+/-- Single-identity public-key Cocks key generation: draw `d ← gen n`, a fair branch bit `usePos`,
+and `rRaw ← ProbComp.sampleModNat (n + |N|) N` (`r := unitOrOne N rRaw`), set
 `a := if usePos then r ^ 2 % N else (N - r ^ 2 % N) % N`, and return `(publicKey N a,
 secretKey N usePos r)`. -/
 @[expose] noncomputable def keyGen (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
@@ -250,9 +270,7 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp ModulusDesc}
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
   realize_ppt [keyGen, publicKey, secretKey, encSecretKey]
 
-/-- Ideal public-key marginal of Cocks IBE: draw `d ← setup n` and a uniform challenge identity
-`a ← jacobiPosSet d.p d.q`, returning `publicKey (d.p * d.q) a.val.val`. -/
-@[expose] noncomputable def idealPublicKeyLaw (setup : ℕ → PMF ModulusDesc) (n : ℕ) :
+private noncomputable def idealPublicKeyLaw (setup : ℕ → PMF ModulusDesc) (n : ℕ) :
     PMF (List Bool) := do
   let d ← setup n
   let a ← PMF.uniformOfFintype (jacobiPosSet d.p d.q)
@@ -272,75 +290,38 @@ private theorem signedSq_nat_eq (d : ModulusDesc) (usePos : Bool) (u : (ZMod (d.
     rw [Units.val_neg, val_neg_unit d (u ^ 2), Nat.mod_eq_of_lt (u ^ 2).val.val_lt]
   · rfl
 
-private theorem closeTo_keyGen_perModulus (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
-    (n : ℕ) (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
-    CloseTo
-      ((ProbComp.eval (ProbComp.uniform Bool)).bind fun usePos =>
-        (ProbComp.eval (ProbComp.sampleModNat (n + (encNat (d.p * d.q)).length)
-          (d.p * d.q))).map fun rRaw =>
-          let r := unitOrOne (d.p * d.q) rRaw
-          let sq := r * r % (d.p * d.q)
-          publicKey (d.p * d.q) (if usePos then sq else (d.p * d.q - sq) % (d.p * d.q)))
-      ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map fun a =>
-        publicKey (d.p * d.q) a.val.val.val)
-      ((5 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  let post (usePos : Bool) (r : ℕ) : List Bool :=
-    let sq := r * r % (d.p * d.q)
-    publicKey (d.p * d.q) (if usePos then sq else (d.p * d.q - sq) % (d.p * d.q))
-  have hleft :
-      ((ProbComp.eval (ProbComp.uniform Bool)).bind fun usePos =>
-        (ProbComp.eval (ProbComp.sampleModNat (n + (encNat (d.p * d.q)).length)
-          (d.p * d.q))).map (fun rRaw => post usePos (unitOrOne (d.p * d.q) rRaw))) =
-      ((PMF.uniformOfFintype Bool).bind fun usePos =>
-        ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (d.p * d.q)).length)
-          (d.p * d.q))).map (unitOrOne (d.p * d.q))).map (post usePos)) := by
-    rw [ProbComp.eval_uniform]
-    congr 1; funext usePos
-    rw [PMF.map_comp]
-    rfl
-  have hright :
-      ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map fun a =>
-        publicKey (d.p * d.q) a.val.val.val) =
-      ((PMF.uniformOfFintype Bool).bind fun usePos =>
-        ((PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map fun u => u.val.val).map
-          (post usePos)) := by
-    rw [← uniform_bool_signedSq_eq_jacobiPosSet d hblum, PMF.map_bind]
-    congr 1; funext usePos
-    rw [PMF.map_comp, PMF.map_comp]
-    congr 1; funext u
-    dsimp only [Function.comp_def, post]
-    rw [signedSq_nat_eq d usePos u]
-  rw [hleft, hright]
-  refine CloseTo.bind_right (PMF.uniformOfFintype Bool) fun usePos _ => ?_
-  exact (closeTo_sampleModNat_unitOrOne d n hsize).map (post usePos)
-
-/-- Whenever `gen n` draws `n`-bit Blum moduli, the public-key marginal of `keyGen gen n` is
-within `5 / 2 ^ n` statistical distance (`CloseTo`) of `idealPublicKeyLaw`. -/
-theorem closeTo_keyGen_idealPublicKeyLaw {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
+private theorem closeTo_keyGen_idealPublicKeyLaw {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     (hblum : ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) :
     CloseTo ((ProbComp.eval (keyGen gen n)).map Prod.fst)
       (idealPublicKeyLaw (fun k => ProbComp.eval (gen k)) n)
       ((5 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have hrew : (ProbComp.eval (keyGen gen n)).map Prod.fst =
-      (ProbComp.eval (gen n)).bind fun d =>
-        (ProbComp.eval (ProbComp.uniform Bool)).bind fun usePos =>
-          (ProbComp.eval (ProbComp.sampleModNat (n + (encNat (d.p * d.q)).length)
-            (d.p * d.q))).map fun rRaw =>
-            let r := unitOrOne (d.p * d.q) rRaw
-            let sq := r * r % (d.p * d.q)
-            publicKey (d.p * d.q) (if usePos then sq else (d.p * d.q - sq) % (d.p * d.q)) := by
-    simp only [keyGen, pmf_norm, PMF.map, Function.comp_def]
-  have hid : idealPublicKeyLaw (fun k => ProbComp.eval (gen k)) n =
-      (ProbComp.eval (gen n)).bind fun d =>
-        (PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map fun a =>
-          publicKey (d.p * d.q) a.val.val.val := by
-    unfold idealPublicKeyLaw
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    rfl
-  rw [hrew, hid]
-  exact CloseTo.bind_right (ProbComp.eval (gen n)) fun d hd =>
-    closeTo_keyGen_perModulus d (hblum d hd) n (hsize d hd)
+  simp only [keyGen, idealPublicKeyLaw, pmf_norm, ProbComp.eval_uniform, PMF.map,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def]
+  refine CloseTo.bind_right (ProbComp.eval (gen n)) fun d hd => ?_
+  let post (usePos : Bool) (r : ℕ) : List Bool :=
+    let sq := r * r % (d.p * d.q)
+    publicKey (d.p * d.q) (if usePos then sq else (d.p * d.q - sq) % (d.p * d.q))
+  have hright :
+      ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a =>
+        PMF.pure (publicKey (d.p * d.q) a.val.val.val)) =
+      (PMF.uniformOfFintype Bool).bind fun usePos =>
+        ((PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map fun u => u.val.val).map (post usePos) := by
+    have hval : ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a =>
+        PMF.pure (publicKey (d.p * d.q) a.val.val.val)) =
+        ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map Subtype.val).bind fun a =>
+          PMF.pure (publicKey (d.p * d.q) a.val.val) := by
+      rw [PMF.bind_map]; rfl
+    rw [hval, ← uniform_bool_signedSq_eq_jacobiPosSet d (hblum d hd), PMF.bind_bind]
+    congr 1; funext usePos
+    rw [PMF.bind_map, PMF.map_comp, PMF.map]
+    congr 1; funext u
+    dsimp only [Function.comp_def, post]
+    rw [signedSq_nat_eq d usePos u]
+  rw [hright]
+  refine CloseTo.bind_right (PMF.uniformOfFintype Bool) fun usePos _ => ?_
+  simpa only [pmf_norm, PMF.map, Function.comp_def, post] using
+    (closeTo_sampleModNat_unitOrOne d n (hsize d hd)).map (post usePos)
 
 /-! ### Encryption, decryption, and bitwise lifting -/
 
@@ -381,8 +362,7 @@ from `ct` using `usePos` and return `true` iff `jacobiSym ((c + 2 * r) % N : ℤ
 @[expose] def decryptWord (sk ct : List Bool) : List Bool :=
   Encryption.bitwiseDecrypt decrypt sk ct
 
-/-- `encryptBitNat` is computable in polynomial time on binary naturals. -/
-theorem computableInPolyTime_encryptBitNat {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_encryptBitNat {α : Type} {input : α ↪ List Bool}
     {N a t : α → ℕ}
     (hN : ComputableInPolyTime N input encNat)
     (ha : ComputableInPolyTime a input encNat)
@@ -496,48 +476,17 @@ private theorem decrypt_branch_of_unit (d : ModulusDesc) (usePos : Bool)
       (encProd encNat encNat (if usePos then ((encryptBit a t).val, other)
         else (other, (encryptBit (-a) t).val))) = m := by
   have hpos : 0 < d.p * d.q := Nat.pos_of_ne_zero (NeZero.ne (d.p * d.q))
-  have hdec : decrypt (secretKey (d.p * d.q) usePos r.val)
-      (encProd encNat encNat (if usePos then ((encryptBit a t).val, other)
-        else (other, (encryptBit (-a) t).val))) =
-      decide (jacobiSym ((((if usePos then encryptBit a t else encryptBit (-a) t) +
-        2 * r : ZMod (d.p * d.q)).val : ℕ) : ℤ) (d.p * d.q) = -1) := by
-    have htf : ([true] == [true]) = true := rfl
-    have hft : ([false] == [true]) = false := rfl
-    simp only [decrypt, secretKey, encSecretKey]
-    cases usePos <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte, undelimit_encProd, dropDelimited_encProd,
-          ofBits_encNat, encBool_apply, htf, hft]
-        rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ hpos)]
-        simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
-          ZMod.natCast_zmod_val]
-  rw [hdec]
-  cases usePos
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hr ⊢
-    rw [jacobiSym_encryptBit_add hr hunit, (mem_jacobiSignSet_iff d.p d.q m t).mp ht]
-    cases m <;> decide
-  · simp only [↓reduceIte] at hr ⊢
-    rw [jacobiSym_encryptBit_add hr hunit, (mem_jacobiSignSet_iff d.p d.q m t).mp ht]
-    cases m <;> decide
-
-/-- Exact decryption on the unit-guard branch (`IsUnit (1 + r * t⁻¹)`): `decrypt` recovers `m`
-via `CocksIBE.jacobiSym_encryptBit_add`. -/
-theorem decrypt_encryptPairNat_of_unit (d : ModulusDesc) (usePos : Bool)
-    {a r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then a else -a) (m : Bool)
-    {t₁ t₂ : (ZMod (d.p * d.q))ˣ}
-    (ht₁ : t₁ ∈ jacobiSignSet d.p d.q m) (ht₂ : t₂ ∈ jacobiSignSet d.p d.q m)
-    (hunit : IsUnit (1 + r * ((if usePos then t₁ else t₂)⁻¹ : (ZMod (d.p * d.q))ˣ))) :
-    decrypt (secretKey (d.p * d.q) usePos r.val)
-      (encProd encNat encNat (encryptPairNat (d.p * d.q) a.val t₁.val.val t₂.val.val)) = m := by
-  have hnegA : (d.p * d.q - a.val % (d.p * d.q)) % (d.p * d.q) = (-a).val := by
-    by_cases ha0 : a = 0
-    · simp [ha0]
-    · exact (val_neg_ne_zero d ha0).symm
-  simp only [encryptPairNat, hnegA, encryptBitNat_eq_encryptBit_val]
-  cases usePos
-  · simpa only [Bool.false_eq_true, ↓reduceIte] using
-      decrypt_branch_of_unit d false hr m ht₂ hunit (encryptBit a t₁).val
-  · simpa only [↓reduceIte] using
-      decrypt_branch_of_unit d true hr m ht₁ hunit (encryptBit (-a) t₂).val
+  have htf : ([true] == [true]) = true := rfl
+  have hft : ([false] == [true]) = false := rfl
+  simp only [decrypt, secretKey, encSecretKey]
+  cases usePos <;>
+    · simp only [Bool.false_eq_true, ↓reduceIte, undelimit_encProd, dropDelimited_encProd,
+        ofBits_encNat, encBool_apply, htf, hft] at hr ⊢
+      rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ hpos)]
+      simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
+        ZMod.natCast_zmod_val, jacobiSym_encryptBit_add hr hunit,
+        (mem_jacobiSignSet_iff d.p d.q m t).mp ht]
+      cases m <;> decide
 
 private theorem unit_eq_neg_of_not_isUnit_one_add_mul_inv {p : ℕ} (hp : p.Prime)
     (a : ZMod p) (u : (ZMod p)ˣ) (h : ¬ IsUnit (1 + a * (u⁻¹ : (ZMod p)ˣ))) :
@@ -607,8 +556,7 @@ private theorem bad_jacobi_fraction_le (d : ModulusDesc) (n : ℕ) (m : Bool)
   have hprime_ge {p : ℕ} (hp : p.Prime) (hp2 : 2 < p) (hs : n ≤ p.size) : 2 ^ (n - 1) ≤ p - 1 := by
     have hpow : 2 ^ (n - 1) ≤ p := Nat.lt_size.mp (by omega : n - 1 < p.size)
     have hne : 2 ^ (n - 1) ≠ p := fun heq => by
-      have hdvd : 2 ∣ p := heq ▸ dvd_pow_self 2 (by omega)
-      rcases (Nat.dvd_prime hp).mp hdvd with h | h <;> omega
+      rcases (Nat.dvd_prime hp).mp (heq ▸ dvd_pow_self 2 (by omega)) with h | h <;> omega
     omega
   have hp1 := hprime_ge d.prime_p d.two_lt_p hsize.1
   have hq1 := hprime_ge d.prime_q d.two_lt_q hsize.2
@@ -619,19 +567,16 @@ private theorem bad_jacobi_fraction_le (d : ModulusDesc) (n : ℕ) (m : Bool)
     have h1 := Nat.mul_le_mul_left (d.p - 1) hq1
     have h2 := (Nat.mul_le_mul_left (d.q - 1) hp1).trans_eq (Nat.mul_comm _ _)
     nlinarith
-  have hposCard : 0 < (jacobiSignSet d.p d.q m).card :=
-    let ⟨u⟩ := (inferInstance : Nonempty (jacobiSignSet d.p d.q m))
-    Finset.card_pos.mpr ⟨u.val, u.property⟩
+  obtain ⟨⟨u, hu⟩⟩ := (inferInstance : Nonempty (jacobiSignSet d.p d.q m))
   rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_ofNat, ENNReal.coe_pow,
-    ENNReal.coe_ofNat, ENNReal.div_le_iff (Nat.cast_ne_zero.mpr hposCard.ne')
+    ENNReal.coe_ofNat,
+    ENNReal.div_le_iff (Nat.cast_ne_zero.mpr (Finset.card_pos.mpr ⟨u, hu⟩).ne')
       (ENNReal.natCast_ne_top _), div_eq_mul_inv, mul_right_comm, ← div_eq_mul_inv,
     ENNReal.le_div_iff_mul_le (Or.inl (by positivity))
       (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))]
   exact_mod_cast hnat
 
-/-- Outside the degenerate `¬ IsUnit (1 + r * t⁻¹)` CRT boundary, ideal encryption fails
-decryption with probability at most `8 / 2 ^ n` when `n ≤ d.p.size ∧ n ≤ d.q.size`. -/
-theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le (d : ModulusDesc) (usePos : Bool)
+private theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le (d : ModulusDesc) (usePos : Bool)
     {a r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then a else -a) (m : Bool) (n : ℕ)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
     ((idealEncryptPair d a m).map fun p =>
@@ -640,11 +585,9 @@ theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le (d : ModulusDesc) (usePos 
       ((8 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   classical
   by_cases hn : n ≤ 2
-  · have h1 : (1 : ℝ≥0) ≤ 8 / 2 ^ n := by
-      rw [one_le_div (by positivity)]
-      calc (2 : ℝ≥0) ^ n ≤ 2 ^ 2 := pow_le_pow_right₀ (by norm_num) hn
-        _ ≤ 8 := by norm_num
-    exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (by exact_mod_cast h1)
+  · refine (Probability.PMF.toOuterMeasure_le_one _ _).trans ?_
+    rw [← ENNReal.coe_one, ENNReal.coe_le_coe, one_le_div (by positivity)]
+    exact (pow_le_pow_right₀ (by norm_num) hn).trans (by norm_num)
   · let bad : Set (jacobiSignSet d.p d.q m) :=
       {t | ¬ IsUnit (1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ))}
     have hrew : ((idealEncryptPair d a m).map fun p =>
@@ -672,8 +615,7 @@ theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le (d : ModulusDesc) (usePos 
     refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun ct hct hmem => ?_
     rw [PMF.mem_support_map_iff] at hct
     obtain ⟨s, _, rfl⟩ := hct
-    cases usePos <;>
-      exact hmem (decrypt_branch_of_unit d _ hr m t.property (not_not.mp ht) _)
+    cases usePos <;> exact hmem (decrypt_branch_of_unit d _ hr m t.property (not_not.mp ht) _)
 
 /-- Probabilistic Cocks 1-bit encryption fails decryption with probability at most `9 / 2 ^ n`
 when `n ≤ d.p.size ∧ n ≤ d.q.size` and `r ^ 2 = if usePos then a else -a`. -/
@@ -728,9 +670,9 @@ theorem toOuterMeasure_decrypt_encrypt_keyGen_ne_le {gen : ℕ → ProbComp Modu
   rw [← haVal, ← hrVal]
   exact toOuterMeasure_decrypt_encrypt_ne_le d usePos hrSq m n (hsize d hd)
 
-/-- PKG decryption error bound: for any `n`-bit Blum modulus `d` and any identity
-`a ∈ jacobiPosSet d.p d.q`, encrypting under `(d.p * d.q, a)` and decrypting with the extracted
-key `extractKey (encProd encNat encNat (d.p, d.q)) a.val.val` fails with probability at most
+/-- Extracted-key decryption error bound: for any `n`-bit Blum modulus `d` and any residue
+`a ∈ jacobiPosSet d.p d.q`, encrypting under `publicKey (d.p * d.q) a.val.val` and decrypting with
+`extractKey (encProd encNat encNat (d.p, d.q)) a.val.val` fails with probability at most
 `9 / 2 ^ n`. -/
 theorem toOuterMeasure_decrypt_extractKey_encrypt_ne_le (d : ModulusDesc)
     (hblum : IsBlumModulus d.p d.q) (n : ℕ) (hsize : n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -812,11 +754,9 @@ theorem toOuterMeasure_decryptWord_encryptWord_ne_le {n : ℕ} {pk sk : List Boo
   rw [hset]
   exact toOuterMeasure_decryptBits_mapM_ne_le herr bits
 
-/-! ### Quadratic residuosity reduction, concrete bound, and asymptotic security -/
+/-! ### Quadratic residuosity reduction, concrete bound, and single-identity PKE security -/
 
-/-- Inner ciphertext sampling and guessing stage of `qrDistinguisher`: places the challenge bit
-`m` in the `y`-branch and dummy `false` in the `(-y)`-branch, ordered by `usePos`. -/
-@[expose] noncomputable def qrChallenge (adversary : Encryption.Adversary)
+private noncomputable def qrChallenge (adversary : Encryption.Adversary)
     (n N y : ℕ) (usePos m : Bool) (state : List Bool) : ProbComp Bool := do
   let negY := (N - y % N) % N
   let t₁ ← sampleJacobiSign m n N
@@ -826,11 +766,13 @@ theorem toOuterMeasure_decryptWord_encryptWord_ne_le {n : ℕ} {pk sk : List Boo
   let ct := encProd encNat encNat (if usePos then (cY, cNegY) else (cNegY, cY))
   adversary.guess n state ct
 
-/-- **Single-bit QR reduction distinguisher** for Cocks IBE: given a QR challenge `(N, y)` with
-`y ∈ J_N^{+1}`, sample a fair branch bit `usePos`, publish `pk = publicKey N (if usePos then y else
-(-y mod N))`, run `adversary.choose n pk`, draw a uniform bit `bit`, encrypt `msg_bit` in the
-`y`-branch and `false` in the `(-y)`-branch using `sampleJacobiSign`, and return `guess ^^ bit`. -/
-@[expose] noncomputable def qrDistinguisher (adversary : Encryption.Adversary)
+/-- **Single-bit QR reduction distinguisher** for single-identity public-key Cocks encryption:
+given a QR challenge `(N, y)` with `y ∈ J_N^{+1}`, sample a fair branch bit `usePos`, publish
+`pk = publicKey N (if usePos then y else (-y mod N))`, run `adversary.choose n pk`, draw a uniform
+bit `bit`, encrypt `msg_bit` in the `y`-branch and `false` in the `(-y)`-branch using
+`sampleJacobiSign`, and return `guess ^^ bit`. Its behavioral interface is given by
+`isPPTOn_qrDistinguisher` and `advantage_game_le_qr`. -/
+noncomputable def qrDistinguisher (adversary : Encryption.Adversary)
     (n : ℕ) (input : ℕ × ℕ) : ProbComp Bool := do
   let usePos ← ProbComp.uniform Bool
   let N := input.1
@@ -848,15 +790,6 @@ theorem toOuterMeasure_decryptWord_encryptWord_ne_le {n : ℕ} {pk sk : List Boo
 theorem isPPTOn_qrDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool (fun input => qrDistinguisher adversary input.1 input.2) := by
   realize_ppt [qrDistinguisher, qrChallenge, publicKey]
-
-private theorem signedUnit_nat_eq (d : ModulusDesc) (usePos : Bool) (y : (ZMod (d.p * d.q))ˣ) :
-    (let N := d.p * d.q
-     if usePos then y.val.val else (N - y.val.val % N) % N) =
-      (if usePos then y else -y : (ZMod (d.p * d.q))ˣ).val.val := by
-  cases usePos
-  · simp only [Bool.false_eq_true, ↓reduceIte, Units.val_neg]
-    exact (val_neg_unit d y).symm
-  · rfl
 
 private noncomputable def qrMixBody (adversary : Encryption.Adversary) (n : ℕ)
     (d : ModulusDesc) (y : (ZMod (d.p * d.q))ˣ) (bit : Bool) : Game := do
@@ -878,114 +811,52 @@ private noncomputable def qrMix (setup : ℕ → PMF ModulusDesc)
     let y ← PMF.uniformOfFintype (positiveNonresidues d.p d.q)
     qrMixBody adversary n d y.val bit
 
-private theorem eval_qrDistinguisher_eq (adversary : Encryption.Adversary) (n N y : ℕ) :
-    ProbComp.eval (qrDistinguisher adversary n (N, y)) =
+private theorem eval_qrGame_eq (setup : ℕ → PMF ModulusDesc)
+    (adversary : Encryption.Adversary) (isReal : Bool) (n : ℕ) :
+    (if isReal then qrRealGame else qrIdealGame) setup (qrDistinguisher adversary) n =
       (PMF.uniformOfFintype Bool).bind fun bit =>
-        (do
-          let usePos ← PMF.uniformOfFintype Bool
-          let negY := (N - y % N) % N
-          let a := if usePos then y else negY
-          let choice ← ProbComp.eval (adversary.choose n (publicKey N a))
-          let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
-          ProbComp.eval (qrChallenge adversary n N y usePos m (ChoiceOut.state choice))).map
-          (· ^^ bit) := by
-  simp only [qrDistinguisher, pmf_norm, ProbComp.eval_uniform, PMF.monad_bind_eq_bind]
-  pmf_swap
-
-private theorem eval_qrDistinguisher_unit_eq (setup : ℕ → PMF ModulusDesc)
-    (adversary : Encryption.Adversary) (n : ℕ)
-    (uLaw : ∀ d : ModulusDesc, PMF (ZMod (d.p * d.q))ˣ) :
-    ((setup n).bind fun d => (uLaw d).bind fun u =>
-      ProbComp.eval (qrDistinguisher adversary n (d.p * d.q, u.val.val))) =
-    (PMF.uniformOfFintype Bool).bind fun bit =>
-      ((setup n).bind fun d => (uLaw d).bind fun u =>
-        qrMixBody adversary n d u bit).map (· ^^ bit) := by
-  simp_rw [eval_qrDistinguisher_eq]
-  simp only [qrMixBody, pmf_norm, PMF.monad_bind_eq_bind]
-  pmf_swap
-
-private theorem eval_qrRealGame_eq (setup : ℕ → PMF ModulusDesc)
-    (adversary : Encryption.Adversary) (n : ℕ) :
-    qrRealGame setup (qrDistinguisher adversary) n =
-      (PMF.uniformOfFintype Bool).bind fun bit =>
-        (qrMix setup adversary true bit n).map (· ^^ bit) := by
-  simp only [qrRealGame, qrMix, ↓reduceIte, PMF.monad_bind_eq_bind]
-  simpa only [PMF.bind_map, Function.comp_def] using eval_qrDistinguisher_unit_eq setup adversary n
-    fun d => (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map Subtype.val
-
-private theorem eval_qrIdealGame_eq (setup : ℕ → PMF ModulusDesc)
-    (adversary : Encryption.Adversary) (n : ℕ) :
-    qrIdealGame setup (qrDistinguisher adversary) n =
-      (PMF.uniformOfFintype Bool).bind fun bit =>
-        (qrMix setup adversary false bit n).map (· ^^ bit) := by
-  simp only [qrIdealGame, qrMix, Bool.false_eq_true, ↓reduceIte, PMF.monad_bind_eq_bind]
-  simpa only [PMF.bind_map, Function.comp_def] using eval_qrDistinguisher_unit_eq setup adversary n
-    fun d => (PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map Subtype.val
-
-private theorem advantage_qrChallenge_qnr_step (d : ModulusDesc) {y : (ZMod (d.p * d.q))ˣ}
-    (hy : y ∈ positiveNonresidues d.p d.q) (n : ℕ) (m₀ m₁ : Bool) (cont : ℕ → Game) :
-    Game.advantage
-      ((ProbComp.eval (sampleJacobiSign m₀ n (d.p * d.q))).bind fun t₁ =>
-        cont (encryptBitNat (d.p * d.q) y.val.val (unitOrOne (d.p * d.q) t₁)))
-      ((ProbComp.eval (sampleJacobiSign m₁ n (d.p * d.q))).bind fun t₁ =>
-        cont (encryptBitNat (d.p * d.q) y.val.val (unitOrOne (d.p * d.q) t₁))) ≤
-      (1 / 2 ^ n : ℝ≥0) := by
-  let N := d.p * d.q
-  let k (t₁ : ℕ) : Game := cont (encryptBitNat N y.val.val (unitOrOne N t₁))
-  let ideal (b : Bool) : Game := (idealEncryptBit d y.val b).bind fun cY => cont cY.val
-  have hstep (b : Bool) :
-      Game.advantage ((ProbComp.eval (sampleJacobiSign b n N)).bind k) (ideal b) ≤
-        (1 / 2 ^ (n + 1) : ℝ≥0) := by
-    have hideal : ideal b =
-        ((PMF.uniformOfFintype (jacobiSignSet d.p d.q b)).map fun u => u.val.val.val).bind k := by
-      simp only [ideal, idealEncryptBit, PMF.bind_map]
-      refine congrArg (PMF.bind _) (funext fun u => ?_)
-      dsimp only [Function.comp_def, k, N]
-      rw [unitOrOne_val_coe_unit u.val, encryptBitNat_eq_encryptBit_val d y.val u.val]
-    rw [hideal]
-    exact Game.advantage_bind_le_of_closeTo (closeTo_sampleJacobiSign d b n) k
-  have hnr_eq (b : Bool) : idealEncryptBit d y.val b = idealEncryptBit d y.val false := by
-    cases b
-    · rfl
-    · exact idealEncryptBit_eq_of_mem_positiveNonresidues d hy
-  have hstep₀ : Game.advantage ((ProbComp.eval (sampleJacobiSign m₀ n N)).bind k) (ideal m₁) ≤
-      (1 / 2 ^ (n + 1) : ℝ≥0) := by
-    simpa only [ideal, hnr_eq] using hstep m₀
-  have hsum : (1 / 2 ^ (n + 1) : ℝ≥0) + (1 / 2 ^ (n + 1) : ℝ≥0) = (1 / 2 ^ n : ℝ≥0) := by
-    rw [pow_succ]; ring
-  rw [← hsum]
-  game_trans using [hstep₀, hstep m₁]
-
-private theorem advantage_qrChallenge_qnr_le (adversary : Encryption.Adversary)
-    (n : ℕ) (d : ModulusDesc) {y : (ZMod (d.p * d.q))ˣ}
-    (hy : y ∈ positiveNonresidues d.p d.q) (usePos : Bool) (m₀ m₁ : Bool) (st : List Bool) :
-    Game.advantage
-      (ProbComp.eval (qrChallenge adversary n (d.p * d.q) y.val.val usePos m₀ st))
-      (ProbComp.eval (qrChallenge adversary n (d.p * d.q) y.val.val usePos m₁ st)) ≤
-      (1 / 2 ^ n : ℝ≥0) := by
-  let N := d.p * d.q
-  let negY := (N - y.val.val % N) % N
-  let cont (cY : ℕ) : Game :=
-    (ProbComp.eval (sampleJacobiSign false n N)).bind fun t₂ =>
-      let cNegY := encryptBitNat N negY (unitOrOne N t₂)
-      ProbComp.eval (adversary.guess n st (encProd encNat encNat
-        (if usePos then (cY, cNegY) else (cNegY, cY))))
-  have hrew (b : Bool) :
-      ProbComp.eval (qrChallenge adversary n N y.val.val usePos b st) =
-        (ProbComp.eval (sampleJacobiSign b n N)).bind fun t₁ =>
-          cont (encryptBitNat N y.val.val (unitOrOne N t₁)) := by
-    simp only [qrChallenge, pmf_norm, cont, N, negY]
-  rw [hrew m₀, hrew m₁]
-  exact advantage_qrChallenge_qnr_step d hy n m₀ m₁ cont
+        (qrMix setup adversary isReal bit n).map (· ^^ bit) := by
+  cases isReal <;>
+    · simp only [qrRealGame, qrIdealGame, qrDistinguisher, qrMix, qrMixBody,
+        Bool.false_eq_true, ↓reduceIte, pmf_norm, ProbComp.eval_uniform, PMF.monad_bind_eq_bind]
+      pmf_swap
 
 private theorem advantage_qrMix_false_le (setup : ℕ → PMF ModulusDesc)
     (adversary : Encryption.Adversary) (n : ℕ) :
     Game.advantage (qrMix setup adversary false false n)
       (qrMix setup adversary false true n) ≤ (1 / 2 ^ n : ℝ≥0) := by
-  simp only [qrMix, Bool.false_eq_true, ↓reduceIte, qrMixBody, PMF.monad_bind_eq_bind]
+  simp only [qrMix, Bool.false_eq_true, ↓reduceIte, qrMixBody, qrChallenge, pmf_norm,
+    PMF.monad_bind_eq_bind]
   peel_binds d y usePos choice
-  exact advantage_qrChallenge_qnr_le adversary n d y.property usePos
-    (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) (ChoiceOut.state choice)
+  let N := d.p * d.q
+  let cont (cY : ℕ) : Game :=
+    (ProbComp.eval (sampleJacobiSign false n N)).bind fun t₂ =>
+      ProbComp.eval (adversary.guess n (ChoiceOut.state choice) (encProd encNat encNat
+        (if usePos then (cY, encryptBitNat N ((N - y.val.val.val % N) % N) (unitOrOne N t₂))
+         else (encryptBitNat N ((N - y.val.val.val % N) % N) (unitOrOne N t₂), cY))))
+  have hstep (b : Bool) :
+      Game.advantage
+        ((ProbComp.eval (sampleJacobiSign b n N)).bind fun t₁ =>
+          cont (encryptBitNat N y.val.val.val (unitOrOne N t₁)))
+        ((idealEncryptBit d y.val.val false).bind fun cY => cont cY.val) ≤
+        (1 / 2 ^ (n + 1) : ℝ≥0) := by
+    have hnr : idealEncryptBit d y.val.val false = idealEncryptBit d y.val.val b := by
+      cases b
+      · rfl
+      · exact (idealEncryptBit_eq_of_mem_positiveNonresidues d y.property).symm
+    rw [hnr, idealEncryptBit, PMF.bind_map]
+    have harg : ((fun cY : ZMod (d.p * d.q) => cont cY.val) ∘
+          fun t : jacobiSignSet d.p d.q b => encryptBit y.val.val t.val) =
+        (fun t₁ => cont (encryptBitNat N y.val.val.val (unitOrOne N t₁))) ∘
+          (fun u : jacobiSignSet d.p d.q b => u.val.val.val) := by
+      funext u
+      simp only [Function.comp_def, unitOrOne_val_coe_unit, encryptBitNat_eq_encryptBit_val, N]
+    rw [harg, ← PMF.bind_map]
+    exact Game.advantage_bind_le_of_closeTo (closeTo_sampleJacobiSign d b n) _
+  have hsum : (1 / 2 ^ (n + 1) : ℝ≥0) + (1 / 2 ^ (n + 1) : ℝ≥0) = (1 / 2 ^ n : ℝ≥0) := by
+    rw [pow_succ]; ring
+  rw [← hsum]
+  game_trans using [hstep (ChoiceOut.msg₀ choice), hstep (ChoiceOut.msg₁ choice)]
 
 private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
     (n : ℕ) (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
@@ -1001,29 +872,22 @@ private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
   let idealLhs : Game :=
     ((idealEncryptBit d y.val m).bind fun cY =>
       (idealEncryptBit d (-y.val) false).map fun cNegY => (cY.val, cNegY.val)).bind (k ∘ mkCT)
-  let idealRhs : Game :=
-    ((idealEncryptPair d (if usePos then y else -y : (ZMod (d.p * d.q))ˣ).val m).map fun p =>
-      encProd encNat encNat (p.1.val, p.2.val)).bind k
   have hstep1 : Game.advantage
       (ProbComp.eval (qrChallenge adversary n (d.p * d.q) y.val.val usePos m st)) idealLhs ≤
       (1 / 2 ^ n : ℝ≥0) := by
-    have hrew : ProbComp.eval (qrChallenge adversary n (d.p * d.q) y.val.val usePos m st) =
-        ((ProbComp.eval (sampleJacobiSign m n (d.p * d.q))).bind fun t₁ =>
-          (ProbComp.eval (sampleJacobiSign false n (d.p * d.q))).map fun t₂ =>
-            (encryptBitNat (d.p * d.q) y.val.val (unitOrOne (d.p * d.q) t₁),
-              encryptBitNat (d.p * d.q) (-y.val).val (unitOrOne (d.p * d.q) t₂))).bind
-          (k ∘ mkCT) := by
-      simp only [qrChallenge, pmf_norm, ← val_neg_unit d y, k, mkCT, Function.comp_def]
-    rw [hrew]
-    exact Game.advantage_bind_le_of_closeTo
-      (closeTo_sampleJacobiSign_pair d m false n y.val (-y.val)) (k ∘ mkCT)
-  have heq_ideal : idealLhs = idealRhs := by
+    simpa only [qrChallenge, idealLhs, pmf_norm, ← val_neg_unit d y, k, mkCT,
+      Function.comp_def] using
+      Game.advantage_bind_le_of_closeTo
+        (closeTo_sampleJacobiSign_pair d m false n y.val (-y.val)) (k ∘ mkCT)
+  have heq_ideal : idealLhs =
+      ((idealEncryptPair d (if usePos then y else -y : (ZMod (d.p * d.q))ˣ).val m).map fun p =>
+        encProd encNat encNat (p.1.val, p.2.val)).bind k := by
     have hnr := neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum hy
     have hm_false : idealEncryptBit d (-y.val) false = idealEncryptBit d (-y.val) m := by
       cases m
       · rfl
       · exact (idealEncryptBit_eq_of_mem_positiveNonresidues d hnr).symm
-    dsimp only [idealLhs, idealRhs, idealEncryptPair, mkCT]
+    dsimp only [idealLhs, idealEncryptPair, mkCT]
     rw [hm_false]
     simp only [pmf_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def]
     cases usePos
@@ -1048,29 +912,37 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
   simp only [qrMix, ↓reduceIte, qrMixBody, Encryption.publicKeyGame, Encryption.publicKeyGameOn,
     idealPublicKeyLaw, pmf_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ↓reduceIte]
   peel_binds d
-  have hrew_gen (body : ℕ → Game) :
-      ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a => body a.val.val.val) =
+  have hrew_gen (body : (ZMod (d.p * d.q))ˣ → Game) :
+      ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a => body a.val) =
       (PMF.uniformOfFintype Bool).bind fun usePos =>
         (PMF.uniformOfFintype (quadResidueSet d.p d.q)).bind fun y =>
-          body (if usePos then y.val else -y.val : (ZMod (d.p * d.q))ˣ).val.val := by
-    rw [← uniform_bool_quadResidueSet_eq_jacobiPosSet d (hblum d d_mem)]
+          body (if usePos then y.val else -y.val) := by
+    have hsub : ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a => body a.val) =
+        ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map Subtype.val).bind body := by
+      rw [PMF.bind_map]; rfl
+    rw [hsub, ← uniform_bool_quadResidueSet_eq_jacobiPosSet d (hblum d d_mem)]
     simp only [pmf_norm]
-  rw [hrew_gen fun k =>
-    (ProbComp.eval (adversary.choose n (publicKey (d.p * d.q) k))).bind fun choice =>
-      (ProbComp.eval (encrypt n (publicKey (d.p * d.q) k)
+  rw [hrew_gen fun a =>
+    (ProbComp.eval (adversary.choose n (publicKey (d.p * d.q) a.val.val))).bind fun choice =>
+      (ProbComp.eval (encrypt n (publicKey (d.p * d.q) a.val.val)
         (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))).bind fun ct =>
         ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)]
   peel_binds y usePos
-  rw [signedUnit_nat_eq d usePos y.val]
+  have hsgn : (if usePos then y.val.val.val else (d.p * d.q - y.val.val.val % (d.p * d.q)) %
+      (d.p * d.q)) = (if usePos then y.val else -y.val : (ZMod (d.p * d.q))ˣ).val.val := by
+    cases usePos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Units.val_neg]; exact (val_neg_unit d y.val).symm
+    · rfl
+  rw [hsgn]
   peel_binds choice
   exact advantage_qrChallenge_qr_le adversary n d (hblum d d_mem) usePos y.property
     (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) (ChoiceOut.state choice)
 
-/-- **Concrete single-bit IND-CPA advantage bound** for probabilistic Cocks encryption
-(`keyGen gen`, `encrypt`) reducing to quadratic residuosity (`QuadraticResiduosityHard`): whenever
-`gen n` produces `n`-bit Blum moduli, every adversary `adversary` satisfies
-`Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n`, where `QR_adv` is the advantage of
-`qrDistinguisher adversary`. -/
+/-- **Quantitative single-identity public-key IND-CPA advantage bound** for probabilistic Cocks
+encryption (`keyGen gen`, `encrypt`) reducing to quadratic residuosity
+(`QuadraticResiduosityHard`): whenever `gen n` produces `n`-bit Blum moduli, every adversary
+`adversary` satisfies `Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n`, where `QR_adv` is the
+advantage of `qrDistinguisher adversary`. -/
 theorem advantage_game_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     (hblum : ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -1101,15 +973,23 @@ theorem advantage_game_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     have hxor := Game.advantage_le_two_mul_uniform_bool_xor
       (fun bit => qrMix setup adversary true bit n)
       (fun bit => qrMix setup adversary false bit n)
-    rw [← eval_qrRealGame_eq, ← eval_qrIdealGame_eq] at hxor
+    have hreal := eval_qrGame_eq setup adversary true n
+    have hideal := eval_qrGame_eq setup adversary false n
+    simp only [↓reduceIte, Bool.false_eq_true] at hreal hideal
+    rw [← hreal, ← hideal] at hxor
     exact hxor.trans (add_le_add le_rfl (advantage_qrMix_false_le setup adversary n))
   dsimp only [Encryption.advantage]
   game_trans using [hhop₁ false, hhop₂ false, hmid, hhop₂ true, hhop₁ true]
 
-/-- **Asymptotic single-bit IND-CPA security** of probabilistic Cocks encryption
-(`keyGen gen`, `encrypt`) from `QuadraticResiduosityHard` alone, parameterized by a modulus
-generator `gen : ℕ → ProbComp ModulusDesc` returning `n`-bit Blum moduli. -/
-theorem indcpa_cocksIBE {gen : ℕ → ProbComp ModulusDesc}
+/-- Intermediate single-identity public-key IND-CPA security step toward `#5293` (after Clifford
+Cocks, *An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA 2001, not yet in
+`references.bib`; this proves single-identity public-key security under `Encryption.INDCPA`, not
+full adaptive or selective multi-identity IBE security under `Encryption.IBESemanticOn` /
+`Encryption.IBESelectiveOn` with identity hashing or key-extraction queries, which remains open in
+`#5293`). Parameterized by a modulus generator `gen : ℕ → ProbComp ModulusDesc` returning `n`-bit
+Blum moduli, `(keyGen gen, encrypt)` satisfies `Encryption.INDCPA` from
+`QuadraticResiduosityHard` alone. -/
+theorem indcpa_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
@@ -1118,9 +998,8 @@ theorem indcpa_cocksIBE {gen : ℕ → ProbComp ModulusDesc}
   have _ := hQR (qrDistinguisher adversary) (isPPTOn_qrDistinguisher hA)
   negligible using fun n => advantage_game_le_qr (hblum n) (hsize n) adversary
 
-/-- Encoded bit length of `publicKey (p * q) a` (`a < p * q`) in terms of an upper bound `B` on
-`p.size` and `q.size`. -/
-theorem length_publicKey_le {p q a B : ℕ} (hp : p.size ≤ B) (hq : q.size ≤ B) (ha : a < p * q) :
+private theorem length_publicKey_le {p q a B : ℕ} (hp : p.size ≤ B) (hq : q.size ≤ B)
+    (ha : a < p * q) :
     (publicKey (p * q) a).length ≤ 6 * B + 1 := by
   have hmul : p * q < 2 ^ (2 * B) := by
     rw [two_mul, pow_add]
@@ -1130,10 +1009,14 @@ theorem length_publicKey_le {p q a B : ℕ} (hp : p.size ≤ B) (hq : q.size ≤
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr (lt_of_lt_of_le ha hmul.le)
   enc_len [publicKey, encNat_apply]
 
-/-- **Asymptotic multi-bit WordINDCPA security** of bitwise Cocks encryption
-(`keyGen gen`, `encryptWord`) from `QuadraticResiduosityHard`, whenever `gen n` draws `n`-bit Blum
-moduli whose prime bit lengths are bounded by `sizeBound n`. -/
-theorem wordINDCPA_cocksIBE {gen : ℕ → ProbComp ModulusDesc}
+/-- Intermediate single-identity public-key multi-bit `WordINDCPA` security step toward `#5293`
+(after Clifford Cocks, *An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA 2001;
+single-identity public-key encryption via `Encryption.WordINDCPA`, not full multi-identity IBE
+security under `Encryption.IBESemanticOn` / `Encryption.IBESelectiveOn`, which remains open in
+`#5293`). Whenever `gen n` draws `n`-bit Blum moduli whose prime bit lengths are bounded by
+`sizeBound n`, `(keyGen gen, encryptWord)` satisfies `Encryption.WordINDCPA` from
+`QuadraticResiduosityHard`. -/
+theorem wordINDCPA_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
     {sizeBound : ℕ → ℕ} (hbound : PolynomiallyBounded sizeBound)
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -1142,21 +1025,22 @@ theorem wordINDCPA_cocksIBE {gen : ℕ → ProbComp ModulusDesc}
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     Encryption.WordINDCPA (keyGen gen) encryptWord := by
   have hpkBound : PolynomiallyBounded (fun n => 6 * sizeBound n + 1) := by fun_prop
-  refine (indcpa_cocksIBE hblum hsize hQR).wordINDCPA_bitwiseEncrypt_of_publicKey_length_le
+  refine (indcpa_cocksPKE hblum hsize hQR).wordINDCPA_bitwiseEncrypt_of_publicKey_length_le
     hpkBound (fun n keys hkeys => ?_) isPPTOn_encrypt
   supp_cases hkeys [keyGen] with ⟨d, hd, usePos, rRaw, _, rfl⟩
   have hposN : 0 < d.p * d.q := Nat.pos_of_ne_zero (NeZero.ne (d.p * d.q))
   refine length_publicKey_le (hupper n d hd).1 (hupper n d hd).2 ?_
   cases usePos <;> exact Nat.mod_lt _ hposN
 
-/-- Multi-bit `WordINDCPA` corollary when the modulus sampler `gen` is itself uniformly strict
-PPT (`IsPPTOn encUnary encModulusDesc gen`). -/
-theorem wordINDCPA_cocksIBE_of_isPPTOn {gen : ℕ → ProbComp ModulusDesc}
+/-- Intermediate single-identity public-key multi-bit `WordINDCPA` corollary toward `#5293` (after
+Cocks, 2001; not full multi-identity IBE security) when the modulus sampler `gen` is itself
+uniformly strict PPT (`IsPPTOn encUnary encModulusDesc gen`). -/
+theorem wordINDCPA_cocksPKE_of_isPPTOn {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen)
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     Encryption.WordINDCPA (keyGen gen) encryptWord :=
-  (indcpa_cocksIBE hblum hsize hQR).wordINDCPA_bitwiseEncrypt (isPPTOn_keyGen hgen) isPPTOn_encrypt
+  (indcpa_cocksPKE hblum hsize hQR).wordINDCPA_bitwiseEncrypt (isPPTOn_keyGen hgen) isPPTOn_encrypt
 
 end Cslib.Crypto.CocksIBE
