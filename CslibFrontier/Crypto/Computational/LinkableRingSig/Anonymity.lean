@@ -10,20 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -49,20 +41,18 @@ Decisional Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH`.
 2. **Idealized random oracle (`lsagAnonIdealGame`)**: replaces `lsagTagBaseGen`, `lsagKeysGen`,
    Phase 1/Phase 2 `lsagRestrictedWordROHandler`, and the challenge `lsagSignWord` by keyless
    ideal simulation `lsagSignIdeal` with error negligible in `n` (`closeTo_lsagAnonGame_ideal`).
-3. **Single-instance DDH reduction (`lsagAnonToDDH`)**: given a DDH challenge `(d, u, v, w)`, set
-   `hWord := encode d v` and sample `L` exponent pairs `(s_i, r_i) ← sampleExp n d` to embed
-   `pk_i := s_i • u + r_i • g` and `keyImg_i := s_i • w + r_i • v`.
-   * When `(u, v, w) = (a•g, b•g, (a*b)•g)` (`ddhRealGame`), `(s_i, r_i) ↦ x_i = s_i*a + r_i`
-     produces uniform public keys with `keyImg_i = b • pk_i`, matching `lsagAnonIdealGame`.
-   * When `(u, v, w) = (a•g, b•g, c•g)` (`ddhRandomGame`), outside the `c = a * b` event of
-     probability `1 / F.order d`, the `(s_i, r_i) ↦ (s_i*a + r_i, s_i*c + r_i*b)` transform yields
-     independent uniform key images `yVec i • g`, and swapping `yVec (pkList.idxOf pk0)` with
-     `yVec (pkList.idxOf pk1)` matches `bit = false` and `bit = true` with zero additional error.
+3. **Single-secret Multi-DDH reduction (`lsagAnonToMultiDDH`)**: reduces directly to
+   `PrimeOrderGroupFamily.SingleSecretMultiDDH` (`DDH.singleSecretMultiDDH`): given `(d, u, pairs)`
+   with `pairs = [(v_i, w_i)]`, set `hWord := encode d u` and `pkKeyImgs := pairs.map (encode d)`.
+   * In `singleSecretMultiDDHRealGame`, `u = β • g` and `pairs_i = (sk_i • g, (β * sk_i) • g)`
+     with `keyImg_i = β • pk_i`, matching `lsagAnonIdealGame` up to negligible bad-event error.
+   * In `singleSecretMultiDDHRandomGame`, `pairs_i = (x_i • g, y_i • g)` yield independent uniform
+     key images, and swapping `y_i` at the two challenge indices equates `bit = false` and
+     `bit = true` with zero distinguishing advantage.
 
 ## Main definitions
 
-* `Cslib.Crypto.WordLSAGAnonChallenge`, `encWordLSAGAnonChallenge`,
-  `decoderWordLSAGAnonChallenge`:
+* `Cslib.Crypto.WordLSAGAnonChallenge`, `encWordLSAGAnonChallenge`:
   challenge data for word-level LSAG signer anonymity.
 * `Cslib.Crypto.WordLSAGAnonAdversary`, `WordLSAGAnonAdversary.IsPPT`:
   two-stage adaptive word-ROM anonymity adversary and its uniform strict-PPT predicate.
@@ -72,15 +62,13 @@ Decisional Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH`.
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.lsagAnonSecure`: word-level LSAG signer anonymity in
-  the shared random-oracle model under `PrimeOrderGroupFamily.DDH`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.lsagSecure`: combined EUF-CMA, `t`-linkability, and
-  signer anonymity for word-level LSAG under `PrimeOrderGroupFamily.DDH`.
+  the shared random-oracle model under `PrimeOrderGroupFamily.DDH` (`#5293`, `#640`).
 
 ## References
 
-This formalization provides intermediate word-level security theorems toward Liu, Wei, and Wong
-(ACISP 2004) under `PrimeOrderGroupFamily.DDH` without registering additional assumptions or
-bibliographic entries.
+This formalization provides an intermediate word-level signer anonymity theorem toward Liu, Wei,
+and Wong (ACISP 2004, tracked in `#5293`, `#640`) under `PrimeOrderGroupFamily.DDH` without
+registering additional assumptions or bibliographic entries.
 -/
 
 public section
@@ -109,20 +97,12 @@ structure WordLSAGAnonChallenge where
 enc_structure encWordLSAGAnonChallenge : WordLSAGAnonChallenge where
   ring : (encList encBits), msg : encBits, idx0 : encUnary, idx1 : encUnary
 
-/-- Total decoder for `WordLSAGAnonChallenge`. -/
-@[expose] def decoderWordLSAGAnonChallenge : Decoder encWordLSAGAnonChallenge :=
-  ((Decoder.list Decoder.bits).pair (Decoder.bits.pair (Decoder.unary.pair Decoder.unary))).map
-    (fun (r, m, i0, i1) => ⟨r, m, i0, i1⟩)
-    (fun c => (c.ring, c.msg, c.idx0, c.idx1))
-    (fun ⟨_, _, _, _⟩ => rfl)
-    (fun ⟨_, _, _, _⟩ => (encWordLSAGAnonChallenge_apply _).symm)
-
 /-- Two-stage adaptive word-ROM adversary for LSAG signer anonymity. -/
 structure WordLSAGAnonAdversary (F : DecodablePrimeOrderGroupFamily) where
   /-- Phase 1: choose challenge `(ring, msg, idx0, idx1)` and saved state word. -/
-  choose : ℕ × WordLSAGPublicInput F → WordOracleComp Bool (WordLSAGAnonChallenge × List Bool)
+  choose : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool (WordLSAGAnonChallenge × List Bool)
   /-- Phase 2: given `(n, state, sig)`, output a distinguishing bit. -/
-  guess : ℕ × List Bool × WordLSAGSig → WordOracleComp Bool Bool
+  guess : ℕ × List Bool × WordLSAGSig → FunctionOracleComp Bool Bool
 
 /-- Uniform strict oracle-PPT certificate for both stages of a `WordLSAGAnonAdversary`. -/
 structure WordLSAGAnonAdversary.IsPPT {F : DecodablePrimeOrderGroupFamily}
@@ -214,25 +194,12 @@ private noncomputable def lsagAnonSimHandler (n : ℕ) (d : F.Desc) (m : ℕ) (h
           signedHonestKeys := pk :: st.signedHonestKeys })
     else pure ([], st)
 
-private noncomputable def lsagAnonSamplePairs (ringSize : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (u v w : F.Carrier d) : ProbComp (List (List Bool × List Bool)) := do
-  let uW := F.encode d u
-  let vW := F.encode d v
-  let wW := F.encode d w
-  let gW := F.encode d (F.generator d)
-  OracleComp.replicate (ringSize n) do
-    let s ← F.sampleExp n d
-    let r ← F.sampleExp n d
-    let pk := F.add (d, F.smul (d, s, uW), F.smul (d, r, gW))
-    let ki := F.add (d, F.smul (d, s, wW), F.smul (d, r, vW))
-    return (pk, ki)
-
-private noncomputable def lsagAnonToDDH (ringSize chalBits : ℕ → ℕ)
+private noncomputable def lsagAnonToMultiDDH (chalBits : ℕ → ℕ)
     (adv : WordLSAGAnonAdversary F) (bit : Bool) :
-    F.toPrimeOrderGroupFamily.DDHDistinguisher := fun n d u v w => do
-  let hWord := F.encode d v
+    F.toPrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher := fun n d u pairs => do
+  let hWord := F.encode d u
   let m := chalBits n
-  let pkKeyImgs ← F.lsagAnonSamplePairs ringSize n d u v w
+  let pkKeyImgs := pairs.map fun p => (F.encode d p.1, F.encode d p.2)
   let pkList := pkKeyImgs.map Prod.fst
   let res1 ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -267,85 +234,24 @@ private enc_structure encLSAGAnonSimCtx (F : DecodablePrimeOrderGroupFamily) :
   secParam : encUnary, desc : F.encDesc, chalBits : encUnary, tagBase : encBits,
   pkKeyImgs : (encList (encProd encBits encBits)), forbidKeys : (encList encBits)
 
-private abbrev WordDDHIn (F : PrimeOrderGroupFamily) :=
-  ℕ × F.Desc × List Bool × List Bool × List Bool
+private abbrev AnonDDHW (F : PrimeOrderGroupFamily) :=
+  ℕ × F.Desc × List Bool × List (List Bool × List Bool)
 
-private abbrev encWordDDHIn (F : PrimeOrderGroupFamily) : WordDDHIn F ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))
+private abbrev encAnonDDHW (F : PrimeOrderGroupFamily) : AnonDDHW F ↪ List Bool :=
+  encProd encUnary (encProd F.encDesc (encProd encBits (encList (encProd encBits encBits))))
 
-private theorem computableInPolyTime_ddhToWord :
+private theorem computableInPolyTime_multiDDHToWord :
     ComputableInPolyTime
-      (fun x : F.toPrimeOrderGroupFamily.DDHInput =>
+      (fun x : F.toPrimeOrderGroupFamily.SingleSecretMultiDDHInput =>
         (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-          F.encode x.groupParameters x.rightPublic, F.encode x.groupParameters x.candidateShared))
-      F.toPrimeOrderGroupFamily.encDDHInput (encWordDDHIn F.toPrimeOrderGroupFamily) :=
-  (ComputableInPolyTime.id' (encIn := F.toPrimeOrderGroupFamily.encDDHInput)).of_enc_eq fun x =>
-    (F.toPrimeOrderGroupFamily.encDDHInput_apply x).symm
-
-private theorem isPPTOn_lsagAnonSamplePairs {ringSize : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary) :
-    IsPPTOn F.toPrimeOrderGroupFamily.encDDHInput (encList (encProd encBits encBits))
-      (fun x => F.lsagAnonSamplePairs ringSize x.secParam x.groupParameters
-        x.leftPublic x.rightPublic x.candidateShared) := by
-  have hS : IsPPTOn F.toPrimeOrderGroupFamily.encDDHInput encNat
-      (fun x => F.sampleExp x.secParam x.groupParameters) :=
-    F.isPPTOn_sampleExp (F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime .id')
-      (F.toPrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime .id')
-  have hR : IsPPTOn (encProd F.toPrimeOrderGroupFamily.encDDHInput encNat) encNat
-      (fun p => F.sampleExp p.1.secParam p.1.groupParameters) :=
-    F.isPPTOn_sampleExp
-      (F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime (by fun_prop))
-      (F.toPrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime (by fun_prop))
-  have hx : ComputableInPolyTime
-      (fun p : (F.toPrimeOrderGroupFamily.DDHInput × ℕ) × ℕ => p.1.1)
-      (encProd (encProd F.toPrimeOrderGroupFamily.encDDHInput encNat) encNat)
-      F.toPrimeOrderGroupFamily.encDDHInput := by fun_prop
-  have hd := F.toPrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime hx
-  have hu := F.toPrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime hx
-  have hv := F.toPrimeOrderGroupFamily.encDDHInput_rightPublic_polyTime hx
-  have hw := F.toPrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime hx
-  have hg := F.toPrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
-  have hs : ComputableInPolyTime
-      (fun p : (F.toPrimeOrderGroupFamily.DDHInput × ℕ) × ℕ => p.1.2)
-      (encProd (encProd F.toPrimeOrderGroupFamily.encDDHInput encNat) encNat) encNat := by fun_prop
-  have hr : ComputableInPolyTime
-      (fun p : (F.toPrimeOrderGroupFamily.DDHInput × ℕ) × ℕ => p.2)
-      (encProd (encProd F.toPrimeOrderGroupFamily.encDDHInput encNat) encNat) encNat := by fun_prop
-  have hpk := F.toPrimeOrderGroupFamily.computableInPolyTime_add_comp hd
-    (F.toPrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hs hu)
-    (F.toPrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr hg)
-  have hki := F.toPrimeOrderGroupFamily.computableInPolyTime_add_comp hd
-    (F.toPrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hs hw)
-    (F.toPrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr hv)
-  have hInner : IsPPTOn (encProd F.toPrimeOrderGroupFamily.encDDHInput encNat)
-      (encProd encBits encBits)
-      (fun q => do
-        let r ← F.sampleExp q.1.secParam q.1.groupParameters
-        return (F.add (q.1.groupParameters,
-            F.smul (q.1.groupParameters, q.2, F.encode q.1.groupParameters q.1.leftPublic),
-            F.smul (q.1.groupParameters, r,
-              F.encode q.1.groupParameters (F.generator q.1.groupParameters))),
-          F.add (q.1.groupParameters,
-            F.smul (q.1.groupParameters, q.2,
-              F.encode q.1.groupParameters q.1.candidateShared),
-            F.smul (q.1.groupParameters, r, F.encode q.1.groupParameters q.1.rightPublic)))) :=
-    hR.bind_with (hpk.prod hki).isPPTOn
-  have hBody : IsPPTOn F.toPrimeOrderGroupFamily.encDDHInput (encProd encBits encBits)
-      (fun x => do
-        let s ← F.sampleExp x.secParam x.groupParameters
-        let r ← F.sampleExp x.secParam x.groupParameters
-        return (F.add (x.groupParameters,
-            F.smul (x.groupParameters, s, F.encode x.groupParameters x.leftPublic),
-            F.smul (x.groupParameters, r,
-              F.encode x.groupParameters (F.generator x.groupParameters))),
-          F.add (x.groupParameters,
-            F.smul (x.groupParameters, s,
-              F.encode x.groupParameters x.candidateShared),
-            F.smul (x.groupParameters, r, F.encode x.groupParameters x.rightPublic)))) :=
-    hS.bind_with hInner
-  exact (IsPPTOn.replicate hBody
-    (hring.comp (F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime .id'))).congr
-    fun x => congr_arg ProbComp.eval (by dsimp only [lsagAnonSamplePairs]; rfl)
+          x.pairs.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)))
+      F.toPrimeOrderGroupFamily.encSingleSecretMultiDDHInput
+      (encAnonDDHW F.toPrimeOrderGroupFamily) :=
+  (ComputableInPolyTime.id'
+    (encIn := F.toPrimeOrderGroupFamily.encSingleSecretMultiDDHInput)).of_enc_eq fun x => by
+    simp only [PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_apply, encAnonDDHW,
+      encProd_apply, PrimeOrderGroupFamily.encList_encCarrierPair]
+    rfl
 
 private theorem lsagAnonHashSim_isPPT :
     IsPPTOn (encProd encUnary (encProd encBits (encList (encProd encBits encBits))))
@@ -561,7 +467,7 @@ private theorem lsagAnonSimHandler_growth {Cs Ds : ℕ}
 
 private theorem isPPTOn_runAnonSim {Caller α β : Type} {encC : Caller ↪ List Bool}
     {source : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Bool β}
+    {program : α → FunctionOracleComp Bool β}
     (hprogram : IsOraclePPTOn source output program)
     {mkCtx : Caller → LSAGAnonSimCtx F}
     (hmkCtx : ComputableInPolyTime mkCtx encC (encLSAGAnonSimCtx F))
@@ -618,9 +524,6 @@ private theorem isPPTOn_runAnonSim {Caller α β : Type} {encC : Caller ↪ List
     hprepare hHandler hinitial (fun _ _ => True) (fun _ => trivial) hgrowth
     fun c req st _ res hmem => ⟨trivial, F.lsagAnonSimHandler_growth hsTable _ req st hmem⟩
 
-private abbrev AnonDDHW (F : PrimeOrderGroupFamily) :=
-  WordDDHIn F × List (List Bool × List Bool)
-
 private abbrev AnonOut1 :=
   (WordLSAGAnonChallenge × List Bool) × LSAGOracleState
 
@@ -631,61 +534,54 @@ private theorem isPPTOn_lsagAnonPhase2Run {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
     {adv : WordLSAGAnonAdversary F} (hPPT : adv.IsPPT) :
     IsPPTOn
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
       (encProd encBool encLSAGOracleState)
       (fun r : AnonW3 F.toPrimeOrderGroupFamily => (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (F.lsagAnonSimHandler r.1.1.1.1 r.1.1.1.2.1 (chalBits r.1.1.1.1)
-            r.1.1.1.2.2.2.1 r.1.1.2 (fun k =>
+          (F.lsagAnonSimHandler r.1.1.1 r.1.1.2.1 (chalBits r.1.1.1)
+            r.1.1.2.2.1 r.1.1.2.2.2 (fun k =>
               [r.1.2.1.1.ring.getD r.1.2.1.1.idx0 [],
                r.1.2.1.1.ring.getD r.1.2.1.1.idx1 []].contains k)))
-        (adv.guess (r.1.1.1.1, r.1.2.1.2, r.2.1))).run
+        (adv.guess (r.1.1.1, r.1.2.1.2, r.2.1))).run
           { r.1.2.2 with table := r.2.2 }) := by
   have hddh : ComputableInPolyTime
-      (fun r : AnonW3 F.toPrimeOrderGroupFamily => r.1.1.1)
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (fun r : AnonW3 F.toPrimeOrderGroupFamily => r.1.1)
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
-      (encWordDDHIn F.toPrimeOrderGroupFamily) := by fun_prop
+      (encAnonDDHW F.toPrimeOrderGroupFamily) := by fun_prop
   have hout : ComputableInPolyTime
       (fun r : AnonW3 F.toPrimeOrderGroupFamily => r.1.2)
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
       (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState) := by fun_prop
   have hcb : ComputableInPolyTime
-      (fun r : AnonW3 F.toPrimeOrderGroupFamily => chalBits r.1.1.1.1)
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (fun r : AnonW3 F.toPrimeOrderGroupFamily => chalBits r.1.1.1)
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits)))) encUnary :=
     hchal.comp (by fun_prop)
   have hmk : ComputableInPolyTime
       (fun r : AnonW3 F.toPrimeOrderGroupFamily =>
-        (⟨r.1.1.1.1, r.1.1.1.2.1, chalBits r.1.1.1.1, r.1.1.1.2.2.2.1, r.1.1.2,
+        (⟨r.1.1.1, r.1.1.2.1, chalBits r.1.1.1, r.1.1.2.2.1, r.1.1.2.2.2,
           [r.1.2.1.1.ring.getD r.1.2.1.1.idx0 [],
            r.1.2.1.1.ring.getD r.1.2.1.1.idx1 []]⟩ : LSAGAnonSimCtx F))
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
       (encLSAGAnonSimCtx F) := by fun_prop
   have hpr : ComputableInPolyTime
-      (fun r : AnonW3 F.toPrimeOrderGroupFamily => (r.1.1.1.1, r.1.2.1.2, r.2.1))
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (fun r : AnonW3 F.toPrimeOrderGroupFamily => (r.1.1.1, r.1.2.1.2, r.2.1))
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
       (encProd encUnary (encProd encBits encWordLSAGSig)) := by fun_prop
   have hin : ComputableInPolyTime
       (fun r : AnonW3 F.toPrimeOrderGroupFamily => { r.1.2.2 with table := r.2.2 })
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
       encLSAGOracleState := by fun_prop
@@ -695,77 +591,70 @@ private noncomputable def lsagAnonToDDHTail (chalBits : ℕ → ℕ)
     (adv : WordLSAGAnonAdversary F) (bit : Bool)
     (p : AnonDDHW F.toPrimeOrderGroupFamily) (out1 : AnonOut1) : ProbComp Bool :=
   let chalPk := out1.1.1.ring.getD (if bit then out1.1.1.idx1 else out1.1.1.idx0) []
-  if F.lsagAnonChallengeValid p.1.2.1 p.1.2.2.2.1 (p.2.map Prod.fst) out1.2 out1.1.1 &&
-      (p.2.find? fun kv => kv.1 == chalPk).isSome then do
-    let sigRes ← F.lsagSampleIdealSign p.1.1 p.1.2.1 (chalBits p.1.1) p.1.2.2.2.1
-      ((p.2.find? fun kv => kv.1 == chalPk).getD ([], [])).2
+  if F.lsagAnonChallengeValid p.2.1 p.2.2.1 (p.2.2.2.map Prod.fst) out1.2 out1.1.1 &&
+      (p.2.2.2.find? fun kv => kv.1 == chalPk).isSome then do
+    let sigRes ← F.lsagSampleIdealSign p.1 p.2.1 (chalBits p.1) p.2.2.1
+      ((p.2.2.2.find? fun kv => kv.1 == chalPk).getD ([], [])).2
       out1.1.1.ring out1.1.1.msg out1.2.table
     let res2 ← (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (F.lsagAnonSimHandler p.1.1 p.1.2.1 (chalBits p.1.1) p.1.2.2.2.1 p.2
+        (F.lsagAnonSimHandler p.1 p.2.1 (chalBits p.1) p.2.2.1 p.2.2.2
           (fun k => [out1.1.1.ring.getD out1.1.1.idx0 [],
             out1.1.1.ring.getD out1.1.1.idx1 []].contains k)))
-      (adv.guess (p.1.1, out1.1.2, sigRes.1))).run { out1.2 with table := sigRes.2 }
+      (adv.guess (p.1, out1.1.2, sigRes.1))).run { out1.2 with table := sigRes.2 }
     return res2.1
   else pure false
 
 private theorem isPPTOn_lsagAnonTailSign {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary) (bit : Bool) :
     IsPPTOn
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
       (encProd encWordLSAGSig (encList (encProd encBits encBits)))
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
         let chalPk := q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) []
-        F.lsagSampleIdealSign q.1.1.1 q.1.1.2.1 (chalBits q.1.1.1)
-          q.1.1.2.2.2.1 ((q.1.2.find? fun p => p.1 == chalPk).getD ([], [])).2
+        F.lsagSampleIdealSign q.1.1 q.1.2.1 (chalBits q.1.1)
+          q.1.2.2.1 ((q.1.2.2.2.find? fun p => p.1 == chalPk).getD ([], [])).2
           q.2.1.1.ring q.2.1.1.msg q.2.2.table) := by
   have hddh : ComputableInPolyTime
-      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => q.1.1)
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => q.1)
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
-      (encWordDDHIn F.toPrimeOrderGroupFamily) := by fun_prop
+      (encAnonDDHW F.toPrimeOrderGroupFamily) := by fun_prop
   have hout : ComputableInPolyTime
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => q.2)
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
       (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState) := by fun_prop
   have hfind : ComputableInPolyTime
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
-        q.1.2.find? fun p =>
+        q.1.2.2.2.find? fun p =>
           p.1 == q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) [])
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
       (encSilentOption (encProd encBits encBits)) :=
     ComputableInPolyTime.findWithInput (by fun_prop) (by fun_prop)
   have hopt : ComputableInPolyTime
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
-        (q.1.2.find? fun p =>
+        (q.1.2.2.2.find? fun p =>
           p.1 == q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) []).getD
           ([], []))
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
       (encProd encBits encBits) :=
     ComputableInPolyTime.optionGetDWithInput hfind (ComputableInPolyTime.const ([], []))
   have hcb : ComputableInPolyTime
-      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => chalBits q.1.1.1)
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 => chalBits q.1.1)
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState)) encUnary :=
     hchal.comp (by fun_prop)
   exact F.isPPTOn_lsagSampleIdealSign.preprocess (show ComputableInPolyTime
     (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
-      (⟨⟨q.1.1.1, q.1.1.2.1, chalBits q.1.1.1, q.1.1.2.2.2.1,
-        ((q.1.2.find? fun p =>
+      (⟨⟨q.1.1, q.1.2.1, chalBits q.1.1, q.1.2.2.1,
+        ((q.1.2.2.2.find? fun p =>
           p.1 == q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) []).getD
           ([], [])).2, q.2.1.1.ring, q.2.1.1.msg⟩, q.2.2.table⟩ : F.LSAGSampleIdealSignIn))
-    (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-        (encList (encProd encBits encBits)))
+    (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
       (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
     F.encLSAGSampleIdealSignIn by fun_prop)
 
@@ -773,26 +662,24 @@ private theorem isPPTOn_lsagAnonTail {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
     {adv : WordLSAGAnonAdversary F} (hPPT : adv.IsPPT) (bit : Bool) :
     IsPPTOn
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState)) encBool
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
         F.lsagAnonToDDHTail chalBits adv bit q.1 q.2) := by
   have hsig := F.isPPTOn_lsagAnonTailSign hchal bit
   have hp2Map : IsPPTOn
-      (encProd (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
           (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
         (encProd encWordLSAGSig (encList (encProd encBits encBits))))
       encBool
       (fun r : AnonW3 F.toPrimeOrderGroupFamily => do
         let res2 ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (F.lsagAnonSimHandler r.1.1.1.1 r.1.1.1.2.1 (chalBits r.1.1.1.1)
-              r.1.1.1.2.2.2.1 r.1.1.2 (fun k =>
+            (F.lsagAnonSimHandler r.1.1.1 r.1.1.2.1 (chalBits r.1.1.1)
+              r.1.1.2.2.1 r.1.1.2.2.2 (fun k =>
                 [r.1.2.1.1.ring.getD r.1.2.1.1.idx0 [],
                  r.1.2.1.1.ring.getD r.1.2.1.1.idx1 []].contains k)))
-          (adv.guess (r.1.1.1.1, r.1.2.1.2, r.2.1))).run
+          (adv.guess (r.1.1.1, r.1.2.1.2, r.2.1))).run
             { r.1.2.2 with table := r.2.2 }
         return res2.1) :=
     ((F.isPPTOn_lsagAnonPhase2Run hchal hPPT).map_with (f := fun _ res2 => res2.1)
@@ -800,12 +687,11 @@ private theorem isPPTOn_lsagAnonTail {chalBits : ℕ → ℕ}
       simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]; rfl
   have hCond : ComputableInPolyTime
       (fun q : AnonDDHW F.toPrimeOrderGroupFamily × AnonOut1 =>
-        F.lsagAnonChallengeValid q.1.1.2.1 q.1.1.2.2.2.1
-          (q.1.2.map Prod.fst) q.2.2 q.2.1.1 &&
-          (q.1.2.find? fun p =>
+        F.lsagAnonChallengeValid q.1.2.1 q.1.2.2.1
+          (q.1.2.2.2.map Prod.fst) q.2.2 q.2.1.1 &&
+          (q.1.2.2.2.find? fun p =>
             p.1 == q.2.1.1.ring.getD (if bit then q.2.1.1.idx1 else q.2.1.1.idx0) []).isSome)
-      (encProd (encProd (encWordDDHIn F.toPrimeOrderGroupFamily)
-          (encList (encProd encBits encBits)))
+      (encProd (encAnonDDHW F.toPrimeOrderGroupFamily)
         (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState))
       encBool := by
     dsimp only [lsagAnonChallengeValid]
@@ -814,65 +700,37 @@ private theorem isPPTOn_lsagAnonTail {chalBits : ℕ → ℕ}
     (ComputableInPolyTime.const false).isPPTOn).congr fun q => by
     dsimp only [lsagAnonToDDHTail]
 
-private noncomputable def lsagAnonAfterSample (chalBits : ℕ → ℕ)
-    (adv : WordLSAGAnonAdversary F) (bit : Bool)
-    (x : F.toPrimeOrderGroupFamily.DDHInput)
-    (pkKeyImgs : List (List Bool × List Bool)) : ProbComp Bool := do
-  let hWord := F.encode x.groupParameters x.rightPublic
-  let m := chalBits x.secParam
-  let pkList := pkKeyImgs.map Prod.fst
-  let res1 ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (F.lsagAnonSimHandler x.secParam x.groupParameters m hWord pkKeyImgs (fun _ => false)))
-    (adv.choose (x.secParam, ⟨x.groupParameters, hWord, pkList⟩))).run {}
-  F.lsagAnonToDDHTail chalBits adv bit
-    ((x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-      hWord, F.encode x.groupParameters x.candidateShared), pkKeyImgs) res1
-
 private theorem isPPTOn_lsagAnonPhase1DDH {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
     {adv : WordLSAGAnonAdversary F} (hPPT : adv.IsPPT) :
-    IsPPTOn
-      (encProd (encWordDDHIn F.toPrimeOrderGroupFamily) (encList (encProd encBits encBits)))
+    IsPPTOn (encAnonDDHW F.toPrimeOrderGroupFamily)
       (encProd (encProd encWordLSAGAnonChallenge encBits) encLSAGOracleState)
       (fun p : AnonDDHW F.toPrimeOrderGroupFamily => (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (F.lsagAnonSimHandler p.1.1 p.1.2.1 (chalBits p.1.1) p.1.2.2.2.1 p.2
+            (F.lsagAnonSimHandler p.1 p.2.1 (chalBits p.1) p.2.2.1 p.2.2.2
               (fun _ => false)))
-          (adv.choose (p.1.1, ⟨p.1.2.1, p.1.2.2.2.1, p.2.map Prod.fst⟩))).run {}) :=
+          (adv.choose (p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.map Prod.fst⟩))).run {}) :=
   (F.isPPTOn_runAnonSim hPPT.choosePPT
     (mkCtx := fun p : AnonDDHW F.toPrimeOrderGroupFamily =>
-      ⟨p.1.1, p.1.2.1, chalBits p.1.1, p.1.2.2.2.1, p.2, []⟩)
+      ⟨p.1, p.2.1, chalBits p.1, p.2.2.1, p.2.2.2, []⟩)
     (prepare := fun p : AnonDDHW F.toPrimeOrderGroupFamily =>
-      (p.1.1, ⟨p.1.2.1, p.1.2.2.2.1, p.2.map Prod.fst⟩))
+      (p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.map Prod.fst⟩))
     (by fun_prop) (by fun_prop) (ComputableInPolyTime.const {})).congr fun p => by simp
 
-private theorem isPPT_lsagAnonToDDH {ringSize chalBits : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
+private theorem isPPT_lsagAnonToMultiDDH {chalBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
     {adv : WordLSAGAnonAdversary F} (hPPT : adv.IsPPT) (bit : Bool) :
-    (F.lsagAnonToDDH ringSize chalBits adv bit).IsPPT := by
-  have hAll := (F.isPPTOn_lsagAnonPhase1DDH hchal hPPT).bind_with
-    (F.isPPTOn_lsagAnonTail hchal hPPT bit)
-  have hAfter : IsPPTOn
-      (encProd F.toPrimeOrderGroupFamily.encDDHInput (encList (encProd encBits encBits))) encBool
-      (fun q => F.lsagAnonAfterSample chalBits adv bit q.1 q.2) :=
-    (hAll.preprocess (show ComputableInPolyTime
-      (fun q : F.toPrimeOrderGroupFamily.DDHInput × List (List Bool × List Bool) =>
-        ((q.1.secParam, q.1.groupParameters, F.encode q.1.groupParameters q.1.leftPublic,
-          F.encode q.1.groupParameters q.1.rightPublic,
-          F.encode q.1.groupParameters q.1.candidateShared), q.2))
-      (encProd F.toPrimeOrderGroupFamily.encDDHInput (encList (encProd encBits encBits)))
-      (encProd (encWordDDHIn F.toPrimeOrderGroupFamily) (encList (encProd encBits encBits))) by
-      exact (F.computableInPolyTime_ddhToWord.comp (by fun_prop)).prod (by fun_prop))).congr
-      fun q => by dsimp only [lsagAnonAfterSample]
-  refine ((F.isPPTOn_lsagAnonSamplePairs hring).bind_with hAfter).congr fun x =>
-    congr_arg ProbComp.eval ?_
+    (F.lsagAnonToMultiDDH chalBits adv bit).IsPPT := by
+  have hAll := ((F.isPPTOn_lsagAnonPhase1DDH hchal hPPT).bind_with
+    (F.isPPTOn_lsagAnonTail hchal hPPT bit)).preprocess
+    F.computableInPolyTime_multiDDHToWord
+  rw [PrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher.isPPT_iff]
+  refine hAll.congr fun x => congr_arg ProbComp.eval ?_
   have hforb : ∀ a b k : List Bool, ([a, b].contains k) = (k == a || k == b) := by
     intro a b k
     simp only [List.contains, List.elem_cons, List.elem_nil]
     cases k == a <;> cases k == b <;> rfl
-  dsimp only [lsagAnonToDDH, lsagAnonAfterSample, lsagAnonToDDHTail]
+  dsimp only [lsagAnonToMultiDDH, lsagAnonToDDHTail]
   simp only [hforb]
 
 /-! ### Idealized anonymity game and real-to-ideal transition -/
@@ -1009,7 +867,7 @@ private theorem exists_lsagAnonChooseBounds (setup : ℕ → PMF F.Desc)
     F.exists_length_encWordLSAGPublicInput_both_le setup hdesc hring
   obtain ⟨cQ, dQ, hQB⟩ := hPPT.choosePPT.query_bounds
   obtain ⟨dc, dd, hReq⟩ := length_decoderWordLSAGSignReq_ring_le
-  obtain ⟨cO, dO, hOut⟩ := lsagRunWith_output_length_le hPPT.choosePPT
+  obtain ⟨cO, dO, hOut⟩ := hPPT.choosePPT.length_le
   let pubB : ℕ → ℕ := fun n => pubC * (n + 1) ^ pubD
   let Q1 : ℕ → ℕ := fun n => cQ * (pubB n + 1) ^ dQ
   let ringMax1 : ℕ → ℕ := fun n => dc * (Q1 n + 1) ^ dd
@@ -1023,7 +881,7 @@ private theorem exists_lsagAnonChooseBounds (setup : ℕ → PMF F.Desc)
   refine ⟨hqb.mono hQle, hqs.mono fun q hq _ => ?_, fun Store oracle s₀ res1 hmem => ?_⟩
   · exact (hReq q.2).trans (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hq.trans hQle) 1) _))
-  · exact (hOut x Store oracle s₀ res1.1 res1.2 hmem).trans
+  · exact (hOut x Store oracle s₀ res1.2 res1.1 hmem).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hx 1) _))
 
 private theorem lsagAnonChallenge_lens {chal : WordLSAGAnonChallenge} {st : List Bool} {B : ℕ}
@@ -1115,7 +973,7 @@ private theorem exists_lsagAnonGuessBounds (setup : ℕ → PMF F.Desc) {chalBit
   have ⟨cd, kd, hd⟩ := hdesc
   obtain ⟨elemB, ordB, heB, hoB, helem, hord, hcb⟩ :=
     F.exists_setupEncodeBounds setup hchal hdesc
-  obtain ⟨cS, dS, hsOut⟩ := lsagRunWith_output_length_le F.isOraclePPTOn_lsagSignWord
+  obtain ⟨cS, dS, hsOut⟩ := F.isOraclePPTOn_lsagSignWord.length_le
   let signInB : ℕ → ℕ := fun n =>
     16 * (n + cd * (n + 1) ^ kd + chalBits n + elemB n + outLen1 n + ordB n + 4)
   let sigLenB : ℕ → ℕ := fun n => cS * (signInB n + 1) ^ dS
@@ -1134,9 +992,43 @@ private theorem exists_lsagAnonGuessBounds (setup : ℕ → PMF F.Desc) {chalBit
     enc_len [encWordLSAGSignInput_apply]
   have hsig_le : (encWordLSAGSig sigRes.1).length ≤ sigLenB n := by
     have h1 := hsOut ⟨n, d, chalBits n, F.encode d (beta • F.generator d),
-      chal.ring, chal.msg, idx, s.val.bits⟩ _ _ tbl sigRes.1 sigRes.2 hmem
+      chal.ring, chal.msg, idx, s.val.bits⟩ _ _ tbl sigRes.2 sigRes.1 hmem
     exact h1.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) _))
   exact hGuess n stWord sigRes.1 hstl hsig_le
+
+private theorem lsagAnonPhase1_res_bounds {n Q1 rm1 out1 : ℕ} {d : F.Desc}
+    {ringSize chalBits : ℕ → ℕ} (beta : ZMod (F.order d))
+    (sks : Fin (ringSize n) → ZMod (F.order d)) (adv : WordLSAGAnonAdversary F)
+    {pkList : List (List Bool)}
+    (hpkEq : pkList = List.ofFn fun i : Fin (ringSize n) => F.encode d (sks i • F.generator d))
+    (hChoose : ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool))
+      (s₀ : Store) res1,
+      res1 ∈ (ProbOracleComp.runWith oracle
+        (adv.choose (n, ⟨d, F.encode d (beta • F.generator d), pkList⟩)) s₀).support →
+      (encProd encWordLSAGAnonChallenge encBits res1.1).length ≤ out1)
+    (hQ1 : (adv.choose
+      (n, ⟨d, F.encode d (beta • F.generator d), pkList⟩)).IsQueryBounded Q1)
+    (hRm1 : (adv.choose (n, ⟨d, F.encode d (beta • F.generator d), pkList⟩)).QueriesSatisfy
+      (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ rm1))
+    {res1 : (WordLSAGAnonChallenge × List Bool) × LSAGOracleState}
+    (hres1 : res1 ∈ (ProbOracleComp.runWith
+      (F.lsagWordROHandler n d (chalBits n) (F.encode d (beta • F.generator d))
+        (List.ofFn fun i : Fin (ringSize n) =>
+          (F.encode d (sks i • F.generator d), (sks i).val.bits)))
+      (adv.choose (n, ⟨d, F.encode d (beta • F.generator d), pkList⟩)) {}).support) :
+    res1.2.table.length ≤ Q1 * max 1 rm1 ∧ res1.1.1.ring.length ≤ out1 := by
+  rw [hpkEq] at hChoose hQ1 hRm1 hres1
+  have hres1' : res1 ∈ (ProbOracleComp.runWith
+      (F.lsagRestrictedWordROHandler n d (chalBits n) (F.encode d (beta • F.generator d))
+        (List.ofFn fun i : Fin (ringSize n) =>
+          (F.encode d (sks i • F.generator d), (sks i).val.bits)) (fun _ => false))
+      (adv.choose (n, ⟨d, F.encode d (beta • F.generator d),
+        List.ofFn fun i : Fin (ringSize n) =>
+          F.encode d (sks i • F.generator d)⟩)) {}).support := by
+    simpa only [F.lsagRestrictedWordROHandler_false] using hres1
+  have htbl1 : res1.2.table.length ≤ Q1 * max 1 rm1 := by
+    simpa using F.table_length_runWith_lsagRestrictedWordROHandler_le hQ1 hRm1 hres1'
+  exact ⟨htbl1, (lsagAnonChallenge_lens (hChoose LSAGOracleState _ {} res1 hres1)).1⟩
 
 private theorem lsagAnonPhase2_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize chalBits : ℕ → ℕ}
     (Q1 rm1 out1 Q2 rm2 : ℕ) (beta : ZMod (F.order d))
@@ -1227,15 +1119,8 @@ private theorem lsagAnonPhase2_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize ch
   refine CloseTo.bind_right _ fun res1 hres1 => ?_
   by_cases hval : F.lsagAnonChallengeValid d hWord pkList res1.2 res1.1.1
   · simp only [hval, ↓reduceIte]
-    have hres1' : res1 ∈ (ProbOracleComp.runWith
-        (F.lsagRestrictedWordROHandler n d (chalBits n) hWord keyPairs (fun _ => false))
-        (adv.choose (n, ⟨d, hWord, pkList⟩)) {}).support := by
-      simpa only [F.lsagRestrictedWordROHandler_false] using hres1
-    have htbl1 : res1.2.table.length ≤ Q1 * max 1 rm1 := by
-      have h := F.table_length_runWith_lsagRestrictedWordROHandler_le hQ1 hRm1 hres1'
-      simpa using h
-    have hout_le := hChoose LSAGOracleState _ {} res1 hres1
-    have hring_le := (lsagAnonChallenge_lens hout_le).1
+    obtain ⟨htbl1, hring_le⟩ :=
+      F.lsagAnonPhase1_res_bounds beta sks adv hpkEq hChoose hQ1 hRm1 hres1
     cases hfind : keyPairs.find? fun p =>
         p.1 == res1.1.1.ring.getD (if bit then res1.1.1.idx1 else res1.1.1.idx0) [] with
     | none => exact (CloseTo.refl _).mono zero_le
@@ -1250,7 +1135,8 @@ private theorem lsagAnonPhase2_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize ch
       have hidx : (if bit then res1.1.1.idx1 else res1.1.1.idx0) = res1.1.1.idx0 ∨
           (if bit then res1.1.1.idx1 else res1.1.1.idx0) = res1.1.1.idx1 := by
         cases bit <;> simp
-      obtain ⟨hq2, hrm2⟩ := hGuess (sks j) res1.1.1 _ res1.1.2 res1.2.table sigRes hout_le hidx hsig
+      obtain ⟨hq2, hrm2⟩ := hGuess (sks j) res1.1.1 _ res1.1.2 res1.2.table sigRes
+        (hChoose LSAGOracleState _ {} res1 hres1) hidx hsig
       have hc := F.closeTo_bind_lsagRestrictedWordROHandler_ideal (n := n) (m := chalBits n)
         d beta sks (fun k => k == res1.1.1.ring.getD res1.1.1.idx0 [] ||
           k == res1.1.1.ring.getD res1.1.1.idx1 [])
@@ -1334,13 +1220,8 @@ private theorem lsagAnonChallenge_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize
   refine CloseTo.bind_right _ fun res1 hres1 => ?_
   by_cases hval : F.lsagAnonChallengeValid d hWord pkList res1.2 res1.1.1
   · simp only [hval, ↓reduceIte]
-    have hres1' : res1 ∈ (ProbOracleComp.runWith
-        (F.lsagRestrictedWordROHandler n d (chalBits n) hWord keyPairs (fun _ => false))
-        (adv.choose (n, ⟨d, hWord, pkList⟩)) {}).support := by
-      simpa only [F.lsagRestrictedWordROHandler_false] using hres1
-    have htbl1 : res1.2.table.length ≤ Q1 * max 1 rm1 := by
-      simpa using F.table_length_runWith_lsagRestrictedWordROHandler_le hQ1 hRm1 hres1'
-    have hring_le := (lsagAnonChallenge_lens (hChoose LSAGOracleState _ {} res1 hres1)).1
+    obtain ⟨htbl1, hring_le⟩ :=
+      F.lsagAnonPhase1_res_bounds beta sks adv hpkEq hChoose hQ1 hRm1 hres1
     have hval' := hval
     simp only [lsagAnonChallengeValid, Bool.and_eq_true, Bool.not_eq_true'] at hval'
     have hpreIdx : F.lsagSignPrecheck d hWord res1.1.1.ring
@@ -1588,94 +1469,30 @@ private theorem closeTo_lsagAnonGame_ideal (setup : ℕ → PMF F.Desc) {ringSiz
 
 /-! ### Real DDH experiment equals idealized anonymity game -/
 
-private theorem find?_fst_eq_lookup (table : List (List Bool × List Bool)) (x : List Bool) :
-    (table.find? fun p => p.1 == x).elim none (fun kv => some kv.2) = table.lookup x := by
-  induction table with
-  | nil => rfl
-  | cons kv rest ih =>
-    dsimp only [List.find?, List.lookup]
-    have hsym : (kv.1 == x) = (x == kv.1) := by
-      by_cases h : kv.1 = x
-      · simp [h]
-      · simp [h, Ne.symm h]
-    rw [hsym]
-    cases hx : x == kv.1 <;> simp [ih]
-
 private theorem lsagAnonHashSim_eval (m : ℕ) (x : List Bool)
     (table : List (List Bool × List Bool)) :
     ProbComp.eval (lsagAnonHashSim m x table) = lsagHashStep m x table := by
-  have hlk := find?_fst_eq_lookup table x
   simp only [lsagAnonHashSim, lsagHashStep, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, BitString.uniformList]
-  cases h : table.find? fun p => p.1 == x with
+    BitString.eval_sampleList, BitString.uniformList, List.lookup_eq_map_find?,
+    BEq.comm (b := x)]
+  cases List.find? (fun p => x == p.1) table with
+  | none => simp [Function.comp_def, ← PMF.bind_pure_comp]
+  | some _ => simp [PMF.bind_const]
+
+private theorem find?_fst_isSome_eq_contains (l : List (List Bool × List Bool)) (pk : List Bool) :
+    (l.find? fun p => p.1 == pk).isSome = (l.map Prod.fst).contains pk := by
+  cases hf : l.find? fun p => p.1 == pk with
   | none =>
-    simp only [h, Option.elim] at hlk
-    rw [← hlk]
-    simp only [Option.elim, PMF.bind_map, Function.comp_def]
-    rw [← PMF.bind_pure_comp]
-    rfl
+    symm
+    exact Bool.eq_false_iff.mpr fun hmem => by
+      have h' : pk ∈ l.map Prod.fst := List.mem_of_elem_eq_true hmem
+      rw [List.mem_map] at h'
+      rcases h' with ⟨⟨_, _⟩, hm, rfl⟩
+      exact (List.find?_eq_none.mp hf _ hm) (beq_self_eq_true _)
   | some kv =>
-    simp only [h, Option.elim] at hlk
-    simp [← hlk]
-
-private theorem closeTo_sampleExp_uniform (n : ℕ) (d : F.Desc) :
-    CloseTo ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      (PMF.uniformOfFintype (ZMod (F.order d))) ((1 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  rw [Game.closeTo_iff_forall_advantage_map_le]
-  intro f
-  rw [PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-  simpa only [Function.comp_def, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
-    NNReal.coe_ofNat] using F.advantage_bind_sampleExp_le n d (fun x => PMF.pure (f x))
-
-private theorem closeTo_lsagAnonSamplePair_real {n : ℕ} {d : F.Desc}
-    (a b : ZMod (F.order d)) :
-    CloseTo
-      (do
-        let s ← ProbComp.eval (F.sampleExp n d)
-        let r ← ProbComp.eval (F.sampleExp n d)
-        return (F.add (d, F.smul (d, s, F.encode d (a • F.generator d)),
-            F.smul (d, r, F.encode d (F.generator d))),
-          F.add (d, F.smul (d, s, F.encode d ((a * b) • F.generator d)),
-            F.smul (d, r, F.encode d (b • F.generator d)))))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).map fun x =>
-        (F.encode d (x • F.generator d), F.smul (d, b.val, F.encode d (x • F.generator d))))
-      ((2 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  have hsamp := F.closeTo_sampleExp_uniform n d
-  let pairFn : ZMod (F.order d) → List Bool × List Bool := fun x =>
-    (F.encode d (x • F.generator d), F.smul (d, b.val, F.encode d (x • F.generator d)))
-  have heq : ∀ s r : ℕ,
-      (F.add (d, F.smul (d, s, F.encode d (a • F.generator d)),
-          F.smul (d, r, F.encode d (F.generator d))),
-        F.add (d, F.smul (d, s, F.encode d ((a * b) • F.generator d)),
-          F.smul (d, r, F.encode d (b • F.generator d)))) =
-        pairFn ((s : ZMod (F.order d)) * a + (r : ZMod (F.order d))) := by
-    intro s r
-    simp only [pairFn, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val, smul_smul]
-    refine Prod.ext (congrArg (F.encode d) ?_) (congrArg (F.encode d) ?_)
-    · rw [← add_smul]
-    · rw [← add_smul]; congr 1; ring
-  have h1 : CloseTo
-      ((ProbComp.eval (F.sampleExp n d)).bind fun s =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun r =>
-          PMF.pure (pairFn ((s : ZMod (F.order d)) * a + (r : ZMod (F.order d)))))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun s' =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r' =>
-          PMF.pure (pairFn (s' * a + r')))
-      ((2 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-    have hcmb := hsamp.bind fun s' _ => hsamp.bind_left fun r' => PMF.pure (pairFn (s' * a + r'))
-    simp only [PMF.bind_map] at hcmb
-    exact hcmb.mono (by rw [← ENNReal.coe_add, ← add_div]; norm_num)
-  have h2 :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun s' =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r' =>
-          PMF.pure (pairFn (s' * a + r'))) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).map pairFn := by
-    have hinner (s' : ZMod (F.order d)) := PMF.uniformOfFintype_bind_equiv
-      (Equiv.addLeft (s' * a)) (fun x => PMF.pure (pairFn x))
-    simp only [Equiv.coe_addLeft] at hinner
-    simp_rw [hinner, PMF.bind_const, ← PMF.bind_pure_comp]
-    rfl
-  simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, heq, h2] using h1
+    have hbeq := List.find?_some (p := fun p : List Bool × List Bool => p.1 == pk) hf
+    exact (List.elem_eq_true_of_mem (List.mem_map.mpr
+      ⟨kv, List.mem_of_find?_eq_some hf, beq_iff_eq.mp hbeq⟩)).symm
 
 private theorem lsagAnonSimHandler_closeTo_ideal {n m ringMax : ℕ} {d : F.Desc}
     {hWord : List Bool} {pkKeyImgs : List (List Bool × List Bool)}
@@ -1692,20 +1509,7 @@ private theorem lsagAnonSimHandler_closeTo_ideal {n m ringMax : ℕ} {d : F.Desc
   · dsimp only [lsagAnonSimHandler, lsagRestrictedIdealROHandler, lsagIdealROHandler]
     set req := decoderWordLSAGSignReq.decode word
     set pk := req.ring.getD req.signerIdx []
-    have hcont : (pkKeyImgs.find? fun p => p.1 == pk).isSome =
-        (pkKeyImgs.map Prod.fst).contains pk := by
-      cases hf : pkKeyImgs.find? fun p => p.1 == pk with
-      | none =>
-        symm
-        exact Bool.eq_false_iff.mpr fun hmem => by
-          have h' : pk ∈ pkKeyImgs.map Prod.fst := List.mem_of_elem_eq_true hmem
-          rw [List.mem_map] at h'
-          rcases h' with ⟨⟨k, v⟩, hkvm, rfl⟩
-          exact (List.find?_eq_none.mp hf (pk, v) hkvm) (beq_self_eq_true _)
-      | some kv =>
-        have hbeq := List.find?_some (p := fun p : List Bool × List Bool => p.1 == pk) hf
-        exact (List.elem_eq_true_of_mem (List.mem_map.mpr
-          ⟨kv, List.mem_of_find?_eq_some hf, beq_iff_eq.mp hbeq⟩)).symm
+    have hcont := find?_fst_isSome_eq_contains pkKeyImgs pk
     by_cases hf : forbid pk
     · simp only [hf, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         ProbComp.eval_pure]
@@ -1717,11 +1521,8 @@ private theorem lsagAnonSimHandler_closeTo_ideal {n m ringMax : ℕ} {d : F.Desc
           have hpk_eq : kv.1 = pk :=
             beq_iff_eq.mp (List.find?_some (p := fun p : List Bool × List Bool => p.1 == pk) hkv)
           have hki : kv.2 = F.smul (d, beta.val, pk) := by rw [← hpk_eq]; exact hInv kv hkv'
-          have hpre' := hp
-          simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre'
-          have hpos : 0 < req.ring.length := lt_of_le_of_lt (Nat.zero_le _) hpre'.1.2
           have hc := (F.closeTo_lsagSampleIdealSign_ideal n d m hWord
-            (F.smul (d, beta.val, pk)) req.ring req.msg st.table hpos).map
+            (F.smul (d, beta.val, pk)) req.ring req.msg st.table).map
             (fun res => (encWordLSAGSig res.1,
               ({ table := res.2
                  signedPairs := (req.ring, req.msg) :: st.signedPairs
@@ -1747,47 +1548,9 @@ private theorem lsagAnonSimHandler_closeTo_ideal {n m ringMax : ℕ} {d : F.Desc
       ProbComp.eval_bind, ProbComp.eval_pure, lsagAnonHashSim_eval]
     exact (CloseTo.refl _).mono (by simp)
 
-private theorem closeTo_runWith_pointwise {α Store : Type} {Q : ℕ} {P : Bool × List Bool → Prop}
-    (h₁ h₂ : Bool × List Bool → StateT Store PMF (List Bool))
-    (prog : WordOracleComp Bool α) (hd : prog.IsQueryBounded Q)
-    (hq : prog.QueriesSatisfy P) (ε : ℝ≥0)
-    (hstep : ∀ q, P q → ∀ st, CloseTo (h₁ q st) (h₂ q st) (ε : ℝ≥0∞)) (st : Store) :
-    CloseTo (ProbOracleComp.runWith h₁ prog st) (ProbOracleComp.runWith h₂ prog st)
-      (((Q : ℕ) : ℝ≥0) * ε : ℝ≥0) := by
-  induction hd generalizing st with
-  | pure a m =>
-    simp only [ProbOracleComp.runWith_pure, ENNReal.coe_mul, ENNReal.coe_natCast]
-    exact (CloseTo.refl _).mono (by simp)
-  | liftBind q cont m hm ih =>
-    obtain ⟨hp, hq'⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hq
-    change ∀ a, ProbOracleComp.QueriesSatisfy P (cont a) at hq'
-    rcases q with k | q
-    · have hstepL (h : Bool × List Bool → StateT Store PMF (List Bool)) :
-          ProbOracleComp.runWith h (OracleComp.query (Sum.inl k) >>= cont) st =
-            (ProbComp.unifOracle k).bind fun a => ProbOracleComp.runWith h (cont a) st := by
-        rw [ProbOracleComp.runWith_bind]
-        change (((StateT.lift (ProbComp.unifOracle k) : StateT Store PMF _) st).bind
-            PMF.pure).bind (fun x => ProbOracleComp.runWith h (cont x.1) x.2) = _
-        simp only [StateT.lift, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-          PMF.bind_pure, PMF.bind_bind, PMF.pure_bind]
-      rw [hstepL h₁, hstepL h₂]
-      exact CloseTo.bind_right _ fun a _ => ih a (hq' a) st
-    · have hstepR (h : Bool × List Bool → StateT Store PMF (List Bool)) :
-          ProbOracleComp.runWith h (OracleComp.query (Sum.inr q) >>= cont) st =
-            (h q st).bind fun x => ProbOracleComp.runWith h (cont x.1) x.2 := by
-        rw [ProbOracleComp.runWith_bind]
-        change ((h q st).bind PMF.pure).bind
-            (fun x => ProbOracleComp.runWith h (cont x.1) x.2) = _
-        rw [PMF.bind_pure]
-      rw [hstepR h₁, hstepR h₂]
-      simp only [Sum.elim_inr]
-      refine ((hstep q hp st).bind fun x _ => ih x.1 (hq' x.1) x.2).mono
-        (δ := ((((m + 1 : ℕ) : ℝ≥0) * ε : ℝ≥0) : ℝ≥0∞)) ?_
-      simp [ENNReal.coe_add, ENNReal.coe_mul, add_mul, one_mul, add_comm]
-
 private theorem eval_run_interpret_runWith {α Store : Type}
     (oracle : Bool × List Bool → StateT Store ProbComp (List Bool))
-    (prog : WordOracleComp Bool α) (st : Store) :
+    (prog : FunctionOracleComp Bool α) (st : Store) :
     ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler
         (fun k => StateT.lift (ProbComp.unifFin k)) oracle) prog).run st) =
       ProbOracleComp.runWith (fun q s => ProbComp.eval (oracle q s)) prog st := by
@@ -1817,63 +1580,22 @@ private noncomputable def lsagAnonSimInner (chalBits : ℕ → ℕ)
     else
       PMF.pure false
 
-private theorem eval_lsagAnonToDDH (ringSize chalBits : ℕ → ℕ)
+private theorem eval_lsagAnonToMultiDDH (chalBits : ℕ → ℕ)
     (adv : WordLSAGAnonAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc)
-    (u v w : F.Carrier d) :
-    ProbComp.eval (F.lsagAnonToDDH ringSize chalBits adv bit n d u v w) =
-      (ProbComp.eval (F.lsagAnonSamplePairs ringSize n d u v w)).bind fun pkKeyImgs =>
-        F.lsagAnonSimInner chalBits adv bit n d (F.encode d v) pkKeyImgs := by
-  dsimp only [lsagAnonToDDH, lsagAnonSimInner]
-  simp only [ProbComp.eval_bind]
-  refine congrArg (PMF.bind _) (funext fun pkKeyImgs => ?_)
-  rw [eval_run_interpret_runWith]
+    (u : F.Carrier d) (pairs : List (F.Carrier d × F.Carrier d)) :
+    ProbComp.eval (F.lsagAnonToMultiDDH chalBits adv bit n d u pairs) =
+      F.lsagAnonSimInner chalBits adv bit n d (F.encode d u)
+        (pairs.map fun p => (F.encode d p.1, F.encode d p.2)) := by
+  dsimp only [lsagAnonToMultiDDH, lsagAnonSimInner]
+  simp only [ProbComp.eval_bind, eval_run_interpret_runWith]
   refine congrArg (PMF.bind _) (funext fun res1 => ?_)
-  by_cases hc : F.lsagAnonChallengeValid d (F.encode d v) (pkKeyImgs.map Prod.fst)
-      res1.2 res1.1.1 && (pkKeyImgs.find? fun p =>
+  by_cases hc : F.lsagAnonChallengeValid d (F.encode d u)
+      ((pairs.map fun p => (F.encode d p.1, F.encode d p.2)).map Prod.fst)
+      res1.2 res1.1.1 && ((pairs.map fun p => (F.encode d p.1, F.encode d p.2)).find? fun p =>
         p.1 == res1.1.1.ring.getD (if bit then res1.1.1.idx1 else res1.1.1.idx0) []).isSome
   · simp only [hc, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       eval_run_interpret_runWith]
   · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
-
-private theorem closeTo_lsagAnonSamplePairs_real (ringSize : ℕ → ℕ) {n : ℕ} {d : F.Desc}
-    (a b : ZMod (F.order d)) :
-    CloseTo
-      (ProbComp.eval (F.lsagAnonSamplePairs ringSize n d
-        (a • F.generator d) (b • F.generator d) ((a * b) • F.generator d)))
-      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).map fun sks =>
-        List.ofFn fun i : Fin (ringSize n) =>
-          (F.encode d (sks i • F.generator d),
-           F.smul (d, b.val, F.encode d (sks i • F.generator d))))
-      ((((2 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  let pairFn : ZMod (F.order d) → List Bool × List Bool := fun x =>
-    (F.encode d (x • F.generator d), F.smul (d, b.val, F.encode d (x • F.generator d)))
-  let single : ProbComp (List Bool × List Bool) := do
-    let s ← F.sampleExp n d
-    let r ← F.sampleExp n d
-    return (F.add (d, F.smul (d, s, F.encode d (a • F.generator d)),
-        F.smul (d, r, F.encode d (F.generator d))),
-      F.add (d, F.smul (d, s, F.encode d ((a * b) • F.generator d)),
-        F.smul (d, r, F.encode d (b • F.generator d))))
-  have hrep : ProbComp.eval (F.lsagAnonSamplePairs ringSize n d
-      (a • F.generator d) (b • F.generator d) ((a * b) • F.generator d)) =
-      (PMF.piFin fun _ : Fin (ringSize n) => ProbComp.eval single).map List.ofFn := by
-    rw [lsagAnonSamplePairs, ProbComp.eval_replicate_iid, ← PMF.piFin_const]
-  have hsingle : CloseTo (ProbComp.eval single)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).map pairFn)
-      (((2 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    simpa only [single, pairFn, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure] using F.closeTo_lsagAnonSamplePair_real a b
-  have hpi := (Probability.CloseTo.piFin (k := ringSize n) fun _ => hsingle).map List.ofFn
-  have hrhs : (PMF.piFin fun _ : Fin (ringSize n) =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).map pairFn).map List.ofFn =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).map fun sks =>
-        List.ofFn fun i : Fin (ringSize n) => pairFn (sks i) := by
-    rw [PMF.piFin_const, PMF.iid_map, PMF.map_comp]
-    rfl
-  rw [← hrep, hrhs] at hpi
-  refine hpi.mono (le_of_eq ?_)
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
-  exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
 
 private theorem lsagAnon_pkKeyImgs_findSome {L : ℕ} {d : F.Desc}
     (f : Fin L → ZMod (F.order d) × ZMod (F.order d)) (pk : List Bool) :
@@ -2026,9 +1748,11 @@ private theorem lsagAnonDDHReal_phase2_ro_closeTo {n Q2 rm2 : ℕ} {d : F.Desc}
     dsimp only [hWord, chal, pk] at hmem
     simpa only [hsmul_pk] using hmem
   obtain ⟨hqb, hqs⟩ := hGuess (b • F.generator d) ((b * sks j) • F.generator d) sigRes hmem'
-  exact (closeTo_runWith_pointwise _ _ _ hqb hqs (((rm2 : ℕ) : ℝ≥0) / 2 ^ n)
+  exact ((ProbOracleComp.closeTo_runWith_of_queriesSatisfy
     (fun q hq st => F.lsagAnonSimHandler_closeTo_ideal _ hInv q hq st)
-    { res1.2 with table := sigRes.2 }).map Prod.fst
+    hqb hqs { res1.2 with table := sigRes.2 }).map Prod.fst).mono (le_of_eq (by
+      simp only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_mul,
+        ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat]))
 
 private theorem lsagAnonDDHReal_phase2_closeTo {n Q2 rm2 out1 : ℕ} {d : F.Desc}
     {ringSize chalBits : ℕ → ℕ} (b : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d))
@@ -2081,11 +1805,9 @@ private theorem lsagAnonDDHReal_phase2_closeTo {n Q2 rm2 out1 : ℕ} {d : F.Desc
     dsimp only [opt, pkKeyImgs]
     simp only [hval, his, Bool.and_self, ↓reduceIte, hki_eq]
     have hP2 := F.lsagAnonDDHReal_phase2_ro_closeTo b sks adv bit hGuess j hsmul_pk
-    simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre0
-    have hpos : 0 < chal.ring.length := lt_of_le_of_lt (Nat.zero_le _) hpre0.1.2
     obtain ⟨hrl, _, _, _, _, _⟩ := lsagAnonChallenge_lens hOut1
     have hCh := ((F.closeTo_lsagSampleIdealSign_ideal n d (chalBits n) hWord
-      (F.smul (d, b.val, pk)) chal.ring chal.msg res1.2.table hpos).bind_left
+      (F.smul (d, b.val, pk)) chal.ring chal.msg res1.2.table).bind_left
       (fun sigRes => (ProbOracleComp.runWith
         (F.lsagRestrictedIdealROHandler d (chalBits n) hWord pkList b
           (fun k => k == pk0 || k == pk1))
@@ -2125,20 +1847,14 @@ private theorem closeTo_ddhReal_lsagAnonToDDH_phase1 {n Q1 rm1 : ℕ} {d : F.Des
   have hInv : ∀ kv ∈ pkKeyImgs, kv.2 = F.smul (d, b.val, kv.1) := by
     simp only [pkKeyImgs, List.mem_ofFn]; rintro _ ⟨i, rfl⟩; rfl
   rw [← F.lsagRestrictedIdealROHandler_false]
-  refine (closeTo_runWith_pointwise
-    (fun q s => ProbComp.eval (F.lsagAnonSimHandler n d (chalBits n)
-      (F.encode d (b • F.generator d)) pkKeyImgs (fun _ => false) q s))
-    (F.lsagRestrictedIdealROHandler d (chalBits n) (F.encode d (b • F.generator d)) pkList b
-      (fun _ => false))
-    (adv.choose (n, ⟨d, F.encode d (b • F.generator d), pkList⟩))
-    hQ1 hRm1 (((rm1 : ℕ) : ℝ≥0) / 2 ^ n)
+  refine (ProbOracleComp.closeTo_runWith_of_queriesSatisfy
     (fun q hq st => by
       simpa only [hpkL] using F.lsagAnonSimHandler_closeTo_ideal
         (n := n) (m := chalBits n) (ringMax := rm1) (d := d)
         (hWord := F.encode d (b • F.generator d)) (pkKeyImgs := pkKeyImgs) (beta := b)
         (fun _ => false) hInv q hq st)
-    ({} : LSAGOracleState)).mono (ENNReal.coe_le_coe.mpr (le_of_eq (by
-      simp only [Nat.cast_mul]; ring)))
+    hQ1 hRm1 ({} : LSAGOracleState)).mono (le_of_eq (by
+      simp [ENNReal.coe_div (pow_ne_zero n two_ne_zero), mul_div_assoc]))
 
 private theorem closeTo_ddhReal_lsagAnonToDDH_inner {n Q1 rm1 out1 Q2 rm2 : ℕ} {d : F.Desc}
     {ringSize chalBits : ℕ → ℕ} (b : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d))
@@ -2217,223 +1933,52 @@ private theorem closeTo_ddhReal_lsagAnonToDDH_inner {n Q1 rm1 out1 Q2 rm2 : ℕ}
   exact (hP1.bind hP2).mono (ENNReal.coe_le_coe.mpr (le_of_eq (by
     simp only [Nat.cast_add]; ring)))
 
-private theorem closeTo_ddhReal_lsagAnonToDDH_sample (ringSize chalBits : ℕ → ℕ)
-    (adv : WordLSAGAnonAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc) :
-    CloseTo
-      (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
-        (F.lsagAnonToDDH ringSize chalBits adv bit n d)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).bind fun sks =>
-          F.lsagAnonSimInner chalBits adv bit n d (F.encode d (b • F.generator d))
-            (List.ofFn fun i : Fin (ringSize n) =>
-              (F.encode d (sks i • F.generator d),
-                F.smul (d, b.val, F.encode d (sks i • F.generator d)))))
-      ((((2 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  simp only [eval_ddhRealExperiment, eval_lsagAnonToDDH]
-  have h1 : CloseTo
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (ProbComp.eval (F.lsagAnonSamplePairs ringSize n d
-            (a • F.generator d) (b • F.generator d) ((a * b) • F.generator d))).bind
-            fun pkKeyImgs =>
-              F.lsagAnonSimInner chalBits adv bit n d (F.encode d (b • F.generator d))
-                pkKeyImgs)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun _ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).bind fun sks =>
-            F.lsagAnonSimInner chalBits adv bit n d (F.encode d (b • F.generator d))
-              (List.ofFn fun i : Fin (ringSize n) =>
-                (F.encode d (sks i • F.generator d),
-                  F.smul (d, b.val, F.encode d (sks i • F.generator d)))))
-      ((((2 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    refine CloseTo.bind_right _ fun a _ => CloseTo.bind_right _ fun b _ => ?_
-    have hbl := (F.closeTo_lsagAnonSamplePairs_real ringSize (n := n) a b).bind_left
-      (fun pkKeyImgs => F.lsagAnonSimInner chalBits adv bit n d
-        (F.encode d (b • F.generator d)) pkKeyImgs)
-    simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using hbl
-  simpa only [PMF.bind_const] using h1
-
-private theorem closeTo_ddhReal_lsagAnonToDDH_ideal (setup : ℕ → PMF F.Desc)
+private theorem closeTo_multiDDHReal_lsagAnonToMultiDDH_ideal (setup : ℕ → PMF F.Desc)
     {ringSize chalBits : ℕ → ℕ} (hring : ComputableInPolyTime ringSize encUnary encUnary)
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k)
     (adv : WordLSAGAnonAdversary F) (hPPT : adv.IsPPT) (bit : Bool) :
     ∃ num : ℕ → ℕ, PolynomiallyBounded num ∧
       ∀ n, CloseTo
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup (F.lsagAnonToDDH ringSize chalBits adv bit) n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv bit) n)
         (F.lsagAnonIdealGame setup ringSize chalBits adv bit n)
         (((num n : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   obtain ⟨pubB, Q1, rm1, out1, _, hQ1P, hrm1P, hout1P, _, hIdeal, hChoose⟩ :=
     F.exists_lsagAnonChooseBounds setup hdesc hring hPPT
   obtain ⟨Q2, rm2, hQ2P, hrm2P, hGuess⟩ :=
     F.exists_lsagAnonDDHGuessBounds setup hchal hdesc hout1P hPPT
-  have hringP : PolynomiallyBounded ringSize := hring.polynomiallyBounded
-  let num : ℕ → ℕ := fun n => 2 * ringSize n + Q1 n * rm1 n + Q2 n * rm2 n + out1 n
+  let num : ℕ → ℕ := fun n => Q1 n * rm1 n + Q2 n * rm2 n + out1 n
   refine ⟨num, by dsimp [num]; fun_prop, fun n => ?_⟩
-  simp only [PrimeOrderGroupFamily.ddhRealGame, lsagAnonIdealGame, Game.withSetup,
-    PMF.monad_bind_eq_bind]
+  simp only [PrimeOrderGroupFamily.singleSecretMultiDDHRealGame, lsagAnonIdealGame,
+    PrimeOrderGroupFamily.multiDDHRealTupleLaw, PMF.monad_bind_eq_bind]
   refine (CloseTo.bind_right_tsum (setup n)
     (err := fun _ => (((num n : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) fun d hdn => ?_).mono ?_
-  · have hB : CloseTo
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).bind fun sks =>
-            F.lsagAnonSimInner chalBits adv bit n d (F.encode d (b • F.generator d))
-              (List.ofFn fun i : Fin (ringSize n) =>
-                (F.encode d (sks i • F.generator d),
-                  F.smul (d, b.val, F.encode d (sks i • F.generator d)))))
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).bind fun sks =>
-            F.lsagAnonIdealInner chalBits adv bit n d b
-              (List.ofFn fun i : Fin (ringSize n) => F.encode d (sks i • F.generator d)))
-        ((((Q1 n * rm1 n + Q2 n * rm2 n + out1 n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-      refine CloseTo.bind_right _ fun b _ => CloseTo.bind_right _ fun sks _ => ?_
-      obtain ⟨hQ1, hRm1, hOut1⟩ := hChoose n _ (hIdeal n d hdn b sks)
-      exact F.closeTo_ddhReal_lsagAnonToDDH_inner b sks adv bit hQ1 hRm1 hOut1
-        fun v ki chal stWord tbl sigRes hc hs => hGuess n d hdn v ki chal stWord tbl sigRes hc hs
-    refine ((F.closeTo_ddhReal_lsagAnonToDDH_sample ringSize chalBits adv bit n d).trans hB).mono
-      (ENNReal.coe_le_coe.mpr (le_of_eq ?_))
-    dsimp [num]
-    simp only [Nat.cast_add]
-    ring
+  · refine CloseTo.bind_right _ fun b _ => ?_
+    rw [PMF.bind_map, ← Probability.PMF.iid_uniformOfFintype]
+    refine CloseTo.bind_right _ fun sks _ => ?_
+    dsimp only [Function.comp_def]
+    rw [eval_lsagAnonToMultiDDH, List.map_ofFn]
+    have hmapEq : (List.ofFn fun i : Fin (ringSize n) =>
+        (F.encode d (sks i • F.generator d), F.encode d ((b * sks i) • F.generator d))) =
+        List.ofFn fun i : Fin (ringSize n) =>
+          (F.encode d (sks i • F.generator d),
+            F.smul (d, b.val, F.encode d (sks i • F.generator d))) := by
+      refine congrArg List.ofFn (funext fun i => Prod.ext rfl ?_)
+      rw [F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
+    rw [show (List.ofFn ((fun p : F.Carrier d × F.Carrier d =>
+        (F.encode d p.1, F.encode d p.2)) ∘ fun i : Fin (ringSize n) =>
+          (sks i • F.generator d, (b * sks i) • F.generator d))) =
+        List.ofFn fun i : Fin (ringSize n) =>
+          (F.encode d (sks i • F.generator d),
+            F.smul (d, b.val, F.encode d (sks i • F.generator d))) from hmapEq]
+    obtain ⟨hQ1, hRm1, hOut1⟩ := hChoose n _ (hIdeal n d hdn b sks)
+    exact (F.closeTo_ddhReal_lsagAnonToDDH_inner b sks adv bit hQ1 hRm1 hOut1
+      fun v ki chal stWord tbl sigRes hc hs =>
+        hGuess n d hdn v ki chal stWord tbl sigRes hc hs).mono (by dsimp [num]; exact le_rfl)
   · rw [ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
 
-/-! ### Random DDH experiment anonymity invariance -/
-
-private noncomputable def ddhLinEquiv {q : ℕ} [Fact (Nat.Prime q)]
-    (a b c : ZMod q) (h : c ≠ a * b) : ZMod q × ZMod q ≃ ZMod q × ZMod q where
-  toFun p := (p.1 * a + p.2, p.1 * c + p.2 * b)
-  invFun p :=
-    let s := (p.2 - p.1 * b) * (c - a * b)⁻¹
-    (s, p.1 - s * a)
-  left_inv p := by
-    have hdet : c - a * b ≠ 0 := sub_ne_zero.mpr h
-    have hs : (p.1 * c + p.2 * b - (p.1 * a + p.2) * b) * (c - a * b)⁻¹ = p.1 := by
-      rw [show p.1 * c + p.2 * b - (p.1 * a + p.2) * b = p.1 * (c - a * b) by ring,
-        mul_assoc, mul_inv_cancel₀ hdet, mul_one]
-    ext <;> dsimp only
-    · exact hs
-    · rw [hs]; ring
-  right_inv p := by
-    have hdet : c - a * b ≠ 0 := sub_ne_zero.mpr h
-    ext <;> dsimp only
-    · ring
-    · rw [show (p.2 - p.1 * b) * (c - a * b)⁻¹ * c +
-          (p.1 - (p.2 - p.1 * b) * (c - a * b)⁻¹ * a) * b =
-          (p.2 - p.1 * b) * ((c - a * b)⁻¹ * (c - a * b)) + p.1 * b by ring,
-        inv_mul_cancel₀ hdet, mul_one]
-      ring
-
-private theorem closeTo_lsagAnonSamplePair_random {n : ℕ} {d : F.Desc}
-    (a b c : ZMod (F.order d)) (hne : c ≠ a * b) :
-    CloseTo
-      (do
-        let s ← ProbComp.eval (F.sampleExp n d)
-        let r ← ProbComp.eval (F.sampleExp n d)
-        return (F.add (d, F.smul (d, s, F.encode d (a • F.generator d)),
-            F.smul (d, r, F.encode d (F.generator d))),
-          F.add (d, F.smul (d, s, F.encode d (c • F.generator d)),
-            F.smul (d, r, F.encode d (b • F.generator d)))))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun y =>
-          (F.encode d (x • F.generator d), F.encode d (y • F.generator d)))
-      ((2 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  have hsamp := F.closeTo_sampleExp_uniform n d
-  let pairFn : ZMod (F.order d) × ZMod (F.order d) → List Bool × List Bool := fun p =>
-    (F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d))
-  have heq : ∀ s r : ℕ,
-      (F.add (d, F.smul (d, s, F.encode d (a • F.generator d)),
-          F.smul (d, r, F.encode d (F.generator d))),
-        F.add (d, F.smul (d, s, F.encode d (c • F.generator d)),
-          F.smul (d, r, F.encode d (b • F.generator d)))) =
-        pairFn (ddhLinEquiv a b c hne ((s : ZMod (F.order d)), (r : ZMod (F.order d)))) := by
-    intro s r
-    simp only [pairFn, ddhLinEquiv, Equiv.coe_fn_mk, F.smul_encode, F.add_encode]
-    refine Prod.ext (congrArg (F.encode d) ?_) (congrArg (F.encode d) ?_)
-    · simp only [smul_smul, ← add_smul]
-    · simp only [smul_smul, ← add_smul]
-  have h1 : CloseTo
-      ((ProbComp.eval (F.sampleExp n d)).bind fun s =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun r =>
-          PMF.pure (pairFn (ddhLinEquiv a b c hne
-            ((s : ZMod (F.order d)), (r : ZMod (F.order d))))))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun s' =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r' =>
-          PMF.pure (pairFn (ddhLinEquiv a b c hne (s', r'))))
-      ((2 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-    have hcmb := hsamp.bind fun s' _ =>
-      hsamp.bind_left fun r' => PMF.pure (pairFn (ddhLinEquiv a b c hne (s', r')))
-    simp only [PMF.bind_map] at hcmb
-    exact hcmb.mono (by rw [← ENNReal.coe_add, ← add_div]; norm_num)
-  have h2 :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun s' =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r' =>
-          PMF.pure (pairFn (ddhLinEquiv a b c hne (s', r')))) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun y => pairFn (x, y) := by
-    rw [PMF.uniformOfFintype_bind_bind_equiv (ddhLinEquiv a b c hne)
-      (fun p => PMF.pure (pairFn p))]
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-  simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, heq, h2] using h1
-
-private theorem closeTo_lsagAnonSamplePairs_random (ringSize : ℕ → ℕ) {n : ℕ} {d : F.Desc}
-    (a b c : ZMod (F.order d)) (hne : c ≠ a * b) :
-    CloseTo
-      (ProbComp.eval (F.lsagAnonSamplePairs ringSize n d
-        (a • F.generator d) (b • F.generator d) (c • F.generator d)))
-      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).bind fun xVec =>
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).map fun yVec =>
-          List.ofFn fun i : Fin (ringSize n) =>
-            (F.encode d (xVec i • F.generator d), F.encode d (yVec i • F.generator d)))
-      ((((2 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  let single : ProbComp (List Bool × List Bool) := do
-    let s ← F.sampleExp n d
-    let r ← F.sampleExp n d
-    return (F.add (d, F.smul (d, s, F.encode d (a • F.generator d)),
-        F.smul (d, r, F.encode d (F.generator d))),
-      F.add (d, F.smul (d, s, F.encode d (c • F.generator d)),
-        F.smul (d, r, F.encode d (b • F.generator d))))
-  let pairFn : ZMod (F.order d) × ZMod (F.order d) → List Bool × List Bool := fun p =>
-    (F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d))
-  have hrep : ProbComp.eval (F.lsagAnonSamplePairs ringSize n d
-      (a • F.generator d) (b • F.generator d) (c • F.generator d)) =
-      (PMF.piFin fun _ : Fin (ringSize n) => ProbComp.eval single).map List.ofFn := by
-    rw [lsagAnonSamplePairs, ProbComp.eval_replicate_iid, ← PMF.piFin_const]
-  have hsingle : CloseTo (ProbComp.eval single)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun y => pairFn (x, y))
-      (((2 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    simpa only [single, pairFn, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure] using F.closeTo_lsagAnonSamplePair_random a b c hne
-  have hpi := (Probability.CloseTo.piFin (k := ringSize n) fun _ => hsingle).map List.ofFn
-  have hrhs : (PMF.piFin fun _ : Fin (ringSize n) =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun y => pairFn (x, y)).map List.ofFn =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).bind fun xVec =>
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (ringSize n)).map fun yVec =>
-          List.ofFn fun i : Fin (ringSize n) => pairFn (xVec i, yVec i) := by
-    let μ := PMF.uniformOfFintype (ZMod (F.order d))
-    have h1 : (μ.bind fun x => μ.map fun y => pairFn (x, y)) =
-        (μ.bind fun x => μ.map fun y => (x, y)).map pairFn := by
-      rw [PMF.map_bind]
-      simp only [PMF.map_comp, Function.comp_def]
-    rw [show (fun _ : Fin (ringSize n) =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).map fun y => pairFn (x, y)) =
-        fun _ : Fin (ringSize n) => (μ.bind fun x => μ.map fun y => (x, y)).map pairFn from
-      funext fun _ => h1]
-    rw [PMF.piFin_map (g := fun _ => pairFn), PMF.map_comp]
-    have hmap := congrArg (PMF.map fun xy :
-        (Fin (ringSize n) → ZMod (F.order d)) × (Fin (ringSize n) → ZMod (F.order d)) =>
-        List.ofFn fun i : Fin (ringSize n) => pairFn (xy.1 i, xy.2 i))
-      (PMF.piFin_pair (fun _ : Fin (ringSize n) => μ) (fun _ : Fin (ringSize n) => μ))
-    rw [PMF.piFin_const, PMF.map_comp, PMF.map_bind] at hmap
-    simpa only [PMF.map_comp, Function.comp_def] using hmap.symm
-  rw [← hrep, hrhs] at hpi
-  refine hpi.mono (le_of_eq ?_)
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
-  exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
+/-! ### Random Multi-DDH experiment anonymity invariance -/
 
 private theorem list_map_pair_find? {α : Type*} (l : List α) (f : α → List Bool)
     (pk : List Bool) (hmem : pk ∈ l.map f) :
@@ -2502,7 +2047,7 @@ private theorem lsagAnonSimHandler_mono {n : ℕ} {d : F.Desc} {m : ℕ} {hWord 
 
 private theorem runWith_lsagAnonSim_mono {α : Type} {n : ℕ} {d : F.Desc} {m : ℕ}
     {hWord : List Bool} {pkKeyImgs : List (List Bool × List Bool)} {forbid : List Bool → Bool}
-    (prog : WordOracleComp Bool α) (st : LSAGOracleState) (res : α × LSAGOracleState)
+    (prog : FunctionOracleComp Bool α) (st : LSAGOracleState) (res : α × LSAGOracleState)
     (hmem : res ∈ (ProbOracleComp.runWith
       (fun q s => ProbComp.eval (F.lsagAnonSimHandler n d m hWord pkKeyImgs forbid q s))
       prog st).support) :
@@ -2529,25 +2074,11 @@ private theorem find?_fst_isSome_eq_of_map_eq
     (hmap : pkKeyImgs₁.map Prod.fst = pkKeyImgs₂.map Prod.fst) (pk : List Bool) :
     (pkKeyImgs₁.find? fun p => p.1 == pk).isSome =
       (pkKeyImgs₂.find? fun p => p.1 == pk).isSome := by
-  have helper (l : List (List Bool × List Bool)) :
-      (l.find? fun p => p.1 == pk).isSome = (l.map Prod.fst).contains pk := by
-    cases hf : l.find? fun p => p.1 == pk with
-    | none =>
-      symm
-      exact Bool.eq_false_iff.mpr fun hmem => by
-        have h' : pk ∈ l.map Prod.fst := List.mem_of_elem_eq_true hmem
-        rw [List.mem_map] at h'
-        rcases h' with ⟨⟨_, _⟩, hm, rfl⟩
-        exact (List.find?_eq_none.mp hf _ hm) (beq_self_eq_true _)
-    | some kv =>
-      have hbeq := List.find?_some (p := fun p : List Bool × List Bool => p.1 == pk) hf
-      exact (List.elem_eq_true_of_mem (List.mem_map.mpr
-        ⟨kv, List.mem_of_find?_eq_some hf, beq_iff_eq.mp hbeq⟩)).symm
-  rw [helper, helper, hmap]
+  rw [find?_fst_isSome_eq_contains, find?_fst_isSome_eq_contains, hmap]
 
 private theorem runWith_lsagAnonSim_signed_eq_zero {α : Type} {n : ℕ} {d : F.Desc} {m : ℕ}
     {hWord : List Bool} (pkKeyImgs : List (List Bool × List Bool))
-    (word : List Bool) (st : LSAGOracleState) (cont : List Bool → WordOracleComp Bool α)
+    (word : List Bool) (st : LSAGOracleState) (cont : List Bool → FunctionOracleComp Bool α)
     (out : α) (finalSt : LSAGOracleState)
     (hnot : (decoderWordLSAGSignReq.decode word).ring.getD
       (decoderWordLSAGSignReq.decode word).signerIdx [] ∉ finalSt.signedHonestKeys)
@@ -2595,7 +2126,7 @@ private theorem runWith_lsagAnonSim_congr_avoid {α : Type} {n : ℕ} {d : F.Des
     (hmap : pkKeyImgs₁.map Prod.fst = pkKeyImgs₂.map Prod.fst)
     (hfind : ∀ k, avoid k = false →
       pkKeyImgs₁.find? (fun p => p.1 == k) = pkKeyImgs₂.find? (fun p => p.1 == k))
-    (prog : WordOracleComp Bool α) (st : LSAGOracleState) (out : α) (finalSt : LSAGOracleState)
+    (prog : FunctionOracleComp Bool α) (st : LSAGOracleState) (out : α) (finalSt : LSAGOracleState)
     (hfinal : ∀ k, avoid k = true → k ∉ finalSt.signedHonestKeys) :
     ProbOracleComp.runWith
       (fun q s => ProbComp.eval
@@ -2884,70 +2415,6 @@ private theorem lsagAnonDDHRandBody_swap_eq (ringSize chalBits : ℕ → ℕ)
   simpa only [↓reduceIte, Bool.false_eq_true] using
     F.lsagAnonDDHRandBody_swap_inner chalBits adv n b xVec res1
 
-private theorem game_eq_of_apply_true {g₁ g₂ : Game} (h : g₁ true = g₂ true) : g₁ = g₂ := by
-  ext b
-  cases b
-  · have ht (g : Game) : g false + g true = 1 := by
-      simpa only [tsum_bool, add_comm] using g.tsum_coe
-    exact (ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top _ _) (ht g₁)).trans
-      (h ▸ (ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top _ _) (ht g₂)).symm)
-  · exact h
-
-private theorem advantage_ddhRandom_lsagAnonToDDH_inner (ringSize chalBits : ℕ → ℕ)
-    (adv : WordLSAGAnonAdversary F) (n : ℕ) {d : F.Desc}
-    (a b : ZMod (F.order d)) :
-    Game.advantage
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-        ProbComp.eval (F.lsagAnonToDDH ringSize chalBits adv false n d
-          (a • F.generator d) (b • F.generator d) (c • F.generator d)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-        ProbComp.eval (F.lsagAnonToDDH ringSize chalBits adv true n d
-          (a • F.generator d) (b • F.generator d) (c • F.generator d))) ≤
-      1 / (F.order d : ℝ≥0) + ((4 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n := by
-  have : NeZero (F.order d) := ⟨Nat.Prime.ne_zero (F.prime_order d)⟩
-  let μ := PMF.uniformOfFintype (ZMod (F.order d))
-  let ideal := fun bit : Bool =>
-    (PMF.iid μ (ringSize n)).bind fun xVec =>
-      (PMF.iid μ (ringSize n)).bind fun yVec =>
-        F.lsagAnonSimInner chalBits adv bit n d (F.encode d (b • F.generator d))
-          (List.ofFn fun i : Fin (ringSize n) =>
-            (F.encode d (xVec i • F.generator d), F.encode d (yVec i • F.generator d)))
-  let mid := fun (bit : Bool) (c : ZMod (F.order d)) =>
-    if c = a * b then
-      ProbComp.eval (F.lsagAnonToDDH ringSize chalBits adv bit n d
-        (a • F.generator d) (b • F.generator d) (c • F.generator d))
-    else ideal bit
-  have hclose (bit : Bool) : Game.advantage
-      (μ.bind fun c => ProbComp.eval (F.lsagAnonToDDH ringSize chalBits adv bit n d
-        (a • F.generator d) (b • F.generator d) (c • F.generator d)))
-      (μ.bind (mid bit)) ≤ ((2 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n := by
-    rw [← Game.closeTo_iff_advantage_le]
-    refine (CloseTo.bind_right _ (ε :=
-        ((((2 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) fun c _ => ?_).mono le_rfl
-    by_cases hc : c = a * b
-    · simp only [mid, hc, ↓reduceIte]
-      exact (CloseTo.refl _).mono (by simp)
-    · simp only [mid, hc, ↓reduceIte, eval_lsagAnonToDDH, ideal]
-      have hbl := (F.closeTo_lsagAnonSamplePairs_random ringSize (n := n) a b c hc).bind_left
-        (fun pkKeyImgs => F.lsagAnonSimInner chalBits adv bit n d
-          (F.encode d (b • F.generator d)) pkKeyImgs)
-      simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using hbl
-  have hideal : ideal false = ideal true := by
-    dsimp only [ideal]
-    congr 1; funext xVec
-    exact game_eq_of_apply_true (F.lsagAnonDDHRandBody_swap_eq ringSize chalBits adv n b xVec)
-  have hmid : Game.advantage (μ.bind (mid false)) (μ.bind (mid true)) ≤
-      1 / (F.order d : ℝ≥0) := by
-    refine Game.advantage_uniform_bind_of_eq_of_ne (a * b) (mid false) (mid true) fun c hc => ?_
-    simp only [mid, hc, ↓reduceIte, hideal]
-  have htri := (Game.advantage_triangle _ (μ.bind (mid false)) _).trans
-    (add_le_add (hclose false)
-      ((Game.advantage_triangle _ (μ.bind (mid true)) _).trans
-        (add_le_add hmid (Game.advantage_comm _ _ ▸ hclose true))))
-  refine htri.trans_eq ?_
-  push_cast
-  ring
-
 private theorem expected_inv_order_le_one (setup : ℕ → PMF F.Desc) (n : ℕ) :
     ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≤ 1 := by
   calc ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹
@@ -2956,39 +2423,69 @@ private theorem expected_inv_order_le_one (setup : ℕ → PMF F.Desc) (n : ℕ)
           (Nat.one_le_cast.mpr (Nat.Prime.pos (F.prime_order d))))
     _ = 1 := by simpa only [mul_one] using (setup n).tsum_coe
 
-private theorem advantage_ddhRandom_lsagAnonToDDH_le (setup : ℕ → PMF F.Desc)
+private theorem singleSecretMultiDDHRandom_lsagAnonToMultiDDH_eq (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) (adv : WordLSAGAnonAdversary F) (n : ℕ) :
-    Game.advantage
-      (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv false) n)
-      (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv true) n) ≤
-      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + ((4 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n := by
-  have hne : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (F.expected_inv_order_le_one setup n)
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_toNNReal hne]
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup]
-  refine (Game.coe_advantage_bind_le_tsum (setup n) _ _).trans ?_
-  have hpt : ∀ d, setup n d * (Game.advantage
-      (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
-        (F.lsagAnonToDDH ringSize chalBits adv false n d)))
-      (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
-        (F.lsagAnonToDDH ringSize chalBits adv true n d))) : ℝ≥0∞) ≤
-      setup n d * ((F.order d : ℝ≥0∞)⁻¹ + (((4 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0)) := by
-    intro d
-    refine mul_le_mul' le_rfl ?_
-    simp only [eval_ddhRandomExperiment]
-    have h1 := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-      fun a => Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-        fun b => F.advantage_ddhRandom_lsagAnonToDDH_inner ringSize chalBits adv n a b
-    refine (ENNReal.coe_le_coe.mpr h1).trans_eq ?_
-    rw [ENNReal.coe_add, one_div, ENNReal.coe_inv (Nat.cast_ne_zero.mpr (Nat.Prime.ne_zero
-      (F.prime_order d))), ENNReal.coe_natCast]
-  refine (tsum_le_tsum hpt).trans_eq ?_
-  simp_rw [mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
+    F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv false) n =
+    F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv true) n := by
+  simp only [PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame,
+    PrimeOrderGroupFamily.multiDDHRandomTupleLaw, PMF.monad_bind_eq_bind]
+  refine congrArg (PMF.bind _) (funext fun d =>
+    congrArg (PMF.bind _) (funext fun b => ?_))
+  let μ := PMF.uniformOfFintype (ZMod (F.order d))
+  let e : (Fin (ringSize n) → ZMod (F.order d)) × (Fin (ringSize n) → ZMod (F.order d)) ≃
+      (Fin (ringSize n) → ZMod (F.order d) × ZMod (F.order d)) :=
+    ⟨fun p i => (p.1 i, p.2 i), fun B => (fun i => (B i).1, fun i => (B i).2),
+      fun ⟨_, _⟩ => rfl, fun _ => rfl⟩
+  have hprod : PMF.uniformOfFintype (Fin (ringSize n) → ZMod (F.order d) × ZMod (F.order d)) =
+      ((PMF.iid μ (ringSize n)).bind fun xVec =>
+        (PMF.iid μ (ringSize n)).map fun yVec => e (xVec, yVec)) := by
+    rw [Probability.PMF.iid_uniformOfFintype]
+    ext B
+    simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply]
+    rw [tsum_fintype, Finset.sum_eq_single (e.symm B).1]
+    · rw [tsum_fintype, Finset.sum_eq_single (e.symm B).2]
+      · simp only [e.apply_symm_apply, ite_true, Fintype.card_pi, Fintype.card_prod,
+          Finset.prod_const, Finset.card_univ, Fintype.card_fin, ZMod.card, Nat.cast_pow,
+          Nat.cast_mul]
+        have hord : ((F.order d : ℝ≥0∞) ^ ringSize n) ≠ 0 :=
+          pow_ne_zero _ (Nat.cast_ne_zero.mpr (Nat.Prime.ne_zero (F.prime_order d)))
+        rw [mul_pow, ENNReal.mul_inv (Or.inl hord) (Or.inr hord)]
+      · intro y _ hy
+        simp only [ite_eq_right_iff]
+        intro h
+        exact absurd (congrArg Prod.snd
+          (e.injective (h.symm.trans (e.apply_symm_apply B).symm))) hy
+      · intro h; exact absurd (Finset.mem_univ _) h
+    · intro x _ hx
+      rw [mul_eq_zero, tsum_eq_zero_iff]
+      right
+      intro y
+      simp only [ite_eq_right_iff]
+      intro h
+      exact absurd (congrArg Prod.fst
+        (e.injective (h.symm.trans (e.apply_symm_apply B).symm))) hx
+    · intro h; exact absurd (Finset.mem_univ _) h
+  have hlaw (bit : Bool) :
+      ((PMF.uniformOfFintype (Fin (ringSize n) → ZMod (F.order d) × ZMod (F.order d))).map fun B =>
+        fun i : Fin (ringSize n) => ((B i).1 • F.generator d, (B i).2 • F.generator d)).bind
+          (fun tuple => ProbComp.eval (F.lsagAnonToMultiDDH chalBits adv bit n d
+            (b • F.generator d) (List.ofFn tuple))) =
+      ((PMF.iid μ (ringSize n)).bind fun xVec =>
+        (PMF.iid μ (ringSize n)).bind fun yVec =>
+          F.lsagAnonSimInner chalBits adv bit n d (F.encode d (b • F.generator d))
+            (List.ofFn fun i : Fin (ringSize n) =>
+              (F.encode d (xVec i • F.generator d), F.encode d (yVec i • F.generator d)))) := by
+    rw [hprod]
+    simp only [eval_lsagAnonToMultiDDH, PMF.bind_bind, PMF.map, PMF.pure_bind,
+      List.map_ofFn, Function.comp_def, e, Equiv.coe_fn_mk]
+  rw [hlaw false, hlaw true]
+  refine congrArg (PMF.bind _) (funext fun xVec => ?_)
+  exact Cslib.Probability.PMF.ext_bool
+    (F.lsagAnonDDHRandBody_swap_eq ringSize chalBits adv n b xVec)
 
-/-! ### Main word-level anonymity and combined security theorems -/
+/-! ### Main word-level anonymity theorem -/
 
 private theorem lsagAnonIdeal_err_split (setup : ℕ → PMF F.Desc) {n : ℕ}
     {ringSize Q1 rm1 out1 Q2 rm2 : ℕ → ℕ} :
@@ -3056,15 +2553,14 @@ private theorem closeTo_lsagAnonGame_ideal_split (setup : ℕ → PMF F.Desc)
     (adv : WordLSAGAnonAdversary F) (hPPT : adv.IsPPT) (bit : Bool) :
     ∃ A B : ℕ → ℕ, PolynomiallyBounded A ∧ PolynomiallyBounded B ∧
       ∀ n, Game.advantage (F.lsagAnonGame setup ringSize chalBits adv bit n)
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv bit) n) ≤
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv bit) n) ≤
         ((A n : ℝ≥0) / 2 ^ n) +
           (B n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   obtain ⟨Q1, rm1, out1, Q2, rm2, hQ1P, hrm1P, hout1P, hQ2P, hrm2P, hGame⟩ :=
     F.closeTo_lsagAnonGame_ideal setup hring hchal hdesc adv hPPT bit
   obtain ⟨num, hnumP, hDDH⟩ :=
-    F.closeTo_ddhReal_lsagAnonToDDH_ideal setup hring hchal hdesc adv hPPT bit
-  have hringP := hring.polynomiallyBounded
+    F.closeTo_multiDDHReal_lsagAnonToMultiDDH_ideal setup hring hchal hdesc adv hPPT bit
   let A₀ : ℕ → ℕ := fun n =>
     1 + ringSize n + Q2 n * (rm2 n + 1) + (out1 n + 1) + Q1 n * (rm1 n + 1)
   let B : ℕ → ℕ := fun n =>
@@ -3072,6 +2568,7 @@ private theorem closeTo_lsagAnonGame_ideal_split (setup : ℕ → PMF F.Desc)
       out1 n * (Q1 n * max 1 (rm1 n) + out1 n) +
       Q1 n * (rm1 n * (Q1 n * max 1 (rm1 n) + rm1 n))
   let A : ℕ → ℕ := fun n => A₀ n + num n
+  have hringP := hring.polynomiallyBounded
   refine ⟨A, B, by dsimp [A, A₀]; fun_prop, by dsimp [B]; fun_prop, fun n => ?_⟩
   have h1 : CloseTo (F.lsagAnonGame setup ringSize chalBits adv bit n)
       (F.lsagAnonIdealGame setup ringSize chalBits adv bit n)
@@ -3088,13 +2585,13 @@ private theorem lsagAnon_advantage_triangle {setup : ℕ → PMF F.Desc}
     {ringSize chalBits : ℕ → ℕ} {adv : WordLSAGAnonAdversary F}
     {A0 B0 A1 B1 : ℕ → ℕ} (n : ℕ)
     (hg0 : Game.advantage (F.lsagAnonGame setup ringSize chalBits adv false n)
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv false) n) ≤
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+        (F.lsagAnonToMultiDDH chalBits adv false) n) ≤
       (A0 n : ℝ≥0) / 2 ^ n +
         (B0 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
     (hg1 : Game.advantage (F.lsagAnonGame setup ringSize chalBits adv true n)
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv true) n) ≤
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+        (F.lsagAnonToMultiDDH chalBits adv true) n) ≤
       (A1 n : ℝ≥0) / 2 ^ n +
         (B1 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) :
     Game.advantage (F.lsagAnonGame setup ringSize chalBits adv false n)
@@ -3102,68 +2599,60 @@ private theorem lsagAnon_advantage_triangle {setup : ℕ → PMF F.Desc}
       ((A0 n : ℝ≥0) / 2 ^ n +
         (B0 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) +
       Game.advantage
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv false) n)
-        (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv false) n) +
-      ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-        ((4 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n) +
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv false) n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv false) n) +
       Game.advantage
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n)
-        (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n) +
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n) +
       ((A1 n : ℝ≥0) / 2 ^ n +
         (B1 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := by
-  have hmid := F.advantage_ddhRandom_lsagAnonToDDH_le setup ringSize chalBits adv n
+  have heq := F.singleSecretMultiDDHRandom_lsagAnonToMultiDDH_eq setup ringSize chalBits adv n
   have ht1 := Game.advantage_triangle
     (F.lsagAnonGame setup ringSize chalBits adv false n)
-    (F.toPrimeOrderGroupFamily.ddhRealGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv false) n)
+    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv false) n)
     (F.lsagAnonGame setup ringSize chalBits adv true n)
   have ht2 := Game.advantage_triangle
-    (F.toPrimeOrderGroupFamily.ddhRealGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv false) n)
-    (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv false) n)
+    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv false) n)
+    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv false) n)
     (F.lsagAnonGame setup ringSize chalBits adv true n)
   have ht3 := Game.advantage_triangle
-    (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv false) n)
-    (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv true) n)
-    (F.lsagAnonGame setup ringSize chalBits adv true n)
-  have ht4 := Game.advantage_triangle
-    (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv true) n)
-    (F.toPrimeOrderGroupFamily.ddhRealGame setup
-      (F.lsagAnonToDDH ringSize chalBits adv true) n)
+    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv true) n)
+    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv true) n)
     (F.lsagAnonGame setup ringSize chalBits adv true n)
   have hr1 : Game.advantage
-      (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv true) n)
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv true) n) =
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+        (F.lsagAnonToMultiDDH chalBits adv true) n)
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+        (F.lsagAnonToMultiDDH chalBits adv true) n) =
       Game.advantage
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n)
-        (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n) := Game.advantage_comm _ _
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n) := Game.advantage_comm _ _
   have hr2 : Game.advantage
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup
-        (F.lsagAnonToDDH ringSize chalBits adv true) n)
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+        (F.lsagAnonToMultiDDH chalBits adv true) n)
       (F.lsagAnonGame setup ringSize chalBits adv true n) =
       Game.advantage
         (F.lsagAnonGame setup ringSize chalBits adv true n)
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n) := Game.advantage_comm _ _
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n) := Game.advantage_comm _ _
   have hstep := calc
     Game.advantage (F.lsagAnonGame setup ringSize chalBits adv false n)
         (F.lsagAnonGame setup ringSize chalBits adv true n)
       ≤ _ := ht1
-    _ ≤ _ := add_le_add hg0 (ht2.trans (add_le_add le_rfl (ht3.trans (add_le_add hmid
-        (ht4.trans (add_le_add (le_of_eq hr1) (hr2 ▸ hg1)))))))
-  exact hstep.trans_eq (by simp only [add_assoc])
+    _ ≤ _ := add_le_add hg0 (ht2.trans (add_le_add le_rfl (heq ▸
+        (ht3.trans (add_le_add (le_of_eq hr1) (hr2 ▸ hg1))))))
+  exact hstep.trans_eq (by rw [heq]; simp only [add_assoc])
 
 end DecodablePrimeOrderGroupFamily
 
@@ -3172,8 +2661,9 @@ namespace PrimeOrderGroupFamily
 open DecodablePrimeOrderGroupFamily
 
 /-- **Word-level LSAG signer anonymity in the random-oracle model under `DDH`**
-(toward Liu–Wei–Wong, ACISP 2004). Any uniform strict oracle-PPT two-stage adversary wins
-`lsagAnonGame` with negligible distinguishing advantage between `bit = false` and `bit = true`. -/
+(toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). Any uniform strict oracle-PPT two-stage
+adversary wins `lsagAnonGame` with negligible distinguishing advantage between `bit = false` and
+`bit = true`. -/
 theorem DDH.lsagAnonSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     {ringSize chalBits : ℕ → ℕ}
@@ -3186,52 +2676,28 @@ theorem DDH.lsagAnonSecure {F : DecodablePrimeOrderGroupFamily}
     F.closeTo_lsagAnonGame_ideal_split setup hring hchal hdesc adv hPPT false
   obtain ⟨A1, B1, hA1, hB1, hg1⟩ :=
     F.closeTo_lsagAnonGame_ideal_split setup hring hchal hdesc adv hPPT true
-  have hd0 := hDDH _ (F.isPPT_lsagAnonToDDH hring hchal hPPT false)
-  have hd1 := hDDH _ (F.isPPT_lsagAnonToDDH hring hchal hPPT true)
+  have hMSDDH := hDDH.singleSecretMultiDDH hring
+  have hd0 := hMSDDH _ (F.isPPT_lsagAnonToMultiDDH hchal hPPT false)
+  have hd1 := hMSDDH _ (F.isPPT_lsagAnonToMultiDDH hchal hPPT true)
   have hinv := DDH.negligible_expected_inv_order hDDH
-  have hringP := hring.polynomiallyBounded
   have hle : ∀ n, Game.advantage (F.lsagAnonGame setup ringSize chalBits adv false n)
       (F.lsagAnonGame setup ringSize chalBits adv true n) ≤
       ((A0 n : ℝ≥0) / 2 ^ n +
         (B0 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) +
       Game.advantage
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv false) n)
-        (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv false) n) +
-      ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-        ((4 * ringSize n : ℕ) : ℝ≥0) / 2 ^ n) +
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv false) n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv false) n) +
       Game.advantage
-        (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n)
-        (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-          (F.lsagAnonToDDH ringSize chalBits adv true) n) +
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+          (F.lsagAnonToMultiDDH chalBits adv true) n) +
       ((A1 n : ℝ≥0) / 2 ^ n +
         (B1 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := fun n =>
     F.lsagAnon_advantage_triangle n (hg0 n) (hg1 n)
   negligible using hle
-
-/-- **Combined security of word-level LSAG signatures in the random-oracle model under `DDH`**
-(toward Liu–Wei–Wong, ACISP 2004): unforgeability (EUF-CMA), `t`-linkability, and signer
-anonymity all hold simultaneously whenever `DDH` holds and the challenge space `2 ^ chalBits n`
-grows super-polynomially below `F.order d`. -/
-theorem DDH.lsagSecure {F : DecodablePrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
-    {ringSize chalBits : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
-    (hchal_neg : Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0))
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    F.LSAGEufCmaSecure setup ringSize chalBits ∧
-      F.LSAGLinkableSecure setup ringSize chalBits ∧
-      F.LSAGAnonSecure setup ringSize chalBits :=
-  have hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup :=
-    hDDH.discreteLog (fun _ => by positivity) hchal_ord
-      (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using hchal_neg)
-  ⟨hDL.lsagEufCmaSecure hring hchal hchal_ord hchal_neg hdesc,
-    hDL.lsagLinkableSecure hring hchal hchal_ord hchal_neg hdesc,
-    hDDH.lsagAnonSecure hring hchal hdesc⟩
 
 end PrimeOrderGroupFamily
 end Cslib.Crypto

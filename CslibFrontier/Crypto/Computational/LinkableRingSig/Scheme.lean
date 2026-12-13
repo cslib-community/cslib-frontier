@@ -13,13 +13,9 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
@@ -34,12 +30,12 @@ bridging directly to the algebraic cyclic challenge chain and linking predicates
 
 ## Honest modeling and scope
 
-* **Unregistered step toward Liu–Wei–Wong (ACISP 2004):** Modeled after the Liu–Wei–Wong LSAG
-  construction over prime-order cyclic groups; the paper's BibTeX entry is not registered in
-  `references.bib`, and this module makes no bibliographic completeness claim.
-* **Fixed public tag base `h`:** Following `Cslib.Crypto.Protocols.LinkableRingSig`, the
-  linkability tag base `h` is sampled once per setup (`lsagTagBaseGen`) and shared across signatures
-  rather than hashed per ring as `H₂(ring)`.
+* **Unregistered step toward Liu–Wei–Wong (ACISP 2004, tracked in `#5293`, `#640`):** Modeled after
+  the Liu–Wei–Wong LSAG construction over prime-order cyclic groups; the paper's BibTeX entry is not
+  registered in `references.bib`, and this module makes no bibliographic completeness claim.
+* **Honest-ring / fixed-tag-base model (`#5293`, `#640`):** Following
+  `Cslib.Crypto.Protocols.LinkableRingSig`, the linkability tag base `h` is sampled once per setup
+  (`lsagTagBaseGen`) and shared across signatures rather than hashed per ring as `H₂(ring)`.
 * **Canonical group and scalar checking:** `lsagVerifyWord` validates canonical group elements
   (`DecodablePrimeOrderGroupFamily.isElem`) on `h`, `sig.keyImage`, and every ring member, exact
   `m`-bit challenge length on `sig.c0`, and canonical reduced scalar encodings on `sig.resp`.
@@ -97,7 +93,7 @@ enc_structure encWordLSAGSig : WordLSAGSig where
   keyImage : encBits, c0 : encBits, resp : (encList encBits)
 
 /-- Total decoder for `WordLSAGSig`. -/
-@[expose] def decoderWordLSAGSig : Decoder encWordLSAGSig :=
+private def decoderWordLSAGSig : Decoder encWordLSAGSig :=
   (Decoder.bits.pair (Decoder.bits.pair (Decoder.list Decoder.bits))).map
     (fun (k, c0, r) => ⟨k, c0, r⟩)
     (fun s => (s.keyImage, s.c0, s.resp))
@@ -163,7 +159,7 @@ enc_structure encWordLSAGForge : WordLSAGForge where
   ring : (encList encBits), msg : encBits, sig : encWordLSAGSig
 
 /-- Total decoder for `WordLSAGForge`. -/
-@[expose] def decoderWordLSAGForge : Decoder encWordLSAGForge :=
+def decoderWordLSAGForge : Decoder encWordLSAGForge :=
   ((Decoder.list Decoder.bits).pair (Decoder.bits.pair decoderWordLSAGSig)).map
     (fun (r, m, s) => ⟨r, m, s⟩)
     (fun f => (f.ring, f.msg, f.sig))
@@ -185,7 +181,7 @@ enc_structure encWordLSAGLinkOut : WordLSAGLinkOut where
   corruptKeys : (encList (encProd encBits encBits)), sigs : (encList encWordLSAGForge)
 
 /-- Total decoder for `WordLSAGLinkOut`. -/
-@[expose] def decoderWordLSAGLinkOut : Decoder encWordLSAGLinkOut :=
+def decoderWordLSAGLinkOut : Decoder encWordLSAGLinkOut :=
   ((Decoder.list (Decoder.bits.pair Decoder.bits)).pair (Decoder.list decoderWordLSAGForge)).map
     (fun (c, s) => ⟨c, s⟩)
     (fun o => (o.corruptKeys, o.sigs))
@@ -342,7 +338,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 /-- Single step of the cyclic verification loop. -/
 @[expose] noncomputable def lsagVerifyStep (d : F.Desc) (m : ℕ) (hWord : List Bool)
     (ring : List (List Bool)) (msg : List Bool) (sig : WordLSAGSig) (state : ℕ × List Bool) :
-    WordOracleComp Bool (ℕ × List Bool) := do
+    FunctionOracleComp Bool (ℕ × List Bool) := do
   let commit := F.lsagStepCommitWord d hWord sig.keyImage
     (ring.getD state.1 []) (sig.resp.getD state.1 []) state.2
   let digest ← List.take m <$>
@@ -352,7 +348,8 @@ variable (F : DecodablePrimeOrderGroupFamily)
 /-- Verify a word LSAG signature against `(d, m, hWord, ring, msg)` using random-oracle queries
 on channel `true`. Invalid encodings are rejected immediately with zero oracle queries. -/
 @[expose] noncomputable def lsagVerifyWord (d : F.Desc) (m : ℕ) (hWord : List Bool)
-    (ring : List (List Bool)) (msg : List Bool) (sig : WordLSAGSig) : WordOracleComp Bool Bool :=
+    (ring : List (List Bool)) (msg : List Bool) (sig : WordLSAGSig) :
+    FunctionOracleComp Bool Bool :=
   if F.lsagVerifyFormat d m hWord ring sig then
     (fun final => final.2 == sig.c0) <$>
       OracleComp.iterate ring.length
@@ -376,7 +373,7 @@ on channel `true`. Invalid encodings are rejected immediately with zero oracle q
 /-- Single step of the cyclic signing loop. -/
 @[expose] noncomputable def lsagSignStep (d : F.Desc) (m : ℕ) (hWord keyImage : List Bool)
     (ring : List (List Bool)) (msg : List Bool) (signerIdx : ℕ) (sWords : List (List Bool))
-    (state : ℕ × List Bool × List Bool) : WordOracleComp Bool (ℕ × List Bool × List Bool) := do
+    (state : ℕ × List Bool × List Bool) : FunctionOracleComp Bool (ℕ × List Bool × List Bool) := do
   let (t, c, c0) := state
   let pos := (signerIdx + 1 + t) % ring.length
   let c0Next := if pos == 0 then c else c0
@@ -390,7 +387,7 @@ on channel `true`. Invalid encodings are rejected immediately with zero oracle q
 @[expose] noncomputable def lsagSignLoop (d : F.Desc) (m : ℕ) (hWord keyImage : List Bool)
     (ring : List (List Bool)) (msg : List Bool) (signerIdx : ℕ)
     (sWords : List (List Bool)) (cStart : List Bool) :
-    WordOracleComp Bool (ℕ × List Bool × List Bool) :=
+    FunctionOracleComp Bool (ℕ × List Bool × List Bool) :=
   let c0Init := if signerIdx + 1 == ring.length then cStart else []
   OracleComp.iterate (ring.length - 1)
     (F.lsagSignStep d m hWord keyImage ring msg signerIdx sWords)
@@ -401,7 +398,7 @@ queries. Assumes `signerIdx < ring.length`; returns the empty fallback signature
 -/
 @[expose] noncomputable def lsagSignWord (n : ℕ) (d : F.Desc) (m : ℕ) (hWord : List Bool)
     (ring : List (List Bool)) (msg : List Bool) (signerIdx : ℕ) (skWord : List Bool) :
-    WordOracleComp Bool WordLSAGSig :=
+    FunctionOracleComp Bool WordLSAGSig :=
   if F.lsagSignPrecheck d hWord ring signerIdx then do
     let keyImage := F.lsagKeyImage d hWord skWord
     let coins ← ProbOracleComp.sample (F.lsagSignSampleCoins n d ring.length)
@@ -930,7 +927,7 @@ theorem lsagLinkWord_encodeWordLSAGSig_iff (d : F.Desc) {k m : ℕ}
   simp only [lsagLinkWord, encodeWordLSAGSig, beq_iff_eq, (F.encode_injective d).eq_iff,
     LinkableRingSig.link]
 
-private theorem walk_step_match {d : F.Desc} {k m : ℕ} (_hm : 2 ^ m ≤ F.order d)
+private theorem walk_step_match {d : F.Desc} {k m : ℕ}
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (I : F.Carrier d) (msg : List Bool)
     (s : Fin k → ZMod (F.order d))
     (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d → BitString m)
@@ -959,7 +956,7 @@ private theorem walk_step_match {d : F.Desc} {k m : ℕ} (_hm : 2 ^ m ≤ F.orde
   rw [hcm1, hHash]
   exact List.take_of_length_le (by simp)
 
-private theorem lsagVerifyLoop_det {d : F.Desc} {k m : ℕ} [NeZero k] (hm : 2 ^ m ≤ F.order d)
+private theorem lsagVerifyLoop_det {d : F.Desc} {k m : ℕ} [NeZero k]
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (I : F.Carrier d) (msg : List Bool)
     (c0 : BitString m) (s : Fin k → ZMod (F.order d))
     (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d → BitString m)
@@ -999,7 +996,7 @@ private theorem lsagVerifyLoop_det {d : F.Desc} {k m : ℕ} [NeZero k] (hm : 2 ^
       simp [sig, encodeWordLSAGSig, hlt]
     rw [hresp]
     dsimp only [sig, encodeWordLSAGSig]
-    rw [walk_step_match F hm h ring I msg s H hashWord hHash t ht cb]
+    rw [walk_step_match F h ring I msg s H hashWord hHash t ht cb]
     refine ⟨_, rfl, rfl, rfl, _, rfl, ?_⟩
     change _ = LinkableRingSig.stepChal (F.generator d) h Hnat ring I msg
       (ring (0 + (t : Fin k))) (s (0 + (t : Fin k))) _
@@ -1035,7 +1032,7 @@ theorem runWith_lsagVerifyWord_det {d : F.Desc} {k m : ℕ} [NeZero k] (hm : 2 ^
     exact fun i => ⟨s i, rfl⟩
   rw [lsagVerifyWord, ite_eq_left hfmt, ProbOracleComp.runWith_map]
   obtain ⟨⟨⟨idx, cW⟩, st'⟩, hrun, hst', _, cb, hcbW, hcbZ⟩ :=
-    lsagVerifyLoop_det F hm h ring I msg c0 s H hashWord hHash st k le_rfl
+    lsagVerifyLoop_det F h ring I msg c0 s H hashWord hHash st k le_rfl
   dsimp only at hst' hcbW
   subst hst'
   rw [hcbW] at hrun
@@ -1288,29 +1285,17 @@ private theorem lsagSignClosing_resp {d : F.Desc} {k m : ℕ} [NeZero k]
     rw [Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self, add_zero,
       ZMod.natCast_zmod_val, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val]
   dsimp only [sPi]; rw [hsPiVal]
-  refine List.ext_getElem (by simp; omega) fun i hi _ => ?_
-  rw [List.getElem_ofFn]
-  have hik : i < k := by
-    have hlen : (List.ofFn fun j => (sOthers j).val.bits).length = k := List.length_ofFn
-    simp [List.length_take, hlen] at hi; omega
-  have htake : ((List.ofFn fun j => (sOthers j).val.bits).take π.val).length = π.val := by
-    simp [hpi.le]
-  rcases lt_trichotomy i π.val with hlt | rfl | hgt
-  · rw [List.getElem_append_left (by simp [hlt, hpi.le]), List.getElem_take, List.getElem_ofFn]
-    have hne : (⟨i, hik⟩ : Fin k) ≠ π := by simp [Fin.ext_iff, Nat.ne_of_lt hlt]
-    simp [LinkableRingSig.sign, Function.update_of_ne hne]
-  · simp only [List.getElem_append_right htake.le, htake, Nat.sub_self, List.getElem_cons_zero,
-      LinkableRingSig.sign, Function.update_self]
-  · have hne : (⟨i, hik⟩ : Fin k) ≠ π := by simp [Fin.ext_iff, Nat.ne_of_gt hgt]
-    simp only [List.getElem_append_right (by omega :
-        ((List.ofFn fun j => (sOthers j).val.bits).take π.val).length ≤ i), htake]
-    let j := i - π.val - 1
-    have hj : i - π.val = j + 1 := by omega
-    apply Option.some.inj
-    rw [← List.getElem?_eq_getElem, hj, List.getElem?_cons_succ, List.getElem?_drop,
-      List.getElem?_ofFn]
-    simp only [LinkableRingSig.sign, Function.update_of_ne hne, show π.val + 1 + j < k by omega,
-      dite_true, show (⟨π.val + 1 + j, by omega⟩ : Fin k) = ⟨i, hik⟩ by ext; simp [j]; omega]
+  have hset : (List.ofFn fun i : Fin k => (sOthers i).val.bits).set π.val
+      (u - LinkableRingSig.signChal (F.generator d) h Hnat ring (sk • h)
+        msg π u sOthers π * sk).val.bits =
+      (List.ofFn fun i => (sOthers i).val.bits).take π.val ++
+        (u - LinkableRingSig.signChal (F.generator d) h Hnat ring (sk • h)
+          msg π u sOthers π * sk).val.bits ::
+          (List.ofFn fun i => (sOthers i).val.bits).drop (π.val + 1) := by
+    rw [List.set_eq_take_append_cons_drop, ite_eq_left (by simp [π.isLt])]
+  rw [← hset]
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  by_cases hip : i = π.val <;> simp [LinkableRingSig.sign, hip, Fin.ext_iff, Ne.symm]
 
 private theorem lsagSignClosing_eq {d : F.Desc} {k m : ℕ} [NeZero k]
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (sk u : ZMod (F.order d)) (π : Fin k)
@@ -1352,10 +1337,9 @@ private theorem lsagSignWord_det_eq_encode {n : ℕ} {d : F.Desc} {k m : ℕ} [N
     let Hnat : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d →
         ZMod (F.order d) :=
       fun r i m' a b => (ofBits (List.ofFn (H r i m' a b)) : ZMod (F.order d))
-    st' = st ∧ ∃ (u : ZMod (F.order d)) (sOthers : Fin k → ZMod (F.order d)) (c0 : BitString m),
-      (ofBits (List.ofFn c0) : ZMod (F.order d)) =
-        (LinkableRingSig.sign (F.generator d) h Hnat ring msg π sk u sOthers).c0 ∧
-      sig = F.encodeWordLSAGSig d (sk • h) c0
+    st' = st ∧ ∃ (u : ZMod (F.order d)) (sOthers : Fin k → ZMod (F.order d)),
+      sig = F.encodeWordLSAGSig d (sk • h)
+        (F.lsagSignBitWalk ring h (sk • h) msg π u sOthers H (0 - (π + 1) : Fin k).val)
         (LinkableRingSig.sign (F.generator d) h Hnat ring msg π sk u sOthers).resp := by
   have hpre : F.lsagSignPrecheck d (F.encode d h) (List.ofFn (F.encode d ∘ ring)) π.val =
       true := by
@@ -1393,15 +1377,106 @@ private theorem lsagSignWord_det_eq_encode {n : ℕ} {d : F.Desc} {k m : ℕ} [N
   cases hfin
   cases hsigEq
   have hclose := lsagSignClosing_eq F h ring sk uZ π msg sOthers H
-  refine ⟨rfl, uZ, sOthers, F.lsagSignBitWalk ring h (sk • h) msg π uZ sOthers H
-    (0 - (π + 1) : Fin k).val, hclose.2.1, ?_⟩
+  refine ⟨rfl, uZ, sOthers, ?_⟩
   simp only [encodeWordLSAGSig, hclose.1, ← huVal, PrimeOrderGroupFamily.encScalar,
     Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, hclose.2.2]
+
+private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
+    (h : F.Carrier d) (ring : Fin k → F.Carrier d) (sk u : ZMod (F.order d)) (π : Fin k)
+    (hsk : ring π = sk • F.generator d) (msg : List Bool) (sOthers : Fin k → ZMod (F.order d))
+    (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d → BitString m)
+    (hashWord : List Bool → List Bool)
+    (hHash : ∀ lhs rhs, hashWord (lsagHashPointWord (List.ofFn (F.encode d ∘ ring))
+      (F.encode d (sk • h)) msg (F.encode d lhs) (F.encode d rhs)) =
+      List.ofFn (H ring (sk • h) msg lhs rhs))
+    {Store : Type} (st : Store) :
+    let Hnat : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d →
+        ZMod (F.order d) :=
+      fun r i m' a b => (ofBits (List.ofFn (H r i m' a b)) : ZMod (F.order d))
+    let sResp := (LinkableRingSig.sign (F.generator d) h Hnat ring msg π sk u sOthers).resp
+    let walkBit := F.lsagSignBitWalk ring h (sk • h) msg π u sOthers H
+    let c0 := walkBit (0 - (π + 1) : Fin k).val
+    let sig := F.encodeWordLSAGSig d (sk • h) c0 sResp
+    ∀ t ≤ k, ProbOracleComp.runWith (fun q s => PMF.pure (hashWord q.2, s))
+      (OracleComp.iterate t
+        (F.lsagVerifyStep d m (F.encode d h) (List.ofFn (F.encode d ∘ ring)) msg sig)
+        (0, sig.c0)) st =
+      PMF.pure ((t, List.ofFn (walkBit ((t : Fin k) - (π + 1) : Fin k).val)), st) := by
+  intro Hnat sResp walkBit c0 sig t ht
+  induction t with
+  | zero => simp [OracleComp.iterate_zero, sig, encodeWordLSAGSig, c0]
+  | succ t ih =>
+    rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind, ih (Nat.le_of_succ_le ht),
+      PMF.pure_bind]
+    simp only [lsagVerifyStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply,
+      PMF.pure_bind]
+    have hresp : sig.resp.getD t [] = (sResp ⟨t, ht⟩).val.bits := by
+      simp [sig, encodeWordLSAGSig, show t < k by omega]
+    rw [hresp]
+    dsimp only [sig, encodeWordLSAGSig]
+    let tFin : Fin k := ⟨t, ht⟩
+    have htFin : (t : Fin k) = tFin := Fin.ext (Nat.mod_eq_of_lt ht)
+    have htSucc : ((t + 1 : ℕ) : Fin k) = tFin + 1 := by
+      ext; simp [tFin, Fin.add_def, Nat.mod_eq_of_lt (by omega : t < k)]
+    rw [walk_step_match F h ring (sk • h) msg sResp H hashWord hHash t ht
+      (walkBit ((t : Fin k) - (π + 1) : Fin k).val)]
+    congr 2
+    refine Prod.ext rfl (congrArg List.ofFn ?_)
+    rw [htSucc, htFin]
+    by_cases hpi : tFin = π
+    · subst hpi
+      have hcPi : walkBit (tFin - (tFin + 1) : Fin k).val = walkBit (k - 1) :=
+        congrArg walkBit (val_pi_sub_pi_add_one tFin)
+      have hsPi : sResp tFin =
+          u - (ofBits (List.ofFn (walkBit (k - 1))) : ZMod (F.order d)) * sk := by
+        simp only [sResp, LinkableRingSig.sign, Function.update_self, LinkableRingSig.signChal,
+          Hnat]
+        rw [val_pi_sub_pi_add_one tFin, ofBits_lsagSignBitWalk]
+      have hlhs : sResp ⟨t, ht⟩ • F.generator d +
+          (ofBits (List.ofFn (walkBit (tFin - (tFin + 1) : Fin k).val)) : ZMod (F.order d)) •
+            ring ⟨t, ht⟩ = u • F.generator d := by
+        simpa only [show (⟨t, ht⟩ : Fin k) = tFin from rfl, hsPi, hcPi, hsk, sub_smul, mul_smul]
+          using sub_add_cancel (u • F.generator d)
+            (((ofBits (List.ofFn (walkBit (k - 1))) : ZMod (F.order d)) * sk) • F.generator d)
+      have hrhs : sResp ⟨t, ht⟩ • h +
+          (ofBits (List.ofFn (walkBit (tFin - (tFin + 1) : Fin k).val)) : ZMod (F.order d)) •
+            (sk • h) = u • h := by
+        simpa only [show (⟨t, ht⟩ : Fin k) = tFin from rfl, hsPi, hcPi, sub_smul, mul_smul]
+          using sub_add_cancel (u • h)
+            ((ofBits (List.ofFn (walkBit (k - 1))) : ZMod (F.order d)) • (sk • h))
+      rw [hlhs, hrhs]; simp [walkBit, lsagSignBitWalk]
+    · let dFin : Fin k := tFin - (π + 1)
+      have hneK : dFin.val ≠ k - 1 := fun hc => hpi (by
+        have hlast : dFin + 1 = 0 := Fin.ext (by
+          simp [Fin.add_def, hc, show k - 1 + 1 = k by have := NeZero.pos k; omega])
+        calc tFin = π + (dFin + 1) := by rw [add_comm dFin 1, ← add_assoc, add_sub_cancel]
+          _ = π := by rw [hlast, add_zero])
+      have hdSucc : dFin.val + 1 < k := by have := dFin.isLt; omega
+      have hsOther : sResp ⟨t, ht⟩ = sOthers tFin := Function.update_of_ne hpi _ _
+      have htPos : π + 1 + (dFin.val : Fin k) = tFin := by
+        rw [show (dFin.val : Fin k) = dFin from Fin.ext (Nat.mod_eq_of_lt dFin.isLt)]
+        exact add_sub_cancel (π + 1) tFin
+      have hnextVal : (tFin + 1 - (π + 1) : Fin k).val = dFin.val + 1 := by
+        have h1 : tFin + 1 - (π + 1) = dFin + 1 := by
+          dsimp only [dFin]; rw [add_comm tFin 1, add_sub_assoc, add_comm 1 (tFin - (π + 1))]
+        have hone : (1 : Fin k).val = 1 := by
+          rw [Fin.val_one', Nat.mod_eq_of_lt (by omega)]
+        rw [h1, Fin.val_add, hone, Nat.mod_eq_of_lt hdSucc]
+      rw [hsOther, show (⟨t, ht⟩ : Fin k) = tFin from rfl, hnextVal]
+      change H ring (sk • h) msg
+        (sOthers tFin • F.generator d +
+          (ofBits (List.ofFn (walkBit dFin.val)) : ZMod (F.order d)) • ring tFin)
+        (sOthers tFin • h +
+          (ofBits (List.ofFn (walkBit dFin.val)) : ZMod (F.order d)) • (sk • h)) =
+        walkBit (dFin.val + 1)
+      rw [← htPos]
+      rfl
 
 /-- Every supported signature produced by `lsagSignWord` against a deterministic oracle matching `H`
 is accepted by `lsagVerifyWord` against the same oracle (`LinkableRingSig.verify_sign`). -/
 theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ} [NeZero k]
-    (hm : 2 ^ m ≤ F.order d) (h : F.Carrier d) (ring : Fin k → F.Carrier d)
+    (h : F.Carrier d) (ring : Fin k → F.Carrier d)
     (sk : ZMod (F.order d)) (π : Fin k) (hsk : ring π = sk • F.generator d) (msg : List Bool)
     (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d → BitString m)
     (hashWord : List Bool → List Bool)
@@ -1416,16 +1491,26 @@ theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ} [NeZe
       ProbOracleComp.runWith (fun q s => PMF.pure (hashWord q.2, s))
         (F.lsagVerifyWord d m (F.encode d h) (List.ofFn (F.encode d ∘ ring)) msg sig) st =
         PMF.pure (true, st) := by
-  obtain ⟨rfl, u, sOthers, c0, hc0, rfl⟩ :=
+  obtain ⟨rfl, u, sOthers, rfl⟩ :=
     lsagSignWord_det_eq_encode F h ring sk π msg H hashWord hHash hsig
   refine ⟨rfl, ?_⟩
   let Hnat : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d →
       ZMod (F.order d) :=
     fun r i m' a b => (ofBits (List.ofFn (H r i m' a b)) : ZMod (F.order d))
-  rw [runWith_lsagVerifyWord_det F hm h ring (sk • h) msg c0 _ H hashWord hHash st', hc0]
-  have hv := LinkableRingSig.verify_sign (F.generator d) h Hnat ring msg hsk u sOthers
-  congr 2
-  exact decide_eq_true (by simpa only [LinkableRingSig.sign, Hnat] using hv)
+  let sResp := (LinkableRingSig.sign (F.generator d) h Hnat ring msg π sk u sOthers).resp
+  let walkBit := F.lsagSignBitWalk ring h (sk • h) msg π u sOthers H
+  let c0 := walkBit (0 - (π + 1) : Fin k).val
+  let sig := F.encodeWordLSAGSig d (sk • h) c0 sResp
+  have hfmt : F.lsagVerifyFormat d m (F.encode d h) (List.ofFn (F.encode d ∘ ring)) sig =
+      true := by
+    suffices ∀ i : Fin k, ∃ s_1, (sResp i).val.bits = (F.encScalar d) s_1 by
+      simpa [sig, lsagVerifyFormat, encodeWordLSAGSig, F.isElem_encode, NeZero.ne k,
+        F.lsagIsScalarWord_eq_true_iff]
+    exact fun i => ⟨sResp i, rfl⟩
+  rw [lsagVerifyWord, ite_eq_left hfmt, ProbOracleComp.runWith_map, List.length_ofFn,
+    lsagVerifyLoop_bitWalk F h ring sk u π hsk msg sOthers H hashWord hHash st' k le_rfl,
+    PMF.pure_map]
+  simp [encodeWordLSAGSig]
 
 /-- **Deterministic linkability**: for `h ≠ 0` and any stateful oracle, two honest signatures
 generated by `lsagSignWord` are linked iff they used the same secret key

@@ -14,38 +14,24 @@ public import CslibFrontier.Languages.Probabilistic.Forking
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
-import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Data.List.GetD
 
 /-!
@@ -76,12 +62,12 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
    signedHonestKeys.dedup.length` guarantees an unaccounted key image `I ∉ KnownKeyImages`, which
    rules out both `Sign`-programmed verification queries and corrupted keys in `corruptKeys`,
    again forcing `ring[t] ∈ pkList`.
-5. **Model scope vs. Liu–Wei–Wong (2004):** Unlike full ad-hoc ring EUF-CMA with an adaptive
-   `Corrupt` oracle, `lsagEufCmaAccept` restricts forged rings to honest setup keys
-   (`fg.ring.all (fun pk => pkList.contains pk)` from `lsagKeysGen`, with no `Corrupt` oracle),
-   and `lsagLinkabilityAccept` models static witnessed corruptions via `lsagValidCorruptPairs`
-   (`pk = sk • g`) over `pkList ∪ corruptPks`. Moreover, the linkability tag base `h` is sampled
-   once at setup (`lsagTagBaseGen`) rather than hashed per ring as `H₂(ring)`.
+5. **Model scope vs. Liu–Wei–Wong (2004, tracked in `#5293`, `#640`):** Unlike full ad-hoc ring
+   EUF-CMA with an adaptive `Corrupt` oracle, `lsagEufCmaAccept` restricts forged rings to honest
+   setup keys (`fg.ring.all (fun pk => pkList.contains pk)` from `lsagKeysGen`, with no `Corrupt`
+   oracle), and `lsagLinkabilityAccept` models static witnessed corruptions via
+   `lsagValidCorruptPairs` (`pk = sk • g`) over `pkList ∪ corruptPks`. Moreover, the linkability tag
+   base `h` is sampled once at setup (`lsagTagBaseGen`) rather than hashed per ring as `H₂(ring)`.
 
 ## Main definitions
 
@@ -340,7 +326,7 @@ forged rings to honest setup keys (`pkList`) with no unqueried honest `(ring, ms
 /-- Word-level LSAG EUF-CMA security game in the shared random-oracle model. -/
 @[expose] noncomputable def lsagEufCmaGame (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGForge)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGForge)
     (n : ℕ) : Game := do
   let d ← setup n
   let hWord ← ProbComp.eval (F.lsagTagBaseGen n d)
@@ -359,7 +345,7 @@ adversaries (with adaptive `Hash` and `Sign` queries on honest `pkList`, no `Cor
 forged rings restricted to setup keys `pkList`). -/
 @[expose] def LSAGEufCmaSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
-  ∀ program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGForge,
+  ∀ program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGForge,
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGForge program →
     Negligible fun n => Game.succProbability (F.lsagEufCmaGame setup ringSize chalBits program n)
 
@@ -382,6 +368,7 @@ forged rings restricted to setup keys `pkList`). -/
     (out : WordLSAGLinkOut) (st : LSAGOracleState) (verifies : List Bool) : Bool :=
   let corruptPks := out.corruptKeys.map Prod.fst
   F.lsagValidCorruptPairs d out.corruptKeys &&
+    (verifies.length == out.sigs.length) &&
     verifies.all id &&
     out.sigs.all (fun fg => fg.ring.all fun pk =>
       pkList.contains pk || corruptPks.contains pk) &&
@@ -391,7 +378,7 @@ forged rings restricted to setup keys `pkList`). -/
 /-- Word-level LSAG computational `t`-linkability game in the shared random-oracle model. -/
 @[expose] noncomputable def lsagLinkabilityGame (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGLinkOut)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut)
     (n : ℕ) : Game := do
   let d ← setup n
   let hWord ← ProbComp.eval (F.lsagTagBaseGen n d)
@@ -411,7 +398,7 @@ forged rings restricted to setup keys `pkList`). -/
 oracle-PPT adversaries (`lsagValidCorruptPairs` over `pkList ∪ corruptPks`). -/
 @[expose] def LSAGLinkableSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
-  ∀ program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGLinkOut,
+  ∀ program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut,
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGLinkOut program →
     Negligible fun n =>
       Game.succProbability (F.lsagLinkabilityGame setup ringSize chalBits program n)
@@ -1030,11 +1017,13 @@ private theorem stepCache_eq_update {cache0 : List Bool → Option (List Bool)} 
   intro t
   have hk := NeZero.pos k
   have htEq : t = π + ⟨1 + j, by omega⟩ := by
-    ext; simp [t, Fin.add_def, Nat.add_assoc]
+    ext
+    simp [t, Fin.add_def, Nat.add_assoc]
   have htNePi : t ≠ π := fun h => by
     have h' : (π + ⟨1 + j, by omega⟩) - π = π - π := congrArg (· - π) (htEq.symm.trans h)
     simp only [add_sub_cancel_left, sub_self] at h'
-    have h0 := congrArg Fin.val h'; simp at h0
+    have h0 := congrArg Fin.val h'
+    simp at h0
   have htMiss : ¬∃ r : Fin k, pts r = pts t ∧ (r = π ∨ ∃ i < j,
       r = ⟨(π.val + 1 + i) % k, Nat.mod_lt _ hk⟩) := by
     rintro ⟨r, hrEq, hrCase⟩
@@ -1042,12 +1031,17 @@ private theorem stepCache_eq_update {cache0 : List Bool → Option (List Bool)} 
     rcases hrCase with hp | ⟨i, hi, hr⟩
     · exact htNePi (hrt.symm.trans hp)
     · have hrEq' : t = π + ⟨1 + i, by omega⟩ := by
-        rw [← hrt, hr]; ext; simp [Fin.add_def, Nat.add_assoc]
+        rw [← hrt, hr]
+        ext
+        simp [Fin.add_def, Nat.add_assoc]
       have hfin : (⟨1 + j, by omega⟩ : Fin k) = ⟨1 + i, by omega⟩ :=
         add_left_cancel (htEq.symm.trans hrEq')
-      have hval := congrArg Fin.val hfin; simp at hval; omega
+      have hval := congrArg Fin.val hfin
+      simp at hval
+      omega
   refine ⟨?_, funext fun y => ?_⟩
-  · dsimp only [stepCache]; split_ifs with h
+  · dsimp only [stepCache]
+    split_ifs with h
     · exact absurd h htMiss
     · exact hgood.1 t
   · by_cases hy : y = pts t
@@ -1055,18 +1049,20 @@ private theorem stepCache_eq_update {cache0 : List Bool → Option (List Bool)} 
       have hex : ∃ r : Fin k, pts r = pts t ∧ (r = π ∨ ∃ i < j + 1,
           r = ⟨(π.val + 1 + i) % k, Nat.mod_lt _ hk⟩) :=
         ⟨t, rfl, Or.inr ⟨j, Nat.lt_succ_self j, rfl⟩⟩
-      rw [Function.update_self]; dsimp only [stepCache]; split_ifs with h
-      · have hc : h.choose = t := hgood.2 h.choose_spec.1
-        rw [hc]
+      rw [Function.update_self]
+      dsimp only [stepCache]
+      split_ifs with h
+      · rw [hgood.2 h.choose_spec.1]
       · exact absurd hex h
     · simp only [Function.update_of_ne hy, stepCache]
       split_ifs with h₁ h₂ h₂
-      · have hc : h₁.choose = h₂.choose := hgood.2 (h₁.choose_spec.1.trans h₂.choose_spec.1.symm)
-        rw [hc]
-      · exfalso; rcases h₁.choose_spec.2 with hp | ⟨i, hi, hr⟩
+      · rw [hgood.2 (h₁.choose_spec.1.trans h₂.choose_spec.1.symm)]
+      · exfalso
+        rcases h₁.choose_spec.2 with hp | ⟨i, hi, hr⟩
         · exact h₂ ⟨h₁.choose, h₁.choose_spec.1, Or.inl hp⟩
         · exact h₂ ⟨h₁.choose, h₁.choose_spec.1, Or.inr ⟨i, Nat.lt_succ_of_lt hi, hr⟩⟩
-      · exfalso; rcases h₂.choose_spec.2 with hp | ⟨i, hi, hr⟩
+      · exfalso
+        rcases h₂.choose_spec.2 with hp | ⟨i, hi, hr⟩
         · exact h₁ ⟨h₂.choose, h₂.choose_spec.1, Or.inl hp⟩
         · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi' | rfl
           · exact h₁ ⟨h₂.choose, h₂.choose_spec.1, Or.inr ⟨i, hi', hr⟩⟩
@@ -1140,33 +1136,39 @@ private theorem lsagSignDetLoop_step_eq (F : DecodablePrimeOrderGroupFamily) (d 
   have hjLt : j < ring.length - 1 := by omega
   have hk := NeZero.pos ring.length
   have htEq : tFin = π + ⟨1 + j, by omega⟩ := by
-    ext; simp [tFin, Fin.add_def, Nat.add_assoc]
+    ext
+    simp [tFin, Fin.add_def, Nat.add_assoc]
   have htNePi : tFin ≠ π := fun h => by
     have h' : (π + ⟨1 + j, by omega⟩) - π = π - π := congrArg (· - π) (htEq.symm.trans h)
     simp only [add_sub_cancel_left, sub_self] at h'
-    have h0 := congrArg Fin.val h'; simp at h0
+    have h0 := congrArg Fin.val h'
+    simp at h0
   have hxEq : lsagHashPointWord ring keyImage msg
       (F.lsagStepCommitWord d hWord keyImage (ring.getD tFin.val [])
         ((List.ofFn fun i => (sVec i).val.bits).getD tFin.val []) (List.ofFn (cIdeal tFin))).1
       (F.lsagStepCommitWord d hWord keyImage (ring.getD tFin.val [])
         ((List.ofFn fun i => (sVec i).val.bits).getD tFin.val []) (List.ofFn (cIdeal tFin))).2 =
       pts tFin := by
-    dsimp only [pts, lsagSimPoint]; split_ifs with h
+    dsimp only [pts, lsagSimPoint]
+    split_ifs with h
     · exact absurd h htNePi
     · simp [List.getD_eq_getElem?_getD, tFin.isLt]
   obtain ⟨hmissJ, hupdJ⟩ := stepCache_eq_update hgood cIdeal π j hjLt
   have hansEq : List.ofFn (cSeq ⟨j, hjLt⟩) = List.ofFn (cIdeal (tFin + 1)) := by
-    congr 1; have hsucc := rotateChal_step_succ π c0 cSeq ⟨j, hjLt⟩
+    congr 1
+    have hsucc := rotateChal_step_succ π c0 cSeq ⟨j, hjLt⟩
     have hid : (⟨(π.val + 1 + j + 1) % ring.length, Nat.mod_lt _ hk⟩ :
         Fin ring.length) = tFin + 1 := Fin.ext (by simp [tFin, Fin.add_def, Nat.add_assoc])
     exact (hid ▸ hsucc).symm
   have htake : (List.ofFn (cSeq ⟨j, hjLt⟩)).take m =
       List.ofFn (cIdeal ⟨(π.val + 1 + (j + 1)) % ring.length, Nat.mod_lt _ hk⟩) := by
     rw [hansEq, List.take_of_length_le (by simp)]
-    congr 2; exact Fin.ext (by simp [tFin, Fin.add_def, Nat.add_assoc])
+    congr 2
+    exact Fin.ext (by simp [tFin, Fin.add_def, Nat.add_assoc])
   have htail : (Fin.tail fun t : Fin (steps + 1) => cSeq ⟨j + t.val, by omega⟩) =
       fun t : Fin steps => cSeq ⟨j + 1 + t.val, by omega⟩ := by
-    funext t; dsimp only [Fin.tail]; congr 1; exact Fin.ext (by simp; omega)
+    funext t
+    exact congrArg cSeq (Fin.ext (by dsimp [Fin.tail]; omega))
   dsimp only [lsagSignDetLoop]
   rw [show (π.val + 1 + j) % ring.length = tFin.val from rfl, hxEq, hmissJ]
   simp only [Fin.val_zero, Nat.add_zero]
@@ -1356,18 +1358,23 @@ private theorem lsagIdealEntries_to_stepCache (F : DecodablePrimeOrderGroupFamil
         rw [fin_add_one_add_eq π diffFin.isLt]
         exact (add_sub_cancel (π + 1) t0).symm
     have hfind := F.lsagIdealEntries_find_some d h sk ring msg π hpk u sVec cIdeal hgood.2 t0
-    dsimp only [stepCache]; rw [hfind]; split_ifs with h
-    · have hc : h.choose = t0 := hgood.2 h.choose_spec.1
-      rw [hc]
+    dsimp only [stepCache]
+    rw [hfind]
+    split_ifs with h
+    · rw [hgood.2 h.choose_spec.1]
     · exact absurd hex h
   · have hnone : entries.find? (fun p => p.1 == y) = none := List.find?_eq_none.mpr fun p hp => by
       obtain ⟨t, ht⟩ := List.mem_ofFn.mp (hmap ▸ List.mem_map_of_mem hp)
-      simp only [beq_iff_eq]; intro hEq; exact hy ⟨t, ht.trans hEq⟩
+      simp only [beq_iff_eq]
+      intro hEq
+      exact hy ⟨t, ht.trans hEq⟩
     have hex : ¬∃ t : Fin ring.length, pts t = y ∧
         (t = π ∨ ∃ i < ring.length - 1,
           t = ⟨(π.val + 1 + i) % ring.length, Nat.mod_lt _ hk⟩) :=
       fun ⟨t, ht, _⟩ => hy ⟨t, ht⟩
-    rw [hnone]; dsimp only [stepCache]; split_ifs with h
+    rw [hnone]
+    dsimp only [stepCache]
+    split_ifs with h
     · exact absurd h hex
     · rfl
 
@@ -1486,32 +1493,6 @@ private theorem sPi_eq_sub (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     Nat.cast_add, ZMod.natCast_zmod_val, ZMod.natCast_self, add_zero, ZMod.natCast_mod,
     Nat.cast_mul, ZMod.natCast_zmod_val]
 
-private theorem take_cons_drop_eq_ofFn_update {k : ℕ} {q : ℕ} (π : Fin k)
-    (sVec : Fin k → ZMod q) (z : ZMod q) :
-    (List.ofFn fun i : Fin k => (sVec i).val.bits).take π.val ++
-      z.val.bits :: (List.ofFn fun i : Fin k => (sVec i).val.bits).drop (π.val + 1) =
-      List.ofFn fun i : Fin k => (Function.update sVec π z i).val.bits := by
-  refine List.ext_getElem (by simp [π.isLt.le]; omega) fun i hi₁ hi₂ => ?_
-  have hlen : ((List.ofFn fun i : Fin k => (sVec i).val.bits).take π.val).length = π.val := by
-    simp [π.isLt.le]
-  rcases lt_trichotomy i π.val with hlt | rfl | hgt
-  · rw [List.getElem_append_left (hlen.symm ▸ hlt), List.getElem_take, List.getElem_ofFn,
-      List.getElem_ofFn, Function.update_of_ne (Fin.ne_of_val_ne hlt.ne)]
-  · rw [List.getElem_append_right (hlen.symm ▸ le_rfl)]
-    simp_rw [hlen, Nat.sub_self, List.getElem_cons_zero]
-    rw [List.getElem_ofFn, Function.update_self]
-  · rw [List.getElem_append_right (hlen.symm ▸ hgt.le)]
-    have hsub : i - (List.take π.val (List.ofFn fun i : Fin k => (sVec i).val.bits)).length =
-        (i - π.val - 1) + 1 := by rw [hlen]; omega
-    simp_rw [hsub]
-    rw [List.getElem_cons_succ, List.getElem_drop, List.getElem_ofFn, List.getElem_ofFn]
-    have hne : (⟨i, by simp only [List.length_ofFn] at hi₂; exact hi₂⟩ : Fin k) ≠ π :=
-      Fin.ne_of_val_ne hgt.ne'
-    have hidx : (⟨π.val + 1 + (i - π.val - 1), by simp only [List.length_ofFn] at hi₂; omega⟩ :
-        Fin k) = ⟨i, by simp only [List.length_ofFn] at hi₂; exact hi₂⟩ :=
-      Fin.ext (by dsimp only; omega)
-    rw [Function.update_of_ne hne, hidx]
-
 private theorem rotateChal_self {m k : ℕ} [NeZero k] (π : Fin k) (cIdeal : Fin k → BitString m) :
     rotateChal π (cIdeal (π + 1))
       (fun t => cIdeal ⟨(π.val + 1 + t.val + 1) % k, Nat.mod_lt _ (NeZero.pos k)⟩) = cIdeal := by
@@ -1573,7 +1554,22 @@ private theorem lsagSignFromIdealCoins_agree_on_good (F : DecodablePrimeOrderGro
       funext fun t => by simp] at hloop
   rw [hloop]
   dsimp only
-  rw [c0Out_eq_ideal_zero π cIdeal, sPi_eq_sub, take_cons_drop_eq_ofFn_update,
+  have hresp :
+      (List.ofFn fun i : Fin ring.length => (sVec i).val.bits).take π.val ++
+        (u - (ofBits (List.ofFn (cIdeal π)) : ZMod (F.order d)) * sk).val.bits ::
+          (List.ofFn fun i : Fin ring.length => (sVec i).val.bits).drop (π.val + 1) =
+        List.ofFn fun i : Fin ring.length => (sIdeal i).val.bits := by
+    have hset :
+        (List.ofFn fun i : Fin ring.length => (sVec i).val.bits).set π.val
+            (u - (ofBits (List.ofFn (cIdeal π)) : ZMod (F.order d)) * sk).val.bits =
+          (List.ofFn fun i : Fin ring.length => (sVec i).val.bits).take π.val ++
+            (u - (ofBits (List.ofFn (cIdeal π)) : ZMod (F.order d)) * sk).val.bits ::
+              (List.ofFn fun i : Fin ring.length => (sVec i).val.bits).drop (π.val + 1) := by
+      rw [List.set_eq_take_append_cons_drop, ite_eq_left (by simp [π.isLt])]
+    rw [← hset]
+    refine List.ext_getElem (by simp) fun i hi _ => ?_
+    by_cases h : i = π.val <;> simp [sIdeal, h, Fin.ext_iff, Ne.symm]
+  rw [c0Out_eq_ideal_zero π cIdeal, sPi_eq_sub, hresp,
     lsagIdealEntries_to_stepCache F d h sk ring msg π hpk u sVec cIdeal cache0 hgood]
 
 private theorem lsagSimPoint_inj_u (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {m : ℕ}
@@ -1675,8 +1671,7 @@ private theorem toOuterMeasure_badPi_le (F : DecodablePrimeOrderGroupFamily) (d 
           (PMF.iid (PMF.uniformOfFintype (BitString m)) ring.length).bind fun cIdeal =>
             (PMF.uniformOfFintype (ZMod (F.order d))).map fun u => (u, sVec, cIdeal) := by
     simp only [PMF.map, Function.comp_def]
-    rw [PMF.bind_comm]; congr 1; funext sVec
-    rw [PMF.bind_comm]
+    pmf_swap
   rw [hswap]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun sVec =>
     Probability.PMF.toOuterMeasure_bind_le _ _ _ fun cIdeal => ?_
@@ -1901,18 +1896,8 @@ private theorem lsagSignIdeal_toFunc (F : DecodablePrimeOrderGroupFamily)
   dsimp only [Function.comp_def, Prod.map, id_eq]
   congr 1; congr 1; funext x; exact lookup_lsagInsertFreshTable _ _ x
 
-private theorem uniform_map_equiv {α : Type} [Fintype α] [Nonempty α] (e : α ≃ α) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype α := by
-  ext b
-  rw [PMF.map_apply, tsum_eq_single (e.symm b)]
-  · simp [PMF.uniformOfFintype_apply]
-  · intro a ha
-    split_ifs with h
-    · exact absurd (e.injective (h.symm.trans (e.apply_symm_apply b).symm)) ha
-    · rfl
-
 private theorem lsagSignIdealFromCoins_eq_func (F : DecodablePrimeOrderGroupFamily)
-    (m : ℕ) {d : F.Desc} (h : F.Carrier d) (sk : ZMod (F.order d))
+    {d : F.Desc} (m : ℕ) (h : F.Carrier d) (sk : ZMod (F.order d))
     (ring : List (List Bool)) (msg : List Bool) [NeZero ring.length] (π : Fin ring.length)
     (cache : List Bool → Option (List Bool)) :
     let hWord := F.encode d h
@@ -1923,14 +1908,15 @@ private theorem lsagSignIdealFromCoins_eq_func (F : DecodablePrimeOrderGroupFami
         (x.1 - (ofBits (List.ofFn (x.2.2 π)) : ZMod (F.order d)) * sk)
       let entries := F.lsagIdealEntries d hWord keyImage ring msg
         (List.ofFn fun i => (sIdeal i).val.bits) (List.ofFn fun i => List.ofFn (x.2.2 i))
-      (⟨keyImage, List.ofFn (x.2.2 0), List.ofFn fun i => (sIdeal i).val.bits⟩,
+      ((⟨keyImage, List.ofFn (x.2.2 0), List.ofFn fun i => (sIdeal i).val.bits⟩ : WordLSAGSig),
         lsagInsertFunc entries cache)
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
-        (PMF.iid (PMF.uniformOfFintype (BitString m)) ring.length).map fun cIdeal =>
-          fIdeal (u, sVec, cIdeal)) =
+    (((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
+        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
+          (PMF.iid (PMF.uniformOfFintype (BitString m)) ring.length).map fun cIdeal =>
+            (u, sVec, cIdeal)).map fIdeal) =
       lsagSignIdealFunc F d m hWord keyImage ring msg cache := by
   intro hWord keyImage fIdeal
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
   have hswap :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
         (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
@@ -1940,9 +1926,7 @@ private theorem lsagSignIdealFromCoins_eq_func (F : DecodablePrimeOrderGroupFami
           (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
             (PMF.uniformOfFintype (ZMod (F.order d))).map fun u => fIdeal (u, sVec, cIdeal) := by
     simp only [PMF.map, Function.comp_def]
-    rw [PMF.bind_comm]
-    conv_lhs => enter [2, sVec]; rw [PMF.bind_comm]
-    rw [PMF.bind_comm]
+    pmf_swap
   rw [hswap]
   conv_rhs =>
     simp only [lsagSignIdealFunc, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
@@ -1952,10 +1936,10 @@ private theorem lsagSignIdealFromCoins_eq_func (F : DecodablePrimeOrderGroupFami
   have hshift : ∀ sVec : Fin ring.length → ZMod (F.order d),
       ((PMF.uniformOfFintype (ZMod (F.order d))).map fun u => fIdeal (u, sVec, cIdeal)) =
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun y =>
-          fIdeal (y + shift, sVec, cIdeal) := by
-    intro sVec
-    conv_lhs => rw [← uniform_map_equiv (Equiv.addRight shift), PMF.map_comp]
-    rfl
+          fIdeal (y + shift, sVec, cIdeal) := fun sVec => by
+    simpa only [PMF.map, Function.comp_def, Equiv.coe_addRight] using
+      (Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight shift)
+        (fun u => PMF.pure (fIdeal (u, sVec, cIdeal)))).symm
   have hget : (List.ofFn fun i : Fin ring.length => List.ofFn (cIdeal i)).getD 0 [] =
       List.ofFn (cIdeal 0) := by simp [NeZero.pos ring.length]
   calc ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
@@ -1963,32 +1947,27 @@ private theorem lsagSignIdealFromCoins_eq_func (F : DecodablePrimeOrderGroupFami
       = (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
           (PMF.uniformOfFintype (ZMod (F.order d))).map fun y =>
             let sIdeal := Function.update sVec π y
-            let entries := F.lsagIdealEntries d hWord keyImage ring msg
-              (List.ofFn fun i => (sIdeal i).val.bits) (List.ofFn fun i => List.ofFn (cIdeal i))
             (⟨keyImage, List.ofFn (cIdeal 0), List.ofFn fun i => (sIdeal i).val.bits⟩,
-              lsagInsertFunc entries cache) := by
-          congr 1; funext sVec; rw [hshift sVec]; congr 1; funext y
+              lsagInsertFunc (F.lsagIdealEntries d hWord keyImage ring msg
+                (List.ofFn fun i => (sIdeal i).val.bits) (List.ofFn fun i => List.ofFn (cIdeal i)))
+                cache) := by
+          refine congrArg (PMF.bind _) (funext fun sVec => ?_)
+          rw [hshift sVec]
+          refine congrArg (PMF.map · _) (funext fun y => ?_)
           simp [fIdeal, shift, add_sub_cancel_right]
     _ = (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).map fun sIdeal =>
           let sWords := List.ofFn fun i => (sIdeal i).val.bits
           let cWords := List.ofFn fun i => List.ofFn (cIdeal i)
-          let entries := F.lsagIdealEntries d hWord keyImage ring msg sWords cWords
           (⟨keyImage, cWords.getD 0 [], sWords.take ring.length⟩,
-            lsagInsertFunc entries cache) := by
+            lsagInsertFunc (F.lsagIdealEntries d hWord keyImage ring msg sWords cWords) cache) := by
           conv_rhs => rw [← PMF.iid_bind_update (PMF.uniformOfFintype (ZMod (F.order d))) π,
             PMF.map_bind]
           refine congrArg (PMF.bind _) (funext fun sVec => ?_)
-          dsimp only [Function.comp_def]
-          rw [PMF.map_bind]
+          simp only [PMF.map_bind, PMF.pure_map]
           refine congrArg (PMF.bind _) (funext fun y => ?_)
-          rw [PMF.pure_map]
-          have htakeS :
-              (List.ofFn fun i : Fin ring.length =>
-                (Function.update sVec π y i).val.bits).take ring.length =
-                List.ofFn fun i : Fin ring.length =>
-                  (Function.update sVec π y i).val.bits :=
-            List.take_of_length_le (by simp)
-          simp only [Function.comp_def, hget, htakeS]
+          simp only [Function.comp_def, hget, List.take_of_length_le (by simp :
+            (List.ofFn fun i : Fin ring.length => (Function.update sVec π y i).val.bits).length ≤
+              ring.length)]
 
 private theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderGroupFamily)
     {n m b : ℕ} {d : F.Desc} (h : F.Carrier d) (sk : ZMod (F.order d))
@@ -2009,7 +1988,8 @@ private theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderG
   have hki : F.lsagKeyImage d hWord sk.val.bits = keyImage := by
     simp [lsagKeyImage, hWord, keyImage, F.smul_encode]
   have hpkRing : ring.all (fun pk => F.isElem (d, pk)) = true := by
-    simp only [lsagSignPrecheck, Bool.and_eq_true] at hpre; exact hpre.2
+    simp only [lsagSignPrecheck, Bool.and_eq_true] at hpre
+    exact hpre.2
   rw [lsagSignWord_toFunc F m hWord ring msg π.val sk.val.bits hpre table]
   let μ := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
     (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
@@ -2042,11 +2022,8 @@ private theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderG
             (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length)).bind fun p =>
               lsagSignWithCoinsFunc F d m hWord ring msg π.val sk.val.bits p.1 p.2
                 (fun y => table.lookup y)) = μ.map fReal := by
-      simp only [μ, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun u => ?_)
-      rw [PMF.bind_map]
-      refine congrArg (PMF.bind _) (funext fun sVec => ?_)
-      dsimp only [Function.comp_def]
+      simp only [μ, PMF.map_bind, PMF.bind_map, Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun u => congrArg (PMF.bind _) (funext fun sVec => ?_))
       rw [lsagSignWithCoinsFunc_eq_ideal_coins, hki, PMF.map_comp]
       rfl
     rwa [hrealEq] at h1
@@ -2112,7 +2089,7 @@ private theorem lsagIdealROHandler_toFunc (F : DecodablePrimeOrderGroupFamily)
     rfl
 
 private theorem runWith_lsagHashStep_toFunc {α : Type} (m : ℕ)
-    (program : WordOracleComp Bool α) (table : List (List Bool × List Bool)) :
+    (program : FunctionOracleComp Bool α) (table : List (List Bool × List Bool)) :
     (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
       program table).map (Prod.map id fun tbl y => tbl.lookup y) =
       ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStepFunc m q.2 s)
@@ -2122,7 +2099,7 @@ private theorem runWith_lsagHashStep_toFunc {α : Type} (m : ℕ)
 
 private theorem runWith_lsagIdealROHandler_toFunc (F : DecodablePrimeOrderGroupFamily)
     {α : Type} (d : F.Desc) (m : ℕ) (hWord : List Bool) (pkList : List (List Bool))
-    (beta : ZMod (F.order d)) (program : WordOracleComp Bool α) (st : LSAGOracleState) :
+    (beta : ZMod (F.order d)) (program : FunctionOracleComp Bool α) (st : LSAGOracleState) :
     (ProbOracleComp.runWith (F.lsagIdealROHandler d m hWord pkList beta) program st).map
         (Prod.map id lsagStateToFunc) =
       ProbOracleComp.runWith (lsagIdealFuncROHandler F d m hWord pkList beta) program
@@ -2160,7 +2137,7 @@ honest keys. -/
 theorem runWith_lsagRestrictedIdealROHandler_congr_state {α : Type}
     (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ) (hWord : List Bool)
     (pkList : List (List Bool)) (beta : ZMod (F.order d)) (forbid : List Bool → Bool)
-    (program : WordOracleComp Bool α) {s₁ s₂ : LSAGOracleState}
+    (program : FunctionOracleComp Bool α) {s₁ s₂ : LSAGOracleState}
     (htbl : (fun y => s₁.table.lookup y) = fun y => s₂.table.lookup y)
     (hpairs : s₁.signedPairs = s₂.signedPairs)
     (hkeys : s₁.signedHonestKeys = s₂.signedHonestKeys) :
@@ -2264,18 +2241,22 @@ private theorem isQueryBounded_lsagSignWord (F : DecodablePrimeOrderGroupFamily)
   · simp only [hpre]
     exact IsCostBounded.pure _ _
 
-private theorem isBoundedCache_runWith_lsagHashStep {α : Type} {m b k : ℕ}
-    {p : WordOracleComp Bool α} (hp : ProbOracleComp.IsQueryBounded p k)
-    {table : List (List Bool × List Bool)} (hc : IsBoundedCache b (fun y => table.lookup y))
+private theorem runWith_lsagHashStep_invariant {α : Type} {m k : ℕ}
+    {Inv : ℕ → List (List Bool × List Bool) → Prop}
+    (hmono : ∀ {b₁ b₂ table}, b₁ ≤ b₂ → Inv b₁ table → Inv b₂ table)
+    (hstep : ∀ {b table x ans table'}, Inv b table →
+      (ans, table') ∈ (lsagHashStep m x table).support → Inv (b + 1) table')
+    {p : FunctionOracleComp Bool α} (hp : ProbOracleComp.IsQueryBounded p k)
+    {b : ℕ} {table : List (List Bool × List Bool)} (hInv : Inv b table)
     {a : α} {table' : List (List Bool × List Bool)}
     (hmem : (a, table') ∈ (ProbOracleComp.runWith
       (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s) p table).support) :
-    IsBoundedCache (b + k) (fun y => table'.lookup y) := by
+    Inv (b + k) table' := by
   induction hp generalizing b table with
   | pure x n =>
     rw [ProbOracleComp.runWith_pure, PMF.support_pure] at hmem
-    cases hmem
-    exact isBoundedCache_mono (Nat.le_add_right b n) hc
+    obtain ⟨_, rfl⟩ := Prod.mk.inj hmem
+    exact hmono (Nat.le_add_right b n) hInv
   | liftBind q cont n hcont ih =>
     cases q with
     | inl r =>
@@ -2284,16 +2265,29 @@ private theorem isBoundedCache_runWith_lsagHashStep {α : Type} {m b k : ℕ}
       rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
         PMF.bind_map, PMF.mem_support_bind_iff] at hmem
       rcases hmem with ⟨ans, _, hmem⟩
-      simpa only [Sum.elim_inl, Nat.add_zero] using ih ans hc hmem
+      simpa only [Sum.elim_inl, Nat.add_zero] using ih ans hInv hmem
     | inr req =>
       change (a, table') ∈ (ProbOracleComp.runWith _
         (ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) req >>= cont)
         table).support at hmem
       rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
         PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨⟨ans, table₁⟩, hstep, hrest⟩
-      have hc₁ := isBoundedCache_lsagHashStep hc hstep
-      simpa only [Sum.elim_inr, Nat.add_assoc, Nat.add_comm 1 n] using ih ans hc₁ hrest
+      rcases hmem with ⟨⟨ans, table₁⟩, hst, hrest⟩
+      simpa only [Sum.elim_inr, Nat.add_assoc, Nat.add_comm 1 n] using
+        ih ans (hstep hInv hst) hrest
+
+private theorem isBoundedCache_runWith_lsagHashStep {α : Type} {m b k : ℕ}
+    {p : FunctionOracleComp Bool α} (hp : ProbOracleComp.IsQueryBounded p k)
+    {table : List (List Bool × List Bool)} (hc : IsBoundedCache b (fun y => table.lookup y))
+    {a : α} {table' : List (List Bool × List Bool)}
+    (hmem : (a, table') ∈ (ProbOracleComp.runWith
+      (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s) p table).support) :
+    IsBoundedCache (b + k) (fun y => table'.lookup y) :=
+  runWith_lsagHashStep_invariant
+    (Inv := fun b tbl => IsBoundedCache b (fun y => tbl.lookup y))
+    (fun hle ht => isBoundedCache_mono hle ht)
+    (fun ht hst => isBoundedCache_lsagHashStep ht hst)
+    hp hc hmem
 
 private theorem isBoundedCache_lsagWordROHandler (F : DecodablePrimeOrderGroupFamily)
     {n m b ringMax : ℕ} {d : F.Desc} {hWord : List Bool}
@@ -2483,7 +2477,7 @@ private theorem closeTo_runWith_boundedCache {α σ₁ σ₂ : Type}
     (hstep : ∀ q s b, inv b s → P q → CloseTo ((h1 q s).map (Prod.map id repr)) (h2 q (repr s))
       (err b : ℝ≥0∞))
     (hpres : ∀ q s b a s', inv b s → P q → (a, s') ∈ (h1 q s).support → inv (b + stepMax) s')
-    (prog : WordOracleComp Bool α) {Q : ℕ} (hd : prog.IsQueryBounded Q)
+    (prog : FunctionOracleComp Bool α) {Q : ℕ} (hd : prog.IsQueryBounded Q)
     (hq : prog.QueriesSatisfy P) :
     ∀ b s, inv b s →
       CloseTo ((ProbOracleComp.runWith h1 prog s).map (Prod.map id repr))
@@ -2538,7 +2532,7 @@ private theorem closeTo_runWith_boundedCache {α σ₁ σ₂ : Type}
 
 private theorem closeTo_runWith_lsagWordROHandler_ideal (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {n m ringMax L : ℕ} (d : F.Desc) (beta : ZMod (F.order d))
-    (sks : Fin L → ZMod (F.order d)) (prog : WordOracleComp Bool α)
+    (sks : Fin L → ZMod (F.order d)) (prog : FunctionOracleComp Bool α)
     {Q : ℕ} (hd : prog.IsQueryBounded Q)
     (hq : prog.QueriesSatisfy
       (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMax)) :
@@ -2597,15 +2591,16 @@ theorem closeTo_bind_lsagSignWord_lsagSignIdeal {β : Type}
       (((ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n +
         ((ring.length * (table.length + ring.length) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
   classical
-  let repr (fn : List Bool → Option (List Bool)) : List (List Bool × List Bool) :=
-    if hEx : ∃ t : List (List Bool × List Bool), (fun y => t.lookup y) = fn then hEx.choose else []
+  let repr : (List Bool → Option (List Bool)) → List (List Bool × List Bool) :=
+    Function.extend (fun t : List (List Bool × List Bool) => fun y => t.lookup y) id (fun _ => [])
   have hrepr : ∀ sig (t : List (List Bool × List Bool)),
       cont sig t = cont sig (repr (fun y => t.lookup y)) := by
     intro sig t
     have hEx : ∃ t' : List (List Bool × List Bool), (fun y => t'.lookup y) = fun y => t.lookup y :=
       ⟨t, rfl⟩
     refine hinv sig t (repr (fun y => t.lookup y)) ?_
-    simpa [repr, hEx] using hEx.choose_spec.symm
+    simp only [repr, Function.extend, dite_eq_left hEx]
+    exact hEx.choose_spec.symm
   let contF : WordLSAGSig × (List Bool → Option (List Bool)) → PMF β :=
     fun p => cont p.1 (repr p.2)
   have hsign := F.closeTo_lsagSignWord_lsagSignIdealFunc (n := n) (m := m) h sk ring msg π
@@ -2615,41 +2610,25 @@ theorem closeTo_bind_lsagSignWord_lsagSignIdeal {β : Type}
   simpa only [Function.comp_def, Prod.map, id_eq, contF, ← hrepr] using hbind
 
 private theorem table_length_runWith_lsagHashStep_le {α : Type} {m k : ℕ}
-    {p : WordOracleComp Bool α} (hp : ProbOracleComp.IsQueryBounded p k)
+    {p : FunctionOracleComp Bool α} (hp : ProbOracleComp.IsQueryBounded p k)
     {table : List (List Bool × List Bool)} {a : α} {table' : List (List Bool × List Bool)}
     (hmem : (a, table') ∈ (ProbOracleComp.runWith
       (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s) p table).support) :
-    table'.length ≤ table.length + k := by
-  induction hp generalizing table with
-  | pure x n =>
-    rw [ProbOracleComp.runWith_pure, PMF.support_pure] at hmem
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hmem
-    exact Nat.le_add_right _ _
-  | liftBind q cont n hcont ih =>
-    cases q with
-    | inl r =>
-      change (a, table') ∈ (ProbOracleComp.runWith _
-        (ProbOracleComp.sample (ProbComp.unifFin r) >>= cont) table).support at hmem
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        PMF.bind_map, PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨ans, _, hmem⟩
-      simpa only [Sum.elim_inl, Nat.add_zero] using ih ans hmem
-    | inr req =>
-      change (a, table') ∈ (ProbOracleComp.runWith _
-        (ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) req >>= cont)
-        table).support at hmem
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨⟨ans, table₁⟩, hstep, hrest⟩
-      have h1 : table₁.length ≤ table.length + 1 := by
-        dsimp only [lsagHashStep] at hstep
-        split at hstep
-        · rw [PMF.support_pure] at hstep; obtain ⟨_, rfl⟩ := Prod.mk.inj hstep; omega
-        · rw [PMF.mem_support_map_iff] at hstep
-          rcases hstep with ⟨_, _, heq⟩; obtain ⟨_, rfl⟩ := Prod.mk.inj heq; simp
-      have h2 := ih ans hrest
-      have hsum : table'.length ≤ table.length + (n + 1) := by dsimp only at h1 h2; omega
-      simpa only [Sum.elim_inr, Nat.add_comm 1 n] using hsum
+    table'.length ≤ table.length + k :=
+  runWith_lsagHashStep_invariant
+    (Inv := fun b t => t.length ≤ b)
+    (fun hle ht => ht.trans hle)
+    (fun {b tbl x ans tbl'} hlen hstep => by
+      dsimp only [lsagHashStep] at hstep
+      split at hstep
+      · rw [PMF.support_pure] at hstep
+        obtain ⟨_, rfl⟩ := Prod.mk.inj hstep
+        omega
+      · rw [PMF.mem_support_map_iff] at hstep
+        rcases hstep with ⟨_, _, heq⟩
+        obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+        simp [hlen])
+    hp le_rfl hmem
 
 /-- Running `lsagSignWord` under `lsagHashStep` grows the random-oracle table by at most
 `max 1 ring.length`. -/
@@ -2711,7 +2690,7 @@ private theorem table_length_lsagRestrictedWordROHandler_step
 theorem table_length_runWith_lsagRestrictedWordROHandler_le {α : Type}
     (F : DecodablePrimeOrderGroupFamily) {n m ringMax Q : ℕ} {d : F.Desc}
     {hWord : List Bool} {keyPairs : List (List Bool × List Bool)} {forbid : List Bool → Bool}
-    {prog : WordOracleComp Bool α} (hd : prog.IsQueryBounded Q)
+    {prog : FunctionOracleComp Bool α} (hd : prog.IsQueryBounded Q)
     (hq : prog.QueriesSatisfy
       (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMax))
     {st : LSAGOracleState} {a : α} {st' : LSAGOracleState}
@@ -2754,7 +2733,7 @@ theorem table_length_runWith_lsagRestrictedWordROHandler_le {α : Type}
 theorem closeTo_bind_lsagRestrictedWordROHandler_ideal {α β : Type}
     (F : DecodablePrimeOrderGroupFamily) {n m ringMax L Q b : ℕ}
     (d : F.Desc) (beta : ZMod (F.order d)) (sks : Fin L → ZMod (F.order d))
-    (forbid : List Bool → Bool) (prog : WordOracleComp Bool α)
+    (forbid : List Bool → Bool) (prog : FunctionOracleComp Bool α)
     (hd : prog.IsQueryBounded Q)
     (hq : prog.QueriesSatisfy
       (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMax))
@@ -2808,16 +2787,19 @@ theorem closeTo_bind_lsagRestrictedWordROHandler_ideal {α β : Type}
       · exact F.isBoundedCache_lsagWordROHandler (n := n) (d := d) (hWord := hWord)
           (keyPairs := keyPairs) hb hq' hmem)
     prog hd hq b st hc
-  let repr (fs : LSAGFuncState) : LSAGOracleState :=
-    if hEx : ∃ s : LSAGOracleState, lsagStateToFunc s = fs then hEx.choose else {}
+  let repr : LSAGFuncState → LSAGOracleState :=
+    Function.extend lsagStateToFunc id (fun _ => {})
   have hrepr : ∀ a (s : LSAGOracleState), cont (a, s) = cont (a, repr (lsagStateToFunc s)) := by
     intro a s
     have hEx : ∃ s' : LSAGOracleState, lsagStateToFunc s' = lsagStateToFunc s := ⟨s, rfl⟩
     have hsp := hEx.choose_spec
     refine hinv a s (repr (lsagStateToFunc s)) ?_ ?_ ?_
-    · simp only [repr, hEx, dite_true]; exact (congrArg LSAGFuncState.cache hsp).symm
-    · simp only [repr, hEx, dite_true]; exact (congrArg LSAGFuncState.signedPairs hsp).symm
-    · simp only [repr, hEx, dite_true]; exact (congrArg LSAGFuncState.signedHonestKeys hsp).symm
+    · simp only [repr, Function.extend, dite_eq_left hEx]
+      exact (congrArg LSAGFuncState.cache hsp).symm
+    · simp only [repr, Function.extend, dite_eq_left hEx]
+      exact (congrArg LSAGFuncState.signedPairs hsp).symm
+    · simp only [repr, Function.extend, dite_eq_left hEx]
+      exact (congrArg LSAGFuncState.signedHonestKeys hsp).symm
   let contF : α × LSAGFuncState → PMF β := fun p => cont (p.1, repr p.2)
   have hbind := hrun.bind_left contF
   have htoFunc : (ProbOracleComp.runWith
@@ -2854,7 +2836,7 @@ theorem closeTo_lsagKeysGen_ideal (F : DecodablePrimeOrderGroupFamily)
   rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div]
 
 private noncomputable def lsagPostVerifyFunc {Out Ver : Type} (m : ℕ)
-    (verifyProg : Out → WordOracleComp Bool Ver)
+    (verifyProg : Out → FunctionOracleComp Bool Ver)
     (accept : Out → LSAGFuncState → Ver → Bool)
     (res : Out × LSAGFuncState) : Game :=
   (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStepFunc m q.2 s)
@@ -2862,8 +2844,8 @@ private noncomputable def lsagPostVerifyFunc {Out Ver : Type} (m : ℕ)
 
 private noncomputable def lsagGenericGameReal (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (n : ℕ) : Game := do
   let d ← setup n
@@ -2880,8 +2862,8 @@ private noncomputable def lsagGenericGameReal (F : DecodablePrimeOrderGroupFamil
 
 private noncomputable def lsagGenericGameIdeal (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (n : ℕ) : Game := do
   let d ← setup n
@@ -2899,7 +2881,7 @@ private noncomputable def lsagGenericGameIdeal (F : DecodablePrimeOrderGroupFami
 
 private theorem lsagPostVerify_toFunc {Out Ver : Type} (F : DecodablePrimeOrderGroupFamily)
     (m : ℕ) (d : F.Desc) (hWord : List Bool) (pkList : List (List Bool))
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (acceptFunc : F.Desc → List (List Bool) → Out → LSAGFuncState → Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (haccept : ∀ out st ver, accept d pkList out st ver =
@@ -2927,8 +2909,8 @@ private theorem lsagPostVerify_toFunc {Out Ver : Type} (F : DecodablePrimeOrderG
 
 private theorem lsagGenericReal_inner_eq (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (n : ℕ) (d : F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (acceptFunc : F.Desc → List (List Bool) → Out → LSAGFuncState → Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (haccept : ∀ pkList out st ver,
@@ -2961,8 +2943,8 @@ private theorem lsagGenericReal_inner_eq (F : DecodablePrimeOrderGroupFamily)
 
 private theorem lsagGenericIdeal_inner_eq (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (n : ℕ) (d : F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (acceptFunc : F.Desc → List (List Bool) → Out → LSAGFuncState → Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (haccept : ∀ pkList out st ver,
@@ -3000,8 +2982,8 @@ private theorem lsagGenericIdeal_inner_eq (F : DecodablePrimeOrderGroupFamily)
 
 private theorem closeTo_lsagGenericGame_ideal_oracle (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (acceptFunc : F.Desc → List (List Bool) → Out → LSAGFuncState → Ver → Bool)
     (n : ℕ) (Q ringMax : ℕ) (d : F.Desc)
     (hQ : ∀ (hWord : List Bool) (pkList : List (List Bool)),
@@ -3052,8 +3034,8 @@ private theorem closeTo_lsagGenericGame_ideal_oracle (F : DecodablePrimeOrderGro
 
 private theorem closeTo_lsagGenericGame_ideal (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (acceptFunc : F.Desc → List (List Bool) → Out → LSAGFuncState → Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (haccept : ∀ d pkList out st ver,
@@ -3130,7 +3112,7 @@ private def lsagEufCmaAcceptFunc (pkList : List (List Bool)) (fg : WordLSAGForge
 
 private theorem lsagEufCmaGame_eq_genericReal (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGForge) (n : ℕ) :
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGForge) (n : ℕ) :
     F.lsagEufCmaGame setup ringSize chalBits program n =
       F.lsagGenericGameReal setup ringSize chalBits program
         (fun fg m d hWord => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig)
@@ -3138,12 +3120,21 @@ private theorem lsagEufCmaGame_eq_genericReal (F : DecodablePrimeOrderGroupFamil
   unfold lsagEufCmaGame lsagGenericGameReal
   rfl
 
+private def lsagLinkabilityAcceptOk (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (pkList : List (List Bool)) (out : WordLSAGLinkOut)
+    (st : LSAGOracleState) (ok : Bool) : Bool :=
+  let corruptPks := out.corruptKeys.map Prod.fst
+  F.lsagValidCorruptPairs d out.corruptKeys && ok &&
+    out.sigs.all (fun fg => fg.ring.all fun pk =>
+      pkList.contains pk || corruptPks.contains pk) &&
+    lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) &&
+    decide (out.corruptKeys.length + st.signedHonestKeys.dedup.length < out.sigs.length)
+
 private def lsagLinkabilityAcceptFunc (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (pkList : List (List Bool)) (out : WordLSAGLinkOut)
-    (st : LSAGFuncState) (verifies : List Bool) : Bool :=
+    (st : LSAGFuncState) (ok : Bool) : Bool :=
   let corruptPks := out.corruptKeys.map Prod.fst
-  F.lsagValidCorruptPairs d out.corruptKeys &&
-    verifies.all id &&
+  F.lsagValidCorruptPairs d out.corruptKeys && ok &&
     out.sigs.all (fun fg => fg.ring.all fun pk =>
       pkList.contains pk || corruptPks.contains pk) &&
     lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) &&
@@ -3151,24 +3142,59 @@ private def lsagLinkabilityAcceptFunc (F : DecodablePrimeOrderGroupFamily)
 
 private noncomputable def lsagVerifyListProg (F : DecodablePrimeOrderGroupFamily)
     (out : WordLSAGLinkOut) (m : ℕ) (d : F.Desc) (hWord : List Bool) :
-    WordOracleComp Bool (List Bool) :=
+    FunctionOracleComp Bool (List Bool) :=
   out.sigs.mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig
+
+private theorem lsagVerifyListProg_length {Store : Type}
+    (oracle : Bool × List Bool → StateT Store PMF (List Bool))
+    (out : WordLSAGLinkOut) (m : ℕ) (d : F.Desc) (hWord : List Bool) (st : Store)
+    {res : List Bool × Store}
+    (hmem : res ∈ (ProbOracleComp.runWith oracle
+      (F.lsagVerifyListProg out m d hWord) st).support) :
+    res.1.length = out.sigs.length := by
+  have hgen : ∀ (l : List WordLSAGForge) (st0 : Store) (r : List Bool × Store),
+      r ∈ (ProbOracleComp.runWith oracle
+        (l.mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig) st0).support →
+        r.1.length = l.length := by
+    intro l
+    induction l with
+    | nil =>
+      intro st0 r hr
+      simp only [List.mapM_nil, ProbOracleComp.runWith_pure, PMF.support_pure,
+        Set.mem_singleton_iff] at hr
+      rw [hr]
+      rfl
+    | cons hd tl ih =>
+      intro st0 r hr
+      simp only [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
+        PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hr
+      rcases hr with ⟨r1, _, ⟨r2, hr2, hrEq⟩⟩
+      rw [hrEq]
+      simp [ih r1.2 r2 hr2]
+  exact hgen out.sigs st res hmem
 
 private theorem lsagLinkabilityGame_eq_genericReal (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool WordLSAGLinkOut) (n : ℕ) :
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut) (n : ℕ) :
     F.lsagLinkabilityGame setup ringSize chalBits program n =
       F.lsagGenericGameReal setup ringSize chalBits program
-        F.lsagVerifyListProg F.lsagLinkabilityAccept n := by
-  unfold lsagLinkabilityGame lsagGenericGameReal lsagVerifyListProg
-  rfl
+        F.lsagVerifyListProg (fun d pkList out st ver =>
+          F.lsagLinkabilityAcceptOk d pkList out st (ver.all id)) n := by
+  unfold lsagLinkabilityGame lsagGenericGameReal
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun _ _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun _ _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun res _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun ver hver => ?_
+  have hlen := F.lsagVerifyListProg_length _ res.1 (chalBits n) d _ res.2.table hver
+  simp only [lsagLinkabilityAccept, lsagLinkabilityAcceptOk, hlen, beq_self_eq_true, Bool.and_true]
 
-private theorem lsagLinkabilityAccept_eq_func (F : DecodablePrimeOrderGroupFamily)
+private theorem lsagLinkabilityAcceptOk_eq_func (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (pkList : List (List Bool)) (out : WordLSAGLinkOut)
-    (st : LSAGOracleState) (verifies : List Bool) :
-    F.lsagLinkabilityAccept d pkList out st verifies =
-      F.lsagLinkabilityAcceptFunc d pkList out (lsagStateToFunc st) verifies := by
-  unfold lsagLinkabilityAccept lsagLinkabilityAcceptFunc lsagStateToFunc
+    (st : LSAGOracleState) (ok : Bool) :
+    F.lsagLinkabilityAcceptOk d pkList out st ok =
+      F.lsagLinkabilityAcceptFunc d pkList out (lsagStateToFunc st) ok := by
+  unfold lsagLinkabilityAcceptOk lsagLinkabilityAcceptFunc lsagStateToFunc
   rfl
 
 /-! ### Native two-pass forking reduction under DiscreteLog -/
@@ -3883,7 +3909,7 @@ private theorem forkInvariant_lsagForkStep (F : DecodablePrimeOrderGroupFamily) 
 private def lsagSavedReplay {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c d pubC pubD : ℕ) (input : WordLSAGForkContext F × List Bool) :
-    WordOracleComp Bool (List Bool) :=
+    FunctionOracleComp Bool (List Bool) :=
   let pub : WordLSAGPublicInput F := ⟨input.1.desc, input.1.tagBase, input.1.pkList⟩
   let fullIn := encProd encUnary (encWordLSAGPublicInput F) (input.1.secParam, pub)
   if fullIn.length ≤ pubC * (input.1.secParam + 1) ^ pubD then
@@ -5583,79 +5609,6 @@ private theorem isPPTOn_lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFami
 
 /-! ### Replay query/length bounds and table-query invariants -/
 
-private theorem length_output_runConfigFromCoins_le {k : ℕ} {Symbol Control Operation Query : Type}
-    [DecidableEq Operation] {spec : OracleSpec Query} {OracleState : Type}
-    (machine : _root_.Turing.MultiTapePTM k Symbol Control Operation)
-    (query : Operation → List Symbol → OracleComp spec (List Symbol))
-    (oracle : (q : Query) → StateT OracleState PMF (spec q))
-    (coins : List Bool) {input : List Symbol}
-    (cfg final : _root_.Turing.MultiTapeMachine.Config k Symbol Control Operation input)
-    (s s' : OracleState)
-    (hmem : (final, s') ∈ ((OracleComp.interpret oracle
-      (machine.runConfigFromCoins query coins cfg)).run s).support) :
-    final.tapes.output.length ≤ cfg.tapes.output.length + coins.length := by
-  induction coins generalizing cfg s with
-  | nil =>
-    rw [_root_.Turing.MultiTapePTM.runConfigFromCoins_nil, OracleComp.interpret_pure,
-      StateT.run_pure, Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hmem
-    simp [hmem.1]
-  | cons bit rest ih =>
-    rw [_root_.Turing.MultiTapePTM.runConfigFromCoins_cons, OracleComp.interpret_bind,
-      StateT.run_bind, Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hmem
-    rcases hmem with ⟨⟨mid, smid⟩, hstep, hrest⟩
-    have h1 := _root_.Turing.MultiTapeMachine.length_output_runConfigFrom_le
-      (machine := machine) (choose := fun choices => choices <$> pure bit) (query := query)
-      oracle 1 cfg mid s smid hstep
-    have h2 := ih mid smid hrest
-    simp only [List.length_cons]
-    omega
-
-private theorem length_output_runCoins_le {k : ℕ} {Symbol Control Operation Query : Type}
-    [DecidableEq Operation] {spec : OracleSpec Query} {OracleState : Type}
-    (machine : _root_.Turing.MultiTapePTM k Symbol Control Operation)
-    (query : Operation → List Symbol → OracleComp spec (List Symbol))
-    (oracle : (q : Query) → StateT OracleState PMF (spec q))
-    (coins : List Bool) (input out : List Symbol) (s s' : OracleState)
-    (hmem : (out, s') ∈ ((OracleComp.interpret oracle
-      (machine.runCoins query coins input)).run s).support) :
-    out.length ≤ coins.length := by
-  unfold _root_.Turing.MultiTapePTM.runCoins _root_.Turing.MultiTapePTM.runFromCoins at hmem
-  rw [OracleComp.interpret_map, StateT.run_map] at hmem
-  obtain ⟨⟨final, sfin⟩, hcfg, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-  obtain ⟨rfl, _⟩ := Prod.mk.inj heq
-  simpa [_root_.Turing.MultiTapeMachine.initialConfig] using
-    length_output_runConfigFromCoins_le machine query oracle coins
-      (machine.initialConfig input) final s sfin hcfg
-
-/-- Any output emitted by running an oracle-PPT word program against an arbitrary stateful
-probabilistic oracle has encoded length polynomially bounded in the encoded input. -/
-theorem lsagRunWith_output_length_le {α β : Type} {source : α ↪ List Bool}
-    {output : β ↪ List Bool} {prog : α → WordOracleComp Bool β}
-    (hprog : IsOraclePPTOn source output prog) :
-    ∃ c d : ℕ, ∀ (a : α) (Store : Type)
-      (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store)
-      (out : β) (s' : Store),
-      (out, s') ∈ (ProbOracleComp.runWith oracle (prog a) s).support →
-        (output out).length ≤ c * ((source a).length + 1) ^ d := by
-  obtain ⟨_, _, _, machine, c, d, _, hrun⟩ := hprog.exists_savedCoins
-  refine ⟨c, d, fun a Store oracle s out s' hmem => ?_⟩
-  have hmap : (output out, s') ∈ (ProbOracleComp.runWith oracle (output <$> prog a) s).support := by
-    rw [ProbOracleComp.runWith_map]
-    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨(out, s'), hmem, rfl⟩
-  rw [hrun a Store oracle s, PMF.mem_support_bind_iff] at hmap
-  rcases hmap with ⟨coins, hcoins, hrunCoins⟩
-  have hlen : coins.length = c * ((source a).length + 1) ^ d := by
-    rw [BitString.uniformList, PMF.mem_support_map_iff] at hcoins
-    rcases hcoins with ⟨_, _, rfl⟩
-    simp
-  have hout := length_output_runCoins_le machine
-    (fun op word => ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (op, word))
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
-    coins (source a) (output out) s s'
-    (by rwa [← ProbOracleComp.runWith_eq_run_interpret])
-  exact hout.trans_eq hlen
-
 theorem length_decoderWordLSAGSignReq_ring_le :
     ∃ dc dd : ℕ, ∀ w : List Bool,
       (decoderWordLSAGSignReq.decode w).ring.length ≤ dc * (w.length + 1) ^ dd := by
@@ -6050,6 +6003,95 @@ private theorem lsagWalkFold_csRev_getD_zero (F : DecodablePrimeOrderGroupFamily
             (by rw [List.length_reverse, hwLen]; exact Nat.succ_pos k')).trans
             (ih (Nat.le_of_succ_le hk) (Nat.succ_pos k'))
 
+private theorem lsagVerifyListDet_cons_step (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (m : ℕ) (hWord : List Bool) (answers : List (List Bool))
+    (hd : WordLSAGForge) (rest : List WordLSAGForge) (tbl0 : List WordLSAGForkEntry) (cnt0 : ℕ)
+    (hlen : cnt0 + lsagTotalVerifyLen (hd :: rest) ≤ answers.length)
+    (hok : (F.lsagVerifyListDet d m hWord answers tbl0 cnt0 (hd :: rest)).1 = true) :
+    let st1 := F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd
+    F.lsagVerifyFormat d m hWord hd.ring hd.sig = true ∧
+      st1.2.2 + lsagTotalVerifyLen rest ≤ answers.length ∧
+      st1 = (true, st1.2.1, st1.2.2) := by
+  dsimp only [lsagVerifyListDet, List.foldl_cons] at hok
+  have hhd_ok : (F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd).1 = true :=
+    F.lsagVerifyListDet_fold_ok_iff d m hWord answers rest _ _ _ hok
+  have hfmtHd : F.lsagVerifyFormat d m hWord hd.ring hd.sig = true := by
+    dsimp only [lsagVerifyOneDet] at hhd_ok
+    split_ifs at hhd_ok with hfmt
+    exact hfmt
+  have hsum : lsagTotalVerifyLen (hd :: rest) = hd.ring.length + lsagTotalVerifyLen rest := by
+    simp [lsagTotalVerifyLen_eq_sum]
+  set st1 := F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd
+  have hcnt1 : st1.2.2 ≤ cnt0 + hd.ring.length := by
+    simp only [st1, lsagVerifyOneDet, hfmtHd, ↓reduceIte]
+    simpa only [lsagVerifyOneAcc, List.length_range] using
+      (F.lsagVerifyFold_count_le d m hWord answers hd (List.range hd.ring.length)
+        ⟨hd.sig.c0, tbl0, cnt0⟩).2
+  have hst1Eq : st1 = (true, st1.2.1, st1.2.2) := by
+    rcases st1 with ⟨a, b, c⟩
+    subst hhd_ok
+    rfl
+  exact ⟨hfmtHd, by omega, hst1Eq⟩
+
+private theorem lsagVerifyListDet_mem_head (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (m : ℕ) (hWord : List Bool) (answers : List (List Bool))
+    (hd : WordLSAGForge) (rest : List WordLSAGForge) (tbl0 : List WordLSAGForkEntry) (cnt0 : ℕ)
+    (hlen : cnt0 + lsagTotalVerifyLen (hd :: rest) ≤ answers.length)
+    (hok : (F.lsagVerifyListDet d m hWord answers tbl0 cnt0 (hd :: rest)).1 = true) :
+    let ver := F.lsagVerifyListDet d m hWord answers tbl0 cnt0 (hd :: rest)
+    F.lsagVerifyFormat d m hWord hd.ring hd.sig = true ∧
+    let wc := F.lsagWalkTags ver.2.1 d m hWord hd
+    wc.1.length = hd.ring.length ∧ wc.2.length = hd.ring.length ∧
+    ∀ t (_ht : t < hd.ring.length),
+      let pt := F.lsagStepPt d hWord hd (wc.2.getD t []) t
+      ∃ e, ver.2.1.find? (fun y => y.point == pt) = some e ∧
+        wc.1.getD t 0 = e.tag ∧
+        wc.2.getD ((t + 1) % hd.ring.length) [] = e.ans.take m := by
+  dsimp only [lsagVerifyListDet, List.foldl_cons]
+  have hsum : lsagTotalVerifyLen (hd :: rest) = hd.ring.length + lsagTotalVerifyLen rest := by
+    simp [lsagTotalVerifyLen_eq_sum]
+  set st1 := F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd
+  obtain ⟨hfmtHd, _, hst1Eq⟩ :=
+    F.lsagVerifyListDet_cons_step d m hWord answers hd rest tbl0 cnt0 hlen hok
+  set tblEnd := (rest.foldl (F.lsagVerifyOneDet d m hWord answers) st1).2.1
+  have hmono : ∀ {x e},
+      ((List.range hd.ring.length).foldl (F.lsagVerifyStepDet d m hWord hd answers)
+        ⟨hd.sig.c0, tbl0, cnt0⟩).tbl.find? (fun y => y.point == x) = some e →
+      tblEnd.find? (fun y => y.point == x) = some e := by
+    intro x e hx
+    dsimp only [tblEnd, st1]
+    rw [hst1Eq]
+    refine F.lsagVerifyListDet_find?_preserve d m hWord answers st1.2.1 st1.2.2 rest ?_
+    simpa [st1, lsagVerifyOneDet, hfmtHd, lsagVerifyOneAcc] using hx
+  have hm := F.lsagWalkFold_prefix_match d m hWord answers hd tbl0 tblEnd cnt0
+    hd.ring.length le_rfl (by omega) hmono
+  have hcur : ((List.range hd.ring.length).foldl (F.lsagVerifyStepDet d m hWord hd answers)
+      ⟨hd.sig.c0, tbl0, cnt0⟩).curC = hd.sig.c0 := by
+    have hhd_ok : st1.1 = true := congrArg Prod.fst hst1Eq
+    simp only [st1, lsagVerifyOneDet, hfmtHd, ↓reduceIte, Bool.true_and, beq_iff_eq,
+      lsagVerifyOneAcc] at hhd_ok
+    exact hhd_ok
+  have hpos : 0 < hd.ring.length := by
+    simp only [lsagVerifyFormat, Bool.and_eq_true, Bool.not_eq_true',
+      List.isEmpty_eq_false_iff] at hfmtHd
+    exact List.length_pos_of_ne_nil hfmtHd.1.1.1.1.1.2
+  have hc0 := F.lsagWalkFold_csRev_getD_zero d m hWord answers hd tbl0 tblEnd cnt0
+    hd.ring.length le_rfl hpos (by omega) hmono
+  refine ⟨hfmtHd, by simpa only [lsagWalkTags, lsagWalkFold, List.length_reverse] using hm.2.1,
+    by simpa only [lsagWalkTags, lsagWalkFold, List.length_reverse] using hm.2.2.1,
+    fun t ht => ?_⟩
+  obtain ⟨e, heF, heTag, heNext, heLast⟩ := hm.2.2.2 t ht
+  refine ⟨e, heF, heTag, ?_⟩
+  dsimp only [lsagWalkTags, lsagWalkFold] at hc0 ⊢
+  cases Nat.lt_or_eq_of_le (Nat.succ_le_of_lt ht) with
+  | inl hlt =>
+    rw [Nat.mod_eq_of_lt hlt]
+    exact heNext hlt
+  | inr heq =>
+    have heq' : t + 1 = hd.ring.length := heq
+    rw [heq', Nat.mod_self, hc0, ← hcur]
+    exact heLast heq
+
 private theorem lsagVerifyListDet_mem_spec (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (m : ℕ) (hWord : List Bool) (answers : List (List Bool))
     (sigs : List WordLSAGForge) (tbl0 : List WordLSAGForkEntry) (cnt0 : ℕ)
@@ -6068,61 +6110,16 @@ private theorem lsagVerifyListDet_mem_spec (F : DecodablePrimeOrderGroupFamily)
   induction sigs generalizing tbl0 cnt0 with
   | nil => cases hfg
   | cons hd rest ih =>
-    dsimp only [lsagVerifyListDet, List.foldl_cons] at hok ⊢
-    have hhd_ok : (F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd).1 = true :=
-      F.lsagVerifyListDet_fold_ok_iff d m hWord answers rest _ _ _ hok
-    have hfmtHd : F.lsagVerifyFormat d m hWord hd.ring hd.sig = true := by
-      dsimp only [lsagVerifyOneDet] at hhd_ok
-      split_ifs at hhd_ok with hfmt
-      exact hfmt
-    have hsum : lsagTotalVerifyLen (hd :: rest) = hd.ring.length + lsagTotalVerifyLen rest := by
-      simp [lsagTotalVerifyLen_eq_sum]
-    set st1 := F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd
-    have hcnt1 : st1.2.2 ≤ cnt0 + hd.ring.length := by
-      simp only [st1, lsagVerifyOneDet, hfmtHd, ↓reduceIte]
-      simpa only [lsagVerifyOneAcc, List.length_range] using
-        (F.lsagVerifyFold_count_le d m hWord answers hd (List.range hd.ring.length)
-          ⟨hd.sig.c0, tbl0, cnt0⟩).2
-    have hst1Eq : st1 = (true, st1.2.1, st1.2.2) := by
-      rcases st1 with ⟨a, b, c⟩; subst hhd_ok; rfl
     rcases List.mem_cons.mp hfg with rfl | hmem
-    · set tblEnd := (rest.foldl (F.lsagVerifyOneDet d m hWord answers) st1).2.1
-      have hmono : ∀ {x e},
-          ((List.range fg.ring.length).foldl (F.lsagVerifyStepDet d m hWord fg answers)
-            ⟨fg.sig.c0, tbl0, cnt0⟩).tbl.find? (fun y => y.point == x) = some e →
-          tblEnd.find? (fun y => y.point == x) = some e := by
-        intro x e hx
-        dsimp only [tblEnd]; rw [hst1Eq]
-        refine F.lsagVerifyListDet_find?_preserve d m hWord answers st1.2.1 st1.2.2 rest ?_
-        simpa [st1, lsagVerifyOneDet, hfmtHd, lsagVerifyOneAcc] using hx
-      have hm := F.lsagWalkFold_prefix_match d m hWord answers fg tbl0 tblEnd cnt0
-        fg.ring.length le_rfl (by omega) hmono
-      have hcur : ((List.range fg.ring.length).foldl (F.lsagVerifyStepDet d m hWord fg answers)
-          ⟨fg.sig.c0, tbl0, cnt0⟩).curC = fg.sig.c0 := by
-        dsimp only [st1, lsagVerifyOneDet] at hhd_ok
-        simp only [hfmtHd, ↓reduceIte, Bool.true_and, beq_iff_eq, lsagVerifyOneAcc] at hhd_ok
-        exact hhd_ok
-      have hpos : 0 < fg.ring.length := by
-        simp only [lsagVerifyFormat, Bool.and_eq_true, Bool.not_eq_true',
-          List.isEmpty_eq_false_iff] at hfmtHd
-        exact List.length_pos_of_ne_nil hfmtHd.1.1.1.1.1.2
-      have hc0 := F.lsagWalkFold_csRev_getD_zero d m hWord answers fg tbl0 tblEnd cnt0
-        fg.ring.length le_rfl hpos (by omega) hmono
-      refine ⟨hfmtHd, by simpa only [lsagWalkTags, lsagWalkFold, List.length_reverse] using hm.2.1,
-        by simpa only [lsagWalkTags, lsagWalkFold, List.length_reverse] using hm.2.2.1,
-        fun t ht => ?_⟩
-      obtain ⟨e, heF, heTag, heNext, heLast⟩ := hm.2.2.2 t ht
-      refine ⟨e, heF, heTag, ?_⟩
-      dsimp only [lsagWalkTags, lsagWalkFold] at hc0 ⊢
-      cases Nat.lt_or_eq_of_le (Nat.succ_le_of_lt ht) with
-      | inl hlt => rw [Nat.mod_eq_of_lt hlt]; exact heNext hlt
-      | inr heq =>
-        have heq' : t + 1 = fg.ring.length := heq
-        rw [heq', Nat.mod_self, hc0, ← hcur]
-        exact heLast heq'
-    · rw [hst1Eq]
-      exact ih st1.2.1 st1.2.2 (by omega)
-        (by dsimp only [lsagVerifyListDet]; rw [← hst1Eq]; exact hok) hmem
+    · exact F.lsagVerifyListDet_mem_head d m hWord answers fg rest tbl0 cnt0 hlen hok
+    · dsimp only [lsagVerifyListDet, List.foldl_cons]
+      set st1 := F.lsagVerifyOneDet d m hWord answers (true, tbl0, cnt0) hd
+      obtain ⟨_, hrem, hst1Eq⟩ :=
+        F.lsagVerifyListDet_cons_step d m hWord answers hd rest tbl0 cnt0 hlen hok
+      dsimp only [st1]
+      rw [hst1Eq]
+      exact ih st1.2.1 st1.2.2 hrem
+        (by dsimp only [lsagVerifyListDet, st1] at hok ⊢; rw [← hst1Eq]; exact hok) hmem
 
 private def LSAGTableQuerySpec (queries answers : List (List Bool))
     (tbl : List WordLSAGForkEntry) (count : ℕ) : Prop :=
@@ -6494,6 +6491,33 @@ private theorem lsagForkRun_eq_pure_lsagDetRun (F : DecodablePrimeOrderGroupFami
   rw [F.lsagSavedReplay_eq_interpret_lift machine c d pubC pubD input.ctx input.coins]
   exact hgen _ _
 
+private theorem lsagTableQuerySpec_headD_append {m Q_fork : ℕ}
+    {ansVec : Fin Q_fork → BitString m} {queries : List (List Bool)}
+    {tbl : List WordLSAGForkEntry} {count : ℕ} (pt : List Bool)
+    (hspec : LSAGTableQuerySpec queries
+      (List.ofFn fun i : Fin Q_fork => List.ofFn (ansVec i)) tbl count)
+    (hq : count < Q_fork) :
+    ((List.ofFn ansVec).drop queries.length).headD (fun _ => false) =
+      ansVec ⟨queries.length, hspec.1.symm ▸ hq⟩ ∧
+      (List.ofFn fun i : Fin Q_fork => List.ofFn (ansVec i))[count]? =
+        some (List.ofFn (ansVec ⟨queries.length, hspec.1.symm ▸ hq⟩)) ∧
+      LSAGTableQuerySpec (queries ++ [pt])
+        (List.ofFn fun i : Fin Q_fork => List.ofFn (ansVec i))
+        (⟨pt, List.ofFn (ansVec ⟨queries.length, hspec.1.symm ▸ hq⟩), count + 1⟩ :: tbl)
+        (count + 1) := by
+  have hlen : queries.length = count := hspec.1.symm
+  have hlt : queries.length < Q_fork := hlen ▸ hq
+  have hhead : (((List.ofFn ansVec).drop queries.length).headD (fun _ => false)) =
+      ansVec ⟨queries.length, hlt⟩ := by
+    rw [List.headD_eq_getD, List.getD_eq_getElem?_getD,
+      List.getElem?_drop, Nat.add_zero, List.getElem?_ofFn, dite_eq_left hlt]
+    rfl
+  have hans : (List.ofFn fun i : Fin Q_fork => List.ofFn (ansVec i))[count]? =
+      some (List.ofFn (ansVec ⟨queries.length, hlt⟩)) := by
+    simp only [List.getElem?_ofFn, hlen, dite_eq_left hq]
+  exact ⟨hhead, hans,
+    lsagTableQuerySpec_append_query (pt := pt) hspec (by simpa using Nat.succ_le_of_lt hq) hans⟩
+
 private theorem lsagTypedForkStep_runWithAnswers (F : DecodablePrimeOrderGroupFamily)
     (ctx : WordLSAGForkContext F) (simBanks : List WordLSAGSignBank)
     {m Q_fork : ℕ} (ansVec : Fin Q_fork → BitString m)
@@ -6535,18 +6559,12 @@ private theorem lsagTypedForkStep_runWithAnswers (F : DecodablePrimeOrderGroupFa
         Option.isNone_some, Bool.and_false, Bool.false_eq_true] at hts ⊢
       exact ⟨trivial, hts, Nat.le_succ _⟩
     | none =>
-      have hhead : (((List.ofFn ansVec).drop queries.length).headD defaultAns) =
-          ansVec ⟨queries.length, hlt⟩ := by
-        rw [List.headD_eq_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_drop, Nat.add_zero, List.getElem?_ofFn, dite_eq_left hlt]
-        rfl
-      have hans : answers[st.hashCount]? = some (List.ofFn (ansVec ⟨queries.length, hlt⟩)) := by
-        simp only [answers, List.getElem?_ofFn, hlen, dite_eq_left hq]
-      have hts := lsagTableQuerySpec_append_query (pt := word) hspec
-        (by simpa [answers] using Nat.succ_le_of_lt hq) hans
+      obtain ⟨hhead, hans, hts⟩ := lsagTableQuerySpec_headD_append word hspec hq
+      dsimp only [rw, defaultAns, banks, answers]
       simp only [hlu, OracleComp.runWithAnswers_query_bind, OracleComp.runWithAnswers_pure,
-        hhead, lsagForkStep, ↓reduceIte, banks, hans]
-      exact ⟨trivial, hts, le_rfl⟩
+        lsagForkStep, ↓reduceIte]
+      rw [hhead, hans]
+      exact ⟨rfl, hts, le_rfl⟩
 
 private theorem lsagReplayCore_runWithAnswers (F : DecodablePrimeOrderGroupFamily)
     (ctx : WordLSAGForkContext F) (simBanks : List WordLSAGSignBank)
@@ -6629,19 +6647,13 @@ private theorem lsagTypedVerifyStep_runWithAnswers (F : DecodablePrimeOrderGroup
       Option.elim_some]
     exact ⟨trivial, hspec, by omega⟩
   | none =>
-    have hhead : (((List.ofFn ansVec).drop queries.length).headD defaultAns) =
-        ansVec ⟨queries.length, hlt⟩ := by
-      rw [List.headD_eq_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_drop, Nat.add_zero, List.getElem?_ofFn, dite_eq_left hlt]
-      rfl
-    have hans : answers[acc.count]? = some (List.ofFn (ansVec ⟨queries.length, hlt⟩)) := by
-      simp only [answers, List.getElem?_ofFn, hlen, dite_eq_left hq]
-    have hts := lsagTableQuerySpec_append_query (pt := pt) hspec
-      (by simpa [answers] using Nat.succ_le_of_lt hq) hans
+    obtain ⟨hhead, hans, hts⟩ := lsagTableQuerySpec_headD_append pt hspec hq
     dsimp only [pt] at hlu ⊢
+    dsimp only [rw, defaultAns, answers]
     simp only [hlu, Option.elim_none, OracleComp.runWithAnswers_query_bind,
-      OracleComp.runWithAnswers_pure, hhead, lsagVerifyStepDet, Option.elim_some, hans]
-    exact ⟨trivial, hts, le_rfl⟩
+      OracleComp.runWithAnswers_pure, lsagVerifyStepDet]
+    rw [hhead, hans]
+    exact ⟨rfl, hts, le_rfl⟩
 
 private theorem lsagTypedVerifyFold_runWithAnswers (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (hWord : List Bool) (fg : WordLSAGForge)
@@ -7579,64 +7591,6 @@ private theorem lsag_extractNat_of_fork (F : DecodablePrimeOrderGroupFamily)
 
 /-! ### Replay query length, replication, and ideal-bank equivalence -/
 
-private theorem queriesSatisfy_runConfigFromCoins {k : ℕ} {Symbol Control Operation : Type}
-    [DecidableEq Operation] (machine : _root_.Turing.MultiTapePTM k Symbol Control Operation)
-    (coins : List Bool) {input : List Symbol} :
-    ∀ (cfg : _root_.Turing.MultiTapeMachine.Config k Symbol Control Operation input) (bound : ℕ),
-      (∀ op, (cfg.channels op).queryBuffer.length ≤ bound) →
-      (machine.runConfigFromCoins
-        (fun op word =>
-          OracleComp.query (spec := fun _ : Operation × List Symbol => List Symbol) (op, word))
-        coins cfg).QueriesSatisfy (fun req => req.2.length ≤ bound + coins.length) := by
-  induction coins with
-  | nil =>
-    intro cfg bound _
-    rw [_root_.Turing.MultiTapePTM.runConfigFromCoins_nil]
-    exact OracleComp.QueriesSatisfy.pure cfg
-  | cons bit rest ih =>
-    intro cfg bound hbuf
-    rw [_root_.Turing.MultiTapePTM.runConfigFromCoins_cons]
-    dsimp only [_root_.Turing.MultiTapePTM.runConfigFrom]
-    rw [show (1 : ℕ) = 0 + 1 from rfl, _root_.Turing.MultiTapeMachine.runConfigFrom.eq_2]
-    simp only [_root_.Turing.MultiTapeMachine.runConfigFrom_zero]
-    cases hs : cfg.tapes.state with
-    | none =>
-      simp only [pure_bind]
-      exact (ih cfg (bound + 1) fun op =>
-        (hbuf op).trans (Nat.le_succ _)).mono fun _ h => by
-          simp only [List.length_cons]; omega
-    | some control =>
-      simp only [bind_pure_comp, map_pure, pure_bind]
-      cases ha : machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols bit with
-      | step action symbol move =>
-        simp only [pure_bind]
-        have hstep : ∀ op, ((cfg.step action symbol move).channels op).queryBuffer.length ≤
-            bound + 1 := fun op => by
-          simpa only [_root_.Turing.MultiTapeMachine.Config.step, List.length_append] using
-            Nat.add_le_add (hbuf op) (by cases symbol op <;> simp)
-        refine (ih _ (bound + 1) hstep).mono fun _ h => ?_
-        simp only [List.length_cons]; omega
-      | query op next =>
-        refine OracleComp.QueriesSatisfy.liftBind_iff.mpr
-          ⟨(hbuf op).trans (by simp only [List.length_cons]; omega), fun a => ?_⟩
-        change OracleComp.QueriesSatisfy _ (machine.runConfigFromCoins
-          (fun op word =>
-            OracleComp.query (spec := fun _ : Operation × List Symbol => List Symbol) (op, word))
-          rest (cfg.receive op next a))
-        have hrec : ∀ other,
-            ((cfg.receive op next a).channels other).queryBuffer.length ≤ bound + 1 := by
-          intro other
-          by_cases heq : other = op
-          · simp [_root_.Turing.MultiTapeMachine.Config.receive, heq]
-          · have hrec_eq : ((cfg.receive op next a).channels other).queryBuffer =
-                (cfg.channels other).queryBuffer := by
-              simp [_root_.Turing.MultiTapeMachine.Config.receive, heq]
-            rw [hrec_eq]
-            exact (hbuf other).trans (Nat.le_succ _)
-        refine (ih _ (bound + 1) hrec).mono fun _ h => ?_
-        simp only [List.length_cons]; omega
-
 private theorem queriesSatisfy_lsagReplayCore (F : DecodablePrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c d pubC pubD : ℕ) (ctx : WordLSAGForkContext F) (tape : List Bool) :
@@ -7648,7 +7602,7 @@ private theorem queriesSatisfy_lsagReplayCore (F : DecodablePrimeOrderGroupFamil
   split_ifs with hlen
   · unfold _root_.Turing.MultiTapePTM.runCoins _root_.Turing.MultiTapePTM.runFromCoins
     rw [OracleComp.queriesSatisfy_map_iff]
-    have hq := queriesSatisfy_runConfigFromCoins machine
+    have hq := _root_.Turing.MultiTapePTM.queriesSatisfy_runConfigFromCoins machine
       (tape.take (c * (fullIn.length + 1) ^ d)) (machine.initialConfig fullIn) 0
       (by simp [_root_.Turing.MultiTapeMachine.initialConfig])
     refine hq.mono fun req hreq => ?_
@@ -7657,22 +7611,6 @@ private theorem queriesSatisfy_lsagReplayCore (F : DecodablePrimeOrderGroupFamil
       (by omega : fullIn.length + 1 ≤ pubC * (ctx.secParam + 1) ^ pubD + 1) d)
     omega
   · exact OracleComp.QueriesSatisfy.pure []
-
-private theorem iid_map_castLE {α : Type*} (μ : PMF α) :
-    ∀ {k m : ℕ} (hle : k ≤ m),
-      (PMF.iid μ m).map (fun v (i : Fin k) => v (Fin.castLE hle i)) = PMF.iid μ k
-  | 0, m, hle => by
-    have hsub : (fun (v : Fin m → α) (i : Fin 0) => v (Fin.castLE hle i)) =
-        Function.const (Fin m → α) Fin.elim0 := by
-      funext v i; exact i.elim0
-    rw [hsub, PMF.map_const, PMF.iid]
-  | k + 1, m + 1, hle => by
-    have hle' : k ≤ m := Nat.le_of_succ_le_succ hle
-    simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.map_bind]
-    refine congrArg (PMF.bind μ) (funext fun a => ?_)
-    rw [PMF.map_comp, ← iid_map_castLE μ hle', PMF.map_comp]
-    refine congrArg (fun f => (PMF.iid μ m).map f) (funext fun v => funext fun i => ?_)
-    cases i using Fin.cases <;> rfl
 
 private noncomputable def lsagIdealSignBankPMF (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (m ringMax : ℕ) : PMF WordLSAGSignBank := do
@@ -7755,10 +7693,10 @@ private theorem lsagIdealSignBank_unenc_eq_lsagSignIdeal (F : DecodablePrimeOrde
     F.lsagSignIdeal d m hWord keyImage ring msg (table.map fun e => (e.point, e.ans)) := by
   unfold lsagIdealSignBankPMF lsagSignIdeal lsagSignIdealWithCoins
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
-  rw [← iid_map_castLE (PMF.uniformOfFintype (ZMod (F.order d))) hle, PMF.bind_map]
+  rw [← Probability.PMF.iid_map_castLE (PMF.uniformOfFintype (ZMod (F.order d))) hle, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun sVec => ?_)
   dsimp only [Function.comp_def]
-  rw [← iid_map_castLE (PMF.uniformOfFintype (BitString m)) hle, PMF.bind_map]
+  rw [← Probability.PMF.iid_map_castLE (PMF.uniformOfFintype (BitString m)) hle, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun cVec => ?_)
   have hsTake : (List.ofFn fun i : Fin ringMax => (sVec i).val.bits).take ring.length =
       List.ofFn fun i : Fin ring.length => (sVec (Fin.castLE hle i)).val.bits := by
@@ -7905,37 +7843,43 @@ theorem isPPTOn_lsagSampleIdealSign (F : DecodablePrimeOrderGroupFamily) :
     hbank.map_with (hsig.prod htbl)
   exact hcomb.congr fun x => by simp [lsagSampleIdealSign, lsagSignIdealWithCoins]
 
-/-- Statistical closeness of `lsagSampleIdealSign` to ideal signing `lsagSignIdeal` for nonempty
-rings (`ring.length / 2 ^ n`). -/
+/-- Statistical closeness of `lsagSampleIdealSign` to ideal signing `lsagSignIdeal`
+(`ring.length / 2 ^ n`). -/
 theorem closeTo_lsagSampleIdealSign_ideal (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (m : ℕ) (hWord keyImage : List Bool) (ring : List (List Bool))
-    (msg : List Bool) (table : List (List Bool × List Bool)) (hpos : 0 < ring.length) :
+    (msg : List Bool) (table : List (List Bool × List Bool)) :
     CloseTo
       (ProbComp.eval (F.lsagSampleIdealSign n d m hWord keyImage ring msg table))
       (F.lsagSignIdeal d m hWord keyImage ring msg table)
       (((ring.length : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  let tblF : List WordLSAGForkEntry := table.map fun kv => ⟨kv.1, kv.2, 0⟩
-  have htbl : (tblF.map fun e => (e.point, e.ans)) = table := by
-    simp [tblF, List.map_map, Function.comp_def]
-  let f : WordLSAGSignBank → WordLSAGSig × List (List Bool × List Bool) := fun bank =>
-    let entries := F.lsagIdealEntries d hWord keyImage ring msg bank.sWords bank.cWords
-    (⟨keyImage, bank.cWords.getD 0 [], bank.sWords.take ring.length⟩,
-      lsagInsertForkTable entries tblF |>.map fun e => (e.point, e.ans))
-  have hbank : CloseTo ((ProbComp.eval (F.lsagSampleBank n d m ring.length)).map f)
-      ((F.lsagIdealSignBankPMF d m ring.length).map f)
-      ((((ring.length : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    refine ((F.closeTo_lsagSampleBank_ideal n d m ring.length).map f).mono (le_of_eq ?_)
-    exact congrArg ENNReal.ofNNReal (mul_one_div _ _)
-  have heq : (ProbComp.eval (F.lsagSampleBank n d m ring.length)).map f =
-      ProbComp.eval (F.lsagSampleIdealSign n d m hWord keyImage ring msg table) := by
-    simp only [lsagSampleIdealSign, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-      Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun bank => congrArg PMF.pure ?_)
-    dsimp only [f, lsagSignIdealWithCoins]
-    rw [lsagInsertForkTable_eraseTags _ tblF, htbl]
-  rw [heq, F.lsagIdealSignBank_unenc_eq_lsagSignIdeal d m ring.length hWord keyImage ring
-    msg tblF hpos le_rfl, htbl] at hbank
-  exact hbank
+  by_cases hpos : 0 < ring.length
+  · let tblF : List WordLSAGForkEntry := table.map fun kv => ⟨kv.1, kv.2, 0⟩
+    have htbl : (tblF.map fun e => (e.point, e.ans)) = table := by
+      simp [tblF, List.map_map, Function.comp_def]
+    let f : WordLSAGSignBank → WordLSAGSig × List (List Bool × List Bool) := fun bank =>
+      let entries := F.lsagIdealEntries d hWord keyImage ring msg bank.sWords bank.cWords
+      (⟨keyImage, bank.cWords.getD 0 [], bank.sWords.take ring.length⟩,
+        lsagInsertForkTable entries tblF |>.map fun e => (e.point, e.ans))
+    have hbank : CloseTo ((ProbComp.eval (F.lsagSampleBank n d m ring.length)).map f)
+        ((F.lsagIdealSignBankPMF d m ring.length).map f)
+        ((((ring.length : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      refine ((F.closeTo_lsagSampleBank_ideal n d m ring.length).map f).mono (le_of_eq ?_)
+      exact congrArg ENNReal.ofNNReal (mul_one_div _ _)
+    have heq : (ProbComp.eval (F.lsagSampleBank n d m ring.length)).map f =
+        ProbComp.eval (F.lsagSampleIdealSign n d m hWord keyImage ring msg table) := by
+      simp only [lsagSampleIdealSign, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+        Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun bank => congrArg PMF.pure ?_)
+      dsimp only [f, lsagSignIdealWithCoins]
+      rw [lsagInsertForkTable_eraseTags _ tblF, htbl]
+    rw [heq, F.lsagIdealSignBank_unenc_eq_lsagSignIdeal d m ring.length hWord keyImage ring
+      msg tblF hpos le_rfl, htbl] at hbank
+    exact hbank
+  · have hzero : ring.length = 0 := Nat.eq_zero_of_not_pos hpos
+    have hnil : ring = [] := List.eq_nil_of_length_eq_zero hzero
+    subst hnil
+    simp [lsagSampleIdealSign, lsagSampleBank, OracleComp.replicate, lsagSignIdeal,
+      lsagSignIdealWithCoins, lsagIdealEntries, lsagInsertFreshTable, List.ofFn_zero]
 
 private theorem lsagInsertFreshTable_len_le (entries table : List (List Bool × List Bool)) :
     (encList (encProd encBits encBits) (lsagInsertFreshTable entries table)).length ≤
@@ -8512,7 +8456,7 @@ private theorem lsagSelectTarget_of_linkAccept (F : DecodablePrimeOrderGroupFami
     let sel := F.lsagSelectTarget true ctx (encWordLSAGLinkOut out) forkSt
     sel.1 = true ∧ sel.2.1 = out.sigs ∧ 0 < sel.2.2.ring.length := by
   simp only [lsagLinkabilityAccept, Bool.and_eq_true, lsagForkEraseState] at hacc
-  rcases hacc with ⟨⟨⟨⟨hcor, _⟩, hring⟩, hunl⟩, hlt⟩
+  rcases hacc with ⟨⟨⟨⟨⟨hcor, _⟩, _⟩, hring⟩, hunl⟩, hlt⟩
   have hdec : decoderWordLSAGLinkOut.decode (encWordLSAGLinkOut out) = out :=
     decoderWordLSAGLinkOut.decode_enc out
   have hopt := F.lsag_exists_unaccounted_of_allUnlinked ctx out (lsagForkEraseState forkSt) hunl
@@ -8682,8 +8626,8 @@ theorem exists_length_encWordLSAGPublicInput_both_le
 
 private noncomputable def lsagReplayGuardProg (F : DecodablePrimeOrderGroupFamily)
     {Out : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (pubC pubD : ℕ) (x : ℕ × WordLSAGPublicInput F) : WordOracleComp Bool Out :=
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (pubC pubD : ℕ) (x : ℕ × WordLSAGPublicInput F) : FunctionOracleComp Bool Out :=
   if (encProd encUnary (encWordLSAGPublicInput F) x).length ≤ pubC * (x.1 + 1) ^ pubD then
     program x
   else
@@ -8691,7 +8635,7 @@ private noncomputable def lsagReplayGuardProg (F : DecodablePrimeOrderGroupFamil
 
 private theorem lsagReplayGuardProg_query_bounds (F : DecodablePrimeOrderGroupFamily)
     {Out : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     (hprog : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encOut program)
     (pubC pubD : ℕ) :
     ∃ (Q_real ringMaxReal : ℕ → ℕ),
@@ -8724,8 +8668,8 @@ private theorem lsagReplayGuardProg_query_bounds (F : DecodablePrimeOrderGroupFa
 private theorem lsagGenericGameReal_guard_eq (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
     (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    (program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (pubC pubD : ℕ) (n : ℕ)
     (hlen : ∀ d ∈ (setup n).support,
@@ -8744,7 +8688,7 @@ private theorem lsagGenericGameReal_guard_eq (F : DecodablePrimeOrderGroupFamily
 
 private theorem lsagReplayCore_guard_eq_program (F : DecodablePrimeOrderGroupFamily)
     {Out : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c dm pubC pubD : ℕ)
     (hrun : ∀ a (Store : Type)
@@ -8799,7 +8743,7 @@ private theorem lsagReplayCore_guard_eq_program (F : DecodablePrimeOrderGroupFam
 
 private theorem lsagReplayCore_ideal_support_enc (F : DecodablePrimeOrderGroupFamily)
     {Out : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c dm pubC pubD : ℕ)
     (hrun : ∀ a (Store : Type)
@@ -8865,7 +8809,7 @@ private theorem lsagReplayCore_ideal_support_enc (F : DecodablePrimeOrderGroupFa
   rw [hrunEq] at hmem
   dsimp only [lsagReplayCore] at hmem
   split_ifs at hmem with hcond
-  · have hlenOut := length_output_runCoins_le machine (fun op word => OracleComp.query (op, word))
+  · have hlenOut := machine.length_output_runCoins_le (fun op word => OracleComp.query (op, word))
       oracle (tape.take (c * (fullIn.length + 1) ^ dm)) fullIn (encOut out) {} st' hmem
     exact hlenOut.trans ((List.length_take_le _ _).trans hck)
   · exact absurd hlen hcond
@@ -8922,7 +8866,7 @@ private theorem lsagVerifyWord_mapM_singleton_eq (F : DecodablePrimeOrderGroupFa
 
 private theorem lsagTypedVerifyList_accept_eq (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} (sigsOf : Out → List WordLSAGForge)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (verOkOf : Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (acceptBool : F.Desc → List (List Bool) → Out → LSAGOracleState → Bool → Bool)
@@ -9025,7 +8969,7 @@ private theorem isQueryBounded_lsagGameCoreProg (F : DecodablePrimeOrderGroupFam
 private theorem lsag_interpret_gameCoreProg_eq (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
     (sigsOf : Out → List WordLSAGForge)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (verOkOf : Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (acceptBool : F.Desc → List (List Bool) → Out → LSAGOracleState → Bool → Bool)
@@ -9038,7 +8982,7 @@ private theorem lsag_interpret_gameCoreProg_eq (F : DecodablePrimeOrderGroupFami
         ((sigsOf out).mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig)
         tbl).map (fun r => (r.1.all id, r.2)))
     (hlenVer : ∀ out, lsagTotalVerifyLen (sigsOf out) ≤ (encOut out).length)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c dm pubC pubD : ℕ)
     (hrun : ∀ a (Store : Type)
@@ -9337,18 +9281,22 @@ private theorem lsag_gameCoreProg_argmax_witness (F : DecodablePrimeOrderGroupFa
       List.find? (fun y => y.point == F.lsagStepPt ctx0.desc ctx0.tagBase sel.2.2
         (wc.2.getD idx []) idx) ver.2.1 = some e → wc.1.getD idx 0 = e.tag → 0 < e.tag := by
     intro idx e heF heTag
-    have hf := List.find?_some heF; rw [beq_iff_eq] at hf
+    have hf := List.find?_some heF
+    rw [beq_iff_eq] at hf
     exact F.lsag_entry_tag_pos_of_sel isLink ctx0 detRun.1 detRun.2 hinv answers hsel1
       (by simpa [ver, sel, hsel2, hcb] using List.mem_of_find?_eq_some heF)
       (by simpa [wc, ver, sel, hsel2, hcb] using hf)
   have hposMax : 0 < maxTag := by
-    dsimp only [maxTag]; rw [heMaxTag]; exact hposTag heMaxF heMaxTag
+    rw [show maxTag = eMax.tag from heMaxTag]
+    exact hposTag heMaxF heMaxTag
   have hposNext : 0 < qNextTag := by
-    dsimp only [qNextTag]; rw [heNextTag]; exact hposTag heNextF heNextTag
+    rw [show qNextTag = eNext.tag from heNextTag]
+    exact hposTag heNextF heNextTag
   have hqnLe : qNextTag ≤ maxTag :=
     lsagArgmaxTag_getD_ge nextIdx (by rw [hwcLen]; exact Nat.mod_lt _ hringPos)
   have hmaxVer : maxTag ≤ ver.2.2 := by
-    dsimp only [maxTag, wc, ver] at hposMax ⊢; rw [heMaxTag]
+    dsimp only [maxTag, wc, ver] at hposMax ⊢
+    rw [heMaxTag]
     have heMaxM' : eMax ∈ (OracleComp.runWithAnswers (fun _ : Fin m => false)
         (List.foldlM (F.lsagTypedVerifyOne ctx0.desc m ctx0.tagBase)
           (true, detRun.2.table, detRun.2.hashCount) (sigsOf (decOut.decode detRun.1)))
@@ -9356,9 +9304,11 @@ private theorem lsag_gameCoreProg_argmax_witness (F : DecodablePrimeOrderGroupFa
       simpa [hvEq'] using List.mem_of_find?_eq_some heMaxF
     rw [hvEq'] at heMaxM'
     have hspecMax := (hvSpec.2.2 eMax heMaxM' (by rwa [heMaxTag] at hposMax)).2.1
-    rw [← hvSpec.1] at hspecMax; simpa [hvEq'] using hspecMax
+    rw [← hvSpec.1] at hspecMax
+    simpa [hvEq'] using hspecMax
   have hqnFork : (wc.1.getD ((lsagArgmaxTag wc.1 + 1) % sel.2.2.ring.length) 0) - 1 < Q_fork := by
-    dsimp only [qNextTag, nextIdx, kStar, maxTag] at hposNext hqnLe hmaxVer ⊢; omega
+    dsimp only [qNextTag, nextIdx, kStar, maxTag] at hposNext hqnLe hmaxVer ⊢
+    omega
   exact ⟨hkAdv, hqnFork, hposMax, hposNext, hqnLe, hmaxVer⟩
 
 private theorem lsag_forkProg_valid_of_argmax (F : DecodablePrimeOrderGroupFamily)
@@ -9520,7 +9470,7 @@ private theorem lsag_gameCoreProg_runWithAnswers_to_fork (F : DecodablePrimeOrde
 private theorem lsag_idealGame_eq_runWithAnswers (F : DecodablePrimeOrderGroupFamily)
     {Out Ver : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
     (sigsOf : Out → List WordLSAGForge)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (verOkOf : Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (acceptBool : F.Desc → List (List Bool) → Out → LSAGOracleState → Bool → Bool)
@@ -9534,7 +9484,7 @@ private theorem lsag_idealGame_eq_runWithAnswers (F : DecodablePrimeOrderGroupFa
         tbl).map (fun r => (r.1.all id, r.2)))
     (hlenVer : ∀ out, lsagTotalVerifyLen (sigsOf out) ≤ (encOut out).length)
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
-    (c dm pubC pubD : ℕ) {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    (c dm pubC pubD : ℕ) {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     (hrun : ∀ a (Store : Type)
       (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encOut <$> program a) s =
@@ -9691,7 +9641,7 @@ private theorem lsag_idealGame_runWithAnswers_le_fork (F : DecodablePrimeOrderGr
 private theorem lsag_idealGame_toReal_le_fork (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {Out Ver : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
     (sigsOf : Out → List WordLSAGForge)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (verOkOf : Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (acceptBool : F.Desc → List (List Bool) → Out → LSAGOracleState → Bool → Bool)
@@ -9711,7 +9661,7 @@ private theorem lsag_idealGame_toReal_le_fork (F : DecodablePrimeOrderGroupFamil
       sel.1 = true ∧ sel.2.1 = sigsOf out ∧ 0 < sel.2.2.ring.length)
     (haccFalse : ∀ d pkList out st, acceptBool d pkList out st false = false)
     (hlenVer : ∀ out, lsagTotalVerifyLen (sigsOf out) ≤ (encOut out).length)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c dm pubC pubD : ℕ)
     (hrun : ∀ a (Store : Type)
@@ -9923,38 +9873,6 @@ private theorem lsagTwoForkPasses_eq_onTapes_of_fork (F : DecodablePrimeOrderGro
       ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
     rw [hp1, ← hout1, hsp, hp2, ← hout2]; rfl
 
-private theorem list_take_append_cons_drop_ofFn {α : Type} {n : ℕ} (f : Fin n → α)
-    {i₀ : ℕ} (hi₀ : i₀ < n) (y : α) :
-    (List.ofFn f).take i₀ ++ y :: (List.ofFn f).drop (i₀ + 1) =
-      List.ofFn (Function.update f ⟨i₀, hi₀⟩ y) := by
-  have htakeL : ((List.ofFn f).take i₀).length = i₀ := by
-    simp [List.length_take, Nat.min_eq_left hi₀.le]
-  have hgetEq : ∀ (l : List α) {a b : ℕ} (ha : a < l.length) (hb : b < l.length),
-      a = b → l[a]'ha = l[b]'hb := fun _ _ _ _ _ hab => by subst hab; rfl
-  refine List.ext_getElem (by simp [List.length_take, Nat.min_eq_left hi₀.le]; omega)
-    fun idx h1 h2 => ?_
-  simp only [List.length_ofFn] at h2
-  rcases lt_trichotomy idx i₀ with hlt | heq | hgt
-  · have hidx : idx < n := lt_trans hlt hi₀
-    have hne : (⟨idx, hidx⟩ : Fin n) ≠ ⟨i₀, hi₀⟩ := by simp [Fin.ext_iff]; omega
-    rw [List.getElem_append_left (by rw [htakeL]; exact hlt), List.getElem_take]
-    simp only [List.getElem_ofFn, Function.update_of_ne hne]
-  · subst heq
-    rw [List.getElem_append_right (by rw [htakeL])]
-    refine (hgetEq (y :: (List.ofFn f).drop (idx + 1))
-      (a := idx - ((List.ofFn f).take idx).length) (b := 0)
-      (by simp [htakeL]) (by simp) (by rw [htakeL]; omega)).trans ?_
-    simp [List.getElem_cons_zero, List.getElem_ofFn, Function.update_self]
-  · rw [List.getElem_append_right (by rw [htakeL]; omega)]
-    refine (hgetEq (y :: (List.ofFn f).drop (i₀ + 1))
-      (a := idx - ((List.ofFn f).take i₀).length) (b := (idx - i₀ - 1) + 1)
-      (by simp [htakeL]; omega) (by simp; omega) (by rw [htakeL]; omega)).trans ?_
-    have hne : (⟨idx, h2⟩ : Fin n) ≠ ⟨i₀, hi₀⟩ := by simp [Fin.ext_iff]; omega
-    rw [List.getElem_cons_succ, List.getElem_drop, List.getElem_ofFn, List.getElem_ofFn]
-    have hiadd : (⟨i₀ + 1 + (idx - i₀ - 1), by omega⟩ : Fin n) = ⟨idx, h2⟩ := by
-      ext; simp; omega
-    rw [hiadd, Function.update_of_ne hne]
-
 private theorem lsagBuildForkContext_update_eq (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (m : ℕ) (α beta : ZMod (F.order d)) {ringSize : ℕ}
     (sks0 : Fin ringSize → ZMod (F.order d)) {iTarget : ℕ} (hi : iTarget < ringSize)
@@ -9984,10 +9902,16 @@ private theorem lsagBuildForkContext_update_eq (F : DecodablePrimeOrderGroupFami
     rw [F.smul_encode, ZMod.natCast_zmod_val]
   rw [htb, hpk]
   simp only [WordLSAGForkContext.mk.injEq, true_and, and_true]
-  exact (list_take_append_cons_drop_ofFn
-    (fun i : Fin ringSize => F.encode d (sks0 i • F.generator d))
-    hi (F.encode d (α • F.generator d))).trans (congrArg List.ofFn (funext fun i => by
-      by_cases h : i = ⟨iTarget, hi⟩ <;> simp [h]))
+  have hset : (List.ofFn fun i : Fin ringSize => F.encode d (sks0 i • F.generator d)).set iTarget
+      (F.encode d (α • F.generator d)) =
+      (List.ofFn fun i : Fin ringSize => F.encode d (sks0 i • F.generator d)).take iTarget ++
+        F.encode d (α • F.generator d) ::
+          (List.ofFn fun i : Fin ringSize => F.encode d (sks0 i • F.generator d)).drop
+            (iTarget + 1) := by
+    rw [List.set_eq_take_append_cons_drop, ite_eq_left (by simp [hi])]
+  rw [← hset]
+  refine List.ext_getElem (by simp) fun i hi' _ => ?_
+  by_cases h : i = iTarget <;> simp [h, Fin.ext_iff, Ne.symm]
 
 private theorem lsag_extractNat_of_onTapes (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {k : ℕ} {Control : Type}
@@ -10069,8 +9993,7 @@ private theorem closeTo_lsagGenericDLAdversary_ideal (F : DecodablePrimeOrderGro
         fun ans i => List.ofFn (ans i) := by
     rw [BitString.uniformList, PMF.iid_map, PMF.iid_eq_pi, Probability.PMF.pi_uniformOfFintype]
   simp only [lsagGenericDLAdversary, lsagSampleKeys, lsagSampleBanks, ProbComp.eval_bind,
-    ProbComp.eval_map, BitString.eval_sampleList, ProbComp.eval_replicate_iid, hans,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    ProbComp.eval_map, BitString.eval_sampleList, ProbComp.eval_replicate_iid, hans, pmf_norm]
   have herr : ((((1 + ringSize n + Q_adv n * ringMax n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) :
       ℝ≥0∞) = (1 / 2 ^ n : ℝ≥0) + ((((ringSize n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) +
         (((Q_adv n : ℕ) : ℝ≥0) * (((ringMax n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0)) := by
@@ -10098,32 +10021,6 @@ private theorem closeTo_lsagGenericDLAdversary_ideal (F : DecodablePrimeOrderGro
   refine CloseTo.bind_right _ fun iTarget _ => CloseTo.bind hbeta fun beta _ =>
     CloseTo.bind hsks0 fun sks _ => CloseTo.bind_right _ fun tape _ => ?_
   simpa only [add_zero] using CloseTo.bind hbanks0 (fun simBanks _ => CloseTo.refl _)
-
-private theorem pmf_bind_apply_le {α : Type} (μ : PMF α) {f g : α → PMF Bool}
-    (h : ∀ a ∈ μ.support, f a true ≤ g a true) :
-    (μ.bind f) true ≤ (μ.bind g) true := by
-  rw [PMF.bind_apply, PMF.bind_apply]
-  exact tsum_le_tsum fun a => by
-    by_cases ha : μ a = 0
-    · simp [ha]
-    · exact mul_le_mul_of_nonneg_left (h a ha) (by positivity)
-
-private theorem pmf_bind_comm_two {α β γ δ : Type} (μ₁ : PMF α) (μ₂ : PMF β) (ν : PMF γ)
-    (f : α → β → γ → PMF δ) :
-    (μ₁.bind fun a => μ₂.bind fun b => ν.bind fun c => f a b c) =
-      ν.bind fun c => μ₁.bind fun a => μ₂.bind fun b => f a b c := by
-  have h : (fun a => μ₂.bind fun b => ν.bind fun c => f a b c) =
-      fun a => ν.bind fun c => μ₂.bind fun b => f a b c :=
-    funext fun a => PMF.bind_comm μ₂ ν (f a)
-  rw [h]
-  exact PMF.bind_comm μ₁ ν _
-
-private theorem pmf_bind_swap_two_two {α β γ δ ε : Type} (μ₁ : PMF α) (μ₂ : PMF β)
-    (ν₁ : PMF γ) (ν₂ : PMF δ) (g : α → β → γ → δ → PMF ε) :
-    (μ₁.bind fun a => μ₂.bind fun b => ν₁.bind fun c => ν₂.bind fun d => g a b c d) =
-      (ν₁.bind fun c => ν₂.bind fun d => μ₁.bind fun a => μ₂.bind fun b => g a b c d) := by
-  rw [pmf_bind_comm_two μ₁ μ₂ ν₁ fun a b c => ν₂.bind (g a b c)]
-  exact congrArg (PMF.bind ν₁) (funext fun c => pmf_bind_comm_two μ₁ μ₂ ν₂ fun a b d => g a b c d)
 
 private theorem lsag_fork_dl_per_iTarget (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {k : ℕ} {Control : Type}
@@ -10193,9 +10090,7 @@ private theorem lsag_fork_dl_per_iTarget (F : DecodablePrimeOrderGroupFamily)
     refine congrArg (PMF.bind _) (funext fun beta => ?_)
     conv_lhs =>
       rw [← PMF.iid_bind_update (PMF.uniformOfFintype (ZMod (F.order d))) ⟨iTarget, hi⟩]
-      rw [PMF.bind_bind]
-    conv_lhs =>
-      simp only [PMF.bind_bind, PMF.pure_bind, Function.update_self]
+    simp only [pmf_norm, Function.update_self]
     rw [PMF.bind_comm (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ringSize)]
     refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun sks0 => ?_))
     refine congrArg (PMF.bind _) (funext fun tape => congrArg (PMF.bind _) (funext fun simBanks =>
@@ -10206,7 +10101,8 @@ private theorem lsag_fork_dl_per_iTarget (F : DecodablePrimeOrderGroupFamily)
   refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun beta =>
     congrArg (PMF.bind _) (funext fun sks0 => congrArg (PMF.bind _) (funext fun tape =>
     congrArg (PMF.bind _) (funext fun simBanks => ?_)))))
-  exact pmf_bind_swap_two_two _ _ _ _ _
+  pmf_swap with ans1 ans2 kStarGuess qNextGuess
+  rfl
 
 private noncomputable def lsagForkHitPMF (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {k : ℕ} {Control : Type}
@@ -10307,24 +10203,8 @@ private theorem lsag_fork_hit_pull_iTarget {α β : Type} {orderd ringSize Q_adv
       μI.bind fun i => μB.bind fun b => μS.bind fun s => μT.bind fun t =>
         μSB.bind fun sb => μK.bind fun k => μQ.bind fun q => μA1.bind fun a1 =>
           μA2.bind fun a2 => f b s t sb k q a1 a2 i := by
-  have s1 : ∀ b s t sb k q,
-      (μA1.bind fun a1 => μA2.bind fun a2 => μI.bind (f b s t sb k q a1 a2)) =
-        μI.bind fun i => μA1.bind fun a1 => μA2.bind fun a2 => f b s t sb k q a1 a2 i :=
-    fun b s t sb k q => pmf_bind_comm_two _ _ _ _
-  simp_rw [s1]
-  have s2 : ∀ b s t sb,
-      (μK.bind fun k => μQ.bind fun q => μI.bind fun i => μA1.bind fun a1 =>
-        μA2.bind fun a2 => f b s t sb k q a1 a2 i) =
-      μI.bind fun i => μK.bind fun k => μQ.bind fun q => μA1.bind fun a1 =>
-        μA2.bind fun a2 => f b s t sb k q a1 a2 i := fun b s t sb => pmf_bind_comm_two _ _ _ _
-  simp_rw [s2]
-  have s3 : ∀ b s,
-      (μT.bind fun t => μSB.bind fun sb => μI.bind fun i => μK.bind fun k =>
-        μQ.bind fun q => μA1.bind fun a1 => μA2.bind fun a2 => f b s t sb k q a1 a2 i) =
-      μI.bind fun i => μT.bind fun t => μSB.bind fun sb => μK.bind fun k =>
-        μQ.bind fun q => μA1.bind fun a1 => μA2.bind fun a2 => f b s t sb k q a1 a2 i :=
-    fun b s => pmf_bind_comm_two _ _ _ _
-  simp_rw [s3]; exact pmf_bind_comm_two _ _ _ _
+  pmf_swap with i
+  rfl
 
 private theorem lsag_fork_dl_per_d (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {k : ℕ} {Control : Type}
@@ -10368,7 +10248,7 @@ private theorem lsag_fork_dl_per_d (F : DecodablePrimeOrderGroupFamily)
   refine hpoint.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
   rw [lsag_fork_hit_pull_iTarget]
   conv_rhs => rw [PMF.bind_comm]
-  refine pmf_bind_apply_le _ fun iTarget _ => ?_
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun iTarget _ => ?_
   by_cases hi : iTarget < ringSize
   · have hhit : ∀ beta sks tape simBanks kStar qNext ans1 ans2,
         F.lsagForkHitPMF isLink machine c dm pubC pubD n m ringSize Q_adv Q_fork d
@@ -10580,7 +10460,7 @@ private theorem lsag_realGame_succProb_arith
 private theorem lsag_realGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {Out Ver : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
     (sigsOf : Out → List WordLSAGForge)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (verOkOf : Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (acceptBool : F.Desc → List (List Bool) → Out → LSAGOracleState → Bool → Bool)
@@ -10604,7 +10484,7 @@ private theorem lsag_realGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
     (haccFalse : ∀ d pkList out st, acceptBool d pkList out st false = false)
     (hlenVer : ∀ out, lsagTotalVerifyLen (sigsOf out) ≤ (encOut out).length)
     (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (c dm pubC pubD dc dd : ℕ)
     (hrun : ∀ a (Store : Type)
@@ -10720,7 +10600,7 @@ private theorem lsag_realGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
 private theorem discreteLog_lsagGenericSecure (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {Out Ver : Type} {encOut : Out ↪ List Bool} (decOut : Decoder encOut)
     (sigsOf : Out → List WordLSAGForge)
-    (verifyProg : Out → ℕ → F.Desc → List Bool → WordOracleComp Bool Ver)
+    (verifyProg : Out → ℕ → F.Desc → List Bool → FunctionOracleComp Bool Ver)
     (verOkOf : Ver → Bool)
     (accept : F.Desc → List (List Bool) → Out → LSAGOracleState → Ver → Bool)
     (acceptBool : F.Desc → List (List Bool) → Out → LSAGOracleState → Bool → Bool)
@@ -10751,7 +10631,7 @@ private theorem discreteLog_lsagGenericSecure (F : DecodablePrimeOrderGroupFamil
     (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
     (hchal_neg : Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0))
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k)
-    {program : ℕ × WordLSAGPublicInput F → WordOracleComp Bool Out}
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
     (hprog : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encOut program) :
     Negligible fun n => Game.succProbability
       (F.lsagGenericGameReal setup ringSize chalBits program verifyProg accept n) := by
@@ -10850,23 +10730,20 @@ theorem DiscreteLog.lsagLinkableSecure {F : DecodablePrimeOrderGroupFamily}
   intro program hprog
   have hgen := F.discreteLog_lsagGenericSecure true decoderWordLSAGLinkOut
     WordLSAGLinkOut.sigs F.lsagVerifyListProg (fun v => v.all id)
-    F.lsagLinkabilityAccept
-    (fun d pkList out st ok =>
-      let corruptPks := out.corruptKeys.map Prod.fst
-      F.lsagValidCorruptPairs d out.corruptKeys && ok &&
-        out.sigs.all (fun fg => fg.ring.all fun pk =>
-          pkList.contains pk || corruptPks.contains pk) &&
-        lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) &&
-        decide (out.corruptKeys.length + st.signedHonestKeys.dedup.length < out.sigs.length))
-    F.lsagLinkabilityAcceptFunc F.lsagLinkabilityAccept_eq_func
+    (fun d pkList out st ver => F.lsagLinkabilityAcceptOk d pkList out st (ver.all id))
+    (fun d pkList out st ok => F.lsagLinkabilityAcceptOk d pkList out st ok)
+    (fun d pkList out st (ver : List Bool) =>
+      F.lsagLinkabilityAcceptFunc d pkList out st (ver.all id))
+    (fun d pkList out st ver => F.lsagLinkabilityAcceptOk_eq_func d pkList out st (ver.all id))
     (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
     (fun ctx out st hfmt hacc => by
       have hall : (out.sigs.all fun _ : WordLSAGForge => true) = true :=
         List.all_eq_true.mpr fun _ _ => rfl
       exact F.lsagSelectTarget_of_linkAccept ctx out st hfmt
-        (by simpa only [lsagLinkabilityAccept, List.all_map, Function.comp_def, id_eq, hall]
+        (by simpa only [lsagLinkabilityAccept, lsagLinkabilityAcceptOk, List.length_map,
+          beq_self_eq_true, Bool.and_true, List.all_map, Function.comp_def, id_eq, hall]
           using hacc))
-    (fun d _ out st => by simp)
+    (fun d _ out st => by simp [lsagLinkabilityAcceptOk])
     lsagTotalVerifyLen_le_encLinkOut setup hDL hring hchal hchal_ord hchal_neg hdesc hprog
   simpa only [F.lsagLinkabilityGame_eq_genericReal setup ringSize chalBits program] using hgen
 
