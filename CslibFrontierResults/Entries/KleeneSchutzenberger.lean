@@ -38,13 +38,13 @@ register_result "kleene-schutzenberger-normalized-omega-continuous" where
   ]
   review := .recorded
   scope := "Over any ω-continuous semiring F (with instances for ℕ∞, ℝ≥0∞, and BoolSemiring) \
-    and finite alphabet Ω, establishes full-star rational closure Series.IsFullRational (p. 624 \
-    of Kuich1997), reduces Series.fullStar to proper star Series.kstar via Conway's sum-star \
+    and finite alphabet Ω, establishes full-star rational closure Series.IsFullRational \
+    (Kuich1997), reduces Series.fullStar to proper star Series.kstar via Conway's sum-star \
     identity and scalarStar (f []), proves ε-elimination EpsRep.series_eq_elimEps for finite \
     weighted automata with ε-transitions, and proves Kuich's normalization equivalence \
-    Series.isFullRational_iff_exists_normalized_epsRep (Ch. 9, §4, Corollary 4.14, p. 631) \
-    including exact equality at the empty word ε. Also records the general-semiring proper-star \
-    Kleene–Schützenberger theorem Series.isRational_iff_isRecognizable and Boolean specialization. \
-    Primary Springer PDF pagination and internal theorem numbering of Kuich1997 (Vol. 1, Ch. 9, \
-    pp. 609–677) and Schutzenberger1961 were not locally inspected, so source theorem/locator \
+    Series.isFullRational_iff_exists_normalized_epsRep (Kuich1997) including exact equality at \
+    the empty word ε. Also records the general-semiring proper-star Kleene–Schützenberger \
+    theorem Series.isRational_iff_isRecognizable (Kuich1997; Schutzenberger1961) and Boolean \
+    specialization. Primary Springer PDF pagination and internal section/theorem numbering of \
+    Kuich1997 and Schutzenberger1961 were not locally inspected, so source theorem/locator \
     fields remain unverified."

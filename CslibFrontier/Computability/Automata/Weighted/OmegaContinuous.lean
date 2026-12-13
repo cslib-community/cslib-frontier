@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Weighted.KleeneSchutzenberger
 public import Mathlib.Data.ENat.Lattice
-public import Mathlib.Data.ENNReal.Basic
+public import Mathlib.Basic.ENNReal.Basic
 public import Mathlib.Order.CompletePartialOrder
 public import Mathlib.Order.OmegaCompletePartialOrder
-import Mathlib.Data.ENNReal.Inv
-import Mathlib.Data.ENNReal.Operations
+import Mathlib.Basic.ENNReal.Inv
+import Mathlib.Basic.ENNReal.Operations
 
 /-!
 # ω-continuous semirings, full Kleene star, and normalized weighted automata at `ε`
@@ -22,8 +22,7 @@ import Mathlib.Data.ENNReal.Operations
 Extends `Cslib.Automata.Weighted` with ω-continuous semirings, full Kleene star semantics
 (summing all powers including at the empty word `ε`), rational closure under full star, finite
 weighted automata with `ε`-transitions (`EpsRep`), and Kuich's normalization theorem including
-exact behavior at `ε` ([Kuich1997], Volume 1, Chapter 9, §4, rational closure on p. 624 and
-Corollary 4.14 on p. 631).
+exact behavior at `ε` ([Kuich1997], [Schutzenberger1961]).
 
 ## Main definitions
 
@@ -50,12 +49,12 @@ Corollary 4.14 on p. 631).
 * `EpsRep.series_eq_elimEps`: `ε`-elimination preserves exact matrix-star behavior at every word.
 * `Rep.normalizeWithNil_series`: normalized `ε`-automaton realization including at `ε`.
 * `Series.isFullRational_iff_exists_normalized_epsRep`: **Kuich's Normalization Theorem**
-  ([Kuich1997], Ch. 9, §4, Corollary 4.14, p. 631).
+  ([Kuich1997]).
 
 ## References
 
 * [W. Kuich, *Semirings and Formal Power Series: Their Relevance to Formal Languages and Automata
-  Theory*][Kuich1997], Volume 1, Chapter 9, §4, pp. 624–631.
+  Theory*][Kuich1997].
 * [M.-P. Schützenberger, *On the definition of a family of automata*][Schutzenberger1961].
 -/
 
@@ -64,13 +63,13 @@ public section
 namespace Cslib.Automata.Weighted
 
 open Finset Matrix
-open scoped Computability
+open scoped Computability ENNReal
 
 section OmegaContinuousSemiring
 
-/-- An ω-continuous semiring ([Kuich1997], Ch. 9, §1–2): an ordered semiring with `0 ≤ a` in
-which every ω-chain has a supremum `ωSup` and both addition and multiplication are ω-Scott
-continuous in each argument. -/
+/-- An ω-continuous semiring ([Kuich1997]): an ordered semiring with `0 ≤ a` in which every
+ω-chain has a supremum `ωSup` and both addition and multiplication are ω-Scott continuous in each
+argument. -/
 class OmegaContinuousSemiring (F : Type*) extends
     Semiring F, OmegaCompletePartialOrder F, IsOrderedRing F where
   /-- Every element is non-negative. -/
@@ -94,10 +93,11 @@ variable {F : Type*} [OmegaContinuousSemiring F]
   monotone' m n hmn := by
     induction hmn with
     | refl => exact le_rfl
-    | step _ ih =>
+    | @step k _ ih =>
+      change ∑ j ∈ Finset.range m, f j ≤ ∑ j ∈ Finset.range (k + 1), f j
       rw [Finset.sum_range_succ]
       exact ih.trans (by
-        simpa only [add_zero] using add_le_add_right (OmegaContinuousSemiring.zero_le _) _)
+        simpa only [add_zero] using add_le_add_left (OmegaContinuousSemiring.zero_le _) _)
 
 /-- Countable infinite sum `∑_{n=0}^∞ f n` defined as the ω-supremum of partial sums. -/
 @[expose] noncomputable def ωSum (f : ℕ → F) : F :=
@@ -124,7 +124,7 @@ theorem ωSum_eq_sum_of_vanish {f : ℕ → F} {N : ℕ} (h : ∀ n, N ≤ n →
     ωSum f = ∑ k ∈ Finset.range N, f k := by
   have hconst (d : ℕ) : ∑ k ∈ Finset.range (N + d), f k = ∑ k ∈ Finset.range N, f k := by
     induction d with
-    | zero => rfl
+    | zero => simp only [Series.pow, Series.one, ↓reduceIte, pow_zero]
     | succ d ih =>
       rw [← add_assoc, Finset.sum_range_succ, h (N + d) (Nat.le_add_right N d), add_zero, ih]
   refine le_antisymm (ωSum_le f fun M => ?_) (partialSum_le_ωSum f N)
@@ -149,11 +149,11 @@ theorem ωSum_succ (f : ℕ → F) : ωSum f = f 0 + ωSum (fun n => f (n + 1)) 
   refine le_antisymm (ωSum_le f fun N => ?_) ?_
   · cases N with
     | zero =>
-      simpa only [Finset.range_zero, Finset.sum_empty] using
-        add_le_add (OmegaContinuousSemiring.zero_le (f 0)) (ωSum_nonneg (fun n => f (n + 1)))
+      rw [Finset.range_zero, Finset.sum_empty, ← add_zero (0 : F)]
+      exact add_le_add (OmegaContinuousSemiring.zero_le (f 0)) (ωSum_nonneg (fun n => f (n + 1)))
     | succ n =>
       rw [Finset.sum_range_succ', add_comm]
-      exact add_le_add_right (partialSum_le_ωSum (fun k => f (k + 1)) n) (f 0)
+      exact add_le_add_left (partialSum_le_ωSum (fun k => f (k + 1)) n) (f 0)
   · rw [ωSum, (OmegaContinuousSemiring.add_ωScottContinuous (f 0)).map_ωSup]
     refine OmegaCompletePartialOrder.ωSup_le _ _ fun n => ?_
     change f 0 + ∑ k ∈ Finset.range n, f (k + 1) ≤ ωSum f
@@ -203,12 +203,14 @@ theorem scalarStar_nonneg (a : F) : 0 ≤ scalarStar a :=
   ωSum_nonneg _
 
 theorem one_add_mul_scalarStar (a : F) : 1 + a * scalarStar a = scalarStar a := by
-  rw [scalarStar, ωSum_succ, pow_zero, mul_ωSum]
+  conv_rhs => rw [scalarStar, ωSum_succ, pow_zero]
+  rw [scalarStar, mul_ωSum]
   congr 1
   exact congrArg ωSum (funext fun n => (pow_succ' a n).symm)
 
 theorem one_add_scalarStar_mul (a : F) : 1 + scalarStar a * a = scalarStar a := by
-  rw [scalarStar, ωSum_succ, pow_zero, ωSum_mul]
+  conv_rhs => rw [scalarStar, ωSum_succ, pow_zero]
+  rw [scalarStar, ωSum_mul]
   congr 1
   exact congrArg ωSum (funext fun n => (pow_succ a n).symm)
 
@@ -224,12 +226,14 @@ theorem scalarStar_mul_le_of_mul_add_le {a b x : F} (h : a * x + b ≤ x) :
       have hpow : (∑ n ∈ Finset.range N, a ^ (n + 1)) * b =
           a * ((∑ n ∈ Finset.range N, a ^ n) * b) := by
         simp_rw [pow_succ', ← Finset.mul_sum, _root_.mul_assoc]
-      rw [hpow, add_comm]
+      rw [hpow]
       have hstep : a * ((∑ n ∈ Finset.range N, a ^ n) * b) ≤ a * x :=
         mul_le_mul_of_nonneg_left ih (OmegaContinuousSemiring.zero_le a)
-      exact (add_le_add_left hstep b).trans h
+      exact (add_le_add_right hstep b).trans h
   rw [scalarStar, ωSum_mul]
-  exact ωSum_le _ hN
+  refine ωSum_le _ fun N => ?_
+  rw [← Finset.sum_mul]
+  exact hN N
 
 theorem mul_scalarStar_le_of_add_mul_le {a b x : F} (h : x * a + b ≤ x) :
     b * scalarStar a ≤ x := by
@@ -243,12 +247,14 @@ theorem mul_scalarStar_le_of_add_mul_le {a b x : F} (h : x * a + b ≤ x) :
       have hpow : b * (∑ n ∈ Finset.range N, a ^ (n + 1)) =
           (b * ∑ n ∈ Finset.range N, a ^ n) * a := by
         simp_rw [pow_succ, ← Finset.sum_mul, _root_.mul_assoc]
-      rw [hpow, add_comm]
+      rw [hpow]
       have hstep : (b * ∑ n ∈ Finset.range N, a ^ n) * a ≤ x * a :=
         mul_le_mul_of_nonneg_right ih (OmegaContinuousSemiring.zero_le a)
-      exact (add_le_add_left hstep b).trans h
+      exact (add_le_add_right hstep b).trans h
   rw [scalarStar, mul_ωSum]
-  exact ωSum_le _ hN
+  refine ωSum_le _ fun N => ?_
+  rw [← Finset.mul_sum]
+  exact hN N
 
 theorem scalarStar_zero : scalarStar (0 : F) = 1 := by
   rw [scalarStar, ωSum_eq_sum_of_vanish (N := 1) fun n hn => zero_pow (by omega)]
@@ -310,7 +316,7 @@ section Instances
 
 /-- Construct an `OmegaContinuousSemiring` on a `CompleteLattice` ordered semiring from `iSup`
 distributivity of addition and multiplication. -/
-@[expose] noncomputable def OmegaContinuousSemiring.ofCompleteLattice
+@[expose, instance_reducible] noncomputable def OmegaContinuousSemiring.ofCompleteLattice
     {F : Type*} [Semiring F] [CompleteLattice F] [IsOrderedRing F]
     (zero_le : ∀ a : F, 0 ≤ a)
     (add_iSup : ∀ (a : F) (f : ℕ → F), a + ⨆ n, f n = ⨆ n, a + f n)
@@ -320,11 +326,11 @@ distributivity of addition and multiplication. -/
     OmegaContinuousSemiring F where
   zero_le := zero_le
   add_ωScottContinuous a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
-    ⟨fun _ _ h => add_le_add_right h a, fun c => by
+    ⟨fun _ _ h => add_le_add_left h a, fun c => by
       change a + ⨆ n, c n = ⨆ n, a + c n
       exact add_iSup a c⟩
   ωScottContinuous_add a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
-    ⟨fun _ _ h => add_le_add_left h a, fun c => by
+    ⟨fun _ _ h => add_le_add_right h a, fun c => by
       change (⨆ n, c n) + a = ⨆ n, c n + a
       exact iSup_add c a⟩
   mul_ωScottContinuous a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
@@ -348,8 +354,8 @@ noncomputable instance : OmegaContinuousSemiring ℝ≥0∞ :=
 
 instance : IsOrderedRing BoolSemiring where
   zero_le_one := bot_le
-  mul_le_mul_of_nonneg_left _ h := mul_le_mul_right h _
-  mul_le_mul_of_nonneg_right _ h := mul_le_mul_left h _
+  mul_le_mul_of_nonneg_left := fun {a} _ {b c} h => IdemSemiring.toMulLeftMono.elim a b c h
+  mul_le_mul_of_nonneg_right := fun {a} _ {b c} h => IdemSemiring.toMulRightMono.elim a b c h
 
 noncomputable instance : OmegaCompletePartialOrder BoolSemiring where
   ωSup c := open scoped Classical in if ∃ n, c n = 1 then 1 else 0
@@ -368,60 +374,66 @@ noncomputable instance : OmegaCompletePartialOrder BoolSemiring where
       exact hi ▸ hx i
     · exact bot_le
 
-private theorem boolSemiring_add_ωSup (a : BoolSemiring)
-    (c : OmegaCompletePartialOrder.Chain BoolSemiring) :
-    a + OmegaCompletePartialOrder.ωSup c =
-      OmegaCompletePartialOrder.ωSup (c.map ⟨(a + ·), fun _ _ h => add_le_add_right h a⟩) := by
-  classical
-  change a + (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a + c n = 1 then 1 else 0
-  rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
-  · simp only [zero_add]
-  · have h1 : ∀ x : BoolSemiring, (1 : BoolSemiring) + x = 1 := fun x => by
-      rcases x with ⟨_ | _⟩ <;> rfl
-    have hex : ∃ n, (1 : BoolSemiring) + c n = 1 := ⟨0, h1 (c 0)⟩
-    exact (h1 _).trans (if_pos hex).symm
-
-private theorem boolSemiring_mul_ωSup (a : BoolSemiring)
-    (c : OmegaCompletePartialOrder.Chain BoolSemiring) :
-    a * OmegaCompletePartialOrder.ωSup c =
-      OmegaCompletePartialOrder.ωSup
-        (c.map ⟨(a * ·), fun _ _ h => mul_le_mul_of_nonneg_left h bot_le⟩) := by
-  classical
-  change a * (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a * c n = 1 then 1 else 0
-  rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
-  · simp only [zero_mul, BoolSemiring.zero_ne_one, exists_false, ↓reduceIte]
-  · simp only [one_mul]
-
 noncomputable instance : OmegaContinuousSemiring BoolSemiring where
   zero_le _ := bot_le
   add_ωScottContinuous a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
-    ⟨fun _ _ h => add_le_add_right h a, boolSemiring_add_ωSup a⟩
-  ωScottContinuous_add a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
     ⟨fun _ _ h => add_le_add_left h a, fun c => by
-      rw [add_comm, boolSemiring_add_ωSup]
-      congr 1
-      ext n
-      exact add_comm a (c n)⟩
+      classical
+      change a + (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a + c n = 1 then 1 else 0
+      rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
+      · simp only [zero_add]
+      · have h1 : ∀ x : BoolSemiring, (1 : BoolSemiring) + x = 1 := fun x => by
+          rcases x with ⟨_ | _⟩ <;> rfl
+        have hex : ∃ n, (1 : BoolSemiring) + c n = 1 := ⟨0, h1 (c 0)⟩
+        exact (h1 _).trans (ite_eq_left.2 fun h => absurd hex h).symm⟩
+  ωScottContinuous_add a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
+    ⟨fun _ _ h => add_le_add_right h a, fun c => by
+      have hadd : c.map ⟨(a + ·), fun _ _ h => add_le_add_left h a⟩ =
+          c.map ⟨(· + a), fun _ _ h => add_le_add_right h a⟩ :=
+        OmegaCompletePartialOrder.Chain.ext (funext fun n => add_comm a (c n))
+      rw [add_comm, ← hadd]
+      classical
+      change a + (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a + c n = 1 then 1 else 0
+      rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
+      · simp only [zero_add]
+      · have h1 : ∀ x : BoolSemiring, (1 : BoolSemiring) + x = 1 := fun x => by
+          rcases x with ⟨_ | _⟩ <;> rfl
+        have hex : ∃ n, (1 : BoolSemiring) + c n = 1 := ⟨0, h1 (c 0)⟩
+        exact (h1 _).trans (ite_eq_left.2 fun h => absurd hex h).symm⟩
   mul_ωScottContinuous a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
-    ⟨fun _ _ h => mul_le_mul_of_nonneg_left h bot_le, boolSemiring_mul_ωSup a⟩
+    ⟨fun _ _ h => mul_le_mul_of_nonneg_left h bot_le, fun c => by
+      classical
+      change a * (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a * c n = 1 then 1 else 0
+      rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
+      · simp only [zero_mul, BoolSemiring.zero_ne_one, exists_false, ↓reduceIte]
+      · simp only [one_mul]⟩
   ωScottContinuous_mul a := OmegaCompletePartialOrder.ωScottContinuous.of_monotone_map_ωSup
     ⟨fun _ _ h => mul_le_mul_of_nonneg_right h bot_le, fun c => by
-      rw [mul_comm, boolSemiring_mul_ωSup]
-      congr 1
-      ext n
-      exact mul_comm a (c n)⟩
+      have hmul : c.map ⟨(a * ·), fun _ _ h => mul_le_mul_of_nonneg_left h bot_le⟩ =
+          c.map ⟨(· * a), fun _ _ h => mul_le_mul_of_nonneg_right h bot_le⟩ :=
+        OmegaCompletePartialOrder.Chain.ext (funext fun n => mul_comm a (c n))
+      rw [mul_comm, ← hmul]
+      classical
+      change a * (if ∃ n, c n = 1 then 1 else 0) = if ∃ n, a * c n = 1 then 1 else 0
+      rcases BoolSemiring.eq_zero_or_eq_one a with rfl | rfl
+      · simp only [zero_mul, BoolSemiring.zero_ne_one, exists_false, ↓reduceIte]
+      · simp only [one_mul]⟩
 
 theorem scalarStar_enat_one : scalarStar (1 : ℕ∞) = ⊤ := by
   refine top_le_iff.mp (ENat.iSup_natCast ▸ iSup_le fun n => ?_)
-  have hsum : (n : ℕ∞) = ∑ k ∈ Finset.range n, (1 : ℕ∞) ^ k := by
-    simp only [one_pow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-  exact hsum ▸ partialSum_le_ωSum _ n
+  have hsum (k : ℕ) : (k : ℕ∞) = ∑ j ∈ Finset.range k, (1 : ℕ∞) ^ j := by
+    induction k with
+    | zero => simp only [Nat.cast_zero, Finset.range_zero, Finset.sum_empty]
+    | succ k ih => rw [Nat.cast_succ, Finset.sum_range_succ, one_pow, ih]
+  exact hsum n ▸ partialSum_le_ωSum _ n
 
 theorem scalarStar_ennreal_one : scalarStar (1 : ℝ≥0∞) = ⊤ := by
   refine top_le_iff.mp (ENNReal.iSup_natCast ▸ iSup_le fun n => ?_)
-  have hsum : (n : ℝ≥0∞) = ∑ k ∈ Finset.range n, (1 : ℝ≥0∞) ^ k := by
-    simp only [one_pow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-  exact hsum ▸ partialSum_le_ωSum _ n
+  have hsum (k : ℕ) : (k : ℝ≥0∞) = ∑ j ∈ Finset.range k, (1 : ℝ≥0∞) ^ j := by
+    induction k with
+    | zero => simp only [Nat.cast_zero, Finset.range_zero, Finset.sum_empty]
+    | succ k ih => rw [Nat.cast_succ, Finset.sum_range_succ, one_pow, ih]
+  exact hsum n ▸ partialSum_le_ωSum _ n
 
 end Instances
 
@@ -438,9 +450,9 @@ summing all Cauchy powers (including powers of `f []` at the empty word `ε`). -
 
 theorem Series.pow_nil (f : Series F Ω) (n : ℕ) : Series.pow f n [] = f [] ^ n := by
   induction n with
-  | zero => rfl
+  | zero => simp only [Series.pow, Series.one, ↓reduceIte, pow_zero]
   | succ n ih =>
-    rw [Series.pow, Series.mul, List.length_nil, Finset.range_one, Finset.sum_singleton,
+    rw [Series.pow, Series.mul, List.length_nil, zero_add, Finset.sum_range_one,
       List.take_zero, List.drop_zero, ih, pow_succ]
 
 theorem Series.fullStar_nil (f : Series F Ω) : Series.fullStar f [] = scalarStar (f []) := by
@@ -494,7 +506,7 @@ theorem Series.mul_fullStar_le {f g h : Series F Ω}
     induction N generalizing u with
     | zero =>
       simp only [Finset.range_zero, Finset.sum_empty]
-      have hzero : Series.mul (0 : Series F Ω) g = 0 := Series.zero_mul g
+      have hzero : Series.mul (fun _ => (0 : F)) g = 0 := Series.zero_mul g
       rw [hzero]
       exact OmegaContinuousSemiring.zero_le (h u)
     | succ N ih =>
@@ -502,7 +514,7 @@ theorem Series.mul_fullStar_le {f g h : Series F Ω}
       have hsum : (fun v => ∑ n ∈ range (N + 1), Series.pow f n v) =
           Series.one + Series.mul f S := by
         funext v
-        rw [Finset.sum_range_succ', Pi.add_apply]
+        rw [Finset.sum_range_succ', Pi.add_apply, add_comm]
         refine congrArg₂ (· + ·) rfl ?_
         calc ∑ n ∈ range N, Series.pow f (n + 1) v
             = ∑ n ∈ range N, Series.mul f (Series.pow f n) v := by
@@ -512,7 +524,7 @@ theorem Series.mul_fullStar_le {f g h : Series F Ω}
               rw [← Series.mul_sum]
               rfl
       rw [hsum, Series.add_mul, Series.one_mul, Series.mul_assoc, Pi.add_apply, add_comm]
-      exact (add_le_add_left (series_mul_le_left f ih u) (g u)).trans (hle u)
+      exact (add_le_add_right (series_mul_le_left f ih u) (g u)).trans (hle u)
   calc Series.mul (Series.fullStar f) g w
       = ∑ k ∈ range (w.length + 1),
           ωSum (fun n => Series.pow f n (w.take k) * g (w.drop k)) := by
@@ -534,7 +546,7 @@ theorem Series.fullStar_mul_le {f g h : Series F Ω}
     induction N generalizing u with
     | zero =>
       simp only [Finset.range_zero, Finset.sum_empty]
-      have hzero : Series.mul g (0 : Series F Ω) = 0 := Series.mul_zero g
+      have hzero : Series.mul g (fun _ => (0 : F)) = 0 := Series.mul_zero g
       rw [hzero]
       exact OmegaContinuousSemiring.zero_le (h u)
     | succ N ih =>
@@ -542,7 +554,7 @@ theorem Series.fullStar_mul_le {f g h : Series F Ω}
       have hsum : (fun v => ∑ n ∈ range (N + 1), Series.pow f n v) =
           Series.one + Series.mul S f := by
         funext v
-        rw [Finset.sum_range_succ', Pi.add_apply]
+        rw [Finset.sum_range_succ', Pi.add_apply, add_comm]
         refine congrArg₂ (· + ·) rfl ?_
         calc ∑ n ∈ range N, Series.pow f (n + 1) v
             = (∑ n ∈ range N, Series.mul (Series.pow f n) f) v := (Finset.sum_apply _ _ _).symm
@@ -550,7 +562,7 @@ theorem Series.fullStar_mul_le {f g h : Series F Ω}
               rw [← Series.sum_mul]
               rfl
       rw [hsum, Series.mul_add, Series.mul_one, ← Series.mul_assoc, Pi.add_apply, add_comm]
-      exact (add_le_add_left (series_mul_le_right f ih u) (g u)).trans (hle u)
+      exact (add_le_add_right (series_mul_le_right f ih u) (g u)).trans (hle u)
   calc Series.mul g (Series.fullStar f) w
       = ∑ k ∈ range (w.length + 1),
           ωSum (fun n => g (w.take k) * Series.pow f n (w.drop k)) := by
@@ -584,10 +596,13 @@ theorem Series.fullStar_smul_one (c : F) :
   rw [Series.fullStar, Pi.smul_apply, smul_eq_mul]
   cases w with
   | nil =>
-    simp only [hpow, Pi.smul_apply, Series.one, ↓reduceIte, smul_eq_mul, mul_one, scalarStar]
+    simp only [hpow, Pi.smul_apply, Series.one, ↓reduceIte, smul_eq_mul]
+    simp_rw [mul_one]
+    rfl
   | cons a w =>
-    simp only [hpow, Pi.smul_apply, Series.one, List.cons_ne_nil, ↓reduceIte, smul_eq_mul,
-      mul_zero, ωSum_zero]
+    simp only [hpow, Pi.smul_apply, Series.one, List.cons_ne_nil, ↓reduceIte, smul_eq_mul]
+    simp_rw [mul_zero]
+    rw [ωSum_zero]
 
 /-- Conway's sum-star identity for formal power series over an ω-continuous semiring:
 `(f + g)* = f* · (g · f*)*`. -/
@@ -598,7 +613,7 @@ theorem Series.fullStar_add (f g : Series F Ω) :
   let R := Series.mul (Series.fullStar f) (Series.fullStar (Series.mul g (Series.fullStar f)))
   funext w
   refine le_antisymm ?_ ?_
-  · have hfix : ∀ u, (Series.mul (f + g) R + Series.one) u ≤ R u := fun u => by
+  · have hfix : ∀ u, (Series.mul (f + g) R + Series.one : Series F Ω) u ≤ R u := fun u => by
       have hEq : R = Series.mul (f + g) R + Series.one :=
         calc R = Series.mul (Series.one + Series.mul f (Series.fullStar f))
               (Series.fullStar (Series.mul g (Series.fullStar f))) := by
@@ -614,15 +629,16 @@ theorem Series.fullStar_add (f g : Series F Ω) :
               rw [add_assoc, add_comm Series.one, ← Series.add_mul g f R, add_comm g f]
       exact (congrFun hEq u).ge
     simpa only [Series.mul_one] using Series.mul_fullStar_le hfix w
-  · have hL : ∀ u, (Series.mul L f + (Series.mul L g + Series.one)) u ≤ L u := fun u => by
+  · have hL : ∀ u, (Series.mul L f + (Series.mul L g + Series.one) : Series F Ω) u ≤ L u :=
+        fun u => by
       have heq : Series.mul L f + (Series.mul L g + Series.one) = L := by
         rw [← add_assoc, ← Series.mul_add, add_comm (Series.mul L (f + g)),
           ← Series.fullStar_eq_one_add_mul_right (f + g)]
       exact (congrFun heq u).le
     have h1 : ∀ u, Series.mul (Series.mul L g + Series.one) (Series.fullStar f) u ≤ L u :=
       Series.fullStar_mul_le hL
-    have h2 : ∀ u, (Series.mul L (Series.mul g (Series.fullStar f)) + Series.fullStar f) u ≤
-        L u := fun u => by
+    have h2 : ∀ u, (Series.mul L (Series.mul g (Series.fullStar f)) + Series.fullStar f :
+        Series F Ω) u ≤ L u := fun u => by
       simpa only [Series.add_mul, Series.one_mul, Series.mul_assoc] using h1 u
     exact Series.fullStar_mul_le h2 w
 
@@ -635,10 +651,14 @@ theorem Series.fullStar_eq_mul_kstar (f : Series F Ω) :
   have hsplit : f = f [] • Series.one + Series.ne f := by
     funext w
     cases w with
-    | nil => simp only [Pi.add_apply, Pi.smul_apply, Series.one, ↓reduceIte, smul_eq_mul,
-        mul_one, Series.ne, add_zero]
-    | cons a w => simp only [Pi.add_apply, Pi.smul_apply, Series.one, List.cons_ne_nil,
-        ↓reduceIte, smul_eq_mul, mul_zero, Series.ne, zero_add]
+    | nil =>
+      change f [] = f [] * Series.one [] + Series.ne f []
+      rw [Series.one, Series.ne]
+      simp only [↓reduceIte, mul_one, add_zero]
+    | cons a w =>
+      change f (a :: w) = f [] * Series.one (a :: w) + Series.ne f (a :: w)
+      rw [Series.one, Series.ne]
+      simp only [List.cons_ne_nil, ↓reduceIte, mul_zero, zero_add]
   conv_lhs => rw [hsplit, Series.fullStar_add]
   rw [Series.fullStar_smul_one,
     Series.fullStar_eq_kstar (Series.isProper_mul_left (Series.isProper_ne f) _)]
@@ -646,9 +666,10 @@ theorem Series.fullStar_eq_mul_kstar (f : Series F Ω) :
 theorem Series.fullStar_boolSemiring (f : Series BoolSemiring Ω) :
     Series.fullStar f = Series.kstar f := by
   have hle1 (x : BoolSemiring) : x ≤ 1 := by
-    rcases BoolSemiring.eq_zero_or_eq_one x with rfl | rfl
-    · exact bot_le
-    · exact le_rfl
+    rcases BoolSemiring.eq_zero_or_eq_one x with hx | hx
+    · rw [hx]
+      exact bot_le
+    · rw [hx]
   have hsplit : scalarStar (f []) = 1 := by
     rcases BoolSemiring.eq_zero_or_eq_one (f []) with h | h
     · rw [h, scalarStar_zero]
@@ -667,7 +688,7 @@ section FullRationalClosure
 variable {F : Type*} [OmegaContinuousSemiring F] {Ω : Type*}
 
 /-- Rational closure of scalars and letters under addition, Cauchy product, and unrestricted
-full Kleene star over an ω-continuous semiring ([Kuich1997], Ch. 9, §4, p. 624). -/
+full Kleene star over an ω-continuous semiring ([Kuich1997]). -/
 inductive Series.IsFullRational [DecidableEq Ω] : Series F Ω → Prop
   /-- A scalar multiple of the unit series `1`. -/
   | const (c : F) : Series.IsFullRational (c • Series.one)
@@ -803,7 +824,7 @@ theorem matrixFullStar_mulVec_le {Q : Type*} [Fintype Q] [DecidableEq Q]
           (∑ n ∈ Finset.range (N + 1), (M ^ n) q k) * b k =
             (1 : Matrix Q Q F) q k * b k +
               ∑ m : Q, M q m * ((∑ n ∈ Finset.range N, (M ^ n) m k) * b k) := by
-        rw [Finset.sum_range_succ', pow_zero, add_mul]
+        rw [Finset.sum_range_succ', pow_zero, add_mul, add_comm]
         refine congrArg₂ (· + ·) rfl ?_
         have hmul : ∑ n ∈ Finset.range N, (M ^ (n + 1)) q k =
             ∑ m : Q, M q m * ∑ n ∈ Finset.range N, (M ^ n) m k := by
@@ -825,7 +846,7 @@ theorem matrixFullStar_mulVec_le {Q : Type*} [Fintype Q] [DecidableEq Q]
           (M *ᵥ x) q := by
         refine Finset.sum_le_sum fun m _ => ?_
         exact mul_le_mul_of_nonneg_left (ih m) (OmegaContinuousSemiring.zero_le _)
-      exact (add_le_add_left hmono (b q)).trans (hle q)
+      exact (add_le_add_right hmono (b q)).trans (hle q)
   calc (matrixFullStar M *ᵥ b) p
       = ∑ k : Q, ωSum (fun n => (M ^ n) p k) * b k := rfl
     _ = ∑ k : Q, ωSum (fun n => (M ^ n) p k * b k) :=
@@ -857,7 +878,7 @@ theorem matrixFullStar_eq_one_add_of_sq_eq_zero {Q : Type*} [Fintype Q] [Decidab
 
 /-- A finite weighted automaton with `ε`-transitions (`muNil`) and letter transitions (`mu`)
 over state space `Q`, matching Kuich's finite `A`-automaton `𝔄 = (Q, M, S, P)`
-([Kuich1997], Ch. 9, §4). -/
+([Kuich1997]). -/
 structure EpsRep (F Ω Q : Type*) where
   /-- Initial state weights `S`. -/
   lam : Q → F
@@ -904,7 +925,7 @@ namespace EpsRep
   Matrix.of fun p q w => ωSum (fun n => matrixSeriesPow M n p q w)
 
 /-- Behavior `‖r‖ = S · M* · P` of a finite weighted automaton with `ε`-transitions
-([Kuich1997], Ch. 9, §4). -/
+([Kuich1997]). -/
 @[expose] noncomputable def series {F Ω Q : Type*} [OmegaContinuousSemiring F] [Fintype Q]
     [DecidableEq Q] (r : EpsRep F Ω Q) : Series F Ω :=
   fun w => ∑ p : Q, ∑ q : Q, r.lam p * matrixSeriesStar r.transMatrix p q w * r.gam q
@@ -922,17 +943,22 @@ private theorem matrixSeriesStar_eq_one_add_mul {Q : Type*} [Fintype Q] [Decidab
       (if p = q then Series.one w else 0) +
         ∑ k : Q, Series.mul (M p k) (matrixSeriesStar M k q) w := by
   rw [matrixSeriesStar, Matrix.of_apply, ωSum_succ]
-  refine congrArg₂ (· + ·) rfl ?_
+  refine congrArg₂ (· + ·) (by simp only [matrixSeriesPow, Matrix.of_apply]) ?_
   calc ωSum (fun n => matrixSeriesPow M (n + 1) p q w)
-      = ωSum (fun n => ∑ k : Q, Series.mul (M p k) (matrixSeriesPow M n k q) w) := rfl
+      = ωSum (fun n => ∑ k : Q, Series.mul (M p k) (matrixSeriesPow M n k q) w) := by
+        simp only [matrixSeriesPow, Matrix.of_apply]
     _ = ∑ k : Q, ωSum (fun n => Series.mul (M p k) (matrixSeriesPow M n k q) w) :=
-        (sum_ωSum _ _).symm
+        (sum_ωSum Finset.univ fun k n => Series.mul (M p k) (matrixSeriesPow M n k q) w).symm
     _ = ∑ k : Q, ∑ j ∈ range (w.length + 1),
           ωSum (fun n => M p k (w.take j) * matrixSeriesPow M n k q (w.drop j)) := by
-        refine Finset.sum_congr rfl fun k _ => (sum_ωSum _ _).symm
+        refine Finset.sum_congr rfl fun k _ => ?_
+        simp only [Series.mul]
+        exact (sum_ωSum (range (w.length + 1))
+          fun j n => M p k (w.take j) * matrixSeriesPow M n k q (w.drop j)).symm
     _ = ∑ k : Q, Series.mul (M p k) (matrixSeriesStar M k q) w := by
-        refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun j _ => ?_
-        exact (mul_ωSum _ _).symm
+        refine Finset.sum_congr rfl fun k _ => ?_
+        simp only [Series.mul, matrixSeriesStar, Matrix.of_apply]
+        exact Finset.sum_congr rfl fun j _ => (mul_ωSum _ _).symm
 
 private theorem matrixSeriesStar_le_of_mul_add_le {Q : Type*} [Fintype Q] [DecidableEq Q]
     {M X : Matrix Q Q (Series F Ω)}
@@ -940,7 +966,7 @@ private theorem matrixSeriesStar_le_of_mul_add_le {Q : Type*} [Fintype Q] [Decid
       (if p = q then Series.one w else 0) ≤ X p q w)
     (p q : Q) (w : List Ω) :
     matrixSeriesStar M p q w ≤ X p q w := by
-  have hN (N : ℕ) (p q : Q) (u : List Ω) :
+  have hN (N : ℕ) (p : Q) (u : List Ω) :
       (∑ n ∈ Finset.range N, matrixSeriesPow M n p q u) ≤ X p q u := by
     induction N generalizing p u with
     | zero =>
@@ -951,6 +977,7 @@ private theorem matrixSeriesStar_le_of_mul_add_le {Q : Type*} [Fintype Q] [Decid
       have htail : (∑ n ∈ Finset.range N, matrixSeriesPow M (n + 1) p q u) =
           ∑ k : Q, Series.mul (M p k) (fun v => ∑ n ∈ Finset.range N, matrixSeriesPow M n k q v)
             u := by
+        simp only [matrixSeriesPow, Matrix.of_apply]
         calc ∑ n ∈ Finset.range N, ∑ k : Q, Series.mul (M p k) (matrixSeriesPow M n k q) u
             = ∑ k : Q, ∑ n ∈ Finset.range N, Series.mul (M p k) (matrixSeriesPow M n k q) u :=
               Finset.sum_comm
@@ -959,19 +986,22 @@ private theorem matrixSeriesStar_le_of_mul_add_le {Q : Type*} [Fintype Q] [Decid
               refine Finset.sum_congr rfl fun k _ => ?_
               simp only [Series.mul, Finset.mul_sum]
               exact Finset.sum_comm
-      rw [htail, add_comm]
+      rw [htail]
+      have h0 : matrixSeriesPow M 0 p q u = if p = q then Series.one u else 0 := by
+        simp only [matrixSeriesPow, Matrix.of_apply]
+      rw [h0]
       have hmono : (∑ k : Q, Series.mul (M p k)
           (fun v => ∑ n ∈ Finset.range N, matrixSeriesPow M n k q v) u) ≤
           ∑ k : Q, Series.mul (M p k) (X k q) u :=
-        Finset.sum_le_sum fun k _ => series_mul_le_left (M p k) (fun v => ih k v) u
-      exact (add_le_add_left hmono _).trans (hle p q u)
-  exact ωSum_le _ fun N => hN N p q w
+        Finset.sum_le_sum fun k _ => series_mul_le_left (M p k) (ih k) u
+      exact (add_le_add_right hmono _).trans (hle p q u)
+  exact ωSum_le _ fun N => hN N p w
 
 private theorem series_mul_transMatrix_nil {Q : Type*} [Fintype Q] (r : EpsRep F Ω Q)
     (X : Q → Series F Ω) (p : Q) :
     (∑ k : Q, Series.mul (r.transMatrix p k) (X k) []) = ∑ k : Q, r.muNil p k * X k [] := by
   refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [Series.mul, List.length_nil, Finset.range_one, Finset.sum_singleton,
+  simp only [Series.mul, List.length_nil, zero_add, Finset.sum_range_one,
     List.take_zero, List.drop_zero, transMatrix, Matrix.of_apply]
 
 private theorem series_mul_transMatrix_cons {Q : Type*} [Fintype Q] (r : EpsRep F Ω Q)
@@ -981,7 +1011,7 @@ private theorem series_mul_transMatrix_cons {Q : Type*} [Fintype Q] (r : EpsRep 
   rw [← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun k _ => ?_
   rw [Series.mul, List.length_cons, Finset.sum_range_succ', List.take_zero, List.drop_zero,
-    List.length_cons, Finset.sum_range_succ']
+    Finset.sum_range_succ']
   have hzero : ∑ j ∈ Finset.range w.length,
       r.transMatrix p k ((a :: w).take (j + 1 + 1)) * X k ((a :: w).drop (j + 1 + 1)) = 0 := by
     refine Finset.sum_eq_zero fun j hj => ?_
@@ -999,8 +1029,9 @@ private theorem series_mul_transMatrix_cons {Q : Type*} [Fintype Q] (r : EpsRep 
         omega
       | _ :: _ :: _ => rfl
     rw [htake, MulZeroClass.zero_mul]
-  rw [hzero, add_zero, add_comm]
-  rfl
+  rw [hzero, zero_add, add_comm]
+  simp only [transMatrix, Matrix.of_apply, zero_add, List.take_succ_cons, List.take_zero,
+    List.drop_succ_cons, List.drop_zero]
 
 private noncomputable def elimEpsMat {Q : Type*} [Fintype Q] [DecidableEq Q]
     (r : EpsRep F Ω Q) : Matrix Q Q (Series F Ω) :=
@@ -1016,16 +1047,16 @@ private theorem matrixSeriesStar_transMatrix_le {Q : Type*} [Fintype Q] [Decidab
   | nil =>
     rw [series_mul_transMatrix_nil]
     have heq : (∑ k : Q, r.muNil p k * elimEpsMat r k q []) +
-        (if p = q then Series.one [] else 0) = (1 + r.muNil * E) p q := by
+        (if p = q then (Series.one : Series F Ω) [] else 0) = (1 + r.muNil * E) p q := by
       simp only [elimEpsMat, E, Matrix.of_apply, List.map_nil, List.prod_nil, Matrix.mul_one,
         Series.one, ↓reduceIte, Matrix.add_apply, Matrix.one_apply, Matrix.mul_apply]
       rw [add_comm]
     rw [heq, one_add_mul_matrixFullStar]
-    simp only [elimEpsMat, E, Matrix.of_apply, List.map_nil, List.prod_nil, Matrix.mul_one,
+    simp only [elimEpsMat, Matrix.of_apply, List.map_nil, List.prod_nil, Matrix.mul_one,
       le_refl]
   | cons a u =>
     rw [series_mul_transMatrix_cons]
-    have h1 : (if p = q then Series.one (a :: u) else 0) = 0 := by
+    have h1 : (if p = q then (Series.one : Series F Ω) (a :: u) else 0) = 0 := by
       simp only [Series.one, List.cons_ne_nil, ↓reduceIte, ite_self]
     rw [h1, add_zero]
     have heq : (∑ k : Q, r.muNil p k * elimEpsMat r k q (a :: u)) +
@@ -1042,7 +1073,7 @@ private theorem matrixSeriesStar_transMatrix_le {Q : Type*} [Fintype Q] [Decidab
         _ = ((1 + r.muNil * E) * ((a :: u).map fun x => r.mu x * E).prod) p q := by
             rw [Matrix.add_mul, Matrix.one_mul, Matrix.add_apply, add_comm]
     rw [heq, one_add_mul_matrixFullStar]
-    exact le_rfl
+    simp only [elimEpsMat, E, Matrix.of_apply, le_refl]
 
 private theorem le_matrixSeriesStar_transMatrix {Q : Type*} [Fintype Q] [DecidableEq Q]
     (r : EpsRep F Ω Q) (p q : Q) (w : List Ω) :
@@ -1055,10 +1086,10 @@ private theorem le_matrixSeriesStar_transMatrix {Q : Type*} [Fintype Q] [Decidab
           (if p' = q then (1 : F) else 0) ≤ matrixSeriesStar r.transMatrix p' q [] := by
       have h := (matrixSeriesStar_eq_one_add_mul r.transMatrix p' q []).symm
       rw [series_mul_transMatrix_nil, add_comm] at h
-      exact h.le
+      simpa only [Series.one, ↓reduceIte, Matrix.mulVec, dotProduct] using h.le
     have hm := matrixFullStar_mulVec_le hfix p
     simpa only [elimEpsMat, E, Matrix.of_apply, List.map_nil, List.prod_nil, Matrix.mul_one,
-      Matrix.mulVec, dotProduct, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+      Matrix.mulVec, dotProduct, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ,
       ↓reduceIte] using hm
   | cons a u ih =>
     have hfix (p' : Q) :
@@ -1068,8 +1099,7 @@ private theorem le_matrixSeriesStar_transMatrix {Q : Type*} [Fintype Q] [Decidab
       have h := (matrixSeriesStar_eq_one_add_mul r.transMatrix p' q (a :: u)).symm
       rw [series_mul_transMatrix_cons] at h
       simp only [Series.one, List.cons_ne_nil, ↓reduceIte, ite_self, zero_add] at h
-      rw [add_comm] at h
-      exact h.le
+      simpa only [Matrix.mulVec, dotProduct] using h.le
     have hm := matrixFullStar_mulVec_le hfix p
     have hstep : elimEpsMat r p q (a :: u) ≤
         (E *ᵥ fun k => ∑ m : Q, r.mu a k m * matrixSeriesStar r.transMatrix m q u) p := by
@@ -1097,27 +1127,15 @@ private theorem matrixSeriesStar_transMatrix_eq {Q : Type*} [Fintype Q] [Decidab
 theorem series_eq_elimEps {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q) :
     r.series = r.elimEps.series := by
   funext w
-  have htail : r.elimEps.tail w =
-      (w.map fun a => r.mu a * matrixFullStar r.muNil).prod *ᵥ r.gam := by
-    simpa only [Rep.tail, List.append_nil] using r.elimEps.tail_append w []
-  rw [series, Rep.series, htail]
-  simp_rw [matrixSeriesStar_transMatrix_eq, Matrix.mul_apply, Finset.mul_sum, Finset.sum_mul]
-  calc ∑ p : Q, ∑ q : Q, ∑ k : Q,
-          r.lam p * (matrixFullStar r.muNil p k *
-            (w.map fun a => r.mu a * matrixFullStar r.muNil).prod k q) * r.gam q
-      = ∑ k : Q, ∑ p : Q, ∑ q : Q,
-          (r.lam p * matrixFullStar r.muNil p k) *
-            ((w.map fun a => r.mu a * matrixFullStar r.muNil).prod k q * r.gam q) := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun p _ => ?_
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun q _ => ?_
-        simp only [_root_.mul_assoc]
-    _ = ∑ k : Q, (r.lam ᵥ* matrixFullStar r.muNil) k *
-          ((w.map fun a => r.mu a * matrixFullStar r.muNil).prod *ᵥ r.gam) k := by
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [← Finset.sum_mul, ← Finset.mul_sum]
-        rfl
+  let E := matrixFullStar r.muNil
+  let P := (w.map fun a => r.mu a * E).prod
+  have htail : r.elimEps.tail w = P *ᵥ r.gam := by
+    simpa only [Rep.tail, List.append_nil, elimEps, P, E] using r.elimEps.tail_append w []
+  have hlhs : r.series w = r.lam ⬝ᵥ ((E * P) *ᵥ r.gam) := by
+    simp only [series, matrixSeriesStar_transMatrix_eq, dotProduct, Matrix.mulVec, Finset.mul_sum,
+      _root_.mul_assoc, E, P]
+  rw [hlhs, ← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec, Rep.series, htail]
+  rfl
 
 theorem ofRep_series {Q : Type*} [Fintype Q] [DecidableEq Q] (r : Rep F Ω Q) :
     (ofRep r).series = r.series := by
@@ -1131,10 +1149,9 @@ theorem ofRep_series {Q : Type*} [Fintype Q] [DecidableEq Q] (r : Rep F Ω Q) :
     exact Matrix.mul_one (mu a)
   rw [helim]
 
-/-- Kuich's normalized finite weighted automaton with `ε`-transitions ([Kuich1997], Ch. 9, §4,
-Corollary 4.14, p. 631): distinct single initial state `i` (weight `1`, no incoming transitions)
-and single final state `e` (weight `1`, no outgoing transitions), with `ε`-transitions supported
-only on `(i, e)`. -/
+/-- Kuich's normalized finite weighted automaton with `ε`-transitions ([Kuich1997]): distinct
+single initial state `i` (weight `1`, no incoming transitions) and single final state `e`
+(weight `1`, no outgoing transitions), with `ε`-transitions supported only on `(i, e)`. -/
 structure IsNormalized {Q : Type*} [DecidableEq Q] (r : EpsRep F Ω Q) (i e : Q) : Prop where
   /-- The initial and final states are distinct. -/
   init_ne_final : i ≠ e
@@ -1186,19 +1203,21 @@ private theorem IsNormalized.muNil_mul_mu {Q : Type*} [Fintype Q] [DecidableEq Q
 private theorem IsNormalized.elimEps_mu {Q : Type*} [Fintype Q] [DecidableEq Q]
     {r : EpsRep F Ω Q} {i e : Q} (h : r.IsNormalized i e) (a : Ω) :
     r.elimEps.mu a = r.mu a := by
-  rw [elimEps, matrixFullStar_eq_one_add_of_sq_eq_zero h.muNil_sq, Matrix.mul_add,
+  dsimp only [elimEps]
+  rw [matrixFullStar_eq_one_add_of_sq_eq_zero h.muNil_sq, Matrix.mul_add,
     Matrix.mul_one, h.mu_mul_muNil a, add_zero]
 
 theorem IsNormalized.series_nil {Q : Type*} [Fintype Q] [DecidableEq Q]
     {r : EpsRep F Ω Q} {i e : Q} (h : r.IsNormalized i e) : r.series [] = r.muNil i e := by
-  rw [series_eq_elimEps, Rep.series, Rep.tail, elimEps,
-    matrixFullStar_eq_one_add_of_sq_eq_zero h.muNil_sq, Matrix.vecMul_add, Matrix.vecMul_one,
+  rw [series_eq_elimEps, Rep.series, Rep.tail]
+  dsimp only [elimEps]
+  rw [matrixFullStar_eq_one_add_of_sq_eq_zero h.muNil_sq, Matrix.vecMul_add, Matrix.vecMul_one,
     add_dotProduct, h.lam_eq, h.gam_eq]
   have h0 : (Pi.single i (1 : F) ⬝ᵥ Pi.single e (1 : F)) = 0 := by
-    rw [Matrix.single_one_dotProduct, Pi.single_eq_of_ne h.init_ne_final]
+    rw [single_one_dotProduct, Pi.single_eq_of_ne h.init_ne_final]
   have h1 : (Pi.single i (1 : F) ᵥ* r.muNil) ⬝ᵥ Pi.single e (1 : F) = r.muNil i e := by
-    rw [Matrix.dotProduct_single_one]
-    exact Matrix.single_one_dotProduct i fun p => r.muNil p e
+    rw [dotProduct_single_one]
+    exact single_one_dotProduct i fun p => r.muNil p e
   rw [h0, h1, zero_add]
 
 theorem IsNormalized.series_ne_nil {Q : Type*} [Fintype Q] [DecidableEq Q]
@@ -1213,16 +1232,17 @@ theorem IsNormalized.series_ne_nil {Q : Type*} [Fintype Q] [DecidableEq Q]
       rfl
   rw [series_eq_elimEps, Rep.series, Rep.tail, h.elimEps_mu a, htail]
   have hlam : r.elimEps.lam = r.lam + r.lam ᵥ* r.muNil := by
-    rw [elimEps, matrixFullStar_eq_one_add_of_sq_eq_zero h.muNil_sq, Matrix.vecMul_add,
-      Matrix.vecMul_one]
-  rw [hlam, add_dotProduct, ← Matrix.dotProduct_mulVec, ← Matrix.dotProduct_mulVec,
-    Matrix.vecMul_vecMul, h.muNil_mul_mu a, Matrix.vecMul_zero, dotProduct_zero, add_zero,
-    Matrix.dotProduct_mulVec]
+    dsimp only [elimEps]
+    rw [matrixFullStar_eq_one_add_of_sq_eq_zero h.muNil_sq, Matrix.vecMul_add, Matrix.vecMul_one]
+  have hzero : (r.lam ᵥ* r.muNil) ⬝ᵥ (r.mu a *ᵥ r.toRep.tail u) = 0 := by
+    rw [Matrix.dotProduct_mulVec, Matrix.vecMul_vecMul, h.muNil_mul_mu a, Matrix.vecMul_zero,
+      zero_dotProduct]
+  rw [hlam, add_dotProduct, hzero, add_zero]
   have hfull : r.mu a *ᵥ r.toRep.tail u = ((a :: u).map r.mu).prod *ᵥ r.gam := by
     simpa only [Rep.tail, List.append_nil] using r.toRep.tail_append (a :: u) []
-  rw [hfull, h.lam_eq, h.gam_eq, Matrix.single_one_dotProduct]
+  rw [hfull, h.lam_eq, h.gam_eq, single_one_dotProduct]
   change (((a :: u).map r.mu).prod i) ⬝ᵥ Pi.single e (1 : F) = _
-  rw [Matrix.dotProduct_single_one]
+  rw [dotProduct_single_one]
 
 end EpsRep
 
@@ -1249,9 +1269,10 @@ theorem Rep.normalizeWithNil_isNormalized {Q : Type*} [Fintype Q] [DecidableEq Q
   no_outgoing_mu := r.normalize_isNormalized.no_outgoing
   no_outgoing_nil _ := rfl
   nil_only_init_final p q h := by
+    simp only [Rep.normalizeWithNil, Matrix.of_apply]
     rcases p with _ | _ | p <;> rcases q with _ | _ | q
-    · exact absurd ⟨rfl, rfl⟩ (not_and_or.mpr h)
     · rfl
+    · exact absurd ⟨rfl, rfl⟩ (not_and_or.mpr h)
     · rfl
     · rfl
     · rfl
@@ -1300,10 +1321,9 @@ theorem Series.isRecognizable_iff_exists_normalized_epsRep {f : Series F Ω} :
     rw [EpsRep.series_eq_elimEps]
     exact Series.isRecognizable_iff_exists_rep.2 ⟨Q, hQ, r.elimEps, rfl⟩
 
-/-- **Kuich's Normalization Theorem** ([Kuich1997], Volume 1, Chapter 9, §4, Corollary 4.14,
-p. 631): over any ω-continuous semiring and finite alphabet, a formal power series belongs to the
-full-star rational closure if and only if it is the behavior of a normalized finite weighted
-automaton (including equality at the empty word `ε`). -/
+/-- **Kuich's Normalization Theorem** ([Kuich1997]): over any ω-continuous semiring and finite
+alphabet, a formal power series belongs to the full-star rational closure if and only if it is the
+behavior of a normalized finite weighted automaton (including equality at the empty word `ε`). -/
 theorem Series.isFullRational_iff_exists_normalized_epsRep [Finite Ω] [DecidableEq Ω]
     {f : Series F Ω} :
     Series.IsFullRational f ↔
@@ -1331,7 +1351,14 @@ private example :
     r.normalizeWithNil.series [] = 10 ∧ r.normalize.series [] = 0 := by
   dsimp only
   rw [Rep.normalizeWithNil_series, Rep.normalize_series]
-  simp [Rep.series, Rep.tail, Series.ne, dotProduct]
+  simp only [Rep.series, Rep.tail, Series.ne, dotProduct, ↓reduceIte]
+  refine ⟨?_, rfl⟩
+  rw [Finset.sum_eq_single () (fun x _ hx => absurd (Subsingleton.elim x ()) hx)
+    (fun h => absurd (Finset.mem_univ ()) h)]
+  have h2 : ((2 : ℕ) : ℕ∞) = 2 := Nat.cast_ofNat
+  have h5 : ((5 : ℕ) : ℕ∞) = 5 := Nat.cast_ofNat
+  have h10 : ((10 : ℕ) : ℕ∞) = 10 := Nat.cast_ofNat
+  rw [← h2, ← h5, ← h10, ← Nat.cast_mul]
 
 end Witnesses
 
