@@ -32,7 +32,10 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastBucketMetaBounds`,
   `FastBufTrieTierInv`, `FastBTreeSliceInv`, `FastShadowCompInv`, `FastTrySaltInv`,
   `FastEpochTiers`, `FastEpochTiersInv`, `FastEpochInvGen`, `FastEpochInv`,
-  `FastEpochQueryPre`, `FastCheckTriePre`: structured 3-tier invariant and checker preconditions.
+  `FastEpochQueryPre`, `FastCheckTrieArgs`, `FastCheckTrieResult`, `FastCheckTriePre`,
+  `FastCheckBTreeArgs`, `FastCheckBTreeResult`:
+  structured 3-tier invariant, word-encoded checker argument/result records (`WordEncoding`),
+  and checker preconditions.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastCheckTrieRoleProg`,
   `fastCheckBTreeProg`: read-only per-tier lookup programs (`S = ∅`, `¬ReadsWidth`).
 
@@ -699,58 +702,93 @@ private theorem bt_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
 
 /-- Parameter-free `FastEpoch` query precondition: a valid `FastEpochLayout` at `pBase`
 satisfying `FastEpochInv`. -/
-@[expose] def FastEpochQueryPre (w : ℕ) : ℕ × ℕ → Memory.State → Prop
-  | (pBase, _), s =>
-    ∃ (fl : FastEpochLayout) (bp : BlockPoolState) (slack : ℕ)
-      (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
-      (s_abs : Fin fl.U → Option (Fin fl.V)),
-      fl.pBase = pBase ∧ fl.Valid w s.frontier ∧
-      FastEpochInv fl bp slack θ_bkt θ_fp s.mem s_abs
+@[expose] def FastEpochQueryPre (w pBase : ℕ) (s : Memory.State) : Prop :=
+  ∃ (fl : FastEpochLayout) (bp : BlockPoolState) (slack : ℕ)
+    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
+    (s_abs : Fin fl.U → Option (Fin fl.V)),
+    fl.pBase = pBase ∧ fl.Valid w s.frontier ∧
+    FastEpochInv fl bp slack θ_bkt θ_fp s.mem s_abs
+
+/-- Five-word arguments `(pBase, role, rk, b, qU)` for `fastCheckTrieRoleProg`. -/
+structure FastCheckTrieArgs where
+  /-- Base word address of the 64-word static epoch parameter block. -/
+  pBase : ℕ
+  /-- Buffer-trie role index (`0` or `1`). -/
+  role : ℕ
+  /-- Reduced fingerprint key `fpReducedKey c U N θ_fp u`. -/
+  rk : ℕ
+  /-- Target bucket index `feistelBucket`. -/
+  b : ℕ
+  /-- Target key quotient `keyQuotient`. -/
+  qU : ℕ
+  deriving DecidableEq
+
+/-- Faithful 5-word register encoding of `FastCheckTrieArgs`. -/
+word_enc_structure encFastCheckTrieArgs : FastCheckTrieArgs where
+  pBase : wordWords, role : wordWords, rk : wordWords, b : wordWords, qU : wordWords
+
+instance : WordEncoding FastCheckTrieArgs := ⟨5, encFastCheckTrieArgs⟩
+
+/-- Four-word lookup result `(found, coll, loc, val)` returned by `fastCheckTrieRoleProg`. -/
+structure FastCheckTrieResult where
+  /-- Exact-match indicator (`1` if `b' = b ∧ q' = qU`, `0` otherwise). -/
+  found : ℕ
+  /-- Reduced-key collision indicator (`1` if `rk` matched a different key, `0` otherwise). -/
+  coll : ℕ
+  /-- Matching bucket-local slot index (`0` unless `found = 1`). -/
+  loc : ℕ
+  /-- Payload value stored at `(b, loc)` (`0` unless `found = 1`). -/
+  val : ℕ
+  deriving DecidableEq
+
+/-- Faithful 4-word register encoding of `FastCheckTrieResult`. -/
+word_enc_structure encFastCheckTrieResult : FastCheckTrieResult where
+  found : wordWords, coll : wordWords, loc : wordWords, val : wordWords
+
+instance : WordEncoding FastCheckTrieResult := ⟨4, encFastCheckTrieResult⟩
 
 /-- Precondition for `fastCheckTrieRoleProg` (valid `BufRt` and bounded pool map). -/
-@[expose] def FastCheckTriePre (w : ℕ) : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) → Memory.State → Prop
-  | ((pBase, role), (rk, _)), s =>
-    ∃ (fl : FastEpochLayout) (bp : BlockPoolState) (tr : BufTrie)
-      (mapFn : ℕ → Option (ℕ × ℕ)),
-      fl.pBase = pBase ∧ FastLayoutReady w fl s ∧
-      rk < 2 ^ (cTabWhp fl.c * bCharWhp fl.N) ∧
-      BlockPoolRep fl.mp bp s.mem ∧ bp.CoreValid ∧
-      (fl.trieL.toBufRt role).MemRep tr s.mem ∧
-      ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn ∧
-      ∀ rk' b' loc', mapFn rk' = some (b', loc') →
-        b' < fl.mp.M ∧ loc' < bp.bktCount b'
+@[expose] def FastCheckTriePre (w : ℕ) (args : FastCheckTrieArgs) (s : Memory.State) : Prop :=
+  ∃ (fl : FastEpochLayout) (bp : BlockPoolState) (tr : BufTrie)
+    (mapFn : ℕ → Option (ℕ × ℕ)),
+    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
+    args.rk < 2 ^ (cTabWhp fl.c * bCharWhp fl.N) ∧
+    BlockPoolRep fl.mp bp s.mem ∧ bp.CoreValid ∧
+    (fl.trieL.toBufRt args.role).MemRep tr s.mem ∧
+    ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn ∧
+    ∀ rk' b' loc', mapFn rk' = some (b', loc') →
+      b' < fl.mp.M ∧ loc' < bp.bktCount b'
 
-/-- Read-only `BufRt` tier check `fastCheckTrieRoleProg ((pBase, role), (rk, (b, q_u)))`
+/-- Read-only `BufRt` tier check `fastCheckTrieRoleProg args`
 (`cost ≤ 76 + 2 * cTabWhp fl.c`, `S = ∅`, `¬ReadsWidth`). -/
-def fastCheckTrieRoleProg : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) →
-    Memory.Prog (ℕ × (ℕ × (ℕ × ℕ)))
-  | ((pBase, role), (rk, (b, q_u))) => do
-    let rt ← loadTrieRtProg (pBase, role)
-    let (hit, (b', loc')) ← bufLookupRtProg (rt, rk)
+def fastCheckTrieRoleProg : FastCheckTrieArgs → Memory.Prog FastCheckTrieResult
+  | args => do
+    let rt ← loadTrieRtProg (args.pBase, args.role)
+    let (hit, (b', loc')) ← bufLookupRtProg (rt, args.rk)
     if hit = 1 then do
-      let (q', v') ← fastBpReadAtProg (pBase, (b', loc'))
-      if b' = b then
-        if q' = q_u then
-          pure (1, (0, (loc', v')))
+      let (q', v') ← fastBpReadAtProg (args.pBase, (b', loc'))
+      if b' = args.b then
+        if q' = args.qU then
+          pure ⟨1, 0, loc', v'⟩
         else
-          pure (0, (1, (0, 0)))
+          pure ⟨0, 1, 0, 0⟩
       else
-        pure (0, (1, (0, 0)))
+        pure ⟨0, 1, 0, 0⟩
     else
-      pure (0, (0, (0, 0)))
+      pure ⟨0, 0, 0, 0⟩
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastCheckTrieRoleProg`. -/
 theorem realizesBounded_fastCheckTrieRole :
     RealizesBounded .exact fastCheckTrieRoleProg
-      (WordEncoding.encode (α := (ℕ × ℕ) × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := ℕ × (ℕ × (ℕ × ℕ))))
+      (WordEncoding.encode (α := FastCheckTrieArgs))
+      (WordEncoding.encode (α := FastCheckTrieResult))
       FastCheckTriePre (fun _ _ => 0) := by
   have hlt := realizesBounded_loadTrieRt
   have hbl := realizesBounded_bufLookupRt
   have hra := realizesBounded_fastBpReadAt
   realize
   all_goals
-    rcases d with ⟨⟨pBase, role⟩, ⟨rk, ⟨b, q_u⟩⟩⟩
+    rcases d with ⟨pBase, role, rk, b, qU⟩
     obtain ⟨fl, bp, tr, mapFn, rfl, hr, hrk, hrep, hcv, hrep_tr, hvb, hsnd⟩ := h
     obtain ⟨hw11, _⟩ := FastProgPre.pBase_bound ⟨fl, rfl, hr⟩
     have hpow2 : 2 ≤ 2 ^ w := (by decide : 2 ≤ 2 ^ 11).trans (Nat.pow_le_pow_right (by decide) hw11)
@@ -807,17 +845,17 @@ theorem fastCheckTrieRoleProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayou
     let b := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u.val
     let q_u := keyQuotient (bWhp fl.N) u.val
     let rk := fpReducedKey fl.c fl.U fl.N θ_fp u
-    Memory.FramedTriple w s (fastCheckTrieRoleProg ((fl.pBase, role), (rk, (b, q_u))))
+    Memory.FramedTriple w s (fastCheckTrieRoleProg ⟨fl.pBase, role, rk, b, q_u⟩)
       (76 + 2 * cTabWhp fl.c) ∅ fun res t =>
         t = s ∧
         match mapFn rk with
-        | none => res = (0, (0, (0, 0)))
+        | none => res = ⟨0, 0, 0, 0⟩
         | some (b', loc') =>
           if fastKeyAt fl bp θ_bkt s.mem b' loc' = u.val then
             b' = b ∧ loc' < bp.bktCount b ∧
-            res = (1, (0, (loc', (fl.sysL.bpPairAt bp s.mem b loc').2)))
+            res = ⟨1, 0, loc', (fl.sysL.bpPairAt bp s.mem b loc').2⟩
           else
-            res = (0, (1, (0, 0))) ∧
+            res = ⟨0, 1, 0, 0⟩ ∧
             ∃ u' : Fin fl.U, u' ≠ u ∧ s_abs u' ≠ none ∧
               fpReducedKey fl.c fl.U fl.N θ_fp u' = rk := by
   dsimp only
@@ -896,11 +934,11 @@ theorem fastCheckTrieRoleProg_miss_or_coll {slackCur : ℕ} {fl : FastEpochLayou
     let b := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u.val
     let q_u := keyQuotient (bWhp fl.N) u.val
     let rk := fpReducedKey fl.c fl.U fl.N θ_fp u
-    Memory.FramedTriple w s (fastCheckTrieRoleProg ((fl.pBase, role), (rk, (b, q_u))))
+    Memory.FramedTriple w s (fastCheckTrieRoleProg ⟨fl.pBase, role, rk, b, q_u⟩)
       (76 + 2 * cTabWhp fl.c) ∅ fun res t =>
         t = s ∧
-        ((res = (0, (0, (0, 0))) ∧ mapFn rk = none) ∨
-         (res = (0, (1, (0, 0))) ∧
+        ((res = ⟨0, 0, 0, 0⟩ ∧ mapFn rk = none) ∨
+         (res = ⟨0, 1, 0, 0⟩ ∧
            ∃ u' : Fin fl.U,
              u' ≠ u ∧ s_abs u' ≠ none ∧ fpReducedKey fl.c fl.U fl.N θ_fp u' = rk)) := by
   have hft := fastCheckTrieRoleProg_framedTriple hv hinv hrep_tr hvb hsnd u
@@ -916,42 +954,89 @@ theorem fastCheckTrieRoleProg_miss_or_coll {slackCur : ℕ} {fl : FastEpochLayou
     rw [ite_eq_right (hno b' loc' hm)] at hmatch
     exact Or.inr hmatch
 
-private def FastCheckBTreeSlicePre (w : ℕ) : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.State → Prop
-  | ((pBase, (b, role)), (fp, _)), s =>
-    ∃ (fl : FastEpochLayout) (bp : BlockPoolState) (sl : BTreeSlice) (mf : ℕ → Option ℕ)
-      (insCount : ℕ),
-      fl.pBase = pBase ∧ FastLayoutReady w fl s ∧
-      b < numBucketsWhp fl.N ∧ role < 3 ∧
-      insCount ≤ 8 * slabScale fl.N ^ 12 ∧ fp < 2 ^ fpBitsWhp fl.N ∧
-      BlockPoolRep fl.mp bp s.mem ∧ bp.CoreValid ∧
-      (fl.btL.toSliceRef b role).MemRep fl.btL.nSlice sl s.mem ∧
-      ValidWhpSlice fl.N insCount sl mf ∧
-      ∀ fp' loc', mf fp' = some loc' → loc' < bp.bktCount b
+/-- Four-word arguments `(pBase, uVal, b, qU)` for `fastCheckBTreeProg`. -/
+structure FastCheckBTreeArgs where
+  /-- Base word address of the 64-word static epoch parameter block. -/
+  pBase : ℕ
+  /-- Query key `u.val`. -/
+  uVal : ℕ
+  /-- Target bucket index `feistelBucket`. -/
+  b : ℕ
+  /-- Target key quotient `keyQuotient`. -/
+  qU : ℕ
+  deriving DecidableEq
 
-private def fastCheckBTreeSliceProg : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
-  | ((pBase, (b, role)), (fp, q_u)) => do
-    let sctx ← loadBTreeSliceRefProg (pBase, (b, role))
-    let (hit, loc) ← btreeLookupLayoutProg (sctx, fp)
+/-- Faithful 4-word register encoding of `FastCheckBTreeArgs`. -/
+word_enc_structure encFastCheckBTreeArgs : FastCheckBTreeArgs where
+  pBase : wordWords, uVal : wordWords, b : wordWords, qU : wordWords
+
+instance : WordEncoding FastCheckBTreeArgs := ⟨4, encFastCheckBTreeArgs⟩
+
+/-- Three-word lookup result `(found, loc, val)` returned by `fastCheckBTreeProg`. -/
+structure FastCheckBTreeResult where
+  /-- Exact-match indicator (`1` if found with matching quotient, `0` otherwise). -/
+  found : ℕ
+  /-- Matching bucket-local slot index (`0` unless `found = 1`). -/
+  loc : ℕ
+  /-- Payload value stored at `(b, loc)` (`0` unless `found = 1`). -/
+  val : ℕ
+  deriving DecidableEq
+
+/-- Faithful 3-word register encoding of `FastCheckBTreeResult`. -/
+word_enc_structure encFastCheckBTreeResult : FastCheckBTreeResult where
+  found : wordWords, loc : wordWords, val : wordWords
+
+instance : WordEncoding FastCheckBTreeResult := ⟨3, encFastCheckBTreeResult⟩
+
+private structure FastCheckBTreeSliceArgs where
+  pBase : ℕ
+  b : ℕ
+  role : ℕ
+  fp : ℕ
+  qU : ℕ
+  deriving DecidableEq
+
+private word_enc_structure encFastCheckBTreeSliceArgs : FastCheckBTreeSliceArgs where
+  pBase : wordWords, b : wordWords, role : wordWords, fp : wordWords, qU : wordWords
+
+private instance : WordEncoding FastCheckBTreeSliceArgs := ⟨5, encFastCheckBTreeSliceArgs⟩
+
+private def FastCheckBTreeSlicePre (w : ℕ) (args : FastCheckBTreeSliceArgs)
+    (s : Memory.State) : Prop :=
+  ∃ (fl : FastEpochLayout) (bp : BlockPoolState) (sl : BTreeSlice) (mf : ℕ → Option ℕ)
+    (insCount : ℕ),
+    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
+    args.b < numBucketsWhp fl.N ∧ args.role < 3 ∧
+    insCount ≤ 8 * slabScale fl.N ^ 12 ∧ args.fp < 2 ^ fpBitsWhp fl.N ∧
+    BlockPoolRep fl.mp bp s.mem ∧ bp.CoreValid ∧
+    (fl.btL.toSliceRef args.b args.role).MemRep fl.btL.nSlice sl s.mem ∧
+    ValidWhpSlice fl.N insCount sl mf ∧
+    ∀ fp' loc', mf fp' = some loc' → loc' < bp.bktCount args.b
+
+private def fastCheckBTreeSliceProg : FastCheckBTreeSliceArgs → Memory.Prog FastCheckBTreeResult
+  | args => do
+    let sctx ← loadBTreeSliceRefProg (args.pBase, (args.b, args.role))
+    let (hit, loc) ← btreeLookupLayoutProg (sctx, args.fp)
     if hit = 1 then do
-      let (q', v') ← fastBpReadAtProg (pBase, (b, loc))
-      if q' = q_u then
-        pure (1, (loc, v'))
+      let (q', v') ← fastBpReadAtProg (args.pBase, (args.b, loc))
+      if q' = args.qU then
+        pure ⟨1, loc, v'⟩
       else
-        pure (0, (0, 0))
+        pure ⟨0, 0, 0⟩
     else
-      pure (0, (0, 0))
+      pure ⟨0, 0, 0⟩
 
 private theorem realizesBounded_fastCheckBTreeSlice :
     RealizesBounded .exact fastCheckBTreeSliceProg
-      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
+      (WordEncoding.encode (α := FastCheckBTreeSliceArgs))
+      (WordEncoding.encode (α := FastCheckBTreeResult))
       FastCheckBTreeSlicePre (fun _ _ => 0) := by
   have hls := realizesBounded_loadBTreeSliceRef
   have hbl := realizesBounded_btreeLookupLayout
   have hra := realizesBounded_fastBpReadAt
   realize
   all_goals
-    rcases d with ⟨⟨pBase, ⟨b, role⟩⟩, ⟨fp, q_u⟩⟩
+    rcases d with ⟨pBase, b, role, fp, qU⟩
     obtain ⟨fl, bp, sl, mf, insCount, rfl, hr, hb, hrole, hins, hfp, hrep, hcv, hrep_sl,
       hv_sl, hsnd⟩ := h
     obtain ⟨hw11, _⟩ := FastProgPre.pBase_bound ⟨fl, rfl, hr⟩
@@ -980,43 +1065,43 @@ private theorem realizesBounded_fastCheckBTreeSlice :
          simp only [hmp] at *
          exact ⟨fl, bp, rfl, hr, hrep, hcv, hb, hlt_loc⟩)
 
-/-- Read-only bucket-local B+-tree lookup `fastCheckBTreeProg ((pBase, u_val), (b, q_u))`
+/-- Read-only bucket-local B+-tree lookup `fastCheckBTreeProg args`
 (`cost ≤ 365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)`, `S = ∅`, `¬ReadsWidth`). -/
-def fastCheckBTreeProg : (ℕ × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
-  | ((pBase, u_val), (b, q_u)) => do
-    let mCount ← Memory.read (pBase + 11)
-    let uMax ← Memory.read (pBase + 46)
-    if b < mCount ∧ u_val ≤ uMax then do
-      let salt ← fastReadBktLaneProg (pBase, (b, 5))
-      let role ← fastReadBktLaneProg (pBase, (b, 12))
+def fastCheckBTreeProg : FastCheckBTreeArgs → Memory.Prog FastCheckBTreeResult
+  | args => do
+    let mCount ← Memory.read (args.pBase + 11)
+    let uMax ← Memory.read (args.pBase + 46)
+    if args.b < mCount ∧ args.uVal ≤ uMax then do
+      let salt ← fastReadBktLaneProg (args.pBase, (args.b, 5))
+      let role ← fastReadBktLaneProg (args.pBase, (args.b, 12))
       if role < 3 then do
-        let fpBits ← Memory.read (pBase + 9)
-        let wBit ← Memory.read (pBase + 2)
+        let fpBits ← Memory.read (args.pBase + 9)
+        let wBit ← Memory.read (args.pBase + 2)
         if fpBits < wBit then do
-          let fp ← fastFpHashProg (pBase, (salt, u_val))
+          let fp ← fastFpHashProg (args.pBase, (salt, args.uVal))
           if fp < (1 <<< fpBits) then
-            fastCheckBTreeSliceProg ((pBase, (b, role)), (fp, q_u))
+            fastCheckBTreeSliceProg ⟨args.pBase, args.b, role, fp, args.qU⟩
           else
-            pure (0, (0, 0))
+            pure ⟨0, 0, 0⟩
         else
-          pure (0, (0, 0))
+          pure ⟨0, 0, 0⟩
       else
-        pure (0, (0, 0))
+        pure ⟨0, 0, 0⟩
     else
-      pure (0, (0, 0))
+      pure ⟨0, 0, 0⟩
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastCheckBTreeProg`. -/
 theorem realizesBounded_fastCheckBTree :
     RealizesBounded .exact fastCheckBTreeProg
-      (WordEncoding.encode (α := (ℕ × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w ((pBase, _), _) s => FastEpochQueryPre w (pBase, 0) s) (fun _ _ => 0) := by
+      (WordEncoding.encode (α := FastCheckBTreeArgs))
+      (WordEncoding.encode (α := FastCheckBTreeResult))
+      (fun w args s => FastEpochQueryPre w args.pBase s) (fun _ _ => 0) := by
   have hrl := realizesBounded_fastReadBktLane
   have hfp := realizesBounded_fastFpHash
   have hsl := realizesBounded_fastCheckBTreeSlice
   realize
   all_goals
-    rcases d with ⟨⟨pBase, u_val⟩, ⟨b, q_u⟩⟩
+    rcases d with ⟨pBase, uVal, b, qU⟩
     obtain ⟨fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩ := h
     have hr := hinv.ready hv rfl
     obtain ⟨hw11, hp⟩ := FastProgPre.pBase_bound ⟨fl, rfl, hr⟩
@@ -1035,7 +1120,7 @@ theorem realizesBounded_fastCheckBTree :
     | (simp only [h11, h46] at *
        have hb_lt : b < numBucketsWhp fl.N := by omega
        have h4U := (four_le_of_whpThreshold_le hv.thresh_le).trans hv.N_le_U
-       have hu_lt : u_val < fl.U := by omega
+       have hu_lt : uVal < fl.U := by omega
        have hbm := hinv.bkt_meta_bounds b hb_lt
        obtain ⟨_, _, _, hrl5_res, hrl5_st⟩ := framedTriple_iff_realization.mp
          (fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 5 < 16))
@@ -1048,7 +1133,7 @@ theorem realizesBounded_fastCheckBTree :
            s.mem (16 * b + 12) = (extractFastMeta fl s.mem).curRole b := by
          simp only [extractFastMeta, hb_lt, ↓reduceIte]
        obtain ⟨_, _, _, _, hfp_st⟩ := framedTriple_iff_realization.mp
-         (fastFpHashProg_framedTriple hr hinv.seed_fp ⟨_, hbm.bktSalt_lt⟩ ⟨u_val, hu_lt⟩)
+         (fastFpHashProg_framedTriple hr hinv.seed_fp ⟨_, hbm.bktSalt_lt⟩ ⟨uVal, hu_lt⟩)
        simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hrl5_st,
          hrl5_res, hrl12_st, hrl12_res, hs5, hs12, hfp_st, h9, h2] at *
        first
@@ -1081,16 +1166,16 @@ theorem fastCheckBTreeProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
       ⟨(extractFastMeta fl s.mem).bktSalt b,
         (hinv.bkt_meta_bounds b (feistelBucket_lt (bWhp fl.N) _ u.val)).bktSalt_lt⟩
     let fp_u := fpHash fl.c fl.U fl.N θ_fp salt_fin u
-    Memory.FramedTriple w s (fastCheckBTreeProg ((fl.pBase, u.val), (b, q_u)))
+    Memory.FramedTriple w s (fastCheckBTreeProg ⟨fl.pBase, u.val, b, q_u⟩)
       (365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) ∅ fun res t =>
         t = s ∧
         match mapBTree b fp_u with
-        | none => res = (0, (0, 0))
+        | none => res = ⟨0, 0, 0⟩
         | some loc' =>
           if fastKeyAt fl bp θ_bkt s.mem b loc' = u.val then
-            loc' < bp.bktCount b ∧ res = (1, (loc', (fl.sysL.bpPairAt bp s.mem b loc').2))
+            loc' < bp.bktCount b ∧ res = ⟨1, loc', (fl.sysL.bpPairAt bp s.mem b loc').2⟩
           else
-            res = (0, (0, 0)) := by
+            res = ⟨0, 0, 0⟩ := by
   dsimp only
   set b := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u.val
   set q_u := keyQuotient (bWhp fl.N) u.val
@@ -1153,76 +1238,25 @@ theorem fastCheckBTreeProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
 
 /-! ## Section 3: Unconditional Non-Vacuity & Per-Tier Check Witness -/
 
-private theorem witness_fast_valid_exists :
-    ∃ (w : ℕ) (fl : FastEpochLayout) (frW : ℕ),
-      fl.pBase = 0 ∧ fl.metaBase = 128 ∧ fl.io.usePaged = 0 ∧ fl.Valid w frW := by
-  let N := whpThreshold 1
-  let qB := quotBitsWhp N N
-  let vB := valBits 2
-  let frBd := 128 + ((60000 * N * Dynamic.logLogFactor N) + 120) + (N * (qB + vB) + 2)
-  let w := max 256 (frBd + 1)
-  let io : SlotIoLayout :=
-    { usePaged := 0, sideBit := 0
-      pgL := { w, qBits := qB, vBits := vB, ptrB := 0, pgB := 0, maxPages := 0, nCap := N
-               metaBase := 0, hdrBase := 0, offDir := 0, offTail := 0
-               itemBase := 128 + epochMetaWordsWhp 1 w N } }
-  let fl : FastEpochLayout := { c := 1, U := N, V := 2, w, N, metaBase := 128, pBase := 0, io }
-  let frW := 128 + epochMetaWordsWhp 1 w N + packedWords N (qB + vB) w
-  have hceil (A : ℕ) : (A + w - 1) / w ≤ A := by
-    rcases A with _ | A
-    · exact (Nat.div_eq_of_lt (by omega : 0 + w - 1 < w)).le
-    · refine Nat.div_le_of_le_mul (by
-        rw [show A + 1 + w - 1 = A + w by omega]
-        nlinarith [show 1 ≤ w by omega])
-  have hfrW_lt : frW < w := by
-    have hme := (epochMetaWordsWhp_le_bits 1 w N).trans (Nat.add_le_add_right (hceil _) 120)
-    have hpw : packedWords N (qB + vB) w ≤ N * (qB + vB) + 2 := Nat.add_le_add_right (hceil _) 2
-    exact lt_of_le_of_lt (by omega) (lt_of_lt_of_le (Nat.lt_succ_self frBd) (le_max_right _ _))
-  have hwN : N < 2 ^ w := by
-    have hNll : N ≤ 60000 * N * Dynamic.logLogFactor N := by
-      nlinarith [Dynamic.one_le_logLogFactor N]
-    exact (by omega : N < w).trans Nat.lt_two_pow_self
-  have hqB : qB ≤ globalPtrBits N :=
-    (Nat.sub_le (Nat.clog 2 N) (bWhp N)).trans (Nat.clog_mono_right 2 (Nat.le_succ N))
-  have hvB : vB ≤ 1 := (Nat.clog_le_iff_le_pow (by decide)).mpr (by decide)
-  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := 1) (w := w) le_rfl
-  have hout : ∀ a, a < 128 + epochMetaWordsWhp 1 w N → a ∉ io.ownedSet := fun a h m => by
-    simp only [SlotIoLayout.ownedSet, PageArenaLayout.itemSet, io, ↓reduceIte, Set.mem_Ico] at m
-    omega
-  exact ⟨w, fl, frW, rfl, rfl, rfl,
-    { thresh_le := le_rfl, N_le_U := le_rfl, fits_U := hwN, V_pos := by decide
-      w_eq := rfl, pBase_lt_meta := by decide, meta_frontier := Nat.le_add_right _ _
-      fits_frontier := hfrW_lt.trans Nat.lt_two_pow_self
-      io_valid := ⟨by omega, rfl, hqB.trans (globalPtrBits_le_w le_rfl hwN),
-        hvB.trans (by omega), fun _ h => absurd rfl h, fun h => absurd rfl h⟩
-      io_frontier := le_rfl, nCap_eq := rfl, qBits_le := le_rfl, vBits_eq := rfl, hdrBase_eq := rfl
-      disj_pBase_io := fun _ _ h => hout _ (by
-        dsimp only [fl] at h
-        omega)
-      disj_fast_io := fun _ h => hout _ (by
-        dsimp only [fl, N] at *
-        rw [← hend]
-        rcases h with ⟨_, _⟩ | ⟨_, _⟩
-        all_goals wram_omega) }⟩
-
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)
       (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (s : Memory.State),
       fl.Valid w s.frontier ∧ FastEpochInv fl bp 0 θ_bkt θ_fp s.mem (fun _ => none) ∧
       Memory.FramedTriple w s
-        (fastCheckBTreeProg ((fl.pBase, 0),
-          (feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) 0,
-           keyQuotient (bWhp fl.N) 0)))
-        (365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) ∅ fun res t => t = s ∧ res = (0, (0, 0)) := by
-  obtain ⟨w, fl, frW, hp0, hmb, hup, hv⟩ := witness_fast_valid_exists
+        (fastCheckBTreeProg ⟨fl.pBase, 0,
+          feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) 0,
+          keyQuotient (bWhp fl.N) 0⟩)
+        (365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) ∅ fun res t =>
+          t = s ∧ res = ⟨0, 0, 0⟩ := by
+  obtain ⟨w, fl, frW, hp0, hmb, hup, _, _, hv⟩ := FastEpochLayout.exists_valid_witness
   let m₀ : ℕ → ℕ := fun a =>
-    if a < 64 then fl.paramWord a else if a = 128 then fl.N
-    else if a = 140 ∨ a = 160 ∨ a = 162 then 1 else 0
+    if a < 64 then fl.paramWord a else if a = 64 then fl.N
+    else if a = 76 ∨ a = 96 ∨ a = 98 then 1 else 0
   let θ_bkt := BitPackedDoubleTabulation.extractSeed fl.bktHashBase fl.w (w0Whp fl.U)
     (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) m₀
   let θ_fp := BitPackedDoubleTabulation.extractSeed fl.fpHashBase fl.w (w0Whp fl.U)
     (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) m₀
-  have hm_zero : ∀ a, 64 ≤ a → a ≠ 128 → a ≠ 140 → a ≠ 160 → a ≠ 162 → m₀ a = 0 :=
+  have hm_zero : ∀ a, 64 ≤ a → a ≠ 64 → a ≠ 76 → a ≠ 96 → a ≠ 98 → m₀ a = 0 :=
     fun a h1 h2 h3 h4 h5 => by
       simp only [m₀, show ¬(a < 64) by omega, h2, h3, h4, h5, or_self, ↓reduceIte]
   have hoff : 36 ≤ offBktMeta fl.c fl.w fl.N ∧
@@ -1230,10 +1264,10 @@ private example :
       offSlabDir fl.c fl.w fl.N ≤ offTailDir fl.c fl.w fl.N ∧
       offTailDir fl.c fl.w fl.N ≤ offSlabOwner fl.c fl.w fl.N ∧
       offSlabOwner fl.c fl.w fl.N ≤ offTailOwner fl.c fl.w fl.N := by wram_omega
-  have h164 : ∀ a, 164 ≤ a → m₀ a = 0 := fun a ha =>
+  have h100 : ∀ a, 100 ≤ a → m₀ a = 0 := fun a ha =>
     hm_zero a (by omega) (by omega) (by omega) (by omega) (by omega)
   have hge : ∀ a, fl.metaBase + 36 ≤ a → a < fl.metaBase + offEpochEnd fl.c fl.w fl.N → m₀ a = 0 :=
-    fun a ha _ => h164 a (by omega)
+    fun a ha _ => h100 a (by omega)
   have hmp_zero : ∀ a ∈ fl.mp.footprint, a ≠ fl.mp.hdrBase + 2 → m₀ a = 0 := fun a ha hne => by
     simp only [FastEpochLayout.mp, epochBpMetaLayout, hmb] at hne
     dsimp only [BlockPoolLayout.footprint] at ha
@@ -1244,15 +1278,15 @@ private example :
         BlockPoolLayout.reg, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap,
         FastEpochLayout.mp, epochBpMetaLayout, hmb, Set.mem_Ico] at h
     all_goals exact hm_zero a (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hat (a : ℕ) (h1 : a = 140 ∨ a = 160 ∨ a = 162) : m₀ a = 1 := by
-    simp only [m₀, show ¬(a < 64) by omega, show a ≠ 128 by omega, h1, ↓reduceIte]
+  have hat (a : ℕ) (h1 : a = 76 ∨ a = 96 ∨ a = 98) : m₀ a = 1 := by
+    simp only [m₀, show ¬(a < 64) by omega, show a ≠ 64 by omega, h1, ↓reduceIte]
   have hinv := FastEpochInv.of_zero hv
     (fun k hk => by simp only [m₀, hp0, Nat.zero_add, hk, ↓reduceIte])
     (BitPackedDoubleTabulation.seedRep_extractSeed
-      (h164 fl.bktHashBase (by wram_omega) ▸ Nat.two_pow_pos _))
+      (h100 fl.bktHashBase (by wram_omega) ▸ Nat.two_pow_pos _))
     (BitPackedDoubleTabulation.seedRep_extractSeed
-      (h164 fl.fpHashBase (by wram_omega) ▸ Nat.two_pow_pos _))
-    (by simp only [m₀, hmb, show ¬(128 < 64) by decide, ↓reduceIte])
+      (h100 fl.fpHashBase (by wram_omega) ▸ Nat.two_pow_pos _))
+    (by simp only [m₀, hmb, show ¬(64 < 64) by decide, ↓reduceIte])
     (fun j _ _ => hm_zero (fl.metaBase + j) (by omega) (by omega) (by omega) (by omega) (by omega))
     (hat (fl.metaBase + 10 + 2) (by omega)) hmp_zero
     (hat (fl.metaBase + 32) (by omega)) (hat (fl.metaBase + 34) (by omega))
