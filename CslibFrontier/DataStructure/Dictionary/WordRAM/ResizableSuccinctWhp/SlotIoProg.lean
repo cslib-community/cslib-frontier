@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaBaseProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SplitPairProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaProg
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
@@ -40,7 +39,8 @@ append and pop-back).
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoLayout.congr_of_outside`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoLayout.congr_of_outside`,
+  `SlotIoLayout.partner_congr_of_outside`, `SlotIoLayout.StateInvWithSlack.len_le_nCap`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoRead`,
   `rwConfined_slotIoReadProg`, `slotIoReadProg_framedTriple`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoWrite`,
@@ -335,6 +335,40 @@ theorem SlotIoLayout.congr_of_outside {L : SlotIoLayout} {len slack : ℕ} {mem�
     obtain ⟨hi, _, hti, hvl, _, _⟩ := hinv
     have hp_lt := (hi.toPhys_lt (hvl.symm ▸ hidx)).trans_le hti
     exact arenaPairAt_congr hw (fun a ha => heq a (Or.inr ha)) hp_lt
+
+/-- Any active virtual prefix length `len` under `L.StateInvWithSlack mem len slack` satisfies
+`len ≤ L.pgL.nCap`. -/
+theorem SlotIoLayout.StateInvWithSlack.len_le_nCap {L : SlotIoLayout} {mem : ℕ → ℕ}
+    {len slack : ℕ} (h : L.StateInvWithSlack mem len slack) : len ≤ L.pgL.nCap := by
+  unfold SlotIoLayout.StateInvWithSlack at h
+  split_ifs at h
+  · exact h
+  · refine le_trans ?_ h.2.2.1
+    rw [← h.2.2.2.1]
+    cases L.side <;> simp only [PagePairState.totalItems] <;> omega
+
+/-- When `L.usePaged ≠ 0`, preserving `L.ownedSet` leaves `extractPageUnperm L.pgL` and all live
+partner pairs `slotIoPairAt L.partner · idx` unchanged. -/
+theorem SlotIoLayout.partner_congr_of_outside {L : SlotIoLayout} {len slack : ℕ}
+    {mem₁ mem₂ : ℕ → ℕ} (hw : 0 < L.pgL.w) (hinv : L.StateInvWithSlack mem₁ len slack)
+    (heq : ∀ a ∈ L.ownedSet, mem₂ a = mem₁ a) (hnz : L.usePaged ≠ 0) :
+    extractPageUnperm L.pgL mem₂ = extractPageUnperm L.pgL mem₁ ∧
+    ∀ idx < (extractPagePair L.pgL mem₁).virtLen L.partner.side,
+      slotIoPairAt L.partner mem₂ idx = slotIoPairAt L.partner mem₁ idx := by
+  have hown_pg : ∀ a ∈ L.pgL.ownedSet, mem₂ a = mem₁ a := fun a ha => by
+    apply heq a
+    unfold SlotIoLayout.ownedSet
+    rwa [ite_eq_right hnz]
+  have hu_eq : extractPageUnperm L.pgL mem₂ = extractPageUnperm L.pgL mem₁ :=
+    extractPageUnperm_congr hw fun a ha => hown_pg a (Or.inl ha)
+  refine ⟨hu_eq, fun idx hidx => ?_⟩
+  simp only [SlotIoLayout.StateInvWithSlack, hnz, ↓reduceIte] at hinv
+  have hp_lt : (extractPageUnperm L.pgL mem₁).toPhys L.partner.side idx < L.pgL.nCap :=
+    (hinv.1.toPhys_lt hidx).trans_le hinv.2.2.1
+  unfold slotIoPairAt
+  have hp_nz : L.partner.usePaged ≠ 0 := hnz
+  rw [ite_eq_right hp_nz, ite_eq_right hp_nz, SlotIoLayout.partner_pgL, hu_eq]
+  exact arenaPairAt_congr hw (fun a ha => hown_pg a (Or.inr ha)) hp_lt
 
 /-! ## Section 2: `slotIoReadProg` and `slotIoWriteProg` -/
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matching
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
@@ -22,6 +23,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 import Mathlib.MeasureTheory.Integral.Bochner.Set
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # Hilbert-space two-cap bound on `cost_λ` and `U₂` Gaussian coefficients
@@ -36,26 +38,22 @@ threshold cost under Gaussian edge scores `edgeScore G q R` is `𝔼[cost_λ]` w
 This module bounds `𝔼[cost_λ]` universally over all loopless cubic graphs (with no girth
 assumption) and evaluates the resulting rational `U₂` coefficients:
 
-1. **Exact `cost_{1/2}` identity and `cost_λ` convex mix.** On all `16` outer Boolean masks,
-   `cost_{1/2}(a, b, c, d)` equals `(1/2)(1_{a ≠ b} + 1_{c ≠ d})` plus
-   `(1/4)(1_{a ≠ c} + 1_{a ≠ d} + 1_{b ≠ c} + 1_{b ≠ d})`. Combining with the 32-mask inequality
-   `cost_1 ≤ starCost(a, b, m) + starCost(c, d, m)` (`twoVertexCost_le_starCost_add`) gives, for
-   every `λ ∈ [1/2, 1]`,
-   `𝔼[cost_λ] ≤ (2 - 2λ) 𝔼[cost_{1/2}] + (2λ - 1) · 2 straddleBound(ρ₀)`.
-2. **Sheppard + Hilbert-space two-cap sum of squares.** By Sheppard's inequality, `𝔼[cost_{1/2}]`
-   is bounded by `((1/2)(θ_{ab} + θ_{cd}) + (1/4)(θ_{ac} + θ_{ad} + θ_{bc} + θ_{bd})) / π`. For
-   adjacent unit kernel rows `u, v` with `⟪u, v⟫ ≥ ρ₀ ≥ 9/10`, all six inner products lie in
-   `[0, 1]`. Linearizing concave `arccos` at the Pythagorean tangent points `(672/697, 185/697)`
-   and `(624/745, 407/745)` and completing the square in the ambient inner-product space against
-   `u ± v` with multiplier `μ = 1133/250` yields `𝔼[cost_{1/2}] ≤ 269265 / 1000000` for all
-   `ρ₀ ≥ 94280904 / 100000000` (`measureReal_pairHalf_le`), and hence
-   `U2CubicPairBound gaussianCoefficient (271212 / 1000000)` (`u2CubicPairBound_gaussian`).
+1. **A joint ten-angle bound.** Let `I` count the two possible same-end disagreements,
+   `J` the four cross-end ones, and `M` disagreements of outer colors with the shared edge.
+   Combining the exact half-cost identity with the two endpoint stars gives
+   `cost_{(1+w)/2} ≤ I/2 + (1-w) J/4 + w M/2` for `0 ≤ w ≤ 1`. We take `w = 26/153`, since
+   `3^306 ≤ 2^485`. Sheppard's inequality controls each disagreement by its angle divided by π.
+2. **Shifted sum of squares.** Apply one tangent of `arccos` per group. Write `L, R` for the
+   outer vector sums at endpoints `u, v`, and `m` for the shared edge vector. Shifting the
+   target for `L + R` from `μ • (u + v)` to `μ • (u + v) - 2 C • m` pays for the shared-edge
+   term. Combine the two squared errors before bounding `⟪u, v⟫`. The resulting joint estimate
+   gives `271031 / 1000000` for clean pairs. The case `w = 0` recovers the six-angle result.
 3. **Explicit rational `U₂` coefficients.** Evaluates rational lower bounds on the resulting `7/8`
-   `U₂` circuit-size (`≥ 4.6362`) and quadratic-form correlation (`≥ 2.8007`) coefficients
+   `U₂` circuit-size (`≥ 4.6377`) and quadratic-form correlation (`> 2.80108`) coefficients
    (consumed by `CslibFrontier.Computability.Circuit.Frontier.Basis.U2` and
    `CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank`).
 
-The Hilbert-space two-cap sum-of-squares bound on `𝔼[cost_{1/2}]` (`measureReal_pairHalf_le`) and
+The joint ten-angle bound, the six-angle bound on `𝔼[cost_{1/2}]` (`measureReal_pairHalf_le`), and
 the resulting `U₂` Gaussian pair bound (`u2CubicPairBound_gaussian`) are original to this library.
 
 ## Main results
@@ -63,9 +61,9 @@ the resulting `U₂` Gaussian pair bound (`u2CubicPairBound_gaussian`) are origi
 * `Cslib.Circuits.Frontier.Gaussian.measureReal_pairHalf_le`: universal two-cap Gaussian bound
   `𝔼[cost_{1/2}] ≤ 269265 / 1000000`.
 * `Cslib.Circuits.Frontier.Gaussian.u2CubicPairBound_gaussian`:
-  `U2CubicPairBound gaussianCoefficient (271212 / 1000000)`.
-* `Cslib.Circuits.Frontier.Gaussian.u2CircuitCoefficient_ge_46362`,
-  `Cslib.Circuits.Frontier.Gaussian.u2CorrelationThreshold_ge_28007`: rational lower bounds on the
+  `U2CubicPairBound gaussianCoefficient (271031 / 1000000)`.
+* `Cslib.Circuits.Frontier.Gaussian.u2CircuitCoefficient_ge_46377`,
+  `Cslib.Circuits.Frontier.Gaussian.u2CorrelationThreshold_gt_280108`: rational lower bounds on the
   `U₂` gate-count and quadratic-form correlation coefficients.
 -/
 
@@ -105,6 +103,20 @@ private theorem costOne_le_starCost_add (a b c d m : Bool) :
   cases a <;> cases b <;> cases c <;> cases d <;> cases m <;>
     norm_num [anyDiff, bothDiff, twoVertexCost, starCost] at hcast ⊢
 
+/-- Interpolate at the level of masks. This keeps the four comparisons with the common
+middle edge, which may be optimized jointly with the cross-end comparisons. -/
+private theorem cost_mix_le (a b c d m : Bool) {w : ℝ} (hw : 0 ≤ w) :
+    anyDiff a b c d + ((1 + w) / 2) * bothDiff a b c d ≤
+      (1 / 2) * (neqInd a b + neqInd c d) +
+      ((1 - w) / 4) * (neqInd a c + neqInd a d + neqInd b c + neqInd b d) +
+      w / 2 * (neqInd a m + neqInd b m + neqInd c m + neqInd d m) := by
+  have star (x y : Bool) :
+      (starCost x y m : ℝ) = (neqInd x y + neqInd x m + neqInd y m) / 2 := by
+    cases x <;> cases y <;> cases m <;> norm_num [starCost, neqInd]
+  have h := costOne_le_starCost_add a b c d m
+  rw [star, star] at h
+  linear_combination (1 - w) * costHalf_eq a b c d + w * h
+
 /-! ### Concave tangent bound for `arccos` and Hilbert-space two-cap SOS -/
 
 /-- Concave tangent upper bound on `arccos` over `[0, 1]` at any Pythagorean point `(x₀, s₀)` in
@@ -139,7 +151,7 @@ private theorem inner_nonneg_of_two_caps {F : Type*} [NormedAddCommGroup F] [Inn
     linarith [(abs_le.mp hb).2]
   have hang_le {a b : F} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) (hab : 9 / 10 ≤ ⟪a, b⟫) :
       InnerProductGeometry.angle a b ≤ 1 / 2 := by
-    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one ha hb]
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one ha hb]
     exact (arccos_le_arccos (hcos_half.trans hab)).trans_eq
       (arccos_cos (by norm_num) (by linarith [pi_gt_three]))
   have h1 := hang_le hy₁ hu hy₁u
@@ -155,142 +167,135 @@ private theorem inner_nonneg_of_two_caps {F : Type*} [NormedAddCommGroup F] [Inn
   exact cos_le_cos_of_nonneg_of_le_pi (InnerProductGeometry.angle_nonneg _ _)
     (by linarith [pi_pos]) (by linarith [pi_gt_three])
 
-/-- Hilbert-space completion of the square for `L = y_a + y_b` and `R = y_c + y_d` against `u ± v`:
-for `0 < B < A`, `0 ≤ μ`, `‖u‖ = ‖v‖ = 1`, `ρ₀ ≤ ⟪u, v⟫`, and `4 κ ≤ ⟪L, u⟫ + ⟪R, v⟫`,
-`4 μ κ - μ ^ 2 (A - B ρ₀) / (2 (A ^ 2 - B ^ 2)) ≤ A (‖L‖ ^ 2 + ‖R‖ ^ 2) + 2 B ⟪L, R⟫`. -/
+/-- A Taylor majorant from the library's ten-term Taylor bound
+certifies all the arccosine heights used below. -/
+private theorem arccos_le_of_cos_taylor {x t : ℝ} (ht : 0 ≤ t) (ht' : t ≤ 1)
+    (h : 1 - t ^ 2 / 2 + t ^ 4 / 24 - t ^ 6 / 720 + t ^ 8 / 40320 +
+      t ^ 10 * (11 / 36288000) ≤ x) : arccos x ≤ t := by
+  have hcos := (abs_le.mp (cos_bound_ten (x := t) (by rwa [abs_of_nonneg ht]))).2
+  rw [abs_of_nonneg ht] at hcos
+  exact (arccos_le_arccos (show cos t ≤ x by linarith)).trans_eq
+    (arccos_cos ht (by linarith [pi_gt_three]))
+
+/-- A numerical tangent with rational sine, cosine and upper bound on the angle. -/
+private theorem arccos_affine {x s t : ℝ} (hx : 0 < x) (hx' : x < 1) (hs : 0 < s)
+    (hcircle : x ^ 2 + s ^ 2 = 1) (ht : arccos x ≤ t) :
+    ∀ z ∈ Icc (0 : ℝ) 1, arccos z ≤ t + x / s - (1 / s) * z := by
+  intro z hz
+  refine (arccos_le_tangent hz hx hx' hs hcircle).trans ?_
+  calc
+    _ = arccos x + x / s - (1 / s) * z := by ring
+    _ ≤ _ := by gcongr
+
+/-- Duality bound for a quadratic penalty in an inner product space. -/
+private theorem inner_sub_sq_le {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    (x y : F) {a : ℝ} (ha : 0 < a) :
+    ⟪x, y⟫ / 8 - ‖y‖ ^ 2 / (16 * a) ≤ a / 16 * ‖x‖ ^ 2 := by
+  have h := sq_nonneg ‖a • x - y‖
+  rw [norm_sub_sq_real, real_inner_smul_left, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs] at h
+  field_simp
+  nlinarith only [h]
+
+/-- Joint two-cap estimate. In the symmetric mode shift the target by the shared vector
+`m`. The antisymmetric mode is unchanged. The two occurrences of `⟪u, v⟫` have opposite
+coefficients, so we combine them before using their common lower bound. -/
 private theorem hilbert_two_cap_sos {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
-    {u v L R : F} (hu : ‖u‖ = 1) (hv : ‖v‖ = 1) {A B μ ρ₀ κ : ℝ}
-    (hB : 0 < B) (hBA : B < A) (hμ : 0 ≤ μ)
-    (huv : ρ₀ ≤ ⟪u, v⟫) (hcap : 4 * κ ≤ ⟪L, u⟫ + ⟪R, v⟫) :
-    4 * μ * κ - μ ^ 2 * (A - B * ρ₀) / (2 * (A ^ 2 - B ^ 2)) ≤
-      A * (‖L‖ ^ 2 + ‖R‖ ^ 2) + 2 * B * ⟪L, R⟫ := by
-  have hApB : 0 < A + B := by linarith
-  have hAmB : 0 < A - B := by linarith
-  have hA2B2 : 0 < A ^ 2 - B ^ 2 := by nlinarith
-  set sp : ℝ := μ / (2 * (A + B))
-  set sm : ℝ := μ / (2 * (A - B))
-  have hsos_nonneg : 0 ≤ ((A + B) / 2) * ‖(L + R) - sp • (u + v)‖ ^ 2 +
-      ((A - B) / 2) * ‖(L - R) - sm • (u - v)‖ ^ 2 := by positivity
-  have hexp (a b : F) (s : ℝ) : ‖a - s • b‖ ^ 2 = ‖a‖ ^ 2 - 2 * s * ⟪a, b⟫ + s ^ 2 * ‖b‖ ^ 2 := by
-    rw [norm_sub_sq_real, real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
+    {u v m L R : F} (hu : ‖u‖ = 1) (hv : ‖v‖ = 1) (hm : ‖m‖ = 1)
+    {A B C μ ρ κ : ℝ} (hB : 0 < B) (hBA : B ≤ A) (hC : 0 ≤ C) (hμ : 0 ≤ μ)
+    (huv : ρ ≤ ⟪u, v⟫) (hcap : 4 * κ ≤ ⟪L, u⟫ + ⟪R, v⟫) (hmv : 2 * κ ≤ ⟪u + v, m⟫) :
+    μ * κ - (μ ^ 2 * (1 + ρ) - 4 * μ * C * κ + 2 * C ^ 2) / (8 * A) -
+      μ ^ 2 * (1 - ρ) / (8 * B) ≤
+      A / 16 * ‖L + R‖ ^ 2 + B / 16 * ‖L - R‖ ^ 2 + C / 4 * ⟪L + R, m⟫ := by
+  have hA : 0 < A := hB.trans_le hBA
+  have hp := inner_sub_sq_le (L + R) (μ • (u + v) - (2 * C) • m) hA
+  have hn := inner_sub_sq_le (L - R) (μ • (u - v)) hB
+  simp only [norm_sub_sq_real, norm_add_sq_real, inner_sub_right, real_inner_smul_left,
+    real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, hu, hv, hm] at hp hn ⊢
+  have hshift : 0 ≤ μ ^ 2 / (8 * B) - μ ^ 2 / (8 * A) := sub_nonneg.mpr (by gcongr)
+  have hdiff := mul_nonneg hshift (sub_nonneg.mpr huv)
+  have hmid := mul_nonneg (show 0 ≤ μ * C / (4 * A) by positivity) (sub_nonneg.mpr hmv)
+  have hcross : ⟪L + R, u + v⟫ + (⟪L - R, u⟫ - ⟪L - R, v⟫) = 2 * (⟪L, u⟫ + ⟪R, v⟫) := by
+    simp only [inner_add_left, inner_add_right, inner_sub_left]
     ring
-  have hsos_eq : ((A + B) / 2) * ‖(L + R) - sp • (u + v)‖ ^ 2 +
-      ((A - B) / 2) * ‖(L - R) - sm • (u - v)‖ ^ 2 =
-      A * (‖L‖ ^ 2 + ‖R‖ ^ 2) + 2 * B * ⟪L, R⟫ - μ * (⟪L, u⟫ + ⟪R, v⟫) +
-        μ ^ 2 * (A - B * ⟪u, v⟫) / (2 * (A ^ 2 - B ^ 2)) := by
-    rw [hexp, hexp, norm_add_sq_real L R, norm_sub_sq_real L R, norm_add_sq_real u v,
-      norm_sub_sq_real u v, hu, hv]
-    simp only [inner_add_left, inner_add_right, inner_sub_left, inner_sub_right]
-    dsimp only [sp, sm]
-    field_simp
-    ring
-  have h1 : 4 * μ * κ ≤ μ * (⟪L, u⟫ + ⟪R, v⟫) := by nlinarith
-  have h2 : μ ^ 2 * (A - B * ⟪u, v⟫) / (2 * (A ^ 2 - B ^ 2)) ≤
-      μ ^ 2 * (A - B * ρ₀) / (2 * (A ^ 2 - B ^ 2)) := by
-    gcongr
-  linarith
+  linear_combination hp + hn - (μ / 8) * hcross + hdiff + hmid + (μ / 4) * hcap
 
-/-- Rational upper bound `arccos (672 / 697) ≤ 268643 / 1000000` via `cos_bound` and six
-`cos_two_mul_le` doublings. -/
-private theorem arccos_672_div_697_le :
-    arccos (672 / 697 : ℝ) ≤ 268643 / 1000000 := by
-  have hb := cos_bound (x := 268643 / 64000000) (by norm_num)
-  norm_num only [abs_of_pos (by norm_num : (0 : ℝ) < 268643 / 64000000)] at hb
-  have h0 : cos (268643 / 64000000) ≤ 999991190317 / 1000000000000 := by
-    linarith [(abs_le.mp hb).2]
-  have h1 := cos_two_mul_le (by norm_num) h0 (v := 62497797589 / 62500000000) (by norm_num)
-  have h2 := cos_two_mul_le (by norm_num) h1 (v := 49992952409 / 50000000000) (by norm_num)
-  have h3 := cos_two_mul_le (by norm_num) h2 (v := 199887246491 / 200000000000) (by norm_num)
-  have h4 := cos_two_mul_le (by norm_num) h3 (v := 62359097843 / 62500000000) (by norm_num)
-  have h5 := cos_two_mul_le (by norm_num) h4 (v := 495496213451 / 500000000000) (by norm_num)
-  have h6 := cos_two_mul_le (by norm_num) h5 (v := 672 / 697) (by norm_num)
-  norm_num only at h6
-  exact (arccos_le_arccos h6).trans_eq (arccos_cos (by norm_num) (by linarith [pi_gt_three]))
-
-/-- Rational upper bound `arccos (624 / 745) ≤ 2889757 / 5000000` via `cos_bound` and six
-`cos_two_mul_le` doublings. -/
-private theorem arccos_624_div_745_le :
-    arccos (624 / 745 : ℝ) ≤ 2889757 / 5000000 := by
-  have hb := cos_bound (x := 2889757 / 320000000) (by norm_num)
-  norm_num only [abs_of_pos (by norm_num : (0 : ℝ) < 2889757 / 320000000)] at hb
-  have h0 : cos (2889757 / 320000000) ≤ 499979612733 / 500000000000 := by
-    linarith [(abs_le.mp hb).2]
-  have h1 := cos_two_mul_le (by norm_num) h0 (v := 99983690519 / 100000000000) (by norm_num)
-  have h2 := cos_two_mul_le (by norm_num) h1 (v := 24983691849 / 25000000000) (by norm_num)
-  have h3 := cos_two_mul_le (by norm_num) h2 (v := 997391546899 / 1000000000000) (by norm_num)
-  have h4 := cos_two_mul_le (by norm_num) h3 (v := 247394948913 / 250000000000) (by norm_num)
-  have h5 := cos_two_mul_le (by norm_num) h4 (v := 479268171963 / 500000000000) (by norm_num)
-  have h6 := cos_two_mul_le (by norm_num) h5 (v := 624 / 745) (by norm_num)
-  norm_num only at h6
-  exact (arccos_le_arccos h6).trans_eq (arccos_cos (by norm_num) (by linarith [pi_gt_three]))
-
-/-- Pure Hilbert-space six-angle bound: for unit vectors `u, v, y_a, y_b, y_c, y_d` with
-`94280904 / 100000000 ≤ ρ₀ ≤ ⟪u, v⟫` and `√((1 + ρ₀) / 2)` cap membership of `y_a, y_b` around `u`
-and `y_c, y_d` around `v`,
-`((1/2)(θ_{ab} + θ_{cd}) + (1/4)(θ_{ac} + θ_{ad} + θ_{bc} + θ_{bd})) / π ≤ 269265 / 1000000`. -/
-private theorem two_cap_six_angle_bound {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
-    {u v ya yb yc yd : F} (hu : ‖u‖ = 1) (hv : ‖v‖ = 1)
-    (hya : ‖ya‖ = 1) (hyb : ‖yb‖ = 1) (hyc : ‖yc‖ = 1) (hyd : ‖yd‖ = 1)
+/-- Apply three arbitrary affine majorants to same-end, cross-end and middle-edge angles.
+The cap includes the common middle edge at each endpoint. The six-angle estimate is the
+special case `w = 0`. -/
+private theorem two_cap_angle_bound {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    {u v ya yb yc yd m : F} (hu : ‖u‖ = 1) (hv : ‖v‖ = 1)
+    (hya : ‖ya‖ = 1) (hyb : ‖yb‖ = 1) (hyc : ‖yc‖ = 1) (hyd : ‖yd‖ = 1) (hm : ‖m‖ = 1)
     {ρ₀ : ℝ} (hρ_lo : 94280904 / 100000000 ≤ ρ₀) (huv : ρ₀ ≤ ⟪u, v⟫)
     (hc_a : √((1 + ρ₀) / 2) ≤ ⟪ya, u⟫) (hc_b : √((1 + ρ₀) / 2) ≤ ⟪yb, u⟫)
-    (hc_c : √((1 + ρ₀) / 2) ≤ ⟪yc, v⟫) (hc_d : √((1 + ρ₀) / 2) ≤ ⟪yd, v⟫) :
-    ((1 / 2) * (InnerProductGeometry.angle ya yb + InnerProductGeometry.angle yc yd) +
-      (1 / 4) * (InnerProductGeometry.angle ya yc + InnerProductGeometry.angle ya yd +
-        InnerProductGeometry.angle yb yc + InnerProductGeometry.angle yb yd)) / π ≤
-      269265 / 1000000 := by
+    (hc_c : √((1 + ρ₀) / 2) ≤ ⟪yc, v⟫) (hc_d : √((1 + ρ₀) / 2) ≤ ⟪yd, v⟫)
+    (hc_u : √((1 + ρ₀) / 2) ≤ ⟪m, u⟫) (hc_v : √((1 + ρ₀) / 2) ≤ ⟪m, v⟫)
+    {w μ a b c p q r : ℝ} (hw : 0 ≤ w) (hw' : w ≤ 1) (hμ : 0 ≤ μ)
+    (hb : 0 ≤ b) (hc : 0 ≤ c) (hB : 0 < 2 * a - (1 - w) * b)
+    (hsame : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ p - a * x)
+    (hcross : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ q - b * x)
+    (hmiddle : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ r - c * x) :
+    let A := 2 * a + (1 - w) * b
+    let B := 2 * a - (1 - w) * b
+    let C := 2 * w * c
+    let κ : ℝ := 985598559 / 1000000000
+    let ρ : ℝ := 94280904 / 100000000
+    (1 / 2) * (InnerProductGeometry.angle ya yb + InnerProductGeometry.angle yc yd) +
+      ((1 - w) / 4) * (InnerProductGeometry.angle ya yc + InnerProductGeometry.angle ya yd +
+        InnerProductGeometry.angle yb yc + InnerProductGeometry.angle yb yd) +
+      w / 2 * (InnerProductGeometry.angle ya m + InnerProductGeometry.angle yb m +
+        InnerProductGeometry.angle yc m + InnerProductGeometry.angle yd m) ≤
+      p + a + (1 - w) * q + 2 * w * r -
+        (μ * κ - (μ ^ 2 * (1 + ρ) - 4 * μ * C * κ + 2 * C ^ 2) / (8 * A) -
+          μ ^ 2 * (1 - ρ) / (8 * B)) := by
+  intro A B C κ ρ
   have h910_uv : 9 / 10 ≤ ⟪u, v⟫ := by linarith
-  have hκ_lo : 985598559 / 1000000000 ≤ √((1 + ρ₀) / 2) := by
-    refine (le_sqrt (by norm_num) (by linarith)).mpr ?_
-    linarith
-  have h910_κ : 9 / 10 ≤ √((1 + ρ₀) / 2) := by linarith
-  have hmem_same {z₁ z₂ w : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1) (hw : ‖w‖ = 1)
-      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, w⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, w⟫) :
-      ⟪z₁, z₂⟫ ∈ Icc 0 1 := by
-    refine ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
-    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner hw hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
+  have hκ_lo : 985598559 / 1000000000 ≤ √((1 + ρ₀) / 2) :=
+    (le_sqrt (by norm_num) (by linarith)).mpr (by linarith)
+  have h910_κ : 9 / 10 ≤ √((1 + ρ₀) / 2) := by linarith only [hκ_lo]
+  have hang_same {z₁ z₂ z : F} {p' a' : ℝ} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1) (hz : ‖z‖ = 1)
+      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, z⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, z⟫)
+      (hmaj : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ p' - a' * x) :
+      InnerProductGeometry.angle z₁ z₂ ≤ p' - a' * ⟪z₁, z₂⟫ := by
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
+    refine hmaj _ ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
+    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner hz hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
     rw [sq_sqrt (by linarith)] at h
     linarith
-  have hmem_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
+  have hang_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
       (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, u⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, v⟫) :
-      ⟪z₁, z₂⟫ ∈ Icc 0 1 :=
-    ⟨inner_nonneg_of_two_caps hu hv hz₁ hz₂ h910_uv (h910_κ.trans hc₁) (h910_κ.trans hc₂),
-      (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
-  have ht_same {z₁ z₂ w : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1) (hw : ‖w‖ = 1)
-      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, w⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, w⟫) :
-      arccos ⟪z₁, z₂⟫ ≤ arccos (672 / 697) - (⟪z₁, z₂⟫ - 672 / 697) / (185 / 697) :=
-    arccos_le_tangent (hmem_same hz₁ hz₂ hw hc₁ hc₂) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num)
-  have ht_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
-      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, u⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, v⟫) :
-      arccos ⟪z₁, z₂⟫ ≤ arccos (624 / 745) - (⟪z₁, z₂⟫ - 624 / 745) / (407 / 745) :=
-    arccos_le_tangent (hmem_opp hz₁ hz₂ hc₁ hc₂) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num)
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyb,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyc hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyc,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyc,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyd]
-  have h_ab := ht_same hya hyb hu hc_a hc_b
-  have h_cd := ht_same hyc hyd hv hc_c hc_d
-  have h_ac := ht_opp hya hyc hc_a hc_c
-  have h_ad := ht_opp hya hyd hc_a hc_d
-  have h_bc := ht_opp hyb hyc hc_b hc_c
-  have h_bd := ht_opp hyb hyd hc_b hc_d
-  have hL_sq : ‖ya + yb‖ ^ 2 = 2 + 2 * ⟪ya, yb⟫ := by rw [norm_add_sq_real, hya, hyb]; ring
-  have hR_sq : ‖yc + yd‖ ^ 2 = 2 + 2 * ⟪yc, yd⟫ := by rw [norm_add_sq_real, hyc, hyd]; ring
-  have hLR_in : ⟪ya + yb, yc + yd⟫ = ⟪ya, yc⟫ + ⟪ya, yd⟫ + ⟪yb, yc⟫ + ⟪yb, yd⟫ := by
-    simp only [inner_add_left, inner_add_right]; ring
-  have hcap4 : 4 * (985598559 / 1000000000 : ℝ) ≤ ⟪ya + yb, u⟫ + ⟪yc + yd, v⟫ := by
-    simp only [inner_add_left]; linarith
-  have hsos := hilbert_two_cap_sos hu hv (A := 697 / 740) (B := 745 / 3256) (μ := 1133 / 250)
-    (ρ₀ := 94280904 / 100000000) (κ := 985598559 / 1000000000)
-    (by norm_num) (by norm_num) (by norm_num) (hρ_lo.trans huv) hcap4
-  have h_acs := arccos_672_div_697_le
-  have h_aco := arccos_624_div_745_le
-  have hpi_lo : (314159265 / 100000000 : ℝ) < π := by linarith [pi_gt_d20]
-  rw [div_le_iff₀ pi_pos]
-  linarith
+      InnerProductGeometry.angle z₁ z₂ ≤ q - b * ⟪z₁, z₂⟫ := by
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
+    exact hcross _ ⟨inner_nonneg_of_two_caps hu hv hz₁ hz₂ h910_uv (h910_κ.trans hc₁)
+      (h910_κ.trans hc₂), (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
+  have hcap : 4 * κ ≤ ⟪ya + yb, u⟫ + ⟪yc + yd, v⟫ := by
+    simp only [inner_add_left]
+    dsimp only [κ]
+    linarith only [hκ_lo, hc_a, hc_b, hc_c, hc_d]
+  have hmid : 2 * κ ≤ ⟪u + v, m⟫ := by
+    rw [real_inner_comm, inner_add_right]
+    dsimp only [κ]
+    linarith only [hκ_lo, hc_u, hc_v]
+  have h1w : 0 ≤ 1 - w := sub_nonneg.mpr hw'
+  have hBA : B ≤ A := by
+    dsimp only [A, B]
+    linarith [mul_nonneg h1w hb]
+  have hsos := hilbert_two_cap_sos (ρ := ρ) (B := B) hu hv hm hB hBA
+    (show 0 ≤ C by dsimp only [C]; positivity) hμ (hρ_lo.trans huv) hcap hmid
+  rw [norm_add_sq_real (ya + yb), norm_sub_sq_real (ya + yb),
+    norm_add_sq_real ya, norm_add_sq_real yc, hya, hyb, hyc, hyd] at hsos
+  simp only [inner_add_left, inner_add_right] at hsos
+  dsimp only [A, B, C] at hsos
+  linear_combination hsos +
+    (1 / 2) * hang_same hya hyb hu hc_a hc_b hsame +
+    (1 / 2) * hang_same hyc hyd hv hc_c hc_d hsame +
+    ((1 - w) / 4) * hang_opp hya hyc hc_a hc_c +
+    ((1 - w) / 4) * hang_opp hya hyd hc_a hc_d +
+    ((1 - w) / 4) * hang_opp hyb hyc hc_b hc_c +
+    ((1 - w) / 4) * hang_opp hyb hyd hc_b hc_d +
+    (w / 2) * hang_same hya hm hu hc_a hc_u hmiddle +
+    (w / 2) * hang_same hyb hm hu hc_b hc_u hmiddle +
+    (w / 2) * hang_same hyc hm hv hc_c hc_v hmiddle +
+    (w / 2) * hang_same hyd hm hv hc_d hc_v hmiddle
 
 /-! ### Sheppard expectations on matched pairs -/
 
@@ -447,6 +452,90 @@ private theorem measureReal_pairOne_le_straddle_add (_hloop : G.Loopless)
       linarith
   simpa only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero] using hle
 
+/-- A joint Sheppard bound. The three majorants act on pairs at the same end, pairs at
+opposite ends, and pairs consisting of an outer edge and the shared edge. -/
+private theorem measureReal_pair_le_of_majorants (hloop : G.Loopless)
+    (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
+    {M : Set E} {e : E} (he : e ∈ M) {q ρ₀ : ℝ} (hq : 0 ≤ q) {R : ℕ}
+    (hρ_lo : 94280904 / 100000000 ≤ ρ₀)
+    (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R) (t : ℝ)
+    {w μ a b c p s r D : ℝ} (hw : 0 ≤ w) (hw' : w ≤ 1) (hμ : 0 ≤ μ)
+    (hsame : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ p - a * x)
+    (hcross : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ s - b * x)
+    (hmiddle : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ r - c * x)
+    (hb : 0 ≤ b) (hc : 0 ≤ c) (hB : 0 < 2 * a - (1 - w) * b) (hD : 0 ≤ D)
+    (hnum :
+      let A := 2 * a + (1 - w) * b
+      let B := 2 * a - (1 - w) * b
+      let C := 2 * w * c
+      let κ : ℝ := 985598559 / 1000000000
+      let ρ : ℝ := 94280904 / 100000000
+      p + a + (1 - w) * s + 2 * w * r -
+        (μ * κ - (μ ^ 2 * (1 + ρ) - 4 * μ * C * κ + 2 * C ^ 2) / (8 * A) -
+          μ ^ 2 * (1 - ρ) / (8 * B)) ≤ D * (314159265 / 100000000)) :
+    let P := Measure.pi fun _ : V => gaussianReal 0 1
+    P.real (pairAnyEvent G M q R t e) + ((1 + w) / 2) * P.real (pairBothEvent G M q R t e) ≤
+      D := by
+  classical
+  intro P
+  have hdeg : G.MaxDegreeLE 3 := fun w => (h3 w).le
+  set u := G.src e
+  set v := G.tgt e
+  obtain ⟨ea, eb, hab_eq, hea_u, heb_u⟩ :=
+    exists_outer_incident_pair h3 (Or.inl rfl : e ∈ G.incidenceSet u)
+  obtain ⟨ec, ed, hcd_eq, hec_v, hed_v⟩ :=
+    exists_outer_incident_pair h3 (Or.inr rfl : e ∈ G.incidenceSet v)
+  set Sep := fun f₁ f₂ => {ω | t ∈ Ι (edgeScore G q R ω f₁) (edgeScore G q R ω f₂)}
+  have hSep_m (f₁ f₂ : E) : MeasurableSet (Sep f₁ f₂) :=
+    measurableSet_setOf_mem_uIoc (measurable_edgeScore q R _) (measurable_edgeScore q R _) t
+  have hint_le := sum_measureReal_le_of_indicator (μ := P)
+    (l := [(1, pairAnyEvent G M q R t e), ((1 + w) / 2, pairBothEvent G M q R t e)])
+    (r := [(1 / 2, Sep ea eb), (1 / 2, Sep ec ed),
+      ((1 - w) / 4, Sep ea ec), ((1 - w) / 4, Sep ea ed),
+      ((1 - w) / 4, Sep eb ec), ((1 - w) / 4, Sep eb ed),
+      (w / 2, Sep ea e), (w / 2, Sep eb e), (w / 2, Sep ec e), (w / 2, Sep ed e)])
+    (by simp [measurableSet_pairAnyEvent, measurableSet_pairBothEvent])
+    (by simp [hSep_m])
+    fun ω => by
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero]
+      set sc := edgeScore G q R ω
+      have hneq_eq (f₁ f₂ : E) :
+          neqInd (decide (sc f₁ < t)) (decide (sc f₂ < t)) = (Sep f₁ f₂).indicator 1 ω := by
+        simp only [neqInd, Sep, indicator_apply, Pi.one_apply, mem_ofPred_eq, mem_uIoc]
+        by_cases h1 : sc f₁ < t <;> by_cases h2 : sc f₂ < t <;> simp [sc, h1, h2, not_lt.mp]
+      have hid := cost_mix_le (decide (sc ea < t)) (decide (sc eb < t))
+        (decide (sc ec < t)) (decide (sc ed < t)) (decide (sc e < t)) hw
+      simp only [hneq_eq] at hid
+      linear_combination indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω +
+        ((1 + w) / 2) * indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω + hid
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero] at hint_le
+  have hunit (f : E) : ‖edgeVector G q R f‖ = 1 :=
+    norm_edgeVector hloop hdeg hq (by linarith) hρ f
+  have hshep (f₁ f₂ : E) : P.real (Sep f₁ f₂) ≤
+      InnerProductGeometry.angle (edgeVector G q R f₁) (edgeVector G q R f₂) / π :=
+    measureReal_mem_uIoc_le ((hunit f₁).trans (hunit f₂).symm) t
+  have huv_corr : ρ₀ ≤
+      ⟪unitKernelRow G.toSimpleGraph q R u, unitKernelRow G.toSimpleGraph q R v⟫ := by
+    have h := le_inner_unitKernelRow_src_tgt hloop (d := 3) (by norm_num) hdeg hq R e
+    norm_num at h
+    linarith
+  have hcap_edge (f : E) {z : V} (hf : f ∈ G.incidenceSet z) :=
+    le_inner_edgeVector hloop hdeg hq (by linarith) hρ hf
+  have hang := two_cap_angle_bound (norm_unitKernelRow q R u) (norm_unitKernelRow q R v)
+    (hunit ea) (hunit eb) (hunit ec) (hunit ed) (hunit e) hρ_lo huv_corr
+    (hcap_edge ea hea_u) (hcap_edge eb heb_u) (hcap_edge ec hec_v) (hcap_edge ed hed_v)
+    (hcap_edge e (Or.inl rfl)) (hcap_edge e (Or.inr rfl))
+    hw hw' hμ hb hc hB hsame hcross hmiddle
+  have hang' := (div_le_iff₀ pi_pos).mpr
+    (hang.trans (hnum.trans (mul_le_mul_of_nonneg_left (by linarith [pi_gt_d20]) hD)))
+  have h1w : 0 ≤ 1 - w := sub_nonneg.mpr hw'
+  linear_combination hint_le + hang' +
+    (1 / 2) * hshep ea eb + (1 / 2) * hshep ec ed +
+    ((1 - w) / 4) * hshep ea ec + ((1 - w) / 4) * hshep ea ed +
+    ((1 - w) / 4) * hshep eb ec + ((1 - w) / 4) * hshep eb ed +
+    (w / 2) * hshep ea e + (w / 2) * hshep eb e +
+    (w / 2) * hshep ec e + (w / 2) * hshep ed e
+
 /-- **Universal two-cap bound on `𝔼[cost_{1/2}]`.** In any loopless cubic multigraph, when
 `94280904 / 100000000 ≤ ρ₀ ≤ 2 q / (1 + q ^ 2) - 3 (2 q ^ 2) ^ R`, every matched edge `e ∈ M` and
 threshold `t` satisfy
@@ -459,77 +548,41 @@ theorem measureReal_pairHalf_le (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSe
     let P := Measure.pi fun _ : V => gaussianReal 0 1
     P.real (pairAnyEvent G M q R t e) + (1 / 2) * P.real (pairBothEvent G M q R t e) ≤
       269265 / 1000000 := by
-  classical
-  intro P
-  have hdeg : G.MaxDegreeLE 3 := fun w => (h3 w).le
-  set u := G.src e
-  set v := G.tgt e
-  obtain ⟨ea, eb, hab_eq, hea_u, heb_u⟩ :=
-    exists_outer_incident_pair h3 (Or.inl rfl : e ∈ G.incidenceSet u)
-  obtain ⟨ec, ed, hcd_eq, hec_v, hed_v⟩ :=
-    exists_outer_incident_pair h3 (Or.inr rfl : e ∈ G.incidenceSet v)
-  set Sep : E → E → Set (V → ℝ) := fun f₁ f₂ =>
-    {ω | t ∈ Ι (edgeScore G q R ω f₁) (edgeScore G q R ω f₂)}
-  have hSep_m (f₁ f₂ : E) : MeasurableSet (Sep f₁ f₂) :=
-    measurableSet_setOf_mem_uIoc (measurable_edgeScore q R _) (measurable_edgeScore q R _) t
-  have hint_le := sum_measureReal_le_of_indicator (μ := P)
-    (l := [(1, pairAnyEvent G M q R t e), (1 / 2, pairBothEvent G M q R t e)])
-    (r := [(1 / 2, Sep ea eb), (1 / 2, Sep ec ed),
-      (1 / 4, Sep ea ec), (1 / 4, Sep ea ed), (1 / 4, Sep eb ec), (1 / 4, Sep eb ed)])
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro _ (rfl | rfl)
-      · exact measurableSet_pairAnyEvent M q R t e
-      · exact measurableSet_pairBothEvent M q R t e)
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro _ (rfl | rfl | rfl | rfl | rfl | rfl) <;> exact hSep_m _ _)
-    fun ω => by
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero]
-      set sc := edgeScore G q R ω
-      have hA_le := indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω
-      have hB_le := indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω
-      have hneq_eq (f₁ f₂ : E) :
-          neqInd (decide (sc f₁ < t)) (decide (sc f₂ < t)) =
-            (Sep f₁ f₂).indicator (1 : (V → ℝ) → ℝ) ω := by
-        simp only [neqInd, Sep, indicator_apply, Pi.one_apply, mem_ofPred_eq, mem_uIoc]
-        by_cases h1 : sc f₁ < t <;> by_cases h2 : sc f₂ < t <;>
-          simp [sc, h1, h2, not_lt.mp]
-      have hid := costHalf_eq (decide (sc ea < t)) (decide (sc eb < t))
-        (decide (sc ec < t)) (decide (sc ed < t))
-      rw [hneq_eq ea eb, hneq_eq ec ed, hneq_eq ea ec, hneq_eq ea ed, hneq_eq eb ec,
-        hneq_eq eb ed] at hid
-      linarith
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero] at hint_le
-  have hunit (f : E) : ‖edgeVector G q R f‖ = 1 :=
-    norm_edgeVector hloop hdeg hq (by linarith) hρ f
-  have hshep (f₁ f₂ : E) : P.real (Sep f₁ f₂) ≤
-      InnerProductGeometry.angle (edgeVector G q R f₁) (edgeVector G q R f₂) / π :=
-    measureReal_mem_uIoc_le ((hunit f₁).trans (hunit f₂).symm) t
-  have huv_corr : ρ₀ ≤
-      ⟪unitKernelRow G.toSimpleGraph q R u, unitKernelRow G.toSimpleGraph q R v⟫ := by
-    have h := le_inner_unitKernelRow_src_tgt hloop (d := 3) (by norm_num) hdeg hq R e
-    norm_num at h
-    linarith
-  have hρ_nonneg : 0 ≤ ρ₀ := by linarith
-  have hang := two_cap_six_angle_bound (norm_unitKernelRow q R u) (norm_unitKernelRow q R v)
-    (hunit ea) (hunit eb) (hunit ec) (hunit ed) hρ_lo huv_corr
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hea_u)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ heb_u)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hec_v)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hed_v)
-  have hcomb : (1 / 2) * P.real (Sep ea eb) + ((1 / 2) * P.real (Sep ec ed) +
-      ((1 / 4) * P.real (Sep ea ec) + ((1 / 4) * P.real (Sep ea ed) +
-      ((1 / 4) * P.real (Sep eb ec) + (1 / 4) * P.real (Sep eb ed))))) ≤
-      ((1 / 2) * (InnerProductGeometry.angle (edgeVector G q R ea) (edgeVector G q R eb) +
-          InnerProductGeometry.angle (edgeVector G q R ec) (edgeVector G q R ed)) +
-        (1 / 4) * (InnerProductGeometry.angle (edgeVector G q R ea) (edgeVector G q R ec) +
-          InnerProductGeometry.angle (edgeVector G q R ea) (edgeVector G q R ed) +
-          InnerProductGeometry.angle (edgeVector G q R eb) (edgeVector G q R ec) +
-          InnerProductGeometry.angle (edgeVector G q R eb) (edgeVector G q R ed))) / π := by
-    simp only [add_div, mul_div_assoc]
-    linarith [hshep ea eb, hshep ec ed, hshep ea ec, hshep ea ed, hshep eb ec, hshep eb ed]
-  exact (hint_le.trans hcomb).trans hang
+  have h1 := arccos_affine (x := 672 / 697) (s := 185 / 697) (t := 268643 / 1000000)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (arccos_le_of_cos_taylor (by norm_num) (by norm_num) (by norm_num))
+  have h2 := arccos_affine (x := 624 / 745) (s := 407 / 745) (t := 2889757 / 5000000)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (arccos_le_of_cos_taylor (by norm_num) (by norm_num) (by norm_num))
+  simpa only [add_zero] using measureReal_pair_le_of_majorants hloop h3 he hq hρ_lo hρ t
+    (w := 0) (μ := 4 * (1133 / 250)) (D := 269265 / 1000000)
+    le_rfl zero_le_one (by norm_num) h1 h2 h1 (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num)
+
+/-- Joint ten-angle bound on the clean-pair cost. We round the split surcharge up to
+`179/306`. The three Pythagorean points use half-angle tangents `25/182`, `48/163` and
+`31/203` respectively. -/
+private theorem measureReal_pair_clean_le (hloop : G.Loopless)
+    (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
+    {M : Set E} {e : E} (he : e ∈ M) {q ρ₀ : ℝ} (hq : 0 ≤ q) {R : ℕ}
+    (hρ_lo : 94280904 / 100000000 ≤ ρ₀)
+    (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R) (t : ℝ) :
+    let P := Measure.pi fun _ : V => gaussianReal 0 1
+    P.real (pairAnyEvent G M q R t e) + ((1 + 26 / 153) / 2) *
+      P.real (pairBothEvent G M q R t e) ≤ 271031 / 1000000 := by
+  have h1 := arccos_affine (x := 32499 / 33749) (s := 9100 / 33749) (t := 2730167 / 10000000)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (arccos_le_of_cos_taylor (by norm_num) (by norm_num) (by norm_num))
+  have h2 := arccos_affine (x := 24265 / 28873) (s := 15648 / 28873) (t := 5727672 / 10000000)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (arccos_le_of_cos_taylor (by norm_num) (by norm_num) (by norm_num))
+  have h3m := arccos_affine (x := 20124 / 21085) (s := 6293 / 21085) (t := 3030773 / 10000000)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (arccos_le_of_cos_taylor (by norm_num) (by norm_num) (by norm_num))
+  exact measureReal_pair_le_of_majorants hloop h3 he hq hρ_lo hρ t
+    (w := 26 / 153) (μ := 18487 / 1000) (D := 271031 / 1000000)
+    (by norm_num) (by norm_num) (by norm_num) h1 h2 h3m (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
 
 end PairExpectations
 
@@ -546,9 +599,9 @@ theorem two_mul_gaussianCoefficient_le :
   rw [le_div_iff₀ hp] at hinv
   linarith
 
-/-- Lower bound `271212 / 1000000 ≤ 2 * gaussianCoefficient` (`0.271212 ≤ 0.2807025`). -/
+/-- Lower bound `279 / 1000 ≤ 2 * gaussianCoefficient` (`0.279 ≤ 0.2807025`). -/
 theorem le_two_mul_gaussianCoefficient :
-    (271212 / 1000000 : ℝ) ≤ 2 * gaussianCoefficient := by
+    (279 / 1000 : ℝ) ≤ 2 * gaussianCoefficient := by
   have hsq2 : √2 < 14142136 / 10000000 := (sqrt_lt' (by norm_num)).mpr (by norm_num)
   have hcos : (1 + 2 * √2) / 4 ≤ cos (29289 / 100000 : ℝ) := by
     have h1 := one_sub_sq_div_two_le_cos (x := (29289 / 100000 : ℝ))
@@ -566,37 +619,21 @@ theorem le_two_mul_gaussianCoefficient :
   linarith
 
 private theorem logb_two_three_bounds :
-    (3 / 2 : ℝ) ≤ Real.logb 2 3 ∧ Real.logb 2 3 ≤ 149 / 94 := by
+    (3 / 2 : ℝ) ≤ Real.logb 2 3 ∧ Real.logb 2 3 ≤ 485 / 306 := by
   constructor
   · rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]
     real_log [show (2 : ℝ) ^ 3 ≤ 3 ^ 2 by norm_num]
   · rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
-    real_log [show (3 : ℝ) ^ 94 ≤ 2 ^ 149 by norm_num]
-
-/-- Convex-mix clean-pair bound at `λ = log₂ 3 - 1`:
-`(2 - 2λ) · (269265 / 1000000) + (2λ - 1) · (2 gaussianCoefficient) ≤ 271212 / 1000000`. -/
-private theorem clean_pair_convex_mix_le :
-    let lam := Real.logb 2 3 - 1
-    (2 - 2 * lam) * (269265 / 1000000 : ℝ) + (2 * lam - 1) * (2 * gaussianCoefficient) ≤
-      271212 / 1000000 := by
-  intro lam
-  obtain ⟨hlo, hhi⟩ := logb_two_three_bounds
-  have h2lam : 0 ≤ 2 * lam - 1 := by dsimp only [lam]; linarith
-  have hlam_hi : lam ≤ 55 / 94 := by dsimp only [lam]; linarith
-  have hp := two_mul_gaussianCoefficient_le
-  have h1 : (2 - 2 * lam) * (269265 / 1000000 : ℝ) + (2 * lam - 1) * (2 * gaussianCoefficient) ≤
-      (2 - 2 * lam) * (269265 / 1000000 : ℝ) + (2 * lam - 1) * (100000 / 356249 : ℝ) := by
-    nlinarith
-  linarith
+    real_log [show ((3 : ℝ) ^ 153) ^ 2 ≤ (2 : ℝ) ^ 242 * (2 : ℝ) ^ 243 by norm_num]
 
 /-! ### Concentration of `weightedMatchingCost` and `u2CubicPairBound_gaussian` -/
 
-/-- **Unconditional Gaussian `U2CubicPairBound` (`B_{U₂} = 271212 / 1000000`).** Every large cubic
+/-- **Unconditional Gaussian `U2CubicPairBound` (`B_{U₂} = 271031 / 1000000`).** Every large cubic
 graph `G` with matching `M` and clean sub-matching `M_clean ⊆ M` admits Gaussian edge scores and a
 `PairNode` threshold layout whose `(2 - log₂ 3)`-discounted cut at every prefix is at most
-`(|V| - 2 |M_clean|) gaussianCoefficient + |M_clean| · (271212 / 1000000) + ξ |V|`. -/
+`(|V| - 2 |M_clean|) gaussianCoefficient + |M_clean| · (271031 / 1000000) + ξ |V|`. -/
 theorem u2CubicPairBound_gaussian :
-    U2CubicPairBound gaussianCoefficient (271212 / 1000000) := by
+    U2CubicPairBound gaussianCoefficient (271031 / 1000000) := by
   intro ξ hξ
   set g : ℝ := 2 * √2 / 3 with hg
   have hsqrt_lo : (141421356 / 100000000 : ℝ) < √2 := (lt_sqrt (by norm_num)).mpr (by norm_num)
@@ -643,10 +680,7 @@ theorem u2CubicPairBound_gaussian :
   set c : ℝ := ε * h
   have hcpos : 0 < c := mul_pos hε hhpos
   have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have hE : (Fintype.card E : ℝ) = 3 / 2 * h := card_edges_eq hloop h3
   let grid (i : ℕ) : ℝ := -T + i * δ
-  let winEv (i : ℕ) : E → Set (V → ℝ) :=
-    edgeScoreEvent G q R fun x => grid i ≤ x ∧ x < grid i + δ
   let badCost (i : ℕ) : Set (V → ℝ) :=
     deviation (unmatchedStraddleEvent G M q R (grid i)) c ∪
       deviation (pairAnyEvent G M q R (grid i)) c ∪
@@ -666,22 +700,21 @@ theorem u2CubicPairBound_gaussian :
     refine ((measureReal_union_le _ _).trans (add_le_add ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add h1 h2)) h3')) h4)).trans_eq ?_
     ring
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
-    (T := T) (ε := ε) (K := K) (D := D) (C := 11 / 2) (costDev := badCost)
-    (edgeDev := fun s => deviation (edgeScoreEvent G q R (· ∈ s)) c)
-    (by norm_num) (by positivity) hε (by
-      convert hlarge using 1
-      ring) hCost_le
-    (fun hs => measureReal_deviation_edgeScoreEvent_le hloop h3 q R hs hcpos)
   have unit (e : E) : ‖edgeVector G q R e‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith only [hρ_lo]) hρ_ker e
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_vecScore_grid_sample hloop hdeg unit (R := R + 1)
+    (fun hz => edgeVector_apply_eq_zero (Or.inl rfl) fun h =>
+      hz (SimpleGraph.closedBall_mono (Nat.le_succ _) h)) hT hε (K := K)
+    (C := 11 / 2) (costDev := badCost) (by norm_num) (by
+      convert hlarge using 1
+      ring) hCost_le
   set lam := Real.logb 2 3 - 1
   obtain ⟨hlog_lo, hlog_hi⟩ := logb_two_three_bounds
   have hlam0 : 0 ≤ lam := by linarith only [hlog_lo]
   have hlam1 : lam ≤ 1 := by linarith only [hlog_hi]
-  have hlam_half : 1 / 2 ≤ lam := by linarith only [hlog_lo]
+  have hlam_max : lam ≤ (1 + 26 / 153) / 2 := by linarith only [hlog_hi]
   set B_tot : ℝ := (h - 2 * M_clean.ncard) * gaussianCoefficient +
-    (M_clean.ncard : ℝ) * (271212 / 1000000) + ξ * h
+    (M_clean.ncard : ℝ) * (271031 / 1000000) + ξ * h
   have hm_clean_le_half : 2 * (M_clean.ncard : ℝ) ≤ h := by
     have hmv := G.ncard_matchedVertices_eq_two_mul hloop (hM.mono hclean)
     have hle : (G.matchedVertices M_clean).ncard ≤ Fintype.card V := by
@@ -690,16 +723,11 @@ theorem u2CubicPairBound_gaussian :
     cast_linarith
   have hB_tail : h * (18 / T ^ 2 + 12 * ε) ≤ B_tot := by
     have hbase : 0 ≤ (h - 2 * M_clean.ncard) * gaussianCoefficient +
-        (M_clean.ncard : ℝ) * (271212 / 1000000) :=
+        (M_clean.ncard : ℝ) * (271031 / 1000000) :=
       add_nonneg (mul_nonneg (by linarith only [hm_clean_le_half]) gaussianCoefficient_pos.le)
         (by positivity)
     have h1 : 18 / T ^ 2 + 12 * ε ≤ ξ := by dsimp only [ε]; linarith only [htail_val, hξ]
     dsimp only [B_tot]; nlinarith only [hbase, h1, hhpos]
-  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
-      (hdev : ω ∉ deviation (edgeScoreEvent G q R p) c) :
-      12 * ({e | p (edgeScore G q R ω e)}.ncard : ℝ) ≤ B_tot :=
-    (twelve_mul_ncard_edgeScore_tail_le hloop h3 unit hT hp hdev).trans (by
-      dsimp only [c, h] at hB_tail ⊢; linarith only [hB_tail])
   have hcount_id : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) +
       2 * ((M \ M_clean).ncard : ℝ) = h - 2 * (M_clean.ncard : ℝ) := by
     have hmv := G.ncard_matchedVertices_eq_two_mul hloop hM
@@ -708,11 +736,6 @@ theorem u2CubicPairBound_gaussian :
       (ncard_add_ncard_compl (G.matchedVertices M)).trans Nat.card_eq_fintype_card
     have hsdiff := ncard_sdiff_add_ncard_of_subset hclean (toFinite M)
     cast_linarith
-  have hmix_clean : (2 - 2 * lam) * (269265 / 1000000 : ℝ) +
-      (2 * lam - 1) * (2 * straddleBound ρ₀) ≤ 271212 / 1000000 + (2 * lam - 1) * (ξ / 4) := by
-    have hbase := clean_pair_convex_mix_le
-    dsimp only at hbase
-    nlinarith only [hbase, hstrad_le, hlam_half]
   have htop_eq : -T + K * δ = T := by
     have hKpos : (0 : ℝ) < K := Nat.cast_pos.mpr hK
     dsimp only [δ]; field_simp; ring
@@ -739,11 +762,9 @@ theorem u2CubicPairBound_gaussian :
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
     have hBc := hdev_lt hnm.1.2 fun e => by
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
-    have hW := ncard_lt_of_notMem_deviation (A := winEv i) hnm.2
-    have hWmean : ∑ e, P_meas.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
-      refine (Finset.sum_le_sum fun e _ =>
-        measureReal_window_le (unit e) (grid i) hδpos.le).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hE]
+    have hW : ({e | grid i ≤ edgeScore G q R ω e ∧
+        edgeScore G q R ω e < grid i + δ}.ncard : ℝ) <
+        3 / 2 * h * (δ / √(2 * π)) + c := hnm.2
     set t0 := grid i
     have hmean_unm : ∑ v : V, P_meas.real (unmatchedStraddleEvent G M q R t0 v) ≤
         ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) * straddleBound ρ₀ := by
@@ -761,13 +782,11 @@ theorem u2CubicPairBound_gaussian :
         (∑ e : E, P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e)) +
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) ≤
         2 * ((M \ M_clean).ncard : ℝ) * straddleBound ρ₀ +
-          (M_clean.ncard : ℝ) *
-            ((2 - 2 * lam) * (269265 / 1000000) + (2 * lam - 1) * (2 * straddleBound ρ₀)) := by
+          (M_clean.ncard : ℝ) * (271031 / 1000000) := by
       rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
       refine (Finset.sum_le_sum
           (g := fun e : E => (if e ∈ M \ M_clean then 2 * straddleBound ρ₀ else 0) +
-            (if e ∈ M_clean then (2 - 2 * lam) * (269265 / 1000000 : ℝ) +
-              (2 * lam - 1) * (2 * straddleBound ρ₀) else 0))
+            (if e ∈ M_clean then (271031 / 1000000 : ℝ) else 0))
           fun e _ => ?_).trans_eq (by
         simp only [Finset.sum_add_distrib, Finset.sum_ite_const_zero, nsmul_eq_mul,
           ← ncard_coe_finset, Finset.coe_filter, Finset.mem_univ, true_and, ofPred_mem_eq]
@@ -779,10 +798,12 @@ theorem u2CubicPairBound_gaussian :
             (measureReal_straddleEvent_le hloop h3 hq hρ0 hρ_ker t0 _))
         by_cases heC : e ∈ M_clean
         · have heD : e ∉ M \ M_clean := fun h => h.2 heC
-          have hhalf := measureReal_pairHalf_le hloop h3 heM hq hρ_lo hρ_ker t0
+          have hpair := measureReal_pair_clean_le hloop h3 heM hq hρ_lo hρ_ker t0
+          have hweight := mul_le_mul_of_nonneg_right hlam_max
+            (measureReal_nonneg (μ := P_meas) (s := pairBothEvent G M q R t0 e))
           simp only [pairAnyEvent, pairBothEvent, heM, heC, heD, ↓reduceIte,
-            measureReal_empty] at hone hhalf ⊢
-          nlinarith only [hone, hhalf, hlam1, hlam_half]
+            measureReal_empty, add_zero, zero_add] at hpair hweight ⊢
+          exact (add_le_add le_rfl hweight).trans hpair
         · have heD : e ∈ M \ M_clean := ⟨heM, heC⟩
           simp only [pairAnyEvent, pairBothEvent, heM, heC, heD, ↓reduceIte,
             measureReal_empty] at hone ⊢
@@ -795,17 +816,15 @@ theorem u2CubicPairBound_gaussian :
         (∑ e : E, P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e)) +
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) ≤
         (h - 2 * M_clean.ncard) * gaussianCoefficient +
-          (M_clean.ncard : ℝ) * (271212 / 1000000) + (ξ / 8) * h := by
+          (M_clean.ncard : ℝ) * (271031 / 1000000) + (ξ / 8) * h := by
       have hdirty : 0 ≤ h - 2 * (M_clean.ncard : ℝ) := by linarith only [hm_clean_le_half]
       have hmn : (0 : ℝ) ≤ M_clean.ncard := Nat.cast_nonneg _
       have h1 := mul_le_mul_of_nonneg_left hstrad_le hdirty
-      have h2 := mul_le_mul_of_nonneg_left hmix_clean hmn
-      have h3 := mul_le_mul_of_nonneg_left
-        (show (2 * lam - 1) * (ξ / 4) ≤ ξ / 4 by nlinarith only [hlam1, hξ]) hmn
+      have h2 := mul_nonneg hmn (show 0 ≤ ξ / 4 by positivity)
       have hcomb : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) * straddleBound ρ₀ +
           2 * ((M \ M_clean).ncard : ℝ) * straddleBound ρ₀ =
           (h - 2 * (M_clean.ncard : ℝ)) * straddleBound ρ₀ := by rw [← add_mul, hcount_id]
-      linarith only [hmean_unm, hmean_edges, hcomb, h1, h2, h3]
+      linarith only [hmean_unm, hmean_edges, hcomb, h1, h2]
     unfold Multigraph.weightedMatchingCost
     have hlam_bc : lam * ({e | e ∈ M_clean ∧
         G.PairStraddlesBoth (edgeScore G q R ω) (grid i) e}.ncard : ℝ) ≤
@@ -816,41 +835,43 @@ theorem u2CubicPairBound_gaussian :
         dsimp only [δ]; ring
       nlinarith only [this, hwin_val, hhpos]
     have hc_eps : 16 * c = (ξ / 4) * h := by dsimp only [c, ε]; ring
-    dsimp only [B_tot, t0, winEv, edgeScoreEvent, mem_ofPred_eq] at hexp_le hW hWmean hlam_bc ⊢
-    nlinarith only [hU, hA, hBd, hlam_bc, hW, hWmean, hwin_h, hexp_le, hc_eps, hξ, hhpos]
+    dsimp only [B_tot, t0] at hexp_le hlam_bc ⊢
+    nlinarith only [hU, hA, hBd, hlam_bc, hW, hwin_h, hexp_le, hc_eps, hξ, hhpos]
+  have htail_eq : 12 * (3 / 2 * h * (1 / T ^ 2) + ε * h) = h * (18 / T ^ 2 + 12 * ε) := by ring
+  have hlo' : ({e | edgeScore G q R ω e < -T}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hlo
+  have hhi' : ({e | T ≤ edgeScore G q R ω e}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hhi
   obtain ⟨σ, hσ⟩ := G.exists_u2_pairNode_layout hloop h3 hM hclean hlam0 hlam1
     (edgeScore G q R ω) hδpos K (a := -T) (B := B_tot)
-    (tail (· < -T) (fun x hx => by
-      rw [abs_of_neg (by linarith only [hx, hT])]; linarith only [hx]) hlo)
-    (by rw [htop_eq]; exact tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhi) hgrid_mid
+    (by linarith only [hlo', hB_tail, htail_eq])
+    (by rw [htop_eq]; linarith only [hhi', hB_tail, htail_eq]) hgrid_mid
   refine ⟨σ, fun s => ?_⟩
   have hs := hσ s
   rwa [show 1 - lam = 2 - Real.logb 2 3 by dsimp only [lam]; ring] at hs
 
 /-! ### Explicit rational lower bounds on the `U₂` coefficients -/
 
-/-- **The `U₂` circuit-size coefficient is at least `4.6362` (`46362 / 10000`).** -/
-theorem u2CircuitCoefficient_ge_46362 :
-    (46362 / 10000 : ℝ) ≤
-      1 + (1 - (2 * gaussianCoefficient - 271212 / 1000000)) /
-        ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * gaussianCoefficient)) := by
+/-- **The `U₂` circuit-size coefficient is at least `4.6377` (`46377 / 10000`).** -/
+theorem u2CircuitCoefficient_ge_46377 :
+    (46377 / 10000 : ℝ) ≤
+      1 + (1 - (2 * gaussianCoefficient - 271031 / 1000000)) /
+        ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * gaussianCoefficient)) := by
   have hp_hi := two_mul_gaussianCoefficient_le
-  have hp_lo := le_two_mul_gaussianCoefficient
-  have hden_pos : 0 < (7 / 8 : ℝ) * (271212 / 1000000) + (1 / 8) * (2 * gaussianCoefficient) := by
-    linarith
-  rw [ ← sub_le_iff_le_add', le_div_iff₀ hden_pos]
-  linarith
-
-/-- **The `U₂` quadratic-form correlation threshold is at least `2.8007` (`28007 / 10000`).** -/
-theorem u2CorrelationThreshold_ge_28007 :
-    (28007 / 10000 : ℝ) ≤
-      1 + (1 / 2 - (2 * gaussianCoefficient - 271212 / 1000000)) /
-        ((7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * gaussianCoefficient)) := by
-  have hp_hi := two_mul_gaussianCoefficient_le
-  have hp_lo := le_two_mul_gaussianCoefficient
-  have hden_pos : 0 < (7 / 8 : ℝ) * (271212 / 1000000) + (1 / 8) * (2 * gaussianCoefficient) := by
+  have hp_lo := gaussianCoefficient_pos
+  have hden_pos : 0 < (7 / 8 : ℝ) * (271031 / 1000000) + (1 / 8) * (2 * gaussianCoefficient) := by
     linarith
   rw [← sub_le_iff_le_add', le_div_iff₀ hden_pos]
+  linarith
+
+/-- **The `U₂` quadratic-form correlation threshold exceeds `2.80108` (`280108 / 100000`).** -/
+theorem u2CorrelationThreshold_gt_280108 :
+    (280108 / 100000 : ℝ) <
+      1 + (1 / 2 - (2 * gaussianCoefficient - 271031 / 1000000)) /
+        ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * gaussianCoefficient)) := by
+  have hp_hi := two_mul_gaussianCoefficient_le
+  have hp_lo := gaussianCoefficient_pos
+  have hden_pos : 0 < (7 / 8 : ℝ) * (271031 / 1000000) + (1 / 8) * (2 * gaussianCoefficient) := by
+    linarith
+  rw [← sub_lt_iff_lt_add', lt_div_iff₀ hden_pos]
   linarith
 
 end Cslib.Circuits.Frontier.Gaussian

@@ -96,8 +96,39 @@ noncomputable def controlEquiv : Unit ≃ Fin 1 := Fintype.equivFin Unit
 
 /-- The window contains blanks, written zeros and written ones. -/
 def view : View 1 Unit 2 :=
-  ((some (), fun _ => 1, .accept), fun _ port residue =>
-    if port = 0 then none else if residue = 0 then some false else some true)
+  ⟨⟨some (), fun _ => 1, .accept⟩, fun _ port residue =>
+    if port = 0 then none else if residue = 0 then some false else some true⟩
+
+private def unitEquiv : Unit ≃ Fin 1 :=
+  { toFun := fun _ => 0, invFun := fun _ => (),
+    left_inv := fun _ => rfl, right_inv := fun i => (Fin.eq_zero i).symm }
+
+-- Executable round-trip of `View` through `Encoding.encode`/`decode` and `acceptingView`.
+example :
+    (Encoding.decode unitEquiv (Encoding.encode unitEquiv (some view))).map
+      (fun v => (v.control.state, v.control.track)) = some (some (), .accept) ∧
+    (Encoding.decode unitEquiv (Encoding.encode unitEquiv (some view))).map
+      (fun v => ((v.control.offsets none).val, (v.control.offsets (some 0)).val)) =
+      some (1, 1) ∧
+    (Encoding.decode unitEquiv (Encoding.encode unitEquiv (some view))).map
+      (fun v => [v.window 0 0 0, v.window 0 1 0, v.window 0 2 1]) =
+      some [none, some false, some true] := by
+  decide
+
+example :
+    (Encoding.decode (k := 1) (b := 2) unitEquiv
+      (Encoding.encode unitEquiv none)).isNone = true := by
+  decide
+
+example :
+    acceptingView view = false ∧
+      acceptingView
+        { view with control := { view.control with state := (none : Option Unit) } } = true ∧
+      acceptingView
+        { view with
+          control := { view.control with state := (none : Option Unit), track := .other } } =
+        false := by
+  decide
 
 example : Encoding.width 1 1 2 = 21 := by
   rw [Encoding.width_eq]
@@ -368,7 +399,7 @@ example : observe ((Interpolation.machine haltedControl code).runFrom [true]
     (Interpolation.initial params) 2) = some (1, 0) := by decide
 example : observe ((Interpolation.machine haltedControl code).runFrom [true]
     (Interpolation.initial params) 5) = some (2, 0) := by decide
-example : (Interpolation.start (k := 0) code ⟨params, 1, 0⟩).1 = (1, 0) := rfl
+example : (Interpolation.start (k := 0) code ⟨params, 1, 0⟩).context = ⟨1, 0⟩ := rfl
 
 end CslibFrontierTests.GateInterpolation
 end
@@ -530,12 +561,17 @@ example : ImplicitPath.lookupIndex 1 ⟨schedule, 3, [0, 0, 0, 0]⟩ = none := b
 example : ImplicitPath.lookupIndex 0 ⟨0, 0, []⟩ = some 0 := rfl
 example : ImplicitPath.lookupIndex 0 ⟨0, 0, [0]⟩ = none := by decide
 
+-- `InitialChunk.encArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : InitialChunk.Args) :
+    InitialChunk.encArgs a = encProd encNat encNat (a.chunkWidth, a.chunk) :=
+  rfl
+
 example : (InitialChunk.headerWord QueryReplayGate.reader code).length = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (2, 0) = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1, 1) = 1 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (2, 6) = 0 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1000000000, 0) = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1000000000, 1) = 0 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨2, 0⟩ = 3 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1, 1⟩ = 1 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨2, 6⟩ = 0 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1000000000, 0⟩ = 3 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1000000000, 1⟩ = 0 := by decide
 
 end CslibFrontierTests.ImplicitBlockPath
 end

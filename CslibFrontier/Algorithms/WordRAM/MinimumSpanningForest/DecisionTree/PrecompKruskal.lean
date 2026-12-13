@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
-public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Bitmask Decoding, Enumeration Primitives, and In-Memory Kruskal for DT Precomputation
@@ -158,10 +158,6 @@ word_enc_structure dtKruskalProgArgsWords : DTKruskalProgArgs where
 instance : WordEncoding DTKruskalProgArgs := ⟨6, dtKruskalProgArgsWords⟩
 
 /-! ## Section 2: Private Step Programs and Pure Arithmetic Helpers -/
-
-private theorem choose_two_succ (n : ℕ) : (n + 1).choose 2 = n.choose 2 + n := by
-  rw [Nat.choose_succ_succ]
-  simp [Nat.add_comm]
 
 private theorem testBit_or_one_shiftLeft (m k b : ℕ) :
     (m ||| (1 <<< k)).testBit b = (m.testBit b || decide (b = k)) := by
@@ -481,11 +477,7 @@ theorem dtFillAllPairsProg_spec {w : ℕ} {d : DTPairsArgs} {s : Memory.State}
         res = d.numV.choose 2 ∧
         s'.frontier = s.frontier ∧
         Memory.WellFormed w s' ∧
-        ∀ k (hk : k < d.numV.choose 2),
-          s'.mem (d.arrA + k) =
-            ((allPairs d.numV)[k]'(by rw [length_allPairs]; exact hk)).1.val ∧
-          s'.mem (d.arrB + k) =
-            ((allPairs d.numV)[k]'(by rw [length_allPairs]; exact hk)).2.val := by
+        HoldsAllPairs d.numV d.arrA d.arrB s'.mem := by
   rcases d with ⟨arrA, arrB, numV⟩
   dsimp only [dtFillAllPairsProgSafe] at hsafe
   dsimp only
@@ -504,7 +496,7 @@ theorem dtFillAllPairsProg_spec {w : ℕ} {d : DTPairsArgs} {s : Memory.State}
       (fun b hb acc t ⟨hacc, htfr, hwt, hprev⟩ _ => by
         dsimp only at hb
         have hch_b1 : (b + 1).choose 2 ≤ numV.choose 2 := Nat.choose_le_choose 2 hb
-        have hsucc : (b + 1).choose 2 = b.choose 2 + b := choose_two_succ b
+        have hsucc : (b + 1).choose 2 = b.choose 2 + b := Nat.choose_two_succ b
         let innEnv : DTPairsInnerEnv := ⟨arrA, arrB, b⟩
         let innInv (i iacc : ℕ) (it : Memory.State) : Prop :=
           iacc = b.choose 2 + i ∧ it.frontier = t.frontier ∧ Memory.WellFormed w it ∧
@@ -725,9 +717,7 @@ private theorem length_maskPrefixPairs_le (r mask k : ℕ) :
 theorem dtDecodeMaskProg_spec {w r0 : ℕ} {d : DTDecodeMaskArgs} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hsafe : dtDecodeMaskProgSafe w d s)
     (hmaxE : d.maxE = r0.choose 2)
-    (hpairs : ∀ k (hk : k < r0.choose 2),
-      s.mem (d.r0PairA + k) = ((allPairs r0)[k]'(by rw [length_allPairs]; exact hk)).1.val ∧
-      s.mem (d.r0PairB + k) = ((allPairs r0)[k]'(by rw [length_allPairs]; exact hk)).2.val)
+    (hpairs : HoldsAllPairs r0 d.r0PairA d.r0PairB s.mem)
     (hduv : d.edgeU + r0.choose 2 ≤ d.edgeV ∨ d.edgeV + r0.choose 2 ≤ d.edgeU)
     (hdup : d.edgeU + r0.choose 2 ≤ d.edgePair ∨ d.edgePair + r0.choose 2 ≤ d.edgeU)
     (hdvp : d.edgeV + r0.choose 2 ≤ d.edgePair ∨ d.edgePair + r0.choose 2 ≤ d.edgeV)
@@ -993,6 +983,98 @@ private theorem mem_eq_of_disj_Ico {s t : Memory.State} {base len aBase aLen i :
     simp only [Set.mem_Ico] at hmem
     omega
 
+private theorem maskOfFinset_insert_eq_or {e : ℕ} (S : Finset (Fin e)) (i₀ : Fin e) :
+    maskOfFinset (insert i₀ S) = maskOfFinset S ||| (1 <<< i₀.val) := by
+  apply Nat.eq_of_testBit_eq
+  intro b
+  rw [testBit_or_one_shiftLeft, testBit_maskOfFinset, testBit_maskOfFinset]
+  by_cases hbe : b < e
+  · by_cases hbi : b = i₀.val
+    · subst hbi; simp [i₀.isLt, Finset.mem_insert]
+    · simp [hbe, Finset.mem_insert, Fin.ext_iff, hbi]
+  · simp [hbe, show b ≠ i₀.val by omega]
+
+private theorem kruskal_pref_step {r0 e rk : ℕ} (ends : Fin e → Sym2 (Fin r0))
+    (p : Equiv.Perm (Fin e)) (hrk : rk < e) {u v : Fin r0}
+    (hui0 : ends (p.symm ⟨rk, hrk⟩) = s(u, v)) :
+    let i0 : Fin e := p.symm ⟨rk, hrk⟩
+    let prefE (k : ℕ) : Set (Fin e) := {i : Fin e | (p i).val < k}
+    let prefM (k : ℕ) : Finset (Fin e) :=
+      (Cslib.Multigraph.msf ends p Finset.univ).filter fun i : Fin e => (p i).val < k
+    prefE (rk + 1) = insert i0 (prefE rk) ∧
+    (i0 ∈ Cslib.Multigraph.msf ends p Finset.univ ↔ ¬Cslib.Multigraph.Joins ends (prefE rk) u v) ∧
+    (Cslib.Multigraph.Joins ends (prefE rk) u v → prefM (rk + 1) = prefM rk) ∧
+    (¬Cslib.Multigraph.Joins ends (prefE rk) u v → prefM (rk + 1) = insert i0 (prefM rk)) := by
+  intro i0 prefE prefM
+  have hpi0 : (p i0).val = rk := by simp [i0]
+  have hlt_iff (j : Fin e) : (p j).val < rk + 1 ↔ j = i0 ∨ (p j).val < rk :=
+    ⟨fun h => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp h)).elim .inr
+      (fun he => .inl (p.injective (Fin.ext (he.trans hpi0.symm)))),
+     fun h => h.elim (· ▸ hpi0.symm ▸ Nat.lt_succ_self rk) Nat.lt_succ_of_lt⟩
+  have hi0_msf : i0 ∈ Cslib.Multigraph.msf ends p Finset.univ ↔
+      ¬Cslib.Multigraph.Joins ends (prefE rk) u v := by
+    rw [Cslib.Multigraph.mem_msf_iff p hui0, show {f | f ∈ (Finset.univ : Finset (Fin e)) ∧
+      p f < p i0} = prefE rk from Set.ext fun j => by simp [prefE, Fin.lt_def, hpi0]]
+    simp
+  refine ⟨Set.ext fun j => by simpa [prefE] using hlt_iff j, hi0_msf,
+    fun hj_uv => Finset.ext fun j => by
+      simp only [prefM, Finset.mem_filter, hlt_iff]
+      exact ⟨fun ⟨hj, h⟩ => ⟨hj, h.resolve_left fun hji => hi0_msf.mp (hji ▸ hj) hj_uv⟩,
+        fun ⟨hj, h⟩ => ⟨hj, .inr h⟩⟩,
+    fun hj_uv => Finset.ext fun j => by
+      simp only [prefM, Finset.mem_filter, Finset.mem_insert, hlt_iff]
+      exact ⟨fun ⟨hj, h⟩ => h.imp_right (⟨hj, ·⟩),
+        fun h => h.elim (fun hji => by subst hji; exact ⟨hi0_msf.mpr hj_uv, .inl rfl⟩)
+          fun ⟨hj, h⟩ => ⟨hj, .inr h⟩⟩⟩
+
+private theorem joins_insert_of_merge {r0 e : ℕ} {ends : Fin e → Sym2 (Fin r0)} {E : Set (Fin e)}
+    {c : Fin r0 → ℕ} (hconn : ∀ x y : Fin r0, c x = c y ↔ Cslib.Multigraph.Joins ends E x y)
+    {i0 : Fin e} {u v : Fin r0} (hui0 : ends i0 = s(u, v)) (x y : Fin r0) :
+    (if c x = c u then c v else c x) = (if c y = c u then c v else c y) ↔
+      Cslib.Multigraph.Joins ends (insert i0 E) x y := by
+  rw [merge_eq_iff, Cslib.Multigraph.joins_insert_iff]
+  simp only [hconn]
+  refine ⟨fun h => h.elim .inl fun h => h.elim
+      (fun ⟨h1, h2⟩ => .inr ⟨u, v, hui0, h1, h2.symm⟩)
+      (fun ⟨h1, h2⟩ => .inr ⟨v, u, hui0.trans Sym2.eq_swap, h1, h2.symm⟩),
+    fun h => h.elim .inl fun ⟨a', b', hab', hxa', hb'y⟩ => ?_⟩
+  rcases Sym2.eq_iff.mp (hui0.symm.trans hab') with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact .inr (.inl ⟨hxa', hb'y.symm⟩)
+  · exact .inr (.inr ⟨hxa', hb'y.symm⟩)
+
+private theorem dtKruskalEdgeBody_step_framed {w r0 e edgeU edgeV orderArr compArr rk sacc : ℕ}
+    {s t : Memory.State} (hwt : Memory.WellFormed w t) (htfr : t.frontier = s.frontier)
+    (htmod : ∀ a < s.frontier, a ∉ Set.Ico compArr (compArr + r0) → t.mem a = s.mem a)
+    (hca : compArr + r0 ≤ s.frontier) (hoa : orderArr + e ≤ s.frontier)
+    (heu : edgeU + e ≤ s.frontier) (hev : edgeV + e ≤ s.frontier)
+    (hco : compArr + r0 ≤ orderArr ∨ orderArr + e ≤ compArr)
+    (hcu : compArr + r0 ≤ edgeU ∨ edgeU + e ≤ compArr)
+    (hcv : compArr + r0 ≤ edgeV ∨ edgeV + e ≤ compArr)
+    (hrk : rk < e) {idx u v : ℕ} (hidx : s.mem (orderArr + rk) = idx) (hidx_lt : idx < e)
+    (hu : s.mem (edgeU + idx) = u) (hu_lt : u < r0)
+    (hv : s.mem (edgeV + idx) = v) (hv_lt : v < r0) :
+    let cu := t.mem (compArr + u)
+    let cv := t.mem (compArr + v)
+    Memory.FramedTriple w t
+      (dtKruskalEdgeBody ((⟨r0, edgeU, edgeV, orderArr, compArr⟩, rk), sacc))
+      (5 + 2 * r0) (Set.Ico compArr (compArr + r0)) fun res t' =>
+        res = (if cu = cv then sacc else sacc ||| (1 <<< idx)) ∧
+        t'.frontier = s.frontier ∧ Memory.WellFormed w t' ∧
+        (∀ a < s.frontier, a ∉ Set.Ico compArr (compArr + r0) → t'.mem a = s.mem a) ∧
+        ∀ x < r0, t'.mem (compArr + x) =
+          if t.mem (compArr + x) = cu then cv else t.mem (compArr + x) := by
+  have hidx_val : t.mem (orderArr + rk) = idx := (mem_eq_of_disj_Ico htmod hoa hrk hco).trans hidx
+  have hu_val : t.mem (edgeU + idx) = u := (mem_eq_of_disj_Ico htmod heu hidx_lt hcu).trans hu
+  have hv_val : t.mem (edgeV + idx) = v := (mem_eq_of_disj_Ico htmod hev hidx_lt hcv).trans hv
+  refine dtKruskalEdgeBody_triple (by omega) (by omega) (by omega)
+    (by rw [hidx_val, hu_val]; omega) (by rw [hidx_val, hv_val]; omega) ?_
+  rw [hidx_val, hu_val, hv_val]
+  refine (dtKruskalMerge_spec (w := w) (r0 := r0) (compArr := compArr)
+    (cu := t.mem (compArr + u)) (cv := t.mem (compArr + v)) (idx := idx) (msfMask := sacc)
+    hwt (by omega) (hwt.mem_fits _)).mono le_rfl fun res t' ⟨rfl, hfr, hwf', hmod_step, harr⟩ =>
+    ⟨rfl, hfr.trans htfr, hwf',
+      fun a ha haS => (hmod_step a (by omega) haS).trans (htmod a ha haS), harr⟩
+
 /-- Framed specification for `dtKruskalMaskProg`. -/
 theorem dtKruskalMaskProg_spec {w : ℕ} {d : DTKruskalProgArgs} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hsafe : dtKruskalMaskProgSafe w d s)
@@ -1044,105 +1126,28 @@ theorem dtKruskalMaskProg_spec {w : ℕ} {d : DTKruskalProgArgs} {s : Memory.Sta
           exact Fin.ext_iff.symm⟩
       (fun rk hrk sacc t ⟨hacc, htfr, hwt, htmod, hcomp_lt, hconn⟩ _ => by
         let i0 : Fin e := p.symm ⟨rk, hrk⟩
-        have hi0_lt : i0.val < e := i0.isLt
-        have hpi0 : (p i0).val = rk := by simp [i0]
-        have hidx_val : t.mem (orderArr + rk) = i0.val :=
-          (mem_eq_of_disj_Ico htmod hoa hrk hco).trans (hord rk hrk)
         obtain ⟨u, v, hui0, hu_orig, hv_orig⟩ := hends i0
-        have hu_lt : u.val < r0 := u.isLt
-        have hv_lt : v.val < r0 := v.isLt
-        have hu_val : t.mem (edgeU + i0.val) = u.val :=
-          (mem_eq_of_disj_Ico htmod heu hi0_lt hcu).trans hu_orig
-        have hv_val : t.mem (edgeV + i0.val) = v.val :=
-          (mem_eq_of_disj_Ico htmod hev hi0_lt hcv).trans hv_orig
-        let cu := t.mem (compArr + u.val)
-        let cv := t.mem (compArr + v.val)
-        have hm_tri := dtKruskalMerge_spec (w := w) (r0 := r0) (compArr := compArr)
-          (cu := cu) (cv := cv) (idx := i0.val) (msfMask := sacc)
-          hwt (by omega) (hwt.mem_fits _)
-        have hprefE_step : prefE (rk + 1) = insert i0 (prefE rk) := by
-          ext j
-          simp only [prefE, Set.mem_ofPred_eq, Set.mem_insert_iff]
-          constructor
-          · intro hj
-            by_cases hjk : (p j).val = rk
-            · exact Or.inl (p.injective (Fin.ext (hjk.trans hpi0.symm)))
-            · exact Or.inr (by omega)
-          · rintro (rfl | hj)
-            · exact hpi0.symm ▸ Nat.lt_succ_self rk
-            · omega
-        have hflt_eq : {f | f ∈ (Finset.univ : Finset (Fin e)) ∧ p f < p i0} = prefE rk := by
-          ext j
-          simp only [Set.mem_ofPred_eq, Finset.mem_univ, true_and, prefE, Fin.lt_def, hpi0]
-        have hi0_msf : i0 ∈ Cslib.Multigraph.msf ends p Finset.univ ↔ cu ≠ cv := by
-          rw [Cslib.Multigraph.mem_msf_iff p hui0, hflt_eq, ← hconn u v]
-          simp [cu, cv]
-        have hprefM_step : prefM (rk + 1) =
-            if cu = cv then prefM rk else insert i0 (prefM rk) := by
-          split_ifs with heq
-          · ext j
-            simp only [prefM, Finset.mem_filter]
-            refine ⟨fun ⟨hj, hlt⟩ => ⟨hj, ?_⟩, fun ⟨hj, hlt⟩ => ⟨hj, by omega⟩⟩
-            by_contra hge
-            have hjeq : j = i0 := p.injective (Fin.ext (by omega))
-            subst hjeq
-            exact (hi0_msf.mp hj) heq
-          · ext j
-            simp only [prefM, Finset.mem_filter, Finset.mem_insert]
-            constructor
-            · rintro ⟨hj, hlt⟩
-              by_cases hje : (p j).val = rk
-              · exact Or.inl (p.injective (Fin.ext (hje.trans hpi0.symm)))
-              · exact Or.inr ⟨hj, by omega⟩
-            · rintro (rfl | ⟨hj, hlt⟩)
-              · exact ⟨hi0_msf.mpr heq, hpi0.symm ▸ Nat.lt_succ_self rk⟩
-              · exact ⟨hj, by omega⟩
-        have hacc_next : (if cu = cv then sacc else sacc ||| (1 <<< i0.val)) =
-            maskOfFinset (prefM (rk + 1)) := by
-          rw [hprefM_step]
-          split_ifs with heq
-          · exact hacc
-          · rw [hacc]
-            apply Nat.eq_of_testBit_eq
-            intro b
-            rw [testBit_or_one_shiftLeft, testBit_maskOfFinset, testBit_maskOfFinset]
-            by_cases hbe : b < e
-            · by_cases hbi : b = i0.val
-              · subst hbi
-                simp [i0.isLt, Finset.mem_insert]
-              · simp [hbe, Finset.mem_insert, Fin.ext_iff, hbi]
-            · simp [hbe, show b ≠ i0.val by omega]
-        refine dtKruskalEdgeBody_triple (by omega) (by omega) (by omega)
-          (by
-            rw [hidx_val, hu_val]
-            omega)
-          (by
-            rw [hidx_val, hv_val]
-            omega) ?_
-        rw [hidx_val, hu_val, hv_val]
-        refine hm_tri.mono le_rfl fun res t' h => ?_
-        rcases h with ⟨rfl, hfr, hwf', hmod_step, harr⟩
-        refine ⟨hacc_next, hfr.trans htfr, hwf', fun a ha haS => ?_, fun x hx => ?_,
-          fun x y => ?_⟩
-        · exact (hmod_step a (by omega) haS).trans (htmod a ha haS)
+        obtain ⟨hprefE_step, -, hprefM_eq, hprefM_ins⟩ := kruskal_pref_step ends p hrk hui0
+        have hstep := dtKruskalEdgeBody_step_framed (sacc := sacc) hwt htfr htmod hca hoa heu hev
+          hco hcu hcv hrk (hord rk hrk) i0.isLt hu_orig u.isLt hv_orig v.isLt
+        refine hstep.mono le_rfl fun res t' ⟨hres, hfr, hwf', hmod', harr⟩ => ?_
+        refine ⟨?_, hfr, hwf', hmod', fun x hx => ?_, fun x y => ?_⟩
+        · rw [hres]
+          dsimp only [prefM] at hacc ⊢
+          dsimp only at hprefM_eq hprefM_ins
+          by_cases hcu_cv : t.mem (compArr + u.val) = t.mem (compArr + v.val)
+          · simp only [hcu_cv, ↓reduceIte, hprefM_eq ((hconn u v).mp hcu_cv), hacc]
+          · simp only [hcu_cv, ↓reduceIte, hprefM_ins (mt (hconn u v).mpr hcu_cv), hacc,
+              maskOfFinset_insert_eq_or]
         · rw [harr x hx]
           split_ifs
           · exact hcomp_lt v.val v.isLt
           · exact hcomp_lt x hx
-        · rw [harr x.val x.isLt, harr y.val y.isLt, merge_eq_iff, hprefE_step,
-            Cslib.Multigraph.joins_insert_iff]
-          simp only [← hconn]
-          constructor
-          · rintro (hxy | ⟨hxu, hyv⟩ | ⟨hxv, hyu⟩)
-            · exact Or.inl hxy
-            · exact Or.inr ⟨u, v, hui0, hxu, hyv.symm⟩
-            · exact Or.inr ⟨v, u, hui0.trans Sym2.eq_swap, hxv, hyu.symm⟩
-          · rintro (hxy | ⟨a', b', hab', hxa', hb'y⟩)
-            · exact Or.inl hxy
-            · rw [hui0, Sym2.eq_iff] at hab'
-              rcases hab' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-              · exact Or.inr (Or.inl ⟨hxa', hb'y.symm⟩)
-              · exact Or.inr (Or.inr ⟨hxa', hb'y.symm⟩))
+        · dsimp only [prefE]
+          dsimp only at hprefE_step
+          rw [harr x.val x.isLt, harr y.val y.isLt, hprefE_step]
+          exact joins_insert_of_merge (c := fun z : Fin r0 => t.mem (compArr + z.val)) hconn
+            hui0 x y)
       fun _ _ h _ => ⟨by rw [h.1, hprefM_all], h.2.1, h.2.2.1⟩
   exact (htri1.seq subset_rfl hloop).mono (by rw [Nat.mul_comm]) fun _ _ h => h
 
@@ -1182,32 +1187,20 @@ private theorem dtKruskalMaskProg_safe_raw_aux {w r0 e edgeU edgeV orderArr comp
     (env := kEnv) (n := e) (init := 0) (c := 5 + 2 * r0) (S := S) (Q := kInv e) kInv
     ⟨Nat.two_pow_pos e, hfr1, hwf1, fun a ha haS => hmod1.mem_eq_of_not_mem ha haS⟩
     (fun rk hrk sacc t ⟨hacc_lt, htfr, hwt, htmod⟩ _ => by
-      let idx := t.mem (orderArr + rk)
-      have hidx_eq : idx = s.mem (orderArr + rk) := mem_eq_of_disj_Ico htmod hoa hrk hco
-      have hidx_lt : idx < e := hidx_eq ▸ hord rk hrk
-      let u := t.mem (edgeU + idx)
-      let v := t.mem (edgeV + idx)
-      have hu_lt : u < r0 := by
-        simpa only [u, mem_eq_of_disj_Ico htmod heu hidx_lt hcu] using (hends idx hidx_lt).1
-      have hv_lt : v < r0 := by
-        simpa only [v, mem_eq_of_disj_Ico htmod hev hidx_lt hcv] using (hends idx hidx_lt).2
+      let idx := s.mem (orderArr + rk)
+      have hidx_eq : t.mem (orderArr + rk) = idx := mem_eq_of_disj_Ico htmod hoa hrk hco
+      have hidx_lt : idx < e := hord rk hrk
       have hmsf_lt : sacc ||| (1 <<< idx) < 2 ^ e := by
         rw [Nat.shiftLeft_eq, one_mul]
         exact Nat.or_lt_two_pow hacc_lt (Nat.pow_lt_pow_right (by decide) hidx_lt)
       refine ⟨⟨h2, ?_⟩, ?_⟩
       · dsimp only [dtKruskalEdgeBodySafe, kEnv]
+        rw [hidx_eq]
         exact h2e_fit.of_le hmsf_lt.le
-      refine dtKruskalEdgeBody_triple (by omega)
-        (by change edgeU + idx < t.frontier; omega)
-        (by change edgeV + idx < t.frontier; omega)
-        (by change compArr + u < t.frontier; omega)
-        (by change compArr + v < t.frontier; omega) ?_
-      refine (dtKruskalMerge_spec (w := w) (r0 := r0) (compArr := compArr)
-        (cu := t.mem (compArr + u)) (cv := t.mem (compArr + v)) (idx := idx) (msfMask := sacc)
-        hwt (by omega) (hwt.mem_fits _)).mono le_rfl fun res t' h => ?_
-      rcases h with ⟨rfl, hfr, hwf', hmod_step, _⟩
-      refine ⟨by split_ifs <;> [exact hacc_lt; exact hmsf_lt], hfr.trans htfr, hwf',
-        fun a ha haS => (hmod_step a (by omega) haS).trans (htmod a ha haS)⟩)
+      exact (dtKruskalEdgeBody_step_framed (sacc := sacc) hwt htfr htmod hca hoa heu hev hco hcu
+        hcv hrk rfl hidx_lt rfl (hends idx hidx_lt).1 rfl (hends idx hidx_lt).2).mono le_rfl
+        fun res t' ⟨hres, hfr, hwf', hmod', _⟩ =>
+          ⟨by rw [hres]; split_ifs <;> [exact hacc_lt; exact hmsf_lt], hfr, hwf', hmod'⟩)
     fun _ _ h _ => h).1
 
 /-- `dtKruskalMaskProg` is uniformly realized with `work = 0`. -/

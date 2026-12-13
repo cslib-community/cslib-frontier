@@ -419,9 +419,11 @@ theorem computableInPolyTime_nativeParentPacking (hr : ComputableInPolyTime r en
     (ha : ComputableInPolyTime a encIn encUnary)
     (hD : ComputableInPolyTime D encIn (DescribedNetwork.encDescribed (VertexDesc.enc encT))) :
     ComputableInPolyTime (fun x => nativeParentPacking (r x) (a x) (D x)) encIn
-      PacketPacking.encNativePacking := by
-  have _ := PacketPacking.computableInPolyTime_nativePacking
-  polytime [nativeParentPacking]
+      PacketPacking.encNativePacking :=
+  PacketPacking.computableInPolyTime_nativePacking.comp
+    (g := fun x =>
+      ⟨⟨r x, (D x).vertices.length - r x, a x⟩, 64, (D x).edgeEnds.map fun e => (e.1, e.2 - r x)⟩)
+    (by open scoped Cslib.PacketPacking in polytime)
 
 /-- **The number of packets of the native parent packing in unary** is polynomial-time, with `a`
 and `2 ^ a` in unary. -/

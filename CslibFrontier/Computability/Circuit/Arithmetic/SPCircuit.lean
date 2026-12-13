@@ -54,9 +54,13 @@ Lemma 15, §5, p. 12], which depends on the size convention.
 * `Cslib.Circuits.Arithmetic.SPCircuit.IsSimple`: product gates read pairwise distinct wires.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSimple`: product gates of a formula have pairwise
   distinct arguments.
+* `Cslib.Circuits.Arithmetic.SPCircuit.wireCount`,
+  `Cslib.Circuits.Arithmetic.SPCircuit.wireSize`: total input-wire count across all gates and
+  total wire-and-node size `C.size + C.wireCount + N`.
 * `Cslib.Circuits.Arithmetic.SPCircuit.productDepth`,
   `Cslib.Circuits.Arithmetic.SPCircuit.polynomial`: product-depth and the computed polynomial.
 * `Cslib.Circuits.Arithmetic.SPCircuit.toSPFormula`: the unfolded formula.
+* `Cslib.Circuits.Arithmetic.SPCircuit.mapScalars`: circuit scalar-ring change.
 
 ## Main results
 
@@ -68,6 +72,8 @@ Lemma 15, §5, p. 12], which depends on the size convention.
 * `Cslib.Circuits.Arithmetic.SPCircuit.isSimple_toCircuit`: conversely, the circuit of a simple
   formula is simple, computes its polynomial (`SPCircuit.polynomial_toCircuit`) and is no deeper
   in products (`SPCircuit.productDepth_toCircuit_le`).
+* `Cslib.Circuits.Arithmetic.SPCircuit.polynomial_mapScalars` and its `size`, `depth`,
+  `productDepth`, `wireCount`, and `wireSize` preservation lemmas.
 
 ## References
 
@@ -114,6 +120,26 @@ variable {K : Type u} {N : ℕ}
 graph without multiple edges. Sum gates may read a wire several times. -/
 def IsSimple (C : SPCircuit K N) : Prop :=
   ∀ k m, (C.program.lines k).op = .mul m → Function.Injective (C.program.lines k).wires
+
+/-- The total number of input wires read by all gates of an unbounded fan-in circuit (edge count
+with multiplicity in the circuit DAG). -/
+def wireCount (C : SPCircuit K N) : ℕ :=
+  ∑ k : Fin C.size, (C.program.lines k).op.arity
+
+/-- Total wire-and-node size of an unbounded-fan-in arithmetic circuit: the number of gates plus
+the total gate fan-in (`wireCount`) plus the number of input variables. -/
+def wireSize (C : SPCircuit K N) : ℕ :=
+  C.size + C.wireCount + N
+
+/-- Every single-output `SPCircuit` has positive `wireSize`. -/
+theorem wireSize_pos (C : SPCircuit K N) : 0 < C.wireSize := by
+  rcases C.outputs 0 with i | k
+  · have := i.pos
+    unfold wireSize
+    omega
+  · have := k.pos
+    unfold wireSize
+    omega
 
 /-- The product-depth: the largest number of product gates on a path from the output to an
 input. -/
@@ -199,6 +225,55 @@ theorem isSimple_toCircuit {F : SPFormula K N} (hF : F.IsSimple) :
   rw [Program.gateFormula_eq_gate] at h
   cases h with
   | gate _ _ hmul _ => exact (hmul m hop).of_comp
+
+/-! ### Scalar-ring change for circuits -/
+
+/-- Map the scalar constants of an `SPCircuit` along `f : K → L`. -/
+def mapScalars {K L : Type*} {N : ℕ} (C : SPCircuit K N) (f : K → L) : SPCircuit L N :=
+  C.mapOp (sigmaPiMapOp f)
+
+/-- Mapping scalars along a ring homomorphism `φ : K →+* L` applies `MvPolynomial.map φ` to the
+computed polynomial. -/
+@[simp] theorem polynomial_mapScalars {K L : Type*} [CommSemiring K] [CommSemiring L] {N : ℕ}
+    (φ : K →+* L) (C : SPCircuit K N) :
+    (C.mapScalars φ).polynomial = MvPolynomial.map φ C.polynomial := by
+  have := sigmaPiMapOp_preserves (φ : K → L) (MvPolynomial.C : L → MvPolynomial (Fin N) L)
+  rw [mapScalars, polynomial,
+    Circuit.eval_mapOp (I := sigmaPiInterpretationWith K (MvPolynomial.C ∘ φ)), polynomial]
+  exact ((congrFun (C.map_eval (sigmaPiMapHomomorphism φ) X) 0).trans
+    (congrArg (fun y => C.eval _ y 0) (funext fun i => map_X φ i))).symm
+
+/-- Scalar mapping preserves circuit `size`. -/
+@[simp] theorem size_mapScalars {K L : Type*} {N : ℕ} (f : K → L) (C : SPCircuit K N) :
+    (C.mapScalars f).size = C.size :=
+  Circuit.size_mapOp C
+
+/-- Scalar mapping preserves circuit `depth`. -/
+@[simp] theorem depth_mapScalars {K L : Type*} {N : ℕ} (f : K → L) (C : SPCircuit K N) :
+    (C.mapScalars f).depth = C.depth :=
+  Circuit.depth_mapOp C
+
+/-- Scalar mapping preserves circuit `productDepth`. -/
+@[simp] theorem productDepth_mapScalars {K L : Type*} {N : ℕ} (f : K → L) (C : SPCircuit K N) :
+    (C.mapScalars f).productDepth = C.productDepth := by
+  unfold mapScalars productDepth
+  rw [Circuit.depthWith_mapOp]
+  congr 1
+  ext op
+  cases op <;> rfl
+
+/-- Scalar mapping preserves circuit `wireCount`. -/
+@[simp] theorem wireCount_mapScalars {K L : Type*} {N : ℕ} (f : K → L) (C : SPCircuit K N) :
+    (C.mapScalars f).wireCount = C.wireCount := by
+  simp only [mapScalars, wireCount, Circuit.mapOp_program, Circuit.size_mapOp]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Program.lines_mapOp, Line.mapOp_op]
+  exact (sigmaPiMapOp f).arity_eq _
+
+/-- Scalar mapping preserves circuit `wireSize`. -/
+@[simp] theorem wireSize_mapScalars {K L : Type*} {N : ℕ} (f : K → L) (C : SPCircuit K N) :
+    (C.mapScalars f).wireSize = C.wireSize := by
+  simp [wireSize]
 
 end SPCircuit
 

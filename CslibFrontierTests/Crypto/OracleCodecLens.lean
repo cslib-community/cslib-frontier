@@ -28,7 +28,7 @@ Exercises the combinators on concrete, non-vacuous instances:
 3. `ProbOracleComp.plantedHandler` and `toOuterMeasure_bad_le_sum_planted` on an adaptive
    2-query program, plus `rfl` verification that `SymmetricCipher.encCCAToCIState` preserves
    exact encoded bit-words.
-4. `OracleCodec.queryWord`, `IsOraclePPTOn.queryWord`, and `IsOraclePPTOn.run_wordOracle_open`
+4. `OracleCodec.queryWord`, `IsOraclePPTOn.queryWord`, and `IsOraclePPTOn.run_functionOracle_open`
    on a concrete `Bool` codec (`fin2Codec`).
 -/
 
@@ -214,7 +214,8 @@ private theorem decode_fin2Codec_eq (req : Unit × List Bool) :
       if req.2.length == 1 then some (req.2.headD false) else none := by
   rcases req with ⟨⟨⟩, _ | ⟨b, _ | ⟨_, _⟩⟩⟩ <;> rfl
 
--- `IsOraclePPTOn.queryWord` and `IsOraclePPTOn.run_wordOracle_open` compose cleanly on `fin2Codec`.
+-- `IsOraclePPTOn.queryWord` and `IsOraclePPTOn.run_functionOracle_open` compose cleanly on
+-- `fin2Codec`.
 private theorem isOraclePPTOn_fin2Query :
     IsOraclePPTOn encBits encBool
       (fun w : List Bool =>
@@ -232,8 +233,8 @@ example :
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (fin2Codec.wordOracle (fun (q : Bool) (st : ℕ) =>
-              (pure (!q, st + 1) : WordOracleComp Empty (Bool × ℕ)))))
+            (fin2Codec.functionOracle (fun (q : Bool) (st : ℕ) =>
+              (pure (!q, st + 1) : FunctionOracleComp Empty (Bool × ℕ)))))
           (fin2Codec.queryWord (fun _ => 1) (fun _ r => r.headD false)
             (w.headD false))).run 0) := by
   have hdec : ComputableInPolyTime fin2Codec.decodeQuery
@@ -247,9 +248,9 @@ example :
   have htyped :
       IsOraclePPTOn (encProd encBits (encProd encBool encUnary)) (encProd encBool encUnary)
         (fun ⟨_, q, st⟩ =>
-          (pure (!q, st + 1) : WordOracleComp Empty (Bool × ℕ))) := by
+          (pure (!q, st + 1) : FunctionOracleComp Empty (Bool × ℕ))) := by
     ppt
-  refine isOraclePPTOn_fin2Query.run_wordOracle_open fin2Codec false
+  refine isOraclePPTOn_fin2Query.run_functionOracle_open fin2Codec false
     (source := encBits) (input := encBits) (output := encBool)
     (opEncoding := encFinEnum Unit) (queryEncoding := encBool) (replyEncoding := encBool)
     (stateEncoding := encUnary)

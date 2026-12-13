@@ -260,7 +260,7 @@ private theorem accept_inSpace :
     ComputableInSpace P.toNondeterministicQueryMachine.accept encConfig encBool
       fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => decide (i.finish = [true]))
-    (fun _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
+    (fun _ _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 /-- The labels of every branch are bounded by the largest label of the program, and the number of
 registers is fixed. -/

@@ -10,10 +10,11 @@ module
 import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe
 
 /-!
-# Concrete Non-Vacuity Witnesses for ReInsPIRe (`t = 1`) Security
+# Concrete Non-Vacuity Witnesses for ReInsPIRe (`t = 1`, `2D`) and vReinsPIRe Security
 
 External `module` witnesses (without `import all`) for
-`CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Security`:
+`CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Security` and
+`ReInsPIRe.VerifiableSecurity`:
 
 1. **Concrete `ReInsPIReFamily` witness (`witness_reinspireFamily_isPolyTime_and_validMargin`)**:
    instantiates `ReInsPIReFamily` with `m = 2, q = 65537, p = 2, bDec = 6, ℓ = 3, qA = 4096,
@@ -23,6 +24,9 @@ External `module` witnesses (without `import all`) for
    `reinspirePartitionedCPIR_proto`, `reinspireSingleServerCPIR_answer_encode`,
    `reinspireSingleServerCPIR_reconstruct_encode`, and specializes the
    `_of_automorphCircularSecure` headlines at `witnessFamily` without `import all`.
+3. **Non-degenerate `vReinsPIReCheatGame` witness (`witness_vReinsPIRe_cheatGame_p2_tight`)**:
+   evaluates `vReinsPIReVerify` inside `vReinsPIReCheatGame` (`p = 2, κ = 1`, `yBad2 ≠ D2 0`)
+   across all `(M, γ)` and attains exact cheating probability `1 / 2 < 1`.
 -/
 
 set_option linter.privateModule false
@@ -30,8 +34,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.ComputationalPIRReInsPIReSecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.Protocols.PIR.Computational
-open Turing.MultiTapeTM Encoding
-open scoped BigOperators
+open Cslib.Probability Turing.MultiTapeTM Encoding
+open scoped NNReal
 
 /-- Concrete constant-parameter `ReInsPIReFamily` (`d=4, q=65537, p=2, B_s=B_ksk=B_e=1`). -/
 private def witnessFamily : ReInsPIReFamily where
@@ -108,5 +112,38 @@ example {P₁ P₂ : ℕ} (nextIdx : (Fin P₁ → Fin 2 → ZMod 2) → Fin P�
         (fun _ => witness_reinspireFamily_isPolyTime_and_validMargin.2)
     let _ := @reinspire_palette_and_palette2_private_of_automorphCircularSecure
     True := trivial
+
+/-- Non-degenerate `vReinsPIReCheatGame` exact cheating-probability witness (`p = 2, κ = 1,
+N = 1, W = 1`): when an adversary returns `yBad2 ≠ D2 0`, `vReinsPIReCheatGame` exercises
+`vReinsPIReVerify` across all `(M, γ)` and attains exact probability `1 / 2 < 1`. -/
+theorem witness_vReinsPIRe_cheatGame_p2_tight :
+    let D2 : Matrix (Fin 1) (Fin 1) (ZMod 2) := !![1]
+    let yBad2 : Fin 1 → ZMod 2 := ![0]
+    let zZero : Fin 1 → Fin 1 → ZMod 2 := fun _ => ![0]
+    yBad2 ≠ D2 0 ∧
+      ((Game.succProbability (vReinsPIReCheatGame D2 0 (fun _ _ => PMF.pure ([] : List Bool))
+        (fun _ => PMF.pure (yBad2, zZero))) : ℝ≥0) : ℝ) = 1 / 2 ∧
+      ((1 / (2 : ℝ)) ^ 1 : ℝ) < 1 := by
+  extract_lets D2 yBad2 zZero
+  refine ⟨by decide, ?_, by norm_num⟩
+  rw [Game.coe_succProbability]
+  have hgame :
+      vReinsPIReCheatGame D2 0 (fun _ _ => PMF.pure ([] : List Bool))
+          (fun _ => PMF.pure (yBad2, zZero)) =
+        (PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (ZMod 2) × (Fin 1 → ZMod 2))).map
+          fun mg => decide (yBad2 ≠ D2 0 ∧
+            vReinsPIReVerify (vReinsPIReDigest mg.1 D2) mg.2 yBad2 zZero = true) := by
+    simp only [vReinsPIReCheatGame, PMF.map, PMF.pure_bind]
+    rfl
+  have htot : Fintype.card (Matrix (Fin 1) (Fin 1) (ZMod 2) × (Fin 1 → ZMod 2)) = 4 := by decide
+  have hcnt : (Finset.univ.filter fun mg : Matrix (Fin 1) (Fin 1) (ZMod 2) × (Fin 1 → ZMod 2) =>
+      yBad2 ≠ D2 0 ∧
+        vReinsPIReVerify (vReinsPIReDigest mg.1 D2) mg.2 yBad2 zZero = true).card = 2 := by
+    decide
+  rw [hgame, PMF.map_apply, tsum_fintype]
+  simp_rw [PMF.uniformOfFintype_apply, htot, eq_comm (a := true), decide_eq_true_eq]
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, hcnt]
+  simp only [Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_inv]
+  norm_num
 
 end CslibFrontierTests.Crypto.ComputationalPIRReInsPIReSecurity

@@ -138,6 +138,42 @@ example : otBitWidth 7 = 3 ∧ otBitWidth 17 = 5 ∧ otBitWidth 8 = 3 ∧
      let t := fun i => otMul2SenderPairs (4 : ZMod 8) m8 i (zmodToBits (6 : ZMod 8) i)
      (∑ i : Fin 3, m8 i) + (∑ i : Fin 3, t i) = (0 : ZMod 8)) := by decide
 
+-- External `module` transparency check: Section-2 functionalities/protocols/simulators and
+-- `shareMulFromOTSim`/`tripleFromOTMulSim` unfold cleanly without `import all`.
+example (x : Fin 2 → ZMod 7) :
+    otMul2Functionality 7 x = ProbComp.sampleAdditiveShares 2 (x 0 * x 1) ∧
+    (∀ res ∈ ((otMul2Protocol 7).evalWith (batchOTWorld (otBitWidth 7) (ZMod 7)) x).support,
+      res.2 0 + res.2 1 = x 0 * x 1) ∧
+    (shareMulFromOTSim 7 ∅ (fun i => (Finset.notMem_empty _ i.property).elim)
+        (fun i => (Finset.notMem_empty _ i.property).elim) =
+      pure (fun i : (∅ : Finset (Fin 2)) => (Finset.notMem_empty _ i.property).elim)) ∧
+    (ProbComp.eval
+        (tripleFromOTMulSim 7 ∅ (fun i => (Finset.notMem_empty _ i.property).elim)
+          (fun i => (Finset.notMem_empty _ i.property).elim)) =
+      PMF.pure (fun i : (∅ : Finset (Fin 2)) => (Finset.notMem_empty _ i.property).elim)) := by
+  refine ⟨rfl, ?_, ?_, ?_⟩
+  · intro res hres
+    have hpriv := congrArg (PMF.map Prod.snd)
+      (perfectSemiHonestPrivate_otMul2 7 (by decide) ∅ x)
+    have hmem : res.2 ∈ (((otMul2Protocol 7).realJoint
+        (batchOTWorld (otBitWidth 7) (ZMod 7)) ∅ x).map Prod.snd).support := by
+      rw [Protocol.realJoint, PMF.map_comp, PMF.mem_support_map_iff]
+      exact ⟨res, hres, rfl⟩
+    rw [← hpriv] at hmem
+    simp only [idealJoint, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
+      PMF.pure_map, PMF.bind_const, PMF.bind_pure, otMul2Functionality,
+      ProbComp.mem_support_sampleAdditiveShares_iff, Fin.sum_univ_two] at hmem
+    exact hmem
+  · simp only [shareMulFromOTSim, Finset.notMem_empty, ↓reduceDIte]
+    congr
+    funext i
+    exact (Finset.notMem_empty _ i.property).elim
+  · simp only [tripleFromOTMulSim, shareMulFromOTSim, Finset.notMem_empty, ↓reduceDIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    congr
+    funext i
+    exact (Finset.notMem_empty _ i.property).elim
+
 /-! ### 5. Fixed-group DDH-GMW concrete `receiverOracleRounds` counts -/
 
 private def twoPartyAndCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) where

@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Computational.RLWE.CoeffExpansion
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 
@@ -19,11 +18,12 @@ import CslibFrontier.Tactic.PPT
 
 External-module verification of `CslibFrontier.Crypto.Computational.RLWE.CoeffExpansion`:
 
-1. **Concrete expansion witness** (`witness_expand_m2_m3_Q257`) at `m = 2` (`d = 4`), `m' = 3`
-   (`d' = 8`, exercising `d < d'`), `Q = 257` (`Odd 257`, `257 ≡ 1 [MOD 16]`), `q = 16`,
-   `b = 3, ℓ = 3` (`257 ≤ 2^9`): unpacks `s = ![1, 3, 5, 7, 0, 0, 0, 0]` into four constant-slot
-   BFV ciphertexts decrypting to `1, 3, 5, 7`, checks the sharp noisy KSK bound `508` at
-   `B_ksk = 1`, and confirms exact `automorphKeySwitch` count `2^2 - 1 = 3`.
+1. **Concrete expansion witness** (`witness_expand_m2_m3_Q65537`) at `m = 2` (`d = 4`), `m' = 3`
+   (`d' = 8`, exercising `d < d'`), `Q = 65537` (`Odd 65537`, `65537 ≡ 1 [MOD 16]`), `q = 16`,
+   `b = 3, ℓ = 6` (`65537 ≤ 2^18`): unpacks `s = ![1, 3, 5, 7, 0, 0, 0, 0]` under a noisy
+   expansion key (`B_ksk = 1`, `B_0 = 1`) into four constant-slot BFV ciphertexts decrypting to
+   `1, 3, 5, 7`, checks the sharp noisy KSK bound `1012` in the non-tautological regime
+   `2 * 1012 < 65537`, and confirms exact `automorphKeySwitch` count `2^2 - 1 = 3`.
 2. **Failing-instance nonvacuity** (`not_circularSecure_zeroNoise`) for the novel library
    assumption `Cslib.Crypto.RLWE.CoeffExpansion.CircularSecure`, distinguishing real zero-noise
    expansion keys from uniform expansion keys at `m = 1, m' = 1, Q = 2, b = 1, ℓ = 1` with
@@ -38,81 +38,72 @@ open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CoeffExpansion
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Concrete Non-Vacuity Witness (`m = 2, m' = 3, Q = 257, q = 16`) -/
+/-! ### Concrete Non-Vacuity Witness (`m = 2, m' = 3, Q = 65537, q = 16`) -/
 
-private def witnessZ : Negacyclic (ZMod 257) 8 :=
+private def witnessZ : Negacyclic (ZMod 65537) 8 :=
   Negacyclic.ofCoeffs ![1, 0, -1, 1, 0, 1, 0, -1]
 
 private def witnessS : Negacyclic (ZMod 16) 8 :=
   Negacyclic.ofCoeffs ![1, 3, 5, 7, 0, 0, 0, 0]
 
-private def witnessMask : Negacyclic (ZMod 257) 8 :=
-  Negacyclic.ofCoeffs ![17, 43, 91, 128, 5, 77, 199, 211]
+private def witnessMask : Negacyclic (ZMod 65537) 8 :=
+  Negacyclic.ofCoeffs ![17, 4301, 9123, 12809, 25005, 37711, 49903, 61121]
 
 private def witnessE0 : Negacyclic ℤ 8 :=
   Negacyclic.ofCoeffs ![1, 0, -1, 0, 1, 0, -1, 0]
 
-private def witnessKskA : Fin 2 → Fin 3 → Negacyclic (ZMod 257) 8 :=
-  ![![Negacyclic.ofCoeffs ![3, 11, 19, 27, 35, 43, 51, 59],
-      Negacyclic.ofCoeffs ![7, 15, 23, 31, 39, 47, 55, 63],
-      Negacyclic.ofCoeffs ![13, 21, 29, 37, 45, 53, 61, 69]],
-    ![Negacyclic.ofCoeffs ![2, 10, 18, 26, 34, 42, 50, 58],
-      Negacyclic.ofCoeffs ![6, 14, 22, 30, 38, 46, 54, 62],
-      Negacyclic.ofCoeffs ![12, 20, 28, 36, 44, 52, 60, 68]]]
+private def witnessKskA : Fin 2 → Fin 6 → Negacyclic (ZMod 65537) 8 :=
+  fun r j => Negacyclic.ofCoeffs fun i =>
+    ((r.val + 1) * 1009 + (j.val + 1) * 7919 + (i.val + 1) * 3571 : ℕ)
 
-private def witnessEKsk : Fin 2 → Fin 3 → Negacyclic ℤ 8 :=
-  ![![Negacyclic.ofCoeffs ![1, 0, 0, -1, 0, 1, 0, 0],
-      Negacyclic.ofCoeffs ![0, -1, 0, 0, 1, 0, -1, 0],
-      Negacyclic.ofCoeffs ![0, 0, 1, 0, 0, -1, 0, 1]],
-    ![Negacyclic.ofCoeffs ![-1, 0, 1, 0, 0, 0, -1, 0],
-      Negacyclic.ofCoeffs ![0, 1, 0, -1, 0, 1, 0, 0],
-      Negacyclic.ofCoeffs ![1, 0, 0, 0, -1, 0, 0, 1]]]
+private def witnessEKsk : Fin 2 → Fin 6 → Negacyclic ℤ 8 :=
+  fun r j => Negacyclic.ofCoeffs fun i =>
+    match (r.val + j.val + i.val) % 3 with
+    | 0 => 1
+    | 1 => 0
+    | _ => -1
 
-private def witnessKskClean : ExpandKey 2 3 257 3 where
+private def witnessKskNoisy : ExpandKey 2 3 65537 6 where
   keys r :=
     ⟨fun j =>
       let hk : Odd (2 ^ 3 / 2 ^ r.val + 1) :=
         odd_two_pow_div_add_one (Nat.lt_of_lt_of_le r.isLt (by decide))
       { mask := witnessKskA r j
         body := witnessKskA r j * witnessZ +
-          (2 ^ (j.val * 3) : ZMod 257) • galoisAutomorph _ hk witnessZ }⟩
+          (2 ^ (j.val * 3) : ZMod 65537) • galoisAutomorph _ hk witnessZ +
+          castPoly (witnessEKsk r j) }⟩
 
-private def witnessKskNoisy : ExpandKey 2 3 257 3 where
-  keys r :=
-    ⟨fun j =>
-      let ct := (witnessKskClean.keys r).entries j
-      { mask := ct.mask
-        body := ct.body + castPoly (witnessEKsk r j) }⟩
-
-private def witnessCt : Ciphertext 8 257 where
+private def witnessCt : Ciphertext 8 65537 where
   mask := witnessMask
   body := witnessMask * witnessZ +
-    queryScale 16 257 2 • castPoly (BFV.plainLift witnessS) + castPoly witnessE0
+    queryScale 16 65537 2 • castPoly (BFV.plainLift witnessS) + castPoly witnessE0
 
-/-- Concrete non-vacuity witness at `m = 2 < m' = 3`, `Q = 257`, `q = 16`, `b = 3, ℓ = 3`:
-unpacks `s = ![1, 3, 5, 7, 0, 0, 0, 0]` into four constant-slot BFV ciphertexts decrypting to
-`1, 3, 5, 7`, verifies the sharp noisy KSK bound `508` at `B_ksk = 1`, and confirms exact
-`automorphKeySwitch` call count `3`. -/
-theorem witness_expand_m2_m3_Q257 :
+/-- Concrete non-vacuity witness at `m = 2 < m' = 3`, `Q = 65537`, `q = 16`, `b = 3, ℓ = 6`:
+unpacks `s = ![1, 3, 5, 7, 0, 0, 0, 0]` under a noisy expansion key (`B_ksk = 1`, `B_0 = 1`) into
+four constant-slot BFV ciphertexts decrypting to `1, 3, 5, 7`, verifies the sharp noisy KSK bound
+`1012` in the non-tautological regime `2 * 1012 < 65537`, and confirms exact `automorphKeySwitch`
+call count `3`. -/
+theorem witness_expand_m2_m3_Q65537 :
     let hm : (2 : ℕ) ≤ 3 := by decide
-    (2 < 3 ∧ 2 ^ 2 < 2 ^ 3 ∧ Odd 257 ∧ 257 ≡ 1 [MOD 16] ∧ 257 ≤ 2 ^ (3 * 3)) ∧
-    ((expandWithCount hm 3 witnessKskClean 2 le_rfl witnessCt).2 = 3 ∧
-      (expandBuild hm 3 witnessKskClean 2 le_rfl witnessCt).internalNodes = 3) ∧
-    (BFV.decrypt 16 witnessZ (expand hm 3 witnessKskClean witnessCt 0) =
+    (2 < 3 ∧ 2 ^ 2 < 2 ^ 3 ∧ Odd 65537 ∧ 65537 ≡ 1 [MOD 16] ∧
+        65537 ≤ 2 ^ (6 * 3) ∧ 2 * 1012 < 65537) ∧
+    ((expandWithCount hm 3 witnessKskNoisy 2 le_rfl witnessCt).2 = 3 ∧
+      (expandBuild hm 3 witnessKskNoisy 2 le_rfl witnessCt).internalNodes = 3) ∧
+    (BFV.decrypt 16 witnessZ (expand hm 3 witnessKskNoisy witnessCt 0) =
         algebraMap (ZMod 16) (Negacyclic (ZMod 16) 8) 1 ∧
-      BFV.decrypt 16 witnessZ (expand hm 3 witnessKskClean witnessCt 1) =
+      BFV.decrypt 16 witnessZ (expand hm 3 witnessKskNoisy witnessCt 1) =
         algebraMap (ZMod 16) (Negacyclic (ZMod 16) 8) 3 ∧
-      BFV.decrypt 16 witnessZ (expand hm 3 witnessKskClean witnessCt 2) =
+      BFV.decrypt 16 witnessZ (expand hm 3 witnessKskNoisy witnessCt 2) =
         algebraMap (ZMod 16) (Negacyclic (ZMod 16) 8) 5 ∧
-      BFV.decrypt 16 witnessZ (expand hm 3 witnessKskClean witnessCt 3) =
+      BFV.decrypt 16 witnessZ (expand hm 3 witnessKskNoisy witnessCt 3) =
         algebraMap (ZMod 16) (Negacyclic (ZMod 16) 8) 7) ∧
     (∀ j : Fin 4, ∃ ϵ : Negacyclic ℤ 8,
       (expand hm 3 witnessKskNoisy witnessCt j).phase witnessZ =
-        (BFV.delta 257 16 : ZMod 257) •
-          algebraMap (ZMod 257) (Negacyclic (ZMod 257) 8)
-            ((castPoly (q := 257) (BFV.plainLift witnessS)).coeffs
+        (BFV.delta 65537 16 : ZMod 65537) •
+          algebraMap (ZMod 65537) (Negacyclic (ZMod 65537) 8)
+            ((castPoly (q := 65537) (BFV.plainLift witnessS)).coeffs
               (Fin.castLE (by decide) j)) + castPoly ϵ ∧
-      ∀ i : Fin 8, |ϵ.coeffs i| ≤ 508) := by
+      ∀ i : Fin 8, |ϵ.coeffs i| ≤ 1012) := by
   dsimp only
   let hm : (2 : ℕ) ≤ 3 := by decide
   have hs_supp : ∀ i : Fin 8, 2 ^ 2 ≤ i.val → witnessS.coeffs i = 0 := fun i hi => by
@@ -120,37 +111,34 @@ theorem witness_expand_m2_m3_Q257 :
   have he0 : ∀ i : Fin 8, |witnessE0.coeffs i| ≤ (1 : ℕ) := fun i => by
     fin_cases i <;> decide
   have hph : witnessCt.phase witnessZ =
-      queryScale 16 257 2 • castPoly (BFV.plainLift witnessS) + castPoly witnessE0 := by
+      queryScale 16 65537 2 • castPoly (BFV.plainLift witnessS) + castPoly witnessE0 := by
     simp only [witnessCt, Ciphertext.phase]
-    ring
-  have hksk_clean : IsExpandKey hm 3 witnessZ witnessKskClean 0 := fun r => by
-    refine ⟨fun _ => 0, fun j => ?_, fun _ i => by simp⟩
-    simp only [witnessKskClean, Ciphertext.phase, stepAutomorph, map_zero, add_zero]
     ring
   have hksk_noisy : IsExpandKey hm 3 witnessZ witnessKskNoisy 1 := fun r => by
     refine ⟨witnessEKsk r, fun j => ?_, fun j i => ?_⟩
-    · simp only [witnessKskNoisy, witnessKskClean, Ciphertext.phase, stepAutomorph]
+    · simp only [witnessKskNoisy, Ciphertext.phase, stepAutomorph]
       ring
-    · fin_cases r <;> fin_cases j <;> fin_cases i <;> decide
-  have hdec := fun j => expand_bfv_decrypt_eq (m := 2) (m' := 3) (q := 16) (Q := 257)
-    (ℓ := 3) (B_ksk := 0) (B_0 := 1) hm (by decide) 3 (by decide)
-    witnessZ witnessKskClean hksk_clean witnessCt witnessS witnessE0 hs_supp hph he0 (by decide) j
+    · simp only [witnessEKsk, Negacyclic.coeffs_ofCoeffs]
+      split <;> decide
+  have hdec := fun j => expand_bfv_decrypt_eq (m := 2) (m' := 3) (q := 16) (Q := 65537)
+    (ℓ := 6) (B_ksk := 1) (B_0 := 1) hm (by decide) 3 (by decide)
+    witnessZ witnessKskNoisy hksk_noisy witnessCt witnessS witnessE0 hs_supp hph he0 (by decide) j
   obtain ⟨_, _, _, hd0⟩ := hdec 0
   obtain ⟨_, _, _, hd1⟩ := hdec 1
   obtain ⟨_, _, _, hd2⟩ := hdec 2
   obtain ⟨_, _, _, hd3⟩ := hdec 3
-  refine ⟨⟨by decide, by decide, by decide, by decide, by decide⟩,
-    expand_keySwitch_count_eq hm 3 witnessKskClean witnessCt,
+  refine ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide⟩,
+    expand_keySwitch_count_eq hm 3 witnessKskNoisy witnessCt,
     ⟨by simpa [witnessS] using hd0, by simpa [witnessS] using hd1,
       by simpa [witnessS] using hd2, by simpa [witnessS] using hd3⟩, fun j => ?_⟩
   have hs_cast_supp : ∀ i : Fin 8, 2 ^ 2 ≤ i.val →
-      (castPoly (q := 257) (BFV.plainLift witnessS)).coeffs i = 0 := fun i hi => by
+      (castPoly (q := 65537) (BFV.plainLift witnessS)).coeffs i = 0 := fun i hi => by
     simp [coeffs_mapPoly, BFV.coeffs_plainLift, hs_supp i hi]
   obtain ⟨ϵ, hϵ_ph, hϵ_bd⟩ := expand_phase_and_noise_le (m := 2) (m' := 3) (q := 16)
-    (Q := 257) (ℓ := 3) (B_ksk := 1) (B_0 := 1) hm (by decide) 3 (by decide)
+    (Q := 65537) (ℓ := 6) (B_ksk := 1) (B_0 := 1) hm (by decide) 3 (by decide)
     witnessZ witnessKskNoisy hksk_noisy witnessCt
     (castPoly (BFV.plainLift witnessS)) witnessE0 hs_cast_supp hph he0 j
-  exact ⟨ϵ, hϵ_ph, fun i => (hϵ_bd i).trans (show ((_ : ℕ) : ℤ) ≤ 508 by decide)⟩
+  exact ⟨ϵ, hϵ_ph, fun i => (hϵ_bd i).trans (show ((_ : ℕ) : ℤ) ≤ 1012 by decide)⟩
 
 /-! ### Failing-Instance Nonvacuity for `RLWE.CoeffExpansion.CircularSecure` -/
 
