@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -220,10 +221,7 @@ theorem roots_card_and_Ioo {k : ℕ} (hk : k ≤ N) :
             F.weight i * (F.poly k).eval (i : ℝ) * Q.eval (i : ℝ) =
           ∑ i ∈ range (N + 1),
             F.weight i * (Q.eval (i : ℝ)) ^ 2 * (R.eval 0 * R.eval (i : ℝ)) := by
-      rw [mul_sum]
-      refine sum_congr rfl fun i _ => ?_
-      rw [hQR, eval_mul]
-      ring
+      sum_ring [hQR, eval_mul]
     have hnn : ∀ i ∈ range (N + 1),
         0 ≤ F.weight i * (Q.eval (i : ℝ)) ^ 2 * (R.eval 0 * R.eval (i : ℝ)) :=
       fun i hi => mul_nonneg (mul_nonneg (F.weight_nonneg i (Nat.lt_succ_iff.mp (mem_range.mp hi)))
@@ -286,11 +284,7 @@ theorem nodup_roots {k : ℕ} (hk : k ≤ N) : (F.poly k).roots.Nodup := by
   have hsum_sq :
       c * ∑ i ∈ range (N + 1), F.weight i * (F.poly k).eval (i : ℝ) * Q'.eval (i : ℝ) =
         ∑ i ∈ range (N + 1), F.weight i * (Q'.eval (i : ℝ) * ((i : ℝ) - r) * c) ^ 2 := by
-    rw [mul_sum]
-    refine sum_congr rfl fun i _ => ?_
-    rw [hDR', hc]
-    simp only [D, eval_mul, eval_pow, eval_sub, eval_X, eval_C]
-    ring
+    sum_ring [hDR', hc, D, eval_mul, eval_pow, eval_sub, eval_X, eval_C]
   have hnn : ∀ i ∈ range (N + 1),
       0 ≤ F.weight i * (Q'.eval (i : ℝ) * ((i : ℝ) - r) * c) ^ 2 := fun i hi =>
     mul_nonneg (F.weight_nonneg i (Nat.lt_succ_iff.mp (mem_range.mp hi))) (sq_nonneg _)
@@ -849,9 +843,7 @@ theorem rayleigh_bound {t : ℕ} (ht1 : 1 ≤ t) (ht : t ≤ N) (u : ℕ → ℝ
   have hVTv : V.mulVec (T.mulVec v) = fun i => ρ i * y i := by
     rw [Matrix.mulVec_mulVec]
     ext i
-    simp only [Matrix.mulVec, dotProduct, hVT, y]
-    rw [mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring [Matrix.mulVec, dotProduct, hVT, y]
   have hray_y : dotProduct v (T.mulVec v) = ∑ i : Fin t, ρ i * (y i) ^ 2 := by
     calc dotProduct v (T.mulVec v)
         = dotProduct v ((Matrix.transpose V * V * T).mulVec v) := by rw [hVtV, Matrix.one_mul]

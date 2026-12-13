@@ -44,12 +44,25 @@ import gh_records  # noqa: E402
 import queue_pr  # noqa: E402
 
 DEPENDS_LINE = re.compile(
-    r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Depends-on(?::\*\*|\*\*:|:)(.*)", re.IGNORECASE)
-# What stands between the `#N` references of one line: commas, spaces or the word `and`.
-SEPARATOR = re.compile(r"(?:[\s,]|(?<![\w#])and(?![\w#]))+", re.IGNORECASE)
-# One reference. Ten digits bound the conversion; `MAX_NUMBER` then bounds the value.
-REFERENCE = re.compile(r"#([1-9]\d{0,9})")
+    r"[ \t]*(?:[-*][ \t]+|[0-9]{1,9}\.[ \t]+)?(?:\*\*)?Depends-on(?::\*\*|\*\*:|:)(.*)",
+    re.IGNORECASE,
+)
+# Separator between two `#N` references: a single comma (optionally followed by `and`),
+# or horizontal whitespace (optionally followed by `and`).
+SEPARATOR = re.compile(
+    r"(?:[ \t]*,(?:[ \t]+and[ \t]+|[ \t]*)|[ \t]+(?:and[ \t]+)?)",
+    re.IGNORECASE,
+)
+# One reference. Ten ASCII digits bound the conversion; `MAX_NUMBER` then bounds the value.
+REFERENCE = re.compile(r"#([1-9][0-9]{0,9})(?![0-9])")
 MAX_NUMBER = 2**31 - 1  # GraphQL `Int`, the type of a pull request number
+_MISSING_PR_ERROR = re.compile(
+    r"(?:(?:gh|GraphQL):\s*)?"
+    r"Could not resolve to (?:an issue or pull request|a PullRequest|an Issue)"
+    r"(?: with the number of ([1-9][0-9]{0,9}))?\.?"
+    r"(?:\s*\(repository\.d([1-9][0-9]{0,9})\))?",
+    re.IGNORECASE,
+)
 
 BODY_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
@@ -74,24 +87,51 @@ class Dependency(NamedTuple):
     queued: bool = False
 
 
+def _parse_references(value: str) -> list[int] | None:
+    """Parse `#N` references separated by commas, spaces or `and`, with optional trailing `.`."""
+    text = value.strip()
+    if not text:
+        return None
+    if text.endswith("."):
+        text = text[:-1]
+        if not text or text[-1] in " \t":
+            return None
+    pos, end = 0, len(text)
+    found: list[int] = []
+    while True:
+        ref = REFERENCE.match(text, pos)
+        if not ref:
+            return None
+        number = int(ref[1])
+        if number > MAX_NUMBER:
+            return None
+        found.append(number)
+        pos = ref.end()
+        if pos == end:
+            return found
+        sep = SEPARATOR.match(text, pos)
+        if not sep or sep.end() == end:
+            return None
+        pos = sep.end()
+
+
 def parse(body: str | None) -> Declared:
     """The dependencies that the `Depends-on:` lines of a pull request description declare."""
     numbers: list[int] = []
+    seen: set[int] = set()
     malformed: list[str] = []
     for _, raw in gh_records.unfenced_lines(body or ""):
         match = DEPENDS_LINE.fullmatch(raw)
         if not match:
             continue
-        value = match[1].strip()
-        tokens = [token for token in SEPARATOR.split(value[:-1] if value.endswith(".") else value)
-                  if token]
-        references = [REFERENCE.fullmatch(token) for token in tokens]
-        # The pattern admits at most ten digits, so `int` is safe before the range check.
-        if not tokens or not all(found and int(found[1]) <= MAX_NUMBER for found in references):
+        found = _parse_references(match[1])
+        if found is None:
             malformed.append(raw.strip())
             continue
-        found = [int(reference[1]) for reference in references]
-        numbers += [number for number in dict.fromkeys(found) if number not in numbers]
+        for number in found:
+            if number not in seen:
+                seen.add(number)
+                numbers.append(number)
     return Declared(tuple(numbers), tuple(malformed))
 
 
@@ -139,6 +179,26 @@ def fetch_declared(owner: str, name: str, number: int, graphql=None) -> tuple[De
     return parse(pr.get("body")), pr["baseRefName"]
 
 
+def _is_missing_issue_or_pr_error(message: str, numbers: tuple[int, ...]) -> bool:
+    """Whether every clause of `message` reports a missing issue/PR for one of `numbers`."""
+    clauses = [part.strip() for line in message.splitlines() for part in line.split(";")
+               if part.strip()]
+    if not clauses:
+        return False
+    allowed = set(numbers)
+    for clause in clauses:
+        match = _MISSING_PR_ERROR.fullmatch(clause)
+        if not match:
+            return False
+        num_str, alias_str = match[1], match[2]
+        if num_str is not None and alias_str is not None and num_str != alias_str:
+            return False
+        for digits in (num_str, alias_str):
+            if digits is not None and int(digits) not in allowed:
+                return False
+    return True
+
+
 def fetch_dependencies(owner: str, name: str, numbers: tuple[int, ...],
                        graphql=None) -> dict[int, Dependency | None]:
     """The state of each of `numbers`, in one query; `None` for a number that is an issue or
@@ -155,7 +215,7 @@ def fetch_dependencies(owner: str, name: str, numbers: tuple[int, ...],
     try:
         data = graphql(query, owner=owner, name=name)
     except queue_pr.GhError as error:
-        if "Could not resolve" not in str(error):
+        if not _is_missing_issue_or_pr_error(str(error), numbers):
             raise
         # A number that names nothing fails the batch; ask one at a time to find which.
         if len(numbers) == 1:
@@ -195,9 +255,15 @@ def refusal(owner: str, name: str, number: int, graphql=None) -> str | None:
     return "; ".join(reasons) if reasons else None
 
 
+def _pr_number(value: str) -> int:
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", value) or int(value) > MAX_NUMBER:
+        raise argparse.ArgumentTypeError(f"a positive integer PR number (<= {MAX_NUMBER})")
+    return int(value)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("pr", type=int, help="pull request number")
+    parser.add_argument("pr", type=_pr_number, help="pull request number")
     parser.add_argument("--repo", default=queue_pr.REPO,
                         help=f"OWNER/NAME (default {queue_pr.REPO})")
     args = parser.parse_args(argv)

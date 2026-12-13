@@ -1046,11 +1046,9 @@ private theorem offCompLMSub_add_packedWords_le (c : Fin 9) (U w N : ℕ) :
     Nat.mul_le_mul_right _ c.isLt
   have hadd : offCompLMSub U w N c.val + packedWords (totalMicroBuckets N) (effBucketPosBits N) w ≤
       offCompGM U w N := by
-    unfold offCompGM offCompLMSub lmSubWords
     rw [Nat.add_mul, Nat.one_mul] at hle
-    omega
-  unfold offCompItems offDenseToTail offTailToDense
-  omega
+    wram_omega
+  wram_omega
 
 /-- `copyCompItemGenProg` has a valid memory history under `CopyCompItemPre`. -/
 theorem validHistory_copyCompItemGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
@@ -1119,9 +1117,7 @@ theorem validHistory_readCompGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s
   obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
   unfold readCompGMGenProg readPackedGenProg
   simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := globalMetaLen N) hw hidx ?_
-  unfold offCompItems offDenseToTail offTailToDense at *
-  omega
+  exact validHistory_readPackedProg (N := globalMetaLen N) hw hidx (by wram_omega)
 
 /-- `writeCompGMGenProg` has a valid memory history under `WriteCompGMPre`. -/
 theorem validHistory_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
@@ -1131,9 +1127,8 @@ theorem validHistory_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) 
   obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
   unfold writeCompGMGenProg writePackedGenProg
   simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedProg (N := globalMetaLen N) hw
-    (globalPtrBits_le_of_lt_pow hnU hU) hidx hwf ?_
-  unfold offCompItems offDenseToTail offTailToDense at *; omega
+  exact validHistory_writePackedProg (N := globalMetaLen N) hw
+    (globalPtrBits_le_of_lt_pow hnU hU) hidx hwf (by wram_omega)
 
 /-- `readCompTDGenProg` has a valid memory history under `CompTailMapPre`. -/
 theorem validHistory_readCompTDGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
@@ -1143,9 +1138,7 @@ theorem validHistory_readCompTDGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s
   obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, ht⟩ := h
   unfold readCompTDGenProg readPackedGenProg
   simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := maxTailItems N) hw ht ?_
-  unfold offCompItems offDenseToTail at *
-  omega
+  exact validHistory_readPackedProg (N := maxTailItems N) hw ht (by wram_omega)
 
 /-- `writeCompTDGenProg` has a valid memory history under `WriteCompTailMapPre`. -/
 theorem validHistory_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
@@ -1155,9 +1148,8 @@ theorem validHistory_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) 
   obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, ht⟩ := h
   unfold writeCompTDGenProg writePackedGenProg
   simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedProg (N := maxTailItems N) hw
-    (globalPtrBits_le_of_lt_pow hnU hU) ht hwf ?_
-  unfold offCompItems offDenseToTail at *; omega
+  exact validHistory_writePackedProg (N := maxTailItems N) hw
+    (globalPtrBits_le_of_lt_pow hnU hU) ht hwf (by wram_omega)
 
 /-- `readCompDTGenProg` has a valid memory history under `CompTailMapPre`. -/
 theorem validHistory_readCompDTGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
@@ -1167,9 +1159,7 @@ theorem validHistory_readCompDTGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s
   obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hr⟩ := h
   unfold readCompDTGenProg readPackedGenProg
   simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := maxTailItems N) hw hr ?_
-  unfold offCompItems at *
-  omega
+  exact validHistory_readPackedProg (N := maxTailItems N) hw hr (by wram_omega)
 
 /-- `writeCompDTGenProg` has a valid memory history under `WriteCompTailMapPre`. -/
 theorem validHistory_writeCompDTGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
@@ -1179,9 +1169,8 @@ theorem validHistory_writeCompDTGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) 
   obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hr⟩ := h
   unfold writeCompDTGenProg writePackedGenProg
   simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedProg (N := maxTailItems N) hw
-    (globalPtrBits_le_of_lt_pow hnU hU) hr hwf ?_
-  unfold offCompItems at *; omega
+  exact validHistory_writePackedProg (N := maxTailItems N) hw
+    (globalPtrBits_le_of_lt_pow hnU hU) hr hwf (by wram_omega)
 
 /-- `denseOfCircGenProg` performs no memory accesses, so its history is always valid. -/
 theorem validHistory_denseOfCircGen (w : ℕ) (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
@@ -1201,7 +1190,7 @@ theorem validHistory_denseOfPhysGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {
   split_ifs with hb0
   · trivial
   · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+    have h0_lt : 0 < globalMetaLen N := by wram_omega
     refine validHistory_bind_step (validHistory_readCompGMGen ⟨henv, h0_lt⟩) ?_
     rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
     split_ifs with hg_lt

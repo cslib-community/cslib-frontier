@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PermutationInversion
 public import Mathlib.Data.Fintype.Perm
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
-import CslibFrontier.Foundations.Quantum.Measurement.Readout
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -80,36 +80,18 @@ section Combinatorics
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- The size of the fiber `{π : Equiv.Perm ι | π.symm target = i}` is independent of `i` and
-`target`. -/
-private theorem card_filter_symm_eq (i target i' target' : ι) :
-    #{π : Equiv.Perm ι | π.symm target = i} = #{π : Equiv.Perm ι | π.symm target' = i'} := by
-  let e (π : Equiv.Perm ι) : Equiv.Perm ι :=
-    Equiv.swap target target' * π * Equiv.swap i i'
-  have he_inv : ∀ π, e (e π) = π := fun π => by
-    simp only [e]
-    calc Equiv.swap target target' * (Equiv.swap target target' * π * Equiv.swap i i') *
-            Equiv.swap i i'
-        = (Equiv.swap target target' * Equiv.swap target target') * π *
-            (Equiv.swap i i' * Equiv.swap i i') := by simp only [mul_assoc]
-      _ = π := by simp
-  refine card_bij (fun π _ => e π) (fun π hπ => ?_)
-    (fun _ _ _ _ h => by simpa only [he_inv] using congrArg e h)
-    (fun σ hσ => ⟨e σ, ?_, he_inv σ⟩)
-  · simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_eq] at hπ ⊢
-    simp [e, Equiv.Perm.mul_apply, hπ]
-  · simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_eq] at hσ ⊢
-    simp [e, Equiv.Perm.mul_apply, hσ]
-
 /-- `#(permInvLeft I target)` equals `#I` times the common point-stabilizer cardinality. -/
 private theorem card_permInvLeft_eq_mul (I : Finset ι) (target o : ι) :
     #(permInvLeft I target) = #I * #{π : Equiv.Perm ι | π.symm o = o} := by
+  have hfib (x y : ι) : #{π : Equiv.Perm ι | π.symm y = x} = (Fintype.card ι - 1).factorial :=
+    (congrArg card (filter_congr fun _ _ => (Equiv.symm_apply_eq _).trans eq_comm)).trans
+      (Equiv.Perm.card_filter_apply_eq x y)
   have hu : permInvLeft I target =
       I.biUnion fun i => univ.filter fun π : Equiv.Perm ι => π.symm target = i := by
     ext π
     simp [permInvLeft]
   rw [hu, card_biUnion]
-  · simp only [fun i => card_filter_symm_eq i target o o, sum_const, smul_eq_mul]
+  · simp only [hfib, sum_const, smul_eq_mul]
   · intro i _ j _ hij
     exact disjoint_left.mpr fun π h₁ h₂ =>
       hij ((mem_filter.mp h₁).2.symm.trans (mem_filter.mp h₂).2)
@@ -127,13 +109,10 @@ private theorem card_permInvLeft_pos {I : Finset ι} (hne : I.Nonempty) (target 
 private theorem card_permInvPermRel_eq (I₀ I₁ : Finset ι) (target : ι) :
     #(permInvPermRel I₀ I₁ target) = #(permInvLeft I₀ target) * #I₁ := by
   rw [permInvPermRel, card_biUnion]
-  · calc ∑ π ∈ permInvLeft I₀ target,
-          #(I₁.image fun j => (π, π * Equiv.swap (π.symm target) j))
-        = ∑ _π ∈ permInvLeft I₀ target, #I₁ :=
-          sum_congr rfl fun π _ => card_image_of_injective _ fun j₁ j₂ hj => by
-            simpa only [symm_mul_swap_self] using
-              congrArg (fun τ : Equiv.Perm ι => τ.symm target) (Prod.mk.inj hj).2
-      _ = #(permInvLeft I₀ target) * #I₁ := by rw [sum_const, smul_eq_mul]
+  · rw [sum_congr rfl fun π _ => card_image_of_injective _ fun j₁ j₂ hj => by
+          simpa only [symm_mul_swap_self] using
+            congrArg (fun τ : Equiv.Perm ι => τ.symm target) (Prod.mk.inj hj).2,
+        sum_const, smul_eq_mul]
   · intro π₁ _ π₂ _ hne
     exact disjoint_left.mpr fun _ h₁ h₂ => by
       obtain ⟨_, -, rfl⟩ := mem_image.mp h₁
@@ -224,9 +203,8 @@ private theorem sum_one_sub_norm_inner_permInvPermRel_le {ι V W : Type*}
       2 * (#(permInvLeft I₀ target) : ℝ) := by
     linarith [show (#(R.image Prod.fst) : ℝ) ≤ #(permInvLeft I₀ target) from Nat.cast_le.mpr hfst,
       show (#(R.image Prod.snd) : ℝ) ≤ #(permInvLeft I₀ target) from Nat.cast_le.mpr hsnd]
-  calc (T : ℝ) * ((#(R.image Prod.fst) : ℝ) + (#(R.image Prod.snd) : ℝ)) * √(#I₀ : ℝ)
-      ≤ (T : ℝ) * (2 * (#(permInvLeft I₀ target) : ℝ)) * √(#I₀ : ℝ) := by gcongr
-    _ = 2 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) := by ring
+  exact (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hsum (Nat.cast_nonneg T))
+    (Real.sqrt_nonneg (#I₀ : ℝ))).trans_eq (by ring)
 
 /-- Fiber sum of `acc p.1` over `permInvPermRel I₀ I₁ target` when `I₁` is nonempty. -/
 private theorem sum_fst_permInvPermRel_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -242,10 +220,8 @@ private theorem sum_fst_permInvPermRel_eq {ι : Type*} [Fintype ι] [DecidableEq
     mem_permInvPermRel.mpr ⟨(mem_filter.mp hπ).2, by rwa [symm_mul_swap_self],
       by rw [symm_mul_swap_self]⟩
   have hcf : #{p ∈ Rperm | p.1 = π} = #I₁ := card_permInvPermRel_fst hp₀
-  calc ∑ x ∈ Rperm with x.1 = π, acc x.1
-      = ∑ _x ∈ Rperm with _x.1 = π, acc π := sum_congr rfl fun _ hx => by
-          rw [(mem_filter.mp hx).2]
-    _ = (#I₁ : ℝ) * acc π := by rw [sum_const, hcf, nsmul_eq_mul]
+  exact (sum_congr rfl fun _ hx => congrArg acc (mem_filter.mp hx).2).trans
+    (by rw [sum_const, hcf, nsmul_eq_mul])
 
 /-- Exact fiber sum of `acc p.1 - acc p.2` over the `#I₀`-regular relation
 `permInvPermRel I₀ I₁ target` (`#I₀ = #I₁ > 0`). -/
@@ -310,14 +286,8 @@ private theorem sq_sub_avgMeasureProb_permInv_le_of_disjoint {ι V W : Type*}
         nlinarith [sq_nonneg
           (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖)]
     have hdrop := sum_one_sub_norm_inner_permInvPermRel_le step U hψ₀ T hdisj hcard hne₀ target
-    calc ∑ p ∈ Rperm, (acc p.1 - acc p.2) ^ 2
-        ≤ ∑ p ∈ Rperm,
-            2 * (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) :=
-          sum_le_sum hstep
-      _ = 2 * ∑ p ∈ Rperm,
-            (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) := by
-          rw [mul_sum]
-      _ ≤ 4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) := by linarith
+    have hle := (sum_le_sum hstep).trans_eq (mul_sum _ _ _).symm
+    linarith
   have hcs : ((#Rperm : ℝ) * gap) ^ 2 ≤
       (#Rperm : ℝ) * (4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ)) := by
     rw [← hsum]

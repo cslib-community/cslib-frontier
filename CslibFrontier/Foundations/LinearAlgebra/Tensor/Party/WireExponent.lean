@@ -47,6 +47,7 @@ The support point (`SpectralPoint.support`) has wire exponents `0`, and the powe
 * `Cslib.PartyTensor.SpectralPoint.unitExponent_le_sum_of_isTree`: the tree bound.
 * `Cslib.PartyTensor.SpectralPoint.apply_push_le`: moving legs.
 * `Cslib.PartyTensor.SpectralPoint.pull_wireExponent`,
+  `Cslib.PartyTensor.SpectralPoint.wireExponent_comapScalars`,
   `Cslib.PartyTensor.SpectralPoint.wireExponent_support`,
   `Cslib.PartyTensor.SpectralPoint.wireExponent_rpow`.
 * `Cslib.PartyTensor.UpperFunctional.push_const_le`: a tensor with all legs at one party.
@@ -69,7 +70,7 @@ variable {I J A : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J] 
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K]
+variable {K : Type*} [CommSemiring K]
 
 /-- A unit tensor whose legs `π` follow a connected graph (with edges from `a e` to `b e`) is a
 restriction of the product of the wires on the edges. Of the graph only connectedness is used: a
@@ -146,6 +147,11 @@ theorem unitExponent_pair (p q : I) :
     fin_cases i <;> rfl
   rw [this]
 
+/-- Pulling back a spectral point along a coefficient homomorphism preserves wire exponents. -/
+@[simp] theorem wireExponent_comapScalars {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) (p q : I) : (G.comapScalars φ).wireExponent p q = G.wireExponent p q := by
+  simp only [wireExponent, comapScalars_apply, mapEntries_wire]
+
 /-- The power `F ^ s` of a spectral point, for `0 < s ≤ 1` (the last example after Definition
 A.1). -/
 noncomputable def rpow (s : ℝ) (h0 : 0 < s) (h1 : s ≤ 1) : SpectralPoint K I where
@@ -181,7 +187,7 @@ end CommSemiring
 
 section Field
 
-variable {K : Type} [Field K]
+variable {K : Type*} [Field K]
 
 namespace SpectralPoint
 

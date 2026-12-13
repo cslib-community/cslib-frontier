@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time Turing reductions and the Turing bridge
@@ -192,11 +193,7 @@ theorem isOraclePPTOn_queryWords :
     (stateEncoding := encProd (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
     (growth := 0) ?_) (by fun_prop)
   · simp only [interpret_queryWordsStep]
-    refine Probability.IsOraclePPTOn.cond (by fun_prop)
-      (ComputableInPolyTime.id'.isOraclePPTOn) ?_
-    exact Probability.IsOraclePPTOn.map_with
-      (Probability.IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
-      (by fun_prop)
+    realize_ppt
   · intro state next hnext
     rw [interpret_queryWordsStep] at hnext
     obtain ⟨words, acc⟩ := state

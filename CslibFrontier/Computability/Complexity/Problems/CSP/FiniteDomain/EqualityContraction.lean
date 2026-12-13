@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Paths
 import Mathlib.Data.List.GetD
@@ -345,9 +346,7 @@ theorem computableInPolyTime_eqRepTable {α : Type} {encIn : α ↪ List Bool}
       simpa using hk⟩)
     (fun x _ state _ ⟨hlen, hbd⟩ ↦ ⟨by rw [eqStep_length, hlen], fun k hk ↦
       (eqStep_getD_le_init (edges x) state k (hlen.symm ▸ hk)).trans_lt (hbd k hk)⟩)
-    (size := fun x ↦ m x * (2 * m x + 1))
-    (hm.polyBounded.mul ((PolyBounded.const 2 |>.mul hm.polyBounded).add (.const 1)))
-    (fun x _ state _ ⟨hlen, hbd⟩ ↦ by
+    (size := fun x ↦ m x * (2 * m x + 1)) (by growth_poly) (fun x _ state _ ⟨hlen, hbd⟩ ↦ by
       have hle := length_encList_le encUnary state (b := m x) fun a ha ↦ by
         obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp ha
         have := hbd k (hlen ▸ hk)

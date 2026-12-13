@@ -16,11 +16,11 @@ import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -286,8 +286,7 @@ private theorem dens_le_minValidSalt_le {ι Q Y : Type*} [Fintype ι]
       ((1 : ℝ) / 4) ^ r := by
   have hrat : (#S : ℝ) ^ 2 / Fintype.card Y ≤ 1 / 4 := by
     rw [div_le_iff₀ (Nat.cast_pos.mpr hYpos)]
-    have hcast : (4 : ℝ) * (#S : ℝ) ^ 2 ≤ (Fintype.card Y : ℝ) := by exact_mod_cast hY
-    linarith
+    cast_linarith only [hY]
   exact (dens_le_minValidSalt_le_ratio hh S hr).trans
     (pow_le_pow_left₀ (by positivity) hrat r)
 
@@ -355,8 +354,7 @@ private theorem sum_tail_offset_le {sMax M : ℕ} (f : ℕ → ℝ)
       Finset.sum_congr rfl fun r hr => by
         simp only [(Finset.mem_range.mp hr).trans (not_le.mp hle), ↓reduceIte]
     rw [hcongr, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-    have hMs : (sMax : ℝ) ≤ (M : ℝ) := by exact_mod_cast (not_le.mp hle).le
-    linarith
+    cast_linarith only [hle]
 
 private theorem expect_salt_of_tail_le {ι : Type*} [Fintype ι] [Nonempty ι]
     (v : ι → ℕ) {sMax M : ℕ} (hv : ∀ i, v i ≤ sMax)

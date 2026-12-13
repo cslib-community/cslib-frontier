@@ -13,17 +13,11 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.LevelK
-import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -85,6 +79,62 @@ open scoped BigOperators
 
 section MatchingCount
 
+private theorem embedding_flip_injective {n m : ℕ} (e : Fin m × Bool ↪ Fin (2 * n))
+    (flip : Fin m → Bool) :
+    Function.Injective (fun p : Fin m × Bool => e (p.fst, p.snd ^^ flip p.fst)) := by
+  intro p₁ p₂ h
+  rcases Prod.mk.inj (e.injective h) with ⟨hf, hs⟩
+  rw [hf] at hs
+  have hb : p₁.snd = p₂.snd := by
+    cases hb1 : p₁.snd <;> cases hb2 : p₂.snd <;> cases hfl : flip p₂.fst <;> simp_all
+  exact Prod.ext hf hb
+
+private theorem embeddingEquivPartialMatching_ordered {n m : ℕ}
+    (e : Fin m × Bool ↪ Fin (2 * n)) (r : Fin m) :
+    e (r, false ^^ decide (e (r, true) < e (r, false))) <
+      e (r, true ^^ decide (e (r, true) < e (r, false))) := by
+  by_cases hlt : e (r, true) < e (r, false)
+  · simp only [hlt, decide_true, Bool.false_xor, Bool.true_xor, Bool.not_true]
+  · simp only [hlt, decide_false, Bool.false_xor, Bool.true_xor, Bool.not_false]
+    have hne : e (r, false) ≠ e (r, true) := fun h =>
+      Bool.false_ne_true (congrArg Prod.snd (e.injective h))
+    exact lt_of_le_of_ne (not_lt.mp hlt) hne
+
+private abbrev embeddingFlip {n m : ℕ} (e : Fin m × Bool ↪ Fin (2 * n))
+    (flip : Fin m → Bool) : Fin m × Bool ↪ Fin (2 * n) :=
+  ⟨fun p => e (p.fst, p.snd ^^ flip p.fst), embedding_flip_injective e flip⟩
+
+private theorem embeddingEquivPartialMatching_left_inv {n m : ℕ}
+    (e : Fin m × Bool ↪ Fin (2 * n)) :
+    let flip : Fin m → Bool := fun r => decide (e (r, true) < e (r, false))
+    embeddingFlip (embeddingFlip e flip) flip = e := by
+  refine Function.Embedding.ext fun ⟨r, b⟩ => ?_
+  change e (r, (b ^^ decide (e (r, true) < e (r, false))) ^^
+    decide (e (r, true) < e (r, false))) = e (r, b)
+  rw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+private theorem embeddingEquivPartialMatching_right_inv {n m : ℕ}
+    (p : PartialMatching n m × (Fin m → Bool)) :
+    let e := embeddingFlip p.fst.embed p.snd
+    let flip : Fin m → Bool := fun r => decide (e (r, true) < e (r, false))
+    (⟨embeddingFlip e flip, embeddingEquivPartialMatching_ordered e⟩, flip) = p := by
+  rcases p with ⟨M, flip⟩
+  have hflip : (fun r : Fin m =>
+      decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) = flip := by
+    funext r
+    have hord := M.ordered r
+    cases hf : flip r
+    · simp only [Bool.true_xor, Bool.false_xor, Bool.not_false, decide_eq_false_iff_not, not_lt]
+      exact hord.le
+    · simp only [Bool.true_xor, Bool.false_xor, Bool.not_true, decide_eq_true_eq]
+      exact hord
+  refine Prod.ext (PartialMatching.ext (Function.Embedding.ext fun ⟨r, b⟩ => ?_)) hflip
+  have hr : decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r)) = flip r :=
+    congrFun hflip r
+  change M.embed (r, (b ^^ decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) ^^
+    flip r) = M.embed (r, b)
+  rw [hr, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
 /-- Every embedding `Fin m × Bool ↪ Fin (2 * n)` uniquely decomposes into a canonically oriented
 `PartialMatching n m` and a per-edge orientation flip vector `Fin m → Bool`. -/
 private def embeddingEquivPartialMatching (n m : ℕ) :
@@ -92,56 +142,12 @@ private def embeddingEquivPartialMatching (n m : ℕ) :
   toFun e :=
     let flip : Fin m → Bool := fun r => decide (e (r, true) < e (r, false))
     let M : PartialMatching n m :=
-      { embed :=
-          ⟨fun p => e (p.fst, p.snd ^^ flip p.fst), by
-            intro p₁ p₂ h
-            rcases Prod.mk.inj (e.injective h) with ⟨hf, hs⟩
-            rw [hf] at hs
-            have hb : p₁.snd = p₂.snd := by
-              cases hb1 : p₁.snd <;> cases hb2 : p₂.snd <;> cases hfl : flip p₂.fst <;>
-                simp_all
-            exact Prod.ext hf hb⟩
-        ordered := fun r => by
-          change e (r, false ^^ decide (e (r, true) < e (r, false))) <
-            e (r, true ^^ decide (e (r, true) < e (r, false)))
-          by_cases hlt : e (r, true) < e (r, false)
-          · simp only [hlt, decide_true, Bool.false_xor, Bool.true_xor, Bool.not_true]
-          · simp only [hlt, decide_false, Bool.false_xor, Bool.true_xor, Bool.not_false]
-            have hne : e (r, false) ≠ e (r, true) := fun h =>
-              Bool.false_ne_true (congrArg Prod.snd (e.injective h))
-            exact lt_of_le_of_ne (not_lt.mp hlt) hne }
+      { embed := embeddingFlip e flip
+        ordered := embeddingEquivPartialMatching_ordered e }
     (M, flip)
-  invFun p :=
-    ⟨fun q => p.fst.embed (q.fst, q.snd ^^ p.snd q.fst), by
-      intro q₁ q₂ h
-      rcases Prod.mk.inj (p.fst.embed.injective h) with ⟨hf, hs⟩
-      rw [hf] at hs
-      have hb : q₁.snd = q₂.snd := by
-        cases hb1 : q₁.snd <;> cases hb2 : q₂.snd <;> cases hfl : p.snd q₂.fst <;>
-          simp_all
-      exact Prod.ext hf hb⟩
-  left_inv e := by
-    refine Function.Embedding.ext fun ⟨r, b⟩ => ?_
-    change e (r, (b ^^ decide (e (r, true) < e (r, false))) ^^
-      decide (e (r, true) < e (r, false))) = e (r, b)
-    rw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-  right_inv p := by
-    rcases p with ⟨M, flip⟩
-    have hflip : (fun r : Fin m =>
-        decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) = flip := by
-      funext r
-      have hord := M.ordered r
-      cases hf : flip r
-      · simp only [Bool.true_xor, Bool.false_xor, Bool.not_false, decide_eq_false_iff_not, not_lt]
-        exact hord.le
-      · simp only [Bool.true_xor, Bool.false_xor, Bool.not_true, decide_eq_true_eq]
-        exact hord
-    refine Prod.ext (PartialMatching.ext (Function.Embedding.ext fun ⟨r, b⟩ => ?_)) hflip
-    have hr : decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r)) = flip r :=
-      congrFun hflip r
-    change M.embed (r, (b ^^ decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) ^^
-      flip r) = M.embed (r, b)
-    rw [hr, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+  invFun p := embeddingFlip p.fst.embed p.snd
+  left_inv := embeddingEquivPartialMatching_left_inv
+  right_inv := embeddingEquivPartialMatching_right_inv
 
 /-- Exact cardinality of `PartialMatching n m`:
 `Fintype.card (PartialMatching n m) * 2 ^ m = (2 * n).descFactorial (2 * m)`. -/
@@ -183,14 +189,10 @@ private theorem embEdgeVertices_eq_partialMatching {n m : ℕ} (e : Fin m × Boo
     exact ⟨r, b ^^ decide (e (r, true) < e (r, false)), hr, rfl⟩
 
 /-- Exact count of raw embeddings `e` covering a fixed `2k`-set `S` on a fixed `k`-set `T`. -/
-private theorem card_filter_embEdgeVertices_eq {n m k : ℕ} (hmn : m ≤ n)
+private theorem card_filter_embEdgeVertices_eq {n m k : ℕ}
     (T : Finset (Fin m)) (hT : #T = k) (S : Finset (Fin (2 * n))) (hS : #S = 2 * k) :
     #(Finset.univ.filter fun e : Fin m × Bool ↪ Fin (2 * n) => embEdgeVertices e T = S) =
       (2 * k).factorial * (2 * n - 2 * k).descFactorial (2 * m - 2 * k) := by
-  have hkm : k ≤ m := by
-    have : #T ≤ Fintype.card (Fin m) := card_le_univ T
-    rw [hT, Fintype.card_fin] at this
-    exact this
   let A : Finset (Fin m × Bool) := T ×ˢ (Finset.univ : Finset Bool)
   let B : Finset (Fin m × Bool) := Aᶜ
   have hAcard : #A = 2 * k := by
@@ -269,37 +271,42 @@ private theorem card_filter_embEdgeVertices_eq {n m k : ℕ} (hmn : m ≤ n)
 
 /-- Helper combinatorial identity:
 `choose (2 * n) (2 * k) * ((2 * k)! * (2 * n - 2 * k).descFactorial (2 * m - 2 * k)) =
-  (2 * n).descFactorial (2 * m)` for `k ≤ m ≤ n`. -/
-private theorem choose_mul_fact_mul_descFactorial {n m k : ℕ} (hkm : k ≤ m) (hmn : m ≤ n) :
+  (2 * n).descFactorial (2 * m)` for `k ≤ m`. -/
+private theorem choose_mul_fact_mul_descFactorial {n m k : ℕ} (hkm : k ≤ m) :
     Nat.choose (2 * n) (2 * k) *
       ((2 * k).factorial * (2 * n - 2 * k).descFactorial (2 * m - 2 * k)) =
       (2 * n).descFactorial (2 * m) := by
-  have hfac_pos : 0 < (2 * n - 2 * m).factorial := Nat.factorial_pos _
-  refine Nat.eq_of_mul_eq_mul_right hfac_pos ?_
-  have h1 : (2 * n - 2 * k).descFactorial (2 * m - 2 * k) * (2 * n - 2 * m).factorial =
-      (2 * n - 2 * k).factorial := by
-    have hsub : (2 * n - 2 * k) - (2 * m - 2 * k) = 2 * n - 2 * m := by omega
-    have h := Nat.factorial_mul_descFactorial (n := 2 * n - 2 * k) (k := 2 * m - 2 * k) (by omega)
-    rw [hsub, mul_comm] at h
-    exact h
-  have h2 : (2 * n).descFactorial (2 * m) * (2 * n - 2 * m).factorial = (2 * n).factorial := by
-    rw [mul_comm]
-    exact Nat.factorial_mul_descFactorial (by omega)
-  have h3 : Nat.choose (2 * n) (2 * k) * (2 * k).factorial * (2 * n - 2 * k).factorial =
-      (2 * n).factorial :=
-    Nat.choose_mul_factorial_mul_factorial (by omega)
-  calc Nat.choose (2 * n) (2 * k) *
-        ((2 * k).factorial * (2 * n - 2 * k).descFactorial (2 * m - 2 * k)) *
-        (2 * n - 2 * m).factorial
-      = Nat.choose (2 * n) (2 * k) * (2 * k).factorial *
-        ((2 * n - 2 * k).descFactorial (2 * m - 2 * k) * (2 * n - 2 * m).factorial) := by ring
-    _ = Nat.choose (2 * n) (2 * k) * (2 * k).factorial * (2 * n - 2 * k).factorial := by rw [h1]
-    _ = (2 * n).factorial := h3
-    _ = (2 * n).descFactorial (2 * m) * (2 * n - 2 * m).factorial := h2.symm
+  by_cases hmn : m ≤ n
+  · have hfac_pos : 0 < (2 * n - 2 * m).factorial := Nat.factorial_pos _
+    refine Nat.eq_of_mul_eq_mul_right hfac_pos ?_
+    have h1 : (2 * n - 2 * k).descFactorial (2 * m - 2 * k) * (2 * n - 2 * m).factorial =
+        (2 * n - 2 * k).factorial := by
+      have hsub : (2 * n - 2 * k) - (2 * m - 2 * k) = 2 * n - 2 * m := by omega
+      have h := Nat.factorial_mul_descFactorial (n := 2 * n - 2 * k) (k := 2 * m - 2 * k) (by omega)
+      rw [hsub, mul_comm] at h
+      exact h
+    have h2 : (2 * n).descFactorial (2 * m) * (2 * n - 2 * m).factorial = (2 * n).factorial := by
+      rw [mul_comm]
+      exact Nat.factorial_mul_descFactorial (by omega)
+    have h3 : Nat.choose (2 * n) (2 * k) * (2 * k).factorial * (2 * n - 2 * k).factorial =
+        (2 * n).factorial :=
+      Nat.choose_mul_factorial_mul_factorial (by omega)
+    calc Nat.choose (2 * n) (2 * k) *
+          ((2 * k).factorial * (2 * n - 2 * k).descFactorial (2 * m - 2 * k)) *
+          (2 * n - 2 * m).factorial
+        = Nat.choose (2 * n) (2 * k) * (2 * k).factorial *
+          ((2 * n - 2 * k).descFactorial (2 * m - 2 * k) * (2 * n - 2 * m).factorial) := by ring
+      _ = Nat.choose (2 * n) (2 * k) * (2 * k).factorial * (2 * n - 2 * k).factorial := by rw [h1]
+      _ = (2 * n).factorial := h3
+      _ = (2 * n).descFactorial (2 * m) * (2 * n - 2 * m).factorial := h2.symm
+  · rw [Nat.descFactorial_of_lt (n := 2 * n) (k := 2 * m) (by omega)]
+    by_cases hkn : k ≤ n
+    · rw [Nat.descFactorial_of_lt (by omega), mul_zero, mul_zero]
+    · rw [Nat.choose_eq_zero_of_lt (by omega), zero_mul]
 
 /-- Exact count of `M : PartialMatching n m` with `M.edgeVertices T = S` for fixed `|T| = k`,
 `|S| = 2k`. -/
-private theorem card_partialMatching_edgeVertices_eq {n m k : ℕ} (hmn : m ≤ n)
+private theorem card_partialMatching_edgeVertices_eq {n m k : ℕ}
     (T : Finset (Fin m)) (hT : #T = k) (S : Finset (Fin (2 * n))) (hS : #S = 2 * k) :
     #(Finset.univ.filter fun M : PartialMatching n m => M.edgeVertices T = S) *
       Nat.choose (2 * n) (2 * k) = Fintype.card (PartialMatching n m) := by
@@ -345,8 +352,8 @@ private theorem card_partialMatching_edgeVertices_eq {n m k : ℕ} (hmn : m ≤ 
         #(Finset.univ.filter fun e : Fin m × Bool ↪ Fin (2 * n) => embEdgeVertices e T = S) := by
           rw [hcount]
     _ = (2 * n).descFactorial (2 * m) := by
-          rw [card_filter_embEdgeVertices_eq hmn T hT S hS]
-          exact choose_mul_fact_mul_descFactorial hkm hmn
+          rw [card_filter_embEdgeVertices_eq T hT S hS]
+          exact choose_mul_fact_mul_descFactorial hkm
     _ = Fintype.card (PartialMatching n m) * 2 ^ m := (card_partialMatching n m).symm
 
 /-- `M.edgeVertices` is injective on edge subsets `T : Finset (Fin m)`. -/
@@ -408,7 +415,7 @@ theorem prob_exists_edgeVertices_eq {n m k : ℕ} (hkm : k ≤ m) (hmn : m ≤ n
     have hterm : ∀ T ∈ Ts,
         #(Finset.univ.filter fun M : PartialMatching n m => M.edgeVertices T = S) *
           Nat.choose (2 * n) (2 * k) = Fintype.card (PartialMatching n m) := fun T hT =>
-      card_partialMatching_edgeVertices_eq hmn T (mem_powersetCard.mp hT).2 S hS
+      card_partialMatching_edgeVertices_eq T (mem_powersetCard.mp hT).2 S hS
     rw [sum_congr rfl hterm, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
       smul_eq_mul]
   have hcard_pos : (0 : ℝ) < Fintype.card (PartialMatching n m) := by
@@ -642,66 +649,58 @@ private theorem sum_fourierCoeff_sq_indicator {ι : Type*} [Fintype ι] [Decidab
   refine Finset.expect_congr rfl fun x _ => ?_
   by_cases hx : x ∈ A <;> simp [Set.indicator, hx]
 
-/-- Level-2 Fourier weight bound for any indicator `1_A` with positive density `α`:
+/-- Level-2 Fourier weight bound for any indicator `1_A` with density `α`:
 `W²[1_A] ≤ (9 * (log α⁻¹) ^ 2 + 3) * α ^ 2`. -/
 private theorem levelWeight_two_indicator_le {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (A : Set (ι → Bool)) (hα : 0 < 𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x) :
+    (A : Set (ι → Bool)) :
     BitString.levelWeight 2 (A.indicator 1) ≤
       (9 * Real.log (𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x)⁻¹ ^ 2 + 3) *
         (𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x) ^ 2 := by
   set α := 𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x
   set L := Real.log α⁻¹
-  have he : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
-  by_cases hL : 1 ≤ L
-  · have hkα : (2 : ℝ) ≤ 2 * L := by linarith
-    have hW := BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow
-      (k := 2) (by decide) A hkα
-    have hsub : BitString.levelWeight 2 (A.indicator 1) ≤
-        ∑ S with #S ≤ 2, BitString.fourierCoeff (A.indicator 1) S ^ 2 := by
-      rw [BitString.levelWeight]
-      refine sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) (fun _ _ _ => sq_nonneg _)
-      simp only [mem_filter, mem_univ, true_and] at hS ⊢
-      omega
-    have hcoef : (2 * Real.exp 1 / (2 : ℕ) * L) ^ 2 ≤ 9 * L ^ 2 + 3 := by
-      have hsimpl : (2 * Real.exp 1 / (2 : ℕ) * L) ^ 2 = Real.exp 1 ^ 2 * L ^ 2 := by
-        push_cast; ring
-      have hesq : Real.exp 1 ^ 2 < 9 := by nlinarith [Real.exp_pos 1]
-      rw [hsimpl]
-      nlinarith [sq_nonneg L]
-    exact hsub.trans (hW.trans (by gcongr))
-  · push Not at hL
-    have hW_parseval : BitString.levelWeight 2 (A.indicator 1) ≤ α := by
-      dsimp only [α]
-      rw [BitString.levelWeight, ← sum_fourierCoeff_sq_indicator A]
-      exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => sq_nonneg _
-    have hinv_lt : α⁻¹ < Real.exp 1 := by
-      rw [← Real.exp_log (inv_pos.mpr hα)]
-      exact Real.exp_strictMono hL
-    have hα_le : α ≤ 3 * α ^ 2 := by
-      have h1 : 1 < Real.exp 1 * α := by
-        have := mul_lt_mul_of_pos_right hinv_lt hα
-        rwa [inv_mul_cancel₀ hα.ne'] at this
-      nlinarith
-    have h3 : 3 * α ^ 2 ≤ (9 * L ^ 2 + 3) * α ^ 2 := by
-      nlinarith [sq_nonneg L, sq_nonneg α]
-    exact hW_parseval.trans (hα_le.trans h3)
-
-/-- Density of a finset `A : Finset (BitString k)` equals `A.card / 2 ^ k`. -/
-private theorem expect_indicator_finset_eq {k : ℕ} (A : Finset (BitString k)) :
-    𝔼 x, (A : Set (BitString k)).indicator (1 : BitString k → ℝ) x =
-      (A.card : ℝ) / (2 ^ k : ℝ) := by
-  classical
-  rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-  congr 1
-  have hsum : (∑ x : BitString k, (A : Set (BitString k)).indicator (1 : BitString k → ℝ) x) =
-      ∑ x ∈ A, (1 : ℝ) := by
-    rw [← sum_subset (subset_univ A)]
-    · refine sum_congr rfl fun x hx => ?_
-      simp [Set.indicator, hx]
-    · intro x _ hx
-      simp [Set.indicator, hx]
-  rw [hsum, sum_const, nsmul_eq_mul, mul_one]
+  have hW_parseval : BitString.levelWeight 2 (A.indicator 1) ≤ α := by
+    dsimp only [α]
+    rw [BitString.levelWeight, ← sum_fourierCoeff_sq_indicator A]
+    exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => sq_nonneg _
+  have hα_nn : 0 ≤ α :=
+    Finset.expect_nonneg fun x _ => Set.indicator_nonneg (fun _ _ => zero_le_one) x
+  rcases hα_nn.eq_or_lt with hα0 | hα
+  · rw [← hα0] at hW_parseval ⊢
+    simpa using hW_parseval
+  · have he : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
+    by_cases hL : 1 ≤ L
+    · have hkα : (2 : ℝ) ≤ 2 * L := by linarith
+      have hA : A.Nonempty := by
+        by_contra h
+        rw [Set.not_nonempty_iff_eq_empty] at h
+        simp only [α, h, Set.indicator_empty, expect_const_zero, lt_self_iff_false] at hα
+      have hW := BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow
+        (k := 2) (by decide) A hA hkα
+      have hsub : BitString.levelWeight 2 (A.indicator 1) ≤
+          ∑ S with #S ≤ 2, BitString.fourierCoeff (A.indicator 1) S ^ 2 := by
+        rw [BitString.levelWeight]
+        refine sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) (fun _ _ _ => sq_nonneg _)
+        simp only [mem_filter, mem_univ, true_and] at hS ⊢
+        omega
+      have hcoef : (2 * Real.exp 1 / (2 : ℕ) * L) ^ 2 ≤ 9 * L ^ 2 + 3 := by
+        have hsimpl : (2 * Real.exp 1 / (2 : ℕ) * L) ^ 2 = Real.exp 1 ^ 2 * L ^ 2 := by
+          push_cast; ring
+        have hesq : Real.exp 1 ^ 2 < 9 := by nlinarith [Real.exp_pos 1]
+        rw [hsimpl]
+        nlinarith [sq_nonneg L]
+      exact hsub.trans (hW.trans (by gcongr))
+    · push Not at hL
+      have hinv_lt : α⁻¹ < Real.exp 1 := by
+        rw [← Real.exp_log (inv_pos.mpr hα)]
+        exact Real.exp_strictMono hL
+      have hα_le : α ≤ 3 * α ^ 2 := by
+        have h1 : 1 < Real.exp 1 * α := by
+          have := mul_lt_mul_of_pos_right hinv_lt hα
+          rwa [inv_mul_cancel₀ hα.ne'] at this
+        nlinarith
+      have h3 : 3 * α ^ 2 ≤ (9 * L ^ 2 + 3) * α ^ 2 := by
+        nlinarith [sq_nonneg L, sq_nonneg α]
+      exact hW_parseval.trans (hα_le.trans h3)
 
 /-- Average over `M : PartialMatching n m` of `∑_{T : #T = k} g (M.edgeVertices T)` equals
 `(choose m k / choose (2 * n) (2 * k)) * ∑_{S : #S = 2 * k} g S`. -/
@@ -742,7 +741,7 @@ private theorem avg_partialMatching_sum_edgeVertices_card_eq {n m k : ℕ} (hkm 
 `(1 / |PartialMatching n n|) * ∑ M, ∑ r, f̂_A({M.left r, M.right r})² ≤ (9 L² + 3) α² / (2n - 1)`.
 -/
 theorem hm_set_expect_edge_sq_le {n : ℕ} (hn : 1 ≤ n) (A : Finset (BitString (2 * n)))
-    (hA : A.Nonempty) :
+    (_hA : A.Nonempty) :
     (Fintype.card (PartialMatching n n) : ℝ)⁻¹ *
       ∑ M : PartialMatching n n, ∑ r : Fin n,
         BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
@@ -752,10 +751,6 @@ theorem hm_set_expect_edge_sq_le {n : ℕ} (hn : 1 ≤ n) (A : Finset (BitString
         (𝔼 x, (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x) ^ 2 /
           (2 * n - 1) := by
   classical
-  have hα : 0 < 𝔼 x, (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x := by
-    rw [expect_indicator_finset_eq]
-    have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
-    positivity
   have hsingle (M : PartialMatching n n) :
       (∑ r : Fin n, BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
         {M.left r, M.right r} ^ 2) =
@@ -784,7 +779,7 @@ theorem hm_set_expect_edge_sq_le {n : ℕ} (hn : 1 ≤ n) (A : Finset (BitString
     rw [div_mul_eq_div_div, div_self hnr, one_div]
   rw [show 2 * 1 = 2 by rfl, hch_ratio, div_eq_inv_mul]
   have hpos : (0 : ℝ) ≤ (2 * (n : ℝ) - 1)⁻¹ := inv_nonneg.mpr (by cast_linarith [hn])
-  have hlw := levelWeight_two_indicator_le (A : Set (Fin (2 * n) → Bool)) hα
+  have hlw := levelWeight_two_indicator_le (A : Set (Fin (2 * n) → Bool))
   rw [BitString.levelWeight] at hlw
   exact mul_le_mul_of_nonneg_left hlw hpos
 
@@ -803,9 +798,9 @@ private theorem fourierCoeff_parityVec_density {n m : ℕ} (A : Finset (BitStrin
     simp [Fintype.card_fin, Fintype.card_bool]
   have hcard2n : (Fintype.card (BitString (2 * n)) : ℝ) = (2 ^ (2 * n) : ℝ) := by
     simp [Fintype.card_fin, Fintype.card_bool]
-  rw [expect_indicator_finset_eq, BitString.fourierCoeff, BitString.fourierCoeff,
-    Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card, card_univ, card_univ,
-    hcardm, hcard2n]
+  rw [expect_indicator_one, Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
+    BitString.fourierCoeff, BitString.fourierCoeff, Finset.expect_eq_sum_div_card,
+    Finset.expect_eq_sum_div_card, card_univ, card_univ, hcardm, hcard2n]
   have hlhs :
       (∑ w : BitString m,
         (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card) *
@@ -851,9 +846,9 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
   classical
   set α := 𝔼 x, (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x
   have hα_pos : 0 < α := by
-    rw [show α = (A.card : ℝ) / (2 ^ (2 * n) : ℝ) from expect_indicator_finset_eq A]
-    have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
-    positivity
+    dsimp only [α]
+    rw [expect_indicator_one]
+    exact_mod_cast Finset.dens_pos.mpr hA
   let f : BitString m → ℝ := fun w =>
     (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card)
   let d : BitString m → ℝ := fun w => f w - f (fun r => !w r)
@@ -1118,17 +1113,14 @@ theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n)
   have hmn' : m ≤ n := by omega
   have hcardM_pos : (0 : ℝ) < Fintype.card (PartialMatching n m) := by
     exact_mod_cast card_partialMatching_pos hmn'
-  have hα_eq : α = (A.card : ℝ) / (2 ^ (2 * n) : ℝ) := expect_indicator_finset_eq A
   have hα_pos : 0 < α := by
-    rw [hα_eq]
-    have : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
-    positivity
-  have hL_nonneg : 0 ≤ L := by
-    refine Real.log_nonneg ((one_le_inv₀ hα_pos).mpr ?_)
-    rw [hα_eq, div_le_one (by positivity)]
-    have hcard : A.card ≤ 2 ^ (2 * n) := by
-      simpa [Fintype.card_fin, Fintype.card_bool] using card_le_univ A
-    exact_mod_cast hcard
+    dsimp only [α]
+    rw [expect_indicator_one]
+    exact_mod_cast Finset.dens_pos.mpr hA
+  have hL_nonneg : 0 ≤ L := Real.log_nonneg ((one_le_inv₀ hα_pos).mpr <| by
+    dsimp only [α]
+    rw [expect_indicator_one]
+    exact_mod_cast Finset.dens_le_one (s := A))
   let β : PartialMatching n m → ℝ := fun M =>
     (1 / 4 : ℝ) * ∑ w : BitString m,
       |((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
@@ -1147,7 +1139,8 @@ theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n)
     intro k hk hkL
     have hk1 : 1 ≤ k := (mem_Icc.mp hk).1
     have hW := BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow
-      (by omega : 0 < 2 * k) (A : Set (BitString (2 * n))) (by cast_linarith [hkL])
+      (by omega : 0 < 2 * k) (A : Set (BitString (2 * n))) (Finset.coe_nonempty.mpr hA)
+      (by cast_linarith [hkL])
     refine (sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) fun _ _ _ => sq_nonneg _).trans hW
     simp only [mem_filter, mem_univ, true_and] at hS ⊢
     omega

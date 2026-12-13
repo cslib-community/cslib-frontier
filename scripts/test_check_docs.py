@@ -1,6 +1,6 @@
 """Regression fixtures for generated API documentation coverage (no Lean build)."""
 
-from contextlib import closing, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -1391,6 +1391,102 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
 
+    def test_compact_docgen_site_hydrates_external_mathlib_and_gh_links(self):
+        self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
+        # Real doc-gen4 static/jump-src.js ends in `})` with no trailing semicolon.
+        self.write(
+            self.docs / "jump-src.js",
+            'document.addEventListener("DOMContentLoaded", () => {\n  const x = 1;\n})\n',
+        )
+        self.write(
+            self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE,
+            json.dumps({
+                "source": "published",
+                "pages": ["Init/Prelude.html"],
+                "anchors": {"Init/Prelude.html": ["Nat", "Nat.add_comm'"]},
+            }),
+        )
+        gh_file = "https://github.com/cslib-community/cslib-frontier/blob/abc/CslibFrontier/A/Mod.lean"
+        other_gh = "https://github.com/cslib-community/cslib-frontier/blob/abc/Other.lean#L9"
+        page_html = (
+            '<html lang="en"><head>'
+            '<script type="module" src="../.././jump-src.js"></script>'
+            '</head><body>'
+            f'<nav class="internal_nav"><p class="gh_nav_link"><a href="{gh_file}">source</a></p></nav>'
+            '<main><div class="decl" id="My.thm">'
+            f'<div class="gh_link"><a href="{gh_file}#L10-L12">source</a></div>'
+            f'<div class="gh_link"></div><a href="{gh_file}#L99">outside</a>'
+            f'<div class="gh_link"><a href="{other_gh}">source</a></div>'
+            f'<div class="decl_type"><a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat.add_comm\'">add_comm\'</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html?a=1&amp;b=2">Query</a></div>'
+            '</div></main></body></html>'
+        )
+        self.write(self.docs / "CslibFrontier/A/Mod.html", page_html)
+        self.write(
+            self.docs / "CslibFrontier/A/EmptyNav.html",
+            '<html lang="en"><head><script src="../.././jump-src.js" type="module"></script></head>'
+            '<body><nav class="internal_nav"><p class="gh_nav_link"><a href="">source</a></p></nav>'
+            f'<div class="gh_link"><a href="{gh_file}#L10">source</a></div>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "CslibFrontier/A/NoJump.html",
+            '<html lang="en"><body><!-- mentions jump-src.js -->'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "declarations/declaration-data.bmp",
+            json.dumps({
+                "modules": {
+                    "CslibFrontier.A.Mod": {},
+                    "CslibFrontier.A.EmptyNav": {},
+                    "CslibFrontier.A.NoJump": {},
+                },
+                "declarations": {
+                    "My.thm": {"docLink": "./CslibFrontier/A/Mod.html#My.thm", "kind": "theorem"},
+                },
+            }),
+        )
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+
+        compacted = (self.docs / "CslibFrontier/A/Mod.html").read_text()
+        self.assertIn('<div class="gh_link"><a data-l=L10-L12>source</a></div>', compacted)
+        self.assertIn(f'<div class="gh_link"></div><a href={gh_file}#L99>outside</a>', compacted)
+        self.assertIn(f'<div class="gh_link"><a href={other_gh}>source</a></div>', compacted)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html#Nat.add_comm&#x27;">add_comm\'</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html?a=1&amp;b=2">Query</a>', compacted)
+        self.assertIn(f'<p class="gh_nav_link"><a href={gh_file}>source</a></p>', compacted)
+
+        empty_nav = (self.docs / "CslibFrontier/A/EmptyNav.html").read_text()
+        self.assertIn(f'<div class="gh_link"><a href={gh_file}#L10>source</a></div>', empty_nav)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', empty_nav)
+
+        no_jump = (self.docs / "CslibFrontier/A/NoJump.html").read_text()
+        self.assertIn(f'href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat', no_jump)
+        self.assertNotIn("data-m=", no_jump)
+
+        js_once = (self.docs / "jump-src.js").read_text()
+        self.assertEqual(js_once.count(check_docs.COMPACT_JS_MARKER), 1)
+        self.assertIn("\n;(() => {", js_once)
+        check_docs.check_internal_links(self.docs)
+
+        # Missing external target encoded via data-m is still caught by check_internal_links.
+        self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            check_docs.check_internal_links(self.docs)
+        (self.docs / "CslibFrontier/A/Bad.html").unlink()
+
+        # Re-running trim_output is byte-for-byte idempotent.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+        self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
+        self.assertEqual((self.docs / "CslibFrontier/A/EmptyNav.html").read_text(), empty_nav)
+        self.assertEqual((self.docs / "jump-src.js").read_text(), js_once)
+
 
 class CheckConfigTests(unittest.TestCase):
     """The guide and the API documentation share the library's toolchain and package checkouts."""
@@ -1790,6 +1886,325 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         self.assertIn("rm -rf docbuild/.lake/build/doc/stats\n          cp -R tools/stats/_site", docs)
         self.assertIn("rm -rf docbuild/.lake/build/doc/viz\n          cp -R tools/viz/_site", docs)
         self.assertIn('rm -rf "$dest"\n              cp -R "$dir/_site" "$dest"', docs)
+
+
+class ModuleDocstringPrChatterTests(unittest.TestCase):
+    def test_detects_pr_review_chatter_in_candidate_module_docstrings(self):
+        decoy_like = textwrap.dedent("""\
+            /-
+            Copyright (c) 2026 Example.
+            -/
+
+            module
+            -- upstream: candidate
+
+            public import CslibFrontier.Init
+
+            /-!
+            # Decoy cores
+
+            * `discrete_mixture` (#12535, in review when this was written): coupling bound.
+              The instance is left for when
+              #12535 has merged.
+            * `fisher_bound` (#12564, under review): needs density.
+            * Remaining parts are deferred to a separate follow-up PR under `#4088`.
+            * Mirrors Mathlib's `Foo`, and this PR adds `Bar` (opened in PR #9999).
+            * Wait for the merge queue after #777 lands; passed CI and agent review.
+            -/
+        """)
+        hits = check_docs.find_pr_chatter_in_text(
+            decoy_like, "CslibFrontier/Probability/DecoyCores.lean"
+        )
+        self.assertEqual(
+            [(h["line"], h["match"]) for h in hits],
+            [
+                (13, "in review"),
+                (14, "when #12535 has merged"),
+                (16, "under review"),
+                (17, "follow-up PR"),
+                (18, "this PR"),
+                (19, "merge queue"),
+            ],
+        )
+
+    def test_excludes_upstream_repo_prefixes_and_non_candidate_modules(self):
+        # Upstream repo references inside a candidate module docstring produce 0 hits.
+        upstream_refs = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Clean upstream references
+
+            * Follows leanprover/cslib#1068, in review upstream.
+            * Companion to Mathlib PR #1234 is under review and cslib PR (pending review).
+            * Further lemmas live in a Mathlib follow-up PR and cslib separate PR.
+            * Ported from cslib-community/EpsilonEridani PR #39 and Complexitylib PR #72.
+            -/
+
+            /-- Body docstring mentioning this PR in review is outside the module docstring. -/
+            theorem ok : True := trivial
+        """)
+        self.assertEqual(
+            check_docs.find_pr_chatter_in_text(upstream_refs, "CslibFrontier/Clean.lean"),
+            [],
+        )
+
+        # Case-sensitive `PR`/`CI` avoids flagging probability notation (`Pr[...]`) or lowercase text,
+        # while upstream citations like `upstream Mathlib PR #1234` also produce 0 hits.
+        clean_math = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Probability bounds
+
+            * By monotonicity, this Pr[X = 1] bound holds.
+            * Similarly this pr holds, passed ci checks nothing, and follow-up Pr[A] ≤ 1.
+            * Matches upstream Mathlib PR #1234.
+            -/
+        """)
+        self.assertEqual(
+            check_docs.find_pr_chatter_in_text(clean_math, "CslibFrontier/Prob.lean"),
+            [],
+        )
+
+        # Local-only chatter phrases must NOT be suppressed even right after an upstream repo name.
+        local_after_upstream = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Local chatter after upstream mentions
+
+            * Matches cslib, this PR proves X.
+            * For Mathlib: this PR adds Y.
+            * Unlike leanprover/cslib (this PR adds Z).
+            * For Mathlib, merge queue holds this.
+            * Matches cslib: passed CI today.
+            * After Mathlib: opened in PR #999.
+            * Matches cslib, agent review note pending.
+            * For Mathlib: review note for reviewers.
+            * For Mathlib, when this was written.
+            -/
+        """)
+        local_hits = check_docs.find_pr_chatter_in_text(
+            local_after_upstream, "CslibFrontier/LocalChatter.lean"
+        )
+        self.assertEqual(
+            [(h["line"], h["match"]) for h in local_hits],
+            [
+                (7, "this PR"),
+                (8, "this PR"),
+                (9, "this PR"),
+                (10, "merge queue"),
+                (11, "passed CI"),
+                (12, "opened in PR"),
+                (13, "agent review"),
+                (14, "review note"),
+                (15, "when this was written"),
+            ],
+        )
+
+        # Non-candidate modules (including `submitted`/`vendored` even with a later `-- upstream: candidate`
+        # comment, and candidate markers hidden inside block comments) are skipped.
+        for label, src in (
+            (
+                "submitted-with-later-candidate-comment",
+                "module\n-- upstream: submitted #1069\n/-!\nThis PR is in review.\n-/\n"
+                "-- upstream: candidate\n",
+            ),
+            (
+                "local-module",
+                "module\n-- upstream: local\n/-!\nThis PR is in review.\n-/\n",
+            ),
+            (
+                "unmarked-module",
+                "module\n/-!\nThis PR is in review.\n-/\n",
+            ),
+            (
+                "marker-inside-block-comment",
+                "/- -- upstream: candidate -/\nmodule\n/-!\nThis PR is in review.\n-/\n",
+            ),
+            (
+                "fake-doc-in-line-comment-and-string",
+                'module\n-- upstream: candidate\n-- /-! this PR -/\n'
+                'def s := "/-! in review -/"\n/-!\n# Clean module docstring\n-/\n',
+            ),
+        ):
+            with self.subTest(case=label):
+                self.assertEqual(
+                    check_docs.find_pr_chatter_in_text(src, f"CslibFrontier/{label}.lean"),
+                    [],
+                )
+
+    def test_scan_pr_chatter_reads_long_module_docstrings_past_4kb(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "CslibFrontier" / "LongDoc.lean"
+            target.parent.mkdir(parents=True)
+            padding = ("This is clean mathematical documentation prose.\n" * 120)
+            self.assertGreater(len(padding), 4096)
+            target.write_text(
+                "module\n-- upstream: candidate\n\n/-!\n# Long doc\n\n"
+                + padding
+                + "Deferred to a follow-up PR.\n-/\n",
+                encoding="utf-8",
+            )
+            hits = check_docs.scan_pr_chatter(root=root)
+            self.assertEqual(len(hits), 1)
+            self.assertEqual(hits[0]["file"], "CslibFrontier/LongDoc.lean")
+            self.assertEqual(hits[0]["match"], "follow-up PR")
+
+    def test_scan_pr_chatter_handles_upstream_marker_split_across_4kb_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Reproducer: 4079-byte `/- ... -/\n` header followed by `-- upstream: candidate\n`
+            # cuts byte 4096 right after `-- upstream: cand`!
+            header = "/- " + ("x" * 4072) + " -/\n"
+            self.assertEqual(len(header), 4079)
+            body = "-- upstream: candidate\n/-!\nThis PR is in review.\n-/\n"
+            full_text = header + body
+            self.assertEqual(full_text[:4096].splitlines()[-1], "-- upstream: cand")
+            target = root / "CslibFrontier" / "Boundary.lean"
+            target.parent.mkdir(parents=True)
+            target.write_text(full_text, encoding="utf-8")
+            self.assertEqual(
+                check_docs.scan_pr_chatter(root=root),
+                check_docs.find_pr_chatter_in_text(full_text, "CslibFrontier/Boundary.lean"),
+            )
+            self.assertEqual(len(check_docs.scan_pr_chatter(root=root)), 1)
+
+            # Also check when `-- upstream: candidate` ends at exact byte 4096 before `\n`.
+            header2 = "/- " + ("x" * 4067) + " -/\n"
+            self.assertEqual(len(header2), 4074)
+            full_text2 = header2 + body
+            self.assertEqual(full_text2[:4096].splitlines()[-1], "-- upstream: candidate")
+            target.write_text(full_text2, encoding="utf-8")
+            self.assertEqual(
+                check_docs.scan_pr_chatter(root=root),
+                check_docs.find_pr_chatter_in_text(full_text2, "CslibFrontier/Boundary.lean"),
+            )
+            self.assertEqual(len(check_docs.scan_pr_chatter(root=root)), 1)
+
+    def test_pr_chatter_rejects_option_like_base_and_ref_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+            subprocess.check_call(["git", "init", "-q", "-b", "main"], cwd=repo, env=env)
+            lean = repo / "CslibFrontier" / "Mod.lean"
+            lean.parent.mkdir(parents=True)
+            lean.write_text("module\n-- upstream: candidate\n/-!\nClean.\n-/\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=repo, env=env)
+            subprocess.check_call(["git", "commit", "-qm", "base"], cwd=repo, env=env)
+
+            for bad_base, bad_ref in (
+                ("--independent", None),
+                ("--octopus", "HEAD"),
+                ("HEAD", "--all"),
+            ):
+                with self.subTest(base=bad_base, ref=bad_ref):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        check_docs._pr_chatter_git_sources(bad_base, bad_ref, [], root=repo)
+                    argv = ["check_docs.py", "--pr-chatter", f"--base={bad_base}"]
+                    if bad_ref is not None:
+                        argv.append(f"--ref={bad_ref}")
+                    err = io.StringIO()
+                    with patch.object(check_docs, "ROOT", repo), \
+                         patch("sys.argv", argv), \
+                         redirect_stderr(err), \
+                         self.assertRaises(SystemExit) as cm:
+                        check_docs.main()
+                    self.assertEqual(cm.exception.code, 1)
+                    self.assertIn("Documentation check failed:", err.getvalue())
+
+            # Git timeout also exits cleanly instead of raising an unhandled traceback.
+            err = io.StringIO()
+            with patch.object(check_docs, "ROOT", repo), \
+                 patch.object(
+                     check_docs.subprocess,
+                     "run",
+                     side_effect=subprocess.TimeoutExpired(cmd=["git"], timeout=60.0),
+                 ), \
+                 patch("sys.argv", ["check_docs.py", "--pr-chatter", "--base=HEAD"]), \
+                 redirect_stderr(err), \
+                 self.assertRaises(SystemExit) as cm:
+                check_docs.main()
+            self.assertEqual(cm.exception.code, 1)
+            self.assertIn("Documentation check failed:", err.getvalue())
+
+    def test_pr_chatter_diff_and_cli_are_strictly_advisory(self):
+        old_text = (
+            "module\n-- upstream: candidate\n\n/-!\n"
+            "Existing deferred to a follow-up PR.\n-/\n"
+        )
+        new_text = (
+            "module\n-- upstream: candidate\n\n/-!\n"
+            "Existing deferred to a follow-up PR.\n"
+            "Added (#12535, in review when this was written).\n-/\n"
+        )
+        diff_hits = check_docs.pr_chatter_changes(
+            {"CslibFrontier/A.lean": old_text},
+            {"CslibFrontier/A.lean": new_text},
+        )
+        self.assertEqual([(h["line"], h["match"]) for h in diff_hits], [(6, "in review")])
+
+        # End-to-end CLI `--pr-chatter --base ... --github` emits ::notice and exits 0.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+            subprocess.check_call(["git", "init", "-q", "-b", "main"], cwd=repo, env=env)
+            lean = repo / "CslibFrontier" / "Mod.lean"
+            lean.parent.mkdir(parents=True)
+            lean.write_text(old_text, encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=repo, env=env)
+            subprocess.check_call(["git", "commit", "-qm", "base"], cwd=repo, env=env)
+            base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            lean.write_text(new_text, encoding="utf-8")
+            summary = repo / "summary.md"
+            out = io.StringIO()
+            with patch.object(check_docs, "ROOT", repo), \
+                 patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                 patch("sys.argv", ["check_docs.py", "--pr-chatter", "--base", base, "--github"]), \
+                 redirect_stdout(out):
+                check_docs.main()
+            stdout = out.getvalue()
+            self.assertIn("### Module docstring PR-chatter notice (advisory)", stdout)
+            self.assertIn("CslibFrontier/Mod.lean:6", stdout)
+            self.assertNotIn("follow-up PR", stdout)
+            self.assertIn("::notice file=CslibFrontier/Mod.lean,line=6,", stdout)
+            self.assertNotIn("::error", stdout)
+            self.assertIn("Module docstring PR-chatter notice (advisory)", summary.read_text())
+
+    def test_pr_chatter_scanners_stay_linear_on_adversarial_inputs(self):
+        import time
+
+        prefix = "module\n-- upstream: candidate\n\n"
+        payloads = (
+            ("unclosed-mod-doc", prefix + "/-!" * 5500),
+            ("nested-block-comments", prefix + "/- " * 5500),
+            ("repeated-when", prefix + "/-!\n" + "when " * 3200 + "\n-/\n"),
+            ("repeated-in", prefix + "/-!\n" + "in " * 5500 + "\n-/\n"),
+        )
+        for label, src in payloads:
+            with self.subTest(case=label):
+                t0 = time.perf_counter()
+                check_docs.find_pr_chatter_in_text(src, "CslibFrontier/Adv.lean")
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                self.assertLess(elapsed_ms, 150.0, f"{label} took {elapsed_ms:.2f}ms")
 
 
 if __name__ == "__main__":

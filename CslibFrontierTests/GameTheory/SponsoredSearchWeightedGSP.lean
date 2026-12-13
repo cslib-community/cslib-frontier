@@ -43,7 +43,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.SponsoredSearchWeightedGSP
 
-open Cslib.GameTheory.SponsoredSearch Cslib.GameTheory.SingleParameter MeasureTheory Set
+open Cslib.GameTheory Cslib.GameTheory.SponsoredSearch Cslib.GameTheory.SingleParameter
+  MeasureTheory Set
 
 private noncomputable def μ2 : Fin 2 → ℝ := ![1, 1 / 2]
 
@@ -180,13 +181,13 @@ example [Fintype (Fin 2 ↪ Fin 3)] [Nonempty (Fin 2 ↪ Fin 3)]
 /-- Rank computation helper for strictly ordered 3-vectors. -/
 private theorem rank_of_strict_fin3 {s : Fin 3 → ℝ} {a b c : Fin 3}
     (hab : s b < s a) (hbc : s c < s b) :
-    MultiUnit.rank s a = 0 ∧ MultiUnit.rank s b = 1 ∧ MultiUnit.rank s c = 2 := by
-  have hba : MultiUnit.Beats s a b := Or.inl hab
-  have hcb : MultiUnit.Beats s b c := Or.inl hbc
-  have hca : MultiUnit.Beats s a c := Or.inl (hbc.trans hab)
-  have h1 : MultiUnit.rank s a < MultiUnit.rank s b := MultiUnit.rank_lt_of_beats hba
-  have h2 : MultiUnit.rank s b < MultiUnit.rank s c := MultiUnit.rank_lt_of_beats hcb
-  have h3 : MultiUnit.rank s c < 3 := MultiUnit.rank_lt_card s c
+    PriorityOrder.rank s a = 0 ∧ PriorityOrder.rank s b = 1 ∧ PriorityOrder.rank s c = 2 := by
+  have hba : PriorityOrder.Beats s a b := Or.inl hab
+  have hcb : PriorityOrder.Beats s b c := Or.inl hbc
+  have hca : PriorityOrder.Beats s a c := Or.inl (hbc.trans hab)
+  have h1 : PriorityOrder.rank s a < PriorityOrder.rank s b := PriorityOrder.rank_lt_of_beats hba
+  have h2 : PriorityOrder.rank s b < PriorityOrder.rank s c := PriorityOrder.rank_lt_of_beats hcb
+  have h3 : PriorityOrder.rank s c < 3 := PriorityOrder.rank_lt_card s c
   omega
 
 /-- Exercise 28.3 & Eq. (28.8) on asymmetric weights `w = ![1, 2, 1]`, `β3 = ![1/2, 1, 1/4]`,
@@ -219,15 +220,15 @@ example :
     weightedRankingMechanism_isIR (fun i => (μ2_pos i).le) (fun j => (β3_pos j).le) hw,
     weightedRankingMechanism_isNormalized μ2 β3 hw, ?_, ?_, ?_,
     fun j => weightedRankingPayment_eq_myersonPayment μ2 β3 hw hb j⟩
-  · have hlt : MultiUnit.rank (fun l => w l * b l) 0 < 2 := by omega
+  · have hlt : PriorityOrder.rank (fun l => w l * b l) 0 < 2 := by omega
     rw [weightedRankingPayment_of_rank_lt μ2 β3 w b hlt]
-    have hfin : (⟨MultiUnit.rank (fun l => w l * b l) 0, hlt⟩ : Fin 2) = 0 := Fin.ext hr0
+    have hfin : (⟨PriorityOrder.rank (fun l => w l * b l) 0, hlt⟩ : Fin 2) = 0 := Fin.ext hr0
     rw [hfin, show Finset.Ici (0 : Fin 2) = Finset.univ by ext x; simp, Fin.sum_univ_two]
     simp only [Fin.val_zero, Fin.val_one, zero_add, Nat.reduceAdd, hbr1, hbr2]
     norm_num [slotStep, μ2, β3, w]
-  · have hlt : MultiUnit.rank (fun l => w l * b l) 1 < 2 := by omega
+  · have hlt : PriorityOrder.rank (fun l => w l * b l) 1 < 2 := by omega
     rw [weightedRankingPayment_of_rank_lt μ2 β3 w b hlt]
-    have hfin : (⟨MultiUnit.rank (fun l => w l * b l) 1, hlt⟩ : Fin 2) = 1 := Fin.ext hr1
+    have hfin : (⟨PriorityOrder.rank (fun l => w l * b l) 1, hlt⟩ : Fin 2) = 1 := Fin.ext hr1
     rw [hfin, show Finset.Ici (1 : Fin 2) = {1} by ext x; fin_cases x <;> simp,
       Finset.sum_singleton]
     simp only [Fin.val_one, Nat.reduceAdd, hbr2]
@@ -241,8 +242,8 @@ example :
     weightedRankingPayment μ2 β3 β3 v3 0 = 1 := by
   obtain ⟨hr1, hr0, _⟩ := rank_of_strict_fin3 (s := fun l => β3 l * v3 l) (a := 1) (b := 0) (c := 2)
     (by norm_num [β3, v3]) (by norm_num [β3, v3])
-  have hrank : ∀ r : Fin 2, MultiUnit.rank (fun l => β3 l * v3 l) (emb10 r) = r.val := fun r => by
-    fin_cases r <;> simpa [emb10] using ‹_›
+  have hrank : ∀ r : Fin 2, PriorityOrder.rank (fun l => β3 l * v3 l) (emb10 r) = r.val :=
+    fun r => by fin_cases r <;> simpa [emb10] using ‹_›
   have h0 := weightedRankingPayment_eq_minEnvyFreePrice_of_rank (μ := μ2) β3_pos v3_nonneg hrank 0
   have h1 := weightedRankingPayment_eq_minEnvyFreePrice_of_rank (μ := μ2) β3_pos v3_nonneg hrank 1
   change weightedRankingPayment μ2 β3 β3 v3 1 =
@@ -382,35 +383,35 @@ example :
     rw [show φ (1 / 3) = 2 * (1 / 3) - 1 from virtualValue_uniform (by norm_num)]; norm_num
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [myersonPayment_myersonSlotAlloc_iid hφ_strict hres hb₁ 0]
-    have hcond : MultiUnit.rank b₁ 0 < 2 ∧ 0 < b₁ 0 ∧ 0 ≤ φ (b₁ 0) :=
+    have hcond : PriorityOrder.rank b₁ 0 < 2 ∧ 0 < b₁ 0 ∧ 0 ≤ φ (b₁ 0) :=
       ⟨by omega, by norm_num [b₁], by simpa [b₁] using hφ_45⟩
     rw [dite_eq_left hcond]
-    have hfin : (⟨MultiUnit.rank b₁ 0, hcond.1⟩ : Fin 2) = 0 := Fin.ext hr₁0
+    have hfin : (⟨PriorityOrder.rank b₁ 0, hcond.1⟩ : Fin 2) = 0 := Fin.ext hr₁0
     rw [hfin, show Finset.Ici (0 : Fin 2) = Finset.univ by ext x; simp, Fin.sum_univ_two]
     simp only [Fin.val_zero, Fin.val_one, zero_add, Nat.reduceAdd, hbr₁1, hbr₁2]
     norm_num [slotStep, μ2]
   · rw [myersonPayment_myersonSlotAlloc_iid hφ_strict hres hb₁ 1]
-    have hcond : MultiUnit.rank b₁ 1 < 2 ∧ 0 < b₁ 1 ∧ 0 ≤ φ (b₁ 1) :=
+    have hcond : PriorityOrder.rank b₁ 1 < 2 ∧ 0 < b₁ 1 ∧ 0 ≤ φ (b₁ 1) :=
       ⟨by omega, by norm_num [b₁], by simpa [b₁] using hφ_35⟩
     rw [dite_eq_left hcond]
-    have hfin : (⟨MultiUnit.rank b₁ 1, hcond.1⟩ : Fin 2) = 1 := Fin.ext hr₁1
+    have hfin : (⟨PriorityOrder.rank b₁ 1, hcond.1⟩ : Fin 2) = 1 := Fin.ext hr₁1
     rw [hfin, show Finset.Ici (1 : Fin 2) = {1} by ext x; fin_cases x <;> simp,
       Finset.sum_singleton]
     simp only [Fin.val_one, Nat.reduceAdd, hbr₁2]
     norm_num [slotStep, μ2]
   · rw [myersonPayment_myersonSlotAlloc_iid hφ_strict hres hb₁ 2]
-    have hnot : ¬(MultiUnit.rank b₁ 2 < 2 ∧ 0 < b₁ 2 ∧ 0 ≤ φ (b₁ 2)) := fun h => by omega
+    have hnot : ¬(PriorityOrder.rank b₁ 2 < 2 ∧ 0 < b₁ 2 ∧ 0 ≤ φ (b₁ 2)) := fun h => by omega
     rw [dite_eq_right hnot]
   · rw [myersonPayment_myersonSlotAlloc_iid hφ_strict hres hb₂ 0]
-    have hcond : MultiUnit.rank b₂ 0 < 2 ∧ 0 < b₂ 0 ∧ 0 ≤ φ (b₂ 0) :=
+    have hcond : PriorityOrder.rank b₂ 0 < 2 ∧ 0 < b₂ 0 ∧ 0 ≤ φ (b₂ 0) :=
       ⟨by omega, by norm_num [b₂], by simpa [b₂] using hφ_45⟩
     rw [dite_eq_left hcond]
-    have hfin : (⟨MultiUnit.rank b₂ 0, hcond.1⟩ : Fin 2) = 0 := Fin.ext hr₂0
+    have hfin : (⟨PriorityOrder.rank b₂ 0, hcond.1⟩ : Fin 2) = 0 := Fin.ext hr₂0
     rw [hfin, show Finset.Ici (0 : Fin 2) = Finset.univ by ext x; simp, Fin.sum_univ_two]
     simp only [Fin.val_zero, Fin.val_one, zero_add, Nat.reduceAdd, hbr₂1, hbr₂2]
     norm_num [slotStep, μ2]
   · rw [myersonPayment_myersonSlotAlloc_iid hφ_strict hres hb₂ 1]
-    have hnot : ¬(MultiUnit.rank b₂ 1 < 2 ∧ 0 < b₂ 1 ∧ 0 ≤ φ (b₂ 1)) := by
+    have hnot : ¬(PriorityOrder.rank b₂ 1 < 2 ∧ 0 < b₂ 1 ∧ 0 ≤ φ (b₂ 1)) := by
       rintro ⟨-, -, hφ1⟩
       exact hφ_13 (by simpa [b₂] using hφ1)
     rw [dite_eq_right hnot]

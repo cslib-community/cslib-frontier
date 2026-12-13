@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security for the UC Prover-Anonymous NIZK (`fnizk`)
@@ -143,120 +144,22 @@ experiment immediately outputs `false`). -/
 
 private def SoundTraceInv {n : ℕ} (R : ℕ → List Bool → List Bool → Bool) (witBound : ℕ → ℕ)
     (κ : ℕ) (i₀ : Fin (n + 1)) (h : ℕ) (stmt : List Bool) (s : NIZKState n) : Prop :=
-  s.Inv R witBound ∧ s.secParam = κ ∧
-    ∃ e, s.verifyEntries[h]? = some e ∧ e.owner = i₀ ∧
-      match e.phase with
-      | .pending stmt' _ => stmt' = stmt
-      | .settled false => True
-      | .settled true => ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true
-
-private theorem fnizkOnInput_secParam {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
-    (stmtBound witBound proofBound : ℕ → ℕ) (j : Fin (n + 1)) (x : NIZKInput)
-    (s : NIZKState n) :
-    (fnizkOnInput R stmtBound witBound proofBound j x s).2.secParam = s.secParam := by
-  cases x with
-  | prove _ _ | verify _ _ => dsimp only [fnizkOnInput]; split_ifs <;> rfl
-  | pollProof h =>
-    dsimp only [fnizkOnInput]; cases s.proveEntries[h]? with
-    | none => rfl | some e => dsimp only; split_ifs <;> [cases e.phase <;> rfl; rfl]
-  | pollVerify h =>
-    dsimp only [fnizkOnInput]; cases s.verifyEntries[h]? with
-    | none => rfl | some e => dsimp only; split_ifs <;> [cases e.phase <;> rfl; rfl]
-
-private theorem fnizkOnBackdoor_secParam {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
-    (witBound proofBound : ℕ → ℕ) (q : NIZKBackQ) (s : NIZKState n) :
-    (fnizkOnBackdoor R witBound proofBound q s).2.secParam = s.secParam := by
-  cases q with
-  | poll => rfl
-  | deliverProof h _ =>
-    dsimp only [fnizkOnBackdoor]
-    cases s.proveEntries[h]? with
-    | none => rfl
-    | some e =>
-      dsimp only
-      cases e.phase with
-      | delivered _ => rfl
-      | pending _ => dsimp only; split_ifs <;> rfl
-  | deliverVerify h _ =>
-    dsimp only [fnizkOnBackdoor]
-    cases s.verifyEntries[h]? with
-    | none => rfl
-    | some e =>
-      dsimp only
-      cases e.phase <;> rfl
+  s.Inv R witBound ∧ s.secParam = κ ∧ s.VerifyEntryOK R witBound κ i₀ h stmt
 
 private theorem soundTraceInv_onInput {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
     {stmtBound witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ}
     {stmt : List Bool} (j : Fin (n + 1)) (x : NIZKInput) (s : NIZKState n)
     (hs : SoundTraceInv R witBound κ i₀ h stmt s) :
     SoundTraceInv R witBound κ i₀ h stmt
-      (fnizkOnInput R stmtBound witBound proofBound j x s).2 := by
-  rcases hs with ⟨hInv, hsec, e, he, hown, hph⟩
-  refine ⟨hInv.onInput j x,
-    (fnizkOnInput_secParam _ _ _ _ j x s).trans hsec, e, ?_, hown, hph⟩
-  cases x with
-  | prove _ _ => dsimp only [fnizkOnInput]; split_ifs <;> exact he
-  | pollProof h' =>
-    dsimp only [fnizkOnInput]
-    cases s.proveEntries[h']? with
-    | none => exact he
-    | some ep => dsimp only; split_ifs <;> [cases ep.phase <;> exact he; exact he]
-  | verify _ _ =>
-    dsimp only [fnizkOnInput]
-    split_ifs
-    · dsimp only
-      rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1, he]
-    · exact he
-  | pollVerify h' =>
-    dsimp only [fnizkOnInput]
-    cases s.verifyEntries[h']? with
-    | none => exact he
-    | some ev => dsimp only; split_ifs <;> [cases ev.phase <;> exact he; exact he]
+      (fnizkOnInput R stmtBound witBound proofBound j x s).2 :=
+  ⟨hs.1.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs.2.1, hs.2.2.onInput j x⟩
 
 private theorem soundTraceInv_onBackdoor {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
     {witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ} {stmt : List Bool}
     (q : NIZKBackQ) (s : NIZKState n) (hs : SoundTraceInv R witBound κ i₀ h stmt s) :
-    SoundTraceInv R witBound κ i₀ h stmt (fnizkOnBackdoor R witBound proofBound q s).2 := by
-  rcases hs with ⟨hInv, hsec, e, he, hown, hph⟩
-  refine ⟨hInv.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hsec, ?_⟩
-  cases q with
-  | poll => exact ⟨e, he, hown, hph⟩
-  | deliverProof h' pf =>
-    dsimp only [fnizkOnBackdoor]
-    cases s.proveEntries[h']? with
-    | none => exact ⟨e, he, hown, hph⟩
-    | some ep =>
-      dsimp only
-      cases ep.phase with
-      | delivered _ => exact ⟨e, he, hown, hph⟩
-      | pending _ => dsimp only; split_ifs <;> exact ⟨e, he, hown, hph⟩
-  | deliverVerify h' wit? =>
-    dsimp only [fnizkOnBackdoor]
-    by_cases hEq : h' = h
-    · subst hEq
-      rw [he]
-      dsimp only
-      cases hph' : e.phase with
-      | settled ok => exact ⟨e, he, hown, hph⟩
-      | pending stmt' pf' =>
-        dsimp only
-        rw [hph'] at hph
-        refine ⟨{ e with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 }, ?_, hown, ?_⟩
-        · simp only [List.getElem?_set_self (List.getElem?_eq_some_iff.1 he).1]
-        · cases hv : (s.verdict R witBound stmt' pf' wit?).1
-          · trivial
-          · rw [← hph, ← hsec]
-            exact hInv.extractable_of_verdict_true hv
-    · cases hs' : s.verifyEntries[h']? with
-      | none => exact ⟨e, he, hown, hph⟩
-      | some e' =>
-        dsimp only
-        cases e'.phase with
-        | settled _ => exact ⟨e, he, hown, hph⟩
-        | pending _ _ =>
-          dsimp only
-          refine ⟨e, ?_, hown, hph⟩
-          rw [List.getElem?_set_ne hEq, he]
+    SoundTraceInv R witBound κ i₀ h stmt (fnizkOnBackdoor R witBound proofBound q s).2 :=
+  ⟨hs.1.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs.2.1,
+    hs.2.2.onBackdoor hs.1 hs.2.1 q⟩
 
 private theorem mem_support_execMachine_fnizk_preserves {n : ℕ}
     (R : ℕ → List Bool → List Bool → Bool) (stmtBound witBound proofBound : ℕ → ℕ)
@@ -278,17 +181,11 @@ private theorem mem_support_execMachine_fnizk_preserves {n : ℕ}
   refine execMachine_invariant_of_mem_support_runFrom F.toProtocol A κ C (fun a b => Q a → Q b)
     (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (fun q₀ s₀ r₀ hr₀ => ?_) prog st₀ hx hs
   rcases q₀ with ⟨j, x₀⟩ | q₀
-  · dsimp only [F, IdealFunctionality.toProtocol, fnizk, StateT.run,
-      ProbOracleComp.sample_pure] at hr₀
-    rw [Machine.closeEval_pure] at hr₀
-    erw [PMF.mem_support_pure_iff] at hr₀
-    cases hr₀
+  · supp_cases hr₀ [F, IdealFunctionality.toProtocol, fnizk, StateT.run,
+      ProbOracleComp.sample_pure, Machine.closeEval_pure]
     exact fun h => hIn j x₀ s₀ h
-  · dsimp only [F, IdealFunctionality.toProtocol, fnizk, StateT.run,
-      ProbOracleComp.sample_pure] at hr₀
-    rw [Machine.closeEval_pure] at hr₀
-    erw [PMF.mem_support_pure_iff] at hr₀
-    cases hr₀
+  · supp_cases hr₀ [F, IdealFunctionality.toProtocol, fnizk, StateT.run,
+      ProbOracleComp.sample_pure, Machine.closeEval_pure]
     exact fun h => hBack q₀ s₀ h
 
 private theorem runFrom_queryParty_mem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
@@ -323,8 +220,7 @@ private theorem execMachine_fnizk_init_inv {n : ℕ}
       A κ C).init).eval.support) :
     st₀.2.Inv R witBound ∧ st₀.2.secParam = κ := by
   have hP := (mem_support_execMachine_init hst₀).2
-  dsimp only [IdealFunctionality.toProtocol, fnizk] at hP
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+  supp_cases hP [IdealFunctionality.toProtocol, fnizk] with hP
   rw [hP]
   exact ⟨NIZKState.inv_init R witBound κ, rfl⟩
 
@@ -340,14 +236,9 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
       R witBound A C i₀ z adv κ).support) :
     b = false := by
   change b ∈ (Machine.closeEval ((execMachine _ A κ C).link _)).support at hb
-  erw [Machine.link, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hb
-  rcases hb with ⟨st₀, hst₀, hmap⟩
-  rw [Machine.closeEval_map, PMF.mem_support_map_iff] at hmap
-  rcases hmap with ⟨⟨b', stFin⟩, hprog, rfl⟩
-  erw [Machine.closeEval_sample] at hst₀
-  simp only [nizkSoundnessProgram, Machine.runFrom_bind, Machine.closeEval_bind,
-    PMF.mem_support_bind_iff] at hprog
-  rcases hprog with ⟨⟨⟨stmt, pf⟩, st₁⟩, hsub, ⟨out, st₂⟩, hver, hafter⟩
+  supp_cases hb [Machine.link, Machine.closeEval_bind, Machine.closeEval_map,
+    Machine.closeEval_sample, nizkSoundnessProgram, Machine.runFrom_bind]
+    with ⟨st₀, hst₀, ⟨b', stFin⟩, ⟨⟨⟨stmt, pf⟩, st₁⟩, hsub, ⟨out, st₂⟩, hver, hafter⟩, rfl⟩
   have hInv₁ := mem_support_execMachine_fnizk_preserves R stmtBound witBound proofBound A κ C
     (fun s => s.Inv R witBound ∧ s.secParam = κ)
     (fun j x s ⟨hI, hs⟩ => ⟨hI.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs⟩)
@@ -355,18 +246,15 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
     (adv.submit κ z) (execMachine_fnizk_init_inv stmtBound witBound proofBound hst₀) hsub
   dsimp only at hInv₁ hver hafter
   by_cases hi₀ : i₀ ∈ C
-  · rw [runFrom_queryParty_mem hi₀ (.verify stmt pf) st₁,
-      Machine.closeEval_pure, PMF.mem_support_pure_iff] at hver
-    cases hver
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hafter
-    exact (Prod.mk.inj hafter).1
-  · erw [runFrom_queryParty_fnizk hi₀ (.verify stmt pf) st₁,
-      Machine.closeEval_pure, PMF.mem_support_pure_iff] at hver
-    cases hver
+  · supp_cases hver [runFrom_queryParty_mem hi₀ (.verify stmt pf) st₁, Machine.closeEval_pure]
+    supp_cases hafter [Machine.runFrom_pure, Machine.closeEval_pure]
+    rfl
+  · erw [runFrom_queryParty_fnizk hi₀ (.verify stmt pf) st₁, Machine.closeEval_pure] at hver
+    supp_cases hver
     dsimp only [fnizkOnInput] at hafter
     split_ifs at hafter with hlen
-    · erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hafter
-      rcases hafter with ⟨⟨_, st₃⟩, hsettle, hpoll⟩
+    · erw [Machine.runFrom_bind, Machine.closeEval_bind] at hafter
+      supp_cases hafter with ⟨⟨_, st₃⟩, hsettle, hpoll⟩
       have hi := hInv₁.1.onInput (stmtBound := stmtBound) (proofBound := proofBound)
         i₀ (.verify stmt pf)
       simp only [fnizkOnInput, hlen, ↓reduceIte] at hi
@@ -376,28 +264,31 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
         (adv.settle κ z st₁.2.verifyEntries.length) (st₀ := (st₁.1, _))
         ⟨hi, hInv₁.2, { owner := i₀, phase := .pending stmt pf },
           List.getElem?_concat_length, rfl, rfl⟩ hsettle
-      erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hpoll
-      rcases hpoll with ⟨⟨ver, st₄⟩, hpollEq, hfin⟩
+      supp_cases hpoll [Machine.runFrom_bind, Machine.closeEval_bind]
+        with ⟨⟨ver, st₄⟩, hpollEq, hfin⟩
       erw [runFrom_queryParty_fnizk hi₀ (.pollVerify st₁.2.verifyEntries.length) st₃,
-        Machine.closeEval_pure, PMF.mem_support_pure_iff] at hpollEq
-      cases hpollEq
+        Machine.closeEval_pure] at hpollEq
+      supp_cases hpollEq
       rcases hSound₃ with ⟨_, _, e, he, hown, hph⟩
       dsimp only [fnizkOnInput] at hfin
       simp only [he, hown, beq_self_eq_true, ↓reduceIte] at hfin
       cases hpe : e.phase with
       | pending _ _ =>
         simp only [hpe] at hfin
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hfin
-        exact (Prod.mk.inj hfin).1
+        erw [Machine.runFrom_pure, Machine.closeEval_pure] at hfin
+        supp_cases hfin
+        rfl
       | settled ok =>
         cases ok <;> simp only [hpe] at hfin hph
-        · erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hfin
-          exact (Prod.mk.inj hfin).1
-        · erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hfin
-          exact (Prod.mk.inj hfin).1.trans
-            (@decide_eq_false _ (Classical.propDecidable _) (not_not.mpr hph))
-    · erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hafter
-      exact (Prod.mk.inj hafter).1
+        · erw [Machine.runFrom_pure, Machine.closeEval_pure] at hfin
+          supp_cases hfin
+          rfl
+        · erw [Machine.runFrom_pure, Machine.closeEval_pure] at hfin
+          supp_cases hfin
+          exact @decide_eq_false _ (Classical.propDecidable _) (not_not.mpr hph)
+    · erw [Machine.runFrom_pure, Machine.closeEval_pure] at hafter
+      supp_cases hafter
+      rfl
 
 /-- Unconditional zero ideal soundness error for `fnizk` in `Game.SuccWithin` over arbitrary
 adversaries `A`, environments `(submit, settle)`, corruption sets `C`, verifier parties `i₀`, and

@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.MarkovChain.Factor
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -154,8 +155,6 @@ noncomputable def independentCoupling (P : MarkovChain S) : MarkovChain (S × S)
 theorem isMarkovianCoupling_independentCoupling (P : MarkovChain S) :
     P.IsMarkovianCoupling P.independentCoupling where
   map_fst _ := map_fst_bind_pair _ _
-  map_snd z := by
-    change ((P z.1).bind fun a => (P z.2).map (a, ·)).map Prod.snd = P z.2
-    simp [PMF.map_bind, PMF.map_comp, PMF.map_id]
+  map_snd _ := map_snd_bind_pair_const _ _
 
 end Cslib.Probability.MarkovChain

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
@@ -246,8 +247,7 @@ private theorem compSim_jucSig_run_pass (m κ : ℕ)
   change (fun p : (JucPlainRoutedR × (List Bool × List Bool)) × (jucSigSim m κ C).State =>
       (p.1.1, (p.1.2, p.2))) <$>
     (jucSigSim m κ C).runFrom (queryNet fq >>= fun a => pure (outerReply a, keys)) sE = _
-  rw [Machine.runFrom_bind, queryNet, Machine.runFrom_query]
-  simp only [Machine.runFrom_pure, map_bind, map_pure]
+  uc_norm [queryNet]
   exact (map_eq_bind_pure_comp (m := ProbOracleComp _)
     (fun y : JucRoutedR × (jucSigSim m κ C).State => (outerReply y.1, (keys, y.2))) _).symm
 
@@ -448,10 +448,7 @@ private theorem compSim_jucSig_run_tickSign (m : ℕ) (S : WordSignatureScheme) 
       exact (ProbOracleComp.interpret_sample _ _ _).trans
         (OracleComp.substitute_eq_interpret _ _).symm
     refine (congrArg _ (congrArg (fun p => (jucSigSim m κ C).runFrom p e) hsamp)).trans ?_
-    refine (congrArg _ (Machine.runFrom_bind (jucSigSim m κ C) _ _ e)).trans ?_
-    refine (congrArg _ ((congrArg (fun p => p >>= _)
-      (Machine.runFrom_sample (jucSigSim m κ C) (S.sign keys.2 msg) e)).trans
-      (bind_map_left _ _ _))).trans ?_
+    refine (congrArg _ (Machine.runFrom_sample_bind (jucSigSim m κ C) _ _ e)).trans ?_
     refine (map_bind (m := ProbOracleComp _) _ _ _).trans (bind_congr fun sig => ?_)
     refine (congrArg _ (jucSim_runFrom_liftSubNet_query m κ C (.inr (.deliverSign sig)) _ e)).trans
       ?_
@@ -623,8 +620,8 @@ private theorem plainDummySim_handle_lift_fwd (m : ℕ) (S : WordSignatureScheme
   rcases q with pr | (j | ⟨i, j⟩) | (⟨i, x⟩ | tk)
   · refine (plainDummySim_runFwd_eq m κ C keys e (.inl pr)).trans ?_
     refine Eq.trans ?_ (congrArg _ (compSim_jucSig_run_pass m κ C (.inl pr) keys e).symm)
-    simp only [map_eq_bind_pure_comp, Function.comp_def, jucSigSim, StateT.run, bind_assoc,
-      pure_bind, plainFwdR, outerReply, Prod.map_apply, id_eq, liftPlainState, hstay]
+    uc_norm [map_eq_bind_pure_comp, jucSigSim, StateT.run, plainFwdR, outerReply, liftPlainState,
+      hstay]
   · refine (plainDummySim_runFwd_eq m κ C keys e (.inr (.inl (.key j)))).trans ?_
     refine Eq.trans ?_
       (congrArg _ (compSim_jucSig_run_pass m κ C (.inr (.inl (.key j))) keys e).symm)
@@ -635,10 +632,8 @@ private theorem plainDummySim_handle_lift_fwd (m : ℕ) (S : WordSignatureScheme
         fun _ => sigRoutedCall_pendingSign_of_some C 0 .keyGen
       simp only [hr, ↓reduceIte]
       cases sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1 <;>
-        simp only [bind_assoc, pure_bind, hps, plainFwdR, outerReply, Prod.map_apply, id_eq,
-          liftPlainState]
-    · simp only [hr, ↓reduceIte, pure_bind, plainFwdR, outerReply, Prod.map_apply, id_eq,
-        liftPlainState, hstay]
+        uc_norm [hps, plainFwdR, outerReply, liftPlainState]
+    · uc_norm [hr, ↓reduceIte, plainFwdR, outerReply, liftPlainState, hstay]
   · refine (plainDummySim_runFwd_eq m κ C keys e (.inr (.inl (.submit i j)))).trans ?_
     refine Eq.trans ?_
       (congrArg _ (compSim_jucSig_run_pass m κ C (.inr (.inl (.submit i j))) keys e).symm)
@@ -760,7 +755,7 @@ private theorem eval_exec_plainDummySim_eq (m : ℕ) (S : WordSignatureScheme)
       (Machine.closeProgram (M.link p)).eval =
         M.init.eval.bind fun s0 => (Machine.closeProgram (Prod.fst <$> M.runFrom p s0)).eval := by
     intro ιJ J M p
-    simp [Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
+    uc_norm [Machine.link]
   have hinit1 : (liftAdversary (n := 2) (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
       (jucSigPlainDummySim m S κ C)).link (Z κ z) =
       ProbOracleComp.sample (S.keyGen κ) >>= fun keys =>
@@ -779,8 +774,8 @@ private theorem eval_exec_plainDummySim_eq (m : ℕ) (S : WordSignatureScheme)
       hybridSimMachine, sigSim, jucSigSim, pure_bind]
   rw [hinit1, hinit2, hlink, hlink]
   refine congrArg (PMF.bind _) (funext fun s0 => ?_)
-  simp only [Machine.runFrom_bind, Machine.runFrom_sample, map_bind, bind_map_left,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
+  simp only [Machine.runFrom_sample_bind, map_bind, Machine.closeProgram_bind,
+    Machine.closeProgram_sample, ProbComp.eval_bind]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   have ⟨hpk, hsk⟩ := JucPlainInternal.keyGen_le_keyBound S hkeys
   exact congrArg (fun prog => (Machine.closeProgram (Prod.fst <$>

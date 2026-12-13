@@ -11,11 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

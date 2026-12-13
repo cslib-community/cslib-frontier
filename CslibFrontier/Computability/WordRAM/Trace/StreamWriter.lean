@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
 public import CslibFrontier.Computability.WordRAM.Record
 public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Native online job stream writes
@@ -119,16 +120,8 @@ theorem beginCode_exec (w : ℕ) (x : Data 12) (hcursor : x.regs cursor ≤ x.re
     (hmark : 1 + x.regs width ≤ x.regs largest) (hchunk : x.regs largest ≤ x.regs chunk)
     (hfit : Fits w (x.regs limit + x.regs chunk)) (hone : x.regs one = 1) :
     Exec w beginCode x (beginData x) 8 := by
-  have hscratch := hfit.of_le (show x.regs cursor + x.regs largest ≤
-    x.regs limit + x.regs chunk by omega)
-  have hst₁ := hfit.of_le (show x.regs cursor + 1 ≤ x.regs limit + x.regs chunk by omega)
-  have hst₂ := hfit.of_le (show x.regs limit + 1 ≤ x.regs limit + x.regs chunk by omega)
-  have hdata₁ := hfit.of_le (show x.regs cursor + 1 + x.regs width ≤
-    x.regs limit + x.regs chunk by omega)
-  have hdata₂ := hfit.of_le (show x.regs limit + 1 + x.regs width ≤
-    x.regs limit + x.regs chunk by omega)
   refine WP.Exact.exec ?_
-  wram_exec [beginCode, nextChunk, markRecord, hone, hfit, hscratch, hst₁, hst₂, hdata₁, hdata₂]
+  wram_exec * [beginCode, nextChunk, markRecord]
   · simp [beginData, beginAddress, hc]
   · let y := x.set scratch (x.regs cursor + x.regs largest)
     have hy : y.regs cursor = x.regs cursor := by wram_simp [y]
@@ -154,7 +147,7 @@ theorem appendCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
     (hcursor : Fits w (x.regs cursor + 1)) (hlen : Fits w (x.regs len + 1)) :
     Exec w appendCode x (appendData x) 3 := by
   refine WP.Exact.exec ?_
-  wram_exec [appendCode, hone, hcursor, hlen]
+  wram_exec * [appendCode]
   rfl
 
 private def writeDigit : Code .exact 12 :=
@@ -170,12 +163,8 @@ private def digitData (x : Data 12) : Data 12 :=
 private theorem writeDigit_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
     (hp : 1 ≤ x.regs ptr) (hptr : Fits w (x.regs ptr)) (hq : Fits w (x.regs scratch)) :
     Exec w writeDigit x (digitData x) 4 := by
-  have hptr' := hptr.of_le (Nat.sub_le (x.regs ptr) 1)
-  have hmod := hq.of_le (Nat.mod_le (x.regs scratch) 2)
-  have hdiv := hq.of_le (Nat.div_le_self (x.regs scratch) 2)
   refine WP.Exact.exec ?_
-  wram_exec [writeDigit, digitData, hone, hp, hptr', hmod, hdiv,
-    Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow, pow_one]
+  wram_exec * [writeDigit, digitData, Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow, pow_one]
   rfl
 
 private def closeLoop : Code .exact 12 := .loop (.lt header ptr) writeDigit
@@ -198,9 +187,11 @@ private theorem closeLoop_exec (w k : ℕ) (x : Data 12) (hone : x.regs one = 1)
       wram_simp [y, digitData, hlen]
       omega
     have hptr' : Fits w (y.regs ptr) := by
-      wram_simp [y, digitData, hptr.of_le (Nat.sub_le (x.regs ptr) 1)]
+      wram_simp [y, digitData]
+      fits
     have hq' : Fits w (y.regs scratch) := by
-      wram_simp [y, digitData, hq.of_le (Nat.div_le_self (x.regs scratch) 2)]
+      wram_simp [y, digitData]
+      fits
     have hh : (Cond.lt (r := 12) header ptr).Holds x := by simp [Cond.Holds, hlen]
     have hr := Exec.loop_iter hh (writeDigit_exec w x hone (by omega) hptr hq)
       (ih y hone' hlen' hptr' hq')
@@ -225,7 +216,7 @@ theorem closeCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
     Exec w closeCode x (closeData x) (6 * x.regs width + 4) := by
   have hs : Exec w closeSetup x (closeSetupData x) 2 := by
     refine WP.Exact.exec ?_
-    wram_exec [closeSetup, hfit]
+    wram_exec * [closeSetup]
     rfl
   have hloop := closeLoop_exec w (x.regs width) (closeSetupData x)
     (by wram_simp [closeSetupData, hone]) (by wram_simp [closeSetupData])
@@ -284,7 +275,7 @@ theorem beginData_reg (x : Data 12) (r : Reg) (hs : r ≠ scratch) (hh : r ≠ h
     (hc : r ≠ cursor) (hl : r ≠ limit) (hn : r ≠ len) :
     (beginData x).regs r = x.regs r := by
   by_cases h : x.regs limit < x.regs cursor + x.regs largest <;>
-    simp [beginData, h, Function.update_of_ne, hs, hh, hc, hl, hn]
+    simp [beginData, h, Data.set_regs_of_ne, hs, hh, hc, hl, hn]
 
 /-- Appending stores the supplied bit and increments exactly the payload pointer and length. -/
 theorem appendData_fields (x : Data 12) :
@@ -296,7 +287,7 @@ theorem appendData_fields (x : Data 12) :
 /-- Appending leaves all registers except the payload pointer and length unchanged. -/
 theorem appendData_reg (x : Data 12) (r : Reg) (hc : r ≠ cursor) (hn : r ≠ len) :
     (appendData x).regs r = x.regs r := by
-  simp [appendData, Function.update_of_ne, hc, hn]
+  simp [appendData, Data.set_regs_of_ne, hc, hn]
 
 private theorem writeLength_reg (k : ℕ) (x : Data 12) (r : Reg) (hp : r ≠ ptr)
     (hd : r ≠ digit) (hq : r ≠ scratch) : (writeLength k x).regs r = x.regs r := by
@@ -304,13 +295,13 @@ private theorem writeLength_reg (k : ℕ) (x : Data 12) (r : Reg) (hp : r ≠ pt
   | zero => rfl
   | succ k ih =>
     rw [writeLength, ih]
-    simp [digitData, Function.update_of_ne, hp, hd, hq]
+    simp [digitData, Data.set_regs_of_ne, hp, hd, hq]
 
 /-- Writing the header only uses the scratch registers. -/
 theorem closeData_reg (x : Data 12) (r : Reg) (hp : r ≠ ptr) (hd : r ≠ digit)
     (hq : r ≠ scratch) : (closeData x).regs r = x.regs r := by
   unfold closeData
   rw [writeLength_reg _ _ r hp hd hq]
-  simp [closeSetupData, Function.update_of_ne, hp, hq]
+  simp [closeSetupData, Data.set_regs_of_ne, hp, hq]
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer

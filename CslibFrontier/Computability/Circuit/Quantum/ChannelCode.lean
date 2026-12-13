@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # General quantum circuit operations with mid-circuit measurements, resets, and classical control
@@ -90,13 +89,9 @@ open scoped ComplexOrder
 
 /-! ### Wire lists for gate codes -/
 
-/-- The list of qubit wires touched by a gate code: its target, then its controls. -/
-@[expose] def GateCode.qubits : GateCode → List ℕ
-  | (_, target, controls) => target :: controls
-
 /-- The list of qubit wires touched by a phase gate code. -/
 @[expose] def PhaseGateCode.qubits (g : PhaseGateCode) : List ℕ :=
-  g.2.qubits
+  g.gate.qubits
 
 /-! ### General channel operations and real channel steps -/
 
@@ -327,32 +322,9 @@ theorem flipBitMat_mul_self (w t : ℕ) :
 
 private theorem gateCode_disjoint_wires {q c : ℕ} {g : GateCode} {pg : PlacedGate q}
     (hp : GateCode.toPlacedGate? q g = some pg) (hc : c < q) (hnot : c ∉ g.qubits)
-    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ := by
-  match g, hp, hnot with
-  | (true, t, []), hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | (true, _, _ :: _), hp, _ => simp [GateCode.toPlacedGate?] at hp
-  | (false, t, []), hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | (false, t, [c0]), hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | (false, t, [c0, c1]), hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | (false, _, _ :: _ :: _ :: _), hp, _ => simp [GateCode.toPlacedGate?] at hp
+    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ :=
+  fun h => hnot ((show (pg.wires i : ℕ) = c from congrArg Fin.val h) ▸
+    GateCode.mem_qubits_toPlacedGate? hp i)
 
 private theorem commute_projBitMat_of_matrix_zero {w c : ℕ} (hc : c < w)
     (U : Matrix (Fin w → Bool) (Fin w → Bool) ℂ)
@@ -619,13 +591,8 @@ private theorem pureState_eval_placed (w : ℕ) (U : unitaryGroup (Fin w → Boo
     pureState (WithLp.toLp 2 ((U : Matrix _ _ ℂ) *ᵥ ψ.ofLp)) =
       (U : Matrix _ _ ℂ) * pureState ψ * (U : Matrix _ _ ℂ)ᴴ := by
   ext y x
-  simp only [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
-    conjTranspose_apply, Finset.sum_mul, star_sum, star_mul']
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  ring
+  sum_ring [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
+    conjTranspose_apply, star_sum, star_mul']
 
 private theorem runDM_map_unitary (w : ℕ) (gs : List PhaseGateCode) (ψ : Qubits w) :
     ChannelOpCode.runDM w (gs.map ChannelOpCode.unitary) (pureState ψ) =
@@ -679,20 +646,20 @@ theorem ChannelOpCode.length_realSteps_le (r : ℕ) (op : ChannelOpCode) :
   cases op with
   | unitary g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
   | measure _ => simp [realSteps]
   | reset _ => simp [realSteps]
   | condGate _ g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
 
 private theorem not_mem_wires_realCodes {w c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hnot : c ∉ g.qubits) :
     ∀ gc ∈ PhaseGateCode.realCodes w g, c ∉ gc.qubits := by
   intro gc hgc
-  rcases g with ⟨isP, inv, t, cs⟩
+  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
   cases isP with
   | false =>
     simp only [PhaseGateCode.realCodes, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hgc
@@ -1041,7 +1008,7 @@ private theorem complexProjDM_realSteps {w : ℕ} {op : ChannelOpCode} (hwf : op
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
     have hne : PhaseGateCode.realCodes w g ≠ [] := by
-      rcases g with ⟨isP, inv, t, cs⟩
+      rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
       cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
     simp only [ChannelOpCode.realSteps]
     rw [runDM_map_condGate (Nat.lt_succ_of_lt hc) _ (not_mem_wires_realCodes hc hnot) hne,
@@ -1099,11 +1066,9 @@ private theorem isRealSym_conj {ι : Type*} [Fintype ι] {K σ : Matrix ι ι �
     rw [hre (K j a) (hK j a)]
     simp [Complex.mul_im, hK i b, hσ.1 b a, hK j a]
   · intro i j
-    simp only [Matrix.mul_apply, conjTranspose_apply, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    rw [hre (K j b) (hK j b), hre (K i a) (hK i a), hσ.2 a b]
-    ring
+    have hKstar (r c : ι) : star (K r c) = K r c := hre (K r c) (hK r c)
+    conv_lhs => rw [show σ = σ.transpose from Matrix.ext hσ.2]
+    sum_ring [Matrix.mul_apply, conjTranspose_apply, Matrix.transpose_apply, hKstar]
 
 /-- Every single-gate `GateCode` circuit matrix has real entries (zero imaginary part). -/
 theorem im_ofCodes_singleton {q : ℕ} (g : GateCode) (y x : Fin q → Bool) :

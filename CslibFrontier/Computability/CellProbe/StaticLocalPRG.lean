@@ -16,17 +16,10 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Static Deterministic Cell-Probe Schemes, Local-Map Duality, and Space Lower Bounds
@@ -729,7 +722,7 @@ theorem staticScheme_pigeonhole_space_lb {D Q A : Type} [Fintype D] [DecidableEq
     _ = (2 ^ w) ^ S := by rw [Finset.card_univ, card_mem]
 
 /-- When `f : D → Q → A` is injective, pigeonhole gives `Fintype.card D ≤ (2 ^ w) ^ S`
-(equivalently `Nat.clog (2 ^ w) (Fintype.card D) ≤ S`). -/
+(equivalently `Nat.clog (2 ^ w) (Fintype.card D) ≤ S` for `w ≥ 1`). -/
 theorem staticScheme_pigeonhole_of_injective {D Q A : Type} [Fintype D] {S w : ℕ}
     (P : StaticScheme D Q A S w) {f : D → Q → A} (hsol : P.Solves f)
     (hinj : Function.Injective f) :
@@ -828,40 +821,6 @@ private theorem choose_sub_le_choose_sub {S r a b : ℕ} (hab : a ≤ b) (hbr : 
       exact Nat.le_add_right _ _
     exact hstep.trans (ih (by omega))
 
-private theorem card_powersetCard_filter_subset {S r : ℕ} (I : Finset (Fin S))
-    (hIr : I.card ≤ r) :
-    ((Finset.powersetCard r (Finset.univ : Finset (Fin S))).filter fun C => I ⊆ C).card =
-      Nat.choose (S - I.card) (r - I.card) := by
-  classical
-  have hbij : ((Finset.powersetCard r (Finset.univ : Finset (Fin S))).filter fun C => I ⊆ C).card =
-      (Finset.powersetCard (r - I.card) ((Finset.univ : Finset (Fin S)) \ I)).card := by
-    refine Finset.card_bij (fun C _ => C \ I) ?_ ?_ ?_
-    · intro C hC
-      rw [Finset.mem_filter, Finset.mem_powersetCard] at hC
-      rw [Finset.mem_powersetCard]
-      refine ⟨fun x hx => ?_, ?_⟩
-      · rw [Finset.mem_sdiff] at hx ⊢
-        exact ⟨Finset.mem_univ x, hx.2⟩
-      · rw [Finset.card_sdiff_of_subset hC.2, hC.1.2]
-    · intro C₁ hC₁ C₂ hC₂ heq
-      rw [Finset.mem_filter] at hC₁ hC₂
-      have h1 : C₁ = (C₁ \ I) ∪ I := (Finset.sdiff_union_of_subset hC₁.2).symm
-      have h2 : C₂ = (C₂ \ I) ∪ I := (Finset.sdiff_union_of_subset hC₂.2).symm
-      rw [h1, h2, heq]
-    · intro B hB
-      rw [Finset.mem_powersetCard] at hB
-      have hdisj : Disjoint B I := by
-        rw [Finset.disjoint_left]
-        intro x hxB hxI
-        exact (Finset.mem_sdiff.mp (hB.1 hxB)).2 hxI
-      refine ⟨B ∪ I, ?_, Finset.union_sdiff_cancel_right hdisj⟩
-      rw [Finset.mem_filter, Finset.mem_powersetCard]
-      refine ⟨⟨Finset.subset_univ _, ?_⟩, Finset.subset_union_right⟩
-      rw [Finset.card_union_of_disjoint hdisj, hB.2]
-      omega
-  rw [hbij, Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ I)]
-  simp
-
 /-- Exact cell-sampling averaging lemma: for any `NonAdaptiveStaticScheme` with `t ≤ r ≤ S`, there
 exists an `r`-cell subset `C ⊆ Fin S` resolving at least `N * C(S - t, r - t) / C(S, r)` queries. -/
 theorem exists_cellSubset_resolving_many {D A : Type} {N S w t r : ℕ}
@@ -889,7 +848,8 @@ theorem exists_cellSubset_resolving_many {D A : Type} {N S w t r : ℕ}
           refine Finset.sum_le_sum fun q _ => ?_
           have hcard_q : (Finset.univ.image (P.cells q)).card ≤ t :=
             Finset.card_image_le.trans (by simp)
-          rw [card_powersetCard_filter_subset _ (hcard_q.trans htr)]
+          rw [Finset.card_powersetCard_filter_subset (Finset.subset_univ _) (hcard_q.trans htr),
+            Finset.card_univ, Fintype.card_fin]
           exact choose_sub_le_choose_sub hcard_q htr hrS
   have hne : univR.Nonempty := by
     rw [← Finset.card_pos, hcard_univR]
@@ -1074,7 +1034,8 @@ private def edgeEnds {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (q : Fin N) : Finset (Fin S) :=
   {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}
 
-/-- Degree of cell `v` in edge multiset `E` (counting incident non-loop edges). -/
+/-- Number of edges in `E` incident to `v` (callers pass loop-free edge sets, where this is the
+multigraph degree of `v`). -/
 private def cellDeg {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (E : Finset (Fin N)) (v : Fin S) : ℕ :=
   (E.filter fun q => v ∈ edgeEnds P q).card
@@ -1176,7 +1137,8 @@ private def inducedEdges
     (E' : Finset (Fin N)) (B : Finset (Fin S)) : Finset (Fin N) :=
   E'.filter fun q => edgeEnds P q ⊆ B
 
-/-- Boundary edges leaving `B`: `∂(B) = {q ∈ E' | (edgeEnds P q ∩ B).card = 1}`. -/
+/-- Boundary edges leaving `B` (for loop-free `E'`,
+`∂(B) = {q ∈ E' | (edgeEnds P q ∩ B).card = 1}`). -/
 private def boundaryEdges
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
     (E' : Finset (Fin N)) (B : Finset (Fin S)) : Finset (Fin N) :=
@@ -1233,21 +1195,9 @@ private theorem exists_bfs_parent
     (r : ℕ) {u : Fin S} (hu : u ∈ bfsBall P E' v₀ r) (hne : u ≠ v₀) :
     ∃ d < r, u ∈ bfsBall P E' v₀ (d + 1) ∧ u ∉ bfsBall P E' v₀ d ∧
       ∃ q ∈ E', ∃ w ∈ bfsBall P E' v₀ d, edgeEnds P q = {u, w} := by
-  classical
   let B := bfsBall P E' v₀
-  have hex : ∃ k, u ∈ B k := ⟨r, hu⟩
-  let d₁ := Nat.find hex
-  have hd₁_mem : u ∈ B d₁ := Nat.find_spec hex
-  have hd₁_le : d₁ ≤ r := Nat.find_min' hex hu
-  have hd₁_pos : 0 < d₁ := by
-    by_contra h0
-    have hd0 : d₁ = 0 := by omega
-    rw [hd0] at hd₁_mem
-    exact hne (Finset.mem_singleton.mp hd₁_mem)
-  set d := d₁ - 1
-  have hd_succ : d + 1 = d₁ := by omega
-  have hu_not : u ∉ B d := Nat.find_min hex (by omega)
-  rw [← hd_succ] at hd₁_mem
+  obtain ⟨d, -, hdr, hu_not, hd₁_mem⟩ := Nat.exists_not_and_succ (P := fun k => u ∈ B k)
+    (Nat.zero_le r) (fun h => hne (Finset.mem_singleton.mp h)) hu
   have hmem_new :
       u ∈ (E'.filter fun q => (edgeEnds P q ∩ B d).Nonempty).biUnion (edgeEnds P) := by
     rcases Finset.mem_union.mp hd₁_mem with h | h
@@ -1365,10 +1315,6 @@ private theorem BfsParentTree.climb_spec
         · exact Or.inl h0
         · exact Or.inr (Finset.mem_insert_of_mem h1)
 
-private theorem card_union_four_le {α : Type*} [DecidableEq α] (A B C D : Finset α) :
-    (A ∪ B ∪ C ∪ D).card ≤ A.card + B.card + C.card + D.card := by
-  finset_card
-
 /-- Two distinct non-tree edges inside `bfsBall P E' v₀ r` together with the four root-paths of
 their endpoints form a bicycle `J` of size `≤ 4 * r + 2` covering strictly fewer than `|J|`
 cells. -/
@@ -1395,8 +1341,8 @@ private theorem BfsParentTree.exists_bicycle_of_two_nonTree
   obtain ⟨hca₂, hsa₂, hma₂, hcla₂⟩ := pt.climb_spec r a₂ (hq₂sub (by simp [edgeEnds, a₂])) le_rfl
   obtain ⟨hcb₂, hsb₂, hmb₂, hclb₂⟩ := pt.climb_spec r b₂ (hq₂sub (by simp [edgeEnds, b₂])) le_rfl
   let W₀ := pt.climb r a₁ ∪ pt.climb r b₁ ∪ pt.climb r a₂ ∪ pt.climb r b₂
-  have hW₀_card : W₀.card ≤ 4 * r :=
-    (card_union_four_le _ _ _ _).trans (by omega)
+  have hW₀_card : W₀.card ≤ 4 * r := by
+    finset_card [pt.climb r a₁, pt.climb r b₁, pt.climb r a₂, pt.climb r b₂]
   have hW₀_sub : W₀ ⊆ (B r).erase v₀ :=
     Finset.union_subset (Finset.union_subset (Finset.union_subset hsa₁ hsb₁) hsa₂) hsb₂
   let TW := W₀.image pt.pEdge
@@ -1404,14 +1350,9 @@ private theorem BfsParentTree.exists_bicycle_of_two_nonTree
   have hTW_card : TW.card = W₀.card :=
     Finset.card_image_of_injOn (pt.pEdge_injOn.mono (by exact_mod_cast hW₀_sub))
   let J := insert q₁ (insert q₂ TW)
-  have hq₁TW : q₁ ∉ TW := fun h => hq₁T (hTW_sub h)
-  have hq₂TW : q₂ ∉ TW := fun h => hq₂T (hTW_sub h)
   have hJcard : J.card = W₀.card + 2 := by
-    rw [Finset.card_insert_of_notMem (by simp [hne, hq₁TW]),
-      Finset.card_insert_of_notMem hq₂TW, hTW_card]
+    finset_card [TW, ((B r).erase v₀).image pt.pEdge, {q₁}, {q₂}]
   let W := insert v₀ W₀
-  have hv₀_not : v₀ ∉ W₀ := fun h => (Finset.mem_erase.mp (hW₀_sub h)).1 rfl
-  have hWcard : W.card = W₀.card + 1 := Finset.card_insert_of_notMem hv₀_not
   have hmemW_of_climb : ∀ {u : Fin S} {c : Finset (Fin S)},
       c ⊆ W₀ → (u ≠ v₀ → u ∈ c) → u ∈ W := fun {u c} hc hu => by
     by_cases h0 : u = v₀
@@ -1445,7 +1386,7 @@ private theorem BfsParentTree.exists_bicycle_of_two_nonTree
           · exact hstep ((hclb₁ u h).imp_right fun hx => by simp [W₀, hx])
           · exact hstep ((hcla₂ u h).imp_right fun hx => by simp [W₀, hx])
           · exact hstep ((hclb₂ u h).imp_right fun hx => by simp [W₀, hx])
-  refine ⟨J, by omega, lt_of_le_of_lt (Finset.card_le_card hUsub) (by omega)⟩
+  refine ⟨J, by omega, by finset_card [J.biUnion (edgeEnds P), W₀, B r, {v₀}]⟩
 
 /-- Constructive BFS spanning tree + short paths up to radius `r`: if no edge set `J` of size
 `≤ 4 * r + 2` has `|U(J)| < |J|`, then `|E'(B_r)| ≤ |B_r|` and `|E'(B_r)| ≥ |B_r| - 1`. -/

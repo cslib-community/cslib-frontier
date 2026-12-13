@@ -176,7 +176,7 @@ private theorem exists_computableInO_accepts : ∃ D, ComputableInO
       ((ComputableInO.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl))
     (fun y v => by
       have := length_encNat_sq_le (delimit y ++ v).length
-      simp only [List.length_append, length_delimit] at this ⊢; omega)
+      enc_len at this ⊢)
     (fun _ _ => Nat.one_le_pow _ _ (Nat.succ_pos _))
   have e q : accBound D q = ((q.1.length + 1) ^ D + q.2.1.length + q.2.2.length + 1) ^ 4 *
       (((delimit q.2.1 ++ q.2.2).length + 1) ^ 2) ^ 2 := by rw [accBound, ← pow_mul]
@@ -215,8 +215,7 @@ private theorem exists_computableInO_brute (k : ℕ) : ∃ K, ComputableInO
     have hc : 1 ≤ 2 ^ ((k + 1) * (q.2.length + 1)) := Nat.one_le_two_pow
     have h := LazyDiagonal.brute_bound_aux C K₀ (encQ q).length _ hc
     have := Nat.le_mul_of_pos_left (2 ^ ((k + 1) * (q.2.length + 1))) hc
-    simp only [length_encProd, encUnary_apply, List.length_replicate, e₂, certLen] at h ⊢
-    omega
+    enc_len [e₂, certLen] at h ⊢
 
 /-- The cost of the tests of the verifier: quadratic in the encoded input, times the square of a
 bound `4 ^ ((k + 2) * (n + 1))` on the horizon, which the tests write in unary. -/
@@ -283,10 +282,9 @@ private theorem exists_computableInO_verifier (k : ℕ) :
   have hE' := hE.mono_time (T' := cheap k) (4 + 2 * CE) fun p => by
     obtain ⟨hc, -, ht⟩ := hfacts p
     have hu := length_undelimit_le p.1
-    have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
     have : (4 + 2 * CE) * (cheap k p + 1) =
         3 * cheap k p + (2 * CE + 1) * cheap k p + (4 + 2 * CE) := by ring
-    simp only [length_delimit, encBits_apply]; omega
+    enc_len at hc ⊢
   obtain ⟨_, _, _, hc₀, hc₁', hc₂'⟩ := Diagonal.exists_computableInO_lazyTests (H := horizon k)
     (hE'.of_enc_eq fun p => by simp only [Function.comp_apply, horizon, length_delimit])
     (fun p => (hfacts p).1) (fun p => (hfacts p).2.1)
@@ -360,7 +358,7 @@ theorem expLazyDiagonal_mem_NTIME (k : ℕ) :
     have hb : ((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + V + 1 ≤ (CD + 3) * V :=
       LazyDiagonal.acceptance_input_bound hD (by omega)
     have hw : (delimit (x ++ [false])).length + V + 1 ≤ 3 * V := by
-      simp only [length_delimit, List.length_append, List.length_singleton, ← hn]; omega
+      enc_len [← hn]
     calc accBound D (undelimit (undelimit x), x ++ [false], v)
         ≤ ((CD + 3) * V) ^ 4 * (3 * V) ^ 4 := by
           simp only [accBound, List.length_append, List.length_singleton, hv', ← hn]

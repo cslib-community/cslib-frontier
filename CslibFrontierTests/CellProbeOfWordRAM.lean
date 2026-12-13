@@ -628,9 +628,9 @@ def coinFlipDecode (_ : Unit) (regs : Fin 5 → ℕ) : Option Bool :=
   some (regs 3 == 1)
 
 private theorem coinFlip_execStepsRand (ops : List Unit)
-    (ν : PMF (WordRAM.Randomized.SeqOutcome Unit coinFlipSpec.Result 5))
+    (ν : PMF (SeedCoupled.SeqOutcome Unit coinFlipSpec.Result (Data 5)))
     (hbdd : ∀ t ∈ ν.support, t.data.Bounded 2) :
-    ∃ (ν_final : PMF (WordRAM.Randomized.SeqOutcome Unit coinFlipSpec.Result 5)) (T_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (SeedCoupled.SeqOutcome Unit coinFlipSpec.Result (Data 5))) (T_ops : ℝ≥0∞),
       WordRAM.Randomized.ExecStepsRand coinFlipCode coinFlipSpec Unit 2 0 0
         coinFlipEncode coinFlipDecode ops ν ν_final T_ops ∧
       (∀ q ∈ ν_final.support, ∃ t ∈ ν.support,
@@ -640,18 +640,18 @@ private theorem coinFlip_execStepsRand (ops : List Unit)
   | nil =>
     exact ⟨ν, 0, .nil ν, fun q hq => ⟨q, hq, by simp⟩, by simp⟩
   | cons o ops_rem ih =>
-    let mc : WordRAM.Randomized.SeqOutcome Unit coinFlipSpec.Result 5 → ProbComp (Data 5 × ℕ) :=
+    let mc : SeedCoupled.SeqOutcome Unit coinFlipSpec.Result (Data 5) → ProbComp (Data 5 × ℕ) :=
       fun t => do
         let k ← ProbComp.unifFin ((coinFlipCode.prepare coinFlipEncode o t.data).regs 1)
         pure ((coinFlipCode.prepare coinFlipEncode o t.data).set 3 k.val, 1)
-    let μ_step : WordRAM.Randomized.SeqOutcome Unit coinFlipSpec.Result 5 →
-        PMF (WordRAM.Randomized.StepOutcome Unit Bool 5) :=
+    let μ_step : SeedCoupled.SeqOutcome Unit coinFlipSpec.Result (Data 5) →
+        PMF (SeedCoupled.StepOutcome Unit Bool (Data 5)) :=
       fun t => (mc t).eval.map fun z => ⟨(), z.1, z.1.regs 3 == 1⟩
     have hstep : ∀ t ∈ ν.support,
         t.data.Bounded 2 ∧
         (∀ i, coinFlipCode.input i = true → Fits 2 (coinFlipEncode o i)) ∧
         ExecRand 2 coinFlipCode.code (coinFlipCode.prepare coinFlipEncode o t.data) (mc t) ∧
-        (mc t).eval.map Prod.fst = (μ_step t).map WordRAM.Randomized.StepOutcome.data ∧
+        (mc t).eval.map Prod.fst = (μ_step t).map SeedCoupled.StepOutcome.data ∧
         ∀ q ∈ (μ_step t).support,
           q.data.Bounded 2 ∧
           coinFlipDecode o q.data.regs = some q.result ∧
@@ -706,7 +706,7 @@ private theorem coinFlip_execStepsRand (ops : List Unit)
       rw [PMF.mem_support_map_iff] at hqm
       obtain ⟨q_s, _, rfl⟩ := hqm
       refine ⟨t, ht, ?_⟩
-      simp only [WordRAM.Randomized.SeqOutcome.appendStep, List.length_append,
+      simp only [SeedCoupled.SeqOutcome.appendStep, List.length_append,
         List.length_cons, List.length_nil] at hql ⊢
       omega
     · simp only [List.map_cons, List.sum_cons]
@@ -754,7 +754,7 @@ noncomputable def coinFlipObliviousImpl :
         Modifies.refl _ _⟩
   steps_exec ops ν₀ _ hinv := by
     have hbdd_seq :
-        ∀ t ∈ (ν₀.map (WordRAM.Randomized.SeqOutcome.ofLatentState
+        ∀ t ∈ (ν₀.map (SeedCoupled.SeqOutcome.ofLatentState
           (Result := coinFlipSpec.Result))).support, t.data.Bounded 2 := by
       intro t ht
       rw [PMF.mem_support_map_iff] at ht
@@ -768,14 +768,14 @@ noncomputable def coinFlipObliviousImpl :
     obtain ⟨t, ht, hqt⟩ := hlen q hq
     rw [PMF.mem_support_map_iff] at ht
     obtain ⟨_, _, rfl⟩ := ht
-    simpa [WordRAM.Randomized.SeqOutcome.ofLatentState] using hqt
+    simpa [SeedCoupled.SeqOutcome.ofLatentState] using hqt
 
 theorem coinFlipObliviousImpl_hasFiniteExecRand :
     coinFlipObliviousImpl.HasFiniteExecRand := by
   dsimp only [WordRAM.Randomized.ObliviousSequenceImpl.HasFiniteExecRand, coinFlipObliviousImpl]
   intro ops ν₀ _ hinv
   have hbdd_seq :
-      ∀ t ∈ (ν₀.map (WordRAM.Randomized.SeqOutcome.ofLatentState
+      ∀ t ∈ (ν₀.map (SeedCoupled.SeqOutcome.ofLatentState
         (Result := coinFlipSpec.Result))).support, t.data.Bounded 2 := by
     intro t ht
     rw [PMF.mem_support_map_iff] at ht
@@ -789,7 +789,7 @@ theorem coinFlipObliviousImpl_hasFiniteExecRand :
   obtain ⟨t, ht, hqt⟩ := hlen q hq
   rw [PMF.mem_support_map_iff] at ht
   obtain ⟨_, _, rfl⟩ := ht
-  simpa [WordRAM.Randomized.SeqOutcome.ofLatentState] using hqt
+  simpa [SeedCoupled.SeqOutcome.ofLatentState] using hqt
 
 theorem coinFlipObliviousImpl_cellProbe_spec :
     ∃ (P_cp : Cslib.CellProbe.Randomized.Scheme coinFlipSpec.Op coinFlipSpec.Result

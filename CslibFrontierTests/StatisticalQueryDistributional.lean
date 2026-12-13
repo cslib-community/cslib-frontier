@@ -28,7 +28,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.StatisticalQueryDistributional
 
-open Cslib.MachineLearning.StatisticalQuery Cslib.Probability.PMF Finset
+open Cslib.MachineLearning.StatisticalQuery Cslib.Probability Cslib.Probability.PMF Finset
 open scoped ENNReal
 
 /-! ### Off-support and negative-threshold boundaries for `discNorm` and `statDim` -/
@@ -186,10 +186,10 @@ private lemma altFin3_support (i : Fin 2) : (altFin3 i).support ⊆ refFin3.supp
     · exact absurd (liftFin3_apply_two _) hx
 
 private lemma abs_pmfExpect_altFin3_sub_le (i : Fin 2) (h : Fin 3 → ℝ)
-    (hh : pmfL2Norm refFin3 h = 1) :
-    |pmfExpect (altFin3 i) h - pmfExpect refFin3 h| ≤ 1 / 2 := by
-  have hsq : pmfExpect refFin3 (fun x => h x ^ 2) = 1 := (pmfL2Norm_eq_one_iff refFin3 h).mp hh
-  simp only [pmfExpect, Fin.sum_univ_three, refFin3_toReal.1, refFin3_toReal.2.1,
+    (hh : PMF.l2Norm refFin3 h = 1) :
+    |PMF.expect (altFin3 i) h - PMF.expect refFin3 h| ≤ 1 / 2 := by
+  have hsq : PMF.expect refFin3 (fun x => h x ^ 2) = 1 := (PMF.l2Norm_eq_one_iff refFin3 h).mp hh
+  simp only [PMF.expect, Fin.sum_univ_three, refFin3_toReal.1, refFin3_toReal.2.1,
     refFin3_toReal.2.2, zero_mul, add_zero] at hsq ⊢
   have hdiff_bound : |h 0 - h 1| ≤ 2 := by
     have hsq_le : (h 0 - h 1) ^ 2 ≤ 4 := by
@@ -228,7 +228,7 @@ example :
     rw [discNorm_le_ofReal_iff (by norm_num)]
     intro h hh
     rw [avgAbsDiff, div_le_iff₀ (Nat.cast_pos.mpr hne.card_pos)]
-    calc ∑ D' ∈ 𝒟', |pmfExpect D' h - pmfExpect refFin3 h|
+    calc ∑ D' ∈ 𝒟', |PMF.expect D' h - PMF.expect refFin3 h|
         ≤ ∑ _D' ∈ 𝒟', (1 / 2 : ℝ) := Finset.sum_le_sum fun D' hD' => by
           have hmem := hsub hD'
           simp only [mem_insert, mem_singleton] at hmem
@@ -246,9 +246,10 @@ private theorem hasSDA_altFin3 : HasSDA refFin3 altFin3 (1 / 4) 2 := by
   rw [absAvgCorr_eq_ofReal (fun i _ => altFin3_support i),
     ENNReal.ofReal_le_ofReal_iff (by norm_num)]
   have hinner (i j : Fin 2) :
-      |innerD0 refFin3 (relDensity refFin3 (altFin3 i)) (relDensity refFin3 (altFin3 j))| =
+      |PMF.inner refFin3 (PMF.relDensity refFin3 (altFin3 i))
+          (PMF.relDensity refFin3 (altFin3 j))| =
         1 / 4 := by
-    simp only [innerD0_apply, relDensity_apply, Fin.sum_univ_three, refFin3_toReal.1,
+    simp only [PMF.inner, PMF.relDensity, Fin.sum_univ_three, refFin3_toReal.1,
       refFin3_toReal.2.1, refFin3_toReal.2.2, zero_mul, add_zero]
     match i, j with
     | 0, 0 =>

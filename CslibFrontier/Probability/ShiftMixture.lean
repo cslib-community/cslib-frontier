@@ -16,6 +16,7 @@ import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Divergence.Gaussian
 import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 import Mathlib.Probability.Kernel.Composition.MeasureComp
@@ -334,12 +335,10 @@ private theorem integral_gaussianMixture_linear_sub
     (hm : ∀ τ k, m₀ τ k - m₁ τ k = if k = pos τ then Δ else 0) (v : ℝ≥0) (w : Fin d → ℝ) :
     ∫ x, ∑ k, w k * x k ∂gaussianMixture π m₀ v - ∫ x, ∑ k, w k * x k ∂gaussianMixture π m₁ v =
       Δ * ∑ τ, π.real {τ} * w (pos τ) := by
-  rw [integral_gaussianMixture_linear, integral_gaussianMixture_linear, ← Finset.sum_sub_distrib,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  rw [← mul_sub, ← Finset.sum_sub_distrib]
-  simp only [← mul_sub, hm, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  ring
+  rw [integral_gaussianMixture_linear, integral_gaussianMixture_linear]
+  calc _ = ∑ τ, π.real {τ} * ∑ k, w k * (m₀ τ k - m₁ τ k) := by sum_ring
+    _ = _ := by
+      sum_ring [hm, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
 
 /-- **Mean difference of a fixed linear statistic under a random shift.** If the mean vectors
 differ by `Δ` in the single sample `pos τ` under shift `τ`, every shift has probability at most

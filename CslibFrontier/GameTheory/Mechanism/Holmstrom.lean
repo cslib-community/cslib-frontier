@@ -292,7 +292,7 @@ theorem exists_groves_of_isDSIC [Fintype ι] [DecidableEq ι] {M : Mechanism ι 
   obtain ⟨h, hh, hpay⟩ := exists_groves_of_convex (V := fun _ => Set.univ)
     (hM.isDSICOn _) (fun b _ ω => hf b ω) (fun _ => convex_univ)
   cases M
-  exact ⟨h, hh, by simpa only [groves, Mechanism.mk.injEq, true_and, funext_iff] using
+  exact ⟨h, hh, by simpa only [groves, IndirectMechanism.mk.injEq, true_and, funext_iff] using
     fun b i => hpay b (fun _ => Set.mem_univ _) i⟩
 
 /-! ### Counterexample on a disconnected two-point domain -/

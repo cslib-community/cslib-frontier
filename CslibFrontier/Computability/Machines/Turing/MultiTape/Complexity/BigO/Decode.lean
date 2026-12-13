@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Decoding finite configurations within quadratic time
@@ -78,8 +79,7 @@ private theorem comp_shrink {β : Type} {enc : β ↪ List Bool} {f : List Bool 
       simp only [encBits_apply] at *
       nlinarith) fun w => by
     have := hle w
-    simp only [encBits_apply]
-    omega
+    enc_len
 
 /-- The minimum of two linear unary counts, within quadratic time and space. -/
 private theorem unaryMin {a b : List Bool → ℕ}
@@ -161,8 +161,7 @@ private theorem stackStepO : ComputableInO
   · have : (encList (encSilentOption encBool) p.1.2.toList).length ≤
         (encProd (encProd (encSilentOption encBool) (encStackTape encBool)) encBool p).length := by
       rcases p with ⟨⟨c, t⟩, b⟩
-      simp only [length_encProd, encStackTape_apply]
-      omega
+      enc_len [encStackTape_apply]
     split_ifs <;> omega
 
 /-- **Decoding a stack tape within quadratic time and linear space.** -/
@@ -188,12 +187,10 @@ theorem decodeStackTape : ComputableInO MultiTapeTM.decodeStackTape encBits
     (B := fun w => L + 4 * (c * (w.length + 1)))
     (fun w i _ => by
       have := hstate w i
-      simp only [length_encProd, encBool_apply, List.length_singleton] at this ⊢
-      omega)
+      enc_len at this ⊢)
     (fun w i _ => by
       have := hstate w i
-      simp only [length_encProd, encBool_apply, List.length_singleton] at this ⊢
-      omega)
+      enc_len at this ⊢)
     (fun w i _ => hstate w i)
   refine (snd' hfold).mono ((c + 1) * (3 * L + 3 + 13 * c) + 2) (fun w => ?_) fun w => ?_
   · have hm := hlen w

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 public import CslibFrontier.GameTheory.Strategic.Payoff
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Finset.Card
@@ -1665,20 +1666,12 @@ private theorem summable_evalHorizon (dGen dDum : ℕ → PMF (ι → Bool))
   have hgen_abs : ∀ r,
       |∑ b : ι → Bool, (dGen r b).toReal * proto.prefs.outcomeUtility (L b) i| ≤ B := by
     intro r
-    calc
-      |∑ b : ι → Bool, (dGen r b).toReal * proto.prefs.outcomeUtility (L b) i|
-        ≤ ∑ b : ι → Bool, |(dGen r b).toReal * proto.prefs.outcomeUtility (L b) i| :=
-          Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ b : ι → Bool, (dGen r b).toReal * B := by
-          refine Finset.sum_le_sum fun b _ => ?_
-          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          have hlo := proto.prefs.uMinus_le_outcomeUtility (L b) i
-          have hhi := proto.prefs.outcomeUtility_le_uPlus (L b) i
-          obtain ⟨hm1, _⟩ := abs_le.mp hM_le_B
-          obtain ⟨_, hp2⟩ := abs_le.mp hP_le_B
-          exact abs_le.mpr ⟨by linarith, by linarith⟩
-      _ = B := by rw [← Finset.sum_mul, sum_toReal, one_mul]
+    refine abs_sum_toReal_mul_le_of_support (dGen r) fun b _ => ?_
+    have hlo := proto.prefs.uMinus_le_outcomeUtility (L b) i
+    have hhi := proto.prefs.outcomeUtility_le_uPlus (L b) i
+    obtain ⟨hm1, _⟩ := abs_le.mp hM_le_B
+    obtain ⟨_, hp2⟩ := abs_le.mp hP_le_B
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
   refine Summable.of_norm_bounded (hreach_sum.mul_right (2 * B)) fun r => ?_
   rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (reachProb_nonneg hp1 hq1 r)]
   refine mul_le_mul_of_nonneg_left ?_ (reachProb_nonneg hp1 hq1 r)

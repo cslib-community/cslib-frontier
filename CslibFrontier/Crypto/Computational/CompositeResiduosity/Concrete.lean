@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete distinguishing bounds for decisional composite residuosity
@@ -50,8 +53,16 @@ composite residuosity (`CslibFrontier/Crypto/Computational/CompositeResiduosity.
 
 ## References
 
+* [P. Paillier, *Public-Key Cryptosystems Based on Composite Degree Residuosity
+  Classes*][Paillier1999], Section 2, Definition 1 and Conjecture 1, p. 3 (author postprint).
+* [I. B. Damgård, M. J. Jurik, *A Generalisation, a Simplification and some Applications of
+  Paillier's Probabilistic Public-Key System*][DamgardJurik2001], Section 3, Conjecture 1,
+  p. 6 (PDF p. 8, BRICS RS-00-45).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
+  Section 11.8, Exercise 11.13(b), p. 462.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Section 15.3.1 and Definition 15.10.
+  Section 15.2 (textbook context; Section 15.2 title confirmed from the 3rd-edition TOC,
+  Definition 15.10 locator not verified).
 -/
 
 public section
@@ -107,9 +118,8 @@ theorem eval_dcrRandomExperiment_dcrFiniteDistinguisher_true (d : BalancedModulu
 theorem dcrAdvantage_dcrFiniteDistinguisher (d : BalancedModulus.Desc) :
     dcrAdvantage d.modulus (dcrFiniteDistinguisher d) = 1 - (d.modulus : ℝ≥0)⁻¹ := by
   rw [dcrAdvantage, Experiment.advantage, eval_dcrRealExperiment_dcrFiniteDistinguisher,
-    Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
-    eval_dcrRandomExperiment_dcrFiniteDistinguisher_true, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast]
+    Game.advantage_pure_true_left, Game.failProbability_eq]
+  ennreal_to_nnreal [Game.succProbability, eval_dcrRandomExperiment_dcrFiniteDistinguisher_true]
 
 /-- On `dcrRealGame`, `factorToDCR F` returns `true` with probability `1` whenever every output
 of `F n d.modulus` factors `d.modulus` nontrivially on every `d` in `(setup n).support`. -/
@@ -191,37 +201,14 @@ theorem succProbability_dcrRandomGame_factorToDCR_le
       congr 1
       simp only [decide_eq_false_iff_not]
       tauto
-  have hsum : dcrRandomGame setup (factorToDCR F) n true ≤ (Nmin : ℝ≥0∞)⁻¹ := by
-    unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [PMF.bind_apply]
-    calc ∑' d : BalancedModulus.Desc, setup n d *
-          ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-            (ProbComp.eval (F n d.modulus)).bind fun ab =>
-              PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) true
-      _ = ∑' d : BalancedModulus.Desc, setup n d *
-            ∑' ab : ℕ × ℕ, ProbComp.eval (F n d.modulus) ab *
-              ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-                PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2))
-                  true := by
-            refine tsum_congr fun d => congrArg (setup n d * ·) ?_
-            rw [PMF.bind_comm, PMF.bind_apply]
-      _ ≤ ∑' d : BalancedModulus.Desc, setup n d *
-            ∑' ab : ℕ × ℕ, ProbComp.eval (F n d.modulus) ab * (d.modulus : ℝ≥0∞)⁻¹ :=
-            tsum_le_tsum fun d => mul_le_mul_of_nonneg_left
-              (tsum_le_tsum fun ab => mul_le_mul_of_nonneg_left (hinner d ab) zero_le) zero_le
-      _ = ∑' d : BalancedModulus.Desc, setup n d * (d.modulus : ℝ≥0∞)⁻¹ := by
-            refine tsum_congr fun d => congrArg (setup n d * ·) ?_
-            rw [ENNReal.tsum_mul_right, (ProbComp.eval (F n d.modulus)).tsum_coe, one_mul]
-      _ ≤ ∑' d : BalancedModulus.Desc, setup n d * (Nmin : ℝ≥0∞)⁻¹ := by
-            refine tsum_le_tsum fun d => ?_
-            by_cases hd : d ∈ (setup n).support
-            · exact mul_le_mul_of_nonneg_left
-                (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))) zero_le
-            · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hd]
-      _ = (Nmin : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
-  simpa [Game.succProbability, ENNReal.toNNReal_inv] using
-    ENNReal.toNNReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hNmin.ne')) hsum
+  unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine Game.succProbability_bind_le_of_support _ _ fun d hd => ?_
+  rw [PMF.bind_comm]
+  refine Game.succProbability_bind_le_of_support _ _ fun ab _ =>
+    Game.succProbability_le_iff_apply_true_le.mpr <| (hinner d ab).trans ?_
+  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hNmin.ne'), ENNReal.coe_natCast]
+  exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))
 
 /-- **Lower bound on DCR advantage of `factorToDCR F`.** When `F n d.modulus` produces nontrivial
 factors of every supported modulus and every supported modulus is at least `Nmin > 0`, the DCR
@@ -233,10 +220,10 @@ theorem advantage_dcrGame_factorToDCR_ge
       1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) :
     1 - (Nmin : ℝ≥0)⁻¹ ≤
       Game.advantage (dcrRealGame setup (factorToDCR F) n)
-        (dcrRandomGame setup (factorToDCR F) n) := by
-  rw [dcrRealGame_factorToDCR_eq_pure_true setup F n hfac, Game.advantage_pure_true_left,
-    Game.failProbability_eq]
-  exact tsub_le_tsub_left (succProbability_dcrRandomGame_factorToDCR_le setup F n Nmin hNmin hle) 1
+        (dcrRandomGame setup (factorToDCR F) n) :=
+  Game.tsub_le_advantage_of_le
+    (by simp [dcrRealGame_factorToDCR_eq_pure_true setup F n hfac, Game.succProbability])
+    (succProbability_dcrRandomGame_factorToDCR_le setup F n Nmin hNmin hle)
 
 end TotientAttack
 

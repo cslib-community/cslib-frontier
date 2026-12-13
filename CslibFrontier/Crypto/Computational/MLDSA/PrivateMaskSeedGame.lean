@@ -12,8 +12,8 @@ import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -373,11 +373,10 @@ private theorem fixed_rows_bound (C : QuantumSigningForger) (s : Level) (base : 
       congrArg (PMF.bind · right) (base.background_sampleSigningMaskSeeds s seed t ha hb rows)
   simp only [joint, PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.bind_pure, Function.comp_def, eq,
     PMF.bind_const, ← PMF.toOuterMeasure_map_apply] at close
-  simpa only [ENNReal.coe_toReal, joint, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-    tapes, draw, right] using
-    (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-      (Game.closeTo_iff_coe_advantage_le.mp close)).trans
-      (base.prob_representative_ne_sampleSigningMaskSeeds s seed ha hb hsize rows)
+  have hclose := Game.closeTo_iff_coe_advantage_le.mp close
+  ennreal_to_real at hclose
+  simpa only [joint, PMF.bind_bind, PMF.bind_map, Function.comp_def, tapes, draw, right] using
+    hclose.trans (base.prob_representative_ne_sampleSigningMaskSeeds s seed ha hb hsize rows)
 
 /-- Replacing Algorithm 7's mask-seed hash with one fresh private seed per signing call in
 the background-device fresh-digest game costs at most the signing budget divided by
@@ -385,7 +384,7 @@ the background-device fresh-digest game costs at most the signing budget divided
 theorem dist_maskSeedGame_privateMaskSeedGame (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) :
-    dist (C.maskSeedGame s base ha hb hn hsize false SignedMatrixTrial.newDigestWin)
+    dist (C.maskSeedGame s base ha hb hsize false SignedMatrixTrial.newDigestWin)
       (C.privateMaskSeedGame s base a b) ≤ (n : ℝ) / 2 ^ 256 := by
   let _ : Nonempty (Fin n ↪ FixedBytes 32) := hedgeEmbedding_nonempty hsize
   let seeds := PMF.uniformOfFintype (FixedBytes 32)
@@ -399,7 +398,7 @@ theorem dist_maskSeedGame_privateMaskSeedGame (C : QuantumSigningForger) (s : Le
     (base.uniformPrefixes a b).bind fun H =>
       scoreTranscript H s SignedMatrixTrial.newDigestWin (H.keyGen s seed) fun k =>
         C.rowTranscript H s k (List.ofFn fun i μ => rows (i, μ))
-  have actual : C.maskSeedGame s base ha hb hn hsize false SignedMatrixTrial.newDigestWin =
+  have actual : C.maskSeedGame s base ha hb hsize false SignedMatrixTrial.newDigestWin =
       seeds.bind fun seed => tables.bind (L seed) := by
     simp only [maskSeedGame, withMaskSeedOracles, PMF.monad_bind_eq_bind, Bool.false_eq_true,
       ↓reduceIte, seeds, tables, L]
@@ -421,7 +420,7 @@ theorem dist_matrixTrial_sharedMaskSeedGame (C : QuantumSigningForger) (s : Leve
     (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 894 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) (score : SignedMatrixTrial s → Bool) :
     dist (((base.uniformPrefixes a b).bind (C.matrixTrial s)).map (·.any score))
-      (C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb) hn hsize true score) ≤
+      (C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb) hsize true score) ≤
       ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 := by
   rw [C.shared_maskSeedGame_eq_distinctHedgeGame]
   exact C.dist_matrixTrial_distinctHedges s base ((by decide : 272 ≤ 1024).trans ha) hb hn hsize _
@@ -436,7 +435,7 @@ theorem randomPrefixGame_forgery_le_privateMaskSeedGame (C : QuantumSigningForge
     let R := base.uniformPrefixes a b
     let trial := R.bind (C.matrixTrial s)
     let view (shared : Bool) := C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb)
-      hn hsize shared SignedMatrixTrial.newDigestWin
+      hsize shared SignedMatrixTrial.newDigestWin
     (Game.succProbability (C.randomPrefixGame s base a b) : ℝ) ≤
       Game.succProbability (C.privateMaskSeedGame s base a b) + dist (view true) (view false) +
       ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 + n / 2 ^ 256 +

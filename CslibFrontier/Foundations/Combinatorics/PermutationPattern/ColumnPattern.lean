@@ -12,10 +12,11 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Order.Fin.Basic
 public import Mathlib.Order.Hom.Basic
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -204,10 +205,7 @@ private theorem card_columnLeft_add_card_columnRight {α : Type*} {c : ℕ}
     Finset.disjoint_left.mpr fun _ hxl hxr => by
       obtain ⟨y, _, hy⟩ := Finset.mem_image.mp hxl
       obtain ⟨z, _, hz⟩ := Finset.mem_image.mp hxr
-      have hval := congrArg Fin.val (hy.trans hz.symm)
-      have := y.isLt
-      simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-      omega
+      fin_index
   rw [heq, Finset.card_union_of_disjoint hdis,
     Finset.card_image_of_injective _ (Fin.strictMono_castAdd c).injective,
     Finset.card_image_of_injective _ (Fin.strictMono_natAdd c).injective]
@@ -419,7 +417,8 @@ private theorem columnMatrixWeight_le_linear_log {α : Type*} [LinearOrder α]
   · let j := Nat.log2 c + 1
     have hpad : c ≤ columnDyadicWidth j := by
       rw [columnDyadicWidth_eq_two_pow]
-      simpa only [j, Nat.log2_eq_log_two] using (Nat.lt_pow_succ_log_self (by decide : 1 < 2) c).le
+      dsimp only [j]
+      nat_log
     let f : Fin c ↪o Fin (columnDyadicWidth j) := Fin.castLEOrderEmb hpad
     let P := fun u => (M u).image f
     have hP := columnMatrixWeight_le_dyadic h a j p R P
@@ -429,10 +428,8 @@ private theorem columnMatrixWeight_le_linear_log {α : Type*} [LinearOrder α]
     rw [hweight] at hP
     have hwidth : columnDyadicWidth j ≤ 2 * c := by
       rw [columnDyadicWidth_eq_two_pow]
-      change 2 ^ (Nat.log2 c + 1) ≤ 2 * c
-      rw [pow_succ']
-      exact Nat.mul_le_mul_left 2
-        (by simpa only [Nat.log2_eq_log_two] using Nat.pow_log_le_self 2 (Nat.ne_of_gt hc))
+      dsimp only [j]
+      nat_log
     have hpoly : (j + 1) ^ a ≤ 2 ^ a * (Nat.log2 c + 1) ^ a := by
       have hle : j + 1 ≤ 2 * (Nat.log2 c + 1) := by omega
       simpa only [mul_pow] using Nat.pow_le_pow_left hle a

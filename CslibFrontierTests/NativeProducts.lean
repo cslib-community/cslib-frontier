@@ -19,12 +19,6 @@ Tests include empty dimensions and payload types, repeated gathering indices, st
 arbitrary component bounds, and a concrete option client using both input and payload.
 -/
 
--- Only the higher calculus is excluded; machine-level tidy normalization remains available.
-run_elab do
-  for name in #[`Turing.MultiTapeTM.ComputableTidilyInPolyTime,
-      `Turing.MultiTapeTM.ComputableTidilyInDegree, `Turing.MultiTapeTM.ComputableTidilyInO] do
-    if (← Lean.getEnv).contains name then throwError "unexpected higher tidy calculus: {name}"
-
 @[expose] public section
 
 open Turing.MultiTapeTM

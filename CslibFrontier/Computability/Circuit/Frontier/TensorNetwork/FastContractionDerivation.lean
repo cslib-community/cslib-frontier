@@ -145,7 +145,7 @@ private theorem reach_call {x : Call T} (hx : Reach mk x₀ x) (ha : active x = 
       (x.depth, value ev mk x) = (scheme ev mk).finish x (acc (children x).length) := by
   obtain ⟨h0, hnext, hdone, habs, hfin⟩ := walk ev mk ha fun c => value ev mk (child x mk c)
   refine ⟨frameAt x fun c => value ev mk (child x mk c),
-    fun c => child x mk ((children x).getD c (0, 0, [], 0)), h0, hnext, hdone, fun c hc => by
+    fun c => child x mk ((children x).getD c ⟨0, 0, [], 0⟩), h0, hnext, hdone, fun c hc => by
       dsimp only; rw [show (child x mk _).depth = x.depth + 1 from rfl]; exact habs c hc,
     fun c hc => ⟨⟨hx, ha, c, hc.le, rfl⟩,
       Reach.step _ hx ha (List.getD_eq_getElem _ _ hc ▸ List.getElem_mem hc),

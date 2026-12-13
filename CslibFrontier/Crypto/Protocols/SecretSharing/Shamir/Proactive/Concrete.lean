@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Proactive
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -196,8 +197,7 @@ theorem advantage_proactiveMobile_sameEpoch [∀ n, DecidableEq (F n)]
         (proactiveEpochReconstructDistinguisher params E I e₀ a₀) n) = 1 := by
   rw [proactiveMobileGame_reconstruct_eq_pure params E I e₀ a₀ a₀ hI,
     proactiveMobileGame_reconstruct_eq_pure params E I e₀ a₀ a₁ hI,
-    decide_eq_true rfl, decide_eq_false hne.symm]
-  simp [Game.advantage, Game.succProbability]
+    decide_eq_true rfl, decide_eq_false hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- **Same-epoch `(t + 1)`-corruption break (`mobilePartyAdversaryView`, `= 1` advantage):**
 same-epoch `t + 1` corruption equally gives exact advantage `1` in the multiparty game. -/
@@ -314,8 +314,7 @@ theorem advantage_unrefreshedCrossEpoch
         (unrefreshedCrossEpochDistinguisher params I₀ I₁ a₀) n) = 1 := by
   rw [unrefreshedCrossEpochGame_dist_eq_pure params I₀ I₁ a₀ a₀ hU,
     unrefreshedCrossEpochGame_dist_eq_pure params I₀ I₁ a₀ a₁ hU,
-    decide_eq_true rfl, decide_eq_false hne.symm]
-  simp [Game.advantage, Game.succProbability]
+    decide_eq_true rfl, decide_eq_false hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end RefreshVsUnrefreshed
 

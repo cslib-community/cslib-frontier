@@ -14,7 +14,9 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGenerator
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Concrete circuit-fooling bounds and attacks for the Nisan–Wigderson generator
@@ -142,12 +144,9 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
     have hnot : ∀ p : _root_.PMF (BitString (m k)),
         ((p.bind fun y => _root_.PMF.pure (!test y)) true).toReal =
           1 - ((p.bind fun y => _root_.PMF.pure (test y)) true).toReal := fun p => by
-      have hp1 : (p.bind fun y => _root_.PMF.pure (!test y)) = p.map fun y => !test y :=
-        (_root_.PMF.bind_pure_comp _ p).symm
-      have hp2 : (p.bind fun y => _root_.PMF.pure (test y)) = p.map test :=
-        (_root_.PMF.bind_pure_comp _ p).symm
-      rw [hp1, PMF.map_not_true, ENNReal.toReal_sub_of_le (_root_.PMF.coe_le_one _ _)
-        ENNReal.one_ne_top, ENNReal.toReal_one, hp2]
+      change ((p.map fun y => !test y) true).toReal = 1 - ((p.map test) true).toReal
+      rw [PMF.map_not_true]
+      ennreal_to_real
     have hnot_r := hnot (generator (D k) (f k)).outputDist
     have hnot_i := hnot (PMF.uniformOfFintype (BitString (m k)))
     change ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (!test y))
@@ -177,11 +176,12 @@ theorem nwGenerator_averageCaseHard_indistinguishableWithin {ℓ n a m s : ℕ �
       (fun k (S : ℕ) A => S ≤ SMax k ∧ IsCircuitTest S (A k))
       (fun k _ => ε k) := by
   refine nwGenerator_indistinguishableWithin D f SMax ε fun k hm0 g hg => ?_
-  have hs0 : (0 : ℝ) < s k := Nat.cast_pos.2 (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hs k hm0))
+  have hs0 : 0 < s k := Nat.lt_of_lt_of_le (Nat.succ_pos _) (hs k hm0)
   have h1 : 1 / (s k : ℝ) ≤ (ε k : ℝ) / m k := by
-    rw [div_le_div_iff₀ hs0 (Nat.cast_pos.2 hm0)]
+    rw [div_le_div_iff₀ (Nat.cast_pos.2 hs0) (Nat.cast_pos.2 hm0)]
     linarith [hslack k]
-  exact (hf k hm0 g (hg.trans (hs k hm0))).trans (by linarith)
+  exact ((isAverageCaseHard_iff_of_pos hs0).1 (hf k hm0) g (hg.trans (hs k hm0))).trans
+    (by linarith)
 
 /-- **`tableGenerator` in `Game.IndistinguishableWithin`**: for parameter families `(n, SMax, m)`
 and truth-table functions `f` satisfying `c * (n k + SMax k + m k + 1) ^ c < complexity (f k)`
@@ -245,13 +245,10 @@ private theorem toReal_realExperiment_nwWireTest {ℓ n a m : ℕ} (D : Design �
 
 private theorem toReal_idealExperiment_nwWireTest (m : ℕ) (i : Fin m) :
     (Generator.idealExperiment (nwWireTest m i) true).toReal = (1 / 2 : ℝ) := by
-  classical
-  have hlaw : Generator.idealExperiment (nwWireTest m i) = PMF.uniformOfFintype Bool := by
-    unfold nwWireTest
-    rw [Generator.idealExperiment, ← PMF.pi_uniformOfFintype]
-    exact PMF.pi_map_eval (fun _ : Fin m => PMF.uniformOfFintype Bool) i
-  rw [hlaw, PMF.uniformOfFintype_apply, Fintype.card_bool, ENNReal.toReal_inv]
-  norm_num
+  unfold nwWireTest
+  rw [Generator.idealExperiment, ← PMF.pi_uniformOfFintype]
+  change (((PMF.pi fun _ : Fin m => PMF.uniformOfFintype Bool).map (· i)) true).toReal = 1 / 2
+  rw [PMF.pi_map_eval, PMF.uniformOfFintype_bool_apply_toReal]
 
 /-- **Exact `0`-gate projection advantage against Nisan–Wigderson**: for every design `D`, Boolean
 function `f`, and coordinate `i : Fin m`, the `0`-gate test `nwWireTest m i` achieves distinguishing

@@ -191,4 +191,10 @@ theorem Represents.append {heap : List (Record M (layout extra regs))}
 @[expose] def keys (t : BinaryTree (Label M extra)) : BinaryTree M.Value :=
   t.map fun x => x.data 0
 
+/-- Cached scalar height at a subtree root, with the supplied zero for an empty tree. -/
+@[expose] def heightValue (zero : M.Value) (field : Fin (extra + 1)) :
+    BinaryTree (Label M extra) → M.Value
+  | .nil => zero
+  | .node label _ _ => label.data field
+
 end Cslib.DataStructure.SearchTree.PointerMachine

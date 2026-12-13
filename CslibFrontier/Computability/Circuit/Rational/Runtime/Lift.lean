@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Int.Order
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -238,26 +239,10 @@ budget. -/
 private theorem intBits_le_liftBits {n M H : ℕ} {z : ℤ}
     (hz : z.natAbs ≤ M ^ 3 * (2 * (n + 1)) ^ (2 * M) * H ^ (3 * M)) :
     intBits z ≤ liftBits n M H := by
-  have hM : M ^ 3 ≤ 2 ^ (3 * M) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le 3
-  have hw : (2 * (n + 1)) ^ (2 * M) ≤ 2 ^ (2 * (n + 1) * (2 * M)) := by
-    rw [pow_mul 2]
-    exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le _
-  have hH : H ^ (3 * M) ≤ 2 ^ (H * (3 * M)) := by
-    rw [pow_mul 2]
-    exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le _
-  have hprod : M ^ 3 * (2 * (n + 1)) ^ (2 * M) * H ^ (3 * M) ≤
-      2 ^ (4 * M + 4 * M * (n + 1) + 3 * M * H) :=
-    calc _ ≤ 2 ^ (3 * M) * 2 ^ (2 * (n + 1) * (2 * M)) * 2 ^ (H * (3 * M)) := by gcongr
-      _ = 2 ^ (3 * M + 4 * M * (n + 1) + 3 * M * H) := by
-          rw [← pow_add, ← pow_add]
-          congr 1
-          ring
-      _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have hlt : z.natAbs < 2 ^ (4 * M + 4 * M * (n + 1) + 3 * M * H + 1) :=
-    (hz.trans hprod).trans_lt (Nat.pow_lt_pow_right (by norm_num) (Nat.lt_succ_self _))
-  exact (intBits_le_iff _ _).mpr hlt
+  refine (intBits_le_iff _ _).mpr ?_
+  have : (1 + n) * (2 * M) ≤ 4 * M * (n + 1) := by nlinarith
+  have : H * (3 * M) = 3 * M * H := by ring
+  nat_log
 
 /-- Each factor of the magnitude bound can be weakened. -/
 private lemma le_liftMagnitude {M w H i j k : ℕ} (hM : 1 ≤ M) (hw : 1 ≤ w) (hH : 1 ≤ H) (hi : i ≤ 3)
@@ -404,12 +389,9 @@ theorem length_encList_coeffRow_le (c : ℤ) {i k : ℕ} (hik : i ≤ k) :
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hz
     rw [← intBits_eq_length_encIntBin, coeffEntryBound, intBits_le_iff,
       ← List.getD_eq_getElem _ 0 hj]
-    calc ((coeffRow c i).getD j 0).natAbs
-        ≤ (2 * (c.natAbs + 1)) ^ i := natAbs_getD_coeffRow_le (by omega) (by omega) i j
-      _ ≤ (2 ^ (L + 1)) ^ i := Nat.pow_le_pow_left h2w i
-      _ = 2 ^ ((L + 1) * i) := (pow_mul 2 (L + 1) i).symm
-      _ ≤ 2 ^ ((L + 1) * k) := Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left _ hik)
-      _ < 2 ^ ((L + 1) * k + 1) := Nat.pow_lt_pow_right (by norm_num) (Nat.lt_succ_self _)
+    have := natAbs_getD_coeffRow_le (c := c) (w := c.natAbs + 1) (by omega) (by omega) i j
+    have := Nat.mul_le_mul_left (L + 1) hik
+    nat_log
   refine (length_encList_le encIntBin (coeffRow c i) fun z hz => hentry hz).trans ?_
   rw [length_coeffRow]
   exact Nat.mul_le_mul_right _ (Nat.add_le_add_right hik 1)

@@ -479,7 +479,10 @@ theorem NoDoubleEdges.sum_card_neighbors_eq {s : Profile V} (h : NoDoubleEdges s
       (fun hv => ⟨⟨u, v⟩, mem_sigma.mpr ⟨mem_univ u, hv⟩, rfl⟩)
       (fun hu => ⟨⟨v, u⟩, mem_sigma.mpr ⟨mem_univ v, hu⟩, Sym2.eq_swap⟩)
 
-theorem networkECost_formedGraph_le (α : ℝ) (s : Profile V) :
+/-- A formed graph costs no more than the underlying strategy profile when `0 ≤ α`. -/
+-- Nonnegativity excludes negative edge costs, where `ENNReal.ofReal α = 0` collapses the bound.
+@[nolint unusedArguments]
+theorem networkECost_formedGraph_le (α : ℝ) (_hα : 0 ≤ α) (s : Profile V) :
     networkECost α (formedGraph s) ≤ socialECost α s := by
   rw [socialECost_eq_add_sum_edist, networkECost_def]
   gcongr
@@ -542,17 +545,21 @@ over all profiles. -/
 @[expose] def IsSocialOptimum (α : ℝ) (s : Profile V) : Prop :=
   ∀ s' : Profile V, socialECost α s ≤ socialECost α s'
 
-theorem isOptimalNetwork_iff_forall_profile {α : ℝ} {G : SimpleGraph V} :
+/-- A graph is edge-and-distance optimal iff its cost is at most that of every strategy profile,
+when `0 ≤ α`. -/
+theorem isOptimalNetwork_iff_forall_profile {α : ℝ} (hα : 0 ≤ α) {G : SimpleGraph V} :
     IsOptimalNetwork α G ↔ ∀ s' : Profile V, networkECost α G ≤ socialECost α s' := by
   classical
-  refine ⟨fun h s' => (h (formedGraph s')).trans (networkECost_formedGraph_le α s'),
+  refine ⟨fun h s' => (h (formedGraph s')).trans (networkECost_formedGraph_le α hα s'),
     fun h G' => ?_⟩
   simpa only [socialECost_orientProfile] using h (orientProfile G')
 
-theorem NoDoubleEdges.isSocialOptimum_iff_isOptimalNetwork {α : ℝ} {s : Profile V}
-    (hnd : NoDoubleEdges s) :
+/-- A profile without double edges is a social optimum iff its formed graph is an optimal network,
+when `0 ≤ α`. -/
+theorem NoDoubleEdges.isSocialOptimum_iff_isOptimalNetwork {α : ℝ} (hα : 0 ≤ α)
+    {s : Profile V} (hnd : NoDoubleEdges s) :
     IsSocialOptimum α s ↔ IsOptimalNetwork α (formedGraph s) := by
-  rw [IsSocialOptimum, isOptimalNetwork_iff_forall_profile]
+  rw [IsSocialOptimum, isOptimalNetwork_iff_forall_profile hα]
   simp only [hnd.socialECost_eq_networkECost]
 
 private theorem sum_dist_starGraph_center (r : V) :
@@ -712,7 +719,7 @@ theorem isOptimalNetwork_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 2) :
 theorem NoDoubleEdges.isSocialOptimum_of_formedGraph_eq_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V)
     {s : Profile V} (hG : formedGraph s = starGraph r) (hnd : NoDoubleEdges s) :
     IsSocialOptimum α s := by
-  rw [hnd.isSocialOptimum_iff_isOptimalNetwork, hG]
+  rw [hnd.isSocialOptimum_iff_isOptimalNetwork (by linarith), hG]
   exact isOptimalNetwork_starGraph hα r
 
 /-- **Social optimality of complete-graph profiles for `0 ≤ α ≤ 2`** ([TardosWexler2007],
@@ -720,7 +727,7 @@ Lemma 19.1, p. 490). -/
 theorem NoDoubleEdges.isSocialOptimum_of_formedGraph_eq_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 2)
     {s : Profile V} (hG : formedGraph s = ⊤) (hnd : NoDoubleEdges s) :
     IsSocialOptimum α s := by
-  rw [hnd.isSocialOptimum_iff_isOptimalNetwork, hG]
+  rw [hnd.isSocialOptimum_iff_isOptimalNetwork hα₀, hG]
   exact isOptimalNetwork_top hα₀ hα
 
 /-- Lower bound `α(n - 1) + n(n - 1) ≤ SC(G')` for every connected network `G'` when `0 ≤ α`
@@ -1367,7 +1374,7 @@ theorem socialCost_starCenterProfile_lt_four_thirds_mul {α : ℝ} (hα₁ : 1 �
     rw [(noDoubleEdges_starCenterProfile r).socialCost_eq_networkCost,
       formedGraph_starCenterProfile, networkCost_starGraph]
   have hopt : networkCost α (⊤ : SimpleGraph V) ≤ socialCost α s' := by
-    have hle := (isOptimalNetwork_iff_forall_profile.mp (isOptimalNetwork_top hα₀ hα₂)) s'
+    have hle := ((isOptimalNetwork_iff_forall_profile hα₀).mp (isOptimalNetwork_top hα₀ hα₂)) s'
     rwa [networkECost_eq_ofReal_of_preconnected hα₀ preconnected_top,
       socialECost_eq_ofReal_of_connected hα₀ hc,
       ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s')] at hle
@@ -1602,7 +1609,7 @@ theorem IsPureNash.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ �
               simp only [sum_const, card_univ, nsmul_eq_mul]; ring
       linarith
   have hnet : networkCost α (formedGraph s') ≤ socialCost α s' := by
-    have hle := networkECost_formedGraph_le α s'
+    have hle := networkECost_formedGraph_le α hα₀ s'
     rwa [networkECost_eq_ofReal_of_connected hα₀ hc',
       socialECost_eq_ofReal_of_connected hα₀ hc',
       ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s')] at hle
@@ -1637,12 +1644,14 @@ theorem IsPureNash.socialECost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ 
 
 /-! ### Theorem 19.5 and Theorem 19.6: Equilibrium diameter and Price of Anarchy -/
 
+omit [Fintype V] in
 /-- Deviation profile in which player `x` adds an undirected link to `y`. -/
-private def addLink (s : Profile V) (x y : V) : Profile V :=
+def addLink (s : Profile V) (x y : V) : Profile V :=
   Function.update s x (LinkSet.ofFinset x (insert y (s x).neighbors))
 
 omit [Fintype V] in
-private theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
+/-- Adding a link can only enlarge the formed graph. -/
+theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
     formedGraph s ≤ formedGraph (addLink s x y) := by
   intro a b hab
   have hab_ne : a ≠ b := hab.ne
@@ -1659,7 +1668,8 @@ private theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
     · rwa [Function.update_of_ne hax, Function.update_of_ne hbx]
 
 omit [Fintype V] in
-private theorem adj_addLink {s : Profile V} {x y : V} (hxy : x ≠ y) :
+/-- Adding a link from `x` to a distinct vertex `y` makes `x` and `y` adjacent. -/
+theorem adj_addLink {s : Profile V} {x y : V} (hxy : x ≠ y) :
     (formedGraph (addLink s x y)).Adj x y := by
   rw [formedGraph_adj]
   left
@@ -1680,35 +1690,41 @@ private theorem dist_addLink_le_one_add {s : Profile V} (hc : (formedGraph s).Co
 
 /-- At any pure Nash equilibrium `s` (`0 ≤ α`), adding a single link `(x, y)` saves at most `α` in
 total distance from `x` over any subset `S : Finset V` of targets. -/
-private theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
+theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
+    (hs : IsPureNash α s) (x y : V) (S : Finset V) :
+    ∑ w ∈ S, (((formedGraph s).dist x w : ℝ) - ((formedGraph (addLink s x y)).dist x w : ℝ)) ≤
+      α := by
+  let s' := addLink s x y
+  have hmono : formedGraph s ≤ formedGraph s' := formedGraph_le_addLink s x y
+  have hreach' : ∀ w, (formedGraph s').Reachable x w :=
+    fun w => (hs.preconnected x w).mono hmono
+  have hsub : ∑ w ∈ S, (((formedGraph s).dist x w : ℝ) - ((formedGraph s').dist x w : ℝ)) ≤
+      (∑ w : V, ((formedGraph s).dist x w : ℝ)) - ∑ w : V, ((formedGraph s').dist x w : ℝ) := by
+    rw [← sum_sub_distrib]
+    exact sum_le_univ_sum_of_nonneg fun w =>
+      sub_nonneg.mpr (Nat.cast_le.mpr ((hs.preconnected x w).dist_anti hmono))
+  have hne_cost := hs.playerCost_le hα₀ hreach'
+  rw [playerCost_def, playerCost_def] at hne_cost
+  have hcard : ((s' x).neighbors.card : ℝ) ≤ ((s x).neighbors.card : ℝ) + 1 := by
+    simp only [s', addLink, Function.update_self, LinkSet.neighbors_ofFinset]
+    exact_mod_cast (card_erase_le (a := x)).trans (card_insert_le y (s x).neighbors)
+  dsimp only [s', addLink] at hsub hcard ⊢
+  nlinarith
+
+private theorem sum_dist_sub_addLink_nat_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) (x y : V) (S : Finset V) :
     ((∑ w ∈ S, ((formedGraph s).dist x w - (formedGraph (addLink s x y)).dist x w) : ℕ) : ℝ) ≤
       α := by
-  have : Nonempty V := ⟨x⟩
-  let G := formedGraph s
-  let s' := addLink s x y
-  let G' := formedGraph s'
-  have hc : G.Connected := hs.connected
-  have hle_G : G ≤ G' := formedGraph_le_addLink s x y
-  have hsum_eq : (∑ w : V, (G.dist x w - G'.dist x w)) + ∑ w : V, G'.dist x w =
-      ∑ w : V, G.dist x w := by
-    rw [← sum_add_distrib]
-    exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle_G)
-  have hcard_le : (s' x).neighbors.card ≤ (s x).neighbors.card + 1 := by
-    simp only [s', addLink, Function.update_self, LinkSet.neighbors_ofFinset]
-    exact card_erase_le.trans (card_insert_le y (s x).neighbors)
-  have hne : playerCost α s x ≤ playerCost α s' x := hs.playerCost_le hα₀ ((hc.mono hle_G) x)
-  have hsub_nat := sum_le_univ_sum_of_nonneg (s := S)
-    (f := fun w => G.dist x w - G'.dist x w) fun _ => Nat.zero_le _
-  rw [playerCost_def, playerCost_def] at hne
-  cast_nlinarith only [hα₀, hne, hcard_le, hsum_eq, hsub_nat]
+  have hle := formedGraph_le_addLink s x y
+  simpa only [Nat.cast_sum, Nat.cast_sub ((hs.preconnected x _).dist_anti hle)] using
+    sum_dist_sub_addLink_le hα₀ hs x y S
 
 private theorem card_mul_le_of_addLink_savings {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) {x y : V} {S : Finset V} {c : ℕ}
     (hsave : ∀ w ∈ S, c ≤ (formedGraph s).dist x w - (formedGraph (addLink s x y)).dist x w) :
     ((#S * c : ℕ) : ℝ) ≤ α :=
   (Nat.cast_le.mpr (by simpa only [sum_const, smul_eq_mul] using sum_le_sum hsave)).trans
-    (sum_dist_sub_addLink_le hα₀ hs x y S)
+    (sum_dist_sub_addLink_nat_le hα₀ hs x y S)
 
 private theorem socialECost_le_of_diam_le {α B : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) (s' : Profile V) (hB : 3 * ((formedGraph s).diam : ℝ) ≤ B) :
@@ -1736,7 +1752,7 @@ theorem IsPureNash.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 ≤ α) 
   obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by omega)
   have hsum := sum_dist_sub_le_of_shortcut hc (formedGraph_le_addLink s u v) (adj_addLink huv)
   rw [huv_dist] at hsum
-  exact (Nat.cast_le.mpr hsum).trans (sum_dist_sub_addLink_le hα₀ hs u v univ)
+  exact (Nat.cast_le.mpr hsum).trans (sum_dist_sub_addLink_nat_le hα₀ hs u v univ)
 
 /-- **Diameter bound `2√α + 1` at Nash equilibrium**
 ([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5,

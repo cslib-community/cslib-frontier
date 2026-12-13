@@ -18,10 +18,10 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.MinMax
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -235,10 +235,12 @@ theorem init_offset {r : ℕ} {u : ℕ} (hu : u ≤ G.n) :
 
 private theorem le_wordBound_linear {x : ℕ} (hx : x ≤ 2 * G.n + 2 * G.m + 32) :
     x ≤ G.wordBound := by
-  have h1 : 2 * G.n + 2 * G.m + 32 ≤ 16 * (G.n + 1) * (G.m + 2) := by nlinarith
-  have h2 : 16 * (G.n + 1) * (G.m + 2) = 8 * (G.n + 1) * (G.m + 2) * 2 := by ring
-  have h3 : 8 * (G.n + 1) * (G.m + 2) * 2 ≤ G.wordBound := by
+  have h1 : 2 * G.n + 2 * G.m + 32 ≤ 16 * (G.n + 1) * (G.m + 2) := by
+    rw [show 16 * (G.n + 1) * (G.m + 2) = 16 * (G.n * G.m) + 32 * G.n + 16 * G.m + 32 by ring]
+    omega
+  have h3 : 16 * (G.n + 1) * (G.m + 2) ≤ G.wordBound := by
     unfold wordBound
+    rw [show 16 * (G.n + 1) * (G.m + 2) = 8 * (G.n + 1) * (G.m + 2) * 2 by ring]
     exact Nat.mul_le_mul_left _ (by omega)
   omega
 
@@ -265,7 +267,10 @@ theorem inputFits_encode {w : ℕ} (hfit : Fits w G.wordBound) : InputFits w G.e
   have henc := Signed.encode_le_two_mul_add_one (G.natAbs_le_maxAbsWeight he)
   have h2 : 8 * (G.maxAbsWeight + 2) ≤ G.wordBound := by
     unfold wordBound
-    have : 8 ≤ 8 * (G.n + 1) * (G.m + 2) := by nlinarith
+    have : 8 ≤ 8 * (G.n + 1) * (G.m + 2) := by
+      have h1 : 1 ≤ (G.n + 1) * (G.m + 2) := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+      rw [Nat.mul_assoc]
+      exact Nat.le_mul_of_pos_right 8 h1
     exact Nat.mul_le_mul_right _ this
   omega
 
@@ -436,18 +441,21 @@ private theorem signed_fits_of_wordBound {G : Instance} {w : ℕ} (hfit : Fits w
     by_contra hle
     have hpow : 2 ^ w ≤ 2 ^ 5 := Nat.pow_le_pow_right (by decide) (by omega)
     omega
-  have h0 : (0 : ℤ) ≤ 2 ^ (w - 2 - 1) := by positivity
+  have h0 : (0 : ℤ) ≤ 2 ^ (w - 2 - 1) := pow_nonneg (by decide) _
   refine ⟨by omega, by omega, ?_⟩
   set B : ℕ := (G.n * G.m + 1) * G.maxAbsWeight
-  have hnm : G.n * G.m + 1 ≤ (G.n + 1) * (G.m + 2) := by nlinarith
+  have hnm : G.n * G.m + 1 ≤ (G.n + 1) * (G.m + 2) := by
+    rw [show (G.n + 1) * (G.m + 2) = G.n * G.m + 2 * G.n + G.m + 2 by ring]
+    omega
   have hB1 : B + 1 ≤ (G.n + 1) * (G.m + 2) * (G.maxAbsWeight + 2) := by
-    have := Nat.mul_le_mul_right G.maxAbsWeight hnm
+    have h1 := Nat.mul_le_mul_right G.maxAbsWeight hnm
+    have h2 : 1 ≤ (G.n + 1) * (G.m + 2) := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
     dsimp only [B]
-    nlinarith
+    rw [Nat.mul_add]
+    omega
   have hlt8 : 8 * (B + 1) < 2 ^ w := hfit.of_le (by
     unfold Instance.wordBound
-    have := Nat.mul_le_mul_left 8 hB1
-    linarith)
+    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 8 hB1)
   have hpow : 2 ^ w = 8 * 2 ^ (w - 2 - 1) := by
     have hw_eq : w = (w - 2 - 1) + 3 := by omega
     conv_lhs => rw [hw_eq, pow_add]
@@ -638,8 +646,7 @@ private theorem distRep_update {G : Instance} {d : Fin G.n → WithTop ℤ} {mem
   by_cases hxv : x = v
   · subst hxv
     simp
-  · rw [Function.update_of_ne (fun heq => hxv (Fin.ext (by omega))), Function.update_of_ne hxv]
-    exact hd x
+  · update_simp using hd x
 
 /-- `setupCode` establishes `CtxInv G` in `11` instructions without modifying memory. -/
 private theorem setupCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
@@ -658,35 +665,30 @@ private theorem initCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
   have hlin : Fits w (2 * G.n + 2 * G.m + 32) := G.fits_of_linear hfit le_rfl
   have hout : G.outAddrBase = G.n + 2 * G.m + 4 := rfl
   have hdist : G.distAddrBase = G.n + 2 * G.m + 5 := rfl
-  refine WP.exists_execWithin ?_
   unfold initCode
   wram_exec *
   let P (k : ℕ) (y : Data (21 + 9)) : Prop :=
     CtxInv G y ∧ ∀ i < k, y.mem (G.distAddrBase + i) = 1
-  refine WP.loop_count (N := G.n) (T := 3) P (by decide) (by wram_simp *)
-    (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · exact ⟨by struct_frame, fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
+  wram_loop_count P limit G.n cost 3
+  · struct_frame hx
   · intro k hk v m hu_k ⟨hyc, hym⟩
-    wram_simp at hu_k
     wram_exec * [initBody, hu_k]
     refine ⟨by wram_simp [hu_k], by struct_frame hyc, fun i hi => ?_⟩
-    rw [Data.set_mem, Data.write_mem, Data.set_mem, Data.havoc_mem]
+    wram_simp [Data.write_mem]
     by_cases hik : i = k
     · subst hik
       exact Function.update_self _ _ _
-    · rw [Function.update_of_ne (by omega)]
-      simpa only [Data.havoc_mem] using hym i (by omega)
+    · update_simp using hym i (by omega)
   · intro v m _ ⟨hyc, hym⟩
     have hsrc_lt := G.source.isLt
     wram_exec *
     refine ⟨by struct_frame hyc, fun v₀ => ?_⟩
-    rw [Data.write_mem, Data.set_mem, Data.havoc_mem]
+    wram_simp [Data.write_mem]
     by_cases hvs : v₀ = G.source
     · subst hvs
       simp only [init, Function.update_self]
       rfl
-    · rw [Function.update_of_ne (fun h => hvs (Fin.ext (by omega))),
-        ← Data.havoc_mem initBody (x.set u 0) v m, hym v₀.val v₀.isLt]
+    · rw [Function.update_of_ne (fun h => hvs (Fin.ext (by omega))), hym v₀.val v₀.isLt]
       simp [init, hvs]
 
 /-- `testImproveCode` decides `d u₀ + c₀ < d v₀` in at most `44` instructions without modifying
@@ -759,7 +761,6 @@ private theorem relaxEdgeCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wor
       DistRep G (relax d u₀ (G.adj u₀)[i].1 (G.adj u₀)[i].2) y.mem := by
   refine WP.exists_execWithin ?_
   unfold relaxEdgeCode
-  refine WP.seq ?_
   wram_call (testImproveCode_spec G hfit u₀ hi hd_mag hx hd hu hj) framed
     with v m ⟨rfl, hres, hv, hsum⟩
   set v₀ := (G.adj u₀)[i].1
@@ -794,14 +795,11 @@ private theorem edgeLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
     ∃ y, ExecWithin w (.loop (.lt j jEnd) (ram[ ⟪edgeCode⟫; j ← j + cOne ]))
         x y (50 * (G.adj u₀).length + 2) ∧ CtxInv G y ∧ P (G.adj u₀).length y.mem (y.regs ok) := by
   have hlin : Fits w (2 * G.n + 2 * G.m + 32) := G.fits_of_linear hfit le_rfl
-  refine WP.exists_execWithin ?_
   let I (k : ℕ) (z : Data (21 + 9)) : Prop :=
     G.offset u₀ ≤ k ∧ CtxInv G z ∧ P (k - G.offset u₀) z.mem (z.regs ok)
-  refine WP.loop_count (N := G.offset u₀ + (G.adj u₀).length) (T := 48) I
-    ⟨hpres_jEnd, by decide⟩ hjEnd (by omega) ?_ ?_ ?_
-  · dsimp only [I]
-    rw [hj, Nat.sub_self]
-    exact ⟨le_rfl, hx, hP0⟩
+  wram_loop_count I limit (G.offset u₀ + (G.adj u₀).length) cost 48
+    [hj, Nat.sub_self, Nat.add_sub_cancel_left]
+  · exact ⟨le_rfl, hx, hP0⟩
   · intro k hk v m hj_k ⟨hk_ge, hctx, hPi⟩
     set i := k - G.offset u₀
     have hi : i < (G.adj u₀).length := by omega
@@ -809,7 +807,8 @@ private theorem edgeLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
     have hpres_u' : (edgeCode.seq (ram[ j ← j + cOne ])).Preserves u := ⟨hpres_u, by decide⟩
     have hz_u : (Data.havoc (edgeCode.seq (ram[ j ← j + cOne ])) x v m).regs u = u₀.val := by
       rw [Data.havoc_regs_of_preserves hpres_u', hu]
-    wram_call (hstep i hi _ hctx hz_u (hj_k.trans hk_eq) hPi) with y ⟨hy_ctx, hy_P⟩
+    wram_call (hstep i hi _ hctx hz_u (hj_k.trans hk_eq) (by simpa only [Data.havoc_mem] using hPi))
+      with y ⟨hy_ctx, hy_P⟩
     have hy_j : y.regs j = k := (‹ExecWithin w edgeCode _ y 47›.regs_eq hpres_j).trans hj_k
     have hj_lt_m := G.offset_add_lt_m u₀ hi
     wram_exec * [hy_j]
@@ -817,8 +816,7 @@ private theorem edgeLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
     rw [show k + 1 - G.offset u₀ = i + 1 by omega]
     simpa only [Data.set_mem, Data.set_regs_of_ne (by decide : ok ≠ j)] using hy_P
   · intro v m _ ⟨_, hctx, hP⟩
-    rw [hj, Nat.add_sub_cancel_left]
-    exact ⟨by omega, hctx, by simpa only [Nat.add_sub_cancel_left] using hP⟩
+    exact ⟨by omega, hctx, hP⟩
 
 /-- Shared outer vertex loop over `u = 0, …, G.n - 1` running `scanVertexPrep.seq edgeLoop`. -/
 private theorem vertexLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound)
@@ -863,7 +861,6 @@ private theorem vertexLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBo
     have hoff1 : y.mem (3 + k + 1) = G.offset k + (G.adj ⟨k, hk_lt⟩).length := by
       rw [show 3 + k + 1 = 3 + (k + 1) by omega,
         hy_ctx.offset_eq (Nat.succ_le_of_lt hk_lt), G.offset_succ hk_lt]
-    refine WP.seq (WP.seq ?_)
     wram_exec * [scanVertexPrep, hy_u, hoff0, hoff1]
     wram_call (hstep ⟨k, hk_lt⟩ ((List.finRange G.n).drop (k + 1)) a _ (by struct_frame hy_ctx)
       (by wram_simp [hy_u]) (by wram_simp) (by wram_simp) (by wram_simp [hy_inv]))
@@ -889,7 +886,6 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
     {x : Data (21 + 9)} (hx : CtxInv G x) (hd : DistRep G d x.mem) :
     ∃ y, ExecWithin w roundCode x y (9 * G.n + 50 * G.m + 3) ∧ CtxInv G y ∧
       DistRep G (Lean.BellmanFord.round G.adj (List.finRange G.n) d) y.mem := by
-  refine WP.exists_execWithin ?_
   unfold roundCode scanVertexCode
   wram_exec *
   wram_call (vertexLoop_spec G hfit relaxEdgeLoop (by decide)
@@ -903,9 +899,7 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
         (fun i mem _ =>
           DistRep G (((G.adj u₀).take i).foldl (fun d e => relax d u₀ e.1 e.2) d₀) mem)
         (fun i hi z hz_ctx hz_u hz_j hdz => by
-          have hBi : B₀ + i * G.maxAbsWeight ≤ G.n * G.m * G.maxAbsWeight := by
-            have := Nat.mul_le_mul_right G.maxAbsWeight (le_of_lt hi)
-            omega
+          have hBi : B₀ + i * G.maxAbsWeight ≤ G.n * G.m * G.maxAbsWeight := by stride_omega
           have hmag : MagBounded (B₀ + i * G.maxAbsWeight)
               (((G.adj u₀).take i).foldl (fun d e => relax d u₀ e.1 e.2) d₀) := by
             simpa only [List.length_take, Nat.min_eq_left (le_of_lt hi)] using
@@ -930,14 +924,12 @@ private theorem roundsCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBo
     ∃ y, ExecWithin w roundsCode x y ((G.n - 1) * (9 * G.n + 50 * G.m + 6) + 4) ∧
       CtxInv G y ∧ DistRep G (distances G.adj (List.finRange G.n) G.source) y.mem := by
   have hlin : Fits w (2 * G.n + 2 * G.m + 32) := G.fits_of_linear hfit le_rfl
-  refine WP.exists_execWithin ?_
   unfold roundsCode
   wram_exec *
   let I (k : ℕ) (z : Data (21 + 9)) : Prop :=
     CtxInv G z ∧
       DistRep G ((Lean.BellmanFord.round G.adj (List.finRange G.n))^[k] (init G.source)) z.mem
-  refine WP.loop_count (N := G.n - 1) (T := 9 * G.n + 50 * G.m + 4) I (by decide)
-    (by wram_simp) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  wram_loop_count I limit (G.n - 1) cost (9 * G.n + 50 * G.m + 4)
   · exact ⟨by struct_frame, hd⟩
   · intro k hk v m hrnd ⟨hz_ctx, hz_d⟩
     have hBk : k * (G.m * G.maxAbsWeight) + G.m * G.maxAbsWeight ≤
@@ -949,8 +941,8 @@ private theorem roundsCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBo
     have hd_mag : MagBounded (k * (G.m * G.maxAbsWeight))
         ((Lean.BellmanFord.round G.adj (List.finRange G.n))^[k] (init G.source)) := by
       simpa only [Nat.zero_add] using magBounded_iterate_round G k (magBounded_init G.source)
-    refine WP.seq ?_
-    wram_call (roundCode_spec G hfit hBk hd_mag hz_ctx hz_d) framed with v₁ m₁ ⟨hctx₁, hd₁⟩
+    wram_call (roundCode_spec G hfit hBk hd_mag ..) framed [hz_ctx, hz_d]
+      with v₁ m₁ ⟨hctx₁, hd₁⟩
     wram_exec * [hrnd]
     refine ⟨by wram_simp *, by struct_frame hctx₁, ?_⟩
     simpa only [Function.iterate_succ_apply', Data.set_mem, Data.havoc_mem] using hd₁
@@ -969,7 +961,6 @@ private theorem checkEdgeCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wor
       y.regs ok = (b₀ && decide (d (G.adj u₀)[i].1 ≤ d u₀ + (G.adj u₀)[i].2)).toNat := by
   refine WP.exists_execWithin ?_
   unfold checkEdgeCode
-  refine WP.seq ?_
   wram_call (testImproveCode_spec G hfit u₀ hi hd_mag hx hd hu hj) framed
     with v m ⟨rfl, hres, -, -⟩
   set v₀ := (G.adj u₀)[i].1
@@ -993,7 +984,6 @@ private theorem checkCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBou
     {x : Data (21 + 9)} (hx : CtxInv G x) (hd : DistRep G d x.mem) :
     ∃ y, ExecWithin w checkCode x y (9 * G.n + 50 * G.m + 4) ∧ y.mem = x.mem ∧
       y.regs ok = (check G.adj (List.finRange G.n) d).toNat := by
-  refine WP.exists_execWithin ?_
   unfold checkCode checkVertexCode
   wram_exec *
   wram_call (vertexLoop_spec G hfit checkEdgeLoop (by decide) (α := Bool)
@@ -1036,7 +1026,6 @@ theorem solver_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
     refine hmag.mono ?_
     rw [Nat.mul_assoc]
     exact Nat.mul_le_mul_right _ (Nat.sub_le _ _)
-  refine WP.seq ?_
   wram_call (checkCode_spec G hfit hdStar_mag hy₃_ctx hy₃_d) framed
     with v₄ m₄ ⟨rfl, hy₄_ok⟩
   have htime : 11 + (5 * G.n + 5 + ((G.n - 1) * (9 * G.n + 50 * G.m + 6) + 4 +
@@ -1047,7 +1036,12 @@ theorem solver_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
       rw [← Nat.add_one_mul, show G.n - 1 + 1 = G.n by omega]
     have hquad : 11 + (5 * G.n + 5 + ((G.n - 1) * (9 * G.n + 50 * G.m + 6) + 4 +
         (9 * G.n + 50 * G.m + 4 + 3))) + 1 ≤ 64 * G.n * (G.n + G.m) := by
-      nlinarith
+      have hnn : G.n ≤ G.n * G.n := Nat.le_mul_self G.n
+      have hnm : G.m ≤ G.n * G.m := Nat.le_mul_of_pos_left G.m hn1
+      have hr : G.n * (9 * G.n + 50 * G.m + 6) = 9 * (G.n * G.n) + 50 * (G.n * G.m) + 6 * G.n := by
+        ring
+      have hr2 : 64 * G.n * (G.n + G.m) = 64 * (G.n * G.n) + 64 * (G.n * G.m) := by ring
+      omega
     omega
   cases hchk : check G.adj (List.finRange G.n) dStar
   · have hok0 : v₄ ok = 0 := by simpa [hchk] using hy₄_ok
@@ -1082,9 +1076,8 @@ theorem program_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
       ExecutesList w program (State.init G.encode) (answerWords G) steps := by
   obtain ⟨y, ⟨steps, hsteps, hexec⟩, hyout, hylist⟩ := solver_spec G hfit
   have hlen := length_answerWords_le G
-  have hpos : 1 ≤ 64 * G.n * (G.n + G.m) := by
-    have := G.n_pos
-    nlinarith
+  have hpos : 1 ≤ 64 * G.n * (G.n + G.m) :=
+    Nat.mul_pos (Nat.mul_pos (by decide) G.n_pos) (Nat.add_pos_left G.n_pos G.m)
   have hfit_out : Fits w (y.regs outBase + (outputList y.mem (y.regs outBase)).length) := by
     rw [hylist, hyout]
     exact G.fits_of_linear hfit (by unfold Instance.outAddrBase; omega)

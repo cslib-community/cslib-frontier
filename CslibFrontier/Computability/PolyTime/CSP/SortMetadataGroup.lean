@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryGroup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Sorting and closing the first actual metadata group
@@ -215,17 +215,9 @@ bound internally; no generic repeated-polynomial-size or target-arity premise is
 theorem computableInPolyTime_sortAndCloseFirstMetadataRun (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => sortAndCloseFirstMetadataRun g w p.1 p.2)
       (encStateMetadata encRel) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hk := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  have hI := ComputableInPolyTime.fst (encState encRel) encResult
-  have hres := ComputableInPolyTime.snd (encState encRel) encResult
-  have hbody := ((computableInPolyTime_closeFirstMetadataRun encRel).comp
-    (((computableInPolyTime_transposeSchedule g w encRel).comp
-      (hI.prod (encResult_requests_polyTime hres))).prod
-      (encResult_sortedKeys_polyTime hres))).comp (hi.prod (computableInPolyTime_compute.comp hk))
-  have hbad : ComputableInPolyTime
-      (fun p : State Rel × List ℕ => decide (p.2.length ≠ p.1.ports.length))
-      (encStateMetadata encRel) encBool := by fun_prop
-  exact ComputableInPolyTime.ite_decide hbad hi hbody
+  have _ := computableInPolyTime_closeFirstMetadataRun encRel
+  have _ := computableInPolyTime_transposeSchedule g w encRel
+  have _ := computableInPolyTime_compute
+  polytime [sortAndCloseFirstMetadataRun, encStateMetadata]
 
 end Cslib.Complexity.CSP.CrossInsertion

@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
-import Mathlib.Data.Fin.Embedding
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Order.Interval.Finset.Fin
 
 /-!
 # Row and column domains for additive Reed–Solomon recursion
@@ -223,12 +221,8 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
   let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
   have hb : Set.range b = v '' (Finset.Iio cut : Set (Fin k)) := by
     ext x
-    constructor
-    · rintro ⟨j, rfl⟩
-      exact ⟨Fin.castLE (by omega) j, Finset.mem_Iio.mpr j.isLt, rfl⟩
-    · rintro ⟨j, hj, rfl⟩
-      have hj' : j < cut := Finset.mem_Iio.mp hj
-      exact ⟨⟨j.val, hj'⟩, rfl⟩
+    exact ⟨fun ⟨j, hj⟩ => ⟨_, Finset.mem_Iio.mpr j.isLt, hj⟩,
+      fun ⟨j, hj, hx⟩ => ⟨⟨j.val, (Finset.mem_Iio.mp hj : j < cut)⟩, hx⟩⟩
   have hW : Submodule.span (ZMod 2) (Set.range b) ≤ W := by
     dsimp only [W, split, reedSolomonSplitOfBasis]
     rw [hb, Finset.coe_Iio, Finset.coe_Iio]
@@ -361,20 +355,18 @@ theorem coe_reedSolomonRowBasis {k : ℕ}
 labels have distinct vertical coordinates. -/
 @[expose] noncomputable def ReedSolomonSplit.sigmaRowsEquivTableAddresses
     (split : ReedSolomonSplit F) (hinj : Set.InjOn split.vertical.eval split.rowLabels) :
-    (Σ label : split.rowLabels, split.rowSpace label) ≃ split.tableAddresses := by
+    (Σ label : split.rowLabels, split.rowSpace label) ≃ split.tableAddresses :=
   let address (p : Σ label : split.rowLabels, split.rowSpace label) : split.tableAddresses :=
     ⟨(p.2, split.vertical.eval p.1), p.1, p.1.property, p.2.property, rfl⟩
-  have haddress : Function.Bijective address := by
-    constructor
-    · rintro ⟨a, x⟩ ⟨b, y⟩ h
+  Equiv.ofBijective address
+    ⟨fun ⟨a, x⟩ ⟨b, y⟩ h => by
       have hab : a = b := Subtype.ext (hinj a.property b.property (congrArg (·.val.2) h))
       subst b
       have hxy : x = y := Subtype.ext (congrArg (·.val.1) h)
       subst y
-      rfl
-    · rintro ⟨⟨x, y⟩, label, hlabel, hx, heq⟩
-      exact ⟨⟨⟨label, hlabel⟩, ⟨x, hx⟩⟩, Subtype.ext (Prod.ext rfl heq.symm)⟩
-  exact Equiv.ofBijective address haddress
+      rfl,
+     fun ⟨⟨x, y⟩, label, hlabel, hx, heq⟩ =>
+      ⟨⟨⟨label, hlabel⟩, ⟨x, hx⟩⟩, Subtype.ext (Prod.ext rfl heq.symm)⟩⟩
 
 /-- The full table has eight times as many coordinates as the input graph, as each
 row has eight times the size of the lower basis span. -/

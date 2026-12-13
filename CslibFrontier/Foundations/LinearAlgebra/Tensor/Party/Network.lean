@@ -53,7 +53,7 @@ namespace Cslib.PartyTensor
 
 open Finset
 
-variable {K : Type} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
+variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J]
 variable {V : Type} [Fintype V]
 

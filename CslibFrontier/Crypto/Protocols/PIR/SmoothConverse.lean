@@ -12,13 +12,16 @@ public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Languages.Probabilistic.Rational
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -314,11 +317,9 @@ noncomputable def smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] 
 
 theorem isQueryBounded_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] [DecidableEq Q]
     (i₀ : ι) (i : ι) : (smoothDecoder P i₀ i).IsQueryBounded (Fintype.card S) := by
-  refine ((IsQueryBounded.sample (spec := fun _ : SmoothPos P i₀ => A)
-    (smoothCoins P i₀ i)).bind fun st => ?_).mono (Nat.zero_add _).le
+  refine ProbOracleComp.isCostBounded_sample_bind fun st => ?_
   split_ifs with h
-  · refine ((isQueryBounded_readAll (Γ := A) fun idx => (st.slots idx).get (h idx)).bind
-      fun _ => IsCostBounded.pure _ 0).mono (Nat.add_zero _).le
+  · exact (isQueryBounded_readAll (Γ := A) fun idx => (st.slots idx).get (h idx)).bind_pure
   · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
 private noncomputable def smoothPlan (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] [DecidableEq Q]
@@ -377,7 +378,7 @@ private theorem toReal_eval_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintyp
   let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
   let embed : Fin (smoothCopies P i₀ (s, q)) → Option (SmoothPos P i₀) :=
     fun u => some ⟨(s, q), u⟩
-  rw [smoothSlotCoins, ProbComp.eval_bind, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+  rw [smoothSlotCoins, ProbComp.eval_bind, Probability.PMF.bind_bool_apply]
   simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.pure_apply, reduceCtorEq, mul_zero, add_zero]
   change (_ * (((PMF.uniformOfFintype (Fin (smoothCopies P i₀ (s, q)))).map embed)
@@ -389,19 +390,16 @@ private theorem toReal_eval_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintyp
     have hinj : Function.Injective embed := (Option.some_injective _).comp sigma_mk_injective
     rw [Probability.PMF.map_apply_of_injective _ hinj idx']
     simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
-  · have hz : ((PMF.uniformOfFintype (Fin (smoothCopies P i₀ (s, q)))).map embed)
-        (some ⟨sq', idx'⟩) = 0 :=
-      (PMF.apply_eq_zero_iff _ _).mpr fun h => by
-        obtain ⟨_, _, hu⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-        exact hsq (congrArg Sigma.fst (Option.some.inj hu)).symm
-    simp [hsq, hz]
+  · rw [Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ hu =>
+      hsq (congrArg Sigma.fst (Option.some.inj hu)).symm]
+    simp [hsq]
 
 private theorem eval_smoothSlotCoins_none (P : Scheme ι S R Q A) [Fintype S]
     [Fintype Q] [DecidableEq Q] (i₀ i : ι) (s : S) (q : Q) :
     ProbComp.eval (smoothSlotCoins P i₀ i s q) none =
       ProbComp.eval (ProbComp.bernoulliRat (smoothKeepRatio P i₀ i s q)) false := by
   let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
-  rw [smoothSlotCoins, ProbComp.eval_bind, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+  rw [smoothSlotCoins, ProbComp.eval_bind, Probability.PMF.bind_bool_apply]
   simp [ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_apply]
 
 private theorem mul_keepProb_eq_min (P : Scheme ι S R Q A) [DecidableEq Q]
@@ -419,14 +417,10 @@ private theorem mem_support_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintyp
     (hj : some j ∈ (ProbComp.eval (smoothSlotCoins P i₀ i s q)).support) :
     j.1 = (s, q) := by
   let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
-  simp only [smoothSlotCoins, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hj
-  obtain ⟨_ | _, _, hj⟩ := hj
-  · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      reduceCtorEq] at hj
-  · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, Option.some.injEq] at hj
-    obtain ⟨_, _, rfl⟩ := hj
-    rfl
+  supp_cases hj [smoothSlotCoins] with ⟨_ | _, _, hj⟩
+  · supp_cases hj [Bool.false_eq_true]
+  · supp_cases hj with ⟨_, h⟩
+    exact congrArg Sigma.fst (Option.some.inj h)
 
 /-- Joint law of the PIR query draw `(r, q) ← P.query i` and the sampled per-server slots `slots`,
 marginalizing out the independent fallback coin `guess`. -/
@@ -461,8 +455,7 @@ private theorem mem_support_smoothJoint_slot (P : Scheme ι S R Q A) [Fintype S]
     (hp : p ∈ (smoothJoint P i₀ i).support) (k : Fin (Fintype.card S)) :
     p.2 k ∈ (ProbComp.eval (smoothSlotCoins P i₀ i ((Fintype.equivFin S).symm k)
       (p.1.2 ((Fintype.equivFin S).symm k)))).support := by
-  simp only [smoothJoint, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hp
-  rcases hp with ⟨_, _, _, hslots, rfl⟩
+  supp_cases hp [smoothJoint] with ⟨_, _, _, hslots, rfl⟩
   exact (ProbComp.mem_support_pi_iff _ _).mp hslots k
 
 private theorem smoothCode_get_eq_answer (P : Scheme ι S R Q A) [Fintype S]

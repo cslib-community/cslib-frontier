@@ -12,10 +12,11 @@ public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.GroupTheory.Index
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -103,23 +104,18 @@ theorem sum_neg_one_pow_val_dotProduct [Fintype α] [DecidableEq α] (v : α →
 theorem card_filter_mulVec_eq [Fintype α] [Fintype β] [DecidableEq β] (B : Matrix α β (ZMod 2))
     (q : β → ZMod 2) :
     #{z : β → ZMod 2 | B *ᵥ z = B *ᵥ q} = #{z : β → ZMod 2 | B *ᵥ z = 0} :=
-  Finset.card_bij' (fun z _ => z - q) (fun z _ => z + q)
-    (fun _ hz => by simp_all [mulVec_sub])
-    (fun _ hz => by simp_all [mulVec_add])
-    (fun _ _ => by simp) fun _ _ => by simp
+  AddMonoidHom.card_fiber_eq_of_mem_range B.mulVecLin ⟨q, rfl⟩ ⟨0, map_zero _⟩
 
 /-- The kernel of a matrix over `𝔽₂` has `2^{|β| - rank B}` elements. -/
 theorem card_ker_mul_two_pow_rank [Fintype α] [Fintype β] [DecidableEq β]
     (B : Matrix α β (ZMod 2)) :
     #{z : β → ZMod 2 | B *ᵥ z = 0} * 2 ^ B.rank = 2 ^ Fintype.card β := by
-  classical
-  have hker : #{z : β → ZMod 2 | B *ᵥ z = 0} = Fintype.card (LinearMap.ker B.mulVecLin) := by
-    rw [← Fintype.card_subtype]
-    exact Fintype.card_congr (Equiv.subtypeEquivRight fun _ => by simp)
-  have hrn := LinearMap.finrank_range_add_finrank_ker B.mulVecLin
-  rw [Module.finrank_fintype_fun_eq_card] at hrn
-  rw [hker, Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card, ← finrank_range_mulVecLin,
-    ← pow_add, ← hrn, add_comm]
+  let _ : Fintype (LinearMap.ker B.mulVecLin) := Fintype.ofFinite _
+  have hker := LinearMap.card_filter_eq_card_ker B.mulVecLin ⟨0, map_zero _⟩
+  rw [LinearMap.card_ker_eq_pow_sub_finrank, finrank_range_mulVecLin, ZMod.card,
+    Module.finrank_fintype_fun_eq_card] at hker
+  rw [show #{z : β → ZMod 2 | B *ᵥ z = 0} = 2 ^ (Fintype.card β - B.rank) from hker,
+    ← pow_add, Nat.sub_add_cancel B.rank_le_card_width]
 
 /-- The matrices with `m` rows that kill every vector of `S` are the tuples of rows orthogonal
 to `S`. -/
@@ -162,13 +158,8 @@ private theorem sum_sq_sum_bilinear_eq [Fintype α] [Fintype β] [DecidableEq α
         (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0) := by
   -- Expanding the square and summing over `p` first.
   calc ∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2
-      = ∑ p, ∑ q, ∑ q', h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val :=
-        Fintype.sum_congr _ _ fun _ => by
-          simp only [sq, Finset.sum_mul_sum, dotProduct_add, ZMod.neg_one_pow_val_add]
-          exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ q, ∑ q', ∑ p, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      = ∑ q, ∑ q', ∑ p, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val := by
+        sum_ring [dotProduct_add, ZMod.neg_one_pow_val_add]
     _ = _ := Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
         rw [← Finset.mul_sum, sum_neg_one_pow_val_dotProduct]
         congr 1
@@ -226,8 +217,7 @@ theorem sq_sum_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β]
   have hK : (K : ℝ) * 2 ^ B.rank = 2 ^ Fintype.card β := by
     exact_mod_cast card_ker_mul_two_pow_rank B
   have hsum : ∑ p ∈ P, ∑ q ∈ Q, g p * h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val =
-      ∑ p ∈ P, g p * H p :=
-    Finset.sum_congr rfl fun _ _ => by simp only [H, Finset.mul_sum, mul_assoc]
+      ∑ p ∈ P, g p * H p := by sum_ring [H]
   rw [hsum]
   calc (∑ p ∈ P, g p * H p) ^ 2 * 2 ^ B.rank
       ≤ #P * (#Q * K * (2 : ℝ) ^ Fintype.card α) * 2 ^ B.rank :=

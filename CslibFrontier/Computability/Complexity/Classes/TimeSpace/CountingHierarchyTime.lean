@@ -13,28 +13,22 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
+import CslibFrontier.Computability.Complexity.Classes.Constructible.Pow2Clock
 import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
 import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.WordCount
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -626,44 +620,6 @@ theorem MajKTIME_one_eq_PPTIME {t : ℕ → ℕ} (ht : TimeConstructible t) (hn 
 
 /-! ### Section 3: Linear-time length division, level inclusion, and slowdown -/
 
-private def lenDivTransducer (k : ℕ) (hk : 0 < k) : Transducer Bool (Fin k) where
-  q₀ := ⟨0, hk⟩
-  step r _ := if h : r.val + 1 < k then (⟨r.val + 1, h⟩, []) else (⟨0, hk⟩, [true])
-  final _ := []
-  length_step_le r _ := by split_ifs <;> simp
-  length_final_le _ := by simp
-
-private lemma lenDivTransducer_run {k : ℕ} (hk : 0 < k) (r : Fin k) (w : List Bool) :
-    (lenDivTransducer k hk).run r w = List.replicate ((r.val + w.length) / k) true := by
-  induction w generalizing r with
-  | nil =>
-    simp [Transducer.run, lenDivTransducer, Nat.div_eq_of_lt r.isLt]
-  | cons b w ih =>
-    have hstep : (lenDivTransducer k hk).step r b =
-        if h : r.val + 1 < k then (⟨r.val + 1, h⟩, []) else (⟨0, hk⟩, [true]) := rfl
-    rw [Transducer.run_cons, hstep]
-    split_ifs with h
-    · simp only [List.nil_append]
-      rw [ih ⟨r.val + 1, h⟩]
-      congr 1
-      simp only [List.length_cons]
-      congr 1
-      omega
-    · simp only [List.singleton_append]
-      rw [ih ⟨0, hk⟩]
-      have hdiv : (r.val + (w.length + 1)) / k = w.length / k + 1 := by
-        rw [show r.val + (w.length + 1) = w.length + k by omega, Nat.add_div_right _ hk]
-      simp only [List.length_cons, zero_add, hdiv, List.replicate_succ]
-
-private theorem computableInO_lenDiv {k : ℕ} (hk : 0 < k) :
-    ComputableInO (fun w : List Bool => w.length / k) encBits encUnary
-      (fun w => w.length) (fun w => w.length) := by
-  have hdeg : ComputableInDegree (fun w : List Bool => w.length / k) encBits encUnary 1 1 :=
-    ComputableInDegree.of_transducer (lenDivTransducer k hk) fun w => by
-      change List.replicate (w.length / k) true = (lenDivTransducer k hk).run ⟨0, hk⟩ w
-      rw [lenDivTransducer_run, Fin.val_mk, zero_add]
-  exact (ComputableInO.of_linear hdeg).mono 1 (fun _ => by simp) fun _ => by simp
-
 private theorem computableInO_bitsTake :
     ComputableInO (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encUnary) encBits
       (fun p => (encProd encBits encUnary p).length)
@@ -817,7 +773,7 @@ theorem MajKTIME_subset_succ {k : ℕ} {t : ℕ → ℕ} :
     let encIn := encProd enc encBits
     have ha := ComputableInO.fst enc encBits
     have hw := ComputableInO.snd enc encBits
-    have hdiv := (computableInO_lenDiv (k := k + 2) (by omega)).comp hw
+    have hdiv := (ComputableInO.bitsLengthDivConst (k := k + 2) (by omega)).comp hw
     have hdrop : ComputableInO (fun p : α × List Bool => p.2.drop (p.2.length / (k + 2)))
         encIn encBits (fun p => (encIn p).length) (fun p => (encIn p).length) := by
       refine (computableInO_bitsDrop.comp (hw.prod hdiv)).mono 8 (fun p => ?_) (fun p => ?_) <;>
@@ -905,7 +861,7 @@ private lemma computableInO_slowdown_inner_parts (k : ℕ) :
     · have heq : (fun p : List Bool × List Bool => slowdownBlkLen k p.1) =
           fun p => (dropDelimited p.1).length / k := funext fun _ => by simp [slowdownBlkLen, hk0]
       rw [heq]
-      refine ((computableInO_lenDiv (Nat.pos_of_ne_zero hk0)).comp hdropF).mono 4
+      refine ((ComputableInO.bitsLengthDivConst (Nat.pos_of_ne_zero hk0)).comp hdropF).mono 4
         (fun p => ?_) (fun p => ?_) <;>
         · have := length_dropDelimited_le p.1
           enc_len [encIn]
@@ -937,7 +893,7 @@ private lemma slowdown_inner_mem_MajKTIME_two (k : ℕ) {V : List Bool × List B
       fun _ => rfl)).comp hz).mono 4 (fun _ => by enc_len [encIn]) fun _ => by enc_len [encIn]
   have hhalfW : ComputableInO (fun p : List Bool × List Bool => p.2.length / 2) encIn encUnary
       (fun p => (encIn p).length) (fun p => (encIn p).length) :=
-    ((computableInO_lenDiv (k := 2) (by omega)).comp hw).mono 4
+    ((ComputableInO.bitsLengthDivConst (k := 2) (by omega)).comp hw).mono 4
       (fun _ => by enc_len [encIn]) fun _ => by enc_len [encIn]
   have htrunc : ComputableInO
       (fun p : List Bool × List Bool =>
@@ -991,7 +947,8 @@ private lemma computableInO_slowdown_blkDiv (k : ℕ) (t : ℕ → ℕ) :
       (encProd encBits encBits) encUnary
       (fun p => p.1.length + t p.1.length + p.2.length)
       (fun p => p.1.length + t p.1.length + p.2.length) :=
-  ((computableInO_lenDiv (k := k + 1) (by omega)).comp (ComputableInO.snd encBits encBits)).mono 4
+  ((ComputableInO.bitsLengthDivConst (k := k + 1) (by omega)).comp
+    (ComputableInO.snd encBits encBits)).mono 4
     (fun _ => by enc_len) fun _ => by enc_len
 
 private lemma computableInO_slowdownMkZ (k c : ℕ) {t : ℕ → ℕ} {L₀ : List Bool → ℕ}
@@ -1263,261 +1220,99 @@ theorem MajKTIME_add_two_subset_MajKTIME_add_one {k : ℕ} {t t' τ : ℕ → �
     exact slowdown_mem_iff_outer (fun y => (hL₀_bound y).2) hB₁ hD
       (by simpa only [encBits_apply] using hL_new)
 
-/-- Rounded power-of-two clock `2 ^ ((E * (n.size + 1) + D - 1) / D + 1)` approximating
-`(n + 1) ^ (E / D)`. -/
-private def ratPow2Clock (E D n : ℕ) : ℕ :=
-  2 ^ ((E * (n.size + 1) + D - 1) / D + 1)
-
-private theorem pow_le_ratPow2Clock_pow {E D : ℕ} (hD : 0 < D) (n : ℕ) :
-    (n + 1) ^ E ≤ (ratPow2Clock E D n) ^ D := by
-  unfold ratPow2Clock
-  rw [← pow_mul]
-  set m := (E * (n.size + 1) + D - 1) / D + 1
-  have hdiv : E * (n.size + 1) ≤ m * D := by
-    have h1 := Nat.div_add_mod (E * (n.size + 1) + D - 1) D
-    have h2 := Nat.mod_lt (E * (n.size + 1) + D - 1) hD
-    have h3 : m * D = D * ((E * (n.size + 1) + D - 1) / D) + D := by
-      dsimp only [m]
-      ring
-    omega
-  have hn1 : n + 1 ≤ 2 ^ (n.size + 1) := by
-    have := Nat.lt_size_self n
-    have : 2 ^ n.size ≤ 2 ^ (n.size + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ _)
-    omega
-  calc (n + 1) ^ E ≤ (2 ^ (n.size + 1)) ^ E := Nat.pow_le_pow_left hn1 E
-    _ = 2 ^ (E * (n.size + 1)) := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ 2 ^ (m * D) := Nat.pow_le_pow_right (by omega) hdiv
-
-private theorem ratPow2Clock_pow_le (E D n : ℕ) :
-    (ratPow2Clock E D n) ^ D ≤ 2 ^ (2 * E + 2 * D) * (n + 1) ^ E := by
-  unfold ratPow2Clock
-  rw [← pow_mul]
-  set m := (E * (n.size + 1) + D - 1) / D + 1
-  have hmD : m * D ≤ E * (n.size + 1) + 2 * D := by
-    have h1 := Nat.div_mul_le_self (E * (n.size + 1) + D - 1) D
-    have h2 : m * D = (E * (n.size + 1) + D - 1) / D * D + D := by
-      dsimp only [m]
-      ring
-    omega
-  have h2sz : 2 ^ (n.size + 1) ≤ 4 * (n + 1) := by
-    have h1 := Nat.two_pow_size_le n
-    rw [pow_succ]
-    omega
-  calc 2 ^ (m * D) ≤ 2 ^ (E * (n.size + 1) + 2 * D) := Nat.pow_le_pow_right (by omega) hmD
-    _ = 2 ^ (2 * D) * (2 ^ (n.size + 1)) ^ E := by rw [pow_add, pow_mul', Nat.mul_comm]
-    _ ≤ 2 ^ (2 * D) * (4 * (n + 1)) ^ E := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2sz E)
-    _ = 2 ^ (2 * D) * (2 ^ 2) ^ E * (n + 1) ^ E := by
-          rw [mul_pow, show (4 : ℕ) = 2 ^ 2 from rfl]
-          ring
-    _ = 2 ^ (2 * E + 2 * D) * (n + 1) ^ E := by rw [← pow_mul, ← pow_add, Nat.add_comm (2 * D)]
-
-private def unaryToPow2Transducer : Transducer Bool Unit where
-  q₀ := ()
-  step _ _ := ((), [false])
-  final _ := [true]
-  length_step_le _ _ := by simp
-  length_final_le _ := by simp
-
-private lemma unaryToPow2Transducer_run (m : ℕ) :
-    unaryToPow2Transducer.run () (List.replicate m true) = List.replicate m false ++ [true] := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [List.replicate_succ, Transducer.run_cons]
-    change [false] ++ unaryToPow2Transducer.run () (List.replicate m true) = _
-    rw [ih, List.replicate_succ]
-    rfl
-
-private lemma bits_two_pow (m : ℕ) : (2 ^ m).bits = List.replicate m false ++ [true] := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    have hbit : Nat.bit false (2 ^ m) = 2 ^ (m + 1) := by simp [Nat.bit, pow_succ']
-    rw [← hbit, Nat.bits_append_bit (2 ^ m) false (fun h => absurd h (Nat.two_pow_pos m).ne'), ih,
-      List.replicate_succ, List.cons_append]
-
-private theorem computableInO_unaryToPow2 :
-    ComputableInO (fun m : ℕ => 2 ^ m) encUnary encNat id id := by
-  have hdeg : ComputableInDegree (fun m : ℕ => 2 ^ m) encUnary encNat 1 1 :=
-    ComputableInDegree.of_transducer unaryToPow2Transducer fun m => by
-      change (2 ^ m).bits = unaryToPow2Transducer.run () (List.replicate m true)
-      rw [bits_two_pow, unaryToPow2Transducer_run]
-  exact (ComputableInO.of_linear hdeg).mono 1 (fun _ => by simp [encUnary_apply])
-    fun _ => by simp [encUnary_apply]
-
-private theorem computableInO_addConstUnary (c : ℕ) :
-    ComputableInO (fun n : ℕ => n + c) encUnary encUnary id id := by
-  have h1 : ComputableInO (fun n : ℕ => List.replicate n true) encUnary encBits id id :=
-    (ComputableInO.of_eq (encIn := encUnary) (encMid := encBits) fun _ => rfl).mono 1
-      (fun n => by simp [encUnary_apply]) fun n => by simp [encUnary_apply]
-  have h2 : ComputableInO (fun _ : ℕ => List.replicate c true) encUnary encBits id id :=
-    (ComputableInO.const (encIn := encUnary) (encMid := encBits) (List.replicate c true)).mono 1
-      (fun n => by simp [encUnary_apply]) fun n => by simp [encUnary_apply]
-  have hadd := (ComputableInO.bitsAppend' h1 h2).of_enc_eq (g := fun n => n + c)
-    (encC := encUnary) fun n => by simp only [encUnary_apply, encBits_apply, List.replicate_add]
-  exact hadd.mono 2 (fun _ => by simp only [id_eq]; omega) fun _ => by simp only [id_eq]; omega
-
-private theorem ratPow2Clock_exp_inO {E D : ℕ} (hD : 0 < D) :
-    ComputableInO (fun z : List Bool => (E * (z.length.size + 1) + D - 1) / D + 1)
-      encBits encUnary (fun z => z.length) (fun z => z.length) := by
-  have hsz : ComputableInO (fun z : List Bool => z.length.size) encBits encUnary
-      (fun z => z.length) (fun z => z.length) := by
-    have hnat : ComputableInO (fun z : List Bool => encNat z.length) encBits encBits
-        (fun z => z.length) (fun z => z.length) :=
-      ComputableInO.lengthNat.of_enc_eq fun _ => rfl
-    exact (ComputableInO.bitsLengthUnary' hnat).of_enc_eq
-      (g := fun z : List Bool => z.length.size) fun z => by
-        simp only [encUnary_apply, encNat_apply, Nat.size_eq_bits_len]
-  have hsz1 : ComputableInO (fun z : List Bool => z.length.size + 1) encBits encUnary
-      (fun z => z.length) (fun z => z.length) := by
-    refine ((computableInO_addConstUnary 1).comp hsz).mono 4 (fun z => ?_) (fun z => ?_) <;>
-      · have := Nat.size_le_self z.length
-        simp only [id_eq]
-        omega
-  have hmul : ComputableInO (fun z : List Bool => E * (z.length.size + 1) + (D - 1)) encBits
-      encUnary (fun z => z.length) (fun z => z.length) := by
-    have hm1 := (computableInO_mulConstUnary E).comp hsz1
-    have hm2 := (computableInO_addConstUnary (D - 1)).comp hm1
-    refine hm2.mono (E + D + 4) (fun z => ?_) (fun z => ?_) <;>
-      · have := Nat.size_le_self z.length
-        simp only [Function.comp_apply, id_eq]
-        nlinarith
-  have hdiv : ComputableInO (fun z : List Bool => (E * (z.length.size + 1) + D - 1) / D) encBits
-      encUnary (fun z => z.length) (fun z => z.length) := by
-    have hbits : ComputableInO
-        (fun z : List Bool => List.replicate (E * (z.length.size + 1) + (D - 1)) true) encBits
-        encBits (fun z => z.length) (fun z => z.length) :=
-      hmul.of_enc_eq fun _ => rfl
-    have hd := ((computableInO_lenDiv hD).comp hbits).of_enc_eq
-      (g := fun z : List Bool => (E * (z.length.size + 1) + D - 1) / D) (encC := encUnary)
-      fun z => by
-        simp only [Function.comp_apply, List.length_replicate, encUnary_apply]
-        rw [show E * (z.length.size + 1) + (D - 1) = E * (z.length.size + 1) + D - 1 by omega]
-    refine hd.mono (E + D + 4) (fun z => ?_) (fun z => ?_) <;>
-      · have h1 := Nat.size_le_self z.length
-        have h2 : D - 1 ≤ D := Nat.sub_le D 1
-        simp only [List.length_replicate]
-        nlinarith
-  refine ((computableInO_addConstUnary 1).comp hdiv).mono (E + D + 4)
-    (fun z => ?_) (fun z => ?_) <;>
-    · have h1 := Nat.size_le_self z.length
-      have h2 : (E * (z.length.size + 1) + D - 1) / D ≤ E * (z.length.size + 1) + D :=
-        (Nat.div_le_self _ D).trans (Nat.sub_le _ _)
-      simp only [id_eq]
-      nlinarith
-
-private theorem ratPow2Clock_inO {E D : ℕ} (hD : 0 < D) :
-    ComputableInO (fun z : List Bool => ratPow2Clock E D z.length) encBits encNat
-      (fun z => z.length) (fun z => z.length) := by
-  refine (computableInO_unaryToPow2.comp (ratPow2Clock_exp_inO (E := E) hD)).mono (E + D + 6)
-    (fun z => ?_) (fun z => ?_) <;>
-    · have h1 := Nat.size_le_self z.length
-      have h2 : (E * (z.length.size + 1) + D - 1) / D ≤ E * (z.length.size + 1) + D :=
-        (Nat.div_le_self _ D).trans (Nat.sub_le _ _)
-      simp only [id_eq]
-      nlinarith
-
-private theorem timeConstructible_ratPow2Clock {E D : ℕ} (hD : 0 < D) (hED : D ≤ E) :
-    TimeConstructible (ratPow2Clock E D) :=
-  TimeConstructible.of_computableInO (s := id) 1 (ratPow2Clock_inO hD)
-    (fun x => by
-      rw [one_mul]
-      exact Nat.le_succ_of_le <| Nat.le_of_succ_le <| (Nat.pow_le_pow_iff_left hD.ne').mp <|
-        (Nat.pow_le_pow_right (Nat.succ_pos _) hED).trans (pow_le_ratPow2Clock_pow hD x.length))
-    (fun _ => le_rfl)
-
-private lemma ratPow2Clock_le_next {p q E D : ℕ} (hq : 0 < q) (hqp : q ≤ p) (hD : 0 < D) (n : ℕ) :
-    ratPow2Clock E D n ≤ 2 ^ (2 * E + 2 * D) * ratPow2Clock (E * p) (D * q) n := by
+private lemma pow2CeilClock_le_next {p q E D : ℕ} (hq : 0 < q) (hqp : q ≤ p) (hD : 0 < D)
+    (n : ℕ) :
+    pow2CeilClock E D n ≤ 2 ^ (E + 2 * D) * pow2CeilClock (E * p) (D * q) n := by
   have hDq : 0 < D * q := Nat.mul_pos hD hq
   refine (Nat.pow_le_pow_iff_left hDq.ne').mp ?_
-  calc (ratPow2Clock E D n) ^ (D * q)
-      = ((ratPow2Clock E D n) ^ D) ^ q := pow_mul _ _ _
-    _ ≤ (2 ^ (2 * E + 2 * D) * (n + 1) ^ E) ^ q :=
-          Nat.pow_le_pow_left (ratPow2Clock_pow_le E D n) q
-    _ = (2 ^ (2 * E + 2 * D)) ^ q * (n + 1) ^ (E * q) := by
+  calc (pow2CeilClock E D n) ^ (D * q)
+      = ((pow2CeilClock E D n) ^ D) ^ q := pow_mul _ _ _
+    _ ≤ (2 ^ (E + 2 * D) * (n + 1) ^ E) ^ q :=
+          Nat.pow_le_pow_left (pow2CeilClock_pow_le E D n) q
+    _ = (2 ^ (E + 2 * D)) ^ q * (n + 1) ^ (E * q) := by
           rw [mul_pow]
           congr 1
           exact (pow_mul _ _ _).symm
-    _ ≤ (2 ^ (2 * E + 2 * D)) ^ (D * q) * (n + 1) ^ (E * p) :=
+    _ ≤ (2 ^ (E + 2 * D)) ^ (D * q) * (n + 1) ^ (E * p) :=
           Nat.mul_le_mul
             (Nat.pow_le_pow_right (Nat.two_pow_pos _) (Nat.le_mul_of_pos_left q hD))
             (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.mul_le_mul_left E hqp))
-    _ ≤ (2 ^ (2 * E + 2 * D)) ^ (D * q) * (ratPow2Clock (E * p) (D * q) n) ^ (D * q) :=
-          Nat.mul_le_mul_left _ (pow_le_ratPow2Clock_pow hDq n)
-    _ = (2 ^ (2 * E + 2 * D) * ratPow2Clock (E * p) (D * q) n) ^ (D * q) := (mul_pow _ _ _).symm
+    _ ≤ (2 ^ (E + 2 * D)) ^ (D * q) * (pow2CeilClock (E * p) (D * q) n) ^ (D * q) :=
+          Nat.mul_le_mul_left _ (pow_le_pow2CeilClock_pow hDq n)
+    _ = (2 ^ (E + 2 * D) * pow2CeilClock (E * p) (D * q) n) ^ (D * q) := (mul_pow _ _ _).symm
 
-private lemma ratPow2Clock_step_t'_le {t' : ℕ → ℕ} {p q C E D K₁ : ℕ}
+private lemma pow2CeilClock_step_t'_le {t' : ℕ → ℕ} {p q C E D K₁ : ℕ}
     (ht' : ∀ m, t' m ^ q ≤ C * (m + 1) ^ p) (hq : 0 < q) (hD : 0 < D)
-    {n m : ℕ} (hm1 : m + 1 ≤ K₁ * ratPow2Clock E D n) :
-    t' m ≤ (C * K₁ ^ p * 2 ^ ((2 * E + 2 * D) * p) + 1) * ratPow2Clock (E * p) (D * q) n := by
+    {n m : ℕ} (hm1 : m + 1 ≤ K₁ * pow2CeilClock E D n) :
+    t' m ≤ (C * K₁ ^ p * 2 ^ ((E + 2 * D) * p) + 1) * pow2CeilClock (E * p) (D * q) n := by
   have hDq : 0 < D * q := Nat.mul_pos hD hq
-  let M : ℕ := C * K₁ ^ p * 2 ^ ((2 * E + 2 * D) * p) + 1
+  let M : ℕ := C * K₁ ^ p * 2 ^ ((E + 2 * D) * p) + 1
   refine (Nat.pow_le_pow_iff_left hDq.ne').mp ?_
   calc (t' m) ^ (D * q)
       = (t' m ^ q) ^ D := by rw [Nat.mul_comm, pow_mul]
     _ ≤ (C * (m + 1) ^ p) ^ D := Nat.pow_le_pow_left (ht' m) D
-    _ ≤ (C * (K₁ * ratPow2Clock E D n) ^ p) ^ D :=
+    _ ≤ (C * (K₁ * pow2CeilClock E D n) ^ p) ^ D :=
           Nat.pow_le_pow_left (Nat.mul_le_mul_left C (Nat.pow_le_pow_left hm1 p)) D
-    _ = C ^ D * K₁ ^ (p * D) * ((ratPow2Clock E D n) ^ D) ^ p := by
+    _ = C ^ D * K₁ ^ (p * D) * ((pow2CeilClock E D n) ^ D) ^ p := by
           rw [mul_pow, mul_pow, mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, Nat.mul_comm p D]
           ring
-    _ ≤ C ^ D * K₁ ^ (p * D) * (2 ^ (2 * E + 2 * D) * (n + 1) ^ E) ^ p :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (ratPow2Clock_pow_le E D n) p)
-    _ = (C ^ D * K₁ ^ (p * D) * (2 ^ (2 * E + 2 * D)) ^ p) * (n + 1) ^ (E * p) := by
+    _ ≤ C ^ D * K₁ ^ (p * D) * (2 ^ (E + 2 * D) * (n + 1) ^ E) ^ p :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (pow2CeilClock_pow_le E D n) p)
+    _ = (C ^ D * K₁ ^ (p * D) * (2 ^ (E + 2 * D)) ^ p) * (n + 1) ^ (E * p) := by
           rw [mul_pow, ← pow_mul]
           ring
     _ ≤ M ^ (D * q) * (n + 1) ^ (E * p) := by
           refine Nat.mul_le_mul_right _ ?_
-          have hpow : (C * K₁ ^ p * 2 ^ ((2 * E + 2 * D) * p)) ^ D =
-              C ^ D * K₁ ^ (p * D) * (2 ^ (2 * E + 2 * D)) ^ (p * D) := by
+          have hpow : (C * K₁ ^ p * 2 ^ ((E + 2 * D) * p)) ^ D =
+              C ^ D * K₁ ^ (p * D) * (2 ^ (E + 2 * D)) ^ (p * D) := by
             rw [mul_pow, mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, Nat.mul_assoc]
             ring
-          have hle2 : (2 ^ (2 * E + 2 * D)) ^ p ≤ (2 ^ (2 * E + 2 * D)) ^ (p * D) :=
+          have hle2 : (2 ^ (E + 2 * D)) ^ p ≤ (2 ^ (E + 2 * D)) ^ (p * D) :=
             Nat.pow_le_pow_right (Nat.two_pow_pos _) (Nat.le_mul_of_pos_right p hD)
-          have hbase : C ^ D * K₁ ^ (p * D) * (2 ^ (2 * E + 2 * D)) ^ p ≤ M ^ D := by
-            calc C ^ D * K₁ ^ (p * D) * (2 ^ (2 * E + 2 * D)) ^ p
-                ≤ C ^ D * K₁ ^ (p * D) * (2 ^ (2 * E + 2 * D)) ^ (p * D) :=
+          have hbase : C ^ D * K₁ ^ (p * D) * (2 ^ (E + 2 * D)) ^ p ≤ M ^ D := by
+            calc C ^ D * K₁ ^ (p * D) * (2 ^ (E + 2 * D)) ^ p
+                ≤ C ^ D * K₁ ^ (p * D) * (2 ^ (E + 2 * D)) ^ (p * D) :=
                     Nat.mul_le_mul_left _ hle2
-              _ = (C * K₁ ^ p * 2 ^ ((2 * E + 2 * D) * p)) ^ D := hpow.symm
+              _ = (C * K₁ ^ p * 2 ^ ((E + 2 * D) * p)) ^ D := hpow.symm
               _ ≤ M ^ D := Nat.pow_le_pow_left (Nat.le_succ _) D
           exact hbase.trans (Nat.pow_le_pow_right (by dsimp only [M]; omega)
             (Nat.le_mul_of_pos_right D hq))
-    _ ≤ M ^ (D * q) * (ratPow2Clock (E * p) (D * q) n) ^ (D * q) :=
-          Nat.mul_le_mul_left _ (pow_le_ratPow2Clock_pow hDq n)
-    _ = (M * ratPow2Clock (E * p) (D * q) n) ^ (D * q) := (mul_pow _ _ _).symm
+    _ ≤ M ^ (D * q) * (pow2CeilClock (E * p) (D * q) n) ^ (D * q) :=
+          Nat.mul_le_mul_left _ (pow_le_pow2CeilClock_pow hDq n)
+    _ = (M * pow2CeilClock (E * p) (D * q) n) ^ (D * q) := (mul_pow _ _ _).symm
 
-private theorem MajKTIME_ratPow2Clock_step {t' : ℕ → ℕ} {p q C : ℕ}
+private theorem MajKTIME_pow2CeilClock_step {t' : ℕ → ℕ} {p q C : ℕ}
     (h2 : MajKTIME 2 encBits id ⊆ PPTIME encBits t')
     (ht' : ∀ m, t' m ^ q ≤ C * (m + 1) ^ p) (hq : 0 < q) (hqp : q ≤ p)
     {k E D : ℕ} (hD : 0 < D) (hDE : D ≤ E) :
-    MajKTIME (k + 2) encBits (ratPow2Clock E D) ⊆
-      MajKTIME (k + 1) encBits (ratPow2Clock (E * p) (D * q)) := by
-  refine MajKTIME_add_two_subset_MajKTIME_add_one (timeConstructible_ratPow2Clock hD hDE) h2
+    MajKTIME (k + 2) encBits (pow2CeilClock E D) ⊆
+      MajKTIME (k + 1) encBits (pow2CeilClock (E * p) (D * q)) := by
+  refine MajKTIME_add_two_subset_MajKTIME_add_one (timeConstructible_pow2CeilClock hD hDE) h2
     fun C₁ => ?_
   let K₁ : ℕ := 2 * C₁ + 2
-  let M : ℕ := C * K₁ ^ p * 2 ^ ((2 * E + 2 * D) * p) + 1
-  refine ⟨M + 2 * 2 ^ (2 * E + 2 * D) + 4, fun n m hm => ?_⟩
-  have hn_le_clk : n + 1 ≤ ratPow2Clock E D n :=
+  let M : ℕ := C * K₁ ^ p * 2 ^ ((E + 2 * D) * p) + 1
+  refine ⟨M + 2 * 2 ^ (E + 2 * D) + 4, fun n m hm => ?_⟩
+  have hn_le_clk : n + 1 ≤ pow2CeilClock E D n :=
     (Nat.pow_le_pow_iff_left hD.ne').mp <|
-      (Nat.pow_le_pow_right (Nat.succ_pos n) hDE).trans (pow_le_ratPow2Clock_pow hD n)
-  have hclk_le_next := ratPow2Clock_le_next (E := E) hq hqp hD n
-  have hm1 : m + 1 ≤ K₁ * ratPow2Clock E D n := by
+      (Nat.pow_le_pow_right (Nat.succ_pos n) hDE).trans (pow_le_pow2CeilClock_pow hD n)
+  have hclk_le_next := pow2CeilClock_le_next (E := E) hq hqp hD n
+  have hm1 : m + 1 ≤ K₁ * pow2CeilClock E D n := by
     dsimp only [K₁]
     nlinarith
-  have ht'm := ratPow2Clock_step_t'_le ht' hq hD hm1
+  have ht'm := pow2CeilClock_step_t'_le ht' hq hD hm1
   dsimp only [M] at *
   nlinarith
 
-private lemma MajKTIME_ratPow2Clock_iter {t' : ℕ → ℕ} {p q C : ℕ}
+private lemma MajKTIME_pow2CeilClock_iter {t' : ℕ → ℕ} {p q C : ℕ}
     (h2 : MajKTIME 2 encBits id ⊆ PPTIME encBits t')
     (ht' : ∀ m, t' m ^ q ≤ C * (m + 1) ^ p) (hq : 0 < q) (hqp : q ≤ p) :
     ∀ (r E D : ℕ), 0 < D → D ≤ E →
-      MajKTIME (r + 1) encBits (ratPow2Clock E D) ⊆
-        MajKTIME 1 encBits (ratPow2Clock (E * p ^ r) (D * q ^ r))
+      MajKTIME (r + 1) encBits (pow2CeilClock E D) ⊆
+        MajKTIME 1 encBits (pow2CeilClock (E * p ^ r) (D * q ^ r))
   | 0, _, _, _, _ => by simpa only [pow_zero, mul_one] using Set.Subset.rfl
   | r + 1, E, D, hD, hDE => by
-    have h1 := MajKTIME_ratPow2Clock_step h2 ht' hq hqp (k := r) hD hDE
-    have h2' := MajKTIME_ratPow2Clock_iter h2 ht' hq hqp r (E * p) (D * q)
+    have h1 := MajKTIME_pow2CeilClock_step h2 ht' hq hqp (k := r) hD hDE
+    have h2' := MajKTIME_pow2CeilClock_iter h2 ht' hq hqp r (E * p) (D * q)
       (Nat.mul_pos hD hq) (Nat.mul_le_mul hDE hqp)
     refine h1.trans (h2'.trans ?_)
     have hEeq : E * p * p ^ r = E * p ^ (r + 1) := by
@@ -1528,14 +1323,14 @@ private lemma MajKTIME_ratPow2Clock_iter {t' : ℕ → ℕ} {p q C : ℕ}
       ring
     rw [hEeq, hDeq]
 
-private lemma ratPow2Clock_le_succ_pow {E D b : ℕ} (hD : 0 < D) (hpow : E ≤ b * D) (n : ℕ) :
-    ratPow2Clock E D n ≤ 2 ^ (2 * E + 2 * D) * (n + 1) ^ b := by
+private lemma pow2CeilClock_le_succ_pow {E D b : ℕ} (hD : 0 < D) (hpow : E ≤ b * D) (n : ℕ) :
+    pow2CeilClock E D n ≤ 2 ^ (E + 2 * D) * (n + 1) ^ b := by
   refine (Nat.pow_le_pow_iff_left hD.ne').mp ?_
-  calc (ratPow2Clock E D n) ^ D
-      ≤ 2 ^ (2 * E + 2 * D) * (n + 1) ^ E := ratPow2Clock_pow_le E D n
-    _ ≤ (2 ^ (2 * E + 2 * D)) ^ D * (n + 1) ^ (b * D) :=
+  calc (pow2CeilClock E D n) ^ D
+      ≤ 2 ^ (E + 2 * D) * (n + 1) ^ E := pow2CeilClock_pow_le E D n
+    _ ≤ (2 ^ (E + 2 * D)) ^ D * (n + 1) ^ (b * D) :=
           Nat.mul_le_mul (Nat.le_self_pow hD.ne' _) (Nat.pow_le_pow_right (Nat.succ_pos n) hpow)
-    _ = (2 ^ (2 * E + 2 * D) * (n + 1) ^ b) ^ D := by
+    _ = (2 ^ (E + 2 * D) * (n + 1) ^ b) ^ D := by
           rw [mul_pow]
           congr 1
           exact pow_mul (n + 1) b D
@@ -1559,22 +1354,22 @@ theorem MajKTIME_rational_subset_PPTIME_succ_pow {t' t₀ : ℕ → ℕ} {p q C 
     subst hbz
     simp only [zero_mul] at hpow
     omega
-  have hstart : MajKTIME (r + 1) encBits t₀ ⊆ MajKTIME (r + 1) encBits (ratPow2Clock E D) := by
+  have hstart : MajKTIME (r + 1) encBits t₀ ⊆ MajKTIME (r + 1) encBits (pow2CeilClock E D) := by
     refine MajKTIME_mono_of_le_mul_add (C := K + 1) fun n => ?_
-    have hle : t₀ n ≤ (K + 1) * ratPow2Clock E D n := by
+    have hle : t₀ n ≤ (K + 1) * pow2CeilClock E D n := by
       refine (Nat.pow_le_pow_iff_left hD.ne').mp ?_
       calc t₀ n ^ D ≤ K * (n + 1) ^ E := ht₀ n
-        _ ≤ (K + 1) ^ D * (ratPow2Clock E D n) ^ D :=
+        _ ≤ (K + 1) ^ D * (pow2CeilClock E D n) ^ D :=
               Nat.mul_le_mul
                 ((Nat.le_succ K).trans (Nat.le_self_pow hD.ne' (K + 1)))
-                (pow_le_ratPow2Clock_pow hD n)
-        _ = ((K + 1) * ratPow2Clock E D n) ^ D := (mul_pow _ _ _).symm
+                (pow_le_pow2CeilClock_pow hD n)
+        _ = ((K + 1) * pow2CeilClock E D n) ^ D := (mul_pow _ _ _).symm
     omega
-  have hmid := MajKTIME_ratPow2Clock_iter h2 ht' hq hqp r E D hD hDE
-  have hend : MajKTIME 1 encBits (ratPow2Clock (E * p ^ r) (D * q ^ r)) ⊆
+  have hmid := MajKTIME_pow2CeilClock_iter h2 ht' hq hqp r E D hD hDE
+  have hend : MajKTIME 1 encBits (pow2CeilClock (E * p ^ r) (D * q ^ r)) ⊆
       MajKTIME 1 encBits (fun n => (n + 1) ^ b) :=
-    MajKTIME_mono_of_le_mul_add (C := 2 ^ (2 * (E * p ^ r) + 2 * (D * q ^ r))) fun n =>
-      (ratPow2Clock_le_succ_pow hDqpos hpow n).trans (Nat.le_add_right _ _)
+    MajKTIME_mono_of_le_mul_add (C := 2 ^ (E * p ^ r + 2 * (D * q ^ r))) fun n =>
+      (pow2CeilClock_le_succ_pow hDqpos hpow n).trans (Nat.le_add_right _ _)
   have hPP : MajKTIME 1 encBits (fun n => (n + 1) ^ b) ⊆ PPTIME encBits (fun n => (n + 1) ^ b) :=
     (MajKTIME_one_eq_PPTIME (timeConstructible_succ_pow b)
       (fun n => (Nat.le_succ n).trans (Nat.le_self_pow (by omega) (n + 1)))).subset

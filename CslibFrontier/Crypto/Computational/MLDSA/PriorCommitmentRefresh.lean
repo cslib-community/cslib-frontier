@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -176,25 +177,23 @@ private theorem before_gap {C : QuantumSigningForger} {α : Type} (s : Level) (H
     (fun y row q => (new y).signWithExpansionRow s keys.secretKey q row)
     (fun y x l t => after y x l t (OracleComp.evalPure D (probe x t)))
     (fun y x l t => after y x l t (OracleComp.evalPure (replaceSuffix s A y D E) (probe x t)))
-    (Q := 4 * √δ) (S := 815 * δ) (T := K * δ) (by positivity) (by positivity)
+    (Q := 4 * √δ) (S := 815 * δ) (T := K * δ)
     ?_ ?_ ?_ hash calls dev log rows)
   · exact le_of_eq (by ring)
-  · exact fun d M => mean_query_gap_of_root μ base new d M ENNReal.toReal_nonneg
+  · exact fun d M => mean_query_gap_of_root μ base new d M
       (mean_query_sqrt_le μ base new d M true fun x =>
         ENNReal.toReal_mono finite (suffix_query_event s H A D E _ _ x))
   · intro row q
     let run := H.signDigestQueriesWithMask s keys.secretKey q (fun _ _ => row) (maskFromRow s)
     have h := prob_read_diff s A D E run (H.signDigestQueriesWithMask_bounded ..)
-    have hb := ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp) finite) h
-    simpa only [run, Xofs.evalPure_signDigestQueriesWithMask, Xofs.signWithExpansionRow,
-      ENNReal.toReal_mul, Nat.cast_ofNat, ENNReal.toReal_ofNat] using hb
+    ennreal_to_real at h
+    simpa [run, Xofs.evalPure_signDigestQueriesWithMask, Xofs.signWithExpansionRow] using h
   · intro x l t d
     refine (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _
       {y | OracleComp.evalPure (replaceSuffix s A y D E) (probe x t) ≠
         OracleComp.evalPure D (probe x t)}
       (fun y hy => by rw [not_ne_iff.mp hy])).trans ?_
-    simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using ENNReal.toReal_mono
-      (ENNReal.mul_ne_top (by simp) finite) (prob_read_diff s A D E (probe x t) (pre x t))
+    ennreal_to_real using prob_read_diff s A D E (probe x t) (pre x t)
 
 /-- Continuation readout POVM parameterized by the fresh signing mask and post-attempt digest
 register. -/

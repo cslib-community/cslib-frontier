@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Encoding
-public import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Native normalization of supplied orthogonal incidence routes
@@ -39,10 +38,10 @@ open Cslib.Orthogonal Turing.MultiTapeTM
 abbrev encSourceIndex : ((Graph × Graph.OrthogonalDrawing) × ℕ) ↪ List Bool :=
   encProd (encProd encGraph Graph.encOrthogonalDrawing) encUnary
 
-local instance : ListEncoding encPoint encRoute :=
+instance : ListEncoding encPoint encRoute :=
   inferInstanceAs (ListEncoding encPoint (encList encPoint))
 
-local instance : SizedListEncoding encPoint encRoute :=
+instance : SizedListEncoding encPoint encRoute :=
   inferInstanceAs (SizedListEncoding encPoint (encList encPoint))
 
 attribute [local fun_prop] computableInPolyTime_direction
@@ -54,8 +53,7 @@ theorem computableInPolyTime_drawingPosition :
       (fun p : (Graph × Graph.OrthogonalDrawing) × ℕ =>
         Graph.drawingPosition p.1.1 p.1.2 p.2)
       (encProd (encProd encGraph Graph.encOrthogonalDrawing) encNat) encPoint := by
-  unfold Graph.drawingPosition encGraph Graph.encOrthogonalDrawing encRoute
-  fun_prop
+  fun_prop [Graph.drawingPosition]
 
 /-- The second endpoint of an indexed source edge is computed without expanding labels. -/
 @[fun_prop]
@@ -76,7 +74,7 @@ theorem computableInPolyTime_sourceRoute :
       sourceRoute p.1.1 p.1.2 p.2) encSourceIndex encRoute := by
   have hs := computableInPolyTime_sourceStart
   have hr : ComputableInPolyTime
-      (fun p : (Graph × Graph.OrthogonalDrawing) × ℕ => p.1.2.2.getD p.2 [])
+      (fun p : (Graph × Graph.OrthogonalDrawing) × ℕ => p.1.2.routes.getD p.2 [])
       encSourceIndex encRoute := by fun_prop
   have hhead := (ComputableInPolyTime.head? encPoint).comp hr
   have hsome := (ComputableInPolyTime.optionSome encPoint).comp hs

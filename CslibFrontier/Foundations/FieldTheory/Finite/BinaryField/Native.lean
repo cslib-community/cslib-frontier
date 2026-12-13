@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Foundations.Data.BitString.Power
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
@@ -165,7 +166,7 @@ theorem bits_mul (input : Byte × Byte) :
 /-- One little-endian square-and-multiply round: square the current power and optionally multiply
 it into the accumulator. -/
 @[expose] def powStep (state : Byte × Byte) (bit : Bool) : Byte × Byte :=
-  (mul (state.1, state.1), if bit then mul (state.2, state.1) else state.2)
+  BitString.powStep (fun a b => mul (a, b)) state bit
 
 /-- Exponentiation by the little-endian binary digits of the exponent. -/
 @[expose] def pow (input : Byte × ℕ) : Byte :=
@@ -190,7 +191,7 @@ theorem polyOfBits_modulusBits : polyOfBits modulusBits = leastIrreducible 8 := 
   BinaryField.equivFin (w := 8) (by norm_num)
 
 /-- Interpret a byte as the corresponding element of `BinaryField 8`. -/
-noncomputable def field (a : Byte) : BinaryField 8 := equivBinaryField.symm a
+@[expose] noncomputable def field (a : Byte) : BinaryField 8 := equivBinaryField.symm a
 
 private theorem field_eq_mk (a : Byte) :
     field a = AdjoinRoot.mk (leastIrreducible 8) (polyOfBits (bits a)) := by
@@ -213,18 +214,6 @@ theorem field_mul (input : Byte × Byte) :
   rw [AdjoinRoot.mk_eq_mk] at h ⊢
   rwa [← hmod]
 
-private theorem field_powFold (word : List Bool) (power accumulator : Byte) :
-    field (word.foldl powStep (power, accumulator)).2 =
-      field accumulator * field power ^ lsbValue word := by
-  induction word generalizing power accumulator with
-  | nil => simp [lsbValue]
-  | cons bit word ih =>
-    rw [List.foldl_cons, ih]
-    cases bit
-    · simp [powStep, field_mul, lsbValue, pow_mul, pow_two]
-    · simp [powStep, field_mul, lsbValue, pow_add, pow_mul, pow_two]
-      ring
-
 private theorem field_one : field ⟨1, by norm_num⟩ = 1 := by
   rw [field_eq_mk, bits, polyOfBits_lowBits (by norm_num), polyOfCode_one]
   exact map_one _
@@ -232,8 +221,10 @@ private theorem field_one : field ⟨1, by norm_num⟩ = 1 := by
 /-- Executable square-and-multiply exponentiation refines exponentiation in `BinaryField 8`. -/
 theorem field_pow (input : Byte × ℕ) :
     field (pow input) = field input.1 ^ input.2 := by
-  rw [pow, field_powFold, lsbValue_bits]
-  rw [field_one, one_mul]
+  unfold pow
+  delta powStep
+  rw [map_foldl_powStep_snd field (fun a b => field_mul (a, b)),
+    lsbValue_bits, field_one, one_mul]
 
 /-- Executable exponent-254 inversion refines field inversion, including `0⁻¹ = 0`. -/
 theorem field_inv (a : Byte) : field (inv a) = (field a)⁻¹ := by

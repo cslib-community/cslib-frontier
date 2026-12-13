@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Union
 
 /-!
@@ -175,10 +177,9 @@ def froDyadic (n : ℕ) (Query : Type) [BEq Query] [LawfulBEq Query] (bits : ℕ
 
 /-- `dyadicSample` uses at most one uniform draw for every security parameter. -/
 theorem dyadicSample_isQueryBounded (bits : ℕ → ℕ) (κ : ℕ) :
-    (dyadicSample bits κ).IsQueryBounded 1 := by
-  simpa only [dyadicSample, ProbComp.unifFin, Nat.add_zero] using
-    (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
-      (2 ^ bits κ - 1)).bind fun x => OracleComp.IsCostBounded.pure x.val 0
+    (dyadicSample bits κ).IsQueryBounded 1 :=
+  (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
+    (2 ^ bits κ - 1)).bind_pure
 
 /-- Exact point-mass formula for `dyadicSample`: uniform on `{0, ..., 2 ^ bits κ - 1}`. -/
 theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
@@ -188,17 +189,12 @@ theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
       (PMF.uniformOfFintype (Fin (2 ^ bits κ - 1 + 1))).map Fin.val := by
     simp only [dyadicSample, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
     rfl
-  rw [heval, PMF.map_apply]
+  rw [heval]
   split_ifs with hy
-  · let x₀ : Fin (2 ^ bits κ - 1 + 1) := ⟨y, by omega⟩
-    rw [tsum_eq_single x₀]
-    · simp [x₀, PMF.uniformOfFintype_apply, hcard]
-    · intro x hx
-      have hne : y ≠ x.val := fun h => hx (Fin.ext h.symm)
-      simp [hne]
-  · refine tsum_eq_zero_iff.mpr fun x => ?_
-    have hne : y ≠ x.val := by omega
-    simp [hne]
+  · rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, by omega⟩) rfl
+      fun _ _ h => Fin.ext h]
+    simp [PMF.uniformOfFintype_apply, hcard]
+  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => hy (by omega)
 
 /-- Every outcome of `dyadicSample` has probability at most `2 ^ (-bits κ)`. -/
 theorem eval_dyadicSample_le (bits : ℕ → ℕ) (κ y : ℕ) :
@@ -234,10 +230,8 @@ theorem eval_evalRandomOracle {Query Value : Type} [BEq Query]
 theorem evalRandomOracle_isQueryBounded {Query Value : Type} [BEq Query]
     {sample : ℕ → Query → ProbComp Value} {B : ℕ}
     (hB : ∀ κ q, (sample κ q).IsQueryBounded B) (q : Query) (s : RandomOracleState Query Value) :
-    ((evalRandomOracle sample q).run s).IsQueryBounded B := by
-  dsimp only [evalRandomOracle, StateT.run]
-  exact (OracleComp.IsCostBounded.memoize (sample s.secParam) q s.cache (hB s.secParam q)).bind
-    fun _ => OracleComp.IsCostBounded.pure _ 0
+    ((evalRandomOracle sample q).run s).IsQueryBounded B :=
+  (OracleComp.IsCostBounded.memoize (sample s.secParam) q s.cache (hB s.secParam q)).bind_pure
 
 /-- `fro` has per-activation call budget `B` whenever its sampler makes at most `B` calls. -/
 theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Query]
@@ -246,8 +240,7 @@ theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Quer
     ((fro n sample).toProtocol κ C).IsBounded B := by
   refine ⟨OracleComp.IsCostBounded.pure _ B, fun q s => ?_⟩
   rcases q with ⟨_, q⟩ | q
-  · exact Machine.isQueryBounded_sample (((evalRandomOracle_isQueryBounded hB q s).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega))
+  · exact Machine.isQueryBounded_sample (evalRandomOracle_isQueryBounded hB q s).bind_pure
   · exact Machine.isQueryBounded_sample (evalRandomOracle_isQueryBounded hB q s)
 
 /-- `fro` has constant polynomial call budget `Polynomial.C B` when its sampler uses `≤ B` calls. -/

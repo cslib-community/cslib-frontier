@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Logics.Propositional.CNF.Parity
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Ring.BooleanRing
 
@@ -238,11 +238,8 @@ theorem length_le_of_mem_tseitinFormula {k : ℕ} (hk : ∀ v, #(Multigraph.inci
 theorem length_tseitinFormula_le {k : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) :
     (tseitinFormula ends χ).length ≤ Fintype.card V * 2 ^ k := by
   rw [tseitinFormula, List.length_flatMap, ← card_univ, ← length_toList]
-  rw [← List.length_map (f := fun v => (parityOnEq (Multigraph.incidence ends v) (χ v)).length),
-    ← smul_eq_mul]
-  refine List.sum_le_length_nsmul _ _ fun n hn => ?_
-  obtain ⟨v, -, rfl⟩ := List.mem_map.1 hn
-  exact (length_parityOnEq_le _ _).trans (Nat.pow_le_pow_right two_pos (hk v))
+  exact List.sum_map_le_length_mul fun v _ =>
+    (length_parityOnEq_le _ _).trans (Nat.pow_le_pow_right two_pos (hk v))
 
 /-- The variables of a Tseitin formula are edges. -/
 theorem card_toFinset_vars_tseitinFormula_le :

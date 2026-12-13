@@ -13,10 +13,7 @@ public import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import CslibFrontier.Probability.PMF
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -121,20 +118,20 @@ noncomputable def lowDegreeLearner (t m : ℕ) : Learner (ι → Bool) Bool m :=
 /-- Hoeffding sample-tail step in the proof of [O'Donnell, Proposition 3.30][ODonnell2014] on the
 noncomputable `empiricalCoeff` (not Proposition 3.30's `poly(n, 1 / γ) log (1 / δ)`-time estimator,
 which stays open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)): from
-`m` uniform random examples of `f`, the empirical coefficient on `S` deviates from `f̂(S)` by at
+`m > 0` uniform random examples of `f`, the empirical coefficient on `S` deviates from `f̂(S)` by at
 least `γ` with probability at most `2 exp (-m γ² / 2)`. -/
-theorem uniform_abs_empiricalCoeff_sub_ge_le (f : (ι → Bool) → Bool) (S : Finset ι)
+theorem uniform_abs_empiricalCoeff_sub_ge_le (hm : 0 < m) (f : (ι → Bool) → Bool) (S : Finset ι)
     {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
       {x | γ ≤ |empiricalCoeff (examples f x) S - fourierCoeff (fun x => signVal (f x)) S|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) :=
-  PMF.uniform_abs_sum_div_sub_expect_ge_le (fun x => signVal (f x) * chi ℝ S x)
+  PMF.uniform_abs_sum_div_sub_expect_ge_le hm (fun x => signVal (f x) * chi ℝ S x)
     (fun x => by rw [abs_mul, abs_signVal, abs_chi, one_mul]) hγ
 
-/-- Union-bound tail estimate across `T` for the noncomputable `empiricalCoeff`: from `m` uniform
-random examples of `f`, some empirical coefficient on a set in `T` deviates by at least `γ` with
-probability at most `#T · 2 exp (-m γ² / 2)`. -/
-theorem uniform_exists_abs_empiricalCoeff_sub_ge_le (f : (ι → Bool) → Bool)
+/-- Union-bound tail estimate across `T` for the noncomputable `empiricalCoeff`: from `m > 0`
+uniform random examples of `f`, some empirical coefficient on a set in `T` deviates by at least `γ`
+with probability at most `#T · 2 exp (-m γ² / 2)`. -/
+theorem uniform_exists_abs_empiricalCoeff_sub_ge_le (hm : 0 < m) (f : (ι → Bool) → Bool)
     (T : Finset (Finset ι)) {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
       {x | ∃ S ∈ T, γ ≤ |empiricalCoeff (examples f x) S - fourierCoeff (fun x => signVal (f x)) S|}
@@ -147,7 +144,7 @@ theorem uniform_exists_abs_empiricalCoeff_sub_ge_le (f : (ι → Bool) → Bool)
     simp
   rw [hU]
   refine (MeasureTheory.measure_biUnion_finset_le T _).trans
-    ((sum_le_sum fun S _ => uniform_abs_empiricalCoeff_sub_ge_le f S hγ).trans_eq ?_)
+    ((sum_le_sum fun S _ => uniform_abs_empiricalCoeff_sub_ge_le hm f S hγ).trans_eq ?_)
   rw [sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by positivity)]
 
 /-! ### The low-degree algorithm -/
@@ -155,11 +152,11 @@ theorem uniform_exists_abs_empiricalCoeff_sub_ge_le (f : (ι → Bool) → Bool)
 /-- Failure-probability bound for the noncomputable `lowDegreeHypothesis` on uniform random examples
 (statistical error step, with machine running time open on
 [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). If the Fourier weight of
-`f`, read as signs, on the sets of more than `t` coordinates is at most `ε / 2`, then from `m`
+`f`, read as signs, on the sets of more than `t` coordinates is at most `ε / 2`, then from `m > 0`
 uniform random examples `lowDegreeHypothesis` of degree `t` has error above `ε` with probability at
 most `2 N exp (-m ε / (4 N))`, where `N` is the number of sets of at most `t` coordinates. -/
-theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bool) (t m : ℕ) {ε : ℝ}
-    (hε : 0 ≤ ε)
+theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bool) (t m : ℕ)
+    (hm : 0 < m) {ε : ℝ} (hε : 0 ≤ ε)
     (hf : ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2) :
     (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
       {x | ε < uniformError f (lowDegreeHypothesis t (examples f x))} ≤
@@ -194,7 +191,7 @@ theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bo
             change N * (ε / (2 * N)) = ε / 2
             field_simp
     exact absurd hx (not_lt.2 (herr.trans (by linarith)))
-  refine (μ.mono hsub).trans ((uniform_exists_abs_empiricalCoeff_sub_ge_le f T hγ).trans_eq ?_)
+  refine (μ.mono hsub).trans ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm f T hγ).trans_eq ?_)
   rw [hγsq]
   congr 1
   change N * (2 * Real.exp (-(m * (ε / (2 * N))) / 2)) = 2 * N * Real.exp (-(m * ε) / (4 * N))
@@ -218,10 +215,16 @@ theorem lowDegreeLearner_learns {t m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 
     Learns (lowDegreeLearner ι t m) C ε δ := by
   rw [learns_iff]
   intro f hf
-  refine (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hε.le (hC f hf)).trans
-    (ENNReal.ofReal_le_ofReal ?_)
+  rcases le_or_gt 1 δ with hδ1 | hδ1
+  · exact (PMF.toOuterMeasure_le_one _ _).trans (by simpa using ENNReal.ofReal_le_ofReal hδ1)
   set N : ℝ := (#{S : Finset ι | #S ≤ t} : ℝ)
-  have hN : 0 < N := Nat.cast_pos.2 (card_filter_card_le_pos t)
+  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (card_filter_card_le_pos t)
+  have hN : 0 < N := one_pos.trans_le hN1
+  have hm_pos : 0 < m := by
+    have hlog : 0 < Real.log (2 * N / δ) := Real.log_pos ((one_lt_div hδ).mpr (by linarith))
+    exact Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
+  refine (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos hε.le (hC f hf)).trans
+    (ENNReal.ofReal_le_ofReal ?_)
   rw [show -(m * ε) / (4 * N) = -(ε / (4 * N) * m) by ring]
   exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
     (hm.trans_eq' (by rw [div_div_eq_mul_div]; ring))

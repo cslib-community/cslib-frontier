@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security and Attacks for Interactive Sigma Protocols
@@ -90,7 +93,7 @@ on `(y, x)`. -/
     (sampleCommit : X → Y → ProbComp (T × P.State)) (y : Y) (x : X)
     (D : Transcript P.interactiveSpec → ProbComp Bool) (_n : ℕ) : Game := do
   let exec ← World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)
-  ProbComp.eval (D exec.1)
+  ProbComp.eval (D exec.transcript)
 
 /-- Simulated interactive transcript distinguishing game for `P.interactiveSim simComp y`. -/
 @[expose] noncomputable def interactiveHVZKSimGame
@@ -103,7 +106,8 @@ private theorem interactiveHVZKRealGame_eq_bind
     (sampleCommit : X → Y → ProbComp (T × P.State)) (y : Y) (x : X)
     (D : Transcript P.interactiveSpec → ProbComp Bool) (n : ℕ) :
     P.interactiveHVZKRealGame sampleCommit y x D n =
-      ((World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map Prod.fst).bind
+      ((World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map
+        Execution.transcript).bind
         fun τ => ProbComp.eval (D τ) := by
   simp only [interactiveHVZKRealGame, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
 
@@ -148,7 +152,7 @@ theorem succProbability_interactiveHVZKRealGame_accept_eq_one {R : X → Y → P
       P.interactiveHVZKRealGame sampleCommit y x (P.interactiveAcceptDistinguisher y) n =
         PMF.pure true := by
     rw [P.interactiveHVZKRealGame_eq_bind sampleCommit y x _ n,
-      P.map_fst_eval_toInteractiveReduction_run hcommit y x, PMF.bind_map]
+      P.map_transcript_eval_toInteractiveReduction_run hcommit y x, PMF.bind_map]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun tcz htcz => ?_
     have hacc : P.verify y tcz.1 tcz.2.1 tcz.2.2 = true :=
       h.accepts_of_mem_support_conversation hxy htcz
@@ -183,9 +187,7 @@ theorem advantage_interactiveHVZK_accept_rejecting_sim_eq_one {R : X → Y → P
       Game.succProbability
         (P.interactiveHVZKSimGame simComp y (P.interactiveAcceptDistinguisher y) n) = 0 := by
     simp [hsim, Game.succProbability]
-  apply NNReal.coe_inj.mp
-  rw [Game.coe_advantage, hreal1, hsim0]
-  norm_num
+  rw [Game.advantage_eq_tsub_of_le (hsim0 ▸ zero_le), hreal1, hsim0, tsub_zero]
 
 end Distinguishers
 
@@ -206,7 +208,7 @@ variable {I : Type} {XF YF TF CF ZF : I → Type}
     (D : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game := do
   let exec ← World.plain.eval
     (((PF (idx n)).toInteractiveReduction (sampleCommit (idx n))).run (relY n) (relX n))
-  ProbComp.eval (D n ((enc.toInteractiveEncoding PF).transcript (idx n) exec.1))
+  ProbComp.eval (D n ((enc.toInteractiveEncoding PF).transcript (idx n) exec.transcript))
 
 /-- Word-level simulated interactive HVZK game invoking `simWord : I × List Bool → ProbComp (List
 Bool)` on `(idx n, enc.statement (idx n) (relY n))`. -/
@@ -242,7 +244,7 @@ theorem indistinguishableWithin_interactiveWordHVZK
   have hreal_eq :
       interactiveWordHVZKRealGame PF enc sampleCommit idx relX relY D n =
         (((World.plain.eval (((PF (idx n)).toInteractiveReduction (sampleCommit (idx n))).run
-            (relY n) (relX n))).map Prod.fst).map
+            (relY n) (relX n))).map Execution.transcript).map
           ((enc.toInteractiveEncoding PF).transcript (idx n))).bind
           fun w => ProbComp.eval (D n w) := by
     simp only [interactiveWordHVZKRealGame, PMF.monad_bind_eq_bind, PMF.bind_map,
@@ -309,7 +311,7 @@ private theorem soundGame_interactiveFixedProver (y : Y) (t₀ : T) (z₀ : Z) (
   have hsamplers : P.toInteractiveVerifier.samplers = (ProbComp.uniform C, ()) := rfl
   rw [soundGame, World.plain_eval_execute, hsamplers]
   simp only [pmf_norm, interactiveFixedProver, runStrategy, plainLaw_bind, plainLaw_pure,
-    plainLaw_sample, ProbComp.eval_uniform, Execution.output, toInteractiveVerifier_outputOn,
+    plainLaw_sample, ProbComp.eval_uniform, toInteractiveVerifier_outputOn,
     commitOfTranscript, challengeOfTranscript, responseOfTranscript, Accepts, PMF.map,
     Function.comp_def]
   congr 1 with c
@@ -326,7 +328,7 @@ private theorem soundGame_interactiveSimGuessProver (simComp : Y → C → ProbC
     plainLaw_sample, ProbComp.eval_uniform]
   refine congrArg ((ProbComp.eval (simComp y c₀)).bind) (funext fun tz => ?_)
   rw [soundGame_interactiveFixedProver]
-  simp only [PMF.map, Execution.output, toInteractiveVerifier_outputOn, commitOfTranscript,
+  simp only [PMF.map, toInteractiveVerifier_outputOn, commitOfTranscript,
     challengeOfTranscript, responseOfTranscript, Accepts, Function.comp_def]
   congr 1 with c
   by_cases hv : P.verify y tz.1 c tz.2 = true <;> simp [hv]
@@ -344,13 +346,9 @@ theorem succProbability_soundGame_fixedProver_of_specialSoundness
   classical
   have hiff : ∀ c, P.Accepts y t₀ c z₀ ↔ c = c₀ := fun c =>
     ⟨fun hc => by by_contra hne; exact hy (h.exists_witness hne hc hacc), fun hc => hc ▸ hacc⟩
-  rw [P.soundGame_interactiveFixedProver]
-  have hmap :
-      ((PMF.uniformOfFintype C).map fun c => decide (P.Accepts y t₀ c z₀)) =
-        (PMF.uniformOfFintype C).map fun c => decide (c = c₀) :=
-    congrArg ((PMF.uniformOfFintype C).map) (funext fun c => decide_eq_decide.mpr (hiff c))
-  rw [hmap, Game.succProbability, PMF.map_apply,
-    tsum_eq_single c₀ fun c hc => by simp [hc]]
+  rw [P.soundGame_interactiveFixedProver, Game.succProbability,
+    Probability.PMF.map_apply_eq_of_unique _ (a₀ := c₀) (decide_eq_true ((hiff c₀).mpr rfl))
+      fun c _ hc => (hiff c).mp (of_decide_eq_true hc)]
   simp [PMF.uniformOfFintype_apply]
 
 /-- **Exact `1 / |C|` simulator-backed guessing attack**: when `simComp y c₀` emits accepting
@@ -366,17 +364,14 @@ theorem succProbability_soundGame_simGuessProver
   have hfixed : ∀ tz ∈ (ProbComp.eval (simComp y c₀)).support,
       P.soundGame y (P.interactiveFixedProver tz.1 tz.2) n true = (Fintype.card C : ℝ≥0∞)⁻¹ := by
     intro tz htz
-    have hsucc := P.succProbability_soundGame_fixedProver_of_specialSoundness h hy (hacc tz htz) n
-    rw [← Game.coe_succProbability_ennreal, hsucc,
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
-  have htrue :
-      P.soundGame y (P.interactiveSimGuessProver simComp y c₀) n true =
-        (Fintype.card C : ℝ≥0∞)⁻¹ := by
-    rw [P.soundGame_interactiveSimGuessProver]
-    exact le_antisymm
-      (Probability.PMF.bind_apply_le_on_support _ fun tz htz => (hfixed tz htz).le)
-      (Probability.PMF.le_bind_apply_on_support _ fun tz htz => (hfixed tz htz).ge)
-  rw [Game.succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    ennreal_to_nnreal [Game.succProbability]
+    exact P.succProbability_soundGame_fixedProver_of_specialSoundness h hy (hacc tz htz) n
+  ennreal_to_nnreal [Game.succProbability, P.soundGame_interactiveSimGuessProver] using
+    le_antisymm
+      (Probability.PMF.bind_apply_le_on_support (ProbComp.eval (simComp y c₀)) fun tz htz =>
+        (hfixed tz htz).le)
+      (Probability.PMF.le_bind_apply_on_support (ProbComp.eval (simComp y c₀)) fun tz htz =>
+        (hfixed tz htz).ge)
 
 /-- **Exact `= 1` honest witness-knowing prover**: on a complete protocol with realized
 commitment sampler `sampleCommit` and valid witness-statement pair `R x y`,

@@ -96,8 +96,9 @@ Hankel matrix of the sequence instead. Finite prefixes are in
 * `Cslib.LinearRecurringSeq.minpoly_add_of_isCoprime`,
   `Cslib.LinearRecurringSeq.minpoly_sum_of_pairwise_isCoprime`: for pairwise coprime minimal
   polynomials the minimal polynomial of the sum is their product, after
-  [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997]; when they are also nonzero, the
-  linear complexities add (`Cslib.LinearRecurringSeq.linearComplexity_sum_of_pairwise_isCoprime`).
+  [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997]; the linear complexities also add
+  (`Cslib.LinearRecurringSeq.linearComplexity_add_of_isCoprime`,
+  `Cslib.LinearRecurringSeq.linearComplexity_sum_of_pairwise_isCoprime`).
 * `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`: a sum of nonzero sequences with
   pairwise distinct irreducible monic characteristic polynomials has their product as minimal
   polynomial, and its linear complexity is the sum of their degrees.
@@ -110,6 +111,10 @@ Hankel matrix of the sequence instead. Finite prefixes are in
   `Cslib.LinearRecurringSeq.eq_of_isSolution_of_forall_lt_two_mul_add`: when the minimal
   polynomials have nonzero constant term, any `2k` consecutive terms determine the sequence; an
   LFSR of length `L` with nonzero last tap is determined by any `2L` consecutive output terms.
+* `Cslib.LinearRecurringSeq.minpoly_aeval_shift_dvd`,
+  `LinearRecurrence.IsSolution.aeval_shift`, `LinearRecurrence.charPoly_coeff`: a linear function
+  `aeval shift p u` of the state of an LFSR solves the same recurrence, so the previous result
+  applies to it; the last tap is the constant term of the characteristic polynomial, up to sign.
 * `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
   a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
   `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
@@ -169,6 +174,16 @@ theorem _root_.LinearRecurrence.isSolution_iff_aeval_shift (E : LinearRecurrence
     LinearMap.sum_apply, Finset.sum_apply, mul_apply_eq_comp, Module.algebraMap_end_apply, map_one,
     one_apply_eq_self, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, shift_pow_apply, Pi.zero_apply,
     sub_eq_zero]
+
+/-- **The coefficients of the characteristic polynomial** below its degree are the negated
+coefficients of the recurrence. In particular, for a recurrence of positive order the constant
+term is `-E.coeffs 0`: it is nonzero exactly when the oldest term of the state enters the
+feedback, the *last tap* of the shift register. -/
+theorem _root_.LinearRecurrence.charPoly_coeff {R : Type*} [CommRing R] (E : LinearRecurrence R)
+    (i : Fin E.order) : E.charPoly.coeff i = -E.coeffs i := by
+  rw [LinearRecurrence.charPoly, coeff_sub, finsetSum_coeff, Finset.sum_eq_single i
+    (fun j _ hj => coeff_monomial_of_ne _ fun h => hj (Fin.ext h.symm)) (by simp)]
+  simp [coeff_monomial, i.isLt.ne']
 
 /-! ### Annihilating ideal and minimal polynomial -/
 
@@ -317,13 +332,23 @@ theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (m
     exact minpoly_eq_of_dvd ((monic_minpoly hu0).mul (monic_minpoly hv0))
       (minpoly_dvd_iff.1 hm) hab
 
-/-- **For coprime nonzero minimal polynomials, linear complexity is additive.** The nonzero
-hypotheses keep out the junk value `0` of a sequence with no nonzero annihilating polynomial. -/
-theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v))
-    (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0) :
+/-- **For coprime minimal polynomials, linear complexity is additive.** When either minimal
+polynomial is `0`, `IsCoprime` forces the other to be a unit (hence degree `0`) and the sum also
+has minimal polynomial `0`, giving `0 = 0 + 0`. -/
+theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
     linearComplexity (u + v) = linearComplexity u + linearComplexity v := by
-  rw [linearComplexity, minpoly_add_of_isCoprime h, natDegree_mul hu hv]
-  rfl
+  by_cases hu : minpoly u = 0
+  · have hvu : IsUnit (minpoly v) := isCoprime_zero_left.1 (hu ▸ h)
+    have hsum : minpoly (u + v) = 0 := by rw [minpoly_add_of_isCoprime h, hu, zero_mul]
+    simp only [linearComplexity, hu, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit hvu,
+      add_zero]
+  · by_cases hv : minpoly v = 0
+    · have huu : IsUnit (minpoly u) := isCoprime_zero_right.1 (hv ▸ h)
+      have hsum : minpoly (u + v) = 0 := by rw [minpoly_add_of_isCoprime h, hv, mul_zero]
+      simp only [linearComplexity, hv, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit huu,
+        zero_add]
+    · rw [linearComplexity, minpoly_add_of_isCoprime h, natDegree_mul hu hv]
+      rfl
 
 /-- **The minimal polynomial of a finite sum** of sequences with pairwise coprime minimal
 polynomials is their product, after [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997].
@@ -344,16 +369,32 @@ theorem minpoly_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
         h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
     rw [Finset.sum_insert hi, Finset.prod_insert hi, minpoly_add_of_isCoprime hc, ih]
 
-/-- **The linear complexity of a finite sum** of sequences with pairwise coprime nonzero minimal
-polynomials is the sum of theirs. The nonzero hypothesis keeps out the junk value `0` of a
-sequence with no nonzero annihilating polynomial. -/
+/-- **The linear complexity of a finite sum** of sequences with pairwise coprime minimal
+polynomials is the sum of theirs. Whenever some summand has minimal polynomial `0`, pairwise
+coprimality forces every other summand's minimal polynomial to be a unit of degree `0` and the
+sum's minimal polynomial to be `0`, giving `0 = ∑ 0`. -/
 theorem linearComplexity_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (u : ι → ℕ → K)
-    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j)))
-    (h0 : ∀ i ∈ s, minpoly (u i) ≠ 0) :
+    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
     linearComplexity (∑ i ∈ s, u i) = ∑ i ∈ s, linearComplexity (u i) := by
-  rw [linearComplexity, minpoly_sum_of_pairwise_isCoprime s u h, natDegree_prod _ _ h0]
-  rfl
+  classical
+  by_cases h0 : ∀ i ∈ s, minpoly (u i) ≠ 0
+  · rw [linearComplexity, minpoly_sum_of_pairwise_isCoprime s u h, natDegree_prod _ _ h0]
+    rfl
+  · push Not at h0
+    obtain ⟨i₀, hi₀, hi₀_zero⟩ := h0
+    have hsum : minpoly (∑ i ∈ s, u i) = 0 := by
+      rw [minpoly_sum_of_pairwise_isCoprime s u h]
+      exact Finset.prod_eq_zero hi₀ hi₀_zero
+    have hterm : ∀ i ∈ s, linearComplexity (u i) = 0 := fun i hi => by
+      by_cases heq : i = i₀
+      · subst heq
+        simp [linearComplexity, hi₀_zero]
+      · have hunit : IsUnit (minpoly (u i)) :=
+          isCoprime_zero_left.1 (hi₀_zero ▸ h hi₀ hi (Ne.symm heq))
+        simp [linearComplexity, natDegree_eq_zero_of_isUnit hunit]
+    rw [linearComplexity, hsum, natDegree_zero]
+    exact (Finset.sum_eq_zero hterm).symm
 
 /-- **A sum of shift-register sequences with pairwise distinct irreducible characteristic
 polynomials and nonzero states has their product as minimal polynomial.** Both hypotheses
@@ -454,12 +495,27 @@ theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : m
     (h : ∀ j < 2 * k, u j = v j) : u = v :=
   eq_of_forall_lt_linearComplexity_add hu hv fun j hj => h j (by omega)
 
+/-- The minimal polynomial of `aeval shift p u` divides that of `u`: polynomials in the shift
+commute, so whatever annihilates `u` annihilates `aeval shift p u`. -/
+theorem minpoly_aeval_shift_dvd (u : ℕ → K) (p : K[X]) :
+    minpoly (aeval shift p u) ∣ minpoly u := by
+  rw [minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
+    aeval_minpoly, map_zero]
+
 /-- The minimal polynomial of a shifted sequence `n ↦ u (n + m)` divides that of `u`. -/
 theorem minpoly_shift_dvd (u : ℕ → K) (m : ℕ) : minpoly (fun n => u (n + m)) ∣ minpoly u := by
   have hs : (fun n => u (n + m)) = aeval shift (X ^ m : K[X]) u := funext fun n => by
     rw [map_pow, aeval_X, shift_pow_apply]
-  rw [hs, minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
-    aeval_minpoly, map_zero]
+  rw [hs]
+  exact minpoly_aeval_shift_dvd u _
+
+/-- **A linear function of the state solves the same recurrence**: if `u` solves `E`, so does
+`aeval shift p u`, whose term `n` is `∑ cᵢ u (n + i)` for `p = ∑ cᵢ X ^ i`. So a bit computed
+linearly from the state of a shift register of length `L` has linear complexity at most `L`. -/
+theorem _root_.LinearRecurrence.IsSolution.aeval_shift {E : LinearRecurrence K} {u : ℕ → K}
+    (hu : E.IsSolution u) (p : K[X]) : E.IsSolution (aeval shift p u) :=
+  (E.isSolution_iff_aeval_shift _).2 (minpoly_dvd_iff.1 ((minpoly_aeval_shift_dvd u p).trans
+    (minpoly_dvd_iff.2 ((E.isSolution_iff_aeval_shift u).1 hu))))
 
 /-- **Running a recurrence backwards**: a sequence annihilated by a polynomial with nonzero
 constant term that vanishes from index `m` on is `0`, since each term is determined by the

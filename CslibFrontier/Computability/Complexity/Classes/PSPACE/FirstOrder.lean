@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -65,30 +64,31 @@ namespace Cslib.Logic.FO.PFP.ModelChecker
 
 open Cslib.Logic.FO.LFP.ModelChecker
   (relIndex termValue valuesIndex relBit foEval tableOf tableRelation relations
-   tableRelation_nil relations_cons length_tableOf getD_tableOf valuesIndex_val
-   sum_elim_val option_elim_val termValue_eq)
+   relations_cons length_tableOf tableRelation_tableOf tableRelation_iterate_tableOf
+   valuesIndex_val sum_elim_val option_elim_val termValue_eq
+   computableInPolyTime_termValue computableInPolyTime_valuesIndex)
 
 variable {L : Language.{u, v}} [L.IsRelational]
 
 /-- Bounded polynomial-space evaluator for ordered FO(PFP). Each arity-`k` partial fixed point
-iterates its `a.1 ^ k`-bit truth-table step `2 ^ (a.1 ^ k)` times from `[]` and returns the table
-if and only if it is fixed by one further step. -/
+iterates its `a.card ^ k`-bit truth-table step `2 ^ (a.card ^ k)` times from `[]` and returns the
+table if and only if it is fixed by one further step. -/
 @[expose] def eval (v : Vocabulary L) : {Γ : List ℕ} → {α : Type w} →
     PFP.Formula (Ordered.language L) Γ α → EncodedStructure → List (List Bool) → (α → ℕ) → Bool
   | _, _, .ofFO φ, a, _, σ => foEval v a σ φ Fin.elim0
   | _, _, .rel r ts, a, tables, σ =>
     (tables.getD (relIndex r) []).getD
-      (valuesIndex a.1 (fun j => termValue a.1 σ (ts j))) false
+      (valuesIndex a.card (fun j => termValue a.card σ (ts j))) false
   | _, _, .neg φ, a, tables, σ => !eval v φ a tables σ
   | _, _, .conj φ ψ, a, tables, σ => eval v φ a tables σ && eval v ψ a tables σ
   | _, _, .ex φ, a, tables, σ =>
-    (List.range a.1).any (fun x => eval v φ a tables (Option.elim · x σ))
+    (List.range a.card).any (fun x => eval v φ a tables (Option.elim · x σ))
   | _, _, .op k body ts, a, tables, σ =>
     let stepFn := fun table : List Bool =>
-      tableOf a.1 k (fun xs => eval v (body 0) a (table :: tables) (Sum.elim σ xs))
-    let final := (stepFn^[2 ^ (a.1 ^ k)]) []
+      tableOf a.card k (fun xs => eval v (body 0) a (table :: tables) (Sum.elim σ xs))
+    let final := (stepFn^[2 ^ (a.card ^ k)]) []
     if stepFn final == final then
-      final.getD (valuesIndex a.1 (fun j => termValue a.1 σ (ts j))) false
+      final.getD (valuesIndex a.card (fun j => termValue a.card σ (ts j))) false
     else false
 
 /-! ### Correctness of the bounded truth-table evaluator -/
@@ -117,15 +117,15 @@ private theorem length_iterate_tableStep {n k : ℕ} {f : List Bool → (Fin k �
 
 /-- The bounded evaluator decides exact FO(PFP) realization on the decoded canonical ordered
 structure for every unrestricted formula, including arbitrary non-monotone nested fixed points. -/
-theorem eval_eq_true_iff (v : Vocabulary L) {a : EncodedStructure} (hn : 2 ≤ a.1)
+theorem eval_eq_true_iff (v : Vocabulary L) {a : EncodedStructure} (hn : 2 ≤ a.card)
     {Γ : List ℕ} {α : Type w} (φ : PFP.Formula (Ordered.language L) Γ α)
-    (tables : List (List Bool)) (σ : α → Fin a.1) :
+    (tables : List (List Bool)) (σ : α → Fin a.card) :
     letI := v.decode a
-    letI : Fact (2 ≤ a.1) := ⟨hn⟩
+    letI : Fact (2 ≤ a.card) := ⟨hn⟩
     eval v φ a tables (fun x => (σ x : ℕ)) = true ↔
-      φ.Realize PFP.interpretation (relations Γ a.1 tables) σ := by
+      φ.Realize PFP.interpretation (relations Γ a.card tables) σ := by
   let _ := v.decode a
-  let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+  let _ : Fact (2 ≤ a.card) := ⟨hn⟩
   induction φ generalizing tables with
   | @ofFO Γ' α' ψ =>
     exact LFP.ModelChecker.eval_eq_true_iff v hn
@@ -148,49 +148,44 @@ theorem eval_eq_true_iff (v : Vocabulary L) {a : EncodedStructure} (hn : 2 ≤ a
     have hop : Operator.Formula.op k body ts = PFP.pfp (body 0) ts := by
       unfold PFP.pfp; congr 1 with i : 1; rw [Subsingleton.elim i 0]
     let stepFn : List Bool → List Bool := fun table =>
-      tableOf a.1 k (fun xs => eval v (body 0) a (table :: tables)
+      tableOf a.card k (fun xs => eval v (body 0) a (table :: tables)
         (Sum.elim (fun x => (σ x : ℕ)) xs))
-    have hstep (table : List Bool) :
-        tableRelation a.1 k (stepFn table) =
-          PFP.step (body 0) (relations Γ' a.1 tables) σ (tableRelation a.1 k table) := by
-      ext xs
-      simp only [tableRelation, Set.mem_ofPred_eq, stepFn, getD_tableOf, sum_elim_val,
-        ih 0 (table :: tables) (Sum.elim σ xs), PFP.step]
+    have hbody (table : List Bool) (xs : Fin k → Fin a.card) :
+        eval v (body 0) a (table :: tables)
+            (Sum.elim (fun x => (σ x : ℕ)) (fun j => (xs j : ℕ))) = true ↔
+          xs ∈ PFP.step (body 0) (relations Γ' a.card tables) σ (tableRelation a.card k table) := by
+      simp only [sum_elim_val, ih 0 (table :: tables) (Sum.elim σ xs), PFP.step]
       exact iff_of_eq <| congrArg ((body 0).Realize PFP.interpretation · _)
-        (relations_cons Γ' a.1 k table tables)
-    have hiter (i : ℕ) :
-        tableRelation a.1 k (stepFn^[i] []) =
-          (PFP.step (body 0) (relations Γ' a.1 tables) σ)^[i] ∅ := by
-      induction i with
-      | zero => exact tableRelation_nil _ _
-      | succ i hi =>
-        rw [Function.iterate_succ_apply', hstep, hi, Function.iterate_succ_apply']
-    let M := 2 ^ (a.1 ^ k)
-    have hM_pos : 1 ≤ M := Nat.one_le_two_pow
+        (relations_cons Γ' a.card k table tables)
+    have hstep (table : List Bool) :=
+      tableRelation_tableOf
+        (stepBody := fun xs => eval v (body 0) a (table :: tables)
+          (Sum.elim (fun x => (σ x : ℕ)) xs))
+        (hbody table)
+    have hiter := tableRelation_iterate_tableOf
+      (stepBody := fun table xs => eval v (body 0) a (table :: tables)
+        (Sum.elim (fun x => (σ x : ℕ)) xs))
+      hbody
+    let M := 2 ^ (a.card ^ k)
     let final := stepFn^[M] []
-    have hlen_final : final.length = a.1 ^ k := length_iterate_tableStep hM_pos
-    have hlen_next : (stepFn final).length = a.1 ^ k := length_tableOf a.1 k _
     have hfix_iff : (stepFn final == final) = true ↔
-        PFP.step (body 0) (relations Γ' a.1 tables) σ
-          ((PFP.step (body 0) (relations Γ' a.1 tables) σ)^[M] ∅) =
-          (PFP.step (body 0) (relations Γ' a.1 tables) σ)^[M] ∅ := by
-      rw [beq_iff_eq, ← tableRelation_eq_iff hlen_next hlen_final, hstep, hiter]
+        PFP.step (body 0) (relations Γ' a.card tables) σ
+          ((PFP.step (body 0) (relations Γ' a.card tables) σ)^[M] ∅) =
+          (PFP.step (body 0) (relations Γ' a.card tables) σ)^[M] ∅ := by
+      rw [beq_iff_eq, ← tableRelation_eq_iff (length_tableOf a.card k _)
+        (length_iterate_tableStep Nat.one_le_two_pow), hstep, hiter]
     rw [hop, PFP.realize_pfp (body 0) ts, PFP.iterate_two_pow_eq_interpretation]
     simp only [Fintype.card_fin]
     change (if stepFn final == final then
-        final.getD (valuesIndex a.1 (fun j => termValue a.1 (fun x => (σ x : ℕ)) (ts j))) false
+        final.getD (valuesIndex a.card (fun j => termValue a.card (fun x => (σ x : ℕ)) (ts j)))
+          false
       else false) = true ↔ _
     by_cases hbeq : (stepFn final == final) = true
-    · have hfix := hfix_iff.mp hbeq
-      rw [ite_eq_left hbeq, ite_eq_left hfix]
+    · rw [ite_eq_left hbeq, ite_eq_left (hfix_iff.mp hbeq)]
       simp only [termValue_eq, valuesIndex_val]
-      change (fun j => (ts j).realize σ) ∈ tableRelation a.1 k final ↔ _
+      change (fun j => (ts j).realize σ) ∈ tableRelation a.card k final ↔ _
       rw [hiter]
-    · have hne : ¬ PFP.step (body 0) (relations Γ' a.1 tables) σ
-          ((PFP.step (body 0) (relations Γ' a.1 tables) σ)^[M] ∅) =
-          (PFP.step (body 0) (relations Γ' a.1 tables) σ)^[M] ∅ :=
-        fun h => hbeq (hfix_iff.mpr h)
-      rw [ite_eq_right hbeq, ite_eq_right hne]
+    · rw [ite_eq_right hbeq, ite_eq_right (mt hfix_iff.mpr hbeq)]
       simp
 
 /-! ### Polynomial-space certification of `eval` and `modelChecker` -/
@@ -204,85 +199,73 @@ private theorem of_isEmpty {γ β : Type} [IsEmpty γ] [Inhabited β]
     ComputableInPolySpace f enc encB :=
   (of_polyTime (ComputableInPolyTime.const (default : β))).congr fun x => isEmptyElim x
 
-private theorem fold_any_eq {n : ℕ} (f : ℕ → Bool) :
-    ∀ m ≤ n, m.fold (fun i _ acc => acc || f (min n i)) false = (List.range m).any f := by
-  intro m hm
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Nat.fold_succ, ih (by omega), Nat.min_eq_right (by omega), List.range_succ,
-      List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+private theorem fold_min_eq {β : Type} (comb : β → Bool → β) (init : β) {n : ℕ} (f : ℕ → Bool) :
+    ∀ m ≤ n, m.fold (fun i _ acc => comb acc (f (min n i))) init =
+      m.fold (fun i _ acc => comb acc (f i)) init
+  | 0, _ => by simp
+  | m + 1, hm => by
+      rw [Nat.fold_succ, Nat.fold_succ, fold_min_eq comb init f m (by omega),
+        Nat.min_eq_right (by omega)]
+
+private theorem rangeFold_polySpace {γ β : Type} [Inhabited β]
+    {enc : γ ↪ List Bool} {encB : β ↪ List Bool}
+    {n bound : γ → ℕ} {f : γ → ℕ → Bool} (comb : β → Bool → β) (init : β)
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool)
+    (hcomb : ComputableInPolyTime (fun p : β × Bool => comb p.1 p.2) (encProd encB encBool) encB)
+    (hbound : PolyBounded (fun y => (enc y).length) bound)
+    (hstates : ∀ y m, m ≤ n y →
+      (encB (m.fold (fun i _ acc => comb acc (f y i)) init)).length ≤ bound y) :
+    ComputableInPolySpace
+      (fun y => (n y).fold (fun i _ acc => comb acc (f y i)) init) enc encB := by
+  rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
+  · exact of_isEmpty _
+  let _ : Inhabited γ := ⟨y₀⟩
+  have hstep : ComputableInPolySpace
+      (fun p : γ × ℕ × β => comb p.2.2 (f p.1 (min (n p.1) p.2.1)))
+      (encProd enc (encProd encNat encB)) encB :=
+    (of_polyTime hcomb).comp
+      ((of_polyTime (f := fun p : γ × ℕ × β => p.2.2) (by polytime)).prod
+        (hf.comp (of_polyTime (f := fun p : γ × ℕ × β => (p.1, min (n p.1) p.2.1)) (by polytime))))
+  exact (natFold (step := fun y i acc => comb acc (f y (min (n y) i)))
+    (init := fun _ => init) (count := n) (bound := bound)
+    (by polytime) (of_polyTime (by polytime)) hstep hbound
+    (fun y m hm => by
+      rw [fold_min_eq comb init (f y) m hm]
+      exact hstates y m hm)).congr fun y => fold_min_eq comb init (f y) (n y) le_rfl
+
+private theorem fold_or_eq_any (f : ℕ → Bool) :
+    ∀ m, m.fold (fun i _ acc => acc || f i) false = (List.range m).any f
+  | 0 => by simp
+  | m + 1 => by
+      rw [Nat.fold_succ, fold_or_eq_any f m, List.range_succ, List.any_append, List.any_cons,
+        List.any_nil, Bool.or_false]
+
+private theorem fold_snoc_eq_map (f : ℕ → Bool) :
+    ∀ m, m.fold (fun i _ acc => acc ++ [f i]) [] = (List.range m).map f
+  | 0 => by simp
+  | m + 1 => by
+      rw [Nat.fold_succ, fold_snoc_eq_map f m, List.range_succ, List.map_append, List.map_singleton]
 
 private theorem anyRange_polySpace {γ : Type} {enc : γ ↪ List Bool}
     {n : γ → ℕ} {f : γ → ℕ → Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool) :
-    ComputableInPolySpace (fun y => (List.range (n y)).any (f y)) enc encBool := by
-  rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
-  · exact of_isEmpty _
-  let _ : Inhabited γ := ⟨y₀⟩
-  have hcount : ComputableInPolyTime n enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hn
-  have hacc : ComputableInPolyTime (fun p : γ × ℕ × Bool => p.2.2)
-      (encProd enc (encProd encNat encBool)) encBool := by polytime
-  have harg : ComputableInPolyTime (fun p : γ × ℕ × Bool => (p.1, min (n p.1) p.2.1))
-      (encProd enc (encProd encNat encBool)) (encProd enc encUnary) := by
-    have hidx : ComputableInPolyTime (fun p : γ × ℕ × Bool => min (n p.1) p.2.1)
-        (encProd enc (encProd encNat encBool)) encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
-    polytime
-  have hstep : ComputableInPolySpace (fun p : γ × ℕ × Bool => p.2.2 || f p.1 (min (n p.1) p.2.1))
-      (encProd enc (encProd encNat encBool)) encBool :=
-    (of_polyTime ComputableInPolyTime.bool_or).comp
-      ((of_polyTime hacc).prod (hf.comp (of_polyTime harg)))
-  have hfold := natFold (step := fun y i acc => acc || f y (min (n y) i))
-    (init := fun _ => false) (count := n) (bound := fun _ => 1)
-    hcount (of_polyTime (by polytime)) hstep (.const 1)
-    (fun _ _ _ => by simp)
-  exact hfold.congr fun y => fold_any_eq (f y) (n y) le_rfl
-
-private theorem fold_map_eq {n : ℕ} (f : ℕ → Bool) :
-    ∀ m ≤ n, m.fold (fun i _ acc => acc ++ [f (min n i)]) [] = (List.range m).map f := by
-  intro m hm
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Nat.fold_succ, ih (by omega), Nat.min_eq_right (by omega), List.range_succ,
-      List.map_append, List.map_singleton]
+    ComputableInPolySpace (fun y => (List.range (n y)).any (f y)) enc encBool :=
+  (rangeFold_polySpace (· || ·) false (bound := fun _ => 1) hn hf
+    ComputableInPolyTime.bool_or (.const 1) fun _ _ _ => by simp).congr
+    fun y => fold_or_eq_any (f y) (n y)
 
 private theorem mapRangeToBits_polySpace {γ : Type} {enc : γ ↪ List Bool}
     {n : γ → ℕ} {f : γ → ℕ → Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool) :
-    ComputableInPolySpace (fun y => (List.range (n y)).map (f y)) enc encBits := by
-  rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
-  · exact of_isEmpty _
-  let _ : Inhabited γ := ⟨y₀⟩
-  have hcount : ComputableInPolyTime n enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hn
-  have hacc : ComputableInPolyTime (fun p : γ × ℕ × List Bool => p.2.2)
-      (encProd enc (encProd encNat encBits)) encBits := by polytime
-  have harg : ComputableInPolyTime (fun p : γ × ℕ × List Bool => (p.1, min (n p.1) p.2.1))
-      (encProd enc (encProd encNat encBits)) (encProd enc encUnary) := by
-    have hidx : ComputableInPolyTime (fun p : γ × ℕ × List Bool => min (n p.1) p.2.1)
-        (encProd enc (encProd encNat encBits)) encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
-    polytime
-  have happ : ComputableInPolyTime (fun p : List Bool × Bool => p.1 ++ [p.2])
-      (encProd encBits encBool) encBits := by polytime
-  have hstep : ComputableInPolySpace
-      (fun p : γ × ℕ × List Bool => p.2.2 ++ [f p.1 (min (n p.1) p.2.1)])
-      (encProd enc (encProd encNat encBits)) encBits :=
-    (of_polyTime happ).comp ((of_polyTime hacc).prod (hf.comp (of_polyTime harg)))
-  have hbound : PolyBounded (fun y => (enc y).length) n := by
-    simpa only [encUnary_apply, List.length_replicate] using hn.polyBounded_length
-  have hfold := natFold (step := fun y i acc => acc ++ [f y (min (n y) i)])
-    (init := fun _ => []) (count := n) (bound := n)
-    hcount (of_polyTime (by polytime)) hstep hbound
-    (fun y m hm => by
-      rw [fold_map_eq (f y) m hm]
-      simpa only [encBits_apply, List.length_map, List.length_range] using hm)
-  exact hfold.congr fun y => fold_map_eq (f y) (n y) le_rfl
+    ComputableInPolySpace (fun y => (List.range (n y)).map (f y)) enc encBits :=
+  (rangeFold_polySpace (fun acc b => acc ++ [b]) [] (bound := n) hn hf (by polytime)
+    (by growth_poly) fun y m hm => by
+      rw [fold_snoc_eq_map (f y) m]
+      simpa only [encBits_apply, List.length_map, List.length_range] using hm).congr
+    fun y => fold_snoc_eq_map (f y) (n y)
 
 private theorem iterate_pair_snd {α β : Type} (step : α → β → β) (x : α) (b : β) (m : ℕ) :
     ((fun p : α × β => (p.1, step p.1 p.2))^[m] (x, b)) = (x, (step x)^[m] b) := by
@@ -290,82 +273,32 @@ private theorem iterate_pair_snd {α β : Type} (step : α → β → β) (x : �
   | zero => rfl
   | succ m ih => rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']
 
-private theorem computableInPolyTime_valuesIndex_terms {γ : Type} {α : Type w}
-    {enc : γ ↪ List Bool} {a : γ → EncodedStructure} {σ : γ → α → ℕ}
-    (ha : ComputableInPolyTime a enc encStructure)
-    (hσ : ∀ x, ComputableInPolyTime (fun y => σ y x) enc encUnary) :
-    ∀ {k : ℕ} (ts : Fin k → (Ordered.language L).Term α),
-      ComputableInPolyTime
-        (fun y => valuesIndex (a y).1 (fun j => termValue (a y).1 (σ y) (ts j)))
-        enc encUnary := by
-  have hterm (t : (Ordered.language L).Term α) :
-      ComputableInPolyTime (fun y => termValue (a y).1 (σ y) t) enc encUnary := by
-    cases t with
-    | var x => exact hσ x
-    | func f _ =>
-      cases f with
-      | inl f => exact isEmptyElim f
-      | inr c =>
-        cases c with
-        | zero => dsimp only [termValue]; polytime
-        | one => dsimp only [termValue]; polytime
-        | max =>
-          change ComputableInPolyTime (fun y => (a y).1 - 1) enc encUnary
-          polytime
-  have hval : ∀ {m : ℕ} (f : Fin m → γ → ℕ),
-      (∀ j, ComputableInPolyTime (f j) enc encUnary) →
-      ComputableInPolyTime (fun y => valuesIndex (a y).1 (fun j => f j y)) enc encUnary := by
-    intro m
-    induction m with
-    | zero => intro _ _; dsimp only [valuesIndex]; polytime
-    | succ m ihm =>
-      intro f hf
-      have htail := ihm (fun j => f j.succ) fun j => hf j.succ
-      have h0 := hf 0
-      change ComputableInPolyTime
-        (fun y => f 0 y + (a y).1 * valuesIndex (a y).1 (fun j => f j.succ y))
-        enc encUnary
-      polytime
-  intro k ts
-  exact hval (fun j y => termValue (a y).1 (σ y) (ts j)) (fun j => hterm (ts j))
-
 private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ ↪ List Bool}
     {a : γ → EncodedStructure} {σ : γ → α → ℕ} {k : ℕ}
     (ts : Fin k → (Ordered.language L).Term α)
     (stepFn : γ → List Bool → List Bool)
-    (hlen_step : ∀ y t, (stepFn y t).length = (a y).1 ^ k)
+    (hlen_step : ∀ y t, (stepFn y t).length = (a y).card ^ k)
     (ha : ComputableInPolyTime a enc encStructure)
     (hσ : ∀ x, ComputableInPolyTime (fun y => σ y x) enc encUnary)
     (htableStep : ComputableInPolySpace (fun p : γ × List Bool => stepFn p.1 p.2)
       (encProd enc encBits) encBits) :
     ComputableInPolySpace
       (fun y =>
-        let final := (stepFn y)^[2 ^ ((a y).1 ^ k)] []
+        let final := (stepFn y)^[2 ^ ((a y).card ^ k)] []
         if stepFn y final == final then
-          final.getD (valuesIndex (a y).1 (fun j => termValue (a y).1 (σ y) (ts j))) false
+          final.getD (valuesIndex (a y).card (fun j => termValue (a y).card (σ y) (ts j))) false
         else false)
       enc encBool := by
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
   · exact of_isEmpty _
   let _ : Inhabited γ := ⟨y₀⟩
-  have hcountU : ComputableInPolyTime (fun y => (a y).1 ^ k) enc encUnary := by polytime
-  have hsteps : ComputableInPolyTime (fun y => 2 ^ ((a y).1 ^ k)) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hcountU
-  have hpairStep : ComputableInPolySpace (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))
-      (encProd enc encBits) (encProd enc encBits) :=
-    (of_polyTime (by polytime)).prod htableStep
-  have hinit : ComputableInPolySpace (fun y => (y, ([] : List Bool)))
-      enc (encProd enc encBits) :=
-    id'.prod (of_polyTime (by polytime))
-  have hcntPB : PolyBounded (fun y => (enc y).length) (fun y => (a y).1 ^ k) := by
-    simpa only [encUnary_apply, List.length_replicate] using hcountU.polyBounded_length
-  have hB : PolyBounded (fun y => (enc y).length)
-      (fun y => 2 * (enc y).length + (a y).1 ^ k + 2) :=
-    (((PolyBounded.const 2).mul PolyBounded.self).add hcntPB).add (.const 2)
   have hiterPair : ComputableInPolySpace
-      (fun y => (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))^[2 ^ ((a y).1 ^ k)] (y, []))
+      (fun y => (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))^[2 ^ ((a y).card ^ k)] (y, []))
       enc (encProd enc encBits) :=
-    iterate hsteps hinit hpairStep hB fun y m _ => by
+    iterate (by polytime)
+      (id'.prod (of_polyTime (f := fun _ : γ => ([] : List Bool)) (by polytime)))
+      ((of_polyTime (f := fun p : γ × List Bool => p.1) (by polytime)).prod htableStep)
+      (B := fun y => 2 * (enc y).length + (a y).card ^ k + 2) (by growth_poly) fun y m _ => by
       rw [iterate_pair_snd]
       simp only [length_encProd, encBits_apply]
       cases m with
@@ -373,26 +306,22 @@ private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ
       | succ m =>
         rw [Function.iterate_succ_apply', hlen_step]
         omega
-  have hsnd : ComputableInPolyTime (fun p : γ × List Bool => p.2)
-      (encProd enc encBits) encBits := by polytime
-  have hfinal : ComputableInPolySpace (fun y => (stepFn y)^[2 ^ ((a y).1 ^ k)] [])
+  have hfinal : ComputableInPolySpace (fun y => (stepFn y)^[2 ^ ((a y).card ^ k)] [])
       enc encBits :=
-    ((of_polyTime hsnd).comp hiterPair).congr fun y => by rw [iterate_pair_snd]
-  have hnext : ComputableInPolySpace (fun y => stepFn y ((stepFn y)^[2 ^ ((a y).1 ^ k)] []))
-      enc encBits :=
-    htableStep.comp (id'.prod hfinal)
-  have hbeq : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 == p.2)
-      (encProd encBits encBits) encBool := by polytime
+    ((of_polyTime (f := fun p : γ × List Bool => p.2) (by polytime)).comp hiterPair).congr
+      fun y => by rw [iterate_pair_snd]
   have hcond : ComputableInPolySpace
-      (fun y => stepFn y ((stepFn y)^[2 ^ ((a y).1 ^ k)] []) ==
-        (stepFn y)^[2 ^ ((a y).1 ^ k)] []) enc encBool :=
-    (of_polyTime hbeq).comp (hnext.prod hfinal)
-  have hidx := computableInPolyTime_valuesIndex_terms ha hσ ts
+      (fun y => stepFn y ((stepFn y)^[2 ^ ((a y).card ^ k)] []) ==
+        (stepFn y)^[2 ^ ((a y).card ^ k)] []) enc encBool :=
+    (of_polyTime (f := fun p : List Bool × List Bool => p.1 == p.2) (by polytime)).comp
+      ((htableStep.comp (id'.prod hfinal)).prod hfinal)
   have hlookup : ComputableInPolySpace
-      (fun y => ((stepFn y)^[2 ^ ((a y).1 ^ k)] []).getD
-        (valuesIndex (a y).1 (fun j => termValue (a y).1 (σ y) (ts j))) false)
+      (fun y => ((stepFn y)^[2 ^ ((a y).card ^ k)] []).getD
+        (valuesIndex (a y).card (fun j => termValue (a y).card (σ y) (ts j))) false)
       enc encBool :=
-    (of_polyTime (ComputableInPolyTime.bitsGetD false)).comp (hfinal.prod (of_polyTime hidx))
+    (of_polyTime (ComputableInPolyTime.bitsGetD false)).comp
+      (hfinal.prod (of_polyTime (computableInPolyTime_valuesIndex (encStructure_card_polyTime ha)
+        fun j => computableInPolyTime_termValue (ts j) (encStructure_card_polyTime ha) hσ)))
   exact hcond.ite hlookup (of_polyTime (by polytime))
 
 /-- Every fixed ordered FO(PFP) formula's bounded evaluator is computable in native polynomial
@@ -434,7 +363,8 @@ theorem computableInPolySpace_eval (v : Vocabulary L) {Γ : List ℕ} {α : Type
   | @op Γ' α' k body ts ih =>
     intro γ enc a tables σ ha ht hσ
     let stepFn (y : γ) (table : List Bool) : List Bool :=
-      tableOf (a y).1 k (fun xs => eval v (body 0) (a y) (table :: tables y) (Sum.elim (σ y) xs))
+      tableOf (a y).card k
+        (fun xs => eval v (body 0) (a y) (table :: tables y) (Sum.elim (σ y) xs))
     have htableStep : ComputableInPolySpace (fun p : γ × List Bool => stepFn p.1 p.2)
         (encProd enc encBits) encBits := by
       refine mapRangeToBits_polySpace (by polytime) ?_
@@ -444,13 +374,13 @@ theorem computableInPolySpace_eval (v : Vocabulary L) {Γ : List ℕ} {α : Type
         have hx := hσ x
         polytime
       | inr j => polytime
-    exact computableInPolySpace_pfp_op ts stepFn (fun y _ => length_tableOf (a y).1 k _) ha hσ
+    exact computableInPolySpace_pfp_op ts stepFn (fun y _ => length_tableOf (a y).card k _) ha hσ
       htableStep
 
 /-- Decide a fixed FO(PFP) sentence, rejecting malformed relation tables and universes `< 2`. -/
 @[expose] def modelChecker (v : Vocabulary L) (φ : PFP.Formula (Ordered.language L) [] Empty)
     (a : EncodedStructure) : Bool :=
-  v.checkShape a && (decide (2 ≤ a.1) && eval v φ a [] Empty.elim)
+  v.checkShape a && (decide (2 ≤ a.card) && eval v φ a [] Empty.elim)
 
 /-- The complete FO(PFP) sentence decision procedure runs in native polynomial space. -/
 theorem computableInPolySpace_modelChecker (v : Vocabulary L)
@@ -458,7 +388,7 @@ theorem computableInPolySpace_modelChecker (v : Vocabulary L)
     ComputableInPolySpace (modelChecker v φ) encStructure encBool := by
   have hshape : ComputableInPolySpace (v.checkShape) encStructure encBool :=
     of_polyTime v.computableInPolyTime_checkShape
-  have hge2 : ComputableInPolySpace (fun a : EncodedStructure => decide (2 ≤ a.1))
+  have hge2 : ComputableInPolySpace (fun a : EncodedStructure => decide (2 ≤ a.card))
       encStructure encBool :=
     of_polyTime (by polytime)
   have hev : ComputableInPolySpace (fun a : EncodedStructure => eval v φ a [] Empty.elim)
@@ -484,14 +414,14 @@ theorem PFPDefinable.encodedLanguage_mem_PSPACE {L : Language} [L.IsRelational]
   refine ⟨modelChecker v φ, computableInPolySpace_modelChecker v φ, fun a => ?_⟩
   simp only [Query.encodedLanguage, Set.mem_ofPred_eq, modelChecker, Bool.and_eq_true,
     Vocabulary.checkShape_eq_true_iff, decide_eq_true_eq]
-  have hrels : @LFP.ModelChecker.relations [] a.1 [] = ScopedEnv.empty := by
+  have hrels : @LFP.ModelChecker.relations [] a.card [] = ScopedEnv.empty := by
     ext k r
     exact nomatch r
-  have hempty : (fun x : Empty => (Empty.elim x : Fin a.1).val) = Empty.elim :=
+  have hempty : (fun x : Empty => (Empty.elim x : Fin a.card).val) = Empty.elim :=
     Subsingleton.elim _ _
   refine and_congr_right fun _ => ?_
-  by_cases hn : 2 ≤ a.1
-  · have heval := eval_eq_true_iff v hn φ [] (Empty.elim : Empty → Fin a.1)
+  by_cases hn : 2 ≤ a.card
+  · have heval := eval_eq_true_iff v hn φ [] (Empty.elim : Empty → Fin a.card)
     rw [hrels, hempty] at heval
     simp [hn, (hφ (decoded v a hn)).trans heval.symm]
   · simp [hn]

@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Peer-Prediction Feedback Elicitation
@@ -168,12 +168,9 @@ theorem signalProb_pos (s : S) : 0 < M.signalProb s :=
 theorem isMixedStrategy_signalProb : IsMixedStrategy M.signalProb := by
   refine isMixedStrategy_iff.mpr
     ⟨fun s => sum_nonneg fun θ _ => mul_nonneg (M.prior_pos θ).le (M.likelihood_pos θ s).le, ?_⟩
-  simp only [signalProb]
-  rw [sum_comm]
-  calc ∑ θ, ∑ s, M.prior θ * M.likelihood θ s
-      = ∑ θ, M.prior θ * ∑ s, M.likelihood θ s := by simp_rw [← mul_sum]
-    _ = ∑ θ, M.prior θ :=
-        sum_congr rfl fun θ _ => by rw [(M.isMixedStrategy_likelihood θ).sum_eq_one, mul_one]
+  calc ∑ s, M.signalProb s
+      = ∑ θ, M.prior θ * ∑ s, M.likelihood θ s := by sum_ring [signalProb]
+    _ = ∑ θ, M.prior θ := by simp [fun θ => (M.isMixedStrategy_likelihood θ).sum_eq_one]
     _ = 1 := M.isMixedStrategy_prior.sum_eq_one
 
 /-- Posterior probability `Pr(t | S^i = s)` over product quality types given signal `s`
@@ -201,12 +198,9 @@ theorem peerPosterior_pos (s s' : S) : 0 < M.peerPosterior s s' :=
 theorem isMixedStrategy_peerPosterior (s : S) :
     IsMixedStrategy (M.peerPosterior s) := by
   refine isMixedStrategy_iff.mpr ⟨fun s' => (M.peerPosterior_pos s s').le, ?_⟩
-  simp only [peerPosterior]
-  rw [sum_comm]
-  calc ∑ θ, ∑ s', M.typePosterior s θ * M.likelihood θ s'
-      = ∑ θ, M.typePosterior s θ * ∑ s', M.likelihood θ s' := by simp_rw [← mul_sum]
-    _ = ∑ θ, M.typePosterior s θ :=
-        sum_congr rfl fun θ _ => by rw [(M.isMixedStrategy_likelihood θ).sum_eq_one, mul_one]
+  calc ∑ s', M.peerPosterior s s'
+      = ∑ θ, M.typePosterior s θ * ∑ s', M.likelihood θ s' := by sum_ring [peerPosterior]
+    _ = ∑ θ, M.typePosterior s θ := by simp [fun θ => (M.isMixedStrategy_likelihood θ).sum_eq_one]
     _ = 1 := (M.isMixedStrategy_typePosterior s).sum_eq_one
 
 theorem signalProb_mul_peerPosterior (s s' : S) :
@@ -291,16 +285,12 @@ theorem sum_condSignalProb_mul_ref [DecidableEq S] {I : Type*} [Fintype I]
     simp [f, equiv, hri, mul_assoc]
   have hsum_joint : ∑ rest : Rest → S, M.jointSignalProb (equiv.symm (s_i, s_r, rest)) =
       ∑ θ, M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r := by
-    simp only [jointSignalProb, hprod_split]
-    rw [sum_comm]
-    refine sum_congr rfl fun θ _ => ?_
-    calc ∑ x : Rest → S,
-          M.prior θ * (M.likelihood θ s_i * M.likelihood θ s_r * ∏ j : Rest, M.likelihood θ (x j))
-        = (M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r) *
+    calc ∑ rest : Rest → S, M.jointSignalProb (equiv.symm (s_i, s_r, rest))
+        = ∑ θ, (M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r) *
             ∑ x : Rest → S, ∏ j : Rest, M.likelihood θ (x j) := by
-          simp only [← mul_assoc, ← mul_sum]
-      _ = M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r := by
-          rw [M.sum_prod_likelihood_sub (fun j => j ≠ i ∧ j ≠ r) θ, mul_one]
+          sum_ring [jointSignalProb, hprod_split]
+      _ = ∑ θ, M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r := by
+          simp [Rest, M.sum_prod_likelihood_sub (fun j => j ≠ i ∧ j ≠ r)]
   simp only [div_eq_mul_inv, ← sum_mul, hsum_joint, ← M.signalProb_mul_peerPosterior s_i s_r]
   field_simp [(M.signalProb_pos s_i).ne']
 

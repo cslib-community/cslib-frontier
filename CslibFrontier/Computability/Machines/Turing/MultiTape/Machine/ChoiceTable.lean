@@ -94,15 +94,16 @@ noncomputable def perform (track : OutputSummary) (action : Turing.Action k Bool
 
 /-- One instruction of the choice table: take or skip the candidate `j`, or reject if there is
 no such candidate. -/
-noncomputable def scan (s : ScanState k State) (symbol : Option Bool) (work : Fin k → Option Bool)
-    (bit : Bool) : Turing.Action k Bool (ScanState k State) :=
-  let candidates := ntm.actions s.1 symbol work
-  match candidates[s.2.1.val]? with
-  | none => Action.idle none
-  | some action =>
-    if bit || s.2.1.val + 1 = candidates.length then perform s.2.2 action
-    else Action.idle (some (s.1, ⟨min (s.2.1.val + 1) (Nat.card (Turing.Action k Bool State)),
-      Nat.lt_succ_of_le (min_le_right _ _)⟩, s.2.2))
+noncomputable def scan : ScanState k State → Option Bool → (Fin k → Option Bool) → Bool →
+    Turing.Action k Bool (ScanState k State)
+  | (state, j, track), symbol, work, bit =>
+    let candidates := ntm.actions state symbol work
+    match candidates[j.val]? with
+    | none => Action.idle none
+    | some action =>
+      if bit || j.val + 1 = candidates.length then perform track action
+      else Action.idle (some (state, ⟨min (j.val + 1) (Nat.card (Turing.Action k Bool State)),
+        Nat.lt_succ_of_le (min_le_right _ _)⟩, track))
 
 end ChoiceTable
 
@@ -282,33 +283,35 @@ theorem Replayable.step {b : Cfg k Bool (ScanState k State) input}
 
 /-! ### Completeness -/
 
-/-- One step of a running configuration is replayed by at most `Nat.card` coins. -/
-theorem exists_coins_step {c c' : Cfg k Bool State input} {state : State}
-    (hstate : c.state = some state) (h : ntm.Step c c') :
+/-- One step is replayed by at most `Nat.card` coins (none when halted). -/
+theorem exists_coins_step {c c' : Cfg k Bool State input} (h : ntm.Step c c') :
     ∃ coins : List Bool, coins.length ≤ Nat.card (Turing.Action k Bool State) ∧
       ntm.choiceTable.stepCoins coins (simCfg c) = simCfg c' := by
-  simp only [Step, hstate] at h
-  obtain ⟨action, htr, rfl⟩ := h
-  obtain ⟨j, hj, hget⟩ := List.getElem_of_mem ((ntm.mem_actions).mpr htr)
-  have hlen := ntm.length_actions_le state c.inputSymbol c.workTapeSymbols
-  -- skip the first `i` candidates
-  have hskip : ∀ i (hi : i ≤ j), ntm.choiceTable.stepCoins (List.replicate i false)
-      (scanCfg c state 0) = scanCfg c state ⟨i, by omega⟩ := by
-    intro i hi
-    induction i with
-    | zero => rfl
-    | succ i ih =>
-      rw [List.replicate_succ', MultiTapePTM.stepCoins_append, ih (by omega),
-        MultiTapePTM.stepCoins_cons, MultiTapePTM.stepCoins_nil]
-      obtain ⟨a, ha⟩ : ∃ a, (ntm.actions state c.inputSymbol c.workTapeSymbols)[i]? = some a :=
-        ⟨_, List.getElem?_eq_getElem (by omega)⟩
-      exact step_scanCfg_skip (j := ⟨i, by omega⟩) ha (by change i + 1 ≠ _; omega)
-  refine ⟨List.replicate j false ++ [true], by
-    simp only [List.length_append, List.length_replicate, List.length_singleton]; omega, ?_⟩
-  rw [MultiTapePTM.stepCoins_append]
-  simp only [simCfg, hstate]
-  rw [hskip j le_rfl, MultiTapePTM.stepCoins_cons, MultiTapePTM.stepCoins_nil]
-  exact step_scanCfg_take (j := ⟨j, by omega⟩) (by simp [← hget]) (.inl rfl)
+  rcases hstate : c.state with _ | state
+  · obtain rfl := (step_of_halt hstate).mp h
+    exact ⟨[], Nat.zero_le _, rfl⟩
+  · simp only [Step, hstate] at h
+    obtain ⟨action, htr, rfl⟩ := h
+    obtain ⟨j, hj, hget⟩ := List.getElem_of_mem ((ntm.mem_actions).mpr htr)
+    have hlen := ntm.length_actions_le state c.inputSymbol c.workTapeSymbols
+    -- skip the first `i` candidates
+    have hskip : ∀ i (hi : i ≤ j), ntm.choiceTable.stepCoins (List.replicate i false)
+        (scanCfg c state 0) = scanCfg c state ⟨i, by omega⟩ := by
+      intro i hi
+      induction i with
+      | zero => rfl
+      | succ i ih =>
+        rw [List.replicate_succ', MultiTapePTM.stepCoins_append, ih (by omega),
+          MultiTapePTM.stepCoins_cons, MultiTapePTM.stepCoins_nil]
+        obtain ⟨a, ha⟩ : ∃ a, (ntm.actions state c.inputSymbol c.workTapeSymbols)[i]? = some a :=
+          ⟨_, List.getElem?_eq_getElem (by omega)⟩
+        exact step_scanCfg_skip (j := ⟨i, by omega⟩) ha (by change i + 1 ≠ _; omega)
+    refine ⟨List.replicate j false ++ [true], by
+      simp only [List.length_append, List.length_replicate, List.length_singleton]; omega, ?_⟩
+    rw [MultiTapePTM.stepCoins_append]
+    simp only [simCfg, hstate]
+    rw [hskip j le_rfl, MultiTapePTM.stepCoins_cons, MultiTapePTM.stepCoins_nil]
+    exact step_scanCfg_take (j := ⟨j, by omega⟩) (by simp [← hget]) (.inl rfl)
 
 /-- A run path is replayed from the simulation of its head by at most `Nat.card` coins per step.
 Halted steps need no coins. -/
@@ -320,14 +323,11 @@ theorem exists_coins_runPath (p : ntm.RunPath input) :
   | snoc p c hc ih =>
     obtain ⟨coins, hlen, hcoins⟩ := ih
     simp only [RelSeries.head_snoc, RelSeries.last_snoc, RelSeries.snoc_length]
-    rcases hs : p.last.state with _ | state
-    · have hc' : c = p.last := (step_of_halt hs).mp hc
-      exact ⟨coins, hlen.trans (Nat.mul_le_mul_left _ (Nat.le_succ _)), hc' ▸ hcoins⟩
-    · obtain ⟨more, hmore, hstep⟩ := exists_coins_step hs hc
-      refine ⟨coins ++ more, ?_, ?_⟩
-      · rw [List.length_append, Nat.mul_succ]
-        omega
-      · rw [MultiTapePTM.stepCoins_append, hcoins, hstep]
+    obtain ⟨more, hmore, hstep⟩ := exists_coins_step hc
+    refine ⟨coins ++ more, ?_, ?_⟩
+    · rw [List.length_append, Nat.mul_succ]
+      omega
+    · rw [MultiTapePTM.stepCoins_append, hcoins, hstep]
 
 /-- A halted table ignores further coins. -/
 theorem stepCoins_haltCfg (c : Cfg k Bool State input) (coins : List Bool) :

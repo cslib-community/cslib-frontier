@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Fintype.Perm
-import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.Finset.Max
-import Mathlib.Data.ZMod.Basic
 import Mathlib.GroupTheory.Perm.Option
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -199,7 +200,7 @@ private theorem IsAltSeq.injective_natAbs {k : ℕ} {b : Bool} {g : Fin k → �
   exact e.symm.injective (hstrict.injective (by simpa using hij))
 
 /-- Negating every entry of a sequence flips the starting sign of `IsAltSeq`. -/
-private theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
+theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
     IsAltSeq (!startPos) (fun i => -g i) ↔ IsAltSeq startPos g := by
   have hmp : ∀ (b : Bool) (h : Fin k → ℤ), IsAltSeq b h → IsAltSeq (!b) (fun i => -h i) := by
     rintro b h ⟨hne, e, hmono, halt⟩
@@ -255,7 +256,7 @@ private theorem succAbove_succAboveCompEquiv {m : ℕ} (σ₀ : Fin (m + 1) ≃ 
 /-- **Flag alternating-ridge parity law.** For any `f : Fin (m + 1) → ℤ` with no complementary
 pair (`f i + f j ≠ 0`, which implies `f i ≠ 0`), the number of `(+)`-alternating `m`-element
 sub-sequences equals `1[f is (+)-alternating] + 1[f is (-)-alternating]` in `ZMod 2`. -/
-private theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
+theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
     (hnocomp : ∀ i j, f i + f j ≠ 0) :
     letI := Classical.decPred fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
     letI := Classical.dec (IsAltSeq true f)
@@ -419,8 +420,7 @@ private theorem kyFan_odd_alternating_flags_aux :
       · have hval := congrFun (congrArg DFunLike.coe (Prod.mk.inj (Prod.mk.inj heq).1).1) r
         simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left] at hval
         have hfin : (⟨r.val + 1, by omega⟩ : Fin n) = r := π.injective hval
-        have : r.val + 1 = r.val := congrArg Fin.val hfin
-        omega
+        fin_index
       · have hval := congrFun (Prod.mk.inj (Prod.mk.inj heq).1).2 (π (Fin.last m))
         simp only [Function.update_self] at hval
         cases h : s (π (Fin.last m)) <;> simp [h] at hval
@@ -448,8 +448,7 @@ private theorem kyFan_odd_alternating_flags_aux :
           simp only [flagVec, Equiv.Perm.mul_def, Equiv.symm_trans_apply, Equiv.symm_swap]
           exact ite_congr (propext hiff) (fun _ => rfl) (fun _ => rfl)
         simp only [w, hfv]
-      · have hr_last : r = Fin.last m :=
-          Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ r.isLt) (Nat.not_lt.mp hlt))
+      · have hr_last : r = Fin.last m := by fin_index [n]
         have hπ_ne : π (Fin.last m) ≠ Fin.last m := fun h => hp ⟨hr_last, h⟩
         refine ⟨hp, ?_⟩
         have hfv : ∀ j : Fin m,
@@ -460,9 +459,7 @@ private theorem kyFan_odd_alternating_flags_aux :
           · congr 1
             have hne_i : i ≠ π (Fin.last m) := fun heq => by
               rw [heq, Equiv.symm_apply_apply, hr_last, Fin.succAbove_last] at hi
-              have hj := j.isLt
-              simp only [Fin.val_last, Fin.val_castSucc] at hi
-              omega
+              fin_index
             exact Function.update_of_ne hne_i _ _
           · rfl
         simp only [w, hfv, Function.update_of_ne hπ_ne.symm]
@@ -611,10 +608,15 @@ theorem kneserGraph_adj {n k : ℕ} (S T : {S : Finset (Fin n) // S.card = k}) :
   unfold kneserGraph
   exact Iff.rfl
 
-/-- **Kneser's upper bound (1955).** For `1 ≤ k` and `2 * k ≤ n`, the Kneser graph `KG(n, k)` is
+/-- **Kneser's upper bound (1955).** For `2 * k ≤ n`, the Kneser graph `KG(n, k)` is
 `(n - 2 * k + 2)`-colorable. -/
-theorem kneserGraph_colorable {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :
+theorem kneserGraph_colorable {n k : ℕ} (hn : 2 * k ≤ n) :
     (kneserGraph n k).Colorable (n - 2 * k + 2) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · refine ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {S T} hAdj _ => ?_⟩
+    have hST : S = T := Subtype.ext
+      ((Finset.card_eq_zero.mp S.property).trans (Finset.card_eq_zero.mp T.property).symm)
+    exact (kneserGraph n 0).loopless.irrefl S (hST ▸ hAdj)
   have hne : ∀ U : {S : Finset (Fin n) // S.card = k}, U.val.Nonempty := fun U =>
     Finset.card_pos.mp (by rw [U.property]; omega)
   refine ⟨SimpleGraph.Coloring.mk (fun S =>
@@ -849,6 +851,6 @@ theorem kneserGraph_chromaticNumber {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n
   have heq : ((n - 2 * k + 2 : ℕ) : ℕ∞) = ((n - 2 * k + 1 : ℕ) : ℕ∞) + 1 := by
     exact_mod_cast (show n - 2 * k + 2 = (n - 2 * k + 1) + 1 by omega)
   rw [heq, SimpleGraph.chromaticNumber_eq_iff_colorable_not_colorable]
-  exact ⟨kneserGraph_colorable hk hn, not_kneserGraph_colorable hk hn⟩
+  exact ⟨kneserGraph_colorable hn, not_kneserGraph_colorable hk hn⟩
 
 end SimpleGraph

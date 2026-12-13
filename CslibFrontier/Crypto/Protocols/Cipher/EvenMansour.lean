@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
@@ -1380,10 +1381,8 @@ private theorem eq_or_exists_cons_of_mem_answer_support {q : PermQuery G} {cache
     by_cases hne : (freshAnswers cache q).Nonempty
     · supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_none hq hne]
       exact .inr ⟨_, rfl⟩
-    · cases q <;>
-        (simp only [RandomPermutation.cachedAnswer, RandomPermutation.freshAnswers] at hq hne
-         supp_cases hmem [RandomPermutation.answer, hq, dite_eq_right hne]
-         exact .inr ⟨_, rfl⟩)
+    · supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_none_of_not_nonempty hq hne]
+      exact .inr ⟨_, rfl⟩
 
 omit [AddGroup G] in
 private theorem mem_of_mem_answer_support {q : PermQuery G} {cache cache' : Cache G} {a : G}
@@ -1425,10 +1424,10 @@ private theorem toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad {α : Type}
     (program : OracleComp (EvenMansourSpec G) α) (P : α → Prop) {c_e c_π : Cache G} {k : G × G}
     (hbad : isBadEvenMansourKey c_e c_π k = true) :
     ((OracleComp.interpret idealLazyHandler program).run (c_e, c_π)).toOuterMeasure
-      {res | P res.1 ∧ isBadEvenMansourKey res.2.1 res.2.2 k = false} = 0 := by
-  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  exact fun res hmem hS => Bool.false_ne_true
-    (hS.2.symm.trans (isBadEvenMansourKey_of_run_idealLazyHandler program hbad hmem))
+      {res | P res.1 ∧ isBadEvenMansourKey res.2.1 res.2.2 k = false} = 0 :=
+  Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hmem hS =>
+    Bool.false_ne_true
+      (hS.2.symm.trans (isBadEvenMansourKey_of_run_idealLazyHandler program hbad hmem))
 
 omit [AddGroup G] [DecidableEq G] [Fintype G] [Nonempty G] in
 private theorem toOuterMeasure_uniformOfFinset_bind {U : Finset G} (hU : U.Nonempty)
@@ -1619,11 +1618,9 @@ private theorem length_snd_idealLazyHandler_le {α : Type}
     h hmem
 
 omit [AddGroup G] [DecidableEq G] [Fintype G] [Nonempty G] in
-private theorem preimage_beq_bool_singleton {α : Type*} (p : α → Bool) (b : Bool) :
-    (fun x => p x == b) ⁻¹' {b} = {x | p x = true} := by
-  ext x
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq]
-  cases b <;> cases p x <;> decide
+private theorem beq_bool_eq_self_set {α : Type*} (p : α → Bool) (b : Bool) :
+    {x | (p x == b) = b} = {x | p x = true} :=
+  Set.ext fun x => by cases b <;> cases p x <;> simp
 
 private theorem evenMansourIdealGame_le_realLazy_add_bad
     (program : OracleComp (EvenMansourSpec G) Bool) (b : Bool) (k : G × G) :
@@ -1631,8 +1628,8 @@ private theorem evenMansourIdealGame_le_realLazy_add_bad
       (((OracleComp.interpret (realLazyHandler k) program).run []).map Prod.fst) b +
         (((OracleComp.interpret idealLazyHandler program).run ([], [])).map fun res =>
           isBadEvenMansourKey res.2.1 res.2.2 k == b) b := by
-  simp only [evenMansourIdealGame_eq_lazy, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply, preimage_beq_bool_singleton]
+  simp only [evenMansourIdealGame_eq_lazy, Probability.PMF.map_apply_eq_toOuterMeasure,
+    beq_bool_eq_self_set]
   refine ((MeasureTheory.measure_mono fun ⟨r, c_e', c_π'⟩ hr => ?_).trans
     (MeasureTheory.measure_union_le _ _)).trans
       (add_le_add (run_idealLazyHandler_good_le_realLazyHandler program (· = b) k (cacheRel_nil k))
@@ -1663,8 +1660,7 @@ private theorem idealGame_apply_le_realGame_add_of_keyDist (keyDist : PMF (G × 
     rw [PMF.bind_comm]
     refine Probability.PMF.bind_apply_le_on_support M_ideal fun res hmem => ?_
     change (keyDist.map fun k => isBadEvenMansourKey res.2.1 res.2.2 k == b) b ≤ ε
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      preimage_beq_bool_singleton]
+    rw [Probability.PMF.map_apply_eq_toOuterMeasure, beq_bool_eq_self_set]
     exact hbad_le res.2.1 res.2.2
       ((length_fst_idealLazyHandler_le hcall.1 hmem).trans (Nat.zero_add Q_e).le)
       ((length_snd_idealLazyHandler_le hcall.2 hmem).trans (Nat.zero_add Q_π).le)

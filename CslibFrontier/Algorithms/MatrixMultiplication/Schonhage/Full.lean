@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Alphabets
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Finset.Pi
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Full tensor recursion and shared encodings
@@ -218,10 +218,8 @@ the resulting shorter array.
 theorem encodeWith_cons (lam : Term) (τ' : Leaf L) (a : (Fin (L + 1) → α) → ℤ) :
     encodeWith c (Fin.cons lam τ' : Leaf (L + 1)) a
       = encodeWith c τ' fun u' => ∑ s, c lam s * sliceAt a s u' := by
-  simp only [encodeWith, sum_strings_succ, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
-    sliceAt, sum_mul]
-  rw [sum_comm]
-  exact sum_congr rfl fun u' _ => sum_congr rfl fun s _ => by ring
+  sum_ring [encodeWith, sum_strings_succ, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
+    sliceAt]
 
 end encodeWith
 
@@ -323,12 +321,6 @@ theorem tensor_expansion {L : ℕ} (a : LeftStr L → ℤ) (b : RightStr L → �
     bilinearProduct a b w = ∑ u, ∑ v, (∏ ℓ, coefficient (u ℓ) (v ℓ) (w ℓ)) * a u * b v := by
   -- Expand the encoded factors and reorder the finite sums. The coefficient of each input
   -- product is the product of its one-level coefficients.
-  simp only [bilinearProduct, encodeLeft, encodeRight, sum_mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun u _ => ?_
-  rw [sum_comm]
-  refine sum_congr rfl fun v _ => ?_
-  rw [prod_gamma_eq_sum_contributes, sum_mul, sum_mul]
-  exact sum_congr rfl fun τ _ => by ring
+  sum_ring [bilinearProduct, encodeLeft, encodeRight, prod_gamma_eq_sum_contributes]
 
 end Cslib.Algorithms.MatrixMultiplication.Schonhage

@@ -4,6 +4,9 @@
 By default the candidates are ancestors of `HEAD` and the origins are the configured ones
 (`origins`). `COMPLEXITYLIB_CACHE_EXTRA_URLS` puts further origins in front of that list; Lean CI
 sets it to the `bump/next` bucket for runs on that branch and pull requests into it.
+`COMPLEXITYLIB_CACHE_BASE_FIRST=true` marks a pull request build whose base branch is `main`; the
+first-parent chain of the merge commit's base parent is asked before the other ancestors
+(`base_revisions`).
 
 `--origin URL --from-branch NAME` asks the given origins instead for the newest first-parent
 commits of `origin/NAME` that have exactly this checkout's pins (`same_pins`). The first build of
@@ -17,6 +20,7 @@ from collections import deque
 import json
 import os
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -38,11 +42,19 @@ STALLED_FALLBACK_REVISIONS = 20
 MAPPING_VERSION = b'"2026-03-17"'
 INPUT_HASH = re.compile(r"[0-9a-f]{16}")
 ARCHIVE_NAME = re.compile(r"[0-9a-f]{16}\.ltar")
+DEP_HASH_RE = re.compile(r'"depHash": *"([0-9a-f]+)"')
+TOOLCHAIN_SCOPE = re.compile(r"\A[A-Za-z0-9_.+-]+\Z")
 # Exit status of an origin attempt that found no ancestor worth asking any origin for.
 NO_COMPATIBLE_ANCESTOR = 3
+# Distinguish a transient mapping lookup failure from an unpublished revision.
+TRANSIENT_LOOKUP = 75
 # The files that fix the toolchain and every dependency revision.
 PIN_FILES = ("lean-toolchain", "lake-manifest.json")
-BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
+_BRANCH_SEGMENT = (
+    r"(?![A-Za-z0-9_.-]*\.lock(?:/|\Z))"
+    r"[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-]))*"
+)
+BRANCH_NAME = re.compile(rf"\A{_BRANCH_SEGMENT}(?:/{_BRANCH_SEGMENT})*\Z")
 # How many first-parent commits of `--from-branch` are fetched and asked for.
 BRANCH_DEPTH = 5
 
@@ -83,6 +95,8 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
     - If a long (>limit) side branch still stalls an earlier merge base, append up to
       stalled_limit nearest stalled ancestors after the topological window.
     """
+    if limit <= 0:
+        return []
     raw = subprocess.check_output(
         ["git", "rev-list", "--parents", "--timestamp", "HEAD"],
         cwd=root, text=True,
@@ -160,6 +174,33 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
     return ordered
 
 
+def base_revisions(root, limit=MAX_REVISIONS):
+    """The first-parent chain of the base of a pull request merge commit, newest first.
+
+    Only pushes to `main` publish, so the nearest published commit on this chain is the best
+    candidate for a pull request into `main`. `candidate_revisions` finds it only while the
+    branch's fork point is inside the fetched history: past that, the two parents of the merge
+    commit have disconnected histories in the shallow clone, and the walk can reach an older
+    published commit on the branch's side first (#13693).
+
+    The chain starts at the first parent of `HEAD`, the tip of the base branch that the merge
+    commit was built on. The base commit recorded in the event can be an older tip, so it is not
+    used. A `HEAD` that is not a two-parent merge gives no revisions.
+    """
+    if limit <= 0:
+        return []
+
+    def rev_list(*args):
+        listed = subprocess.run(["git", "rev-list", *args, "--"], cwd=root, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return listed.stdout.split() if listed.returncode == 0 else []
+
+    parents = rev_list("--parents", "--max-count=1", "HEAD")[1:]
+    if len(parents) != 2:
+        return []
+    return rev_list("--first-parent", f"--max-count={limit}", parents[0])
+
+
 def mathlib_revision(manifest):
     """The Mathlib commit pinned by a `lake-manifest.json` text, or None if it cannot be read."""
     try:
@@ -232,7 +273,19 @@ def same_pins(root, revisions):
 
 
 def branch_ref(branch):
+    if not isinstance(branch, str) or not BRANCH_NAME.fullmatch(branch):
+        raise ValueError(f"invalid branch name: {branch!r}")
     return f"refs/cache-candidates/{branch}"
+
+
+def read_toolchain_scope(root):
+    """Read and validate the encoded `lean-toolchain` cache path segment."""
+    raw = (root / "lean-toolchain").read_text(encoding="utf-8").strip()
+    toolchain = raw.replace("/", "--").replace(":", "---")
+    if (not TOOLCHAIN_SCOPE.fullmatch(toolchain) or ".." in toolchain
+            or toolchain == "." or toolchain.startswith("-")):
+        raise ValueError("Unsupported toolchain scope")
+    return toolchain
 
 
 def branch_revisions(root, branch):
@@ -269,11 +322,22 @@ def read_output_mapping(path):
 
 def one_origin(root, origin, work, missing, branch=None):
     """This worker and all curl/Lake children share the parent's supervised group."""
+    if work is None:
+        raise ValueError("work directory is required")
     env = {**os.environ, "LAKE_CACHE_ARTIFACT_ENDPOINT": origin + "/a0",
            "LAKE_CACHE_REVISION_ENDPOINT": origin + "/r0"}
-    toolchain = (root / "lean-toolchain").read_text().strip().replace("/", "--").replace(":", "---")
     try:
-        ancestors = branch_revisions(root, branch) if branch else candidate_revisions(root)
+        toolchain = read_toolchain_scope(root)
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Unsupported or unreadable lean-toolchain for {origin}: {error}", flush=True)
+        return 1
+    try:
+        if branch:
+            ancestors = branch_revisions(root, branch)
+        else:
+            base_first = os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST", "").strip() == "true"
+            ancestors = list(dict.fromkeys(
+                (base_revisions(root) if base_first else []) + candidate_revisions(root)))
     except subprocess.CalledProcessError as error:
         print(f"Could not list candidate revisions for {origin}: {error}", flush=True)
         return 1
@@ -318,6 +382,13 @@ def one_origin(root, origin, work, missing, branch=None):
                   f"curl exit {result.returncode}") if result is not None else "no revisions to check"
         print(f"No usable cached mapping among {checked} revisions at {origin} "
               f"({detail})", flush=True)
+        if result is not None:
+            http = result.stdout.strip()
+            # After response headers curl can report 200 even on a partial transfer,
+            # timeout or stream error. Exclude local write errors and size limits.
+            if (http in ("000", "429") or http.startswith("5")
+                    or (http.startswith("2") and result.returncode in (16, 18, 28, 55, 56, 92))):
+                return TRANSIENT_LOOKUP
         return 1
     back, revision = found
     # Native Lake can warn about a non-mapping HTTP response and still exit successfully.
@@ -331,14 +402,16 @@ def one_origin(root, origin, work, missing, branch=None):
         current = set()
         for trace in (root / ".lake/build").rglob("*.trace"):
             try:
-                current.update(re.findall(r'"depHash": *"([0-9a-f]+)"', trace.read_text()))
+                current.update(DEP_HASH_RE.findall(trace.read_text()))
             except (OSError, UnicodeError):
                 pass
         needed = [line for input_hash, line in entries.items() if input_hash not in current]
-        mapping = work / "missing.jsonl"
-        mapping.write_bytes(header + b"".join(needed))
         print(f"Remote cache: {revision} (candidate {back + 1}/{len(revisions)}) has outputs for "
               f"{total} modules; {len(needed)} of them are not current in .lake.", flush=True)
+        if not needed:
+            return 0
+        mapping = work / "missing.jsonl"
+        mapping.write_bytes(header + b"".join(needed))
     else:
         print(f"Remote cache: {revision} (candidate {back + 1}/{len(revisions)}) has outputs for "
               f"{total} modules.", flush=True)
@@ -360,6 +433,8 @@ def restore(root, env, missing=False, explicit=None, branch=None):
     if not urls:
         print("COMPLEXITYLIB_CACHE_URL is empty; skipping the cslib-frontier cache.", flush=True)
         return False
+    # Reserve a minute of Lean CI's ten-minute restore step for cleanup and process startup.
+    retry_deadline = time.monotonic() + 540
     shallow = run(["git", "rev-parse", "--is-shallow-repository"], timeout=10,
                   cwd=root, env=env, capture_output=True)
     if shallow.returncode == 0 and shallow.stdout.strip() == "true":
@@ -377,7 +452,8 @@ def restore(root, env, missing=False, explicit=None, branch=None):
             print(f"note: could not fetch {branch}; lake build will compile missing outputs",
                   flush=True)
             return False
-    for index, origin in enumerate(urls, 1):
+
+    def attempt(index, origin, timeout):
         print(f"cslib-frontier cache origin {index}/{len(urls)}: {origin}", flush=True)
         started = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="cslib-frontier-cache-") as temporary:
@@ -394,16 +470,36 @@ def restore(root, env, missing=False, explicit=None, branch=None):
                    else f"failed (exit {result.returncode})")
         print(f"cslib-frontier cache origin {index}/{len(urls)}: {outcome} in "
               f"{time.monotonic() - started:.1f}s: {origin}", flush=True)
-        if result.returncode == 0:
+        return result.returncode
+
+    retry = None
+    for index, origin in enumerate(urls, 1):
+        status = attempt(index, origin, timeout)
+        if status == 0:
             return True
-        if result.returncode == NO_COMPATIBLE_ANCESTOR:
+        if status == NO_COMPATIBLE_ANCESTOR:
             # The answer depends on the checkout alone, so no other origin can do better.
             print("note: no candidate ancestor shares this checkout's Mathlib revision; "
                   "lake build will compile missing outputs" if not branch else
                   f"note: {branch} is not on this checkout's pins; lake build will compile "
                   "missing outputs", flush=True)
             return False
-        print("note: origin missed, failed or timed out; trying the next configured origin", flush=True)
+        if retry is None and status in (TRANSIENT_LOOKUP, 124):
+            retry = index, origin
+    # One more chance before a multi-hour cold build (#13289). Keep the normal fallbacks
+    # first, never retry a clean miss, and leave partial Lake downloads in place.
+    if (retry and missing and not branch and explicit is None
+            and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and env.get("GITHUB_EVENT_NAME") == "pull_request"
+            and env.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
+            and not (root / ".lake/build/lib/lean/CslibFrontier").exists()):
+        delay = random.uniform(10, 30)
+        if time.monotonic() + delay + min(30, timeout) <= retry_deadline:
+            print(f"Cold PR build: retrying origin {retry[0]} in {delay:.1f}s", flush=True)
+            time.sleep(delay)
+            remaining = retry_deadline - time.monotonic()
+            if remaining > 0 and attempt(*retry, min(timeout, remaining)) == 0:
+                return True
     print("note: no configured origin completed restoration; lake build will compile missing outputs",
           file=sys.stderr, flush=True)
     return False
@@ -425,13 +521,20 @@ def main():
     if args.from_branch is not None and not BRANCH_NAME.fullmatch(args.from_branch):
         parser.error("--from-branch must be a plain branch name")
     if args.one is not None:
+        if args.work is None:
+            parser.error("--one requires --work")
         return one_origin(args.checkout, args.one, args.work, args.missing, args.from_branch)
     if args.from_branch is not None and not args.origin:
         # Another branch's outputs come only from the origin the caller names for them.
         parser.error("--from-branch needs --origin")
     try:
         with interruptible():
-            restore(args.checkout, os.environ, args.missing, args.origin, args.from_branch)
+            restored = restore(args.checkout, os.environ, args.missing, args.origin, args.from_branch)
+            if (not restored and args.missing and not args.from_branch
+                    and os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
+                    and os.environ.get("GITHUB_OUTPUT")):
+                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                    print("miss=true", file=output)
     except UnsafeShutdown as error:
         print(f"error: {error}", file=sys.stderr)
         return 125

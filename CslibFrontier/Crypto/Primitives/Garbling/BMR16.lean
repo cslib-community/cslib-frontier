@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The BMR16 garbling scheme for mixed-modulus circuits
@@ -372,7 +373,8 @@ for `x = v`, and otherwise the reply to the query `(t, W, x - v, φ x - φ v)`. 
 def rowsWith (f : (q : T × CCRInput μ ℓ) → Label μ ℓ q.2.target) (H : MixedModulusHash T μ ℓ)
     (t : T) {i j : ι} (W : Label μ ℓ i) (v : ZMod (μ i)) (φ : Projection μ i j) (x : ZMod (μ i)) :
     Label μ ℓ j :=
-  if x = v then H t i W j else f (t, ⟨i, j, W, x - v, φ x - φ v⟩)
+  if x = v then H t i W j
+  else f (t, { source := i, target := j, label := W, a := x - v, b := φ x - φ v })
 
 /-- The reduction's run against a fixed oracle `f`, from gate number `k` on, given the active
 labels `A` and values `V` of the wires so far: the tables and the active labels of the output
@@ -397,8 +399,9 @@ def queryRows (H : MixedModulusHash T μ ℓ) (t : T) {i j : ι} (W : Label μ �
       ProbOracleComp (ccrSpec T μ ℓ) (ZMod (μ i) → Label μ ℓ j)
   | [] => pure 0
   | x :: xs => do
-    let a ← if x = v then pure (H t i W j)
-      else ProbOracleComp.query (spec := ccrSpec T μ ℓ) (t, ⟨i, j, W, x - v, φ x - φ v⟩)
+    let a ← if x = v then pure (H t i W j) else
+      ProbOracleComp.query (spec := ccrSpec T μ ℓ)
+        (t, { source := i, target := j, label := W, a := x - v, b := φ x - φ v })
     let u ← queryRows H t W v φ xs
     return Function.update u x a
 
@@ -491,8 +494,7 @@ theorem reduceWith_ccrOracle (H : MixedModulusHash T μ ℓ) (tw : ℕ → T)
       · rw [hx, add_sub_cancel_right]
       · have hx' : V.get a • offset δ i + (x - V.get a) • offset δ i = x • offset δ i := by
           rw [← add_smul, add_sub_cancel]
-        simp only [ccrOracle, CCRInput.source, CCRInput.target, CCRInput.label, CCRInput.a,
-          CCRInput.b, get_encode]
+        simp only [ccrOracle, get_encode]
         rw [add_assoc, hx', sub_smul, add_sub_assoc]
     have hτ : ((encode δ E V).get a).2 - V.get a = (E.get a).2 := by
       rw [get_encode, snd_add_smul_offset, add_sub_cancel_right]
@@ -667,7 +669,7 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
     let W := A.get a
     let v := V.get a
     let pt : {x : ZMod (μ i) // x ≠ v} → CCRInput μ ℓ := fun x =>
-      ⟨i, j, W, x.val - v, φ x.val - φ v⟩
+      { source := i, target := j, label := W, a := x.val - v, b := φ x.val - φ v }
     let G : CCRTable μ ℓ → ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) × Label μ ℓ j :=
       fun s => reduceRows (rowsWith (fun q => s q.2) H t W v φ) (W.2 - v)
     let Φ : ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) → PMF β := fun R =>
@@ -706,8 +708,8 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
     have hmap : (PMF.uniformOfFintype (CCRTable μ ℓ)).map (fun s => (G s).1) =
         PMF.uniformOfFintype ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) := by
       have hpt : Function.Injective pt := fun x x' hx => by
-        simp only [pt, Sigma.mk.injEq, Prod.mk.injEq, heq_eq_eq, true_and] at hx
-        exact Subtype.ext (sub_left_injective hx.1)
+        obtain ⟨-, -, -, ha, -⟩ := CCRInput.mk.inj hx
+        exact Subtype.ext (sub_left_injective (eq_of_heq ha))
       have hG : (fun s => (G s).1) = (fun o : {x : ZMod (μ i) // x ≠ v} → Label μ ℓ j =>
           (reduceRows (fun x => if hx : x = v then H t i W j else o ⟨x, hx⟩) (W.2 - v)).1) ∘
             fun s x => s (pt x) := by
@@ -729,14 +731,11 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
           exact (ih (k + 1) _ _ hnext fun N => κ (((G s).1, N.1), N.2)).trans
             (by simp only [Φ, hG2 s])
       _ = (PMF.uniformOfFintype ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j)).bind Φ := by
-          rw [← hmap, PMF.bind_map]
-          rfl
+          simp only [← hmap, pmf_norm]
       _ = (PMF.uniformOfFintype (({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) × Tables ℓ next)).bind
             fun RR => κ (RR, evaluate H tw (k + 1) next RR.2
               (Env.cons (row RR.1 W.2 - H t i W j) A)) := by
-          rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-          simp only [Φ, PMF.bind_map]
-          rfl
+          simp only [← Cslib.Probability.PMF.uniformOfFintype_prod, Φ, pmf_norm]
       _ = _ := rfl
 
 /-! ### Privacy -/
@@ -764,9 +763,8 @@ theorem simGame_eq_ccrIdealGame [Fintype T] [DecidableEq T] (H : MixedModulusHas
     simGame H tw C x D = ccrIdealGame (reduction H tw C x D) := by
   simp only [simGame, ccrIdealGame, simulate, reduction, OracleComp.interpret_bind,
     ProbOracleComp.interpret_sample, ProbComp.interpret_unifFin, interpret_reduceM, pure_bind,
-    bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
-  conv_rhs => rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun A => ?_)
+    bind_assoc, ProbComp.eval_uniform, pmf_norm]
+  pmf_swap with A
   rw [bind_reduceWith_uniformOfFintype H tw 0 C A x (htw.mono fun n hn => by
     simp only [Set.mem_Ico, Set.mem_Iio] at hn ⊢; omega)
     fun N => ProbComp.eval (D ⟨N.1, A, decode (C.eval x) N.2⟩)]
@@ -820,7 +818,8 @@ private theorem mem_filterMap_getRight_queryRows (H : MixedModulusHash T μ ℓ)
     {requests : List (ℕ ⊕ (T × CCRInput μ ℓ))} {u : ZMod (μ i) → Label μ ℓ j}
     (h : IsRun (queryRows H t W v φ xs) requests u) {q : T × CCRInput μ ℓ}
     (hq : q ∈ requests.filterMap Sum.getRight?) :
-    ∃ x, x ≠ v ∧ q = (t, ⟨i, j, W, x - v, φ x - φ v⟩) := by
+    ∃ x, x ≠ v ∧
+      q = (t, { source := i, target := j, label := W, a := x - v, b := φ x - φ v }) := by
   induction xs generalizing requests u with
   | nil =>
     obtain ⟨rfl, -⟩ := h
@@ -848,7 +847,8 @@ private def GoodQueries (tw : ℕ → T) (k n : ℕ) (qs : List (T × CCRInput �
 
 private theorem goodQueries_append (tw : ℕ → T) (k n : ℕ) {i j : ι} (W : Label μ ℓ i)
     (v : ZMod (μ i)) (φ : Projection μ i j) {L₁ L₂ : List (T × CCRInput μ ℓ)}
-    (h₁ : ∀ q ∈ L₁, ∃ x, x ≠ v ∧ q = (tw k, ⟨i, j, W, x - v, φ x - φ v⟩))
+    (h₁ : ∀ q ∈ L₁, ∃ x, x ≠ v ∧
+      q = (tw k, { source := i, target := j, label := W, a := x - v, b := φ x - φ v }))
     (h₂ : GoodQueries tw (k + 1) n L₂) (htw : Set.InjOn tw (Set.Ico k (k + (n + 1)))) :
     GoodQueries tw k (n + 1) (L₁ ++ L₂) := by
   have hsep : ∀ q ∈ L₁, ∀ q' ∈ L₂, q.1 ≠ q'.1 := by

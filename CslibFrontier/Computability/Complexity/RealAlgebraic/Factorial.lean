@@ -10,9 +10,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Products
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Data.Nat.Factorial.NatCast
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Factorials modulo a prime from binary indices
@@ -45,18 +45,14 @@ or exponentially long list is passed to the realizing machine. -/
 theorem factorialResidue_mem :
     (fun q : ℕ × ℕ => factorialResidue q.1 q.2) ∈
       CountingFunction 3 (encProd encNat encNat) encNat := by
-  have hf : (fun q : (ℕ × ℕ) × List Bool =>
-      if BitString.binaryValue q.2 < q.1.2 then BitString.binaryValue q.2 + 1 else 1) ∈
-        CountingFunction 0 (encProd (encProd encNat encNat) encBits) encNat := by
-    apply CountingFunction.of_polyTime
-    have htest : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × List Bool => decide (BitString.binaryValue q.2 < q.1.2))
-        (encProd (encProd encNat encNat) encBits) encBool := by fun_prop
-    simpa only [decide_eq_true_eq] using
-      ComputableInPolyTime.ite' htest (by fun_prop) (ComputableInPolyTime.const 1)
-  exact CountingFunction.primeFieldProduct_mem (Decoder.pair Decoder.nat Decoder.nat) hf
-    (ComputableInPolyTime.fst _ _)
-    (ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.snd _ _))
+  unfold factorialResidue
+  refine CountingFunction.primeFieldProduct_mem (a := 0) (Decoder.pair Decoder.nat Decoder.nat)
+    (CountingFunction.of_polyTime (show ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List Bool =>
+        if BitString.binaryValue p.2 < p.1.2 then BitString.binaryValue p.2 + 1 else 1)
+      (encProd (encProd encNat encNat) encBits) encNat by polytime)) ?_ ?_
+  · polytime
+  · polytime
 
 /-- The total evaluator is the true factorial residue at every prime. -/
 theorem factorialResidue_cast {p : ℕ} [Fact p.Prime] (j : ℕ) :
@@ -94,18 +90,15 @@ theorem descFactorialResidue_mem {α : Type} {enc : α ↪ List Bool}
     (hp : ComputableInPolyTime p enc encNat)
     (hi : ComputableInPolyTime i enc encNat)
     (hk : ComputableInPolyTime k enc encNat) :
-    (fun w => descFactorialResidue (p w) (i w) (k w)) ∈ CountingFunction 3 enc encNat := by
-  have hnum := CountingFunction.preprocess factorialResidue_mem (hp.prod hi)
-  have hden := CountingFunction.preprocess factorialResidue_mem
-    (hp.prod (ComputableInPolyTime.binary_sub' hi hk))
-  have hinv := CountingFunction.powMod (CountingFunction.of_polyTime hp) hden
-    (CountingFunction.of_polyTime (ComputableInPolyTime.binary_sub' hp (.const 2)))
-  have hval := CountingFunction.nat_mod (CountingFunction.nat_mul hnum hinv)
-    (CountingFunction.of_polyTime hp)
-  have htest : ComputableInPolyTime (fun w => decide (k w ≤ i w)) enc encBool := by fun_prop
+    (fun w => descFactorialResidue (p w) (i w) (k w)) ∈ CountingFunction 3 enc encNat :=
+  open CountingFunction in by
+  have hnum := preprocess factorialResidue_mem (g := fun w => (p w, i w)) (by polytime)
+  have hden := preprocess factorialResidue_mem (g := fun w => (p w, i w - k w)) (by polytime)
+  have hinv := powMod (of_polyTime hp) hden (of_polyTime (f := fun w => p w - 2) (by polytime))
+  have hval := nat_mod (nat_mul hnum hinv) (of_polyTime hp)
   simpa only [descFactorialResidue, decide_eq_true_eq, Function.comp_apply] using
-    CountingFunction.ite (CountingFunction.of_polyTime htest) hval
-      (CountingFunction.of_polyTime (ComputableInPolyTime.const 0))
+    ite (of_polyTime (f := fun w => decide (k w ≤ i w)) (by polytime)) hval
+      (of_polyTime (f := fun _ : α => (0 : ℕ)) (by polytime))
 
 /-- Below the prime, the evaluator agrees with the descending factorial for every order. -/
 theorem descFactorialResidue_cast {p i k : ℕ} [Fact p.Prime] (hi : i < p) :

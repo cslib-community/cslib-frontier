@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.ValueGame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Claims of logarithmic length in the circuit-value game on the tableau
@@ -310,6 +310,7 @@ theorem update_encLocal {x : List Bool} {c : Claim} (h : c.input = x) (u b : Boo
 open ComputableInSpace
 
 /-- The gate of a local claim, within any budget that covers the local claim. -/
+@[local fun_prop]
 private theorem gate_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {f : γ → LocalClaim}
     (hf : ComputableInSpace f encIn encLocalClaim Bs) :
     ComputableInSpace (fun g => (f g).gate tm) encIn encGate Bs :=
@@ -320,48 +321,24 @@ private theorem gate_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → 
 theorem LocalClaim.next_inSpace (b : Bool) :
     ComputableInSpace (fun lc : LocalClaim => lc.next tm b) encLocalClaim encLocalClaim
       fun lc => (encLocalClaim lc).length := by
-  have hid := budget_id (enc := encLocalClaim) (.refl _)
-  have hgate := gate_budget (tm := tm) hid
-  have hargs := snd' hgate
-  have hop := fst' hgate
-  have hsel : ComputableInSpace
-      (fun lc : LocalClaim => if b then (lc.gate tm).2.reverse.headD 0 else (lc.gate tm).2.headD 0)
-      encLocalClaim encNat fun lc => (encLocalClaim lc).length := by
-    cases b
-    · simpa using budget_headD 0 hargs
-    · simpa using budget_headD 0 (budget_comp_linear (listReverse encNat) hargs)
-  have hv : ComputableInSpace
-      (fun lc : LocalClaim => if (lc.gate tm).1 = .not then !lc.value else lc.value)
-      encLocalClaim encBool fun lc => (encLocalClaim lc).length :=
-    budget_finite (fun p : Op × Bool => if p.1 = .not then !p.2 else p.2)
-      (budget_prod hop (encLocalClaim_value_budget hid))
-  exact encLocalClaim_mk_budget (encLocalClaim_length_budget hid)
-    (encLocalClaim_steps_budget hid) hsel hv
+  have := listReverse encNat
+  cases b <;> (dsimp only [LocalClaim.next]; space)
 
 /-- The local position of a local claim, given the read input bit, is computed within linear
 space in the encoded local claim and read. -/
 theorem localPosition_inSpace :
     ComputableInSpace (localPosition tm) (encProd encLocalClaim (encSilentOption encBool)) encBits
       fun p => (encProd encLocalClaim (encSilentOption encBool) p).length := by
-  have hlc := fst encLocalClaim (encSilentOption encBool)
-  have hop := fst' (gate_budget (tm := tm) hlc)
-  have hw := encLocalClaim_wire_budget hlc
-  have hn := encLocalClaim_length_budget hlc
-  have hv := encLocalClaim_value_budget hlc
-  have hbit := budget_optionGetD false (snd encLocalClaim (encSilentOption encBool))
-  have hq := budget_prod (budget_natLt hw hn) (budget_prod hbit (budget_prod hop hv))
-  have hsome := budget_finite (encC := encBool) (fun q => (outcomeOf q).isSome) hq
-  have hres := budget_finite (encC := encBits)
-    (fun q => if (outcomeOf q).getD false then [true] else []) hq
-  have hplayer := budget_finite (encC := encList encBool)
-    (fun q : Op × Bool => [playerOf q, false, false]) (budget_prod hop hv)
   have hid := budget_comp_linear ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
-    (g := fun lc : LocalClaim => encLocalClaim lc) (encC := encBits) fun _ => rfl) hlc
-  have hcons := ((budget_comp_linear listToBits hplayer).append hid
+    (g := fun lc : LocalClaim => encLocalClaim lc) (encC := encBits) fun _ => rfl)
+    (fst encLocalClaim (encSilentOption encBool))
+  have := ((budget_comp_linear listToBits
+      (f := fun p : LocalClaim × Option Bool =>
+        [playerOf ((p.1.gate tm).1, p.1.value), false, false]) (by space)).append hid
     (g := fun p : LocalClaim × Option Bool =>
       playerOf ((p.1.gate tm).1, p.1.value) :: false :: false :: encLocalClaim p.1)
     (encD := encBits) fun p => by simp).weaken (.add (.refl _) (.refl _))
-  exact (budget_ite hsome hres hcons).of_enc_eq fun ⟨_, _⟩ => by simp only [localPosition]
+  space [localPosition]
 
 end Round
 
@@ -370,6 +347,7 @@ end Round
 section QueryMachine
 
 open ComputableInSpace
+attribute [local fun_prop] gate_budget
 
 /-- The encoding of the states of the local machine: the framed local claim (`encLocalClaim`),
 then its decided value, if any, as a framed option bit. -/
@@ -461,6 +439,33 @@ private theorem step_localMachine_of_outcome_none (lc₀ : LocalClaim) {x : List
     (toLocal_next (tm := tm) ⟨x, T, w, v⟩ b).symm
   simp only [localMachine_step_none, localNext, hout, ho, hloc, Claim.toLocal]
   congr 2 <;> rw [Claim.next_eq]
+
+/-- At a live local claim with a terminal outcome, `(localMachine tm lc₀).next` records that
+outcome on the claim. -/
+theorem localMachine_next_of_outcome_some (lc₀ : LocalClaim) {x : List Bool} {T w : ℕ}
+    {v r : Bool} (ho : Claim.outcome tm ⟨x, T, w, v⟩ = some r) (b : Bool) :
+    (localMachine tm lc₀).next ((⟨x.length, T, w, v⟩, none), x[w]?, b) =
+      (⟨x.length, T, w, v⟩, some r) := by
+  change localNext tm ((⟨x.length, T, w, v⟩, none), x[w]?, b) = _
+  rw [← localMachine_step_none (tm := tm) lc₀ ⟨x.length, T, w, v⟩ x b]
+  exact step_localMachine_of_outcome_some (tm := tm) lc₀ ho b
+
+/-- At a live local claim with no terminal outcome, `(localMachine tm lc₀).next` advances to the
+local data of `Claim.next tm ⟨x, T, w, v⟩ b`. -/
+theorem localMachine_next_of_outcome_none (lc₀ : LocalClaim) {x : List Bool} {T w : ℕ}
+    {v : Bool} (ho : Claim.outcome tm ⟨x, T, w, v⟩ = none) (b : Bool) :
+    (localMachine tm lc₀).next ((⟨x.length, T, w, v⟩, none), x[w]?, b) =
+      (⟨x.length, T, (Claim.next tm ⟨x, T, w, v⟩ b).wire,
+        (Claim.next tm ⟨x, T, w, v⟩ b).value⟩, none) := by
+  change localNext tm ((⟨x.length, T, w, v⟩, none), x[w]?, b) = _
+  rw [← localMachine_step_none (tm := tm) lc₀ ⟨x.length, T, w, v⟩ x b]
+  exact step_localMachine_of_outcome_none (tm := tm) lc₀ ho b
+
+/-- On the local data of a claim, `(localMachine tm lc₀).universal` agrees with the game player
+of the claim. -/
+theorem localMachine_universal_toLocal (lc₀ : LocalClaim) (c : Claim) (o : Option Bool) :
+    (localMachine tm lc₀).universal (c.toLocal, o) = Claim.player tm c :=
+  localUniversal_toLocal c o
 
 /-- **The local machine plays the circuit-value game.** On an input `x`, from the local data of a
 claim about a wire of the tableau of `T` steps, the local machine accepts exactly when the
@@ -605,9 +610,8 @@ theorem localAccept_inSpace {lc₀ : LocalClaim} :
 theorem localUniversal_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).universal encLocalState encBool
       fun s => (encLocalState s).length := by
-  have hlc := fst encLocalClaim (encSilentOption encBool)
-  exact budget_finite (fun q : Op × Bool => playerOf q)
-    (budget_prod (fst' (gate_budget (tm := tm) hlc)) (encLocalClaim_value_budget hlc))
+  dsimp only [localMachine]
+  exact budget_finite (encB := encProd encOp encBool) (fun q : Op × Bool => playerOf q) (by space)
 
 /-- The step of the local machine, from a state, a read and a move, within linear space in the
 encoded state, read and move. The read and move are encoded as in
@@ -616,26 +620,20 @@ theorem localNext_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).next
       (encProd encLocalState (encProd (encSilentOption encBool) encBool)) encLocalState
       fun p => (encProd encLocalState (encProd (encSilentOption encBool) encBool) p).length := by
-  have hs := fst encLocalState (encProd (encSilentOption encBool) encBool)
-  have hrc := snd encLocalState (encProd (encSilentOption encBool) encBool)
-  have hlc := fst' hs
-  have hr := fst' hrc
-  have hb := snd' hrc
-  have hop := fst' (gate_budget (tm := tm) hlc)
-  have hw := encLocalClaim_wire_budget hlc
-  have hn := encLocalClaim_length_budget hlc
-  have hv := encLocalClaim_value_budget hlc
-  have hq := budget_prod (budget_natLt hw hn)
-    (budget_prod (budget_optionGetD false hr) (budget_prod hop hv))
-  have hout := budget_finite (encC := encSilentOption encBool) outcomeOf hq
-  have hnext := budget_ite hb
-    (budget_comp_linear (LocalClaim.next_inSpace (tm := tm) true) hlc)
-    (budget_comp_linear (LocalClaim.next_inSpace (tm := tm) false) hlc)
-  exact (budget_ite (budget_optionIsSome hout) (budget_prod hlc hout)
-    (budget_prod hnext (budget_const (encB := encSilentOption encBool) none))).of_enc_eq
-      fun ⟨⟨lc, _⟩, r, b⟩ => by
-        cases b <;> cases h : LocalClaim.outcome tm lc r <;>
-          simp [localMachine, localNext, LocalClaim.outcome] at h ⊢ <;> simp [h]
+  let E := encProd encLocalState (encProd (encSilentOption encBool) encBool)
+  have := LocalClaim.next_inSpace (tm := tm) true
+  have := LocalClaim.next_inSpace (tm := tm) false
+  have hout : ComputableInSpace (fun p : (LocalClaim × Option Bool) × Option Bool × Bool =>
+      LocalClaim.outcome tm p.1.1 p.2.1) E (encSilentOption encBool) fun p => (E p).length := by
+    dsimp only [LocalClaim.outcome]
+    exact budget_finite (encB := encProd encBool (encProd encBool (encProd encOp encBool)))
+      (encC := encSilentOption encBool) outcomeOf (by space)
+  refine (by space : ComputableInSpace (fun p : (LocalClaim × Option Bool) × Option Bool × Bool =>
+      if (LocalClaim.outcome tm p.1.1 p.2.1).isSome then (p.1.1, LocalClaim.outcome tm p.1.1 p.2.1)
+      else (if p.2.2 then p.1.1.next tm true else p.1.1.next tm false, none))
+      E encLocalState fun p => (E p).length).of_enc_eq fun ⟨⟨lc, _⟩, r, b⟩ => by
+    cases b <;> cases h : LocalClaim.outcome tm lc r <;>
+      simp [localMachine, localNext, h]
 
 end QueryMachine
 

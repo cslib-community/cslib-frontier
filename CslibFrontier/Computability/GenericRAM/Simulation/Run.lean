@@ -489,7 +489,7 @@ theorem init_inO (enc : M.Encoding) :
 /-- Extract a continuing finite state from `Result M r` in linear time and space. -/
 def continuingCertificate (enc : M.Encoding) :
     NativeCertificate (continuing (M := M) (r := r))
-      (resultEncoding enc) (encSilentOption (encoding enc)) := by
+      (resultEncoding enc) (encSilentOption (encoding enc)) :=
   let hid : NativeCertificate (id : Result M r → Result M r)
       (resultEncoding enc) (resultEncoding enc) :=
     linear (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
@@ -500,12 +500,12 @@ def continuingCertificate (enc : M.Encoding) :
     post (payload (resultEncoding enc) (encSum (encoding enc) enc.value))
       (ComputableInO.getLeft? (encoding enc) enc.value)
   let hopt := option hid (const none) hleft
-  refine ⟨fun res => (resultEncoding enc res).length,
-    fun res => (resultEncoding enc res).length, ?_⟩
-  refine (hopt.computes.mono 6 (fun res => ?_) (fun res => ?_)).of_enc_eq fun res => ?_
-  · cases res <;> simp [hopt, hid, hleft]; omega
-  · cases res <;> simp [hopt, hid, hleft]; omega
-  · exact congrArg (encSilentOption (encoding enc)) (continuing_eq_elim res)
+  ⟨fun res => (resultEncoding enc res).length,
+    fun res => (resultEncoding enc res).length,
+    (hopt.computes.mono 6
+      (fun res => by cases res <;> simp [hopt, hid, hleft]; omega)
+      (fun res => by cases res <;> simp [hopt, hid, hleft]; omega)).of_enc_eq
+      fun res => congrArg (encSilentOption (encoding enc)) (continuing_eq_elim res)⟩
 
 @[simp] theorem continuingCertificate_time (enc : M.Encoding) (res : Result M r) :
     (continuingCertificate enc).time res = (resultEncoding enc res).length := rfl
@@ -516,7 +516,7 @@ def continuingCertificate (enc : M.Encoding) :
 /-- Extract a halting output value from `Result M r` in linear time and space. -/
 def outputCertificate (enc : M.Encoding) :
     NativeCertificate (output (M := M) (r := r))
-      (resultEncoding enc) (encSilentOption enc.value) := by
+      (resultEncoding enc) (encSilentOption enc.value) :=
   let hid : NativeCertificate (id : Result M r → Result M r)
       (resultEncoding enc) (resultEncoding enc) :=
     linear (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
@@ -527,12 +527,12 @@ def outputCertificate (enc : M.Encoding) :
     post (payload (resultEncoding enc) (encSum (encoding enc) enc.value))
       (ComputableInO.getRight? (encoding enc) enc.value)
   let hopt := option hid (const none) hright
-  refine ⟨fun res => (resultEncoding enc res).length,
-    fun res => (resultEncoding enc res).length, ?_⟩
-  refine (hopt.computes.mono 6 (fun res => ?_) (fun res => ?_)).of_enc_eq fun res => ?_
-  · cases res <;> simp [hopt, hid, hright]; omega
-  · cases res <;> simp [hopt, hid, hright]; omega
-  · exact congrArg (encSilentOption enc.value) (output_eq_elim res)
+  ⟨fun res => (resultEncoding enc res).length,
+    fun res => (resultEncoding enc res).length,
+    (hopt.computes.mono 6
+      (fun res => by cases res <;> simp [hopt, hid, hright]; omega)
+      (fun res => by cases res <;> simp [hopt, hid, hright]; omega)).of_enc_eq
+      fun res => congrArg (encSilentOption enc.value) (output_eq_elim res)⟩
 
 @[simp] theorem outputCertificate_time (enc : M.Encoding) (res : Result M r) :
     (outputCertificate enc).time res = (resultEncoding enc res).length := rfl

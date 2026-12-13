@@ -7,37 +7,374 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Init
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 import CslibFrontierTests.Logics.Propositional.VeriPBProofText
-import CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunkFixtures
--- `#guard` evaluates the checkers and the fixtures at compile time.
-public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
-public meta import CslibFrontierTests.Logics.Propositional.VeriPBProofText
-public meta import CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunkFixtures
+meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+meta import CslibFrontierTests.Logics.Propositional.VeriPBProofText
 
-/-! `solx` with shrunk variables (`solx x1 *x2 ;`), as VeriPB checks it at revision `f50be284`,
-beyond the VeriPB/CakePB documentation (22 June 2026 edition) and CakePB `438b8f8`, in the text
-front end of the kernel checker:
-
-* the test instances `solution_excluding_shrunk*` of the VeriPB repository: the kernel proofs
-  that `veripb --elaborate` writes for the four accepted ones are accepted with VeriPB's counts,
-  and the rejected ones are rejected, including `solution_excluding_shrunk_wrong_count` in the
-  kernel form;
-* the one-clause family `x1 ∨ … ∨ xn` with `n` compressed `solx` steps, for `n = 40` (VeriPB
-  verifies `1099511627775` solutions; a count off by one is rejected);
-* the error cases of VeriPB (a shrunk variable not preserved, assigned, or a literal), the rules
-  unchanged for `solx` (no objective, no unchecked deletion), and `*x` only in `solx`;
-* the printer of `CslibFrontierTests.Logics.Propositional.VeriPBProofText`, read back.
-
-CakePB `438b8f8` fails to parse every `solx` with a shrunk variable (`unable to parse line`), so
-these proofs are checked by VeriPB and by this checker only. VeriPB also propagates the literals
-of a solution, and accepts `ENUMERATION_COMPLETE n` without the contradiction; the kernel format,
-and this checker, do neither, so the proofs as VeriPB's tests write them are rejected unless they
-are already in the kernel format. -/
+/-! # Tests and fixtures for VeriPB `solx` with shrunk variables -/
 
 set_option linter.hashCommand false
 set_option linter.privateModule false
 
+/-! ## Logics/Propositional/VeriPBSolxShrunkFixtures.lean -/
+
+section
+namespace CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunk
+
+/-- The instance `correct/version3/solution_excluding_shrunk.opb`. -/
+def shrunkOpb : String := "* #variable= 3 #constraint= 2
+preserved: x1 x2 x3 ;
+1 x1 1 x2 1 x3 >= 1 ;
+1 ~x1 1 x2 >= 1 ;
+"
+
+/-- The proof `correct/version3/solution_excluding_shrunk.pbp`. -/
+def shrunkPbp : String := "pseudo-Boolean proof version 3.0
+f 2;
+% Excludes the 4 solutions with x2 = 1.
+solx *x1 x2 *x3;
+% The remaining solution ~x1 ~x2 x3 is obtained by propagation.
+solx;
+rup >= 1 ;
+output NONE;
+conclusion ENUMERATION_COMPLETE 5;
+end pseudo-Boolean proof;
+"
+
+/-- Elaborated by `veripb --elaborate` from `solution_excluding_shrunk.pbp`. -/
+def shrunkElab : String := "pseudo-Boolean proof version 3.0
+f 2;
+solx x2 *x1 *x3;
+solx ~x1 ~x2 x3;
+rup >= 1 : 3 2 1 4;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 5 : 5;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `correct/version3/solution_excluding_shrunk_all_preserved.opb`. -/
+def shrunkAllPreservedOpb : String := "* #variable= 3 #constraint= 1
+preserved: x1 x3 ;
+1 x2 >= 1 ;
+"
+
+/-- The proof `correct/version3/solution_excluding_shrunk_all_preserved.pbp`. -/
+def shrunkAllPreservedPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% All preserved variables are shrunk, so the excluding constraint is the contradiction `>= 1`.
+solx x2 *x1 *x3;
+output NONE;
+conclusion ENUMERATION_COMPLETE 4;
+end pseudo-Boolean proof;
+"
+
+/-- Elaborated by `veripb --elaborate` from `solution_excluding_shrunk_all_preserved.pbp`. -/
+def shrunkAllPreservedElab : String := "pseudo-Boolean proof version 3.0
+f 1;
+solx x2 *x1 *x3;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 4 : 2;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `correct/version3/solution_excluding_shrunk_propagation.opb`. -/
+def shrunkPropagationOpb : String := "* #variable= 4 #constraint= 3
+preserved: x1 x2 x3 x4 ;
+1 x1 1 x2 1 x3 >= 1 ;
+1 ~x1 1 x2 >= 1 ;
+1 ~x2 1 x4 >= 1 ;
+"
+
+/-- The proof `correct/version3/solution_excluding_shrunk_propagation.pbp`. -/
+def shrunkPropagationPbp : String := "pseudo-Boolean proof version 3.0
+f 3;
+% The quick check fails as x4 is unassigned, but x4 is propagated to true.
+solx *x1 x2 *x3;
+% The first solx excluded the 4 solutions with x2 = 1 (and hence x4 = 1).
+rup 1 ~x2 >= 1 ;
+% The quick check fails as ~x1 x2 is not satisfied, but x1 is propagated to false.
+solx ~x2 x3 *x4;
+rup >= 1 ;
+output NONE;
+conclusion ENUMERATION_COMPLETE 6;
+end pseudo-Boolean proof;
+"
+
+/-- Elaborated by `veripb --elaborate` from `solution_excluding_shrunk_propagation.pbp`. -/
+def shrunkPropagationElab : String := "pseudo-Boolean proof version 3.0
+f 3;
+solx x2 x4 *x1 *x3;
+rup 1 ~x2 >= 1 : ~ 4 3;
+solx ~x1 ~x2 x3 *x4;
+rup >= 1 : 5 2 1 6;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 6 : 7;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `correct/version3/solution_excluding_shrunk_repeated.opb`. -/
+def shrunkRepeatedOpb : String := "* #variable= 2 #constraint= 1
+preserved: x1 x2 ;
+1 x1 >= 1 ;
+"
+
+/-- The proof `correct/version3/solution_excluding_shrunk_repeated.pbp`. -/
+def shrunkRepeatedPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% Marking a variable as shrunk more than once has no additional effect.
+solx x1 *x2 *x2;
+rup >= 1 ;
+output NONE;
+conclusion ENUMERATION_COMPLETE 2;
+end pseudo-Boolean proof;
+"
+
+/-- Elaborated by `veripb --elaborate` from `solution_excluding_shrunk_repeated.pbp`. -/
+def shrunkRepeatedElab : String := "pseudo-Boolean proof version 3.0
+f 1;
+solx x1 *x2 *x2;
+rup >= 1 : 2 1;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 2 : 3;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_assigned.opb`. -/
+def shrunkAssignedOpb : String := "* #variable= 3 #constraint= 2
+preserved: x1 x2 x3 ;
+1 x1 1 x2 1 x3 >= 1 ;
+1 ~x1 1 x2 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_assigned.pbp`. -/
+def shrunkAssignedPbp : String := "pseudo-Boolean proof version 3.0
+f 2;
+solx *x1 x2 *x2 *x3;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_literal.opb`. -/
+def shrunkLiteralOpb : String := "* #variable= 2 #constraint= 1
+preserved: x1 x2 ;
+1 x1 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_literal.pbp`. -/
+def shrunkLiteralPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% Only variables, not literals, can be marked as shrunk.
+solx x1 *~x2;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_not_preserved.opb`. -/
+def shrunkNotPreservedOpb : String := "* #variable= 2 #constraint= 1
+preserved: x1 ;
+1 x1 1 x2 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_not_preserved.pbp`. -/
+def shrunkNotPreservedPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% Only preserved variables can be shrunk, but x2 is not preserved.
+solx x1 *x2;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_not_satisfied.opb`. -/
+def shrunkNotSatisfiedOpb : String := "* #variable= 3 #constraint= 1
+preserved: x1 x2 x3 ;
+1 x1 1 x2 1 x3 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_not_satisfied.pbp`. -/
+def shrunkNotSatisfiedPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% The constraint is not satisfied if x1 and x2 are both false.
+solx *x1 *x2 ~x3;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_objective.opb`. -/
+def shrunkObjectiveOpb : String := "* #variable= 3 #constraint= 1
+min: 1 x1 1 x2 ;
+preserved: x1 x2 x3 ;
+1 x1 1 x2 1 x3 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_objective.pbp`. -/
+def shrunkObjectivePbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% solx is not allowed when the problem has an objective, also with shrunk variables.
+solx x3 *x1 *x2;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_preserved_unassigned.opb`. -/
+def shrunkPreservedUnassignedOpb : String := "* #variable= 3 #constraint= 1
+preserved: x1 x2 x3 ;
+1 x1 1 x2 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_preserved_unassigned.pbp`. -/
+def shrunkPreservedUnassignedPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% The preserved variable x3 is neither assigned (even after propagation) nor marked as shrunk.
+solx x1 *x2;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_propagated.opb`. -/
+def shrunkPropagatedOpb : String := "* #variable= 3 #constraint= 2
+preserved: x1 x2 x3 ;
+1 x1 1 x2 1 x3 >= 1 ;
+1 ~x1 1 x2 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_propagated.pbp`. -/
+def shrunkPropagatedPbp : String := "pseudo-Boolean proof version 3.0
+f 2;
+% ~x2 propagates ~x1, but x1 is marked as shrunk.
+solx *x1 ~x2 *x3;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_excluding_shrunk_wrong_count.opb`. -/
+def shrunkWrongCountOpb : String := "* #variable= 3 #constraint= 2
+preserved: x1 x2 x3 ;
+1 x1 1 x2 1 x3 >= 1 ;
+1 ~x1 1 x2 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_excluding_shrunk_wrong_count.pbp`. -/
+def shrunkWrongCountPbp : String := "pseudo-Boolean proof version 3.0
+f 2;
+solx *x1 x2 *x3;
+solx;
+rup >= 1 ;
+output NONE;
+% The first solx excludes 4 solutions, so 5 solutions are enumerated.
+conclusion ENUMERATION_COMPLETE 2;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_shrunk_sol.opb`. -/
+def shrunkInSolOpb : String := "* #variable= 2 #constraint= 1
+1 x1 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_shrunk_sol.pbp`. -/
+def shrunkInSolPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% Shrunk variables are only allowed in solx.
+sol x1 *x2;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The instance `incorrect/version3/solution_shrunk_soli.opb`. -/
+def shrunkInSoliOpb : String := "* #variable= 2 #constraint= 1
+min: 1 x2 ;
+1 x1 >= 1 ;
+"
+
+/-- The proof `incorrect/version3/solution_shrunk_soli.pbp`. -/
+def shrunkInSoliPbp : String := "pseudo-Boolean proof version 3.0
+f 1;
+% Shrunk variables are only allowed in solx.
+soli x1 *x2;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+/-- The clause `x1 ∨ x2 ∨ x3 ∨ x4`, preserving every variable: `15` projected solutions. -/
+def clause4Opb : String := "* #variable= 4 #constraint= 1
+preserved: x1 x2 x3 x4 ;
+1 x1 1 x2 1 x3 1 x4 >= 1 ;
+"
+
+/-- The compressed enumeration of `clause4Opb`: `solx ~x1 … ~x(i-1) xi *x(i+1) … *x4` for
+`i = 1, …, 4`, counting `8 + 4 + 2 + 1`, then `rup` of the contradiction `6` from the four
+exclusions. -/
+def clause4Pbp : String := "pseudo-Boolean proof version 3.0
+f 1 ;
+solx x1 *x2 *x3 *x4 ;
+solx ~x1 x2 *x3 *x4 ;
+solx ~x1 ~x2 x3 *x4 ;
+solx ~x1 ~x2 ~x3 x4 ;
+rup >= 1 ;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 15 : 6 ;
+end pseudo-Boolean proof ;
+"
+
+/-- `y ↔ (x1 ∨ x2)`, with `y` the auxiliary `x3` outside the preserved set `{x1, x2}`: all
+four projections are solutions. -/
+def tseitinOpb : String := "* #variable= 3 #constraint= 3
+preserved: x1 x2 ;
+1 ~x3 1 x1 1 x2 >= 1 ;
+1 x3 1 ~x1 >= 1 ;
+1 x3 1 ~x2 >= 1 ;
+"
+
+/-- The cover by three subcubes, `~x1 ~x2` with `~y`, `x1 *x2` and `~x1 x2` with `y`, counting
+`1 + 2 + 1`, then `rup` of the contradiction `7`. -/
+def tseitinPbp : String := "pseudo-Boolean proof version 3.0
+f 3 ;
+solx ~x1 ~x2 ~x3 ;
+solx x1 *x2 x3 ;
+solx ~x1 x2 x3 ;
+rup >= 1 ;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 4 : 7 ;
+end pseudo-Boolean proof ;
+"
+
+/-- The cube `*x1 *x2` with `y`: rejected, as no single value of `y` works (with `~y`, VeriPB
+propagates `~x1`). -/
+def tseitinCube : String := "pseudo-Boolean proof version 3.0
+f 3 ;
+solx *x1 *x2 x3 ;
+output NONE ;
+conclusion NONE ;
+end pseudo-Boolean proof ;
+"
+
+/-- `solution_excluding_shrunk_wrong_count` in the kernel form: `shrunkElab` claiming `2`. -/
+def shrunkWrongCountElab : String := "pseudo-Boolean proof version 3.0
+f 2;
+solx x2 *x1 *x3;
+solx ~x1 ~x2 x3;
+rup >= 1 : 3 2 1 4;
+output NONE ;
+conclusion ENUMERATION_COMPLETE 2 : 5;
+end pseudo-Boolean proof;
+"
+
+end CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunk
+end
+
+/-! ## Logics/Propositional/VeriPBSolxShrunk.lean -/
+
+section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunk
 
 open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Text
@@ -173,3 +510,53 @@ def tseitinSteps : List TopStep :=
   some (.enumComplete 4 7)
 
 end CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunk
+end
+
+/-! ## Logics/Propositional/VeriPBSolxShrunkDecide.lean -/
+
+section
+namespace CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunk
+
+open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Text
+
+/-- The compressed enumeration of `x1 ∨ x2 ∨ x3 ∨ x4` is accepted with
+`ENUMERATION_COMPLETE 15 : 6`. -/
+theorem clause4_accepted : checkOPB clause4Opb clause4Pbp = some (.enumComplete 15 6) := by
+  decide +kernel
+
+-- So the clause has exactly `15` projected solutions.
+example : ∃ I P, parseOPB clause4Opb = some I ∧ I.preserved = some P ∧
+    (projections I.constraints P).encard = 15 :=
+  encard_eq_of_checkOPB_enumComplete (out := none) clause4_accepted
+
+/-- The cover of `y ↔ (x1 ∨ x2)` by the subcubes `~x1 ~x2`, `x1 *x2` and `~x1 x2` is accepted
+with `ENUMERATION_COMPLETE 4 : 7`. -/
+theorem tseitin_accepted : checkOPB tseitinOpb tseitinPbp = some (.enumComplete 4 7) := by
+  decide +kernel
+
+/-- The single cube `*x1 *x2` is rejected: no value of `y` works for all four projections. -/
+theorem tseitinCube_rejected : checkOPB tseitinOpb tseitinCube = none := by
+  decide +kernel
+
+/-- The kernel proofs that VeriPB elaborates from its four accepted tests are accepted, with
+VeriPB's counts `5`, `4`, `6` and `2`. -/
+theorem veripb_shrunk_accepted :
+    checkOPB shrunkOpb shrunkElab = some (.enumComplete 5 5) ∧
+      checkOPB shrunkAllPreservedOpb shrunkAllPreservedElab = some (.enumComplete 4 2) ∧
+      checkOPB shrunkPropagationOpb shrunkPropagationElab = some (.enumComplete 6 7) ∧
+      checkOPB shrunkRepeatedOpb shrunkRepeatedElab = some (.enumComplete 2 3) := by
+  decide +kernel
+
+/-- `solution_excluding_shrunk_wrong_count`, in the kernel form, is rejected: the count is `5`,
+not `2`. -/
+theorem veripb_shrunk_wrongCount_rejected :
+    checkOPB shrunkWrongCountOpb shrunkWrongCountElab = none := by
+  decide +kernel
+
+-- So `x1 + x2 + x3 >= 1` and `~x1 + x2 >= 1` have exactly `5` projected solutions.
+example : ∃ I P, parseOPB shrunkOpb = some I ∧ I.preserved = some P ∧
+    (projections I.constraints P).encard = 5 :=
+  encard_eq_of_checkOPB_enumComplete (out := none) veripb_shrunk_accepted.1
+
+end CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunk
+end

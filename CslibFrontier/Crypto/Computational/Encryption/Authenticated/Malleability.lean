@@ -9,14 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Ciphertext-mauling attacks on symmetric ciphers
@@ -112,10 +115,8 @@ theorem isOraclePPT_maulCIAdversary {maul : ℕ → List Bool → List Bool}
 auxiliary input. -/
 theorem isQueryBounded_maulCIAdversary (maul : ℕ → List Bool → List Bool) (bit : Bool)
     (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (maulCIAdversary maul bit ctBound n aux).IsQueryBounded 1 := by
-  unfold maulCIAdversary
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind
-    (m := 0) fun _ => .pure _ 0
+    (maulCIAdversary maul bit ctBound n aux).IsQueryBounded 1 :=
+  ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind_pure
 
 private theorem singleton_contains_eq_false_of_ne {ct ct' : List Bool} (hne : ct' ≠ ct) :
     [ct].contains ct' = false := by
@@ -173,9 +174,8 @@ theorem not_oneTimeCiphertextIntegrity_of_maul (E : SymmetricCipher)
     (isOraclePPT_maulCIAdversary hmaulPoly bit hctBoundPoly)
   have hle : ∀ᶠ n in Filter.atTop, (1 : ℝ≥0) ≤
       Game.succProbability (ProbComp.eval (E.ciOneTimeGame (maulCIAdversary maul bit ctBound) n)) :=
-    Filter.eventually_atTop.mpr ⟨n₀, fun n hn => by
-      rw [E.eval_ciOneTimeGame_maulCIAdversary bit ctBound n (hctBound n) (hmaul n hn)]
-      simp [Game.succProbability]⟩
+    Filter.eventually_atTop.mpr ⟨n₀, fun n hn => (Game.succProbability_eq_one_iff.mpr
+      (E.eval_ciOneTimeGame_maulCIAdversary bit ctBound n (hctBound n) (hmaul n hn))).ge⟩
   exact not_negligible_const one_ne_zero (by negligible eventually hle)
 
 /-! ### The mauling distinguisher -/
@@ -207,11 +207,9 @@ theorem isOraclePPT_maulCCAAdversary {maul : ℕ → List Bool → List Bool}
 and one decryption query) at every security parameter and auxiliary input. -/
 theorem isQueryBounded_maulCCAAdversary (maul : ℕ → List Bool → List Bool) (target : Bool)
     (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (maulCCAAdversary maul target ctBound n aux).IsQueryBounded 2 := by
-  unfold maulCCAAdversary
-  refine .bind (m := 1) ?_ fun _ => .bind (m := 0) ?_ fun _ => .pure _ 0
-  all_goals
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    (maulCCAAdversary maul target ctBound n aux).IsQueryBounded 2 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ =>
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind_pure
 
 /-- The joint distribution of an honest key and a ciphertext of `bit^n` under it. -/
 private noncomputable abbrev encDist (E : SymmetricCipher) (bit : Bool) (n : ℕ) :
@@ -224,9 +222,7 @@ private theorem mem_support_encDist {E : SymmetricCipher} {bit : Bool} {n : ℕ}
     {p : List Bool × List Bool} (hp : p ∈ (E.encDist bit n).support) :
     p.1 ∈ (ProbComp.eval (E.keyGen n)).support ∧
       p.2 ∈ (ProbComp.eval (E.encrypt n p.1 (List.replicate n bit))).support := by
-  simp only [encDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hp
-  obtain ⟨k, hk, ct, hct, rfl⟩ := hp
+  supp_cases hp [encDist] with ⟨k, hk, ct, hct, rfl⟩
   exact ⟨hk, hct⟩
 
 private theorem eval_ccaOneTimeGame_maulCCAAdversary_eq_bind (E : SymmetricCipher)
@@ -344,10 +340,8 @@ theorem one_le_ccaOneTimeAdvantage_add_bad_of_maul (E : SymmetricCipher)
       Game.succProbability
         (ProbComp.eval (E.ccaOneTimeGame (maulCCAAdversary maul target ctBound) true n)) +
       Game.succProbability ((E.encDist true n).bind fun p => PMF.pure (bad true p.1 p.2)) := by
-    have h1 : (1 : ℝ≥0) =
-        Game.succProbability ((E.encDist true n).bind fun _ => PMF.pure true) := by
-      simp [Game.succProbability]
-    rw [h1, hworld true]
+    rw [← Game.succProbability_eq_one_iff.mpr (PMF.bind_const (E.encDist true n) (PMF.pure true)),
+      hworld true]
     refine Game.succProbability_bind_pure_le_add _ fun p hp _ => ?_
     obtain ⟨hk, hct⟩ := mem_support_encDist hp
     rcases (hmaul true p.1 hk p.2 hct).2 with hdec | hbad

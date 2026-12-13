@@ -125,11 +125,6 @@ private theorem validVars_iff {P : V → Prop} {φ ψ : Formula V} :
   simp only [Formula.iff, validVars_and, validVars_imp]
   tauto
 
-private theorem mem_atoms_iff {φ ψ : Formula V} {v : V} :
-    v ∈ (Formula.iff φ ψ).atoms ↔ v ∈ φ.atoms ∨ v ∈ ψ.atoms := by
-  simp only [Formula.iff, Proposition.atoms, List.mem_append]
-  tauto
-
 private theorem validVars_imps {P : V → Prop} {Δ : List (Formula V)} {R : Formula V}
     (hΔ : ∀ δ ∈ Δ, ValidVars P δ) (hR : ValidVars P R) : ValidVars P (imps Δ R) := by
   induction Δ with
@@ -144,10 +139,7 @@ private theorem imps_append (as bs : List (Formula V)) (R : Formula V) :
   | nil => rfl
   | cons a as ih => simp [imps_cons, ih]
 
-private theorem size_var (v : V) : (var v).size = 1 := rfl
 private theorem size_imp (φ ψ : Formula V) : (imp φ ψ).size = φ.size + ψ.size + 1 := rfl
-private theorem size_neg (φ : Formula V) : (Proposition.neg φ).size = φ.size + 2 := rfl
-private theorem size_bot : (⊥ : Formula V).size = 1 := rfl
 
 private theorem size_imps_le {Δ : List (Formula V)} {R : Formula V} {B : ℕ}
     (hΔ : ∀ δ ∈ Δ, δ.size ≤ B) : (imps Δ R).size ≤ Δ.length * (B + 1) + R.size := by
@@ -851,7 +843,7 @@ private theorem add_ext_pairs {n m : ℕ} (hm : m < n) {L : List (Formula (CookV
       · exact List.mem_cons_of_mem _ (hmem q hq)
     · intro χ hχ v hv
       rcases List.mem_cons.1 hχ with rfl | hχ
-      · simp only [extFormula, mem_atoms_iff, Proposition.atoms, List.mem_append,
+      · simp only [extFormula, Formula.mem_atoms_iff, Proposition.atoms, List.mem_append,
           List.mem_singleton] at hv
         rcases hv with rfl | rfl | rfl | rfl
         · exact Or.inr ⟨p, List.mem_cons_self, rfl⟩

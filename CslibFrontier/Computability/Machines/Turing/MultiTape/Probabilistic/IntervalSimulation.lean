@@ -171,10 +171,12 @@ variable (b : ℕ) [NeZero b]
 
 /-- The control record of finite storage: its control, the offset of every head in its block,
 and its output track. -/
-@[expose] def LocalCfg.blockControl (l : LocalCfg k State) : BlockControl k State b :=
-  (l.state, fun head => match head with
+@[expose] def LocalCfg.blockControl (l : LocalCfg k State) : BlockControl k State b where
+  state := l.state
+  offsets
     | none => (((l.inputPos : ℤ) - 1 : ℤ) : ZMod b)
-    | some h => ((l.workTapePos h : ℤ) : ZMod b), l.track)
+    | some h => ((l.workTapePos h : ℤ) : ZMod b)
+  track := l.track
 
 /-- The block index of every head of finite storage. -/
 @[expose] def LocalCfg.blockIndex (l : LocalCfg k State) : Option (Fin k) → ℤ
@@ -191,10 +193,8 @@ variable {b} {input : List Bool} {l : LocalCfg k State} {c : Cfg k Bool State in
 omit [NeZero b] in
 theorem LocalCfg.Represents.blockControl (h : l.Represents c) :
     l.blockControl b = c.blockControl b := by
-  simp only [LocalCfg.blockControl, Cfg.blockControl, h.state, h.track, h.inputPos,
-    h.workTapePos]
-  congr 2 with head : 1
-  cases head <;> simp
+  refine BlockControl.ext h.state (funext fun head => ?_) h.track
+  cases head <;> simp [LocalCfg.blockControl, Cfg.blockControl, h.inputPos, h.workTapePos]
 
 omit [NeZero b] in
 theorem LocalCfg.Represents.blockIndex (h : l.Represents c) :
@@ -229,11 +229,11 @@ with its head on cell `b + offset`, in the middle block. -/
 @[expose] def localStart (input : List Bool) (J : Option (Fin k) → ℤ)
     (cIn : BlockControl k State b) (wIn : Fin k → Fin 3 → ZMod b → Option Bool) :
     LocalCfg k State where
-  state := cIn.1
-  inputPos := (inputPosOfCoord input (b * J none + (cIn.2.1 none).val)).val
-  workTapes h := BiTape.ofCells (windowCells b (wIn h)) (b + (cIn.2.1 (some h)).val)
-  workTapePos h := b * J (some h) + (cIn.2.1 (some h)).val
-  track := cIn.2.2
+  state := cIn.state
+  inputPos := (inputPosOfCoord input (b * J none + (cIn.offsets none).val)).val
+  workTapes h := BiTape.ofCells (windowCells b (wIn h)) (b + (cIn.offsets (some h)).val)
+  workTapePos h := b * J (some h) + (cIn.offsets (some h)).val
+  track := cIn.track
 
 /-- The window cells hold the window: the cell at offset `c` from the start of the window is
 entry `c / b` of the window at `c mod b`. -/
@@ -281,9 +281,9 @@ theorem represents_localStart (input : List Bool) (J : Option (Fin k) → ℤ)
     (localStart b input J cIn wIn).Represents (embedCfg (input := input) b J cIn wIn) := by
   refine ⟨rfl, rfl, fun h z => ?_, rfl, (OutputSummary.ofList_toList _).symm⟩
   rw [localStart, BiTape.read_ofCells]
-  change _ = windowCell b J wIn h (b * J (some h) + (cIn.2.1 (some h)).val + z)
-  rw [show (b : ℤ) * J (some h) + (cIn.2.1 (some h)).val + z =
-      b * (J (some h) - 1) + (((b + (cIn.2.1 (some h)).val : ℕ) : ℤ) + z) by push_cast; ring,
+  change _ = windowCell b J wIn h (b * J (some h) + (cIn.offsets (some h)).val + z)
+  rw [show (b : ℤ) * J (some h) + (cIn.offsets (some h)).val + z =
+      b * (J (some h) - 1) + (((b + (cIn.offsets (some h)).val : ℕ) : ℤ) + z) by push_cast; ring,
     windowCell_eq]
 
 end Window

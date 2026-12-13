@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContraction
 public import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 public import Mathlib.Algebra.Polynomial.CoeffList
+public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRecovery
 import CslibFrontier.Computability.PolyTime.GaloisRingSeries
@@ -67,20 +68,30 @@ space bounds of Theorem D.1, is not formalized here (#1538).
 * `Cslib.Circuits.Frontier.cutCoeffs`: the first `ℓ` coefficients.
 * `Cslib.Circuits.Frontier.DescribedNetwork.polyContraction`: the contraction over `ℕ[V]`.
 * `Cslib.Circuits.Frontier.DescribedNetwork.truncContraction`: the contraction in `B_{P,ℓ}`.
-* `Cslib.Circuits.Frontier.specEntry`, `Cslib.Circuits.Frontier.DescribedNetwork.specNet`: the
-  network specialized at a point.
+* `Cslib.Circuits.Frontier.SpecDesc`, `Cslib.Circuits.Frontier.specEntry`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.specNet`: specialized descriptors and the network
+  specialized at a point.
 * `Cslib.Circuits.Frontier.interpRecover`: reading the truncated contraction off an interpolant.
+* `Cslib.Circuits.Frontier.DescribedNetwork.localDegree`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount`: per-vertex degree bounds of cut
+  entries and the resulting interpolation point count (original).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpContract`: the reduction to `ℓ = 1` over `A_P`.
 
 ## Main results
 
 * `Cslib.Circuits.Frontier.DescribedNetwork.truncContraction_congr`: the contraction depends only
   on the entries in `B_{P,ℓ}`.
-* `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le`: the degree bound.
+* `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le_sum`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le`: per-vertex (original)
+  and uniform degree bounds.
 * `Cslib.Circuits.Frontier.DescribedNetwork.val_contraction_specNet`: specialization is
   evaluation.
 * `Cslib.Circuits.Frontier.interpRecover_eq`: recovery from values at points with unit
   differences, for `f` irreducible modulo `2`.
+* `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount_le_pointCount`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.interpRecover_eq_truncContraction_of_localPointCount`:
+  the sum of actual local degrees plus one is at most the uniform point count and suffices for
+  recovery (original results).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpRecover_eq_truncContraction`: the truncated
   contraction from the specialized contractions, for `f` irreducible modulo `2`.
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpContract_eq`: the reduction is correct.
@@ -117,6 +128,14 @@ theorem getD_cutCoeffs (c : List ℕ) {ℓ i : ℕ} (hi : i < ℓ) :
 noncomputable def truncHom (P ℓ : ℕ) :
     ℕ[X] →+* (ZMod (2 ^ P))[X] ⧸ Ideal.span {(X ^ ℓ : (ZMod (2 ^ P))[X])} :=
   (Ideal.Quotient.mk _).comp (mapRingHom (Nat.castRingHom (ZMod (2 ^ P))))
+
+/-- `truncHom P ℓ` maps a natural polynomial by reducing coefficients modulo `2 ^ P` and taking
+the quotient class modulo `V ^ ℓ`. -/
+theorem truncHom_apply {P ℓ : ℕ} (p : ℕ[X]) :
+    truncHom P ℓ p =
+      Ideal.Quotient.mk (Ideal.span {(X ^ ℓ : (ZMod (2 ^ P))[X])})
+        (p.map (Nat.castRingHom (ZMod (2 ^ P)))) := by
+  rw [truncHom, RingHom.comp_apply, coe_mapRingHom]
 
 /-- **Two polynomials have the same image in `B_{P,ℓ}`** exactly when their coefficients below
 `ℓ` agree modulo `2 ^ P`. -/
@@ -170,16 +189,25 @@ theorem truncContraction_cutCoeffs (entry : T → List Bool → List ℕ) (P ℓ
     G.truncContraction (fun t bs => cutCoeffs ℓ (entry t bs)) P ℓ = G.truncContraction entry P ℓ :=
   truncContraction_congr G fun t bs i hi => by rw [getD_cutCoeffs _ hi]
 
+/-- Each vertex can have its own degree bound, tested only at words of its port length. -/
+theorem natDegree_polyContraction_le_sum {entry : T → List Bool → List ℕ}
+    (G : DescribedNetwork T) (d : List ℕ × T → ℕ)
+    (h : ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
+      (ofCoeffList (entry v.2 bs)).natDegree ≤ d v) :
+    (G.polyContraction entry).natDegree ≤ (G.vertices.map d).sum := by
+  refine natDegree_sum_le_of_forall_le _ _ fun x _ => (natDegree_list_prod_le _).trans ?_
+  rw [List.map_map]
+  exact List.sum_le_sum fun v hv => h v hv _ (by simp [wordBits])
+
 /-- **The degree bound**: if every entry has at most `ℓ` coefficients, the contraction over
 `ℕ[V]` has degree at most `(ℓ - 1) k` for `k` vertices. -/
 theorem natDegree_polyContraction_le {entry : T → List Bool → List ℕ} {ℓ : ℕ}
     (G : DescribedNetwork T) (h : ∀ t bs, (entry t bs).length ≤ ℓ) :
     (G.polyContraction entry).natDegree ≤ (ℓ - 1) * G.vertices.length := by
-  refine natDegree_sum_le_of_forall_le _ _ fun x _ => (natDegree_list_prod_le _).trans ?_
-  rw [List.map_map]
-  refine (List.sum_le_length_nsmul _ (ℓ - 1) fun d hd => ?_).trans (by simp [mul_comm])
-  obtain ⟨v, -, rfl⟩ := List.mem_map.mp hd
-  exact (natDegree_ofCoeffList_le _).trans (Nat.sub_le_sub_right (h _ _) 1)
+  refine (G.natDegree_polyContraction_le_sum (entry := entry) (fun _ => ℓ - 1)
+    (fun _ _ bs _ => (natDegree_ofCoeffList_le _).trans
+      (Nat.sub_le_sub_right (h _ bs) 1))).trans_eq ?_
+  rw [List.map_const', List.sum_replicate, smul_eq_mul, mul_comm]
 
 end DescribedNetwork
 
@@ -188,7 +216,17 @@ end DescribedNetwork
 /-- The descriptor of a vertex of a network specialized at a point: the original descriptor with
 the precision `P`, the truncation order `ℓ`, the coefficients `fl` of the modulus and the point
 `ζ`, a coefficient list of `A_P = (ℤ / 2 ^ P)[U] / (f)`. -/
-abbrev SpecDesc (T : Type*) : Type _ := T × ℕ × ℕ × List ℕ × List ℕ
+@[ext] structure SpecDesc (T : Type*) where
+  /-- The original vertex descriptor. -/
+  desc : T
+  /-- The precision `P`. -/
+  prec : ℕ
+  /-- The truncation order `ℓ`. -/
+  order : ℕ
+  /-- The modulus coefficients `fl`. -/
+  modulus : List ℕ
+  /-- The specialization point `ζ`. -/
+  point : List ℕ
 
 /-- The first `ℓ` coefficients of a list, each as a constant coefficient list of `A_P`. -/
 @[expose] def constCoeffs (ℓ : ℕ) (c : List ℕ) : List (List ℕ) :=
@@ -196,18 +234,18 @@ abbrev SpecDesc (T : Type*) : Type _ := T × ℕ × ℕ × List ℕ × List ℕ
 
 variable {T : Type*}
 
-/-- **The entry of a specialized descriptor** `(t, P, ℓ, fl, ζ)`: the value at `ζ` in `A_P`, by
+/-- **The entry of a specialized descriptor** `⟨t, P, ℓ, fl, ζ⟩`: the value at `ζ` in `A_P`, by
 Horner's rule, of the first `ℓ` coefficients of the entry of `t`. -/
-@[expose] def specEntry (entry : T → List Bool → List ℕ) :
-    SpecDesc T → List Bool → List ℕ
-  | (t, P, ℓ, fl, ζ), bs => peval P fl (constCoeffs ℓ (entry t bs)) ζ
+@[expose] def specEntry (entry : T → List Bool → List ℕ) (d : SpecDesc T) (bs : List Bool) :
+    List ℕ :=
+  peval d.prec d.modulus (constCoeffs d.order (entry d.desc bs)) d.point
 
 /-- Constant coefficient lists represent the polynomial of the coefficients in `A_p`. -/
 theorem pval_constCoeffs (p ℓ : ℕ) (fl c : List ℕ) :
     pval p fl (constCoeffs ℓ c) =
       (ofCoeffList (cutCoeffs ℓ c)).map (Nat.castRingHom (Ring p fl)) := by
   ext j
-  rw [NativeRecovery.coeff_pval, coeff_map, coeff_ofCoeffList]
+  rw [coeff_pval, coeff_map, coeff_ofCoeffList]
   by_cases hj : j < ℓ
   · rw [constCoeffs, List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map,
       List.getElem_range, val_singleton, getD_cutCoeffs _ hj, eq_natCast]
@@ -218,7 +256,7 @@ theorem pval_constCoeffs (p ℓ : ℕ) (fl c : List ℕ) :
 coefficients. -/
 theorem val_specEntry (entry : T → List Bool → List ℕ) (t : T) (P ℓ : ℕ) (fl ζ : List ℕ)
     (bs : List Bool) :
-    val P fl (specEntry entry (t, P, ℓ, fl, ζ) bs) =
+    val P fl (specEntry entry ⟨t, P, ℓ, fl, ζ⟩ bs) =
       ((ofCoeffList (cutCoeffs ℓ (entry t bs))).map (Nat.castRingHom (Ring P fl))).eval
         (val P fl ζ) := by
   rw [specEntry, peval_eq, pval_constCoeffs]
@@ -226,22 +264,22 @@ theorem val_specEntry (entry : T → List Bool → List ℕ) (t : T) (P ℓ : �
 namespace DescribedNetwork
 
 /-- **The network specialized at a point `ζ`**: the same ports, with each descriptor `t`
-replaced by `(t, P, ℓ, fl, ζ)`. -/
+replaced by `⟨t, P, ℓ, fl, ζ⟩`. -/
 @[expose] def specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
     DescribedNetwork (SpecDesc T) :=
-  ⟨G.numEdges, G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ))⟩
+  ⟨G.numEdges, G.vertices.map fun v => (v.1, ⟨v.2, P, ℓ, fl, ζ⟩)⟩
 
 @[simp] theorem numEdges_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
     (specNet P ℓ fl ζ G).numEdges = G.numEdges := rfl
 
 @[simp] theorem vertices_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
-    (specNet P ℓ fl ζ G).vertices = G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ)) := rfl
+    (specNet P ℓ fl ζ G).vertices = G.vertices.map fun v => (v.1, ⟨v.2, P, ℓ, fl, ζ⟩) := rfl
 
 /-- The contraction of a specialized network, for any evaluator, is that of the original network
 with the evaluator read at the specialized descriptors. -/
 theorem contraction_specNet {R : Type*} [CommSemiring R] (eval : SpecDesc T → List Bool → R)
     (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
-    (specNet P ℓ fl ζ G).contraction eval = G.contraction fun t bs => eval (t, P, ℓ, fl, ζ) bs := by
+    (specNet P ℓ fl ζ G).contraction eval = G.contraction fun t bs => eval ⟨t, P, ℓ, fl, ζ⟩ bs := by
   simp only [contraction, vertices_specNet, List.map_map, Function.comp_def]
   rfl
 
@@ -304,7 +342,7 @@ theorem interpRecover_eq {P ℓ : ℕ} {fl : List ℕ}
   have hpval : pval P fl (interp P fl pts ys) = Z' := hg.trans hZ.symm
   refine List.map_congr_left fun j _ => ?_
   have hval : val P fl ((interp P fl pts ys).getD j []) = val P fl [Z.coeff j] := by
-    rw [← NativeRecovery.coeff_pval, hpval, val_singleton, coeff_map, eq_natCast]
+    rw [← coeff_pval, hpval, val_singleton, coeff_map, eq_natCast]
   simpa using mod_eq_of_val_eq hval (length_pos_of_irreducible hirr)
 
 /-- **The binary digits are interpolation points of `A_P`.** The binary digits below
@@ -327,6 +365,52 @@ namespace DescribedNetwork
 vertices. -/
 @[expose] def pointCount (ℓ : ℕ) (G : DescribedNetwork T) : ℕ := (ℓ - 1) * G.vertices.length + 1
 
+/-- Largest degree of the cut entries of a vertex, allowing all binary words at its ports.
+Zero polynomials and constants both have natural degree zero. -/
+@[expose] noncomputable def localDegree (entry : T → List Bool → List ℕ)
+    (ℓ : ℕ) (v : List ℕ × T) : ℕ :=
+  (BitString.wordsOfLength v.1.length).sup fun bs =>
+    (ofCoeffList (cutCoeffs ℓ (entry v.2 bs))).natDegree
+
+/-- Number of points sufficient when each vertex is charged its maximum actual degree. -/
+@[expose] noncomputable def localPointCount (entry : T → List Bool → List ℕ)
+    (ℓ : ℕ) (G : DescribedNetwork T) : ℕ :=
+  (G.vertices.map (localDegree entry ℓ)).sum + 1
+
+/-- The local degree budget never needs more evaluations than the uniform order bound. -/
+theorem localPointCount_le_pointCount (entry : T → List Bool → List ℕ)
+    (ℓ : ℕ) (G : DescribedNetwork T) : G.localPointCount entry ℓ ≤ G.pointCount ℓ := by
+  unfold localPointCount pointCount
+  refine Nat.add_le_add_right ?_ 1
+  refine (List.sum_le_length_nsmul _ (ℓ - 1) fun d hd => ?_).trans (by simp [mul_comm])
+  obtain ⟨v, _, rfl⟩ := List.mem_map.mp hd
+  unfold localDegree
+  refine Finset.sup_le fun bs _ => ?_
+  exact (natDegree_ofCoeffList_le _).trans (by rw [length_cutCoeffs])
+
+/-- Interpolation from the sum of local degrees plus one points. Trimming the point list
+leaves the specialized networks and coefficient readout unchanged. -/
+theorem interpRecover_eq_truncContraction_of_localPointCount
+    {entry : T → List Bool → List ℕ} {P ℓ : ℕ} {fl : List ℕ}
+    (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))
+    (G : DescribedNetwork T) {pts ys : List (List ℕ)}
+    (hunit : Pairwise fun i j : Fin pts.length =>
+      IsUnit (val P fl (pts.getD i []) - val P fl (pts.getD j [])))
+    (hlen : G.localPointCount entry ℓ ≤ pts.length)
+    (hys : ∀ i < pts.length, val P fl (ys.getD i []) =
+      (specNet P ℓ fl (pts.getD i []) G).contraction fun d bs => val P fl (specEntry entry d bs)) :
+    interpRecover P ℓ fl pts ys = G.truncContraction entry P ℓ := by
+  rw [← truncContraction_cutCoeffs]
+  refine interpRecover_eq hirr hunit ?_ fun i hi =>
+    (hys i hi).trans (val_contraction_specNet entry P ℓ fl _ G)
+  refine (G.natDegree_polyContraction_le_sum
+    (entry := fun t bs => cutCoeffs ℓ (entry t bs)) (localDegree entry ℓ) ?_).trans_lt
+    (Nat.lt_of_succ_le hlen)
+  intro v _ bs hbs
+  unfold localDegree
+  exact Finset.le_sup (f := fun w => (ofCoeffList (cutCoeffs ℓ (entry v.2 w))).natDegree)
+    (BitString.mem_wordsOfLength.mpr hbs)
+
 /-- **The truncated contraction from the specialized contractions.** Let `f` be irreducible modulo
 `2`. At points with unit differences in `A_P`, more than `(ℓ - 1) k` of them, if `ys` are the
 contractions in `A_P` of the network specialized at the points, reading off the interpolant gives
@@ -340,10 +424,8 @@ theorem interpRecover_eq_truncContraction {entry : T → List Bool → List ℕ}
     (hys : ∀ i < pts.length, val P fl (ys.getD i []) =
       (specNet P ℓ fl (pts.getD i []) G).contraction fun d bs => val P fl (specEntry entry d bs)) :
     interpRecover P ℓ fl pts ys = G.truncContraction entry P ℓ := by
-  rw [← truncContraction_cutCoeffs]
-  exact interpRecover_eq hirr hunit
-    ((natDegree_polyContraction_le G fun _ _ => (length_cutCoeffs _ _).le).trans_lt hlen)
-    fun i hi => (hys i hi).trans (val_contraction_specNet entry P ℓ fl _ G)
+  exact interpRecover_eq_truncContraction_of_localPointCount hirr G hunit
+    ((G.localPointCount_le_pointCount entry ℓ).trans (Nat.succ_le_of_lt hlen)) hys
 
 /-- **The reduction to `ℓ = 1` over `A_P`**: contract, with `core`, the network specialized at
 each of the `(ℓ - 1) k + 1` binary-digit points of `A_P` for the modulus `fl`, and read the

@@ -8,17 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
-public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
-import Mathlib.Algebra.MvPolynomial.CommRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
@@ -183,10 +180,10 @@ theorem HasDeterminantalRepresentation.hasBorderDeterminantalRepresentation {f :
     {m : ℕ} (h : HasDeterminantalRepresentation f m) :
     HasBorderDeterminantalRepresentation f m := by
   obtain ⟨A, hA, rfl⟩ := h
-  refine ⟨MvPolynomial.map HahnSeries.C A.det, approximates_map_C A.det,
-    A.map (MvPolynomial.map HahnSeries.C), fun i j => (totalDegree_map_le _ _).trans (hA i j), ?_⟩
-  rw [RingHom.map_det]
-  rfl
+  let φ : MvPolynomial σ K →+* MvPolynomial σ K⸨X⸩ :=
+    MvPolynomial.map (HahnSeries.C : K →+* K⸨X⸩)
+  exact ⟨φ A.det, approximates_map_C A.det,
+    A.map φ, fun i j => (totalDegree_map_le _ _).trans (hA i j), (φ.map_det A).symm⟩
 
 /-- Border determinantal complexity never exceeds exact determinantal complexity. -/
 theorem borderDeterminantalComplexity_le_determinantalComplexity (f : MvPolynomial σ K) :
@@ -241,7 +238,7 @@ theorem totalDegree_le_of_hasBorderDeterminantalRepresentation {f : MvPolynomial
     (h : HasBorderDeterminantalRepresentation f m) : f.totalDegree ≤ m := by
   obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 h
   exact (totalDegree_le_of_approximates hQ).trans
-    ((totalDegree_det_le A 1 hA).trans_eq (by simp))
+    ((Cslib.ForMathlib.MvPolynomial.totalDegree_det_le A 1 hA).trans_eq (by simp))
 
 /-- **Degree lower bound**: `f.totalDegree ≤ borderDeterminantalComplexity f`. -/
 theorem totalDegree_le_borderDeterminantalComplexity (f : MvPolynomial σ K) :
@@ -346,12 +343,11 @@ polynomial over Laurent polynomials `K[T;T⁻¹]` whose degree does not increase
 private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T : ℤ) :
     ∃ u' : MvPolynomial σ K[T;T⁻¹],
       u'.totalDegree ≤ u.totalDegree ∧
-      OrdGe T (MvPolynomial.map LaurentPolynomial.toLaurentSeries u' - u) := by
+      OrdGe T (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial u' - u) := by
   classical
   let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncate T (u.coeff d))
   refine ⟨u', ?_, ?_⟩
-  · refine totalDegree_finsetSum_le fun d hd => (totalDegree_monomial_le d _).trans ?_
-    exact le_totalDegree hd
+  · total_degree
   · intro d i hi
     rw [AddMonoidAlgebra.coeff_sub_apply, coeff_map, HahnSeries.coeff_sub]
     have hcoeff : u'.coeff d = if d ∈ u.support then truncate T (u.coeff d) else 0 := by
@@ -395,7 +391,7 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     HasBorderDeterminantalRepresentation f m ↔
       ∃ A : Matrix (Fin m) (Fin m) (MvPolynomial σ K[T;T⁻¹]),
         (∀ i j, (A i j).totalDegree ≤ 1) ∧
-          Approximates (MvPolynomial.map LaurentPolynomial.toLaurentSeries A.det) f := by
+          Approximates (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial A.det) f := by
   constructor
   · intro h
     obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 h
@@ -412,9 +408,10 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     choose A' hA'deg hA'diff using fun i j => exists_laurentPolynomial_trunc (A i j) (M * m + 1)
     let A'M : Matrix (Fin m) (Fin m) (MvPolynomial σ K[T;T⁻¹]) := Matrix.of A'
     let Ã : Matrix (Fin m) (Fin m) (MvPolynomial σ K⸨X⸩) :=
-      A'M.map (MvPolynomial.map LaurentPolynomial.toLaurentSeries)
+      A'M.map (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial)
     refine ⟨A'M, fun i j => (hA'deg i j).trans (hA i j), fun d i hi => ?_⟩
-    have hÃdet : MvPolynomial.map LaurentPolynomial.toLaurentSeries A'M.det = Ã.det := by
+    have hÃdet :
+        MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial A'M.det = Ã.det := by
       rw [RingHom.map_det]
       rfl
     have h0 := ordGe_det_sub (A' := Ã) hM0 le_rfl hAM hA'diff d i (by omega)
@@ -422,10 +419,10 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     rw [hÃdet, h0, hQ d i hi]
   · rintro ⟨A, hA, hQ⟩
     refine hasBorderDeterminantalRepresentation_iff_exists_matrix.2
-      ⟨A.map (MvPolynomial.map LaurentPolynomial.toLaurentSeries),
+      ⟨A.map (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial),
         fun i j => (totalDegree_map_le _ _).trans (hA i j), ?_⟩
-    have hmap : (A.map (MvPolynomial.map LaurentPolynomial.toLaurentSeries)).det =
-        MvPolynomial.map LaurentPolynomial.toLaurentSeries A.det := by
+    have hmap : (A.map (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial)).det =
+        MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial A.det := by
       rw [RingHom.map_det]
       rfl
     rwa [hmap]
@@ -433,59 +430,6 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
 end Truncate
 
 /-! ### Affine-projection monotonicity -/
-
-private theorem approximates_of_powerSeries (Qps : MvPolynomial σ (PowerSeries K)) :
-    Approximates (MvPolynomial.map (HahnSeries.ofPowerSeries ℤ K) Qps)
-      (MvPolynomial.map PowerSeries.constantCoeff Qps) := by
-  intro d i hi
-  rw [coeff_map, coeff_map]
-  by_cases h0 : i = 0
-  · subst h0
-    simp only [↓reduceIte, ← PowerSeries.coeff_zero_eq_constantCoeff]
-    exact HahnSeries.ofPowerSeries_apply_coeff (Qps.coeff d) 0
-  · simp only [h0, ↓reduceIte]
-    rw [HahnSeries.ofPowerSeries_apply, HahnSeries.embDomain_of_notMem_range]
-    rintro ⟨n, hn⟩
-    change (n : ℤ) = i at hn
-    omega
-
-private theorem map_aeval_map_C {R S T : Type*} [CommRing R] [CommRing S] [CommRing T]
-    (φ : S →+* T) (ψ : R →+* S) (χ : R →+* T) (hcomp : φ.comp ψ = χ)
-    (ρ : τ → MvPolynomial σ R) (Q : MvPolynomial τ S) :
-    MvPolynomial.map φ (aeval (fun j => MvPolynomial.map ψ (ρ j)) Q) =
-      aeval (fun j => MvPolynomial.map χ (ρ j)) (MvPolynomial.map φ Q) := by
-  have h : (MvPolynomial.map φ).comp (aeval (fun j => MvPolynomial.map ψ (ρ j))).toRingHom =
-      (aeval (fun j => MvPolynomial.map χ (ρ j))).toRingHom.comp (MvPolynomial.map φ) := by
-    ext c
-    · simp
-    · simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, aeval_X, map_X,
-        MvPolynomial.map_map, hcomp]
-  exact RingHom.congr_fun h Q
-
-/-- Approximation commutes with any polynomial substitution over `K`, lifted entrywise along
-`HahnSeries.C : K →+* K⸨X⸩`. -/
-theorem Approximates.aeval_map_C {Q : MvPolynomial τ K⸨X⸩} {g : MvPolynomial τ K}
-    (hQ : Approximates Q g) (ρ : τ → MvPolynomial σ K) :
-    Approximates (aeval (fun j => MvPolynomial.map HahnSeries.C (ρ j)) Q) (aeval ρ g) := by
-  obtain ⟨Qps, hQps_eq, hQps_const⟩ := hQ.exists_powerSeries_eq
-  let Rps : MvPolynomial σ (PowerSeries K) :=
-    aeval (fun j => MvPolynomial.map PowerSeries.C (ρ j)) Qps
-  have hR_ls : MvPolynomial.map (HahnSeries.ofPowerSeries ℤ K) Rps =
-      aeval (fun j => MvPolynomial.map HahnSeries.C (ρ j)) Q := by
-    rw [← hQps_eq]
-    exact map_aeval_map_C (HahnSeries.ofPowerSeries ℤ K) PowerSeries.C HahnSeries.C
-      (RingHom.ext fun a => HahnSeries.ofPowerSeries_C (Γ := ℤ) a) ρ Qps
-  have hR_const : MvPolynomial.map (PowerSeries.constantCoeff : PowerSeries K →+* K) Rps =
-      aeval ρ g := by
-    rw [← hQps_const]
-    have hid : (PowerSeries.constantCoeff : PowerSeries K →+* K).comp (PowerSeries.C (R := K)) =
-        RingHom.id K := by
-      ext a
-      simp
-    simpa only [MvPolynomial.map_id] using
-      map_aeval_map_C PowerSeries.constantCoeff PowerSeries.C (RingHom.id K) hid ρ Qps
-  rw [← hR_ls, ← hR_const]
-  exact approximates_of_powerSeries Rps
 
 /-- General affine substitution (`∀ j, (ρ j).totalDegree ≤ 1`) preserves border determinantal
 representation size without overhead. -/
@@ -496,14 +440,12 @@ theorem HasBorderDeterminantalRepresentation.of_affine_subst {g : MvPolynomial �
   obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 hg
   let ρ' : τ → MvPolynomial σ K⸨X⸩ := fun j => MvPolynomial.map HahnSeries.C (ρ j)
   refine hasBorderDeterminantalRepresentation_iff_exists_matrix.2
-    ⟨A.map (aeval ρ'), fun i j =>
-      (totalDegree_aeval_le (fun k => (totalDegree_map_le _ _).trans (hρ k)) (A i j)).trans
-        (hA i j), ?_⟩
+    ⟨A.map (aeval ρ'), fun i j => by total_degree [Matrix.map_apply], ?_⟩
   have hdet : (A.map (aeval ρ')).det = aeval ρ' A.det := by
     rw [AlgHom.map_det]
     rfl
   rw [hdet]
-  exact hQ.aeval_map_C ρ
+  exact hQ.aeval fun j => approximates_map_C (ρ j)
 
 /-- Affine-projection monotonicity for border determinantal representations. -/
 theorem HasBorderDeterminantalRepresentation.of_isAffineProjection {f : MvPolynomial σ K}
@@ -548,11 +490,8 @@ private theorem homogenizeAffine_isHomogeneous {R : Type*} [CommRing R] {p : MvP
     subst hdz
     rw [mem_support_iff, AddMonoidAlgebra.coeff_sub_apply, coeff_zero_C, sub_self] at hd
     exact hd rfl
-  have hdeg_le : d.sum (fun _ e => e) ≤ 1 := by
-    have hsub : (p - C (p.coeff 0)).totalDegree ≤ 1 := by
-      rw [sub_eq_add_neg]
-      exact (totalDegree_add _ _).trans (max_le hp (by simp))
-    exact (le_totalDegree hd).trans hsub
+  have hdeg_le : d.sum (fun _ e => e) ≤ 1 :=
+    (le_totalDegree hd).trans (by total_degree : (p - C (p.coeff 0)).totalDegree ≤ 1)
   have hdeg_pos : 0 < d.sum (fun _ e => e) := by
     obtain ⟨j, hj⟩ := Finsupp.ne_iff.1 hdne
     exact lt_of_lt_of_le (Nat.pos_of_ne_zero hj)
@@ -876,20 +815,10 @@ theorem det_lmrBoundaryMatrix :
 private theorem totalDegree_lmrBoundaryMatrix_le (i j : Fin 3) :
     (lmrBoundaryMatrix K i j).totalDegree ≤ 1 := by
   rw [lmrBoundaryMatrix, Matrix.diagonal_mul]
-  have hdiag : ((![C (HahnSeries.single (-1 : ℤ) (1 : K)), 1, 1] :
-      Fin 3 → MvPolynomial (Fin 9) K⸨X⸩) i).totalDegree = 0 := by
-    fin_cases i <;> simp
-  have hskew : (lmrSkewMatrix K i j).totalDegree ≤ 1 := by
-    fin_cases i <;> fin_cases j <;> simp [lmrSkewMatrix, totalDegree_neg, totalDegree_X_le]
-  have hsym : (lmrSymMatrix K i j).totalDegree ≤ 1 := by
-    fin_cases i <;> fin_cases j <;> simp [lmrSymMatrix, totalDegree_X_le]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [hdiag, zero_add]
   simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul]
-  refine (totalDegree_add _ _).trans (max_le ((totalDegree_map_le _ _).trans hskew) ?_)
-  exact (totalDegree_mul _ _).trans (by
-    rw [totalDegree_C, zero_add]
-    exact (totalDegree_map_le _ _).trans hsym)
+  fin_cases i <;> fin_cases j <;> dsimp <;>
+    simp only [lmrSkewMatrix, lmrSymMatrix, Matrix.of_apply, Matrix.cons_val_zero,
+      Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons] <;> total_degree
 
 /-- `lmrBoundaryPoly K` has a border determinantal representation of size `3`. -/
 theorem hasBorderDeterminantalRepresentation_lmrBoundaryPoly :
@@ -907,22 +836,9 @@ theorem hasBorderDeterminantalRepresentation_lmrBoundaryPoly :
   rw [h2, add_zero]
 
 private theorem totalDegree_lmrBoundaryPoly_le : (lmrBoundaryPoly K).totalDegree ≤ 3 := by
-  have hX3 (a b c : Fin 9) :
-      (X a * X b * X c : MvPolynomial (Fin 9) K).totalDegree ≤ 3 :=
-    totalDegree_mul_le (totalDegree_mul_le (totalDegree_X_le a) (totalDegree_X_le b))
-      (totalDegree_X_le c)
-  have h2X3 (a b c : Fin 9) :
-      (2 * X a * X b * X c : MvPolynomial (Fin 9) K).totalDegree ≤ 3 := by
-    have h2 : (2 * X a : MvPolynomial (Fin 9) K).totalDegree ≤ 1 := by
-      rw [← map_ofNat (C : K →+* MvPolynomial (Fin 9) K)]
-      exact (totalDegree_C_mul_le _ _).trans (totalDegree_X_le a)
-    exact totalDegree_mul_le (totalDegree_mul_le h2 (totalDegree_X_le b)) (totalDegree_X_le c)
   unfold lmrBoundaryPoly
-  refine totalDegree_sub_le ?_ (h2X3 0 1 7)
-  refine totalDegree_add_le ?_ (h2X3 0 2 5)
-  refine totalDegree_sub_le ?_ (h2X3 1 2 4)
-  refine totalDegree_add_le ?_ (hX3 0 0 8)
-  exact totalDegree_add_le (hX3 2 2 3) (hX3 1 1 6)
+  simp only [← map_ofNat (C : K →+* MvPolynomial (Fin 9) K)]
+  total_degree
 
 private theorem coeff_lmrBoundaryPoly_witness :
     (lmrBoundaryPoly K).coeff (Finsupp.single 2 2 + Finsupp.single 3 1) = 1 := by

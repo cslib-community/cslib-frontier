@@ -15,7 +15,9 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.Linarith
@@ -72,20 +74,6 @@ private lemma binaryKL_eq_neg_binEntropy_sub {q p : ℝ} (hp0 : 0 < p) (hp1 : p 
   rw [hlog_div hp0.ne', hlog_div (sub_pos.mpr hp1).ne']
   ring
 
-private lemma hasDerivAt_binaryKL_left {p x : ℝ}
-    (hp0 : 0 < p) (hp1 : p < 1) (hx0 : 0 < x) (hx1 : x < 1) :
-    HasDerivAt (fun t : ℝ => binaryKL t p)
-      (Real.log x - Real.log (1 - x) - (Real.log p - Real.log (1 - p))) x := by
-  have heq : (fun t : ℝ => binaryKL t p) =ᶠ[nhds x]
-      fun t => -Real.binEntropy t - t * Real.log p - (1 - t) * Real.log (1 - p) :=
-    Filter.Eventually.of_forall fun _ => binaryKL_eq_neg_binEntropy_sub hp0 hp1
-  have hd_ent := (Real.hasDerivAt_binEntropy hx0.ne' hx1.ne).neg
-  have hd_lin1 := (hasDerivAt_id' x).mul_const (Real.log p)
-  have hd_lin2 := ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id' x)).mul_const
-    (Real.log (1 - p))
-  refine (((hd_ent.sub hd_lin1).sub hd_lin2).congr_of_eventuallyEq heq).congr_deriv ?_
-  ring
-
 private lemma hasDerivAt_logit {x : ℝ} (hx0 : 0 < x) (hx1 : x < 1) :
     HasDerivAt (fun t : ℝ => Real.log t - Real.log (1 - t)) (1 / (x * (1 - x))) x := by
   have h1x : 1 - x ≠ 0 := (sub_pos.mpr hx1).ne'
@@ -119,9 +107,13 @@ theorem binaryKL_bsc_le {p q ρ : ℝ}
       ((continuous_binaryKL_left (T p)).comp (by fun_prop))).continuousOn
   have hF_deriv {x : ℝ} (hx : x ∈ Set.Ioo (0 : ℝ) 1) : HasDerivAt F (F' x) x := by
     have hTx := hT hx.1.le hx.2.le
-    refine (((hasDerivAt_binaryKL_left hp0 hp1 hx.1 hx.2).const_mul (ρ ^ 2)).sub
-      ((hasDerivAt_binaryKL_left hTp.1 hTp.2 hTx.1 hTx.2).comp x (hdT x))).congr_deriv ?_
-    dsimp [F', logit]; ring
+    refine (((hasDerivAt_binaryKL_left hx.1 hx.2 hp0 hp1).const_mul (ρ ^ 2)).sub
+      ((hasDerivAt_binaryKL_left hTx.1 hTx.2 hTp.1 hTp.2).comp x (hdT x))).congr_deriv ?_
+    simp only [F', logit, Real.log_div hx.1.ne' hp0.ne',
+      Real.log_div (sub_pos.mpr hx.2).ne' (sub_pos.mpr hp1).ne',
+      Real.log_div hTx.1.ne' hTp.1.ne',
+      Real.log_div (sub_pos.mpr hTx.2).ne' (sub_pos.mpr hTp.2).ne']
+    ring
   have hF'_deriv {x : ℝ} (hx : x ∈ Set.Ioo (0 : ℝ) 1) :
       HasDerivAt F' (ρ ^ 2 * (1 / (x * (1 - x)) - 1 / (T x * (1 - T x)))) x := by
     have hTx := hT hx.1.le hx.2.le
@@ -140,23 +132,21 @@ theorem binaryKL_bsc_le {p q ρ : ℝ}
         exact mul_nonneg (sq_nonneg ρ)
           (sub_nonneg.mpr (one_div_le_one_div_of_le (mul_pos hx.1 (sub_pos.mpr hx.2)) hle))
   have hF'p : F' p = 0 := by simp [F']
+  have hIcc (a b : ℝ) : interior (Set.Icc a b) = Set.Ioo a b := interior_Icc
   have hF_left : AntitoneOn F (Set.Icc (0 : ℝ) p) := antitoneOn_of_hasDerivWithinAt_nonpos
     (convex_Icc 0 p) (hF_cont.mono (Set.Icc_subset_Icc_right hp1.le))
-    (fun x hx => by
-      rw [interior_Icc] at hx; exact (hF_deriv ⟨hx.1, hx.2.trans hp1⟩).hasDerivWithinAt)
-    fun x hx => by
-      rw [interior_Icc] at hx; exact hF'p ▸ hF'_mono ⟨hx.1, hx.2.trans hp1⟩ ⟨hp0, hp1⟩ hx.2.le
+    (fun x hx => (hF_deriv ⟨(hIcc 0 p ▸ hx).1, (hIcc 0 p ▸ hx).2.trans hp1⟩).hasDerivWithinAt)
+    (fun x hx => hF'p ▸ hF'_mono ⟨(hIcc 0 p ▸ hx).1, (hIcc 0 p ▸ hx).2.trans hp1⟩
+      ⟨hp0, hp1⟩ (hIcc 0 p ▸ hx).2.le)
   have hF_right : MonotoneOn F (Set.Icc p 1) := monotoneOn_of_hasDerivWithinAt_nonneg
     (convex_Icc p 1) (hF_cont.mono (Set.Icc_subset_Icc_left hp0.le))
-    (fun x hx => by
-      rw [interior_Icc] at hx; exact (hF_deriv ⟨hp0.trans hx.1, hx.2⟩).hasDerivWithinAt)
-    fun x hx => by
-      rw [interior_Icc] at hx; exact hF'p ▸ hF'_mono ⟨hp0, hp1⟩ ⟨hp0.trans hx.1, hx.2⟩ hx.1.le
+    (fun x hx => (hF_deriv ⟨hp0.trans (hIcc p 1 ▸ hx).1, (hIcc p 1 ▸ hx).2⟩).hasDerivWithinAt)
+    (fun x hx => hF'p ▸ hF'_mono ⟨hp0, hp1⟩
+      ⟨hp0.trans (hIcc p 1 ▸ hx).1, (hIcc p 1 ▸ hx).2⟩ (hIcc p 1 ▸ hx).1.le)
   have hFp : F p = 0 := by simp [F]
-  have hFq : 0 ≤ F q := by
-    rcases le_total q p with hqp | hpq
-    · exact hFp ▸ hF_left ⟨hq.1, hqp⟩ ⟨hp0.le, le_rfl⟩ hqp
-    · exact hFp ▸ hF_right ⟨le_rfl, hp1.le⟩ ⟨hpq, hq.2⟩ hpq
+  have hFq : 0 ≤ F q := (le_total q p).elim
+    (fun hqp => hFp ▸ hF_left ⟨hq.1, hqp⟩ ⟨hp0.le, le_rfl⟩ hqp)
+    (fun hpq => hFp ▸ hF_right ⟨le_rfl, hp1.le⟩ ⟨hpq, hq.2⟩ hpq)
   dsimp [F] at hFq; linarith
 
 end SingleBitSDPI
@@ -179,10 +169,7 @@ lemma noisyBitChannel_apply_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
 private lemma bind_noisyBitChannel_true_toReal (p : PMF Bool)
     (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
     (p.bind (noisyBitChannel ρ hρ) true).toReal = (1 - ρ) / 2 + ρ * (p true).toReal := by
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    ENNReal.toReal_add (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, noisyBitChannel_apply_toReal,
+  rw [bind_apply_toReal, Fintype.sum_bool, noisyBitChannel_apply_toReal,
     noisyBitChannel_apply_toReal, toReal_false_eq_one_sub]
   simp only [↓reduceIte, Bool.true_eq_false]
   ring
@@ -213,10 +200,7 @@ private lemma map_snd_true_toReal_eq_sum [Fintype υ] (ν : PMF (υ × Bool)) :
       ∑ u : υ, (ν.map Prod.fst u).toReal * (conditionalSnd ν u true).toReal := by
   conv_lhs => rw [← bind_conditionalSnd ν, PMF.map_bind]
   simp only [PMF.map_comp, Function.comp_def, show (fun x : Bool => x) = id from rfl, PMF.map_id,
-    PMF.bind_apply, tsum_fintype]
-  rw [ENNReal.toReal_sum fun u _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  exact Finset.sum_congr rfl fun _ _ => ENNReal.toReal_mul
+    bind_apply_toReal]
 
 /-- When the `Bool` marginal takes value `0` or `1`, every supported conditional equals it. -/
 private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bool))
@@ -226,14 +210,13 @@ private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bo
       (conditionalSnd ν u true).toReal = (ν.map Prod.snd true).toReal := by
   let := Fintype.ofFinite υ
   have hsum := (map_snd_true_toReal_eq_sum ν).symm
-  have hw1 : ∑ v : υ, (ν.map Prod.fst v).toReal = 1 := sum_toReal _
   rcases hc01 with h0 | h1
   · exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg).mp (hsum.trans h0) u
         (Finset.mem_univ u)).imp_right fun h => h.trans h0.symm
   · have hsum1 :
         ∑ v : υ, (ν.map Prod.fst v).toReal * (1 - (conditionalSnd ν v true).toReal) = 0 := by
-      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hsum.trans h1, sub_self]
+      rw [sum_toReal_mul_one_sub, hsum.trans h1, sub_self]
     exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg (sub_nonneg.mpr (toReal_apply_le_one _ _))).mp
         hsum1 u (Finset.mem_univ u)).imp_right fun h => (sub_eq_zero.mp h).symm.trans h1.symm
@@ -269,8 +252,7 @@ private lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
     have hp_lt1 : p_bar < 1 := lt_of_le_of_ne (toReal_apply_le_one _ _) hbd.2
     have hp_sum : p_bar = ∑ u : υ, w u * q u := map_snd_true_toReal_eq_sum ν
     have h1p_sum : 1 - p_bar = ∑ u : υ, w u * (1 - q u) := by
-      have hw1 : ∑ u : υ, w u = 1 := sum_toReal (ν.map Prod.fst)
-      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hp_sum]
+      rw [sum_toReal_mul_one_sub (ν.map Prod.fst), hp_sum]
     rw [mul_sub, mul_div_cancel₀ _ hlog2, Finset.mul_sum]
     have hlhs : ∑ u : υ, Real.log 2 * (w u * entropy (conditionalSnd ν u)) =
         ∑ u : υ, w u * Real.binEntropy (q u) := Finset.sum_congr rfl fun u _ => by
@@ -365,11 +347,9 @@ theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
     ν.map fun p => (p.1, if keep then some p.2 else none)
   have hpair : (jointZ.map fun ω => (ω.2.isSome, ω)) =
       (coin ⟨η, hη⟩).bind fun keep => (K keep).map (keep, ·) := by
-    dsimp [jointZ, erasureBitChannel, K]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp only [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    congr 1 with keep : 1; congr 1 with p : 1; cases keep <;> rfl
+    dsimp only [jointZ, erasureBitChannel, K]
+    pmf_swap with keep p
+    cases keep <;> rfl
   have hB : (jointZ.map fun ω => ω.2.isSome) = coin ⟨η, hη⟩ := by
     simpa only [PMF.map_comp, Function.comp_def, map_fst_bind_pair] using
       congrArg (PMF.map Prod.fst) hpair

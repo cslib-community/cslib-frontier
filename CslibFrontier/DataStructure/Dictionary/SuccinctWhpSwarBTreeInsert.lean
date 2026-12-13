@@ -28,6 +28,8 @@ specialized to `SuccinctWhp` parameters.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.descendSplitToLeaf_alloc_le`:
+  monotonicity of `sl.alloc` across `descendSplitToLeaf`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.btreeInsert_subtree_spec`:
   top-level subtree specification of `btreeInsert`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.node_bits_lt`:
@@ -436,6 +438,21 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
         omega
 
 /-! ## Section 2: Full `btreeInsert` specification and `ValidSlice` invariant -/
+
+/-- `descendSplitToLeaf` never shrinks the slice allocation counter, complementing the upper
+allocation bound in `btreeInsert_subtree_spec`. -/
+theorem descendSplitToLeaf_alloc_le (fp wV t : ℕ) (sl : BTreeSlice) (fuel cur q : ℕ) :
+    sl.alloc ≤ (descendSplitToLeaf fp wV t fuel sl cur q).1.alloc := by
+  induction fuel generalizing sl cur with
+  | zero => exact le_rfl
+  | succ f ih =>
+    unfold descendSplitToLeaf
+    dsimp only
+    split_ifs
+    · exact le_rfl
+    · exact (Nat.le_succ _).trans (ih ⟨sl.alloc + 1, sl.root, _⟩ _)
+    · exact (Nat.le_succ _).trans (ih ⟨sl.alloc + 1, sl.root, _⟩ _)
+    · exact ih _ _
 
 /-- Top-level subtree specification of `btreeInsert` on an already-initialized slice (`1 ≤ alloc`):
 increases height by at most `1` and excess-key split potential `(tMin - 2) * (alloc - 1) + 2 * pot`

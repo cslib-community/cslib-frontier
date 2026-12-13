@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -186,15 +187,10 @@ theorem exists_dir_card_bwLineDecode_ne_le {F : Type*} [Field F] [Fintype F] [De
   have hcard_dirs : (#((Finset.univ : Finset (Fin N → F)).erase 0) : ℝ) = (q : ℝ) ^ N - 1 := by
     rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fun,
       Fintype.card_fin, Nat.cast_sub hQ1, Nat.cast_pow, Nat.cast_one]
-  have havg_sum :
-      (∑ u ∈ (Finset.univ : Finset (Fin N → F)).erase 0,
-          (#{x | bwLineDecode g d e u x ≠ p x} : ℝ)) ≤
-        ∑ _u ∈ (Finset.univ : Finset (Fin N → F)).erase 0,
-          ((q : ℝ) * #A / ((q : ℝ) * #A / (q : ℝ) ^ N - (D : ℝ)) ^ 2) := by
-    rw [Finset.sum_const, nsmul_eq_mul, hcard_dirs]
-    refine hsum_le.trans (hcheb.trans_eq ?_)
-    ring
-  obtain ⟨u, hu_mem, hu_le⟩ := Finset.exists_le_of_sum_le hdirs_ne havg_sum
+  obtain ⟨u, hu_mem, hu_le⟩ := Finset.exists_le_of_sum_le_card_mul hdirs_ne
+    (f := fun u : Fin N → F => (#{x | bwLineDecode g d e u x ≠ p x} : ℝ))
+    (c := (q : ℝ) * #A / ((q : ℝ) * #A / (q : ℝ) ^ N - (D : ℝ)) ^ 2) <| by
+      rw [hcard_dirs]; exact hsum_le.trans (hcheb.trans_eq (by ring))
   exact ⟨u, (Finset.mem_erase.mp hu_mem).1, hu_le⟩
 
 private theorem lipton_of_card_ne_mul_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]

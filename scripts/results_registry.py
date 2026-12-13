@@ -12,6 +12,7 @@ Agent source checks are never classified as `human_reviewed` (`AGENTS.md`, Revie
 from __future__ import annotations
 
 import argparse
+import bisect
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -195,7 +196,14 @@ TOPIC_MAP = _build_topic_map()
 
 MODULE_RE = re.compile(r"CslibFrontier(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 REGISTRY_FILE_RE = re.compile(r"CslibFrontierResults(?:/[A-Za-z0-9_]+)+\.lean")
-REGISTER_CMD_RE = re.compile(r'^register_result\s+"([^"]+)"\s+where\b', re.M)
+REGISTER_CMD_RE = re.compile(r'^[ \t]*register_result\s+"([^"]+)"\s+where\b', re.M)
+_MASKED_REGISTER_CMD_RE = re.compile(r'^[ \t]*register_result\s+"[^"]*"\s+where\b', re.M)
+_REGISTER_PREFIX_RE = re.compile(r"[ \t]*register_result\s+")
+_REGISTER_WHERE_RE = re.compile(r"\s+where\b")
+_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?(CslibFrontier\.[A-Za-z0-9_.]+)",
+    re.M,
+)
 
 _LEGACY_CHECK_CLAUSE_RE = re.compile(
     r"(?:^|[.;]\s*)("
@@ -354,15 +362,35 @@ def registry_source_files(root: Path = ROOT) -> list[Path]:
     return files
 
 
+def _newline_offsets(text: str) -> list[int]:
+    """Sorted 0-based offsets of every `\\n` in `text`, for `O(log n)` line-number lookups."""
+    offsets: list[int] = []
+    pos = text.find("\n")
+    while pos != -1:
+        offsets.append(pos)
+        pos = text.find("\n", pos + 1)
+    return offsets
+
+
+def _line_number(newline_offsets: list[int], pos: int) -> int:
+    """1-based line number of 0-based character offset `pos` given `_newline_offsets(text)`."""
+    return bisect.bisect_left(newline_offsets, pos) + 1
+
+
 def resolve_registry_locations(root: Path = ROOT) -> dict[str, tuple[str, int]]:
     """Map each result slug declared under `CslibFrontierResults/` to `(rel_path, line)`."""
     locations: dict[str, tuple[str, int]] = {}
     for path in registry_source_files(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        for match in REGISTER_CMD_RE.finditer(text):
-            line = text.count("\n", 0, match.start()) + 1
-            locations.setdefault(match.group(1), (rel, line))
+        masked = mask_comments_and_strings(text)
+        newlines = _newline_offsets(text)
+        for match in _MASKED_REGISTER_CMD_RE.finditer(masked):
+            slug = _extract_register_slug(text, match.start())
+            if not slug:
+                continue
+            line = _line_number(newlines, match.start())
+            locations.setdefault(slug, (rel, line))
     return locations
 
 
@@ -639,8 +667,9 @@ def compiled_constants(entries: list[dict]) -> dict[str, dict]:
 
 _LEAN_STR_ESCAPE = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'"}
 _SOURCE_ITEM_RE = re.compile(
-    r'\{\s*paper\s*:=\s*([A-Za-z0-9_]+)\s*,\s*theorem\s*:=\s*(unverified|"(?:[^"\\]|\\.)*")\s*,'
-    r'\s*locator\s*:=\s*(unverified|"(?:[^"\\]|\\.)*")\s*\}',
+    r"\{\s*paper\s*:=\s*(?P<key>[A-Za-z0-9_]+)\s*,"
+    r'\s*theorem\s*:=\s*(?P<thm>unverified|"(?:[^"\\]|\\.)*"|r(?P<thash>#*)"(?:.*?)"(?P=thash))\s*,'
+    r'\s*locator\s*:=\s*(?P<loc>unverified|"(?:[^"\\]|\\.)*"|r(?P<lhash>#*)"(?:.*?)"(?P=lhash))\s*\}',
     re.S,
 )
 
@@ -663,27 +692,140 @@ def _unescape_lean_str(token: str) -> str:
 
 
 _LEAN_STR_TOKEN_RE = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+_LITERAL_START_RE = re.compile(r'[\'"]|(?<![\w\'!?.])r#*"')
 
 
-def _mask_strings(text: str) -> str:
-    return _LEAN_STR_TOKEN_RE.sub(
-        lambda m: '"' + "".join("\n" if ch == "\n" else " " for ch in m.group(0)[1:-1]) + '"',
-        text,
-    )
+def _match_lean_str_with_end(block: str, pos: int) -> tuple[str, int] | None:
+    """Decode a Lean ordinary (`"..."`) or raw (`r#*"..."#*`) string starting at `block[pos:]`."""
+    if pos >= len(block):
+        return None
+    if block[pos] == '"':
+        sm = _LEAN_STR_TOKEN_RE.match(block, pos)
+        return (_unescape_lean_str(sm.group(0)), sm.end()) if sm else None
+    if block[pos] == "r":
+        hashes_end = pos + 1
+        while hashes_end < len(block) and block[hashes_end] == "#":
+            hashes_end += 1
+        if hashes_end < len(block) and block[hashes_end] == '"':
+            close = '"' + "#" * (hashes_end - pos - 1)
+            end = block.find(close, hashes_end + 1)
+            if end != -1:
+                return block[hashes_end + 1 : end], end + len(close)
+    return None
+
+
+def _extract_register_slug(text: str, pos: int) -> str | None:
+    """Extract the slug string from a `register_result <str> where` header at `text[pos:]`."""
+    id_m = REGISTER_CMD_RE.match(text, pos)
+    if id_m:
+        return id_m.group(1)
+    prefix = _REGISTER_PREFIX_RE.match(text, pos)
+    if not prefix:
+        return None
+    slug_res = _match_lean_str_with_end(text, prefix.end())
+    if slug_res is None:
+        return None
+    slug, end_pos = slug_res
+    return slug if _REGISTER_WHERE_RE.match(text, end_pos) else None
+
+
+def _mask_strings_from_masks(comment_masked: str, syntax_masked: str) -> str:
+    """Restore outer `"` delimiters for string/raw-string literals onto `syntax_masked`.
+
+    `comment_masked` and `syntax_masked` come from `check_hygiene.masks(text)`, which already
+    lexes nested comments, ordinary strings, raw strings (`r#*"..."#*`), and char literals
+    (`'"'`). Character literals remain blanked while string and raw-string literals keep outer
+    `"` delimiters and blanked interiors at exact character offsets and newlines.
+    """
+    out = list(syntax_masked)
+    i = 0
+    size = len(comment_masked)
+    while i < size:
+        match = _LITERAL_START_RE.search(comment_masked, i)
+        if not match:
+            break
+        j = match.start()
+        tok = match.group(0)
+        if tok == "'":
+            lit = check_hygiene.CHAR_LITERAL.match(comment_masked, j)
+            i = lit.end() if lit else j + 1
+        elif tok == '"':
+            pos = j + 1
+            while pos < size:
+                sm = check_hygiene.STRING_SPECIAL.search(comment_masked, pos)
+                if not sm:
+                    raise ValueError("Unterminated comment or string")
+                hit = sm.start()
+                if comment_masked[hit] == "\\" and hit + 1 < size:
+                    pos = hit + 2
+                else:
+                    out[j] = '"'
+                    out[hit] = '"'
+                    i = hit + 1
+                    break
+            else:
+                raise ValueError("Unterminated comment or string")
+        else:
+            close = '"' + tok[1:-1]
+            end = comment_masked.find(close, match.end())
+            if end < 0:
+                raise ValueError("Unterminated comment or string")
+            close_end = end + len(close)
+            out[j] = '"'
+            out[close_end - 1] = '"'
+            i = close_end
+    return "".join(out)
 
 
 def mask_comments_and_strings(text: str) -> str:
-    """Blank Lean comments and string interiors (keeping quote delimiters and exact offsets)."""
-    return _mask_strings(check_hygiene.masks(text)[0])
+    """Blank Lean comments, char literals, and string/raw-string interiors (keeping quote
+    delimiters on strings/raw strings and exact offsets/newlines)."""
+    comment_masked, syntax_masked = check_hygiene.masks(text)
+    return _mask_strings_from_masks(comment_masked, syntax_masked)
+
+
+class _MalformedFieldError(ValueError):
+    """Raised when a bracketed `register_result` field is present but syntactically malformed."""
+
+
+def _extract_bracket_field(field: str, masked: str) -> tuple[int, int] | None:
+    """Return `(inner_start, inner_end)` for a balanced `field := [...]` clause in `masked`.
+
+    `masked` must already have comments and string interiors blanked so brackets inside prose or
+    comments cannot skew nesting. Returns `None` if `field :=` is absent; raises
+    `_MalformedFieldError` if `field :=` is present without a balanced `[...]` list or repeats.
+    """
+    pattern = re.compile(rf"(?<![.\w']){field}\s*:=\s*")
+    m = pattern.search(masked)
+    if not m:
+        return None
+    pos = m.end()
+    if pos >= len(masked) or masked[pos] != "[":
+        raise _MalformedFieldError(f"Expected '[' after `{field} :=`")
+    depth = 1
+    i = pos + 1
+    n = len(masked)
+    while i < n and depth > 0:
+        ch = masked[i]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                if pattern.search(masked, i + 1):
+                    raise _MalformedFieldError(f"Duplicate `{field} :=` field")
+                return pos + 1, i
+        i += 1
+    raise _MalformedFieldError(f"Unclosed '[' in `{field} :=`")
 
 
 def _extract_str_field(field: str, block: str, masked: str) -> str | None:
-    """Read `field := "..."` at syntax level (ignoring matches inside comments or strings)."""
-    m = re.search(rf"\b{field}\s*:=\s*", masked)
+    """Read `field := "..."` (or `r#"..."#`) at syntax level (ignoring comments/strings)."""
+    m = re.search(rf"(?<![.\w']){field}\s*:=\s*", masked)
     if not m:
         return None
-    sm = _LEAN_STR_TOKEN_RE.match(block, m.end())
-    return _unescape_lean_str(sm.group(0)) if sm else None
+    res = _match_lean_str_with_end(block, m.end())
+    return res[0] if res is not None else None
 
 
 def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[dict]:
@@ -699,43 +841,44 @@ def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[di
     for path in registry_source_files(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        comment_masked = check_hygiene.masks(text)[0]
-        masked_file = _mask_strings(comment_masked)
-        imports = [
-            m.group(1)
-            for m in re.finditer(
-                r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", masked_file, re.M
-            )
-        ]
-        matches = list(re.finditer(r'^register_result\s+"[^"]*"\s+where\b', masked_file, re.M))
+        comment_masked, syntax_masked = check_hygiene.masks(text)
+        masked_file = _mask_strings_from_masks(comment_masked, syntax_masked)
+        newlines = _newline_offsets(text)
+        imports = list(dict.fromkeys(m.group(1) for m in _IMPORT_RE.finditer(masked_file)))
+        matches = list(_MASKED_REGISTER_CMD_RE.finditer(masked_file))
         for idx, match in enumerate(matches):
             start = match.start()
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-            id_m = REGISTER_CMD_RE.match(text, start)
-            if not id_m:
+            line = _line_number(newlines, start)
+            slug = _extract_register_slug(text, start)
+            if not slug:
                 if strict:
-                    line = text.count("\n", 0, start) + 1
                     raise ValueError(f"Could not parse register_result header in {rel}:{line}")
                 continue
-            slug = id_m.group(1)
             block = text[start:end]
             masked = masked_file[start:end]
-            line = text.count("\n", 0, start) + 1
             title = _extract_str_field("title", block, masked)
             topic = _extract_str_field("topic", block, masked)
             scope = _extract_str_field("scope", block, masked)
-            thms_m = re.search(r"\btheorems\s*:=\s*\[([^\]]*)\]", masked, re.S)
-            if title is None or topic is None or scope is None or not thms_m:
+            try:
+                thms_span = _extract_bracket_field("theorems", masked)
+                cors_span = _extract_bracket_field("corollaries", masked)
+                srcs_span = _extract_bracket_field("sources", masked)
+            except _MalformedFieldError as err:
+                if strict:
+                    raise ValueError(
+                        f"Could not parse register_result {slug!r} in {rel}:{line}: {err}"
+                    ) from err
+                continue
+            if title is None or topic is None or scope is None or thms_span is None:
                 if strict:
                     raise ValueError(
                         f"Could not parse register_result {slug!r} in {rel}:{line}"
                     )
                 continue
-            cors_m = re.search(r"\bcorollaries\s*:=\s*\[([^\]]*)\]", masked, re.S)
-            srcs_m = re.search(r"\bsources\s*:=\s*\[(.*?)\]\s*theorems\b", masked, re.S)
-            orig_m = re.search(r"\boriginal\s*:=\s*(true|false)\b", masked)
+            orig_m = re.search(r"(?<![.\w'])original\s*:=\s*(true|false)\b", masked)
             rev_m = re.search(
-                r"\breview\s*:=\s*(\.?(?:recorded|agentReviewed|externalAgentReviewed|humanReviewed))\b",
+                r"(?<![.\w'])review\s*:=\s*(\.?(?:recorded|agentReviewed|externalAgentReviewed|humanReviewed))\b",
                 masked,
             )
             review_note = _extract_str_field("reviewNote", block, masked) or ""
@@ -743,29 +886,32 @@ def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[di
             def parse_idents(raw: str) -> list[str]:
                 return [tok.strip() for tok in raw.split(",") if tok.strip()]
 
-            theorems = parse_idents(thms_m.group(1))
-            corollaries = parse_idents(cors_m.group(1)) if cors_m else []
+            theorems = parse_idents(masked[thms_span[0] : thms_span[1]])
+            corollaries = (
+                parse_idents(masked[cors_span[0] : cors_span[1]]) if cors_span is not None else []
+            )
             sources = []
-            if srcs_m:
-                raw_srcs = comment_masked[start + srcs_m.start(1) : start + srcs_m.end(1)]
+            if srcs_span is not None:
+                src_start, src_end = srcs_span
+                raw_srcs = comment_masked[start + src_start : start + src_end]
                 for sm in _SOURCE_ITEM_RE.finditer(raw_srcs):
-                    key, raw_thm, raw_loc = sm.groups()
+                    key = sm.group("key")
+                    raw_thm = sm.group("thm")
+                    raw_loc = sm.group("loc")
+                    thm_val = None if raw_thm == "unverified" else _match_lean_str_with_end(raw_thm, 0)
+                    loc_val = None if raw_loc == "unverified" else _match_lean_str_with_end(raw_loc, 0)
                     sources.append(
                         {
                             "bib_key": key,
-                            "source_theorem": (
-                                None if raw_thm == "unverified" else _unescape_lean_str(raw_thm)
-                            ),
-                            "locator": (
-                                None if raw_loc == "unverified" else _unescape_lean_str(raw_loc)
-                            ),
+                            "source_theorem": None if thm_val is None else thm_val[0],
+                            "locator": None if loc_val is None else loc_val[0],
                         }
                     )
                 if strict:
                     expected_srcs = len(
-                        re.findall(r"\bpaper\s*:=", masked[srcs_m.start(1) : srcs_m.end(1)])
+                        re.findall(r"\bpaper\s*:=", masked[src_start:src_end])
                     )
-                    if len(sources) != expected_srcs:
+                    if len(sources) != expected_srcs or (raw_srcs.strip() and not sources):
                         raise ValueError(
                             f"Could not parse all source items for {slug!r} in {rel}:{line} "
                             f"(parsed {len(sources)} of {expected_srcs})"
@@ -805,8 +951,9 @@ def collect_from_source(root: Path | None = None) -> list[dict]:
 
 def bibliography_links(root: Path) -> dict[str, str]:
     text = (root / "references.bib").read_text(encoding="utf-8")
+    newlines = _newline_offsets(text)
     return {
-        m.group(1): REPOSITORY + "references.bib#L" + str(text.count("\n", 0, m.start()) + 1)
+        m.group(1): REPOSITORY + "references.bib#L" + str(_line_number(newlines, m.start()))
         for m in check_hygiene.BIB_KEY_RE.finditer(text)
     }
 

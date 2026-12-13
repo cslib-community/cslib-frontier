@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Foundations.LinearAlgebra.ThresholdMoments
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -169,12 +170,10 @@ theorem isPTF_one_threshold (n j : ℕ) : IsPTF 1 (threshold n j) := by
       (sub_mem (const_mem_lowDegree 1 _) weight_mem_lowDegree) hS
   · rw [threshold_apply]
     by_cases h : j ≤ weight x
-    · have : (j : ℝ) ≤ weight x := by exact_mod_cast h
-      simp only [h, decide_true, signVal_true]
-      linarith
-    · have : (weight x : ℝ) + 1 ≤ j := by exact_mod_cast (by omega : weight x + 1 ≤ j)
-      simp only [h, decide_false, signVal_false]
-      linarith
+    · simp only [h, decide_true, signVal_true]
+      cast_linarith
+    · simp only [h, decide_false, signVal_false]
+      cast_linarith [show weight x + 1 ≤ j by omega]
 
 /-- A Boolean function whose Fourier coefficients, read as signs, vanish outside `T` is a
 polynomial threshold function over `T`: the sign of itself. -/

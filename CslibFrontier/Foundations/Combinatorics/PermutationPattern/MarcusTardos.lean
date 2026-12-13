@@ -398,12 +398,9 @@ private theorem permutationExtremal_one_le {k : ℕ} (p : Equiv.Perm (Fin k)) :
 empty-supremum convention `Finset.sup ∅ Finset.card = 0`, whereas for `k = 1`, `∅` avoids `p` and
 the maximum is attained at `0`. -/
 theorem permutationExtremal_eq_zero_of_le_one {k : ℕ} (hk : k ≤ 1)
-    (p : Equiv.Perm (Fin k)) (n : ℕ) : permutationExtremal p n = 0 := by
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl
-  · exact Nat.eq_zero_of_le_zero <| permutationExtremal_le fun S hS =>
-      (hS (containsPermutation_zero p S)).elim
-  · exact Nat.eq_zero_of_le_zero <| permutationExtremal_le fun S hS => by
-      simp [eq_empty_of_avoidsPermutation_one hS]
+    (p : Equiv.Perm (Fin k)) (n : ℕ) : permutationExtremal p n = 0 :=
+  Nat.eq_zero_of_le_zero <| permutationExtremal_le fun S hS => by
+    simp [eq_empty_of_avoidsPermutation_of_le_one hk hS]
 
 /-- `permutationExtremal p` is monotone in the grid dimension. -/
 theorem permutationExtremal_monotone {k : ℕ} (p : Equiv.Perm (Fin k)) :

@@ -15,15 +15,15 @@ public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Blum–Goldwasser encryption on binary words
+# Goldreich–Levin Blum–Goldwasser encryption variant on binary words
 
 This module instantiates the Goldreich–Levin inner-product variant of Blum–Goldwasser public-key
 encryption (`CslibFrontier/Crypto/Computational/BlumGoldwasser.lean`) on binary words over a
@@ -44,7 +44,7 @@ Blum-modulus generator `gen : ℕ → ProbComp BlumDesc`:
 * `Cslib.Crypto.BlumGoldwasser.bgStream`, `Cslib.Crypto.BlumGoldwasser.decryptNat`: elementary
   stream encryption/decryption on natural numbers and bit lists.
 * `Cslib.Crypto.BlumGoldwasser.keyGen`, `Cslib.Crypto.BlumGoldwasser.encrypt`,
-  `Cslib.Crypto.BlumGoldwasser.decrypt`: the word-level Blum–Goldwasser scheme.
+  `Cslib.Crypto.BlumGoldwasser.decrypt`: the word-level Goldreich–Levin Blum–Goldwasser variant.
 
 ## Main results
 
@@ -212,16 +212,17 @@ theorem decryptNat_bgStream {p q : ℕ} (h : IsBlumModulus p q) (mask : List Boo
 
 /-! ### The scheme on binary words -/
 
-/-- **Blum–Goldwasser key generation** over a Blum-modulus generator `gen`: draw `d ← gen n` and
-output public key `N = d.p * d.q` and secret key `⟨d.p, d.q⟩`. -/
+/-- Key generation for the Goldreich–Levin Blum–Goldwasser variant over a Blum-modulus generator
+`gen`: draw `d ← gen n` and output public key `N = d.p * d.q` and secret key `⟨d.p, d.q⟩`. -/
 @[expose] noncomputable def keyGen (gen : ℕ → ProbComp BlumDesc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let d ← gen n
   return (encNat d.modulus, encProd encNat encNat (d.p, d.q))
 
-/-- **Blum–Goldwasser encryption** of `m : List Bool` under public key `pk = N`: sample `r < N`
-from `n + |N|` fair coins, replace non-units by `1`, sample a uniform `|N|`-bit mask, run
-`bgStream N mask (powMod N s₀ 2) m`, and encode `(mask, finalState, ctBits)`. -/
+/-- Encryption for the Goldreich–Levin Blum–Goldwasser variant of `m : List Bool` under public key
+`pk = N`: sample `r < N` from `n + |N|` fair coins, replace non-units by `1`, sample a uniform
+`|N|`-bit mask, run `bgStream N mask (powMod N s₀ 2) m`, and encode
+`(mask, finalState, ctBits)`. -/
 @[expose] noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : List Bool) :
     ProbComp (List Bool) := do
   let N := ofBits pk
@@ -231,8 +232,8 @@ from `n + |N|` fair coins, replace non-units by `1`, sample a uniform `|N|`-bit 
   let res := bgStream N mask (powMod N s₀ 2) m
   return encProd encBits (encProd encNat encBits) (mask, res.1, res.2)
 
-/-- **Blum–Goldwasser decryption** of `ct = ⟨mask, ⟨finalState, ctBits⟩⟩` under secret key
-`sk = ⟨p, q⟩`. -/
+/-- Decryption for the Goldreich–Levin Blum–Goldwasser variant of
+`ct = ⟨mask, ⟨finalState, ctBits⟩⟩` under secret key `sk = ⟨p, q⟩`. -/
 @[expose] def decrypt (sk ct : List Bool) : List Bool :=
   let p := ofBits (undelimit sk)
   let q := ofBits (dropDelimited sk)
@@ -300,19 +301,12 @@ theorem computableInPolyTime_bgStream {α : Type} {input : α ↪ List Bool}
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × (ℕ × List Bool)) × Bool =>
         bgStreamStep q.1.1 q.1.2 q.2) (encProd (encProd EP EP) encBool) EP := by
-    have := ComputableInPolyTime.natBits
-    have := ComputableInPolyTime.bool_xor
+    have _ := ComputableInPolyTime.bool_xor
     realize_ppt [bgStreamStep]
-  have hbound : PolyBounded (fun a => (input a).length) (fun a =>
-      2 * ((encNat (s a)).length + (encNat (N a)).length + 1) + 2 + (m a).length) := by
-    have h1 := hs.polyBounded_length
-    have h2 := hN.polyBounded_length
-    have h3 : PolyBounded (fun a => (input a).length) (fun a => (m a).length) := by
-      simpa only [encBits_apply] using hm.polyBounded_length
-    exact (((PolyBounded.const 2).mul ((h1.add h2).add (PolyBounded.const 1))).add
-      (PolyBounded.const 2)).add h3
   have hfold := ComputableInPolyTime.foldlWith (encP := EP) (encA := encBool) (encL := encBits)
-    (encB := EP) (hN.prod hmask) hm (hs.prod (.const [])) hstep hbound
+    (encB := EP) (hN.prod hmask) hm (hs.prod (.const [])) hstep
+    (B := fun a => 2 * ((encNat (s a)).length + (encNat (N a)).length + 1) + 2 + (m a).length)
+    (by growth_poly)
     (fun a i hi => bgStream_foldl_length_le (N a) (mask a) (s a) (m a) i hi)
   exact hfold.fst'.prod (ComputableInPolyTime.bitsReverse.comp hfold.snd')
 
@@ -329,20 +323,16 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp BlumDesc}
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  have := ComputableInPolyTime.bitsToNat
   realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  have hord : ComputableInPolyTime (fun p : ℕ × ℕ => blumOrder p.1 p.2)
-      (encProd encNat encNat) encNat := by
-    realize_ppt [blumOrder]
-  have hsqrt : ComputableInPolyTime (fun p : ℕ × ℕ => blumSqrtExp p.1 p.2)
-      (encProd encNat encNat) encNat := by
-    realize_ppt [blumSqrtExp]
-  have := ComputableInPolyTime.bitsToNat
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => blumOrder p.1 p.2)
+      (encProd encNat encNat) encNat := by realize_ppt [blumOrder]
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => blumSqrtExp p.1 p.2)
+      (encProd encNat encNat) encNat := by realize_ppt [blumSqrtExp]
   realize_ppt [decrypt, decryptNat]
 
 /-! ### Perfect correctness -/
@@ -368,9 +358,9 @@ theorem exists_of_mem_support_encrypt {n N : ℕ} {m ct : List Bool}
   obtain ⟨r, _, mask, _, rfl⟩ := hct
   exact ⟨unitOrOne N r, mask, coprime_unitOrOne N r, rfl⟩
 
-/-- **Perfect correctness of word-level Blum–Goldwasser encryption**: for every key pair in the
-support of `keyGen gen n`, every bit-word message `m`, and every ciphertext `ct` in the support
-of `encrypt n pk m`, decryption recovers `m`. -/
+/-- Perfect correctness of the word-level Goldreich–Levin Blum–Goldwasser variant: for every key
+pair in the support of `keyGen gen n`, every bit-word message `m`, and every ciphertext `ct` in the
+support of `encrypt n pk m`, decryption recovers `m`. -/
 theorem decrypt_encrypt {gen : ℕ → ProbComp BlumDesc} {n : ℕ} {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support) (m : List Bool)
     {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support) :

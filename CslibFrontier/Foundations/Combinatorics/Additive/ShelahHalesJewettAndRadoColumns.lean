@@ -22,6 +22,8 @@ public import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.LinearAlgebra.Span.Defs
 
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
@@ -204,11 +206,7 @@ private def shelahStepEmbL {p n p1 : ℕ} (h : p1 = p + n) : Fin p ↪ Fin p1 :=
     fun _ _ heq => Fin.ext (by simpa using congrArg Fin.val heq)⟩
 
 private def shelahStepEmbR {p n p1 : ℕ} (h : p1 = p + n) : Fin n ↪ Fin p1 :=
-  ⟨fun j => Fin.cast h.symm (Fin.natAdd p j),
-    fun _ _ heq => Fin.ext <| by
-      have hv := congrArg Fin.val heq
-      simp only [Fin.val_cast, Fin.val_natAdd] at hv
-      omega⟩
+  ⟨fun j => Fin.cast h.symm (Fin.natAdd p j), by fin_index⟩
 
 private theorem shelahStepEmbL_val {p n p1 : ℕ} (h : p1 = p + n) (i : Fin p) :
     (shelahStepEmbL h i).val = i.val := rfl
@@ -270,19 +268,13 @@ private theorem shelah_cube_step_disjoint {m p n p1 : ℕ} (hpref : p1 = p + n)
     intro x hx1 hx2
     rcases Finset.mem_map.mp hx1 with ⟨i₁, _, rfl⟩
     rcases Finset.mem_map.mp hx2 with ⟨j₂, _, heq⟩
-    have hv : p + j₂.val = i₁.val := by
-      simpa only [shelahStepEmbL_val, shelahStepEmbR_val] using congrArg Fin.val heq
-    have hi₁lt := i₁.isLt
-    omega
+    fin_index [shelahStepEmbL_val, shelahStepEmbR_val]
   · simp only [h1, h2, ↓reduceDIte]
     rw [Finset.disjoint_left]
     intro x hx1 hx2
     rcases Finset.mem_map.mp hx1 with ⟨j₁, _, rfl⟩
     rcases Finset.mem_map.mp hx2 with ⟨i₂, _, heq⟩
-    have hv : i₂.val = p + j₁.val := by
-      simpa only [shelahStepEmbL_val, shelahStepEmbR_val] using congrArg Fin.val heq
-    have hi₂lt := i₂.isLt
-    omega
+    fin_index [shelahStepEmbL_val, shelahStepEmbR_val]
   · exact absurd (Fin.ext (by omega)) hne
 
 private theorem shelah_cube_step_line_left {k' m p n p1 : ℕ} (hpref : p1 = p + n)
@@ -318,9 +310,7 @@ private theorem shelah_cube_step_line_left {k' m p n p1 : ℕ} (hpref : p1 = p +
       congr 1
     · simp only [htm, ↓reduceDIte] at ht
       rcases Finset.mem_map.mp ht with ⟨j, _, heq⟩
-      have hv : p + j.val = i.val := by
-        simpa only [shelahStepEmbR_val] using congrArg Fin.val heq
-      omega
+      fin_index [shelahStepEmbR_val]
   · have hnot0 : ∀ t : Fin m, i₀ ∉ W t := fun t ht => by
       have hmem : i ∈ W' t.castSucc := by
         dsimp only [W']
@@ -348,34 +338,23 @@ private theorem shelah_cube_step_line_right {k' m p n p1 : ℕ} (hpref : p1 = p 
   intro g_m Wlast G' W'
   have hi_lt : i.val < p1 := i.isLt
   let j₀ : Fin n := ⟨i.val - p, by omega⟩
-  have hi_eq : i = shelahStepEmbR hpref j₀ := Fin.ext <| by
-    rw [shelahStepEmbR_val]
-    dsimp only [j₀]
-    omega
+  have hi_eq : i = shelahStepEmbR hpref j₀ := by fin_index [shelahStepEmbR_val, j₀]
   have hG'_val : ∀ γ, G' γ i = g_m (γ (Fin.last m)) j₀ := fun γ => by
     dsimp only [G']
-    have hcast : Fin.cast hpref i = Fin.natAdd p j₀ := Fin.ext <| by
-      simp only [Fin.val_cast, Fin.val_natAdd, j₀]
-      omega
+    have hcast : Fin.cast hpref i = Fin.natAdd p j₀ := by fin_index [j₀]
     rw [hcast, appendFin_natAdd]
   refine ⟨fun t ht γ => ?_, fun hnot => ?_⟩
   · dsimp only [W'] at ht
     by_cases htm : t.val < m
     · simp only [htm, ↓reduceDIte] at ht
       rcases Finset.mem_map.mp ht with ⟨i₁, _, heq⟩
-      have hv : i₁.val = i.val := by
-        simpa only [shelahStepEmbL_val] using congrArg Fin.val heq
-      have hi₁lt := i₁.isLt
-      omega
+      fin_index [shelahStepEmbL_val]
     · simp only [htm, ↓reduceDIte] at ht
       rcases Finset.mem_map.mp ht with ⟨j₁, hj₁, heq⟩
       have hj_eq : j₁ = j₀ := (shelahStepEmbR hpref).injective (heq.trans hi_eq)
       subst hj_eq
       have hfilt := (Finset.mem_filter.mp hj₁).right
-      have ht_last : t = Fin.last m := Fin.ext <| by
-        have := t.isLt
-        simp only [Fin.val_last]
-        omega
+      have ht_last : t = Fin.last m := by fin_index
       rw [hG'_val γ, ht_last]
       dsimp only [g_m]
       rw [ite_eq_right (by omega), ite_eq_left hfilt.right]
@@ -443,10 +422,7 @@ private theorem shelah_cube_step_ins {k' r m p n p1 s s0 N : ℕ} (hk' : 1 ≤ k
   rw [appendFin_ext_cast hpref hps_m1, appendFin_ext_cast hpref hps_m1]
   by_cases htm : t.val < m
   · let t₀ : Fin m := ⟨t.val, htm⟩
-    have hlast_ne : Fin.last m ≠ t := fun h => by
-      have hv := congrArg Fin.val h
-      simp only [Fin.val_last] at hv
-      omega
+    have hlast_ne : Fin.last m ≠ t := by fin_index
     have hpref_upd : ∀ sym : Fin (k' + 1),
         (fun v : Fin m => Function.update γ t sym v.castSucc) =
           Function.update (fun v : Fin m => γ v.castSucc) t₀ sym := fun sym => by
@@ -455,8 +431,7 @@ private theorem shelah_cube_step_ins {k' r m p n p1 s s0 N : ℕ} (hk' : 1 ≤ k
       · subst hv
         have : t₀.castSucc = t := Fin.ext rfl
         simp [this]
-      · have hne' : v.castSucc ≠ t :=
-          fun h => hv (Fin.ext (congrArg (fun x : Fin (m + 1) => x.val) h))
+      · have hne' : v.castSucc ≠ t := by fin_index [t₀]
         simp [Function.update_of_ne hne', Function.update_of_ne hv]
     rw [Function.update_of_ne hlast_ne, Function.update_of_ne hlast_ne,
       hpref_upd lastSym, hpref_upd prevSym]
@@ -475,10 +450,7 @@ private theorem shelah_cube_step_ins {k' r m p n p1 s s0 N : ℕ} (hk' : 1 ≤ k
       · simp only [Fin.val_cast, h1, ↓reduceDIte]
     rw [hassoc, hassoc]
     exact hGins t₀ (fun v => γ v.castSucc) u'
-  · have ht_last : t = Fin.last m := Fin.ext <| by
-      have := t.isLt
-      simp only [Fin.val_last]
-      omega
+  · have ht_last : t = Fin.last m := by fin_index
     subst ht_last
     have hpref_eq : ∀ sym : Fin (k' + 1),
         (fun v : Fin m => Function.update γ (Fin.last m) sym v.castSucc) =
@@ -605,9 +577,7 @@ private theorem hales_jewett_lift_cube {k' r M : ℕ} (hk' : 1 ≤ k')
         (fun idx : Fin N => appendFin (G₀ γ') s0 (Fin.cast h.symm idx)) = G γ' := fun γ' h => by
       funext idx
       dsimp only [appendFin, G]
-      have hlt : (Fin.cast h.symm idx).val < N - shelahSuffixSum k' r M (M - M) := by
-        simp only [Fin.val_cast]
-        omega
+      have hlt : (Fin.cast h.symm idx).val < N - shelahSuffixSum k' r M (M - M) := by fin_index
       rw [dite_eq_left hlt]
       rfl
     rw [heq_app _ (Nat.sub_add_cancel (shelahSuffixSum_mono k' r M (Nat.sub_le M M))),
@@ -1270,12 +1240,7 @@ private theorem deuber_mpc_step_hit {m' p c r'' d₀ d₁ : ℕ} (hc : 1 ≤ c)
       rw [Fin.sum_univ_castSucc, hy_cast]
       simp only [x, Fin.snoc_castSucc, Fin.snoc_last, yZ, lam₀, w]
       push_cast
-      rw [add_mul, Finset.sum_mul, mul_add, mul_add, mul_add, Finset.mul_sum]
-      have hterm : ∀ j : Fin (m' + 1),
-          lam j.castSucc * ((c : ℤ) * (z j : ℤ) * (d₀ : ℤ)) =
-            (c : ℤ) * (lam j.castSucc * (z j : ℤ) * (d₀ : ℤ)) := fun j => by ring
-      rw [Finset.sum_congr rfl fun j _ => hterm j]
-      ring
+      sum_ring
     dsimp only
     rw [hval_eq]
     exact ⟨hv_pos, hv_ub, hv_gt, hv_col.trans hy_col⟩
@@ -1349,11 +1314,7 @@ private theorem deuber_mpc_step_miss {m' p c r'' d₁ : ℕ} (hc : 1 ≤ c) (hd�
     rw [hrhs]
     dsimp only [v', x]
     push_cast
-    have hterm : ∀ j : Fin (m' + 2),
-        lam j * ((c : ℤ) ^ 2 * (d₁ : ℤ) * (x' j : ℤ)) =
-          (c : ℤ) ^ 2 * (d₁ : ℤ) * (lam j * (x' j : ℤ)) := fun j => by ring
-    rw [mul_add, Finset.mul_sum, Finset.sum_congr rfl fun j _ => hterm j]
-    ring
+    sum_ring
   dsimp only
   rw [hval_eq, Int.toNat_natCast]
   refine ⟨(ht_bound t).left, (ht_bound t).right, by positivity, ?_⟩
@@ -1818,8 +1779,7 @@ private theorem rado_ordPart_witness {s t : ℕ} {A : Matrix (Fin s) (Fin t) ℤ
       rw [hzero, Int.cast_zero]
     rw [← hcast]
     push_cast
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _
+    sum_ring
   · push Not at h0
     rcases h0 with ⟨u, hu0, i₀, hi₀⟩
     refine ⟨u, Pi.single (M := fun _ => ℤ) i₀ (1 : ℤ), fun v hv _ _ => by
@@ -1901,15 +1861,7 @@ private theorem rado_prime_pow_dvd_block {s t p : ℕ}
       rw [hAx]
       simp
     rw [← h0]
-    simp only [Matrix.mulVec, dotProduct, coeff]
-    calc (∑ j : Fin t, (∑ i : Fin s, α i * A i j) * (x j : ℤ))
-        = ∑ j : Fin t, ∑ i : Fin s, α i * (A i j * (x j : ℤ)) :=
-          Finset.sum_congr rfl fun j _ => by
-            rw [Finset.sum_mul]
-            exact Finset.sum_congr rfl fun i _ => mul_assoc _ _ _
-      _ = ∑ i : Fin s, ∑ j : Fin t, α i * (A i j * (x j : ℤ)) := Finset.sum_comm
-      _ = ∑ i : Fin s, α i * ∑ j : Fin t, A i j * (x j : ℤ) :=
-          Finset.sum_congr rfl fun i _ => (Finset.mul_sum _ _ _).symm
+    sum_ring [Matrix.mulVec, dotProduct, coeff]
   have hdvd_hi : ((p : ℤ) ^ (val u₀ + 1)) ∣
       ∑ u ∈ univ.filter (fun u : Fin π.fst.val => u₀ < u), ∑ j ∈ P u, coeff j * (x j : ℤ) :=
     Finset.dvd_sum fun u hu => Finset.dvd_sum fun j hj => by
@@ -1962,9 +1914,7 @@ private theorem rado_prime_divides_block_sum {s t p d : ℕ} (hp : p.Prime)
   have hp_dvd_diff : (p : ℤ) ∣
       (∑ j ∈ P u₀, coeff j * (m j : ℤ)) - (d : ℤ) * ∑ j ∈ P u₀, coeff j := by
     rw [show (∑ j ∈ P u₀, coeff j * (m j : ℤ)) - (d : ℤ) * ∑ j ∈ P u₀, coeff j =
-        ∑ j ∈ P u₀, coeff j * ((m j : ℤ) - (d : ℤ)) by
-      rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun j _ => by ring]
+        ∑ j ∈ P u₀, coeff j * ((m j : ℤ) - (d : ℤ)) by sum_ring]
     exact Finset.dvd_sum fun j _ => dvd_mul_of_dvd_right
       ⟨((m j / p : ℕ) : ℤ), by
         have hdiv := Nat.div_add_mod (m j) p
@@ -2107,11 +2057,7 @@ private theorem rado_mulVec_zero_of_mpc {s t m c : ℕ} {A : Matrix (Fin s) (Fin
         ∑ u : Fin (m + 1), (c : ℚ) * (y u : ℚ) * (ρ u k * (A i k : ℚ)) := fun k => by
       rw [hx_cast k]
       push_cast
-      rw [mul_add, Finset.mul_sum]
-      congr 1
-      exact Finset.sum_congr rfl fun u _ => by
-        rw [hb_cast k u]
-        ring
+      sum_ring [hb_cast k]
     rw [Finset.sum_congr rfl fun k _ => hexp k, Finset.sum_add_distrib]
     congr 1
     · rw [← hPcov, Finset.sum_biUnion fun u _ v _ hne => hPdisj hne]
@@ -2120,8 +2066,7 @@ private theorem rado_mulVec_zero_of_mpc {s t m c : ℕ} {A : Matrix (Fin s) (Fin
       exact Finset.sum_congr rfl fun j hj => by
         rw [hblk_eq hj]
         ring
-    · rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun u _ => (Finset.mul_sum _ _ _).symm
+    · sum_ring
   rw [hstep1, ← Finset.sum_add_distrib]
   refine Finset.sum_eq_zero fun u _ => ?_
   rw [← mul_add]

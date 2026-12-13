@@ -14,10 +14,11 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.ProdL2
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -212,31 +213,10 @@ section KrivineLift
 `M.PosSemidef` satisfies `M = B * Bᵀ` for some `B : Matrix ι ι ℝ`. -/
 private theorem exists_mul_transpose_self_of_posSemidef {ι : Type*} [Fintype ι] {M : Matrix ι ι ℝ}
     (hM : M.PosSemidef) : ∃ B : Matrix ι ι ℝ, ∀ i j, ∑ k, B i k * B j k = M i j := by
-  classical
-  have hH : M.IsHermitian := hM.isHermitian
-  let ev : ι → ℝ := hH.eigenvalues
-  let U : Matrix ι ι ℝ := (hH.eigenvectorUnitary : Matrix ι ι ℝ)
-  let B : Matrix ι ι ℝ := Matrix.of fun i k => U i k * √(ev k)
-  refine ⟨B, fun i j => ?_⟩
-  have hspec := congrFun (congrFun hH.spectral_theorem i) j
-  simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
-    Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, star_trivial,
-    Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq] at hspec
-  rw [hspec]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  have hinner : ∑ x : ι, U i x * (if x = k then ev x else 0) = U i k * ev k := by
-    rw [Finset.sum_eq_single k]
-    · simp
-    · intro x _ hx; simp [hx]
-    · intro h; exact (h (Finset.mem_univ k)).elim
-  change B i k * B j k = (∑ x : ι, U i x * (if x = k then ev x else 0)) * U j k
-  rw [hinner]
-  have hev0 : 0 ≤ ev k := hM.eigenvalues_nonneg k
-  have hsq : √(ev k) * √(ev k) = ev k := Real.mul_self_sqrt hev0
-  simp only [B, Matrix.of_apply]
-  calc U i k * √(ev k) * (U j k * √(ev k))
-      = U i k * (√(ev k) * √(ev k)) * U j k := by ring
-    _ = U i k * ev k * U j k := by rw [hsq]
+  obtain ⟨w, hw⟩ := hM.exists_gram_vectors (Equiv.refl ι)
+  refine ⟨Matrix.of fun i k => (w i).ofLp k, fun i j => ?_⟩
+  simpa only [Matrix.of_apply, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, star_trivial,
+    mul_comm] using hw i j
 
 /-- **Krivine's finite-dimensional sine-lift** [Krivine1979]: for any unit vectors `u i` (`i : m`)
 and `v j` (`j : n`) in a real inner product space `H`, there exist unit vectors `X i, Y j` in
@@ -415,9 +395,7 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
           refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
           simp_rw [mul_assoc]
           rw [integral_const_mul, hshep i j]
-      _ = (2 * c / Real.pi) * ∑ i, ∑ j, A i j * ⟪u i, v j⟫ := by
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+      _ = (2 * c / Real.pi) * ∑ i, ∑ j, A i j * ⟪u i, v j⟫ := by sum_ring
   have hle_norm : |∫ g : E, F g ∂μ| ≤ A.inftyToOneNorm := by
     calc |∫ g : E, F g ∂μ|
         ≤ ∫ g : E, |F g| ∂μ := abs_integral_le_integral_abs
@@ -484,25 +462,20 @@ theorem cutNorm_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A : Mat
       (∑ i, ∑ j, A i j * sgn true * sgn (τ j)) +
       (∑ i, ∑ j, A i j * sgn (σ i) * sgn true) +
       (∑ i, ∑ j, A i j * sgn (σ i) * sgn (τ j)) := by
-    have hsum : ∀ i : m, ∀ j : n,
-        (if i ∈ S ∧ j ∈ T then (4 : ℝ) * A i j else 0) =
-          A i j * sgn true * sgn true + A i j * sgn true * sgn (τ j) +
-          A i j * sgn (σ i) * sgn true + A i j * sgn (σ i) * sgn (τ j) := fun i j => by
-      by_cases hi : i ∈ S <;> by_cases hj : j ∈ T <;>
-        · simp only [σ, τ, sgn, hi, hj, decide_true, decide_false, and_true, and_false,
-            Bool.false_eq_true, ↓reduceIte]
-          ring
-    have hlhs : 4 * ∑ i ∈ S, ∑ j ∈ T, A i j =
-        ∑ i : m, ∑ j : n, if i ∈ S ∧ j ∈ T then (4 : ℝ) * A i j else 0 := by
-      rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ S)]
-      · refine Finset.sum_congr rfl fun i hi => ?_
-        rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ T)]
-        · exact Finset.sum_congr rfl fun j hj => by simp [hi, hj]
-        · intro j _ hj; simp [hj]
-      · intro i _ hi
-        exact Finset.sum_eq_zero fun j _ => by simp [hi]
-    rw [hlhs]
-    simp_rw [hsum, Finset.sum_add_distrib]
+    have hS (f : m → ℝ) : ∑ i ∈ S, f i = ∑ i, (if i ∈ S then (1 : ℝ) else 0) * f i := by
+      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
+        Finset.univ_inter]
+    have hT (f : n → ℝ) : ∑ j ∈ T, f j = ∑ j, (if j ∈ T then (1 : ℝ) else 0) * f j := by
+      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
+        Finset.univ_inter]
+    have hσ (i : m) : sgn (σ i) = 2 * (if i ∈ S then (1 : ℝ) else 0) - 1 := by
+      by_cases hi : i ∈ S <;>
+        (simp only [sgn, σ, hi, decide_true, decide_false, ↓reduceIte]; norm_num)
+    have hτ (j : n) : sgn (τ j) = 2 * (if j ∈ T then (1 : ℝ) else 0) - 1 := by
+      by_cases hj : j ∈ T <;>
+        (simp only [sgn, τ, hj, decide_true, decide_false, ↓reduceIte]; norm_num)
+    have htrue : sgn true = 1 := rfl
+    sum_ring [hS, hT, hσ, hτ, htrue]
   have h1 := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) (fun _ => true)
   have h2 := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) τ
   have h3 := abs_sum_sign_le_inftyToOneNorm A σ (fun _ => true)
@@ -532,45 +505,19 @@ theorem inftyToOneNorm_le_four_mul_cutNorm {m n : Type*} [Fintype m] [Fintype n]
   let Sneg : Finset m := Finset.univ.filter fun i => σ i = false
   let Tpos : Finset n := Finset.univ.filter fun j => τ j = true
   let Tneg : Finset n := Finset.univ.filter fun j => τ j = false
-  have hsplit_inner : ∀ i : m,
-      ∑ j : n, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-        (if σ i then (1 : ℝ) else -1) * ((∑ j ∈ Tpos, A i j) - ∑ j ∈ Tneg, A i j) := by
-    intro i
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j => τ j = true)]
-    have hTneg : Finset.univ.filter (fun j : n => ¬ τ j = true) = Tneg := by
-      ext j; simp [Tneg]
-    rw [hTneg]
-    have hpos : ∑ j ∈ Tpos, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-        (if σ i then (1 : ℝ) else -1) * ∑ j ∈ Tpos, A i j := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      simp [(Finset.mem_filter.mp hj).2, mul_comm]
-    have hneg : ∑ j ∈ Tneg, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-        -((if σ i then (1 : ℝ) else -1) * ∑ j ∈ Tneg, A i j) := by
-      rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      simp [(Finset.mem_filter.mp hj).2]
-    rw [hpos, hneg]; ring
   have hsplit : ∑ i : m, ∑ j : n,
       A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
       (∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - (∑ i ∈ Spos, ∑ j ∈ Tneg, A i j) -
       (∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j) + (∑ i ∈ Sneg, ∑ j ∈ Tneg, A i j) := by
-    simp_rw [hsplit_inner]
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => σ i = true)]
-    have hSneg : Finset.univ.filter (fun i : m => ¬ σ i = true) = Sneg := by
-      ext i; simp [Sneg]
-    rw [hSneg]
-    have hpos : ∑ i ∈ Spos,
-        (if σ i then (1 : ℝ) else -1) * ((∑ j ∈ Tpos, A i j) - ∑ j ∈ Tneg, A i j) =
-        (∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - ∑ i ∈ Spos, ∑ j ∈ Tneg, A i j := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i hi => by simp [(Finset.mem_filter.mp hi).2]
-    have hneg : ∑ i ∈ Sneg,
-        (if σ i then (1 : ℝ) else -1) * ((∑ j ∈ Tpos, A i j) - ∑ j ∈ Tneg, A i j) =
-        (∑ i ∈ Sneg, ∑ j ∈ Tneg, A i j) - ∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i hi => by simp [(Finset.mem_filter.mp hi).2]
-    rw [hpos, hneg]; ring
+    have hsgn (b : Bool) : (if b then (1 : ℝ) else -1) =
+        (if b = true then (1 : ℝ) else 0) - (if b = false then 1 else 0) := by cases b <;> norm_num
+    have hS (P : m → Prop) [DecidablePred P] (g : m → ℝ) :
+        ∑ i ∈ Finset.univ.filter P, g i = ∑ i, (if P i then (1 : ℝ) else 0) * g i := by
+      simp only [Finset.sum_filter, ite_mul, one_mul, zero_mul]
+    have hT (P : n → Prop) [DecidablePred P] (g : n → ℝ) :
+        ∑ j ∈ Finset.univ.filter P, g j = ∑ j, (if P j then (1 : ℝ) else 0) * g j := by
+      simp only [Finset.sum_filter, ite_mul, one_mul, zero_mul]
+    sum_ring [Spos, Sneg, Tpos, Tneg, hsgn, hS, hT]
   rw [hsplit]
   have h1 := abs_sum_le_cutNorm A Spos Tpos
   have h2 := abs_sum_le_cutNorm A Spos Tneg

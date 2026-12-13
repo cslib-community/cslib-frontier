@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time incidence instruction emission
@@ -82,17 +79,10 @@ private theorem computableInPolyTime_edgeColor {α : Type} {input : α ↪ List 
     (hg : ComputableInPolyTime g input encAndOrGraph)
     (he : ComputableInPolyTime e input encNat) :
     ComputableInPolyTime (fun a => edgeColor (g a) (e a)) input encColor := by
-  have hl : ComputableInPolyTime (fun a => (g a).vertices.flatMap Vertex.ports) input
-      (encWeightedPorts encNat) := by fun_prop
-  have hp : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.port.edge)
-      (encProd input (encWeightedPort encNat)) encNat := by fun_prop
-  have he' := he.comp (ComputableInPolyTime.fst input (encWeightedPort encNat))
-  have hw : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.weight)
-      (encProd input (encWeightedPort encNat)) encNat := by fun_prop
-  have ht := ComputableInPolyTime.bool_and' (hp.beq he') (hw.beq (.const 2))
-  have hc : ComputableInPolyTime (fun b => if b then Color.blue else Color.red)
-      encBool encColor := .of_finite _
-  exact hc.comp (ComputableInPolyTime.anyWithInput hl ht)
+  have hpred : ComputableInPolyTime (fun a => ((g a).vertices.flatMap Vertex.ports).any
+      fun p => p.port.edge == e a && p.weight == 2) input encBool := by polytime
+  exact (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encColor)
+    fun b => if b then .blue else .red).comp hpred
 
 @[fun_prop]
 private theorem computableInPolyTime_wire {α : Type} {input : α ↪ List Bool}

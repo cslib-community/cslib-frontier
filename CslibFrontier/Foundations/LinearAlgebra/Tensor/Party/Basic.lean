@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Order.Monoid.Unbundled.Defs
+public import Mathlib.Algebra.Ring.Hom.Defs
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
@@ -48,6 +49,7 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
 * `Cslib.PartyTensor.localApply`: one linear map on each leg, applied to an array.
 * `Cslib.PartyTensor.prod`, `Cslib.PartyTensor.push`, `Cslib.PartyTensor.unit`,
   `Cslib.PartyTensor.wire`: products of families, push-forwards, unit tensors and wires.
+* `Cslib.PartyTensor.mapEntries`: changing coefficients along a map.
 * `Cslib.PartyTensor.CoveredBy`: sums of restrictions.
 
 ## Main results
@@ -58,7 +60,8 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
   the indices, times leg-wise factors, is a restriction of `t`.
 * `Cslib.PartyTensor.CoveredBy.bind`, `Cslib.PartyTensor.CoveredBy.of_le`,
   `Cslib.PartyTensor.CoveredBy.mono`, `Cslib.PartyTensor.CoveredBy.mul`,
-  `Cslib.PartyTensor.CoveredBy.push`: covers compose and are compatible with the operations.
+  `Cslib.PartyTensor.CoveredBy.push`, `Cslib.PartyTensor.CoveredBy.mapEntries`:
+  covers compose and are compatible with the operations.
 * `Cslib.PartyTensor.CoveredBy.exists_entry_ne_zero`: a cover of a tensor with a nonzero entry
   has a member with a nonzero entry.
 * `Cslib.PartyTensor.exists_push_entry_ne_zero_iff`: a push-forward has a nonzero entry exactly
@@ -78,7 +81,7 @@ open Finset
 
 /-- A tensor over the parties `I` with entries in `K`: for each party `p` a finite index set
 `Index p`, and an entry for each choice of one index per party. The zero array is allowed. -/
-structure PartyTensor (K : Type) (I : Type) where
+structure PartyTensor (K : Type*) (I : Type) where
   /-- The index set of the leg of a party. -/
   Index : I → Type
   [fintype : ∀ p, Fintype (Index p)]
@@ -90,7 +93,7 @@ attribute [instance] PartyTensor.fintype PartyTensor.decEq
 
 namespace PartyTensor
 
-variable {K : Type} {I J : Type}
+variable {K : Type*} {I J : Type}
 
 /-! ### Constructions -/
 
@@ -125,6 +128,17 @@ def withEntry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) : PartyTensor
 @[simp] theorem withEntry_entry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) :
     (t.withEntry v).entry = v := rfl
 
+/-- Apply a map to the coefficients, preserving every party's index set. -/
+def mapEntries {L : Type*} (f : K → L) (t : PartyTensor K I) : PartyTensor L I where
+  Index := t.Index
+  entry x := f (t.entry x)
+
+private theorem mapEntries_eq {L : Type*} (f : K → L) (t : PartyTensor K I)
+    (v : (∀ i, t.Index i) → L) (h : ∀ x, f (t.entry x) = v x) :
+    mapEntries f t = { Index := t.Index, entry := v } :=
+  congrArg (fun e : (∀ i, t.Index i) → L =>
+    ({ Index := t.Index, entry := e } : PartyTensor L I)) (funext h)
+
 section Constructions
 
 variable [CommSemiring K]
@@ -148,12 +162,12 @@ def prod {κ : Type} [Fintype κ] [DecidableEq κ] (b : κ → PartyTensor K I) 
 instance : Pow (PartyTensor K I) ℕ := ⟨fun t k => prod fun _ : Fin k => t⟩
 
 /-- The unit tensor `⟨r⟩_J` of size `r`: the entry is `1` where all indices agree. -/
-def unit (K : Type) [CommSemiring K] (J : Type) [Fintype J] (r : ℕ) : PartyTensor K J where
+def unit (K : Type*) [CommSemiring K] (J : Type) [Fintype J] (r : ℕ) : PartyTensor K J where
   Index _ := Fin r
   entry x := if ∀ i j, x i = x j then 1 else 0
 
 /-- The wire `⟨n⟩_pq` of dimension `n` between the parties `p` and `q`. -/
-def wire (K : Type) [CommSemiring K] {I : Type} [DecidableEq I] (n : ℕ) (p q : I) :
+def wire (K : Type*) [CommSemiring K] {I : Type} [DecidableEq I] (n : ℕ) (p q : I) :
     PartyTensor K I :=
   push ![p, q] (unit K (Fin 2) n)
 
@@ -168,6 +182,26 @@ theorem prod_entry {κ : Type} [Fintype κ] [DecidableEq κ] (b : κ → PartyTe
 
 theorem unit_entry [Fintype J] (r : ℕ) (x : J → Fin r) :
     (unit K J r).entry x = if ∀ i j, x i = x j then 1 else 0 := rfl
+
+variable {L : Type*} [CommSemiring L]
+
+@[simp] theorem mapEntries_one (φ : K →+* L) : mapEntries φ (1 : PartyTensor K I) = 1 :=
+  mapEntries_eq φ 1 (fun _ => 1) fun _ => φ.map_one
+
+@[simp] theorem mapEntries_mul (φ : K →+* L) (s t : PartyTensor K I) :
+    mapEntries φ (s * t) = mapEntries φ s * mapEntries φ t :=
+  mapEntries_eq φ (s * t) (mapEntries φ s * mapEntries φ t).entry
+    fun x => φ.map_mul (s.entry fun p => (x p).1) (t.entry fun p => (x p).2)
+
+@[simp] theorem mapEntries_wire [DecidableEq I] (φ : K →+* L) (n : ℕ) (p q : I) :
+    mapEntries φ (wire K n p q) = wire L n p q := by
+  have hu : mapEntries φ (unit K (Fin 2) n) = unit L (Fin 2) n :=
+    mapEntries_eq φ (unit K (Fin 2) n) (unit L (Fin 2) n).entry fun (x : Fin 2 → Fin n) => by
+      dsimp only [unit]
+      split_ifs
+      · exact φ.map_one
+      · exact φ.map_zero
+  exact congrArg (push ![p, q]) hu
 
 end Constructions
 
@@ -193,7 +227,7 @@ theorem localApply_comp {α β γ : I → Type} [∀ p, Fintype (β p)] [∀ p, 
   rw [Finset.prod_mul_distrib, mul_assoc]
 
 /-- Local maps applied to a sum. -/
-theorem localApply_sum {α β : I → Type} [∀ p, Fintype (β p)] {κ : Type} [Fintype κ]
+theorem localApply_sum {α β : I → Type} [∀ p, Fintype (β p)] {κ : Type*} [Fintype κ]
     (L : ∀ p, α p → β p → K) (f : κ → (∀ p, β p) → K) (x : ∀ p, α p) :
     localApply L (fun y => ∑ k, f k y) x = ∑ k, localApply L (f k) x := by
   simp only [localApply, Finset.mul_sum]
@@ -321,7 +355,7 @@ theorem monotone_push (π : J → I) : Monotone (push π : PartyTensor K J → P
   fun _ _ => push_le_push π
 
 /-- `1` is a restriction of every tensor with a nonzero entry, if there is a party. -/
-theorem one_le_of_entry_ne_zero {K : Type} [Field K] [Nonempty I] {t : PartyTensor K I}
+theorem one_le_of_entry_ne_zero {K : Type*} [Field K] [Nonempty I] {t : PartyTensor K I}
     {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) : 1 ≤ t := by
   classical
   let p₀ : I := Classical.arbitrary I
@@ -335,6 +369,18 @@ theorem one_le_of_entry_ne_zero {K : Type} [Field K] [Nonempty I] {t : PartyTens
 restriction of each `b k` (which may be `0`). -/
 def CoveredBy {κ : Type} [Fintype κ] (s : PartyTensor K I) (b : κ → PartyTensor K I) : Prop :=
   ∃ L : ∀ k p, s.Index p → (b k).Index p → K, ∀ x, s.entry x = ∑ k, localApply (L k) (b k).entry x
+
+/-- A cover survives a coefficient change by mapping each local restriction matrix. -/
+theorem CoveredBy.mapEntries {L : Type*} [CommSemiring L] (φ : K →+* L)
+    {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyTensor K I}
+    (h : s.CoveredBy b) :
+    (s.mapEntries φ).CoveredBy (fun k => (b k).mapEntries φ) := by
+  obtain ⟨A, hA⟩ := h
+  refine ⟨fun k i a c => φ (A k i a c), fun (x : ∀ p, s.Index p) => ?_⟩
+  change φ (s.entry x) = _
+  rw [hA]
+  simp only [PartyTensor.mapEntries, localApply, map_sum, map_mul, map_prod]
+  rfl
 
 section Cover
 

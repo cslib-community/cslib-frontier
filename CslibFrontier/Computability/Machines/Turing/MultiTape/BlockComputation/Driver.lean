@@ -33,7 +33,7 @@ abbrev State := QueryMachine.InputLength.State ⊕ OuterSearch.State E
 
 /-- The measured counter enters the outer search without copying the input. -/
 @[expose] def resume (state : QueryMachine.InputLength.State) : OuterSearch.State E :=
-  OuterSearch.initial E state.1
+  OuterSearch.initial E state.index
 
 /-- Scan first, then simulate the source on the same original input. -/
 @[expose] def machine (k : ℕ) (P : OuterSearch.Parameters) : QueryMachine (State E) where
@@ -55,8 +55,8 @@ abbrev State := QueryMachine.InputLength.State ⊕ OuterSearch.State E
 theorem resume_inSpace : ComputableInSpace (resume E)
     QueryMachine.InputLength.encState (OuterSearch.encState E)
     (fun a => (QueryMachine.InputLength.encState a).length) :=
-  (budget_comp_linear (g := OuterSearch.initial E)
-    (OuterSearch.initial_inSpace E) (fst encNat encBool)).of_enc_eq fun _ => rfl
+  budget_comp_linear (g := OuterSearch.initial E)
+    (OuterSearch.initial_inSpace E) QueryMachine.InputLength.query_inSpace
 
 /-- Native linear-space certificates for scanning, handoff and outer search. -/
 theorem machine_linearSpace (k : ℕ) (P : OuterSearch.Parameters) :

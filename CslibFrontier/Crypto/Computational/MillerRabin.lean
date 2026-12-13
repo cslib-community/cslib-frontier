@@ -12,13 +12,9 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Foundations.NumberTheory.Primality.RabinMonier
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -315,35 +311,16 @@ theorem eval_millerRabinTest_ge_two_div_pow {n : ℕ} (hodd : Odd n) (h3 : 3 ≤
 
 /-- A round is a strict PPT program in the binary length of `n`. -/
 theorem isPPTOn_millerRabinRound : Probability.IsPPTOn encNat encBool millerRabinRound := by
-  have hsize : ComputableInPolyTime (fun n : ℕ => n.size) encNat encUnary := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using
-      ComputableInPolyTime.encoding_length encNat
-  have hcount : ComputableInPolyTime (fun n : ℕ => 2 * n.size) encNat encUnary := by
-    simpa only [two_mul] using hsize.unary_add' hsize
-  have hverdict : ComputableInPolyTime
-      (fun x : ℕ × List Bool => !Complexity.MillerRabin.verifier x)
-      (encProd encNat encBits) encBool := by
-    have h := Complexity.MillerRabin.verifier_polyTime
-    fun_prop
-  refine (Probability.IsPPTOn.of_seeded hcount hverdict).congr fun n => ?_
-  simp only [millerRabinRound, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  have := Complexity.MillerRabin.verifier_polyTime
+  have := ComputableInPolyTime.binary_size
+  realize_ppt [millerRabinRound]
 
 /-- **The test is a strict PPT program** in the binary length of `n` and the number of rounds
 `t`, given in unary. -/
 theorem isPPTOn_millerRabinTest :
     Probability.IsPPTOn (encProd encNat encUnary) encBool
       fun x : ℕ × ℕ => millerRabinTest x.1 x.2 := by
-  have hround : Probability.IsPPTOn (encProd encNat encUnary) encBool
-      fun x : ℕ × ℕ => millerRabinRound x.1 :=
-    isPPTOn_millerRabinRound.preprocess (by fun_prop)
-  have hall : ComputableInPolyTime (fun verdicts : List Bool => verdicts.all id) encBits
-      encBool :=
-    ComputableInPolyTime.bitsAllWithInput (list := id) (test := fun _ b => b) (by fun_prop)
-      (by fun_prop)
-  refine ((hround.replicate_bool (count := fun x : ℕ × ℕ => x.2) (by fun_prop)).map hall).congr
-    fun x => ?_
-  simp only [millerRabinTest, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  have := isPPTOn_millerRabinRound
+  realize_ppt [millerRabinTest]
 
 end Cslib.Crypto

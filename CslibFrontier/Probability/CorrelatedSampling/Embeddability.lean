@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -121,7 +120,7 @@ theorem IsEmbeddable.map {S' T' : Type*} [Fintype S'] [Fintype T'] {P₀ : PMF (
     (le_trans (le_of_eq ?_) ((dist_map_le _ P₁ fun ((x, y), (s, t)) =>
       ((x, y), (gA x s, gB y t))).trans hd))
   congr 1
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
 
 /-- **Composition of local embeddings.** Suppose `P₀` embeds in a law `P₁` of `((x, y), (s, t))`
 with error `ε₁`, and the law of `((x, s), (y, t))` under `P₁` embeds in `P₂` with error `ε₂`. Then
@@ -150,8 +149,7 @@ theorem IsEmbeddable.trans {U V : Type*} [Fintype U] [Fintype V] {P₀ : PMF (X 
   refine IsEmbeddable.of_dist_le ρ hA hB ?_
   have hO : (P₀.bind fun xy => ρ.map fun r => (xy, (hA xy.1 r, hB xy.2 r))) =
       (M₁.bind Φ).map fun (((x, s), (y, t)), (u, v)) => ((x, y), ((s, u), (t, v))) := by
-    simp only [ρ, hA, hB, M₁, Φ, PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def]
+    simp only [ρ, hA, hB, M₁, Φ, pmf_norm]
   rw [hO]
   calc _ ≤ dist (M₁.bind Φ) P₂ := dist_map_le _ _ _
     _ ≤ dist (M₁.bind Φ) (P₁.bind Φ) + dist (P₁.bind Φ) P₂ := dist_triangle _ _ _
@@ -177,14 +175,14 @@ private theorem localSample_eq (P₀ : PMF (X × Y)) (KX : X → PMF S) (KY : Y 
       P₀.bind fun xy => (shared (embedFamily KX KY K)).map fun l =>
         (xy, (sample (embedFamily KX KY K) (.inl xy.1) l,
           sample (embedFamily KX KY K) (.inr (.inl xy.2)) l)) := by
-  simp only [localSample, PMF.map_comp, Function.comp_def]
+  simp only [localSample, pmf_norm]
 
 omit [Fintype X] [Fintype Y] [Fintype S] in
 private theorem diag_eq (J : PMF ((X × Y) × S)) :
     J.map (fun z => (z.1, (z.2, z.2))) =
       (J.map Prod.fst).bind fun xy => ((conditionalSnd J xy).map fun s => (s, s)).map (xy, ·) := by
   conv_lhs => rw [← bind_conditionalSnd J]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
 
 /-- **The local embedding protocol** on inputs from any `P₀`: its output is within
 `2 d(P₀ ⊗ KX, P₀ ⊗ K) + 2 d(P₀ ⊗ KY, P₀ ⊗ K)` of `P₀ ⊗ (K, K)`. -/
@@ -250,7 +248,7 @@ theorem isEmbeddable_bind_prod (P₀ : PMF (X × Y)) (KS : X → PMF S) (KT : Y 
     fun x r => r.1 x, fun y r => r.2 y, le_of_eq ?_⟩
   rw [dist_eq_zero]
   congr 1 with xy : 1
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
   rw [← Cslib.Probability.PMF.pi_map_eval KS xy.1, PMF.bind_map,
     ← Cslib.Probability.PMF.pi_map_eval KT xy.2]
   simp only [PMF.map_comp, Function.comp_def]
@@ -264,7 +262,7 @@ private theorem bind_prod_apply (P₀ : PMF (X × Y)) (KS : X → PMF S) (KT : Y
   have h : (fun xy : X × Y => (KS xy.1).bind fun s => (KT xy.2).map fun t => (xy, (s, t))) =
       fun xy => ((KS xy.1).bind fun s => (KT xy.2).map (s, ·)).map (xy, ·) := by
     funext xy
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    simp only [pmf_norm]
   rw [h, Cslib.Probability.PMF.bind_map_prodMk_apply, Cslib.Probability.PMF.bind_map_prodMk_apply]
 
 open scoped ENNReal in
@@ -346,10 +344,10 @@ private theorem dist_withKernel_cond_le {A B : Type*} [Fintype A]
   have hR : (M.bind fun (a, s) => (K a).map fun b => (rebuild a b, s)) =
       (M.map Prod.fst).bind Λ := by
     conv_lhs => rw [← bind_conditionalSnd M]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, Λ]
+    simp only [pmf_norm, Λ]
   have hT : withKernel P₀ (fun xy => conditionalSnd M (proj xy)) = (P₀.map proj).bind Λ := by
     conv_lhs => rw [← hK]
-    simp only [withKernel, PMF.bind_bind, PMF.bind_map, Function.comp_def, hproj, Λ]
+    simp only [withKernel, pmf_norm, hproj, Λ]
     pmf_swap
   have hM : M.map Prod.fst = (J.map Prod.fst).map proj := by simp only [M, PMF.map_comp]; rfl
   rw [hR, hT]

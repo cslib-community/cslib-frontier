@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import Cslib.Computability.Languages.Slice
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Asymptotics

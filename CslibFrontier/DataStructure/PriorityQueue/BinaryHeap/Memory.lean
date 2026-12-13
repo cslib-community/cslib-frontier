@@ -336,10 +336,9 @@ theorem swap_bind {α : Type} {s : Memory.State} {a b va vb c : ℕ} {k : Unit �
     (h : Triple w ⟨swapMem n L.base s.mem a b va vb, s.frontier⟩ (k ()) c Q) :
     Triple w s (swap L a b va vb >>= k) (c + 4) Q := by
   simp only [swap, bind_assoc]
-  exact Triple.write_bind (heap_lt hA ha) (hn.of_le hvb.le) <|
-    Triple.write_bind (heap_lt hA hb) (hn.of_le hva.le) <|
-    Triple.write_bind (pos_lt hA hvb) (hn.of_le ha) <|
-    Triple.write_bind (pos_lt hA hva) (hn.of_le hb) h
+  exact Triple.write_bind (heap_lt hA ha) (by fits) <|
+    Triple.write_bind (heap_lt hA hb) (by fits) <|
+    Triple.write_bind (pos_lt hA hvb) (by fits) <| Triple.write_bind (pos_lt hA hva) (by fits) h
 
 /-- **Sift-up** repairs an upward defect at heap position `k` within `8 ⌊log₂ k⌋ + 4` memory
 units. -/
@@ -537,10 +536,10 @@ theorem insert_triple (hL : L.Valid w K) {s : Memory.State} (hs : Inv L s) {v : 
     fun _ _ h => h
   refine Triple.read_bind (hs.size_lt hL) ?_
   simp only [Nat.add_zero]
-  refine Triple.write_bind (hs.size_lt hL) (hL.n_fits.of_le (by omega)) <|
-    Triple.write_bind (key_lt hA v.isLt) (hL.key_fits.of_le hk) <|
-    Triple.write_bind (heap_lt hA (by omega)) (hL.n_fits.of_le v.isLt.le) <|
-    Triple.write_bind (pos_lt hA v.isLt) (hL.n_fits.of_le (by omega)) ?_
+  refine Triple.write_bind (hs.size_lt hL) (by fits [hL.n_fits]) <|
+    Triple.write_bind (key_lt hA v.isLt) (by fits [hL.key_fits]) <|
+    Triple.write_bind (heap_lt hA (by omega)) (by fits [hL.n_fits]) <|
+    Triple.write_bind (pos_lt hA v.isLt) (by fits [hL.n_fits]) ?_
   obtain ⟨hshape, hord⟩ := (heapInv_update_size hL hs.heap (s.mem L.size.base + 1)).push v.isLt
     (c := k) (by update_simp; exact hp)
   refine Triple.mono (siftUp_triple hL.n_fits hA (by omega) le_rfl hshape hord) le_rfl ?_
@@ -573,7 +572,7 @@ theorem decreaseKey_triple (hL : L.Valid w K) {s : Memory.State} (hs : Inv L s) 
   refine (?_ : Triple w s _ (8 * Nat.log 2 (s.mem (L.base + 2 * n + 1 + v)) + 4 + 2) _).mono
     (by omega) fun _ _ h => h
   refine Triple.read_bind (pos_lt hA v.isLt) <|
-    Triple.write_bind (key_lt hA v.isLt) (hL.key_fits.of_le hk) ?_
+    Triple.write_bind (key_lt hA v.isLt) (by fits [hL.key_fits]) ?_
   obtain ⟨hshape, hord⟩ := hs.heap.decrease v.isLt hp (c := k) (by omega)
   refine Triple.mono (siftUp_triple hL.n_fits hA (Nat.one_le_iff_ne_zero.mpr hp) hpS hshape hord)
     le_rfl ?_
@@ -648,16 +647,16 @@ theorem extractMin_triple (hL : L.Valid w K) {s : Memory.State} (hs : Inv L s) :
       obtain ⟨hshape', hdown, hpos'⟩ := hinv.extract hS2
       refine Triple.read_bind (heap_lt hA (by omega)) <|
         Triple.write_bind (pos_lt hA hroot) (fits_zero w) <|
-        Triple.write_bind (heap_lt hA (by omega)) (hL.n_fits.of_le hlast.le) <|
-        Triple.write_bind (pos_lt hA hlast) (hL.n_fits.of_le (by omega)) ?_
+        Triple.write_bind (heap_lt hA (by omega))
+          (show Fits w (s.mem (L.base + n + S)) by fits [hL.n_fits, hlast]) <|
+        Triple.write_bind (pos_lt hA hlast) (by fits [hL.n_fits]) ?_
       refine Triple.bind (c₁ := 10 * (Nat.log 2 (S - 1) - Nat.log 2 1) + 6) (c₂ := 1)
         (Triple.mono (siftDown_triple hL.n_fits hA (by omega) hshape' hdown) le_rfl ?_)
       rintro _ s' ⟨hinv', hr⟩
-      refine Triple.write_bind (hr.frontier_eq ▸ hs.size_lt hL) (hL.n_fits.of_le (by omega)) <|
-        Triple.pure ?_
-      refine post_extract (u := s.mem (L.base + n + 1)) hroot hfind ?_
+      refine Triple.write_bind (hr.frontier_eq ▸ hs.size_lt hL) (by fits [hL.n_fits]) <|
+        Triple.pure (post_extract (u := s.mem (L.base + n + 1)) hroot hfind ?_
         ⟨hs.size_allocated.mono (by rw [hr.frontier_eq]), hA.mono (by rw [hr.frontier_eq]), ?_⟩
-        hr.frontier_eq fun a ha => ?_
+        hr.frontier_eq fun a ha => ?_)
       · refine abs_eq_update (fun u hu => ?_) ?_
         · have hu' : (u : ℕ) ≠ s.mem (L.base + n + 1) := Fin.val_ne_of_ne hu
           have hp := hpos' u u.isLt
@@ -804,7 +803,7 @@ theorem allocLayout_bind {α : Type} {s : Memory.State} {c : ℕ} {next : Layout
     (h : Triple w ⟨s.mem, s.frontier + 1 + space n⟩ (next (allocated n s.frontier)) c Q) :
     Triple w s (allocLayout n >>= next) (c + 2) Q := by
   simp only [allocLayout, bind_assoc]
-  exact Triple.allocBlockDirty_bind (hfit.of_le (by omega)) <|
+  exact Triple.allocBlockDirty_bind (by fits) <|
     Triple.allocBlockDirty_bind hfit (by simpa only [pure_bind] using h)
 
 /-- The allocated layout is well formed when `n` and the largest key fit a word. -/
@@ -825,9 +824,7 @@ is empty. -/
 theorem inv_allocated {s : Memory.State} (hz : ZeroAbove s) :
     Inv (allocated n s.frontier) ⟨s.mem, s.frontier + 1 + space n⟩ ∧
       abs (allocated n s.frontier) ⟨s.mem, s.frontier + 1 + space n⟩ = IndexedMinPQ.empty n :=
-  inv_empty (by wram_omega)
-    (by wram_omega) (hz _ le_rfl) fun _ _ =>
-    hz _ (by dsimp only [allocated]; omega)
+  inv_empty (by wram_omega) (by wram_omega) (hz _ le_rfl) fun _ _ => hz _ (by wram_omega)
 
 
 end Cslib.DataStructure.PriorityQueue.BinaryHeap.Memory

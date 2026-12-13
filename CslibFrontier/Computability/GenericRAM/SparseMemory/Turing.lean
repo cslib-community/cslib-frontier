@@ -167,8 +167,7 @@ theorem maxKeyLength_le_encoding (s : SparseMemory Address Value) :
   apply listMax_le
   intro e he
   have h := length_le_encList_of_mem (encProd encA encV) he
-  simp only [length_encProd] at h
-  simpa only [encoding_apply] using (show (encA e.1).length ≤ _ by omega)
+  enc_len [encoding_apply] at h ⊢
 
 /-- Every stored value is bounded by the total encoded store. -/
 theorem maxValueLength_le_encoding (s : SparseMemory Address Value) :
@@ -176,8 +175,7 @@ theorem maxValueLength_le_encoding (s : SparseMemory Address Value) :
   apply listMax_le
   intro e he
   have h := length_le_encList_of_mem (encProd encA encV) he
-  simp only [length_encProd] at h
-  simpa only [encoding_apply] using (show (encV e.2).length ≤ _ by omega)
+  enc_len [encoding_apply] at h ⊢
 
 /-- In particular, the scan's parameterized time bound is cubic in its encoded input length. -/
 theorem scanTime_le_cube (q : Address × SparseMemory Address Value) :
@@ -201,12 +199,10 @@ theorem scanTime_le_cube (q : Address × SparseMemory Address Value) :
 /-- The scan's workspace bound is linear in its encoded input length. -/
 theorem scanSpace_le_linear (q : Address × SparseMemory Address Value) :
     scanSpace encA encV q ≤ 30 * ((queryEncoding encA encV q).length + 1) := by
-  have hE : (queryEncoding encA encV q).length =
-      2 * (encA q.1).length + 1 + (encoding encA encV q.2).length := length_encProd _ _ q
   have hk := maxKeyLength_le_encoding encA encV q.2
   have hv := maxValueLength_le_encoding encA encV q.2
   have h := scanSpace_le encA encV q
-  omega
+  enc_len [queryEncoding] at h ⊢
 
 variable [DecidableEq Address]
 
@@ -290,9 +286,7 @@ private theorem readResult_inO :
   rw [heq]
   refine .mono (by fun_prop) 8 (fun q => ?_) fun q => ?_
   all_goals
-    rcases q with ⟨_ | e, d⟩ <;>
-      simp only [Option.elim_none, Option.elim_some, length_encProd, encSilentOption_some,
-        List.length_cons] <;> omega
+    rcases q with ⟨_ | e, d⟩ <;> enc_len [Option.elim_none, Option.elim_some]
 
 /-- A read input supplies both the queried store and its default value. -/
 def readEncoding : ((Address × SparseMemory Address Value) × Value) ↪ List Bool :=

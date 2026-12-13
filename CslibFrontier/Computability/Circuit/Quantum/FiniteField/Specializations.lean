@@ -20,6 +20,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Finite-field specializations for exact quantum circuits
@@ -58,8 +59,7 @@ doubled ket–bra unitarity `U† U = I`:
   `Cslib.Quantum.FiniteField.mapUnitaryKet`,
   `Cslib.Quantum.FiniteField.mapUnitaryBra`: entrywise ket and bra images of a matrix
   over a conjugate-closed subring `R ⊆ ℂ`.
-* `Cslib.Quantum.FiniteField.phaseS`,
-  `Cslib.Quantum.FiniteField.gateCZ`,
+* `Cslib.Quantum.FiniteField.gateCZ`,
   `Cslib.Quantum.FiniteField.gateSWAP`,
   `Cslib.Quantum.FiniteField.gateCCZ`,
   `Cslib.Quantum.FiniteField.gateCS`,
@@ -444,9 +444,8 @@ private lemma exists_dyadic_coords_cliffordRing (z : cliffordRing) :
     have hcalc : (2 : ℂ) ^ (k₁ + k₂) * (x + y) =
         (2 : ℂ) ^ k₂ * ((2 : ℂ) ^ k₁ * x) + (2 : ℂ) ^ k₁ * ((2 : ℂ) ^ k₂ * y) := by
       rw [pow_add]; ring
-    rw [hcalc, h₁, h₂, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    push_cast; ring
+    rw [hcalc, h₁, h₂]
+    sum_ring [Int.cast_add, Int.cast_mul, Int.cast_pow, Int.cast_ofNat]
   · rintro x _ ⟨k, a, h⟩
     refine ⟨k, -a, ?_⟩
     rw [mul_neg, h, ← Finset.sum_neg_distrib]
@@ -541,8 +540,8 @@ noncomputable def cliffordRingLift {K : Type*} [CommRing K] (half w : K)
             (2 : ℂ) ^ k₂ * ((2 : ℂ) ^ k₁ * (x : ℂ)) +
               (2 : ℂ) ^ k₁ * ((2 : ℂ) ^ k₂ * (y : ℂ)) := by
           rw [pow_add]; ring
-        rw [hcalc, h₁, h₂, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun c _ => by push_cast; ring
+        rw [hcalc, h₁, h₂]
+        sum_ring [Int.cast_add, Int.cast_mul, Int.cast_pow, Int.cast_ofNat]
       rw [hval (x + y) (k₁ + k₂) _ hxy, hval x k₁ a₁ h₁, hval y k₂ a₂ h₂]
       have hpow : ∀ n : ℕ, (2 : K) ^ n * half ^ n = 1 := fun n => by
         rw [← mul_pow, h2, one_pow]
@@ -746,51 +745,17 @@ theorem mapUnitaryKet_mul_mapUnitaryBra {ι K : Type*} [Fintype ι] [DecidableEq
 
 /-! ### Clifford+T+Toffoli+CCZ+CS+√SWAP gates in `cliffordRing` -/
 
-/-- The single-qubit phase gate `S = T² = diag(1, i)`. Defined directly from `Gate.phaseT` rather
-than importing `CslibFrontier/Computability/Circuit/Quantum/PhaseCode.lean` so this algebraic
-module stays independent of the uniform Turing-machine complexity stack. -/
-noncomputable def phaseS : Gate 1 :=
-  Gate.phaseT * Gate.phaseT
-
-theorem phaseS_def : phaseS = Gate.phaseT * Gate.phaseT := by rfl
-
-theorem phaseS_apply (y x : Fin 1 → Bool) :
-    (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x =
-      if y 0 = x 0 then (if x 0 then Complex.I else 1) else 0 := by
-  change ((Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
-      (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) y x = _
-  rw [Matrix.mul_apply]
-  have hsum :
-      (∑ z : Fin 1 → Bool,
-        (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y z *
-          (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) z x) =
-      ∑ b : Bool,
-        (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y (fun _ => b) *
-          (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => b) x :=
-    Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ _ fun z => by
-      have hz : (fun _ : Fin 1 => z 0) = z := funext fun i => by rw [Fin.eq_zero i]
-      simp only [Equiv.funUnique_apply, Fin.default_eq_zero, hz]
-  rw [hsum, Fintype.sum_bool]
-  have hzeta : Complex.exp (Complex.I * (Real.pi / 4)) *
-      Complex.exp (Complex.I * (Real.pi / 4)) = Complex.I := by
-    rw [← sq]
-    exact zeta8_sq
-  cases hy : y 0 <;> cases hx : x 0 <;>
-    simp [Gate.phaseT_apply, hy, hx, hzeta]
-
 /-- The two-qubit controlled-`Z` gate `CZ`. -/
 noncomputable def gateCZ : Gate 2 :=
   Gate.controlled Gate.pauliZ
 
 theorem gateCZ_def : gateCZ = Gate.controlled Gate.pauliZ := by rfl
 
-/-- The two-qubit controlled-`S` gate `CS`. Defined directly via `Gate.controlled phaseS` rather
-than importing `CslibFrontier/Computability/Circuit/Quantum/PhaseCode.lean` to avoid pulling in
-Turing-machine uniformity dependencies. -/
+/-- The two-qubit controlled-`S` gate `CS = Gate.controlled Gate.phaseS`. -/
 noncomputable def gateCS : Gate 2 :=
-  Gate.controlled phaseS
+  Gate.controlled Gate.phaseS
 
-theorem gateCS_def : gateCS = Gate.controlled phaseS := by rfl
+theorem gateCS_def : gateCS = Gate.controlled Gate.phaseS := by rfl
 
 /-- The two-qubit `SWAP` gate `|a, b⟩ ↦ |b, a⟩`. -/
 noncomputable def gateSWAP : Gate 2 :=
@@ -971,9 +936,9 @@ theorem hasEntriesIn_cyclotomic8Ring_phaseT :
   · exact zero_mem _
 
 theorem hasEntriesIn_cyclotomic8Ring_phaseS :
-    HasEntriesIn cyclotomic8Ring (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
+    HasEntriesIn cyclotomic8Ring (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
   intro y x
-  rw [phaseS_apply]
+  rw [Gate.phaseS_apply]
   split_ifs
   · exact I_mem_cyclotomic8Ring
   · exact one_mem _
@@ -992,7 +957,7 @@ theorem hasEntriesIn_cliffordRing_phaseT :
   hasEntriesIn_cyclotomic8Ring_phaseT.mono cyclotomic8Ring_le_cliffordRing
 
 theorem hasEntriesIn_cliffordRing_phaseS :
-    HasEntriesIn cliffordRing (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+    HasEntriesIn cliffordRing (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
   hasEntriesIn_cyclotomic8Ring_phaseS.mono cyclotomic8Ring_le_cliffordRing
 
 theorem hasEntriesIn_cliffordRing_gateCS :
@@ -1470,13 +1435,9 @@ private lemma exists_coords_fibonacciRing (z : fibonacciRing) :
   · exact ⟨0, 0, by simp⟩
   · exact ⟨fun i => if i = 0 then 1 else 0, 0, by simp⟩
   · rintro _ _ _ _ ⟨a₀, b₀, rfl⟩ ⟨a₁, b₁, rfl⟩
-    refine ⟨a₀ + a₁, b₀ + b₁, ?_⟩
-    simp only [Pi.add_apply, Int.cast_add, add_mul, Finset.sum_add_distrib]
-    ring
+    exact ⟨a₀ + a₁, b₀ + b₁, by sum_ring [Pi.add_apply, Int.cast_add, add_mul]⟩
   · rintro _ _ ⟨a, b, rfl⟩
-    refine ⟨-a, -b, ?_⟩
-    simp only [Pi.neg_apply, Int.cast_neg, neg_mul, Finset.sum_neg_distrib]
-    ring
+    exact ⟨-a, -b, by sum_ring [Pi.neg_apply, Int.cast_neg, neg_mul]⟩
   · rintro _ _ _ _ ⟨a₀, b₀, rfl⟩ ⟨a₁, b₁, rfl⟩
     exact ⟨mulCoords10 a₀ a₁ + mulCoords10 (mulCoords10 b₀ b₁) tauCoords10,
       mulCoords10 a₀ b₁ + mulCoords10 b₀ a₁,
@@ -1529,12 +1490,9 @@ noncomputable def fibonacciRingLift {K : Type*} [CommRing K] (w s : K)
           (∑ c : Fin 4, ((a₀ + a₁) c : ℂ) * zeta10 ^ (c : ℕ)) +
           (∑ c : Fin 4, ((b₀ + b₁) c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau := by
         change (x : ℂ) + (y : ℂ) = _
-        rw [hx, hy]
-        simp only [Pi.add_apply, Int.cast_add, add_mul, Finset.sum_add_distrib]
-        ring
+        sum_ring [hx, hy, Pi.add_apply, Int.cast_add, add_mul]
       rw [hval (x + y) _ _ hxy, hval x a₀ b₀ hx, hval y a₁ b₁ hy]
-      simp only [Pi.add_apply, Int.cast_add, add_mul, Finset.sum_add_distrib]
-      ring }
+      sum_ring [Pi.add_apply, Int.cast_add, add_mul] }
 
 @[simp] theorem fibonacciRingLift_zeta10 {K : Type*} [CommRing K] (w s : K)
     (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (hs : s ^ 2 = w ^ 2 - w ^ 3) :
