@@ -8,7 +8,9 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK
+import CslibFrontier.Crypto.Computational.SchnorrNIZK.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -39,6 +41,7 @@ namespace CslibFrontierTests.Crypto.SchnorrNIZK
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols
 open Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped NNReal
 
 /-! ### 1. Hash-word routing and tag rejection -/
 
@@ -182,5 +185,109 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
   hDL.negligible_wordNIZKPokGame polynomiallyBounded_bertrandPrime (by fun_prop)
     two_pow_le_order_bertrandPrime negligible_one_div_two_pow
     nativeProver isOraclePPT_nativeProver
+
+/-! ### 5. Concrete bounds, `< 1` regimes, finite-control transfers, and tightness -/
+
+-- Explicit `< 1` parameter-regime threshold instantiations (`B = 2, n = 10, m = 8, dlProb = 2⁻²⁰`).
+example : schnorrNIZKPokConcreteError 2 10 8 (1 / 2 ^ 20) < 1 :=
+  schnorrNIZKPokConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num)
+
+example : schnorrNIZKRealExtConcreteError 2 10 8 (1 / 2 ^ 20) < 1 :=
+  schnorrNIZKRealExtConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num)
+
+-- `1`-query guessing strictly exceeds `1 / 2 ^ 4` in `wordNIZKPokGame` on `bertrandPrime 4`.
+example :
+    (1 / 2 ^ 4 : ℝ≥0) <
+      Game.succProbability
+        (primeFields.wordNIZKPokGame 4 (bertrandPrime 4) 4
+          (primeFields.schnorrNIZKOneQueryGuessProver bertrandPrime id 4)) := by
+  have hlt : (1 / 2 ^ 4 : ℝ≥0) < 2 / 2 ^ 4 - (1 / 2 ^ 4 : ℝ≥0) ^ 2 := by
+    rw [← NNReal.coe_lt_coe]
+    have hnn : ((2 / 2 ^ 4 - (1 / 2 ^ 4 : ℝ≥0) ^ 2 : ℝ≥0) : ℝ) =
+        2 / 2 ^ 4 - (1 / 2 ^ 4 : ℝ) ^ 2 := by
+      rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+      push_cast
+      rfl
+    rw [hnn]
+    push_cast
+    norm_num
+  exact hlt.trans_le
+    (primeFields.two_sub_sq_inv_pow_le_succProbability_wordNIZKPokGame_oneQuery bertrandPrime id 4)
+
+-- Any `0`-query `Game.SuccWithin` claim strictly below `1 / 2 ^ 4` is refuted.
+example :
+    ¬ Game.SuccWithin
+        (fun (prover : ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)) k =>
+          primeFields.wordNIZKPokGame k (bertrandPrime k) k (prover k))
+        (fun _ (_ : Unit) A => ∀ pk, (A 4 pk).IsQueryBounded 0) (fun _ _ => 1 / 2 ^ 5) :=
+  primeFields.not_succWithin_wordNIZKPokGame_lt_inv_pow bertrandPrime id 4 ()
+    (fun pk => primeFields.isQueryBounded_schnorrNIZKZeroGuessProver bertrandPrime 4 pk)
+    (by norm_num)
+
+-- Zero-width exact probability-`1` break and adaptive `Game.SuccWithin` refutations on `d23`.
+example :
+    Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKRealExtGameOn 0 d23 0
+          (schnorrDecodableGroups.schnorrNIZKZeroGuessExtOnProver (fun _ => d23) 0)) = 1 ∧
+      Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKRealExtGame 0 d23 0
+          (schnorrDecodableGroups.schnorrNIZKZeroGuessExtProver (fun _ => d23) 0)) = 1 :=
+  ⟨schnorrDecodableGroups.succProbability_schnorrNativeNIZKRealExtGameOn_zeroGuess_zero_width
+      (fun _ => d23) 0,
+    schnorrDecodableGroups.succProbability_schnorrNativeNIZKRealExtGame_zeroGuess_zero_width
+      (fun _ => d23) 0⟩
+
+example :
+    ¬ Game.SuccWithin
+        (fun (prover : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) k =>
+          schnorrDecodableGroups.schnorrNativeNIZKRealExtGameOn k d23 3 (prover k))
+        (fun _ (_ : Unit) A => IsOraclePPT (encProd encBits encBits) A)
+        (fun _ _ => 1 / 2 ^ 4) ∧
+      ¬ Game.SuccWithin
+        (fun (prover : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) k =>
+          schnorrDecodableGroups.schnorrNativeNIZKRealExtGame k d23 3 (prover k))
+        (fun _ (_ : Unit) A => IsOraclePPT (encProd encBits encBits) A)
+        (fun _ _ => 1 / 2 ^ 4) :=
+  ⟨schnorrDecodableGroups.not_succWithin_schnorrNativeNIZKRealExtGameOn_lt_inv_pow
+      (fun _ => d23) (fun _ => 3) 0 ()
+      (schnorrDecodableGroups.isOraclePPT_schnorrNIZKZeroGuessExtOnProver (by fun_prop))
+      (by norm_num),
+    schnorrDecodableGroups.not_succWithin_schnorrNativeNIZKRealExtGame_lt_inv_pow
+      (fun _ => d23) (fun _ => 3) 0 ()
+      (schnorrDecodableGroups.isOraclePPT_schnorrNIZKZeroGuessExtProver (by fun_prop))
+      (by norm_num)⟩
+
+-- Finite-control `WithinDiscreteLogControl` asymptotic recovery for both PoK and adaptive SIM-EXT.
+example {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (primeFields.discreteLogGame fun n => PMF.pure (bertrandPrime n))
+      primeFields.WithinDiscreteLogControl ε_dl)
+    (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => ε_dl n b) :
+    Negligible fun n => Game.succProbability
+      (primeFields.wordNIZKPokGame n (bertrandPrime n) n (nativeProver n)) :=
+  primeFields.negligible_wordNIZKPokGame_of_controlWithin hdlog hneg
+    polynomiallyBounded_bertrandPrime (by fun_prop) two_pow_le_order_bertrandPrime
+    negligible_one_div_two_pow nativeProver isOraclePPT_nativeProver
+
+example (description : ℕ → schnorrDecodableGroups.Desc)
+    {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (schnorrDecodableGroups.discreteLogGame fun n => PMF.pure (description n))
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDiscreteLogControl ε_dl)
+    (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => ε_dl n b)
+    (hdescription : PolynomiallyBounded fun n =>
+      (schnorrDecodableGroups.encDesc (description n)).length)
+    (hwq : ∀ n, 2 ^ n ≤ schnorrDecodableGroups.order (description n))
+    {prover : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hprover : IsOraclePPT (encProd encBits encBits) prover) :
+    (Negligible fun n => Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKRealExtGameOn n (description n) n (prover n))) ∧
+      (Negligible fun n => Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKRealExtGame n (description n) n (prover n))) :=
+  ⟨schnorrDecodableGroups.negligible_schnorrNativeNIZKRealExtGameOn_of_controlWithin
+      hdlog hneg hdescription (by fun_prop) hwq negligible_one_div_two_pow hprover,
+    schnorrDecodableGroups.negligible_schnorrNativeNIZKRealExtGame_of_controlWithin
+      hdlog hneg hdescription (by fun_prop) hwq negligible_one_div_two_pow hprover⟩
 
 end CslibFrontierTests.Crypto.SchnorrNIZK
