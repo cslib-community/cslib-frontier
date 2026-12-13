@@ -782,9 +782,12 @@ private theorem closeTo_realTuple_simTuple (F : PrimeOrderGroupFamily) (v : Vari
         (fun t => simTupleOfZMod F v d t β))
       ((3 : ℝ≥0∞) / F.order d) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  refine (closeTo_map_uniform_of_bijOn_good (RealGood v) (realToSim v) (simToReal v)
+  refine (closeTo_map_uniform_of_bijOn_good (RealGood v) (realToSim v)
     (fun t => realTupleOfZMod F v d t β) (fun t => simTupleOfZMod F v d t β)
-    (fun _ => simToReal_realToSim v) fun t ht => ?_).mono
+    (fun t₁ ht₁ t₂ ht₂ heq => by
+      simpa [simToReal_realToSim v ht₁, simToReal_realToSim v ht₂] using
+        congrArg (simToReal v) heq)
+    fun t ht => ?_).mono
       (uniform_not_realGood_le v (F.order d))
   rcases t with ⟨α, κ, r⟩
   have hleft : simZModSecret v κ (signcryptScalarZMod v κ r α) r = α := by

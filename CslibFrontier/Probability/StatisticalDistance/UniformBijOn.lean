@@ -10,16 +10,16 @@ module
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 /-!
-# Statistical closeness under pushforwards agreeing on a good-event bijection
+# Statistical closeness under pushforwards agreeing on a good-event injection
 
-If `f, g : T → γ` satisfy `g (φ t) = f t` on a good event `Good₁` where `φ` has a left inverse
-`ψ`, then the pushforwards of `PMF.uniformOfFintype T` along `f` and `g` are within statistical
-distance (`CloseTo`) equal to the uniform probability of `¬ Good₁`.
+If `f, g : T → γ` satisfy `g (φ t) = f t` on a good event `Good₁` where `φ` is injective on
+`{t | Good₁ t}`, then the pushforwards of `PMF.uniformOfFintype T` along `f` and `g` are within
+statistical distance (`CloseTo`) equal to the uniform probability of `¬ Good₁`.
 
 ## Main results
 
 * `Cslib.Probability.closeTo_map_uniform_of_bijOn_good`: `CloseTo` bound for mapped uniform
-  distributions agreeing via a partial bijection on a good subset.
+  distributions agreeing via a partial injection on a good subset.
 -/
 
 public section
@@ -29,8 +29,8 @@ namespace Cslib.Probability
 open scoped ENNReal
 
 private theorem map_uniform_sub_le_good {T γ : Type} [Fintype T] [Nonempty T]
-    (Good₁ : T → Prop) (φ ψ : T → T) (f g : T → γ)
-    (hψ_left : ∀ t, Good₁ t → ψ (φ t) = t) (hfg : ∀ t, Good₁ t → g (φ t) = f t) (y : γ) :
+    (Good₁ : T → Prop) (φ : T → T) (f g : T → γ)
+    (hφ : Set.InjOn φ {t | Good₁ t}) (hfg : ∀ t, Good₁ t → g (φ t) = f t) (y : γ) :
     (PMF.uniformOfFintype T).map f y - (PMF.uniformOfFintype T).map g y ≤
       ∑' t : T, (by
         classical exact if ¬ Good₁ t ∧ y = f t then PMF.uniformOfFintype T t else 0) := by
@@ -52,10 +52,7 @@ private theorem map_uniform_sub_le_good {T γ : Type} [Fintype T] [Nonempty T]
       rcases Finset.mem_image.mp hu with ⟨t, ht, rfl⟩
       simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
       simp only [U, Finset.mem_filter, Finset.mem_univ, true_and, hfg t ht.1, ht.2]
-    have hinjOn : Set.InjOn φ S := fun t₁ ht₁ t₂ ht₂ heq => by
-      simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at ht₁ ht₂
-      have h := congrArg ψ heq
-      simpa [hψ_left t₁ ht₁.1, hψ_left t₂ ht₂.1] using h
+    have hinjOn : Set.InjOn φ S := hφ.mono fun t ht => (Finset.mem_filter.mp ht).2.1
     have hcardLe : S.card ≤ U.card :=
       (Finset.card_image_of_injOn hinjOn).symm.trans_le (Finset.card_le_card hSU)
     rw [tsum_fintype, tsum_fintype, ← Finset.sum_filter, ← Finset.sum_filter]
@@ -66,11 +63,11 @@ private theorem map_uniform_sub_le_good {T γ : Type} [Fintype T] [Nonempty T]
   exact tsub_le_iff_left.mpr (by gcongr)
 
 /-- Two pushforwards `(PMF.uniformOfFintype T).map f` and `(PMF.uniformOfFintype T).map g` are
-within statistical distance `μ.toOuterMeasure {t | ¬ Good₁ t}` whenever `φ : T → T` has a left
-inverse `ψ` on `Good₁` and `g (φ t) = f t` on `Good₁`. -/
+within statistical distance `μ.toOuterMeasure {t | ¬ Good₁ t}` whenever `φ : T → T` is injective
+on `{t | Good₁ t}` and `g (φ t) = f t` on `Good₁`. -/
 theorem closeTo_map_uniform_of_bijOn_good {T γ : Type} [Fintype T] [Nonempty T]
-    (Good₁ : T → Prop) (φ ψ : T → T) (f g : T → γ)
-    (hψ_left : ∀ t, Good₁ t → ψ (φ t) = t) (hfg : ∀ t, Good₁ t → g (φ t) = f t) :
+    (Good₁ : T → Prop) (φ : T → T) (f g : T → γ)
+    (hφ : Set.InjOn φ {t | Good₁ t}) (hfg : ∀ t, Good₁ t → g (φ t) = f t) :
     CloseTo ((PMF.uniformOfFintype T).map f) ((PMF.uniformOfFintype T).map g)
       ((PMF.uniformOfFintype T).toOuterMeasure {t | ¬ Good₁ t}) := by
   classical
@@ -78,7 +75,7 @@ theorem closeTo_map_uniform_of_bijOn_good {T γ : Type} [Fintype T] [Nonempty T]
   refine Probability.closeTo_iff_tsum_tsub_le.mpr ?_
   calc (∑' y : γ, (μ.map f y - μ.map g y))
       ≤ ∑' y : γ, ∑' t : T, (if ¬ Good₁ t ∧ y = f t then μ t else 0) :=
-        tsum_le_tsum (map_uniform_sub_le_good Good₁ φ ψ f g hψ_left hfg)
+        tsum_le_tsum (map_uniform_sub_le_good Good₁ φ f g hφ hfg)
     _ = ∑' t : T, ∑' y : γ, (if ¬ Good₁ t ∧ y = f t then μ t else 0) := tsum_comm
     _ = ∑' t : T, (if ¬ Good₁ t then μ t else 0) := by
         refine tsum_congr fun t => ?_
