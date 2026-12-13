@@ -758,6 +758,135 @@ theorem shrinkPost_bounded [DecidableEq ι] {w : ℕ} {t : ι}
         exact (hx.2 t).zero_above (by omega)
   exact ((hx.setAddressSpace (t := t) hb).set (i := one) h1).set (i := idx) (hx.1 count)
 
+/-! ## Boundary and non-vacuity witnesses -/
+
+section Examples
+
+private def exUnitSig : AddressSpaceSig Unit := fun () => .readWrite .full
+
+private def exUnitInit : Data Unit 7 :=
+  (Data.init fun () => AddressSpace.ofList 8 [10, 20, 30]).set 0 2
+
+private theorem exUnitInit_bounded : exUnitInit.Bounded 8 :=
+  (Data.bounded_init 8 fun () => AddressSpace.bounded_ofList_iff.mpr (by decide)).set (by decide)
+
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (growDirtyCode () rfl 0 1 2 3 5) exUnitInit
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces ()).frontier = 5 ∧ (y.addressSpaces ()).width = 8 ∧
+        (y.addressSpaces ()).mem 1 = 20 ∧ y.regs 1 = 3 ∧ y.regs 6 = 0 ∧ peak () = 5) 13 :=
+  (growDirtyCode_exec (σ := exUnitSig) (t := ()) (hg := rfl) exUnitInit_bounded (by decide)
+    (by decide) (by decide)).mono (fun _ _ ⟨⟨hb, hgb, _, hres, hfr⟩, hpk, _⟩ =>
+    ⟨hb, hgb.frontier_eq, hgb.width_eq, hgb.mem_lt 1 (by decide), hres,
+      hfr 6 (by decide) (by decide) (by decide) (by decide), hpk⟩) le_rfl
+
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (growZeroCode () rfl 0 1 2 3 4 5) exUnitInit
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces ()).toList = [10, 20, 30, 0, 0] ∧ peak () = 5) 17 :=
+  (growZeroCode_exec (σ := exUnitSig) (t := ()) (hg := rfl) (exUnitInit_bounded.2 ()).2
+    (by decide) (by decide) (by decide)).mono (fun _ _ ⟨hy, hpk⟩ =>
+    hy ▸ ⟨growZeroPost_bounded exUnitInit_bounded (by decide) (by decide), by decide, hpk ()⟩)
+    le_rfl
+
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (shrinkCode () rfl 0 3 5) exUnitInit
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces ()).toList = [10] ∧
+        (y.addressSpaces ()).mem 2 = 0 ∧ peak () = 3) 12 :=
+  (shrinkCode_exec (σ := exUnitSig) (t := ()) (hs := rfl) (x := exUnitInit) (by decide)
+    (by decide) (by decide) (by decide)).mono (fun _ _ ⟨hy, hpk⟩ =>
+    hy ▸ ⟨shrinkPost_bounded exUnitInit_bounded (by decide), by decide, by decide, hpk ()⟩) le_rfl
+
+-- `k = 0` witnesses (register `6` holds `0`).
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (growDirtyCode () rfl 6 1 2 3 5) exUnitInit
+    (fun y peak =>
+      y.Bounded 8 ∧ y.addressSpaces () = exUnitInit.addressSpaces () ∧
+        y.regs 1 = 3 ∧ peak () = 3) 5 :=
+  (growDirtyCode_exec (σ := exUnitSig) (t := ()) (hg := rfl) exUnitInit_bounded (by decide)
+    (by decide) (by decide)).mono (fun _ _ ⟨⟨hb, hgb, _, hres, _⟩, hpk, _⟩ =>
+    ⟨hb, (AddressSpace.ext_of_zero_above (exUnitInit_bounded.2 ()).2 (hb.2 ()).2
+      hgb.width_eq.symm hgb.frontier_eq.symm fun a ha => (hgb.mem_lt a ha).symm).symm,
+      hres, hpk⟩) le_rfl
+
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (growZeroCode () rfl 6 1 2 3 4 5) exUnitInit
+    (fun y peak => (y.addressSpaces ()).toList = [10, 20, 30] ∧ peak () = 3) 7 :=
+  (growZeroCode_exec (σ := exUnitSig) (t := ()) (hg := rfl) (exUnitInit_bounded.2 ()).2
+    (by decide) (by decide) (by decide)).mono
+    (fun _ _ ⟨hy, hpk⟩ => hy ▸ ⟨by decide, hpk ()⟩) le_rfl
+
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (shrinkCode () rfl 6 3 5) exUnitInit
+    (fun y peak => (y.addressSpaces ()).toList = [10, 20, 30] ∧ peak () = 3) 4 :=
+  (shrinkCode_exec (σ := exUnitSig) (t := ()) (hs := rfl) (x := exUnitInit) (by decide)
+    (by decide) (by decide) (by decide)).mono
+    (fun _ _ ⟨hy, hpk⟩ => hy ▸ ⟨by decide, hpk ()⟩) le_rfl
+
+-- Shrink `k = frontier` to empty.
+private example : CodeExecPeak (σ := exUnitSig) 8
+    (shrinkCode () rfl 0 3 5) (exUnitInit.set 0 3)
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces ()).frontier = 0 ∧
+        (y.addressSpaces ()).mem 0 = 0 ∧ peak () = 3) 16 :=
+  (shrinkCode_exec (σ := exUnitSig) (t := ()) (hs := rfl) (x := exUnitInit.set 0 3) (by decide)
+    (by decide) (by decide) (by decide)).mono (fun _ _ ⟨hy, hpk⟩ =>
+    hy ▸ ⟨shrinkPost_bounded (exUnitInit_bounded.set (by decide)) (by decide),
+      rfl, by decide, hpk ()⟩) le_rfl
+
+-- Multi-port `Bool` witnesses with fixed untouched port `false` and `width ≠ w`.
+private def exBoolSig : AddressSpaceSig Bool
+  | true => .readWrite .full
+  | false => .readWrite .fixed
+
+private def exBoolStore : AddressSpaceStore Bool
+  | true => AddressSpace.ofList 3 [5, 6]
+  | false => AddressSpace.ofList 16 [1000]
+
+private def exBoolInit : Data Bool 7 :=
+  (Data.init exBoolStore).set 0 1
+
+private theorem exBoolInit_bounded : exBoolInit.Bounded 8 := by
+  refine (Data.bounded_init 8 ?_).set (by decide)
+  rintro (_ | _) <;> exact AddressSpace.bounded_ofList_iff.mpr (by decide)
+
+private example : CodeExecPeak (σ := exBoolSig) 8
+    (growDirtyCode true rfl 0 1 2 3 5) exBoolInit
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces true).frontier = 3 ∧
+        Fits 3 ((y.addressSpaces true).mem 2) ∧
+        y.addressSpaces false = exBoolStore false ∧
+        peak true = 3 ∧ peak false = 1) 9 :=
+  (growDirtyCode_exec (σ := exBoolSig) (t := true) (hg := rfl) exBoolInit_bounded (by decide)
+    (by decide) (by decide)).mono (fun _ _ ⟨⟨hb, hgb, hother, _, _⟩, hpkt, hpkf⟩ =>
+    ⟨hb, hgb.frontier_eq, hgb.mem_new_fits 2 (by decide) (by decide),
+      hother false Bool.false_ne_true, hpkt, hpkf false Bool.false_ne_true⟩) le_rfl
+
+private example : CodeExecPeak (σ := exBoolSig) 8
+    (growZeroCode true rfl 0 1 2 3 4 5) exBoolInit
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces true).toList = [5, 6, 0] ∧
+        y.addressSpaces false = exBoolStore false ∧
+        peak true = 3 ∧ peak false = 1) 12 :=
+  (growZeroCode_exec (σ := exBoolSig) (t := true) (hg := rfl) (exBoolInit_bounded.2 true).2
+    (by decide) (by decide) (by decide)).mono (fun _ _ ⟨hy, hpk⟩ =>
+    hy ▸ ⟨growZeroPost_bounded exBoolInit_bounded (by decide) (by decide), by decide, rfl,
+      hpk true, hpk false⟩) le_rfl
+
+private example : CodeExecPeak (σ := exBoolSig) 8
+    (shrinkCode true rfl 0 3 5) exBoolInit
+    (fun y peak =>
+      y.Bounded 8 ∧ (y.addressSpaces true).toList = [5] ∧
+        y.addressSpaces false = exBoolStore false ∧
+        peak true = 2 ∧ peak false = 1) 8 :=
+  (shrinkCode_exec (σ := exBoolSig) (t := true) (hs := rfl) (x := exBoolInit) (by decide)
+    (by decide) (by decide) (by decide)).mono (fun _ _ ⟨hy, hpk⟩ =>
+    hy ▸ ⟨shrinkPost_bounded exBoolInit_bounded (by decide), by decide, rfl,
+      hpk true, hpk false⟩) le_rfl
+
+end Examples
+
 end Cslib.WordRAM.AddressSpace
 
 end
