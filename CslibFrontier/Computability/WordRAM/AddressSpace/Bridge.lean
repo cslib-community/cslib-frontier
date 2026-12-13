@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 import CslibFrontier.Foundations.Data.List.RowMajor
 
@@ -40,18 +41,15 @@ models:
 
 ## Main definitions
 
-* `Cslib.WordRAM.AddressSpace.liftSingleOp`: lift a single-memory `Cslib.WordRAM.Op` onto one
-  writable address space of an arbitrary address space signature.
 * `Cslib.WordRAM.AddressSpace.FlatPort`, `Cslib.WordRAM.AddressSpace.flatSig`,
   `Cslib.WordRAM.AddressSpace.flatStore`: two-port fixed read-write signature and canonical
   length-`2 ^ w` main / single-cell output address-space-store layout for flat word-RAM execution.
 * `Cslib.WordRAM.AddressSpace.liftFlatData`, `Cslib.WordRAM.AddressSpace.liftFlatState`,
   `Cslib.WordRAM.AddressSpace.liftFlatOp`, `Cslib.WordRAM.AddressSpace.compileFlatInstr`,
   `Cslib.WordRAM.AddressSpace.compileFlat`: fixed-stride flat word-RAM translation into `flatSig`.
-* `Cslib.WordRAM.AddressSpace.singleResizableSig`, `Cslib.WordRAM.AddressSpace.ofRData`,
-  `Cslib.WordRAM.AddressSpace.toRData`, `Cslib.WordRAM.AddressSpace.liftResizableOp`,
-  `Cslib.WordRAM.AddressSpace.liftRCode`: single-address-space resizable signature, state
-  conversions, and program translation.
+* `Cslib.WordRAM.AddressSpace.ofRData`, `Cslib.WordRAM.AddressSpace.toRData`,
+  `Cslib.WordRAM.AddressSpace.liftResizableOp`, `Cslib.WordRAM.AddressSpace.liftRCode`:
+  single-address-space resizable state conversions and program translation on `singleResizableSig`.
 
 ## Main results
 
@@ -107,21 +105,6 @@ theorem push?_iff_demonicGrow {t t' : AddressSpace}
       · simpa [Function.update_of_ne h.ne] using (hlt a h).symm
       · simp
       · rw [Function.update_of_ne h.ne', hz a h, hhi a h]
-
-/-- Lift a single-memory `Cslib.WordRAM.Op` onto a writable address space `t` of signature `σ`. -/
-@[expose] def liftSingleOp {ι : Type*} {σ : AddressSpaceSig ι} (t : ι)
-    (ht : (σ t).canWrite = true) :
-    WordRAM.Op B r → Op σ B r
-  | .const d v => .const d v
-  | .copy d s => .copy d s
-  | .alu f d args => .alu f d args
-  | .load d a => .load d t a
-  | .store a s => .store t ht a s
-
-/-- Register-only `Cond.Holds` evaluation is independent of the backing memory function. -/
-theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → ℕ) :
-    c.Holds ⟨regs, fun _ => 0⟩ ↔ c.Holds ⟨regs, mem⟩ := by
-  cases c <;> rfl
 
 /-! ## Two-way bridge with flat `Cslib.WordRAM` -/
 
@@ -475,9 +458,6 @@ theorem executes_iff_demonicHalts {w v b outVal : ℕ} {p : WordRAM.Program B r}
       ⟨n, hle, hex⟩⟩
 
 /-! ## Two-way bridge with `Cslib.WordRAM.Resizable` -/
-
-/-- Single-address-space full-resizability signature hosting `Cslib.WordRAM.Resizable`. -/
-@[expose] def singleResizableSig : AddressSpaceSig Unit := fun _ => .readWrite .full
 
 /-- Embed `Cslib.WordRAM.Resizable.RData r` into `Data Unit r` with address space cell width `w`. -/
 @[expose] def ofRData (w : ℕ) (x : Resizable.RData r) : Data Unit r :=
