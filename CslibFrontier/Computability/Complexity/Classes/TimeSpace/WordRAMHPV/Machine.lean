@@ -1427,13 +1427,17 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
   rw [hstep]
   have hrfl : ¬ (st.done = true) := hd
   by_cases h3 : g.kind = 3
-  · simp only [h3, ↓reduceIte, hrfl]
+  · rw [if_pos h3]
+    dsimp only
+    rw [if_neg hrfl]
     exact Or.inl ⟨rfl, rfl, rfl⟩
   · by_cases hact : (!g.layerActive) = true
-    · simp only [h3, ↓reduceIte, hact, hrfl]
+    · rw [if_neg h3, if_pos hact]
+      dsimp only
+      rw [if_neg hrfl]
       exact Or.inr ⟨rfl, rfl, rfl⟩
     · by_cases h2 : g.kind = 2
-      · simp only [h3, ↓reduceIte, hact, h2]
+      · simp only [↓reduceIte, hact, h2]
         cases hlk : codeLookup g.R st.twoPowW g.i g.code st.tau with
         | some v =>
           simp only [Option.isSome_some, ↓reduceIte]
@@ -1444,14 +1448,14 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
           by_cases hmw2 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
           · simp only [hmw2, ↓reduceIte]
             exact ⟨(length_encNat_le_encHPVFrame_code g).2.trans hmem_g, rfl, rfl⟩
-          · simp only [hmw2, ↓reduceIte, hrfl]
+          · simp only [hmw2, hrfl]
             exact Or.inr ⟨rfl, rfl, rfl⟩
       · by_cases h1 : g.kind = 1
-        · simp only [h3, ↓reduceIte, hact, h2, h1]
+        · simp only [↓reduceIte, hact, h1]
           by_cases hmw1 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
           · simp only [hmw1, ↓reduceIte]
             exact ⟨(length_encNat_le_encHPVFrame_code g).2.trans hmem_g, rfl, rfl⟩
-          · simp only [hmw1, ↓reduceIte]
+          · simp only [hmw1]
             exact ⟨Nat.zero_le _, rfl, rfl⟩
         · simp only [h3, ↓reduceIte, hact, h2, h1, hrfl]
           exact Or.inr ⟨rfl, rfl, rfl⟩
@@ -2427,10 +2431,13 @@ private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) 
         if f.subPhase = 3 then
           if !ret.ok || ret.endCPU.faulted then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
           else if (stepQueryTM p ret.endCPU).isSome then
-            (.inl ({ f with layerActive := true, subPhase := 4,
-                auxVal := (stepQueryTM p ret.endCPU).getD 0 },
-              evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
-                (f.budget - 2 - f.i) f.auxCPU), q.1.2)
+            (.inl
+              ({ f with
+                  layerActive := true, subPhase := 4,
+                  auxVal := (stepQueryTM p ret.endCPU).getD 0 },
+                evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
+                  (f.budget - 2 - f.i) f.auxCPU),
+              q.1.2)
           else if lk.isNone then tryC1NextQ f q.1.2
           else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
         else
@@ -2464,11 +2471,13 @@ private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) 
       let tau2 := f.L + f.j + 1 + f.q
       if !ret.ok || ret.endCPU.faulted then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
       else if (stepQueryTM p ret.endCPU).isSome then
-        (.inl ({ f with
-            layerActive := true, subPhase := 4,
-            auxVal := (stepQueryTM p ret.endCPU).getD 0 },
-          evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
-            (f.budget - 2 - f.i) f.auxCPU), q.1.2)
+        (.inl
+          ({ f with
+              layerActive := true, subPhase := 4,
+              auxVal := (stepQueryTM p ret.endCPU).getD 0 },
+            evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
+              (f.budget - 2 - f.i) f.auxCPU),
+          q.1.2)
       else if (codeLookup f.R q.1.2.2 f.i f.code tau2).isNone then tryC1NextQ f q.1.2
       else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)) encIn encOut hpvBodyBudget := by
     have _ := hregs
