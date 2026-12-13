@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGe
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
-import CslibFrontier.Foundations.Data.Nat.Log
-
 /-!
 # Normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
 
@@ -405,7 +403,7 @@ theorem compileAuxPDA_andLevel_le (M : AuxPDA k Bool StackSym State)
   balancedCircuitFin_andLevel_le _ _ _ _ _ g
 
 /-- Explicit logarithmic AND-depth constant for a polynomial time bound `t ≤ A * (n + 1) ^ D`. -/
-def depthConstant (A D : ℕ) : ℕ :=
+@[expose] def depthConstant (A D : ℕ) : ℕ :=
   6 * (Nat.log2 (4 * A + 3) + 1) + 6 * D + 8
 
 /-- **Logarithmic AND-depth in terms of circuit size `N`**: whenever

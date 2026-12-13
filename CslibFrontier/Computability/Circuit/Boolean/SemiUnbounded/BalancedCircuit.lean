@@ -324,7 +324,7 @@ private lemma realCtx_split_at {V : Type*} {stay : V → V → Prop}
 
 /-- Tree/context size covered after `3 * k` rounds: `growthBound 0 = 1` and
 `growthBound (k + 1) = growthBound k + (growthBound k + 1) / 2`. -/
-def growthBound : ℕ → ℕ
+@[expose] def growthBound : ℕ → ℕ
   | 0 => 1
   | k + 1 => growthBound k + (growthBound k + 1) / 2
 

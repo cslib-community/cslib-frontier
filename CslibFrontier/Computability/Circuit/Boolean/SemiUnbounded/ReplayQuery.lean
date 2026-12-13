@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.Compiler
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGenerator
 public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
@@ -304,7 +302,7 @@ abbrev encReplayWeightQuery : List Bool × ReplayWeightState ↪ List Bool :=
 
 /-- Append the popped gate's contribution to the running total. Invalid gate words
 leave the total unchanged, and the seed is preserved on every input. -/
-def replayWeightAdvance (C : LayeredSemiUnboundedCircuit (Fin N))
+@[expose] def replayWeightAdvance (C : LayeredSemiUnboundedCircuit (Fin N))
     (p : List Bool × ReplayWeightState) : ReplayWeightState :=
   match decodeFinWord (N := N) p.1 with
   | none => p.2
