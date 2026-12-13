@@ -455,8 +455,14 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
             hlen_xb.le.trans (by simp [N, qWidth, qSc0, qHAncOff, qRegOff]; omega)),
           List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
           List.getElem?_append_right (by omega), hx]
-      · rw [dite_eq_right hwit, ← readBit_of_lt (inputState N x) hp, ← readBit_of_lt X0 hp,
-          readBit_inputState_of_le (by omega), readBit_inputState_of_le (by
+      · rw [dite_eq_right hwit, ← readBit_of_lt (inputState N x) hp, ← readBit_of_lt X0 hp]
+        by_cases hpn : p < n
+        · rw [readBit_inputState (by omega),
+            readBit_inputState (hlen_xb.le.trans (by
+              simp only [N, qWidth, qSc0, qHAncOff, qRegOff]; omega)),
+            List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+            List.getElem?_append_left (by omega)]
+        · rw [readBit_inputState_of_le (by omega), readBit_inputState_of_le (by
             simp only [hlen_xb, qAdvOff, witLen] at hwit ⊢; omega)]
   · rw [readBit_of_le _ (not_lt.mp hp), readBit_of_le _ (not_lt.mp hp)]
 
@@ -787,7 +793,7 @@ private theorem measureProb_widen_qAdv {n w₁ w₂ q₁ q₂ : ℕ} (hw₁ : 0 
       · by_cases hpw₁ : p < w₁
         · rw [dite_eq_left (by omega : 0 ≤ p ∧ p < 0 + w₁), glue_blockEmb_apply]
           dsimp only
-          rw [Nat.sub_zero, dite_eq_right hpn]
+          simp only [Nat.sub_zero, dite_eq_right hpn]
           split_ifs with h1
           · rw [glue_blockEmb_apply]
             dsimp only
@@ -805,7 +811,6 @@ private theorem measureProb_widen_qAdv {n w₁ w₂ q₁ q₂ : ℕ} (hw₁ : 0 
           · rw [glue_blockEmb_apply]
             dsimp only
             rw [dite_eq_right (by omega)]
-            rfl
           · rw [← readBit_fin (inputState w₂ x), readBit_inputState_of_le (by dsimp only; omega)]
     · rw [readBit_of_le _ (not_lt.mp hp), readBit_of_le _ (not_lt.mp hp)]
   rw [hmap, hemb, Circuit.eval_mapWires_embedState]
