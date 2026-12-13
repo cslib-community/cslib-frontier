@@ -37,12 +37,15 @@ stationary, a linear time-invariant circuit) is a modelling hypothesis of the cl
 ## Envelopes
 
 The coefficients `c = [c₀, c₁, …]` stand for `Σ_k c_k f^{-k}` (`Cslib.Electrical.envVal`), the
-polynomial `Σ_k c_k X^k` at `X = 1/f`. On a band `B` with `0 < B.lo`, or for a constant `c`, and
-with every `c_k ≥ 0` (`Cslib.Electrical.envOk`), the envelope decreases in `|f|`, so its maximum on
-the band is its value at the lower edge, the rational `Cslib.Electrical.peakOn`
-(`Cslib.Electrical.envVal_le_peakOn`). An envelope (`Cslib.Electrical.PsdEnvelope`) is a list of
-pieces (`Cslib.Electrical.EnvPiece`), each such a combination on a band; it bounds a density `S`
-if `S f ≤ Σ_k c_k |f|^{-k}` on every piece (`PsdEnvelope.Bounds`).
+polynomial `Σ_k c_k X^k` at `X = 1/f`. On a band `B` with `0 < B.lo`, or for a list `c` of at most
+one term, and with every `c_k ≥ 0` (`Cslib.Electrical.envOk`), the envelope decreases in `|f|`, so
+its maximum on the band is its value at the lower edge, the rational `Cslib.Electrical.peakOn`
+(`Cslib.Electrical.envVal_lo`, `Cslib.Electrical.envVal_le_peakOn`). An envelope
+(`Cslib.Electrical.PsdEnvelope`) is a list of pieces (`Cslib.Electrical.EnvPiece`), each such a
+combination on a band; a piece bounds a density `S` (`EnvPiece.Bounds`) if
+`S f ≤ Σ_k c_k |f|^{-k}` at every frequency `f` of its band, restricted to `f ≠ 0` when
+`c.length > 1` so `0⁻¹ = 0` is never used at `f = 0` while constant pieces (`c.length ≤ 1`) still
+constrain `f = 0`, and an envelope bounds `S` when every piece does (`PsdEnvelope.Bounds`).
 
 ## Pointwise transfer
 
@@ -66,8 +69,8 @@ for each source, a floor and a lower squared gain bound. The row's **certified u
 * `proved`: the gain checks accept and `shapedPeak ≤ limit`; the port density is at most the limit
   on the whole band;
 * `violated f`: the **lower** evidence, `floorCheck` with the floors and the lower gain bounds,
-  proves a floor above the limit on the band, so the port density exceeds the limit at the
-  rational frequency `f = B.lo` of the band (and everywhere else on it);
+  proves a floor above the limit on the band, witnessing that the port density exceeds the limit at
+  the rational frequency `f = B.lo` of the band;
 * `exceeds f`: the gain checks accept but the certified upper envelope exceeds the limit at the
   rational frequency `f = B.lo` of the band. This is **not** a violation: the envelope is only an
   upper bound. With `H = 1`, a density `S = 0` below the envelope `1`, and the limit `1/2`, the
@@ -78,15 +81,17 @@ for each source, a floor and a lower squared gain bound. The row's **certified u
 `Cslib.Electrical.rowVerdict_holds` proves it for every parameter value of the interval, every
 family of densities admitted by the sources (`ShapedSource.Admits`), and every family of
 transfer functions that agree with the sources' `ParamTF`s on the band where their
-denominators do not vanish (as the netlist responses of `NoiseFloor` do). `budgetCheck` accepts a
-list of rows when every row is `proved` (`Cslib.Electrical.portPSD_le_of_budgetCheck`); a row
-that is not proved keeps its band and verdict.
+denominators do not vanish (as the netlist responses of `NoiseFloor` do).
+`Cslib.Electrical.budgetCheck` returns `true` when every row of a list has verdict `proved`
+(`Cslib.Electrical.portPSD_le_of_budgetCheck`) and `false` otherwise; evaluating `rowVerdict` on
+each row alongside `r.band` reports the band and outcome (including its witness frequency) of any
+row that is not `proved`.
 
 ## Main definitions
 
 * `Cslib.Electrical.envVal`, `Cslib.Electrical.envOk`, `Cslib.Electrical.peakOn`,
-  `Cslib.Electrical.EnvPiece`, `Cslib.Electrical.PsdEnvelope`, `PsdEnvelope.Bounds`.
-* `Cslib.LinearAlgebra.FreqBand.within`.
+  `Cslib.Electrical.EnvPiece`, `EnvPiece.Bounds`, `Cslib.Electrical.PsdEnvelope`,
+  `PsdEnvelope.Bounds`.
 * `Cslib.Electrical.ShapedSource`, `ShapedSource.Admits`, `Cslib.Electrical.BudgetTerm`,
   `Cslib.Electrical.BudgetRow`, `Cslib.Electrical.shapedEnvelope`, `Cslib.Electrical.shapedPeak`,
   `Cslib.Electrical.BudgetVerdict`, `BudgetVerdict.HoldsWhere`, `Cslib.Electrical.rowVerdict`,
@@ -103,24 +108,6 @@ that is not proved keeps its band and verdict.
 public section
 
 open Complex Set Polynomial Cslib.LinearAlgebra Cslib.RealRoot
-
-namespace Cslib.LinearAlgebra.FreqBand
-
-/-- Whether the band `B` lies in the band `B'`: `B'.lo ≤ B.lo`, and if `B'` has an upper edge,
-`B` has one below it. -/
-@[expose] def within (B B' : FreqBand) : Bool :=
-  decide (B'.lo ≤ B.lo) && B'.hi.all fun h' => B.hi.any fun h => decide (h ≤ h')
-
-/-- A frequency of a band lies in every band that contains it. -/
-theorem Mem.of_within {B B' : FreqBand} (h : B.within B' = true) {f : ℝ} (hf : B.Mem f) :
-    B'.Mem f := by
-  simp only [within, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true,
-    Option.any_eq_true] at h
-  refine ⟨le_trans (by exact_mod_cast h.1) hf.1, fun b hb => ?_⟩
-  obtain ⟨c, hc, hcb⟩ := h.2 b hb
-  exact (hf.2 c hc).trans (by exact_mod_cast hcb)
-
-end Cslib.LinearAlgebra.FreqBand
 
 namespace Cslib.Electrical
 
@@ -158,28 +145,26 @@ private theorem envVal_of_length_le_one {c : List ℚ} (h : c.length ≤ 1) (x :
   | [], _ => simp [envVal]
   | [a], _ => simp [envVal, ofCoeffList_cons]
 
-/-- **The maximum of an envelope on a band** is its value at the lower edge. -/
-theorem envVal_le_peakOn {c : List ℚ} {B : FreqBand} (h : envOk c B = true) {f : ℝ}
-    (hf : B.Mem f) : envVal c |f| ≤ peakOn c B := by
-  simp only [envOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
-    Bool.or_eq_true] at h
-  obtain ⟨hc, hlo | hlen⟩ := h
-  · have hlo' : (0 : ℝ) < B.lo := by exact_mod_cast hlo
-    rw [peakOn, ← aeval_ratCast, Rat.cast_inv, envVal]
-    exact (aeval_mono hc (inv_nonneg.2 (abs_nonneg f)) (inv_anti₀ hlo' hf.1)).2
-  · rw [envVal_of_length_le_one hlen, peakOn, ← aeval_ratCast]
-    match c, hlen with
-    | [], _ => simp
-    | [a], _ => simp [ofCoeffList_cons]
-
 /-- At the lower edge of the band, an envelope that decreases on it takes the value `peakOn`. -/
 theorem envVal_lo {c : List ℚ} {B : FreqBand} (h : envOk c B = true) :
     envVal c |(B.lo : ℝ)| = peakOn c B := by
   simp only [envOk, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h
   obtain ⟨-, hlo | hlen⟩ := h
   · rw [abs_of_pos (by exact_mod_cast hlo), envVal, peakOn, ← aeval_ratCast, Rat.cast_inv]
-  · rw [envVal_of_length_le_one hlen, peakOn, ← aeval_ratCast, ← envVal_of_length_le_one hlen,
-      envVal, Rat.cast_inv]
+  · rw [envVal_of_length_le_one hlen, peakOn, ← aeval_ratCast, Rat.cast_inv, ← envVal,
+      envVal_of_length_le_one hlen]
+
+/-- **The maximum of an envelope on a band** is its value at the lower edge. -/
+theorem envVal_le_peakOn {c : List ℚ} {B : FreqBand} (h : envOk c B = true) {f : ℝ}
+    (hf : B.Mem f) : envVal c |f| ≤ peakOn c B := by
+  rw [← envVal_lo h]
+  simp only [envOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+    Bool.or_eq_true] at h
+  obtain ⟨hc, hlo | hlen⟩ := h
+  · have hlo' : (0 : ℝ) < B.lo := by exact_mod_cast hlo
+    rw [abs_of_pos hlo', envVal, envVal]
+    exact (aeval_mono hc (inv_nonneg.2 (abs_nonneg f)) (inv_anti₀ hlo' hf.1)).2
+  · rw [envVal_of_length_le_one hlen, envVal_of_length_le_one hlen]
 
 /-- A **piece of a power spectral density envelope**: a band in hertz and the coefficients
 `c = [c₀, c₁, …]` of `Σ_k c_k f^{-k}`, in `unit² / Hz`, `unit²`, `unit² · Hz`, …. -/
@@ -189,9 +174,11 @@ structure EnvPiece where
   /-- The coefficients of `f⁰, f⁻¹, f⁻², …`. -/
   coeffs : List ℚ
 
-/-- The piece bounds the density `S`: `S f ≤ Σ_k c_k |f|^{-k}` on the band. -/
+/-- The piece bounds the density `S`: `S f ≤ Σ_k c_k |f|^{-k}` on the band, restricted to `f ≠ 0`
+when `p.coeffs` has more than a constant term (so `0⁻¹ = 0` is never used at `f = 0`, while
+constant pieces still constrain `f = 0`). -/
 @[expose] def EnvPiece.Bounds (p : EnvPiece) (S : ℝ → ℝ) : Prop :=
-  ∀ f, p.band.Mem f → S f ≤ envVal p.coeffs |f|
+  ∀ f, p.band.Mem f → (p.coeffs.length ≤ 1 ∨ f ≠ 0) → S f ≤ envVal p.coeffs |f|
 
 /-- An **envelope of a one-sided power spectral density**: a list of pieces. Where pieces
 overlap, each of them bounds the density. -/
@@ -268,11 +255,10 @@ structure BudgetRow (m : ℕ) where
   ((src.upper.pieces[t.idx]?).map EnvPiece.coeffs).getD []
 
 /-- The upper check of one source on the band `B`: the piece `t.idx` exists, contains `B`, and
-decreases on its own band (`envOk`, so that its bound never uses the value `0⁻¹ = 0` at `f = 0`),
-`0 ≤ γ²`, and `gainLeBox` accepts `γ²` on `B.ofHertz` and `[k₁, k₂]`. -/
+decreases on `B` (`envOk`), `0 ≤ γ²`, and `gainLeBox` accepts `γ²` on `B.ofHertz` and `[k₁, k₂]`. -/
 @[expose] def ShapedSource.upperOk (src : ShapedSource) (B : FreqBand) (k₁ k₂ : ℚ)
     (t : BudgetTerm) : Bool :=
-  (src.upper.pieces[t.idx]?).any (fun p => B.within p.band && envOk p.coeffs p.band) &&
+  (src.upper.pieces[t.idx]?).any (fun p => B.within p.band && envOk p.coeffs B) &&
     decide (0 ≤ t.gainSq) && src.tf.gainLeBox B.ofHertz k₁ k₂ t.gainSq t.tD t.tP
 
 /-- The **certified upper envelope** of the upper data `u`, `Σ_k γ_k² E_k (|f|)`. -/
@@ -355,11 +341,8 @@ theorem ShapedSource.upperOk_spec {s : ShapedSource} {B : FreqBand} {t : BudgetT
   simp only [ShapedSource.upperOk, Bool.and_eq_true, Option.any_eq_true,
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨p, hp, hB, he⟩, h0⟩, hg⟩ := h
-  refine ⟨by exact_mod_cast h0, p, List.mem_of_getElem? hp, by simp [ShapedSource.coeffs, hp],
-    hB, ?_, hg⟩
-  simp only [envOk, FreqBand.within, Bool.and_eq_true, Bool.or_eq_true,
-    decide_eq_true_eq] at he hB ⊢
-  exact ⟨he.1, he.2.imp_left fun h => h.trans_le hB.1⟩
+  exact ⟨by exact_mod_cast h0, p, List.mem_of_getElem? hp, by simp [ShapedSource.coeffs, hp],
+    hB, he, hg⟩
 
 /-- **The port density is below the certified envelope**: if every source passes `upperOk` with
 the upper data `u` on the band `B`, then at every frequency of `B`,
@@ -373,10 +356,14 @@ theorem portPSD_le_shapedEnvelope {B : FreqBand} {u : Fin m → BudgetTerm}
     {f : ℝ} (hf : B.Mem f) :
     portPSD H S f ≤ shapedEnvelope src u f := by
   refine Finset.sum_le_sum fun k _ => ?_
-  obtain ⟨-, p, hp, hc, hB, -, hg⟩ := ShapedSource.upperOk_spec (hup k)
+  obtain ⟨-, p, hp, hc, hB, he, hg⟩ := ShapedSource.upperOk_spec (hup k)
+  obtain ⟨hS0, hSup, -⟩ := hS k
+  have hnz : p.coeffs.length ≤ 1 ∨ f ≠ 0 := by
+    simp only [envOk, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at he
+    exact he.2.symm.imp_right fun hlo h0 =>
+      abs_ne_zero.1 ((lt_of_lt_of_le (by exact_mod_cast hlo : (0 : ℝ) < B.lo) hf.1).ne') h0
   rw [hH k f hf (ParamTF.den_ne_zero_of_gainLeBox hg hκ (FreqBand.mem_ofHertz hf)), hc]
-  exact mul_sq_norm_le_of_gainLeBox hg hκ hf ((hS k).1 f)
-    ((hS k).2.1 p hp f (FreqBand.Mem.of_within hB hf))
+  exact mul_sq_norm_le_of_gainLeBox hg hκ hf (hS0 f) (hSup p hp f (hf.of_within hB) hnz)
 
 /-- The certified envelope is at most `shapedPeak` on the band. -/
 private theorem shapedEnvelope_le_shapedPeak {B : FreqBand} {u : Fin m → BudgetTerm}
@@ -413,10 +400,12 @@ private theorem lt_portPSD_of_refutes {lw : Fin m → BudgetTerm} (h : refutes s
     intro k f hf
     obtain ⟨F, hF', hB⟩ := hF k
     simp only [ShapedSource.lowerTerm, hF', Option.map_some, Option.getD_some]
-    exact (hS k).2.2 F (List.mem_of_getElem? hF') f (FreqBand.Mem.of_within hB hf)
+    obtain ⟨-, -, hSlo⟩ := hS k
+    exact hSlo F (List.mem_of_getElem? hF') f (hf.of_within hB)
   have := PsdFloor.holds_of_floorCheck hc hS' hκ (H := H) (fun k f hf hne =>
     hH k f hf fun h0 => hne (by
-      simp only [ShapedSource.lowerTerm, ParamTF.eval]; rw [h0, div_zero])) f hf
+      simp only [ShapedSource.lowerTerm, ParamTF.eval]
+      rw [h0, div_zero])) f hf
   exact (by exact_mod_cast hlt : (r.limit : ℝ) < lowerLevel src lw).trans_le this
 
 /-- **Soundness of the row verdict.** For every parameter value `κ ∈ [k₁, k₂]`, every family of
@@ -475,13 +464,13 @@ theorem portPSD_le_of_budgetCheck {rows : List (BudgetRow m)}
   rw [hp] at hv
   exact hv
 
-/-! ### The outcomes on the example of #11254's review
+/-! ### Worked examples: proved, exceeds, and violated
 
-`H = 1`, the envelope `S ≤ 1` and the band `1 ≤ |f| ≤ 10`. Against the limit `1/2` the certified
-envelope exceeds the limit (`exceeds 1`), and that is not a violation: the density `0` is admitted
-and meets the limit. With the floor `S ≥ 1` on the band and the lower gain bound `‖H‖² ≥ 1/2`, the
-limit `1/4` is refuted (`violated 1`), and the density `1` is admitted by that source. The limit
-`2` is proved. -/
+For `H = 1`, the envelope `S ≤ 1`, and the band `1 ≤ |f| ≤ 10`, against the limit `1/2` the
+certified envelope exceeds the limit (`exceeds 1`), which is not a violation: the density `0` is
+admitted and meets the limit. With the floor `S ≥ 1` on the band and the lower gain bound
+`‖H‖² ≥ 1/2`, the limit `1/4` is refuted (`violated 1`), and the density `1` is admitted by that
+source. The limit `2` is proved. -/
 
 /-- The source of the examples: `H = 1`, the envelope `S ≤ 1`, and the given floors. -/
 private def unitSource (floors : List PsdFloor) : ShapedSource :=
@@ -491,22 +480,22 @@ private def unitSource (floors : List PsdFloor) : ShapedSource :=
 private def unitRow (limit : ℚ) (lower : Option (Fin 1 → BudgetTerm)) : BudgetRow 1 :=
   ⟨⟨1, some 10⟩, limit, fun _ => ⟨0, 2, .leaf, .leaf⟩, lower⟩
 
-example : rowVerdict (fun _ => unitSource []) 0 1 (unitRow (1 / 2) none) = .exceeds 1 ∧
+private example : rowVerdict (fun _ => unitSource []) 0 1 (unitRow (1 / 2) none) = .exceeds 1 ∧
     rowVerdict (fun _ => unitSource []) 0 1 (unitRow 2 none) = .proved ∧
     rowVerdict (fun _ => unitSource [⟨⟨1, some 10⟩, 1⟩]) 0 1
       (unitRow (1 / 4) (some fun _ => ⟨0, 1 / 2, .leaf, .leaf⟩)) = .violated 1 := by
   decide +kernel
 
-example : (unitSource []).Admits (fun _ => 0) ∧
+private example : (unitSource []).Admits (fun _ => 0) ∧
     ∀ f, portPSD (fun _ : Fin 1 => (unitSource []).tf.eval 0) (fun _ _ => 0) f ≤ 1 / 2 := by
-  refine ⟨⟨fun _ => le_rfl, fun p hp f _ => ?_, by simp [unitSource]⟩, fun f => ?_⟩
+  refine ⟨⟨fun _ => le_rfl, fun p hp f _ _ => ?_, by simp [unitSource]⟩, fun f => ?_⟩
   · simp only [unitSource, List.mem_singleton] at hp
     subst hp
     simp [envVal, ofCoeffList_cons]
   · norm_num [portPSD]
 
-example : (unitSource [⟨⟨1, some 10⟩, 1⟩]).Admits (fun _ => 1) := by
-  refine ⟨fun _ => zero_le_one, fun p hp f _ => ?_, fun F hF f _ => ?_⟩
+private example : (unitSource [⟨⟨1, some 10⟩, 1⟩]).Admits (fun _ => 1) := by
+  refine ⟨fun _ => zero_le_one, fun p hp f _ _ => ?_, fun F hF f _ => ?_⟩
   · simp only [unitSource, List.mem_singleton] at hp
     subst hp
     simp [envVal, ofCoeffList_cons]
