@@ -31,8 +31,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
   distance to a nonempty set (`sensitivity_sInf_hammingDist`), and `[0, 1]`-valued empirical average
   (`sensitivity_average_unit`), each with tightness witnesses.
 * Continuous Laplace mechanism on `ℝ` ([Vadhan2016, Definition 1.2 & Theorem 1.3, p. 8]):
-  privacy, accuracy, exact tail, `PairwiseClose` guessing bound, and failure when `σ = 0`,
-  `B < GS_q`, or `β = 0`.
+  `PairwiseClose` guessing bound, and failure when `σ = 0`, `B < GS_q`, `B < 0`, or `β = 0`.
 -/
 
 namespace CslibFrontierTests.Privacy.DifferentialPrivacy
@@ -158,120 +157,81 @@ example :
 
 /-! ### Sensitivity examples (Vadhan 2016, §1.5, p. 8) -/
 
-/-- Pointwise maximum of count queries with sensitivities `1` and `2` has sensitivity `2`. -/
-theorem sensitivity_max_countTrue {n : ℕ} :
-    Sensitivity HammingAdjacent
-      (fun x : Fin n → Bool =>
-        ({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
-          (fun i => if i = 0 then (countTrue x : ℝ) else 2 * (countTrue x : ℝ)))
-      (({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
-        (fun i => if i = 0 then (1 : ℝ) else 2)) := by
-  refine Sensitivity.sup' ⟨0, by simp⟩ fun i _ => ?_
-  fin_cases i
-  · simpa using sensitivity_countTrue (n := n)
-  · intro x y hxy
-    have h := sensitivity_countTrue (n := n) hxy
-    dsimp only
-    simp only [show (⟨1, by decide⟩ : Fin 2) ≠ 0 by decide, ite_false]
-    rw [← mul_sub, abs_mul, abs_of_nonneg (by norm_num)]
-    linarith
-
-/-- Tightness witness for `sensitivity_max_countTrue` on `n = 2`. -/
+/-- Pointwise maximum of count queries with sensitivities `1` and `2` has sensitivity `2`, and
+this bound is tight on `n = 2`. -/
 example :
     let q := fun x : Fin 2 → Bool =>
       ({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
         (fun i => if i = 0 then (countTrue x : ℝ) else 2 * (countTrue x : ℝ))
-    HammingAdjacent ![true, false] ![true, true] ∧
+    Sensitivity HammingAdjacent q
+        (({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
+          (fun i => if i = 0 then (1 : ℝ) else 2)) ∧
+      HammingAdjacent ![true, false] ![true, true] ∧
       |q ![true, false] - q ![true, true]| = 2 := by
-  refine ⟨by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
-  have h1 : countTrue ![true, false] = 1 := by decide
-  have h2 : countTrue ![true, true] = 2 := by decide
-  simp [Finset.sup'_insert, Finset.sup'_singleton, h1, h2]
-  norm_num
+  refine ⟨?_, by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
+  · refine Sensitivity.sup' ⟨0, by simp⟩ fun i _ => ?_
+    fin_cases i
+    · simpa using sensitivity_countTrue (n := 2)
+    · intro x y hxy
+      have h := sensitivity_countTrue (n := 2) hxy
+      dsimp only
+      simp only [show (⟨1, by decide⟩ : Fin 2) ≠ 0 by decide, ite_false]
+      rw [← mul_sub, abs_mul, abs_of_nonneg (by norm_num)]
+      linarith
+  · have h1 : countTrue ![true, false] = 1 := by decide
+    have h2 : countTrue ![true, true] = 2 := by decide
+    simp [Finset.sup'_insert, Finset.sup'_singleton, h1, h2]
+    norm_num
 
-/-- Distance to a nonempty Hamming code `H = {![true, true], ![false, false]}` has sensitivity
-at most `1` under `HammingAdjacent`. -/
-theorem sensitivity_dist_to_code :
-    let H : Set (Fin 2 → Bool) := {![true, true], ![false, false]}
-    Sensitivity HammingAdjacent
-      (fun x => ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ)) 1 :=
-  sensitivity_sInf_hammingDist ⟨![true, true], by simp⟩
-
-/-- Tightness witness for `sensitivity_dist_to_code`: adjacent `![true, false]` (distance `1`)
-and `![false, false]` (distance `0`) realize difference `1`. -/
+/-- Distance to the nonempty Hamming code `H = {![true, true], ![false, false]}` has sensitivity
+at most `1` under `HammingAdjacent`, realized by adjacent `![true, false]` (distance `1`) and
+`![false, false]` (distance `0`). -/
 example :
-    HammingAdjacent (![true, false] : Fin 2 → Bool) ![false, false] ∧
-      |((sInf ((fun z => hammingDist (![true, false] : Fin 2 → Bool) z) ''
-          ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) : ℕ) : ℝ) -
-        ((sInf ((fun z => hammingDist (![false, false] : Fin 2 → Bool) z) ''
-          ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) : ℕ) : ℝ)| = 1 := by
-  refine ⟨?_, ?_⟩
+    let H : Set (Fin 2 → Bool) := {![true, true], ![false, false]}
+    let q := fun x : Fin 2 → Bool => ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ)
+    Sensitivity HammingAdjacent q 1 ∧
+      HammingAdjacent (![true, false] : Fin 2 → Bool) ![false, false] ∧
+      |q ![true, false] - q ![false, false]| = 1 := by
+  refine ⟨sensitivity_sInf_hammingDist ⟨![true, true], by simp⟩, ?_, ?_⟩
   · intro i hi j hj
     fin_cases i <;> fin_cases j <;> simp_all
-  have hs1 : sInf ((fun z => hammingDist (![true, false] : Fin 2 → Bool) z) ''
-      ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) = 1 := by
-    have hd11 : hammingDist (![true, false] : Fin 2 → Bool) ![true, true] = 1 := by
-      simp [hammingDist, Fin.univ_succ, Finset.filter_insert, Finset.filter_singleton]
-    have hd10 : hammingDist (![true, false] : Fin 2 → Bool) ![false, false] = 1 := by
-      simp [hammingDist, Fin.univ_succ, Finset.filter_insert, Finset.filter_singleton]
-    refine le_antisymm (Nat.sInf_le ⟨![true, true], by simp, hd11⟩)
-      (le_csInf ⟨1, ⟨![true, true], by simp, hd11⟩⟩ ?_)
-    rintro k ⟨z, hz, rfl⟩
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hz
-    rcases hz with rfl | rfl
-    · exact hd11.ge
-    · exact hd10.ge
-  have hs0 : sInf ((fun z => hammingDist (![false, false] : Fin 2 → Bool) z) ''
-      ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) = 0 :=
-    Nat.eq_zero_of_le_zero (Nat.sInf_le ⟨![false, false], by simp, hammingDist_self _⟩)
-  rw [hs1, hs0]
-  norm_num
+  · have hs1 : sInf ((fun z => hammingDist (![true, false] : Fin 2 → Bool) z) ''
+        ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) = 1 := by
+      have hd11 : hammingDist (![true, false] : Fin 2 → Bool) ![true, true] = 1 := by
+        simp [hammingDist, Fin.univ_succ, Finset.filter_insert, Finset.filter_singleton]
+      have hd10 : hammingDist (![true, false] : Fin 2 → Bool) ![false, false] = 1 := by
+        simp [hammingDist, Fin.univ_succ, Finset.filter_insert, Finset.filter_singleton]
+      refine le_antisymm (Nat.sInf_le ⟨![true, true], by simp, hd11⟩)
+        (le_csInf ⟨1, ⟨![true, true], by simp, hd11⟩⟩ ?_)
+      rintro k ⟨z, hz, rfl⟩
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hz
+      rcases hz with rfl | rfl
+      · exact hd11.ge
+      · exact hd10.ge
+    have hs0 : sInf ((fun z => hammingDist (![false, false] : Fin 2 → Bool) z) ''
+        ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) = 0 :=
+      Nat.eq_zero_of_le_zero (Nat.sInf_le ⟨![false, false], by simp, hammingDist_self _⟩)
+    dsimp only
+    rw [hs1, hs0]
+    norm_num
 
-/-- Empirical average of a `[0, 1]`-valued row predicate over `Fin 3 → Bool` has sensitivity
-`1 / 3`. -/
-theorem sensitivity_avg_true :
-    Sensitivity HammingAdjacent
-      (fun x : Fin 3 → Bool =>
-        (Fintype.card (Fin 3) : ℝ)⁻¹ * ∑ i, (if x i then (1 : ℝ) else 0))
-      (1 / Fintype.card (Fin 3)) :=
-  sensitivity_average_unit (f := fun b : Bool => if b then (1 : ℝ) else 0)
-    (fun b => by cases b <;> norm_num) (fun b => by cases b <;> norm_num)
-
-/-- Tightness witness for `sensitivity_avg_true`: flipping one row changes the average by
-`1 / 3`. -/
+/-- Empirical average of a `[0, 1]`-valued row predicate over `Fin 3 → Bool` has sensitivity at
+most `1 / 3` under `HammingAdjacent`, realized when flipping one row. -/
 example :
     let q := fun x : Fin 3 → Bool =>
       (Fintype.card (Fin 3) : ℝ)⁻¹ * ∑ i, (if x i then (1 : ℝ) else 0)
-    HammingAdjacent ![false, false, false] ![true, false, false] ∧
+    Sensitivity HammingAdjacent q (1 / Fintype.card (Fin 3)) ∧
+      HammingAdjacent ![false, false, false] ![true, false, false] ∧
       |q ![false, false, false] - q ![true, false, false]| = 1 / 3 := by
-  refine ⟨by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
+  refine ⟨sensitivity_average_unit (f := fun b : Bool => if b then (1 : ℝ) else 0)
+      (fun b => by cases b <;> norm_num) (fun b => by cases b <;> norm_num),
+    by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
   simp only [Fintype.card_fin, Nat.cast_ofNat, Fin.sum_univ_three, Fin.isValue,
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
     Bool.false_eq_true, ite_false, ite_true]
   norm_num
 
 /-! ### Continuous Laplace mechanism on ℝ (Vadhan 2016, Def 1.2 & Thm 1.3) -/
-
-/-- Continuous Laplace mechanism on `countTrue` satisfies `(ε, 0)`-privacy for all `S : Set ℝ`. -/
-example {n : ℕ} {ε : ℝ} (hε : 0 < ε) ⦃x y : Fin n → Bool⦄ (hxy : HammingAdjacent x y)
-    (S : Set ℝ) :
-    laplaceMeasure (countTrue x : ℝ) (1 / ε) S ≤
-      ENNReal.ofReal (Real.exp ε) * laplaceMeasure (countTrue y : ℝ) (1 / ε) S :=
-  laplaceMeasure_differentiallyPrivate sensitivity_countTrue one_pos hε hxy S
-
-/-- Continuous Laplace mechanism on the `[0, 1]`-average over `Fin 3 → Bool` achieves
-`(1 / (3 ε)) * ln (1 / β)` accuracy with failure probability at most `β`. -/
-example {ε β : ℝ} (hε : 0 < ε) (hβ : 0 < β) (x : Fin 3 → Bool) :
-    let q := fun d : Fin 3 → Bool =>
-      (Fintype.card (Fin 3) : ℝ)⁻¹ * ∑ i, (if d i then (1 : ℝ) else 0)
-    laplaceMeasure (q x) ((1 / 3) / ε) {z | ((1 / 3) / ε) * Real.log (1 / β) < |z - q x|} ≤
-      ENNReal.ofReal β :=
-  laplaceMeasure_accuracy _ (by norm_num) hε hβ
-
-/-- Exact two-sided Laplace tail at `σ = 1`, `r = 1` equals `exp (-1)`. -/
-example :
-    laplaceMeasure 0 1 {x | 1 < |x - 0|} = ENNReal.ofReal (Real.exp (-1)) := by
-  simpa using laplaceMeasure_abs_sub_gt 0 one_pos zero_le_one
 
 /-- Guessing bound via `PairwiseClose`: two secrets `{0, 1}` with query difference `1` released
 with `Lap(1 / ε)` are `(ε, 0)`-pairwise close and bound uniform secret guessing by
@@ -284,9 +244,10 @@ example {ε : ℝ} (hε : 0 < ε) {g : ℝ → Finset (Fin 2)}
   have hsens : Sensitivity (fun _ _ : Fin 2 => True) (fun s : Fin 2 => (s : ℝ)) 1 := by
     intro x y _
     fin_cases x <;> fin_cases y <;> norm_num
-  exact (pairwiseClose_laplaceMeasure hsens one_pos hε).sum_inv_card_mul_measure_mem_le hg hq
+  exact (pairwiseClose_laplaceMeasure hsens hε).sum_inv_card_mul_measure_mem_le hg hq
 
-/-- Zero scale `σ = 0` (`B = 0`) fails `(ε, 0)`-privacy for a sensitivity-`1` query. -/
+/-- Zero scale `σ = 0` (refuting `ε = 0` via `1 / 0 = 0`, and `0 < σ` in
+`laplaceMeasure_apply_le`) fails `(ε, 0)`-privacy for a sensitivity-`1` query. -/
 example (ε : ℝ) :
     ¬ ∀ ⦃x y : Bool⦄, (fun _ _ => True) x y → ∀ S : Set ℝ,
       laplaceMeasure (if x then (1 : ℝ) else 0) 0 S ≤
@@ -344,6 +305,19 @@ example :
       _ = 2 * (Real.exp 1 * Real.exp (-1)) := by ring
       _ = 2 := by rw [← Real.exp_add]; norm_num
   linarith
+
+/-- Negative sensitivity bound `B = -1` violates `laplaceMeasure_accuracy` at `ε = 1`, `β = 1 / 2`,
+refuting any attempt to drop `0 ≤ B`. -/
+example :
+    ¬ laplaceMeasure 0 ((-1 : ℝ) / 1) {z | (-1 : ℝ) / 1 * Real.log (1 / (1 / 2)) < |z - 0|} ≤
+      ENNReal.ofReal (1 / 2) := by
+  rw [show (-1 : ℝ) / 1 = -1 by norm_num, laplaceMeasure_of_nonpos _ (by norm_num)]
+  have hmem : (0 : ℝ) ∈ {z : ℝ | -1 * Real.log (1 / (1 / 2)) < |z - 0|} := by
+    simp only [Set.mem_ofPred_eq, sub_self, abs_zero, one_div, inv_inv, neg_mul, one_mul,
+      Left.neg_neg_iff]
+    exact Real.log_pos (by norm_num)
+  rw [MeasureTheory.Measure.dirac_apply' _ (by measurability), Set.indicator_of_mem hmem]
+  norm_num
 
 /-- Zero failure budget `β = 0` violates the accuracy inequality because `Real.log (1 / 0) = 0`. -/
 example :

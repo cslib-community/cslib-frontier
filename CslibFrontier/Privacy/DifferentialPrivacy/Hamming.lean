@@ -163,13 +163,9 @@ theorem sensitivity_sInf_hammingDist [Fintype ι] [DecidableEq X] {H : Set (ι �
       1 + sInf ((fun z => hammingDist x z) '' H) :=
     (hle y x).trans (Nat.add_le_add_right (hammingDist_comm y x ▸ hd) _)
   have h1R : ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) ≤
-      1 + ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) := by
-    have := Nat.cast_le (α := ℝ).mpr h1
-    simpa only [Nat.cast_add, Nat.cast_one] using this
+      1 + ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) := by exact_mod_cast h1
   have h2R : ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) ≤
-      1 + ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) := by
-    have := Nat.cast_le (α := ℝ).mpr h2
-    simpa only [Nat.cast_add, Nat.cast_one] using this
+      1 + ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) := by exact_mod_cast h2
   rw [abs_sub_le_iff]
   constructor <;> linarith
 

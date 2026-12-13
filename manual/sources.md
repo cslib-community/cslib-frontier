@@ -11310,7 +11310,7 @@ Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/B
 
 Salil Vadhan.
 "The Complexity of Differential Privacy."
-Tutorial manuscript, August 9, 2016 (bibliography key `Vadhan2016`).
+Tutorial manuscript, August 9, 2016, https://privacytools.seas.harvard.edu/files/privacytools/files/complexityprivacy_1.pdf ; published in *Tutorials on the Foundations of Cryptography*, edited by Yehuda Lindell, Information Security and Cryptography, Springer, 2017, pp. 347–450, https://doi.org/10.1007/978-3-319-57048-8_7 (bibliography key `Vadhan2016`).
 Cited in [Sensitivity.lean](../CslibFrontier/Privacy/DifferentialPrivacy/Sensitivity.lean) (§1.5, p. 8, pointwise maximum sensitivity), [Hamming.lean](../CslibFrontier/Privacy/DifferentialPrivacy/Hamming.lean) (§1.5, p. 8, distance to a nonempty set and empirical average sensitivities), and [Laplace.lean](../CslibFrontier/Privacy/DifferentialPrivacy/Laplace.lean) (§1.5, Definition 1.2 and Theorem 1.3, p. 8, continuous Laplace mechanism privacy and accuracy).
 
 <a id="valiant1976"></a>

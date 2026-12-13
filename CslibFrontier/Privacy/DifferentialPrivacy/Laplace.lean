@@ -26,12 +26,12 @@ on `[0, ∞)` and is even, normalization (`lintegral_laplacePDF_eq_one`), transl
 `Pr[|Lap(σ)| > r] = exp (-r / σ)` for `r ≥ 0` (`laplaceMeasure_abs_sub_gt`) follow from
 Mathlib's exponential distribution (`ProbabilityTheory.exponentialPDF`).
 
-For a real-valued query `q : D → ℝ` of sensitivity at most `B > 0` (`Sensitivity Adj q B`),
+For a real-valued query `q : D → ℝ` of sensitivity at most `B` (`Sensitivity Adj q B`),
 releasing `laplaceMeasure (q x) (B / ε)` satisfies the event inequality of `ε`-differential
 privacy (`laplaceMeasure_differentiallyPrivate`, [Vadhan2016, Theorem 1.3, p. 8]) and has error
-at most `(B / ε) * ln (1 / β)` except with probability at most `β` for every `β > 0`
-(`laplaceMeasure_accuracy`). When every pair of inputs has query difference at most `B`, the
-laws are `(ε, 0)`-pairwise close (`pairwiseClose_laplaceMeasure`).
+at most `(B / ε) * ln (1 / β)` except with probability at most `β` for every `B ≥ 0` and
+`ε, β > 0` (`laplaceMeasure_accuracy`). When every pair of inputs has query difference at most
+`B`, the laws are `(ε, 0)`-pairwise close (`pairwiseClose_laplaceMeasure`).
 
 ## Main definitions
 
@@ -73,7 +73,7 @@ scale `σ` (zero when `σ ≤ 0`). -/
 noncomputable def laplacePDFReal (μ σ x : ℝ) : ℝ :=
   if σ ≤ 0 then 0 else (2 * σ)⁻¹ * Real.exp (-|x - μ| / σ)
 
-theorem laplacePDFReal_of_pos {μ σ : ℝ} (hσ : 0 < σ) (x : ℝ) :
+theorem laplacePDFReal_of_pos (μ : ℝ) {σ : ℝ} (hσ : 0 < σ) (x : ℝ) :
     laplacePDFReal μ σ x = (2 * σ)⁻¹ * Real.exp (-|x - μ| / σ) :=
   ite_eq_right (not_le.mpr hσ)
 
@@ -102,21 +102,34 @@ scale `σ`. -/
 noncomputable def laplacePDF (μ σ x : ℝ) : ℝ≥0∞ :=
   ENNReal.ofReal (laplacePDFReal μ σ x)
 
+theorem laplacePDF_eq_ofReal (μ σ x : ℝ) :
+    laplacePDF μ σ x = ENNReal.ofReal (laplacePDFReal μ σ x) := by
+  rfl
+
+theorem laplacePDF_of_pos (μ : ℝ) {σ : ℝ} (hσ : 0 < σ) (x : ℝ) :
+    laplacePDF μ σ x = ENNReal.ofReal ((2 * σ)⁻¹ * Real.exp (-|x - μ| / σ)) := by
+  rw [laplacePDF_eq_ofReal, laplacePDFReal_of_pos μ hσ]
+
+@[simp]
+theorem laplacePDF_of_nonpos (μ : ℝ) {σ : ℝ} (hσ : σ ≤ 0) (x : ℝ) :
+    laplacePDF μ σ x = 0 := by
+  rw [laplacePDF_eq_ofReal, laplacePDFReal_of_nonpos μ hσ, ENNReal.ofReal_zero]
+
 @[fun_prop]
 theorem measurable_laplacePDF (μ σ : ℝ) : Measurable (laplacePDF μ σ) :=
   Measurable.ennreal_ofReal (measurable_laplacePDFReal μ σ)
 
 theorem laplacePDF_add (μ σ x : ℝ) : laplacePDF μ σ (x + μ) = laplacePDF 0 σ x := by
-  simp [laplacePDF, laplacePDFReal_add]
+  rw [laplacePDF_eq_ofReal, laplacePDF_eq_ofReal, laplacePDFReal_add]
 
 private theorem laplacePDF_zero_neg (σ x : ℝ) : laplacePDF 0 σ (-x) = laplacePDF 0 σ x := by
-  simp [laplacePDF, laplacePDFReal, abs_neg]
+  simp [laplacePDF_eq_ofReal, laplacePDFReal, abs_neg]
 
 private theorem laplacePDF_zero_eq_half_exponentialPDF {σ x : ℝ} (hσ : 0 < σ) (hx : 0 ≤ x) :
     laplacePDF 0 σ x = (2 : ℝ≥0∞)⁻¹ * exponentialPDF σ⁻¹ x := by
   have h2 : (2 : ℝ≥0∞)⁻¹ = ENNReal.ofReal (2⁻¹) := by
     rw [ENNReal.ofReal_inv_of_pos (by norm_num), ENNReal.ofReal_ofNat]
-  rw [laplacePDF, laplacePDFReal_of_pos hσ, exponentialPDF_of_nonneg hx, h2,
+  rw [laplacePDF_of_pos 0 hσ, exponentialPDF_of_nonneg hx, h2,
     ← ENNReal.ofReal_mul (by norm_num)]
   congr 1
   simp only [sub_zero, abs_of_nonneg hx]
@@ -183,7 +196,7 @@ theorem lintegral_laplacePDF_eq_one (μ : ℝ) {σ : ℝ} (hσ : 0 < σ) :
 most `exp (Δ / σ)`. -/
 theorem laplacePDF_le_exp_mul {μ₀ μ₁ σ Δ : ℝ} (hσ : 0 < σ) (hμ : |μ₀ - μ₁| ≤ Δ) (x : ℝ) :
     laplacePDF μ₀ σ x ≤ ENNReal.ofReal (Real.exp (Δ / σ)) * laplacePDF μ₁ σ x := by
-  rw [laplacePDF, laplacePDF, laplacePDFReal_of_pos hσ, laplacePDFReal_of_pos hσ,
+  rw [laplacePDF_of_pos _ hσ, laplacePDF_of_pos _ hσ,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le]
   refine ENNReal.ofReal_le_ofReal ?_
   have htri : |x - μ₁| ≤ |x - μ₀| + Δ := by
@@ -294,40 +307,46 @@ theorem laplaceMeasure_apply_le {μ₀ μ₁ σ Δ : ℝ} (hσ : 0 < σ) (hμ : 
         rw [← withDensity_apply _ hTm, hνT]
 
 /-- **Laplace mechanism privacy** ([Vadhan2016, Definition 1.2 & Theorem 1.3, p. 8]): releasing
-`laplaceMeasure (q x) (B / ε)` for a query `q` of sensitivity at most `B > 0` satisfies the
-event inequality of `(ε, 0)`-differential privacy for every `ε > 0`. (For a sensitivity bound
-`Δ ≤ B`, apply `Sensitivity.mono` first.) -/
+`laplaceMeasure (q x) (B / ε)` for a query `q` of sensitivity at most `B` satisfies the
+event inequality of `(ε, 0)`-differential privacy for every `ε > 0`. When `B = 0`, sensitivity
+forces `q x = q y` on adjacent inputs, so the `Measure.dirac (q x)` branch is `(ε, 0)`-private.
+(For a sensitivity bound `Δ ≤ B`, apply `Sensitivity.mono` first.) -/
 theorem laplaceMeasure_differentiallyPrivate {D : Type*} {Adj : D → D → Prop} {q : D → ℝ}
-    {B ε : ℝ} (hq : Sensitivity Adj q B) (hB : 0 < B) (hε : 0 < ε)
+    {B ε : ℝ} (hq : Sensitivity Adj q B) (hε : 0 < ε)
     ⦃x y : D⦄ (hxy : Adj x y) (S : Set ℝ) :
     laplaceMeasure (q x) (B / ε) S ≤
       ENNReal.ofReal (Real.exp ε) * laplaceMeasure (q y) (B / ε) S := by
-  have h := laplaceMeasure_apply_le (div_pos hB hε) (hq hxy) S
-  rwa [show B / (B / ε) = ε by field_simp] at h
+  have hB0 : 0 ≤ B := (abs_nonneg _).trans (hq hxy)
+  rcases hB0.eq_or_lt with rfl | hB
+  · have hqeq : q x = q y := sub_eq_zero.mp (abs_nonpos_iff.mp (hq hxy))
+    rw [hqeq]
+    exact le_mul_of_one_le_left zero_le (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε.le))
+  · have h := laplaceMeasure_apply_le (div_pos hB hε) (hq hxy) S
+    rwa [show B / (B / ε) = ε by field_simp] at h
 
-/-- When `q` has sensitivity at most `B > 0` across all pairs of inputs, the Laplace mechanism
-laws `x ↦ laplaceMeasure (q x) (B / ε)` are `(ε, 0)`-pairwise close. -/
+/-- When `q` has sensitivity at most `B` across all pairs of inputs, the Laplace mechanism
+laws `x ↦ laplaceMeasure (q x) (B / ε)` are `(ε, 0)`-pairwise close for every `ε > 0`. -/
 theorem pairwiseClose_laplaceMeasure {D : Type*} {q : D → ℝ} {B ε : ℝ}
-    (hq : Sensitivity (fun _ _ => True) q B) (hB : 0 < B) (hε : 0 < ε) :
+    (hq : Sensitivity (fun _ _ => True) q B) (hε : 0 < ε) :
     PairwiseClose (fun x => laplaceMeasure (q x) (B / ε)) ε 0 := by
   intro x y A _
-  simpa using laplaceMeasure_differentiallyPrivate hq hB hε trivial A
+  simpa using laplaceMeasure_differentiallyPrivate hq hε trivial A
 
-/-- **Laplace mechanism accuracy** ([Vadhan2016, Theorem 1.3, p. 8]): for `B, ε, β > 0`, the
-Laplace output with mean `μ` and scale `B / ε` deviates from `μ` by more than
+/-- **Laplace mechanism accuracy** ([Vadhan2016, Theorem 1.3, p. 8]): for `B ≥ 0` and `ε, β > 0`,
+the Laplace output with mean `μ` and scale `B / ε` deviates from `μ` by more than
 `(B / ε) * ln (1 / β)` with probability at most `β`. -/
-theorem laplaceMeasure_accuracy (μ : ℝ) {B ε β : ℝ} (hB : 0 < B) (hε : 0 < ε) (hβ : 0 < β) :
+theorem laplaceMeasure_accuracy (μ : ℝ) {B ε β : ℝ} (hB : 0 ≤ B) (hε : 0 < ε) (hβ : 0 < β) :
     laplaceMeasure μ (B / ε) {z | B / ε * Real.log (1 / β) < |z - μ|} ≤ ENNReal.ofReal β := by
-  rcases le_total β 1 with hβ1 | hβ1
-  · have hr : 0 ≤ B / ε * Real.log (1 / β) :=
-      mul_nonneg (div_pos hB hε).le (Real.log_nonneg ((one_le_div hβ).mpr hβ1))
-    rw [laplaceMeasure_abs_sub_gt μ (div_pos hB hε) hr]
-    have hpow : -(B / ε * Real.log (1 / β)) / (B / ε) = Real.log β := by
-      have hscale : B / ε ≠ 0 := (div_pos hB hε).ne'
-      rw [neg_div, mul_div_cancel_left₀ _ hscale, one_div, Real.log_inv, neg_neg]
-    rw [hpow, Real.exp_log hβ]
-  · exact (measure_mono (Set.subset_univ _)).trans
-      (by simpa [measure_univ] using ENNReal.one_le_ofReal.mpr hβ1)
+  rcases hB.eq_or_lt with rfl | hBpos
+  · rw [zero_div, zero_mul, laplaceMeasure_of_nonpos _ le_rfl,
+      Measure.dirac_apply' _ (by measurability)]
+    simp
+  · rcases le_total β 1 with hβ1 | hβ1
+    · have ht : 0 ≤ Real.log (1 / β) := Real.log_nonneg ((one_le_div hβ).mpr hβ1)
+      rw [laplaceMeasure_abs_sub_gt_mul μ (div_pos hBpos hε) ht, one_div, Real.log_inv, neg_neg,
+        Real.exp_log hβ]
+    · exact (measure_mono (Set.subset_univ _)).trans
+        (by simpa [measure_univ] using ENNReal.one_le_ofReal.mpr hβ1)
 
 end LaplaceMeasure
 
