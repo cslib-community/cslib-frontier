@@ -15,6 +15,7 @@ public import Mathlib.Basic.ENNReal.Real
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Order.Prod.Lex.Basic
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Probability.Gaussian.StripInvariance
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp

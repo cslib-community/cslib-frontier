@@ -8,18 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
+public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import Mathlib.Analysis.Matrix.PosDef
-public import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 
 import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
+import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 import CslibFrontier.Foundations.Probability.Gaussian.Measure
 import CslibFrontier.Foundations.Probability.Gaussian.Quotient
 import CslibFrontier.Foundations.Probability.Gaussian.Standard
 import Mathlib.Analysis.InnerProductSpace.Projection.Basic
+import Mathlib.Analysis.Matrix.Hermitian
 import Mathlib.Analysis.Matrix.Order
-import Mathlib.MeasureTheory.Measure.Decomposition.Hahn
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -30,21 +30,20 @@ import Mathlib.Tactic.Ring
 Formalizes the first invariance property of Section 4 (Lemma 4.6 core, pp. 18–19) of the fourth
 paper of `anthropics/formal-math` (*Public-key encryption from GapSVP, classically*, commit
 `6bb031d7`, adapted from `QL.P04.State.Flat`), reusing
+`Cslib.ForMathlib.MeasureTheory.abs_integral_sub_le_tvDist_div_two`,
 `ZLattice.tvDist_gaussian_shift_quotient_le_of_smoothingParameter_le`,
 `ProbabilityTheory.gaussianWeight_withDensity_eq_map_stdGaussian`, and Mathlib's
 `ProbabilityTheory.stdGaussian` and `ProbabilityTheory.multivariateGaussian`:
 
-1. **Bounded expectations under total variation**
-   (`ProbabilityTheory.abs_integral_sub_le_tvDist_div_two`): for probability measures `μ, ν` and a
-   measurable `[a, b]`-valued function `f`, `|∫ f dμ - ∫ f dν| ≤ (b - a) * (tvDist μ ν / 2)`.
-2. **Full-rank periodic flattening**
+1. **Full-rank periodic flattening**
    (`ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le`): for a full-rank discrete lattice
-   `L` with `η_ε(L) ≤ s` and an `L`-periodic `[a, b]`-valued measurable function `f`, shifting the
-   width-`s` continuous Gaussian expectation by any `c : E` changes it by at most `(b - a) * ε`.
-3. **Covariance-splitting monotonicity**
+   `L` with `η_ε(L) ≤ s` (`ε > 0`) and an `L`-periodic `[a, b]`-valued measurable function `f`,
+   shifting the width-`s` continuous Gaussian expectation by any `c : E` changes it by at most
+   `(b - a) * ε`.
+2. **Covariance-splitting monotonicity**
    (`ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_le`): shift invariance for
    `multivariateGaussian 0 S'` transfers to every dominating covariance `S ≥ S'`.
-4. **Sublattice / subspace Gaussian flattening**
+3. **Sublattice / subspace Gaussian flattening**
    (`ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_sublattice`): for any
    discrete sublattice `Γ ≤ EuclideanSpace ℝ ι` (not necessarily full-rank) with `η_ε(Γ_V) ≤ s`
    in its real span `V` and covariance `S ≥ (s² / (2π)) • 1`, the `multivariateGaussian 0 S`
@@ -58,13 +57,10 @@ paper of `anthropics/formal-math` (*Public-key encryption from GapSVP, classical
 
 ## Main results
 
-* `ProbabilityTheory.abs_integral_sub_le_tvDist_div_two`: bounded-function expectation difference
-  from full-`L¹` `tvDist`.
 * `ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le`: full-rank periodic flattening.
 * `ProbabilityTheory.abs_integral_add_sub_multivariateGaussian_le_of_le`: monotonicity under
   Loewner covariance dominance.
-* `ProbabilityTheory.isHermitian_orthogonalProjectionMatrix`,
-  `ProbabilityTheory.posSemidef_orthogonalProjectionMatrix`,
+* `ProbabilityTheory.posSemidef_orthogonalProjectionMatrix`,
   `ProbabilityTheory.orthogonalProjectionMatrix_le_one`,
   `ProbabilityTheory.map_stdGaussian_subtype_eq_multivariateGaussian`: PSD, unit bound, and
   Gaussian pushforward law for the orthogonal projection onto `V`.
@@ -79,83 +75,27 @@ noncomputable section
 open MeasureTheory Module ProbabilityTheory Real Matrix
 open scoped ENNReal NNReal RealInnerProductSpace MatrixOrder
 
-namespace ProbabilityTheory
-
-private theorem setIntegral_sub_bounds_of_le {X : Type*} [MeasurableSpace X]
-    {ρ₁ ρ₂ : Measure X} [IsFiniteMeasure ρ₁] [IsFiniteMeasure ρ₂]
-    {t : Set X} (hle : ρ₁.restrict t ≤ ρ₂.restrict t)
-    {M : ℝ} {g : X → ℝ} (hg_meas : Measurable g) (hg0 : ∀ x, 0 ≤ g x) (hgM : ∀ x, g x ≤ M) :
-    0 ≤ (∫ x in t, g x ∂ρ₂) - (∫ x in t, g x ∂ρ₁) ∧
-      (∫ x in t, g x ∂ρ₂) - (∫ x in t, g x ∂ρ₁) ≤ M * (ρ₂.real t - ρ₁.real t) := by
-  have hint (ρ : Measure X) [IsFiniteMeasure ρ] : Integrable g ρ :=
-    Integrable.of_bound hg_meas.aestronglyMeasurable M (.of_forall fun x => by
-      rw [Real.norm_eq_abs, abs_of_nonneg (hg0 x)]
-      exact hgM x)
-  have h1 : ∫ x in t, g x ∂ρ₁ ≤ ∫ x in t, g x ∂ρ₂ :=
-    integral_mono_measure hle (.of_forall hg0) (hint ρ₂).integrableOn
-  have h2 : ∫ x in t, (M - g x) ∂ρ₁ ≤ ∫ x in t, (M - g x) ∂ρ₂ :=
-    integral_mono_measure hle (.of_forall fun x => sub_nonneg.mpr (hgM x))
-      ((integrable_const M).sub (hint ρ₂)).integrableOn
-  rw [integral_sub (integrable_const M).integrableOn (hint ρ₁).integrableOn,
-    integral_sub (integrable_const M).integrableOn (hint ρ₂).integrableOn,
-    setIntegral_const, setIntegral_const, smul_eq_mul, smul_eq_mul] at h2
-  exact ⟨sub_nonneg.mpr h1, by linarith⟩
-
-/-- For probability measures `μ` and `ν` and a measurable `[a, b]`-valued function `f`, the
-expectations differ by at most `(b - a) * (tvDist μ ν / 2)` (in Mathlib's full-`L¹` convention
-`tvDist ∈ [0, 2]`). -/
-theorem abs_integral_sub_le_tvDist_div_two {X : Type*} [MeasurableSpace X]
-    (μ ν : Measure X) [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
-    {a b : ℝ} {f : X → ℝ} (hf : Measurable f) (hmem : ∀ x, f x ∈ Set.Icc a b) :
-    |∫ x, f x ∂μ - ∫ x, f x ∂ν| ≤ (b - a) * (tvDist μ ν / 2) := by
-  obtain ⟨s, hs⟩ := exists_isHahnDecomposition μ ν
-  have hms : MeasurableSet s := hs.measurableSet
-  let g : X → ℝ := fun x => f x - a
-  have hg_meas : Measurable g := hf.sub measurable_const
-  have hg0 : ∀ x, 0 ≤ g x := fun x => sub_nonneg.mpr (hmem x).1
-  have hgM : ∀ x, g x ≤ b - a := fun x => sub_le_sub_right (hmem x).2 a
-  have hg_int (ρ : Measure X) [IsFiniteMeasure ρ] : Integrable g ρ :=
-    Integrable.of_bound hg_meas.aestronglyMeasurable (b - a) (.of_forall fun x => by
-      rw [Real.norm_eq_abs, abs_of_nonneg (hg0 x)]
-      exact hgM x)
-  have hshift : ∫ x, f x ∂μ - ∫ x, f x ∂ν = ∫ x, g x ∂μ - ∫ x, g x ∂ν := by
-    have hμ : Integrable f μ := ((hg_int μ).add (integrable_const a)).congr
-      (.of_forall fun x => sub_add_cancel (f x) a)
-    have hν : Integrable f ν := ((hg_int ν).add (integrable_const a)).congr
-      (.of_forall fun x => sub_add_cancel (f x) a)
-    rw [integral_sub hμ (integrable_const a), integral_sub hν (integrable_const a)]
-    simp only [integral_const, probReal_univ, smul_eq_mul, one_mul]
-    ring
-  obtain ⟨h1_lo, h1_hi⟩ := setIntegral_sub_bounds_of_le hs.le_on hg_meas hg0 hgM
-  obtain ⟨h2_lo, h2_hi⟩ := setIntegral_sub_bounds_of_le hs.ge_on_compl hg_meas hg0 hgM
-  have hμs := measureReal_add_measureReal_compl (μ := μ) hms
-  have hνs := measureReal_add_measureReal_compl (μ := ν) hms
-  rw [probReal_univ] at hμs hνs
-  have hteq := hs.tvDist_eq
-  rw [hshift, ← integral_add_compl hms (hg_int μ), ← integral_add_compl hms (hg_int ν), abs_le]
-  have htv1 : ν.real s - μ.real s = tvDist μ ν / 2 := by linarith
-  have htv2 : μ.real sᶜ - ν.real sᶜ = tvDist μ ν / 2 := by linarith
-  rw [htv1] at h1_hi
-  rw [htv2] at h2_hi
-  constructor <;> linarith
-
-end ProbabilityTheory
-
 namespace ZLattice
 
 /-- Full-rank periodic Gaussian flattening (Paper 4, Fact 2.1 / Lemma 4.6 base step): if `L` is a
-full-rank discrete lattice with `η_ε(L) ≤ s` (`s > 0`, `ε > 0`) and `f : E → ℝ` is measurable,
+full-rank discrete lattice with `η_ε(L) ≤ s` (`ε > 0`) and `f : E → ℝ` is measurable,
 `[a, b]`-valued, and `L`-periodic, then shifting the width-`s` continuous Gaussian expectation by
 any `c : E` changes it by at most `(b - a) * ε`. -/
 theorem abs_integral_add_sub_le_of_smoothingParameter_le {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
-    {s ε a b : ℝ} (hs : 0 < s) (hε : 0 < ε) (hη : smoothingParameter L ε ≤ s)
+    {s ε a b : ℝ} (hε : 0 < ε) (hη : smoothingParameter L ε ≤ s)
     {f : E → ℝ} (hf : Measurable f) (hmem : ∀ y, f y ∈ Set.Icc a b)
     (hper : ∀ w ∈ L, ∀ y, f (y + w) = f y) (c : E) :
     let μ := (stdGaussian E).map (fun x => (s / √(2 * π)) • x)
     |∫ g, f (c + g) ∂μ - ∫ g, f g ∂μ| ≤ (b - a) * ε := by
   intro μ
+  have hba : 0 ≤ b - a := by linarith [(hmem 0).1, (hmem 0).2]
+  rcases subsingleton_or_nontrivial E with hsub | hnt
+  · rw [Subsingleton.elim c 0]
+    simp only [zero_add, sub_self, abs_zero]
+    exact mul_nonneg hba hε.le
+  have hs : 0 < s := (smoothingParameter_pos L hε).trans_le hη
   have hμ : μ = volume.withDensity
       (fun x : E => ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E)) :=
     (gaussianWeight_withDensity_eq_map_stdGaussian s hs).symm
@@ -195,8 +135,8 @@ theorem abs_integral_add_sub_le_of_smoothingParameter_le {E : Type*} [NormedAddC
     have htv := tvDist_gaussian_shift_quotient_le_of_smoothingParameter_le L s hs d hFop ε hε hη
     rw [← hshift] at htv
     rw [hmap]
-    have hba : 0 ≤ b - a := by linarith [(hmem 0).1, (hmem 0).2]
-    exact (abs_integral_sub_le_tvDist_div_two _ U hfbar_meas hfbar_mem).trans
+    exact (Cslib.ForMathlib.MeasureTheory.abs_integral_sub_le_tvDist_div_two
+      _ U hfbar_meas hfbar_mem).trans
       (mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right htv (two_pos : (0 : ℝ) < 2).le) hba)
   calc |∫ g, f (c + g) ∂μ - ∫ g, f g ∂μ|
       ≤ |∫ g, f (c + g) ∂μ - ∫ z, fbar z ∂U| + |∫ z, fbar z ∂U - ∫ g, f g ∂μ| :=
@@ -285,21 +225,11 @@ theorem abs_integral_add_sub_multivariateGaussian_le_of_le {S S' : Matrix ι ι 
     rw [Real.norm_eq_abs]
     exact hshift a)).trans_eq (by simp only [probReal_univ, mul_one])
 
-private theorem inner_coe_orthogonalProjectionOnto {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] (V : Submodule ℝ E) (z : V) (t : E) :
-    ⟪(z : E), t⟫ = ⟪z, V.orthogonalProjectionOnto t⟫ := by
-  have horth : ⟪t - V.starProjection t, (z : E)⟫ = 0 :=
-    V.starProjection_inner_eq_zero t z z.property
-  rw [inner_sub_left, sub_eq_zero] at horth
-  calc ⟪(z : E), t⟫ = ⟪t, (z : E)⟫ := real_inner_comm _ _
-    _ = ⟪V.starProjection t, (z : E)⟫ := horth
-    _ = ⟪z, V.orthogonalProjectionOnto t⟫ := real_inner_comm _ _
-
 /-- Matrix in the standard basis of the orthogonal projection onto a subspace
 `V ≤ EuclideanSpace ℝ ι`. -/
 @[expose] def orthogonalProjectionMatrix (V : Submodule ℝ (EuclideanSpace ℝ ι)) :
     Matrix ι ι ℝ :=
-  Matrix.toEuclideanLin.symm (V.subtype.comp V.orthogonalProjectionOnto.toLinearMap)
+  Matrix.toEuclideanLin.symm V.starProjection.toLinearMap
 
 private theorem orthogonalProjectionMatrix_dotProduct (V : Submodule ℝ (EuclideanSpace ℝ ι))
     (y z : EuclideanSpace ℝ ι) :
@@ -308,29 +238,17 @@ private theorem orthogonalProjectionMatrix_dotProduct (V : Submodule ℝ (Euclid
   have happ : Matrix.toEuclideanCLM (𝕜 := ℝ) (orthogonalProjectionMatrix V) z =
       (V.orthogonalProjectionOnto z : EuclideanSpace ℝ ι) := by
     change Matrix.toEuclideanLin (orthogonalProjectionMatrix V) z = _
-    simp only [orthogonalProjectionMatrix, LinearEquiv.apply_symm_apply, LinearMap.comp_apply,
-      Submodule.subtype_apply, ContinuousLinearMap.coe_coe]
-  rw [← Matrix.inner_toEuclideanCLM, happ, real_inner_comm, inner_coe_orthogonalProjectionOnto,
+    simp only [orthogonalProjectionMatrix, LinearEquiv.apply_symm_apply,
+      ContinuousLinearMap.coe_coe, Submodule.starProjection_apply]
+  rw [← Matrix.inner_toEuclideanCLM, happ, real_inner_comm,
+    ← V.inner_orthogonalProjectionOnto_eq_of_mem_left (V.orthogonalProjectionOnto z) y,
     real_inner_comm]
 
-/-- The orthogonal projection matrix onto `V` is Hermitian. -/
-theorem isHermitian_orthogonalProjectionMatrix (V : Submodule ℝ (EuclideanSpace ℝ ι)) :
+private theorem isHermitian_orthogonalProjectionMatrix (V : Submodule ℝ (EuclideanSpace ℝ ι)) :
     (orthogonalProjectionMatrix V).IsHermitian := by
-  rw [Matrix.IsHermitian]
-  ext i j
-  have h1 := orthogonalProjectionMatrix_dotProduct V
-    (EuclideanSpace.basisFun ι ℝ j) (EuclideanSpace.basisFun ι ℝ i)
-  have h2 := orthogonalProjectionMatrix_dotProduct V
-    (EuclideanSpace.basisFun ι ℝ i) (EuclideanSpace.basisFun ι ℝ j)
-  have hij (a b : ι) :
-      (EuclideanSpace.basisFun ι ℝ a : EuclideanSpace ℝ ι).ofLp ⬝ᵥ
-        orthogonalProjectionMatrix V *ᵥ
-        (EuclideanSpace.basisFun ι ℝ b : EuclideanSpace ℝ ι).ofLp =
-      orthogonalProjectionMatrix V a b := by
-    rw [EuclideanSpace.basisFun_apply, EuclideanSpace.basisFun_apply, PiLp.ofLp_single,
-      PiLp.ofLp_single, Matrix.mulVec_single_one, single_dotProduct, one_mul]
-    rfl
-  rw [Matrix.conjTranspose_apply, star_trivial, ← hij j i, ← hij i j, h1, h2, real_inner_comm]
+  rw [← Matrix.isSymmetric_toEuclideanLin_iff]
+  simpa only [orthogonalProjectionMatrix, LinearEquiv.apply_symm_apply] using
+    V.starProjection_isSymmetric
 
 /-- The orthogonal projection matrix onto `V` is positive semidefinite. -/
 theorem posSemidef_orthogonalProjectionMatrix (V : Submodule ℝ (EuclideanSpace ℝ ι)) :
@@ -377,8 +295,9 @@ theorem map_stdGaussian_subtype_eq_multivariateGaussian (V : Submodule ℝ (Eucl
   have hinner : (fun z : V => Complex.exp (⟪(V.subtype ∘ fun z : V => c • z) z, t⟫ * Complex.I)) =
       fun z : V => Complex.exp (⟪z, c • V.orthogonalProjectionOnto t⟫ * Complex.I) := by
     funext z
-    simp only [Function.comp_apply, Submodule.subtype_apply]
-    rw [inner_coe_orthogonalProjectionOnto, real_inner_smul_left, ← real_inner_smul_right]
+    simp only [Function.comp_apply, Submodule.subtype_apply, Submodule.coe_smul_of_tower,
+      real_inner_smul_left]
+    rw [← V.inner_orthogonalProjectionOnto_eq_of_mem_left z t, ← real_inner_smul_right]
   rw [hinner, ← charFun_apply, charFun_stdGaussian, norm_smul, Real.norm_eq_abs]
   simp only [inner_zero_right, Complex.ofReal_zero, zero_mul, zero_sub, Matrix.smul_mulVec,
     dotProduct_smul, smul_eq_mul, orthogonalProjectionMatrix_dotProduct,
@@ -390,13 +309,13 @@ theorem map_stdGaussian_subtype_eq_multivariateGaussian (V : Submodule ℝ (Eucl
 
 /-- Sublattice / subspace Gaussian flattening (Paper 4, Section 4, Lemma 4.6 core, p. 19): let
 `Γ ≤ EuclideanSpace ℝ ι` be any discrete subgroup (not necessarily full-rank), let `V` be its real
-span, and let `Γ_V` be `Γ` viewed as a full-rank lattice in `V`. If `η_ε(Γ_V) ≤ s` and
+span, and let `Γ_V` be `Γ` viewed as a full-rank lattice in `V`. If `η_ε(Γ_V) ≤ s` (`ε > 0`) and
 `S ≥ (s² / (2π)) • 1`, then for every measurable `[a, b]`-valued `Γ`-periodic function `f`, every
 base point `x`, and every `v ∈ V`, shifting the `multivariateGaussian 0 S` expectation of `f` from
 `x` to `x + v` changes it by at most `(b - a) * ε`. -/
 theorem abs_integral_add_sub_multivariateGaussian_le_of_sublattice
     (Γ : Submodule ℤ (EuclideanSpace ℝ ι)) [DiscreteTopology Γ]
-    {s ε a b : ℝ} (hs : 0 < s) (hε : 0 < ε)
+    {s ε a b : ℝ} (hε : 0 < ε)
     (hη : ZLattice.smoothingParameter
       (ZLattice.comap ℝ Γ (Submodule.span ℝ (Γ : Set (EuclideanSpace ℝ ι))).subtype) ε ≤ s)
     {S : Matrix ι ι ℝ} (hS : (s ^ 2 / (2 * π)) • (1 : Matrix ι ι ℝ) ≤ S)
@@ -407,6 +326,11 @@ theorem abs_integral_add_sub_multivariateGaussian_le_of_sublattice
     |∫ g, f (x + v + g) ∂multivariateGaussian 0 S -
       ∫ g, f (x + g) ∂multivariateGaussian 0 S| ≤ (b - a) * ε := by
   let V : Submodule ℝ (EuclideanSpace ℝ ι) := Submodule.span ℝ (Γ : Set (EuclideanSpace ℝ ι))
+  rcases subsingleton_or_nontrivial V with hsub | hnt
+  · have hv0 : v = 0 := congrArg Subtype.val (Subsingleton.elim (⟨v, hv⟩ : V) 0)
+    rw [hv0, add_zero, sub_self, abs_zero]
+    have hba : 0 ≤ b - a := by linarith [(hmem 0).1, (hmem 0).2]
+    exact mul_nonneg hba hε.le
   let ΓV : Submodule ℤ V := ZLattice.comap ℝ Γ V.subtype
   have : DiscreteTopology ΓV :=
     ZLattice.comap_discreteTopology ℝ Γ (by fun_prop) Subtype.val_injective
@@ -440,7 +364,7 @@ theorem abs_integral_add_sub_multivariateGaussian_le_of_sublattice
     have hg_per : ∀ w ∈ ΓV, ∀ z : V, g (z + w) = g z := fun w hw z => by
       simpa only [g, Submodule.coe_add, add_assoc] using
         hper (w : EuclideanSpace ℝ ι) hw (x + (u + (z : EuclideanSpace ℝ ι)))
-    have hflat := ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le ΓV hs hε hη
+    have hflat := ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le ΓV hε hη
       hg_meas (fun z => hmem _) hg_per ⟨v, hv⟩
     have hsub_meas : Measurable (V.subtype : V → EuclideanSpace ℝ ι) :=
       V.subtypeL.continuous.measurable
@@ -454,26 +378,43 @@ theorem abs_integral_add_sub_multivariateGaussian_le_of_sublattice
 
 end SublatticeFlattening
 
--- Concrete non-vacuity witness: periodic flattening on `ℤ ⊂ ℝ` with `f(x) = (1 + cos(2π x)) / 2`.
-private example {s ε : ℝ} (hs : 0 < s) (hε : 0 < ε)
-    (hη : ZLattice.smoothingParameter (Submodule.span ℤ (Set.range (Basis.singleton Unit ℝ))) ε ≤
-      s) :
-    let μ := (stdGaussian ℝ).map (fun x => (s / √(2 * π)) • x)
+-- Closed concrete non-vacuity witness: periodic flattening on `ℤ ⊂ ℝ` at `s = 1`, `ε = 1 / 2`
+-- with `f(x) = (1 + cos(2π x)) / 2` and shift `1 / 2`.
+private example :
+    let μ := (stdGaussian ℝ).map (fun x => (1 / √(2 * π)) • x)
     let f : ℝ → ℝ := fun x => (1 + Real.cos (2 * π * x)) / 2
-    |∫ g, f (1 / 2 + g) ∂μ - ∫ g, f g ∂μ| ≤ ε := by
+    |∫ g, f (1 / 2 + g) ∂μ - ∫ g, f g ∂μ| ≤ 1 / 2 := by
   intro μ f
   let L : Submodule ℤ ℝ := Submodule.span ℤ (Set.range (Basis.singleton Unit ℝ))
-  have h1 := ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le L hs hε hη
+  have hspan : L = Submodule.span ℤ ({(1 : ℝ)} : Set ℝ) := by
+    simp only [L, Set.range_unique, Basis.singleton_apply]
+  have h1mem : (1 : ℝ) ∈ L := hspan ▸ Submodule.subset_span (Set.mem_singleton 1)
+  have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) L) :=
+    ZLattice.discreteTopology_dualSubmodule L
+  have : IsZLattice ℝ (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) L) :=
+    ZLattice.isZLattice_dualSubmodule L
+  have hmin_ge : 1 ≤ ZLattice.minimum (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) L) := by
+    refine (ZLattice.le_minimum_iff (ZLattice.ne_bot _)).mpr fun w hw hne => ?_
+    obtain ⟨k, hk⟩ := hw 1 h1mem
+    have hk_eq : w = (k : ℝ) := by
+      simpa only [innerₗ_apply_apply, real_inner_eq_re_inner, RCLike.inner_apply, conj_trivial,
+        one_mul, LinearMap.toSpanSingleton_apply, zsmul_eq_mul, mul_one] using hk.symm
+    have hkne : k ≠ 0 := fun h0 => hne (by rw [hk_eq, h0, Int.cast_zero])
+    rw [hk_eq, Real.norm_eq_abs, ← Int.cast_abs]
+    exact_mod_cast Int.one_le_abs hkne
+  have hη : ZLattice.smoothingParameter L (1 / 2) ≤ 1 := by
+    have hmr := ZLattice.smoothingParameter_le_sqrt_div_minimum_dual L
+    simp only [Module.finrank_self, pow_one, Nat.cast_one, Real.sqrt_one] at hmr
+    exact hmr.trans (div_le_one_of_le₀ hmin_ge (by linarith))
+  have h1 := ZLattice.abs_integral_add_sub_le_of_smoothingParameter_le L one_half_pos hη
     (a := 0) (b := 1) (f := f) (by fun_prop)
-    (fun y => by
-      refine ⟨?_, ?_⟩
-      · dsimp only [f]
-        linarith [Real.neg_one_le_cos (2 * π * y)]
-      · dsimp only [f]
-        linarith [Real.cos_le_one (2 * π * y)])
+    (fun y => ⟨by
+      dsimp only [f]
+      linarith [Real.neg_one_le_cos (2 * π * y)],
+      by
+      dsimp only [f]
+      linarith [Real.cos_le_one (2 * π * y)]⟩)
     (fun w hw y => by
-      have hspan : L = Submodule.span ℤ ({(1 : ℝ)} : Set ℝ) := by
-        simp only [L, Set.range_unique, Basis.singleton_apply]
       rw [hspan] at hw
       obtain ⟨k, hk⟩ := Submodule.mem_span_singleton.mp hw
       simp only [f, ← hk, zsmul_eq_mul, mul_one, mul_add]

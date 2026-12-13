@@ -14,12 +14,9 @@ public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 
 import CslibFrontier.Foundations.Analysis.Calculus.Taylor
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import Mathlib.Analysis.Complex.Liouville
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
-import Mathlib.Probability.Distributions.Gaussian.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -35,32 +32,28 @@ definite-`Θ` non-vanishing dichotomy, pp. 19–20) and the line-Taylor bounds o
 `QL.P04.State.Smooth` and `QL.P04.Prelim.Average`):
 
 1. **Gaussian quadratic exponential moments (Lemma 4.8 proof, p. 20):**
-   - `ProbabilityTheory.inv_sqrt_one_sub_pow_le_two`: `(√(1 - c))⁻¹ ^ R ≤ 2` whenever `c ≤ 1 / 9`
-     and `c * R ≤ 11 / 9`.
-   - `ProbabilityTheory.integral_exp_pi_mul_norm_sq_multivariateGaussian_le`: for `S.PosSemidef`,
-     `0 ≤ c`, `c * S.trace < 1`,
-     `∫ x, exp (π * c * ‖x‖²) ∂multivariateGaussian 0 ((2π)⁻¹ • S) ≤ (√(1 - c * S.trace))⁻¹`.
+   - `ProbabilityTheory.integral_exp_mul_norm_sq_multivariateGaussian_le`: for `S.PosSemidef` and
+     `2 * c * S.trace < 1`, `∫ x, exp (c * ‖x‖²) ∂multivariateGaussian 0 S ≤
+     (√(1 - 2 * c * S.trace))⁻¹` (reusing `ProbabilityTheory.integrable_exp_mul_sq_gaussianReal`
+     and `ProbabilityTheory.integral_exp_mul_sq_gaussianReal` from
+     `CslibFrontier.Foundations.Probability.Gaussian.ExpSq`).
 2. **Strip analyticity and Section 7.3 Taylor bounds (Lemma 4.8, p. 19; Section 7.3, p. 32):**
    - `ProbabilityTheory.HasStripExtension`: functions `a : E → ℝ` bounded by `C` extending
      holomorphically along every unit line `x + ξ • v` to a strip strictly containing
      `{|ξ.im| ≤ r}` with modulus at most `C`.
-   - Consequences: arbitrary-order line smoothness (`HasStripExtension.contDiff_line`), Cauchy
-     derivative bounds (`HasStripExtension.abs_iteratedDeriv_line_le`), line Taylor remainders
+   - Consequences: line smoothness (`HasStripExtension.contDiff_line`), Cauchy derivative bounds
+     (`HasStripExtension.abs_iteratedDeriv_line_le`), line Taylor remainders
      (`HasStripExtension.abs_sub_taylor_line_le`), central-difference accuracy
      (`HasStripExtension.abs_centralDiff_sub_deriv_le`, Lemma 7.12(a)), small-oscillation first-
      and second-derivative bounds (`HasStripExtension.abs_deriv_le_of_oscillation`,
      `HasStripExtension.abs_second_deriv_le_of_oscillation`, Proposition 7.13(a)), and the
      grid-point mean-value bound (`HasStripExtension.exists_grid_deriv_ge`, Lemma 7.12(b)).
-3. **Equation (4.1), definite-`Θ` non-vanishing, and the two-invariance dichotomy (p. 20):**
-   - `Matrix.trace_mul_transpose_mul_eq_sum`, `Matrix.trace_mul_transpose_mul_eq_zero_iff`,
-     `Matrix.abs_trace_mul_transpose_mul_ge`: when `Θ` is definite (`±Θ ≻ 0` or `±Θ ≥ τ I`),
-     `tr(Θ vᵀ v)` vanishes only at `v = 0` and satisfies `|tr(Θ vᵀ v)| ≥ τ ‖v‖_F²`.
-   - `ProbabilityTheory.abs_sub_trace_le_of_firstOrderExpansion` and
-     `ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`: equation (4.1),
-     `(1 / 2) ∂_v² a(0) = κ tr(Θ vᵀ v)` whenever `a x = B (κ • (xᵀ x))` and `B` admits a
+3. **Equation (4.1) and the two-invariance dichotomy (p. 20):**
+   - `ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`: equation (4.1),
+     `(1 / 2) ∂_v² a(0) = κ_val * tr(Θ vᵀ v)` whenever `a x = B (κ_val • (xᵀ x))` and `B` admits a
      first-order PSD expansion with operator `Θ`.
    - `ProbabilityTheory.two_invariance_dichotomy`: uniting almost-periodicity along a unit
-     direction `v` with equation (4.1) and `±τ`-definiteness yields `κ * τ ≤ (1 + C) * √ε / r²`.
+     direction `v` with equation (4.1) and `±τ`-definiteness yields `κ_val * τ ≤ (1 + C) * √ε / r²`.
 
 ## Main definitions
 
@@ -69,9 +62,8 @@ definite-`Θ` non-vanishing dichotomy, pp. 19–20) and the line-Taylor bounds o
 
 ## Main results
 
-* `ProbabilityTheory.inv_sqrt_one_sub_pow_le_two`,
-  `ProbabilityTheory.integral_exp_pi_mul_norm_sq_multivariateGaussian_le`: quadratic exponential
-  moment bounds.
+* `ProbabilityTheory.integral_exp_mul_norm_sq_multivariateGaussian_le`: multivariate Gaussian
+  quadratic exponential moment bound.
 * `ProbabilityTheory.HasStripExtension.contDiff_line`,
   `ProbabilityTheory.HasStripExtension.abs_iteratedDeriv_line_le`,
   `ProbabilityTheory.HasStripExtension.abs_sub_taylor_line_le`,
@@ -80,10 +72,7 @@ definite-`Θ` non-vanishing dichotomy, pp. 19–20) and the line-Taylor bounds o
   `ProbabilityTheory.HasStripExtension.abs_second_deriv_le_of_oscillation`,
   `ProbabilityTheory.HasStripExtension.exists_grid_deriv_ge`: strip-analyticity and Section 7.3
   Taylor bounds.
-* `Matrix.trace_mul_transpose_mul_eq_sum`, `Matrix.trace_mul_transpose_mul_eq_zero_iff`,
-  `Matrix.abs_trace_mul_transpose_mul_ge`: definite quadratic trace bounds.
-* `ProbabilityTheory.abs_sub_trace_le_of_firstOrderExpansion`,
-  `ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`,
+* `ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`,
   `ProbabilityTheory.two_invariance_dichotomy`: equation (4.1) and the quantitative dichotomy.
 -/
 
@@ -98,103 +87,40 @@ namespace ProbabilityTheory
 
 /-! ### Gaussian quadratic exponential moments -/
 
-/-- Numerical bound used in Paper 4 Lemma 4.8: `(√(1 - c))⁻¹ ^ R ≤ 2` whenever `c ≤ 1 / 9` and
-`c * R ≤ 11 / 9`. -/
-theorem inv_sqrt_one_sub_pow_le_two {c : ℝ} {R : ℕ} (hc : c ≤ 1 / 9) (hprod : c * R ≤ 11 / 9) :
-    (√(1 - c))⁻¹ ^ R ≤ 2 := by
-  have hpos : 0 < 1 - c := by linarith
-  have hstep : (√(1 - c))⁻¹ ≤ exp (c / (1 - c) / 2) := by
-    rw [Real.exp_half, ← Real.sqrt_inv]
-    refine Real.sqrt_le_sqrt ?_
-    have h1 : (1 - c)⁻¹ = c / (1 - c) + 1 := by
-      field_simp
-      ring
-    rw [h1]
-    exact Real.add_one_le_exp _
-  calc (√(1 - c))⁻¹ ^ R
-      ≤ exp (c / (1 - c) / 2) ^ R :=
-        pow_le_pow_left₀ (inv_nonneg.mpr (Real.sqrt_nonneg _)) hstep R
-    _ = exp (1 / 2 * (c * R) / (1 - c)) := by
-        rw [← Real.exp_natCast_mul]
-        congr 1
-        ring
-    _ ≤ exp (1 / 2 * (11 / 9) / (1 - 1 / 9)) := by
-        refine Real.exp_le_exp.mpr ?_
-        have hden_pos : (0 : ℝ) < 1 - 1 / 9 := by norm_num
-        have h11 : (0 : ℝ) ≤ 1 / 2 * (11 / 9) := by norm_num
-        calc 1 / 2 * (c * R) / (1 - c)
-            ≤ 1 / 2 * (11 / 9) / (1 - c) := div_le_div_of_nonneg_right (by linarith) hpos.le
-          _ ≤ 1 / 2 * (11 / 9) / (1 - 1 / 9) :=
-              div_le_div_of_nonneg_left h11 hden_pos (by linarith)
-    _ ≤ 2 := by
-        rw [← Real.le_log_iff_exp_le two_pos]
-        linarith [Real.log_two_gt_d9]
-
 private theorem one_sub_sum_le_prod_one_sub {ι : Type*} (s : Finset ι) {a : ι → ℝ}
-    (h0 : ∀ i ∈ s, 0 ≤ a i) (h1 : ∀ i ∈ s, a i ≤ 1) :
+    (hsign : (∀ i ∈ s, 0 ≤ a i) ∨ (∀ i ∈ s, a i ≤ 0)) (h1 : ∀ i ∈ s, a i ≤ 1) :
     1 - ∑ i ∈ s, a i ≤ ∏ i ∈ s, (1 - a i) := by
   classical
   induction s using Finset.induction_on with
   | empty => simp only [Finset.sum_empty, sub_zero, Finset.prod_empty, le_refl]
   | insert i s hi ih =>
     rw [Finset.sum_insert hi, Finset.prod_insert hi]
-    have hi0 : 0 ≤ a i := h0 i (Finset.mem_insert_self i s)
     have hi1 : a i ≤ 1 := h1 i (Finset.mem_insert_self i s)
-    have hs0 : ∀ j ∈ s, 0 ≤ a j := fun j hj => h0 j (Finset.mem_insert_of_mem hj)
     have hs1 : ∀ j ∈ s, a j ≤ 1 := fun j hj => h1 j (Finset.mem_insert_of_mem hj)
-    have hih := ih hs0 hs1
-    nlinarith [mul_nonneg hi0 (Finset.sum_nonneg hs0)]
-
-private theorem exp_half_mul_sq_gaussianReal {α : ℝ} (hα : α < 1) :
-    Integrable (fun x : ℝ => exp (α / 2 * x ^ 2)) (gaussianReal 0 1) ∧
-      ∫ x : ℝ, exp (α / 2 * x ^ 2) ∂gaussianReal 0 1 = (√(1 - α))⁻¹ := by
-  have hb : 0 < (1 - α) / 2 := by linarith
-  have hpdf : gaussianReal 0 1 = volume.withDensity (gaussianPDF 0 1) :=
-    gaussianReal_of_var_ne_zero 0 one_ne_zero
-  have hfun : ∀ x : ℝ, gaussianPDFReal 0 1 x * exp (α / 2 * x ^ 2) =
-      (√(2 * π))⁻¹ * exp (-((1 - α) / 2) * x ^ 2) := fun x => by
-    simp only [gaussianPDFReal_def, NNReal.coe_one, mul_one, sub_zero, mul_assoc, ← Real.exp_add]
-    congr 2
-    ring
-  have hint : Integrable (fun x : ℝ => gaussianPDFReal 0 1 x * exp (α / 2 * x ^ 2)) volume := by
-    simpa only [hfun] using (integrable_exp_neg_mul_sq hb).const_mul (√(2 * π))⁻¹
-  have hint' : Integrable (fun x : ℝ => exp (α / 2 * x ^ 2)) (gaussianReal 0 1) := by
-    rw [hpdf, integrable_withDensity_iff_integrable_smul₀'
-      (measurable_gaussianPDF 0 1).aemeasurable (.of_forall fun _ => gaussianPDF_lt_top)]
-    refine hint.congr (.of_forall fun x => ?_)
-    dsimp only
-    rw [smul_eq_mul, gaussianPDF, ENNReal.toReal_ofReal (gaussianPDFReal_nonneg 0 1 x)]
-  refine ⟨hint', ?_⟩
-  rw [hpdf, integral_withDensity_eq_integral_toReal_smul (measurable_gaussianPDF 0 1)
-    (.of_forall fun _ => gaussianPDF_lt_top)]
-  have hrew : (fun x : ℝ => (gaussianPDF 0 1 x).toReal • exp (α / 2 * x ^ 2)) =
-      fun x : ℝ => (√(2 * π))⁻¹ * exp (-((1 - α) / 2) * x ^ 2) := by
-    funext x
-    rw [smul_eq_mul, gaussianPDF, ENNReal.toReal_ofReal (gaussianPDFReal_nonneg 0 1 x), hfun]
-  rw [hrew, integral_const_mul, integral_gaussian ((1 - α) / 2)]
-  have hpi : 0 < π := Real.pi_pos
-  have h1a : 0 < 1 - α := by linarith
-  have h2pi : 0 < 2 * π := by positivity
-  rw [show π / ((1 - α) / 2) = (2 * π) * (1 - α)⁻¹ by field_simp,
-    Real.sqrt_mul h2pi.le (1 - α)⁻¹, Real.sqrt_inv, ← mul_assoc,
-    inv_mul_cancel₀ (Real.sqrt_pos.mpr h2pi).ne', one_mul]
+    have hprod_nn : 0 ≤ a i * ∑ j ∈ s, a j ∧ ((∀ j ∈ s, 0 ≤ a j) ∨ (∀ j ∈ s, a j ≤ 0)) := by
+      rcases hsign with hnn | hnp
+      · have hs0 : ∀ j ∈ s, 0 ≤ a j := fun j hj => hnn j (Finset.mem_insert_of_mem hj)
+        exact ⟨mul_nonneg (hnn i (Finset.mem_insert_self i s)) (Finset.sum_nonneg hs0), Or.inl hs0⟩
+      · have hs0 : ∀ j ∈ s, a j ≤ 0 := fun j hj => hnp j (Finset.mem_insert_of_mem hj)
+        exact ⟨mul_nonneg_of_nonpos_of_nonpos (hnp i (Finset.mem_insert_self i s))
+          (Finset.sum_nonpos hs0), Or.inr hs0⟩
+    have hih := ih hprod_nn.2 hs1
+    nlinarith [hprod_nn.1]
 
 private theorem norm_sq_toEuclideanCLM_sqrt_eigenvectorBasis {ι : Type*} [Fintype ι]
     [DecidableEq ι] {S : Matrix ι ι ℝ} (hS : S.PosSemidef) (y : ι → ℝ) :
-    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt ((2 * π)⁻¹ • S))
+    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)
       (∑ i, y i • hS.isHermitian.eigenvectorBasis i)‖ ^ 2 =
-      ∑ i, ((2 * π)⁻¹ * hS.isHermitian.eigenvalues i) * y i ^ 2 := by
-  have hS' : ((2 * π)⁻¹ • S).PosSemidef := hS.smul (inv_nonneg.mpr (by positivity))
+      ∑ i, hS.isHermitian.eigenvalues i * y i ^ 2 := by
   let b := hS.isHermitian.eigenvectorBasis
   let d := hS.isHermitian.eigenvalues
-  have hinner : ∀ x : EuclideanSpace ℝ ι,
-      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt ((2 * π)⁻¹ • S)) x‖ ^ 2 =
-        x.ofLp ⬝ᵥ ((2 * π)⁻¹ • S) *ᵥ x.ofLp := fun x => by
+  have hinner (x : EuclideanSpace ℝ ι) :
+      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S) x‖ ^ 2 =
+        ⟪x, Matrix.toEuclideanCLM (𝕜 := ℝ) S x⟫ := by
     rw [← real_inner_self_eq_norm_sq, ← ContinuousLinearMap.adjoint_inner_left,
       IsSelfAdjoint.adjoint_eq ((CFC.sqrt_nonneg _).isSelfAdjoint.map _),
       ← ContinuousLinearMap.comp_apply, ← ContinuousLinearMap.mul_def, ← map_mul,
-      CFC.sqrt_mul_sqrt_self _ hS'.nonneg, real_inner_comm, Matrix.inner_toEuclideanCLM]
-  rw [hinner, Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul, ← Matrix.inner_toEuclideanCLM]
+      CFC.sqrt_mul_sqrt_self _ hS.nonneg, real_inner_comm]
   have hSy : Matrix.toEuclideanCLM (𝕜 := ℝ) S (∑ i, y i • b i) = ∑ i, (d i * y i) • b i := by
     rw [map_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
@@ -202,41 +128,40 @@ private theorem norm_sq_toEuclideanCLM_sqrt_eigenvectorBasis {ι : Type*} [Finty
       change WithLp.toLp 2 (S *ᵥ (b i).ofLp) = _
       rw [hS.isHermitian.mulVec_eigenvectorBasis]
       rfl, smul_smul, mul_comm]
-  rw [hSy, sum_inner, Finset.mul_sum]
+  have horth := orthonormal_iff_ite.mp hS.isHermitian.eigenvectorBasis.orthonormal
+  rw [hinner, hSy, sum_inner]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [inner_sum, Finset.sum_eq_single i
-    (fun j _ hji => by
-      rw [real_inner_smul_left, real_inner_smul_right,
-        orthonormal_iff_ite.mp b.orthonormal i j]
-      simp only [hji.symm, ↓reduceIte, mul_zero])
-    (fun hi => absurd (Finset.mem_univ i) hi),
-    real_inner_smul_left, real_inner_smul_right,
-    orthonormal_iff_ite.mp b.orthonormal i i]
-  simp only [↓reduceIte]
+  simp only [b, d, inner_sum, inner_smul_left, inner_smul_right, conj_trivial, horth,
+    mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   ring
 
-/-- Quadratic exponential moment of a multivariate Gaussian (Paper 4, Lemma 4.8 proof, p. 20):
-for `S.PosSemidef`, `0 ≤ c`, and `c * S.trace < 1`, under the width-`√S` Gaussian
-`multivariateGaussian 0 ((2π)⁻¹ • S)` we have `E[exp(π c ‖X‖²)] ≤ (√(1 - c tr S))⁻¹`. -/
-theorem integral_exp_pi_mul_norm_sq_multivariateGaussian_le {ι : Type*} [Fintype ι]
-    [DecidableEq ι] {S : Matrix ι ι ℝ} (hS : S.PosSemidef) {c : ℝ} (hc : 0 ≤ c)
-    (htr : c * S.trace < 1) :
-    let μ := multivariateGaussian 0 ((2 * π)⁻¹ • S)
-    Integrable (fun x => exp (π * c * ‖x‖ ^ 2)) μ ∧
-      ∫ x, exp (π * c * ‖x‖ ^ 2) ∂μ ≤ (√(1 - c * S.trace))⁻¹ := by
+/-- Quadratic exponential moment of a centered multivariate Gaussian (Paper 4, Lemma 4.8 proof,
+p. 20, paralleling `ProbabilityTheory.integral_exp_mul_sq_gaussianReal`): for `S.PosSemidef` and
+`2 * c * S.trace < 1`, under `multivariateGaussian 0 S` we have
+`E[exp(c ‖X‖²)] ≤ (√(1 - 2 c tr S))⁻¹`. -/
+theorem integral_exp_mul_norm_sq_multivariateGaussian_le {ι : Type*} [Fintype ι]
+    [DecidableEq ι] {S : Matrix ι ι ℝ} (hS : S.PosSemidef) {c : ℝ}
+    (htr : 2 * c * S.trace < 1) :
+    let μ := multivariateGaussian 0 S
+    Integrable (fun x => exp (c * ‖x‖ ^ 2)) μ ∧
+      ∫ x, exp (c * ‖x‖ ^ 2) ∂μ ≤ (√(1 - 2 * c * S.trace))⁻¹ := by
   intro μ
   let b := hS.isHermitian.eigenvectorBasis
   let d := hS.isHermitian.eigenvalues
   have hd_nn : ∀ i, 0 ≤ d i := fun i => hS.eigenvalues_nonneg i
   have hd_sum : ∑ i, d i = S.trace := hS.isHermitian.trace_eq_sum_eigenvalues.symm
-  have hd_lt : ∀ i, c * d i < 1 := fun i =>
-    (mul_le_mul_of_nonneg_left
-      ((Finset.single_le_sum (fun j _ => hd_nn j) (Finset.mem_univ i)).trans_eq hd_sum) hc).trans_lt
-      htr
+  have hd_lt : ∀ i, c * d i < 1 / 2 := fun i => by
+    rcases le_or_gt 0 c with hc | hc
+    · have hle : d i ≤ S.trace :=
+        (Finset.single_le_sum (fun j _ => hd_nn j) (Finset.mem_univ i)).trans_eq hd_sum
+      nlinarith
+    · nlinarith [hd_nn i]
+  have hd_lt' (i : ι) : c * d i * (1 : ℝ≥0) < 1 / 2 := by
+    simpa only [NNReal.coe_one, mul_one] using hd_lt i
   let ψ : (ι → ℝ) → EuclideanSpace ℝ ι := fun y =>
-    Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt ((2 * π)⁻¹ • S)) (∑ i, y i • b i)
+    Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S) (∑ i, y i • b i)
   have hψ : Measurable ψ :=
-    (Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt ((2 * π)⁻¹ • S))).continuous.measurable.comp
+    (Matrix.toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)).continuous.measurable.comp
       (Finset.measurable_sum Finset.univ fun i _ =>
         (measurable_pi_apply i).smul_const (b i))
   have hmap : μ = (Measure.pi fun _ : ι => gaussianReal 0 1).map ψ := by
@@ -245,29 +170,31 @@ theorem integral_exp_pi_mul_norm_sq_multivariateGaussian_le {ι : Type*} [Fintyp
     rw [stdGaussian_eq_map_pi_orthonormalBasis b, Measure.map_map (by fun_prop)
       (Finset.measurable_sum Finset.univ fun i _ => (measurable_pi_apply i).smul_const (b i))]
     rfl
-  have hcomp (y : ι → ℝ) :
-      exp (π * c * ‖ψ y‖ ^ 2) = ∏ i, exp (c * d i / 2 * y i ^ 2) := by
+  have hcomp (y : ι → ℝ) : exp (c * ‖ψ y‖ ^ 2) = ∏ i, exp ((c * d i) * y i ^ 2) := by
     rw [norm_sq_toEuclideanCLM_sqrt_eigenvectorBasis hS y, Finset.mul_sum, Real.exp_sum]
     refine Finset.prod_congr rfl fun i _ => ?_
     congr 1
-    have hpi : π ≠ 0 := Real.pi_pos.ne'
-    dsimp only [d]
-    field_simp [hpi]
-  have hmeas_f : AEStronglyMeasurable (fun x : EuclideanSpace ℝ ι => exp (π * c * ‖x‖ ^ 2)) μ :=
+    ring
+  have hmeas_f : AEStronglyMeasurable (fun x : EuclideanSpace ℝ ι => exp (c * ‖x‖ ^ 2)) μ :=
     (Real.continuous_exp.comp (continuous_const.mul (continuous_norm.pow 2))).aestronglyMeasurable
   rw [hmap] at hmeas_f ⊢
   rw [integrable_map_measure hmeas_f hψ.aemeasurable, integral_map hψ.aemeasurable hmeas_f]
   simp only [Function.comp_def, hcomp]
   refine ⟨Integrable.fintype_prod
-    (f := fun i (t : ℝ) => exp (c * d i / 2 * t ^ 2)) fun i =>
-      (exp_half_mul_sq_gaussianReal (hd_lt i)).1, ?_⟩
-  rw [integral_fintype_prod_eq_prod fun i (t : ℝ) => exp (c * d i / 2 * t ^ 2)]
-  simp only [fun i => (exp_half_mul_sq_gaussianReal (hd_lt i)).2]
-  rw [Finset.prod_inv_distrib, ← Real.sqrt_prod _ fun i _ => (sub_pos.mpr (hd_lt i)).le]
+    (f := fun i (t : ℝ) => exp ((c * d i) * t ^ 2)) fun i =>
+      integrable_exp_mul_sq_gaussianReal (hd_lt' i), ?_⟩
+  rw [integral_fintype_prod_eq_prod fun i (t : ℝ) => exp ((c * d i) * t ^ 2)]
+  simp only [fun i => integral_exp_mul_sq_gaussianReal (hd_lt' i), NNReal.coe_one, mul_one]
+  rw [Finset.prod_inv_distrib, ← Real.sqrt_prod _ fun i _ => by linarith [hd_lt i]]
   refine inv_anti₀ (Real.sqrt_pos.mpr (sub_pos.mpr htr)) (Real.sqrt_le_sqrt ?_)
-  rw [← hd_sum, Finset.mul_sum]
-  exact one_sub_sum_le_prod_one_sub Finset.univ
-    (fun i _ => mul_nonneg hc (hd_nn i)) (fun i _ => (hd_lt i).le)
+  have hsum_eq : 2 * c * S.trace = ∑ i, 2 * (c * d i) := by
+    rw [← hd_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => by ring
+  rw [hsum_eq]
+  refine one_sub_sum_le_prod_one_sub Finset.univ ?_ fun i _ => by linarith [hd_lt i]
+  rcases le_or_gt 0 c with hc | hc
+  · exact Or.inl fun i _ => by nlinarith [hd_nn i]
+  · exact Or.inr fun i _ => by nlinarith [hd_nn i]
 
 /-! ### Strip analyticity and Section 7.3 Taylor bounds -/
 
@@ -450,11 +377,18 @@ theorem abs_centralDiff_sub_deriv_le (h : HasStripExtension a C r) (x : E) {v : 
           ring
 
 /-- Small oscillation forces small first derivative (Paper 4, Section 7.3, Proposition 7.13(a)):
-if `|a(x + ξ v) - a(x)| ≤ ε` for all `ξ : ℝ` (`‖v‖ = 1`, `ε > 0`), then
+if `|a(x + ξ v) - a(x)| ≤ ε` for all `ξ : ℝ` (`‖v‖ = 1`), then
 `|∂_v a(x)| ≤ (1 + C / r²) √ε` (giving `3 √ε` at `C = 2, r = 1`). -/
 theorem abs_deriv_le_of_oscillation (h : HasStripExtension a C r) (x : E) {v : E}
-    (hv : ‖v‖ = 1) {ε : ℝ} (hε : 0 < ε) (hosc : ∀ ξ : ℝ, |a (x + ξ • v) - a x| ≤ ε) :
+    (hv : ‖v‖ = 1) {ε : ℝ} (hosc : ∀ ξ : ℝ, |a (x + ξ • v) - a x| ≤ ε) :
     |deriv (fun ξ : ℝ => a (x + ξ • v)) 0| ≤ (1 + C / r ^ 2) * √ε := by
+  have hε0 : 0 ≤ ε := by
+    have h0 := hosc 0
+    simpa only [zero_smul, add_zero, sub_self, abs_zero] using h0
+  rcases hε0.eq_or_lt with rfl | hε
+  · have hconst : (fun ξ : ℝ => a (x + ξ • v)) = fun _ => a x :=
+      funext fun ξ => sub_eq_zero.mp (abs_nonpos_iff.mp (hosc ξ))
+    rw [hconst, deriv_const, abs_zero, Real.sqrt_zero, mul_zero]
   have hsq : 0 < √ε := Real.sqrt_pos.mpr hε
   have htay : |a (x + √ε • v) - a x - deriv (fun ξ : ℝ => a (x + ξ • v)) 0 * √ε| ≤
       C * (√ε / r) ^ 2 := by
@@ -480,10 +414,18 @@ theorem abs_deriv_le_of_oscillation (h : HasStripExtension a C r) (x : E) {v : E
           ring
 
 /-- Small oscillation forces small second derivative: if `|a(x + ξ v) - a(x)| ≤ ε` for all
-`ξ : ℝ` (`‖v‖ = 1`, `ε > 0`), then `(1 / 2) |∂_v² a(x)| ≤ (1 + C) * √ε / r²`. -/
+`ξ : ℝ` (`‖v‖ = 1`), then `(1 / 2) |∂_v² a(x)| ≤ (1 + C) * √ε / r²`. -/
 theorem abs_second_deriv_le_of_oscillation (h : HasStripExtension a C r) (x : E) {v : E}
-    (hv : ‖v‖ = 1) {ε : ℝ} (hε : 0 < ε) (hosc : ∀ ξ : ℝ, |a (x + ξ • v) - a x| ≤ ε) :
+    (hv : ‖v‖ = 1) {ε : ℝ} (hosc : ∀ ξ : ℝ, |a (x + ξ • v) - a x| ≤ ε) :
     1 / 2 * |iteratedDeriv 2 (fun ξ : ℝ => a (x + ξ • v)) 0| ≤ (1 + C) * √ε / r ^ 2 := by
+  have hε0 : 0 ≤ ε := by
+    have h0 := hosc 0
+    simpa only [zero_smul, add_zero, sub_self, abs_zero] using h0
+  rcases hε0.eq_or_lt with rfl | hε
+  · have hconst : (fun ξ : ℝ => a (x + ξ • v)) = fun _ => a x :=
+      funext fun ξ => sub_eq_zero.mp (abs_nonpos_iff.mp (hosc ξ))
+    rw [hconst, iteratedDeriv_succ', deriv_const', show (fun _ : ℝ => (0 : ℝ)) = 0 from rfl,
+      iteratedDeriv_const_zero, abs_zero, mul_zero, Real.sqrt_zero, mul_zero, zero_div]
   let δ : ℝ := r * √(√ε)
   have hδ : 0 < δ := mul_pos h.radius_pos (Real.sqrt_pos.mpr (Real.sqrt_pos.mpr hε))
   have hδsq : δ ^ 2 = r ^ 2 * √ε := by rw [mul_pow, Real.sq_sqrt (Real.sqrt_nonneg ε)]
@@ -532,10 +474,10 @@ theorem abs_second_deriv_le_of_oscillation (h : HasStripExtension a C r) (x : E)
   ring
 
 /-- Grid-point mean-value lower bound (Paper 4, Section 7.3, Lemma 7.12(b), p. 32):
-for `N ≥ 1`, there is a grid point `j ≤ N` with
+for `N ≥ 1`, there is a grid point `j < N` with
 `|a x - a 0| - (2 * C / r² * ‖x‖²) / N ≤ |∂_x a((j / N) • x)|`. -/
 theorem exists_grid_deriv_ge (h : HasStripExtension a C r) (x : E) {N : ℕ} (hN : 1 ≤ N) :
-    ∃ j ≤ N, |a x - a 0| - (2 * C / r ^ 2 * ‖x‖ ^ 2) / N ≤
+    ∃ j < N, |a x - a 0| - (2 * C / r ^ 2 * ‖x‖ ^ 2) / N ≤
       |deriv (fun ξ : ℝ => a ((j / N : ℝ) • x + ξ • x)) 0| := by
   let μ : ℝ → ℝ := fun ξ => a (0 + ξ • x)
   have hsm : ContDiff ℝ 2 μ := h.contDiff_line 0 x 2
@@ -559,7 +501,7 @@ theorem exists_grid_deriv_ge (h : HasStripExtension a C r) (x : E) {N : ℕ} (hN
     refine (h.abs_iteratedDeriv_line_le (t • x) x 2).trans_eq ?_
     simp only [Nat.factorial, div_pow]
     ring
-  obtain ⟨ξ, ⟨_, hξ1⟩, hmean⟩ : ∃ ξ ∈ Set.Ioo (0 : ℝ) 1, deriv μ ξ = a x - a 0 := by
+  obtain ⟨ξ, ⟨hξ0, hξ1⟩, hmean⟩ : ∃ ξ ∈ Set.Ioo (0 : ℝ) 1, deriv μ ξ = a x - a 0 := by
     have hmv := exists_deriv_eq_slope μ zero_lt_one hsm.continuous.continuousOn
       (hsm.differentiable (by norm_num)).differentiableOn
     simpa only [μ, zero_add, one_smul, zero_smul, sub_zero, div_one] using hmv
@@ -582,83 +524,20 @@ theorem exists_grid_deriv_ge (h : HasStripExtension a C r) (x : E) {N : ℕ} (hN
             convex_univ (Set.mem_univ _) (Set.mem_univ _)
       _ ≤ (2 * C / r ^ 2 * ‖x‖ ^ 2) * (1 / N) := mul_le_mul_of_nonneg_left hnear hK0
       _ = (2 * C / r ^ 2 * ‖x‖ ^ 2) / N := mul_one_div _ _
-  refine ⟨j, Nat.floor_le_of_le (mul_le_of_le_one_left hNpos.le hξ1.le), ?_⟩
+  have hjlt : j < N := (Nat.floor_lt (mul_nonneg hξ0.le hNpos.le)).mpr (by nlinarith)
+  refine ⟨j, hjlt, ?_⟩
   rw [← hmean, ← hfirst]
   linarith [abs_sub_abs_le_abs_sub (deriv μ ξ) (deriv μ (j / N))]
 
 end HasStripExtension
 
-end ProbabilityTheory
-
-/-! ### Equation (4.1), definite-`Θ` non-vanishing, and the two-invariance dichotomy -/
-
-namespace Matrix
-
-variable {ι κ : Type*} [Fintype ι] [Fintype κ]
-
-/-- The trace `tr(Θ vᵀ v)` equals the sum of the quadratic forms `v_r ⬝ᵥ Θ *ᵥ v_r` over the rows
-`r` of `v`. -/
-theorem trace_mul_transpose_mul_eq_sum (Θ : Matrix κ κ ℝ) (v : Matrix ι κ ℝ) :
-    (Θ * (vᵀ * v)).trace = ∑ r : ι, v r ⬝ᵥ Θ *ᵥ v r := by
-  rw [← Matrix.mul_assoc, Matrix.trace_mul_comm]
-  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.transpose_apply,
-    dotProduct, Matrix.mulVec, Finset.mul_sum]
-
-/-- Definite-`Θ` non-vanishing (Paper 4, Section 4, after equation (4.1), p. 20): if `Θ` is
-positive definite or negative definite, then `tr(Θ vᵀ v) = 0 ↔ v = 0`. -/
-theorem trace_mul_transpose_mul_eq_zero_iff {Θ : Matrix κ κ ℝ} (hΘ : Θ.PosDef ∨ (-Θ).PosDef)
-    (v : Matrix ι κ ℝ) : (Θ * (vᵀ * v)).trace = 0 ↔ v = 0 := by
-  have hpos {M : Matrix κ κ ℝ} (hM : M.PosDef) (hz : (M * (vᵀ * v)).trace = 0) : v = 0 := by
-    rw [trace_mul_transpose_mul_eq_sum] at hz
-    have heach := (Finset.sum_eq_zero_iff_of_nonneg fun r _ => by
-      simpa only [star_trivial] using hM.posSemidef.dotProduct_mulVec_nonneg (v r)).mp hz
-    ext r c
-    have hr : v r = 0 := by
-      by_contra hne
-      have hlt := hM.dotProduct_mulVec_pos hne
-      simp only [star_trivial] at hlt
-      exact hlt.ne' (heach r (Finset.mem_univ r))
-    simp only [hr, Pi.zero_apply, Matrix.zero_apply]
-  refine ⟨fun hz => hΘ.elim (hpos · hz)
-    (hpos · (by rw [Matrix.neg_mul, Matrix.trace_neg, hz, neg_zero])), fun hv => by
-      simp only [hv, Matrix.transpose_zero, Matrix.mul_zero, Matrix.trace_zero]⟩
-
-/-- Quantitative definite lower bound: if `τ • 1 ≤ Θ` or `Θ ≤ -(τ • 1)`, then
-`τ * tr(vᵀ v) ≤ |tr(Θ vᵀ v)|`. -/
-theorem abs_trace_mul_transpose_mul_ge [DecidableEq κ] {Θ : Matrix κ κ ℝ} {τ : ℝ}
-    (hΘ : τ • (1 : Matrix κ κ ℝ) ≤ Θ ∨ Θ ≤ -(τ • (1 : Matrix κ κ ℝ))) (v : Matrix ι κ ℝ) :
-    τ * (vᵀ * v).trace ≤ |(Θ * (vᵀ * v)).trace| := by
-  have hrow_ge {M : Matrix κ κ ℝ} (hM : τ • (1 : Matrix κ κ ℝ) ≤ M) :
-      τ * (vᵀ * v).trace ≤ (M * (vᵀ * v)).trace := by
-    have hdiff : (M - τ • (1 : Matrix κ κ ℝ)).PosSemidef := Matrix.le_iff.mp hM
-    have hnn : 0 ≤ ((M - τ • (1 : Matrix κ κ ℝ)) * (vᵀ * v)).trace := by
-      rw [trace_mul_transpose_mul_eq_sum]
-      exact Finset.sum_nonneg fun r _ => by
-        simpa only [star_trivial] using hdiff.dotProduct_mulVec_nonneg (v r)
-    rw [Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_sub,
-      Matrix.trace_smul, smul_eq_mul] at hnn
-    linarith
-  rcases hΘ with hpos | hneg
-  · exact (hrow_ge hpos).trans (le_abs_self _)
-  · have hneg' : τ • (1 : Matrix κ κ ℝ) ≤ -Θ := by
-      rw [Matrix.le_iff] at hneg ⊢
-      simpa only [sub_neg_eq_add, neg_sub_left, add_comm] using hneg
-    have h := hrow_ge hneg'
-    rw [Matrix.neg_mul, Matrix.trace_neg] at h
-    exact h.trans (neg_le_abs _)
-
-end Matrix
-
-namespace ProbabilityTheory
+/-! ### Equation (4.1) and the two-invariance dichotomy -/
 
 section SecondOrderExpansion
 
 variable {ι κ : Type*} [Fintype ι] [Fintype κ]
 
-/-- Quartic expansion of `a(x) = B(κ xᵀ x)` (Paper 4, Section 4, before equation (4.1), p. 20):
-a first-order PSD expansion of `B` transfers to `a x = B (κ_val • (xᵀ * x))` with quartic
-Frobenius remainder `C * κ_val² * tr(xᵀ x)²`. -/
-theorem abs_sub_trace_le_of_firstOrderExpansion {B : Matrix κ κ ℝ → ℝ} {Θ : Matrix κ κ ℝ}
+private theorem abs_sub_trace_le_of_firstOrderExpansion {B : Matrix κ κ ℝ → ℝ} {Θ : Matrix κ κ ℝ}
     {C κ_val : ℝ} (hκ : 0 ≤ κ_val)
     (hB : ∀ Δ : Matrix κ κ ℝ, Δ.PosSemidef → |B Δ - B 0 - (Θ * Δ).trace| ≤ C * Δ.trace ^ 2)
     {a : Matrix ι κ ℝ → ℝ} (ha : ∀ x, a x = B (κ_val • (xᵀ * x))) (x : Matrix ι κ ℝ) :
@@ -735,11 +614,11 @@ theorem half_second_deriv_eq_trace_of_firstOrderExpansion {B : Matrix κ κ ℝ 
 /-- Quantitative two-invariance dichotomy (Paper 4, Section 4, p. 20, uniting Lemmas 4.6, 4.8,
 4.9, and equation (4.1)): let `a : EuclideanSpace ℝ (ι × κ) → ℝ` satisfy `HasStripExtension a C r`
 and agree with `B (κ_val • (xᵀ * x))` where `B` has a `±τ`-definite first-order PSD expansion `Θ`
-(`0 ≤ κ_val`). If `a` is `ε`-almost constant (`ε > 0`) along a unit vector `v`, then
+(`0 ≤ κ_val`). If `a` is `ε`-almost constant along a unit vector `v`, then
 `κ_val * τ ≤ (1 + C) * √ε / r²`. -/
 theorem two_invariance_dichotomy [DecidableEq κ]
     {B : Matrix κ κ ℝ → ℝ} {Θ : Matrix κ κ ℝ} {C_B C r κ_val τ ε : ℝ}
-    (hκ : 0 ≤ κ_val) (hε : 0 < ε)
+    (hκ : 0 ≤ κ_val)
     (hB : ∀ Δ : Matrix κ κ ℝ, Δ.PosSemidef → |B Δ - B 0 - (Θ * Δ).trace| ≤ C_B * Δ.trace ^ 2)
     (hΘ : τ • (1 : Matrix κ κ ℝ) ≤ Θ ∨ Θ ≤ -(τ • (1 : Matrix κ κ ℝ)))
     {a : EuclideanSpace ℝ (ι × κ) → ℝ}
@@ -767,7 +646,7 @@ theorem two_invariance_dichotomy [DecidableEq κ]
     exact hstrip.contDiff_line 0 vE 2
   have h41 := half_second_deriv_eq_trace_of_firstOrderExpansion hκ hB
     (a := fun x => a (WithLp.toLp 2 (Function.uncurry x))) ha hsm
-  have hupper := hstrip.abs_second_deriv_le_of_oscillation 0 hv hε (by
+  have hupper := hstrip.abs_second_deriv_le_of_oscillation 0 hv (by
     simpa only [zero_add] using hosc)
   rw [hline, ← abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2), ← abs_mul, h41,
     abs_mul, abs_of_nonneg hκ] at hupper
