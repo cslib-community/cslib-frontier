@@ -28,10 +28,12 @@ and nothing depends on a model of the device between points.
 All ports share the reference impedance `z0 ≠ 0`. With port voltages `V` and port currents `I`
 (each current flowing into its port), the incident and reflected waves are `a = V + z0 I` and
 `b = V - z0 I`, and `S` describes the port behaviour `b = S a`
-(`Cslib.Electrical.SatisfiesScattering`). The power-wave normalization `1 / (2 sqrt z0)` scales `a`
-and `b` alike, so it does not change `S` and is omitted. Since `(a, b)` and `(V, I)` determine
-each other when `2 z0 ≠ 0`, a port behaviour has at most one scattering matrix
-(`Cslib.Electrical.scattering_ext`). Every conversion below is proved by showing that two
+(`Cslib.Electrical.SatisfiesScattering`). For real `z0 > 0`, `a` and `b` are twice the voltage
+waves `(V + z0 I) / 2` and `(V - z0 I) / 2` of [Pozar 2012, (4.58)][Pozar2012] and `2 sqrt z0`
+times his power waves [Pozar 2012, (4.60)][Pozar2012], so all three give the same `S`. For
+complex `z0` they are not power waves, whose reflected wave uses `conj z0`. Since `(a, b)` and
+`(V, I)` determine each other when `2 z0 ≠ 0`, a port behaviour has at most one scattering
+matrix (`Cslib.Electrical.scattering_ext`). Every conversion below is proved by showing that two
 descriptions relate the same voltages and currents, not just by an algebraic identity.
 
 ## Impedance and admittance
@@ -88,7 +90,7 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 
 ## Main results
 
-* `Cslib.Electrical.scattering_ext`.
+* `Cslib.Electrical.scattering_ext`, `Cslib.Electrical.exists_add_smul_eq_sub_smul_eq`.
 * `satisfiesScattering_scatteringOfImpedance_iff`, `satisfiesScattering_scatteringOfAdmittance_iff`,
   `eq_impedanceOfScattering_mulVec_iff` and the round trips.
 * `TwoPort.satisfiesABCD_toABCD_iff`, `TwoPort.satisfiesScattering_ofABCD_iff`.
@@ -96,13 +98,26 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
   `TwoPort.star_eq_ofABCD_mul`, `TwoPort.toTransfer_star`, `TwoPort.star_eq_ofTransfer_mul`,
   `TwoPort.star_assoc`.
 * `TwoPort.satisfiesScattering_terminate_iff`, `TwoPort.deembed_terminate`,
-  `TwoPort.terminate_deembed`.
+  `TwoPort.terminate_deembed`, `TwoPort.one_sub_mul_deembed`.
 
 ## References
 
-The conversion formulas are the standard ones (for example D. M. Pozar, *Microwave Engineering*,
-4th ed., Wiley, 2012, Chapter 4; cited from memory, locators not checked). The star product is
-R. Redheffer's (cited from memory). The proofs here do not follow a source.
+The impedance and `ABCD` conversions are the standard ones:
+[D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012][Pozar2012], (4.45) and (4.47) on
+p. 181 (with the port impedances normalized to `1`), (4.69) and (4.71) on p. 189, and Table 4.2
+on p. 192, which also lists the two-port case of the admittance form and gives `toABCD` and
+`ofABCD` entry by entry. In (4.71) the bottom row of the first factor is printed `C₁ C₁`; (4.70a)
+just above it gives `C₁ D₁`. The terminated two-port is his
+Example 4.7 (p. 197) and (12.3a) (p. 560). The transfer (`T`) parameters, with the convention
+`(a₁, b₁) = T (b₂, a₂)` used here, are defined in his Problem 4.29 (pp. 225–226), which leaves
+their expression in terms of `S` and their use for cascades as an exercise; `toTransfer`,
+`ofTransfer` and `toTransfer_star` are proved here. Pozar does not treat the star product or
+de-embedding by a Möbius inverse; the de-embedding is proved here.
+
+The star product is due to R. Redheffer [Redheffer1962]. No locators inside that article are
+given, since its text (not openly accessible) has not been checked for this library. Here the
+blocks are elements of a field, and associativity (`TwoPort.star_assoc`) is proved here. The
+proofs here do not follow a source.
 -/
 
 public section
@@ -125,26 +140,28 @@ incident waves `V + z0 I`. -/
   V - z0 • I = S *ᵥ (V + z0 • I)
 
 omit [DecidableEq n] in
+/-- **Every incident wave is realized**: for `a` and the reflected wave `S a`, the port behaviour
+`V = (a + S a) / 2`, `I = (a - S a) / (2 z0)` has incident wave `V + z0 I = a` and reflected wave
+`V - z0 I = S a`, so it satisfies `S`. -/
+theorem exists_add_smul_eq_sub_smul_eq [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
+    (S : Matrix n n K) (a : n → K) : ∃ V I : n → K, V + z0 • I = a ∧ V - z0 • I = S *ᵥ a := by
+  have h2 : (2 : K) ≠ 0 := two_ne_zero
+  refine ⟨(2⁻¹ : K) • (a + S *ᵥ a), (2 * z0)⁻¹ • (a - S *ᵥ a), ?_, ?_⟩ <;>
+  · ext j
+    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+    field_simp
+    ring
+
+omit [DecidableEq n] in
 /-- A port behaviour has at most one scattering matrix: every incident wave `a` is that of some
-`(V, I)` satisfying `S`, namely `V = (a + S a) / 2`, `I = (a - S a) / (2 z0)`. -/
+`(V, I)` satisfying `S` (`exists_add_smul_eq_sub_smul_eq`). -/
 theorem scattering_ext [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0) {S S' : Matrix n n K}
     (h : ∀ V I, SatisfiesScattering z0 S V I ↔ SatisfiesScattering z0 S' V I) : S = S' := by
   classical
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
-  refine Matrix.toLin'.injective (LinearMap.ext fun a => ?_)
-  simp only [Matrix.toLin'_apply]
-  have ha : (2⁻¹ : K) • (a + S *ᵥ a) + z0 • ((2 * z0)⁻¹ • (a - S *ᵥ a)) = a := by
-    ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
-  have hb : (2⁻¹ : K) • (a + S *ᵥ a) - z0 • ((2 * z0)⁻¹ • (a - S *ᵥ a)) = S *ᵥ a := by
-    ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
-  have hS := (h ((2⁻¹ : K) • (a + S *ᵥ a)) ((2 * z0)⁻¹ • (a - S *ᵥ a))).1
-    (by rw [SatisfiesScattering, ha, hb])
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun a => ?_)
+  simp only [Matrix.mulVecLin_apply]
+  obtain ⟨V, I, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq hz0 S a
+  have hS := (h V I).1 (by rw [SatisfiesScattering, ha, hb])
   rw [SatisfiesScattering, ha, hb] at hS
   exact hS
 
@@ -245,8 +262,8 @@ theorem impedanceOfScattering_scatteringOfImpedance [NeZero (2 : K)] {z0 : K} (h
       Matrix.nonsing_inv_mul _ hu, Matrix.mul_one,
       show Z + z0 • 1 - (Z - z0 • 1) = ((2 : K) * z0) • (1 : Matrix n n K) by module,
       smul_smul, inv_mul_cancel₀ h2z, one_smul]
-  refine Matrix.toLin'.injective (LinearMap.ext fun I => ?_)
-  simp only [Matrix.toLin'_apply]
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun I => ?_)
+  simp only [Matrix.mulVecLin_apply]
   exact ((satisfiesScattering_scatteringOfImpedance_iff hz0 hZ _ I).1
     ((eq_impedanceOfScattering_mulVec_iff hdet _ I).1 rfl))
 
@@ -261,7 +278,8 @@ theorem scatteringOfImpedance_impedanceOfScattering [NeZero (2 : K)] {z0 : K} (h
     rw [impedanceOfScattering, Matrix.mul_smul, Matrix.add_mul, Matrix.mul_assoc,
       Matrix.nonsing_inv_mul _ hu, Matrix.mul_one,
       show z0 • (1 + S) + z0 • (1 : Matrix n n K) * (1 - S) = ((2 : K) * z0) • 1 by
-        rw [Matrix.smul_mul, Matrix.one_mul]; module,
+        rw [Matrix.smul_mul, Matrix.one_mul]
+        module,
       smul_smul, inv_mul_cancel₀ h2z, one_smul]
   refine scattering_ext hz0 fun V I => ?_
   rw [satisfiesScattering_scatteringOfImpedance_iff hz0 hdet,
@@ -294,8 +312,9 @@ variable {z0 : K} {S A B C M N : Matrix (Fin 2) (Fin 2) K}
 
 /-- The **transfer (`T`) matrix of a scattering matrix**, defined when `S₂₁ ≠ 0`:
 `T = (1 / S₂₁) [[1, -S₂₂], [S₁₁, -(S₁₁ S₂₂ - S₁₂ S₂₁)]]`, obtained by solving `b = S a` for the
-waves at port 1 in terms of those at port 2, `(a₁, b₁) = T (b₂, a₂)`. Its property proved here is
-that cascading multiplies transfer matrices (`toTransfer_star`). -/
+waves at port 1 in terms of those at port 2, `(a₁, b₁) = T (b₂, a₂)`, the convention of
+[Pozar 2012, Problem 4.29, pp. 225–226][Pozar2012]. Its property proved here is that cascading
+multiplies transfer matrices (`toTransfer_star`). -/
 @[expose] def toTransfer (S : Matrix (Fin 2) (Fin 2) K) : Matrix (Fin 2) (Fin 2) K :=
   (S 1 0)⁻¹ • !![1, -S 1 1; S 0 0, -(S 0 0 * S 1 1 - S 0 1 * S 1 0)]
 
@@ -416,7 +435,7 @@ theorem satisfiesABCD_toABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 �
   refine ⟨fun h => ?_, satisfiesABCD_toABCD_of hz0 hS⟩
   have hΔ := toABCD_delta hz0 hS
   have := satisfiesScattering_ofABCD_of hz0
-    (by rw [hΔ]; exact div_ne_zero two_ne_zero hS) h
+    (hΔ.symm ▸ div_ne_zero two_ne_zero hS) h
   rwa [ofABCD_toABCD hz0 hS] at this
 
 /-- **`ABCD → S`**: when `A + B / z0 + C z0 + D ≠ 0`, `ofABCD z0 M` describes the same port
@@ -521,41 +540,34 @@ theorem star_eq_ofTransfer_mul (hA : A 1 0 ≠ 0) (hB : B 1 0 ≠ 0)
 `1 - A₂₂ (star B C)₁₁`, is then nonzero too.) -/
 theorem star_assoc (hAB : 1 - A 1 1 * B 0 0 ≠ 0) (hBC : 1 - B 1 1 * C 0 0 ≠ 0)
     (hABC : 1 - star A B 1 1 * C 0 0 ≠ 0) : star (star A B) C = star A (star B C) := by
+  let D := 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
+    A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)
+  have hred {p q r s d : K} (hd : d ≠ 0) (h : (1 - p * s) * d - q * s = r) :
+      1 - (p + q / d) * s = r / d := by
+    rw [eq_div_iff hd, sub_mul, add_mul, add_mul, mul_right_comm (q / d), div_mul_cancel₀ _ hd]
+    linear_combination h
   have e1 : 1 - (B 1 1 + B 1 0 * A 1 1 * B 0 1 / (1 - A 1 1 * B 0 0)) * C 0 0 =
-      (1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-        A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)) /
-        (1 - A 1 1 * B 0 0) := by
-    generalize hd : 1 - A 1 1 * B 0 0 = d at hAB ⊢
-    field_simp
-    subst hd
-    ring
+      D / (1 - A 1 1 * B 0 0) := hred hAB (by ring)
   have e2 : 1 - A 1 1 * (B 0 0 + B 0 1 * C 0 0 * B 1 0 / (1 - B 1 1 * C 0 0)) =
-      (1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-        A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)) /
-        (1 - B 1 1 * C 0 0) := by
-    generalize hd : 1 - B 1 1 * C 0 0 = d at hBC ⊢
-    field_simp
-    subst hd
-    ring
-  have hD : 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-      A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0) ≠ 0 := by
-    have h := hABC
+      D / (1 - B 1 1 * C 0 0) :=
+    mul_comm (A 1 1) _ ▸ hred hBC (by ring)
+  have hD : D ≠ 0 := by
     simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one, Matrix.empty_val',
-      Matrix.cons_val_fin_one, Fin.isValue] at h
-    rw [e1] at h
-    exact (div_ne_zero_iff.1 h).1
+      Matrix.cons_val_fin_one, Fin.isValue, e1] at hABC
+    exact (div_ne_zero_iff.1 hABC).1
   ext i j
   fin_cases i <;> fin_cases j <;>
   · simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one, Fin.zero_eta, Fin.mk_one,
-      Fin.isValue]
-    simp only [e1, e2]
-    generalize h3 : 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-        A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0) = d3 at hD ⊢
+      Fin.isValue, e1, e2]
+    generalize h3 : D = d3 at hD ⊢
     generalize h1 : 1 - A 1 1 * B 0 0 = d1 at hAB ⊢
     generalize h2 : 1 - B 1 1 * C 0 0 = d2 at hBC ⊢
     field_simp
-    first | done | (subst h1 h2 h3; ring)
+    first
+    | done
+    | subst h1 h2 h3
+      ring
 
 /-- **Termination**: loading port 2 by `Γ` (`a₂ = Γ b₂`) leaves the one-port with reflection
 coefficient `terminate S Γ` at port 1, when `1 - S₂₂ Γ ≠ 0`. -/
@@ -601,18 +613,22 @@ theorem deembed_terminate (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K} (hΓ : 1 - S 1 1 *
   field_simp
   ring
 
+/-- The termination denominator at a de-embedded load:
+`1 - S₂₂ deembed S Γ = S₁₂ S₂₁ / (S₁₂ S₂₁ + S₂₂ (Γ - S₁₁))`, when the denominator of
+`deembed S Γ` is nonzero. -/
+theorem one_sub_mul_deembed {Γ : K} (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) :
+    1 - S 1 1 * deembed S Γ = S 0 1 * S 1 0 / (S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0)) := by
+  rw [deembed, eq_div_iff hΓ]
+  field_simp
+  ring
+
 /-- Termination inverts de-embedding: `terminate S (deembed S Γ) = Γ` when `S₁₂ S₂₁ ≠ 0` and the
 denominator `S₁₂ S₂₁ + S₂₂ (Γ - S₁₁)` of `deembed S Γ` is nonzero. -/
 theorem terminate_deembed (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K}
     (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) : terminate S (deembed S Γ) = Γ := by
   obtain ⟨h01, h10⟩ := mul_ne_zero_iff.1 hS
-  simp only [deembed, terminate]
-  generalize hD : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
-  have e : 1 - S 1 1 * ((Γ - S 0 0) / d) = S 0 1 * S 1 0 / d := by
-    field_simp
-    subst hD
-    ring
-  rw [e]
+  rw [terminate, one_sub_mul_deembed hΓ, deembed]
+  generalize S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
   field_simp
   ring
 

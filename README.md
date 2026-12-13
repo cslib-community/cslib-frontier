@@ -1,5 +1,7 @@
 # cslib-frontier
 
+[![CI powered by Namespace](https://namespace.so/oss/badge.svg)](https://namespace.so/github-actions/?utm_source=oss&utm_campaign=cslib)
+
 We’re building a library of computer science results, from algorithms to cryptography. We write
 proofs in Lean, a language that lets a computer check each step. Our work builds on
 [CSLib](https://github.com/leanprover/cslib).

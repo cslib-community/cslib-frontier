@@ -47,11 +47,9 @@ one `capacity * encCoins`-bit row, including repeated keys and repeated plaintex
     (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (n encCoins capacity : ℕ) (zero : Bool) (keys : List (List Bool × List Bool))
     (tape : List Bool) : List (List (List Bool)) :=
-  List.zipWith (fun adjacent row =>
-    let prev := adjacent.1
-    let next := adjacent.2
-    let bits := if zero then List.replicate prev.2.length false else prev.2
-    encryptBitsCoins evaluate n encCoins next.1 bits (row.take (bits.length * encCoins)))
+  List.zipWith (fun ((_, prevSk), (nextPk, _)) row =>
+    let bits := if zero then List.replicate prevSk.length false else prevSk
+    encryptBitsCoins evaluate n encCoins nextPk bits (row.take (bits.length * encCoins)))
     (keys.zip keys.tail) (BitString.listRows (keys.zip keys.tail).length (capacity * encCoins) tape)
 
 private theorem exists_seed_of_mem_zip_rows {α : Type*} {a : α} {l : List α} (ha : a ∈ l)

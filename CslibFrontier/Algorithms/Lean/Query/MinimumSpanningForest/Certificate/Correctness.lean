@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Procedure
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Correctness of the certificate procedure
@@ -1025,14 +1026,14 @@ private theorem card_unsupported_add_sum_absorbed_le_step (hw : Function.Injecti
       (joins_afterRound_of_mem_absorbed hmsf he huv.symm)
   have hdisj : Disjoint U A := disjoint_left.2 fun e heU heA =>
     ((mem_unsupported w).1 heU).2 (hsupA e heA)
-  have hsub : U ∪ A ⊆ errors cfg w inst ∪ Uc := by
-    intro e he
+  have hcard : #(U ∪ A) ≤ #(errors cfg w inst) + #Uc := by
+    refine card_le_card_add_card fun e he => ?_
     rcases mem_union.1 he with heU | heA
     · obtain ⟨he', hns⟩ := (mem_unsupported w).1 heU
       obtain ⟨heS, hnr⟩ := mem_sdiff.1 he'
       by_cases herr : HasError cfg w inst e
-      · exact mem_union_left _ (mem_errors.2 ⟨heS, herr⟩)
-      refine mem_union_right _ ?_
+      · exact Or.inl (mem_errors.2 ⟨heS, herr⟩)
+      refine Or.inr ?_
       obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
       have huv' : inst.ends e = s(u, v) := huv.symm
       rw [hres] at hnr hns
@@ -1046,13 +1047,10 @@ private theorem card_unsupported_add_sum_absorbed_le_step (hw : Function.Injecti
         · exact joins_final_of_project hw hmsf hwf heS herr hnr hact (Or.inl hr) huv'
         · exact joins_final_of_project hw hmsf hwf heS herr hnr hact (Or.inr hsup) huv'
     · obtain ⟨i, -, hei⟩ := mem_biUnion.1 heA
-      refine mem_union_left _ (mem_errors.2 ⟨?_, hasError_of_mem_absorbed hw hmsf hwf hei⟩)
+      refine Or.inl (mem_errors.2 ⟨?_, hasError_of_mem_absorbed hw hmsf hwf hei⟩)
       exact (mem_filter.1 (absorbed_subset_acting hw hmsf hwf i hei)).1
-  calc #U + ∑ i ∈ range T, #(absorbed cfg (LEQuery.keyOracle w) inst i)
-      = #(U ∪ A) := by rw [card_union_of_disjoint hdisj, hA]
-    _ ≤ #(errors cfg w inst ∪ Uc) := card_le_card hsub
-    _ ≤ #(errors cfg w inst) + #Uc := card_union_le _ _
-    _ ≤ _ := Nat.add_le_add_left card_biUnion_le _
+  rw [← hA, ← card_union_of_disjoint hdisj]
+  exact hcard.trans (Nat.add_le_add_left card_biUnion_le _)
 
 /-- Inductive form of `card_unsupported_add_sum_absorbed_le` for any well-formed call: the edges of
 the call that are neither rejected nor supported by its forest, together with the edges of all the

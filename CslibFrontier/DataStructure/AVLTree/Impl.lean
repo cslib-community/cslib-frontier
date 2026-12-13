@@ -104,7 +104,7 @@ theorem rep_empty : Rep (∅ : Finset α) .nil :=
     | insert x => exact ⟨rfl, valid_insert ht x, elements_insert x t⟩
     | delete x => exact ⟨rfl, valid_erase ht x, elements_erase ht.ordered x⟩
     | minimum => exact ⟨(minimum_spec ht.ordered).eq_least, ht, rfl⟩
-    | successor x => exact ⟨(successor_spec ht.ordered x).eq_least, ht, rfl⟩
+    | successor x => exact ⟨successor_spec ht.ordered x, ht, rfl⟩
 
 /-- `impl.rep` is definitionally `Rep`. -/
 @[simp]

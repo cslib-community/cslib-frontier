@@ -35,6 +35,12 @@ open Cslib.Encoding ComputableInO
 @[expose] public def lookupAction (r : Desc × Key) : Option Act :=
   (r.1.table.find? (·.1 = r.2)).map Prod.snd
 
+/-- A successful lookup returns an action from the description's transition table. -/
+public theorem exists_entry_of_lookupAction {d : Desc} {key : Key} {a : Act}
+    (h : lookupAction (d, key) = some a) : ∃ e ∈ d.table, e.2 = a := by
+  obtain ⟨entry, hfind, he⟩ := Option.map_eq_some_iff.mp h
+  exact ⟨entry, List.mem_of_find?_eq_some hfind, he⟩
+
 /-- Capping an oversized input symbol preserves the selected action. -/
 public theorem lookupAction_clip (d : Desc) (q : ℕ) (input : Option ℕ)
     (work : List (Option ℕ)) :

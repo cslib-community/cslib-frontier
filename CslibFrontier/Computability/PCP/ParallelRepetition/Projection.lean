@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.PCP.TwoProverGame
 
-import CslibFrontier.Computability.PCP.ParallelRepetition.CoordinateModel
 import CslibFrontier.Computability.PCP.ParallelRepetition.Embedding
 import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
 import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -256,7 +253,7 @@ private theorem bind_revealA_pair (G : TwoProverGame X Y A B) :
     rw [hR]
     conv_lhs => rw [← Cslib.Probability.PMF.bind_conditionalSnd G.questions]
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, revealA, ite_true, pairGivenA,
-      pairGiven]
+      pairGiven_inl]
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 private theorem bind_revealB_pair (G : TwoProverGame X Y A B) :
@@ -270,8 +267,8 @@ private theorem bind_revealB_pair (G : TwoProverGame X Y A B) :
   have hpair (r : Y × Option X) :
       (pairGivenA Gswap r).map (fun x => (r, Prod.swap x)) = (pairGivenB G r).map (r, ·) := by
     rcases r with ⟨y, _ | x⟩
-    · simp only [pairGivenA, pairGivenB, pairGiven, Gswap, PMF.map_comp, Function.comp_def,
-        Prod.swap_prod_mk]
+    · simp only [pairGivenA, pairGivenB, pairGiven_inl, pairGiven_inr, Gswap, PMF.map_comp,
+        Function.comp_def, Prod.swap_prod_mk]
     · simp [pairGivenA, pairGivenB]
   have hrev (d : Bool) (q : X × Y) : revealA (!d) q.swap = revealB d q := by
     cases d <;> rfl
@@ -316,7 +313,8 @@ private theorem sum_dist_projShared_alice_le [Nonempty B] {G : TwoProverGame X Y
   refine ProjShared.ext rfl (funext fun i => ?_) (funext fun i => ?_)
   · cases h : ω.1 i.val <;> simp [toShared, partialRevealed, revealA, projShared, reveal, h]
   · simp only [toShared, projShared, hfullX]
-    exact hprojFn _ _ _ _ (hω i i.property)
+    exact hprojFn _ _ _ _
+      (((mem_winsOnPairs G C ha hb ω.2).mp ((mem_winsOnSample G C ha hb ω).mp hω)) i i.property)
 
 omit [Fintype A] in
 /-- Bob-side projection bound on `ProjShared` (zero dependence on `|A|` or `|B|`): `bobAnswers` is
@@ -347,90 +345,6 @@ private theorem sum_dist_projShared_bob_le {G : TwoProverGame X Y A B} {n : ℕ}
 
 /-! ### Stage 2: Exact Product Factorization Given `ProjShared` (Bob's answers only) -/
 
-open Classical in
-private noncomputable def pAliceFactor (G : TwoProverGame X Y A B) {n : ℕ} {C : Finset (Fin n)}
-    (ha : (Fin n → X) → Fin n → A) (j : {i // i ∉ C}) :
-    X × ProjShared X Y B C j → (Fin n → X) → ℝ≥0∞ :=
-  fun (x, s) xs =>
-    if xs j = x ∧ ∀ i : C, (s.questions i).1 = xs i ∧
-        G.accepts (s.questions i).1 (s.questions i).2 (ha xs i) (s.bobAnswers i) then
-      ∏ i : {i : {i // i ∉ C} // i ≠ j}, aliceWeight G (s.halves i) (xs i)
-    else 0
-
-open Classical in
-private noncomputable def pBobFactor (G : TwoProverGame X Y A B) {n : ℕ} {C : Finset (Fin n)}
-    (hb : (Fin n → Y) → Fin n → B) (j : {i // i ∉ C}) :
-    Y × ProjShared X Y B C j → (Fin n → Y) → ℝ≥0∞ :=
-  fun (y, t) ys =>
-    if ys j = y ∧ ∀ i : C, (t.questions i).2 = ys i ∧ t.bobAnswers i = hb ys i then
-      ∏ i : {i : {i // i ∉ C} // i ≠ j}, bobWeight G (t.halves i) (ys i)
-    else 0
-
-open Classical in
-private noncomputable def pPairFactor (G : TwoProverGame X Y A B) {n : ℕ} {C : Finset (Fin n)}
-    (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B) (j : {i // i ∉ C}) :
-    X × ProjShared X Y B C j → Y × ProjShared X Y B C j → ℝ≥0∞ :=
-  fun (x, s) (y, t) =>
-    if s = t then
-      2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
-        G.questions (x, y) * ∏ i : C, G.questions (s.questions i)
-    else 0
-
-omit [Fintype A] [Fintype B] in
-private theorem map_condLaw_projShared_apply {G : TwoProverGame X Y A B} {n : ℕ}
-    {C : Finset (Fin n)} {ha : (Fin n → X) → Fin n → A} {hb : (Fin n → Y) → Fin n → B}
-    (j : {i // i ∉ C}) (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
-    (x : X) (s : ProjShared X Y B C j) (y : Y) (t : ProjShared X Y B C j)
-    (xs : Fin n → X) (ys : Fin n → Y) :
-    ((condLaw G C ha hb hC).map fun ω =>
-      ((((ω.2 j).1, projShared hb j ω), ((ω.2 j).2, projShared hb j ω)),
-        (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) (((x, s), (y, t)), (xs, ys)) =
-      pPairFactor G ha hb j (x, s) (y, t) * pAliceFactor G ha j (x, s) xs *
-        pBobFactor G hb j (y, t) ys := by
-  classical
-  obtain ⟨q, rfl, rfl⟩ : ∃ q : Fin n → X × Y, Prod.fst ∘ q = xs ∧ Prod.snd ∘ q = ys :=
-    ⟨fun i => (xs i, ys i), rfl, rfl⟩
-  obtain ⟨sq, sh, sb⟩ := s
-  rw [map_condLaw_with_tuples_apply hC]
-  simp only [Prod.mk.injEq, pPairFactor, pAliceFactor, pBobFactor, Function.comp_apply]
-  by_cases hst : (⟨sq, sh, sb⟩ : ProjShared X Y B C j) = t
-  swap
-  · rw [ite_eq_right hst, zero_mul, zero_mul]
-    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨⟨-, hs⟩, -, ht⟩
-    exact hst (hs.trans ht.symm)
-  subst hst
-  by_cases hB : (q j).2 = y ∧ ∀ i : C, (sq i).2 = (q i).2 ∧ sb i = hb (Prod.snd ∘ q) i
-  swap
-  · rw [ite_eq_right hB, mul_zero]
-    refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨-, rfl, hs⟩
-    simp only [projShared, ProjShared.mk.injEq] at hs
-    exact hB ⟨rfl, fun i => ⟨congrArg (fun f => (f i).2) hs.1, congrFun hs.2.2 i⟩⟩
-  by_cases hA : (q j).1 = x ∧ ∀ i : C, (sq i).1 = (q i).1 ∧
-      G.accepts (sq i).1 (sq i).2 (ha (Prod.fst ∘ q) i) (sb i)
-  swap
-  · rw [ite_eq_right hA, mul_zero, zero_mul]
-    refine Finset.sum_eq_zero fun d _ => ?_
-    split_ifs with hcond hW
-    · obtain ⟨⟨rfl, hs⟩, -, -⟩ := hcond
-      simp only [projShared, ProjShared.mk.injEq] at hs
-      exact False.elim <| hA ⟨rfl, fun i => ⟨congrArg (fun f => (f i).1) hs.1, by
-        rw [congrFun hs.1 i, congrFun hs.2.2 i]; exact hW i i.property⟩⟩
-    · exact zero_mul _
-    · rfl
-  obtain ⟨rfl, hAC⟩ := hA
-  obtain ⟨rfl, hBC⟩ := hB
-  have hsq : sq = fun i : C => q i := funext fun i => Prod.ext (hAC i).1 (hBC i).1
-  have hsb : sb = fun i : C => hb (Prod.snd ∘ q) i := funext fun i => (hBC i).2
-  subst hsq hsb
-  have hW : q ∈ winsOnPairs G C ha hb := fun i hi => (hAC ⟨i, hi⟩).2
-  have hAC' : ∀ i : C, G.accepts (q i).1 (q i).2 (ha (Prod.fst ∘ q) i) (hb (Prod.snd ∘ q) i) :=
-    fun i => (hAC i).2
-  simp only [ite_true, hW, hAC', true_and, and_self, implies_true]
-  exact sum_ite_reveal_mul_prod G j sh q _ fun d => by
-    simp only [projShared, ProjShared.mk.injEq, true_and, and_true, funext_iff]
-
 omit [Fintype A] [Fintype B] in
 /-- Stage 1 + Stage 2 combined for projection games: answer-size-independent embedding of `G` into
 `G.pow n` conditioned on `W_C`. -/
@@ -448,20 +362,44 @@ private theorem proj_exists_isEmbeddable_filter_questions [Finite B] [Nonempty B
   let _ := Fintype.ofFinite B
   obtain ⟨ε, hstage1, hsum⟩ := exists_isEmbeddable_condLaw_of_sum_dist hC (projShared hb)
     (sum_dist_projShared_alice_le hproj hC) (sum_dist_projShared_bob_le hC) le_rfl
-  refine ⟨ε, fun j => isEmbeddable_filter_questions_of_apply_eq_mul j hC (projShared hb j)
-    (pPairFactor G ha hb j) (pAliceFactor G ha j) (pBobFactor G hb j)
-    (fun (x, s) xs => by
-      simp only [pAliceFactor]; split_ifs
-      · exact ENNReal.prod_ne_top fun _ _ => aliceWeight_ne_top G _ _
-      · exact ENNReal.zero_ne_top)
-    (fun (y, t) ys => by
-      simp only [pBobFactor]; split_ifs
-      · exact ENNReal.prod_ne_top fun _ _ => bobWeight_ne_top G _ _
-      · exact ENNReal.zero_ne_top)
-    (fun (x, s) (y, t) xs ys => map_condLaw_projShared_apply j hC x s y t xs ys) (hstage1 j),
-    hsum.trans_eq ?_⟩
-  rw [Real.sqrt_div' _ zero_le_two]
-  ring
+  refine ⟨ε, fun j => ?_, hsum.trans_eq (by rw [Real.sqrt_div' _ zero_le_two]; ring)⟩
+  let pA (x : X) (s : ProjShared X Y B C j) (xs : Fin n → X) : Prop :=
+    xs j = x ∧ ∀ i : C, (s.questions i).1 = xs i ∧
+      G.accepts (s.questions i).1 (s.questions i).2 (ha xs i) (s.bobAnswers i)
+  let pB (y : Y) (t : ProjShared X Y B C j) (ys : Fin n → Y) : Prop :=
+    ys j = y ∧ ∀ i : C, (t.questions i).2 = ys i ∧ t.bobAnswers i = hb ys i
+  refine isEmbeddable_filter_questions_of_apply_eq_mul j hC (projShared hb j)
+    (fun (x, s) (y, t) =>
+      if s = t ∧ True then
+        2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
+          G.questions (x, y) * ∏ i : C, G.questions (s.questions i) else 0)
+    (fun (x, s) xs => if pA x s xs then ∏ i, aliceWeight G (s.halves i) (xs i) else 0)
+    (fun (y, t) ys => if pB y t ys then ∏ i, bobWeight G (t.halves i) (ys i) else 0)
+    (fun (_, s) xs => ite_prod_aliceWeight_ne_top G s.halves xs)
+    (fun (_, t) ys => ite_prod_bobWeight_ne_top G t.halves ys)
+    (fun (x, s) (y, t) xs ys =>
+      map_condLaw_halves_apply j hC (projShared hb j) ProjShared.questions ProjShared.halves
+        (fun _ => True) pA pB
+        (fun d q x' s' y' => by
+          rcases s' with ⟨sq, sh, sb⟩
+          constructor
+          · rintro ⟨rfl, rfl, hs, hW⟩
+            simp only [projShared, ProjShared.mk.injEq] at hs
+            obtain ⟨rfl, rfl, rfl⟩ := hs
+            exact ⟨trivial, ⟨rfl, fun i => ⟨rfl, (mem_winsOnPairs G C ha hb q).mp hW i i.property⟩⟩,
+              ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩, fun _ => rfl⟩
+          · rintro ⟨-, ⟨hx, hAC⟩, ⟨hy, hBC⟩, hsh⟩
+            have hsq : sq = fun i : C => q i := funext fun i => Prod.ext (hAC i).1 (hBC i).1
+            have hsb : sb = fun i : C => hb (Prod.snd ∘ q) i := funext fun i => (hBC i).2
+            subst hsq hsb
+            refine ⟨hx.symm, hy.symm, ?_, (mem_winsOnPairs G C ha hb q).mpr fun i hi =>
+              (hAC ⟨i, hi⟩).2⟩
+            simp only [projShared, ProjShared.mk.injEq, true_and, and_true]
+            exact funext hsh)
+        (fun q x' s' y' _ hA' hB' =>
+          ⟨hA'.1.symm, hB'.1.symm, funext fun i => Prod.ext (hA'.2 i).1 (hB'.2 i).1⟩)
+        x s y t xs ys)
+    (hstage1 j)
 
 omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
 /-- Answer-size-independent step inequality for finite projection games with nonempty answer types:

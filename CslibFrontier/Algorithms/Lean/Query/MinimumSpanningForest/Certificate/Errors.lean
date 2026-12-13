@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Estimate
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Schedule
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -86,17 +87,10 @@ theorem card_errors_le (γ : ℕ) (hγ : 0 < γ)
   set X := #{e ∈ inst.edges | BadRound t (prefSeq cfg w inst e) (cfg.sched inst e)}
   set Y := #{e ∈ inst.edges | estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e ≠
     prefSeq cfg w inst e (cfg.sched inst e)}
-  have hsub : errors cfg w inst ⊆
-      {e ∈ inst.edges | BadRound t (prefSeq cfg w inst e) (cfg.sched inst e)} ∪
-        {e ∈ inst.edges | estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e ≠
-          prefSeq cfg w inst e (cfg.sched inst e)} := by
-    intro e he
-    obtain ⟨heE, h⟩ := mem_errors.1 he
-    rcases hasError_iff.1 h with h | h
-    · exact mem_union_left _ (mem_filter.2 ⟨heE, h⟩)
-    · exact mem_union_right _ (mem_filter.2 ⟨heE, h⟩)
   have hcard : (#(errors cfg w inst) : ℝ) ≤ X + Y := by
-    exact_mod_cast (card_le_card hsub).trans (card_union_le _ _)
+    refine mod_cast card_le_card_add_card fun e he => ?_
+    obtain ⟨heE, h⟩ := mem_errors.1 he
+    exact (hasError_iff.1 h).imp (fun h => mem_filter.2 ⟨heE, h⟩) (fun h => mem_filter.2 ⟨heE, h⟩)
   have ht : (0 : ℝ) < t := by
     have : 0 < t := Nat.mul_pos hγ (pow_pos inst.level.pos 3)
     exact_mod_cast this

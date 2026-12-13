@@ -33,23 +33,23 @@ example {α : Type} {enc : α ↪ List Bool}
 
 example : ComputableInDegree eMessage_triple_matches eMessage encBool 1 0 := by fun_prop
 example : ComputableInDegree eMessage_triple_payload? eMessage
-    (encOption (encProd encUnary (encProd encBits encBool))) 1 1 := by fun_prop
-example : ComputableInDegree eMessage_triple_field0? eMessage (encOption encUnary) 1 1 := by
+    (encSilentOption (encProd encUnary (encProd encBits encBool))) 1 1 := by fun_prop
+example : ComputableInDegree eMessage_triple_field0? eMessage (encSilentOption encUnary) 1 1 := by
   fun_prop
-example : ComputableInDegree eMessage_triple_field1? eMessage (encOption encBits) 1 1 := by
+example : ComputableInDegree eMessage_triple_field1? eMessage (encSilentOption encBits) 1 1 := by
   fun_prop
 -- Field 2 requires two dropDelimited operations, unlike the two-field regression.
-example : ComputableInDegree eMessage_triple_field2? eMessage (encOption encBool) 1 1 := by
+example : ComputableInDegree eMessage_triple_field2? eMessage (encSilentOption encBool) 1 1 := by
   fun_prop
 example : ComputableInPolyTime (fun p : Unit × Message => eMessage_triple_field2? p.2)
-    (encProd encUnit eMessage) (encOption encBool) :=
+    (encProd encUnit eMessage) (encSilentOption encBool) :=
   eMessage_triple_field2?_polyTime.comp
     (ComputableInDegree.snd encUnit eMessage).computableInPolyTime
 
 -- Both output-degree zero matchers and optional projections use the shared linear lift.
 example : ComputableInSpace eMessage_triple_matches eMessage encBool
     (fun v => (eMessage v).length) := by fun_prop
-example : ComputableInO eMessage_triple_field2? eMessage (encOption encBool)
+example : ComputableInO eMessage_triple_field2? eMessage (encSilentOption encBool)
     (fun v => (eMessage v).length) (fun v => (eMessage v).length) := by fun_prop
 example : ComputableInPolyTime eMessage_triple_matches eMessage encBool := by fun_prop
 

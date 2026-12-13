@@ -15,12 +15,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -119,13 +118,10 @@ theorem ComputableInO.computableInPolyTime_take {γ β : Type} {encIn : γ ↪ L
     ComputableInPolyTime (fun p : γ × List Bool => g (p.2.take (cut p.1)))
       (encProd encIn encBits) encOut := by
   have htake : ComputableInPolyTime (fun p : γ × List Bool => p.2.take (cut p.1))
-      (encProd encIn encBits) encBits := by
-    have := hcut.comp (ComputableInPolyTime.fst encIn encBits)
-    fun_prop
+      (encProd encIn encBits) encBits := by polytime
   obtain ⟨T₁, S₁, hT₁, hS₁, h₁⟩ := htake.exists_computableInO
   have hfst : PolyBounded (fun p : γ × List Bool => (encProd encIn encBits p).length)
-      fun p => T (cut p.1) :=
-    hbound.comp (PolyBounded.self.mono fun p => by simp [length_delimit]; omega)
+      fun p => T (cut p.1) := hbound.comp (by growth_poly)
   have hTcut : PolyBounded (fun p : γ × List Bool => (encProd encIn encBits p).length)
       fun p => T (p.2.take (cut p.1)).length :=
     hfst.mono fun p => hT (List.length_take_le _ _)
@@ -207,17 +203,9 @@ theorem computableInPolyTime_listGenerator {g : List Bool → Bool} {T : ℕ →
     ComputableInPolyTime (fun x => listGenerator g (block x) (masks x) (seed x)) encIn
       encBits := by
   have heval := ComputableInO.computableInPolyTime_take hT hg
-    (hblock.comp (.fst encIn encBits)) (hbudget.comp (PolyBounded.self.mono fun p => by
-      simp [length_delimit]; omega))
-  have hread : ComputableInPolyTime (fun p : γ × List Bool => restrictMask p.2 (seed p.1))
-      (encProd encIn encBits) encBits :=
-    computableInPolyTime_restrictMask.comp
-      ((ComputableInPolyTime.snd encIn encBits).prod (hseed.comp (.fst encIn encBits)))
-  have hf : ComputableInPolyTime
-      (fun p : γ × List Bool => g ((restrictMask p.2 (seed p.1)).take (block p.1)))
-      (encProd encIn encBits) encBool :=
-    heval.comp ((ComputableInPolyTime.id' (encIn := encProd encIn encBits)).prod hread)
-  exact ComputableInPolyTime.mapToBitsWithInput hmasks hf
+    (hblock.comp (.fst encIn encBits)) (hbudget.comp (by growth_poly))
+  have _ := computableInPolyTime_restrictMask
+  polytime [listGenerator]
 
 end Cslib.Crypto.PRG.NisanWigderson
 
@@ -249,15 +237,11 @@ theorem computableInPolyTime_listGenerator_greedyMasks {g : List Bool → Bool}
       (encProd enc encBits) encBits := by
   have hfst : ∀ {u : α → ℕ}, PolyBounded (fun x => (enc x).length) u →
       PolyBounded (fun p : α × List Bool => (encProd enc encBits p).length) fun p => u p.1 :=
-    fun hu => hu.comp (PolyBounded.self.mono fun p => by simp [length_delimit]; omega)
-  have hmasks : ComputableInPolyTime
-      (fun p : α × List Bool => (greedyMasks (seed p.1) (block p.1) (overlap p.1)).take (out p.1))
-      (encProd enc encBits) (encList encBits) := by
-    have := computableInPolyTime_greedyMasks (hseed.comp (.fst enc encBits))
-      (hblock.comp (.fst enc encBits)) (hoverlap.comp (.fst enc encBits)) (hfst hseedBudget)
-    fun_prop
-  exact computableInPolyTime_listGenerator hT hg (hblock.comp (.fst enc encBits))
-    hmasks (.snd enc encBits) (hfst hblockBudget)
+    fun hu => hu.comp (by growth_poly)
+  have _ := computableInPolyTime_greedyMasks (hseed.comp (.fst enc encBits))
+    (hblock.comp (.fst enc encBits)) (hoverlap.comp (.fst enc encBits)) (hfst hseedBudget)
+  exact computableInPolyTime_listGenerator hT hg (by polytime) (by polytime) (by polytime)
+    (hfst hblockBudget)
 
 /-- Shared Nisan–Wigderson parameter estimate: under `hc : 0 < c`, `hτ3 : 3 ≤ τ`, and
 `8 * (m + Tc + 5) ≤ 2 ^ τ`, the greedy design has at least `m` masks, the hybrid-circuit verifier
@@ -269,18 +253,13 @@ theorem nw_design_and_size_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ �
     (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
   set b := 2 ^ (8 * c + 1) with hb
   set P := 2 ^ τ with hP
-  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
-  have hc4 : c * 4 ≤ b + 1 := by
-    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
-    have h₂ : 2 ^ c * 4 ≤ b := by
-      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    omega
+  have hP8 : 8 ≤ P := by nat_log
+  have hc4 : c * 4 ≤ b + 1 := by nat_log
   have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
     refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
-    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
-      _ = b ^ τ := by
-        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
+    have : m ≤ 2 ^ τ := by omega
+    have : 2 * (c * (4 * τ)) + τ ≤ (8 * c + 1) * τ := by nlinarith
+    nat_log
   have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
     have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
     have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)

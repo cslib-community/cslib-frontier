@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.HQC.INDCPA
 
-/-! Checked key-dependent-message clients for the ideal HQC-PKE IND-CPA reduction. -/
+/-! Checked key-dependent-message clients for the ideal-core HQC-PKE IND-CPA algebraic step. -/
 
 public section
 
@@ -62,6 +62,6 @@ example : threeUniformGame toyParams encode keyDependentAdversary =
 example : indCpaAdvantage toyParams encode keyDependentAdversary ≤
     twoDQCSDAdvantage toyParams encode keyDependentAdversary +
       threeDQCSDAdvantage toyParams encode keyDependentAdversary :=
-  indCpaAdvantage_le toyParams encode keyDependentAdversary rfl
+  indCpaAdvantage_idealCore_le toyParams encode keyDependentAdversary rfl
 
 end CslibFrontierTests.HQCINDCPA

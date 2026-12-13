@@ -390,6 +390,83 @@ class CommandAndGCTests(unittest.TestCase):
         with patch.object(collector, "COMMAND_SECONDS", 0.1):
             self.assertFalse(collector.stream_command([sys.executable, "-c", "import time;time.sleep(10)"], rows.append))
 
+    @unittest.skipUnless(sys.platform == "linux", "uses selectable Linux pipes")
+    def test_stream_command_chunk_boundary_parity_and_linear_scaling(self):
+        # Exact parity across split multi-byte UTF-8, CRLF, empty lines, and multi-line chunks.
+        chunks = iter([
+            b"caf\xc3",
+            b"\xa9\r\n\nline",
+            b"-two\nline-three\n",
+            b"",
+        ])
+        r_fd, w_fd = os.pipe()
+        os.write(w_fd, b"x")
+        os.close(w_fd)
+        stdout_file = os.fdopen(r_fd, "rb")
+
+        class FakeProc:
+            def __init__(self, stream):
+                self.stdout = stream
+                self._rc = 0
+            def wait(self, timeout=None):
+                return self._rc
+            def poll(self):
+                return self._rc
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        rows = []
+        with patch.object(collector.subprocess, "Popen", return_value=FakeProc(stdout_file)), \
+             patch.object(collector.os, "read", side_effect=lambda _fd, _n: next(chunks)):
+            ok = collector.stream_command(["unused"], rows.append)
+        self.assertTrue(ok)
+        self.assertEqual(rows, [b"caf\xc3\xa9\r", b"", b"line-two", b"line-three"])
+
+        # Partial trailing line without newline returns False and does not emit the fragment.
+        rows = []
+        ok = collector.stream_command(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'ok\\npartial')"],
+            rows.append,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(rows, [b"ok"])
+
+        # Oversized line mid-chunk emits only preceding lines and returns False.
+        rows = []
+        ok = collector.stream_command(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'first\\n' + b'a'*16385 + b'\\nafter\\n')"],
+            rows.append,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(rows, [b"first"])
+
+        # Oversized partial pending buffer without newline returns False cleanly.
+        rows = []
+        ok = collector.stream_command(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'ok\\n' + b'b'*16385)"],
+            rows.append,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(rows, [b"ok"])
+
+        # Linear scaling on 16K short lines within a single 64 KB buffer (old split(b'\n', 1) was O(n^2)).
+        import time as _time
+        count = 0
+        def _count(_line):
+            nonlocal count
+            count += 1
+        t0 = _time.perf_counter()
+        ok = collector.stream_command(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'x\\n' * 16384)"],
+            _count,
+        )
+        elapsed_ms = (_time.perf_counter() - t0) * 1000.0
+        self.assertTrue(ok)
+        self.assertEqual(count, 16384)
+        self.assertLess(elapsed_ms, 5000.0)
+
     def gc(self, messages, status="success", exit_status="0"):
         def stream(command, consume, **options):
             for offset, text in messages:

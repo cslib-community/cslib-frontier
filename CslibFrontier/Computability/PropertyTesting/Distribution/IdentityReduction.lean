@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Identity testing by reduction to uniformity
@@ -212,13 +213,7 @@ private theorem bind_identityKernel_none (p : PMF α) (j : Fin (identityBlock q 
     (p.bind (identityKernel q) ⟨none, j⟩).toReal =
       (∑ b, ((p b).toReal / 2 + 1 / (2 * Fintype.card α)) * identityRemainder q b /
         (2 * Fintype.card α * (q b).toReal + 2)) / identityBlock q none := by
-  rw [bind_apply_toReal]
-  simp only [identityKernel_apply_toReal, identityWeight, mul_div_assoc', ← sum_div, mul_sum]
-  rw [Finset.sum_comm]
-  congr 1
-  refine sum_congr rfl fun b _ => ?_
-  rw [← sum_mul_identityMix p b, sum_mul, sum_div]
-  exact sum_congr rfl fun _ _ => by ring
+  sum_ring [bind_apply_toReal, identityKernel_apply_toReal, identityWeight, ← sum_mul_identityMix]
 
 /-- **Completeness of the reduction**: Goldreich's kernel maps `q` to the uniform distribution on
 the cells. -/

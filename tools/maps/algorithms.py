@@ -63,6 +63,12 @@ CLI_TOOLS: dict[str, dict] = {
         "script": "scripts/PBGraph.lean",
         "desc": "Verified subgraph-isomorphism and maximum-clique certificate checkers",
     },
+    "Languages/SQL": {
+        "exe": "sql_eval",
+        "cmd": "lake exe sql_eval [--simplify] [--join-size] [INPUT.json | -]",
+        "script": "scripts/SqlEval.lean",
+        "desc": "Verified typed SQL bag-semantics evaluator, proof-producing query simplifier, and equijoin size estimator",
+    },
 }
 
 _DOMAIN_RULES: list[tuple[str, tuple[str, ...]]] = [
@@ -85,7 +91,7 @@ _DOMAIN_RULES: list[tuple[str, tuple[str, ...]]] = [
                         "latticereduction", "lll", "quantum")),
     ("dictionaries", ("countmin", "countsketch", "ams", "misragries", "fkestimator", "distinct",
                       "frequency", "moment", "streaming", "dictionary", "hash", "approximate",
-                      "balls", "nearneighbor", "joinsize", "multipass", "graphstream")),
+                      "balls", "nearneighbor", "joinsize", "multipass", "graphstream", "sql")),
     ("trees-heaps", ("avltree", "btree", "bplustree", "splaytree", "fusiontree", "vanemdeboas",
                      "fenwick", "searchtree", "orderedset", "priorityqueue", "heap", "disjointset",
                      "dynamicarray", "queue", "stack", "optimalbst", "retroactive", "memory",
@@ -99,10 +105,203 @@ _DOMAIN_RULES: list[tuple[str, tuple[str, ...]]] = [
 ]
 
 _MAIN_DECL_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.₀-₉'?]*)`")
-_PUB_THM_RE = re.compile(
-    r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?theorem\s+([A-Za-z_][A-Za-z0-9_.']*)",
-    re.MULTILINE,
-)
+_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.₀-₉'?]*")
+_MODIFIER_RE = re.compile(r"(?:public|protected)(?=[ \t])")
+_BLOCK_STOP_RE = re.compile(r"\n|/-|-/")
+_STR_STOP_RE = re.compile(r'["\\\n]')
+_ATTR_STOP_RE = re.compile(r'[\[\]\n"\'«/-]')
+_NON_BOL_STOP_RE = re.compile(r'[\n/"\'«-]')
+
+
+def _is_ident_char(ch: str) -> bool:
+    return ch.isalnum() or ch in ("_", ".", "'", "?") or "₀" <= ch <= "₉"
+
+
+def _skip_block_comment(text: str, i: int, line: int) -> tuple[int, int]:
+    """Skip a Lean nested block comment starting at `/-` in O(len) time."""
+    n = len(text)
+    depth = 1
+    i += 2
+    while i < n and depth > 0:
+        m = _BLOCK_STOP_RE.search(text, i)
+        if m is None:
+            return n, line
+        tok = m.group(0)
+        i = m.end()
+        if tok == "\n":
+            line += 1
+        elif tok == "/-":
+            depth += 1
+        else:
+            depth -= 1
+    return i, line
+
+
+def _skip_string(text: str, i: int, line: int) -> tuple[int, int]:
+    """Skip a Lean double-quoted string literal starting at `"` in O(len) time."""
+    n = len(text)
+    i += 1
+    while i < n:
+        m = _STR_STOP_RE.search(text, i)
+        if m is None:
+            return n, line
+        ch = m.group(0)
+        pos = m.start()
+        if ch == "\\":
+            if pos + 1 < n and text[pos + 1] == "\n":
+                line += 1
+            i = pos + 2
+        elif ch == '"':
+            return pos + 1, line
+        else:
+            line += 1
+            i = pos + 1
+    return i, line
+
+
+def _skip_char_literal(text: str, i: int) -> int | None:
+    """If `text[i]` starts a Lean char literal `'c'` or `'\\x'`, return its end index."""
+    n = len(text)
+    if i > 0 and _is_ident_char(text[i - 1]):
+        return None
+    if i + 2 < n and text[i + 1] not in ("\\", "\n") and text[i + 2] == "'":
+        return i + 3
+    if i + 3 < n and text[i + 1] == "\\" and text[i + 2] != "\n" and text[i + 3] == "'":
+        return i + 4
+    return None
+
+
+def _skip_attr_block(text: str, i: int, line: int) -> tuple[int, int, bool]:
+    """Skip a balanced Lean `@[...]` attribute block starting at `@[` in O(len) time."""
+    n = len(text)
+    depth = 1
+    i += 2
+    while i < n and depth > 0:
+        m = _ATTR_STOP_RE.search(text, i)
+        if m is None:
+            return n, line, False
+        pos = m.start()
+        ch = m.group(0)
+        if ch == "\n":
+            line += 1
+            i = pos + 1
+        elif ch == "[":
+            depth += 1
+            i = pos + 1
+        elif ch == "]":
+            depth -= 1
+            i = pos + 1
+        elif ch == '"':
+            i, line = _skip_string(text, pos, line)
+        elif ch == "'":
+            end = _skip_char_literal(text, pos)
+            i = end if end is not None else pos + 1
+        elif ch == "«":
+            close = text.find("»", pos + 1)
+            if close < 0:
+                return n, line, False
+            line += text.count("\n", pos + 1, close)
+            i = close + 1
+        elif ch == "/" and pos + 1 < n and text[pos + 1] == "-":
+            i, line = _skip_block_comment(text, pos, line)
+        elif ch == "-" and pos + 1 < n and text[pos + 1] == "-":
+            nl = text.find("\n", pos + 2)
+            if nl < 0:
+                return n, line, False
+            line += 1
+            i = nl + 1
+        else:
+            i = pos + 1
+    return i, line, depth == 0
+
+
+def _iter_public_theorems(text: str):
+    """Yield `(name, line_no)` for top-level non-private Lean `theorem` declarations in O(n) time.
+
+    Skips line comments, nested block comments/docstrings (`/- ... -/`, `/-! ... -/`, `/-- ... -/`),
+    string/char literals, and balanced `@[...]` attribute blocks (including nested brackets).
+    """
+    n = len(text)
+    i = 0
+    line = 1
+    at_bol = True
+    while i < n:
+        ch = text[i]
+        if ch == "\n":
+            line += 1
+            i += 1
+            at_bol = True
+            continue
+        if at_bol:
+            while i < n:
+                if text[i] == "@" and i + 1 < n and text[i + 1] == "[":
+                    i, line, closed = _skip_attr_block(text, i, line)
+                    if not closed:
+                        return
+                    while i < n and text[i] in (" ", "\t"):
+                        i += 1
+                elif text[i] == "/" and i + 1 < n and text[i + 1] == "-":
+                    i, line = _skip_block_comment(text, i, line)
+                    while i < n and text[i] in (" ", "\t"):
+                        i += 1
+                else:
+                    break
+            while True:
+                mm = _MODIFIER_RE.match(text, i)
+                if not mm:
+                    break
+                i = mm.end()
+                while i < n and text[i] in (" ", "\t"):
+                    i += 1
+            if text.startswith("theorem", i):
+                after_kw = i + 7
+                if after_kw < n and text[after_kw] in (" ", "\t", "\n", "\r"):
+                    j = after_kw
+                    name_line = line
+                    while j < n and text[j] in (" ", "\t", "\n", "\r"):
+                        if text[j] == "\n":
+                            name_line += 1
+                        j += 1
+                    nm = _IDENT_RE.match(text, j)
+                    if nm:
+                        yield nm.group(0), name_line
+                        i = nm.end()
+                        line = name_line
+                        at_bol = False
+                        continue
+            at_bol = False
+            continue
+        m = _NON_BOL_STOP_RE.search(text, i)
+        if m is None:
+            break
+        pos = m.start()
+        ch = m.group(0)
+        if ch == "\n":
+            line += 1
+            i = pos + 1
+            at_bol = True
+        elif ch == "/" and pos + 1 < n and text[pos + 1] == "-":
+            i, line = _skip_block_comment(text, pos, line)
+        elif ch == "-" and pos + 1 < n and text[pos + 1] == "-":
+            nl = text.find("\n", pos + 2)
+            if nl < 0:
+                break
+            line += 1
+            i = nl + 1
+            at_bol = True
+        elif ch == '"':
+            i, line = _skip_string(text, pos, line)
+        elif ch == "'":
+            end = _skip_char_literal(text, pos)
+            i = end if end is not None else pos + 1
+        elif ch == "«":
+            close = text.find("»", pos + 1)
+            if close < 0:
+                break
+            line += text.count("\n", pos + 1, close)
+            i = close + 1
+        else:
+            i = pos + 1
 
 
 def _package_key(rel: str) -> str:
@@ -115,8 +314,11 @@ def _package_key(rel: str) -> str:
         if parts[2] == "MatrixMultiplication" and len(parts) >= 4:
             return "/".join(parts[:4])
         return "/".join(parts[:3])
-    if parts[0] == "DataStructure" and len(parts) >= 3 and parts[1] == "WordRAM":
-        return "/".join(parts[:3])
+    if parts[0] == "DataStructure" and len(parts) >= 3:
+        if parts[1] == "WordRAM":
+            return "/".join(parts[:3])
+        if any(p.startswith("WordRAM") for p in parts[2:]):
+            return f"DataStructure/{parts[1]}/WordRAM"
     if parts[0] in ("Algorithms", "DataStructure") and len(parts) >= 2:
         return "/".join(parts[:2])
     if parts[0] == "Computability" and len(parts) >= 3 and parts[1] in (
@@ -129,11 +331,16 @@ def _package_key(rel: str) -> str:
         return "Logics/Propositional/PseudoBoolean/Graph"
     if s.startswith("Logics/Propositional/PseudoBoolean"):
         return "Logics/Propositional/PseudoBoolean"
+    if s.startswith("Languages/SQL"):
+        return "Languages/SQL"
     return "/".join(parts[:2])
 
 
 def _classify_model(pkg: str, sample_imports: str) -> str:
-    if pkg.startswith(("Algorithms/WordRAM/", "DataStructure/WordRAM/")):
+    if (
+        pkg.startswith(("Algorithms/WordRAM/", "DataStructure/WordRAM/"))
+        or (pkg.startswith("DataStructure/") and (pkg.endswith("/WordRAM") or "/WordRAM/" in pkg))
+    ):
         return "Certified Word RAM"
     if pkg.startswith("Computability/Streaming/"):
         return "Streaming Sketch"
@@ -141,22 +348,24 @@ def _classify_model(pkg: str, sample_imports: str) -> str:
         return "Property Testing"
     if pkg.startswith("Computability/Distributed/"):
         return "Distributed Protocol"
-    if pkg.startswith("Algorithms/Lean/Query/") or "PFunctor.FreeM" in sample_imports or "FreeM" in sample_imports:
-        if "Computability.WordRAM" not in sample_imports:
-            return "FreeM Query Model"
-    if "Computability.WordRAM" in sample_imports or "DataStructure.Memory" in sample_imports:
-        if pkg.startswith(("Algorithms/Lean/", "DataStructure/")):
-            return "Pure Executable Lean"
-        return "Certified Word RAM"
-    if pkg.startswith(("Algorithms/Lean/", "Logics/Propositional/")):
-        return "Pure Executable Lean"
     if pkg.startswith("DataStructure/"):
         if any(k in pkg for k in ("CountMin", "ApproximateMembership")):
             return "Streaming Sketch"
         if any(k in pkg for k in ("CellProbe", "Online", "Paging", "KServer", "ListUpdate",
                                   "StateTransition", "Oblivious", "Memory", "HashFamily", "Balls")):
             return "Abstract / Complexity"
+        if ("PFunctor.FreeM" in sample_imports or "FreeM" in sample_imports) and (
+            "Computability.WordRAM" not in sample_imports
+        ):
+            return "FreeM Query Model"
         return "Pure Executable Lean"
+    if pkg.startswith("Algorithms/Lean/Query/") or "PFunctor.FreeM" in sample_imports or "FreeM" in sample_imports:
+        if "Computability.WordRAM" not in sample_imports:
+            return "FreeM Query Model"
+    if pkg.startswith(("Algorithms/Lean/", "Logics/Propositional/", "Languages/")):
+        return "Pure Executable Lean"
+    if "Computability.WordRAM" in sample_imports or "DataStructure.Memory" in sample_imports:
+        return "Certified Word RAM"
     return "Abstract / Complexity"
 
 
@@ -170,6 +379,9 @@ def _classify_domain(pkg: str, title: str) -> str:
 
 def _human_name(pkg: str) -> str:
     leaf = pkg.rsplit("/", 1)[-1]
+    if leaf == "WordRAM" and "/" in pkg:
+        parent = pkg.rsplit("/", 1)[0]
+        return f"{_human_name(parent)} (Word RAM)"
     # Keep well-known acronyms intact, insert spaces in CamelCase.
     special = {
         "TwoSAT": "2-SAT", "ThreeSum": "3SUM", "VanEmdeBoas": "van Emde Boas Tree",
@@ -199,6 +411,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
         repo / "CslibFrontier" / "Computability" / "PropertyTesting",
         repo / "CslibFrontier" / "Computability" / "Distributed",
         repo / "CslibFrontier" / "Logics" / "Propositional" / "PseudoBoolean",
+        repo / "CslibFrontier" / "Languages" / "SQL",
     ]
     extra_files = sorted((repo / "CslibFrontier" / "Logics" / "Propositional" / "CNF").glob("LRAT*.lean")) \
         if (repo / "CslibFrontier" / "Logics" / "Propositional" / "CNF").is_dir() else []
@@ -229,6 +442,8 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             preferred = [p for p in paths if p.stem in ("Main", "Endpoint", "Correctness", "Security",
                                                         "Complete", "Basic", "Defs", "Elaborate",
                                                         "LRATFile", "Dimacs")]
+            if not preferred:
+                preferred = [p for p in paths if p.stem == "Query"]
             primary = preferred[0] if preferred else min(paths, key=lambda p: (len(p.parts), p.name))
 
         mod_count = len(paths)
@@ -256,7 +471,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             # Inspect header + imports (first 4 KB) for citations and execution-model markers.
             head_slice = txt[:4500]
             imports_acc.append(head_slice[:1400])
-            if "Computability.WordRAM" in head_slice or "/Native/" in rel:
+            if "Computability.WordRAM" in head_slice or "PointerMachine.WordRAM" in head_slice or "/Native/" in rel:
                 has_wordram_bridge = True
             for ck in common.extract_citations(head_slice, bib):
                 if ck not in cites:
@@ -309,12 +524,10 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                 break
 
         if not headlines:
-            for m in _PUB_THM_RE.finditer(prim_txt):
-                dname = m.group(1)
+            for dname, lno in _iter_public_theorems(prim_txt):
                 if dname.endswith(("_rfl", "_def", "_apply")) or dname in seen_hl:
                     continue
                 seen_hl.add(dname)
-                lno = prim_txt.count("\n", 0, m.start(1)) + 1
                 full_d, api_href = doc_index.resolve(prim_rel, dname)
                 headlines.append({
                     "decl": full_d,

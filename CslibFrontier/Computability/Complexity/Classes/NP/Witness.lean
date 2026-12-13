@@ -31,8 +31,8 @@ polynomial length, and `R` is decidable in polynomial time
 in `NP`, handling the exact-length convention in one place.
 
 A certificate is a witness prefix padded with `false` to the required length, and the verifier
-ignores the padding (`Cslib.Complexity.IsVerifier.of_padding`). Four kinds of witnesses are
-supported:
+ignores the padding (`Cslib.Complexity.mem_iff_exists_certificate_of_padding`). Four kinds of
+witnesses are supported:
 
 * witnesses `b : β` with an encoding `encW` that has a decoder `Turing.MultiTapeTM.Decoder`
   (`Cslib.Complexity.mem_NP_of_witness`): the certificate is `delimit (encW b)` followed by padding.
@@ -49,8 +49,8 @@ supported:
   (`Cslib.Complexity.mem_NP_of_subMultisetWitness`): bit `i` of the certificate selects the `i`-th
   entry (`Cslib.Complexity.maskSelect`), so a value occurring several times may be selected
   several times. Subset sum, partition and knapsack use these;
-* bit strings read with default `false`, directly through `IsVerifier.of_padding`, as for the
-  assignments of `SAT`.
+* bit strings read with default `false`, directly through `mem_iff_exists_certificate_of_padding`,
+  as for the assignments of `SAT`.
 
 `NP` is also closed under polynomial-time reductions (`Cslib.Complexity.PolyTimeReducible.mem_NP`,
 the unrelativized counterpart of `Cslib.Complexity.PolyTimeReducible.mem_NPWithOracle`).
@@ -145,8 +145,9 @@ certificates of length `2 * p + 1`: a framed encoded witness, followed by paddin
 theorem isVerifier_witnessVerifier (D : Decoder encW) {check : α × β → Bool} {R : α → β → Prop}
     (hR : ∀ a b, check (a, b) = true ↔ R a b)
     (hp : ∀ a b, R a b → ∃ b', R a b' ∧ (encW b').length ≤ p.eval (enc a).length) :
-    IsVerifier enc (2 * p + 1) (witnessVerifier D check) {a | ∃ b, R a b} := by
-  refine IsVerifier.of_padding (fun a w _ h => ?_) fun a ⟨b, hb⟩ => ?_
+    ∀ x, x ∈ {a | ∃ b, R a b} ↔ ∃ w : List Bool, w.length = (2 * p + 1).eval (enc x).length ∧
+      (witnessVerifier D check) (x, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun a w _ h => ?_) fun a ⟨b, hb⟩ => ?_
   · obtain ⟨b, -, -, hcheck⟩ := witnessVerifier_eq_true_iff.1 h
     exact ⟨b, (hR a b).1 hcheck⟩
   obtain ⟨b', hb', hlen⟩ := hp a b hb
@@ -244,11 +245,12 @@ theorem isVerifier_subsetVerifier {vs : α → List γ}
     (hvs : ∀ a, (vs a).length ≤ p.eval (enc a).length) {check : α × List γ → Bool}
     {P : α → Finset γ → Prop}
     (hP : ∀ a l, l.Nodup → (∀ v ∈ l, v ∈ vs a) → (check (a, l) = true ↔ P a l.toFinset)) :
-    IsVerifier enc p (subsetVerifier vs check)
-      {a | ∃ S : Finset γ, (∀ v ∈ S, v ∈ vs a) ∧ P a S} := by
+    ∀ x, x ∈ {a | ∃ S : Finset γ, (∀ v ∈ S, v ∈ vs a) ∧ P a S} ↔
+      ∃ w : List Bool, w.length = p.eval (enc x).length ∧ (subsetVerifier vs check) (x, w) = true :=
+      by
   have hsub (a : α) (w : List Bool) : ∀ v ∈ selectDistinct (vs a) w, v ∈ vs a :=
     fun _ hv => (mem_selectDistinct.1 hv).1
-  refine IsVerifier.of_padding (fun a w _ h => ?_) fun a ⟨S, hS, hPS⟩ => ?_
+  refine mem_iff_exists_certificate_of_padding (fun a w _ h => ?_) fun a ⟨S, hS, hPS⟩ => ?_
   · exact ⟨_, fun v hv => hsub a w v (List.mem_toFinset.1 hv),
       (hP a _ (nodup_selectDistinct _ _) (hsub a w)).1 h⟩
   · refine ⟨(vs a).map (fun v => decide (v ∈ S)), by simpa using hvs a, fun k => ?_⟩
@@ -309,7 +311,9 @@ theorem isVerifier_maskVerifier {items : α → List γ}
     (hitems : ∀ a, (items a).length ≤ p.eval (enc a).length) {check : α × List γ → Bool}
     {P : α → Multiset γ → Prop}
     (hP : ∀ a l, l.Sublist (items a) → (check (a, l) = true ↔ P a l)) :
-    IsVerifier enc p (maskVerifier items check) {a | ∃ s ≤ (items a : Multiset γ), P a s} := by
+    ∀ x, x ∈ {a | ∃ s ≤ (items a : Multiset γ), P a s} ↔
+      ∃ w : List Bool, w.length = p.eval (enc x).length ∧ (maskVerifier items check)
+      (x, w) = true := by
   intro a
   rw [Set.mem_ofPred_eq, exists_le_iff_exists_maskSelect (hitems a) (P a)]
   exact exists_congr fun w => and_congr_right fun _ =>

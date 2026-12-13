@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
+import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
-import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.GCongr
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -37,6 +36,8 @@ an empty input.
 * `Cslib.Circuits.Boolean.size_populationCountCircuit_le`: a linear gate bound.
 * `Cslib.Circuits.Boolean.eval_linearThresholdCircuit`: exact threshold semantics.
 * `Cslib.Circuits.Boolean.size_linearThresholdCircuit_le`: a linear gate bound.
+* `Cslib.Circuits.Boolean.complexity_threshold_pi_le_min_of_le`: threshold composition bound taking
+  the minimum of the quadratic dynamic program and the linear population-count comparator.
 
 ## References
 
@@ -145,23 +146,20 @@ theorem val_eval_populationCountCircuit (n : ℕ) (x : BitString n) :
       ((populationCountCircuit n).eval interpretation x) : ℕ) = weight x := by
   rw [populationCountCircuit, Circuit.eval_comp, PopulationCount.val_eval_tree,
     PopulationCount.eval_pad]
-  exact weight_zeroExtend
-    ((Nat.le_succ n).trans (Nat.le_pow_clog Nat.one_lt_two _)) x
+  exact weight_zeroExtend (Nat.le_of_succ_le (by nat_log)) x
 
 /-- A uniform linear gate bound, with constants and padding included. -/
 @[circuit_bound]
 theorem size_populationCountCircuit_le (n : ℕ) :
     (populationCountCircuit n).size ≤ 463 * (n + 1) := by
-  have := Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero n)
+  have : 2 ^ Nat.clog 2 (n + 1) ≤ 2 * (n + 1) := by nat_log
   circuit_bound [populationCountCircuit, PopulationCount.size_pad]
 
 /-- Compare the population count with a cutoff. An impossible cutoff returns false. -/
 @[expose] def linearThresholdCircuit (n q : ℕ) : Circuit signature n 1 :=
   if hq : q ≤ n then
     let w := Nat.clog 2 (n + 1) + 1
-    have hb : q < 2 ^ w :=
-      (Nat.lt_succ_of_le hq).trans_le ((Nat.le_pow_clog Nat.one_lt_two (n + 1)).trans
-        (Nat.pow_le_pow_right (by omega : 1 ≤ (2 : ℕ)) (Nat.le_succ _)))
+    have hb : q < 2 ^ w := by nat_log
     (leCircuit w).comp
       ((wordConstCircuit n ((BitString.equivFin w).symm ⟨q, hb⟩)).append
         (populationCountCircuit n))
@@ -184,5 +182,20 @@ theorem size_linearThresholdCircuit_le (n q : ℕ) :
     (linearThresholdCircuit n q).size ≤ 476 * (n + 1) := by
   have : Nat.clog 2 (n + 1) ≤ n + 1 := Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
   circuit_bound [linearThresholdCircuit, size_leCircuit, size_wordConstCircuit]
+
+/-- A threshold of `m` functions with circuits of at most `s` gates has complexity at most
+`m * s + min (2 + m * (2 * (m + 2))) (476 * (m + 1))`, taking the cheaper of the quadratic dynamic
+program (`2 + m * (2 * (m + 2)) = 2 * (m + 1) ^ 2`) and `linearThresholdCircuit`.
+The linear bound is strictly smaller for `m ≥ 238`, and both circuits handle impossible cutoffs. -/
+theorem complexity_threshold_pi_le_min_of_le {n m j s : ℕ} (f : Fin m → BooleanFunction n)
+    (hf : ∀ i, complexity interpretation (single (f i)) ≤ s) :
+    complexity interpretation (single fun x => threshold m j fun i => f i x) ≤
+      m * s + min (2 + m * (2 * (m + 2))) (476 * (m + 1)) := by
+  refine (complexity_comp_le (fun x i => f i x) (single (threshold m j))).trans
+    (add_le_add ((complexity_pi_le f).trans ?_)
+      (le_min (complexity_threshold_le m j)
+        ((complexity_le_of_computes (linearThresholdCircuit m j)
+          (eval_linearThresholdCircuit m j)).trans (size_linearThresholdCircuit_le m j))))
+  simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hf i
 
 end Cslib.Circuits.Boolean

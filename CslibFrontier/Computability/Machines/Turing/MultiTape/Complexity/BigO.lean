@@ -11,7 +11,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import Mathlib.Data.List.MinMax
 import Mathlib.Order.Nat

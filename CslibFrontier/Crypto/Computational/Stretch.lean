@@ -11,14 +11,11 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.Stretch.Quantitative
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial stretch from one-bit pseudorandom generators
@@ -147,30 +144,7 @@ theorem isPPT_test {α : Type} {input : α ↪ List Bool}
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input encBool
       (fun a => test (generator a) (seedBits a) (count a) (adversary a) (challenge a)) := by
-  have ha := ComputableInPolyTime.fst input encUnary
-  have hi := ComputableInPolyTime.snd input encUnary
-  have houter := ComputableInPolyTime.fst (encProd input encUnary) encBits
-  have hha : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => p.1.1)
-      (encProd (encProd input encUnary) encBits) input := ha.comp houter
-  have hprepare : ComputableInPolyTime
-      (fun p : (α × ℕ) × List Bool => (p.1.1,
-        iterate (generator p.1.1) (seedBits p.1.1) (count p.1.1 - (p.1.2 + 1))
-          (challenge p.1.1 ++ p.2))) (encProd (encProd input encUnary) encBits)
-      (encProd input encBits) := by
-    refine hha.prod (polyTime_iterate ?_ (hseedBits.comp hha) ?_ ?_)
-    · exact hgenerator.comp
-        ((hha.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
-    · exact ComputableInPolyTime.unary_sub.comp
-        ((hcount.comp hha).prod (ComputableInPolyTime.unary_succ.comp (hi.comp houter)))
-    · exact ComputableInPolyTime.bitsAppend (hchallenge.comp hha) (ComputableInPolyTime.snd _ _)
-  have hyes := (isPPTOn_sampleList.preprocess hi).bind_with
-    (second := fun p suffix => adversary p.1 (iterate (generator p.1) (seedBits p.1)
-      (count p.1 - (p.2 + 1)) (challenge p.1 ++ suffix)))
-    (by simpa only [Function.comp_def] using hadversary.preprocess hprepare)
-  have hbranch := IsPPTOn.ite (ComputableInPolyTime.unary_lt' hi (hcount.comp ha)) hyes
-    (ComputableInPolyTime.const (encIn := encProd input encUnary) false).isPPTOn
-  simpa only [test, reduction, hop, Function.comp_def] using
-    (isPPTOn_sampleBoundedIndex hcount).bind_with hbranch
+  realize_ppt [test, reduction, hop]
 
 /-- Capping a sampled index only merges rejecting branches. -/
 theorem hop_min (generator : List Bool → List Bool) (count : ℕ → ℕ)
@@ -329,18 +303,15 @@ theorem indexed_indistinguishable {κ : Type} {encContext : κ ↪ List Bool}
   intro adversary hadversary
   let reduction := fun n context =>
     test (generator n context) (seedBits n) (count n) (adversary n context)
-  have hprepare : ComputableInPolyTime
-      (fun p : ((ℕ × κ) × List Bool) × List Bool => (p.1.1, p.2))
-      (encProd (encProd (encProd encUnary encContext) encBits) encBits)
-      (encProd (encProd encUnary encContext) encBits) :=
-    (ComputableInPolyTime.fst _ _).fst'.prod (ComputableInPolyTime.snd _ _)
-  have hparameter : ComputableInPolyTime (fun p : (ℕ × κ) × List Bool => p.1.1)
-      (encProd (encProd encUnary encContext) encBits) encUnary :=
-    (ComputableInPolyTime.fst _ _).fst'
   have hreduce : IsPPTOn (encProd (encProd encUnary encContext) encBits)
       encBool (fun ((n, context), word) => reduction n context word) :=
-    isPPT_test (hgenerator.comp hprepare) (hseedBits.comp hparameter)
-      (hcount.comp hparameter) (hadversary.preprocess hprepare) (ComputableInPolyTime.snd _ _)
+    isPPT_test
+      (hgenerator.comp (g := fun p : ((ℕ × κ) × List Bool) × List Bool => (p.1.1, p.2))
+        (by realize_ppt))
+      (by realize_ppt) (by realize_ppt)
+      (hadversary.preprocess (prepare := fun p : ((ℕ × κ) × List Bool) × List Bool => (p.1.1, p.2))
+        (by realize_ppt))
+      (by realize_ppt)
   have h := (hsecure reduction hreduce).polynomiallyBounded_mul (loss_polynomial hcount)
   exact h.congr' (Filter.Eventually.of_forall (fun n => (test_advantage_eq _ _ _ _).symm))
 

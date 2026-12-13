@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.Basic
 public import Mathlib.Logic.Relation
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Topology.Algebra.InfiniteSum.Ring
 
 /-!
 # Expected hitting and return times of finite Markov chains
@@ -89,30 +86,30 @@ theorem sum_apply (x : V) : ∑ y, P x y = 1 := by
 
 /-- `survival P v t x` is the probability `P_x(τ_v > t)` that the chain with transition
 probabilities `P`, started at `x`, avoids `v` at all times `0, …, t`. -/
-noncomputable def survival (v : V) : ℕ → V → ℝ≥0∞
+@[expose] noncomputable def survival (v : V) : ℕ → V → ℝ≥0∞
   | 0, x => if x = v then 0 else 1
   | t + 1, x => if x = v then 0 else ∑ y, P x y * survival v t y
 
 /-- `firstHit P v t x` is the probability `P_x(τ_v = t)` that the chain started at `x` visits `v`
 for the first time at time `t`. -/
-noncomputable def firstHit (v : V) : ℕ → V → ℝ≥0∞
+@[expose] noncomputable def firstHit (v : V) : ℕ → V → ℝ≥0∞
   | 0, x => if x = v then 1 else 0
   | t + 1, x => if x = v then 0 else ∑ y, P x y * firstHit v t y
 
 /-- The **expected hitting time** `E_x[τ_v]` of `v` from `x`, by the tail-sum formula
 `E_x[τ_v] = ∑' t, P_x(τ_v > t)`. It is `0` when `x = v` and may be `∞`. -/
-noncomputable def hittingTime (v x : V) : ℝ≥0∞ :=
+@[expose] noncomputable def hittingTime (v x : V) : ℝ≥0∞ :=
   ∑' t, survival P v t x
 
 /-- `returnSurvival P v t` is the probability `P_v(τ⁺_v > t)` that the chain started at `v` does
 not return to `v` at any of the times `1, …, t`. -/
-noncomputable def returnSurvival (v : V) : ℕ → ℝ≥0∞
+@[expose] noncomputable def returnSurvival (v : V) : ℕ → ℝ≥0∞
   | 0 => 1
   | t + 1 => ∑ y, P v y * survival P v t y
 
 /-- The **expected return time** `E_v[τ⁺_v]` to `v`, by the tail-sum formula
 `E_v[τ⁺_v] = ∑' t, P_v(τ⁺_v > t)`. -/
-noncomputable def returnTime (v : V) : ℝ≥0∞ :=
+@[expose] noncomputable def returnTime (v : V) : ℝ≥0∞ :=
   ∑' t, returnSurvival P v t
 
 variable {P}
@@ -205,7 +202,30 @@ theorem exists_survival_lt_one {v x : V}
     · exact ⟨m + 1, (ENNReal.lt_add_right (survival_ne_top v (m + 1) x)
         (mul_ne_zero hxy (tsub_pos_of_lt hm).ne')).trans_le (survival_succ_add_le hxv y m)⟩
 
+/-- At time `0`, the chain has not yet returned to `v` at any positive time. -/
+@[simp]
+theorem returnSurvival_zero (v : V) : returnSurvival P v 0 = 1 := rfl
+
+/-- One-step equation for `returnSurvival`: avoiding a return to `v` through time `t + 1` means
+stepping to `y` and avoiding `v` for the next `t` steps. -/
+theorem returnSurvival_succ (v : V) (t : ℕ) :
+    returnSurvival P v (t + 1) = ∑ y, P v y * survival P v t y := rfl
+
+/-- Return survival probabilities are probabilities. -/
+theorem returnSurvival_le_one (v : V) : ∀ t : ℕ, returnSurvival P v t ≤ 1
+  | 0 => le_rfl
+  | t + 1 =>
+    calc returnSurvival P v (t + 1)
+        ≤ ∑ y, P v y * 1 :=
+          sum_le_sum fun y _ => mul_le_mul_right (survival_le_one v t y) _
+      _ = 1 := by simp [sum_apply P v]
+
 /-! ### Expected hitting and return times -/
+
+/-- Equation lemma for `hittingTime`: `E_x[τ_v] = ∑' t, P_x(τ_v > t)`. -/
+theorem hittingTime_eq_tsum_survival (v x : V) :
+    hittingTime P v x = ∑' t, survival P v t x := by
+  rw [hittingTime]
 
 @[simp]
 theorem hittingTime_self (v : V) : hittingTime P v v = 0 := by
@@ -218,10 +238,15 @@ theorem hittingTime_eq_of_ne {v x : V} (hx : x ≠ v) :
   simp_rw [survival_succ_of_ne hx, hittingTime, ← ENNReal.tsum_mul_left]
   rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
 
+/-- Equation lemma for `returnTime`: `E_v[τ⁺_v] = ∑' t, P_v(τ⁺_v > t)`. -/
+theorem returnTime_eq_tsum_returnSurvival (v : V) :
+    returnTime P v = ∑' t, returnSurvival P v t := rfl
+
 /-- **First-step equation** for the expected return time. -/
 theorem returnTime_eq (v : V) : returnTime P v = 1 + ∑ y, P v y * hittingTime P v y := by
-  rw [returnTime, tsum_eq_zero_add' CompleteLattice.summable]
-  simp_rw [returnSurvival, hittingTime, ← ENNReal.tsum_mul_left]
+  rw [returnTime_eq_tsum_returnSurvival, tsum_eq_zero_add' CompleteLattice.summable,
+    returnSurvival_zero]
+  simp_rw [returnSurvival_succ, hittingTime, ← ENNReal.tsum_mul_left]
   rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
 
 /-- **Markov's inequality** for hitting times: the probability of avoiding `v` up to time `t` is
@@ -336,19 +361,25 @@ theorem survival_le_survival_add_sum (v w : V) :
     simp_rw [mul_assoc, ← mul_sum, ← mul_add]
     exact mul_le_mul_right (survival_le_survival_add_sum v w t y) _
 
+/-- Strong-Markov tail-sum bound: if `a t ≤ P_x(τ_v > t) + ∑_{j ≤ t} P_x(τ_v = j) * b (t - j)`
+for every `t`, then `∑' t, a t ≤ E_x[τ_v] + ∑' t, b t`. -/
+theorem tsum_le_hittingTime_add {v x : V} {a b : ℕ → ℝ≥0∞}
+    (h : ∀ t, a t ≤ survival P v t x + ∑ j ∈ range (t + 1), firstHit P v j x * b (t - j)) :
+    ∑' t, a t ≤ hittingTime P v x + ∑' t, b t := by
+  calc ∑' t, a t
+      ≤ ∑' t, (survival P v t x + ∑ j ∈ range (t + 1), firstHit P v j x * b (t - j)) :=
+        tsum_le_tsum h
+    _ = hittingTime P v x + (∑' j, firstHit P v j x) * ∑' t, b t := by
+        rw [tsum_add, hittingTime, tsum_mul_tsum_eq_tsum_sum_range]
+    _ ≤ hittingTime P v x + 1 * ∑' t, b t :=
+        add_le_add_right (mul_le_mul_left (tsum_firstHit_le_one v x) _) _
+    _ = hittingTime P v x + ∑' t, b t := by rw [one_mul]
+
 /-- **Triangle inequality** for expected hitting times: `E_x[τ_w] ≤ E_x[τ_v] + E_v[τ_w]`. -/
 theorem hittingTime_le_add (v w x : V) :
     hittingTime P w x ≤ hittingTime P v x + hittingTime P w v := by
-  calc hittingTime P w x
-      ≤ ∑' t, (survival P v t x +
-          ∑ j ∈ range (t + 1), firstHit P v j x * survival P w (t - j) v) :=
-        tsum_le_tsum fun t => survival_le_survival_add_sum v w t x
-    _ = hittingTime P v x + (∑' j, firstHit P v j x) * hittingTime P w v := by
-        rw [tsum_add, hittingTime, hittingTime, tsum_mul_tsum_eq_tsum_sum_range]
-    _ ≤ hittingTime P v x + 1 * hittingTime P w v := by
-        gcongr
-        exact tsum_firstHit_le_one v x
-    _ = hittingTime P v x + hittingTime P w v := by rw [one_mul]
+  rw [hittingTime, hittingTime]
+  exact tsum_le_hittingTime_add (survival_le_survival_add_sum v w · x)
 
 /-! ### Kac's formula -/
 

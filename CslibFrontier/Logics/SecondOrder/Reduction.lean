@@ -92,7 +92,8 @@ noncomputable def modelRel (R : ∀ i, Set (Fin (arity i * Nat.card κ) → M)) 
     Set (Fin (arity i) → I.Model M) :=
   flatten ⁻¹' R i
 
-private theorem modelRel_surjective :
+/-- Pulling back relations along `flatten` is surjective onto relations on `I.Model M`. -/
+theorem modelRel_surjective :
     Function.Surjective (modelRel (I := I) (M := M) (arity := arity)) :=
   fun R => ⟨fun i => flatten '' R i, funext fun _ => Set.preimage_image_eq _ flatten_injective⟩
 

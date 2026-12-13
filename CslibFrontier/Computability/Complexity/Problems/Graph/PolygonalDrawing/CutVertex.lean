@@ -61,7 +61,6 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
           ∀ d, m d.vertex → t.rotate d = s.rotate d) :
     ∃ t : RotationSystem G, t.NumericalGenusZero ∧
       ∀ d, marked d.vertex → t.rotate d = r.rotate d := by
-  classical
   have hports : ∃ d f : Dart G, ∃ hd : d.vertex = v, ∃ hf : f.vertex = v,
       ¬(G.toSimpleGraph.induce {u | u ≠ v}).Reachable
         ⟨d.reverse.vertex, hd ▸ hreg.reverse_vertex_ne d⟩
@@ -71,72 +70,53 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
     obtain ⟨f, hf, _, hfy⟩ := Dart.exists_of_reachable_away y.property hy
     exact ⟨d, f, hd, hf, fun h => hxy (hdx.symm.trans (h.trans hfy))⟩
   clear hcut
+  obtain ⟨w, hw⟩ := Infinite.exists_notMem_finset G.vertices.toFinset
+  have hfresh (d : Dart G) : d.vertex ≠ w :=
+    fun h => hw (List.mem_toFinset.mpr (h ▸ RotationSystem.vertex_mem hG d))
+  have hv_mem : v ∈ G.vertices := by
+    obtain ⟨d, _, hd, _, _⟩ := hports
+    exact hd ▸ RotationSystem.vertex_mem hG d
+  let label := Function.update id w v
   have solveSplit {H : Graph} (E : Fin G.edges.length ≃ Fin H.edges.length)
-      (s : RotationSystem H) (w old : ℕ) (hold : old ∈ G.vertices)
-      (hdecl : H.vertices = w :: G.vertices)
+      (s : RotationSystem H) (hdecl : H.vertices = w :: G.vertices)
       (hH : ∀ u ∈ H.incidenceVertices, u ∈ H.vertices)
-      (hback : ∀ i b, Dart.vertex (G := G) (E.symm i, b) =
-        Function.update id w old (Dart.vertex (G := H) (i, b)))
-      (hsep : ¬SameComponent H w old)
+      (hback : ∀ i b, Dart.vertex (G := G) (E.symm i, b) = label (Dart.vertex (G := H) (i, b)))
+      (hsep : ¬SameComponent H w v)
       (hsmall : ∀ root, (H.componentGraph root).edges.length < G.edges.length)
       (realizes : ∀ root {A : PolygonalDrawing (H.componentGraph root)},
         (∀ i, A.route i = D.route (E.symm (H.componentEdgeEquiv root i).val)) →
         A.Realizes (s.component root hH)) :
       ∃ t : RotationSystem H, t.NumericalGenusZero ∧
-        ∀ d, (marked ∘ Function.update id w old) d.vertex → t.rotate d = s.rotate d := by
-    let label := Function.update id w old
-    have hsolve (root : ℕ) : ∃ t : RotationSystem (H.componentGraph root),
-        t.NumericalGenusZero ∧
-          ∀ d, (marked ∘ label) d.vertex → t.rotate d = (s.component root hH).rotate d := by
-      obtain ⟨A, hA, hroute, hvertex, hmap, hinj, hparity⟩ :=
-        hreg.exists_component_subdrawing E.symm.toEmbedding w old
-          hold hsep hH
-          (fun u hu => List.mem_cons.mp (hdecl ▸ hu)) hback root
-      have hreal := realizes root hroute
-      have hsim (i : Fin (H.componentGraph root).edges.length) : (A.route i).IsSimple := by
-        rw [hroute]
-        exact hsimple _
-      let e : Dart (H.componentGraph root) ↪ Dart G :=
-        ((H.componentDartEquiv root hH).toEmbedding.trans (Function.Embedding.subtype _)).trans
-          (E.symm.prodCongr (Equiv.refl Bool)).toEmbedding
-      have hcoords (d : Dart (H.componentGraph root)) :
-          e d = (E.symm (H.componentEdgeEquiv root d.1).val, d.2) := by
-        change (E.symm.prodCongr (Equiv.refl Bool)) (H.componentDartEquiv root hH d).val = _
-        rw [H.val_componentDartEquiv]
-        rfl
-      have hve (d : Dart (H.componentGraph root)) : (e d).vertex = label d.vertex := by
-        rw [hcoords, hback, H.vertex_componentEdgeEquiv]
-      have hre (d : Dart (H.componentGraph root)) : (e d).reverse = e d.reverse := by
-        rw [hcoords, hcoords]
-        rfl
-      have hOpp (u : ℕ) : Function.Injective fun d : {d : Dart (H.componentGraph root) //
-          d.vertex = u} => d.val.reverse.vertex := by
-        intro d f hdf
-        have hd : (e d.val).vertex = label u := (hve d.val).trans (congrArg label d.property)
-        have hf : (e f.val).vertex = label u := (hve f.val).trans (congrArg label f.property)
-        have heq : (e d.val).reverse.vertex = (e f.val).reverse.vertex := by
-          rw [hre, hre, hve, hve]
-          exact congrArg label hdf
-        exact Subtype.ext (e.injective (congrArg Subtype.val
-          (hopposite (label u) (a₁ := ⟨e d.val, hd⟩) (a₂ := ⟨e f.val, hf⟩) heq)))
-      apply ih (hsmall root) hA hreal hsim _ (H.componentGraph_endpoints_declared root hH) hOpp
-        (hparity marked heven)
-      rw [hvertex]
-      exact hvertices.comp hinj hmap
-    exact s.exists_numericalGenusZero_agreeing_on_of_components hH (marked ∘ label)
-      (fun root _ => hsolve root)
-  obtain ⟨w, hw⟩ := Infinite.exists_notMem_finset G.vertices.toFinset
-  have hfresh (d : Dart G) : d.vertex ≠ w :=
-    fun h => hw (List.mem_toFinset.mpr (h ▸ RotationSystem.vertex_mem hG d))
+        ∀ d, (marked ∘ label) d.vertex → t.rotate d = s.rotate d := by
+    refine s.exists_numericalGenusZero_agreeing_on_of_components hH
+      (marked ∘ label) fun root _ => ?_
+    obtain ⟨A, hA, hroute, hvertex, hmap, hinj, hparity⟩ :=
+      hreg.exists_component_subdrawing E.symm.toEmbedding w v hv_mem hsep hH
+        (fun u hu => List.mem_cons.mp (hdecl ▸ hu)) hback root
+    let emb (d : Dart (H.componentGraph root)) : Dart G :=
+      (E.symm (H.componentEdgeEquiv root d.1).val, d.2)
+    have hve (d : Dart (H.componentGraph root)) : (emb d).vertex = label d.vertex := by
+      rw [hback, H.vertex_componentEdgeEquiv]
+    have hOpp (u : ℕ) : Function.Injective fun d : {d : Dart (H.componentGraph root) //
+        d.vertex = u} => d.val.reverse.vertex := fun d f hdf => by
+      have heq : emb d.val = emb f.val := congrArg Subtype.val <|
+        hopposite (label u) (a₁ := ⟨emb d.val, (hve d.val).trans (congrArg label d.property)⟩)
+          (a₂ := ⟨emb f.val, (hve f.val).trans (congrArg label f.property)⟩)
+          ((hve d.val.reverse).trans ((congrArg label hdf).trans (hve f.val.reverse).symm))
+      exact Subtype.ext <| Prod.ext
+        ((H.componentEdgeEquiv root).injective
+          (Subtype.ext (E.symm.injective (congrArg Prod.fst heq))))
+        (congrArg (Prod.snd : Dart G → Bool) heq)
+    exact ih (hsmall root) hA (realizes root hroute) (fun i => hroute i ▸ hsimple _)
+      (hvertex ▸ hvertices.comp hinj hmap) (H.componentGraph_endpoints_declared root hH) hOpp
+      (hparity marked heven)
   by_cases hm : marked v
   · have evenAt (i j : Fin G.edges.length) (hij : i ≠ j)
         (h : ∀ x y : Bool, Dart.vertex (i, x) = Dart.vertex (j, y) → Dart.vertex (i, x) = v) :
-        (D.route i).intersectionParity (D.route j) = false := by
-      apply heven i j hij
-      by_cases hpair : ∃ x y : Bool, Dart.vertex (i, x) = Dart.vertex (j, y)
-      · obtain ⟨x, y, hxy⟩ := hpair
-        exact .inr ⟨x, y, hxy, (h x y hxy).symm ▸ hm⟩
-      · exact .inl fun x y hxy => hpair ⟨x, y, hxy⟩
+        (D.route i).intersectionParity (D.route j) = false :=
+      heven i j hij <| (em (∃ x y, Dart.vertex (i, x) = Dart.vertex (j, y))).elim
+        (fun ⟨x, y, hxy⟩ => Or.inr ⟨x, y, hxy, (h x y hxy).symm ▸ hm⟩)
+        (fun hne => Or.inl fun x y hxy => hne ⟨x, y, hxy⟩)
     have hv : ∃ d : Dart G, d.vertex = v := by
       obtain ⟨d, _, hd, _, _⟩ := hports
       exact ⟨d, hd⟩
@@ -154,13 +134,12 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
           r.rotationDistance a d ≤ r.rotationDistance a b :=
       (hranks d hd (away d hd)).trans
         (r.rotationDistance_le_iff_portRank_between a b d hab hd.symm hle).symm
-    have hproper : r.rotate b ≠ a := by
-      intro hclose
+    have hproper : r.rotate b ≠ a := fun hclose => by
       have hb_last := r.rotationDistance_of_rotate_eq a b hab hclose
       have hall (d : Dart G) (hd : d.vertex = a.vertex) :=
-        (hinterval d hd).mpr (by
-          have hp := r.rotationDistance_lt_period hd.symm
-          omega)
+        (hinterval d hd).mpr <| by
+          have := r.rotationDistance_lt_period hd.symm
+          omega
       obtain ⟨d, f, hd, hf, hdf⟩ := hports
       exact hdf ((hall d hd).symm.trans (hall f hf))
     obtain ⟨H, E, s, hdecl, hEnds, hrotate⟩ := r.exists_split_cutInterval a b hab hproper w hfresh
@@ -170,11 +149,11 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
     have hback := vertex_preimage_split_darts a.vertex w hfresh selected (fun _ h => h.1) E hEnds
     obtain ⟨hsep, hsmall, rejoin⟩ := r.cutInterval_components_and_rejoin s a b hab hproper w
       hfresh away hinterval E hEnds hrotate hG hH marked
-    obtain ⟨t, ht, htagree⟩ := solveSplit E s w a.vertex (RotationSystem.vertex_mem hG a)
-      hdecl hH hback hsep hsmall (fun root {_} hroute =>
-        hR.of_cutInterval_subdrawing s E a b hab hproper hrotate root hH _ hback hroute)
-    exact rejoin t ht htagree
-  · obtain ⟨a, b, ha, hb, hdisc⟩ := hports
+    obtain ⟨t, ht, htagree⟩ := solveSplit E s hdecl hH hback hsep hsmall (fun root {_} hroute =>
+      hR.of_cutInterval_subdrawing s E a b hab hproper hrotate root hH _ hback hroute)
+    exact rejoin t (by assumption) htagree
+  · classical
+    obtain ⟨a, b, ha, hb, hdisc⟩ := hports
     subst v
     let away (d : Dart G) (hd : d.vertex = a.vertex) : d.reverse.vertex ≠ a.vertex :=
       hd ▸ hreg.reverse_vertex_ne d
@@ -194,7 +173,6 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
     obtain ⟨hsep, hsmall⟩ := split_component_separates a b hb w hfresh away selected hsb
       (fun _ h => h.1) hclass E hEnds hH
     let e : Dart G ≃ Dart H := E.prodCongr (Equiv.refl Bool)
-    let label := Function.update id w a.vertex
     -- The two split names use the same point globally. Directions are compared within fibers.
     let Q := D.subdrawing E.symm.toEmbedding label hback
     have hlabel (d : Dart G) : label (e d).vertex = d.vertex := by
@@ -202,76 +180,61 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
       rw [E.symm_apply_apply] at h
       exact h.symm
     have hgerm (d : Dart G) : Q.germ (e d) = D.germ d := by
-      change (D.route (E.symm (E d.1))).germ d.2 = _
+      change (D.route (E.symm (E d.1))).germ d.2 = (D.route d.1).germ d.2
       rw [E.symm_apply_apply]
-      rfl
     have hdir (d : Dart G) : Q.direction (e d) = D.direction d :=
       congrArg (fun z : ℂ => (z.arg : Real.Angle)) (hgerm d)
     have hQdir (d f : Dart H) (hv : d.vertex = f.vertex)
         (hray : Q.direction d = Q.direction f) : d = f := by
       obtain ⟨d, rfl⟩ := e.surjective d
       obtain ⟨f, rfl⟩ := e.surjective f
-      have hv' := congrArg label hv
-      rw [hlabel, hlabel] at hv'
-      rw [hdir, hdir] at hray
-      exact congrArg e (hR.directions_injective d f hv' hray)
+      exact congrArg e <| hR.directions_injective d f
+        (by simpa only [hlabel] using congrArg label hv) (by rwa [hdir, hdir] at hray)
     let s := Q.rotationOfDirections hQdir
     have hQ : Q.Realizes s := Q.realizes_rotationOfDirections (fun d => by
       obtain ⟨d, rfl⟩ := e.surjective d
-      rw [hgerm]
-      exact hR.nonzero d) hQdir
-    obtain ⟨t, ht, htagree⟩ := solveSplit E s w a.vertex (RotationSystem.vertex_mem hG a)
-      hdecl hH hback hsep hsmall (fun root {_} hroute => hQ.of_component_subdrawing root hH hroute)
+      exact (hgerm d).symm ▸ hR.nonzero d) hQdir
+    obtain ⟨t, ht, htagree⟩ := solveSplit E s hdecl hH hback hsep hsmall
+      (fun root {_} hroute => hQ.of_component_subdrawing root hH hroute)
     let c := e b
     let k := e a
     have hc : c.vertex = a.vertex := (hEnds b).trans ((ite_eq_right hsb).trans hb)
     have hk : k.vertex = w := (hEnds a).trans (ite_eq_left hsa)
-    have hck : c.vertex ≠ k.vertex := by rw [hc, hk]; exact hfresh a
+    have hck : c.vertex ≠ k.vertex := hc ▸ hk ▸ hfresh a
     let m := RotationSystem.mergeDartEquiv c k
     let g := m.symm.trans e.symm
-    have hg (d : Dart H) : g (m d) = e.symm d := by
-      change e.symm (m.symm (m d)) = _
-      rw [m.symm_apply_apply]
-    have hrename (d : Dart H) : (m d).vertex = (e.symm d).vertex := by
-      rw [RotationSystem.vertex_mergeDartEquiv, hc, hk]
+    have hgv (d : Dart (RotationSystem.mergeGraph c k)) : (g d).vertex = d.vertex := by
+      obtain ⟨d, rfl⟩ := m.surjective d
       obtain ⟨d, rfl⟩ := e.surjective d
-      rw [e.symm_apply_apply]
-      exact hlabel d
+      simpa only [g, m, Equiv.trans_apply, Equiv.symm_apply_apply,
+        RotationSystem.vertex_mergeDartEquiv, hc, hk] using (hlabel d).symm
     have hcoord (d f : Dart (RotationSystem.mergeGraph c k)) :
         (g d).vertex = (g f).vertex ↔ d.vertex = f.vertex := by
-      obtain ⟨d, rfl⟩ := m.surjective d
-      obtain ⟨f, rfl⟩ := m.surjective f
-      rw [hg, hg, hrename, hrename]
-    let rJoin := (s.mergeVertices c k hck).transport g hcoord
-    have hjoin (d : Dart H) : e.symm ((s.rotate * Equiv.swap c k) d) =
-        rJoin.rotate (e.symm d) := by
-      change _ = g.permCongr (s.mergeVertices c k hck).rotate (e.symm d)
-      rw [← hg d, Equiv.permCongr_apply, g.symm_apply_apply, RotationSystem.rotate_mergeVertices,
-        Equiv.permCongr_apply, m.symm_apply_apply, hg]
-    obtain ⟨u, hu, huagree⟩ := s.exists_numericalGenusZero_agreeing_on_of_join_swap t rJoin
-      hH hG ht c k (by rw [hc, hk]; exact fun h => hsep h.symm) e.symm (fun _ => rfl)
-      hjoin marked (fun f hm => by
-        obtain ⟨d, rfl⟩ := e.surjective f
-        apply htagree
-        change marked (label (e d).vertex)
-        rw [hlabel]
-        simpa only [e.symm_apply_apply] using hm)
-    refine ⟨u, hu, fun d hmd => (huagree d hmd).trans ?_⟩
+      rw [hgv, hgv]
+    let u := (t.mergeVertices c k hck).transport g hcoord
+    have hgrev : ∀ d, g d.reverse = (g d).reverse := fun _ => rfl
+    have hnot : ¬SameComponent H c.vertex k.vertex := hc ▸ hk ▸ fun h => hsep h.symm
+    refine ⟨u, ?_, fun d hmd => ?_⟩
+    · with_reducible
+        exact (t.mergeVertices c k hck).numericalGenusZero_transport g hcoord hgrev
+          (RotationSystem.mergeGraph_endpoints_declared c k hH) hG
+          (t.numericalGenusZero_mergeVertices_of_not_sameComponent hH ht c k hck hnot)
     have hd : d.vertex ≠ a.vertex := fun he => hm (he ▸ hmd)
-    have hout (x : Dart G) (hx : x.vertex ≠ a.vertex) : (e x).vertex = x.vertex :=
-      (hEnds x).trans (ite_eq_right fun hs => hx hs.1)
-    have hfiber (x : Dart G) : x.vertex = d.vertex ↔ (e x).vertex = (e d).vertex := by
-      constructor
-      · intro hx
-        rw [hout x (hx.trans_ne hd), hout d hd, hx]
-      · intro hx
-        have h := congrArg label hx
-        rwa [hlabel, hlabel] at h
-    have hrot := hR.rotate_eq_of_equiv hQ e d hfiber (fun x _ => hdir x)
     have hnc : e d ≠ c := fun he => hd ((congrArg Dart.vertex (e.injective he)).trans hb)
     have hnk : e d ≠ k := fun he => hd (congrArg Dart.vertex (e.injective he))
-    have h := (hjoin (e d)).symm
-    rwa [e.symm_apply_apply, Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hnc hnk,
-      ← hrot, e.symm_apply_apply] at h
+    have hfiber (x : Dart G) : x.vertex = d.vertex ↔ (e x).vertex = (e d).vertex :=
+      ⟨fun hx => by
+          have hout (y : Dart G) (hy : y.vertex ≠ a.vertex) : (e y).vertex = y.vertex :=
+            (hEnds y).trans (ite_eq_right fun hs => hy hs.1)
+          rw [hout x (hx.trans_ne hd), hout d hd, hx],
+        fun hx => by simpa only [hlabel] using congrArg label hx⟩
+    have hrot := hR.rotate_eq_of_equiv hQ e d hfiber (fun x _ => hdir x)
+    have htd : t.rotate (e d) = s.rotate (e d) :=
+      htagree (e d) (by simpa only [Function.comp_apply, hlabel] using hmd)
+    change g ((t.mergeVertices c k hck).rotate (m (e d))) = r.rotate d
+    rw [t.rotate_mergeVertices_other c k (e d) hck hnc hnk,
+      show g (m (t.rotate (e d))) = e.symm (t.rotate (e d)) by
+        simp only [g, Equiv.trans_apply, Equiv.symm_apply_apply],
+      htd, ← hrot, e.symm_apply_apply]
 
 end Cslib.Complexity.Graph.PolygonalDrawing

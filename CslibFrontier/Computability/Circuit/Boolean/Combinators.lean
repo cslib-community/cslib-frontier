@@ -30,6 +30,7 @@ bounds are on size only.
   disjunction of `#s` tests of cost `c` costs `#s (c + 1) + 1`.
 * `complexity_single_block_le`: reading one block, with the others fixed, costs at most two gates
   more than reading the whole flat tuple.
+* `complexity_add_left_le`: adding a fixed `m`-bit string costs at most `m` gates.
 -/
 
 public section
@@ -129,5 +130,20 @@ theorem complexity_single_block_le {k : ℕ} (G : (Fin k → BitString n) → Bo
         2 := by
   simpa only [block_substitute_blockInputs] using
     complexity_substitute_le (blockInputs z j) fun y => G (BitString.block y)
+
+/-- Adding a fixed string to the input costs at most one gate per bit: a negation on each bit
+that the string flips. -/
+theorem complexity_add_left_le {m : ℕ} (x : BitString m) :
+    complexity interpretation (fun r : BitString m => x + r) ≤ m := by
+  have hsyn : Synthesis interpretation (inputs m)
+      (Set.range fun i (r : BitString m) => (x + r) i) (∑ _ : Fin m, 1) :=
+    Synthesis.family _ _ fun i => by
+      cases hx : x i
+      · refine (Synthesis.of_mem (s := inputs m) ⟨i, funext fun r => ?_⟩).mono subset_rfl
+          subset_rfl (Nat.zero_le 1)
+        simp [Pi.add_apply, Bool.add_eq_xor, hx]
+      · simpa [hx, Bool.add_eq_xor] using (Synthesis.of_mem (s := inputs m) ⟨i, rfl⟩).not
+  obtain ⟨c, hc, hsize⟩ := hsyn.exists_circuit_outputs
+  exact (complexity_le_of_computes c hc).trans (hsize.trans (by simp))
 
 end Cslib.Circuits.Boolean

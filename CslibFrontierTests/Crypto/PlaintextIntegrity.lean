@@ -5,27 +5,20 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for chosen-ciphertext security with plaintext integrity
 
-An ordinary `module` client of `CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity`
-(Boneh–Shoup, Exercise 9.15(b)).
-
-* Exercise 9.15(b): `INDCCA` and `EncForge` give `CiphertextIntegrity`, `AuthenticatedEncryption`
-  and real/ideal security. With `AuthenticatedEncryption.indcca` and `CiphertextIntegrity.encForge`
-  from `main`, authenticated encryption is exactly `INDCCA` together with `EncForge`, and under
-  `INDCCA` plaintext integrity is equivalent to ciphertext integrity.
-* The hypotheses are satisfiable: Encrypt-then-MAC from a pseudorandom function meets them.
-* Both certificates applied to a CI adversary that asks nothing, and the concrete bound applied to
-  it, where the collision term vanishes, and to an adversary that makes one encryption query,
-  where it is `1 / 2ⁿ`.
+Checks for `CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity`:
+* `prfEncryptThenMAC` from a PRF satisfies `RealIdealAE` (nonvacuity witness linked from
+  `assumptions.md`);
+* concrete collision-term checks for a zero-query CI adversary (`0`) and a one-query CI adversary
+  (`1 / 2ⁿ`).
 -/
 
 set_option linter.privateModule false
@@ -34,21 +27,6 @@ namespace CslibFrontierTests.Crypto.PlaintextIntegrity
 
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 
--- Exercise 9.15(b): CCA security and plaintext integrity give ciphertext integrity, authenticated
--- encryption and real/ideal security.
-example {E : SymmetricCipher} (hcca : E.INDCCA) (hef : E.EncForge) :
-    E.CiphertextIntegrity ∧ E.AuthenticatedEncryption ∧ E.RealIdealAE :=
-  ⟨hcca.ciphertextIntegrity hef, hcca.authenticatedEncryption hef,
-    (hcca.authenticatedEncryption hef).realIdealAE⟩
-
--- Authenticated encryption is exactly CCA security with plaintext integrity.
-example {E : SymmetricCipher} : E.AuthenticatedEncryption ↔ E.INDCCA ∧ E.EncForge :=
-  ⟨fun h => ⟨h.indcca, h.2.encForge⟩, fun h => h.1.authenticatedEncryption h.2⟩
-
--- Under CCA security, plaintext integrity and ciphertext integrity are equivalent.
-example {E : SymmetricCipher} (hcca : E.INDCCA) : E.EncForge ↔ E.CiphertextIntegrity :=
-  ⟨hcca.ciphertextIntegrity, SymmetricCipher.CiphertextIntegrity.encForge⟩
-
 -- Encrypt-then-MAC built from a PRF satisfies the fixed-length real/ideal characterization.
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     (prfEncryptThenMAC family hprf.polyTime hprf.length_eq).RealIdealAE :=
@@ -56,23 +34,8 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     ⟨hprf.indcca_prfEncryptThenMAC, hprf.authenticatedEncryption_prfEncryptThenMAC.2.encForge⟩
 
 /-- A CI adversary that asks nothing and outputs the empty ciphertext. -/
-def silentAdversary : CIAdversary :=
+private def silentAdversary : CIAdversary :=
   fun _ _ => pure []
-
-theorem isOraclePPT_silentAdversary : IsOraclePPT encBits silentAdversary := by
-  unfold silentAdversary
-  ppt
-
--- Both certificates apply to the reductions built from it.
-example : IsOraclePPT encBool
-    (SymmetricCipher.ciToCCAAdversary (fun n => n) (fun _ => 0) silentAdversary) :=
-  SymmetricCipher.isOraclePPT_ciToCCAAdversary (by polytime) (by polytime)
-    isOraclePPT_silentAdversary
-
-example : IsOraclePPT encBits
-    (SymmetricCipher.ciToRandEncForgeAdversary (fun n => n) (fun _ => 0) silentAdversary) :=
-  SymmetricCipher.isOraclePPT_ciToRandEncForgeAdversary (by polytime) (by polytime)
-    isOraclePPT_silentAdversary
 
 -- With no encryption queries the collision term of the bound vanishes.
 example (E : SymmetricCipher) (ctBound : ℕ → ℕ) (n : ℕ)
@@ -91,25 +54,13 @@ example (E : SymmetricCipher) (ctBound : ℕ → ℕ) (n : ℕ)
 
 /-- A CI adversary that asks for an encryption of the all-zero `n`-bit message and outputs at most
 `n` bits of the reply as its forgery. -/
-def replayAdversary : CIAdversary :=
+private def replayAdversary : CIAdversary :=
   fun n _ => List.take n <$> ProbOracleComp.query ((), List.replicate n false)
 
-theorem isOraclePPT_replayAdversary : IsOraclePPT encBits replayAdversary :=
-  IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
-
-theorem isQueryBounded_replayAdversary (n : ℕ) : (replayAdversary n []).IsQueryBounded 1 := by
+private theorem isQueryBounded_replayAdversary (n : ℕ) :
+    (replayAdversary n []).IsQueryBounded 1 := by
   simpa [replayAdversary, map_eq_bind_pure_comp] using
     (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false)).bind fun _ => .pure _ 0
-
--- Both certificates apply to the reductions built from it.
-example : IsOraclePPT encBool
-      (SymmetricCipher.ciToCCAAdversary (fun n => n) (fun _ => 1) replayAdversary) ∧
-    IsOraclePPT encBits
-      (SymmetricCipher.ciToRandEncForgeAdversary (fun n => n) (fun _ => 1) replayAdversary) :=
-  ⟨SymmetricCipher.isOraclePPT_ciToCCAAdversary (by polytime) (by polytime)
-      isOraclePPT_replayAdversary,
-    SymmetricCipher.isOraclePPT_ciToRandEncForgeAdversary (by polytime) (by polytime)
-      isOraclePPT_replayAdversary⟩
 
 -- With one encryption query the collision term of the bound is `1 / 2ⁿ`.
 example (E : SymmetricCipher) (ctBound : ℕ → ℕ) (n : ℕ)

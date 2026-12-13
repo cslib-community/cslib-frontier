@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.DriverBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import Mathlib.Data.Nat.Sqrt
+import CslibFrontier.Foundations.Data.Nat.AffineBound
 
 /-!
 # Williams's square-root-space simulation of deterministic time
@@ -63,19 +63,6 @@ private theorem affine_max_product_le (c₁ c₂ : ℕ) : ∃ K, ∀ N x : ℕ, 
   dsimp only [y] at hmul ⊢
   nlinarith
 
-private theorem le_affine_sqrt_of_sq_le {x y C : ℕ} (h : x ^ 2 ≤ C * (y + 1)) :
-    x ≤ (C + 1) * Nat.sqrt y + (C + 1) := by
-  have hsq : x ^ 2 ≤ ((C + 1) * (Nat.sqrt y + 1)) ^ 2 :=
-    calc _ ≤ C * (y + 1) := h
-      _ ≤ (C + 1) ^ 2 * (Nat.sqrt y + 1) ^ 2 :=
-        Nat.mul_le_mul (by nlinarith)
-          (by nlinarith [Nat.sqrt_le_add y])
-      _ = _ := by ring
-  calc
-    x ≤ (C + 1) * (Nat.sqrt y + 1) :=
-      (Nat.pow_le_pow_iff_left (by decide : (2 : ℕ) ≠ 0)).mp hsq
-    _ = _ := by ring
-
 /-- The complete driver absorbs an arbitrary affine source clock into the conventional
 square-root-time-log-time resource, including its input-length scan. -/
 theorem williams_driver_space_le (k s : ℕ) (Q : Type) (c₁ c₂ : ℕ) :
@@ -87,7 +74,7 @@ theorem williams_driver_space_le (k s : ℕ) (Q : Type) (c₁ c₂ : ℕ) :
   refine ⟨c * K + 1, fun N x hN => ?_⟩
   have h := (hc N (c₁ * x + c₂)).trans (Nat.mul_le_mul_left c (hK N x hN))
   rw [← Nat.mul_assoc] at h
-  exact le_affine_sqrt_of_sq_le h
+  exact Nat.le_affine_sqrt_of_sq_le h
 
 /-- Williams's deterministic time-to-space inclusion, for every injective input encoding.
 This is Theorem 1.1 of [Williams2025], version 1, in the library's affine-bound multitape

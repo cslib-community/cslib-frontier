@@ -65,14 +65,16 @@ theorem ofDigits_ofFn_eq_sum {d : ℕ} (B : ℕ) (x : Fin d → ℕ) :
     congr 1
     exact Finset.sum_congr rfl fun i _ => by ring
 
-/-- For `1 < B`, the value of `d` digits less than `B` is less than `B ^ d`. -/
-theorem ofDigits_ofFn_lt {B d : ℕ} (hB : 1 < B) (x : Fin d → ℕ)
+/-- The value of `d` digits less than `B` is less than `B ^ d`, including `B = 0, 1` and `d = 0`. -/
+theorem ofDigits_ofFn_lt {B d : ℕ} (x : Fin d → ℕ)
     (hx : ∀ i, x i < B) : ofDigits B (List.ofFn x) < B ^ d := by
-  simpa only [List.length_ofFn] using ofDigits_lt_base_pow_length hB
-    (show ∀ a ∈ List.ofFn x, a < B by simpa using hx)
+  rw [ofDigits_ofFn_eq_sum]
+  simpa only [finFunctionFinEquiv_apply] using
+    (finFunctionFinEquiv (fun i : Fin d => (⟨x i, hx i⟩ : Fin B))).isLt
 
-/-- Bounded digits fit in their radix power, including radix one and the empty word. -/
-theorem ofDigits_lt_base_pow_length_of_pos {B : ℕ} (_hB : 0 < B) (l : List ℕ)
+/-- Bounded digits fit in their radix power, including radix zero, radix one, and the empty
+word. -/
+theorem ofDigits_lt_base_pow_length_of_pos {B : ℕ} (l : List ℕ)
     (hl : ∀ a ∈ l, a < B) : ofDigits B l < B ^ l.length := by
   induction l with
   | nil => simp
@@ -82,12 +84,15 @@ theorem ofDigits_lt_base_pow_length_of_pos {B : ℕ} (_hB : 0 < B) (l : List ℕ
     simp only [ofDigits_cons, List.length_cons, pow_succ]
     nlinarith
 
-/-- For `1 < B`, two tuples of digits less than `B` with the same value are equal. -/
-theorem ofDigits_ofFn_inj {B d : ℕ} (hB : 1 < B) {x y : Fin d → ℕ}
+/-- Two tuples of digits less than `B` with the same value are equal. -/
+theorem ofDigits_ofFn_inj {B d : ℕ} {x y : Fin d → ℕ}
     (hx : ∀ i, x i < B) (hy : ∀ i, y i < B)
     (h : ofDigits B (List.ofFn x) = ofDigits B (List.ofFn y)) : x = y := by
-  exact List.ofFn_injective (ofDigits_inj_of_len_eq hB (by simp)
-    (by simpa using hx) (by simpa using hy) h)
+  have h' : finFunctionFinEquiv (fun i : Fin d => (⟨x i, hx i⟩ : Fin B)) =
+      finFunctionFinEquiv (fun i : Fin d => (⟨y i, hy i⟩ : Fin B)) :=
+    Fin.ext (by simpa only [finFunctionFinEquiv_apply, ← ofDigits_ofFn_eq_sum] using h)
+  funext i
+  exact congrArg Fin.val (congrFun (finFunctionFinEquiv.injective h') i)
 
 /-- Fixed-length digits exist for every fitting value, including the empty tuple at zero. -/
 theorem exists_ofDigits_ofFn {B d v : ℕ} (hv : v < B ^ d) :
@@ -152,7 +157,7 @@ theorem testBit_ofDigits_ofFn {e d : ℕ} (he : 0 < e) (x : Fin d → ℕ)
     lia
   constructor
   · intro hj
-    have hz := ofDigits_ofFn_lt (one_lt_pow₀ (by decide) he.ne') x hx
+    have hz := ofDigits_ofFn_lt x hx
     rw [← pow_mul] at hz
     have hje : j < d * e := by
       have := (Nat.pow_lt_pow_iff_right (by decide)).mp ((Nat.ge_two_pow_of_testBit hj).trans_lt hz)
@@ -284,7 +289,7 @@ theorem replaceDigit_finFunctionFinEquiv {B n : ℕ} (f : Fin n → Fin B) (i : 
   omega
 
 /-- Recover a bounded digit of a little-endian word, including radix one. -/
-theorem digit_ofDigits {B : ℕ} (_hB : 0 < B) (l : List ℕ)
+theorem digit_ofDigits {B : ℕ} (l : List ℕ)
     (hl : ∀ a ∈ l, a < B) (i : ℕ) (hi : i < l.length) :
     digit B (Nat.ofDigits B l) i = l[i] := by
   rw [digit_eq_div_pow_mod]
@@ -304,7 +309,7 @@ noncomputable def component (B x : ℕ) (i : ι) : ℕ :=
   digit B x (Fintype.equivFin ι i).val
 
 /-- Bounded finite-tuple components are recovered exactly, including radix one. -/
-theorem component_pack {B : ℕ} (_hB : 0 < B) {f : ι → ℕ} (hf : ∀ i, f i < B) (i : ι) :
+theorem component_pack {B : ℕ} {f : ι → ℕ} (hf : ∀ i, f i < B) (i : ι) :
     component B (pack B f) i = f i := by
   unfold component pack
   rw [digit_eq_div_pow_mod]
@@ -313,10 +318,10 @@ theorem component_pack {B : ℕ} (_hB : 0 < B) {f : ι → ℕ} (hf : ∀ i, f i
     (fun j => hf ((Fintype.equivFin ι).symm j)) (Fintype.equivFin ι i)
 
 /-- Bounded finite tuples fit below their radix power, including the empty tuple. -/
-theorem pack_lt {B : ℕ} (hB : 0 < B) {f : ι → ℕ} (hf : ∀ i, f i < B) :
+theorem pack_lt {B : ℕ} {f : ι → ℕ} (hf : ∀ i, f i < B) :
     pack B f < B ^ Fintype.card ι := by
   simpa only [pack, List.length_ofFn] using
-    Nat.ofDigits_lt_base_pow_length_of_pos hB
+    Nat.ofDigits_lt_base_pow_length_of_pos
       (List.ofFn fun i => f ((Fintype.equivFin ι).symm i)) (by
         simpa using fun i : Fin (Fintype.card ι) => hf ((Fintype.equivFin ι).symm i))
 

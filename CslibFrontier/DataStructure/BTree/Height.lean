@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.BTree.Basic
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.Order.Group.Nat
 
 /-!
@@ -59,9 +59,8 @@ variable {first : BTree α β} {rest : List (Triple α β)}
 theorem le_size_node {n : ℕ} (h₁ : n - 1 ≤ first.size)
     (h₂ : ∀ e ∈ rest, n - 1 ≤ e.child.size) :
     (rest.length + 1) * n - 1 ≤ (node first rest).size := by
-  have hs :=
-    (rest.map fun e => e.child.size).length_nsmul_le_sum (n - 1) (List.forall_mem_map.2 h₂)
-  rw [List.length_map, Nat.nsmul_eq_mul] at hs
+  have hs : rest.length * (n - 1) ≤ (rest.map fun e => e.child.size).sum :=
+    List.length_mul_le_sum_map h₂
   rw [size_node]
   obtain _ | n := n
   · simp
@@ -74,9 +73,8 @@ theorem le_size_node {n : ℕ} (h₁ : n - 1 ≤ first.size)
 theorem size_node_le {n : ℕ} (hn : 0 < n) (h₁ : first.size ≤ n - 1)
     (h₂ : ∀ e ∈ rest, e.child.size ≤ n - 1) :
     (node first rest).size ≤ (rest.length + 1) * n - 1 := by
-  have hs :=
-    (rest.map fun e => e.child.size).sum_le_length_nsmul (n - 1) (List.forall_mem_map.2 h₂)
-  rw [List.length_map, Nat.nsmul_eq_mul] at hs
+  have hs : (rest.map fun e => e.child.size).sum ≤ rest.length * (n - 1) :=
+    List.sum_map_le_length_mul h₂
   rw [size_node]
   obtain _ | n := n
   · omega

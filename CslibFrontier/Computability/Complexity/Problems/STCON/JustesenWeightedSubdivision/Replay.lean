@@ -105,7 +105,7 @@ theorem configurationJustesenSubdivisionEdge_choice_bounds
         let start := some (justesenSubdivisionEdgeStart (ctx, u.val, v.val))
         let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
         M.HaltsFrom w start 3 ∧ ∀ bits,
-          (encOption encJustesenSubdivisionState (M.replay w bits start)).length ≤
+          (encSilentOption encJustesenSubdivisionState (M.replay w bits start)).length ≤
             C * (Nat.log2 w.length + 1) := by
   obtain ⟨C, hC⟩ := configurationJustesenSubdivisionEdge_contract ntm c
   refine ⟨C + 1, fun w seed u v => ?_⟩
@@ -124,12 +124,12 @@ theorem configurationJustesenSubdivisionEdge_choice_bounds
   refine ⟨hclock, fun bits => ?_⟩
   have htake : B.replay w (bits.take 3) (some start) = B.replay w bits (some start) :=
     (B.withInit (some start)).run_take_of_haltsWithin w hclock bits
-  change (encOption encJustesenSubdivisionState (B.replay w bits (some start))).length ≤ _
+  change (encSilentOption encJustesenSubdivisionState (B.replay w bits (some start))).length ≤ _
   rw [← htake]
   rcases M.withRejectingChoice_replay_eq_none_or_runFrom w start (bits.take 3) with hr | hr
-  · rw [hr, encOption_none]
+  · rw [hr, encSilentOption_none]
     exact Nat.zero_le _
-  · rw [hr, encOption_some, List.length_cons, Nat.add_mul, Nat.one_mul]
+  · rw [hr, encSilentOption_some, List.length_cons, Nat.add_mul, Nat.one_mul]
     have hbound := hstate _ (List.length_take .. ▸ Nat.min_le_left 3 bits.length)
     exact (Nat.add_le_add_right hbound 1).trans (by omega)
 
@@ -140,12 +140,12 @@ open NondeterministicQueryMachine (encReadChoice)
 The missing state reports rejection, and a returned false bit is preserved as `some false`. -/
 theorem justesenWeightedSubdivisionChoice_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
     let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
-    let enc := encOption encJustesenSubdivisionState
+    let enc := encSilentOption encJustesenSubdivisionState
     let encNext := encProd enc encReadChoice
     ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
     ComputableInSpace M.next encNext enc (fun p => (encNext p).length) ∧
     ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
-    ComputableInSpace (fun s => s.map callbackVerdict) enc (encOption encBool)
+    ComputableInSpace (fun s => s.map callbackVerdict) enc (encSilentOption encBool)
       (fun s => (enc s).length) := by
   obtain ⟨hq, hn, hh, _, _⟩ := justesenWeightedSubdivisionCallback_parts_inSpace ntm
   obtain ⟨hq, hn, hh⟩ := QueryMachine.withRejectingChoice_parts_inSpace _ _ hq hn hh
