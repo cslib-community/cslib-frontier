@@ -1025,14 +1025,7 @@ private theorem take_eq_delimit_of_prefix_frame (u : List Bool) {p : ℕ} (hp : 
   have hpL := hp.2.1
   have hpf := hp.2.2.1
   have h2w : 2 * ((p - 1) / 2) = p - 1 := by omega
-  have hd := congrArg (fun l : List Bool => l[r]?)
-    (delimit_eq_ofFn_bits (w := encRat ((m : ℚ)⁻¹)))
-  rw [List.getElem?_eq_getElem (by rw [length_delimit, encRat_inv_length m hm]; omega),
-    List.getElem?_eq_getElem (by
-      simp only [List.length_ofFn, encRat_inv_length m hm]
-      omega),
-    Option.some.injEq] at hd
-  rw [hd]
+  rw [delimit_eq_ofFn_bits]
   refine List.ext_getElem (by simp; omega) fun r hr₁ _ => ?_
   have hrp : r < p := by simp only [List.length_take, lt_min_iff] at hr₁; exact hr₁.1
   simp only [List.getElem_take, List.getElem_ofFn, List.length_ofFn, h2w, Fin.val_cast,
@@ -5457,7 +5450,7 @@ private theorem evalL_21 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
         Fin.val_one, one_ne_zero]
       rw [maxVal_wire4 (.validB B) x (by omega) (by omega) (by omega) (by omega),
         maxVal_constTrue]
-      simp [evalL]
+      simp [evalL, MaxTCQuery.bound?]
     all_goals
       simp only [evalL, layer21, MaxTCQuery.bound?, ↓reduceIte, Unbounded.extInterpretation_ac,
         Unbounded.interpretation_and, decide_eq_true_eq, Fin.forall_fin_two, Fin.val_zero,
@@ -5465,6 +5458,7 @@ private theorem evalL_21 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
       rw [maxVal_wire4 _ x (by omega) (by omega) (by omega) (by omega),
         maxVal_wire4 _ x (by omega) (by omega) (by omega) (by omega)]
       simp [evalL]
+    all_goals simp [MaxTCQuery.bound?]
   · rw [evalL_gateLayer_or0 (layer21 q) x q (by simp [layer21, h0])]
     simp [evalL, h0]
 
@@ -5902,7 +5896,7 @@ private theorem xBit_of_encProd_encIntList {N k : ℕ} (x : BitString N) (entrie
     let p := 2 * k + end1 entries t.val
     p - s = 2 * (entries[t.val].natAbs.size + 1) ∧
     xBit x (s + 1) = false ∧ xBit x (p - 1) = true ∧
-    ∀ i (hi : i < entries[t.val].natAbs.size),
+    ∀ i (_hi : i < entries[t.val].natAbs.size),
       xBit x (s + 3 + 2 * i) = entries[t.val].natAbs.testBit i := by
   have he : end1 entries t.val = start1 entries t.val - 1 + frameLen entries[t.val] := by
     simp [end1, start1, Finset.sum_range_succ, List.getD_eq_getElem?_getD, t.isLt]
@@ -6326,10 +6320,10 @@ private theorem pStrictMax_of_encProd_mpr {N k : ℕ} (x : BitString N) (entries
             decide_eq_true_eq]
           refine ⟨⟨hs'N, hs1, hsp, hpN, hseq, hlt⟩, 3 + 2 * i, by omega, by omega, by omega,
             ⟨⟨⟨⟨hs'N, hs1, hsp, hpN, by omega, by omega, by omega, hlt⟩,
-              by simpa [Nat.add_assoc, hxu.2.2.2 i (by omega)] using ha_f⟩,
-              by simpa [Nat.add_assoc, hxt.2.2.2 i hi] using hb_t⟩, fun δ' hd1 hd2 hp' => ?_⟩⟩
+              by simpa [← Nat.add_assoc, hxu.2.2.2 i (by omega)] using ha_f⟩,
+              by simpa [← Nat.add_assoc, hxt.2.2.2 i hi] using hb_t⟩, fun δ' hd1 hd2 hp' => ?_⟩⟩
           let j := (δ' - 3) / 2
-          simpa [show δ' = 3 + 2 * j by omega, Nat.add_assoc, hxu.2.2.2 j (by omega),
+          simpa [show δ' = 3 + 2 * j by omega, ← Nat.add_assoc, hxu.2.2.2 j (by omega),
             hxt.2.2.2 j (by omega)] using hrest j (by omega) (by omega)
         · left; simp [hfr]
       · simp
@@ -6387,7 +6381,8 @@ private theorem pValidCore_parse_good {N k : ℕ} (x : BitString N) (h2k : 2 * k
     have hbf : pBadFrame x (2 * k + s') (2 * k + p') = true := by
       simp only [pBadFrame, show 2 * k + s' ≠ 2 * k + p' by omega, ↓reduceIte, Bool.and_eq_true,
         decide_eq_true_eq]
-      exact ⟨⟨⟨by omega, by omega, by omega⟩, hfr⟩, Bool.eq_false_iff.mpr hng⟩
+      exact ⟨⟨⟨by omega, by omega, by omega⟩, hfr⟩,
+        Bool.not_eq_true'.mpr (Bool.eq_false_iff.mpr hng)⟩
     exact not_pBadFrame_of_pAnyBad_false hnobad (by omega) (by omega) hbf
   simp only [pGoodData, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hnb
   refine ⟨by omega, ?_, ?_⟩
@@ -6496,7 +6491,6 @@ private theorem pAnyBad_eq_false_of_encProd {N k : ℕ} (x : BitString N) (entri
     have hxb := xBit_encProd_slice x entries hx t 0 (by omega)
     simp only [delimit_eq_ofFn_bits, List.getElem_ofFn] at hxb
     rw [← ht] at hxb
-    dsimp only at hxb
     have hne0 : 0 ≠ 2 * (encIntBin entries[t.val]).length := by rw [length_encIntBin]; omega
     simp only [hne0, Nat.zero_mod, ↓reduceIte] at hxb
     exact Bool.noConfusion (hxs.symm.trans hxb)
@@ -6586,7 +6580,7 @@ private theorem pLeB_eq_size_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : Ma
     · rintro ⟨d, hd, ⟨⟨⟨_, hdb⟩, hfd⟩, hrest⟩⟩
       refine ⟨⟨d, hd⟩, by simpa [fa, ← Nat.add_assoc, hxb.2.2.2 d (by omega)] using hfd, hdb,
         fun j hj => ?_⟩
-      have hj' : d.val < j.val := hj
+      have hj' : d < j.val := hj
       simpa [fa, show d + (j.val - d) = j.val by omega, ← Nat.add_assoc,
         hxb.2.2.2 j.val (by omega)] using hrest (j.val - d) (by omega) (by omega)
     · rintro ⟨d, hfd, hdb, hrest⟩
@@ -7090,11 +7084,11 @@ private theorem boundedBit_delimit_bit {N k : ℕ} (x : BitString N) (a : MaxIns
       ↓reduceIte]
   by_cases h2 : off % 2 = 0
   · have h4 : off < 2 * frameLen a.entries[u.val] + 2 := by omega
-    simp only [h1, h2, h4, show off % 2 ≠ 1 by omega, ↓reduceIte, ite_self]
+    simp only [h1, h2, h4, show (0 = 1) ↔ False by decide, ↓reduceIte, ite_self]
   by_cases h3 : off < 2 * frameLen a.entries[u.val]
   · have hodd : off % 2 = 1 := by omega
     have hq := hxb (off / 2) (by omega)
-    simp only [h1, h2, h3, hodd, ↓reduceIte]
+    simp only [h1, h3, hodd, show (1 = 0) ↔ False by decide, ↓reduceIte]
     rw [List.getD_eq_getElem?_getD,
       List.getElem?_append_left (hfl_len.symm ▸ (by omega)),
       List.getElem?_eq_getElem (hfl_len.symm ▸ (by omega)), Option.getD_some, ← hq]
@@ -7210,8 +7204,12 @@ private theorem boundedLen_eval (B : ℕ) {N : ℕ} (x : BitString N) :
       omega
     subst j
     rw [hsum] at hlt
+    have hlen_rat : (encRatList (List.ofFn (maxParams a))).length =
+        2 * (encIntList a.entries).length + 3 * a.entries.length :=
+      encRatList_maxParams_length a
     refine ⟨⟨a, hba⟩, k, hx, ?_⟩
-    rw [encRatList_maxParams_length]
+    rw [show ({ toMaxInstance := a, le_bound := hba } : BoundedMaxInstance B).toMaxInstance = a
+      from rfl, hlen_rat]
     omega
   · rintro ⟨a, k, hx, hk⟩
     have hx' : List.ofFn x = encProd encUnary encIntList (k, a.entries) := hx
@@ -7289,8 +7287,11 @@ private theorem delimit_encRat_inv_getElem (m : ℕ) (hm : 0 < m) (r : ℕ)
       simp only [List.length_ofFn, encRat_inv_length m hm]
       omega),
     Option.some.injEq] at hd
+  have hlen_inv : ([true, false, true, true, false] ++ m.bits).length = 5 + m.size := by
+    rw [← encRat_inv_eq m hm]
+    exact encRat_inv_length m hm
   rw [hd]
-  simp only [List.getElem_ofFn, encRat_inv_length m hm, encRat_inv_eq m hm, initBitAt,
+  simp only [List.getElem_ofFn, Fin.val_cast, encRat_inv_eq m hm, hlen_inv, initBitAt,
     Nat.mod_eq_of_lt hr, decide_eq_true_eq, show 2 * (5 + m.size) = 2 * m.size + 10 by omega]
   split_ifs with h1 h2
   · rfl
@@ -7301,10 +7302,11 @@ private theorem delimit_encRat_inv_getElem (m : ℕ) (hm : 0 < m) (r : ℕ)
     · simp [hu]
     · simp [hu]
     · simp [hu]
-    · have hu5 : u + 5 ≠ 0 ∧ u + 5 ≠ 1 ∧ u + 5 ≠ 2 ∧ u + 5 ≠ 3 ∧ u + 5 ≠ 4 := by omega
-      rw [hu, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp),
+    · have h5 : r / 2 = 5 + u := by omega
+      have hu5 : 5 + u ≠ 0 ∧ 5 + u ≠ 1 ∧ 5 + u ≠ 2 ∧ 5 + u ≠ 3 ∧ 5 + u ≠ 4 := by omega
+      rw [h5, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp),
         show ([true, false, true, true, false] : List Bool).length = 5 from rfl,
-        Nat.add_sub_cancel, ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
+        Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
       simp [hu5.1, hu5.2.1, hu5.2.2.1, hu5.2.2.2.1, hu5.2.2.2.2]
 
 private theorem encRatList_inv_getElem?_iff (m : ℕ) (hm : 0 < m) (k : ℕ) :
@@ -7463,7 +7465,7 @@ theorem maxShape_uniform :
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC .shape _ fun N x => ?_)
     rw [shape_eval]
-    simp only [outputBitLanguage, Set.mem_setOf_eq, encUnary_apply]
+    simp only [outputBitLanguage, encUnary_apply]
     refine exists_congr fun a => exists_congr fun k => and_congr_right fun _ =>
       ⟨fun hk => by simp [hk], fun hk => ?_⟩
     by_cases hlt : k < a.entries.length
@@ -7472,7 +7474,7 @@ theorem maxShape_uniform :
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC .shape _ fun N x => ?_)
     rw [shape_eval]
-    simp only [outputLenLanguage, Set.mem_setOf_eq, encUnary_apply, List.length_replicate]
+    simp only [outputLenLanguage, encUnary_apply, List.length_replicate]
     rfl
 
 /-- Uniform `NC¹` extraction of the input dimension `a.entries.length` for bounded-entry
@@ -7486,7 +7488,7 @@ theorem boundedMaxShape_uniform (B : ℕ) :
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.shapeB B) _ fun N x => ?_)
     rw [shapeB_eval B]
-    simp only [outputBitLanguage, Set.mem_setOf_eq, encUnary_apply]
+    simp only [outputBitLanguage, encUnary_apply]
     refine exists_congr fun a => exists_congr fun k => and_congr_right fun _ =>
       ⟨fun hk => by simp [hk], fun hk => ?_⟩
     by_cases hlt : k < a.entries.length
@@ -7495,7 +7497,7 @@ theorem boundedMaxShape_uniform (B : ℕ) :
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.shapeB B) _ fun N x => ?_)
     rw [shapeB_eval B]
-    simp only [outputLenLanguage, Set.mem_setOf_eq, encUnary_apply, List.length_replicate]
+    simp only [outputLenLanguage, encUnary_apply, List.length_replicate]
     rfl
 
 /-- Uniform `NC¹` extraction of the rescaled `[2, 3]` rational parameters `rescaledMaxParams a`
@@ -7509,12 +7511,12 @@ theorem maxRescaledParams_uniform :
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC .rescaledBit _ fun N x => ?_)
     rw [rescaledBit_eval]
-    simp only [outputBitLanguage, Set.mem_setOf_eq]
+    simp only [outputBitLanguage]
     rfl
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC .rescaledLen _ fun N x => ?_)
     rw [rescaledLen_eval]
-    simp only [outputLenLanguage, Set.mem_setOf_eq]
+    simp only [outputLenLanguage]
     rfl
 
 /-- Uniform `NC¹` extraction of the rational parameters `maxParams a.toMaxInstance` for
@@ -7531,12 +7533,12 @@ theorem boundedMaxParams_uniform (B : ℕ) :
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.boundedBit B) _ fun N x => ?_)
     rw [boundedBit_eval]
-    simp only [outputBitLanguage, Set.mem_setOf_eq]
+    simp only [outputBitLanguage]
     rfl
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.boundedLen B) _ fun N x => ?_)
     rw [boundedLen_eval]
-    simp only [outputLenLanguage, Set.mem_setOf_eq]
+    simp only [outputLenLanguage]
     rfl
 
 /-- Uniform `NC` (`LogspaceUniformNCAll`) initialization of the simplex barycenter `(1/m, ..., 1/m)`
@@ -7560,12 +7562,12 @@ theorem maxInit_uniform :
   · refine mem_LogspaceUniformNCAll.mpr ⟨1, LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC .initBit _ fun N x => ?_)⟩
     rw [initBit_eval]
-    simp only [outputBitLanguage, Set.mem_setOf_eq]
+    simp only [outputBitLanguage]
     rfl
   · refine mem_LogspaceUniformNCAll.mpr ⟨1, LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC .initLen _ fun N x => ?_)⟩
     rw [initLen_eval]
-    simp only [outputLenLanguage, Set.mem_setOf_eq]
+    simp only [outputLenLanguage]
     rfl
 
 /-- Uniform `NC` (`LogspaceUniformNCAll`) initialization of the simplex barycenter `(1/m, ..., 1/m)`
@@ -7589,12 +7591,12 @@ theorem boundedMaxInit_uniform (B : ℕ) :
   · refine mem_LogspaceUniformNCAll.mpr ⟨1, LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.initBitB B) _ fun N x => ?_)⟩
     rw [initBitB_eval B]
-    simp only [outputBitLanguage, Set.mem_setOf_eq]
+    simp only [outputBitLanguage]
     rfl
   · refine mem_LogspaceUniformNCAll.mpr ⟨1, LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.initLenB B) _ fun N x => ?_)⟩
     rw [initLenB_eval B]
-    simp only [outputLenLanguage, Set.mem_setOf_eq]
+    simp only [outputLenLanguage]
     rfl
 
 end Cslib.Complexity.ContinuousTime
