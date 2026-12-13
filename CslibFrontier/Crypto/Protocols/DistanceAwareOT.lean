@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT.Basic
-public import CslibFrontier.Probability.IID
 
+import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 
@@ -20,22 +20,23 @@ import CslibFrontier.Tactic.PMFSwap
 Original formalization of additive sum composition (`L_∞` `da-ROT`) and the modular fuzzy PSI
 compiler from any `DaROTProtocol`, motivated by Piske, Singh, Trieu, Kolesnikov, and Zikas
 ([PiskeSinghTrieuKolesnikovZikas2025], ACM CCS 2025) and stacked on
-`CslibFrontier.Crypto.Protocols.DistanceAwareOT.Basic` and `CslibFrontier.Probability.IID`:
+`CslibFrontier.Crypto.Protocols.DistanceAwareOT.Basic`:
 
 1. **Additive sum composition and `L_∞` `da-ROT`** (`KeySplit`, `idealKeys_add`,
    `DaROTProtocol.prod`, `DaROTProtocol.trivial`, `DaROTProtocol.comap`,
-   `DaROTProtocol.congrNear`, `LinfOutcome`, `LinfView`, `daROTLinfOf1D`, `daROT_Linf_keyS_succ`,
-   `daROT_Linf_keyR_succ`, `daROT_Linf_correct`, `daROT_Linf_outOfRange_uniform`): summing the
-   keys of independent 1D `da-ROT`s realizes the conjunction `∀ j, Near (x j) (y j)` while
-   preserving both joint `(keyS, viewS)` receiver privacy and joint `(keyS, keyR, viewR)` receiver
-   simulation; even a single far coordinate blinds the summed key pair to uniform `G × G`.
+   `DaROTProtocol.congrNear`, `LinfOutcome`, `LinfView`, `daROTLinfOf1D`): for every `d ≥ 1`,
+   running `d` independent copies of a 1D `da-ROT` and summing their keys realizes the conjunction
+   `∀ j, Near (x j) (y j)` (with `d = 0` handled by the degenerate empty-coordinate shared-key base
+   case `DaROTProtocol.trivial`) while preserving both joint `(keyS, viewS)` receiver privacy and
+   joint `(keyS, keyR, viewR)` receiver simulation; even a single far coordinate blinds the summed
+   key pair to uniform `G × G` via `DaROTProtocol.daROT_outOfRange_uniform`.
 2. **Modular fuzzy PSI compiler** (`psiExec`, `psiOutput`, `psiSenderView`, `psiReceiverView`,
-   `psiSimR`, `fuzzyPSI_of_daROT_correct`, `fuzzyPSI_of_daROT_receiver_private`,
-   `fuzzyPSI_of_daROT_pairwisePattern_sim`, `fuzzyPSI_falsePositive_le`): running `nX * nY`
-   independent `da-ROT` instances via `PMF.piFin` yields zero false negatives, exact joint
-   `(keyS, viewS)` receiver privacy against a corrupt sender, exact receiver-view simulation from
-   `ys` and the pairwise proximity pattern `Near (x_i, y_j)`, and false-positive probability at
-   most `nX * nY / |G|`.
+   `psiSimR`, `mem_psiOutput_iff`, `fuzzyPSI_of_daROT_correct`,
+   `fuzzyPSI_of_daROT_receiver_private`, `fuzzyPSI_of_daROT_pairwisePattern_sim`,
+   `fuzzyPSI_falsePositive_le`, `fuzzyPSI_psiOutput_falsePositive_le`): running `nX * nY`
+   independent `da-ROT` instances yields zero false negatives, exact joint `(keyS, viewS)` receiver
+   privacy against a corrupt sender, exact receiver-view simulation from `ys` and the pairwise
+   proximity pattern `Near (x_i, y_j)`, and false-positive probability at most `nX * nY / |G|`.
 
 ## Scope
 
@@ -57,19 +58,20 @@ compiler from any `DaROTProtocol`, motivated by Piske, Singh, Trieu, Kolesnikov,
 * `Cslib.Crypto.Protocols.DistanceAwareOT.DaROTProtocol.prod`, `.trivial`, `.comap`, `.congrNear`:
   protocol combinators for sum composition and reindexing.
 * `Cslib.Crypto.Protocols.DistanceAwareOT.LinfOutcome`, `.LinfView`, `.daROTLinfOf1D`: `d`-fold
-  sum composition realizing `L_∞` proximity.
+  sum composition realizing `L_∞` proximity (`d` independent copies of `P` for `d ≥ 1`; degenerate
+  empty-coordinate shared-key base case at `d = 0`).
 * `Cslib.Crypto.Protocols.DistanceAwareOT.psiExec`, `.psiOutput`, `.psiSenderView`,
-  `.psiReceiverView`, `.psiSimR`: modular fuzzy PSI compiler over `PMF.piFin`.
+  `.psiReceiverView`, `.psiSimR`: modular fuzzy PSI compiler over independent per-pair `da-ROT`s.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.DistanceAwareOT.idealKeys_add`, `.daROT_Linf_keyS_succ`,
-  `.daROT_Linf_keyR_succ`, `.daROT_Linf_correct`, `.daROT_Linf_outOfRange_uniform`: key-sum lemma,
-  coordinate-sum specification, and `L_∞` correctness and blinding.
-* `Cslib.Crypto.Protocols.DistanceAwareOT.fuzzyPSI_of_daROT_correct`,
+* `Cslib.Crypto.Protocols.DistanceAwareOT.idealKeys_add`: key-sum lemma decomposing the sum of two
+  independent `idealKeys` draws into `idealKeys G (b₁ && b₂)` plus a uniform first receiver key.
+* `Cslib.Crypto.Protocols.DistanceAwareOT.mem_psiOutput_iff`, `.fuzzyPSI_of_daROT_correct`,
   `.fuzzyPSI_of_daROT_receiver_private`, `.fuzzyPSI_of_daROT_pairwisePattern_sim`,
-  `.fuzzyPSI_falsePositive_le`: fuzzy PSI zero false negatives, exact `(keyS, viewS)` receiver
-  privacy, pairwise-pattern receiver-view simulation, and `nX * nY / |G|` false-positive bound.
+  `.fuzzyPSI_falsePositive_le`, `.fuzzyPSI_psiOutput_falsePositive_le`: output membership, zero
+  false negatives, exact `(keyS, viewS)` receiver privacy, pairwise-pattern receiver-view
+  simulation, and `nX * nY / |G|` collision and output false-positive bounds.
 
 ## References
 
@@ -171,10 +173,6 @@ variable {G : Type} [Fintype G] [Nonempty G] [AddCommGroup G]
   [DecidableRel N₁] [DecidableRel N₂]
   (P₁ : DaROTProtocol X₁ Y₁ N₁ G Ω₁ VS₁ VR₁) (P₂ : DaROTProtocol X₂ Y₂ N₂ G Ω₂ VS₂ VR₂)
 
-private noncomputable def prodSimR (y : Y₁ × Y₂) (K : G) : PMF (VR₁ × VR₂) :=
-  (PMF.uniformOfFintype G).bind fun k =>
-    (P₁.simR y.1 k).bind fun v₁ => (P₂.simR y.2 (K - k)).map fun v₂ => (v₁, v₂)
-
 private theorem prod_joint_eq (x : X₁ × X₂) (y : Y₁ × Y₂) :
     (((P₁.exec x.1 y.1).bind fun ω₁ => (P₂.exec x.2 y.2).map fun ω₂ => (ω₁, ω₂)).map
         fun ω => (⟨P₁.keyS ω.1 + P₂.keyS ω.2, P₁.keyR ω.1 + P₂.keyR ω.2,
@@ -191,23 +189,29 @@ private theorem prod_receiver_sim (x : X₁ × X₂) (y : Y₁ × Y₂) :
         fun ω => (⟨P₁.keyS ω.1 + P₂.keyS ω.2, P₁.keyR ω.1 + P₂.keyR ω.2,
           (P₁.viewR ω.1, P₂.viewR ω.2)⟩ : ReceiverJoint G (VR₁ × VR₂))) =
       (idealKeys G (decide (N₁ x.1 y.1 ∧ N₂ x.2 y.2))).bind fun p =>
-        (prodSimR P₁ P₂ y p.2).map fun v => ⟨p.1, p.2, v⟩ := by
+        ((PMF.uniformOfFintype G).bind fun k =>
+          (P₁.simR y.1 k).bind fun v₁ =>
+            (P₂.simR y.2 (p.2 - k)).map fun v₂ => (v₁, v₂)).map fun v => ⟨p.1, p.2, v⟩ := by
   rw [prod_joint_eq, P₁.receiver_sim, P₂.receiver_sim, Bool.decide_and]
   set H : KeySplit G → PMF (ReceiverJoint G (VR₁ × VR₂)) := fun t =>
     (P₁.simR y.1 t.firstR).bind fun v₁ => (P₂.simR y.2 (t.keyR - t.firstR)).map fun v₂ =>
       ⟨t.keyS, t.keyR, (v₁, v₂)⟩ with hH
   have hR : ((idealKeys G (decide (N₁ x.1 y.1) && decide (N₂ x.2 y.2))).bind fun p =>
-      (prodSimR P₁ P₂ y p.2).map fun v => (⟨p.1, p.2, v⟩ : ReceiverJoint G (VR₁ × VR₂))) =
+      ((PMF.uniformOfFintype G).bind fun k =>
+        (P₁.simR y.1 k).bind fun v₁ =>
+          (P₂.simR y.2 (p.2 - k)).map fun v₂ => (v₁, v₂)).map
+            fun v => (⟨p.1, p.2, v⟩ : ReceiverJoint G (VR₁ × VR₂))) =
       ((idealKeys G (decide (N₁ x.1 y.1) && decide (N₂ x.2 y.2))).bind fun p =>
         (PMF.uniformOfFintype G).map fun k => (⟨p.1, p.2, k⟩ : KeySplit G)).bind H := by
-    simp only [prodSimR, hH, pmf_norm, Function.comp_def]
+    simp only [hH, pmf_norm, Function.comp_def]
   rw [hR, ← idealKeys_add]
   simp only [hH, pmf_norm, Function.comp_def, add_sub_cancel_left]
   pmf_swap
 
 /-- **Sum composition of two `da-ROT`s**: running two independent `da-ROT`s and summing the keys
-gives a `da-ROT` for the conjunction of the proximity relations. -/
-noncomputable def prod :
+gives a `da-ROT` for the conjunction of the proximity relations, with composed sub-protocol views
+`(P₁.viewS, P₂.viewS)` and `(P₁.viewR, P₂.viewR)`. -/
+@[expose] noncomputable def prod :
     DaROTProtocol (X₁ × X₂) (Y₁ × Y₂) (fun x y => N₁ x.1 y.1 ∧ N₂ x.2 y.2) G (Ω₁ × Ω₂)
       (VS₁ × VS₂) (VR₁ × VR₂) where
   exec x y := (P₁.exec x.1 y.1).bind fun ω₁ => (P₂.exec x.2 y.2).map fun ω₂ => (ω₁, ω₂)
@@ -215,7 +219,8 @@ noncomputable def prod :
   keyR ω := P₁.keyR ω.1 + P₂.keyR ω.2
   viewS ω := (P₁.viewS ω.1, P₂.viewS ω.2)
   viewR ω := (P₁.viewR ω.1, P₂.viewR ω.2)
-  simR := prodSimR P₁ P₂
+  simR y K := (PMF.uniformOfFintype G).bind fun k =>
+    (P₁.simR y.1 k).bind fun v₁ => (P₂.simR y.2 (K - k)).map fun v₂ => (v₁, v₂)
   receiver_private x y y' := by
     have h (y : Y₁ × Y₂) :
         (((P₁.exec x.1 y.1).bind fun ω₁ => (P₂.exec x.2 y.2).map fun ω₂ => (ω₁, ω₂)).map
@@ -225,7 +230,7 @@ noncomputable def prod :
               (a.1 + b.1, (a.2, b.2))) := by
       simp only [pmf_norm, Function.comp_def]
     rw [h y, h y', P₁.receiver_private x.1 y.1 y'.1, P₂.receiver_private x.2 y.2 y'.2]
-  receiver_sim := prod_receiver_sim P₁ P₂
+  receiver_sim x y := by exact prod_receiver_sim P₁ P₂ x y
 
 end Prod
 
@@ -234,9 +239,9 @@ section Reindex
 variable {G : Type} [Fintype G] [Nonempty G] {X Y : Type} {Near : X → Y → Prop}
   [DecidableRel Near] {Ω VS VR : Type}
 
-/-- The always-near `da-ROT` (both parties receive the same uniform key); unit of sum composition.
--/
-noncomputable def trivial (X Y : Type) (G : Type) [Fintype G] [Nonempty G] :
+/-- The always-near `da-ROT` (both parties receive the same uniform shared key with empty views);
+unit of sum composition and degenerate `d = 0` base case of `daROTLinfOf1D`. -/
+@[expose] noncomputable def trivial (X Y : Type) (G : Type) [Fintype G] [Nonempty G] :
     DaROTProtocol X Y (fun _ _ => True) G G Unit Unit where
   exec _ _ := PMF.uniformOfFintype G
   keyS k := k
@@ -250,8 +255,8 @@ noncomputable def trivial (X Y : Type) (G : Type) [Fintype G] [Nonempty G] :
     exact (PMF.bind_pure_comp _ _).symm
 
 /-- Reindex a `da-ROT` along input maps. -/
-def comap (P : DaROTProtocol X Y Near G Ω VS VR) {X' Y' : Type} (f : X' → X) (g : Y' → Y) :
-    DaROTProtocol X' Y' (fun x y => Near (f x) (g y)) G Ω VS VR where
+@[expose] def comap (P : DaROTProtocol X Y Near G Ω VS VR) {X' Y' : Type} (f : X' → X)
+    (g : Y' → Y) : DaROTProtocol X' Y' (fun x y => Near (f x) (g y)) G Ω VS VR where
   exec x y := P.exec (f x) (g y)
   keyS := P.keyS
   keyR := P.keyR
@@ -262,8 +267,9 @@ def comap (P : DaROTProtocol X Y Near G Ω VS VR) {X' Y' : Type} (f : X' → X) 
   receiver_sim x y := P.receiver_sim (f x) (g y)
 
 /-- Replace the proximity relation by a pointwise equivalent one. -/
-def congrNear (P : DaROTProtocol X Y Near G Ω VS VR) {Near' : X → Y → Prop} [DecidableRel Near']
-    (h : ∀ x y, Near x y ↔ Near' x y) : DaROTProtocol X Y Near' G Ω VS VR where
+@[expose] def congrNear (P : DaROTProtocol X Y Near G Ω VS VR) {Near' : X → Y → Prop}
+    [DecidableRel Near'] (h : ∀ x y, Near x y ↔ Near' x y) :
+    DaROTProtocol X Y Near' G Ω VS VR where
   exec := P.exec
   keyS := P.keyS
   keyR := P.keyR
@@ -282,55 +288,48 @@ section Linf
 variable {G : Type} [Fintype G] [Nonempty G] [AddCommGroup G] {X Y : Type}
   {Near : X → Y → Prop} [DecidableRel Near] {Ω VS VR : Type}
 
-/-- Execution outcomes of the `d`-fold sum composition. -/
+/-- Execution outcomes of the `d`-fold sum composition (`G` at the degenerate `d = 0` base case;
+the `d`-fold product of `Ω` for every `d ≥ 1`). -/
 @[expose] def LinfOutcome (G Ω : Type) : ℕ → Type
   | 0 => G
-  | d + 1 => Ω × LinfOutcome G Ω d
+  | 1 => Ω
+  | d + 2 => Ω × LinfOutcome G Ω (d + 1)
 
-/-- Views of the `d`-fold sum composition. -/
+/-- Views of the `d`-fold sum composition (`Unit` at `d = 0`; the `d`-fold product of `V` for
+every `d ≥ 1`). -/
 @[expose] def LinfView (V : Type) : ℕ → Type
   | 0 => Unit
-  | d + 1 => V × LinfView V d
+  | 1 => V
+  | d + 2 => V × LinfView V (d + 1)
 
-/-- **`L_∞` `da-ROT` from 1D `da-ROT` via key summation**: runs `d` independent copies of `P` and
-sums the sender and receiver keys, realizing `∀ j, Near (x j) (y j)`. -/
-noncomputable def daROTLinfOf1D (P : DaROTProtocol X Y Near G Ω VS VR) :
+/-- **`L_∞` `da-ROT` from 1D `da-ROT` via key summation**: for every `d ≥ 1`, runs `d` independent
+copies of `P` and sums only their `d` sender and receiver keys, realizing `∀ j, Near (x j) (y j)`
+with no extra shared-key draw. The `d = 0` branch is the degenerate empty-coordinate shared-key base
+case (`DaROTProtocol.trivial`). -/
+@[expose] noncomputable def daROTLinfOf1D (P : DaROTProtocol X Y Near G Ω VS VR) :
     (d : ℕ) → DaROTProtocol (Fin d → X) (Fin d → Y) (fun x y => ∀ j, Near (x j) (y j)) G
       (LinfOutcome G Ω d) (LinfView VS d) (LinfView VR d)
   | 0 => (DaROTProtocol.trivial (Fin 0 → X) (Fin 0 → Y) G).congrNear fun _ _ => by simp
-  | d + 1 => ((P.prod (daROTLinfOf1D P d)).comap (fun x : Fin (d + 1) → X => (x 0, Fin.tail x))
-      (fun y : Fin (d + 1) → Y => (y 0, Fin.tail y))).congrNear fun x y => by
+  | 1 => (P.comap (fun x : Fin 1 → X => x 0) (fun y : Fin 1 → Y => y 0)).congrNear fun x y => by
+      simp only [Fin.forall_fin_one]
+  | d + 2 => ((P.prod (daROTLinfOf1D P (d + 1))).comap
+      (fun x : Fin (d + 2) → X => (x 0, Fin.tail x))
+      (fun y : Fin (d + 2) → Y => (y 0, Fin.tail y))).congrNear fun x y => by
         simp only [Fin.forall_fin_succ, Fin.tail]
 
-/-- The `L_∞` sender key is the sum of the coordinate keys. -/
+/-- The `L_∞` sender key at dimension `d + 2` is the sum of the first coordinate key and the
+remaining `d + 1` coordinate keys. -/
 theorem daROT_Linf_keyS_succ (P : DaROTProtocol X Y Near G Ω VS VR) (d : ℕ)
-    (ω : Ω × LinfOutcome G Ω d) :
-    (daROTLinfOf1D P (d + 1)).keyS ω = P.keyS ω.1 + (daROTLinfOf1D P d).keyS ω.2 := by
+    (ω : Ω × LinfOutcome G Ω (d + 1)) :
+    (daROTLinfOf1D P (d + 2)).keyS ω = P.keyS ω.1 + (daROTLinfOf1D P (d + 1)).keyS ω.2 :=
   rfl
 
-/-- The `L_∞` receiver key is the sum of the coordinate keys. -/
+/-- The `L_∞` receiver key at dimension `d + 2` is the sum of the first coordinate key and the
+remaining `d + 1` coordinate keys. -/
 theorem daROT_Linf_keyR_succ (P : DaROTProtocol X Y Near G Ω VS VR) (d : ℕ)
-    (ω : Ω × LinfOutcome G Ω d) :
-    (daROTLinfOf1D P (d + 1)).keyR ω = P.keyR ω.1 + (daROTLinfOf1D P d).keyR ω.2 := by
+    (ω : Ω × LinfOutcome G Ω (d + 1)) :
+    (daROTLinfOf1D P (d + 2)).keyR ω = P.keyR ω.1 + (daROTLinfOf1D P (d + 1)).keyR ω.2 :=
   rfl
-
-/-- **`L_∞` correctness**: if every coordinate is near, the summed keys agree. -/
-theorem daROT_Linf_correct (P : DaROTProtocol X Y Near G Ω VS VR) {d : ℕ} {x : Fin d → X}
-    {y : Fin d → Y} (h : ∀ j, Near (x j) (y j)) {ω : LinfOutcome G Ω d}
-    (hω : ω ∈ ((daROTLinfOf1D P d).exec x y).support) :
-    (daROTLinfOf1D P d).keyR ω = (daROTLinfOf1D P d).keyS ω :=
-  (daROTLinfOf1D P d).daROT_correct h hω
-
-/-- **`L_∞` blinding**: if even one coordinate is far, the summed key pair is uniform on `G × G`.
--/
-theorem daROT_Linf_outOfRange_uniform (P : DaROTProtocol X Y Near G Ω VS VR) {d : ℕ}
-    {x : Fin d → X} {y : Fin d → Y} (h : ∃ j, ¬ Near (x j) (y j)) :
-    ((daROTLinfOf1D P d).exec x y).map
-        (fun ω => ((daROTLinfOf1D P d).keyS ω, (daROTLinfOf1D P d).keyR ω)) =
-      PMF.uniformOfFintype (G × G) :=
-  (daROTLinfOf1D P d).daROT_outOfRange_uniform fun hall =>
-    let ⟨j, hj⟩ := h
-    hj (hall j)
 
 end Linf
 
@@ -346,7 +345,7 @@ noncomputable def psiExec (xs : Fin nX → X) (ys : Fin nY → Y) : PMF (Fin nX 
   PMF.piFin fun i => PMF.piFin fun j => P.exec (xs i) (ys j)
 
 /-- Receiver's fuzzy PSI output: indices `j` whose key matches the sender's key for some `i`. -/
-noncomputable def psiOutput [DecidableEq G] (ω : Fin nX → Fin nY → Ω) : Finset (Fin nY) :=
+@[expose] def psiOutput [DecidableEq G] (ω : Fin nX → Fin nY → Ω) : Finset (Fin nY) :=
   Finset.univ.filter fun j => ∃ i, P.keyR (ω i j) = P.keyS (ω i j)
 
 /-- Sender's fuzzy PSI view: its `da-ROT` keys and views `(keyS, viewS)` across all `(i, j)`. -/
@@ -364,18 +363,39 @@ noncomputable def psiSimR (ys : Fin nY → Y) (b : Fin nX → Fin nY → Bool) :
   PMF.piFin fun i => PMF.piFin fun j =>
     (idealKeys G (b i j)).bind fun q => (P.simR (ys j) q.2).map fun v => ⟨q.1, q.2, v⟩
 
-private theorem psiExec_map_eval (xs : Fin nX → X) (ys : Fin nY → Y) (i : Fin nX) (j : Fin nY) :
+/-- Marginal law of entry `(i, j)` in `psiExec`. -/
+theorem psiExec_map_eval (xs : Fin nX → X) (ys : Fin nY → Y) (i : Fin nX) (j : Fin nY) :
     (psiExec P xs ys).map (fun ω => ω i j) = P.exec (xs i) (ys j) := by
   rw [show (fun ω : Fin nX → Fin nY → Ω => ω i j) = (fun r => r j) ∘ (fun ω => ω i) from rfl,
     ← PMF.map_comp, psiExec, PMF.piFin_map_eval, PMF.piFin_map_eval]
 
+/-- Support characterization of `psiExec`: an outcome matrix lies in the support iff every entry
+`(i, j)` lies in the support of `P.exec (xs i) (ys j)`. -/
+theorem mem_support_psiExec_iff (xs : Fin nX → X) (ys : Fin nY → Y) (ω : Fin nX → Fin nY → Ω) :
+    ω ∈ (psiExec P xs ys).support ↔ ∀ i j, ω i j ∈ (P.exec (xs i) (ys j)).support := by
+  simp only [psiExec, PMF.mem_support_piFin_iff]
+
+/-- Marginal law of entry `(i, j)` in `psiSimR`. -/
+theorem psiSimR_map_eval (ys : Fin nY → Y) (b : Fin nX → Fin nY → Bool)
+    (i : Fin nX) (j : Fin nY) :
+    (psiSimR P ys b).map (fun v => v i j) =
+      (idealKeys G (b i j)).bind fun q => (P.simR (ys j) q.2).map fun v => ⟨q.1, q.2, v⟩ := by
+  rw [show (fun v : Fin nX → Fin nY → ReceiverJoint G VR => v i j) =
+      (fun r => r j) ∘ (fun v => v i) from rfl,
+    ← PMF.map_comp, psiSimR, PMF.piFin_map_eval, PMF.piFin_map_eval]
+
+/-- Membership characterization of `psiOutput`: `j` is output iff some sender entry `i` produces a
+matching key pair `P.keyR (ω i j) = P.keyS (ω i j)`. -/
+theorem mem_psiOutput_iff [DecidableEq G] (ω : Fin nX → Fin nY → Ω) (j : Fin nY) :
+    j ∈ psiOutput P ω ↔ ∃ i, P.keyR (ω i j) = P.keyS (ω i j) := by
+  simp only [psiOutput, Finset.mem_filter, Finset.mem_univ, true_and]
+
 /-- **Zero false negatives**: every `y_j` near some `x_i` is included in `psiOutput`. -/
 theorem fuzzyPSI_of_daROT_correct [DecidableEq G] {xs : Fin nX → X} {ys : Fin nY → Y}
     {ω : Fin nX → Fin nY → Ω} (hω : ω ∈ (psiExec P xs ys).support) {i : Fin nX} {j : Fin nY}
-    (h : Near (xs i) (ys j)) : j ∈ psiOutput P ω := by
-  simp only [psiOutput, Finset.mem_filter, Finset.mem_univ, true_and]
-  have hij := (PMF.mem_support_piFin_iff _ _).mp ((PMF.mem_support_piFin_iff _ _).mp hω i) j
-  exact ⟨i, P.daROT_correct h hij⟩
+    (h : Near (xs i) (ys j)) : j ∈ psiOutput P ω :=
+  (mem_psiOutput_iff P ω j).mpr
+    ⟨i, P.daROT_correct h ((mem_support_psiExec_iff P xs ys ω).mp hω i j)⟩
 
 /-- **Exact receiver privacy**: the sender's joint key-and-view matrix `psiSenderView` has the
 same law for all receiver sets (standalone corrupt-sender input privacy for one-way PSI). -/
@@ -414,8 +434,8 @@ private theorem uniform_pair_diag :
   rw [hcard, Fintype.card_prod, Nat.cast_mul, ENNReal.mul_inv (Or.inl h0) (Or.inl ht),
     ← mul_assoc, ENNReal.mul_inv_cancel h0 ht, one_mul]
 
-/-- **False-positive bound**: the probability that any far pair `(x_i, y_j)` produces colliding
-keys is at most `nX * nY / |G|`. -/
+/-- **False-positive key-collision bound**: the probability that any far pair `(x_i, y_j)` produces
+colliding keys is at most `nX * nY / |G|`. -/
 theorem fuzzyPSI_falsePositive_le (xs : Fin nX → X) (ys : Fin nY → Y) :
     (psiExec P xs ys).toOuterMeasure
         {ω | ∃ i j, ¬ Near (xs i) (ys j) ∧ P.keyS (ω i j) = P.keyR (ω i j)} ≤
@@ -452,33 +472,67 @@ theorem fuzzyPSI_falsePositive_le (xs : Fin nX → X) (ys : Fin nY → Y) :
         Finset.sum_le_sum fun ij _ => hterm ij
     _ = _ := by simp [Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
 
+/-- **Output false-positive bound**: the probability that `psiOutput` contains an index `j` that is
+far from every sender input `x_i` is at most `nX * nY / |G|`. -/
+theorem fuzzyPSI_psiOutput_falsePositive_le [DecidableEq G] (xs : Fin nX → X) (ys : Fin nY → Y) :
+    (psiExec P xs ys).toOuterMeasure
+        {ω | ∃ j ∈ psiOutput P ω, ∀ i, ¬ Near (xs i) (ys j)} ≤
+      (nX * nY : ℝ≥0∞) * (Fintype.card G : ℝ≥0∞)⁻¹ := by
+  refine (MeasureTheory.measure_mono ?_).trans (fuzzyPSI_falsePositive_le P xs ys)
+  rintro ω ⟨j, hj, hfar⟩
+  obtain ⟨i, heq⟩ := (mem_psiOutput_iff P ω j).mp hj
+  exact ⟨i, j, hfar i, heq.symm⟩
+
 end PSI
 
 /-! ### 3. Concrete Non-Vacuity Witness -/
 
 /- Concrete witness on 2D `L_∞` (`δ = 2`, `G = ZMod 17`) built from `daROT1DOfBatchOT`: verifies
-near match `(1, 1)` vs `(0, 0)`, single-coordinate far blinding `(0, 5)` vs `(0, 0)`, exact
-fuzzy PSI near inclusion at `x = ![1, 5]`, `y = ![0, 7]`, and the false-positive bound
-`4 / 17 < 1` for `nX = nY = 2`. -/
+that 2D `daROTLinfOf1D` sums exactly two 1D keys with no trailing shared key (`LinfOutcome` is
+`BOTOutcome 8 (ZMod 17) × BOTOutcome 8 (ZMod 17)`), near match `(1, 1)` vs `(0, 0)`,
+single-coordinate far blinding `(0, 5)` vs `(0, 0)`, both positive (`0 ∈ psiOutput`) and negative
+(`1 ∉ psiOutput`) fuzzy PSI output membership on `xs = ![0, 0]`, `ys = ![0, 7]`, and the output
+false-positive bound `4 / 17 < 1` for `nX = nY = 2`. -/
 private example :
     let P1D := daROT1DOfBatchOT (ZMod 17) (fun (x : ℕ) (t : Fin 8) => NatNear 2 x t)
+    (∀ ω : BOTOutcome 8 (ZMod 17) × BOTOutcome 8 (ZMod 17),
+      (daROTLinfOf1D P1D 2).keyS ω = P1D.keyS ω.1 + P1D.keyS ω.2) ∧
     (∀ ω ∈ ((daROTLinfOf1D P1D 2).exec ![1, 1] ![0, 0]).support,
       (daROTLinfOf1D P1D 2).keyR ω = (daROTLinfOf1D P1D 2).keyS ω) ∧
     (((daROTLinfOf1D P1D 2).exec ![0, 5] ![0, 0]).map
         (fun ω => ((daROTLinfOf1D P1D 2).keyS ω, (daROTLinfOf1D P1D 2).keyR ω)) =
       PMF.uniformOfFintype (ZMod 17 × ZMod 17)) ∧
-    (∀ ω ∈ (psiExec P1D ![1, 5] ![0, 7]).support, 0 ∈ psiOutput P1D ω) ∧
+    (∃ ω ∈ (psiExec P1D ![0, 0] ![0, 7]).support,
+      0 ∈ psiOutput P1D ω ∧ 1 ∉ psiOutput P1D ω) ∧
     (∀ (xs : Fin 2 → ℕ) (ys : Fin 2 → Fin 8),
       (psiExec P1D xs ys).toOuterMeasure
-          {ω | ∃ i j, ¬ NatNear 2 (xs i) (ys j) ∧
-            P1D.keyS (ω i j) = P1D.keyR (ω i j)} < 1) := by
+          {ω | ∃ j ∈ psiOutput P1D ω, ∀ i, ¬ NatNear 2 (xs i) (ys j)} < 1) := by
   intro P1D
-  refine ⟨fun ω hω => daROT_Linf_correct _ (by decide) hω,
-    daROT_Linf_outOfRange_uniform _ ⟨1, by decide⟩,
-    fun ω hω => fuzzyPSI_of_daROT_correct P1D hω (i := 0) (j := 0) (by decide),
-    fun xs ys => ?_⟩
-  refine (fuzzyPSI_falsePositive_le P1D xs ys).trans_lt ?_
-  rw [ZMod.card, ← div_eq_mul_inv, ENNReal.div_lt_iff (by norm_num) (by norm_num)]
-  norm_num
+  refine ⟨fun _ => rfl,
+    fun ω hω => (daROTLinfOf1D P1D 2).daROT_correct (by decide) hω,
+    (daROTLinfOf1D P1D 2).daROT_outOfRange_uniform (not_forall.mpr ⟨1, by decide⟩),
+    ?_, fun xs ys => ?_⟩
+  · obtain ⟨ω_near, hnear⟩ := (P1D.exec 0 0).support_nonempty
+    have hfar_pair : ((0 : ZMod 17), (1 : ZMod 17)) ∈
+        ((P1D.exec 0 7).map fun ω => (P1D.keyS ω, P1D.keyR ω)).support := by
+      rw [P1D.daROT_outOfRange_uniform (by decide : ¬ NatNear 2 0 (7 : Fin 8))]
+      simp [PMF.mem_support_iff]
+    obtain ⟨ω_far, hfar, hkeys⟩ := (PMF.mem_support_map_iff _ _ _).mp hfar_pair
+    refine ⟨fun _ j => if j = 0 then ω_near else ω_far,
+      (mem_support_psiExec_iff P1D ![0, 0] ![0, 7] _).mpr fun i j => ?_,
+      ?_, ?_⟩
+    · fin_cases i <;> fin_cases j <;> simpa using ‹_›
+    · refine fuzzyPSI_of_daROT_correct P1D
+        ((mem_support_psiExec_iff P1D ![0, 0] ![0, 7] _).mpr fun i j => ?_)
+        (i := 0) (j := 0) (by decide)
+      fin_cases i <;> fin_cases j <;> simpa using ‹_›
+    · rw [mem_psiOutput_iff]
+      rintro ⟨i, heq⟩
+      have h01 : P1D.keyS ω_far = 0 ∧ P1D.keyR ω_far = 1 := Prod.mk.inj hkeys
+      simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, h01.1, h01.2] at heq
+      exact (by decide : (1 : ZMod 17) ≠ 0) heq
+  · refine (fuzzyPSI_psiOutput_falsePositive_le P1D xs ys).trans_lt ?_
+    rw [ZMod.card, ← div_eq_mul_inv, ENNReal.div_lt_iff (by norm_num) (by norm_num)]
+    norm_num
 
 end Cslib.Crypto.Protocols.DistanceAwareOT
