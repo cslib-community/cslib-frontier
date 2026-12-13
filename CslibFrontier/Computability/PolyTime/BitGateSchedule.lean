@@ -12,17 +12,22 @@ public import CslibFrontier.Computability.PolyTime.BitGateLooping
 public import CslibFrontier.Foundations.Combinatorics.BitGateProduct
 public import Mathlib.Data.List.Forall2
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
-# Executable V-shaped bit-gate schedules
+# Executable bit-gate schedules
 
 For a permutation that fixes the coordinates outside a given list of targets,
 `bitGateVShapeTables` constructs the table of each gate in the V-shaped split. The
 recursive step uses the computed middle permutation, and the singleton step uses the
 remaining permutation directly as a gate.
+
+`bitGateDownTables` inserts identity tables to fit the V-shaped split into repeated
+descending cycles of all coordinates.
 
 ## Main results
 
@@ -30,6 +35,10 @@ remaining permutation directly as a gate.
   whose successive lookups realize the input permutation.
 * `Cslib.computableInPolyTime_bitGateVShapeTables`: native polynomial time in the
   explicit input table and unary target indices.
+* `Cslib.bitGateDownTables_spec`: the padded tables follow the descending schedule
+  and realize the same permutation.
+* `Cslib.computableInPolyTime_bitGateDownTables`: native polynomial time for
+  generating the descending schedule and padding its V-shaped split.
 -/
 
 public section
@@ -92,6 +101,107 @@ theorem bitGateVShapeTables_spec {n : ℕ} (ts : List (Fin n))
         simp only [bitGateVShapeTables, List.map_cons, List.foldl_cons, List.foldl_append,
           List.foldl_nil]
         rw [(hrows w).1, hrun (C w), (hrows (B (C w))).2.2, ← hcompose]
+
+/-- Consume the next row at the first matching target, filling the other slots
+with the supplied identity table. -/
+private def padBitGateTables (identity : List ℕ) :
+    List ℕ → List ℕ → List (List ℕ) → List (List ℕ)
+  | [], _, _ => []
+  | i :: schedule, t :: targets, row :: rows =>
+    if i = t then row :: padBitGateTables identity schedule targets rows
+    else identity :: padBitGateTables identity schedule (t :: targets) (row :: rows)
+  | _ :: schedule, targets, rows => identity :: padBitGateTables identity schedule targets rows
+
+private theorem padBitGateTables_spec {n count : ℕ} {R : Fin n → List ℕ → Prop}
+    (identity : List ℕ) (hid : ∀ i, R i identity)
+    (hidRun : ∀ j < count, identity.getD j 0 = j)
+    (hrowRun : ∀ {i row}, R i row → ∀ j < count, row.getD j 0 < count)
+    {schedule targets : List (Fin n)} {rows : List (List ℕ)}
+    (hsub : targets.Sublist schedule) (hrows : List.Forall₂ R targets rows) :
+    let padded := padBitGateTables identity (schedule.map Fin.val) (targets.map Fin.val) rows
+    List.Forall₂ R schedule padded ∧
+      ∀ j < count, padded.foldl (fun k row => row.getD k 0) j =
+        rows.foldl (fun k row => row.getD k 0) j := by
+  induction schedule generalizing targets rows with
+  | nil =>
+    have ht := List.eq_nil_of_sublist_nil hsub
+    subst targets
+    cases hrows
+    exact ⟨.nil, fun _ _ => rfl⟩
+  | cons i schedule ih =>
+    cases hrows with
+    | nil =>
+      obtain ⟨hs, hfold⟩ := ih (List.nil_sublist schedule) List.Forall₂.nil
+      refine ⟨.cons (hid i) hs, ?_⟩
+      intro j hj
+      simpa only [List.map_nil, List.map_cons, padBitGateTables, List.foldl_cons, hidRun j hj] using
+        hfold j hj
+    | @cons t row targets rows hrow hrows =>
+      by_cases hit : i = t
+      · subst t
+        obtain ⟨hs, hfold⟩ := ih (List.cons_sublist_cons.mp hsub) hrows
+        simp only [List.map_cons, padBitGateTables, ↓reduceIte, List.foldl_cons]
+        exact ⟨.cons hrow hs, fun j hj => hfold _ (hrowRun hrow j hj)⟩
+      · obtain ⟨hs, hfold⟩ := ih (hsub.of_cons_of_ne (Ne.symm hit)) (.cons hrow hrows)
+        have hval : i.val ≠ t.val := fun h => hit (Fin.ext h)
+        simp only [List.map_cons, padBitGateTables, hval, ↓reduceIte, List.foldl_cons]
+        refine ⟨.cons (hid i) hs, fun j hj => ?_⟩
+        rw [hidRun j hj]
+        exact hfold j hj
+
+/-- Emit the tables for `n` cycles of the descending targets on width-`n` words.
+The identity rows use the length of the given permutation table. -/
+def bitGateDownTables (n : ℕ) (perm : List ℕ) : List (List ℕ) :=
+  let targets := (List.finRange n).reverse
+  padBitGateTables (List.range perm.length) ((downSchedule n).map Fin.val)
+    ((vShape targets).map Fin.val) (bitGateVShapeTables perm (targets.map Fin.val))
+
+/-- On a full width-`n` permutation table, every row implements a gate on the
+corresponding descending target. Successive lookups recover the input permutation. -/
+theorem bitGateDownTables_spec {n : ℕ} (π : Equiv.Perm (Fin n → ZMod 2))
+    (perm : List ℕ) (hlen : perm.length = 2 ^ n) :
+    let idx := (Equiv.piCongrRight fun _ : Fin n => BitString.bitEquiv.toEquiv).trans
+      (BitString.equivFin n)
+    (∀ w, perm.getD (idx w).val 0 = (idx (π w)).val) →
+      List.Forall₂ (fun i table =>
+        table.length = perm.length ∧
+          ∃ G, IsBitGate i G ∧ ∀ w, table.getD (idx w).val 0 = (idx (G w)).val)
+        (downSchedule n) (bitGateDownTables n perm) ∧
+      ∀ w, (bitGateDownTables n perm).foldl (fun j table => table.getD j 0) (idx w).val =
+        (idx (π w)).val := by
+  intro idx hperm
+  let targets := (List.finRange n).reverse
+  obtain ⟨hrows, hrun⟩ := bitGateVShapeTables_spec targets π perm hlen
+    (fun j hj _ => absurd (by simp [targets]) hj) hperm
+  have hsub : (vShape targets).Sublist (downSchedule n) := by
+    simpa [targets, downSchedule] using vShape_sublist_flatten_replicate targets
+  have hid (j : ℕ) (hj : j < 2 ^ n) : (List.range perm.length).getD j 0 = j := by
+    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_range, hlen] using hj),
+      List.getElem_range]
+  have hfits {i : Fin n} {row : List ℕ}
+      (h : row.length = perm.length ∧ ∃ G, IsBitGate i G ∧
+        ∀ w, row.getD (idx w).val 0 = (idx (G w)).val) (j : ℕ) (hj : j < 2 ^ n) :
+      row.getD j 0 < 2 ^ n := by
+    obtain ⟨v, hv⟩ := idx.surjective ⟨j, hj⟩
+    obtain ⟨_, G, _, hG⟩ := h
+    have he := hG v
+    rw [hv] at he
+    exact he ▸ (idx (G v)).isLt
+  obtain ⟨hp, hfold⟩ := padBitGateTables_spec (List.range perm.length)
+    (fun i => ⟨List.length_range, id, isBitGate_id i, fun w => hid _ (idx w).isLt⟩)
+    hid hfits hsub hrows
+  exact ⟨hp, fun w => (hfold _ (idx w).isLt).trans (hrun w)⟩
+
+/-- At width three the ascent uses the second and third cycles, with identity
+rows between its gates. The padded schedule still implements the eight-cycle. -/
+private example :
+    let perm := [1, 2, 3, 4, 5, 6, 7, 0]
+    let gates := bitGateVShapeTables perm [2, 1, 0]
+    let identity := List.range 8
+    let rows := bitGateDownTables 3 perm
+    rows = gates.take 3 ++
+        [identity, gates.getD 3 [], identity, gates.getD 4 [], identity, identity] ∧
+      identity.map (fun j => rows.foldl (fun i table => table.getD i 0) j) = perm := by decide
 
 /-- The accumulated outer gates and the permutation still to split. -/
 private structure GateScheduleState where
@@ -251,5 +361,135 @@ theorem computableInPolyTime_bitGateVShapeTables :
     simpa [initial] using
       (GateScheduleState.finish_fold (t :: ts) (initial (perm, t :: ts))
         (List.cons_ne_nil t ts)).symm
+
+/-- The unconsumed V-shaped targets and tables, followed by the reversed output. -/
+private structure GatePaddingState where
+  targets : List ℕ
+  rows : List (List ℕ)
+  outputRev : List (List ℕ)
+
+private abbrev encGateRow := encList encNat
+
+private enc_structure encGatePaddingState : GatePaddingState where
+  targets : (encList encUnary),
+  rows : (encList encGateRow),
+  outputRev : (encList encGateRow)
+
+/-- Fill the next slot, consuming the next gate only when its target matches. -/
+private def GatePaddingState.push (identity : List ℕ) (state : GatePaddingState)
+    (target : ℕ) : GatePaddingState :=
+  if state.targets.head? == some target && !state.rows.isEmpty then
+    ⟨state.targets.tail, state.rows.tail, state.rows.headD [] :: state.outputRev⟩
+  else
+    ⟨state.targets, state.rows, identity :: state.outputRev⟩
+
+private theorem GatePaddingState.reverse_fold (identity schedule : List ℕ)
+    (state : GatePaddingState) :
+    (schedule.foldl (GatePaddingState.push identity) state).outputRev.reverse =
+      state.outputRev.reverse ++ padBitGateTables identity schedule state.targets state.rows := by
+  induction schedule generalizing state with
+  | nil => simp [padBitGateTables]
+  | cons target schedule ih =>
+    rw [List.foldl_cons, ih]
+    rcases state with ⟨_ | ⟨t, ts⟩, _ | ⟨row, rows⟩, output⟩
+    · simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+    · simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+    · simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+    · by_cases ht : target = t
+      · subst t
+        simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+      · simp [GatePaddingState.push, padBitGateTables, ht, Ne.symm ht, List.append_assoc]
+
+private theorem GatePaddingState.push_size (identity : List ℕ) (state : GatePaddingState)
+    (target : ℕ) :
+    (encGatePaddingState (state.push identity target)).length ≤
+      (encGatePaddingState state).length + (2 * (encGateRow identity).length + 1) := by
+  rcases state with ⟨targets, _ | ⟨row, rows⟩, output⟩
+  · simp only [GatePaddingState.push, List.isEmpty_nil, Bool.not_true, Bool.and_false,
+      Bool.false_eq_true, ↓reduceIte]
+    enc_len [encGatePaddingState_apply, encGatePaddingStateFields]
+  · have htail := length_encList_sublist encUnary (List.tail_sublist targets)
+    by_cases ht : (targets.head? == some target) = true
+    · simp only [GatePaddingState.push, List.isEmpty_cons, Bool.not_false, Bool.and_true, ht,
+        ↓reduceIte, List.tail_cons, List.headD_cons]
+      enc_len [encGatePaddingState_apply, encGatePaddingStateFields]
+    · simp only [GatePaddingState.push, List.isEmpty_cons, Bool.not_false, Bool.and_true, ht,
+        Bool.false_eq_true, ↓reduceIte]
+      enc_len [encGatePaddingState_apply, encGatePaddingStateFields]
+
+private theorem padBitGateTables_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {identity schedule targets : γ → List ℕ} {rows : γ → List (List ℕ)}
+    (hid : ComputableInPolyTime identity enc encGateRow)
+    (hs : ComputableInPolyTime schedule enc (encList encUnary))
+    (ht : ComputableInPolyTime targets enc (encList encUnary))
+    (hr : ComputableInPolyTime rows enc (encList encGateRow)) :
+    ComputableInPolyTime (fun x => padBitGateTables (identity x) (schedule x) (targets x) (rows x))
+      enc (encList encGateRow) := by
+  let init (x : γ) : GatePaddingState := ⟨targets x, rows x, []⟩
+  have hinit : ComputableInPolyTime init enc encGatePaddingState := by polytime [init]
+  let stepEnc := encProd (encProd encGateRow encGatePaddingState) encUnary
+  have hstep : ComputableInPolyTime
+      (fun p : (List ℕ × GatePaddingState) × ℕ => p.1.2.push p.1.1 p.2)
+      stepEnc encGatePaddingState := by
+    have htargets : ComputableInPolyTime (fun p => p.1.2.targets) stepEnc (encList encUnary) := by
+      polytime [stepEnc]
+    have hrows : ComputableInPolyTime (fun p => p.1.2.rows) stepEnc (encList encGateRow) := by
+      polytime [stepEnc]
+    have htarget := ComputableInPolyTime.snd (encProd encGateRow encGatePaddingState) encUnary
+    have hmatch := ComputableInPolyTime.beq
+      ((ComputableInPolyTime.head? encUnary).comp htargets)
+      ((ComputableInPolyTime.optionSome encUnary).comp htarget)
+    have hremaining := ComputableInPolyTime.bool_not.comp
+      ((ComputableInPolyTime.listIsEmpty' encGateRow).comp hrows)
+    have hhead := (ComputableInPolyTime.headD (encA := encGateRow) []).comp hrows
+    unfold GatePaddingState.push
+    exact (ComputableInPolyTime.bool_and' hmatch hremaining).ite (by polytime [stepEnc])
+      (by polytime [stepEnc])
+  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
+    (step := GatePaddingState.push) hid hs hinit hstep
+    (((PolyBounded.const 2).mul hid.polyBounded_length).add (.const 1))
+    (fun x state target _ => state.push_size (identity x) target)
+  have hreverse : ComputableInPolyTime (fun state : GatePaddingState => state.outputRev.reverse)
+      encGatePaddingState (encList encGateRow) := by polytime
+  exact (hreverse.comp hfold).of_enc_eq fun x => by
+    rw [Function.comp_apply, GatePaddingState.reverse_fold]
+    rfl
+
+private theorem vShape_eq_append_reverse_dropLast {α : Type*} (targets : List α) :
+    vShape targets = targets ++ targets.dropLast.reverse := by
+  induction targets with
+  | nil => rfl
+  | cons t ts ih =>
+    cases ts with
+    | nil => rfl
+    | cons s ts =>
+      rw [vShape, ih, List.dropLast_cons_cons, List.reverse_cons]
+      simp [List.append_assoc]
+
+/-- The descending gate schedule is native polynomial-time in the unary word
+width and framed binary permutation table. Each padding step either transfers
+an existing gate row to the output or copies the fixed identity row. -/
+theorem computableInPolyTime_bitGateDownTables :
+    ComputableInPolyTime (fun p : ℕ × List ℕ => bitGateDownTables p.1 p.2)
+      (encProd encUnary (encList encNat)) (encList (encList encNat)) := by
+  let e := encProd encUnary encGateRow
+  let descending (p : ℕ × List ℕ) := (List.range p.1).reverse
+  let shape (p : ℕ × List ℕ) := descending p ++ (descending p).dropLast.reverse
+  have hw := ComputableInPolyTime.fst encUnary encGateRow
+  have hp := ComputableInPolyTime.snd encUnary encGateRow
+  have hdesc : ComputableInPolyTime descending e (encList encUnary) :=
+    (ComputableInPolyTime.listReverse encUnary).comp (ComputableInPolyTime.range.comp hw)
+  have hshape : ComputableInPolyTime shape e (encList encUnary) := by
+    simp only [shape, List.dropLast_eq_take]
+    polytime
+  have hs := (ComputableInPolyTime.flatten encUnary).comp
+    (ComputableInPolyTime.replicate hw hdesc)
+  have hid := ComputableInPolyTime.range_binary.comp
+    ((ComputableInPolyTime.length_list encNat).comp hp)
+  have hrows := computableInPolyTime_bitGateVShapeTables.comp (hp.prod hdesc)
+  refine (padBitGateTables_polyTime hid hs hshape hrows).of_enc_eq fun p => ?_
+  congr 1
+  simp [bitGateDownTables, downSchedule, descending, shape, vShape_eq_append_reverse_dropLast,
+    List.dropLast_eq_take, List.map_coe_finRange_eq_range]
 
 end Cslib

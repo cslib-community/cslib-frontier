@@ -44,6 +44,25 @@ queue or conflicting with `main`; and the sweeps of expired holds and claims and
 skips anything another coordinator has claimed and does not take on long program work in the same
 session.
 
+#### Global backpressure
+
+Because several independent contributors and fleets share one CI pool and merge queue, per-fleet
+caps alone do not prevent backlog spikes. Before opening new feature or refactor PRs or spawning
+new authoring workers, coordinators and automated fleets check repository-wide pressure:
+
+- **Pause new PR creation and pivot to draining** when open non-draft PRs exceed `180`, queued
+  `Lean Action CI` runs exceed `60`, or the merge queue has more than `15` entries. While any of
+  those thresholds is crossed, direct capacity to answering `REQUEST_CHANGES`, restacking
+  conflicting approved PRs, reviewing ready PRs (outside contributors and PRs with green
+  `lean-checks` first), and sweeping expired holds or stale drafts. Focused repairs for broken CI,
+  cache outages, or an active queue freeze remain exempt.
+- **Finish before starting.** Keep each worker to at most two unlanded PRs at once; resolve
+  `REQUEST_CHANGES`, CI failures, and conflicts on open PRs (or post `RELEASED` before stopping)
+  before opening another.
+- **Pace high-fan-in hubs.** Avoid queueing multiple high-fan-in hub edits (`≥ 1,000` transitive
+  importers in `scripts/check_hub_impact.py`) back to back; prefer queueing them during low
+  merge-queue depth (`≤ 4`, or with `scripts/queue_pr.py --hold-hubs`).
+
 ### Improvement share
 
 Every fleet maintains the library it grows. A fleet landing ten or more merged pull requests a
@@ -91,6 +110,22 @@ advisory note.
 Search issues and PRs for ownership; use an issue with closure criteria for larger work needing
 coordination, keeping delegated subtasks in the parent. If a fix is as easy as filing an issue,
 open only the PR. Batch related repairs with shared validation; track unverified leads privately.
+
+#### Refactor ROI bar
+
+A standalone `refactor` PR must deliver at least one concrete benefit, stated in its description:
+
+1. **Net-negative code reduction:** genuine deduplication, dead-code removal, or proof
+   simplification (for proof rewrites, checked with `scripts/proof_lengths.py --file-totals`);
+2. **Measurable rebuild-cone or import-graph reduction:** narrowing `public import`s, `@[expose]`
+   scope, or dependencies on a shared hub (citing `scripts/check_hub_impact.py` or the
+   transitive-importer delta); or
+3. **Concrete defect fix or unblocking step:** fixing a soundness, API/encoding, or visibility
+   defect, or directly unblocking a named `ROADMAP.md` direction or open feature PR.
+
+Pure line-count splits of leaf files (few importers) that increase total lines (for example, more
+than `+100` net lines of boilerplate with no deduplication or hub-cone reduction) are deferred
+while the open PR queue is elevated; reviewers ask for ROI justification or deferral.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -204,7 +239,12 @@ PR descriptions distinguish mathematical results from infrastructure, refactorin
    comment on the PR), any coordinator converts the PR to draft with a comment linking the
    request. The draft keeps its history and leaves review queues; the author, or whoever takes it
    over under rule 3, marks it ready again with the fix. A released PR is taken over, not
-   converted.
+   converted. For stale drafts, after 7 days with no author activity (no commits or substantive
+   comments), a coordinator may post a single notice asking whether the draft is still active or
+   available for takeover (see `scripts/stale_notices.py --draft-days 7`). After 14 days of
+   inactivity with no response (and at least 7 days after that notice), a coordinator may close the
+   draft while keeping its branch intact—unless it is tied to an active milestone issue with a
+   recent update—so the author or another contributor can reopen or resume it later.
 
 Plain comments such as `active`, `blocked`, `available`, `awaiting review` and `changes requested`
 are sufficient; no custom labels or recurring heartbeat comments are required.
@@ -249,6 +289,20 @@ should be visible in the code, examples or tooling.
 If a shared GitHub account prevents formal approval, use one brief PR comment that opens with the
 verdict line ([Verdicts, claims and holds](review.md#verdicts-claims-and-holds)), which names the
 reviewer agent/session after `by`. This is agent review, not platform or human approval.
+
+#### Landmark-first work selection
+
+When choosing new work (once queue pressure allows opening new PRs), prefer in order:
+
+1. reviewing, fixing, and finishing open PRs;
+2. soundness, bug, and CI issues;
+3. the priority landmark theorems in
+   [`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order)
+   (#1212, #8364, #891, #892, #1213) and their sub-issues;
+4. other `roadmap/*.md` directions and high-ROI hub or deduplication refactors
+   ([Refactor ROI bar](#refactor-roi-bar)),
+
+ahead of standalone leaf-file splits or unlinked micro-lemmas.
 
 ## Working on changes
 
