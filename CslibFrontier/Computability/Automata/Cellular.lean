@@ -37,7 +37,8 @@ radius-two rule could already read it.
 * `Cslib.CA.Recognizer.lightCone`: after `t` rounds, a cell depends only on the initial
   states within distance `t`.
 * `Cslib.CA.isRegular_subset_realTime`: every regular language over a finite alphabet is
-  recognizable in real time.
+  recognizable in real time. See `Cellular.RegularSeparation` for strictness on nonempty
+  alphabets.
 * `Cslib.CA.realTime_subset_linearTime`: a two-round simulation with one round of memory
   converts the exact real-time clock to the exact linear-time clock.
 * `Cslib.CA.endsWith_mem_languagesAt_iff`: over a nontrivial finite alphabet, testing the

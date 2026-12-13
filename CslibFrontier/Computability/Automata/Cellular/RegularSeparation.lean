@@ -11,7 +11,14 @@ public import CslibFrontier.Computability.Automata.Cellular
 import CslibFrontier.Computability.Languages.LSystem.Families
 
 /-!
-# A nonregular language in real time
+# Real-time cellular automata strictly extend the regular languages
+
+Over every nonempty finite alphabet, `Cslib.CA.isRegular_ssubset_realTime` strengthens
+`Cslib.CA.isRegular_subset_realTime` to a strict inclusion. The separating language
+consists of all words whose length is a power of two. Restricting to a single letter
+proves nonregularity, so the separation already holds over a unary alphabet.
+
+## Recognizing the witness
 
 Start every input cell at `1` and replace its bit by the XOR of its two neighbors. Blanks
 remain `0`. On a half-line of ones the origin sees `1` at rounds `0, 1, 3, 7, 15, …`.
@@ -22,10 +29,10 @@ twice. The odd cells alone therefore reproduce the same dynamics at half speed.
 
 ## Main results
 
+* `Cslib.CA.isRegular_ssubset_realTime`: strict inclusion over every nonempty finite alphabet.
 * `Cslib.CA.pow2Length_mem_realTime`: recognition over any finite alphabet.
 * `Cslib.Language.not_isRegular_pow2Length`: nonregularity over any nonempty alphabet,
   by restriction to the unary language of `Cslib.Language.pow2D0L`.
-* `Cslib.CA.isRegular_ssubset_realTime`: strict inclusion even over a singleton alphabet.
 -/
 
 public section
