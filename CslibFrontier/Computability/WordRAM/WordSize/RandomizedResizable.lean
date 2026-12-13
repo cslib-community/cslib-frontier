@@ -118,7 +118,7 @@ private theorem rSingleRel_eq_encode {r base w₁ w₂ : ℕ} {bgMem : ℕ → �
     (hscr : RSingleScratchZero r y) (hpre : ∀ a < base, y.mem a = bgMem a) :
     y = rSingleEncode r base w₁ w₂ bgMem src := by
   refine RData.ext (funext fun j => ?_)
-    (packedRMem_eq hw₂ (fun i _ => hrel.src_bounded.mem_fits i)
+    (packedRMem_eq hw₂
       (fun _ => hrel.tgt_bounded.zero_above) hrel.frontier_eq hrel.data_rel.packed hpre)
     hrel.frontier_eq
   dsimp only [rSingleEncode]

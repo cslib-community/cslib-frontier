@@ -554,28 +554,29 @@ register), target base `base` at `r * d`, logical width `w₁` at `r * d + 1`, a
   else if q = r * d + 1 then w₁
   else 0
 
-/-- Every entry of `multiEncodeRegs` fits in `w₂` bits once `2 ≤ w₂`, `base`, and `w₁` do. -/
-theorem multiEncodeRegs_fits {r d base w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hbase : Fits w₂ base)
+/-- Every entry of `multiEncodeRegs` fits in `w₂` bits once `base` and `w₁` do. -/
+theorem multiEncodeRegs_fits {r d base w₁ w₂ : ℕ} (hbase : Fits w₂ base)
     (hw₁ : Fits w₂ w₁) (srcRegs : Fin r → ℕ) (q : ℕ) :
     Fits w₂ (multiEncodeRegs r d base w₁ w₂ srcRegs q) := by
-  have hrad : 0 < radix w₂ := Nat.zero_lt_of_lt (one_lt_radix hw₂)
+  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
   dsimp only [multiEncodeRegs]
   split_ifs
-  · exact lt_trans (Nat.mod_lt _ hrad) (Nat.pow_lt_pow_right (by omega) (by omega))
+  · exact lt_of_lt_of_le (Nat.mod_lt _ hrad)
+      (Nat.pow_le_pow_right (by decide) (Nat.div_le_self w₂ 2))
   · exact hbase
   · exact hw₁
   · exact fits_zero w₂
 
 /-- Any `w₂`-bounded `Data (multiRegs r d)` matching `multiEncodeRegs` below `r * d + 2` and
 carrying a valid `PackedMem` image satisfies `MultiRel`. -/
-theorem multiEncodeRegs_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
+theorem multiEncodeRegs_multiRel {r d base S w₁ w₂ : ℕ}
     (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) {src : Data r} {tgt : Data (multiRegs r d)}
     (htb : tgt.Bounded w₂) (hsrc : ∀ i, Fits w₁ (src.regs i))
     (hregs : ∀ j : Fin (multiRegs r d), j.val < r * d + 2 →
       tgt.regs j = multiEncodeRegs r d base w₁ w₂ src.regs j.val)
     (hpack : PackedMem base S w₁ w₂ src.mem tgt.mem) :
     MultiRel r d base S w₁ w₂ src tgt := by
-  have hrad : 0 < radix w₂ := Nat.zero_lt_of_lt (one_lt_radix hw₂)
+  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
   have hdig (i : Fin r) (k : Fin d) :
       tgt.regs (multiLimb r d i k) = (src.regs i / radix w₂ ^ k.val) % radix w₂ := by
     have hlt := multiLimb_lt r d i k

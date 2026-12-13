@@ -1435,8 +1435,8 @@ theorem initBidirData_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
   have hmb' := hmb fun a _ => hbg a
   have hrb (q : Fin (multiRegs r d + r)) :
       Fits w₂ ((initBidirData r d base S w₁ w₂ x₀ bgMem).regs q) :=
-    multiEncodeRegs_fits hw₂ hbase hw₁_fit x₀.regs q.val
-  refine ⟨⟨hrb, hmb'⟩, multiEncodeRegs_multiRel hw₂ hcap ⟨fun _ => hrb _, hmb'⟩ hx₀.1
+    multiEncodeRegs_fits hbase hw₁_fit x₀.regs q.val
+  refine ⟨⟨hrb, hmb'⟩, multiEncodeRegs_multiRel hcap ⟨fun _ => hrb _, hmb'⟩ hx₀.1
     (fun _ _ => rfl) ⟨fun i hi => by
       simpa only [initBidirData, Data.comap_mem, hi, ↓reduceIte] using hp.read_eq i hi,
       hp.mem_lt, hp.trailing⟩, hout⟩

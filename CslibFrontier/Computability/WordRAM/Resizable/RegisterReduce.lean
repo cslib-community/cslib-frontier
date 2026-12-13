@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.RegisterReduce
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!

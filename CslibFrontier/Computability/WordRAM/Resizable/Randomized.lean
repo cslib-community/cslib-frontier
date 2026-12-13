@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 public import CslibFrontier.Probability.PMF.LoopExit
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.RestrictSupport
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
@@ -780,24 +779,20 @@ theorem ExecRCodeDist.lift_bind {α β : Type*} {r' w L : ℕ}
   classical
   let eS (y : {a : α // a ∈ μ₁.support}) : RData r' := e y.val
   have heS : Function.Injective eS := fun a b hab => Subtype.ext (he a.property b.property hab)
-  have hval := Cslib.Probability.PMF.restrictSupport_map_val μ₁
-  have hmap : μ₁.map e = (Cslib.Probability.PMF.restrictSupport μ₁).map eS :=
-    (congrArg (PMF.map e) hval.symm).trans (PMF.map_comp ..)
-  have hbind : μ₁.bind μ₂ = (Cslib.Probability.PMF.restrictSupport μ₁).bind fun y => μ₂ y.val :=
-    (congrArg (·.bind μ₂) hval.symm).trans (PMF.bind_map ..)
   refine ⟨Function.extend eS (fun y => (μ₂ y.val).map e₂) PMF.pure,
     Function.extend eS (fun y => T₂ y.val) (fun _ => 0), ?_, ?_, ?_⟩
   · intro z hz
     obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
     rw [show e y = eS ⟨y, hy⟩ from rfl, heS.extend_apply, heS.extend_apply]
     exact hstep y hy
-  · rw [hmap, hbind, PMF.bind_map, PMF.map_bind]
-    simp only [Function.comp_def, eS, heS.extend_apply]
-  · rw [hmap, Cslib.Probability.PMF.tsum_map_mul]
-    rw [Cslib.Probability.PMF.tsum_mul_congr_support _ fun y _ => heS.extend_apply _ _ y]
-    simp only [Cslib.Probability.PMF.restrictSupport_apply]
-    exact tsum_subtype_eq_of_support_subset (f := fun y => μ₁ y * T₂ y) (s := μ₁.support)
-      fun y hy => by_contra fun h0 => hy (by simp [(PMF.apply_eq_zero_iff μ₁ y).mpr h0])
+  · rw [PMF.bind_map, PMF.map_bind]
+    ext z
+    simp only [PMF.bind_apply, Function.comp_apply]
+    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun y hy =>
+      congrArg (fun p : PMF (RData r') => p z) (heS.extend_apply _ _ ⟨y, hy⟩)
+  · rw [Cslib.Probability.PMF.tsum_map_mul]
+    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun y hy =>
+      heS.extend_apply _ _ ⟨y, hy⟩
 
 private theorem loop_geometric_embed {α : Type*} {r' w L_p : ℕ}
     {g₁ : α → Prop} {c₂ : Cond r'} {body' : RCode B r'}
@@ -821,61 +816,36 @@ private theorem loop_geometric_embed {α : Type*} {r' w L_p : ℕ}
   let g₂ (u : RData r') := c₂.Holds u.toData
   let I₁ (z : α) := I z ∧ Inv z
   let Q₁ (z : α) := Q z ∧ Inv z
-  let S := {z : α // Probability.PMF.LoopStateInv g₁ I₁ Q₁ z}
-  have hSinv (u : S) : Inv u.val := u.property.elim (fun h => h.2.2) fun h => h.2.2
   have hinv₁ : ∀ z, I₁ z → g₁ z →
       ∀ y ∈ (μ₁ z).support, Probability.PMF.LoopStateInv g₁ I₁ Q₁ y :=
     fun z ⟨hIz, hiz⟩ hcz y hy =>
       (hinv z hIz hcz hiz y hy).elim (fun ⟨h1, h2⟩ => .inl ⟨h1, h2, hInv z hIz hcz hiz y hy⟩)
         (fun ⟨h1, h2⟩ => .inr ⟨h1, h2, hInv z hIz hcz hiz y hy⟩)
-  let eS (u : S) : RData r' := e u.val
-  have heS : Function.Injective eS := fun a b h => Subtype.ext (he (hSinv a) (hSinv b) h)
-  let μS (u : S) : PMF S :=
-    if h : g₁ u.val then
-      (Cslib.Probability.PMF.restrictSupport (μ₁ u.val)).map fun y =>
-        ⟨y.val, hinv₁ u.val (u.property.resolve_right fun hq => hq.1 h).2 h y.val y.property⟩
-    else PMF.pure u
+  let eS (u : {z : α // Inv z}) : RData r' := e u.val
+  have heS : Function.Injective eS := fun a b h => Subtype.ext (he a.property b.property h)
   let μ' := Function.extend eS (fun u => (μ₁ u.val).map e) PMF.pure
   let T' := Function.extend eS (fun u => T_body' u.val) fun _ => 0
   let I' (z' : RData r') := ∃ z, z' = e z ∧ I₁ z
   let Q' (z' : RData r') := ∃ z, z' = e z ∧ Q₁ z
   let hx₁ : Probability.PMF.LoopStateInv g₁ I₁ Q₁ x :=
     hx.elim (fun ⟨h1, h2⟩ => .inl ⟨h1, h2, hix⟩) fun ⟨h1, h2⟩ => .inr ⟨h1, h2, hix⟩
-  let hxS : S := ⟨x, hx₁⟩
-  have hmap₁ : Probability.PMF.loopExit g₁ μ₁ hxS.val =
-      (Probability.PMF.loopExit (fun u : S => g₁ u.val) μS hxS).map Subtype.val :=
-    Probability.PMF.loopExit_map (g := Subtype.val) (fun _ => Iff.rfl) (fun u hu => by
-      dsimp only [μS]
-      rw [dite_eq_left hu, PMF.map_comp]
-      exact (Cslib.Probability.PMF.restrictSupport_map_val (μ₁ u.val)).symm) hxS
-  have hmap₂ : Probability.PMF.loopExit g₂ μ' (eS hxS) =
-      (Probability.PMF.loopExit (fun u : S => g₁ u.val) μS hxS).map eS :=
-    Probability.PMF.loopExit_map (g := eS) (fun u => hc u.val (hSinv u)) (fun u hu => by
-      dsimp only [μ', μS]
-      rw [dite_eq_left hu, heS.extend_apply, PMF.map_comp]
-      change (μ₁ u.val).map e =
-        (Cslib.Probability.PMF.restrictSupport (μ₁ u.val)).map (e ∘ Subtype.val)
-      rw [← PMF.map_comp, Cslib.Probability.PMF.restrictSupport_map_val]) hxS
-  have heq : Probability.PMF.loopExit g₂ μ' (e x) = (Probability.PMF.loopExit g₁ μ₁ x).map e := by
-    change Probability.PMF.loopExit g₂ μ' (eS hxS) = (Probability.PMF.loopExit g₁ μ₁ hxS.val).map e
-    rw [hmap₂, hmap₁, PMF.map_comp]
-    rfl
-  have hμ' {z} (hI₁ : I₁ z) (hg : g₁ z) : μ' (e z) = (μ₁ z).map e :=
-    heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩
-  have hT' {z} (hI₁ : I₁ z) (hg : g₁ z) : T' (e z) = T_body' z :=
-    heS.extend_apply _ _ ⟨z, .inl ⟨hg, hI₁⟩⟩
+  have hμ' {z} (hiz : Inv z) : μ' (e z) = (μ₁ z).map e := heS.extend_apply _ _ ⟨z, hiz⟩
+  have hT' {z} (hiz : Inv z) : T' (e z) = T_body' z := heS.extend_apply _ _ ⟨z, hiz⟩
+  have heq : Probability.PMF.loopExit g₂ μ' (e x) = (Probability.PMF.loopExit g₁ μ₁ x).map e :=
+    Probability.PMF.loopExit_map_inv (g := e) (cond' := g₂) hinv₁
+      (fun u hu => hc u (hu.elim (·.2.2) (·.2.2))) (fun u hI₁ _ => hμ' hI₁.2) hx₁
   have hinv' : ∀ z', I' z' → g₂ z' →
       ∀ y' ∈ (μ' z').support, Probability.PMF.LoopStateInv g₂ I' Q' y' := by
     rintro _ ⟨z, rfl, hI₁⟩ hcz y' hy'
-    have hg : g₁ z := (hc z hI₁.2).mp hcz
-    rw [hμ' hI₁ hg] at hy'
+    rw [hμ' hI₁.2] at hy'
     supp_cases hy' with ⟨y, hy, rfl⟩
-    exact (hinv₁ z hI₁ hg y hy).elim (fun ⟨h1, h2⟩ => .inl ⟨(hc y h2.2).mpr h1, y, rfl, h2⟩)
+    exact (hinv₁ z hI₁ ((hc z hI₁.2).mp hcz) y hy).elim
+      (fun ⟨h1, h2⟩ => .inl ⟨(hc y h2.2).mpr h1, y, rfl, h2⟩)
       fun ⟨h1, h2⟩ => .inr ⟨mt (hc y h2.2).mp h1, y, rfl, h2⟩
   have hp' : ∀ z', I' z' → g₂ z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬g₂ y'} := by
     rintro _ ⟨z, rfl, hI₁⟩ hcz
     have hg : g₁ z := (hc z hI₁.2).mp hcz
-    rw [hμ' hI₁ hg, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    rw [hμ' hI₁.2, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
     refine (hp z hI₁.1 hg hI₁.2).trans_eq (by
       rw [PMF.toOuterMeasure_apply]
       refine tsum_congr fun y => ?_
@@ -885,12 +855,11 @@ private theorem loop_geometric_embed {α : Type*} {r' w L_p : ℕ}
   refine ⟨heq ▸ ExecRCodeDist.loop_geometric (μ_body := μ') (T_body := T') I' Q' hp_pos hp_top
     (fun _ ⟨z, hz, hI₁⟩ hcz => by
       subst hz
-      have hg : g₁ z := (hc z hI₁.2).mp hcz
-      rw [hμ' hI₁ hg, hT' hI₁ hg]
-      exact hbody z hI₁.1 hg hI₁.2)
+      rw [hμ' hI₁.2, hT' hI₁.2]
+      exact hbody z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2)
     (fun _ ⟨z, hz, hI₁⟩ hcz => by
       subst hz
-      rw [hT' hI₁ ((hc z hI₁.2).mp hcz)]
+      rw [hT' hI₁.2]
       exact hB z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2)
     hinv' hp'
     (fun _ hcz ⟨z, hz, hQ₁⟩ => by

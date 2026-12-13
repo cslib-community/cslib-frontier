@@ -74,7 +74,8 @@ the source program (and `0` when none appear).
 * `Cslib.WordRAM.WordSize.packedRMem`, `rSingleRegs`, `rSingleSizeReg`, `rSingleResizeMap`,
   `rSingleStepFactor`, `RSingleScratchZero`, `clearRSingleScratch`, `RSingleRel`, `rMultiRegs`,
   `rMultiSizeReg`, `rMultiStepFactor`, `rMultiFlag`, `RMultiWorkZero`, `RMultiScratchZero`,
-  `clearRMultiFlags`, `clearRMultiAll`, `rMultiCondClean`, `rMultiEncodeWith`, `rMultiEncode`,
+  `clearRMultiFlags`, `clearRMultiAll`, `rMultiCondClean`, `rMultiEncodeWith` (with
+  `rMultiEncodeWith_size`), `rMultiEncode`,
   `RMultiRel`, `rBidirRegs`, `rBidirMultiMap` (with `rBidirMultiMap_injective`), `rBidirSingleMap`
   (with `rBidirSingleMap_injective`), `RBidirScratchZero`, `clearRBidirScratch`, `rBidirOverhead`,
   `rBidirEncode`
@@ -96,7 +97,7 @@ the source program (and `0` when none appear).
 * `Cslib.WordRAM.WordSize.packedRMem_spec`, `Cslib.WordRAM.WordSize.packedRMem_eq`
 * `Cslib.WordRAM.WordSize.clearRMultiFlags_exec`, `Cslib.WordRAM.WordSize.clearRMultiAll_exec`,
   `Cslib.WordRAM.WordSize.rMultiCondClean_exec`, `Cslib.WordRAM.WordSize.rMultiRel_eq_encodeWith`,
-  `Cslib.WordRAM.WordSize.rMultiEncodeWith_size`, `Cslib.WordRAM.WordSize.clearRBidirScratch_exec`,
+  `Cslib.WordRAM.WordSize.clearRBidirScratch_exec`,
   `Cslib.WordRAM.WordSize.rBidirRel_eq_encode`, `Cslib.WordRAM.WordSize.rBidirEncode_comap_multi`,
   `Cslib.WordRAM.WordSize.rBidirEncode_extend_multi`, `Cslib.WordRAM.WordSize.rBidirEncode_spec`
 * `Cslib.WordRAM.WordSize.rBidir_exactWidth_exec`,
@@ -756,13 +757,14 @@ theorem packedRMem_spec {r base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {bgMem : ℕ
 /-- Uniqueness of `packedRMem` given a matching `PackedMem` image, preserved `< base` prefix,
 matching frontier, and zeros at or above the frontier. -/
 theorem packedRMem_eq {r base w₁ w₂ n : ℕ} (hw₂ : 0 < w₂) {bgMem : ℕ → ℕ}
-    {src : RData r} {y : RData n} (hsrc : ∀ i < src.frontier, Fits w₁ (src.mem i))
+    {src : RData r} {y : RData n}
     (hzero : ∀ a, y.frontier ≤ a → y.mem a = 0)
     (hfr : y.frontier = base + packedWords src.frontier w₁ w₂)
     (hpack : PackedMem base src.frontier w₁ w₂ src.mem y.mem)
     (hpre : ∀ a < base, y.mem a = bgMem a) :
     y.mem = packedRMem base w₁ w₂ bgMem src := by
-  obtain ⟨hp, _, hpr, hhi⟩ := packedRMem_spec (bgMem := bgMem) hw₂ hsrc
+  obtain ⟨hp, _, hpr, hhi⟩ := packedRMem_spec (bgMem := bgMem) hw₂
+    fun i hi => hpack.read_eq i hi ▸ readWord_lt base w₁ w₂ y.mem i
   funext a
   by_cases ha : a < base
   · exact (hpre a ha).trans (hpr a ha).symm
@@ -1833,7 +1835,7 @@ theorem rMultiRel_eq_encodeWith {r d base w₁ w₂ cVal oVal : ℕ} {bgMem : �
     (hpre : ∀ a < base, y.mem a = bgMem a) :
     y = rMultiEncodeWith r d base w₁ w₂ bgMem cVal oVal src := by
   refine RData.ext (funext fun j => ?_)
-    (packedRMem_eq hw₂ (fun i _ => hrel.src_bounded.mem_fits i)
+    (packedRMem_eq hw₂
       (fun _ => hrel.tgt_bounded.zero_above) hrel.frontier_eq hrel.data_rel.packed hpre)
     hrel.frontier_eq
   dsimp only [rMultiEncodeWith, multiEncodeRegs]
@@ -2315,11 +2317,7 @@ theorem clearRBidirScratch_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
       y.regs j = x.regs j := hyf j fun hm => by
     simp only [ds, rBidirScratchList, List.mem_append, List.mem_ofFn, List.mem_cons,
       List.not_mem_nil, or_false] at hm
-    rcases hm with ⟨k, hk⟩ | rfl | rfl
-    · have := congrArg Fin.val hk
-      dsimp only [bidirRegs, multiRegs, multiScratchCount, d] at hj this ⊢; omega
-    · dsimp only [bidirRegs, multiRegs, multiScratchCount, d] at hj; omega
-    · dsimp only [bidirRegs, multiRegs, multiScratchCount, d] at hj; omega
+    rcases hm with ⟨k, rfl⟩ | rfl | rfl <;> wram_omega
   have hmem_scr (j : Fin (rBidirRegs r C)) (hlo : r * d + 2 ≤ j.val) (hne : j.val ≠ bidirRegs r C) :
       j ∈ ds := by
     have hj := j.isLt
@@ -2412,8 +2410,7 @@ theorem rBidirRel_eq_encode {r C base w₁ w₂ : ℕ} {bgMem : ℕ → ℕ} {sr
   refine RData.ext (funext fun j => ?_) hmem hrel.frontier_eq
   dsimp only [rBidirEncode]
   by_cases h1 : j.val < r * (3 * C) + 2
-  · have hjlt : j.val < multiRegs r (3 * C) := by
-      dsimp only [multiRegs, multiScratchCount]; omega
+  · have hjlt : j.val < multiRegs r (3 * C) := by wram_omega
     have h := congrArg (fun u => u.regs ⟨j.val, Nat.lt_succ_of_lt hjlt⟩) hm
     dsimp only [RData.comap_regs, Function.comp_apply, rBidirMultiMap, rMultiEncodeWith] at h
     simp only [hjlt, ↓reduceDIte, show j.val ≠ r * (3 * C) + 2 by omega,
@@ -2489,9 +2486,9 @@ theorem rBidirEncode_spec {r C base w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hC : 
         dsimp only [rBidirEncode]
         split_ifs
         · exact fits_frontier_w₂ (by omega) hfr le_rfl hsrc.frontier_fits
-        · exact multiEncodeRegs_fits hw₂ hbase hw₁ src.regs j.val,
+        · exact multiEncodeRegs_fits hbase hw₁ src.regs j.val,
       hmf hbg⟩, hfr, hhi⟩
-  refine ⟨hbd, ⟨hsrc, hbd.comap _, multiEncodeRegs_multiRel hw₂
+  refine ⟨hbd, ⟨hsrc, hbd.comap _, multiEncodeRegs_multiRel
       (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)) (hbd.1.comap _) hsrc.regs_fits
       (fun j hj => by
         have hlt := j.isLt
