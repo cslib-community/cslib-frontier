@@ -252,7 +252,7 @@ theorem lt_of_card_lt_embedSeq {ι α : Type*} [Fintype ι] [LinearOrder α]
 /-- Lifts a two-valued `(T + 1)`-query value-returning lower bound to a `T`-query index-returning
 algorithm via `Cslib.Quantum.exists_sim_index_to_value`. -/
 theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
+    [Fintype ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α) (a₀ a₁ : α)
     (hread₀ : (open Classical in

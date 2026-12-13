@@ -78,7 +78,7 @@ private theorem one_sub_mul_kthSmallest_le_of_sim {ι V W α : Type*}
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (out : ι × V × W → α) {a₀ a₁ : α} (ha : a₀ < a₁) {k : ℕ} {Δ ε : ℝ}
-    (hkn : k ≤ n) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
+    (_hk1 : 1 ≤ k) (hkn : k ≤ n) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
     (Vsim : ℕ → State n (V × W) →ₗᵢ[ℂ] State n (V × W)) (φ₀ : State n (V × W)) (T_bool : ℕ)
     (hφ₀ : ‖φ₀‖ = 1)
     (hsim : ∀ (b : BitString n) (S : Finset (ι × V × W)),
@@ -159,7 +159,7 @@ theorem one_sub_mul_kthSmallest_twoValues_le {ι V W α : Type*}
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (out : ι × V × W → α) (a₀ a₁ : α) (ha : a₀ < a₁) {k : ℕ} {Δ ε : ℝ}
-    (_hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
+    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
     (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
       measureProb (runValue step U ψ₀ X T)
         (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
@@ -169,7 +169,7 @@ theorem one_sub_mul_kthSmallest_twoValues_le {ι V W α : Type*}
       32 * T := by
   let e := Fintype.equivFin ι
   obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_value e step a₀ a₁ U ψ₀ T
-  have hbound := one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hkn hΔ_lo
+  have hbound := one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hk1 hkn hΔ_lo
     hΔ_hi Vsim φ₀ (2 * T) (hφ₀.trans hψ₀) hsim hgood hε
   push_cast at hbound
   exact hbound.trans_eq (by ring)
@@ -205,7 +205,7 @@ theorem one_sub_mul_kthSmallest_le_of_involution {ι V W α : Type*}
     (T : ℕ) (out : ι × V × W → α) (a₀ a₁ : α) (ha : a₀ < a₁)
     (hR : ∀ φ, ((step a₀).symm.trans (step a₁)) (((step a₀).symm.trans (step a₁)) φ) = φ)
     {k : ℕ} {Δ ε : ℝ}
-    (_hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
+    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
     (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
       measureProb (runValue step U ψ₀ X T)
         (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
@@ -215,7 +215,7 @@ theorem one_sub_mul_kthSmallest_le_of_involution {ι V W α : Type*}
       16 * T := by
   let e := Fintype.equivFin ι
   obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_involution e step a₀ a₁ hR U ψ₀ T
-  exact one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hkn hΔ_lo hΔ_hi Vsim φ₀ T
+  exact one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hk1 hkn hΔ_lo hΔ_hi Vsim φ₀ T
     (hφ₀.trans hψ₀) hsim hgood hε
 
 private theorem measureProb_isApproxKthSmallestRelaxed_ge {ι V W α : Type*}
@@ -233,7 +233,7 @@ private theorem measureProb_isApproxKthSmallestRelaxed_ge {ι V W α : Type*}
   exact h.trans (measureProb_mono _ fun p hp =>
     mem_filter.mpr ⟨mem_univ p, (mem_filter.mp hp).2.relaxed⟩)
 
-private theorem kthSmallest_one_third_of_le {n k : ℕ} {Δ B : ℝ} (hkn : k ≤ n) (_hΔ : 0 ≤ Δ)
+private theorem kthSmallest_one_third_of_le {n k : ℕ} {Δ B : ℝ} (hkn : k ≤ n) (hΔ : 0 ≤ Δ)
     (h : (1 - 2 * √((1 / 3 : ℝ) * (1 - 1 / 3))) *
         (√((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ B) :
     √((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ ≤ 18 * B := by
@@ -299,7 +299,8 @@ theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * ((T : ℝ) + 1) :=
-  index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
+  index_to_value_bound_of_twoValues step v₀ read a₀ a₁
+    (by convert hread₀) (by convert hread₁) U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
       one_sub_mul_kthSmallest_twoValues_le step U' hnorm' (T + 1) out' a₀ a₁ ha hk1 hkn
