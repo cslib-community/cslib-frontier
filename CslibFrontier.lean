@@ -3197,6 +3197,7 @@ public import CslibFrontier.Foundations.Quantum.PauliEPR
 public import CslibFrontier.Crypto.Computational.Encryption.ECB
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyNetwork
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.RotationFromCycles
 public import CslibFrontier.Computability.Distributed.Byzantine.OralMessages
 public import CslibFrontier.Computability.BranchingProgram.Nondeterministic
