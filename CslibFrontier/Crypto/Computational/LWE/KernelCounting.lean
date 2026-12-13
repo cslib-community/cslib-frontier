@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
 public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.RingTheory.Ideal.Span
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
 import CslibFrontier.Foundations.Probability.Gaussian.Transference
 import CslibFrontier.Probability.PMF.Union
@@ -69,10 +68,8 @@ For a uniform matrix `A ∈ (ZMod q)^{k × N}` over an arbitrary positive modulu
 * `Cslib.Crypto.LWE.card_intBall_le`: Euclidean integer-ball counting bound.
 * `Cslib.Crypto.LWE.dvd_gcdWith_iff`, `Cslib.Crypto.LWE.card_gcdWith_le`,
   `Cslib.Crypto.LWE.prob_mulVec_transpose_eq_le`: composite-modulus divisor stratification.
-* `Cslib.Crypto.LWE.prob_not_injective_transpose_le`, `Cslib.Crypto.LWE.prob_short_qSpan_le`,
-  `Cslib.Crypto.LWE.isGenericMatrix_of_no_short`, `Cslib.Crypto.LWE.prob_isGenericMatrix_ge`:
-  injectivity tail, short-vector tail, transference bridge, and the `1 - 2^(2 - N / 4)` bound for
-  `IsGenericMatrix A`.
+* `Cslib.Crypto.LWE.prob_isGenericMatrix_ge`: Paper 3, Lemma 19.1, giving the
+  `1 - 2^(2 - N / 4)` lower bound on `Pr[IsGenericMatrix A]`.
 -/
 
 public section
@@ -726,73 +723,56 @@ structure IsGenericMatrix {N k q : ℕ} (A : Matrix (Fin k) (Fin N) (ZMod q)) : 
   short : successiveMinimum (kernelLattice A) N ≤ 20 * √N * (q : ℝ) ^ ((k : ℝ) / N)
 
 /-- Threshold radius `b = √N (q / t) / 20` on `Λ_q(A)`. -/
-@[expose] def genericRadius (N q : ℕ) (t : ℝ) : ℝ := √N * (q / t) / 20
+private def genericRadius (N q : ℕ) (t : ℝ) : ℝ := √N * (q / t) / 20
 
 private theorem cast_div_of_mem_properDivisors {q d : ℕ} (hd : d ∈ q.properDivisors) :
     ((q / d : ℕ) : ℝ) = (q : ℝ) / d :=
   Nat.cast_div (Nat.mem_properDivisors.mp hd).1
     (Nat.cast_ne_zero.mpr (Nat.pos_of_mem_properDivisors hd).ne')
 
-private theorem add_pow_le_two_pow_mul {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) {N : ℕ} (hN : 1 ≤ N) :
-    (a + b) ^ N ≤ 2 ^ (N - 1) * (a ^ N + b ^ N) := by
-  have hconv := (convexOn_pow N).2 (Set.mem_Ici.mpr ha) (Set.mem_Ici.mpr hb)
+private theorem add_pow_le_half_two_mul_pow {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (N : ℕ) :
+    (a + b) ^ N ≤ 1 / 2 * (2 * a) ^ N + 1 / 2 * (2 * b) ^ N := by
+  have hconv := (convexOn_pow N).2 (Set.mem_Ici.mpr (by linarith : 0 ≤ 2 * a))
+    (Set.mem_Ici.mpr (by linarith : 0 ≤ 2 * b))
     (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
-  have hmul := mul_le_mul_of_nonneg_left (by simpa only [smul_eq_mul] using hconv)
-    (by positivity : (0 : ℝ) ≤ 2 ^ N)
-  have h2 : (2 : ℝ) ^ N = 2 ^ (N - 1) * 2 := by
-    conv_lhs => rw [← Nat.sub_add_cancel hN, pow_succ]
-  calc (a + b) ^ N
-      = 2 ^ N * (1 / 2 * a + 1 / 2 * b) ^ N := by
-        rw [← mul_pow]
-        ring_nf
-    _ ≤ 2 ^ N * (1 / 2 * a ^ N + 1 / 2 * b ^ N) := hmul
-    _ = 2 ^ (N - 1) * (a ^ N + b ^ N) := by
-        rw [h2]
-        ring
+  simpa only [smul_eq_mul, show (1 / 2 : ℝ) * (2 * a) + 1 / 2 * (2 * b) = a + b by ring] using
+    hconv
 
 /-- Injectivity step of Paper 3, Lemma 19.1: a uniform `A ∈ (ZMod q)^{k × N}` fails to have
 injective transpose `s ↦ Aᵀ s` with probability at most `2^(1 - N / 4)`. -/
-theorem prob_not_injective_transpose_le {N k q y : ℕ} [NeZero q]
+private theorem prob_not_injective_transpose_le {N k q y : ℕ} [NeZero q]
     (hN : 16 ≤ N) (hgap : N = k + (y + 1)) (hqtr : N ≤ 4 * (y + 1)) :
     ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
         {A | ∃ s ≠ 0, Aᵀ *ᵥ s = 0}).toReal ≤ (2 : ℝ) ^ (1 - (N : ℝ) / 4) := by
-  have hy3 : 3 ≤ y := by omega
-  have hy3' : (3 : ℝ) ≤ y := Nat.cast_le.mpr hy3
+  have hy3 : (3 : ℝ) ≤ y := by cast_linarith
   have hqtr' : (N : ℝ) / 4 ≤ (y : ℝ) + 1 := by cast_linarith
-  have h1 : ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
-      {A | ∃ s ≠ 0, Aᵀ *ᵥ s = 0}).toReal ≤
-      ∑ d ∈ q.properDivisors, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1) := by
-    simpa only [mem_singleton, exists_eq_left, true_and, exists_const, one_mul] using
-      prob_exists_mulVec_transpose_le (q := q) hgap
-        (V := fun _ => ({()} : Finset Unit)) (val := fun _ _ => 0) (c := fun _ => 1)
-        (fun _ => by simp) (fun _ => zero_le_one)
-  have h2 : ∑ d ∈ q.properDivisors, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1) ≤
-      1 / (2 : ℝ) ^ (y + 1) + 1 / (2 : ℝ) ^ y / y :=
-    sum_div_pow_le (by omega) two_pos (NeZero.ne q) fun d hd =>
-      ⟨(Nat.mem_properDivisors.mp hd).1, by
-        have h2d : 2 ≤ q / d := by
-          have hdvd := (Nat.mem_properDivisors.mp hd).1
-          have hltq := (Nat.mem_properDivisors.mp hd).2
-          have hdpos := Nat.pos_of_mem_properDivisors hd
+  calc ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
+        {A | ∃ s ≠ 0, Aᵀ *ᵥ s = 0}).toReal
+      ≤ ∑ d ∈ q.properDivisors, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1) := by
+        simpa only [mem_singleton, exists_eq_left, true_and, exists_const, one_mul] using
+          prob_exists_mulVec_transpose_le (q := q) hgap
+            (V := fun _ => ({()} : Finset Unit)) (val := fun _ _ => 0) (c := fun _ => 1)
+            (fun _ => by simp) (fun _ => zero_le_one)
+    _ ≤ 1 / (2 : ℝ) ^ (y + 1) + 1 / (2 : ℝ) ^ y / y :=
+        sum_div_pow_le (by omega) two_pos (NeZero.ne q) fun d hd => by
+          obtain ⟨hdvd, hltq⟩ := Nat.mem_properDivisors.mp hd
           have hmul := Nat.div_mul_cancel hdvd
-          nlinarith
-        exact_mod_cast h2d⟩
-  have h3 : 1 / (2 : ℝ) ^ (y + 1) + 1 / (2 : ℝ) ^ y / y ≤ 2 * (1 / (2 : ℝ) ^ (y + 1)) := by
-    have hdiv : 1 / (2 : ℝ) ^ y / y ≤ 1 / (2 : ℝ) ^ (y + 1) := by
-      rw [pow_succ, div_div, one_div_le_one_div (by positivity) (by positivity)]
-      nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) y]
-    linarith
-  have h4 : 2 * (1 / (2 : ℝ) ^ (y + 1)) ≤ (2 : ℝ) ^ (1 - (N : ℝ) / 4) := by
-    have heq : 2 * (1 / (2 : ℝ) ^ (y + 1)) = (2 : ℝ) ^ (1 - ((y : ℝ) + 1)) := by
-      rw [Real.rpow_sub two_pos, Real.rpow_one, ← Nat.cast_add_one, Real.rpow_natCast]
-      ring
-    rw [heq]
-    exact Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
-  exact h1.trans (h2.trans (h3.trans h4))
+          have hdpos := Nat.pos_of_mem_properDivisors hd
+          exact ⟨hdvd, by exact_mod_cast (by nlinarith : 2 ≤ q / d)⟩
+    _ ≤ 2 * (1 / (2 : ℝ) ^ (y + 1)) := by
+        have hdiv : 1 / (2 : ℝ) ^ y / y ≤ 1 / (2 : ℝ) ^ (y + 1) := by
+          rw [pow_succ, div_div, one_div_le_one_div (by positivity) (by positivity)]
+          nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) y]
+        linarith
+    _ = (2 : ℝ) ^ (1 - ((y : ℝ) + 1)) := by
+        rw [Real.rpow_sub two_pos, Real.rpow_one, ← Nat.cast_add_one, Real.rpow_natCast]
+        ring
+    _ ≤ (2 : ℝ) ^ (1 - (N : ℝ) / 4) :=
+        Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
 
 /-- Convexity decomposition of each divisor contribution `#(intBall N (b / d)) / (q / d)^(y + 1)`
 when `t ^ N = q ^ k` and `N = k + (y + 1)`. -/
-theorem intBall_div_pow_le {N k q y d : ℕ} [NeZero q] {t : ℝ}
+private theorem intBall_div_pow_le {N k q y d : ℕ} [NeZero q] {t : ℝ}
     (hN : 1 ≤ N) (hgap : N = k + (y + 1)) (ht_pos : 0 < t) (ht_pow : t ^ N = (q : ℝ) ^ k)
     (hd : d ∈ q.properDivisors) :
     (#(intBall N (genericRadius N q t / d)) : ℝ) * (1 / ((q / d : ℕ) : ℝ) ^ (y + 1)) ≤
@@ -804,10 +784,6 @@ theorem intBall_div_pow_le {N k q y d : ℕ} [NeZero q] {t : ℝ}
   have hrad_nn : 0 ≤ genericRadius N q t / d := by
     unfold genericRadius
     positivity
-  have hhalf : (2 : ℝ) ^ (N - 1) = 1 / 2 * 2 ^ N := by
-    have : (2 : ℝ) ^ N = 2 ^ (N - 1) * 2 := by
-      conv_lhs => rw [← Nat.sub_add_cancel hN, pow_succ]
-    linarith
   have hfirst : ((q : ℝ) / t / d) ^ N * (1 / ((q : ℝ) / d) ^ (y + 1)) = 1 / (d : ℝ) ^ k := by
     rw [div_pow, div_pow, ht_pow, div_pow, hgap, pow_add (q : ℝ), pow_add (d : ℝ)]
     field_simp [hq_pos.ne', hd_pos.ne']
@@ -821,19 +797,15 @@ theorem intBall_div_pow_le {N k q y d : ℕ} [NeZero q] {t : ℝ}
         rw [genericRadius]
         field_simp [hN_pos.ne', ht_pos.ne', hd_pos.ne']
         ring
-    _ ≤ 2 ^ (N - 1) * ((0.207 * ((q : ℝ) / t / d)) ^ N + 2.07 ^ N) *
+    _ ≤ (1 / 2 * (2 * (0.207 * ((q : ℝ) / t / d))) ^ N + 1 / 2 * (2 * 2.07) ^ N) *
           (1 / ((q : ℝ) / d) ^ (y + 1)) := by
         gcongr
-        exact add_pow_le_two_pow_mul (by positivity) (by positivity) hN
-    _ = 1 / 2 * ((2 * 0.207) ^ N * (1 / (d : ℝ) ^ k) +
-          (2 * 2.07) ^ N * (1 / ((q : ℝ) / d) ^ (y + 1))) := by
-        rw [hhalf, ← hfirst]
-        simp only [mul_pow]
-        ring
+        exact add_pow_le_half_two_mul_pow (by positivity) (by positivity) N
     _ = 1 / 2 * (0.414 ^ N * (1 / (d : ℝ) ^ k)) +
           1 / 2 * (4.14 ^ N * (1 / ((q : ℝ) / d) ^ (y + 1))) := by
-        norm_num only
-        ring
+        rw [show (2 : ℝ) * (0.207 * ((q : ℝ) / t / d)) = 0.414 * ((q : ℝ) / t / d) by ring,
+          show (2 : ℝ) * 2.07 = 4.14 by norm_num, mul_pow, add_mul, mul_assoc, mul_assoc, hfirst,
+          mul_assoc]
 
 /-- Harmonic sum of the first convexity terms is at most `2^(-N / 4)`. -/
 private theorem first_terms_le {N k q : ℕ} (hk : 1 ≤ k) (hlog : Real.log q ≤ 2 ^ N)
@@ -928,7 +900,7 @@ private theorem second_terms_le {N q y : ℕ} [NeZero q] {t : ℝ}
 /-- Short-vector step of Paper 3, Lemma 19.1: a uniform `A ∈ (ZMod q)^{k × N}` has a nonzero
 vector in `Λ_q(A)` of norm below `genericRadius N q t` with probability at most
 `2^(-N / 4) + 2^(-N / 4)`. -/
-theorem prob_short_qSpan_le {N k q y : ℕ} [NeZero q] {t : ℝ}
+private theorem prob_short_qSpan_le {N k q y : ℕ} [NeZero q] {t : ℝ}
     (hN : 16 ≤ N) (hk : 1 ≤ k) (hgap : N = k + (y + 1)) (hqtr : N ≤ 4 * (y + 1))
     (ht_pow : t ^ N = (q : ℝ) ^ k) (hroot : 2 ^ 8 * √N ≤ t) (hlog : Real.log q ≤ 2 ^ N) :
     ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
@@ -960,24 +932,25 @@ theorem prob_short_qSpan_le {N k q y : ℕ} [NeZero q] {t : ℝ}
 /-- If `Aᵀ` is injective and no nonzero `s` has a scaled short representative in `intBall` below
 radius `b = √N (q / t) / 20 < q`, then `λ_N(Λ^⊥(A)) ≤ 20 √N t` and hence `IsGenericMatrix A` when
 `t = q^(k / N)`. -/
-theorem isGenericMatrix_of_no_short {N k q : ℕ} [NeZero q] (hN : 1 ≤ N)
+private theorem isGenericMatrix_of_no_short {N k q : ℕ} [NeZero q] (hN : 1 ≤ N)
     {A : Matrix (Fin k) (Fin N) (ZMod q)}
     (hinj : ∀ s ≠ 0, Aᵀ *ᵥ s ≠ 0)
     (hshort : ∀ s ≠ 0, ∀ x ∈ intBall N (genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) / gcdWith s),
       Aᵀ *ᵥ s ≠ fun j => ((gcdWith s * x j : ℤ) : ZMod q))
     (hrad_lt : genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) < q) :
     IsGenericMatrix A := by
+  set t : ℝ := (q : ℝ) ^ ((k : ℝ) / N)
+  set r : ℝ := genericRadius N q t
   have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
-  have ht_pos : 0 < (q : ℝ) ^ ((k : ℝ) / N) := by positivity
-  have hrad_pos : 0 < genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) := by
-    unfold genericRadius
+  have ht_pos : 0 < t := by positivity
+  have hrad_pos : 0 < r := by
+    dsimp only [r, genericRadius]
     positivity
   refine ⟨(injective_iff_map_eq_zero Aᵀ.mulVecLin).mpr fun s hs => by
     by_contra hs0
     exact hinj s hs0 hs, ?_⟩
-  have hlong : ∀ v ∈ qSpanLattice A, v ≠ 0 →
-      genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) ≤ ‖v‖ := by
+  have hlong : ∀ v ∈ qSpanLattice A, v ≠ 0 → r ≤ ‖v‖ := by
     rintro _ ⟨z, ⟨s, hs⟩, rfl⟩ hv0
     have hz0 : z ≠ 0 := fun h0 => hv0 (h0 ▸ intVec_zero)
     by_contra hlt
@@ -991,24 +964,21 @@ theorem isGenericMatrix_of_no_short {N k q : ℕ} [NeZero q] (hN : 1 ≤ N)
       ext j
       simp [hx]
     rw [hscaled, norm_smul, Real.norm_of_nonneg hg_pos.le] at hlt
-    have hs0 : s ≠ 0 := by
-      rintro rfl
+    have hs0 : s ≠ 0 := fun h0 => by
+      subst h0
       rw [gcdWith_zero] at hlt
       nlinarith [one_le_norm_intVec hx0, hrad_lt]
-    exact hshort s hs0 x (mem_intBall.mpr ⟨hx0, (lt_div_iff₀' hg_pos).mpr hlt⟩) (by
-      ext j
-      simp [hs, hx])
+    exact hshort s hs0 x (mem_intBall.mpr ⟨hx0, (lt_div_iff₀' hg_pos).mpr hlt⟩)
+      (funext fun j => by simp [hs, hx])
   have : Nonempty (Fin N) := ⟨⟨0, hN⟩⟩
-  have hmin : genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) ≤ minimum (qSpanLattice A) :=
-    (le_minimum_iff (ne_bot (qSpanLattice A))).mpr hlong
+  have hmin : r ≤ minimum (qSpanLattice A) := (le_minimum_iff (ne_bot (qSpanLattice A))).mpr hlong
   have htr := minimum_qSpanLattice_mul_successiveMinimum_kernelLattice_le A
-  have hbound : successiveMinimum (kernelLattice A) N ≤
-      (N : ℝ) * q / genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) := by
+  have hbound : successiveMinimum (kernelLattice A) N ≤ (N : ℝ) * q / r := by
     rw [le_div_iff₀ hrad_pos]
     rw [mul_comm] at htr
     exact (mul_le_mul_of_nonneg_left hmin (successiveMinimum_nonneg (kernelLattice A) N)).trans htr
   refine hbound.trans_eq ?_
-  simp only [genericRadius]
+  dsimp only [r, genericRadius]
   have hsq : √N * √N = (N : ℝ) := Real.mul_self_sqrt hN_pos.le
   field_simp [hq_pos.ne', ht_pos.ne', (Real.sqrt_pos.mpr hN_pos).ne']
   nlinarith [hsq]
@@ -1022,38 +992,30 @@ theorem prob_isGenericMatrix_ge {N k q : ℕ} [NeZero q] (hN : 16 ≤ N) (hk : 1
     1 - (2 : ℝ) ^ (2 - (N : ℝ) / 4) ≤
       ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
         {A | IsGenericMatrix A}).toReal := by
+  set t : ℝ := (q : ℝ) ^ ((k : ℝ) / N)
   have hdim_le : 4 * k ≤ 3 * N := by exact_mod_cast (by linarith : (4 * k : ℝ) ≤ 3 * N)
   have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr (by omega)
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
   have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast NeZero.one_le (n := q)
-  have ht_pow : ((q : ℝ) ^ ((k : ℝ) / N)) ^ N = (q : ℝ) ^ k := by
+  have ht_pos : 0 < t := by positivity
+  have ht_pow : t ^ N = (q : ℝ) ^ k := by
     rw [← Real.rpow_natCast, ← Real.rpow_mul hq_pos.le, div_mul_cancel₀ _ hN_pos.ne',
       Real.rpow_natCast]
   have hlog : Real.log q ≤ 2 ^ N := by
-    have hlog2 : Real.log 2 ≤ 1 := by
-      have := Real.log_le_sub_one_of_pos two_pos
-      linarith
+    have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
     have hle : Real.log q ≤ Real.logb 2 q := by
       rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)]
       nlinarith [Real.log_nonneg hq1]
     exact hle.trans hlg
-  have ht_pos : 0 < (q : ℝ) ^ ((k : ℝ) / N) := by positivity
-  have hrad_pos : 0 < genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) := by
-    unfold genericRadius
-    positivity
-  have hrad_lt : genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) < q := by
-    have h1 : (5120 : ℝ) ≤ (q : ℝ) / genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) := by
-      have : (q : ℝ) / genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) =
-          20 * (q : ℝ) ^ ((k : ℝ) / N) / √N := by
-        simp only [genericRadius]
-        field_simp [hq_pos.ne', ht_pos.ne', (Real.sqrt_pos.mpr hN_pos).ne']
-      rw [this, le_div_iff₀ (Real.sqrt_pos.mpr hN_pos)]
-      linarith [hroot]
-    exact (one_lt_div hrad_pos).mp (by linarith)
+  have hrad_lt : genericRadius N q t < q := by
+    have h5120 : 5120 * genericRadius N q t ≤ q := by
+      rw [genericRadius, show 5120 * (√N * ((q : ℝ) / t) / 20) = 2 ^ 8 * √N / t * q by ring]
+      exact mul_le_of_le_one_left hq_pos.le ((div_le_one ht_pos).mpr hroot)
+    linarith
   let μ := PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))
   have hsub : ∀ A ∈ ({A | IsGenericMatrix A}ᶜ : Set _),
       A ∈ {A | ∃ s ≠ 0, Aᵀ *ᵥ s = 0} ∨
-      A ∈ {A | ∃ s ≠ 0, ∃ x ∈ intBall N (genericRadius N q ((q : ℝ) ^ ((k : ℝ) / N)) / gcdWith s),
+      A ∈ {A | ∃ s ≠ 0, ∃ x ∈ intBall N (genericRadius N q t / gcdWith s),
         Aᵀ *ᵥ s = fun j => ((gcdWith s * x j : ℤ) : ZMod q)} := fun A hA => by
     by_contra hneither
     push Not at hneither
@@ -1071,19 +1033,13 @@ theorem prob_isGenericMatrix_ge {N k q : ℕ} [NeZero q] (hN : 16 ≤ N) (hk : 1
     exact (Cslib.Probability.PMF.toOuterMeasure_toReal_le_add μ hsub).trans
       (add_le_add (prob_not_injective_transpose_le (y := N - k - 1) hN (by omega) (by omega))
         (prob_short_qSpan_le (y := N - k - 1) hN hk (by omega) (by omega) ht_pow hroot hlog))
-  have hsum := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl μ {A | IsGenericMatrix A}
-  linarith
+  linarith [Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl μ {A | IsGenericMatrix A}]
 
 /-! ### Concrete witnesses -/
 
-private example : gcdWith (![(2 : ZMod 6), 4]) = 2 := by
-  refine Nat.dvd_antisymm ?_ ?_
-  · have h2 : (2 : ℕ) ∣ gcdWith (![(2 : ZMod 6), 4]) :=
-      dvd_gcdWith_iff.mpr ⟨by decide, fun i => by fin_cases i <;> decide⟩
-    have h4 : gcdWith (![(2 : ZMod 6), 4]) ∣ 2 :=
-      dvd_trans (gcdWith_dvd_val _ 0) (by decide)
-    exact h4
-  · exact dvd_gcdWith_iff.mpr ⟨by decide, fun i => by fin_cases i <;> decide⟩
+private example : gcdWith (![(2 : ZMod 6), 4]) = 2 :=
+  Nat.dvd_antisymm (dvd_trans (gcdWith_dvd_val _ 0) (by decide))
+    (dvd_gcdWith_iff.mpr ⟨by decide, fun i => by fin_cases i <;> decide⟩)
 
 private example : gcdWith (![(2 : ZMod 6), 3]) = 1 :=
   Nat.eq_one_of_dvd_one (by
