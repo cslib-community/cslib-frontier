@@ -10,19 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
 public import CslibFrontier.Crypto.Computational.LinearEncryption.Scheme
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Chosen-Plaintext Security of Boneh–Boyen–Shacham Linear Encryption
@@ -152,61 +147,56 @@ private theorem unifTriplePMF_apply (q : ℕ) [Fact q.Prime] (p : ZMod q × ZMod
     simp [hne]
   · simp
 
+private def badTriples (q : ℕ) [NeZero q] : Finset (ZMod q × ZMod q × ZMod q) :=
+  Finset.univ.filter fun p => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0
+
 private theorem badTriple_card_le (q : ℕ) [Fact q.Prime] :
-    ((Finset.univ.filter fun p : ZMod q × ZMod q × ZMod q =>
-        p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0).card : ℝ) ≤ 3 * q ^ 2 := by
+    ((badTriples q).card : ℝ) ≤ 3 * q ^ 2 := by
   let S₁ : Finset (ZMod q × ZMod q × ZMod q) := Finset.univ.filter fun p => p.1 = 0
   let S₂ : Finset (ZMod q × ZMod q × ZMod q) := Finset.univ.filter fun p => p.2.1 = 0
   let S₃ : Finset (ZMod q × ZMod q × ZMod q) := Finset.univ.filter fun p => p.2.2 = 0
-  have hsub : Finset.univ.filter (fun p : ZMod q × ZMod q × ZMod q =>
-      p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0) ⊆ S₁ ∪ (S₂ ∪ S₃) := by
-    intro p hp; simpa [S₁, S₂, S₃] using hp
-  have hcard1 : S₁.card ≤ q ^ 2 := by
-    have heq : S₁ = Finset.image (fun yz : ZMod q × ZMod q => (0, yz.1, yz.2)) Finset.univ := by
-      ext ⟨a, b, c⟩; simp [S₁, eq_comm]
-    rw [heq]; exact (Finset.card_image_le).trans (by simp [ZMod.card, sq])
-  have hcard2 : S₂.card ≤ q ^ 2 := by
-    have heq : S₂ = Finset.image (fun xz : ZMod q × ZMod q => (xz.1, 0, xz.2)) Finset.univ := by
-      ext ⟨a, b, c⟩; simp [S₂, eq_comm]
-    rw [heq]; exact (Finset.card_image_le).trans (by simp [ZMod.card, sq])
-  have hcard3 : S₃.card ≤ q ^ 2 := by
-    have heq : S₃ = Finset.image (fun xy : ZMod q × ZMod q => (xy.1, xy.2, 0)) Finset.univ := by
-      ext ⟨a, b, c⟩; simp [S₃, eq_comm]
-    rw [heq]; exact (Finset.card_image_le).trans (by simp [ZMod.card, sq])
-  have hle : (Finset.univ.filter fun p : ZMod q × ZMod q × ZMod q =>
-      p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0).card ≤ 3 * q ^ 2 :=
-    (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
-      (by have := Finset.card_union_le S₂ S₃; omega))
+  have hsub : badTriples q ⊆ S₁ ∪ (S₂ ∪ S₃) := by
+    intro p hp
+    simpa [badTriples, S₁, S₂, S₃] using hp
+  have hcardImg (f : ZMod q × ZMod q → ZMod q × ZMod q × ZMod q)
+      (S : Finset (ZMod q × ZMod q × ZMod q)) (heq : S = Finset.image f Finset.univ) :
+      S.card ≤ q ^ 2 := by
+    rw [heq]
+    exact Finset.card_image_le.trans (by simp [ZMod.card, sq])
+  have hcard1 : S₁.card ≤ q ^ 2 := hcardImg (fun yz => (0, yz.1, yz.2)) S₁ <| by
+    ext ⟨a, b, c⟩
+    simp [S₁, eq_comm]
+  have hcard2 : S₂.card ≤ q ^ 2 := hcardImg (fun xz => (xz.1, 0, xz.2)) S₂ <| by
+    ext ⟨a, b, c⟩
+    simp [S₂, eq_comm]
+  have hcard3 : S₃.card ≤ q ^ 2 := hcardImg (fun xy => (xy.1, xy.2, 0)) S₃ <| by
+    ext ⟨a, b, c⟩
+    simp [S₃, eq_comm]
+  have hle : (badTriples q).card ≤ 3 * q ^ 2 := by
+    finset_card [hsub, hcard1, hcard2, hcard3]
   exact_mod_cast hle
 
 private theorem badTriple_sum_unif_le (q : ℕ) [Fact q.Prime] :
-    (∑ p ∈ Finset.univ.filter (fun p : ZMod q × ZMod q × ZMod q =>
-        p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0),
-      (unifTriplePMF q p).toReal) ≤ 3 / (q : ℝ) := by
+    (∑ p ∈ badTriples q, (unifTriplePMF q p).toReal) ≤ 3 / (q : ℝ) := by
   have hterm (p : ZMod q × ZMod q × ZMod q) :
       (unifTriplePMF q p).toReal = (q : ℝ)⁻¹ ^ 3 := by
-    rw [unifTriplePMF_apply, ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_natCast]
+    rw [unifTriplePMF_apply]
+    ennreal_to_real
   simp_rw [hterm, Finset.sum_const, nsmul_eq_mul]
   have hq0 : (0 : ℝ) < q := by exact_mod_cast (Fact.out : q.Prime).pos
-  calc ((Finset.univ.filter _).card : ℝ) * (q : ℝ)⁻¹ ^ 3
+  calc ((badTriples q).card : ℝ) * (q : ℝ)⁻¹ ^ 3
       ≤ (3 * (q : ℝ) ^ 2) * (q : ℝ)⁻¹ ^ 3 :=
         mul_le_mul_of_nonneg_right (badTriple_card_le q) (by positivity)
     _ = 3 / (q : ℝ) := by field_simp
 
 private theorem badTriple_sum_keyExp_eq (q : ℕ) [Fact q.Prime] :
-    (∑ p ∈ Finset.univ.filter (fun p : ZMod q × ZMod q × ZMod q =>
-        p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0),
-      (keyExpTriplePMF q p).toReal) =
-    (∑ p ∈ Finset.univ.filter (fun p : ZMod q × ZMod q × ZMod q =>
-        p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0),
-      (unifTriplePMF q p).toReal) := by
-  let bad : Finset (ZMod q × ZMod q × ZMod q) :=
-    Finset.univ.filter fun p => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0
+    (∑ p ∈ badTriples q, (keyExpTriplePMF q p).toReal) =
+      ∑ p ∈ badTriples q, (unifTriplePMF q p).toReal := by
   let good : Finset (ZMod q × ZMod q × ZMod q) :=
     Finset.univ.filter fun p => ¬(p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0)
   have hsum (μ : PMF (ZMod q × ZMod q × ZMod q)) :
-      (∑ p ∈ bad, (μ p).toReal) + (∑ p ∈ good, (μ p).toReal) = 1 := by
-    simpa [bad, good] using
+      (∑ p ∈ badTriples q, (μ p).toReal) + (∑ p ∈ good, (μ p).toReal) = 1 := by
+    simpa [badTriples, good] using
       (Finset.sum_filter_add_sum_filter_not Finset.univ
         (fun p : ZMod q × ZMod q × ZMod q => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0)
         fun p => (μ p).toReal).trans (Cslib.Probability.PMF.sum_toReal μ)
@@ -223,8 +213,6 @@ private theorem advantage_keyExpTriple_unifTriple_le (q : ℕ) [Fact q.Prime]
     (K : ZMod q × ZMod q × ZMod q → Game) :
     Game.advantage ((keyExpTriplePMF q).bind K) ((unifTriplePMF q).bind K) ≤
       3 / (q : ℝ≥0) := by
-  let bad : Finset (ZMod q × ZMod q × ZMod q) :=
-    Finset.univ.filter fun p => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0
   let good : Finset (ZMod q × ZMod q × ZMod q) :=
     Finset.univ.filter fun p => ¬(p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0)
   have hbind (μ : PMF (ZMod q × ZMod q × ZMod q)) :
@@ -232,7 +220,7 @@ private theorem advantage_keyExpTriple_unifTriple_le (q : ℕ) [Fact q.Prime]
     rw [Cslib.Probability.PMF.bind_apply_toReal_tsum, tsum_fintype]
   have hdiff : ((keyExpTriplePMF q).bind K true).toReal -
       ((unifTriplePMF q).bind K true).toReal =
-      ∑ p ∈ bad, ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) *
+      ∑ p ∈ badTriples q, ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) *
         (K p true).toReal := by
     rw [hbind, hbind, ← Finset.sum_sub_distrib,
       ← Finset.sum_filter_add_sum_filter_not Finset.univ
@@ -243,31 +231,26 @@ private theorem advantage_keyExpTriple_unifTriple_le (q : ℕ) [Fact q.Prime]
       refine Finset.sum_eq_zero fun ⟨u, v, h⟩ hp => ?_
       simp only [good, Finset.mem_filter, Finset.mem_univ, true_and, not_or] at hp
       rw [keyExpTriplePMF_apply_nz q hp.1 hp.2.1 hp.2.2, unifTriplePMF_apply, sub_self]
-    change (∑ p ∈ bad, _) + (∑ p ∈ good, _) = ∑ p ∈ bad, _
+    change (∑ p ∈ badTriples q, _) + (∑ p ∈ good, _) = ∑ p ∈ badTriples q, _
     rw [hgood0, add_zero]
     refine Finset.sum_congr rfl fun p _ => by ring
-  have hup : ∑ p ∈ bad, ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) *
-      (K p true).toReal ≤ 3 / (q : ℝ) := by
-    have h1 : ∀ p ∈ bad, ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) *
-        (K p true).toReal ≤ (keyExpTriplePMF q p).toReal := fun p _ => by
-      have hka : 0 ≤ (keyExpTriplePMF q p).toReal := ENNReal.toReal_nonneg
-      have hua : 0 ≤ (unifTriplePMF q p).toReal := ENNReal.toReal_nonneg
-      have h0 : 0 ≤ (K p true).toReal := ENNReal.toReal_nonneg
-      have h1' : (K p true).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one (K p) true
-      nlinarith
-    exact (Finset.sum_le_sum h1).trans
+  have hterm (p : ZMod q × ZMod q × ZMod q) :
+      -(unifTriplePMF q p).toReal ≤
+        ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) * (K p true).toReal ∧
+      ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) * (K p true).toReal ≤
+        (keyExpTriplePMF q p).toReal := by
+    have hka : 0 ≤ (keyExpTriplePMF q p).toReal := ENNReal.toReal_nonneg
+    have hua : 0 ≤ (unifTriplePMF q p).toReal := ENNReal.toReal_nonneg
+    have h0 : 0 ≤ (K p true).toReal := ENNReal.toReal_nonneg
+    have h1' : (K p true).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one (K p) true
+    exact ⟨by nlinarith, by nlinarith⟩
+  have hup : ∑ p ∈ badTriples q, ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) *
+      (K p true).toReal ≤ 3 / (q : ℝ) :=
+    (Finset.sum_le_sum fun p _ => (hterm p).2).trans
       ((badTriple_sum_keyExp_eq q).le.trans (badTriple_sum_unif_le q))
-  have hlow : -(3 / (q : ℝ)) ≤ ∑ p ∈ bad,
+  have hlow : -(3 / (q : ℝ)) ≤ ∑ p ∈ badTriples q,
       ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) * (K p true).toReal := by
-    have h1 : ∀ p ∈ bad, -(unifTriplePMF q p).toReal ≤
-        ((keyExpTriplePMF q p).toReal - (unifTriplePMF q p).toReal) * (K p true).toReal := by
-      intro p _
-      have hka : 0 ≤ (keyExpTriplePMF q p).toReal := ENNReal.toReal_nonneg
-      have hua : 0 ≤ (unifTriplePMF q p).toReal := ENNReal.toReal_nonneg
-      have h0 : 0 ≤ (K p true).toReal := ENNReal.toReal_nonneg
-      have h1' : (K p true).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one (K p) true
-      nlinarith
-    have hsum := Finset.sum_le_sum h1
+    have hsum := Finset.sum_le_sum fun p (_ : p ∈ badTriples q) => (hterm p).1
     rw [Finset.sum_neg_distrib] at hsum
     exact (neg_le_neg (badTriple_sum_unif_le q)).trans hsum
   rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.succProbability, Game.succProbability,
@@ -314,45 +297,8 @@ theorem isPPT_cpaToDLINDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (cpaToDLINDistinguisher F valid encodeMsg adversary bit).IsPPT := by
-  let E0 := encDLINInput F
-  let E1 := encProd E0 (encChoiceOut encMsg)
-  have hpk0 : ComputableInPolyTime (fun x : DLINInput F =>
-      encodeLinearPublicKey F x.groupParameters x.u x.v x.h) E0 encBits := by
-    have hd : ComputableInPolyTime DLINInput.groupParameters E0 F.encDesc := by fun_prop
-    have hu : ComputableInPolyTime (fun x : DLINInput F => F.encode x.groupParameters x.u)
-        E0 encBits := by fun_prop
-    have hv : ComputableInPolyTime (fun x : DLINInput F => F.encode x.groupParameters x.v)
-        E0 encBits := by fun_prop
-    have hh : ComputableInPolyTime (fun x : DLINInput F => F.encode x.groupParameters x.h)
-        E0 encBits := by fun_prop
-    exact ((hd.prod (hu.prod (hv.prod hh))).encoding_comp).of_enc_eq fun x => by
-      simp [encodeLinearPublicKey]
-  have hn0 : ComputableInPolyTime DLINInput.secParam E0 encUnary := by fun_prop
-  have hchoose := hA.choose.on.preprocess (prepare := fun x : DLINInput F =>
-    (x.secParam, encodeLinearPublicKey F x.groupParameters x.u x.v x.h)) (hn0.prod hpk0)
-  have hfst : ComputableInPolyTime Prod.fst E1 E0 := ComputableInPolyTime.fst E0 _
-  have hsnd : ComputableInPolyTime Prod.snd E1 (encChoiceOut encMsg) :=
-    ComputableInPolyTime.snd E0 _
-  have hpk1 := hpk0.comp' hfst
-  have hn1 := hn0.comp' hfst
-  have hcond : ComputableInPolyTime (fun p : DLINInput F × Encryption.ChoiceOut Msg =>
-      valid p.1.secParam (encodeLinearPublicKey F p.1.groupParameters p.1.u p.1.v p.1.h)
-        (Encryption.ChoiceOut.msg₀ p.2) (Encryption.ChoiceOut.msg₁ p.2)) E1 encBool :=
-    hvalid.comp' (hn1.prod (hpk1.prod (hsnd.fst'.fst'.prod hsnd.fst'.snd')))
-  have hbranch := IsPPTOn.cond hcond
-    (hA.guess.preprocess
-      (prepare := fun p : DLINInput F × Encryption.ChoiceOut Msg =>
-        (p.1.secParam, p.2.2, encProd encBits (encProd encBits encBits)
-          (F.encode _ p.1.t₁, F.encode _ p.1.t₂,
-            F.add (p.1.groupParameters, encodeMsg p.1.groupParameters
-              (if bit then Encryption.ChoiceOut.msg₁ p.2 else Encryption.ChoiceOut.msg₀ p.2),
-              F.encode _ p.1.t₃))))
-      (.prod (by fun_prop) <| .prod (by fun_prop) <| .encoding_comp <| .prod (by fun_prop) <|
-        .prod (by fun_prop) <| F.computableInPolyTime_add.comp <| .prod (by fun_prop) <|
-          .prod (hencMsg.comp <| .prod (by fun_prop) <|
-            .ite' (encC := encBool) (.const bit) (by fun_prop) (by fun_prop)) (by fun_prop)))
-    (ComputableInPolyTime.const false).isPPTOn
-  exact hchoose.bind_with hbranch
+  realize_ppt [DLINDistinguisher.IsPPT, cpaToDLINDistinguisher, encodeLinearPublicKey,
+    Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
 
 private noncomputable def idealCPAGame {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -408,10 +354,7 @@ private theorem advantage_gameOn_cpaMid_le {Msg : Type}
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, apply_ite ProbComp.eval,
     undelimit_encProd, dropDelimited_encProd, encBits_apply, F.smul_encode, Nat.cast_add,
     PMF.bind_bind, PMF.pure_bind]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun x =>
-    Game.advantage_bind_le_nnreal _ _ _ fun y =>
-      Game.advantage_bind_le_nnreal _ _ _ fun z =>
-        Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+  peel_binds x y z choice
   by_cases hv :
       valid n (encodeLinearPublicKey F (d n)
           (((y : ZMod (F.order (d n))) * (z : ZMod (F.order (d n)))) • F.generator (d n))
@@ -472,7 +415,8 @@ private theorem advantage_idealCPAGame_dlinReal_le {Msg : Type}
       (dlinRealGame F (fun m => PMF.pure (d m))
         (cpaToDLINDistinguisher F valid encodeMsg adversary bit) n) ≤
       3 / (F.order (d n) : ℝ≥0) := by
-  let q := F.order (d n); let g := F.generator (d n)
+  let q := F.order (d n)
+  let g := F.generator (d n)
   let K (p : ZMod q × ZMod q × ZMod q) : Game :=
     let pk := encodeLinearPublicKey F (d n) (p.1 • g) (p.2.1 • g) (p.2.2 • g)
     (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
@@ -493,11 +437,8 @@ private theorem advantage_idealCPAGame_dlinReal_le {Msg : Type}
     dsimp only [dlinRealGame, Game.withSetup, dlinRealExperiment, cpaToDLINDistinguisher,
       unifTriplePMF, K, q, g]
     simp only [PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
-    pmf_swap with xu xv xh
+    peel_binds xu xv xh choice
     simp_rw [mul_smul]
-    simp_rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order (d n))))
-      (ProbComp.eval (adversary.choose n _))]
-    congr 1; funext choice
     split_ifs <;> simp [PMF.bind_const]
   rw [hL, hR]
   exact advantage_keyExpTriple_unifTriple_le q K
@@ -536,17 +477,8 @@ private theorem dlinRandomGame_eq_bind_branch {Msg : Type}
   dsimp only [dlinRandomGame, Game.withSetup, dlinRandomExperiment, cpaToDLINDistinguisher,
     dlinRandomBranch]
   simp only [PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
-  conv_lhs =>
-    enter [2, xu]
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order (d n))))
-      (PMF.uniformOfFintype (ZMod (F.order (d n))))]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order (d n))))
-    (PMF.uniformOfFintype (ZMod (F.order (d n))))]
-  congr 1; funext xh; congr 1; funext xu; congr 1; funext xv
-  congr 1; funext a; congr 1; funext b
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order (d n))))
-    (ProbComp.eval (adversary.choose n _))]
-  congr 1; funext choice
+  pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod (F.order (d n))))
+  peel_binds xh xu xv a b choice
   split_ifs <;> simp [PMF.bind_const]
 
 private theorem dlinRandomBranch_nz_eq {Msg : Type}
@@ -560,10 +492,10 @@ private theorem dlinRandomBranch_nz_eq {Msg : Type}
     (xh : ZMod (F.order (d n))) (hxh : xh ≠ 0) :
     dlinRandomBranch F valid encodeMsg d adversary n xh false =
       dlinRandomBranch F valid encodeMsg d adversary n xh true := by
-  let q := F.order (d n); let g := F.generator (d n)
+  let q := F.order (d n)
+  let g := F.generator (d n)
   dsimp only [dlinRandomBranch]
-  congr 1; funext xu; congr 1; funext xv; congr 1; funext a; congr 1; funext b
-  congr 1; funext choice
+  peel_binds xu xv a b choice
   by_cases hv :
       valid n (encodeLinearPublicKey F (d n) (xu • g) (xv • g) (xh • g))
         (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) = true
@@ -581,26 +513,9 @@ private theorem dlinRandomBranch_nz_eq {Msg : Type}
               F.encode (d n) (r • g))
           ProbComp.eval (adversary.guess n choice.2 ct)) := by
       obtain ⟨α, hα⟩ := F.smul_generator_surjective (d n) mG
-      have hstep : (fun c : ZMod q =>
-          let ct := encProd encBits (encProd encBits encBits)
-            (F.encode (d n) ((a * xu) • g), F.encode (d n) ((b * xv) • g),
-              F.encode (d n) (mG + (c * xh) • g))
-          ProbComp.eval (adversary.guess n choice.2 ct)) =
-          (fun c : ZMod q =>
-            let ct := encProd encBits (encProd encBits encBits)
-              (F.encode (d n) ((a * xu) • g), F.encode (d n) ((b * xv) • g),
-                F.encode (d n) (((Equiv.mulRight₀ xh hxh).trans (Equiv.addLeft α) c) • g))
-            ProbComp.eval (adversary.guess n choice.2 ct)) := by
-        funext c
-        simp only [Equiv.trans_apply, Equiv.coe_addLeft, add_smul, hα, g]
-        rfl
-      rw [hstep]
-      exact PMF.uniformOfFintype_bind_equiv ((Equiv.mulRight₀ xh hxh).trans (Equiv.addLeft α))
-        fun r =>
-          let ct := encProd encBits (encProd encBits encBits)
-            (F.encode (d n) ((a * xu) • g), F.encode (d n) ((b * xv) • g),
-              F.encode (d n) (r • g))
-          ProbComp.eval (adversary.guess n choice.2 ct)
+      relabel_uniform ((Equiv.mulRight₀ xh hxh).trans (Equiv.addLeft α)) with c
+      simp only [Equiv.trans_apply, Equiv.coe_addLeft, add_smul, hα, g]
+      rfl
     simp only [hv, ↓reduceIte, Bool.false_eq_true, hm₀, hm₁, F.add_encode]
     rw [hmask m₀, hmask m₁]
   · dsimp only [g] at hv
@@ -701,23 +616,11 @@ theorem advantage_cpa_dlin_le {Msg : Type}
   have h34 := advantage_dlinRandom_false_true_le F valid encodeMsg d adversary n hsound
   have h56 := advantage_idealCPAGame_dlinReal_le F valid encodeMsg d adversary true n
   have h67 := advantage_gameOn_idealCPAGame_le F valid encodeMsg d adversary true n
-  calc Encryption.advantage
-        (Encryption.gameOn valid (linearKeyGenProb F d) (linearEncryptGroupProb F encodeMsg d)
-          adversary) n
-      ≤ L0.advantage I0 + (I0.advantage D0 + (D0.advantage R0 + (R0.advantage R1 +
-          (R1.advantage D1 + (D1.advantage I1 + I1.advantage L1))))) := by
-        refine (Game.advantage_triangle L0 I0 L1).trans (add_le_add_right ?_ _)
-        refine (Game.advantage_triangle I0 D0 L1).trans (add_le_add_right ?_ _)
-        refine (Game.advantage_triangle D0 R0 L1).trans (add_le_add_right ?_ _)
-        refine (Game.advantage_triangle R0 R1 L1).trans (add_le_add_right ?_ _)
-        refine (Game.advantage_triangle R1 D1 L1).trans (add_le_add_right ?_ _)
-        exact Game.advantage_triangle D1 I1 L1
-    _ ≤ 5 / 2 ^ n + (3 / (F.order (d n) : ℝ≥0) + (D0.advantage R0 + (1 / (F.order (d n) : ℝ≥0) +
-          (D1.advantage R1 + (3 / (F.order (d n) : ℝ≥0) + 5 / 2 ^ n))))) := by
-        rw [Game.advantage_comm R1 D1, Game.advantage_comm D1 I1, Game.advantage_comm I1 L1]
-        gcongr
-    _ = D0.advantage R0 + D1.advantage R1 + 10 / 2 ^ n + 7 / (F.order (d n) : ℝ≥0) := by
-        ring
+  have hchain : L0.advantage L1 ≤
+      5 / 2 ^ n + 3 / (F.order (d n) : ℝ≥0) + D0.advantage R0 + 1 / (F.order (d n) : ℝ≥0) +
+        D1.advantage R1 + 3 / (F.order (d n) : ℝ≥0) + 5 / 2 ^ n := by
+    game_trans [I0, D0, R0, R1, D1, I1] using [h01, h02, le_rfl, h34, le_rfl, h56, h67]
+  exact hchain.trans_eq (by ring)
 
 /-- **Semantic security of Boneh–Boyen–Shacham Linear Encryption under `DLIN`**
 ([BonehBoyenShacham2004], Section 3.2.1, p. 4 of the authors' copy): uniform strict-PPT reduction

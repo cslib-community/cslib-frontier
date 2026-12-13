@@ -8,20 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -112,42 +105,9 @@ noncomputable def linearKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
 theorem isPPTOn_linearKeyGenProb {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn encUnary (encProd encBits encBits) (linearKeyGenProb F d) := by
-  let E1 := encProd encUnary encNat
-  let E2 := encProd E1 encNat
-  let E3 := encProd E2 encNat
-  have hx := F.isPPTOn_sampleExp .id' hd
-  have hn1 := ComputableInPolyTime.fst encUnary encNat
-  have hy := F.isPPTOn_sampleExp hn1 (hd.comp' hn1)
-  have hn2 := hn1.comp' (ComputableInPolyTime.fst E1 encNat)
-  have hz := F.isPPTOn_sampleExp hn2 (hd.comp' hn2)
-  have hn3 := hn2.comp' (ComputableInPolyTime.fst E2 encNat)
-  have hx4 : ComputableInPolyTime (fun p : (((ℕ × ℕ) × ℕ) × ℕ) => p.1.1.2) E3 encNat :=
-    (ComputableInPolyTime.snd encUnary encNat).comp'
-      ((ComputableInPolyTime.fst E1 encNat).comp' (ComputableInPolyTime.fst E2 encNat))
-  have hy4 : ComputableInPolyTime (fun p : (((ℕ × ℕ) × ℕ) × ℕ) => p.1.2) E3 encNat :=
-    (ComputableInPolyTime.snd E1 encNat).comp' (ComputableInPolyTime.fst E2 encNat)
-  have hz4 := ComputableInPolyTime.snd E2 encNat
-  have hd3 := hd.comp' hn3
-  have hg3 := F.computableInPolyTime_encode_generator hd3
-  have hu3 := computableInPolyTime_encode_natCast_smul hd3 (hy4.binary_mul' hz4) hg3
-  have hv3 := computableInPolyTime_encode_natCast_smul hd3 (hx4.binary_mul' hz4) hg3
-  have hh3 := computableInPolyTime_encode_natCast_smul hd3
-    ((hx4.binary_mul' hy4).binary_mul' hz4) hg3
-  have hpk3 : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
-      encodeLinearPublicKey F (d p.1.1.1)
-        (((p.1.2 : ZMod (F.order (d p.1.1.1))) * (p.2 : ZMod (F.order (d p.1.1.1)))) •
-          F.generator (d p.1.1.1))
-        (((p.1.1.2 : ZMod (F.order (d p.1.1.1))) * (p.2 : ZMod (F.order (d p.1.1.1)))) •
-          F.generator (d p.1.1.1))
-        (((p.1.1.2 : ZMod (F.order (d p.1.1.1))) * (p.1.2 : ZMod (F.order (d p.1.1.1))) *
-          (p.2 : ZMod (F.order (d p.1.1.1)))) • F.generator (d p.1.1.1)))
-      E3 encBits :=
-    ((hd3.prod (hu3.prod (hv3.prod hh3))).encoding_comp).of_enc_eq fun p => by
-      simp only [encodeLinearPublicKey, Nat.cast_mul, encBits_apply]
-  have hsk3 : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
-      encProd encNat encNat (p.1.1.2, p.1.2)) E3 encBits :=
-    (hx4.prod hy4).encoding_comp
-  exact hx.bind_with (hy.bind_with (hz.bind_with (hpk3.prod hsk3).isPPTOn))
+  change IsPPTOn encUnary (encProd encBits encBits) fun n => linearKeyGenProb F d n
+  simp only [linearKeyGenProb, encodeLinearPublicKey, ← Nat.cast_mul]
+  realize_ppt
 
 /-! ### Group-element encryption, decryption, and correctness -/
 
@@ -177,30 +137,7 @@ theorem isPPTOn_linearEncryptGroupProb {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => linearEncryptGroupProb F encodeMsg d n pk m) := by
-  let E0 := encKeyedInput encMsg
-  let E1 := encProd E0 encNat
-  let E2 := encProd E1 encNat
-  have hn0 : ComputableInPolyTime (fun x : ℕ × List Bool × Msg => x.1) E0 encUnary :=
-    ComputableInPolyTime.fst encUnary (encProd encBits encMsg)
-  have ha := F.isPPTOn_sampleExp hn0 (hd.comp' hn0)
-  have hn1 := hn0.comp' (ComputableInPolyTime.fst E0 encNat)
-  have hb := F.isPPTOn_sampleExp hn1 (hd.comp' hn1)
-  have hp2 := (ComputableInPolyTime.fst E0 encNat).comp' (ComputableInPolyTime.fst E1 encNat)
-  have hd2 := hd.comp' (hn0.comp' hp2)
-  have hpk2 := (ComputableInPolyTime.snd encUnary (encProd encBits encMsg)).fst'.comp' hp2
-  have hm2 := (ComputableInPolyTime.snd encUnary (encProd encBits encMsg)).snd'.comp' hp2
-  have ha2 := (ComputableInPolyTime.snd E0 encNat).comp' (ComputableInPolyTime.fst E1 encNat)
-  have hb2 := ComputableInPolyTime.snd E1 encNat
-  have huvh := ComputableInPolyTime.dropDelimited.comp' hpk2
-  have huW := ComputableInPolyTime.undelimit.comp' huvh
-  have hvh := ComputableInPolyTime.dropDelimited.comp' huvh
-  have hvW := ComputableInPolyTime.undelimit.comp' hvh
-  have hhW := ComputableInPolyTime.dropDelimited.comp' hvh
-  have ht₁ := F.computableInPolyTime_smul_comp hd2 ha2 huW
-  have ht₂ := F.computableInPolyTime_smul_comp hd2 hb2 hvW
-  have ht₃ := F.computableInPolyTime_add_comp hd2 (hencMsg.comp' (hd2.prod hm2))
-    (F.computableInPolyTime_smul_comp hd2 (ha2.binary_add' hb2) hhW)
-  exact ha.bind_with (hb.bind_with (ht₁.prod (ht₂.prod ht₃)).encoding_comp.isPPTOn)
+  realize_ppt [linearEncryptGroupProb]
 
 /-- Deterministic polynomial-time Linear Encryption decryption on words: given secret key
 `sk = encProd encNat encNat (x, y)` and ciphertext `ct = encProd encBits (encProd encBits encBits)
@@ -223,25 +160,7 @@ theorem computableInPolyTime_linearDecryptDet {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => linearDecryptDet F d n sk ct)
       (encKeyedInput encBits) encBits := by
-  let E := encKeyedInput encBits
-  have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hd' := hd.comp' hn
-  have hord := F.computableInPolyTime_order_comp hd'
-  have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-  have hx := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hrest.fst')
-  have hy := ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.dropDelimited.comp' hrest.fst')
-  have hct := hrest.snd'
-  have ht₁ := ComputableInPolyTime.undelimit.comp' hct
-  have hct2 := ComputableInPolyTime.dropDelimited.comp' hct
-  have ht₂ := ComputableInPolyTime.undelimit.comp' hct2
-  have ht₃ := ComputableInPolyTime.dropDelimited.comp' hct2
-  have hnx := hord.binary_sub' (hx.binary_mod' hord)
-  have hny := hord.binary_sub' (hy.binary_mod' hord)
-  exact F.computableInPolyTime_add_comp hd' ht₃
-    (F.computableInPolyTime_add_comp hd'
-      (F.computableInPolyTime_smul_comp hd' hnx ht₁)
-      (F.computableInPolyTime_smul_comp hd' hny ht₂))
+  realize_ppt [linearDecryptDet]
 
 /-- Algebraic characterization of `linearDecryptDet` on encoded secret keys and group-element
 ciphertexts. -/
@@ -324,12 +243,9 @@ theorem computableInPolyTime_linearBitDecryptDet {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => linearBitDecryptDet F d n sk ct)
       (encKeyedInput encBits) encBool := by
-  have hd' := hd.comp' (ComputableInPolyTime.fst encUnary (encProd encBits encBits))
-  exact ((computableInPolyTime_linearDecryptDet F hd).beq
-    (F.computableInPolyTime_encodeBit.comp' (hd'.prod (.const true)))).of_enc_eq fun x => by
-      by_cases h : linearDecryptDet F d x.1 x.2.1 x.2.2 =
-          F.smul (d x.1, 1, F.encode (d x.1) (F.generator (d x.1))) <;>
-        simp [linearBitDecryptDet, PrimeOrderGroupFamily.encodeBit, h]
+  have hdec := computableInPolyTime_linearDecryptDet F hd
+  have hbit := F.computableInPolyTime_encodeBit
+  realize_ppt [linearBitDecryptDet]
 
 /-- Unconditional 100% support-level single-bit decryption correctness. -/
 theorem linearBitDecryptDet_linearBitEncryptProb (d : ℕ → F.Desc) (n : ℕ)
@@ -383,19 +299,8 @@ theorem computableInPolyTime_linearWordDecryptDet {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => linearWordDecryptDet F d n sk ct)
       (encKeyedInput encBits) encBits := by
-  let E := encKeyedInput encBits
-  have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-  have hcts := computableInPolyTime_frames.comp hrest.snd'
-  let Ep := encProd E encBits
-  have hn := (ComputableInPolyTime.fst encUnary (encProd encBits encBits)).comp'
-    (ComputableInPolyTime.fst E encBits)
-  have hsk := (hrest.fst').comp' (ComputableInPolyTime.fst E encBits)
-  have hct := ComputableInPolyTime.snd E encBits
-  have hbit : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-        linearBitDecryptDet F d q.1.1 q.1.2.1 q.2) Ep encBool :=
-    (computableInPolyTime_linearBitDecryptDet F hd).comp' (hn.prod (hsk.prod hct))
-  exact ComputableInPolyTime.mapToBitsWithInput hcts hbit
+  have hbit := computableInPolyTime_linearBitDecryptDet F hd
+  realize_ppt [linearWordDecryptDet, Encryption.bitwiseDecrypt]
 
 /-- Unconditional 100% support-level decryption correctness for `linearWordEncryptProb`. -/
 theorem linearWordDecryptDet_linearWordEncryptProb (d : ℕ → F.Desc) (n : ℕ)
@@ -427,23 +332,7 @@ theorem computableInPolyTime_linearAddCiphertext :
     ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool => linearAddCiphertext F p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd encBits encBits)) encBits := by
-  let E := encProd F.encDesc (encProd encBits encBits)
-  have hd : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.1) E F.encDesc :=
-    ComputableInPolyTime.fst F.encDesc (encProd encBits encBits)
-  have hpair := ComputableInPolyTime.snd F.encDesc (encProd encBits encBits)
-  have hct₁ := hpair.fst'
-  have hct₂ := hpair.snd'
-  have ht₁ := ComputableInPolyTime.undelimit.comp' hct₁
-  have hr₁ := ComputableInPolyTime.dropDelimited.comp' hct₁
-  have ht₂ := ComputableInPolyTime.undelimit.comp' hr₁
-  have ht₃ := ComputableInPolyTime.dropDelimited.comp' hr₁
-  have ht₁' := ComputableInPolyTime.undelimit.comp' hct₂
-  have hr₂ := ComputableInPolyTime.dropDelimited.comp' hct₂
-  have ht₂' := ComputableInPolyTime.undelimit.comp' hr₂
-  have ht₃' := ComputableInPolyTime.dropDelimited.comp' hr₂
-  exact ((F.computableInPolyTime_add_comp hd ht₁ ht₁').prod
-    ((F.computableInPolyTime_add_comp hd ht₂ ht₂').prod
-      (F.computableInPolyTime_add_comp hd ht₃ ht₃'))).encoding_comp
+  realize_ppt [linearAddCiphertext]
 
 /-- **Raw ciphertext additive homomorphism**: `linearDecryptDet` distributes over
 `linearAddCiphertext` for any encoded group-element ciphertexts and any secret key `(x, y)`. -/
@@ -509,23 +398,10 @@ theorem isPPTOn_linearRerandomizeProb {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, ct⟩ => linearRerandomizeProb F d n pk ct) := by
-  let E0 := encKeyedInput encBits
-  let E1 := encProd E0 encBits
-  have hn0 : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.1) E0 encUnary :=
-    ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hd0 := hd.comp' hn0
-  have hpk0 := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).fst'
-  have hz := computableInPolyTime_encode_zero hd0
-  have henc := (isPPTOn_linearEncryptGroupProb F (Msg := List Bool) (encMsg := encBits)
-    (encodeMsg := fun _ w => w) (ComputableInPolyTime.snd F.encDesc encBits) hd).preprocess
-    (hn0.prod (hpk0.prod hz))
-  have hp1 := ComputableInPolyTime.fst E0 encBits
-  have hn1 := hn0.comp' hp1
-  have hd1 := hd.comp' hn1
-  have hct1 := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'.comp' hp1
-  have hzero1 := ComputableInPolyTime.snd E0 encBits
-  have hadd := (computableInPolyTime_linearAddCiphertext F).comp' (hd1.prod (hct1.prod hzero1))
-  exact henc.bind_with hadd.isPPTOn
+  have henc := isPPTOn_linearEncryptGroupProb F (Msg := List Bool) (encMsg := encBits)
+    (encodeMsg := fun _ w => w) (by realize_ppt) hd
+  have hadd := computableInPolyTime_linearAddCiphertext F
+  realize_ppt [linearRerandomizeProb]
 
 /-- **Rerandomization preserves plaintext decryption**: any ciphertext produced by
 `linearRerandomizeProb` on a valid group-element ciphertext `ct` decrypts to the same encoded

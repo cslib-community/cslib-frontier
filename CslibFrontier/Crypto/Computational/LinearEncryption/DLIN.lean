@@ -8,26 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-public import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # The Decision Linear (DLIN) assumption over prime-order group families
@@ -53,7 +43,8 @@ the random game replaces `t₃` by `c • h` for an independent uniform `c : ZMo
   `Cslib.Crypto.LinearEncryption.dlinRandomExperiment`,
   `Cslib.Crypto.LinearEncryption.dlinRealGame`,
   `Cslib.Crypto.LinearEncryption.dlinRandomGame`,
-  `Cslib.Crypto.LinearEncryption.DLIN`: DLIN games and assumption (novel to this library).
+  `Cslib.Crypto.LinearEncryption.DLIN`: DLIN games and assumption ([BonehBoyenShacham2004],
+  Section 3.2, Definition 3.2).
 * `Cslib.Crypto.LinearEncryption.ddhToDLINDistinguisher`: tight uniform strict-PPT `DDH → DLIN`
   reduction.
 * `Cslib.Crypto.LinearEncryption.dlinToDiscreteLogDistinguisher`: 4-query random-self-reduced
@@ -251,34 +242,10 @@ noncomputable def ddhToDLINDistinguisher (D : DLINDistinguisher F) : F.DDHDistin
     D n d ((x : ZMod (F.order d)) • g) ((y : ZMod (F.order d)) • g) A
       ((x : ZMod (F.order d)) • B) (((b : ZMod (F.order d)) * (y : ZMod (F.order d))) • g) t₃
 
-private theorem computableInPolyTime_ddhToDLIN_t₃ :
-    ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ =>
-      F.encode p.1.1.1.groupParameters (if p.1.1.1.leftPublic = 0 then 0 else
-        p.1.1.1.candidateShared +
-          (p.2 : ZMod (F.order p.1.1.1.groupParameters)) • p.1.1.1.leftPublic))
-      (encProd (encProd (encProd F.encDDHInput encNat) encNat) encNat) encBits := by
-  let E0 := F.encDDHInput
-  let E1 := encProd E0 encNat
-  let E2 := encProd E1 encNat
-  let E3 := encProd E2 encNat
-  have hd3 : ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ =>
-      p.1.1.1.groupParameters) E3 F.encDesc := by fun_prop
-  have hA : ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ =>
-      F.encode p.1.1.1.groupParameters p.1.1.1.leftPublic) E3 encBits := by fun_prop
-  have hC : ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ =>
-      F.encode p.1.1.1.groupParameters p.1.1.1.candidateShared) E3 encBits := by fun_prop
-  have hb : ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ => p.2) E3 encNat :=
-    ComputableInPolyTime.snd E2 encNat
-  refine .of_enc_eq (ComputableInPolyTime.ite'
-    (hA.beq (computableInPolyTime_encode_zero hd3))
-    (computableInPolyTime_encode_zero hd3)
-    (computableInPolyTime_encode_add hd3 hC
-      (computableInPolyTime_encode_natCast_smul hd3 hb hA))) fun p => ?_
-  simp only [beq_iff_eq, (F.encode_injective _).eq_iff]
-  split_ifs <;> rfl
-
-private theorem isPPTOn_ddhToDLIN_body {D : DLINDistinguisher F} (hD : D.IsPPT) :
-    IsPPTOn (encProd (encProd (encProd F.encDDHInput encNat) encNat) encNat) encBool
+/-- The `DDH → DLIN` reduction is uniform strict PPT whenever the DLIN distinguisher is. -/
+theorem isPPT_ddhToDLINDistinguisher {D : DLINDistinguisher F} (hD : D.IsPPT) :
+    (ddhToDLINDistinguisher F D).IsPPT := by
+  have hbody : IsPPTOn (encProd (encProd (encProd F.encDDHInput encNat) encNat) encNat) encBool
       (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ =>
         D p.1.1.1.secParam p.1.1.1.groupParameters
           ((p.1.1.2 : ZMod (F.order p.1.1.1.groupParameters)) •
@@ -292,107 +259,25 @@ private theorem isPPTOn_ddhToDLIN_body {D : DLINDistinguisher F} (hD : D.IsPPT) 
               F.generator p.1.1.1.groupParameters)
           (if p.1.1.1.leftPublic = 0 then 0 else p.1.1.1.candidateShared +
             (p.2 : ZMod (F.order p.1.1.1.groupParameters)) • p.1.1.1.leftPublic)) := by
-  let E0 := F.encDDHInput
-  let E1 := encProd E0 encNat
-  let E2 := encProd E1 encNat
-  let E3 := encProd E2 encNat
-  have hn0 : ComputableInPolyTime (fun x : F.DDHInput => x.secParam) E0 encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun x : F.DDHInput => x.groupParameters) E0 F.encDesc := by
-    fun_prop
-  have hn3 := ((hn0.comp' (ComputableInPolyTime.fst E0 encNat)).comp'
-    (ComputableInPolyTime.fst E1 encNat)).comp' (ComputableInPolyTime.fst E2 encNat)
-  have hd3 := ((hd0.comp' (ComputableInPolyTime.fst E0 encNat)).comp'
-    (ComputableInPolyTime.fst E1 encNat)).comp' (ComputableInPolyTime.fst E2 encNat)
-  have hA : ComputableInPolyTime (fun p => F.encode (p.1.1.1.groupParameters) p.1.1.1.leftPublic)
-      E3 encBits := by fun_prop
-  have hB : ComputableInPolyTime (fun p => F.encode (p.1.1.1.groupParameters) p.1.1.1.rightPublic)
-      E3 encBits := by fun_prop
-  have hg : ComputableInPolyTime
-      (fun p => F.encode (p.1.1.1.groupParameters) (F.generator p.1.1.1.groupParameters))
-      E3 encBits := by fun_prop
-  have hx := (ComputableInPolyTime.snd E0 encNat).comp'
-    ((ComputableInPolyTime.fst E1 encNat).comp' (ComputableInPolyTime.fst E2 encNat))
-  have hy := (ComputableInPolyTime.snd E1 encNat).comp' (ComputableInPolyTime.fst E2 encNat)
-  have hmul : ComputableInPolyTime
-      (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ => p.2 * p.1.2) E3 encNat :=
-    (ComputableInPolyTime.snd E2 encNat).binary_mul' hy
-  exact hD.comp hn3 hd3
-    (computableInPolyTime_encode_natCast_smul hd3 hx hg)
-    (computableInPolyTime_encode_natCast_smul hd3 hy hg) hA
-    (computableInPolyTime_encode_natCast_smul hd3 hx hB)
-    (by simpa only [Nat.cast_mul] using computableInPolyTime_encode_natCast_smul hd3 hmul hg)
-    (computableInPolyTime_ddhToDLIN_t₃ F)
-
-private theorem isPPTOn_ddhToDLIN_s1 {D : DLINDistinguisher F} (hD : D.IsPPT) :
-    IsPPTOn (encProd F.encDDHInput encNat) encBool (fun p : F.DDHInput × ℕ => do
-      let y ← F.sampleExp p.1.secParam p.1.groupParameters
-      let b ← F.sampleExp p.1.secParam p.1.groupParameters
-      let g := F.generator p.1.groupParameters
-      let t₃ : F.Carrier p.1.groupParameters := if p.1.leftPublic = 0 then 0 else
-        p.1.candidateShared + (b : ZMod (F.order p.1.groupParameters)) • p.1.leftPublic
-      D p.1.secParam p.1.groupParameters
-        ((p.2 : ZMod (F.order p.1.groupParameters)) • g)
-        ((y : ZMod (F.order p.1.groupParameters)) • g) p.1.leftPublic
-        ((p.2 : ZMod (F.order p.1.groupParameters)) • p.1.rightPublic)
-        (((b : ZMod (F.order p.1.groupParameters)) *
-          (y : ZMod (F.order p.1.groupParameters))) • g) t₃) := by
-  let E0 := F.encDDHInput
-  let E1 := encProd E0 encNat
-  let E2 := encProd E1 encNat
-  have hn1 : ComputableInPolyTime (fun p : F.DDHInput × ℕ => p.1.secParam) E1 encUnary := by
-    fun_prop
-  have hd1 : ComputableInPolyTime (fun p : F.DDHInput × ℕ => p.1.groupParameters) E1 F.encDesc :=
-    by fun_prop
-  have hy1 : IsPPTOn E1 encNat (fun p => F.sampleExp p.1.secParam p.1.groupParameters) :=
-    F.isPPTOn_sampleExp hn1 hd1
-  have hn2 := hn1.comp' (ComputableInPolyTime.fst E1 encNat)
-  have hd2 := hd1.comp' (ComputableInPolyTime.fst E1 encNat)
-  have hb2 : IsPPTOn E2 encNat (fun p => F.sampleExp p.1.1.secParam p.1.1.groupParameters) :=
-    F.isPPTOn_sampleExp hn2 hd2
-  have hS2 := hb2.bind_with (second := fun (p : (F.DDHInput × ℕ) × ℕ) (b : ℕ) =>
-      let g := F.generator p.1.1.groupParameters
-      let t₃ : F.Carrier p.1.1.groupParameters := if p.1.1.leftPublic = 0 then 0 else
-        p.1.1.candidateShared + (b : ZMod (F.order p.1.1.groupParameters)) • p.1.1.leftPublic
-      D p.1.1.secParam p.1.1.groupParameters
-        ((p.1.2 : ZMod (F.order p.1.1.groupParameters)) • g)
-        ((p.2 : ZMod (F.order p.1.1.groupParameters)) • g) p.1.1.leftPublic
-        ((p.1.2 : ZMod (F.order p.1.1.groupParameters)) • p.1.1.rightPublic)
-        (((b : ZMod (F.order p.1.1.groupParameters)) *
-          (p.2 : ZMod (F.order p.1.1.groupParameters))) • g) t₃)
-      (isPPTOn_ddhToDLIN_body F hD)
-  exact hy1.bind_with (second := fun (p : F.DDHInput × ℕ) (y : ℕ) => do
-    let b ← F.sampleExp p.1.secParam p.1.groupParameters
-    let g := F.generator p.1.groupParameters
-    let t₃ : F.Carrier p.1.groupParameters := if p.1.leftPublic = 0 then 0 else
-      p.1.candidateShared + (b : ZMod (F.order p.1.groupParameters)) • p.1.leftPublic
-    D p.1.secParam p.1.groupParameters
-      ((p.2 : ZMod (F.order p.1.groupParameters)) • g)
-      ((y : ZMod (F.order p.1.groupParameters)) • g) p.1.leftPublic
-      ((p.2 : ZMod (F.order p.1.groupParameters)) • p.1.rightPublic)
-      (((b : ZMod (F.order p.1.groupParameters)) *
-        (y : ZMod (F.order p.1.groupParameters))) • g) t₃) hS2
-
-/-- The `DDH → DLIN` reduction is uniform strict PPT whenever the DLIN distinguisher is. -/
-theorem isPPT_ddhToDLINDistinguisher {D : DLINDistinguisher F} (hD : D.IsPPT) :
-    (ddhToDLINDistinguisher F D).IsPPT := by
-  let E0 := F.encDDHInput
-  have hn0 : ComputableInPolyTime (fun x : F.DDHInput => x.secParam) E0 encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun x : F.DDHInput => x.groupParameters) E0 F.encDesc := by
-    fun_prop
-  have hx0 : IsPPTOn E0 encNat (fun inp => F.sampleExp inp.secParam inp.groupParameters) :=
-    F.isPPTOn_sampleExp hn0 hd0
-  exact hx0.bind_with (second := fun (inp : F.DDHInput) (x : ℕ) => do
-    let y ← F.sampleExp inp.secParam inp.groupParameters
-    let b ← F.sampleExp inp.secParam inp.groupParameters
-    let g := F.generator inp.groupParameters
-    let t₃ : F.Carrier inp.groupParameters := if inp.leftPublic = 0 then 0 else
-      inp.candidateShared + (b : ZMod (F.order inp.groupParameters)) • inp.leftPublic
-    D inp.secParam inp.groupParameters
-      ((x : ZMod (F.order inp.groupParameters)) • g)
-      ((y : ZMod (F.order inp.groupParameters)) • g) inp.leftPublic
-      ((x : ZMod (F.order inp.groupParameters)) • inp.rightPublic)
-      (((b : ZMod (F.order inp.groupParameters)) * (y : ZMod (F.order inp.groupParameters))) • g)
-      t₃) (isPPTOn_ddhToDLIN_s1 F hD)
+    refine hD.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) ?_ ?_
+    · simp only [← Nat.cast_mul]
+      realize_ppt
+    · have hite : (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ =>
+          F.encode p.1.1.1.groupParameters (if p.1.1.1.leftPublic = 0 then 0 else
+            p.1.1.1.candidateShared +
+              (p.2 : ZMod (F.order p.1.1.1.groupParameters)) • p.1.1.1.leftPublic)) =
+          (fun p => if F.encode p.1.1.1.groupParameters p.1.1.1.leftPublic =
+              F.encode p.1.1.1.groupParameters 0 then
+            F.encode p.1.1.1.groupParameters 0
+          else F.encode p.1.1.1.groupParameters (p.1.1.1.candidateShared +
+            (p.2 : ZMod (F.order p.1.1.1.groupParameters)) • p.1.1.1.leftPublic)) := by
+        funext p
+        simp only [(F.encode_injective _).eq_iff]
+        split_ifs <;> rfl
+      rw [hite]
+      realize_ppt
+  realize_ppt [DDHDistinguisher.IsPPT, ddhToDLINDistinguisher]
 
 private theorem advantage_dlinReal_ddhReal_le (setup : ℕ → PMF F.Desc)
     (D : DLINDistinguisher F) (n : ℕ) :
@@ -425,9 +310,9 @@ private theorem advantage_dlinReal_ddhReal_le (setup : ℕ → PMF F.Desc)
               (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
                 k xh a xu xv b := by
     simp only [dlinRealExperiment, g, k, ProbComp.eval_uniform, pmf_norm]
-    congr 1; funext xu; congr 1; funext xv
+    peel_binds xu xv
     pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod (F.order d)))
-    congr 1; funext b; congr 1; funext xh; congr 1; funext a
+    peel_binds b xh a
     simp only [smul_smul, mul_comm a xu]
     split_ifs with h0
     · have hx0 : xh = 0 := (F.smul_generator_injective d) (by simpa [g] using h0)
@@ -503,8 +388,8 @@ private theorem advantage_dlinRandom_ddhRandom_le (setup : ℕ → PMF F.Desc)
                   ProbComp.eval (D n d (xu • g) (xv • g) (α • g) ((β * xu) • g) ((b * xv) • g)
                     ((c * α) • g)) := by
     simp only [dlinRandomExperiment, g, ProbComp.eval_uniform, pmf_norm]
-    congr 1; funext xu; congr 1; funext xv
-    pmf_swap
+    peel_binds xu xv
+    pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod (F.order d)))
   rw [h1, h2]
   dsimp only [k, g]
   simp_rw [ddhRandom_bind_gamma_eq F D n d]
@@ -566,174 +451,43 @@ noncomputable def dlinToDiscreteLogDistinguisher
     return decide (x ≠ 0 ∧ y ≠ 0 ∧ x • g = u ∧ w₁ • g = t₁ ∧ y • g = v ∧ w₂ • g = t₂ ∧
       (w₁ * y + w₂ * x) • h = (x * y) • t₃)
 
-private noncomputable def sampleFourExp (n : ℕ) (d : F.Desc) :
-    ProbComp ((ℕ × ℕ) × (ℕ × ℕ)) := do
-  let s₀ ← F.sampleExp n d
-  let s₁ ← F.sampleExp n d
-  let s₂ ← F.sampleExp n d
-  let s₃ ← F.sampleExp n d
-  return ((s₀, s₁), (s₂, s₃))
-
-private theorem isPPTOn_sampleFourExp :
-    IsPPTOn (encDLINInput F) (encProd (encProd encNat encNat) (encProd encNat encNat))
-      (fun inp : DLINInput F => sampleFourExp F inp.secParam inp.groupParameters) := by
-  let E0 := encDLINInput F
-  let E1 := encProd E0 encNat
-  let E2 := encProd E1 encNat
-  let E3 := encProd E2 encNat
-  have hn0 : ComputableInPolyTime (fun x : DLINInput F => x.secParam) E0 encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun x : DLINInput F => x.groupParameters) E0 F.encDesc := by
-    fun_prop
-  have h0 : IsPPTOn E0 encNat (fun inp => F.sampleExp inp.secParam inp.groupParameters) :=
-    F.isPPTOn_sampleExp hn0 hd0
-  have hn1 := hn0.comp' (ComputableInPolyTime.fst E0 encNat)
-  have hd1 := hd0.comp' (ComputableInPolyTime.fst E0 encNat)
-  have hn2 := hn1.comp' (ComputableInPolyTime.fst E1 encNat)
-  have hd2 := hd1.comp' (ComputableInPolyTime.fst E1 encNat)
-  have hn3 := hn2.comp' (ComputableInPolyTime.fst E2 encNat)
-  have hd3 := hd2.comp' (ComputableInPolyTime.fst E2 encNat)
-  let E4 := encProd E3 encNat
-  have hs0' := (ComputableInPolyTime.snd E0 encNat).comp'
-    ((ComputableInPolyTime.fst E1 encNat).comp'
-      ((ComputableInPolyTime.fst E2 encNat).comp' (ComputableInPolyTime.fst E3 encNat)))
-  have hs1' := (ComputableInPolyTime.snd E1 encNat).comp'
-    ((ComputableInPolyTime.fst E2 encNat).comp' (ComputableInPolyTime.fst E3 encNat))
-  have hs2' := (ComputableInPolyTime.snd E2 encNat).comp' (ComputableInPolyTime.fst E3 encNat)
-  have hret : ComputableInPolyTime
-      (fun p => ((p.1.1.1.2, p.1.1.2), (p.1.2, p.2))) E4
-      (encProd (encProd encNat encNat) (encProd encNat encNat)) :=
-    (hs0'.prod hs1').prod (hs2'.prod (ComputableInPolyTime.snd E3 encNat))
-  exact h0.bind_with ((F.isPPTOn_sampleExp hn1 hd1).bind_with
-    ((F.isPPTOn_sampleExp hn2 hd2).bind_with
-      ((F.isPPTOn_sampleExp hn3 hd3).bind_with hret.isPPTOn)))
-
 private def dlogDecNat (q : ℕ) (r : List Bool) (s : ℕ) : ℕ := ofBits r + (q - s % q)
 
-private theorem computableInPolyTime_dlogDecNat {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {r : α → List Bool} {s : α → ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (hr : ComputableInPolyTime r enc encBits)
-    (hs : ComputableInPolyTime s enc encNat) :
-    ComputableInPolyTime (fun a => dlogDecNat (q a) (r a) (s a)) enc encNat :=
-  (ComputableInPolyTime.bitsToNat.comp' hr).binary_add' (hq.binary_sub' (hs.binary_mod' hq))
-
-private def dlogCheckWord
-    (q : ((((DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ))) × List Bool) × List Bool) ×
-      List Bool) × List Bool) : Bool :=
-  let inp := q.1.1.1.1.1; let d := inp.groupParameters; let ord := F.order d
-  let s := q.1.1.1.1.2
-  let r₁ := q.1.1.1.2; let r₂ := q.1.1.2; let r₃ := q.1.2; let r₄ := q.2
-  let xN := dlogDecNat ord r₁ s.1.1; let w₁N := dlogDecNat ord r₂ s.1.2
-  let yN := dlogDecNat ord r₃ s.2.1; let w₂N := dlogDecNat ord r₄ s.2.2
+private def dlogCheckNat (inp : DLINInput F) (xN w₁N yN w₂N : ℕ) : Bool :=
+  let d := inp.groupParameters
+  let ord := F.order d
   let gW := F.encode d (F.generator d)
-  decide (xN % ord ≠ 0) && decide (yN % ord ≠ 0) &&
-    decide (F.smul (d, xN, gW) = F.encode d inp.u) &&
-    decide (F.smul (d, w₁N, gW) = F.encode d inp.t₁) &&
-    decide (F.smul (d, yN, gW) = F.encode d inp.v) &&
-    decide (F.smul (d, w₂N, gW) = F.encode d inp.t₂) &&
+  (decide (xN % ord ≠ 0) && decide (yN % ord ≠ 0)) &&
+    (decide (F.smul (d, xN, gW) = F.encode d inp.u) &&
+      decide (F.smul (d, w₁N, gW) = F.encode d inp.t₁)) &&
+    (decide (F.smul (d, yN, gW) = F.encode d inp.v) &&
+      decide (F.smul (d, w₂N, gW) = F.encode d inp.t₂)) &&
     decide (F.smul (d, w₁N * yN + w₂N * xN, F.encode d inp.h) =
       F.smul (d, xN * yN, F.encode d inp.t₃))
 
-private theorem computableInPolyTime_dlogCheckWord :
-    ComputableInPolyTime (dlogCheckWord F)
-      (encProd (encProd (encProd (encProd (encProd (encDLINInput F)
-        (encProd (encProd encNat encNat) (encProd encNat encNat)))
-        encBits) encBits) encBits) encBits) encBool := by
-  let encS := encProd (encProd encNat encNat) (encProd encNat encNat)
-  let E0 := encProd (encDLINInput F) encS
-  let E1 := encProd E0 encBits
-  let E2 := encProd E1 encBits
-  let E3 := encProd E2 encBits
-  let E4 := encProd E3 encBits
-  have hd0 : ComputableInPolyTime (fun p : DLINInput F × _ => p.1.groupParameters) E0 F.encDesc :=
-    by fun_prop
-  have hs0 : ComputableInPolyTime (fun p : DLINInput F × ((ℕ × ℕ) × ℕ × ℕ) => p.2) E0 encS :=
-    ComputableInPolyTime.snd (encDLINInput F) encS
-  have hq0 := (ComputableInPolyTime.fst E0 encBits).comp'
-    ((ComputableInPolyTime.fst E1 encBits).comp'
-      ((ComputableInPolyTime.fst E2 encBits).comp' (ComputableInPolyTime.fst E3 encBits)))
-  have hd : ComputableInPolyTime (fun q => q.1.1.1.1.1.groupParameters) E4 F.encDesc :=
-    hd0.comp' hq0
-  have hord : ComputableInPolyTime (fun q => F.order q.1.1.1.1.1.groupParameters) E4 encNat :=
-    F.computableInPolyTime_order_comp hd
-  have hs : ComputableInPolyTime (fun q => q.1.1.1.1.2) E4 encS := hs0.comp' hq0
-  have hr1 := (ComputableInPolyTime.snd E0 encBits).comp'
-    ((ComputableInPolyTime.fst E1 encBits).comp'
-      ((ComputableInPolyTime.fst E2 encBits).comp' (ComputableInPolyTime.fst E3 encBits)))
-  have hr2 := (ComputableInPolyTime.snd E1 encBits).comp'
-    ((ComputableInPolyTime.fst E2 encBits).comp' (ComputableInPolyTime.fst E3 encBits))
-  have hr3 := (ComputableInPolyTime.snd E2 encBits).comp' (ComputableInPolyTime.fst E3 encBits)
-  have hr4 := ComputableInPolyTime.snd E3 encBits
-  have hxN := computableInPolyTime_dlogDecNat hord hr1 hs.fst'.fst'
-  have hw₁N := computableInPolyTime_dlogDecNat hord hr2 hs.fst'.snd'
-  have hyN := computableInPolyTime_dlogDecNat hord hr3 hs.snd'.fst'
-  have hw₂N := computableInPolyTime_dlogDecNat hord hr4 hs.snd'.snd'
-  have hneq1 : ComputableInPolyTime (fun q =>
-      decide (dlogDecNat (F.order q.1.1.1.1.1.groupParameters) q.1.1.1.2
-        q.1.1.1.1.2.1.1 % F.order q.1.1.1.1.1.groupParameters ≠ 0)) E4 encBool :=
-    (((hxN.binary_mod' hord).beq (.const 0)).beq (.const false)).of_enc_eq fun q => by
-      by_cases h : dlogDecNat (F.order q.1.1.1.1.1.groupParameters) q.1.1.1.2
-          q.1.1.1.1.2.1.1 % F.order q.1.1.1.1.1.groupParameters = 0 <;> simp [h]
-  have hneq2 : ComputableInPolyTime (fun q =>
-      decide (dlogDecNat (F.order q.1.1.1.1.1.groupParameters) q.1.2
-        q.1.1.1.1.2.2.1 % F.order q.1.1.1.1.1.groupParameters ≠ 0)) E4 encBool :=
-    (((hyN.binary_mod' hord).beq (.const 0)).beq (.const false)).of_enc_eq fun q => by
-      by_cases h : dlogDecNat (F.order q.1.1.1.1.1.groupParameters) q.1.2
-          q.1.1.1.1.2.2.1 % F.order q.1.1.1.1.1.groupParameters = 0 <;> simp [h]
-  change ComputableInPolyTime (fun q => dlogCheckWord F q) E4 encBool
-  dsimp only [dlogCheckWord]
-  fun_prop
-
-private theorem isPPTOn_dlogQueryShift
-    {A : ℕ → F.Desc × List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      (fun p => A p.1 p.2))
-    (elem : (x : DLINInput F) → F.Carrier x.groupParameters)
-    (helem : ComputableInPolyTime (fun p : DLINInput F × ((ℕ × ℕ) × ℕ × ℕ) =>
-      F.encode p.1.groupParameters (elem p.1))
-      (encProd (encDLINInput F) (encProd (encProd encNat encNat) (encProd encNat encNat)))
-      encBits)
-    (s : (ℕ × ℕ) × (ℕ × ℕ) → ℕ)
-    (hs : ComputableInPolyTime (fun p : DLINInput F × ((ℕ × ℕ) × ℕ × ℕ) => s p.2)
-      (encProd (encDLINInput F) (encProd (encProd encNat encNat) (encProd encNat encNat)))
-      encNat) :
-    IsPPTOn
-      (encProd (encDLINInput F) (encProd (encProd encNat encNat) (encProd encNat encNat)))
-      encBits
-      (fun p => A p.1.secParam (p.1.groupParameters,
-        F.add (p.1.groupParameters, F.encode _ (elem p.1),
-          F.smul (p.1.groupParameters, s p.2,
-            F.encode _ (F.generator p.1.groupParameters))))) := by
-  let encS := encProd (encProd encNat encNat) (encProd encNat encNat)
-  let E0 := encProd (encDLINInput F) encS
-  have hn0 : ComputableInPolyTime (fun p : DLINInput F × _ => p.1.secParam) E0 encUnary := by
-    fun_prop
-  have hd0 : ComputableInPolyTime (fun p : DLINInput F × _ => p.1.groupParameters) E0 F.encDesc :=
-    by fun_prop
-  have hg0 : ComputableInPolyTime (fun p : DLINInput F × ((ℕ × ℕ) × ℕ × ℕ) =>
-      F.encode p.1.groupParameters (F.generator p.1.groupParameters)) E0 encBits :=
-    F.computableInPolyTime_encode_generator hd0
-  exact hA.preprocess (hn0.prod (hd0.prod
-    (F.computableInPolyTime_add_comp hd0 helem (F.computableInPolyTime_smul_comp hd0 hs hg0))))
-
-private theorem dlogCheckWord_eq (inp : DLINInput F) (s : (ℕ × ℕ) × (ℕ × ℕ))
+private theorem dlogCheckNat_eq (inp : DLINInput F) (s₁ s₂ s₃ s₄ : ℕ)
     (r₁ r₂ r₃ r₄ : List Bool) :
-    dlogCheckWord F (((((inp, s), r₁), r₂), r₃), r₄) =
-      decide (((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s.1.1) ≠ 0 ∧
-        ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s.2.1) ≠ 0 ∧
-        ((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s.1.1) •
+    dlogCheckNat F inp
+        (dlogDecNat (F.order inp.groupParameters) r₁ s₁)
+        (dlogDecNat (F.order inp.groupParameters) r₂ s₂)
+        (dlogDecNat (F.order inp.groupParameters) r₃ s₃)
+        (dlogDecNat (F.order inp.groupParameters) r₄ s₄) =
+      decide (((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s₁) ≠ 0 ∧
+        ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s₃) ≠ 0 ∧
+        ((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s₁) •
           F.generator inp.groupParameters = inp.u ∧
-        ((ofBits r₂ : ZMod (F.order inp.groupParameters)) - s.1.2) •
+        ((ofBits r₂ : ZMod (F.order inp.groupParameters)) - s₂) •
           F.generator inp.groupParameters = inp.t₁ ∧
-        ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s.2.1) •
+        ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s₃) •
           F.generator inp.groupParameters = inp.v ∧
-        ((ofBits r₄ : ZMod (F.order inp.groupParameters)) - s.2.2) •
+        ((ofBits r₄ : ZMod (F.order inp.groupParameters)) - s₄) •
           F.generator inp.groupParameters = inp.t₂ ∧
-        (((ofBits r₂ : ZMod (F.order inp.groupParameters)) - s.1.2) *
-            ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s.2.1) +
-          ((ofBits r₄ : ZMod (F.order inp.groupParameters)) - s.2.2) *
-            ((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s.1.1)) • inp.h =
-          (((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s.1.1) *
-            ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s.2.1)) • inp.t₃) := by
+        (((ofBits r₂ : ZMod (F.order inp.groupParameters)) - s₂) *
+            ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s₃) +
+          ((ofBits r₄ : ZMod (F.order inp.groupParameters)) - s₄) *
+            ((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s₁)) • inp.h =
+          (((ofBits r₁ : ZMod (F.order inp.groupParameters)) - s₁) *
+            ((ofBits r₃ : ZMod (F.order inp.groupParameters)) - s₃)) • inp.t₃) := by
   have hmod {r : List Bool} {sv : ℕ} {d : F.Desc} :
       ((dlogDecNat (F.order d) r sv : ℕ) : ZMod (F.order d)) =
         (ofBits r : ZMod (F.order d)) - (sv : ZMod (F.order d)) := by
@@ -745,67 +499,41 @@ private theorem dlogCheckWord_eq (inp : DLINInput F) (s : (ℕ × ℕ) × (ℕ �
         ((ofBits r : ZMod (F.order d)) - (sv : ZMod (F.order d)) = 0) := by
     have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
     rw [← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff, hmod]
-  simp only [dlogCheckWord, Bool.decide_and, Bool.and_assoc, decide_not, F.smul_encode,
+  simp only [dlogCheckNat, Bool.decide_and, Bool.and_assoc, decide_not, F.smul_encode,
     (F.encode_injective _).eq_iff, hmod, Nat.cast_add, Nat.cast_mul]
   refine congrArg₂ (· && ·)
     (congrArg Bool.not (decide_eq_decide.mpr (hneq_mod _ _ _)))
     (congrArg₂ (· && ·) (congrArg Bool.not (decide_eq_decide.mpr (hneq_mod _ _ _))) rfl)
 
-private theorem isPPTOn_dlogChain_s2
-    {A : ℕ → F.Desc × List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      (fun p => A p.1 p.2)) :
-    IsPPTOn (encProd (encProd (encDLINInput F)
-      (encProd (encProd encNat encNat) (encProd encNat encNat))) encBits) encBool
-      (fun q => do
-        let r₂ ← A q.1.1.secParam (q.1.1.groupParameters,
-          F.add (q.1.1.groupParameters, F.encode _ q.1.1.t₁,
-            F.smul (q.1.1.groupParameters, q.1.2.1.2,
-              F.encode _ (F.generator q.1.1.groupParameters))))
-        let r₃ ← A q.1.1.secParam (q.1.1.groupParameters,
-          F.add (q.1.1.groupParameters, F.encode _ q.1.1.v,
-            F.smul (q.1.1.groupParameters, q.1.2.2.1,
-              F.encode _ (F.generator q.1.1.groupParameters))))
-        let r₄ ← A q.1.1.secParam (q.1.1.groupParameters,
-          F.add (q.1.1.groupParameters, F.encode _ q.1.1.t₂,
-            F.smul (q.1.1.groupParameters, q.1.2.2.2,
-              F.encode _ (F.generator q.1.1.groupParameters))))
-        pure (dlogCheckWord F ((((q, r₂), r₃), r₄)))) := by
-  let encS := encProd (encProd encNat encNat) (encProd encNat encNat)
-  let E0 := encProd (encDLINInput F) encS
-  let E1 := encProd E0 encBits
-  let E2 := encProd E1 encBits
-  let E3 := encProd E2 encBits
-  have hs0 : ComputableInPolyTime (fun p : DLINInput F × ((ℕ × ℕ) × ℕ × ℕ) => p.2) E0 encS :=
-    ComputableInPolyTime.snd (encDLINInput F) encS
-  have hA2 := (isPPTOn_dlogQueryShift F hA (fun x => x.t₁) (by fun_prop) (fun s => s.1.2)
-    hs0.fst'.snd').preprocess (ComputableInPolyTime.fst E0 encBits)
-  have hA3 := (isPPTOn_dlogQueryShift F hA (fun x => x.v) (by fun_prop) (fun s => s.2.1)
-    hs0.snd'.fst').preprocess
-    ((ComputableInPolyTime.fst E0 encBits).comp' (ComputableInPolyTime.fst E1 encBits))
-  have hA4 := (isPPTOn_dlogQueryShift F hA (fun x => x.t₂) (by fun_prop) (fun s => s.2.2)
-    hs0.snd'.snd').preprocess
-    ((ComputableInPolyTime.fst E0 encBits).comp'
-      ((ComputableInPolyTime.fst E1 encBits).comp' (ComputableInPolyTime.fst E2 encBits)))
-  have hS4 : IsPPTOn E3 encBool (fun q => do
-      let r₄ ← A q.1.1.1.1.secParam (q.1.1.1.1.groupParameters,
-        F.add (q.1.1.1.1.groupParameters, F.encode _ q.1.1.1.1.t₂,
-          F.smul (q.1.1.1.1.groupParameters, q.1.1.1.2.2.2,
-            F.encode _ (F.generator q.1.1.1.1.groupParameters))))
-      pure (dlogCheckWord F (q, r₄))) :=
-    hA4.bind_with (computableInPolyTime_dlogCheckWord F).isPPTOn
-  have hS3 : IsPPTOn E2 encBool (fun q => do
-      let r₃ ← A q.1.1.1.secParam (q.1.1.1.groupParameters,
-        F.add (q.1.1.1.groupParameters, F.encode _ q.1.1.1.v,
-          F.smul (q.1.1.1.groupParameters, q.1.1.2.2.1,
-            F.encode _ (F.generator q.1.1.1.groupParameters))))
-      let r₄ ← A q.1.1.1.secParam (q.1.1.1.groupParameters,
-        F.add (q.1.1.1.groupParameters, F.encode _ q.1.1.1.t₂,
-          F.smul (q.1.1.1.groupParameters, q.1.1.2.2.2,
-            F.encode _ (F.generator q.1.1.1.groupParameters))))
-      pure (dlogCheckWord F (((q, r₃), r₄)))) :=
-    hA3.bind_with hS4
-  exact hA2.bind_with hS3
+private theorem computableInPolyTime_dlogCheckNat :
+    ComputableInPolyTime
+      (fun q : DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ)) =>
+        dlogCheckNat F q.1 q.2.1.1 q.2.1.2 q.2.2.1 q.2.2.2)
+      (encProd (encDLINInput F) (encProd (encProd encNat encNat) (encProd encNat encNat)))
+      encBool := by
+  let E := encProd (encDLINInput F) (encProd (encProd encNat encNat) (encProd encNat encNat))
+  have h1 : ComputableInPolyTime (fun q : DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ)) =>
+      decide (q.2.1.1 % F.order q.1.groupParameters ≠ 0) &&
+        decide (q.2.2.1 % F.order q.1.groupParameters ≠ 0)) E encBool := by realize_ppt
+  have h2 : ComputableInPolyTime (fun q : DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ)) =>
+      decide (F.smul (q.1.groupParameters, q.2.1.1, F.encode _ (F.generator q.1.groupParameters)) =
+          F.encode _ q.1.u) &&
+        decide (F.smul (q.1.groupParameters, q.2.1.2,
+          F.encode _ (F.generator q.1.groupParameters)) = F.encode _ q.1.t₁)) E encBool := by
+    realize_ppt
+  have h3 : ComputableInPolyTime (fun q : DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ)) =>
+      decide (F.smul (q.1.groupParameters, q.2.2.1, F.encode _ (F.generator q.1.groupParameters)) =
+          F.encode _ q.1.v) &&
+        decide (F.smul (q.1.groupParameters, q.2.2.2,
+          F.encode _ (F.generator q.1.groupParameters)) = F.encode _ q.1.t₂)) E encBool := by
+    realize_ppt
+  have h4 : ComputableInPolyTime (fun q : DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ)) =>
+      decide (F.smul (q.1.groupParameters, q.2.1.2 * q.2.2.1 + q.2.2.2 * q.2.1.1,
+          F.encode _ q.1.h) =
+        F.smul (q.1.groupParameters, q.2.1.1 * q.2.2.1, F.encode _ q.1.t₃))) E encBool := by
+    realize_ppt
+  dsimp only [dlogCheckNat]
+  realize_ppt
 
 /-- The `DLIN → DiscreteLog` distinguisher is uniform strict PPT whenever `A` is. -/
 theorem isPPT_dlinToDiscreteLogDistinguisher
@@ -814,47 +542,61 @@ theorem isPPT_dlinToDiscreteLogDistinguisher
       (fun p => A p.1 p.2)) :
     (dlinToDiscreteLogDistinguisher F A).IsPPT := by
   let encS := encProd (encProd encNat encNat) (encProd encNat encNat)
-  let E0 := encProd (encDLINInput F) encS
-  have hs0 : ComputableInPolyTime (fun p : DLINInput F × ((ℕ × ℕ) × ℕ × ℕ) => p.2) E0 encS :=
-    ComputableInPolyTime.snd (encDLINInput F) encS
-  have hA1 := isPPTOn_dlogQueryShift F hA (fun x => x.u) (by fun_prop) (fun s => s.1.1)
-    hs0.fst'.fst'
-  have hS1 : IsPPTOn E0 encBool (fun q => do
-      let r₁ ← A q.1.secParam (q.1.groupParameters,
-        F.add (q.1.groupParameters, F.encode _ q.1.u,
-          F.smul (q.1.groupParameters, q.2.1.1,
-            F.encode _ (F.generator q.1.groupParameters))))
-      let r₂ ← A q.1.secParam (q.1.groupParameters,
-        F.add (q.1.groupParameters, F.encode _ q.1.t₁,
-          F.smul (q.1.groupParameters, q.2.1.2,
-            F.encode _ (F.generator q.1.groupParameters))))
-      let r₃ ← A q.1.secParam (q.1.groupParameters,
-        F.add (q.1.groupParameters, F.encode _ q.1.v,
-          F.smul (q.1.groupParameters, q.2.2.1,
-            F.encode _ (F.generator q.1.groupParameters))))
-      let r₄ ← A q.1.secParam (q.1.groupParameters,
-        F.add (q.1.groupParameters, F.encode _ q.1.t₂,
-          F.smul (q.1.groupParameters, q.2.2.2,
-            F.encode _ (F.generator q.1.groupParameters))))
-      pure (dlogCheckWord F (((((q, r₁), r₂), r₃), r₄)))) :=
-    hA1.bind_with (isPPTOn_dlogChain_s2 F hA)
-  have hrun := (isPPTOn_sampleFourExp F).bind_with (second := fun inp s => do
-    let r₁ ← A inp.secParam (inp.groupParameters,
-      F.add (inp.groupParameters, F.encode _ inp.u,
-        F.smul (inp.groupParameters, s.1.1, F.encode _ (F.generator inp.groupParameters))))
-    let r₂ ← A inp.secParam (inp.groupParameters,
-      F.add (inp.groupParameters, F.encode _ inp.t₁,
-        F.smul (inp.groupParameters, s.1.2, F.encode _ (F.generator inp.groupParameters))))
-    let r₃ ← A inp.secParam (inp.groupParameters,
-      F.add (inp.groupParameters, F.encode _ inp.v,
-        F.smul (inp.groupParameters, s.2.1, F.encode _ (F.generator inp.groupParameters))))
-    let r₄ ← A inp.secParam (inp.groupParameters,
-      F.add (inp.groupParameters, F.encode _ inp.t₂,
-        F.smul (inp.groupParameters, s.2.2, F.encode _ (F.generator inp.groupParameters))))
-    pure (dlogCheckWord F ((((((inp, s), r₁), r₂), r₃), r₄)))) hS1
+  let encR := encProd (encProd encBits encBits) (encProd encBits encBits)
+  have hdec : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => dlogDecNat p.1.1 p.1.2 p.2)
+      (encProd (encProd encNat encBits) encNat) encNat := by
+    realize_ppt [dlogDecNat]
+  have hsample : IsPPTOn (encDLINInput F) encS (fun inp => do
+      let s₁ ← F.sampleExp inp.secParam inp.groupParameters
+      let s₂ ← F.sampleExp inp.secParam inp.groupParameters
+      let s₃ ← F.sampleExp inp.secParam inp.groupParameters
+      let s₄ ← F.sampleExp inp.secParam inp.groupParameters
+      return ((s₁, s₂), (s₃, s₄))) := by
+    realize_ppt
+  have hquery : IsPPTOn (encProd (encDLINInput F) encS) encR (fun ⟨inp, s⟩ => do
+      let d := inp.groupParameters
+      let gW := F.encode d (F.generator d)
+      let r₁ ← A inp.secParam (d, F.add (d, F.encode d inp.u, F.smul (d, s.1.1, gW)))
+      let r₂ ← A inp.secParam (d, F.add (d, F.encode d inp.t₁, F.smul (d, s.1.2, gW)))
+      let r₃ ← A inp.secParam (d, F.add (d, F.encode d inp.v, F.smul (d, s.2.1, gW)))
+      let r₄ ← A inp.secParam (d, F.add (d, F.encode d inp.t₂, F.smul (d, s.2.2, gW)))
+      return ((r₁, r₂), (r₃, r₄))) := by
+    realize_ppt
+  have hprep : ComputableInPolyTime
+      (fun p : (DLINInput F × ((ℕ × ℕ) × (ℕ × ℕ))) × ((List Bool × List Bool) ×
+        (List Bool × List Bool)) =>
+        (p.1.1,
+          ((dlogDecNat (F.order p.1.1.groupParameters) p.2.1.1 p.1.2.1.1,
+            dlogDecNat (F.order p.1.1.groupParameters) p.2.1.2 p.1.2.1.2),
+           (dlogDecNat (F.order p.1.1.groupParameters) p.2.2.1 p.1.2.2.1,
+            dlogDecNat (F.order p.1.1.groupParameters) p.2.2.2 p.1.2.2.2))))
+      (encProd (encProd (encDLINInput F) encS) encR) (encProd (encDLINInput F) encS) := by
+    realize_ppt
+  have hcheck := (computableInPolyTime_dlogCheckNat F).comp' hprep
+  have hrun : IsPPTOn (encDLINInput F) encBool (fun inp => do
+      let s ← (do
+        let s₁ ← F.sampleExp inp.secParam inp.groupParameters
+        let s₂ ← F.sampleExp inp.secParam inp.groupParameters
+        let s₃ ← F.sampleExp inp.secParam inp.groupParameters
+        let s₄ ← F.sampleExp inp.secParam inp.groupParameters
+        return ((s₁, s₂), (s₃, s₄)))
+      let r ← (do
+        let d := inp.groupParameters
+        let gW := F.encode d (F.generator d)
+        let r₁ ← A inp.secParam (d, F.add (d, F.encode d inp.u, F.smul (d, s.1.1, gW)))
+        let r₂ ← A inp.secParam (d, F.add (d, F.encode d inp.t₁, F.smul (d, s.1.2, gW)))
+        let r₃ ← A inp.secParam (d, F.add (d, F.encode d inp.v, F.smul (d, s.2.1, gW)))
+        let r₄ ← A inp.secParam (d, F.add (d, F.encode d inp.t₂, F.smul (d, s.2.2, gW)))
+        return ((r₁, r₂), (r₃, r₄)))
+      return dlogCheckNat F inp
+        (dlogDecNat (F.order inp.groupParameters) r.1.1 s.1.1)
+        (dlogDecNat (F.order inp.groupParameters) r.1.2 s.1.2)
+        (dlogDecNat (F.order inp.groupParameters) r.2.1 s.2.1)
+        (dlogDecNat (F.order inp.groupParameters) r.2.2 s.2.2)) :=
+    hsample.bind_with (hquery.bind_with hcheck.isPPTOn)
   refine hrun.congr fun inp => ?_
-  dsimp only [dlinToDiscreteLogDistinguisher, sampleFourExp]
-  simp only [pmf_norm, F.add_encode, F.smul_encode, dlogCheckWord_eq]
+  dsimp only [dlinToDiscreteLogDistinguisher]
+  simp only [pmf_norm, F.add_encode, F.smul_encode, dlogCheckNat_eq]
 
 private theorem advantage_bind_sampleExp_quad_le (n : ℕ) (d : F.Desc)
     (k : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game) :
@@ -921,18 +663,15 @@ private theorem dlIdealShift_eq (A : ℕ → F.Desc × List Bool → ProbComp (L
                         (ofBits r₂ : ZMod (F.order d)) = u₂ ∧
                         (ofBits r₃ : ZMod (F.order d)) = u₃ ∧
                         xu ≠ 0 ∧ xv ≠ 0 ∧ z * xh = (a + b) * xh))) := by
-  let q := F.order d; let g := F.generator d
-  refine (PMF.uniformOfFintype_bind_equiv (Equiv.addRight (-xu)) _).symm.trans ?_
-  refine PMF.bind_congr_on_support _ _ _ fun u₀ _ => ?_
-  refine (PMF.uniformOfFintype_bind_equiv (Equiv.addRight (-(a * xu))) _).symm.trans ?_
-  refine PMF.bind_congr_on_support _ _ _ fun u₁ _ => ?_
-  refine (PMF.uniformOfFintype_bind_equiv (Equiv.addRight (-xv)) _).symm.trans ?_
-  refine PMF.bind_congr_on_support _ _ _ fun u₂ _ => ?_
-  refine (PMF.uniformOfFintype_bind_equiv (Equiv.addRight (-(b * xv))) _).symm.trans ?_
-  refine PMF.bind_congr_on_support _ _ _ fun u₃ _ => ?_
-  have hadd (a b : ZMod q) : a + (b + -a) = b := by ring
+  let q := F.order d
+  let g := F.generator d
+  relabel_uniform ← (Equiv.addRight (-xu)) with u₀
+  relabel_uniform ← (Equiv.addRight (-(a * xu))) with u₁
+  relabel_uniform ← (Equiv.addRight (-xv)) with u₂
+  relabel_uniform ← (Equiv.addRight (-(b * xv))) with u₃
+  have hadd (c e : ZMod q) : c + (e + -c) = e := by ring
   simp only [Equiv.coe_addRight, ← add_smul, hadd]
-  congr 1; funext r₀; congr 1; funext r₁; congr 1; funext r₂; congr 1; funext r₃
+  peel_binds r₀ r₁ r₂ r₃
   have hs0 : (ofBits r₀ : ZMod q) - (u₀ + -xu) = xu ↔ (ofBits r₀ : ZMod q) = u₀ := by
     constructor <;> intro h <;> linear_combination h
   have hs1 : (ofBits r₁ : ZMod q) - (u₁ + -(a * xu)) = a * xu ↔
@@ -1000,6 +739,14 @@ private theorem bind_bool_ite_true_gen {α : Type*} (μ : PMF α) (P : α → Bo
   refine tsum_congr fun a => ?_
   cases P a <;> simp
 
+private theorem succProbability_bind_bool_and (μ K : Game) :
+    ((μ.bind fun a => K.bind fun b => PMF.pure (a && b)) true).toNNReal =
+      Game.succProbability μ * (K true).toNNReal := by
+  rw [show (fun a => K.bind fun b => PMF.pure (a && b)) =
+      (fun a => K.bind fun b => PMF.pure (id a && b)) from rfl,
+    succProbability_bind_and_right μ id K, Game.succProbability]
+  simp
+
 private theorem dl4_true_apply (A : ℕ → F.Desc × List Bool → ProbComp (List Bool))
     (n : ℕ) (d : F.Desc) (P : Bool) :
     (((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₀ =>
@@ -1016,7 +763,7 @@ private theorem dl4_true_apply (A : ℕ → F.Desc × List Bool → ProbComp (Li
                       (ofBits r₃ : ZMod (F.order d)) = u₃) && P)) true).toNNReal =
       Game.succProbability (dlPerGroupGame F A n d) ^ 4 * (if P then 1 else 0) := by
   let trial := dlPerGroupGame F A n d
-  have hreorder :
+  have hsw :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₀ =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₁ =>
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₂ =>
@@ -1029,48 +776,23 @@ private theorem dl4_true_apply (A : ℕ → F.Desc × List Bool → ProbComp (Li
                         (ofBits r₁ : ZMod (F.order d)) = u₁ ∧
                         (ofBits r₂ : ZMod (F.order d)) = u₂ ∧
                         (ofBits r₃ : ZMod (F.order d)) = u₃) && P)) =
-      (trial.bind fun b₀ => if b₀ then
-        (trial.bind fun b₁ => if b₁ then
-          (trial.bind fun b₂ => if b₂ then
-            (trial.bind fun b₃ => if b₃ then PMF.pure P else PMF.pure false)
-          else PMF.pure false)
-        else PMF.pure false)
-      else PMF.pure false) := by
-    have hsw :
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₀ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₁ =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₂ =>
-              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u₃ =>
-                (ProbComp.eval (A n (d, F.encode d (u₀ • F.generator d)))).bind fun r₀ =>
-                  (ProbComp.eval (A n (d, F.encode d (u₁ • F.generator d)))).bind fun r₁ =>
-                    (ProbComp.eval (A n (d, F.encode d (u₂ • F.generator d)))).bind fun r₂ =>
-                      (ProbComp.eval (A n (d, F.encode d (u₃ • F.generator d)))).bind fun r₃ =>
-                        PMF.pure (decide ((ofBits r₀ : ZMod (F.order d)) = u₀ ∧
-                          (ofBits r₁ : ZMod (F.order d)) = u₁ ∧
-                          (ofBits r₂ : ZMod (F.order d)) = u₂ ∧
-                          (ofBits r₃ : ZMod (F.order d)) = u₃) && P)) =
-        (trial.bind fun b₀ => trial.bind fun b₁ => trial.bind fun b₂ => trial.bind fun b₃ =>
-          PMF.pure (b₀ && (b₁ && (b₂ && (b₃ && P))))) := by
-      simp only [trial, dlPerGroupGame, Bool.decide_and, Bool.and_assoc, pmf_norm]
-      pmf_swap with u₀ u₁ u₂ u₃ r₀ r₁ r₂ r₃
-      rfl
-    rw [hsw]
-    cases P
-    · simp only [Bool.and_false, ite_self, PMF.bind_const]
-    · have hb3 (b : Bool) : (if b then PMF.pure true else PMF.pure false) = PMF.pure b := by
-        cases b <;> rfl
-      simp only [Bool.and_true, hb3]
-      congr 1; funext b₀; cases b₀
-      · simp [PMF.bind_const]
-      · simp only [Bool.true_and, ite_true]
-        congr 1; funext b₁; cases b₁
-        · simp [PMF.bind_const]
-        · simp only [Bool.true_and, ite_true]
-          congr 1; funext b₂; cases b₂
-          · simp [PMF.bind_const]
-          · rfl
-  rw [hreorder, bind_bool_ite_true, bind_bool_ite_true, bind_bool_ite_true, bind_bool_ite_true]
-  cases P <;> [simp [PMF.pure_apply]; (simp [PMF.pure_apply]; ring)]
+      (trial.bind fun b₀ =>
+        (trial.bind fun b₁ =>
+          (trial.bind fun b₂ =>
+            (trial.bind fun b₃ =>
+              (PMF.pure P).bind fun p => PMF.pure (b₃ && p)).bind fun r₃ =>
+                PMF.pure (b₂ && r₃)).bind fun r₂ =>
+                  PMF.pure (b₁ && r₂)).bind fun r₁ =>
+                    PMF.pure (b₀ && r₁)) := by
+    simp only [trial, dlPerGroupGame, Bool.decide_and, Bool.and_assoc, pmf_norm]
+    pmf_swap with u₀ u₁ u₂ u₃ r₀ r₁ r₂ r₃
+    rfl
+  rw [hsw, succProbability_bind_bool_and, succProbability_bind_bool_and,
+    succProbability_bind_bool_and, succProbability_bind_bool_and]
+  cases P
+  · simp [PMF.pure_apply]
+  · simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+    ring
 
 private theorem pmf_pure_apply_bool (b : Bool) :
     (PMF.pure b) true = if b then (1 : ℝ≥0∞) else 0 := by
@@ -1202,10 +924,10 @@ private theorem expCond_random_outer (q : ℕ) [Fact q.Prime] :
       ((PMF.uniformOfFintype (ZMod q)).bind fun c =>
         PMF.pure (decide (c * xh = (a + b) * xh))) =
       ((PMF.uniformOfFintype (ZMod q)).bind fun c => PMF.pure (decide (c * xh = 0))) := by
-    refine (PMF.uniformOfFintype_bind_equiv (Equiv.addRight (a + b)) _).symm.trans ?_
-    congr 1; funext c
+    relabel_uniform ← (Equiv.addRight (a + b)) with c
     simp only [Equiv.coe_addRight]
-    congr 1; exact decide_eq_decide.mpr (by constructor <;> intro h <;> linear_combination h)
+    congr 1
+    exact decide_eq_decide.mpr (by constructor <;> intro h <;> linear_combination h)
   have hinner (xu xv xh : ZMod q) :
       ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
         (PMF.uniformOfFintype (ZMod q)).bind fun b =>
@@ -1261,10 +983,10 @@ private theorem expCond_random_prob (q : ℕ) [Fact q.Prime] :
   rw [heq, bind_bool_ite_true_gen, bind_bool_ite_true_gen, uniform_zmod_ne_zero_nnreal q,
     k0_true_apply q, ← NNReal.coe_inj]
   simp only [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_div, NNReal.coe_sub hq1R,
-    NNReal.coe_sub h2q1R, NNReal.coe_natCast, ENNReal.coe_toNNReal_eq_toReal,
-    ENNReal.toReal_div, ENNReal.toReal_pow, ENNReal.toReal_natCast, Nat.cast_sub h2q1,
-    Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
-  norm_num
+    NNReal.coe_sub h2q1R, NNReal.coe_natCast, ENNReal.coe_toNNReal_eq_toReal]
+  ennreal_to_real
+  rw [Nat.cast_sub h2q1]
+  push_cast
   ring
 
 private noncomputable def dlinIdealRealExp (A : ℕ → F.Desc × List Bool → ProbComp (List Bool))
@@ -1326,8 +1048,11 @@ private theorem succProbability_bind_and_left {α : Type*} (μ : PMF α) (P : α
       (K true).toNNReal * ((μ.bind fun a => PMF.pure (P a)) true).toNNReal := by
   have h : (μ.bind fun a => K.bind fun b => PMF.pure (b && P a)) =
       (K.bind fun b => if b then (μ.bind fun a => PMF.pure (P a)) else PMF.pure false) := by
-    rw [PMF.bind_comm μ K]
-    congr 1; funext b
+    have hcomm : (μ.bind fun a => K.bind fun b => PMF.pure (b && P a)) =
+        (K.bind fun b => μ.bind fun a => PMF.pure (b && P a)) := by
+      pmf_swap
+    rw [hcomm]
+    peel_binds b
     exact bind_bool_ite_left b μ P
   rw [h, bind_bool_ite_true, Game.succProbability]
 
@@ -1382,8 +1107,7 @@ private theorem dlinIdealRealExp_succ (A : ℕ → F.Desc × List Bool → ProbC
   have heq : dlinIdealRealExp F A n d =
       E.bind fun t => (dl4Game F A n d).bind fun b => PMF.pure (b && P t) := by
     simp only [dlinIdealRealExp, E, dl4Game, P, pmf_norm]
-    congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
-    congr 1; funext a; congr 1; funext b
+    peel_binds xu xv xh a b
     have hshift := dlIdealShift_eq F A n d (a + b) xh xu xv a b
     simp only [smul_smul] at hshift ⊢
     simpa only [Bool.decide_and, Bool.and_assoc] using hshift
@@ -1417,8 +1141,7 @@ private theorem dlinIdealRandomExp_succ (A : ℕ → F.Desc × List Bool → Pro
   have heq : dlinIdealRandomExp F A n d =
       E.bind fun t => (dl4Game F A n d).bind fun b => PMF.pure (b && P t) := by
     simp only [dlinIdealRandomExp, E, dl4Game, P, pmf_norm]
-    congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
-    congr 1; funext a; congr 1; funext b; congr 1; funext c
+    peel_binds xu xv xh a b c
     have hshift := dlIdealShift_eq F A n d c xh xu xv a b
     simp only [smul_smul] at hshift ⊢
     simpa only [Bool.decide_and, Bool.and_assoc] using hshift
@@ -1518,28 +1241,23 @@ private theorem advantage_dlinReal_ideal_le (setup : ℕ → PMF F.Desc)
     (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) :
     Game.advantage (dlinRealGame F setup (dlinToDiscreteLogDistinguisher F A) n)
       ((setup n).bind (dlinIdealRealExp F A n)) ≤ 4 / 2 ^ n := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  simp only [dlinRealExperiment, dlinIdealRealExp, ProbComp.eval_uniform, pmf_norm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun xu =>
-    Game.advantage_bind_le_nnreal _ _ _ fun xv =>
-      Game.advantage_bind_le_nnreal _ _ _ fun xh =>
-        Game.advantage_bind_le_nnreal _ _ _ fun a =>
-          Game.advantage_bind_le_nnreal _ _ _ fun b =>
-            advantage_dlinToDiscreteLog_ideal_le F A n d xu xv xh a b (a + b)
+  dsimp only [dlinRealGame, Game.withSetup]
+  peel_binds d
+  dsimp only [dlinRealExperiment, dlinIdealRealExp]
+  simp only [ProbComp.eval_uniform, pmf_norm]
+  peel_binds xu xv xh a b
+  exact advantage_dlinToDiscreteLog_ideal_le F A n d xu xv xh a b (a + b)
 
 private theorem advantage_dlinRandom_ideal_le (setup : ℕ → PMF F.Desc)
     (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) :
     Game.advantage (dlinRandomGame F setup (dlinToDiscreteLogDistinguisher F A) n)
       ((setup n).bind (dlinIdealRandomExp F A n)) ≤ 4 / 2 ^ n := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  simp only [dlinRandomExperiment, dlinIdealRandomExp, ProbComp.eval_uniform, pmf_norm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun xu =>
-    Game.advantage_bind_le_nnreal _ _ _ fun xv =>
-      Game.advantage_bind_le_nnreal _ _ _ fun xh =>
-        Game.advantage_bind_le_nnreal _ _ _ fun a =>
-          Game.advantage_bind_le_nnreal _ _ _ fun b =>
-            Game.advantage_bind_le_nnreal _ _ _ fun c =>
-              advantage_dlinToDiscreteLog_ideal_le F A n d xu xv xh a b c
+  dsimp only [dlinRandomGame, Game.withSetup]
+  peel_binds d
+  dsimp only [dlinRandomExperiment, dlinIdealRandomExp]
+  simp only [ProbComp.eval_uniform, pmf_norm]
+  peel_binds xu xv xh a b c
+  exact advantage_dlinToDiscreteLog_ideal_le F A n d xu xv xh a b c
 
 private theorem succProbability_bind_toReal (μ : PMF F.Desc) (k : F.Desc → Game) :
     (Game.succProbability (μ.bind k) : ℝ) =
@@ -1579,17 +1297,15 @@ private theorem lower_ideal_advantage_le (setup : ℕ → PMF F.Desc)
     (1 / 16 : ℝ) * (Game.succProbability (F.discreteLogGame setup A n) : ℝ) ^ 4 ≤
       (Game.advantage ((setup n).bind (dlinIdealRealExp F A n))
         ((setup n).bind (dlinIdealRandomExp F A n)) : ℝ) := by
-  have hp : ∀ d, Game.succProbability (dlPerGroupGame F A n d) ≤ 1 := fun d =>
-    Game.succProbability_le_one _
   have hμ := Cslib.Probability.PMF.summable_toReal (setup n)
-  have hsr : Summable fun d =>
-      (setup n d).toReal * (Game.succProbability (dlinIdealRealExp F A n d) : ℝ) :=
-    hμ.of_nonneg_of_le (fun _ => by positivity)
-      fun d => mul_le_of_le_one_right ENNReal.toReal_nonneg (Game.succProbability_le_one _)
-  have hsq : Summable fun d =>
-      (setup n d).toReal * (Game.succProbability (dlinIdealRandomExp F A n d) : ℝ) :=
-    hμ.of_nonneg_of_le (fun _ => by positivity)
-      fun d => mul_le_of_le_one_right ENNReal.toReal_nonneg (Game.succProbability_le_one _)
+  have hsumm {f : F.Desc → ℝ} (h0 : ∀ d, 0 ≤ f d) (h1 : ∀ d, f d ≤ 1) :
+      Summable fun d => (setup n d).toReal * f d :=
+    hμ.of_nonneg_of_le (fun d => mul_nonneg ENNReal.toReal_nonneg (h0 d))
+      fun d => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 d)
+  have hsr := hsumm (fun _ => NNReal.coe_nonneg _)
+    (fun d => Game.succProbability_le_one (dlinIdealRealExp F A n d))
+  have hsq := hsumm (fun _ => NNReal.coe_nonneg _)
+    (fun d => Game.succProbability_le_one (dlinIdealRandomExp F A n d))
   have htsum_diff :
       ∑' d, (setup n d).toReal *
         ((Game.succProbability (dlinIdealRealExp F A n d) : ℝ) -
@@ -1598,43 +1314,36 @@ private theorem lower_ideal_advantage_le (setup : ℕ → PMF F.Desc)
           (Game.succProbability ((setup n).bind (dlinIdealRandomExp F A n)) : ℝ) := by
     simp_rw [mul_sub, succProbability_bind_toReal]
     exact Summable.tsum_sub hsr hsq
-  have hs4 : Summable fun d =>
-      (setup n d).toReal *
-        ((1 / 16 : ℝ) * (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4) :=
-    hμ.of_nonneg_of_le (fun _ => by positivity) fun d =>
-      mul_le_of_le_one_right ENNReal.toReal_nonneg (by
-        have hle4 : (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4 ≤ 1 :=
-          pow_le_one₀ (by positivity) (by exact_mod_cast hp d)
-        linarith)
-  have hsd : Summable fun d => (setup n d).toReal *
-      ((Game.succProbability (dlinIdealRealExp F A n d) : ℝ) -
-        (Game.succProbability (dlinIdealRandomExp F A n d) : ℝ)) :=
-    hμ.of_nonneg_of_le
-      (fun d => mul_nonneg ENNReal.toReal_nonneg
-        (le_trans (by positivity) (dlinIdeal_prob_diff F A n d)))
-      fun d => mul_le_of_le_one_right ENNReal.toReal_nonneg (by
-        have : (Game.succProbability (dlinIdealRealExp F A n d) : ℝ) ≤ 1 :=
-          Game.succProbability_le_one _
-        have : (0 : ℝ) ≤ Game.succProbability (dlinIdealRandomExp F A n d) := NNReal.coe_nonneg _
-        linarith)
-  have hsum_le : ∑' d, (setup n d).toReal *
-        ((1 / 16 : ℝ) * (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4) ≤
-      ∑' d, (setup n d).toReal *
-        ((Game.succProbability (dlinIdealRealExp F A n d) : ℝ) -
-          (Game.succProbability (dlinIdealRandomExp F A n d) : ℝ)) :=
-    Summable.tsum_le_tsum
-      (fun d => mul_le_mul_of_nonneg_left (dlinIdeal_prob_diff F A n d) ENNReal.toReal_nonneg)
-      hs4 hsd
+  have hs4 := hsumm (f := fun d => (1 / 16 : ℝ) *
+      (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4)
+    (fun _ => by positivity) fun d => by
+      have hle4 : (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4 ≤ 1 :=
+        pow_le_one₀ (by positivity) (by exact_mod_cast Game.succProbability_le_one _)
+      linarith
+  have hsd := hsumm (f := fun d =>
+      (Game.succProbability (dlinIdealRealExp F A n d) : ℝ) -
+        (Game.succProbability (dlinIdealRandomExp F A n d) : ℝ))
+    (fun d => le_trans (by positivity) (dlinIdeal_prob_diff F A n d)) fun d => by
+      have : (Game.succProbability (dlinIdealRealExp F A n d) : ℝ) ≤ 1 :=
+        Game.succProbability_le_one _
+      have : (0 : ℝ) ≤ Game.succProbability (dlinIdealRandomExp F A n d) := NNReal.coe_nonneg _
+      linarith
+  have hsum_le := Summable.tsum_le_tsum
+    (fun d => mul_le_mul_of_nonneg_left (dlinIdeal_prob_diff F A n d) ENNReal.toReal_nonneg)
+    hs4 hsd
   have hfact : ∑' d, (setup n d).toReal *
         ((1 / 16 : ℝ) * (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4) =
       (1 / 16 : ℝ) *
         ∑' d, (setup n d).toReal * (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4 := by
-    rw [← tsum_mul_left]; congr 1; funext d; ring
+    rw [← tsum_mul_left]
+    refine tsum_congr fun d => ?_
+    ring
   have hadv : (Game.succProbability ((setup n).bind (dlinIdealRealExp F A n)) : ℝ) -
       (Game.succProbability ((setup n).bind (dlinIdealRandomExp F A n)) : ℝ) ≤
       Game.advantage ((setup n).bind (dlinIdealRealExp F A n))
         ((setup n).bind (dlinIdealRandomExp F A n)) := by
-    rw [Game.advantage, coe_nndist, NNReal.dist_eq]; exact le_abs_self _
+    rw [Game.advantage, coe_nnDist, NNReal.dist_eq]
+    exact le_abs_self _
   linarith [pow4_succProbability_le_tsum F setup A n, hsum_le, hfact, htsum_diff, hadv]
 
 /-- **Quantitative `DLIN → DiscreteLog` bound**: the fourth power of `A`'s discrete-logarithm
@@ -1776,8 +1485,8 @@ private theorem succProbability_dlinRealExperiment_dlinZeroTest (n : ℕ) (d : F
                 (PMF.pure true).bind fun r =>
                   PMF.pure (decide (xu ≠ 0 ∧ xv ≠ 0 ∧ xh ≠ 0 ∧ a = 0 ∧ b = 0) && r) := by
     simp only [dlinRealExperiment, dlinZeroTest, ProbComp.eval_uniform, pmf_norm, Bool.and_true]
-    congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
-    congr 1; funext a; congr 1; funext b; congr 1
+    peel_binds xu xv xh a b
+    congr 1
     refine decide_eq_decide.mpr ?_
     simp only [ne_eq, hsmul, mul_eq_zero]
     exact ⟨fun ⟨hxu, hxv, hxh, ha, hb, _⟩ =>
@@ -1805,8 +1514,8 @@ private theorem succProbability_dlinRandomExperiment_dlinZeroTest (n : ℕ) (d :
                 zGame.bind fun r =>
                   PMF.pure (decide (xu ≠ 0 ∧ xv ≠ 0 ∧ xh ≠ 0 ∧ a = 0 ∧ b = 0) && r) := by
     simp only [zGame, dlinRandomExperiment, dlinZeroTest, ProbComp.eval_uniform, pmf_norm]
-    congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
-    congr 1; funext a; congr 1; funext b; congr 1; funext c; congr 1
+    peel_binds xu xv xh a b c
+    congr 1
     simp only [← Bool.decide_and]
     refine decide_eq_decide.mpr ?_
     simp only [ne_eq, hsmul, mul_eq_zero]
@@ -1823,7 +1532,7 @@ theorem advantage_dlinZeroTest_const (n : ℕ) (d : F.Desc) :
       ((F.order d : ℝ≥0) - 1) ^ 4 / (F.order d : ℝ≥0) ^ 6 := by
   rw [dlinRealGame, dlinRandomGame, Game.withSetup_pure, Game.withSetup_pure, Game.advantage,
     succProbability_dlinRealExperiment_dlinZeroTest,
-    succProbability_dlinRandomExperiment_dlinZeroTest, ← NNReal.coe_inj, coe_nndist,
+    succProbability_dlinRandomExperiment_dlinZeroTest, ← NNReal.coe_inj, coe_nnDist,
     NNReal.dist_eq]
   push_cast [NNReal.coe_sub (by exact_mod_cast (F.prime_order d).pos : (1 : ℝ≥0) ≤ F.order d)]
   have hq : (2 : ℝ) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
