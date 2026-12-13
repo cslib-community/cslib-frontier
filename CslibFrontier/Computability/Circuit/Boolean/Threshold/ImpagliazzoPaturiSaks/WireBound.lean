@@ -87,7 +87,7 @@ theorem ConstOn.congr_agreesOff
 namespace LeveledCircuit
 
 /-- A gate of level one is monotone once the inputs of negative weight are flipped. -/
-theorem monotone_eval_add_orientation {C : LeveledCircuit n R} {i : Fin C.N}
+private theorem monotone_eval_add_orientation {C : LeveledCircuit n R} {i : Fin C.N}
     (hi : C.level i = 1) : Monotone fun x => C.eval (x + orientation (C.w i)) i := by
   simp only [C.eval_of_level_one _ hi]
   exact monotone_gateValue_add _ _ _ _
@@ -207,7 +207,7 @@ theorem exists_constOn_output : ∀ d (C : LeveledCircuit n R) (out : Fin C.N), 
 
 /-- **Corollary 2**, counting form: a leveled circuit of depth `d` with at most `n · k` wires that
 computes parity has `n ≤ depthFactor d k`. -/
-theorem le_depthFactor_of_parity (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
+private theorem le_depthFactor_of_parity (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
     (hd : ∀ j, C.level j ≤ d)
     (k : ℕ) (hk : 1 ≤ k) (hw : C.wires univ ≤ n * k) (hpar : ∀ α, C.eval α out = parity n α) :
     n ≤ depthFactor d k := by
@@ -252,12 +252,14 @@ theorem depthFactor_sq_le : ∀ d k, 1 ≤ k → depthFactor (d + 1) k ^ 2 ≤ (
     apply Nat.mul_le_mul hb1
     exact ih.trans (Nat.pow_le_pow_left hb2 _)
 
-/-- **Corollary 2** [Impagliazzo, Paturi and Saks, Corollary 2]: a leveled circuit of depth `d ≥ 1`
-with at most `n · k` wires (`k ≥ 1`) computing parity has `n² ≤ (6k²)^(3^(d-1) - 1)`. -/
-theorem parity_wire_bound (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ) (hd1 : 1 ≤ d)
+/-- **Corollary 2** [Impagliazzo, Paturi and Saks, Corollary 2]: a leveled circuit with all levels
+at most `d` and at most `n · k` wires (`k ≥ 1`) computing parity has
+`n² ≤ (6k²)^(3^(d-1) - 1)`. -/
+theorem parity_wire_bound (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
     (hd : ∀ j, C.level j ≤ d)
     (k : ℕ) (hk : 1 ≤ k) (hw : C.wires univ ≤ n * k) (hpar : ∀ α, C.eval α out = parity n α) :
     n ^ 2 ≤ (6 * k * k) ^ (3 ^ (d - 1) - 1) := by
+  have hd1 : 1 ≤ d := (C.one_le_level out).trans (hd out)
   have h1 := LeveledCircuit.le_depthFactor_of_parity C out d hd k hk hw hpar
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
   calc n ^ 2 ≤ depthFactor (d' + 1) k ^ 2 := Nat.pow_le_pow_left h1 2

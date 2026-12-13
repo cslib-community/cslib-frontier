@@ -248,8 +248,7 @@ end FinalFree
 section Averaging
 
 variable (S : Fin m → Finset (Fin n)) (f : Fin m → BitString n → Bool) (β : Fin m → BitString n)
-  (hh : Fin m → BitString n → Bool) (hm : ∀ i, Monotone (hh i))
-      (hf : ∀ i α, f i α = hh i ((α + (β i))))
+  (hf : ∀ i, Monotone fun x => f i (x + β i))
   (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x) → f i α = f i α')
 
 private theorem sum_card_gatesOf : ∑ x : Fin n, (gatesOf S x).card = ∑ h, (S h).card := by
@@ -258,7 +257,7 @@ private theorem sum_card_gatesOf : ∑ x : Fin n, (gatesOf S x).card = ∑ h, (S
   simp only [sum_const, smul_eq_mul, mul_one] at this
   exact this.symm
 
-include hm hf hS
+include hf hS
 
 open scoped Classical in
 /-- The expected number of finally free variables, as a count:
@@ -304,7 +303,7 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
       weight L ω * ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1))
       ≤ ∑ x ∈ S h, e x := by
     intro h
-    have := lemma_5_2 S L f β hh hm hf hS h (fun u => u - 1)
+    have := lemma_5_2 S L f β hf hS h (fun u => u - 1)
     simp only [Nat.add_sub_cancel] at this
     refine this.trans (le_of_eq ?_)
     simp only [e]
@@ -373,7 +372,7 @@ leaving at least `n / (4k² + 2)` variables free. -/
 theorem main_lemma (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card ≤ n * k) :
     ∃ ρ : BitString n, ∃ F : Finset (Fin n), n ≤ (4 * k * k + 2) * F.card ∧
       ∀ h, AtMostOneFree (f h) ρ F := by
-  have key3 := expected_finalFree S f β hh hm hf hS k hk hsum
+  have key3 := expected_finalFree S f β hf hS k hk hsum
   set L := 2 * k with hL
   -- averaging: some outcome is at least as good as the mean
   refine Classical.byContradiction fun hno => ?_
@@ -467,12 +466,6 @@ theorem monotone_liftGate_add {f : Fin m → BitString n → Bool} {β : Fin m �
     Monotone fun γ => liftGate z F f i (γ + liftShift F β i) :=
   monotone_lift_add z F (hf i)
 
-/-- A lifted gate is its oriented form read at the oriented point. -/
-theorem liftGate_eq_add (f : Fin m → BitString n → Bool) (β : Fin m → BitString n) (i : Fin m)
-    (γ : BitString F.card) :
-    liftGate z F f i γ = liftGate z F f i (γ + liftShift F β i + liftShift F β i) := by
-  rw [BitString.add_cancel_right]
-
 /-- A lifted gate depends only on the positions of its support inside `F`. -/
 theorem liftGate_congr {f : Fin m → BitString n → Bool} {S : Fin m → Finset (Fin n)}
     (hS : ∀ i x y, (∀ j ∈ S i, x j = y j) → f i x = f i y) (i : Fin m) (γ γ' : BitString F.card)
@@ -493,8 +486,8 @@ theorem main_lemma_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitS
       ∀ i, AtMostOneFree (f i) z' F' := by
   have hsum' : ∑ i, (liftSupport F S i).card ≤ F.card * k := by
     simpa only [card_liftSupport] using hsum
-  obtain ⟨zk, Fk, hc, hk'⟩ := main_lemma (liftSupport F S) (liftGate z F f) (liftShift F β) _
-    (monotone_liftGate_add z F hf) (liftGate_eq_add z F f β) (liftGate_congr z F hS) k hk hsum'
+  obtain ⟨zk, Fk, hc, hk'⟩ := main_lemma (liftSupport F S) (liftGate z F f) (liftShift F β)
+    (monotone_liftGate_add z F hf) (liftGate_congr z F hS) k hk hsum'
   refine ⟨_, _, refines_lift z F zk Fk, ?_, fun i => AtMostOneFree.of_lift z F (hk' i)⟩
   rw [card_map]
   exact hc
@@ -516,7 +509,7 @@ theorem exists_restriction_dependsOn_atMostOne (f : Fin m → BitString n → Bo
   obtain ⟨z', F', -, hc, hF'⟩ :=
     main_lemma_rel (fun _ => false) univ f β hf S (fun i x y h => hS i h) k hk hsum'
   refine ⟨PartialAssignment.outside F' z', ?_, fun i => ?_⟩
-  · rw [free_outside]
+  · rw [PartialAssignment.free_outside]
     simpa using hc
   obtain ⟨T, hT, hT'⟩ := hF' i
   refine ⟨T, hT, fun x y hxy => ?_⟩

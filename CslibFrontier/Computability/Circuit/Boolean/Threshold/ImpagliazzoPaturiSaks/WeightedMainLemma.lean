@@ -53,11 +53,10 @@ variable {n m : ℕ}
 section Weighted
 
 variable (S : Fin m → Finset (Fin n)) (f : Fin m → BitString n → Bool) (β : Fin m → BitString n)
-  (hh : Fin m → BitString n → Bool) (hm : ∀ i, Monotone (hh i))
-  (hf : ∀ i α, f i α = hh i (α + β i))
+  (hf : ∀ i, Monotone fun x => f i (x + β i))
   (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x) → f i α = f i α')
 
-include hm hf hS
+include hf hS
 
 open scoped Classical in
 /-- A variant of Lemma 6.1 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
@@ -73,7 +72,7 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
       k * n * ∑ h ∈ univ.filter (fun h => ¬ ConstOn (f h) ρ F), g h
         ≤ (4 * k * k + 2) * (∑ h, g h) * F.card := by
   by_cases hW : ∑ h, g h = 0
-  · obtain ⟨ρ, F, h1, h2⟩ := main_lemma S f β hh hm hf hS k hk hsum
+  · obtain ⟨ρ, F, h1, h2⟩ := main_lemma S f β hf hS k hk hsum
     refine ⟨ρ, F, ?_, h2, ?_⟩
     · calc n ≤ (4 * k * k + 2) * F.card := h1
         _ ≤ 2 * (4 * k * k + 2) * F.card := by
@@ -89,7 +88,7 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
   set Wg := ∑ h, g h with hWg
   set c := 4 * k * k + 2 with hc
   let X : Outcome n m → ℕ := fun ω => ∑ h, (if NonConst f β ω h then 1 else 0) * g h
-  have hE := expected_finalFree S f β hh hm hf hS k hk hsum
+  have hE := expected_finalFree S f β hf hS k hk hsum
   -- Lemma 5.2 with `q = 1`: `2k · E[X] ≤ W`
   have hB : 2 * k * ∑ ω ∈ outcomes S, weight (2 * k) ω * X ω
       ≤ Wg * ∑ ω ∈ outcomes S, weight (2 * k) ω := by
@@ -106,7 +105,7 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     rw [e1, Finset.mul_sum, hWg, Finset.sum_mul]
     apply sum_le_sum
     intro h _
-    have l := lemma_5_2 S (2 * k) f β hh hm hf hS h (fun _ => 1)
+    have l := lemma_5_2 S (2 * k) f β hf hS h (fun _ => 1)
     calc 2 * k * (g h * ∑ ω ∈ outcomes S, weight (2 * k) ω *
           ((if NonConst f β ω h then 1 else 0) * 1))
         = g h * (2 * k * ∑ ω ∈ outcomes S, weight (2 * k) ω *
@@ -185,8 +184,7 @@ theorem main_lemma_weighted_rel (f : Fin m → BitString n → Bool) (β : Fin m
   have hsum' : ∑ i, (liftSupport F S i).card ≤ F.card * k := by
     simpa only [card_liftSupport] using hsum
   obtain ⟨zk, Fk, hc, hk', hX⟩ := main_lemma_weighted (liftSupport F S) (liftGate z F f)
-    (liftShift F β) _ (monotone_liftGate_add z F hf) (liftGate_eq_add z F f β)
-    (liftGate_congr z F hS) k hk hsum' g
+    (liftShift F β) (monotone_liftGate_add z F hf) (liftGate_congr z F hS) k hk hsum' g
   refine ⟨_, _, refines_lift z F zk Fk, ?_, fun i => AtMostOneFree.of_lift z F (hk' i), ?_⟩
   · rw [card_map]
     exact hc

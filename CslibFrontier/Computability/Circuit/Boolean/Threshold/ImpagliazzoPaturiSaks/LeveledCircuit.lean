@@ -161,7 +161,7 @@ private theorem evalAt_stable (x : BitString n) :
         (by omega) i rfl L' (by omega)]
 
 /-- The value of a gate from any valuation that is correct on the lower levels. -/
-theorem eval_eq_gateValue (x : BitString n) (j : Fin C.N) (y : Fin C.N → Bool)
+private theorem eval_eq_gateValue (x : BitString n) (j : Fin C.N) (y : Fin C.N → Bool)
     (hy : ∀ i, C.level i < C.level j → y i = C.eval x i) :
     C.eval x j = gateValue (C.w j) (C.v j) (C.b j) x y := by
   obtain ⟨L', hL'⟩ : ∃ L', C.level j = L' + 1 :=
@@ -176,12 +176,12 @@ theorem eval_eq_gateValue (x : BitString n) (j : Fin C.N) (y : Fin C.N → Bool)
 /-- Every gate is the threshold of its weighted inputs and lower gate values. -/
 theorem eval_gate (x : BitString n) (j : Fin C.N) :
     C.eval x j = gateValue (C.w j) (C.v j) (C.b j) x (C.eval x) :=
-  C.eval_eq_gateValue x j _ (fun _ _ => rfl)
+  eval_eq_gateValue C x j _ (fun _ _ => rfl)
 
 /-- A gate of level one reads only the inputs. -/
 theorem eval_of_level_one (x : BitString n) {j : Fin C.N} (hj : C.level j = 1) :
     C.eval x j = gateValue (C.w j) (C.v j) (C.b j) x (fun _ => false) :=
-  C.eval_eq_gateValue x j _ (fun i hi => absurd (hi.trans_eq hj) (Nat.not_lt.2 (C.one_le_level i)))
+  eval_eq_gateValue C x j _ (fun i hi => absurd (hi.trans_eq hj) (Nat.not_lt.2 (C.one_le_level i)))
 
 end LeveledCircuit
 
@@ -247,7 +247,7 @@ from `false` to `true`. -/
 variable {C ρ1 F1 T}
 
 /-- A level-one gate depending on at most one free variable is determined by that variable. -/
-theorem eval_eq_litValue (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
+private theorem eval_eq_litValue (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
       ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i, α x = α' x) →
         C.eval α i = C.eval α' i)
     {i : Fin C.N} (hi : C.level i = 1) {α : BitString n} (hα : AgreesOff F1 ρ1 α) :

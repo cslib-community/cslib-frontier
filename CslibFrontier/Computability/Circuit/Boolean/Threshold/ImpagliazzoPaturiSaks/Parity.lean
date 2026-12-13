@@ -40,7 +40,7 @@ at most the total fan-in (`Circuit.wireCount_le_cost_arity`); the depth-two case
   threshold circuit computing parity on `n` bits with at most `n K` wires has
   `n² ≤ (6K²)^(3^(d-1) - 1)`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity_of_depth_le_two`: in depth two,
-  total fan-in at most `n K` forces `n ≤ 6K²`.
+  at most `n K` active wires force `n ≤ 6K²`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity_explicit`: a variant of
   Corollary 4, not the cited result, `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The exponent is the
   original's and grows like `(1 + √2)^d`; for `d ≥ 3` it is better than the one with `3^(d-1)`.
@@ -161,11 +161,11 @@ private theorem le_one_of_computes_parity_of_input (c : Circuit signature n 1)
   exact le_one_of_parity_eq_apply i hpar
 
 /-- A circuit of depth at most `d` whose output is the gate `j` and computes parity gives a leveled
-circuit of depth `d ≥ 1` whose gate `j` computes parity. -/
+circuit with all levels at most `d` whose gate `j` computes parity. -/
 private theorem leveled_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) {j : Fin _}
     (ho : c.outputs 0 = .gate j) :
-    1 ≤ d ∧ (∀ i, (toLeveled c.program d).level i ≤ d) ∧
+    (∀ i, (toLeveled c.program d).level i ≤ d) ∧
       ∀ x, (toLeveled c.program d).eval x j = parity n x := by
   have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
     fun x => congrFun (hc x) 0
@@ -173,7 +173,7 @@ private theorem leveled_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
   rw [ho] at hpar hout
   rw [Program.wireDepths_gateWire] at hout
   have hd1 : 1 ≤ d := (c.program.depths_pos j).trans_le hout
-  refine ⟨hd1, fun i => ?_, fun x => ?_⟩
+  refine ⟨fun i => ?_, fun x => ?_⟩
   · change (if c.program.depths i ≤ d then c.program.depths i else 1) ≤ d
     split_ifs <;> omega
   · rw [eval_toLeveled c.program d x _ j rfl hout]
@@ -194,18 +194,19 @@ theorem sq_le_of_computes_parity {d K : ℕ} (c : Circuit signature n 1)
       _ = 1 := one_pow 2
       _ ≤ _ := Nat.one_le_pow _ _ (by positivity)
   | gate j =>
-    obtain ⟨hd1, hlev, hval⟩ := leveled_of_computes_parity c hc hd ho
-    have := parity_wire_bound (toLeveled c.program d) j d hd1 hlev K hK
+    obtain ⟨hlev, hval⟩ := leveled_of_computes_parity c hc hd ho
+    have := parity_wire_bound (toLeveled c.program d) j d hlev K hK
       ((wires_toLeveled_le c.program d).trans hw) hval
     calc n ^ 2 ≤ (6 * K * K) ^ (3 ^ (d - 1) - 1) := this
       _ = _ := by ring
 
 /-- Depth two: a weighted threshold circuit of depth at most two computing parity on `n` bits with
-total fan-in at most `n * K` (`K ≥ 1`) has `n ≤ 6K²`. -/
+at most `n * K` active wires (`K ≥ 1`) has `n ≤ 6K²`. Active wires are at most the total fan-in
+(`Circuit.wireCount_le_cost_arity`). -/
 theorem le_of_computes_parity_of_depth_le_two {K : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ 2) (hK : 1 ≤ K)
-    (hw : c.totalFanIn ≤ n * K) : n ≤ 6 * K ^ 2 := by
-  have h := sq_le_of_computes_parity c hc hd hK (c.wireCount_le_cost_arity.trans hw)
+    (hw : c.wireCount ≤ n * K) : n ≤ 6 * K ^ 2 := by
+  have h := sq_le_of_computes_parity c hc hd hK hw
   norm_num at h
   exact (Nat.pow_le_pow_iff_left (by norm_num)).1 h
 
@@ -232,8 +233,8 @@ theorem le_of_computes_parity_explicit {d K : ℕ} (c : Circuit signature n 1)
       _ ≤ _ := Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero
           (Nat.one_le_iff_ne_zero.1 (one_le_layerConst _).2) (by positivity))
   | gate j =>
-    obtain ⟨hd1, hlev, hval⟩ := leveled_of_computes_parity c hc hd ho
-    exact parity_wire_bound_general (toLeveled c.program d) j d hd1 hlev K hK
+    obtain ⟨hlev, hval⟩ := leveled_of_computes_parity c hc hd ho
+    exact parity_wire_bound_general (toLeveled c.program d) j d hlev K hK
       ((wires_toLeveled_le c.program d).trans hw) hval
 
 /-! ### Examples -/
@@ -249,14 +250,13 @@ private example {K : ℕ} (c : Circuit signature n 1)
   norm_num [layerConst, depthExponent] at h
   omega
 
-/-- In depth two, `sq_le_of_computes_parity` gives `n ≤ 6K²`: a depth-two circuit computing parity
-on `n > 6K²` bits needs more than `n K` wires. -/
+/-- In depth two, `le_of_computes_parity_of_depth_le_two` gives `n ≤ 6K²`: a depth-two circuit
+computing parity on `n > 6K²` bits needs more than `n K` wires. -/
 private example {K : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ 2) (hK : 1 ≤ K)
     (hn : 6 * K ^ 2 < n) : n * K < c.wireCount := by
   by_contra hw
-  have h := sq_le_of_computes_parity c hc hd hK (Nat.le_of_not_lt hw)
-  norm_num at h
-  nlinarith
+  have h := le_of_computes_parity_of_depth_le_two c hc hd hK (Nat.le_of_not_lt hw)
+  omega
 
 end Cslib.Circuits.Boolean.WeightedThreshold

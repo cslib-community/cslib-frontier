@@ -43,8 +43,9 @@ register_result "impagliazzo-paturi-saks-parity-wire-bound" where
     authoring is to be posted on the PR; not human review."
   scope := "For every weighted threshold circuit c over WeightedThreshold.signature on n bits with \
     c.depth ≤ d computing parity n, and every integer K ≥ 1 with c.wireCount ≤ n * K, proves \
-    n ^ 2 ≤ (6 * K ^ 2) ^ (3 ^ (d - 1) - 1); the same bound for leveled circuits of depth \
-    d ≥ 1 with at most n * k wires; and n ≤ 6 * K ^ 2 in depth two with c.totalFanIn ≤ n * K. \
+    n ^ 2 ≤ (6 * K ^ 2) ^ (3 ^ (d - 1) - 1); the same bound for leveled circuits with all \
+    levels at most d and at most n * k wires; and n ≤ 6 * K ^ 2 in depth two with \
+    c.wireCount ≤ n * K. \
     Deviations: active wires (distinct wires with nonzero combined weight) replace edges, which \
     only weakens the hypothesis; gates fire at ≥ threshold instead of > 0; the bound is stated \
     for an integer wire ratio K, so for E active wires it gives \
@@ -90,7 +91,7 @@ register_result "impagliazzo-paturi-saks-main-lemma" where
   review := .recorded
   reviewNote := "Awaiting independent non-author PR source check against ImpagliazzoPaturiSaks1997 \
     §3 Lemma 3.1 (p. 697) and §5 (pp. 699–703); not human review."
-  scope := "For m generalized monotone functions f i on n bits (f i (x) = hh i (x + β i) with hh i \
+  scope := "For m generalized monotone functions f i on n bits (x ↦ f i (x + β i) \
     monotone) whose supports S i satisfy Σ |S i| ≤ n k for an integer k ≥ 1, some restriction \
     leaves at least n / (4k² + 2) variables free and makes every f i depend on at most one free \
     variable; exists_restriction_dependsOn_atMostOne states this for PartialAssignment and \

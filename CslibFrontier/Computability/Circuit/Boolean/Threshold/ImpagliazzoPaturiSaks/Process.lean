@@ -92,9 +92,7 @@ private theorem not_bad_empty (B : Finset (Fin n)) : ¬ Bad f β ρ0 K ∅ B := 
 
 open scoped Classical in
 /-- Lemma 5.2 for a fixed fiber. -/
-private theorem weighted_bad_le {h : BitString n → Bool} (hm : Monotone h)
-    (hf : ∀ α, f α = h (α + β))
-    (L : ℕ) (q : ℕ → ℕ) :
+private theorem weighted_bad_le (hf : Monotone fun x => f (x + β)) (L : ℕ) (q : ℕ → ℕ) :
     L * ∑ U ∈ K.powerset, ∑ σ : Equiv.Perm (Fin n), ∑ t : Fin (n + 1).factorial,
       L ^ (K \ U).card * ((if Bad f β ρ0 K U
         (firstIn (K \ U) σ (t.val % ((K \ U).card + 1))) then 1 else 0) * q U.card)
@@ -144,7 +142,7 @@ private theorem weighted_bad_le {h : BitString n → Bool} (hm : Monotone h)
       ← Finset.mul_sum, ← Finset.sum_mul, sum_fin_mod (e + 1) M e.succ_pos ⟨c, hc⟩
         (fun b => if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0), hMc]
     ring
-  have hk2 := sum_bad_le f β ρ0 K hm hf (j + 1) (by omega)
+  have hk2 := sum_bad_le f β ρ0 K hf (j + 1) (by omega)
   rw [← hk, show k - (j + 1) = e by omega] at hk2
   have hch : (j + 1) * k.choose (j + 1) = (e + 1) * k.choose j := by
     rw [mul_comm, Nat.choose_succ_right_eq, he, mul_comm]
@@ -183,7 +181,7 @@ variable (S : Fin m → Finset (Fin n)) (L : ℕ)
     insert none ((gatesOf S x).map Function.Embedding.some)
 
 /-- A lot is admissible exactly when its gate contains the variable. -/
-theorem mem_lotsOf {x : Fin n}
+private theorem mem_lotsOf {x : Fin n}
     {o : Option (Fin m)} : o ∈ lotsOf S x ↔ ∀ i, o = some i → x ∈ S i := by
   cases o with
   | none => simp [lotsOf]
@@ -549,12 +547,10 @@ end Fibers
 section Lemma52
 
 variable (S : Fin m → Finset (Fin n)) (L : ℕ) (f : Fin m → BitString n → Bool)
-    (β : Fin m → BitString n)
-  (hh : Fin m → BitString n → Bool) (hm : ∀ i, Monotone (hh i))
-      (hf : ∀ i α, f i α = hh i ((α + (β i))))
+    (β : Fin m → BitString n) (hf : ∀ i, Monotone fun x => f i (x + β i))
   (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x) → f i α = f i α')
 
-include hm hf hS
+include hf hS
 
 open scoped Classical in
 /-- **Lemma 5.2** [Impagliazzo, Paturi and Saks, Lemma 5.2] as a weighted count:
@@ -597,7 +593,7 @@ theorem lemma_5_2 (h : Fin m) (q : ℕ → ℕ) :
   rw [sum_congr rfl (fun U hU => sum_congr rfl (e1 U hU)),
     sum_congr rfl (fun U hU => sum_congr rfl (e2 U hU))]
   simp only [← mul_sum]
-  have hk := weighted_bad_le (f h) (β h) (fiberDefault h ξ β) (keySet ξ) (hm h) (hf h) L q
+  have hk := weighted_bad_le (f h) (β h) (fiberDefault h ξ β) (keySet ξ) (hf h) L q
   simp only [← Fintype.sum_prod_type', ← mul_sum] at hk
   have hk' := Nat.mul_le_mul_left (outerWeight L ξ) hk
   linarith

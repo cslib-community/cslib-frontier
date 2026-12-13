@@ -133,7 +133,7 @@ theorem slotLevel_le (hd1 : 1 ≤ d) (s : C.Slot d) : C.slotLevel d s ≤ d := b
   rcases w with j | y <;> simp only [slotLevel] <;> split_ifs <;> omega
 
 /-- Only slots of level one read inputs. -/
-theorem slotLevel_of_slotW_ne_zero (s : C.Slot d) (x : Fin n)
+private theorem slotLevel_of_slotW_ne_zero (s : C.Slot d) (x : Fin n)
     (h : C.slotW d c s x ≠ 0) : C.slotLevel d s = 1 := by
   rcases s with ⟨j | y, ℓ⟩
   · simp only [slotW] at h
@@ -210,7 +210,7 @@ private theorem index_of_slotV_ne_zero {z z' : Fin C.N ⊕ Fin n} {ℓ ℓ' : Fi
 
 /-- The circuit on the slots is layered. -/
 theorem isLayered_layer : (C.layer d c).IsLayered :=
-  ⟨fun _ x h => C.slotLevel_of_slotW_ne_zero d c _ x h,
+  ⟨fun _ x h => slotLevel_of_slotW_ne_zero C d c _ x h,
     fun _ _ h => C.slotLevel_of_slotV_ne_zero d c _ _ h⟩
 
 private theorem sum_layer {M : Type*} [AddCommMonoid M] (g : Fin (C.layer d c).N → M) :
@@ -480,17 +480,18 @@ theorem wires_layer_le (hd : ∀ j, C.level j ≤ d) :
 end LeveledCircuit
 
 /-- A variant of Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
-cited result, for leveled circuits that need not be layered: a leveled threshold circuit of depth
-`d ≥ 1` with at most `n K` wires (`K ≥ 1` an integer) computing parity has
+cited result, for leveled circuits that need not be layered: a leveled threshold circuit with all
+levels at most `d` and at most `n K` wires (`K ≥ 1` an integer) computing parity has
 `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The original states at least `(n / 11)^(1 + 1/(ν_d - 1))`
 edges for `d ≥ 2` and asserts without proof that layering costs a factor `d`; here layering costs
 the factor `(d + 2)^(ν_d - 1)`, the constant `c_d` is not compared with the original's, and `K`
 is an integer. The faithful Corollary 4 remains open, tracked in
 [#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
-theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ) (hd1 : 1 ≤ d)
+theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
     (hd : ∀ j, C.level j ≤ d) (K : ℕ) (hK : 1 ≤ K)
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :
     n ≤ (layerConst (d - 1)).2 * ((d + 2) * K) ^ (depthExponent d - 1) := by
+  have hd1 : 1 ≤ d := (C.one_le_level out).trans (hd out)
   by_cases hR : ∃ c : R, 0 < c
   · obtain ⟨c, hc⟩ := hR
     let s : C.Slot d := (Sum.inl out, ⟨C.level out, Nat.lt_succ_of_le (hd out)⟩)
@@ -502,7 +503,7 @@ theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : 
       intro α
       rw [C.eval_layer d hc α _ s rfl (Or.inl rfl)]
       exact hpar α
-    exact parity_wire_bound_of_isLayered (C.layer d c) (C.slotEquiv d s) d hd1
+    exact parity_wire_bound_of_isLayered (C.layer d c) (C.slotEquiv d s) d
       (fun j => C.slotLevel_le d hd1 _) (C.isLayered_layer d c) ((d + 2) * K)
       (Nat.mul_pos (by omega) hK) hw' hpar'
   · -- without positive elements all weights vanish and every gate is constant

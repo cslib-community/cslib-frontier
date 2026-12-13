@@ -93,7 +93,8 @@ variable (ρ1 : BitString n) (T : Fin C.N → Finset (Fin n))
   { collapse C ρ1 T with w := fun j x => if C.level j = 1 then 0 else (collapse C ρ1 T).w j x }
 
 /-- Above level one, `collapseLayered` and `collapse` have the same gate values. -/
-theorem eval_collapseLayered_eq (α : BitString n) : ∀ L, ∀ j, C.level j = L → C.level j ≠ 1 →
+private theorem eval_collapseLayered_eq (α : BitString n) :
+    ∀ L, ∀ j, C.level j = L → C.level j ≠ 1 →
     (collapseLayered C ρ1 T).eval α j = (collapse C ρ1 T).eval α j := by
   intro L
   induction L using Nat.strong_induction_on with

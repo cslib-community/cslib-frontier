@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Subcube
 public import Mathlib.Data.Fintype.Perm
+import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -171,11 +173,13 @@ variable (f : BitString n → Bool) (β ρ0 : BitString n) (K : Finset (Fin n))
 
 open scoped Classical in
 /-- For every ordering, at most `i` cuts are bad when the middle block is free. -/
-private theorem card_bad_cuts_le {h : BitString n → Bool} (hm : Monotone h)
-    (hf : ∀ α, f α = h (α + β))
+private theorem card_bad_cuts_le (hf : Monotone fun x => f (x + β))
     (π : Equiv.Perm (Fin n)) (i : ℕ) :
     ((range (K.card - i + 1)).filter
       (fun b => Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b))).card ≤ i := by
+  let h : BitString n → Bool := fun x => f (x + β)
+  have hm : Monotone h := hf
+  have hf : ∀ α, f α = h (α + β) := fun α => by simp only [h, BitString.add_cancel_right]
   -- extensions agreeing with `ρ0` outside `K`
   have herw : ∀ b α, AgreesOff (middleBlock K π b i)
       (setBy β ρ0 K (firstIn K π b)) α → AgreesOff K ρ0 α := by
@@ -267,16 +271,6 @@ end Core
 
 /-! ### Permutations with prescribed parts -/
 
-private theorem exists_perm_of_card_fiber_eq {α : Type*} [Fintype α] (srcPart dstPart : α → ℕ)
-    (h : ∀ j, (univ.filter (fun x => srcPart x = j)).card =
-        (univ.filter (fun x => dstPart x = j)).card) :
-    ∃ τ : Equiv.Perm α, ∀ x, dstPart (τ x) = srcPart x := by
-  have e : ∀ j, {x // srcPart x = j} ≃ {x // dstPart x = j} := fun j =>
-    Fintype.equivOfCardEq (by rw [Fintype.card_subtype, Fintype.card_subtype, h j])
-  refine ⟨(Equiv.sigmaFiberEquiv srcPart).symm.trans
-    ((Equiv.sigmaCongrRight e).trans (Equiv.sigmaFiberEquiv dstPart)), fun x => ?_⟩
-  exact (e (srcPart x) ⟨x, rfl⟩).property
-
 /-- Parts of the source positions: `P` (1), the first `b` of `Q \ P` (0), the rest of `Q \ P`
 (2), outside `Q` (3). -/
 private def srcPart (Q P : Finset (Fin n)) (b : ℕ) (p : Fin n) : ℕ :=
@@ -316,8 +310,8 @@ private theorem dstPart_eq_one_iff {Q : Finset (Fin n)} {b i : ℕ} {q : Fin n} 
 
 private theorem card_srcPart_eq {Q P : Finset (Fin n)} {b i : ℕ}
     (h : P ⊆ Q ∧ P.card = i ∧ b + i ≤ Q.card) (j : ℕ) :
-    (univ.filter (fun p => srcPart Q P b p = j)).card =
-        (univ.filter (fun q => dstPart Q b i q = j)).card := by
+    Nat.card {p // srcPart Q P b p = j} = Nat.card {q // dstPart Q b i q = j} := by
+  simp only [Nat.card_eq_fintype_card, Fintype.card_subtype]
   obtain ⟨hPQ, hP, hb⟩ := h
   have hQP : (Q \ P).card = Q.card - i := by rw [card_sdiff_of_subset hPQ, hP]
   have a0 : univ.filter (fun p => srcPart Q P b p = 0) = initSeg (Q \ P) b := by
@@ -385,8 +379,7 @@ open scoped Classical in
 /-- The reordering of positions that moves `P` into the middle block of `Q`. -/
 private noncomputable def reorder (Q P : Finset (Fin n)) (b i : ℕ) : Equiv.Perm (Fin n) :=
   if h : P ⊆ Q ∧ P.card = i ∧ b + i ≤ Q.card then
-    Classical.choose (exists_perm_of_card_fiber_eq (srcPart Q P b) (dstPart Q b i)
-        (card_srcPart_eq h))
+    Classical.choose (Equiv.exists_apply_eq_iff_card_fiber_eq.2 (card_srcPart_eq h))
   else 1
 
 private theorem dstPart_reorder {Q P : Finset (Fin n)} {b i : ℕ}
@@ -394,9 +387,7 @@ private theorem dstPart_reorder {Q P : Finset (Fin n)} {b i : ℕ}
     (p : Fin n) : dstPart Q b i (reorder Q P b i p) = srcPart Q P b p := by
   unfold reorder
   rw [dite_eq_left h]
-  exact Classical.choose_spec
-    (exists_perm_of_card_fiber_eq (srcPart Q P b) (dstPart Q b i)
-        (card_srcPart_eq h)) p
+  exact Classical.choose_spec (Equiv.exists_apply_eq_iff_card_fiber_eq.2 (card_srcPart_eq h)) p
 
 private theorem reorder_mem_iff {Q P : Finset (Fin n)} {b i : ℕ}
     (h : P ⊆ Q ∧ P.card = i ∧ b + i ≤ Q.card)
@@ -540,8 +531,7 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
 open scoped Classical in
 /-- **Core of Lemma 5.2**: over all cuts `b ≤ k - i`, all `U ⊆ K` with `|U| = i` and all orderings,
 there are at most `i · C(k, i) · n!` bad cases. -/
-theorem sum_bad_le {h : BitString n → Bool} (hm : Monotone h) (hf : ∀ α, f α = h (α + β)) (i : ℕ)
-    (hi : i ≤ K.card) :
+theorem sum_bad_le (hf : Monotone fun x => f (x + β)) (i : ℕ) (hi : i ≤ K.card) :
     ∑ b ∈ range (K.card - i + 1), ∑ U ∈ K.powersetCard i, ∑ π : Equiv.Perm (Fin n),
       (if Bad f β ρ0 K U (firstIn (K \ U) π b) then 1 else 0)
     ≤ i * K.card.choose i * n.factorial := by
@@ -553,7 +543,7 @@ theorem sum_bad_le {h : BitString n → Bool} (hm : Monotone h) (hf : ∀ α, f 
       (if Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b) then 1 else 0) ≤ i := by
     intro π
     rw [← card_filter]
-    exact card_bad_cuts_le f β ρ0 K hm hf π i
+    exact card_bad_cuts_le f β ρ0 K hf π i
   calc K.card.choose i * ∑ π : Equiv.Perm (Fin n), ∑ b ∈ range (K.card - i + 1),
         (if Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b) then 1 else 0)
       ≤ K.card.choose i * ∑ _π : Equiv.Perm (Fin n), i :=

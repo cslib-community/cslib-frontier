@@ -79,7 +79,7 @@ theorem layerIter_succ (K i : ℕ) (p : ℕ × ℕ) :
     layerIter K (i + 1) p = layerIter K i (layerStep K p) := rfl
 
 /-- The second component only grows along the recursion. -/
-theorem le_layerIter_snd (K : ℕ) : ∀ i (p : ℕ × ℕ), p.2 ≤ (layerIter K i p).2
+private theorem le_layerIter_snd (K : ℕ) : ∀ i (p : ℕ × ℕ), p.2 ≤ (layerIter K i p).2
   | 0, _ => le_refl _
   | i + 1, p => by
     refine le_trans ?_ (le_layerIter_snd K i (layerStep K p))
@@ -157,7 +157,7 @@ theorem exists_constOn_output_of_isLayered (K : ℕ) (hK : 1 ≤ K) :
       hk2.congr_agreesOff hv2 fun α hα => eval_collapseLayered hT.determines hα out ho⟩
 
 /-- The bound of `parity_wire_bound_of_isLayered`, recursion form. -/
-theorem le_layerIter_of_parity (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
+private theorem le_layerIter_of_parity (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
     (hd : ∀ j, C.level j ≤ d) (hC : C.IsLayered) (K : ℕ) (hK : 1 ≤ K)
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :
     n ≤ (layerIter K (d - 1) (K, 1)).2 := by
@@ -267,17 +267,18 @@ private theorem layerSeqBound (K : ℕ) (hK : 1 ≤ K) : ∀ i, LayerSeqBound K 
         _ = _ := by ring
 
 /-- A variant of Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
-cited result: a layered threshold circuit of depth `d ≥ 1` with at most `n K` wires (`K ≥ 1` an
-integer) computing parity has `n ≤ c_d · K^(ν_d - 1)` with `c_d = (layerConst (d - 1)).2`. The
-exponent is the original's. The original states at least `(n / 11)^(1 + 1/(ν_d - 1))` edges for
-`d ≥ 2`; the constant `c_d` is not compared with the original's in Lean, and since `K` is an
-integer the bound gives only `E > n (n / c_d)^(1 / (ν_d - 1)) - n` for `E` wires. The faithful
-Corollary 4 remains open, tracked in
-[#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
+cited result: a layered threshold circuit with all levels at most `d` and at most `n K` wires
+(`K ≥ 1` an integer) computing parity has `n ≤ c_d · K^(ν_d - 1)` with
+`c_d = (layerConst (d - 1)).2`. The exponent is the original's. The original states at least
+`(n / 11)^(1 + 1/(ν_d - 1))` edges for `d ≥ 2`; the constant `c_d` is not compared with the
+original's in Lean, and since `K` is an integer the bound gives only
+`E > n (n / c_d)^(1 / (ν_d - 1)) - n` for `E` wires. The faithful Corollary 4 remains open,
+tracked in [#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem parity_wire_bound_of_isLayered (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
-    (hd1 : 1 ≤ d) (hd : ∀ j, C.level j ≤ d) (hC : C.IsLayered) (K : ℕ) (hK : 1 ≤ K)
+    (hd : ∀ j, C.level j ≤ d) (hC : C.IsLayered) (K : ℕ) (hK : 1 ≤ K)
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :
     n ≤ (layerConst (d - 1)).2 * K ^ (depthExponent d - 1) := by
+  have hd1 : 1 ≤ d := (C.one_le_level out).trans (hd out)
   have h := LeveledCircuit.le_layerIter_of_parity C out d hd hC K hK hw hpar
   have he : layerIter K (d - 1) (K, 1) = layerSeq K (d - 1) := by
     simpa [layerSeq] using layerIter_layerSeq K (d - 1) 0

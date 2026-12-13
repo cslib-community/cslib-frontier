@@ -106,10 +106,6 @@ theorem Refines.trans {z z' z'' : BitString n} {F F' F'' : Finset (Fin n)} (h : 
   ⟨h'.subset.trans h.subset, fun i hi => by
     rw [h'.eq_of_notMem i fun h1 => hi (h.subset h1), h.eq_of_notMem i hi]⟩
 
-/-- A subcube refines itself. -/
-theorem Refines.rfl' (z : BitString n) (F : Finset (Fin n)) : Refines z F z F :=
-  ⟨subset_refl _, fun _ _ => rfl⟩
-
 /-- Constancy passes to refined subcubes. -/
 theorem ConstOn.refines {f : BitString n → Bool} {z z' : BitString n} {F F' : Finset (Fin n)}
     (hk : ConstOn f z F) (h : Refines z F z' F') : ConstOn f z' F' :=
@@ -134,12 +130,6 @@ theorem isConstAfter_outside_iff {f : BitString n → Bool} {z : BitString n}
   rw [isConstAfter_iff_eq_of_agrees]
   simp only [agrees_outside_iff]
   rfl
-
-/-- `PartialAssignment.outside F z` leaves exactly the variables of `F` free. -/
-theorem free_outside (F : Finset (Fin n)) (z : BitString n) :
-    (PartialAssignment.outside F z).free = F := by
-  ext i
-  by_cases hi : i ∈ F <;> simp [hi]
 
 /-! ### Parity on subcubes -/
 
@@ -318,7 +308,7 @@ theorem exists_isConstAfter {f : BitString n → Bool} {β : BitString n}
     (hf : Monotone fun x => f (x + β)) :
     ∃ ρ : PartialAssignment (Fin n), n / 2 ≤ #ρ.free ∧ IsConstAfter f ρ := by
   obtain ⟨z, F, hc, hk⟩ := exists_constOn hf
-  exact ⟨PartialAssignment.outside F z, by rwa [free_outside],
+  exact ⟨PartialAssignment.outside F z, by rwa [PartialAssignment.free_outside],
     isConstAfter_outside_iff.2 hk⟩
 
 /-! ### Relativization to a subcube -/
@@ -355,7 +345,7 @@ theorem lift_proj {x : BitString n} (hx : AgreesOff F z x) : lift z F (proj F x)
   · simp [hi, hx i hi]
 
 /-- A lift lies in the subcube. -/
-theorem agreesOff_lift (γ : BitString F.card) : AgreesOff F z (lift z F γ) :=
+private theorem agreesOff_lift (γ : BitString F.card) : AgreesOff F z (lift z F γ) :=
   fun i hi => by simp [lift, hi]
 
 /-- Orientations survive restriction to a subcube: if `f` has orientation `β`, then
