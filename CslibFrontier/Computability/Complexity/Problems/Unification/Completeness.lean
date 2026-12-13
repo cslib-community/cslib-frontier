@@ -15,7 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # P-completeness of explicit finite first-order unifiability
 
 The input consists of two terms in prefix order, with each symbol numbered
-in binary. The decider checks for a finite unifier without expanding a substitution.
+in binary. We prove the decision result for strings discussed on pp. 35–36
+of [DworkKanellakisMitchell1984], for a fixed signature on a multitape machine.
 
 ## Reading alongside Dwork, Kanellakis and Mitchell
 
@@ -25,15 +26,16 @@ in binary. The decider checks for a finite unifier without expanding a substitut
 * §2.2 (p. 39). `ValidEquivalence` proves the finite case of Proposition 1
   on this graph and reduces the criterion to the least c-e relation.
 * §3 (p. 42). `Membership` implements the decision steps of `naive-unification`
-  by Horn forward chaining and proves the multitape time bound. DKM cite
-  earlier work for membership in P.
+  by Horn forward chaining. DKM cite earlier work for membership in P (p. 40).
 * §4 (pp. 45–46). `Hardness` adapts Theorem 2's paired wire endpoints and
-  output clash. It packs equations into two terms and gives each gate argument
-  a slot on each wire in place of the patch board.
+  output clash. DKM's circuit problem accepts output zero (p. 41), so we
+  reduce the complement of `MonotoneCircuitValue`. Our circuits allow constants,
+  repeated inputs, arbitrary fan-out and a designated output. Packing equations
+  into two terms with a slot per gate argument on each wire replaces the patch board.
 
 This proves a decision result for well-formed explicit inputs. DKM's `UNIFY`
-also asks for a most general unifier graph on success (p. 40). The simple DAG
-input and unrestricted substitution results of Theorem 2 remain open.
+also asks for a most general unifier graph on success (p. 40). Issue #16337
+tracks simple DAG inputs and unrestricted unification from Theorem 2.
 
 ## Main results
 
@@ -44,7 +46,7 @@ input and unrestricted substitution results of Theorem 2 remain open.
 
 ## References
 
-* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §§2–4.
+* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §§1–4.
 -/
 
 public section

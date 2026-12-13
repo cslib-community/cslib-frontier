@@ -18,8 +18,10 @@ register_result "explicit-finite-unification-logspace-p-complete" where
   topic := "structural complexity"
   sources := [
     { paper := DworkKanellakisMitchell1984,
-      theorem := "Proposition 1, naive-unification and Theorem 2 adapted to finite term decision",
-      locator := "§§2.2, 3 and 4, printed pp. 39, 42 and 45–46 (PDF pp. 5, 8 and 11–12)" }
+      theorem := "Unification on strings, Proposition 1, naive-unification and Theorem 2 \
+        (finite decision adaptation)",
+      locator := "Abstract and §§1, 2.2, 3 and 4, printed pp. 35–36, 39, 42 and 45–46 \
+        (PDF pp. 1–2, 5, 8 and 11–12)" }
   ]
   theorems := [Cslib.Complexity.Unification.logSpaceComplete]
   corollaries := [
@@ -40,6 +42,6 @@ register_result "explicit-finite-unification-logspace-p-complete" where
     to any signature with polynomial-time access to the variable tag and function arity."
   review := .recorded
   reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success \
-    (p. 40). This entry concerns the decision question on explicit terms (p. 38). DKM cite \
-    earlier work for membership in P. Horn saturation implements §3's c-e and cycle tests. \
+    (p. 40). We use the string representation (p. 38) and the decision predicate (p. 39). \
+    DKM cite earlier work for membership in P. We implement §3 by Horn saturation. \
     The simple DAG and unrestricted cases remain tracked in #16337."

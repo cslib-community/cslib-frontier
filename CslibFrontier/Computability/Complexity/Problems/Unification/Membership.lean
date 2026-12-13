@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Unification.ValidE
 public import CslibFrontier.Computability.Complexity.Classes.P
 import Cslib.Foundations.Relation.Basic
 import CslibFrontier.Computability.Complexity.Problems.HornSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 
 /-!
