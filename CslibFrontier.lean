@@ -3030,6 +3030,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.St
 public import CslibFrontier.Computability.WordRAM.GroupedRanks
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Security
+public import CslibFrontier.Crypto.Computational.Lattice.TorusEntropy
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Foundations.Quantum.Algebra.LinearityTest
 public import CslibFrontier.Foundations.Analysis.Normed.UnitSphere
