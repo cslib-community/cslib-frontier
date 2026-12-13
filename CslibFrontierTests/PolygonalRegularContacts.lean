@@ -34,7 +34,7 @@ private abbrev D (n : ℕ) : PolygonalDrawing (starGraph n) := PolygonalDrawing.
 
 variable {n : ℕ}
 
-private theorem edge_injective : Function.Injective (fun i : (D n).SegmentIndex => i.1) := by
+private theorem edge_injective : Function.Injective (fun i : (D n).SegmentIndex => i.edge) := by
   rintro ⟨e, i⟩ ⟨f, j⟩ he
   change e = f at he
   subst f
@@ -43,7 +43,7 @@ private theorem edge_injective : Function.Injective (fun i : (D n).SegmentIndex 
 
 private theorem segment_end (i : (D n).SegmentIndex) (b : Bool) :
     (if b then (D n).segmentFinish i else (D n).segmentStart i) =
-      (D n).vertex (Dart.vertex (i.1, b)) := by
+      (D n).vertex (Dart.vertex (i.edge, b)) := by
   rcases i with ⟨e, i⟩
   have hi : i = (0 : Fin 1) := Subsingleton.elim (α := Fin 1) _ _
   subst i
@@ -69,9 +69,10 @@ private theorem open_disjoint (i j : (D n).SegmentIndex) (hij : i ≠ j) {z : �
   rw [openSegment_eq_image_lineMap] at hi hj
   obtain ⟨s, hs, hsz⟩ := hi
   obtain ⟨t, ht, htz⟩ := hj
-  obtain ⟨b, _, he, _, _⟩ := (star_isEmbedding n).edge_contacts i.1 j.1 (edge_injective.ne hij)
-    i.2 j.2 s t ⟨hs.1.le, hs.2.le⟩ ⟨ht.1.le, ht.2.le⟩ (hsz.trans htz.symm)
-  exact ((D n).route i.1).not_atEnd_of_mem_Ioo i.2 hs b he
+  obtain ⟨b, _, he, _, _⟩ := (star_isEmbedding n).edge_contacts i.edge j.edge
+    (edge_injective.ne hij) i.segment j.segment s t
+    ⟨hs.1.le, hs.2.le⟩ ⟨ht.1.le, ht.2.le⟩ (hsz.trans htz.symm)
+  exact ((D n).route i.edge).not_atEnd_of_mem_Ioo i.segment hs b he
 
 private theorem regular (n : ℕ) : (D n).HasRegularContacts where
   points_injective e := by
@@ -94,11 +95,11 @@ private theorem regular (n : ℕ) : (D n).HasRegularContacts where
     intro i j hij s t hs ht he
     have htimes : ({0, 1} : Set ℝ) ⊆ Set.Icc 0 1 :=
       Set.pair_subset_iff.mpr ⟨Set.left_mem_Icc.mpr zero_le_one, Set.right_mem_Icc.mpr zero_le_one⟩
-    obtain ⟨b, _, hb, _, _⟩ := (star_isEmbedding n).edge_contacts i.1 j.1 hij
-      i.2 j.2 s t (htimes hs) (htimes ht) he
-    have hi := ((D n).route i.1).at_eq_endpoint i.2 (htimes hs) b hb
-    exact ⟨Dart.vertex (i.1, b), endpoints_declared _ _,
-      (hi.trans ((D n).endpoint_eq i.1 b)).symm⟩
+    obtain ⟨b, _, hb, _, _⟩ := (star_isEmbedding n).edge_contacts i.edge j.edge hij
+      i.segment j.segment s t (htimes hs) (htimes ht) he
+    have hi := ((D n).route i.edge).at_eq_endpoint i.segment (htimes hs) b hb
+    exact ⟨Dart.vertex (i.edge, b), endpoints_declared _ _,
+      (hi.trans ((D n).endpoint_eq i.edge b)).symm⟩
 
 private abbrev splitStar : Cslib.Complexity.Graph :=
   ⟨5 :: (starGraph 4).vertices, [(0, 5), (1, 5), (2, 4), (3, 4)]⟩
@@ -114,7 +115,7 @@ private theorem star_even (n : ℕ) (marked : ℕ → Prop) : (D n).EvenCrossing
   apply decide_eq_false
   rintro ⟨z, hz, hz'⟩
   exact open_disjoint (n := n) ⟨e, (0 : Fin 1)⟩ ⟨f, (0 : Fin 1)⟩
-    (fun h => hef (congrArg Sigma.fst h)) hz hz'
+    (fun h => hef (congrArg SegmentIndex.edge h)) hz hz'
 
 -- The second spoke is traversed in reverse, and the third is retained.
 example :
@@ -363,11 +364,11 @@ example :
 private abbrev leftSpoke : (D 2).SegmentIndex := ⟨⟨0, by decide⟩, (0 : Fin 1)⟩
 private abbrev rightSpoke : (D 2).SegmentIndex := ⟨⟨1, by decide⟩, (0 : Fin 1)⟩
 
-example : ∃ b c, ((D 2).route leftSpoke.1).AtEnd leftSpoke.2 1 b ∧
-    ((D 2).route rightSpoke.1).AtEnd rightSpoke.2 1 c ∧
-    Dart.vertex (leftSpoke.1, b) = Dart.vertex (rightSpoke.1, c) := by
-  have he : ((D 2).route leftSpoke.1).eval leftSpoke.2 1 =
-      ((D 2).route rightSpoke.1).eval rightSpoke.2 1 := by
+example : ∃ b c, ((D 2).route leftSpoke.edge).AtEnd leftSpoke.segment 1 b ∧
+    ((D 2).route rightSpoke.edge).AtEnd rightSpoke.segment 1 c ∧
+    Dart.vertex (leftSpoke.edge, b) = Dart.vertex (rightSpoke.edge, c) := by
+  have he : ((D 2).route leftSpoke.edge).eval leftSpoke.segment 1 =
+      ((D 2).route rightSpoke.edge).eval rightSpoke.segment 1 := by
     change AffineMap.lineMap _ (0 : ℂ) (1 : ℝ) = AffineMap.lineMap _ (0 : ℂ) (1 : ℝ)
     simp only [AffineMap.lineMap_apply_one]
   rcases (regular 2).edge_contact_cases leftSpoke rightSpoke (by decide)

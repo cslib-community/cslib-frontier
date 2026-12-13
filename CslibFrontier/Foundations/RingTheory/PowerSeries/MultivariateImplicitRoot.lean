@@ -11,6 +11,9 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Algebra.Polynomial.HasseDeriv
+public import Mathlib.RingTheory.Localization.FractionRing
+public import Mathlib.RingTheory.MvPowerSeries.Derivative
+public import Mathlib.RingTheory.MvPowerSeries.Equiv
 public import Mathlib.RingTheory.MvPowerSeries.Rename
 public import Mathlib.RingTheory.MvPowerSeries.Trunc
 
@@ -28,6 +31,11 @@ arbitrary multivariate formal power series `φ ∈ F⟦x_1, …, x_n⟧` via hom
 
 ## Main definitions
 
+* `Cslib.RingTheory.PowerSeries.homogeneousComponentPolynomial`: the degree-$k$ homogeneous
+  component of a multivariate formal power series as a multivariate polynomial.
+* `Cslib.RingTheory.PowerSeries.scaleHomog`, `Cslib.RingTheory.PowerSeries.scaleBivar`: the
+  homogeneous scaling homomorphisms $x_i \mapsto t x_i$ into univariate and bivariate formal power
+  series over `FractionRing (MvPolynomial (Fin n) F)`.
 * `Cslib.RingTheory.PowerSeries.polyHasseDerivLast`: the $j$-th Hasse derivative in the last
   variable of a multivariate polynomial `P : MvPolynomial (Fin (n + 1)) R`.
 
@@ -60,12 +68,15 @@ open scoped _root_.PowerSeries
 
 section MultivariateImplicitRoots
 
-private noncomputable def homogeneousComponentPolynomial {σ R : Type*} [Finite σ]
+/-- The degree-`k` homogeneous component of a multivariate power series, as a polynomial. -/
+noncomputable def homogeneousComponentPolynomial {σ R : Type*} [Finite σ]
     [CommSemiring R] (k : ℕ) (f : MvPowerSeries σ R) : MvPolynomial σ R :=
   MvPolynomial.homogeneousComponent k (MvPowerSeries.truncTotal (k + 1) f)
 
+/-- Coercing `homogeneousComponentPolynomial k f` to `MvPowerSeries` recovers
+`MvPowerSeries.homogeneousComponent k f`. -/
 @[simp]
-private theorem coe_homogeneousComponentPolynomial {σ R : Type*} [Finite σ] [CommSemiring R]
+theorem coe_homogeneousComponentPolynomial {σ R : Type*} [Finite σ] [CommSemiring R]
     (k : ℕ) (f : MvPowerSeries σ R) :
     (homogeneousComponentPolynomial k f : MvPowerSeries σ R) =
       MvPowerSeries.homogeneousComponent k f := by
@@ -230,7 +241,9 @@ private theorem homogeneousComponentPolynomial_mul {R : Type*} [CommSemiring R] 
       rw [ite_eq_right h2, mul_zero]
     · rw [ite_eq_right h1, zero_mul]
 
-private noncomputable def scaleHomog (F : Type*) [Field F] (n : ℕ) :
+/-- Homogeneous scaling `x_i ↦ t x_i` sending `MvPowerSeries (Fin n) F` into univariate formal
+power series over `FractionRing (MvPolynomial (Fin n) F)`. -/
+noncomputable def scaleHomog (F : Type*) [Field F] (n : ℕ) :
     MvPowerSeries (Fin n) F →+* (FractionRing (MvPolynomial (Fin n) F))⟦X⟧ where
   toFun φ := PowerSeries.mk fun k =>
     algebraMap (MvPolynomial (Fin n) F) (FractionRing (MvPolynomial (Fin n) F))
@@ -265,8 +278,10 @@ private noncomputable def scaleHomog (F : Type*) [Field F] (n : ℕ) :
       simp [map_add]
     simp [PowerSeries.coeff_mk, hadd]
 
+/-- The `k`-th coefficient of `scaleHomog F n φ` is the image of
+`homogeneousComponentPolynomial k φ` in the fraction field. -/
 @[simp]
-private theorem coeff_scaleHomog (F : Type*) [Field F] (n k : ℕ) (φ : MvPowerSeries (Fin n) F) :
+theorem coeff_scaleHomog (F : Type*) [Field F] (n k : ℕ) (φ : MvPowerSeries (Fin n) F) :
     PowerSeries.coeff k (scaleHomog F n φ) =
       algebraMap (MvPolynomial (Fin n) F) (FractionRing (MvPolynomial (Fin n) F))
         (homogeneousComponentPolynomial k φ) := by
@@ -304,7 +319,8 @@ private theorem coeff_scaleBivarFun_monomial_ne {F : Type*} [Field F] {n : ℕ}
     exact hb (by simpa using congrArg (fun f : Fin (n + 1) →₀ ℕ => f (Fin.last n)) h)
   simp [hm]
 
-private theorem constantCoeff_scaleHomog {F : Type*} [Field F] {n : ℕ}
+/-- Constant coefficient of `scaleHomog F n φ`. -/
+theorem constantCoeff_scaleHomog {F : Type*} [Field F] {n : ℕ}
     (φ : MvPowerSeries (Fin n) F) :
     PowerSeries.constantCoeff (scaleHomog F n φ) =
       algebraMap F (FractionRing (MvPolynomial (Fin n) F)) (MvPowerSeries.constantCoeff φ) := by
@@ -409,7 +425,9 @@ private theorem scaleBivarFun_map_add (F : Type*) [Field F] (n : ℕ)
   rw [coeff_scaleBivarFun, hma, RingHom.map_add, map_add, map_add, coeff_scaleBivarFun,
     coeff_scaleBivarFun]
 
-private noncomputable def scaleBivar (F : Type*) [Field F] (n : ℕ) :
+/-- Bivariate homogeneous scaling `x_i ↦ t x_i, y ↦ y` sending `MvPowerSeries (Fin (n + 1)) F`
+into `MvPowerSeries (Fin 2) (FractionRing (MvPolynomial (Fin n) F))`. -/
+noncomputable def scaleBivar (F : Type*) [Field F] (n : ℕ) :
     MvPowerSeries (Fin (n + 1)) F →+*
       MvPowerSeries (Fin 2) (FractionRing (MvPolynomial (Fin n) F)) where
   toFun := scaleBivarFun F n
@@ -431,7 +449,8 @@ private theorem bivarCoeffY_scaleBivar {F : Type*} [Field F] {n : ℕ} (b : ℕ)
   ext a
   simp [coeff_bivarCoeffY]
 
-private theorem constantCoeff_scaleBivar {F : Type*} [Field F] {n : ℕ}
+/-- Constant coefficient of `scaleBivar F n P`. -/
+theorem constantCoeff_scaleBivar {F : Type*} [Field F] {n : ℕ}
     (P : MvPowerSeries (Fin (n + 1)) F) :
     MvPowerSeries.constantCoeff (scaleBivar F n P) =
       algebraMap F (FractionRing (MvPolynomial (Fin n) F)) (MvPowerSeries.constantCoeff P) := by
@@ -447,12 +466,14 @@ private theorem constantCoeff_scaleBivar {F : Type*} [Field F] {n : ℕ}
     refine Fin.lastCases (by simp) (fun k => by simp) i
   rw [hs00]
 
-private theorem scaleBivar_C {F : Type*} [Field F] {n : ℕ} (c : F) :
+/-- `scaleBivar` maps scalar power series to scalar power series. -/
+theorem scaleBivar_C {F : Type*} [Field F] {n : ℕ} (c : F) :
     scaleBivar F n (MvPowerSeries.C c) =
       MvPowerSeries.C (algebraMap F (FractionRing (MvPolynomial (Fin n) F)) c) :=
   scaleBivarFun_C c
 
-private theorem scaleBivar_X_last (F : Type*) [Field F] (n : ℕ) :
+/-- `scaleBivar` maps the last variable `X (Fin.last n)` to `X 1`. -/
+theorem scaleBivar_X_last (F : Type*) [Field F] (n : ℕ) :
     scaleBivar F n (MvPowerSeries.X (Fin.last n)) = MvPowerSeries.X 1 := by
   ext ab
   rcases eq_or_ne (ab 1) 1 with hb1 | hb1
@@ -485,7 +506,8 @@ private theorem scaleBivar_X_last (F : Type*) [Field F] (n : ℕ) :
     intro h
     exact hb1 (by simpa using congrArg (fun f : Fin 2 →₀ ℕ => f 1) h)
 
-private theorem scaleBivar_rename_castSucc {F : Type*} [Field F] {n : ℕ}
+/-- `scaleBivar` embeds `n`-variable power series via `scaleHomog` in the `t` variable (`0`). -/
+theorem scaleBivar_rename_castSucc {F : Type*} [Field F] {n : ℕ}
     (φ : MvPowerSeries (Fin n) F) :
     scaleBivar F n (MvPowerSeries.rename Fin.castSucc φ) =
       (scaleHomog F n φ).toMvPowerSeries (0 : Fin 2) := by
@@ -678,7 +700,8 @@ private theorem scaleBivar_polyHasseDerivLast {F : Type*} [Field F] {n : ℕ} (j
   rw [hnsmul, map_mul, map_natCast, ← map_natCast PowerSeries.C,
     PowerSeries.coeff_C_mul]
 
-private theorem scaleBivar_pderiv_last {F : Type*} [Field F] {n : ℕ}
+/-- `scaleBivar` intertwines `MvPolynomial.pderiv (Fin.last n)` with `MvPowerSeries.pderiv 1`. -/
+theorem scaleBivar_pderiv_last {F : Type*} [Field F] {n : ℕ}
     (P : MvPolynomial (Fin (n + 1)) F) :
     MvPowerSeries.pderiv 1 (scaleBivar F n (P : MvPowerSeries (Fin (n + 1)) F)) =
       scaleBivar F n (MvPolynomial.pderiv (Fin.last n) P : MvPowerSeries (Fin (n + 1)) F) := by

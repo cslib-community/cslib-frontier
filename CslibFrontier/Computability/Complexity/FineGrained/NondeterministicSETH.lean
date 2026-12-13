@@ -16,11 +16,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
@@ -29,6 +29,7 @@ import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1054,10 +1055,6 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
   have hr1 := hdrp haux
   have hticksL := hund hr1
   have hticksV := hdrp hr1
-  have heqBits : ComputableInDegree (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encProd encBits encBits) encBool 1 1 :=
-    Internal.NativeCompiler.wordEqT.computableInDegree fun p =>
-      (Internal.NativeCompiler.wordEqT_run_q₀ p.1 p.2).symm
   have hlenBits : ComputableInDegree List.length encBits encUnary 1 1 :=
     ComputableInDegree.of_bounds ⟨8, fun _ => by simp only [encBits_apply, pow_one]; omega⟩
       ⟨0, fun _ => by simp⟩ ComputableInTimeAndSpace.length_bits
@@ -1076,10 +1073,10 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
       (tmL : MultiTapeTM kL Bool SL) (tmV : MultiTapeTM kV Bool SV) :=
     comp1 (ofFin (enc₁ := encProd encBool encBool) (enc₂ := encBool)
       fun p : Bool × Bool => p.1 && p.2)
-      ((comp1 heqBits
+      ((comp1 ComputableInDegree.bitsEq
         ((comp1 (MultiTapePTM.computableInDegree_runClosedCoins (.ofDeterministic tmL))
           (hticksL.prod hq)).prod hlenW)).prod
-       (comp1 heqBits
+       (comp1 ComputableInDegree.bitsEq
         ((comp1 (MultiTapePTM.computableInDegree_runClosedCoins (.ofDeterministic tmV))
           (hticksV.prod hpairQC)).prod
           ((ComputableInDegree.const ([true] : List Bool)).mono (d' := 1) (e' := 1)))))

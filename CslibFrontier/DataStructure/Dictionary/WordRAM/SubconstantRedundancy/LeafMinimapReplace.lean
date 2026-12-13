@@ -1910,7 +1910,7 @@ private theorem minimapReplace_leafRep
   have hce : cand = targetEnc := Minimap.eq_of_query_eq_fixed scheme hwf_cand hwf_target hq_eq
   refine ⟨hwf_target, ?_, fun b => by rw [← hce, hc.env_w]⟩
   rw [← hce, hcand_hdr, hc.env_w]
-  exact readBitsAt_writeBitsAt_self _ _ _ _ _ (hc.tables_rep.header_add_mul_lt_pow
+  exact readBitsAt_writeBitsAt_self _ _ _ _ _ (header_add_mul_lt_pow hc.tables_rep.hdrUniv_le_pow
     (hsp'_sv'.symm ▸ (finFunctionFinEquiv sv').isLt)
     (Cslib.BitString.subsetEquiv _ _ ⟨repS' enc xOld xNew, repS'_card hxOld hxNew⟩).isLt)
 
@@ -2268,7 +2268,7 @@ private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCt
       hc.tables_rep.spillRadix_eq.symm ▸ (repSpillIdx enc).isLt,
       fun r hr => hc.tables_rep.spillRadix_eq.symm ▸ haux.powK r hr,
       hc.tables_bd, hfit_tb, hc.frontier_le⟩,
-    (hc.tables_rep.header_add_mul_lt_pow hsp_lt
+    (header_add_mul_lt_pow hc.tables_rep.hdrUniv_le_pow hsp_lt
       (Cslib.BitString.subsetEquiv _ _ ⟨repS' enc xOld xNew, repS'_card hxOld hxNew⟩).isLt).trans_le
       (Nat.pow_le_pow_right two_pos hhdr_w),
     iterationSafe_minimapRelocLoop haux.reloc_valid hfit_tb,

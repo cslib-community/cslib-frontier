@@ -282,18 +282,15 @@ theorem cutRank_le_cutRank_submatrix_some_add_one [Finite ι] (M : Matrix (Optio
           hnone, not_true_eq_false]
       · simp only [mem_image, mem_compl_iff, mem_preimage, Option.some.injEq, exists_eq_right]
     rw [hcompl]
-    exact (M.blockRank_le_add_ncard_sdiff Xᶜ (image_preimage_subset some X)).trans
-      (Nat.add_le_add_left (hCard X) _)
+    exact (M.blockRank_le_add_ncard_sdiff Xᶜ).trans (Nat.add_le_add_left (hCard X) _)
   · have hsame : some '' (some ⁻¹' X) = X := by
       ext (x | x)
       · simp only [mem_image, mem_preimage, reduceCtorEq, and_false, exists_false, hnone]
       · simp only [mem_image, mem_preimage, Option.some.injEq, exists_eq_right]
     rw [hsame, ← M.blockRank_transpose X Xᶜ, ← M.blockRank_transpose X (some '' (some ⁻¹' X)ᶜ)]
-    have hsub : some '' (some ⁻¹' X)ᶜ ⊆ Xᶜ := by
-      simpa only [preimage_compl] using image_preimage_subset some Xᶜ
     have hdiff : (Xᶜ \ (some '' (some ⁻¹' X)ᶜ)).ncard ≤ 1 := by
       simpa only [preimage_compl] using hCard Xᶜ
-    exact (Mᵀ.blockRank_le_add_ncard_sdiff X hsub).trans (Nat.add_le_add_left hdiff _)
+    exact (Mᵀ.blockRank_le_add_ncard_sdiff X).trans (Nat.add_le_add_left hdiff _)
 
 /-! ### Bipartite block decomposition and systematic matroid connectivity -/
 

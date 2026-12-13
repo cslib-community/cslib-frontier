@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Mayank Rathee
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.Cube
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.NormNum
 
@@ -87,10 +88,10 @@ private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 private def params2_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
+  Shamir.zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
 
 private def params1_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+  Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
 
 example : (shamir (Fin 4) params2_3).IsCorrect ∧ (shamir (Fin 4) params2_3).IsTPrivate 2 :=
   ⟨isCorrect_shamir params2_3, isTPrivate_shamir params2_3⟩
@@ -109,7 +110,7 @@ example : (shamir (Fin 2) params1_3).IsTPrivate 1 ∧ ¬ (shamir (Fin 2) params1
   ⟨isTPrivate_shamir params1_3, not_isTPrivate_succ_shamir params1_3⟩
 
 /-- Matrix-balanced `2`-private `3`-server PIR on `16` bits over `ZMod 5`:
-`3 * (2 * 4 * ⌈log₂ 5⌉) = 3 * 24 = 72` bits (using `threshold_zmodShamirParams`). -/
+`3 * (2 * 4 * ⌈log₂ 5⌉) = 3 * 24 = 72` bits (using `Shamir.threshold_zmodShamirParams`). -/
 example : HasTPrivateScheme (Fin 16) 2 3 72 := by
   have h := hasTPrivateScheme_of_le_mul_self params2_3 (n := 16) (m := 4) (by decide)
   have hclog : Nat.clog 2 5 = 3 := by decide

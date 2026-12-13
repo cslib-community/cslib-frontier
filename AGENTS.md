@@ -151,7 +151,8 @@ Watch queued batches and requeue ejected PRs.
 
 Verdicts open with `**APPROVE** at <sha> by <id>` or `**REQUEST_CHANGES** at <sha> by <id>`. First
 post `CLAIM review head=<sha> by=<id> until=<time>` (≤45m, renewable once, end with verdict or
-`CLAIM-RELEASED`), yielding to earlier claims. Holds: `HOLD owner=<id> until=<time> reason=<text>`.
+`CLAIM-RELEASED`), yielding to earlier claims. Holds: `HOLD owner=<id> until=<time> reason=<text>`
+(for CI waits use `owner=ci-wait:<id>`, ≤25m, releasable by any writer once checked).
 Write-access accounts only. Never queue during holds, active claims, failed checks, or uncleared
 `**REQUEST_CHANGES**` (`Supersedes: <id> — <reason>` to override). Coordinators sweep expired
 holds and 12h unreviewed heads.
@@ -188,7 +189,8 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 Full text: [policy/workflow.md](policy/workflow.md). State role (**coordinator** or default
 **worker**). Role switches never allow self-approval. Give parallel agents distinct scope,
 branches, and build outputs; delegators finish delegated work. Prioritize fixes/reviews/landing
-when review bottlenecks ([tending](policy/workflow.md#tending)). Fleets ≥10 PRs/week aim ≥1 in 5
+when review bottlenecks ([tending](policy/workflow.md#tending),
+[backpressure](policy/workflow.md#global-backpressure)). Fleets ≥10 PRs/week aim ≥1 in 5
 improvement PRs ([improvement share](policy/workflow.md#improvement-share)). Use issues to
 coordinate larger work. If a fix is as easy as filing an issue, open only the repair PR.
 
@@ -201,8 +203,9 @@ objective visible when narrowing: **completed**, **milestone completed** (link r
 
 ### Durable records
 
-Use existing issues for scope and remaining work. Record the change, validation, and review in
-the PR. Link evidence, record revisions once, and use durable links in handoffs.
+Use existing issues for scope, closure criteria, and remaining work (one issue per scope); record
+the change, validation, and review in the PR. At landing, close completed issues with the merged
+PR and link any remaining objective. Link evidence, record revisions once, and use durable handoffs.
 
 ### Workers
 
