@@ -3773,6 +3773,7 @@ public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndC
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 public import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
+public import CslibFrontier.Computability.Distributed.LocalGraph.Basic.Covering
 public import CslibFrontier.Crypto.Computational.DiffieHellman.BlindedListConcrete
 public import CslibFrontier.Computability.Distributed.VectorClock.Basic
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Monadic
@@ -10240,6 +10241,7 @@ public import CslibFrontier.Foundations.Data.Int.Radix
 public import CslibFrontier.Logics.FirstOrder.DefinitionalExpansion
 public import CslibFrontier.Crypto.Primitives.PRP.StrongSwitching
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
+public import CslibFrontier.Computability.Distributed.LocalGraph.Basic.Protocol
 public import CslibFrontier.Computability.WordRAM.Trace.StreamFinalRead
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Security
 public import CslibFrontier.Computability.Circuit.SlpCost
