@@ -284,8 +284,7 @@ example :
     (fun n => Nat.le_succ n) (fun n => Nat.succ_pos n)
 
 example :
-    (⟨1, [false], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩], rfl,
-      Universal.length_encodeCircuit (1 + 1) 1 _,
+    (⟨[false], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩],
       Universal.validCircuit_encodeCircuit
         (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
       BoundedUniversalInput linW constS) ∈

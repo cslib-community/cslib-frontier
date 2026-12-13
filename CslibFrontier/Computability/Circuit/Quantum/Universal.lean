@@ -360,6 +360,12 @@ theorem validCircuit_encodeCircuit {W S : ℕ} {gs : List GateCode}
   | none => exact validSlot_encodeSlot_none W
   | some g => exact validSlot_encodeSlot_some (hgs g (List.mem_of_getElem? h))
 
+/-- Every bitstring passing `validCircuit W S` has length `S * slotWidth W`. -/
+theorem length_eq_of_validCircuit {W S : ℕ} {bits : List Bool}
+    (hv : validCircuit W S bits = true) : bits.length = S * slotWidth W := by
+  simp only [validCircuit, Bool.and_eq_true, decide_eq_true_eq] at hv
+  exact hv.1
+
 /-- Decoding an encoded well-formed gate slot recovers the gate. -/
 private theorem decodeSlot_encodeSlot_some {W : ℕ} {g : GateCode} (hg : g.WellFormed W) :
     decodeSlot W (encodeSlot W (some g)) = some g := by

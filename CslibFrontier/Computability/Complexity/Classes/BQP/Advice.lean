@@ -210,7 +210,7 @@ private theorem isClassical_setupCodes {n W S a : ℕ} (hna : n + a ≤ W) :
   · simp only [qWidth, qSc0, qHAncOff, qRegOff, qAdvOff]; omega
   · simp only [qRegOff, qAdvOff]; omega
 
-theorem wellFormed_qSimCodes {n W S a : ℕ} (hna : n + a ≤ W) (_hW : 0 < W) :
+theorem wellFormed_qSimCodes {n W S a : ℕ} (hna : n + a ≤ W) :
     ∀ g ∈ qSimCodes n W S a, g.WellFormed (qWidth n W S a) := by
   intro g hg
   rcases List.mem_append.mp hg with hg | hg
@@ -330,7 +330,7 @@ by an `a n`-qubit quantum advice state. -/
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
     (ha_pt : ComputableInPolyTime a encUnary encUnary)
-    (hna : ∀ n, n + a n ≤ W n) (hW_pos : ∀ n, 0 < W n) : UniformVerifierFamily where
+    (hna : ∀ n, n + a n ≤ W n) : UniformVerifierFamily where
   width n := qWidth n (W n) (S n) (a n)
   gates n := qSimCodes n (W n) (S n) (a n)
   computableInPolyTime_width := by
@@ -365,7 +365,7 @@ by an `a n`-qubit quantum advice state. -/
           hpost)
   le_width n := by simp only [qWidth, qSc0, qHAncOff, qRegOff, qAdvOff]; omega
   width_pos n := by simp only [qWidth, qSc0, qHAncOff, qRegOff, qAdvOff]; omega
-  wellFormed n := wellFormed_qSimCodes (hna n) (hW_pos n)
+  wellFormed n := wellFormed_qSimCodes (hna n)
   witnessLength n := witLen (W n) (S n) (a n)
   computableInPolyTime_witnessLength := by
     simp only [witLen, Universal.slotWidth]
@@ -472,7 +472,7 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
     (hna : ∀ n, n + a n ≤ W n) (hW_pos : ∀ n, 0 < W n)
     {x : List Bool} {gs : List GateCode} (hlen : gs.length ≤ S x.length)
     (hgs : ∀ g ∈ gs, g.WellFormed (W x.length)) (φ : Qubits (a x.length)) :
-    (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).acceptProb x
+    (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).acceptProb x
         (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ) =
       measureProb (Circuit.eval (Circuit.ofCodes (W x.length) gs)
         (embedState (blockEmb x.length (hna x.length)) (inputState (W x.length) x) φ))
@@ -489,7 +489,7 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
   have hsetup := eval_setupCodes_qAdv (S x.length) (hna x.length) rfl gs φ
   dsimp only at hemb_eq hsetup
   have hLHS :
-      (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).acceptProb x
+      (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).acceptProb x
           (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ) =
         measureProb
           (Circuit.eval
@@ -501,11 +501,11 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
           (accepting (qWidth x.length (W x.length) (S x.length) (a x.length))) := by
     unfold UniformVerifierFamily.acceptProb
     exact UniversalSim.measureProb_eval_eq_of_eq
-      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).width x.length =
+      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).width x.length =
         qWidth x.length (W x.length) (S x.length) (a x.length))
-      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).gates x.length =
+      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).gates x.length =
         qSimCodes x.length (W x.length) (S x.length) (a x.length))
-      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).witnessLength x.length =
+      (rfl : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).witnessLength x.length =
         witLen (W x.length) (S x.length) (a x.length))
       _ _ (fun _ _ => rfl) x _ _ HEq.rfl
   rw [hLHS, hemb_eq, qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append,
@@ -811,7 +811,7 @@ theorem BQPQCircuitPoly_eq_BQPQPoly (enc : α ↪ List Bool) :
     have hW_pt : ComputableInPolyTime W encUnary encUnary := by dsimp [W, A']; fun_prop
     have hna : ∀ n, n + A' n ≤ W n := fun n => by dsimp [W]; omega
     have hW_pos : ∀ n, 0 < W n := fun n => by dsimp [W]; omega
-    let V := universalQuantumVerifier W S A' hW_pt hS_pt hA_pt hna hW_pos
+    let V := universalQuantumVerifier W S A' hW_pt hS_pt hA_pt hna
     choose gs φ hnqw hw_pos hgs_len hgs_wf hφ_norm hdec using hA
     let ψ (n : ℕ) : Qubits (V.witnessLength n) :=
       combinedQAdv (W n) (S n) (A' n) (gs n)
@@ -877,43 +877,33 @@ private theorem cast_qubits_eq {m n : ℕ} (h : m = n) (u : Qubits m) (v : Qubit
   ext z
   exact happly z
 
+private theorem tensorQubits_zero_right {k : ℕ} (ψ : Qubits k) (φ : Qubits 0) :
+    ((Nat.add_zero k).symm.symm ▸ tensorQubits ψ φ) = φ.ofLp default • ψ := by
+  refine cast_qubits_eq (Nat.add_zero k).symm.symm _ _ fun z => ?_
+  have hz : (z ∘ Fin.cast (Nat.add_zero k)) ∘ Fin.natAdd k = default := Subsingleton.elim _ _
+  simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
+  rw [mul_comm _ (φ.ofLp default)]
+  exact congrArg (fun f => φ.ofLp default * ψ.ofLp f) (funext fun j => congrArg z (Fin.ext rfl))
+
+private theorem norm_qubits_zero_default {φ : Qubits 0} (hφ : ‖φ‖ = 1) : ‖φ.ofLp default‖ = 1 := by
+  have hφ_eq : φ = φ.ofLp default • ket default := by
+    ext z
+    have hz : z = default := Subsingleton.elim z default
+    subst hz
+    simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply, if_pos rfl, mul_one]
+  rwa [hφ_eq, norm_smul, norm_ket, mul_one] at hφ
+
 /-- **`BQP/poly ⊆ QMA/poly`**: a `BQP/poly` verifier uses zero quantum witness qubits. -/
 theorem BQPWithClassicalAdvice_subset_QMAWithClassicalAdvice (enc : α ↪ List Bool) :
     BQPWithClassicalAdvice enc ⊆ QMAWithClassicalAdvice enc := by
   rintro A ⟨V, adv, hV⟩
   refine ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, adv, fun a => ?_⟩
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
-  · have hket : ((Nat.add_zero (V.witnessLength (enc a).length)).symm.symm ▸
-        tensorQubits (ket (adv (enc a).length)) (ket (default : Fin 0 → Bool))) =
-        ket (adv (enc a).length) := by
-      refine cast_qubits_eq (Nat.add_zero (V.witnessLength (enc a).length)).symm.symm _ _
-        fun z => ?_
-      have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
-          Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
-      have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by simp [ket_apply]
-      rw [tensorQubits_apply, hz, h1, mul_one]
-      exact congrArg (ket (adv (enc a).length)).ofLp (funext fun j => congrArg z (Fin.ext rfl))
-    rw [hket]
+  · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by
+      simp only [ket_apply, if_pos rfl]
+    rw [tensorQubits_zero_right, h1, one_smul]
     exact (hV a).1 ha
-  · have hφ_eq : φ = φ.ofLp default • ket default := by
-      ext z
-      have hz : z = default := Subsingleton.elim z default
-      subst hz
-      simp
-    have hnorm : ‖φ.ofLp default‖ = 1 := by
-      rwa [hφ_eq, norm_smul, norm_ket, mul_one] at hφ
-    have htens : ((Nat.add_zero (V.witnessLength (enc a).length)).symm.symm ▸
-        tensorQubits (ket (adv (enc a).length)) φ) =
-        φ.ofLp default • ket (adv (enc a).length) := by
-      refine cast_qubits_eq (Nat.add_zero (V.witnessLength (enc a).length)).symm.symm _ _
-        fun z => ?_
-      have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
-          Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
-      simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-      rw [mul_comm _ (φ.ofLp default)]
-      exact congrArg (fun f => φ.ofLp default * (ket (adv (enc a).length)).ofLp f)
-        (funext fun j => congrArg z (Fin.ext rfl))
-    rw [htens, V.acceptProb_smul, hnorm, one_pow, one_mul]
+  · rw [tensorQubits_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
     exact (hV a).2 ha
 
 /-- **`BQP/qpoly ⊆ QMA/qpoly`**: a `BQP/qpoly` verifier uses zero quantum witness qubits. -/
@@ -922,36 +912,11 @@ theorem BQPQPoly_subset_QMAQPoly (enc : α ↪ List Bool) :
   rintro A ⟨V, ψ, hψ, hV⟩
   refine ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, ψ, hψ, fun a => ?_⟩
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
-  · have htens : ((Nat.add_zero (V.witnessLength (enc a).length)).symm.symm ▸
-        tensorQubits (ψ (enc a).length) (ket (default : Fin 0 → Bool))) =
-        ψ (enc a).length := by
-      refine cast_qubits_eq (Nat.add_zero (V.witnessLength (enc a).length)).symm.symm _ _
-        fun z => ?_
-      have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
-          Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
-      have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by simp [ket_apply]
-      rw [tensorQubits_apply, hz, h1, mul_one]
-      exact congrArg (ψ (enc a).length).ofLp (funext fun j => congrArg z (Fin.ext rfl))
-    rw [htens]
+  · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by
+      simp only [ket_apply, if_pos rfl]
+    rw [tensorQubits_zero_right, h1, one_smul]
     exact (hV a).1 ha
-  · have hφ_eq : φ = φ.ofLp default • ket default := by
-      ext z
-      have hz : z = default := Subsingleton.elim z default
-      subst hz
-      simp
-    have hnorm : ‖φ.ofLp default‖ = 1 := by
-      rwa [hφ_eq, norm_smul, norm_ket, mul_one] at hφ
-    have htens : ((Nat.add_zero (V.witnessLength (enc a).length)).symm.symm ▸
-        tensorQubits (ψ (enc a).length) φ) = φ.ofLp default • ψ (enc a).length := by
-      refine cast_qubits_eq (Nat.add_zero (V.witnessLength (enc a).length)).symm.symm _ _
-        fun z => ?_
-      have hz : (z ∘ Fin.cast (Nat.add_zero (V.witnessLength (enc a).length))) ∘
-          Fin.natAdd (V.witnessLength (enc a).length) = default := Subsingleton.elim _ _
-      simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-      rw [mul_comm _ (φ.ofLp default)]
-      exact congrArg (fun f => φ.ofLp default * (ψ (enc a).length).ofLp f)
-        (funext fun j => congrArg z (Fin.ext rfl))
-    rw [htens, V.acceptProb_smul, hnorm, one_pow, one_mul]
+  · rw [tensorQubits_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
     exact (hV a).2 ha
 
 /-- **`QMA ⊆ QMA/poly`**: ignoring zero-qubit classical advice embeds `QMA` into `QMA/poly`. -/
