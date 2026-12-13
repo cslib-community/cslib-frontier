@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.JohnsonLindenstrauss.ModularCore
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -19,15 +19,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Modular Johnson–Lindenstrauss Exact `CBD_1` Second Moment and Upper-Tail Completeness
 
-Establishes non-expansiveness of centered modular reduction (`|((x : ZMod q).valMinAbs)| ≤ |x|`),
-the exact second moment of `CBD_1` projection rows and matrices (`jlMatrixPMF`), and unconditional
-Markov upper-tail completeness bounds for modular Johnson–Lindenstrauss projections, including the
-concrete `m = 512, γ_eff = 3` completeness bound (`≤ 25 / 36`).
+Establishes the exact second moment of `CBD_1` projection rows and matrices (stated as uniform
+averages `𝔼` over `Bool × Bool` coin pairs pushing forward to `jlRowPMF` and `jlMatrixPMF`) and
+unconditional Markov upper-tail completeness bounds for modular Johnson–Lindenstrauss projections,
+including the concrete `m = 512, γ_eff = 3` completeness bound (`≤ 25 / 36`).
 
 ## Main results
 
-* `Cslib.Probability.ModularJL.abs_valMinAbs_le_abs`: `|(x : ZMod q).valMinAbs| ≤ |x|` for all
-  `q : ℕ` and `x : ℤ`.
 * `Cslib.Probability.ModularJL.jlRow_expected_ell2_sq`,
   `Cslib.Probability.ModularJL.jlMatrix_expected_ell2_sq`: exact `CBD_1` second moments
   `(1 / 2) * ∑ j, (s j)^2` and `(m / 2) * ∑ j, (s j)^2`.
@@ -50,24 +48,6 @@ public section
 namespace Cslib.Probability.ModularJL
 
 open scoped BigOperators
-
-/-- Centered modular reduction never increases absolute value:
-`|(x : ZMod q).valMinAbs| ≤ |x|` for every modulus `q : ℕ` and integer `x : ℤ`. -/
-theorem abs_valMinAbs_le_abs (q : ℕ) (x : ℤ) :
-    |(x : ZMod q).valMinAbs| ≤ |x| := by
-  rcases eq_or_ne q 0 with rfl | hq
-  · exact le_rfl
-  · have : NeZero q := ⟨hq⟩
-    have hle : |(x : ZMod q).valMinAbs| ≤ (q / 2 : ℕ) := by
-      rw [← Int.natCast_natAbs]
-      exact_mod_cast ZMod.natAbs_valMinAbs_le (x : ZMod q)
-    by_cases h : ((q / 2 : ℕ) : ℤ) ≤ |x|
-    · exact hle.trans h
-    · have hx1 := le_abs_self x
-      have hx2 := neg_le_abs x
-      have heq : (x : ZMod q).valMinAbs = x :=
-        (ZMod.valMinAbs_spec (x : ZMod q) x).mpr ⟨rfl, Set.mem_Ioc.mpr (by omega)⟩
-      rw [heq]
 
 /-- Single `CBD_1` coordinate has mean `0` and second moment `1 / 2`. -/
 private theorem cbd1OfBoolPair_expect :
@@ -93,16 +73,17 @@ private theorem cbd1_pi_pair_expect {ι : Type*} [Fintype ι] [DecidableEq ι] (
     simp only [← Finset.mul_expect, cbd1OfBoolPair_expect.1, mul_zero,
       Finset.expect_const_zero, hpq, ↓reduceIte]
 
-/-- **Exact Single-Row `CBD_1` Second-Moment Identity**: the expected square of `⟨π, s⟩` under
-`π ~ jlRowPMF N` equals `(1 / 2) * ∑ j, (s j)^2`. -/
-theorem jlRow_expected_ell2_sq (N : ℕ) (s : Fin N → ℤ) :
+/-- **Exact Single-Row `CBD_1` Second-Moment Identity**: stated as a uniform average `𝔼` over
+`Bool × Bool` coin pairs pushing forward to `jlRowPMF N`, the expected square of `⟨π, s⟩` equals
+`(1 / 2) * ∑ j, (s j)^2`. -/
+theorem jlRow_expected_ell2_sq (N : ℕ) (s : Fin N → ℝ) :
     (𝔼 ω : Fin N → Bool × Bool,
-      (∑ j : Fin N, (cbd1OfBoolPair (ω j) : ℝ) * (s j : ℝ)) ^ 2) =
-      (1 / 2 : ℝ) * ∑ j : Fin N, (s j : ℝ) ^ 2 := by
+      (∑ j : Fin N, (cbd1OfBoolPair (ω j) : ℝ) * s j) ^ 2) =
+      (1 / 2 : ℝ) * ∑ j : Fin N, s j ^ 2 := by
   have hexp (ω : Fin N → Bool × Bool) :
-      (∑ j : Fin N, (cbd1OfBoolPair (ω j) : ℝ) * (s j : ℝ)) ^ 2 =
+      (∑ j : Fin N, (cbd1OfBoolPair (ω j) : ℝ) * s j) ^ 2 =
         ∑ j : Fin N, ∑ k : Fin N,
-          ((s j : ℝ) * (s k : ℝ)) *
+          (s j * s k) *
             ((cbd1OfBoolPair (ω j) : ℝ) * (cbd1OfBoolPair (ω k) : ℝ)) := by
     rw [sq, Finset.sum_mul_sum]
     exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun k _ => by ring
@@ -112,19 +93,20 @@ theorem jlRow_expected_ell2_sq (N : ℕ) (s : Fin N → ℤ) :
   simp only [mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   ring
 
-/-- **Exact `CBD_1` JL Second-Moment Identity**: the expected squared Euclidean norm of `M s`
-under `M ~ jlMatrixPMF m N` equals `(m / 2) * ∑ j, (s j)^2`. -/
-theorem jlMatrix_expected_ell2_sq (m N : ℕ) (s : Fin N → ℤ) :
+/-- **Exact `CBD_1` JL Second-Moment Identity**: stated as a uniform average `𝔼` over
+`Bool × Bool` coin pairs pushing forward to `jlMatrixPMF m N`, the expected squared Euclidean norm
+of `M s` equals `(m / 2) * ∑ j, (s j)^2`. -/
+theorem jlMatrix_expected_ell2_sq (m N : ℕ) (s : Fin N → ℝ) :
     (𝔼 Ω : Fin m → Fin N → Bool × Bool,
-      ∑ i : Fin m, (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * (s j : ℝ)) ^ 2) =
-      ((m : ℝ) / 2) * ∑ j : Fin N, (s j : ℝ) ^ 2 := by
+      ∑ i : Fin m, (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * s j) ^ 2) =
+      ((m : ℝ) / 2) * ∑ j : Fin N, s j ^ 2 := by
   rw [Finset.expect_sum_comm]
   have hrow (i : Fin m) :
       (𝔼 Ω : Fin m → Fin N → Bool × Bool,
-        (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * (s j : ℝ)) ^ 2) =
-        (1 / 2 : ℝ) * ∑ j : Fin N, (s j : ℝ) ^ 2 := by
+        (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * s j) ^ 2) =
+        (1 / 2 : ℝ) * ∑ j : Fin N, s j ^ 2 := by
     rw [← Fintype.expect_expect_update (fun Ω : Fin m → Fin N → Bool × Bool =>
-      (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * (s j : ℝ)) ^ 2) i]
+      (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * s j) ^ 2) i]
     simp only [Function.update_self, jlRow_expected_ell2_sq, Fintype.expect_const]
   simp_rw [hrow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   ring
@@ -144,7 +126,10 @@ theorem modular_jl_upper_tail_markov (q m N : ℕ) (T : ℝ) (s : Fin N → ℤ)
   have hXle (Ω) : Xmod Ω ≤ Xint Ω := Finset.sum_le_sum fun i _ => by
     have habs : |(((∑ j, cbd1OfBoolPair (Ω i j) * s j : ℤ) : ZMod q).valMinAbs : ℝ)| ≤
         |((∑ j, cbd1OfBoolPair (Ω i j) * s j : ℤ) : ℝ)| := by
-      exact_mod_cast abs_valMinAbs_le_abs q (∑ j, cbd1OfBoolPair (Ω i j) * s j)
+      rcases eq_or_ne q 0 with rfl | hq
+      · exact le_rfl
+      · have : NeZero q := ⟨hq⟩
+        exact_mod_cast ZMod.abs_valMinAbs_intCast_le (q := q) (∑ j, cbd1OfBoolPair (Ω i j) * s j)
     rw [← sq_abs (((∑ j, cbd1OfBoolPair (Ω i j) * s j : ℤ) : ZMod q).valMinAbs : ℝ),
       show (∑ j : Fin N, (cbd1OfBoolPair (Ω i j) : ℝ) * (s j : ℝ)) ^ 2 =
         |((∑ j, cbd1OfBoolPair (Ω i j) * s j : ℤ) : ℝ)| ^ 2 by
@@ -157,7 +142,7 @@ theorem modular_jl_upper_tail_markov (q m N : ℕ) (T : ℝ) (s : Fin N → ℤ)
     rw [jlMatrixPMF, PMF.toOuterMeasure_map_apply,
       Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Finset.nnratCast_dens]
     rfl
-  rw [hprob, ← jlMatrix_expected_ell2_sq m N s]
+  rw [hprob, ← jlMatrix_expected_ell2_sq m N (fun j => (s j : ℝ))]
   exact (Fintype.mul_dens_filter_le_expect
     (fun Ω => Finset.sum_nonneg fun _ _ => sq_nonneg _) T).trans
     (Finset.expect_le_expect fun Ω _ => hXle Ω)
@@ -177,37 +162,26 @@ theorem modular_jl_upper_tail_ratio {q m N : ℕ} (hm : 0 < m) {c : ℝ} (hc : 0
   nlinarith
 
 /-- **Concrete `γ_eff = 3` Completeness Slack vs `γ_JL = 5 / 2` (`m = 512`)**:
-when the verifier's JL check threshold is set at `B_p = √(512 / 2) * (3 * B_hon) / (5 / 2)`, any
-honest witness with `0 < ‖s‖₂ ≤ B_hon` exceeds `B_p` with probability at most `25 / 36`
-(guaranteeing honest acceptance probability at least `11 / 36`). -/
-theorem modular_jl_gamma_3_0_completeness {q N : ℕ} {B_hon : ℝ}
-    (s : Fin N → ℤ) (hs_pos : 0 < ∑ j : Fin N, (s j : ℝ) ^ 2)
-    (hs_hon : ∑ j : Fin N, (s j : ℝ) ^ 2 ≤ B_hon ^ 2) :
+for any `0 < B_hon`, when the verifier's JL check threshold is set at
+`B_p = √(512 / 2) * (3 * B_hon) / (5 / 2)`, any honest witness with `‖s‖₂ ≤ B_hon` (including
+`s = 0`) exceeds `B_p` with probability at most `25 / 36` (guaranteeing honest acceptance
+probability at least `11 / 36`). -/
+theorem modular_jl_gamma_3_0_completeness {q N : ℕ} {B_hon : ℝ} (hB : 0 < B_hon)
+    (s : Fin N → ℤ) (hs_hon : ∑ j : Fin N, (s j : ℝ) ^ 2 ≤ B_hon ^ 2) :
     let B_p := Real.sqrt (512 / 2 : ℝ) * (3 * B_hon) / (5 / 2 : ℝ)
     ((jlMatrixPMF 512 N).toOuterMeasure
       {M | B_p ^ 2 ≤ ∑ i : Fin 512,
         (((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs : ℝ) ^ 2}).toReal ≤ 25 / 36 := by
   intro B_p
-  have hBp_ge : (36 / 25 : ℝ) * ((512 : ℝ) / 2) * (∑ j : Fin N, (s j : ℝ) ^ 2) ≤ B_p ^ 2 := by
-    have hsqrt : Real.sqrt (512 / 2 : ℝ) = 16 := by
-      rw [show (512 / 2 : ℝ) = (16 : ℝ) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-    have hBp_eq : B_p ^ 2 = (36 / 25 : ℝ) * ((512 : ℝ) / 2) * B_hon ^ 2 := by
-      dsimp only [B_p]
-      rw [hsqrt]
-      ring
-    rw [hBp_eq]
-    nlinarith
-  have hmono :
-      ((jlMatrixPMF 512 N).toOuterMeasure
-        {M | B_p ^ 2 ≤ ∑ i : Fin 512,
-          (((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs : ℝ) ^ 2}).toReal ≤
-      ((jlMatrixPMF 512 N).toOuterMeasure
-        {M | (36 / 25 : ℝ) * ((512 : ℝ) / 2) * (∑ j : Fin N, (s j : ℝ) ^ 2) ≤
-          ∑ i : Fin 512, (((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs : ℝ) ^ 2}).toReal :=
-    ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top (jlMatrixPMF 512 N) _)
-      (MeasureTheory.measure_mono fun _ hM => hBp_ge.trans hM)
-  exact hmono.trans ((modular_jl_upper_tail_ratio (q := q) (m := 512) (by decide)
-    (c := 36 / 25) (by norm_num) s hs_pos).trans_eq (by norm_num))
+  have hmk := modular_jl_upper_tail_markov q 512 N (B_p ^ 2) s
+  have hBp_sq : B_p ^ 2 = (36 / 25 : ℝ) * ((512 : ℝ) / 2) * B_hon ^ 2 := by
+    dsimp only [B_p]
+    rw [div_pow, mul_pow, Real.sq_sqrt (by norm_num)]
+    ring
+  have hBsq : 0 < B_hon ^ 2 := sq_pos_of_pos hB
+  rw [hBp_sq] at hmk ⊢
+  rw [Nat.cast_ofNat] at hmk
+  nlinarith
 
 -- Concrete non-vacuity witness exercising `modular_jl_upper_tail_ratio` at `m = 1, N = 1, q = 101`,
 -- `c = 2`, `s = ![1]`: the event holds iff `M 0 0 ∈ {-1, 1}`, so `0 < 1/2 = LHS ≤ 1/2 < 1`.
