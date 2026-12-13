@@ -390,7 +390,7 @@ example : ¬ HasQuadPTF (fun (_ : Bool) (_ : Fin 1) => (1 : ℝ)) id := by
   ext i j
   fin_cases i
   fin_cases j
-  simp [signedCorrMatrix, StdSimplex.weights_ofFintype, vecMulVec]
+  simp [signedCorrMatrix, _root_.Matrix.gramMatrix, StdSimplex.weights_ofFintype, vecMulVec]
 
 end QuadPTFMinimax
 
