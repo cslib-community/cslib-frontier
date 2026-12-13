@@ -20,20 +20,26 @@ register_result "pumping-not-sufficient-hash-pad" where
       locator := "Vol. 1, Ch. 2, §4.1, pp. 83–85" }
   ]
   theorems := [
-    Language.satisfiesPumping_hashPad,
+    Language.hasPumpingProperty_hashPad,
     Language.IsRegular.of_hashPad
   ]
   corollaries := [
-    Language.exists_satisfiesPumping_not_isRegular,
     Language.not_pumping_in_context_hashPad_anbn
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by t5-rev-16631 at commit ac843c43e6 \
+    against Yu1997 §1, p. 43 and §4.1, pp. 83–85 (Lemma 4.1, p. 83; Example 4.1, p. 84; \
+    Lemma 4.2 and the remark after it, p. 85); \
+    https://github.com/cslib-community/cslib-frontier/pull/16631#issuecomment-7675287117; \
+    agent review is not human review."
   scope := "For any language L over an alphabet type α, L# is the language over Option α (with \
     none as the fresh letter #) of the words #ⁿ⁺¹ u with u ∈ L together with all #-free words. \
-    SatisfiesPumping L k is Lemma 4.1's condition: every w ∈ L with |w| ≥ k is xyz with \
-    |xy| ≤ k, y ≠ [] and x yᵗ z ∈ L for all t ≥ 0. We prove that L# satisfies it with k = 1 and \
-    that L# regular implies L regular, so a nonregular L gives a nonregular L# that pumps. Yu \
-    derives the second part from L = h(L# ∩ #⁺Σ*) for the #-erasing morphism; we instead build \
-    a DFA for L from one for L# by starting after one #. For the remark after Lemma 4.2 we \
-    show that, for L = {aⁿbⁿ} with letters a ≠ b, L# violates Lemma 4.2's pumping-in-context \
-    condition (stated inline, with the context u = #, v = bᵏ and factor w = aᵏ; Yu uses \
-    u = #, v = λ, w = aᵏbᵏ). Example 4.3 (L_$) is not formalized here."
+    Lemma 4.1's condition is Cslib.Language.HasPumpingProperty (some p ≥ 1 such that every \
+    w ∈ L with |w| ≥ p is xyz with |xy| ≤ p, y ≠ [] and x yᵗ z ∈ L for all t ≥ 0); L# has it \
+    with p = 1 (Lemma 4.1 p. 83, Example 4.1 p. 84). L# regular implies L regular, so a \
+    nonregular L gives a nonregular L# with the pumping property. Yu derives the second part \
+    from L = h(L# ∩ #⁺Σ*) for the #-erasing morphism; we instead build a DFA for L from one \
+    for L# by starting after one #. For the remark after Lemma 4.2 (p. 85) we show that, for \
+    L = {aⁿbⁿ} with letters a ≠ b, L# violates Lemma 4.2's pumping-in-context condition \
+    (stated inline, with context u = #, v = bᵏ and factor w = aᵏ; Yu uses u = #, v = λ, \
+    w = aᵏbᵏ). Example 4.3 (L_$) is not formalized here."
