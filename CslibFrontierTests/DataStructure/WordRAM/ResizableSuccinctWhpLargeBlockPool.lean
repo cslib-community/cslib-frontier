@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDemoteProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDrainProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Tests for `LargeBlockPoolProg` and `Fallback*Prog` (`Base`, `Swap`, `Promote`, `Demote`)
+# Tests for `LargeBlockPoolProg` and `Fallback*Prog` (`Base`, `Swap`, `Promote`, `Demote`, `Drain`)
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -39,6 +39,11 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    `fbDemoteBlkProg_noop_spec` (`blk = 1` on `fbTestS`), `fbDemoteBlkProg_framed` + native
    `ExecBounded 14` (`¬Code.ReadsWidth`) `fbDemoteBlkProg` on `fbTestS` (`blk = 0`), and
    `fbDemoteBlkProg_spec` (`ValidWith 128` + `PoolItemsRefines`) on promoted `promoS`.
+7. Direct `FallbackDrainProg` checks: native `ExecBounded 14` (`¬Code.ReadsWidth`)
+   `fbDeleteSlotProg` deleting the sole tail slot on `drainDelMem` (`nSide: 1 → 0`,
+   `y.mem ≠ x.mem`), `fbUndoTopSwapProg` on `BlockPoolState.empty`, `fbCompactPureLoopProg_spec` +
+   native `ExecBounded 14` `fbCompactPureLoopProg` swapping pure slab block `1` into block `0`
+   on `drainCmpMem` (`rdBlkTag 0: 0 → 1`, `y.mem ≠ x.mem`), and sentinel `2450 ↦ 99`.
 -/
 
 set_option linter.privateModule false
@@ -895,5 +900,153 @@ example :
   exact ⟨hfb₂.trans (congrArg (· - 1) hfbEq), hval₂, (hns₁.trans hns).symm ▸ href₂,
     (hdm.modifies.2 2450 (hfr₁ ▸ by decide) h2450Out).trans
       ((hpro.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
+
+private def drainDelMem : ℕ → ℕ :=
+  fun a => if a = 2450 then 99 else if a = 0 then 1 else 0
+
+private def drainUndoMem : ℕ → ℕ :=
+  fun a => if a = 2450 then 99 else if a = 2 then 1 else 0
+
+private def drainCmpBase : ℕ → ℕ :=
+  fun a => if a = 2450 then 99 else if a = 0 then 128 else 0
+
+private def drainCmpMem : ℕ → ℕ :=
+  writePacked 673 11 14 drainCmpBase 4 1
+
+private def drainCmpArgs : ((BlockPoolSysLayout × ℕ) × (ℕ × ℕ)) × ℕ :=
+  (((testSysL, 2), (1, 0)), 1)
+
+private theorem drain_io (m : ℕ → ℕ) {n : ℕ} (hn : n ≤ 128) :
+    testSysL.io.StateInvWithSlack m n 0 := by
+  simp only [testSysL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+  exact hn
+
+private theorem drain_fits (k c : ℕ) (hc : c < 2 ^ 14) (a : ℕ) :
+    (if a = 2450 then 99 else if a = k then c else 0) < 2 ^ 14 := by
+  split_ifs <;> omega
+
+/-- End-to-end native `ExecBounded 14` (`¬Code.ReadsWidth`) witness for `fbDeleteSlotProg`
+deleting the sole live tail slot (`nSide: 1 → 0`, `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`). -/
+example :
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 28 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = drainDelMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout × ℕ) (testSysL, 0) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbDeleteSlotProg (testSysL, 0)) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).nSide = 0 ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr :=
+    fun h => absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  have hwf : Memory.WellFormed 14 ⟨drainDelMem, 2500⟩ := ⟨by decide, drain_fits 0 1 (by decide)⟩
+  have how0 : (extractFallback testSysL.mp drainDelMem).ownerTail 0 = 0 := readPacked_zero rfl rfl
+  have hpair0 : slotIoPairAt testSysL.io drainDelMem 0 = (0, 0) :=
+    Prod.ext (readBitSlice_zero rfl rfl) (readBitSlice_zero rfl rfl)
+  have hfb0 : Dictionary.FeistelQuotient.feistelBucket 0 (fun _ => 0) 0 = 0 := by decide
+  have href : PoolItemsRefines 1 1 0 (fun _ => 0) 1
+      (extractFallback testSysL.mp drainDelMem).owner (slotIoPairAt testSysL.io drainDelMem)
+      (fun _ => some 0) :=
+    ⟨fun p hp => (Nat.lt_one_iff.mp hp).symm ▸ ⟨(congrArg Prod.snd hpair0).symm ▸
+      Nat.zero_lt_one, 0, hfb0.trans how0.symm, (congrArg Prod.fst hpair0).symm⟩,
+     fun p₁ h1 p₂ h2 _ _ => (Nat.lt_one_iff.mp h1).trans (Nat.lt_one_iff.mp h2).symm,
+     fun u v => by
+       obtain rfl := Fin.eq_zero u
+       obtain rfl := Fin.eq_zero v
+       exact ⟨fun _ => ⟨0, by decide, how0.trans hfb0.symm, congrArg Prod.fst hpair0,
+         congrArg Prod.snd hpair0⟩, fun _ => rfl⟩⟩
+  have hdel := fbDeleteSlotProg_spec (s₀ := ⟨drainDelMem, 2500⟩) (hitP := 0)
+    hwf valid_testSysL hfr
+    ⟨by decide, by decide, fun _ h => absurd h (Nat.not_lt_zero _),
+      fun t ht => (Nat.lt_one_iff.mp ht).symm ▸ how0.symm ▸ (by decide : 0 < 2)⟩
+    (fun h => absurd h (by decide)) (drain_io drainDelMem (by decide)) href
+    (by decide) ⟨0, Nat.zero_lt_one⟩ (how0.trans hfb0.symm) (congrArg Prod.fst hpair0)
+  dsimp only at hdel
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_fbDeleteSlot (w := 14) (fr := 2500) (d := (testSysL, 0))
+      (xMem := drainDelMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hdel.validHistory
+  have hym : y.mem =
+      ((Memory.spec 14).clientState ⟨drainDelMem, 2500⟩ (fbDeleteSlotProg (testSysL, 0))).mem :=
+    (congrArg Memory.State.mem hymEq).trans
+      (congrArg (fun st => ((Memory.spec 14).clientState st (fbDeleteSlotProg (testSysL, 0))).mem)
+        (Memory.State.ext hxm hxf))
+  obtain ⟨_, _, _, hns', _, _, _, _⟩ := hdel.post
+  have hyNs := (congrArg (fun m => (extractFallback testSysL.mp m).nSide) hym).trans hns'
+  exact ⟨r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy, hyNs,
+    fun h => (by decide : (0 : ℕ) ≠ 1) (hyNs.symm.trans
+      (congrArg (fun m => (extractFallback testSysL.mp m).nSide) (h.trans hxm))),
+    (congrArg (fun m => m 2450) hym).trans (hdel.modifies.2 2450 (by decide) h2450Out)⟩
+
+/-- End-to-end check for `fbUndoTopSwapProg` on `BlockPoolState.empty` together with a native
+`ExecBounded 14` (`¬Code.ReadsWidth`) witness for `fbCompactPureLoopProg` swapping pure slab block
+`1` into slot `0` (`rdBlkTag 0: 0 → 1`, `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`). -/
+example :
+    ((Memory.spec 14).clientState ⟨drainUndoMem, 2500⟩
+      (fbUndoTopSwapProg testSysL)).mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 31 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = drainCmpMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := ((BlockPoolSysLayout × ℕ) × (ℕ × ℕ)) × ℕ)
+        drainCmpArgs ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbCompactPureLoopProg drainCmpArgs) (memoryState fr x) + 1)) ∧
+      testSysL.mp.rdBlkTag y.mem 0 = 1 ∧ y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr :=
+    fun h => absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  have hun := fbUndoTopSwapProg_spec (U := 1) (V := 1) (bBits := 0) (hBkt := fun _ => 0)
+    (s_abs := fun _ => none) (s₀ := ⟨drainUndoMem, 2500⟩)
+    ⟨by decide, drain_fits 2 1 (by decide)⟩ valid_testSysL hfr
+    (BlockPoolState.empty_coreValid (by decide) (by decide))
+    (BlockPoolRep.of_zero valid_testSysL.mp_valid (fun a ha hne => by
+      have hlt := (inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt (Or.inl ha)
+      dsimp only [drainUndoMem]
+      rw [ite_eq_right (by omega), ite_eq_right (show a ≠ 2 from hne)]) rfl)
+    (drain_io drainUndoMem (by decide))
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
+     fun _ _ => ⟨fun h => (by cases h), fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩
+  have h9 : packedWords (4 * 2) 11 14 = 9 := by decide
+  have hout : ∀ a, a < 673 ∨ 682 ≤ a → drainCmpMem a = drainCmpBase a :=
+    fun a ha => writePacked_outside (by decide) drainCmpBase (N := 4 * 2) (by decide) 1 (by omega)
+  have hwfC : Memory.WellFormed 14 ⟨drainCmpMem, 2500⟩ :=
+    ⟨by decide, writePacked_lt_two_pow (by decide) (drain_fits 0 128 (by decide)) 4 1⟩
+  have htag1 : testSysL.mp.rdBlkTag drainCmpMem 1 = 1 :=
+    readPacked_writePacked_self 673 11 14 drainCmpBase 4 (by decide)
+  have hlp := fbCompactPureLoopProg_spec (w := 14) (ctx := (testSysL, 2)) (acc₀ := (1, 0))
+    (fuel := 1) (s₀ := ⟨drainCmpMem, 2500⟩)
+    (fun k acc t => (k = 0 → acc = (1, 0) ∧ t = ⟨drainCmpMem, 2500⟩) ∧
+      (k = 1 → testSysL.mp.rdBlkTag t.mem 0 = 1))
+    ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩ fun k hk acc t hInv _ => by
+      obtain rfl := Nat.lt_one_iff.mp hk
+      obtain ⟨rfl, rfl⟩ := hInv.1 rfl
+      have hst := fbCompactPureStepProg_spec (ctx := (testSysL, 2)) (acc := (1, 0))
+        (s₀ := ⟨drainCmpMem, 2500⟩) (nSide := 128) hwfC valid_testSysL hfr
+        (hout 0 (Or.inl (by decide))) (drain_io drainCmpMem le_rfl)
+        (by decide) (by decide) (by decide) (by decide)
+      dsimp only at hst
+      rw [ite_eq_left htag1] at hst
+      refine hst.mono le_rfl fun _ t₂ h => ⟨fun h0 => absurd h0 (Nat.succ_ne_zero 0), fun _ => ?_⟩
+      obtain ⟨_, _, _, _, _, hblk', _⟩ := h
+      have hb0 := hblk' 0 (by decide) 0 (by decide)
+      rw [ite_eq_left (by decide : 0 < 3), Equiv.swap_apply_left] at hb0
+      exact hb0.trans htag1
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_fbCompactPureLoop (w := 14) (fr := 2500) (d := drainCmpArgs)
+      (xMem := drainCmpMem) (by decide) hwfC.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hlp.validHistory
+  have hym : y.mem = ((spec 14).clientState ⟨drainCmpMem, 2500⟩
+      (fbCompactPureLoopProg drainCmpArgs)).mem := (congrArg Memory.State.mem hymEq).trans
+    (congrArg (fun st => ((spec 14).clientState st (fbCompactPureLoopProg drainCmpArgs)).mem)
+      (Memory.State.ext hxm hxf))
+  have hyT0 := (congrArg (fun m => testSysL.mp.rdBlkTag m 0) hym).trans (hlp.post.2 rfl)
+  exact ⟨hun.modifies.2 2450 (by decide) h2450Out,
+    r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy, hyT0,
+    fun h => (by decide : (1 : ℕ) ≠ 0) (hyT0.symm.trans
+      ((congrArg (fun m => testSysL.mp.rdBlkTag m 0) (h.trans hxm)).trans
+        ((readPacked_writePacked_of_ne (by decide) drainCmpBase (by decide) 1).trans
+          (readPacked_zero rfl rfl)))),
+    (congrArg (fun m => m 2450) hym).trans
+      ((hlp.modifies.2 2450 (by decide)
+        fun hm => h2450Out (hm.elim (fun h => Or.inl (Or.inl (Or.inr h))) Or.inr)).trans
+        (hout 2450 (Or.inr (by decide))))⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool
