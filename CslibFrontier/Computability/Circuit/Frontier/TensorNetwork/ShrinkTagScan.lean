@@ -36,7 +36,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open Finset
 
-variable {T D : Type} {m : ℕ}
+variable {T D : Type*} {m : ℕ}
 
 /-- Least label outside a strictly smaller forbidden set. -/
 def firstFree [LinearOrder T] [Fintype T] (bad : Finset T)
@@ -47,7 +47,8 @@ private theorem firstFree_notMem [LinearOrder T] [Fintype T] (bad : Finset T)
     (h : bad.card < Fintype.card T) : firstFree bad h ∉ bad := by
   exact (mem_sdiff.mp (min'_mem _ _)).2
 
-/-- At each rank update exactly one vertex with the least available label. -/
+/-- At rank `k < m` update vertex `k` with the least available label.
+Ranks `k ≥ m` leave the table unchanged. -/
 def labelScan [LinearOrder T] [Fintype T] (init : Fin m → T)
     (bad : Fin m → (Fin m → T) → Finset T) (hb : ∀ i t, (bad i t).card < Fintype.card T) :
     ℕ → Fin m → T
@@ -55,7 +56,7 @@ def labelScan [LinearOrder T] [Fintype T] (init : Fin m → T)
   | k + 1 =>
     let t := labelScan init bad hb k
     if hk : k < m then
-      let i : Fin m := ⟨k,hk⟩
+      let i : Fin m := ⟨k, hk⟩
       Function.update t i (firstFree (bad i t) (hb i t))
     else t
 
@@ -69,7 +70,7 @@ private theorem stable [LinearOrder T] [Fintype T] (init : Fin m → T)
     rw [labelScan]
     split
     next hm =>
-      have hn : v ≠ ⟨l,hm⟩ := fun he => (by omega : v.val ≠ l) (congrArg Fin.val he)
+      have hn : v ≠ ⟨l, hm⟩ := Fin.ne_of_val_ne (show v.val ≠ l by omega)
       simpa only [Function.update_of_ne hn] using ih
     next => exact ih
 
@@ -92,11 +93,12 @@ private theorem unvisited [LinearOrder T] [Fintype T] (init : Fin m → T)
   | zero => rfl
   | succ k ih =>
     have hk : k < m := lt_of_lt_of_le (by omega : k < v.val) v.isLt.le
-    have ne : v ≠ (⟨k, hk⟩ : Fin m) := fun he => (by omega : v.val ≠ k) (congrArg Fin.val he)
+    have ne : v ≠ (⟨k, hk⟩ : Fin m) := Fin.ne_of_val_ne (show v.val ≠ k by omega)
     simpa only [labelScan, dite_eq_left hk, Function.update_of_ne ne] using ih (by omega)
 
-/-- The entry chosen at a base needs only earlier final labels. Unvisited bases read
-as their initial label, so a physical scan can use an index test on an uncleared array. -/
+/-- At the visit to `v`, earlier vertices have their final labels and all other vertices
+still have their initial labels. An in-place scan can therefore read the current table
+without testing neighbor indices. -/
 private theorem labelScan_visit [LinearOrder T] [Fintype T] (init : Fin m → T)
     (bad : Fin m → (Fin m → T) → Finset T) (hb : ∀ i t, (bad i t).card < Fintype.card T)
     (v : Fin m) :
@@ -165,9 +167,11 @@ def tagForbidden [DecidableEq T] [Fintype D] [AddCommGroup T] {l : ℕ}
   univ.image fun p : D × (Fin l ⊕ Fin l × Fin l) =>
     let (i, choice) := p
     match choice with
-    | .inl a => shift (v,i) + localTag v a
-    | .inr (a,b) => shift (v,i) + localTag v a + localTag (G.neighbor v i) b - t (G.neighbor v i)
+    | .inl a => shift (v, i) + localTag v a
+    | .inr (a, b) => shift (v, i) + localTag v a + localTag (G.neighbor v i) b - t (G.neighbor v i)
 
+/-- Each dart excludes at most one label per local tag and one per ordered tag pair.
+The capacity inequality leaves a label available. -/
 theorem tagForbidden_card [DecidableEq T] [Fintype T] [Fintype D] [AddCommGroup T] {l : ℕ}
     (G : RotationMap (Fin m) D) (shift : Fin m × D → T) (localTag : Fin m → Fin l → T)
     (cap : Fintype.card D * (l + l * l) < Fintype.card T) (v t) :
@@ -190,21 +194,21 @@ private theorem greedyOffsets_separates [LinearOrder T] [Fintype T] [Fintype D] 
     (localTag : Fin m → Fin l → T)
     (cap : Fintype.card D * (l + l * l) < Fintype.card T) :
     let t := greedyOffsets G shift localTag cap
-    (∀ v i a, t v ≠ shift (v,i) + localTag v a) ∧
+    (∀ v i a, t v ≠ shift (v, i) + localTag v a) ∧
       ∀ v i a b, t v + t (G.neighbor v i) ≠
-        shift (v,i) + localTag v a + localTag (G.neighbor v i) b := by
+        shift (v, i) + localTag v a + localTag (G.neighbor v i) b := by
   intro t
   let bad := tagForbidden G shift localTag
   let hb := tagForbidden_card G shift localTag cap
   let init (_ : Fin m) := (0 : T)
   have visit (v) := labelScan_spec init bad hb v
-  have unary (v i a) (he : t v = shift (v,i) + localTag v a) : False := by
+  have unary (v i a) (he : t v = shift (v, i) + localTag v a) : False := by
     apply (visit v).1
     exact mem_image.mpr ⟨(i, .inl a), mem_univ _, he.symm⟩
   have later (v i) (hlt : G.neighbor v i < v) (a b) (he : t v + t (G.neighbor v i) =
-      shift (v,i) + localTag v a + localTag (G.neighbor v i) b) : False := by
+      shift (v, i) + localTag v a + localTag (G.neighbor v i) b) : False := by
     apply (visit v).1
-    refine mem_image.mpr ⟨(i, .inr (a,b)), mem_univ _, ?_⟩
+    refine mem_image.mpr ⟨(i, .inr (a, b)), mem_univ _, ?_⟩
     change _ - labelScan init bad hb v.val (G.neighbor v i) = t v
     rw [(visit v).2 _ hlt, sub_eq_iff_eq_add]
     exact he.symm
@@ -212,9 +216,9 @@ private theorem greedyOffsets_separates [LinearOrder T] [Fintype T] [Fintype D] 
   rcases lt_or_gt_of_ne (loopless v i) with hl | hl
   · exact later v i hl a b he
   · let w := G.neighbor v i
-    let j := (G.rot (v,i)).2
+    let j := (G.rot (v, i)).2
     have hj : G.neighbor w j = v := G.neighbor_neighbor_rot v i
-    have hs : shift (w,j) = shift (v,i) := reverse (v,i)
+    have hs : shift (w, j) = shift (v, i) := reverse (v, i)
     apply later w j (hj ▸ hl) b a
     rw [hj, hs, add_comm (t w), add_right_comm]
     exact he
@@ -224,6 +228,8 @@ def colorForbidden [Fintype D] (G : RotationMap (Fin m) D) (v : Fin m)
     (t : Fin m → Fin (Fintype.card D + 1)) : Finset (Fin (Fintype.card D + 1)) :=
   univ.image fun i => t (G.neighbor v i)
 
+/-- A vertex sees at most one color per dart, leaving a color free in a palette
+of size one more than the degree. -/
 theorem colorForbidden_card [Fintype D] (G : RotationMap (Fin m) D) (v t) :
     (colorForbidden G v t).card < Fintype.card (Fin (Fintype.card D + 1)) :=
   card_image_le.trans_lt (by simp)
@@ -247,7 +253,7 @@ theorem greedyColor_proper [Fintype D] (G : RotationMap (Fin m) D)
   rcases lt_or_gt_of_ne (loopless v i) with h | h
   · exact later v i h
   · let w := G.neighbor v i
-    let j := (G.rot (v,i)).2
+    let j := (G.rot (v, i)).2
     have hj : G.neighbor w j = v := G.neighbor_neighbor_rot v i
     simpa only [hj] using (later w j (hj ▸ h)).symm
 
@@ -266,9 +272,9 @@ theorem greedyOffsets_endpoints [LinearOrder T] [Fintype T] [Fintype D] [AddComm
     (reverse : ∀ p, shift (G.rot p) = shift p) (localTag : Fin m → Fin l → T)
     (cap : Fintype.card D * (l + l * l) < Fintype.card T) :
     let t := greedyOffsets G shift localTag cap
-    (∀ v i a, t v + localTag v a ≠ shift (v,i)) ∧
+    (∀ v i a, t v + localTag v a ≠ shift (v, i)) ∧
       ∀ v i a b, t v + localTag v a ≠
-        shift (v,i) + t (G.neighbor v i) + localTag (G.neighbor v i) b := by
+        shift (v, i) + t (G.neighbor v i) + localTag (G.neighbor v i) b := by
   intro t
   obtain ⟨hu, hb⟩ := greedyOffsets_separates G loopless shift reverse localTag cap
   have cancel (s a : T) : s + a + a = s := by rw [add_assoc, binary, add_zero]
@@ -277,22 +283,23 @@ theorem greedyOffsets_endpoints [LinearOrder T] [Fintype T] [Fintype D] [AddComm
   · let w := G.neighbor v i
     calc
       t v + t w = (t v + localTag v a + localTag v a) + t w := by rw [cancel]
-      _ = shift (v,i) + localTag v a + localTag w b + (t w + t w) := by
+      _ = shift (v, i) + localTag v a + localTag w b + (t w + t w) := by
         rw [he]
         dsimp only [w]
         abel
       _ = _ := by rw [binary, add_zero]
 
 /-- Every loop-free binary tag instance of sufficient capacity admits separated offsets. -/
-theorem exists_separated_tags [LinearOrder T] [Fintype T] [Fintype D] [AddCommGroup T]
+theorem exists_separated_tags [Fintype T] [Fintype D] [AddCommGroup T]
     (binary : ∀ x : T, x + x = 0) {l : ℕ} (G : RotationMap (Fin m) D)
     (loopless : ∀ v i, G.neighbor v i ≠ v) (shift : Fin m × D → T)
     (reverse : ∀ p, shift (G.rot p) = shift p) (localTag : Fin m → Fin l → T)
     (cap : Fintype.card D * (l + l * l) < Fintype.card T) :
-    ∃ t : Fin m → T, (∀ v i a, t v + localTag v a ≠ shift (v,i)) ∧
+    ∃ t : Fin m → T, (∀ v i a, t v + localTag v a ≠ shift (v, i)) ∧
       ∀ v i a b, t v + localTag v a ≠
-        shift (v,i) + t (G.neighbor v i) + localTag (G.neighbor v i) b :=
-  ⟨greedyOffsets G shift localTag cap, greedyOffsets_endpoints binary G loopless shift reverse
-    localTag cap⟩
+        shift (v, i) + t (G.neighbor v i) + localTag (G.neighbor v i) b := by
+  let : LinearOrder T := LinearOrder.lift' _ (Fintype.equivFin T).injective
+  exact ⟨greedyOffsets G shift localTag cap,
+    greedyOffsets_endpoints binary G loopless shift reverse localTag cap⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking
