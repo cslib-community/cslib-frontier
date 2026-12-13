@@ -121,6 +121,7 @@ theorem vecOfList_ofFn {p k : ℕ} [NeZero p] (v : Fin k → ZMod p) :
   simp [vecOfList, List.getD_eq_getElem?_getD]
 
 /-- Modular subtraction `(a - b) mod p` on natural representatives, returning `0` when `p = 0`. -/
+@[expose]
 def subModNat (p a b : ℕ) : ℕ :=
   if p = 0 then 0 else (a % p + (p - b % p)) % p
 
@@ -383,6 +384,7 @@ def LayeredCircuit.ofClauses (depth : ℕ) (width : ℕ → ℕ) (clauses : ℕ 
 /-! ### Executable modular indicator evaluator and polynomial-time certificates -/
 
 /-- Natural representative of `WireLit.litFactor b r` modulo `p` (unreduced when `b = true`). -/
+@[expose]
 def litFactorNat (p : ℕ) (b : Bool) (r : ℕ) : ℕ :=
   if b then r % p else subModNat p 1 r
 
@@ -391,6 +393,7 @@ theorem natCast_litFactorNat {p : ℕ} [NeZero p] (b : Bool) (r : ℕ) :
   cases b <;> simp [litFactorNat, WireLit.litFactor, natCast_subModNat, ZMod.natCast_mod]
 
 /-- Evaluate the multilinear indicator of a Boolean label at zero-padded modular coordinates. -/
+@[expose]
 def evalIndicatorMod (p : ℕ) (a : List Bool) (z : List ℕ) : ℕ :=
   ((List.range a.length).map fun j => litFactorNat p (a.getD j false) (z.getD j 0)).prod % p
 

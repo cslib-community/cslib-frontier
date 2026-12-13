@@ -76,7 +76,8 @@ enc_structure encLineEquation (I : Type) (encI : I ↪ List Bool) : LineEquation
   atZero : encNat,
   atOne : encNat
 
-private def LineEquation.wiring {I : Type} (q : LineEquation I) (g : Gate) (layer : ℕ) :
+/-- The wiring-extension query of gate kind `g` at a layer, at the three points of the equation. -/
+@[expose] def LineEquation.wiring {I : Type} (q : LineEquation I) (g : Gate) (layer : ℕ) :
     WiringMLEQuery I :=
   ⟨q.index, g, layer, q.modulus, q.point, q.left, q.right⟩
 
@@ -139,6 +140,34 @@ theorem LineEquation.correct_ofSumcheckEnd_iff {I : Type} (C : I → LayeredCirc
 
 variable {I : Type} {C : I → LayeredCircuit} {encI : I ↪ List Bool}
 
+/-- The line equation as an equation of residues: the claim against the two enumerated wiring
+sums, for every Boolean wiring program that recognizes the circuit's edges. -/
+theorem LineEquation.correct_iff_mod_eq {wiring : WiringQuery I → Bool}
+    (hc : ∀ n g i, i < (C n).depth →
+      ∀ (a : Fin ((C n).width (i + 1)) → Bool) (b c : Fin ((C n).width i) → Bool),
+        wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c)
+    (q : LineEquation I) :
+    q.Correct C ↔ q.layer < (C q.index).depth ∧ 0 < q.modulus ∧
+      q.claim % q.modulus =
+        (evalWiringByEnumeration C wiring (q.wiring .add q.layer) * (q.atZero + q.atOne) +
+          evalWiringByEnumeration C wiring (q.wiring .mul q.layer) * (q.atZero * q.atOne)) %
+          q.modulus := by
+  simp only [LineEquation.Correct]
+  by_cases hi : q.layer < (C q.index).depth
+  · by_cases hm : 0 < q.modulus
+    · let : NeZero q.modulus := ⟨hm.ne'⟩
+      let inst (g : Gate) : NeZero (q.wiring g q.layer).modulus := ⟨hm.ne'⟩
+      have hcast (g : Gate) := natCast_evalWiringByEnumeration C wiring (q.wiring g q.layer)
+        (hc q.index g q.layer hi)
+      simp only [LineEquation.wiring] at hcast
+      simp only [hi, hm, true_and]
+      rw [← ZMod.natCast_eq_natCast_iff']
+      simp only [Nat.cast_add, Nat.cast_mul, LineEquation.wiring]
+      erw [hcast .add, hcast .mul]
+      with_unfolding_all rfl
+    · simp [hm]
+  · simp [hi]
+
 attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
 private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I → Bool}
     {encLayer : ℕ ↪ List Bool}
@@ -181,20 +210,10 @@ private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I →
     evalWiringByEnumeration C wiring (q.wiring .mul layer) * (q.atZero * q.atOne)
   change q.Correct C ↔ (decide (q.layer < (C q.index).depth) && decide (0 < q.modulus) &&
     decide (q.claim % q.modulus = rhs % q.modulus)) = true
-  simp only [LineEquation.Correct, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  rw [LineEquation.correct_iff_mod_eq hc q]
   by_cases hi : q.layer < (C q.index).depth
-  · by_cases hm : 0 < q.modulus
-    · let : NeZero q.modulus := ⟨hm.ne'⟩
-      let inst (g : Gate) : NeZero (q.wiring g q.layer).modulus := ⟨hm.ne'⟩
-      have hcast (g : Gate) := natCast_evalWiringByEnumeration C wiring (q.wiring g q.layer)
-        (hc q.index g q.layer hi)
-      simp only [LineEquation.wiring] at hcast
-      simp only [hi, hm, true_and]
-      rw [← ZMod.natCast_eq_natCast_iff']
-      simp only [rhs, layer, Nat.cast_add, Nat.cast_mul, LineEquation.wiring, min_eq_right hi.le]
-      erw [hcast .add, hcast .mul]
-      with_unfolding_all rfl
-    · simp [hm]
+  · simp only [rhs, layer, min_eq_right hi.le]
   · simp [hi]
 
 /-- The line predicate of a family with unary depth and log-space wiring is in PSPACE. -/
@@ -204,6 +223,26 @@ theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
   have _ := hu.depth_polyTime.comp (encLineEquation_index_polyTime I encI ComputableInPolyTime.id')
   exact lineEquation_mem_PSPACE_of_evaluator (computableInPolySpace_evalWiringByEnumeration hu hw)
     hc (ComputableInPolyTime.unary_to_binary.comp hu.depth_polyTime) (by polytime)
+
+/-- **Boolean wiring on a binary index, in linear space.** A wiring decider that runs in
+logarithmic space on the unary index runs in space linear in its address when the index is
+supplied in binary: the unary index is never written, only a binary position in it. -/
+theorem computableInSpace_wiring_of_unaryIndex {wiring : WiringQuery ℕ → Bool}
+    (hw : ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool) :
+    ComputableInSpace wiring (encWiringQuery ℕ encNat encNat) encBool
+      fun a => (encWiringQuery ℕ encNat encNat a).length := by
+  let payload := encProd encGate (encProd encNat (encProd encBits (encProd encBits encBits)))
+  let pack : ℕ × Gate × ℕ × List Bool × List Bool × List Bool → WiringQuery ℕ
+    | (n, g, i, a, b, c) => ⟨n, g, i, a, b, c⟩
+  have hpack : ComputableInLogSpace pack (encProd encUnary payload)
+      (encWiringQuery ℕ encUnary encNat) := .of_eq fun ⟨_, _, _, _, _, _⟩ => rfl
+  have h := (hw.comp hpack).binaryParameter_inSpace ⟨1, fun a => by
+    simp only [Function.comp_apply, encBool_apply, List.length_cons, List.length_nil]
+    omega⟩
+  exact (h.of_encIn_eq
+    (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
+    (encWiringQuery_apply ℕ encNat encNat)).mono_le fun q =>
+      (congrArg List.length (encWiringQuery_apply ℕ encNat encNat q)).ge
 
 /-- For a circuit family indexed by the input length, a Boolean wiring decider on the unary
 length and binary layer suffices to decide each delegated line equation in polynomial space
@@ -223,16 +262,9 @@ theorem lineEquation_mem_PSPACE_of_unaryWiring {C : ℕ → LayeredCircuit}
         wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c) :
     {q : LineEquation ℕ | q.Correct C} ∈ PSPACE (encLineEquation ℕ encNat) := by
   open ComputableInPolyTime in
-  let payload := encProd encGate (encProd encNat (encProd encBits (encProd encBits encBits)))
-  let pack : ℕ × Gate × ℕ × List Bool × List Bool × List Bool → WiringQuery ℕ
-    | (n, g, i, a, b, c) => ⟨n, g, i, a, b, c⟩
-  let fields (q : WiringQuery ℕ) := (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate)
-  have hpack : ComputableInLogSpace pack (encProd encUnary payload)
-      (encWiringQuery ℕ encUnary encNat) := ComputableInLogSpace.of_eq fun ⟨_, _, _, _, _, _⟩ => rfl
-  have hfields : ComputableInPolyTime fields (encWiringQuery ℕ encNat encNat)
-      (encProd encNat payload) := of_eq (encWiringQuery_apply ℕ encNat encNat)
   have hbinary : ComputableInPolySpace wiring (encWiringQuery ℕ encNat encNat) encBool :=
-    (hw.comp hpack).binaryParameter.comp (.of_polyTime hfields)
+    .of_inSpace (S := fun a => (encWiringQuery ℕ encNat encNat a).length)
+      ⟨fun n => n, by fun_prop, fun _ => le_rfl⟩ (computableInSpace_wiring_of_unaryIndex hw)
   exact lineEquation_mem_PSPACE_of_evaluator
     (computableInPolySpace_evalWiringByEnumeration_binaryLayer hwidth hbinary) hc hdepth
     (binary_min' (hdepth.comp (encLineEquation_index_polyTime ℕ encNat id'))

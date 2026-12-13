@@ -126,6 +126,47 @@ theorem evalWiringByEnumeration_lt {I : Type} (C : I → LayeredCircuit)
   rw [evalWiringByEnumeration, modSum_eq_sum_mod, max_eq_left hp]
   exact Nat.mod_lt _ hp
 
+/-- The term of the wiring sum at the `j`-th triple of labels of widths `kOut`, `kIn` and `kIn`,
+with every indicator reduced modulo the positive working modulus `max q.modulus 1`. -/
+@[expose]
+def wiringTripleTerm {I : Type} (wiring : WiringQuery I → Bool) (kOut kIn : ℕ)
+    (q : WiringMLEQuery I) (j : ℕ) : ℕ :=
+  let n := 2 ^ kIn
+  let p := max q.modulus 1
+  let a := binaryWord kOut (j / n / n)
+  let b := binaryWord kIn (j / n % n)
+  let c := binaryWord kIn (j % n)
+  if wiring ⟨q.index, q.gate, q.layer, a, b, c⟩ then
+    evalIndicatorMod p a q.z * evalIndicatorMod p b q.y * evalIndicatorMod p c q.w % p
+  else 0
+
+/-- Every term of the wiring sum is a residue of the working modulus. -/
+theorem wiringTripleTerm_lt {I : Type} (wiring : WiringQuery I → Bool) (kOut kIn : ℕ)
+    (q : WiringMLEQuery I) (j : ℕ) : wiringTripleTerm wiring kOut kIn q j < max q.modulus 1 := by
+  have hp : 0 < max q.modulus 1 := lt_max_of_lt_right Nat.one_pos
+  unfold wiringTripleTerm
+  dsimp only
+  split_ifs
+  · exact Nat.mod_lt _ hp
+  · exact hp
+
+/-- The streamed evaluator is the residue of the sum of the terms at all triples of labels. A zero
+modulus counts as one, for which both sides are zero. -/
+theorem evalWiringByEnumeration_eq_sum_mod {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (q : WiringMLEQuery I) :
+    evalWiringByEnumeration C wiring q =
+      (∑ j ∈ Finset.range (2 ^ (C q.index).width (q.layer + 1) * 2 ^ (C q.index).width q.layer *
+          2 ^ (C q.index).width q.layer),
+        wiringTripleTerm wiring ((C q.index).width (q.layer + 1)) ((C q.index).width q.layer)
+          q j) % max q.modulus 1 := by
+  rcases Nat.eq_zero_or_pos q.modulus with hp | hp
+  · have hm : max q.modulus 1 = 1 := by omega
+    rw [evalWiringByEnumeration, modSum_eq_sum_mod, hm, Nat.mod_one, Nat.mod_one]
+  · have hm : max q.modulus 1 = q.modulus := max_eq_left hp
+    rw [evalWiringByEnumeration, modSum_eq_sum_mod, hm]
+    simp only [wiringTripleTerm, wiringTerm, wiringWeight, enumeratedAddress,
+      LayeredCircuit.wiringTripleCount, hm]
+
 section Runtime
 
 open Cslib.GenericRAM ComputableInPolyTime

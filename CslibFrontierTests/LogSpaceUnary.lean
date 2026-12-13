@@ -96,4 +96,11 @@ example : ComputableInPolySpace (fun p : ℕ × ℕ => decide (p.1 = p.2))
     (encProd encNat encUnary) encBool :=
   (ComputableInLogSpace.unaryEq (.fst encUnary encUnary) (.snd encUnary encUnary)).binaryParameter
 
+/-- In binary and unary, the equality test runs in space linear in its input. -/
+example : ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 = p.2))
+    (encProd encNat encUnary) encBool fun p => (encProd encNat encUnary p).length :=
+  (ComputableInLogSpace.unaryEq (.fst encUnary encUnary)
+    (.snd encUnary encUnary)).binaryParameter_inSpace
+      ⟨1, fun p => by cases decide (p.1 = p.2) <;> simp⟩
+
 end CslibFrontierTests.LogSpaceUnary

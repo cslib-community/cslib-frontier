@@ -38,6 +38,8 @@ emitter accept the ordinary unary encodings, even for tuples of parameters in ne
   binary counter.
 * `ComputableInLogSpace.toUnary_of_polyBounded` expands a binary result of polynomial value on
   the write-only output tape.
+* `ComputableInLogSpace.binaryParameter_inSpace` evaluates a function with a unary first parameter
+  directly on its binary encoding in linear space.
 * `ComputableInLogSpace.binaryParameter` evaluates a predicate with a unary first parameter
   directly on its binary encoding in polynomial space.
 -/
@@ -308,13 +310,16 @@ private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' :
     (ra.compactAfter (.fst a b) (length_le_encProd_left a b))
     (rb.compactAfter (.snd a b) (length_le_encProd_right a b))
 
-/-- A logspace decision procedure on a unary size parameter and an arbitrary encoded query
-can be run in polynomial space when the size parameter is supplied in binary. The native
-composition recomputes each requested bit of the expanded frame; its address has only
+/-- **A unary size parameter supplied in binary, in linear space.** A logspace function of a unary
+size parameter and an arbitrary encoded query runs in space linear in its input when the size
+parameter is supplied in binary, provided that its output is at most linear in that input. The
+native composition recomputes each requested bit of the expanded frame; its address has only
 linear length in the compact input. -/
-theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
-    {f : ℕ × σ → Bool} (hf : ComputableInLogSpace f (encProd encUnary e) encBool) :
-    ComputableInPolySpace f (encProd encNat e) encBool := by
+theorem ComputableInLogSpace.binaryParameter_inSpace {σ β : Type} {e : σ ↪ List Bool}
+    {encB : β ↪ List Bool} {f : ℕ × σ → β}
+    (hf : ComputableInLogSpace f (encProd encUnary e) encB)
+    (hout : (fun a => (encB (f a)).length) ≼ fun a => (encProd encNat e a).length) :
+    ComputableInSpace f (encProd encNat e) encB fun a => (encProd encNat e a).length := by
   have same : Expansion e e := by
     have hi : ComputableInSpace (fun x => x) e e (fun x => (e x).length) := by space
     obtain ⟨_, h⟩ := hi.exists_inO
@@ -323,12 +328,21 @@ theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
       (encNat ((e x).length + 1)).length ≤ (e x).length + 1)
   have pair := unary_reencoding.toExpansion.pair same
   obtain ⟨_, c, h⟩ := after_expansion pair.expand pair.address hf
-  apply ComputableInPolySpace.of_inSpace (S := fun a => (encProd encNat e a).length)
+  obtain ⟨k, hk⟩ := hout
+  exact ⟨_, c + k, h.mono (fun _ => le_rfl) fun a => Nat.mul_le_mul_right _ (Nat.le_add_right c k),
+    fun a => (hk a).trans (Nat.mul_le_mul_right _ (Nat.le_add_left k c))⟩
+
+/-- A logspace decision procedure on a unary size parameter and an arbitrary encoded query
+can be run in polynomial space when the size parameter is supplied in binary: it runs in linear
+space (`ComputableInLogSpace.binaryParameter_inSpace`). -/
+theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
+    {f : ℕ × σ → Bool} (hf : ComputableInLogSpace f (encProd encUnary e) encBool) :
+    ComputableInPolySpace f (encProd encNat e) encBool :=
+  .of_inSpace (S := fun a => (encProd encNat e a).length)
     ⟨fun n => n, by fun_prop, fun _ => le_rfl⟩
-  refine ⟨_, c + 1, h.mono (fun _ => le_rfl) (fun a => ?_), fun a => ?_⟩
-  · exact Nat.mul_le_mul_right _ (Nat.le_succ c)
-  · simp only [encBool_apply, List.length_cons, List.length_nil]
-    exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (by omega))
+    (hf.binaryParameter_inSpace ⟨1, fun a => by
+      simp only [encBool_apply, List.length_cons, List.length_nil]
+      omega⟩)
 
 private theorem UnaryTupleEncoding.reencoding {α : Type} {e : α ↪ List Bool}
     (h : UnaryTupleEncoding e) : ∃ compact, Reencoding e compact := by

@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 import CslibFrontier.Computability.Interactive.GKR.Verifier
+import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
@@ -33,6 +34,8 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   `exists_time_uniformVerifier_of_succinct`, `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
   and `verifierWithLineCheck_of_lt_minModulus`).
 * Unbounded-depth Boolean-word GKR family (`GKRDepthTime`).
+* Work-space bounds for the line equation of a family of unbounded depth
+  (`exists_lineEquation_decider_inSpace`, `exists_lineEquation_workSpace_le_log`).
 -/
 
 set_option linter.privateModule false
@@ -90,30 +93,57 @@ private def deepWiring (q : WiringQuery ℕ) : Bool :=
   decide ((if q.layer = 0 then Gate.add else .mul) = q.gate)
 
 open ComputableInLogSpace in
-example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation ℕ encNat) ∧
-    (⟨2 ^ 64 + 1, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep ∧
-    ¬ (⟨2 ^ 64, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep := by
+private theorem deepWiring_logSpace :
+    ComputableInLogSpace deepWiring (encWiringQuery ℕ encUnary encNat) encBool := by
   have hfields : ComputableInLogSpace
       (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
       (encWiringQuery ℕ encUnary encNat) (encWiringQueryFields ℕ encUnary encNat) :=
     of_eq (encWiringQuery_apply ℕ encUnary encNat)
   have hgate := fst' (snd' hfields)
   have hlayer := fst' (snd' (snd' hfields))
-  have hlookup : ComputableInLogSpace deepWiring (encWiringQuery ℕ encUnary encNat) encBool := by
-    unfold deepWiring
-    simpa only [decide_eq_true_eq] using
-      equal (ComputableInLogSpace.ite (equal hlayer (const 0)) (const Gate.add) (const Gate.mul))
-        hgate
+  unfold deepWiring
+  simpa only [decide_eq_true_eq] using
+    equal (ComputableInLogSpace.ite (equal hlayer (const 0)) (const Gate.add) (const Gate.mul))
+      hgate
+
+private theorem deepWiring_spec (n : ℕ) (g : Gate) (i : ℕ) (_ : i < (deep n).depth)
+    (a : Fin ((deep n).width (i + 1)) → Bool) (b c : Fin ((deep n).width i) → Bool) :
+    deepWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (deep n).isWiring g i a b c := by
+  have hab : a = b := funext fun j => Fin.elim0 j
+  have hac : a = c := funext fun j => Fin.elim0 j
+  apply Bool.eq_iff_iff.mpr
+  simp only [deepWiring, LayeredCircuit.isWiring, decide_eq_true_eq]
+  exact ⟨fun hg => ⟨hg, hab, hac⟩, And.left⟩
+
+example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation ℕ encNat) ∧
+    (⟨2 ^ 64 + 1, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep ∧
+    ¬ (⟨2 ^ 64, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep := by
   refine ⟨lineEquation_mem_PSPACE_of_unaryWiring ComputableInPolyTime.id'
-    (ComputableInPolyTime.const 0) hlookup ?_, ?_, ?_⟩
-  · intro n g i _ a b c
-    have hab : a = b := funext fun j => Fin.elim0 j
-    have hac : a = c := funext fun j => Fin.elim0 j
-    apply Bool.eq_iff_iff.mpr
-    simp only [deepWiring, LayeredCircuit.isWiring, decide_eq_true_eq]
-    exact ⟨fun hg => ⟨hg, hab, hac⟩, And.left⟩
+    (ComputableInPolyTime.const 0) deepWiring_logSpace deepWiring_spec, ?_, ?_⟩
   · simp [LineEquation.Correct, deep, LayeredCircuit.combine]
   · simp [LineEquation.Correct, deep]
+
+/-- The line equation of the family of unbounded depth is decided in work space linear in the
+binary lengths of the index, the layer and the modulus and in the logarithm of the length of the
+equation: the labels are empty, and the claim and the line values are read, not stored. -/
+example : ∃ f : LineEquation ℕ → Bool, (∀ q, f q = true ↔ q.Correct deep) ∧
+    ComputableInSpace f (encLineEquation ℕ encNat) encBool fun q =>
+      q.index.size + q.layer.size + q.modulus.size +
+        Nat.log2 (encLineEquation ℕ encNat q).length := by
+  obtain ⟨f, hf, hspace⟩ := exists_lineEquation_decider_inSpace (C := deep)
+    (ComputableInSpace.budget_id (.refl _)) (ComputableInSpace.budget_const 0)
+    (computableInSpace_wiring_of_unaryIndex deepWiring_logSpace) deepWiring_spec
+  exact ⟨f, hf, hspace.mono_le fun q => by simp [deep]⟩
+
+/-- On equations of index at most `2 ^ 64` with a modulus and an encoded length below `2 ^ 128`,
+the budget of the decider is bounded by a constant. -/
+example : ∃ K, ∀ q : LineEquation ℕ, q.index ≤ 2 ^ 64 → q.layer ≤ 2 ^ 64 →
+    q.modulus ≤ (2 ^ 64) ^ 2 → (encLineEquation ℕ encNat q).length ≤ (2 ^ 64) ^ 2 →
+    q.index.size + q.layer.size + q.modulus.size + (deep q.index).width q.layer +
+      (deep q.index).width (q.layer + 1) + Nat.log2 (encLineEquation ℕ encNat q).length ≤ K := by
+  obtain ⟨K, hK⟩ := exists_lineEquation_workSpace_le_log deep (fun _ => 2 ^ 64) 2
+  exact ⟨K * (Nat.log2 (2 ^ 64) + 1), fun q hn hi hp hlen =>
+    hK q hn hi (by simp [deep]) (by simp [deep]) hp hlen⟩
 
 end WiringDelegation
 
