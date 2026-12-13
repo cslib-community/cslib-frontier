@@ -735,6 +735,12 @@ theorem realizes_readPoolSlotGen :
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hval_w, hb.bit_lt, hfr⟩
 
+/-- `readPoolSlotGenProg` has constant memory charge `2`. -/
+@[simp] theorem memoryCost_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State) :
+    memoryCost (readPoolSlotGenProg (e, p)) s = 2 := by
+  dsimp only [readPoolSlotGenProg]
+  rw [pure_bind, memoryCost_readBitsAtGenProg]
+
 /-- Parameter-free `Memory.Prog` writing `val < V` into physical value slot `p`. -/
 def writePoolSlotGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog Unit
   | (e, (p, val)) => do
