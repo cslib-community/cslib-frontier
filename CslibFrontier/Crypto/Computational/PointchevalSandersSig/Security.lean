@@ -29,8 +29,8 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -91,7 +91,7 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- Adaptive oracle adversary against the single-scalar PS assumption. -/
 abbrev PSAdversary (P : PairingGroupFamily) :=
-  ℕ → P.G₀.Desc × List Bool × List Bool → WordOracleComp Unit (List Bool × List Bool)
+  ℕ → P.G₀.Desc × List Bool × List Bool → FunctionOracleComp Unit (List Bool × List Bool)
 
 /-- Uniform strict oracle-PPT efficiency for a `PSAdversary`. -/
 @[expose] def PSAdversary.IsPPT (P : PairingGroupFamily) (adversary : PSAdversary P) : Prop :=
@@ -359,7 +359,7 @@ canonical `r`-message vectors. The forger receives `(d, pkWord)` encoded canonic
 single-scalar PS oracle. -/
 @[expose] def psReductionHandler (P : PairingGroupFamily) (c₀ d₀ : ℕ) (d : P.G₀.Desc)
     (r : ℕ) (αNats βNats : List ℕ) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) := fun _ =>
+    StateT Unit (FunctionOracleComp Unit) (List Bool) := fun _ =>
   match natListDecoder.decode request.2 with
   | none => return ([], ())
   | some mNats =>
@@ -878,7 +878,7 @@ private theorem computableInPolyTime_psMakeEnv (P : PairingGroupFamily) (r : ℕ
 
 private noncomputable def psRedBody (P : PairingGroupFamily) (c₀ d₀ r : ℕ)
     (adversary : Forger) (env : PSRedEnv P r) :
-    WordOracleComp Unit ((List Bool × List Bool) × Unit) :=
+    FunctionOracleComp Unit ((List Bool × List Bool) × Unit) :=
   let pkWord := encPKPayload (env.xWord, mkMaskedYWords P env.d env.yWord r env.αs env.βs)
   (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
@@ -887,7 +887,7 @@ private noncomputable def psRedBody (P : PairingGroupFamily) (c₀ d₀ r : ℕ)
 
 private noncomputable def psRedStep2 (P : PairingGroupFamily) (c₀ d₀ r : ℕ)
     (adversary : Forger) (inp : ℕ × P.G₀.Desc × List Bool × List Bool) (αs : Fin r → ℕ) :
-    WordOracleComp Unit (List Bool × List Bool) := do
+    FunctionOracleComp Unit (List Bool × List Bool) := do
   let βs ← ProbOracleComp.sample (OracleComp.replicateFin r (P.G₀.sampleExp inp.1 inp.2.1))
   let env : PSRedEnv P r :=
     ⟨inp.1, inp.2.1, inp.2.2.1, inp.2.2.2,
@@ -1136,7 +1136,7 @@ private theorem closeTo_signingOracle_psIdealWordOracle (P : DecodablePairingGro
 
 private theorem runWith_psIdealWordOracle_map_state (P : PairingGroupFamily) (d : P.G₀.Desc)
     (r : ℕ) (x : ZMod (P.G₀.order d)) (y : Fin r → ZMod (P.G₀.order d))
-    (prog : WordOracleComp Unit (List Bool × List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
     ((ProbOracleComp.runWith (psIdealWordOracle P d r x y) prog []).map
         fun (a, s) => (a, s.filterMap (decodeMsgVector (P.G₀.order d) r))) =
       ProbOracleComp.runWith (psIdealVecOracle P d r x y) prog [] := by
@@ -1293,9 +1293,6 @@ private theorem psVectorEufCmaFixed_closeTo_idealVec (P : DecodablePairingGroupF
     refine (CloseTo.bind_right (ε := ε) _ fun x _ =>
       CloseTo.bind_right (ε := ε) _ fun y _ => ?_)
     exact ((ProbOracleComp.closeTo_runWith_of_isQueryBounded
-        (psIdealWordOracle P.toPairingGroupFamily d r x y)
-        (fun req s => ProbComp.eval (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
-          (psVectorSign P n d r) (psSKWord P.toPairingGroupFamily d r x y) req s))
         (closeTo_signingOracle_psIdealWordOracle P n d r x y) (hQ x y) []).map _).mono
       (le_of_eq (by simp only [ε, ENNReal.coe_mul, ENNReal.coe_natCast]))
   exact (h1.trans (psKeyGenEufFixed_closeTo_real P n d r adversary)).mono (le_of_eq (by
@@ -1406,7 +1403,7 @@ private theorem eval_psReductionHandler_run (P : PairingGroupFamily) {c₀ d₀ 
     (hbound : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
       (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
     (d : P.G₀.Desc) (r : ℕ) (x y : ZMod (P.G₀.order d))
-    (α β : Fin r → ZMod (P.G₀.order d)) (prog : WordOracleComp Unit (List Bool × List Bool)) :
+    (α β : Fin r → ZMod (P.G₀.order d)) (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
     ((ProbOracleComp.runWith (psAssumptionOracle P d x y)
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
@@ -1775,6 +1772,35 @@ private theorem idealVec_point_le_assumption_point (P : DecodablePairingGroupFam
     exact add_le_add le_rfl hfalse_le
   exact hle
 
+private theorem runWith_list_length_le_of_isQueryBounded {Query : Type} {spec : Query → Type}
+    {α β : Type} (oracle : (q : Query) → StateT (List α) PMF (spec q))
+    (hstep : ∀ req s a s', (a, s') ∈ (oracle req s).support → s'.length ≤ s.length + 1)
+    {Q : ℕ} {prog : ProbOracleComp spec β} (hQ : prog.IsQueryBounded Q)
+    (s : List α) {res : β} {s' : List α}
+    (hmem : (res, s') ∈ (ProbOracleComp.runWith oracle prog s).support) :
+    s'.length ≤ s.length + Q := by
+  classical
+  induction hQ generalizing s with
+  | pure a Q =>
+    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    rw [hmem.2]
+    exact Nat.le_add_right _ _
+  | liftBind q cont Q _ ih =>
+    rcases q with k | extQ
+    · simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
+        PMF.mem_support_bind_iff] at hmem
+      rcases hmem with ⟨r, -, hr⟩
+      rw [← ProbOracleComp.runWith_eq_run_interpret] at hr
+      simpa using ih r s hr
+    · simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
+        PMF.mem_support_bind_iff] at hmem
+      rcases hmem with ⟨⟨a, s₁⟩, hs₁, hr⟩
+      rw [← ProbOracleComp.runWith_eq_run_interpret] at hr
+      have hlen1 := hstep extQ s a s₁ hs₁
+      have hlen2 := ih a s₁ hr
+      simp only [Sum.elim_inr]
+      omega
+
 private theorem idealVec_cond_le_assumption_cond (P : DecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) (r Q : ℕ) (adversary : Forger)
     (hQ : ∀ x : ZMod (P.G₀.order d), ∀ y' : Fin r → ZMod (P.G₀.order d),
@@ -1826,7 +1852,7 @@ private theorem idealVec_cond_le_assumption_cond (P : DecodablePairingGroupFamil
       · by_cases hwin : (!qv.contains mStar &&
             psVectorVerify P d r (psPKWord P.toPairingGroupFamily d r x y') mW sW) = true
         · have hlen : qv.length ≤ Q := by
-            simpa using ProbOracleComp.runWith_list_length_le_of_isQueryBounded _
+            simpa using runWith_list_length_le_of_isQueryBounded _
               (psIdealVecOracle_length_step P.toPairingGroupFamily d r x y') (hQ x y') [] hout
           have h1 := idealVec_point_le_assumption_point P n d r Q x y y' mW sW qv mStar hm
             (Bool.and_eq_true _ _ |>.mp hwin) hlen
@@ -1922,7 +1948,7 @@ private theorem psPost_match_pure (P : PairingGroupFamily) (r : ℕ) (d : P.G₀
          encProd encBits encBits (s1Word, P.G₀.add (d, s2Word, P.G₀.smul (d,
            (P.G₀.order d - addScaledNat (P.G₀.order d) r 0 mNats
              (List.ofFn fun i => βs i % P.G₀.order d) % P.G₀.order d) % P.G₀.order d,
-           s1Word)))) : WordOracleComp Unit (List Bool × List Bool))
+           s1Word)))) : FunctionOracleComp Unit (List Bool × List Bool))
      | _, _ => pure ([], [])) =
       pure (psAdversaryPost P r
         ⟨⟨n, d, xWord, yWord, fun i => αs i % P.G₀.order d, fun i => βs i % P.G₀.order d⟩,
