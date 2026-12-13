@@ -45,6 +45,8 @@ rather than the cited Boneh–Gentry–Waters CRYPTO 2005 theorem over fixed sym
 
 * `Cslib.Crypto.BGWBroadcastEnc.bgwDecap_bgwEncap`: encapsulation/decapsulation correctness for
   uncorrupted users in `S`.
+* `Cslib.Crypto.BGWBroadcastEnc.bgwEncap_map_c₀_key`: output `(c₀Word, key)` law on `bgwKeyGen`
+  keys.
 * `Cslib.Crypto.BGWBroadcastEnc.isPPT_bdheAdversary`,
   `Cslib.Crypto.BGWBroadcastEnc.advantage_bgwGame_le`,
   `Cslib.Crypto.BGWBroadcastEnc.DecisionBDHEHard.staticIndCpa`: original asymmetric static IND-CPA
@@ -416,6 +418,34 @@ private theorem bgwEncapKey_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ :
     P.pair_generator]
   have hexp : t * (α * α ^ ℓ) = t * α ^ (ℓ + 1) := by ring
   rw [hexp]
+
+/-- Output `(hdr.c₀Word, key)` distribution of `bgwEncap P n pk S` on a `bgwKeyGen P n d ℓ` public
+key (`1 ≤ ℓ`): each sample `tNat ← P.G₀.sampleExp n d` emits `c₀Word = P.G₁.encode d (tNat • g₁)`
+and `key = P.GT.encode d (sessionKey (P.pair d) g₀ g₁ ℓ αNat tNat)`. -/
+theorem bgwEncap_map_c₀_key (P : PairingGroupFamily) (n : ℕ) (S : List Bool)
+    {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (αNat γNat : ℕ) :
+    let pk : PublicKey P := ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
+      P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩
+    ((ProbComp.eval (bgwEncap P n pk S)).map fun p => (p.1.c₀Word, p.2)) =
+      (ProbComp.eval (P.G₀.sampleExp n d)).map fun tNat : ℕ =>
+        (P.G₁.encode d ((tNat : ZMod (P.G₀.order d)) • P.G₁.generator d),
+         P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) ℓ
+           (αNat : ZMod (P.G₀.order d)) (tNat : ZMod (P.G₀.order d)))) := by
+  intro pk
+  simp only [bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure]
+  dsimp only [pk, PMF.map]
+  rw [PMF.bind_bind]
+  refine congrArg (PMF.bind _) (funext fun tNat => ?_)
+  rw [PMF.pure_bind]
+  dsimp only [Function.comp_def]
+  refine congrArg PMF.pure ?_
+  have hpk1 := bgwPk₁Table_eq_bdheG₁Powers P d αNat ℓ
+  have hpk2 := P.G₁.toFamily.powerTableWord_eq_powerTable d ℓ αNat
+  have hv := P.G₁.smul_encode d γNat (P.G₁.generator d)
+  have hc0 := congrArg HeaderWord.c₀Word
+    (bgwEncapHeader_eq P d ℓ αNat γNat tNat S tNat rfl pk rfl rfl hpk2 hv)
+  have hk := bgwEncapKey_eq P d ℓ hℓ αNat tNat tNat rfl pk rfl rfl hpk1 hpk2
+  exact Prod.ext hc0 hk
 
 private theorem bgwDecap_eq_decKeyWith (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
     (α : ZMod (P.G₀.order d)) (S : List Bool) {i : ℕ} (hi : i < ℓ)
