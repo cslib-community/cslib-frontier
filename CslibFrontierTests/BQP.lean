@@ -289,7 +289,8 @@ example :
         (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
       BoundedUniversalInput linW constS) ∈
       (boundedUniversalPromise linW constS).yes := by
-  dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq]
+  dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq, linW, constS]
+  rw [List.length_singleton]
   rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1 + 1) [] [false]
   simp only [List.nil_append] at h
