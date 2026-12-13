@@ -16,7 +16,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Adaptive QROM soundness and straight-line knowledge soundness of the BCS transform
+# Adaptive QROM soundness and deterministic-RBR knowledge soundness of the BCS transform
 
 Lifts round-by-round soundness (`IOPRoundByRoundSoundness`) and deterministic-extraction
 round-by-round knowledge soundness (`IOPDeterministicRoundByRoundKnowledgeSoundness`) of a
@@ -42,7 +42,8 @@ prefix chaining, both oracle channels, and a non-empty relation).
   both channels with the inactive response register in the uniform Fourier-zero no-op state.
 * **Finite oracle domains:** `ι_MT` and `ι_FS` are finite oracle domains equipped with partial
   left-inverse encodings (`hmt_leaf`, `hmt_node`, `hfs_inv`).
-* **Knowledge-soundness hypothesis:** `bcs_qrom_knowledge_soundness` assumes
+* **Knowledge-soundness hypothesis:** `bcs_qrom_deterministic_rbr_knowledge_soundness` and
+  `bcs_qrom_deterministic_rbr_knowledge_soundness_expanded` assume
   `IOPDeterministicRoundByRoundKnowledgeSoundness`, a strictly stronger deterministic-extraction
   special case than general probabilistic or state-restoration knowledge soundness (which remains
   open in #6042 and #5293; compare `CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness`).
@@ -57,18 +58,24 @@ prefix chaining, both oracle channels, and a non-empty relation).
 
 ## Main results
 
-* `Cslib.Crypto.QROM.bcs_qrom_soundness`: tight adaptive QROM soundness bound for `bcsVerify`:
+* `Cslib.Crypto.QROM.bcs_qrom_soundness`: tight explicit-constant adaptive QROM soundness bound for
+  `bcsVerify` from `IOPRoundByRoundSoundness` (fixed deterministic channel schedule, after
+  [CMS2019], locator not verified):
   `((Q_MT + q_V) * √(6 * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ) + (Q_FS + r) * √(6 * ε))² +
    2 * r / |Chal| + 2 * q_V / 2^σ`, where `q_V = K * (d + 1)`.
-* `Cslib.Crypto.QROM.bcs_qrom_soundness_expanded`: expanded polynomial bound
+* `Cslib.Crypto.QROM.bcs_qrom_soundness_expanded`: expanded polynomial form of
+  `bcs_qrom_soundness`:
   `12 * (Q_FS + r)² * ε + 12 * (Q_MT + q_V)² * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ +
    2 * r / |Chal| + 2 * q_V / 2^σ`.
 * `Cslib.Crypto.QROM.bcsQromExtractorState_joint_accept_marginal`: exact joint marginal
-  `Pr[P a ∧ accept] = Pr_real[P a ∧ bcsVerify]` for `bcsQromExtractorState`.
-* `Cslib.Crypto.QROM.bcs_qrom_knowledge_soundness` and
-  `Cslib.Crypto.QROM.bcs_qrom_knowledge_soundness_expanded`: adaptive straight-line online QROM
-  knowledge soundness with exact adversary output marginal, exact acceptance probability marginal,
-  and explicit extraction failure bound.
+  `Pr[P a ∧ accept] = Pr_real[P a ∧ bcsVerify]` for `bcsQromExtractorState` and any decidable `P`.
+* `Cslib.Crypto.QROM.bcs_qrom_deterministic_rbr_knowledge_soundness` and
+  `Cslib.Crypto.QROM.bcs_qrom_deterministic_rbr_knowledge_soundness_expanded`:
+  deterministic-extraction round-by-round specialization of adaptive straight-line online QROM
+  knowledge soundness (assuming `IOPDeterministicRoundByRoundKnowledgeSoundness`; general
+  probabilistic and state-restoration knowledge soundness remain open in #6042 and #5293), with
+  exact adversary output marginal, exact acceptance probability marginal, and explicit extraction
+  failure bound.
 
 ## References
 
@@ -114,7 +121,6 @@ private theorem cms_sq_expand {σ : ℕ} (Q_MT' Q_FS' r : ℕ) {ε : ℝ} (hε :
       12 * (Q_FS' : ℝ) ^ 2 * ε +
         12 * (Q_MT' : ℝ) ^ 2 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ by ring]
 
-open Classical in
 private theorem bcs_aug_accept_prob_eq
     [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
     [Fintype Chal] [AddCommGroup Chal] [Fintype W]
@@ -125,7 +131,7 @@ private theorem bcs_aug_accept_prob_eq
     (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
     (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
-    (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop)
+    (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred P]
     (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) :
     let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
     measureProb (A_aug.runAt H₁ H₂ A_aug.sched.length)
@@ -142,7 +148,7 @@ private theorem bcs_aug_accept_prob_eq
     (A.runAt H₁ H₂ A.sched.length)
     (fun e => P (bcsAugOrig e) ∧
       bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true)
-  refine (Eq.trans (congrArg (measureProb _) (by ext; simp only [mem_filter])) hpush).trans ?_
+  refine hpush.trans ?_
   refine congrArg (measureProb _) (Finset.ext fun a => ?_)
   simp only [mem_filter, mem_univ, true_and]
   exact and_congr_right fun _ => by
@@ -152,7 +158,7 @@ private theorem bcs_aug_accept_prob_eq
 
 end BcsQromHelpers
 
-/-! ### Adaptive QROM soundness and straight-line knowledge soundness -/
+/-! ### Adaptive QROM soundness and deterministic-RBR straight-line knowledge soundness -/
 
 section BcsQromMain
 
@@ -175,8 +181,10 @@ runs `bcsVerifyAugment` against the two-channel compressed oracle `compTwoRun`. 
   compTwoRun A_aug A_aug.sched.length
 
 open Classical in
-/-- **Adaptive QROM soundness of the BCS transform (tight form)**: for any two-channel QROM
-adversary `A` (`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `A.sched` making
+/-- Explicit-constant adaptive QROM soundness bound for the BCS transform (tight form), derived
+from `IOPRoundByRoundSoundness` for two-channel adversaries with a fixed deterministic channel
+schedule, after [CMS2019] (locator not verified). For any two-channel QROM adversary `A`
+(`‖A.init‖ ≤ 1`) with schedule `A.sched` making
 `Q_MT = schedCountChan1 A.sched A.sched.length` Merkle-hash queries and
 `Q_FS = schedCountChan2 A.sched A.sched.length` Fiat–Shamir queries, any
 `IOPRoundByRoundSoundness` with per-round escape probability at most `ε` on false statements
@@ -184,8 +192,7 @@ adversary `A` (`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `
 hash evaluations), the expected probability over independent uniform random oracles `(H₁, H₂)` that
 `A` produces an accepting `bcsVerify` proof for `stmt a ∉ lang` is at most
 `((Q_MT + q_V) * √(6 * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ) +
-  (Q_FS + r) * √(6 * ε))² + 2 * r / |Chal| + 2 * q_V / 2^σ`.
-Explicit-constant compressed-oracle bound in the style of [CMS2019] (locator not verified). -/
+  (Q_FS + r) * √(6 * ε))² + 2 * r / |Chal| + 2 * q_V / 2^σ`. -/
 theorem bcs_qrom_soundness
     (R_FS : QromRange Chal)
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {lang : Set Stmt}
@@ -239,7 +246,7 @@ theorem bcs_qrom_soundness
     refine Finset.expect_congr rfl fun H _ => ?_
     have hacc := bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A
       (fun a => stmt a ∉ lang) H.1 H.2
-    exact (Eq.trans (congrArg (measureProb _) (by ext; simp only [mem_filter])) hacc.symm).trans
+    exact hacc.symm.trans
       (congrArg (measureProb _) (by ext; simp only [mem_filter, R, bcsAugReadout]))
   · rw [not_nonempty_iff] at hne
     have hzero : ∀ H : (ι_MT → BitString σ) × (ι_FS → Chal),
@@ -252,8 +259,10 @@ theorem bcs_qrom_soundness
     positivity
 
 open Classical in
-/-- **Adaptive QROM soundness of the BCS transform (expanded polynomial bound)**: expands
-`bcs_qrom_soundness` via `(u + v)² ≤ 2 u² + 2 v²` to
+/-- Expanded polynomial form of `bcs_qrom_soundness` (via `(u + v)² ≤ 2 u² + 2 v²`), giving an
+explicit-constant adaptive QROM soundness bound for the BCS transform from
+`IOPRoundByRoundSoundness` for two-channel adversaries with a fixed deterministic channel
+schedule, after [CMS2019] (locator not verified):
 `12 * (Q_FS + r)² * ε + 12 * (Q_MT + q_V)² * (3 * (Q_MT + q_V) + r * (Q_FS + r)) / 2^σ +
  2 * r / |Chal| + 2 * q_V / 2^σ`. -/
 theorem bcs_qrom_soundness_expanded
@@ -298,10 +307,10 @@ theorem bcs_qrom_soundness_expanded
   linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
     (schedCountChan2 A.sched A.sched.length + r) r hε0]
 
-open Classical in
-/-- **Joint output-and-acceptance marginal of `bcsQromExtractorState`**: for every predicate `P` on
-the adversary's output register `a`, measuring `bcsQromExtractorState` yields the exact same joint
-probability of `P (bcsAugOrig e)` and verifier acceptance as the real two-channel QROM game. -/
+/-- Joint output-and-acceptance marginal of `bcsQromExtractorState`: for every decidable predicate
+`P` on the adversary's output register `a`, measuring `bcsQromExtractorState` yields the exact same
+joint probability of `P (bcsAugOrig e)` and verifier acceptance as the real two-channel QROM
+game. -/
 theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
     (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
@@ -310,7 +319,7 @@ theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
     (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
     (hK : ∀ a chals, (iop.queries (stmt a) chals).length ≤ K)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
-    (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) :
+    (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred P] :
     measureProb (bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A)
         (univ.filter fun p => P (bcsAugOrig p.1) ∧
           bcsVerifyFromAcc iop stmt prf (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) = true) =
@@ -323,16 +332,16 @@ theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
   have hm := measureProb_compTwoRun_adv_eq_expect A_aug A_aug.sched.length
     (fun e => P (bcsAugOrig e) ∧
       bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true)
-  refine (Eq.trans (by rw [bcsQromExtractorState]) hm).trans ?_
-  refine Finset.expect_congr rfl fun H _ => ?_
-  have hacc := bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A P H.1 H.2
-  exact Eq.trans (congrArg (measureProb _) (by ext; simp only [mem_filter])) hacc
+  rw [bcsQromExtractorState]
+  exact hm.trans (Finset.expect_congr rfl fun H _ =>
+    bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A P H.1 H.2)
 
 open Classical in
-/-- **Adaptive straight-line online QROM knowledge soundness of the BCS transform (tight form)**:
-assuming `IOPDeterministicRoundByRoundKnowledgeSoundness` (a strictly stronger
+/-- Deterministic-extraction round-by-round specialization of adaptive straight-line online QROM
+knowledge soundness for the BCS transform (tight form), after [CMS2019] (locator not verified).
+Assumes `IOPDeterministicRoundByRoundKnowledgeSoundness`, a strictly stronger
 deterministic-extraction special case than general probabilistic or state-restoration knowledge
-soundness, which remains open in #6042 and #5293), for any two-channel QROM adversary `A`
+soundness (which remains open in #6042 and #5293). For any two-channel QROM adversary `A`
 (`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `A.sched`, measuring
 `bcsQromExtractorState` (zero rewinding) simultaneously yields:
 1. the exact marginal distribution of `A`'s output register `a` (`bcsAugOrig p.1`),
@@ -341,8 +350,8 @@ soundness, which remains open in #6042 and #5293), for any two-channel QROM adve
 3. a straight-line witness extractor
    `iopExtract (stmt a) (bcsExtractOracles ... D_MT (prf a).roots)`
    whose joint acceptance-without-valid-witness probability is at most the tight explicit-constant
-   bound (in the style of [CMS2019]; locator not verified). -/
-theorem bcs_qrom_knowledge_soundness [DecidableEq Chal]
+   bound. -/
+theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
     (R_FS : QromRange Chal) (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
@@ -415,21 +424,21 @@ theorem bcs_qrom_knowledge_soundness [DecidableEq Chal]
     exact measureProb_pushState
       (bcsFinalEmbed_injective (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H.1 H.2)
       (A.runAt H.1 H.2 A.sched.length) (fun e => P (bcsAugOrig e))
-  · have hj := bcsQromExtractorState_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf
-      mtEnc fsEnc hK A (fun _ => True)
-    refine (Eq.trans (congrArg (measureProb _) (by ext; simp only [mem_filter, true_and]))
-      hj).trans (Finset.expect_congr rfl fun _ _ =>
-        congrArg (measureProb _) (by ext; simp only [mem_filter, true_and]))
+  · simpa only [true_and] using bcsQromExtractorState_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀
+      iop encSym stmt prf mtEnc fsEnc hK A (fun _ => True)
   · dsimp only
     rw [bcsQromExtractorState]
     exact congrArg (measureProb _) (Finset.ext fun ⟨e, D_MT, D_FS⟩ => by
       simp only [mem_filter, R, bcsAugReadout])
 
 open Classical in
-/-- **Adaptive straight-line online QROM knowledge soundness of the BCS transform (expanded
-polynomial bound)**: expanded form of `bcs_qrom_knowledge_soundness` via
-`(u + v)² ≤ 2 u² + 2 v²`. -/
-theorem bcs_qrom_knowledge_soundness_expanded [DecidableEq Chal]
+/-- Expanded polynomial form of `bcs_qrom_deterministic_rbr_knowledge_soundness` (via
+`(u + v)² ≤ 2 u² + 2 v²`): deterministic-extraction round-by-round specialization of adaptive
+straight-line online QROM knowledge soundness for the BCS transform, after [CMS2019] (locator not
+verified). Assumes `IOPDeterministicRoundByRoundKnowledgeSoundness` (a strictly stronger
+deterministic-extraction special case than general probabilistic or state-restoration knowledge
+soundness, which remains open in #6042 and #5293) and a fixed deterministic channel schedule. -/
+theorem bcs_qrom_deterministic_rbr_knowledge_soundness_expanded [DecidableEq Chal]
     (R_FS : QromRange Chal) (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
@@ -484,8 +493,9 @@ theorem bcs_qrom_knowledge_soundness_expanded [DecidableEq Chal]
   have hε0 : 0 ≤ ε := nonneg_of_mul_nonneg_left ((Nat.cast_nonneg _).trans
     (hε (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) [] (fun _ => defaultSym) (hks.init_doomed _)))
     (Nat.cast_pos.mpr Fintype.card_pos)
-  obtain ⟨h1, h2, h3⟩ := bcs_qrom_knowledge_soundness R_FS x₁₀ x₂₀ w₀ hks hε encSym decSym
-    hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK A hinit
+  obtain ⟨h1, h2, h3⟩ := bcs_qrom_deterministic_rbr_knowledge_soundness R_FS x₁₀ x₂₀ w₀ hks hε
+    encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
+    hK A hinit
   refine ⟨h1, h2, ?_⟩
   dsimp only at h3 ⊢
   linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
@@ -706,7 +716,7 @@ private noncomputable def bcsD1ExtFintype :
 
 attribute [local instance] bcsD1ExtFintype
 
--- Depth-1 two-round non-vacuity witness for `bcs_qrom_knowledge_soundness` on the non-empty
+-- Depth-1 two-round non-vacuity witness for `bcs_qrom_deterministic_rbr_knowledge_soundness` on the
 -- relation `bcsD1Rel`: `∃ x w, bcsD1Rel x w`, `0 < pAcc`, and `0 < pFail ≤ rhs < 1`.
 open Classical in
 private example :
@@ -731,7 +741,8 @@ private example :
         2 * (2 : ℝ) / (Fintype.card (BitString 12) : ℝ) +
         2 * ((1 * (1 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (12 : ℕ)
     (∃ x w, bcsD1Rel x w) ∧ 0 < pAcc ∧ 0 < pFail ∧ pFail ≤ rhs ∧ rhs < 1 := by
-  obtain ⟨_, hacc_eq, hfail_le⟩ := bcs_qrom_knowledge_soundness (K := 1) (bitStringQromRange 12)
+  obtain ⟨_, hacc_eq, hfail_le⟩ :=
+    bcs_qrom_deterministic_rbr_knowledge_soundness (K := 1) (bitStringQromRange 12)
     (Sum.inl false) (Sum.inl (false, 0)) () bcsD1_rbr_ks (ε := (1 : ℝ) / 4096)
     (fun _ _ _ _ => bcsD1_escape_le fun _ => by
       simp only [mem_filter, mem_univ, true_and, not_not])
