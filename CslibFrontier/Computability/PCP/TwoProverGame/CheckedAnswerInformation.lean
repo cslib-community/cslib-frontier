@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Probability.Distributions.Uniform
 
 /-!
 # Coordinate information after a checked win

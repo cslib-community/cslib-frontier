@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Resample
 
 /-!

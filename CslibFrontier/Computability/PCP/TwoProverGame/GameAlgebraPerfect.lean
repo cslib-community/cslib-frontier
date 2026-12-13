@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebra
 public import CslibFrontier.Computability.PCP.TwoProverGame.Synchronous
-import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Topology.Algebra.StarSubalgebra
-import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic
 
 /-!
 # Perfect commuting strategies for synchronous games

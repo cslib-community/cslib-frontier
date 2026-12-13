@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.Normalize
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Checked-answer states with a retained question register

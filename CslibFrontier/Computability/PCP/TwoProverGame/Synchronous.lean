@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
 import CslibFrontier.Foundations.Quantum.Algebra.Involution
 import CslibFrontier.Foundations.Quantum.Algebra.CStar
-import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import Mathlib.Analysis.CStarAlgebra.PositiveLinearMap
 public import Mathlib.Analysis.CStarAlgebra.ContinuousLinearMap
 public import Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Range
 public import Mathlib.Analysis.InnerProductSpace.StarOrder
-import Mathlib.Topology.Algebra.StarSubalgebra
 
 /-!
 # Synchronous commuting strategies and traces

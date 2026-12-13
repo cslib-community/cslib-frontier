@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingRoundin
 public import CslibFrontier.Foundations.Quantum.PauliCompression
 import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
-import CslibFrontier.Foundations.Quantum.Algebra.Expect
 
 /-!
 # The Pauli-family defect from the CHSH braiding verifier

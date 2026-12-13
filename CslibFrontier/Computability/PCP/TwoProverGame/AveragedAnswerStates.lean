@@ -124,13 +124,11 @@ theorem partialTraceRight_averagedCheckedVector_swap (p : PMF X) (q : PMF Y)
       (S.averagedCheckedVector C p q a b).ofLp ∘ e := by
     rw [averagedCheckedVector_eq, averagedCheckedVector_eq]
     have hA : S.swap.checkedAlice C = S.checkedBob C := by
-      classical
-      ext y c
-      simp only [checkedAlice_effect, checkedBob_effect, swap_alice]
+      funext y
+      simp only [checkedAlice, checkedBob, QuantumStrategy.swap_alice]
     have hB : S.swap.checkedBob C = S.checkedAlice C := by
-      classical
-      ext x c
-      simp only [checkedAlice_effect, checkedBob_effect, swap_bob]
+      funext x
+      simp only [checkedAlice, checkedBob, QuantumStrategy.swap_bob]
     rw [hA, hB, QuantumStrategy.swap_state]
     let M := (POVM.mixture p (S.checkedAlice C)).sqrtEffect a
     let N := (POVM.mixture q (S.checkedBob C)).sqrtEffect b

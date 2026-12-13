@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearity
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementAverage
-import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
 # Removing the dummy query from symmetric linearity

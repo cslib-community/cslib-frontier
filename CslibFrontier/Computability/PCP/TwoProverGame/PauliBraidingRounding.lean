@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingLinearity
 public import CslibFrontier.Foundations.Quantum.LinearityRounding
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
-import CslibFrontier.Foundations.Quantum.Algebra.Expect
 
 /-!
 # Exactly linear local observables from the Pauli linearity branch
