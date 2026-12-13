@@ -1088,12 +1088,13 @@ open Quantum Quantum.UniversalSim Turing.MultiTapeTM
 
 /-- The language of well-formed circuit encodings accepted by `Universal.validCircuit`. -/
 @[expose] def validCircuitSet : Set ((ℕ × ℕ) × List Bool) :=
-  {p | Quantum.Universal.validCircuit p.1.1 p.1.2 p.2 = true}
+  {p | match p with | ((W, S), bits) => Quantum.Universal.validCircuit W S bits = true}
 
 /-- Checking `Universal.validCircuit` is in `P`. -/
 theorem validCircuitSet_mem_P :
     validCircuitSet ∈ P (encProd (encProd encUnary encUnary) encBits) := by
-  refine ⟨fun p => Quantum.Universal.validCircuit p.1.1 p.1.2 p.2, ?_, fun _ => Iff.rfl⟩
+  refine ⟨fun p => Quantum.Universal.validCircuit p.1.1 p.1.2 p.2, ?_,
+    fun ⟨⟨_, _⟩, _⟩ => Iff.rfl⟩
   exact Quantum.Universal.computableInPolyTime_validCircuit (by fun_prop) (by fun_prop)
     (by fun_prop)
 
