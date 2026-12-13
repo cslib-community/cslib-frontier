@@ -148,15 +148,21 @@ example :
       rcases bs with _ | ⟨b, _ | _⟩
       · simp only [List.length_nil] at hbs; omega
       · refine DetRun.single false M [] rfl fun _ => ?_
-        cases b <;>
-          simp only [RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd, cfgEnd,
-            lsbValue_singleton, Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, ↓reduceIte,
-            eq_self, eq_false Nat.one_ne_zero,
-            show decide (0 ≠ 0) = false from rfl, show decide (1 ≠ 0) = true from rfl,
+        cases b
+        · simp only [RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd, cfgEnd,
+            lsbValue_singleton, Bool.toNat_false, ↓reduceIte, eq_self,
+            show decide (0 ≠ 0) = false from rfl,
             SignType.coe_zero, add_zero, Function.update_eq_self]
-        all_goals (congr 1; funext _ z; by_cases hz : z = 0
+          congr 1; funext _ z; by_cases hz : z = 0
           · subst hz; simp only [Function.update_self, ↓reduceIte]
-          · simp only [Function.update_of_ne hz, hz, ↓reduceIte])
+          · simp only [Function.update_of_ne hz, hz, ↓reduceIte]
+        · simp only [RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd, cfgEnd,
+            lsbValue_singleton, Bool.toNat_true, ↓reduceIte, eq_false Nat.one_ne_zero,
+            show decide (1 ≠ 0) = true from rfl,
+            SignType.coe_zero, add_zero, Function.update_eq_self]
+          congr 1; funext _ z; by_cases hz : z = 0
+          · subst hz; simp only [Function.update_self, ↓reduceIte]
+          · simp only [Function.update_of_ne hz, hz, ↓reduceIte]
       · simp only [List.length_cons] at hbs; omega
     · intro v hv
       rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa only [pow_one] using hv : v < 2 ^ 1) with

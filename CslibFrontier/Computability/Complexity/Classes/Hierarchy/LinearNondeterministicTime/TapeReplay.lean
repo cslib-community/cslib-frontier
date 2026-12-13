@@ -852,7 +852,7 @@ private lemma seg_inReplay_move {mov : SignType} {m0 m1 : Bool}
         omega
       have hisNone : (wordTape raw (p1 : ℤ)).isNone = decide (p1 = 0) := by
         by_cases h1 : p1 = 0
-        · rw [h1, wordTape_zero]
+        · rw [h1, Nat.cast_zero, wordTape_zero]
           rfl
         · have hp1_eq : p1 = p - 1 := rfl
           have hsome := wordTape_of_pos raw (p := p1) (by omega) (by omega)

@@ -185,9 +185,9 @@ theorem wordTape_eq_inputAt {Symbol : Type*} (w : List Symbol) (p : ℕ) :
   · subst hp0
     simp only [Nat.cast_zero, wordTape_zero, inputAt_zero]
   · by_cases hple : p ≤ w.length
-    · rw [wordTape_of_pos w (by omega) hple, inputAt, if_neg hp0,
+    · rw [wordTape_of_pos w (by omega) hple, inputAt, ite_eq_right hp0,
         List.getElem?_eq_getElem (by omega : p - 1 < w.length)]
-    · rw [wordTape_none (by omega), inputAt, if_neg hp0,
+    · rw [wordTape_none (by omega), inputAt, ite_eq_right hp0,
         List.getElem?_eq_none (by omega : w.length ≤ p - 1)]
 
 /-- Appending `b` at position `1 + w.length` extends `wordTape w` to `wordTape (w ++ [b])`. -/

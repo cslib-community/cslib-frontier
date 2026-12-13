@@ -3410,7 +3410,7 @@ theorem DetRun.single {k : ℕ} {State : Type} (isUniv : Bool)
         Nat.add_zero, true_and]
       cases isUniv <;> cases hq₂ : M.kind c₂.state <;>
         simp only [RandomAccessAltMachine.altStep, hk, hq₂, Bool.false_eq_true, ↓reduceIte,
-          eq_self, reduceCtorEq, le_rfl, Nat.zero_le]
+          eq_self, reduceCtorEq, le_rfl]
     · simp only [List.length_cons] at hbs; omega
   · rw [Nat.add_comm 1 rem, RandomAccessAltMachine.AcceptsWithin, hk]
     cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte, hnext, exists_const, forall_const]
@@ -3638,8 +3638,7 @@ theorem guess_run_coins {k : ℕ} {State : Type} (isUniv : Bool)
         have hk0 := hk bs0 (Nat.le_of_lt hltW)
         have hk1 := hk (bs0 ++ [b]) (by rw [List.length_append, List.length_singleton]; omega)
         cases isUniv <;>
-          simp only [RandomAccessAltMachine.altStep, hk0, hk1, Bool.false_eq_true, ↓reduceIte] <;>
-          rfl
+          simp only [RandomAccessAltMachine.altStep, hk0, hk1, Bool.false_eq_true, ↓reduceIte]
       rw [RandomAccessAltMachine.stepCoins, hstep bs0 b hltW, hs', RandomAccessAltMachine.altCount,
         hstep bs0 b hltW, ha0, ha', List.append_assoc, List.singleton_append]
       exact ⟨_root_.rfl, rfl⟩
@@ -3749,7 +3748,7 @@ theorem GuessRun.of_spec {k : ℕ} {State : Type} (isUniv : Bool)
   have hspec := guess_run_spec isUniv M w W D cfgFwd cfgEnd hk hstep hpost
   refine ⟨fun coins hc => ?_, hspec.2⟩
   obtain ⟨v, hv, hs, ha⟩ := hspec.1 coins hc
-  rw [if_neg (hk_end v hv), Nat.le_zero] at ha
+  rw [ite_eq_right (hk_end v hv), Nat.le_zero] at ha
   exact ⟨v, hv, hs, ha⟩
 
 /-- Compose a `W`-bit `GuessRun` block with a family of post-phase specifications. -/
@@ -4032,12 +4031,13 @@ theorem findMax_short {k : ℕ} {State : Type} {M : RandomAccessAltMachine k Sta
   rcases w with _ | ⟨bFirst, _ | ⟨_, _⟩⟩
   · have hstep1 (b : Bool) : M.next [] b M.initCfg =
         { M.initCfg with state := if b0 then qAcc else qRej, steps := 1 } := by
-      rw [findMax_initCfg_eq hfm, findMax_next_eq hfm]
+      rw [findMax_initCfg_eq hfm, findMax_next_eq hfm, List.getElem?_nil]
       dsimp only [findMaxAction, findMaxCfg]
       rw [findMax_workTapes_id, findMax_workPos_zero, Function.update_eq_self]
       simp only [SignType.coe_zero, add_zero]
       congr 1 <;> (funext j; split_ifs <;> rfl)
-    have hdr := DetRun.single false M [] (hfm.q₀_eq ▸ hfm.kind_embed _) hstep1
+    have hdr := DetRun.single false M []
+      (by rw [show M.initCfg.state = M.q₀ from rfl, hfm.q₀_eq, hfm.kind_embed]; rfl) hstep1
     cases b0
     · exact hdr.finish_halt (by omega) (Or.inr hfm.kind_rej)
         ⟨fun h => absurd (hfm.kind_rej.symm.trans h) (by decide), fun h => by cases h⟩
@@ -4045,10 +4045,11 @@ theorem findMax_short {k : ℕ} {State : Type} {M : RandomAccessAltMachine k Sta
         ⟨fun _ => rfl, fun _ => hfm.kind_acc⟩
   · let c1 := findMaxCfg embed tTarget (.checkOne bFirst) (tapeBits 1 1) 0 (fun _ => none) 0 1
     have hstep1 (b : Bool) : M.next [bFirst] b M.initCfg = c1 := by
-      rw [findMax_initCfg_eq hfm, findMax_next_eq hfm]
+      rw [findMax_initCfg_eq hfm, findMax_next_eq hfm,
+        show (findMaxCfg embed tTarget .checkZero (fun _ => none) 0
+          (fun _ => none) 0 0).indexAddr = 0 from rfl,
+        List.getElem?_cons_zero]
       dsimp only [findMaxAction, findMaxCfg, c1]
-      rw [show (findMaxCfg embed tTarget .checkZero (fun _ => none) 0
-          (fun _ => none) 0 0).indexAddr = 0 from rfl, List.getElem?_cons_zero]
       simp only [SignType.coe_zero, add_zero, findMax_workTapes_id, findMax_workPos_zero]
       congr 1; funext z; by_cases hz : z = 0
       · subst hz; rw [Function.update_self]; rfl
@@ -4062,7 +4063,8 @@ theorem findMax_short {k : ℕ} {State : Type} {M : RandomAccessAltMachine k Sta
       rw [List.getElem?_cons_succ, List.getElem?_nil, Function.update_eq_self,
         findMax_workTapes_id, findMax_workPos_zero]
       simp only [SignType.coe_zero, add_zero]
-    have hdr := (DetRun.single false M [bFirst] (hfm.q₀_eq ▸ hfm.kind_embed _) hstep1).trans
+    have hdr := (DetRun.single false M [bFirst]
+      (by rw [show M.initCfg.state = M.q₀ from rfl, hfm.q₀_eq, hfm.kind_embed]; rfl) hstep1).trans
       (DetRun.single false M [bFirst] (hfm.kind_embed _) hstep2) (hfm.kind_embed _)
     cases bFirst <;> cases b10 <;> cases b11 <;>
       first
@@ -4154,7 +4156,8 @@ theorem findMax_doubling_tail {k : ℕ} {State : Type} {M : RandomAccessAltMachi
       (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self L))
     rw [findMax_next_eq hfm, haddr, List.getElem?_eq_none (by omega)]
     dsimp only [findMaxAction, findMaxCfg, c1, c2]
-    rw [tapeBits_update_none, tapeBits_eq_of_mod_eq (by simp only [Nat.mod_self, Nat.zero_mod]),
+    rw [tapeBits_update_none,
+      tapeBits_eq_of_mod_eq (u := 2 ^ L) (v := 0) (by simp only [Nat.mod_self, Nat.zero_mod]),
       findMax_workTapes_id, findMax_workPos_zero]
     simp only [SignType.coe_neg_one]
     congr 1
@@ -4166,7 +4169,7 @@ theorem findMax_doubling_tail {k : ℕ} {State : Type} {M : RandomAccessAltMachi
     have hbs : bsVal w.length (L - 1) = 2 ^ (L - 1) := by simp only [bsVal, hdiv, one_mul]
     rw [findMax_next_eq hfm]
     dsimp only [findMaxAction, findMaxCfg, c2, c3]
-    rw [hbs, tapeBits_update_cell (by omega : L - 1 < L)
+    rw [hbs, tapeBits_update_cell (v := 2 ^ (L - 1)) (by omega : L - 1 < L)
       (by simp only [Nat.testBit_two_pow, decide_true])
       fun i _ hne => by simp only [Nat.zero_testBit, Nat.testBit_two_pow, decide_eq_false hne.symm],
       findMax_workTapes_id, findMax_workPos_zero]
@@ -4192,12 +4195,14 @@ theorem findMax_doubling {k : ℕ} {State : Type} {M : RandomAccessAltMachine k 
     Nat.not_lt.mp fun hlt => Nat.not_lt.mpr (Nat.size_le.mpr hlt) (Nat.sub_lt hLpos Nat.zero_lt_one)
   have h01 : DetExRun M w 1 M.initCfg
       (findMaxCfg embed tTarget (.checkOne bFirst) (tapeBits 1 1) 0 (fun _ => none) 0 1) :=
-    DetExRun.single M w (hfm.q₀_eq ▸ hfm.kind_embed _) fun b => by
-      rw [findMax_initCfg_eq hfm, findMax_next_eq hfm]
+    DetExRun.single M w
+      (by rw [show M.initCfg.state = M.q₀ from rfl, hfm.q₀_eq, hfm.kind_embed]) fun b => by
+      rw [findMax_initCfg_eq hfm, findMax_next_eq hfm,
+        show (findMaxCfg embed tTarget .checkZero (fun _ => none) 0
+          (fun _ => none) 0 0).indexAddr = 0 from rfl,
+        List.getElem?_cons_zero]
       dsimp only [findMaxAction, findMaxCfg]
-      rw [show (findMaxCfg embed tTarget .checkZero (fun _ => none) 0
-          (fun _ => none) 0 0).indexAddr = 0 from rfl, List.getElem?_cons_zero,
-        findMax_workTapes_id, findMax_workPos_zero]
+      rw [findMax_workTapes_id, findMax_workPos_zero]
       simp only [SignType.coe_zero, add_zero]
       congr 1; funext z; by_cases hz : z = 0
       · subst hz; rw [Function.update_self]; rfl
@@ -4310,7 +4315,8 @@ theorem findMax_binsearch_step {k : ℕ} {State : Type} {M : RandomAccessAltMach
     dsimp only [findMaxAction, findMaxCfg]
     rw [tapeBits_at hp]
     dsimp only
-    rw [tapeBits_update_cell hp (by simp only [candVal, hcand_bit, ↓reduceIte])
+    rw [tapeBits_update_cell (v := candVal) hp
+      (by simp only [candVal, hcand_bit, eq_self, ↓reduceIte])
       (fun i _ hne => by simp only [candVal, hcand_bit, hne, ↓reduceIte]),
       findMax_workTapes_id, findMax_workPos_zero]
     simp only [SignType.coe_zero, add_zero]
@@ -4384,7 +4390,7 @@ private theorem findMax_copyOut_loop {k : ℕ} {State : Type} {M : RandomAccessA
       dsimp only
       rw [hupd, findMax_workTapes_upd, tapeBits_update_bit,
         workPos_update_single tTarget (i : ℤ) 0 ((i : ℤ) + 1) 1 (by simp only [SignType.coe_one])]
-      simp only [SignType.coe_one, Nat.cast_add, Nat.cast_one]
+      simp only [SignType.coe_one, Nat.cast_add, Nat.cast_one, Nat.add_assoc]
   simpa only [Nat.one_mul, Nat.cast_zero, add_zero] using h
 
 private theorem findMax_next_eraseBack_some {k : ℕ} {State : Type}
@@ -4476,9 +4482,11 @@ theorem findMax_copy_and_erase {k : ℕ} {State : Type} {M : RandomAccessAltMach
         (tapeBits 0 (w.length - 1)) 0 (st0 + 1)) :=
     DetExRun.single M w (hfm.kind_embed _) fun b => by
       have his : tapeBits L (w.length - 1) (-1 : ℤ) = none := tapeBits_none (by omega)
+      have hupd : Function.update (tapeBits L (w.length - 1)) (-1 : ℤ) none =
+          tapeBits L (w.length - 1) := by rw [← his, Function.update_eq_self]
       rw [findMax_next_eq hfm]
       dsimp only [findMaxAction, findMaxCfg]
-      rw [his, ← his, Function.update_eq_self, findMax_workTapes_id, findMax_workPos_zero]
+      rw [his, hupd, findMax_workTapes_id, findMax_workPos_zero]
       simp only [SignType.coe_one, neg_add_cancel, tapeBits_zero]
   have hs2 : DetExRun M w 1
       (findMaxCfg embed tTarget .copyOut (tapeBits L (w.length - 1)) (L : ℤ)
@@ -4487,6 +4495,8 @@ theorem findMax_copy_and_erase {k : ℕ} {State : Type} {M : RandomAccessAltMach
         (tapeBits L (w.length - 1)) ((L : ℤ) - 1) (st0 + 1 + L + 1)) :=
     DetExRun.single M w (hfm.kind_embed _) fun b => by
       have his : tapeBits L (w.length - 1) (L : ℤ) = none := tapeBits_none (by omega)
+      have hupd : Function.update (tapeBits L (w.length - 1)) (L : ℤ) none =
+          tapeBits L (w.length - 1) := by rw [← his, Function.update_eq_self]
       rw [findMax_next_eq hfm]
       have hact : findMaxAction b0 b10 b11 tTarget embed qAcc qRej qExit .copyOut
           (w[(findMaxCfg embed tTarget .copyOut (tapeBits L (w.length - 1)) (L : ℤ)
@@ -4499,7 +4509,7 @@ theorem findMax_copy_and_erase {k : ℕ} {State : Type} {M : RandomAccessAltMach
         simp only [findMaxAction, his]
       rw [hact]
       dsimp only [findMaxCfg]
-      rw [← his, Function.update_eq_self, findMax_workTapes_id,
+      rw [hupd, findMax_workTapes_id,
         workPos_update_single tTarget (L : ℤ) 0 ((L : ℤ) - 1) (-1)
           (by simp only [SignType.coe_neg_one, sub_eq_add_neg])]
       simp only [SignType.coe_neg_one, sub_eq_add_neg]
@@ -4534,8 +4544,8 @@ theorem findMax_prefix {k : ℕ} {State : Type} {M : RandomAccessAltMachine k St
     have hc := ((findMax_doubling hfm (bFirst := bFirst) (bSecond := bSecond)
       (w'' := w'')).trans (findMax_binsearch hfm hw) (hfm.kind_embed _)).trans
       (findMax_copy_and_erase hfm hw) (hfm.kind_embed _)
-    exact (show 2 + 2 * (L - 1) + 3 + 2 * (L - 1) + (1 + L + 1 + L + 1) = 6 * L + 4 by
-      omega) ▸ hc
+    rw [show 2 + 2 * (L - 1) + 3 + 2 * (L - 1) + (1 + L + 1 + L + 1) = 6 * L + 4 by omega] at hc
+    exact hc
 
 end SharedAltInfra
 
@@ -4737,6 +4747,7 @@ private theorem NNF.eval_ofBoundedFormula {w : List Bool} (hw : 2 ≤ w.length) 
 /-! #### Amortized binary decrement -/
 
 /-- Trailing zero count of a positive natural number (0 for 0). -/
+private def tz : ℕ → ℕ
   | 0 => 0
   | n + 1 => if (n + 1) % 2 = 0 then 1 + tz ((n + 1) / 2) else 0
 
@@ -5110,8 +5121,7 @@ private theorem halted_detPrefix_spec {k : ℕ} {State : Type}
     cases res <;> simp only [RandomAccessAltMachine.IsHalted, hkind, Bool.false_eq_true, ↓reduceIte,
       true_or, or_true]
   have hk : M.kind cfgEnd.state = .accept ↔ res = true := by
-    cases res <;> simp only [hkind, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, iff_false,
-      iff_true, not_false_eq_true]
+    cases res <;> simp only [hkind, Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
   have hf := hrun.finish_halt hT hhalt hk
   exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, (hf.1 coins hc).2.trans (Nat.zero_le _)⟩, hf.2⟩
 
@@ -5621,7 +5631,7 @@ private theorem compileQuant_guess {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool
       have hval1 : lsbValue (bs ++ [b]) = lsbValue bs + b.toNat * 2 ^ bs.length := by
         rw [lsbValue_append, lsbValue_singleton, Nat.mul_comm]
       dsimp only [cfgFwd]
-      rw [hlen1, hval1, Nat.add_assoc]
+      rw [hlen1, hval1, ← Nat.add_assoc]
       exact hstep)
     (fun bs hbs => by
       have hcfg : cfgFwd bs = quantGuessCfg cfg t0 tm L (lsbValue bs)
@@ -5629,10 +5639,17 @@ private theorem compileQuant_guess {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool
         dsimp only [cfgFwd]; rw [hbs]
       rw [hcfg]
       exact DetRun.rfl isUniv M w _)
-    (fun _ _ => by cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte, ne_eq,
-      reduceCtorEq, not_false_eq_true])
-  rw [Nat.add_zero, ← hinit] at hgr
-  exact hgr
+    (fun _ _ => by cases isUniv <;> dsimp only [M, quantMachine, quantGuessCfg] <;> decide)
+  refine ⟨fun coins hc => ?_, fun rem => ?_⟩
+  · have h := hgr.1 coins (by simpa only [Nat.add_zero] using hc)
+    rwa [show M.stepCoins w coins (cfgFwd []) = M.stepCoins w coins cfg from
+        congrArg (M.stepCoins w coins) hinit.symm,
+      show M.altCount w coins (cfgFwd []) = M.altCount w coins cfg from
+        congrArg (M.altCount w coins) hinit.symm] at h
+  · have h := hgr.2 rem
+    rw [Nat.add_zero] at h
+    rwa [show M.AcceptsWithin w (L + rem) (cfgFwd []) = M.AcceptsWithin w (L + rem) cfg from
+      congrArg (M.AcceptsWithin w (L + rem)) hinit.symm] at h
 
 private theorem compileQuant_post {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool) (hm : m < K)
     (C : CompiledNNF K (m + 1) ψ) {w : List Bool} (hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
@@ -5679,11 +5696,10 @@ private theorem compileQuant_post {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
   · simp only [hv, ↓reduceDIte, ↓reduceIte] at hchk ⊢
     have hdet := DetRun.single isUniv M w _root_.rfl hchk
     have hhalt : M.IsHalted (if isUniv then Sum.inl .acc else .inl .rej) := by
-      cases isUniv <;> simp only [RandomAccessAltMachine.IsHalted, M, quantMachine,
+      cases isUniv <;> simp only [RandomAccessAltMachine.IsHalted, M,
         Bool.false_eq_true, ↓reduceIte, true_or, or_true]
     have hk : M.kind (if isUniv then Sum.inl .acc else .inl .rej) = .accept ↔ isUniv = true := by
-      cases isUniv <;> simp only [M, quantMachine, Bool.false_eq_true, ↓reduceIte,
-        reduceCtorEq, iff_false, iff_true, not_false_eq_true]
+      cases isUniv <;> simp only [M, Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
     have hf := hdet.finish_halt (by omega : 1 ≤ rem) hhalt hk
     exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, (hf.1 coins hc).2.trans (Nat.zero_le _)⟩, hf.2⟩
 
@@ -5705,15 +5721,14 @@ private theorem compileQuant_spec {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
         by simp only [j.isLt, ↓reduceDIte, Fin.eta]; exact hj⟩⟩
     by_cases hv : v < w.length
     · simp only [hv, ↓reduceDIte] at ha; exact ⟨⟨v, hv⟩, ha⟩
-    · simp only [hv, ↓reduceDIte, Bool.false_eq_true] at ha
+    · simp only [hv, ↓reduceDIte] at ha
   | true =>
     simp only [↓reduceIte, NNF.eval]
     refine ⟨fun hall j => ?_, fun hall v hv2 => ?_⟩
     · have h1 := hall j.val (lt_of_le_of_lt (Nat.le_sub_one_of_lt j.isLt) hn_lt)
       simpa only [j.isLt, ↓reduceDIte, Fin.eta] using h1
     · split_ifs with hv
-      · exact hall ⟨v, hv⟩
-      · rfl
+      exact hall ⟨v, hv⟩
 
 private def compileQuant {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool) (hm : m < K)
     (C : CompiledNNF K (m + 1) ψ) :
@@ -6619,11 +6634,16 @@ private theorem LH_subset_BoundedAltLogTime {α : Type} (enc : α ↪ List Bool)
     simp only [decide_eq_true_eq]
     exact ⟨fun ha => ⟨a, hw₀, ha⟩, fun ⟨a', ha', h⟩ => enc.injective (ha'.trans hw₀.symm) ▸ h⟩
   by_cases hshort : w.length < 2
-  · obtain ⟨hrunsS, haccS⟩ := findMax_short hfm (Ttot := Ttot) (by dsimp only [Ttot]; omega) hshort
-    refine ⟨fun coins hc => ⟨(hrunsS coins hc).1, (hrunsS coins hc).2.trans (Nat.zero_le _)⟩, ?_⟩
-    rcases hw_eq : w with _ | ⟨bFirst, _ | ⟨_, _⟩⟩
-    · rw [hw_eq] at haccS; exact (hmem_dec (hw_def.symm.trans hw_eq)).trans haccS.symm
-    · rw [hw_eq] at haccS
+  · rcases hw_eq : w with _ | ⟨bFirst, _ | ⟨_, _⟩⟩
+    · obtain ⟨hrunsS, haccS⟩ := findMax_short hfm (w := []) (Ttot := Ttot)
+        (by dsimp only [Ttot]; omega) (by decide)
+      rw [hw_eq]
+      exact ⟨fun coins hc => ⟨(hrunsS coins hc).1, (hrunsS coins hc).2.trans (Nat.zero_le _)⟩,
+        (hmem_dec (hw_def.symm.trans hw_eq)).trans haccS.symm⟩
+    · obtain ⟨hrunsS, haccS⟩ := findMax_short hfm (w := [bFirst]) (Ttot := Ttot)
+        (by dsimp only [Ttot]; omega) (by decide)
+      rw [hw_eq]
+      refine ⟨fun coins hc => ⟨(hrunsS coins hc).1, (hrunsS coins hc).2.trans (Nat.zero_le _)⟩, ?_⟩
       cases bFirst <;> exact (hmem_dec (hw_def.symm.trans hw_eq)).trans haccS.symm
     · rw [hw_eq] at hshort; simp only [List.length_cons] at hshort; omega
   · have hw : 2 ≤ w.length := by omega
