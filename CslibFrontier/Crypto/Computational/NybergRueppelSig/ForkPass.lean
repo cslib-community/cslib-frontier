@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Scheme
 public import CslibFrontier.Languages.Probabilistic.Forking
-public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-public import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.EncLen
@@ -198,16 +196,16 @@ enc_structure encNRForkOut : NRForkOut where
         ⟨state.table, word :: state.log, state.count, state.used + 1⟩)
 
 /-- Input tuple to the Nyberg–Rueppel native forking step transition. -/
-abbrev NRStepInput :=
+private abbrev NRStepInput :=
   (F.Desc × ℕ × List Bool × NRForkBanks) × (Bool × List Bool) × NRForkState
 
 /-- Canonical prefix-free bit-string encoding of `NRStepInput`. -/
-abbrev encNRStepInput : NRStepInput F ↪ List Bool :=
+private abbrev encNRStepInput : NRStepInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encUnary (encProd encBits encNRForkBanks)))
     (encProd (encProd encBool encBits) encNRForkState)
 
 /-- The native Nyberg–Rueppel forking step is computable in polynomial time. -/
-theorem computableInPolyTime_nrForkStep :
+private theorem computableInPolyTime_nrForkStep :
     ComputableInPolyTime
       (fun (x : (F.Desc × ℕ × List Bool × NRForkBanks) × (Bool × List Bool) × NRForkState) =>
         F.nrForkStep x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2.1 x.2.2)
@@ -440,16 +438,16 @@ theorem isPPTOn_nrForkRun {k : ℕ} {Control : Type} [Finite Control]
     ⟨idx, challenge, rs.1, rs.2, false, [], []⟩
 
 /-- Input tuple to the Nyberg–Rueppel native forking finalization helper. -/
-abbrev NRFinishInput (F : PrimeOrderGroupFamily) :=
+private abbrev NRFinishInput (F : PrimeOrderGroupFamily) :=
   (F.Desc × ℕ × List Bool × List (List Bool)) × ((List Bool × List Bool) × NRForkState)
 
 /-- Canonical prefix-free bit-string encoding of `NRFinishInput`. -/
-abbrev encNRFinishInput : NRFinishInput F ↪ List Bool :=
+private abbrev encNRFinishInput : NRFinishInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encUnary (encProd encBits (encList encBits))))
     (encProd (encProd encBits encBits) encNRForkState)
 
 /-- The final check of a native Nyberg–Rueppel pass is computable in polynomial time. -/
-theorem computableInPolyTime_nrForkFinish :
+private theorem computableInPolyTime_nrForkFinish :
     ComputableInPolyTime (fun x : NRFinishInput F =>
         F.nrForkFinish x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2)
       (encNRFinishInput F) encNRForkOut := by
@@ -833,13 +831,14 @@ private theorem nrRun_interpret_handler_forge {k : ℕ} {Control : Type}
     (d : F.Desc) {width : ℕ} (fallback : BitString width × List Bool)
     (y : F.Carrier d) (coins : List Bool) (st : NRTypedState width) :
     (interpret (F.nrForkHandler d msgWidth (F.encode d y) fallback)
-      ((F.nrDecodedForger d (savedCoinForger machine (encBitString width) c e keyC keyD n)).forge
+      ((F.schnorrDecodedForger d
+          (savedCoinForger machine (encBitString width) c e keyC keyD n)).forge
         y coins)).run st =
       Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id <$>
         (interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback)
           (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec)
             (op, word)) c e keyC keyD (n, F.encode d y, coins))).run st := by
-  simp only [nrDecodedForger, savedCoinForger]
+  simp only [schnorrDecodedForger, savedCoinForger]
   rw [savedWordReplay_eq_interpret, interpret_interpret, interpret_map, interpret_interpret,
     StateT.run_map]; rfl
 
@@ -857,7 +856,8 @@ theorem eval_nrForkPass {width k : ℕ} {Control : Type}
       PMF.pure (nrForkRunWords (OracleComp.forkingAlgorithm default
         (savedCoinBudget c e keyC keyD n + 1)
         (F.nrForkProgram d msgWidth fallback
-          (F.nrDecodedForger d (savedCoinForger machine (encBitString width) c e keyC keyD n)))
+          (F.schnorrDecodedForger d
+            (savedCoinForger machine (encBitString width) c e keyC keyD n)))
         (y, coins, trs) answers)) := by
   have hR := isQueryBounded_savedWordReplay machine
     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))

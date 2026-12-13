@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
+public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
 public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
@@ -17,6 +18,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -45,8 +48,8 @@ message recovery in the random-oracle model over a `PrimeOrderGroupFamily`:
 * `nrRecoverCommitBits`, `nrSignCoins`, `nrRecoverMsg`, `nrSigVerifyBits`: deterministic bit-level
   Nyberg–Rueppel arithmetic.
 * `nrROMSign`, `nrROMRecover`, `nrROMVerify`: native `FunctionOracleComp` algorithms.
-* `nrEncodedROMScheme`, `nrNativeROMScheme`, `nrWordROMScheme`: ROM signature schemes and their
-  representation adapter `nrDecodedForger`.
+* `nrEncodedROMScheme`, `nrNativeROMScheme`, `nrWordROMScheme`: ROM signature schemes (reusing
+  `schnorrDecodedForger` as the representation adapter).
 
 ## Main results
 
@@ -55,8 +58,11 @@ message recovery in the random-oracle model over a `PrimeOrderGroupFamily`:
   certificates for the deterministic kernels.
 * `isOraclePPTOn_nrROMSign`, `isOraclePPTOn_nrROMRecover`, `isOraclePPTOn_nrROMVerify`: uniform
   strict oracle-PPT certificates.
+* `runWith_nrROMSign_encoded`, `runWith_nrROMRecover_encoded`, `runWith_nrROMVerify_encoded`:
+  exact joint realization laws connecting the native algorithms to `nrEncodedROMScheme` and
+  `nrNativeROMScheme`.
 * `nrWordROMScheme_correctOn`, `nrWordROMScheme_recover_of_sign`: completeness on `msgWidth`-bit
-  messages when `2 ^ msgWidth ≤ 2 ^ width ≤ F.order d`.
+  messages when `2 ^ msgWidth ≤ F.order d`.
 * `closeTo_eufCmaGame_nrNativeROMScheme`, `exists_closeTo_wordEufCmaGame_nrNativeROMScheme`:
   statistical transport and polynomial query budget for native EUF-CMA word forgers.
 -/
@@ -115,13 +121,6 @@ def nrSignCoins (input : F.Desc × List Bool × List Bool × List Bool × List B
   let s := (q + ofBits nonce % q - (r * (ofBits sk % q)) % q) % q
   (r.bits, s.bits)
 
-/-- Helper: `(a % q + q - b % q) % q` agrees with `a - b` in `ZMod q` when `q > 0`. -/
-theorem natCast_mod_sub_mod {q : ℕ} (hq : 0 < q) (a b : ℕ) :
-    (((q + a % q - b % q) % q : ℕ) : ZMod q) = (a : ZMod q) - (b : ZMod q) := by
-  have hb : b % q ≤ q + a % q := (Nat.mod_lt b hq).le.trans (Nat.le_add_right q (a % q))
-  rw [ZMod.natCast_mod, Nat.cast_sub hb, Nat.cast_add, ZMod.natCast_self, zero_add,
-    ZMod.natCast_mod, ZMod.natCast_mod]
-
 /-- On encoded scalars `x, k : ZMod (F.order d)`, `nrSignCoins` produces the encoded
 Nyberg–Rueppel signature scalars matching `NybergRueppelSig.sign`. -/
 @[simp] theorem nrSignCoins_encScalar (d : F.Desc) (x k : ZMod (F.order d))
@@ -131,7 +130,7 @@ Nyberg–Rueppel signature scalars matching `NybergRueppelSig.sign`. -/
         F.encScalar d (k - ((ofBits msg : ZMod (F.order d)) +
           (ofBits roOut : ZMod (F.order d))) * x)) := by
   simp only [nrSignCoins, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits]
-  have hq : 0 < F.order d := (F.prime_order d).pos
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hr : ((ofBits msg + ofBits roOut) % F.order d) =
       ((ofBits msg : ZMod (F.order d)) + (ofBits roOut : ZMod (F.order d))).val := by
     rw [← ZMod.val_natCast, Nat.cast_add]
@@ -143,8 +142,9 @@ Nyberg–Rueppel signature scalars matching `NybergRueppelSig.sign`. -/
         ((ofBits msg + ofBits roOut) % F.order d * (x.val % F.order d)) % F.order d : ℕ) :
         ZMod (F.order d)) =
         k - ((ofBits msg : ZMod (F.order d)) + (ofBits roOut : ZMod (F.order d))) * x := by
-      rw [← ZMod.natCast_mod, natCast_mod_sub_mod hq, Nat.cast_mul, ZMod.natCast_zmod_val,
-        ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val]
+      rw [← ZMod.natCast_mod, Nat.add_comm (F.order d), ZMod.natCast_add_sub_mod_eq_sub,
+        ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val, ZMod.natCast_mod,
+        ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val]
     simpa [ZMod.val_natCast] using congrArg ZMod.val hcast
   rw [← hr, hs]
 
@@ -208,9 +208,11 @@ theorem nrRecoverMsg_eq_some_iff (d : F.Desc) {msgWidth : ℕ} (hmw : 2 ^ msgWid
           (ofBits msg : ZMod (F.order d)) := by
   set q := F.order d
   have hq : 0 < q := (F.prime_order d).pos
+  have : NeZero q := ⟨(F.prime_order d).ne_zero⟩
   set mVal := (q + ofBits rWord % q - ofBits roOut % q) % q
-  have hmZ : (mVal : ZMod q) = (ofBits rWord : ZMod q) - (ofBits roOut : ZMod q) :=
-    natCast_mod_sub_mod hq (ofBits rWord) (ofBits roOut)
+  have hmZ : (mVal : ZMod q) = (ofBits rWord : ZMod q) - (ofBits roOut : ZMod q) := by
+    simpa only [mVal, Nat.add_comm q, ZMod.natCast_mod] using
+      ZMod.natCast_add_sub_mod_eq_sub q (ofBits rWord % q) (ofBits roOut)
   have hmLt : mVal < q := Nat.mod_lt _ hq
   constructor
   · intro h
@@ -241,13 +243,14 @@ theorem eq_of_nrRecoverMsg_eq_some (d : F.Desc) (msgWidth : ℕ)
     msg.length = msgWidth ∧
       (ofBits rWord : ZMod (F.order d)) - (ofBits roOut : ZMod (F.order d)) =
         (ofBits msg : ZMod (F.order d)) := by
-  have hq : 0 < F.order d := (F.prime_order d).pos
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   simp only [nrRecoverMsg] at h
   split_ifs at h with hlt
   · simp only [Option.some.injEq] at h
     subst h
     refine ⟨Cslib.BitString.length_lowBits msgWidth _, ?_⟩
-    rw [ofBits_lowBits hlt, natCast_mod_sub_mod hq]
+    rw [ofBits_lowBits hlt, Nat.add_comm (F.order d), ZMod.natCast_add_sub_mod_eq_sub,
+      ZMod.natCast_mod]
 
 /-- Forward implication of `nrSigVerifyBits = true`. -/
 theorem eq_of_nrSigVerifyBits_eq_true (d : F.Desc) (msgWidth : ℕ)
@@ -257,15 +260,6 @@ theorem eq_of_nrSigVerifyBits_eq_true (d : F.Desc) (msgWidth : ℕ)
       (ofBits rWord : ZMod (F.order d)) - (ofBits roOut : ZMod (F.order d)) =
         (ofBits msg : ZMod (F.order d)) :=
   F.eq_of_nrRecoverMsg_eq_some d msgWidth (by simpa [nrSigVerifyBits] using h)
-
-/-- Characterization of `nrSigVerifyBits = true` when `2 ^ msgWidth ≤ F.order d`. -/
-theorem nrSigVerifyBits_eq_true_iff (d : F.Desc) {msgWidth : ℕ} (hmw : 2 ^ msgWidth ≤ F.order d)
-    (msg rWord roOut : List Bool) :
-    F.nrSigVerifyBits (d, msgWidth, msg, rWord, roOut) = true ↔
-      msg.length = msgWidth ∧
-        (ofBits rWord : ZMod (F.order d)) - (ofBits roOut : ZMod (F.order d)) =
-          (ofBits msg : ZMod (F.order d)) := by
-  simpa [nrSigVerifyBits] using F.nrRecoverMsg_eq_some_iff d hmw msg rWord roOut
 
 /-! ### Native `FunctionOracleComp` signing, recovery, and verification -/
 
@@ -354,6 +348,75 @@ noncomputable def nrNativeROMScheme (n : ℕ) (d : F.Desc) (width msgWidth : ℕ
   F.nrEncodedROMScheme d width msgWidth (ProbComp.eval (F.schnorrSigKeyGen n d))
     ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)
 
+/-- The native signer realizes `nrEncodedROMScheme` (and in particular `nrNativeROMScheme`) with
+the actual scalar-nonce law, retaining arbitrary external state under any typed-width hash
+handler. -/
+theorem runWith_nrROMSign_encoded (d : F.Desc) {width : ℕ} (msgWidth : ℕ)
+    (keyLaw : PMF (List Bool × List Bool)) (n : ℕ) (sk msg : List Bool)
+    {Store : Type} (reply : List Bool → StateT Store PMF (BitString width)) (state : Store) :
+    ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+      (F.nrROMSign n d width msgWidth sk msg) state =
+      ((F.nrEncodedROMScheme d width msgWidth keyLaw
+        ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)).signCoins sk msg).bind
+          fun k => OracleComp.runWith reply
+            ((F.nrEncodedROMScheme d width msgWidth keyLaw
+              ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)).sign sk msg k)
+            state := by
+  unfold nrROMSign nrEncodedROMScheme
+  dsimp only
+  by_cases hm : (msg.length == msgWidth) = true
+  · simp only [hm, ite_true, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+      PMF.bind_map]
+    congr 1 with k : 1
+    have hnonce : (k % F.order d).bits = F.encScalar d (k : ZMod (F.order d)) := by
+      simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
+    simp only [Function.comp_def, hnonce, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_comp,
+      OracleComp.runWith_map, OracleComp.runWith_query]
+    congr 1 with answer : 1
+    rcases answer with ⟨c, st⟩
+    have hc : (List.ofFn c).take width = List.ofFn c := List.take_of_length_le (by simp)
+    simp [hc, Prod.map_apply]
+  · simp only [hm, Bool.false_eq_true, ite_false, ProbOracleComp.runWith_pure,
+      OracleComp.runWith_pure, PMF.bind_const]
+
+/-- The native message-recovery algorithm realizes the encoded recovery query for every outer
+signature word and every starting state under any typed-width hash handler. -/
+theorem runWith_nrROMRecover_encoded (d : F.Desc) {width : ℕ} (msgWidth : ℕ)
+    (pk sig : List Bool) {Store : Type}
+    (reply : List Bool → StateT Store PMF (BitString width)) (state : Store) :
+    ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+      (F.nrROMRecover d width msgWidth pk sig) state =
+      let rs := (Decoder.bits.pair Decoder.bits).decode sig
+      OracleComp.runWith reply
+        ((fun c => F.nrRecoverMsg (d, msgWidth, rs.1, List.ofFn c)) <$>
+          query (F.nrRecoverCommitBits (d, pk, rs.1, rs.2))) state := by
+  simp only [nrROMRecover, Function.comp_def, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+    PMF.bind_map, PMF.map_comp, OracleComp.runWith_map, OracleComp.runWith_query]
+  congr 1 with answer : 1
+  rcases answer with ⟨c, st⟩
+  have hc : (List.ofFn c).take width = List.ofFn c := List.take_of_length_le (by simp)
+  simp [hc, Prod.map_apply]
+
+/-- The native verifier realizes `nrEncodedROMScheme` (and in particular `nrNativeROMScheme`) for
+every outer signature word and every starting state under any typed-width hash handler. -/
+theorem runWith_nrROMVerify_encoded (d : F.Desc) {width : ℕ} (msgWidth : ℕ)
+    (keyLaw : PMF (List Bool × List Bool)) (nonceLaw : PMF (ZMod (F.order d)))
+    (pk msg sig : List Bool) {Store : Type}
+    (reply : List Bool → StateT Store PMF (BitString width)) (state : Store) :
+    ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+      (F.nrROMVerify d width msgWidth pk msg sig) state =
+      OracleComp.runWith reply
+        ((F.nrEncodedROMScheme d width msgWidth keyLaw nonceLaw).verify pk msg sig) state := by
+  rw [nrROMVerify, ProbOracleComp.runWith_map, F.runWith_nrROMRecover_encoded d msgWidth pk sig
+    reply state]
+  simp only [nrEncodedROMScheme, nrSigVerifyBits, OracleComp.runWith_map, PMF.map_comp]
+  rfl
+
 /-- Ideal word Nyberg–Rueppel scheme with group-carrier public keys and uniform keys and nonces. -/
 noncomputable def nrWordROMScheme (d : F.Desc) (width msgWidth : ℕ) :
     Scheme (F.Carrier d) (ZMod (F.order d) × F.Carrier d) (List Bool)
@@ -373,7 +436,7 @@ noncomputable def nrWordROMScheme (d : F.Desc) (width msgWidth : ℕ) :
 /-- Under a shared lazy random oracle, signing an admissible `msgWidth`-bit message and recovering
 from the resulting signature yields `some msg` from any starting cache. -/
 theorem nrWordROMScheme_recover_of_sign (d : F.Desc) {width msgWidth : ℕ}
-    (hwq : 2 ^ width ≤ F.order d) (hmw : msgWidth ≤ width)
+    (hmw : 2 ^ msgWidth ≤ F.order d)
     (x k : ZMod (F.order d)) (msg : List Bool) (hmsg : msg.length = msgWidth)
     (cache : List (List Bool × BitString width))
     {rWord sWord : List Bool} {sigCache : List (List Bool × BitString width)}
@@ -386,7 +449,6 @@ theorem nrWordROMScheme_recover_of_sign (d : F.Desc) {width msgWidth : ℕ}
         query (F.nrRecoverCommitBits (d, F.encode d (x • F.generator d),
           rWord, sWord)))).run sigCache).support) :
     recOut.1 = some msg := by
-  have hbound : 2 ^ msgWidth ≤ F.order d := (Nat.pow_le_pow_right (by decide) hmw).trans hwq
   have hm : msg.length == msgWidth := beq_iff_eq.mpr hmsg
   simp only [nrWordROMScheme, hm, ite_true, interp_norm, StateT.run_map, pmf_norm,
     nrSignCoins_encScalar] at hsigned
@@ -407,13 +469,13 @@ theorem nrWordROMScheme_recover_of_sign (d : F.Desc) {width msgWidth : ℕ}
   simp only [interp_norm, StateT.run_map, PMF.monad_map_eq_map] at hrec
   rw [run_oracle_of_lookup_eq_some hlu, PMF.pure_map, PMF.mem_support_pure_iff] at hrec
   rw [hrec]
-  exact (F.nrRecoverMsg_eq_some_iff d hbound msg _ (List.ofFn c)).mpr
+  exact (F.nrRecoverMsg_eq_some_iff d hmw msg _ (List.ofFn c)).mpr
     ⟨hmsg, by simp [encScalar, ofBits_bits]⟩
 
 /-- Honest Nyberg–Rueppel signatures on `msgWidth`-bit messages verify with probability `1` under
-the shared lazy random oracle whenever `2 ^ msgWidth ≤ 2 ^ width ≤ F.order d`. -/
+the shared lazy random oracle whenever `2 ^ msgWidth ≤ F.order d`. -/
 theorem nrWordROMScheme_correctOn (d : F.Desc) {width msgWidth : ℕ}
-    (hwq : 2 ^ width ≤ F.order d) (hmw : msgWidth ≤ width) :
+    (hmw : 2 ^ msgWidth ≤ F.order d) :
     (F.nrWordROMScheme d width msgWidth).CorrectOn (fun msg => msg.length = msgWidth) := by
   rintro ⟨u, ⟨x, u'⟩⟩ hkey msg hmsg k _ cache ⟨⟨rWord, sWord⟩, sigCache⟩ hsigned verified hverified
   simp only [nrWordROMScheme, schnorrKeyGen, PMF.map_comp, PMF.mem_support_map_iff] at hkey
@@ -423,7 +485,7 @@ theorem nrWordROMScheme_correctOn (d : F.Desc) {width msgWidth : ℕ}
   simp only [nrWordROMScheme, nrSigVerifyBits, interp_norm, StateT.run_map, pmf_norm,
     PMF.mem_support_map_iff] at hverified
   obtain ⟨⟨c, cache'⟩, hc, rfl⟩ := hverified
-  have hrm := F.nrWordROMScheme_recover_of_sign d hwq hmw α k msg hmsg cache hsigned
+  have hrm := F.nrWordROMScheme_recover_of_sign d hmw α k msg hmsg cache hsigned
     (recOut := (F.nrRecoverMsg (d, msgWidth, rWord, List.ofFn c), cache'))
     (by
       simpa only [interp_norm, StateT.run_map, pmf_norm, PMF.mem_support_map_iff] using
@@ -432,38 +494,6 @@ theorem nrWordROMScheme_correctOn (d : F.Desc) {width msgWidth : ℕ}
   simp [hrm]
 
 /-! ### Representation adapter and statistical transport -/
-
-/-- Adapt an existing word forger to `nrWordROMScheme`: encode the canonical public key and
-signing replies, and total-decode the final signature word. -/
-def nrDecodedForger (d : F.Desc) {Digest : Type}
-    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest) :
-    Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) Digest where
-  Coins := A.Coins
-  coins := A.coins
-  forge u coins := Prod.map id (Decoder.bits.pair Decoder.bits).decode <$>
-    interpret (sumHandler
-      (fun msg => encProd encBits encBits <$>
-        query (spec := ForgerSpec _ _ _ Digest) (Sum.inl msg))
-      (fun word => query (spec := ForgerSpec _ _ _ Digest) (Sum.inr word)))
-      (A.forge (F.encode d u) coins)
-
-/-- Both call budgets are preserved on every public key and every forger coin value. -/
-theorem callBounded_nrDecodedForger (d : F.Desc) {Digest : Type}
-    {A : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest} {Qs Qro : ℕ}
-    (hA : A.CallBounded Qs Qro) : (F.nrDecodedForger d A).CallBounded Qs Qro := by
-  intro u coins
-  have hroute (cost : List Bool ⊕ List Bool → ℕ) (q : List Bool ⊕ List Bool) :
-      IsCostBounded cost (sumHandler
-        (fun msg => encProd encBits encBits <$>
-          query (spec := ForgerSpec _ _ _ Digest) (Sum.inl msg))
-        (fun word => query (spec := ForgerSpec _ _ _ Digest) (Sum.inr word)) q) (cost q) := by
-    cases q with
-    | inl _ => exact (isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query _)
-    | inr _ => exact IsCostBounded.query _
-  exact ⟨(isCostBounded_map_iff _ _ _).mpr
-      (IsCostBounded.interpret (hroute signingCost) (hA (F.encode d u) coins).1),
-    (isCostBounded_map_iff _ _ _).mpr
-      (IsCostBounded.interpret (hroute hashCost) (hA (F.encode d u) coins).2)⟩
 
 private theorem nrEncodedROMScheme_keyGen_ideal (d : F.Desc) (width msgWidth : ℕ)
     (nonceLaw : PMF (ZMod (F.order d))) :
@@ -503,12 +533,12 @@ private theorem runWith_nrDecodedForger (d : F.Desc) (width msgWidth : ℕ)
     (x : ZMod (F.order d)) (u pk : F.Carrier d) (coins : A.Coins)
     (state : List (List Bool × BitString width) × List (List Bool)) :
     runWith (handler (F.nrWordROMScheme d width msgWidth) (x, u))
-      ((F.nrDecodedForger d A).forge pk coins) state =
+      ((F.schnorrDecodedForger d A).forge pk coins) state =
       (runWith (handler (F.nrEncodedROMScheme d width msgWidth keyLaw
         (PMF.uniformOfFintype (ZMod (F.order d)))) (F.encScalar d x))
         (A.forge (F.encode d pk) coins) state).map
           (Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id) := by
-  unfold nrDecodedForger
+  unfold schnorrDecodedForger
   rw [runWith_map]
   congr 1
   rw [← OracleComp.substitute_eq_interpret, OracleComp.runWith_substitute]
@@ -531,7 +561,7 @@ theorem eufCmaGame_nrEncodedROMScheme_eq (d : F.Desc) (width msgWidth : ℕ)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString width)) :
     eufCmaGame (F.nrEncodedROMScheme d width msgWidth (F.schnorrIdealKeyGen d)
       (PMF.uniformOfFintype (ZMod (F.order d)))) A =
-      eufCmaGame (F.nrWordROMScheme d width msgWidth) (F.nrDecodedForger d A) := by
+      eufCmaGame (F.nrWordROMScheme d width msgWidth) (F.schnorrDecodedForger d A) := by
   unfold eufCmaGame
   rw [F.nrEncodedROMScheme_keyGen_ideal d width msgWidth]
   simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
@@ -545,7 +575,7 @@ theorem eufCmaGame_nrEncodedROMScheme_eq (d : F.Desc) (width msgWidth : ℕ)
     (A.forge (F.encode d keys.1) coins) ([], [])]
   rw [← OracleComp.runWith_eq_run_interpret
     (handler (F.nrWordROMScheme d width msgWidth) keys.2)
-    ((F.nrDecodedForger d A).forge keys.1 coins) ([], [])]
+    ((F.schnorrDecodedForger d A).forge keys.1 coins) ([], [])]
   rw [F.runWith_nrDecodedForger d width msgWidth (F.schnorrIdealKeyGen d) A
     keys.2.1 keys.2.2 keys.1 coins ([], []), PMF.bind_map]
   apply PMF.bind_congr_on_support
@@ -587,7 +617,7 @@ theorem closeTo_eufCmaGame_nrNativeROMScheme (d : F.Desc) (n width msgWidth : �
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString width))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
     CloseTo (eufCmaGame (F.nrNativeROMScheme n d width msgWidth) A)
-      (eufCmaGame (F.nrWordROMScheme d width msgWidth) (F.nrDecodedForger d A))
+      (eufCmaGame (F.nrWordROMScheme d width msgWidth) (F.schnorrDecodedForger d A))
       ((Qs + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   unfold nrNativeROMScheme
   rw [← F.eufCmaGame_nrEncodedROMScheme_eq d width msgWidth A]
@@ -597,11 +627,9 @@ theorem closeTo_eufCmaGame_nrNativeROMScheme (d : F.Desc) (n width msgWidth : �
       handler (F.nrEncodedROMScheme d width msgWidth (F.schnorrIdealKeyGen d)
         ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk :=
     funext fun q => funext fun _ => by cases q <;> rfl
-  have hcontains (log : List (List Bool)) (msg : List Bool) :
-      @List.contains (List Bool) instBEqOfDecidableEq log msg = log.contains msg :=
-    Bool.eq_iff_iff.mpr (by simp)
   unfold eufCmaGame
-  simp only [PMF.monad_bind_eq_bind, hhandler, hcontains]
+  simp only [PMF.monad_bind_eq_bind, hhandler,
+    List.contains_beq_congr instBEqOfDecidableEq List.instBEq]
   simpa only [nrEncodedROMScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm,
     OracleComp.runWith_eq_run_interpret] using
@@ -637,7 +665,7 @@ theorem exists_closeTo_wordEufCmaGame_nrNativeROMScheme
           (wordEufCmaGame (encBitString (width n))
             (F.nrNativeROMScheme n (description n) (width n) (msgWidth n)) (program n))
           (eufCmaGame (F.nrWordROMScheme (description n) (width n) (msgWidth n))
-            (F.nrDecodedForger (description n) A))
+            (F.schnorrDecodedForger (description n) A))
           ((budget + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   obtain ⟨genC, genD, hgenLength⟩ := F.isPPTOn_schnorrSigKeyGen.length_le
   obtain ⟨keyC, keyD, hinputBound⟩ := polynomiallyBounded_iff_le.mp

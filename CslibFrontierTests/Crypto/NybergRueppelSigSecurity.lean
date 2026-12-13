@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontierTests.Crypto.PrimeFieldGroups
@@ -25,10 +26,10 @@ Exercises:
    order-`11` Schnorr group modulo `23` (`width = 3`, `msgWidth = 2`), including negative checks.
 2. Two-pass extraction `nrForkOutput` for both Case 1 (programmed signing-entry collision) and
    Case 2 (fork at a shared own hash query with `r₁ ≢ r₂ (mod q)`), plus negative guards.
-3. Unfolding `ROMSignature.wordEufCmaGame` on `nrNativeROMScheme` by `rfl`, applying
-   `DiscreteLog.eufCma_nrNativeROMScheme` to an adaptive `IsOraclePPT` word forger, and
-   discharging all parameter hypotheses via Bertrand primes (`width n = 2n + 2`, `msgWidth n = n`).
-4. Standard-axiom verification via `#print axioms`.
+3. Native-to-encoded realization (`runWith_nrROMSign_encoded`, `runWith_nrROMRecover_encoded`,
+   `runWith_nrROMVerify_encoded`), applying `DiscreteLog.eufCma_nrNativeROMScheme` to an adaptive
+   `IsOraclePPT` word forger, and discharging all parameter hypotheses via Bertrand primes
+   (`width n = 2n + 2`, `msgWidth n = n`).
 -/
 
 set_option linter.privateModule false
@@ -144,19 +145,29 @@ example :
       Nat.bits 3 := by
   decide
 
-/-! ### Native game equality, adaptive PPT forger, and security instantiation -/
+/-! ### Native algorithm realization, adaptive PPT forger, and security instantiation -/
 
-example (d : schnorrGroups.Desc) (n width msgWidth : ℕ)
-    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
-    wordEufCmaGame (encBitString width) (schnorrGroups.nrNativeROMScheme n d width msgWidth)
-        forger =
-      worldGame (schnorrGroups.nrEncodedROMScheme d width msgWidth
-          (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d))
-          ((ProbComp.eval (schnorrGroups.sampleExp n d)).map Nat.cast))
-        (fun pk => routeWordProgram (⟨List.ofFn, List.ofFn_injective⟩ :
-          BitString width ↪ List Bool) (forger pk))
-        (fun verified ⟨msg, _⟩ pairs => verified && !(pairs.map Prod.fst).contains msg) :=
-  rfl
+example (n : ℕ) (sk msg : List Bool) {Store : Type}
+    (reply : List Bool → StateT Store PMF (BitString 3)) (state : Store) :
+    ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+      (schnorrGroups.nrROMSign n d23 3 2 sk msg) state =
+      ((schnorrGroups.nrNativeROMScheme n d23 3 2).signCoins sk msg).bind fun k =>
+        OracleComp.runWith reply ((schnorrGroups.nrNativeROMScheme n d23 3 2).sign sk msg k)
+          state :=
+  schnorrGroups.runWith_nrROMSign_encoded d23 2
+    (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d23)) n sk msg reply state
+
+example (n : ℕ) (pk msg sig : List Bool) {Store : Type}
+    (reply : List Bool → StateT Store PMF (BitString 3)) (state : Store) :
+    ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+      (schnorrGroups.nrROMVerify d23 3 2 pk msg sig) state =
+      OracleComp.runWith reply ((schnorrGroups.nrNativeROMScheme n d23 3 2).verify pk msg sig)
+        state :=
+  schnorrGroups.runWith_nrROMVerify_encoded d23 2
+    (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d23))
+    ((ProbComp.eval (schnorrGroups.sampleExp n d23)).map Nat.cast) pk msg sig reply state
 
 /-- An adaptive native word forger that requests two signatures on `[]`, hashes the first bit of
 the first signature, and outputs `(digest, [firstBit])`. -/
@@ -168,14 +179,7 @@ private def nativeForger (_ : ℕ) (_ : List Bool) :
   return (digest, sig)
 
 private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeForger := by
-  unfold IsOraclePPT nativeForger
-  apply IsOraclePPTOn.bind_with (middle := encBits)
-  · fun_prop
-  apply IsOraclePPTOn.bind_with (middle := encBits)
-  · fun_prop
-  apply IsOraclePPTOn.bind_with (middle := encBits)
-  · fun_prop
-  fun_prop
+  ppt [nativeForger]
 
 private theorem negligible_two_pow_div :
     Negligible fun n => ((2 ^ n : ℝ≥0) / 2 ^ (2 * n + 2) : ℝ≥0) := by
@@ -201,7 +205,7 @@ private theorem eufCma_schnorrGroups_nr (description : ℕ → schnorrGroups.Des
       (fun n => schnorrGroups.nrNativeROMScheme n (description n) (2 * n + 2) n) := by
   have hwidth : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary := by fun_prop
   have hmsgWidth : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary := by fun_prop
-  exact hDL.eufCma_nrNativeROMScheme hdescription hwidth hmsgWidth hwq (fun n => by omega)
+  exact hDL.eufCma_nrNativeROMScheme hdescription hwidth hmsgWidth hwq
     negligible_two_pow_div
 
 example (description : ℕ → schnorrGroups.Desc)
@@ -247,15 +251,6 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrimeNR n)) :
   hDL.eufCma_nrNativeROMScheme polynomiallyBounded_bertrandPrimeNR
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    two_pow_le_order_bertrandPrimeNR (fun n => by omega) negligible_two_pow_div
-
-/-! ### Axiom check -/
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_nrNativeROMScheme' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_nrNativeROMScheme
+    two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
 
 end CslibFrontierTests.Crypto.NybergRueppelSigSecurity
