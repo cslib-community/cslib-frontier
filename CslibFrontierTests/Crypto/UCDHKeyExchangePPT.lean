@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
 import CslibFrontierTests.Crypto.UCDHKeyExchange
 
@@ -362,6 +363,7 @@ execution, and admissibility checks without `DDH` (any finite/constant setup fai
 namespace CslibFrontierTests.Crypto.UCMultiDHKeyExchange
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal ENNReal
 open CslibFrontierTests.Crypto.UCDHKeyExchange
   (d23_ne_d47 td23 td47 twoDescDecoder twoSchnorrGroups)
 
@@ -623,5 +625,347 @@ example :
       (dummyAdversary 2 (DhMultiRealQ Bool) (DhMultiRealR twoSchnorrGroups)) 1 [] PUnit.unit rfl
   · simpa using eval_exec_dhMultiReal_params47 passiveAdv 0 [] PUnit.unit rfl
   · simpa using eval_exec_dhMultiReal_params47 passiveAdv 1 [] PUnit.unit rfl
+
+/-! ### Concrete `RuntimeBudget`, linear-`m` vs tight DDH, and impossibility checks -/
+
+private noncomputable def twoGroupStepCheck (a : ℕ) (d : twoSchnorrGroups.Desc)
+    (u v w : List Bool) : Bool :=
+  if u == twoSchnorrGroups.smul
+      (d, a, twoSchnorrGroups.encode d (twoSchnorrGroups.generator d)) then
+    if twoSchnorrGroups.isElem (d, v) then w == twoSchnorrGroups.smul (d, a, v) else false
+  else false
+
+private noncomputable def twoGroupDDHCheckAux :
+    ℕ → twoSchnorrGroups.Desc → List Bool → List Bool → List Bool → Bool
+  | 0, _, _, _, _ => false
+  | a + 1, d, u, v, w =>
+    if twoGroupDDHCheckAux a d u v w then true else twoGroupStepCheck a d u v w
+
+private noncomputable def twoGroupDDHCheck (d : twoSchnorrGroups.Desc)
+    (u v w : List Bool) : Bool :=
+  twoGroupDDHCheckAux 23 d u v w
+
+private theorem twoGroupStepCheck_eq_true_iff (a : ℕ) (d : twoSchnorrGroups.Desc)
+    (u v w : List Bool) :
+    twoGroupStepCheck a d u v w = true ↔
+      u = twoSchnorrGroups.smul
+          (d, a, twoSchnorrGroups.encode d (twoSchnorrGroups.generator d)) ∧
+        twoSchnorrGroups.isElem (d, v) = true ∧ w = twoSchnorrGroups.smul (d, a, v) := by
+  unfold twoGroupStepCheck
+  split_ifs with hu hv <;> simp_all [beq_iff_eq]
+
+private theorem twoGroupDDHCheckAux_eq_true_iff (n : ℕ) (d : twoSchnorrGroups.Desc)
+    (u v w : List Bool) :
+    twoGroupDDHCheckAux n d u v w = true ↔
+      ∃ a < n, twoGroupStepCheck a d u v w = true := by
+  induction n with
+  | zero => simp [twoGroupDDHCheckAux]
+  | succ k ih =>
+    unfold twoGroupDDHCheckAux
+    by_cases hk : twoGroupDDHCheckAux k d u v w = true
+    · obtain ⟨a, ha, hstep⟩ := ih.mp hk
+      simp only [hk, ↓reduceIte, true_iff]
+      exact ⟨a, Nat.lt_succ_of_lt ha, hstep⟩
+    · simp only [hk]
+      constructor
+      · intro hstep; exact ⟨k, Nat.lt_succ_self k, hstep⟩
+      · rintro ⟨a, ha, hstep⟩
+        rcases Nat.lt_succ_iff_lt_or_eq.mp ha with hlt | rfl
+        · exact absurd (ih.mpr ⟨a, hlt, hstep⟩) hk
+        · exact hstep
+
+private theorem twoSchnorrGroups_order_le (d : twoSchnorrGroups.Desc) :
+    twoSchnorrGroups.order d ≤ 23 := by
+  rcases d with ⟨raw, rfl | rfl⟩ <;>
+    simp [twoSchnorrGroups, schnorrDecodableGroups, schnorrGroups,
+      CslibFrontierTests.Crypto.UCDHKeyExchange.d23,
+      CslibFrontierTests.Crypto.UCDHKeyExchange.d47]
+
+private theorem twoGroupDDHCheck_real (κ : ℕ) :
+    ∀ d ∈ (sampleTwoGen κ).eval.support, ∀ a b : ZMod (twoSchnorrGroups.order d),
+      twoGroupDDHCheck d (twoSchnorrGroups.encode d (a • twoSchnorrGroups.generator d))
+        (twoSchnorrGroups.encode d (b • twoSchnorrGroups.generator d))
+        (twoSchnorrGroups.encode d ((a * b) • twoSchnorrGroups.generator d)) = true := by
+  intro d _ a b
+  unfold twoGroupDDHCheck
+  rw [twoGroupDDHCheckAux_eq_true_iff]
+  refine ⟨a.val, lt_of_lt_of_le (ZMod.val_lt a) (twoSchnorrGroups_order_le d), ?_⟩
+  rw [twoGroupStepCheck_eq_true_iff]
+  refine ⟨?_, twoSchnorrGroups.isElem_encode d _, ?_⟩
+  · rw [twoSchnorrGroups.smul_encode, ZMod.natCast_zmod_val a]
+  · rw [twoSchnorrGroups.smul_encode, ZMod.natCast_zmod_val a, smul_smul]
+
+private theorem twoGroupDDHCheck_uniq (d : twoSchnorrGroups.Desc) (u v w₁ w₂ : List Bool)
+    (h₁ : twoGroupDDHCheck d u v w₁ = true) (h₂ : twoGroupDDHCheck d u v w₂ = true) :
+    w₁ = w₂ := by
+  unfold twoGroupDDHCheck at h₁ h₂
+  rw [twoGroupDDHCheckAux_eq_true_iff] at h₁ h₂
+  obtain ⟨a₁, _, h₁'⟩ := h₁
+  obtain ⟨a₂, _, h₂'⟩ := h₂
+  rw [twoGroupStepCheck_eq_true_iff] at h₁' h₂'
+  rcases h₁' with ⟨hu₁, hv, hw₁⟩
+  rcases h₂' with ⟨hu₂, _, hw₂⟩
+  have heq_u :
+      twoSchnorrGroups.smul (d, a₁, twoSchnorrGroups.encode d (twoSchnorrGroups.generator d)) =
+      twoSchnorrGroups.smul (d, a₂, twoSchnorrGroups.encode d (twoSchnorrGroups.generator d)) :=
+    hu₁.symm.trans hu₂
+  rw [twoSchnorrGroups.smul_encode, twoSchnorrGroups.smul_encode] at heq_u
+  have ha : (a₁ : ZMod (twoSchnorrGroups.order d)) = (a₂ : ZMod (twoSchnorrGroups.order d)) :=
+    twoSchnorrGroups.smul_generator_injective d (twoSchnorrGroups.encode_injective d heq_u)
+  obtain ⟨y, _, rfl⟩ := twoSchnorrGroups.exists_decode_eq_some_of_isElem hv
+  rw [hw₁, hw₂, twoSchnorrGroups.smul_encode, twoSchnorrGroups.smul_encode, ha]
+
+private theorem computableInPolyTime_twoGroupDDHCheck :
+    ComputableInPolyTime (fun x : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool =>
+      twoGroupDDHCheck x.1 x.2.1 x.2.2.1 x.2.2.2)
+      (encProd twoSchnorrGroups.encDesc (encProd encBits (encProd encBits encBits))) encBool := by
+  let enc := encProd twoSchnorrGroups.encDesc (encProd encBits (encProd encBits encBits))
+  let x := ComputableInPolyTime.id' (encIn := enc)
+  have hd : ComputableInPolyTime
+      (fun p : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool => p.1)
+      enc twoSchnorrGroups.encDesc := x.fst'
+  have hu : ComputableInPolyTime
+      (fun p : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool => p.2.1)
+      enc encBits := x.snd'.fst'
+  have hv : ComputableInPolyTime
+      (fun p : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool => p.2.2.1)
+      enc encBits := x.snd'.snd'.fst'
+  have hw : ComputableInPolyTime
+      (fun p : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool => p.2.2.2)
+      enc encBits := x.snd'.snd'.snd'
+  have hg := twoSchnorrGroups.computableInPolyTime_encode_generator hd
+  have hvis := twoSchnorrGroups.computableInPolyTime_isElem_app hd hv
+  have hstep : ∀ a : ℕ, ComputableInPolyTime
+      (fun p : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool =>
+        twoGroupStepCheck a p.1 p.2.1 p.2.2.1 p.2.2.2) enc encBool := fun a => by
+    have hsm1 := twoSchnorrGroups.computableInPolyTime_smul_comp hd (.const a) hg
+    have hsm2 := twoSchnorrGroups.computableInPolyTime_smul_comp hd (.const a) hv
+    exact (ComputableInPolyTime.beq hu hsm1).ite'
+      (hvis.ite' (ComputableInPolyTime.beq hw hsm2) (.const false)) (.const false)
+  have haux : ∀ n : ℕ, ComputableInPolyTime
+      (fun p : twoSchnorrGroups.Desc × List Bool × List Bool × List Bool =>
+        twoGroupDDHCheckAux n p.1 p.2.1 p.2.2.1 p.2.2.2) enc encBool := fun n => by
+    induction n with
+    | zero => exact .const false
+    | succ k ih => exact ih.ite' (.const true) (hstep k)
+  exact haux 23
+
+private theorem sampleTwoGen_invOrder_le (κ : ℕ) :
+    (∑' d : twoSchnorrGroups.Desc,
+      (sampleTwoGen κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      (11 : ℝ≥0)⁻¹ := by
+  let d₀ : twoSchnorrGroups.Desc := if κ == 0 then td23 else td47
+  have hev : (sampleTwoGen κ).eval = PMF.pure d₀ := by
+    simp [sampleTwoGen, d₀, ProbComp.eval_pure]
+  rw [hev]
+  have hts : (∑' d : twoSchnorrGroups.Desc,
+      PMF.pure d₀ d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹) =
+      (twoSchnorrGroups.order d₀ : ℝ≥0∞)⁻¹ := by
+    simp [PMF.pure_apply]
+  rw [hts]
+  have h11 : 11 ≤ twoSchnorrGroups.order d₀ := by
+    cases hκ : (κ == 0) <;>
+      simp [d₀, hκ, twoSchnorrGroups, schnorrDecodableGroups, schnorrGroups, td23, td47,
+        CslibFrontierTests.Crypto.UCDHKeyExchange.d23,
+        CslibFrontierTests.Crypto.UCDHKeyExchange.d47]
+  have hle : (twoSchnorrGroups.order d₀ : ℝ≥0∞)⁻¹ ≤ ((11 : ℝ≥0) : ℝ≥0∞)⁻¹ :=
+    ENNReal.inv_le_inv.mpr (by exact_mod_cast h11)
+  have hnn : ((twoSchnorrGroups.order d₀ : ℝ≥0∞)⁻¹).toNNReal ≤
+      (((11 : ℝ≥0) : ℝ≥0∞)⁻¹).toNNReal :=
+    ENNReal.toNNReal_mono (by simp) hle
+  simpa only [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, ENNReal.toNNReal_coe] using hnn
+
+-- Impossibility separations on `twoSchnorrGroups` (`ucWithinCalls ≥ 7`, `ConcreteWitness`, and
+-- `ConcreteEmulates`) plus unconditional `0`-error `dhMulti_corrupt_concreteEmulates` check.
+example (S : ExecAdversary 2 (SubSessionInput Bool KeGroupInput) (twoSchnorrGroups.Desc ⊕ List Bool)
+    (KeMultiBackdoor Bool) (KeGroupStatus twoSchnorrGroups)
+    (DhMultiRealQ Bool) (DhMultiRealR twoSchnorrGroups)) :
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (dhMultiReal twoSchnorrGroups sampleTwoGen Bool))
+        (ucGame (fkeGroupMulti twoSchnorrGroups sampleTwoGen Bool).toProtocol S)
+        ucWithinCalls (fun _ _ => 0) ∧
+      (∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        (∀ κ, 20 ≤ (budget κ).replyCap) ∧
+        ¬ Computational.ConcreteWitness
+          (dhMultiConcreteSource twoSchnorrGroups twoDescDecoder Decoder.bool rPort (fun _ => 20))
+          (dhMultiConcreteTarget twoSchnorrGroups twoDescDecoder Decoder.bool rPort (fun _ => 10))
+          (dhMultiReal twoSchnorrGroups sampleTwoGen Bool)
+          (fkeGroupMulti twoSchnorrGroups sampleTwoGen Bool).toProtocol
+          (dummyAdversary 2 (DhMultiRealQ Bool) (DhMultiRealR twoSchnorrGroups))
+          S (fun _ b => b) (fun _ _ => 0)) ∧
+      ¬ Computational.ConcreteEmulates
+        (dhMultiConcreteSource twoSchnorrGroups twoDescDecoder Decoder.bool rPort (fun _ => 20))
+        (dhMultiConcreteTarget twoSchnorrGroups twoDescDecoder Decoder.bool rPort (fun _ => 10))
+        (dhMultiReal twoSchnorrGroups sampleTwoGen Bool)
+        (fkeGroupMulti twoSchnorrGroups sampleTwoGen Bool).toProtocol
+        (fun _ b => b) (fun _ _ => 0) ∧
+      Computational.ConcreteEmulates
+        (dhMultiCorruptConcreteSource twoSchnorrGroups twoDescDecoder Decoder.bool rPort
+          (fun _ => 20))
+        (dhMultiConcreteTarget twoSchnorrGroups twoDescDecoder Decoder.bool rPort (fun _ => 10))
+        (dhMultiReal twoSchnorrGroups sampleTwoGen Bool)
+        (fkeGroupMulti twoSchnorrGroups sampleTwoGen Bool).toProtocol
+        (fun _ b => b) (fun _ _ => 0) := by
+  have hε : ∀ κ, (0 : ℝ≥0) + (∑' d : twoSchnorrGroups.Desc,
+      (sampleTwoGen κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal < 1 :=
+    fun κ => by simpa using lt_of_le_of_lt (sampleTwoGen_invOrder_le κ) (by norm_num)
+  refine ⟨not_dhMulti_indistinguishableWithin_ucWithinCalls twoSchnorrGroups sampleTwoGen Bool true
+      twoGroupDDHCheck S (κ := 1) (qZ := 7) (le_refl 7)
+      (twoGroupDDHCheck_real 1) (fun d _ => twoGroupDDHCheck_uniq d) (hε 1),
+    ?_, ?_,
+    dhMulti_corrupt_concreteEmulates twoSchnorrGroups twoDescDecoder Decoder.bool sampleTwoGen rPort
+      (fun _ => by omega)⟩
+  · obtain ⟨budget, hpoly, hcap, hnot⟩ := not_dhMulti_concreteWitness_of_check twoSchnorrGroups
+      twoDescDecoder Decoder.bool sampleTwoGen true twoGroupDDHCheck
+      computableInPolyTime_twoGroupDDHCheck (minCap₁ := fun _ => 20) (minCap₂ := fun _ => 10)
+      (PolynomiallyBounded.of_forall_le 20 0 fun _ => by norm_num) S (fun _ b => b)
+      (fun _ _ => 0)
+    exact ⟨budget, hpoly, hcap, fun hw => hnot 0 (twoGroupDDHCheck_real 0)
+      (fun d _ => twoGroupDDHCheck_uniq d) (hε 0) hw⟩
+  · exact not_dhMulti_concreteEmulates_of_check twoSchnorrGroups twoDescDecoder Decoder.bool
+      sampleTwoGen true twoGroupDDHCheck computableInPolyTime_twoGroupDDHCheck
+      (minCap₁ := fun _ => 20) (minCap₂ := fun _ => 10)
+      (PolynomiallyBounded.of_forall_le 20 0 fun _ => by norm_num) (fun _ b => b) (fun _ _ => 0)
+      fun _ _ _ => ⟨0, twoGroupDDHCheck_real 0, fun d _ => twoGroupDDHCheck_uniq d, hε 0⟩
+
+-- Concrete `< 1` non-vacuity check on `advantage_dhMulti_dummy_withinRuntime_le` and conditional
+-- `RuntimeBudget` `ConcreteEmulates` instantiation.
+private theorem dhMulti_runtime_concrete_checks
+    {DDHRes : Type*} (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
+    (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
+    (sidDecoder : Decoder encSID) {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+    {descBits elemBits qA advCap minCap₁ minCap₂ : ℕ → ℕ}
+    (hDesc : ∀ κ d, d ∈ (gen κ).eval.support → (F.encDesc d).length ≤ descBits κ)
+    (hElem : ∀ κ d, d ∈ (gen κ).eval.support →
+      ∀ x : F.Carrier d, (F.encode d x).length ≤ elemBits κ)
+    (hcap₁ : ∀ κ, max (dhMultiDummyReplyCap (descBits κ) (elemBits κ)) (advCap κ) ≤ minCap₁ κ)
+    (hcap₂ : ∀ κ, minCap₂ κ ≤ minCap₁ κ)
+    {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
+    {εDDH : ℕ → DDHRes → NNReal} (mapRes : ℕ → Computational.RuntimeBudget → DDHRes)
+    (hDDH : Game.IndistinguishableWithin
+      (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
+      (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval) WithinDDH εDDH)
+    (hMap : ∀ (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+        (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR),
+      (dhMultiSource F descDecoder sidDecoder control).adversary A →
+      (∀ κ, (A κ ∅).IsBounded (qA κ)) →
+      (∀ κ, DhMultiNetReplyBounded F descDecoder sidDecoder control
+        (descBits κ) (elemBits κ) (advCap κ) A κ) →
+      ∀ κ (b : Computational.RuntimeBudget)
+        (Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR)
+        (aux : List Bool),
+        max (dhMultiDummyReplyCap (descBits κ) (elemBits κ)) (advCap κ) ≤ b.replyCap →
+        (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) →
+        aux.length ≤ b.auxLen →
+        WithinDDH κ (mapRes κ b)
+          (dhMultiDistinguisherOfQueryBounded F SID
+            (fun _ => ucAbsorbBound (2 * b.env.steps) (qA κ)) A Z' aux))
+    {κ : ℕ} {b : Computational.RuntimeBudget}
+    {Zd : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+      (DhMultiRealQ SID) (DhMultiRealR F)} {draw : Computational.Sampler}
+    (hcapd : dhMultiDummyReplyCap (descBits κ) (elemBits κ) ≤ b.replyCap)
+    (hZd : Computational.WithinRuntime (keGroupMultiPartyPort F descDecoder sidDecoder)
+      (dhMultiRealNetPort F descDecoder sidDecoder) κ b Zd draw) :
+    ((2 ^ 160 : ℝ≥0)⁻¹ + (10 * (1000 + 1) : ℝ≥0) / 2 ^ 80 < 1) ∧
+    (∃ Z' : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+        (DhMultiRealQ SID) (DhMultiRealR F),
+      (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.env.steps) ∧
+      ∀ aux ∈ (draw κ).eval.support,
+        aux.length ≤ b.auxLen ∧
+        advantage (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol
+          (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) (dhMultiSim F SID) ∅ Zd κ aux ≤
+          Game.advantage
+            (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval)
+              (dhMultiDistinguisherOfQueryBounded F SID (fun _ => b.env.steps)
+                (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) Z' aux) κ)
+            (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
+              (dhMultiDistinguisherOfQueryBounded F SID (fun _ => b.env.steps)
+                (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) Z' aux) κ) +
+            (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+            (10 * (b.env.steps + 1) : ℝ≥0) / 2 ^ κ) ∧
+    Computational.ConcreteEmulates
+      (dhMultiBoundedConcreteSource F descDecoder sidDecoder control descBits elemBits qA advCap
+        minCap₁)
+      (dhMultiConcreteTarget F descDecoder sidDecoder control minCap₂)
+      (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol
+      (fun _ b => b)
+      (fun κ b =>
+        εDDH κ (mapRes κ b) + (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+          (10 * (ucAbsorbBound (2 * b.env.steps) (qA κ) + 1) : ℝ≥0) / 2 ^ κ) :=
+  ⟨by norm_num,
+    advantage_dhMulti_dummy_withinRuntime_le F descDecoder gen sidDecoder (hDesc κ) (hElem κ)
+      hcapd hZd,
+    dhMulti_concreteEmulates_of_ddh_of_reduction_within F descDecoder gen sidDecoder control hDesc
+      hElem hcap₁ hcap₂ mapRes hDDH hMap⟩
+
+-- Linear-`m` independent-session `dhComposeMulti_*` vs shared-setup `dhMulti_*` instantiation.
+private theorem dhComposeMulti_vs_dhMulti_checks
+    {m : ℕ} {In Out NetQ NetR AdvQ AdvR DDHRes : Type}
+    (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
+    (ρ : MultiHybridProtocol m 2 In Out NetQ NetR KeGroupInput (F.Desc ⊕ List Bool))
+    {qρ qGen qA : ℕ → ℕ} {orderBits : ℕ}
+    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
+    (hGen : ∀ κ, (gen κ).IsQueryBounded (qGen κ))
+    (hord : ∀ d : F.Desc, (encNat (F.order d)).length ≤ orderBits)
+    (A_m : ExecAdversary 2 In Out (MultiNetQ m NetQ (RoutedNetQ 2 KeGroupInput DhNetQ))
+      (NetR ⊕ RoutedNetR (F.Desc ⊕ List Bool) (DhNetR F)) AdvQ AdvR)
+    (hA_m : ∀ κ C, (A_m κ C).IsBounded (qA κ))
+    {SID : Type} [DecidableEq SID]
+    (A_s : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+      (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR)
+    (hA_s : ∀ κ C, (A_s κ C).IsBounded (qA κ))
+    {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
+    {εDDH : ℕ → DDHRes → NNReal} (mapRes : ℕ → ℕ → DDHRes)
+    (hDDH : Game.IndistinguishableWithin
+      (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
+      (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval) WithinDDH εDDH)
+    (hMap₁ : ∀ κ r test, ucWithinCalls κ r test → test.corrupted = ∅ →
+      WithinDDH κ (mapRes κ r)
+        (dhDistinguisher F (dummyAdversary 2 DhRealQ (DhRealR F)) test.env test.aux))
+    (hMap₂ : ∀ κ r test, ucWithinCalls κ r test → test.corrupted = ∅ →
+      WithinDDH κ (mapRes κ r)
+        (dhMultiDistinguisherOfQueryBounded F SID (fun _ => r)
+          (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) test.env test.aux))
+    (hMap₃ : ∀ κ r test, ucWithinCalls κ r test → test.corrupted = ∅ →
+      WithinDDH κ (mapRes κ r)
+        (dhMultiDistinguisherOfQueryBounded F SID (fun _ => ucAbsorbBound r (qA κ))
+          A_s test.env test.aux)) :
+    (Game.IndistinguishableWithin
+      (ucDummyGame (composeMulti ρ (dhReal F gen)))
+      (ucGame (composeMulti ρ (fkeGroup F gen).toProtocol) (multiHybridSim fun _ => dhSim F))
+      ucWithinCalls fun κ qZ =>
+        (m : ℝ≥0) * (εDDH κ (mapRes κ
+          (ucSessionHopBound m qZ (qρ κ) (max (qGen κ + 2 * (κ + orderBits)) 2 + 1)
+            (qGen κ + 1) (dhSimBound κ orderBits))) + 4 / 2 ^ κ)) ∧
+    (Game.IndistinguishableWithin
+      (ucGame (composeMulti ρ (dhReal F gen)) A_m)
+      (ucGame (composeMulti ρ (fkeGroup F gen).toProtocol)
+        (compSim (multiHybridSim fun _ : Fin m => dhSim F) A_m))
+      ucWithinCalls fun κ qZ =>
+        (m : ℝ≥0) * (εDDH κ (mapRes κ
+          (ucSessionHopBound m (ucAbsorbBound qZ (qA κ)) (qρ κ)
+            (max (qGen κ + 2 * (κ + orderBits)) 2 + 1) (qGen κ + 1)
+            (dhSimBound κ orderBits))) + 4 / 2 ^ κ)) ∧
+    (Game.IndistinguishableWithin
+      (ucDummyGame (dhMultiReal F gen SID))
+      (ucGame (fkeGroupMulti F gen SID).toProtocol (dhMultiSim F SID))
+      ucWithinCalls fun κ r =>
+        εDDH κ (mapRes κ r) + (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+          10 * (r + 1 : ℝ≥0) / 2 ^ κ) ∧
+    (Game.IndistinguishableWithin
+      (ucGame (dhMultiReal F gen SID) A_s)
+      (ucGame (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A_s))
+      ucWithinCalls fun κ r =>
+        εDDH κ (mapRes κ r) + (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+          10 * (ucAbsorbBound r (qA κ) + 1 : ℝ≥0) / 2 ^ κ) :=
+  ⟨(dhComposeMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen ρ hρ hGen hord
+      mapRes hDDH hMap₁).2,
+    (dhComposeMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen ρ hρ hGen hord A_m
+      hA_m mapRes hDDH hMap₁).2,
+    dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen SID (fun _ r => r)
+      mapRes (fun _ _ _ hW _ => hW.of_le fun q => by rcases q with _ | _ <;> simp) hDDH hMap₂,
+    dhMulti_all_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A_s hA_s
+      (fun _ r => r) mapRes (fun _ _ _ hW _ => hW) hDDH hMap₃⟩
 
 end CslibFrontierTests.Crypto.UCMultiDHKeyExchange
