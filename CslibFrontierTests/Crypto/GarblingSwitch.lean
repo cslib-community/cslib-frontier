@@ -8,10 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Primitives.Garbling.Privacy
 import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic
-import CslibFrontier.Crypto.Primitives.Garbling.Switch.Oblivious
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
 
 /-! # Garbled switch systems: checked instances
 
