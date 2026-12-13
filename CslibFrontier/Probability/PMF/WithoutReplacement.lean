@@ -6,15 +6,19 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Probability.Chernoff
+public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import CslibFrontier.Probability.BennettStep
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformBridge
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -27,10 +31,11 @@ import Mathlib.Tactic.Ring
 
 This module provides reusable finite-probability concentration inequalities on `PMF` spaces:
 
-* **Bernoulli trials and multiplicative Chernoff bounds** (`bernoulliPMF`, `chernoff_lower_tail`).
+* **Multiplicative Chernoff lower tail** for i.i.d. biased coins `PMF.coin` (`chernoff_lower_tail`).
 * **Bernstein–Chernoff upper, lower, and two-sided tails** for independent `[0, 1]`-valued random
   variables (`pi_sum_ge_add_bernstein`, `pi_sum_le_sub_bernstein`,
-  `bernoulli_sum_abs_sub_ge_bernstein`, `bernoulli_sum_ge_add_bernstein`).
+  `bernoulli_sum_abs_sub_ge_bernstein`, `bernoulli_sum_ge_add_bernstein`), reusing
+  `InformationTheory.sq_div_two_mul_le_klFun_one_add` from `CslibFrontier.Probability.BennettStep`.
 * **Hoeffding's convex comparison for sampling without replacement** (`powersetCardPMF`,
   `hoeffding_without_replacement_convex`, `hoeffding_without_replacement_expect`,
   `hoeffding_without_replacement_ge`, `hoeffding_without_replacement_le`,
@@ -44,7 +49,6 @@ This module provides reusable finite-probability concentration inequalities on `
 
 ## Main definitions
 
-* `Cslib.Probability.PMF.bernoulliPMF`: Bernoulli distribution on `Bool`.
 * `Cslib.Probability.PMF.powersetCardPMF`: uniform distribution on `t`-element subsets of a
   finite type.
 * `Cslib.Probability.PMF.fourierSamplingPMF`: squared Fourier distribution on
@@ -56,8 +60,11 @@ This module provides reusable finite-probability concentration inequalities on `
 * `Cslib.Probability.PMF.pi_sum_ge_add_bernstein`
 * `Cslib.Probability.PMF.pi_sum_le_sub_bernstein`
 * `Cslib.Probability.PMF.bernoulli_sum_abs_sub_ge_bernstein`
+* `Cslib.Probability.PMF.bernoulli_sum_ge_add_bernstein`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_convex`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_expect`
+* `Cslib.Probability.PMF.hoeffding_without_replacement_ge`
+* `Cslib.Probability.PMF.hoeffding_without_replacement_le`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_abs_sub_ge`
 * `Cslib.Probability.PMF.fourier_sampling_large_coeff`
 -/
@@ -67,157 +74,33 @@ public section
 namespace Cslib.Probability.PMF
 
 open Finset Cslib.Probability.PMF
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal unitInterval
 
-/-! ### Bernoulli trials and Bernstein–Chernoff bounds -/
+/-! ### Biased coins and Bernstein–Chernoff bounds -/
 
-/-- The Bernoulli distribution on `Bool` returning `true` with probability `p ∈ [0, 1]`. -/
-noncomputable def bernoulliPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF Bool :=
-  PMF.ofFintype (fun b => if b then ENNReal.ofReal p else ENNReal.ofReal (1 - p)) <| by
-    rw [Fintype.sum_bool]
-    simp only [↓reduceIte, Bool.false_eq_true, ← ENNReal.ofReal_add hp0 (sub_nonneg.mpr hp1),
-      add_sub_cancel, ENNReal.ofReal_one]
-
-@[simp]
-theorem bernoulliPMF_true {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    bernoulliPMF p hp0 hp1 true = ENNReal.ofReal p := by
-  simp [bernoulliPMF]
-
-@[simp]
-theorem bernoulliPMF_false {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    bernoulliPMF p hp0 hp1 false = ENNReal.ofReal (1 - p) := by
-  simp [bernoulliPMF]
-
-/-- The `{0, 1}` indicator of a Boolean value as a real number. -/
-def boolInd (b : Bool) : ℝ := if b then 1 else 0
-
-@[simp]
-theorem boolInd_true : boolInd true = 1 := by simp [boolInd]
-
-@[simp]
-theorem boolInd_false : boolInd false = 0 := by simp [boolInd]
-
-theorem boolInd_mem_Icc (b : Bool) : boolInd b ∈ Set.Icc (0 : ℝ) 1 := by
-  cases b <;> norm_num [boolInd]
-
-theorem sum_bernoulliPMF_mul_boolInd {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∑ b : Bool, (bernoulliPMF p hp0 hp1 b).toReal * boolInd b = p := by
+private theorem sum_coin_mul_ite (p : I) :
+    ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = p := by
   rw [Fintype.sum_bool]
-  simp [bernoulliPMF, boolInd, ENNReal.toReal_ofReal hp0]
+  simp [coin_apply_toReal]
 
-/-- Lower-tail multiplicative Chernoff bound for `k` i.i.d. Bernoulli(`p`) random variables with
+private theorem sum_pi_score_nonneg {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Fintype (α i)]
+    (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) :
+    0 ≤ ∑ i, ∑ a, (p i a).toReal * score i a :=
+  Finset.sum_nonneg fun i _ => sum_toReal_mul_nonneg (p i) fun a ha => (hscore i a ha).1
+
+/-- Lower-tail multiplicative Chernoff bound for `k` i.i.d. `coin p` random variables with
 mean `μ = p * k`. -/
-theorem chernoff_lower_tail (k : ℕ) {p δ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hδ : 0 ≤ δ) :
-    ((pi fun _ : Fin k => bernoulliPMF p hp0 hp1).toOuterMeasure
-      {x | ∑ i : Fin k, boolInd (x i) ≤ (1 - δ) * (p * k)}).toReal ≤
-      Real.exp (-(δ ^ 2 * (p * k) / 2)) := by
+theorem chernoff_lower_tail (k : ℕ) (p : I) {δ : ℝ} (hδ : 0 ≤ δ) :
+    ((pi fun _ : Fin k => coin p).toOuterMeasure
+      {x | ∑ i : Fin k, (if x i then (1 : ℝ) else 0) ≤ (1 - δ) * ((p : ℝ) * k)}).toReal ≤
+      Real.exp (-(δ ^ 2 * ((p : ℝ) * k) / 2)) := by
   have hmean :
-      ∑ _i : Fin k, ∑ b : Bool, (bernoulliPMF p hp0 hp1 b).toReal * boolInd b = p * k := by
-    simp_rw [sum_bernoulliPMF_mul_boolInd hp0 hp1]
+      ∑ _i : Fin k, ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = (p : ℝ) * k := by
+    simp_rw [sum_coin_mul_ite p]
     simp [mul_comm]
-  exact pi_sum_le_one_sub_mul (fun _ : Fin k => bernoulliPMF p hp0 hp1) (fun _ => boolInd)
-    (fun _ b _ => boolInd_mem_Icc b) hmean.symm.le hδ
-
-private theorem bernstein_log_ineq {x : ℝ} (hx : 0 ≤ x) :
-    x ^ 2 / (2 * (1 + x / 3)) ≤ (1 + x) * Real.log (1 + x) - x := by
-  let g : ℝ → ℝ := fun u => (1 + u) * Real.log (1 + u) - u - 3 * u ^ 2 / (6 + 2 * u)
-  let g' : ℝ → ℝ := fun u => Real.log (1 + u) - (3 / 2) * (6 * u + u ^ 2) / (3 + u) ^ 2
-  have hg'_deriv : ∀ u ∈ Set.Ici (0 : ℝ),
-      HasDerivAt g' (1 / (1 + u) - 27 / (3 + u) ^ 3) u := by
-    intro u hu
-    have h1 : (0 : ℝ) < 1 + u := by linarith [Set.mem_Ici.mp hu]
-    have h3 : (0 : ℝ) < 3 + u := by linarith [Set.mem_Ici.mp hu]
-    have hlog : HasDerivAt (fun v => Real.log (1 + v)) (1 / (1 + u)) u := by
-      have h := ((hasDerivAt_id u).const_add 1).log h1.ne'
-      simpa [one_div] using h
-    have hnum : HasDerivAt (fun v => (3 / 2 : ℝ) * (6 * v + v ^ 2))
-        ((3 / 2 : ℝ) * (6 + 2 * u)) u := by
-      have ha : HasDerivAt (fun v : ℝ => 6 * v) 6 u := by simpa using (hasDerivAt_id u).const_mul 6
-      have hb : HasDerivAt (fun v : ℝ => v ^ 2) (2 * u) u := by
-        simpa using (hasDerivAt_pow 2 u)
-      exact (ha.add hb).const_mul (3 / 2)
-    have hden : HasDerivAt (fun v : ℝ => (3 + v) ^ 2) (2 * (3 + u)) u := by
-      have h : HasDerivAt (fun v : ℝ => (3 + v) ^ 2) ((2 : ℕ) * (3 + u) ^ (2 - 1) * 1) u :=
-        ((hasDerivAt_id u).const_add (3 : ℝ)).pow 2
-      convert h using 1
-      ring
-    have hq := hnum.div hden (pow_ne_zero 2 h3.ne')
-    have hsimp :
-        ((3 / 2 : ℝ) * (6 + 2 * u) * (3 + u) ^ 2 -
-            (3 / 2) * (6 * u + u ^ 2) * (2 * (3 + u))) / ((3 + u) ^ 2) ^ 2 =
-          27 / (3 + u) ^ 3 := by
-      have h3ne : (3 + u : ℝ) ≠ 0 := h3.ne'
-      field_simp [h3ne]
-      ring
-    rw [hsimp] at hq
-    exact hlog.sub hq
-  have hg'_nonneg : ∀ u ∈ Set.Ici (0 : ℝ), 0 ≤ g' u := by
-    have hmono : MonotoneOn g' (Set.Ici 0) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Ici 0) ?_ ?_ ?_
-      · exact fun u hu => (hg'_deriv u hu).continuousAt.continuousWithinAt
-      · exact fun u hu => (hg'_deriv u (interior_subset hu)).differentiableAt.differentiableWithinAt
-      · intro u hu
-        have hu0 : 0 ≤ u := interior_subset hu
-        rw [(hg'_deriv u hu0).deriv]
-        have h1 : (0 : ℝ) < 1 + u := by linarith
-        have h3 : (0 : ℝ) < 3 + u := by linarith
-        rw [sub_nonneg, div_le_div_iff₀ (pow_pos h3 3) h1]
-        nlinarith [sq_nonneg u]
-    intro u hu
-    have h0 : g' 0 = 0 := by simp [g']
-    simpa [h0] using hmono (Set.mem_Ici.mpr le_rfl) hu hu
-  have hg_deriv : ∀ u ∈ Set.Ici (0 : ℝ), HasDerivAt g (g' u) u := by
-    intro u hu
-    have h1 : (0 : ℝ) < 1 + u := by linarith [Set.mem_Ici.mp hu]
-    have h3 : (0 : ℝ) < 3 + u := by linarith [Set.mem_Ici.mp hu]
-    have h6 : (0 : ℝ) < 6 + 2 * u := by linarith [Set.mem_Ici.mp hu]
-    have hmul : HasDerivAt (fun v => (1 + v) * Real.log (1 + v)) (Real.log (1 + u) + 1) u := by
-      have hl : HasDerivAt (fun v => 1 + v) 1 u := by simpa using (hasDerivAt_id u).const_add 1
-      have hr : HasDerivAt (fun v => Real.log (1 + v)) (1 / (1 + u)) u := by
-        simpa [one_div] using ((hasDerivAt_id u).const_add 1).log h1.ne'
-      have h := hl.mul hr
-      have hne : (1 + u : ℝ) ≠ 0 := h1.ne'
-      convert h using 1
-      field_simp [hne]
-    have hsub := hmul.sub (hasDerivAt_id u)
-    have hq : HasDerivAt (fun v => 3 * v ^ 2 / (6 + 2 * v))
-        ((3 / 2 : ℝ) * (6 * u + u ^ 2) / (3 + u) ^ 2) u := by
-      have hn : HasDerivAt (fun v : ℝ => 3 * v ^ 2) (6 * u) u := by
-        convert (hasDerivAt_pow 2 u).const_mul (3 : ℝ) using 1
-        ring
-      have hd : HasDerivAt (fun v : ℝ => 6 + 2 * v) 2 u := by
-        simpa using ((hasDerivAt_id u).const_mul 2).const_add 6
-      have h := hn.div hd h6.ne'
-      convert h using 1
-      have h3ne : (3 + u : ℝ) ≠ 0 := h3.ne'
-      have h6ne : (6 + 2 * u : ℝ) ≠ 0 := h6.ne'
-      field_simp [h3ne, h6ne]
-      ring
-    have hg_eq : g = (fun v => (1 + v) * Real.log (1 + v)) - id -
-        fun v => 3 * v ^ 2 / (6 + 2 * v) := by
-      funext v; simp [g]
-    have hg'_eq : g' u = Real.log (1 + u) + 1 - 1 - (3 / 2) * (6 * u + u ^ 2) / (3 + u) ^ 2 := by
-      dsimp only [g']; ring
-    rw [hg_eq, hg'_eq]
-    exact hsub.sub hq
-  have hg_mono : MonotoneOn g (Set.Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0) ?_ ?_ ?_
-    · exact fun u hu => (hg_deriv u hu).continuousAt.continuousWithinAt
-    · exact fun u hu => (hg_deriv u (interior_subset hu)).differentiableAt.differentiableWithinAt
-    · intro u hu
-      have hu0 : 0 ≤ u := interior_subset hu
-      rw [(hg_deriv u hu0).deriv]
-      exact hg'_nonneg u hu0
-  have hgx : 0 ≤ g x := by
-    have h0 : g 0 = 0 := by simp [g]
-    simpa [h0] using hg_mono (Set.mem_Ici.mpr le_rfl) hx hx
-  have heq : x ^ 2 / (2 * (1 + x / 3)) = 3 * x ^ 2 / (6 + 2 * x) := by
-    have hne : (6 + 2 * x : ℝ) ≠ 0 := by linarith
-    have hne2 : (2 * (1 + x / 3) : ℝ) ≠ 0 := by linarith
-    field_simp [hne, hne2]
-    ring
-  rw [heq]
-  linarith [hgx]
+  exact pi_sum_le_one_sub_mul (fun _ : Fin k => coin p) (fun _ b => if b then (1 : ℝ) else 0)
+    (fun _ b _ => by cases b <;> simp) hmean.symm.le hδ
 
 /-- **Bernstein–Chernoff upper tail** for independent `[0, 1]`-valued random variables:
 `Pr[X - μ ≥ t] ≤ exp(-t^2 / (2 * (μ + t / 3)))` for all `t ≥ 0`. -/
@@ -228,29 +111,21 @@ theorem pi_sum_ge_add_bernstein {ι : Type*} [Fintype ι] {α : ι → Type*} [�
       {x | (∑ i, ∑ a, (p i a).toReal * score i a) + t ≤ ∑ i, score i (x i)}).toReal ≤
       Real.exp (-(t ^ 2 / (2 * ((∑ i, ∑ a, (p i a).toReal * score i a) + t / 3)))) := by
   set μ := ∑ i, ∑ a, (p i a).toReal * score i a
-  have hμ0 : 0 ≤ μ := by
-    refine Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun a _ => ?_
-    by_cases ha : a ∈ (p i).support
-    · exact mul_nonneg ENNReal.toReal_nonneg (hscore i a ha).1
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, ENNReal.toReal_zero, zero_mul]
+  have hμ0 : 0 ≤ μ := sum_pi_score_nonneg p score hscore
   rcases eq_or_lt_of_le hμ0 with hμ_zero | hμ_pos
   · rcases eq_or_lt_of_le ht with rfl | ht_pos
     · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
       simp [← hμ_zero]
-    · have hzero :
-          (pi p).toOuterMeasure {x | μ + t ≤ ∑ i, score i (x i)} = 0 := by
+    · have hzero : (pi p).toOuterMeasure {x | μ + t ≤ ∑ i, score i (x i)} = 0 := by
         rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
         intro x hsupp hx
         have hxi (i : ι) : score i (x i) = 0 := by
           have hi : x i ∈ (p i).support := (mem_support_pi_iff p x).mp hsupp i
           have hterm_zero : ∑ a, (p i a).toReal * score i a = 0 :=
-            (Finset.sum_eq_zero_iff_of_nonneg (s := univ) fun j _ =>
-              Finset.sum_nonneg fun a _ => by
-                by_cases ha : a ∈ (p j).support
-                · exact mul_nonneg ENNReal.toReal_nonneg (hscore j a ha).1
-                · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, ENNReal.toReal_zero, zero_mul]).mp
+            (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
+              sum_toReal_mul_nonneg (p j) fun a ha => (hscore j a ha).1).mp
               hμ_zero.symm i (mem_univ i)
-          have h2 := (Finset.sum_eq_zero_iff_of_nonneg (s := univ) fun a _ => by
+          have h2 := (Finset.sum_eq_zero_iff_of_nonneg fun a _ => by
             by_cases ha : a ∈ (p i).support
             · exact mul_nonneg ENNReal.toReal_nonneg (hscore i a ha).1
             · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, ENNReal.toReal_zero, zero_mul]).mp
@@ -270,7 +145,8 @@ theorem pi_sum_ge_add_bernstein {ι : Type*} [Fintype ι] {α : ι → Type*} [�
     have hsharp := pi_sum_ge_one_add_mul_le_exp_log p score hscore (μ := μ) le_rfl hδ
     rw [hμδ] at hsharp
     refine hsharp.trans (Real.exp_le_exp.mpr ?_)
-    have hineq := bernstein_log_ineq hδ
+    have hineq := InformationTheory.sq_div_two_mul_le_klFun_one_add hδ
+    rw [InformationTheory.klFun_apply] at hineq
     have hmul := mul_le_mul_of_nonneg_left hineq hμ_pos.le
     have heq : μ * (δ ^ 2 / (2 * (1 + δ / 3))) = t ^ 2 / (2 * (μ + t / 3)) := by
       dsimp only [δ]
@@ -288,11 +164,7 @@ theorem pi_sum_le_sub_bernstein {ι : Type*} [Fintype ι] {α : ι → Type*} [�
       {x | ∑ i, score i (x i) ≤ (∑ i, ∑ a, (p i a).toReal * score i a) - t}).toReal ≤
       Real.exp (-(t ^ 2 / (2 * ((∑ i, ∑ a, (p i a).toReal * score i a) + t / 3)))) := by
   set μ := ∑ i, ∑ a, (p i a).toReal * score i a
-  have hμ0 : 0 ≤ μ := by
-    refine Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun a _ => ?_
-    by_cases ha : a ∈ (p i).support
-    · exact mul_nonneg ENNReal.toReal_nonneg (hscore i a ha).1
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, ENNReal.toReal_zero, zero_mul]
+  have hμ0 : 0 ≤ μ := sum_pi_score_nonneg p score hscore
   rcases eq_or_lt_of_le hμ0 with hμ_zero | hμ_pos
   · rcases eq_or_lt_of_le ht with rfl | ht_pos
     · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
@@ -320,49 +192,66 @@ theorem pi_sum_le_sub_bernstein {ι : Type*} [Fintype ι] {α : ι → Type*} [�
     rw [hsq]
     exact div_le_div_of_nonneg_left (sq_nonneg t) (by positivity) (by linarith)
 
-/-- Two-sided Bernstein–Chernoff bound for `k` i.i.d. Bernoulli(`p`) random variables with mean
+/-- Two-sided Bernstein–Chernoff bound for `k` i.i.d. `coin p` random variables with mean
 `μ = p * k`: `Pr[|X - μ| ≥ t] ≤ 2 * exp(-t^2 / (2 * (μ + t / 3)))` for all `t ≥ 0`. -/
-theorem bernoulli_sum_abs_sub_ge_bernstein (k : ℕ) {p t : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (ht : 0 ≤ t) :
-    ((pi fun _ : Fin k => bernoulliPMF p hp0 hp1).toOuterMeasure
-      {x | t ≤ |∑ i : Fin k, boolInd (x i) - p * k|}).toReal ≤
-      2 * Real.exp (-(t ^ 2 / (2 * (p * k + t / 3)))) := by
+theorem bernoulli_sum_abs_sub_ge_bernstein (k : ℕ) (p : I) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi fun _ : Fin k => coin p).toOuterMeasure
+      {x | t ≤ |∑ i : Fin k, (if x i then (1 : ℝ) else 0) - (p : ℝ) * k|}).toReal ≤
+      2 * Real.exp (-(t ^ 2 / (2 * ((p : ℝ) * k + t / 3)))) := by
   have hmean :
-      ∑ _i : Fin k, ∑ b : Bool, (bernoulliPMF p hp0 hp1 b).toReal * boolInd b = p * k := by
-    simp_rw [sum_bernoulliPMF_mul_boolInd hp0 hp1]
+      ∑ _i : Fin k, ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = (p : ℝ) * k := by
+    simp_rw [sum_coin_mul_ite p]
     simp [mul_comm]
   have hunion := toOuterMeasure_abs_sub_ge_toReal_le
-    (pi fun _ : Fin k => bernoulliPMF p hp0 hp1) (fun x => ∑ i : Fin k, boolInd (x i)) (p * k) t
-  have hup := pi_sum_ge_add_bernstein (fun _ : Fin k => bernoulliPMF p hp0 hp1)
-    (fun _ => boolInd) (fun _ b _ => boolInd_mem_Icc b) ht
-  have hlo := pi_sum_le_sub_bernstein (fun _ : Fin k => bernoulliPMF p hp0 hp1)
-    (fun _ => boolInd) (fun _ b _ => boolInd_mem_Icc b) ht
+    (pi fun _ : Fin k => coin p) (fun x => ∑ i : Fin k, if x i then (1 : ℝ) else 0)
+    ((p : ℝ) * k) t
+  have hup := pi_sum_ge_add_bernstein (fun _ : Fin k => coin p)
+    (fun _ b => if b then (1 : ℝ) else 0) (fun _ b _ => by cases b <;> simp) ht
+  have hlo := pi_sum_le_sub_bernstein (fun _ : Fin k => coin p)
+    (fun _ b => if b then (1 : ℝ) else 0) (fun _ b _ => by cases b <;> simp) ht
   rw [hmean] at hup hlo
   linarith
 
-/-- One-sided upper-tail Bernstein–Chernoff bound for `k` i.i.d. Bernoulli(`p`) random variables. -/
-theorem bernoulli_sum_ge_add_bernstein (k : ℕ) {p t : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (ht : 0 ≤ t) :
-    ((pi fun _ : Fin k => bernoulliPMF p hp0 hp1).toOuterMeasure
-      {x | p * k + t ≤ ∑ i : Fin k, boolInd (x i)}).toReal ≤
-      Real.exp (-(t ^ 2 / (2 * (p * k + t / 3)))) := by
+/-- One-sided upper-tail Bernstein–Chernoff bound for `k` i.i.d. `coin p` random variables. -/
+theorem bernoulli_sum_ge_add_bernstein (k : ℕ) (p : I) {t : ℝ} (ht : 0 ≤ t) :
+    ((pi fun _ : Fin k => coin p).toOuterMeasure
+      {x | (p : ℝ) * k + t ≤ ∑ i : Fin k, if x i then (1 : ℝ) else 0}).toReal ≤
+      Real.exp (-(t ^ 2 / (2 * ((p : ℝ) * k + t / 3)))) := by
   have hmean :
-      ∑ _i : Fin k, ∑ b : Bool, (bernoulliPMF p hp0 hp1 b).toReal * boolInd b = p * k := by
-    simp_rw [sum_bernoulliPMF_mul_boolInd hp0 hp1]
+      ∑ _i : Fin k, ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = (p : ℝ) * k := by
+    simp_rw [sum_coin_mul_ite p]
     simp [mul_comm]
-  have hup := pi_sum_ge_add_bernstein (fun _ : Fin k => bernoulliPMF p hp0 hp1)
-    (fun _ => boolInd) (fun _ b _ => boolInd_mem_Icc b) ht
+  have hup := pi_sum_ge_add_bernstein (fun _ : Fin k => coin p)
+    (fun _ b => if b then (1 : ℝ) else 0) (fun _ b _ => by cases b <;> simp) ht
   rwa [hmean] at hup
 
 /-! ### Sampling without replacement: Hoeffding's convex comparison and concentration -/
 
 /-- The uniform distribution on `t`-element subsets of a finite type `V` (for `t ≤ card V`). -/
-noncomputable def powersetCardPMF (V : Type*) [Fintype V] (t : ℕ) (ht : t ≤ Fintype.card V) :
+@[expose] noncomputable def powersetCardPMF (V : Type*) [Fintype V] (t : ℕ)
+    (ht : t ≤ Fintype.card V) :
     PMF {R : Finset V // R ∈ (univ : Finset V).powersetCard t} :=
   have : Nonempty {R : Finset V // R ∈ (univ : Finset V).powersetCard t} := by
     obtain ⟨R, hR⟩ := Finset.exists_subset_card_eq (s := (univ : Finset V)) (by simpa using ht)
     exact ⟨⟨R, Finset.mem_powersetCard.mpr hR⟩⟩
   uniformOfFintype _
+
+/-- Event probability under `powersetCardPMF V t ht` as an indicator average over `powersetCard`. -/
+theorem powersetCardPMF_toOuterMeasure_toReal {V : Type*} [Fintype V] (t : ℕ)
+    (ht : t ≤ Fintype.card V) (P : Finset V → Prop) [DecidablePred P] :
+    ((powersetCardPMF V t ht).toOuterMeasure {R | P R.val}).toReal =
+      (∑ R ∈ (univ : Finset V).powersetCard t, if P R then (1 : ℝ) else 0) /
+        ((Fintype.card V).choose t : ℝ) := by
+  have hcard_sub :
+      Fintype.card {R : Finset V // R ∈ (univ : Finset V).powersetCard t} =
+        (Fintype.card V).choose t := by
+    rw [Fintype.card_coe, Finset.card_powersetCard, Finset.card_univ]
+  rw [toOuterMeasure_apply_toReal, Finset.sum_div]
+  simp only [powersetCardPMF, uniformOfFintype_apply, hcard_sub, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, Set.mem_ofPred_eq]
+  rw [← Finset.sum_coe_sort ((univ : Finset V).powersetCard t)]
+  refine Finset.sum_congr rfl fun R _ => ?_
+  split_ifs <;> simp [div_eq_inv_mul]
 
 private theorem card_filter_subset_powersetCard {V : Type*} [Fintype V] [DecidableEq V]
     (t : ℕ) (S : Finset V) (hS : S.card ≤ t) :
@@ -384,15 +273,152 @@ private theorem card_filter_subset_powersetCard {V : Type*} [Fintype V] [Decidab
     rw [← Finset.sdiff_union_of_subset hR₁.2, ← Finset.sdiff_union_of_subset hR₂.2, heq]
   · intro T hT
     rw [Finset.mem_powersetCard] at hT
-    have hdisj : Disjoint T S := by
-      rw [Finset.disjoint_left]
-      intro x hxT hxS
-      exact (Finset.mem_sdiff.mp (hT.1 hxT)).2 hxS
-    refine ⟨T ∪ S, ?_, ?_⟩
-    · rw [Finset.mem_filter, Finset.mem_powersetCard]
-      refine ⟨⟨Finset.subset_univ _, ?_⟩, Finset.subset_union_right⟩
-      rw [Finset.card_union_of_disjoint hdisj, hT.2, Nat.sub_add_cancel hS]
-    · exact Finset.union_sdiff_cancel_right hdisj
+    have hdisj : Disjoint T S := Finset.disjoint_left.mpr fun x hxT hxS =>
+      (Finset.mem_sdiff.mp (hT.1 hxT)).2 hxS
+    refine ⟨T ∪ S, ?_, Finset.union_sdiff_cancel_right hdisj⟩
+    rw [Finset.mem_filter, Finset.mem_powersetCard]
+    exact ⟨⟨Finset.subset_univ _, by
+      rw [Finset.card_union_of_disjoint hdisj, hT.2, Nat.sub_add_cancel hS]⟩,
+      Finset.subset_union_right⟩
+
+/-- Hoeffding's coupling kernel between `t`-element subsets `R` and ordered `t`-tuples `w`:
+weight `(N choose t) / (N^t * (N - |img w| choose t - |img w|))` when `img w ⊆ R`, else `0`. -/
+private noncomputable def withoutReplKernel {V : Type*} [Fintype V] [DecidableEq V]
+    (t : ℕ) (R : Finset V) (w : Fin t → V) : ℝ :=
+  if univ.image w ⊆ R then
+    ((Fintype.card V).choose t : ℝ) /
+      ((Fintype.card V : ℝ) ^ t *
+        ((Fintype.card V - (univ.image w).card).choose (t - (univ.image w).card) : ℝ))
+  else 0
+
+private theorem withoutReplKernel_nonneg {V : Type*} [Fintype V] [DecidableEq V]
+    (t : ℕ) (R : Finset V) (w : Fin t → V) : 0 ≤ withoutReplKernel t R w := by
+  unfold withoutReplKernel
+  split_ifs
+  · positivity
+  · exact le_rfl
+
+private theorem withoutReplKernel_perm {V : Type*} [Fintype V] [DecidableEq V]
+    (t : ℕ) (π : Equiv.Perm V) {R₁ R₂ : Finset V} (hπ : R₁.map π.toEmbedding = R₂)
+    (w : Fin t → V) :
+    withoutReplKernel t R₂ (π ∘ w) = withoutReplKernel t R₁ w := by
+  have himg : (univ : Finset (Fin t)).image (π ∘ w) = (univ.image w).map π.toEmbedding := by
+    rw [Finset.map_eq_image, ← Finset.image_image]
+    rfl
+  unfold withoutReplKernel
+  simp only [himg, ← hπ, Finset.map_subset_map, Finset.card_map]
+
+private theorem withoutReplKernel_col_sum {V : Type*} [Fintype V] [DecidableEq V]
+    {t : ℕ} (ht0 : 0 < t) (ht : t ≤ Fintype.card V) (w : Fin t → V) :
+    ∑ R ∈ (univ : Finset V).powersetCard t, withoutReplKernel t R w =
+      ((Fintype.card V).choose t : ℝ) / (Fintype.card V : ℝ) ^ t := by
+  have hN_pos : 0 < Fintype.card V := lt_of_lt_of_le ht0 ht
+  have hk_le : (univ.image w).card ≤ t := by
+    simpa using Finset.card_image_le (s := (univ : Finset (Fin t))) (f := w)
+  have hdenom_pos : 0 < ((Fintype.card V - (univ.image w).card).choose
+      (t - (univ.image w).card) : ℝ) :=
+    Nat.cast_pos.mpr (Nat.choose_pos (Nat.sub_le_sub_right ht _))
+  unfold withoutReplKernel
+  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul,
+    card_filter_subset_powersetCard t (univ.image w) hk_le]
+  have hNt_ne : ((Fintype.card V : ℝ) ^ t) ≠ 0 := by positivity
+  field_simp [hdenom_pos.ne', hNt_ne]
+
+private theorem withoutReplKernel_row_sum {V : Type*} [Fintype V] [DecidableEq V]
+    {t : ℕ} (ht0 : 0 < t) (ht : t ≤ Fintype.card V) {R : Finset V}
+    (hR : R ∈ (univ : Finset V).powersetCard t) :
+    ∑ w : Fin t → V, withoutReplKernel t R w = 1 := by
+  have hN_pos : 0 < Fintype.card V := lt_of_lt_of_le ht0 ht
+  have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) :=
+    Nat.cast_pos.mpr (Nat.choose_pos ht)
+  have hcardR : R.card = t := (Finset.mem_powersetCard.mp hR).2
+  have hrow_eq (R' : Finset V) (hR' : R' ∈ (univ : Finset V).powersetCard t) :
+      ∑ w : Fin t → V, withoutReplKernel t R' w = ∑ w : Fin t → V, withoutReplKernel t R w := by
+    obtain ⟨π, hπ, -⟩ := Equiv.Perm.exists_map_disjoint_eq (s₁ := R') (t₁ := ∅) (s₂ := R) (t₂ := ∅)
+      ((Finset.mem_powersetCard.mp hR').2.trans hcardR.symm) rfl
+      (Finset.disjoint_empty_right R') (Finset.disjoint_empty_right R)
+    refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) π) _ _ fun w => ?_
+    exact (withoutReplKernel_perm t π hπ w).symm
+  have htot :
+      ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, withoutReplKernel t R' w =
+        ((Fintype.card V).choose t : ℝ) := by
+    rw [Finset.sum_comm]
+    simp only [withoutReplKernel_col_sum ht0 ht, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fun, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow]
+    have hNt_ne : ((Fintype.card V : ℝ) ^ t) ≠ 0 := by positivity
+    field_simp [hNt_ne]
+  have hconst :
+      ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, withoutReplKernel t R' w =
+        ((Fintype.card V).choose t : ℝ) * ∑ w : Fin t → V, withoutReplKernel t R w := by
+    rw [Finset.sum_congr rfl hrow_eq, Finset.sum_const, Finset.card_powersetCard,
+      Finset.card_univ, nsmul_eq_mul]
+  nlinarith
+
+private theorem withoutReplKernel_mean {V : Type*} [Fintype V] [DecidableEq V]
+    (F : V → ℝ) {t : ℕ} (ht0 : 0 < t) (ht : t ≤ Fintype.card V) {R : Finset V}
+    (hR : R ∈ (univ : Finset V).powersetCard t) :
+    ∑ w : Fin t → V, withoutReplKernel t R w * ∑ i : Fin t, F (w i) = ∑ x ∈ R, F x := by
+  have hcardR : R.card = t := (Finset.mem_powersetCard.mp hR).2
+  have hzero (w : Fin t → V) (i : Fin t) (hwi : w i ∉ R) : withoutReplKernel t R w = 0 := by
+    have hnot : ¬ univ.image w ⊆ R := fun hsub =>
+      hwi (hsub (Finset.mem_image.mpr ⟨i, mem_univ i, rfl⟩))
+    simp [withoutReplKernel, hnot]
+  have hmarg (i : Fin t) (x y : V) (hx : x ∈ R) (hy : y ∈ R) :
+      ∑ w : Fin t → V, (if w i = x then withoutReplKernel t R w else 0) =
+        ∑ w : Fin t → V, (if w i = y then withoutReplKernel t R w else 0) := by
+    let π : Equiv.Perm V := Equiv.swap x y
+    have hmem (a : V) (ha : a ∈ R) : π a ∈ R := by
+      rcases eq_or_ne a x with rfl | hax
+      · simpa [π] using hy
+      · rcases eq_or_ne a y with rfl | hay
+        · simpa [π] using hx
+        · simpa [π, Equiv.swap_apply_of_ne_of_ne hax hay] using ha
+    have hR_inv : R.map π.toEmbedding = R := by
+      ext z
+      simp only [Finset.mem_map, Equiv.coe_toEmbedding]
+      exact ⟨fun ⟨a, ha, h⟩ => h ▸ hmem a ha, fun hz => ⟨π z, hmem z hz, by simp [π]⟩⟩
+    refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) π) _ _ fun w => ?_
+    have hwi : π (w i) = y ↔ w i = x := by
+      simpa [π] using (Equiv.eq_symm_apply π (x := y) (y := w i)).symm
+    change (if w i = x then withoutReplKernel t R w else 0) =
+      (if π (w i) = y then withoutReplKernel t R (π ∘ w) else 0)
+    simp only [withoutReplKernel_perm t π hR_inv w, hwi]
+  have hmarg_val (i : Fin t) (x : V) (hx : x ∈ R) :
+      ∑ w : Fin t → V, (if w i = x then withoutReplKernel t R w else 0) = (t : ℝ)⁻¹ := by
+    have hsum_R :
+        ∑ y ∈ R, ∑ w : Fin t → V, (if w i = y then withoutReplKernel t R w else 0) = 1 := by
+      rw [Finset.sum_comm]
+      calc ∑ w : Fin t → V, ∑ y ∈ R, (if w i = y then withoutReplKernel t R w else 0)
+          = ∑ w : Fin t → V, withoutReplKernel t R w := Finset.sum_congr rfl fun w _ => by
+              by_cases hwi : w i ∈ R
+              · simp [hwi]
+              · simp [hzero w i hwi]
+        _ = 1 := withoutReplKernel_row_sum ht0 ht hR
+    have hconst : ∑ y ∈ R, ∑ w : Fin t → V, (if w i = y then withoutReplKernel t R w else 0) =
+        (t : ℝ) * ∑ w : Fin t → V, (if w i = x then withoutReplKernel t R w else 0) := by
+      rw [Finset.sum_congr rfl fun y hy => hmarg i y x hy hx, Finset.sum_const, hcardR,
+        nsmul_eq_mul]
+    rw [hconst] at hsum_R
+    exact eq_inv_of_mul_eq_one_right hsum_R
+  calc ∑ w : Fin t → V, withoutReplKernel t R w * ∑ i : Fin t, F (w i)
+      = ∑ i : Fin t, ∑ w : Fin t → V, withoutReplKernel t R w * F (w i) := by
+        simp_rw [Finset.mul_sum]
+        exact Finset.sum_comm
+    _ = ∑ i : Fin t, ∑ x ∈ R,
+          (∑ w : Fin t → V, if w i = x then withoutReplKernel t R w else 0) * F x := by
+        refine Finset.sum_congr rfl fun i _ => ?_
+        simp_rw [Finset.sum_mul, ite_mul, zero_mul]
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun w _ => ?_
+        by_cases hwi : w i ∈ R
+        · simp [hwi]
+        · simp [hzero w i hwi]
+    _ = ∑ _i : Fin t, ∑ x ∈ R, (t : ℝ)⁻¹ * F x :=
+        Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun x hx => by
+          rw [hmarg_val i x hx]
+    _ = ∑ x ∈ R, F x := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+          ← Finset.mul_sum, ← mul_assoc, mul_inv_cancel₀ (Nat.cast_ne_zero.mpr ht0.ne'), one_mul]
 
 /-- **Hoeffding's convex comparison theorem**: for any convex function `φ : ℝ → ℝ`, any real-valued
 function `F` on a finite set `V`, and `0 < t ≤ card V`, the average of `φ (∑_{x ∈ R} F x)` over
@@ -405,255 +431,31 @@ theorem hoeffding_without_replacement_convex {V : Type*} [Fintype V]
         ((Fintype.card V).choose t : ℝ) ≤
       (∑ w : Fin t → V, φ (∑ i : Fin t, F (w i))) / ((Fintype.card V : ℝ) ^ t) := by
   classical
-  set N := Fintype.card V
-  have hN_pos : 0 < N := lt_of_lt_of_le ht0 ht
-  have hchoose_pos : 0 < (N.choose t : ℝ) :=
+  have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) :=
     Nat.cast_pos.mpr (Nat.choose_pos ht)
-  have hNt_pos : (0 : ℝ) < (N : ℝ) ^ t := by positivity
-  let img (w : Fin t → V) : Finset V := univ.image w
-  let K (R : Finset V) (w : Fin t → V) : ℝ :=
-    if img w ⊆ R then
-      (N.choose t : ℝ) / ((N : ℝ) ^ t * ((N - (img w).card).choose (t - (img w).card) : ℝ))
-    else 0
-  have himg_le (w : Fin t → V) : (img w).card ≤ t := by
-    simpa [img] using Finset.card_image_le (s := (univ : Finset (Fin t))) (f := w)
-  have hK_nonneg (R : Finset V) (w : Fin t → V) : 0 ≤ K R w := by
-    dsimp only [K]
-    split_ifs
-    · positivity
-    · exact le_rfl
-  have hK_col (w : Fin t → V) :
-      ∑ R ∈ (univ : Finset V).powersetCard t, K R w = (N.choose t : ℝ) / (N : ℝ) ^ t := by
-    have hk_le : (img w).card ≤ t := himg_le w
-    have hdenom_pos : 0 < ((N - (img w).card).choose (t - (img w).card) : ℝ) :=
-      Nat.cast_pos.mpr (Nat.choose_pos (Nat.sub_le_sub_right ht _))
-    dsimp only [K]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul,
-      card_filter_subset_powersetCard t (img w) hk_le]
-    change (((N - (img w).card).choose (t - (img w).card) : ℕ) : ℝ) *
-      ((N.choose t : ℝ) / ((N : ℝ) ^ t * ((N - (img w).card).choose (t - (img w).card) : ℝ))) =
-      (N.choose t : ℝ) / (N : ℝ) ^ t
-    field_simp [hdenom_pos.ne', hNt_pos.ne']
-  have hK_row_eq (R₁ R₂ : Finset V) (hR₁ : R₁.card = t) (hR₂ : R₂.card = t) :
-      ∑ w : Fin t → V, K R₁ w = ∑ w : Fin t → V, K R₂ w := by
-    obtain ⟨σ, hσ⟩ : ∃ σ : Equiv.Perm V, R₁.map σ.toEmbedding = R₂ := by
-      have hc1 : (univ \ R₁).card = (univ \ R₂).card := by
-        rw [Finset.card_sdiff_of_subset (Finset.subset_univ _),
-          Finset.card_sdiff_of_subset (Finset.subset_univ _), hR₁, hR₂]
-      let e₁ : {x // x ∈ R₁} ≃ {x // x ∈ R₂} :=
-        Fintype.equivOfCardEq (by simpa [Fintype.card_coe] using hR₁.trans hR₂.symm)
-      let e₂ : {x // x ∉ R₁} ≃ {x // x ∉ R₂} :=
-        Fintype.equivOfCardEq (by
-          have h1 : Fintype.card {x // x ∉ R₁} = (univ \ R₁).card := by
-            rw [Fintype.card_subtype]
-            congr 1; ext x; simp
-          have h2 : Fintype.card {x // x ∉ R₂} = (univ \ R₂).card := by
-            rw [Fintype.card_subtype]
-            congr 1; ext x; simp
-          rw [h1, h2, hc1])
-      let f : V → V := fun x => if h : x ∈ R₁ then (e₁ ⟨x, h⟩).val else (e₂ ⟨x, h⟩).val
-      have hf_bij : Function.Bijective f := by
-        refine ⟨?_, ?_⟩
-        · intro x y hxy
-          dsimp only [f] at hxy
-          by_cases hx : x ∈ R₁ <;> by_cases hy : y ∈ R₁
-          · simp only [hx, hy, ↓reduceDIte] at hxy
-            exact congrArg Subtype.val (e₁.injective (Subtype.ext hxy))
-          · simp only [hx, hy, ↓reduceDIte] at hxy
-            exact absurd (hxy ▸ (e₁ ⟨x, hx⟩).property) (e₂ ⟨y, hy⟩).property
-          · simp only [hx, hy, ↓reduceDIte] at hxy
-            exact absurd (hxy.symm ▸ (e₁ ⟨y, hy⟩).property) (e₂ ⟨x, hx⟩).property
-          · simp only [hx, hy, ↓reduceDIte] at hxy
-            exact congrArg Subtype.val (e₂.injective (Subtype.ext hxy))
-        · intro y
-          by_cases hy : y ∈ R₂
-          · refine ⟨(e₁.symm ⟨y, hy⟩).val, ?_⟩
-            dsimp only [f]
-            rw [dite_eq_left (e₁.symm ⟨y, hy⟩).property]
-            simp
-          · refine ⟨(e₂.symm ⟨y, hy⟩).val, ?_⟩
-            dsimp only [f]
-            rw [dite_eq_right (e₂.symm ⟨y, hy⟩).property]
-            simp
-      refine ⟨Equiv.ofBijective f hf_bij, ?_⟩
-      ext y
-      simp only [Finset.mem_map, Equiv.coe_toEmbedding]
-      constructor
-      · rintro ⟨x, hx, rfl⟩
-        change (if h : x ∈ R₁ then (e₁ ⟨x, h⟩).val else (e₂ ⟨x, h⟩).val) ∈ R₂
-        rw [dite_eq_left hx]
-        exact (e₁ ⟨x, hx⟩).property
-      · intro hy
-        refine ⟨(e₁.symm ⟨y, hy⟩).val, (e₁.symm ⟨y, hy⟩).property, ?_⟩
-        change (if h : (e₁.symm ⟨y, hy⟩).val ∈ R₁ then (e₁ ⟨_, h⟩).val else (e₂ ⟨_, h⟩).val) = y
-        rw [dite_eq_left (e₁.symm ⟨y, hy⟩).property]
-        simp
-    refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) σ) _ _ fun w => ?_
-    have himg_eq : img (σ ∘ w) = (img w).map σ.toEmbedding := by
-      ext y
-      simp only [img, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_map,
-        Equiv.coe_toEmbedding, Function.comp_apply]
-      constructor
-      · rintro ⟨a, ha⟩; exact ⟨w a, ⟨a, rfl⟩, ha⟩
-      · rintro ⟨_, ⟨a, rfl⟩, ha⟩; exact ⟨a, ha⟩
-    have hcard_eq : (img (σ ∘ w)).card = (img w).card := by
-      rw [himg_eq, Finset.card_map]
-    have hsub_iff : img (σ ∘ w) ⊆ R₂ ↔ img w ⊆ R₁ := by
-      rw [himg_eq, ← hσ]
-      constructor
-      · intro h x hx
-        obtain ⟨z, hz, hzx⟩ := Finset.mem_map.mp (h (Finset.mem_map_of_mem _ hx))
-        exact (σ.injective hzx) ▸ hz
-      · intro h y hy
-        obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp hy
-        exact Finset.mem_map_of_mem _ (h hx)
-    change K R₁ w = K R₂ (σ ∘ w)
-    dsimp only [K]
-    simp only [hcard_eq, hsub_iff]
-  have hK_row (R : Finset V) (hR : R ∈ (univ : Finset V).powersetCard t) :
-      ∑ w : Fin t → V, K R w = 1 := by
-    have hcardR : R.card = t := (Finset.mem_powersetCard.mp hR).2
-    have htot :
-        ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, K R' w =
-          (N.choose t : ℝ) := by
-      rw [Finset.sum_comm]
-      simp only [hK_col, Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-        nsmul_eq_mul, Nat.cast_pow]
-      change (N : ℝ) ^ t * ((N.choose t : ℝ) / (N : ℝ) ^ t) = (N.choose t : ℝ)
-      field_simp [hNt_pos.ne']
-    have hconst :
-        ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, K R' w =
-          (N.choose t : ℝ) * ∑ w : Fin t → V, K R w := by
-      calc ∑ R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, K R' w
-          = ∑ _R' ∈ (univ : Finset V).powersetCard t, ∑ w : Fin t → V, K R w :=
-            Finset.sum_congr rfl fun R' hR' =>
-              hK_row_eq R' R (Finset.mem_powersetCard.mp hR').2 hcardR
-        _ = (N.choose t : ℝ) * ∑ w : Fin t → V, K R w := by
-            rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, nsmul_eq_mul]
-    nlinarith
-  have hK_mean (R : Finset V) (hR : R ∈ (univ : Finset V).powersetCard t) :
-      ∑ w : Fin t → V, K R w * ∑ i : Fin t, F (w i) = ∑ x ∈ R, F x := by
-    have hcardR : R.card = t := (Finset.mem_powersetCard.mp hR).2
-    have hmarg (i : Fin t) (x y : V) (hx : x ∈ R) (hy : y ∈ R) :
-        ∑ w : Fin t → V, (if w i = x then K R w else 0) =
-          ∑ w : Fin t → V, (if w i = y then K R w else 0) := by
-      let σ : Equiv.Perm V := Equiv.swap x y
-      refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin t)) σ) _ _ fun w => ?_
-      have hK_inv : K R (σ ∘ w) = K R w := by
-        have himg_eq : img (σ ∘ w) = (img w).map σ.toEmbedding := by
-          ext z
-          simp only [img, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_map,
-            Equiv.coe_toEmbedding, Function.comp_apply]
-          constructor
-          · rintro ⟨a, ha⟩; exact ⟨w a, ⟨a, rfl⟩, ha⟩
-          · rintro ⟨_, ⟨a, rfl⟩, ha⟩; exact ⟨a, ha⟩
-        have hcard_eq : (img (σ ∘ w)).card = (img w).card := by rw [himg_eq, Finset.card_map]
-        have hR_inv : R.map σ.toEmbedding = R := by
-          ext z
-          simp only [Finset.mem_map, Equiv.coe_toEmbedding]
-          constructor
-          · rintro ⟨a, ha, rfl⟩
-            by_cases hax : a = x
-            · subst hax; simpa [σ] using hy
-            · by_cases hay : a = y
-              · subst hay; simpa [σ] using hx
-              · simpa [σ, Equiv.swap_apply_of_ne_of_ne hax hay] using ha
-          · intro hz
-            refine ⟨σ z, ?_, by simp [σ]⟩
-            by_cases hzx : z = x
-            · subst hzx; simpa [σ] using hy
-            · by_cases hzy : z = y
-              · subst hzy; simpa [σ] using hx
-              · simpa [σ, Equiv.swap_apply_of_ne_of_ne hzx hzy] using hz
-        have hsub_iff : img (σ ∘ w) ⊆ R ↔ img w ⊆ R := by
-          rw [himg_eq]
-          conv_lhs => rw [← hR_inv]
-          constructor
-          · intro h a ha
-            obtain ⟨b, hb, hba⟩ := Finset.mem_map.mp (h (Finset.mem_map_of_mem _ ha))
-            exact (σ.injective hba) ▸ hb
-          · intro h b hb
-            obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hb
-            exact Finset.mem_map_of_mem _ (h ha)
-        dsimp only [K]
-        simp only [hcard_eq, hsub_iff]
-      have hwi : σ (w i) = y ↔ w i = x := by
-        constructor
-        · intro h
-          have := congrArg σ h
-          simpa [σ] using this
-        · intro h; simp [σ, h]
-      change (if w i = x then K R w else 0) = (if σ (w i) = y then K R (σ ∘ w) else 0)
-      rw [hK_inv, hwi]
-    have hmarg_val (i : Fin t) (x : V) (hx : x ∈ R) :
-        ∑ w : Fin t → V, (if w i = x then K R w else 0) = (t : ℝ)⁻¹ := by
-      have hsum_R :
-          ∑ y ∈ R, ∑ w : Fin t → V, (if w i = y then K R w else 0) = 1 := by
-        rw [Finset.sum_comm]
-        calc ∑ w : Fin t → V, ∑ y ∈ R, (if w i = y then K R w else 0)
-            = ∑ w : Fin t → V, K R w := by
-              refine Finset.sum_congr rfl fun w _ => ?_
-              by_cases hwi : w i ∈ R
-              · simp [hwi]
-              · have hnot : ¬ img w ⊆ R := fun hsub =>
-                  hwi (hsub (Finset.mem_image.mpr ⟨i, mem_univ i, rfl⟩))
-                simp [K, hnot]
-          _ = 1 := hK_row R hR
-      have hconst :
-          ∑ y ∈ R, ∑ w : Fin t → V, (if w i = y then K R w else 0) =
-            (t : ℝ) * ∑ w : Fin t → V, (if w i = x then K R w else 0) := by
-        calc ∑ y ∈ R, ∑ w : Fin t → V, (if w i = y then K R w else 0)
-            = ∑ _y ∈ R, ∑ w : Fin t → V, (if w i = x then K R w else 0) :=
-              Finset.sum_congr rfl fun y hy => hmarg i y x hy hx
-          _ = (t : ℝ) * ∑ w : Fin t → V, (if w i = x then K R w else 0) := by
-              rw [Finset.sum_const, hcardR, nsmul_eq_mul]
-      rw [hconst] at hsum_R
-      exact eq_inv_of_mul_eq_one_right hsum_R
-    calc ∑ w : Fin t → V, K R w * ∑ i : Fin t, F (w i)
-        = ∑ i : Fin t, ∑ w : Fin t → V, K R w * F (w i) := by
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_comm
-      _ = ∑ i : Fin t, ∑ x ∈ R, (∑ w : Fin t → V, if w i = x then K R w else 0) * F x := by
-          refine Finset.sum_congr rfl fun i _ => ?_
-          simp_rw [Finset.sum_mul, ite_mul, zero_mul]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun w _ => ?_
-          by_cases hwi : w i ∈ R
-          · simp [hwi]
-          · have hnot : ¬ img w ⊆ R := fun hsub =>
-              hwi (hsub (Finset.mem_image.mpr ⟨i, mem_univ i, rfl⟩))
-            simp [K, hnot]
-      _ = ∑ _i : Fin t, ∑ x ∈ R, (t : ℝ)⁻¹ * F x := by
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun x hx => ?_
-          rw [hmarg_val i x hx]
-      _ = ∑ x ∈ R, F x := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-            ← Finset.mul_sum, ← mul_assoc, mul_inv_cancel₀ (Nat.cast_ne_zero.mpr ht0.ne'),
-            one_mul]
   have hjensen (R : Finset V) (hR : R ∈ (univ : Finset V).powersetCard t) :
-      φ (∑ x ∈ R, F x) ≤ ∑ w : Fin t → V, K R w * φ (∑ i : Fin t, F (w i)) := by
-    rw [← hK_mean R hR]
+      φ (∑ x ∈ R, F x) ≤ ∑ w : Fin t → V, withoutReplKernel t R w * φ (∑ i : Fin t, F (w i)) := by
+    rw [← withoutReplKernel_mean F ht0 ht hR]
     simpa only [smul_eq_mul] using
-      hφ.map_sum_le (t := (univ : Finset (Fin t → V))) (w := fun w => K R w)
+      hφ.map_sum_le (t := (univ : Finset (Fin t → V))) (w := fun w => withoutReplKernel t R w)
         (p := fun w => ∑ i : Fin t, F (w i))
-        (fun w _ => hK_nonneg R w) (hK_row R hR) (fun _ _ => Set.mem_univ _)
-  have hsum_le :
-      ∑ R ∈ (univ : Finset V).powersetCard t, φ (∑ x ∈ R, F x) ≤
-        ((N.choose t : ℝ) / (N : ℝ) ^ t) * ∑ w : Fin t → V, φ (∑ i : Fin t, F (w i)) := by
-    calc ∑ R ∈ (univ : Finset V).powersetCard t, φ (∑ x ∈ R, F x)
-        ≤ ∑ R ∈ (univ : Finset V).powersetCard t,
-            ∑ w : Fin t → V, K R w * φ (∑ i : Fin t, F (w i)) :=
-          Finset.sum_le_sum hjensen
-      _ = ∑ w : Fin t → V,
-            (∑ R ∈ (univ : Finset V).powersetCard t, K R w) * φ (∑ i : Fin t, F (w i)) := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun w _ => (Finset.sum_mul _ _ _).symm
-      _ = ((N.choose t : ℝ) / (N : ℝ) ^ t) * ∑ w : Fin t → V, φ (∑ i : Fin t, F (w i)) := by
-          simp_rw [hK_col, ← Finset.mul_sum]
+        (fun w _ => withoutReplKernel_nonneg t R w) (withoutReplKernel_row_sum ht0 ht hR)
+        (fun _ _ => Set.mem_univ _)
   rw [div_le_iff₀ hchoose_pos]
   calc ∑ R ∈ (univ : Finset V).powersetCard t, φ (∑ x ∈ R, F x)
-      ≤ ((N.choose t : ℝ) / (N : ℝ) ^ t) * ∑ w : Fin t → V, φ (∑ i : Fin t, F (w i)) := hsum_le
-    _ = (∑ w : Fin t → V, φ (∑ i : Fin t, F (w i))) / (N : ℝ) ^ t * (N.choose t : ℝ) := by
+      ≤ ∑ R ∈ (univ : Finset V).powersetCard t,
+          ∑ w : Fin t → V, withoutReplKernel t R w * φ (∑ i : Fin t, F (w i)) :=
+        Finset.sum_le_sum hjensen
+    _ = ∑ w : Fin t → V,
+          (∑ R ∈ (univ : Finset V).powersetCard t, withoutReplKernel t R w) *
+            φ (∑ i : Fin t, F (w i)) := by
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun w _ => (Finset.sum_mul _ _ _).symm
+    _ = (((Fintype.card V).choose t : ℝ) / (Fintype.card V : ℝ) ^ t) *
+          ∑ w : Fin t → V, φ (∑ i : Fin t, F (w i)) := by
+        simp_rw [withoutReplKernel_col_sum ht0 ht, ← Finset.mul_sum]
+    _ = (∑ w : Fin t → V, φ (∑ i : Fin t, F (w i))) / (Fintype.card V : ℝ) ^ t *
+          ((Fintype.card V).choose t : ℝ) := by
         ring
 
 /-- Expected sum of `F` over a uniformly random `t`-element subset of `V` equals
@@ -671,46 +473,11 @@ theorem hoeffding_without_replacement_expect {V : Type*} [Fintype V] [Nonempty V
     have havg :
         (∑ w : Fin t → V, ∑ i : Fin t, F (w i)) / (Fintype.card V : ℝ) ^ t =
           (𝔼 x : V, F x) * t := by
-      have hcard_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.mpr Fintype.card_pos
-      have hpi :
-          ∑ w : Fin t → V, ∑ i : Fin t, F (w i) =
-            (t : ℝ) * ((Fintype.card V : ℝ) ^ (t - 1) * ∑ x : V, F x) := by
-        rw [Finset.sum_comm]
-        have hcoord (i : Fin t) :
-            ∑ w : Fin t → V, F (w i) = (Fintype.card V : ℝ) ^ (t - 1) * ∑ x : V, F x := by
-          have hfiber :
-              ∑ w : Fin t → V, F (w i) =
-                ∑ x : V, ∑ w : Fin t → V, if w i = x then F x else 0 := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun w _ => ?_
-            simp
-          rw [hfiber]
-          have hcnt (x : V) :
-              ((univ : Finset (Fin t → V)).filter fun w => w i = x).card =
-                (Fintype.card V) ^ (t - 1) := by
-            let e : {w : Fin t → V // w i = x} ≃ ({j : Fin t // j ≠ i} → V) :=
-              { toFun := fun w j => w.val j.val
-                invFun := fun f => ⟨fun j => if h : j = i then x else f ⟨j, h⟩, by simp⟩
-                left_inv := fun w => by
-                  ext j
-                  by_cases h : j = i
-                  · subst h; simp [w.property]
-                  · simp [h]
-                right_inv := fun f => by ext ⟨j, hj⟩; simp [hj] }
-            have huniq : Fintype.card {j : Fin t // j = i} = 1 := Fintype.card_unique
-            rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_fun,
-              Fintype.card_subtype_compl, Fintype.card_fin, huniq]
-          calc ∑ x : V, ∑ w : Fin t → V, (if w i = x then F x else 0)
-              = ∑ x : V, ((Fintype.card V : ℝ) ^ (t - 1)) * F x := by
-                refine Finset.sum_congr rfl fun x _ => ?_
-                rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcnt x, Nat.cast_pow]
-            _ = (Fintype.card V : ℝ) ^ (t - 1) * ∑ x : V, F x := (Finset.mul_sum _ _ _).symm
-        simp_rw [hcoord, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      rw [hpi, Fintype.expect_eq_sum_div_card]
-      have hpow : (Fintype.card V : ℝ) ^ t = (Fintype.card V : ℝ) ^ (t - 1) * Fintype.card V := by
-        rw [← pow_succ, Nat.sub_add_cancel ht0]
-      rw [hpow]
-      field_simp [hcard_pos.ne']
+      have h := sum_pi_mul_sum (fun _ : Fin t => uniformOfFintype V) (fun _ => F)
+      simp_rw [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul, Finset.sum_const,
+        Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at h
+      rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at h
+      linarith
     simp only [id_eq, Finset.sum_neg_distrib, neg_div] at h1 h2
     rw [havg] at h1 h2
     linarith
@@ -772,6 +539,7 @@ theorem hoeffding_without_replacement_ge {V : Type*} [Fintype V] [Nonempty V]
     ((powersetCardPMF V t ht).toOuterMeasure
       {R | (1 + γ) * μ ≤ ∑ x ∈ R.val, F x}).toReal ≤
       Real.exp (-(γ ^ 2 * μ / (2 + γ))) := by
+  classical
   intro μ
   rcases Nat.eq_zero_or_pos t with rfl | ht0
   · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
@@ -781,22 +549,6 @@ theorem hoeffding_without_replacement_ge {V : Type*} [Fintype V] [Nonempty V]
     have hs : 0 ≤ s := Real.log_nonneg (by linarith)
     have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) :=
       Nat.cast_pos.mpr (Nat.choose_pos ht)
-    have hcard_sub :
-        Fintype.card {R : Finset V // R ∈ (univ : Finset V).powersetCard t} =
-          (Fintype.card V).choose t := by
-      rw [Fintype.card_coe, Finset.card_powersetCard, Finset.card_univ]
-    have hprob_eq :
-        ((powersetCardPMF V t ht).toOuterMeasure
-          {R | (1 + γ) * μ ≤ ∑ x ∈ R.val, F x}).toReal =
-          (∑ R ∈ (univ : Finset V).powersetCard t,
-            if (1 + γ) * μ ≤ ∑ x ∈ R, F x then (1 : ℝ) else 0) /
-            ((Fintype.card V).choose t : ℝ) := by
-      rw [toOuterMeasure_apply_toReal, Finset.sum_div]
-      simp only [powersetCardPMF, uniformOfFintype_apply, hcard_sub, ENNReal.toReal_inv,
-        ENNReal.toReal_natCast, Set.mem_ofPred_eq]
-      rw [← Finset.sum_coe_sort ((univ : Finset V).powersetCard t)]
-      refine Finset.sum_congr rfl fun R _ => ?_
-      split_ifs <;> simp [div_eq_inv_mul]
     have hmarkov :
         (∑ R ∈ (univ : Finset V).powersetCard t,
             if (1 + γ) * μ ≤ ∑ x ∈ R, F x then (1 : ℝ) else 0) /
@@ -810,22 +562,22 @@ theorem hoeffding_without_replacement_ge {V : Type*} [Fintype V] [Nonempty V]
       · rw [← Real.exp_add]
         exact Real.one_le_exp (by nlinarith)
       · positivity
-    have hmgf := mgf_without_replacement_le F hF ht0 ht s
     have hμ0 : 0 ≤ μ :=
       mul_nonneg (Finset.expect_nonneg fun x _ => (hF x).1) (Nat.cast_nonneg t)
-    rw [hprob_eq]
+    rw [powersetCardPMF_toOuterMeasure_toReal t ht fun R => (1 + γ) * μ ≤ ∑ x ∈ R, F x]
     calc _ ≤ Real.exp (-s * ((1 + γ) * μ)) * Real.exp (μ * (Real.exp s - 1)) :=
-          hmarkov.trans (mul_le_mul_of_nonneg_left hmgf (Real.exp_pos _).le)
+          hmarkov.trans (mul_le_mul_of_nonneg_left
+            (mgf_without_replacement_le F hF ht0 ht s) (Real.exp_pos _).le)
       _ = Real.exp (μ * (γ - (1 + γ) * Real.log (1 + γ))) := by
           rw [← Real.exp_add, Real.exp_log h1γ]
           congr 1; dsimp only [s]; ring
       _ ≤ Real.exp (-(γ ^ 2 * μ / (2 + γ))) := by
           apply Real.exp_le_exp.mpr
-          have hlog := Real.le_log_one_add_of_nonneg hγ
           calc μ * (γ - (1 + γ) * Real.log (1 + γ))
               ≤ μ * (γ - (1 + γ) * (2 * γ / (γ + 2))) :=
                 mul_le_mul_of_nonneg_left (sub_le_sub_left
-                  (mul_le_mul_of_nonneg_left hlog (by linarith)) γ) hμ0
+                  (mul_le_mul_of_nonneg_left (Real.le_log_one_add_of_nonneg hγ) (by linarith))
+                  γ) hμ0
             _ = -(γ ^ 2 * μ / (2 + γ)) := by
                 have h2γ : (0 : ℝ) < 2 + γ := by linarith
                 field_simp [h2γ.ne']
@@ -840,28 +592,13 @@ theorem hoeffding_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
     ((powersetCardPMF V t ht).toOuterMeasure
       {R | ∑ x ∈ R.val, F x ≤ (1 - γ) * μ}).toReal ≤
       Real.exp (-(γ ^ 2 * μ / 2)) := by
+  classical
   intro μ
   rcases Nat.eq_zero_or_pos t with rfl | ht0
   · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
     simp [μ]
   · have hchoose_pos : 0 < ((Fintype.card V).choose t : ℝ) :=
       Nat.cast_pos.mpr (Nat.choose_pos ht)
-    have hcard_sub :
-        Fintype.card {R : Finset V // R ∈ (univ : Finset V).powersetCard t} =
-          (Fintype.card V).choose t := by
-      rw [Fintype.card_coe, Finset.card_powersetCard, Finset.card_univ]
-    have hprob_eq :
-        ((powersetCardPMF V t ht).toOuterMeasure
-          {R | ∑ x ∈ R.val, F x ≤ (1 - γ) * μ}).toReal =
-          (∑ R ∈ (univ : Finset V).powersetCard t,
-            if ∑ x ∈ R, F x ≤ (1 - γ) * μ then (1 : ℝ) else 0) /
-            ((Fintype.card V).choose t : ℝ) := by
-      rw [toOuterMeasure_apply_toReal, Finset.sum_div]
-      simp only [powersetCardPMF, uniformOfFintype_apply, hcard_sub, ENNReal.toReal_inv,
-        ENNReal.toReal_natCast, Set.mem_ofPred_eq]
-      rw [← Finset.sum_coe_sort ((univ : Finset V).powersetCard t)]
-      refine Finset.sum_congr rfl fun R _ => ?_
-      split_ifs <;> simp [div_eq_inv_mul]
     have hmarkov :
         (∑ R ∈ (univ : Finset V).powersetCard t,
             if ∑ x ∈ R, F x ≤ (1 - γ) * μ then (1 : ℝ) else 0) /
@@ -875,12 +612,12 @@ theorem hoeffding_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
       · rw [← Real.exp_add]
         exact Real.one_le_exp (by nlinarith)
       · positivity
-    have hmgf := mgf_without_replacement_le F hF ht0 ht (-γ)
     have hμ0 : 0 ≤ μ :=
       mul_nonneg (Finset.expect_nonneg fun x _ => (hF x).1) (Nat.cast_nonneg t)
-    rw [hprob_eq]
+    rw [powersetCardPMF_toOuterMeasure_toReal t ht fun R => ∑ x ∈ R, F x ≤ (1 - γ) * μ]
     calc _ ≤ Real.exp (γ * ((1 - γ) * μ)) * Real.exp (μ * (Real.exp (-γ) - 1)) :=
-          hmarkov.trans (mul_le_mul_of_nonneg_left hmgf (Real.exp_pos _).le)
+          hmarkov.trans (mul_le_mul_of_nonneg_left
+            (mgf_without_replacement_le F hF ht0 ht (-γ)) (Real.exp_pos _).le)
       _ = Real.exp (γ * ((1 - γ) * μ) + μ * (Real.exp (-γ) - 1)) := (Real.exp_add _ _).symm
       _ ≤ Real.exp (-(γ ^ 2 * μ / 2)) := by
           apply Real.exp_le_exp.mpr
@@ -924,13 +661,20 @@ theorem hoeffding_without_replacement_abs_sub_ge {V : Type*} [Fintype V]
 
 /-- The squared Fourier probability distribution `S ↦ f̂(S)^2` of a Boolean function
 `f : (Fin n → Bool) → Bool` (interpreted in `{-1, +1}` via `Cslib.BitString.signVal`). -/
-noncomputable def fourierSamplingPMF {n : ℕ} (f : (Fin n → Bool) → Bool) :
+@[expose] noncomputable def fourierSamplingPMF {n : ℕ} (f : (Fin n → Bool) → Bool) :
     PMF (Finset (Fin n)) :=
   PMF.ofFintype (fun S =>
       ENNReal.ofReal (Cslib.BitString.fourierCoeff (fun x => Cslib.BitString.signVal (f x)) S ^ 2))
     <| by
       rw [← ENNReal.ofReal_sum_of_nonneg (fun _ _ => sq_nonneg _),
         Cslib.BitString.sum_fourierCoeff_sq_signVal f, ENNReal.ofReal_one]
+
+@[simp]
+theorem fourierSamplingPMF_apply {n : ℕ} (f : (Fin n → Bool) → Bool) (S : Finset (Fin n)) :
+    fourierSamplingPMF f S =
+      ENNReal.ofReal
+        (Cslib.BitString.fourierCoeff (fun x => Cslib.BitString.signVal (f x)) S ^ 2) :=
+  PMF.ofFintype_apply _ S
 
 /-- Lower bound on the probability that a parity `S` drawn from the squared Fourier distribution
 `{f̂(S)^2}` satisfies `|f̂(S)| ≥ γ * 2^(-n/2)`: at least `1 - γ^2` for every `γ : ℝ`. -/
@@ -956,8 +700,7 @@ theorem fourier_sampling_large_coeff {n : ℕ} (f : (Fin n → Bool) → Bool) (
           ∑ _S : Finset (Fin n), γ ^ 2 * ((2 : ℝ) ^ n)⁻¹ := by
       refine Finset.sum_le_sum fun S _ => ?_
       split_ifs with hS
-      · simp only [fourierSamplingPMF, PMF.ofFintype_apply,
-          ENNReal.toReal_ofReal (sq_nonneg _)]
+      · simp only [fourierSamplingPMF_apply, ENNReal.toReal_ofReal (sq_nonneg _)]
         have hlt : |Cslib.BitString.fourierCoeff
             (fun x => Cslib.BitString.signVal (f x)) S| <
             γ * (2 : ℝ) ^ (-(n : ℝ) / 2) := not_le.mp hS
@@ -973,5 +716,10 @@ theorem fourier_sampling_large_coeff {n : ℕ} (f : (Fin n → Bool) → Bool) (
     have h2n : ((2 : ℝ) ^ n) ≠ 0 := by positivity
     field_simp [h2n]
   linarith
+
+private example :
+    (∑ R ∈ (univ : Finset (Fin 3)).powersetCard 2, ∑ x ∈ R, (x.val : ℝ)) /
+        ((Fintype.card (Fin 3)).choose 2 : ℝ) = (𝔼 x : Fin 3, (x.val : ℝ)) * 2 :=
+  hoeffding_without_replacement_expect (fun x : Fin 3 => (x.val : ℝ)) (by decide)
 
 end Cslib.Probability.PMF
