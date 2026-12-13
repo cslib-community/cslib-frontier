@@ -8,9 +8,10 @@ module
 
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableLower
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
+import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -207,7 +208,7 @@ end SubroutineWrappers
 
 section CallerConfinement
 
-variable {B : Basis} {r_ds k_init w base' : ℕ}
+variable {B : Basis} {r_ds k_init w : ℕ}
   {P : Resizable.SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
   {params : Fin k_init → ℕ} {s₀ : D.State}
 
@@ -219,7 +220,7 @@ variable {B : Basis} {r_ds k_init w base' : ℕ}
     Fits w (base' + C.spaceBound s₀) →
     ∃ y : RData r_ds,
       RDemonicExecAbove base' w (base' + C.spaceBound s₀) P.initCode x₀ C.initTime (· = y) ∧
-      C.rep s₀ y ∧ C.potential y ≤ C.initPotential ∧ ∀ addr < base', y.mem addr = x₀.mem addr
+      C.rep s₀ y ∧ C.potential y ≤ C.initPotential
 
 /-- Deterministic `code` steps execute via `RDemonicExecAbove base'`. -/
 @[expose] def ResizableDetStepAbove (base' : ℕ)
@@ -229,7 +230,7 @@ variable {B : Basis} {r_ds k_init w base' : ℕ}
     ∃ (y : RData r_ds) (s' : D.State) (a : D.Result o) (n : ℕ),
       RDemonicExecAbove base' w (base' + C.peakSpaceBound s o) P.code x n (· = y) ∧
       D.step s o s' a ∧ C.decode o y.regs = some a ∧ C.rep s' y ∧
-      (∀ addr < base', y.mem addr = x.mem addr) ∧ n + C.potential y ≤ C.charge s o + C.potential x
+      n + C.potential y ≤ C.charge s o + C.potential x
 
 end CallerConfinement
 
@@ -392,13 +393,87 @@ private theorem reloc_rep_of_emb {qTab mScr r_ds w Lc Lf bd : ℕ} {B : BankSpec
     let tabW := B.tableWords Lc Lf
     let aux := subAuxRegs B mScr 0 tabW w Lc Lf
     let x' := relocEmbRMixed B r_ds mScr tabW w Lc Lf tabMem y
-    x'.Bounded w ∧ tabW ≤ x'.frontier ∧ (B.bank 0 w Lc Lf).Rep x'.mem ∧
+    x'.Bounded w ∧ 0 + tabW ≤ x'.frontier ∧ (B.bank 0 w Lc Lf).Rep x'.mem ∧
       (∀ j, x'.regs (Fin.natAdd r_ds j) = aux j) ∧ C_rep (unrelocRData r_ds tabW x') :=
   ⟨relocEmbRMixed_bounded B hok hflc hflf htb hyb (by fits),
-    Nat.le_add_left _ _,
+    (Nat.zero_add _).symm ▸ Nat.le_add_left _ _,
     bank_rep_preserves_outside hrepB fun a _ ha2 => memInsert_tab tabMem y.mem (Nat.zero_le _) ha2,
     fun j => Fin.append_right _ _ j,
     (unrelocRData_relocEmbRMixed B tabMem y).symm ▸ hyc⟩
+
+private theorem rdemonicExecAbove_mem_agree {B : Basis} {r base' w L_peak T : ℕ}
+    {c : RCode B r} {x y : RData r} (h : RDemonicExecAbove base' w L_peak c x T (· = y)) :
+    ∀ addr < base', y.mem addr = x.mem addr := by
+  have hs {c : RCode B r} {x : RData r} {T : ℕ} {P : RData r → Prop}
+      (h' : RDemonicExecAbove base' w L_peak c x T P) :
+      RDemonicExecAbove base' w L_peak c x T (fun z => P z ∧ ∀ a < base', z.mem a = x.mem a) := by
+    induction h' with
+    | skip hpk hb hp => exact .skip hpk hb ⟨hp, fun _ _ => rfl⟩
+    | @op o x z P hpk hb ho he hp =>
+      refine .op hpk hb ho he ⟨hp, fun a ha => ?_⟩
+      · cases o with
+        | const _ _ | load _ _ =>
+          simp only [evalResizable, RData.put] at he
+          split_ifs at he
+          rw [← Option.some.inj he]
+          rfl
+        | copy _ _ =>
+          simp only [evalResizable] at he
+          rw [← Option.some.inj he]
+          rfl
+        | alu _ _ _ =>
+          rcases Option.bind_eq_some_iff.mp he with ⟨_, _, hr⟩
+          simp only [RData.put] at hr
+          split_ifs at hr
+          rw [← Option.some.inj hr]
+          rfl
+        | store a' _ =>
+          simp only [evalResizable] at he
+          split_ifs at he
+          rw [← Option.some.inj he]
+          dsimp only [RData.write]
+          exact Function.update_of_ne
+            (fun (h : a = x.regs a') => Nat.not_lt_of_le (h ▸ ho) ha) _ _
+    | grow hpk hb hf hp =>
+      exact .grow hpk hb hf fun _ hm => ⟨hp _ hm, fun a ha => hm.1 a (ha.trans_le hb)⟩
+    | shrink hpk hb hp =>
+      exact .shrink hpk hb ⟨hp, fun a ha => ite_eq_right_iff.mpr fun h => by omega⟩
+    | seq _ _ ih₁ ih₂ =>
+      exact .seq ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
+        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+    | branch_pos hc _ ih => exact .branch_pos hc ih
+    | branch_neg hc _ ih => exact .branch_neg hc ih
+    | loop_exit hpk hb hc hp => exact .loop_exit hpk hb hc ⟨hp, fun _ _ => rfl⟩
+    | loop_iter hc _ _ ih₁ ih₂ =>
+      exact .loop_iter hc ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
+        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+    | loopUntil_exit hpk hb hc hp => exact .loopUntil_exit hpk hb hc ⟨hp, fun _ _ => rfl⟩
+    | loopUntil_iter hc _ _ ih₁ ih₂ =>
+      exact .loopUntil_iter hc ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
+        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+    | mono _ hT hPQ ih => exact ih.mono hT fun _ ⟨hp, hm⟩ => ⟨hPQ _ hp, hm⟩
+  obtain ⟨_, ⟨rfl, hm⟩, _⟩ := (hs h).toRDemonicExec.exists_post_frontier_le
+  exact hm
+
+private theorem mixed_resiz_bank_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : ℕ}
+    (L : MixedSubLower F qTab nScr K₀ aMax w₀) {wMin w base Lc Lf : ℕ}
+    (hpar : max (aMax * Lf) wMin ≤ w →
+      max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
+    (haw' : max (aMax * Lf) wMin ≤ w)
+    (hfit : Fits w (base + max 1 (L.B.extraWords Lc Lf))) :
+    max (aMax * Lf) w₀ ≤ w ∧ (L.B.bank base w Lc Lf).Ok w ∧ Fits w Lf ∧
+      Fits w (base + L.B.tableWords Lc Lf) := by
+  obtain ⟨haw, _, _, hflf⟩ := hpar haw'
+  have htab : L.B.tableWords Lc Lf ≤ max 1 (L.B.extraWords Lc Lf) :=
+    (Nat.le_add_right _ _).trans (le_max_right 1 _)
+  have hfsp : Fits w (base + L.B.tableWords Lc Lf) := by fits
+  have hfit_scr : Fits w (L.B.scrWords Lc Lf) := by
+    have := hfit
+    dsimp only [BankSpec.extraWords] at this
+    fits
+  have hcap : ∀ t, L.B.cMax * (L.B.cap Lc Lf t + 1) ≤ w := fun t =>
+    (L.B.cMax_mul_cap_add_one_lt_of_fits_scr hfit_scr t).le
+  exact ⟨haw, L.B.bank_ok base w Lc Lf hfsp hcap, hflf, hfsp⟩
 
 private theorem mixed_resiz_init_pref {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init : ℕ}
@@ -408,7 +483,7 @@ private theorem mixed_resiz_init_pref {F : MixedOpFamily}
     (hpar : max (aMax * Lf) wMin ≤ w →
       max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
     (haw' : max (aMax * Lf) wMin ≤ w)
-    (hfit : Fits w (base + sb + max 1 (L.B.extraWords Lc Lf))) {params : Fin k_init → ℕ} :
+    (hfit : Fits w (base + max 1 (L.B.extraWords Lc Lf))) {params : Fin k_init → ℕ} :
     max (aMax * Lf) w₀ ≤ w ∧ (L.B.bank base w Lc Lf).Ok w ∧ Fits w Lf ∧
       Fits w (base + L.B.tableWords Lc Lf) ∧
       ∀ {x₀}, x₀.Bounded w → x₀.frontier = base →
@@ -424,24 +499,14 @@ private theorem mixed_resiz_init_pref {F : MixedOpFamily}
             subAuxRegs L.B mScr base (L.B.tableWords Lc Lf) w Lc Lf j) ∧
           ∀ j, x_mid.regs (Fin.castAdd (subAuxCount qTab mScr) (P.initParams j)) = params j := by
   obtain ⟨haw, hw0, hprog, hflf⟩ := hpar haw'
-  have htab : L.B.tableWords Lc Lf ≤ max 1 (L.B.extraWords Lc Lf) :=
-    (Nat.le_add_right _ _).trans (le_max_right 1 _)
-  have hfit_pk : Fits w (base + (sb + max 1 (L.B.extraWords Lc Lf))) := by
-    simpa only [add_assoc] using hfit
-  have hfsp : Fits w (base + L.B.tableWords Lc Lf) := by fits
-  have hfit_scr : Fits w (L.B.scrWords Lc Lf) := by
-    have := hfit
-    dsimp only [BankSpec.extraWords] at this
-    fits
-  have hcap : ∀ t, L.B.cMax * (L.B.cap Lc Lf t + 1) ≤ w := fun t =>
-    (L.B.cMax_mul_cap_add_one_lt_of_fits_scr hfit_scr t).le
-  refine ⟨haw, L.B.bank_ok base w Lc Lf hfsp hcap, hflf, hfsp, fun {x₀} hx₀ hfr₀ hpar₀ => ?_⟩
+  obtain ⟨_, hok, _, hfsp⟩ := mixed_resiz_bank_ok L hpar haw' hfit
+  refine ⟨haw, hok, hflf, hfsp, fun {x₀} hx₀ hfr₀ hpar₀ => ?_⟩
   let hreg (b : Fin 3) : x₀.regs (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
       subWReg r_ds qTab mScr] b) = ![Lc, Lf, w] b := by
     simpa only [wrapInitParams_natAdd, Fin.append_right] using hpar₀ (Fin.natAdd k_init b)
   obtain ⟨x_mid, e, hbd, hfr, hrep, hmem, haux, hleft⟩ := wrapRInitPrefixBody_demonicExec L.B hmB
     (Lc := Lc) (Lf := Lf) (L_peak := base + (sb + max 1 (L.B.extraWords Lc Lf))) hw0 hprog
-    (by omega) (by fits) hx₀ hfr₀ (hreg 0) (hreg 1) (hreg 2)
+    (by omega) hfit hx₀ hfr₀ (hreg 0) (hreg 1) (hreg 2)
   exact ⟨x_mid, e.mono (by omega) fun _ => id, hbd, hfr, hrep, hmem, haux, fun j =>
     (hleft (P.initParams j)).trans (by
       have hj := hpar₀ (Fin.castAdd 3 j)
@@ -451,41 +516,6 @@ private theorem mixed_resiz_init_pref {F : MixedOpFamily}
 end SharedInfrastructure
 
 section DetElim
-
-private theorem liftedDetImpl_frontier_le {qTab mScr r_ds w base' tabW Lc Lf sb extra : ℕ}
-    {B : BankSpec qTab} {baseReg' : Fin (r_ds + subAuxCount qTab mScr)}
-    (hb_eq : baseReg' = subBaseReg r_ds qTab mScr)
-    (htab : tabW ≤ extra) {x : RData (r_ds + subAuxCount qTab mScr)}
-    (hfr : base' + tabW ≤ x.frontier)
-    (haux : ∀ j, x.regs (Fin.natAdd r_ds j) = subAuxRegs B mScr base' tabW w Lc Lf j)
-    (hfl : x.frontier ≤ base' + tabW + sb) :
-    base' ≤ x.frontier ∧ x.frontier ≤ base' + (sb + extra) ∧ x.regs baseReg' = base' :=
-  lifted_frontier_le hb_eq htab haux hfl (by omega)
-
-private theorem liftedDetImpl_rep_supp {qTab mScr r_ds w base' Lc Lf : ℕ}
-    {B : BankSpec qTab} {in_p : Fin r_ds → Bool}
-    {in_p' : Fin (r_ds + subAuxCount qTab mScr) → Bool}
-    (hin_eq : in_p' = Fin.addCases in_p (fun _ => false))
-    {proj : RData (r_ds + subAuxCount qTab mScr) → RData r_ds}
-    (hproj_comp : ∀ x, (proj x).regs = x.regs ∘ Fin.castAdd (subAuxCount qTab mScr))
-    {C_rep : RData r_ds → Prop}
-    (hrep_supp : ∀ {x x'}, (∀ i, in_p i = false → (proj x').regs i = (proj x).regs i) →
-      x'.frontier = x.frontier → (∀ a, base' ≤ a → a < x.frontier → x'.mem a = x.mem a) →
-      x'.Bounded w → C_rep (proj x) → C_rep (proj x'))
-    {x x' : RData (r_ds + subAuxCount qTab mScr)}
-    (hreg : ∀ i, in_p' i = false → x'.regs i = x.regs i) (hfr : x'.frontier = x.frontier)
-    (hmem : ∀ a, base' ≤ a → a < x.frontier → x'.mem a = x.mem a) (hx' : x'.Bounded w)
-    (hx : x.Bounded w ∧ base' + B.tableWords Lc Lf ≤ x.frontier ∧
-      (B.bank base' w Lc Lf).Rep x.mem ∧
-      (∀ j, x.regs (Fin.natAdd r_ds j) =
-        subAuxRegs B mScr base' (B.tableWords Lc Lf) w Lc Lf j) ∧ C_rep (proj x)) :
-    x'.Bounded w ∧ base' + B.tableWords Lc Lf ≤ x'.frontier ∧
-      (B.bank base' w Lc Lf).Rep x'.mem ∧
-      (∀ j, x'.regs (Fin.natAdd r_ds j) =
-        subAuxRegs B mScr base' (B.tableWords Lc Lf) w Lc Lf j) ∧ C_rep (proj x') :=
-  have hc := lifted_rep_supported hin_eq hreg hfr hmem hx' hx.2.1 hx.2.2.1 hx.2.2.2.1
-  ⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2,
-    hrep_supp (lifted_proj_noninput_eq hin_eq hproj_comp hreg) hfr hmem hx' hx.2.2.2.2⟩
 
 private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (B : BankSpec qTab)
     (P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
@@ -523,7 +553,7 @@ private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (
           (∀ j, y.regs (Fin.natAdd r_ds j) =
             subAuxRegs B mScr base' (B.tableWords Lc Lf) w Lc Lf j) ∧ C_rep s₀ (proj y)) ∧
         K * C_pot (proj y) ≤ K * C_initPot ∧ ∀ addr < base', y.mem addr = x₀.mem addr)
-    (hstep : ∀ {s x} (o : D.Op),
+    (hstep : ∀ {s x} (o : D.Op), Fits w (base' + max 1 (B.extraWords Lc Lf)) →
       (x.Bounded w ∧ base' + B.tableWords Lc Lf ≤ x.frontier ∧
         (B.bank base' w Lc Lf).Rep x.mem ∧
         (∀ j, x.regs (Fin.natAdd r_ds j) =
@@ -549,23 +579,30 @@ private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (
     initPotential := K * C_initPot
     charge := fun s o => K * C_charge s o
     rep := fun s x => x.Bounded w ∧ base' + tabW ≤ x.frontier ∧ (B.bank base' w Lc Lf).Rep x.mem ∧
-      (∀ j, x.regs (Fin.natAdd r_ds j) = aux j) ∧ C_rep s (proj x)
+      (∀ j, x.regs (Fin.natAdd r_ds j) = aux j) ∧ C_rep s (proj x) ∧ Fits w (base' + extra)
     potential := fun x => K * C_pot (proj x)
     encode := fun o => Fin.addCases (C_enc o) (fun _ => 0)
     argMatch := fun o regs => C_arg o (regs ∘ Fin.castAdd rAux)
     decode := fun o regs => C_dec o (regs ∘ Fin.castAdd rAux)
     bounded := fun h => h.1
-    frontier_le := fun ⟨_, hfr, _, haux, hrep⟩ =>
-      liftedDetImpl_frontier_le hb_eq htab hfr haux (hfl hrep)
-    rep_supported := fun hreg hfr hmem hx' hx =>
-      liftedDetImpl_rep_supp hin_eq hproj_comp (fun hr => hrep_supp hr) hreg hfr hmem hx' hx
-    potential_supported := fun hreg hfr hmem ⟨_, _, _, _, hrepC⟩ =>
+    frontier_le := fun ⟨_, hfr, _, haux, hrep, _⟩ =>
+      lifted_frontier_le hb_eq htab haux (hfl hrep) (by omega)
+    rep_supported := fun hreg hfr hmem hx' ⟨_, hfrx, hrepx, haux, hrepC, hfe⟩ =>
+      have hc := lifted_rep_supported hin_eq hreg hfr hmem hx' hfrx hrepx haux
+      ⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2,
+        hrep_supp (lifted_proj_noninput_eq hin_eq hproj_comp hreg) hfr hmem hx' hrepC, hfe⟩
+    potential_supported := fun hreg hfr hmem ⟨_, _, _, _, hrepC, _⟩ =>
       congrArg (K * ·)
         (hpot_supp (lifted_proj_noninput_eq hin_eq hproj_comp hreg) hfr hmem hrepC)
     arguments_fit := fun o hv => lifted_arguments_fit hin_eq harg_fit o hv
     encode_matches := fun o regs => lifted_encode_matches hin_eq henc_match o regs
-    init_exec := fun hx₀ hfr₀ hpar₀ hfit₀ => hinit hx₀ hfr₀ hpar₀ hfit₀
-    step_exec := fun o hrep hv harg hfit => hstep o hrep hv harg hfit }
+    init_exec := fun hx₀ hfr₀ hpar₀ hfit₀ =>
+      let ⟨y, he, ⟨hy1, hy2, hy3, hy4, hy5⟩, hp, hm⟩ := hinit hx₀ hfr₀ hpar₀ hfit₀
+      ⟨y, he, ⟨hy1, hy2, hy3, hy4, hy5, by fits⟩, hp, hm⟩
+    step_exec := fun o ⟨hx1, hx2, hx3, hx4, hx5, hfe⟩ hv harg hfit =>
+      let ⟨y, s', a, n, he, hs, hd, ⟨hy1, hy2, hy3, hy4, hy5⟩, hm, ham⟩ :=
+        hstep o hfe ⟨hx1, hx2, hx3, hx4, hx5⟩ hv harg hfit
+      ⟨y, s', a, n, he, hs, hd, ⟨hy1, hy2, hy3, hy4, hy5, hfe⟩, hm, ham⟩ }
 
 private theorem unshiftedDet_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
@@ -573,14 +610,15 @@ private theorem unshiftedDet_step_exec {F : MixedOpFamily}
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
     {P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) k'}
     (hc_eq : P'.code = compileMixedRCode hmS L.emitOp P.code)
-    {D : StateTransitionSpec.{u, v, z}} {w base Lc Lf : ℕ} {params : Fin k_init → ℕ}
+    {D : StateTransitionSpec.{u, v, z}} {wMin w base Lc Lf : ℕ} {params : Fin k_init → ℕ}
     {s₀ : D.State} (C : Resizable.StateTransitionImpl (capRSubroutine Lc Lf P) D w
       (base + L.B.tableWords Lc Lf) params s₀)
-    (haw : max (aMax * Lf) w₀ ≤ w)
-    (hok : (L.B.bank base w Lc Lf).Ok w) (hflf : Fits w Lf)
-    (hfsp : Fits w (base + L.B.tableWords Lc Lf))
+    (hpar : max (aMax * Lf) wMin ≤ w →
+      max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
+    (haw' : max (aMax * Lf) wMin ≤ w)
     (hstep : ResizableDetStepAbove (base + L.B.tableWords Lc Lf) C)
     {s : D.State} {x : RData (r_ds + subAuxCount qTab mScr)} (o : D.Op)
+    (hfe : Fits w (base + max 1 (L.B.extraWords Lc Lf)))
     (hrep : x.Bounded w ∧ base + L.B.tableWords Lc Lf ≤ x.frontier ∧
       (L.B.bank base w Lc Lf).Rep x.mem ∧
       (∀ j, x.regs (Fin.natAdd r_ds j) =
@@ -601,9 +639,10 @@ private theorem unshiftedDet_step_exec {F : MixedOpFamily}
         (∀ addr < base, y'.mem addr = x.mem addr) ∧
         n' + K * C.potential (y'.comap (Fin.castAdd (subAuxCount qTab mScr))) ≤
           K * C.charge s o + K * C.potential (x.comap (Fin.castAdd (subAuxCount qTab mScr))) := by
+  obtain ⟨haw, hok, hflf, hfsp⟩ := mixed_resiz_bank_ok L hpar haw' hfe
   obtain ⟨hx_bd, _, hrepB, haux, hrepC⟩ := hrep
   have hflc : Fits w Lc := fits_lc_of_aux hx_bd haux
-  obtain ⟨y, s', a, n, ey, hst, hdec, hrep', hmem, hamort⟩ :=
+  obtain ⟨y, s', a, n, ey, hst, hdec, hrep', hamort⟩ :=
     hstep o hrepC hv harg (by simpa only [add_assoc] using hfit)
   have ey' := compileMixedRCode_demonicExecAbove
     (x := x.comap (Fin.castAdd (subAuxCount qTab mScr))) L hmS haw hok hflc hflf hfsp
@@ -616,7 +655,7 @@ private theorem unshiftedDet_step_exec {F : MixedOpFamily}
     hst, (congrArg (C.decode o) (funext fun i => Fin.append_left _ _ i)).trans hdec,
     unshifted_rep_of_embed hok hflc hflf hfsp (C.bounded hrep') (C.frontier_le hrep').1
       (hy1_eq ▸ hrz) hrep',
-    fun addr ha => hmem addr (by omega), by
+    fun addr ha => rdemonicExecAbove_mem_agree ey addr (by omega), by
       rw [comap_embedRData]
       exact (Nat.mul_add K _ _).symm.trans_le
         ((Nat.mul_le_mul_left K hamort).trans_eq (Nat.mul_add K _ _))⟩
@@ -643,7 +682,6 @@ theorem elimMixed_resizableStateTransition (F : MixedOpFamily) {r_ds k_init : �
         {s₀ : D.State} (C : Resizable.StateTransitionImpl (capRSubroutine Lc Lf P) D w
           (base + tabW Lc Lf) params s₀),
         max (aMax * Lf) wMin ≤ w →
-        Fits w (base + C.spaceBound s₀ + extra Lc Lf) →
         ResizableDetInitAbove (base + tabW Lc Lf) C →
         ResizableDetStepAbove (base + tabW Lc Lf) C →
         ∃ C' : Resizable.StateTransitionImpl P' D w base (Fin.append params ![Lc, Lf, w]) s₀,
@@ -663,11 +701,10 @@ theorem elimMixed_resizableStateTransition (F : MixedOpFamily) {r_ds k_init : �
     L.B.tableWords, fun Lc Lf => max 1 (L.B.extraWords Lc Lf),
     fun Lc Lf => L.B.buildTime Lc Lf + bankSpanTime qTab + mScr + 16, P',
     wrapRSubroutine_initParams_ne_baseReg L.B mScr hmB hmS L.emitOp P,
-    fun i => wrapInitParams_castAdd r_ds qTab mScr P.initParams i, rfl,
+    wrapInitParams_castAdd r_ds qTab mScr P.initParams, rfl,
     wrapRSubroutine_init_not_readsWidth hmB hmS L.hnw,
     fun h => compileMixedRCode_not_readsWidth hmS L.hnw h,
-    hbounds, fun {D w base Lc Lf params s₀} C haw' hfit hinit hstep => ?_⟩
-  obtain ⟨haw, hok, hflf, hfsp, hpref⟩ := mixed_resiz_init_pref L hmB P hpar haw' hfit
+    hbounds, fun {D w base Lc Lf params s₀} C haw' hinit hstep => ?_⟩
   let extra := max 1 (L.B.extraWords Lc Lf)
   let aux := subAuxRegs L.B mScr base (L.B.tableWords Lc Lf) w Lc Lf
   let K := max 1 (K₀ + nScr)
@@ -676,15 +713,18 @@ theorem elimMixed_resizableStateTransition (F : MixedOpFamily) {r_ds k_init : �
       (L.B.buildTime Lc Lf + bankSpanTime qTab + mScr + 16) + 9 * extra)
       L.B P P' rfl rfl C.spaceBound C.peakSpaceBound C.initPotential C.charge C.rep
       C.potential C.encode C.argMatch C.decode (RData.comap (Fin.castAdd _)) htab
-      (fun h => RData.comap_frontier _ _ ▸ (C.frontier_le h).2.1)
+      (fun h => RData.comap_frontier _ _ ▸ And.left (And.right (C.frontier_le h)))
       (fun hr hf hm hb hc => C.rep_supported hr hf (fun a ha1 ha2 => hm a (by omega) ha2)
         (hb.comap _) hc)
       (fun hr hf hm hc => C.potential_supported hr hf (fun a ha1 ha2 => hm a (by omega) ha2) hc)
-      C.arguments_fit C.encode_matches (fun _ => rfl) (fun {x₀} hx₀ hfr₀ hpar₀ _ => by
+      C.arguments_fit C.encode_matches (fun _ => rfl) (fun {x₀} hx₀ hfr₀ hpar₀ hfit₀ => by
+        obtain ⟨haw, hok, hflf, hfsp, hpref⟩ :=
+          mixed_resiz_init_pref (base := base) (Lc := Lc) (Lf := Lf)
+            (sb := C.spaceBound s₀) L hmB P hpar haw' (by fits)
         have hflc : Fits w Lc := fits_lc_of_wrapInit hx₀ hpar₀
         obtain ⟨x_mid, e_pref, hxm_bd, hxm_fr, hxm_rep, hxm_mem, hxm_aux, hxm_par⟩ :=
           hpref hx₀ hfr₀ hpar₀
-        obtain ⟨y, ey, hy_rep, hy_pot, hy_caller⟩ := hinit (hxm_bd.comap _) hxm_fr hxm_par (by fits)
+        obtain ⟨y, ey, hy_rep, hy_pot⟩ := hinit (hxm_bd.comap _) hxm_fr hxm_par (by fits)
         have ey' := compileMixedRCode_demonicExecAbove (x := x_mid.comap (Fin.castAdd _))
           L hmS haw hok hflc hflf hfsp hxm_rep (hxm_bd.comap _)
           (by simpa only [capRSubroutine, add_assoc] using ey)
@@ -692,19 +732,21 @@ theorem elimMixed_resizableStateTransition (F : MixedOpFamily) {r_ds k_init : �
             (compileMixedRCode hmS L.emitOp P.initCode) x_mid (K * C.initTime)
             (· = embedRData aux y) := by
           rw [embedRData_eq_of aux hxm_aux]
-          exact (ey'.mono le_rfl fun _ ⟨u, hu1, hu2, _⟩ =>
-            hu1.trans (congrArg (embedRData aux) hu2)).mono_peak (by omega)
+          exact (ey'.mono le_rfl fun _ ⟨_, hu1, hu2, _⟩ =>
+            hu1.trans (congrArg _ hu2)).mono_peak (by omega)
         obtain ⟨_, ⟨_, _, hy1_eq, hrz, _⟩, _⟩ := ey'.exists_post_frontier_le
-        exact ⟨embedRData aux y, (e_pref.seq_eq ey_mid).mono (by
-          dsimp only [K, extra]
-          omega) fun _ h => h,
+        refine ⟨embedRData aux y, (e_pref.seq_eq ey_mid).mono (by
+            dsimp only [K, extra]
+            omega) fun _ h => h,
           unshifted_rep_of_embed hok hflc hflf hfsp (C.bounded hy_rep) (C.frontier_le hy_rep).1
             (hy1_eq ▸ hrz) hy_rep,
           by simpa only [comap_embedRData] using Nat.mul_le_mul_left K hy_pot,
-          fun a ha => (hy_caller a (by omega)).trans (hxm_mem a ha)⟩)
-      (unshiftedDet_step_exec L mScr hmS rfl C haw hok hflf hfsp hstep),
+          fun a ha => (rdemonicExecAbove_mem_agree ey a (by omega)).trans (hxm_mem a ha)⟩)
+      (unshiftedDet_step_exec L mScr hmS rfl C hpar haw' hstep),
     fun _ => rfl, fun _ _ => rfl,
-    fun _ _ hx => RData.comap_frontier _ _ ▸ (C.frontier_le hx.2.2.2.2).2.1,
+    fun _ _ h => by
+      obtain ⟨_, _, _, _, hrep, _⟩ := h
+      exact RData.comap_frontier _ _ ▸ And.left (And.right (C.frontier_le hrep)),
     le_rfl, rfl, fun _ _ => rfl, rfl, rfl, fun _ => rfl⟩
 
 private theorem relocZeroDet_step_exec {F : MixedOpFamily}
@@ -713,11 +755,13 @@ private theorem relocZeroDet_step_exec {F : MixedOpFamily}
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
     {P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) k'}
     (hc_eq : P'.code = compileMixedRCodeReloc hmS hm1 L.emitOp P.code)
-    {D : StateTransitionSpec.{u, v, z}} {w Lc Lf : ℕ} {params : Fin k_init → ℕ} {s₀ : D.State}
-    (C : Resizable.StateTransitionImpl (capRSubroutine Lc Lf P) D w 0 params s₀)
-    (haw : max (aMax * Lf) w₀ ≤ w)
-    (hok : (L.B.bank 0 w Lc Lf).Ok w) (hflf : Fits w Lf)
+    {D : StateTransitionSpec.{u, v, z}} {wMin w Lc Lf : ℕ} {params : Fin k_init → ℕ}
+    {s₀ : D.State} (C : Resizable.StateTransitionImpl (capRSubroutine Lc Lf P) D w 0 params s₀)
+    (hpar : max (aMax * Lf) wMin ≤ w →
+      max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
+    (haw' : max (aMax * Lf) wMin ≤ w)
     {s : D.State} {x : RData (r_ds + subAuxCount qTab mScr)} (o : D.Op)
+    (hfe : Fits w (0 + max 1 (L.B.extraWords Lc Lf)))
     (hrep : x.Bounded w ∧ 0 + L.B.tableWords Lc Lf ≤ x.frontier ∧
       (L.B.bank 0 w Lc Lf).Rep x.mem ∧
       (∀ j, x.regs (Fin.natAdd r_ds j) =
@@ -736,6 +780,7 @@ private theorem relocZeroDet_step_exec {F : MixedOpFamily}
         (∀ addr < 0, y'.mem addr = x.mem addr) ∧
         n' + K * C.potential (unrelocRData r_ds tabW y') ≤
           K * C.charge s o + K * C.potential (unrelocRData r_ds tabW x) := by
+  obtain ⟨haw, hok, hflf, _⟩ := mixed_resiz_bank_ok L hpar haw' hfe
   obtain ⟨hx_bd, hx_fr, hrepB, haux, hrepC⟩ := hrep
   let tabW := L.B.tableWords Lc Lf
   let K := max 3 (K₀ + nScr)
@@ -752,46 +797,41 @@ private theorem relocZeroDet_step_exec {F : MixedOpFamily}
     hc_eq ▸ (ey'.mono le_rfl fun _ ⟨_, hu1, hu2, _⟩ =>
       hu1.trans (congrArg _ hu2)).mono_peak (by omega)
   rw [relocEmbRMixed_unreloc L.B (by omega : tabW ≤ x.frontier) haux] at hstep_ex
-  have hres := reloc_rep_of_emb (mScr := mScr) hok hflc hflf hrepB htb (C.bounded hrep')
-    (hy_eq ▸ hy_fr) hfit_pk hrep'
   refine ⟨relocEmbRMixed L.B r_ds mScr tabW w Lc Lf x.mem y, s', a, K * n, hstep_ex, hst,
     (congrArg (C.decode o) (funext fun i => Fin.append_left _ _ i)).trans hdec,
-    ⟨hres.1, by simpa only [zero_add] using hres.2.1, hres.2.2⟩,
+    reloc_rep_of_emb (mScr := mScr) hok hflc hflf hrepB htb (C.bounded hrep')
+      (hy_eq ▸ hy_fr) hfit_pk hrep',
     fun _ hlt => absurd hlt (Nat.not_lt_zero _), by
       rw [unrelocRData_relocEmbRMixed]
       exact (Nat.mul_add K _ _).symm.trans_le
         ((Nat.mul_le_mul_left K hamort).trans_eq (Nat.mul_add K _ _))⟩
 
 private theorem relocZeroDet_init_exec {F : MixedOpFamily}
-    {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
-    (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hm1 : 1 ≤ mScr) (hmS : nScr ≤ mScr)
+    {qTab nScr K₀ aMax w₀ r_ds k_init : ℕ}
+    (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hmB : L.B.buildScr ≤ mScr)
+    (hm1 : 1 ≤ mScr) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
-    {P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) k'}
-    {pref : RCode .standard (r_ds + subAuxCount qTab mScr)}
-    (hi_eq : P'.initCode = .seq pref (compileMixedRCodeReloc hmS hm1 L.emitOp P.initCode))
-    {D : StateTransitionSpec.{u, v, z}} {w Lc Lf buildCost : ℕ}
-    {params : Fin k_init → ℕ} {params' : Fin k' → ℕ} {s₀ : D.State}
+    {P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) (k_init + 3)}
+    (hi_eq : P'.initCode = .seq (wrapRInitPrefixBody r_ds L.B mScr hmB)
+      (compileMixedRCodeReloc hmS hm1 L.emitOp P.initCode))
+    (hp_eq : P'.initParams = wrapInitParams r_ds qTab mScr P.initParams)
+    {D : StateTransitionSpec.{u, v, z}} {wMin w Lc Lf : ℕ}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
     (C : Resizable.StateTransitionImpl (capRSubroutine Lc Lf P) D w 0 params s₀)
-    (haw : max (aMax * Lf) w₀ ≤ w) (hok : (L.B.bank 0 w Lc Lf).Ok w) (hflf : Fits w Lf)
+    (hpar : max (aMax * Lf) wMin ≤ w →
+      max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
+    (haw' : max (aMax * Lf) wMin ≤ w)
     (hflc_of : ∀ {x₀ : RData (r_ds + subAuxCount qTab mScr)}, x₀.Bounded w →
-      (∀ j, x₀.regs (P'.initParams j) = params' j) → Fits w Lc)
-    (hpref : ∀ {x₀ : RData (r_ds + subAuxCount qTab mScr)}, x₀.Bounded w → x₀.frontier = 0 →
-      (∀ j, x₀.regs (P'.initParams j) = params' j) →
-      ∃ x_mid, RDemonicExec w (0 + (C.spaceBound s₀ + max 1 (L.B.extraWords Lc Lf))) pref x₀
-          (buildCost + 9 * max 1 (L.B.extraWords Lc Lf)) (· = x_mid) ∧
-        x_mid.Bounded w ∧ x_mid.frontier = 0 + L.B.tableWords Lc Lf ∧
-        (L.B.bank 0 w Lc Lf).Rep x_mid.mem ∧ (∀ a < 0, x_mid.mem a = x₀.mem a) ∧
-        (∀ j, x_mid.regs (Fin.natAdd r_ds j) =
-          subAuxRegs L.B mScr 0 (L.B.tableWords Lc Lf) w Lc Lf j) ∧
-        ∀ j, x_mid.regs (Fin.castAdd (subAuxCount qTab mScr) (P.initParams j)) = params j)
+      (∀ j, x₀.regs (P'.initParams j) = Fin.append params ![Lc, Lf, w] j) → Fits w Lc)
     {x₀ : RData (r_ds + subAuxCount qTab mScr)} (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = 0)
-    (hpar₀ : ∀ j, x₀.regs (P'.initParams j) = params' j)
+    (hpar₀ : ∀ j, x₀.regs (P'.initParams j) = Fin.append params ![Lc, Lf, w] j)
     (hfit₀ : Fits w (0 + (C.spaceBound s₀ + max 1 (L.B.extraWords Lc Lf)))) :
     let tabW := L.B.tableWords Lc Lf
     let extra := max 1 (L.B.extraWords Lc Lf)
     let K := max 3 (K₀ + nScr)
     ∃ y, RDemonicExec w (0 + (C.spaceBound s₀ + extra)) P'.initCode x₀
-        (K * C.initTime + buildCost + 9 * extra) (· = y) ∧
+        (K * C.initTime + (L.B.buildTime Lc Lf + bankSpanTime qTab + mScr + 16) + 9 * extra)
+        (· = y) ∧
       (y.Bounded w ∧ 0 + tabW ≤ y.frontier ∧ (L.B.bank 0 w Lc Lf).Rep y.mem ∧
         (∀ j, y.regs (Fin.natAdd r_ds j) = subAuxRegs L.B mScr 0 tabW w Lc Lf j) ∧
         C.rep s₀ (unrelocRData r_ds tabW y)) ∧
@@ -802,6 +842,9 @@ private theorem relocZeroDet_init_exec {F : MixedOpFamily}
   let K := max 3 (K₀ + nScr)
   have htab : tabW ≤ extra := (Nat.le_add_right _ _).trans (le_max_right 1 _)
   have hflc : Fits w Lc := hflc_of hx₀ hpar₀
+  rw [hp_eq] at hpar₀
+  obtain ⟨haw, hok, hflf, _, hpref⟩ := mixed_resiz_init_pref (base := 0) (Lc := Lc) (Lf := Lf)
+    (sb := C.spaceBound s₀) L hmB P hpar haw' (by fits)
   obtain ⟨x_mid, e_pref, hxm_bd, hxm_fr, hxm_rep, _, hxm_aux, hxm_par⟩ := hpref hx₀ hfr₀ hpar₀
   obtain ⟨y, ey, hy_rep, hy_pot, _⟩ := C.init_exec (unrelocRData_bounded hxm_bd)
     (Nat.sub_eq_zero_of_le (by omega : x_mid.frontier ≤ tabW)) hxm_par (by fits)
@@ -816,12 +859,12 @@ private theorem relocZeroDet_init_exec {F : MixedOpFamily}
       (K * C.initTime) (· = relocEmbRMixed L.B r_ds mScr tabW w Lc Lf x_mid.mem y) :=
     (ey'.mono le_rfl fun _ ⟨_, hu1, hu2, _⟩ => hu1.trans (congrArg _ hu2)).mono_peak (by omega)
   rw [relocEmbRMixed_unreloc L.B (by omega : tabW ≤ x_mid.frontier) hxm_aux] at ey_mid
-  have hres := reloc_rep_of_emb (mScr := mScr) (bd := C.spaceBound s₀) hok hflc hflf hxm_rep htb
-    (C.bounded hy_rep) (C.frontier_le hy_rep).2.1 hfit_pk hy_rep
   exact ⟨relocEmbRMixed L.B r_ds mScr tabW w Lc Lf x_mid.mem y,
     (hi_eq ▸ e_pref.seq_eq ey_mid).mono
-      ((Nat.add_comm _ _).trans (Nat.add_assoc _ _ _).symm).le fun _ h => h,
-    ⟨hres.1, by simpa only [zero_add] using hres.2.1, hres.2.2⟩,
+      (Nat.add_assoc (K * C.initTime) _ (9 * extra) ▸ (Nat.add_comm _ (K * C.initTime)).le)
+      fun _ h => h,
+    reloc_rep_of_emb (mScr := mScr) (bd := C.spaceBound s₀) hok hflc hflf hxm_rep htb
+      (C.bounded hy_rep) (And.left (And.right (C.frontier_le hy_rep))) hfit_pk hy_rep,
     by simpa only [tabW, unrelocRData_relocEmbRMixed] using Nat.mul_le_mul_left K hy_pot,
     fun _ hlt => absurd hlt (Nat.not_lt_zero _)⟩
 
@@ -846,7 +889,6 @@ theorem elimMixed_resizableStateTransition_reloc_zero (F : MixedOpFamily) {r_ds 
         {s₀ : D.State} (C : Resizable.StateTransitionImpl (capRSubroutine Lc Lf P) D w 0
           params s₀),
         max (aMax * Lf) wMin ≤ w →
-        Fits w (C.spaceBound s₀ + extra Lc Lf) →
         ∃ C' : Resizable.StateTransitionImpl P' D w 0 (Fin.append params ![Lc, Lf, w]) s₀,
           (∀ s, C'.spaceBound s = C.spaceBound s + extra Lc Lf) ∧
           (∀ s o, C'.peakSpaceBound s o = tabW Lc Lf + C.peakSpaceBound s o) ∧
@@ -868,13 +910,11 @@ theorem elimMixed_resizableStateTransition_reloc_zero (F : MixedOpFamily) {r_ds 
     L.B.tableWords, fun Lc Lf => max 1 (L.B.extraWords Lc Lf),
     fun Lc Lf => L.B.buildTime Lc Lf + bankSpanTime qTab + mScr + 16, P',
     wrapRSubroutine_initParams_ne_baseReg L.B mScr hmB hmS L.emitOp P,
-    fun i => wrapInitParams_castAdd r_ds qTab mScr P.initParams i, rfl,
+    wrapInitParams_castAdd r_ds qTab mScr P.initParams, rfl,
     fun h => not_or.mpr ⟨wrapRInitPrefixBody_not_readsWidth L.B mScr hmB,
       compileMixedRCodeReloc_not_readsWidth hmS hm1 L.hnw h⟩,
     fun h => compileMixedRCodeReloc_not_readsWidth hmS hm1 L.hnw h,
-    hbounds, fun {D w Lc Lf params s₀} C haw' hfit => ?_⟩
-  obtain ⟨haw, hok, hflf, _, hpref⟩ :=
-    mixed_resiz_init_pref (base := 0) L hmB P hpar haw' (by simpa only [zero_add] using hfit)
+    hbounds, fun {D w Lc Lf params s₀} C haw' => ?_⟩
   let extra := max 1 (L.B.extraWords Lc Lf)
   let tabW := L.B.tableWords Lc Lf
   let K := max 3 (K₀ + nScr)
@@ -885,18 +925,19 @@ theorem elimMixed_resizableStateTransition_reloc_zero (F : MixedOpFamily) {r_ds 
       C.potential C.encode C.argMatch C.decode (unrelocRData r_ds tabW)
       ((Nat.le_add_right _ _).trans (le_max_right 1 _))
       (fun h => Nat.sub_le_iff_le_add'.mp (by
-        simpa only [unrelocRData, zero_add] using (C.frontier_le h).2.1))
+        simpa only [unrelocRData, zero_add] using And.left (And.right (C.frontier_le h))))
       (fun hr hf hm hb hc => C.rep_supported hr (congrArg (· - tabW) hf)
         (unreloc_mem_agree hm) (unrelocRData_bounded hb) hc)
       (fun hr hf hm hc => C.potential_supported hr (congrArg (· - tabW) hf)
         (unreloc_mem_agree hm) hc)
       C.arguments_fit C.encode_matches (fun _ => rfl)
-      (relocZeroDet_init_exec L mScr hm1 hmS rfl C haw hok hflf (fun hx => fits_lc_of_wrapInit hx)
-        hpref)
-      (relocZeroDet_step_exec L mScr hm1 hmS rfl C haw hok hflf),
+      (relocZeroDet_init_exec L mScr hmB hm1 hmS rfl rfl C hpar haw' fits_lc_of_wrapInit)
+      (relocZeroDet_step_exec L mScr hm1 hmS rfl C hpar haw'),
     fun _ => rfl, fun _ _ => rfl,
-    fun _ _ hx => Nat.sub_le_iff_le_add'.mp (by
-      simpa only [unrelocRData, zero_add] using (C.frontier_le hx.2.2.2.2).2.1),
+    fun _ _ h => by
+      obtain ⟨_, _, _, _, hrep, _⟩ := h
+      exact Nat.sub_le_iff_le_add'.mp (by
+        simpa only [unrelocRData, zero_add] using And.left (And.right (C.frontier_le hrep))),
     le_rfl, rfl, fun _ _ => rfl, rfl, rfl, fun _ => rfl⟩
 
 end DetElim
@@ -983,12 +1024,10 @@ private theorem dbl_initAbove {w base' : ℕ} (hfit : Fits w base') {x₀ : RDat
     (hpar : ∀ j, x₀.regs (dblSubCode.initParams j) = ![base'] j) :
     ∃ y : RData 4, RDemonicExecAbove base' w (base' + 0)
         (capRSubroutine 1 1 dblSubCode).initCode x₀ 1 (· = y) ∧
-      (y.Bounded w ∧ y.frontier = base' + 0 ∧ y.regs 0 = base') ∧ 0 ≤ 0 ∧
-      ∀ addr < base', y.mem addr = x₀.mem addr := by
+      (y.Bounded w ∧ y.frontier = base' + 0 ∧ y.regs 0 = base') ∧ 0 ≤ 0 := by
   have hp0 : x₀.regs 3 = base' := hpar 0
   exact ⟨x₀.set 0 (x₀.regs 3), RDemonicExecAbove.op (by omega) (by omega) trivial rfl rfl,
-    ⟨hx₀.set (hp0 ▸ hfit), hfr₀, by simp only [RData.set, Function.update_self, hp0]⟩,
-    le_rfl, fun _ _ => rfl⟩
+    ⟨hx₀.set (hp0 ▸ hfit), hfr₀, by simp only [RData.set, Function.update_self, hp0]⟩, le_rfl⟩
 
 private theorem dbl_alu_step {w base' s : ℕ} {x : RData 4} (hw2 : Fits w 2)
     (hfr : x.frontier = base' + s) (harg : x.regs 1 = 1 ∧ x.regs 2 = 1) :
@@ -1051,8 +1090,7 @@ private theorem dbl_stepAbove {w base' : ℕ} (hw2 : Fits w 2) {s : ℕ} {x : RD
       RDemonicExecAbove base' w (base' + (s + 1)) (capRSubroutine 1 1 dblSubCode).code x n
           (· = y) ∧
         (s' = s + 1 ∧ a = 2) ∧ some (y.regs 2) = some a ∧
-        (y.Bounded w ∧ y.frontier = base' + s' ∧ y.regs 0 = base') ∧
-        (∀ addr < base', y.mem addr = x.mem addr) ∧ n + 0 ≤ 3 + 0 := by
+        (y.Bounded w ∧ y.frontier = base' + s' ∧ y.regs 0 = base') ∧ n + 0 ≤ 3 + 0 := by
   obtain ⟨hbd, hfr, hr0⟩ := hrep
   let x1 := x.set 2 2
   have hbd1 : x1.Bounded w := hbd.set hw2
@@ -1078,8 +1116,7 @@ private theorem dbl_stepAbove {w base' : ℕ} (hw2 : Fits w 2) {s : ℕ} {x : RD
     ⟨hy_bd, Nat.add_assoc base' s 1, by
       dsimp only [y, x1, RData.set]
       update_simp
-      exact hr0⟩,
-    fun a ha => ite_eq_right_iff.mpr (fun heq => by omega), le_rfl⟩
+      exact hr0⟩, le_rfl⟩
 
 private theorem dblDetImpl_frontier_le {w base' s : ℕ} {x : RData 4}
     (h : x.Bounded w ∧ x.frontier = base' + s ∧ x.regs 0 = base') :
@@ -1114,11 +1151,11 @@ private noncomputable def dblDetImpl (w base' : ℕ) (hw2 : Fits w 2) (hfit : Fi
   arguments_fit := fun {s} => dblDetImpl_arguments_fit hw2 s
   encode_matches _ _ := ⟨rfl, rfl⟩
   init_exec := fun hx₀ hfr₀ hpar _ =>
-    let ⟨y, he, hr, hp, hm⟩ := dbl_initAbove hfit hx₀ hfr₀ hpar
-    ⟨y, he.toRDemonicExec, hr, hp, hm⟩
+    let ⟨y, he, hr, hp⟩ := dbl_initAbove hfit hx₀ hfr₀ hpar
+    ⟨y, he.toRDemonicExec, hr, hp, rdemonicExecAbove_mem_agree he⟩
   step_exec := fun _o hrep _ harg hfitp =>
-    let ⟨y, s', a, n, he, hst, hdec, hr', hm, ham⟩ := dbl_stepAbove hw2 hrep harg hfitp
-    ⟨y, s', a, n, he.toRDemonicExec, hst, hdec, hr', hm, ham⟩
+    let ⟨y, s', a, n, he, hst, hdec, hr', ham⟩ := dbl_stepAbove hw2 hrep harg hfitp
+    ⟨y, s', a, n, he.toRDemonicExec, hst, hdec, hr', rdemonicExecAbove_mem_agree he, ham⟩
 
 private theorem dblSub_not_rw :
     ¬dblSubCode.initCode.ReadsWidth ∧ ¬dblSubCode.code.ReadsWidth :=
@@ -1201,8 +1238,7 @@ private example :
   have hfit_b : Fits w (1 + tabW 1 1) := by fits
   let C := dblDetImpl w (1 + tabW 1 1) hw2 hfit_b
   obtain ⟨C', hsp, hpk, _, hit, _, _, _, hdec_eq, _⟩ := helim (base := 1) (Lc := 1) (Lf := 1) C
-    (by omega) (by simpa only [C, dblDetImpl, add_assoc] using hfit)
-    (fun hx hf hp _ => dbl_initAbove hfit_b hx hf hp)
+    (by omega) (fun hx hf hp _ => dbl_initAbove hfit_b hx hf hp)
     (fun o hr _ ha hf => dbl_stepAbove hw2 hr ha hf)
   let mem₀ : ℕ → ℕ := fun a => if a = 0 then 77 else 0
   have hfit_pk : Fits w (1 + (tabW 1 1 + 1)) := by fits
@@ -1234,7 +1270,6 @@ private example :
   have hfit : Fits w (0 + extra 1 1) := by fits
   let C := dblDetImpl w 0 hw2 (fits_zero w)
   obtain ⟨C', hsp, hpk, hfr, hit, _, _, _, hdec_eq, _⟩ := helim (Lc := 1) (Lf := 1) C (by omega)
-    (by simpa only [C, dblDetImpl] using hfit)
   have hfit_pk : Fits w (0 + (tabW 1 1 + 1)) := by fits
   obtain ⟨y, hy1, hy2, _, hrep'⟩ := dblRun_step hw2 (fits_zero w) (fits_zero w) C'
     hdec_eq (fun _ => 0) (fun _ => fits_zero w) (fun _ _ => rfl)
