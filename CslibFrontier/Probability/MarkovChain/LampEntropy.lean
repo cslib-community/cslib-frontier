@@ -11,7 +11,7 @@ import CslibFrontier.Foundations.Data.List.UnaryCode
 import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
 public import CslibFrontier.Probability.MarkovChain.LampCode
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
-public import CslibFrontier.Probability.Entropy.Pi
+import CslibFrontier.Probability.Entropy.Pi
 
 /-!
 # The entropy of the translation of the lamps
@@ -28,8 +28,8 @@ plus the expected unary length of the counts and the expected entropies of the l
 ## Main results
 
 * `Cslib.Probability.MarkovChain.Lamp.entropy_zLaw_le`.
-* `Cslib.Probability.MarkovChain.Lamp.expect_nLamps`: a step is a lamp addition with probability
-  `1 / (2r)`.
+* `Cslib.Probability.MarkovChain.Lamp.expect_nLamps`: the expected number of lamp additions
+  in `t` steps is `t / (2r)`.
 
 * `Cslib.Probability.MarkovChain.Lamp.entropy_zLaw_le_of_rate` applies a label rate bound.
 
@@ -190,7 +190,7 @@ theorem entropy_zLaw_le [Finite V] [Finite Lab] [Finite A] [NeZero r] [NeZero m]
 
 /-! ### Expected number of lamp additions -/
 
-theorem sum_isLamp_some [NeZero r] : ∑ y : Move r m,
+private theorem sum_isLamp_some [NeZero r] : ∑ y : Move r m,
     (if (isLamp (some y)).isSome then (1 : ℝ) else 0) = r * m := by
   have h1 : ∀ y : Move r m,
       (if (isLamp (some y)).isSome then (1 : ℝ) else 0) = if y.kind = 0 then 1 else 0 := by
@@ -207,7 +207,7 @@ theorem sum_isLamp_some [NeZero r] : ∑ y : Move r m,
   simp only [h2, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
 /-- **A step is a lamp addition with probability `1 / (2r)`.** -/
-theorem sum_moveLaw_isLamp [NeZero r] [NeZero m] :
+private theorem sum_moveLaw_isLamp [NeZero r] [NeZero m] :
     ∑ x, (moveLaw r m x).toReal * (if (isLamp x).isSome then (1 : ℝ) else 0) = 1 / (2 * r) := by
   rw [moveLaw, sum_bind_mul, Fintype.sum_bool]
   simp only [ite_true, Bool.false_eq_true, ite_false]
@@ -233,7 +233,7 @@ theorem expect_nLamps [NeZero r] [NeZero m] (t : ℕ) :
 
 /-! ### Label blocks inside the horizon -/
 
-theorem embedPath_injective {T n : ℕ} (hn : n ≤ T) :
+private theorem embedPath_injective {T n : ℕ} (hn : n ≤ T) :
     Function.Injective (embedPath (V := V) T (n := n)) := by
   intro y y' h
   funext i
@@ -241,7 +241,7 @@ theorem embedPath_injective {T n : ℕ} (hn : n ≤ T) :
   simpa [embedPath, Nat.le_of_lt_succ i.isLt] using this
 
 /-- **The labels of a cell history are a label block** of the chain started from the given law. -/
-theorem entropy_cellLaw_labels [Finite Lab] (π : PMF V) (P : V → PMF V)
+private theorem entropy_cellLaw_labels [Finite Lab] (π : PMF V) (P : V → PMF V)
     (L : V → Lab) {T n : ℕ} (hn : n ≤ T) :
     entropy ((cellLaw T π P n).map fun h k => L (h k)) = blockEntropy π P L n := by
   have hcomm : (fun h k => L (h k)) ∘ embedPath (V := V) T (n := n) =
@@ -273,13 +273,16 @@ theorem entropy_zLaw_le_of_rate [Finite V] [Finite Lab] [Finite A] [NeZero r] [N
       exact_mod_cast length_schedCode_le ω
     have hsum : (∑ c, (nMoves ω c : ℝ)) ≤ t := by exact_mod_cast sum_nMoves_le ω
     have h2 : ∑ c, ((nMoves ω c : ℝ) + 1) ≤ t + r := by
-      rw [sum_add_distrib]; simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-        mul_one]; linarith
+      rw [sum_add_distrib]
+      simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+        mul_one]
+      linarith
     have h3 : ∑ c, entropy ((cellLaw t π P (nMoves ω c)).map fun h k => L (h k)) ≤
         a * t + r * M₀ := by
       calc ∑ c, entropy ((cellLaw t π P (nMoves ω c)).map fun h k => L (h k))
           ≤ ∑ c, (a * nMoves ω c + M₀) := sum_le_sum fun c _ => by
-            rw [entropy_cellLaw_labels π P L (nMoves_le ω c)]; exact hrate _
+            rw [entropy_cellLaw_labels π P L (nMoves_le ω c)]
+            exact hrate _
         _ ≤ a * t + r * M₀ := by
             rw [sum_add_distrib, ← mul_sum]
             simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
