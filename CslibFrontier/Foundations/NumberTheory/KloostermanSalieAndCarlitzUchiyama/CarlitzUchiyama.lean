@@ -74,238 +74,6 @@ private theorem sum_traceAddChar_eval_algEquiv {p : ℕ} [Fact p.Prime]
   congr 1
   exact (Polynomial.eval_map_apply e.toRingHom x).symm
 
-private theorem roots_map_eval_eq_sum_power_sums {F₀ K : Type*} [Field F₀] [Field K]
-    [IsAlgClosed K] (ι₀ : F₀ →+* K) (hι : Function.Injective ι₀)
-    (f₀ : F₀[X]) {g : F₀[X]} {n : ℕ} (hg_deg : g.natDegree = n) :
-    ((g.map ι₀).roots.map fun z => (f₀.map ι₀).eval z).sum =
-      (n : K) * ι₀ (f₀.coeff 0) +
-        ∑ m ∈ Ico 1 (f₀.natDegree + 1),
-          ι₀ (f₀.coeff m) * (((g.map ι₀).roots.map (· ^ m)).sum) := by
-  let d := f₀.natDegree
-  have htheta_eval : ∀ z : K,
-      (f₀.map ι₀).eval z = ι₀ (f₀.coeff 0) + ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * z ^ m := by
-    intro z
-    have hdeg_map : (f₀.map ι₀).natDegree < d + 1 := by
-      rw [natDegree_map_eq_of_injective hι]
-      omega
-    rw [Polynomial.eval_eq_sum_range' hdeg_map z]
-    have hr_split : range (d + 1) = insert 0 (Ico 1 (d + 1)) := by
-      ext m
-      simp only [mem_range, mem_insert, mem_Ico]
-      omega
-    rw [hr_split, sum_insert (by simp), coeff_map, pow_zero, mul_one]
-    congr 1
-    exact sum_congr rfl fun m _ => by rw [coeff_map]
-  have hRg_card : (g.map ι₀).roots.card = n := by
-    rw [IsAlgClosed.card_roots_eq_natDegree, natDegree_map_eq_of_injective hι, hg_deg]
-  have hmultiset : ∀ s : Multiset K,
-      (s.map fun z => (f₀.map ι₀).eval z).sum = (s.card : K) * ι₀ (f₀.coeff 0) +
-        ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * (s.map (· ^ m)).sum := by
-    intro s
-    induction s using Multiset.induction_on with
-    | empty => simp
-    | cons z s ihs =>
-      rw [Multiset.map_cons, Multiset.sum_cons, ihs, Multiset.card_cons, Nat.cast_add,
-        Nat.cast_one, htheta_eval z]
-      have hcomb_s :
-          (∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * z ^ m) +
-            (∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * (s.map (· ^ m)).sum) =
-          ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * ((z ::ₘ s).map (· ^ m)).sum := by
-        rw [← sum_add_distrib]
-        refine sum_congr rfl fun m _ => ?_
-        rw [Multiset.map_cons, Multiset.sum_cons, mul_add]
-      linear_combination hcomb_s
-  rw [← hRg_card]
-  exact hmultiset (g.map ι₀).roots
-
-private theorem poly_carlitz_monicDegSum_eq_zero {p : ℕ} [Fact p.Prime]
-    {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀] [Algebra (ZMod p) F₀]
-    (f₀ : F₀[X]) (hd_ge2 : 2 ≤ f₀.natDegree) (hd_ndvd : ¬ p ∣ f₀.natDegree)
-    {Φ : F₀[X] → ℂ}
-    (hΦ_spec : ∀ g : F₀[X], g.Monic →
-      ∃ s_F : F₀,
-        algebraMap F₀ (AlgebraicClosure F₀) s_F =
-          ((g.map (algebraMap F₀ (AlgebraicClosure F₀))).roots.map
-            (fun z => (f₀.map (algebraMap F₀ (AlgebraicClosure F₀))).eval z)).sum ∧
-        Φ g = traceAddChar p F₀ s_F)
-    {n : ℕ} (hdn : f₀.natDegree ≤ n) :
-    monicDegSum Φ n = 0 := by
-  let ι₀ : F₀ →+* AlgebraicClosure F₀ := algebraMap F₀ (AlgebraicClosure F₀)
-  let d := f₀.natDegree
-  have hcharF₀ : CharP F₀ p := (Algebra.charP_iff (ZMod p) F₀ p).mp (ZMod.charP p)
-  dsimp only [monicDegSum, monicDegFinset]
-  rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective n h)]
-  let idx_d : Fin n := ⟨n - d, by omega⟩
-  rw [← (Equiv.piSplitAt idx_d fun _ : Fin n => F₀).symm.sum_comp, Fintype.sum_prod_type,
-    sum_comm]
-  refine sum_eq_zero fun c_rest _ => ?_
-  let mkC (y : F₀) : Fin n → F₀ := (Equiv.piSplitAt idx_d fun _ => F₀).symm (y, c_rest)
-  obtain ⟨s₀, hs₀, _⟩ := hΦ_spec (monicOfTuple n (mkC 0)) (monicOfTuple_monic_and_deg n (mkC 0)).1
-  have hshift_y : ∀ y : F₀,
-      Φ (monicOfTuple n (mkC y)) =
-        traceAddChar p F₀ s₀ * traceAddChar p F₀ ((-(d : F₀) * f₀.coeff d) * y) := by
-    intro y
-    obtain ⟨hm_y, hd_y⟩ := monicOfTuple_monic_and_deg n (mkC y)
-    obtain ⟨hm_0, hd_0⟩ := monicOfTuple_monic_and_deg n (mkC 0)
-    obtain ⟨sy, hsy, hΦy⟩ := hΦ_spec (monicOfTuple n (mkC y)) hm_y
-    have hsy_eq : sy = s₀ + (-(d : F₀) * f₀.coeff d) * y := by
-      apply ι₀.injective
-      rw [ι₀.map_add, ι₀.map_mul, ι₀.map_mul, ι₀.map_neg, map_natCast, hsy, hs₀,
-        roots_map_eval_eq_sum_power_sums ι₀ ι₀.injective f₀ hd_y,
-        roots_map_eval_eq_sum_power_sums ι₀ ι₀.injective f₀ hd_0]
-      have htop_eq : ∀ j : ℕ, 1 ≤ j → j < d →
-          ((monicOfTuple n (mkC y)).map ι₀).coeff (n - j) =
-            ((monicOfTuple n (mkC 0)).map ι₀).coeff (n - j) := by
-        intro j hj1 hjd
-        rw [coeff_map, coeff_map, monicOfTuple_coeff_lt _ (by omega),
-          monicOfTuple_coeff_lt _ (by omega)]
-        congr 1
-        have hne_idx : (⟨n - j, by omega⟩ : Fin n) ≠ idx_d := by
-          intro h
-          have hv := congrArg Fin.val h
-          dsimp [idx_d] at hv
-          omega
-        simp [mkC, Equiv.piSplitAt, hne_idx]
-      obtain ⟨hlow_eq, htop_iso⟩ := power_sum_top_isolation hdn
-        (hm_y.map ι₀) ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_y)
-        (hm_0.map ι₀) ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_0) htop_eq
-      have hcd_y : ((monicOfTuple n (mkC y)).map ι₀).coeff (n - d) = ι₀ y := by
-        rw [coeff_map, monicOfTuple_coeff_lt _ (by omega)]
-        have h_at : mkC y idx_d = y := by simp [mkC, Equiv.piSplitAt]
-        exact congrArg ι₀ h_at
-      have hcd_0 : ((monicOfTuple n (mkC 0)).map ι₀).coeff (n - d) = 0 := by
-        rw [coeff_map, monicOfTuple_coeff_lt _ (by omega)]
-        have h_at : mkC 0 idx_d = 0 := by simp [mkC, Equiv.piSplitAt]
-        rw [h_at, map_zero]
-      rw [hcd_y, hcd_0, mul_zero, add_zero] at htop_iso
-      have hsplit_d : Ico 1 (d + 1) = insert d (Ico 1 d) := by
-        ext m
-        simp only [mem_Ico, mem_insert]
-        omega
-      rw [hsplit_d, sum_insert (by simp), sum_insert (by simp)]
-      have hlow_sum :
-          (∑ x ∈ Ico 1 d,
-              ι₀ (f₀.coeff x) * (((monicOfTuple n (mkC y)).map ι₀).roots.map (· ^ x)).sum) =
-            ∑ x ∈ Ico 1 d,
-              ι₀ (f₀.coeff x) * (((monicOfTuple n (mkC 0)).map ι₀).roots.map (· ^ x)).sum :=
-        sum_congr rfl fun x hx => by
-          rw [hlow_eq x (mem_Ico.mp hx).1 (mem_Ico.mp hx).2]
-      rw [hlow_sum]
-      linear_combination ι₀ (f₀.coeff d) * htop_iso
-    rw [hΦy, hsy_eq, (traceAddChar p F₀).map_add_eq_mul]
-  have hshift_eq :
-      (∑ y : F₀, Φ (monicOfTuple n ((Equiv.piSplitAt idx_d fun _ => F₀).symm (y, c_rest)))) =
-        ∑ y : F₀, traceAddChar p F₀ s₀ * traceAddChar p F₀ ((-(d : F₀) * f₀.coeff d) * y) :=
-    sum_congr rfl fun y _ => hshift_y y
-  rw [hshift_eq, ← mul_sum]
-  have hcoef_ne : -(d : F₀) * f₀.coeff d ≠ 0 := by
-    have hd_ne0 : (d : F₀) ≠ 0 := fun h0 => hd_ndvd ((CharP.cast_eq_zero_iff F₀ p d).mp h0)
-    have hlc_ne0 : f₀.coeff d ≠ 0 := leadingCoeff_ne_zero.mpr fun h0 => by
-      have : f₀.natDegree = 0 := h0 ▸ natDegree_zero
-      omega
-    exact mul_ne_zero (neg_ne_zero.mpr hd_ne0) hlc_ne0
-  rw [sum_addChar_mul_left_eq_zero (traceAddChar_ne_one p F₀) hcoef_ne, mul_zero]
-
-private theorem poly_carlitz_monicDegSum_one {p : ℕ} [Fact p.Prime]
-    {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀] [Algebra (ZMod p) F₀]
-    (f₀ : F₀[X]) {Φ : F₀[X] → ℂ}
-    (hΦ_spec : ∀ g : F₀[X], g.Monic →
-      ∃ s_F : F₀,
-        algebraMap F₀ (AlgebraicClosure F₀) s_F =
-          ((g.map (algebraMap F₀ (AlgebraicClosure F₀))).roots.map
-            (fun z => (f₀.map (algebraMap F₀ (AlgebraicClosure F₀))).eval z)).sum ∧
-        Φ g = traceAddChar p F₀ s_F) :
-    monicDegSum Φ 1 = ∑ y : F₀, traceAddChar p F₀ (f₀.eval y) := by
-  let ι₀ : F₀ →+* AlgebraicClosure F₀ := algebraMap F₀ (AlgebraicClosure F₀)
-  dsimp only [monicDegSum, monicDegFinset]
-  rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective 1 h)]
-  let e_fin1 : (Fin 1 → F₀) ≃ F₀ :=
-    { toFun := fun c => -c 0
-      invFun := fun y _ => -y
-      left_inv := fun c => by
-        funext i
-        fin_cases i
-        simp
-      right_inv := fun y => neg_neg y }
-  refine Fintype.sum_equiv e_fin1 _ _ fun c => ?_
-  dsimp only [e_fin1, Equiv.coe_fn_mk]
-  obtain ⟨hm1, _⟩ := monicOfTuple_monic_and_deg 1 c
-  obtain ⟨s_F, hs_F, hΦ_c⟩ := hΦ_spec (monicOfTuple 1 c) hm1
-  rw [hΦ_c]
-  congr 1
-  apply ι₀.injective
-  have hlin_eq : (monicOfTuple 1 c).map ι₀ = X - C (ι₀ (-c 0)) := by
-    have hc0_eq : monicOfTuple 1 c = X + C (c 0) := by
-      dsimp only [monicOfTuple]
-      rw [pow_one, Fin.sum_univ_one, Fin.val_zero, pow_zero, mul_one]
-    rw [hc0_eq, Polynomial.map_add, map_X, map_C, map_neg, C_neg, sub_neg_eq_add]
-  rw [hs_F, hlin_eq, roots_X_sub_C, Multiset.map_singleton, Multiset.sum_singleton]
-  exact Polynomial.eval_map_apply ι₀ (-c 0)
-
-private theorem poly_carlitz_ext_pow_bound {p r : ℕ} [Fact p.Prime] (hr_pos : 1 ≤ r)
-    [Fintype (GaloisField p r)]
-    (f₀ : (GaloisField p r)[X]) (hd_ge2 : 2 ≤ f₀.natDegree) (hd_ndvd : ¬ p ∣ f₀.natDegree)
-    {S_seq : ℕ → ℂ} {α_vec : Fin (f₀.natDegree - 1) → ℂ}
-    (hS_ext : ∀ (m : ℕ), 1 ≤ m →
-      ∀ [Fintype (GaloisField p (r * m))] [DecidableEq (GaloisField p (r * m))],
-      ∀ (θ_m : GaloisField p (r * m) → GaloisField p (r * m)),
-        (∀ x : GaloisField p (r * m), (true = true ∨ x ≠ 0) →
-          galoisFieldLift p r m (θ_m x) =
-            (f₀.map (algebraMap (GaloisField p r)
-              (AlgebraicClosure (GaloisField p r)))).eval (galoisFieldLift p r m x)) →
-        S_seq m = ∑ x : GaloisField p (r * m),
-          if true = false ∧ x = 0 then (0 : ℂ)
-          else traceAddChar p (GaloisField p (r * m)) (θ_m x))
-    (hpower_sum : ∀ m : ℕ, 1 ≤ m → S_seq m = -∑ i : Fin (f₀.natDegree - 1), α_vec i ^ m)
-    {m : ℕ} (hm : 2 * (16 * p ^ 2 * f₀.natDegree ^ 2 + 1) ≤ m) :
-    ‖∑ i : Fin (f₀.natDegree - 1), α_vec i ^ m‖ ≤
-      (18 * (p : ℝ) * (f₀.natDegree : ℝ) ^ 2) *
-        (Real.sqrt (Fintype.card (GaloisField p r))) ^ m := by
-  classical
-  let F₀ := GaloisField p r
-  let K_alg := AlgebraicClosure F₀
-  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
-  let d := f₀.natDegree
-  let q₀ := Fintype.card F₀
-  have hq₀_ge2 : 2 ≤ q₀ := Fintype.one_lt_card
-  have hm1 : 1 ≤ m := by omega
-  rw [← norm_neg, ← hpower_sum m hm1]
-  let E_m := GaloisField p (r * m)
-  let _ : Fintype E_m := Fintype.ofFinite E_m
-  let σ_m : E_m →ₐ[ZMod p] K_alg := galoisFieldLift p r m
-  obtain ⟨hcard_Em, hsub_F_Em⟩ := galoisField_ext_embed_props (p := p) hr_pos hm1
-  let liftCoeff (c : F₀) : E_m := (hsub_F_Em c).choose
-  have hlift_spec : ∀ c : F₀, σ_m (liftCoeff c) = ι₀ c := fun c => (hsub_F_Em c).choose_spec
-  let f_m : E_m[X] := ∑ k ∈ f₀.support, C (liftCoeff (f₀.coeff k)) * X ^ k
-  have hfm_map : f_m.map σ_m.toRingHom = f₀.map ι₀ := by
-    dsimp only [f_m]
-    conv_rhs => rw [f₀.as_sum_support_C_mul_X_pow]
-    rw [Polynomial.map_sum, Polynomial.map_sum]
-    refine sum_congr rfl fun k _ => ?_
-    rw [Polynomial.map_mul, map_C, Polynomial.map_pow, map_X, Polynomial.map_mul, map_C,
-      Polynomial.map_pow, map_X]
-    change C (σ_m (liftCoeff (f₀.coeff k))) * X ^ k = C (ι₀ (f₀.coeff k)) * X ^ k
-    rw [hlift_spec]
-  have hfm_deg : f_m.natDegree = d := by
-    rw [← natDegree_map_eq_of_injective σ_m.injective, hfm_map,
-      natDegree_map_eq_of_injective ι₀.injective]
-  have hS_eq_sum : S_seq m = ∑ x : E_m, traceAddChar p E_m (f_m.eval x) := by
-    have hS := hS_ext m hm1 (fun x => f_m.eval x) (fun x _ => by
-      rw [← hfm_map]
-      exact (Polynomial.eval_map_apply σ_m.toRingHom x).symm)
-    simpa only [Bool.true_eq_false, false_and, ↓reduceIte] using hS
-  have hlarge_m : 16 * p ^ 2 * f_m.natDegree ^ 2 ≤ Nat.sqrt (Fintype.card E_m) := by
-    rw [hfm_deg, hcard_Em]
-    exact le_sqrt_pow_of_two_mul_le hq₀_ge2 (by
-      dsimp only [d]
-      omega)
-  rw [hS_eq_sum]
-  have hstep := stepanov_poly_trace_sum_le E_m f_m (hfm_deg ▸ by omega) (hfm_deg ▸ hd_ndvd) hlarge_m
-  have hsqrt_pow : Real.sqrt (Fintype.card E_m) = (Real.sqrt q₀) ^ m := by
-    rw [hcard_Em, Nat.cast_pow, Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity),
-      ← pow_mul, mul_comm, pow_mul, Real.sq_sqrt (Nat.cast_nonneg q₀)]
-  rwa [hfm_deg, hsqrt_pow] at hstep
-
 section CarlitzUchiyama
 
 variable (F : Type u) [Field F] [Fintype F]
@@ -316,6 +84,7 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
     (hd : ¬ ringChar F ∣ f.natDegree) :
     ‖∑ x : F, ψ (f.eval x)‖ ≤ ((f.natDegree - 1 : ℕ) : ℝ) * Real.sqrt (Fintype.card F) := by
   classical
+  -- Phase 1: reduce to `traceAddChar p F` and handle the linear case `deg f = 1`.
   let p := ringChar F
   have : Fact p.Prime := ⟨CharP.char_is_prime F p⟩
   have hcharF : CharP F p := ringChar.charP F
@@ -349,55 +118,236 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
         rw [(traceAddChar p F).map_add_eq_mul, mul_comm]
       rw [hsplit, sum_addChar_mul_left_eq_zero (traceAddChar_ne_one p F) hc1_ne, mul_zero]
     rw [hsum0, norm_zero, hd_eq1, Nat.sub_self, Nat.cast_zero, zero_mul]
-  · have hd_ge2 : 2 ≤ f.natDegree := by omega
-    let r := Module.finrank (ZMod p) F
-    obtain ⟨hcard_F, hr_pos⟩ := card_eq_pow_finrank_and_pos p F
-    let F₀ := GaloisField p r
-    let _ : Fintype F₀ := Fintype.ofFinite F₀
-    let e₀ : F ≃ₐ[ZMod p] F₀ := GaloisField.algEquivGaloisFieldOfFintype p r hcard_F
-    let f₀ : F₀[X] := fu.map e₀.toRingHom
-    have hf₀_deg : f₀.natDegree = f.natDegree :=
-      (natDegree_map_eq_of_injective e₀.injective fu).trans hfu_deg
-    have hcard_eq : Fintype.card F = Fintype.card F₀ := Fintype.card_congr e₀.toEquiv
-    rw [sum_traceAddChar_eval_algEquiv e₀ fu, hcard_eq, ← hf₀_deg]
-    let K_alg := AlgebraicClosure F₀
-    let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
-    have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
-    let θ_P (z : K_alg) : K_alg := (f₀.map ι₀).eval z
-    have hθ_frob : ∀ z : K_alg, θ_P (z ^ (p ^ r)) = (θ_P z) ^ (p ^ r) := fun z => by
-      have hf₀_frob := (galoisField_map_iterateFrobenius f₀).1
-      have h1 := Polynomial.eval_map_apply (p := f₀.map ι₀) (iterateFrobenius K_alg p r) z
-      rw [hf₀_frob, iterateFrobenius_def, iterateFrobenius_def] at h1
-      exact h1
-    obtain ⟨Φ, S_seq, hΦ_one, hΦ_spec, _, hS_ext, hS_rec⟩ :=
-      carlitz_frobenius_recurrence hr_pos true θ_P hθ_frob
-    have hΦ_spec' : ∀ g : F₀[X], g.Monic →
-        ∃ s_F : F₀, ι₀ s_F = ((g.map ι₀).roots.map θ_P).sum ∧ Φ g = traceAddChar p F₀ s_F :=
-      fun g hg => (hΦ_spec g hg).2 (Or.inl rfl)
-    have hM0 : monicDegSum Φ 0 = 1 := (monicDegSum_zero Φ).trans hΦ_one
-    have hM_vanish : ∀ n : ℕ, f₀.natDegree - 1 < n → monicDegSum Φ n = 0 := fun n hn =>
-      poly_carlitz_monicDegSum_eq_zero f₀ (hf₀_deg ▸ hd_ge2) (hf₀_deg ▸ hd) hΦ_spec' (by omega)
-    obtain ⟨α_vec, _, hpower_sum⟩ :=
-      exists_frobenius_roots_of_finite_L_poly (D := f₀.natDegree - 1) (by omega)
-        (monicDegSum Φ) S_seq hM0 hM_vanish hS_rec
-    have hsqrt_pos : 0 < Real.sqrt (Fintype.card F₀) :=
-      Real.sqrt_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
-    have hall_le := pole_blowup_norm_le α_vec hsqrt_pos fun m hm =>
-      poly_carlitz_ext_pow_bound hr_pos f₀ (hf₀_deg ▸ hd_ge2) (hf₀_deg ▸ hd) hS_ext hpower_sum hm
-    have hS1_eq : S_seq 1 = ∑ y : F₀, traceAddChar p F₀ (f₀.eval y) := by
-      have h1 := hS_rec 1 le_rfl
-      have hIco1 : Ico 1 (1 + 1) = {1} := by decide
-      rw [hIco1, sum_singleton, Nat.sub_self, Nat.cast_one, one_mul, hM0, mul_one] at h1
-      rw [← h1]
-      exact poly_carlitz_monicDegSum_one f₀ hΦ_spec'
-    rw [← hS1_eq, hpower_sum 1 le_rfl, norm_neg]
-    calc ‖∑ i : Fin (f₀.natDegree - 1), α_vec i ^ 1‖
-        ≤ ∑ i : Fin (f₀.natDegree - 1), ‖α_vec i ^ 1‖ := norm_sum_le _ _
-      _ ≤ ∑ _i : Fin (f₀.natDegree - 1), Real.sqrt (Fintype.card F₀) := sum_le_sum fun i _ => by
-          rw [pow_one]
-          exact hall_le i
-      _ = ((f₀.natDegree - 1 : ℕ) : ℝ) * Real.sqrt (Fintype.card F₀) := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+  -- Phase 2: transport `d ≥ 2` to `F₀ = GaloisField p r` and show `M_seq n = 0` for `n ≥ d`.
+  have hd_ge2 : 2 ≤ f.natDegree := by omega
+  let r := Module.finrank (ZMod p) F
+  obtain ⟨hcard_F, hr_pos⟩ := card_eq_pow_finrank_and_pos p F
+  let F₀ := GaloisField p r
+  let _ : Fintype F₀ := Fintype.ofFinite F₀
+  let e₀ : F ≃ₐ[ZMod p] F₀ := GaloisField.algEquivGaloisFieldOfFintype p r hcard_F
+  let f₀ : F₀[X] := fu.map e₀.toRingHom
+  let d := f.natDegree
+  have hf₀_deg : f₀.natDegree = d :=
+    (natDegree_map_eq_of_injective e₀.injective fu).trans hfu_deg
+  have hcard_eq : Fintype.card F = Fintype.card F₀ := Fintype.card_congr e₀.toEquiv
+  rw [sum_traceAddChar_eval_algEquiv e₀ fu, hcard_eq]
+  change ‖∑ y : F₀, traceAddChar p F₀ (f₀.eval y)‖ ≤
+    ((d - 1 : ℕ) : ℝ) * Real.sqrt (Fintype.card F₀)
+  let K_alg := AlgebraicClosure F₀
+  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
+  have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
+  let θ_P (z : K_alg) : K_alg := (f₀.map ι₀).eval z
+  have hθ_frob : ∀ z : K_alg, θ_P (z ^ (p ^ r)) = (θ_P z) ^ (p ^ r) := fun z => by
+    have hf₀_frob := (galoisField_map_iterateFrobenius f₀).1
+    have h1 := Polynomial.eval_map_apply (p := f₀.map ι₀) (iterateFrobenius K_alg p r) z
+    rw [hf₀_frob, iterateFrobenius_def, iterateFrobenius_def] at h1
+    exact h1
+  obtain ⟨Φ, S_seq, hΦ_one, hΦ_spec, _, hS_ext, hS_rec⟩ :=
+    carlitz_frobenius_recurrence hr_pos true θ_P hθ_frob
+  have hΦ_spec' : ∀ g : F₀[X], g.Monic →
+      ∃ s_F : F₀, ι₀ s_F = ((g.map ι₀).roots.map θ_P).sum ∧ Φ g = traceAddChar p F₀ s_F :=
+    fun g hg => (hΦ_spec g hg).2 (Or.inl rfl)
+  have hM0 : monicDegSum Φ 0 = 1 := (monicDegSum_zero Φ).trans hΦ_one
+  have hM_vanish : ∀ n : ℕ, d - 1 < n → monicDegSum Φ n = 0 := by
+    intro n hn_gt
+    have hdn : d ≤ n := by omega
+    dsimp only [monicDegSum, monicDegFinset]
+    rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective n h)]
+    have htheta_eval : ∀ z : K_alg,
+        θ_P z = ι₀ (f₀.coeff 0) + ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * z ^ m := by
+      intro z
+      dsimp only [θ_P]
+      have hdeg_map : (f₀.map ι₀).natDegree < d + 1 := by
+        rw [natDegree_map_eq_of_injective ι₀.injective, hf₀_deg]
+        omega
+      rw [Polynomial.eval_eq_sum_range' hdeg_map z]
+      have hr_split : range (d + 1) = insert 0 (Ico 1 (d + 1)) := by
+        ext m
+        simp only [mem_range, mem_insert, mem_Ico]
+        omega
+      rw [hr_split, sum_insert (by simp), coeff_map, pow_zero, mul_one]
+      congr 1
+      exact sum_congr rfl fun m _ => by rw [coeff_map]
+    have hroots_eval_expand : ∀ g : F₀[X], g.natDegree = n →
+        (((g.map ι₀).roots.map θ_P).sum) =
+          (n : K_alg) * ι₀ (f₀.coeff 0) +
+            ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * (((g.map ι₀).roots.map (· ^ m)).sum) := by
+      intro g hg_deg
+      have hRg_card : (g.map ι₀).roots.card = n := by
+        rw [IsAlgClosed.card_roots_eq_natDegree, natDegree_map_eq_of_injective ι₀.injective, hg_deg]
+      have hmultiset : ∀ s : Multiset K_alg,
+          (s.map θ_P).sum = (s.card : K_alg) * ι₀ (f₀.coeff 0) +
+            ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * (s.map (· ^ m)).sum := by
+        intro s
+        induction s using Multiset.induction_on with
+        | empty => simp
+        | cons z s ihs =>
+          rw [Multiset.map_cons, Multiset.sum_cons, ihs, Multiset.card_cons, Nat.cast_add,
+            Nat.cast_one, htheta_eval z]
+          have hcomb_s :
+              (∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * z ^ m) +
+                (∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * (s.map (· ^ m)).sum) =
+              ∑ m ∈ Ico 1 (d + 1), ι₀ (f₀.coeff m) * ((z ::ₘ s).map (· ^ m)).sum := by
+            rw [← sum_add_distrib]
+            refine sum_congr rfl fun m _ => ?_
+            rw [Multiset.map_cons, Multiset.sum_cons, mul_add]
+          linear_combination hcomb_s
+      rw [← hRg_card]
+      exact hmultiset (g.map ι₀).roots
+    let idx_d : Fin n := ⟨n - d, by omega⟩
+    rw [← (Equiv.piSplitAt idx_d fun _ : Fin n => F₀).symm.sum_comp, Fintype.sum_prod_type,
+      sum_comm]
+    refine sum_eq_zero fun c_rest _ => ?_
+    let mkC (y : F₀) : Fin n → F₀ := (Equiv.piSplitAt idx_d fun _ => F₀).symm (y, c_rest)
+    obtain ⟨s₀, hs₀, _⟩ :=
+      hΦ_spec' (monicOfTuple n (mkC 0)) (monicOfTuple_monic_and_deg n (mkC 0)).1
+    have hshift_y : ∀ y : F₀,
+        Φ (monicOfTuple n (mkC y)) =
+          traceAddChar p F₀ s₀ * traceAddChar p F₀ ((-(d : F₀) * f₀.coeff d) * y) := by
+      intro y
+      obtain ⟨hm_y, hd_y⟩ := monicOfTuple_monic_and_deg n (mkC y)
+      obtain ⟨hm_0, hd_0⟩ := monicOfTuple_monic_and_deg n (mkC 0)
+      obtain ⟨sy, hsy, hΦy⟩ := hΦ_spec' (monicOfTuple n (mkC y)) hm_y
+      have hsy_eq : sy = s₀ + (-(d : F₀) * f₀.coeff d) * y := by
+        apply ι₀.injective
+        rw [ι₀.map_add, ι₀.map_mul, ι₀.map_mul, ι₀.map_neg, map_natCast, hsy, hs₀,
+          hroots_eval_expand _ hd_y, hroots_eval_expand _ hd_0]
+        have htop_eq : ∀ j : ℕ, 1 ≤ j → j < d →
+            ((monicOfTuple n (mkC y)).map ι₀).coeff (n - j) =
+              ((monicOfTuple n (mkC 0)).map ι₀).coeff (n - j) := by
+          intro j hj1 hjd
+          rw [coeff_map, coeff_map, monicOfTuple_coeff_lt _ (by omega),
+            monicOfTuple_coeff_lt _ (by omega)]
+          congr 1
+          have hne_idx : (⟨n - j, by omega⟩ : Fin n) ≠ idx_d := by
+            intro h
+            have hv := congrArg Fin.val h
+            dsimp [idx_d] at hv
+            omega
+          simp [mkC, Equiv.piSplitAt, hne_idx]
+        obtain ⟨hlow_eq, htop_iso⟩ := power_sum_top_isolation hdn
+          (hm_y.map ι₀) ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_y)
+          (hm_0.map ι₀) ((natDegree_map_eq_of_injective ι₀.injective _).trans hd_0) htop_eq
+        have hcd_y : ((monicOfTuple n (mkC y)).map ι₀).coeff (n - d) = ι₀ y := by
+          rw [coeff_map, monicOfTuple_coeff_lt _ (by omega)]
+          have h_at : mkC y idx_d = y := by simp [mkC, Equiv.piSplitAt]
+          exact congrArg ι₀ h_at
+        have hcd_0 : ((monicOfTuple n (mkC 0)).map ι₀).coeff (n - d) = 0 := by
+          rw [coeff_map, monicOfTuple_coeff_lt _ (by omega)]
+          have h_at : mkC 0 idx_d = 0 := by simp [mkC, Equiv.piSplitAt]
+          rw [h_at, map_zero]
+        rw [hcd_y, hcd_0, mul_zero, add_zero] at htop_iso
+        have hsplit_d : Ico 1 (d + 1) = insert d (Ico 1 d) := by
+          ext m
+          simp only [mem_Ico, mem_insert]
+          omega
+        rw [hsplit_d, sum_insert (by simp), sum_insert (by simp)]
+        have hlow_sum :
+            (∑ x ∈ Ico 1 d,
+                ι₀ (f₀.coeff x) * (((monicOfTuple n (mkC y)).map ι₀).roots.map (· ^ x)).sum) =
+              ∑ x ∈ Ico 1 d,
+                ι₀ (f₀.coeff x) * (((monicOfTuple n (mkC 0)).map ι₀).roots.map (· ^ x)).sum :=
+          sum_congr rfl fun x hx => by
+            rw [hlow_eq x (mem_Ico.mp hx).1 (mem_Ico.mp hx).2]
+        rw [hlow_sum]
+        linear_combination ι₀ (f₀.coeff d) * htop_iso
+      rw [hΦy, hsy_eq, (traceAddChar p F₀).map_add_eq_mul]
+    have hshift_eq :
+        (∑ y : F₀, Φ (monicOfTuple n ((Equiv.piSplitAt idx_d fun _ => F₀).symm (y, c_rest)))) =
+          ∑ y : F₀, traceAddChar p F₀ s₀ * traceAddChar p F₀ ((-(d : F₀) * f₀.coeff d) * y) :=
+      sum_congr rfl fun y _ => hshift_y y
+    rw [hshift_eq, ← mul_sum]
+    have hcoef_ne : -(d : F₀) * f₀.coeff d ≠ 0 := by
+      have hd_ne0 : (d : F₀) ≠ 0 := fun h0 => hd ((CharP.cast_eq_zero_iff F₀ p d).mp h0)
+      have hlc_ne0 : f₀.coeff d ≠ 0 := by
+        rw [← hf₀_deg]
+        exact leadingCoeff_ne_zero.mpr fun h0 => by
+          rw [h0, natDegree_zero] at hf₀_deg
+          omega
+      exact mul_ne_zero (neg_ne_zero.mpr hd_ne0) hlc_ne0
+    rw [sum_addChar_mul_left_eq_zero (traceAddChar_ne_one p F₀) hcoef_ne, mul_zero]
+  -- Phase 3: factor the degree-`(d - 1)` `L`-polynomial and amplify Stepanov by pole blowup.
+  obtain ⟨α_vec, _, hpower_sum⟩ :=
+    exists_frobenius_roots_of_finite_L_poly (D := d - 1)
+      (monicDegSum Φ) S_seq hM0 hM_vanish hS_rec
+  let q₀ := Fintype.card F₀
+  have hq₀_ge2 : 2 ≤ q₀ := Fintype.one_lt_card
+  let m₀ : ℕ := 2 * (16 * p ^ 2 * d ^ 2 + 1)
+  have hpow_bound : ∀ m : ℕ, m₀ ≤ m →
+      ‖∑ i : Fin (d - 1), α_vec i ^ m‖ ≤ (18 * (p : ℝ) * (d : ℝ) ^ 2) * (Real.sqrt q₀) ^ m := by
+    intro m hm
+    have hm1 : 1 ≤ m := by
+      dsimp only [m₀] at hm
+      omega
+    rw [← norm_neg, ← hpower_sum m hm1]
+    let E_m := GaloisField p (r * m)
+    let _ : Fintype E_m := Fintype.ofFinite E_m
+    let σ_m : E_m →ₐ[ZMod p] K_alg := galoisFieldLift p r m
+    obtain ⟨hcard_Em, hsub_F_Em⟩ := galoisField_ext_embed_props (p := p) hr_pos hm1
+    let liftCoeff (c : F₀) : E_m := (hsub_F_Em c).choose
+    have hlift_spec : ∀ c : F₀, σ_m (liftCoeff c) = ι₀ c := fun c => (hsub_F_Em c).choose_spec
+    let f_m : E_m[X] := ∑ k ∈ f₀.support, C (liftCoeff (f₀.coeff k)) * X ^ k
+    have hfm_map : f_m.map σ_m.toRingHom = f₀.map ι₀ := by
+      dsimp only [f_m]
+      conv_rhs => rw [f₀.as_sum_support_C_mul_X_pow]
+      rw [Polynomial.map_sum, Polynomial.map_sum]
+      refine sum_congr rfl fun k _ => ?_
+      rw [Polynomial.map_mul, map_C, Polynomial.map_pow, map_X, Polynomial.map_mul, map_C,
+        Polynomial.map_pow, map_X]
+      change C (σ_m (liftCoeff (f₀.coeff k))) * X ^ k = C (ι₀ (f₀.coeff k)) * X ^ k
+      rw [hlift_spec]
+    have hfm_deg : f_m.natDegree = d := by
+      rw [← natDegree_map_eq_of_injective σ_m.injective, hfm_map,
+        natDegree_map_eq_of_injective ι₀.injective, hf₀_deg]
+    have hS_eq_sum : S_seq m = ∑ x : E_m, traceAddChar p E_m (f_m.eval x) := by
+      have hS := hS_ext m hm1 (fun x => f_m.eval x) (fun x _ => by
+        dsimp only [θ_P]
+        rw [← hfm_map]
+        exact (Polynomial.eval_map_apply σ_m.toRingHom x).symm)
+      simpa only [Bool.true_eq_false, false_and, ↓reduceIte] using hS
+    have hlarge_m : 16 * p ^ 2 * f_m.natDegree ^ 2 ≤ Nat.sqrt (Fintype.card E_m) := by
+      rw [hfm_deg, hcard_Em]
+      exact le_sqrt_pow_of_two_mul_le hq₀_ge2 (by
+        dsimp only [m₀] at hm
+        omega)
+    rw [hS_eq_sum]
+    have hstep := stepanov_poly_trace_sum_le E_m f_m (hfm_deg ▸ by omega) (hfm_deg ▸ hd) hlarge_m
+    have hsqrt_pow : Real.sqrt (Fintype.card E_m) = (Real.sqrt q₀) ^ m := by
+      rw [hcard_Em, Nat.cast_pow, Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity),
+        ← pow_mul, mul_comm, pow_mul, Real.sq_sqrt (Nat.cast_nonneg q₀)]
+    rwa [hfm_deg, hsqrt_pow] at hstep
+  have hsqrt_pos : 0 < Real.sqrt q₀ := Real.sqrt_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
+  have hall_le := pole_blowup_norm_le α_vec hsqrt_pos hpow_bound
+  -- Phase 4: specialize at `m = 1` to conclude `‖∑ y : F₀, traceAddChar p F₀ (f₀.eval y)‖ ≤ D √q₀`.
+  have hS1_eq : S_seq 1 = ∑ y : F₀, traceAddChar p F₀ (f₀.eval y) := by
+    have h1 := hS_rec 1 le_rfl
+    have hIco1 : Ico 1 (1 + 1) = {1} := by decide
+    rw [hIco1, sum_singleton, Nat.sub_self, Nat.cast_one, one_mul, hM0, mul_one] at h1
+    rw [← h1]
+    dsimp only [monicDegSum, monicDegFinset]
+    rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective 1 h)]
+    refine Fintype.sum_equiv ((Equiv.funUnique (Fin 1) F₀).trans (Equiv.neg F₀)) _ _ fun c => ?_
+    simp only [Equiv.trans_apply, Equiv.funUnique_apply, Equiv.neg_apply]
+    obtain ⟨hm1, _⟩ := monicOfTuple_monic_and_deg 1 c
+    obtain ⟨s_F, hs_F, hΦ_c⟩ := hΦ_spec' (monicOfTuple 1 c) hm1
+    rw [hΦ_c]
+    congr 1
+    apply ι₀.injective
+    have hlin_eq : (monicOfTuple 1 c).map ι₀ = X - C (ι₀ (-c 0)) := by
+      have hc0_eq : monicOfTuple 1 c = X + C (c 0) := by
+        dsimp only [monicOfTuple]
+        rw [pow_one, Fin.sum_univ_one, Fin.val_zero, pow_zero, mul_one]
+      rw [hc0_eq, Polynomial.map_add, map_X, map_C, map_neg, C_neg, sub_neg_eq_add]
+    rw [hs_F, hlin_eq, roots_X_sub_C, Multiset.map_singleton, Multiset.sum_singleton]
+    exact Polynomial.eval_map_apply ι₀ (-c 0)
+  rw [← hS1_eq, hpower_sum 1 le_rfl, norm_neg]
+  calc ‖∑ i : Fin (d - 1), α_vec i ^ 1‖
+      ≤ ∑ i : Fin (d - 1), ‖α_vec i ^ 1‖ := norm_sum_le _ _
+    _ ≤ ∑ _i : Fin (d - 1), Real.sqrt q₀ := sum_le_sum fun i _ => by
+        rw [pow_one]
+        exact hall_le i
+    _ = ((d - 1 : ℕ) : ℝ) * Real.sqrt q₀ := by
+        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
 /-- Full Artin–Schreier Weil / Carlitz–Uchiyama dichotomy over every finite field `F` (handling
 `p ∣ f.natDegree`). -/

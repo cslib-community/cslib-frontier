@@ -197,7 +197,7 @@ theorem finJacobiSumZero_fin1 {F : Type u} {L : Type v} [Field F] [Fintype F] [D
 
 /-- Pointwise evaluation of a finite product of multiplicative characters at a unit. -/
 theorem mulChar_prod_apply_unit {F : Type u} {L : Type v} {ι : Type*}
-    [Field F] [Field L] (s : Finset ι) (χ : ι → MulChar F L) (a : Fˣ) :
+    [CommMonoid F] [CommMonoidWithZero L] (s : Finset ι) (χ : ι → MulChar F L) (a : Fˣ) :
     (∏ i ∈ s, χ i) (a : F) = ∏ i ∈ s, χ i a := by
   classical
   induction s using Finset.induction_on with

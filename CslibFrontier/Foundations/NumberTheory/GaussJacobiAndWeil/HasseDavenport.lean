@@ -194,10 +194,7 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
   · simp only [↓reduceIte, monicDegFinset_zero, Finset.sum_singleton, monicPolyChar_one]
   · simp only [Nat.succ_ne_zero, ↓reduceIte, gaussSum, monicDegFinset]
     rw [Finset.sum_image (fun _ _ _ _ h => monicOfTuple_injective 1 h)]
-    let eqv1 : (Fin 1 → F) ≃ F :=
-      { toFun := fun v => -(v 0), invFun := fun a _ => -a
-        left_inv := fun v => funext fun i => by dsimp; rw [Fin.eq_zero i, neg_neg]
-        right_inv := fun a => neg_neg a }
+    let eqv1 : (Fin 1 → F) ≃ F := (Equiv.funUnique (Fin 1) F).trans (Equiv.neg F)
     rw [← Equiv.sum_comp eqv1.symm]
     refine Finset.sum_congr rfl fun a _ => ?_
     unfold monicPolyChar
@@ -205,8 +202,11 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
     have hc0 : (monicOfTuple 1 (eqv1.symm a)).coeff 0 = (eqv1.symm a) 0 :=
       monicOfTuple_coeff_lt (eqv1.symm a) (by decide)
     have hnc : (monicOfTuple 1 (eqv1.symm a)).nextCoeff = -a := by
-      rw [nextCoeff_of_natDegree_pos (by rw [hd]; omega), hd]; exact hc0
-    rw [hd, pow_one, hc0, hnc]; simp only [eqv1, Equiv.coe_fn_symm_mk, neg_one_mul, neg_neg]
+      rw [nextCoeff_of_natDegree_pos (by rw [hd]; omega), hd]
+      exact hc0
+    rw [hd, pow_one, hc0, hnc]
+    simp only [eqv1, Equiv.symm_trans_apply, Equiv.neg_symm, Equiv.neg_apply,
+      Equiv.funUnique_symm_apply, uniqueElim_const, neg_one_mul, neg_neg]
   · rw [ite_eq_right (show r' + 2 ≠ 0 by omega), ite_eq_right (show r' + 2 ≠ 1 by omega),
       monicDegFinset, Finset.sum_image (fun _ _ _ _ h => monicOfTuple_injective (r' + 2) h)]
     let eqvCons : F × (Fin (r' + 1) → F) ≃ (Fin (r' + 2) → F) :=
