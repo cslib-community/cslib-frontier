@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 

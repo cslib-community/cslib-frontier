@@ -24,6 +24,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1017,20 +1018,12 @@ theorem advantage_randomizedPrecomposition_le {seed : ℕ → ProbComp (List Boo
     rw [Game.coe_succProbability_ennreal, ENNReal.coe_mul, ENNReal.coe_natCast]
     exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q ε
       hencode htarget hQ
-  have hconflict := Game.advantage_triangle
-    (ProbComp.eval (prfRealGameOn targetValid F C n))
-    (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) (PMF.pure false)
-  simp only [Game.advantage_pure_false] at hconflict
+  have hconflict : Game.succProbability (ProbComp.eval (prfRealGameOn targetValid F C n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
+        (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε := by
+    game_trans using [le_rfl, hideal]
   rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n htarget]
-  have htriangle := Game.advantage_triangle
-    (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
-    (ProbComp.eval (prfRealGameOn targetValid F B n))
-    (ProbComp.eval (prfIdealGameOn targetValid outLen B n))
-  exact htriangle.trans (by
-    have h := add_le_add (hreal.trans (hconflict.trans (add_le_add le_rfl hideal)))
-      (le_refl (Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen B n))))
-    simpa only [add_assoc, add_left_comm, add_comm] using h)
+  game_trans using [hreal.trans hconflict, le_rfl]
 
 /-- Concrete bound for equation (6.22) of [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
 in the word model, with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
