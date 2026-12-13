@@ -702,7 +702,6 @@ end Cslib.Foundations.Analysis.Convex.ExtensionComplexityLowerBoundsTests
 namespace CslibFrontierTests.ExtendedFormulationFacet
 
 open Matrix Set Cslib.Polyhedra
-open scoped BigOperators
 
 private abbrev unitA : Matrix (Fin 2) (Fin 1) ℝ := !![1; -1]
 private abbrev unitb : Fin 2 → ℝ := ![1, 0]
