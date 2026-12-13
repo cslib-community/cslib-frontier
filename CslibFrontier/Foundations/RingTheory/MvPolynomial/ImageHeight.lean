@@ -8,9 +8,11 @@ module
 -- upstream: candidate (Mathlib)
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.MvPolynomial.Equiv
-public import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
+public import Mathlib.Algebra.MvPolynomial.Eval
+public import Mathlib.RingTheory.Algebraic.Defs
+public import Mathlib.RingTheory.AlgebraicIndependent.Defs
 public import Mathlib.RingTheory.Ideal.Height
+import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 import Mathlib.Algebra.Ring.Hom.InjSurj
 import Mathlib.RingTheory.KrullDimension.Polynomial
 import Mathlib.RingTheory.KrullDimension.Field
@@ -65,33 +67,37 @@ open Algebra Set
 
 variable {K : Type*} [CommRing K] {ι : Type*}
 
-/-- Omitting one coordinate leaves an algebraically independent family exactly in
-the situation needed to bound the relation ideal's height by one. -/
+/-- If omitting one coordinate leaves an algebraically independent family,
+the relation ideal has height at most one. -/
 theorem height_ker_aeval_le_one_of_independent_compl {B : Type*} [CommRing B] [IsDomain B]
     [Algebra K B] (Y : ι → B) (i : ι)
     (hi : AlgebraicIndependent K (fun j : {j // j ≠ i} => Y j)) :
     (RingHom.ker (aeval (R := K) Y).toRingHom).height ≤ 1 := by
   classical
-  let s := {j : ι // j ≠ i}
-  let e := (renameEquiv K (Equiv.optionSubtypeNe i).symm).trans (optionEquivLeft K s)
-  let φ := (aeval (R := K) Y).comp e.symm.toAlgHom
-  have hC (r : MvPolynomial s K) : φ (Polynomial.C r) = aeval (fun j : s => Y j) r := by
-    induction r using MvPolynomial.induction_on with
-    | C a => simp [φ, e]
-    | add p q hp hq => simp [hp, hq]
-    | mul_X p j hp =>
-      rw [map_mul, map_mul, map_mul, hp]
-      congr 1
-      simp [φ, e]
+  let A := adjoin K (range fun j : {j // j ≠ i} => Y j)
+  let e := (renameEquiv K (Equiv.optionSubtypeNe i).symm).trans
+    hi.mvPolynomialOptionEquivPolynomialAdjoin
+  let φ := Polynomial.aeval (R := A) (Y i)
   let p := RingHom.ker φ.toRingHom
   have : p.IsPrime := RingHom.ker_isPrime φ.toRingHom
-  have hp := Polynomial.height_le_one_of_constants p (fun r hr =>
-    hi.eq_zero_of_aeval_eq_zero r ((hC r).symm.trans hr))
+  have hp := Polynomial.height_le_one_of_constants p (fun r hr => by
+    change φ (Polynomial.C r) = 0 at hr
+    rw [Polynomial.aeval_C] at hr
+    exact Subtype.ext hr)
   rw [← e.toRingEquiv.height_comap p] at hp
   have he : p.comap e.toRingEquiv = RingHom.ker (aeval (R := K) Y).toRingHom := by
     ext P
-    change (aeval Y) (e.symm (e P)) = 0 ↔ aeval Y P = 0
-    rw [e.symm_apply_apply]
+    change φ (e P) = 0 ↔ aeval Y P = 0
+    have h := DFunLike.congr_fun (hi.aeval_comp_mvPolynomialOptionEquivPolynomialAdjoin (Y i))
+      (rename (Equiv.optionSubtypeNe i).symm P)
+    rw [aeval_rename] at h
+    suffices φ (e P) = aeval Y P by rw [this]
+    refine h.trans ?_
+    congr 2
+    funext j
+    by_cases hj : j = i
+    · simp [hj]
+    · simp [Equiv.optionSubtypeNe_symm_of_ne hj]
   rwa [he] at hp
 
 variable [IsDomain K]
