@@ -334,6 +334,7 @@ theorem getElem?_children (t : L.Term α) (i : ℕ) :
   | @func n f ts =>
     by_cases hi : i < n <;> simp [atPos?_func_cons, hi]
 
+/-- The children of a term are precisely its subterms at one-step positions. -/
 theorem mem_children_iff_atPos? {t u : L.Term α} :
     u ∈ children t ↔ ∃ i, atPos? t [i] = some u := by
   simp only [List.mem_iff_getElem?, getElem?_children]

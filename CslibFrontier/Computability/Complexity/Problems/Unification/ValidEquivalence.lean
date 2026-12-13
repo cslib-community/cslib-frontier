@@ -35,9 +35,11 @@ The predicate `Unifiable` uses arbitrary substitutions into finite terms.
 
 ## Main results
 
-* `mem_unifiable_iff_validEquivalence` is Proposition 1 (finite case, p. 39)
-  for this graph. We construct a common instance by evaluating the classes
-  from children to parents.
+* `ValidEquivalence.of_subst` shows that equality after substitution is a valid equivalence.
+* `ValidEquivalence.exists_subst` constructs a substitution identifying every related pair
+  by evaluating classes from children to parents.
+* `mem_unifiable_iff_validEquivalence` specializes these results to the two roots
+  (Proposition 1, finite case, p. 39).
 * `mem_unifiable_iff_of_isLeast` justifies the two tests in §3 (p. 42)
   on the least c-e relation identifying the roots.
 
@@ -93,9 +95,9 @@ namespace ValidEquivalence
 
 variable {nodes : List (L.Term α)} {same : L.Term α → L.Term α → Prop}
 
--- A substitution identifies nodes with equal images. A child has strictly
--- smaller image than its parent, even after changing representatives.
-private theorem of_subst (nodes : List (L.Term α)) (σ : α → L.Term α) :
+/-- Equality after substitution is a valid equivalence on any list of terms.
+Each child's image is strictly smaller than its parent's, even after changing representatives. -/
+theorem of_subst {β : Type*} (nodes : List (L.Term α)) (σ : α → L.Term β) :
     ValidEquivalence nodes (fun x y => x.subst σ = y.subst σ) where
   refl _ _ := rfl
   symm _ _ _ _ := Eq.symm
@@ -107,10 +109,9 @@ private theorem of_subst (nodes : List (L.Term α)) (σ : α → L.Term α) :
     simp only [List.ofFn_eq_map, List.zip_map', List.forall_mem_map]
     exact fun i _ => congrFun (eq_of_heq ht) i
   homogeneous x _ y _ h := by
-    have hroot := congrArg root h
     cases x <;> cases y <;> simp only [isVar_var, isVar_func, Bool.false_eq_true,
       true_or, false_or]
-    exact hroot
+    simpa only [Term.subst, root_func, Sum.inr.injEq] using congrArg root h
   acyclic := by
     apply Relation.acyclic_of_rank (f := fun x => termSize (x.subst σ))
     rintro x y ⟨_, _, t, _, u, hu, hx, hy⟩
@@ -187,22 +188,27 @@ private theorem lift_values (h : ValidEquivalence nodes same)
     exact (hv (ts i) (closed _ ht _ (by simp))
       (us i) (closed _ hu _ (by simp)) (args i (List.mem_finRange i))).symm
 
--- Extend the valuation one level at a time. Keep all values below the
--- current level, so applications just assigned have their final arguments.
-private theorem realize (h : ValidEquivalence nodes same)
-    (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes) (d : L.Term α) :
+/-- On a list closed under children, a single substitution identifies every pair
+of nodes related by a valid equivalence. -/
+theorem exists_subst (h : ValidEquivalence nodes same)
+    (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes) :
     ∃ σ : α → L.Term α, ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → x.subst σ = y.subst σ := by
+  by_cases hnil : nodes = []
+  · exact ⟨Term.var, by simp [hnil]⟩
   obtain ⟨level, bound, agree, strict⟩ := h.exists_level
   have lower {n : ℕ} {f : L.Functions n} {ts : Fin n → L.Term α}
       (ht : Term.func f ts ∈ nodes) (i : Fin n) : level (ts i) < level (.func f ts) :=
     strict _ ht _ (by simp) (closed _ ht _ (by simp))
+  -- Keep all values below the current level, so newly assigned applications have
+  -- their final arguments. At level zero any common value will do.
   have stage (k : ℕ) : ∃ v : L.Term α → L.Term α,
       (∀ x ∈ nodes, ∀ y ∈ nodes, same x y → v x = v y) ∧
       ∀ {n} (f : L.Functions n) (ts : Fin n → L.Term α), Term.func f ts ∈ nodes →
         level (.func f ts) < k → v (.func f ts) = .func f (v ∘ ts) := by
     induction k with
     | zero =>
-      exact ⟨fun _ => d, fun _ _ _ _ _ => rfl, fun _ _ _ h => (Nat.not_lt_zero _ h).elim⟩
+      exact ⟨fun _ => nodes.head hnil, fun _ _ _ _ _ => rfl,
+        fun _ _ _ h => (Nat.not_lt_zero _ h).elim⟩
     | succ k ih =>
       obtain ⟨v, hv, app⟩ := ih
       obtain ⟨w, hw, step⟩ := h.lift_values closed v hv
@@ -241,7 +247,7 @@ theorem mem_unifiable_iff_validEquivalence (p : UnificationInstance L α)
   · rintro ⟨σ, hσ⟩
     exact ⟨_, ValidEquivalence.of_subst nodes σ, hσ⟩
   · rintro ⟨same, h, he⟩
-    obtain ⟨σ, hσ⟩ := h.realize closed p.lhs
+    obtain ⟨σ, hσ⟩ := h.exists_subst closed
     exact ⟨σ, hσ _ hl _ hr he⟩
 
 /-- The two tests of DKM's `naive-unification` (§3, p. 42) suffice on the least c-e

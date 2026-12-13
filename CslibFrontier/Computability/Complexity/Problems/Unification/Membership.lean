@@ -40,6 +40,7 @@ turns each argument edge into a self-loop.
 ## Main results
 
 * `isLeast_related` identifies the relation computed in step 1.
+* `subst_eq_of_related` shows that every unifier identifies all pairs in this relation.
 * `solve_eq_true_iff_homogeneous_and_acyclic` gives the tests in steps 2 and 3.
 * `solve_eq_true_iff` proves correctness via Proposition 1.
 * `solve_eq_isSome_unify` proves agreement with the library unifier.
@@ -103,7 +104,9 @@ private def identificationRules (p : UnificationInstance L α) (ns : List (L.Ter
 
 variable (code : α ⊕ (Σ n, L.Functions n) ↪ ℕ)
 
-/-- The pairs identified by forward chaining, including on rejected inputs. -/
+/-- The pairs identified by forward chaining, including on rejected inputs.
+The numbering supplies decidable equality. The relation is independent of the numbering
+by uniqueness in `isLeast_related`. -/
 def related (p : UnificationInstance L α) (x y : L.Term α) : Prop :=
   letI := (encTerm code).injective.decidableEq
   (x, y) ∈ saturate (identificationRules p (nodes p))
@@ -125,6 +128,16 @@ theorem isLeast_related (p : UnificationInstance L α) :
     grind only [CorrespondenceEquivalence]
   · exact ⟨⟨by simp, by simp, by simp, by simp⟩, trivial⟩
 
+variable {code} in
+/-- Every unifier of the roots identifies all pairs in the least c-e relation.
+Correspondence propagates to children. It need not identify two applications
+whose arguments have become equal. -/
+theorem subst_eq_of_related {β : Type*} {p : UnificationInstance L α} {σ : α → L.Term β}
+    {x y : L.Term α} (h : IsUnifier σ p.lhs p.rhs) (hxy : related code p x y) :
+    x.subst σ = y.subst σ :=
+  (isLeast_related code p).2
+    ⟨(ValidEquivalence.of_subst (nodes p) σ).toCorrespondenceEquivalence, h⟩ x y hxy
+
 /-! ### Steps 2 and 3. Test homogeneity and the quotient graph -/
 
 private def checkHeads [DecidableEq (L.Term α)] (ns : List (L.Term α))
@@ -142,8 +155,9 @@ private def quotientEdges [DecidableEq (L.Term α)] (ns : List (L.Term α))
 private theorem mem_quotientEdges [DecidableEq (L.Term α)] (ns : List (L.Term α))
     (pairs : List (L.Term α × L.Term α)) (x y : L.Term α) :
     (x, y) ∈ quotientEdges ns pairs ↔ QuotientChild ns (fun t u => (t, u) ∈ pairs) x y := by
-  simp [quotientEdges, QuotientChild]
-  grind
+  simp only [quotientEdges, List.mem_flatMap, List.mem_filter, List.contains_iff_mem,
+    List.mem_map, QuotientChild]
+  grind only
 
 private def pathRules [DecidableEq (L.Term α)] (ns : List (L.Term α))
     (pairs : List (L.Term α × L.Term α)) : CNF (L.Term α × L.Term α) :=
