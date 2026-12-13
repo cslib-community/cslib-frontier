@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Eval.Degree
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.AlonPerturbedIdentityAndXorSplitting
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.DisjMod2RankSeparation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import Mathlib.Tactic.Ring
 
