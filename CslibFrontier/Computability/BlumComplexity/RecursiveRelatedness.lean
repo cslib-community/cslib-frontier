@@ -71,11 +71,8 @@ theorem recursively_related_of_encode_le (Φ Ψ : BlumMeasure) :
     refine ⟨∑ i ∈ Finset.range (n + 1), b i, fun i hi => ?_⟩
     have hle : b i ≤ ∑ i ∈ Finset.range (n + 1), b i :=
       Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 hi)
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · obtain ⟨m', hm', h'⟩ := (hb i).1 h
-      exact ⟨m', by omega, h'⟩
-    · obtain ⟨m', hm', h'⟩ := (hb i).2 h
-      exact ⟨m', by omega, h'⟩
+    exact ⟨fun h => ((hb i).1 h).imp fun _ ⟨_, h'⟩ => ⟨by omega, h'⟩,
+      fun h => ((hb i).2 h).imp fun _ ⟨_, h'⟩ => ⟨by omega, h'⟩⟩
   have hR : ComputablePred fun x : (ℕ × ℕ) × ℕ => R x.1 x.2 := by
     refine ComputablePred.forall_lt
       (p := fun (y : (ℕ × ℕ) × ℕ) i =>
@@ -94,11 +91,12 @@ theorem recursively_related_of_encode_le (Φ Ψ : BlumMeasure) :
       Computable.succ.comp (Computable.snd.comp Computable.fst)
     have hex' : ∀ M : BlumMeasure, ComputablePred fun z : ((ℕ × ℕ) × ℕ) × ℕ =>
         ∃ m' < z.1.2 + 1, m' ∈ M.cost (ofNat Code z.2) z.1.1.1 := fun M =>
-      ComputablePred.exists_lt
+      ForMathlib.ComputablePred.exists_lt
         (p := fun (z : ((ℕ × ℕ) × ℕ) × ℕ) m' => m' ∈ M.cost (ofNat Code z.2) z.1.1.1)
         (M.computablePred_mem_cost_comp (hcode.comp Computable.fst) (hn.comp Computable.fst)
           Computable.snd) hB
-    exact ((Φ.computablePred_mem_cost_comp hcode hn hm).imp (hex' Ψ)).and
+    exact ForMathlib.ComputablePred.and
+      ((Φ.computablePred_mem_cost_comp hcode hn hm).imp (hex' Ψ))
       ((Ψ.computablePred_mem_cost_comp hcode hn hm).imp (hex' Φ))
   refine ⟨fun n m => Nat.find (hex (n, m)), Computable.find hR hex, fun c n hn m hm m' hm' => ?_⟩
   beta_reduce

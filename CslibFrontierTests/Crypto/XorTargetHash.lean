@@ -106,11 +106,11 @@ theorem isPPT_sameLengthCollisionAdversary : sameLengthCollisionAdversary.IsPPT 
   choose := by
     dsimp [sameLengthCollisionAdversary]
     exact (show ComputableInPolyTime (fun n : ℕ => (List.replicate n false, ([] : List Bool)))
-      encUnary (encPair encBits encBits) by polytime).isPPTOn
+      encUnary (encProd encBits encBits) by polytime).isPPTOn
   find := by
     dsimp [sameLengthCollisionAdversary]
     exact (show ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => List.replicate p.1 true)
-      (encPair encUnary (encPair encBits encBits)) encBits by polytime).isPPTOn
+      (encProd encUnary (encProd encBits encBits)) encBits by polytime).isPPTOn
 
 theorem eval_targetCollisionGame_const_sameLengthCollisionAdversary
     {n : ℕ} (hn : 1 ≤ n) :

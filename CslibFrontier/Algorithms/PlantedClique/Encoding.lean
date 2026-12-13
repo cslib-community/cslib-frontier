@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.Algorithm
 public import CslibFrontier.Computability.PolyTime.Graph.Dense
 public import CslibFrontier.Computability.PolyTime.Int.Table
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform dense inputs for planted-clique recovery

@@ -86,7 +86,7 @@ example : ¬ deterministicPair.HasGap (fun _ => 1 / 10) := by
 -- and `((1ⁿ, advice), encode n x)` as in `encAdvisedInput`.
 example (pair : SamplablePair) (x : pair.PredictorInput) :
     pair.encPredictorInput x =
-      encPair encUnary encBits (x.parameter, pair.encode _ x.observation) :=
+      encProd encUnary encBits (x.parameter, pair.encode _ x.observation) :=
   rfl
 
 example (pair : SamplablePair) (x : pair.AdvisedPredictorInput) :
@@ -95,13 +95,13 @@ example (pair : SamplablePair) (x : pair.AdvisedPredictorInput) :
   rfl
 
 example {sample : ℕ → ProbComp (List Bool × Bool)}
-    (hsample : IsPPTOn encUnary (encPair encBits encBool) sample) {adversary : Distinguisher}
+    (hsample : IsPPTOn encUnary (encProd encBits encBool) sample) {adversary : Distinguisher}
     (hadversary : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (predictionGame sample adversary) := by ppt
 
 -- The same functional program also works as an explicit sequence of binds.
 example {sample : ℕ → ProbComp (List Bool × Bool)}
-    (hsample : IsPPTOn encUnary (encPair encBits encBool) sample) {adversary : Distinguisher}
+    (hsample : IsPPTOn encUnary (encProd encBits encBool) sample) {adversary : Distinguisher}
     (hadversary : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (fun n => sample n >>= fun pair =>
       adversary n pair.1 >>= fun guess => pure (guess == pair.2)) := by ppt

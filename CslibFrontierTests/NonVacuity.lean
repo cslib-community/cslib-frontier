@@ -14,6 +14,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Computability.Circuit.Boolean.TC0
 import CslibFrontier.Computability.Circuit.Boolean.TopDown
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 import CslibFrontier.Probability.ApproximateCounting.Relative
@@ -22,7 +23,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.Existence
 import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
 import CslibFrontier.Computability.Kolmogorov.ChainRule
 import CslibFrontier.Computability.Kolmogorov.MultiTape
-import CslibFrontier.Computability.Kolmogorov.NisanWigderson
+import CslibFrontier.Foundations.Data.Code.ListDecoding
 import CslibFrontier.Computability.RAM.Squaring
 import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Computability.Circuit.Frontier.Unconditional
@@ -74,9 +75,10 @@ theorem computesTidily_constTM (b : Bool) (w : List Bool) :
   congr <;> funext i <;> exact i.elim0
 
 theorem polyTime_const {α : Type} (enc : α ↪ List Bool) (b : Bool) :
-    ComputableTidilyInPolyTime (fun _ : α => b) enc encBool :=
+    ComputableInPolyTime (fun _ : α => b) enc encBool :=
   ⟨fun _ => 1, fun _ => 0, .const 1, .const 0,
-    0, Unit, inferInstance, constTM b, fun a => computesTidily_constTM b (enc a)⟩
+    0, Unit, inferInstance, constTM b,
+    fun a => (computesTidily_constTM b (enc a)).computesInTimeAndSpace⟩
 
 example :
     (∅ : Set (List Bool)) ∈ Cslib.Complexity.P encBits ∧
@@ -87,8 +89,8 @@ example :
     (∅ : Set (List Bool)) ∈ RP encBits :=
   ⟨⟨fun _ => false, .const false, fun _ => by simp⟩,
    ⟨fun _ => true, .const true, fun _ => by simp⟩,
-   ⟨0, fun _ => false, .const false, fun _ => by simp⟩,
-   ⟨0, fun _ => true, .const true, fun _ => by simp⟩,
+   mem_NP.2 ⟨0, fun _ => false, .const false, fun _ => by simp⟩,
+   mem_NP.2 ⟨0, fun _ => true, .const true, fun _ => by simp⟩,
    ⟨0, fun _ => false, .const false, fun _ => ⟨fun h => h.elim, fun _ => by
       simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, mul_one]
       exact le_trans (by norm_num : 2 ≤ 3 * 1)
@@ -394,12 +396,12 @@ example : RectangleFree (univ : Set (Fin 1 → Bool)) 2 ∧ 2 ≤ (univ : Set (F
   by_cases h : (0 : Fin 1) ∈ X
   · right
     have : Subsingleton (↥Xᶜ → Bool) :=
-      ⟨fun f g => funext fun i => absurd (Subsingleton.elim i.1 0 ▸ h) i.2⟩
+      ⟨fun f g => funext fun i => absurd (Subsingleton.elim i.val 0 ▸ h) i.property⟩
     exact (ncard_le_one (toFinite _)).mpr (fun a _ b _ => Subsingleton.elim a b) |>.trans_lt
       one_lt_two
   · left
     have : Subsingleton (↥X → Bool) :=
-      ⟨fun f g => funext fun i => absurd (Subsingleton.elim i.1 0 ▸ i.2) h⟩
+      ⟨fun f g => funext fun i => absurd (Subsingleton.elim i.val 0 ▸ i.property) h⟩
     exact (ncard_le_one (toFinite _)).mpr (fun a _ b _ => Subsingleton.elim a b) |>.trans_lt
       one_lt_two
 
@@ -449,19 +451,9 @@ example : RectangleBias {x : Fin 2 → Bool | x 0 ≠ x 1} 2 0 := by
 
 end Frontier
 
-section KolmogorovNW
+section ListCode
 
-open Cslib Cslib.Kolmogorov Cslib.Crypto.PRG.NisanWigderson
-
-/-- The literal description method runs any list decoder whose outputs have bounded length, so the
-hypothesis of the Nisan–Wigderson step to short descriptions can be met. -/
-example {ℓ n a m L K : ℕ} (D : Design ℓ n a m)
-    (C : ListCode (List Bool) (Fin n → Bool) Bool L) (test : (Fin m → Bool) → Bool)
-    (hC : ∀ w k, (C.decode w k).length ≤ K) :
-    DescriptionMethod.ReconstructionDecoder DescriptionMethod.literal D C test K K where
-  program R k := C.decode (R.guess test) k
-  length_program_le _ k := (hC _ k).trans (Nat.le_add_left _ _)
-  mem_runFor_program _ k := DescriptionMethod.mem_literal_runFor.mpr ⟨hC _ k, rfl⟩
+open Cslib
 
 /-- List decoding, a hypothesis of the Nisan–Wigderson reconstruction, is satisfiable: a decoder
 listing all `Fintype.card α` messages decodes any code at every radius. -/
@@ -470,7 +462,7 @@ example {α ι : Type} [Fintype α] [Fintype ι] (encode : α → ι → Bool) (
       ListCode α ι Bool (Fintype.card α)).ListDecodes ρ :=
   ListCode.listDecodes_of_surjective (fun _ => (Fintype.equivFin α).symm.surjective) ρ
 
-end KolmogorovNW
+end ListCode
 
 section Composition
 
@@ -541,9 +533,9 @@ example : ∃ (c : Circuit (fullSignature 8 Bool) 8 1) (S : Set (Fin 8 → Bool)
         b = fun _ => false := by
       funext j
       by_contra hj
-      have := huniq (hz ha hb) (i := i) (j := j) (by simp [z, i.2, hi])
-        (by simpa [z, show (j : Fin 8) ∉ X from j.2] using hj)
-      exact j.2 (this ▸ i.2)
+      have := huniq (hz ha hb) (i := i) (j := j) (by simp [z, i.property, hi])
+        (by simpa [z, show (j : Fin 8) ∉ X from j.property] using hj)
+      exact j.property (this ▸ i.property)
     obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
     rcases Bool.eq_false_or_eq_true (a i) with h₁ | h₁
     · exact hne' ((hzero ha h₁ hb).trans (hzero ha h₁ hb').symm)
@@ -615,7 +607,6 @@ def conjunctionDAG : DecomposableDAG (Fin 2) Bool (Option (Fin 2)) where
     | none => univ
     | some i => {i}
   root := none
-  scope_root := rfl
   gate
     | none => .product (some 0) (some 1)
     | some _ => .leaf

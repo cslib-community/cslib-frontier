@@ -12,12 +12,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Bounded existential quantification in exponential time
@@ -48,8 +50,6 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM
 
-attribute [local fun_prop] ComputableInPolyTime.fst' ComputableInPolyTime.snd'
-    ComputableInPolyTime.bool_and' in
 /-- **Bounded existential quantification in exponential time.** If a test `f` is computable within
 time and space polynomial in its encoded input, and `ℓ` is computable in unary in polynomial time,
 then whether some word of length `ℓ x` passes `f` with `x` is computable within time and space
@@ -57,72 +57,54 @@ then whether some word of length `ℓ x` passes `f` with `x` is computable withi
 and visits every candidate once. -/
 theorem exists_computableInO_any_enumList {β : Type} {encB : β ↪ List Bool}
     {f : β × List Bool → Bool} {Tf Sf : β × List Bool → ℕ}
-    (hf : ComputableInO f (encPair encB encBits) encBool Tf Sf)
-    (hTf : PolyBounded (fun q => (encPair encB encBits q).length) Tf)
-    (hSf : PolyBounded (fun q => (encPair encB encBits q).length) Sf)
+    (hf : ComputableInO f (encProd encB encBits) encBool Tf Sf)
+    (hTf : PolyBounded (fun q => (encProd encB encBits q).length) Tf)
+    (hSf : PolyBounded (fun q => (encProd encB encBits q).length) Sf)
     {ℓ : β → ℕ} (hℓ : ComputableInPolyTime ℓ encB encUnary) :
     ∃ K, ComputableInO (fun x => (Cslib.BitString.enumList (ℓ x)).any fun w => f (x, w)) encB
       encBool (fun x => 2 ^ (K * ((encB x).length + ℓ x)))
       (fun x => 2 ^ (K * ((encB x).length + ℓ x))) := by
-  let size := fun p : β × ℕ => (encPair encB encUnary p).length
+  let size := fun p : β × ℕ => (encProd encB encUnary p).length
   obtain ⟨a, b, ht⟩ := hTf.exists_le
   obtain ⟨c, d, hs⟩ := hSf.exists_le
   let T := fun p : β × ℕ => a * (size p + 1) ^ b
   let S := fun p : β × ℕ => c * (size p + 1) ^ d
   have hT : PolyBounded size T := PolyBounded.of_forall_le a b fun _ => le_rfl
   have hS : PolyBounded size S := PolyBounded.of_forall_le c d fun _ => le_rfl
+  have hlen_eq (p : β × ℕ) (w : List Bool) (hw : w.length = p.2) :
+      (encProd encB encBits (p.1, w)).length = size p := by
+    simp [size, hw]
   obtain ⟨overhead, ho, h⟩ := hf.exists_bits (T := T) (S := S)
-    (fun p w hw => by
-      apply (ht (p.1, w)).trans_eq
-      simp only [T, size, length_encPair, encBits_apply, encUnary_apply,
-        List.length_replicate, hw])
-    (fun p w hw => by
-      apply (hs (p.1, w)).trans_eq
-      simp only [S, size, length_encPair, encBits_apply, encUnary_apply,
-        List.length_replicate, hw])
+    (fun p w hw => (ht (p.1, w)).trans_eq (congrArg (fun n => a * (n + 1) ^ b) (hlen_eq p w hw)))
+    (fun p w hw => (hs (p.1, w)).trans_eq (congrArg (fun n => c * (n + 1) ^ d) (hlen_eq p w hw)))
   obtain ⟨C, hC⟩ := PolyBounded.exists_le_mul_two_pow ((ho.add hT).add hS)
-  have hin : ComputableInPolyTime (fun x => (x, ℓ x)) encB (encPair encB encUnary) :=
-    ComputableInPolyTime.id'.prod hℓ
-  obtain ⟨Ti, Si, hTi, hSi, hi⟩ := hin.exists_computableInO
+  obtain ⟨Ti, Si, hTi, hSi, hi⟩ :=
+    (ComputableInPolyTime.id'.prod hℓ).exists_computableInO
   obtain ⟨CI, hCI⟩ := PolyBounded.exists_le_mul_two_pow hTi
   obtain ⟨CJ, hCJ⟩ := PolyBounded.exists_le_mul_two_pow hSi
   refine ⟨3, (h.comp hi).mono (8 * (CI + CJ + C + 1)) (fun x => ?_) (fun x => ?_)⟩
   all_goals
     set n := (encB x).length
     set L := ℓ x
-    have hcost := hC (x, L)
-    simp only [length_encPair, encUnary_apply, List.length_replicate] at hcost
-    change overhead (x, L) + T (x, L) + S (x, L) ≤ C * 2 ^ (2 * n + 1 + L) at hcost
-    have hI : 2 ^ n ≤ 2 ^ (3 * (n + L)) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have hprod : 2 ^ L * 2 ^ (2 * n + 1 + L) ≤ 2 * 2 ^ (3 * (n + L)) := by
-      calc
-        _ = 2 ^ (2 * (n + L) + 1) := by rw [← pow_add]; congr 1; omega
-        _ ≤ 2 ^ (3 * (n + L) + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-        _ = _ := by rw [pow_succ, Nat.mul_comm]
-    have hcount : 1 ≤ 2 ^ L := Nat.one_le_two_pow
-    have hsingle : 2 ^ (2 * n + 1 + L) ≤ 2 * 2 ^ (3 * (n + L)) := by
-      have := Nat.mul_le_mul_right (2 ^ (2 * n + 1 + L)) hcount
-      nlinarith
-    have hdouble : (2 ^ L + 1) * 2 ^ (2 * n + 1 + L) ≤
-        4 * 2 ^ (3 * (n + L)) := by nlinarith
-    have hnonzero : 1 ≤ 2 ^ (3 * (n + L)) := Nat.one_le_two_pow
-  · change Ti x + (2 ^ L + 1) * (overhead (x, L) + T (x, L)) ≤
-      8 * (CI + CJ + C + 1) * (2 ^ (3 * (n + L)) + 1)
-    have hiT := hCI x
-    change Ti x ≤ CI * 2 ^ n at hiT
-    have htest : overhead (x, L) + T (x, L) ≤ C * 2 ^ (2 * n + 1 + L) := by omega
-    have hscaled := Nat.mul_le_mul_left (2 ^ L + 1) htest
-    have hexp := Nat.mul_le_mul_left C hdouble
-    have hi' := Nat.mul_le_mul_left CI hI
-    nlinarith
-  · change Si x + (overhead (x, L) + S (x, L)) ≤
-      8 * (CI + CJ + C + 1) * (2 ^ (3 * (n + L)) + 1)
-    have hiS := hCJ x
-    change Si x ≤ CJ * 2 ^ n at hiS
-    have htest : overhead (x, L) + S (x, L) ≤ C * 2 ^ (2 * n + 1 + L) := by omega
-    have hexp := Nat.mul_le_mul_left C hsingle
-    have hi' := Nat.mul_le_mul_left CJ hI
-    nlinarith
+    set X := 2 ^ (3 * (n + L))
+    have hcost : overhead (x, L) + T (x, L) + S (x, L) ≤ C * 2 ^ (2 * n + 1 + L) := by
+      simpa only [length_encProd, encUnary_apply, List.length_replicate] using hC (x, L)
+    have hI : 2 ^ n ≤ X := by nat_log
+    have hsingle : 2 ^ (2 * n + 1 + L) ≤ 2 * X := by dsimp only [X]; nat_log
+  · have hdouble : (2 ^ L + 1) * 2 ^ (2 * n + 1 + L) ≤ 4 * X := by dsimp only [X]; nat_log
+    calc Ti x + (2 ^ L + 1) * (overhead (x, L) + T (x, L))
+        ≤ CI * 2 ^ n + (2 ^ L + 1) * (C * 2 ^ (2 * n + 1 + L)) :=
+          Nat.add_le_add (hCI x) (Nat.mul_le_mul_left _ (by omega))
+      _ = CI * 2 ^ n + C * ((2 ^ L + 1) * 2 ^ (2 * n + 1 + L)) := by ring
+      _ ≤ CI * X + C * (4 * X) :=
+          Nat.add_le_add (Nat.mul_le_mul_left _ hI) (Nat.mul_le_mul_left _ hdouble)
+      _ = (CI + 4 * C) * X := by ring
+      _ ≤ 8 * (CI + CJ + C + 1) * (X + 1) := Nat.mul_le_mul (by omega) (Nat.le_succ _)
+  · calc Si x + (overhead (x, L) + S (x, L))
+        ≤ CJ * 2 ^ n + C * 2 ^ (2 * n + 1 + L) := Nat.add_le_add (hCJ x) (by omega)
+      _ ≤ CJ * X + C * (2 * X) :=
+          Nat.add_le_add (Nat.mul_le_mul_left _ hI) (Nat.mul_le_mul_left _ hsingle)
+      _ = (CJ + 2 * C) * X := by ring
+      _ ≤ 8 * (CI + CJ + C + 1) * (X + 1) := Nat.mul_le_mul (by omega) (Nat.le_succ _)
 
 end Cslib.Complexity

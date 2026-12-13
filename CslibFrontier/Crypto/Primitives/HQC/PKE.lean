@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.HQC.Syndrome
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
 import CslibFrontier.Foundations.Data.BitString.Circulant
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The ideal algebraic HQC public-key encryption core
@@ -186,9 +186,7 @@ theorem pkeKeyGen_support (P : PKEParams) {keys : PKEPublicKey P × PKESecretKey
     (hkeys : keys ∈ (ProbComp.eval (pkeKeyGen P)).support) :
     ∃ h x y : RingWord P,
       weight x = P.omega ∧ weight y = P.omega ∧ keys = (expandedPublicKey P h x y, y) := by
-  simp only [pkeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨y, hy, x, hx, h, _, rfl⟩ := hkeys
+  supp_cases hkeys [pkeKeyGen] with ⟨y, hy, x, hx, h, rfl⟩
   exact ⟨h, x, y,
     weight_of_mem_support_sampleFixedWeight P P.omega_le_n hx,
     weight_of_mem_support_sampleFixedWeight P P.omega_le_n hy, rfl⟩
@@ -224,9 +222,7 @@ theorem pkeSampleCoins_expect (P : PKEParams) (score : PKECoins P → ENNReal) :
 theorem pkeSampleCoins_support (P : PKEParams) {coins : PKECoins P}
     (hcoins : coins ∈ (ProbComp.eval (pkeSampleCoins P)).support) :
     weight coins.r2 = P.omegaR ∧ weight coins.e = P.omegaE ∧ weight coins.r1 = P.omegaR := by
-  simp only [pkeSampleCoins, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hcoins
-  obtain ⟨r2, hr2, e, he, r1, hr1, rfl⟩ := hcoins
+  supp_cases hcoins [pkeSampleCoins] with ⟨r2, hr2, e, he, r1, hr1, rfl⟩
   exact ⟨weight_of_mem_support_sampleFixedWeight P P.omegaR_le_n hr2,
     weight_of_mem_support_sampleFixedWeight P P.omegaE_le_n he,
     weight_of_mem_support_sampleFixedWeight P P.omegaR_le_n hr1⟩
@@ -266,14 +262,9 @@ theorem pkeDecryptInput_encrypt (P : PKEParams) (encode : PKEMessage P → Codew
     pkeDecryptInput P y (pkeEncrypt P encode (expandedPublicKey P h x y) m coins) =
       encode m + truncate P (pkeDecryptionNoise P x y coins) := by
   rw [pkeDecryptInput, pkeEncrypt, expandedPublicKey, syndrome]
-  simp only [circulant_add, add_mulVec, truncate_add, pkeDecryptionNoise]
-  have hmix : circulant (circulant h *ᵥ y) *ᵥ coins.r2 =
-      circulant (circulant h *ᵥ coins.r2) *ᵥ y :=
-    mixed_circulant_mulVec P h y coins.r2
-  rw [hmix]
+  simp only [circulant_add, add_mulVec, truncate_add, pkeDecryptionNoise, mixed_circulant_mulVec]
   abel_nf
-  rw [two_smul, BitString.add_self]
-  simp only [zero_add]
+  rw [two_smul, BitString.add_self, zero_add]
 
 /-- A decoder corrects up to `Δ` errors when it recovers every message from its encoding plus any
 error word of Hamming weight at most `Δ`. This follows the plain encoder/decoder convention used

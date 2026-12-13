@@ -15,6 +15,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Notation
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Decision LWE
@@ -94,24 +95,23 @@ namespace LWE
 /-! ### Encoded matrices -/
 
 /-- The deterministic LWE public matrix `[B * t + error | B]`. -/
-def publicMatrix {n m w : ℕ} (B : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
-    (t : Fin n → ZMod (2 ^ w)) (error : Fin m → ZMod (2 ^ w)) :
-    Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w)) :=
+def publicMatrix {n m : ℕ} {R : Type} [CommRing R] (B : Matrix (Fin m) (Fin n) R)
+    (t : Fin n → R) (error : Fin m → R) : Matrix (Fin m) (Fin (n + 1)) R :=
   fun i => Fin.cons ((B *ᵥ t) i + error i) (B i)
 
 /-- Draw the public matrix `[B * t + e | B]`. The errors are independent of one another, of
 the uniform matrix, and of the uniform secret shared by all rows. -/
-noncomputable def publicMatrixLaw (n m w : ℕ) (noise : PMF (ZMod (2 ^ w))) :
-    PMF (Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w))) := do
-  let secret ← PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
-  let publicPart ← PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
+noncomputable def publicMatrixLaw {R : Type} [CommRing R] [Fintype R] [Nonempty R]
+    (n m : ℕ) (noise : PMF R) : PMF (Matrix (Fin m) (Fin (n + 1)) R) := do
+  let secret ← PMF.uniformOfFintype (Fin n → R)
+  let publicPart ← PMF.uniformOfFintype (Matrix (Fin m) (Fin n) R)
   let error ← PMF.pi (fun _ : Fin m => noise)
   return publicMatrix publicPart secret error
 
 /-- Binary decision-LWE samples, using `w` bits per residue and a uniform secret. -/
 noncomputable def realEnsemble (n m w : ℕ → ℕ)
     (noise : (security : ℕ) → PMF (ZMod (2 ^ w security))) (security : ℕ) : PMF (List Bool) :=
-  (publicMatrixLaw (n security) (m security) (w security) (noise security)).map Matrix.toBinary
+  (publicMatrixLaw (n security) (m security) (noise security)).map Matrix.toBinary
 
 /-- Encode a uniform matrix with exactly the real experiment's dimensions and modulus. -/
 noncomputable def uniformEnsemble (n m w : ℕ → ℕ) (security : ℕ) : PMF (List Bool) :=
@@ -309,13 +309,13 @@ variable (n m w)
 row-major binary word of `[b | A]` (`encInput_apply`). Its matrix part is the word `realEnsemble`
 and `uniformEnsemble` sample. -/
 def encInput : Input n m w ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : Input n m w ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : Input n m w ↪ _).trans (encProd encUnary encBits)
 
 /-- The decision-LWE input layout. -/
 theorem encInput_apply (x : Input n m w) :
     encInput n m w x =
-      frame (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
-  simp [encInput, Input.words, encPair, encBits]
+      delimit (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
+  simp [encInput, Input.words, encProd, encBits]
 
 variable {n m w} in
 /-- The security parameter of a decision-LWE input is computable in polynomial time from its
@@ -364,19 +364,15 @@ theorem distinguishingGame_realEnsemble (noise : (κ : ℕ) → PMF (ZMod (2 ^ w
       realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
         (PMF.pi fun _ : Fin (m κ) => noise κ) (Distinguisher.ofWords W κ) := by
   simp only [distinguishingGame_eq_bind, realEnsemble, publicMatrixLaw, realGame,
-    eval_realExperiment, Distinguisher.ofWords, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-  congr 1 with s
-  rw [PMF.bind_comm]
-  rfl
+    eval_realExperiment, Distinguisher.ofWords, pmf_norm]
+  pmf_swap
 
 /-- A word-level distinguisher on the encoded uniform matrix runs the random game. -/
 theorem distinguishingGame_uniformEnsemble (W : Crypto.Distinguisher) (κ : ℕ) :
     distinguishingGame (uniformEnsemble n m w κ) (W κ) =
       randomGame (Distinguisher.ofWords (n := n) (m := m) (w := w) W κ) := by
   rw [distinguishingGame_eq_bind, uniformEnsemble, ← uniformOfFintype_augmentedMatrix]
-  simp only [randomGame, eval_randomExperiment, Distinguisher.ofWords, PMF.monad_bind_eq_bind,
-    PMF.bind_map, PMF.bind_bind, Function.comp_def]
+  simp only [randomGame, eval_randomExperiment, Distinguisher.ofWords, pmf_norm]
 
 end LWE
 
@@ -494,7 +490,7 @@ theorem decisionLWE_iff_encoded (n m w : ℕ → ℕ) (noise : (κ : ℕ) → PM
     simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
       using h _ hD
   · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encPair encUnary encBits)
+    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := LWE.Input.words) fun _ => rfl
     let W' : Distinguisher := fun κ word => W (κ, word)
     obtain rfl : D = LWE.Distinguisher.ofWords W' := funext₃ fun κ A b => hWD ⟨κ, A, b⟩

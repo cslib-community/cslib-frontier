@@ -15,7 +15,9 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
+public import CslibFrontier.Computability.Complexity.Reduction.Turing
 import CslibFrontier.Computability.Complexity.Classes.Counting.Space
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
 /-!
@@ -53,6 +55,8 @@ the instances.
 * `Cslib.Complexity.PSPACE_subset_IP`, `Cslib.Complexity.IP_eq_PSPACE`.
 * `Cslib.Complexity.PH_subset_IP`, `Cslib.Complexity.coNP_subset_IP`.
 * `Cslib.Complexity.SharpSATExact_mem_IP`: `#SAT_D ∈ IP`.
+* `Cslib.Complexity.PolyTimeTuringReducible.mem_IP`: `IP` is closed under polynomial-time Turing
+  (Cook) reductions to bitstring languages.
 * `Cslib.Complexity.exists_isInteractiveProof_one_of_mem_IP`,
   `Cslib.Complexity.mem_IP_iff_exists_isInteractiveProof_one`,
   `Cslib.Complexity.IP_eq_setOf_isInteractiveProof_one`: perfect completeness for `IP`.
@@ -108,18 +112,67 @@ This proof does not use the draft's sumcheck protocol. -/
 theorem SharpSATExact_mem_IP : SharpSATExact ∈ IP encSharpSATTarget :=
   PSPACE_subset_IP _ (PP_subset_PSPACE (CeqP_subset_PP SharpSATExact_ceqPComplete.1))
 
+/-- **`IP` is closed under Cook reductions** [Goldreich2007DraftR5], Exercise 9.2, second part: a
+problem that is polynomial-time Turing reducible to a bitstring language in `IP` is in `IP`. The
+source also assumes that the complement of the oracle language is in `IP`; since `IP = PSPACE`
+and `P` relative to a `PSPACE` oracle is within `PSPACE`, that hypothesis is not needed. The source
+likely intends a direct protocol, built before `IP = PSPACE`; this proof goes through it.
+Goldreich's `IP` requires perfect completeness; the library class with completeness `2 / 3` is the
+same class (`IP_eq_setOf_isInteractiveProof_one`). -/
+theorem PolyTimeTuringReducible.mem_IP {encA : α ↪ List Bool} {A : Set α} {B : Set (List Bool)}
+    (hAB : PolyTimeTuringReducible encA encBits A B) (hB : B ∈ IP encBits) : A ∈ IP encA := by
+  rw [IP_eq_PSPACE] at hB ⊢
+  exact PWithOracle_subset_PSPACE hB (polyTimeTuringReducible_bits_iff_mem_PWithOracle.1 hAB)
+
 /-! ### Perfect completeness and exponential amplification for `IP` -/
 
 /-- Sequential repetition of `QBFProtocol.verifier` accepts `QBFProtocol.honestProver` with
 probability `1` on every true closed formula. -/
 theorem QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver {ψ : Logic.PL.QBF ℕ}
     (hψ : ψ ∈ TQBF) (k : ℕ) :
-    acceptProb (sequentialRepeat k (QBFProtocol.verifier ψ)) (QBFProtocol.honestProver ψ) = 1 := by
-  refine le_antisymm (PMF.coe_le_one _ _) ?_
-  simpa using le_acceptProb_sequentialRepeat (c := 1) (QBFProtocol.honestProver ψ)
-    (fun s => by
-      change 1 ≤ acceptProb (QBFProtocol.verifier ψ) (QBFProtocol.honestProver ψ)
-      exact (QBFProtocol.acceptProb_verifier_honestProver ψ hψ).ge) k
+    acceptProb (sequentialRepeat k (QBFProtocol.verifier ψ)) (QBFProtocol.honestProver ψ) = 1 :=
+  le_antisymm (PMF.coe_le_one _ _) <| by
+    simpa using le_acceptProb_sequentialRepeat (c := 1) (QBFProtocol.honestProver ψ)
+      (fun _ => (QBFProtocol.acceptProb_verifier_honestProver ψ hψ).ge) k
+
+/-- The amplified PSPACE verifier has a single deterministic honest answer function for all
+inputs and messages. Its reply length has a unary polynomial-time bound computable from the
+input alone. The function itself may take unbounded time. -/
+theorem exists_statelessInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
+    {k : α → ℕ} (hk : ComputableInPolyTime k enc encUnary) :
+    ∃ (verifier : α → FunctionOracleComp Unit Bool) (answer : α → List Bool → List Bool)
+        (limit : α → ℕ),
+      IsOraclePPTOn enc encBool verifier ∧ ComputableInPolyTime limit enc encUnary ∧
+      (∀ a msg, (answer a msg).length ≤ limit a) ∧
+      (∀ a ∈ A, acceptProb (verifier a) (Prover.stateless fun q => answer a q.2) = 1) ∧
+      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
+  obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A hA
+  open QBFProtocol in
+  refine ⟨fun a => sequentialRepeat (k a) (verifier (f a)), fun a => honestWord (f a),
+    fun a => replyLimit (loopInput (f a)).modulus (loopInput (f a)).degree,
+    (isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk, ?_,
+    fun a => length_honestWord_le (f a), fun a ha =>
+      acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a),
+    fun a ha P => acceptProb_sequentialRepeat_le
+      (isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
+  open QBFProtocol in
+  apply computableInPolyTime_replyLimit
+  · exact ComputableInPolyTime.unary_succ.comp
+      (Machine.encParams_modulusPred_polyTime
+        (Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf)))
+  · exact Machine.encParams_degree_polyTime
+      (Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf))
+
+/-- Reduce a polynomial-space language to TQBF and repeat its perfectly complete word verifier
+a polynomial-time computable number of times. -/
+theorem exists_isInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
+    {k : α → ℕ} (hk : ComputableInPolyTime k enc encUnary) :
+    ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+      (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
+      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
+  obtain ⟨V, answer, _, hV, _, _, hc, hs⟩ :=
+    exists_statelessInteractiveProof_one_pow_of_mem_PSPACE enc hA hk
+  exact ⟨V, hV, fun a ha => ⟨Prover.stateless fun q => answer a q.2, hc a ha⟩, hs⟩
 
 /-- **Perfect completeness and sequential amplification for `IP`**
 [Arora and Barak, Chapter 8, Exercise 1(c)–(d)][AroraBarak07]: for every `A ∈ IP enc` and every
@@ -128,33 +181,27 @@ verifier that accepts some prover with probability `1` on members of `A` and acc
 prover with probability at most `(1 / 3) ^ k a` on non-members. -/
 theorem exists_isInteractiveProof_one_pow_of_mem_IP {A : Set α} (hA : A ∈ IP enc) {k : α → ℕ}
     (hk : ComputableInPolyTime k enc encUnary) :
-    ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+    ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
-      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
-  obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A (IP_subset_PSPACE enc hA)
-  refine ⟨fun a => sequentialRepeat (k a) (QBFProtocol.verifier (f a)),
-    (QBFProtocol.isOraclePPTOn_verifier.preprocess' hf).sequentialRepeat_count hk,
-    fun a ha => ⟨QBFProtocol.honestProver (f a),
-      QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a)⟩,
-    fun a ha P => acceptProb_sequentialRepeat_le
-      (QBFProtocol.isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
+      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) :=
+  exists_isInteractiveProof_one_pow_of_mem_PSPACE enc (IP_subset_PSPACE enc hA) hk
 
 /-- **Perfect completeness for `IP`** [Arora and Barak, Chapter 8, Exercise 1(d)][AroraBarak07]:
 every problem in `IP` has a strict oracle-PPT interactive proof with completeness `1` and
 soundness error `1 / 3`. -/
 theorem exists_isInteractiveProof_one_of_mem_IP {A : Set α} (hA : A ∈ IP enc) :
-    ∃ verifier : α → WordOracleComp Unit Bool,
+    ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A 1 (1 / 3) := by
   obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A (IP_subset_PSPACE enc hA)
   exact ⟨fun a => QBFProtocol.verifier (f a),
-    QBFProtocol.isOraclePPTOn_verifier.preprocess' hf,
+    QBFProtocol.isOraclePPTOn_verifier.preprocess hf,
     QBFProtocol.isInteractiveProof_verifier.comp hfA⟩
 
 /-- A problem is in `IP` if and only if it has a strict oracle-PPT interactive proof with
 completeness `1` and soundness error `1 / 3`
 [Arora and Barak, Chapter 8, Exercise 1(d)][AroraBarak07]. -/
 theorem mem_IP_iff_exists_isInteractiveProof_one {A : Set α} :
-    A ∈ IP enc ↔ ∃ verifier : α → WordOracleComp Unit Bool,
+    A ∈ IP enc ↔ ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A 1 (1 / 3) :=
   ⟨exists_isInteractiveProof_one_of_mem_IP enc, fun ⟨_, hV, h⟩ =>
     mem_IP_of hV h (ENNReal.div_le_of_le_mul (by norm_num)) le_rfl⟩
@@ -162,7 +209,7 @@ theorem mem_IP_iff_exists_isInteractiveProof_one {A : Set α} :
 /-- **`IP` with perfect completeness** [Arora and Barak, Chapter 8, Exercise 1(d)][AroraBarak07]:
 requiring completeness `1` instead of `2 / 3` defines the same class `IP enc`. -/
 theorem IP_eq_setOf_isInteractiveProof_one :
-    IP enc = {A | ∃ verifier : α → WordOracleComp Unit Bool,
+    IP enc = {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A 1 (1 / 3)} :=
   Set.ext fun _ => mem_IP_iff_exists_isInteractiveProof_one enc
 
@@ -192,32 +239,33 @@ open Classical in
 /-- Override `verifier` on the single encoded word `w` with the exact membership of `w` in the
 image of `A` under `enc`. -/
 private noncomputable def patchWord (A : Set α) (enc : α ↪ List Bool) (w : List Bool)
-    (verifier : α → WordOracleComp Unit Bool) (a : α) : WordOracleComp Unit Bool :=
+    (verifier : α → FunctionOracleComp Unit Bool) (a : α) : FunctionOracleComp Unit Bool :=
   if decide (enc a = w) then pure (decide (∃ x ∈ A, enc x = w)) else verifier a
 
 open Classical in
 private theorem isOraclePPTOn_patchWord {A : Set α} {w : List Bool}
-    {verifier : α → WordOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
+    {verifier : α → FunctionOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
     IsOraclePPTOn enc encBool (patchWord A enc w verifier) :=
-  IsOraclePPTOn.cond'
-    (((ComputableTidilyInPolyTime.encode enc).computableInPolyTime).decide_eq' (.const w))
+  IsOraclePPTOn.cond
+    ((ComputableInPolyTime.of_eq (encIn := enc) (encOut := encBits)
+      (fun _ => rfl)).decide_eq' (.const w))
     (ComputableInPolyTime.const (decide (∃ x ∈ A, enc x = w))).isOraclePPTOn hV
 
 private noncomputable def patchWords (A : Set α) (enc : α ↪ List Bool) :
-    List (List Bool) → (α → WordOracleComp Unit Bool) → α → WordOracleComp Unit Bool
+    List (List Bool) → (α → FunctionOracleComp Unit Bool) → α → FunctionOracleComp Unit Bool
   | [], verifier => verifier
   | w :: ws, verifier => patchWord A enc w (patchWords A enc ws verifier)
 
 private theorem isOraclePPTOn_patchWords {A : Set α} (ws : List (List Bool))
-    {verifier : α → WordOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
+    {verifier : α → FunctionOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
     IsOraclePPTOn enc encBool (patchWords A enc ws verifier) := by
   induction ws with
   | nil => exact hV
-  | cons w ws ih => exact isOraclePPTOn_patchWord enc ih
+  | cons _ _ ih => exact isOraclePPTOn_patchWord enc ih
 
 open Classical in
 private theorem patchWords_apply_of_mem {A : Set α} {ws : List (List Bool)}
-    {verifier : α → WordOracleComp Unit Bool} {a : α} (h : enc a ∈ ws) :
+    {verifier : α → FunctionOracleComp Unit Bool} {a : α} (h : enc a ∈ ws) :
     patchWords A enc ws verifier a = pure (decide (a ∈ A)) := by
   induction ws with
   | nil => contradiction
@@ -225,37 +273,32 @@ private theorem patchWords_apply_of_mem {A : Set α} {ws : List (List Bool)}
     simp only [patchWords, patchWord]
     by_cases heq : enc a = w
     · simp only [decide_eq_true heq, ↓reduceIte]
-      congr 1
-      simp only [decide_eq_decide]
-      exact ⟨fun ⟨x, hxA, hx⟩ => enc.injective (hx.trans heq.symm) ▸ hxA,
-        fun ha => ⟨a, ha, heq⟩⟩
-    · simp only [decide_eq_false heq, Bool.false_eq_true, ↓reduceIte]
-      exact ih (List.mem_of_ne_of_mem heq h)
+      exact congrArg pure (decide_eq_decide.2
+        ⟨fun ⟨_, hxA, hx⟩ => enc.injective (hx.trans heq.symm) ▸ hxA, fun ha => ⟨a, ha, heq⟩⟩)
+    · simpa only [decide_eq_false heq, Bool.false_eq_true, ↓reduceIte] using
+        ih (List.mem_of_ne_of_mem heq h)
 
 open Classical in
 private theorem patchWords_apply_of_notMem {A : Set α} {ws : List (List Bool)}
-    {verifier : α → WordOracleComp Unit Bool} {a : α} (h : enc a ∉ ws) :
+    {verifier : α → FunctionOracleComp Unit Bool} {a : α} (h : enc a ∉ ws) :
     patchWords A enc ws verifier a = verifier a := by
   induction ws with
   | nil => rfl
   | cons w ws ih =>
     rw [List.mem_cons, not_or] at h
-    simp only [patchWords, patchWord, decide_eq_false h.1, ↓reduceIte, Bool.false_eq_true]
-    exact ih h.2
+    simpa only [patchWords, patchWord, decide_eq_false h.1, ↓reduceIte, Bool.false_eq_true] using
+      ih h.2
 
 private theorem two_le_length_of_notMem_shortWords {w : List Bool}
     (h : w ∉ ([[], [false], [true]] : List (List Bool))) : 2 ≤ w.length := by
-  cases w with
-  | nil => simp at h
-  | cons b w =>
-    cases b <;> cases w <;> simp at h ⊢
+  rcases w with _ | ⟨_ | _, _ | _⟩ <;> simp at h ⊢
 
 open Classical in
 /-- A problem is in `IP` if and only if it has a strict oracle-PPT verifier with completeness at
 least `1 - 2 ^ (-|enc a|)` and soundness error at most `2 ^ (-|enc a|)`
 [Arora and Barak, Chapter 8, Exercise 1(c)][AroraBarak07]. -/
 theorem mem_IP_iff_exists_acceptProb_two_pow_length {A : Set α} :
-    A ∈ IP enc ↔ ∃ verifier : α → WordOracleComp Unit Bool,
+    A ∈ IP enc ↔ ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧
         (∀ a ∈ A, ∃ P : Prover Unit,
           1 - (2 ^ (enc a).length : ENNReal)⁻¹ ≤ acceptProb (verifier a) P) ∧
@@ -264,26 +307,24 @@ theorem mem_IP_iff_exists_acceptProb_two_pow_length {A : Set α} :
   refine ⟨fun hA => ?_, fun ⟨verifier, hV, hcomp, hsound⟩ => ?_⟩
   · obtain ⟨verifier, hV, hcomp, hsound⟩ :=
       exists_isInteractiveProof_one_pow_of_mem_IP enc hA (ComputableInPolyTime.encoding_length enc)
-    refine ⟨verifier, hV, fun a ha => ?_, fun a ha P =>
-      (hsound a ha P).trans (one_div_three_pow_le_two_pow_inv _)⟩
-    obtain ⟨P, hP⟩ := hcomp a ha
-    exact ⟨P, tsub_le_self.trans_eq hP.symm⟩
+    exact ⟨verifier, hV, fun a ha => (hcomp a ha).imp fun _ hP => tsub_le_self.trans_eq hP.symm,
+      fun a ha P => (hsound a ha P).trans (one_div_three_pow_le_two_pow_inv _)⟩
   · let ws : List (List Bool) := [[], [false], [true]]
     refine ⟨patchWords A enc ws verifier, isOraclePPTOn_patchWords enc ws hV,
       fun a ha => ?_, fun a ha P => ?_⟩
-    · by_cases hmem : enc a ∈ ws
-      · refine ⟨Prover.const [], ?_⟩
+    · if hmem : enc a ∈ ws then
+        refine ⟨Prover.const [], ?_⟩
         rw [patchWords_apply_of_mem enc hmem]
         simpa [acceptProb, ha] using ENNReal.div_le_of_le_mul (by norm_num)
-      · obtain ⟨P, hP⟩ := hcomp a ha
-        refine ⟨P, ?_⟩
+      else
+        exact (hcomp a ha).imp fun _ hP => by
+          rw [patchWords_apply_of_notMem enc hmem]
+          exact (two_div_three_le_one_sub_two_pow_inv
+            (two_le_length_of_notMem_shortWords hmem)).trans hP
+    · if hmem : enc a ∈ ws then
+        simp [patchWords_apply_of_mem enc hmem, acceptProb, ha]
+      else
         rw [patchWords_apply_of_notMem enc hmem]
-        exact (two_div_three_le_one_sub_two_pow_inv
-          (two_le_length_of_notMem_shortWords hmem)).trans hP
-    · by_cases hmem : enc a ∈ ws
-      · rw [patchWords_apply_of_mem enc hmem]
-        simp [acceptProb, ha]
-      · rw [patchWords_apply_of_notMem enc hmem]
         exact (hsound a ha P).trans
           (two_pow_inv_le_one_div_three (two_le_length_of_notMem_shortWords hmem))
 
@@ -291,7 +332,7 @@ theorem mem_IP_iff_exists_acceptProb_two_pow_length {A : Set α} :
 [Arora and Barak, Chapter 8, Exercise 1(c)][AroraBarak07]: requiring completeness
 `1 - 2 ^ (-|enc a|)` and soundness error `2 ^ (-|enc a|)` defines the same class `IP enc`. -/
 theorem IP_eq_setOf_acceptProb_two_pow_length :
-    IP enc = {A | ∃ verifier : α → WordOracleComp Unit Bool,
+    IP enc = {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧
         (∀ a ∈ A, ∃ P : Prover Unit,
           1 - (2 ^ (enc a).length : ENNReal)⁻¹ ≤ acceptProb (verifier a) P) ∧

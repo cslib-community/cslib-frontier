@@ -14,11 +14,10 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
 import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.PolyTime.CSP.Vars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -119,13 +118,11 @@ theorem partitionFunction_guarded {d : ℕ} {F : CSP Unit ℕ} (hF : ∀ c ∈ F
   unfold guarded
   split_ifs with hg
   · rfl
-  · rw [partitionFunction_zeroInstance]
-    simp only [List.all_eq_true, decide_eq_true_eq, not_forall] at hg
+  · simp only [List.all_eq_true, decide_eq_true_eq, not_forall] at hg
     obtain ⟨c, hc, hlen⟩ := hg
-    have h0 : c.scope = [] := List.eq_nil_of_length_eq_zero (by have := hF c hc; omega)
-    refine (CSP.partitionFunction_eq_zero_of_mem hc fun w hw => ?_).symm
-    rw [h0, List.length_nil, List.length_eq_zero_iff] at hw
-    rw [hw]
+    refine partitionFunction_zeroInstance.trans
+      (CSP.partitionFunction_eq_zero_of_mem hc fun w hw => ?_).symm
+    rw [List.eq_nil_of_length_eq_zero (l := w) (by have := hF c hc; omega)]
     rfl
 
 private theorem length_mem_guarded {d : ℕ} {F : CSP Unit ℕ} {c : Constraint Unit ℕ}
@@ -135,8 +132,7 @@ private theorem length_mem_guarded {d : ℕ} {F : CSP Unit ℕ} {c : Constraint 
   · simp only [List.all_eq_true, decide_eq_true_eq] at hg
     have := hg c hc
     omega
-  · simp only [zeroInstance, List.mem_singleton] at hc
-    subst hc
+  · obtain rfl := List.mem_singleton.mp hc
     simp
 
 private theorem count_vars_guarded {d : ℕ} {F : CSP Unit ℕ} (hF : ∀ v, F.vars.count v ≤ 2)
@@ -153,11 +149,8 @@ private theorem numVars_guarded_le (d : ℕ) (F : CSP Unit ℕ) :
   · simp only [List.all_eq_true, decide_eq_true_eq] at hg
     refine (List.toFinset_card_le _).trans ?_
     rw [CSP.vars, List.length_flatMap]
-    refine (List.sum_le_length_nsmul _ d fun x hx => ?_).trans ?_
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact (hg c hc).2
-    · rw [List.length_map, smul_eq_mul, Nat.mul_comm]
-      exact Nat.le_succ _
+    exact (List.sum_map_le_length_mul fun c hc => (hg c hc).2).trans
+      (Nat.mul_comm _ _ ▸ Nat.le_succ _)
   · exact (show zeroInstance.numVars = 1 by decide).trans_le (Nat.le_add_left _ _)
 
 /-- **Exactly-one counting on bounded-occurrence instances by tensor contraction.** Let `inst` be
@@ -210,7 +203,7 @@ theorem boolTableMatrix_eq_rowEntry (rows : List (List Bool)) :
     boolTableMatrix rows =
       Matrix.of fun i j : Fin rows.length => if rowEntry rows i j then 1 else 0 := by
   ext i j
-  simp only [boolTableMatrix_apply, rowEntry, Matrix.of_apply, List.getD_eq_getElem _ _ i.2]
+  simp only [boolTableMatrix_apply, rowEntry, Matrix.of_apply, List.getD_eq_getElem _ _ i.isLt]
   cases rows[i].getD j false <;> rfl
 
 /-- The nonzero entries of `boolTableMatrix rows` are the `true` entries of the rows. -/
@@ -226,8 +219,7 @@ theorem computableInPolyTime_permanentInstance :
         CSP.permanentInstance rows.length (rowEntry rows))
       (encList encBits) (encCSP encUnit encNat) := by
   refine (Complexity.CSP.computableInPolyTime_unary_to_binary encUnit).comp ?_
-  unfold rowEntry
-  fun_prop
+  polytime [rowEntry]
 
 open Finset in
 /-- Under the degree promise, every constraint of the permanent instance has at most `d`
@@ -237,11 +229,10 @@ private theorem length_le_of_mem_permanentInstance {d : ℕ} {rows : List (List 
     (hcol : ∀ j, #{i | boolTableMatrix rows i j ≠ 0} ≤ d) {c : Constraint Unit ℕ}
     (hc : c ∈ CSP.permanentInstance rows.length (rowEntry rows)) : c.scope.length ≤ d := by
   simp only [CSP.permanentInstance, List.mem_append, List.mem_map, List.mem_range] at hc
-  rcases hc with ⟨i, hi, rfl⟩ | ⟨j, hj, rfl⟩
-  · rw [List.length_map, ← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
-    simpa only [boolTableMatrix_ne_zero_iff_rowEntry] using hrow ⟨i, hi⟩
-  · rw [List.length_map, ← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
-    simpa only [boolTableMatrix_ne_zero_iff_rowEntry] using hcol ⟨j, hj⟩
+  rcases hc with ⟨i, hi, rfl⟩ | ⟨j, hj, rfl⟩ <;>
+    rw [List.length_map, ← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
+  · simpa only [boolTableMatrix_ne_zero_iff_rowEntry] using hrow ⟨i, hi⟩
+  · simpa only [boolTableMatrix_ne_zero_iff_rowEntry] using hcol ⟨j, hj⟩
 
 open Finset in
 /-- **The `0/1` permanent with at most `d` nonzero entries per row and column in time

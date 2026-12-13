@@ -5,6 +5,7 @@ Authors: Sam McGuire
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.CommunityDetection.Program
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -36,7 +37,7 @@ private def twoEdges : DenseGraphInput where
 example (params : PowerParameters) :
     ComputableInPolyTime
       (fun x : ℕ × List Bool => recoverInput params ⟨x.1, x.2⟩)
-      (encPair encUnary encBits) (encList encBool) := by
+      (encProd encUnary encBits) (encList encBool) := by
   apply (computableInPolyTime_recoverInput params).comp
   fun_prop
 
@@ -47,7 +48,7 @@ example (params : PowerParameters) {n : ℕ} (G : SimpleGraph (Fin n)) :
   simp only [recoverInput_ofGraph, List.getD_ofFn]
 
 example (x : DenseGraphInput) :
-    encDenseGraphInput x = encPair encUnary encBits (x.vertexCount, x.adjacencyBits) := rfl
+    encDenseGraphInput x = encProd encUnary encBits (x.vertexCount, x.adjacencyBits) := rfl
 
 set_option linter.hashCommand false
 

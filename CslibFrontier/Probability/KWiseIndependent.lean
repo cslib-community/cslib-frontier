@@ -12,6 +12,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.KWiseIndependent.Moments
 import CslibFrontier.Probability.Uniform
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
@@ -60,6 +61,9 @@ tuples gives a better constant.
   `Cslib.Probability.IsKWiseIndependentHash.comp_surjective_addMonoidHom`: preservation of
   `k`-wise independence under seed equivalences, injective domain maps, output equivalences, and
   surjective additive group homomorphisms.
+* `Cslib.Probability.IsKWiseIndependentHash.pi`,
+  `Cslib.Probability.IsKWiseIndependentHash.uncurry`: independent copies of a family read side by
+  side are `k`-wise independent, and so are the letters of a family of `k`-wise independent words.
 * `Cslib.Probability.isKWiseIndependentHash_of_surjective`: an additive family whose restrictions
   to sets of at most `k` points are onto is `k`-wise independent.
 * `Cslib.Probability.isKWiseIndependentHash_id`: a uniformly random function is `k`-wise
@@ -108,7 +112,7 @@ variable {k : ℕ} {h : ι → X → Y}
 
 /-- A `k`-wise independent family has a seed. -/
 theorem nonempty (hh : IsKWiseIndependentHash k h) : Nonempty ι := by
-  let y : (∅ : Finset X) → Y := fun x => (notMem_empty _ x.2).elim
+  let y : (∅ : Finset X) → Y := fun x => (notMem_empty _ x.property).elim
   obtain ⟨i, -⟩ : ({i | (∅ : Finset X).restrict (h i) = y} : Finset ι).Nonempty := by
     rw [← dens_ne_zero, hh.dens_filter_restrict_eq (by simp)]
     simp
@@ -122,9 +126,9 @@ theorem mono (hh : IsKWiseIndependentHash k h) {k' : ℕ} (hk : k' ≤ k) :
 /-- Relabelling the seed space by an equivalence `e : ι' ≃ ι` preserves `k`-wise independence. -/
 theorem comp_seedEquiv {ι' : Type*} [Fintype ι'] (hh : IsKWiseIndependentHash k h)
     (e : ι' ≃ ι) : IsKWiseIndependentHash k (fun i' x => h (e i') x) where
-  dens_filter_restrict_eq {T} hT y := by
-    rw [Fintype.dens_filter_comp_equiv e fun i => T.restrict (h i) = y]
-    exact hh.dens_filter_restrict_eq hT y
+  dens_filter_restrict_eq {T} hT y :=
+    (Fintype.dens_filter_comp_equiv e fun i => T.restrict (h i) = y).trans
+      (hh.dens_filter_restrict_eq hT y)
 
 /-- Precomposing the input domain with an injective map `e : X' → X` preserves `k`-wise
 independence. -/
@@ -132,33 +136,30 @@ theorem comp {X' : Type*} (hh : IsKWiseIndependentHash k h) {e : X' → X}
     (he : Function.Injective e) : IsKWiseIndependentHash k (fun i x' => h i (e x')) where
   dens_filter_restrict_eq {T} hT y := by
     let emb : X' ↪ X := ⟨e, he⟩
-    have hmem (z : T.map emb) : ∃ x' ∈ T, emb x' = z.1 := mem_map.1 z.2
+    have hmem (z : T.map emb) : ∃ x' ∈ T, emb x' = z.val := mem_map.1 z.property
     let eT : T ≃ T.map emb :=
-      { toFun := fun x => ⟨e x.1, mem_map_of_mem emb x.2⟩
+      { toFun := fun x => ⟨e x.val, mem_map_of_mem emb x.property⟩
         invFun := fun z => ⟨(hmem z).choose, (hmem z).choose_spec.1⟩
         left_inv := fun x =>
-          Subtype.ext (he (hmem ⟨e x.1, mem_map_of_mem emb x.2⟩).choose_spec.2)
+          Subtype.ext (he (hmem ⟨e x.val, mem_map_of_mem emb x.property⟩).choose_spec.2)
         right_inv := fun z => Subtype.ext (hmem z).choose_spec.2 }
     have hcard : #(T.map emb) = #T := card_map emb
     have hmap : #(T.map emb) ≤ k := hcard.le.trans hT
     have hdens := hh.dens_filter_restrict_eq hmap (fun z => y (eT.symm z))
-    rw [hcard] at hdens
-    rw [← hdens]
+    rw [← hcard, ← hdens]
     congr 1
     ext i
     simp only [mem_filter, mem_univ, true_and]
     constructor
     · intro hi
       funext z
-      have hz : (T.map emb).restrict (h i) z = T.restrict (fun x' => h i (e x')) (eT.symm z) := by
-        simp only [restrict]
-        exact congrArg (h i) (congrArg Subtype.val (eT.apply_symm_apply z)).symm
+      have hz : (T.map emb).restrict (h i) z = T.restrict (fun x' => h i (e x')) (eT.symm z) :=
+        congrArg (h i) (congrArg Subtype.val (eT.apply_symm_apply z)).symm
       rw [hz, hi]
     · intro hi
       funext x
       have hx := congrFun hi (eT x)
-      rw [Equiv.symm_apply_apply] at hx
-      exact hx
+      rwa [Equiv.symm_apply_apply] at hx
 
 /-- Postcomposing the output values with an equivalence `e : Y ≃ Z` preserves `k`-wise
 independence. -/
@@ -207,6 +208,23 @@ theorem expect_prod (hh : IsKWiseIndependentHash k h) {T : Finset X} (hT : #T �
 
 end Expect
 
+/-- **Independent copies read side by side**: if each `i j` is drawn independently, the values
+`j ↦ h (i j) x` of finitely many copies of a `k`-wise independent family form a `k`-wise
+independent family. -/
+theorem pi {J : Type*} [Fintype J] [DecidableEq J] (hh : IsKWiseIndependentHash k h) :
+    IsKWiseIndependentHash k fun (i : J → ι) x j => h (i j) x where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    have hset : ({i : J → ι | T.restrict (fun x j => h (i j) x) = y} : Finset (J → ι)) =
+        Fintype.piFinset fun j => {i | T.restrict (h i) = fun x => y x j} := by
+      ext i
+      simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, funext_iff, restrict]
+      exact forall_comm
+    rw [hset, Fintype.dens_piFinset,
+      prod_congr rfl fun j _ => hh.dens_filter_restrict_eq hT fun x => y x j,
+      prod_const, card_univ, Fintype.card_fun, Nat.cast_pow, inv_pow, ← pow_mul, ← pow_mul,
+      mul_comm]
+
 /-- Postcomposing the output values with a surjective additive group homomorphism `π : Y →+ Z`
 between finite additive groups preserves `k`-wise independence. -/
 theorem comp_surjective_addMonoidHom {Z : Type*} [AddGroup Y] [AddGroup Z] [Fintype Z]
@@ -217,15 +235,11 @@ theorem comp_surjective_addMonoidHom {Z : Type*} [AddGroup Y] [AddGroup Z] [Fint
     let πT (y : T → Y) : T → Z := fun x => π (y x)
     have hexp := hh.expect_restrict hT (fun y : T → Y => if πT y = z then (1 : ℚ≥0) else 0)
     simp only [Fintype.expect_boole, NNRat.cast_id] at hexp
-    have hfun (i : ι) : (πT (T.restrict (h i)) = z) ↔ (T.restrict (fun x => π (h i x)) = z) :=
-      Iff.rfl
-    simp only [hfun] at hexp
-    rw [hexp]
+    refine hexp.trans ?_
     have hshift := dens_filter_eq_of_shift (f := πT) (fun c => by
       refine ⟨Equiv.addRight (fun x => (hπ (c x)).choose), fun y => funext fun x => ?_⟩
       simp [πT, Pi.add_apply, map_add, (hπ (c x)).choose_spec]) z
-    rw [Fintype.card_fun, Fintype.card_coe, Nat.cast_pow] at hshift
-    exact hshift
+    rwa [Fintype.card_fun, Fintype.card_coe, Nat.cast_pow] at hshift
 
 /-- A `k`-wise independent family with `k ≥ 2` is pairwise independent. -/
 theorem isPairwiseIndependentHash (hh : IsKWiseIndependentHash k h)
@@ -243,7 +257,7 @@ theorem isPairwiseIndependentHash (hh : IsKWiseIndependentHash k h)
   dens_filter_apply_eq_and_apply_eq {x₁ x₂} hx y₁ y₂ := by
     classical
     have h2 := hh.dens_filter_restrict_eq (T := {x₁, x₂}) (by rw [card_pair hx]; exact hk)
-      fun z => if z.1 = x₁ then y₁ else y₂
+      fun z => if z.val = x₁ then y₁ else y₂
     rw [card_pair hx] at h2
     rw [← h2]
     congr 1
@@ -271,7 +285,7 @@ theorem _root_.Cslib.Probability.isKWiseIndependentHash_two_iff :
   interval_cases hc : #T
   · obtain rfl := card_eq_zero.1 hc
     have : ({i | (∅ : Finset X).restrict (h i) = y} : Finset ι) = univ :=
-      filter_true_of_mem fun i _ => funext fun x => (notMem_empty _ x.2).elim
+      filter_true_of_mem fun i _ => funext fun x => (notMem_empty _ x.property).elim
     rw [this, dens_univ]
     simp
   · obtain ⟨x, rfl⟩ := card_eq_one.1 hc
@@ -287,12 +301,8 @@ theorem _root_.Cslib.Probability.isKWiseIndependentHash_two_iff :
     ext i
     simp only [mem_filter, mem_univ, true_and, funext_iff, Subtype.forall, mem_insert,
       mem_singleton, restrict]
-    constructor
-    · intro hi
-      exact ⟨hi x₁ (Or.inl rfl), hi x₂ (Or.inr rfl)⟩
-    · rintro ⟨h₁, h₂⟩ z (rfl | rfl)
-      · exact h₁
-      · exact h₂
+    refine ⟨fun hi => ⟨hi x₁ (Or.inl rfl), hi x₂ (Or.inr rfl)⟩, ?_⟩
+    rintro ⟨h₁, h₂⟩ z (rfl | rfl) <;> assumption
 
 /-- Tuples of `n` elements of `S` with at most `m ≤ n` distinct entries factor through `Fin m`, so
 there are at most `m ^ n * #S ^ m` of them. -/
@@ -304,27 +314,21 @@ theorem _root_.Cslib.Probability.card_filter_card_image_le [DecidableEq X] (S : 
       ≤ #(((piFinset fun _ : Fin n => (univ : Finset (Fin m))) ×ˢ
           (piFinset fun _ : Fin m => S)).image fun q => q.2 ∘ q.1) := by
         refine card_le_card fun t ht => ?_
-        rw [mem_filter, mem_piFinset] at ht
-        obtain ⟨htS, hcard⟩ := ht
+        obtain ⟨htS, hcard⟩ := (mem_filter.1 ht).imp_left mem_piFinset.1
         set I := univ.image t
         let e := I.equivFin
         have hmem (j : Fin n) : t j ∈ I := mem_image_of_mem t (mem_univ j)
-        let v (r : Fin m) : X := if hr : r.1 < #I then (e.symm ⟨r, hr⟩).1 else
-          t ⟨0, lt_of_lt_of_le (Nat.zero_lt_of_lt r.2) hmn⟩
+        let v (r : Fin m) : X := if hr : r.val < #I then (e.symm ⟨r, hr⟩).val else
+          t ⟨0, lt_of_lt_of_le (Nat.zero_lt_of_lt r.isLt) hmn⟩
         refine mem_image.2 ⟨(fun j => Fin.castLE hcard (e ⟨t j, hmem j⟩), v), ?_, ?_⟩
         · refine mem_product.2 ⟨by simp, mem_piFinset.2 fun r => ?_⟩
-          by_cases hr : r.1 < #I
-          · obtain ⟨j, -, hj⟩ := mem_image.1 (e.symm ⟨r, hr⟩).2
-            simp only [v, hr, ↓reduceDIte, ← hj]
-            exact htS j
+          by_cases hr : r.val < #I
+          · obtain ⟨j, -, hj⟩ := mem_image.1 (e.symm ⟨r, hr⟩).property
+            simpa only [v, hr, ↓reduceDIte, ← hj] using htS j
           · simp only [v, hr, ↓reduceDIte]
             exact htS _
         · funext j
-          have hlt : (Fin.castLE hcard (e ⟨t j, hmem j⟩)).1 < #I := (e ⟨t j, hmem j⟩).2
-          simp only [Function.comp_apply, v, hlt, ↓reduceDIte]
-          have : (⟨(Fin.castLE hcard (e ⟨t j, hmem j⟩)).1, hlt⟩ : Fin #I) = e ⟨t j, hmem j⟩ :=
-            Fin.ext rfl
-          rw [this, Equiv.symm_apply_apply]
+          simp [v]
     _ ≤ m ^ n * #S ^ m := card_image_le.trans (by simp [card_piFinset])
 
 /-- **The `2 m`-th moment bound for limited independence**: for a `2 m`-wise independent family and
@@ -336,50 +340,33 @@ theorem expect_sum_pow_le {m : ℕ} (hh : IsKWiseIndependentHash (2 * m) h)
     (S : Finset X) (Z : X → Y → ℝ) (hZ : ∀ x ∈ S, 𝔼 y, Z x y = 0)
     (hZ₁ : ∀ x ∈ S, ∀ y, |Z x y| ≤ 1) :
     𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m) ≤ m ^ (2 * m) * #S ^ m := by
-  classical
   have := hh.nonempty
-  simp only [sum_pow']
-  rw [expect_sum_comm]
-  have hterm : ∀ t ∈ piFinset fun _ : Fin (2 * m) => S,
-      𝔼 i, ∏ j, Z (t j) (h i (t j)) ≤ if #(univ.image t) ≤ m then 1 else 0 := by
-    intro t ht
-    have htS : ∀ x ∈ univ.image t, x ∈ S := by
-      intro x hx
-      obtain ⟨j, -, rfl⟩ := mem_image.1 hx
-      exact mem_piFinset.1 ht j
-    have hprod (i : ι) : ∏ j, Z (t j) (h i (t j)) =
-        ∏ x ∈ univ.image t, Z x (h i x) ^ #{j | t j = x} :=
-      prod_comp (fun x => Z x (h i x)) t
-    simp only [hprod]
-    rw [hh.expect_prod (card_image_le.trans (by simp)) fun x y => Z x y ^ #{j | t j = x}]
-    split_ifs with hI
-    · refine (le_abs_self _).trans ?_
-      rw [abs_prod]
-      refine prod_le_one₀ (fun _ _ => abs_nonneg _) fun x hx => ?_
-      have : Nonempty Y := ⟨h (Classical.arbitrary ι) x⟩
-      refine (abs_expect_le _ _).trans (expect_le univ_nonempty fun y _ => ?_)
-      rw [abs_pow]
-      exact pow_le_one₀ (abs_nonneg _) (hZ₁ x (htS x hx) y)
-    · obtain ⟨x, hx, hc⟩ : ∃ x ∈ univ.image t, #{j | t j = x} = 1 := by
-        by_contra hne
-        push Not at hne
-        have hsum := card_eq_sum_card_image t (univ : Finset (Fin (2 * m)))
-        have h2 : ∑ x ∈ univ.image t, 2 ≤ ∑ x ∈ univ.image t, #{j | t j = x} := by
-          refine sum_le_sum fun x hx => ?_
-          obtain ⟨j, -, rfl⟩ := mem_image.1 hx
-          have hpos : 0 < #{j' | t j' = t j} := card_pos.2 ⟨j, by simp⟩
-          have := hne (t j) hx
-          omega
-        rw [← hsum, sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at h2
-        omega
-      rw [prod_eq_zero hx (by simp only [hc, pow_one]; exact hZ x (htS x hx))]
-  calc ∑ t ∈ piFinset (fun _ : Fin (2 * m) => S), 𝔼 i, ∏ j, Z (t j) (h i (t j))
-      ≤ ∑ t ∈ piFinset (fun _ : Fin (2 * m) => S), if #(univ.image t) ≤ m then (1 : ℝ) else 0 :=
-        sum_le_sum hterm
-    _ = #{t ∈ piFinset fun _ : Fin (2 * m) => S | #(univ.image t) ≤ m} := by
-        rw [sum_boole]
-    _ ≤ m ^ (2 * m) * #S ^ m := by
-        exact_mod_cast card_filter_card_image_le S (by omega)
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp
+  rcases S.eq_empty_or_nonempty with rfl | hS
+  · simp [zero_pow (show 2 * m ≠ 0 by omega), zero_pow hm.ne']
+  have hS1 : (1 : ℝ) ≤ #S := by exact_mod_cast hS.card_pos
+  calc 𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m)
+      ≤ ∑ r ∈ range (m + 1), (r : ℝ) ^ (2 * m) / r.factorial * 1 ^ (2 * (m - r)) *
+          (∑ _x ∈ S, (1 : ℝ)) ^ r :=
+        expect_sum_pow_two_mul_le S m (fun x i => Z x (h i x))
+          (fun x c => 𝔼 y, Z x y ^ c) (fun _ => 1) 1
+          (fun _ _ hT c => hh.expect_prod hT fun x y => Z x y ^ c x)
+          (fun x hx => by simpa only [pow_one] using hZ x hx)
+          (fun x hx c hc _ => by
+            have : Nonempty Y := ⟨h (Classical.arbitrary ι) x⟩
+            refine (abs_expect_pow_le_mul_pow (hZ₁ x hx) hc).trans ?_
+            simpa only [one_pow, mul_one] using expect_le univ_nonempty fun y _ =>
+              (sq_abs (Z x y)).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hZ₁ x hx y)))
+    _ ≤ ∑ r ∈ range (m + 1), (r : ℝ) ^ (2 * m) / r.factorial * (#S : ℝ) ^ m := by
+        refine sum_le_sum fun r hr => ?_
+        simp only [one_pow, mul_one, sum_const, nsmul_eq_mul]
+        exact mul_le_mul_of_nonneg_left
+          (pow_le_pow_right₀ hS1 (Nat.lt_succ_iff.1 (mem_range.1 hr))) (by positivity)
+    _ ≤ (m : ℝ) ^ (2 * m) * (#S : ℝ) ^ m := by
+        rw [← sum_mul]
+        exact mul_le_mul_of_nonneg_right
+          (sum_pow_div_factorial_le_pow (by omega)) (by positivity)
 
 /-- **The tail bound for limited independence**: for a `2 m`-wise independent family and scores
 `Z x : Y → ℝ` with average `0` and values in `[-1, 1]` at the points of a finite set `S`, the sum
@@ -389,26 +376,13 @@ theorem dens_filter_le_abs_sum {m : ℕ} (hh : IsKWiseIndependentHash (2 * m) h)
     (S : Finset X) (Z : X → Y → ℝ) (hZ : ∀ x ∈ S, 𝔼 y, Z x y = 0)
     (hZ₁ : ∀ x ∈ S, ∀ y, |Z x y| ≤ 1) {a : ℝ} (ha : 0 < a) :
     (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ) ≤ (m ^ 2 * #S / a ^ 2) ^ m := by
-  have hmarkov := Fintype.mul_dens_filter_le_expect
-    (f := fun i => (∑ x ∈ S, Z x (h i x)) ^ (2 * m))
-    (fun _ => (even_two_mul m).pow_nonneg _) (a ^ (2 * m))
-  have hsub : ({i | a ≤ |∑ x ∈ S, Z x (h i x)|} : Finset ι) ⊆
-      ({i | a ^ (2 * m) ≤ (∑ x ∈ S, Z x (h i x)) ^ (2 * m)} : Finset ι) := by
-    intro i hi
-    simp only [mem_filter, mem_univ, true_and] at hi ⊢
-    rw [← (even_two_mul m).pow_abs (∑ x ∈ S, Z x (h i x))]
-    exact pow_le_pow_left₀ ha.le hi _
-  have hdens : (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ) ≤
-      dens {i | a ^ (2 * m) ≤ (∑ x ∈ S, Z x (h i x)) ^ (2 * m)} := by
-    exact_mod_cast dens_le_dens hsub
-  have hpow : 0 < a ^ (2 * m) := pow_pos ha _
   calc (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ)
-      ≤ m ^ (2 * m) * #S ^ m / a ^ (2 * m) := by
-        rw [le_div_iff₀ hpow, mul_comm]
-        exact (mul_le_mul_of_nonneg_left hdens hpow.le).trans
-          (hmarkov.trans (hh.expect_sum_pow_le S Z hZ hZ₁))
+      ≤ (𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m)) / a ^ (2 * m) :=
+        dens_le_abs_le_expect_pow_two_mul_div _ m ha
+    _ ≤ m ^ (2 * m) * #S ^ m / a ^ (2 * m) :=
+        div_le_div_of_nonneg_right (hh.expect_sum_pow_le S Z hZ hZ₁) (pow_pos ha _).le
     _ = (m ^ 2 * #S / a ^ 2) ^ m := by
-        rw [div_pow, mul_pow, ← pow_mul, ← pow_mul, mul_comm 2 m]
+        rw [div_pow, mul_pow, ← pow_mul, ← pow_mul]
 
 /-- **The tail bound for limited independence, for scores in `[0, 1]`**: for a `2 m`-wise
 independent family and scores `g x : Y → [0, 1]`, the sum `∑ x ∈ S, g x (h i x)` deviates from its
@@ -423,8 +397,7 @@ theorem dens_filter_le_abs_sum_sub_expect {m : ℕ}
   · have : Nonempty Y := ⟨y⟩
     have h0 : 0 ≤ 𝔼 y, g x y := expect_nonneg fun y _ => (hg x hx y).1
     have h1 : 𝔼 y, g x y ≤ 1 := expect_le univ_nonempty fun y _ => (hg x hx y).2
-    rw [abs_le]
-    constructor <;> linarith [(hg x hx y).1, (hg x hx y).2]
+    exact abs_le.2 ⟨by linarith [(hg x hx y).1], by linarith [(hg x hx y).2]⟩
 
 end IsKWiseIndependentHash
 
@@ -453,31 +426,20 @@ theorem isKWiseIndependentHash_id [Fintype X] [DecidableEq X] [Nonempty Y] (k : 
     IsKWiseIndependentHash k (id : (X → Y) → X → Y) where
   dens_filter_restrict_eq {T} _ y := by
     let e : (X → Y) ≃ (T → Y) × ({x : X // x ∉ T} → Y) :=
-      { toFun := fun f => (T.restrict f, fun x => f x.1)
-        invFun := fun p x => if hx : x ∈ T then p.1 ⟨x, hx⟩ else p.2 ⟨x, hx⟩
-        left_inv := fun f => by
-          funext x
-          dsimp only
-          split_ifs <;> rfl
-        right_inv := fun ⟨p₁, p₂⟩ => by
-          ext ⟨x, hx⟩
-          · simp [Finset.restrict, hx]
-          · simp [hx] }
+      Equiv.piEquivPiSubtypeProd (· ∈ T) fun _ => Y
     have hcard_filter :
         #{f : X → Y | T.restrict f = y} = Fintype.card ({x : X // x ∉ T} → Y) := by
       rw [← Finset.card_univ]
       refine Finset.card_nbij' (fun f => (e f).2) (fun g => e.symm (y, g)) ?_ ?_ ?_ ?_
-      · intro _ _; exact Finset.mem_univ _
+      · exact fun _ _ => Finset.mem_univ _
       · intro g _
         simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
         exact congrArg Prod.fst (e.apply_symm_apply (y, g))
       · intro f hf
         simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hf
-        have h1 : (e f).1 = y := hf
-        calc e.symm (y, (e f).2) = e.symm ((e f).1, (e f).2) := by rw [h1]
-          _ = f := e.symm_apply_apply f
-      · intro g _
-        exact congrArg Prod.snd (e.apply_symm_apply (y, g))
+        rw [← hf]
+        exact e.symm_apply_apply f
+      · exact fun g _ => congrArg Prod.snd (e.apply_symm_apply (y, g))
     have hcard_all :
         Fintype.card (X → Y) =
           Fintype.card Y ^ #T * Fintype.card ({x : X // x ∉ T} → Y) := by
@@ -487,5 +449,47 @@ theorem isKWiseIndependentHash_id [Fintype X] [DecidableEq X] [Nonempty Y] (k : 
     dsimp only [id_eq]
     rw [Finset.dens_eq_card_div_card, hcard_filter, hcard_all, Nat.cast_mul, Nat.cast_pow,
       div_mul_cancel_right₀ hrest_ne]
+
+/-- **Independent words give independent letters**: if the values of a family are words
+`Z → Y` and any `k` of them are independent and uniform, then so are any `k` of their letters. -/
+theorem IsKWiseIndependentHash.uncurry {Z : Type*} [Fintype Z] [DecidableEq Z] {k : ℕ}
+    {h : ι → X → Z → Y} (hh : IsKWiseIndependentHash k h) :
+    IsKWiseIndependentHash k fun i (p : X × Z) => h i p.1 p.2 where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    -- the letters asked of the word at `x`
+    let F (x : X) : Finset Z := {z | (x, z) ∈ T}
+    let good (x : X) (w : Z → Y) : Prop := ∀ z (hz : (x, z) ∈ T), w z = y ⟨(x, z), hz⟩
+    have hword : ∀ x ∈ T.image Prod.fst,
+        (𝔼 w : Z → Y, if good x w then (1 : ℚ≥0) else 0) = ((Fintype.card Y : ℚ≥0) ^ #(F x))⁻¹ := by
+      intro x hx
+      obtain ⟨p, hp, -⟩ := mem_image.1 hx
+      have : Nonempty Y := ⟨y ⟨p, hp⟩⟩
+      have hF (z : F x) : (x, z.val) ∈ T := (mem_filter.1 z.property).2
+      rw [Fintype.expect_boole,
+        ← (isKWiseIndependentHash_id (X := Z) (Y := Y) #(F x)).dens_filter_restrict_eq le_rfl
+          fun z => y ⟨(x, z.val), hF z⟩]
+      refine congrArg (fun A => ((dens A : ℚ≥0))) (filter_congr fun w _ => ?_)
+      simp only [good, id_eq, funext_iff, restrict]
+      exact ⟨fun hw z => hw _ (hF z), fun hw z hz => hw ⟨z, mem_filter.2 ⟨mem_univ z, hz⟩⟩⟩
+    have hcard : ∑ x ∈ T.image Prod.fst, #(F x) = #T := by
+      refine Eq.symm ((card_eq_sum_card_image Prod.fst T).trans (sum_congr rfl fun x _ => ?_))
+      refine card_nbij' Prod.snd (Prod.mk x) (fun p hp => ?_) (fun z hz => ?_) (fun p hp => ?_)
+        fun _ _ => rfl
+      · obtain ⟨hpT, rfl⟩ := mem_filter.1 hp
+        exact mem_filter.2 ⟨mem_univ _, hpT⟩
+      · exact mem_filter.2 ⟨(mem_filter.1 hz).2, rfl⟩
+      · obtain ⟨-, rfl⟩ := mem_filter.1 hp
+        rfl
+    have hiff (i : ι) : T.restrict (fun p => h i p.1 p.2) = y ↔
+        ∀ x ∈ T.image Prod.fst, good x (h i x) := by
+      refine ⟨fun hi x _ z hz => congrFun hi ⟨(x, z), hz⟩, fun hi => funext fun p => ?_⟩
+      exact hi p.val.1 (mem_image_of_mem _ p.property) p.val.2 p.property
+    simp only [hiff]
+    have hbool := Fintype.expect_boole (𝕜 := ℚ≥0) fun i => ∀ x ∈ T.image Prod.fst, good x (h i x)
+    rw [NNRat.cast_id] at hbool
+    simp only [← hbool, ← Finset.prod_boole]
+    rw [hh.expect_prod (card_image_le.trans hT) fun x w => if good x w then (1 : ℚ≥0) else 0,
+      prod_congr rfl hword, prod_inv_distrib, prod_pow_eq_pow_sum, hcard]
 
 end Cslib.Probability

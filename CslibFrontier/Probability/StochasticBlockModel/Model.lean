@@ -125,6 +125,18 @@ theorem edgeProbability_comm (i j : Fin n) :
 theorem graphLaw_not : graphLaw p q (fun v => !g v) = graphLaw p q g := by
   simp only [graphLaw, coinLaw, edgeProbability_not]
 
+/-- A centered Bernoulli indicator has mean zero under `PMF.coin r`. -/
+theorem sum_coin_mul_centeredBitVal (r : I) :
+    ∑ b : Bool, (PMF.coin r b).toReal * (BitString.bitVal ℝ b - r) = 0 := by
+  simp [PMF.coin_apply_toReal]
+  ring
+
+/-- A centered Bernoulli indicator has oscillation at most one, independently of `r`. -/
+theorem abs_centeredBitVal_sub_le_one (r : I) (a b : Bool) :
+    |(BitString.bitVal ℝ a - r) - (BitString.bitVal ℝ b - r)| ≤ 1 := by
+  rw [sub_sub_sub_cancel_right]
+  cases a <;> cases b <;> norm_num
+
 private theorem edgeProbability_min_max (i j : Fin n) :
     edgeProbability p q g (min i j) (max i j) = edgeProbability p q g i j := by
   rcases le_total i j with h | h
@@ -210,10 +222,10 @@ theorem shiftedCenteredAdjacency_transpose (G : SimpleGraph (Fin n)) [DecidableR
 /-- Every entry of the shifted centered matrix has absolute value at most one. -/
 theorem abs_shiftedCenteredAdjacency_le_one (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (i j : Fin n) : |shiftedCenteredAdjacency p q G i j| ≤ 1 := by
-  have hp₀ := p.2.1
-  have hp₁ := p.2.2
-  have hq₀ := q.2.1
-  have hq₁ := q.2.2
+  have hp₀ := p.property.1
+  have hp₁ := p.property.2
+  have hq₀ := q.property.1
+  have hq₁ := q.property.2
   by_cases hij : i = j
   · subst j
     rw [abs_le]

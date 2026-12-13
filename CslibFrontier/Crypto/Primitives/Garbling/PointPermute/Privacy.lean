@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Point-and-permute garbling is simulation private
@@ -52,7 +50,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Garbling Garbling.PointPermute Turing.MultiTapeTM Probability Filter
+open Garbling Garbling.PointPermute Turing.MultiTapeTM Probability
 
 variable {family : List Bool → List Bool → List Bool}
 
@@ -62,50 +60,22 @@ uniform strict PPT `prv.sim` adversary `B`, the `prv.sim` advantage of `B` again
 theorem PseudorandomFunction.negligible_prvSimAdvantage_simWord
     (h : PseudorandomFunction family) {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary ValidCircuit σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
+    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
+      (encSilentOption encPrvView)
       encBool encσ B) :
     Negligible fun k =>
-      prvSimAdvantage (PointPermute.scheme family) phiTopo k (simWord family k) (B k) := by
-  obtain ⟨c, d, hlen⟩ := hB.choose.length_le
-  let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
-  have hPpoly : ComputableInPolyTime P encUnary encUnary := by
-    simp only [P]
-    polytime
-  have hP : ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.1.n → query.fn.1.n + query.fn.1.q ≤ P k := by
-    intro k query state hmem _
-    have h₁ := hlen (k, ()) (query, state) hmem
-    have h₂ := n_add_q_le_length_encValidCircuit query.fn
-    have h₃ : (encValidCircuit query.fn).length ≤
-        (encPair (encQuery ValidCircuit encValidCircuit) encσ (query, state)).length := by
-      simp only [length_encPair, encQuery_apply]
-      omega
-    have h₄ : (encPair encUnary encUnit (k, ())).length + 1 ≤ 4 * (k + 1) := by
-      have hu : (encUnit ()).length = 0 := rfl
-      simp only [length_encPair, encUnary_apply, List.length_replicate, hu]
-      omega
-    calc query.fn.1.n + query.fn.1.q
-        ≤ c * ((encPair encUnary encUnit (k, ())).length + 1) ^ d := by omega
-      _ ≤ P k := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h₄ _)
-  have hW := isOraclePPT_prvSimReduction h.polyTime hB hPpoly
-  have hneg := h.indistinguishable_label _ hW
-  have hbound : ∀ k, (4 * (k + 1)) ^ d = 4 ^ d * (k + 1) ^ d := fun k => mul_pow _ _ _
-  have hcap : PolynomiallyBounded fun k => dyadicSize (P k) := by
-    refine polynomiallyBounded_iff_le.mpr ⟨2 * c * 4 ^ d + 2, d, fun k => ?_⟩
-    have h₁ := dyadicSize_le (P k)
-    have h₂ : 1 ≤ (k + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos k)
-    simp only [P, hbound] at h₁ ⊢
-    nlinarith
-  have hsmall : PolynomiallyBounded fun k => 8 * P k := by
-    refine polynomiallyBounded_iff_le.mpr ⟨8 * c * 4 ^ d, d, fun k => ?_⟩
-    simp only [P, hbound]
-    ring_nf
-    exact le_rfl
-  have hev : ∀ᶠ k in atTop, 8 * P k ≤ 2 ^ k :=
-    hsmall.eventually_lt_two_pow.mono fun _ hk => hk.le
-  refine negligible_of_eventually_le (hneg.polynomiallyBounded_mul hcap) ?_
-  filter_upwards [hev] with k hk
-  rw [prvSimAdvantage_simWord_eq family B P k (hP k) hk]
+      prvSimAdvantage (PointPermute.scheme family) phiTopo k (simWord family k) (B k) :=
+  Scheme.negligible_prvSimAdvantage_of_poly_length_bound hB 8 fun P hPpoly hlen =>
+    ⟨fun k => (dyadicSize (P k) : NNReal) *
+        PRF.advantage (PRF.label (PRF.atLevel family (k + 1)))
+          ((labelCodec k).adapt (prvSimReduction family B P k [])),
+      by
+        have := hPpoly.polynomiallyBounded
+        have := h.indistinguishable_label _ (isOraclePPT_prvSimReduction h.polyTime hB hPpoly)
+        negligible,
+      fun k hk => (prvSimAdvantage_simWord_eq family B P k
+        (fun query state hmem _ =>
+          (n_add_q_le_length_encValidCircuit query.fn).trans (hlen k query state hmem)) hk).le⟩
 
 /-- **Point-and-permute garbling is `prv.sim` secure with topology side information**, for every
 pseudorandom function `family`: for every uniform strict PPT adversary there is a PPT simulator,

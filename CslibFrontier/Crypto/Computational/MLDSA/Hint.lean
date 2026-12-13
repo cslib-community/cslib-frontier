@@ -78,9 +78,8 @@ def hintResidual (q γ₂ : ℕ) (h : Bool) (r : ZMod q) : ZMod q :=
 identity used in Equation (9) of Section 6.2.1 of the Dilithium v3.1 specification. -/
 theorem useHint_mul_eq_add_hintResidual (q γ₂ : ℕ) (h : Bool) (r : ZMod q) :
     ((useHint q γ₂ h r * (2 * γ₂ : ℕ) : ℤ) : ZMod q) =
-      r + hintResidual q γ₂ h r := by
-  simp only [hintResidual]
-  ring
+      r + hintResidual q γ₂ h r :=
+  (add_sub_cancel r _).symm
 
 /-- `MakeHint` is set exactly when the correction changes the high bits. -/
 @[simp] theorem makeHint_eq_true_iff {q γ₂ : ℕ} {z r : ZMod q} :
@@ -100,114 +99,164 @@ theorem useHint_mul_eq_add_hintResidual (q γ₂ : ℕ) (h : Bool) (r : ZMod q) 
 variable {q γ₂ : ℕ}
 
 private theorem bucketCount_pos (hγ : 0 < γ₂) (hq : 4 * γ₂ < q) :
-    0 < (q - 1) / (2 * γ₂) := by
-  exact Nat.div_pos (by omega) (by omega)
+    0 < (q - 1) / (2 * γ₂) :=
+  Nat.div_pos (by omega) (by omega)
 
-private theorem eq_bucketCount_mul_add_one (hq : 0 < q) (hdvd : 2 * γ₂ ∣ q - 1) :
-    q = (q - 1) / (2 * γ₂) * (2 * γ₂) + 1 := by
-  rw [Nat.div_mul_cancel hdvd]
-  omega
-
-private theorem two_le_bucketCount (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
-    (hq : 4 * γ₂ < q) : 2 ≤ (q - 1) / (2 * γ₂) := by
-  set m : ℕ := (q - 1) / (2 * γ₂)
-  have hqeq : q = m * (2 * γ₂) + 1 := by
-    simpa only [m] using eq_bucketCount_mul_add_one (by omega) hdvd
-  nlinarith
+private theorem two_le_bucketCount (hγ : 0 < γ₂) (hq : 4 * γ₂ < q) :
+    2 ≤ (q - 1) / (2 * γ₂) :=
+  (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
 
 private theorem neg_one_emod_natCast {m : ℕ} (hm : 0 < m) :
     (-1 : ℤ) % (m : ℤ) = (m : ℤ) - 1 := by
   simpa using (Int.negSucc_emod 0 (b := (m : ℤ)) (by omega))
+
+/-- Bucket shift direction `s ∈ {-1, 0, 1}` used by `useHint`. -/
+private abbrev hintStep (q γ₂ : ℕ) (h : Bool) (r : ZMod q) : ℤ :=
+  cond h (if 0 < lowBits q γ₂ r then 1 else -1) 0
+
+/-- Wrap-around correction `w ∈ {-1, 0, 1}` when shifting `highBits q γ₂ r` modulo `m`. -/
+private abbrev hintWrap (q γ₂ : ℕ) (h : Bool) (r : ZMod q) : ℤ :=
+  let m : ℕ := (q - 1) / (2 * γ₂)
+  if highBits q γ₂ r + hintStep q γ₂ h r < 0 then -1
+  else if (m : ℤ) ≤ highBits q γ₂ r + hintStep q γ₂ h r then 1 else 0
+
+private theorem hintStep_bounds (h : Bool) (r : ZMod q) :
+    -1 ≤ hintStep q γ₂ h r ∧ hintStep q γ₂ h r ≤ 1 := by
+  by_cases hpos : 0 < lowBits q γ₂ r <;> cases h <;>
+    simp only [hintStep, Bool.cond_false, Bool.cond_true, hpos, ↓reduceIte] <;> omega
+
+private theorem hintWrap_nonneg_of_pos (hγ : 0 < γ₂)
+    {r : ZMod q} (hrpos : 0 < lowBits q γ₂ r) :
+    0 ≤ hintWrap q γ₂ true r ∧ hintWrap q γ₂ true r ≤ 1 := by
+  have hr₁₀ := highBits_nonneg (q := q) hγ r
+  simp only [hintWrap, hintStep, Bool.cond_true, hrpos, ↓reduceIte]
+  split_ifs <;> omega
+
+private theorem hintWrap_nonpos_of_not_pos (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
+    (hq : 4 * γ₂ < q) {r : ZMod q} (hrpos : ¬ 0 < lowBits q γ₂ r) :
+    -1 ≤ hintWrap q γ₂ true r ∧ hintWrap q γ₂ true r ≤ 0 := by
+  have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
+  simp only [hintWrap, hintStep, Bool.cond_true, hrpos, ↓reduceIte]
+  split_ifs <;> omega
+
+/-- Express `useHint` uniformly as `(highBits + s) % m` with `s ∈ {-1, 0, 1}`. -/
+private theorem useHint_eq_add_emod (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1) (hq : 4 * γ₂ < q)
+    (h : Bool) (r : ZMod q) :
+    useHint q γ₂ h r =
+      (highBits q γ₂ r + hintStep q γ₂ h r) % (((q - 1) / (2 * γ₂) : ℕ) : ℤ) := by
+  cases h
+  · have hr₁₀ := highBits_nonneg (q := q) hγ r
+    have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
+    simp only [useHint_false, hintStep, Bool.cond_false, add_zero]
+    exact (Int.emod_eq_of_lt hr₁₀ hr₁m).symm
+  · simp only [useHint, hintStep, Bool.cond_true]
+    split_ifs <;> simp only [sub_eq_add_neg]
+
+/-- Shifted bucket index modulo `m` equals `a + s - w * m` for `w ∈ {-1, 0, 1}`. -/
+private theorem add_emod_natCast_eq_sub_wrap {m : ℕ} (hm : 0 < m) {a s : ℤ}
+    (ha₀ : 0 ≤ a) (ha : a < m) (hs₁ : -1 ≤ s) (hs₂ : s ≤ 1) :
+    (a + s) % (m : ℤ) =
+      a + s - (if a + s < 0 then (-1 : ℤ) else if (m : ℤ) ≤ a + s then 1 else 0) * m := by
+  split_ifs with hlt hge
+  · have hneg : a + s = -1 := by omega
+    rw [hneg, neg_one_emod_natCast hm]; ring
+  · have htop : a + s = m := by omega
+    rw [htop, Int.emod_self]; ring
+  · rw [Int.emod_eq_of_lt (by omega) (by omega)]; ring
+
+/-- The `ZMod q` product of the shifted bucket index `useHint q γ₂ h r` and `2 γ₂`, recording the
+wrap-around correction `hintWrap q γ₂ h r ∈ {-1, 0, 1}` coming from `m * (2 γ₂) ≡ -1 (mod q)`. -/
+private theorem intCast_useHint_mul_eq_add_wrap (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
+    (hq : 4 * γ₂ < q) (h : Bool) (r : ZMod q) :
+    ((useHint q γ₂ h r * (2 * γ₂ : ℕ) : ℤ) : ZMod q) =
+      ((highBits q γ₂ r * (2 * γ₂ : ℕ) + hintStep q γ₂ h r * (2 * γ₂ : ℕ) +
+        hintWrap q γ₂ h r : ℤ) : ZMod q) := by
+  have : NeZero q := ⟨by omega⟩
+  have hm := bucketCount_pos hγ hq
+  have hr₁₀ := highBits_nonneg (q := q) hγ r
+  have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
+  have hqeq := natCast_eq_bucketCount_mul_add_one (q := q) (γ₂ := γ₂) hdvd
+  have ⟨hs₁, hs₂⟩ := hintStep_bounds (q := q) (γ₂ := γ₂) h r
+  have hmod := add_emod_natCast_eq_sub_wrap hm hr₁₀ hr₁m hs₁ hs₂
+  rw [useHint_eq_add_emod hγ hdvd hq, hmod]
+  calc
+    (((highBits q γ₂ r + hintStep q γ₂ h r - hintWrap q γ₂ h r *
+        ((q - 1) / (2 * γ₂) : ℕ)) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) =
+        ((highBits q γ₂ r * (2 * γ₂ : ℕ) + hintStep q γ₂ h r * (2 * γ₂ : ℕ) +
+          hintWrap q γ₂ h r - hintWrap q γ₂ h r * q : ℤ) : ZMod q) := by
+      congr 1
+      rw [hqeq]
+      ring
+    _ = ((highBits q γ₂ r * (2 * γ₂ : ℕ) + hintStep q γ₂ h r * (2 * γ₂ : ℕ) +
+          hintWrap q γ₂ h r : ℤ) : ZMod q) := by
+      simp only [Int.cast_sub, Int.cast_mul, Int.cast_natCast, ZMod.natCast_self, mul_zero,
+        sub_zero]
 
 /-- The exceptional negative representatives next to zero are precisely the wrap-around bucket. -/
 private theorem highBits_intCast_eq_zero_of_neg (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
     (hq : 4 * γ₂ < q) {c : ℤ} (hc₁ : -(γ₂ : ℤ) ≤ c) (hc₂ : c < 0) :
     highBits q γ₂ (c : ZMod q) = 0 := by
   have : NeZero q := ⟨by omega⟩
-  set m : ℕ := (q - 1) / (2 * γ₂)
-  have hm : 0 < m := by simpa only [m] using bucketCount_pos hγ hq
-  have hqeq : (q : ℤ) = (m : ℤ) * (2 * γ₂ : ℕ) + 1 := by
-    exact_mod_cast (show q = m * (2 * γ₂) + 1 by
-      simpa only [m] using eq_bucketCount_mul_add_one (by omega) hdvd)
-  have hv₀ := abs_lowBits_le (q := q) hγ (c : ZMod q)
-  rw [abs_le] at hv₀
+  have hqeq := natCast_eq_bucketCount_mul_add_one (q := q) (γ₂ := γ₂) hdvd
+  have hv₀ := abs_le.mp (abs_lowBits_le (q := q) hγ (c : ZMod q))
   have hv₁₀ := highBits_nonneg (q := q) hγ (c : ZMod q)
   have hv₁m := highBits_lt (q := q) hγ hdvd (by omega) (c : ZMod q)
-  change highBits q γ₂ (c : ZMod q) < (m : ℤ) at hv₁m
-  have hcast :
-      ((highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) +
-        lowBits q γ₂ (c : ZMod q) : ℤ) : ZMod q) = (c : ZMod q) :=
-    intCast_highBits_mul_add_lowBits (c : ZMod q)
-  have hdiv : (q : ℤ) ∣
-      highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) +
-        lowBits q γ₂ (c : ZMod q) - c :=
-    (ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).mp hcast.symm
-  obtain ⟨k, hk⟩ := hdiv
-  have hlo : -(q : ℤ) <
-      highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) +
-        lowBits q γ₂ (c : ZMod q) - c := by
-    push_cast
-    nlinarith
-  have hhi :
-      highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) +
-          lowBits q γ₂ (c : ZMod q) - c < q := by
-    push_cast at hqeq hv₁m ⊢
-    nlinarith
-  rw [hk] at hlo hhi
-  have hk0 : k = 0 := by nlinarith
-  have heq : highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) +
-      lowBits q γ₂ (c : ZMod q) = c := by
-    rw [hk0, mul_zero] at hk
-    linarith
+  have hmul_hi : highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) ≤
+      (((q - 1) / (2 * γ₂) : ℕ) - 1) * (2 * γ₂ : ℕ) :=
+    mul_le_mul_of_nonneg_right (by omega) (by positivity)
+  have hdvd_sub : (q : ℤ) ∣
+      highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) + lowBits q γ₂ (c : ZMod q) - c :=
+    (ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).mp
+      (intCast_highBits_mul_add_lowBits (γ₂ := γ₂) (c : ZMod q)).symm
+  have hdiff0 :
+      highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) + lowBits q γ₂ (c : ZMod q) - c = 0 := by
+    refine Int.eq_zero_of_abs_lt_dvd hdvd_sub (abs_lt.mpr ?_)
+    have hmul₀ : 0 ≤ highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) := by positivity
+    push_cast at hqeq hmul₀ hmul_hi ⊢
+    constructor <;> linarith
   by_contra hne
-  have hv₁ : (1 : ℤ) ≤ highBits q γ₂ (c : ZMod q) := by omega
-  push_cast at heq
-  nlinarith
+  have hge : 2 * (γ₂ : ℤ) ≤ highBits q γ₂ (c : ZMod q) * (2 * γ₂ : ℕ) :=
+    le_mul_of_one_le_left (Nat.cast_nonneg _) (by omega)
+  push_cast at hdiff0 hge
+  omega
+
+/-- Extending `highBits_intCast_mul_add` to the boundary `b = -γ₂` when `a = 0`. -/
+private theorem highBits_intCast_mul_add_of_le (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
+    (hq : 4 * γ₂ < q) {a b : ℤ} (ha₀ : 0 ≤ a) (ha : a < ((q - 1) / (2 * γ₂) : ℕ))
+    (hb₁ : -(γ₂ : ℤ) ≤ b) (hb₂ : b ≤ γ₂) (hwrap : b = -(γ₂ : ℤ) → a = 0) :
+    highBits q γ₂ ((a * (2 * γ₂ : ℕ) + b : ℤ) : ZMod q) = a := by
+  have : NeZero q := ⟨by omega⟩
+  rcases lt_or_eq_of_le hb₁ with hlt | hb
+  · exact highBits_intCast_mul_add hγ hdvd ha₀ ha hlt hb₂
+  · rw [hwrap hb.symm, zero_mul, zero_add]
+    exact highBits_intCast_eq_zero_of_neg hγ hdvd hq hb₁ (by omega)
 
 /-- `UseHint` always returns a nonnegative bucket index under the source parameter hypotheses. -/
 theorem useHint_nonneg (hγ : 0 < γ₂) (hq : 4 * γ₂ < q) (h : Bool) (r : ZMod q) :
     0 ≤ useHint q γ₂ h r := by
-  have hm := bucketCount_pos hγ hq
-  have hmz : (0 : ℤ) < ((q - 1) / (2 * γ₂) : ℕ) := by exact_mod_cast hm
   cases h
-  · simpa only [useHint_false] using highBits_nonneg (q := q) hγ r
+  · exact highBits_nonneg hγ r
   · simp only [useHint]
-    split <;> exact Int.emod_nonneg _ (ne_of_gt hmz)
+    split <;> exact Int.emod_nonneg _ (Nat.cast_pos.mpr (bucketCount_pos hγ hq)).ne'
 
 /-- `UseHint` returns an index below the number `(q - 1) / (2 γ₂)` of high-order buckets. -/
 theorem useHint_lt (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1) (hq : 4 * γ₂ < q)
     (h : Bool) (r : ZMod q) : useHint q γ₂ h r < ((q - 1) / (2 * γ₂) : ℕ) := by
-  have hm := bucketCount_pos hγ hq
-  have hmz : (0 : ℤ) < ((q - 1) / (2 * γ₂) : ℕ) := by exact_mod_cast hm
   cases h
-  · simpa only [useHint_false] using highBits_lt hγ hdvd (by omega) r
+  · exact highBits_lt hγ hdvd (by omega) r
   · simp only [useHint]
-    split <;> exact Int.emod_lt_of_pos _ hmz
+    split <;> exact Int.emod_lt_of_pos _ (Nat.cast_pos.mpr (bucketCount_pos hγ hq))
 
 /-- A set hint never produces the unadjusted high bits. This is the scalar separation underlying
 Lemma 1(3) of the Dilithium v3.1 specification. -/
 theorem useHint_true_ne_highBits (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
     (hq : 4 * γ₂ < q) (r : ZMod q) : useHint q γ₂ true r ≠ highBits q γ₂ r := by
-  set m : ℕ := (q - 1) / (2 * γ₂)
-  have hm : 2 ≤ m := by simpa only [m] using two_le_bucketCount hγ hdvd hq
-  have hr₀ := highBits_nonneg (q := q) hγ r
-  have hrm := highBits_lt (q := q) hγ hdvd (by omega) r
-  change highBits q γ₂ r < (m : ℤ) at hrm
-  simp only [useHint]
-  split
-  · by_cases hnext : highBits q γ₂ r + 1 < (m : ℤ)
-    · rw [Int.emod_eq_of_lt (by omega) hnext]
-      omega
-    · have hnext : highBits q γ₂ r + 1 = (m : ℤ) := by omega
-      rw [hnext, Int.emod_self]
-      omega
-  · by_cases hrpos : 0 < highBits q γ₂ r
-    · rw [Int.emod_eq_of_lt (by omega) (by omega)]
-      omega
-    · have hrzero : highBits q γ₂ r = 0 := by omega
-      have hmod := neg_one_emod_natCast (m := m) (by omega)
-      rw [hrzero, zero_sub, hmod]
-      omega
+  have hm2 : 2 ≤ (q - 1) / (2 * γ₂) := two_le_bucketCount hγ hq
+  have ⟨hs₁, hs₂⟩ := hintStep_bounds (q := q) (γ₂ := γ₂) true r
+  rw [useHint_eq_add_emod hγ hdvd hq, add_emod_natCast_eq_sub_wrap (bucketCount_pos hγ hq)
+    (highBits_nonneg hγ r) (highBits_lt hγ hdvd (by omega) r) hs₁ hs₂]
+  simp only [hintStep, Bool.cond_true]
+  split_ifs <;> omega
 
 /-- **Hint injectivity.** For a fixed coefficient, equal `UseHint` outputs imply equal hint bits.
 This is the scalar form of Lemma 1(3) in the Dilithium v3.1 specification. -/
@@ -215,12 +264,8 @@ theorem useHint_injective (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1) (hq : 4
     (r : ZMod q) : Function.Injective fun h : Bool => useHint q γ₂ h r := by
   intro h h' heq
   cases h <;> cases h'
-  · rfl
-  · exfalso
-    exact useHint_true_ne_highBits hγ hdvd hq r (by simpa only [useHint_false] using heq.symm)
-  · exfalso
-    exact useHint_true_ne_highBits hγ hdvd hq r (by simpa only [useHint_false] using heq)
-  · rfl
+  exacts [rfl, absurd heq.symm (useHint_true_ne_highBits hγ hdvd hq r),
+    absurd heq (useHint_true_ne_highBits hγ hdvd hq r), rfl]
 
 /-- **Arbitrary-hint residual bound.** For every hint bit and coefficient, the centered residual
 between `r` and `2 γ₂ · UseHint(h, r, 2 γ₂)` has magnitude at most `2 γ₂ + 1`. This is the scalar
@@ -230,145 +275,26 @@ theorem abs_hintResidual_valMinAbs_le (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q 
     (hq : 4 * γ₂ < q) (h : Bool) (r : ZMod q) :
     |(hintResidual q γ₂ h r).valMinAbs| ≤ 2 * γ₂ + 1 := by
   have : NeZero q := ⟨by omega⟩
-  set m : ℕ := (q - 1) / (2 * γ₂)
-  have hm : 0 < m := by simpa only [m] using bucketCount_pos hγ hq
-  have hqeq : (q : ℤ) = (m : ℤ) * (2 * γ₂ : ℕ) + 1 := by
-    exact_mod_cast (show q = m * (2 * γ₂) + 1 by
-      simpa only [m] using eq_bucketCount_mul_add_one (by omega) hdvd)
-  have hr₀ := abs_lowBits_le (q := q) hγ r
-  rw [abs_le] at hr₀
-  have hr₁₀ := highBits_nonneg (q := q) hγ r
-  have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
-  change highBits q γ₂ r < (m : ℤ) at hr₁m
-  have hrec := intCast_highBits_mul_add_lowBits (γ₂ := γ₂) r
-  have hqzero :
-      (((m : ℤ) * (2 * γ₂ : ℕ) + 1 : ℤ) : ZMod q) = 0 := by
-    rw [← hqeq]
-    simp
-  have hmα : (m : ZMod q) * (2 * (γ₂ : ZMod q)) = -1 := by
-    have hqzero' := hqzero
-    push_cast at hqzero'
-    calc
-      (m : ZMod q) * (2 * (γ₂ : ZMod q)) =
-          (m : ZMod q) * (2 * (γ₂ : ZMod q)) + 1 - 1 := by ring
-      _ = 0 - 1 := by rw [hqzero']
-      _ = -1 := by ring
+  have hr₀ := abs_le.mp (abs_lowBits_le (q := q) hγ r)
+  have hres : hintResidual q γ₂ h r =
+      ((hintStep q γ₂ h r * (2 * γ₂ : ℕ) + hintWrap q γ₂ h r -
+        lowBits q γ₂ r : ℤ) : ZMod q) := by
+    rw [hintResidual, intCast_useHint_mul_eq_add_wrap hγ hdvd hq h r]
+    conv_lhs => rhs; rw [← intCast_highBits_mul_add_lowBits (γ₂ := γ₂) r]
+    push_cast; ring
+  rw [hres]
+  refine (ZMod.abs_valMinAbs_intCast_le _).trans (abs_le.mpr ?_)
+  push_cast
   cases h
-  · have heq : hintResidual q γ₂ false r = ((-lowBits q γ₂ r : ℤ) : ZMod q) := by
-      simp only [hintResidual, useHint_false]
-      calc
-        ((highBits q γ₂ r * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-            ((highBits q γ₂ r * (2 * γ₂ : ℕ) : ℤ) : ZMod q) -
-              ((highBits q γ₂ r * (2 * γ₂ : ℕ) + lowBits q γ₂ r : ℤ) :
-                ZMod q) := by rw [hrec]
-        _ = ((-lowBits q γ₂ r : ℤ) : ZMod q) := by
-          push_cast
-          ring
-    rw [heq]
-    exact (ZMod.abs_valMinAbs_intCast_le _).trans (by
-      rw [abs_neg, abs_le]
-      constructor <;> omega)
-  · change
-      abs ((((if 0 < lowBits q γ₂ r then
-          (highBits q γ₂ r + 1) % (m : ℤ)
-        else (highBits q γ₂ r - 1) % (m : ℤ)) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) -
-        r).valMinAbs ≤ 2 * γ₂ + 1
-    split
-    · rename_i hrpos
-      by_cases hnext : highBits q γ₂ r + 1 < (m : ℤ)
-      · rw [Int.emod_eq_of_lt (by omega) hnext]
-        have heq :
-            (((highBits q γ₂ r + 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-              (((2 * γ₂ : ℕ) - lowBits q γ₂ r : ℤ) : ZMod q) := by
-          calc
-            (((highBits q γ₂ r + 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-                (((highBits q γ₂ r + 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) -
-                  ((highBits q γ₂ r * (2 * γ₂ : ℕ) + lowBits q γ₂ r : ℤ) :
-                    ZMod q) := by rw [hrec]
-            _ = (((2 * γ₂ : ℕ) - lowBits q γ₂ r : ℤ) : ZMod q) := by
-              push_cast
-              ring
-        rw [heq]
-        exact (ZMod.abs_valMinAbs_intCast_le _).trans (by
-          rw [abs_of_nonneg (by push_cast; omega)]
-          push_cast
-          omega)
-      · have hnext : highBits q γ₂ r + 1 = (m : ℤ) := by omega
-        rw [hnext, Int.emod_self]
-        have hnextZ := congrArg (fun z : ℤ => (z : ZMod q)) hnext
-        push_cast at hnextZ
-        have hr₁eq : (highBits q γ₂ r : ZMod q) = (m : ZMod q) - 1 := by
-          calc
-            (highBits q γ₂ r : ZMod q) = (highBits q γ₂ r : ZMod q) + 1 - 1 := by ring
-            _ = (m : ZMod q) - 1 := by rw [hnextZ]
-        have heq :
-            (((0 : ℤ) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-              (((2 * γ₂ : ℕ) + 1 - lowBits q γ₂ r : ℤ) : ZMod q) := by
-          push_cast at hnextZ hqzero
-          calc
-            (((0 : ℤ) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-                (((0 : ℤ) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) -
-                  ((highBits q γ₂ r * (2 * γ₂ : ℕ) + lowBits q γ₂ r : ℤ) :
-                    ZMod q) := by rw [hrec]
-            _ = (((2 * γ₂ : ℕ) + 1 - lowBits q γ₂ r : ℤ) : ZMod q) := by
-              push_cast
-              rw [hr₁eq]
-              calc
-                0 * (2 * (γ₂ : ZMod q)) -
-                    (((m : ZMod q) - 1) * (2 * (γ₂ : ZMod q)) + lowBits q γ₂ r) =
-                    -((m : ZMod q) * (2 * (γ₂ : ZMod q))) +
-                      2 * (γ₂ : ZMod q) - lowBits q γ₂ r := by ring
-                _ = 2 * (γ₂ : ZMod q) + 1 - lowBits q γ₂ r := by rw [hmα]; ring
-        rw [heq]
-        exact (ZMod.abs_valMinAbs_intCast_le _).trans (by
-          rw [abs_of_nonneg (by push_cast; omega)]
-          push_cast
-          omega)
-    · rename_i hrpos
-      have hrnonpos : lowBits q γ₂ r ≤ 0 := le_of_not_gt hrpos
-      by_cases hr₁pos : 0 < highBits q γ₂ r
-      · rw [Int.emod_eq_of_lt (by omega) (by omega)]
-        have heq :
-            (((highBits q γ₂ r - 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-              ((-(2 * γ₂ : ℕ) - lowBits q γ₂ r : ℤ) : ZMod q) := by
-          calc
-            (((highBits q γ₂ r - 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-                (((highBits q γ₂ r - 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) -
-                  ((highBits q γ₂ r * (2 * γ₂ : ℕ) + lowBits q γ₂ r : ℤ) :
-                    ZMod q) := by rw [hrec]
-            _ = ((-(2 * γ₂ : ℕ) - lowBits q γ₂ r : ℤ) : ZMod q) := by
-              push_cast
-              ring
-        rw [heq]
-        exact (ZMod.abs_valMinAbs_intCast_le _).trans (by
-          rw [abs_of_nonpos (by push_cast; omega)]
-          push_cast
-          omega)
-      · have hr₁zero : highBits q γ₂ r = 0 := by omega
-        have hmod := neg_one_emod_natCast (m := m) (by omega)
-        rw [hr₁zero, zero_sub, hmod]
-        have heq :
-            ((((m : ℤ) - 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-              ((-(2 * γ₂ : ℕ) - 1 - lowBits q γ₂ r : ℤ) : ZMod q) := by
-          calc
-            ((((m : ℤ) - 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) - r =
-                ((((m : ℤ) - 1) * (2 * γ₂ : ℕ) : ℤ) : ZMod q) -
-                  ((highBits q γ₂ r * (2 * γ₂ : ℕ) + lowBits q γ₂ r : ℤ) :
-                    ZMod q) := by rw [hrec]
-            _ = ((-(2 * γ₂ : ℕ) - 1 - lowBits q γ₂ r : ℤ) : ZMod q) := by
-              push_cast
-              rw [hr₁zero]
-              simp only [Int.cast_zero, zero_mul, zero_add]
-              calc
-                ((m : ZMod q) - 1) * (2 * (γ₂ : ZMod q)) - lowBits q γ₂ r =
-                    (m : ZMod q) * (2 * (γ₂ : ZMod q)) -
-                      2 * (γ₂ : ZMod q) - lowBits q γ₂ r := by ring
-                _ = -(2 * (γ₂ : ZMod q)) - 1 - lowBits q γ₂ r := by rw [hmα]; ring
-        rw [heq]
-        exact (ZMod.abs_valMinAbs_intCast_le _).trans (by
-          rw [abs_of_nonpos (by push_cast; omega)]
-          push_cast
-          omega)
+  · have hr₁₀ := highBits_nonneg (q := q) hγ r
+    have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
+    simp only [hintWrap, hintStep, Bool.cond_false, add_zero, zero_mul, zero_add]
+    split_ifs <;> omega
+  · by_cases hrpos : 0 < lowBits q γ₂ r
+    · have hw := hintWrap_nonneg_of_pos hγ hrpos
+      simp only [hintStep, Bool.cond_true, hrpos, ↓reduceIte, one_mul]; omega
+    · have hw := hintWrap_nonpos_of_not_pos hγ hdvd hq hrpos
+      simp only [hintStep, Bool.cond_true, hrpos, ↓reduceIte, neg_one_mul]; omega
 
 /-- **Hint recovery.** If `|z| ≤ γ₂`, using the hint made from `z` and `r` recovers the high bits
 of `r + z`. This is the scalar form of Lemma 1(1) in the Dilithium v3.1 specification, with its
@@ -377,117 +303,52 @@ theorem useHint_makeHint (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1) (hq : 4 
     {z r : ZMod q} (hz : |z.valMinAbs| ≤ γ₂) :
     useHint q γ₂ (makeHint q γ₂ z r) r = highBits q γ₂ (r + z) := by
   have : NeZero q := ⟨by omega⟩
-  set m : ℕ := (q - 1) / (2 * γ₂)
-  have hm : 0 < m := by simpa only [m] using bucketCount_pos hγ hq
-  have hqeq : (q : ℤ) = (m : ℤ) * (2 * γ₂ : ℕ) + 1 := by
-    exact_mod_cast (show q = m * (2 * γ₂) + 1 by
-      simpa only [m] using eq_bucketCount_mul_add_one (by omega) hdvd)
-  have hr₀ := abs_lowBits_le (q := q) hγ r
-  rw [abs_le] at hr₀
-  have hz₀ := hz
-  rw [abs_le] at hz₀
-  have hr₁₀ := highBits_nonneg (q := q) hγ r
-  have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
-  change highBits q γ₂ r < (m : ℤ) at hr₁m
-  have hsum : r + z =
-      ((highBits q γ₂ r * (2 * γ₂ : ℕ) +
-        (lowBits q γ₂ r + z.valMinAbs) : ℤ) : ZMod q) := by
-    rw [← add_assoc, Int.cast_add, intCast_highBits_mul_add_lowBits, ZMod.coe_valMinAbs]
   by_cases heq : highBits q γ₂ r = highBits q γ₂ (r + z)
-  · rw [makeHint_eq_false_iff.mpr heq, useHint_false]
-    exact heq
+  · rw [makeHint_eq_false_iff.mpr heq, useHint_false, heq]
   · rw [makeHint_eq_true_iff.mpr heq]
-    simp only [useHint]
-    split
-    · rename_i hrpos
-      have hbig : (γ₂ : ℤ) < lowBits q γ₂ r + z.valMinAbs := by
-        by_contra hle
-        have hv : highBits q γ₂ (r + z) = highBits q γ₂ r := by
-          rw [hsum]
-          exact highBits_intCast_mul_add hγ hdvd hr₁₀ hr₁m (by linarith) (by linarith)
-        exact heq hv.symm
-      by_cases hnext : highBits q γ₂ r + 1 < (m : ℤ)
-      · have hsum' : r + z =
-            (((highBits q γ₂ r + 1) * (2 * γ₂ : ℕ) +
-              (lowBits q γ₂ r + z.valMinAbs - (2 * γ₂ : ℕ)) : ℤ) : ZMod q) := by
-          rw [hsum]
-          congr 1
-          ring
-        have hv : highBits q γ₂ (r + z) = highBits q γ₂ r + 1 := by
-          rw [hsum']
-          exact highBits_intCast_mul_add hγ hdvd (by omega) hnext (by push_cast; linarith)
-            (by push_cast; linarith)
-        rw [hv, Int.emod_eq_of_lt (by omega) hnext]
-      · have hnext : highBits q γ₂ r + 1 = (m : ℤ) := by omega
-        have hsum' : r + z =
-            ((lowBits q γ₂ r + z.valMinAbs - (2 * γ₂ : ℕ) - 1 : ℤ) : ZMod q) := by
-          calc
-            r + z = ((highBits q γ₂ r * (2 * γ₂ : ℕ) +
-                (lowBits q γ₂ r + z.valMinAbs) : ℤ) : ZMod q) := hsum
-            _ = (((q : ℤ) +
-                (lowBits q γ₂ r + z.valMinAbs - (2 * γ₂ : ℕ) - 1) : ℤ) :
-                  ZMod q) := by
-              congr 1
-              push_cast at hqeq ⊢
-              nlinarith
-            _ = ((lowBits q γ₂ r + z.valMinAbs - (2 * γ₂ : ℕ) - 1 : ℤ) :
-                  ZMod q) := by
-              push_cast
-              simp
-        have hv : highBits q γ₂ (r + z) = 0 := by
-          rw [hsum']
-          exact highBits_intCast_eq_zero_of_neg hγ hdvd hq (by push_cast; linarith)
-            (by push_cast; linarith)
-        rw [hnext, hv, Int.emod_self]
-    · rename_i hrpos
-      have hrnonpos : lowBits q γ₂ r ≤ 0 := le_of_not_gt hrpos
-      have hsmall : lowBits q γ₂ r + z.valMinAbs ≤ -(γ₂ : ℤ) := by
-        by_contra hlt
-        have hv : highBits q γ₂ (r + z) = highBits q γ₂ r := by
-          rw [hsum]
-          exact highBits_intCast_mul_add hγ hdvd hr₁₀ hr₁m (by linarith) (by linarith)
-        exact heq hv.symm
-      by_cases hrone : 0 < highBits q γ₂ r
-      · have hsum' : r + z =
-            (((highBits q γ₂ r - 1) * (2 * γ₂ : ℕ) +
-              (lowBits q γ₂ r + z.valMinAbs + (2 * γ₂ : ℕ)) : ℤ) : ZMod q) := by
-          rw [hsum]
-          congr 1
-          ring
-        have hv : highBits q γ₂ (r + z) = highBits q γ₂ r - 1 := by
-          rw [hsum']
-          exact highBits_intCast_mul_add hγ hdvd (by omega) (by omega)
-            (by push_cast; linarith) (by push_cast; linarith)
-        rw [hv, Int.emod_eq_of_lt (by omega) (by omega)]
-      · have hrzero : highBits q γ₂ r = 0 := by omega
-        have hstrict : lowBits q γ₂ r + z.valMinAbs < -(γ₂ : ℤ) := by
-          by_contra hlt
-          have hb : lowBits q γ₂ r + z.valMinAbs = -(γ₂ : ℤ) := by omega
-          have hv : highBits q γ₂ (r + z) = 0 := by
-            rw [hsum, hrzero, zero_mul, zero_add, hb]
-            exact highBits_intCast_eq_zero_of_neg hγ hdvd hq (by omega) (by omega)
-          exact heq (by rw [hrzero, hv])
-        have hsum' : r + z =
-            ((((m : ℤ) - 1) * (2 * γ₂ : ℕ) +
-              (lowBits q γ₂ r + z.valMinAbs + (2 * γ₂ : ℕ) + 1) : ℤ) : ZMod q) := by
-          calc
-            r + z = ((lowBits q γ₂ r + z.valMinAbs : ℤ) : ZMod q) := by
-              rw [hsum, hrzero, zero_mul, zero_add]
-            _ = (((q : ℤ) + lowBits q γ₂ r + z.valMinAbs : ℤ) : ZMod q) := by
-              push_cast
-              simp
-            _ = ((((m : ℤ) - 1) * (2 * γ₂ : ℕ) +
-                (lowBits q γ₂ r + z.valMinAbs + (2 * γ₂ : ℕ) + 1) : ℤ) :
-                  ZMod q) := by
-              congr 1
-              push_cast at hqeq ⊢
-              nlinarith
-        have hv : highBits q γ₂ (r + z) = (m : ℤ) - 1 := by
-          rw [hsum']
-          exact highBits_intCast_mul_add hγ hdvd (by omega) (by omega)
-            (by push_cast; linarith) (by push_cast; linarith)
-        have hmod := neg_one_emod_natCast (m := m) (by omega)
-        rw [hrzero, zero_sub, hmod, hv]
+    have hr₀ := abs_le.mp (abs_lowBits_le (q := q) hγ r)
+    have hz₀ := abs_le.mp hz
+    have hr₁₀ := highBits_nonneg (q := q) hγ r
+    have hr₁m := highBits_lt (q := q) hγ hdvd (by omega) r
+    have hsum : r + z =
+        ((highBits q γ₂ r * (2 * γ₂ : ℕ) +
+          (lowBits q γ₂ r + z.valMinAbs) : ℤ) : ZMod q) := by
+      rw [← add_assoc, Int.cast_add, intCast_highBits_mul_add_lowBits, ZMod.coe_valMinAbs]
+    have hnot : ¬ (-(γ₂ : ℤ) ≤ lowBits q γ₂ r + z.valMinAbs ∧
+        lowBits q γ₂ r + z.valMinAbs ≤ γ₂ ∧
+        (lowBits q γ₂ r + z.valMinAbs = -(γ₂ : ℤ) → highBits q γ₂ r = 0)) := by
+      rintro ⟨hlo, hhi, hwrap⟩
+      exact heq (hsum ▸ (highBits_intCast_mul_add_of_le hγ hdvd hq hr₁₀ hr₁m hlo hhi hwrap).symm)
+    have huse := intCast_useHint_mul_eq_add_wrap hγ hdvd hq true r
+    set a' : ℤ := useHint q γ₂ true r
+    set b' : ℤ := lowBits q γ₂ r + z.valMinAbs -
+      hintStep q γ₂ true r * (2 * γ₂ : ℕ) - hintWrap q γ₂ true r
+    have hsum' : r + z = ((a' * (2 * γ₂ : ℕ) + b' : ℤ) : ZMod q) := by
+      simp only [hsum, a', b', Int.cast_add, Int.cast_sub, huse]
+      ring
+    have hb : -(γ₂ : ℤ) ≤ b' ∧ b' ≤ γ₂ ∧ (b' = -(γ₂ : ℤ) → a' = 0) := by
+      by_cases hrpos : 0 < lowBits q γ₂ r
+      · have hw := hintWrap_nonneg_of_pos hγ hrpos
+        have hgt : (γ₂ : ℤ) < lowBits q γ₂ r + z.valMinAbs := by
+          by_contra h; exact hnot ⟨by omega, by omega, by omega⟩
+        have hb'_eq : b' = lowBits q γ₂ r + z.valMinAbs - 2 * γ₂ - hintWrap q γ₂ true r := by
+          simp only [b', hintStep, Bool.cond_true, hrpos, ↓reduceIte, one_mul]; push_cast; ring
+        refine ⟨by omega, by omega, fun hbeq => ?_⟩
+        have htop : highBits q γ₂ r + 1 = ((q - 1) / (2 * γ₂) : ℕ) := by
+          simp only [hintWrap, hintStep, Bool.cond_true, hrpos, ↓reduceIte] at hb'_eq
+          split_ifs at hb'_eq <;> omega
+        simp only [a', useHint, hrpos, ↓reduceIte, htop, Int.emod_self]
+      · have hw := hintWrap_nonpos_of_not_pos hγ hdvd hq hrpos
+        have hb'_eq : b' = lowBits q γ₂ r + z.valMinAbs + 2 * γ₂ - hintWrap q γ₂ true r := by
+          simp only [b', hintStep, Bool.cond_true, hrpos, ↓reduceIte, neg_one_mul]; push_cast; ring
+        have hhi' : lowBits q γ₂ r + z.valMinAbs - hintWrap q γ₂ true r ≤ -(γ₂ : ℤ) :=
+          le_of_not_gt fun h => hnot ⟨by omega, by omega,
+            fun _ => by
+              simp only [hintWrap, hintStep, Bool.cond_true, hrpos, ↓reduceIte] at h
+              split_ifs at h <;> omega⟩
+        exact ⟨by omega, by omega, by omega⟩
+    exact hsum' ▸ (highBits_intCast_mul_add_of_le hγ hdvd hq (useHint_nonneg hγ hq true r)
+      (useHint_lt hγ hdvd hq true r) hb.1 hb.2.1 hb.2.2).symm
 
 /-- Apply `MakeHint` coefficientwise. -/
 def makeHintVec {ι : Type*} (q γ₂ : ℕ) (z r : ι → ZMod q) : ι → Bool :=
@@ -500,8 +361,7 @@ def useHintVec {ι : Type*} (q γ₂ : ℕ) (h : ι → Bool) (r : ι → ZMod q
 /-- Coefficientwise hint recovery. -/
 theorem useHintVec_makeHintVec {ι : Type*} (hγ : 0 < γ₂) (hdvd : 2 * γ₂ ∣ q - 1)
     (hq : 4 * γ₂ < q) {z r : ι → ZMod q} (hz : ∀ i, |(z i).valMinAbs| ≤ γ₂) :
-    useHintVec q γ₂ (makeHintVec q γ₂ z r) r = fun i => highBits q γ₂ (r i + z i) := by
-  funext i
-  exact useHint_makeHint hγ hdvd hq (hz i)
+    useHintVec q γ₂ (makeHintVec q γ₂ z r) r = fun i => highBits q γ₂ (r i + z i) :=
+  funext fun i => useHint_makeHint hγ hdvd hq (hz i)
 
 end Cslib.Crypto.MLDSA

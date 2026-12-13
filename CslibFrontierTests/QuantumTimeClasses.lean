@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Circuit.Quantum.PhaseOracle
+import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContraction
+import CslibFrontier.Computability.Complexity.Classes.PostBQP
+import CslibFrontier.Computability.Circuit.Quantum.RandomTag
 import CslibFrontierTests.BQPTensorContraction
 
 /-! Nondeterministic, exact and postselected quantum time: circuits accepting with probability
@@ -35,18 +39,26 @@ def constFamily (k : ℕ) (hk : 0 < k) (gs : List GateCode)
 
 /-- One Hadamard gate on qubit `0`. -/
 def coin : UniformCircuitFamily :=
-  constFamily 1 (by norm_num) [(true, 0, [])] fun g hg n => by
+  constFamily 1 (by norm_num) [⟨true, 0, []⟩] fun g hg n => by
     obtain rfl := List.mem_singleton.mp hg
     simp [GateCode.WellFormed]
 
 -- The coin accepts with probability `1 / 2`: positive, but neither `0` nor `1`.
 theorem acceptProb_coin : coin.acceptProb [] = 1 / 2 := by
-  change acceptProb 1 [(true, 0, [])] [] = 1 / 2
+  change acceptProb 1 [⟨true, 0, []⟩] [] = 1 / 2
   rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-    show acceptGap [(true, 0, [])] [false] = 1 by decide]
+    show acceptGap [⟨true, 0, []⟩] [false] = 1 by decide]
   norm_num [hadamardCount]
 
 example : 0 < coin.acceptProb [] ∧ coin.acceptProb [] ≠ 1 := by
+  rw [acceptProb_coin]
+  norm_num
+
+-- Opposite phases on the two equally likely outputs cancel the return amplitude.
+example : (Circuit.run (Circuit.ofCodes 1 (GateCode.phaseOracleCodes [⟨true, 0, []⟩] 0))
+    (inputState 1 [])).ofLp (inputState 1 []) = 0 := by
+  rw [Circuit.run_phaseOracleCodes_input (by decide) (by decide)]
+  change 1 - 2 * (coin.acceptProb [] : ℂ) = 0
   rw [acceptProb_coin]
   norm_num
 
@@ -56,6 +68,10 @@ theorem univ_mem_NQTIME : (Set.univ : Set Unit) ∈ NQTIME encUnit fun _ => 1 :=
     change _ ↔ 0 < coin.acceptProb []
     rw [acceptProb_coin]
     norm_num⟩
+
+-- A fair coin has enough acceptance probability for NQP on the singleton universe.
+example : (Set.univ : Set Unit) ∈ NQP encUnit :=
+  NQP_eq_iUnion_NQTIME ▸ Set.mem_iUnion.mpr ⟨0, by simpa using univ_mem_NQTIME⟩
 
 example : (Set.univ : Set Unit) ∈ ⋃ C, DTIME encUnit fun n =>
     2 ^ (C * (n + 2) / Nat.sqrt (Nat.log 2 (n + 2))) :=
@@ -73,22 +89,22 @@ example : (Set.univ : Set Unit) ∈ ⋃ C, DTIME encUnit fun n =>
 the circuit accepts exactly when `flip` holds. -/
 def twice (flip : Bool) : UniformCircuitFamily :=
   constFamily 1 (by norm_num)
-    ((if flip then [(false, 0, [])] else []) ++ [(true, 0, []), (true, 0, [])]) fun g hg n => by
+    ((if flip then [⟨false, 0, []⟩] else []) ++ [⟨true, 0, []⟩, ⟨true, 0, []⟩]) fun g hg n => by
     cases flip <;> simp only [Bool.false_eq_true, ite_false, ite_true, List.nil_append,
       List.cons_append, List.mem_cons, List.not_mem_nil, or_false] at hg <;>
       rcases hg with rfl | rfl | rfl <;> simp [GateCode.WellFormed]
 
 -- From `|0⟩` the four accepting pairs of paths cancel; after the NOT gate they add up to `2 ^ 2`.
 theorem acceptProb_twice_false : (twice false).acceptProb [] = 0 := by
-  change acceptProb 1 [(true, 0, []), (true, 0, [])] [] = 0
+  change acceptProb 1 [⟨true, 0, []⟩, ⟨true, 0, []⟩] [] = 0
   rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-    show acceptGap [(true, 0, []), (true, 0, [])] [false] = 0 by decide]
+    show acceptGap [⟨true, 0, []⟩, ⟨true, 0, []⟩] [false] = 0 by decide]
   norm_num
 
 theorem acceptProb_twice_true : (twice true).acceptProb [] = 1 := by
-  change acceptProb 1 [(false, 0, []), (true, 0, []), (true, 0, [])] [] = 1
+  change acceptProb 1 [⟨false, 0, []⟩, ⟨true, 0, []⟩, ⟨true, 0, []⟩] [] = 1
   rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-    show acceptGap [(false, 0, []), (true, 0, []), (true, 0, [])] [false] = 4 by decide]
+    show acceptGap [⟨false, 0, []⟩, ⟨true, 0, []⟩, ⟨true, 0, []⟩] [false] = 4 by decide]
   norm_num [hadamardCount]
 
 example : (∅ : Set Unit) ∈ EQTIME encUnit fun _ => 1 :=
@@ -121,7 +137,7 @@ example : FirstBit ∈ ⋃ C, DTIME encBits fun n =>
 /-- The gate codes of `postselect`: two fair coins on qubits `2` and `3`, and their conjunction
 written into qubits `0` and `1`. -/
 def postselectCodes : List GateCode :=
-  [(true, 2, []), (true, 3, []), (false, 0, [2, 3]), (false, 1, [2, 3])]
+  [⟨true, 2, []⟩, ⟨true, 3, []⟩, ⟨false, 0, [2, 3]⟩, ⟨false, 1, [2, 3]⟩]
 
 /-- Two fair coins whose conjunction is written into qubits `0` and `1`: qubit `0` reads `1` with
 probability `1 / 4`, but always once qubit `1` reads `1`. -/
@@ -179,5 +195,20 @@ example : (Set.univ : Set Unit) ∈ ⋃ C, DTIME encUnit fun n =>
     2 ^ (C * (n + 2) / Nat.sqrt (Nat.log 2 (n + 2))) :=
   PostBQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (T := fun n => n + 2)
     (fun n => max_le (by omega) (by omega)) (univ_mem_PostBQTIME _)
+
+-- With no payload and an empty circuit, selecting the copied decision selects exactly the true tag.
+example : (constFamily 1 (by decide) [] (by simp)).randomTag.postselectedAcceptProb [] = 1 := by
+  let F := constFamily 1 (by decide) [] (by simp)
+  have h (b : Bool) : F.acceptProb [b] = if b then 1 else 0 := by
+    change acceptProb 2 [] [b] = _
+    rw [acceptProb_eq_acceptGap _ (by simp)]
+    cases b <;> norm_num [hadamardCount, acceptGap_nil, inputState]
+  change F.randomTag.postselectedAcceptProb [] = 1
+  rw [UniformCircuitFamily.postselectedAcceptProb, UniformCircuitFamily.jointProb_randomTag,
+    UniformCircuitFamily.onesProb_randomTag, h, h]
+  norm_num
+
+example : (Set.univ : Set Unit) ∈ PP encUnit :=
+  PostBQP_subset_PP (Set.mem_iUnion.mpr ⟨0, univ_mem_PostBQTIME _⟩)
 
 end CslibFrontierTests.QuantumTimeClasses

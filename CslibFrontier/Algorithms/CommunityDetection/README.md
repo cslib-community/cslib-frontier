@@ -20,19 +20,17 @@ now takes the oscillation of the independent entries as a parameter. It applies 
 planted-clique signed noise with oscillation two and to the block model's centered Bernoulli
 noise with oscillation one. Both applications call the same proof.
 
-This refactor improves the community guarantees and the analysis of the existing native
-program:
+With $d = (p - q) / 2$, the proved sufficient bounds are:
 
-| Sufficient bound | Earlier draft | Current proof |
-|---|---|---|
-| Noise norm, except with probability $2e^{-n}$ | $36\sqrt n$ | $\tfrac52\sqrt n$ |
-| Exact-eigenvector recovery | $d^3n>41472$ | $d^3n>200$ |
-| Native integer recovery, with $Dd\ge32$ | $n\ge2D^2+(72D^2)^2$ | $n\ge2D^2+25D^3$ |
-| Probability of a bad true-label margin | $2n e^{-d^2n/8}$ | $2n e^{-d^2n/2}$ |
+| Quantity | Proved bound |
+|---|---|
+| Noise norm, except with probability $2e^{-n}$ | $\tfrac52\sqrt n$ |
+| Exact-eigenvector recovery | $d^3n>200$ |
+| Native integer recovery, with $Dd\ge32$ | $n\ge2D^2+25D^3$ |
+| Probability of a bad true-label margin | $2n e^{-d^2n/2}$ |
 
-Here $d=(p-q)/2$. Choosing $D$ of order $1/d$ changes the native sufficient size dependence
-from fourth to third power in $1/d$. These are proved sufficient bounds for the specified
-algorithms; they are not sharp recovery thresholds.
+Choosing $D$ of order $1/d$ gives cubic sufficient size dependence in $1/d$. These are proved
+sufficient bounds for the specified algorithms; they are not sharp recovery thresholds.
 
 ## 1. Model and formalized theorems
 
@@ -431,9 +429,8 @@ integer-matrix counterpart is greater than $a/2-a/16$. Since $|B_{ij}|\le D^2$, 
 rounded-label error changes each vote by at most $2D^2(dn/8)=a/4$. Every vote retains
 the correct sign.
 
-The earlier proof required at most $d^2n/32$ rounding errors. Cleanup needs only an error
-budget proportional to $dn$; using that full budget removes one power of the inverse gap
-from the native sufficient size condition.
+The earlier-style single-step error budget $O(d^2 n)$ is avoided: cleanup needs only an error
+budget proportional to $dn$, giving cubic rather than quartic dependence on $1/d$.
 
 The sufficient conditions
 
@@ -480,7 +477,7 @@ varying encoded probability parameters would be additional results.
 | Hidden-state problem | The `DistributionalSearchProblem` interface introduced in the planted-clique development. No new average-case problem framework or model of computation is introduced. |
 | Linear algebra | Mathlib's Euclidean spaces, matrix/operator conversion, rank-one operators, ordered symmetric spectrum, and normalization. A new generic leading-eigenvector perturbation estimate extends the existing spectral module. |
 | Concentration | Existing bounded differences plus the sharper symmetric quadratic net from the planted-clique work. Weighted centered-score and symmetric-matrix results expose the entry oscillation as a parameter. Both planted-clique and SBM noise bounds call the same general probability theorem. |
-| Boolean rounding | Existing `signVal`, `signWord`, `hammingDist`, and `signRound`. Rounding is moved to `Foundations/Data/BitString/Sign/Rounding.lean`, generalized to arbitrary finite domains, and extended to scaled signs. Existing Fourier-learning and junta callers use the shared implementation. |
+| Boolean rounding | Existing `signVal`, `signWord`, `hammingDist`, and `signRound`. Rounding is moved to `Foundations/Data/BitString/Sign/Rounding.lean`, generalized to arbitrary finite domains, and extended to scaled signs. Existing Fourier-learning callers use the shared implementation. |
 | Cleanup | A deterministic weighted-vote lemma for any uniform entry bound, independent of the graph distribution or the method producing the approximate labels. Both algorithms use it. |
 | Native computation | Existing `ComputableInPolyTime`, `IsPPTOn`, and the deterministic-to-PPT bridge; native binary integer arithmetic, row tables, bounded iteration, and list search. The planted-clique power search and its alignment proof are extracted into shared modules. |
 | Graph representation | Shared `DenseGraphInput` with native lookup and a canonical graph-presentation inverse. Planted clique delegates to it while retaining its original three-field encoding: encoded words unchanged. |

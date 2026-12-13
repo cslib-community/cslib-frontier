@@ -99,6 +99,14 @@ section Basic
 
 variable [Fintype A] [Fintype ι] [DecidableEq ι]
 
+@[ext]
+theorem ext {M N : POVM A ι} (h : ∀ a, M.effect a = N.effect a) : M = N := by
+  have he := funext h
+  cases M
+  cases N
+  cases he
+  rfl
+
 /-- The probability `⟨ψ|E_a|ψ⟩` of the outcome `a` when measuring `ψ` with `M`. -/
 @[expose] noncomputable def prob (M : POVM A ι) (ψ : EuclideanSpace ℂ ι) (a : A) : ℝ :=
   (star ψ.ofLp ⬝ᵥ (M.effect a *ᵥ ψ.ofLp)).re
@@ -116,7 +124,7 @@ theorem sum_prob (M : POVM A ι) (ψ : EuclideanSpace ℂ ι) : ∑ a, M.prob ψ
   push_cast
   simp_rw [ofReal_prob]
   rw [← dotProduct_sum, ← sum_mulVec, M.sum_effect, one_mulVec,
-    EuclideanSpace.star_dotProduct_self_eq_norm_sq]
+    Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq]
 
 /-- The outcome distribution of measuring the unit state `ψ` with `M`. -/
 noncomputable def measure (M : POVM A ι) (ψ : EuclideanSpace ℂ ι) (hψ : ‖ψ‖ = 1) :
@@ -142,8 +150,8 @@ theorem prob_const [DecidableEq A] (a : A) (ψ : EuclideanSpace ℂ ι) (a' : A)
     (const a : POVM A ι).prob ψ a' = if a' = a then ‖ψ‖ ^ 2 else 0 := by
   simp only [prob, const]
   split_ifs
-  · rw [one_mulVec, EuclideanSpace.star_dotProduct_self_eq_norm_sq, ← Complex.ofReal_pow,
-      Complex.ofReal_re]
+  · rw [one_mulVec, Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
+      ← Complex.ofReal_pow, Complex.ofReal_re]
   · rw [zero_mulVec, dotProduct_zero, Complex.zero_re]
 
 end Basic

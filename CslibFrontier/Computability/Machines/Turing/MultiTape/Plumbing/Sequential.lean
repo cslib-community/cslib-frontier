@@ -128,6 +128,27 @@ theorem withState_runFrom_seq {P : Cfg k Symbol Unit input → Prop}
     rw [hhaltsAt.runFrom_seq, ← hhaltsAt.runFrom_eq hu, h₀]
     exact hP₁ n
 
+/-- Up to any step of the second phase, the composed machine visits at most as many work
+cells as the two phase prefixes together. The second phase may run forever. -/
+theorem HaltsAt.space_seq_prefix_le {cfg : Cfg k Symbol State₀ input} {u : ℕ}
+    (h : tm₀.HaltsAt cfg u) (tm₁ : MultiTapeTM k Symbol State₁) (t₁ : ℕ) :
+    (MultiTapeNTM.RunPath.ofDeterministic (tm₀.seq tm₁) (cfg.mapState (handOver tm₁.q₀))
+      (u + t₁)).space ≤
+      (MultiTapeNTM.RunPath.ofDeterministic tm₀ cfg u).space +
+      (MultiTapeNTM.RunPath.ofDeterministic tm₁
+        ((tm₀.runFrom cfg u).withState (some tm₁.q₀)) t₁).space := by
+  refine le_trans (space_add_le _ _ _) (Nat.add_le_add ?_ ?_)
+  · -- the first phase visits what the first machine visits
+    refine le_trans (le_of_eq (space_eq_of_workTapePos _ _ u fun m hm => ?_))
+      le_rfl
+    rw [h.runFrom_combine_left (handOver_some _) hm]
+    rfl
+  · -- the second phase visits what the second machine visits
+    rw [← add_zero u, h.runFrom_seq 0]
+    refine le_of_eq (space_eq_of_workTapePos _ _ t₁ fun m hm => ?_)
+    rw [runFrom_combine_right]
+    rfl
+
 /-- If `tm₀` has halted in `mid` after `t₀` steps and `tm₁`, started from `mid`, has halted after
 `t₁` steps, then in `t₀ + t₁` steps `tm₀.seq tm₁` uses at most the space of the two runs combined.
 -/
@@ -148,17 +169,9 @@ theorem space_seq_le {cfg mid : Cfg k Symbol State₀ input} {t₀ t₁ : ℕ}
     rw [hright]
     exact congrArg (Option.map _) h₁
   rw [space_eq_of_halt _ (by omega : u + t₁ ≤ t₀ + t₁) hhalt]
-  refine le_trans (space_add_le _ _ _) (Nat.add_le_add ?_ ?_)
-  · -- the first phase visits what the first machine visits
-    refine le_trans (le_of_eq (space_eq_of_workTapePos _ _ u fun m hm => ?_))
-      (space_mono tm₀ _ hu)
-    rw [hhaltsAt.runFrom_combine_left (handOver_some _) hm]
-    rfl
-  · -- the second phase visits what the second machine visits
-    rw [← add_zero u, hright 0]
-    refine le_of_eq (space_eq_of_workTapePos _ _ t₁ fun m hm => ?_)
-    rw [runFrom_combine_right]
-    rfl
+  have hprefix := hhaltsAt.space_seq_prefix_le tm₁ t₁
+  rw [← hhaltsAt.runFrom_eq hu, h₀] at hprefix
+  exact hprefix.trans (Nat.add_le_add_right (space_mono tm₀ _ hu) _)
 
 /-- **Sequential composition of transformations given by equations.** If the first machine leaves
 the words `ws₁` and emits `e₀`, and the second takes `ws₁` to `ws₂` emitting `e₁`, the composed

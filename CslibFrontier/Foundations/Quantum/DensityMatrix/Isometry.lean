@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.Linear
+public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.Bipartite
-import Mathlib.Analysis.InnerProductSpace.Adjoint
 import Mathlib.LinearAlgebra.Matrix.Bilinear
 
 /-!
@@ -40,7 +39,7 @@ public section
 namespace Cslib.Quantum
 
 open Matrix
-open scoped Kronecker
+open scoped Kronecker ComplexOrder
 
 variable {ι ι' κ : Type*} [Fintype ι]
 
@@ -62,6 +61,20 @@ theorem densityConj_mul {ι'' : Type*} [Fintype ι'] (U : Matrix ι'' ι' ℂ)
     (V : Matrix ι' ι ℂ) (ρ : Matrix ι ι ℂ) :
     densityConj (U * V) ρ = densityConj U (densityConj V ρ) := by
   simp only [densityConj_apply, conjTranspose_mul, Matrix.mul_assoc]
+
+/-- Conjugating a positive matrix by the difference of two isometries gives a matrix
+with at most four times the original trace, including on subnormalized measurement branches. -/
+theorem trace_densityConj_sub_le {ι ι' : Type*} [Fintype ι] [Fintype ι'] [DecidableEq ι]
+    {U V : Matrix ι' ι ℂ} (hu : Uᴴ * U = 1) (hv : Vᴴ * V = 1)
+    {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) :
+    (densityConj (U - V) ρ).trace.re ≤ 4 * ρ.trace.re := by
+  have pos := (Complex.nonneg_iff.mp (hρ.mul_mul_conjTranspose_same (U + V)).trace_nonneg).1
+  have traceU : (U * ρ * Uᴴ).trace = ρ.trace := by rw [trace_mul_cycle, hu, one_mul]
+  have traceV : (V * ρ * Vᴴ).trace = ρ.trace := by rw [trace_mul_cycle, hv, one_mul]
+  simp only [densityConj_apply, conjTranspose_sub, conjTranspose_add, Matrix.sub_mul,
+    Matrix.mul_sub, Matrix.add_mul, Matrix.mul_add, trace_add, trace_sub, traceU, traceV,
+    Complex.add_re, Complex.sub_re] at pos ⊢
+  linarith
 
 /-- The identity matrix leaves an arbitrary state operator unchanged. -/
 @[simp] theorem densityConj_one [DecidableEq ι] (ρ : Matrix ι ι ℂ) :
@@ -107,20 +120,26 @@ theorem densityConj_pureState [DecidableEq ι] (V : Matrix ι' ι ℂ)
     Matrix.toEuclideanLin, Matrix.toLpLin_apply, mulVec, dotProduct,
     star_sum, star_mul, Finset.mul_sum, Finset.sum_mul, mul_assoc]
 
+/-- A matrix acting on the first factor of a product vector preserves the reference vector. -/
+theorem kronecker_one_toEuclideanLin_prodState [Fintype κ] [DecidableEq ι] [DecidableEq κ]
+    (V : Matrix ι' ι ℂ) (ψ : EuclideanSpace ℂ ι) (φ : EuclideanSpace ℂ κ) :
+    (V ⊗ₖ (1 : Matrix κ κ ℂ)).toEuclideanLin (prodState ψ φ) =
+      prodState (V.toEuclideanLin ψ) φ := by
+  ext p
+  simp only [Matrix.toEuclideanLin, Matrix.toLpLin_apply, prodState_apply]
+  rw [show (prodState ψ φ).ofLp = (fun q => ψ.ofLp q.1 * φ.ofLp q.2) from
+    funext (prodState_apply ψ φ)]
+  simpa only [Matrix.one_mulVec] using
+    congrFun
+      (Cslib.ForMathlib.Matrix.kronecker_mulVec_mul V (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
+
 /-- On a product pure state, local conjugation evolves the active vector and retains the
 reference vector. Correlated inputs still use the unrestricted joint-matrix operation. -/
 theorem densityConj_kronecker_pureState [Fintype κ] [DecidableEq ι] [DecidableEq κ]
     (V : Matrix ι' ι ℂ) (ψ : EuclideanSpace ℂ ι) (φ : EuclideanSpace ℂ κ) :
     densityConj (V ⊗ₖ (1 : Matrix κ κ ℂ)) (pureState (prodState ψ φ)) =
       pureState (prodState (V.toEuclideanLin ψ) φ) := by
-  rw [densityConj_pureState]
-  congr 1
-  ext p
-  simp only [Matrix.toEuclideanLin, Matrix.toLpLin_apply, prodState_apply]
-  rw [show (prodState ψ φ).ofLp = (fun q => ψ.ofLp q.1 * φ.ofLp q.2) from
-    funext (prodState_apply ψ φ)]
-  simpa only [Matrix.one_mulVec] using
-    congrFun (kronecker_mulVec_mul V (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
+  rw [densityConj_pureState, kronecker_one_toEuclideanLin_prodState]
 
 /-- Applying a rectangular isometry to the first system leaves the reference marginal unchanged.
 The input may be mixed or entangled, and need not even be normalized for this identity. -/

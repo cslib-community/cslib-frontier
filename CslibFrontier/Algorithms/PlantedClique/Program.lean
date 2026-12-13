@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Algorithms.IntegerPower.Program
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # A uniform program for spectral planted-clique recovery

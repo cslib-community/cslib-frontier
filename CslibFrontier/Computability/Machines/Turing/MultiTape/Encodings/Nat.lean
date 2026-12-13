@@ -11,8 +11,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
@@ -46,7 +48,7 @@ once and uses no work tape:
 namespace Turing.MultiTapeTM
 
 /-- The framed binary encoding of triples of natural numbers. -/
-public abbrev encNat3 : ℕ × ℕ × ℕ ↪ List Bool := encPair encNat (encPair encNat encNat)
+public abbrev encNat3 : ℕ × ℕ × ℕ ↪ List Bool := encProd encNat (encProd encNat encNat)
 
 namespace NatSucc
 
@@ -115,7 +117,7 @@ public lemma run_predTransducer (n : ℕ) : predTransducer.run none n.bits = (n 
       rcases Nat.eq_zero_or_pos m with rfl | hm
       · rfl
       · rw [Nat.bit0_bits m hm.ne']
-        simp [Nat.bits_eq_nil_iff, hm.ne']
+        simp [hm.ne']
 
 /-- The predecessor transducer, started in its designated initial state, computes saturating
 binary predecessor. -/

@@ -9,6 +9,9 @@ module
 -- vendored: `spaceUsed` is the space of a run path since cslib #1133 and #1122
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -52,7 +55,7 @@ public theorem TransformsTapesAt.tapeEmb {tm : MultiTapeTM 1 Symbol State}
   · rw [extendTapes_q₀, runFrom_tapeEmb]
     simp only [oneTapeCfg, wordsCfgAt, hrun]
     rw [embed_tapeEmb]
-    refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext l <;> by_cases hl : l = i <;> simp [hl]
+    tm_step
   · rw [extendTapes_q₀]
     exact (space_tapeEmb_le _ _ _ _).trans (Nat.add_le_add_right hspace _)
 
@@ -61,6 +64,25 @@ public theorem TransformsTapesAt.tapeEmb {tm : MultiTapeTM 1 Symbol State}
 /-- The word that records the symbol `a` under the input head: whether it is a symbol, and the
 symbol. -/
 @[expose] public def peekWord (a : Option Bool) : List Bool := [a.isSome, a.getD false]
+
+/-- The two-bit presence/value word determines the optional binary symbol. -/
+public lemma peekWord_injective : Function.Injective peekWord
+  | none, none, _ => rfl
+  | none, some _, h | some _, none, h => by simp [peekWord] at h
+  | some _, some _, h => by simpa [peekWord] using h
+
+/-- Successive presence/value pairs encode a list of optional binary tape symbols. -/
+@[expose] public def tagCells (cells : List (Option Bool)) : List Bool :=
+  cells.flatMap peekWord
+
+/-- Each cell contributes two bits. -/
+@[simp] public theorem length_tagCells (cells : List (Option Bool)) :
+    (tagCells cells).length = 2 * cells.length := by
+  rw [tagCells, List.length_flatMap_of_forall_length_eq (k := 2) (fun _ _ => rfl), Nat.mul_comm]
+
+/-- The presence/value encoding determines the entire list of cells. -/
+public theorem tagCells_injective : Function.Injective tagCells :=
+  List.flatMap_injective_of_forall_length_eq (k := 2) (by decide) (fun _ => rfl) peekWord_injective
 
 /-- The states of `peekInput`: before writing the first and the second cell. -/
 public inductive PeekState
@@ -103,15 +125,12 @@ public theorem transformsTapesAt_peekInput :
       ⟨some .second, p, fun _ => Function.update (tapeOfList (ws 0)) 0 (some a.isSome),
         fun _ => 1, out⟩ := by
     rw [runFrom_one, step_of_state rfl, inputSymbol_eq_inputSymbolAt]
-    refine Cfg.ext ?_ ?_ ?_ ?_ ?_ <;> (try funext _) <;>
-      simp [peekInput, Action.apply, wordsCfgAt, a, Fin.fin_one_eq_zero]
+    tm_step [peekInput, wordsCfgAt, Fin.fin_one_eq_zero]
   have h₂ : peekInput.runFrom (wordsCfgAt input p (some peekInput.q₀) ws out) 2 =
       wordsCfgAt input p none (Function.update ws 0 (peekWord a ++ w)) out := by
-    rw [show 2 = 1 + 1 from rfl, runFrom_add, h₁, runFrom_one, step_of_state rfl,
-      inputSymbol_eq_inputSymbolAt]
-    refine Cfg.ext ?_ ?_ ?_ ?_ ?_ <;> (try funext j) <;>
-      simp [peekInput, Action.apply, wordsCfgAt, a, Fin.fin_one_eq_zero, hw, peekWord,
-        tapeOfList_update_two]
+    rw [runFrom_succ, h₁, step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+    tm_step [peekInput, wordsCfgAt, a, Fin.fin_one_eq_zero, hw, peekWord,
+      tapeOfList_update_two]
   refine ⟨p, Function.update ws 0 (peekWord a ++ w), [], by rw [h₂, List.append_nil],
     ⟨rfl, by simp [hw, a], rfl⟩, ?_⟩
   rw [MultiTapeNTM.RunPath.space, Fin.sum_univ_one]
@@ -137,6 +156,15 @@ public def moveInput : MultiTapeTM 1 Bool Unit :=
     { inputTape := moveOfCell (work 0), workTapes := fun _ => (none, 0), output := none,
       state := none }
 
+/-- At an arbitrary configuration, the move register changes only the input head. -/
+public theorem runFrom_moveInput {input : List Bool} (c : Cfg 1 Bool Unit input) :
+    moveInput.runFrom (c.withState (some moveInput.q₀)) 1 =
+      { c with
+        state := none
+        inputPos := moveInputPos c.inputPos (moveOfCell (c.workTapeSymbols 0)) } := by
+  rw [runFrom_one, step_of_state rfl]
+  tm_step [moveInput, Cfg.withState]
+
 /-- **Moving the input head**: `moveInput` moves the input head by the move at the start of the
 word on its tape, and changes nothing else. -/
 public theorem transformsTapesAt_moveInput :
@@ -146,10 +174,8 @@ public theorem transformsTapesAt_moveInput :
   rintro input p ws out -
   have h₁ : moveInput.runFrom (wordsCfgAt input p (some moveInput.q₀) ws out) 1 =
       wordsCfgAt input (moveInputPos p (moveOfCell (ws 0).head?)) none ws out := by
-    rw [runFrom_one, step_of_state rfl]
-    refine Cfg.ext ?_ ?_ ?_ ?_ ?_ <;> (try funext _) <;>
-      simp [moveInput, Action.apply, wordsCfgAt, Cfg.workTapeSymbols, tapeOfList_zero,
-        Fin.fin_one_eq_zero]
+    simpa only [wordsCfgAt, Cfg.withState, Cfg.workTapeSymbols, tapeOfList_zero] using
+      runFrom_moveInput (wordsCfgAt input p (none : Option Unit) ws out)
   refine ⟨_, ws, [], by rw [h₁, List.append_nil], ⟨rfl, rfl, rfl⟩, ?_⟩
   exact space_le_of_workTapePos_const _ _ fun m hm => by
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hm with rfl | rfl

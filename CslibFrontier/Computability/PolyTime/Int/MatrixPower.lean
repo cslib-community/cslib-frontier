@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -10,10 +10,6 @@ module
 public import CslibFrontier.Computability.PolyTime.Int.DotProduct
 public import CslibFrontier.Computability.PolyTime.Int.Table
 public import Mathlib.Data.Matrix.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -32,7 +28,8 @@ bounded-iteration rule. Thus exponentially large integer magnitudes do not becom
 
 ## Main results
 
-* `Cslib.IntTable.size_getD_powerColumn_le`: linear growth of coordinate bit lengths.
+* `Cslib.IntTable.size_of_mem_powerColumn_le`, `Cslib.IntTable.size_getD_powerColumn_le`: linear
+  growth of coordinate bit lengths.
 * `Cslib.IntTable.powerColumn_ofFn`: agreement with ordinary finite matrix powers.
 * `Cslib.IntTable.computableInPolyTime_mulVec`: uniform native matrix-vector multiplication.
 * `Cslib.IntTable.computableInPolyTime_powerColumn`: uniform native matrix-power columns.
@@ -111,7 +108,9 @@ private theorem size_dotProduct_le {a v : List ℤ} {b c : ℕ}
         (Nat.add_le_add (size_getD_le ha i) (size_getD_le hv i)))
   simpa only [List.length_map, List.length_range] using h
 
-private theorem size_of_mem_powerColumn_le {rows : List (List ℤ)} {b : ℕ}
+/-- With at most `b` magnitude bits per matrix entry, every stored coordinate of
+`powerColumn rows steps seed` has at most `1 + steps * (b + dimension.size)` magnitude bits. -/
+theorem size_of_mem_powerColumn_le {rows : List (List ℤ)} {b : ℕ}
     (hrows : ∀ row ∈ rows, ∀ z ∈ row, z.natAbs.size ≤ b) (steps seed : ℕ) :
     ∀ z ∈ powerColumn rows steps seed,
       z.natAbs.size ≤ 1 + steps * (b + rows.length.size) := by
@@ -156,12 +155,9 @@ time. The dimension is the runtime row count; no rectangularity premise is requi
     (hv : ComputableInPolyTime v encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => mulVec (rows x) (v x)) encIn (encList encIntBin) := by
   unfold mulVec
-  apply ComputableInPolyTime.mapWithInput hrows
-  exact ComputableInPolyTime.listDotProduct.comp
-    (show ComputableInPolyTime
-      (fun p : α × List ℤ => ((rows p.1).length, p.2, v p.1))
-      (encPair encIn (encList encIntBin))
-      (encPair encUnary (encPair (encList encIntBin) (encList encIntBin))) by fun_prop)
+  exact ComputableInPolyTime.mapWithInput hrows
+    (ComputableInPolyTime.listDotProduct.comp
+      (g := fun p : α × List ℤ => ((rows p.1).length, p.2, v p.1)) (by fun_prop))
 
 /-- Compute stored integer matrix-power columns in native polynomial time, uniformly in the
 binary-integer table and the unary step count and seed index. -/
@@ -188,11 +184,9 @@ binary-integer table and the unary step count and seed index. -/
     have hentry : ∀ row ∈ rows x, ∀ z ∈ row,
         z.natAbs.size ≤ (encIntTable (rows x)).length := by
       intro row hrow z hz
-      have h₁ : (encIntBin z).length ≤ (encList encIntBin row).length :=
-        SizedListEncoding.length_elem_le row z hz
-      have h₂ : (encList encIntBin row).length ≤ (encIntTable (rows x)).length :=
-        SizedListEncoding.length_elem_le (rows x) row hrow
-      have h := h₁.trans h₂
+      have h : (encIntBin z).length ≤ (encIntTable (rows x)).length :=
+        (SizedListEncoding.length_elem_le row z hz : _ ≤ (encList encIntBin row).length).trans
+          (SizedListEncoding.length_elem_le (rows x) row hrow)
       rw [length_encIntBin] at h
       omega
     apply (length_enc_powerColumn_le hentry i (seed x)).trans

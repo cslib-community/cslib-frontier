@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.CommunityDetection.Program
 public import CslibFrontier.Algorithms.CommunityDetection.PowerAnalysis
-public import CslibFrontier.Probability.StochasticBlockModel.Recovery
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Foundations.Data.List.Lookup
-import Mathlib.Algebra.Order.Floor.Semiring
+import CslibFrontier.Probability.StochasticBlockModel.Recovery
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -58,13 +57,13 @@ private theorem choose_integer_parameters (p q : I) (hpq : (q : ℝ) < p) :
   obtain ⟨D, hD⟩ := exists_nat_gt (32 / gap p q)
   have hlarge : 32 < (D : ℝ) * gap p q := (div_lt_iff₀ hd).mp hD
   have hm₀ : 0 ≤ midpoint p q := by
-    have hp := p.2.1
-    have hq := q.2.1
+    have hp := p.property.1
+    have hq := q.property.1
     dsimp [Cslib.Probability.StochasticBlockModel.midpoint]
     linarith
   have hm₁ : midpoint p q ≤ 1 := by
-    have hp := p.2.2
-    have hq := q.2.2
+    have hp := p.property.2
+    have hq := q.property.2
     dsimp [Cslib.Probability.StochasticBlockModel.midpoint]
     linarith
   refine ⟨D, ⌊(D : ℝ) ^ 2 * midpoint p q⌋₊, hlarge.le, ?_, ?_⟩
@@ -133,7 +132,7 @@ private theorem recoverInput_correct_on_good_events {n : ℕ}
     by_contra h
     have hz : params.resolution = 0 := Nat.eq_zero_of_not_pos h
     norm_num [hz] at hresolution
-  have hd : gap p q ≤ 1 / 2 := by dsimp [gap]; linarith [p.2.2, q.2.1]
+  have hd : gap p q ≤ 1 / 2 := by dsimp [gap]; linarith [p.property.2, q.property.1]
   obtain ⟨hn, hbudget⟩ := power_size_parameters hD hresolution hd hsize
   simp only [recoverInput_ofGraph, List.getD_ofFn]
   have hrecover :

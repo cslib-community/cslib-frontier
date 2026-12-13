@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Hadamard
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 
@@ -115,11 +116,8 @@ variable [Fintype ι] [Fintype κ]
 `⟨x ⊗ y, a ⊗ b⟩ = ⟨x, a⟩ ⟨y, b⟩`. -/
 theorem hadamardCode_tensor_tensor (x a : ι → Bool) (y b : κ → Bool) :
     hadamardCode (tensor x y) (tensor a b) = (hadamardCode x a && hadamardCode y b) := by
-  rw [← Bool.mul_eq_and, hadamardCode_apply, hadamardCode_apply, hadamardCode_apply, dotProduct,
-    dotProduct, dotProduct, sum_mul_sum, ← Fintype.sum_prod_type']
-  refine Fintype.sum_congr _ _ fun p => ?_
-  simp only [tensor_apply, ← Bool.mul_eq_and]
-  ring
+  sum_ring [← Bool.mul_eq_and, hadamardCode_apply, dotProduct, Fintype.sum_prod_type,
+    tensor_apply]
 
 /-- **The inner product with a combination of rows**: the inner product of `w` with the sum of the
 `A e` for the `e` with `k e = true` is the sum of the inner products of `w` with those `A e`, that
@@ -216,13 +214,9 @@ theorem eq_tensor_of_lt_tensorTestAcceptance {f : (ι → Bool) → Bool}
   set c' : (ι → Bool) → (ι → Bool) → (ι × ι → Bool) → ℝ := fun y z t =>
     if selfCorrect g (tensor y z) t = hadamardCode w (tensor y z) then 1 else 0
   have hD : 𝔼 y, 𝔼 z, D y z ≤ 3 / 4 := by
-    have hM : ∃ k, (w + tensor x x) k = true := by
-      by_contra hc
-      refine hw (funext fun k => ?_)
-      have hk := not_exists.1 hc k
-      revert hk
-      simp only [Pi.add_apply, Bool.add_eq_xor]
-      cases w k <;> cases tensor x x k <;> simp
+    have hM : ∃ k, (w + tensor x x) k = true := (Function.ne_iff.1 hw).imp fun k => by
+      dsimp only [Pi.add_apply]
+      cases w k <;> cases tensor x x k <;> decide
     have hpt (y z : ι → Bool) : D y z =
         1 - if hadamardCode (w + tensor x x) (tensor y z) = true then 1 else 0 := by
       simp only [D, hadamardCode_add_left, hadamardCode_tensor_tensor]

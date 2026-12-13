@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Network
+public import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 public import Mathlib.Basic.Finite.Sigma
 public import Mathlib.Basic.Finite.Sum
 public import Mathlib.SetTheory.Cardinal.NatCard
@@ -132,7 +133,7 @@ variable {c}
 
 /-- The signal read by a consumer. -/
 def consumed : Consumer c → Signal c
-  | .inl a => ⟨(c.program.lines a.1.1).wires a.1.2, .arg a.1.2 a.2⟩
+  | .inl a => ⟨(c.program.lines a.val.1).wires a.val.2, .arg a.val.2 a.property⟩
   | .inr o => ⟨c.outputs o, .output o⟩
 
 variable (c) in
@@ -149,13 +150,11 @@ abbrev Junction : Type :=
 variable (c) in
 /-- Junctions correspond to consumers. -/
 noncomputable def junctionEquiv : Junction c ≃ Consumer c :=
-  (Equiv.sigmaCongrRight fun w =>
-      (Finite.equivFin {t : Consumer c // consumed t = w}).symm).trans
-    (Equiv.sigmaFiberEquiv consumed)
+  Equiv.sigmaFinFiberEquiv consumed
 
 /-- The consumer of a junction reads the signal of the junction. -/
 @[simp] theorem consumed_junctionEquiv (j : Junction c) : consumed (junctionEquiv c j) = j.1 :=
-  ((Finite.equivFin {t : Consumer c // consumed t = j.1}).symm j.2).2
+  Equiv.apply_sigmaFinFiberEquiv consumed j
 
 /-- The junction of a consumer belongs to the signal it reads. -/
 @[simp] theorem fst_junctionEquiv_symm (t : Consumer c) :
@@ -224,21 +223,21 @@ instance : Finite (Edge c) :=
 
 /-- The vertex that consumes through a consumer: a gate vertex or an output vertex. -/
 def owner : Consumer c → Vertex c
-  | .inl a => .signal ⟨.gate a.1.1, a.2⟩
+  | .inl a => .signal ⟨.gate a.val.1, a.property⟩
   | .inr o => .output o
 
 /-- The vertex feeding a junction: the signal itself for its first junction, and the previous
 junction of the chain otherwise. -/
-def feeder : Junction c → Vertex c
-  | ⟨w, ⟨0, _⟩⟩ => .signal w
-  | ⟨w, ⟨k + 1, hk⟩⟩ => .junction ⟨w, ⟨k, Nat.lt_of_succ_lt hk⟩⟩
+def feeder (j : Junction c) : Vertex c :=
+  (fiberPredecessor consumed j).elim .signal .junction
 
 /-- No junction feeds itself. -/
 theorem feeder_ne_junction : ∀ j : Junction c, feeder j ≠ .junction j
   | ⟨_, ⟨0, _⟩⟩, h => by cases h
-  | ⟨_, ⟨k + 1, _⟩⟩, h => by
-    have := congrArg (fun j : Junction c => (j.2 : ℕ)) (Vertex.junction.inj h)
-    simp at this
+  | ⟨w, ⟨i + 1, hi⟩⟩, h => by
+    have hj : (⟨w, ⟨i, Nat.lt_of_succ_lt hi⟩⟩ : Junction c) = ⟨w, ⟨i + 1, hi⟩⟩ :=
+      Vertex.junction.inj h
+    exact (Nat.lt_succ_self i).ne (congrArg (fun j : Junction c => j.2.val) hj)
 
 /-- The source of an edge. -/
 def src : Edge c → Vertex c
@@ -318,7 +317,7 @@ private theorem signal_of_src_eq_junction :
 
 /-- An edge entering the vertex of a signal delivers one of the argument slots of its gate. -/
 theorem exists_slot_of_tgt_eq_signal {e : Edge c} {w : Signal c} (h : tgt e = .signal w) :
-    ∃ a : Slot c, Wire.gate a.1.1 = w.1 ∧ e = deliverEdge (.inl a) := by
+    ∃ a : Slot c, Wire.gate a.val.1 = w.val ∧ e = deliverEdge (.inl a) := by
   rcases e with j | j
   · cases h
   · change owner (junctionEquiv c j) = _ at h
@@ -420,23 +419,14 @@ variable {I Acc}
 /-- The values of the circuit satisfy the network: every edge carries the value of its
 signal. -/
 theorem satisfies_trace {x : Fin n → U} (hx : ∀ o, c.eval I x o ∈ Acc o) :
-    (network c I Acc).Satisfies x fun e => c.program.trace I x e.signal.1 := by
-  intro v
-  cases v with
-  | signal w =>
-    obtain ⟨w, hw⟩ := w
-    change c.program.trace I x w = emit I ⟨w, hw⟩ x _
-    cases w with
-    | input i => rfl
-    | gate g =>
-      rw [Program.trace_gate]
-      simp only [emit, argEdge, signal_deliverEdge, consumed]
-  | junction j =>
-    intro e he
-    change c.program.trace I x e.signal.1 = c.program.trace I x j.1.1
-    rw [signal_of_src_eq_junction he]
-  | output o =>
-    change c.program.trace I x (outEdge c o).signal.1 ∈ Acc o
+    (network c I Acc).Satisfies x fun e => c.program.trace I x e.signal.val := by
+  rintro (⟨_ | g, hw⟩ | j | o)
+  · rfl
+  · change c.program.trace I x (.gate g) = emit I ⟨.gate g, hw⟩ x _
+    rw [Program.trace_gate]
+    simp only [emit, argEdge, signal_deliverEdge, consumed]
+  · exact fun e he => congrArg (c.program.trace I x ∘ Subtype.val) (signal_of_src_eq_junction he)
+  · change c.program.trace I x (outEdge c o).signal.val ∈ Acc o
     rw [signal_deliverEdge]
     exact hx o
 
@@ -447,10 +437,14 @@ include hα
 
 /-- In a satisfying assignment, the feed edges along the chain of junctions of a signal carry
 the value of its first edge. -/
-private theorem feed_eq_head (w : Signal c) :
-    ∀ (k : ℕ) (hk : k < fanout c w), α (.feed ⟨w, ⟨k, hk⟩⟩) = α (head w)
-  | 0, _ => rfl
-  | k + 1, hk => (hα (.junction ⟨w, ⟨k, by omega⟩⟩) _ rfl).trans (feed_eq_head w k _)
+private theorem feed_eq_head (w : Signal c) (k : ℕ) (hk : k < fanout c w) :
+    α (.feed ⟨w, ⟨k, hk⟩⟩) = α (head w) :=
+  eq_fiberValue_of_eq_predecessor consumed (α ∘ head) (α ∘ Edge.feed)
+    (fun ⟨w, ⟨i, hi⟩⟩ => by
+      cases i with
+      | zero => rfl
+      | succ i => exact hα (.junction ⟨w, ⟨i, Nat.lt_of_succ_lt hi⟩⟩) _ rfl)
+    ⟨w, ⟨k, hk⟩⟩
 
 /-- In a satisfying assignment, every edge carries the value of the first edge of its
 signal. -/
@@ -472,8 +466,8 @@ private theorem head_eq_trace :
 
 /-- **Uniqueness.** A satisfying assignment puts on every edge the value of its signal in the
 circuit. -/
-theorem eq_trace (e : Edge c) : α e = c.program.trace I x e.signal.1 :=
-  (eq_head hα e).trans (head_eq_trace hα _ e.signal.2)
+theorem eq_trace (e : Edge c) : α e = c.program.trace I x e.signal.val :=
+  (eq_head hα e).trans (head_eq_trace hα _ e.signal.property)
 
 end Satisfying
 
@@ -481,12 +475,12 @@ end Satisfying
 is accepted and the assignment puts on every edge the value of its signal in the circuit. -/
 theorem satisfies_iff {x : Fin n → U} {α : Edge c → U} :
     (network c I Acc).Satisfies x α ↔
-      (∀ o, c.eval I x o ∈ Acc o) ∧ α = fun e => c.program.trace I x e.signal.1 := by
-  refine ⟨fun hα => ⟨fun o => ?_, funext (eq_trace hα)⟩, ?_⟩
-  · have h : α (outEdge c o) ∈ Acc o := hα (.output o)
-    rwa [eq_trace hα, signal_deliverEdge] at h
-  · rintro ⟨hx, rfl⟩
-    exact satisfies_trace hx
+      (∀ o, c.eval I x o ∈ Acc o) ∧ α = fun e => c.program.trace I x e.signal.val :=
+  ⟨fun hα => ⟨fun o => by
+      have h : α (outEdge c o) ∈ Acc o := hα (.output o)
+      rwa [eq_trace hα, signal_deliverEdge] at h,
+    funext (eq_trace hα)⟩,
+   fun ⟨hx, h⟩ => h ▸ satisfies_trace hx⟩
 
 /-- **Exactness.** The network accepts exactly the inputs on which every output `o` of the
 circuit lies in `Acc o`. -/
@@ -512,28 +506,23 @@ at `P` and like `y` elsewhere. Then the outputs of `z` are those of `x` at the o
 `P`, and those of `y` at the others. -/
 theorem eval_splice {P : Set (Vertex c)} {x y z : Fin n → U}
     (hcut : ∀ e ∈ (graph c).edgeCut P,
-      c.program.trace I x e.signal.1 = c.program.trace I y e.signal.1)
+      c.program.trace I x e.signal.val = c.program.trace I y e.signal.val)
     (hzx : EqOn z x ((network c I fun _ => univ).readIn P))
     (hzy : EqOn z y ((network c I fun _ => univ).readIn P)ᶜ) (o : Fin m) :
     (Vertex.output o ∈ P → c.eval I z o = c.eval I x o) ∧
       (Vertex.output o ∉ P → c.eval I z o = c.eval I y o) := by
-  have hx : (network c I fun _ => univ).Satisfies x fun e => c.program.trace I x e.signal.1 :=
-    satisfies_trace fun _ => mem_univ _
-  have hy : (network c I fun _ => univ).Satisfies y fun e => c.program.trace I y e.signal.1 :=
-    satisfies_trace fun _ => mem_univ _
-  obtain ⟨γ, hγ, hγx, hγy⟩ := hx.splice hy hcut hzx hzy
-  -- Every value at the output `o` is read off the edge delivering it.
-  have hval : ∀ v, c.program.trace I v (outEdge c o).signal.1 = c.eval I v o := fun v => by
-    rw [signal_deliverEdge]
-    rfl
+  obtain ⟨γ, hγ, hγx, hγy⟩ :=
+    (satisfies_trace (I := I) (Acc := fun _ => univ) (x := x) fun _ => mem_univ _).splice
+      (satisfies_trace fun _ => mem_univ _) hcut hzx hzy
   have htgt : (network c I fun _ => univ).tgt (outEdge c o) = .output o := tgt_deliverEdge _
-  rw [← hval z, ← eq_trace hγ, ← hval x, ← hval y]
+  -- Every value at the output `o` is read off the edge delivering it.
+  have hval (v) : c.eval I v o = c.program.trace I v (outEdge c o).signal.val := by
+    rw [signal_deliverEdge]; rfl
+  simp only [hval, ← eq_trace hγ]
   refine ⟨fun ho => hγx (Or.inr (htgt ▸ ho)), fun ho => ?_⟩
   by_cases ht : outEdge c o ∈ (network c I fun _ => univ).touching P
   · -- The edge reaches into `P` from outside, so it lies on the cut.
-    have hsrc : src (outEdge c o) ∈ P := ht.resolve_right fun h => ho (htgt ▸ h)
-    refine (hγx ht).trans (hcut _ ?_)
-    exact fun h => ho (htgt ▸ h.mp hsrc)
+    exact (hγx ht).trans (hcut _ fun h => ho (htgt ▸ h.mp (ht.resolve_right (mt (htgt ▸ ·) ho))))
   · exact hγy ht
 
 end Cslib.Circuits.Frontier.Compiler

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -41,11 +41,11 @@ example : (RecoveryInput.mk 4 4 (List.replicate 16 true)).cleanup [0, 1, 2, 3] =
     [0, 1, 2, 3] := by decide
 
 example : ComputableInPolyTime (fun p : ℕ × List ℤ => largestIndices p.1 p.2)
-    (encPair encUnary (encList encIntBin)) (encList encUnary) := by
+    (encProd encUnary (encList encIntBin)) (encList encUnary) := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : RecoveryInput × List ℕ => p.1.cleanup p.2)
-    (encPair encRecoveryInput (encList encUnary)) (encList encUnary) := by
+    (encProd encRecoveryInput (encList encUnary)) (encList encUnary) := by
   fun_prop
 
 -- A separate binary-natural client does not capture the input in its comparison.
@@ -54,7 +54,7 @@ example : ComputableInPolyTime
     (encList encNat) (encList encNat) := by
   have hrel : ComputableInPolyTime
       (fun p : (List ℕ × ℕ) × ℕ => decide (p.1.2 ≤ p.2))
-      (encPair (encPair (encList encNat) encNat) encNat) encBool :=
+      (encProd (encProd (encList encNat) encNat) encNat) encBool :=
     ComputableInPolyTime.binary_le.comp
       (g := fun p : (List ℕ × ℕ) × ℕ => (p.1.2, p.2)) (by fun_prop)
   exact ComputableInPolyTime.mergeSortWithInput

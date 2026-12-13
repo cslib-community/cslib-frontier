@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorSharp
 public import CslibFrontier.Algorithms.PlantedClique.PolyTime
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # A native hybrid eigenvector solver for all large clique sizes
@@ -31,7 +31,6 @@ distinct algorithm from the literal Algorithm A in [AlonKrivelevichSudakov1998],
 ## Main results
 
 * `computableInPolyTime_recoverHybridEigenvectorInput`: a uniform native certificate.
-* `prob_recoverHybridEigenvectorInput_ne_le`: the fixed-planted-set failure bound.
 * `searchProblem_recoverHybridEigenvectorInput_failure_le`: recovery under any hidden-set prior.
 * `searchProblem_hybridEigenvector_hasPPTSolver`: one fixed strict PPT program for the family.
 -/
@@ -60,9 +59,7 @@ recovery output on every dense input, with no probabilistic or spectral promise.
 
 private theorem sqrt_size_of_large_branch {n k : ℕ} (h : 1048576 * n ≤ k ^ 2) :
     1024 * Real.sqrt n ≤ (k : ℝ) := by
-  have h' : (1048576 : ℝ) * n ≤ (k : ℝ) ^ 2 := by exact_mod_cast h
-  nlinarith [Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ),
-    Nat.cast_nonneg (α := ℝ) k]
+  cast_nlinarith only [h, Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ)]
 
 private theorem sparse_of_small_branch {n k : ℕ} (hn : 2 ^ 64 ≤ n)
     (h : ¬1048576 * n ≤ k ^ 2) : 4096 * k ≤ n := by
@@ -93,9 +90,7 @@ private theorem base_error_le_sharp (n k : ℕ) :
   unfold eigenvectorSharpError
   linarith [Real.exp_pos (-(n : ℝ) / 16777216)]
 
-/-- Every fixed planted set of size at least `(51 / 7) √n` is recovered by the native hybrid
-with the stated exponential error, once `n ≥ 2 ^ 64`. There is no upper bound on the clique size. -/
-theorem prob_recoverHybridEigenvectorInput_ne_le {n : ℕ} (S : Finset (Fin n))
+private theorem prob_recoverHybridEigenvectorInput_ne_le {n : ℕ} (S : Finset (Fin n))
     (hnlarge : 2 ^ 64 ≤ n) (hsize : 51 / 7 * Real.sqrt n ≤ (S.card : ℝ)) :
     ((Cslib.Probability.PMF.uniformOfFintype (Coins n)).toOuterMeasure
       {ω : Coins n | vertexSet n (recoverHybridEigenvectorInput
@@ -144,9 +139,7 @@ universal probability bound one for every other parameter, including dimension z
     ENNReal.ofReal (eigenvectorSharpError n k)
   else 1
 
-/-- The fixed native hybrid function meets its total failure budget under every hidden-set
-prior, including parameters outside the numerical success regime. -/
-theorem recoverHybridEigenvectorInput_failure_le {n k : ℕ}
+private theorem recoverHybridEigenvectorInput_failure_le {n k : ℕ}
     (prior : PMF {S : Finset (Fin n) // S.card = k}) :
     (searchProblem prior).experiment (fun G => PMF.pure
       (vertexSet n (recoverHybridEigenvectorInput (RecoveryInput.ofGraph G k)))) false ≤

@@ -94,7 +94,7 @@ example : ∃ A : CNF ℕ → List ℕ, ComputableInPolyTime A encCNF (encList e
   exact ⟨A, hA, (hspec allSigns (by decide)).1⟩
 
 -- The certificate for an arbitrary variable encoding, at binary naturals.
-example : ComputableInPolyTime (johnson (V := ℕ)) (encList (encList (encPair encNat encBool)))
+example : ComputableInPolyTime (johnson (V := ℕ)) (encList (encList (encProd encNat encBool)))
     (encList encNat) :=
   computableInPolyTime_johnson encNat
 

@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-! Dependent and canonical-order finite tables with unbounded words, an empty alphabet, and no
 indices. -/
@@ -93,7 +94,7 @@ private theorem computableInPolyTime_wordFamily :
 example :
     ComputableInPolyTime
       (fun p : List Bool × Fin 3 => wordFamily p.1 p.2)
-      (encPair encBits (encFinEnum (Fin 3))) encBits :=
+      (encProd encBits (encFinEnum (Fin 3))) encBits :=
   finFn_apply'
     (computableInPolyTime_wordFamily.comp (fst encBits (encFinEnum (Fin 3))))
     (snd encBits (encFinEnum (Fin 3)))

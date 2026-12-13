@@ -13,11 +13,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 public meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeLifts
 public meta import Lean.Elab.Command
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveParser
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveChild
+public meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveRecursive
 
 /-!
-# Encodings of non-recursive inductive types
+# Encodings of inductive types
 
 `enc_inductive eT : T where | c₁ : e₁₁, e₁₂ | c₂ | …` declares the encoding of an inductive type
 whose constructors take explicit, non-recursive fields. A value is mapped to a right-nested sum
@@ -49,17 +54,63 @@ convention above, with a declaration-specific `defsWithUnderscore` exemption.
 The `toSum` and constructor rules are `scoped` `fun_prop` rules, as for `enc_structure`. The case
 rule is stated for an input paired with the value, as `ComputableInO.sumElimSnd` is.
 
-The command does not inspect the declaration for recursion, and it derives no recursive
-encodings: each field encoding must already be available as an ordinary term, and the generated
-certificates are relative to those encodings. A recursive field is accepted only when such an
-encoding is supplied, for example `encUnary` for the field of `Nat.succ`. Fields that are
-propositions, indices or implicit arguments are not supported.
+The original form preserves its sum-of-tuples words and all its rules. Supplying an existing
+encoding for a recursive field, such as `encUnary` for `Nat.succ`, retains this original behavior.
+Use `_` to request the flat recursive representation described below.
 
-Before declaring anything, the command checks that `T` is an inductive type without parameters or
+For the original form, the command checks that `T` is an inductive type without parameters or
 indices, that every constructor is listed once in declaration order, and that each has no
 implicit field and one encoding per field, of the field's type. A wrong type or constructor list
 is reported at `T`, with the expected list; a wrong field is reported at its constructor or
 encoding.
+
+## Direct recursion with uniform parameters
+
+Write explicit uniform parameters before the colon, as for `enc_structure`, apply the family to
+them, and mark directly recursive fields with `_`:
+
+```
+enc_inductive encTerm (n : ℕ) : Term n where
+  | const : encIntBin
+  | var : (encFinEnum (Fin n))
+  | add : _, _
+  | mul : _, _
+```
+
+The encoded value type currently lies in `Type`, as required by the native codec and loop APIs.
+Higher-universe phantom parameters are allowed when the value type stays small.
+Type parameters and their encodings are also explicit binders, for example `(α : Type)` and
+`(eα : α ↪ List Bool)`. Every generated declaration takes these arguments in the same order.
+Parameters select the family and scalar encodings; they are not serialized. Nonrecursive fields,
+including previously encoded families such as `Term n` inside `Formula n`, always name their
+chosen embeddings. No encoding or decoder is inferred from a typeclass.
+
+Each constructor contributes one token containing its nonrecursive fields in declaration order.
+The token uses a right-nested sum tag: constructor `i` of `c` has `i` leading `true` bits and a
+`false` bit unless it is last. Its scalar tuple frames every field except the last; an empty
+payload is `encUnit`. The preorder stream then lists the recursive children's streams in
+recursive-field order. `encList` frames each token once; entire child streams are never framed
+again. Zero-child constructors still contribute one token.
+
+`eT_tokens`, `eT_nodes`, and `eT_leafSize` expose the stream, constructor count, and sum of the
+chosen scalar word lengths. `eT_length` gives the exact sum of token-frame lengths.
+`eT_length_le` bounds bit size by `(2 * (c + m) + 1) * nodes + 4 * leafSize`, where `m` is the
+maximum number of scalar fields in one constructor. The bound counts scalar *words*, including
+a cross-family encoding's complete word, and is independent of recursive depth.
+
+Constructor equations and native assembly rules preserve separate argument time and charged
+workspace bounds. Recognition and field extraction operate on encoded values without scalar
+decoders. `eT_decodeTokens` parses typed tokens; strict bit-word decoding additionally requires
+explicit `PartialDecoder` witnesses for the scalar embeddings. These supply both decoding and
+native polynomial-time certificates, including output space, on malformed as well as valid words.
+An arbitrary field embedding supplies neither. No generated rule certifies arbitrary recursive
+functions, evaluation, folds, or induction hypotheses merely from the existence of the encoding.
+
+Preflight rejects genuine indices, fields depending on earlier constructor fields, proof or
+implicit fields, mutual recursion, nested recursion, and recursive fields with changed parameters,
+before emitting any declarations. Constructor arity is unrestricted; both empty constructors and
+multiple recursive fields mixed with scalar fields are supported.
+
 -/
 
 public meta section
@@ -73,6 +124,20 @@ type `T`: constructor `c₁` with fields encoded by `e₁` and `e₂`, and const
 fields. Constructors are listed in declaration order. -/
 syntax (name := encInductive) (docComment)? "enc_inductive " ident " : " ident " where"
   (" | " ident (" : " term:max,+)?)+ : command
+
+/-- Explicit uniform parameters and field encodings for a flat recursive inductive encoding.
+Write `_` for every directly recursive field. -/
+syntax (name := encInductiveParameterized) (docComment)? "enc_inductive " ident
+  (" (" ident " : " term ")")+ " : " term " where"
+  (" | " ident (" : " term:max,+)?)+ : command
+
+/-- Elaborate explicit uniform parameters and field choices through the recursive generator. -/
+@[command_elab encInductiveParameterized] def elabEncInductiveParameterized : CommandElab :=
+    fun stx => do
+  let `($[$doc:docComment]? enc_inductive $eT:ident $[($ps:ident : $pts:term)]* : $T:term where
+      $[ | $cs:ident $[: $ess,*]?]*) := stx | throwUnsupportedSyntax
+  let encss : Array (Array Term) := ess.map fun o => (o.map (·.getElems)).getD #[]
+  Internal.elabRecursiveInductive doc eT ps (pts.map (⟨·⟩)) T cs encss
 
 private def app (base : Name) (suffix : String) : Ident :=
   mkIdent (base.appendAfter suffix)
@@ -121,12 +186,12 @@ private def tuple (ts : Array Term) : MacroM Term := do
     r ← `(($t, $r))
   return r
 
-/-- The right-nested `encPair` of `es`, or `encUnit` for none. -/
+/-- The right-nested `encProd` of `es`, or `encUnit` for none. -/
 private def tupleEnc (es : Array Term) : MacroM Term := do
   if es.isEmpty then return ← `(encUnit)
   let mut r := es.back!
   for e in es.pop.reverse do
-    r ← `(encPair $e $r)
+    r ← `(encProd $e $r)
   return r
 
 /-- Inject `t` as summand `i` of a right-nested sum of `n` summands. -/
@@ -168,6 +233,8 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
   let name := eT.getId
   let n := cs.size
   let encss : Array (Array Term) := ess.map fun o => (o.map (·.getElems)).getD #[]
+  if encss.any (·.any (·.raw.isOfKind ``Lean.Parser.Term.hole)) then
+    return ← Internal.elabRecursiveInductive doc eT #[] #[] (⟨T.raw⟩) cs encss
   checkConstructors T cs encss
   let payloads ← liftMacroM <| encss.mapM tupleEnc
   -- the encoding of the sum of the payloads
@@ -327,7 +394,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
         (enc := encBits) false).comp $raw)
       let wanted ← if j < i then pure bit else
         `((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool) Bool.not).comp $bit)
-      test ← `((ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+      test ← `((ComputableInDegree.of_finite (encIn := encProd encBool encBool)
         (encMid := encBool) (fun p : Bool × Bool => p.1 && p.2)).comp (($test).prod $wanted))
       raw ← `((ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).comp $raw)
     if i == 0 && n > 1 then
@@ -399,24 +466,24 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
       let mut word := raw
       if field > 0 then
         for _ in [0:field - 1] do
-          word ← `((ComputableInDegree.of_dropFrame (f := dropFrame)
+          word ← `((ComputableInDegree.of_dropDelimited (f := dropDelimited)
             (encIn := encBits) (encMid := encBits) (fun _ => rfl)).comp $word)
         if field < encss[i]!.size then
-          word ← `((ComputableInDegree.of_unframe (f := unframe)
+          word ← `((ComputableInDegree.of_undelimit (f := undelimit)
             (encIn := encBits) (encMid := encBits) (fun _ => rfl)).comp $word)
       let someWord ← `((ComputableInDegree.const (encIn := $eT) (encMid := encBool) true).append
         $word (fun _ => rfl))
       if i == 0 && n > 1 && (field == 0 || encss[i]!.size == 1) then
         elabCommand (← `(@[scoped fun_prop] public theorem
           $(app projection.getId "_deg"):ident :
-          ComputableInDegree $projection $eT (encOption $out) 1 1 :=
+          ComputableInDegree $projection $eT (encSilentOption $out) 1 1 :=
           ((ComputableInO.getLeft?_deg $(payloads[0]!) $(rests[1]!)).comp
             $(app name "_toSum_deg")).of_enc_eq (fun v => by
               cases v <;> rfl)))
       else
         elabCommand (← `(@[scoped fun_prop] public theorem
           $(app projection.getId "_deg"):ident :
-          ComputableInDegree $projection $eT (encOption $out) 1 1 := by
+          ComputableInDegree $projection $eT (encSilentOption $out) 1 1 := by
           have hn : ComputableInDegree (fun _ : $T => ([] : List Bool)) $eT encBits 1 1 :=
             (ComputableInDegree.const (encMid := encBits) []).mono
           exact ((($(app matcher.getId "_deg")).ite
@@ -424,9 +491,9 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
               (fun v => by
                 cases v <;>
                   simp [$projection:ident, $matcher:ident, $applyName:ident, $toSum:ident,
-                    encBits, unframe_frame_append, dropFrame_frame_append]
+                    encBits, undelimit_delimit_append, dropDelimited_delimit_append]
                 all_goals rfl)))
-      linearViews projection eT (← `(encOption $out)) projection.getId
+      linearViews projection eT (← `(encSilentOption $out)) projection.getId
   -- case analysis on the payloads
   let elim := app name "_elim"
   let fN (i : Nat) := mkIdent (Name.mkSimple s!"f{i}")
@@ -453,7 +520,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     rb := rb.push (← `(bracketedBinder| {$(TN i) $(SN i) : π × $(argTys[i]!) → ℕ}))
   for i in [0:n] do
     rb := rb.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInO $(gN i) (encPair $encP $(payloads[i]!)) $encE $(TN i) $(SN i))))
+      ($(hN i) : ComputableInO $(gN i) (encProd $encP $(payloads[i]!)) $encE $(TN i) $(SN i))))
   let a := mkIdent `a
   let lam (F : Nat → Ident) (i : Nat) : CommandElabM Term := `(fun $a => $(F i) ($p.1, $a))
   let fs ← (Array.range n).mapM (lam gN)
@@ -468,15 +535,15 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     nested ← `(ComputableInO.sumElimSnd $(hN i) $nested)
   elabCommand (← `(public theorem $(app name "_elim_inO"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $rb* :
-      ComputableInO (fun $p : π × $T => $fnTerm) (encPair $encP $eT) $encE
-        (fun $p => $nLit * (encPair $encP $eT $p).length + $tTerm)
-        fun $p => $nLit * (encPair $encP $eT $p).length + $sTerm := by
+      ComputableInO (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
+        (fun $p => $nLit * (encProd $encP $eT $p).length + $tTerm)
+        fun $p => $nLit * (encProd $encP $eT $p).length + $sTerm := by
     refine (($nested).of_encIn_eq (fun q : π × $T => (q.1, $toSum q.2)) fun _ => rfl).mono_le
       ?_ ?_ <;>
     · rintro ⟨q, v⟩
       cases v <;>
       simp only [Function.comp_apply, $elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-        Sum.elim_inr, length_encPair, encSum_inl, encSum_inr, List.length_cons] <;>
+        Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] <;>
       omega))
   -- The case space contract charges precisely the selected branch's workspace. Its time
   -- function is existential, independently for every branch.
@@ -487,13 +554,13 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     spaceBinders := spaceBinders.push (← `(bracketedBinder| {$(SN i) : π × $(argTys[i]!) → ℕ}))
   for i in [0:n] do
     spaceBinders := spaceBinders.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInSpace $(gN i) (encPair $encP $(payloads[i]!)) $encE $(SN i))))
+      ($(hN i) : ComputableInSpace $(gN i) (encProd $encP $(payloads[i]!)) $encE $(SN i))))
     unpack := unpack.push (← `(tactic| obtain ⟨$(TN i), $(hN i)⟩ := $(hN i).exists_inO))
   let hs : Array Term := (Array.range n).map fun i => hN i
   elabCommand (← `(public theorem $(app name "_elim_inSpace"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $spaceBinders* :
-      ComputableInSpace (fun $p : π × $T => $fnTerm) (encPair $encP $eT) $encE
-        (fun $p => $nLit * (encPair $encP $eT $p).length + $sTerm) := by
+      ComputableInSpace (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
+        (fun $p => $nLit * (encProd $encP $eT $p).length + $sTerm) := by
     $unpack:tactic*
     exact ComputableInSpace.of_inO ($(app name "_elim_inO") $hs*)))
   -- Polynomial elimination reuses the arbitrary-resource case machine. Each branch clock is
@@ -512,24 +579,24 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     pb := pb.push (← `(bracketedBinder| {$(gN i) : π × $(argTys[i]!) → ε}))
   for i in [0:n] do
     pb := pb.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInPolyTime $(gN i) (encPair $encP $(payloads[i]!)) $encE)))
+      ($(hN i) : ComputableInPolyTime $(gN i) (encProd $encP $(payloads[i]!)) $encE)))
     clocks := clocks.push (← `(tactic|
       obtain ⟨$(dN i), $(eN i), $(hN i)⟩ := $(hN i).exists_degree))
     proofs := proofs.push (← `($(hN i).inO))
     clockFs := clockFs.push (← `(fun $a =>
-      ((encPair $encP $(payloads[i]!) ($p.1, $a)).length + 1) ^ $(dN i)))
+      ((encProd $encP $(payloads[i]!) ($p.1, $a)).length + 1) ^ $(dN i)))
     let selectors ← (Array.range n).mapM fun j => do
       if i == j then
-        `(fun $a => ((encPair $encP $(payloads[j]!) ($p.1, $a)).length + 1) ^ $(dN i))
+        `(fun $a => ((encProd $encP $(payloads[j]!) ($p.1, $a)).length + 1) ^ $(dN i))
       else `(fun _ => (0 : ℕ))
     let selected := Syntax.mkApp elim (#[← `($p.2)] ++ selectors)
     estimates := estimates.push (← `(tactic|
       have $(bN i) : ∀ $p : π × $T, $selected ≤
-          ((encPair $encP $eT $p).length + 1) ^ $(dN i) := by
+          ((encProd $encP $eT $p).length + 1) ^ $(dN i) := by
         rintro ⟨q, v⟩
         cases v <;>
           simp only [$elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-            Sum.elim_inr, length_encPair, encSum_inl, encSum_inr, List.length_cons] <;>
+            Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] <;>
           first | omega | (apply Nat.pow_le_pow_left; omega)))
     facts := facts.push (← `(tactic| have := $(bN i) (q, v)))
     envelope ← `(($envelope).add
@@ -537,17 +604,17 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
   let selectedClock := Syntax.mkApp elim (#[← `($p.2)] ++ clockFs)
   elabCommand (← `(public theorem $(app name "_elim_polyTime"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $pb* :
-      ComputableInPolyTime (fun $p : π × $T => $fnTerm) (encPair $encP $eT) $encE := by
+      ComputableInPolyTime (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE := by
     $clocks:tactic*
     $estimates:tactic*
-    have hb : PolyBounded (fun $p : π × $T => (encPair $encP $eT $p).length)
-        (fun $p => $nLit * (encPair $encP $eT $p).length + $selectedClock) :=
+    have hb : PolyBounded (fun $p : π × $T => (encProd $encP $eT $p).length)
+        (fun $p => $nLit * (encProd $encP $eT $p).length + $selectedClock) :=
       ($envelope).mono (by
       rintro ⟨q, v⟩
       $facts:tactic*
       cases v <;>
         simp only [$elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-          Sum.elim_inr, length_encPair, encSum_inl, encSum_inr, List.length_cons] at * <;>
+          Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] at * <;>
         omega)
     exact ($(app name "_elim_inO") $proofs*).computableInPolyTime hb hb))
 

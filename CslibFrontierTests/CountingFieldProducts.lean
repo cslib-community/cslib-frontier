@@ -30,7 +30,7 @@ open Cslib Cslib.Complexity Turing.MultiTapeTM
 def factor (x : List Bool × List Bool) : ℕ := BitString.binaryValue x.2 + 1
 
 private theorem factor_polyTime :
-    ComputableInPolyTime factor (encPair encBits encBits) encNat := by
+    ComputableInPolyTime factor (encProd encBits encBits) encNat := by
   unfold factor
   fun_prop
 

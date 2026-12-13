@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -59,7 +56,7 @@ theorem isPPTOn_gameOn {Msg : Type} {encMsg : Msg ↪ List Bool}
       (encChallengePairInput encMsg) encBool)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => encrypt n pk msg))
     {adversary : AdversaryOf Msg} (hadversary : AdversaryOf.IsPPT encMsg adversary)
@@ -67,10 +64,7 @@ theorem isPPTOn_gameOn {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hbit : ComputableInPolyTime bit input encBool) :
     IsPPTOn input encBool (fun a => gameOn valid keyGen encrypt adversary (bit a) (n a)) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  unfold gameOn
-  ppt
+  realize_ppt [gameOn]
 
 /-- The unrestricted chosen-message experiment has a strict clock in the full encoded caller
 input. -/
@@ -78,7 +72,7 @@ input. -/
 theorem isPPTOn_game {Msg : Type} {encMsg : Msg ↪ List Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => encrypt n pk msg))
     {adversary : AdversaryOf Msg} (hadversary : AdversaryOf.IsPPT encMsg adversary)
@@ -99,14 +93,8 @@ theorem AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List Bool}
       (encChallengePairInput encMsg) encBool)
     {adversary : AdversaryOf Msg} (hadversary : AdversaryOf.IsPPT encMsg adversary) :
     AdversaryOf.IsPPT encMsg (adversary.restrict valid) where
-  choose := by
-    have hchoose := hadversary.choose
-    unfold Probability.IsPPT AdversaryOf.restrict
-    ppt
-  guess := by
-    have hguess := hadversary.guess
-    unfold AdversaryOf.restrict
-    ppt
+  choose := by realize_ppt [AdversaryOf.restrict]
+  guess := by realize_ppt [AdversaryOf.restrict]
 
 /-- Unrestricted IND-CPA implies IND-CPA under every polynomial-time admissibility predicate. -/
 theorem INDCPAOf.indcpaOn {Msg : Type} {encMsg : Msg ↪ List Bool}
@@ -128,17 +116,16 @@ theorem INDCPAOf.wordINDCPA
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     (h : INDCPAOf encBits keyGen encrypt) :
     WordINDCPA keyGen encrypt :=
-  h.indcpaOn (ComputableInPolyTime.of_tidy (by polytime))
+  h.indcpaOn (by realize_ppt)
 
 /-- Strict PPT key generation supplies an executable unary polynomial bounding the total public
 and secret key material on every supported execution. No width function is assumed computable. -/
 theorem exists_keyLength_bound {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen) :
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen) :
     ∃ c d : ℕ,
       ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary ∧
       ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
         keys.1.length + keys.2.length ≤ c * (n + 1) ^ d := by
-  simp only [Turing.MultiTapeTM.computableInPolyTime_iff_computableTidilyInPolyTime]
   obtain ⟨c, d, hlength⟩ := hkeyGen.length_le
   refine ⟨c, d, by fun_prop, fun n keys hkeys => ?_⟩
   have hbound := hlength n keys hkeys

@@ -27,7 +27,7 @@ open Equiv RotationCertificate
 /-- The literal vertex merge joins exactly the two selected components, and no others.
 The selected vertices may already belong to one component. -/
 theorem sameComponent_mergeGraph_iff_join {G : Graph} (h k : Dart G)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1) (a b : Dart G) :
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (a b : Dart G) :
     SameComponent (mergeGraph h k) (mergeDartEquiv h k a).vertex
       (mergeDartEquiv h k b).vertex ↔
       SameComponent G a.vertex b.vertex ∨
@@ -47,8 +47,8 @@ theorem sameComponent_mergeGraph_iff_join {G : Graph} (h k : Dart G)
   have hj (d f : Dart G)
       (he : (e d).vertex = (e f).vertex) : join (key d) = join (key f) := by
     rw [vertex_mergeDartEquiv, vertex_mergeDartEquiv,
-      Function.update_id_apply_eq_iff] at he
-    apply (Function.update_id_apply_eq_iff _ _ _ _).mpr
+      Cslib.ForMathlib.Function.update_id_apply_eq_iff] at he
+    apply (Cslib.ForMathlib.Function.update_id_apply_eq_iff _ _ _ _).mpr
     rcases he with he | ⟨hd, hf⟩ | ⟨hd, hf⟩
     · exact Or.inl (hvertex d f he)
     · exact Or.inr (Or.inl ⟨hvertex d h hd, hvertex f k hf⟩)
@@ -71,7 +71,8 @@ theorem sameComponent_mergeGraph_iff_join {G : Graph} (h k : Dart G)
           simpa only [e, ← mergeDartEquiv_reverse, Equiv.symm_apply_apply] using
             congrArg join ((hkey d d.reverse).mpr (sameComponent_reverse hG d))) hc
     change join (key (e.symm (e a))) = join (key (e.symm (e b))) at hh
-    simp only [e.symm_apply_apply, join, Function.update_id_apply_eq_iff, hkey] at hh
+    simp only [e.symm_apply_apply, join, Cslib.ForMathlib.Function.update_id_apply_eq_iff,
+      hkey] at hh
     rcases hh with hh | ⟨ha, hb⟩ | ⟨ha, hb⟩
     · exact Or.inl hh
     · exact Or.inr (Or.inl ⟨ha, hb.symm⟩)
@@ -83,7 +84,7 @@ theorem sameComponent_mergeGraph_iff_join {G : Graph} (h k : Dart G)
 
 /-- The component of the first merged corner is exactly the union of the two old ones. -/
 theorem sameComponent_mergeGraph_left_iff {G : Graph} (h k : Dart G)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1) (b : Dart G) :
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (b : Dart G) :
     SameComponent (mergeGraph h k) (mergeDartEquiv h k h).vertex
       (mergeDartEquiv h k b).vertex ↔
       SameComponent G h.vertex b.vertex ∨ SameComponent G k.vertex b.vertex := by
@@ -99,7 +100,7 @@ theorem sameComponent_mergeGraph_left_iff {G : Graph} (h k : Dart G)
 
 /-- Components disjoint from both selected corners retain precisely their old darts. -/
 theorem sameComponent_mergeGraph_unaffected_iff {G : Graph} (h k : Dart G)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1) (a b : Dart G)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (a b : Dart G)
     (ha : ¬ SameComponent G a.vertex h.vertex)
     (hb : ¬ SameComponent G a.vertex k.vertex) :
     SameComponent (mergeGraph h k) (mergeDartEquiv h k a).vertex

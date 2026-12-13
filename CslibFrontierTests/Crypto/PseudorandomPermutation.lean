@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Crypto.Computational.LubyRackoff
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -32,6 +33,9 @@ For the finite experiments, a one-query adversary run against a deterministic or
 oracle's reply. The switching lemma gives it no advantage between a uniform permutation and a
 uniform function, so its PRF and PRP advantages coincide up to zero. Lifted to the bidirectional
 interface it asks the forward direction.
+
+Corollary 4.5 needs no restriction on the key length: the three-round Luby–Rackoff cipher of a
+pseudorandom function, whose keys have `3 * n` bits, is a secure PRF on its `2 * n`-bit blocks.
 
 At `D = Bool`, the adversary that asks the permutation at `false` and at `true` and accepts when
 the replies differ always accepts against a uniform permutation, and accepts with probability
@@ -158,13 +162,26 @@ example {Key D : Type} [Fintype Key] [Nonempty Key] [Fintype D] [DecidableEq D] 
   calc (Q.choose 2 : ℝ) / Fintype.card D ≤ ((Q : ℝ) ^ 2 / 2) / Fintype.card D := by gcongr
     _ = (Q : ℝ) ^ 2 / (2 * Fintype.card D) := by ring
 
--- Length-preserving Corollary 4.5 follows from `BlockCipher.prp_iff_pseudorandomFunctionOver`.
+-- For `n`-bit keys and blocks, a block cipher is a PRP iff it is a `PseudorandomFunction`.
 example {E : BlockCipher} (hkey : E.keyLen = id) (hblock : E.blockLen = id) :
     E.PRP ↔ PseudorandomFunction (fun key query => E.encrypt key.length key query) := by
-  have hiff := BlockCipher.prp_iff_pseudorandomFunctionOver hkey
+  have hiff := BlockCipher.prp_iff_pseudorandomFunctionOver_of_keyLen_eq_id hkey
     (by rw [hblock]; exact negligible_inv_two_pow)
   rw [hblock] at hiff
   exact hiff
+
+-- Corollary 4.5 applies to the Luby–Rackoff cipher, whose keys have `3 * n` bits: it is a secure
+-- PRF on its `2 * n`-bit blocks, as the proof of Boneh–Shoup Theorem 4.9 uses.
+example {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
+    Game.Indistinguishable
+      (fun adversary n => ProbComp.eval
+        ((lubyRackoffCipher family hfamily.polyTime hfamily.length_eq).prpRealGame adversary n))
+      (fun adversary n =>
+        ProbComp.eval (prfIdealGame (fun n => 2 * n) (fun n => 2 * n) adversary n))
+      (Probability.IsOraclePPT encBool) :=
+  (BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame
+    (negligible_inv_two_pow_comp_of_le fun n => by dsimp only [lubyRackoffCipher]; omega)).mp
+    hfamily.prp_lubyRackoffCipher
 
 -- The lifted adversary asks the forward direction of the bidirectional oracle.
 example (π : Equiv.Perm Bool) :
@@ -186,8 +203,16 @@ private noncomputable def oneBitCipher : BlockCipher where
   blockLen_polyTime := ComputableInPolyTime.const 1
   encrypt _ key block := List.zipWith Bool.xor (key ++ [false]) block
   decrypt _ key block := List.zipWith Bool.xor (key ++ [false]) block
-  encrypt_polyTime := by polytime
-  decrypt_polyTime := by polytime
+  encrypt_polyTime := by
+    have hp := ComputableInPolyTime.id'
+      (encIn := encProd encUnary (encProd encBits encBits))
+    exact ComputableInPolyTime.bitsZipWithInput Bool.xor
+      (hp.snd'.fst'.bitsAppend (ComputableInPolyTime.const [false])) hp.snd'.snd'
+  decrypt_polyTime := by
+    have hp := ComputableInPolyTime.id'
+      (encIn := encProd encUnary (encProd encBits encBits))
+    exact ComputableInPolyTime.bitsZipWithInput Bool.xor
+      (hp.snd'.fst'.bitsAppend (ComputableInPolyTime.const [false])) hp.snd'.snd'
   length_encrypt _ key block _ hblock := by
     simp [List.length_zipWith, hblock]
   length_decrypt _ key block _ hblock := by
@@ -309,20 +334,20 @@ private noncomputable def distinctOneBitQuery : OracleDistinguisher := fun _ _ =
 
 private theorem distinctOneBitQuery_isOraclePPT : IsOraclePPT encBool distinctOneBitQuery := by
   have hq₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => [false])
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   have hq₁ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × List Bool => [true])
-      (encPair (encPair encUnary encBits) encBits) encBits := by polytime
+      (encProd (encProd encUnary encBits) encBits) encBits := by polytime
   have hlim₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => (1 : ℕ))
-      (encPair encUnary encBits) encUnary := by polytime
+      (encProd encUnary encBits) encUnary := by polytime
   have hlim₁ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × List Bool => (1 : ℕ))
-      (encPair (encPair encUnary encBits) encBits) encUnary := by polytime
+      (encProd (encProd encUnary encBits) encBits) encUnary := by polytime
   have hout : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × List Bool => decide (p.1.2 = p.2))
-      (encPair (encPair (encPair encUnary encBits) encBits) encBits) encBool := by
+      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool := by
     polytime
   unfold distinctOneBitQuery
-  exact ((IsOraclePPTOn.query_take' () hq₀ hlim₀).bind_with
-    ((IsOraclePPTOn.query_take' () hq₁ hlim₁).bind_with hout.isOraclePPTOn)).isOraclePPT
+  exact ((IsOraclePPTOn.query_take () hq₀ hlim₀).bind_with
+    ((IsOraclePPTOn.query_take () hq₁ hlim₁).bind_with hout.isOraclePPTOn)).isOraclePPT
 
 private def funOneBitEquiv : (BitString 1 → BitString 1) ≃ Bool × Bool where
   toFun t := (t (BitString.ofList 1 [false]) 0, t (BitString.ofList 1 [true]) 0)
@@ -489,24 +514,47 @@ example :
   simp only [hinverse, PMF.bind_map, Function.comp_def, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
     BEq.rfl, PMF.bind_const]
 
+-- Beyond `Bool`: on `Fin 3` (`|Fin 3| = 3`), `strongAdaptiveInverseHitTest 0 (· + 1)` is `2`-query
+-- bounded and achieves exact advantage `1 / 3 = (2).choose 2 / |Fin 3|`.
+example :
+    (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1)).IsQueryBounded 2 ∧
+      Game.advantage
+          (ProbComp.eval
+            (PRP.strongIdealExperiment (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1))))
+          ((ProbOracleComp.runWith forgetfulAnswer
+            (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1)) []).map Prod.fst) =
+        (1 / 3 : NNReal) := by
+  refine ⟨PRP.isQueryBounded_strongAdaptiveInverseHitTest _ _, ?_⟩
+  rw [PRP.advantage_strongAdaptiveInverseHitTest (0 : Fin 3) (step := (· + 1)) (by decide)]
+  simp
+
+-- When `|D| = 1` (`Unit`), forward and bidirectional switching distributions coincide for any
+-- adversary without any query bound, giving exact `0` advantage.
+example (A : PRF.Adversary Unit Unit) (B : PRP.StrongAdversary Unit) :
+    ProbComp.eval (PRP.idealExperiment A) = ProbComp.eval (PRF.idealExperiment A) ∧
+      Game.advantage (ProbComp.eval (PRP.strongIdealExperiment B))
+        ((ProbOracleComp.runWith forgetfulAnswer B []).map Prod.fst) = 0 := by
+  refine ⟨PRP.eval_idealExperiment_eq_prfIdealExperiment_of_subsingleton A, ?_⟩
+  rw [PRP.eval_strongIdealExperiment_eq_forgetful_of_subsingleton B, Game.advantage_self]
+
 -- A request of the wrong length is answered `[]` without a typed query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (true, [true]) = pure [] :=
-  strongBitStringCodec_wordOracle_of_length_ne oracle true (by decide)
+    (strongBitStringCodec 2).functionOracle oracle (true, [true]) = pure [] :=
+  strongBitStringCodec_functionOracle_of_length_ne oracle true (by decide)
 
 -- A request of the block length asks the typed query on the same channel.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (true, [true, false]) =
+    (strongBitStringCodec 2).functionOracle oracle (true, [true, false]) =
       (List.ofFn : BitString 2 → List Bool) <$>
         oracle (.inverse (BitString.ofList 2 [true, false])) :=
-  strongBitStringCodec_wordOracle_of_length oracle true rfl
+  strongBitStringCodec_functionOracle_of_length oracle true rfl
 
 -- On channel `false` it asks the forward query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (false, [true, false]) =
+    (strongBitStringCodec 2).functionOracle oracle (false, [true, false]) =
       (List.ofFn : BitString 2 → List Bool) <$>
         oracle (.forward (BitString.ofList 2 [true, false])) :=
-  strongBitStringCodec_wordOracle_of_length oracle false rfl
+  strongBitStringCodec_functionOracle_of_length oracle false rfl
 
 end Switching
 

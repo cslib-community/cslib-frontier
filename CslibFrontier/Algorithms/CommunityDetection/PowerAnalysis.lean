@@ -142,7 +142,7 @@ theorem recoverPower_sample_eq_or_not_of_bounds (params : PowerParameters) (p q 
   let M := integerMatrix params (sample ω)
   let T := Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ))
   have hd : 0 < gap p q := by dsimp [gap]; linarith
-  have hd1 : gap p q ≤ 1 := by dsimp [gap]; linarith [p.2.2, q.2.1]
+  have hd1 : gap p q ≤ 1 := by dsimp [gap]; linarith [p.property.2, q.property.1]
   have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   have hD0 : 0 < D := Nat.cast_pos.mpr hD
   have hS : 0 < S := sq_pos_of_pos hD0

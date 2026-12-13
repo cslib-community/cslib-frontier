@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Space
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
@@ -51,19 +52,8 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 /-- Majority counting is decidable in polynomial space by evaluating the exact count in binary
 and comparing it with the threshold [AroraBarak09]. -/
-theorem PP_subset_PSPACE : PP enc ⊆ PSPACE enc := by
-  intro A hA
-  obtain ⟨f, hf, p, hA⟩ := mem_PP_iff_exists_SharpP.mp hA
-  have hpow : ComputableInPolyTime (fun a => 2 ^ p.eval (enc a).length) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (by fun_prop)
-  have hdouble : ComputableInPolyTime (fun n : ℕ => 2 * n) encNat encNat := by
-    fun_prop
-  have htest := (ComputableInPolySpace.of_polyTime
-    ComputableInPolyTime.binary_lt).comp
-      ((ComputableInPolySpace.of_polyTime hpow).prod
-        ((ComputableInPolySpace.of_polyTime hdouble).comp
-          (SharpP.computableInPolySpace hf)))
-  exact ⟨_, htest, fun a => by simpa using hA a⟩
+theorem PP_subset_PSPACE : PP enc ⊆ PSPACE enc :=
+  (PP_subset_PPWithOracle ∅ enc).trans (PPWithOracle_subset_PSPACE (P_subset_PSPACE empty_mem_P))
 
 /-- Testing whether a fixed modulus divides a #P count is in polynomial space. A quotient has
 at most one more bit than the verifier's certificate length, even for moduli zero and one. -/
@@ -72,22 +62,22 @@ theorem coModP_subset_PSPACE (k : ℕ) : coModP k enc ⊆ PSPACE enc := by
   obtain ⟨f, hf, hA⟩ := mem_coModP_iff_exists_SharpP.mp hA
   obtain ⟨p, hp⟩ := SharpP.exists_le_two_pow hf
   have hleft : ComputableInPolySpace (fun x : α × List Bool => f x.1)
-      (encPair enc encBits) encNat :=
+      (encProd enc encBits) encNat :=
     (SharpP.computableInPolySpace hf).comp
       (.of_polyTime (ComputableInPolyTime.fst _ _))
   have hright : ComputableInPolyTime (fun x : α × List Bool => k * ofBits x.2)
-      (encPair enc encBits) encNat := by
+      (encProd enc encBits) encNat := by
     have hread := ComputableInPolyTime.bitsToNat
     fun_prop
   have htest : ComputableInPolySpace (fun x : α × List Bool =>
       decide (f x.1 ≤ k * ofBits x.2) && decide (k * ofBits x.2 ≤ f x.1))
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
     have hle := ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_le
     exact (ComputableInPolySpace.of_polyTime ComputableInPolyTime.bool_and).comp
       ((hle.comp (hleft.prod (.of_polyTime hright))).prod
         (hle.comp ((ComputableInPolySpace.of_polyTime hright).prod hleft)))
   have hB : {x : α × List Bool | f x.1 = k * ofBits x.2} ∈
-      PSPACE (encPair enc encBits) :=
+      PSPACE (encProd enc encBits) :=
     ⟨_, htest, fun x => by
       simp only [Set.mem_ofPred_eq, Bool.and_eq_true, decide_eq_true_eq]
       exact le_antisymm_iff⟩

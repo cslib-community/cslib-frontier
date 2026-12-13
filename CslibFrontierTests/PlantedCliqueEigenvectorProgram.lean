@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -17,27 +17,9 @@ The two-vertex check identifies the filter of the ordinary adjacency matrix. The
 star makes the maximizing column differ from the first column and exercises signed entries and
 stable selection among tied maximizing columns. Missing edges, ignored diagonal bits and the
 empty-dimensional fallback have explicit computational checks.
-
-The native certificate client varies the dense input and unary iteration count together.
 -/
 
-set_option linter.privateModule false
-
-open Cslib.Algorithms.PlantedClique Turing.MultiTapeTM
-
-example : ComputableInPolyTime
-    (fun p : RecoveryInput × ℕ => eigenvectorPowerColumn p.1 p.2)
-    (encPair encRecoveryInput encUnary) (encList encIntBin) := by
-  fun_prop
-
-example : ComputableInPolyTime
-    (fun p : RecoveryInput × ℕ => recoverEigenvectorPowerInput p.1 p.2)
-    (encPair encRecoveryInput encUnary) (encList encUnary) := by
-  fun_prop
-
-example (x : RecoveryInput) (steps : ℕ) :
-    (eigenvectorPowerColumn x steps).length = x.vertexCount :=
-  length_eigenvectorPowerColumn x steps
+open Cslib.Algorithms.PlantedClique
 
 set_option linter.hashCommand false
 

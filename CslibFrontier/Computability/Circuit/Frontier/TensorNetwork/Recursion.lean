@@ -112,20 +112,16 @@ open Polynomial Finset
 
 namespace Cslib.Circuits.Frontier
 
-open ContractionSchedule (nodePrecision)
-
-/-- The subring `ℤ_(2)` of rationals with odd denominator. -/
-local notation "ℤ₍₂₎" => Valuation.integer (Rat.padicValuation 2)
+open ContractionSchedule (nodePrecision modeWeight)
+open scoped TensorNetwork
 
 /-! ### Node precisions -/
 
 /-- A node of positive multiplicity has valuation below `u`. -/
 theorem padicValInt_lt_of_taperMult_pos_left {u h : ℕ} {t : ℤ} (hq : 0 < taperMult u h t) :
     padicValInt 2 t < u := by
-  unfold taperMult at hq
   by_contra hc
-  rw [Nat.sub_eq_zero_of_le (not_lt.mp hc), mul_zero] at hq
-  exact lt_irrefl 0 hq
+  simp [taperMult, Nat.sub_eq_zero_of_le (not_lt.mp hc)] at hq
 
 /-- A node of positive multiplicity has valuation below `u`, so below `a` when `u ≤ a`. -/
 theorem padicValInt_lt_of_taperMult_pos {u h a : ℕ} {t : ℤ} (hq : 0 < taperMult u h t)
@@ -204,7 +200,7 @@ theorem deformedContraction_eq_sum_nodeSplitting [Fintype V] [DecidableEq V] [De
     (hia : padicValInt 2 t < a) :
     N.deformedContraction side (cauchyValueMatrix κ ζ a t Q.packet fun e => Q.slot e) =
       ∑ β ∈ modeBudget
-          (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) × Fin p => (Z.2.2 : ℕ) + 1) p,
+          (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1))) p) p,
         ∏ g, ((nodeSplitting N side hsrc htgt Q κ ζ hp ht hia).child β g).contraction :=
   deformedContraction_cauchyValueMatrix_eq_sum (group := packingGroup side Q ⟨_, hia⟩)
     (packet := Q.packet) (slot := fun e => Q.slot e) (sym := fun q => Q.symbols q ⟨_, hia⟩)
@@ -288,8 +284,9 @@ theorem exists_recoverFromValues_eq_add_of_children (N : TensorNetwork B Bool V 
     (v : ℤ → Fin n → B)
     (hv : ∀ t (ht : t ∈ recoveryNodes a) (hq : 0 < taperMult u h t) k,
       Ideal.Quotient.mk (nodeIdeal B (Fintype.card E) a h p t) (v t k) =
-        ∑ β ∈ modeBudget (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) ×
-            Fin (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+        ∑ β ∈ modeBudget
+            (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1)))
+              (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)))
             (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)),
           ∏ g, ((callSplitting B hB N side hsrc htgt Q p u h hua ht hq (ζ k)).child β
             g).contraction) :
@@ -394,8 +391,9 @@ noncomputable def nodeValue (rec : ContractionOracle B) (N : TensorNetwork B Boo
     (side : V → Bool) (hsrc : ∀ e, side (N.src e) = true) (htgt : ∀ e, side (N.tgt e) = false)
     {a r : ℕ} (Q : PacketPacking.Packing N.src N.tgt a r) (p u h : ℕ) (hua : u ≤ a) {t : ℤ}
     (ht : t ∈ recoveryNodes a) (hq : 0 < taperMult u h t) (z : B) : B :=
-  ∑ β ∈ modeBudget (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) ×
-      Fin (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+  ∑ β ∈ modeBudget
+      (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1)))
+        (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)))
       (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)),
     ∏ g, rec.evalLift ((callSplitting B hB N side hsrc htgt Q p u h hua ht hq z).child β g)
       Sum.isLeft
@@ -409,8 +407,9 @@ theorem mk_nodeValue {rec : ContractionOracle B} (hrec : rec.Correct)
     (z : B) :
     Ideal.Quotient.mk (nodeIdeal B (Fintype.card E) a h p t)
         (nodeValue B hB rec N side hsrc htgt Q p u h hua ht hq z) =
-      ∑ β ∈ modeBudget (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) ×
-          Fin (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+      ∑ β ∈ modeBudget
+          (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1)))
+            (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)))
           (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)),
         ∏ g, ((callSplitting B hB N side hsrc htgt Q p u h hua ht hq z).child β g).contraction := by
   simp only [nodeValue, map_sum, map_prod, ContractionOracle.mk_evalLift hrec]
@@ -460,7 +459,7 @@ theorem exists_callValue_eq_add {rec : ContractionOracle B} (hrec : rec.Correct)
     push_cast
     rfl
   refine ⟨⟨b, hb⟩, ?_⟩
-  rw [callValue, dite_eq_left (by rw [hx']; exact (N.contraction + 2 ^ p * ⟨b, hb⟩).2)]
+  rw [callValue, dite_eq_left (hx' ▸ (N.contraction + 2 ^ p * ⟨b, hb⟩).property)]
   exact Subtype.ext hx'
 
 end Call
@@ -486,21 +485,19 @@ theorem rowsToColumnsLE_child {Δ a : ℕ} {slot : E → ℕ} (hrow : ∀ v, #{e
   src_le := by
     rintro (v | q)
     · rw [S.card_child_src_inl]
-      by_cases hv : S.side v.1
-      · have h0 : #{e | N.tgt e = v.1} = 0 := card_eq_zero.mpr <| filter_eq_empty_iff.mpr
-          fun e _ he => by
-            have := S.side_tgt e
-            rw [he, hv] at this
-            exact absurd this (by decide)
-        rw [h0, add_zero]
-        exact hrow _
-      · have h0 : #{e | N.src e = v.1} = 0 := card_eq_zero.mpr <| filter_eq_empty_iff.mpr
-          fun e _ he => by
-            have := S.side_src e
-            rw [he] at this
-            exact hv this
+      cases hv : S.side v.val
+      · have h0 : #{e | N.src e = v.val} = 0 := by
+          refine card_eq_zero.mpr (filter_eq_empty_iff.mpr fun e _ he => ?_)
+          rw [← he, S.side_src] at hv
+          cases hv
         rw [h0, zero_add]
         exact hcol _
+      · have h0 : #{e | N.tgt e = v.val} = 0 := by
+          refine card_eq_zero.mpr (filter_eq_empty_iff.mpr fun e _ he => ?_)
+          rw [← he, S.side_tgt] at hv
+          cases hv
+        rw [h0, add_zero]
+        exact hrow _
     · rw [S.card_child_src_inr]
       exact Nat.zero_le _
   tgt_le := by
@@ -677,20 +674,15 @@ contraction modulo `2 ^ p`, for every schedule and depth. -/
 theorem exists_contractRec_eq_add (hpts : Pairwise fun k l => IsUnit (pts k - pts l)) (d n m : ℕ)
     (N : TensorNetwork B Bool (Fin n) (Fin m)) (side : Fin n → Bool) (p : ℕ) :
     ∃ c : B, contractRec B hB sched pts d n m N side p = N.contraction + 2 ^ p * c := by
-  induction m using Nat.strong_induction_on generalizing d n p with
-  | _ m ih =>
-  rw [contractRec]
-  split
-  · exact ⟨0, by simp⟩
-  · rename_i θ _
-    split_ifs with hθ
-    · obtain ⟨hu, huM, hua, hh, hh', hn⟩ := hθ.admissible
-      refine exists_callValue_eq_add B hB (fun n' m' N' side' p' => ?_) N side hθ.side_src
-        hθ.side_tgt _ hu (by simpa using huM) hua (by simpa using hh) (by simpa using hh') _
-        (fun k l hkl => hpts fun h => hkl (Fin.castLE_injective _ h)) (by simp)
-      split_ifs with hm
-      · exact ih m' hm (d + 1) n' N' side' p'
-      · exact ⟨0, by simp⟩
+  fun_induction contractRec B hB sched pts d n m N side p with
+  | case1 | case3 => exact ⟨0, by simp⟩ -- no parameters, or guard fails
+  | case2 d n m N side p θ _ hθ ih => -- active call
+    obtain ⟨hu, huM, hua, hh, hh', hn⟩ := hθ.admissible
+    refine exists_callValue_eq_add B hB (fun n' m' N' side' p' => ?_) N side hθ.side_src
+      hθ.side_tgt _ hu (by simpa using huM) hua (by simpa using hh) (by simpa using hh') _
+      (fun k l hkl => hpts fun h => hkl (Fin.castLE_injective _ h)) (by simp)
+    split_ifs with hm
+    · exact ih n' m' N' side' p' hm
     · exact ⟨0, by simp⟩
 
 /-- **The recursion computes the contraction modulo `2 ^ p`.** -/

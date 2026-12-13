@@ -13,8 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareReplay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Foundations.Data.Fin.Tuple
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.Linarith
@@ -61,26 +63,19 @@ private def tapes (k r : ℕ) : Fin (k + 1) ↪ Fin (k + r + 1) :=
 private theorem embed_initial (machine : MultiTapePTM k Bool State) (coins input : List Bool) :
     embed (tapes k r) (config (machine.initialConfig input) (tapeOfList coins) 0)
       (fun _ _ => none) (fun _ => 0) = initial k r coins input (some (some machine.initial)) := by
-  have hc : config (machine.initialConfig input) (tapeOfList coins) 0 =
+  have hcfg : config (machine.initialConfig input) (tapeOfList coins) 0 =
       wordsCfg input (some (some machine.initial)) (Fin.snoc (fun _ => []) coins) [] := by
-    refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;>
-      induction i using Fin.lastCases <;> simp [config, MultiTapeMachine.initialConfig, wordsCfg]
-  rw [hc]
-  simp only [initial]
-  have he := embed_wordsCfg (input := input) (tapes k r) (ws := fun _ => [])
-    (q := some (some machine.initial)) (out := [])
+    tm_step [config, MultiTapeMachine.initialConfig]
+  rw [hcfg]
+  simpa only [initial, tapeOfList_nil] using embed_wordsCfg (input := input) (tapes k r)
+    (ws := fun _ => []) (q := some (some machine.initial)) (out := [])
     (v := Fin.snoc (fun _ => []) coins) (ws' := Fin.snoc (fun _ => []) coins)
-    (by
-      intro j
-      induction j using Fin.lastCases <;>
-        simp [tapes, Fin.Embedding.snoc_last, Fin.Embedding.snoc_castSucc,
-          Function.Embedding.trans_apply, Fin.castAddEmb_apply])
-    (by
-      intro i hi
-      induction i using Fin.lastCases with
+    (fun j => by induction j using Fin.lastCases <;>
+      simp [tapes, Fin.Embedding.snoc_last, Fin.Embedding.snoc_castSucc,
+        Function.Embedding.trans_apply, Fin.castAddEmb_apply])
+    (fun i hi => by induction i using Fin.lastCases with
       | last => exact (hi ⟨Fin.last k, by simp [tapes, Fin.Embedding.snoc_last]⟩).elim
-      | cast i => simp)
-  simpa only [tapeOfList_nil] using he
+      | cast => simp)
 
 private theorem runFrom_initial (machine : MultiTapePTM k Bool State) (coins input : List Bool) :
     (machine.replay.extendTapes (tapes k r)).runFrom
@@ -88,8 +83,7 @@ private theorem runFrom_initial (machine : MultiTapePTM k Bool State) (coins inp
       embed (tapes k r)
         (stopped (machine.runClosedConfigFromCoins coins (machine.initialConfig input))
           (tapeOfList coins) coins.length) (fun _ _ => none) (fun _ => 0) := by
-  rw [← embed_initial machine coins input, ← embedHom_apply machine.replay, runFrom_map,
-    runFrom_replay, embedHom_apply]
+  rw [← embed_initial machine coins input, runFrom_embed, runFrom_replay]
 
 private noncomputable def compile (machine : MultiTapePTM k Bool State)
     (prepare : MultiTapeTM (r + 2) Bool PrepareState) :
@@ -118,16 +112,16 @@ private theorem runFrom_compile (machine : MultiTapePTM k Bool State)
   simp only [inCfgHom_apply, runFrom_initial] at hr
   have hq : (machine.replay.extendTapes (tapes k r)).inputFromTape.q₀ = some machine.initial := by
     simp [inputFromTape, MultiTapeTM.adapt, q₀_ofTr, replay]
-  have hm := runFrom_mark (k := k) (r := r) coins input outer
-  have hs := runFrom_seq (tm₁ := (machine.replay.extendTapes (tapes k r)).inputFromTape) hm rfl
+  have hs := runFrom_seq (tm₁ := (machine.replay.extendTapes (tapes k r)).inputFromTape)
+    (runFrom_mark (k := k) (r := r) coins input outer) rfl
     (by simpa only [hq, Cfg.withState, initial, wordsCfg, inCfg] using hr) rfl
-  have hp := runFrom_prepare (k := k) prepare coins input outer t s h
   have hqseq : ((markFlag (k + r + 1) (some true)).seq
       (machine.replay.extendTapes (tapes k r)).inputFromTape).q₀ =
         Sum.inl (markWork Bool (some true)).q₀ := by
     simp [MultiTapeTM.seq, MultiTapeTM.combine, q₀_ofTr, markFlag]
   have hc := runFrom_seq (tm₁ := (markFlag (k + r + 1) (some true)).seq
-      (machine.replay.extendTapes (tapes k r)).inputFromTape) hp rfl
+      (machine.replay.extendTapes (tapes k r)).inputFromTape)
+    (runFrom_prepare (k := k) prepare coins input outer t s h) rfl
     (by simpa [hqseq, Cfg.withState, Cfg.mapState, wordsCfg] using hs) rfl
   simpa [compile, initCfg_eq_wordsCfg, Cfg.mapState, wordsCfg, MultiTapeTM.seq,
     MultiTapeTM.combine, q₀_ofTr, finish, inCfg] using hc
@@ -141,26 +135,26 @@ theorem computableInDegree_runClosedCoins [Finite State]
     (machine : MultiTapePTM k Bool State) :
     ComputableInDegree
       (fun p : List Bool × List Bool => machine.runClosedCoins p.1 p.2)
-      (encPair encBits encBits) encBits 1 1 := by
+      (encProd encBits encBits) encBits 1 1 := by
   obtain ⟨r, PrepareState, _, prepare, c, hp⟩ :=
-    PairEncoding.exists_prepare encBits encBits (encPair encBits encBits)
-  let size (p : List Bool × List Bool) := (encPair encBits encBits p).length + 1
+    PairEncoding.exists_prepare encBits encBits (encProd encBits encBits)
+  let size (p : List Bool × List Bool) := (encProd encBits encBits p).length + 1
   let time (p : List Bool × List Bool) := c * size p + (2 + (p.1.length + 1))
   let n := k + r + 3
   let b := (n + 1) * (c + 5)
   have hraw : ComputableInTimeAndSpace
       (fun p : List Bool × List Bool => machine.runClosedCoins p.1 p.2)
-      (encPair encBits encBits) encBits (fun p => b * size p) (fun p => b * size p) := by
+      (encProd encBits encBits) encBits (fun p => b * size p) (fun p => b * size p) := by
     refine ⟨n, PrepareState ⊕ MarkWorkState ⊕ Option State, inferInstance,
       Replay.compile machine prepare, fun p => ?_⟩
-    have hr := Replay.runFrom_compile machine prepare p.1 p.2 (encPair encBits encBits p)
+    have hr := Replay.runFrom_compile machine prepare p.1 p.2 (encProd encBits encBits p)
       (c * size p) (c * size p) (hp p)
     have hh : ((Replay.compile machine prepare).runFrom
-        ((Replay.compile machine prepare).initCfg (encPair encBits encBits p))
+        ((Replay.compile machine prepare).initCfg (encProd encBits encBits p))
         (time p)).Halted := by
       rw [show time p = c * size p + (2 + (p.1.length + 1)) from rfl, hr]
       rfl
-    have hlen := length_le_encPair_left encBits encBits p
+    have hlen := length_le_encProd_left encBits encBits p
     have ht₀ : time p + 1 ≤ (c + 5) * size p := by
       dsimp only [time, size]
       simp only [encBits_apply] at hlen
@@ -180,7 +174,7 @@ theorem computableInDegree_runClosedCoins [Finite State]
       rw [hr]
       rfl
     · exact (MultiTapeNTM.RunPath.ofDeterministic (Replay.compile machine prepare)
-        ((Replay.compile machine prepare).initCfg (encPair encBits encBits p))
+        ((Replay.compile machine prepare).initCfg (encProd encBits encBits p))
         (time p)).space_le_mul_time_add_one.trans hs
   exact ComputableInDegree.one_one_iff.mpr ⟨b, hraw⟩
 
@@ -190,7 +184,7 @@ time. -/
     (machine : MultiTapePTM k Bool State) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => machine.runClosedCoins p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   (computableInDegree_runClosedCoins machine).computableInPolyTime
 
 end Turing.MultiTapePTM

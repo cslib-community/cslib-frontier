@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.StochasticBlockModel.RandomMatrix
 public import CslibFrontier.Probability.StochasticBlockModel.Concentration
 public import Mathlib.Topology.Instances.ENNReal.Lemmas
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

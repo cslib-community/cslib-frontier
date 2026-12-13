@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Crypto.Computational.Signature.Bridge
 
 /-! Clients of the forgery experiment (`forgeExperiment`, `Signer`), typed signature schemes
-(`Signature.Scheme`, `Signature.IndexedScheme`) and the word-level bridges
-(`SignatureScheme.toScheme`, `Forger.toTyped`, `IndexedForger.toTyped`, `Forger.toCounter`). -/
+(`Signature.Scheme`) and the word-level bridges (`SignatureScheme.toScheme`, `Forger.toTyped`). -/
 
 namespace CslibFrontierTests.Forgery
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Probability
 
 /-! ### Signing policies -/
 
@@ -22,6 +21,14 @@ example (sign : Unit → Bool → ProbComp Bool) (m : Bool) :
 
 example (sign : Unit → Bool → ProbComp Bool) (p : Bool × Bool) (m : Bool) :
     (Signer.ofSign sign).oneTime () [p] m = none := by simp
+
+-- The restricted policy refuses an inadmissible query. A refused query is not logged, so under
+-- `oneTime` it leaves the one answer for the next admissible query.
+example (sign : Unit → Bool → ProbComp Bool) :
+    (Signer.ofSign sign).restrict id () [] false = none := by simp
+
+example (sign : Unit → Bool → ProbComp Bool) :
+    ((Signer.ofSign sign).restrict id).oneTime () [] true = some (sign () true) := by simp
 
 -- The indexed policy refuses a used index and signs a fresh one below the capacity.
 example (sign : Unit → ℕ → Bool → ProbComp Bool) :
@@ -73,9 +80,18 @@ example (A : Signature.Forger Unit Bool Bool) :
 
 /-! ### Word-level schemes -/
 
--- At parameter `n`, the typed scheme of a word-level scheme rejects messages of other lengths.
+-- At parameter `n`, the typed scheme of a word-level scheme rejects messages of other lengths
+-- and signs them as `[]`.
 example (S : SignatureScheme) (pk sig : List Bool) : (S.toScheme 2).verify pk [true] sig = false :=
   by simp
+
+example (S : SignatureScheme) (sk : List Bool) : (S.toScheme 2).sign sk [true] = pure [] := by
+  simp
+
+-- The word signing oracle refuses a message of another length: it answers `[]` and records
+-- nothing.
+example (S : SignatureScheme) (sk : List Bool) (queried : List (List Bool)) :
+    S.signingOracle 2 sk ((), [true]) queried = pure ([], queried) := rfl
 
 -- The typed forger asks the message of each word request.
 example (pk msg : List Bool) :
@@ -86,29 +102,5 @@ example (pk msg : List Bool) :
         let sig ← ProbOracleComp.query msg
         return (msg, sig)) := by
   simp [Forger.toTyped, ProbOracleComp.query]
-
--- The typed indexed forger queries the pair that the word oracle decodes from its request.
-example (pk w : List Bool) :
-    IndexedForger.toTyped (fun _ _ => do
-      let sig ← ProbOracleComp.query ((), w)
-      return (0, w, sig)) 0 pk =
-      (do
-        let sig ← ProbOracleComp.query (IndexedSignatureScheme.requestDecoder.decode w)
-        return ((0, w), sig)) := by
-  simp [IndexedForger.toTyped, ProbOracleComp.query]
-
--- The counter relay forwards a request while the capacity lasts, and answers the empty word
--- without querying afterwards.
-example (m : List Bool) :
-    (Forger.counterRelay 1 ((), m)).run 1 = pure ([], 1) := by
-  rw [Forger.counterRelay_run, ite_eq_right (lt_irrefl 1)]
-
-example (m : List Bool) :
-    (Forger.counterRelay 1 ((), m)).run 0 =
-      (fun r => (encPair encUnary encBits r, 1)) <$> ProbOracleComp.query m := by
-  rw [Forger.counterRelay_run, ite_eq_left Nat.zero_lt_one]
-
--- The typed indexed scheme keeps the capacity at the parameter.
-example (S : IndexedSignatureScheme) (n : ℕ) : (S.toScheme n).capacity = S.capacity n := by simp
 
 end CslibFrontierTests.Forgery

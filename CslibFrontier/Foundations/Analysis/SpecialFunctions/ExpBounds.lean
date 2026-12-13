@@ -9,35 +9,46 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.RealLog
+import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Exponential
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
 # Polynomial bounds on the real exponential
 
-Two Taylor-type bounds on the real exponential for nonnegative arguments. They are the scalar
-inequalities behind multiplicative Chernoff bounds and the Johnson–Lindenstrauss lemma.
+Two Taylor-type bounds on the real exponential. They are the scalar inequalities behind
+multiplicative Chernoff bounds and the Johnson–Lindenstrauss lemma.
 
 * `exp (-x) ≤ 1 - x + x² / 2` (`Real.exp_neg_le_one_sub_add_sq_div_two`): multiply by
   `exp x ≥ 1 + x + x² / 2`.
-* `1 + x ≤ exp (x - x² / 2 + x³ / 3)` (`Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`),
-  equivalently `log (1 + x) ≤ x - x² / 2 + x³ / 3`. The exponent `v` is nonnegative. The degree-four
-  Taylor polynomial `1 + v + v² / 2 + v³ / 6 + v⁴ / 24` is at most `exp v` and already dominates
-  `1 + x`, by an explicit sum of nonnegative terms.
+* `1 + x ≤ exp (x - x² / 2 + x³ / 3)` (`Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`)
+  for every real `x`, equivalently `log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`: the radial
+  product `(1 + x t) exp (-(x t - (x t)² / 2 + (x t)³ / 3))` has nonpositive derivative on `[0, 1]`.
 
 `CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic` has the weaker
 `Real.exp_neg_le_one_sub_add_sq`, `exp (-y) ≤ 1 - y + y²`, valid for all `-1 ≤ y`.
+
+A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K / δ) / a`
+(`Real.mul_exp_neg_le_of_log`); this turns Chernoff and Hoeffding bounds into sample sizes.
 
 ## Main results
 
 * `Real.exp_neg_le_one_sub_add_sq_div_two`: `exp (-x) ≤ 1 - x + x² / 2` for `0 ≤ x`.
 * `Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`: `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for
-  `0 ≤ x`.
+  every real `x`.
 * `Real.exp_neg_two_le_one_third`: `exp (-2) ≤ 1 / 3`.
 * `Real.two_pow_le_exp`: `2 ^ n ≤ exp n`.
 * `Real.exp_le_half_pow`: `exp x ≤ (1 / 2) ^ n` for `x ≤ -n`.
 * `Real.one_sub_pow_le_exp`: `(1 - p) ^ R ≤ exp (-c)` for `p ≤ 1` and `c ≤ R p`.
+* `Real.one_add_pow_le_exp`: `(1 + x) ^ n ≤ exp (n x)` for `0 ≤ 1 + x`.
 * `Real.pow_le_one_third`: `p ^ k ≤ 1 / 3` for `0 ≤ p ≤ 1 - δ` and `2 ≤ δ k`.
+* `Real.exp_neg_natCast_mul_log`: `exp (-(n log x)) = (x ^ n)⁻¹` for `0 < x`.
+* `Real.exp_neg_le_div_of_log`: `exp (-x) ≤ b / a` once `log (a / b) ≤ x`.
+* `Real.mul_exp_neg_le_of_log`: `c exp (-(a n)) ≤ δ` once `c ≤ K` and `log (K / δ) / a ≤ n`, the
+  step that turns a tail bound into a sample size.
 -/
 
 public section
@@ -52,21 +63,37 @@ theorem exp_neg_le_one_sub_add_sq_div_two {x : ℝ} (hx : 0 ≤ x) :
   nlinarith [sq_nonneg x, exp_pos x,
     mul_le_mul_of_nonneg_left hq (show (0 : ℝ) ≤ 1 - x + x ^ 2 / 2 by nlinarith)]
 
-/-- `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for `0 ≤ x`; equivalently
-`log (1 + x) ≤ x - x² / 2 + x³ / 3`. -/
-theorem one_add_le_exp_sub_sq_div_two_add_cube_div_three {x : ℝ} (hx : 0 ≤ x) :
+/-- `1 + x ≤ exp (x - x² / 2 + x³ / 3)` for every real `x`; equivalently
+`log (1 + x) ≤ x - x² / 2 + x³ / 3` for `-1 < x`. Proved by showing
+`f t = (1 + x * t) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))` is antitone on `[0, 1]`
+since `f'(t) = -(x ^ 4 * t ^ 3) * exp (...) ≤ 0`. -/
+theorem one_add_le_exp_sub_sq_div_two_add_cube_div_three (x : ℝ) :
     1 + x ≤ exp (x - x ^ 2 / 2 + x ^ 3 / 3) := by
-  have hv0 : 0 ≤ x - x ^ 2 / 2 + x ^ 3 / 3 := by nlinarith [sq_nonneg (x - 3 / 4), sq_nonneg x]
-  have h := sum_le_exp_of_nonneg hv0 4
-  simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial] at h
-  norm_num at h
-  refine le_trans ?_ h
-  -- `1296 (v + v² / 2 + v³ / 6 + v⁴ / 24 - x)` is a sum of nonnegative terms of degree at most 12.
-  have h1 : 0 ≤ x ^ 7 * (x - 9 / 4) ^ 2 := by positivity
-  have h2 : 0 ≤ x ^ 5 * (x - 1) ^ 2 := by positivity
-  have h3 : 0 ≤ x ^ 5 := by positivity
-  have h4 : 0 ≤ x ^ 4 := by positivity
-  linarith
+  let f : ℝ → ℝ := fun t =>
+    (1 + x * t) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))
+  have hderiv : ∀ t : ℝ,
+      HasDerivAt f (-(x ^ 4 * t ^ 3) * exp (-(x * t - (x * t) ^ 2 / 2 + (x * t) ^ 3 / 3))) t :=
+    fun t => by
+      have hxt : HasDerivAt (fun s => x * s) x t := by
+        simpa only [mul_one] using (hasDerivAt_id' t).const_mul x
+      have h1 : HasDerivAt (fun s => 1 + x * s) x t := hxt.const_add 1
+      have hpoly : HasDerivAt (fun s => -(x * s - (x * s) ^ 2 / 2 + (x * s) ^ 3 / 3))
+          (-(x - x ^ 2 * t + x ^ 3 * t ^ 2)) t :=
+        ((hxt.sub ((hxt.pow 2).div_const 2)).add ((hxt.pow 3).div_const 3)).neg.congr_deriv
+          (by ring)
+      exact (h1.mul hpoly.exp).congr_deriv (by ring)
+  have hle : f 1 ≤ f 0 :=
+    antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc 0 1)
+      (fun t _ => (hderiv t).continuousAt.continuousWithinAt)
+      (fun t _ => (hderiv t).hasDerivWithinAt)
+      (fun t ht => by
+        rw [interior_Icc] at ht
+        have ht0 : 0 ≤ t := ht.1.le
+        exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (by positivity)) (exp_pos _).le)
+      ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩ zero_le_one
+  simp only [f, mul_one, mul_zero, zero_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
+    zero_div, sub_zero, add_zero, neg_zero, exp_zero] at hle
+  rwa [exp_neg, ← div_eq_mul_inv, div_le_one (exp_pos _)] at hle
 
 /-- `exp (-2) ≤ 1 / 3`. -/
 theorem exp_neg_two_le_one_third : exp (-2) ≤ 1 / 3 := by
@@ -76,22 +103,24 @@ theorem exp_neg_two_le_one_third : exp (-2) ≤ 1 / 3 := by
 /-- `2 ^ n ≤ exp n`, since `2 ≤ exp 1`. -/
 theorem two_pow_le_exp (n : ℕ) : (2 : ℝ) ^ n ≤ exp n :=
   (pow_le_pow_left₀ (by norm_num) (by linarith [add_one_le_exp 1]) n).trans_eq
-    (by rw [← exp_nat_mul, mul_one])
+    (by rw [← exp_natCast_mul, mul_one])
 
 /-- `exp x ≤ (1 / 2) ^ n` whenever `x ≤ -n`, since `2 ^ n ≤ exp n`. -/
-theorem exp_le_half_pow (n : ℕ) {x : ℝ} (hx : x ≤ -(n : ℝ)) : exp x ≤ (1 / 2 : ℝ) ^ n :=
-  calc exp x ≤ exp (-(n : ℝ)) := exp_le_exp.mpr hx
-    _ = (exp (n : ℝ))⁻¹ := exp_neg (n : ℝ)
-    _ ≤ ((2 : ℝ) ^ n)⁻¹ := inv_anti₀ (by positivity) (two_pow_le_exp n)
-    _ = (1 / 2 : ℝ) ^ n := by rw [one_div, inv_pow]
+theorem exp_le_half_pow (n : ℕ) {x : ℝ} (hx : x ≤ -(n : ℝ)) : exp x ≤ (1 / 2 : ℝ) ^ n := by
+  real_log [two_pow_le_exp n]
 
 /-- `(1 - p) ^ R ≤ exp (-c)` once `c ≤ R p`. -/
 theorem one_sub_pow_le_exp {p c : ℝ} {R : ℕ} (hp1 : p ≤ 1) (hc : c ≤ R * p) :
     (1 - p) ^ R ≤ exp (-c) := by
   calc (1 - p) ^ R ≤ exp (-p) ^ R :=
         pow_le_pow_left₀ (by linarith) (by linarith [add_one_le_exp (-p)]) R
-    _ = exp (-(R * p)) := by rw [← exp_nat_mul]; ring_nf
+    _ = exp (-(R * p)) := by rw [← exp_natCast_mul]; ring_nf
     _ ≤ exp (-c) := exp_le_exp.mpr (by linarith)
+
+/-- `(1 + x) ^ n ≤ exp (n * x)` whenever `0 ≤ 1 + x`. -/
+theorem one_add_pow_le_exp {x : ℝ} (hx : 0 ≤ 1 + x) (n : ℕ) : (1 + x) ^ n ≤ exp (n * x) := by
+  rw [exp_natCast_mul]
+  exact pow_le_pow_left₀ hx (by linarith [add_one_le_exp x]) n
 
 /-- Amplification bound: if `0 ≤ p ≤ 1 - δ` and `2 ≤ δ k`, then `p ^ k ≤ 1 / 3`. -/
 theorem pow_le_one_third {p δ : ℝ} {k : ℕ} (hp : 0 ≤ p) (hpδ : p ≤ 1 - δ)
@@ -101,5 +130,22 @@ theorem pow_le_one_third {p δ : ℝ} {k : ℕ} (hp : 0 ≤ p) (hpδ : p ≤ 1 -
   have hpow : (1 - δ) ^ k ≤ exp (-2) :=
     one_sub_pow_le_exp hδ1 (by linarith [mul_comm δ (k : ℝ)])
   exact hpk.trans (hpow.trans exp_neg_two_le_one_third)
+
+/-- `exp (-(n * log x)) = (x ^ n)⁻¹` for positive `x`. -/
+theorem exp_neg_natCast_mul_log (n : ℕ) {x : ℝ} (hx : 0 < x) :
+    exp (-(n * log x)) = (x ^ n)⁻¹ := by
+  rw [exp_neg, exp_natCast_mul, exp_log hx]
+
+/-- If `0 < a`, `0 < b`, and `log (a / b) ≤ x`, then `exp (-x) ≤ b / a`. -/
+theorem exp_neg_le_div_of_log {a b x : ℝ} (ha : 0 < a) (hb : 0 < b)
+    (hx : log (a / b) ≤ x) : exp (-x) ≤ b / a := by real_log [hx]
+
+/-- **Sample size from a logarithm**: if `c ≤ K`, `0 < K`, `0 < a`, `0 < δ` and
+`log (K / δ) / a ≤ n`, then `c * exp (-(a * n)) ≤ δ`. -/
+theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
+    (hcK : c ≤ K) (hK : 0 < K) (ha : 0 < a) (hδ : 0 < δ)
+    (hn : log (K / δ) / a ≤ n) :
+    c * exp (-(a * n)) ≤ δ :=
+  (mul_le_mul_of_nonneg_right hcK (exp_pos _).le).trans (by real_log [hn])
 
 end Real

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Length of encoded quantum circuits
@@ -34,12 +35,10 @@ namespace Cslib.Quantum
 open Turing.MultiTapeTM
 
 /-- The exact encoded length: a framed flag, a framed unary target, and framed unary controls. -/
-theorem length_encGateCode (hadamard : Bool) (target : ℕ) (controls : List ℕ) :
-    (encGateCode (hadamard, target, controls)).length =
-      4 + 2 * target + (encList encUnary controls).length := by
-  simp only [encGateCode, length_encPair, encUnary_apply, encBool_apply,
-    List.length_singleton, List.length_replicate]
-  omega
+theorem length_encGateCode (g : GateCode) :
+    (encGateCode g).length =
+      4 + 2 * g.target + (encList encUnary g.controls).length := by
+  enc_len [encGateCode_apply, encGateCodeFields]
 
 /-- A valid gate has at most two controls, and every wire index is below the register width. -/
 theorem GateCode.WellFormed.length_encoding_le {m : ℕ} {g : GateCode}
@@ -53,6 +52,7 @@ theorem GateCode.WellFormed.length_encoding_le {m : ℕ} {g : GateCode}
     simpa only [encUnary_apply, List.length_replicate] using Nat.le_sub_one_of_lt (hcs c hc))
   have hmul := Nat.mul_le_mul_right (2 * (m - 1) + 1) hlen
   rw [length_encGateCode]
+  dsimp only
   omega
 
 /-- Encoded length of a valid circuit, counting the framing around every instruction. -/

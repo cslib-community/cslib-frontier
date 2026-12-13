@@ -7,12 +7,13 @@ in `.lake/packages/cslib/` after fetching dependencies. [AGENTS.md](AGENTS.md) d
 repository's workflow, file layout, proof, validation and review requirements. Upstream
 submissions follow the target repository's current process.
 
-For setup, start with [Build a checkout](README.md#build-a-checkout). The
+For setup, start with [Get oriented and build](manual/workflows/getting-started.md). The
 [guide](https://www.cslib.io/cslib-frontier/guide/) and
-[checked examples](README.md#start-here) introduce the APIs before you change them.
+[examples by topic](manual/README.md#library-map) introduce the APIs before you change them.
 
 ## Proposing and contributing work
 
+A suggestion can start with a result you would like to see and a source or example.
 Agree on a substantial development before implementing it. An issue in this repository, written
 with the [development template](.github/ISSUE_TEMPLATE/development.md), is one good way to
 propose a new direction; a pull request can also start the discussion. There is no separate
@@ -42,8 +43,18 @@ branches that add entries between the same neighbours conflict as text;
 `scripts/resolve_bib_conflict.py` merges the file entry by entry and refuses when both sides
 changed one entry. To have `git merge` use it for `references.bib`, run once per clone:
 `git config merge.bibkeys.driver 'python3 scripts/resolve_bib_conflict.py --driver %O %A %B'`.
-The `mk_all` import aggregates have a similar opt-in driver, which merges their import lines as
-sets and writes them sorted:
+The manual's [bibliography](manual/sources.md) has one too, which merges its entries by key and
+the lines of each entry three ways, so edits to different lines of one entry merge:
+`git config merge.sourcesmd.driver 'python3 scripts/resolve_sources_conflict.py --driver %O %A %B'`.
+That file has one sentence per line, so that such edits touch different lines;
+`python3 scripts/sources_format.py --write` writes it so, and `scripts/check_operator_manual.py`
+reports lines that are not. `references.bib` is canonical for citations; `python3
+scripts/check_bib_sources.py --check` validates its field and identifier hygiene and cross-indexes
+`manual/sources.md` against it (`--report` prints an alignment summary and `--export-json FILE`
+writes the unified JSON index).
+The `mk_all` import aggregates list their imports in hash order rather than alphabetically, so
+branches adding modules to one directory rarely conflict (#8486). Their opt-in driver merges the
+import lines as sets and writes them in that order:
 `git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'`.
 Without it, git merges them as text; regenerate them with `lake exe mk_all` rather than trusting a
 hand or `merge=union` merge.
@@ -82,7 +93,20 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
 5. **Definitions and proofs.** Definitions are terms where possible. Proofs keep their logical
    progression visible: `simp only` mid-proof (a `simp` closed at once by `omega`, `linarith` or
    a similar finishing tactic counts as terminal), and no large terminal `simpa` hiding the
-   argument. Do not copy a proof block into another proof. When a proof you add or change needs an
+   argument. Keep them short: routine steps are closed by `simp`, `grind` or another tactic, also
+   the library's own, rather than written out. Before review, look for a shorter route, existing
+   facts and shorter tactics in each proof over 60 lines, which
+   `python3 scripts/proof_lengths.py --base origin/main` lists
+   ([what reviewers check](policy/review.md#review-record)). For proactive maintenance, rank
+   existing large proofs in an area with
+   `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`, run a read-only triage
+   pass to separate substantial incidental length from essential or API-blocked length, and
+   refactor only those long for bad reasons
+   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)); after a batch of
+   improvement PRs lands, review recurring findings and repeated helpers to upstream shared
+   combinators and harden front-door checks
+   ([closing the loop](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)).
+   Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
    use it in both, `private` if it is plumbing ([Placement and reuse](AGENTS.md#placement-and-reuse)
@@ -94,14 +118,31 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    fragile `simpa` or a similar opaque step. A shared lemma pays when each call site can supply
    its hypotheses directly; one whose hypotheses restate most of what the copied block derives
    saves nothing.
-6. **Placement.** No duplicates; small topic modules; clients import what they use.
+6. **Placement.** No duplicates (check `scripts/parallel_defs.py --theorems` and neighbouring topic
+   modules even for `private` helpers); put general helpers in small shared topic modules rather
+   than application leaves ([Placement and reuse](policy/workflow.md#placement-and-reuse)); remove
+   `private` helpers and imports left unused by the change
+   ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
-8. **Tests.** Checked, nonvacuous examples exercise concrete inputs, runs, counterexamples or
-   meaningful client behavior such as inference, imports and automation. Merely restating a
-   signature adds no behavioral coverage.
-   Preserve existing guarantees when rewriting tests: exact bounds or probabilities must not
-   become weaker inequalities, and regression cases must not become tautologies.
+8. **Tests.** Do not create a new 1-to-1 per-module test file under `CslibFrontierTests/` for
+   ordinary mathematical or CS formalizations; see
+   [What belongs in CslibFrontierTests](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
+   Required checks stay required, such as
+   [boundary witnesses](policy/statements.md#new-statements-and-definitions) (including a
+   model-appropriate non-trivial witness for a new or changed admitted class bounding runtime,
+   space or input length—input-reading when the class's intended model includes reading
+   inputs—when the library has none), the layout equality of an
+   [encoding migration](policy/statements.md#encodings-in-statements), and
+   the nonvacuity/falsifiability test of an assumption—supplied via a library theorem or instance, an
+   inline `private example`, or an existing subsystem test file. A structure that bundles bounds
+   needs an instance, in a subsystem test only if the library has none. Keep permanent
+   regression, metaprogramming, executable `decide`, encoding, `Axioms.lean`/reduced-axiom,
+   `assumptions.md`-linked, and Operator's Manual client tests in `CslibFrontierTests/`; any other
+   test is optional and has to earn its place. Delete a standalone witness-only example once
+   downstream library theorems establish the *specific property* it checks (without removing
+   uncovered negative, boundary-guard, or assumption falsification checks, or files linked by
+   `assumptions.md` or the Operator's Manual). A test that stays must not be weakened.
 
 For changed APIs and reuse refactors, authors and reviewers
 [check the API through its callers](AGENTS.md#check-the-api-through-its-callers): inspect named
@@ -155,15 +196,19 @@ Two places keep projections, as standing exceptions:
   ([#1764](https://github.com/cslib-community/cslib-frontier/issues/1764)). Use projections there,
   or bind the hypothesis in the theorem's own signature.
 
-`scripts/check_projection_chains.py` counts the chains of depth 2 or more in each module's public
-statements and public definition bodies, leaving out proofs, these two exceptions and named
-accessors. CI fails a pull request when a module it changes has more chains than its entry in
-`scripts/projection_chains_baseline.json`, or than it had at the merge base unless the pull request
-raises the entry; a new module starts at 0. Removing chains needs no baseline edit, which keeps
-pull requests from colliding on neighbouring lines of the baseline in the merge queue; a periodic
-`--update-baseline --all` prunes stale entries. Edit the baseline only to raise an entry on
-purpose, as for a moved module (`--update-baseline --allow-increase`). `--list PREFIX` shows the
-remaining chains of an area.
+`scripts/frontier_lint.py projections` checks chains of depth 2 or more in each module's public
+statements and public definition bodies against compiled `.olean` outputs — dotted chains (`c.1.2`),
+nested or mixed `Prod`/`PProd`/`Sigma`/`PSigma` `.fst`/`.snd` applications (`Prod.fst (Prod.snd p)`),
+and projections chained through a `let`-bound projection alias (`let rest := p.2; rest.1`) — leaving
+out proofs (including term-mode proof fields via `Meta.isProof`), these two exceptions, point-free
+composition (`Prod.fst ∘ Prod.snd`), and named accessors. `scripts/projection_chains_baseline.json`
+records each baselined `(declaration, chain)` entry; CI fails a pull request when a module it
+changes introduces an unbaselined chain or re-introduces one over a stale baseline entry (checked
+against `$BASE`), or when the baseline increases relative to `$BASE` (honoring renames); a new
+module starts at 0. Removing chains needs no baseline edit, which keeps pull requests from
+colliding on neighbouring lines of the baseline in the merge queue; a periodic
+`--update-baseline --all` prunes stale entries. `--list PREFIX` shows the remaining chains of an
+area.
 
 **Readable encodings** ([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)).
 An encoding is part of what a statement claims, so statements show it; they should not make the
@@ -173,7 +218,7 @@ declare field-tuple structure encodings with `enc_structure`, and keep unary ver
 representations and framing visible in the name or its docstring. For example, the query-machine
 certificates take
 `ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
-rather than restating `encPair encS (encOption encBool)` twice; `encStateRead` is documented as a
+rather than restating `encProd encS (encOption encBool)` twice; `encStateRead` is documented as a
 state paired with the bit read, with the state framed. Because the name is reducible, the
 statement is definitionally unchanged, and `enc_len`, `fun_prop` and the combinators' simp lemmas
 see through it; syntactic tools such as `omega` do not. New and changed statements follow the
@@ -207,18 +252,19 @@ theorem takes the reduction from the caller, as the Carter–Wegman theorems tha
 with `hD : IsOraclePPT encBool D` and
 `hreal : eval (prfRealGame family D n) = … nonceFnDistinguisher … (forger n)`. Games,
 experiments, advantages, ideal laws, encodings and the theorem's own variables never count.
-`scripts/security_premises_baseline.json` records the allowed hits, one per line with a
-justification: algebraic helpers whose names and docstrings say so (`…_of_reduction_le`,
-`…_of_isPPTOn`), premises that the rule allows but the checker cannot tell apart (a named
-assumption about a component the scheme uses, the hypothesis of a cited generic theorem), and the
-§1 items of #5293 that are being fixed. CI fails a pull request whose changed modules have an
-unrecorded hit or a baseline entry that no longer matches, and prints such differences in other
-modules as a notice; a change to the checker or its baseline is checked against every module, and
-merge groups only report. To add a deliberately conditional helper, name and document it as such,
-run `python3 scripts/check_security_premises.py --update-baseline` and fill in its `why`; `--list`
-shows every hit.
 
-The check supplements review: a clean run is not evidence that a security theorem is right. It
+The scan is advisory. It points a reviewer at premises about a constructed object, and a hit is a
+prompt to open the statement, not a debt. On a pull request CI prints, without failing, the hits
+in the changed modules that `scripts/security_premises_baseline.json` does not record and the
+entries there that no longer match; `Daily lint` prints every difference on `main`. A baseline
+entry is a note that a hit is known (an algebraic helper whose name and docstring say so, a
+premise that the rule allows but the scan cannot tell apart, or a misformalization tracked under
+#5293). It is not a clearance, and the number of entries does not measure progress.
+`--update-baseline` records the hits of the changed modules, each with a `why`; `--list` shows
+every hit; `--base REF` without `--advisory` enforces the baseline locally; `--json FILE` and
+`--summary-json` emit structured hit and stale-baseline metrics.
+
+The scan supplements review: a clean run is not evidence that a security theorem is right. It
 does not judge vacuous or misdefined notions, games and assumptions; a wrong or nonstandard
 assumption, such as an MLWE variant without the short secrets that ML-KEM's security needs;
 anything outside `Cslib.Crypto`; or names and docstrings that overclaim. Its rules are syntactic
@@ -237,54 +283,26 @@ of the bounded side, as `B` in `Adv(scheme, A) ≤ Adv(problem, B A)`. A reducti
 theorem concludes an efficiency certificate that mentions it (`IsPPT…`, `IsOraclePPT…`,
 `ComputableIn…` and similar; a query bound does not count), when it is an `abbrev` of certified
 reductions, or when a certified definition such as its word-level program applies it.
-`scripts/reduction_witnesses_baseline.json` records the uncertified ones, one per line: a `gap`
-names the issue that tracks the missing witness, and an `exempt` entry says why none is needed (an
-information-theoretic bound, or a definition that is not a reduction, such as a scheme built from a
-component). A `via_certified_program` entry records a typed reduction that a certified program runs:
-it names the program, the program's efficiency witness, a theorem whose conclusion is an equation
-between the program's law and the reduction's (a bound, or an equation for one world only, does not
-count) with the file that holds it, and the asymptotic headline that applies the hardness assumption
-to the program: a theorem other than the witness and the equality that concludes a negligibility or
-advantage claim and mentions the program or its witness in its statement or proof. All but the
-equality must be public; a private equality is named without its prefix and looked up in its
-recorded file. The conditions under which the equality holds are for the reviewer to read; the `why`
-states them by hand. The checker verifies these declarations in Lean, so a renamed one fails, and
-`--report` prints where each headline uses the program; it does not judge them, and review still
-does. When the equality holds only at the instance of a generic reduction that the headline uses,
-the entry adds `"scope": "instance"` and `"consumers"`, an object from each *referrer* of the
-reduction outside its module to a tag, and its `why` says that the equality is instance-scoped and
-names the instance. The baseline is keyed on the reduction, so the pinned list is what keeps a later
-theorem from applying an assumption through it at another instance unseen. A referrer is a public
-declaration whose statement or proof names the reduction directly, through the declarations Lean
-generates under a name, or through private declarations; only the reduction's module and the modules
-that import it, directly or through others, are read. The tags are `headline`, a theorem on the
-headline's proof path (the headline, or a library constant that its statement and proof use,
-transitively); `concrete`, a theorem off that path, an exact bound that applies no assumption; and
-`reduction`, a definition that uses the reduction. The check fails when the pinned list differs from
-the referrers, so a new referrer must be tagged or the entry made a `gap`; when a tag does not hold;
-when a referring theorem other than the headline, in the reduction's module or outside it, is not
-concrete, because a premise (instance arguments included) is headed by a named assumption
-(recognized as for the named-assumption check below) or a premise or the conclusion makes a
-negligibility claim, directly or through Prop-valued definitions unfolded at most five times (as for
-the headline; an alias for the whole statement is unfolded too); and when a referring definition has
-neither an efficiency witness of its own nor a baseline entry. That entry is a `gap` or `exempt`
-entry, kept even when no theorem states a bound with the definition. Here, unlike for a reduction,
-being mentioned in a certified definition's body is not a witness, so a generic wrapper run inside
-one certified program still needs its entry. So the baseline accounts for every definition that uses
-the reduction, but this does not establish that every headline downstream of such a definition has
-its own certificate or via entry: a referrer is found by name, and a public declaration stops the
-search, so a theorem that reaches the reduction only through another public declaration (one that
-consumes the headline, or one about a wrapping definition) is not a referrer. The recognizers also
-miss a premise that assumes a bound without `Negligible` or a named assumption (`Adv ≤ ε`, say) or
-reaches one only after more than five unfoldings; whether a `headline` consumer uses the reduction
-at the equality's instance is for review. The summary counts these entries apart from the other via
-entries. CI treats it as it treats the premise check: a pull request fails when a changed module has
-an unrecorded uncertified reduction or a baseline entry that no longer matches, so the baseline only
-shrinks; merge groups only report. `--list` shows every reduction with its certificate, and
-`--update-baseline` adds entries whose `why` you then fill in. The check does not see a reduction
-written inline in a bound, a bound without an advantage-named constant, a simulator or extractor on
-the bounded side, or an attack, and it does not judge whether a witness assumes only the adversary's
-certificate; review covers these.
+
+Pull requests enforce `scripts/reduction_witnesses_baseline.json` in the changed modules (`--base
+REF`), while merge groups do not enforce the step and `Daily lint` prints a full `--report`
+without failing (`--advisory` prints differences without failing locally). When a reduction gains an
+efficiency witness, drop its stale baseline entry in the same PR with `--update-baseline` so the
+witness cannot silently regress; when a PR introduces an uncertified reduction, prove `isPPT_…` or
+`isOraclePPT_…` for it (or for the word-level program that runs it), or record a justified entry if
+none applies. A `gap` has no witness and names the issue that tracks it; an `exempt` entry needs
+none (an information-theoretic bound, or a definition that is not a reduction, such as a scheme
+built from a component); a `via_certified_program` entry names a certified program that runs the
+reduction, the program's witness, an equation between the two laws and the headline that applies
+the assumption to the program, which the Lean pass looks up and `--report` lists. The script's
+docstring gives the fields and what the pass does and does not verify. An entry is a record that
+the item is known, not a security clearance, and the counts by kind do not measure progress: do not
+open a pull request whose purpose is to move entries between kinds. `--list` shows every reduction
+with its certificate; `--json FILE` and `--summary-json` emit machine-readable reduction, witness
+and stale-baseline data. The scan does not see a reduction written inline in a bound, a bound
+without an advantage-named constant, a simulator or extractor on the bounded side, or an attack,
+and it does not judge whether a witness assumes only the adversary's certificate; review covers
+these.
 
 **Named assumptions** ([#5578](https://github.com/cslib-community/cslib-frontier/issues/5578)). Each
 named assumption that a Crypto theorem takes belongs in the
@@ -307,9 +325,10 @@ gaps of these kinds are recorded, each with a justification, in
 `scripts/hardness_assumptions_baseline.json`, which only shrinks: an entry that no longer matches
 fails as well. The check covers the whole library, so pull requests and merge groups both enforce
 it, and a merge group in which two pull requests conflict only in meaning (say, both register the
-same assumption) ejects the later one instead of landing it; pushes to `main` only report. To
+same assumption) ejects the later one instead of landing it; `Daily lint` only reports. To
 register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
-where one is easy; `--list` prints the theorems that rest on each assumption. A row drops "locator
+where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
+`--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator
 not verified" only in a pull request whose body records the source check, confirmed by its reviewer.
 The check does not judge whether a definition matches its source, whether a locator is right, or
 whether a theorem that claims a cited result rests on the source's assumption with the source's
@@ -338,6 +357,17 @@ machine and substituted into a reduction. A `PMF`-valued algorithm can do none o
 needs a separate hypothesis that some program realizes it. Exact theorems stay exact, as
 statements about `evalWith`; see `CslibFrontier/Languages/Probabilistic/Semantics.lean`.
 
+Programs over the memory oracle (`Memory.Prog`) state a specification as a `Memory.FramedTriple`
+(`CslibFrontier/DataStructure/Memory/TripleFrame.lean`): admissible operations, a cost bound, a
+modifies-set and a postcondition; `CslibFrontierTests/DataStructure/Memory/TripleFrame.lean`
+checks standalone examples. A program certified for `realize` conjoins its realization safety
+predicate with the triple, as the copy loop in the module docstring of
+`CslibFrontier/Computability/WordRAM/Realization/FramedLoop.lean` does with `iterationSafe`. Both
+forms are proved with the loop, call and bridge rules and the `framed_triple` driver of that
+module. Older files state the same facts as separate conjuncts and prove loop bodies by rewriting
+`ValidHistory`, `clientState` and `memoryCost` through each bind; new code should not copy that
+pattern.
+
 ### Public surface under the module system
 
 Under an ordinary `import`, importers rebuild only when a module's exported `.olean` changes. That
@@ -350,12 +380,14 @@ file even when `f` is private (Lean v4.36; `unfold f`, `dsimp only [f]` and `rfl
 tests, [#4243](https://github.com/cslib-community/cslib-frontier/issues/4243)). `import all` also
 loads private information, so such edits do reach its clients.
 
-Evidence that a public API is usable must include a representative `module` client with ordinary
-imports of that API, exercising intended operations through exposed bodies or public equations.
-[QuantumOracleModule.lean](CslibFrontierTests/QuantumOracleModule.lean) is an example.
-A test without `module`, or using `import all` for that API, has broader access and cannot
+A public API is usable when a `module` client with ordinary imports of it can perform the intended
+operations through exposed bodies or public equations. A library module that does so is the
+preferred evidence, and then no test client is needed. A test client such as
+[QuantumOracleModule.lean](CslibFrontierTests/QuantumOracleModule.lean) is for an API that no library
+module uses yet and whose access is in doubt.
+A client without `module`, or using `import all` for that API, has broader access and cannot
 establish usability for ordinary clients. Intentional internal, metaprogramming and axiom tests
-keep their documented access and supplement this representative evidence.
+keep their documented access.
 
 - **What is a helper.** A helper is proof plumbing: a step meaningful only inside one proof, or a
   fact about a module-local construction, encoding or intermediate quantity. Helpers are `private`
@@ -412,9 +444,10 @@ rerun `--update`.
 AI-assisted and human-written contributions follow the same standards. Disclose which AI tools
 you used and for what in the PR description. The contributor is responsible for the result and
 for resolving review findings; a generated proof or review is not evidence of human approval.
-Maintainers decide scope and acceptance, and arrange the independent API and correctness reviews
-required by [AGENTS.md](AGENTS.md#review-cycle). Contributors need not install a maintainer's
-agent tooling to submit a change.
+Maintainers decide scope. The independent API and correctness review required by
+[AGENTS.md](AGENTS.md#review-cycle) decides acceptance: agents perform it, and humans spot-check
+merged code rather than gating it. Contributors need not install a maintainer's agent tooling to
+submit a change.
 
 Use the [validation sequence](AGENTS.md#validation-sequence) for the project gates and
 when focused local checks or hosted CI supply the required evidence. `scripts/build.sh` and
@@ -452,9 +485,8 @@ the root checkout and, when `<branch>` exists only on `origin`, checks it out tr
 Run `python3 scripts/check_hygiene.py` to audit `-- upstream:` markers,
 forbidden proof tokens, `set_option` justifications, the key order of `references.bib`, that
 every docstring citation key has an entry there and that `ROADMAP.md` entries are short scope
-statements with inline links
-(pass `--check-simp` to also run the heuristic check for non-terminal bare `simp` calls in
-candidate modules). After a build,
+statements with inline links, and that candidate modules have no non-terminal bare `simp`
+(a heuristic CI also runs; `--no-check-simp` skips it locally). After a build,
 `python3 scripts/check_changed_files.py` checks the files your branch adds or changes: each name
 listed in a module docstring's "Main …" sections must exist, a new test file must do more
 than restate signatures with `example … := name`, and an `@[expose] … section` header must have a
@@ -467,7 +499,14 @@ enforces its baseline and the `local notation` rule only in the modules a pull r
 and merge groups only report,
 so `main` can drift above the baseline; the next change to a drifted module names the encoding
 or records it with `--update-baseline --allow-increase`. Its docstring gives the rule and the
-options. On pull requests CI also runs
+options. CI's source checks also run `python3 scripts/check_timem.py`, which unconditionally
+forbids all uses of the removed `TimeM` cost monad
+([policy/statements.md](policy/statements.md#running-time-claims),
+[#7636](https://github.com/cslib-community/cslib-frontier/issues/7636),
+[#6301](https://github.com/cslib-community/cslib-frontier/issues/6301)): any occurrence in
+masked Lean syntax of `TimeM`, tick notation `✓`, `time_simps`, `time_spec`, or
+`Cslib.Algorithms.Lean.MergeSort.MergeSort` fails the check (`Cslib.Algorithms.Lean.Query.*`
+remains allowed). On pull requests CI also runs
 `python3 scripts/parallel_defs.py`, an advisory notice (it never fails) that lists new or changed
 public definitions sharing a large anonymized subterm with an existing one, or merely renaming one.
 With `--theorems` it lists new or changed theorems, private ones included, whose statement another
@@ -483,8 +522,10 @@ comparisons. Reviewers inspect the notices and resolve relevant candidates befor
 [the review cycle](AGENTS.md#review-cycle); a successful advisory exit alone is not a clean audit.
 On pull requests CI also runs a third advisory notice, `python3 scripts/proof_copies.py`, which
 reads only the sources. It lists tactic blocks of four or more lines, on lines a change adds or
-modifies, that repeat a block of another proof, or of the same proof, in the same file or
-directory up to local names and at most two renamed constants
+modifies, that repeat a block of another proof, or of the same proof, across the library
+(`--scope repo` by default; pass `--scope dir` to restrict to the same file or directory) up to
+local names and at most two renamed constants across directories, or up to six within the same file
+or directory (`--local-max-renamed 0` disables this local twin pass)
 ([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)). If both blocks make the
 same argument and a lemma would make both proofs clearer, prove it once and use it in both;
 otherwise leave them. Its candidates, and those that `--all` lists for the whole library, are not
@@ -510,7 +551,8 @@ scope, findings and their resolution, and any remaining limitations. Preserve en
 there for another contributor to assess the change; a path into a local `.lake/` directory is not
 a durable review record. Recheck changes made after review and identify the final reviewed revision.
 Link the hosted CI run for the final revision rather than asserting which checks passed. Keep review
-verdicts short: the revision, the verdict and the findings, linking evidence rather than pasting it.
+verdicts short: the [verdict line](policy/review.md#verdicts-claims-and-holds), which names the
+revision and reviewer, and the findings, linking evidence rather than pasting it.
 For descriptions with Lean declaration names, `python3 scripts/check_pr_names.py --pr N` can
 catch backticked names absent from the PR head. CI posts the same advisory notice; fix relevant
 findings without requiring a duplicate local run.
@@ -667,8 +709,10 @@ not a decision.
   Algolean register models, and with the merged [#401](https://github.com/leanprover/cslib/pull/401).
 * **PAC learning.** `PACLearning/Realizable` is an unchanged copy of
   [#858](https://github.com/leanprover/cslib/pull/858).
-  [#966](https://github.com/leanprover/cslib/pull/966) would make `sampleComplexity` and `vcDim`
-  `ℕ∞`-valued; if it lands, restate the bounds in `FiniteClass`, `VCUpperBound`,
+  `PACLearning/VCDimension` uses the extended VC dimension `evcDim` from
+  [#966](https://github.com/leanprover/cslib/pull/966). When the pin adopts it, remove the local
+  definition and order lemmas, use the upstream finite-dimension bridge, and migrate the natural
+  sample-complexity and dimension arguments in `FiniteClass`, `VCUpperBound`,
   `AgnosticFiniteClass`, `AgnosticVC` and `GrowthFunction`. `PACLearning/SampleComplexityLower*`
   vendors the EHKV `Ω(d/ε)` lower bound from
   [`feat/pac-learning-ehkv-headline`](https://github.com/SamuelSchlesinger/cslib/tree/feat/pac-learning-ehkv-headline);

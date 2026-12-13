@@ -33,6 +33,7 @@ so a proof that a program only fails in a given way needs no case for each step 
 * `Except.bind_eq_ok`: a sequenced computation succeeds when both steps do.
 * `Except.toOption_bind`, `Except.toOption_map`: observing success commutes with sequencing.
 * `Except.toOption_eq_some_iff`: an observed success is a success.
+* `Except.error?`, `Except.error?_eq_some_iff`: the error of a failed computation.
 * `Except.toOption_mapM`, `Except.toOption_filterMapM`: the observation of a list of
   computations.
 * `Except.mapM_eq_ok_map`, `Except.toOption_mapM_congr`: `List.mapM` of succeeding steps, and of
@@ -91,6 +92,20 @@ theorem toOption_map (f : α → β) (x : Except ε α) : (f <$> x).toOption = f
 
 theorem toOption_eq_some_iff {x : Except ε α} {a : α} : x.toOption = some a ↔ x = .ok a := by
   cases x <;> simp [Except.toOption]
+
+/-- The error of a computation, if it fails: the counterpart of `Except.toOption`. Since
+`Option` has a decidable equality that the kernel evaluates in every module, a failure
+`x = .error e` can be proved by `decide +kernel` through `Except.error?_eq_some_iff`. -/
+@[expose] def error? : Except ε α → Option ε
+  | .ok _ => none
+  | .error e => some e
+
+@[simp] theorem error?_ok (a : α) : (Except.ok a : Except ε α).error? = none := rfl
+
+@[simp] theorem error?_error (e : ε) : (Except.error e : Except ε α).error? = some e := rfl
+
+theorem error?_eq_some_iff {x : Except ε α} {e : ε} : x.error? = some e ↔ x = .error e := by
+  cases x <;> simp
 
 /-! ### Lists of computations -/
 
@@ -228,10 +243,8 @@ theorem Spec.filterMapM {l : List α} {f : α → Except ε (Option β)} {R : α
     cases o with
     | none => exact ih'.mono lift fun _ => id
     | some b₀ =>
-      refine ih'.bind fun bs _ hbs b hb => ?_
-      rcases List.mem_cons.mp hb with rfl | hb
-      · exact ⟨a, List.mem_cons_self, ho b rfl⟩
-      · exact lift bs hbs b hb
+      exact ih'.bind fun bs _ hbs b hb => (List.mem_cons.mp hb).elim
+        (fun h => h ▸ ⟨a, List.mem_cons_self, ho b₀ rfl⟩) (lift bs hbs b)
 
 end Spec
 

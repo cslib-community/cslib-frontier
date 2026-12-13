@@ -70,30 +70,30 @@ variable {M : Model.{0, 0, 0, 0}} {r : ℕ}
 
 /-- Encode all finite state components, including the default and distinct stored bindings. -/
 def encoding (enc : M.Encoding) : FiniteState M r ↪ List Bool :=
-  ⟨fun s => encPair encNat (encPair (encPi enc.value)
-      (encPair enc.value (SparseMemory.encoding enc.address enc.value)))
+  ⟨fun s => encProd encNat (encProd (encPi enc.value)
+      (encProd enc.value (SparseMemory.encoding enc.address enc.value)))
       (s.pc, s.regs, s.default, s.memory), by
     intro s t h
-    have hp := (encPair encNat (encPair (encPi enc.value)
-      (encPair enc.value (SparseMemory.encoding enc.address enc.value)))).injective h
+    have hp := (encProd encNat (encProd (encPi enc.value)
+      (encProd enc.value (SparseMemory.encoding enc.address enc.value)))).injective h
     cases s
     cases t
     cases hp
     rfl⟩
 
 @[simp] theorem encoding_apply (enc : M.Encoding) (s : FiniteState M r) :
-    encoding enc s = encPair encNat (encPair (encPi enc.value)
-      (encPair enc.value (SparseMemory.encoding enc.address enc.value)))
+    encoding enc s = encProd encNat (encProd (encPi enc.value)
+      (encProd enc.value (SparseMemory.encoding enc.address enc.value)))
       (s.pc, s.regs, s.default, s.memory) := rfl
 
 /-- Configuration is a runtime input, alongside the complete finite state. -/
 abbrev inputEncoding (enc : M.Encoding) :
     (M.Config × FiniteState M r) ↪ List Bool :=
-  encPair enc.config (encoding enc)
+  encProd enc.config (encoding enc)
 
 /-- Fault, continuing state and halted value have distinct tags. -/
 abbrev resultEncoding (enc : M.Encoding) : Result M r ↪ List Bool :=
-  encOption (encSum (encoding enc) enc.value)
+  encSilentOption (encSum (encoding enc) enc.value)
 
 /-- Exact bit length of an encoded finite state in terms of its four encoded fields. -/
 theorem length_encoding (enc : M.Encoding) (s : FiniteState M r) :
@@ -122,8 +122,8 @@ namespace Native
 
 /-- The nested tuple representation underlying the finite-state encoding. -/
 abbrev tupleEncoding (enc : M.Encoding) :=
-  encPair encNat (encPair (encPi (Index := Fin r) enc.value)
-    (encPair enc.value (SparseMemory.encoding enc.address enc.value)))
+  encProd encNat (encProd (encPi (Index := Fin r) enc.value)
+    (encProd enc.value (SparseMemory.encoding enc.address enc.value)))
 
 /-- Expose the state fields with exactly the same encoded word. -/
 def unpack (enc : M.Encoding) : NativeCertificate
@@ -133,8 +133,9 @@ def unpack (enc : M.Encoding) : NativeCertificate
 
 /-- Construct the state from its identically encoded field tuple. -/
 def pack (enc : M.Encoding) : NativeCertificate
-    (fun p : ℕ × (Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value =>
-      (⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩ : FiniteState M r))
+    (fun ((pc, regs, default, memory) :
+        ℕ × (Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value) =>
+      (⟨pc, regs, default, memory⟩ : FiniteState M r))
     (tupleEncoding enc) (encoding enc) :=
   linear (ComputableInO.of_eq fun _ => rfl)
 
@@ -198,7 +199,7 @@ def setCertificate (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)
 def moveCertificate (enc : M.Encoding) (N : M.NativePrimitives enc)
     (config : NativeCertificate k ei enc.config) (c : NativeCertificate s ei (encoding enc))
     (d : Fin r) (value : NativeCertificate v ei enc.value) :
-    NativeCertificate (fun a => (s a).move (k a) d (v a)) ei (encOption (encoding enc)) :=
+    NativeCertificate (fun a => (s a).move (k a) d (v a)) ei (encSilentOption (encoding enc)) :=
   branch (N.validMove.comp (prod config value)) (some (setCertificate enc c d value)) (const none)
 
 @[simp] theorem moveCertificate_time (enc : M.Encoding) (N : M.NativePrimitives enc)
@@ -276,32 +277,31 @@ def writeCertificate (enc : M.Encoding) (c : NativeCertificate s ei (encoding en
 
 /-- Implement one fixed operation from scalar, tuple and sparse-memory certificates. -/
 def evalOpCertificate (enc : M.Encoding) (N : M.NativePrimitives enc)
-    (config : NativeCertificate k ei enc.config) (c : NativeCertificate s ei (encoding enc))
-    (o : Op M r) :
-    NativeCertificate (fun a => evalOp (k a) o (s a)) ei (encOption (encoding enc)) := by
-  cases o with
-  | const d literal =>
-    exact congr (option ((N.constant literal).comp config) (const none)
+    (config : NativeCertificate k ei enc.config) (c : NativeCertificate s ei (encoding enc)) :
+    (o : Op M r) →
+      NativeCertificate (fun a => evalOp (k a) o (s a)) ei (encSilentOption (encoding enc))
+  | .const d literal =>
+    congr (option ((N.constant literal).comp config) (const none)
       (some (setCertificate enc (pull c enc.value) d (payload ei enc.value))))
       (fun a => by
         simp only [Function.comp_apply, evalOp]
         cases M.checkedConstant literal (k a) <;> rfl)
-  | copy d src => exact moveCertificate enc N config c d (register enc c src)
-  | alu op d args =>
-    exact congr (option ((N.operation op).comp (prod config (operands enc c args))) (const none)
+  | .copy d src => moveCertificate enc N config c d (register enc c src)
+  | .alu op d args =>
+    congr (option ((N.operation op).comp (prod config (operands enc c args))) (const none)
       (some (setCertificate enc (pull c enc.value) d (payload ei enc.value))))
       (fun a => by
         simp only [Function.comp_apply, evalOp]
         cases M.checkedOp op (k a, (s a).regs ∘ args) <;> rfl)
-  | load d a =>
-    exact congr (option (N.address.comp (prod config (register enc c a))) (const none)
+  | .load d a =>
+    congr (option (N.address.comp (prod config (register enc c a))) (const none)
       (moveCertificate enc N (pull config enc.address) (pull c enc.address) d
         (readCertificate enc (pull c enc.address) (payload ei enc.address))))
       (fun x => by
         simp only [Function.comp_apply, evalOp]
         cases M.address (k x) ((s x).regs a) <;> rfl)
-  | store a src =>
-    exact congr (option (N.address.comp (prod config (register enc c a))) (const none)
+  | .store a src =>
+    congr (option (N.address.comp (prod config (register enc c a))) (const none)
       (branch (N.validMove.comp (prod (pull config enc.address)
         (register enc (pull c enc.address) src)))
         (some (writeCertificate enc (pull c enc.address) (payload ei enc.address)
@@ -322,30 +322,27 @@ def resumeCertificate (enc : M.Encoding) (N : M.NativePrimitives enc)
 /-- Implement a fixed instruction, charging only the selected outcome branches. -/
 def evalInstrCertificate (enc : M.Encoding) (N : M.NativePrimitives enc)
     (config : NativeCertificate k ei enc.config) (c : NativeCertificate s ei (encoding enc))
-    (nextPC : ℕ) (i : Instr M r) :
-    NativeCertificate (fun a => evalInstr (k a) nextPC i (s a)) ei (resultEncoding enc) := by
-  cases i with
-  | op o =>
-    exact congr (option (evalOpCertificate enc N config c o) (const none)
+    (nextPC : ℕ) : (i : Instr M r) →
+      NativeCertificate (fun a => evalInstr (k a) nextPC i (s a)) ei (resultEncoding enc)
+  | .op o =>
+    congr (option (evalOpCertificate enc N config c o) (const none)
       (resumeCertificate enc N (pull config (encoding enc)) (payload ei (encoding enc)) nextPC))
       (fun a => by
         simp only [evalInstr]
         cases evalOp (k a) o (s a) <;> rfl)
-  | jump target => exact resumeCertificate enc N config c target
-  | branch test target =>
-    cases test with
-    | test f args =>
-      exact congr (option ((N.test f).comp (prod config (operands enc c args))) (const none)
-        (branch (payload ei encBool)
-          (resumeCertificate enc N (pull config encBool) (pull c encBool) target)
-          (resumeCertificate enc N (pull config encBool) (pull c encBool) nextPC)))
-        (fun a => by
-          simp only [Function.comp_apply, evalInstr]
-          cases h : M.evalTest (k a) f ((s a).regs ∘ args) with
-          | none => rfl
-          | some b => cases b <;> rfl)
-  | halt i =>
-    exact branch (N.validMove.comp (prod config (register enc c i)))
+  | .jump target => resumeCertificate enc N config c target
+  | .branch (.test f args) target =>
+    congr (option ((N.test f).comp (prod config (operands enc c args))) (const none)
+      (branch (payload ei encBool)
+        (resumeCertificate enc N (pull config encBool) (pull c encBool) target)
+        (resumeCertificate enc N (pull config encBool) (pull c encBool) nextPC)))
+      (fun a => by
+        simp only [Function.comp_apply, evalInstr]
+        cases h : M.evalTest (k a) f ((s a).regs ∘ args) with
+        | none => rfl
+        | some b => cases b <;> rfl)
+  | .halt i =>
+    branch (N.validMove.comp (prod config (register enc c i)))
       (some (inr (encoding enc) (register enc c i))) (const none)
 
 /-- Compare the current binary control label to a fixed label using native word comparison. -/
@@ -353,10 +350,10 @@ def pcEquals (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)) (pc 
     NativeCertificate (fun a => decide ((s a).pc = pc)) ei encBool :=
   (⟨fun p => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
-    fun p => (encPair encNat encNat p).length,
+    fun p => (encProd encNat encNat p).length,
     ComputableInO.eq encNat⟩ :
     NativeCertificate (fun p : ℕ × ℕ => decide (p.1 = p.2))
-      (encPair encNat encNat) encBool).comp
+      (encProd encNat encNat) encBool).comp
       (prod (fst (fields enc c)) (const pc))
 
 /-- Dispatch a fixed program by comparisons, charging each preceding rejected label. -/
@@ -397,7 +394,7 @@ def stateInput (enc : M.Encoding) :
 /-- Top-level operation certificate on the step input encoding. -/
 def opCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (o : Op M r) :
     NativeCertificate (fun q : M.Config × FiniteState M r => evalOp q.1 o q.2)
-      (inputEncoding enc) (encOption (encoding enc)) :=
+      (inputEncoding enc) (encSilentOption (encoding enc)) :=
   evalOpCertificate enc N (configInput enc) (stateInput enc) o
 
 /-- Top-level instruction certificate on the step input encoding. -/

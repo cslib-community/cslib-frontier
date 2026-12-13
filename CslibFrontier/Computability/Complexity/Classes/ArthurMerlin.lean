@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.NP
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Foundations.Data.BitString.List
 
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Arthur–Merlin classes MA and AM
@@ -55,16 +55,21 @@ the second level of the polynomial hierarchy in
 
 ## Main definitions
 
+* `Cslib.Complexity.coAM` is the class of languages whose complements belong to AM.
+
 * `Cslib.Complexity.IsMerlinArthurVerifier`, `Cslib.Complexity.MA`.
 * `Cslib.Complexity.arthurMerlinSlice`: reply-existence counting slice of an Arthur–Merlin verifier.
-* `Cslib.Complexity.IsArthurMerlinVerifier`, `Cslib.Complexity.AM`.
+* `Cslib.Complexity.IsArthurMerlinVerifier`, `Cslib.Complexity.AM`, `Cslib.Complexity.PromiseAM`.
 
 ## Main results
 
 * `Cslib.Complexity.isArthurMerlinVerifier_iff_decidesWithBoundedError`: an Arthur–Merlin verifier
   is a bounded-error decider when composed with existential quantification over Merlin's reply.
+* `Cslib.Complexity.ofSet_mem_PromiseAM`: `PromiseAM` agrees with `AM` on total languages.
 * `Cslib.Complexity.NP_subset_MA`, `Cslib.Complexity.BPP_subset_MA`.
-* `Cslib.Complexity.PolyTimeReducible.mem_MA`, `Cslib.Complexity.PolyTimeReducible.mem_AM`:
+* `Cslib.Complexity.union_mem_MA`: closure of `MA` under union.
+* `Cslib.Complexity.mem_PromiseAM_of_polyTimeReducible`,
+  `Cslib.Complexity.PolyTimeReducible.mem_MA`, `Cslib.Complexity.PolyTimeReducible.mem_AM`:
   closure under polynomial-time many-one reductions.
 
 ## References
@@ -100,10 +105,10 @@ def IsMerlinArthurVerifier (enc : α ↪ List Bool) (q p : Polynomial ℕ) (V : 
 random strings, with respect to the encoding `enc` of instances [Babai][Babai1985]. -/
 def MA (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsMerlinArthurVerifier enc q p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsMerlinArthurVerifier enc q p V A}
 
 theorem mem_MA : A ∈ MA enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsMerlinArthurVerifier enc q p V A :=
   Iff.rfl
 
@@ -145,12 +150,28 @@ strings and replies, with respect to the encoding `enc` of instances
 [Babai][Babai1985], [Babai and Moran][BabaiMoran1988]. -/
 def AM (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsArthurMerlinVerifier enc p q V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsArthurMerlinVerifier enc p q V A}
 
 theorem mem_AM : A ∈ AM enc ↔ ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsArthurMerlinVerifier enc p q V A :=
   Iff.rfl
+
+/-- Languages whose complements admit an Arthur–Merlin protocol. -/
+def coAM (enc : α ↪ List Bool) : Set (Set α) := {A | Aᶜ ∈ AM enc}
+
+/-- Promise-problem version of `AM`, matching `IsArthurMerlinVerifier` via
+`PromiseProblem.SolvesWithBoundedError` on `arthurMerlinSlice`. -/
+def PromiseAM (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
+  {X | ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
+    PromiseProblem.SolvesWithBoundedError enc p (arthurMerlinSlice enc q V) X}
+
+/-- A decision problem, as a total promise problem, lies in `PromiseAM` iff it lies in `AM`. -/
+@[simp]
+theorem ofSet_mem_PromiseAM : PromiseProblem.ofSet A ∈ PromiseAM enc ↔ A ∈ AM enc := by
+  simp only [PromiseAM, AM, Set.mem_ofPred_eq, isArthurMerlinVerifier_iff_decidesWithBoundedError,
+    DecidesWithBoundedError]
 
 /-! ### `NP` and `BPP` -/
 
@@ -164,7 +185,8 @@ private theorem two_mul_two_pow_le_card_filter_of_eq_zero {m : ℕ} (hm : m = 0)
 
 /-- **`NP ⊆ MA`**: an `NP` verifier is a Merlin–Arthur verifier that flips no coins. -/
 theorem NP_subset_MA : NP enc ⊆ MA enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   refine ⟨p, 0, V, hV, fun a => ⟨fun ha => ?_, fun ha y => ?_⟩⟩
   · obtain ⟨w, hw, hVw⟩ := (hA a).1 ha
     refine ⟨BitString.ofList _ w, two_mul_two_pow_le_card_filter_of_eq_zero
@@ -195,9 +217,9 @@ each of two consecutive blocks. -/
 private theorem exists_truncated_verifier_append {encB : β ↪ List Bool} {f : α → β}
     (hf : ComputableInPolyTime f enc encB) (p₁ p₂ : Polynomial ℕ)
     {V : β × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair encB encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd encB encBits) encBool) :
     ∃ (P₁ P₂ : Polynomial ℕ) (V' : α × List Bool → Bool),
-      ComputableInPolyTime V' (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V' (encProd enc encBits) encBool ∧
       (∀ a, p₁.eval (encB (f a)).length ≤ P₁.eval (enc a).length) ∧
       (∀ a, p₂.eval (encB (f a)).length ≤ P₂.eval (enc a).length) ∧
       ∀ (a : α) (u : Fin (P₁.eval (enc a).length) → Bool)
@@ -207,13 +229,8 @@ private theorem exists_truncated_verifier_append {encB : β ↪ List Bool} {f : 
             (List.ofFn v).take (p₂.eval (encB (f a)).length)) := by
   obtain ⟨P₁, T₁, hT₁, hP₁, hT₁e⟩ := exists_truncated_verifier hf p₁ (.snd encB encBits)
   obtain ⟨P₂, T₂, hT₂, hP₂, hT₂e⟩ := exists_truncated_verifier hf p₂ (.snd encB encBits)
-  have hP₁u : ComputableInPolyTime (fun a => P₁.eval (enc a).length) enc encUnary :=
-    (ComputableInPolyTime.unary_eval P₁).comp (ComputableInPolyTime.encoding_length enc)
   refine ⟨P₁, P₂, fun x => V (f x.1, T₁ x ++ T₂ (x.1, x.2.drop (P₁.eval (enc x.1).length))),
-    hV.comp ((hf.comp (.fst enc encBits)).prod (.bitsAppend hT₁
-      (hT₂.comp ((ComputableInPolyTime.fst enc encBits).prod
-        (.bitsDropWithInput (.snd enc encBits) (hP₁u.comp (.fst enc encBits))))))),
-    hP₁, hP₂, fun a u v => ?_⟩
+    hV.comp (encIn := encProd enc encBits) (by polytime), hP₁, hP₂, fun a u v => ?_⟩
   simp only [hT₁e, hT₂e]
   rw [List.take_append_of_le_length (by simpa using hP₁ a), List.drop_left' List.length_ofFn]
 
@@ -242,36 +259,188 @@ theorem PolyTimeReducible.mem_MA {encB : β ↪ List Bool} {B : Set β}
     exact BitString.mul_two_pow_le_mul_card_filter_take (hPe a)
       (fun w => V (f a, (List.ofFn y).take (q.eval (encB (f a)).length) ++ w) = false) hy
 
-/-- **`AM` is closed under polynomial-time reductions.** The verifier runs the verifier of the
-target problem on the reduced instance, on the prefix of the random string and the prefix of the
-reply of the lengths that it expects. -/
-theorem PolyTimeReducible.mem_AM {encB : β ↪ List Bool} {B : Set β}
-    (h : PolyTimeReducible enc encB A B) (hB : B ∈ AM encB) : A ∈ AM enc := by
-  obtain ⟨f, hf, hAB⟩ := h
-  obtain ⟨p, q, V, hV, hVB⟩ := hB
+/-- **`PromiseAM` is closed under polynomial-time many-one promise reductions.** The verifier runs
+the target verifier on the reduced instance, on the prefix of the random string and the prefix of
+the reply of the lengths that it expects. -/
+theorem mem_PromiseAM_of_polyTimeReducible {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {X : PromiseProblem α} {Y : PromiseProblem β}
+    (hXY : PromiseProblem.PolyTimeReducible encA encB X Y) (hY : Y ∈ PromiseAM encB) :
+    X ∈ PromiseAM encA := by
+  obtain ⟨f, hf, hyes, hno⟩ := hXY
+  obtain ⟨p, q, V, hV, hVY⟩ := hY
   obtain ⟨P, Q, V', hV', hPe, hQe, hsplit⟩ := exists_truncated_verifier_append hf p q hV
   refine ⟨P, Q, V', hV', fun a => ?_⟩
-  have hex (r : Fin (P.eval (enc a).length) → Bool) :
-      (∃ y : Fin (Q.eval (enc a).length) → Bool, V (f a, (List.ofFn r).take
-          (p.eval (encB (f a)).length) ++ (List.ofFn y).take (q.eval (encB (f a)).length)) = true) ↔
-        ∃ y : Fin (q.eval (encB (f a)).length) → Bool,
-          V (f a, (List.ofFn r).take (p.eval (encB (f a)).length) ++ List.ofFn y) = true :=
-    BitString.exists_take_ofFn_iff (hQe a)
+  have hslice_true (r : Fin (P.eval (encA a).length) → Bool) :
+      arthurMerlinSlice encA Q V' (a, List.ofFn r) = true ↔
+        arthurMerlinSlice encB q V
+          (f a, (List.ofFn r).take (p.eval (encB (f a)).length)) = true := by
+    simp only [arthurMerlinSlice, decide_eq_true_eq, hsplit]
+    exact BitString.exists_take_ofFn_iff (hQe a)
       (g := fun w => V (f a, (List.ofFn r).take (p.eval (encB (f a)).length) ++ w) = true)
-  have hall (r : Fin (P.eval (enc a).length) → Bool) :
-      (∀ y : Fin (Q.eval (enc a).length) → Bool, V (f a, (List.ofFn r).take
-          (p.eval (encB (f a)).length) ++ (List.ofFn y).take (q.eval (encB (f a)).length)) =
-            false) ↔
-        ∀ y : Fin (q.eval (encB (f a)).length) → Bool,
-          V (f a, (List.ofFn r).take (p.eval (encB (f a)).length) ++ List.ofFn y) = false :=
-    BitString.forall_take_ofFn_iff (hQe a)
+  have hslice_false (r : Fin (P.eval (encA a).length) → Bool) :
+      arthurMerlinSlice encA Q V' (a, List.ofFn r) = false ↔
+        arthurMerlinSlice encB q V
+          (f a, (List.ofFn r).take (p.eval (encB (f a)).length)) = false := by
+    simp only [arthurMerlinSlice, decide_eq_false_iff_not, not_exists, Bool.not_eq_true, hsplit]
+    exact BitString.forall_take_ofFn_iff (hQe a)
       (g := fun w => V (f a, (List.ofFn r).take (p.eval (encB (f a)).length) ++ w) = false)
-  simp only [hsplit, hex, hall]
-  exact ⟨fun ha => BitString.mul_two_pow_le_mul_card_filter_take (hPe a)
-      (fun w => ∃ y : Fin (q.eval (encB (f a)).length) → Bool, V (f a, w ++ List.ofFn y) = true)
-      ((hVB (f a)).1 ((hAB a).1 ha)),
-    fun ha => BitString.mul_two_pow_le_mul_card_filter_take (hPe a)
-      (fun w => ∀ y : Fin (q.eval (encB (f a)).length) → Bool, V (f a, w ++ List.ofFn y) = false)
-      ((hVB (f a)).2 fun hb => ha ((hAB a).2 hb))⟩
+  refine ⟨fun ha => ?_, fun ha => ?_⟩
+  · dsimp only [BoundedErrorAt]
+    simp only [hslice_true]
+    exact BitString.mul_two_pow_le_mul_card_filter_take (hPe a)
+      (fun w => arthurMerlinSlice encB q V (f a, w) = true) ((hVY (f a)).1 (hyes ha))
+  · dsimp only [BoundedErrorAt]
+    simp only [hslice_false]
+    exact BitString.mul_two_pow_le_mul_card_filter_take (hPe a)
+      (fun w => arthurMerlinSlice encB q V (f a, w) = false) ((hVY (f a)).2 (hno ha))
+
+/-- **`AM` is closed under polynomial-time reductions.** Derived from closure of `PromiseAM` under
+polynomial-time promise reductions (`Cslib.Complexity.mem_PromiseAM_of_polyTimeReducible`). -/
+theorem PolyTimeReducible.mem_AM {encB : β ↪ List Bool} {B : Set β}
+    (h : PolyTimeReducible enc encB A B) (hB : B ∈ AM encB) : A ∈ AM enc :=
+  ofSet_mem_PromiseAM.1
+    (mem_PromiseAM_of_polyTimeReducible (PromiseProblem.polyTimeReducible_ofSet_iff.2 h)
+      (ofSet_mem_PromiseAM.2 hB))
+
+/-! ### Closure under union -/
+
+private noncomputable def unionMAVerifier (enc : α ↪ List Bool)
+    (q₁ p₁ q₂ p₂ : Polynomial ℕ) (V₁ V₂ : α × List Bool → Bool) (x : α × List Bool) : Bool :=
+  let n := (enc x.1).length
+  let q := 1 + q₁ + q₂
+  if !x.2.headD false then
+    V₁ (x.1, (x.2.drop 1).take (q₁.eval n) ++ (x.2.drop (q.eval n)).take (p₁.eval n))
+  else
+    V₂ (x.1, (x.2.drop 1).take (q₂.eval n) ++ (x.2.drop (q.eval n)).take (p₂.eval n))
+
+private theorem unionMAVerifier_pt {q₁ p₁ q₂ p₂ : Polynomial ℕ}
+    {V₁ V₂ : α × List Bool → Bool}
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encBool)
+    (hV₂ : ComputableInPolyTime V₂ (encProd enc encBits) encBool) :
+    ComputableInPolyTime (unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂)
+      (encProd enc encBits) encBool := by
+  have hbranch (Vi : α × List Bool → Bool)
+      (hVi : ComputableInPolyTime Vi (encProd enc encBits) encBool) (qi pi : Polynomial ℕ) :
+      ComputableInPolyTime (fun x : α × List Bool =>
+        Vi (x.1, (x.2.drop 1).take (qi.eval (enc x.1).length) ++
+          (x.2.drop ((1 + q₁ + q₂).eval (enc x.1).length)).take (pi.eval (enc x.1).length)))
+        (encProd enc encBits) encBool :=
+    hVi.comp (encIn := encProd enc encBits) (by polytime)
+  polytime [unionMAVerifier]
+
+private theorem unionMAVerifier_tag (enc : α ↪ List Bool) (q₁ p₁ q₂ p₂ : Polynomial ℕ)
+    (V₁ V₂ : α × List Bool → Bool) (a : α)
+    (y : Fin ((1 + q₁ + q₂).eval (enc a).length) → Bool)
+    (r : Fin ((p₁ + p₂).eval (enc a).length) → Bool) :
+    unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂ (a, List.ofFn y ++ List.ofFn r) =
+      if !(List.ofFn y).headD false then
+        V₁ (a, ((List.ofFn y).drop 1).take (q₁.eval (enc a).length) ++
+          (List.ofFn r).take (p₁.eval (enc a).length))
+      else
+        V₂ (a, ((List.ofFn y).drop 1).take (q₂.eval (enc a).length) ++
+          (List.ofFn r).take (p₂.eval (enc a).length)) := by
+  have hq_eval :
+      (1 + q₁ + q₂).eval (enc a).length =
+        1 + q₁.eval (enc a).length + q₂.eval (enc a).length := by
+    simp only [Polynomial.eval_add, Polynomial.eval_one]
+  have hlen_y : (List.ofFn y).length = (1 + q₁ + q₂).eval (enc a).length := List.length_ofFn
+  have hhead : (List.ofFn y ++ List.ofFn r).headD false = (List.ofFn y).headD false := by
+    cases h : List.ofFn y with
+    | nil =>
+      have h0 := congrArg List.length h
+      rw [hlen_y, hq_eval, List.length_nil] at h0
+      omega
+    | cons _ _ => rfl
+  have hdrop (m : ℕ) (hm : m ≤ (1 + q₁ + q₂).eval (enc a).length - 1) :
+      ((List.ofFn y ++ List.ofFn r).drop 1).take m = ((List.ofFn y).drop 1).take m := by
+    rw [List.drop_append_of_le_length (by omega),
+      List.take_append_of_le_length (by rw [List.length_drop, hlen_y]; omega)]
+  dsimp only [unionMAVerifier]
+  simp only [hhead, hdrop (q₁.eval (enc a).length) (by omega),
+    hdrop (q₂.eval (enc a).length) (by omega), List.drop_left' hlen_y]
+
+/-- **`MA` is closed under union**: Merlin prefixes his proof with a single branch bit selecting
+`A` (`false`) or `B` (`true`), and Arthur runs the selected `MA` verifier on truncated proof and
+randomness prefixes. -/
+theorem union_mem_MA {B : Set α} (hA : A ∈ MA enc) (hB : B ∈ MA enc) : A ∪ B ∈ MA enc := by
+  obtain ⟨q₁, p₁, V₁, hV₁, hMA₁⟩ := hA
+  obtain ⟨q₂, p₂, V₂, hV₂, hMA₂⟩ := hB
+  let q : Polynomial ℕ := 1 + q₁ + q₂
+  let p : Polynomial ℕ := p₁ + p₂
+  refine ⟨q, p, unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂, unionMAVerifier_pt hV₁ hV₂, fun a => ?_⟩
+  set n := (enc a).length
+  have hq_eval : q.eval n = 1 + q₁.eval n + q₂.eval n := by
+    simp only [q, Polynomial.eval_add, Polynomial.eval_one]
+  have hp_eval : p.eval n = p₁.eval n + p₂.eval n := Polynomial.eval_add
+  have hV_tag (y : Fin (q.eval n) → Bool) (r : Fin (p.eval n) → Bool) :
+      unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂ (a, List.ofFn y ++ List.ofFn r) =
+        if !(List.ofFn y).headD false then
+          V₁ (a, ((List.ofFn y).drop 1).take (q₁.eval n) ++ (List.ofFn r).take (p₁.eval n))
+        else
+          V₂ (a, ((List.ofFn y).drop 1).take (q₂.eval n) ++ (List.ofFn r).take (p₂.eval n)) :=
+    unionMAVerifier_tag enc q₁ p₁ q₂ p₂ V₁ V₂ a y r
+  have hbuild_y {m : ℕ} (hm : m ≤ q.eval n - 1) (b : Bool) (u : Fin m → Bool) :
+      let y : Fin (q.eval n) → Bool := BitString.ofList (q.eval n) (b :: List.ofFn u)
+      (List.ofFn y).headD false = b ∧ ((List.ofFn y).drop 1).take m = List.ofFn u := by
+    refine ⟨?_, ?_⟩
+    · rw [BitString.ofFn_ofList_eq_take, List.cons_append,
+        List.take_cons (by omega : 0 < q.eval n)]
+      rfl
+    · rw [BitString.ofFn_ofList_eq_take, List.cons_append,
+        List.take_cons (by omega : 0 < q.eval n), List.drop_succ_cons, List.drop_zero,
+        List.take_take, Nat.min_eq_left hm,
+        List.take_append_of_le_length (by rw [List.length_ofFn]),
+        List.take_of_length_le (by rw [List.length_ofFn])]
+  have hcomp {Vi : α × List Bool → Bool} {qi pi : Polynomial ℕ} (b : Bool)
+      (hqi : qi.eval n ≤ q.eval n - 1) (hpi : pi.eval n ≤ p.eval n)
+      (hVb : ∀ (y : Fin (q.eval n) → Bool) (r : Fin (p.eval n) → Bool),
+        (List.ofFn y).headD false = b →
+        unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂ (a, List.ofFn y ++ List.ofFn r) =
+          Vi (a, ((List.ofFn y).drop 1).take (qi.eval n) ++ (List.ofFn r).take (pi.eval n)))
+      (u : Fin (qi.eval n) → Bool)
+      (hu : 2 * 2 ^ pi.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (pi.eval n) → Bool =>
+        Vi (a, List.ofFn u ++ List.ofFn r) = true).card) :
+      ∃ y : Fin (q.eval n) → Bool,
+        2 * 2 ^ p.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (p.eval n) → Bool =>
+          unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂ (a, List.ofFn y ++ List.ofFn r) = true).card := by
+    obtain ⟨hyh, hyt⟩ := hbuild_y hqi b u
+    refine ⟨BitString.ofList (q.eval n) (b :: List.ofFn u), ?_⟩
+    simp_rw [hVb _ _ hyh, hyt]
+    exact BitString.mul_two_pow_le_mul_card_filter_take hpi
+      (fun w => Vi (a, List.ofFn u ++ w) = true) hu
+  constructor
+  · rintro (haA | haB)
+    · obtain ⟨y₁, hy₁⟩ := (hMA₁ a).1 haA
+      exact hcomp false (by omega) (by omega)
+        (fun y r hy => by
+          rw [hV_tag, hy]
+          rfl) y₁ hy₁
+    · obtain ⟨y₂, hy₂⟩ := (hMA₂ a).1 haB
+      exact hcomp true (by omega) (by omega)
+        (fun y r hy => by
+          rw [hV_tag, hy]
+          rfl) y₂ hy₂
+  · intro ha y
+    dsimp only [BoundedErrorAt]
+    have hlen_y : (List.ofFn y).length = q.eval n := List.length_ofFn
+    have hrej {Vi : α × List Bool → Bool} {qi pi : Polynomial ℕ}
+        (hqi : qi.eval n ≤ q.eval n - 1) (hpi : pi.eval n ≤ p.eval n)
+        (hbound : ∀ u : Fin (qi.eval n) → Bool,
+          2 * 2 ^ pi.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (pi.eval n) → Bool =>
+            Vi (a, List.ofFn u ++ List.ofFn r) = false).card) :
+        let yiL := ((List.ofFn y).drop 1).take (qi.eval n)
+        2 * 2 ^ p.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (p.eval n) → Bool =>
+          Vi (a, yiL ++ (List.ofFn r).take (pi.eval n)) = false).card := by
+      set yiL := ((List.ofFn y).drop 1).take (qi.eval n)
+      have hyi_len : yiL.length = qi.eval n := by
+        rw [List.length_take, List.length_drop, hlen_y, Nat.min_eq_left hqi]
+      have h0 := hbound (BitString.ofList (qi.eval n) yiL)
+      rw [BitString.ofFn_ofList hyi_len] at h0
+      exact BitString.mul_two_pow_le_mul_card_filter_take hpi (fun w => Vi (a, yiL ++ w) = false) h0
+    cases htag : (List.ofFn y).headD false
+    · simp_rw [hV_tag, htag]
+      exact hrej (by omega) (by omega) (fun u => (hMA₁ a).2 (fun h => ha (Or.inl h)) u)
+    · simp_rw [hV_tag, htag]
+      exact hrej (by omega) (by omega) (fun u => (hMA₂ a).2 (fun h => ha (Or.inr h)) u)
 
 end Cslib.Complexity

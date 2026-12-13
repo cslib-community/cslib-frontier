@@ -34,7 +34,7 @@ theorem paddedFamily :
     ComputableInPolyTime.length_bits
     (ComputableInPolyTime.const 3)
     (ComputableInPolyTime.const ([] : List Bool)
-      (encIn := encPair encBits encBits) (encOut := encBits))
+      (encIn := encProd encBits encBits) (encOut := encBits))
   exact ⟨circuits, hc, fun a x j => by simpa using he a x j⟩
 
 /-- An empty output family is admitted, even for an input type with arbitrarily long encodings. -/
@@ -44,7 +44,7 @@ example : ∃ circuits : (a : List Bool) → Circuit signature a.length 0,
     ComputableInPolyTime.length_bits
     (ComputableInPolyTime.const 0)
     (ComputableInPolyTime.const ([] : List Bool)
-      (encIn := encPair encBits encBits) (encOut := encBits))
+      (encIn := encProd encBits encBits) (encOut := encBits))
   exact ⟨circuits, hc⟩
 
 end CslibFrontierTests.UniformCircuits

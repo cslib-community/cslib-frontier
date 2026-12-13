@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
-import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 
 /-!
@@ -64,6 +63,8 @@ tends to `vertexCoefficient d = arccos (2 √(d - 1) / d) / π`.
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
+open SimpleGraph (closedBall closedBall_mono)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 variable {V E : Type*} [Fintype V] (G : Multigraph V E)
@@ -105,21 +106,13 @@ theorem vertexScore_congr {v : V} {ω ω' : V → ℝ}
     vertexScore G q R ω v = vertexScore G q R ω' v :=
   inner_toLp_congr (fun _ hz => unitKernelRow_eq_zero_of_lt (lt_of_not_ge hz)) h
 
-omit [Fintype V] in
-/-- The closed ball of radius `R` lies in the closed ball of radius `R + 1`. -/
-private theorem closedBall_subset_succ (v : V) (R : ℕ) :
-    closedBall G.toSimpleGraph v R ⊆ closedBall G.toSimpleGraph v (R + 1) :=
-  fun _ (hz : G.toSimpleGraph.edist v _ ≤ R) =>
-    (show G.toSimpleGraph.edist v _ ≤ ((R + 1 : ℕ) : ℕ∞) from
-      hz.trans (by exact_mod_cast Nat.le_succ R))
-
 /-- **Locality.** An event about the score of `v` depends only on the coordinates of the sample
 in the closed ball of radius `R + 1` around `v`. -/
 theorem dependsOn_vertexEvent (q : ℝ) (R : ℕ) (p : ℝ → Prop) (v : V) :
     DependsOn (· ∈ vertexEvent G q R p v) (closedBall G.toSimpleGraph v (R + 1)) := by
   intro ω ω' hω
   simp only [vertexEvent, mem_ofPred_eq]
-  rw [vertexScore_congr fun z hz => hω z (closedBall_subset_succ v R hz)]
+  rw [vertexScore_congr fun z hz => hω z (closedBall_mono (Nat.le_succ R) hz)]
 
 /-- **Locality.** Whether a threshold crosses an edge depends only on the coordinates of the
 sample in the closed ball of radius `R + 1` around its source. -/
@@ -127,7 +120,7 @@ theorem dependsOn_crossingEvent (q : ℝ) (R : ℕ) (t : ℝ) (e : E) :
     DependsOn (· ∈ crossingEvent G q R t e) (closedBall G.toSimpleGraph (G.src e) (R + 1)) := by
   intro ω ω' hω
   simp only [crossingEvent, mem_ofPred_eq]
-  rw [vertexScore_congr fun z hz => hω z (closedBall_subset_succ _ R hz),
+  rw [vertexScore_congr fun z hz => hω z (closedBall_mono (Nat.le_succ R) hz),
     vertexScore_congr fun z hz => hω z (closedBall_tgt_subset e R hz)]
 
 /-- **One edge.** In a loopless multigraph of maximum degree `d ≥ 2`, let `ρ` be at most the
@@ -141,7 +134,7 @@ theorem measureReal_crossingEvent_le [Finite E] (hloop : G.Loopless) {d : ℕ} (
   have hu := norm_unitKernelRow (G := G.toSimpleGraph) q R (G.src e)
   have hv := norm_unitKernelRow (G := G.toSimpleGraph) q R (G.tgt e)
   refine (measureReal_mem_uIoc_le (hu.trans hv.symm) t).trans ?_
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
   exact div_le_div_of_nonneg_right (arccos_le_arccos hcorr) pi_pos.le
 
 /-- The limiting crossing probability of an edge under Gaussian vertex scores in maximum degree

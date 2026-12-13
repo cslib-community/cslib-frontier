@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.ProofOfKnowledge
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -40,22 +40,22 @@ def echoProver (I : Type) : MaliciousProver I where
 
 /-- The echoing prover is uniform strict PPT for any index encoding. -/
 theorem isPPT_echoProver {I : Type} (encI : I ↪ List Bool) : (echoProver I).IsPPT encI where
-  commit := (ComputableInPolyTime.tidy (by fun_prop :
-    ComputableInPolyTime (fun p : I × List Bool => (p.2, p.2)) (encPair encI encBits)
-      (encPair encBits encBits))).isPPTOn
-  respond := (ComputableInPolyTime.tidy (by fun_prop :
+  commit := (by fun_prop :
+    ComputableInPolyTime (fun p : I × List Bool => (p.2, p.2)) (encProd encI encBits)
+      (encProd encBits encBits)).isPPTOn
+  respond := (by fun_prop :
     ComputableInPolyTime (fun p : I × List Bool × List Bool => p.2.2)
-      (encPair encI (encPair encBits encBits)) encBits)).isPPTOn
+      (encProd encI (encProd encBits encBits)) encBits).isPPTOn
 
 /-- Schnorr's knowledge extractor for the echoing prover is uniform strict PPT. -/
 example (F : PrimeOrderGroupFamily) :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) encBits) encBits
+    IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor (echoProver _)) :=
   F.isPPTOn_schnorrKnowledgeExtractor (isPPT_echoProver _)
 
 /-- Lyubashevsky's knowledge extractor for the echoing prover is uniform strict PPT. -/
 example :
-    IsPPTOn (encPair encLyubashevskyParams encBits) encBits
+    IsPPTOn (encProd encLyubashevskyParams encBits) encBits
       (lyubashevskyKnowledgeExtractor (echoProver _)) :=
   isPPTOn_lyubashevskyKnowledgeExtractor (isPPT_echoProver _)
 
@@ -97,6 +97,52 @@ theorem xorExtractorRealizedBy :
     ExtractorRealizedBy xorEncoding (fun _ => encBool) (fun _ _ _ c z _ _ => xor c z)
       xorExtractWord :=
   fun _ _ _ _ _ _ _ => rfl
+
+private def xorSimulator : Simulator Unit (fun _ => Bool) (fun _ => Unit)
+    (fun _ => Bool) (fun _ => Bool) :=
+  fun _ y c => pure ((), xor c y)
+
+private theorem xorSimulator_isPPT : Simulator.IsPPT xorEncoding xorSimulator := by
+  refine Simulator.IsPPT.of_word
+    (program := fun input => pure ([], List.zipWith xor input.2.2 input.2.1)) ?_ ?_
+  · exact (by fun_prop :
+      ComputableInPolyTime
+        (fun input : Unit × List Bool × List Bool => ([], List.zipWith xor input.2.2 input.2.1))
+        (encSimulatorWordInput encUnit) (encProd encBits encBits)).isPPTOn
+  · intro i y c
+    simp [xorSimulator, xorEncoding, ProbComp.eval_pure]
+
+private theorem xorEfficientHVZK :
+    EfficientSpecialHVZK (fun _ => xorProtocol) (fun _ x y => x = y) xorEncoding
+      (fun _ y c => PMF.pure ((), xor c y)) (fun _ => 0) where
+  specialHVZK _ := {
+    accepts := by
+      intro y c tz htz
+      simp only [PMF.mem_support_pure_iff] at htz
+      subst tz
+      simp [SigmaProtocol.Accepts, xorProtocol]
+    transcript_eq := by
+      intro x y hxy c
+      subst y
+      simp [SigmaProtocol.transcript, xorProtocol] }
+  realized := ⟨xorSimulator, xorSimulator_isPPT, fun _ _ _ => by simp [xorSimulator]⟩
+
+/-- The exact, zero-error specialization has a concrete efficient component and preserves its
+actual transcript law: two challenges produce the two XOR responses. -/
+example :
+    Nonempty (EfficientSpecialHVZK
+      (fun _ : Unit => xorProtocol.parallelRepetition 2) (fun _ x y => x = y)
+      (xorEncoding.parallelRepetition (fun _ => 2))
+      (fun _ => parallelSimulate (fun y c => PMF.pure ((), xor c y)) 2) (fun _ => 0)) ∧
+    ProbComp.eval (parallelSimulator xorSimulator (fun _ => 2) () true ![true, false]) =
+      PMF.pure ((fun _ : Fin 2 => ()), ![false, true]) := by
+  constructor
+  · exact ⟨by simpa using
+      (EfficientSpecialHVZK.parallelRepetition (fun _ : Unit => 2) xorEfficientHVZK)⟩
+  · simp only [parallelSimulator, xorSimulator, ProbComp.eval_map, ProbComp.eval_pi_pure,
+      PMF.pure_map]
+    congr 1
+    ext j; fin_cases j <;> rfl
 
 /-- The honest prover of `xorProtocol` on words. The witness is the statement bit `y`, so it
 commits to the empty word, keeps the statement word as its state, and answers the challenge word
@@ -150,5 +196,80 @@ example (y : Bool) :
     linarith
   have := (Real.le_sqrt' (by norm_num)).mp hsqrt
   linarith
+
+/-- Concrete evaluation of `orExtractWord` via `extractorRealizedBy_orExtractWord`: when the first
+side's challenge words differ, it outputs `encSum encBool encBool (.inl true)`; when they agree, it
+outputs `encSum encBool encBool (.inr true)`. -/
+example :
+    orExtractWord (I := Unit) (fun (_, c, c₀) => List.zipWith xor c c₀)
+      xorExtractWord xorExtractWord
+      ((), (xorEncoding.orProof xorEncoding).statement () (true, false),
+       (xorEncoding.orProof xorEncoding).commitment () ((), ()),
+       (xorEncoding.orProof xorEncoding).challenge () true,
+       (xorEncoding.orProof xorEncoding).response () (false, true, false),
+       (xorEncoding.orProof xorEncoding).challenge () false,
+       (xorEncoding.orProof xorEncoding).response () (true, false, false)) =
+      encSum encBool encBool (.inl true) ∧
+    orExtractWord (I := Unit) (fun (_, c, c₀) => List.zipWith xor c c₀)
+      xorExtractWord xorExtractWord
+      ((), (xorEncoding.orProof xorEncoding).statement () (false, true),
+       (xorEncoding.orProof xorEncoding).commitment () ((), ()),
+       (xorEncoding.orProof xorEncoding).challenge () true,
+       (xorEncoding.orProof xorEncoding).response () (false, false, false),
+       (xorEncoding.orProof xorEncoding).challenge () false,
+       (xorEncoding.orProof xorEncoding).response () (false, false, true)) =
+      encSum encBool encBool (.inr true) := by
+  let : Sub Bool := ⟨xor⟩
+  have hor := extractorRealizedBy_orExtractWord (enc₀ := xorEncoding) (enc₁ := xorEncoding)
+    (fun _ => rfl)
+    (subWord := fun (_, c, c₀) => List.zipWith xor c c₀)
+    (fun _ c c₀ => by cases c <;> cases c₀ <;> rfl)
+    xorExtractorRealizedBy xorExtractorRealizedBy
+  rw [hor () (true, false) ((), ()) true (false, true, false) false (true, false, false),
+      hor () (false, true) ((), ()) true (false, false, false) false (false, false, true)]
+  decide
+
+/-- Concrete evaluation of `parallelExtractWord` via `extractorRealizedBy_parallelExtractWord`: it
+locates the first coordinate where the challenge tuple differs (`1 : Fin 2`) and extracts the
+witness word `encBool true`. -/
+example :
+    parallelExtractWord (I := Unit) (fun _ => [false]) xorExtractWord
+      ((), (xorEncoding.parallelRepetition (fun _ => 2)).statement () true,
+       (xorEncoding.parallelRepetition (fun _ => 2)).commitment () (fun _ => ()),
+       (xorEncoding.parallelRepetition (fun _ => 2)).challenge () ![false, true],
+       (xorEncoding.parallelRepetition (fun _ => 2)).response () ![false, false],
+       (xorEncoding.parallelRepetition (fun _ => 2)).challenge () ![false, false],
+       (xorEncoding.parallelRepetition (fun _ => 2)).response () ![false, true]) =
+      encBool true := by
+  have hpar := extractorRealizedBy_parallelExtractWord (enc := xorEncoding) (k := fun _ => 2)
+    (defaultWord := fun _ => [false]) (fun _ _ => rfl) xorExtractorRealizedBy
+  rw [hpar () true (fun _ => ()) ![false, true] ![false, false] ![false, false] ![false, true]]
+  decide
+
+/-- Equal challenge tuples still run the component extractor at coordinate zero. The supplied
+default is false, so returning it here would fail this regression. -/
+example :
+    Nonempty (EfficientSpecialSoundness
+      (fun _ : Unit => xorProtocol.parallelRepetition 2) (fun _ x y => x = y)
+      (xorEncoding.parallelRepetition (fun _ => 2)) (fun _ => encBool)
+      (fun _ => parallelExtract (fun _ _ c z _ _ => xor c z) 2)) ∧
+    parallelExtractWord (I := Unit) (fun _ => [false]) xorExtractWord
+      ((), (xorEncoding.parallelRepetition (fun _ => 2)).statement () true,
+       (xorEncoding.parallelRepetition (fun _ => 2)).commitment () (fun _ => ()),
+       (xorEncoding.parallelRepetition (fun _ => 2)).challenge () ![true, false],
+       (xorEncoding.parallelRepetition (fun _ => 2)).response () ![false, true],
+       (xorEncoding.parallelRepetition (fun _ => 2)).challenge () ![true, false],
+       (xorEncoding.parallelRepetition (fun _ => 2)).response () ![false, true]) =
+      encBool true := by
+  have h : EfficientSpecialSoundness (fun _ : Unit => xorProtocol) (fun _ x y => x = y)
+      xorEncoding (fun _ => encBool) (fun _ _ _ c z _ _ => xor c z) := {
+    specialSoundness _ := xorProtocol_specialSoundness
+    polyTime := ⟨xorExtractWord, by unfold xorExtractWord xorEncoding; fun_prop,
+      xorExtractorRealizedBy⟩ }
+  refine ⟨⟨EfficientSpecialSoundness.parallelRepetition (fun _ => by decide) h⟩, ?_⟩
+  have hpar := extractorRealizedBy_parallelExtractWord (enc := xorEncoding) (k := fun _ => 2)
+    (defaultWord := fun _ => [false]) (fun _ _ => rfl) xorExtractorRealizedBy
+  rw [hpar () true (fun _ => ()) ![true, false] ![false, true] ![true, false] ![false, true]]
+  decide
 
 end CslibFrontierTests.SigmaProofOfKnowledge

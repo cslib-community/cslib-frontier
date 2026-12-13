@@ -39,19 +39,12 @@ theorem noise_opNorm_gt_le {n : ℕ} (p q : I) (g : Fin n → Bool) :
     ((coinLaw p q g).toOuterMeasure {ω |
       (5 / 2) * sqrt n < ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (noise p q g ω)‖}).toReal
       ≤ 2 * exp (-(n : ℝ)) := by
-  let score (e : Fin n × Fin n) (b : Bool) : ℝ :=
-    BitString.bitVal ℝ b - edgeProbability p q g e.1 e.2
-  have hmean (e : Fin n × Fin n) :
-      ∑ b, (PMF.coin (edgeProbability p q g e.1 e.2) b).toReal * score e b = 0 := by
-    simp only [Fintype.sum_bool, PMF.coin_apply_toReal, score, BitString.bitVal_false,
-      BitString.bitVal_true, Bool.false_eq_true, ite_false, ite_true]
-    ring
-  have hosc (e : Fin n × Fin n) (a b : Bool) : |score e a - score e b| ≤ 1 := by
-    simp only [score, sub_sub_sub_cancel_right]
-    cases a <;> cases b <;> norm_num
   have h := PMF.pi_opNorm_symmetric_gt_le
-    (fun e => PMF.coin (edgeProbability p q g e.1 e.2)) score hmean
-    (by norm_num : (0 : ℝ) < 1) hosc (noise p q g) (fun _ _ _ => rfl)
+    (fun e => PMF.coin (edgeProbability p q g e.1 e.2))
+    (fun e b => BitString.bitVal ℝ b - edgeProbability p q g e.1 e.2)
+    (fun e => sum_coin_mul_centeredBitVal _)
+    (by norm_num : (0 : ℝ) < 1) (fun e => abs_centeredBitVal_sub_le_one _)
+    (noise p q g) (fun _ _ _ => rfl)
     (by norm_num : (0 : ℝ) ≤ 5 / 2)
   apply h.trans
   gcongr

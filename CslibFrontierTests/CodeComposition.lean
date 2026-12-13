@@ -43,7 +43,7 @@ theorem constructor_polynomialTime :
     ComputableInPolyTime
       (fun p : ℕ × (List (Op × List ℕ) × List ℕ) × (List (Op × List ℕ) × List ℕ) =>
         appendCode p.1 p.2.1 p.2.2)
-      (encPair encNat (encPair encCode encCode)) encCode := by
+      (encProd encNat (encProd encCode encCode)) encCode := by
   fun_prop
 
 /-- The typed correspondence and resource theorem apply at zero dimensions. -/
@@ -95,7 +95,7 @@ example : [evalOutput [] [] 0, evalOutput [] [(.const true, [])] 0] =
 theorem varying_bundler_polynomialTime :
     ComputableInPolyTime
       (fun p : ℕ × List (List (Op × List ℕ) × List ℕ) => appendCodes p.1 p.2)
-      (encPair encNat (encList encCode)) encCode := by fun_prop
+      (encProd encNat (encList encCode)) encCode := by fun_prop
 
 -- The carry-save carry outputs have different gate counts: no common block size applies.
 example : (csaCarryFormula 2 0).toCircuit.size = 1 ∧
@@ -115,7 +115,7 @@ theorem bundler_polynomialTime :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List (List (Op × List ℕ) × List ℕ) =>
         bundleCode p.1.1 p.1.2 p.2)
-      (encPair (encPair encNat encNat) (encList encCode)) encCode := by
+      (encProd (encProd encNat encNat) (encList encCode)) encCode := by
   fun_prop
 
 /-- At zero outputs, fixed-size bundling and varying-size concatenation agree on the empty code. -/

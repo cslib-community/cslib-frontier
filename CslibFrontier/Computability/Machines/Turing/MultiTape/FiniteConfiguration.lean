@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.BiTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 
 /-!
 # Finite data for multi-tape configurations
@@ -80,18 +81,8 @@ def inputSymbol (finite : FiniteCfg k Symbol State) : Option Symbol := finite.to
 /-- Reading the native input is list lookup with an initial blank and a blank default. -/
 theorem inputSymbol_eq_getD (finite : FiniteCfg k Symbol State) :
     finite.inputSymbol = ((none :: finite.input.map some)[finite.inputPos.val]?).getD none := by
-  by_cases hzero : finite.inputPos.val = 0
-  · rw [inputSymbol, inputSymbol_eq_none_of_boundary (Or.inl hzero)]
-    simp [hzero]
-  · have hpos : finite.inputPos.val = (finite.inputPos.val - 1) + 1 := by lia
-    conv_rhs => rw [hpos]
-    by_cases hlt : finite.inputPos.val - 1 < finite.input.length
-    · rw [inputSymbol, inputSymbolInner (finite.inputPos.val - 1)
-        (by simpa [toCfg, Nat.add_comm] using hpos) hlt]
-      simp [List.getElem?_eq_getElem hlt]
-    · have hright : finite.inputPos.val = finite.input.length + 1 := by grind
-      rw [inputSymbol, inputSymbol_eq_none_of_boundary (Or.inr hright)]
-      simp [List.getElem?_eq_none (Nat.le_of_not_gt hlt)]
+  rw [inputSymbol, Cfg.inputSymbol_eq_inputAt, inputAt_eq_getD, List.getD_eq_getElem?_getD]
+  rfl
 
 /-- Observe one symbol per work tape. -/
 def workTapeSymbols (finite : FiniteCfg k Symbol State) : Fin k → Option Symbol :=

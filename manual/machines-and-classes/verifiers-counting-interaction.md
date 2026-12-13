@@ -380,14 +380,19 @@ uncertified `true` reply for the empty oracle, and places an `NP` problem and it
 `Σ₂ ∩ Π₂`.
 
 For integer threshold optimization and witness recovery via adaptive oracle queries, import
-[`Classes.Oracle.ThresholdSearch`](../../CslibFrontier/Computability/Complexity/Classes/Oracle/ThresholdSearch.lean).
+[`Classes.Oracle.ThresholdSearch`](../../CslibFrontier/Computability/Complexity/Classes/Oracle/ThresholdSearch.lean)
+and [`Algorithms.Lean.Query.BinarySearch`](../../CslibFrontier/Algorithms/Lean/Query/BinarySearch.lean).
 `MaxThresholdSpec` and `MinThresholdSpec` bisect over `[0, bound x]` via
-`Cslib.Algorithms.Lean.lowerBoundM` in `TimeM` (`maxOptWitnessM_spec`, `minOptWitnessM_spec`),
-returning `none` when no valid witness exists and otherwise an optimal value and witness in at most
-`Nat.log 2 (bound x + 1) + 1` threshold probes plus one witness-finder call. In the native oracle
-model, `bisectProgram` iterates `bisectStepProgram` for `(hi x - lo x).size` rounds (`IsOraclePPTOn`
-via `ComputableInPolyTime.binary_size`, so exponentially large binary bounds `hi x` are supported),
-agrees with `lowerBoundM` (`iterate_bisectStep_eq_lowerBoundM`), makes at most
+`Cslib.Algorithms.Lean.lowerBound` (`maxOptWitness_spec`, `minOptWitness_spec`) and in the `FreeM`
+threshold-probe query model (`maxOptWitnessQ`, `minOptWitnessQ` over `ThresholdWitnessQuery`,
+`maxOptWitnessQ_query_bounds`, `minOptWitnessQ_query_bounds`), returning `none` when no valid
+witness exists and otherwise an optimal value and witness using at most
+`Nat.log 2 (bound x + 1) + 1` threshold decision queries (`SumQuery.countInl`) and at most `1`
+witness query (`SumQuery.countInr`, `0` when infeasible; pure index arithmetic is uncharged in the
+query model). In the native oracle model, `bisectProgram` iterates `bisectStepProgram` for
+`(hi x - lo x).size` rounds (`IsOraclePPTOn` via `ComputableInPolyTime.binary_size`, so
+exponentially large binary bounds `hi x` are supported), agrees with `lowerBound`
+(`iterate_bisectStep_eq_lowerBound`), makes at most
 `(hi x - lo x).size ≤ Nat.log 2 (hi x - lo x) + 1` requests all in `[lo x, hi x)`
 (`computableInPolyTimeWithOracleQueries_bisect`), and sequences with a witness-recovery stage via
 `ComputableInPolyTimeWithOracleQueries.bind_with`.
@@ -408,7 +413,7 @@ a supplied fixed-width `k`-SAT solver. The optima agree: `MaxSAT.maxClauseScore_
 Unweighted `MaxSAT` clauses have unit weight; general integer-weighted objectives instantiate
 `MaxThresholdSpec` / `MinThresholdSpec` and `computableInPolyTimeWithOracleQueries_bisect` directly.
 The [checked examples](../../CslibFrontierTests/ThresholdSearchAndExactSampler.lean) exercise
-feasible, zero-cost, and infeasible `TimeM` specs, exponential-range `[0, 2 ^ n)` oracle bisection,
+feasible, zero-cost, and infeasible query-model specs, exponential-range `[0, 2 ^ n)` oracle bisection,
 and `solveMaxSAT` on an unsatisfiable 4-clause 2-CNF, the empty formula, and gapped variable labels.
 [Bridge examples](../../CslibFrontierTests/MaxSATThresholdBridge.lean) check
 `maxClauseScore_eq_optimum` and show the declared-range hypothesis cannot be dropped.
@@ -470,7 +475,7 @@ Satisfiable unique games are easy, which is why the Unique Games Conjecture asks
 
 ## Representative tests
 
-[ArthurMerlin.lean](../../CslibFrontierTests/ArthurMerlin.lean) checks `MA` and `AM` inclusion and amplification, `MAZero_eq_NP`, `MA_eq_MAOne`, `MAOne_subset_AMOne`, and `AM_eq_AMOne`. [ArthurMerlinGames.lean](../../CslibFrontierTests/ArthurMerlinGames.lean) evaluates game counts and gives a game verifier that holds with the moves in one order and fails with them swapped. [IPGames.lean](../../CslibFrontierTests/IPGames.lean) evaluates private-coin counts, shows on one game that hiding the coins lowers the optimal count from two to one, evaluates a repeated game and instantiates `AM[k] ⊆ IP[k]` and gap amplification. [GoldwasserSipser.lean](../../CslibFrontierTests/GoldwasserSipser.lean) evaluates the emulation patterns. On a one-bit game the emulating verifier wins on six of eight seeds with the honest claim and on four with an inflated one, and never against a rejecting payoff. It also evaluates a revealed-coin count and instantiates `IP[k] ⊆ AM[k + 2]` and `IP[3] = AM`. [IPPolyOracleRounds.lean](../../CslibFrontierTests/IPPolyOracleRounds.lean) checks `AMGame.mergeMerlin` and `AMGame.value_append_arthur_zero`, instantiates `IPPolyRounds_subset_AMPolyRounds` on constant and `fun n => n` shapes and `IPPolyQueryBounded_eq_IPPolyRounds` on `fun n => n + 1`, checks a one-query `WordOracleComp` budget, and applies `IPQueryBounded_zero`, `IPQueryBounded_eq_AM`, `IPQueryBounded_eq_IPk_odd` and `IP_subset_AMPolyRounds` to a concrete `BPP` language. [AMAdvice.lean](../../CslibFrontierTests/AMAdvice.lean) instantiates `AM ⊆ NP/poly` on a problem in `BPP`, on graph non-isomorphism (graph isomorphism in `coNP/poly`) and on a problem in `IP[2]`. [OraclePPT.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/OraclePPT.lean#L1) checks actual composed query programs, the distinction between sampling and external query count, and a negative example showing that returning an unbounded oracle reply is not free. [MIP.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/MIP.lean#L1) checks that querying channel zero preserves the other private state and includes positive and negative transcript-consistency instances. [Toda.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/Toda.lean#L1) includes concrete counting identities, isolation examples and admissible counting-oracle instances. [PCPCompleteness.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/PCPCompleteness.lean#L1) instantiates the encoded PCP interface. No execution of these tests is claimed by this chapter.
+[ArthurMerlin.lean](../../CslibFrontierTests/ArthurMerlin.lean) checks `MA` and `AM` inclusion and amplification, `MAZero_eq_NP`, `MA_eq_MAOne`, `MAOne_subset_AMOne`, and `AM_eq_AMOne`. [ArthurMerlinGames.lean](../../CslibFrontierTests/ArthurMerlinGames.lean) evaluates game counts and gives a game verifier that holds with the moves in one order and fails with them swapped. [IPGames.lean](../../CslibFrontierTests/IPGames.lean) evaluates private-coin counts, shows on one game that hiding the coins lowers the optimal count from two to one, evaluates a repeated game and instantiates `AM[k] ⊆ IP[k]` and gap amplification. [GoldwasserSipser.lean](../../CslibFrontierTests/GoldwasserSipser.lean) evaluates the emulation patterns. On a one-bit game the emulating verifier wins on six of eight seeds with the honest claim and on four with an inflated one, and never against a rejecting payoff. It also evaluates a revealed-coin count and instantiates `IP[k] ⊆ AM[k + 2]` and `IP[3] = AM`. [IPPolyOracleRounds.lean](../../CslibFrontierTests/IPPolyOracleRounds.lean) checks `AMGame.mergeMerlin` and `AMGame.value_append_arthur_zero`, instantiates `IPPolyRounds_subset_AMPolyRounds` on constant and `fun n => n` shapes and `IPPolyQueryBounded_eq_IPPolyRounds` on `fun n => n + 1`, checks a one-query `FunctionOracleComp` budget, and applies `IPQueryBounded_zero`, `IPQueryBounded_eq_AM`, `IPQueryBounded_eq_IPk_odd` and `IP_subset_AMPolyRounds` to a concrete `BPP` language. [AMAdvice.lean](../../CslibFrontierTests/AMAdvice.lean) instantiates `AM ⊆ NP/poly` on a problem in `BPP`, on graph non-isomorphism (graph isomorphism in `coNP/poly`) and on a problem in `IP[2]`. [OraclePPT.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/OraclePPT.lean#L1) checks actual composed query programs, the distinction between sampling and external query count, and a negative example showing that returning an unbounded oracle reply is not free. [MIP.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/MIP.lean#L1) checks that querying channel zero preserves the other private state and includes positive and negative transcript-consistency instances. [Toda.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/Toda.lean#L1) includes concrete counting identities, isolation examples and admissible counting-oracle instances. [PCPCompleteness.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/ComplexityTests/PCPCompleteness.lean#L1) instantiates the encoded PCP interface. No execution of these tests is claimed by this chapter.
 
 [bregman73]: ../sources.md#bregman73
 [complexitylib]: ../sources.md#complexitylib

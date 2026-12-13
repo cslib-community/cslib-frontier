@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Computability.Circuit.Boolean.NativeEvaluation
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Circuit.Pi
-import CslibFrontier.Foundations.Data.BitString.Block
 import Batteries.Data.Vector.Lemmas
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Retained Boolean circuit for Keccak-p[1600, 24]
@@ -39,6 +39,19 @@ description length. No finite-function or truth-table compiler is used.
 * `Cslib.Crypto.Keccak.stateBits_stateOfBits`, `stateOfBits_stateBits`: the flat view is exact.
 * `Cslib.Crypto.Keccak.eval_keccakP1600Circuit`: all-input refinement to the executable
   Keccak-p[1600, 24] semantics.
+
+## Implementation notes
+
+* **Macro-inlined circuit vs. modular proof**: `keccakP1600Circuit` expands the local macros
+  directly into a concrete De Morgan circuit term so `keccakP1600Compiler` retains its exact gate
+  structure, while `keccakP1600Circuit_eq` identifies it by `rfl` with the modular `roundCircuit`
+  fold used in the refinement proof.
+* **Normal-form `@[simp]` layers**: private `@[simp]` coordinate-bijection lemmas
+  (`stateBits_bitIndex`, `flatX_bitIndex`, `flatY_bitIndex`, `flatZ_bitIndex`,
+  `coordinate_laneIndex`, `laneIndex_div_five`) and private `@[simp]` gate-evaluation lemmas
+  (`eval_xorCircuit`, `eval_xor3Circuit`, `eval_xor5Circuit`, `eval_chiBitCircuit`,
+  `eval_notCircuit`, `eval_columnBitCircuit`) combine with Mathlib/CSLib's `Circuit.eval_*` simp
+  set so each round-step refinement closes in a short terminal `simp`.
 -/
 
 public section
@@ -62,14 +75,12 @@ least-significant-bit-first coordinates. -/
 
 @[simp] private theorem block_stateBits (A : State) :
     BitString.block (m := 25) (k := 64) (stateBits A) =
-      fun lane z => (A.get lane).getLsbD z.val := by
-  unfold stateBits
-  exact BitString.block_blocksEquiv_symm _
+      fun lane z => (A.get lane).getLsbD z.val :=
+  BitString.block_blocksEquiv_symm _
 
 @[simp] private theorem get_stateOfBits (bits : BitString 1600) (lane : Fin 25) :
-    (stateOfBits bits).get lane = laneOfBits (BitString.block bits lane) := by
-  unfold stateOfBits
-  exact Vector.get_ofFn _ _
+    (stateOfBits bits).get lane = laneOfBits (BitString.block bits lane) :=
+  Vector.get_ofFn _ _
 
 /-- Flattening a reconstructed Keccak state returns every input bit. -/
 @[simp] theorem stateBits_stateOfBits (bits : BitString 1600) :
@@ -81,11 +92,8 @@ least-significant-bit-first coordinates. -/
 
 /-- Reconstructing a flattened Keccak state returns every lane. -/
 @[simp] theorem stateOfBits_stateBits (A : State) : stateOfBits (stateBits A) = A := by
-  refine Vector.ext fun lane hlane => ?_
-  apply BitVec.eq_of_getLsbD_eq
-  intro z hz
-  change ((stateOfBits (stateBits A)).get ⟨lane, hlane⟩).getLsbD z =
-    (A.get ⟨lane, hlane⟩).getLsbD z
+  refine Vector.ext fun lane hlane => BitVec.eq_of_getLsbD_eq fun z hz => ?_
+  change ((stateOfBits (stateBits A)).get ⟨lane, hlane⟩).getLsbD z = (A.get ⟨lane, hlane⟩).getLsbD z
   rw [get_stateOfBits, getLsbD_laneOfBits _ _ hz, block_stateBits]
 
 local macro "keccakBitIndex%(" x:term "," y:term "," z:term ")" : term =>
@@ -201,19 +209,18 @@ local macro "keccakRoundCircuit%(" constant:term ")" : term =>
       ((keccakPiCircuit%).comp ((keccakRhoCircuit%).comp (keccakThetaCircuit%)))) :
         Circuit signature 1600 1600))
 
+/-! ### Flat bit-index bijection -/
+
 private def bitIndex (x y : Fin 5) (z : Fin 64) : Fin 1600 :=
   keccakBitIndex%(x, y, z)
 
-private theorem stateBits_bitIndex (A : State) (x y : Fin 5) (z : Fin 64) :
+@[simp] private theorem stateBits_bitIndex (A : State) (x y : Fin 5) (z : Fin 64) :
     stateBits A (bitIndex x y z) = (getLane A x y).getLsbD z.val := by
-  have hindex : bitIndex x y z = finProdFinEquiv (laneIndex x y, z) := by
-    apply Fin.ext
+  have hindex : bitIndex x y z = finProdFinEquiv (laneIndex x y, z) := Fin.ext (by
     change 64 * (5 * y.val + x.val) + z.val = z.val + 64 * (5 * y.val + x.val)
-    omega
+    omega)
   rw [hindex]
-  change BitString.block (stateBits A) (laneIndex x y) z = _
-  rw [block_stateBits]
-  rfl
+  exact congrFun (congrFun (block_stateBits A) (laneIndex x y)) z
 
 private def flatX (i : Fin 1600) : Fin 5 := keccakFlatX%(i)
 
@@ -222,45 +229,43 @@ private def flatY (i : Fin 1600) : Fin 5 := keccakFlatY%(i)
 private def flatZ (i : Fin 1600) : Fin 64 := keccakFlatZ%(i)
 
 private theorem bitIndex_flat (i : Fin 1600) : bitIndex (flatX i) (flatY i) (flatZ i) = i := by
-  apply Fin.ext
-  unfold bitIndex flatX flatY flatZ coordinate
-  change 64 * (5 * (i.val / 64 / 5) + i.val / 64 % 5) + i.val % 64 = i.val
-  have hi := i.isLt
-  omega
+  fin_index [bitIndex, flatX, flatY, flatZ, coordinate]
 
-@[simp] private theorem flatX_bitIndex (x y : Fin 5) (z : Fin 64) :
-    flatX (bitIndex x y z) = x := by
-  apply Fin.ext
-  unfold flatX bitIndex coordinate
-  change (64 * (5 * y.val + x.val) + z.val) / 64 % 5 = x.val
-  omega
+section BitIndexing
 
-@[simp] private theorem flatY_bitIndex (x y : Fin 5) (z : Fin 64) :
-    flatY (bitIndex x y z) = y := by
-  apply Fin.ext
-  unfold flatY bitIndex
-  change (64 * (5 * y.val + x.val) + z.val) / 64 / 5 = y.val
-  omega
+variable (x y : Fin 5)
 
-@[simp] private theorem flatZ_bitIndex (x y : Fin 5) (z : Fin 64) :
-    flatZ (bitIndex x y z) = z := by
-  apply Fin.ext
-  unfold flatZ bitIndex
-  change (64 * (5 * y.val + x.val) + z.val) % 64 = z.val
-  omega
+@[simp] private theorem flatX_bitIndex (z : Fin 64) : flatX (bitIndex x y z) = x := by
+  fin_index [flatX, bitIndex, coordinate]
 
-@[simp] private theorem coordinate_laneIndex (x y : Fin 5) :
-    coordinate (laneIndex x y).val = x := by
-  apply Fin.ext
-  unfold coordinate laneIndex
-  change (5 * y.val + x.val) % 5 = x.val
-  omega
+@[simp] private theorem flatY_bitIndex (z : Fin 64) : flatY (bitIndex x y z) = y := by
+  fin_index [flatY, bitIndex]
 
-@[simp] private theorem laneIndex_div_five (x y : Fin 5) :
-    (laneIndex x y).val / 5 = y.val := by
-  unfold laneIndex
+@[simp] private theorem flatZ_bitIndex (z : Fin 64) : flatZ (bitIndex x y z) = z := by
+  fin_index [flatZ, bitIndex]
+
+@[simp] private theorem coordinate_laneIndex : coordinate (laneIndex x y).val = x := by
+  fin_index [coordinate, laneIndex]
+
+@[simp] private theorem laneIndex_div_five : (laneIndex x y).val / 5 = y.val := by
   change (5 * y.val + x.val) / 5 = y.val
   omega
+
+end BitIndexing
+
+private theorem bitString_ext_bitIndex {u v : BitString 1600}
+    (h : ∀ x y z, u (bitIndex x y z) = v (bitIndex x y z)) : u = v :=
+  funext fun i => bitIndex_flat i ▸ h (flatX i) (flatY i) (flatZ i)
+
+private theorem eval_pi_flat (c : Fin 5 → Fin 5 → Fin 64 → Circuit signature 1600 1)
+    (A B : State)
+    (h : ∀ x y z, (c x y z).eval interpretation (stateBits A) 0 =
+      stateBits B (bitIndex x y z)) :
+    (Circuit.pi fun i => c (flatX i) (flatY i) (flatZ i)).eval
+      interpretation (stateBits A) = stateBits B := by
+  funext i
+  rw [Circuit.eval_pi]
+  exact (h (flatX i) (flatY i) (flatZ i)).trans (congrArg (stateBits B) (bitIndex_flat i))
 
 private def rotateSource (r : ℕ) (z : Fin 64) : Fin 64 :=
   keccakRotateSource%(r, z)
@@ -268,9 +273,10 @@ private def rotateSource (r : ℕ) (z : Fin 64) : Fin 64 :=
 private theorem getLsbD_rotateLeft_eq (lane : Lane) (r : ℕ) (z : Fin 64) :
     (lane.rotateLeft r).getLsbD z.val = lane.getLsbD (rotateSource r z).val := by
   rw [BitVec.getLsbD_rotateLeft]
-  simp only [z.isLt, decide_true, Bool.true_and]
-  unfold rotateSource
+  simp only [z.isLt, decide_true, Bool.true_and, rotateSource]
   split <;> rfl
+
+/-! ### De Morgan gate gadgets -/
 
 @[simp] private theorem finAppend_one_one_zero {α : Type*} (u v : Fin 1 → α) :
     Fin.append u v (0 : Fin 2) = u 0 := rfl
@@ -285,6 +291,12 @@ private def xorCircuit : Circuit signature 2 1 :=
     xorCircuit.eval interpretation x 0 = (x 0 ^^ x 1) :=
   Program.trace_appendXor Program.empty (.input 0) (.input 1) x
 
+private def notCircuit : Circuit signature 1 1 :=
+  Circuit.oneGate Boolean.Op.not id
+
+@[simp] private theorem eval_notCircuit (x : BitString 1) :
+    notCircuit.eval interpretation x 0 = !x 0 := rfl
+
 private def xor3Circuit : Circuit signature 3 1 :=
   let first := Circuit.wiring signature fun _ : Fin 1 => (0 : Fin 3)
   let lastTwo := xorCircuit.comp (Circuit.wiring signature fun i : Fin 2 => i.succ)
@@ -292,10 +304,7 @@ private def xor3Circuit : Circuit signature 3 1 :=
 
 @[simp] private theorem eval_xor3Circuit (x : BitString 3) :
     xor3Circuit.eval interpretation x 0 = (x 0 ^^ (x 1 ^^ x 2)) := by
-  rw [xor3Circuit, Circuit.eval_comp, eval_xorCircuit, Circuit.eval_append]
-  simp only [Circuit.eval_wiring, Function.comp_apply, finAppend_one_one_zero,
-    finAppend_one_one_one, Circuit.eval_comp, eval_xorCircuit]
-  norm_num [Fin.ext_iff]
+  simp [xor3Circuit, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring]
 
 private def xor5Circuit : Circuit signature 5 1 :=
   let first := xorCircuit.comp
@@ -308,14 +317,11 @@ private def xor5Circuit : Circuit signature 5 1 :=
 
 @[simp] private theorem eval_xor5Circuit (x : BitString 5) :
     xor5Circuit.eval interpretation x 0 = (((x 0 ^^ x 1) ^^ (x 2 ^^ x 3)) ^^ x 4) := by
-  rw [xor5Circuit, Circuit.eval_comp, eval_xorCircuit, Circuit.eval_append]
-  simp only [Circuit.eval_wiring, Function.comp_apply, finAppend_one_one_zero,
-    finAppend_one_one_one, Circuit.eval_comp, eval_xorCircuit, Circuit.eval_append]
-  norm_num [Fin.ext_iff]
+  simp [xor5Circuit, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring]
 
 private def chiBitCircuit : Circuit signature 3 1 :=
   let first := Circuit.wiring signature fun _ : Fin 1 => (0 : Fin 3)
-  let negSecond := (Circuit.oneGate (σ := signature) Boolean.Op.not id).comp
+  let negSecond := notCircuit.comp
     (Circuit.wiring signature fun _ : Fin 1 => (1 : Fin 3))
   let third := Circuit.wiring signature fun _ : Fin 1 => (2 : Fin 3)
   let product := (Circuit.oneGate (σ := signature) Boolean.Op.and id).comp
@@ -324,17 +330,9 @@ private def chiBitCircuit : Circuit signature 3 1 :=
 
 @[simp] private theorem eval_chiBitCircuit (x : BitString 3) :
     chiBitCircuit.eval interpretation x 0 = (x 0 ^^ (!x 1 && x 2)) := by
-  rw [chiBitCircuit, Circuit.eval_comp, eval_xorCircuit, Circuit.eval_append]
-  simp only [Circuit.eval_wiring, Function.comp_apply, finAppend_one_one_zero,
-    finAppend_one_one_one, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_oneGate,
-    interpretation, id_eq]
+  simp [chiBitCircuit, Circuit.eval_wiring, Circuit.eval_append, interpretation]
 
-private def notCircuit : Circuit signature 1 1 :=
-  Circuit.oneGate Boolean.Op.not id
-
-@[simp] private theorem eval_notCircuit (x : BitString 1) :
-    notCircuit.eval interpretation x 0 = !x 0 := by
-  rfl
+/-! ### Round-step circuits and refinement to Keccak-p[1600, 24] -/
 
 private def columnBitCircuit (x : Fin 5) (z : Fin 64) : Circuit signature 1600 1 :=
   xor5Circuit.comp (Circuit.wiring signature fun y : Fin 5 => bitIndex x y z)
@@ -344,7 +342,7 @@ private def columnBitCircuit (x : Fin 5) (z : Fin 64) : Circuit signature 1600 1
       ((((getLane A x 0).getLsbD z.val ^^ (getLane A x 1).getLsbD z.val) ^^
         (getLane A x 2).getLsbD z.val ^^ (getLane A x 3).getLsbD z.val) ^^
         (getLane A x 4).getLsbD z.val) := by
-  simp [columnBitCircuit, stateBits_bitIndex]
+  simp [columnBitCircuit]
 
 private def thetaBitCircuit (x y : Fin 5) (z : Fin 64) : Circuit signature 1600 1 :=
   let current := Circuit.wiring signature fun _ : Fin 1 => bitIndex x y z
@@ -364,12 +362,15 @@ private def piCircuit : Circuit signature 1600 1600 :=
   Circuit.wiring signature fun i =>
     bitIndex (coordinate ((flatX i).val + 3 * (flatY i).val)) (flatX i) (flatZ i)
 
-private def chiCircuit : Circuit signature 1600 1600 :=
-  Circuit.pi fun i => chiBitCircuit.comp (Circuit.wiring signature fun j : Fin 3 =>
+private def chiBitAtCircuit (x y : Fin 5) (z : Fin 64) : Circuit signature 1600 1 :=
+  chiBitCircuit.comp (Circuit.wiring signature fun j : Fin 3 =>
     match j.val with
-    | 0 => bitIndex (flatX i) (flatY i) (flatZ i)
-    | 1 => bitIndex (coordinate ((flatX i).val + 1)) (flatY i) (flatZ i)
-    | _ => bitIndex (coordinate ((flatX i).val + 2)) (flatY i) (flatZ i))
+    | 0 => bitIndex x y z
+    | 1 => bitIndex (coordinate (x.val + 1)) y z
+    | _ => bitIndex (coordinate (x.val + 2)) y z)
+
+private def chiCircuit : Circuit signature 1600 1600 :=
+  Circuit.pi fun i => chiBitAtCircuit (flatX i) (flatY i) (flatZ i)
 
 private def iotaBitCircuit (constant : Lane) (x y : Fin 5) (z : Fin 64) :
     Circuit signature 1600 1 :=
@@ -390,149 +391,69 @@ private def roundCircuit (constant : Lane) : Circuit signature 1600 1600 :=
 
 private theorem keccakP1600Circuit_eq : keccakP1600Circuit =
     roundConstants.foldl (fun circuit constant => (roundCircuit constant).comp circuit)
-      (Circuit.id signature 1600) := by
-  rfl
+      (Circuit.id signature 1600) := rfl
 
 private theorem eval_thetaBitCircuit (A : State) (x y : Fin 5) (z : Fin 64) :
     (thetaBitCircuit x y z).eval interpretation (stateBits A) 0 =
       stateBits (theta A) (bitIndex x y z) := by
   simp only [thetaBitCircuit, Circuit.eval_comp, Circuit.eval_append, eval_xor3Circuit,
     Circuit.eval_wiring]
-  change (stateBits A (bitIndex x y z) ^^
-      ((columnBitCircuit (coordinate (x.val + 4)) z).eval interpretation (stateBits A) 0 ^^
-        (columnBitCircuit (coordinate (x.val + 1)) (rotateSource 1 z)).eval
-          interpretation (stateBits A) 0)) = _
-  rw [stateBits_bitIndex, stateBits_bitIndex, eval_columnBitCircuit, eval_columnBitCircuit]
-  simp only [theta, getLane, Vector.get_ofFn, coordinate_laneIndex,
-    BitVec.getLsbD_xor, getLsbD_rotateLeft_eq, Bool.xor_assoc]
+  change (stateBits A (bitIndex x y z) ^^ ((columnBitCircuit _ _).eval _ _ 0 ^^
+    (columnBitCircuit _ _).eval _ _ 0)) = _
+  simp [theta, getLane, -BitVec.getLsbD_eq_getElem, -BitVec.getLsbD_rotateLeft,
+    getLsbD_rotateLeft_eq]
 
-private theorem eval_thetaCircuit (A : State) :
-    thetaCircuit.eval interpretation (stateBits A) = stateBits (theta A) := by
-  funext i
-  rw [thetaCircuit, Circuit.eval_pi]
-  change (thetaBitCircuit (flatX i) (flatY i) (flatZ i)).eval
-      interpretation (stateBits A) 0 = _
-  rw [eval_thetaBitCircuit]
-  exact congrArg (stateBits (theta A)) (bitIndex_flat i)
+@[simp] private theorem eval_thetaCircuit (A : State) :
+    thetaCircuit.eval interpretation (stateBits A) = stateBits (theta A) :=
+  eval_pi_flat thetaBitCircuit A (theta A) (eval_thetaBitCircuit A)
 
 private theorem eval_rhoCircuit_bit (A : State) (x y : Fin 5) (z : Fin 64) :
     rhoCircuit.eval interpretation (stateBits A) (bitIndex x y z) =
       stateBits (rho A) (bitIndex x y z) := by
-  simp only [rhoCircuit, Circuit.eval_wiring, Function.comp_apply, flatX_bitIndex,
-    flatY_bitIndex, flatZ_bitIndex, stateBits_bitIndex]
-  unfold rho getLane
-  rw [Vector.get_ofFn, coordinate_laneIndex]
-  have hy : (⟨(laneIndex x y).val / 5, by omega⟩ : Fin 5) = y :=
-    Fin.ext (laneIndex_div_five x y)
-  simp only [hy]
-  exact (getLsbD_rotateLeft_eq (A.get (laneIndex x y)) (rotationOffset x y) z).symm
+  simp [rhoCircuit, Circuit.eval_wiring, rho, getLane, -BitVec.getLsbD_eq_getElem,
+    -BitVec.getLsbD_rotateLeft, getLsbD_rotateLeft_eq]
 
-private theorem eval_rhoCircuit (A : State) :
-    rhoCircuit.eval interpretation (stateBits A) = stateBits (rho A) := by
-  funext i
-  calc
-    rhoCircuit.eval interpretation (stateBits A) i =
-        rhoCircuit.eval interpretation (stateBits A)
-          (bitIndex (flatX i) (flatY i) (flatZ i)) :=
-      congrArg (rhoCircuit.eval interpretation (stateBits A)) (bitIndex_flat i).symm
-    _ = stateBits (rho A) (bitIndex (flatX i) (flatY i) (flatZ i)) :=
-      eval_rhoCircuit_bit A _ _ _
-    _ = stateBits (rho A) i := congrArg (stateBits (rho A)) (bitIndex_flat i)
+@[simp] private theorem eval_rhoCircuit (A : State) :
+    rhoCircuit.eval interpretation (stateBits A) = stateBits (rho A) :=
+  bitString_ext_bitIndex (eval_rhoCircuit_bit A)
 
 private theorem eval_piCircuit_bit (A : State) (x y : Fin 5) (z : Fin 64) :
     piCircuit.eval interpretation (stateBits A) (bitIndex x y z) =
       stateBits (pi A) (bitIndex x y z) := by
-  simp only [piCircuit, Circuit.eval_wiring, Function.comp_apply, flatX_bitIndex,
-    flatY_bitIndex, flatZ_bitIndex, stateBits_bitIndex]
-  unfold pi getLane
-  rw [Vector.get_ofFn, coordinate_laneIndex]
-  simp only [laneIndex_div_five]
+  simp [piCircuit, Circuit.eval_wiring, pi, getLane]
 
-private theorem eval_piCircuit (A : State) :
-    piCircuit.eval interpretation (stateBits A) = stateBits (pi A) := by
-  funext i
-  calc
-    piCircuit.eval interpretation (stateBits A) i =
-        piCircuit.eval interpretation (stateBits A)
-          (bitIndex (flatX i) (flatY i) (flatZ i)) :=
-      congrArg (piCircuit.eval interpretation (stateBits A)) (bitIndex_flat i).symm
-    _ = stateBits (pi A) (bitIndex (flatX i) (flatY i) (flatZ i)) :=
-      eval_piCircuit_bit A _ _ _
-    _ = stateBits (pi A) i := congrArg (stateBits (pi A)) (bitIndex_flat i)
+@[simp] private theorem eval_piCircuit (A : State) :
+    piCircuit.eval interpretation (stateBits A) = stateBits (pi A) :=
+  bitString_ext_bitIndex (eval_piCircuit_bit A)
 
 private theorem eval_chiBitAtCircuit (A : State) (x y : Fin 5) (z : Fin 64) :
-    (chiBitCircuit.comp (Circuit.wiring signature fun j : Fin 3 =>
-      match j.val with
-      | 0 => bitIndex x y z
-      | 1 => bitIndex (coordinate (x.val + 1)) y z
-      | _ => bitIndex (coordinate (x.val + 2)) y z)).eval interpretation (stateBits A) 0 =
+    (chiBitAtCircuit x y z).eval interpretation (stateBits A) 0 =
       stateBits (chi A) (bitIndex x y z) := by
-  rw [Circuit.eval_comp, eval_chiBitCircuit]
+  rw [chiBitAtCircuit, Circuit.eval_comp, eval_chiBitCircuit]
   simp only [Circuit.eval_wiring, Function.comp_apply]
   norm_num
-  rw [stateBits_bitIndex, stateBits_bitIndex, stateBits_bitIndex,
-    stateBits_bitIndex]
-  unfold chi getLane
-  rw [Vector.get_ofFn, coordinate_laneIndex]
-  have hy : (⟨(laneIndex x y).val / 5, by omega⟩ : Fin 5) = y :=
-    Fin.ext (laneIndex_div_five x y)
-  simp only [hy, BitVec.getLsbD_xor, BitVec.getLsbD_not, BitVec.getLsbD_and]
-  simp only [z.isLt, decide_true, Bool.true_and]
+  simp [chi, getLane]
 
-private theorem eval_chiCircuit (A : State) :
-    chiCircuit.eval interpretation (stateBits A) = stateBits (chi A) := by
-  funext i
-  rw [chiCircuit, Circuit.eval_pi]
-  change (chiBitCircuit.comp (Circuit.wiring signature fun j : Fin 3 =>
-      match j.val with
-      | 0 => bitIndex (flatX i) (flatY i) (flatZ i)
-      | 1 => bitIndex (coordinate ((flatX i).val + 1)) (flatY i) (flatZ i)
-      | _ => bitIndex (coordinate ((flatX i).val + 2)) (flatY i) (flatZ i))).eval
-    interpretation (stateBits A) 0 = _
-  exact (eval_chiBitAtCircuit A (flatX i) (flatY i) (flatZ i)).trans
-    (congrArg (stateBits (chi A)) (bitIndex_flat i))
+@[simp] private theorem eval_chiCircuit (A : State) :
+    chiCircuit.eval interpretation (stateBits A) = stateBits (chi A) :=
+  eval_pi_flat chiBitAtCircuit A (chi A) (eval_chiBitAtCircuit A)
 
 private theorem eval_iotaBitCircuit (constant : Lane) (A : State)
     (x y : Fin 5) (z : Fin 64) :
     (iotaBitCircuit constant x y z).eval interpretation (stateBits A) 0 =
       stateBits (iota constant A) (bitIndex x y z) := by
-  rw [stateBits_bitIndex]
-  by_cases hlane : 5 * y.val + x.val = 0
-  · have hlaneIndex : laneIndex x y = 0 := Fin.ext hlane
-    cases hconstant : constant.getLsbD z.val <;>
-      simp only [iotaBitCircuit, hlane, hconstant, decide_true, Bool.true_and,
-        Bool.false_eq_true, ite_false, ite_true, Circuit.eval_comp, eval_notCircuit,
-        Circuit.eval_wiring, Function.comp_apply, stateBits_bitIndex]
-    · unfold iota getLane
-      rw [Vector.get_ofFn]
-      simp only [laneIndex, hlane, ite_true, BitVec.getLsbD_xor, hconstant, Bool.xor_false]
-    · unfold iota getLane
-      rw [Vector.get_ofFn]
-      simp only [laneIndex, hlane, ite_true, BitVec.getLsbD_xor, hconstant]
-      cases (A.get 0).getLsbD z.val <;> rfl
-  · have hlaneIndex : laneIndex x y ≠ 0 := fun h => hlane (Fin.ext_iff.mp h)
-    have hcoords : ¬(y = 0 ∧ x = 0) := by
-      rintro ⟨rfl, rfl⟩
-      exact hlane rfl
-    simp only [iotaBitCircuit, hlane, decide_false, Bool.false_and, Bool.false_eq_true,
-      ite_false, Circuit.eval_wiring, Function.comp_apply, stateBits_bitIndex]
-    unfold iota getLane
-    rw [Vector.get_ofFn]
-    simp only [laneIndex, hlane, ite_false]
+  by_cases hlane : y = 0 ∧ x = 0
+  · cases hconstant : constant[z.val] <;>
+      simp [iotaBitCircuit, iota, getLane, laneIndex, hlane, hconstant, Circuit.eval_wiring]
+  · simp [iotaBitCircuit, iota, getLane, laneIndex, hlane, Circuit.eval_wiring]
 
-private theorem eval_iotaCircuit (constant : Lane) (A : State) :
-    (iotaCircuit constant).eval interpretation (stateBits A) = stateBits (iota constant A) := by
-  funext i
-  rw [iotaCircuit, Circuit.eval_pi]
-  change (iotaBitCircuit constant (flatX i) (flatY i) (flatZ i)).eval
-      interpretation (stateBits A) 0 = _
-  rw [eval_iotaBitCircuit]
-  exact congrArg (stateBits (iota constant A)) (bitIndex_flat i)
+@[simp] private theorem eval_iotaCircuit (constant : Lane) (A : State) :
+    (iotaCircuit constant).eval interpretation (stateBits A) = stateBits (iota constant A) :=
+  eval_pi_flat (iotaBitCircuit constant) A (iota constant A) (eval_iotaBitCircuit constant A)
 
-private theorem eval_roundCircuit (constant : Lane) (A : State) :
+@[simp] private theorem eval_roundCircuit (constant : Lane) (A : State) :
     (roundCircuit constant).eval interpretation (stateBits A) = stateBits (round constant A) := by
-  simp only [roundCircuit, round, Circuit.eval_comp, eval_thetaCircuit, eval_rhoCircuit,
-    eval_piCircuit, eval_chiCircuit, eval_iotaCircuit]
+  simp [roundCircuit, round, Circuit.eval_comp]
 
 private theorem eval_roundsCircuit (constants : List Lane) (A : State) :
     (constants.foldl (fun circuit constant => (roundCircuit constant).comp circuit)
@@ -549,22 +470,9 @@ Keccak-p[1600, 24] permutation. -/
 theorem eval_keccakP1600Circuit (bits : BitString 1600) :
     keccakP1600Circuit.eval interpretation bits =
       stateBits (keccakP1600Rounds24 (stateOfBits bits)) := by
-  calc
-    keccakP1600Circuit.eval interpretation bits =
-        keccakP1600Circuit.eval interpretation (stateBits (stateOfBits bits)) :=
-      congrArg (keccakP1600Circuit.eval interpretation) (stateBits_stateOfBits bits).symm
-    _ = (roundConstants.foldl
-          (fun circuit constant => (roundCircuit constant).comp circuit)
-          (Circuit.id signature 1600)).eval interpretation (stateBits (stateOfBits bits)) :=
-      congrArg (fun circuit => circuit.eval interpretation (stateBits (stateOfBits bits)))
-        keccakP1600Circuit_eq
-    _ = stateBits (roundConstants.foldl
-          (fun state constant => round constant state) (stateOfBits bits)) :=
-      eval_roundsCircuit roundConstants (stateOfBits bits)
-    _ = stateBits (keccakP1600Rounds24 (stateOfBits bits)) := rfl
+  conv_lhs => rw [← stateBits_stateOfBits bits, keccakP1600Circuit_eq]
+  exact eval_roundsCircuit roundConstants (stateOfBits bits)
 
--- Elaborating the retained 24-round circuit traverses a deeply nested, fixed composition tree.
-set_option maxRecDepth 2048 in
 /-- Retained native multitape compiler for executable Keccak-p[1600, 24]. Its `computes`, `time`,
 `workspace`, `inputBits`, `outputBits`, and `staticBits` fields are the concrete certificate. -/
 @[expose] noncomputable def keccakP1600Compiler : NativeCompiler

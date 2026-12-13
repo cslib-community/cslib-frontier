@@ -118,17 +118,11 @@ private theorem coinLaw_low_margin_le (p q : I) (g : Fin n → Bool)
   have hn : (0 : ℝ) < n := by exact_mod_cast Nat.zero_lt_of_lt i.isLt
   let score (e : Fin n × Fin n) (b : Bool) : ℝ :=
     BitString.bitVal ℝ b - edgeProbability p q g e.1 e.2
-  have hmean (e : Fin n × Fin n) :
-      ∑ b, (PMF.coin (edgeProbability p q g e.1 e.2) b).toReal * score e b = 0 := by
-    simp [score, PMF.coin_apply_toReal]
-    ring
-  have hosc (e : Fin n × Fin n) (a b : Bool) : |score e a - score e b| ≤ 1 := by
-    simp only [score, sub_sub_sub_cancel_right]
-    cases a <;> cases b <;> norm_num
   have htail := PMF.pi_abs_sum_mul_ge_le_of_centered
     (fun e : Fin n × Fin n => PMF.coin (edgeProbability p q g e.1 e.2)) score
-    (rowCoeff g i) hmean (by norm_num : (0 : ℝ) < 1) hosc hn.le (sum_rowCoeff_sq_le g i)
-    (show 0 ≤ gap p q * n / 2 by positivity)
+    (rowCoeff g i) (fun e => sum_coin_mul_centeredBitVal _)
+    (by norm_num : (0 : ℝ) < 1) (fun e => abs_centeredBitVal_sub_le_one _)
+    hn.le (sum_rowCoeff_sq_le g i) (show 0 ≤ gap p q * n / 2 by positivity)
   have hsub : {ω : Coins n |
       BitString.signVal (g i) *
         ∑ j, shiftedCenteredAdjacency p q (sample ω) i j * BitString.signVal (g j) ≤

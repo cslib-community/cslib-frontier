@@ -17,9 +17,10 @@ import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Derandomizing BPP from average-case hardness
@@ -56,8 +57,10 @@ is at least `2 / 3` on members and at most `1 / 3` on other instances, so the ma
 
 ## Main results
 
-* `Cslib.Complexity.BPP_subset_P_of_isAverageCaseHard`: if a problem in `E` has slices
-  average-case hard for size `2 ^ (n / c)` for all large `n`, then `BPP enc ⊆ P enc`.
+* `Cslib.Complexity.PromiseBPP_subset_PromiseP_of_isAverageCaseHard`: if a problem in `E` has
+  slices average-case hard for size `2 ^ (n / c)` for all large `n`, then
+  `PromiseBPP enc ⊆ PromiseP enc`.
+* `Cslib.Complexity.BPP_subset_P_of_isAverageCaseHard`: the same for `BPP enc ⊆ P enc`.
 * `Cslib.Complexity.P_eq_BPP_of_isAverageCaseHard`: under the same hypothesis, `P enc = BPP enc`.
 
 The worst-case to average-case amplification, giving the same conclusion from a problem in `E`
@@ -87,7 +90,7 @@ private abbrev nwGen {α : Type} (g : List Bool → Bool) (seed block overlap ou
   listGenerator g (block x) ((greedyMasks (seed x) (block x) (overlap x)).take (out x))
 
 private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪ List Bool)
-    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     {g : List Bool → Bool} {k : ℕ}
     (hg : ComputableInO g encBits encBool (fun y => 2 ^ (k * y.length))
       fun y => 2 ^ (k * y.length))
@@ -105,13 +108,6 @@ private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.encoding_length enc))
   have hlog : ComputableInPolyTime (fun x => t (enc x).length) enc encUnary := by
     dsimp only [t]; fun_prop
-  have hbudget (d : ℕ) : PolyBounded (fun x => (enc x).length) fun x =>
-      2 ^ (d * t (enc x).length) := by
-    refine PolyBounded.of_polynomiallyBounded (fun x => (enc x).length)
-      (bound := fun N => 2 ^ (d * (n₀ + 3)) * 2 ^ (d * e * (Nat.log 2 N + 1)))
-      ((PolynomiallyBounded.const _).mul (polynomiallyBounded_two_pow_mul_log _)) |>.mono
-      fun x => le_of_eq ?_
-    rw [← pow_add]; dsimp [t]; ring_nf
   have hseedO : ComputableInPolyTime (fun x => (b + 1) * t (enc x).length) enc encUnary := by
     fun_prop
   have hblockO : ComputableInPolyTime (fun x => c * (4 * t (enc x).length)) enc encUnary := by
@@ -120,64 +116,27 @@ private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪
     fun_prop
   have houtO : ComputableInPolyTime (fun x => p.eval (enc x).length) enc encUnary := by
     fun_prop
-  refine computableInPolyTime_seedDecider hV (computableInPolyTime_listGenerator_greedyMasks
+  exact computableInPolyTime_seedDecider hV (computableInPolyTime_listGenerator_greedyMasks
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hg hseedO
-    hblockO hoverlapO houtO
-    (hbudget (b + 1)) ((hbudget (k * (c * 4))).mono fun x => le_of_eq ?_)) hseedO (hbudget (b + 1))
-  ring_nf
+    hblockO hoverlapO houtO (by growth_poly) (by growth_poly)) hseedO (by growth_poly)
 
-private theorem nw_design_and_size_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ τ)
-    (hBτ : 8 * (m + Tc + 5) ≤ 2 ^ τ) :
-    m ≤ (greedyMasks ((2 ^ (8 * c + 1) + 1) * τ) (c * (4 * τ)) (τ - 1)).length ∧
-    Tc + 2 + 1 + m * (2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1) + 1 ≤ 2 ^ (4 * τ) ∧
-    (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
-  set b := 2 ^ (8 * c + 1) with hb
-  set P := 2 ^ τ with hP
-  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
-  have hc4 : c * 4 ≤ b + 1 := by
-    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
-    have h₂ : 2 ^ c * 4 ≤ b := by
-      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    omega
-  have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
-    refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
-    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
-      _ = b ^ τ := by
-        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
-  have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
-    have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
-    have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)
-    rw [← hQ]; nlinarith
-  have h₂ : 8 * (m * P ^ 2) ≤ P ^ 3 :=
-    calc 8 * (m * P ^ 2) = 8 * m * P ^ 2 := by ring
-      _ ≤ P * P ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      _ = P ^ 3 := by ring
-  have h₃ : 8 * P ^ 3 ≤ P ^ 4 := by
-    rw [pow_succ P 3, mul_comm (P ^ 3)]; exact Nat.mul_le_mul_right _ hP8
-  have h₄ : P ≤ P ^ 4 := Nat.le_self_pow (by norm_num) P
-  have h₁ := Nat.mul_le_mul_left m hY
-  have h6m : 6 * m < 2 ^ (4 * τ) := by rw [mul_comm 4 τ, pow_mul, ← hP]; omega
-  refine ⟨hlen, by rw [mul_comm 4 τ, pow_mul, ← hP]; omega, ?_⟩
-  have h6m' : (6 * m : ℝ) < ((2 ^ (4 * τ) : ℕ) : ℝ) := by exact_mod_cast h6m
-  linarith
-
-/-- **Hardness versus randomness: average-case hardness in `E` derandomizes `BPP`**
-[NisanWigderson1994], [Arora and Barak, Chapter 20][AroraBarak09]. Let `L` be a problem on words
-in `E`, decidable in time `O(2 ^ (k n))` for some `k`, and let `c > 0`. If for all large `n` the
-slice of `L` at `n` is average-case hard for size `2 ^ (n / c)`, that is, every Boolean function of
-De Morgan circuit complexity at most `2 ^ (n / c)` agrees with it on at most a
-`1 / 2 + 2 ^ (-(n / c))` fraction of the words of length `n`, then every problem in `BPP enc` is
-in `P enc`, for every encoding `enc` of instances.
+/-- **Hardness versus randomness for promise problems: average-case hardness in `E` derandomizes
+`PromiseBPP`** [NisanWigderson1994], [Arora and Barak, Chapter 20][AroraBarak09]. Let `L` be a
+problem on words in `E`, decidable in time `O(2 ^ (k n))` for some `k`, and let `c > 0`. If for all
+large `n` the slice of `L` at `n` is average-case hard for size `2 ^ (n / c)`, that is, every
+Boolean function of De Morgan circuit complexity at most `2 ^ (n / c)` agrees with it on at most a
+`1 / 2 + 2 ^ (-(n / c))` fraction of the words of length `n`, then every promise problem in
+`PromiseBPP enc` is in `PromiseP enc`, for every encoding `enc` of instances.
 
 The hardness is nonuniform and non-strict (`Cslib.Circuits.Boolean.IsAverageCaseHard`); the
 conclusion is uniform, with the deterministic decider `Cslib.Complexity.seedDecider` over the
-Nisan–Wigderson generator. -/
-theorem BPP_subset_P_of_isAverageCaseHard {L : Language Bool} {c : ℕ}
+Nisan–Wigderson generator. The decider is correct on every instance where the verifier has bounded
+error, which is what the promise asks. -/
+theorem PromiseBPP_subset_PromiseP_of_isAverageCaseHard {L : Language Bool} {c : ℕ}
     (hL : (L : Set (List Bool)) ∈ E encBits) (hc : 0 < c)
     (hard : ∀ᶠ n in atTop, IsAverageCaseHard (L.slice n) (2 ^ (n / c)))
-    {α : Type} (enc : α ↪ List Bool) : BPP enc ⊆ P enc := by
-  rintro A ⟨p, V, hV, hdec⟩
+    {α : Type} (enc : α ↪ List Bool) : PromiseBPP enc ⊆ PromiseP enc := by
+  rintro Q ⟨p, V, hV, hdec⟩
   obtain ⟨k, hL⟩ := mem_E_iff.1 hL
   obtain ⟨g, hgL, hg⟩ := exists_computableInO_of_mem_DTIME hL
   have hslice (n : ℕ) : (fun y : Fin n → Bool => g (List.ofFn y)) = L.slice n := by
@@ -193,10 +152,14 @@ theorem BPP_subset_P_of_isAverageCaseHard {L : Language Bool} {c : ℕ}
   obtain ⟨n₀, hn₀⟩ := eventually_atTop.1 hard
   set t : ℕ → ℕ := fun N => n₀ + 3 + e * (Nat.log 2 N + 1) with ht
   set b := 2 ^ (8 * c + 1)
-  refine ⟨seedDecider V (nwGen g (fun x => (b + 1) * t (enc x).length)
-    (fun x => c * (4 * t (enc x).length)) (fun x => t (enc x).length - 1)
-    (fun x => p.eval (enc x).length)) fun x => (b + 1) * t (enc x).length,
-    (computableInPolyTime_seedDecider_nwGen enc hV hg n₀ e c p), fun x => ?_⟩
+  -- the decider gives the expected answer on every instance where `V` has bounded error
+  suffices key : ∀ x (ans : Bool), BoundedErrorAt enc p V x ans →
+      seedDecider V (nwGen g (fun x => (b + 1) * t (enc x).length)
+        (fun x => c * (4 * t (enc x).length)) (fun x => t (enc x).length - 1)
+        (fun x => p.eval (enc x).length)) (fun x => (b + 1) * t (enc x).length) x = ans by
+    exact mem_PromiseP_iff.2 ⟨_, computableInPolyTime_seedDecider_nwGen enc hV hg n₀ e c p,
+      fun x hx => key x true ((hdec x).1 hx), fun x hx => key x false ((hdec x).2 hx)⟩
+  intro x ans hans
   set N := (enc x).length
   set τ := t N with hτ
   set m := p.eval N
@@ -211,12 +174,12 @@ theorem BPP_subset_P_of_isAverageCaseHard {L : Language Bool} {c : ℕ}
     rwa [Nat.mul_div_cancel_left _ hc] at h
   set test : BooleanFunction m := fun r => V (x, List.ofFn r) with htest_def
   have htest : complexity interpretation (single test) ≤ Tc N + 2 := by
-    have h := complexity_le_of_append_take L' (frame (enc x)) le_rfl (f := test) fun r => by
-      rw [htest_def, List.take_of_length_le (by simp), hVL', encPair_apply, encBits_apply]
-    rwa [length_frame] at h
+    have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl (f := test) fun r => by
+      rw [htest_def, List.take_of_length_le (by simp), hVL', encProd_apply, encBits_apply]
+    rwa [length_delimit] at h
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard hs hεs test htest
-  refine (seedDecider_eq_true_iff (hdec x).1 (fun hx => boundedErrorAt_false_iff.1 ((hdec x).2 hx))
-    _ _ ?_).symm
+  refine seedDecider_eq_of_boundedError (fun h => boundedErrorAt_true_iff.1 (h ▸ hans))
+    (fun h => boundedErrorAt_false_iff.1 (h ▸ hans)) _ _ ?_
   have hseeds : #{z : Fin ((b + 1) * τ) → Bool |
       V (x, nwGen g (fun x => (b + 1) * t (enc x).length) (fun x => c * (4 * t (enc x).length))
         (fun x => t (enc x).length - 1) (fun x => p.eval (enc x).length) x (List.ofFn z)) =
@@ -227,6 +190,18 @@ theorem BPP_subset_P_of_isAverageCaseHard {L : Language Bool} {c : ℕ}
     rw [htest_def, nwGen, listGenerator_take_greedyMasks hlen, hslice]
   rw [hseeds]
   exact hgap
+
+/-- **Hardness versus randomness: average-case hardness in `E` derandomizes `BPP`**
+[NisanWigderson1994], [Arora and Barak, Chapter 20][AroraBarak09]: under the hypothesis of
+`PromiseBPP_subset_PromiseP_of_isAverageCaseHard`, every problem in `BPP enc` is in `P enc`, for
+every encoding `enc` of instances. This is the promise result for promise problems without
+promise. -/
+theorem BPP_subset_P_of_isAverageCaseHard {L : Language Bool} {c : ℕ}
+    (hL : (L : Set (List Bool)) ∈ E encBits) (hc : 0 < c)
+    (hard : ∀ᶠ n in atTop, IsAverageCaseHard (L.slice n) (2 ^ (n / c)))
+    {α : Type} (enc : α ↪ List Bool) : BPP enc ⊆ P enc := fun _ hA =>
+  ofSet_mem_PromiseP.1
+    (PromiseBPP_subset_PromiseP_of_isAverageCaseHard hL hc hard enc (ofSet_mem_PromiseBPP.2 hA))
 
 /-- **Hardness versus randomness: `P = BPP` from average-case hardness in `E`**
 [NisanWigderson1994], [Arora and Barak, Chapter 20][AroraBarak09]. If some problem in `E` has

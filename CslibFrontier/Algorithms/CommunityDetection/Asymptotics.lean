@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.CommunityDetection.Final
+import CslibFrontier.Probability.StochasticBlockModel.Recovery
 import Mathlib.Tactic.Linarith
 
 /-!

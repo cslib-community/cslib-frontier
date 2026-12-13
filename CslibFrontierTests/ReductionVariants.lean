@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Reduction.OneOne
-public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Reduction.OneOne
+import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
@@ -18,7 +18,7 @@ Each example builds an explicit reduction to an arbitrary target set `B` of bit 
 prefixing one bit: `w ↦ b :: w`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace Cslib.Complexity.Tests.ReductionVariants
 
@@ -68,12 +68,8 @@ example : PolyTimeKTruthTableReducible 2 encBits encBits
 
 /-- Pointwise order of answer words is preserved by reading a position. -/
 theorem headD_drop_le {u v : List Bool} (h : List.Forall₂ (· ≤ ·) u v) (n : ℕ) :
-    (u.drop n).headD false ≤ (v.drop n).headD false := by
-  induction h generalizing n with
-  | nil => exact le_rfl
-  | cons hab _ ih => cases n with
-    | zero => exact hab
-    | succ n => exact ih n
+    (u.drop n).headD false ≤ (v.drop n).headD false :=
+  headD_false_le_of_forall₂ (List.forall₂_drop n h)
 
 /-- Majority of three queries: a positive truth-table reduction that is neither disjunctive nor
 conjunctive. -/
@@ -101,20 +97,5 @@ example : PolyTimePTTReducible encBits encBits
   · simp only [truthTableAnswers, Set.mem_preimage]
     by_cases h₀ : false :: false :: w ∈ B <;> by_cases h₁ : true :: false :: w ∈ B <;>
       by_cases h₂ : false :: true :: w ∈ B <;> simp [List.ofFn_succ, h₀, h₁, h₂]
-
-/-- Composing the exclusive-or reduction with itself: four queries `b₁ :: b₂ :: w`. -/
-example : PolyTimeKTruthTableReducible 4 encBits encBits
-    {w | (false :: w ∈ {v | (false :: v ∈ B) ≠ (true :: v ∈ B)}) ≠
-      (true :: w ∈ {v | (false :: v ∈ B) ≠ (true :: v ∈ B)})} B := by
-  have h : ∀ B' : Set (List Bool), PolyTimeKTruthTableReducible 2 encBits encBits
-      {w | (false :: w ∈ B') ≠ (true :: w ∈ B')} B' := fun B' => by
-    classical
-    refine ⟨fun _ => 2, fun x => decide (x.2 = 1) :: x.1,
-      fun x => x.2.headD false ^^ (x.2.drop 1).headD false,
-      ⟨by fun_prop, by fun_prop, by fun_prop, fun _ => le_rfl⟩, fun w => ?_⟩
-    simp only [truthTableAnswers, Set.mem_preimage]
-    by_cases h₀ : false :: w ∈ B' <;> by_cases h₁ : true :: w ∈ B' <;>
-      simp [List.ofFn_succ, h₀, h₁]
-  exact (h _).trans (h B)
 
 end Cslib.Complexity.Tests.ReductionVariants

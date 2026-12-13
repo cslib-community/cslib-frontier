@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 import CslibFrontier.Foundations.Combinatorics.HypergraphCut
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Threshold lower bounds from bounded direct input support
@@ -39,6 +39,8 @@ are handled by the existing native circuit semantics.
 * `Cslib.Circuits.Boolean.WeightedThreshold.sum_inputDegree`: incidence double counting.
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_fixed_inputs_of_inputSupport_card_le`:
   fixing coordinates of degree above `T` costs at most `d * q / (T + 1)` coordinates.
+* `Cslib.Circuits.Boolean.WeightedThreshold.le_inputGates_of_blocks`:
+  the finite block-partition bound retaining collisions among each gate's residual inputs.
 * `Cslib.Circuits.Boolean.WeightedThreshold.le_inputGates_of_bounded_incidence`:
   the finite lower bound after fixing an arbitrary set of high-incidence inputs.
 * `Cslib.Circuits.Boolean.WeightedThreshold.le_inputGates_of_inputSupport_card_le`,
@@ -74,12 +76,9 @@ noncomputable def inputDegree (p : Program signature n g) (i : Fin n) : ℕ :=
 theorem sum_inputDegree (p : Program signature n g) :
     ∑ i, inputDegree p i = ∑ gate : inputGates p, (inputSupport p gate.val).card := by
   classical
-  simp only [inputDegree, card_filter]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro gate _
-  rw [← card_filter]
-  simp [inputSupport]
+  simpa only [inputDegree, bipartiteAbove, bipartiteBelow, filter_mem_eq_inter, univ_inter] using
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+      (s := univ) (t := univ) (fun i (gate : inputGates p) => i ∈ inputSupport p gate.val)
 
 /-- Fixing high-incidence coordinates leaves degree at most `T`; their number times `T + 1`
 is at most the total direct input incidence bound. -/
@@ -89,18 +88,12 @@ theorem exists_fixed_inputs_of_inputSupport_card_le (p : Program signature n g)
       (T + 1) * F.card ≤ d * (inputGates p).card := by
   classical
   let F := univ.filter fun i => T < inputDegree p i
-  refine ⟨F, ?_, ?_⟩
-  · intro i hi
-    simpa [F] using hi
-  · calc
-      (T + 1) * F.card = ∑ _i ∈ F, (T + 1) := by simp [mul_comm]
-      _ ≤ ∑ i ∈ F, inputDegree p i := sum_le_sum fun i hi =>
-        (mem_filter.mp hi).2
-      _ ≤ ∑ i, inputDegree p i := sum_le_sum_of_subset_of_nonneg (subset_univ _)
-        (fun _ _ _ => Nat.zero_le _)
-      _ = ∑ gate : inputGates p, (inputSupport p gate.val).card := sum_inputDegree p
-      _ ≤ ∑ _gate : inputGates p, d := sum_le_sum fun gate _ => hd gate.val
-      _ = d * (inputGates p).card := by simp [mul_comm]
+  refine ⟨F, fun i hi => by simpa [F] using hi, ?_⟩
+  simpa only [card_univ, Fintype.card_coe, Nat.mul_comm] using
+    (card_mul_le_card_mul (s := F) (t := univ) (m := T + 1) (n := d)
+      (fun i (gate : inputGates p) => i ∈ inputSupport p gate.val)
+      (fun i hi => (mem_filter.mp hi).2)
+      (fun gate _ => (card_le_card fun _ hi => (mem_filter.mp hi).2).trans (hd gate.val)))
 
 private noncomputable def residualSupport (p : Program signature n g)
     (F : Finset (Fin n)) (gate : Fin g) : Finset ↥Fᶜ :=
@@ -115,24 +108,17 @@ private theorem mem_residualSupport (p : Program signature n g) (F : Finset (Fin
 
 private theorem card_residualSupport_le (p : Program signature n g) (F : Finset (Fin n))
     (gate : Fin g) :
-    (residualSupport p F gate).card ≤ (inputSupport p gate).card := by
-  classical
-  rw [residualSupport, card_subtype]
-  exact card_filter_le _ _
+    (residualSupport p F gate).card ≤ (inputSupport p gate).card :=
+  open scoped Classical in (card_subtype _ _).trans_le (card_filter_le _ _)
 
 private theorem card_filter_inputGates (p : Program signature n g) (P : Fin g → Prop)
     [DecidablePred P] (hP : ∀ gate, P gate → gate ∈ inputGates p) :
     (univ.filter fun gate : inputGates p => P gate.val).card = (univ.filter P).card := by
   classical
   rw [← card_image_of_injective _ Subtype.val_injective]
-  congr 1
-  ext gate
+  refine congrArg card (ext fun gate => ?_)
   simp only [mem_image, mem_filter, mem_univ, true_and]
-  constructor
-  · rintro ⟨j, hj, rfl⟩
-    exact hj
-  · intro hgate
-    exact ⟨⟨gate, hP gate hgate⟩, hgate, rfl⟩
+  exact ⟨fun ⟨_, hj, h⟩ => h ▸ hj, fun hg => ⟨⟨gate, hP gate hg⟩, hg, rfl⟩⟩
 
 private theorem cut_deficit_lt_of_rectangleFree (p : Program signature n g)
     (readout : (Fin g → Bool) → Bool) {f : Cslib.BooleanFunction n} {K k : ℕ}
@@ -147,8 +133,7 @@ private theorem cut_deficit_lt_of_rectangleFree (p : Program signature n g)
   obtain ⟨P, Q, v, hv, hP, hQ⟩ := exists_rectangle_of_cut_with_fixed p U A B
   have hPK := le_card_of_pow_le hP h.1 hK
   have hQK := le_card_of_pow_le hQ h.2 hK
-  have hmono : ∀ x ∈ P, ∀ y ∈ Q, f (glue U x y) = readout v := by
-    intro x hx y hy
+  have hmono : ∀ x ∈ P, ∀ y ∈ Q, f (glue U x y) = readout v := fun x hx y hy => by
     rw [← hreadout, hv x hx y hy]
   rcases card_lt_or_card_lt_of_rectangleFree hf U P Q (readout v) hmono with h | h <;> omega
 
@@ -161,29 +146,16 @@ private theorem disjoint_deficit_lt (p : Program signature n g)
       V.card < (univ.filter fun j => ¬ Disjoint (inputSupport p j) V).card + k := by
   classical
   have hV : V ⊆ Uᶜ := subset_compl_iff_disjoint_right.mpr hUV.symm
-  have hcard : Uᶜ.card - (Uᶜ \ V).card = V.card := by
-    rw [card_sdiff_of_subset hV]
-    have := card_le_card hV
-    omega
+  have hcard : Uᶜ.card - (Uᶜ \ V).card = V.card :=
+    card_sdiff_of_subset hV ▸ Nat.sub_sub_self (card_le_card hV)
   have hleft (j : Fin g) :
-      inputSupport p j ∩ U ⊆ ∅ ↔ Disjoint (inputSupport p j) U := by
-    constructor
-    · intro h
-      rw [disjoint_left]
-      intro i hi hiU
-      simpa using h (mem_inter.mpr ⟨hi, hiU⟩)
-    · intro h i hi
-      exact False.elim (disjoint_left.mp h (mem_inter.mp hi).1 (mem_inter.mp hi).2)
+      inputSupport p j ∩ U ⊆ ∅ ↔ Disjoint (inputSupport p j) U :=
+    subset_empty.trans disjoint_iff_inter_eq_empty.symm
   have hright (j : Fin g) :
-      inputSupport p j ∩ Uᶜ ⊆ Uᶜ \ V ↔ Disjoint (inputSupport p j) V := by
-    constructor
-    · intro h
-      rw [disjoint_left]
-      intro i hi hiV
-      exact (mem_sdiff.mp (h (mem_inter.mpr ⟨hi, hV hiV⟩))).2 hiV
-    · intro h i hi
-      exact mem_sdiff.mpr ⟨(mem_inter.mp hi).2,
-        fun hiV => disjoint_left.mp h (mem_inter.mp hi).1 hiV⟩
+      inputSupport p j ∩ Uᶜ ⊆ Uᶜ \ V ↔ Disjoint (inputSupport p j) V :=
+    ⟨fun h => disjoint_left.mpr fun _ hi hiV =>
+        (mem_sdiff.mp (h (mem_inter.mpr ⟨hi, hV hiV⟩))).2 hiV,
+      fun h _ hi => mem_sdiff.mpr ⟨(mem_inter.mp hi).2, disjoint_left.mp h (mem_inter.mp hi).1⟩⟩
   have h := cut_deficit_lt_of_rectangleFree p readout hreadout hf hK U ∅ (Uᶜ \ V)
   simpa only [card_empty, Nat.sub_zero, hcard, hleft, hright] using h
 
@@ -197,13 +169,8 @@ private theorem residual_disjoint_deficit_lt (p : Program signature n g)
       V.card < (univ.filter fun gate : inputGates p =>
         ¬ Disjoint (residualSupport p F gate.val) V).card + k := by
   classical
-  have himage : Disjoint (U.image Subtype.val) (V.image Subtype.val) := by
-    rw [disjoint_left]
-    intro i hiU hiV
-    obtain ⟨u, hu, rfl⟩ := mem_image.mp hiU
-    obtain ⟨v, hv, hvu⟩ := mem_image.mp hiV
-    have hvu' : v = u := Subtype.ext hvu
-    exact disjoint_left.mp hUV hu (hvu' ▸ hv)
+  have himage : Disjoint (U.image Subtype.val) (V.image Subtype.val) :=
+    (disjoint_image Subtype.val_injective).mpr hUV
   have htouch (W : Finset ↥Fᶜ) :
       (univ.filter fun j => ¬ Disjoint (inputSupport p j) (W.image Subtype.val)).card =
         (univ.filter fun gate : inputGates p =>
@@ -211,14 +178,9 @@ private theorem residual_disjoint_deficit_lt (p : Program signature n g)
     have heq (j : Fin g) :
         ¬ Disjoint (inputSupport p j) (W.image Subtype.val) ↔
           ¬ Disjoint (residualSupport p F j) W := by
-      rw [not_disjoint_iff, not_disjoint_iff]
-      constructor
-      · rintro ⟨i, hi, hiW⟩
-        obtain ⟨w, hw, rfl⟩ := mem_image.mp hiW
-        exact ⟨w, (mem_residualSupport p F j w).mpr hi, hw⟩
-      · rintro ⟨w, hw, hwW⟩
-        exact ⟨w.val, (mem_residualSupport p F j w).mp hw,
-          mem_image.mpr ⟨w, hwW, rfl⟩⟩
+      simp only [not_disjoint_iff, mem_image, mem_residualSupport]
+      exact ⟨fun ⟨_, hi, w, hw, h⟩ => ⟨w, by rwa [h], hw⟩,
+        fun ⟨w, hw, hwW⟩ => ⟨w, hw, w, hwW, rfl⟩⟩
     simp_rw [heq]
     apply (card_filter_inputGates p _ ?_).symm
     intro j hj
@@ -229,23 +191,73 @@ private theorem residual_disjoint_deficit_lt (p : Program signature n g)
     (U.image Subtype.val) (V.image Subtype.val) himage
   simpa only [card_image_of_injective _ Subtype.val_injective, htouch] using h
 
-private theorem residual_deficit_lt (p : Program signature n g)
-    (readout : (Fin g → Bool) → Bool) {f : Cslib.BooleanFunction n} {K k : ℕ}
+private theorem card_compl_coe_add_card (F : Finset (Fin n)) :
+    Fintype.card ↥Fᶜ + F.card = n := by
+  simpa only [Fintype.card_coe, Fintype.card_fin] using card_compl_add_card F
+
+/-- Original block-partition cut bound. Partition the inputs outside `F` into blocks via `label`;
+each input-reading gate pays `1 - 2 ^ (-s)` for the `s` distinct blocks its residual support meets,
+so coordinates from the same gate that collide in a block reduce the per-gate cost. A four-element
+support meeting only three blocks costs `7 / 8` in the sum instead of `15 / 16`. -/
+theorem le_inputGates_of_blocks {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (p : Program signature n g) (readout : (Fin g → Bool) → Bool)
+    {f : Cslib.BooleanFunction n} {K k : ℕ}
     (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
     (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) (hK : K ≤ 2 ^ k)
-    (F : Finset (Fin n)) (U : Finset ↥Fᶜ) :
-    (U.card : ℝ) - (univ.filter fun gate : inputGates p =>
-      ¬ Disjoint (residualSupport p F gate.val) U).card < k ∨
-      (Uᶜ.card : ℝ) - (univ.filter fun gate : inputGates p =>
-        ¬ Disjoint (residualSupport p F gate.val) Uᶜ).card < k := by
-  rcases residual_disjoint_deficit_lt p readout hreadout hf hK F U Uᶜ disjoint_compl_right
-    with h | h
-  · have h' := (Nat.cast_lt (α := ℝ)).mpr h
-    push_cast at h'
-    exact Or.inl (by linarith)
-  · have h' := (Nat.cast_lt (α := ℝ)).mpr h
-    push_cast at h'
-    exact Or.inr (by linarith)
+    (F : Finset (Fin n)) (label : Fin n → ι) :
+    (n : ℝ) ≤ F.card + 2 * ((∑ j ∈ inputGates p,
+        (1 - (1 / 2 : ℝ) ^ ((inputSupport p j \ F).image label).card)) + k +
+      Real.sqrt ((∑ i : ι,
+        (max ((Fᶜ.filter fun x => label x = i).card : ℝ)
+          (((univ.filter fun j : Fin g =>
+                i ∈ (inputSupport p j \ F).image label).card : ℝ) -
+            (Fᶜ.filter fun x => label x = i).card)) ^ 2) / 2)) := by
+  classical
+  let B (i : ι) := Fᶜ.filter fun x => label x = i
+  let lift (U : Finset ι) := Fᶜ.filter fun x => label x ∈ U
+  have hsize (U : Finset ι) : (lift U).card = ∑ i ∈ U, (B i).card := by
+    rw [card_eq_sum_card_fiberwise (s := lift U) (f := label) (t := U)
+      (fun x hx => (mem_filter.mp hx).2)]
+    refine sum_congr rfl fun i hi => congrArg Finset.card (ext fun x => ?_)
+    simp only [lift, B, mem_filter]
+    exact ⟨fun ⟨⟨hx, _⟩, he⟩ => ⟨hx, he⟩, fun ⟨hx, he⟩ => ⟨⟨hx, he.symm ▸ hi⟩, he⟩⟩
+  let S (j : inputGates p) : Finset ι := (inputSupport p j.val \ F).image label
+  have htouch (U : Finset ι) :
+      (univ.filter fun j => ¬ Disjoint (inputSupport p j) (lift U)).card =
+        (univ.filter fun j : inputGates p => ¬ Disjoint (S j) U).card := by
+    rw [← card_filter_inputGates p (fun j => ¬ Disjoint (inputSupport p j) (lift U)) (by
+      intro j hj
+      obtain ⟨x, hx, _⟩ := not_disjoint_iff.mp hj
+      exact (mem_inputGates_iff_inputSupport_nonempty p j).mpr ⟨x, hx⟩)]
+    refine congrArg card (ext fun j => ?_)
+    simp only [mem_filter, mem_univ, true_and, not_disjoint_iff, lift, S, mem_image, mem_sdiff,
+      mem_compl]
+    exact ⟨fun ⟨x, hx, hF, hU⟩ => ⟨label x, ⟨x, ⟨hx, hF⟩, rfl⟩, hU⟩,
+      fun ⟨_, ⟨x, ⟨hx, hF⟩, rfl⟩, hU⟩ => ⟨x, hx, hF, hU⟩⟩
+  have h := Cslib.HypergraphCut.sum_le_of_deficit (fun i => ((B i).card : ℝ)) S (k := k) (by
+    intro U
+    have hd : Disjoint (lift U) (lift Uᶜ) := disjoint_left.mpr fun _ hx hy =>
+      mem_compl.mp (mem_filter.mp hy).2 (mem_filter.mp hx).2
+    have hcut := disjoint_deficit_lt p readout hreadout hf hK _ _ hd
+    rw [hsize, hsize, htouch, htouch] at hcut
+    rcases hcut with h | h
+    · left; cast_linarith
+    · right; cast_linarith)
+  have hdeg (i : ι) : (univ.filter fun j : inputGates p => i ∈ S j).card =
+      (univ.filter fun j : Fin g => i ∈ (inputSupport p j \ F).image label).card :=
+    card_filter_inputGates p (fun j => i ∈ (inputSupport p j \ F).image label) fun j hj => by
+      obtain ⟨x, hx, _⟩ := mem_image.mp hj
+      exact (mem_inputGates_iff_inputSupport_nonempty p j).mpr ⟨x, (mem_sdiff.mp hx).1⟩
+  have hsum : (∑ j : inputGates p, (1 - (1 / 2 : ℝ) ^ (S j).card)) =
+      ∑ j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ ((inputSupport p j \ F).image label).card) :=
+    sum_coe_sort (inputGates p) fun j => 1 - (1 / 2 : ℝ) ^ ((inputSupport p j \ F).image label).card
+  simp_rw [hdeg] at h
+  rw [hsum] at h
+  have ht := hsize univ
+  simp only [lift, mem_univ, filter_true] at ht
+  have hc := card_compl_add_card F
+  rw [Fintype.card_fin] at hc
+  cast_linarith
 
 /-- After fixing `F`, bounded incidence gives a support-sensitive lower bound. Only effective
 coefficients on original input coordinates are counted. -/
@@ -259,26 +271,52 @@ theorem le_inputGates_of_bounded_incidence (p : Program signature n g)
     (n : ℝ) ≤ 2 * (1 - (1 / 2 : ℝ) ^ d) * (inputGates p).card + F.card +
       2 * k + (D + 1 : ℝ) * Real.sqrt (2 * n) := by
   classical
-  have h := Cslib.HypergraphCut.card_le_of_deficit
-    (fun gate : inputGates p => residualSupport p F gate.val)
-    (fun gate => (card_residualSupport_le p F gate.val).trans (hd gate.val))
-    (fun i => by
-      simpa only [mem_residualSupport, inputDegree] using
-        hD i.val (mem_compl.mp i.property))
-    (residual_deficit_lt p readout hreadout hf hK F)
-  have hcard : Fintype.card ↥Fᶜ + F.card = n := by
-    simpa only [Fintype.card_coe, Fintype.card_fin] using card_compl_add_card F
-  have hcardR : (Fintype.card ↥Fᶜ : ℝ) + F.card = n := by exact_mod_cast hcard
-  have hle : (Fintype.card ↥Fᶜ : ℝ) ≤ n := by
-    linarith [show (0 : ℝ) ≤ F.card by positivity]
-  have hroot : 2 * Real.sqrt (Fintype.card ↥Fᶜ / 2) ≤ Real.sqrt (2 * (n : ℝ)) := by
-    have hleft := Real.sq_sqrt (show 0 ≤ (Fintype.card ↥Fᶜ : ℝ) / 2 by positivity)
-    have hright := Real.sq_sqrt (show 0 ≤ 2 * (n : ℝ) by positivity)
-    nlinarith [Real.sqrt_nonneg ((Fintype.card ↥Fᶜ : ℝ) / 2),
-      Real.sqrt_nonneg (2 * (n : ℝ))]
-  have hmul := mul_le_mul_of_nonneg_left hroot (show (0 : ℝ) ≤ D + 1 by positivity)
-  rw [Fintype.card_coe (inputGates p)] at h
-  nlinarith
+  have h := le_inputGates_of_blocks p readout hreadout hf hK F id
+  simp only [image_id, id_eq] at h
+  have hsupp : (∑ j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ (inputSupport p j \ F).card)) ≤
+      (1 - (1 / 2 : ℝ) ^ d) * (inputGates p).card := by
+    calc
+      _ ≤ ∑ _j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ d) :=
+        sum_le_sum fun j _ => sub_le_sub_left
+          (pow_le_pow_of_le_one (by norm_num) (by norm_num)
+            ((card_le_card sdiff_subset).trans (hd j))) 1
+      _ = _ := by simp only [sum_const, nsmul_eq_mul]; ring
+  let V : ℝ := ∑ i : Fin n,
+    (max ((Fᶜ.filter fun x => x = i).card : ℝ)
+      (((univ.filter fun j : Fin g => i ∈ inputSupport p j \ F).card : ℝ) -
+        (Fᶜ.filter fun x => x = i).card)) ^ 2
+  have hsum : V ≤ (D + 1 : ℝ) ^ 2 * n := by
+    calc
+      V ≤ ∑ _i : Fin n, (D + 1 : ℝ) ^ 2 := sum_le_sum fun i _ => by
+        let wi := (Fᶜ.filter fun x => x = i).card
+        let di := (univ.filter fun j : Fin g => i ∈ inputSupport p j \ F).card
+        have hw : wi ≤ 1 :=
+          (card_le_card (t := {i}) fun x hx => mem_singleton.mpr (mem_filter.mp hx).2).trans
+            (by simp)
+        have hdi : di ≤ D := by
+          by_cases hi : i ∈ F
+          · simp [di, hi]
+          · have heq : di = inputDegree p i := by
+              rw [inputDegree, card_filter_inputGates p (fun j => i ∈ inputSupport p j)
+                (fun j hj => (mem_inputGates_iff_inputSupport_nonempty p j).mpr ⟨i, hj⟩)]
+              exact congrArg card (ext fun j => by simp [hi])
+            exact heq ▸ hD i hi
+        have hlo : 0 ≤ max (wi : ℝ) ((di : ℝ) - wi) :=
+          le_trans (Nat.cast_nonneg _) (le_max_left _ _)
+        have hhi : max (wi : ℝ) ((di : ℝ) - wi) ≤ D + 1 :=
+          max_le (by cast_linarith) (by cast_linarith)
+        change (max (wi : ℝ) ((di : ℝ) - wi)) ^ 2 ≤ _
+        nlinarith
+      _ = _ := by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+  have hV0 : 0 ≤ V := sum_nonneg fun _ _ => sq_nonneg _
+  have hvar : 2 * Real.sqrt (V / 2) ≤ (D + 1 : ℝ) * Real.sqrt (2 * n) := by
+    have h1 := Real.sq_sqrt (by linarith : 0 ≤ V / 2)
+    have h2 := Real.sq_sqrt (by positivity : 0 ≤ 2 * (n : ℝ))
+    have h3 : 0 ≤ (D + 1 : ℝ) * Real.sqrt (2 * n) := by positivity
+    nlinarith [Real.sqrt_nonneg (V / 2)]
+  change (n : ℝ) ≤ F.card + 2 * ((∑ j ∈ inputGates p,
+    (1 - (1 / 2 : ℝ) ^ (inputSupport p j \ F).card)) + k + Real.sqrt (V / 2)) at h
+  linarith
 
 /-- A weighted threshold program whose gates each read at most `d` original inputs satisfies
 `n ≤ (2 (1 - 2⁻ᵈ) + d / (T + 1)) q + 2 k + (T + 1) √(2 n)` for every `T`, where `q` is
@@ -297,10 +335,7 @@ theorem le_inputGates_of_inputSupport_card_le (p : Program signature n g)
   have h := le_inputGates_of_bounded_incidence p readout hreadout hf hd F T hdegree hK
   have hFR : (F.card : ℝ) ≤ (d : ℝ) / (T + 1) * (inputGates p).card := by
     rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity : (0 : ℝ) < T + 1)]
-    have h' : ((T + 1 : ℕ) : ℝ) * F.card ≤ (d : ℝ) * (inputGates p).card :=
-      by exact_mod_cast hF
-    push_cast at h'
-    nlinarith
+    cast_nlinarith
   nlinarith
 
 /-- The support-sensitive bound for a native single-output threshold circuit whose output
@@ -338,27 +373,18 @@ theorem two_mul_lt_inputGates_of_inputSupport_card_le_three (p : Program signatu
       simpa only [mem_residualSupport, inputDegree] using
         hdegree i.val (mem_compl.mp i.property))
     (residual_disjoint_deficit_lt p readout hreadout hf hK F)
-  have hcard : Fintype.card ↥Fᶜ + F.card = n := by
-    simpa only [Fintype.card_coe, Fintype.card_fin] using card_compl_add_card F
+  have hcard := card_compl_coe_add_card F
   have hle : Fintype.card ↥Fᶜ ≤ n := by omega
   rw [Fintype.card_coe (inputGates p)] at h
   have hlog := Nat.mul_le_mul_left (max 3 T)
     (Nat.log_mono_right (b := 2) (Nat.add_le_add_right hle (inputGates p).card))
   have hnat : 2 * Fintype.card ↥Fᶜ < 3 * (inputGates p).card +
       max 3 T * Nat.log 2 (n + (inputGates p).card) + 6 * k + 1 := by omega
-  have hR : (2 : ℝ) * Fintype.card ↥Fᶜ < 3 * (inputGates p).card +
-      (max 3 T : ℕ) * (Nat.log 2 (n + (inputGates p).card) : ℝ) + 6 * k + 1 :=
-    by exact_mod_cast hnat
-  have hcardR : (Fintype.card ↥Fᶜ : ℝ) + F.card = n := by exact_mod_cast hcard
   have hFR : (F.card : ℝ) ≤ (3 : ℝ) / (T + 1) * (inputGates p).card := by
     rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity : (0 : ℝ) < T + 1)]
-    have h' : ((T + 1 : ℕ) : ℝ) * F.card ≤ (3 : ℝ) * (inputGates p).card :=
-      by exact_mod_cast hF
-    push_cast at h'
-    nlinarith
-  have hcoeff : (6 : ℝ) / (T + 1) = 2 * (3 / (T + 1)) := by ring
-  rw [hcoeff]
-  nlinarith
+    cast_nlinarith
+  rw [div_eq_mul_inv] at hFR ⊢
+  cast_linarith
 
 /-- The incidence lower bound for a native single-output threshold circuit whose output
 selects a gate, assuming each gate reads at most three original inputs. -/
@@ -369,10 +395,9 @@ theorem circuit_two_mul_lt_of_inputSupport_card_le_three (c : Circuit signature 
     (hsupport : ∀ gate, (inputSupport c.program gate).card ≤ 3)
     (T : ℕ) (hK : K ≤ 2 ^ k) :
     (2 * n : ℝ) < (3 + 6 / (T + 1 : ℝ)) * (inputGates c.program).card +
-      (max 3 T : ℕ) * (Nat.log 2 (n + (inputGates c.program).card) : ℝ) + 6 * k + 1 := by
-  obtain ⟨gate, hgate⟩ := houtput
-  apply two_mul_lt_inputGates_of_inputSupport_card_le_three
-    c.program (fun z => z gate) ?_ hf hsupport T hK
-  simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes
+      (max 3 T : ℕ) * (Nat.log 2 (n + (inputGates c.program).card) : ℝ) + 6 * k + 1 :=
+  let ⟨gate, hgate⟩ := houtput
+  two_mul_lt_inputGates_of_inputSupport_card_le_three c.program (· gate)
+    (by simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes) hf hsupport T hK
 
 end Cslib.Circuits.Boolean.WeightedThreshold

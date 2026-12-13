@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -82,7 +82,7 @@ polynomial-time. The comparator is charged for both coordinate lookups and both 
   have hrel : ComputableInPolyTime
       (fun p : (α × ℕ) × ℕ => decide (((v p.1.1).getD p.2 0).natAbs ≤
         ((v p.1.1).getD p.1.2 0).natAbs))
-      (encPair (encPair encIn encUnary) encUnary) encBool := by fun_prop
+      (encProd (encProd encIn encUnary) encUnary) encBool := by fun_prop
   have hsort := ComputableInPolyTime.mergeSortWithInput
     (r := fun x i j => ((v x).getD j 0).natAbs ≤ ((v x).getD i 0).natAbs) hlist hrel
     (fun _ _ _ _ h₁ h₂ => h₂.trans h₁) (fun _ _ _ => le_total _ _)
@@ -119,22 +119,12 @@ theorem toFinset_cleanup (x : RecoveryInput) (selected : List ℕ)
     rw [← hc, hselected, Finset.filter_image]
     exact Finset.card_image_of_injective _ Fin.val_injective
   ext i
-  constructor
-  · intro hi
-    obtain ⟨hirange, hdegree⟩ := List.mem_filter.mp (List.mem_toFinset.mp hi)
-    let v : Fin x.vertexCount := ⟨i, List.mem_range.mp hirange⟩
-    refine Finset.mem_image.mpr ⟨v, ?_, rfl⟩
-    simp only [SimpleGraph.recoverCliqueByDegree, Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [← hcount v]
-    exact of_decide_eq_true hdegree
-  · intro hi
-    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
-    apply List.mem_toFinset.mpr
-    apply List.mem_filter.mpr
-    refine ⟨List.mem_range.mpr v.isLt, ?_⟩
-    apply decide_eq_true
-    rw [hcount v]
-    exact (Finset.mem_filter.mp hv).2
+  simp only [cleanup, List.mem_toFinset, List.mem_filter, List.mem_range, Finset.mem_image,
+    SimpleGraph.recoverCliqueByDegree, Finset.mem_filter, Finset.mem_univ, true_and,
+    decide_eq_true_eq]
+  refine ⟨fun ⟨hi, hd⟩ => ⟨⟨i, hi⟩, hcount ⟨i, hi⟩ ▸ hd, rfl⟩, ?_⟩
+  rintro ⟨v, hv, rfl⟩
+  exact ⟨v.isLt, (hcount v).symm ▸ hv⟩
 
 /-- Uniform native polynomial-time degree cleanup on arbitrary dense inputs and candidate lists. -/
 @[fun_prop] theorem computableInPolyTime_cleanup {α : Type} {encIn : α ↪ List Bool}

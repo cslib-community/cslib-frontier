@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Closure of NP and coNP under truth-table reduction variants
@@ -78,7 +76,7 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
     (h : PolyTimePTTReducible encA encB L B) (hB : B ∈ NP encB) : L ∈ NP encA := by
   classical
   obtain ⟨r, q, d, ⟨hr, hq, hd, hmono⟩, hL⟩ := h
-  obtain ⟨pB, VB, hVB, hVspec⟩ := hB
+  obtain ⟨pB, VB, hVB, hVspec⟩ := Cslib.Complexity.mem_NP.1 hB
   -- Whether the `i`-th listed string is a valid witness for the query `q (a, i)`.
   let confirmed : α → List (List Bool) → ℕ → Bool := fun a ws i =>
     decide ((ws.getD i []).length = pB.eval (encB (q (a, i))).length) &&
@@ -86,72 +84,53 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
   let answers : α → List (List Bool) → List Bool := fun a ws =>
     (List.range (r a)).map (confirmed a ws)
   let check : α × List (List Bool) → Bool := fun p => d (p.1, answers p.1 p.2)
-  have hconfirmed_poly : ComputableInPolyTime
-      (fun x : (α × List (List Bool)) × ℕ => confirmed x.1.1 x.1.2 x.2)
-      (encPair (encPair encA (encList encBits)) encUnary) encBool := by
-    dsimp only [confirmed]
-    fun_prop
-  have hcheck : ComputableInPolyTime check (encPair encA (encList encBits)) encBool := by
-    have hrange : ComputableInPolyTime (fun p : α × List (List Bool) => List.range (r p.1))
-        (encPair encA (encList encBits)) (encList encUnary) := by
-      fun_prop
-    exact hd.comp ((ComputableInPolyTime.fst encA (encList encBits)).prod
-      (ComputableInPolyTime.mapToBitsWithInput hrange hconfirmed_poly))
-  have htrue : ∀ a, truthTableAnswers (q ⁻¹' B) r a =
-      (List.range (r a)).map fun i => decide (q (a, i) ∈ B) := fun a => by
-    rw [truthTableAnswers_eq_map_range]
-    rfl
-  have hconfirmed : ∀ a ws i, confirmed a ws i = true → q (a, i) ∈ B := by
-    intro a ws i hi
-    simp only [confirmed, Bool.and_eq_true, decide_eq_true_eq] at hi
-    exact (hVspec _).2 ⟨_, hi⟩
-  have hbelow : ∀ a ws, d (a, answers a ws) ≤ d (a, truthTableAnswers (q ⁻¹' B) r a) := by
-    intro a ws
+  have hcheck : ComputableInPolyTime check (encProd encA (encList encBits)) encBool := by
+    have _ : ComputableInPolyTime (fun p : α × List (List Bool) => answers p.1 p.2)
+        (encProd encA (encList encBits)) encBits := by
+      refine ComputableInPolyTime.mapToBitsWithInput (enc := encUnary) (by polytime) ?_
+      have _ := ComputableInPolyTime.listGetDWithInput
+        (encIn := encProd (encProd encA (encList encBits)) encUnary)
+        (list := fun p => p.1.2) (index := fun p => p.2) (by polytime) (by polytime) []
+      polytime [confirmed]
+    polytime [check]
+  have htrue (a : α) : truthTableAnswers (q ⁻¹' B) r a =
+      (List.range (r a)).map fun i => decide (q (a, i) ∈ B) :=
+    truthTableAnswers_eq_map_range _ _ _
+  have hbelow (a : α) (ws : List (List Bool)) :
+      d (a, answers a ws) ≤ d (a, truthTableAnswers (q ⁻¹' B) r a) := by
     refine hmono a _ _ ?_
     rw [htrue a]
-    refine List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2 (List.forall₂_same.2 ?_))
-    intro i _
-    cases hc : confirmed a ws i
-    · exact Bool.false_le _
-    · simp [hconfirmed a ws i hc]
-  have hcanonical : ∀ a, answers a (canonicalWitnesses hVspec r q a) =
+    refine List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2
+      (List.forall₂_same.2 fun i _ => Bool.le_iff_imp.2 fun hc => ?_))
+    simp only [confirmed, Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact decide_eq_true ((hVspec _).2 ⟨_, hc⟩)
+  have hcanonical (a : α) : answers a (canonicalWitnesses hVspec r q a) =
       truthTableAnswers (q ⁻¹' B) r a := by
-    intro a
     rw [htrue a]
     refine List.map_congr_left fun i hi => ?_
-    have hi : i < r a := List.mem_range.1 hi
     simp only [confirmed, canonicalWitnesses, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range hi, Option.map_some, Option.getD_some]
+      List.getElem?_range (List.mem_range.1 hi), Option.map_some, Option.getD_some]
     by_cases hqB : q (a, i) ∈ B
-    · have hw := Classical.choose_spec ((hVspec _).1 hqB)
-      simp [hqB, hw.1, hw.2]
-    · have hnot : ¬ ([].length = pB.eval (encB (q (a, i))).length ∧ VB (q (a, i), []) = true) :=
-        fun hw => hqB ((hVspec _).2 ⟨[], hw⟩)
-      simpa [hqB, Bool.and_eq_true] using hnot
+    · obtain ⟨hw₁, hw₂⟩ := Classical.choose_spec ((hVspec _).1 hqB)
+      simp [hqB, hw₁, hw₂]
+    · simpa [hqB, Bool.and_eq_true] using fun h1 h2 => hqB ((hVspec _).2 ⟨[], h1, h2⟩)
   -- A polynomial bound on the length of the canonical certificate.
   let bound : α → ℕ := fun a =>
     ((List.range (r a)).flatMap fun i =>
       List.range (2 * pB.eval (encB (q (a, i))).length + 1)).length
-  have hbound : ComputableInPolyTime bound encA encUnary := by
-    dsimp only [bound]
-    fun_prop
+  have hbound : ComputableInPolyTime bound encA encUnary := by polytime [bound]
   obtain ⟨p, hp⟩ := hbound.polyBounded.exists_polynomial
-  have hcanonical_len : ∀ a,
-      (encList encBits (canonicalWitnesses hVspec r q a)).length ≤ bound a := by
-    intro a
+  refine mem_NP_of_check (p := p) (Decoder.list Decoder.bits) hcheck
+    (fun a ws hws => (hL a).2 (le_antisymm (Bool.le_true _) (hws ▸ hbelow a ws)))
+    fun a ha => ⟨canonicalWitnesses hVspec r q a, ?_, ?_⟩
+  · simpa only [check, hcanonical a] using (hL a).1 ha
+  · refine (?_ : _ ≤ bound a).trans (hp a)
     simp only [bound, length_encList, canonicalWitnesses, List.map_map, List.length_flatMap,
       List.length_range]
     refine List.sum_le_sum fun i _ => ?_
     by_cases hqB : q (a, i) ∈ B
-    · have hw := Classical.choose_spec ((hVspec _).1 hqB)
-      simp [hqB, hw.1]
+    · simp [hqB, (Classical.choose_spec ((hVspec _).1 hqB)).1]
     · simp [hqB]
-  refine mem_NP_of_check (p := p) (Decoder.list Decoder.bits) hcheck
-    (fun a ws hws => (hL a).2 (le_antisymm (Bool.le_true _) (hws ▸ hbelow a ws)))
-    fun a ha => ⟨canonicalWitnesses hVspec r q a, ?_, (hcanonical_len a).trans (hp a)⟩
-  change d (a, answers a _) = true
-  rw [hcanonical a]
-  exact (hL a).1 ha
 
 /-- **NP is closed under polynomial-time disjunctive truth-table reductions**: a certificate is a
 witness for one query in `B`. -/
@@ -168,21 +147,14 @@ theorem PolyTimeCTTReducible.mem_NP {L : Set α} {B : Set β}
 /-- **coNP is closed under polynomial-time conjunctive truth-table reductions.** -/
 theorem PolyTimeCTTReducible.mem_coNP {L : Set α} {B : Set β}
     (h : PolyTimeCTTReducible encA encB L B) (hB : B ∈ coNP encB) :
-    L ∈ coNP encA := by
-  change Lᶜ ∈ NP encA
-  change Bᶜ ∈ NP encB at hB
-  have h_dual := polyTimeDTTReducible_iff_polyTimeCTTReducible_compl
-    (encA := encA) (encB := encB) (L := Lᶜ) (B := Bᶜ)
-  rw [compl_compl, compl_compl] at h_dual
-  have hdtt : PolyTimeDTTReducible encA encB Lᶜ Bᶜ := h_dual.mpr h
-  exact hdtt.mem_NP hB
+    L ∈ coNP encA :=
+  ((polyTimeDTTReducible_iff_polyTimeCTTReducible_compl (L := Lᶜ) (B := Bᶜ)).mpr
+    (by simpa only [compl_compl] using h)).mem_NP hB
 
 /-- **coNP is closed under polynomial-time disjunctive truth-table reductions**, dually to
 `Cslib.Complexity.PolyTimeCTTReducible.mem_NP`. -/
 theorem PolyTimeDTTReducible.mem_coNP {L : Set α} {B : Set β}
-    (h : PolyTimeDTTReducible encA encB L B) (hB : B ∈ coNP encB) : L ∈ coNP encA := by
-  change Lᶜ ∈ NP encA
-  change Bᶜ ∈ NP encB at hB
-  exact (polyTimeDTTReducible_iff_polyTimeCTTReducible_compl.mp h).mem_NP hB
+    (h : PolyTimeDTTReducible encA encB L B) (hB : B ∈ coNP encB) : L ∈ coNP encA :=
+  (polyTimeDTTReducible_iff_polyTimeCTTReducible_compl.mp h).mem_NP hB
 
 end Cslib.Complexity

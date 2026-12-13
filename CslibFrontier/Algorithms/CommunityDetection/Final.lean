@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.CommunityDetection.Spectral
-public import CslibFrontier.Probability.StochasticBlockModel.Recovery
+import CslibFrontier.Probability.StochasticBlockModel.Recovery
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -77,8 +77,8 @@ theorem recoverSpectral_sample_eq_or_not (p q : I) (g : Fin n → Bool) (ω : Co
       recoverSpectral p q (sample ω) = fun i => !g i := by
   have hd : 0 < gap p q := by dsimp [gap]; linarith
   have hd₁ : gap p q ≤ 1 := by
-    have hp := p.2.2
-    have hq := q.2.1
+    have hp := p.property.2
+    have hq := q.property.1
     dsimp [gap]
     linarith
   obtain ⟨hn, hsmall, hbudget⟩ := dense_parameters hd hd₁ hsize

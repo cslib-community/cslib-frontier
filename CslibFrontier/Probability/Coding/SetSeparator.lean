@@ -11,16 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.InformationTheory.Coding.PrefixFree
-import Batteries.Data.Fin.Lemmas
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
-import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Algebra.Field.GeomSum
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Distributional Prefix-Free Set-Separator Codes
@@ -198,7 +195,7 @@ private theorem card_filter_separates {S : ℕ} {A B : Finset (Fin S)} (hdisj : 
       simpa [extend, hi] using hi_eq
     · intro r hr
       obtain ⟨hA, hB⟩ := separates_eq_true_iff.mp (Finset.mem_filter.mp hr).2
-      refine ⟨fun x => r x.1, Finset.mem_univ _, ?_⟩
+      refine ⟨fun x => r x.val, Finset.mem_univ _, ?_⟩
       funext i
       by_cases hi : i ∈ U_rem
       · simp [extend, hi]
@@ -218,31 +215,22 @@ private theorem sum_row_separates_false {S : ℕ} {A B : Finset (Fin S)} (hdisj 
       ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
         (if separates r A B = false then (1 : ℝ) else 0)) =
       1 - (2⁻¹ : ℝ) ^ (A.card + B.card) := by
-  set k := A.card + B.card
-  have hk_le : k ≤ S := by
+  classical
+  let μ := PMF.uniformOfFintype (Fin S → Bool)
+  let event : Set (Fin S → Bool) := {r | separates r A B = true}
+  have hk_le : A.card + B.card ≤ S := by
     have hle := Finset.card_le_univ (A ∪ B)
     rwa [Finset.card_union_of_disjoint hdisj, Fintype.card_fin] at hle
-  have hsum_true : (∑ r : Fin S → Bool,
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
-        (if separates r A B = true then (1 : ℝ) else 0)) = (2⁻¹ : ℝ) ^ k := by
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-      Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-      mul_ite, mul_one, mul_zero, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-      Finset.sum_const, nsmul_eq_mul]
-    rw [card_filter_separates hdisj, Nat.cast_pow, Nat.cast_ofNat]
-    have hpow_split : (2 : ℝ) ^ S = (2 : ℝ) ^ (S - k) * (2 : ℝ) ^ k := by
-      rw [← pow_add, Nat.sub_add_cancel hk_le]
-    rw [hpow_split, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul, inv_pow]
-  have hsum_one : ∑ r : Fin S → Bool, ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal = 1 :=
-    sum_toReal (PMF.uniformOfFintype (Fin S → Bool))
-  have hsplit (r : Fin S → Bool) :
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
-        (if separates r A B = false then (1 : ℝ) else 0) =
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal -
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
-        (if separates r A B = true then (1 : ℝ) else 0) := by
-    cases separates r A B <;> simp
-  simp_rw [hsplit, Finset.sum_sub_distrib, hsum_one, hsum_true]
+  have hmass : (μ.toOuterMeasure event).toReal = (2⁻¹ : ℝ) ^ (A.card + B.card) := by
+    dsimp only [μ]
+    rw [toOuterMeasure_uniformOfFintype_toReal]
+    simp only [event, Set.mem_ofPred_eq, card_filter_separates hdisj, Fintype.card_fun,
+      Fintype.card_fin, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+    rw [inv_pow, ← one_div, div_eq_div_iff (by positivity) (by positivity),
+      one_mul, ← pow_add, Nat.sub_add_cancel hk_le]
+  have hcompl := eq_sub_of_add_eq' (toOuterMeasure_toReal_add_compl μ event)
+  rw [hmass, toOuterMeasure_toReal_eq_sum_ite] at hcompl
+  simpa only [μ, event, Set.mem_compl_iff, Set.mem_ofPred_eq, Bool.not_eq_true] using hcompl
 
 private theorem sum_codebook_prefix_false {S T : ℕ} {A B : Finset (Fin S)}
     (hdisj : Disjoint A B) {m : ℕ} (hm : m ≤ T) :
@@ -260,20 +248,11 @@ private theorem sum_codebook_prefix_false {S T : ℕ} {A B : Finset (Fin S)}
       (if ∀ j : Fin T, j.val < m → separates (θ j) A B = false then (1 : ℝ) else 0) =
         ∏ j : Fin T,
           (if j.val < m then (if separates (θ j) A B = false then (1 : ℝ) else 0) else 1) := by
-    by_cases hall : ∀ j : Fin T, j.val < m → separates (θ j) A B = false
-    · rw [ite_eq_left hall]
-      symm
-      refine Finset.prod_eq_one fun j _ => ?_
-      by_cases hj : j.val < m
-      · rw [ite_eq_left hj, ite_eq_left (hall j hj)]
-      · rw [ite_eq_right hj]
-    · rw [ite_eq_right hall]
-      obtain ⟨j₀, hj₀, htrue⟩ :
-          ∃ j : Fin T, ∃ (_ : j.val < m), separates (θ j) A B ≠ false := by
-        simpa only [not_forall] using hall
-      symm
-      refine Finset.prod_eq_zero (Finset.mem_univ j₀) ?_
-      rw [ite_eq_left hj₀, ite_eq_right htrue]
+    split_ifs with hall
+    · exact (Finset.prod_eq_one fun j _ => by by_cases hj : j.val < m <;> simp [hj, hall j]).symm
+    · push Not at hall
+      obtain ⟨j, hj, hsep⟩ := hall
+      exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj, hsep])).symm
   let g (j : Fin T) (r : Fin S → Bool) : ℝ :=
     (rowPMF r).toReal * (if j.val < m then (if separates r A B = false then 1 else 0) else 1)
   have hterm (θ : Fin T → Fin S → Bool) :
@@ -299,42 +278,35 @@ private theorem sum_codebook_prefix_false {S T : ℕ} {A B : Finset (Fin S)}
       simp_rw [ite_eq_right hj, mul_one]
       exact sum_toReal rowPMF
   simp_rw [hfactor]
-  rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const]
-  have hcard : (Finset.univ.filter fun j : Fin T => j.val < m).card = m := by
-    refine Eq.trans ?_ (Finset.card_range m)
-    refine Finset.card_bij (fun j _ => j.val) ?_ ?_ ?_
-    · intro j hj
-      exact Finset.mem_range.mpr (Finset.mem_filter.mp hj).2
-    · intro j₁ _ j₂ _ hval
-      exact Fin.ext hval
-    · intro x hx
-      have hxm : x < m := Finset.mem_range.mp hx
-      exact ⟨⟨x, lt_of_lt_of_le hxm hm⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxm⟩, rfl⟩
-  rw [hcard]
+  rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const,
+    Fin.card_filter_val_lt, min_eq_right hm]
 
 private theorem nat_log_le_add_sum_ge {v k L : ℕ} (hv1 : 1 ≤ v) (hvL : v ≤ 2 ^ L) :
     Nat.log 2 v ≤ k + ∑ s ∈ Finset.range (L - k), (if 2 ^ (k + 1 + s) ≤ v then 1 else 0) := by
   set ℓ := Nat.log 2 v
-  have hℓL : ℓ ≤ L := by
-    calc ℓ ≤ Nat.log 2 (2 ^ L) := Nat.log_mono_right hvL
-      _ = L := Nat.log_pow Nat.one_lt_two L
-  rcases le_or_gt ℓ k with hle | hgt
-  · omega
-  · have hsub : Finset.range (ℓ - k) ⊆ Finset.range (L - k) :=
-      Finset.range_mono (by omega)
-    have hsum_ge : ℓ - k ≤
-        ∑ s ∈ Finset.range (L - k), (if 2 ^ (k + 1 + s) ≤ v then 1 else 0) := by
-      calc ℓ - k
-          = ∑ s ∈ Finset.range (ℓ - k), 1 := by simp
-        _ = ∑ s ∈ Finset.range (ℓ - k), (if 2 ^ (k + 1 + s) ≤ v then 1 else 0) := by
-            refine Finset.sum_congr rfl fun s hs => ?_
-            have hs_lt : s < ℓ - k := Finset.mem_range.mp hs
-            have hpow : 2 ^ (k + 1 + s) ≤ v :=
-              (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mp (by omega)
-            rw [ite_eq_left hpow]
-        _ ≤ ∑ s ∈ Finset.range (L - k), (if 2 ^ (k + 1 + s) ≤ v then 1 else 0) :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => Nat.zero_le _
-    omega
+  have hℓL : ℓ ≤ L := (Nat.log_mono_right hvL).trans (Nat.log_pow Nat.one_lt_two L).le
+  calc ℓ ≤ k + (ℓ - k) := by omega
+    _ = k + ∑ s ∈ Finset.range (ℓ - k), (if 2 ^ (k + 1 + s) ≤ v then 1 else 0) := by
+        rw [Finset.sum_ite_of_true]
+        · simp
+        · intro s hs
+          rw [Finset.mem_range] at hs
+          exact (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mp (by omega)
+    _ ≤ _ := Nat.add_le_add_left (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))) k
+
+private theorem one_sub_half_pow_pow_two_pow_le (k r : ℕ) :
+    (1 - (2⁻¹ : ℝ) ^ k) ^ (2 ^ (k + r)) ≤ (2⁻¹ : ℝ) ^ r := by
+  have hp0 : 0 ≤ (2⁻¹ : ℝ) ^ k := by positivity
+  have hp1 : (2⁻¹ : ℝ) ^ k ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have hmp_eq : ((2 ^ (k + r) : ℕ) : ℝ) * (2⁻¹ : ℝ) ^ k = (2 : ℝ) ^ r := by
+    push_cast
+    rw [pow_add, mul_right_comm, ← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow, one_mul]
+  have hmp_pos : 0 < (2 : ℝ) ^ r := by positivity
+  calc (1 - (2⁻¹ : ℝ) ^ k) ^ (2 ^ (k + r))
+      ≤ 1 / (1 + ((2 ^ (k + r) : ℕ) : ℝ) * (2⁻¹ : ℝ) ^ k) :=
+        Real.one_sub_pow_le_one_div_one_add_mul hp0 hp1 (2 ^ (k + r))
+    _ ≤ 1 / (2 : ℝ) ^ r := one_div_le_one_div_of_le hmp_pos (by linarith)
+    _ = (2⁻¹ : ℝ) ^ r := by rw [one_div, ← inv_pow]
 
 private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj : Disjoint A B) :
     let T := 2 ^ (2 * S + 2)
@@ -351,7 +323,8 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
   let fail (m : ℕ) (θ : Fin T → Fin S → Bool) : ℝ :=
     if ∀ j : Fin T, j.val < m → separates (θ j) A B = false then 1 else 0
   have hfail_nonneg (m : ℕ) (θ : Fin T → Fin S → Bool) : 0 ≤ fail m θ := by
-    dsimp only [fail]; split_ifs <;> norm_num
+    dsimp only [fail]
+    split_ifs <;> norm_num
   have hpointwise (θ : Fin T → Fin S → Bool) :
       ((encOf θ (A, B)).length : ℝ) ≤
         2 + 2 * (k : ℝ) +
@@ -360,20 +333,17 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
     unfold encOf
     cases hhit : Fin.find? (fun j : Fin T => separates (θ j) A B) with
     | none =>
-      have hall : ∀ j : Fin T, separates (θ j) A B = false := Fin.eq_false_of_find?_eq_none hhit
-      have hfT : fail T θ = 1 := ite_eq_left fun j _ => hall j
+      have hfT : fail T θ = 1 :=
+        ite_eq_left fun j _ => Fin.eq_false_of_find?_eq_none hhit j
       have hsum_nn : 0 ≤ ∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ :=
         Finset.sum_nonneg fun s _ => hfail_nonneg _ θ
       simp only [List.length_cons, List.length_ofFn, Nat.cast_add, Nat.cast_one, hfT, mul_one]
-      have hk_nn : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-      linarith
+      linarith [(Nat.cast_nonneg k : (0 : ℝ) ≤ k)]
     | some j₀ =>
-      have hj_le : j₀.val + 1 ≤ 2 ^ L := j₀.isLt
-      have hlog_nat := nat_log_le_add_sum_ge (k := k) (L := L) (by omega) hj_le
       have hlog_real : (Nat.log 2 (j₀.val + 1) : ℝ) ≤
           (k : ℝ) + ∑ s ∈ Finset.range (L - k),
-            (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) := by
-        exact_mod_cast hlog_nat
+            (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) :=
+        mod_cast nat_log_le_add_sum_ge (k := k) (L := L) (by omega) j₀.isLt
       have hind_le : ∑ s ∈ Finset.range (L - k),
             (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) ≤
           ∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ := by
@@ -382,22 +352,16 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
         · have h2 : 2 ^ (k + s) ≤ j₀.val := by
             have hpow' : 2 * 2 ^ (k + s) ≤ j₀.val + 1 := by
               simpa [Nat.pow_succ', Nat.add_right_comm k 1 s] using hpow
-            have hpos : 1 ≤ 2 ^ (k + s) := Nat.one_le_two_pow
+            have hpos := Nat.two_pow_pos (k + s)
             omega
-          have hfail_one : fail (2 ^ (k + s)) θ = 1 :=
-            ite_eq_left fun j hj =>
-              Fin.eq_false_of_find?_eq_some_of_lt hhit j (Fin.lt_def.mpr (lt_of_lt_of_le hj h2))
-          rw [hfail_one]
+          dsimp only [fail]
+          rw [ite_eq_left fun j hj =>
+            Fin.eq_false_of_find?_eq_some_of_lt hhit j (Fin.lt_def.mpr (lt_of_lt_of_le hj h2))]
         · exact hfail_nonneg _ θ
-      have hfT_nn : 0 ≤ (S + 1 : ℝ) * fail T θ :=
-        mul_nonneg (by positivity) (hfail_nonneg T θ)
       simp only [List.length_cons, length_eliasGamma, Nat.cast_add, Nat.cast_mul,
         Nat.cast_ofNat, Nat.cast_one]
-      linarith
+      linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ S + 1) (hfail_nonneg T θ)]
   let cbPMF := PMF.uniformOfFintype (Fin T → Fin S → Bool)
-  set p : ℝ := (2⁻¹ : ℝ) ^ k
-  have hp0 : 0 ≤ p := by positivity
-  have hp1 : p ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
   have hsum_pt : ∑ θ, (cbPMF θ).toReal * ((encOf θ (A, B)).length : ℝ) ≤
       2 + 2 * (k : ℝ) +
         2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
@@ -406,70 +370,36 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
         ≤ ∑ θ, (cbPMF θ).toReal *
             (2 + 2 * (k : ℝ) +
               2 * (∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ) +
-              (S + 1 : ℝ) * fail T θ) :=
-          Finset.sum_le_sum fun θ _ =>
-            mul_le_mul_of_nonneg_left (hpointwise θ) ENNReal.toReal_nonneg
+              (S + 1 : ℝ) * fail T θ) := by
+          gcongr with θ
+          exact hpointwise θ
+      _ = (∑ θ, (cbPMF θ).toReal) * (2 + 2 * (k : ℝ)) +
+            2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
+            (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by sum_ring [mul_add]
       _ = 2 + 2 * (k : ℝ) +
             2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
-            (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by
-          simp only [mul_add, Finset.sum_add_distrib]
-          simp only [← Finset.sum_mul, sum_toReal cbPMF, one_mul,
-            mul_left_comm _ (2 : ℝ), mul_left_comm _ (S + 1 : ℝ), ← Finset.mul_sum]
-          congr 2
-          congr 1
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_comm
-  have htail_sum : ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤
-      2 := by
-    have hterm_le : ∀ s ∈ Finset.range (L - k),
-        (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤ (2⁻¹ : ℝ) ^ s := by
-      intro s hs
-      have hks_lt : k + s < L := by
-        have := Finset.mem_range.mp hs
-        omega
-      have hm_le : 2 ^ (k + s) ≤ T := Nat.pow_le_pow_right Nat.two_pos hks_lt.le
-      rw [sum_codebook_prefix_false hdisj hm_le]
-      have hmp_eq : ((2 ^ (k + s) : ℕ) : ℝ) * p = (2 : ℝ) ^ s := by
-        push_cast
-        simp only [p, pow_add]
-        rw [mul_right_comm, ← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow, one_mul]
-      have hmp_pos : 0 < ((2 ^ (k + s) : ℕ) : ℝ) * p := by
-        rw [hmp_eq]; positivity
-      have hbern := Real.one_sub_pow_le_one_div_one_add_mul hp0 hp1 (2 ^ (k + s))
-      refine hbern.trans ?_
-      rw [one_div, inv_pow, ← hmp_eq]
-      exact inv_anti₀ hmp_pos (by linarith)
+            (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by rw [sum_toReal cbPMF, one_mul]
+  have htail_sum :
+      ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤ 2 := by
     calc ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ)
-        ≤ ∑ s ∈ Finset.range (L - k), (2⁻¹ : ℝ) ^ s := Finset.sum_le_sum hterm_le
-      _ = ((2⁻¹ : ℝ) ^ (L - k) - 1) / (2⁻¹ - 1) := geom_sum_eq (by norm_num) (L - k)
-      _ ≤ 2 := by
-        have hpos : (0 : ℝ) ≤ (2⁻¹ : ℝ) ^ (L - k) := by positivity
-        have hdiv : ((2⁻¹ : ℝ) ^ (L - k) - 1) / (2⁻¹ - 1) =
-            2 - 2 * (2⁻¹ : ℝ) ^ (L - k) := by ring
-        rw [hdiv]
-        linarith
+        ≤ ∑ s ∈ Finset.range (L - k), (2⁻¹ : ℝ) ^ s := Finset.sum_le_sum fun s hs => by
+          have hks_lt : k + s < L := Nat.lt_sub_iff_add_lt'.mp (Finset.mem_range.mp hs)
+          rw [sum_codebook_prefix_false hdisj (Nat.pow_le_pow_right Nat.two_pos hks_lt.le)]
+          exact one_sub_half_pow_pow_two_pow_le k s
+      _ ≤ 2 := by simpa only [one_div] using sum_geometric_two_le (L - k)
   have hfallback_le : (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) ≤ 1 := by
     rw [sum_codebook_prefix_false hdisj le_rfl]
-    have hTp_eq : (T : ℝ) * p = (2 : ℝ) ^ (L - k) := by
-      have hL_split : (2 : ℝ) ^ L = (2 : ℝ) ^ (L - k) * (2 : ℝ) ^ k := by
-        rw [← pow_add, Nat.sub_add_cancel (by omega : k ≤ L)]
-      simp only [T, p, Nat.cast_pow, Nat.cast_ofNat, hL_split]
-      rw [mul_assoc, ← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow, mul_one]
-    have hTp_pos : 0 < (T : ℝ) * p := by rw [hTp_eq]; positivity
     have hpow_S : (S + 1 : ℝ) ≤ (2 : ℝ) ^ (L - k) := by
-      have hnat : S + 1 ≤ 2 ^ (L - k) := by
-        calc S + 1 ≤ 2 ^ (S + 1) := Nat.lt_two_pow_self.le
-          _ ≤ 2 ^ (L - k) := Nat.pow_le_pow_right Nat.two_pos (by omega)
-      exact_mod_cast hnat
-    have hinv : (1 - p) ^ T ≤ ((2 : ℝ) ^ (L - k))⁻¹ := by
-      refine (Real.one_sub_pow_le_one_div_one_add_mul hp0 hp1 T).trans ?_
-      rw [one_div, ← hTp_eq]
-      exact inv_anti₀ hTp_pos (by linarith)
-    calc (S + 1 : ℝ) * (1 - p) ^ T
-        ≤ (S + 1 : ℝ) * ((2 : ℝ) ^ (L - k))⁻¹ :=
-          mul_le_mul_of_nonneg_left hinv (by positivity)
-      _ ≤ (2 : ℝ) ^ (L - k) * ((2 : ℝ) ^ (L - k))⁻¹ := by gcongr
-      _ = 1 := mul_inv_cancel₀ (by positivity)
+      exact_mod_cast Nat.lt_two_pow_self.le.trans
+        (Nat.pow_le_pow_right Nat.two_pos (by omega : S + 1 ≤ L - k))
+    have hT_eq : T = 2 ^ (k + (L - k)) := by
+      simp [T, Nat.add_sub_of_le (by omega : k ≤ L)]
+    calc (S + 1 : ℝ) * (1 - (2⁻¹ : ℝ) ^ k) ^ T
+        ≤ (2 : ℝ) ^ (L - k) * (2⁻¹ : ℝ) ^ (L - k) :=
+          mul_le_mul hpow_S (hT_eq ▸ one_sub_half_pow_pow_two_pow_le k (L - k))
+            (pow_nonneg (sub_nonneg.mpr (pow_le_one₀ (by norm_num) (by norm_num))) _)
+            (by positivity)
+      _ = 1 := by rw [← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow]
   linarith
 
 /-- **Distributional prefix-free set-separator code** (adapting [LiLiangYuZhou2023], Section 5.1,
@@ -500,9 +430,7 @@ theorem exists_prefixFree_separator_code (S : ℕ)
   have havg : ∑ θ, (cbPMF θ).toReal * score θ ≤ bound := by
     calc ∑ θ, (cbPMF θ).toReal * score θ
         = ∑ ab, (μ ab).toReal *
-            (∑ θ, (cbPMF θ).toReal * ((encOf θ ab).length : ℝ)) := by
-          simp only [score, Finset.mul_sum, mul_left_comm ((cbPMF _).toReal)]
-          exact Finset.sum_comm
+            (∑ θ, (cbPMF θ).toReal * ((encOf θ ab).length : ℝ)) := by sum_ring [score]
       _ ≤ ∑ ab, (μ ab).toReal * (2 * ((ab.1.card + ab.2.card : ℕ) : ℝ) + 7) := by
           refine Finset.sum_le_sum fun ab _ => ?_
           by_cases hab : ab ∈ μ.support
@@ -513,22 +441,13 @@ theorem exists_prefixFree_separator_code (S : ℕ)
       _ = bound := by
           simp only [bound, mul_add, mul_left_comm _ (2 : ℝ), Finset.sum_add_distrib,
             ← Finset.sum_mul, sum_toReal μ, one_mul, ← Finset.mul_sum]
-  have hexists_θ : ∃ θ : Fin T → Fin S → Bool, score θ ≤ bound := by
-    by_contra! hgt
-    have hlt : bound < ∑ θ, (cbPMF θ).toReal * score θ := by
-      have hpos : ∀ θ ∈ (Finset.univ : Finset (Fin T → Fin S → Bool)),
-          (cbPMF θ).toReal * bound < (cbPMF θ).toReal * score θ := by
-        intro θ _
-        have hm_pos : 0 < (cbPMF θ).toReal := by
-          simp [cbPMF, PMF.uniformOfFintype_apply, Fintype.card_fin,
-            Fintype.card_bool, ENNReal.toReal_inv, ENNReal.toReal_pow]
-        exact mul_lt_mul_of_pos_left (hgt θ) hm_pos
-      calc bound = ∑ θ, (cbPMF θ).toReal * bound := by
-              rw [← Finset.sum_mul, sum_toReal cbPMF, one_mul]
-        _ < ∑ θ, (cbPMF θ).toReal * score θ :=
-              Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty hpos
-    linarith
-  obtain ⟨θ₀, hθ₀⟩ := hexists_θ
-  exact ⟨encOf θ₀, sepOf θ₀, isPrefixFree_range_encOf θ₀, fun A B hAB => sepOf_encOf θ₀ hAB, hθ₀⟩
+  obtain ⟨θ₀, -, hθ₀⟩ := Finset.exists_le_of_sum_le (f := fun θ => (cbPMF θ).toReal * score θ)
+    (g := fun θ => (cbPMF θ).toReal * bound) Finset.univ_nonempty
+    (by simpa only [← Finset.sum_mul, sum_toReal cbPMF, one_mul] using havg)
+  have hpos : 0 < (cbPMF θ₀).toReal := by
+    simp [cbPMF, PMF.uniformOfFintype_apply, Fintype.card_fin, Fintype.card_bool,
+      ENNReal.toReal_inv, ENNReal.toReal_pow]
+  exact ⟨encOf θ₀, sepOf θ₀, isPrefixFree_range_encOf θ₀, fun A B hAB => sepOf_encOf θ₀ hAB,
+    le_of_mul_le_mul_left hθ₀ hpos⟩
 
 end Cslib.Probability.Coding

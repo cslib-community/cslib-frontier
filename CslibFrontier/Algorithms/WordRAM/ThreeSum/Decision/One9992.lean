@@ -7,11 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Transfer
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
-public import CslibFrontier.Computability.WordRAM.Time
-
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Execute
 /-!
 # Ordinary native integer 3SUM in time O(n^1.9992)
 
@@ -139,8 +138,6 @@ theorem uniformDecidableInO_one9992 (κ : ℕ) :
   intro input W hn _
   apply (Nat.cast_le (α := ℝ)).mp
   push_cast
-  exact (hcost input.val.length hn).trans
-    (mul_le_mul (Nat.le_ceil C) (Nat.le_ceil _) (Real.rpow_nonneg (by positivity) _)
-      (by positivity))
+  exact (hcost input.val.length hn).trans (by gcongr <;> exact Nat.le_ceil _)
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision

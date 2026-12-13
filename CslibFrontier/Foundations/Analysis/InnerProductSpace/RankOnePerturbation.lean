@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.TracePower
 import Mathlib.Analysis.InnerProductSpace.Trace
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Power growth and approximation of a rank-one direction
@@ -154,8 +151,8 @@ theorem exists_sign_normalize_sub_sq_le_of_relative_error {z v : E}
     (by norm_num)
 
 /-- Squared growth at least `k² / 4` converts a rank-one residual bounded by `r` times
- the input norm into normalized squared distance at most `8 (r/k)²` from one of the two
- unit directions of the rank-one part. -/
+the input norm into normalized squared distance at most `8 (r/k)²` from one of the two
+unit directions of the rank-one part. -/
 theorem exists_sign_normalize_sub_sq_le_of_growth {y z v : E}
     (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k r : ℝ} (hk : 0 < k) (hr : 0 ≤ r)
     (herror : ‖z - a • v‖ ≤ r * ‖y‖)

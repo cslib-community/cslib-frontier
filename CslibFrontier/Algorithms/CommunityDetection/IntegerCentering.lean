@@ -72,8 +72,8 @@ theorem abs_diagonal_error_le (params : PowerParameters) (p : I)
     |(params.center : ℝ) - (params.resolution : ℝ) ^ 2 * p| ≤
       (params.resolution : ℝ) ^ 2 := by
   have hc' : (params.center : ℝ) ≤ (params.resolution : ℝ) ^ 2 := by exact_mod_cast hc
-  have hp0 := mul_nonneg (sq_nonneg (params.resolution : ℝ)) p.2.1
-  have hp1 := mul_le_mul_of_nonneg_left p.2.2 (sq_nonneg (params.resolution : ℝ))
+  have hp0 := mul_nonneg (sq_nonneg (params.resolution : ℝ)) p.property.1
+  have hp1 := mul_le_mul_of_nonneg_left p.property.2 (sq_nonneg (params.resolution : ℝ))
   have hcz : (0 : ℝ) ≤ params.center := Nat.cast_nonneg _
   exact abs_le.mpr ⟨by nlinarith, by nlinarith⟩
 

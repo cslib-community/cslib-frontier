@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueRecovery
 public import CslibFrontier.Algorithms.IntegerPower.Basic
-import Mathlib.Data.List.FinRange
 
 /-!
 # An integer matrix-power algorithm for planted clique
@@ -116,6 +115,5 @@ theorem natAbs_signedAdjacency_le (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (i j : Fin n) : (signedAdjacency G i j).natAbs ≤ 1 := by
   simp only [signedAdjacency]
   split_ifs <;> decide
-
 
 end Cslib.Algorithms.PlantedClique

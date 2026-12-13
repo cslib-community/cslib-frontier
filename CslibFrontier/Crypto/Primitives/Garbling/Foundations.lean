@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
@@ -16,20 +17,25 @@ import CslibFrontier.Tactic.PMFSwap
 
 The relations between the indistinguishability and the simulation notions of privacy and
 obliviousness of [BellareHoangRogaway2012], Section 4, by explicit reductions at a fixed security
-parameter.
+parameter. These are the advantage relations (1)–(4) in the proofs of Propositions 2 and 3
+(pp. 13–15), as equalities. They are steps toward the propositions, not the cited results: the
+propositions relate the asymptotic notions, security against every polynomial-time adversary
+(Sections 3.4, 3.5 and 3.7), and need the reductions and simulators to run in polynomial time.
+`CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic` defines those notions, proves that
+the reductions and simulators here are strict PPT, and derives the propositions from these
+equalities.
 
-* Simulation security implies indistinguishability security with a factor of two: from a
+* From simulation to indistinguishability, with a factor of two: from a
   `prv.ind` adversary `A` the reduction `prvIndToSim` builds a `prv.sim` adversary that picks a
   hidden bit `c`, submits the query `c` of the pair of `A` and checks whether `A` recovers `c`.
   Against the real garbling it plays the bit-guessing form `Experiment.guessBit` of `PrvInd` with
   `A`; against any simulator its view does not depend on `c`, as the simulator only sees `Φ(f_c)`
   and `ev(f_c, x_c)`, which a valid pair makes the same for both values of `c`, so it outputs a fair
   coin. Hence `Adv^prv.ind(A) = 2 · Adv^prv.sim(prvIndToSim A)` against every simulator.
-* Indistinguishability security implies simulation security when the side information is
-  efficiently invertible: an `ev`-inverter `M` for `Φ` yields a simulator `prvSimFromInverter`
-  that garbles the query `M(Φ(f), ev(f, x))`, and against it the `prv.sim` game on `B` is the
-  `prv.ind` game on the adversary `prvSimToInd` that queries the pair of `M(Φ(f), ev(f, x))` and
-  `(f, x)`.
+* From indistinguishability to simulation, given an `ev`-inverter `M` for `Φ`: `M` yields a
+  simulator `prvSimFromInverter` that garbles the query `M(Φ(f), ev(f, x))`, and against it the
+  `prv.sim` game on `B` is the `prv.ind` game on the adversary `prvSimToInd` that queries the pair
+  of `M(Φ(f), ev(f, x))` and `(f, x)`.
 
 The same reductions, without the output `ev(f, x)` and the decoding information `d`, relate
 `obv.ind` and `obv.sim`, with an inverter of `Φ` in place of an `ev`-inverter.
@@ -43,16 +49,17 @@ The same reductions, without the output `ev(f, x)` and the decoding information 
   `Cslib.Crypto.Garbling.obvSimToInd`, the corresponding reductions from simulation to
   indistinguishability adversaries.
 
-## Main results
+## Steps toward Propositions 2 and 3
 
 * `Cslib.Crypto.Garbling.prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim`,
   `Cslib.Crypto.Garbling.obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim`: the
   indistinguishability advantage is twice the simulation advantage of the reduction, against
-  every simulator ([BellareHoangRogaway2012], Propositions 2 and 3).
+  every simulator (the bounds (1) and (3) in the proofs of [BellareHoangRogaway2012],
+  Propositions 2 and 3, as equalities).
 * `Cslib.Crypto.Garbling.prvSimAdvantage_prvSimFromInverter_eq`,
   `Cslib.Crypto.Garbling.obvSimAdvantage_obvSimFromInverter_eq`: against the simulator built from
   an inverter, the simulation advantage is the indistinguishability advantage of the reduction
-  ([BellareHoangRogaway2012], Propositions 2 and 3).
+  (the bounds (2) and (4) in the same proofs, as equalities).
 
 ## References
 
@@ -157,20 +164,17 @@ private theorem eval_prvSimExperiment_false_prvIndToSim (hCompat : Φ.Compatible
     (S : PrvSimulator Λ) (A : PrvIndAdversary Fn σ) :
     ProbComp.eval (prvSimExperiment G Φ k S (prvIndToSim G Φ A) false) =
       PMF.uniformOfFintype Bool := by
-  simp only [prvSimExperiment, prvIndToSim, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [prvSimExperiment, prvIndToSim, ProbComp.eval_uniform, pmf_norm]
   refine ((PMF.bind_const (ProbComp.eval (A.choose ())) _).symm.trans ?_).symm
   congr 1 with ⟨pair, st⟩ : 1
   by_cases hV : prvIndValid G Φ pair
   · have ⟨hphi, hx₀, hx₁, hev⟩ := hV
-    have hlen₁ : pair.msg₁.input.length = G.inLen pair.msg₁.fn :=
-      hx₁.trans (hCompat.inLen_eq hphi)
     refine (Game.uniform_bool_bind_map_beq_const ((ProbComp.eval (S (G.ev pair.msg₁.fn
       pair.msg₁.input) (Φ.phi pair.msg₁.fn))).bind fun view =>
         ProbComp.eval (A.guess st (some view)))).symm.trans ?_
     congr 1 with c : 1
-    cases c <;> simp [hV, hx₀, hlen₁, hphi, hev, ProbComp.eval_bind, PMF.map,
-      Function.comp_def]
+    cases c <;> simp [hV, hx₀, hx₁.trans (hCompat.inLen_eq hphi), hphi, hev, ProbComp.eval_bind,
+      PMF.map, Function.comp_def]
   · refine (Game.uniform_bool_bind_map_beq_const (ProbComp.eval (A.guess st none))).symm.trans ?_
     congr 1 with c : 1
     by_cases hx₀ : pair.msg₀.input.length = G.inLen pair.msg₀.fn <;>
@@ -183,21 +187,19 @@ private theorem eval_prvSimExperiment_true_prvIndToSim (hCompat : Φ.Compatible 
     ProbComp.eval (prvSimExperiment G Φ k S (prvIndToSim G Φ A) true) =
       ProbComp.eval (Experiment.guessBit (prvIndExperiment G Φ k A)) := by
   rw [Experiment.eval_guessBit]
-  simp only [prvSimExperiment, prvIndToSim, prvIndExperiment, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind]
+  simp only [prvSimExperiment, prvIndToSim, prvIndExperiment, ProbComp.eval_uniform, pmf_norm]
   pmf_swap with c
   congr 1 with ⟨pair, st⟩ : 1
   by_cases hV : prvIndValid G Φ pair
-  · have ⟨hphi, hx₀, hx₁, hev⟩ := hV
-    have hlen₁ : pair.msg₁.input.length = G.inLen pair.msg₁.fn :=
-      hx₁.trans (hCompat.inLen_eq hphi)
-    cases c <;> simp [hV, hx₀, hlen₁, ProbComp.eval_bind, PMF.map,
+  · have ⟨hphi, hx₀, hx₁, _⟩ := hV
+    cases c <;> simp [hV, hx₀, hx₁.trans (hCompat.inLen_eq hphi), ProbComp.eval_bind, PMF.map,
       Function.comp_def]
   · by_cases hx₀ : pair.msg₀.input.length = G.inLen pair.msg₀.fn <;>
       simp [hV, hx₀, ProbComp.eval_bind, PMF.bind_const, PMF.map, Function.comp_def]
 
-/-- The `prv.ind` advantage of `A` is twice the `prv.sim` advantage of the reduction
-`prvIndToSim` against every simulator ([BellareHoangRogaway2012], Proposition 2). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 2(1) (open, #5293), not the cited result: at
+a fixed security parameter, the `prv.ind` advantage of `A` is twice the `prv.sim` advantage of the
+reduction `prvIndToSim` against every simulator (the bound (1) in the proof, as an equality). -/
 theorem prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : PrvSimulator Λ) (A : PrvIndAdversary Fn σ) :
     prvIndAdvantage G Φ k A = 2 * prvSimAdvantage G Φ k S (prvIndToSim G Φ A) := by
@@ -205,8 +207,9 @@ theorem prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim (hCompat : Φ.Com
     eval_prvSimExperiment_false_prvIndToSim G Φ hCompat k S A,
     eval_prvSimExperiment_true_prvIndToSim G Φ hCompat k S A, Game.advantage_comm]
 
-/-- Simulation privacy implies indistinguishability privacy with a factor of two
-([BellareHoangRogaway2012], Proposition 2). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 2(1) (open, #5293), not the cited result: at
+a fixed security parameter, the `prv.ind` advantage of `A` is at most twice the `prv.sim` advantage
+of `prvIndToSim A` against every simulator (the bound (1) in the proof). -/
 theorem prvIndAdvantage_le_two_mul_prvSimAdvantage_prvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : PrvSimulator Λ) (A : PrvIndAdversary Fn σ) :
     prvIndAdvantage G Φ k A ≤ 2 * prvSimAdvantage G Φ k S (prvIndToSim G Φ A) :=
@@ -219,24 +222,21 @@ theorem eval_prvSimExperiment_prvSimFromInverter (hCompat : Φ.Compatible G)
     (b : Bool) :
     ProbComp.eval (prvSimExperiment G Φ k (prvSimFromInverter G k M) B b) =
       ProbComp.eval (prvIndExperiment G Φ k (prvSimToInd G Φ M B) b) := by
-  simp only [prvSimExperiment, prvIndExperiment, prvSimFromInverter, prvSimToInd,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [prvSimExperiment, prvIndExperiment, prvSimFromInverter, prvSimToInd, pmf_norm]
   congr 1 with ⟨q, st⟩ : 1
   have hvalid_iff :
-      prvIndValid G Φ ⟨M (Φ.phi q.fn) (G.ev q.fn q.input), q⟩ ↔ q.input.length = G.inLen q.fn := by
-    constructor
-    · rintro ⟨hphi, -, hx, -⟩
-      exact hx.trans (hCompat.inLen_eq hphi)
-    · intro hx
-      obtain ⟨hphi, hx₀, hev⟩ := hInv q.fn q.input hx
-      exact ⟨hphi, hx₀, hx.trans (hCompat.inLen_eq hphi.symm), hev⟩
+      prvIndValid G Φ ⟨M (Φ.phi q.fn) (G.ev q.fn q.input), q⟩ ↔ q.input.length = G.inLen q.fn :=
+    ⟨fun ⟨hphi, _, hx, _⟩ => hx.trans (hCompat.inLen_eq hphi), fun hx =>
+      let ⟨hphi, hx₀, hev⟩ := hInv q.fn q.input hx
+      ⟨hphi, hx₀, hx.trans (hCompat.inLen_eq hphi.symm), hev⟩⟩
   by_cases hx : q.input.length = G.inLen q.fn
   · cases b <;> simp [hx, hvalid_iff.mpr hx]
   · simp [hx, mt hvalid_iff.mp hx]
 
-/-- Against the simulator built from an `ev`-inverter `M`, the `prv.sim` advantage of `B` is the
-`prv.ind` advantage of the reduction `prvSimToInd` ([BellareHoangRogaway2012],
-Proposition 2). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 2(2) (open, #5293), not the cited result: at
+a fixed security parameter, against the simulator built from an `ev`-inverter `M`, the `prv.sim`
+advantage of `B` is the `prv.ind` advantage of the reduction `prvSimToInd` (the bound (2) in the
+proof, as an equality). -/
 theorem prvSimAdvantage_prvSimFromInverter_eq (hCompat : Φ.Compatible G)
     {M : Λ → List Bool → Query Fn} (hInv : Φ.IsEvInverter G M) (k : ℕ)
     (B : PrvSimAdversary Fn σ) :
@@ -245,8 +245,10 @@ theorem prvSimAdvantage_prvSimFromInverter_eq (hCompat : Φ.Compatible G)
   simp only [prvSimAdvantage, prvIndAdvantage, Experiment.advantage,
     eval_prvSimExperiment_prvSimFromInverter G Φ hCompat hInv]
 
-/-- Indistinguishability privacy implies simulation privacy for side information with an
-`ev`-inverter ([BellareHoangRogaway2012], Proposition 2). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 2(2) (open, #5293), not the cited result: at
+a fixed security parameter, against the simulator built from an `ev`-inverter `M`, the `prv.sim`
+advantage of `B` is at most the `prv.ind` advantage of `prvSimToInd` (the bound (2) in the
+proof). -/
 theorem prvSimAdvantage_prvSimFromInverter_le (hCompat : Φ.Compatible G)
     {M : Λ → List Bool → Query Fn} (hInv : Φ.IsEvInverter G M) (k : ℕ)
     (B : PrvSimAdversary Fn σ) :
@@ -268,19 +270,16 @@ private theorem eval_obvSimExperiment_false_obvIndToSim (hCompat : Φ.Compatible
     (S : ObvSimulator Λ) (A : ObvIndAdversary Fn σ) :
     ProbComp.eval (obvSimExperiment G Φ k S (obvIndToSim G Φ A) false) =
       PMF.uniformOfFintype Bool := by
-  simp only [obvSimExperiment, obvIndToSim, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [obvSimExperiment, obvIndToSim, ProbComp.eval_uniform, pmf_norm]
   refine ((PMF.bind_const (ProbComp.eval (A.choose ())) _).symm.trans ?_).symm
   congr 1 with ⟨pair, st⟩ : 1
   by_cases hV : obvIndValid G Φ pair
   · have ⟨hphi, hx₀, hx₁⟩ := hV
-    have hlen₁ : pair.msg₁.input.length = G.inLen pair.msg₁.fn :=
-      hx₁.trans (hCompat.inLen_eq hphi)
     refine (Game.uniform_bool_bind_map_beq_const ((ProbComp.eval (S (Φ.phi pair.msg₁.fn))).bind
       fun view => ProbComp.eval (A.guess st (some view)))).symm.trans ?_
     congr 1 with c : 1
-    cases c <;> simp [hV, hx₀, hlen₁, hphi, ProbComp.eval_bind, PMF.map,
-      Function.comp_def]
+    cases c <;> simp [hV, hx₀, hx₁.trans (hCompat.inLen_eq hphi), hphi, ProbComp.eval_bind,
+      PMF.map, Function.comp_def]
   · refine (Game.uniform_bool_bind_map_beq_const (ProbComp.eval (A.guess st none))).symm.trans ?_
     congr 1 with c : 1
     by_cases hx₀ : pair.msg₀.input.length = G.inLen pair.msg₀.fn <;>
@@ -293,21 +292,19 @@ private theorem eval_obvSimExperiment_true_obvIndToSim (hCompat : Φ.Compatible 
     ProbComp.eval (obvSimExperiment G Φ k S (obvIndToSim G Φ A) true) =
       ProbComp.eval (Experiment.guessBit (obvIndExperiment G Φ k A)) := by
   rw [Experiment.eval_guessBit]
-  simp only [obvSimExperiment, obvIndToSim, obvIndExperiment, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind]
+  simp only [obvSimExperiment, obvIndToSim, obvIndExperiment, ProbComp.eval_uniform, pmf_norm]
   pmf_swap with c
   congr 1 with ⟨pair, st⟩ : 1
   by_cases hV : obvIndValid G Φ pair
   · have ⟨hphi, hx₀, hx₁⟩ := hV
-    have hlen₁ : pair.msg₁.input.length = G.inLen pair.msg₁.fn :=
-      hx₁.trans (hCompat.inLen_eq hphi)
-    cases c <;> simp [hV, hx₀, hlen₁, ProbComp.eval_bind, PMF.map,
+    cases c <;> simp [hV, hx₀, hx₁.trans (hCompat.inLen_eq hphi), ProbComp.eval_bind, PMF.map,
       Function.comp_def]
   · by_cases hx₀ : pair.msg₀.input.length = G.inLen pair.msg₀.fn <;>
       simp [hV, hx₀, ProbComp.eval_bind, PMF.bind_const, PMF.map, Function.comp_def]
 
-/-- The `obv.ind` advantage of `A` is twice the `obv.sim` advantage of the reduction
-`obvIndToSim` against every simulator ([BellareHoangRogaway2012], Proposition 3). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 3(1) (open, #5293), not the cited result: at
+a fixed security parameter, the `obv.ind` advantage of `A` is twice the `obv.sim` advantage of the
+reduction `obvIndToSim` against every simulator (the bound (3) in the proof, as an equality). -/
 theorem obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : ObvSimulator Λ) (A : ObvIndAdversary Fn σ) :
     obvIndAdvantage G Φ k A = 2 * obvSimAdvantage G Φ k S (obvIndToSim G Φ A) := by
@@ -316,8 +313,9 @@ theorem obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim (hCompat : Φ.Com
     eval_obvSimExperiment_false_obvIndToSim G Φ hCompat k S A,
     eval_obvSimExperiment_true_obvIndToSim G Φ hCompat k S A, Game.advantage_comm]
 
-/-- Simulation obliviousness implies indistinguishability obliviousness with a factor of two
-([BellareHoangRogaway2012], Proposition 3). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 3(1) (open, #5293), not the cited result: at
+a fixed security parameter, the `obv.ind` advantage of `A` is at most twice the `obv.sim` advantage
+of `obvIndToSim A` against every simulator (the bound (3) in the proof). -/
 theorem obvIndAdvantage_le_two_mul_obvSimAdvantage_obvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : ObvSimulator Λ) (A : ObvIndAdversary Fn σ) :
     obvIndAdvantage G Φ k A ≤ 2 * obvSimAdvantage G Φ k S (obvIndToSim G Φ A) :=
@@ -329,23 +327,20 @@ theorem eval_obvSimExperiment_obvSimFromInverter (hCompat : Φ.Compatible G) {M 
     (hInv : Φ.IsInverter M) (k : ℕ) (B : ObvSimAdversary Fn σ) (b : Bool) :
     ProbComp.eval (obvSimExperiment G Φ k (obvSimFromInverter G k M) B b) =
       ProbComp.eval (obvIndExperiment G Φ k (obvSimToInd G Φ M B) b) := by
-  simp only [obvSimExperiment, obvIndExperiment, obvSimFromInverter, obvSimToInd,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [obvSimExperiment, obvIndExperiment, obvSimFromInverter, obvSimToInd, pmf_norm]
   congr 1 with ⟨q, st⟩ : 1
   have hvalid_iff :
-      obvIndValid G Φ ⟨obvInverterQuery G M (Φ.phi q.fn), q⟩ ↔ q.input.length = G.inLen q.fn := by
-    constructor
-    · rintro ⟨hphi, -, hx⟩
-      exact hx.trans (hCompat.inLen_eq hphi)
-    · intro hx
-      exact ⟨hInv q.fn, List.length_replicate, hx.trans (hCompat.inLen_eq (hInv q.fn).symm)⟩
+      obvIndValid G Φ ⟨obvInverterQuery G M (Φ.phi q.fn), q⟩ ↔ q.input.length = G.inLen q.fn :=
+    ⟨fun ⟨hphi, _, hx⟩ => hx.trans (hCompat.inLen_eq hphi), fun hx =>
+      ⟨hInv q.fn, List.length_replicate, hx.trans (hCompat.inLen_eq (hInv q.fn).symm)⟩⟩
   by_cases hx : q.input.length = G.inLen q.fn
   · cases b <;> simp [hx, hvalid_iff.mpr hx]
   · simp [hx, mt hvalid_iff.mp hx]
 
-/-- Against the simulator built from an inverter `M` of the side information, the `obv.sim`
-advantage of `B` is the `obv.ind` advantage of the reduction `obvSimToInd`
-([BellareHoangRogaway2012], Proposition 3). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 3(2) (open, #5293), not the cited result: at
+a fixed security parameter, against the simulator built from an inverter `M` of the side
+information, the `obv.sim` advantage of `B` is the `obv.ind` advantage of the reduction
+`obvSimToInd` (the bound (4) in the proof, as an equality). -/
 theorem obvSimAdvantage_obvSimFromInverter_eq (hCompat : Φ.Compatible G) {M : Λ → Fn}
     (hInv : Φ.IsInverter M) (k : ℕ) (B : ObvSimAdversary Fn σ) :
     obvSimAdvantage G Φ k (obvSimFromInverter G k M) B =
@@ -353,8 +348,10 @@ theorem obvSimAdvantage_obvSimFromInverter_eq (hCompat : Φ.Compatible G) {M : �
   simp only [obvSimAdvantage, obvIndAdvantage, Experiment.advantage,
     eval_obvSimExperiment_obvSimFromInverter G Φ hCompat hInv]
 
-/-- Indistinguishability obliviousness implies simulation obliviousness for invertible side
-information ([BellareHoangRogaway2012], Proposition 3). -/
+/-- Step toward [BellareHoangRogaway2012], Proposition 3(2) (open, #5293), not the cited result: at
+a fixed security parameter, against the simulator built from an inverter `M` of the side
+information, the `obv.sim` advantage of `B` is at most the `obv.ind` advantage of `obvSimToInd` (the
+bound (4) in the proof). -/
 theorem obvSimAdvantage_obvSimFromInverter_le (hCompat : Φ.Compatible G) {M : Λ → Fn}
     (hInv : Φ.IsInverter M) (k : ℕ) (B : ObvSimAdversary Fn σ) :
     obvSimAdvantage G Φ k (obvSimFromInverter G k M) B ≤

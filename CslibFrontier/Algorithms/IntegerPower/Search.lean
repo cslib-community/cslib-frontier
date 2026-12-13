@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePertur
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.Matrix.Hermitian
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Correctness of the integer power search

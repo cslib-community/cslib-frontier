@@ -5,6 +5,7 @@ Authors: Sam McGuire
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.CommunityDetection.Asymptotics
 import CslibFrontier.Algorithms.CommunityDetection.PolyTime

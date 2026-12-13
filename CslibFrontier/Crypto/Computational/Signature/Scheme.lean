@@ -20,9 +20,9 @@ The security experiments are instances of the forgery experiment `forgeExperimen
 receives the public key, queries a signing oracle and outputs a candidate `(m, σ)`. In
 `eufCmaExperiment` the oracle signs every query and `m` must never have been signed
 ([BonehShoup2023], Attack Game 13.1). `sufCmaExperiment` only asks that `(m, σ)` was never an
-answer ([BonehShoup2023], Section 13.1.1). `oneTimeEufCmaExperiment` is the one-time variant of
-Attack Game 13.1, whose oracle answers the first query only. Asymptotic security over a family of
-schemes and the efficiency of the forger are stated on top of these experiments.
+answer ([BonehShoup2023], Section 13.1.1). `oneTimeEufCmaExperiment` and `oneTimeSufCmaExperiment`
+are the one-time variants, whose oracle answers the first query only. Asymptotic security over a
+family of schemes and the efficiency of the forger are stated on top of these experiments.
 
 An indexed scheme `Signature.IndexedScheme` signs a message at an index below its capacity
 ([BonehShoup2023], Definition 14.6). In `IndexedScheme.eufCmaExperiment` the forger picks the index
@@ -34,10 +34,11 @@ uses its own counter as the index ([BonehShoup2023], Section 14.6.4).
 * `Cslib.Crypto.Signature.Scheme`: a signature scheme with typed keys, messages and signatures.
 * `Cslib.Crypto.Signature.Forger`: a forger with oracle access to a signer.
 * `Cslib.Crypto.Signature.Scheme.Correct`: every honest signature verifies.
-* `Cslib.Crypto.Signature.Scheme.restrict`: the scheme that accepts signatures only on admissible
-  messages.
+* `Cslib.Crypto.Signature.Scheme.restrict`: the scheme on a message space, which signs and accepts
+  signatures only on admissible messages.
 * `Cslib.Crypto.Signature.Scheme.eufCmaExperiment`, `sufCmaExperiment`,
-  `oneTimeEufCmaExperiment`: the existential, strong and one-time forgery experiments.
+  `oneTimeEufCmaExperiment`, `oneTimeSufCmaExperiment`: the existential, strong and one-time
+  forgery experiments.
 * `Cslib.Crypto.Signature.IndexedScheme`, with `eufCmaExperiment` and `counterEufCmaExperiment`: an
   indexed signature scheme and its forgery experiments with forger-chosen and counter indices.
 
@@ -85,23 +86,25 @@ def Correct (S : Scheme PK SK M Sig) : Prop :=
   ∀ keys ∈ (ProbComp.eval S.keyGen).support, ∀ m,
     ∀ σ ∈ (ProbComp.eval (S.sign keys.2 m)).support, S.verify keys.1 m σ = true
 
-/-- The scheme `S` restricted to the messages accepted by `adm`: signing is unchanged and a
-signature verifies only on an admissible message. -/
+variable [Inhabited Sig]
+
+/-- The scheme `S` on the message space `adm`: signing an admissible message is unchanged, signing
+any other message returns `default`, and a signature verifies only on an admissible message. A
+signing query outside `adm` thus reveals nothing; in the many-query experiments it has the effect
+of a refused query (`Signer.restrict`). -/
 def restrict (S : Scheme PK SK M Sig) (adm : M → Bool) : Scheme PK SK M Sig where
   keyGen := S.keyGen
-  sign := S.sign
+  sign sk m := if adm m then S.sign sk m else pure default
   verify pk m σ := adm m && S.verify pk m σ
 
 @[simp] theorem restrict_keyGen (S : Scheme PK SK M Sig) (adm : M → Bool) :
     (S.restrict adm).keyGen = S.keyGen := rfl
 
-@[simp] theorem restrict_sign (S : Scheme PK SK M Sig) (adm : M → Bool) :
-    (S.restrict adm).sign = S.sign := rfl
+@[simp] theorem restrict_sign (S : Scheme PK SK M Sig) (adm : M → Bool) (sk : SK) (m : M) :
+    (S.restrict adm).sign sk m = if adm m then S.sign sk m else pure default := rfl
 
 @[simp] theorem restrict_verify (S : Scheme PK SK M Sig) (adm : M → Bool) (pk : PK) (m : M)
     (σ : Sig) : (S.restrict adm).verify pk m σ = (adm m && S.verify pk m σ) := rfl
-
-variable [Inhabited Sig]
 
 /-- The existential forgery experiment under adaptive chosen-message attack ([BonehShoup2023],
 Attack Game 13.1): draw a key pair, run the forger on the public key with a signing oracle for
@@ -121,6 +124,12 @@ answers only the first query and refuses every later one. -/
 abbrev oneTimeEufCmaExperiment [DecidableEq M] (S : Scheme PK SK M Sig) (A : Forger PK M Sig) :
     Experiment :=
   forgeExperiment S.keyGen (Signer.ofSign S.sign).oneTime (fun pk _ => S.verify pk) freshMessage A
+
+/-- The one-time strong forgery experiment: as `sufCmaExperiment`, but the signing oracle answers
+only the first query and refuses every later one. -/
+abbrev oneTimeSufCmaExperiment [DecidableEq M] [DecidableEq Sig] (S : Scheme PK SK M Sig)
+    (A : Forger PK M Sig) : Experiment :=
+  forgeExperiment S.keyGen (Signer.ofSign S.sign).oneTime (fun pk _ => S.verify pk) freshPair A
 
 /-- **Strong unforgeability implies existential unforgeability**: a forger wins the existential
 experiment at most as often as the strong one. -/
@@ -162,20 +171,20 @@ variable {PK SK M Sig : Type} [Inhabited Sig] [DecidableEq M]
 
 /-- The indexed forgery experiment ([BonehShoup2023], Definition 14.6): the forger chooses the index
 of each signing query, a query at a used index or at an index `≥ capacity` is refused, and the
-forger wins with a valid signature on any pair `(u, m)` that was never signed. -/
+forger wins with a valid signature on a pair `(u, m)` with `u < capacity` that was never signed. -/
 abbrev eufCmaExperiment (S : IndexedScheme PK SK M Sig) (A : Forger PK (ℕ × M) Sig) :
     Experiment :=
-  forgeExperiment S.keyGen (.indexed S.capacity S.sign) (fun pk _ (u, m) => S.verify pk u m)
-    freshMessage A
+  forgeExperiment S.keyGen (.indexed S.capacity S.sign)
+    (fun pk _ (u, m) σ => decide (u < S.capacity) && S.verify pk u m σ) freshMessage A
 
 /-- The counter forgery experiment ([BonehShoup2023], Section 14.6.4): the signer keeps a counter,
 signs its `i`-th message at index `i` and publishes `i` with the signature; it refuses once the
-capacity is used up. The forger wins with a valid signature on any message that was never
-signed. -/
+capacity is used up. The forger wins with a valid signature, at an index `u < capacity`, on any
+message that was never signed. -/
 abbrev counterEufCmaExperiment (S : IndexedScheme PK SK M Sig) (A : Forger PK M (ℕ × Sig)) :
     Experiment :=
-  forgeExperiment S.keyGen (.counter S.capacity S.sign) (fun pk _ m (u, σ) => S.verify pk u m σ)
-    freshMessage A
+  forgeExperiment S.keyGen (.counter S.capacity S.sign)
+    (fun pk _ m (u, σ) => decide (u < S.capacity) && S.verify pk u m σ) freshMessage A
 
 end IndexedScheme
 

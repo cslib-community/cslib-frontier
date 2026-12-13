@@ -13,7 +13,9 @@ public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Hard-core predicates and one-bit expansion
@@ -112,9 +114,8 @@ theorem HardCore.unpredictable {f : List Bool → List Bool} {predicate : List B
 theorem HardCore.of_unpredictable {f : List Bool → List Bool} {predicate : List Bool → Bool}
     (hp : ComputableInPolyTime predicate encBits encBool)
     (h : ∀ adversary : Distinguisher, IsPPT encBool adversary →
-      Negligible (predictionAdvantage f predicate adversary)) : HardCore f predicate := by
-  simp only [Turing.MultiTapeTM.computableInPolyTime_iff_computableTidilyInPolyTime] at hp
-  exact ⟨.of_tidy hp, h⟩
+      Negligible (predictionAdvantage f predicate adversary)) : HardCore f predicate :=
+  ⟨hp, h⟩
 
 /-- The prediction experiment is a uniform PPT program when its ingredients are efficient. -/
 @[program_certificate]
@@ -134,8 +135,8 @@ def hardCorePredictor (adversary : Distinguisher) (trial : Bool) : Distinguisher
 theorem isPPT_hardCorePredictor {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) (trial : Bool) :
     IsPPT encBool (hardCorePredictor adversary trial) := by
-  unfold hardCorePredictor
-  ppt
+  apply IsPPTOn.isPPT
+  exact isPPTOn_trialPredictor (by realize_ppt) (by realize_ppt)
 
 /-- The ideal hybrid replaces the hidden predicate by an independent fair bit. -/
 noncomputable def hardCoreIdeal (f : List Bool → List Bool) (n : ℕ) : PMF (List Bool) := do
@@ -157,11 +158,8 @@ private theorem ideal_probability (f : List Bool → List Bool) (adversary : Dis
         ((Pr[adversary n (f (List.ofFn bits) ++ [false])] +
           Pr[adversary n (f (List.ofFn bits) ++ [true])]) / 2) := by
   simp only [pmf_norm, Game.coe_succProbability, distinguishingGame_eq_bind, hardCoreIdeal,
-    BitString.uniformList, PMF.bind_apply_toReal]
-  apply Finset.sum_congr rfl
-  intro bits _
-  norm_num [PMF.uniformOfFintype_apply, Fintype.sum_bool]
-  ring
+    BitString.uniformList, PMF.bind_apply_toReal, Fintype.sum_bool,
+    PMF.uniformOfFintype_bool_apply_toReal, one_div, ← div_eq_inv_mul, ← add_div, add_comm]
 
 private theorem prediction_probability (f : List Bool → List Bool) (predicate : List Bool → Bool)
     (adversary : Distinguisher) (n : ℕ) :
@@ -216,12 +214,9 @@ theorem HardCore.indistinguishable {f : List Bool → List Bool} {predicate : Li
     ComputationallyIndistinguishable (generatorEnsemble (fun seed => f seed ++ [predicate seed]))
       (hardCoreIdeal f) := by
   intro adversary ha
-  have hleft := h.unpredictable _ (isPPT_hardCorePredictor ha false)
-  have hright := h.unpredictable _ (isPPT_hardCorePredictor ha true)
-  apply negligible_of_le (hleft.add_fun hright)
-  intro n
-  simpa only [eval_prgRealGame] using (hardCore_advantage_le f predicate adversary n).trans
-    (div_le_self (by positivity) (by norm_num))
+  have _ (b : Bool) := h.unpredictable _ (isPPT_hardCorePredictor ha b)
+  negligible using fun n => by
+    simpa only [eval_prgRealGame] using hardCore_advantage_le f predicate adversary n
 
 /-- If the image function preserves uniform seeds, the ideal hybrid is uniform at length n+1. -/
 theorem HardCore.indistinguishable_of_uniform {f : List Bool → List Bool}
@@ -245,12 +240,9 @@ theorem HardCore.pseudorandomGenerator {f : List Bool → List Bool} {predicate 
     (hlen : ∀ word, (f word).length = word.length)
     (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n) :
     PseudorandomGenerator (fun seed => f seed ++ [predicate seed]) (fun n => n + 1) := by
-  have hf := hf.tidy
-  have hp := h.polyTime.tidy
-  refine PseudorandomGenerator.of_indistinguishable (.of_tidy (by fun_prop)) ?_ Nat.lt_succ_self
-    (h.indistinguishable_of_uniform huniform)
-  intro seed
-  simp [hlen]
+  have := h.polyTime
+  exact PseudorandomGenerator.of_indistinguishable (by fun_prop) (by simp [hlen])
+    Nat.lt_succ_self (h.indistinguishable_of_uniform huniform)
 
 /-- Step of the construction of a generator from a one-way permutation: a one-way permutation with
 a hard-core predicate gives a uniform polynomial-time one-bit PRG.

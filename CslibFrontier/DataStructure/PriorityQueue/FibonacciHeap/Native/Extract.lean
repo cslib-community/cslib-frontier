@@ -43,18 +43,9 @@ private def forestReturnSafe (w : ℕ) (d : Fin 8 → ℕ) (s : Memory.State) : 
 
 private theorem realizes_forestReturn : Realizes .exact forestReturn (.refl _)
     (WordEncoding.encode (α := Option (ℕ × ℕ))) forestReturnSafe (fun _ _ => 0) := by
-  have hForest := realizes_scatterForest.reindex
-    (fun d : Fin 8 → ℕ => ![d 0, d 1, d 2, d 3, d 4, d 5]) (.refl _) ![0, 1, 2, 3, 4, 5]
-    (by intro d i; fin_cases i <;> rfl)
-  have hRet : Realizes .exact
-      (fun d : (Fin 8 → ℕ) × Unit =>
-        if d.1 6 < d.1 0 then pure (some (d.1 6, d.1 7)) else pure none)
-      (appendWords (.refl _) (WordEncoding.encode (α := Unit)))
-      (WordEncoding.encode (α := Option (ℕ × ℕ)))
-      (fun w _ _ => Fits w 1) (fun _ _ => 0) := by
-    realize
-    exact h
-  exact (hForest.bind₀ hRet).congr (fun _ => rfl)
+  unfold forestReturn
+  realize [realizes_scatterForest]
+  all_goals first | exact h.1 | exact h.2
 
 private def extractBody (d : Fin 2 → ℕ) : Memory.Prog (Option (ℕ × ℕ)) := do
   let m ← Memory.read (d 1 + 9 * d 0 + 1)
@@ -69,9 +60,7 @@ private def extractBody (d : Fin 2 → ℕ) : Memory.Prog (Option (ℕ × ℕ)) 
     let nr ← Memory.read (d 1 + 9 * d 0 + 2)
     let degree ← Memory.read (d 1 + 5 * d 0 + u)
     let child ← Memory.read (d 1 + 2 * d 0 + u)
-    let args ← pure (((((((d 0, d 1), nr), right), degree), child), u), key)
-    forestReturn ![args.1.1.1.1.1.1.1, args.1.1.1.1.1.1.2, args.1.1.1.1.1.2,
-      args.1.1.1.1.2, args.1.1.1.2, args.1.1.2, args.1.2, args.2]
+    forestReturn ![d 0, d 1, nr, right, degree, child, u, key]
 
 private def extractSafe (w : ℕ) (d : Fin 2 → ℕ) (s : Memory.State) : Prop :=
   Fits w (d 1 + (9 * d 0 + 5)) ∧
@@ -86,26 +75,13 @@ private def extractSafe (w : ℕ) (d : Fin 2 → ℕ) (s : Memory.State) : Prop 
 
 private theorem realizes_extractBody : Realizes .exact extractBody (.refl _)
     (WordEncoding.encode (α := Option (ℕ × ℕ))) extractSafe (fun _ _ => 0) := by
-  have hTail := realizes_forestReturn.reindex
-    (fun d : ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
-      ![d.1.1.1.1.1.1.1, d.1.1.1.1.1.1.2, d.1.1.1.1.1.2, d.1.1.1.1.2,
-        d.1.1.1.2, d.1.1.2, d.1.2, d.2])
-    (WordEncoding.encode (α := ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ))
-    ![0, 1, 2, 3, 4, 5, 6, 7] (by intro d i; fin_cases i <;> rfl)
-  have nine (n : ℕ) : n + n + n + n + n + n + n + n + n = 9 * n := by omega
-  conv =>
-    arg 2
-    ext d
-    simp only [extractBody, ← nine]
-  realize
-  all_goals simp only [nine] at *
+  realize [realizes_forestReturn]
   all_goals try have hdom := h.2 (by assumption)
   all_goals try simp (disch := omega) only [Function.update_of_ne] at *
   all_goals first
-    | exact h.1.of_le (by have := h.2 (by assumption); omega)
+    | fits [h.1]
     | exact (h.2 (by assumption)).2.1
     | exact (h.2 (by assumption)).2.2
-    | exact h.1.of_le (by omega)
     | omega
 
 private theorem erase_fin_check (n u key : ℕ) :
@@ -137,7 +113,6 @@ private theorem extractBody_eq (d : Fin 2 → ℕ) : extractBody d =
       DataStructure.link, PFunctor.FreeM.liftM_bind, bind_assoc, erase_fin_check, pure_if]
     rfl
 
-
 /-- The original allocated indexed-heap invariant and its current word envelope. Capacity zero
 is retained; this predicate introduces no stronger key, layout or abstract-space contract. -/
 @[expose] def extractValid (w : ℕ) (d : Fin 2 → ℕ) (s : Memory.State) : Prop :=
@@ -156,9 +131,8 @@ private theorem extractSafe_of_valid {w : ℕ} {d : Fin 2 → ℕ} {mem : Memory
   obtain ⟨cs, roots, hD⟩ := FibRawInv.detach hI hmin
   have hmem : m ∈ IndexedMinPQ.dom (abs (d 0) ((layout (d 0) (d 1)).abs mem)) :=
     IndexedMinPQ.mem_dom_iff.mpr ⟨_, (FibRawInv.findMin_eq_some hI hmin).2.1⟩
-  have hsz : 1 ≤ (view (d 0) ((layout (d 0) (d 1)).abs mem)).sz := by
-    rw [hD.sz]
-    exact Finset.card_pos.mpr ⟨m, hmem⟩
+  have hsz : 1 ≤ (view (d 0) ((layout (d 0) (d 1)).abs mem)).sz :=
+    hD.sz ▸ Finset.card_pos.mpr ⟨m, hmem⟩
   let next : Memory.State :=
     ⟨Function.update (Function.update mem.mem (d 1 + 7 * d 0 + m.val) 0)
       (d 1 + 9 * d 0 + 4) (mem.mem (d 1 + 9 * d 0 + 4) - 1), mem.frontier⟩
@@ -178,7 +152,7 @@ private theorem extractSafe_of_valid {w : ℕ} {d : Fin 2 → ℕ} {mem : Memory
   have hnr : mem.mem (d 1 + 9 * d 0 + 2) = roots.length + 1 := hD.numRoots
   have hdeg : mem.mem (d 1 + 5 * d 0 + m.val) = cs.length := by
     simpa only [view, Record.Layout.abs, Cell.ok, m.isLt, ite_true, layout] using hD.deg
-  refine ⟨m.isLt, hsz, ?_, hfit.of_le (by omega)⟩
+  refine ⟨m.isLt, hsz, ?_, by fits⟩
   change forestSafe w ![d 0, d 1, mem.mem (d 1 + 9 * d 0 + 2),
     mem.mem (d 1 + 4 * d 0 + m.val), mem.mem (d 1 + 5 * d 0 + m.val),
     mem.mem (d 1 + 2 * d 0 + m.val)] next

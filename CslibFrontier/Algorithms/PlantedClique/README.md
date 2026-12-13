@@ -363,7 +363,7 @@ $$
 has at most $(129/256)k$ neighbors in $S$, except with probability at most $ne^{-k/32768}$.
 The sum $129/256+49/200=3/4-7/6400$ leaves a strict outside-vertex cleanup margin. The
 inside-vertex inequality accounts for the absent self-loop using $k\ge200$, which follows
-from the size hypotheses. `recoverApproximateEigenvectorInput_eq_of_spectral_bounds`
+from the size hypotheses. `recoverApproximateEigenvectorInput_ofGraph_eq_of_spectral_bounds`
 connects these inequalities to the actual program and its tie handling. Finally,
 [EigenvectorSharp.lean](EigenvectorSharp.lean) unions the three bad events and averages the
 fixed-set guarantee over any supplied prior to obtain $R(n,k)$.

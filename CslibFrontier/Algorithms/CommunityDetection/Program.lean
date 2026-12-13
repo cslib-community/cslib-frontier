@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.CommunityDetection.Algorithm
-public import CslibFrontier.Algorithms.IntegerPower.Program
 public import CslibFrontier.Computability.PolyTime.Graph.Dense
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Algorithms.IntegerPower.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # A native integer-power program for community recovery
@@ -85,7 +82,8 @@ private theorem cast_integer_sign (z : ℤ) :
 decoded graph, without any promise on the input or parameters. -/
 theorem recoverInput_eq_ofFn (params : PowerParameters) (x : DenseGraphInput) :
     recoverInput params x = List.ofFn (recoverPower params x.graph) := by
-  rw [recoverInput, integerRows_eq_ofFn,
+  dsimp only [recoverInput]
+  rw [integerRows_eq_ofFn,
     IntegerPower.recoveredIntegerVector_ofFn (integerMatrix params x.graph), List.map_ofFn,
     IntTable.mulVec_ofFn, List.map_ofFn]
   congr 1

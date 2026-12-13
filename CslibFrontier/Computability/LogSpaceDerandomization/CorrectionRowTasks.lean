@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySampling
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskMeans
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
 
 /-!
@@ -154,6 +154,7 @@ theorem rank_lt_of_mem_children {k : ℕ} {parent child : CorrectionRowTask}
   | pilot t =>
     obtain ⟨s, hs, rfl⟩ := List.mem_map.mp h
     exact PilotRowTask.rank_lt_of_mem_children hs
+  | previousReward => simp [children] at h
   | correction i =>
     cases i with
     | zero => simp [children] at h
@@ -161,34 +162,14 @@ theorem rank_lt_of_mem_children {k : ℕ} {parent child : CorrectionRowTask}
       simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with rfl | rfl | rfl <;>
         simp only [rank, PilotRowTask.rank, PilotTask.rank] <;> omega
-  | input i =>
-    simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl <;> simp only [rank, PilotRowTask.rank, PilotTask.rank] <;> omega
-  | preparation i =>
-    simp only [children, List.mem_singleton] at h
-    subst child
-    simp only [rank]
-    omega
-  | normalized i =>
-    simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl | rfl <;> simp only [rank, PilotRowTask.rank, PilotTask.rank] <;> omega
-  | previousReward => simp [children] at h
-  | weights =>
-    simp only [children, List.mem_singleton] at h
-    subst child
-    simp only [rank, PilotRowTask.rank, PilotTask.rank]
-    omega
-  | reward i =>
-    simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl <;> simp only [rank] <;> omega
   | projectedReward i =>
-    cases i with
-    | zero =>
-      simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-      rcases h with rfl | rfl <;> simp only [rank] <;> omega
-    | succ i =>
-      simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-      rcases h with rfl | rfl | rfl | rfl <;> simp only [rank] <;> omega
+    cases i <;>
+      (simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
+       rcases h with rfl | rfl | rfl | rfl <;> simp only [rank] <;> omega)
+  | _ =>
+    simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl <;>
+      simp only [rank, PilotRowTask.rank, PilotTask.rank] <;> omega
 
 /-- A channel argument includes its role, rate and already inherited padding.
 The suffix type is abstract: this does not introduce a native identifier encoding. -/
@@ -267,6 +248,18 @@ theorem scheduled_child_cost_le {k : ℕ} {parent child : CorrectionRowTask}
   Cslib.LogSpaceEstimation.scheduled_child_cost_le hA M d c (parent.rank k) (child.rank k) hc h
     (rank_lt_of_mem_children hchild) ha ha' hu huu' hscale
 
+private theorem rewardRequest_source_rate_le {Role Suffix : Type*}
+    {source broadSource midpoint : Channel Role Suffix} {i : ℕ} {r : Request Role Suffix}
+    (hr : r ∈ rewardRequests source broadSource midpoint i)
+    {f : ℝ} (hbroad : broadSource.rate = f) (hmid : midpoint.rate = f) (huf : source.rate ≤ f) :
+    source.rate ≤ r.source.rate := by
+  simp only [rewardRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl
+  · exact hbroad.symm ▸ huf
+  · exact le_rfl
+  · exact le_rfl
+  · exact hmid.symm ▸ huf
+
 /-- Calls of the concrete copy/reward recipe pay for their inherited or reset source rate.
 The broad detector and midpoint channels are at the stage rate, as in (7.5). -/
 theorem reward_request_cost_le {Role Suffix : Type*}
@@ -282,16 +275,9 @@ theorem reward_request_cost_le {Role Suffix : Type*}
       (2 : ℝ) ^ (-Cslib.LogSpaceEstimation.precision (16 * c) A M
         ((projectedReward (i + 1)).rank k) f source.rate - A +
         (d : ℝ) / (16 * c) + 1 / 16) * Cslib.LogSpaceEstimation.scaleMajorant 0 := by
-  have hrates : source.rate ≤ r.source.rate := by
-    simp only [rewardRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl
-    · simpa only [hbroad] using huf
-    · exact le_rfl
-    · exact le_rfl
-    · simpa only [hmid] using huf
   simpa only [Int.cast_zero] using
     scheduled_child_cost_le (k := k) (rewardRequest_mem_children hr) hA M d c hc 0
-      hf hf hu hrates (by simp [ne_of_gt hf])
+      hf hf hu (rewardRequest_source_rate_le hr hbroad hmid huf) (by simp [ne_of_gt hf])
 
 /-- Pilot values keep their existing types; stochastic rows have two seed coordinates. -/
 abbrev Value (m : ℕ) (V κ Γ Ζ : Type u) : CorrectionRowTask → Type _
@@ -303,6 +289,22 @@ abbrev Value (m : ℕ) (V κ Γ Ζ : Type u) : CorrectionRowTask → Type _
   | _ => Matrix V V ℝ
 
 end CorrectionRowTask
+
+/-- On actual correction inputs within the iteration bound `i ≤ P.k`, the bounded cutoff
+`P.atomCutoff` agrees with the exact cutoff `P.Q`. -/
+theorem atomCutoff_correctionInput_div {q cπ Cπ Cpair Cvar : ℝ}
+    (P : HierarchyParams q cπ Cπ Cpair Cvar) {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
+    {X : ι → V → Prop} {Y : κ → V → Prop}
+    [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
+    {f : ℝ} {C : Matrix V V ℝ} {i : ℕ}
+    (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
+    (hCf : ∀ x y, C x y ≤ f) (hi : i ≤ P.k) (x y : V) :
+    P.atomCutoff (P.correctionInput X Y f C i x y / f) =
+      P.Q (P.correctionInput X Y f C i x y / f) := by
+  have hb := P.correctionInput_bounds (X := X) (Y := Y) hf hC hC1 hCf i
+  exact P.atomCutoff_eq (div_nonneg (hb.1 x y) hf.le) <|
+    (div_le_iff₀ hf).mpr <| (hb.2.2 x y).trans <|
+      mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le
 
 namespace CorrectionSampling
 
@@ -355,13 +357,13 @@ theorem normalizedRecipe_eq_zero_of_nonpos (input : Matrix V V ℝ)
 cannot create a nonzero entry when the cutoff or row gate vanishes. -/
 theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
     (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x : V)
-    (hK : 0 < A.K) {e g : ℝ} (he : 0 ≤ e)
+    (hK : 0 < A.K) {e g : ℝ}
     (hQ : ∀ d, d ≤ e → P.Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → A.ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
       A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K := by
   exact CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
-    A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK he
+    A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK
     (fun d hd => P.atomCutoff_eq_zero_of_Q_eq_zero (hQ d hd)) hg hρ
 
 /-- The incoming support bound also survives arbitrary child substitutions. Scores and ranks
@@ -492,15 +494,9 @@ theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     A.normalizedRecipe (P.correctionInput X Y f C i)
       (A.preparationRecipe (P.correctionInput X Y f C i))
       (PilotTask.value P X Y f C (.maximum P.k)) σ x y = A.atom σ x y := by
-  have hb := P.correctionInput_bounds (X := X) (Y := Y) hf hC hC1 hCf i
-  have hd0 : 0 ≤ P.correctionInput X Y f C i x y / f := div_nonneg (hb.1 x y) hf.le
-  have hdk : P.correctionInput X Y f C i x y / f ≤ (P.k : ℝ) + 1 := by
-    apply (div_le_iff₀ hf).mpr
-    exact (hb.2.2 x y).trans (mul_le_mul_of_nonneg_right
-      (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le)
   rw [PilotTask.value_maximum_last]
   simp only [normalizedRecipe, CorrectionRowRecipe.normalized, atom, correctionAtom,
-    P.atomCutoff_eq hd0 hdk]
+    P.atomCutoff_correctionInput_div hf hC hC1 hCf hi]
   rfl
 
 /-- True child substitution identifies the task recipe with the existing reward sample. -/
@@ -595,15 +591,10 @@ theorem expect_rewardRequests
         A.value W (.projectedReward (i + 1)) a ∧
       ∀ r ∈ rewardRequests source broadSource midpoint i,
         r.task.rank P.k < (projectedReward (i + 1)).rank P.k ∧
-          source.rate ≤ r.source.rate := by
-  refine ⟨A.expect_projectedRewardRecipe hf hC hC1 hCf hi W a hx, fun r hr =>
-    ⟨rank_lt_of_mem_children (rewardRequest_mem_children hr), ?_⟩⟩
-  simp only [rewardRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl
-  · simpa only [hbroad] using huf
-  · exact le_rfl
-  · exact le_rfl
-  · simpa only [hmid] using huf
+          source.rate ≤ r.source.rate :=
+  ⟨A.expect_projectedRewardRecipe hf hC hC1 hCf hi W a hx, fun _ hr =>
+    ⟨rank_lt_of_mem_children (rewardRequest_mem_children hr),
+      rewardRequest_source_rate_le hr hbroad hmid huf⟩⟩
 
 end CorrectionRowTask
 end Matrix.HierarchyParams

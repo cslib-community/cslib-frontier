@@ -13,8 +13,9 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.IID.Birthday
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Birthday distinguisher against a block cipher as a PRF
@@ -127,12 +128,7 @@ private theorem succProbability_idealExperiment_birthdayDistinguisher_eq_iid
     have hcomp : (fun f : D → D => f ∘ x) = fun f i => f ((⟨x, hx⟩ : Fin Q ↪ D) i) := rfl
     rw [PMF.bind_pure_comp, ← PMF.map_comp, hcomp,
       uniformOfFintype_pi_map_comp_embedding, ← iid_uniformOfFintype Q]
-  have hpre : (fun y : Fin Q → D => decide (¬ Function.Injective y)) ⁻¹' {true} =
-      {y | ¬ Function.Injective y} := by
-    ext y
-    simp
-  rw [Game.coe_succProbability, heval, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply, hpre]
+  rw [Game.coe_succProbability, heval, map_decide_apply_true]
 
 /-- In Experiment 1 (`PRF.idealExperiment`), for injective `x : Fin Q → D`,
 `birthdayDistinguisher x` outputs `true` with probability `1 - (|D|)_Q / |D|^Q`. -/
@@ -141,22 +137,18 @@ theorem succProbability_idealExperiment_birthdayDistinguisher
     {Q : ℕ} {x : Fin Q → D} (hx : Function.Injective x) :
     (Game.succProbability (ProbComp.eval (PRF.idealExperiment (birthdayDistinguisher x))) : ℝ) =
       1 - ((Fintype.card D).descFactorial Q : ℝ) / (Fintype.card D : ℝ) ^ Q := by
-  rw [succProbability_idealExperiment_birthdayDistinguisher_eq_iid hx]
-  have hsum := toOuterMeasure_toReal_add_compl (iid (uniformOfFintype D) Q)
-    {y : Fin Q → D | Function.Injective y}
-  have hinj := iid_uniformOfFintype_injective (α := D) Q
-  change ((iid (uniformOfFintype D) Q).toOuterMeasure
-    {y : Fin Q → D | Function.Injective y}ᶜ).toReal = _
-  linarith
+  rw [succProbability_idealExperiment_birthdayDistinguisher_eq_iid hx,
+    show {y : Fin Q → D | ¬Function.Injective y} = {y : Fin Q → D | Function.Injective y}ᶜ from rfl,
+    toOuterMeasure_toReal_compl, iid_uniformOfFintype_injective]
 
 private theorem coe_advantage_birthdayDistinguisher_eq_succProbability
     {Key D : Type} [Fintype Key] [Nonempty Key] [Fintype D] [DecidableEq D] [Nonempty D]
     (E : Key → Equiv.Perm D) {Q : ℕ} {x : Fin Q → D} (hx : Function.Injective x) :
     (PRF.advantage (fun key => ⇑(E key)) (birthdayDistinguisher x) : ℝ) =
       Game.succProbability (ProbComp.eval (PRF.idealExperiment (birthdayDistinguisher x))) := by
-  have hreal : ProbComp.eval (PRF.realExperiment (fun key => ⇑(E key)) (birthdayDistinguisher x)) =
-      PMF.pure false := eval_realExperiment_birthdayDistinguisher E hx
-  rw [PRF.advantage, hreal, Game.advantage_pure_false_left]
+  rw [PRF.advantage, show PRF.realExperiment (fun key => ⇑(E key)) (birthdayDistinguisher x) =
+    PRP.realExperiment E (birthdayDistinguisher x) from rfl,
+    eval_realExperiment_birthdayDistinguisher E hx, Game.advantage_pure_false_left]
 
 /-- Exact PRF distinguishing advantage of `birthdayDistinguisher x` against any block cipher
 `E : Key → Equiv.Perm D` when `x` is injective (§4.4.3, printed p. 134): `1 - (|D|)_Q / |D|^Q`. -/
@@ -197,13 +189,9 @@ theorem half_le_advantage_birthdayDistinguisher_of_bijective
     (E : Key → Equiv.Perm D) {Q : ℕ} {x : Fin Q → D} (hx : Function.Bijective x)
     (hD : 2 ≤ Fintype.card D) :
     (1 / 2 : ℝ) ≤ PRF.advantage (fun key => ⇑(E key)) (birthdayDistinguisher x) := by
-  obtain rfl : Q = Fintype.card D := by
-    simpa using Fintype.card_of_bijective hx
-  rw [coe_advantage_birthdayDistinguisher E hx.injective, Nat.descFactorial_self]
-  have hpos : (0 : ℝ) < (Fintype.card D : ℝ) ^ Fintype.card D := by positivity
-  have hfac : (2 : ℝ) * (Fintype.card D)! ≤ (Fintype.card D : ℝ) ^ Fintype.card D := by
-    exact_mod_cast two_mul_factorial_le_pow hD
-  rw [le_sub_comm, div_le_iff₀ hpos]
-  linarith
+  obtain rfl : Q = Fintype.card D := by simpa using Fintype.card_of_bijective hx
+  rw [coe_advantage_birthdayDistinguisher E hx.injective, Nat.descFactorial_self,
+    le_sub_comm, div_le_iff₀ (by positivity)]
+  cast_linarith [two_mul_factorial_le_pow hD]
 
 end Cslib.Crypto.PRP

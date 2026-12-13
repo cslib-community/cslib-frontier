@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 public import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bounded integer kernel vectors
@@ -37,18 +37,6 @@ and entry bound `B`. -/
 @[expose] def kernelVecBound (r B : ℕ) : ℕ :=
   r.factorial * (r * ((r + 1) * B) ^ 2 + 1) ^ r
 
-private lemma sum_ne_eq_sum_erase {n α : Type*} [Fintype n] [DecidableEq n] [AddCommMonoid α]
-    (j₀ : n) (f : n → α) :
-    ∑ j : { j : n // j ≠ j₀ }, f j.1 = ∑ j ∈ Finset.univ.erase j₀, f j := by
-  let e : { j : n // j ≠ j₀ } ≃ ↥(Finset.univ.erase j₀) :=
-    { toFun := fun j => ⟨j.1, Finset.mem_erase.2 ⟨j.2, Finset.mem_univ _⟩⟩
-      invFun := fun j => ⟨j.1, (Finset.mem_erase.1 j.2).1⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  rw [Fintype.sum_equiv e (fun j => f j.1) (fun j : ↥(Finset.univ.erase j₀) => f j.1)
-    (fun _ => rfl)]
-  exact Finset.sum_coe_sort (Finset.univ.erase j₀) f
-
 /-- A rationally dependent family of integer columns has a bounded nonzero integer kernel
 vector. The parameter `r` bounds the number of columns minus one, independently of the number
 of rows; this also applies to dependent tall matrices. -/
@@ -62,124 +50,65 @@ theorem exists_int_mulVec_eq_zero_of_not_injective {m n : Type*} [Fintype m] [Fi
   rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot'] at hnot_inj
   push Not at hnot_inj
   obtain ⟨v, hv_eq, hv0⟩ := hnot_inj
-  have hne_univ : (Finset.univ : Finset n).Nonempty := by
-    obtain ⟨j, _⟩ := Function.ne_iff.1 hv0
-    exact ⟨j, Finset.mem_univ j⟩
-  obtain ⟨j₀, -, hj₀⟩ := Finset.exists_max_image (Finset.univ : Finset n) (fun j => |v j|) hne_univ
-  have hvj₀ : v j₀ ≠ 0 := fun h => hv0 (funext fun j => by
-    have := hj₀ j (Finset.mem_univ j)
-    rw [h, abs_zero] at this
-    exact abs_nonpos_iff.1 this)
+  rw [mulVecLin_apply] at hv_eq
+  have : Nonempty n := ⟨(Function.ne_iff.1 hv0).choose⟩
+  obtain ⟨j₀, hj₀⟩ := Finite.exists_max fun j => |v j|
+  have hvj₀ : v j₀ ≠ 0 := fun h => hv0 (funext fun j => by simpa [h] using hj₀ j)
   let w : n → ℚ := (v j₀)⁻¹ • v
-  have hw_mul : (A.map (Int.cast : ℤ → ℚ)) *ᵥ w = 0 := by
-    change (A.map (Int.cast : ℤ → ℚ)).mulVec ((v j₀)⁻¹ • v) = 0
-    rw [Matrix.mulVec_smul, show (A.map (Int.cast : ℤ → ℚ)) *ᵥ v = 0 from hv_eq, smul_zero]
-  have hw_j₀ : w j₀ = 1 := by simp [w, hvj₀]
-  have hw_abs : ∀ j, |w j| ≤ 1 := fun j => by
-    have := hj₀ j (Finset.mem_univ j)
-    rw [show w j = (v j₀)⁻¹ * v j by rfl, abs_mul, abs_inv]
-    rw [inv_mul_le_iff₀ (abs_pos.2 hvj₀), mul_one]
-    exact this
+  have hw_mul : (A.map (Int.cast : ℤ → ℚ)) *ᵥ w = 0 := by simp [w, mulVec_smul, hv_eq]
+  have hw_abs (j : n) : |w j| ≤ 1 := by
+    rw [show w j = (v j₀)⁻¹ * v j from rfl, abs_mul, abs_inv,
+      inv_mul_le_iff₀ (abs_pos.2 hvj₀), mul_one]
+    exact hj₀ j
   let n' := { j : n // j ≠ j₀ }
-  let A' : Matrix m n' ℤ := fun i j => A i j.1
-  let b' : m → ℤ := fun i => -A i j₀ + ∑ j : n', A i j.1
-  let x' : n' → ℚ := fun j => w j.1 + 1
-  have hx'_nonneg : 0 ≤ x' := by
-    intro j
-    have := abs_le.1 (hw_abs j.1)
-    change 0 ≤ w j.1 + 1
-    linarith
-  have hAx' : (A'.map Int.cast) *ᵥ x' = fun i => (b' i : ℚ) := by
+  let A' : Matrix m n' ℤ := fun i j => A i j.val
+  let b' : m → ℤ := fun i => -A i j₀ + ∑ j : n', A i j.val
+  have hAx' : (A'.map Int.cast) *ᵥ (fun j : n' => w j.val + 1) = fun i => (b' i : ℚ) := by
     ext i
-    simp only [mulVec, dotProduct, x', A', b', Int.cast_add, Int.cast_neg, Int.cast_sum]
-    have hsplit : ∑ j : n, ((A i j : ℤ) : ℚ) * w j =
-        ((A i j₀ : ℤ) : ℚ) * w j₀ + ∑ j ∈ Finset.univ.erase j₀, ((A i j : ℤ) : ℚ) * w j := by
-      rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j₀)]
     have hrow : ∑ j : n, ((A i j : ℤ) : ℚ) * w j = 0 := congrFun hw_mul i
-    have heq_sub : ∑ j : n', ((A i j.1 : ℤ) : ℚ) * w j.1 =
-        ∑ j ∈ Finset.univ.erase j₀, ((A i j : ℤ) : ℚ) * w j :=
-      sum_ne_eq_sum_erase j₀ fun j => ((A i j : ℤ) : ℚ) * w j
-    calc ∑ j : n', ((A i j.1 : ℤ) : ℚ) * (w j.1 + 1)
-        = (∑ j : n', ((A i j.1 : ℤ) : ℚ) * w j.1) + ∑ j : n', ((A i j.1 : ℤ) : ℚ) := by
-          simp only [mul_add, mul_one, Finset.sum_add_distrib]
-      _ = -((A i j₀ : ℤ) : ℚ) + ∑ j : n', ((A i j.1 : ℤ) : ℚ) := by
-          rw [hw_j₀, mul_one] at hsplit
-          rw [heq_sub]
-          linarith [hsplit, hrow]
+    rw [Fintype.sum_eq_add_sum_subtype_ne _ j₀, show w j₀ = 1 from inv_mul_cancel₀ hvj₀,
+      mul_one] at hrow
+    change ∑ j : n', ((A i j.val : ℤ) : ℚ) * (w j.val + 1) =
+      ((-A i j₀ + ∑ j : n', A i j.val : ℤ) : ℚ)
+    simp only [Int.cast_add, Int.cast_neg, Int.cast_sum, mul_add, mul_one, Finset.sum_add_distrib]
+    linarith
   let B' : ℕ := (r + 1) * B
   have hn' : Fintype.card n' ≤ r := by
-    rw [Fintype.card_subtype, Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ _),
-      Finset.card_univ]
+    rw [Fintype.card_subtype_compl, Fintype.card_unique (α := { j : n // j = j₀ })]
     omega
-  have hA'_bd : ∀ i (j : n'), |A' i j| ≤ B' := fun i j =>
-    (hA i j.1).trans (by exact_mod_cast Nat.le_mul_of_pos_left B (Nat.succ_pos _))
-  have hb'_bd : ∀ i, |b' i| ≤ B' := fun i => by
-    have hsum_bd : |∑ j : n', A i j.1| ≤ (Fintype.card n' : ℤ) * B := by
-      calc |∑ j : n', A i j.1|
-          ≤ ∑ _j : n', (B : ℤ) :=
-            (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => hA i j.1)
-        _ = (Fintype.card n' : ℤ) * B := by simp
-    calc |b' i| = |-A i j₀ + ∑ j : n', A i j.1| := rfl
-      _ ≤ |-A i j₀| + |∑ j : n', A i j.1| := abs_add_le _ _
-      _ ≤ B + (Fintype.card n' : ℤ) * B := add_le_add (by simpa [abs_neg] using hA i j₀) hsum_bd
+  have hA'_bd (i : m) (j : n') : |A' i j| ≤ B' :=
+    (hA i j.val).trans (by exact_mod_cast Nat.le_mul_of_pos_left B (Nat.succ_pos _))
+  have hb'_bd (i : m) : |b' i| ≤ B' := by
+    have hsum_bd : |∑ j : n', A i j.val| ≤ Fintype.card n' * B :=
+      (Finset.abs_sum_le_sum_abs _ _).trans <|
+        (Finset.sum_le_sum fun j _ => hA i j.val).trans_eq (by simp)
+    calc |b' i| ≤ |-A i j₀| + |∑ j : n', A i j.val| := abs_add_le _ _
+      _ ≤ B + Fintype.card n' * B := add_le_add (by simpa using hA i j₀) hsum_bd
       _ ≤ (B' : ℤ) := by
-        dsimp only [B']
-        push_cast
-        have : (Fintype.card n' : ℤ) ≤ r := by exact_mod_cast hn'
-        nlinarith [Int.natCast_nonneg B]
-  obtain ⟨d, p', hd_pos, hp'_nonneg, hAp', hd_le, hp'_le⟩ :=
-    Matrix.exists_int_nonneg_mulVec_eq hA'_bd hb'_bd hx'_nonneg hAx'
-  have hbound : (Fintype.card n').factorial *
-      (Fintype.card m * B' ^ 2 + 1) ^ Fintype.card n' ≤
-      r.factorial * (Fintype.card m * B' ^ 2 + 1) ^ r :=
-    Nat.mul_le_mul (Nat.factorial_le hn')
-      (Nat.pow_le_pow_right (by omega) hn')
-  have hd_bound := hd_le.trans (Int.ofNat_le.mpr hbound)
-  have hp_bound := fun j => (hp'_le j).trans (Int.ofNat_le.mpr hbound)
+        dsimp only [B']; push_cast; nlinarith [Int.natCast_nonneg B, Int.ofNat_le.mpr hn']
+  obtain ⟨d, p', hd_pos, hp'_nonneg, hAp', hd_le, hp'_le⟩ := Matrix.exists_int_nonneg_mulVec_eq
+    hA'_bd hb'_bd (fun j => show (0 : ℚ) ≤ w j.val + 1 by linarith [(abs_le.1 (hw_abs j.val)).1])
+    hAx'
+  have hbound : ((Fintype.card n').factorial * (Fintype.card m * B' ^ 2 + 1) ^ Fintype.card n' : ℕ)
+      ≤ ((r.factorial * (Fintype.card m * ((r + 1) * B) ^ 2 + 1) ^ r : ℕ) : ℤ) :=
+    Int.ofNat_le.mpr <| Nat.mul_le_mul (Nat.factorial_le hn') (Nat.pow_le_pow_right (by omega) hn')
   let c : n → ℤ := fun j => if h : j = j₀ then d else p' ⟨j, h⟩ - d
-  refine ⟨c, ?_, ?_, ?_⟩
-  · intro hc0
-    have h0 := congrFun hc0 j₀
-    simp only [c, dite_eq_left rfl, Pi.zero_apply] at h0
-    omega
-  · ext i
-    have hsplit : (A *ᵥ c) i = A i j₀ * c j₀ + ∑ j ∈ Finset.univ.erase j₀, A i j * c j := by
-      change ∑ j : n, A i j * c j = _
-      rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j₀)]
-    have hc_j₀ : c j₀ = d := by simp [c]
-    have hsub : ∑ j ∈ Finset.univ.erase j₀, A i j * c j =
-        ∑ j : n', A' i j * (p' j - d) := by
-      rw [← sum_ne_eq_sum_erase j₀ (fun j => A i j * c j)]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp [c, j.2, A']
-    have hAp_i : ∑ j : n', A' i j * p' j = d * b' i := congrFun hAp' i
-    rw [hsplit, hc_j₀, hsub]
-    calc A i j₀ * d + ∑ j : n', A' i j * (p' j - d)
-        = A i j₀ * d + ((∑ j : n', A' i j * p' j) - d * ∑ j : n', A i j.1) := by
-          simp only [mul_sub, Finset.sum_sub_distrib, Finset.mul_sum, A', mul_comm _ d]
-      _ = A i j₀ * d + (d * (-A i j₀ + ∑ j : n', A i j.1) - d * ∑ j : n', A i j.1) := by
-          rw [hAp_i]
-      _ = 0 := by ring
+  refine ⟨c, fun hc0 => hd_pos.ne' (by simpa [c] using congrFun hc0 j₀), funext fun i => ?_, ?_⟩
+  · have hAp_i : ∑ j : n', A i j.val * p' j = d * (-A i j₀ + ∑ j : n', A i j.val) :=
+      congrFun hAp' i
+    change ∑ j : n, A i j * c j = 0
+    rw [Fintype.sum_eq_add_sum_subtype_ne _ j₀, show c j₀ = d from dite_eq_left rfl,
+      Finset.sum_congr rfl fun (j : n') _ => by
+        rw [show c j.val = p' j - d from dite_eq_right j.property]]
+    sum_ring [mul_sub, Finset.sum_sub_distrib, hAp_i, mul_add, mul_comm d]
   · intro j
-    by_cases hj : j = j₀
-    · subst hj
-      simp only [c, dite_eq_left rfl, abs_of_pos hd_pos]
-      exact hd_bound
-    · simp only [c, dite_eq_right hj]
-      have h0 : 0 ≤ p' ⟨j, hj⟩ := hp'_nonneg ⟨j, hj⟩
-      have hp_le := hp_bound ⟨j, hj⟩
-      rw [abs_le]
-      exact ⟨by linarith, by linarith⟩
-
-private lemma exists_int_mulVec_eq_zero_of_succ {m n : Type*} [Fintype m] [Fintype n]
-    (A : Matrix m n ℤ) {B : ℕ} (hA : ∀ i j, |A i j| ≤ B)
-    (hcard : Fintype.card n = Fintype.card m + 1) :
-    ∃ c : n → ℤ, c ≠ 0 ∧ A *ᵥ c = 0 ∧ ∀ j, |c j| ≤ kernelVecBound (Fintype.card m) B := by
-  apply exists_int_mulVec_eq_zero_of_not_injective A hA hcard.le
-  intro hinj
-  have hrank := LinearMap.finrank_le_finrank_of_injective hinj
-  rw [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card] at hrank
-  omega
+    rcases eq_or_ne j j₀ with rfl | hj
+    · simpa only [c, ↓reduceDIte, abs_of_pos hd_pos] using hd_le.trans hbound
+    · have : 0 ≤ p' ⟨j, hj⟩ := hp'_nonneg ⟨j, hj⟩
+      have := (hp'_le ⟨j, hj⟩).trans hbound
+      have := hd_le.trans hbound
+      simp only [c, dite_eq_right hj, abs_le]
+      omega
 
 /-- An integer matrix `A : Matrix m n ℤ` with `Fintype.card m < Fintype.card n` and entry bound `B`
 admits a nonzero integer kernel vector bounded in magnitude by `kernelVecBound (card m) B`. -/
@@ -191,27 +120,20 @@ theorem exists_int_mulVec_eq_zero_of_card_lt {m n : Type*} [Fintype m] [Fintype 
   obtain ⟨S, -, hS⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset n)) hcard
   have hS_card : Fintype.card S = Fintype.card m + 1 := by simp [Fintype.card_coe, hS]
   let AS : Matrix m S ℤ := A.submatrix id Subtype.val
-  obtain ⟨cS, hcS0, hAS, hcS_bd⟩ := exists_int_mulVec_eq_zero_of_succ AS
-    (fun i j => hA i j.1) hS_card
+  obtain ⟨cS, hcS0, hAS, hcS_bd⟩ := exists_int_mulVec_eq_zero_of_not_injective AS
+    (fun i j => hA i j.val) hS_card.le fun hinj => by
+      have := LinearMap.finrank_le_finrank_of_injective hinj
+      simp only [Module.finrank_fintype_fun_eq_card] at this
+      omega
   let c : n → ℤ := fun j => if hj : j ∈ S then cS ⟨j, hj⟩ else 0
-  refine ⟨c, ?_, ?_, ?_⟩
-  · intro hc0
-    apply hcS0
-    ext j
-    have := congrFun hc0 j.1
-    simpa [c, j.2] using this
-  · ext i
-    change ∑ j : n, A i j * c j = 0
-    have hsplit : ∑ j : n, A i j * c j = ∑ j ∈ S, A i j * c j := by
-      rw [← Finset.sum_subset (Finset.subset_univ S)]
-      intro j _ hj
-      simp [c, hj]
-    rw [hsplit, ← Finset.sum_coe_sort S (fun j => A i j * c j)]
+  refine ⟨c, fun hc0 => hcS0 (funext fun j => by simpa [c, j.property] using congrFun hc0 j.val),
+    funext fun i => ?_, fun j => ?_⟩
+  · change ∑ j : n, A i j * c j = 0
+    rw [← Finset.sum_subset (Finset.subset_univ S) fun j _ hj => by simp [c, hj],
+      ← Finset.sum_coe_sort S (fun j => A i j * c j)]
     simpa [c, AS, mulVec, dotProduct] using congrFun hAS i
-  · intro j
-    by_cases hj : j ∈ S
-    · simpa [c, hj] using hcS_bd ⟨j, hj⟩
-    · simp only [c, hj, ↓reduceDIte, abs_zero]
-      exact Int.natCast_nonneg _
+  · by_cases hj : j ∈ S
+    · simpa [c, hj, kernelVecBound] using hcS_bd ⟨j, hj⟩
+    · simp [c, hj]
 
 end Matrix

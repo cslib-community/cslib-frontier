@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion
 import CslibFrontier.Foundations.Combinatorics.SetFamily.RayChaudhuriWilson
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
@@ -28,8 +28,7 @@ as vertices, two of them adjacent when the size of their intersection is not con
 mod `p`. A vertex meets itself in `d` points, so the graph is loopless. With `n = |α|`:
 
 * a clique is a `d`-uniform family whose pairwise intersection sizes avoid `d` mod `p`. For a
-  prime `p` with `d ≡ -1 (mod p)` the allowed residues are the `p - 1` residues other than `-1`,
-  and the modular Frankl–Wilson bound gives at most `C(n, p - 1)` members
+  prime `p` with `p - 1 ≤ d`, the modular Frankl–Wilson bound gives at most `C(n, p - 1)` members
   (`SimpleGraph.cliqueFree_franklWilsonGraph`);
 * an independent set is a `d`-uniform family whose pairwise intersection sizes are congruent to `d`
   mod `p` and less than `d`, so lie among the `⌊d / p⌋` values `m p + (d mod p)`; the
@@ -52,7 +51,7 @@ Polynomial-time names and adjacency are in
 ## Main results
 
 * `SimpleGraph.cliqueFree_franklWilsonGraph`: no clique of size `C(|α|, p - 1) + 1` when `p` is
-  prime and `d ≡ -1 (mod p)`.
+  prime and `p - 1 ≤ d`.
 * `SimpleGraph.indepSetFree_franklWilsonGraph`: no independent set of size
   `C(|α|, ⌊d / p⌋) + 1`.
 * `SimpleGraph.choose_lt_ramseyNumber_franklWilson`:
@@ -76,32 +75,28 @@ namespace SimpleGraph
 of their intersection is not congruent to `d` mod `p` [FranklWilson1981]. -/
 def franklWilsonGraph (α : Type*) [DecidableEq α] (p d : ℕ) :
     SimpleGraph {s : Finset α // #s = d} where
-  Adj s t := #(s.1 ∩ t.1) % p ≠ d % p
+  Adj s t := #(s.val ∩ t.val) % p ≠ d % p
   symm := ⟨fun s t h => by rwa [inter_comm]⟩
-  loopless := ⟨fun s h => by rw [inter_self, s.2] at h; exact h rfl⟩
+  loopless := ⟨fun s h => by rw [inter_self, s.property] at h; exact h rfl⟩
 
 variable {α : Type*} [DecidableEq α]
 
 theorem franklWilsonGraph_adj {p d : ℕ} {s t : {s : Finset α // #s = d}} :
-    (franklWilsonGraph α p d).Adj s t ↔ #(s.1 ∩ t.1) % p ≠ d % p := Iff.rfl
+    (franklWilsonGraph α p d).Adj s t ↔ #(s.val ∩ t.val) % p ≠ d % p := Iff.rfl
 
 variable [Fintype α]
 
-/-- For a prime `p` and `d ≡ -1 (mod p)`, the Frankl–Wilson graph has no clique of size
+/-- For a prime `p` and `p - 1 ≤ d`, the Frankl–Wilson graph has no clique of size
 `C(|α|, p - 1) + 1`, by the modular Frankl–Wilson bound. -/
-theorem cliqueFree_franklWilsonGraph {p d : ℕ} [hp : Fact p.Prime] (hd : d % p = p - 1) :
+theorem cliqueFree_franklWilsonGraph {p d : ℕ} [Fact p.Prime] (hd : p - 1 ≤ d) :
     (franklWilsonGraph α p d).CliqueFree ((Fintype.card α).choose (p - 1) + 1) := by
   intro t ht
-  set L : Finset (ZMod p) := univ.erase (d : ZMod p) with hL
-  have hLc : #L = p - 1 := by rw [hL, card_erase_of_mem (mem_univ _), card_univ, ZMod.card]
-  have h := Fintype.card_le_choose_of_card_inter_mem_zmod (ι := t) (fun s => s.1.1) L
-    (fun s => s.1.2) (fun i j hij => ?_) (by rw [hL]; exact notMem_erase _ _) (by rw [hLc, hd])
-  · rw [Fintype.card_coe, ht.2, hLc] at h
-    omega
-  · rw [hL, mem_erase]
-    refine ⟨fun h => ?_, mem_univ _⟩
-    rw [ZMod.natCast_eq_natCast_iff'] at h
-    exact ht.1 i.2 j.2 (fun h' => hij (Subtype.ext h')) h
+  have h := Fintype.card_le_choose_of_card_inter_ne_zmod (ι := t) (fun s => s.val.val)
+    (fun s => s.val.property)
+    (fun i j hij h => ht.isClique i.property j.property
+      (mt Subtype.ext hij) ((ZMod.natCast_eq_natCast_iff' _ _ _).1 h)) hd
+  rw [Fintype.card_coe, ht.card_eq] at h
+  omega
 
 /-- For `p > 0`, the Frankl–Wilson graph has no independent set of size `C(|α|, ⌊d / p⌋) + 1`, by
 the Ray-Chaudhuri–Wilson theorem. -/
@@ -112,21 +107,23 @@ theorem indepSetFree_franklWilsonGraph {p d : ℕ} (hp : 0 < p) :
   have hLc : #L = d / p := by
     rw [hL, card_image_of_injective _ (fun a b h =>
       Nat.eq_of_mul_eq_mul_right hp (Nat.add_right_cancel h)), card_range]
-  have h := Fintype.card_le_choose_of_card_inter_mem_of_lt (ι := t) (fun s => s.1.1) L
-    (fun s => s.1.2) (fun i j hij => ?_) ?_
-  · rw [Fintype.card_coe, ht.2, hLc] at h
+  have h := Fintype.card_le_choose_of_card_inter_mem_of_lt (ι := t) (fun s => s.val.val) L
+    (fun s => s.val.property) (fun i j hij => ?_) ?_
+  · rw [Fintype.card_coe, ht.card_eq, hLc] at h
     omega
-  · have hne : i.1 ≠ j.1 := fun h' => hij (Subtype.ext h')
-    have hmod : #(i.1.1 ∩ j.1.1) % p = d % p := not_ne_iff.1 (ht.1 i.2 j.2 hne)
-    have hlt : #(i.1.1 ∩ j.1.1) < d := by
-      refine lt_of_le_of_ne ((card_le_card inter_subset_left).trans_eq i.1.2) fun h3 => hne ?_
-      have hsub : i.1.1 ⊆ j.1.1 :=
-        inter_eq_left.1 (eq_of_subset_of_card_le inter_subset_left (by rw [h3, i.1.2]))
-      exact Subtype.ext (eq_of_subset_of_card_le hsub (by rw [i.1.2, j.1.2]))
-    have e1 := Nat.div_add_mod (#(i.1.1 ∩ j.1.1)) p
+  · have hne : i.val ≠ j.val := fun h' => hij (Subtype.ext h')
+    have hmod : #(i.val.val ∩ j.val.val) % p = d % p :=
+      not_ne_iff.1 (ht.isIndepSet i.property j.property hne)
+    have hlt : #(i.val.val ∩ j.val.val) < d := by
+      refine lt_of_le_of_ne ((card_le_card inter_subset_left).trans_eq i.val.property)
+        fun h3 => hne ?_
+      have hsub : i.val.val ⊆ j.val.val :=
+        inter_eq_left.1 (eq_of_subset_of_card_le inter_subset_left (by rw [h3, i.val.property]))
+      exact Subtype.ext (eq_of_subset_of_card_le hsub (by rw [i.val.property, j.val.property]))
+    have e1 := Nat.div_add_mod (#(i.val.val ∩ j.val.val)) p
     have e2 := Nat.div_add_mod d p
     rw [hL, mem_image]
-    refine ⟨#(i.1.1 ∩ j.1.1) / p, mem_range.2 ?_, ?_⟩
+    refine ⟨#(i.val.val ∩ j.val.val) / p, mem_range.2 ?_, ?_⟩
     · by_contra hc
       have := Nat.mul_le_mul_left p (not_lt.1 hc)
       omega
@@ -146,9 +143,6 @@ private theorem sq_sub_one_eq (p : ℕ) (hp : 0 < p) : p ^ 2 - 1 = (p - 1) + p *
   rw [show (q + 1) ^ 2 = q + (q + 1) * q + 1 by ring]
   omega
 
-private theorem sq_sub_one_mod (p : ℕ) (hp : 0 < p) : (p ^ 2 - 1) % p = p - 1 := by
-  rw [sq_sub_one_eq p hp, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-
 private theorem sq_sub_one_div (p : ℕ) (hp : 0 < p) : (p ^ 2 - 1) / p = p - 1 := by
   rw [sq_sub_one_eq p hp, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt (by omega), Nat.zero_add]
 
@@ -162,11 +156,13 @@ theorem choose_lt_ramseyNumber_franklWilson (p : ℕ) [hp : Fact p.Prime] :
   have h := card_lt_ramseyNumber_iff (k := (p ^ 3).choose (p - 1) + 1)
     (l := (p ^ 3).choose (p - 1) + 1) (V := {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1})
   rw [Fintype.card_finset_len, Fintype.card_fin] at h
-  refine h.2 ⟨franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1), ?_, ?_⟩
-  · have hc := cliqueFree_franklWilsonGraph (α := Fin (p ^ 3)) (sq_sub_one_mod p hp0)
-    rwa [Fintype.card_fin] at hc
-  · have hi := indepSetFree_franklWilsonGraph (α := Fin (p ^ 3)) (d := p ^ 2 - 1) hp0
-    rwa [Fintype.card_fin, sq_sub_one_div p hp0] at hi
+  exact h.2 ⟨franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1),
+    by simpa [Fintype.card_fin] using
+      cliqueFree_franklWilsonGraph (α := Fin (p ^ 3))
+        (Nat.sub_le_sub_right (Nat.le_self_pow two_ne_zero p) 1),
+    by
+      have hi := indepSetFree_franklWilsonGraph (α := Fin (p ^ 3)) (d := p ^ 2 - 1) hp0
+      rwa [Fintype.card_fin, sq_sub_one_div p hp0] at hi⟩
 
 /-- The Frankl–Wilson parameters grow superpolynomially: with `k = C(p³, p - 1) + 1`,
 `k ^ c < C(p³, p² - 1)` whenever `p ≥ 6 c + 3`. The proof uses `k ≤ p ^ (3 p)` and

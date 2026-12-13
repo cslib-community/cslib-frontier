@@ -15,8 +15,6 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.EigenvectorPe
 public import Mathlib.Analysis.Matrix.Hermitian
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # A centered spectral algorithm for two-community recovery

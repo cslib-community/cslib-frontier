@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, lean-canny contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, lean-canny contributors
 -/
 
 module
@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.D
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Generator
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.BitString.MultiplicativeEnumeration
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Short-index products in prime fields
@@ -25,16 +27,20 @@ and one, return zero. The modulus is binary and the index width is polynomial-ti
 
 * `Cslib.Complexity.generatorCount`: the number of accepted canonical generators.
 * `Cslib.Complexity.primeFieldProduct`: the total generator-average product evaluator.
+* `Cslib.Complexity.primeFieldRangeProduct`: a product with a binary factor count.
 
 ## Main results
 
 * `Cslib.Complexity.primeFieldProduct_spec`: agreement with the prime-field product.
+* `Cslib.Complexity.primeFieldRangeProduct_cast`: agreement over the genuine binary indices.
 * `Cslib.Complexity.CountingFunction.prod_primeField_bits`: the conservative F_(a+4) bound.
 
 ## References
 
 * [OpenAI2026CountingHierarchy], Section 2, Products in a finite field. Averaging replaces
   the source's generator selection; the existing algebraic average theorem supplies correctness.
+* The binary factor count adapts the `LeanCanny.CountingHierarchy.BinaryModularProduct` module
+  at lean-canny commit `970f28a5ecefc1327402ade16c068aa4b1b2c183`.
 -/
 
 public section
@@ -162,6 +168,20 @@ theorem primeFieldProduct_restrict_spec {p : ℕ} [Fact p.Prime] (b : ℕ)
   rw [primeFieldProduct_spec, Finset.prod_filter]
   simp only [Nat.cast_ite, Nat.cast_one]
 
+/-- Evaluate the product of `n` addressed factors modulo `p` using binary addresses.
+Addresses at least `n` contribute one. On nonprime moduli the evaluator returns zero. -/
+@[expose] noncomputable def primeFieldRangeProduct (p n : ℕ) (value : ℕ → ℕ) : ℕ :=
+  primeFieldProduct p n.size (fun w =>
+    if BitString.binaryValue w < n then value (BitString.binaryValue w) else 1)
+
+/-- The prime-field result agrees with the product over precisely the genuine indices. -/
+theorem primeFieldRangeProduct_cast {p : ℕ} [Fact p.Prime] (n : ℕ) (value : ℕ → ℕ) :
+    (primeFieldRangeProduct p n value : ZMod p) = ∏ i : Fin n, (value i.val : ZMod p) := by
+  rw [primeFieldRangeProduct, primeFieldProduct_spec]
+  simp only [Nat.cast_ite, Nat.cast_one]
+  rw [BitString.prod_binaryValue_lt (Nat.lt_size_self n).le (fun i => (value i : ZMod p)),
+    Finset.prod_range]
+
 namespace CountingFunction
 
 variable {α : Type} {enc : α ↪ List Bool} {a : ℕ}
@@ -175,42 +195,34 @@ theorem generatorCount_mem : generatorCount ∈ CountingFunction 2 encNat encNat
 
 private theorem primeFieldLogSum_mem (D : Decoder enc) {p g r : α → ℕ}
     {f : α × List Bool → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
     (hp : ComputableInPolyTime p enc encNat) (hg : ComputableInPolyTime g enc encNat)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => primeFieldLogSum (p x) (g x) (r x) (fun w => f (x, w))) ∈
       CountingFunction (a + 2) enc encNat := by
-  have hp' : ComputableInPolyTime (fun x : α × List Bool => p x.1)
-      (encPair enc encBits) encNat := hp.comp (ComputableInPolyTime.fst _ _)
-  have hg' : ComputableInPolyTime (fun x : α × List Bool => g x.1)
-      (encPair enc encBits) encNat := hg.comp (ComputableInPolyTime.fst _ _)
-  have hargs := prod (of_polyTime hp') (prod (of_polyTime hg')
-    (mono (show a ≤ a + 1 by omega) hf))
+  have hargs := prod (of_polyTime (f := fun x : α × List Bool => p x.1) (by polytime))
+    (prod (of_polyTime (f := fun x : α × List Bool => g x.1) (by polytime))
+      (mono (show a ≤ a + 1 by omega) hf))
   have hlog := comp (mono (show 1 ≤ a + 1 by omega) modularLogSum_mem_CountingFunction) hargs
   exact sum_bits D hlog hr
 
 private theorem generatorProductSum_mem (D : Decoder enc) {p r : α → ℕ}
     {f : α × List Bool → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
     (hp : ComputableInPolyTime p enc encNat)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => generatorProductSum (p x) (r x) (fun w => f (x, w))) ∈
       CountingFunction (a + 3) enc encNat := by
-  have hp' : ComputableInPolyTime (fun x : α × ℕ => p x.1)
-      (encPair enc encNat) encNat := hp.comp (ComputableInPolyTime.fst _ _)
-  have hr' : ComputableInPolyTime (fun x : α × ℕ => r x.1)
-      (encPair enc encNat) encUnary := hr.comp (ComputableInPolyTime.fst _ _)
-  have hf' := preprocess (input := encPair (encPair enc encNat) encBits) hf
-    (g := fun x : (α × ℕ) × List Bool => (x.1.1, x.2))
-    (by fun_prop)
-  have hlog := primeFieldLogSum_mem (Decoder.pair D Decoder.nat) hf' hp'
-    (ComputableInPolyTime.snd _ _) hr'
-  have hexp := nat_mod hlog
-    (of_polyTime (ComputableInPolyTime.binary_sub' hp' (.const 1)))
-  have hpower := powMod (of_polyTime hp')
-    (of_polyTime (ComputableInPolyTime.snd enc encNat)) hexp
+  have hf' := preprocess (input := encProd (encProd enc encNat) encBits) hf
+    (g := fun x : (α × ℕ) × List Bool => (x.1.1, x.2)) (by polytime)
+  have hlog := primeFieldLogSum_mem (Decoder.pair D Decoder.nat) hf'
+    (p := fun x : α × ℕ => p x.1) (g := fun x => x.2) (r := fun x => r x.1)
+    (by polytime) (by polytime) (by polytime)
+  have hexp := nat_mod hlog (of_polyTime (f := fun x : α × ℕ => p x.1 - 1) (by polytime))
+  have hpower := powMod (of_polyTime (f := fun x : α × ℕ => p x.1) (by polytime))
+    (of_polyTime (f := fun x : α × ℕ => x.2) (by polytime)) hexp
   have htest := preprocess generatorTest_mem_CountingFunction
-    (g := fun x : α × ℕ => (p x.1, x.2)) (hp'.prod (ComputableInPolyTime.snd _ _))
+    (g := fun x : α × ℕ => (p x.1, x.2)) (by polytime)
   have hterm := ite (mono (show 1 ≤ a + 2 by omega) htest) hpower
     (of_polyTime (ComputableInPolyTime.const 0))
   exact sum_range D hterm hp
@@ -218,7 +230,7 @@ private theorem generatorProductSum_mem (D : Decoder enc) {p r : α → ℕ}
 /-- The generator-average evaluator is in F_(a+3), including on every nonprime input.
 The strict certificates of composition and summation bound every query and intermediate output. -/
 theorem primeFieldProduct_mem (D : Decoder enc) {p r : α → ℕ} {f : α × List Bool → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
     (hp : ComputableInPolyTime p enc encNat)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => primeFieldProduct (p x) (r x) (fun w => f (x, w))) ∈
@@ -228,23 +240,35 @@ theorem primeFieldProduct_mem (D : Decoder enc) {p r : α → ℕ} {f : α × Li
   have hcount := preprocess generatorCount_mem hp
   have hinv := powMod (of_polyTime hp)
     (mono (show 2 ≤ a + 3 by omega) hcount)
-    (of_polyTime (ComputableInPolyTime.binary_sub' hp (.const 2)))
+    (of_polyTime (f := fun x => p x - 2) (by polytime))
   have hvalue := nat_mod (nat_mul hsum hinv) (of_polyTime hp)
-  have hp' : ComputableInPolyTime (fun x : α × List Bool => p x.1)
-      (encPair enc encBits) encNat := hp.comp (ComputableInPolyTime.fst _ _)
-  have hzero := map (nat_mod hf (of_polyTime hp'))
-    (g := fun n : ℕ => decide (n = 0)) (by fun_prop)
+  have hzero := map (nat_mod hf (of_polyTime (f := fun x : α × List Bool => p x.1) (by polytime)))
+    (g := fun n : ℕ => decide (n = 0)) (by polytime)
   have hflag := exists_bits D hzero hr
   simpa only [primeFieldProduct, decide_eq_true_eq] using
     ite (mono (show a + 1 ≤ a + 3 by omega) hflag)
       (of_polyTime (ComputableInPolyTime.const 0)) hvalue
+
+/-- A binary factor count and a uniform factor evaluator add three counting function levels. -/
+theorem primeFieldRangeProduct_mem (D : Decoder enc) {p n : α → ℕ} {value : α × ℕ → ℕ}
+    (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encNat)
+    (hv : value ∈ CountingFunction a (encProd enc encNat) encNat) :
+    (fun x => primeFieldRangeProduct (p x) (n x) (fun i => value (x, i))) ∈
+      CountingFunction (a + 3) enc encNat := by
+  let b := BitString.binaryValue
+  simpa only [primeFieldRangeProduct, decide_eq_true_eq, Function.comp_apply] using
+    primeFieldProduct_mem D
+      (f := fun q => if decide (b q.2 < n q.1) then value (q.1, b q.2) else 1)
+      (ite (nat_lt (of_polyTime (by polytime)) (of_polyTime (by polytime)))
+        (preprocess hv (g := fun q : α × List Bool => (q.1, b q.2)) (by polytime))
+        (of_polyTime (.const 1))) hp (ComputableInPolyTime.binary_size.comp hn)
 
 /-- Short-index prime-field products of F_a factors lie in F_(a+4), with total zero default
 on every nonprime modulus. The modulus is polynomial-time binary, and width polynomial-time
 unary; factor, query, intermediate and output lengths follow from strict certificates.
 The stronger F_(a+3) bound comes from averaging rather than selecting a generator. -/
 theorem prod_primeField_bits (D : Decoder enc) {p r : α → ℕ} {f : α × List Bool → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
     (hp : ComputableInPolyTime p enc encNat)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => primeFieldProduct (p x) (r x) (fun w => f (x, w))) ∈
@@ -255,8 +279,8 @@ theorem prod_primeField_bits (D : Decoder enc) {p r : α → ℕ} {f : α × Lis
 This includes an empty allowed domain and does not add a counting level. -/
 theorem prod_primeField_bits_restrict (D : Decoder enc) {p r : α → ℕ}
     {f : α × List Bool → ℕ} {V : α × List Bool → Bool}
-    (hf : f ∈ CountingFunction a (encPair enc encBits) encNat)
-    (hV : V ∈ CountingFunction a (encPair enc encBits) encBool)
+    (hf : f ∈ CountingFunction a (encProd enc encBits) encNat)
+    (hV : V ∈ CountingFunction a (encProd enc encBits) encBool)
     (hp : ComputableInPolyTime p enc encNat)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => primeFieldProduct (p x) (r x)

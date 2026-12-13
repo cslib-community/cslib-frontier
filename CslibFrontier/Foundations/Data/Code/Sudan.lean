@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Code.Johnson
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Sudan's list decoder for Reed–Solomon codes
@@ -26,7 +27,8 @@ where `P` agrees with `w`; when there are more than `D` of them it is zero, so `
 polynomial in `Y` over `F[X]`. The number of such roots is at most the `Y`-degree of `Q`, which is
 at most `D / (k - 1)` for `k ≥ 2`.
 
-The decoder `Cslib.Code.sudan` returns the roots `P` of the elimination interpolant
+The `noncomputable` decoder specification `Cslib.Code.sudan` takes the roots `P` (via
+`Polynomial.roots`) of the `noncomputable` least-`Y`-degree interpolant specification
 `Cslib.Code.Sudan.interpolant α w (k - 1) D` that have degree less than `k` and agree with `w` at
 more than `D` points. Because `Cslib.Code.Sudan.interpolant` searches `Y`-degrees up to
 `D / (k - 1)`, completeness (`Cslib.Code.mem_sudan_iff`) requires positive weight `k - 1 ≥ 1`, that
@@ -41,15 +43,17 @@ from agreement `D + 1 ≈ √(2 * (k - 1) * n)` (`Cslib.Code.mem_sudan_iff_of_lt
 goes beyond half the minimum distance when the rate `k / n` is small: asymptotically, below
 `3 - 2 * √2 ≈ 0.17`.
 
-This module proves the correctness of the decoder only: `Cslib.Code.sudan` computes the interpolant
-by elimination (`Cslib.Code.Sudan.interpolant`) and takes its roots in `F[X][Y]` noncomputably
-(`Polynomial.roots`), which in the literature are found in polynomial time by factoring bivariate
-polynomials; no running time is formalized here.
+This module proves algebraic correctness and list-size bounds for a `noncomputable` mathematical
+specification of Sudan's decoder only: `Cslib.Code.sudan` combines the `noncomputable` interpolant
+specification `Cslib.Code.Sudan.interpolant` (via `Cslib.Code.Sudan.minDegPoly`) with
+noncomputable root extraction (`Polynomial.roots`). Executable interpolation, root finding, and
+running-time bounds are open in #13700.
 
 ## Main definitions
 
-* `Cslib.Code.sudan`: Sudan's list decoder, built from the explicit elimination interpolant
-  `Cslib.Code.Sudan.interpolant`.
+* `Cslib.Code.sudan`: `noncomputable` mathematical specification of Sudan's list decoder, built
+  from `Cslib.Code.Sudan.interpolant` (`Sudan.minDegPoly`) and `Polynomial.roots` (executable root
+  finding and running-time bounds are open in #13700).
 
 ## Main results
 
@@ -83,11 +87,13 @@ open Finset Polynomial
 
 variable {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
 
-/-- *Sudan's list decoder* for dimension `k` and weighted degree `D` with evaluation points `α`: the
-roots `P` of the least-`Y`-degree Sudan interpolant `Sudan.interpolant α w (k - 1) D` for the
-received word `w`, as a polynomial in `Y`, that have degree less than `k` and agree with `w` at more
-than `D` points. Completeness (`mem_sudan_iff`) assumes `k ≥ 2` so that the weight `k - 1` is
-positive; the roots are taken noncomputably via `Polynomial.roots`. -/
+/-- `noncomputable` mathematical specification of *Sudan's list decoder* for dimension `k` and
+weighted degree `D` with evaluation points `α`: the roots `P` (via `Polynomial.roots`) of the
+`noncomputable` least-`Y`-degree Sudan interpolant specification `Sudan.interpolant α w (k - 1) D`
+(defined via `Sudan.minDegPoly`) for the received word `w`, as a polynomial in `Y`, that have
+degree less than `k` and agree with `w` at more than `D` points. Completeness (`mem_sudan_iff`)
+assumes `k ≥ 2` so that the weight `k - 1` is positive; executable root finding and running-time
+bounds are open in #13700. -/
 noncomputable def sudan (α w : ι → F) (k D : ℕ) : Finset F[X] :=
   {P ∈ (Sudan.interpolant α w (k - 1) D).roots.toFinset |
     P.degree < k ∧ D < #{i | P.eval (α i) = w i}}
@@ -114,19 +120,16 @@ lists exactly the polynomials of degree less than `k` that agree with the receiv
 theorem mem_sudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : Fintype.card ι < #(Sudan.monomials (k - 1) D)) :
     P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
-  refine ⟨degree_lt_and_lt_card_of_mem_sudan, fun hP => ?_⟩
+  refine ⟨degree_lt_and_lt_card_of_mem_sudan, fun ⟨hP1, hP2⟩ => ?_⟩
   have hQ := Sudan.isInterpolant_interpolant α w (by omega) hn
-  have hPdeg : P.natDegree ≤ k - 1 := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · have := (natDegree_lt_iff_degree_lt hP0).2 hP.1
-      omega
-  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
+  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα (by nat_degree) hP2), hP1, hP2⟩
 
-/-- **Sudan's list decoding of Reed–Solomon codes** [Sudan1997]. With distinct points, `k ≥ 2` and
-`2 * (k - 1) * n < (D + 1) * (D + 2)`, Sudan's decoder lists exactly the polynomials of degree less
-than `k` that agree with the received word at more than `D` points; by `card_sudan_mul_le` there are
-at most `D / (k - 1)` of them. -/
+/-- **Algebraic correctness of Sudan's list-decoding specification** (after [Sudan1997]). With
+distinct points, `k ≥ 2` and `2 * (k - 1) * n < (D + 1) * (D + 2)`, the `noncomputable`
+specification `sudan` lists exactly the polynomials of degree less than `k` that agree with the
+received word at more than `D` points; by `card_sudan_mul_le` there are at most `D / (k - 1)` of
+them. This proves algebraic correctness only; executable root finding and running-time bounds are
+open in #13700. -/
 theorem mem_sudan_iff_of_lt (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : 2 * (k - 1) * Fintype.card ι < (D + 1) * (D + 2)) :
     P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
@@ -200,15 +203,11 @@ theorem finite_sep_natDegree_le (hα : Function.Injective α) (w : ι → F) {d 
     {P : F[X] | P.natDegree ≤ d ∧ a ≤ #{i | P.eval (α i) = w i}}.Finite := by
   classical
   refine Set.Finite.of_injOn (f := fun P : F[X] => ({i | P.eval (α i) = w i} : Finset ι))
-    (fun _ _ => Set.mem_univ _) (fun P hP Q hQ hPQ => ?_) Set.finite_univ
+    (fun _ _ => Set.mem_univ _) (fun P hP Q hQ hPQ => by_contra fun hne => ?_) Set.finite_univ
+  have hinter := card_inter_filter_eval_eq_le hα w hP.1 hQ.1 hne
   change ({i | P.eval (α i) = w i} : Finset ι) = ({i | Q.eval (α i) = w i} : Finset ι) at hPQ
-  by_contra hne
-  have hsub : ({i | P.eval (α i) = w i} : Finset ι) ⊆
-      ({i | P.eval (α i) = Q.eval (α i)} : Finset ι) := by
-    intro i hi
-    have hiQ : i ∈ ({i | Q.eval (α i) = w i} : Finset ι) := hPQ ▸ hi
-    exact mem_filter.2 ⟨mem_univ i, (mem_filter.1 hi).2.trans (mem_filter.1 hiQ).2.symm⟩
-  have := hP.2.trans ((card_le_card hsub).trans (card_filter_eval_eq_eval_le hα hP.1 hQ.1 hne))
+  rw [← hPQ, inter_self] at hinter
+  have := hP.2
   omega
 
 /-- **The Johnson bound for the set of degree-bounded polynomials**, `2 * |ι| / a` form: if
@@ -241,26 +240,19 @@ theorem ncard_sep_natDegree_le_le_two_div [Nonempty ι] (hα : Function.Injectiv
   · rw [hS, Set.ncard_empty, Nat.cast_zero]
     positivity
   set a := ⌈ε * n⌉₊
-  have han : a ≤ n := by
-    refine (Nat.ceil_le.2 hP₀.2).trans ?_
-    exact card_le_univ _
+  have han : a ≤ n := (Nat.ceil_le.2 hP₀.2).trans (card_le_univ _)
   have haR : ε * n ≤ a := Nat.le_ceil _
   have hsq : 4 * (n : ℝ) * d < (a : ℝ) ^ 2 := by
-    have h1 : (2 * Real.sqrt ((d : ℝ) / n)) ^ 2 < ε ^ 2 :=
-      sq_lt_sq.2 (by rwa [abs_of_nonneg (by positivity), abs_of_pos hε0])
+    have h1 : (2 * Real.sqrt ((d : ℝ) / n)) ^ 2 < ε ^ 2 := by gcongr
     rw [mul_pow, Real.sq_sqrt (by positivity)] at h1
-    have h2 : 4 * (n : ℝ) * d < (ε * n) ^ 2 := by
-      have := mul_lt_mul_of_pos_right h1 (sq_pos_of_pos hnR)
-      calc 4 * (n : ℝ) * d = 2 ^ 2 * ((d : ℝ) / n) * (n : ℝ) ^ 2 := by field_simp; ring
-        _ < ε ^ 2 * (n : ℝ) ^ 2 := this
-        _ = (ε * n) ^ 2 := by ring
-    exact h2.trans_le (pow_le_pow_left₀ (by positivity) haR 2)
+    calc 4 * (n : ℝ) * d = 2 ^ 2 * ((d : ℝ) / n) * (n : ℝ) ^ 2 := by field_simp; ring
+      _ < ε ^ 2 * (n : ℝ) ^ 2 := by gcongr
+      _ = (ε * n) ^ 2 := by ring
+      _ ≤ (a : ℝ) ^ 2 := by gcongr
   have hsqN : 4 * n * d < a ^ 2 := by exact_mod_cast hsq
   have hda : d < a := by
-    have hna : n * (4 * d) < n * a := by
-      have : 4 * n * d < n * a := hsqN.trans_le (by rw [sq]; exact Nat.mul_le_mul_right a han)
-      linarith
-    have : 4 * d < a := Nat.lt_of_mul_lt_mul_left hna
+    have := Nat.lt_of_mul_lt_mul_left (a := n)
+      (by linarith [hsqN.trans_le (sq a ▸ Nat.mul_le_mul_right a han)] : n * (4 * d) < n * a)
     omega
   have hsub : S ⊆ {P : F[X] | P.natDegree ≤ d ∧ a ≤ #{i | P.eval (α i) = w i}} :=
     fun P hP => ⟨hP.1, Nat.ceil_le.2 hP.2⟩
@@ -272,7 +264,7 @@ theorem ncard_sep_natDegree_le_le_two_div [Nonempty ι] (hα : Function.Injectiv
   have hcardR : (S.ncard : ℝ) * (ε * n) ≤ 2 * n :=
     (mul_le_mul_of_nonneg_left haR (Nat.cast_nonneg _)).trans (by exact_mod_cast hcard)
   rw [le_div_iff₀ hε0]
-  nlinarith
+  exact le_of_mul_le_mul_right (by simpa only [mul_assoc] using hcardR) hnR
 
 /-- **Reed–Solomon list-size bound over a finite field** ([Arora and Barak][AroraBarak07],
 Chapter 17, Exercise 9): for any `f : F → F` over a finite field `F`, degree bound `d`, and

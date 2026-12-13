@@ -96,9 +96,9 @@ theorem exists_queryBounds_of_mem_dIP {A : Set α} (h : A ∈ dIP enc) :
       IsInteractiveProof (fun a => OracleComp.interpret ProbOracleComp.query (verifier a)) A 1 0 ∧
       ∃ c d : ℕ, ∀ a,
         (OracleComp.interpret ProbOracleComp.query (verifier a) :
-          WordOracleComp Unit Bool).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
+          FunctionOracleComp Unit Bool).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
         (OracleComp.interpret ProbOracleComp.query (verifier a) :
-          WordOracleComp Unit Bool).QueriesSatisfy fun message =>
+          FunctionOracleComp Unit Bool).QueriesSatisfy fun message =>
             message.2.length ≤ c * ((enc a).length + 1) ^ d := by
   obtain ⟨verifier, hV, hproof⟩ := h
   exact ⟨verifier, hV, hproof, hV.query_bounds⟩
@@ -117,12 +117,13 @@ def npQueryVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × Lis
 
 theorem interpret_npQueryVerifier (p : Polynomial ℕ) (V : α × List Bool → Bool) (a : α) :
     OracleComp.interpret ProbOracleComp.query (npQueryVerifier enc p V a) = npVerifier enc p V a :=
-  by simp [npQueryVerifier, npVerifier, OracleComp.interpret_map, OracleComp.interpret_query]
+  by simp [npQueryVerifier, npVerifier]
 
 /-- **`NP ⊆ dIP`** [Arora and Barak, Theorem 8.3][AroraBarak07]: with one message, the prover
 sending a certificate. -/
 theorem NP_subset_dIP (enc : α ↪ List Bool) : NP enc ⊆ dIP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   refine ⟨npQueryVerifier enc p V, ?_, ?_⟩ <;> simp only [interpret_npQueryVerifier]
   · exact isOraclePPTOn_npVerifier hV
   · exact isInteractiveProof_npVerifier hA

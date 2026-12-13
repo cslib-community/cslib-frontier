@@ -14,8 +14,9 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Second-preimage experiments and finite bounds
@@ -144,12 +145,9 @@ theorem card_not_hasSecondPreimage_div_le {M T : Type*} [Fintype M] [Fintype T]
     {s : ℝ} (hs : 0 < s) (hM : s * Fintype.card T ≤ Fintype.card M) :
     ((Finset.univ.filter fun m : M => ¬ HasSecondPreimage H m).card : ℝ) / Fintype.card M ≤
       1 / s := by
-  have hcard : ((Finset.univ.filter fun m : M => ¬ HasSecondPreimage H m).card : ℝ) ≤
-      Fintype.card T := by
-    exact_mod_cast card_not_hasSecondPreimage_le H
   refine div_le_of_le_mul₀ (Nat.cast_nonneg _) (by positivity) ?_
   rw [one_div, inv_mul_eq_div, le_div_iff₀ hs]
-  nlinarith
+  cast_nlinarith [card_not_hasSecondPreimage_le H]
 
 /-- Distributional split behind (8.22): for any input law `sample`, an inverter `A` either finds
 a second preimage when invoked as `x ↦ A (f x)` or hits the challenge `x` itself. -/
@@ -190,13 +188,8 @@ theorem succProbability_inversionExperiment_uniform_le_add_card_div
       (fun x => (uniformOfFintype_apply x).le) H Finset.univ (fun _ => Finset.mem_univ _) A).trans
       ?_
     rw [Finset.card_univ]
-  have hterm : (Fintype.card T : ℝ≥0∞) * (Fintype.card M : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr hcard_ne)
-  have hreal := (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hterm⟩)).mpr henn
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal,
-    ENNReal.toReal_add (PMF.apply_ne_top _ _) hterm, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-    ENNReal.toReal_inv, div_eq_mul_inv] using hreal
+  ennreal_to_real at henn
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, div_eq_mul_inv] using henn
 
 /-- **Exercise 8.23(b), equation (8.22)** ([BonehShoup2023], p. 353): when `|M| ≥ s · |T|` with
 `0 < s`, the second-preimage finder `B := fun m => A (H m)` built from an inverter `A` satisfies

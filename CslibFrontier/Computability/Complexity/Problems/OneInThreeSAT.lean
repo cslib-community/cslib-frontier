@@ -12,10 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Synt
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Positive exact-one satisfiability
@@ -59,8 +56,9 @@ namespace OneSAT
 def verifier (x : CNF ℕ × List Bool) : Bool := x.1.evalOne (SAT.assignment x.1 x.2)
 
 /-- The standard SAT certificates also represent every exact-one satisfying assignment. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier OneSAT := by
-  refine IsVerifier.of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ OneSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
   exact ⟨φ.vars.map τ, by simpa using SAT.length_vars_le φ, fun k =>
     (CNF.evalOne_congr fun _ hv => SAT.assignment_vars_map_append φ τ _ hv).trans hτ⟩
 
@@ -70,10 +68,10 @@ theorem computableInPolyTime_clause_count :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.countP (Literal.eval (SAT.assignment p.1.1 p.1.2)))
-      (encPair (encPair encCNF encBits) (encClause encNat)) encUnary := by
-  apply ComputableInPolyTime.countPWithInput
-  · fun_prop
-  · fun_prop [SAT.assignment]
+      (encProd (encProd encCNF encBits) (encClause encNat)) encUnary :=
+  ComputableInPolyTime.countPWithInput (encA := encProd encNat encBool) (by fun_prop)
+    (SAT.computableInPolyTime_literal.comp
+      (g := fun p : ((CNF ℕ × List Bool) × Clause ℕ) × Literal ℕ => (p.1.1, p.2)) (by fun_prop))
 
 /-- An exact-one clause is verified in polynomial time. -/
 @[fun_prop]
@@ -81,19 +79,18 @@ theorem computableInPolyTime_clause :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.evalOne (SAT.assignment p.1.1 p.1.2))
-      (encPair (encPair encCNF encBits) (encClause encNat)) encBool := by
-  unfold Clause.evalOne
-  exact ComputableInPolyTime.beq computableInPolyTime_clause_count (.const 1)
+      (encProd (encProd encCNF encBits) (encClause encNat)) encBool := by
+  fun_prop [Clause.evalOne]
 
 /-- The exact-one verifier is polynomial-time for binary formula labels. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   fun_prop [verifier, CNF.evalOne]
 
 /-- Exact-one satisfiability belongs to NP. -/
 theorem mem_NP : OneSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- Check that all literal polarities are positive. -/
 def positiveCheck (φ : CNF ℕ) : Bool := φ.all fun c => c.all Prod.snd
@@ -102,6 +99,13 @@ def positiveCheck (φ : CNF ℕ) : Bool := φ.all fun c => c.all Prod.snd
 theorem positiveCheck_iff (φ : CNF ℕ) :
     positiveCheck φ = true ↔ ∀ c ∈ φ, ∀ l ∈ c, l.2 = true := by
   simp [positiveCheck]
+
+/-- Under positive literals, the true literal occurrences of a clause are its true variables. -/
+theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
+    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
+  rw [List.countP_map]
+  refine List.countP_congr fun l hl => ?_
+  simp [Literal.eval, hpos l hl]
 
 /-- Check for three distinct variable positions without any restriction on the input length. -/
 def exactClauseCheck (c : Clause ℕ) : Bool :=
@@ -128,23 +132,7 @@ theorem computableInPolyTime_positiveCheck :
 @[fun_prop]
 theorem computableInPolyTime_exactClauseCheck :
     ComputableInPolyTime exactClauseCheck (encClause encNat) encBool := by
-  have hvars : ComputableInPolyTime (fun c : Clause ℕ => c.map Prod.fst)
-      (encList (encPair encNat encBool)) (encList encNat) := by fun_prop
-  have hread (i : ℕ) : ComputableInPolyTime
-      (fun c : Clause ℕ => (c.map Prod.fst).getD i 0)
-      (encList (encPair encNat encBool)) encNat :=
-    (ComputableInPolyTime.listGetD (encA := encNat) (encL := encList encNat) 0).comp
-      (hvars.prod (.const i))
-  have hlen : ComputableInPolyTime (fun c : Clause ℕ => c.length == 3)
-      (encList (encPair encNat encBool)) encBool :=
-    ComputableInPolyTime.beq
-      (ComputableInPolyTime.length_list (encPair encNat encBool))
-      (.const 3)
-  have h01 := (hread 0).beq (hread 1)
-  have h02 := (hread 0).beq (hread 2)
-  have h12 := (hread 1).beq (hread 2)
-  unfold exactClauseCheck
-  fun_prop
+  fun_prop [exactClauseCheck]
 
 end OneSAT
 
@@ -273,11 +261,8 @@ theorem syntaxCheck_iff (φ : CNF ℕ) :
         OneSAT.positiveCheck φ = true ∧ ∀ v, φ.vars.count v ≤ 3 := by
   rw [syntaxCheck, Bool.and_eq_true, PositiveOneInExactThreeSAT.syntaxCheck_iff,
     ThreeSATThree.syntaxCheck_iff]
-  constructor
-  · rintro ⟨⟨hc, hp⟩, _, hv⟩
-    exact ⟨hc, hp, hv⟩
-  · rintro ⟨hc, hp, hv⟩
-    exact ⟨⟨hc, hp⟩, (fun c h => (hc c h).1.le), hv⟩
+  exact ⟨fun ⟨⟨hc, hp⟩, _, hv⟩ => ⟨hc, hp, hv⟩,
+    fun ⟨hc, hp, hv⟩ => ⟨⟨hc, hp⟩, fun c h => (hc c h).1.le, hv⟩⟩
 
 /-- Membership is the syntax guard together with exact-one satisfiability. -/
 theorem mem_iff_syntaxCheck (φ : CNF ℕ) :

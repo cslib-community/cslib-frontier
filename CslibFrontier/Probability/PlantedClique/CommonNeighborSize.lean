@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Probability.PlantedClique.CommonNeighbors
 public import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -42,16 +41,12 @@ private theorem seedEdgeIndex_injective {n : ℕ} (S T : Finset (Fin n)) (hT : T
   · simp only [min_eq_left htv, min_eq_left huw] at hmin
     simp only [max_eq_right htv, max_eq_right huw] at hmax
     exact Prod.ext (Subtype.ext hmax) (Subtype.ext hmin)
-  · have hwu := le_of_lt (lt_of_not_ge huw)
-    simp only [min_eq_left htv, min_eq_right hwu] at hmin
+  · simp only [min_eq_left htv, min_eq_right (le_of_not_ge huw)] at hmin
     exact False.elim (hw (hmin ▸ hT t.property))
-  · have hvt := le_of_lt (lt_of_not_ge htv)
-    simp only [min_eq_right hvt, min_eq_left huw] at hmin
+  · simp only [min_eq_right (le_of_not_ge htv), min_eq_left huw] at hmin
     exact False.elim (hv (hmin.symm ▸ hT u.property))
-  · have hvt := le_of_lt (lt_of_not_ge htv)
-    have hwu := le_of_lt (lt_of_not_ge huw)
-    simp only [min_eq_right hvt, min_eq_right hwu] at hmin
-    simp only [max_eq_left hvt, max_eq_left hwu] at hmax
+  · simp only [min_eq_right (le_of_not_ge htv), min_eq_right (le_of_not_ge huw)] at hmin
+    simp only [max_eq_left (le_of_not_ge htv), max_eq_left (le_of_not_ge huw)] at hmax
     exact Prod.ext (Subtype.ext hmin) (Subtype.ext hmax)
 
 /-- The seed-edge rows for distinct outside vertices are independent uniform Boolean rows.
@@ -88,17 +83,12 @@ theorem commonNeighborhood_card_eq {n : ℕ} (S T : Finset (Fin n)) (hT : T ⊆ 
       SimpleGraph.mem_commonNeighborhood, U]
     constructor
     · rintro ⟨⟨_, hseed⟩, hvS⟩
-      refine ⟨hvS, fun t => ?_⟩
-      exact ((hseed t t.property).2.resolve_left (fun h => hvS h.2))
+      exact ⟨hvS, fun t => (hseed t t.property).2.resolve_left fun h => hvS h.2⟩
     · rintro ⟨hvS, hrow⟩
-      refine ⟨⟨fun hvT => hvS (hT hvT), fun t ht => ?_⟩, hvS⟩
-      exact ⟨fun h => hvS (h ▸ hT ht), Or.inr (hrow ⟨t, ht⟩)⟩
-  have hcount : (U \ S).card =
-      ∑ v : ↥Sᶜ, if ∀ t : ↥T, ω (min (t : Fin n) v, max (t : Fin n) v) = true
-        then 1 else 0 := by
-    rw [houtside, Finset.card_filter]
-    exact (Finset.sum_coe_sort Sᶜ _).symm
-  rw [← Finset.card_inter_add_card_sdiff U S, hinside, Finset.card_sdiff_of_subset hT, hcount]
+      exact ⟨⟨fun hvT => hvS (hT hvT),
+        fun t ht => ⟨fun h => hvS (h ▸ hT ht), Or.inr (hrow ⟨t, ht⟩)⟩⟩, hvS⟩
+  rw [← Finset.card_inter_add_card_sdiff U S, hinside, Finset.card_sdiff_of_subset hT,
+    houtside, Finset.card_filter, ← Finset.sum_coe_sort]
 
 private theorem mean_allTrue {ι : Type*} [Fintype ι] [DecidableEq ι] :
     (∑ row : ι → Bool, ((PMF.uniformOfFintype (ι → Bool)) row).toReal *
@@ -111,10 +101,11 @@ private theorem mean_allTrue {ι : Type*} [Fintype ι] [DecidableEq ι] :
     simp [h]
   · simp
 
-/-- Hoeffding's upper tail for the seed's common-neighborhood size. The mean is
-`|S| - |T| + (n - |S|) / 2^|T|`, and no distributional premise is supplied by the caller. -/
+/-- Hoeffding's upper tail for the seed's common-neighborhood size, when `S` does not cover all `n`
+vertices (`S.card < n`). The mean is `|S| - |T| + (n - |S|) / 2^|T|`, and no distributional premise
+is supplied by the caller. -/
 theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n))
-    (hT : T ⊆ S) {ε : ℝ} (hε : 0 ≤ ε) :
+    (hT : T ⊆ S) (hS : S.card < n) {ε : ℝ} (hε : 0 ≤ ε) :
     ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
       (S.card - T.card : ℕ) + ((n - S.card : ℕ) : ℝ) * (2 ^ T.card : ℝ)⁻¹ + ε ≤
         (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤
@@ -126,8 +117,12 @@ theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n)
     intro v row _
     dsimp only [score]
     split_ifs <;> norm_num
+  have hSc : 0 < Sᶜ.card := by
+    rw [Finset.card_compl, Fintype.card_fin]
+    omega
+  have : Nonempty ↥Sᶜ := (Finset.card_pos.mp hSc).to_subtype
   have h := pi_sum_ge_mean_add (fun _ : ↥Sᶜ => PMF.uniformOfFintype (↥T → Bool))
-    (fun _ row => score row) zero_le_one hb hε
+    (fun _ row => score row) zero_lt_one hb hε
   have hm : (∑ _v : ↥Sᶜ, ∑ row : ↥T → Bool,
       ((PMF.uniformOfFintype (↥T → Bool)) row).toReal * score row) =
       ((n - S.card : ℕ) : ℝ) * (2 ^ T.card : ℝ)⁻¹ := by
@@ -140,10 +135,8 @@ theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n)
   congr 2
   ext ω
   simp only [Set.mem_ofPred_eq, Set.mem_preimage]
-  have hc := congrArg (fun k : ℕ => (k : ℝ)) (commonNeighborhood_card_eq S T hT ω)
-  push_cast at hc
   dsimp only [score]
-  constructor <;> intro hω <;> linarith
+  constructor <;> intro hω <;> cast_linarith only [hω, commonNeighborhood_card_eq S T hT ω]
 
 /-- A convenient uniform upper-tail bound for the common-neighbor reduction: except with
 probability `exp (-2 n / 4^|T|)`, the neighborhood has fewer than `|S| + 2 n / 2^|T|` vertices.
@@ -165,11 +158,9 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
         (((sample S ω).commonNeighborhood T).card : ℝ)} = ∅ := by
       apply Set.eq_empty_iff_forall_notMem.mpr
       intro ω hω
-      have hcard : (((sample S ω).commonNeighborhood T).card : ℝ) ≤ n := by
-        exact_mod_cast (Finset.card_le_univ ((sample S ω).commonNeighborhood T)).trans_eq
-          (Fintype.card_fin n)
       simp only [Set.mem_ofPred_eq, hkn] at hω
-      nlinarith [mul_pos hnn hp]
+      cast_nlinarith only [hω, mul_pos hnn hp,
+        (Finset.card_le_univ ((sample S ω).commonNeighborhood T)).trans_eq (Fintype.card_fin n)]
     change ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
       (S.card : ℝ) + 2 * n * p ≤ (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤ _
     rw [hevent]
@@ -179,7 +170,7 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
     have hdle : ((n - S.card : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.sub_le n S.card
     have hsle : ((S.card - T.card : ℕ) : ℝ) ≤ S.card := by
       exact_mod_cast Nat.sub_le S.card T.card
-    have hb := prob_commonNeighborhood_card_ge_mean_add S T hT
+    have hb := prob_commonNeighborhood_card_ge_mean_add S T hT (by omega)
       (show 0 ≤ (n : ℝ) * p from mul_nonneg hnn.le hp.le)
     have hsub : {ω : Coins n | (S.card : ℝ) + 2 * n * p ≤
         (((sample S ω).commonNeighborhood T).card : ℝ)} ⊆

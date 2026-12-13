@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Max
 
 /-!
-# Optional minima, maxima and strict predecessors of finite ordered sets
+# Optional minima, maxima, strict predecessors and strict successors of finite ordered sets
 
 The least- and greatest-result contracts include absence: `none` means the eligible set is empty.
 They are independent of any tree, storage representation or cost model. The strict predecessor
-of a query is the greatest key strictly below it; the strict successor used by
-`Cslib.DataStructure.OrderedSet.spec` is `least (s.filter (x < ·))`.
+of a query is the greatest key strictly below it, and the strict successor is the least key
+strictly above it.
 
 ## Main definitions
 
@@ -25,11 +25,14 @@ of a query is the greatest key strictly below it; the strict successor used by
 * `Cslib.DataStructure.OrderedSet.GreatestResult`: a complete optional-maximum contract.
 * `Cslib.DataStructure.OrderedSet.greatest`: the mathematical maximum of a finite set.
 * `Cslib.DataStructure.OrderedSet.predecessor`: the greatest key strictly below a query.
+* `Cslib.DataStructure.OrderedSet.successor`: the least key strictly above a query.
 
 ## Main results
 
 * `Cslib.DataStructure.OrderedSet.least_spec`: the mathematical minimum satisfies the contract.
 * `Cslib.DataStructure.OrderedSet.LeastResult.eq_least`: any satisfying result equals that minimum.
+* `Cslib.DataStructure.OrderedSet.least_eq_iff`: the optional-minimum contract characterizes
+  `least`.
 * `Cslib.DataStructure.OrderedSet.least_eq_min`: `least` agrees with `Finset.min`.
 * `Cslib.DataStructure.OrderedSet.greatest_spec`,
   `Cslib.DataStructure.OrderedSet.GreatestResult.eq_greatest`,
@@ -37,6 +40,8 @@ of a query is the greatest key strictly below it; the strict successor used by
   `Cslib.DataStructure.OrderedSet.greatest_eq_max`: the corresponding maximum facts.
 * `Cslib.DataStructure.OrderedSet.predecessor_eq_none_iff`,
   `Cslib.DataStructure.OrderedSet.predecessor_eq_some_iff`: the strict predecessor contract.
+* `Cslib.DataStructure.OrderedSet.successor_eq_none_iff`,
+  `Cslib.DataStructure.OrderedSet.successor_eq_some_iff`: the strict successor contract.
 
 ## References
 
@@ -60,7 +65,7 @@ def least (s : Finset α) : Option α :=
 /-- `least s` satisfies the optional-minimum contract for `s`. -/
 theorem least_spec (s : Finset α) : LeastResult s (least s) := by
   unfold least
-  split <;> rename_i h
+  split_ifs with h
   · exact ⟨Finset.min'_mem s h, fun b hb => Finset.min'_le s b hb⟩
   · exact Finset.not_nonempty_iff_eq_empty.mp h
 
@@ -68,15 +73,15 @@ theorem least_spec (s : Finset α) : LeastResult s (least s) := by
 theorem LeastResult.eq_least {s : Finset α} {a : Option α} (h : LeastResult s a) :
     a = least s := by
   cases a with
-  | none =>
-    have hs : s = ∅ := h
-    subst hs
-    rfl
+  | none => exact h.symm ▸ rfl
   | some a =>
-    obtain ⟨ha, hle⟩ := h
-    have hs : s.Nonempty := ⟨a, ha⟩
-    rw [least, dite_eq_left hs]
-    exact congrArg some (le_antisymm (hle _ (Finset.min'_mem s hs)) (Finset.min'_le s a ha))
+    rw [least, dite_eq_left ⟨a, h.1⟩]
+    exact congrArg some
+      (le_antisymm (h.2 _ (Finset.min'_mem s ⟨a, h.1⟩)) (Finset.min'_le s a h.1))
+
+/-- The optional-minimum contract characterizes `least`. -/
+theorem least_eq_iff {s : Finset α} {a : Option α} : least s = a ↔ LeastResult s a :=
+  ⟨fun h => h ▸ least_spec s, fun h => h.eq_least.symm⟩
 
 /-- `least` agrees with `Finset.min` (`WithTop α` is `Option α`). -/
 @[simp] theorem least_eq_min (s : Finset α) : (least s : WithTop α) = s.min := by
@@ -97,7 +102,7 @@ def greatest (s : Finset α) : Option α :=
 /-- `greatest s` satisfies the optional-maximum contract for `s`. -/
 theorem greatest_spec (s : Finset α) : GreatestResult s (greatest s) := by
   unfold greatest
-  split <;> rename_i h
+  split_ifs with h
   · exact ⟨Finset.max'_mem s h, fun b hb => Finset.le_max' s b hb⟩
   · exact Finset.not_nonempty_iff_eq_empty.mp h
 
@@ -105,15 +110,11 @@ theorem greatest_spec (s : Finset α) : GreatestResult s (greatest s) := by
 theorem GreatestResult.eq_greatest {s : Finset α} {a : Option α} (h : GreatestResult s a) :
     a = greatest s := by
   cases a with
-  | none =>
-    have hs : s = ∅ := h
-    subst hs
-    rfl
+  | none => exact h.symm ▸ rfl
   | some a =>
-    obtain ⟨ha, hle⟩ := h
-    have hs : s.Nonempty := ⟨a, ha⟩
-    rw [greatest, dite_eq_left hs]
-    exact congrArg some (le_antisymm (Finset.le_max' s a ha) (hle _ (Finset.max'_mem s hs)))
+    rw [greatest, dite_eq_left ⟨a, h.1⟩]
+    exact congrArg some
+      (le_antisymm (Finset.le_max' s a h.1) (h.2 _ (Finset.max'_mem s ⟨a, h.1⟩)))
 
 /-- The optional-maximum contract characterizes `greatest`. -/
 theorem greatest_eq_iff {s : Finset α} {a : Option α} : greatest s = a ↔ GreatestResult s a :=
@@ -139,5 +140,19 @@ theorem predecessor_eq_none_iff {s : Finset α} {x : α} :
 theorem predecessor_eq_some_iff {s : Finset α} {x a : α} :
     predecessor s x = some a ↔ a ∈ s ∧ a < x ∧ ∀ b ∈ s, b < x → b ≤ a := by
   simp only [predecessor, greatest_eq_iff, GreatestResult, Finset.mem_filter, and_imp, and_assoc]
+
+/-- The strict successor: the least key of `s` strictly above `x`, or `none`. -/
+def successor (s : Finset α) (x : α) : Option α :=
+  least (s.filter (x < ·))
+
+/-- A strict successor is absent exactly when every key is at most the query. -/
+theorem successor_eq_none_iff {s : Finset α} {x : α} :
+    successor s x = none ↔ ∀ b ∈ s, b ≤ x := by
+  simp only [successor, least_eq_iff, LeastResult, Finset.filter_eq_empty_iff, not_lt]
+
+/-- A strict successor is the least key strictly above the query. -/
+theorem successor_eq_some_iff {s : Finset α} {x a : α} :
+    successor s x = some a ↔ a ∈ s ∧ x < a ∧ ∀ b ∈ s, x < b → a ≤ b := by
+  simp only [successor, least_eq_iff, LeastResult, Finset.mem_filter, and_imp, and_assoc]
 
 end Cslib.DataStructure.OrderedSet

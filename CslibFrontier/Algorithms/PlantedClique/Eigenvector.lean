@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.PlantedClique.RandomGraph
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.EigenvectorPerturbation
 public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 public import Mathlib.Analysis.Matrix.Hermitian
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -71,9 +71,9 @@ theorem secondEigenvector_eq (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
 
 /-- The `k` largest absolute coordinates of the second adjacency eigenvector. -/
 noncomputable def eigenvectorApproximateSet (G : SimpleGraph (Fin n))
-    [DecidableRel G.Adj] (k : ℕ) : Finset (Fin n) := by
-  classical
-  exact List.selectLargest (fun i => |secondEigenvector G i|) k (List.finRange n)
+    [DecidableRel G.Adj] (k : ℕ) : Finset (Fin n) :=
+  open Classical in
+  List.selectLargest (fun i => |secondEigenvector G i|) k (List.finRange n)
 
 /-- Algorithm A: second adjacency eigenvector, largest absolute coordinates, then the
 `3 k / 4` degree threshold. This is an exact mathematical specification. -/
@@ -116,9 +116,9 @@ private theorem abs_inner_unitIndicator_univ_le (S : Finset (Fin n))
     simpa only [Fintype.card_fin] using inner_unitIndicator_univ S
   rw [heq, abs_of_nonneg (by positivity)]
   apply (div_le_iff₀ hrootn).mpr
-  have hsparse' : (4096 : ℝ) * S.card ≤ n := by exact_mod_cast hsparse
   have hroot : 64 * Real.sqrt (S.card : ℝ) ≤ Real.sqrt (n : ℝ) := by
-    nlinarith [Real.sq_sqrt hk.le, Real.sq_sqrt hn.le]
+    cast_nlinarith only
+      [hsparse, hrootn, Real.sqrt_nonneg (S.card : ℝ), Real.sq_sqrt hk.le, Real.sq_sqrt hn.le]
   linarith
 
 /-- The raw-adjacency residual is the error from the two rank-one signal operators. -/
@@ -162,15 +162,11 @@ theorem secondEigenvector_alignment (G : SimpleGraph (Fin n)) [DecidableRel G.Ad
         (S.card : ℝ) / 256) :
     ∃ s : ℝ, (s = 1 ∨ s = -1) ∧ ‖secondEigenvector G - s • unitIndicator S‖ ^ 2 ≤ 49 / 2048 := by
   have hnthree : 3 ≤ n := by have := hS.card_pos; omega
-  have huniv : (univ : Finset (Fin n)).Nonempty := by
-    exact ⟨⟨0, by omega⟩, mem_univ _⟩
+  have huniv : (univ : Finset (Fin n)).Nonempty := ⟨⟨0, by omega⟩, mem_univ _⟩
   let T := (G.adjMatrix ℝ).toEuclideanLin
   have hT : T.IsSymmetric := Matrix.isSymmetric_toEuclideanLin_iff.mpr (G.isHermitian_adjMatrix ℝ)
   have herr := adjMatrix_rank_two_error G S hS hnoise
-  have hab : 2 * ((S.card : ℝ) / 2) ≤ (n : ℝ) / 2 := by
-    have hsparse' : (4096 : ℝ) * S.card ≤ n := by exact_mod_cast hsparse
-    have hk : (0 : ℝ) ≤ S.card := Nat.cast_nonneg _
-    linarith
+  have hab : 2 * ((S.card : ℝ) / 2) ≤ (n : ℝ) / 2 := by cast_linarith only [hsparse]
   have h := hT.exists_sign_second_eigenvector_sub_sq_le_of_rank_two
     (finrank_euclideanSpace_fin (𝕜 := ℝ) (n := n)) hnthree
     (norm_unitIndicator huniv) (norm_unitIndicator hS)
@@ -195,10 +191,7 @@ theorem adjMatrix_eigenvalues_bounds (G : SimpleGraph (Fin n)) [DecidableRel G.A
   have huniv : (univ : Finset (Fin n)).Nonempty := hS.mono (subset_univ S)
   let T := (G.adjMatrix ℝ).toEuclideanLin
   have hT : T.IsSymmetric := Matrix.isSymmetric_toEuclideanLin_iff.mpr (G.isHermitian_adjMatrix ℝ)
-  have hab : 2 * ((S.card : ℝ) / 2) ≤ (n : ℝ) / 2 := by
-    have hsparse' : (4096 : ℝ) * S.card ≤ n := by exact_mod_cast hsparse
-    have hk : (0 : ℝ) ≤ S.card := Nat.cast_nonneg _
-    linarith
+  have hab : 2 * ((S.card : ℝ) / 2) ≤ (n : ℝ) / 2 := by cast_linarith only [hsparse]
   have h := hT.second_eigenvalue_bounds_of_rank_two
     (finrank_euclideanSpace_fin (𝕜 := ℝ) (n := n)) hnthree
     (norm_unitIndicator huniv) (norm_unitIndicator hS)
@@ -270,11 +263,9 @@ theorem recoverFromApproximateSecondEigenvector_eq
   have hexact : ‖ε • secondEigenvector G - (ε * s) • unitIndicator S‖ ≤ 5 / 32 := by
     rw [mul_smul, ← smul_sub, norm_smul, hεnorm, one_mul]
     nlinarith [norm_nonneg (secondEigenvector G - s • unitIndicator S)]
-  have hnear : ‖v - (ε * s) • unitIndicator S‖ ≤ 11 / 64 := by
+  have hsq : ‖v - (ε * s) • unitIndicator S‖ ^ 2 ≤ 1 / 32 := by
     have ht := norm_sub_le_norm_sub_add_norm_sub v (ε • secondEigenvector G)
       ((ε * s) • unitIndicator S)
-    linarith
-  have hsq : ‖v - (ε * s) • unitIndicator S‖ ^ 2 ≤ 1 / 32 := by
     nlinarith [norm_nonneg (v - (ε * s) • unitIndicator S)]
   have hoverlap : 16 *
       (S \ List.selectLargest (fun i => |v i|) S.card (List.finRange n)).card ≤ S.card := by
@@ -311,11 +302,9 @@ theorem recoverEigenvector_sample_eq (S : Finset (Fin n)) (ω : Coins n)
     (hnoise : ‖Matrix.toEuclideanCLM (n := Fin n) (𝕜 := ℝ) (noise S ω)‖ ≤
       36 * Real.sqrt n)
     (hdegree : ∀ v ∉ S, 8 * (S.filter ((sample S ω).Adj v)).card ≤ 5 * S.card) :
-    recoverEigenvector (sample S ω) S.card = S := by
-  apply recoverEigenvector_eq_of_opNorm_le (sample S ω) S hk hsparse
-  · intro i hi j hj hij
-    exact sample_adj_of_mem S ω hi hj hij
-  · exact opNorm_raw_residual_le_card_div_256 S ω hn hsize hnoise
-  · exact hdegree
+    recoverEigenvector (sample S ω) S.card = S :=
+  recoverEigenvector_eq_of_opNorm_le (sample S ω) S hk hsparse
+    (fun _ hi _ hj hij => sample_adj_of_mem S ω hi hj hij)
+    (opNorm_raw_residual_le_card_div_256 S ω hn hsize hnoise) hdegree
 
 end Cslib.Algorithms.PlantedClique

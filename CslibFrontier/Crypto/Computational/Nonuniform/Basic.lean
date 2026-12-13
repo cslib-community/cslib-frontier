@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Nonuniform.Advice
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Security against adversaries with advice
@@ -60,8 +58,10 @@ These are definitions, not assertions that such primitives exist.
 * `Cslib.Crypto.NonuniformlyIndistinguishable.computationallyIndistinguishable`,
   `Cslib.Crypto.NonuniformOneWay.toOneWay`, `Cslib.Crypto.NonuniformPRG.toPRG`: nonuniform
   security implies uniform security.
-* `Cslib.Crypto.computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil`: uniform
-  indistinguishability is indistinguishability with empty advice.
+* `Cslib.Crypto.gameIndistinguishable_isPPT_iff_nilAdvice`,
+  `Cslib.Crypto.computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil`: uniform
+  game-level PPT indistinguishability and uniform ensemble indistinguishability match empty
+  advice.
 * `Cslib.Crypto.IndistinguishableWithAdvice.map`: efficient postprocessing.
 * `Cslib.Crypto.IndistinguishableWithAdvice.negligible_encoded`,
   `Cslib.Crypto.IndistinguishableWithAdvice.of_negligible_encoded`,
@@ -105,34 +105,38 @@ def NonuniformlyIndistinguishable (X Y : ℕ → PMF (List Bool)) : Prop :=
   ∀ advice : ℕ → List Bool, PolynomiallyBounded (fun n => (advice n).length) →
     IndistinguishableWithAdvice advice X Y
 
+/-- **General game-level PPT equivalence at empty advice**: uniform `Game.Indistinguishable`
+under `IsPPT output` is equivalent to `Game.Indistinguishable` against empty-advice programs under
+`IsPPTOn encAdvisedInput output`. -/
+theorem gameIndistinguishable_isPPT_iff_nilAdvice {β : Type} {output : β ↪ List Bool}
+    (game1 game2 : (ℕ → List Bool → ProbComp β) → ℕ → Game) :
+    Game.Indistinguishable game1 game2 (IsPPT output) ↔
+      Game.Indistinguishable
+        (fun a n => game1 (fun n word => a ((n, []), word)) n)
+        (fun a n => game2 (fun n word => a ((n, []), word)) n)
+        (IsPPTOn encAdvisedInput output) :=
+  ⟨fun h a ha => h (fun n word => a ((n, []), word)) ha.nilAdvice,
+   fun h u hu => h (fun input : (ℕ × List Bool) × List Bool => u input.1.1 input.2) hu.dropAdvice⟩
+
 /-- **Uniform indistinguishability is the empty-advice case.** A uniform test is an advice test
 that ignores its advice, and an advice test run on empty advice is a uniform test. -/
 theorem computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil
     {X Y : ℕ → PMF (List Bool)} :
-    ComputationallyIndistinguishable X Y ↔ IndistinguishableWithAdvice (fun _ => []) X Y := by
-  constructor
-  · intro h test htest
-    exact h (fun n word => test ((n, []), word)) htest.nilAdvice
-  · intro h adversary hadversary
-    exact h (fun input => adversary input.1.1 input.2) hadversary.dropAdvice
+    ComputationallyIndistinguishable X Y ↔ IndistinguishableWithAdvice (fun _ => []) X Y :=
+  gameIndistinguishable_isPPT_iff_nilAdvice
+    (fun D n => distinguishingGame (X n) (D n))
+    (fun D n => distinguishingGame (Y n) (D n))
 
 /-- Efficient parameter-dependent deterministic postprocessing preserves indistinguishability
 with advice. -/
 theorem IndistinguishableWithAdvice.map {advice : ℕ → List Bool} {X Y : ℕ → PMF (List Bool)}
     (h : IndistinguishableWithAdvice advice X Y) {f : ℕ → List Bool → List Bool}
-    (hf : ComputableInPolyTime (fun (n, word) => f n word) (encPair encUnary encBits) encBits) :
+    (hf : ComputableInPolyTime (fun (n, word) => f n word) (encProd encUnary encBits) encBits) :
     IndistinguishableWithAdvice advice (fun n => (X n).map (f n)) (fun n => (Y n).map (f n)) := by
   intro test htest
-  have hprepare : ComputableInPolyTime
-      (fun input : (ℕ × List Bool) × List Bool => (input.1, f input.1.1 input.2))
-      encAdvisedInput encAdvisedInput := by
-    have hpair : ComputableInPolyTime (fun input : (ℕ × List Bool) × List Bool =>
-        (input.1.1, input.2)) encAdvisedInput
-        (encPair encUnary encBits) := by fun_prop
-    exact (ComputableInPolyTime.fst _ _).prod (hf.comp hpair)
-  have hneg := h (fun input => test (input.1, f input.1.1 input.2)) (htest.preprocess hprepare)
-  simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-    using hneg
+  simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
+    Function.comp_def] using
+    h (fun input => test (input.1, f input.1.1 input.2)) (htest.preprocess (by realize_ppt))
 
 /-- Every ensemble is nonuniformly indistinguishable from itself. -/
 theorem NonuniformlyIndistinguishable.refl (X : ℕ → PMF (List Bool)) :
@@ -198,18 +202,15 @@ theorem not_computationallyIndistinguishable_pure_uniformList (target : ℕ → 
     ¬ ComputationallyIndistinguishable (fun n => PMF.pure (target n))
       (fun n => BitString.uniformList (length n)) := by
   intro h
-  have hfirst : IsPPT encBool (fun _ word => pure (word.headD false)) :=
-    ((ComputableInPolyTime.headD false).comp (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
-  have hneg := h _ hfirst
-  refine not_negligible_const (c := 1 / 2) (by norm_num) (negligible_of_eventually_le hneg ?_)
+  refine not_negligible_const (c := 1 / 2) (by norm_num) (negligible_of_eventually_le
+    (h (fun _ word => pure (word.headD false)) (by realize_ppt)) ?_)
   filter_upwards [hlength] with n hn
-  obtain ⟨m, hm⟩ : ∃ m, length n = m + 1 := ⟨length n - 1, by omega⟩
   have hreal : distinguishingGame (PMF.pure (target n)) (fun word => pure (word.headD false)) =
       PMF.pure ((target n).headD false) := by
     simp [distinguishingGame_eq_bind]
   have hideal : distinguishingGame (BitString.uniformList (length n))
       (fun word => pure (word.headD false)) = PMF.uniformOfFintype Bool := by
-    rw [hm, BitString.uniformList_succ]
+    rw [show length n = (length n - 1) + 1 by omega, BitString.uniformList_succ]
     simp [distinguishingGame_eq_bind, PMF.bind_map, Function.comp_def]
   rw [← NNReal.coe_le_coe, Game.coe_advantage, hreal, hideal]
   cases (target n).headD false <;> norm_num [Game.succProbability, ENNReal.toNNReal_ofNat]
@@ -278,14 +279,15 @@ theorem InversionHardWithAdvice.inversion_negligible_encoded {f : List Bool → 
 that ignores its advice, and an advice inverter run on empty advice is a uniform inverter. -/
 theorem oneWay_iff_inversionHardWithAdvice_nil {f : List Bool → List Bool} :
     OneWay f ↔
-      ComputableInPolyTime f encBits encBits ∧ InversionHardWithAdvice f (fun _ => []) := by
-  constructor
-  · intro h
-    exact ⟨h.polyTime, .of_inversion_negligible fun adversary hPPT =>
-      h.inversion_negligible (fun n image => adversary ((n, []), image)) hPPT.nilAdvice⟩
-  · rintro ⟨hf, h⟩
-    exact OneWay.of_inversion_negligible hf fun adversary hPPT =>
-      h.inversion_negligible (fun input => adversary input.1.1 input.2) hPPT.dropAdvice
+      ComputableInPolyTime f encBits encBits ∧ InversionHardWithAdvice f (fun _ => []) :=
+  ⟨fun h => ⟨h.polyTime,
+      (gameIndistinguishable_isPPT_iff_nilAdvice
+        (fun adversary n => ProbComp.eval (inversionGame f adversary n))
+        (fun _ _ => PMF.pure false)).mp h.secure⟩,
+    fun ⟨hf, h⟩ => ⟨hf,
+      (gameIndistinguishable_isPPT_iff_nilAdvice
+        (fun adversary n => ProbComp.eval (inversionGame f adversary n))
+        (fun _ _ => PMF.pure false)).mpr h⟩⟩
 
 /-- A function is **nonuniformly one-way** when one deterministic polynomial-time algorithm
 evaluates it and inversion is hard with every polynomially bounded advice family.

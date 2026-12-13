@@ -4,21 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Combinatorics.Sunflower.Closure
 import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
+import CslibFrontier.Computability.Circuit.Monotone.Clique.LogarithmicPetals
 
-/-!
-# Tests: the Alon–Boppana bound for monotone clique separators
-
-The two singletons `{0}` and `{1}` form an implication-minimal family for `3`: no three of them
-have pairwise intersections inside `∅`. So the Alon–Boppana family bound `(3 - 1) ^ 1 = 2` is
-attained. For `2` they imply `∅`, and indeed the bound `(2 - 1) ^ 1 = 1` excludes them.
-
-The `2 ^ l` separator bound applies at `l = 16`, `k = 513` and `n = 2 ^ 21`, where `n < k ^ 4`,
-outside the range of the Razborov bound. It applies to an actual circuit computing `513`-clique,
-and to resolution refutations with `600`-cliques and `512` colours. At `n = 2 ^ 40` and
-`k = 2 ^ 20 + 1 = ⌊√n⌋ + 1` the clique–colouring formula is refutable, and every refutation has
-more than `2 ^ 512 / 2` lines.
--/
+/-! # Monotone clique lower-bound closure and parameter tests -/
 
 namespace CslibFrontierTests.MonotoneCliqueClosure
 
@@ -43,6 +33,23 @@ example : ¬IsImplicationMinimal 2 ({{0}, {1}} : Finset (Finset (Fin 2))) := by
 example {F : Finset (Finset (Fin 5))} (hF : IsImplicationMinimal 2 F) : F.card ≤ 1 := by
   simpa using card_le_pow_of_isImplicationMinimal le_rfl (k := 5) (fun W _ => W.card_le_univ.trans
     (by simp)) hF
+
+/-- For `r ≤ 1`, implication reduces to upward closure and the empty family implies nothing. -/
+example :
+    ¬ImpliedBy 1 ({{1, 2}} : Finset (Finset ℕ)) ∅ ∧
+    ¬ImpliedBy 0 (∅ : Finset (Finset ℕ)) ∅ ∧
+    IsImplicationMinimal 1 ({{1}} : Finset (Finset ℕ)) ∧
+    ImplicationClosure.IsClosed 0 ({{0}} : Finset (Finset ℕ)) ∅ := by
+  refine ⟨?_, not_impliedBy_empty, ?_, ImplicationClosure.isClosed_empty⟩
+  · rw [impliedBy_iff_of_le_one le_rfl]
+    decide
+  · intro W hW U hUW hU
+    rw [Finset.mem_singleton] at hW
+    subst hW
+    obtain ⟨V, hV, hVU⟩ := (impliedBy_iff_of_le_one le_rfl).1 hU
+    rw [Finset.mem_singleton] at hV
+    subst hV
+    exact hUW.not_superset hVU
 
 /-- `n = 2 ^ 21` is below `513 ^ 4`, the vertex count the Razborov bound needs. -/
 example : 2 ^ 21 < 513 ^ 4 := by norm_num
@@ -88,3 +95,36 @@ example : (∃ s, (CNF.cliqueColoring (2 ^ 40) (2 ^ 20 + 1) (2 ^ 20)).RefutableI
   rwa [sqrt_two_pow_forty, sqrt_two_pow_twenty, show (2 ^ 10 / 2 : ℕ) = 512 by norm_num] at this
 
 end CslibFrontierTests.MonotoneCliqueClosure
+
+namespace CslibFrontierTests.MonotoneCliqueParameters
+
+open Cslib.BitString.Graph
+open Cslib Cslib.Circuits Cslib.Circuits.Clique Cslib.Circuits.Monotone
+
+/-- A real monotone implementation exists, and the stronger bound applies to it. -/
+example : ∃ C : Circuit signature (edgeCount (262145 ^ 4)) 1,
+    C.Computes interpretation (single (clique (262145 ^ 4) 262145)) ∧
+      2 ^ 2048 < C.size := by
+  obtain ⟨C, hC⟩ := exists_computes_clique (262145 ^ 4) 262145
+  refine ⟨C, hC, ?_⟩
+  have hbound := two_pow_mul_two_pow_lt_size_of_computes_clique (t := 8)
+    (by norm_num) (by norm_num) (by rfl) hC
+  simpa only [show (8 : ℕ) * 2 ^ 8 = 2048 by norm_num] using hbound
+
+private abbrev widerVertexCount : ℕ := 1024 * 8 ^ 2 * 256 ^ 4 * 262145
+
+/-- This vertex count is outside the old fourth-power range. -/
+example : widerVertexCount < 262145 ^ 4 := by norm_num [widerVertexCount]
+
+/-- The new range yields a finite circuit complexity above `64 ^ 256`, rather than a bound
+that holds only because no monotone circuit computes the function. -/
+example : ecomplexity interpretation (single (clique widerVertexCount 262145)) ≠ ⊤ ∧
+    ((64 ^ 256 : ℕ) : ℕ∞) <
+      ecomplexity interpretation (single (clique widerVertexCount 262145)) := by
+  refine ⟨ecomplexity_clique_ne_top _ _, ?_⟩
+  have hbound := sixtyFour_pow_two_pow_lt_ecomplexity_clique
+    (n := widerVertexCount) (k := 262145) (t := 8)
+    (by norm_num) (by norm_num) (by norm_num [widerVertexCount])
+  simpa only [show (2 : ℕ) ^ 8 = 256 by norm_num] using hbound
+
+end CslibFrontierTests.MonotoneCliqueParameters

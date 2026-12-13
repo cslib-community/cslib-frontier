@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.StdSat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Declared-variable CNF instances, unary decoding, and malformed-word rejection
@@ -87,18 +85,9 @@ theorem wellFormed_of_validDeclaredInput {k : ℕ} {x : DeclaredCNF}
 /-- Checking `WellFormed` on `DeclaredCNF` is computable in polynomial time. -/
 theorem computableInPolyTime_wellFormed :
     ComputableInPolyTime wellFormed encDeclaredCNF encBool := by
-  unfold wellFormed
-  have hVars : ComputableInPolyTime (fun x : DeclaredCNF => x.formula.vars)
-      encDeclaredCNF (encList encNat) :=
-    SAT.computableInPolyTime_vars.comp' (by fun_prop)
-  have hBound : ComputableInPolyTime (fun x : DeclaredCNF => x.numVars)
-      encDeclaredCNF encNat :=
-    ComputableInPolyTime.unary_to_binary.comp' (by fun_prop)
-  exact ComputableInPolyTime.allWithEncoding
-    (ComputableInPolyTime.binary_lt'
-      (ComputableInPolyTime.snd encDeclaredCNF encNat)
-      (hBound.comp' (ComputableInPolyTime.fst encDeclaredCNF encNat)))
-    ComputableInPolyTime.id' hVars
+  have : ComputableInPolyTime (fun x : DeclaredCNF => x.numVars) encDeclaredCNF encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+  polytime [wellFormed]
 
 /-- Embed a finite-variable `Std.Sat.CNF (Fin n)` formula into `DeclaredCNF`. -/
 @[expose] def ofStdSat {n : ℕ} (f : Std.Sat.CNF (Fin n)) : DeclaredCNF where
@@ -129,10 +118,8 @@ end DeclaredCNF
 /-- A `Std.Sat.CNF (Fin n)` maps into `DeclaredSAT` iff it is not `Unsat`. -/
 theorem mem_declaredSAT_ofStdSat_iff {n : ℕ} (f : Std.Sat.CNF (Fin n)) :
     DeclaredCNF.ofStdSat f ∈ DeclaredSAT ↔ ¬f.Unsat := by
-  change (DeclaredCNF.ofStdSat f).WellFormed ∧ (DeclaredCNF.ofStdSat f).formula.Satisfiable ↔
-    ¬f.Unsat
-  rw [and_iff_right (DeclaredCNF.ofStdSat_wellFormed f)]
-  rw [DeclaredCNF.ofStdSat, CNF.relabel_ofStdSat, CNF.satisfiable_relabel Fin.val_injective,
+  rw [DeclaredSAT, Set.mem_ofPred_eq, and_iff_right (DeclaredCNF.ofStdSat_wellFormed f),
+    DeclaredCNF.ofStdSat, CNF.relabel_ofStdSat, CNF.satisfiable_relabel Fin.val_injective,
     CNF.satisfiable_ofStdSat_iff]
 
 /-- Total polynomial-time decoder for `encDeclaredCNF`. -/
@@ -157,33 +144,26 @@ rejects both malformed framed bit words and out-of-range variable labels. -/
 /-- On any encoded `DeclaredCNF`, `declaredCNFCode` reduces directly to `x.wellFormed`. -/
 theorem declaredCNFCode_encDeclaredCNF (x : DeclaredCNF) :
     declaredCNFCode (encDeclaredCNF x) = x.wellFormed := by
-  unfold declaredCNFCode
-  rw [declaredCNFDecoder_decode_enc]
-  simp
+  simp only [declaredCNFCode, declaredCNFDecoder_decode_enc, decide_true, Bool.and_true]
 
 /-- A word satisfies `declaredCNFCode` iff it is the exact encoding of a well-formed
 `DeclaredCNF`. -/
 theorem declaredCNFCode_eq_true_iff (w : List Bool) :
     declaredCNFCode w = true ↔ ∃ x : DeclaredCNF, x.WellFormed ∧ encDeclaredCNF x = w := by
-  unfold declaredCNFCode
-  rw [Bool.and_eq_true, DeclaredCNF.wellFormed_eq_true_iff, decide_eq_true_iff]
-  constructor
-  · rintro ⟨hwf, he⟩
-    exact ⟨declaredCNFDecoder.decode w, hwf, he⟩
-  · rintro ⟨x, hwf, rfl⟩
-    rw [declaredCNFDecoder_decode_enc]
-    exact ⟨hwf, rfl⟩
+  simp only [declaredCNFCode, Bool.and_eq_true, DeclaredCNF.wellFormed_eq_true_iff,
+    decide_eq_true_iff]
+  refine ⟨fun ⟨hwf, he⟩ => ⟨declaredCNFDecoder.decode w, hwf, he⟩, ?_⟩
+  rintro ⟨x, hwf, rfl⟩
+  simp only [declaredCNFDecoder_decode_enc, hwf, true_and]
 
 /-- Rejecting malformed `DeclaredCNF` words is computable in polynomial time. -/
 theorem computableInPolyTime_declaredCNFCode :
     ComputableInPolyTime declaredCNFCode encBits encBool := by
   obtain ⟨_, _, hD⟩ := declaredCNFDecoder.computable
   have hDec := hD.computableInPolyTime
-  have hRe : ComputableInPolyTime (fun w => encDeclaredCNF (declaredCNFDecoder.decode w))
-      encBits encBits :=
-    hDec.of_enc_eq fun _ => rfl
-  exact (ComputableInPolyTime.of_finite (fun q : Bool × Bool => q.1 && q.2)).comp
-    ((DeclaredCNF.computableInPolyTime_wellFormed.comp hDec).prod
-      (ComputableInPolyTime.decide_eq' hRe ComputableInPolyTime.id'))
+  have := DeclaredCNF.computableInPolyTime_wellFormed.comp hDec
+  have := ComputableInPolyTime.encoding_comp hDec
+  unfold declaredCNFCode
+  fun_prop
 
 end Cslib.Complexity

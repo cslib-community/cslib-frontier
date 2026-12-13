@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Fallback
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Lazy
@@ -18,7 +17,7 @@ import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Pushforward
 # Concrete ROM IND-CCA advantage bound for `FO-notbot`
 
 `Scheme.indCcaRomAdvantage_le` is the concrete per-instance ROM IND-CCA advantage bound for the
-domain-separated implicit-rejection transform `FO-notbot = U-notbot ∘ T` of
+implicit-rejection transform `FO-notbot = U-notbot ∘ T` of
 [HofheinzHoevelmannsKiltz2017] (IACR ePrint 2017/604, full version dated 2 November 2021, §3.2.2,
 Fig. 12), after Theorems 3.2 and 3.4 of that paper. It holds for one fixed finite scheme, with no
 security parameter and no running-time bound on the reduction `romCpaReduction A`; it is the step
@@ -37,7 +36,7 @@ form without spreadness from the remark on p. 13) with Theorem 3.4 for `U-notbot
 proof composes the corresponding game hops directly:
 
 1. `advantage_eagerIndCcaGame_eagerFbGame_le` (module `NotBot.Fallback`): replacing the
-   implicit-rejection keys `H(true, s, ·)` by an independent table costs `qH / |M|` (game G1 of the
+   implicit-rejection keys `H(s, ·)` by an independent table costs `qH / |M|` (game G1 of the
    proof of Theorem 3.4).
 2. `eagerCoupledGame_eq_eagerFbGame` (`NotBot.Pushforward`) and
    `eval_coupledGame_eq_eagerCoupledGame` (`NotBot.Lazy`): re-indexing the random oracles so that
@@ -135,27 +134,13 @@ theorem indCcaRomAdvantage_le [Fintype M] [Nonempty M] [Finite R] [Finite CT] [F
         (2 * qH + 2 * (qG + qH)) / Fintype.card M + 2 * ((qG + qH + 1 : ℕ) : ℝ) * δ := by
   have : Fintype CT := Fintype.ofFinite CT
   have hδ0 : 0 ≤ δ := ENNReal.toReal_nonneg.trans hδ
-  set e : ℝ := 2 * (qH / Fintype.card M) + 2 * ((qG + qH + 1 : ℕ) : ℝ) * δ with he
-  have he0 : 0 ≤ e := by positivity
-  have hcoin (ω : A.Coins) :
-      (Experiment.advantage (S.roIndCcaGame (A.run ω) false) (S.roIndCcaGame (A.run ω) true) :
-        ℝ) ≤ e + 2 * Pr[S.simFilterOwExperiment (fun _ _ _ => true) (A.run ω)] := by
-    have hF := S.advantage_eagerIndCcaGame_coupledGame_le (A.run ω) (hq ω) hmsg false
-    have hT := S.advantage_eagerIndCcaGame_coupledGame_le (A.run ω) (hq ω) hmsg true
-    have hcpl := S.advantage_coupledGame_le (A.run ω) (hq ω) hδ
-    simp only [Experiment.advantage, eval_roIndCcaGame_eq_eagerIndCcaGame]
-    calc _ ≤ _ := Game.advantage_four_le (S.eagerIndCcaGame (A.run ω))
-          (fun b => ProbComp.eval (S.coupledGame (A.run ω) b)) hF hcpl hT
-      _ = _ := by rw [he]; ring
-  have hmix := A.advantage_play_le S.roIndCcaGame (S.simFilterOwExperiment fun _ _ _ => true)
-    he0 hcoin
-  have how := S.succProbability_simFilterOwExperiment_le (fun _ _ _ => true) A hq hmsg
-  have hcard : (0 : ℝ) < Fintype.card M := by exact_mod_cast Fintype.card_pos
-  calc (S.indCcaRomAdvantage A : ℝ)
-      ≤ e + 2 * ((S.pke.cpaAdvantage (S.romCpaReduction A) : ℝ) +
-          ((qG : ℝ) + qH) / Fintype.card M) := by
-        rw [indCcaRomAdvantage, romCpaReduction]; linarith
-    _ = _ := by rw [he]; field_simp; ring
+  refine (S.indCcaAdvantage_le_of_simFilter S.roIndCcaGame
+    (fun B b => ProbComp.eval (S.coupledGame B b)) (fun _ _ _ => true) A hq hmsg
+    (fun ω b => S.eval_roIndCcaGame_eq_eagerIndCcaGame (A.run ω) b ▸
+      S.advantage_eagerIndCcaGame_coupledGame_le (A.run ω) (hq ω) hmsg b)
+    (fun ω => (S.advantage_coupledGame_le (A.run ω) (hq ω) hδ).trans_eq (add_comm _ _))
+    (by positivity)).trans_eq ?_
+  rw [romCpaReduction]; ring
 
 end Scheme
 

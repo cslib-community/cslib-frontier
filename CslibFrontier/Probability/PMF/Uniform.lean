@@ -39,12 +39,17 @@ the overwritten string and the old part together determine `(a, b)`.
   `Cslib.Probability.PMF.uniformOfFintype_bind_map`: each component of a uniform pair is
   uniform, and mapping over two independent uniform draws is mapping over a uniform pair.
 * `Cslib.Probability.PMF.uniformOfFintype_pi_map_restrict`,
-  `Cslib.Probability.PMF.uniformOfFintype_pi_bind_restrict`: restricting a uniform dependent
-  function to a finite subset gives the uniform distribution on that subset.
+  `Cslib.Probability.PMF.uniformOfFintype_pi_bind_restrict`,
+  `Cslib.Probability.PMF.uniformOfFintype_pi_map_eval`,
+  `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update`: restricting or
+  evaluating a uniform dependent function at coordinates or bounding an event via single-coordinate
+  `Function.update` fibers.
 * `Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding`: pulling back a uniform
   dependent function along an embedding gives the uniform distribution on the domain.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate`: resampling the value at a
   point chosen from the function itself.
+* `Cslib.Probability.PMF.uniformOfFintype_map_exchange_option`: the joint law after exchanging
+  the output of a partial decoder with an independent uniform input.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_map_fst_equiv`,
   `Cslib.Probability.PMF.uniformOfFintype_bind_bind_fst_equiv`: resampling along an equivalence.
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset`,
@@ -122,6 +127,22 @@ theorem uniformOfFintype_prod_map_snd :
   rw [← uniformOfFintype_map_equiv (Equiv.prodComm β α), PMF.map_comp]
   exact uniformOfFintype_prod_map_fst
 
+/-- Exchange the successful result of a partial decoder with an independent uniform value.
+If a permutation of the full input pair preserves exhaustion and makes a successful input decode
+to the supplied value, the programmed input and the reported result have the original joint law. -/
+theorem uniformOfFintype_map_exchange_option (e : Equiv.Perm (α × β)) (read : α → Option γ)
+    (value : β → γ) (hnone : ∀ {a}, read a = none → ∀ b, read (e (a, b)).1 = none)
+    (hsome : ∀ {a c}, read a = some c → ∀ b, read (e (a, b)).1 = some (value b)) :
+    (uniformOfFintype (α × β)).map (fun (a, b) => ((e (a, b)).1, (read a).map fun _ => value b)) =
+    (uniformOfFintype α).map (fun a => (a, read a)) := by
+  rw [← uniformOfFintype_prod_map_fst (α := α) (β := β), _root_.PMF.map_comp]
+  conv_rhs => rw [← uniformOfFintype_map_equiv e, _root_.PMF.map_comp]
+  congr 1
+  funext ⟨a, b⟩
+  cases h : read a with
+  | none => simp [h, hnone h]
+  | some c => simp [h, hsome h]
+
 /-- Mapping a curried binary function over two independent uniform draws is equivalent to
 mapping the uncurried function over a uniform pair. Iterating this rewrite collapses `n`-ary
 chains of independent uniform draws into a single `uniformOfFintype` over a nested product. -/
@@ -171,6 +192,57 @@ theorem uniformOfFintype_pi_map_comp_embedding {ι κ : Type*} [Fintype ι] [Fin
     funext f i; change f (e i) = pull (I.restrict f) i; simp [pull, Finset.restrict, eIdx]
   rw [hcomp, ← _root_.PMF.map_comp, uniformOfFintype_pi_map_restrict I,
     uniformOfFintype_map_equiv pull]
+
+/-- The marginal distribution at any single coordinate `j` of a uniform dependent function
+`f : ∀ i, π i` is the uniform distribution on `π j`. -/
+theorem uniformOfFintype_pi_map_eval {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {π : ι → Type*} [∀ i, Fintype (π i)] [∀ i, Nonempty (π i)] (j : ι) :
+    (uniformOfFintype (∀ i, π i)).map (fun f => f j) = uniformOfFintype (π j) := by
+  calc (uniformOfFintype (∀ i, π i)).map (fun f => f j)
+      = ((uniformOfFintype (∀ i, π i)).map (Equiv.piSplitAt j π)).map Prod.fst := by
+          rw [PMF.map_comp]
+          rfl
+    _ = (uniformOfFintype (π j × ∀ k : {k // k ≠ j}, π k)).map Prod.fst := by
+          rw [uniformOfFintype_map_equiv (Equiv.piSplitAt j π)]
+    _ = uniformOfFintype (π j) := uniformOfFintype_prod_map_fst
+
+/-- If every single-coordinate resampling fiber `{s : π j | Function.update f j s ∈ S}` has
+uniform outer measure at most `q`, then `S` has uniform outer measure at most `q` on
+`∀ i, π i`. -/
+theorem toOuterMeasure_uniformOfFintype_pi_le_of_update {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {π : ι → Type*} [∀ i, Fintype (π i)] [∀ i, Nonempty (π i)] (j : ι)
+    (S : Set (∀ i, π i)) {q : ℝ≥0∞}
+    (hfib : ∀ f : ∀ i, π i, (uniformOfFintype (π j)).toOuterMeasure
+      {s | Function.update f j s ∈ S} ≤ q) :
+    (uniformOfFintype (∀ i, π i)).toOuterMeasure S ≤ q := by
+  classical
+  let e := (Equiv.piSplitAt j π).trans (Equiv.prodComm _ _)
+  let s₀ : π j := Classical.arbitrary _
+  rw [← uniformOfFintype_map_equiv e.symm, ← uniformOfFintype_prod,
+    PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_bind_apply]
+  have hpt (rest : ∀ k : {k // k ≠ j}, π k) :
+      ((uniformOfFintype ((k : {k // k ≠ j}) → π k)) rest) *
+        ((uniformOfFintype (π j)).map fun b => (rest, b)).toOuterMeasure (e.symm ⁻¹' S) ≤
+        (uniformOfFintype ((k : {k // k ≠ j}) → π k)) rest * q := by
+    gcongr
+    rw [PMF.toOuterMeasure_map_apply]
+    have hpre : (fun b => (rest, b)) ⁻¹' (e.symm ⁻¹' S) =
+        {s | Function.update ((Equiv.piSplitAt j π).symm (s₀, rest)) j s ∈ S} :=
+      Set.ext fun s => by
+        have hupd : e.symm (rest, s) =
+            Function.update ((Equiv.piSplitAt j π).symm (s₀, rest)) j s := by
+          ext i
+          by_cases hi : i = j
+          · subst hi
+            simp [e]
+          · simp [e, hi]
+        change e.symm (rest, s) ∈ S ↔ _
+        rw [hupd]
+        rfl
+    rw [hpre]
+    exact hfib _
+  refine (tsum_le_tsum hpt).trans_eq ?_
+  rw [ENNReal.tsum_mul_right, _root_.PMF.tsum_coe, one_mul]
 
 variable [Fintype γ] [Nonempty γ] [Finite δ]
 

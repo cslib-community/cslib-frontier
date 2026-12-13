@@ -50,10 +50,10 @@ theorem eval_exec_askParty (b : Bool) {AdvQ AdvR : Type}
   simp only [exec, Machine.run, Machine.link, askParty, execMachine, Machine.comp,
     Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
     Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
-  simp only [liftAdversary, StateT.run, bitFunc, IdealFunctionality.toProtocol, StateT.run_pure,
-    ProbOracleComp.sample_pure, corruptRouter, Finset.notMem_empty, ↓dreduceIte, bind_pure_comp,
-    map_pure, Fin.isValue, StateT.lift, Machine.runFrom_map, Machine.runFrom_query, Prod.map_apply,
-    id_eq, Machine.closeProgram_pure, ProbComp.eval_map]
+  simp only [liftAdversary, Machine.liftRight, StateT.run, bitFunc, IdealFunctionality.toProtocol,
+    StateT.run_pure, ProbOracleComp.sample_pure, corruptRouter, Finset.notMem_empty, ↓dreduceIte,
+    bind_pure_comp, map_pure, Fin.isValue, StateT.lift, Machine.runFrom_map, Machine.runFrom_query,
+    Prod.map_apply, id_eq, Machine.closeProgram_pure, ProbComp.eval_map]
   calc _ = PMF.map (Function.const _ b) _ := by congr 1 with a : 1; cases b <;> rfl
     _ = PMF.pure b := PMF.map_const _ _
 
@@ -74,6 +74,12 @@ theorem not_emulatesDummyWithin_bitFunc (pD : Polynomial ℕ) (ε : Polynomial �
   have := hadv ∅ askParty 1 askParty_polyBounded 0 []
   rw [advantage_dummy_bitFunc] at this
   exact absurd hε (not_lt.mpr this)
+
+/-- The black-box emulation notion is not vacuous. -/
+theorem not_emulatesBlackBoxWithin_bitFunc (pD : Polynomial ℕ)
+    (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (hε : ε 1 1 0 < 1) :
+    ¬ EmulatesBlackBoxWithin (bitFunc true).toProtocol (bitFunc false).toProtocol pD ε :=
+  fun h => not_emulatesDummyWithin_bitFunc pD (fun pZ => ε 1 pZ) hε h.emulatesDummyWithin
 
 /-- The dummy adversary simulates itself with zero error. -/
 theorem emulatesDummyWithin_refl (b : Bool) :

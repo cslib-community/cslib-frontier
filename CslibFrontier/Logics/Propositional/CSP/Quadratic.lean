@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
+public import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.List.Blocks
+import Mathlib.Algebra.CharP.Two
 
 /-!
 # Quadratic equations over `𝔽₂`
@@ -37,6 +40,8 @@ when the formula is (`CNF.satisfiable_toQuadSystem`).
   `Cslib.Logic.PL.QuadSystem.Satisfiable`: semantics.
 * `Cslib.Logic.PL.QuadEquation.vars`: the variables in order of occurrence.
 * `Cslib.Logic.PL.QuadEquation.relabel`: rename the variables.
+* `Cslib.Logic.PL.QuadSystem.linearCombination`: the sum of the equations a mask selects.
+* `Cslib.Logic.PL.QuadSystem.countViolated`: the number of equations an assignment violates.
 * `Cslib.Logic.PL.CNF.toQuadSystem`: the quadratic system of a formula.
 
 ## Main results
@@ -45,6 +50,8 @@ when the formula is (`CNF.satisfiable_toQuadSystem`).
   variables.
 * `Cslib.Logic.PL.QuadSystem.satisfiable_relabel`: injective relabelling preserves
   satisfiability.
+* `Cslib.Logic.PL.QuadSystem.holds_linearCombination_iff`: a linear combination holds exactly
+  when it selects an even number of violated equations.
 * `Cslib.Logic.PL.CNF.satisfiable_toQuadSystem`: a formula is satisfiable exactly when its
   quadratic system is.
 
@@ -98,10 +105,8 @@ theorem mem_vars {e : QuadEquation V} {v : V} :
 /-- Satisfaction depends only on the variables of the equation. -/
 theorem holds_congr {e : QuadEquation V} {a b : V → Bool} (h : ∀ v ∈ e.vars, a v = b v) :
     e.Holds a ↔ e.Holds b := by
-  have hmap : (e.terms.map fun p => a p.1 * a p.2) = e.terms.map fun p => b p.1 * b p.2 :=
-    List.map_congr_left fun p hp => by
-      rw [h p.1 (mem_vars.2 ⟨p, hp, .inl rfl⟩), h p.2 (mem_vars.2 ⟨p, hp, .inr rfl⟩)]
-  rw [Holds, Holds, hmap]
+  rw [Holds, Holds, List.map_congr_left fun p hp => by
+    rw [h p.1 (mem_vars.2 ⟨p, hp, .inl rfl⟩), h p.2 (mem_vars.2 ⟨p, hp, .inr rfl⟩)]]
 
 /-- A relabelled equation holds exactly when the original holds under the composed
 assignment. -/
@@ -144,6 +149,71 @@ theorem satisfiable_relabel {f : V → W} (hf : Function.Injective f) (F : QuadS
   refine ⟨Function.extend f a fun _ => false, (holds_relabel f F _).2 ?_⟩
   rwa [show (Function.extend f a fun _ => false) ∘ f = a from
     funext fun v => hf.extend_apply a _ v]
+
+end QuadSystem
+
+/-! ### Linear combinations of equations -/
+
+/-- Whether an equation holds is decided by comparing two bits. -/
+instance (e : QuadEquation V) (a : V → Bool) : Decidable (e.Holds a) :=
+  inferInstanceAs (Decidable (_ = _))
+
+namespace QuadSystem
+
+open scoped Finset
+
+/-- The **linear combination** of the equations of `F` selected by the mask `r`: the sum over
+`𝔽₂` of the equations `F[i]` with `r[i] = true`, obtained by concatenating their monomials and
+adding their right-hand sides. Positions beyond the end of `r` are not selected. -/
+@[expose] def linearCombination (F : QuadSystem V) (r : List Bool) : QuadEquation V :=
+  let G := ((r.zip F).filter (·.1)).map (·.2)
+  ⟨G.flatMap (·.terms), (G.map (·.rhs)).sum⟩
+
+/-- The number of equations of `F`, counted with multiplicity, that the assignment `a`
+violates. -/
+@[expose] def countViolated (F : QuadSystem V) (a : V → Bool) : ℕ := F.countP fun e => ¬e.Holds a
+
+/-- A sum over the entries selected by a mask is the masked sum over the positions. -/
+private theorem sum_map_filter_zip {β M : Type*} [AddCommMonoid M] (f : β → M) :
+    ∀ (l : List β) (r : List Bool),
+    ((((r.zip l).filter (·.1)).map (·.2)).map f).sum =
+      ∑ i : Fin l.length, if r.getD i false then f l[i] else 0
+  | [], _ => by simp
+  | e :: l, [] => by simp
+  | e :: l, b :: r => by
+    have ih := sum_map_filter_zip f l r
+    simp only [List.map_map, List.getD_eq_getElem?_getD] at ih
+    -- `Fin (e :: l).length` is `Fin (l.length + 1)` only up to unfolding.
+    erw [Fin.sum_univ_succ]
+    cases b <;> simp [ih]
+
+/-- **A linear combination holds exactly when it selects an even number of violated
+equations**: over `𝔽₂`, the combination's two sides differ by the sum of the selected
+equations' defects. -/
+theorem holds_linearCombination_iff (F : QuadSystem V) (r : List Bool) (a : V → Bool) :
+    (F.linearCombination r).Holds a ↔
+      Even #{i : Fin F.length | ¬F[i].Holds a ∧ r.getD i false = true} := by
+  let : CharP Bool 2 := CharTwo.of_one_ne_zero_of_two_eq_zero (by decide) (by decide)
+  have hlhs : ((F.linearCombination r).terms.map fun p => a p.1 * a p.2).sum =
+      ∑ i : Fin F.length, if r.getD i false then (F[i].terms.map fun p => a p.1 * a p.2).sum
+        else 0 := by
+    rw [← sum_map_filter_zip (fun e : QuadEquation V => (e.terms.map fun p => a p.1 * a p.2).sum)]
+    simp only [linearCombination, List.sum_map_flatMap]
+  have hrhs : (F.linearCombination r).rhs =
+      ∑ i : Fin F.length, if r.getD i false then F[i].rhs else 0 := by
+    rw [← sum_map_filter_zip QuadEquation.rhs F r]
+    rfl
+  have hterm (i : Fin F.length) :
+      ((if r.getD i false then (F[i].terms.map fun p => a p.1 * a p.2).sum else 0) +
+        if r.getD i false then F[i].rhs else 0) =
+        if ¬F[i].Holds a ∧ r.getD i false = true then 1 else 0 :=
+    (by decide : ∀ b x y : Bool, ((if b then x else 0) + if b then y else 0) =
+      if ¬x = y ∧ b = true then 1 else 0) (r.getD i false)
+        ((F[i].terms.map fun p => a p.1 * a p.2).sum) F[i].rhs
+  rw [QuadEquation.Holds, hlhs, hrhs, (by decide : ∀ x y : Bool, x = y ↔ x + y = 0),
+    ← Finset.sum_add_distrib, Finset.sum_congr rfl fun i _ => hterm i,
+    Finset.sum_boole, CharTwo.natCast_eq_ite]
+  simp [QuadEquation.Holds]
 
 end QuadSystem
 
@@ -208,15 +278,13 @@ private theorem chain_eq {σ : V → Bool} {c : Clause V} {z : ℕ → Bool} (h0
 /-- The equations of a clause force it to hold under the assignment of the formula variables. -/
 theorem eval_of_holds_clauseQuadSystem {i : ℕ} {c : Clause V} {a : V ⊕ ℕ × ℕ → Bool}
     (h : (clauseQuadSystem i c).Holds a) : Clause.eval (a ∘ Sum.inl) c = true := by
-  have hmem (e) (he : e ∈ c.zipIdx.map fun p => stepEq i p.2 p.1) : e.Holds a :=
-    h e (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ he))
   have hchain := chain_eq (σ := a ∘ Sum.inl) (z := fun t => a (auxVar i t))
-    ((holds_auxEq ..).1 (h _ List.mem_cons_self)) (fun t ht => (holds_stepEq ..).1 <|
-      hmem _ (List.mem_map.2 ⟨(c[t], t), List.mem_zipIdx_iff_getElem?.2 (by simp [ht]), rfl⟩))
+    ((holds_auxEq ..).1 (h _ List.mem_cons_self))
+    (fun t ht => (holds_stepEq ..).1 <| h _ <| List.mem_cons_of_mem _ <| List.mem_cons_of_mem _ <|
+      List.mem_map.2 ⟨(c[t], t), List.mem_zipIdx_iff_getElem?.2 (by simp [ht]), rfl⟩)
     c.length c.length.le_refl
-  have hend := (holds_auxEq ..).1 (h _ (List.mem_cons_of_mem _ List.mem_cons_self))
   rw [List.take_length] at hchain
-  simpa [hend] using hchain.symm
+  simpa [(holds_auxEq ..).1 (h _ (List.mem_cons_of_mem _ List.mem_cons_self))] using hchain.symm
 
 /-- If the auxiliary variables of a clause record its literal prefixes and the clause holds, then
 its equations hold. -/
@@ -228,28 +296,23 @@ theorem holds_clauseQuadSystem {i : ℕ} {c : Clause V} {a : V ⊕ ℕ × ℕ �
   rcases he with rfl | rfl | ⟨⟨l, t⟩, hp, rfl⟩
   · simp [haux, Clause.eval]
   · simp [haux, hc]
-  · have ht : c[t]? = some l := List.mem_zipIdx_iff_getElem?.1 hp
-    have hlt : t < c.length := (List.getElem?_eq_some_iff.1 ht).1
-    rw [holds_stepEq, haux, haux, List.take_add_one, ht]
+  · rw [holds_stepEq, haux, haux, List.take_add_one, List.mem_zipIdx_iff_getElem?.1 hp]
     simp [Clause.eval]
 
 /-- **A formula is satisfiable exactly when its quadratic system is.** -/
 theorem satisfiable_toQuadSystem (φ : CNF V) : (toQuadSystem φ).Satisfiable ↔ φ.Satisfiable := by
-  constructor
-  · rintro ⟨a, ha⟩
-    refine ⟨a ∘ Sum.inl, (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩
-    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hc
+  refine ⟨fun ⟨a, ha⟩ => ⟨a ∘ Sum.inl, (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩,
+    fun ⟨σ, hσ⟩ => ?_⟩
+  · obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hc
     exact eval_of_holds_clauseQuadSystem fun e he => ha e <| List.mem_flatMap.2
       ⟨(c, i), List.mem_zipIdx_iff_getElem?.2 hi, he⟩
-  · rintro ⟨σ, hσ⟩
-    let a : V ⊕ ℕ × ℕ → Bool :=
+  · let a : V ⊕ ℕ × ℕ → Bool :=
       Sum.elim σ fun p => !Clause.eval σ ((φ.getD p.1 []).take p.2)
     refine ⟨a, fun e he => ?_⟩
     obtain ⟨⟨c, i⟩, hp, he⟩ := List.mem_flatMap.1 he
-    have hi : φ[i]? = some c := List.mem_zipIdx_iff_getElem?.1 hp
-    have hc : Clause.eval (a ∘ Sum.inl) c = true :=
-      (CNF.eval_eq_true_iff σ φ).1 hσ c (List.mem_of_getElem? hi)
-    exact holds_clauseQuadSystem (a := a) (fun t => by simp [a, hi]) hc e he
+    have hi := List.mem_zipIdx_iff_getElem?.1 hp
+    exact holds_clauseQuadSystem (a := a) (fun t => by simp [a, hi])
+      ((CNF.eval_eq_true_iff σ φ).1 hσ c (List.mem_of_getElem? hi)) e he
 
 end CNF
 

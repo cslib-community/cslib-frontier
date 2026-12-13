@@ -45,11 +45,11 @@ private def symbolReader : InputReader Bool Bool where
     | true, b => (some false, some b)
 
 private theorem read_symbolReader (w rest : List Bool) :
-    symbolReader.read false (frame w ++ rest) = (w, (frame w).length) := by
+    symbolReader.read false (delimit w ++ rest) = (w, (delimit w).length) := by
   induction w with
   | nil => rfl
   | cons b w ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
+    rw [delimit_cons, List.cons_append, List.cons_append,
       symbolReader.read_cons_of_some (q' := true) _ rfl,
       symbolReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [symbolReader, Nat.add_assoc]
@@ -71,8 +71,8 @@ private theorem input_state (p : ℕ) (x : List ℕ) (j : ℕ) :
   exact hfold _ _
 
 private theorem input_emission (p : ℕ) (x : List ℕ) :
-    streamEmit inputNext (fun q => encOption encUnary (inputEmit q)) p x =
-      encOption encUnary (inputSymbol x p) := by
+    streamEmit inputNext (fun q => encSilentOption encUnary (inputEmit q)) p x =
+      encSilentOption encUnary (inputSymbol x p) := by
   induction x generalizing p with
   | nil => simp [streamEmit, inputSymbol]
   | cons a x ih =>
@@ -80,7 +80,7 @@ private theorem input_emission (p : ℕ) (x : List ℕ) :
     rcases p with _ | (_ | p) <;> simp [inputNext, inputEmit, inputSymbol]
 
 private theorem inputNext_inO :
-    ComputableInO inputNext (encPair encNat encUnary) encNat
+    ComputableInO inputNext (encProd encNat encUnary) encNat
       (fun q => ((encNat q.1).length + 1) ^ 2 + q.2 + 1)
       (fun q => (encNat q.1).length + q.2 + 1) := by
   refine ((ComputableInO.natPred.comp (ComputableInO.fst encNat encUnary)).mono 8
@@ -90,14 +90,14 @@ private theorem inputNext_inO :
   · enc_len
 
 private theorem inputEmit_inO :
-    ComputableInO inputEmit (encPair encNat encUnary) (encOption encUnary)
-      (fun q => (encPair encNat encUnary q).length)
-      (fun q => (encPair encNat encUnary q).length) := by
+    ComputableInO inputEmit (encProd encNat encUnary) (encSilentOption encUnary)
+      (fun q => (encProd encNat encUnary q).length)
+      (fun q => (encProd encNat encUnary q).length) := by
   have hc := (ComputableInO.eq encNat).comp
-    ((ComputableInO.const (encIn := encPair encNat encUnary) (encMid := encNat) 1).prod
+    ((ComputableInO.const (encIn := encProd encNat encUnary) (encMid := encNat) 1).prod
       (ComputableInO.fst encNat encUnary))
   have hs := (ComputableInO.of_linear
-    (OptionEncoding.some (enc₁ := encUnary) (enc := encOption encUnary))).comp_linear
+    (OptionEncoding.some (enc₁ := encUnary) (enc := encSilentOption encUnary))).comp_linear
       (ComputableInO.snd encNat encUnary)
   refine ((hc.ite hs (ComputableInO.const none)).mono 16 (fun q => ?_) (fun q => ?_)).of_enc_eq
     (fun q => by simp [inputEmit, Function.comp_apply, eq_comm])
@@ -107,7 +107,7 @@ private theorem inputEmit_inO :
 
 /-- A lookup returns at most one input symbol, with one additional bit for the option tag. -/
 public theorem length_inputSymbol_le (x : List ℕ) (p : ℕ) :
-    (encOption encUnary (inputSymbol x p)).length ≤ (encList encUnary x).length + 1 := by
+    (encSilentOption encUnary (inputSymbol x p)).length ≤ (encList encUnary x).length + 1 := by
   unfold inputSymbol
   split_ifs
   · enc_len
@@ -119,32 +119,33 @@ public theorem length_inputSymbol_le (x : List ℕ) (p : ℕ) :
 
 private theorem inputSymbol_pair_inO :
     ComputableInO (fun q : ℕ × List ℕ => inputSymbol q.2 q.1)
-      (encPair encNat (encList encUnary)) (encOption encUnary)
+      (encProd encNat (encList encUnary)) (encSilentOption encUnary)
       (fun q => ((encList encUnary q.2).length + 1) * ((encNat q.1).length + 1) ^ 2)
-      (fun q => (encPair encNat (encList encUnary) q).length) := by
-  obtain ⟨cN, hN, -⟩ := inputNext_inO.tidy
-  obtain ⟨cE, hE, -⟩ := inputEmit_inO.tidy
+      (fun q => (encProd encNat (encList encUnary) q).length) := by
+  obtain ⟨cN, hN, -⟩ := inputNext_inO
+  obtain ⟨cE, hE, -⟩ := inputEmit_inO
   obtain ⟨cF, hF, -⟩ := (ComputableInO.const (encIn := encNat)
-    (encMid := encOption encUnary) none).tidy
+    (encMid := encSilentOption encUnary) none)
   let B (q : ℕ × List ℕ) := (encNat q.1).length
   let N (q : ℕ × List ℕ) := (encList encUnary q.2).length
   let K := 3 * cN + 3 * cE + 3
   let W (x : List ℕ) (j : ℕ) :=
-    ((x.map fun a => frame (encUnary a))[j]?.getD []).length
+    ((x.map fun a => delimit (encUnary a))[j]?.getD []).length
   have hW (x : List ℕ) (j : ℕ) (hj : j < x.length) : W x j = 2 * x[j] + 1 := by
     simp [W, hj, encUnary_apply]
   have hsum (x : List ℕ) : ∑ j ∈ Finset.range x.length, W x j = (encList encUnary x).length := by
     simpa [W, List.flatMap_def, encList, Function.comp_def] using
-      sum_length_getD (x.map fun a => frame (encUnary a))
+      sum_length_getD (x.map fun a => delimit (encUnary a))
   have hstate (q : ℕ × List ℕ) (j : ℕ) :
       (encNat (streamState q.1 inputNext q.2 j)).length ≤ B q := by
     rw [input_state]
     exact length_encNat_mono (Nat.sub_le _ _)
   have helem (q : ℕ × List ℕ) (j : ℕ) (hj : j < q.2.length) : q.2[j] ≤ N q := by
-    simpa [encUnary_apply] using length_le_encList_of_mem encUnary (List.getElem_mem hj)
-  have hstream := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
-    (encIn := encPair encNat (encList encUnary)) (encOut := encOption encUnary)
-    symbolReader (fun a => frame (encUnary a)) (fun a => frame_ne_nil _)
+    simpa only [encUnary_apply, List.length_replicate] using length_le_encList_of_mem encUnary
+      (List.getElem_mem hj)
+  have hstream := ComputableInTimeAndSpace.streamFold_pair_sum
+    (encIn := encProd encNat (encList encUnary)) (encOut := encSilentOption encUnary)
+    symbolReader (fun a => delimit (encUnary a)) (fun a => delimit_ne_nil _)
     (fun a rest => read_symbolReader _ _) Prod.fst Prod.snd (fun _ => rfl)
     hN hE hF
     (fun q => by simpa using (input_emission q.1 q.2).symm)
@@ -158,7 +159,7 @@ private theorem inputSymbol_pair_inO :
       rw [← Finset.mul_sum, ← Finset.mul_sum, hsum]
       ring
     let C := c * (cF + K + 2 * (cN + cE) + 16) + 1
-    refine ComputableInO.of_bounds h.computableInTimeAndSpace C
+    refine ComputableInO.of_bounds h C
       (fun q => ?_) (fun q => ?_) (fun q => ?_)
     · let Z := (N q + 1) * (B q + 1) ^ 2
       have hb : B q + 1 ≤ (B q + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
@@ -179,7 +180,7 @@ private theorem inputSymbol_pair_inO :
       have hcoeff : c * (cF + K + 5) ≤ C :=
         (Nat.mul_le_mul_left c (show cF + K + 5 ≤ cF + K + 2 * (cN + cE) + 16
           by omega)).trans (Nat.le_succ _)
-      simp only [length_encPair, hcost]
+      simp only [length_encProd, hcost]
       change c * (cF * ((encNat (streamState q.1 inputNext q.2 q.2.length)).length + 1) +
         (2 * B q + 1 + N q) + K * (B q + 1) ^ 2 * N q + (B q + N q) + 1) ≤ C * (Z + 1)
       calc
@@ -199,7 +200,7 @@ private theorem inputSymbol_pair_inO :
       have hcoeff : c * (cF + cN + cE + 1) ≤ C :=
         (Nat.mul_le_mul_left c (show cF + cN + cE + 1 ≤ cF + K + 2 * (cN + cE) + 16
           by omega)).trans (Nat.le_succ _)
-      simp only [length_encPair]
+      simp only [length_encProd]
       change c * (cF * ((encNat (streamState q.1 inputNext q.2 q.2.length)).length + 1) +
         (cN + cE) * Z + (B q + N q) + 1) ≤ C * (2 * B q + 1 + N q + 1)
       calc
@@ -212,20 +213,18 @@ private theorem inputSymbol_pair_inO :
           omega
     · have ho := length_inputSymbol_le q.2 q.1
       have hC : 1 ≤ C := by dsimp [C]; omega
-      have := Nat.mul_le_mul_right ((encPair encNat (encList encUnary) q).length + 1) hC
+      have := Nat.mul_le_mul_right ((encProd encNat (encList encUnary) q).length + 1) hC
       enc_len at this ⊢
   · intro q j hj
     have hb := hstate q j
     have hb' := hstate q (j + 1)
     rw [hW q.2 j hj]
-    simp only [length_encPair, encUnary_apply, List.length_replicate]
+    simp only [length_encProd, encUnary_apply, List.length_replicate]
     let V := (B q + 1) ^ 2 * (2 * q.2[j] + 1)
     have hv : (B q + 1) ^ 2 ≤ V := Nat.le_mul_of_pos_right _ (by omega)
     have ha : q.2[j] + 1 ≤ V := by
-      have hp : 1 ≤ (B q + 1) ^ 2 := by nlinarith
-      have := Nat.mul_le_mul_right (2 * q.2[j] + 1) hp
       dsimp only [V]
-      nlinarith
+      nlinarith [Nat.pow_pos (a := B q + 1) (n := 2) (by omega)]
     have hp := (Nat.pow_le_pow_left (Nat.add_le_add_right hb 1) 2).trans hv
     have hl : B q + 1 ≤ V := (Nat.le_self_pow two_ne_zero _).trans hv
     have hn := Nat.mul_le_mul_left cN (show
@@ -244,11 +243,10 @@ private theorem inputSymbol_pair_inO :
       (encNat (streamState q.1 inputNext q.2 j)).length + q.2[j] + 1 + 1 ≤
         2 * B q + N q + 2 by omega)
     have he := Nat.mul_le_mul_left cE (show
-      (encPair encNat encUnary (streamState q.1 inputNext q.2 j, q.2[j])).length + 1 ≤
+      (encProd encNat encUnary (streamState q.1 inputNext q.2 j, q.2[j])).length + 1 ≤
         2 * B q + N q + 2 by enc_len)
     dsimp only
-    rw [Nat.add_mul]
-    omega
+    rw [Nat.add_mul]; omega
   · intro q j _
     exact (hstate q j).trans (Nat.le_add_right _ _)
   · intro q j hj
@@ -262,18 +260,16 @@ certificate contains an actual multitape machine, including the cost of reorderi
 for the streaming pass. -/
 public theorem inputSymbol_stream_inO :
     ComputableInO (fun q : List ℕ × ℕ => inputSymbol q.1 q.2)
-      (encPair (encList encUnary) encNat) (encOption encUnary)
+      (encProd (encList encUnary) encNat) (encSilentOption encUnary)
       (fun q => ((encList encUnary q.1).length + 1) * ((encNat q.2).length + 1) ^ 2)
-      (fun q => (encPair (encList encUnary) encNat q).length) := by
+      (fun q => (encProd (encList encUnary) encNat q).length) := by
   have hswap := (ComputableInO.snd (encList encUnary) encNat).prod
     (ComputableInO.fst (encList encUnary) encNat)
   refine ((inputSymbol_pair_inO.comp hswap).mono 8 (fun q => ?_) (fun q => ?_)).of_enc_eq
     (fun _ => rfl)
-  · simp only [length_encPair]
-    have hb : (encNat q.2).length + 1 ≤ ((encNat q.2).length + 1) ^ 2 :=
-      Nat.le_self_pow two_ne_zero _
-    have hn := Nat.mul_le_mul_left ((encList encUnary q.1).length + 1) hb
-    nlinarith
+  · simp only [length_encProd]
+    nlinarith [Nat.mul_le_mul_left ((encList encUnary q.1).length + 1)
+      (Nat.le_self_pow two_ne_zero ((encNat q.2).length + 1))]
   · enc_len
 
 end Turing.MultiTapeTM.Universal

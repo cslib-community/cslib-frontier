@@ -5,20 +5,103 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.Encryption.ECB
+import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
+import CslibFrontier.Crypto.Computational.Encryption.ECB
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Tests for ECB mode of a word-level block cipher
+# ECB Mode and Word-Level ECB Tests
 
-Checks word-level ECB encryption and the admissible pairs of Theorem 4.1 on a concrete block
-cipher (equal blocks, too many blocks, a partial final block or unequal lengths make a pair
-inadmissible), and applies the three theorems as a caller does: Theorem 4.1 at the block bounds
-`ℓ = id` and `ℓ = 3`, and equation (4.3) with the reduction's certificate for a PPT adversary.
+Consolidated fixed-domain and word-level ECB mode regression tests.
 -/
 
-public section
+set_option linter.privateModule false
+
+section
+
+namespace Cslib.Tests.ECB
+
+open Cslib Cslib.Crypto Cslib.Crypto.ECB
+
+/-- The ECB cipher of a uniformly random permutation: the key is the permutation itself. -/
+abbrev idealECB (D : Type) : Cipher (Equiv.Perm D) (List D) (List D) :=
+  Cipher.ecb fun π : Equiv.Perm D => π
+
+/-- Against a uniformly random permutation the block-cipher advantage of every adversary is `0`:
+the real and the ideal experiments are the same program. -/
+theorem prpAdvantage_id_eq_zero {D : Type} [Fintype D] [DecidableEq D] (B : PRF.Adversary D D) :
+    PRP.advantage (fun π : Equiv.Perm D => π) B = 0 := by
+  simp [PRP.advantage, PRP.realExperiment, PRF.realExperiment, PRP.idealExperiment]
+
+/-- Theorem 4.1 for the ideal block cipher: on sequences of distinct blocks, ECB of a uniformly
+random permutation is perfectly secure, for every one-time adversary. -/
+example {D σ : Type} [Fintype D] [DecidableEq D] (ℓ : ℕ)
+    (A : TwoStage Unit (MessagePair (List D)) (List D) Bool σ) :
+    Experiment.advantage
+      ((idealECB D).oneTimeExperiment (ProbComp.uniform _) (distinctAdmissible ℓ) A false)
+      ((idealECB D).oneTimeExperiment (ProbComp.uniform _) (distinctAdmissible ℓ) A true) = 0 := by
+  rw [advantage_eq_two_mul_prpAdvantage, prpAdvantage_id_eq_zero, mul_zero]
+
+/-- The restriction to distinct blocks is needed in Theorem 4.1: on `X^{≤2}` the two-block attack
+has advantage `1` against the ECB cipher of a uniformly random permutation of `Fin 2`, while every
+block-cipher adversary has advantage `0` against that permutation (`prpAdvantage_id_eq_zero`). -/
+example :
+    Experiment.advantage
+      ((idealECB (Fin 2)).oneTimeExperiment (ProbComp.uniform _) (admissible 2)
+        (twoBlockAdversary 0 1) false)
+      ((idealECB (Fin 2)).oneTimeExperiment (ProbComp.uniform _) (admissible 2)
+        (twoBlockAdversary 0 1) true) = 1 :=
+  advantage_twoBlockAdversary _ _ le_rfl (by decide)
+
+/-- `2 ≤ ℓ` is needed: with `ℓ = 1` the two-block pair is not admissible and the attack has
+advantage `0`. -/
+example {Key : Type} (E : Key → Equiv.Perm (Fin 2)) (sampleKey : ProbComp Key) :
+    Experiment.advantage
+      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible 1) (twoBlockAdversary 0 1) false)
+      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible 1) (twoBlockAdversary 0 1) true) =
+      0 := by
+  simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, admissible]
+
+/-- `x ≠ y` is needed: with `x = y` the two messages are equal and the attack has advantage `0`. -/
+example {Key : Type} (E : Key → Equiv.Perm (Fin 2)) (sampleKey : ProbComp Key) :
+    Experiment.advantage
+      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible 2) (twoBlockAdversary 0 0) false)
+      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible 2) (twoBlockAdversary 0 0) true) =
+      0 := by
+  simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, MessagePair.select]
+
+/-- A one-block adversary against the identity cipher on `Fin 2`, which tells `[0]` from `[1]`. -/
+def oneBlock : TwoStage Unit (MessagePair (List (Fin 2))) (List (Fin 2)) Bool Unit where
+  choose _ := pure (⟨[0], [1]⟩, ())
+  guess _ c := pure (decide (c[0]? = some 1))
+
+/-- The identity block cipher on `Fin 2`, with a single key. -/
+abbrev idE : Unit → Equiv.Perm (Fin 2) := fun _ => Equiv.refl _
+
+/-- Theorem 4.1 with nonzero sides: `oneBlock` has advantage `1` against ECB of the identity
+cipher, so `ECB.reduction 1 oneBlock` has block-cipher advantage `1 / 2`. -/
+example : 2 * PRP.advantage idE (reduction 1 oneBlock) = 1 := by
+  have hconst (c : Bool) :
+      (Probability.PMF.uniformOfFintype Unit).map (fun _ => c) = PMF.pure c :=
+    PMF.map_const _ _
+  have h₀ : ProbComp.eval ((Cipher.ecb idE).oneTimeExperiment (ProbComp.uniform Unit)
+      (distinctAdmissible 1) oneBlock false) = PMF.pure false := by
+    simp [Cipher.oneTimeExperiment, lrExperiment, oneBlock, Cipher.ecb, distinctAdmissible,
+      hconst]
+  have h₁ : ProbComp.eval ((Cipher.ecb idE).oneTimeExperiment (ProbComp.uniform Unit)
+      (distinctAdmissible 1) oneBlock true) = PMF.pure true := by
+    simp [Cipher.oneTimeExperiment, lrExperiment, oneBlock, Cipher.ecb, distinctAdmissible,
+      hconst]
+  rw [← advantage_eq_two_mul_prpAdvantage, Experiment.advantage, h₀, h₁]
+  simp [Game.advantage, Game.succProbability]
+
+end Cslib.Tests.ECB
+
+end
+
+section
 
 namespace Cslib.Tests.ECBWord
 
@@ -95,4 +178,139 @@ example (E : BlockCipher) {A : Encryption.AdversaryOf (List Bool)} (hA : A.IsPPT
   ⟨E.advantage_demKeyGameOn_ecbEncrypt id A n,
     E.isOraclePPT_ecbToPrpDistinguisher ComputableInPolyTime.id' hA⟩
 
+/-- On `xorCipher` at `n ≥ 1` and `ℓ = fun _ => 2`, `ecbTwoBlockAdversary` is PPT and has
+one-time advantage `1`. -/
+example {n : ℕ} (hn : 1 ≤ n) :
+    xorCipher.ecbTwoBlockAdversary.IsPPT encBits ∧
+    Game.advantage
+      (ProbComp.eval (Encryption.demKeyGameOn (xorCipher.ecbAdmissible fun _ => 2)
+        xorCipher.keyLen xorCipher.ecbEncrypt xorCipher.ecbTwoBlockAdversary false n))
+      (ProbComp.eval (Encryption.demKeyGameOn (xorCipher.ecbAdmissible fun _ => 2)
+        xorCipher.keyLen xorCipher.ecbEncrypt xorCipher.ecbTwoBlockAdversary true n)) = 1 :=
+  ⟨xorCipher.isPPT_ecbTwoBlockAdversary,
+    xorCipher.advantage_demKeyGameOn_ecbTwoBlockAdversary le_rfl hn⟩
+
+/-- `xorCipher` fails one-time semantic security on `ecbAdmissible` at both `ℓ = id` and
+`ℓ = fun _ => 2`. -/
+example :
+    ¬ Encryption.DEMOneTimeKeyINDCPAOn (xorCipher.ecbAdmissible id) encBits xorCipher.keyLen
+        xorCipher.ecbEncrypt ∧
+    ¬ Encryption.DEMOneTimeKeyINDCPAOn (xorCipher.ecbAdmissible fun _ => 2) encBits
+        xorCipher.keyLen xorCipher.ecbEncrypt :=
+  ⟨xorCipher.not_demOneTimeKeyINDCPAOn_ecbEncrypt
+      (((Filter.eventually_ge_atTop 2).mono fun _ hn => ⟨hn, le_trans (by decide) hn⟩).frequently),
+    xorCipher.not_demOneTimeKeyINDCPAOn_ecbEncrypt
+      (((Filter.eventually_ge_atTop 1).mono fun _ hn => ⟨le_rfl, hn⟩).frequently)⟩
+
+/-- Even a secure block cipher (`E.PRP`) with `blockLen = id` fails one-time semantic security on
+`ecbAdmissible` at both `ℓ = id` and `ℓ = fun _ => 2`. -/
+example {E : BlockCipher} (_hE : E.PRP) (hblock : E.blockLen = id) :
+    ¬ Encryption.DEMOneTimeKeyINDCPAOn (E.ecbAdmissible id) encBits E.keyLen E.ecbEncrypt ∧
+    ¬ Encryption.DEMOneTimeKeyINDCPAOn (E.ecbAdmissible fun _ => 2) encBits E.keyLen
+        E.ecbEncrypt :=
+  ⟨E.not_demOneTimeKeyINDCPAOn_ecbEncrypt
+      (((Filter.eventually_ge_atTop 2).mono fun _ hn =>
+        ⟨hn, by simp only [hblock, id_eq]; omega⟩).frequently),
+    E.not_demOneTimeKeyINDCPAOn_ecbEncrypt
+      (((Filter.eventually_ge_atTop 1).mono fun _ hn =>
+        ⟨le_rfl, by simp only [hblock, id_eq]; exact hn⟩).frequently)⟩
+
+/-- Necessity of `2 ≤ ℓ n`: at `ℓ = fun _ => 1`, ECB of any secure block cipher is one-time
+semantically secure on `ecbAdmissible` (§4.1.4, pp. 102, 104). -/
+example {E : BlockCipher} (hE : E.PRP) :
+    Encryption.DEMOneTimeKeyINDCPAOn (E.ecbAdmissible fun _ => 1) encBits E.keyLen E.ecbEncrypt :=
+  hE.ecb_demOneTimeKeyINDCPAOn_one
+
+/-- The degenerate block cipher on `0`-bit blocks, demonstrating necessity of `1 ≤ E.blockLen n` in
+`not_demOneTimeKeyINDCPAOn_ecbEncrypt`. -/
+private def zeroBlockCipher : BlockCipher where
+  keyLen := id
+  blockLen := fun _ => 0
+  keyLen_polyTime := ComputableInPolyTime.id'
+  blockLen_polyTime := ComputableInPolyTime.const 0
+  encrypt _ _ _ := []
+  decrypt _ _ _ := []
+  encrypt_polyTime := ComputableInPolyTime.const []
+  decrypt_polyTime := ComputableInPolyTime.const []
+  length_encrypt _ _ _ _ _ := rfl
+  length_decrypt _ _ _ _ _ := rfl
+  decrypt_encrypt _ _ _ _ hblock := List.length_eq_zero_iff.mp hblock ▸ rfl
+  encrypt_decrypt _ _ _ _ hblock := List.length_eq_zero_iff.mp hblock ▸ rfl
+
+/-- At `blockLen = 0`, any non-empty message fails `blockPairValid 0`, and `zeroBlockCipher` is a
+`PRP` that still satisfies `DEMOneTimeKeyINDCPAOn (zeroBlockCipher.ecbAdmissible fun _ => 2)`. -/
+example :
+    blockPairValid 0 [false] [true] = false ∧
+    zeroBlockCipher.PRP ∧
+    Encryption.DEMOneTimeKeyINDCPAOn (zeroBlockCipher.ecbAdmissible fun _ => 2) encBits
+      zeroBlockCipher.keyLen zeroBlockCipher.ecbEncrypt := by
+  refine ⟨by decide, fun D _ => ?_, fun A _ => ?_⟩
+  · have hgame (n : ℕ) :
+        ProbComp.eval (zeroBlockCipher.prpRealGame D n) =
+          ProbComp.eval (prpIdealGame zeroBlockCipher.blockLen D n) := by
+      simp [BlockCipher.prpRealGame, BlockCipher.prpOracle, prpIdealGame, randomPermOracle,
+        randomFunctionOracle, zeroBlockCipher, PMF.bind_const]
+    have hzero : (fun n => Game.advantage
+        (ProbComp.eval (zeroBlockCipher.prpRealGame D n))
+        (ProbComp.eval (prpIdealGame zeroBlockCipher.blockLen D n))) = fun _ => 0 := by
+      ext n
+      simp [hgame n, Game.advantage]
+    rw [hzero]
+    exact negligible_zero
+  · have hgame (n : ℕ) :
+        Encryption.demKeyGameOn (zeroBlockCipher.ecbAdmissible fun _ => 2) zeroBlockCipher.keyLen
+            zeroBlockCipher.ecbEncrypt A false n =
+          Encryption.demKeyGameOn (zeroBlockCipher.ecbAdmissible fun _ => 2) zeroBlockCipher.keyLen
+            zeroBlockCipher.ecbEncrypt A true n := by
+      have henc (k m : List Bool) : zeroBlockCipher.ecbEncrypt n k m = pure [] := by
+        simp [BlockCipher.ecbEncrypt, BlockCipher.ecbBlocks, zeroBlockCipher]
+      simp only [Encryption.demKeyGameOn, henc]
+    have hzero : (fun n => Game.advantage
+        (ProbComp.eval (Encryption.demKeyGameOn (zeroBlockCipher.ecbAdmissible fun _ => 2)
+          zeroBlockCipher.keyLen zeroBlockCipher.ecbEncrypt A false n))
+        (ProbComp.eval (Encryption.demKeyGameOn (zeroBlockCipher.ecbAdmissible fun _ => 2)
+          zeroBlockCipher.keyLen zeroBlockCipher.ecbEncrypt A true n))) = fun _ => 0 := by
+      ext n
+      simp [hgame n, Game.advantage]
+    rw [hzero]
+    exact negligible_zero
+
+/-- External-module unfolding witnesses for `ecbTwoBlockAdversary`, `ecbToPrpDistinguisher`,
+`ecbTypedAdversary`, and `ecbKeyPerm`. -/
+example (E : BlockCipher) (n : ℕ) (pk st ct : List Bool) :
+    E.ecbTwoBlockAdversary.choose n pk = pure ((List.replicate (2 * E.blockLen n) false,
+      List.replicate (E.blockLen n) false ++ List.replicate (E.blockLen n) true), []) ∧
+    E.ecbTwoBlockAdversary.guess n st ct =
+      pure (decide (ct.take (E.blockLen n) = ct.drop (E.blockLen n))) :=
+  ⟨rfl, rfl⟩
+
+example (E : BlockCipher) (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool)) (n : ℕ)
+    (aux st : List Bool) (c : List (BitString (E.blockLen n))) (k : BitString (E.keyLen n)) :
+    E.ecbToPrpDistinguisher ℓ A n aux =
+      ProbOracleComp.simulate
+        (fun x : BitString (E.blockLen n) =>
+          BitString.ofList _ <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+              ((), List.ofFn x))
+        (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n)) ∧
+    (E.ecbTypedAdversary ℓ A n).guess st c = A.guess n st (c.flatMap List.ofFn) ∧
+    E.ecbKeyPerm n k = E.permEquiv n (List.ofFn k) List.length_ofFn :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- External-module witnesses for the word-to-typed and two-block evaluation bridges. -/
+example (E : BlockCipher) (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool)) (n : ℕ)
+    (bit : Bool) (hℓ : 2 ≤ ℓ n) (hw : 1 ≤ E.blockLen n) :
+    ProbComp.eval (E.prpRealGame (E.ecbToPrpDistinguisher ℓ A) n) =
+      ProbComp.eval (PRP.realExperiment (E.ecbKeyPerm n)
+        (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n))) ∧
+    prpIdealGame E.blockLen (E.ecbToPrpDistinguisher ℓ A) n =
+      PRP.idealExperiment (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n)) ∧
+    ProbComp.eval (Encryption.demKeyGameOn (E.ecbAdmissible ℓ) E.keyLen E.ecbEncrypt
+        E.ecbTwoBlockAdversary bit n) = PMF.pure (!bit) :=
+  ⟨E.eval_prpRealGame_ecbToPrpDistinguisher ℓ A n,
+    E.prpIdealGame_ecbToPrpDistinguisher ℓ A n,
+    E.eval_demKeyGameOn_ecbTwoBlockAdversary hℓ hw bit⟩
+
 end Cslib.Tests.ECBWord
+
+end

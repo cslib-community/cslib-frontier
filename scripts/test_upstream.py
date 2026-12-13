@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -338,6 +339,267 @@ class UpstreamExportTests(unittest.TestCase):
         )
         self.assertNotEqual(res2.returncode, 0)
         self.assertFalse(marker_file.exists())
+
+    def test_closure_flag_exports_candidate_chain_and_extracts_bib(self) -> None:
+        self.write_local(
+            "references.bib",
+            "@book{AroraBarak09,\n  title = {Computational Complexity}\n}\n\n"
+            "@book{Unused2020,\n  title = {Unused}\n}\n",
+        )
+        self.write_local(
+            "CslibFrontier/Computability/Leaf.lean",
+            "module\n-- upstream: candidate\n\n"
+            "public import CslibFrontier.Init\n"
+            "import CslibFrontier.Foundations.SubmittedDep\n\n"
+            "/-!\n# Leaf helper\n\nCites [AroraBarak09].\n-/\n",
+        )
+        self.write_local(
+            "CslibFrontier/Computability/Top.lean",
+            "module\n-- upstream: candidate\n\n"
+            "public import CslibFrontier.Computability.Leaf\n\n"
+            "/-!\n# Top theorem\n-/\n",
+        )
+        bib_out = self.base / "needed.bib"
+        code, out, err = self.run_upstream(
+            "--no-mk-all",
+            "--closure",
+            "--emit-bib",
+            str(bib_out),
+            "CslibFrontier.Computability.Top",
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue((self.cslib / "Cslib/Computability/Leaf.lean").is_file())
+        self.assertTrue((self.cslib / "Cslib/Computability/Top.lean").is_file())
+        # Submitted dependency is already in flight upstream, not re-exported.
+        self.assertFalse((self.cslib / "Cslib/Foundations/SubmittedDep.lean").exists())
+        bib_text = bib_out.read_text(encoding="utf-8")
+        self.assertIn("@book{AroraBarak09,", bib_text)
+        self.assertNotIn("Unused2020", bib_text)
+
+    def test_closure_flag_refuses_mathlib_and_vendored_blockers(self) -> None:
+        self.write_local(
+            "CslibFrontier/Foundations/MlDep.lean",
+            "module\n-- upstream: candidate (Mathlib, `Mathlib/Data/Nat/Basic.lean`)\n\n"
+            "public import CslibFrontier.Init\n",
+        )
+        self.write_local(
+            "CslibFrontier/Computability/NeedsMl.lean",
+            "module\n-- upstream: candidate\n\nimport CslibFrontier.Foundations.MlDep\n",
+        )
+        code, out, err = self.run_upstream(
+            "--no-mk-all", "--closure", "CslibFrontier.Computability.NeedsMl"
+        )
+        self.assertNotEqual(code, 0, out + err)
+        self.assertIn("mathlib-candidate", err)
+        self.assertFalse((self.cslib / "Cslib/Computability/NeedsMl.lean").exists())
+
+    def test_out_dir_stages_without_cslib_checkout_and_strips_multiline_marker(self) -> None:
+        self.write_local(
+            "CslibFrontier/Computability/Wrapped.lean",
+            "module\n"
+            "-- upstream: candidate (follow-up after\n"
+            "-- upstream refactor)\n"
+            "-- vendored: keep adaptation comment\n\n"
+            "public import CslibFrontier.Init\n",
+        )
+        stage = self.base / "stage"
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = upstream.main(
+                ["--out-dir", str(stage), "CslibFrontier.Computability.Wrapped"],
+                root=self.repo,
+            )
+        self.assertEqual(code, 0, out.getvalue() + err.getvalue())
+        staged = (stage / "Cslib/Computability/Wrapped.lean").read_text(encoding="utf-8")
+        self.assertNotIn("-- upstream:", staged)
+        self.assertNotIn("upstream refactor)", staged)
+        self.assertIn("-- vendored: keep adaptation comment\n", staged)
+        self.assertIn("public import Cslib.Init\n", staged)
+
+    def test_planner_and_prepare_mathlib_subcommands_delegate_cleanly(self) -> None:
+        self.write_local(
+            "CslibFrontier/Foundations/MlNew.lean",
+            "/-\nCopyright (c) 2026 Test Author. All rights reserved.\n"
+            "Released under Apache 2.0 license as described in the file LICENSE.\n"
+            "Authors: Test Author\n-/\n\n"
+            "module\n"
+            "-- upstream: candidate (Mathlib, a new file `Mathlib/Data/Finset/NewLemma.lean`)\n\n"
+            "public import CslibFrontier.Init\n"
+            "public import Mathlib.Data.Finset.Basic\n",
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = upstream.main(["summary", "--json"], root=self.repo)
+        self.assertEqual(code, 0)
+        summary = json.loads(out.getvalue())
+        self.assertEqual(summary["marker_census"]["mathlib-candidate"]["modules"], 1)
+
+        out2 = io.StringIO()
+        with contextlib.redirect_stdout(out2):
+            code2 = upstream.main(["plan", "leaves", "--target", "mathlib", "--json"], root=self.repo)
+        self.assertEqual(code2, 0)
+        leaves = json.loads(out2.getvalue())
+        self.assertEqual(leaves["leaves"][0]["module"], "CslibFrontier.Foundations.MlNew")
+
+        stage = self.base / "ml-stage"
+        out3 = io.StringIO()
+        with contextlib.redirect_stdout(out3):
+            code3 = upstream.main(
+                [
+                    "prepare-mathlib",
+                    "--out-dir",
+                    str(stage),
+                    "CslibFrontier.Foundations.MlNew",
+                ],
+                root=self.repo,
+            )
+        self.assertEqual(code3, 0, out3.getvalue())
+        exported = (stage / "Mathlib/Data/Finset/NewLemma.lean").read_text(encoding="utf-8")
+        self.assertIn("Authors: Test Author", exported)
+        self.assertIn("public import Mathlib.Data.Finset.Basic\n", exported)
+        self.assertNotIn("CslibFrontier", exported)
+
+    def test_closure_stops_at_submitted_boundary_and_emit_bib_handles_missing_bib(self) -> None:
+        # SubmittedDep locally imports both a vendored module and a candidate helper.
+        self.write_local(
+            "CslibFrontier/Foundations/VendoredUnderSub.lean",
+            "module\n-- upstream: vendored crei:crei/tidy @7f7c0696\n",
+        )
+        self.write_local(
+            "CslibFrontier/Foundations/SubmittedDep.lean",
+            "module\n-- upstream: submitted #999 @deadbeef\n\n"
+            "public import CslibFrontier.Init\n"
+            "import CslibFrontier.Foundations.VendoredUnderSub\n"
+            "import CslibFrontier.Foundations.CandidateDep\n",
+        )
+        self.write_local(
+            "CslibFrontier/Crypto/Inversion.lean",
+            "module\n-- upstream: candidate\n\n"
+            "public import CslibFrontier.Foundations.SubmittedDep\n\n"
+            "/-!\n# Inversion\n\nCites [AroraBarak09] without a references.bib file.\n-/\n",
+        )
+        bib_out = self.base / "empty.bib"
+        code, out, err = self.run_upstream(
+            "--no-mk-all",
+            "--closure",
+            "--emit-bib",
+            str(bib_out),
+            "CslibFrontier.Crypto.Inversion",
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue((self.cslib / "Cslib/Crypto/Inversion.lean").is_file())
+        self.assertFalse((self.cslib / "Cslib/Foundations/CandidateDep.lean").exists())
+        self.assertFalse((self.cslib / "Cslib/Foundations/SubmittedDep.lean").exists())
+        self.assertIn("wrote 0 bibliography entry(ies)", out)
+        self.assertEqual(bib_out.read_text(encoding="utf-8"), "")
+
+    def test_upstream_markers_joins_wrapped_lines_and_handles_unclosed_block_comment(self) -> None:
+        text = (
+            "module\n"
+            "-- upstream: candidate (redo of cslib #1101;\n"
+            "-- needs #1067 and (nested)\n"
+            "--\n"
+            "-- continuation)\n"
+            "-- vendored: keep this separate\n"
+            "/-!\n-- upstream: candidate (inside docstring)\n-/\n"
+            "-- upstream: submitted #42 @abcdef0 (wrapped\n"
+            "-- note here)\n"
+        )
+        self.assertEqual(
+            upstream.upstream_markers(text),
+            [
+                "candidate (redo of cslib #1101; needs #1067 and (nested) continuation)",
+                "submitted #42 @abcdef0 (wrapped note here)",
+            ],
+        )
+        unclosed = "-- first\n/- unclosed trailing comment\n"
+        spans = upstream.comment_spans(unclosed, code=" " * len(unclosed))
+        self.assertEqual(spans, [(0, 8), (9, len(unclosed))])
+
+    def test_private_import_does_not_terminate_header_scanning_or_skip_rewriting(self) -> None:
+        text = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "private import Mathlib.Data.Nat.Basic\n"
+            "public import CslibFrontier.Init\n"
+            "private import CslibFrontier.Foundations.SubmittedDep\n"
+            "private meta import all CslibFrontier.Foundations.SubmittedDep\n"
+            "private /- note -/ import CslibFrontier.Init\n\n"
+            "private def body : String := \"import CslibFrontier.Foundations.CandidateDep\"\n"
+        )
+        self.write_local("CslibFrontier/Computability/PrivateImports.lean", text)
+        code, out, err = self.run_upstream(
+            "--no-mk-all", "CslibFrontier.Computability.PrivateImports"
+        )
+        self.assertEqual(code, 0, out + err)
+        exported = (self.cslib / "Cslib/Computability/PrivateImports.lean").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("private import Mathlib.Data.Nat.Basic\n", exported)
+        self.assertIn("public import Cslib.Init\n", exported)
+        self.assertIn("private import Cslib.Foundations.SubmittedDep\n", exported)
+        self.assertIn("private meta import all Cslib.Foundations.SubmittedDep\n", exported)
+        self.assertIn("private /- note -/ import Cslib.Init\n", exported)
+        # Body string literal after `private def` must stay untouched.
+        self.assertIn('"import CslibFrontier.Foundations.CandidateDep"', exported)
+
+    def test_private_import_cannot_bypass_unmerged_dependency_check(self) -> None:
+        for i, header in enumerate((
+            "private import CslibFrontier.Foundations.CandidateDep\n",
+            "private meta import all CslibFrontier.Foundations.CandidateDep\n",
+            "private import Mathlib.Data.Nat.Basic\n"
+            "public import CslibFrontier.Foundations.CandidateDep\n",
+        )):
+            with self.subTest(header=header):
+                self.write_local(
+                    f"CslibFrontier/Computability/PrivBlocked{i}.lean",
+                    "module\n-- upstream: candidate\n" + header,
+                )
+                code, out, err = self.run_upstream(
+                    "--no-mk-all", f"CslibFrontier.Computability.PrivBlocked{i}"
+                )
+                self.assertNotEqual(code, 0, out + err)
+                self.assertIn("CslibFrontier.Foundations.CandidateDep", err)
+                self.assertFalse(
+                    (self.cslib / f"Cslib/Computability/PrivBlocked{i}.lean").exists()
+                )
+
+    def test_vendored_and_submitted_regexes_reject_traversal_flags_and_newlines(self) -> None:
+        for good in (
+            "vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted; see ...)",
+            "vendored alice:v1.2.3/feat_1 @ABCDEF12 (note)",
+            "subset of bob/topic.1 @1234567",
+            "vendored owner:foo.locked @1234567",
+        ):
+            with self.subTest(good=good):
+                self.assertIsNotNone(upstream.VENDORED_RE.match(good))
+                self.assertIsNotNone(upstream.VENDORED_RE.fullmatch(good))
+
+        for bad in (
+            "vendored ..:branch @1234567",
+            "vendored .:branch @1234567",
+            "vendored a..b:branch @1234567",
+            "vendored --flag:branch @1234567",
+            "vendored -owner:branch @1234567",
+            "vendored owner:--upload-pack @1234567",
+            "vendored owner:-branch @1234567",
+            "vendored owner:a/../b @1234567",
+            "vendored owner:a..b @1234567",
+            "vendored owner:a/-b @1234567",
+            "vendored owner:.hidden @1234567",
+            "vendored owner:trailing. @1234567",
+            "vendored owner:branch.lock @1234567",
+            "vendored owner:a/b.lock/c @1234567",
+            "vendored --foo @1234567",
+            "vendored ../escape @1234567",
+            "vendored owner:branch @1234567\n",
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(upstream.VENDORED_RE.match(bad))
+
+        self.assertIsNotNone(upstream.SUBMITTED_RE.match("submitted #12 @ABCDEF1 (note)"))
+        self.assertIsNone(upstream.SUBMITTED_RE.match("submitted #12 @abcdef1\n"))
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.Entropy.Guessing
 public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.Data.List.GetD
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -20,21 +21,28 @@ import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Guessing advantage and key derivation in the random-oracle model
 
-Formalizes [BonehShoup2023], Section 8.10.1 (Attack Game 8.3 and its first and third motivating
-examples, pp. 325–326, together with the independent uniform-component case matching Attack Game
-11.3 in Section 11.5.2, pp. 448–449) and Section 8.10.2 (the list-guessing game, the
-list-to-singleton reduction, and the two advantage bounds and list-length bound of Theorem 8.10 on
-pp. 331–332 for wrappers `roToListGuess` and `roToGuess` that sample the whole oracle table
-`S → T` eagerly; the elementary lazy-simulation wrapper remains open), built on top of
-`Cslib.Crypto.KeyDerivation.realOutput` and `idealOutput`.
+Formalizes the guessing games of [BonehShoup2023], Section 8.10.1 (Attack Game 8.3 and its first
+and third motivating examples, pp. 325–326, together with the independent uniform-component case
+matching Attack Game 11.3 in Section 11.5.2, pp. 448–449) and the list-guessing game and
+list-to-singleton reduction of Section 8.10.2, built on top of
+`Cslib.Crypto.KeyDerivation.realOutput` and `idealOutput`. Its random-oracle bounds are steps
+toward Theorem 8.10 (pp. 331–332), not the cited result: the reductions `roToListGuess` and
+`roToGuess` sample the whole oracle table `uniformOfFintype (S → T)` eagerly, so they are not the
+theorem's elementary wrappers, and the asymptotic transfer assumes guessing hardness against
+unbounded guessers. See
+`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` for the elementary
+lazy-simulation wrappers `lazyROToListGuess` and `lazyROToGuess` and computational Theorem 8.10
+over general encoded finite secret and digest families.
 
 ## Relation to `CslibFrontier/Probability/Entropy/Guessing.lean`
 
@@ -67,19 +75,25 @@ nonempty (with no finiteness assumption on `X`).
    index draw below `Q` (`Fin.val <$> ProbComp.unifFin (Q - 1)`) and defaults to
    `Classical.arbitrary S` past the end of `B`'s list, holding for every `Q : ℕ` including
    `Q = 0` (unlike `ListCDH.listCDHToCDH`, which takes the index sampler as an argument so
-   `listCDHToCDHAdversary` can carry an efficiency certificate; an efficient wrapper will likewise
-   need a parameterized or binary-width sampler).
-4. **Information-theoretic asymptotic bound over query budgets; honest milestone scope.**
+   `listCDHToCDHAdversary` can carry an efficiency certificate; the certified wrapper in
+   `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` uses
+   `ProbComp.sampleModIndex`).
+4. **Information-theoretic asymptotic bound over query budgets; computational companion.**
    The book's Theorem 8.10 states that `B` and `B'` are elementary wrappers around `D`. Here
    `roToListGuess` and `roToGuess` sample the whole oracle table `S → T` eagerly in `ProbComp`,
-   which is not polynomial time when `S` is exponential, so the theorem's elementary-wrapper
-   claim remains open. Accordingly, `negligible_roAdvantage_of_negligible_guessAdvantage` takes
+   which is not polynomial time when `S` is exponential, so they are not the elementary wrappers of
+   Theorem 8.10. Accordingly, `negligible_roAdvantage_of_statisticalGuessHard` takes
    `PolynomiallyBounded Q`, `(D n).IsOracleQueryBounded (Q n)`, and a guessing assumption
    `∀ A, Negligible …` ranging over all guessers with no efficiency bound, covering
-   information-theoretically unpredictable sources (including Attack Game 11.3 in §11.5.2,
-   pp. 448–449); applying a computational guessing assumption (such as the fourth example of
-   §8.10.1, p. 326, or CDH in Theorem 11.4 of §11.5.1, p. 446) requires an efficient
-   lazy-simulation wrapper with a polynomial-time certificate, which remains open.
+   information-theoretically unpredictable sources but not computationally unpredictable ones such
+   as the fourth example of §8.10.1 (pp. 325–326). Attack Game 11.3 in §11.5.2 (pp. 448–449) is
+   such a source only when `(Fintype.card Y)⁻¹` is negligible: the hidden uniform component in `Y`
+   is guessed with probability `(Fintype.card Y)⁻¹`
+   (`guessAdvantage_bind_uniformOfFintype_fst_le`), which is `1` when `Y` is a singleton. The
+   certified elementary lazy-simulation wrappers `lazyROToListGuess` and `lazyROToGuess` over
+   general encoded finite secret and digest families against computational unpredictability
+   (§8.10.1, fourth example, p. 326) are in
+   `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational`.
 
 ## Main definitions
 
@@ -91,8 +105,9 @@ nonempty (with no finiteness assumption on `X`).
 * `Cslib.Crypto.KeyDerivation.RODistinguisher`, `RODistinguisher.IsOracleQueryBounded`,
   `roRealOutput`, `roIdealOutput`, `roAdvantage`: key derivation in the random-oracle model and
   `Dist^{ro}adv[D, sample, info]`.
-* `Cslib.Crypto.KeyDerivation.roToListGuess`, `roToGuess`: the list-guessing and
-  singleton-guessing wrappers of Theorem 8.10 (with eager table sampling).
+* `Cslib.Crypto.KeyDerivation.roToListGuess`, `roToGuess`: the eager-table list-guessing and
+  singleton-guessing wrappers for Theorem 8.10 (not the elementary wrappers; see
+  `lazyROToListGuess` and `lazyROToGuess` in `RandomOracle.Computational`).
 
 ## Main results
 
@@ -107,9 +122,11 @@ nonempty (with no finiteness assumption on `X`).
   reduction.
 * `Cslib.Crypto.KeyDerivation.length_le_of_mem_support_roToListGuess`,
   `roAdvantage_le_listGuessAdvantage`, `roAdvantage_le_mul_guessAdvantage`,
-  `negligible_roAdvantage_of_negligible_guessAdvantage`: the output-size, list-guessing,
-  singleton-guessing, and asymptotic bounds of Theorem 8.10 for wrappers that sample the whole
-  oracle table eagerly (the elementary lazy-simulation wrapper remains open).
+  `negligible_roAdvantage_of_statisticalGuessHard`: the output-size, list-guessing,
+  singleton-guessing, and information-theoretic asymptotic bounds for the eager-table wrappers,
+  steps toward Theorem 8.10 and not the cited result (see `lazyROToListGuess` and `lazyROToGuess`
+  in `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` for the
+  elementary lazy-simulation wrappers over general encoded finite secret and digest families).
 
 ## References
 
@@ -166,9 +183,9 @@ theorem guessOutput_pure_apply_true [DecidableEq S] (sample : PMF S) (info : S �
   rw [guessOutput_apply_true, PMF.toOuterMeasure_map_apply,
     Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
   refine tsum_congr fun s => ?_
-  by_cases hs : g (info s) = s
+  rcases eq_or_ne (g (info s)) s with hs | hs
   · simp [hs]
-  · simp [hs, Ne.symm hs]
+  · simp [hs, hs.symm]
 
 /-- The maximum a posteriori estimator `Cslib.Probability.PMF.maxPosteriorGuess` of the joint
 distribution of `(info s, s)` maximizes `guessAdvantage` among all randomized guessing
@@ -186,26 +203,17 @@ theorem guessAdvantage_le_pure_maxPosteriorGuess [Fintype S] [DecidableEq S] [No
         (joint.map Prod.fst).bind fun x =>
           (Probability.PMF.conditionalSnd joint x).bind fun s =>
             (ProbComp.eval (B x)).bind fun s' => PMF.pure (decide (s' = s)) := by
-    have h1 : guessOutput sample info B =
-        joint.bind fun z =>
-          (ProbComp.eval (B z.1)).bind fun s' => PMF.pure (decide (s' = z.2)) := by
-      simp only [pmf_norm, joint, guessOutput]
-    rw [h1]
-    conv_lhs => rw [← Probability.PMF.bind_conditionalSnd joint]
-    simp only [pmf_norm]
+    trans joint.bind fun z =>
+        (ProbComp.eval (B z.1)).bind fun s' => PMF.pure (decide (s' = z.2))
+    · simp only [pmf_norm, joint, guessOutput]
+    · conv_lhs => rw [← Probability.PMF.bind_conditionalSnd joint]
+      simp only [pmf_norm]
   rw [hrew A, hrew (fun x => pure (Probability.PMF.maxPosteriorGuess joint x))]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun x _ => ?_
   pmf_hoist (ProbComp.eval (A x))
   refine Probability.PMF.bind_apply_le_on_support _ fun s' _ => ?_
   rw [Probability.PMF.bind_pure_decide_eq_apply_true]
-  have hrhs :
-      ((Probability.PMF.conditionalSnd joint x).bind fun s =>
-        (ProbComp.eval (pure (Probability.PMF.maxPosteriorGuess joint x))).bind fun s'' =>
-          PMF.pure (decide (s'' = s))) true =
-        Probability.PMF.conditionalSnd joint x (Probability.PMF.maxPosteriorGuess joint x) := by
-    simp
-  rw [hrhs]
-  exact Probability.PMF.conditionalSnd_le_conditionalSnd_maxPosteriorGuess joint x s'
+  simpa using Probability.PMF.conditionalSnd_le_conditionalSnd_maxPosteriorGuess joint x s'
 
 /-- Every randomized guessing adversary in Attack Game 8.3 has advantage at most one minus the
 error probability of `Cslib.Probability.PMF.maxPosteriorGuess` on `(info s, s)`. -/
@@ -217,26 +225,19 @@ theorem guessAdvantage_le_one_sub_errorProb_maxPosteriorGuess [Fintype S] [Decid
           z.2}).toReal := by
   refine (NNReal.coe_le_coe.mpr (guessAdvantage_le_pure_maxPosteriorGuess sample info A)).trans ?_
   set joint : PMF (X × S) := sample.map fun s => (info s, s)
-  rw [guessAdvantage, Game.coe_succProbability, guessOutput_pure_apply_true]
-  have hcompl :
-      {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2}ᶜ =
-        {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 ≠ z.2} := by
-    ext z
-    simp
-  have hadd := Probability.PMF.toOuterMeasure_toReal_add_compl joint
-    {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2}
-  rw [hcompl] at hadd
-  linarith
+  rw [guessAdvantage, Game.coe_succProbability, guessOutput_pure_apply_true,
+    show {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2} =
+      {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 ≠ z.2}ᶜ from
+        Set.ext fun _ => by simp,
+    Probability.PMF.toOuterMeasure_toReal_compl]
 
 /-- If every secret has probability at most `mass` and `info` takes values in a finite type `X`,
 every guessing adversary has advantage at most `|X| * mass`. -/
 theorem guessAdvantage_le_card_mul_of_mass_le [DecidableEq S] [Fintype X] (sample : PMF S)
     (info : S → X) {mass : ℝ≥0} (hmass : ∀ s, sample s ≤ mass) (A : GuessAdversary X S) :
     guessAdvantage sample info A ≤ Fintype.card X * mass := by
-  unfold guessAdvantage Game.succProbability
-  refine (ENNReal.toNNReal_mono (b := (Fintype.card X : ℝ≥0∞) * mass)
-    (by finiteness) ?_).trans_eq (by simp)
-  rw [guessOutput_apply_true]
+  rw [guessAdvantage, Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul,
+    ENNReal.coe_natCast, guessOutput_apply_true]
   simpa using Probability.PMF.tsum_mul_apply_le_card_mul sample hmass info Finset.univ
     (fun _ => Finset.mem_univ _) (fun x => ProbComp.eval (A x))
 
@@ -247,11 +248,9 @@ theorem guessAdvantage_uniformOfFintype_const [Fintype S] [DecidableEq S] [Nonem
     (x₀ : X) (A : GuessAdversary X S) :
     guessAdvantage (uniformOfFintype S) (fun _ => x₀) A = (Fintype.card S : ℝ≥0)⁻¹ := by
   unfold guessAdvantage Game.succProbability
-  have htrue : guessOutput (uniformOfFintype S) (fun _ => x₀) A true =
-      (Fintype.card S : ℝ≥0∞)⁻¹ := by
-    rw [guessOutput_apply_true]
-    simp only [PMF.uniformOfFintype_apply, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
-  rw [htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  rw [guessOutput_apply_true]
+  simp only [PMF.uniformOfFintype_apply, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one,
+    ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
 /-- When the secret is a pair `(x, y)` whose second component is drawn uniformly from `Y`
 independently of the leaked first component `x` ([BonehShoup2023], Attack Game 11.3 in §11.5.2,
@@ -260,9 +259,8 @@ theorem guessAdvantage_bind_uniformOfFintype_fst_le [DecidableEq X] [Fintype Y] 
     [Nonempty Y] (p : PMF X) (A : GuessAdversary X (X × Y)) :
     guessAdvantage (p.bind fun x => (uniformOfFintype Y).map (x, ·)) Prod.fst A ≤
       (Fintype.card Y : ℝ≥0)⁻¹ := by
-  unfold guessAdvantage Game.succProbability
-  rw [← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv]
-  refine ENNReal.toNNReal_mono (by finiteness) ?_
+  rw [guessAdvantage, Game.succProbability_le_iff_apply_true_le,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
   simp only [pmf_norm, guessOutput]
   refine Probability.PMF.bind_apply_le_on_support p fun x _ => ?_
   pmf_hoist (ProbComp.eval (A x))
@@ -280,9 +278,8 @@ theorem guessAdvantage_uniformOfFintype_take_le (k m : ℕ)
       (Fin.take k (Nat.le_add_right k m)) A ≤ 1 / 2 ^ m := by
   let e : BitString k × BitString m ≃ BitString (k + m) := Fin.appendEquiv k m
   have htake (p : BitString k × BitString m) :
-      Fin.take k (Nat.le_add_right k m) (e p) = p.1 := by
-    ext i
-    simp [e, Fin.appendEquiv, Fin.take_apply]
+      Fin.take k (Nat.le_add_right k m) (e p) = p.1 :=
+    funext fun i => by simp [e, Fin.appendEquiv, Fin.take_apply]
   have heq :
       guessAdvantage (uniformOfFintype (BitString (k + m)))
         (Fin.take k (Nat.le_add_right k m)) A =
@@ -296,9 +293,8 @@ theorem guessAdvantage_uniformOfFintype_take_le (k m : ℕ)
     pmf_swap with p s'
     exact congrArg PMF.pure (decide_eq_decide.mpr e.symm_apply_eq.symm)
   rw [heq]
-  have h := guessAdvantage_bind_uniformOfFintype_fst_le (uniformOfFintype (BitString k))
-    (fun x => e.symm <$> A x)
-  simpa [BitString, one_div] using h
+  simpa [BitString, one_div] using guessAdvantage_bind_uniformOfFintype_fst_le
+    (uniformOfFintype (BitString k)) (fun x => e.symm <$> A x)
 
 /-! ### 2. List guessing game and list-to-singleton reduction (§8.10.2, p. 331) -/
 
@@ -336,10 +332,9 @@ theorem listGuessAdvantage_le_mul_guessAdvantage [DecidableEq S] [Nonempty S] (s
     (hB : ∀ x, ∀ l ∈ (ProbComp.eval (B x)).support, l.length ≤ Q) :
     listGuessAdvantage sample info B ≤
       Q * guessAdvantage sample info (listGuessToGuess Q B) := by
-  unfold listGuessAdvantage guessAdvantage Game.succProbability
-  rw [← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-    (PMF.apply_ne_top _ _)) ?_
+  rw [listGuessAdvantage, Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul,
+    ENNReal.coe_natCast, guessAdvantage, Game.succProbability,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
   simp only [pmf_norm, ProbComp.eval_unifFin, listGuessOutput, guessOutput, listGuessToGuess]
   refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun s => ?_
   refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun l hl => ?_
@@ -347,16 +342,13 @@ theorem listGuessAdvantage_le_mul_guessAdvantage [DecidableEq S] [Nonempty S] (s
   rcases Nat.eq_zero_or_pos Q with rfl | hQ
   · simp [List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)]
   · obtain ⟨m, rfl⟩ : ∃ m, Q = m + 1 := ⟨Q - 1, (Nat.sub_add_cancel hQ).symm⟩
-    rw [Nat.add_sub_cancel]
-    have hmap :
-        ((uniformOfFintype (Fin (m + 1))).bind fun i =>
-          PMF.pure (decide (l.getD i.1 (Classical.arbitrary S) = s))) =
+    rw [Nat.add_sub_cancel,
+      show ((uniformOfFintype (Fin (m + 1))).bind fun i =>
+        PMF.pure (decide (l.getD i.val (Classical.arbitrary S) = s))) =
         ((uniformOfFintype (Fin (m + 1))).map
-          (fun i : Fin (m + 1) => l.getD i.1 (Classical.arbitrary S))).bind
-          fun s' => PMF.pure (decide (s' = s)) := by
-      rw [PMF.bind_map]
-      rfl
-    rw [hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
+          (fun i : Fin (m + 1) => l.getD i.val (Classical.arbitrary S))).bind
+          fun s' => PMF.pure (decide (s' = s)) by rw [PMF.bind_map]; rfl,
+      Probability.PMF.bind_pure_decide_eq_apply_true']
     by_cases hs : s ∈ l
     · have htake : s ∈ l.take (m + 1) := by rwa [List.take_of_length_le hlen]
       calc (PMF.pure (decide (s ∈ l))) true = 1 := by simp [hs]
@@ -402,11 +394,13 @@ advantage of `D` between `(info s, O(s))` and `(info s, t)` when `O : S → T` i
     (sample : PMF S) (info : S → X) (D : RODistinguisher X S T) : ℝ≥0 :=
   Game.advantage (roRealOutput sample info D) (roIdealOutput sample info D)
 
-/-- The list-guessing wrapper `B` for Theorem 8.10 ([BonehShoup2023], §8.10.2, pp. 331–332):
-given `x = info s`, sample a random oracle `table : S → T` and an independent key `t : T`, run
-`D x t` against `table`, and output the list of points at which `D x t` queried `table`. Because it
-samples the whole oracle table `S → T` eagerly in `ProbComp`, this gives the wrapper's law
-without Theorem 8.10's claim that `B` is elementary (which remains open). -/
+/-- Eager-table (`uniformOfFintype (S → T)`) list-guessing wrapper `B` for Theorem 8.10
+([BonehShoup2023], §8.10.2, pp. 331–332): given `x = info s`, sample a random oracle
+`table : S → T` and an independent key `t : T`, run `D x t` against `table`, and output the list of
+points at which `D x t` queried `table`. Because it samples the whole oracle table `S → T` eagerly
+in `ProbComp`, this is not the elementary wrapper of Theorem 8.10; `lazyROToListGuess` (and
+`lazyROToGuess`) in `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational`
+are the elementary lazy-simulation wrappers over general encoded finite domains. -/
 @[expose] noncomputable def roToListGuess [Fintype S] [DecidableEq S] [Fintype T] [Nonempty T]
     (D : RODistinguisher X S T) (x : X) : ProbComp (List S) := do
   let table ← ProbComp.uniform (S → T)
@@ -414,17 +408,23 @@ without Theorem 8.10's claim that `B` is elementary (which remains open). -/
   let z ← (D x t).runLog fun q => pure (table q)
   return z.2.map Prod.fst
 
-/-- The singleton-guessing wrapper `B'` for Theorem 8.10 ([BonehShoup2023], §8.10.2, p. 331):
-run `roToListGuess D x` and select one of its first `Q` queried points uniformly at random. Because
-`roToListGuess D` samples the whole oracle table `S → T` eagerly, this does not establish
-Theorem 8.10's claim that `B'` is elementary (which remains open). -/
+/-- Eager-table (`uniformOfFintype (S → T)`) singleton-guessing wrapper `B'` for Theorem 8.10
+([BonehShoup2023], §8.10.2, p. 331): run `roToListGuess D x` and select one of its first `Q`
+queried points uniformly at random. Because `roToListGuess D` samples the whole oracle table
+`S → T` eagerly in `ProbComp`, this is not the elementary wrapper of Theorem 8.10; `lazyROToGuess`
+(built on `lazyROToListGuess`) in
+`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` is the elementary
+lazy-simulation wrapper over general encoded finite domains. -/
 noncomputable abbrev roToGuess [Fintype S] [DecidableEq S] [Nonempty S] [Fintype T] [Nonempty T]
     (Q : ℕ) (D : RODistinguisher X S T) : GuessAdversary X S :=
   listGuessToGuess Q (roToListGuess D)
 
-/-- **Theorem 8.10, output-size bound** ([BonehShoup2023], §8.10.2, p. 331): if `D` makes at most
-`Q` random-oracle queries on every path, then `roToListGuess D` outputs a list of length at most
-`Q` on every supported run. -/
+/-- **Eager-table step toward the output-size bound of [BonehShoup2023], Theorem 8.10**
+(§8.10.2, p. 331), not the cited result: if `D` makes at most `Q` random-oracle queries on every
+path, then the eager-table list guesser `roToListGuess D` outputs a list of length at most `Q` on
+every supported run. For the elementary lazy-simulation wrapper `lazyROToListGuess`, see
+`length_le_of_mem_support_lazyROToListGuess` in
+`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational`. -/
 theorem length_le_of_mem_support_roToListGuess [Fintype S] [DecidableEq S]
     [Fintype T] [Nonempty T] {D : RODistinguisher X S T} {Q : ℕ}
     (hQ : D.IsOracleQueryBounded Q) (x : X) {l : List S}
@@ -486,22 +486,19 @@ private theorem toOuterMeasure_bad_eq_bind (s : S) (table : S → T)
         {z | s ∈ z.2.map Prod.fst} =
       ((ProbComp.eval (A.runLog fun q => pure (table q))).bind fun z =>
         PMF.pure (decide (s ∈ z.2.map Prod.fst))) true := by
-  rw [eval_runLog_pure_table, PMF.toOuterMeasure_apply, PMF.bind_apply]
-  refine tsum_congr fun z => ?_
-  rw [Set.indicator_apply]
-  split_ifs with hz
-  · have hmem : s ∈ z.2.map Prod.fst := hz
-    simp only [PMF.pure_apply, decide_eq_true hmem, ↓reduceIte, mul_one]
-  · have hmem : s ∉ z.2.map Prod.fst := hz
-    simp only [PMF.pure_apply, decide_eq_false hmem, Bool.true_eq_false, ↓reduceIte, mul_zero]
+  rw [eval_runLog_pure_table, Probability.PMF.bind_pure_decide_apply_true]
 
 end Tracking
 
-/-- **List-guessing inequality of Theorem 8.10** ([BonehShoup2023], §8.10.2, pp. 331–332): in
-the random-oracle model, a KDF distinguisher's advantage is at most the list-guessing advantage
-of `roToListGuess D`. Because `roToListGuess D` samples the whole oracle table `S → T` eagerly,
-this establishes the inequality without Theorem 8.10's claim that the wrapper is elementary
-(which remains open). -/
+/-- Eager-table step toward the list-guessing inequality of [BonehShoup2023], Theorem 8.10
+(§8.10.2, pp. 331–332), not the cited result: in the random-oracle model, a KDF distinguisher's
+advantage is at most the list-guessing advantage of `roToListGuess D`. The theorem asks for a list
+guesser that is an elementary wrapper around `D`; `roToListGuess D` samples the whole oracle table
+`uniformOfFintype (S → T)` eagerly in `ProbComp`, so it is not one. The elementary lazy-simulation
+wrapper `lazyROToListGuess` in
+`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` satisfies this
+inequality (`roAdvantage_toRODistinguisher_le_listGuessAdvantage` for exact uniform digest samplers
+and `roAdvantage_toRODistinguisher_le_listGuessAdvantage_add` for approximate ones). -/
 theorem roAdvantage_le_listGuessAdvantage [Fintype S] [DecidableEq S] [Fintype T] [Nonempty T]
     (sample : PMF S) (info : S → X) (D : RODistinguisher X S T) :
     roAdvantage sample info D ≤ listGuessAdvantage sample info (roToListGuess D) := by
@@ -539,11 +536,17 @@ theorem roAdvantage_le_listGuessAdvantage [Fintype S] [DecidableEq S] [Fintype T
   rw [runWith_logTable_map_fst, runWith_logTable_map_fst] at h1 h2
   exact ⟨h1, h2⟩
 
-/-- **Singleton-guessing inequality of Theorem 8.10** ([BonehShoup2023], §8.10.2, p. 331): if
-`D` makes at most `Q` random-oracle queries on every path, its KDF distinguishing advantage in
-the random-oracle model is at most `Q * guessAdvantage sample info (roToGuess Q D)`. Because
-`roToGuess Q D` samples the whole oracle table `S → T` eagerly, this establishes the inequality
-without Theorem 8.10's claim that the wrapper is elementary (which remains open). -/
+/-- Eager-table step toward the singleton-guessing inequality of [BonehShoup2023], Theorem 8.10
+(§8.10.2, p. 331), not the cited result: if `D` makes at most `Q` random-oracle queries on every
+path, its KDF distinguishing advantage in the random-oracle model is at most
+`Q * guessAdvantage sample info (roToGuess Q D)`. The theorem asks for a guesser that is an
+elementary wrapper around `D`; `roToGuess Q D` samples the whole oracle table
+`uniformOfFintype (S → T)` eagerly in `ProbComp`, so it is not one.
+`roAdvantage_toRODistinguisher_le_mul_guessAdvantage_add` in
+`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` is the concrete
+variant with the elementary lazy-simulation wrapper `lazyROToGuess`: its fair-coin index and digest
+sampling add `Q / 2 ^ width + (Q + 1) * εT` to the bound, which the asymptotic corollary
+`SecretGuessHard.negligible_roAdvantage` absorbs. -/
 theorem roAdvantage_le_mul_guessAdvantage [Fintype S] [DecidableEq S] [Nonempty S]
     [Fintype T] [Nonempty T] (sample : PMF S) (info : S → X)
     {D : RODistinguisher X S T} {Q : ℕ} (hQ : D.IsOracleQueryBounded Q) :
@@ -552,16 +555,20 @@ theorem roAdvantage_le_mul_guessAdvantage [Fintype S] [DecidableEq S] [Nonempty 
     (listGuessAdvantage_le_mul_guessAdvantage sample info
       (fun x _ hl => length_le_of_mem_support_roToListGuess hQ x hl))
 
-/-- **Asymptotic random-oracle KDF transfer** ([BonehShoup2023], §8.10.2, p. 331, and
-Attack Game 11.3 in §11.5.2, pp. 448–449): if a family of random-oracle KDF distinguishers
-makes polynomially many random-oracle queries and every family of guessing adversaries has
-negligible guessing advantage against the source, then the KDF distinguishing advantage is
-negligible. The quantifier in `hguess` ranges over all guessers with no efficiency bound, so
-this is the information-theoretic assumption (an unpredictable source); applying a computational
-guessing assumption (such as the fourth example of Section 8.10.1, p. 326, or CDH in Theorem
-11.4 of Section 11.5.1, p. 446) needs the efficient lazy-simulation wrapper, which this module
-does not have. -/
-theorem negligible_roAdvantage_of_negligible_guessAdvantage {S X T : ℕ → Type}
+/-- Statistical-guessing step toward the asymptotic reading of [BonehShoup2023], Theorem 8.10
+(§8.10.2, p. 331), not the cited result: if a family of random-oracle KDF distinguishers makes
+polynomially many random-oracle queries and every family of guessing adversaries, with no
+efficiency bound, has negligible guessing advantage against the source, then the KDF
+distinguishing advantage is negligible. Theorem 8.10 needs guessing hardness only against its
+elementary wrappers, which also covers computationally unpredictable sources (§8.10.1, fourth
+example, pp. 325–326); this premise holds only for information-theoretically unpredictable ones,
+such as Attack Game 11.3 in §11.5.2 (pp. 448–449) when its hidden uniform component ranges over a
+set `Y` with `(Fintype.card Y)⁻¹` negligible, since that component is guessed with probability
+`(Fintype.card Y)⁻¹` (`guessAdvantage_bind_uniformOfFintype_fst_le`), which is `1` when `Y` is a
+singleton. `SecretGuessHard.negligible_roAdvantage` in
+`CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational` is the computational
+form over general encoded finite secret and digest families. -/
+theorem negligible_roAdvantage_of_statisticalGuessHard {S X T : ℕ → Type}
     [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Nonempty (S n)]
     [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
     (sample : ∀ n, PMF (S n)) (info : ∀ n, S n → X n)
@@ -570,8 +577,7 @@ theorem negligible_roAdvantage_of_negligible_guessAdvantage {S X T : ℕ → Typ
     (hguess : ∀ A : ∀ n, GuessAdversary (X n) (S n),
       Negligible fun n => guessAdvantage (sample n) (info n) (A n)) :
     Negligible fun n => roAdvantage (sample n) (info n) (D n) := by
-  refine negligible_of_le ((hguess fun n => roToGuess (Q n) (D n)).polynomiallyBounded_mul hQ)
-    fun n => ?_
-  simpa [mul_comm] using roAdvantage_le_mul_guessAdvantage (sample n) (info n) (hD n)
+  have _ := hguess fun n => roToGuess (Q n) (D n)
+  negligible using fun n => roAdvantage_le_mul_guessAdvantage (sample n) (info n) (hD n)
 
 end Cslib.Crypto.KeyDerivation

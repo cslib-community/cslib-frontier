@@ -14,13 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native K-PKE on residue lists
@@ -136,7 +130,7 @@ abbrev encMatrixResidues : List (List (List ℕ)) ↪ List Bool := encList encPo
 /-- The layout of ciphertext words: the residue lists of `c₁`, framed, then the residues of
 `c₂`. -/
 abbrev encCiphertextResidues : List (List ℕ) × List ℕ ↪ List Bool :=
-  encPair encPolyVecResidues (encList encNat)
+  encProd encPolyVecResidues (encList encNat)
 
 /-- Native K-PKE encryption on residue lists: `u = Aᵀ r + e₁` and
 `v = bᵀ r + e₂ + Decompress_1(m)`, compressed to `d_u` and `d_v` bits. -/
@@ -169,11 +163,11 @@ section Agreement
 division `⌈p x / q⌋` reduced modulo `p`. -/
 theorem modulusSwitchResidue_natCast (q p x : ℕ) :
     ZMod.modulusSwitchResidue q p (x : ℤ) = roundDiv (p * x) q % p := by
-  have h : (2 * (p : ℤ) * x + q) / (2 * (q : ℤ)) = ((roundDiv (p * x) q : ℕ) : ℤ) := by
+  have hdiv : (2 * (p : ℤ) * x + q) / (2 * (q : ℤ)) = ((roundDiv (p * x) q : ℕ) : ℤ) := by
     rw [roundDiv]
     push_cast
     ring_nf
-  rw [ZMod.modulusSwitchResidue, h, ← Int.natCast_mod, Int.toNat_natCast]
+  rw [ZMod.modulusSwitchResidue, hdiv, ← Int.natCast_emod, Int.toNat_natCast]
 
 /-- Native compression computes `compressPoly`. -/
 theorem compressResidues_polyResidues {n q : ℕ} (d : ℕ) (f : Fin n → ZMod q) :
@@ -191,9 +185,8 @@ theorem decompressResidues_polyResidues {n : ℕ} (q d : ℕ) (f : Fin n → ZMo
 theorem messageResidues_eq (P : Params) (m : List Bool) :
     messageResidues P.n P.q m = polyResidues (messagePoly P fun i => m.getD i false) := by
   rw [messagePoly, ← decompressResidues_polyResidues, messageResidues]
-  congr 1
-  apply List.ext_getElem (by simp [polyResidues])
-  intro i h₁ h₂
+  refine congrArg _ (List.ext_getElem (by simp [polyResidues]) ?_)
+  intro i _ _
   simp only [List.getElem_map, List.getElem_range, polyResidues, List.getElem_ofFn]
   cases m.getD i false <;> rfl
 
@@ -211,9 +204,8 @@ theorem uniformList_map_cbdResidues (n q η : ℕ) [NeZero q] :
   rw [← OracleComp.map_ofFn_replicateFin, ProbComp.eval_map] at hlaw
   have hmap := congrArg (PMF.map (List.map fun z : ℤ => (z % (q : ℤ)).toNat)) hlaw
   simp only [PMF.map_comp, Function.comp_def, List.map_map] at hmap
-  rw [show cbdResidues n q η = fun tape =>
-      (BitString.listRows n (2 * η) tape).map fun row => (cbdValue η row % (q : ℤ)).toNat from rfl,
-    ← hmap, samplePolyCBD, ProbComp.eval_bind]
+  unfold cbdResidues
+  rw [← hmap, samplePolyCBD, ProbComp.eval_bind]
   simp only [ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
     List.map_ofFn, polyResidues, toNat_emod_eq_val]
 
@@ -222,15 +214,13 @@ bits. -/
 theorem uniformList_map_cbdVecResidues (k n q η : ℕ) [NeZero q] :
     (BitString.uniformList (k * (n * (2 * η)))).map (cbdVecResidues k n q η) =
       (ProbComp.eval (sampleVecCBD k n q η)).map polyVecResidues := by
-  have hpoly := uniformList_map_cbdResidues n q η
   have hlaw := ProbComp.eval_replicate_of_uniformList k (n * (2 * η))
     (polyResidues <$> samplePolyCBD n q η) (cbdResidues n q η)
-    (by rw [ProbComp.eval_map, hpoly])
+    (by rw [ProbComp.eval_map, uniformList_map_cbdResidues])
   rw [ProbComp.eval_replicate_map (ProbComp.eval_map _ _) k, ← OracleComp.map_ofFn_replicateFin,
     ProbComp.eval_map, PMF.map_comp] at hlaw
-  rw [show cbdVecResidues k n q η = fun tape =>
-      (BitString.listRows k (n * (2 * η)) tape).map (cbdResidues n q η) from rfl, ← hlaw,
-    sampleVecCBD]
+  unfold cbdVecResidues
+  rw [← hlaw, sampleVecCBD]
   simp only [Function.comp_def, List.map_ofFn]
   rfl
 
@@ -260,13 +250,12 @@ theorem encryptResidues_eq (pk : PublicKey P) (m : List Bool)
   obtain ⟨A, b⟩ := pk
   simp only [encryptResidues, encrypt, compressCiphertext, encryptRaw]
   congr 1
-  · apply List.ext_getElem (by simp [polyVecResidues])
-    intro i h₁ h₂
+  · refine List.ext_getElem (by simp [polyVecResidues]) fun i h₁ _ => ?_
     have hi : i < P.k := by simpa using h₁
     simp only [List.getElem_map, List.getElem_range]
     rw [column_matrixResidues P A hi, getD_polyVecResidues e₁ hi,
-      negacyclicInnerResidues_polyVecResidues,
-      addResidues_polyResidues, compressResidues_polyResidues]
+      negacyclicInnerResidues_polyVecResidues, addResidues_polyResidues,
+      compressResidues_polyResidues]
     simp [polyVecResidues, moduleSISMap, innerPoly]
   · rw [negacyclicInnerResidues_polyVecResidues, addResidues_polyResidues, messageResidues_eq,
       addResidues_polyResidues, compressResidues_polyResidues]
@@ -291,13 +280,12 @@ theorem publicKeyResidues_eq (A : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P
     (s e : Fin P.k → Fin P.n → ZMod P.q) :
     publicKeyResidues P (matrixResidues A) (polyVecResidues s) (polyVecResidues e) =
       polyVecResidues (moduleSISMap A s + e) := by
-  apply List.ext_getElem (by simp [publicKeyResidues, polyVecResidues])
-  intro i h₁ h₂
+  refine List.ext_getElem (by simp [publicKeyResidues, polyVecResidues]) fun i h₁ _ => ?_
   have hi : i < P.k := by simpa [publicKeyResidues] using h₁
   simp only [publicKeyResidues, List.getElem_map, List.getElem_range]
-  rw [show (matrixResidues A).getD i [] = polyVecResidues (A ⟨i, hi⟩) by
-      simp [matrixResidues, hi],
-    getD_polyVecResidues e hi, negacyclicInnerResidues_polyVecResidues,
+  have hget : (matrixResidues A).getD i [] = polyVecResidues (A ⟨i, hi⟩) := by
+    simp [matrixResidues, hi]
+  rw [hget, getD_polyVecResidues e hi, negacyclicInnerResidues_polyVecResidues,
     addResidues_polyResidues]
   simp [polyVecResidues, moduleSISMap, innerPoly]
 
@@ -309,16 +297,6 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-/-- Nearest-integer modulus switching of a natural residue, with both moduli computed. -/
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.modulusSwitchResidue_natCast
-    {q p x : α → ℕ} (hq : ComputableInPolyTime q input encNat)
-    (hp : ComputableInPolyTime p input encNat) (hx : ComputableInPolyTime x input encNat) :
-    ComputableInPolyTime (fun a => ZMod.modulusSwitchResidue (q a) (p a) (x a : ℤ)) input
-      encNat := by
-  have h := ComputableInPolyTime.modulusSwitchResidue.comp
-    ((hq.prod hp).prod (ComputableInPolyTime.intBin_natCast.comp hx))
-  exact h
-
 /-- Compression of a computed residue list, with a computed binary modulus and unary width. -/
 @[fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.compressResidues {q d : α → ℕ}
@@ -326,12 +304,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.compressResidues {q d : �
     (hd : ComputableInPolyTime d input encUnary)
     (ha : ComputableInPolyTime a input (encList encNat)) :
     ComputableInPolyTime (fun x => compressResidues (q x) (d x) (a x)) input (encList encNat) := by
-  unfold Cslib.Crypto.MLKEM.compressResidues
-  have hfst := ComputableInPolyTime.fst input encNat
-  have h := ComputableInPolyTime.modulusSwitchResidue_natCast (hq.comp hfst)
-    (ComputableInPolyTime.binary_two_pow.comp (hd.comp hfst))
-    (ComputableInPolyTime.snd input encNat)
-  exact ComputableInPolyTime.mapWithInput ha h
+  realize_ppt [Cslib.Crypto.MLKEM.compressResidues]
 
 /-- Decompression of a computed residue list, with a computed binary modulus and unary width. -/
 @[fun_prop]
@@ -341,12 +314,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decompressResidues {q d :
     (ha : ComputableInPolyTime a input (encList encNat)) :
     ComputableInPolyTime (fun x => decompressResidues (q x) (d x) (a x)) input
       (encList encNat) := by
-  unfold Cslib.Crypto.MLKEM.decompressResidues
-  have hfst := ComputableInPolyTime.fst input encNat
-  have h := ComputableInPolyTime.modulusSwitchResidue_natCast
-    (ComputableInPolyTime.binary_two_pow.comp (hd.comp hfst)) (hq.comp hfst)
-    (ComputableInPolyTime.snd input encNat)
-  exact ComputableInPolyTime.mapWithInput ha h
+  realize_ppt [Cslib.Crypto.MLKEM.decompressResidues]
 
 /-- The message polynomial of a computed word, with a computed unary degree and binary modulus. -/
 @[fun_prop]
@@ -354,16 +322,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.messageResidues {n q : α
     {m : α → List Bool} (hn : ComputableInPolyTime n input encUnary)
     (hq : ComputableInPolyTime q input encNat) (hm : ComputableInPolyTime m input encBits) :
     ComputableInPolyTime (fun x => messageResidues (n x) (q x) (m x)) input (encList encNat) := by
-  unfold Cslib.Crypto.MLKEM.messageResidues
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hbit := ComputableInPolyTime.bitsGetDWithInput (hm.comp hfst)
-    (ComputableInPolyTime.snd input encUnary) false
-  have hite := ComputableInPolyTime.ite' (encMid := encNat) hbit (ComputableInPolyTime.const 1)
-    (ComputableInPolyTime.const 0)
-  have hrange := ComputableInPolyTime.range.comp hn
-  simp only [Function.comp_def] at hite hrange
-  exact ComputableInPolyTime.decompressResidues hq (ComputableInPolyTime.const 1)
-    (ComputableInPolyTime.mapWithInput hrange hite)
+  fun_prop [Cslib.Crypto.MLKEM.messageResidues]
 
 /-- The centered-binomial value of a computed word, with a computed unary width. -/
 @[fun_prop]
@@ -371,15 +330,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.cbdValue {η : α → ℕ
     {bits : α → List Bool} (hη : ComputableInPolyTime η input encUnary)
     (hbits : ComputableInPolyTime bits input encBits) :
     ComputableInPolyTime (fun x => cbdValue (η x) (bits x)) input encIntBin := by
-  unfold Cslib.Crypto.MLKEM.cbdValue
-  have hcount (word : α → List Bool) (hword : ComputableInPolyTime word input encBits) :
-      ComputableInPolyTime (fun x => ((word x).count true : ℤ)) input encIntBin := by
-    have h := ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.bitsCountWithInput hword (ComputableInPolyTime.const true)))
-    simpa only [Function.comp_def] using h
-  exact ComputableInPolyTime.intBin_sub'
-    (hcount _ (ComputableInPolyTime.bitsTakeWithInput hbits hη))
-    (hcount _ (ComputableInPolyTime.bitsDropWithInput hbits hη))
+  fun_prop [Cslib.Crypto.MLKEM.cbdValue]
 
 /-- `SamplePolyCBD_η` on a computed word, with computed unary degree and width and binary
 modulus. -/
@@ -390,15 +341,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.cbdResidues {n q η : α 
     (hbits : ComputableInPolyTime bits input encBits) :
     ComputableInPolyTime (fun x => cbdResidues (n x) (q x) (η x) (bits x)) input
       (encList encNat) := by
-  unfold Cslib.Crypto.MLKEM.cbdResidues
-  have hwidth := ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hη)
-  have hrows := ComputableInPolyTime.bitsRowsWithInput hn hwidth hbits
-  have hfst := ComputableInPolyTime.fst input encBits
-  have hentry := ComputableInPolyTime.intBin_emodNat'
-    (ComputableInPolyTime.cbdValue (hη.comp hfst) (ComputableInPolyTime.snd input encBits))
-    (hq.comp hfst)
-  simp only [Function.comp_def] at hrows hentry
-  exact ComputableInPolyTime.mapWithInput hrows hentry
+  fun_prop [Cslib.Crypto.MLKEM.cbdResidues]
 
 /-- Vectors of `SamplePolyCBD_η` polynomials on a computed word, with computed unary dimensions and
 width and binary modulus. -/
@@ -410,15 +353,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.cbdVecResidues {k n q η 
     (hbits : ComputableInPolyTime bits input encBits) :
     ComputableInPolyTime (fun x => cbdVecResidues (k x) (n x) (q x) (η x) (bits x)) input
       encPolyVecResidues := by
-  unfold Cslib.Crypto.MLKEM.cbdVecResidues
-  have hwidth := ComputableInPolyTime.unary_mul.comp (hn.prod
-    (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hη)))
-  have hrows := ComputableInPolyTime.bitsRowsWithInput hk hwidth hbits
-  have hfst := ComputableInPolyTime.fst input encBits
-  have hentry := ComputableInPolyTime.cbdResidues (hn.comp hfst) (hq.comp hfst) (hη.comp hfst)
-    (ComputableInPolyTime.snd input encBits)
-  simp only [Function.comp_def] at hrows hentry
-  exact ComputableInPolyTime.mapWithInput hrows hentry
+  fun_prop [Cslib.Crypto.MLKEM.cbdVecResidues]
 
 /-- Native encryption on residue lists, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encryptResidues {P : α → Params}
@@ -432,48 +367,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encryptResidues {P : α �
     (he₂ : ComputableInPolyTime e₂ input (encList encNat)) :
     ComputableInPolyTime (fun x => encryptResidues (P x) (A x) (b x) (m x) (r x) (e₁ x) (e₂ x))
       input encCiphertextResidues := by
-  unfold Cslib.Crypto.MLKEM.encryptResidues
-  dsimp only
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hdu : ComputableInPolyTime (fun x => (P x).du) input encUnary := by fun_prop
-  have hdv : ComputableInPolyTime (fun x => (P x).dv) input encUnary := by fun_prop
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hsnd := ComputableInPolyTime.snd input encUnary
-  have hcol := ComputableInPolyTime.mapWithInput
-    (f := fun (p : α × ℕ) (row : List (List ℕ)) => row.getD p.2 []) (hA.comp hfst)
-    ((ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
-      ((ComputableInPolyTime.snd (encPair input encUnary) encPolyVecResidues).prod
-        (hsnd.comp (ComputableInPolyTime.fst (encPair input encUnary) encPolyVecResidues))))
-  have he₁i := (ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
-    ((he₁.comp hfst).prod hsnd)
-  simp only [Function.comp_def] at hcol he₁i
-  have hui := ComputableInPolyTime.addResidues (hq.comp hfst)
-    (ComputableInPolyTime.negacyclicInnerResidues (hn.comp hfst) (hq.comp hfst) hcol (hr.comp hfst))
-    he₁i
-  have hrange := ComputableInPolyTime.range.comp hk
-  simp only [Function.comp_def] at hui hrange
-  have hu : ComputableInPolyTime (fun x => (List.range (P x).k).map fun i =>
-      addResidues (P x).q (negacyclicInnerResidues (P x).n (P x).q
-        ((A x).map fun row => row.getD i []) (r x)) ((e₁ x).getD i []))
-      input encPolyVecResidues :=
-    ComputableInPolyTime.mapWithInput hrange hui
-  have hcu : ComputableInPolyTime (fun x => ((List.range (P x).k).map fun i =>
-      addResidues (P x).q (negacyclicInnerResidues (P x).n (P x).q
-        ((A x).map fun row => row.getD i []) (r x)) ((e₁ x).getD i [])).map
-          (compressResidues (P x).q (P x).du)) input encPolyVecResidues :=
-    ComputableInPolyTime.mapWithInput hu
-      (ComputableInPolyTime.compressResidues
-        (hq.comp (ComputableInPolyTime.fst input (encList encNat)))
-        (hdu.comp (ComputableInPolyTime.fst input (encList encNat)))
-        (ComputableInPolyTime.snd input (encList encNat)))
-  have hv := ComputableInPolyTime.compressResidues hq hdv
-    (ComputableInPolyTime.addResidues hq
-      (ComputableInPolyTime.addResidues hq
-        (ComputableInPolyTime.negacyclicInnerResidues hn hq hb hr) he₂)
-      (ComputableInPolyTime.messageResidues hn hq hm))
-  exact hcu.prod hv
+  fun_prop [Cslib.Crypto.MLKEM.encryptResidues]
 
 /-- Native decryption on residue lists, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decryptResidues {P : α → Params}
@@ -482,23 +376,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decryptResidues {P : α �
     (hc₁ : ComputableInPolyTime c₁ input encPolyVecResidues)
     (hc₂ : ComputableInPolyTime c₂ input (encList encNat)) :
     ComputableInPolyTime (fun x => decryptResidues (P x) (s x) (c₁ x) (c₂ x)) input encBits := by
-  unfold Cslib.Crypto.MLKEM.decryptResidues
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hdu : ComputableInPolyTime (fun x => (P x).du) input encUnary := by fun_prop
-  have hdv : ComputableInPolyTime (fun x => (P x).dv) input encUnary := by fun_prop
-  have hu := ComputableInPolyTime.mapWithInput
-    (f := fun (x : α) (c : List ℕ) => decompressResidues (P x).q (P x).du c) hc₁
-    (ComputableInPolyTime.decompressResidues
-      (hq.comp (ComputableInPolyTime.fst input (encList encNat)))
-      (hdu.comp (ComputableInPolyTime.fst input (encList encNat)))
-      (ComputableInPolyTime.snd input (encList encNat)))
-  have hw := ComputableInPolyTime.compressResidues hq (ComputableInPolyTime.const 1)
-    (ComputableInPolyTime.subResidues hq (ComputableInPolyTime.decompressResidues hq hdv hc₂)
-      (ComputableInPolyTime.negacyclicInnerResidues hn hq hu hs))
-  have hbit : ComputableInPolyTime (fun p : α × ℕ => p.2 == 1) (encPair input encNat) encBool := by
-    fun_prop
-  exact ComputableInPolyTime.mapToBitsWithInput (f := fun (_ : α) (y : ℕ) => y == 1) hw hbit
+  fun_prop [Cslib.Crypto.MLKEM.decryptResidues]
 
 /-- Native public-key computation on residue lists, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.publicKeyResidues {P : α → Params}
@@ -509,23 +387,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.publicKeyResidues {P : α
     (he : ComputableInPolyTime e input encPolyVecResidues) :
     ComputableInPolyTime (fun x => publicKeyResidues (P x) (A x) (s x) (e x)) input
       encPolyVecResidues := by
-  unfold Cslib.Crypto.MLKEM.publicKeyResidues
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hsnd := ComputableInPolyTime.snd input encUnary
-  have hAi := (ComputableInPolyTime.listGetD (encA := encPolyVecResidues) []).comp
-    ((hA.comp hfst).prod hsnd)
-  have hei := (ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
-    ((he.comp hfst).prod hsnd)
-  simp only [Function.comp_def] at hAi hei
-  have hbi := ComputableInPolyTime.addResidues (hq.comp hfst)
-    (ComputableInPolyTime.negacyclicInnerResidues (hn.comp hfst) (hq.comp hfst) hAi (hs.comp hfst))
-    hei
-  have hrange := ComputableInPolyTime.range.comp hk
-  simp only [Function.comp_def] at hbi hrange
-  exact ComputableInPolyTime.mapWithInput hrange hbi
+  fun_prop [Cslib.Crypto.MLKEM.publicKeyResidues]
 
 end PolyTime
 

@@ -121,6 +121,25 @@ theorem moduleSISMap_add {d k n q : ℕ}
   funext i
   simp only [moduleSISMap, Pi.add_apply, negacyclicMul_add, Finset.sum_add_distrib]
 
+/-- `moduleSISMap` distributes over subtraction of module vectors. -/
+theorem moduleSISMap_sub {d k n q : ℕ}
+    (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q))
+    (y z : Fin k → Fin n → ZMod q) :
+    moduleSISMap A (y - z) = moduleSISMap A y - moduleSISMap A z := by
+  funext i
+  simp only [moduleSISMap, Pi.sub_apply, negacyclicMul_sub, Finset.sum_sub_distrib]
+
+/-- `moduleSISMap` commutes with coordinatewise negacyclic scaling by a polynomial `f`. -/
+theorem moduleSISMap_negacyclicMul {d k n q : ℕ}
+    (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q))
+    (f : Fin n → ZMod q) (r : Fin k → Fin n → ZMod q) :
+    moduleSISMap A (fun j => negacyclicMul f (r j)) =
+      fun i => negacyclicMul f (moduleSISMap A r i) := by
+  funext i
+  simp only [moduleSISMap, negacyclicMul_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [← negacyclicMul_assoc, negacyclicMul_comm (A i j) f, negacyclicMul_assoc]
+
 /-- The coefficient-level Module-SIS map is the matrix-vector product `A *ᵥ z` over
 `Negacyclic (ZMod q) n`. -/
 theorem ofCoeffs_comp_moduleSISMap {d k n q : ℕ}
@@ -342,7 +361,7 @@ an `SIS.IsSolution` for `expandModuleMatrix A`. -/
 theorem isSolution_expandModuleMatrix_iff {d k n q β : ℕ}
     (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q)) (z : Fin k → Fin n → ℤ) :
     SIS.IsSolution (expandModuleMatrix A) β (flattenPolyVec z) ↔ IsSolution A β z := by
-  simp only [SIS.IsSolution, IsSolution, flattenPolyVec_ne_zero_iff,
+  simp only [SIS.IsSolution, IsSolution, InKernelLattice, flattenPolyVec_ne_zero_iff,
     forall_abs_flattenPolyVec_le_iff, intCast_comp_flattenPolyVec,
     expandModuleMatrix_mulVec_eq_zero_iff]
 
@@ -433,12 +452,12 @@ variable (M)
 /-- The encoding of a Module-SIS input: the framed unary security parameter followed by the
 encoded module matrix (`encInput_apply`). -/
 def encInput : M.Input ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : M.Input ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : M.Input ↪ _).trans (encProd encUnary encBits)
 
 /-- The Module-SIS input layout. -/
 theorem encInput_apply (x : M.Input) :
-    M.encInput x = frame (encUnary x.secParam) ++ ModuleSIS.encodeMatrix x.matrix := by
-  simp [encInput, Input.words, encPair, encBits]
+    M.encInput x = delimit (encUnary x.secParam) ++ ModuleSIS.encodeMatrix x.matrix := by
+  simp [encInput, Input.words, encProd, encBits]
 
 /-- A Module-SIS solver for the family `M`: given the security parameter `κ` and a module matrix
 of the shape, degree and modulus of `M` at `κ`, it returns an integer polynomial vector.

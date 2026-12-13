@@ -510,6 +510,73 @@ class MainTests(unittest.TestCase):
         self.assertIn("every module is enforced", out)
         self.assertIn(f"{SIGNATURE_PATH}:30: {EXEMPT}", err)
 
+    def test_advisory_mode_prints_a_new_reduction_and_succeeds(self) -> None:
+        # Outside GitHub Actions there is no workflow notice, whatever the caller's environment.
+        with mock.patch.dict(c.os.environ, {"GITHUB_ACTIONS": "false"}):
+            code, out, err = self.run_main({}, "--advisory")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("prompt to look, not a failure", out)
+        self.assertIn(f"{SCHNORR_PATH}:20: {UNCERTIFIED}", out)
+        self.assertIn("bound stated by `Cslib.Crypto.Schnorr.succProbability_le`", out)
+        # The untouched module is counted, not listed.
+        self.assertNotIn(EXEMPT, out)
+        self.assertIn("advisory, nothing is enforced. 1 more difference(s) in modules this "
+                      "change does not touch", out)
+        self.assertNotIn("::notice", out)
+        with mock.patch.dict(c.os.environ, {"GITHUB_ACTIONS": "true"}):
+            code, out, _ = self.run_main(None, "--advisory")
+        self.assertEqual(code, 0)
+        self.assertIn("::notice title=Reduction witnesses (advisory)::1 difference(s)", out)
+
+    def test_advisory_mode_prints_stale_and_unverified_entries_and_succeeds(self) -> None:
+        with mock.patch.object(c.cer, "touched_modules", return_value={ELGAMAL_PATH}):
+            code, out, err = self.run_main({**BASELINE, CERTIFIED: entry(ELGAMAL_PATH)},
+                                           "--advisory")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"{ELGAMAL_PATH}: {CERTIFIED} (certified (direct:", out)
+        reductions, _ = c.parse(VIA_OUTPUT)
+        problem = "headline `H` mentions neither `X` nor `Y` in its statement or proof"
+        with mock.patch.object(c, "scan", return_value=(reductions,
+                                                        c.parse_checks(check_row([problem])))):
+            code, out, err = self.run_main({**BASELINE, VIA_REDUCTION: VIA_ENTRY},
+                                           "--all", "--advisory")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"{GARBLING_PATH}: {VIA_REDUCTION}: {problem}", out)
+
+    def test_advisory_mode_is_quiet_without_differences(self) -> None:
+        with mock.patch.dict(c.os.environ, {"GITHUB_ACTIONS": "true"}):
+            code, out, err = self.run_main(BASELINE, "--advisory")
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("::notice", out)
+        self.assertIn("checking 1 changed module(s); advisory, nothing is enforced.\n", out)
+
+    def test_advisory_mode_reports_every_module_when_the_checker_changes(self) -> None:
+        with mock.patch.object(c, "checker_changed", return_value=True):
+            code, out, _ = self.run_main({}, "--advisory")
+        self.assertEqual(code, 0)
+        self.assertIn("every module is reported", out)
+        self.assertIn(f"{SIGNATURE_PATH}:30: {EXEMPT}", out)
+
+    def test_advisory_mode_still_fails_on_a_broken_tool(self) -> None:
+        # A malformed baseline and a crashed scan are errors, not findings.
+        self.baseline.write_text(json.dumps({UNCERTIFIED: {"module": SCHNORR_PATH,
+                                                           "kind": "known", "why": "x"}}))
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(None, "--advisory")
+        self.assertIn("expected a JSON object", str(raised.exception.code))
+        self.baseline.write_text("{not json")
+        with self.assertRaises(json.JSONDecodeError):
+            self.run_main(None, "--advisory")
+        with mock.patch.object(c, "scan", side_effect=SystemExit("the reader failed")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--advisory")
+        self.assertEqual(raised.exception.code, "the reader failed")
+
+    def test_advisory_mode_does_not_write_the_baseline(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--advisory", "--update-baseline")
+        self.assertEqual(raised.exception.code, 2)
+
     def test_report_mode_succeeds(self) -> None:
         code, out, _ = self.run_main({}, "--report")
         self.assertEqual(code, 0)
@@ -532,6 +599,80 @@ class MainTests(unittest.TestCase):
         self.assertIn("without a justification", err)
         written[UNCERTIFIED]["why"] = "tracked in #5293 section 2"
         self.assertEqual(self.run_main(written)[0], 0)
+
+    def test_json_and_summary_json_export_reductions_via_and_stale_entries(self) -> None:
+        reductions, _ = c.parse(VIA_OUTPUT)
+        checks = c.parse_checks(VIA_OUTPUT)
+        baseline = {
+            **BASELINE,
+            VIA_REDUCTION: SCOPED_ENTRY,
+            CERTIFIED: entry(ELGAMAL_PATH, "gap", "now certified"),
+        }
+        json_path = self.baseline.parent / "witnesses.json"
+        with mock.patch.object(c, "scan", return_value=(reductions, checks)):
+            code, out, err = self.run_main(
+                baseline, "--report", "--json", str(json_path), "--summary-json"
+            )
+        self.assertEqual((code, err), (0, ""))
+        summary = json.loads(out)
+        self.assertEqual(summary["total_reductions"], 4)
+        self.assertEqual(summary["certified_reductions"], 1)
+        self.assertEqual(summary["certified_by_kind"], {"direct": 1})
+        self.assertEqual(summary["uncertified_reductions"], 3)
+        self.assertEqual(summary["baseline_by_kind"], {
+            "gap": 2,
+            "via_certified_program": 0,
+            "via_certified_program_instance": 1,
+            "exempt": 1,
+        })
+        self.assertEqual(summary["stale_baseline_count"], 1)
+        self.assertEqual(summary["stale_baseline"][0]["name"], CERTIFIED)
+        self.assertFalse(summary["ok"])
+
+        full = json.loads(json_path.read_text(encoding="utf-8"))
+        self.assertEqual(full["schema_version"], 1)
+        by_name = {r["name"]: r for r in full["reductions"]}
+        self.assertTrue(by_name[CERTIFIED]["certified"])
+        self.assertTrue(by_name[VIA_REDUCTION]["via_check"]["verified"])
+        self.assertEqual(by_name[VIA_REDUCTION]["via_check"]["headline_at"], "proof")
+        self.assertEqual(by_name[VIA_REDUCTION]["baseline_scope"], "instance")
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(baseline, "--json", "-", "--summary-json")
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_json_via_check_reports_python_side_failures_in_touched_and_untouched_modules(
+        self,
+    ) -> None:
+        reductions, _ = c.parse(VIA_OUTPUT)
+        baseline = {**BASELINE, VIA_REDUCTION: SCOPED_ENTRY}
+        for label, bad_checks, expected in (
+            (
+                "equality_module mismatch",
+                c.parse_checks(check_row(equality_module="CslibFrontier.Crypto.Other")),
+                "is in CslibFrontier/Crypto/Other.lean, not",
+            ),
+            (
+                "unbaselined consumer definition",
+                c.parse_checks(check_row(definitions=[(WRAPPER, WORD_MODULE)])),
+                f"`{WRAPPER}` is a definition that uses `{VIA_REDUCTION}`",
+            ),
+        ):
+            for touched, expect_rc in (({SCHNORR_PATH}, 0), ({GARBLING_PATH}, 1)):
+                with (
+                    self.subTest(label=label, touched=touched),
+                    mock.patch.object(c, "scan", return_value=(reductions, bad_checks)),
+                    mock.patch.object(c.cer, "touched_modules", return_value=touched),
+                ):
+                    code, out, _ = self.run_main(baseline, "--json", "-")
+                    self.assertEqual(code, expect_rc)
+                    payload = json.loads(out)
+                    via_info = {r["name"]: r for r in payload["reductions"]}[VIA_REDUCTION][
+                        "via_check"
+                    ]
+                    self.assertFalse(via_info["verified"])
+                    self.assertTrue(
+                        any(expected in p for p in via_info["problems"]), via_info["problems"]
+                    )
 
 
 # A compiled module for `CompiledFixtureTests`, under `CslibFrontier/Crypto` so that it is scanned.
@@ -1119,8 +1260,8 @@ class CompiledFixtureTests(unittest.TestCase):
 
 class CommittedFilesTests(unittest.TestCase):
     """These run on every event, merge groups included, so they check only the baseline file
-    itself. Whether its entries match the library (a moved or deleted module, say) is the pull
-    request check's job, which merge groups only report."""
+    itself. Whether its entries match the library (a moved or deleted module, say) is for the
+    advisory reports to show."""
 
     def test_baseline_is_canonical_and_justified(self) -> None:
         baseline = c.load_baseline(c.BASELINE)

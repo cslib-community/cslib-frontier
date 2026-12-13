@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Probability.IID.Event
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -43,6 +44,8 @@ is certified separately in `Computability.Probabilistic.Repeat`.
 * `Cslib.ProbComp.eval_replicate_of_uniform`: realize the joint law from independent finite seeds.
 * `Cslib.ProbComp.eval_replicate_of_uniformList`: collect independent draws from one flat bit list.
 * `Cslib.ProbComp.eval_replicate_sampleList`: independent fair-bit words form a uniform vector.
+* `Cslib.ProbComp.eval_replicate_sampleList_flatten`: flattening independent fair-bit words gives
+  a uniform word.
 * `Cslib.ProbComp.toOuterMeasure_replicate_forall`: all runs pass a test with the power of the
   one-run probability.
 
@@ -280,29 +283,37 @@ theorem eval_replicate_sampleList (count width : ℕ) :
   rw [eval_replicate_of_uniform count _ List.ofFn (BitString.eval_sampleList width)]
   simp only [List.map_ofFn, Function.comp_def]
 
+/-- Flattening `count` independent fair-bit words of length `width` gives a uniform word of
+length `count * width`. -/
+theorem eval_replicate_sampleList_flatten (count width : ℕ) :
+    (eval (OracleComp.replicate count (BitString.sampleList width))).map List.flatten =
+      BitString.uniformList (count * width) := by
+  induction count with
+  | zero => simp
+  | succ count ih =>
+    simp only [OracleComp.replicate_succ, eval_bind, BitString.eval_sampleList, eval_map,
+      PMF.map_bind]
+    rw [Nat.succ_mul, Nat.add_comm, BitString.uniformList_add]
+    refine congrArg _ (funext fun hd => ?_)
+    have hmap : PMF.map List.flatten (PMF.map (List.cons hd)
+          (eval (OracleComp.replicate count (BitString.sampleList width)))) =
+        ((eval (OracleComp.replicate count (BitString.sampleList width))).map List.flatten).map
+          (hd ++ ·) := by
+      rw [PMF.map_comp, PMF.map_comp]
+      rfl
+    rw [hmap, ih]
+
 /-- Every one of `n` independent runs satisfies a test with the `n`-th power of the probability
 of one run. -/
 theorem toOuterMeasure_replicate_forall {β : Type} (program : ProbComp β)
     (f : β → Bool) (n : ℕ) :
     (eval (OracleComp.replicate n program)).toOuterMeasure {l | ∀ b ∈ l, f b = true} =
       (eval program).toOuterMeasure {b | f b = true} ^ n := by
-  induction n with
-  | zero => simp [PMF.toOuterMeasure_pure_apply]
-  | succ n ih =>
-    rw [OracleComp.replicate_succ, eval_bind, PMF.toOuterMeasure_bind_apply, pow_succ',
-      PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_right]
-    refine tsum_congr fun b => ?_
-    rw [eval_map, PMF.toOuterMeasure_map_apply]
-    by_cases hb : f b = true
-    · have hpre : List.cons b ⁻¹' {l | ∀ c ∈ l, f c = true} = {l | ∀ c ∈ l, f c = true} := by
-        ext l
-        simp [hb]
-      rw [hpre, ih, Set.indicator_of_mem (by exact hb), PMF.toOuterMeasure_apply]
-    · have hpre : List.cons b ⁻¹' {l | ∀ c ∈ l, f c = true} = ∅ := by
-        ext l
-        simp [hb]
-      rw [hpre, Set.indicator_of_notMem (by exact hb)]
-      simp
+  rw [eval_replicate_iid, PMF.toOuterMeasure_map_apply]
+  rw [show List.ofFn ⁻¹' {l : List β | ∀ b ∈ l, f b = true} =
+      {v : Fin n → β | ∀ i, f (v i) = true} from
+    Set.ext fun _ => List.forall_mem_ofFn_iff]
+  exact Probability.PMF.toOuterMeasure_iid_forall (eval program) {b | f b = true} n
 
 /-- The probability that `count` independent sequential runs of a closed probabilistic program
 all accept is the `count`-th power of the single-run acceptance probability. -/

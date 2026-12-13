@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.PlantedClique.Model
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.RandomMatrix.Independent
-import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.Linarith
 
 /-!

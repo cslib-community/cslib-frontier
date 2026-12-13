@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
+import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.Neg
 
 /-!
 # Placed XOR queries and the quantum value-query model
@@ -20,6 +23,8 @@ states. The circuit code layer does not depend on the abstract value-query simul
 ## Main results
 
 * `Cslib.Quantum.xorQuery_eq_valueOracle`: agreement of the placed and value-query semantics.
+* `Cslib.Quantum.runValue_lookupXorSteps`: implement a placed lookup with two calls to a
+  separate XOR oracle, restoring its scratch registers for the next instruction.
 -/
 
 public section
@@ -38,9 +43,64 @@ theorem xorQuery_eq_valueOracle (H : (Fin a → Bool) → Fin b → Bool)
   ext ⟨x, y, w⟩
   change ((xorQuery H A).eval ψ).ofLp ((queryRegisters A).symm (x, y, w)) = _
   rw [xorQuery_eval_apply, valueOracle_apply, addStep_apply]
-  have hsub : y - H x = y + H x := by
-    funext i
-    exact BooleanRing.sub_eq_add _ _
-  simp [reindex, hsub]
+  simp [reindex, BitString.sub_eq_add]
+
+section Lookup
+
+variable {n d : ℕ}
+
+/-- Embed a native register alongside two zero work registers for the lookup address and value. -/
+noncomputable def cleanLookupState :
+    Qubits m →ₗᵢ[ℂ] ValueState (BitString n) (BitString d) (BitString m) :=
+  LinearIsometry.piLpExtendByZero 2 ℂ ℂ (fiberEmb (Equiv.prodAssoc _ _ _).symm (0, 0))
+
+private theorem cleanLookupState_apply (ψ : Qubits m) (i : BitString n) (v : BitString d)
+    (z : BitString m) :
+    (cleanLookupState ψ).ofLp (i, v, z) = if i = 0 ∧ v = 0 then ψ.ofLp z else 0 := by
+  rw [cleanLookupState, piLpExtendByZero_fiberEmb_apply]
+  simp [Prod.ext_iff]
+
+/-- The three table-independent operations surrounding a pair of XOR queries: compute the
+lookup address, apply the placed XOR response, and uncompute the address. -/
+noncomputable def lookupXorSteps (wires : Fin (a + b) ↪ Fin m)
+    (select : BitString a → BitString n) (reply : BitString a → BitString d → BitString b) :
+    ℕ → ValueState (BitString n) (BitString d) (BitString m) →ₗᵢ[ℂ]
+      ValueState (BitString n) (BitString d) (BitString m) :=
+  let address (z : BitString m) := select (queryRegisters wires z).1
+  let route : Equiv.Perm (BitString n × BitString d × BitString m) :=
+    { toFun := fun (i, v, z) => (i + address z, v, z)
+      invFun := fun (i, v, z) => (i - address z, v, z)
+      left_inv := by rintro ⟨i, v, z⟩; simp
+      right_inv := by rintro ⟨i, v, z⟩; simp }
+  let post : Equiv.Perm (BitString n × BitString d × BitString m) :=
+    Equiv.prodCongrRight fun _ => Equiv.prodCongrRight fun v => queryPerm (fun x => reply x v) wires
+  let routing := LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ route
+  fun k => match k with
+    | 0 => routing.toLinearIsometry
+    | 1 => (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ post).toLinearIsometry
+    | 2 => routing.symm.toLinearIsometry
+    | _ + 3 => .id
+
+/-- The compiled query implements the native placed XOR gate and restores both scratch
+registers, with the same encoding for all choices of wires. -/
+theorem runValue_lookupXorSteps (wires : Fin (a + b) ↪ Fin m)
+    (select : BitString a → BitString n) (reply : BitString a → BitString d → BitString b)
+    (D : BitString n → BitString d) (ψ : Qubits m) :
+    runValue addStep (lookupXorSteps wires select reply) (cleanLookupState ψ) D 2 =
+      cleanLookupState ((xorQuery (fun x => reply x (D (select x))) wires).eval ψ) := by
+  ext ⟨i, v, z⟩
+  obtain ⟨⟨x, y, w⟩, rfl⟩ := (queryRegisters wires).symm.surjective z
+  simp only [runValue, lookupXorSteps, LinearIsometryEquiv.coe_toLinearIsometry,
+    LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply,
+    Equiv.piCongrLeft'_apply, Equiv.symm_symm, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk,
+    Equiv.prodCongrRight_symm, Equiv.prodCongrRight_apply, Function.comp_apply,
+    queryPerm_symm, queryPerm_queryRegisters_symm, Equiv.apply_symm_apply, valueOracle_apply,
+    addStep_apply, BitString.sub_eq_add, BitString.add_cancel_right, cleanLookupState_apply]
+  split_ifs with h
+  · obtain ⟨rfl, rfl⟩ := h
+    simp only [zero_add, xorQuery_eval_apply]
+  · rfl
+
+end Lookup
 
 end Cslib.Quantum

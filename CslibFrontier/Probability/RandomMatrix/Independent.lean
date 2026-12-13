@@ -149,7 +149,7 @@ theorem pi_opNorm_symmetric_gt_le {n : ℕ} {α : (Fin n × Fin n) → Type*}
       linarith
     calc
       (33 : ℝ) ^ n ≤ (exp ((7 : ℝ) / 2)) ^ n := by gcongr
-      _ = exp ((7 : ℝ) / 2 * n) := by rw [← exp_nat_mul]; congr 1; ring
+      _ = exp ((7 : ℝ) / 2 * n) := by rw [← exp_natCast_mul]; congr 1; ring
   calc
     _ ≤ (33 : ℝ) ^ n * (2 * exp (-((7 * c * sqrt n / 8) ^ 2) / L ^ 2)) := hbound
     _ ≤ exp ((7 : ℝ) / 2 * n) * (2 * exp (-((7 * c * sqrt n / 8) ^ 2) / L ^ 2)) := by

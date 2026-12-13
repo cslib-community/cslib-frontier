@@ -1,15 +1,14 @@
 /-
-Copyright (c) 2026 Sam McGuire. All rights reserved.
+Copyright (c) 2026 Sam. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam McGuire
+Authors: Sam
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.PlantedClique.Program
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div -- shake: keep
 meta import CslibFrontier.Algorithms.PlantedClique.Program
 
 /-!
@@ -43,7 +42,7 @@ private def upperOnlyClique : RecoveryInput where
 
 -- Extracting the common dense graph decoder preserves every planted-clique encoded word.
 example (x : RecoveryInput) : encRecoveryInput x =
-    encPair encUnary (encPair encUnary encBits)
+    encProd encUnary (encProd encUnary encBits)
       (x.vertexCount, x.cliqueSize, x.adjacencyBits) := rfl
 
 -- The decoder removes diagonal bits and reflects upper-triangle edges.
@@ -69,7 +68,7 @@ set_option linter.hashCommand false
 -- Runtime dimensions and raw words are inputs to one composed machine certificate.
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => recoverInput ⟨p.1, p.1 / 2, p.2⟩)
-    (encPair encUnary encBits) (encList encUnary) := by
+    (encProd encUnary encBits) (encList encUnary) := by
   apply computableInPolyTime_recoverInput.comp
   fun_prop
 

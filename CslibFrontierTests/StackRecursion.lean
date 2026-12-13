@@ -21,7 +21,7 @@ arithmetic. -/
 
 namespace CslibFrontierTests.StackRecursion
 
-open Cslib.GenericRAM Cslib.GenericRAM.StackRecursion Turing.MultiTapeTM
+open Cslib.GenericRAM Cslib.Algorithms.StackRecursion Turing.MultiTapeTM
 
 /-- The halving scheme. The accumulator counts the children done and sums their values. -/
 def halving : Scheme ℕ (ℕ × ℕ) ℕ where
@@ -34,15 +34,12 @@ def halving : Scheme ℕ (ℕ × ℕ) ℕ where
 
 /-- The number of leaves below `x`. -/
 def leaves (x : ℕ) : ℕ := if x < 2 then 1 else 2 * leaves (x / 2)
-decreasing_by omega
 
 /-- The number of nodes below `x`. -/
 def nodes (x : ℕ) : ℕ := if x < 2 then 1 else 2 * nodes (x / 2) + 1
-decreasing_by omega
 
 /-- The number of open calls while evaluating `x`. -/
 def height (x : ℕ) : ℕ := if x < 2 then 0 else height (x / 2) + 1
-decreasing_by omega
 
 /-- No invariant. -/
 def none : Invariant ℕ (ℕ × ℕ) ℕ := ⟨fun _ => True, fun _ _ => True, fun _ => True⟩
@@ -55,6 +52,14 @@ example : halving.run (fun _ : Unit => 28) (fun _ => 8) () = some 4 := by decide
 
 -- Extra fuel changes nothing: the final state is fixed.
 example : halving.run (fun _ : Unit => 100) (fun _ => 8) () = some 8 := by decide
+
+-- Checked encoding-preservation witness: `encState` preserves the right-nested tuple encoded words.
+example {X A Y : Type} (encX : X ↪ List Bool) (encA : A ↪ List Bool) (encY : Y ↪ List Bool)
+    (σ : State X A Y) :
+    Scheme.encState encX encA encY σ =
+      encProd (encList (encProd encX encA))
+        (encProd (encSilentOption encX) (encSilentOption encY))
+        (σ.stack, σ.pending, σ.returned) := rfl
 
 /-- **Every node has a derivation**, with its leaves as value. -/
 theorem eval_halving (x : ℕ) : halving.Eval none x (leaves x) (nodes x) (height x) := by
@@ -103,16 +108,16 @@ theorem run_halving (x : ℕ) :
   Scheme.run_eq_some (eval_halving x) (two_mul_nodes_le x)
 
 /-- **The polynomial-time components** of the halving scheme, in binary. -/
-theorem halving_polyTime : halving.PolyTime encNat (encPair encNat encNat) encNat where
+theorem halving_polyTime : halving.PolyTime encNat (encProd encNat encNat) encNat where
   isLeaf := ComputableInPolyTime.binary_lt' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 2)
   start := ComputableInPolyTime.const (0, 0)
   next := by
     have hk : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.2.1)
-        (encPair encNat (encPair encNat encNat)) encNat :=
+        (encProd encNat (encProd encNat encNat)) encNat :=
       (ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.snd _ _)
     have hhalf : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.1 / 2)
-        (encPair encNat (encPair encNat encNat)) encNat :=
+        (encProd encNat (encProd encNat encNat)) encNat :=
       (ComputableInPolyTime.binary_shiftRight' (ComputableInPolyTime.fst _ _)
         (ComputableInPolyTime.const 1)).of_enc_eq fun p => by
           rw [Nat.shiftRight_eq_div_pow, pow_one]
@@ -126,11 +131,11 @@ theorem halving_polyTime : halving.PolyTime encNat (encPair encNat encNat) encNa
       simp [halving, h, h']
   absorb := by
     have hk : ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p.1.2.1)
-        (encPair (encPair encNat (encPair encNat encNat)) encNat) encNat :=
+        (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat :=
       (ComputableInPolyTime.fst encNat encNat).comp
         ((ComputableInPolyTime.snd encNat _).comp (ComputableInPolyTime.fst _ _))
     have hs : ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p.1.2.2)
-        (encPair (encPair encNat (encPair encNat encNat)) encNat) encNat :=
+        (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat :=
       (ComputableInPolyTime.snd encNat encNat).comp
         ((ComputableInPolyTime.snd encNat _).comp (ComputableInPolyTime.fst _ _))
     exact (ComputableInPolyTime.binary_add.comp (hk.prod (ComputableInPolyTime.const 1))).prod
@@ -152,7 +157,7 @@ def leafCertificate : NativeCertificate halving.leaf encNat encNat := NativeCert
 
 /-- **One fixed machine computes the number of leaves** of every input. -/
 noncomputable def halvingCertificate :
-    NativeCertificate (halving.run (fun x => 4 * x + 1) id) encNat (encOption encNat) :=
+    NativeCertificate (halving.run (fun x => 4 * x + 1) id) encNat (encSilentOption encNat) :=
   Scheme.certificate halving_polyTime leafCertificate fuelCertificate rootCertificate
 
 /-- The size invariant below a root `x₀`: nodes are at most `x₀`, frames have counted at most two
@@ -238,7 +243,7 @@ theorem halvingCertificate_le : ∃ K : ℕ, ∀ x : ℕ,
     have h1 := length_encNat_mono (show y ≤ x + 1 by omega)
     have h3 := length_encNat_mono (show a.2 ≤ x + 1 by omega)
     have h4 := (length_encNat_mono hk).trans h2
-    simp only [length_encPair]
+    simp only [length_encProd]
     omega
   · have := length_encNat_mono (show v ≤ x + 1 by simp only [bounded] at hv; omega)
     omega

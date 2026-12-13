@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time circuit depths
@@ -35,7 +34,7 @@ converting it to unary, so a large invalid index is charged only its binary enco
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.1][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 
@@ -51,36 +50,30 @@ private theorem depthInterpretation_eq_gateDepth (op : Op) (f : ℕ → ℕ) :
   cases op <;> simp [depthInterpretation, gateDepth, Fin.foldl_succ]
 
 private theorem computableInPolyTime_gateDepth :
-    ComputableInPolyTime gateDepth (encPair encOp (encPair encUnary encUnary))
+    ComputableInPolyTime gateDepth (encProd encOp (encProd encUnary encUnary))
       encUnary := by
-  let isConst : Op → Bool := fun op => match op with | .const _ => true | _ => false
-  let isNot : Op → Bool := fun op => match op with | .not => true | _ => false
-  have hc := (of_finite (encIn := encOp) (encOut := encBool) isConst).comp
-    (fst encOp (encPair encUnary encUnary))
-  have hn := (of_finite (encIn := encOp) (encOut := encBool) isNot).comp
-    (fst encOp (encPair encUnary encUnary))
-  have ha : ComputableInPolyTime (fun p : Op × ℕ × ℕ => p.2.1 + 1)
-      (encPair encOp (encPair encUnary encUnary)) encUnary := by fun_prop
-  have hab : ComputableInPolyTime (fun p : Op × ℕ × ℕ => max p.2.1 p.2.2 + 1)
-      (encPair encOp (encPair encUnary encUnary)) encUnary := by fun_prop
-  convert hc.ite (const 1) (hn.ite ha hab) using 1
-  funext p
-  rcases p with ⟨op, a, b⟩
-  cases op <;> rfl
+  have _ : ComputableInPolyTime (fun op : Op => match op with | .const _ => true | _ => false)
+      encOp encBool := of_finite _
+  have _ : ComputableInPolyTime (fun op : Op => match op with | .not => true | _ => false)
+      encOp encBool := of_finite _
+  exact (by polytime : ComputableInPolyTime (fun p : Op × ℕ × ℕ =>
+    if (match p.1 with | .const _ => true | _ => false) then 1
+    else if (match p.1 with | .not => true | _ => false) then p.2.1 + 1
+    else max p.2.1 p.2.2 + 1) (encProd encOp (encProd encUnary encUnary)) encUnary).of_enc_eq
+    fun ⟨op, _, _⟩ => by cases op <;> rfl
 
 private theorem computableInPolyTime_depthStep :
     ComputableInPolyTime (fun p : List ℕ × (Op × List ℕ) =>
       p.1 ++ [depthInterpretation (σ := signature) 1 p.2.1 fun a =>
         p.2.2[a.val]?.elim 0 (p.1.getD · 0)])
-      (encPair (encList encUnary) encGate) (encList encUnary) := by
+      (encProd (encList encUnary) encGate) (encList encUnary) := by
   have hargs (i : ℕ) : ComputableInPolyTime (fun p : List ℕ × (Op × List ℕ) =>
-      p.2.2[i]?.elim 0 (p.1.getD · 0)) (encPair (encList encUnary) encGate) encUnary :=
+      p.2.2[i]?.elim 0 (p.1.getD · 0)) (encProd (encList encUnary) encGate) encUnary :=
     optionElimWithInput (getElem? (snd _ _).snd' (const i)) (const 0)
       (listGetD_binary 0 (fst _ _).fst' (snd _ _))
   have hvalue := computableInPolyTime_gateDepth.comp
     ((snd (encList encUnary) encGate).fst'.prod ((hargs 0).prod (hargs 1)))
-  have h := listAppend' (fst (encList encUnary) encGate) (cons' hvalue (const []))
-  convert h using 1
+  convert listAppend' (fst (encList encUnary) encGate) (cons' hvalue (const [])) using 1
   funext p
   rw [depthInterpretation_eq_gateDepth p.2.1 (fun i => p.2.2[i]?.elim 0 (p.1.getD · 0))]
   rfl
@@ -95,14 +88,9 @@ theorem computableInPolyTime_wireDepthsCode {α : Type} {input : α ↪ List Boo
     ComputableInPolyTime (fun a => wireDepthsCode (inputCount a) (gates a))
       input (encList encUnary) := by
   -- Not referenced by name: `growth_poly` below reads it from the context.
-  have hcount := (length_list encGate).comp hgates
-  have hnPoly : PolyBounded (fun a => (input a).length) inputCount := by growth_poly
-  have hgPoly : PolyBounded (fun a => (input a).length) (fun a => (gates a).length) := by
-    growth_poly
-  have hinit : ComputableInPolyTime (fun a => List.replicate (inputCount a) 0)
-      input (encList encUnary) := by fun_prop
-  apply foldl' hgates hinit computableInPolyTime_depthStep
-    ((hnPoly.add hgPoly).mul (((PolyBounded.const 2).mul hgPoly).add (.const 1)))
+  have hcount : ComputableInPolyTime (fun a => (gates a).length) input encUnary := by polytime
+  apply foldl' hgates (by polytime) computableInPolyTime_depthStep
+    (B := fun a => (inputCount a + (gates a).length) * (2 * (gates a).length + 1)) (by growth_poly)
   intro a i hi
   change (encList encUnary (wireDepthsCode (inputCount a) ((gates a).take i))).length ≤
     (inputCount a + (gates a).length) * (2 * (gates a).length + 1)
@@ -120,21 +108,15 @@ theorem computableInPolyTime_depthCode {α : Type} {input : α ↪ List Bool}
     (hn : ComputableInPolyTime inputCount input encUnary)
     (hcode : ComputableInPolyTime code input encCode) :
     ComputableInPolyTime (fun a => depthCode (inputCount a) (code a)) input encUnary := by
-  have htable := computableInPolyTime_wireDepthsCode hn hcode.fst'
   -- Not referenced by name: `growth_poly` below reads it from the context.
-  have hcount := (length_list encGate).comp hcode.fst'
-  have hbound : PolyBounded (fun a => (input a).length) (fun a => (code a).1.length) := by
-    growth_poly
-  have hget : ComputableInPolyTime
-      (fun p : (List ℕ × ℕ) × ℕ => p.1.1.getD p.2 0)
-      (encPair (encPair (encList encUnary) encUnary) encNat) encUnary :=
-    listGetD_binary 0 (fst (encPair (encList encUnary) encUnary) encNat).fst' (snd _ _)
-  have hstep : ComputableInPolyTime
-      (fun p : (List ℕ × ℕ) × ℕ => max p.1.2 (p.1.1.getD p.2 0))
-      (encPair (encPair (encList encUnary) encUnary) encNat) encUnary := by fun_prop
-  exact foldlWith_of_bounded_growth (encA := encNat) (encB := encUnary)
+  have hcount : ComputableInPolyTime (fun a => (code a).1.length) input encUnary := by polytime
+  have _ := listGetD_binary (encA := encUnary) 0
+    (fst (encProd (encList encUnary) encUnary) encNat).fst' (snd _ _)
+  exact foldlWith_of_bounded_growth (encA := encNat) (encB := encUnary) (encP := encList encUnary)
+    (par := fun a => wireDepthsCode (inputCount a) (code a).1)
     (step := fun table depth i => max depth (table.getD i 0))
-    htable hcode.snd' (const 0) hstep hbound
+    (growth := fun a => (code a).1.length)
+    (by polytime) hcode.snd' (const 0) (by polytime) (by growth_poly)
     (fun a state value _ => by
       simp only [encUnary_apply, List.length_replicate]
       have h := getD_wireDepthsCode_le (inputCount a) (code a).1 value

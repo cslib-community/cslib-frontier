@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Algorithms.IntegerPower.Basic
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform native integer matrix power search
@@ -126,35 +123,18 @@ private theorem computableInPolyTime_columnCodes :
   unfold columnCodes
   fun_prop
 
+@[local fun_prop]
 private theorem computableInPolyTime_squaredNorm :
     ComputableInPolyTime squaredNorm (encList encIntBin) encIntBin := by
-  unfold squaredNorm
-  fun_prop
+  polytime [squaredNorm]
 
 private theorem computableInPolyTime_growthTest {α : Type} {encIn : α ↪ List Bool}
     {rows : α → List (List ℤ)} {k : α → ℕ}
     (hrows : ComputableInPolyTime rows encIn encIntTable)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun p : α × ColumnCode => growthTest (rows p.1) (k p.1) p.2)
-      (encPair encIn encColumnCode) encBool := by
-  have hk' : ComputableInPolyTime (fun p : α × ColumnCode => (k p.1 : ℤ))
-      (encPair encIn encColumnCode) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (ComputableInPolyTime.unary_to_binary.comp (hk.comp (by fun_prop)))
-  unfold growthTest
-  have hrows' : ComputableInPolyTime (fun p : α × ColumnCode => rows p.1)
-      (encPair encIn encColumnCode) encIntTable := hrows.comp (by fun_prop)
-  have hv : ComputableInPolyTime
-      (fun p : α × ColumnCode => IntTable.powerColumn (rows p.1) p.2.steps p.2.seed)
-      (encPair encIn encColumnCode) (encList encIntBin) := by fun_prop
-  have hw : ComputableInPolyTime
-      (fun p : α × ColumnCode => IntTable.powerColumn (rows p.1) (p.2.steps + 1) p.2.seed)
-      (encPair encIn encColumnCode) (encList encIntBin) := by fun_prop
-  have hnv := computableInPolyTime_squaredNorm.comp hv
-  have hnw := computableInPolyTime_squaredNorm.comp hw
-  dsimp only
-  simp only [Bool.decide_and]
-  fun_prop
+      (encProd encIn encColumnCode) encBool := by
+  polytime [growthTest]
 
 /-- One native multitape polynomial-time machine searches the computed integer matrix. The
 matrix dimension and unary growth threshold vary at runtime, with signed binary arithmetic. -/
@@ -164,13 +144,8 @@ matrix dimension and unary growth threshold vary at runtime, with signed binary 
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => recoveredIntegerVector (rows x) (k x))
       encIn (encList encIntBin) := by
-  have hdim := (ComputableInPolyTime.length_list (encList encIntBin)).comp hrows
-  unfold recoveredIntegerVector
-  apply ComputableInPolyTime.optionElimWithInput
-  · exact ComputableInPolyTime.findWithInput
-      (computableInPolyTime_columnCodes.comp hdim) (computableInPolyTime_growthTest hrows hk)
-  · fun_prop
-  · have hrows' := hrows.comp (ComputableInPolyTime.fst encIn encColumnCode)
-    fun_prop
+  have _ := computableInPolyTime_columnCodes
+  have _ := computableInPolyTime_growthTest hrows hk
+  polytime [recoveredIntegerVector]
 
 end Cslib.Algorithms.IntegerPower
