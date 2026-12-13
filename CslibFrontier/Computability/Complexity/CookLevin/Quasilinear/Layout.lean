@@ -556,6 +556,30 @@ theorem two_le_N : 2 ≤ Λ.N := by
   calc 2 = 2 ^ 1 := rfl
     _ ≤ 2 ^ (Λ.κ + 1) := Nat.pow_le_pow_right (by omega) (by omega)
 
+/-- The number of records is positive. -/
+theorem N_pos : 0 < Λ.N :=
+  Nat.lt_of_lt_of_le (by decide) Λ.two_le_N
+
+/-- The bitonic sorting network has at least one layer. -/
+theorem L_pos : 0 < Λ.L := by
+  change 0 < (schedule (Λ.κ + 1)).length
+  rw [schedule, List.length_append, List.length_map, List.length_reverse, List.length_range]
+  omega
+
+/-- Every sorting-network payload has positive bit-width. -/
+theorem P_pos : 0 < Λ.P := by
+  unfold P W τ
+  omega
+
+/-- The position of work head `j` fits in a record. -/
+theorem offPos_add_W_le_RB {j : ℕ} (hj : j < Λ.k) : Λ.offPos j + Λ.W ≤ Λ.RB := by
+  have h1 : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by
+    rw [← Nat.mul_succ]
+    exact Nat.mul_le_mul_left _ hj
+  have h2 := Nat.mul_comm Λ.k Λ.W
+  unfold offPos RB
+  omega
+
 /-- The work-head positions are offset by `N`, with room for `4 * N`. -/
 theorem four_mul_N_eq_two_pow_W : 4 * Λ.N = 2 ^ Λ.W := by
   unfold N W

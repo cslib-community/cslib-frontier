@@ -42,7 +42,7 @@ This module closes the remaining feasible-interpolation clients of
    ([Krajíček, Theorem 6.4][Krajicek1997]):**
    - Via De Morgan duality on monotone circuits (`Monotone.Op`: swapping `.and ↔ .or`,
      `.const b ↦ .const (!b)` via `Circuit.mapOp`, preserving exact gate count) and
-     shared-variable negation + player swapping (`Protocol.swapPlayers`), reduces `ℬ`-side
+     shared-variable negation + player swapping (`Protocol.swap`), reduces `ℬ`-side
      monotone semantic interpolation (`MemLeft` + `SearchRight` on `S ∈ ℬ`, or
      `monotoneCommComplexityRight` `MCC_V` when `Models ℬ` is downward-closed in shared
      variables) directly to `IsSemanticRefutation.exists_monotone_circuit` with **exact same**
@@ -321,10 +321,10 @@ private theorem ecomplexity_memLeft_of_memRight_swap {n : ℕ} {Y Z : Type*} {t 
     (h : Protocol.ecomplexity (Decides (MemRight D')) B A ≤ t) :
     Protocol.ecomplexity (Decides (MemLeft D)) A B ≤ t := by
   obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 h
-  refine (Protocol.ecomplexity_le_depth (p := p.swapPlayers) ?_).trans (by
-    simp only [Protocol.depth_swapPlayers]; exact_mod_cast hd)
+  refine (Protocol.ecomplexity_le_depth (p := p.swap) ?_).trans (by
+    simp only [Protocol.depth_swap]; exact_mod_cast hd)
   intro a ha b hb
-  simpa only [Protocol.run_swapPlayers, Decides, MemLeft, MemRight, hiff] using hp b hb a ha
+  simpa only [Protocol.run_swap, Decides, MemLeft, MemRight, hiff] using hp b hb a ha
 
 private theorem mem_flipOneSide_sumElim {X W : Type*} {S : Set (X ⊕ W → Bool)}
     {u : X → Bool} {w : W → Bool} :
@@ -351,12 +351,12 @@ private theorem ecomplexity_comap_flip_swap {n t : ℕ} {Y Z α : Type*}
     Protocol.ecomplexity R' (Models (flipOneSide '' ℬ)) (Models (flipOneSide '' 𝒜)) ≤ t := by
   obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 h
   let p' : Protocol ((Fin n → Bool) × (Z → Bool)) ((Fin n → Bool) × (Y → Bool)) α :=
-    p.swapPlayers.comap (fun a' => (fun i => !(a'.1 i), a'.2))
+    p.swap.comap (fun a' => (fun i => !(a'.1 i), a'.2))
       (fun b' => (fun i => !(b'.1 i), b'.2))
   refine (Protocol.ecomplexity_le_depth (p := p') ?_).trans (by
-    simp only [p', Protocol.depth_comap, Protocol.depth_swapPlayers]; exact_mod_cast hd)
+    simp only [p', Protocol.depth_comap, Protocol.depth_swap]; exact_mod_cast hd)
   intro a' ha' b' hb'
-  simp only [p', Protocol.run_comap, Protocol.run_swapPlayers]
+  simp only [p', Protocol.run_comap, Protocol.run_swap]
   exact himpl a' b' _ (hp _ (mem_models_flipOneSide.mp hb') _ (mem_models_flipOneSide.mp ha'))
 
 /-- **Monotone `ℬ`-side interpolation for semantic refutations** [Krajíček, Theorem 5.1]
@@ -534,10 +534,10 @@ theorem CuttingPlanes.ecomplexity_memLeft_holds_le {n : ℕ} {Y Z : Type*} [Fini
       (∑ i, I.coeff (.inl i) * (a.1 i).toInt + ∑ y, I.coeff (.inr (.inl y)) * (a.2 y).toInt) + w))
   rw [card_Icc_neg_mul] at h
   obtain ⟨p, hp, hd⟩ := Protocol.ecomplexityFun_le_iff.1 (by exact_mod_cast h)
-  refine (Protocol.ecomplexity_le_depth (p := p.swapPlayers) ?_).trans (by
-    simp only [Protocol.depth_swapPlayers]; exact_mod_cast hd)
+  refine (Protocol.ecomplexity_le_depth (p := p.swap) ?_).trans (by
+    simp only [Protocol.depth_swap]; exact_mod_cast hd)
   intro a _ b _
-  simp only [Protocol.run_swapPlayers, hp, Decides, decide_eq_true_eq, MemLeft, Set.mem_ofPred_eq,
+  simp only [Protocol.run_swap, hp, Decides, decide_eq_true_eq, MemLeft, Set.mem_ofPred_eq,
     cp_holds_sum_elim_sum_elim_iff]
 
 /-- Search at an inequality `E ∈ Γ_B` with nonpositive shared coefficients: if `(v, r)` holds at `E`
@@ -558,12 +558,12 @@ theorem CuttingPlanes.ecomplexity_searchRight_holds_le {n : ℕ} {Y Z : Type*} [
   obtain ⟨p, hd, hp⟩ := Protocol.exists_search_lt f g n _
     (fun l hl => exists_sublist_rel_Icc f g hf (· < ·) l hl) (List.finRange n) (by simp)
   rw [List.length_finRange] at hd
-  refine (Protocol.ecomplexity_le_depth (p := p.swapPlayers) ?_).trans (by
-    simp only [Protocol.depth_swapPlayers]; exact_mod_cast hd)
+  refine (Protocol.ecomplexity_le_depth (p := p.swap) ?_).trans (by
+    simp only [Protocol.depth_swap]; exact_mod_cast hd)
   intro a _ b _ h1 h2
   simp only [Set.mem_ofPred_eq, cp_holds_sum_elim_iff] at h1 h2
   obtain ⟨i, hi, hlt⟩ := hp b a (by simp only [f, g, ← Fin.sum_univ_def]; omega)
-  refine ⟨i, by simpa [Protocol.run_swapPlayers] using hi, ?_⟩
+  refine ⟨i, by simpa [Protocol.run_swap] using hi, ?_⟩
   have hni := hneg i
   dsimp only [f, g] at hlt
   cases hu : a.1 i <;> cases hv : b.1 i
@@ -850,11 +850,11 @@ theorem CNF.ecomplexity_searchRight_clause_le {n : ℕ} (c : Clause (Fin n ⊕ Z
   have h := CNF.ecomplexity_search_clause_le (Y := Z) (Z := Y) c
     (R := fun v u i => R u v i) (fun v u i b hm hv hu => hR u v i b hm hv hu) B A
   obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 h
-  refine (Protocol.ecomplexity_le_depth (p := p.swapPlayers) ?_).trans (by
-    simp only [Protocol.depth_swapPlayers]; exact_mod_cast hd)
+  refine (Protocol.ecomplexity_le_depth (p := p.swap) ?_).trans (by
+    simp only [Protocol.depth_swap]; exact_mod_cast hd)
   intro a ha b hb h1 h2
   obtain ⟨i, hi, hRi⟩ := hp b hb a ha h1 h2
-  exact ⟨i, by simpa [Protocol.run_swapPlayers] using hi, hRi⟩
+  exact ⟨i, by simpa [Protocol.run_swap] using hi, hRi⟩
 
 private theorem cnf_mem_models {X W : Type*} {φ : CNF (X ⊕ W)} {u : X → Bool} {w : W → Bool}
     (h : φ.eval (Sum.elim u w) = true) :

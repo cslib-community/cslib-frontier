@@ -930,22 +930,12 @@ private theorem ef_weaken_rfn_toNat {n m L : ℕ} {φ : CNF ℕ}
     (hpf : IsProof [] tgt L')
     (hγ_sub : ∀ γ ∈ φ.map Clause.toFormula, ∀ u ∈ γ.atoms,
       ∃ i : Fin n, u = i.val ∧ RFNVar.val i ∈ tgt.atoms) :
-    IsProof (φ.map Clause.toFormula) ⊥ (L'.map (Proposition.subst (var ∘ RFNVar.toNat))) := by
-  have hmem (χ : Formula (RFNVar n m L)) (v : RFNVar n m L)
-      (hv : v.toNat ∈ (χ.subst (var ∘ RFNVar.toNat)).atoms) : v ∈ χ.atoms := by
-    obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ χ _).1 hv
-    exact RFNVar.toNat_injective (by simpa [Proposition.atoms] using hva) ▸ ha
-  induction hpf with
-  | nil => exact .nil
-  | hyp _ hψ _ => cases hψ
-  | ax _ hax ih => exact ih.ax (hax.subst _)
-  | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
-  | @ext L₀ v ψ _ hvψ _ hvtgt hvL ih =>
-    simp only [List.map_cons, Frege.subst_iff]
-    refine ih.ext (fun h => hvψ (hmem ψ v h)) (fun γ hγ hvγ => ?_) (by simp [Proposition.atoms])
-      (fun χ' hχ' h => let ⟨χ, hχ, hEq⟩ := List.mem_map.1 hχ'; hvL χ hχ (hmem χ v (hEq ▸ h)))
-    obtain ⟨i, hi_eq, hi_tgt⟩ := hγ_sub γ hγ v.toNat hvγ
-    exact hvtgt (RFNVar.toNat_injective (a₂ := .val i) hi_eq ▸ hi_tgt)
+    IsProof (φ.map Clause.toFormula) ⊥ (L'.map (Proposition.subst (var ∘ RFNVar.toNat))) :=
+  hpf.mapAtoms_to RFNVar.toNat_injective (fun _ h => by cases h)
+    (fun v _ hvtgt γ hγ hvγ =>
+      let ⟨i, hi_eq, hi_tgt⟩ := hγ_sub γ hγ v.toNat hvγ
+      hvtgt (RFNVar.toNat_injective (a₂ := .val i) hi_eq ▸ hi_tgt))
+    (fun _ _ _ => by simp [Proposition.atoms])
 
 /-- Partial constant substitution instantiating `rfnFormula V` on the concrete CNF `φ`, witness
 `π : BitString L`, and resulting internal gate trace of `V`, while keeping `val` and `ext` atoms
@@ -1207,13 +1197,10 @@ theorem derivableInSize_conFormula_of_rfnFormula :
   have hvars_eq : (conFormula V).atoms = (rfnFormula V).atoms := by
     simp [conFormula, rfnFormula, cnfSatFormula, andList, Proposition.atoms]
   have hL_con : IsProof ([] : List (Formula (RFNVar n 0 L))) (conFormula V) L_rfn := by
-    clear hm_rfn hsz_rfn
-    induction hL_rfn with
-    | nil => exact .nil
-    | hyp _ hψ _ => cases hψ
-    | ax _ hax ih => exact ih.ax hax
-    | mp _ h₁ h₂ ih => exact ih.mp h₁ h₂
-    | ext _ hvψ hvΓ hvφ hvL ih => exact ih.ext hvψ hvΓ (hvars_eq ▸ hvφ) hvL
+    have h := hL_rfn.mapAtoms_to (Γ' := []) (φ' := conFormula V) Function.injective_id
+      (fun _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ hvφ => hvars_eq ▸ hvφ)
+    simpa only [Function.comp_id, List.map_congr_left (fun ψ _ => Frege.subst_var ψ),
+      List.map_id'] using h
   let A := andList (circuitExtLines (rfnWire (n := n) (m := 0) (L := L) (g := V.size)) V.program)
   let B := var (rfnWire (n := n) (m := 0) (L := L) (g := V.size) (V.outputs 0))
   have hAsz : A.size ≤ 12 * V.size + 3 := size_andList_circuitExtLines_le _ _

@@ -213,7 +213,7 @@ example :
     fin_cases v
     simp [I₀]
   have hdiv : I₀.div 2 = I₁ := by
-    refine Ineq.div_eq_of (by decide) ?_ (by simp [I₀, I₁]) (by simp [I₀, I₁])
+    refine Ineq.div_eq_of ?_ (by simp [I₀, I₁]) (by simp [I₀, I₁])
     refine Finsupp.ext fun v => ?_
     fin_cases v
     simp [I₀, I₁]

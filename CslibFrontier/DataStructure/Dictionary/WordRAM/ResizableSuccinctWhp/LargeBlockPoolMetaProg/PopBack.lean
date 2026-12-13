@@ -920,7 +920,7 @@ theorem realizesBounded_prepPopBktBackMeta :
 @[expose] def CommitPopBktBackMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (L, b), s =>
     ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
-      bp.Balanced ∧ b < L.M ∧ 0 < bp.bktCount b ∧ bp.toPhys b (bp.bktCount b - 1) = bp.nSide - 1
+      bp.Balanced ∧ b < L.M ∧ 0 < bp.bktCount b
 
 private theorem commitPop_liveTail_back {bp : BlockPoolState} (b t' : ℕ)
     (ht : (bp.commitPopBktBack b).LiveTail t') : bp.LiveTail t' := by
@@ -1406,7 +1406,7 @@ theorem realizesBounded_commitPopBktBackMeta :
   all_goals
     rcases d with ⟨L, b⟩
     dsimp only at *
-    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcnt, _⟩ := h
+    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcnt⟩ := h
     have hK := hrep.K_eq
     have hpf := commitPop_pre_facts hrep hbal hb hcnt
     have : Fits w bp.bFull := (Nat.div_le_self bp.nSide bp.K).trans_lt (hval.hwEq ▸ hrep.nSide_fits)
