@@ -42,25 +42,18 @@ into each allocated cell and imposes no constraint relating the bank's cell widt
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.Data.Bounded.write`: boundedness preservation for in-bounds fitting
-  cell updates.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_le`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_same`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.grow_seq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.mono_bound`: deterministic sequencing, grow-prefix
   composition, and step-budget weakening.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.const`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.copy`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.load`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.store`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.addressSpaceLen`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.shrink`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.exactBin`: single-instruction forward rules with exact
   pre-step peak frontiers.
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.const_bdd`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.copy_bdd`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.add_bdd`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.sub_bdd`: forward rules threaded with `Data.Bounded w`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.loop_rel`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.loop`: bounded-iteration relational and deterministic
   `while`-loop rules carrying a pointwise peak upper bound.
@@ -85,22 +78,12 @@ variable {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
 @[expose] def Op.exactBin (f : BinOp) (d i j : Fin r) : Op σ .exact r :=
   .alu (.bin f) d ![i, j]
 
-namespace Data
-
 /-- Overwrite cell `a` of address space `t` with `v`, leaving registers, `t`'s width and frontier,
 and every other address space unchanged. -/
-@[expose] def write [DecidableEq ι] (x : Data ι r) (t : ι) (a v : ℕ) : Data ι r :=
+@[expose] def Data.write [DecidableEq ι] (x : Data ι r) (t : ι) (a v : ℕ) : Data ι r :=
   x.setAddressSpace t
     ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier,
       Function.update (x.addressSpaces t).mem a v⟩
-
-/-- An in-bounds fitting `Data.write` preserves `Data.Bounded w`. -/
-theorem Bounded.write [DecidableEq ι] {w a v : ℕ} {x : Data ι r} {t : ι}
-    (hx : x.Bounded w) (ha : a < (x.addressSpaces t).frontier)
-    (hv : Fits (x.addressSpaces t).width v) : (x.write t a v).Bounded w :=
-  hx.setAddressSpace ((hx.2 t).write? (AddressSpace.write?_eq_some.mpr ⟨ha, hv, rfl⟩))
-
-end Data
 
 /-! ## Forward `CodeExecPeak` combinators -/
 
@@ -202,21 +185,6 @@ theorem const {w : ℕ} {x : Data ι r} {d : Fin r} {v : ℕ} (hv : Fits w v) :
       (fun y peak => y = x.set d v ∧ ∀ i, peak i = (x.addressSpaces i).frontier) 1 :=
   .op (Data.put_eq_some.mpr ⟨hv, rfl⟩) ⟨rfl, fun _ => rfl⟩
 
-/-- Execute `Op.copy d s`. -/
-theorem copy {w : ℕ} {x : Data ι r} {d s : Fin r} :
-    CodeExecPeak (σ := σ) (B := B) w (.op (.copy d s)) x
-      (fun y peak => y = x.set d (x.regs s) ∧ ∀ i, peak i = (x.addressSpaces i).frontier) 1 :=
-  .op rfl ⟨rfl, fun _ => rfl⟩
-
-/-- Execute `Op.load d t a` when the address is in bounds and the loaded cell fits in `w` bits. -/
-theorem load {w : ℕ} {x : Data ι r} {d a : Fin r} {t : ι}
-    (ha : x.regs a < (x.addressSpaces t).frontier)
-    (hv : Fits w ((x.addressSpaces t).mem (x.regs a))) :
-    CodeExecPeak (σ := σ) (B := B) w (.op (.load d t a)) x
-      (fun y peak => y = x.set d ((x.addressSpaces t).mem (x.regs a)) ∧
-        ∀ i, peak i = (x.addressSpaces i).frontier) 1 :=
-  .op (by simp [Op.eval, AddressSpace.read?, ha, Data.put, hv]) ⟨rfl, fun _ => rfl⟩
-
 /-- Execute `Op.store t ht a s` when the address is in bounds and `regs s` fits `t`'s cell width. -/
 theorem store {w : ℕ} {x : Data ι r} {t : ι} {ht : (σ t).canWrite = true} {a s : Fin r}
     (ha : x.regs a < (x.addressSpaces t).frontier)
@@ -255,60 +223,27 @@ theorem exactBin {w : ℕ} {x : Data ι r} {f : BinOp} {d i j : Fin r} {v : ℕ}
   rw [hev, Option.bind_some]
   exact Data.put_eq_some.mpr ⟨hfit, rfl⟩
 
-/-- Execute `Op.const d v` and preserve `Data.Bounded w`. -/
-theorem const_bdd {w : ℕ} {x : Data ι r} (d : Fin r) (v : ℕ)
-    (hx : x.Bounded w) (hv : Fits w v) :
-    CodeExecPeak (σ := σ) (B := B) w (.op (.const d v)) x
-      (fun y peak => y = x.set d v ∧ ∀ i, peak i = (x.addressSpaces i).frontier) 1 ∧
-      (x.set d v).Bounded w :=
-  ⟨const hv, hx.set hv⟩
-
-/-- Execute `Op.copy d s` with known source value `v` and preserve `Data.Bounded w`. -/
-theorem copy_bdd {w : ℕ} {x : Data ι r} (d s : Fin r) (v : ℕ)
-    (hx : x.Bounded w) (hv : x.regs s = v) :
-    CodeExecPeak (σ := σ) (B := B) w (.op (.copy d s)) x
-      (fun y peak => y = x.set d v ∧ ∀ i, peak i = (x.addressSpaces i).frontier) 1 ∧
-      (x.set d v).Bounded w :=
-  ⟨hv ▸ copy, hx.set (hv ▸ hx.1 s)⟩
-
-/-- Execute exact addition with result `v` and preserve `Data.Bounded w`. -/
-theorem add_bdd {w : ℕ} {x : Data ι r} (d i j : Fin r) (v : ℕ)
-    (hx : x.Bounded w) (hv : x.regs i + x.regs j = v) (hfit : Fits w v) :
-    CodeExecPeak (σ := σ) w (.op (.exactBin .add d i j)) x
-      (fun y peak => y = x.set d v ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 1 ∧
-      (x.set d v).Bounded w :=
-  ⟨exactBin (congrArg some hv) hfit, hx.set hfit⟩
-
-/-- Execute exact non-underflowing subtraction with result `v` and preserve `Data.Bounded w`. -/
-theorem sub_bdd {w : ℕ} {x : Data ι r} (d i j : Fin r) (v : ℕ)
-    (hx : x.Bounded w) (hle : x.regs j ≤ x.regs i) (hv : x.regs i - x.regs j = v) :
-    CodeExecPeak (σ := σ) w (.op (.exactBin .sub d i j)) x
-      (fun y peak => y = x.set d v ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 1 ∧
-      (x.set d v).Bounded w :=
-  let hfit : Fits w v := (hx.1 i).of_le (hv ▸ Nat.sub_le _ _)
-  ⟨exactBin (by simp [BinOp.evalExact, hle, hv]) hfit, hx.set hfit⟩
-
 /-- Indexed relational `while`-loop rule for `CodeExecPeak` bounded pointwise by `peakBound`. -/
 theorem loop_rel {w : ℕ} {cond : Cond r} {body : Code σ B r}
     (P : ℕ → Data ι r → Prop) (peakBound : ι → ℕ) (k stepBound : ℕ)
     (hc : ∀ i < k, ∀ z, P i z → cond.Holds ⟨z.regs, fun _ => 0⟩)
-    (hk : ∀ z, P k z →
-      (∀ t, (z.addressSpaces t).frontier ≤ peakBound t) ∧ ¬cond.Holds ⟨z.regs, fun _ => 0⟩)
+    (hk : ∀ z, P k z → ¬cond.Holds ⟨z.regs, fun _ => 0⟩)
     (hbody : ∀ i < k, ∀ z, P i z → CodeExecPeak w body z
       (fun y peak => P (i + 1) y ∧ ∀ t, peak t ≤ peakBound t) stepBound)
-    {x₀ : Data ι r} (hx₀ : P 0 x₀) :
+    {x₀ : Data ι r} (hx₀ : P 0 x₀)
+    (hfr₀ : k = 0 → ∀ t, (x₀.addressSpaces t).frontier ≤ peakBound t) :
     CodeExecPeak w (.loop cond body) x₀
       (fun y peak => P k y ∧ ∀ t, peak t ≤ peakBound t) (k * (stepBound + 2) + 2) := by
   induction k generalizing P x₀ with
   | zero =>
-    obtain ⟨hfr, hnc⟩ := hk x₀ hx₀
     simpa using CodeExecPeak.loop_exit
-      (post := fun y peak => P 0 y ∧ ∀ t, peak t ≤ peakBound t) hnc ⟨hx₀, hfr⟩
+      (post := fun y peak => P 0 y ∧ ∀ t, peak t ≤ peakBound t) (hk x₀ hx₀) ⟨hx₀, hfr₀ rfl⟩
   | succ k ih =>
     refine (CodeExecPeak.loop_iter (hc 0 (Nat.succ_pos k) x₀ hx₀)
-      (hbody 0 (Nat.succ_pos k) x₀ hx₀) fun y peak₁ ⟨hy, hp₁⟩ =>
+      (hbody 0 (Nat.succ_pos k) x₀ hx₀).frontier_le fun y peak₁ ⟨⟨hy, hp₁⟩, hfy⟩ =>
         (ih (fun i => P (i + 1)) (fun i hi => hc (i + 1) (Nat.succ_lt_succ hi)) hk
-          (fun i hi => hbody (i + 1) (Nat.succ_lt_succ hi)) hy).mono
+          (fun i hi => hbody (i + 1) (Nat.succ_lt_succ hi)) hy
+          (fun _ t => (hfy t).trans (hp₁ t))).mono
           (fun _ _ ⟨hz, hp₂⟩ => ⟨hz, fun t => Nat.max_le.mpr ⟨hp₁ t, hp₂ t⟩⟩)
           le_rfl).mono_bound ?_
     rw [Nat.succ_mul]
@@ -317,7 +252,7 @@ theorem loop_rel {w : ℕ} {cond : Cond r} {body : Code σ B r}
 /-- Indexed deterministic `while`-loop rule for `CodeExecPeak` bounded pointwise by `peakBound`. -/
 theorem loop {w : ℕ} {cond : Cond r} {body : Code σ B r}
     (xs : ℕ → Data ι r) (peakBound : ι → ℕ) (k stepBound : ℕ)
-    (hfr_end : ∀ t, ((xs k).addressSpaces t).frontier ≤ peakBound t)
+    (hfr₀ : k = 0 → ∀ t, ((xs 0).addressSpaces t).frontier ≤ peakBound t)
     (hc : ∀ i < k, cond.Holds ⟨(xs i).regs, fun _ => 0⟩)
     (hk : ¬cond.Holds ⟨(xs k).regs, fun _ => 0⟩)
     (hbody : ∀ i < k, CodeExecPeak w body (xs i)
@@ -326,8 +261,8 @@ theorem loop {w : ℕ} {cond : Cond r} {body : Code σ B r}
       (fun y peak => y = xs k ∧ ∀ t, peak t ≤ peakBound t) (k * (stepBound + 2) + 2) :=
   loop_rel (fun i z => z = xs i) peakBound k stepBound
     (fun i hi _ hz => hz ▸ hc i hi)
-    (fun _ hz => ⟨hz ▸ hfr_end, hz ▸ hk⟩)
-    (fun i hi _ hz => hz ▸ hbody i hi) rfl
+    (fun _ hz => hz ▸ hk)
+    (fun i hi _ hz => hz ▸ hbody i hi) rfl hfr₀
 
 end CodeExecPeak
 
@@ -475,7 +410,7 @@ private theorem growLoop_exec [DecidableEq ι] {w stepBound f k : ℕ}
     (Q : ℕ → AddressSpaceStore ι → Prop) (peakBound : ι → ℕ) (hk : regs count = k)
     (hcd : count ≠ result ∧ count ≠ cur ∧ count ≠ idx ∧ count ≠ one)
     {s₀ : AddressSpaceStore ι} (hs₀ : Q 0 s₀)
-    (hend : ∀ s, Q k s → ∀ p, (s p).frontier ≤ peakBound p)
+    (hfr₀ : k = 0 → ∀ p, (s₀ p).frontier ≤ peakBound p)
     (hstep : ∀ i < k, ∀ s, Q i s → CodeExecPeak w body
       ⟨growLoopRegs regs result cur idx one f i, s⟩
       (fun z peak =>
@@ -496,12 +431,12 @@ private theorem growLoop_exec [DecidableEq ι] {w stepBound f k : ℕ}
     (fun i z => z.regs = growLoopRegs regs result cur idx one f i ∧ Q i z.addressSpaces)
     peakBound k stepBound
     (fun i hi z ⟨hr, _⟩ => by simp [hr, hidx_val, hcnt, hi])
-    (fun z ⟨hr, hs⟩ => ⟨hend z.addressSpaces hs, by simp [hr, hidx_val, hcnt]⟩)
+    (fun z ⟨hr, _⟩ => by simp [hr, hidx_val, hcnt])
     (fun i hi z ⟨hr, hs⟩ => by
       cases z
       subst hr
       exact (hstep i hi _ hs).mono (fun _ _ ⟨hr', hs', hp⟩ => ⟨⟨hr', hs'⟩, hp⟩) le_rfl)
-    ⟨rfl, hs₀⟩
+    ⟨rfl, hs₀⟩ hfr₀
 
 private theorem growLoop_inc [DecidableEq ι] {w f i : ℕ}
     {result cur idx one : Fin r} {regs : Fin r → ℕ} {s : AddressSpaceStore ι}
@@ -590,10 +525,10 @@ theorem growDirtyCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canG
     · subst hpt
       simpa [pk, hgb.frontier_eq, f] using Nat.add_le_add_left hik f
     · simp [pk, Function.update_of_ne hpt, hfr p hpt]
+  have hQ₀ : Q 0 x.addressSpaces := ⟨GrownBy.zero (hx.2 t).2, fun _ _ => rfl⟩
   have hloop := growLoop_exec (σ := σ) (w := w) (stepBound := 1 + 1) (f := f) (k := k)
     (body := .seq (.grow cur t hg) (.op (.exactBin .add idx idx one)))
-    Q pk rfl hcd ⟨GrownBy.zero (hx.2 t).2, fun _ _ => rfl⟩
-    (fun _ hs => hle_pk le_rfl hs) fun i hi s ⟨hgb, hfr⟩ => by
+    Q pk rfl hcd hQ₀ (fun _ => hle_pk (Nat.zero_le k) hQ₀) fun i hi s ⟨hgb, hfr⟩ => by
       have hfit' : Fits w ((s t).frontier + 1) := by
         rw [hgb.frontier_eq]
         fits
@@ -672,31 +607,22 @@ theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canGr
   let mkS (i : ℕ) : AddressSpaceStore ι :=
     Function.update x.addressSpaces t ⟨(x.addressSpaces t).width, f + i, (x.addressSpaces t).mem⟩
   let pk (p : ι) : ℕ := (mkS k p).frontier
-  have hle_pk : ∀ {i}, i ≤ k → ∀ p, (mkS i p).frontier ≤ pk p := by
-    intro i hik p
-    by_cases hpt : p = t <;> simp [mkS, pk, hpt, hik]
-  have hs₀ : x.addressSpaces = mkS 0 := by
-    change x.addressSpaces = Function.update x.addressSpaces t (x.addressSpaces t)
-    exact (Function.update_eq_self t x.addressSpaces).symm
+  have hs₀ : x.addressSpaces = mkS 0 := by simp [mkS, f]
   have hloop := growLoop_exec (σ := σ) (w := w) (stepBound := 1 + (1 + 1)) (f := f) (k := k)
     (regs := Function.update x.regs zero 0)
     (body := .seq (.grow cur t hg)
       (.seq (.op (.store t (AddressSpaceMode.canWrite_of_canGrow hg) cur zero))
         (.op (.exactBin .add idx idx one))))
     (fun i s => s = mkS i) pk (Function.update_of_ne hcz 0 x.regs) ⟨hcr, hcc, hci, hco⟩ hs₀
-    (fun _ hs p => hs ▸ le_rfl) fun i hi s hs => by
+    (fun hk0 p => hs₀ ▸ hk0 ▸ le_rfl) fun i hi s hs => by
       subst hs
       refine seq_grow_store_zero (by simpa [mkS] using hz (f + i) (Nat.le_add_right f i)) hcz'.symm
         ((growLoopRegs_frame hrz.symm hcz'.symm hiz.symm hzo).trans (Function.update_self ..))
         (by simpa [mkS] using (by fits : Fits w (f + i + 1))) ?_
-      have hupd : Function.update (mkS i) t
-          ⟨(mkS i t).width, (mkS i t).frontier + 1, (mkS i t).mem⟩ = mkS (i + 1) := by
-        simp [mkS, Nat.add_assoc]
-      have hfr : (mkS i t).frontier = f + i := by simp [mkS]
-      dsimp only [Data.set, Data.setAddressSpace]
-      rw [hupd, hfr]
+      simp only [Data.set, Data.setAddressSpace, mkS, Function.update_self, Function.update_idem,
+        Nat.add_assoc]
       exact growLoop_inc hci' hco' hio hro (by fits)
-        ⟨rfl, rfl, hle_pk (Nat.succ_le_of_lt hi)⟩
+        ⟨rfl, rfl, fun p => by by_cases hpt : p = t <;> simp [pk, mkS, hpt, Nat.succ_le_of_lt hi]⟩
   refine (seq_const (fits_zero w) <|
     seq_grow_prologue (x := x.set zero 0) h1 (show Fits w f by fits)
       (hloop.seq (post := fun y peak =>
@@ -708,8 +634,7 @@ theorem growZeroCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canGr
     (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ => ⟨hy, fun p => le_antisymm (hub p) (hy ▸ hlb p)⟩) (by omega)
   subst hz'
   refine Data.ext ?_ hys
-  simp only [Data.set, hyr, growZeroPost, f]
-  dsimp only [growLoopRegs]
+  simp only [Data.set, hyr, growZeroPost, growLoopRegs, f]
   split_ifs
   · rfl
   · rw [Function.update_comm hci'.symm, Function.update_idem, Function.update_comm hci']
@@ -783,7 +708,7 @@ theorem shrinkCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hs : (σ t).canShri
     by_cases hpt : p = t <;> simp [xs, pk, hpt, f, bank]
   have hloop := CodeExecPeak.loop (σ := σ) (w := w) (cond := .lt idx count)
     (body := .seq (.op (.shrink t hs)) (.op (.exactBin .add idx idx one))) xs pk k (1 + 1)
-    (hle_pk k)
+    (fun _ => hle_pk 0)
     (fun i hi => by simp [xs, base, hci, hco, k, hi])
     (by simp [xs, base, hci, hco, k])
     fun i hi => CodeExecPeak.seq_eq

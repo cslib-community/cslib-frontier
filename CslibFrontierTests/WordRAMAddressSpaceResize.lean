@@ -71,6 +71,47 @@ private theorem unit_shrink :
   rintro _ peak ⟨rfl, hpk⟩
   exact ⟨shrinkPost_bounded unitInit_bounded fit8_one, by decide, by decide, hpk ()⟩
 
+private theorem unit_growDirty_zero :
+    CodeExecPeak (σ := unitSig) 8
+      (growDirtyCode () rfl 6 1 2 3 5) unitInit
+      (fun y peak =>
+        y.Bounded 8 ∧ y.addressSpaces () = unitInit.addressSpaces () ∧
+          y.regs 1 = 3 ∧ peak () = 3) 5 := by
+  refine (growDirtyCode_exec (σ := unitSig) (t := ()) (hg := rfl) unitInit_bounded (by decide)
+    fit8_one (by decide)).mono ?_ le_rfl
+  rintro y peak ⟨⟨hb, hgb, -, hres, -⟩, hpk, -⟩
+  exact ⟨hb, (AddressSpace.ext_of_zero_above (unitInit_bounded.2 ()).2 (hb.2 ()).2
+    hgb.width_eq.symm hgb.frontier_eq.symm fun a ha => (hgb.mem_lt a ha).symm).symm, hres, hpk⟩
+
+private theorem unit_growZero_zero :
+    CodeExecPeak (σ := unitSig) 8
+      (growZeroCode () rfl 6 1 2 3 4 5) unitInit
+      (fun y peak => (y.addressSpaces ()).toList = [10, 20, 30] ∧ peak () = 3) 7 := by
+  refine (growZeroCode_exec (σ := unitSig) (t := ()) (hg := rfl) (unitInit_bounded.2 ()).2
+    (by decide) fit8_one (by decide)).mono ?_ le_rfl
+  rintro _ peak ⟨rfl, hpk⟩
+  exact ⟨by decide, hpk ()⟩
+
+private theorem unit_shrink_zero :
+    CodeExecPeak (σ := unitSig) 8
+      (shrinkCode () rfl 6 3 5) unitInit
+      (fun y peak => (y.addressSpaces ()).toList = [10, 20, 30] ∧ peak () = 3) 4 := by
+  refine (shrinkCode_exec (σ := unitSig) (t := ()) (hs := rfl) (x := unitInit) (by decide)
+    fit8_one (by decide) (by decide)).mono ?_ le_rfl
+  rintro _ peak ⟨rfl, hpk⟩
+  exact ⟨by decide, hpk ()⟩
+
+private theorem unit_shrink_all :
+    CodeExecPeak (σ := unitSig) 8
+      (shrinkCode () rfl 0 3 5) (unitInit.set 0 3)
+      (fun y peak =>
+        y.Bounded 8 ∧ (y.addressSpaces ()).frontier = 0 ∧
+          (y.addressSpaces ()).mem 0 = 0 ∧ peak () = 3) 16 := by
+  refine (shrinkCode_exec (σ := unitSig) (t := ()) (hs := rfl) (x := unitInit.set 0 3) nodup_shrink
+    fit8_one (by decide) (by decide)).mono ?_ le_rfl
+  rintro _ peak ⟨rfl, hpk⟩
+  exact ⟨shrinkPost_bounded (unitInit_bounded.set (by decide)) fit8_one, rfl, by decide, hpk ()⟩
+
 example : ¬(growDirtyCode (σ := unitSig) (r := 7) () rfl 0 1 2 3 5).program.ReadsWidth :=
   (Code.readsWidth_program _).not.mpr (growDirtyCode_not_readsWidth _ _ _ _ _ _ _)
 
