@@ -1424,7 +1424,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
       (∀ i t y, VAB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
       AnchorNormalizationAt C acceptingGame half S (e 0) 1 η ∧
         ∃ hwin : ∃ r ∈ W, r ∈ K.support,
-          AnchorAlignmentOnRestAt C acceptingGame half S e VA VB VAB 0
+          AnchorAlignmentOnRestAt C acceptingGame half S (e 0) (VA 0) (VB 0) (VAB 0)
             (K.filter W hwin) (τ + 2 * ξ) := by
   intro C e Label K W
   have hα : 0 < (half : ℝ) := by norm_num [half]
