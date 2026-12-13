@@ -14,8 +14,6 @@ public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.Fin
-import Mathlib.Data.Nat.Cast.Order.Field
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
