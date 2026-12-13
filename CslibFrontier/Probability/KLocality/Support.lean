@@ -31,7 +31,8 @@ linear in `t`. We choose a concrete weight that makes the gain strictly larger.
 
 * [Schlesinger and Grochow][SchlesingerGrochow2026], Lemma `lem:max-support`
   (lines 495–510 of `main.tex` at revision `692eb639f66fabe12b3fac5b697db8b930d4a225`),
-  maximal feasible support on the order-`k` marginal fiber.
+  maximal feasible support on the order-`k` marginal fiber. The source treats bits.
+  The proof here extends the statement to arbitrary finite alphabets at each site.
 -/
 
 public section
@@ -95,17 +96,19 @@ private theorem exists_entropy_gt_of_new_atom {α : Type*} [Finite α] {p q : PM
   linarith
 
 /-- Every law with the same prescribed marginals is supported on the entropy maximizer. -/
-theorem IsKLocal.support_subset {ι : Type*} [Finite ι] {k : ℕ} {p q : PMF (ι → Bool)}
+theorem IsKLocal.support_subset {ι : Type*} [Finite ι] {μ : ι → Type*} [∀ i, Finite (μ i)]
+    {k : ℕ} {p q : PMF (∀ i, μ i)}
     (hp : IsKLocal k p) (h : SameMarginals k p q) : q.support ⊆ p.support := by
   classical
   let := Fintype.ofFinite ι
+  let : ∀ i, Fintype (μ i) := fun i => Fintype.ofFinite (μ i)
   intro a ha
   by_contra hn
   obtain ⟨t, r, hr, hlt⟩ := exists_entropy_gt_of_new_atom hn ha
   refine hlt.not_ge (hp r fun s hs => ?_)
   ext u
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-  have hm := congrArg (fun μ : PMF (s → Bool) => (μ u).toReal) (h s hs)
+  have hm := congrArg (fun r : PMF (∀ i : s, μ i) => (r u).toReal) (h s hs)
   simp only [map_apply_toReal, ← Finset.sum_filter] at hm ⊢
   simp only [hr, Finset.sum_add_distrib, ← Finset.mul_sum, ← hm]
   ring
