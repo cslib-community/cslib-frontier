@@ -950,7 +950,7 @@ theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     (V.appendNot.witnessQubits x.length) (V.witnessQubits x.length)
     (fun _ _ => rfl) x ψ ψ HEq.rfl
   have hgates : V.appendNot.gates x.length = V.gates x.length ++ [⟨false, 0, []⟩] := rfl
-  rw [UniformVerifierFamily.acceptProb, UniformVerifierFamily.acceptProb, hgates,
+  rw [UniformVerifierFamily.acceptProb, hgates,
     Circuit.ofCodes_append, measureProb_append_not (V.appendNot.width_pos x.length),
     LinearIsometry.norm_map, hsame]
 
