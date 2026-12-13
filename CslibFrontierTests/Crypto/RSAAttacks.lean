@@ -9,9 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Crypto.Computational.RSACRT
-import CslibFrontier.Crypto.Computational.RSACommonRoot
 import CslibFrontier.Crypto.Computational.RSAHash
-import CslibFrontier.Crypto.Computational.RSATrapdoor
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -171,5 +169,39 @@ example :
     rsaEval 15 9 (rsaHashRoot 15 9 2 4 0 1 2) = 2 := by
   unfold rsaHashRoot commonRoot BinaryGcd.modInv
   decide
+
+/-- External `module` clients can unfold all nine RSA attack games, hardness assumptions, and
+explicit PPT reductions in `RSAAttacks.lean` directly by definitional equality. -/
+example (gen : RSAGen) (T : ℕ → ℕ → ProbComp ℕ) (F : ℕ → ℕ → ProbComp (ℕ × ℕ))
+    (K : ℕ → RSAPublicKey → ProbComp ℕ) (n N : ℕ) (pk : RSAPublicKey) (y : Fin pk.N) :
+    (totientGame gen T n =
+        (do
+          let desc ← gen n
+          let φ' ← ProbComp.eval (T n desc.modulus)
+          return decide (φ' = desc.totient))) ∧
+      (TotientHard gen ↔
+        ∀ T' : ℕ → ℕ → ProbComp ℕ,
+          Probability.IsPPTOn (encProd encUnary encNat) encNat (fun input => T' input.1 input.2) →
+          Negligible (fun k => Game.succProbability (totientGame gen T' k))) ∧
+      (factorToTotient F n N =
+        (do
+          let ab ← F n N
+          return if 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = N then (ab.1 - 1) * (ab.2 - 1) else 0)) ∧
+      (totientToFactor T n N = (do let φ' ← T n N; return factorOfTotient N φ')) ∧
+      (rsaKeyRecoveryGame gen K n =
+        (do
+          let desc ← gen n
+          let d' ← ProbComp.eval (K n desc.publicKey)
+          return decide (desc.e * d' % desc.totient = 1))) ∧
+      (RSAKeyRecoveryHard gen ↔
+        ∀ K' : ℕ → RSAPublicKey → ProbComp ℕ,
+          Probability.IsPPTOn (encProd encUnary encRSAPublicKey) encNat
+            (fun input => K' input.1 input.2) →
+          Negligible (fun k => Game.succProbability (rsaKeyRecoveryGame gen K' k))) ∧
+      (totientToKeyRecovery T n pk = (do let φ' ← T n pk.N; return BinaryGcd.modInv pk.e φ')) ∧
+      (keyRecoveryToRSA K n pk y =
+        ((fun d' => ⟨rsaInvert pk.N d' y, Nat.mod_lt _ y.pos⟩) <$> K n pk)) ∧
+      (factorToRSA F = keyRecoveryToRSA (totientToKeyRecovery (factorToTotient F))) :=
+  ⟨rfl, Iff.rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.RSAAttacks

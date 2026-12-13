@@ -188,9 +188,9 @@ private theorem witness_concrete_reduction :
       hashWeakOWPuzz_completeness_le S (by omega : 0 < 1) 7 (by norm_num) (by norm_num)
         (by norm_num),
     hfailAt0,
-    by simpa only [k1, one_ne_zero, ↓reduceIte, Nat.cast_one] using hfix,
-    by simpa only [Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat] using hcore0,
-    by simpa only [Nat.cast_one, Nat.cast_ofNat] using hcore1⟩
+    by simpa only [hashLhlError, k1, one_ne_zero, ↓reduceIte, Nat.cast_one] using hfix,
+    by simpa only [selfEstErrorBudget, Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat] using hcore0,
+    by simpa only [selfEstErrorBudget, Nat.cast_one, Nat.cast_ofNat] using hcore1⟩
 
 /-! ### 2. Infinite-Family Concrete Antecedent & `SamplingOWPuzzCore` Chaining Witnesses -/
 

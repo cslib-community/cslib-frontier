@@ -43,7 +43,7 @@ Multiplication, transfers, bitwise operations and shifts share this layout.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Workspace
 
@@ -59,7 +59,7 @@ abbrev base : Fin (r + 4) := ⟨2, by omega⟩
 abbrev zero : Fin (r + 4) := ⟨3, by omega⟩
 
 /-- Registers outside the four reserved workspace registers. -/
-@[wram_arith]
+@[expose, wram_arith]
 def IsDigit (i : Fin (r + 4)) : Prop := 4 ≤ i.val
 
 /-- Digit registers are disjoint from the four reserved workspace registers. -/
@@ -68,7 +68,7 @@ theorem digit_ne {i : Fin (r + 4)} (hi : IsDigit i) :
   fin_index [IsDigit]
 
 /-- A routine changes only its destination digits and the total and carry workspace. -/
-def Frame (x y : Data (r + 4)) (ds : List (Fin (r + 4))) : Prop :=
+@[expose] def Frame (x y : Data (r + 4)) (ds : List (Fin (r + 4))) : Prop :=
   y.mem = x.mem ∧ ∀ i, i ∉ ds → i ≠ total → i ≠ carry → y.regs i = x.regs i
 
 /-- Enlarging the destination set weakens the preservation requirement. -/
@@ -86,6 +86,14 @@ theorem Frame.digit_regs {x y : Data (r + 4)} {ds : List (Fin (r + 4))}
     (hf : Frame x y ds) {i : Fin (r + 4)} (hi : IsDigit i) (hid : i ∉ ds) :
     y.regs i = x.regs i :=
   hf.2 i hid (digit_ne hi).1 (digit_ne hi).2.1
+
+/-- Extract the outside-output digit-register guarantee from a frame covering
+`base :: zero :: ds`. -/
+theorem Frame.digit_regs_of_base_zero {x y : Data (r + 4)} {ds : List (Fin (r + 4))}
+    (hf : Frame x y (base :: zero :: ds)) {i : Fin (r + 4)}
+    (hi : IsDigit i) (hnot : i ∉ ds) : y.regs i = x.regs i := by
+  obtain ⟨ht, hc, hb, hz⟩ := digit_ne hi
+  exact hf.2 i (by simp only [List.mem_cons, not_or]; exact ⟨hb, hz, hnot⟩) ht hc
 
 /-- A routine whose destinations are all digit registers preserves `base`. -/
 theorem Frame.base_regs {x y : Data (r + 4)} {ds : List (Fin (r + 4))}
@@ -156,7 +164,7 @@ theorem Frame.step_cons {β : ℕ} {x z y : Data (r + 4)}
   · exact (hyf.bounded_of_digits hds hdis hzb) i hi
 
 /-- Compute the half-word radix and a preserved zero in six standard instructions. -/
-def setup : Code .standard (r + 4) := ram[
+@[expose] def setup : Code .standard (r + 4) := ram[
   total ← width%;
   carry ← #2;
   base ← total / carry;
@@ -164,27 +172,40 @@ def setup : Code .standard (r + 4) := ram[
   base ← carry <<< base;
   zero ← #0 ]
 
+/-- Workspace initialization has six primitive instructions. -/
+theorem size_setup : (setup (r := r)).size = 6 := rfl
+
+/-- Radix initialization writes only the four reserved workspace registers. -/
+theorem preserves_setup (i : Fin (r + 4)) (hi : IsDigit i) :
+    (setup (r := r)).Preserves i := by
+  obtain ⟨ht, hc, hb, hz⟩ := digit_ne hi
+  simp only [setup, Code.Preserves, Op.width, Op.bin, Op.dest, ne_eq, Option.some.injEq]
+  exact ⟨Ne.symm ht, Ne.symm hc, Ne.symm hb, Ne.symm hc, Ne.symm hb, Ne.symm hz⟩
+
 /-- Exact workspace contents after initialization. -/
-def setupResult (w : ℕ) (x : Data (r + 4)) : Data (r + 4) :=
+@[expose] def setupResult (w : ℕ) (x : Data (r + 4)) : Data (r + 4) :=
   let y := (((x.set total w).set carry 2).set base (w / 2)).set carry 1
   (y.set base (radix w)).set zero 0
 
 /-- Initialization executes in exactly six instructions for every width at least two. -/
 theorem exec_setup {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4)) :
     Exec w setup x (setupResult w x) 6 := by
-  have h2 : Fits w 2 :=
-    lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hw)
-  have hshift : 1 <<< (w / 2) = radix w := by rw [Nat.shiftLeft_eq, one_mul]; rfl
   refine WP.Exact.exec ?_
   unfold setup setupResult
-  wram_exec [fits_self w, h2, radix_fits hw, hshift]
+  wram_exec [fits_self w, fits_two hw, radix_fits hw, one_shiftLeft_half_eq_radix w]
   rfl
+
+/-- Initialization modifies only the four reserved workspace registers. -/
+theorem frame_setupResult (w : ℕ) (x : Data (r + 4)) :
+    Frame x (setupResult w x) [base, zero] := by
+  refine ⟨rfl, fun i hi ht hc => ?_⟩
+  obtain ⟨hb, hz⟩ : i ≠ base ∧ i ≠ zero := by simpa using hi
+  simp only [setupResult, Data.set_regs, Function.update_apply, ht, hc, hb, hz, ↓reduceIte]
 
 /-- Initialization preserves every register outside the reserved workspace. -/
 theorem setup_digit (w : ℕ) (x : Data (r + 4)) {i : Fin (r + 4)}
-    (hi : IsDigit i) : (setupResult w x).regs i = x.regs i := by
-  obtain ⟨ht, hc, hb, hz⟩ := digit_ne hi
-  simp only [setupResult, Data.set_regs, Function.update_apply, ht, hc, hb, hz, ↓reduceIte]
+    (hi : IsDigit i) : (setupResult w x).regs i = x.regs i :=
+  (frame_setupResult w x).digit_regs_of_base_zero hi (by simp)
 
 /-- Setting the `total` workspace register preserves the routine frame. -/
 theorem frame_set_total (x : Data (r + 4)) (v : ℕ) (ds : List (Fin (r + 4))) :

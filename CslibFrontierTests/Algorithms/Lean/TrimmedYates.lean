@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Algorithms.Lean.TrimmedYates
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
+import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 
 /-!
 # Tests for the trimmed Yates passes (pure and Word-RAM)
@@ -19,7 +19,9 @@ Concrete checks on both `CslibFrontier.Algorithms.Lean.TrimmedYates` and
 * pure `solve` on `Fin 4` with ranked inputs (`t = 1`, `s = 1`) and `solve_eq_subsetConvolution`;
 * separation between `coveringProduct` and `subsetConvolution` on unranked inputs;
 * concrete `ExecutesList` witnesses for `WordRAM.TrimmedYates.program` on positive-weight,
-  negative/duplicate-entry, empty-universe, and short-query (`#C < s`) boundary instances.
+  negative/duplicate-entry, empty-universe, and short-query (`#C < s`) boundary instances;
+* concrete §2.2 subset-convolution 3SUM hashing witnesses (`SubsetConv.trialAccepts`, modular
+  false-positive rejection by `τ > 0`, and `SubsetConv.executesList_trialInstance`).
 -/
 
 set_option linter.privateModule false
@@ -27,7 +29,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Algorithms.Lean.TrimmedYates
 
 open Finset Cslib.BitString Cslib.Algorithms.Lean.TrimmedYates Cslib.WordRAM
-open Cslib.Algorithms.WordRAM.TrimmedYates
+open Cslib.Algorithms.Lean.Yates (maskSet)
+open Cslib.Algorithms.WordRAM.TrimmedYates Cslib.Algorithms.ThreeSum.SubsetConv
 
 /-- Left input: weight `2` on `{0}` and `3` on `{1}`. -/
 def f : Finset (Fin 4) → ℤ := fun A => if A = {0} then 2 else if A = {1} then 3 else 0
@@ -230,7 +233,7 @@ example :
   have he_cpG : ExecWithin (B := .standard) 64 (.op (.copy Reg.trieG Reg.builtRoot)) u₃ u₄ 1 :=
     Exec.copy.within
   have htrF' : HoldsTrie u₄.mem free₂ 4 12 fnF :=
-    (htrF.congr_below fun a ha => hframe₂ a (Or.inl ha)).mono_bound (by omega)
+    (htrF.congr_below fun a _ ha => hframe₂ a (Or.inl ha)).mono_bound (by omega)
   have hq_mem : ∀ j (hj : j < qs.length), u₄.mem (9 + j) = setMask qs[j] := by
     intro j hj
     have hm : u₄.mem (9 + j) = x₀.mem (9 + j) := by
@@ -273,5 +276,120 @@ example :
     decide +kernel
   exact ⟨y, (he₁.seq (he_prep.seq (he₂.seq (he_cpG.seq he_solve)))).mono htime,
     hy_out.trans hconv⟩
+
+/-! ### Concrete §2.2 subset-convolution 3SUM hashing witnesses -/
+
+/-- Identity affine scrambling modulo `p = 17` (`2^4 < 17`). -/
+def hash17 : HashParams 17 := ⟨1, 0, 0⟩
+
+/-- Concrete 3SUM sets `A = {1, 2}`, `B = {4, 19}` (`19 ≡ 2 (mod 17)`), tested on queries
+`5, 3, 6`: `5 = 1 + 4` and `6 = 2 + 4` are true sums, while `3 ∉ A + B` collides with
+`1 + 19 = 20 ≡ 3` modulo `17` with disjoint weight-`1` bit-sets `{0}` and `{1}`. -/
+def sampleA : Finset ℤ := {1, 2}
+/-- Right input set for the modulo-`17` hashing witness. -/
+def sampleB : Finset ℤ := {4, 19}
+
+/-- Second-moment filter check: `5` and `6` are accepted (`σ = 1`, `τ = 0`), while `3` has
+`σ = 1` from the modular collision `1 + 19 ≡ 3 (mod 17)` yet is rejected because
+`τ = (1 + 19 - 3)^2 = 289 ≠ 0`. -/
+example :
+    sigma 17 4 1 hash17 sampleA sampleB 5 = 1 ∧
+    tau 17 4 1 hash17 sampleA sampleB 5 = 0 ∧
+    trialAccepts 17 4 1 hash17 sampleA sampleB 5 ∧
+    sigma 17 4 1 hash17 sampleA sampleB 3 = 1 ∧
+    tau 17 4 1 hash17 sampleA sampleB 3 = 289 ∧
+    ¬trialAccepts 17 4 1 hash17 sampleA sampleB 3 ∧
+    trialAccepts 17 4 1 hash17 sampleA sampleB 6 := by
+  decide +kernel
+
+/-- Concrete Word-RAM bridge witness (`executesList_trialInstance`): running `TrimmedYates.program`
+on `trialInstance` for the linear cross-term `(a, b) ↦ a * b` halts with
+`[Signed.encode 4, Signed.encode 19, Signed.encode 8]` (`1*4`, `1*19`, `2*4`) within `112500`
+instructions at word width `64`. -/
+example :
+    ∃ n, ExecutesList 64 program
+        (.init (trialInstance 17 4 1 hash17 (fun a => a) (fun b => b)
+          [1, 2] [4, 19] [5, 3, 6]).encode)
+        [Signed.encode 4, Signed.encode 19, Signed.encode 8] n ∧
+      n ≤ 112500 := by
+  have hrun := executesList_trialInstance (p := 17) (d := 4) (t := 1) (s := 1) (w := 64)
+    (h := hash17) (wA := fun a => a) (wB := fun b => b)
+    (A := sampleA) (B := sampleB)
+    (as := [1, 2]) (bs := [4, 19]) (cs := [5, 3, 6])
+    (by decide) (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide) (by decide +kernel) (by decide +kernel)
+  have hout :
+      (([5, 3, 6].map fun c => subsetConvolution
+          (weightFn (activeA 17 4 1 hash17 sampleA) (fun a => maskSet 4 (hashA hash17 a))
+            (fun a => a))
+          (weightFn (activeB 17 4 1 hash17 sampleB) (fun b => maskSet 4 (hashB hash17 b))
+            (fun b => b))
+          (maskSet 4 (hashC hash17 c))).map Signed.encode) =
+        [Signed.encode 4, Signed.encode 19, Signed.encode 8] := by
+    decide +kernel
+  have hbnd :
+      250 * (4 + 1) ^ 2 *
+        (([1, 2] : List ℤ).length + ([4, 19] : List ℤ).length + lowCount 4 1 +
+          ([5, 3, 6] : List ℤ).length * highCount (2 * 1) 1) = 112500 := by
+    decide +kernel
+  rwa [hout, hbnd] at hrun
+
+/-- Concrete evaluation witness for the computable Corollary 2.4 parameters (`paramT`, `paramS`,
+`paramD`, `paramTrials`, `paramRounds`). -/
+example :
+    paramT 1024 = 1 ∧
+    paramS 1024 = 1 ∧
+    paramD 1024 100 = 12 ∧
+    paramTrials 4 1 = 342 ∧
+    paramRounds 64 32 = 11 := by
+  decide +kernel
+
+/-- External `module`-client checks for the opaque `ErrorBound` and `Parameters` definitions on the
+modulo-`17` witness (`primeWindow`, `falsePairs`, `GoodPrime`, `roundBadWork`, `trialConvWork`,
+`expectedRoundWork`, `expectedTotalWork`, `oneRoundOfPrime`, `oneRound`, `amplified`). -/
+example :
+    17 ∈ primeWindow 4 ∧
+    (1, 19) ∈ falsePairs 17 sampleA sampleB 3 ∧
+    GoodPrime 17 1 sampleA sampleB 3 ∧
+    roundBadWork 17 sampleA sampleB = 0 ∧
+    trialConvWork 17 4 1 1 hash17 sampleA sampleB {5, 3, 6} = 675000 ∧
+    0 ≤ expectedTotalWork 4 1 1 1 2 sampleA sampleB {5, 3, 6} := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact mem_primeWindow.mpr ⟨by decide, by decide, by decide⟩
+  · exact mem_falsePairs.mpr ⟨by decide, by decide, by decide, by decide⟩
+  · rw [goodPrime_iff, falsePairs_eq]
+    decide +kernel
+  · rw [roundBadWork_eq]
+    decide +kernel
+  · rw [trialConvWork_eq]
+    decide +kernel
+  · rw [expectedTotalWork_eq, expectedRoundWork_eq]
+    refine mul_nonneg (Nat.cast_nonneg _)
+      (div_nonneg (Finset.sum_nonneg fun p _ => ?_) (Nat.cast_nonneg _))
+    have : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+    exact add_nonneg (Nat.cast_nonneg _)
+      (mul_nonneg (Nat.cast_nonneg _)
+        (div_nonneg (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _)))
+
+/-- External `module`-client check of `mem_sumset_of_mem_oneRoundOfPrime` and the `PMF` equation
+lemmas (`amplified_succ`, `amplified_zero`, `oneRound_eq`, `oneRoundOfPrime_eq`): the modular
+collision `3 ∉ sampleA + sampleB` cannot appear in the support of `oneRoundOfPrime`, and every
+subset in the support of a 1-round `amplified` draw is a subset of the query set `{5, 3, 6}`. -/
+example :
+    (∀ S ∈ (oneRoundOfPrime 17 4 1 1 sampleA sampleB {5, 3, 6}).support, 3 ∉ S) ∧
+    (∀ S ∈ (amplified 4 1 1 sampleA sampleB {5, 3, 6} 1).support, S ⊆ {5, 3, 6}) := by
+  constructor
+  · intro S hS h3
+    obtain ⟨-, a, ha, b, hb, hab⟩ := mem_sumset_of_mem_oneRoundOfPrime hS h3
+    fin_cases ha <;> fin_cases hb <;> omega
+  · intro S hS
+    rw [amplified_succ, amplified_zero, oneRound_eq] at hS
+    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.support_pure,
+      Set.mem_singleton_iff, exists_eq_left, Finset.union_empty] at hS
+    obtain ⟨S₁, ⟨p, -, hS₁⟩, rfl⟩ := hS
+    have : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+    rw [oneRoundOfPrime_eq, PMF.mem_support_map_iff] at hS₁
+    obtain ⟨hs, -, rfl⟩ := hS₁
+    exact Finset.filter_subset _ _
 
 end CslibFrontierTests.Algorithms.Lean.TrimmedYates

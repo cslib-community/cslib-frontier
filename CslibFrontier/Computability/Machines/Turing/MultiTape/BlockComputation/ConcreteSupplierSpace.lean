@@ -66,8 +66,8 @@ theorem calleeSpace_le_replaySpace {k s : ℕ} {Q : Type}
     (N b σ q m r i : ℕ) (hi : i ≤ q) :
     Interpolation.calleeSpace k s Q ⟨N, b, σ, i, m, r, r * m⟩ ≤
       replaySpace k s Q N b q m r := by
-  have hp := length_encNat_mono ((ScheduleRead.iterate_snd_le k 0 2 σ i).trans hi)
-  have hn := length_encNat_mono ((ScheduleRead.iterate_snd_le k 0 0 σ i).trans hi)
+  have hp := length_encNat_mono ((ScheduleRead.iterate_count_le k 0 2 σ i).trans hi)
+  have hn := length_encNat_mono ((ScheduleRead.iterate_count_le k 0 0 σ i).trans hi)
   have hrow := length_encPi_le (encFinite SignType) (ScheduleRead.fullrow k (σ, i))
     (bound := Nat.card SignType) (fun _ => (length_encFinite_lt _).le)
   change (encNat (ScheduleRead.read k 0 2 (σ, i))).length ≤ (encNat q).length at hp

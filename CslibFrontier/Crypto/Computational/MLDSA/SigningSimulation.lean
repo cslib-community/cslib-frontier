@@ -46,8 +46,8 @@ structure AttemptTranscript where
   /-- The accepted response, hint, and sparse challenge. -/
   signature : CompressedSignature P
 
-/-- Coefficient vectors over `ZMod q` whose centered entries lie in the integer interval
-`[lo, hi]`. -/
+/-- Coefficient vectors over `ZMod q` whose entries are casts of integers in `[lo, hi]`. These are
+the vectors whose centered entries lie in `[lo, hi]` when `-(q : ℤ) < 2 * lo` and `2 * hi ≤ q`. -/
 @[expose] def intervalVectors (lo hi : ℤ) : Finset (Fin P.ℓ → Fin P.n → ZMod P.q) :=
   Fintype.piFinset fun _ => Fintype.piFinset fun _ =>
     (Finset.Icc lo hi).image (Int.cast : ℤ → ZMod P.q)
@@ -72,6 +72,7 @@ private theorem intervalVectors_card [NeZero P.q] {lo hi : ℤ}
 
 /-- The FIPS 204 signing-mask coefficient box `(-γ₁, γ₁]^(ℓ n)`, as vectors over `ZMod q`. -/
 abbrev signingMaskSet := intervalVectors P (1 - (P.γ₁ : ℤ)) P.γ₁
+
 /-- The strict response box `(-(γ₁ - β), γ₁ - β)^(ℓ n)` sampled by the public simulator. -/
 abbrev simulatedResponseSet :=
   intervalVectors P (1 - ((P.γ₁ : ℤ) - P.β)) ((P.γ₁ : ℤ) - P.β - 1)
@@ -185,13 +186,18 @@ inside the strict response box, then perform the public low-bits, product and hi
     (pow_pos (by lia) _)).map fun oz => oz.bind (finishSimulatedAttempt P d ω pk c)
 
 /-- The simulated attempt transcript distribution has finite support. -/
-theorem simulateFreshSigningAttempt_support_finite [NeZero P.q] (d ω : ℕ) (hβ : P.β < P.γ₁)
+theorem simulateFreshSigningAttempt_support_finite (d ω : ℕ) (hβ : P.β < P.γ₁)
     (pk : PublicKey P) (c : Fin P.n → ZMod P.q) :
     (simulateFreshSigningAttempt P d ω hβ pk c).support.Finite := by
-  classical
-  unfold simulateFreshSigningAttempt
-  rw [PMF.support_map]
-  exact (Set.toFinite _).image _
+  refine (((simulatedResponseSet P).finite_toSet.image
+    (finishSimulatedAttempt P d ω pk c)).insert none).subset fun t ht => ?_
+  obtain ⟨_ | z, ho, rfl⟩ := (PMF.mem_support_map_iff ..).1 ht
+  · exact Set.mem_insert _ _
+  obtain ⟨_ | _, _, hb⟩ := (PMF.mem_support_bind_iff ..).1 ho
+  · simp at hb
+  obtain ⟨z', hz', he'⟩ := (PMF.mem_support_map_iff ..).1 hb
+  obtain rfl := Option.some.inj he'
+  exact Set.mem_insert_of_mem _ ⟨z', (PMF.mem_support_uniformOfFinset_iff ..).1 hz', rfl⟩
 
 /-- Every accepted public simulation has the requested challenge, a short response, an
 encodable hint, and the very commitment that the verifier recovers. This holds for every full

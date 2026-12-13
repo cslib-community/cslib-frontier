@@ -43,8 +43,11 @@ lower bound on circuit size.
   `Cslib.Circuits.Circuit.fanInAtMost_of_arity_le`: a bound on the arities is a fan-in bound.
 * `Cslib.Circuits.Circuit.exists_fanInAtMost`: over a signature with finitely many operations,
   every circuit has fan-in at most a constant.
-* `Cslib.Circuits.Circuit.totalFanIn`, `Cslib.Circuits.Circuit.totalFanIn_simulate`,
-  `Cslib.Circuits.Circuit.totalFanIn_mapOp`, `Cslib.Circuits.Circuit.fanInAtMost_totalFanIn`:
+* `Cslib.Circuits.Circuit.totalFanIn`, `Cslib.Circuits.Circuit.totalFanIn_wiring`,
+  `Cslib.Circuits.Circuit.totalFanIn_oneGate`, `Cslib.Circuits.Circuit.totalFanIn_comp`,
+  `Cslib.Circuits.Circuit.totalFanIn_append`, `Cslib.Circuits.Circuit.totalFanIn_pi`,
+  `Cslib.Circuits.Circuit.totalFanIn_simulate`, `Cslib.Circuits.Circuit.totalFanIn_mapOp`,
+  `Cslib.Circuits.Circuit.fanInAtMost_totalFanIn`:
   total incoming wire count (sum of gate arities) across all gates.
 -/
 
@@ -330,6 +333,34 @@ theorem Circuit.exists_fanInAtMost (σ : Signature) [Finite σ.Op] :
 equal to the sum of gate arities. -/
 def Circuit.totalFanIn {σ : Signature} {n m : ℕ} (c : Circuit σ n m) : ℕ :=
   c.program.cost σ.Arity
+
+/-- A pure wiring circuit has zero wire count. -/
+@[simp] theorem Circuit.totalFanIn_wiring {σ : Signature} {n m : ℕ} (f : Fin m → Fin n) :
+    (Circuit.wiring σ f).totalFanIn = 0 :=
+  Circuit.cost_program_wiring f σ.Arity
+
+/-- A single-gate circuit has wire count equal to the gate's arity. -/
+@[simp] theorem Circuit.totalFanIn_oneGate {σ : Signature} {n : ℕ} (op : σ.Op)
+    (args : Fin (σ.Arity op) → Fin n) :
+    (Circuit.oneGate op args).totalFanIn = σ.Arity op :=
+  Circuit.cost_program_oneGate op args σ.Arity
+
+/-- Wire count of sequential composition is the sum of the wire counts. -/
+@[simp] theorem Circuit.totalFanIn_comp {σ : Signature} {n m p : ℕ}
+    (d : Circuit σ m p) (c : Circuit σ n m) :
+    (d.comp c).totalFanIn = c.totalFanIn + d.totalFanIn :=
+  Circuit.cost_program_comp d c σ.Arity
+
+/-- Wire count of parallel composition is the sum of the wire counts. -/
+@[simp] theorem Circuit.totalFanIn_append {σ : Signature} {n m p : ℕ}
+    (c : Circuit σ n m) (d : Circuit σ n p) :
+    (c.append d).totalFanIn = c.totalFanIn + d.totalFanIn :=
+  Circuit.cost_program_append c d σ.Arity
+
+/-- Wire count of a tuple of single-output circuits is the sum of their wire counts. -/
+@[simp] theorem Circuit.totalFanIn_pi {σ : Signature} {n m : ℕ} (cs : Fin m → Circuit σ n 1) :
+    (Circuit.pi cs).totalFanIn = ∑ j, (cs j).totalFanIn :=
+  Circuit.cost_program_pi cs σ.Arity
 
 /-- Wire count under gate simulation sums the wire counts of the replacement circuits. -/
 theorem Circuit.totalFanIn_simulate {σ τ : Signature} {n m : ℕ} (c : Circuit σ n m)

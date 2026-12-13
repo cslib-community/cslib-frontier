@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.NaorYungUOWHF
+import CslibFrontier.Crypto.Computational.NaorYungUOWHF.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
@@ -186,5 +187,26 @@ private theorem not_targetCollisionResistantOn_naorYungStep_id :
     simp [one_div, ENNReal.toNNReal_ofNat]
   rw [← hhalf_toNNReal]
   exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) heval_ge
+
+-- Kernel unfolding checks via ordinary `import` (without `import all`) for
+-- `NaorYungUOWHF.Concrete`:
+example (f : List Bool → List Bool) (maxBlocks : ℕ → ℕ) (adversary : TargetCollisionFinder) :
+    naorYungHashInverter f maxBlocks adversary =
+      naorYungStepInverter f
+        (naorYungCascadeAdversary f
+          (uowhfTreeAdversary (naorYungCompressionEval f)
+            (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks adversary)) := rfl
+
+example (f inv : List Bool → List Bool) (n : ℕ) (s δ : List Bool) :
+    (naorYungStepInvertBreak f inv).choose n = pure (List.replicate (n + 2) false, []) ∧
+      (naorYungStepInvertBreak f inv).find n s δ =
+        pure (inv (BitString.listXor (n + 2) [f (List.replicate (n + 2) false), δ])) :=
+  ⟨rfl, rfl⟩
+
+example (n : ℕ) (s δ : List Bool) :
+    naorYungStepHeadFlipFinder.choose n = pure (List.replicate (n + 2) false, []) ∧
+      naorYungStepHeadFlipFinder.find n s δ =
+        pure (flipHeadBit (List.replicate (n + 2) false)) :=
+  ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.NaorYungUOWHF

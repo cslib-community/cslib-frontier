@@ -8,10 +8,11 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/LinearAlgebra/Matrix/DotProduct.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finite
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -27,8 +28,11 @@ summing over `j` forces `∑ g = 0`.
 
 ## Main results
 
-* `linearIndependent_of_dotProduct_eq_ite`: linear independence.
+* `linearIndependent_of_dotProduct_eq_ite`: linear independence for uniform diagonal `d`.
 * `Fintype.card_le_of_dotProduct_eq_ite`: the resulting bound on the number of vectors.
+* `linearIndependent_of_dotProduct_eq_ite_diag`: linear independence for nonuniform diagonal
+  `d i > c ≥ 0` over a linearly ordered field (positive-definite Gram matrix).
+* `Fintype.card_le_of_dotProduct_eq_ite_diag`: the resulting nonuniform rank bound.
 -/
 
 public section
@@ -71,6 +75,53 @@ theorem Fintype.card_le_of_dotProduct_eq_ite [DecidableEq ι] (v : ι → κ →
     (hv : ∀ i j, v i ⬝ᵥ v j = if i = j then d else c) (hdc : d ≠ c)
     (hm : d - c + (Fintype.card ι : K) * c ≠ 0) : Fintype.card ι ≤ Fintype.card κ := by
   have h := (linearIndependent_of_dotProduct_eq_ite v d c hv hdc hm).fintype_card_le_finrank
+  rwa [Module.finrank_fintype_fun_eq_card] at h
+
+omit [Fintype ι] in
+/-- Vectors over a linearly ordered field whose Gram matrix has diagonal entries `d i > c ≥ 0`
+and constant off-diagonal entry `c` are linearly independent: any vanishing finite linear
+combination `∑ i ∈ s, g i • v i = 0` satisfies
+`∑ i ∈ s, (d i - c) * g i ^ 2 + c * (∑ i ∈ s, g i) ^ 2 = 0`. -/
+theorem linearIndependent_of_dotProduct_eq_ite_diag [LinearOrder K] [IsStrictOrderedRing K]
+    [DecidableEq ι] (v : ι → κ → K) (d : ι → K) (c : K)
+    (hv : ∀ i j, v i ⬝ᵥ v j = if i = j then d i else c)
+    (hc : 0 ≤ c) (hd : ∀ i, c < d i) : LinearIndependent K v := by
+  rw [linearIndependent_iff']
+  intro s g hg
+  have hdot : (∑ i ∈ s, g i • v i) ⬝ᵥ (∑ j ∈ s, g j • v j) = 0 := by rw [hg, zero_dotProduct]
+  have hquad : (∑ i ∈ s, g i • v i) ⬝ᵥ (∑ j ∈ s, g j • v j) =
+      ∑ i ∈ s, (d i - c) * g i ^ 2 + c * (∑ i ∈ s, g i) ^ 2 := by
+    simp only [sum_dotProduct, dotProduct_sum, smul_dotProduct, dotProduct_smul, smul_eq_mul, hv]
+    have hsplit (j : ι) (hj : j ∈ s) :
+        ∑ i ∈ s, g i * (if i = j then d i else c) = (d j - c) * g j + c * ∑ i ∈ s, g i := by
+      have hterm (i : ι) : g i * (if i = j then d i else c) =
+          (if i = j then (d j - c) * g j else 0) + c * g i := by
+        split_ifs with h
+        · subst h; ring
+        · ring
+      rw [sum_congr rfl fun i _ => hterm i, sum_add_distrib, sum_ite_eq' s j, ite_eq_left hj,
+        ← mul_sum]
+    calc ∑ j ∈ s, g j * ∑ i ∈ s, g i * (if i = j then d i else c)
+        = ∑ j ∈ s, ((d j - c) * g j ^ 2 + g j * (c * ∑ i ∈ s, g i)) :=
+          sum_congr rfl fun j hj => by rw [hsplit j hj]; ring
+      _ = ∑ i ∈ s, (d i - c) * g i ^ 2 + c * (∑ i ∈ s, g i) ^ 2 := by
+          rw [sum_add_distrib, ← sum_mul, sq]; ring
+  have hterm_nn (i : ι) : 0 ≤ (d i - c) * g i ^ 2 :=
+    mul_nonneg (sub_nonneg.mpr (hd i).le) (sq_nonneg _)
+  have hsum0 : ∑ i ∈ s, (d i - c) * g i ^ 2 = 0 :=
+    le_antisymm (by linarith [mul_nonneg hc (sq_nonneg (∑ i ∈ s, g i))])
+      (sum_nonneg fun i _ => hterm_nn i)
+  intro i hi
+  have hi0 := (sum_eq_zero_iff_of_nonneg fun j _ => hterm_nn j).mp hsum0 i hi
+  exact sq_eq_zero_iff.mp ((mul_eq_zero.mp hi0).resolve_left (sub_pos.mpr (hd i)).ne')
+
+/-- The nonuniform Gram rank bound: a family of vectors in `K^κ` over a linearly ordered field with
+Gram matrix diagonal `d i > c ≥ 0` and off-diagonal `c` has at most `|κ|` members. -/
+theorem Fintype.card_le_of_dotProduct_eq_ite_diag [LinearOrder K] [IsStrictOrderedRing K]
+    [DecidableEq ι] (v : ι → κ → K) (d : ι → K) (c : K)
+    (hv : ∀ i j, v i ⬝ᵥ v j = if i = j then d i else c)
+    (hc : 0 ≤ c) (hd : ∀ i, c < d i) : Fintype.card ι ≤ Fintype.card κ := by
+  have h := (linearIndependent_of_dotProduct_eq_ite_diag v d c hv hc hd).fintype_card_le_finrank
   rwa [Module.finrank_fintype_fun_eq_card] at h
 
 end

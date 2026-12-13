@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Table.CyclicDifference
 public import CslibFrontier.Logics.Propositional.CSP.Table.ParityChain
+public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-public import CslibFrontier.Computability.PolyTime.CSP.Table
-public import CslibFrontier.Computability.PolyTime.CSP.Boolean
 
 /-!
 # Executable checked cyclic-difference compiler
@@ -46,6 +45,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table
 open Cslib.BitString Turing.MultiTapeTM
 open Graph.RotationCertificate
+open Cslib.PermutationTable (orbitBool)
 
 variable {Rel : Type}
 

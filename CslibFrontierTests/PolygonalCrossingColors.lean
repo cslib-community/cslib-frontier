@@ -121,7 +121,7 @@ private theorem point_injective (odd : Bool) (e : Fin G.edges.length) :
     exact Fin.ext (by exact_mod_cast re)
 
 private theorem same_edge_open_disjoint (odd : Bool) (i j : (drawing odd).SegmentIndex)
-    (he : i.1 = j.1) (hn : i ≠ j) {p : ℂ}
+    (he : i.edge = j.edge) (hn : i ≠ j) {p : ℂ}
     (hp : p ∈ openSegment ℝ ((drawing odd).segmentStart i) ((drawing odd).segmentFinish i))
     (hq : p ∈ openSegment ℝ ((drawing odd).segmentStart j) ((drawing odd).segmentFinish j)) :
     False := by
@@ -136,7 +136,7 @@ private theorem same_edge_open_disjoint (odd : Bool) (i j : (drawing odd).Segmen
     ⟨ht.1.le, ht.2.le⟩ (hs'.trans ht'.symm)).1])
 
 private theorem avoids (odd : Bool) (i j : (drawing odd).SegmentIndex) (b : Bool) :
-    ((drawing odd).route i.1).eval i.2 (if b then 1 else 0) ∉
+    ((drawing odd).route i.edge).eval i.segment (if b then 1 else 0) ∉
       openSegment ℝ ((drawing odd).segmentStart j) ((drawing odd).segmentFinish j) := by
   rcases i with ⟨e, i⟩
   rcases j with ⟨f, j⟩
@@ -221,7 +221,7 @@ private theorem regular (odd : Bool) : (drawing odd).HasRegularContacts where
     rw [← (drawing odd).segment_endpoint_eq_eval i true] at hb
     exact ⟨ha, hb⟩
   lines_ne_at_intersections i j hn _ hp hq := by
-    by_cases h : i.1 = j.1
+    by_cases h : i.edge = j.edge
     · exact (same_edge_open_disjoint odd i j h hn hp hq).elim
     · rcases i with ⟨e, i⟩
       rcases j with ⟨f, j⟩
@@ -237,7 +237,7 @@ private theorem regular (odd : Bool) : (drawing odd).HasRegularContacts where
       · exact (h rfl).elim
   no_open_triple f _ h := by
     have hp : ∀ g : Fin 3 → Fin 2, ∃ i j, i ≠ j ∧ g i = g j := by decide
-    obtain ⟨i, j, hn, he⟩ := hp (fun i => (f i).1)
+    obtain ⟨i, j, hn, he⟩ := hp (fun i => (f i).edge)
     exact same_edge_open_disjoint odd (f i) (f j) he (f.injective.ne hn) (h i) (h j)
   shared_ends_are_vertices := shared odd
 
@@ -432,5 +432,8 @@ example :
     ⟨i, j, hij, hi, hj⟩
   exact ⟨z, ρ z, hpos z hz, hi, hj, (hends z hz j).2,
     hseg i j hij z hi hj k (by decide) (by decide)⟩
+
+-- The dependent segment index counts 1 straight segment plus 4 zigzag segments.
+example : Fintype.card (drawing false).SegmentIndex = 5 := by decide
 
 end CslibFrontierTests.PolygonalCrossingColors

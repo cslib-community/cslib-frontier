@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.Ring
 
@@ -32,9 +33,8 @@ generator for Ren–Williams, proves its cubic size bound and well-formedness
 
 * `Cslib.Complexity.RenWilliams.rwCompactBudgetLe`: for `n ≥ 6`, the compact circuit description
   fits inside `N = 2 ^ (n - 1)` input bits (`n + rwGateBudget n N * (3 + 2 * n) ≤ N`).
-* `Cslib.Complexity.RenWilliams.length_rwGenCode_fst`,
-  `Cslib.Complexity.RenWilliams.length_rwGenCode_snd`,
-  `Cslib.Complexity.RenWilliams.length_rwGenCode_le`: exact gate/output counts and the bound
+* `Cslib.Complexity.RenWilliams.length_rwGenCode_snd`,
+  `Cslib.Complexity.RenWilliams.length_rwGenCode_le`: exact output count and the bound
   `|(rwGenCode n (2 ^ (n - 1))).1| ≤ 32 * (2 ^ n) ^ 3`.
 * `Cslib.Complexity.RenWilliams.isSome_ofCode_rwGenCode`,
   `Cslib.Complexity.RenWilliams.code_rwGenCircuit`,
@@ -54,8 +54,9 @@ generator for Ren–Williams, proves its cubic size bound and well-formedness
    selectors and a 15-gate opcode evaluator (`rwOpGates`), and selects the designated output wire.
 
 Well-formedness (`Program.IsCodeFrom`) is proved compositionally block by block using
-`Program.isCodeFrom_append` and constant-length `flatMap` induction (`isCodeFrom_flatMap_range`),
-exposing the indexed gate-lookup lemmas needed by `UniversalGen.Completeness`.
+`Program.isCodeFrom_append` and constant-length `flatMap` induction
+(`Program.isCodeFrom_flatMap_range`), exposing the indexed gate-lookup lemmas needed by
+`UniversalGen.Completeness`.
 -/
 
 public section
@@ -73,16 +74,9 @@ private theorem two_mul_two_pow_sub_one {n : ℕ} (hn : 1 ≤ n) : 2 * 2 ^ (n - 
   rw [← pow_succ', Nat.sub_add_cancel hn]
 
 private theorem fifteen_mul_succ_le_two_pow {m : ℕ} (hm : 8 ≤ m) : 15 * (m + 1) ≤ 2 ^ m := by
-  induction m with
-  | zero => omega
-  | succ m ih =>
-    by_cases hm8 : 8 ≤ m
-    · have hih := ih hm8
-      rw [pow_succ]
-      omega
-    · have hm7 : m = 7 := by omega
-      subst hm7
-      decide
+  refine Nat.le_induction (by decide) (fun k hk ih => ?_) m hm
+  rw [pow_succ]
+  omega
 
 theorem rwCompactBudgetLe {n : ℕ} (hn : 6 ≤ n) :
     n + rwGateBudget n (2 ^ (n - 1)) * (3 + 2 * n) ≤ 2 ^ (n - 1) := by
@@ -294,7 +288,7 @@ private theorem length_rwEvalBlock :
 
 end Lengths
 
-theorem length_rwGenCode_fst (n N : ℕ) :
+private theorem length_rwGenCode_fst (n N : ℕ) :
     (rwGenCode n N).1.length =
       2 + N + rwNumEqSlots n N * rwNumWires n N * n + 2 * N * rwIdxBlockLen n N := by
   simp [rwGenCode, rwConstBlock, rwNegBlock, length_rwEqBlock, length_rwEvalBlock]
@@ -683,25 +677,6 @@ private theorem isCodeFrom_cons_bin {N k a b : ℕ} {op : Op} (hop : signature.A
       · exact ha
       · exact hb⟩, hrest⟩
 
-private theorem isCodeFrom_flatMap_range {N m k K : ℕ} {f : ℕ → List (Op × List ℕ)}
-    (hlen : ∀ i < m, (f i).length = K)
-    (hok : ∀ i < m, Program.IsCodeFrom signature N (k + i * K) (f i)) :
-    Program.IsCodeFrom signature N k ((List.range m).flatMap f) := by
-  induction m with
-  | zero =>
-    rw [List.range_zero, List.flatMap_nil]
-    exact Program.isCodeFrom_nil k
-  | succ m ih =>
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Program.isCodeFrom_append]
-    have hpref_len : ((List.range m).flatMap f).length = m * K := by
-      rw [List.length_flatMap,
-        List.map_congr_left fun i hi => hlen i (Nat.lt_succ_of_lt (List.mem_range.mp hi))]
-      simp [List.map_const', List.sum_replicate]
-    refine ⟨ih (fun i hi => hlen i (Nat.lt_succ_of_lt hi))
-      (fun i hi => hok i (Nat.lt_succ_of_lt hi)), ?_⟩
-    rw [hpref_len]
-    exact hok m (Nat.lt_succ_self m)
-
 private theorem isCodeFrom_rwEqGates {N n k start base u : ℕ}
     (hstart : N + k = start) (hge : rwEqBase N ≤ start) (hbase : base + n ≤ N) :
     Program.IsCodeFrom signature N k (rwEqGates N n start base u) := by
@@ -719,10 +694,11 @@ private theorem isCodeFrom_rwEqBlock {n : ℕ} (hn : 6 ≤ n) :
   set N := 2 ^ (n - 1)
   set W := rwNumWires n N
   unfold rwEqBlock
-  refine isCodeFrom_flatMap_range (K := W * n) (fun slot _ => ?_) (fun slot hslot => ?_)
+  refine Program.isCodeFrom_flatMap_range (K := W * n) (fun slot _ => ?_) (fun slot hslot => ?_)
   · dsimp only [W]
     simp [List.length_flatMap, length_rwEqGates, List.map_const', List.sum_replicate]
-  · refine isCodeFrom_flatMap_range (K := n) (fun u _ => length_rwEqGates n N ..) fun u _ => ?_
+  · refine Program.isCodeFrom_flatMap_range (K := n) (fun u _ => length_rwEqGates n N ..)
+      fun u _ => ?_
     refine isCodeFrom_rwEqGates ?_ ?_ (rwSlotBitBase_add_le hn hslot)
     · unfold rwEqBase
       ring
@@ -734,7 +710,7 @@ private theorem isCodeFrom_rwSelectGates {n N idx slot limit start k : ℕ}
     (hval : ∀ u < limit, rwValWire n N idx u < start) :
     Program.IsCodeFrom signature N k (rwSelectGates n N idx slot limit start) := by
   unfold rwSelectGates
-  refine isCodeFrom_flatMap_range (K := 2) (fun _ _ => rfl) fun u hu => ?_
+  refine Program.isCodeFrom_flatMap_range (K := 2) (fun _ _ => rfl) fun u hu => ?_
   have heq_lt : rwEqWire n N slot u < start := (rwEqWire_lt_rwEvalBase hn hslot hu).trans_le hst
   have hcf_lt : rwConstFalse N < start := by
     unfold rwConstFalse rwEvalBase rwEqBase at *
@@ -839,7 +815,7 @@ private theorem isCodeFrom_rwIdxGates {n : ℕ} (hn : 6 ≤ n) (idx k : ℕ)
     simp [List.length_flatMap, length_rwSimGateGates, List.map_const', List.sum_replicate]
   refine ⟨⟨isCodeFrom_map_range fun _ _ => ⟨rfl, by simp⟩, ?_⟩, ?_⟩
   · rw [hlen_i]
-    refine isCodeFrom_flatMap_range (K := rwGateBlockLen n N)
+    refine Program.isCodeFrom_flatMap_range (K := rwGateBlockLen n N)
       (fun t _ => length_rwSimGateGates n N idx t) fun t ht => ?_
     exact isCodeFrom_rwSimGateGates hn idx t (k + n + t * rwGateBlockLen n N) ht (by
       dsimp only [N] at hk' ⊢
@@ -900,7 +876,7 @@ theorem isSome_ofCode_rwGenCode {n : ℕ} (hn : 6 ≤ n) :
     have heval : Program.IsCodeFrom signature N
         (0 + (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length) (rwEvalBlock n N) := by
       unfold rwEvalBlock
-      refine isCodeFrom_flatMap_range (K := rwIdxBlockLen n N)
+      refine Program.isCodeFrom_flatMap_range (K := rwIdxBlockLen n N)
         (fun idx _ => length_rwIdxGates n N idx) fun idx _ => ?_
       refine isCodeFrom_rwIdxGates hn idx _ ?_
       dsimp only [N]
@@ -924,7 +900,7 @@ theorem isSome_ofCode_rwGenCode {n : ℕ} (hn : 6 ≤ n) :
 
 /-- Universal De Morgan circuit generator mapping `2 ^ (n - 1)`-bit descriptions to `2 ^ n`-bit
 truth tables covering every circuit of size `≤ 2 ^ n / (5 * (n + 1))`. -/
-@[expose] def rwGenCircuit (n : ℕ) (hn : 6 ≤ n) : Circuit signature (2 ^ (n - 1)) (2 ^ n) :=
+def rwGenCircuit (n : ℕ) (hn : 6 ≤ n) : Circuit signature (2 ^ (n - 1)) (2 ^ n) :=
   (Circuit.ofCode (σ := signature) (2 ^ (n - 1)) (2 ^ n) (rwGenCode n (2 ^ (n - 1)))).get
     (isSome_ofCode_rwGenCode hn)
 

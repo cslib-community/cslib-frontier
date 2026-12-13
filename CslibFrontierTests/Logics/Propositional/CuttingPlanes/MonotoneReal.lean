@@ -347,6 +347,8 @@ Concrete witnesses exercising:
   refutation over infinite private variable types `Y = ℕ` and `Z = ℕ` (confirming no finiteness
   hypothesis is required), yielding a `MonRealDAG 1 (WithBot ℤ)` with `D.binCount ≤ 3` strictly
   separating `![true]` from `![false]`;
+* `IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg` on a two-coordinate left axiom,
+  separating exactly the inputs satisfying Boolean OR.
 * paired non-vacuity and nontrivial lower bound (`16 ≤ k`) at `t = 1` for
   `two_pow_le_of_isSemanticRefutation_ineq_cliqueColoring`, constructing an actual semantic
   refutation via `LineProof.toSemanticRefutation`;
@@ -358,6 +360,35 @@ namespace CslibFrontierTests.CuttingPlanesSemanticLowerBound
 
 open Cslib Cslib.BitString.Graph Cslib.Logic.PL Cslib.Logic.PL.CuttingPlanes
 
+private theorem refutePair {m : ℕ} (E₀ F₀ : Ineq (Fin m ⊕ ℕ))
+    (h : ∀ σ : Fin m ⊕ (ℕ ⊕ ℕ) → Bool,
+      E₀.Holds (σ ∘ Sum.map id Sum.inl) → F₀.Holds (σ ∘ Sum.map id Sum.inr) → False) :
+    ∃ I : Fin 3 → Ineq (Fin m ⊕ (ℕ ⊕ ℕ)), IsSemanticRefutation
+      (SemanticDerivation.initSets
+        ((fun E : Ineq (Fin m ⊕ ℕ) => {σ | E.Holds σ}) '' {E₀})
+        ((fun F : Ineq (Fin m ⊕ ℕ) => {σ | F.Holds σ}) '' {F₀}))
+      (fun j => {σ | (I j).Holds σ}) := by
+  let I : Fin 3 → Ineq (Fin m ⊕ (ℕ ⊕ ℕ))
+    | ⟨0, _⟩ => E₀.relabel (Sum.map id Sum.inl)
+    | ⟨1, _⟩ => F₀.relabel (Sum.map id Sum.inr)
+    | ⟨2, _⟩ => Ineq.contra
+  refine ⟨I, ?_⟩
+  refine ⟨fun j => ?_, ⟨2, by decide⟩, Set.eq_empty_iff_forall_notMem.2 Ineq.not_holds_contra⟩
+  match j with
+  | ⟨0, _⟩ =>
+    exact Or.inl (Or.inl ⟨{σ | E₀.Holds σ}, ⟨E₀, rfl, rfl⟩, (setOf_holds_relabel_inl E₀).symm⟩)
+  | ⟨1, _⟩ =>
+    exact Or.inl (Or.inr ⟨{σ | F₀.Holds σ}, ⟨F₀, rfl, rfl⟩, (setOf_holds_relabel_inr F₀).symm⟩)
+  | ⟨2, _⟩ =>
+    refine Or.inr (Or.inr ⟨⟨0, by decide⟩, ⟨1, by decide⟩, by decide +revert, by decide +revert,
+      ?_⟩)
+    rintro σ ⟨h0, h1⟩
+    have h0' : E₀.Holds (σ ∘ Sum.map id Sum.inl) := by
+      simpa [I, setOf_holds_relabel_inl, SemanticDerivation.leftCylinder] using h0
+    have h1' : F₀.Holds (σ ∘ Sum.map id Sum.inr) := by
+      simpa [I, setOf_holds_relabel_inr, SemanticDerivation.rightCylinder] using h1
+    exact (h σ h0' h1').elim
+
 /-- Concrete 3-line semantic Cutting Planes refutation over infinite private types `Y = ℕ` and
 `Z = ℕ` (`2 * x₀ ≥ 1` and `-3 * x₀ ≥ 0` semantically imply `Ineq.contra`), producing a
 `MonRealDAG 1 (WithBot ℤ)` with `D.binCount ≤ 3` strictly separating `![true]` from `![false]`. -/
@@ -367,34 +398,13 @@ example :
         ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval ![false] := by
   let E₀ : Ineq (Fin 1 ⊕ ℕ) := ⟨Finsupp.single (.inl 0) 2, 1⟩
   let F₀ : Ineq (Fin 1 ⊕ ℕ) := ⟨Finsupp.single (.inl 0) (-3), 0⟩
-  let I : Fin 3 → Ineq (Fin 1 ⊕ (ℕ ⊕ ℕ))
-    | ⟨0, _⟩ => E₀.relabel (Sum.map id Sum.inl)
-    | ⟨1, _⟩ => F₀.relabel (Sum.map id Sum.inr)
-    | ⟨2, _⟩ => Ineq.contra
-  have hsem : IsSemanticRefutation
-      (SemanticDerivation.initSets
-        ((fun E : Ineq (Fin 1 ⊕ ℕ) => {σ | E.Holds σ}) '' {E₀})
-        ((fun F : Ineq (Fin 1 ⊕ ℕ) => {σ | F.Holds σ}) '' {F₀}))
-      (fun j => {σ | (I j).Holds σ}) := by
-    refine ⟨fun j => ?_, ⟨2, by decide⟩, Set.eq_empty_iff_forall_notMem.2 Ineq.not_holds_contra⟩
-    match j with
-    | ⟨0, _⟩ =>
-      exact Or.inl (Or.inl ⟨{σ | E₀.Holds σ}, ⟨E₀, rfl, rfl⟩, (setOf_holds_relabel_inl E₀).symm⟩)
-    | ⟨1, _⟩ =>
-      exact Or.inl (Or.inr ⟨{σ | F₀.Holds σ}, ⟨F₀, rfl, rfl⟩, (setOf_holds_relabel_inr F₀).symm⟩)
-    | ⟨2, _⟩ =>
-      refine Or.inr (Or.inr ⟨⟨0, by decide⟩, ⟨1, by decide⟩, by decide +revert, by decide +revert,
-        ?_⟩)
-      rintro σ ⟨h0, h1⟩
-      have h0' : E₀.Holds (σ ∘ Sum.map id Sum.inl) := by
-        simpa [I, setOf_holds_relabel_inl, SemanticDerivation.leftCylinder] using h0
-      have h1' : F₀.Holds (σ ∘ Sum.map id Sum.inr) := by
-        simpa [I, setOf_holds_relabel_inr, SemanticDerivation.rightCylinder] using h1
-      dsimp only [E₀, F₀] at h0' h1'
-      rw [Ineq.Holds, Ineq.lhs_mk_single] at h0' h1'
-      dsimp only [Function.comp_apply, Sum.map_inl, id_eq] at h0' h1'
-      cases hb : σ (.inl 0) <;> rw [hb] at h0' h1' <;>
-        simp only [Bool.toInt_false, Bool.toInt_true] at h0' h1' <;> omega
+  obtain ⟨I, hsem⟩ := refutePair E₀ F₀ (by
+    intro σ h0' h1'
+    dsimp only [E₀, F₀] at h0' h1'
+    rw [Ineq.Holds, Ineq.lhs_mk_single] at h0' h1'
+    dsimp only [Function.comp_apply, Sum.map_inl, id_eq] at h0' h1'
+    cases hb : σ (.inl 0) <;> rw [hb] at h0' h1' <;>
+      simp only [Bool.toInt_false, Bool.toInt_true] at h0' h1' <;> omega)
   have hpos : ∀ E ∈ ({E₀} : Set (Ineq (Fin 1 ⊕ ℕ))), ∀ i : Fin 1, 0 ≤ E.coeff (.inl i) := by
     rintro _ rfl i
     fin_cases i
@@ -413,6 +423,40 @@ example :
     dsimp only [F₀]
     rw [Ineq.Holds, Ineq.lhs_mk_single]
     decide
+
+/-- A genuine two-coordinate left axiom gives the OR separator in the same three-gate
+budget. The two private variable types remain infinite. -/
+example :
+    ∃ D : MonRealDAG 2 (WithBot ℤ), D.binCount ≤ 3 ∧
+      ∀ x, ((0 : ℤ) : WithBot ℤ) ≤ D.eval x ↔ x 0 = true ∨ x 1 = true := by
+  let E : Ineq (Fin 2 ⊕ ℕ) :=
+    (⟨Finsupp.single (.inl 0) 1, 1⟩ : Ineq _) + ⟨Finsupp.single (.inl 1) 1, 0⟩
+  let F : Ineq (Fin 2 ⊕ ℕ) :=
+    (⟨Finsupp.single (.inl 0) (-1), 0⟩ : Ineq _) + ⟨Finsupp.single (.inl 1) (-1), 0⟩
+  obtain ⟨I, hsem⟩ := refutePair E F (by
+    intro σ ha hb
+    simp only [E, F, Ineq.Holds, Ineq.bound_add, Ineq.lhs_add, Ineq.lhs_mk_single,
+      Function.comp_apply, Sum.map_inl, id_eq] at ha hb
+    omega)
+  have hpos : ∀ A ∈ ({E} : Set (Ineq (Fin 2 ⊕ ℕ))), ∀ i : Fin 2, 0 ≤ A.coeff (.inl i) := by
+    rintro _ rfl i
+    fin_cases i <;> simp [E]
+  obtain ⟨D, hD, hA, hB⟩ :=
+    IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg hsem hpos
+  refine ⟨D, by simpa using hD, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
+  · by_contra! hn
+    refine hB x (fun _ => false) ?_ hx
+    rintro _ rfl
+    simp only [F, Ineq.Holds, Ineq.bound_add, Ineq.lhs_add, Ineq.lhs_mk_single,
+      Sum.elim_inl]
+    revert hn
+    cases x 0 <;> cases x 1 <;> decide
+  · apply hA x (fun _ => false)
+    rintro _ rfl
+    simp only [E, Ineq.Holds, Ineq.bound_add, Ineq.lhs_add, Ineq.lhs_mk_single,
+      Sum.elim_inl]
+    revert hx
+    cases x 0 <;> cases x 1 <;> decide
 
 /-- Paired non-vacuity and nontrivial lower bound at `t = 1`: there exists a canonical semantic
 Cutting Planes refutation of `(CNF.clique (rpN 1) (rpK 1)).toIneqs` and
