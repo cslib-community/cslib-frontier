@@ -33,8 +33,7 @@ Concrete executable and theorem-level non-vacuity witnesses and negative boundar
     `lindell2PSign` disagrees with `ecdsaSign` and fails `ecdsaVerify`.
   - Degenerate zero-coordinate signatures `(0, s)` and `(r, 0)` are rejected by `ecdsaVerify`.
 * **Word-level Schnorr-group witness (`(p, q, g) = (23, 11, 2)`, `N = 59 * 61 = 3599`,
-  `B_ρ = 300`, `n = 6`)**: exercises `sampleUnitExp` (`mem_support_sampleUnitExp_bounds`,
-  `closeTo_sampleUnitExp_uniform`), concrete executable word signing (`q = 5, N = 11 * 13 = 143`,
+  `B_ρ = 300`, `n = 6`)**: exercises concrete executable word signing (`q = 5, N = 11 * 13 = 143`,
   `lindellWordParty1Finish` on `lindellWordScaleAddC3`), `LindellWordSchedule schnorrGroups`,
   `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
   `closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView`.
@@ -340,16 +339,12 @@ theorem witness_lindell_word_exec_q5_N143 :
   decide
 
 /-- Concrete word-level non-vacuity witness on `schnorrGroups` `(23, 11, 2)` and `N = 59 * 61 =
-3599` (`B_ρ = 300`, `n = 6`): instantiates `mem_support_sampleUnitExp_bounds`,
-`closeTo_sampleUnitExp_uniform`, `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
+3599` (`B_ρ = 300`, `n = 6`): instantiates
+`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
 `closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView` across the
 nonempty `Paillier.encrypt` support. -/
 theorem witness_lindell_word_schnorr23_N3599 :
     (ProbComp.eval (Paillier.encrypt 6 (encNat balMod3599.modulus) 3)).support.Nonempty ∧
-    (∀ a ∈ (ProbComp.eval (sampleUnitExp schnorrGroups 6 schnorr23)).support, 1 ≤ a ∧ a < 11) ∧
-    CloseTo (ProbComp.eval (sampleUnitExp schnorrGroups 6 schnorr23))
-      ((PMF.uniformOfFintype (ZMod 11)ˣ).map fun u : (ZMod 11)ˣ => (u : ZMod 11).val)
-      (1 / 2 ^ 6) ∧
     (∀ cKey ∈ (ProbComp.eval (Paillier.encrypt 6 (encNat balMod3599.modulus) 3)).support,
       (∀ c₃ ∈ (ProbComp.eval (lindellWordParty2Msg 6 (encNat balMod3599.modulus) 11 300 cKey
           5 8 7 2)).support,
@@ -369,9 +364,7 @@ theorem witness_lindell_word_schnorr23_N3599 :
   by
   have hguard : 300 * 11 + 11 ^ 2 ≤ balMod3599.modulus := by decide
   have hsize : 6 ≤ balMod3599.p.size ∧ 6 ≤ balMod3599.q.size := by decide
-  refine ⟨PMF.support_nonempty _,
-    fun a ha => mem_support_sampleUnitExp_bounds schnorrGroups 6 schnorr23 ha,
-    closeTo_sampleUnitExp_uniform schnorrGroups 6 schnorr23, fun cKey hcKey => ⟨?_, ?_⟩,
+  refine ⟨PMF.support_nonempty _, fun cKey hcKey => ⟨?_, ?_⟩,
     isPPTOn_lindellWordParty1SimView schnorrGroups testWordSchedule⟩
   · intro c₃ hc₃
     let x₁ : (ZMod 11)ˣ := Units.mk0 3 (by decide)

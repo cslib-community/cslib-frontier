@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Crypto.Computational.Basic
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Crypto.Computational.Paillier
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import CslibFrontier.Crypto.Game.StatisticalIndistinguishability
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA
@@ -27,33 +26,32 @@ import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Lindell '17 Two-Party ECDSA: Word-Level PPT Signing and Corrupt-Party-1 Simulation
+# Lindell '17 Two-Party ECDSA: Word-Level Signing and Semi-Honest Corrupt-Party-1 Simulation
 
-Word-level PPT execution, exact pointwise signing correctness, and Corrupt-Party-1 statistical
-simulation bridging `Paillier.encrypt`'s dyadic unit sampler, extending
-`CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA` toward Yehuda Lindell's two-party ECDSA
-protocol ([Lindell2017ECDSA]; [Lindell2021ECDSA]; tracked in #13744).
+Word-level two-party signing execution, exact pointwise correctness, and semi-honest
+Corrupt-Party-1 statistical simulation bridging `Paillier.encrypt`'s dyadic unit sampler,
+extending `CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA` toward Yehuda Lindell's
+two-party ECDSA protocol ([Lindell2017ECDSA]; [Lindell2021ECDSA]; tracked in #13744).
 
 ## Main components
 
-1. **Zero-rejection PPT nonzero-exponent sampling (`sampleUnitExp`)**:
-   Drawing `u ← ProbComp.sampleModNat (n + |q - 1|) (q - 1)` and returning `u + 1` always produces
-   a unit in `(ZMod q)ˣ` in uniform strict PPT (`isPPTOn_sampleUnitExp`) within statistical
-   distance `1 / 2 ^ n` of `PMF.uniformOfFintype (ZMod q)ˣ` (`closeTo_sampleUnitExp_uniform`),
-   avoiding any `1 / q` rejection loss.
-2. **Word-level PPT signing and exact correctness**:
+1. **Word-level signing and exact correctness**:
    `lindellWordParty2Msg` (using `Paillier.encrypt`, `Paillier.addCiphertexts`, `powMod`, and
    `ProbComp.sampleModNat`) and `lindellWordParty1Finish` (using `Paillier.decrypt` and
    `PrimeOrderGroupFamily.invModNat`) satisfy exact pointwise ECDSA `s`-coordinate recovery on the
    full encryption support under `B_ρ * q + q ^ 2 ≤ N`
-   (`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`).
-3. **Word-level Corrupt-Party-1 statistical simulation**:
-   Over a polynomial-time parameter schedule `LindellWordSchedule F`, bridging `Paillier.encrypt`
-   via `Paillier.closeTo_encrypt_paillierEncrypt` transfers `lindell_party1_c3_stat_sim_le` to
+   (`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`), alongside the polynomial-time
+   single-party signing baseline `ecdsaWordSign` (`computableInPolyTime_ecdsaWordSign`). Separate
+   `IsPPTOn` / `ComputableInPolyTime` certificates for `lindellWordParty2Msg`,
+   `lindellWordParty1Finish`, and `lindellWordParty1RealView` are not proved in this file.
+2. **Word-level semi-honest Corrupt-Party-1 statistical simulation**:
+   Over a polynomial-time parameter schedule `LindellWordSchedule F`, sampling nonzero exponents
+   via `PrimeOrderGroupFamily.sampleNonzeroExp` and bridging `Paillier.encrypt` via
+   `Paillier.closeTo_encrypt_paillierEncrypt` transfers `lindell_party1_c3_stat_sim_le` to
    `CloseTo` bounds `q / B_ρ + 12 / 2 ^ n` on `c₃` (`closeTo_lindellWordParty2Msg_simC3`) and
    `q / B_ρ + 16 / 2 ^ n` on the full Corrupt-Party-1 word view
    (`closeTo_lindellWordParty1RealView_simView`), with an explicit uniform strict PPT simulator
-   (`isPPTOn_lindellWordParty1SimView`) and unconditional `ComputationallyIndistinguishable`
+   view (`isPPTOn_lindellWordParty1SimView`) and `StatisticallyIndistinguishable` ensembles
    (`lindell_party1_word_stat_indistinguishable`) whenever `q / B_ρ` is negligible.
 
 ## Scope and remaining gaps (tracked in #13744)
@@ -81,8 +79,6 @@ full malicious Lindell '17 security (no `CslibFrontierResults/` registration is 
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Threshold.sampleUnitExp`: zero-rejection uniform strict PPT nonzero
-  scalar sampler in `{1, …, q - 1}`.
 * `Cslib.Crypto.Protocols.Threshold.lindellWordMtilde`,
   `Cslib.Crypto.Protocols.Threshold.lindellWordVtilde`,
   `Cslib.Crypto.Protocols.Threshold.lindellWordScaleAddC3`,
@@ -97,23 +93,24 @@ full malicious Lindell '17 security (no `CslibFrontierResults/` registration is 
   `Cslib.Crypto.Protocols.Threshold.lindellWordParty1RealView`,
   `Cslib.Crypto.Protocols.Threshold.lindellWordParty1SimView`,
   `Cslib.Crypto.Protocols.Threshold.lindellWordParty1RealEnsemble`,
-  `Cslib.Crypto.Protocols.Threshold.lindellWordParty1SimEnsemble`: word-level Corrupt-Party-1
-  real and simulated views and ensembles.
+  `Cslib.Crypto.Protocols.Threshold.lindellWordParty1SimEnsemble`: word-level semi-honest
+  Corrupt-Party-1 real and simulated views and ensembles.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Threshold.mem_support_sampleUnitExp_bounds`,
-  `Cslib.Crypto.Protocols.Threshold.isPPTOn_sampleUnitExp`,
-  `Cslib.Crypto.Protocols.Threshold.closeTo_sampleUnitExp_uniform`: support, PPT, and `1 / 2 ^ n`
-  closeness bounds for zero-rejection nonzero word scalar sampling.
+* `Cslib.Crypto.Protocols.Threshold.computableInPolyTime_ecdsaWordSign`,
+  `Cslib.Crypto.Protocols.Threshold.ecdsaWordSign_eq`: polynomial-time certificate and field-level
+  equivalence for single-party `ecdsaWordSign`.
 * `Cslib.Crypto.Protocols.Threshold.lindellWordParty1Finish_mem_support_lindellWordParty2Msg`:
   exact pointwise word-level signing correctness on the full `Paillier.encrypt` support.
 * `Cslib.Crypto.Protocols.Threshold.isPPTOn_lindellWordParty1SimView`: uniform strict PPT
-  certificate for the Corrupt-Party-1 word simulator.
+  certificate for the Corrupt-Party-1 simulator view `lindellWordParty1SimView`.
 * `Cslib.Crypto.Protocols.Threshold.closeTo_lindellWordParty2Msg_simC3`,
   `Cslib.Crypto.Protocols.Threshold.closeTo_lindellWordParty1RealView_simView`,
   `Cslib.Crypto.Protocols.Threshold.lindell_party1_word_stat_indistinguishable`: word-level
-  Corrupt-Party-1 statistical closeness bridges and unconditional indistinguishability.
+  semi-honest Corrupt-Party-1 statistical closeness bridges and `StatisticallyIndistinguishable`
+  ensembles (yielding computational indistinguishability via
+  `StatisticallyIndistinguishable.computationallyIndistinguishable`).
 
 ## References
 
@@ -130,122 +127,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Paillier Cslib.Probability Cslib.Probabilit
 open Turing.MultiTapeTM BalancedModulus
 open scoped Cslib.Probability.PMF ENNReal NNReal
 
-/-! ### 1. Zero-Rejection PPT Nonzero-Exponent Sampling -/
-
-section UnitSampling
-
-/-- Bijection between `ZMod (q - 1)` and `(ZMod q)ˣ` for prime `q`, sending `u ↦ u.val + 1`. -/
-private noncomputable def zmodSubOneEquivUnits (q : ℕ) [Fact q.Prime] :
-    ZMod (q - 1) ≃ (ZMod q)ˣ :=
-  letI : NeZero (q - 1) := ⟨by
-    have := (Fact.out : q.Prime).two_le
-    omega⟩
-  have hlt (u : ZMod (q - 1)) : u.val + 1 < q := by
-    have := u.val_lt
-    have := (Fact.out : q.Prime).two_le
-    omega
-  have hne (u : ZMod (q - 1)) : ((u.val + 1 : ℕ) : ZMod q) ≠ 0 := fun h0 => by
-    have hv := congrArg ZMod.val h0
-    rw [ZMod.val_natCast_of_lt (hlt u), ZMod.val_zero] at hv
-    omega
-  Equiv.ofBijective (fun u => Units.mk0 ((u.val + 1 : ℕ) : ZMod q) (hne u)) <| by
-    have hinj : Function.Injective (fun u : ZMod (q - 1) =>
-        Units.mk0 ((u.val + 1 : ℕ) : ZMod q) (hne u)) := fun a b hab => by
-      have hv := congrArg (fun x : (ZMod q)ˣ => (x : ZMod q).val) hab
-      simp only [Units.val_mk0, ZMod.val_natCast_of_lt (hlt a),
-        ZMod.val_natCast_of_lt (hlt b)] at hv
-      exact (ZMod.val_injective (q - 1)) (Nat.add_right_cancel hv)
-    exact (Fintype.bijective_iff_injective_and_card _).2 ⟨hinj, by
-      rw [ZMod.card, ZMod.card_units_eq_totient, Nat.totient_prime Fact.out]⟩
-
-/-- Zero-rejection uniform strict PPT sampler for nonzero exponents in `{1, …, F.order d - 1}`:
-draws `u ← ProbComp.sampleModNat (n + |F.order d - 1|) (F.order d - 1)` and returns `u + 1`. -/
-@[expose] noncomputable def sampleUnitExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    ProbComp ℕ := do
-  let u ← ProbComp.sampleModNat (n + (encNat (F.order d - 1)).length) (F.order d - 1)
-  return u + 1
-
-/-- Every output of `sampleUnitExp F n d` lies in `[1, F.order d)` and is therefore a unit modulo
-`F.order d`. -/
-theorem mem_support_sampleUnitExp_bounds (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {a : ℕ} (ha : a ∈ (ProbComp.eval (sampleUnitExp F n d)).support) :
-    1 ≤ a ∧ a < F.order d := by
-  have h2 : 2 ≤ F.order d := (F.prime_order d).two_le
-  unfold sampleUnitExp at ha
-  rw [ProbComp.eval_bind, ProbComp.eval_sampleModNat] at ha
-  supp_cases ha with ⟨_, ⟨x, rfl⟩, rfl⟩
-  have hmod : x.val % (F.order d - 1) < F.order d - 1 := Nat.mod_lt _ (by omega)
-  omega
-
-/-- `sampleUnitExp` is uniform strict PPT whenever `n` and `d` are computable in polynomial time. -/
-@[fun_prop] theorem isPPTOn_sampleUnitExp {F : PrimeOrderGroupFamily} {γ : Type}
-    {encIn : γ ↪ List Bool} {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn encNat (fun a => sampleUnitExp F (n a) (d a)) := by
-  have _ := F.computableInPolyTime_order_comp hd
-  have _ := @isPPTOn_sampleModNat
-  realize_ppt [sampleUnitExp]
-
-/-- `sampleUnitExp F n d` is within statistical distance `1 / 2 ^ n` of canonical unit
-representatives `(u : ZMod (F.order d)).val` for uniform `u : (ZMod (F.order d))ˣ`. -/
-theorem closeTo_sampleUnitExp_uniform (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    CloseTo (ProbComp.eval (sampleUnitExp F n d))
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
-        fun u : (ZMod (F.order d))ˣ => (u : ZMod (F.order d)).val)
-      (1 / 2 ^ n) := by
-  have h2 : 2 ≤ F.order d := (F.prime_order d).two_le
-  have : NeZero (F.order d - 1) := ⟨by omega⟩
-  suffices h : CloseTo (ProbComp.eval (sampleUnitExp F n d))
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
-        fun u : (ZMod (F.order d))ˣ => (u : ZMod (F.order d)).val)
-      (↑((1 : ℝ≥0) / 2 ^ n)) by
-    simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-      ENNReal.coe_ofNat] using h
-  refine Game.closeTo_iff_forall_advantage_bind_le.2 fun test => ?_
-  have hbind_eq :
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
-          fun u : (ZMod (F.order d))ˣ => (u : ZMod (F.order d)).val).bind test =
-        (PMF.uniformOfFintype (ZMod (F.order d - 1))).bind fun u => test (u.val + 1) := by
-    rw [PMF.bind_map]
-    relabel_uniform ← (zmodSubOneEquivUnits (F.order d)) with u
-    have hlt : u.val + 1 < F.order d := by
-      have := u.val_lt
-      omega
-    simp only [Function.comp_apply, zmodSubOneEquivUnits, Equiv.ofBijective_apply, Units.val_mk0,
-      ZMod.val_natCast_of_lt hlt]
-  rw [hbind_eq, sampleUnitExp, ProbComp.eval_bind]
-  simp only [ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  exact Game.advantage_sampleModNat_zmod_le (F.order d - 1) n (fun u => test (u + 1))
-
-/-- Replacing two sequential `sampleUnitExp` draws by exact uniform `(ZMod q)ˣ` draws incurs
-`CloseTo` error at most `2 / 2 ^ n`. -/
-private theorem closeTo_two_unit_draws {α : Type} (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    (k : ℕ → ℕ → PMF α) :
-    CloseTo
-      ((ProbComp.eval (sampleUnitExp F n d)).bind fun a =>
-        (ProbComp.eval (sampleUnitExp F n d)).bind fun b => k a b)
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun b =>
-          k (a : ZMod (F.order d)).val (b : ZMod (F.order d)).val)
-      (2 / 2 ^ n) := by
-  have hu := closeTo_sampleUnitExp_uniform F n d
-  have h := hu.bind fun a _ => hu.bind_left (k a)
-  simp only [PMF.bind_map, Function.comp_def] at h
-  refine h.mono (le_of_eq ?_)
-  rw [← ENNReal.add_div]
-  norm_num
-
-/-- Uniform unit relabeling on the left by `u : (ZMod q)ˣ`. -/
-private theorem bind_uniform_units_mulLeft {q : ℕ} [Fact q.Prime] {α : Type}
-    (u : (ZMod q)ˣ) (f : (ZMod q)ˣ → PMF α) :
-    (PMF.uniformOfFintype (ZMod q)ˣ).bind f =
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun v => f (u * v) := by
-  relabel_uniform ← (Equiv.mulLeft u) with v
-
-end UnitSampling
-
-/-! ### 2. Word-Level Lindell '17 Signing Primitives and Exact Correctness -/
+/-! ### 1. Word-Level Lindell '17 Signing Primitives and Exact Correctness -/
 
 section WordSigning
 
@@ -262,17 +144,17 @@ section WordSigning
   let N := ofBits pk
   Paillier.addCiphertexts pk ctShift (encNat (powMod (N ^ 2) (ofBits cKey) vTilde))
 
-/-- Word-level PPT computation of Party 2's Paillier-encrypted signing message `c₃`: samples
-blinding `ρ ← sampleModNat (n + |B_ρ|) B_ρ`, encrypts `ρ * q + m̃` with `Paillier.encrypt`, and
-combines homomorphically with `cKey ^ ṽ mod N ^ 2` via `Paillier.addCiphertexts`. -/
+/-- Word-level computation of Party 2's Paillier-encrypted signing message `c₃`: samples blinding
+`ρ ← sampleModNat (n + |B_ρ|) B_ρ`, encrypts `ρ * q + m̃` with `Paillier.encrypt`, and combines
+homomorphically with `cKey ^ ṽ mod N ^ 2` via `Paillier.addCiphertexts`. -/
 @[expose] noncomputable def lindellWordParty2Msg (n : ℕ) (pk : List Bool) (q B_ρ : ℕ)
     (cKey : List Bool) (x₂ k₂ r m' : ℕ) : ProbComp (List Bool) := do
   let ρ ← ProbComp.sampleModNat (n + (encNat B_ρ).length) B_ρ
   let ctShift ← Paillier.encrypt n pk (ρ * q + lindellWordMtilde q k₂ m')
   return lindellWordScaleAddC3 pk cKey ctShift (lindellWordVtilde q k₂ x₂ r)
 
-/-- Word-level polynomial-time Party 1 signing finalization: decrypt `c₃` with `Paillier.decrypt`,
-reduce modulo `q`, and multiply by `k₁⁻¹ mod q`. -/
+/-- Word-level Party 1 signing finalization: decrypt `c₃` with `Paillier.decrypt`, reduce modulo
+`q`, and multiply by `k₁⁻¹ mod q`. -/
 @[expose] def lindellWordParty1Finish (sk : List Bool) (q k₁ : ℕ) (c₃ : List Bool) : ℕ :=
   PrimeOrderGroupFamily.invModNat q k₁ * (ofBits (Paillier.decrypt sk c₃) % q) % q
 
@@ -418,7 +300,7 @@ theorem lindellWordParty1Finish_mem_support_lindellWordParty2Msg {q : ℕ} [Fact
 
 end WordSigning
 
-/-! ### 3. Parameter Schedule and Word-Level Corrupt-Party-1 Statistical Simulation -/
+/-! ### 2. Parameter Schedule and Word-Level Corrupt-Party-1 Statistical Simulation -/
 
 section WordScheduleAndParty1
 
@@ -483,21 +365,21 @@ instance {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F) (n : ℕ) :
     (cfg.corruptNonceShare_ne_zero n)
 
 /-- Canonical `ZMod q` representative of `cfg.corruptKeyShare n % q`. -/
-theorem LindellWordSchedule.corruptKeyShare_mod_eq {F : PrimeOrderGroupFamily}
+private theorem LindellWordSchedule.corruptKeyShare_mod_eq {F : PrimeOrderGroupFamily}
     (cfg : LindellWordSchedule F) (n : ℕ) :
     cfg.corruptKeyShare n % F.order (cfg.groupDesc n) =
       (cfg.corruptKeyUnit n : ZMod (F.order (cfg.groupDesc n))).val := by
   simp only [LindellWordSchedule.corruptKeyUnit, Units.val_mk0, ZMod.val_natCast]
 
 /-- Canonical `ZMod q` representative of `cfg.corruptNonceShare n % q`. -/
-theorem LindellWordSchedule.corruptNonceShare_mod_eq {F : PrimeOrderGroupFamily}
+private theorem LindellWordSchedule.corruptNonceShare_mod_eq {F : PrimeOrderGroupFamily}
     (cfg : LindellWordSchedule F) (n : ℕ) :
     cfg.corruptNonceShare n % F.order (cfg.groupDesc n) =
       (cfg.corruptNonceUnit n : ZMod (F.order (cfg.groupDesc n))).val := by
   simp only [LindellWordSchedule.corruptNonceUnit, Units.val_mk0, ZMod.val_natCast]
 
 /-- Canonical `ZMod q` representative of `cfg.rxWord d (F.encode d P) % F.order d`. -/
-theorem LindellWordSchedule.rxWord_mod_eq {F : PrimeOrderGroupFamily}
+private theorem LindellWordSchedule.rxWord_mod_eq {F : PrimeOrderGroupFamily}
     (cfg : LindellWordSchedule F) (d : F.Desc) (P : F.Carrier d) :
     cfg.rxWord d (F.encode d P) % F.order d = (cfg.rx d P).val := by
   simp only [LindellWordSchedule.rx, ZMod.val_natCast]
@@ -560,8 +442,8 @@ private theorem isPPTOn_lindellWordParty1SimC3 {α : Type} {enc : α ↪ List Bo
   realize_ppt [lindellWordParty1SimC3]
 
 /-- Word-level Corrupt-Party-1 real session view given Party 1's key pair `(pk, sk)` and `cKey`:
-honest Party 2 samples `(x₂, k₂)` via `sampleUnitExp`, computes `c₃` via `lindellWordParty2Msg`,
-and Party 1 decrypts and finishes `s` via `lindellWordParty1Finish`. -/
+honest Party 2 samples `(x₂, k₂)` via `F.sampleNonzeroExp`, computes `c₃` via
+`lindellWordParty2Msg`, and Party 1 decrypts and finishes `s` via `lindellWordParty1Finish`. -/
 @[expose] noncomputable def lindellWordParty1RealView (F : PrimeOrderGroupFamily)
     (cfg : LindellWordSchedule F) (n : ℕ) (pk sk cKey : List Bool) :
     ProbComp LindellParty1WordView := do
@@ -571,8 +453,8 @@ and Party 1 decrypts and finishes `s` via `lindellWordParty1Finish`. -/
   let x₁ := cfg.corruptKeyShare n % q
   let k₁ := cfg.corruptNonceShare n % q
   let m' := cfg.msg n % q
-  let x₂ ← sampleUnitExp F n d
-  let k₂ ← sampleUnitExp F n d
+  let x₂ ← F.sampleNonzeroExp n d
+  let k₂ ← F.sampleNonzeroExp n d
   let pkWord := F.smul (d, x₁ * x₂ % q, gWord)
   let pk2Word := F.smul (d, x₂, gWord)
   let nonceWord := F.smul (d, k₁ * k₂ % q, gWord)
@@ -583,7 +465,7 @@ and Party 1 decrypts and finishes `s` via `lindellWordParty1Finish`. -/
   return ⟨pk, sk, cKey, pkWord, pk2Word, nonceWord, nonce2Word, r, s, c₃⟩
 
 /-- Word-level PPT semi-honest Corrupt-Party-1 simulator view given Party 1's `(pk, sk, cKey)`:
-samples an ECDSA signing session `(x, k)` via `sampleUnitExp`, sets `Q₂ = x₁⁻¹ • Q` and
+samples an ECDSA signing session `(x, k)` via `F.sampleNonzeroExp`, sets `Q₂ = x₁⁻¹ • Q` and
 `R₂ = k₁⁻¹ • R`, and samples `c₃` via `lindellWordParty1SimC3` without using `(x₂, k₂)` or
 decrypting. Emits `nonceWord = F.smul (d, k, gWord)` directly from `k` (no `s ≠ 0` ECDSA nonce
 recovery, mirroring `LindellECDSA.lean`). -/
@@ -596,8 +478,8 @@ recovery, mirroring `LindellECDSA.lean`). -/
   let x₁ := cfg.corruptKeyShare n % q
   let k₁ := cfg.corruptNonceShare n % q
   let m' := cfg.msg n % q
-  let x ← sampleUnitExp F n d
-  let k ← sampleUnitExp F n d
+  let x ← F.sampleNonzeroExp n d
+  let k ← F.sampleNonzeroExp n d
   let pkWord := F.smul (d, x, gWord)
   let pk2Word := F.smul (d, PrimeOrderGroupFamily.invModNat q x₁, pkWord)
   let nonceWord := F.smul (d, k, gWord)
@@ -645,6 +527,8 @@ private def assembleParty1SimView (F : PrimeOrderGroupFamily) (cfg : LindellWord
     F.smul (d, PrimeOrderGroupFamily.invModNat q (cfg.corruptNonceShare n % q), nonceWord),
     sig.1, sig.2, c₃⟩
 
+attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleNonzeroExp
+
 /-- `lindellWordParty1SimView` is uniform strict PPT in `(n, pk, sk, cKey)`. -/
 theorem isPPTOn_lindellWordParty1SimView (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F) :
     IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encBits)))
@@ -662,11 +546,11 @@ theorem isPPTOn_lindellWordParty1SimView (F : PrimeOrderGroupFamily) (cfg : Lind
   let encStep3 := encProd encStep2 encBits
   have h1 : IsPPTOn encIn encStep1
       (fun | (n, pk, sk, cKey) => do
-        let x ← sampleUnitExp F n (cfg.groupDesc n)
+        let x ← F.sampleNonzeroExp n (cfg.groupDesc n)
         return ((n, pk, sk, cKey), x)) := by realize_ppt
   have h2 : IsPPTOn encStep1 encStep2
       (fun | ((n, pk, sk, cKey), x) => do
-        let k ← sampleUnitExp F n (cfg.groupDesc n)
+        let k ← F.sampleNonzeroExp n (cfg.groupDesc n)
         return (((n, pk, sk, cKey), x), k)) := by realize_ppt
   have h3 : IsPPTOn encStep2 encStep3
       (fun | (((n, pk, sk, cKey), x), k) => do
@@ -886,6 +770,44 @@ private noncomputable def party1SimBody (F : PrimeOrderGroupFamily) (cfg : Linde
     ⟨pk, sk, cKey, F.encode d Q, F.encode d Q₂, F.encode d R, F.encode d R₂,
       sig.1.val, sig.2.val, c₃⟩
 
+/-- Replacing two sequential `F.sampleNonzeroExp` draws by exact uniform `(ZMod q)ˣ` draws incurs
+`CloseTo` error at most `2 / 2 ^ n`. -/
+private theorem closeTo_two_unit_draws {α : Type} (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (k : ℕ → ℕ → PMF α) :
+    CloseTo
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun b => k a b)
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun a =>
+        (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun b =>
+          k (a : ZMod (F.order d)).val (b : ZMod (F.order d)).val)
+      (2 / 2 ^ n) := by
+  have hu : CloseTo (ProbComp.eval (F.sampleNonzeroExp n d))
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
+        fun u : (ZMod (F.order d))ˣ => (u : ZMod (F.order d)).val) (1 / 2 ^ n) := by
+    have hm := (F.closeTo_sampleNonzeroExp_units n d).map ZMod.val
+    have hl : ((ProbComp.eval (F.sampleNonzeroExp n d)).map
+        (Nat.cast : ℕ → ZMod (F.order d))).map ZMod.val =
+        ProbComp.eval (F.sampleNonzeroExp n d) := by
+      rw [PMF.map_comp, ← PMF.bind_pure_comp]
+      refine (PMF.bind_congr_on_support _ _ PMF.pure fun r hr => ?_).trans (PMF.bind_pure _)
+      simp only [Function.comp_apply,
+        ZMod.val_natCast_of_lt (F.mem_support_sampleNonzeroExp n d hr).2]
+    rw [hl, PMF.map_comp] at hm
+    simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
+      ENNReal.coe_ofNat, Function.comp_def] using hm
+  have h := hu.bind fun a _ => hu.bind_left (k a)
+  simp only [PMF.bind_map, Function.comp_def] at h
+  refine h.mono (le_of_eq ?_)
+  rw [← ENNReal.add_div]
+  norm_num
+
+/-- Uniform unit relabeling on the left by `u : (ZMod q)ˣ`. -/
+private theorem bind_uniform_units_mulLeft {q : ℕ} [Fact q.Prime] {α : Type}
+    (u : (ZMod q)ˣ) (f : (ZMod q)ˣ → PMF α) :
+    (PMF.uniformOfFintype (ZMod q)ˣ).bind f =
+      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun v => f (u * v) := by
+  relabel_uniform ← (Equiv.mulLeft u) with v
+
 /-- Word-level semi-honest Corrupt-Party-1 session statistical simulation step (tracked in #13744):
 for any balanced modulus `d_p` with `n`-bit primes satisfying `B_ρ * q + q ^ 2 ≤ d_p.modulus` and
 any honest `cKey` in the support of `Paillier.encrypt`, the real Corrupt-Party-1 word view is
@@ -968,8 +890,9 @@ theorem closeTo_lindellWordParty1RealView_simView (F : PrimeOrderGroupFamily)
 `n`-bit balanced moduli satisfying `B_ρ * q + q ^ 2 ≤ N` and negligible `q / B_ρ`, with honest
 Party 1 Paillier key generation (`Paillier.keyGen`) and honest key encryption (`Paillier.encrypt`)
 and direct `nonceWord` output in `lindellWordParty1SimView` (no `s ≠ 0` recovery), the word-level
-Corrupt-Party-1 real and simulated ensembles are unconditionally computationally indistinguishable
-(in fact statistically close). -/
+Corrupt-Party-1 real and simulated ensembles are `StatisticallyIndistinguishable` (hence
+computationally indistinguishable via
+`StatisticallyIndistinguishable.computationallyIndistinguishable`). -/
 theorem lindell_party1_word_stat_indistinguishable (F : PrimeOrderGroupFamily)
     (gen : ℕ → ProbComp Desc) (cfg : LindellWordSchedule F)
     (hsize : ∀ n, ∀ d_p ∈ (ProbComp.eval (gen n)).support,
@@ -978,33 +901,26 @@ theorem lindell_party1_word_stat_indistinguishable (F : PrimeOrderGroupFamily)
       cfg.blindingBound n * F.order (cfg.groupDesc n) +
         (F.order (cfg.groupDesc n)) ^ 2 ≤ d_p.modulus)
     (hstat : Negligible fun n => (F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n) :
-    ComputationallyIndistinguishable
+    StatisticallyIndistinguishable
       (lindellWordParty1RealEnsemble F gen cfg)
       (lindellWordParty1SimEnsemble F gen cfg) := by
-  intro D _
-  have hadv (n : ℕ) :
-      Game.advantage
-        (distinguishingGame (lindellWordParty1RealEnsemble F gen cfg n) (D n))
-        (distinguishingGame (lindellWordParty1SimEnsemble F gen cfg n) (D n)) ≤
-        (F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n := by
-    have hclose : CloseTo
-        (lindellWordParty1RealEnsemble F gen cfg n)
-        (lindellWordParty1SimEnsemble F gen cfg n)
-        (↑((F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n)) := by
-      have hcoe : (↑((F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n) :
-          ℝ≥0∞) = (F.order (cfg.groupDesc n) : ℝ≥0∞) / cfg.blindingBound n + 16 / 2 ^ n := by
-        simp only [ENNReal.coe_add, ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne _)),
-          ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
-          ENNReal.coe_ofNat]
-      rw [hcoe]
-      simp only [lindellWordParty1RealEnsemble, lindellWordParty1SimEnsemble, Paillier.keyGen,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-      peel_binds d_p cKey
-      simpa only [← PMF.bind_pure_comp, Function.comp_def] using
-        (closeTo_lindellWordParty1RealView_simView F cfg n d_p (hsize n d_p d_p_mem)
-          (hguard n d_p d_p_mem) cKey_mem).map encLindellParty1WordView
-    exact Game.advantage_bind_le_of_closeTo hclose fun w => ProbComp.eval (D n w)
-  negligible using hadv
+  refine ⟨fun n => (F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n,
+    ?_, fun n => ?_⟩
+  · have hle (n : ℕ) : (F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n ≤
+        (F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n := le_rfl
+    negligible using hle
+  · have hcoe : (↑((F.order (cfg.groupDesc n) : ℝ≥0) / cfg.blindingBound n + 16 / 2 ^ n) :
+        ℝ≥0∞) = (F.order (cfg.groupDesc n) : ℝ≥0∞) / cfg.blindingBound n + 16 / 2 ^ n := by
+      simp only [ENNReal.coe_add, ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne _)),
+        ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
+        ENNReal.coe_ofNat]
+    rw [hcoe]
+    simp only [lindellWordParty1RealEnsemble, lindellWordParty1SimEnsemble, Paillier.keyGen,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    peel_binds d_p cKey
+    simpa only [← PMF.bind_pure_comp, Function.comp_def] using
+      (closeTo_lindellWordParty1RealView_simView F cfg n d_p (hsize n d_p d_p_mem)
+        (hguard n d_p d_p_mem) cKey_mem).map encLindellParty1WordView
 
 end WordScheduleAndParty1
 
