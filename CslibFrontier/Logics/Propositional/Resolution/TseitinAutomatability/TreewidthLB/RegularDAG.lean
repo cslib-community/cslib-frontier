@@ -26,8 +26,6 @@ supporting the bridgeless `2 ^ Ω(tw(G))` regular Resolution lower bound.
 
 * `Cslib.Logic.PL.Tseitin.DAGReach`: reachability along steps of a `CNF.ResolutionDAG` recording
   resolved pivot variables.
-* `Cslib.Logic.PL.Tseitin.vertsBelow`: vertices whose Tseitin parity axioms appear at leaves
-  reachable below a node of a regular refutation DAG.
 
 ## References
 
@@ -60,7 +58,7 @@ inductive DAGReach {φ : CNF E} (P : CNF.ResolutionDAG φ) :
 
 omit [Fintype E] in
 /-- Concatenate a `DAGReach` prefix from `i` to `j` with a `DAGPath` from `j`. -/
-theorem dagReach_append_path {φ : CNF E} {P : CNF.ResolutionDAG φ}
+private theorem dagReach_append_path {φ : CNF E} {P : CNF.ResolutionDAG φ}
     {i j : Fin P.size} {us vs : List E}
     (hr : DAGReach P i j us) (hp : P.DAGPath j vs) : P.DAGPath i (us ++ vs) := by
   induction hr with
@@ -92,7 +90,7 @@ theorem dagReach_append_right {φ : CNF E} {P : CNF.ResolutionDAG φ}
 
 omit [Fintype E] in
 /-- Every node in a `ResolutionDAG` admits at least one `DAGPath` to an axiom leaf. -/
-theorem exists_dagPath_from {φ : CNF E} (P : CNF.ResolutionDAG φ) (i : Fin P.size) :
+private theorem exists_dagPath_from {φ : CNF E} (P : CNF.ResolutionDAG φ) (i : Fin P.size) :
     ∃ vs, P.DAGPath i vs := by
   induction i using WellFoundedLT.induction with
   | _ i ih =>
@@ -117,7 +115,7 @@ omit [Fintype E] in
 /-- Regularity invariant: if `P` is regular and a prefix from `P.root` to `u` resolves edge set `F`,
 then no edge in `F` is ever resolved below `u`, and consequently every literal `(f, b)` with
 `f ∈ F` appearing in any clause reachable below `u` must survive in `P.clause u`. -/
-theorem mem_clause_of_dagReach_regular {φ : CNF E} {P : CNF.ResolutionDAG φ}
+private theorem mem_clause_of_dagReach_regular {φ : CNF E} {P : CNF.ResolutionDAG φ}
     (hreg : P.IsRegular) {u w : Fin P.size} {pre mid : List E}
     (hpre : DAGReach P P.root u pre) (hmid : DAGReach P u w mid)
     {l : Literal E} (hl : l ∈ P.clause w) (hlF : l.1 ∈ pre) : l ∈ P.clause u := by
@@ -141,14 +139,14 @@ theorem mem_clause_of_dagReach_regular {φ : CNF E} {P : CNF.ResolutionDAG φ}
 
 open scoped Classical in
 /-- Vertices whose axioms appear as leaves reachable below node `u` in `P`. -/
-noncomputable def vertsBelow {ends : E → Sym2 V} {χ : V → Bool}
+private noncomputable def vertsBelow {ends : E → Sym2 V} {χ : V → Bool}
     (P : CNF.ResolutionDAG (CNF.tseitinFormula ends χ)) (u : Fin P.size) : Finset V :=
   Finset.univ.filter fun v =>
     ∃ (w : Fin P.size) (mid : List E) (c : Clause E),
       DAGReach P u w mid ∧ P.step w = .mem c ∧ c ∈ CNF.parityOnEq (incidence ends v) (χ v)
 
 /-- The constraints of `vertsBelow P u` semantically imply `P.clause u`. -/
-theorem implies_vertsBelow {ends : E → Sym2 V} {χ : V → Bool}
+private theorem implies_vertsBelow {ends : E → Sym2 V} {χ : V → Bool}
     (P : CNF.ResolutionDAG (CNF.tseitinFormula ends χ)) (u : Fin P.size) :
     Implies ends χ (vertsBelow P u) (P.clause u) := by
   induction u using WellFoundedLT.induction with
