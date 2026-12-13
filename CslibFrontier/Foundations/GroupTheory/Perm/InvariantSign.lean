@@ -296,6 +296,16 @@ private theorem sameCycle_inv_apply_right' {σ : Perm α} {x y : α} :
     σ.SameCycle x (σ⁻¹ y) ↔ σ.SameCycle x y :=
   sameCycle_symm_apply_right
 
+end ReverseCycle
+
+end Equiv.Perm
+
+namespace Cslib.ForMathlib.Equiv.Perm
+
+open _root_.Equiv _root_.Equiv.Perm
+
+variable {α : Type*}
+
 /-- If `ρ` moves every point within its `σ`-cycle, then every `ρ`-cycle lies inside a
 `σ`-cycle. -/
 theorem SameCycle.of_forall_sameCycle_apply {σ ρ : Perm α} (h : ∀ y, σ.SameCycle y (ρ y))
@@ -313,7 +323,13 @@ theorem SameCycle.of_forall_sameCycle_apply {σ ρ : Perm α} (h : ∀ y, σ.Sam
     rw [apply_inv_apply] at this
     exact this.symm
 
-variable [Fintype α] [DecidableEq α]
+end Cslib.ForMathlib.Equiv.Perm
+
+namespace Equiv.Perm
+
+section ReverseCycle
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
 
 private theorem cycleOf_inv_apply_of_sameCycle {σ : Perm α} {x y : α} (h : σ.SameCycle x y) :
     (σ.cycleOf x)⁻¹ y = σ⁻¹ y := by
@@ -343,8 +359,8 @@ theorem sign_reverseCycle (σ : Perm α) (x : α) : sign (reverseCycle σ x) = s
 /-- Reversing a cycle preserves the relation of lying on a common cycle. -/
 theorem sameCycle_reverseCycle_iff {σ : Perm α} {x y z : α} :
     (reverseCycle σ x).SameCycle y z ↔ σ.SameCycle y z := by
-  refine ⟨SameCycle.of_forall_sameCycle_apply fun y => ?_,
-    SameCycle.of_forall_sameCycle_apply fun y => ?_⟩
+  refine ⟨Cslib.ForMathlib.Equiv.Perm.SameCycle.of_forall_sameCycle_apply fun y => ?_,
+    Cslib.ForMathlib.Equiv.Perm.SameCycle.of_forall_sameCycle_apply fun y => ?_⟩
   · rw [reverseCycle_apply]
     split_ifs
     · exact sameCycle_inv_apply_right'.2 (.refl _ _)

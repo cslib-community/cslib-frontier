@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CorrelationRobust
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
@@ -52,12 +52,13 @@ open scoped NNReal ENNReal
 
 /-- Universal brute-force correlation-robustness adversary: given `(t, u)`, searches `K` for a
 key `s` matching `u = fun j => H j (t j + s)`. -/
+@[expose]
 noncomputable def bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Add K]
     [DecidableEq L] (H : Fin m → K → L) : Adversary m K L :=
   fun p => pure (decide (∃ s : K, (fun j => H j (p.1 j + s)) = p.2))
 
 /-- In `realGame H`, `bruteForceAdversary H` always finds the planted key. -/
-private theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Nonempty K]
+theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Nonempty K]
     [Add K] [DecidableEq L] (H : Fin m → K → L) :
     realGame H (bruteForceAdversary H) = PMF.pure true := by
   simp only [realGame, bruteForceAdversary, ProbComp.eval_bind, ProbComp.eval_uniform,
@@ -68,7 +69,7 @@ private theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] 
 
 /-- In `idealGame`, for each fixed `t`, at most `|K|` outputs of `H (t + ·)` lie in `Fin m → L`,
 so `bruteForceAdversary H` accepts with probability at most `|K| / |L| ^ m`. -/
-private theorem idealGame_bruteForceAdversary_true_le {m : ℕ} {K L : Type} [Fintype K]
+theorem idealGame_bruteForceAdversary_true_le {m : ℕ} {K L : Type} [Fintype K]
     [Nonempty K] [Add K] [Fintype L] [Nonempty L] [DecidableEq L] (H : Fin m → K → L) :
     idealGame (bruteForceAdversary H) true ≤
       (Fintype.card K : ℝ≥0∞) / (Fintype.card L : ℝ≥0∞) ^ m := by
@@ -101,6 +102,7 @@ theorem sub_le_advantage_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] 
 
 /-- List-enumeration formulation of `bruteForceAdversary` over `BitString.enumList k`, realized in
 polynomial time at `m k = 2 ^ k` by `isPPT_bruteForceDistinguisher_twoPow`. -/
+@[expose]
 noncomputable def bruteForceDistinguisher (hash : List Bool → Bool) (m : ℕ → ℕ) :
     Distinguisher m := fun k p =>
   pure ((BitString.enumList k).any fun s =>
@@ -193,6 +195,7 @@ private theorem realGame_eq_pure_true_of_all {hash : List Bool → Bool} {m : �
   simp only [realGame, ProbComp.eval_bind, ProbComp.eval_uniform, hD, PMF.bind_const]
 
 /-- Distinguisher checking whether `u` equals either `(hash (t j))_j` or its bitwise complement. -/
+@[expose]
 noncomputable def shiftCoherentDistinguisher (hash : List Bool → Bool) (m : ℕ → ℕ) :
     Distinguisher m := fun k p =>
   let expected := List.ofFn fun j => atLevel hash k (m k) j (p.1 j)
@@ -213,7 +216,10 @@ theorem isPPT_shiftCoherentDistinguisher {hash : List Bool → Bool}
   simp_rw [hmapEq]
   realize_ppt
 
-private theorem idealGame_shiftCoherentDistinguisher_le (hash : List Bool → Bool) (m : ℕ → ℕ)
+/-- In `idealGame`, for each fixed `t`, `shiftCoherentDistinguisher` accepts at most `2` output
+vectors (the unshifted vector and its bitwise complement), so acceptance probability is at most
+`2 / 2 ^ (m k)`. -/
+theorem idealGame_shiftCoherentDistinguisher_le (hash : List Bool → Bool) (m : ℕ → ℕ)
     (k : ℕ) :
     idealGame (shiftCoherentDistinguisher hash m k) true ≤ (2 : ℝ≥0∞) / 2 ^ (m k) := by
   classical

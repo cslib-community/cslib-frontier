@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -158,12 +156,7 @@ theorem computableInPolyTime_budgetNext :
       cases best with
       | none => simp [encSilentOption_none]
       | some l => simp only [encSilentOption_some, List.length_cons]; have := hbest l rfl; omega
-    have hlen : ws.length ≤ (encList encNat ws).length := by
-      clear hpre hrest hbest hbl
-      rw [length_encList]
-      induction ws with
-      | nil => simp
-      | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
+    have hlen : ws.length ≤ (encList encNat ws).length := length_le_length_encList encNat ws
     enc_len [encScanState_apply, encBudgetInput]
   · rw [← budgetNextScan_eq]
     rfl

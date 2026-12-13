@@ -52,6 +52,8 @@ does not assert an algorithm for evaluating rationally encoded circuits.
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.preserves_ofThreshold`: threshold translation preserves
   Boolean semantics.
+* `Cslib.Circuits.Boolean.WeightedThreshold.sum_mul_comp_eq_sum_fiberwise`: fiberwise aggregation
+  of weighted linear combinations over repeated wire references.
 * `Cslib.Circuits.Boolean.WeightedThreshold.eval_gate_eq`: the dense gate equation, with repeated
   wire coefficients aggregated.
 * `Cslib.Circuits.Boolean.WeightedThreshold.eval_eq_of_transcript_eq`: the restricted transcript
@@ -125,19 +127,25 @@ def wireWeight {σ : Signature} (line : Line σ n g)
     (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (wire : Wire n g) : ℝ :=
   ∑ a with line.wires a = wire, weight line.op a
 
+/-- Fiberwise aggregation of a weighted sum `∑ a, w a * g (f a)` by coalescing repeated values
+of `f a`. -/
+theorem sum_mul_comp_eq_sum_fiberwise {α β R : Type*} [Fintype α] [Fintype β] [DecidableEq β]
+    [Semiring R] (w : α → R) (f : α → β) (g : β → R) :
+    ∑ a : α, w a * g (f a) = ∑ b : β, (∑ a : α with f a = b, w a) * g b := by
+  rw [← sum_fiberwise_of_maps_to (s := univ) (t := univ) (g := f) fun _ _ => mem_univ _]
+  exact sum_congr rfl fun b _ =>
+    (sum_congr rfl fun a ha => by rw [(mem_filter.mp ha).2]).trans (sum_mul _ _ _).symm
+
 /-- A weighted line's sum splits into its aggregated input and gate contributions. -/
 private theorem sum_weight_mul_toNat {σ : Signature} (line : Line σ n g)
     (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (x : Fin n → Bool) (z : Fin g → Bool) :
     ∑ a, weight line.op a * (Wire.elim x z (line.wires a)).toNat =
       (∑ i, wireWeight line weight (.input i) * (x i).toNat) +
       ∑ j, wireWeight line weight (.gate j) * (z j).toNat := by
-  have hfiber : ∑ a, weight line.op a * ((Wire.elim x z (line.wires a)).toNat : ℝ) =
-      ∑ wire, wireWeight line weight wire * ((Wire.elim x z wire).toNat : ℝ) := by
-    rw [← sum_fiberwise univ line.wires]
-    refine sum_congr rfl fun wire _ => ?_
-    rw [wireWeight, sum_mul]
-    exact sum_congr rfl fun a ha => by rw [(mem_filter.mp ha).2]
-  rw [hfiber, ← (Wire.equiv n g).symm.sum_comp (fun wire =>
+  rw [sum_mul_comp_eq_sum_fiberwise (fun a => weight line.op a) line.wires
+      (fun wire => ((Wire.elim x z wire).toNat : ℝ))]
+  change ∑ wire, wireWeight line weight wire * ((Wire.elim x z wire).toNat : ℝ) = _
+  rw [← (Wire.equiv n g).symm.sum_comp (fun wire =>
     wireWeight line weight wire * ((Wire.elim x z wire).toNat : ℝ)), Fintype.sum_sum_type]
   rfl
 

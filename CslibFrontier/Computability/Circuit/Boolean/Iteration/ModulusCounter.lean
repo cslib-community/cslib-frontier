@@ -255,20 +255,6 @@ theorem stepValue_spec (a b : BitVec k) :
       exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hs])
   · simp [stepValue, BitVec.ult, h, advance]
 
-/-- Equality of two available `k`-bit words costs at most `6 * k + 1` gates. -/
-private theorem synthesis_word_eq {n : ℕ} (s : Set (BooleanFunction n))
-    (a b : BitString n → BitVec k)
-    (ha : ∀ i : Fin k, (fun x => (a x).getLsbD i.val) ∈ s)
-    (hb : ∀ i : Fin k, (fun x => (b x).getLsbD i.val) ∈ s) :
-    Synthesis interpretation s {fun x => decide (a x = b x)} (6 * k + 1) := by
-  have heq : (fun x => decide ((fun i : Fin k => (a x).getLsbD i.val) =
-      fun i : Fin k => (b x).getLsbD i.val)) = fun x => decide (a x = b x) :=
-    funext fun x => decide_eq_decide.mpr
-      ⟨fun h => BitVec.eq_of_getLsbD_eq fun i hi => congrFun h ⟨i, hi⟩,
-        fun h => funext fun i => congrArg (fun v => v.getLsbD i.val) h⟩
-  exact heq ▸ synthesis_bits_eq s (fun x i => (a x).getLsbD i.val)
-    (fun x i => (b x).getLsbD i.val) (fun _ ⟨i, h⟩ => h ▸ ha i) (fun _ ⟨i, h⟩ => h ▸ hb i)
-
 /-- Synthesizing `stepValue (a x) (b x)` from available words and constants costs at most
 `50 * k + 18` gates. -/
 theorem synthesis_stepValue {n : ℕ} (src : Set (BooleanFunction n))
@@ -284,7 +270,7 @@ theorem synthesis_stepValue {n : ℕ} (src : Set (BooleanFunction n))
   have hi (i : Fin k) : (fun x => (inc x).getLsbD i.val) ∈ src1 := Or.inr ⟨i, rfl⟩
   let equal := fun x => decide (inc x = a x)
   let active := fun x => (b x).ult (a x)
-  have hcmp := (synthesis_word_eq src1 inc a hi fun i => Or.inl (ha i)).union
+  have hcmp := (Synthesis.word_eq (s := src1) inc a hi fun i => Or.inl (ha i)).union
     (Synthesis.word_ult (s := src1) b a (fun i => Or.inl (hb i)) fun i => Or.inl (ha i))
   let src2 := src1 ∪ ({equal} ∪ {active})
   let next := fun x => if equal x then (0 : BitVec k) else inc x

@@ -15,6 +15,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Algebra.Polynomial.ThreeTermOrthogonal
+import CslibFrontier.Foundations.Data.Code.MRRW
 
 /-!
 # Interlacing families and three-term orthogonal polynomial tests
@@ -484,5 +485,17 @@ example :
   have hb1 : krawtchouk2.b 1 = 1 := rfl
   simp only [sum_range_succ, sum_range_zero, zero_add, one_pow, mul_one, hb0, hb1] at hray
   exact ⟨hneg, by linarith⟩
+
+/-- Cross-module unfolding check for `@[expose] noncomputable def krawtchoukSmallestRoot` and
+`one_le_krawtchoukSmallestRoot`: at `k = 0`, `krawtchouk 2 0 = 1` has no real roots so the
+smallest root defaults to `0` (hence `1 ≤ r₁(2, 0)` fails without `1 ≤ k`), while at `k = 1`,
+`1 ≤ krawtchoukSmallestRoot 2 1`. -/
+example :
+    Cslib.Code.krawtchoukSmallestRoot 2 0 = 0 ∧
+      1 ≤ Cslib.Code.krawtchoukSmallestRoot 2 1 := by
+  refine ⟨?_, Cslib.Code.one_le_krawtchoukSmallestRoot (by decide) (by decide)⟩
+  dsimp only [Cslib.Code.krawtchoukSmallestRoot, Cslib.ThreeTermOrthogonal.smallestRoot]
+  rw [Cslib.Code.krawtchouk_zero, Polynomial.roots_one]
+  simp
 
 end CslibFrontierTests.ThreeTermOrthogonal

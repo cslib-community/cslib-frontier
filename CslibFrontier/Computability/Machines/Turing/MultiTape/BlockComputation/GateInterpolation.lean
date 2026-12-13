@@ -64,7 +64,7 @@ abbrev State (k : ℕ) (Q : Type) :=
 @[expose] noncomputable def start (e : Q ≃ Fin s) (st : QueryGate.State Context) :
     SupplierChunk.State k Q :=
   let context := st.params.context
-  SupplierChunk.prepare e ⟨(context.chunkWidth, context.chunk),
+  SupplierChunk.prepare e ⟨⟨context.chunkWidth, context.chunk⟩,
     { inputLength := context.inputLength
       blockWidth := context.blockWidth
       schedule := context.schedule

@@ -52,7 +52,7 @@ open Finset Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 /-- Decode a complete leaf using the existing native encoder's finite digit dictionary. -/
 @[expose] def leafAt {L : ℕ} (c : Fin (10 ^ L)) : Leaf L :=
-  fun ℓ => Encoding.termDigits (finFunctionFinEquiv.symm c ℓ)
+  fun ℓ => DigitCodes.termDigits (finFunctionFinEquiv.symm c ℓ)
 
 /-- Decoding and re-encoding uses the same actual flat array position. -/
 @[simp] theorem leafIndex_leafAt {L : ℕ} (c : Fin (10 ^ L)) :
@@ -82,11 +82,11 @@ theorem leafAt_eq_P0_iff {L : ℕ} (c : Fin (10 ^ L)) (ℓ : Fin L) :
     leafAt c ℓ = .P0 ↔ digitAt c.val ℓ.val = 9 := by
   have hd := finFunctionFinEquiv_symm_apply_val c ℓ
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have h' := congrArg Encoding.termDigits.symm h
+  · have h' := congrArg DigitCodes.termDigits.symm h
     simp only [leafAt, Equiv.symm_apply_apply] at h'
     simp [digitAt, ← hd, show finFunctionFinEquiv.symm c ℓ = 9 from h']
   · have h' : finFunctionFinEquiv.symm c ℓ = 9 := Fin.ext (hd.trans h)
-    simp [leafAt, h', Encoding.termDigits, Encoding.termAt]
+    simp [leafAt, h', DigitCodes.termDigits, DigitCodes.termAt]
 
 /-- A prefix scan counts precisely the P0 coordinates below its native level. -/
 theorem population_eq_card_P0Levels_filter {L k : ℕ} (c : Fin (10 ^ L)) (hk : k ≤ L) :
@@ -342,18 +342,18 @@ theorem count_lt_card_boxes {L m t s : ℕ} (hs : s < (m - t + 1) * 10 ^ L)
 /-- The native subtraction computes a replacement leaf's existing decimal index exactly. -/
 theorem leafIndex_update_P0 {L : ℕ} (τ : Leaf L) (ℓ : Fin L) (d : Fin 10)
     (hτ : τ ℓ = .P0) :
-    (Encoding.leafIndex (Function.update τ ℓ (Encoding.termDigits d))).val =
+    (Encoding.leafIndex (Function.update τ ℓ (DigitCodes.termDigits d))).val =
       (Encoding.leafIndex τ).val - (9 - d.val) * 10 ^ ℓ.val := by
-  have hfun : (fun j => Encoding.termDigits.symm
-      (Function.update τ ℓ (Encoding.termDigits d) j)) =
-      Function.update (fun j => Encoding.termDigits.symm (τ j)) ℓ d := by
+  have hfun : (fun j => DigitCodes.termDigits.symm
+      (Function.update τ ℓ (DigitCodes.termDigits d) j)) =
+      Function.update (fun j => DigitCodes.termDigits.symm (τ j)) ℓ d := by
     funext j
     by_cases h : j = ℓ <;> simp [h]
   unfold Encoding.leafIndex
   rw [hfun]
-  simpa [hτ, Encoding.termDigits] using Nat.finFunctionFinEquiv_update_of_le
-    (fun j => Encoding.termDigits.symm (τ j)) ℓ d
-    (by simpa [hτ, Encoding.termDigits] using Nat.le_of_lt_succ d.isLt)
+  simpa [hτ, DigitCodes.termDigits] using Nat.finFunctionFinEquiv_update_of_le
+    (fun j => DigitCodes.termDigits.symm (τ j)) ℓ d
+    (by simpa [hτ, DigitCodes.termDigits] using Nat.le_of_lt_succ d.isLt)
 
 /-- An eligible slot with a positive star count has a highest star. -/
 theorem slotCube_stars_nonempty {L H s : ℕ} (hv : Eligible L H s)
@@ -403,12 +403,12 @@ theorem childSlot_eq_cubeSlot_replace {L H s : ℕ} (hv : Eligible L H s)
     (he : 0 < recordStars L s) (d : Fin 10) :
     childSlot L s d = cubeSlot ((slotCube L s).replace
       ((slotCube L s).starLevels.max' (slotCube_stars_nonempty hv he))
-      (Encoding.termDigits d)) := by
+      (DigitCodes.termDigits d)) := by
   let π := slotCube L s
   let q := π.starLevels.max' (slotCube_stars_nonempty hv he)
   have hq : π q = .star := Cube.mem_starLevels.mp (max'_mem _ _)
   have hτ : π.starsToP0 q = .P0 := by simp [Cube.starsToP0, hq]
-  change childSlot L s d = cubeSlot (π.replace q (Encoding.termDigits d))
+  change childSlot L s d = cubeSlot (π.replace q (DigitCodes.termDigits d))
   rw [cubeSlot, Cube.starLevels_replace, card_erase_of_mem (max'_mem _ _), slotCube_star_count hv,
     starsToP0_replace, leafIndex_update_P0 _ _ _ hτ, ← recordStride_eq_pow_highest hv he]
   simp only [π, starsToP0_slotCube, completionAt, leafIndex_leafAt, childSlot, childCode]
@@ -417,7 +417,7 @@ theorem childSlot_eq_cubeSlot_replace {L H s : ℕ} (hv : Eligible L H s)
 theorem replace_mem_boxesWithStars {L H s : ℕ} (hv : Eligible L H s)
     (he : 0 < recordStars L s) (d : Fin 10) :
     (slotCube L s).replace ((slotCube L s).starLevels.max'
-      (slotCube_stars_nonempty hv he)) (Encoding.termDigits d) ∈
+      (slotCube_stars_nonempty hv he)) (DigitCodes.termDigits d) ∈
       boxesWithStars L H 0 (recordStars L s - 1) := by
   apply replace_highest_mem_boxesWithStars
   refine mem_boxesWithStars.mpr ⟨slotCube_isBox (by simpa using hv), ?_⟩
@@ -435,7 +435,7 @@ theorem slotCube_childSlot {L H s : ℕ} (hv : Eligible L H s)
     (he : 0 < recordStars L s) (d : Fin 10) :
     slotCube L (childSlot L s d) = (slotCube L s).replace
       ((slotCube L s).starLevels.max' (slotCube_stars_nonempty hv he))
-      (Encoding.termDigits d) := by
+      (DigitCodes.termDigits d) := by
   rw [childSlot_eq_cubeSlot_replace hv he d]
   exact slotCube_cubeSlot (mem_boxesWithStars.mp (replace_mem_boxesWithStars hv he d)).1
 
@@ -469,7 +469,7 @@ theorem boxValue_eq_sum_childSlots {L H s : ℕ} (hv : Eligible L H s)
       ∑ d : Fin 10, boxValue encA encB (recordStars L s - 1)
         (slotCube L (childSlot L s d)) := by
   conv_lhs => rw [show recordStars L s = (recordStars L s - 1) + 1 by omega]
-  rw [boxValue, dite_eq_left (slotCube_stars_nonempty hv he), ← Encoding.termDigits.sum_comp]
+  rw [boxValue, dite_eq_left (slotCube_stars_nonempty hv he), ← DigitCodes.termDigits.sum_comp]
   exact sum_congr rfl fun d _ => by rw [slotCube_childSlot hv he d]
 
 /-- The existing finite value associated to one actual directory slot. -/

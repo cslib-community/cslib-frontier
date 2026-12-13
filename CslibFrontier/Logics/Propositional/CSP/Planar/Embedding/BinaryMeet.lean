@@ -37,7 +37,7 @@ private theorem meetSecond_kernel (a : ℕ) (u v : Fin 3 ⊕ Fin a) :
     meetSecond a u = meetSecond a v ↔
       Function.update id (Sum.inl 2) (Sum.inl 1) u =
         Function.update id (Sum.inl 2) (Sum.inl 1) v := by
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases u with i | i <;> rcases v with j | j
   · fin_cases i <;> fin_cases j <;> simp [meetSecond]
   · fin_cases i <;> simp [meetSecond]
