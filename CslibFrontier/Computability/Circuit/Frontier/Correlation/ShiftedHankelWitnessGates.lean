@@ -406,13 +406,15 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
     exact (mul_comm _ _).trans (div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0))
   have hγquarter : γ ≤ 1 / 4 := by linarith only [he, mul_le_mul_of_nonneg_right hd' hγ.le]
   obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_cut.{v} hd K)
-  filter_upwards [eventually_ge_atTop M, eventually_ge_atTop 100000000, eventually_const_le_mul 2 hγ,
+  filter_upwards [eventually_ge_atTop M, eventually_ge_atTop 100000000,
+    eventually_const_le_mul 2 hγ,
     eventually_const_le_mul (2 * (b + 2 : ℝ)) (show 0 < γ ^ 2 by positivity),
     eventually_const_le_mul (5 * (b + 2 : ℝ)) hγ,
     eventually_const_le_mul (2 * (b + 2 : ℝ)) (show 0 < (1 / 100000000 : ℝ) ^ 2 by positivity)]
       with m hm hm' hmγ hmγ' hmsparse hmbalanced
   intro u hu N w σ I Acc C hf hK hs δ ht
-  have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
+  have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
+    ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
   obtain ⟨c, heval, hf', hmulti, htotal⟩ := C.exists_eval_eq_multiarySize_size_le I
   have hfan := hf' 2 hf
   rw [← heval] at ht ⊢
@@ -436,7 +438,9 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
   have hinv : -(l : ℝ) ≤ y - (b + 2 : ℝ) := by linarith
   have hlog := self_le_mul_log_two hz
   have husparse : -(l : ℝ) / 2 ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by linarith
-  have hubalanced : -2 * m * (1 / 100000000 : ℝ) ^ 2 ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by nlinarith
+  have hubalanced : -2 * m * (1 / 100000000 : ℝ) ^ 2 ≤
+      (y - (b + 2 : ℝ)) * Real.log 2 := by
+    nlinarith
   have hsparseError := witness_error_single_of_exponent_bounds hinv husparse
   have hbalancedError := witness_error_single_of_exponent_bounds hinv hubalanced
   let A := Compiler.hiddenNetwork c I fun _ => Acc
