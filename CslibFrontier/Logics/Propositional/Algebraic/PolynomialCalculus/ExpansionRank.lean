@@ -148,7 +148,6 @@ private theorem pow_le_card_filter_image_eq [Fintype V] {D : ℕ} (hD : ∀ v, D
     (A : Finset R) :
     D ^ #A ≤ #({S : Finset V | S.image C.cluster = A ∧ Set.InjOn C.cluster S} :
       Finset (Finset V)) := by
-  classical
   have hcl {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) (v : R) (hv : v ∈ A) :
       C.cluster (f v hv) = v :=
     mem_vars.1 (mem_pi.1 hf v hv)
@@ -459,13 +458,9 @@ private theorem clause_boundary_zero : clause.boundary {0} = univ := by
     adj_iff, mem_singleton, mem_univ, iff_true]
   exact ⟨0, rfl, mem_univ v, fun w' hw' _ => hw'⟩
 
-private theorem clause_subsets_fin_one (J : Finset (Fin 1)) : J = ∅ ∨ J = {0} := by
-  revert J
-  decide
-
 private theorem clause_expander : clause.IsBoundaryExpander 3 2 := by
   intro J _
-  rcases clause_subsets_fin_one J with rfl | rfl
+  rcases (by decide : ∀ J : Finset (Fin 1), J = ∅ ∨ J = {0}) J with rfl | rfl
   · simp
   · rw [clause_boundary_zero]
     norm_num
@@ -478,18 +473,10 @@ private theorem clause_degree_le (u : Fin 1) : clause.leftGraph.degree u ≤ 0 :
 /-- The cluster of `x₀` is `3`-boundary-avoiding: the clause has both clusters on its boundary. -/
 example : clause.IsBoundaryAvoiding 3 {0} := by
   intro J hJ _ hsub
-  rcases clause_subsets_fin_one J with rfl | rfl
+  rcases (by decide : ∀ J : Finset (Fin 1), J = ∅ ∨ J = {0}) J with rfl | rfl
   · exact not_nonempty_empty hJ
   · rw [clause_boundary_zero] at hsub
     exact absurd (hsub (mem_univ 1)) (by decide)
-
-/-- Modulo the zero ideal every monomial is standard. -/
-private theorem clause_isStandard_bot (S : Finset (Fin 2)) :
-    IsStandard (AdmissibleOrder.graded (Fin 2)) (⊥ : Ideal ((Fin 2 → Bool) → ℚ)) S := by
-  intro g hg hlead
-  rw [Ideal.mem_bot] at hg
-  subst hg
-  exact hlead.1 (by simp)
 
 /-- **Theorem 5.4** with `k = 1`, `D = 1`, `κ = 0`, `m = 1`, `n = 2`, `c = 2`: the rank on the
 functions of degree at most `1` is at least `(1 - (1 / 2) ^ 2) C(2, 1) = 3 / 2`, so at least `2`. -/
@@ -499,7 +486,13 @@ example : 1 < finrank ℚ (LinearMap.range
   have h := clause.le_finrank_range_expansionOperator (AdmissibleOrder.graded (Fin 2))
     clause_expander (K := 2) (k := 1) (D := 1) (κ := 0)
     (fun v => card_pos.2 ⟨v, mem_vars.2 rfl⟩)
-    (fun S _ => by simpa [clause, Ideal.span_empty] using clause_isStandard_bot S)
+    (fun S _ => by
+      -- modulo the zero ideal every monomial is standard
+      simp only [clause, Ideal.span_empty]
+      intro g hg hlead
+      rw [Ideal.mem_bot] at hg
+      subst hg
+      exact hlead.1 (by simp))
     clause_degree_le le_rfl (by norm_num) (by simp) (by simp)
   have h' : (1 : ℝ) < finrank ℚ (LinearMap.range
       (clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2 ∘ₗ

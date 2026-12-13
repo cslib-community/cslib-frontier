@@ -7,6 +7,7 @@ Authors: Josh Liebow-Feeser, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
