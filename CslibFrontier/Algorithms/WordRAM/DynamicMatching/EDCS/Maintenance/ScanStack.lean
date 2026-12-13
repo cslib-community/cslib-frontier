@@ -19,9 +19,9 @@ import CslibFrontier.Tactic.WramOmega
 /-!
 # Shared Work-Stack Pop and Degree-Sum Helpers for EDCS Maintenance Scans
 
-This module provides the constant-register bundle (`MaintRegs`), the guarded work-stack pop
-subroutine (`popStackCode`), the shared endpoint degree-sum loader (`exec_loadDegSum_step`), and
-the EDCS work-stack pop wrapper (`exec_edcs_popWorkStack`) shared by both `OverfullScan` and
+This module provides the constant-register bundle (`MaintRegs`), the guarded EDCS work-stack pop
+subroutine (`popWorkStackCode`), the shared endpoint degree-sum loader (`exec_loadDegSum_step`),
+and the EDCS work-stack pop wrapper (`exec_edcs_popWorkStack`) shared by both `OverfullScan` and
 `ScanGEdges`.
 
 ## Main definitions
@@ -29,18 +29,22 @@ the EDCS work-stack pop wrapper (`exec_edcs_popWorkStack`) shared by both `Overf
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.MaintRegs`: invariant bundling the six constant
   registers (`rBase`, `rZero`, `rOne`, `rBeta`, `rBetaScan`, `rGamma`) threaded through maintenance
   loops.
-* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.popStackCode`: pops the top element of a guarded
-  work stack and clears its membership flag.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.popWorkStackCode`: pops the top vertex into `rTmp2`
+  from one of the four guarded EDCS work stacks and clears its membership flag.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.stackLenSlot`: header length-slot selector for
   the four EDCS work stacks.
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.MaintRegs.of_eq`: transport `MaintRegs` across
+  register-preserving transitions.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.subgraphInv_edge_eq`: transport the `inH` boolean,
+  alive-inclusion, and `numH` cardinality fields of `SubgraphInv`.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_loadDegSum_step`: loads both endpoints of an
   alive edge and sums their `H`-degrees into `rVal`.
-* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_edcs_popWorkStack`: executes `popStackCode`
-  on any of the four EDCS work stacks while preserving `MaintRegs`, `MaintFrame`, `SubgraphInv`,
-  `l2_scan`, and dropping `memPotMaint` by `P.cOv` or `80`.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_edcs_popWorkStack`: executes
+  `popWorkStackCode` on any of the four EDCS work stacks while preserving `MaintRegs`,
+  `MaintFrame`, `SubgraphInv`, `l2_scan`, and dropping `memPotMaint` by `P.cOv` or `80`.
 -/
 
 public section
@@ -90,7 +94,7 @@ theorem MaintRegs.of_eq {P : Params} {base : ℕ} {s t : Data 48}
 
 /-- Pop top element from a `StackInv` stack into `dst` and clear its membership flag (`18` insts).
 -/
-def popStackCode (flagPtr stackPtr lenSlot : ℕ) (dst : Fin 48) : Code .standard 48 :=
+private def popStackCode (flagPtr stackPtr lenSlot : ℕ) (dst : Fin 48) : Code .standard 48 :=
   .seq (loadHdr rVal lenSlot)
     (.seq (ram[ rVal ← rVal - rOne ])
       (.seq (storeHdr lenSlot rVal)
@@ -103,6 +107,16 @@ def popStackCode (flagPtr stackPtr lenSlot : ℕ) (dst : Fin 48) : Code .standar
   | true, false => sOvRLen
   | false, true => sScLLen
   | false, false => sScRLen
+
+/-- Pop the top vertex into `rTmp2` from one of the four guarded EDCS work stacks (`ovStackL/R`
+when `isOv = true`, `scStackL/R` when `isOv = false`) and clear its membership flag (`18` insts).
+-/
+def popWorkStackCode (isOv isLeft : Bool) : Code .standard 48 :=
+  popStackCode
+    (if isOv then (if isLeft then pInOvL else pInOvR) else (if isLeft then pInScL else pInScR))
+    (if isOv then (if isLeft then pOvStackL else pOvStackR)
+      else (if isLeft then pScStackL else pScStackR))
+    (stackLenSlot isOv isLeft) rTmp2
 
 /-- Membership-flag array base address for each of the four EDCS work stacks. -/
 private def stackFlagBase (P : Params) (base : ℕ) (isOv isLeft : Bool) : ℕ :=
@@ -389,9 +403,9 @@ private theorem subgraphInv_stackPop {P : Params} {base v : ℕ} (isOv isLeft : 
     ((hs.adjRight hp).of_eq (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
-    (hs.actLeft.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+    (hs.actLeft.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega [hs.actLCnt_le]))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
-    (hs.actRight.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+    (hs.actRight.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega [hs.actRCnt_le]))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
     ?_ ?_ ?_ ?_
   all_goals
@@ -526,11 +540,7 @@ theorem exec_edcs_popWorkStack (isOv isLeft : Bool) {P : Params} {w base : ℕ}
     (hmaint : EDCSMaintInv P base x.mem)
     (hpos : 0 < x.mem (base + stackLenSlot isOv isLeft)) :
     ∃ x1 : Data 48,
-      ExecWithin w (popStackCode
-        (if isOv then (if isLeft then pInOvL else pInOvR) else (if isLeft then pInScL else pInScR))
-        (if isOv then (if isLeft then pOvStackL else pOvStackR)
-          else (if isLeft then pScStackL else pScStackR))
-        (stackLenSlot isOv isLeft) rTmp2) x x1 18 ∧
+      ExecWithin w (popWorkStackCode isOv isLeft) x x1 18 ∧
       MaintRegs P base x1 ∧
       x1.regs rTmp2 < (if isLeft then P.nL else P.nR) ∧
       MaintFrame P base x.mem x1.mem ∧
@@ -587,7 +597,8 @@ theorem exec_edcs_popWorkStack (isOv isLeft : Bool) {P : Params} {w base : ℕ}
         wram_omega)
       (by cases isOv <;> cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;>
         wram_omega)
-  refine ⟨x1, hlen_eq.symm ▸ e1,
+  refine ⟨x1, show ExecWithin w (popStackCode _ _ (stackLenSlot isOv isLeft) rTmp2) x x1 18 from
+      hlen_eq.symm ▸ e1,
     hregs.of_eq b1 fun i hi => rr1 i (by rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
       (by rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
       (by rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide),

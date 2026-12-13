@@ -243,22 +243,14 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
       rw [getElem_append_cons_right i (by omega) hj] at horig
       rw [horig]
       by_cases hlt2 : i + 1 < pre.length + suf.length
-      · have hlt1 : i + 1 + 1 < (pre ++ h :: suf).length := by
-          simp
-          omega
-        have hlt3 : i + 1 < (pre ++ suf).length := by
-          simp
-          omega
+      · have hlt1 : i + 1 + 1 < (pre ++ h :: suf).length := by omega
+        have hlt3 : i + 1 < (pre ++ suf).length := by omega
         simp only [hlt1, ↓reduceDIte, hlt3]
         rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)]
         have hsub1 : i + 1 + 1 - pre.length = (i + 1 - pre.length) + 1 := by omega
         simp [hsub1]
-      · have hlt1 : ¬(i + 1 + 1 < (pre ++ h :: suf).length) := by
-          simp
-          omega
-        have hlt3 : ¬(i + 1 < (pre ++ suf).length) := by
-          simp
-          omega
+      · have hlt1 : ¬(i + 1 + 1 < (pre ++ h :: suf).length) := by omega
+        have hlt3 : ¬(i + 1 < (pre ++ suf).length) := by omega
         simp only [hlt1, ↓reduceDIte, hlt3]
 
 /-- Upper bound on the length of a `DLChain` admitting an injective map into `[0, cap)`. -/

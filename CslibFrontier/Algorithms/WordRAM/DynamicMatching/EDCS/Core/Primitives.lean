@@ -39,10 +39,12 @@ with two reusable Word-RAM data-structure primitives shared by `EDCS.Core` and `
 
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.lt_of_injOn_range_not_mem`: pigeonhole capacity
   bound for duplicate-free bounded arrays omitting an element.
-* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.sum_update_inc_sq`, `sum_update_dec_sq`,
-  `sum_eq_of_eq_except`: exact finite-sum update identities used in potential accounting.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.sum_update_inc_sq`, `sum_update_dec_sq`:
+  exact finite-sum update identities used in potential accounting.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.StackInv.of_eq`: transport `StackInv` across
   equal length, active-prefix stack entries, and membership flags.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.ActInv.of_pos_iff`, `ActInv.of_eq`: transport
+  `ActInv` across equal count, active-prefix entries, position map, and degree agreement.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.ActInv.cnt_lt_of_pos_zero`: strict capacity bound
   for an inactive vertex in an `ActInv` list.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_pushStackCode`, `exec_actAddCode`,
@@ -127,18 +129,6 @@ theorem sum_update_dec_sq (hpos : 1 ≤ f k) :
   omega
 
 end SumUpdateAlgebra
-
-/-- If `g` agrees with `f` at every coordinate except `k`, then
-`(∑ i, g i) + f k = (∑ i, f i) + g k`. -/
-theorem sum_eq_of_eq_except {ι M : Type*} [Fintype ι] [AddCommMonoid M]
-    (f : ι → M) (k : ι) (g : ι → M) (hg : ∀ i ≠ k, g i = f i) :
-    (∑ i : ι, g i) + f k = (∑ i : ι, f i) + g k := by
-  classical
-  have h1 := Finset.add_sum_erase Finset.univ g (Finset.mem_univ k)
-  have h2 := Finset.add_sum_erase Finset.univ f (Finset.mem_univ k)
-  have hcongr : ∑ i ∈ Finset.univ.erase k, g i = ∑ i ∈ Finset.univ.erase k, f i :=
-    Finset.sum_congr rfl fun i hi => hg i (Finset.mem_erase.mp hi).1
-  rw [← h1, ← h2, hcongr, add_comm (g k), add_right_comm, add_comm _ (f k)]
 
 /-! ## Guarded `Nodup` Work Stack -/
 
@@ -343,6 +333,36 @@ structure ActInv (cap cnt : ℕ) (act actPos deg : ℕ → ℕ) : Prop where
   pos_valid : ∀ v < cap,
     (deg v = 0 → actPos v = 0) ∧
     (0 < deg v → ∃ i < cnt, actPos v = i + 1 ∧ act i = v)
+
+/-- Transport `ActInv` across equal count, active-prefix entries (`i < cnt`), position map, and
+zero/nonzero degree agreement. -/
+theorem ActInv.of_pos_iff {cap cnt cnt' : ℕ} {a a' p p' d d' : ℕ → ℕ}
+    (h : ActInv cap cnt a p d) (hc : cnt' = cnt)
+    (ha : ∀ i < cnt, a' i = a i) (hp : ∀ u < cap, p' u = p u)
+    (hd : ∀ u < cap, (d' u = 0 ↔ d u = 0)) : ActInv cap cnt' a' p' d' where
+  cnt_le := hc ▸ h.cnt_le
+  act_valid i hi := by
+    rw [hc] at hi
+    have hv := h.act_valid i hi
+    rw [ha i hi, hp _ hv.1]
+    refine ⟨hv.1, hv.2.1, ?_⟩
+    have hiff := hd _ hv.1
+    have := hv.2.2
+    omega
+  pos_valid u hu := by
+    rw [hp u hu]
+    have hiff := hd u hu
+    refine ⟨fun h0 => (h.pos_valid u hu).1 (hiff.mp h0), fun hpos => ?_⟩
+    obtain ⟨i, hi, h1, h2⟩ := (h.pos_valid u hu).2 (by omega)
+    exact ⟨i, hc ▸ hi, h1, (ha i hi).trans h2⟩
+
+/-- Transport `ActInv` across equal count, active-prefix entries (`i < cnt`), position map, and
+vertex degrees. -/
+theorem ActInv.of_eq {cap cnt cnt' : ℕ} {a a' p p' d d' : ℕ → ℕ}
+    (h : ActInv cap cnt a p d) (hc : cnt' = cnt)
+    (ha : ∀ i < cnt, a' i = a i) (hp : ∀ u < cap, p' u = p u)
+    (hd : ∀ u < cap, d' u = d u) : ActInv cap cnt' a' p' d' :=
+  h.of_pos_iff hc ha hp fun u hu => by rw [hd u hu]
 
 /-- If vertex `v < cap` is currently absent (`actPos v = 0`), the active count is strictly below
 `cap`. -/

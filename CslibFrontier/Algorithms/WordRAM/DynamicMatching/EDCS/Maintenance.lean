@@ -32,7 +32,7 @@ update surface (`MaintMod`, `MaintFrame`, `addToHCode`, `exec_addToHCode`, `remo
   queueing (`AdjSideInv`, `adjHAddSideCode`, `adjHRemSideCode`, `maybePushScCode`).
 * `EDCS.Maintenance.EdgeUpdate`: `MaintMod`, `MaintFrame`, `addToHCode`, `removeFromHCode`, and
   their execution and potential certificates (`exec_addToHCode`, `exec_removeFromHCode`).
-* `EDCS.Maintenance.ScanStack`: shared work-stack pop (`popStackCode`), register invariant bundle
+* `EDCS.Maintenance.ScanStack`: shared work-stack pop (`popWorkStackCode`), register bundle
   (`MaintRegs`), endpoint degree-sum load, and `EDCSMaintInv` transport across stack pops.
 * `EDCS.Maintenance.OverfullScan`: overfull-vertex queue drain (`overfullScanSideCode`).
 * `EDCS.Maintenance.ScanGEdges`: lazy `G`-incident edge scan (`scanGEdgesSideCode`).
@@ -53,9 +53,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 
 open Cslib.WordRAM
-open Cslib.Algorithms.Lean
-open Cslib.Algorithms.Lean.MaxFlow
-open Cslib.DataStructure
 
 attribute [local wram_arith] Params.space Params.wordBound
   sOvLLen sOvRLen sScLLen sScRLen aLeftBase aRightBase aAdjHL aAdjHR aHK

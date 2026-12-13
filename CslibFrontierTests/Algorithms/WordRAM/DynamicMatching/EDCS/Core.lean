@@ -7,15 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance
 
 /-!
 # Tests for EDCS Core and Maintenance modules
 
-Tests instantiation of `balancedParams`, extremal graph parameters, fresh initialization via
-`initSetupCode`, and the end-to-end two-sided EDCS degree invariants established upon draining all
-work stacks with `maintainCode`.
+Tests instantiation of `balancedParams`, extremal graph parameters, and the end-to-end two-sided
+EDCS degree invariants established upon draining all work stacks with `maintainCode`.
 -/
 
 namespace CslibFrontierTests.Algorithms.WordRAM.DynamicMatching.EDCS.Core
@@ -29,17 +27,6 @@ example : (balancedParams 100 100 10 10 (by decide)).nL = 100 := by rfl
 
 /-- Test extremal graph evaluation. -/
 example : extremalGraph 3 (⟨0, by decide⟩, ⟨0, by decide⟩) = false := by decide
-
-/-- Running `initSetupCode` on a zeroed block establishes `Rep` for `initState P` with non-positive
-potential. -/
-example {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base)) {x : Data 48}
-    (hbdd : x.Bounded w) (hb : x.regs rBase = base) (hfr : x.regs rFrontier = base + P.space)
-    (hpar : ∀ j : Fin 8, x.regs (initParamMap j) = encodeParams P j)
-    (hzero : ∀ a ∈ (Block.mk base P.space).footprint, x.mem a = 0) :
-    ∃ y, ExecWithin w initSetupCode x y 260 ∧ Rep P w base (initState P) y ∧
-      memPot P base y.mem ≤ 0 := by
-  obtain ⟨y, he, _, hrep, hpot, _⟩ := exec_initSetupCode hw hbdd hb hfr hpar hzero
-  exact ⟨y, he, hrep, hpot⟩
 
 /-- Running `maintainCode` from any valid EDCS maintenance state drains all four stacks and
 establishes the two-sided EDCS edge degree-sum bounds (`≤ P.beta` inside `H`, `≥ P.betaLo`

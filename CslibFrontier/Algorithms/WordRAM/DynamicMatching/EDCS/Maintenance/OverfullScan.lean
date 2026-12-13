@@ -69,10 +69,8 @@ private def overfullScanBody (adjPtr : ℕ) : Code .standard 48 :=
 
 /-- Pop one vertex from `ovStackL/R` and remove any overfull incident `H`-edges. -/
 def overfullScanSideCode (isLeft : Bool) : Code .standard 48 :=
-  let (flagPtr, stackPtr, lenSlot, degPtr, adjPtr) :=
-    if isLeft then (pInOvL, pOvStackL, sOvLLen, pDegHL, pAdjHL)
-    else (pInOvR, pOvStackR, sOvRLen, pDegHR, pAdjHR)
-  .seq (popStackCode flagPtr stackPtr lenSlot rTmp2)
+  let (degPtr, adjPtr) := if isLeft then (pDegHL, pAdjHL) else (pDegHR, pAdjHR)
+  .seq (popWorkStackCode true isLeft)
     (.seq (ram[ rIdx ← rZero ])
       (.seq (loadArr rLim degPtr rTmp2)
         (.loop (.lt rIdx rLim) (overfullScanBody adjPtr))))
@@ -173,7 +171,7 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
       cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hslot_lt ⊢ <;> wram_omega
     let x1 := (x.set rVal (xV * P.betaScan)).set rVal (xV * P.betaScan + idx)
     have e1 : ExecWithin w (ram[ rVal ← rTmp2 * rBetaScan; rVal ← rVal + rIdx ] : Code .standard 48)
-        x x1 2 := exec_mulAdd_step hxV hregs.hbs hidx_def.symm (by decide) (by fits) (by fits)
+        x x1 2 := exec_mulAdd_step hxV hregs.hbs hidx_def.symm (by decide) (by fits)
     have hpadj : x1.mem (base + if isLeft then pAdjHL else pAdjHR) =
         if isLeft then aAdjHL P base else aAdjHR P base := by
       cases isLeft <;> exact hhdr.ptr_eq (by decide) (by decide) rfl
@@ -356,7 +354,7 @@ theorem exec_overfullScanSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
   have hfk := fits_aHK hw
   obtain ⟨x1, e1, hregs1, hv_lt, hmf1, hsub1, hpot1, hp1, hl1, hl2⟩ :=
     exec_edcs_popWorkStack true isLeft hw hregs hhdr hp hs hmaint hpos
-  simp only [↓reduceIte] at e1 hpot1
+  simp only [↓reduceIte] at hpot1
   have hinv1 : overfullLoopInv isLeft P base (x1.regs rTmp2) 0 x1.mem :=
     ⟨fun _ hq => by omega,
      fun h hal hin hgt => (hp1 h hal hin hgt).imp_right (Or.imp_right fun ⟨_, he⟩ =>

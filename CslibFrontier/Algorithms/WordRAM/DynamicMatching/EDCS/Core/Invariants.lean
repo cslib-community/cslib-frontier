@@ -872,32 +872,6 @@ theorem PoolInv.of_eq (hp : PoolInv P base mem)
       (fun h => match h2 h with | ⟨_, _, _, _, _, heq, _⟩ => heq)
       (fun h => match h2 h with | ⟨_, _, _, _, _, _, heq, _⟩ => heq) hvEq (hp.listR v)⟩
 
-private structure ActFieldsInv (cap cnt : ℕ) (act pos deg : ℕ → ℕ) : Prop where
-  cnt_le : cnt ≤ cap
-  act_valid : ∀ i < cnt, ∃ u : Fin cap, act i = u.val ∧ pos u.val = i + 1 ∧ 0 < deg u.val
-  pos_valid : ∀ u : Fin cap, (deg u.val = 0 → pos u.val = 0) ∧
-    (0 < deg u.val → ∃ i < cnt, pos u.val = i + 1 ∧ act i = u.val)
-
-private theorem actFields_of_eq {cap cnt cnt' : ℕ}
-    {act act' pos pos' deg deg' : ℕ → ℕ}
-    (h : ActFieldsInv cap cnt act pos deg)
-    (hcnt_eq : cnt' = cnt) (hact_eq : ∀ i < cap, act' i = act i)
-    (hpos_eq : ∀ u : Fin cap, pos' u.val = pos u.val)
-    (hdeg_eq : ∀ u : Fin cap, deg' u.val = deg u.val) :
-    ActFieldsInv cap cnt' act' pos' deg' where
-  cnt_le := hcnt_eq.symm ▸ h.cnt_le
-  act_valid i hi := by
-    rw [hcnt_eq] at hi
-    obtain ⟨u, ha, hp, hd⟩ := h.act_valid i hi
-    exact ⟨u, (hact_eq i (lt_of_lt_of_le hi h.cnt_le)).trans ha,
-      (hpos_eq u).trans hp, (hdeg_eq u).symm ▸ hd⟩
-  pos_valid u := by
-    rw [hdeg_eq u, hpos_eq u, hcnt_eq]
-    obtain ⟨hdeg0, hdeg_pos⟩ := h.pos_valid u
-    exact ⟨hdeg0, fun hgt => by
-      obtain ⟨i, hi, hp, ha⟩ := hdeg_pos hgt
-      exact ⟨i, hi, hp, (hact_eq i (lt_of_lt_of_le hi h.cnt_le)).trans ha⟩⟩
-
 /-- Transfer `SubgraphInv` across memories agreeing on the EDCS subgraph, active-list, and
 work-stack regions. -/
 theorem SubgraphInv.of_eq
@@ -933,30 +907,27 @@ theorem SubgraphInv.of_eq
     have hmul : (u.val + 1) * P.betaScan ≤ cap * P.betaScan := Nat.mul_le_mul_right _ u.isLt
     have hr : (u.val + 1) * P.betaScan = u.val * P.betaScan + P.betaScan := by ring
     exact hR _ (by omega) (by omega)
-  have hdL : ∀ u : Fin P.nL, mem' (aDegHL P base + u.val) = mem (aDegHL P base + u.val) :=
-    fun u => hL_arr _ (by edcs_addr) (by edcs_addr) u.val u.isLt
-  have hdR : ∀ v : Fin P.nR, mem' (aDegHR P base + v.val) = mem (aDegHR P base + v.val) :=
-    fun v => hR_arr _ (by edcs_addr) (by edcs_addr) v.val v.isLt
-  have hsL : ∀ u : Fin P.nL, mem' (aScanDegL P base + u.val) = mem (aScanDegL P base + u.val) :=
-    fun u => hL_arr _ (by edcs_addr) (by edcs_addr) u.val u.isLt
-  have hsR : ∀ v : Fin P.nR, mem' (aScanDegR P base + v.val) = mem (aScanDegR P base + v.val) :=
-    fun v => hR_arr _ (by edcs_addr) (by edcs_addr) v.val v.isLt
+  have hdL (u : Fin P.nL) := hL_arr (aDegHL P base) (by edcs_addr) (by edcs_addr) u.val u.isLt
+  have hdR (v : Fin P.nR) := hR_arr (aDegHR P base) (by edcs_addr) (by edcs_addr) v.val v.isLt
+  have hsL (u : Fin P.nL) := hL_arr (aScanDegL P base) (by edcs_addr) (by edcs_addr) u.val u.isLt
+  have hsR (v : Fin P.nR) := hR_arr (aScanDegR P base) (by edcs_addr) (by edcs_addr) v.val v.isLt
   have hadjL := hR_adj (aAdjHL P base) P.nL (by edcs_addr) (by edcs_addr)
   have hadjR := hR_adj (aAdjHR P base) P.nR (by edcs_addr) (by edcs_addr)
   have hact {cap cnt cnt' : ℕ} (aB pB dB : ℕ)
-      (h : ActFieldsInv cap cnt (fun i => mem (aB + i)) (fun u => mem (pB + u))
-        (fun u => mem (dB + u)))
+      (h : ActInv cap cnt (fun i => mem (aB + i)) (fun u => mem (pB + u)) (fun u => mem (dB + u)))
       (hc : cnt' = cnt) (ha' : ∀ i < cap, mem' (aB + i) = mem (aB + i))
       (hp' : ∀ u < cap, mem' (pB + u) = mem (pB + u))
-      (hd : ∀ u : Fin cap, mem' (dB + u.val) = mem (dB + u.val)) :=
-    actFields_of_eq (act' := fun i => mem' (aB + i)) (pos' := fun u => mem' (pB + u))
-      (deg' := fun u => mem' (dB + u)) h hc ha' (fun u => hp' u.val u.isLt) hd
+      (hd' : ∀ u : Fin cap, mem' (dB + u.val) = mem (dB + u.val)) :
+      ActInv cap cnt' (fun i => mem' (aB + i)) (fun u => mem' (pB + u)) (fun u => mem' (dB + u)) :=
+    h.of_eq hc (fun i hi => ha' i (lt_of_lt_of_le hi h.cnt_le)) hp' fun u hu => hd' ⟨u, hu⟩
   have hactL := hact (aActL P base) (aActLPos P base) (aDegHL P base)
-    ⟨hs.actLCnt_le, hs.actL_valid, hs.actLPos_valid⟩ hactLC
-    (hL_arr _ (by edcs_addr) (by edcs_addr)) (hL_arr _ (by edcs_addr) (by edcs_addr)) hdL
+    ⟨hs.actLCnt_le, fun i hi => (hs.actL_valid i hi).elim fun u ⟨h1, h2, h3⟩ =>
+      ⟨h1.symm ▸ u.isLt, h1.symm ▸ h2, h1.symm ▸ h3⟩, fun u hu => hs.actLPos_valid ⟨u, hu⟩⟩
+    hactLC (hL_arr _ (by edcs_addr) (by edcs_addr)) (hL_arr _ (by edcs_addr) (by edcs_addr)) hdL
   have hactR := hact (aActR P base) (aActRPos P base) (aDegHR P base)
-    ⟨hs.actRCnt_le, hs.actR_valid, hs.actRPos_valid⟩ hactRC
-    (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr)) hdR
+    ⟨hs.actRCnt_le, fun j hj => (hs.actR_valid j hj).elim fun v ⟨h1, h2, h3⟩ =>
+      ⟨h1.symm ▸ v.isLt, h1.symm ▸ h2, h1.symm ▸ h3⟩, fun v hv => hs.actRPos_valid ⟨v, hv⟩⟩
+    hactRC (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr)) hdR
   have hst {cap len len' : ℕ} {s s' f f' : ℕ → ℕ} (h : StackInv cap len s f) (hl : len' = len)
       (hs' : ∀ i < cap, s' i = s i) (hf' : ∀ v < cap, f' v = f v) :=
     h.of_eq hl (fun i hi => hs' i (lt_of_lt_of_le hi h.len_le)) hf'
@@ -1010,8 +981,11 @@ theorem SubgraphInv.of_eq
       rw [hev, hepR, hdR ⟨_, hv_lt⟩,
         hadjR ⟨_, hv_lt⟩ _ (lt_of_lt_of_le hpos.1 (hs.degHR_le ⟨_, hv_lt⟩))]
       exact hpos,
-    hactL.cnt_le, hactL.act_valid, hactL.pos_valid,
-    hactR.cnt_le, hactR.act_valid, hactR.pos_valid,
+    hactL.cnt_le,
+    fun i hi => match hactL.act_valid i hi with | ⟨h1, h2, h3⟩ => ⟨⟨_, h1⟩, rfl, h2, h3⟩,
+    fun u => hactL.pos_valid u.val u.isLt, hactR.cnt_le,
+    fun j hj => match hactR.act_valid j hj with | ⟨h1, h2, h3⟩ => ⟨⟨_, h1⟩, rfl, h2, h3⟩,
+    fun v => hactR.pos_valid v.val v.isLt,
     hovL.len_le, hovL.mem_valid, hovL.nodup, fun u => hovL.flag_iff u.val u.isLt,
     hovR.len_le, hovR.mem_valid, hovR.nodup, fun v => hovR.flag_iff v.val v.isLt,
     hscL.len_le, hscL.mem_valid, hscL.nodup, fun u => hscL.flag_iff u.val u.isLt,
