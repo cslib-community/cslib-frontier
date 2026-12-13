@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invariants
 
 import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.AdjH
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -140,29 +139,25 @@ theorem fits_hdr {P : Params} {w base s : ℕ} (hw : Fits w (P.wordBound base))
     (hs : s < 64) : Fits w (base + s) := by
   wram_omega
 
-/-- Pairwise address disjointness for all four EDCS maintenance work stacks (`ovStackL/R`,
-`scStackL/R`). -/
-theorem edcs_workStack_disj (P : Params) (base : ℕ) :
-    (((∀ a b, a < P.nL → b < P.nL → aOvStackL P base + a ≠ aInOvL P base + b) ∧
-      (∀ a < P.nL, base + sOvLLen ≠ aOvStackL P base + a ∧ base + sOvLLen ≠ aInOvL P base + a) ∧
-      (∀ a < P.nL, base + pInOvL ≠ aInOvL P base + a ∧ base + pOvStackL ≠ aInOvL P base + a ∧
-        base + pInOvL ≠ aOvStackL P base + a ∧ base + pOvStackL ≠ aOvStackL P base + a ∧
-        base + sOvLLen ≠ base + pInOvL ∧ base + sOvLLen ≠ base + pOvStackL)) ∧
-     ((∀ a b, a < P.nR → b < P.nR → aOvStackR P base + a ≠ aInOvR P base + b) ∧
-      (∀ a < P.nR, base + sOvRLen ≠ aOvStackR P base + a ∧ base + sOvRLen ≠ aInOvR P base + a) ∧
-      (∀ a < P.nR, base + pInOvR ≠ aInOvR P base + a ∧ base + pOvStackR ≠ aInOvR P base + a ∧
-        base + pInOvR ≠ aOvStackR P base + a ∧ base + pOvStackR ≠ aOvStackR P base + a ∧
-        base + sOvRLen ≠ base + pInOvR ∧ base + sOvRLen ≠ base + pOvStackR))) ∧
-    (((∀ a b, a < P.nL → b < P.nL → aScStackL P base + a ≠ aInScL P base + b) ∧
-      (∀ a < P.nL, base + sScLLen ≠ aScStackL P base + a ∧ base + sScLLen ≠ aInScL P base + a) ∧
-      (∀ a < P.nL, base + pInScL ≠ aInScL P base + a ∧ base + pScStackL ≠ aInScL P base + a ∧
-        base + pInScL ≠ aScStackL P base + a ∧ base + pScStackL ≠ aScStackL P base + a ∧
-        base + sScLLen ≠ base + pInScL ∧ base + sScLLen ≠ base + pScStackL)) ∧
-     ((∀ a b, a < P.nR → b < P.nR → aScStackR P base + a ≠ aInScR P base + b) ∧
-      (∀ a < P.nR, base + sScRLen ≠ aScStackR P base + a ∧ base + sScRLen ≠ aInScR P base + a) ∧
-      (∀ a < P.nR, base + pInScR ≠ aInScR P base + a ∧ base + pScStackR ≠ aInScR P base + a ∧
-        base + pInScR ≠ aScStackR P base + a ∧ base + pScStackR ≠ aScStackR P base + a ∧
-        base + sScRLen ≠ base + pInScR ∧ base + sScRLen ≠ base + pScStackR))) := by
+/-- Pairwise address disjointness for any of the four EDCS maintenance work stacks (`ovStackL/R`
+when `isOv = true`, `scStackL/R` when `isOv = false`). -/
+theorem edcs_workStack_disj (isOv isLeft : Bool) (P : Params) (base : ℕ) :
+    let cap := if isLeft then P.nL else P.nR
+    let lenSlot := if isOv then (if isLeft then sOvLLen else sOvRLen)
+      else (if isLeft then sScLLen else sScRLen)
+    let flagPtr := if isOv then (if isLeft then pInOvL else pInOvR)
+      else (if isLeft then pInScL else pInScR)
+    let stackPtr := if isOv then (if isLeft then pOvStackL else pOvStackR)
+      else (if isLeft then pScStackL else pScStackR)
+    let sB := if isOv then (if isLeft then aOvStackL P base else aOvStackR P base)
+      else (if isLeft then aScStackL P base else aScStackR P base)
+    let fB := if isOv then (if isLeft then aInOvL P base else aInOvR P base)
+      else (if isLeft then aInScL P base else aInScR P base)
+    (∀ a b, a < cap → b < cap → sB + a ≠ fB + b) ∧
+    (∀ a < cap, base + lenSlot ≠ sB + a ∧ base + lenSlot ≠ fB + a) ∧
+    (∀ a < cap, base + flagPtr ≠ fB + a ∧ base + stackPtr ≠ fB + a ∧
+      base + flagPtr ≠ sB + a ∧ base + stackPtr ≠ sB + a ∧
+      base + lenSlot ≠ base + flagPtr ∧ base + lenSlot ≠ base + stackPtr) := by
   have mk : ∀ {cap lenSlot flagPtr stackPtr sB fB : ℕ},
       lenSlot < 64 → flagPtr < 64 → stackPtr < 64 → lenSlot ≠ flagPtr → lenSlot ≠ stackPtr →
       base + 64 ≤ sB → sB + cap ≤ fB →
@@ -174,14 +169,9 @@ theorem edcs_workStack_disj (P : Params) (base : ℕ) :
     fun h1 h2 h3 h4 h5 h6 h7 =>
       ⟨fun _ _ _ _ => by omega, fun _ _ => ⟨by omega, by omega⟩,
        fun _ _ => ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩⟩
-  exact ⟨⟨mk (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by wram_omega) (by wram_omega),
-    mk (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by wram_omega) (by wram_omega)⟩,
-   ⟨mk (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by wram_omega) (by wram_omega),
-    mk (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by wram_omega) (by wram_omega)⟩⟩
+  cases isOv <;> cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+    exact mk (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by wram_omega) (by wram_omega)
 
 /-- Add alive non-`H` edge `rH` with endpoints `(rU, rV)` to `H` and push `rU, rV` onto
 `ovStackL/R` (`≤ 200` insts). -/
@@ -416,8 +406,7 @@ private theorem edcs_adjMemSpec (isLeft : Bool) {P : Params} {w base : ℕ}
       (if isLeft then pDegHL else pDegHR) (if isLeft then pPosHL else pPosHR)
       (if isLeft then pAdjHL else pAdjHR) (if isLeft then pActL else pActR)
       (if isLeft then pActLPos else pActRPos) (if isLeft then sActLCnt else sActRCnt)
-      (if isLeft then pScanDegL else pScanDegR) (if isLeft then P.nL else P.nR)
-      P.maxEdges P.betaScan
+      (if isLeft then P.nL else P.nR) P.maxEdges P.betaScan
       (if isLeft then aDegHL P base else aDegHR P base)
       (if isLeft then aPosHL P base else aPosHR P base)
       (if isLeft then aAdjHL P base else aAdjHR P base)
@@ -430,7 +419,7 @@ private theorem edcs_adjMemSpec (isLeft : Bool) {P : Params} {w base : ℕ}
     exact {
       ptrs := ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
         hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
-        hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl⟩
+        hhdr.ptr_eq (by decide) (by decide) rfl⟩
       disj_hdr := fun s hs' =>
         have hs_le : s ≤ 57 := by
           simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
@@ -450,7 +439,7 @@ private theorem edcs_adjMemSpec (isLeft : Bool) {P : Params} {w base : ℕ}
         simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
         wram_omega)
       fit_a := ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega, by wram_omega,
-        by wram_omega, by wram_omega, by wram_omega⟩
+        by wram_omega, by wram_omega⟩
     }
 
 private theorem edcs_adjAct_of_eq (isLeft : Bool) {P : Params} {base : ℕ} {mx ms : ℕ → ℕ}
@@ -788,7 +777,8 @@ private theorem exec_edcs_adjHAddSide (isLeft : Bool) {P : Params} {w base h u v
     cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hreg_eq ⊢ <;>
       exact hreg_eq _ (by wram_omega)
   obtain ⟨s', e', bs', rrs', hadj', hact', hdv', hscv', hd_oth', fm'⟩ :=
-    exec_adjHAddSideCode (w := w) (v := if isLeft then u else v)
+    exec_adjHAddSideCode (w := w) (scanPtr := if isLeft then pScanDegL else pScanDegR)
+      (v := if isLeft then u else v)
       (vReg := if isLeft then rU else rV) (by cases isLeft <;> decide) bs
       ((hrrs rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
       (by
@@ -799,6 +789,14 @@ private theorem exec_edcs_adjHAddSide (isLeft : Bool) {P : Params} {w base h u v
       ((hrrs rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs_reg)
       (by cases isLeft <;> assumption) hh_lt (hd_eq.symm ▸ hd_lt)
       (by cases isLeft <;> assumption) hin0 (edcs_adjMemSpec isLeft hw (hmfs.hdr hhdr))
+      (by cases isLeft <;> exact (hmfs.hdr hhdr).ptr_eq (by decide) (by decide) rfl)
+      (by
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+          exact ⟨by wram_omega, fun _ _ => ⟨by wram_omega, by wram_omega, by wram_omega⟩,
+            fun _ _ => by wram_omega, fun _ _ => by wram_omega⟩)
+      ⟨fits_hdr hw (by cases isLeft <;> decide), by
+        have hfk := fits_aHK hw
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> wram_omega⟩
       hadj_s hact_s
   have hslot : (if isLeft then u else v) * P.betaScan +
       s.mem ((if isLeft then aDegHL P base else aDegHR P base) + (if isLeft then u else v)) <
@@ -853,6 +851,8 @@ private theorem exec_edcs_pushOvSide (isLeft : Bool) {P : Params} {w base u v : 
   have hhdrs := hmfs.hdr hhdr
   have hov_s := edcs_stackInv_of_eq true isLeft hs (by simpa only [↓reduceIte] using hreg_eq)
   simp only [↓reduceIte] at hov_s
+  obtain ⟨hsf, hlen_d, hptrs⟩ := edcs_workStack_disj true isLeft P base
+  simp only [↓reduceIte] at hsf hlen_d hptrs
   obtain ⟨s', e', bs', rrs', hst', hflag', hlen', fm'⟩ := exec_pushStackCode (w := w)
     (base := base) (flagPtrSlot := if isLeft then pInOvL else pInOvR)
     (stackPtrSlot := if isLeft then pOvStackL else pOvStackR)
@@ -870,18 +870,7 @@ private theorem exec_edcs_pushOvSide (isLeft : Bool) {P : Params} {w base u v : 
     (by cases isLeft <;> assumption)
     (by cases isLeft <;> exact hhdrs.ptr_eq (by decide) (by decide) rfl)
     (by cases isLeft <;> exact hhdrs.ptr_eq (by decide) (by decide) rfl)
-    (by
-      cases isLeft
-      · exact (edcs_workStack_disj P base).1.2.1
-      · exact (edcs_workStack_disj P base).1.1.1)
-    (by
-      cases isLeft
-      · exact (edcs_workStack_disj P base).1.2.2.1
-      · exact (edcs_workStack_disj P base).1.1.2.1)
-    (by
-      cases isLeft
-      · exact (edcs_workStack_disj P base).1.2.2.2
-      · exact (edcs_workStack_disj P base).1.1.2.2)
+    hsf hlen_d hptrs
     hov_s ⟨fits_hdr hw (by cases isLeft <;> decide), fits_hdr hw (by cases isLeft <;> decide),
       fits_hdr hw (by cases isLeft <;> decide)⟩
     (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
@@ -1220,6 +1209,8 @@ private theorem exec_edcs_maybePushScSide (isLeft : Bool) {P : Params} {w base u
   have hsc_s := edcs_stackInv_of_eq false isLeft hs
     (by simpa only [Bool.false_eq_true, ↓reduceIte] using hreg_eq)
   simp only [Bool.false_eq_true, ↓reduceIte] at hsc_s
+  obtain ⟨hsf, hlen_d, hptrs⟩ := edcs_workStack_disj false isLeft P base
+  simp only [Bool.false_eq_true, ↓reduceIte] at hsf hlen_d hptrs
   have hfit_diff : Fits w (s.mem ((if isLeft then aScanDegL P base else aScanDegR P base) +
       (if isLeft then u else v)) - s.mem ((if isLeft then aDegHL P base else aDegHR P base) +
       (if isLeft then u else v))) := by
@@ -1229,52 +1220,33 @@ private theorem exec_edcs_maybePushScSide (isLeft : Bool) {P : Params} {w base u
       wram_omega
     · have := hs.scanDegL_le ⟨u, hu_lt⟩
       wram_omega
+  have hrr (i : Fin 48) (h1' : i ≠ rPtr := by decide) (h2' : i ≠ rVal := by decide)
+      (h3' : i ≠ rVal2 := by decide) (h4' : i ≠ rVal3 := by decide)
+      (h5' : i ≠ rVal4 := by decide) (h6' : i ≠ rTmp1 := by decide) : s.regs i = x.regs i :=
+    hrrs i h1' h2' h3' h4' h5' h6'
   obtain ⟨s', e', bs', rrs', hst', hgt', hmono', hlen', fm'⟩ := exec_maybePushScCode (w := w)
-    (base := base) (scanPtr := if isLeft then pScanDegL else pScanDegR)
+    (scanPtr := if isLeft then pScanDegL else pScanDegR)
     (degPtr := if isLeft then pDegHL else pDegHR)
-    (flagPtr := if isLeft then pInScL else pInScR)
-    (stackPtr := if isLeft then pScStackL else pScStackR)
-    (lenSlot := if isLeft then sScLLen else sScRLen) (cap := if isLeft then P.nL else P.nR)
-    (v := if isLeft then u else v) (gamma := P.gamma)
-    (scB := if isLeft then aScanDegL P base else aScanDegR P base)
-    (dB := if isLeft then aDegHL P base else aDegHR P base)
-    (fB := if isLeft then aInScL P base else aInScR P base)
-    (sB := if isLeft then aScStackL P base else aScStackR P base)
     (vReg := if isLeft then rU else rV) (by cases isLeft <;> decide) bs
-    ((hrrs rZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0)
-    ((hrrs rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
+    ((hrr rZero).trans h0) ((hrr rOne).trans h1)
     (by
       cases isLeft
-      · exact (hrrs rV (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide)).trans hv_reg
-      · exact (hrrs rU (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide)).trans hu_reg)
-    ((hrrs rGamma (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide)).trans hg_reg)
-    (by cases isLeft <;> assumption)
+      · exact (hrr rV).trans hv_reg
+      · exact (hrr rU).trans hu_reg)
+    ((hrr rGamma).trans hg_reg) (by cases isLeft <;> assumption)
     ⟨by cases isLeft <;> exact hhdrs.ptr_eq (by decide) (by decide) rfl,
      by cases isLeft <;> exact hhdrs.ptr_eq (by decide) (by decide) rfl,
      by cases isLeft <;> exact hhdrs.ptr_eq (by decide) (by decide) rfl,
      by cases isLeft <;> exact hhdrs.ptr_eq (by decide) (by decide) rfl⟩
-    (by
-      cases isLeft
-      · exact (edcs_workStack_disj P base).2.2.1
-      · exact (edcs_workStack_disj P base).2.1.1)
-    (by
-      cases isLeft
-      · exact (edcs_workStack_disj P base).2.2.2.1
-      · exact (edcs_workStack_disj P base).2.1.2.1)
-    (by
-      cases isLeft
-      · exact (edcs_workStack_disj P base).2.2.2.2
-      · exact (edcs_workStack_disj P base).2.1.2.2)
-    hsc_s ⟨fits_hdr hw (by cases isLeft <;> decide), fits_hdr hw (by cases isLeft <;> decide),
-      fits_hdr hw (by cases isLeft <;> decide), fits_hdr hw (by cases isLeft <;> decide),
-      fits_hdr hw (by cases isLeft <;> decide)⟩
+    hsf hlen_d hptrs hsc_s
+    ⟨fits_hdr hw (by cases isLeft <;> decide), fits_hdr hw (by cases isLeft <;> decide),
+     fits_hdr hw (by cases isLeft <;> decide), fits_hdr hw (by cases isLeft <;> decide),
+     fits_hdr hw (by cases isLeft <;> decide)⟩
     (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
       exact ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩)
     hfit_diff
   rw [hreg_eq _ (Or.inl rfl)] at hlen'
+  clear hfk hbeta hhdrs hsc_s hsf hlen_d hptrs hfit_diff hrr
   have hflag_eq : s.mem ((if isLeft then aInScL P base else aInScR P base) +
       (if isLeft then u else v)) = x.mem ((if isLeft then aInScL P base else aInScR P base) +
       (if isLeft then u else v)) := by

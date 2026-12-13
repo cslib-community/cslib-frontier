@@ -431,6 +431,12 @@ theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
     have hfm5_out : ∀ a, (a < aScanDegL P base ∨ (aActL P base ≤ a ∧ a < aScanDegR P base) ∨
         aActR P base ≤ a) → x5.mem a = x1.mem a := fun a ha => fm5 a (by
       cases isLeft <;> simp only [scB, Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
+    have hsc_oth (sL : Bool) (u : ℕ) (hu : u < if sL then P.nL else P.nR)
+        (hne : ¬(isLeft = sL ∧ u = xV)) :
+        x5.mem ((if sL then aScanDegL P base else aScanDegR P base) + u) =
+          x1.mem ((if sL then aScanDegL P base else aScanDegR P base) + u) :=
+      fm5 _ (by cases isLeft <;> cases sL <;>
+        simp only [scB, Bool.false_eq_true, ↓reduceIte, true_and] at hv_lt hu hne ⊢ <;> wram_omega)
     have hsub5 : SubgraphInv P base x5.mem := by
       obtain ⟨hinB, hinA, hnumE⟩ := subgraphInv_edge_eq hsub1 (hfm5_out _ (by wram_omega))
         (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega))
@@ -448,13 +454,10 @@ theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
             x5.mem ((if sL then aScanDegL P base else aScanDegR P base) + u) ≤ P.betaScan := by
           rw [hfm5_out _ (by cases sL <;> simp only [Bool.false_eq_true, ↓reduceIte] at hu ⊢ <;>
             wram_omega)]
-          by_cases hEq : isLeft = sL ∧ u = xV
-          · obtain ⟨rfl, rfl⟩ := hEq
+          exact if hEq : isLeft = sL ∧ u = xV then by
+            obtain ⟨rfl, rfl⟩ := hEq
             exact msc5.symm ▸ ⟨le_rfl, hA.deg_le xV hu⟩
-          · rw [fm5 _ (by cases isLeft <;> cases sL <;>
-              simp only [scB, Bool.false_eq_true, ↓reduceIte, true_and] at hv_lt hu hEq ⊢ <;>
-              wram_omega)]
-            exact ⟨hA.scan_ge u hu, hA.scan_le u hu⟩
+          else (hsc_oth sL u hu hEq).symm ▸ ⟨hA.scan_ge u hu, hA.scan_le u hu⟩
         cases sL <;> simp only [Bool.false_eq_true, ↓reduceIte] at hA hB ⊢ <;>
           exact { hA.of_eq (fun _ hi => hfm5_out _ (by wram_omega))
             (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega))
@@ -480,14 +483,11 @@ theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
         cases sL <;> simp only [Bool.false_eq_true, ↓reduceIte] at hu_lt ⊢ <;> wram_omega)] at hu
       rw [hfm5_out ((if sL then aInScL P base else aInScR P base) + u.val) (by
         cases sL <;> simp only [Bool.false_eq_true, ↓reduceIte] at hu_lt ⊢ <;> wram_omega)]
-      by_cases hEq : isLeft = sL ∧ u.val = xV
-      · obtain ⟨rfl, hux⟩ := hEq
+      exact if hEq : isLeft = sL ∧ u.val = xV then by
+        obtain ⟨rfl, hux⟩ := hEq
         rw [hux, msc5] at hu
-        simp only [dB, Nat.sub_self, Nat.not_lt_zero] at hu
-      · rw [fm5 _ (by cases isLeft <;> cases sL <;>
-          simp only [scB, Bool.false_eq_true, ↓reduceIte, true_and] at hv_lt hu_lt hEq ⊢ <;>
-          wram_omega)] at hu
-        exact hl1 sL u (fun _ heq hux => hEq ⟨heq, hux⟩) hu
+        exact absurd hu (by simp [dB])
+      else hl1 sL u (fun _ heq hux => hEq ⟨heq, hux⟩) (hsc_oth sL u.val hu_lt hEq ▸ hu)
     have hinv5 : scanLoopInv P base xs x5.mem :=
       ⟨fun h hal hin hgt => by
         obtain ⟨hal_eq, hu', hv'⟩ := hmf5.keep_edge h.isLt
@@ -501,51 +501,40 @@ theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
         have hne := fun heq => hnot ((hmem_xs h.val).mpr ⟨h, rfl, hal, heq⟩)
         obtain ⟨hal_eq, hu', hv'⟩ := hmf5.keep_edge h.isLt
         obtain ⟨hu0, hv0⟩ := hp1_pool.ends_lt h (hal_eq.symm.trans hal)
-        rw [hu', hv', fm5 (aScanDegL P base + _) (by
-            cases isLeft <;> simp only [scB, Bool.false_eq_true, ↓reduceIte] at hne hv_lt ⊢ <;>
-              first | wram_omega | exact fun hc => hne (hu'.trans (Nat.add_left_cancel hc))),
-          fm5 (aScanDegR P base + _) (by
-            cases isLeft <;> simp only [scB, Bool.false_eq_true, ↓reduceIte] at hne hv_lt ⊢ <;>
-              first | wram_omega | exact fun hc => hne (hv'.trans (Nat.add_left_cancel hc)))]
+        rw [hu', hv',
+          show x5.mem (aScanDegL P base + _) = _ from hsc_oth true _ hu0 fun h' =>
+            (h'.1 ▸ hne) (hu'.trans h'.2),
+          show x5.mem (aScanDegR P base + _) = _ from hsc_oth false _ hv0 fun h' =>
+            (h'.1 ▸ hne) (hv'.trans h'.2)]
         exact hl2 h (hal_eq.symm.trans hal) (hfm5_out (aInH P base + h.val) (by wram_omega) ▸ hin)⟩
     have hpot5 : memPotMaint P base x5.mem + P.cSc * (P.gamma + 1) ≤ memPotMaint P base x1.mem := by
-      have hsq {n a : ℕ} (hf : ∀ i < n, x5.mem (a + i) = x1.mem (a + i)) :=
-        Finset.sum_congr (s₁ := (Finset.univ : Finset (Fin n))) rfl fun i _ => congrArg (· ^ 2)
-          (hf i.val i.isLt)
-      have hsd {n d : ℕ} (sB : ℕ)
-          (h : ∀ i < n, x5.mem (sB + i) = x1.mem (sB + i) ∧ x5.mem (d + i) = x1.mem (d + i)) :=
-        Finset.sum_congr (s₁ := (Finset.univ : Finset (Fin n))) rfl fun i _ =>
-          congrArg₂ (· - ·) (h i.val i.isLt).1 (h i.val i.isLt).2
-      have hfin {A S S' C D K : ℕ} (h : S' + K ≤ S) :
-          A + P.cSc * S' + C + D + P.cSc * K ≤ A + P.cSc * S + C + D :=
-        (by ring : A + P.cSc * S' + C + D + P.cSc * K = A + P.cSc * (S' + K) + C + D) ▸
-          Nat.add_le_add_right (Nat.add_le_add_right
-            (Nat.add_le_add_left (Nat.mul_le_mul_left P.cSc h) A) C) D
       have hsat := Finset.sum_apply_update_add_of_mem
         (Finset.mem_univ (⟨xV, hv_lt⟩ : Fin (if isLeft then P.nL else P.nR)))
         (fun j s => s - x1.mem (dB + j.val)) (fun j => x1.mem (scB + j.val)) (x1.mem (dB + xV))
-      dsimp only at hsat
-      rw [show (∑ j : Fin (if isLeft then P.nL else P.nR),
-          (Function.update (fun j => x1.mem (scB + j.val)) ⟨xV, hv_lt⟩ (x1.mem (dB + xV)) j -
-            x1.mem (dB + j.val))) = ∑ i, (x5.mem (scB + i.val) - x5.mem (dB + i.val)) from
-        Finset.sum_congr rfl fun i _ => by
-          have hi_lt := i.isLt
-          rw [hfm5_out (dB + i.val) (by cases isLeft <;>
-            simp only [dB, Bool.false_eq_true, ↓reduceIte] at hi_lt ⊢ <;> wram_omega)]
-          exact if hi : i = ⟨xV, hv_lt⟩ then by simp [hi, msc5]
-            else by simp [hi, fm5 _ fun hc => hi (Fin.ext (Nat.add_left_cancel hc))],
-        Nat.sub_self, Nat.add_zero] at hsat
-      have hsat_le := le_trans (Nat.add_le_add_left (Nat.add_one_le_iff.mpr hgt) _) hsat.le
+      have hsc_drop := Nat.mul_le_mul_left P.cSc (le_trans
+        (Nat.add_le_add_left (Nat.add_one_le_iff.mpr hgt) _) <| by
+          simpa only [Finset.sum_congr rfl fun (i : Fin (if isLeft then P.nL else P.nR)) _ =>
+              show Function.update (fun j => x1.mem (scB + j.val)) ⟨xV, hv_lt⟩
+                (x1.mem (dB + xV)) i - x1.mem (dB + i.val) =
+                x5.mem (scB + i.val) - x1.mem (dB + i.val) from
+                if h : i = ⟨xV, hv_lt⟩ then by simp [h, msc5]
+                else by simp [h, fm5 _ fun hc => h (Fin.ext (Nat.add_left_cancel hc))],
+            Nat.sub_self, Nat.add_zero] using hsat.le)
+      have hhdr5 (s : ℕ) (hs : s < 64) := hfm5_out (base + s) (by wram_omega)
+      have heq_f (n a : ℕ) (hf : ∀ i < n, x5.mem (a + i) = x1.mem (a + i)) (i : Fin n) :=
+        hf i.val i.isLt
       unfold memPotMaint
-      rw [hfm5_out (base + sNumG) (by wram_omega), hfm5_out (base + sNumH) (by wram_omega),
-        hfm5_out (base + sOvLLen) (by wram_omega), hfm5_out (base + sOvRLen) (by wram_omega),
-        hfm5_out (base + sScLLen) (by wram_omega), hfm5_out (base + sScRLen) (by wram_omega),
-        hsq fun _ hi => hfm5_out _ (by wram_omega), hsq fun _ hi => hfm5_out _ (by wram_omega)]
-      cases isLeft <;> simp only [scB, dB, Bool.false_eq_true, ↓reduceIte] at fm5 hv_lt hsat_le
-      · rw [hsd (aScanDegL P base) fun _ _ => ⟨fm5 _ (by wram_omega), fm5 _ (by wram_omega)⟩]
-        exact hfin ((Nat.add_assoc ..).symm ▸ Nat.add_le_add_left hsat_le _)
-      · rw [hsd (aScanDegR P base) fun _ _ => ⟨fm5 _ (by wram_omega), fm5 _ (by wram_omega)⟩]
-        exact hfin (Nat.add_right_comm .. ▸ Nat.add_le_add_right hsat_le _)
+      simp only [hhdr5 sNumG (by decide), hhdr5 sNumH (by decide), hhdr5 sOvLLen (by decide),
+        hhdr5 sOvRLen (by decide), hhdr5 sScLLen (by decide), hhdr5 sScRLen (by decide),
+        heq_f P.nL (aDegHL P base) fun _ _ => hfm5_out _ (by wram_omega),
+        heq_f P.nR (aDegHR P base) fun _ _ => hfm5_out _ (by wram_omega), Nat.mul_add] at hsc_drop ⊢
+      cases isLeft <;> simp only [scB, dB, Bool.false_eq_true, ↓reduceIte] at fm5 hv_lt hsc_drop
+      · simp only [heq_f P.nL (aScanDegL P base) fun _ _ => fm5 _ (by wram_omega)]
+        exact (fun {a b c d e f k : ℕ} (h : b + k ≤ c) =>
+          (by omega : a + (d + b) + e + f + k ≤ a + (d + c) + e + f)) hsc_drop
+      · simp only [heq_f P.nR (aScanDegR P base) fun _ _ => fm5 _ (by wram_omega)]
+        exact (fun {a b c d e f k : ℕ} (h : b + k ≤ c) =>
+          (by omega : a + (b + d) + e + f + k ≤ a + (c + d) + e + f)) hsc_drop
     obtain ⟨y, T, e7, hregsy, hmf7, hsy, hmy, hpot7⟩ := exec_scanGEdgesLoop (isLeft := isLeft)
       hw xs hch.nodup (fun k hk => ((hmem_xs k).mp hk).elim fun h ⟨heq, hal, _⟩ =>
         ⟨heq ▸ h.isLt, m6 ▸ heq ▸ hal⟩)
@@ -561,10 +550,9 @@ theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
       hmf1.trans (hmf5.trans hmf7), hsy, hmy, by omega⟩
     cases isLeft <;> exact e1.seq (e2.seq (e3.seq (e4.seq ((e5.seq (e6.seq e7)).branch_pos hc_gt))))
   · have hnc_gt : ¬(Cond.lt rGamma rVal).Holds x4 := by rwa [Cond.holds_lt, hregs4.hg, hrv4]
-    have hl1_e (sL : Bool) (u : Fin (if sL then P.nL else P.nR)) (hu : _) :=
-      hl1 sL u (fun _ heq hux => by
-        cases heq
-        exact hgt (hux ▸ hu)) hu
+    have hl1_e sL (u : Fin _) hu := hl1 sL u (fun _ heq hux => by
+      cases heq
+      exact hgt (hux ▸ hu)) hu
     refine ⟨x4, 18 + (5 + (5 + (1 + (1 + 2)))), ?_, hregs4, hm3.symm ▸ hmf1, hm3 ▸ hsub1,
       hm3 ▸ ⟨hp1, hl1_e true, hl1_e false, hl2⟩, (show x4.mem = x1.mem from hm3).symm ▸ by omega⟩
     cases isLeft <;>

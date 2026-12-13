@@ -23,9 +23,9 @@ This module defines the generic one-side fixed-stride `H`-adjacency invariant (`
 bundled memory-layout specification (`AdjMemSpec`), the Word-RAM subroutines `adjHAddSideCode`,
 `adjHRemSideCode`, and `maybePushScCode`, their execution proofs (`exec_adjHAddSideCode`,
 `exec_adjHRemSideCode`, `exec_maybePushScCode`), and the projection/assembly bridges to
-`SubgraphInv` (`SubgraphInv.adjLeft`, `SubgraphInv.adjRight`, `SubgraphInv.actLeft`,
-`SubgraphInv.actRight`, `SubgraphInv.ovLStack`, `SubgraphInv.ovRStack`, `SubgraphInv.scLStack`,
-`SubgraphInv.scRStack`, `SubgraphInv.of_parts`).
+`SubgraphInv` (`SubgraphInv.adjSide`, `SubgraphInv.actLeft`, `SubgraphInv.actRight`,
+`SubgraphInv.ovLStack`, `SubgraphInv.ovRStack`, `SubgraphInv.scLStack`, `SubgraphInv.scRStack`,
+`SubgraphInv.of_parts`).
 
 ## Main definitions
 
@@ -79,21 +79,21 @@ structure AdjSideInv (cap maxE betaScan : ℕ)
     endSelf h < cap ∧ posH h < degH (endSelf h) ∧ adjH (endSelf h * betaScan + posH h) = h + 1
 
 /-- Bundled header pointers, pairwise array disjointness, and word-width bounds for one side's
-`H`-adjacency arrays (`degH`, `posH`, `adjH`, `act`, `actPos`, `scanDeg`, and `actCnt`). -/
-structure AdjMemSpec (w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+`H`-adjacency arrays (`degH`, `posH`, `adjH`, `act`, `actPos`, and `actCnt`, plus disjointness
+from `scanDeg`). -/
+structure AdjMemSpec (w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
     cap maxE betaScan dB pB adjB aB apB scB : ℕ) (mem : ℕ → ℕ) : Prop where
-  /-- Header pointer slots resolve to the six array bases. -/
+  /-- Header pointer slots resolve to the five array bases. -/
   ptrs : mem (base + degPtr) = dB ∧ mem (base + posPtr) = pB ∧
     mem (base + adjPtr) = adjB ∧ mem (base + actPtr) = aB ∧
-    mem (base + actPosPtr) = apB ∧ mem (base + scanPtr) = scB
-  /-- All seven header slots are disjoint from all six arrays. -/
-  disj_hdr : ∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr,
-    actCntSlot} : Finset ℕ) →
+    mem (base + actPosPtr) = apB
+  /-- All six header slots are disjoint from all six arrays. -/
+  disj_hdr : ∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, actCntSlot} : Finset ℕ) →
     (∀ u < cap, base + s ≠ dB + u ∧ base + s ≠ aB + u ∧ base + s ≠ apB + u ∧ base + s ≠ scB + u) ∧
     (∀ k < maxE, base + s ≠ pB + k) ∧
     (∀ t < cap * betaScan, base + s ≠ adjB + t)
-  /-- The active-count header slot is distinct from all six pointer header slots. -/
-  cnt_ne_ptrs : ∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr} : Finset ℕ) →
+  /-- The active-count header slot is distinct from all five pointer header slots. -/
+  cnt_ne_ptrs : ∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr} : Finset ℕ) →
     base + actCntSlot ≠ base + s
   /-- All six arrays are pairwise disjoint. -/
   disj_arr :
@@ -104,13 +104,12 @@ structure AdjMemSpec (w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot sc
     (∀ k < maxE, ∀ t < cap * betaScan, pB + k ≠ adjB + t) ∧
     (∀ u₁ < cap, ∀ u₂ < cap, dB + u₁ ≠ aB + u₂ ∧ dB + u₁ ≠ apB + u₂ ∧ dB + u₁ ≠ scB + u₂ ∧
       aB + u₁ ≠ apB + u₂ ∧ aB + u₁ ≠ scB + u₂ ∧ apB + u₁ ≠ scB + u₂)
-  /-- All seven header-slot addresses fit in a `w`-bit word. -/
-  fit_s : ∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr,
-    actCntSlot} : Finset ℕ) → Fits w (base + s)
-  /-- All six array end addresses and value bounds fit in a `w`-bit word. -/
+  /-- All six header-slot addresses fit in a `w`-bit word. -/
+  fit_s : ∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, actCntSlot} : Finset ℕ) →
+    Fits w (base + s)
+  /-- All five accessed array end addresses and value bounds fit in a `w`-bit word. -/
   fit_a : Fits w (dB + cap) ∧ Fits w (pB + maxE) ∧ Fits w (adjB + cap * betaScan) ∧
-    Fits w (aB + cap) ∧ Fits w (apB + cap) ∧ Fits w (scB + cap) ∧
-    Fits w (maxE + 1) ∧ Fits w (betaScan + 1)
+    Fits w (aB + cap) ∧ Fits w (apB + cap) ∧ Fits w (maxE + 1) ∧ Fits w (betaScan + 1)
 
 /-- Pointwise congruence for `AdjSideInv`. -/
 theorem AdjSideInv.of_eq {cap maxE bs : ℕ} {aj aj' p p' d d' sc sc' e e' ih ih' : ℕ → ℕ}
@@ -141,7 +140,7 @@ theorem AdjSideInv.of_eq {cap maxE bs : ℕ} {aj aj' p p' d d' sc sc' e e' ih ih
     rw [he k hk, hp k hk, hd _ he1, haj _ hlt]
     exact ⟨he1, he2, he3⟩
 
-/-- Add edge handle `rH` to one side's `adjH`, `posH`, `degH`, `act`, and `scanDeg` (`≤ 66` insts).
+/-- Add edge handle `rH` to one side's `adjH`, `posH`, `degH`, `act`, and `scanDeg` (`≤ 68` insts).
 -/
 def adjHAddSideCode (degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr : ℕ)
     (vReg : Fin 48) : Code .standard 48 :=
@@ -161,7 +160,7 @@ def adjHAddSideCode (degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr : 
                       (ram[ rVal2 ← rVal2 ]))))))))))
 
 /-- Swap-with-last remove edge handle `rH` from one side's `adjH`, `posH`, `degH`, and `act`
-(`≤ 75` insts). -/
+(`≤ 78` insts). -/
 def adjHRemSideCode (degPtr posPtr adjPtr actPtr actPosPtr actCntSlot : ℕ)
     (vReg : Fin 48) : Code .standard 48 :=
   .seq (loadArr rVal degPtr vReg)
@@ -189,12 +188,12 @@ def maybePushScCode (scanPtr degPtr flagPtr stackPtr lenSlot : ℕ)
           (ram[ rVal ← rVal ]))))
 
 private theorem AdjMemSpec.eq_of_frame3 {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
-    scanPtr cap maxE betaScan dB pB adjB aB apB scB v slot k0 : ℕ} {m0 m1 : ℕ → ℕ}
-    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    cap maxE betaScan dB pB adjB aB apB scB v slot k0 : ℕ} {m0 m1 : ℕ → ℕ}
+    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan dB pB adjB aB apB scB m0)
     (hv_lt : v < cap) (hslot_lt : slot < cap * betaScan) (hk0_lt : k0 < maxE)
     (hfm : ∀ a, a ≠ dB + v → a ≠ adjB + slot → a ≠ pB + k0 → m1 a = m0 a) :
-    (∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr, actCntSlot} : Finset ℕ) →
+    (∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, actCntSlot} : Finset ℕ) →
       m1 (base + s) = m0 (base + s)) ∧
     (∀ i < cap, m1 (aB + i) = m0 (aB + i)) ∧
     (∀ u < cap, m1 (apB + u) = m0 (apB + u)) ∧
@@ -212,22 +211,21 @@ private theorem AdjMemSpec.eq_of_frame3 {w base degPtr posPtr adjPtr actPtr actP
       (hspec.disj_arr.1 u hu k0 hk0_lt).1⟩
 
 private theorem AdjMemSpec.eq_of_actFrame {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
-    scanPtr cap maxE betaScan dB pB adjB aB apB scB : ℕ} {m0 m1 m2 : ℕ → ℕ}
-    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    cap maxE betaScan dB pB adjB aB apB scB : ℕ} {m0 m1 m2 : ℕ → ℕ}
+    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan dB pB adjB aB apB scB m0)
     (fm : ∀ a, a ≠ base + actCntSlot → (∀ i < cap, a ≠ aB + i) → (∀ u < cap, a ≠ apB + u) →
       m2 a = m1 a) :
-    (∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr} : Finset ℕ) →
+    (∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr} : Finset ℕ) →
       m2 (base + s) = m1 (base + s)) ∧
     (∀ u < cap, m2 (dB + u) = m1 (dB + u)) ∧
     (∀ u < cap, m2 (scB + u) = m1 (scB + u)) ∧
     (∀ k < maxE, m2 (pB + k) = m1 (pB + k)) ∧
     (∀ t < cap * betaScan, m2 (adjB + t) = m1 (adjB + t)) :=
   ⟨fun s hs =>
-      let hs' : s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr,
-          actCntSlot} : Finset ℕ) := by
+      let hs' : s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, actCntSlot} : Finset ℕ) := by
         simp only [Finset.mem_insert, Finset.mem_singleton] at hs ⊢
-        rcases hs with rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+        rcases hs with rfl | rfl | rfl | rfl | rfl <;> simp
       fm _ (hspec.cnt_ne_ptrs s hs).symm
         (fun i hi => ((hspec.disj_hdr s hs').1 i hi).2.1)
         (fun u hu => ((hspec.disj_hdr s hs').1 u hu).2.2.1),
@@ -245,10 +243,10 @@ private theorem AdjMemSpec.eq_of_actFrame {w base degPtr posPtr adjPtr actPtr ac
       (fun u hu => (hspec.disj_arr.2.1 u hu t ht).2.2.1.symm)⟩
 
 private theorem exec_adjH_actBranch (isAdd : Bool)
-    {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan v dOld dNew dB pB adjB aB apB scB : ℕ}
     {vReg : Fin 48} {m0 : ℕ → ℕ} {x : Data 48}
-    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan dB pB adjB aB apB scB m0)
     (hv_ne : vReg ≠ rPtr ∧ vReg ≠ rVal ∧ vReg ≠ rVal2 ∧ vReg ≠ rVal3 ∧
       vReg ≠ rBase ∧ vReg ≠ rOne)
@@ -474,8 +472,15 @@ theorem exec_adjHAddSideCode
     (hv_reg : x.regs vReg = v) (hh_reg : x.regs rH = h) (hbs_reg : x.regs rBetaScan = betaScan)
     (hv_lt : v < cap) (hh_lt : h < maxE) (hd_lt : x.mem (dB + v) < betaScan)
     (hend_h : endSelf h = v) (hinH_old : inH h = 0)
-    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan dB pB adjB aB apB scB x.mem)
+    (hpsc : x.mem (base + scanPtr) = scB)
+    (hdisj_scan : base + actCntSlot ≠ base + scanPtr ∧
+      (∀ u < cap, base + scanPtr ≠ dB + u ∧ base + scanPtr ≠ aB + u ∧
+        base + scanPtr ≠ apB + u) ∧
+      (∀ k < maxE, base + scanPtr ≠ pB + k) ∧
+      (∀ t < cap * betaScan, base + scanPtr ≠ adjB + t))
+    (hfit_scan : Fits w (base + scanPtr) ∧ Fits w (scB + cap))
     (hadj_old : AdjSideInv cap maxE betaScan (fun t => x.mem (adjB + t)) (fun k => x.mem (pB + k))
       (fun u => x.mem (dB + u)) (fun u => x.mem (scB + u)) endSelf inH)
     (hact_old : ActInv cap (x.mem (base + actCntSlot)) (fun i => x.mem (aB + i))
@@ -495,8 +500,9 @@ theorem exec_adjHAddSideCode
       (∀ a, a ≠ base + actCntSlot → a ≠ pB + h → a ≠ adjB + (v * betaScan + x.mem (dB + v)) →
         a ≠ dB + v → a ≠ scB + v → (∀ i < cap, a ≠ aB + i) → (∀ u < cap, a ≠ apB + u) →
         y.mem a = x.mem a) := by
-  obtain ⟨hpd, hpp, hpadj, hpa, hpap, hpsc⟩ := hspec.ptrs
-  obtain ⟨hf_d, hf_p, hf_adj, hf_a, hf_ap, hf_sc, hf_m1, hf_b1⟩ := hspec.fit_a
+  obtain ⟨hpd, hpp, hpadj, hpa, hpap⟩ := hspec.ptrs
+  obtain ⟨hf_d, hf_p, hf_adj, hf_a, hf_ap, hf_m1, hf_b1⟩ := hspec.fit_a
+  obtain ⟨hf_scP, hf_sc⟩ := hfit_scan
   have hslot_lt : v * betaScan + x.mem (dB + v) < cap * betaScan := by stride_omega
   set d := x.mem (dB + v) with hd_def
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
@@ -564,7 +570,10 @@ theorem exec_adjHAddSideCode
   have hpd7 : x7.mem (base + degPtr) = dB :=
     (hhs7 degPtr (by simp)).trans ((hhs6 degPtr (by simp)).trans hpd)
   have hpsc7 : x7.mem (base + scanPtr) = scB :=
-    (hhs7 scanPtr (by simp)).trans ((hhs6 scanPtr (by simp)).trans hpsc)
+    (fm7 _ hdisj_scan.1.symm (fun i hi => (hdisj_scan.2.1 i hi).2.1)
+      (fun u hu => (hdisj_scan.2.1 u hu).2.2)).trans
+      ((hfm6 _ (hdisj_scan.2.1 v hv_lt).1 (hdisj_scan.2.2.2 _ hslot_lt)
+        (hdisj_scan.2.2.1 h hh_lt)).trans hpsc)
   have hdv7 : x7.mem (dB + v) = d + 1 := (hd7 v hv_lt).trans md6
   have hscv7 : x7.mem (scB + v) = x.mem (scB + v) := (hsc7 v hv_lt).trans (hsc6 v hv_lt)
   have hv7 : x7.regs vReg = v :=
@@ -577,7 +586,7 @@ theorem exec_adjHAddSideCode
   obtain ⟨x9, e9, m9, b9, rv9, rr9⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := scanPtr) (idxVal := v) (dst := rVal2) (idx := vReg)
     (by decide) hv_ne.1 b8 ((rr8 vReg hv_ne.1 hv_ne.2.1).trans hv7)
-    (hspec.fit_s scanPtr (by simp)) ((m8 ▸ hpsc7).symm ▸ by fits)
+    hf_scP ((m8 ▸ hpsc7).symm ▸ by fits)
   rw [m8, hpsc7, hscv7] at rv9
   have hrv9 : x9.regs rVal = d + 1 := (rr9 rVal (by decide) (by decide)).trans rv8
   have hsc_br : ∃ y, ExecWithin w
@@ -590,7 +599,7 @@ theorem exec_adjHAddSideCode
         (ptrSlot := scanPtr) (idxVal := v) (val := d + 1) (idx := vReg) (src := rVal)
         hv_ne.1 (by decide) b9
         ((rr9 vReg hv_ne.1 hv_ne.2.2.1).trans ((rr8 vReg hv_ne.1 hv_ne.2.1).trans hv7))
-        hrv9 (hspec.fit_s scanPtr (by simp)) ((m9 ▸ m8 ▸ hpsc7).symm ▸ by fits)
+        hrv9 hf_scP ((m9 ▸ m8 ▸ hpsc7).symm ▸ by fits)
       rw [m9, m8, hpsc7] at msc fmy
       exact ⟨y, (e10.branch_pos (Cond.holds_lt.mpr (rv9.symm ▸ hrv9.symm ▸ hlt))).mono (by omega),
         by_, fun i hi _ => rry i hi, msc.trans (Nat.max_eq_right (le_of_lt hlt)).symm, fmy⟩
@@ -644,7 +653,7 @@ theorem exec_adjHAddSideCode
 
 /-- Execution, frame, and invariant preservation for `adjHRemSideCode`. -/
 theorem exec_adjHRemSideCode
-    {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan v h dB pB adjB aB apB scB : ℕ}
     {vReg : Fin 48}
     (hv_ne : vReg ≠ rPtr ∧ vReg ≠ rVal ∧ vReg ≠ rVal2 ∧ vReg ≠ rVal3 ∧ vReg ≠ rVal4 ∧
@@ -654,7 +663,7 @@ theorem exec_adjHRemSideCode
     (hv_reg : x.regs vReg = v) (hh_reg : x.regs rH = h) (hbs_reg : x.regs rBetaScan = betaScan)
     (hh_lt : h < maxE)
     (hend_h : endSelf h = v) (hinH_old : inH h = 1)
-    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
+    (hspec : AdjMemSpec w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot
       cap maxE betaScan dB pB adjB aB apB scB x.mem)
     (hadj_old : AdjSideInv cap maxE betaScan (fun t => x.mem (adjB + t)) (fun k => x.mem (pB + k))
       (fun u => x.mem (dB + u)) (fun u => x.mem (scB + u)) endSelf inH)
@@ -678,8 +687,8 @@ theorem exec_adjHRemSideCode
         (∀ k < maxE, a ≠ pB + k) → (∀ t < cap * betaScan, a ≠ adjB + t) →
         (∀ i < cap, a ≠ aB + i) → (∀ u < cap, a ≠ apB + u) → y.mem a = x.mem a) := by
   obtain ⟨hv_p, hv_v, hv_2, hv_3, hv_4, hv_t1, hv_b, hv_0, hv_1⟩ := hv_ne
-  obtain ⟨hpd, hpp, hpadj, hpa, hpap, _⟩ := hspec.ptrs
-  obtain ⟨hf_d, hf_p, hf_adj, hf_a, hf_ap, _, hf_m1, hf_b1⟩ := hspec.fit_a
+  obtain ⟨hpd, hpp, hpadj, hpa, hpap⟩ := hspec.ptrs
+  obtain ⟨hf_d, hf_p, hf_adj, hf_a, hf_ap, hf_m1, hf_b1⟩ := hspec.fit_a
   have hpos_h := hadj_old.pos_valid h hh_lt hinH_old
   rw [hend_h] at hpos_h
   have hv_lt : v < cap := hpos_h.1
@@ -842,26 +851,6 @@ private theorem mk_adjSideInv {cap maxE bs adjB posB degB scB endB inHB : ℕ} {
     obtain ⟨he, hp1, hp2⟩ := hpos ⟨h, hh⟩ hi
     exact ⟨he, hp1, by simpa only [Nat.add_assoc] using hp2⟩
 
-/-- Extract the left-side `AdjSideInv` from `PoolInv` and `SubgraphInv`. -/
-theorem SubgraphInv.adjLeft {P : Params} {base : ℕ} {mem : ℕ → ℕ}
-    (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) :
-    AdjSideInv P.nL P.maxEdges P.betaScan
-      (fun t => mem (aAdjHL P base + t)) (fun k => mem (aPosHL P base + k))
-      (fun u => mem (aDegHL P base + u)) (fun u => mem (aScanDegL P base + u))
-      (fun k => mem (aUEnd P base + k)) (fun k => mem (aInH P base + k)) :=
-  mk_adjSideInv hs.degHL_le hs.scanDegL_ge hs.scanDegL_le hs.adjHL_valid fun h hi =>
-    ⟨(hp.ends_lt h (hs.inH_alive h hi)).1, (hs.posHL_valid h hi).1, (hs.posHL_valid h hi).2⟩
-
-/-- Extract the right-side `AdjSideInv` from `PoolInv` and `SubgraphInv`. -/
-theorem SubgraphInv.adjRight {P : Params} {base : ℕ} {mem : ℕ → ℕ}
-    (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) :
-    AdjSideInv P.nR P.maxEdges P.betaScan
-      (fun t => mem (aAdjHR P base + t)) (fun k => mem (aPosHR P base + k))
-      (fun v => mem (aDegHR P base + v)) (fun v => mem (aScanDegR P base + v))
-      (fun k => mem (aVEnd P base + k)) (fun k => mem (aInH P base + k)) :=
-  mk_adjSideInv hs.degHR_le hs.scanDegR_ge hs.scanDegR_le hs.adjHR_valid fun h hi =>
-    ⟨(hp.ends_lt h (hs.inH_alive h hi)).2, (hs.posHR_valid h hi).1, (hs.posHR_valid h hi).2⟩
-
 /-- Extract the left-side `ActInv` from `SubgraphInv`. -/
 theorem SubgraphInv.actLeft {P : Params} {base : ℕ} {mem : ℕ → ℕ}
     (hs : SubgraphInv P base mem) :
@@ -924,8 +913,10 @@ theorem SubgraphInv.adjSide (isLeft : Bool) {P : Params} {base : ℕ} {mem : ℕ
       (fun k => mem ((if isLeft then aUEnd P base else aVEnd P base) + k))
       (fun k => mem (aInH P base + k)) := by
   cases isLeft
-  · exact hs.adjRight hp
-  · exact hs.adjLeft hp
+  · exact mk_adjSideInv hs.degHR_le hs.scanDegR_ge hs.scanDegR_le hs.adjHR_valid fun h hi =>
+      ⟨(hp.ends_lt h (hs.inH_alive h hi)).2, (hs.posHR_valid h hi).1, (hs.posHR_valid h hi).2⟩
+  · exact mk_adjSideInv hs.degHL_le hs.scanDegL_ge hs.scanDegL_le hs.adjHL_valid fun h hi =>
+      ⟨(hp.ends_lt h (hs.inH_alive h hi)).1, (hs.posHL_valid h hi).1, (hs.posHL_valid h hi).2⟩
 
 attribute [local wram_arith]
   sOvLLen sOvRLen sScLLen sScRLen aLeftBase aRightBase aAdjHL

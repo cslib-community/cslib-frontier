@@ -334,9 +334,8 @@ private theorem memPotMaint_stackPop {P : Params} {base v : ℕ} (isOv isLeft : 
       (aDegHL P base ≤ a ∧ a < aActL P base) ∨ (aDegHR P base ≤ a ∧ a < aActR P base)) →
       m1 a = m2 a := fun a ha =>
     fm a (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
-      (by
-        cases isOv <;> cases isLeft <;>
-          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
+      (by cases isOv <;> cases isLeft <;>
+        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
   unfold memPotMaint
   rw [hkeep (base + sNumG) (by wram_omega), hkeep (base + sNumH) (by wram_omega)]
   have hEq (arr cap : ℕ)
@@ -391,28 +390,27 @@ private theorem subgraphInv_stackPop {P : Params} {base v : ℕ} (isOv isLeft : 
       (aRightBase P base ≤ a ∧ a < aOvStackR P base) ∨
       (aAdjHL P base ≤ a ∧ a < aHK P base)) → m1 a = m2 a := fun a ha =>
     fm a (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
-      (by
-        cases isOv <;> cases isLeft <;>
-          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
+      (by cases isOv <;> cases isLeft <;>
+        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
   obtain ⟨hinB, hinA, hnumE⟩ := subgraphInv_edge_eq hs (hneq _ (by wram_omega))
     (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+  obtain ⟨_, _, _, _⟩ :=
+    And.intro hs.ovLLen_le (And.intro hs.ovRLen_le (And.intro hs.scLLen_le hs.scRLen_le))
   refine SubgraphInv.of_parts hinB hinA hnumE
-    ((hs.adjLeft hp).of_eq (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+    (AdjSideInv.of_eq (cap := P.nL) (hs.adjSide true hp) (fun _ _ => hneq _ (by wram_omega))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
-      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
-    ((hs.adjRight hp).of_eq (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
-      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
+      (fun _ _ => hneq _ (by wram_omega)))
+    (AdjSideInv.of_eq (cap := P.nR) (hs.adjSide false hp) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)))
     (hs.actLeft.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega [hs.actLCnt_le]))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
     (hs.actRight.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega [hs.actRCnt_le]))
       (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
     ?_ ?_ ?_ ?_
   all_goals
-    have _ := hs.ovLLen_le
-    have _ := hs.ovRLen_le
-    have _ := hs.scLLen_le
-    have _ := hs.scRLen_le
     cases isOv <;> cases isLeft <;>
       simp only [stackLenSlot, stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv fm hst ⊢
     all_goals first
@@ -445,29 +443,20 @@ private theorem edcs_stackPop_setup (isOv isLeft : Bool) {P : Params} {w base : 
     StackInv cap (m (base + lenSlot)) (fun i => m (sB + i)) (fun u => m (fB + u)) ∧
     (Fits w (base + flagPtr) ∧ Fits w (base + stackPtr) ∧ Fits w (base + lenSlot)) ∧
     (Fits w (fB + cap) ∧ Fits w (sB + cap)) := by
-  have hd := edcs_workStack_disj P base
+  obtain ⟨hsf, hlen_d, hptrs⟩ := edcs_workStack_disj isOv isLeft P base
   have hfk := fits_aHK hw
-  cases isOv <;> cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
-      hd.2.2.1, hd.2.2.2.1, fun a ha => ⟨(hd.2.2.2.2 a ha).2.2.1, (hd.2.2.2.2 a ha).1,
-        (hd.2.2.2.2 a ha).2.2.2.2.1, (hd.2.2.2.2 a ha).2.2.2.2.2⟩, hs.scRStack,
-      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
-      ⟨by wram_omega, by wram_omega⟩⟩
-  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
-      hd.2.1.1, hd.2.1.2.1, fun a ha => ⟨(hd.2.1.2.2 a ha).2.2.1, (hd.2.1.2.2 a ha).1,
-        (hd.2.1.2.2 a ha).2.2.2.2.1, (hd.2.1.2.2 a ha).2.2.2.2.2⟩, hs.scLStack,
-      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
-      ⟨by wram_omega, by wram_omega⟩⟩
-  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
-      hd.1.2.1, hd.1.2.2.1, fun a ha => ⟨(hd.1.2.2.2 a ha).2.2.1, (hd.1.2.2.2 a ha).1,
-        (hd.1.2.2.2 a ha).2.2.2.2.1, (hd.1.2.2.2 a ha).2.2.2.2.2⟩, hs.ovRStack,
-      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
-      ⟨by wram_omega, by wram_omega⟩⟩
-  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
-      hd.1.1.1, hd.1.1.2.1, fun a ha => ⟨(hd.1.1.2.2 a ha).2.2.1, (hd.1.1.2.2 a ha).1,
-        (hd.1.1.2.2 a ha).2.2.2.2.1, (hd.1.1.2.2 a ha).2.2.2.2.2⟩, hs.ovLStack,
-      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
-      ⟨by wram_omega, by wram_omega⟩⟩
+  refine ⟨by cases isOv <;> cases isLeft <;> exact hhdr.ptr_eq (by decide) (by decide) rfl,
+    by cases isOv <;> cases isLeft <;> exact hhdr.ptr_eq (by decide) (by decide) rfl,
+    hsf, hlen_d,
+    fun a ha => ⟨(hptrs a ha).2.2.1, (hptrs a ha).1, (hptrs a ha).2.2.2.2.1,
+      (hptrs a ha).2.2.2.2.2⟩,
+    by cases isOv <;> cases isLeft <;>
+      first | exact hs.scRStack | exact hs.scLStack | exact hs.ovRStack | exact hs.ovLStack,
+    ⟨fits_hdr hw (by cases isOv <;> cases isLeft <;> decide),
+     fits_hdr hw (by cases isOv <;> cases isLeft <;> decide),
+     fits_hdr hw (by cases isOv <;> cases isLeft <;> decide)⟩,
+    by cases isOv <;> cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      exact ⟨by wram_omega, by wram_omega⟩⟩
 
 private theorem stackPop_keep_edge {P : Params} {base v : ℕ} (isOv isLeft : Bool)
     {m1 m2 : ℕ → ℕ} (hv : v < if isLeft then P.nL else P.nR)

@@ -28,9 +28,9 @@ example : (balancedParams 100 100 10 10 (by decide)).nL = 100 := by rfl
 /-- Test extremal graph evaluation. -/
 example : extremalGraph 3 (⟨0, by decide⟩, ⟨0, by decide⟩) = false := by decide
 
-/-- Running `maintainCode` from any valid EDCS maintenance state drains all four stacks and
-establishes the two-sided EDCS edge degree-sum bounds (`≤ P.beta` inside `H`, `≥ P.betaLo`
-outside `H`) for every alive edge. -/
+/-- Running `maintainCode` from any valid EDCS maintenance state establishes the two-sided EDCS
+edge degree-sum bounds (`≤ P.beta` inside `H`, `≥ P.betaLo` outside `H`) for every alive edge
+(using the drained-stack postconditions of `exec_maintainCode`). -/
 example {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base)) {x : Data 48}
     (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (h1 : x.regs rOne = 1)
     (hhdr : HdrInv P base x.mem) (hp : PoolInv P base x.mem) (hs : SubgraphInv P base x.mem)
