@@ -136,18 +136,20 @@ theorem le_marginComplexity {X Y : Type*} [Finite X] [Finite Y] {C : ℝ} {f : X
   rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
   exact le_csInf ⟨B₀, F₀, hF₀, hm₀⟩ fun B ⟨F, hF, hm⟩ => hC B F hF hm
 
-/-- Scaling lower bound into `marginComplexity f`: if `0 ≤ c` and every factorization `F`
-achieving unit margin on `f` with bound `B` obeys `a ≤ B * c`, then
-`a ≤ marginComplexity f * c`. -/
-theorem le_marginComplexity_mul {X Y : Type*} [Finite X] [Finite Y] {a c : ℝ} (hc : 0 ≤ c)
+/-- Scaling lower bound into `marginComplexity f`: if every factorization `F` achieving unit
+margin on `f` with bound `B` obeys `a ≤ B * c`, then `a ≤ marginComplexity f * c`. -/
+theorem le_marginComplexity_mul {X Y : Type*} [Finite X] [Finite Y] {a c : ℝ}
     (f : X → Y → Bool)
     (h : ∀ (B : ℝ) (F : Matrix X Y ℝ), HasFactorNorm B F →
       (∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y) → a ≤ B * c) :
     a ≤ marginComplexity f * c := by
   rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
-  rw [marginComplexity]
-  refine le_sInf_mul ?_ hc fun B ⟨F, hF, hm⟩ => h B F hF hm
-  exact ⟨B₀, F₀, hF₀, hm₀⟩
+  rcases le_or_gt 0 c with hc | hc
+  · rw [marginComplexity]
+    refine le_sInf_mul ?_ hc fun B ⟨F, hF, hm⟩ => h B F hF hm
+    exact ⟨B₀, F₀, hF₀, hm₀⟩
+  · exact (h B₀ F₀ hF₀ hm₀).trans
+      (mul_le_mul_of_nonpos_right (marginComplexity_le hF₀ hm₀) hc.le)
 
 theorem one_le_marginComplexity {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempty Y]
     {f : X → Y → Bool} :
@@ -399,10 +401,8 @@ theorem one_le_four_mul_krivineConstant_mul_marginComplexity_mul_discrepancy
     {X Y : Type*} [Finite X] [Finite Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) :
     1 ≤ 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f := by
-  have hK : 0 ≤ 4 * Matrix.krivineConstant * discrepancy ν f :=
-    mul_nonneg (mul_nonneg (by norm_num) Matrix.krivineConstant_pos.le) discrepancy_nonneg
   calc 1 ≤ marginComplexity f * (4 * Matrix.krivineConstant * discrepancy ν f) :=
-        le_marginComplexity_mul hK f fun B F hF hm =>
+        le_marginComplexity_mul f fun B F hF hm =>
           (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B 1 hF hm).trans_eq
             (by ring)
     _ = 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f := by ring
@@ -432,7 +432,7 @@ theorem sqrt_card_le_marginComplexity_mul_l2_opNorm
     (f : X → Y → Bool) :
     Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) ≤
       marginComplexity f * ‖signMatrix ℝ f‖ :=
-  le_marginComplexity_mul (norm_nonneg (signMatrix ℝ f)) f fun _ _ hF hm => by
+  le_marginComplexity_mul f fun _ _ hF hm => by
     simpa only [one_mul] using hF.mul_sqrt_card_le_l2_opNorm hm
 
 

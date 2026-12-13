@@ -509,12 +509,15 @@ theorem gamma2Norm_le {X Y : Type*} [Finite X] [Finite Y] {B : ℝ} {F : Matrix 
   csInf_le ⟨0, fun _ h' => h'.nonneg⟩ h
 
 
-/-- Scaling lower bound into `gamma2Norm F`: if `0 ≤ c` and every `B` with `HasFactorNorm B F`
-obeys `a ≤ B * c`, then `a ≤ gamma2Norm F * c`. -/
-theorem le_gamma2Norm_mul {X Y : Type*} [Finite X] [Finite Y] {a c : ℝ} (hc : 0 ≤ c)
+/-- Scaling lower bound into `gamma2Norm F`: if every `B` with `HasFactorNorm B F` obeys
+`a ≤ B * c`, then `a ≤ gamma2Norm F * c`. -/
+theorem le_gamma2Norm_mul {X Y : Type*} [Finite X] [Finite Y] {a c : ℝ}
     (F : Matrix X Y ℝ) (h : ∀ B : ℝ, HasFactorNorm B F → a ≤ B * c) :
-    a ≤ gamma2Norm F * c :=
-  le_sInf_mul (S := {B : ℝ | HasFactorNorm B F}) (exists_hasFactorNorm F) hc h
+    a ≤ gamma2Norm F * c := by
+  rcases le_or_gt 0 c with hc | hc
+  · exact le_sInf_mul (S := {B : ℝ | HasFactorNorm B F}) (exists_hasFactorNorm F) hc h
+  · rcases exists_hasFactorNorm F with ⟨B, hB⟩
+    exact (h B hB).trans (mul_le_mul_of_nonpos_right (gamma2Norm_le hB) hc.le)
 
 theorem le_gamma2Norm {X Y : Type*} [Finite X] [Finite Y] {C : ℝ} {F : Matrix X Y ℝ}
     (hC : ∀ B : ℝ, HasFactorNorm B F → C ≤ B) :
@@ -711,10 +714,8 @@ theorem margin_le_four_mul_krivineConstant_mul_gamma2Norm_mul_discrepancy
     (ν : PMF (X × Y)) (f : X → Y → Bool) (F : Matrix X Y ℝ) (α : ℝ)
     (hmargin : ∀ x y, α ≤ F x y * signMatrix ℝ f x y) :
     α ≤ 4 * Matrix.krivineConstant * gamma2Norm F * discrepancy ν f := by
-  have hK : 0 ≤ 4 * Matrix.krivineConstant * discrepancy ν f :=
-    mul_nonneg (mul_nonneg (by norm_num) Matrix.krivineConstant_pos.le) discrepancy_nonneg
   calc α ≤ gamma2Norm F * (4 * Matrix.krivineConstant * discrepancy ν f) :=
-        le_gamma2Norm_mul hK F fun B hB =>
+        le_gamma2Norm_mul F fun B hB =>
           (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B α hB hmargin).trans_eq
             (by ring)
     _ = 4 * Matrix.krivineConstant * gamma2Norm F * discrepancy ν f := by ring
@@ -874,7 +875,7 @@ theorem mul_sqrt_card_le_gamma2Norm_mul_l2_opNorm
     {α : ℝ} (F M : Matrix X Y ℝ)
     (hmargin : ∀ (x : X) (y : Y), α ≤ F x y * M x y) :
     α * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) ≤ gamma2Norm F * ‖M‖ :=
-  le_gamma2Norm_mul (norm_nonneg M) F fun _ hB => hB.mul_sqrt_card_le_l2_opNorm hmargin
+  le_gamma2Norm_mul F fun _ hB => hB.mul_sqrt_card_le_l2_opNorm hmargin
 
 /-- `gamma2Norm` `L2Operator` spectral lower bound for `ε`-approximating matrices:
 `(1 - ε) * √(|X| * |Y|) ≤ gamma2Norm F * ‖signMatrix ℝ f‖`. -/

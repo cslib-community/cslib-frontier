@@ -246,7 +246,7 @@ theorem abs_sum_mul_le_gamma2Norm_mul_weighted_l2_opNorm
       gamma2Norm F * Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖ := by
   have h := le_gamma2Norm_mul
     (c := Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖)
-    (by positivity) F fun B hB => by
+    F fun B hB => by
       simpa only [mul_assoc] using hB.abs_sum_mul_le_weighted_l2_opNorm (M := M) a b
   simpa only [mul_assoc] using h
 
