@@ -577,13 +577,10 @@ theorem subAuxRegs_bounded {r_ds qTab mScr w tabBase space' Lc Lf : ℕ} {B : Ba
 @[local simp] private theorem subLc_val (r q m : ℕ) : (subLcReg r q m).val = r := rfl
 @[local simp] private theorem subLf_val (r q m : ℕ) : (subLfReg r q m).val = r + 1 := rfl
 @[local simp] private theorem subW_val (r q m : ℕ) : (subWReg r q m).val = r + 3 := rfl
-/-- Register index of `subFrontierReg`. -/
-theorem subFr_val (r q m : ℕ) : (subFrontierReg r q m).val = r + 4 := rfl
-/-- Register index of `subEnvReg u`. -/
-theorem subEnv_val (r q m : ℕ) (u : Fin (4 * q + 1)) :
+@[local simp] private theorem subFr_val (r q m : ℕ) : (subFrontierReg r q m).val = r + 4 := rfl
+@[local simp] private theorem subEnv_val (r q m : ℕ) (u : Fin (4 * q + 1)) :
     (subEnvReg r q m u).val = r + 5 + u.val := rfl
-/-- Register index of `subScrReg j`. -/
-theorem subScr_val (r q m n : ℕ) (h : n ≤ m) (j : Fin n) :
+@[local simp] private theorem subScr_val (r q m n : ℕ) (h : n ≤ m) (j : Fin n) :
     (subScrReg r q m h j).val = r + 5 + (4 * q + 1) + j.val := rfl
 
 /-- Reading `subEnvReg u` from `embedData (subAuxRegs ...)` yields `(B.bank ...).env u`. -/
@@ -606,13 +603,6 @@ theorem subAuxRegs_of_ge {qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec 
     subAuxRegs B mScr tabBase space' w Lc Lf j = 0 := by
   dsimp only [subAuxRegs]
   split_ifs <;> omega
-
-/-- Value of `subAuxRegs` at slot `4` (`subFrontierReg`). -/
-theorem subAuxRegs_frontier {qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec qTab)
-    (h4 : 4 < subAuxCount qTab mScr := by
-      dsimp only [subAuxCount]
-      omega) :
-    subAuxRegs B mScr tabBase space' w Lc Lf ⟨4, h4⟩ = tabBase + space' := rfl
 
 /-- Characterize agreement of `regs ∘ Fin.natAdd r_ds` with `subAuxRegs` from the five scalar
 slots, the `4 * qTab + 1` bank-environment slots, and zeroed trailing scratch slots. -/
@@ -1024,24 +1014,39 @@ theorem initFullWordParamsCode_execWithin {r_ds qTab mScr w : ℕ}
             dsimp only [subAuxCount]
             omega)))))
 
-private theorem bankSpan_disjoint {r_ds qTab mScr : ℕ} (hm7 : 7 ≤ mScr) :
+/-- Distinctness of the nine registers passed to `bankSpanCode`: `[subLcReg, subLfReg, s0, slot3]`
+and `s2..s6`, where `slot3` is either `subFrontierReg` or `s1`. -/
+theorem bankSpan_regs_inj {r_ds qTab mScr : ℕ} (hm7 : 7 ≤ mScr)
+    (slot3 : Fin (r_ds + subAuxCount qTab mScr))
+    (h3 : slot3 = subFrontierReg r_ds qTab mScr ∨
+      slot3 = subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩) :
     Function.Injective ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
-      subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩,
+      subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, slot3,
       subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
       subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
       subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩] := fun a b h => by
-  let vec : Fin 9 → Fin (r_ds + subAuxCount qTab mScr) :=
-    ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
-      subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩]
-  let vals : Fin 9 → ℕ := fun i =>
-    if i.val < 2 then r_ds + i.val else r_ds + 5 + (4 * qTab + 1) + (i.val - 2)
-  have hval (i : Fin 9) : (vec i).val = vals i := by fin_cases i <;> rfl
-  have hv : vals a = vals b := (hval a).symm.trans ((congrArg Fin.val h).trans (hval b))
-  dsimp only [vals] at hv
-  exact Fin.ext (by split_ifs at hv <;> omega)
+  rcases h3 with rfl | rfl
+  · let vals : Fin 9 → ℕ := fun i =>
+      if i.val < 2 then r_ds + i.val else if i.val = 3 then r_ds + 4 else
+        r_ds + 5 + (4 * qTab + 1) + (if i.val = 2 then 0 else i.val - 2)
+    have hval (i : Fin 9) : (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
+        subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subFrontierReg r_ds qTab mScr,
+        subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
+        subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
+        subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩] i).val = vals i := by fin_cases i <;> rfl
+    have hv := (hval a).symm.trans ((congrArg Fin.val h).trans (hval b))
+    dsimp only [vals] at hv
+    exact Fin.ext (by split_ifs at hv <;> omega)
+  · let vals : Fin 9 → ℕ := fun i =>
+      if i.val < 2 then r_ds + i.val else r_ds + 5 + (4 * qTab + 1) + (i.val - 2)
+    have hval (i : Fin 9) : (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
+        subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩,
+        subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
+        subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
+        subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩] i).val = vals i := by fin_cases i <;> rfl
+    have hv : vals a = vals b := (hval a).symm.trans ((congrArg Fin.val h).trans (hval b))
+    dsimp only [vals] at hv
+    exact Fin.ext (by split_ifs at hv <;> omega)
 
 private theorem wrapBankAllocMid_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
@@ -1079,7 +1084,8 @@ private theorem wrapBankAllocMid_execWithin {F : MixedOpFamily} {r_ds k_init qTa
         x₂.regs (Fin.natAdd r_ds j) = x₁.regs (Fin.natAdd r_ds j) := by
   intro lift s0 s1 scr5
   obtain ⟨x₂, hx₂, hm₂, hT₂, hS₂, hpres₂⟩ := bankSpanCode_execWithin B (subLcReg r_ds qTab mScr)
-    (subLfReg r_ds qTab mScr) s0 s1 scr5 (bankSpan_disjoint hm7) hLc hLf hw0 hcap (by fits)
+    (subLfReg r_ds qTab mScr) s0 s1 scr5 (bankSpan_regs_inj hm7 _ (Or.inr rfl)) hLc hLf hw0 hcap
+    (by fits)
   have hxb := (hpres₂ (subBaseReg r_ds qTab mScr)
     (sub_lt5_ne_scr hm7 (a := subBaseReg r_ds qTab mScr) (Nat.add_lt_add_left (by decide) _) _)
     (sub_lt5_ne_scr hm7 (a := subBaseReg r_ds qTab mScr) (Nat.add_lt_add_left (by decide) _) _)
@@ -1302,22 +1308,16 @@ private theorem wrapInitPrefix_aux_eq {r_ds qTab mScr w base space' Lc Lf : ℕ}
         omega)),
       Data.extend_regs_of_forall_ne _ _ _ (fun a => Fin.castAdd_ne_natAdd a j),
       Data.set_regs_of_ne (Fin.castAdd_ne_natAdd frReg j).symm _, hpres j hj]
+  have haux_k (k : ℕ) (hk : k < 5) :
+      x₅.regs (Fin.natAdd r_ds ⟨k, hj_lt (Nat.lt_add_right _ hk)⟩) =
+        x₂.regs (Fin.natAdd r_ds ⟨k, hj_lt (Nat.lt_add_right _ hk)⟩) :=
+    haux_lt (Nat.lt_add_right _ hk)
   have haux5 : ∀ j : Fin (subAuxCount qTab mScr),
       x₅.regs (Fin.natAdd r_ds j) = subAuxRegs B mScr base space' w Lc Lf j :=
     subAuxRegs_eq_of B
-      ((haux_lt (j := ⟨0, hj_lt (by omega)⟩) (Nat.zero_lt_succ _)).trans hlc)
-      ((haux_lt (j := ⟨1, hj_lt (by omega)⟩) (by
-        change 1 < 5 + (4 * qTab + 1)
-        omega)).trans hlf)
-      ((haux_lt (j := ⟨2, hj_lt (by omega)⟩) (by
-        change 2 < 5 + (4 * qTab + 1)
-        omega)).trans hbase)
-      ((haux_lt (j := ⟨3, hj_lt (by omega)⟩) (by
-        change 3 < 5 + (4 * qTab + 1)
-        omega)).trans hw₂)
-      ((haux_lt (j := ⟨4, hj_lt (by omega)⟩) (by
-        change 4 < 5 + (4 * qTab + 1)
-        omega)).trans hffr)
+      ((haux_k 0 (by decide)).trans hlc) ((haux_k 1 (by decide)).trans hlf)
+      ((haux_k 2 (by decide)).trans hbase) ((haux_k 3 (by decide)).trans hw₂)
+      ((haux_k 4 (by decide)).trans hffr)
       (funext fun u => by
         have hs : subEnvReg r_ds qTab mScr u =
             Fin.natAdd r_ds ⟨5 + u.val, hj_lt (by omega)⟩ := Fin.ext (Nat.add_assoc r_ds 5 u.val)

@@ -262,13 +262,12 @@ private theorem subRReloc_addr_bracket {qTab K nScr r_ds mScr w Lc Lf len L_peak
       (· = relocEmbRMixed B r_ds mScr len w Lc Lf tabMem y) := by
   let s0 := subScrReg r_ds qTab mScr hm1 ⟨0, by omega⟩
   let emb := relocEmbRMixed B r_ds mScr len w Lc Lf tabMem
-  have hs0_fr : (emb x).regs (subFrontierReg r_ds qTab mScr) = len := by
-    rw [show subFrontierReg r_ds qTab mScr = Fin.natAdd r_ds ⟨4, by
+  have hs0_fr : (emb x).regs (subFrontierReg r_ds qTab mScr) = len :=
+    (congrArg (Fin.append x.regs (subAuxRegs B mScr 0 len w Lc Lf))
+      (Fin.ext rfl : subFrontierReg r_ds qTab mScr = Fin.natAdd r_ds ⟨4, by
         dsimp only [subAuxCount]
-        omega⟩ from rfl, show (emb x).regs _ = subAuxRegs B mScr 0 len w Lc Lf _ from
-        Fin.append_right _ _ _, subAuxRegs_frontier B _]
-    omega
-  have hfit_a : Fits w (x.regs a + len) := (by omega : x.regs a + len < L_peak + len).trans hfit_pk
+        omega⟩)).trans ((Fin.append_right _ _ _).trans (Nat.zero_add len))
+  have hfit_a : Fits w (x.regs a + len) := by fits
   have e1 : ExecBounded (B := .standard) w (x.frontier + len)
       (.op (.bin .add s0 (Fin.castAdd _ a) (subFrontierReg r_ds qTab mScr)))
       (emb x).toData ((emb x).toData.set s0 (x.regs a + len)) 1 :=
@@ -277,17 +276,12 @@ private theorem subRReloc_addr_bracket {qTab K nScr r_ds mScr w Lc Lf len L_peak
         >>= Data.put w (emb x).toData s0) = _
       rw [show (emb x).regs (Fin.castAdd _ a) = x.regs a from Fin.append_left _ _ _, hs0_fr]
       simp only [Bind.bind, Option.bind, Data.put, hfit_a, ↓reduceIte])
-  have hs0_y : (emb y).toData.regs s0 = 0 := by
-    have heq0 : s0 = Fin.natAdd r_ds ⟨5 + (4 * qTab + 1), by
-        dsimp only [subAuxCount]
-        omega⟩ := Fin.ext (by
-      dsimp only [s0]
-      rw [subScr_val, Fin.val_natAdd]
-      dsimp only
-      omega)
-    change Fin.append y.regs (subAuxRegs B mScr 0 len w Lc Lf) s0 = 0
-    rw [heq0, Fin.append_right]
-    exact subAuxRegs_of_ge B le_rfl
+  have hs0_y : (emb y).toData.regs s0 = 0 :=
+    (congrArg (Fin.append y.regs (subAuxRegs B mScr 0 len w Lc Lf))
+      (Fin.ext (Nat.add_assoc r_ds 5 (4 * qTab + 1)) :
+        s0 = Fin.natAdd r_ds ⟨5 + (4 * qTab + 1), by
+          dsimp only [subAuxCount]
+          omega⟩)).trans ((Fin.append_right _ _ _).trans (subAuxRegs_of_ge B le_rfl))
   have heq : ((emb y).toData.set s0 (x.regs a + len)).set s0 0 = (emb y).toData := by
     rw [Data.set_set, ← hs0_y, Data.set_eq_self]
   have e3 : ExecBounded (B := .standard) w (x.frontier + len) (.op (.const s0 0))
@@ -317,8 +311,8 @@ private theorem subRReloc_load_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak
   have hld : ((emb x).toData.set s0 (x.regs a + len)).mem
       (((emb x).toData.set s0 (x.regs a + len)).regs s0) = x.mem (x.regs a) := by
     simp only [Data.set_regs, Function.update_self, Data.set_mem, emb, relocEmbRMixed]
-    rw [← shiftAddr_ge (Nat.zero_le (x.regs a))]
-    exact memInsert_shiftAddr 0 len tabMem x.mem (x.regs a)
+    exact (congrArg (memInsert 0 len tabMem x.mem) (shiftAddr_ge (Nat.zero_le _)).symm).trans
+      (memInsert_shiftAddr 0 len tabMem x.mem (x.regs a))
   have hcomm : ((emb x).toData.set s0 (x.regs a + len)).set (Fin.castAdd _ d) (x.mem (x.regs a)) =
       (emb (x.set d (x.mem (x.regs a)))).toData.set s0 (x.regs a + len) := by
     rw [show (emb (x.set d (x.mem (x.regs a)))).toData =
@@ -357,8 +351,8 @@ private theorem subRReloc_store_demonic {qTab K nScr r_ds mScr w Lc Lf len L_pea
     dsimp only [Data.write_mem, Data.set_mem, emb, relocEmbRMixed, RData.toData]
     rw [← shiftAddr_ge (Nat.zero_le (x.regs a)), memInsert_update_shiftAddr]
   rw [← hwr]
-  simpa only [ha_eq, hs_eq] using ExecBounded.store (x := (emb x).toData.set s0 (x.regs a + len))
-    (a := s0) (s := Fin.castAdd _ s) (by
+  simpa only [ha_eq, hs_eq] using ExecBounded.store (w := w) (L := x.frontier + len)
+    (x := (emb x).toData.set s0 (x.regs a + len)) (a := s0) (s := Fin.castAdd _ s) (by
       rw [ha_eq]
       omega)
 
@@ -459,8 +453,8 @@ private theorem subRRelocGrow_demonic {qTab K nScr r_ds mScr w Lc Lf len L_peak 
       dsimp only [x1, emb, relocEmbRMixed]
       rw [Function.update_of_ne hne.symm, show rLen = Fin.natAdd r_ds ⟨4, by
         dsimp only [subAuxCount]
-        omega⟩ from rfl, Fin.append_right, subAuxRegs_frontier]
-      omega
+        omega⟩ from rfl, Fin.append_right]
+      exact Nat.zero_add len
     have hx1_eq : x1.set (lift dst) x.frontier =
         emb ⟨Function.update x.regs dst x.frontier, mem₀, x.frontier + 1⟩ := by
       have h1 : x1.set (lift dst) x.frontier =
@@ -515,8 +509,9 @@ theorem compileMixedRCodeReloc_demonicExec {F : MixedOpFamily} {qTab nScr K aMax
   exact expandRCodeWithGrow_demonicExec_if (relocEmbRMixed L.B r_ds mScr len w Lc Lf tabMem)
     (fun z => z.Bounded w) (fun _ => True) True (by omega : 1 ≤ max 3 (K + nScr))
     (fun _ hle => Nat.add_le_add_right hle len)
-    (relocEmbRMixed_set L.B r_ds mScr len w Lc Lf tabMem)
-    (fun _ _ _ _ hz hv => hz.set (Fits.of_le (hz.regs_fits _) hv))
+    (fun t z => by
+      cases t <;>
+        simp only [Cond.rename, Cond.Holds, relocEmbRMixed, RData.toData, Fin.append_left])
     (fun _ _ _ _ hfr hz ho => subRRelocStep_demonic L hm hm1 haw hok hflc hflf hrep
       htab_bd hlen_ge hfit_pk hfr hz ho)
     (subRRelocGrow_demonic L.B tabMem hfit_pk)
@@ -586,8 +581,6 @@ private theorem rdemonic_post_bounded {B : Basis} {r w L_peak T : ℕ} {c : RCod
   | op hL he hp => exact fun hx => .op hL he ⟨hp, hx.evalResizable he⟩
   | grow hL hf hp => exact fun hx => .grow hL hf fun m hm => ⟨hp m hm, hx.grow hf hm⟩
   | shrink hL hk hp => exact fun hx => .shrink hL hk ⟨hp, hx.shrink hk⟩
-  | rand hL hf hp =>
-    exact fun hx => .rand hL hf fun v hv => ⟨hp v hv, hx.set (Fits.of_le (hx.regs_fits _) hv)⟩
   | seq _ _ ih₁ ih₂ => exact fun hx => (ih₁ hx).seq fun y ⟨hy, hyb⟩ => ih₂ y hy hyb
   | branch_pos hc _ ih => exact fun hx => .branch_pos hc (ih hx)
   | branch_neg hc _ ih => exact fun hx => .branch_neg hc (ih hx)
@@ -615,23 +608,6 @@ private theorem demonicExec_grow_shrink_set {r w L_peak : ℕ} (dst : Fin r) {x 
     (RDemonicExec.grow hL hfit fun mem₁ hg => ⟨mem₁, hg, rfl⟩)
     fun _ ⟨_, hg, hy⟩ => hy ▸
       RDemonicExec.shrink hL (Nat.succ_pos _) ((clear_demonicGrow_eq hx hg).symm ▸ rfl)
-
-private theorem bankSpan_regs_inj {r_ds qTab mScr : ℕ} (hm7 : 7 ≤ mScr) :
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-    let scr5 := fun j : Fin 5 => subScrReg r_ds qTab mScr hm7 ⟨j.val + 2, by omega⟩
-    Function.Injective ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, s0,
-      subFrontierReg r_ds qTab mScr, scr5 0, scr5 1, scr5 2, scr5 3, scr5 4] := fun a b h => by
-  let vals : Fin 9 → ℕ := fun i =>
-    if i.val < 2 then r_ds + i.val else if i.val = 3 then r_ds + 4 else
-      r_ds + 5 + (4 * qTab + 1) + (if i.val = 2 then 0 else i.val - 2)
-  have hval (i : Fin 9) : (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
-      subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩, subFrontierReg r_ds qTab mScr,
-      subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩, subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩,
-      subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩] i).val = vals i := by fin_cases i <;> rfl
-  have hv := (hval a).symm.trans ((congrArg Fin.val h).trans (hval b))
-  dsimp only [vals] at hv
-  exact Fin.ext (by split_ifs at hv <;> omega)
 
 private theorem bankSpec_tableWords_add_one_le {qTab : ℕ} (B : BankSpec qTab) (Lc Lf : ℕ) :
     B.tableWords Lc Lf + 1 ≤ max 1 (B.extraWords Lc Lf) := by
@@ -677,8 +653,8 @@ private theorem wrapRInit_step1_span {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
       (hne_b (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) r_ds))).trans hm0.wEq,
       fun j => (hne_b (Nat.ne_of_lt (Nat.lt_add_right 2 j.isLt))).trans (hm0.leftEq j)⟩
   obtain ⟨y, hy, hym, hyT, hyS, hyp⟩ := bankSpanCode_execWithin B (subLcReg r_ds qTab mScr)
-    (subLfReg r_ds qTab mScr) s0 rFr scr5 (bankSpan_regs_inj hm7) (x := x₁.toData) hx₁.lcEq
-    hx₁.lfEq hw0 hcap hfit_tw
+    (subLfReg r_ds qTab mScr) s0 rFr scr5 (bankSpan_regs_inj hm7 _ (Or.inl rfl)) (x := x₁.toData)
+    hx₁.lcEq hx₁.lfEq hw0 hcap hfit_tw
   let x₂ : RData (r_ds + subAuxCount qTab mScr) := ⟨y.regs, x₀.mem, base⟩
   have h2 : RDemonicExec (B := .standard) w L_peak
       (RCode.ofCode (bankSpanCode B (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr)
@@ -691,7 +667,7 @@ private theorem wrapRInit_step1_span {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
     wrap_mid_pres hx₂_bd hx₁ fun reg hlt => hyp reg
       (sub_lt5_ne_scr hm7 (Nat.lt_succ_of_lt hlt) _)
       (Fin.ne_of_val_ne (by
-        rw [subFr_val]
+        rw [show rFr.val = r_ds + 4 from rfl]
         omega))
       fun k => (sub_lt5_ne_scr hm7 (Nat.lt_succ_of_lt hlt) ⟨k.val + 2, by omega⟩).symm⟩
 
@@ -870,7 +846,7 @@ private theorem wrapRInit_clear_aux {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
   have hpres_lt4 {reg : Fin (r_ds + subAuxCount qTab mScr)} (hlt : reg.val < r_ds + 4) :
       x₈.regs reg = x₆.regs reg :=
     (hy₈_p _ (Or.inl (by omega))).trans (Function.update_of_ne (Fin.ne_of_val_ne (by
-      rw [subFr_val]
+      rw [show rFr.val = r_ds + 4 from rfl]
       omega)) _ _)
   have haux₈ : ∀ j, x₈.regs (Fin.natAdd r_ds j) =
       subAuxRegs B mScr base (B.tableWords Lc Lf) w Lc Lf j :=
@@ -880,12 +856,13 @@ private theorem wrapRInit_clear_aux {r_ds qTab mScr w base Lc Lf L_peak : ℕ}
       ((hpres_lt4 (Nat.add_lt_add_left (by decide) r_ds)).trans hm₆.baseEq)
       ((hpres_lt4 (Nat.add_lt_add_left (by decide) r_ds)).trans hm₆.wEq)
       ((hy₈_p _ (Or.inl (by
-        rw [subFr_val]
+        rw [show rFr.val = r_ds + 4 from rfl]
         omega))).trans (Function.update_self _ _ _))
       (funext fun u => (hy₈_p _ (Or.inl (by
-        rw [subEnv_val]
+        rw [show (subEnvReg r_ds qTab mScr u).val = r_ds + 5 + u.val from rfl]
         omega))).trans ((Function.update_of_ne (Fin.ne_of_val_ne (by
-          rw [subEnv_val, subFr_val]
+          rw [show (subEnvReg r_ds qTab mScr u).val = r_ds + 5 + u.val from rfl,
+            show rFr.val = r_ds + 4 from rfl]
           omega)) _ _).trans (congrFun hx₆_e u)))
       fun j hj => hy₈_z _ (by
         rw [Fin.val_natAdd]
@@ -1034,49 +1011,65 @@ private abbrev relocTestBank : BankSpec 1 where
   hnw _ := relocTestProg_not_readsWidth
   hrun _ := relocTestProg_eval
 
+private theorem relocTestLower_hstep {r' w' Lc' Lf' : ℕ}
+    (bank : TableBank StorageBackend.wordAligned 1) (env : Fin (4 * 1 + 1) → Fin r')
+    (i : Fin (relocTestFamily.qCompat + relocTestFamily.qFriendly)) (rk rx dst : Fin r')
+    (scr : Fin LookupEmitter.wordAligned.nScr → Fin r') (d : Data r') (v : ℕ)
+    (hops : bank.ops = relocTestBank.subOps) (hcaps : bank.caps = relocTestBank.cap Lc' Lf')
+    (hok : bank.Ok w') (hrep : bank.Rep d.mem) (hscr_inj : Function.Injective scr)
+    (hscr_disj : ∀ j, scr j ≠ rk ∧ scr j ≠ rx ∧ scr j ≠ dst ∧ ∀ u, scr j ≠ env u)
+    (hd : d.Bounded w') (henv : d.regs ∘ env = bank.env)
+    (hv : (relocTestFamily.toBasis .standard (some Lc') (some Lf')).interp w' (.inr i)
+        ![d.regs rk, d.regs rx] = some v) :
+    ∃ y, ExecBounded w' bank.tableEnd (LookupEmitter.wordAligned.emit
+        (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) (env (Fin.natAdd 4 0)) rk rx dst scr) d
+        y 5 ∧ y.mem = d.mem ∧ y.regs dst = v ∧
+      ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg := by
+  fin_cases i
+  dsimp only [relocTestFamily, MixedOpFamily.toBasis, extendBitOps] at hv
+  split_ifs at hv with hkx
+  obtain ⟨hk_le, hx_lt⟩ := hkx
+  change Option.all (fun x => decide (d.regs rk ≤ x))
+      (Fin.addCases (fun x => some Lc') (fun x => some Lf') (Fin.castAdd 0 0)) = true at hk_le
+  rw [Fin.addCases_left] at hk_le
+  simp only [Option.all_some, decide_eq_true_eq] at hk_le
+  dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hx_lt
+  have hv_eq : relocTestOp (d.regs rk) ⟨d.regs rx, hx_lt⟩ = v := Option.some.inj hv
+  have hcap0 : bank.caps 0 = _ := congrFun hcaps 0
+  dsimp only [relocTestBank, BankSpec.cap] at hcap0
+  obtain ⟨hw, hok0, hnum0, hlt0⟩ := hok.2 0
+  have hfr_eq : d.regs (env (Fin.natAdd 4 0)) = bank.tableEnd :=
+    (congrFun henv (Fin.natAdd 4 0)).trans (TableBank.env_end bank)
+  have hlay : d.regs ∘ (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) =
+      tableLayoutWords (bank.layouts 0) :=
+    funext fun j => by
+      change d.regs (env (Fin.castAdd 1 ⟨j.val, by omega⟩)) = tableLayoutWords (bank.layouts 0) j
+      simpa only [Function.comp_apply, Fin.val_zero, mul_zero, zero_add] using
+        (congrFun henv (Fin.castAdd 1 ⟨4 * (0 : Fin 1).val + j.val, by omega⟩)).trans
+          (TableBank.env_layout bank 0 j)
+  have hkc : d.regs rk ≤ bank.caps 0 := by
+    rw [hcap0]
+    exact hk_le
+  obtain ⟨y, hy, hm, hdst, hpres⟩ := LookupEmitter.wordAligned.execBounded
+    (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) (env (Fin.natAdd 4 0)) rk rx dst scr
+    (bank.layouts 0) _ (d.regs rk) ⟨d.regs rx, hx_lt⟩ d hscr_inj
+    (fun j => by
+      obtain ⟨hjrk, hjrx, hjd, hjenv⟩ := hscr_disj j
+      exact ⟨hjenv _, hjrk, hjrx, hjd, fun u => hjenv _⟩)
+    hd hlay hw (hfr_eq.symm ▸ hok0) (hcap0 ▸ hnum0) (hcap0 ▸ hlt0) (hcap0 ▸ hkc) rfl rfl
+  refine ⟨y, hfr_eq ▸ (LookupEmitter.wordAligned_cost ▸ hy), hm, ?_, hpres⟩
+  rw [hdst, hrep 0 (d.regs rk) ⟨d.regs rx, hx_lt⟩ hkc, hops]
+  exact hv_eq
+
 private abbrev relocTestLower :
     MixedSubLower relocTestFamily 1 LookupEmitter.wordAligned.nScr 5 0 2 where
   B := relocTestBank
   emitOp env _ rk rx dst scr := LookupEmitter.wordAligned.emit
     (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) (env (Fin.natAdd 4 0)) rk rx dst scr
   hnw _ _ rk rx dst scr := LookupEmitter.wordAligned.not_readsWidth _ _ rk rx dst scr
-  hstep {r' w' Lc' Lf'} bank env i rk rx dst scr d v hops hcaps hok hrep _ hscr_inj hscr_disj hd
-      henv hv := by
-    fin_cases i
-    dsimp only [relocTestFamily, MixedOpFamily.toBasis, extendBitOps] at hv
-    split_ifs at hv with hkx
-    obtain ⟨hk_le, hx_lt⟩ := hkx
-    change Option.all (fun x => decide (d.regs rk ≤ x))
-        (Fin.addCases (fun x => some Lc') (fun x => some Lf') (Fin.castAdd 0 0)) = true at hk_le
-    rw [Fin.addCases_left] at hk_le
-    simp only [Option.all_some, decide_eq_true_eq] at hk_le
-    dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hx_lt
-    have hv_eq : relocTestOp (d.regs rk) ⟨d.regs rx, hx_lt⟩ = v := Option.some.inj hv
-    have hcap0 : bank.caps 0 = _ := congrFun hcaps 0
-    dsimp only [relocTestBank, BankSpec.cap] at hcap0
-    obtain ⟨hw, hok0, hnum0, hlt0⟩ := hok.2 0
-    have hfr_eq : d.regs (env (Fin.natAdd 4 0)) = bank.tableEnd :=
-      (congrFun henv (Fin.natAdd 4 0)).trans (TableBank.env_end bank)
-    have hlay : d.regs ∘ (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) =
-        tableLayoutWords (bank.layouts 0) :=
-      funext fun j => by
-        change d.regs (env (Fin.castAdd 1 ⟨j.val, by omega⟩)) = tableLayoutWords (bank.layouts 0) j
-        simpa only [Function.comp_apply, Fin.val_zero, mul_zero, zero_add] using
-          (congrFun henv (Fin.castAdd 1 ⟨4 * (0 : Fin 1).val + j.val, by omega⟩)).trans
-            (TableBank.env_layout bank 0 j)
-    have hkc : d.regs rk ≤ bank.caps 0 := by
-      rw [hcap0]
-      exact hk_le
-    obtain ⟨y, hy, hm, hdst, hpres⟩ := LookupEmitter.wordAligned.execBounded
-      (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) (env (Fin.natAdd 4 0)) rk rx dst scr
-      (bank.layouts 0) _ (d.regs rk) ⟨d.regs rx, hx_lt⟩ d hscr_inj
-      (fun j => by
-        obtain ⟨hjrk, hjrx, hjd, hjenv⟩ := hscr_disj j
-        exact ⟨hjenv _, hjrk, hjrx, hjd, fun u => hjenv _⟩)
-      hd hlay hw (hfr_eq.symm ▸ hok0) (hcap0 ▸ hnum0) (hcap0 ▸ hlt0) (hcap0 ▸ hkc) rfl rfl
-    refine ⟨y, hfr_eq ▸ (LookupEmitter.wordAligned_cost ▸ hy), hm, ?_, hpres⟩
-    rw [hdst, hrep 0 (d.regs rk) ⟨d.regs rx, hx_lt⟩ hkc, hops]
-    exact hv_eq
+  hstep bank env i rk rx dst scr d v hops hcaps hok hrep _ hscr_inj hscr_disj hd henv hv :=
+    relocTestLower_hstep bank env i rk rx dst scr d v hops hcaps hok hrep hscr_inj hscr_disj hd henv
+      hv
 
 private def relocTestMem (a : ℕ) : ℕ :=
   if a = 1 then 1 else if a = 2 then 1 else if a = 3 then 2 else 0
@@ -1151,10 +1144,9 @@ private example :
           simp only [capMixedOp, evalResizable, x0, RData.set, Function.update_self,
             show (0 : ℕ) < 0 + 1 by decide, ↓reduceIte, RData.write]) ⟨by
           dsimp only [RData.set]
-          rw [Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), Function.update_self], by
+          update_simp, by
           dsimp only [RData.set]
-          rw [Function.update_self, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0),
-            Function.update_self], rfl⟩)
+          update_simp, rfl⟩)
   have hx0 : x0.Bounded 8 :=
     ⟨⟨fun i => by fin_cases i <;> decide, fun _ => show Fits 8 0 by decide⟩,
       show Fits 8 0 by decide, fun _ _ => rfl⟩
@@ -1192,7 +1184,7 @@ private example :
     intro y hy
     rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨k, _, rfl⟩
     have hkv : k.val ≤ 1 := Nat.lt_succ_iff.mp k.isLt
-    have hfit : Fits 8 (k.val + 1) := Nat.lt_of_le_of_lt (Nat.succ_le_succ hkv) (by decide)
+    have hfit : Fits 8 (k.val + 1) := by fits
     exact .op (o := capMixedOp 1 0 (Op.alu (B := relocTestFamily.toBasis .standard none none)
         (.inr (0 : Fin 1)) 0 ![0, 1])) le_rfl
       (relocTest_eval 1 le_rfl ⟨k.val, Nat.lt_succ_of_le hkv⟩ 0 0 1 (x0.set 1 k.val)
@@ -1226,7 +1218,7 @@ private example :
   have hkv : k.val ≤ 1 := Nat.lt_succ_iff.mp k.isLt
   rw [hy_eq] at hy_bd ⊢
   dsimp only [RData.set]
-  rw [Function.update_self, Function.update_self]
+  update_simp
   exact ⟨by omega, by omega, hy_bd, rfl⟩
 
 private example :
@@ -1275,28 +1267,22 @@ private example :
     (by
       rw [show subWReg 1 1 18 = Fin.natAdd 1 ⟨3, by decide⟩ from rfl, hxr]
       rfl)
-  have hm4 : x_fin.mem 4 = 1 := by
-    have h4 := hrep 0 1 ⟨0, by decide⟩ (by
+  have htab (v : Fin 2) : x_fin.mem (4 + v.val) = v.val + 1 := by
+    have hv := hrep 0 1 v (by
       dsimp only [BankSpec.bank, BankSpec.cap, relocTestBank]
       decide)
     simp only [BankSpec.bank, StorageBackend.wordAligned_read, BankSpec.tableOffset,
       Fin.sum_univ_one, Fin.val_zero, lt_self_iff_false, ↓reduceIte, Nat.add_zero, prefixIndex,
-      relocTestBank, relocTestOp] at h4
-    exact h4
-  have hm5 : x_fin.mem 5 = 2 := by
-    have h5 := hrep 0 1 ⟨1, by decide⟩ (by
-      dsimp only [BankSpec.bank, BankSpec.cap, relocTestBank]
-      decide)
-    simp only [BankSpec.bank, StorageBackend.wordAligned_read, BankSpec.tableOffset,
-      Fin.sum_univ_one, Fin.val_zero, lt_self_iff_false, ↓reduceIte, Nat.add_zero, prefixIndex,
-      relocTestBank, relocTestOp] at h5
-    exact h5
+      relocTestBank, relocTestOp] at hv
+    simpa only [show 2 + (2 ^ 1 + v.val) = 4 + v.val from by
+      rw [Nat.pow_one]
+      omega] using hv
   have hb2 : x_fin.regs (subBaseReg 1 1 18) = 2 := haux ⟨2, by decide⟩
   have hb0 : x0.regs (subBaseReg 1 1 18) = 0 := by
     rw [show subBaseReg 1 1 18 = Fin.natAdd 1 ⟨2, by decide⟩ from rfl, hxr]
     rfl
-  exact ⟨wrapRInitPrefixBody_not_readsWidth relocTestBank 18 le_rfl, x_fin, he, hfr,
-    hrep, hm4, hm5, hmem 0 (by decide), (hleft 0).trans hl0, hb2,
+  exact ⟨wrapRInitPrefixBody_not_readsWidth relocTestBank 18 le_rfl, x_fin, he, hfr, hrep,
+    htab 0, htab 1, hmem 0 (by decide), (hleft 0).trans hl0, hb2,
     fun h => absurd (hb2.symm.trans (h.trans hb0)) (by decide)⟩
 
 end NonVacuity
