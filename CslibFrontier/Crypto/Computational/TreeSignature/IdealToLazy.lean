@@ -95,7 +95,7 @@ private theorem identicalUntilBad_treeHandler {σ : Type} (depth : ℕ → ℕ) 
     split_ifs at hx <;> (supp_cases hx; rfl)
 
 private theorem toOuterMeasure_bad_guardedTreeHandler_le {α σ : Type} (depth : ℕ → ℕ) (n Q : ℕ)
-    (body : TreeBody σ) {prog : WordOracleComp Unit α} (hq : prog.IsQueryBounded Q) (inner : σ)
+    (body : TreeBody σ) {prog : FunctionOracleComp Unit α} (hq : prog.IsQueryBounded Q) (inner : σ)
     (queried : List (List Bool)) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))

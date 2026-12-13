@@ -55,7 +55,15 @@ variable {Rel V : Type*} {F : CSP Rel V}
 namespace DAG
 
 /-- An original constraint position paired with its copy's timestamp. -/
-abbrev Copy (F : CSP Rel V) := Fin F.length × ℕ
+@[ext]
+structure Copy (F : CSP Rel V) where
+  /-- Original constraint position in `F`. -/
+  constraint : Fin F.length
+  /-- Timestamp identifying this copy. -/
+  time : ℕ
+
+instance : DecidableEq (Copy F) := fun ⟨c, t⟩ ⟨c', t'⟩ =>
+  decidable_of_iff (c = c' ∧ t = t') (by simp only [Copy.mk.injEq])
 
 /-- Variable nodes and timestamped copies of positional constraints. -/
 abbrev Node (F : CSP Rel V) := V ⊕ Copy F
@@ -75,7 +83,7 @@ instance : DecidableEq (Arc F) := fun ⟨o, t, i⟩ ⟨p, s, j⟩ =>
 namespace Arc
 
 /-- The constraint-copy endpoint of an arc. -/
-@[expose] def copy (a : Arc F) : Copy F := (a.occurrence.1, a.time)
+@[expose] def copy (a : Arc F) : Copy F := ⟨a.occurrence.1, a.time⟩
 
 /-- Source node of an oriented incidence. -/
 @[expose] def source (a : Arc F) : Node F :=
@@ -125,7 +133,7 @@ namespace DAG
 /-- Arcs together with all forward timestamp comparisons between supported constraint copies. -/
 @[expose] def orderRelation (T : DAG F) (x y : Node F) : Prop :=
   T.edge x y ∨ ∃ c ∈ T.copies, ∃ d ∈ T.copies,
-    c.2 < d.2 ∧ x = .inr c ∧ y = .inr d
+    c.time < d.time ∧ x = .inr c ∧ y = .inr d
 
 /-- Every arc has its actual variable and copy in the declared node supports. -/
 @[expose] def Supported (T : DAG F) : Prop :=
@@ -133,7 +141,7 @@ namespace DAG
 
 /-- Timestamp-compatible topological order, encoded by a finite rank witness. -/
 @[expose] def Ordered (T : DAG F) : Prop :=
-  (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.2 = d.2 → c = d) ∧
+  (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
   ∃ rank : Node F → ℕ, ∀ x y, T.orderRelation x y → rank x < rank y
 
 /-- All six invariant conditions in KKR Definition 32, with base validity explicit. -/
@@ -238,7 +246,7 @@ theorem Supported.orderRelation {T : DAG F} (h : T.Supported) {x y : Node F}
 /-- The rank formulation is equivalent to acyclicity after adding the timestamp order.
 This uses the existing finite topological-numbering theorem rather than a separate DAG API. -/
 theorem ordered_iff_acyclic {T : DAG F} (h : T.Supported) : T.Ordered ↔
-    (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.2 = d.2 → c = d) ∧
+    (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
       Relation.Acyclic T.orderRelation := by
   refine ⟨fun ⟨ht, _, hr⟩ => ⟨ht, Relation.acyclic_of_rank hr⟩, fun ⟨ht, ha⟩ => ?_⟩
   obtain ⟨rank, _, hr⟩ := ha.exists_rank T.nodes fun _ _ => h.orderRelation

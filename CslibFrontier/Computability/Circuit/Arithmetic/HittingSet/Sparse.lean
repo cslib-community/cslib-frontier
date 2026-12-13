@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
-public import Mathlib.Algebra.CharZero.Defs
-public import Mathlib.NumberTheory.PrimeCounting
-import Mathlib.Data.Nat.Factorization.Defs
+public import Mathlib.Data.Nat.Nth
+public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.LinearAlgebra.Vandermonde
+import Mathlib.NumberTheory.PrimeCounting
 
 /-!
 # A hitting set for sparse polynomials

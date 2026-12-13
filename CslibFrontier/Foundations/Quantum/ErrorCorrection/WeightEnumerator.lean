@@ -1238,12 +1238,13 @@ theorem shorLaflamme_ineq {n q : ℕ} [NeZero q] {P : QuditOp n q}
     exact Finset.sum_le_sum fun σ _ =>
       inv_codeDim_mul_norm_sq_trace_le hP hK (weylHeisenbergN n q σ)
 
-/-- **Exact QECC distance characterization** ([Shor and Laflamme][ShorLaflamme1997]): a nonempty
-quantum code `P` has distance `d` if and only if its primal and dual Shor-Laflamme weight
-enumerators agree on all weights strictly below `d`. -/
+/-- **Exact QECC distance characterization** ([Shor and Laflamme][ShorLaflamme1997]): a nontrivial
+quantum code `P` (`2 ≤ codeDim P`) has distance `d` if and only if its primal and dual
+Shor-Laflamme weight enumerators agree on all weights strictly below `d`. -/
 theorem hasDistance_iff_weightEnumerator_eq {n q d : ℕ} [NeZero q] {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hK : 0 < codeDim P) :
+    (hP : IsCodeProjector P) (hK2 : 2 ≤ codeDim P) :
     HasDistance P d ↔ ∀ j < d, shorLaflammeA P j = shorLaflammeB P j := by
+  have hK : 0 < codeDim P := by omega
   have hKpos : (0 : ℝ) < (codeDim P : ℝ) := by exact_mod_cast hK
   constructor
   · intro hd j hj
@@ -1253,9 +1254,11 @@ theorem hasDistance_iff_weightEnumerator_eq {n q d : ℕ} [NeZero q] {P : QuditO
     refine Finset.sum_congr rfl fun σ hσ => ?_
     have hwt : errorWeight σ = j := (Finset.mem_filter.mp hσ).right
     have hcard : (errorSupport σ).card < d := by rwa [← errorWeight, hwt]
-    have hkl := hd (errorSupport σ) hcard (weylHeisenbergN n q σ) (weylHeisenbergN_isSupportedOn σ)
+    have hkl := hd.2 (errorSupport σ) hcard (weylHeisenbergN n q σ)
+      (weylHeisenbergN_isSupportedOn σ)
     exact (inv_codeDim_mul_norm_sq_trace_eq_iff hP hK (weylHeisenbergN n q σ)).mpr hkl
-  · intro heq S hS O hO
+  · intro heq
+    refine ⟨hK2, fun S hS O hO => ?_⟩
     have hweyl_kl : ∀ σ : Fin n → Fin q × Fin q, errorWeight σ < d →
         ∃ c : ℂ, P * weylHeisenbergN n q σ * P = c • P := by
       intro σ hσ

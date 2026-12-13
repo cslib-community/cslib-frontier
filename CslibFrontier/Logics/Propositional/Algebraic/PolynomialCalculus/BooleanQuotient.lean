@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -54,6 +55,8 @@ the total degree of the formal polynomials, matches it up to one degree.
 
 * `Cslib.Logic.PL.PC.cubeDerivableModulo_le`, `Cslib.Logic.PL.PC.cubeDerivable_le`: induction over
   derivations.
+* `Cslib.Logic.PL.PC.cubeDerivable_comp`: substitution along a coordinate map pulls a derivation
+  back when each output bit is `0`, `1`, or a copied input bit.
 * `Cslib.Logic.PL.PC.mul_mem_cubeDerivableModulo`, `Cslib.Logic.PL.PC.mul_mem_cubeDerivable`:
   multiplication by a function of small degree.
 * `Cslib.Logic.PL.PC.RefutableInDegree.one_mem_cubeDerivable`: formal refutations of degree `k`
@@ -199,6 +202,59 @@ theorem mul_mem_cubeDerivable {a b : ℕ} {p h : (V → Bool) → R} (hp : p ∈
     (hpa : p ∈ lowDegree R V a) (hh : h ∈ lowDegree R V b) (hab : a + b ≤ k) :
     h * p ∈ cubeDerivable F k :=
   mul_mem_cubeDerivableModulo hp hpa hh hab
+
+/-- Pull a derivation back along `φ` when each output coordinate is `0`, `1`, or a copied input
+coordinate, and each axiom is sent to `0` or to an axiom. -/
+theorem cubeDerivable_comp {κ ι : Type*} {E : ℕ}
+    {F : Set ((κ → Bool) → R)} {G : Set ((ι → Bool) → R)}
+    (φ : (κ → Bool) → ι → Bool)
+    (hcoord : ∀ v, (fun σ => bitVal R (φ σ v)) = 0 ∨
+      (fun σ => bitVal R (φ σ v)) = 1 ∨
+      ∃ u, ∀ σ, bitVal R (φ σ v) = bitVal R (σ u))
+    (haxiom : ∀ f ∈ G, (fun σ => f (φ σ)) = 0 ∨ (fun σ => f (φ σ)) ∈ F)
+    {g : (ι → Bool) → R} (hg : g ∈ cubeDerivable G E) :
+    (fun σ => g (φ σ)) ∈ cubeDerivable F E := by
+  classical
+  have hbit (v) : (fun σ => bitVal R (φ σ v)) ∈ lowDegree R κ 1 := by
+    rcases hcoord v with h0 | h1 | ⟨u, hu⟩
+    · simp [h0]
+    · simpa [h1] using one_mem_lowDegree 1
+    · simpa [funext hu] using bitVal_mem_lowDegree u
+  let pulled := (cubeDerivable F E).comap (LinearMap.funLeft R R φ)
+  refine cubeDerivable_le (F := G) (k := E) (M := pulled)
+    (fun f hf hd => ?hF) (fun v q hq hd => ?hX) hg
+  case hF =>
+    simp only [pulled, Submodule.mem_comap]
+    rcases haxiom f hf with h0 | hmem
+    · have h0' : f ∘ φ = 0 := by
+        ext σ
+        exact congrFun h0 σ
+      rw [show LinearMap.funLeft R R φ f = 0 by
+        simpa [LinearMap.funLeft] using h0']
+      exact Submodule.zero_mem _
+    · exact mem_cubeDerivable_of_mem hmem (comp_mem_lowDegree hbit hd)
+  case hX =>
+    simp only [pulled, Submodule.mem_comap]
+    rcases hcoord v with h0 | h1 | ⟨u, hu⟩
+    · have : LinearMap.funLeft R R φ ((fun x => bitVal R (x v)) * q) = 0 := by
+        funext σ
+        simp [LinearMap.funLeft, congrFun h0 σ]
+      rw [this]
+      exact Submodule.zero_mem _
+    · have : LinearMap.funLeft R R φ ((fun x => bitVal R (x v)) * q) =
+          LinearMap.funLeft R R φ q := by
+        funext σ
+        simp [LinearMap.funLeft, congrFun h1 σ]
+      rw [this]
+      simpa [pulled] using hq
+    · have hfun : LinearMap.funLeft R R φ ((fun x => bitVal R (x v)) * q) =
+          (fun σ => bitVal R (σ u)) * LinearMap.funLeft R R φ q := by
+        funext σ
+        simp [LinearMap.funLeft, Pi.mul_apply, hu σ]
+      rw [hfun]
+      exact bitVal_mul_mem_cubeDerivable (by simpa [pulled] using hq) (by
+        rw [← hfun]
+        exact comp_mem_lowDegree hbit hd)
 
 /-! ### The formal system with Boolean axioms -/
 

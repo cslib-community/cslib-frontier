@@ -469,8 +469,11 @@ private theorem map_eval_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFam
   refine congrArg _ (funext fun transcripts =>
     congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
   rw [eval_schnorrTwoPassFork_of_pass d
-    (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
-      pkLen clock q n)) u tape transcripts answers answers'
+    (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
+      (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+        (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
+          pkLen clock q n))))
+    (u, tape, List.ofFn transcripts) answers answers'
     (fun bank : List (List Bool) => F.schnorrConcreteForkPass machine d
       ⟨n, clock, q, pkLen, F.encode d u, tape,
         ⟨(List.ofFn transcripts).map transcriptWords, bank⟩⟩)
@@ -523,7 +526,7 @@ theorem succProbability_wordEufCmaGame_schnorrNativeROMScheme_le (F : PrimeOrder
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (width : ℕ → ℕ) (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
     (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen)
-    (adv : List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
     (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
@@ -578,7 +581,7 @@ theorem exists_schnorrConcreteForkingReduction_of_computesOracleInTime
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
     (hpk : ∀ n (u : F.Carrier (description n)), (F.encode (description n) u).length ≤ pkLen n)
-    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv)
     (hq : ∀ n (pk : List Bool), pk.length ≤ pkLen n → (adv n pk).IsQueryBounded (q n)) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)

@@ -30,7 +30,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.KickTree
 /-- Explicit all-zero `SingleKickSeed 0 U (kickThreshold 0)` witness for deterministic cubby
 routing checks. -/
 @[expose] def zeroKickSeed {U : ℕ} : SingleKickSeed 0 U (kickThreshold 0) :=
-  (⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩)
+  ⟨⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 /-- Every `evalSalted` query under `zeroKickSeed` evaluates to `0`. -/
 private theorem evalSalted_zeroKickSeed {U : ℕ}

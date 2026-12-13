@@ -25,7 +25,13 @@ register_result "adaptive-krylov-sparse-linear-solving-wordram" where
     Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovProgram_executesList,
     Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovProgram_computesListInTime
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Library-original result: checked all 6 theorems \
+    (krylov_solvable_iff, exists_isKrylovSeparating, exists_invertible_krylov_blind_of_card_lt, \
+    adaptiveKrylovCode_exec, adaptiveKrylovProgram_executesList, \
+    adaptiveKrylovProgram_computesListInTime) and WordRAM definitions (IsRandFree, ReadsWidth) \
+    for mathematical faithfulness, non-vacuity, and genuine instruction/space bounds."
   scope := "Library-original formalization of algebraic Krylov minimal-polynomial theorems over \
     arbitrary fields K (including universal existence of a separating functional \
     exists_isKrylovSeparating and the sharp oblivious-projection lower bound \

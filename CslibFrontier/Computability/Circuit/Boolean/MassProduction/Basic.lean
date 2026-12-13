@@ -173,28 +173,34 @@ theorem rationalCopyBudget_mono_inputs {numerator denominator small large : ℕ}
       rationalCopyBudget numerator denominator large :=
   Nat.pow_le_pow_right (by decide) (Nat.div_le_div_right (Nat.mul_le_mul_left numerator h))
 
-/-- The uniform bound at one input length, for every function and positive allowed copy count. -/
+/-- The uniform bound at one input length, for a positive denominator and every function and
+positive allowed copy count. -/
 def MassProductionBound (numerator denominator constant inputs : ℕ) : Prop :=
-  ∀ (f : (Fin inputs → Bool) → Bool) (copies : ℕ), 0 < copies →
-    copies ≤ rationalCopyBudget numerator denominator inputs →
-      massComplexity f copies ≤ (constant * (2 ^ inputs / inputs) : ℕ)
+  0 < denominator ∧
+    ∀ (f : (Fin inputs → Bool) → Bool) (copies : ℕ), 0 < copies →
+      copies ≤ rationalCopyBudget numerator denominator inputs →
+        massComplexity f copies ≤ (constant * (2 ^ inputs / inputs) : ℕ)
 
 /-- Decreasing the allowed numerator preserves a bound at one input length. -/
 theorem MassProductionBound.mono_numerator {small large denominator constant inputs : ℕ}
     (h : MassProductionBound large denominator constant inputs) (hle : small ≤ large) :
     MassProductionBound small denominator constant inputs :=
-  fun f copies hc hb => h f copies hc (hb.trans (rationalCopyBudget_mono_numerator hle))
+  ⟨h.1, fun f copies hc hb => h.2 f copies hc (hb.trans (rationalCopyBudget_mono_numerator hle))⟩
 
-/-- Eventual mass production at a fixed rational exponent. The constant and cutoff may depend
-on the exponent, but are uniform in input length, function and number of copies. -/
+/-- Eventual mass production at a fixed rational exponent with positive denominator. The constant
+and cutoff may depend on the exponent, but are uniform in input length, function and number of
+copies. -/
 def MassProducesAt (numerator denominator : ℕ) : Prop :=
-  ∃ constant cutoff : ℕ, ∀ inputs : ℕ, 0 < inputs → cutoff ≤ inputs →
-    MassProductionBound numerator denominator constant inputs
+  0 < denominator ∧
+    ∃ constant cutoff : ℕ, ∀ inputs : ℕ, 0 < inputs → cutoff ≤ inputs →
+      MassProductionBound numerator denominator constant inputs
 
-/-- Mass production at every positive input length, with one constant for the fixed exponent. -/
+/-- Mass production at every positive input length, with a positive denominator and one constant
+for the fixed exponent. -/
 def MassProducesAtAllLengths (numerator denominator : ℕ) : Prop :=
-  ∃ constant : ℕ, ∀ inputs : ℕ, 0 < inputs →
-    MassProductionBound numerator denominator constant inputs
+  0 < denominator ∧
+    ∃ constant : ℕ, ∀ inputs : ℕ, 0 < inputs →
+      MassProductionBound numerator denominator constant inputs
 
 /-- Every fixed nonnegative rational exponent below one has an all-length bound. -/
 def ExponentialMassProduction : Prop :=
@@ -205,22 +211,22 @@ def ExponentialMassProduction : Prop :=
 theorem MassProducesAtAllLengths.eventually {numerator denominator : ℕ}
     (h : MassProducesAtAllLengths numerator denominator) :
     MassProducesAt numerator denominator := by
-  obtain ⟨constant, h⟩ := h
-  exact ⟨constant, 0, fun inputs positive _ => h inputs positive⟩
+  obtain ⟨hden, constant, h⟩ := h
+  exact ⟨hden, constant, 0, fun inputs positive _ => h inputs positive⟩
 
 /-- Decreasing the allowed numerator preserves eventual mass production. -/
 theorem MassProducesAt.mono_numerator {small large denominator : ℕ}
     (h : MassProducesAt large denominator) (hle : small ≤ large) :
     MassProducesAt small denominator := by
-  obtain ⟨constant, cutoff, h⟩ := h
-  exact ⟨constant, cutoff, fun inputs hp hc => (h inputs hp hc).mono_numerator hle⟩
+  obtain ⟨hden, constant, cutoff, h⟩ := h
+  exact ⟨hden, constant, cutoff, fun inputs hp hc => (h inputs hp hc).mono_numerator hle⟩
 
 /-- Decreasing the allowed numerator preserves all-length mass production. -/
 theorem MassProducesAtAllLengths.mono_numerator {small large denominator : ℕ}
     (h : MassProducesAtAllLengths large denominator) (hle : small ≤ large) :
     MassProducesAtAllLengths small denominator := by
-  obtain ⟨constant, h⟩ := h
-  exact ⟨constant, fun inputs hp => (h inputs hp).mono_numerator hle⟩
+  obtain ⟨hden, constant, h⟩ := h
+  exact ⟨hden, constant, fun inputs hp => (h inputs hp).mono_numerator hle⟩
 
 end
 
@@ -263,10 +269,10 @@ theorem shannonScale_le_of_le_add {n p padding : ℕ} (hn : 0 < n)
 theorem MassProducesAt.allLengths {numerator denominator : ℕ}
     (h : MassProducesAt numerator denominator) :
     MassProducesAtAllLengths numerator denominator := by
-  obtain ⟨constant, cutoff, h⟩ := h
-  refine ⟨(2 * 2 ^ cutoff) * constant, fun n hn f copies hc hb => ?_⟩
+  obtain ⟨hden, constant, cutoff, h⟩ := h
+  refine ⟨hden, (2 * 2 ^ cutoff) * constant, fun n hn => ⟨hden, fun f copies hc hb => ?_⟩⟩
   have hle : n ≤ n + cutoff := Nat.le_add_right _ _
-  have hbound := h (n + cutoff) (hn.trans_le hle) (Nat.le_add_left _ _)
+  have hbound := (h (n + cutoff) (hn.trans_le hle) (Nat.le_add_left _ _)).2
     (fun x => f (x ∘ Fin.castLE hle)) copies hc
     (hb.trans (rationalCopyBudget_mono_inputs hle))
   rw [massComplexity_comp_castLE hn hle] at hbound

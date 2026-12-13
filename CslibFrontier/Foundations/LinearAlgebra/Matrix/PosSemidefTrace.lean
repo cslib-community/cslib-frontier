@@ -21,6 +21,7 @@ For complex matrices, nonnegativity in `ComplexOrder` also asserts that the imag
 
 * `Matrix.PosSemidef.trace_mul_nonneg`: the trace of a product of positive semidefinite matrices
   is nonnegative, over either the real or the complex numbers.
+* `Matrix.PosSemidef.re_trace_mul_nonneg`: real-part form `0 ≤ RCLike.re (A * B).trace`.
 * `Matrix.PosSemidef.trace_mul_eq_zero_iff`: vanishing trace is equivalent to vanishing product.
 -/
 
@@ -38,6 +39,13 @@ theorem trace_mul_nonneg {ι 𝕜 : Type*} [Fintype ι] [RCLike 𝕜]
   obtain ⟨C, rfl⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hB.nonneg
   rw [← Matrix.mul_assoc, Matrix.trace_mul_cycle, Matrix.star_eq_conjTranspose]
   exact (hA.mul_mul_conjTranspose_same C).trace_nonneg
+
+/-- The real part of the trace of the product of two positive semidefinite matrices is
+nonnegative. -/
+theorem re_trace_mul_nonneg {ι 𝕜 : Type*} [Fintype ι] [RCLike 𝕜]
+    {A B : Matrix ι ι 𝕜} (hA : A.PosSemidef) (hB : B.PosSemidef) :
+    0 ≤ RCLike.re (A * B).trace :=
+  (RCLike.nonneg_iff.mp (hA.trace_mul_nonneg hB)).1
 
 /-- Two positive semidefinite matrices have zero product exactly when it has zero trace. -/
 theorem trace_mul_eq_zero_iff {ι 𝕜 : Type*} [Fintype ι] [RCLike 𝕜]

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
@@ -1962,147 +1963,13 @@ end UnboundedContraction
 
 section LogspaceUnboundedEmitter
 
-private theorem flatten_map_range_mul {α : Type*} (N M : ℕ) (f : ℕ → List α) :
-    ((List.range (N * M)).map f).flatten =
-      ((List.range N).map fun i =>
-        ((List.range M).map fun s => f (i * M + s)).flatten).flatten := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Nat.succ_mul, List.range_add, List.map_append, List.flatten_append, ih,
-      List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
-      List.flatten_singleton]
-    simp only [List.map_map, Function.comp_def]
-
-private theorem flatten_map_range_add {α : Type*} (a b : ℕ) (f : ℕ → List α) :
-    ((List.range (a + b)).map f).flatten =
-      ((List.range a).map f).flatten ++ ((List.range b).map fun j => f (a + j)).flatten := by
-  rw [List.range_add, List.map_append, List.flatten_append, List.map_map]
-  rfl
-
-private def unbSlotChunk (opTag ar : ℕ) (wireAt : ℕ → ℕ) (slot : ℕ) : List Bool :=
-  let oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
-  if slot < oN then doubled (doubled [true, true])
-  else if slot = oN then doubled (doubled [false])
-  else if slot < oN + 1 + ar then
-    doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt (slot - (oN + 1))))))
-  else if slot = oN + 1 + ar then doubled [false]
-  else []
-
-private theorem flatten_unbSlotChunk (opTag ar maxSlot : ℕ) (wireAt : ℕ → ℕ)
-    (hslot : (if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2) + ar + 2 ≤
-      maxSlot) :
-    ((List.range maxSlot).map (unbSlotChunk opTag ar wireAt)).flatten =
-      doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp
-        (if opTag = 0 then .not else if opTag = 1 then .and ar else .or ar,
-          (List.range ar).map wireAt))) := by
-  set oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
-  have hoN_eq : (if opTag = 0 then Unbounded.Op.not
-      else if opTag = 1 then Unbounded.Op.and ar else Unbounded.Op.or ar).toNat = oN := by
-    dsimp only [oN]
-    split_ifs <;> rfl
-  have hmax : maxSlot = oN + 1 + ar + 1 + (maxSlot - (oN + ar + 2)) := by omega
-  rw [hmax, flatten_map_range_add, flatten_map_range_add, flatten_map_range_add,
-    flatten_map_range_add]
-  have h1 : ((List.range oN).map (unbSlotChunk opTag ar wireAt)).flatten =
-      doubled (doubled (doubled (List.replicate oN true))) := by
-    have hcongr : (List.range oN).map (unbSlotChunk opTag ar wireAt) =
-        List.replicate oN (doubled (doubled [true, true])) := by
-      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.length_map, List.length_range] at hj₁
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
-      exact ite_eq_left hj₁
-    rw [hcongr]
-    have hrep : ∀ k, (List.replicate k (doubled (doubled [true, true]))).flatten =
-        doubled (doubled (doubled (List.replicate k true))) := fun k => by
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        rw [List.replicate_succ, List.flatten_cons, ih]
-        simp only [List.replicate_succ, doubled_cons, doubled_nil, List.cons_append,
-          List.nil_append]
-    exact hrep oN
-  have h2 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + j)).flatten =
-      doubled (doubled [false]) := by
-    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
-      unbSlotChunk]
-    rw [ite_eq_right (Nat.lt_irrefl oN), ite_eq_left rfl]
-  have h3 : ((List.range ar).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + j)).flatten =
-      doubled (doubled (encList encNat ((List.range ar).map wireAt))) := by
-    have hl : ∀ L : List ℕ, encList encNat L =
-        (L.map fun w => Cslib.Encoding.delimit (encNat w)).flatten := fun L => by
-      induction L with
-      | nil => rfl
-      | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
-    rw [hl, doubled_flatten, doubled_flatten, List.map_map, List.map_map, List.map_map]
-    congr 1
-    refine List.map_congr_left fun j hj => ?_
-    have hj_lt : j < ar := List.mem_range.mp hj
-    dsimp only [Function.comp_def, unbSlotChunk]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
-      Nat.add_sub_cancel_left]
-  have h4 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + ar + j)).flatten =
-      doubled [false] := by
-    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
-      unbSlotChunk]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_left rfl]
-  have h5 : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
-      unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)).flatten = [] := by
-    have hnil : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
-        unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)) =
-        List.replicate (maxSlot - (oN + ar + 2)) [] := by
-      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-        ite_eq_right (by omega)]
-    rw [hnil, List.flatten_replicate_nil]
-  rw [h1, h2, h3, h4, h5, List.append_nil]
-  simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-    encUnary_apply, hoN_eq, delimit_eq_doubled, doubled_append, List.append_assoc]
-
-private theorem flatten_unbSlotChunks {numG maxSlot : ℕ → ℕ}
-    {opTag arity : ℕ → ℕ → ℕ} {wireAt : ℕ → ℕ → ℕ → ℕ}
-    (hms : ∀ n, 1 ≤ maxSlot n)
-    (hslot : ∀ n, ∀ i < numG n,
-      (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n) (n : ℕ) :
-    ((List.range (numG n * maxSlot n)).map fun idx =>
-        unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
-          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten =
-      (((List.range (numG n)).map fun i =>
-          (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
-            else .or (arity n i),
-          (List.range (arity n i)).map (wireAt n i))).map fun g =>
-        doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp g))).flatten := by
-  rw [flatten_map_range_mul, List.map_map]
-  congr 1
-  refine List.map_congr_left fun i hi => ?_
-  have hi_lt : i < numG n := List.mem_range.mp hi
-  have hms_pos : 0 < maxSlot n := hms n
-  have hinner : ((List.range (maxSlot n)).map fun s =>
-      unbSlotChunk (opTag n ((i * maxSlot n + s) / maxSlot n))
-        (arity n ((i * maxSlot n + s) / maxSlot n))
-        (wireAt n ((i * maxSlot n + s) / maxSlot n))
-        ((i * maxSlot n + s) % maxSlot n)) =
-      (List.range (maxSlot n)).map (unbSlotChunk (opTag n i) (arity n i) (wireAt n i)) := by
-    refine List.map_congr_left fun s hs => ?_
-    have hs_lt : s < maxSlot n := List.mem_range.mp hs
-    have hdiv : (i * maxSlot n + s) / maxSlot n = i := by
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hms_pos, Nat.div_eq_of_lt hs_lt, Nat.zero_add]
-    have hmod : (i * maxSlot n + s) % maxSlot n = s := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
-    rw [hdiv, hmod]
-  rw [hinner]
-  exact flatten_unbSlotChunk _ _ _ _ (hslot n i hi_lt)
-
 /-- **Logspace uniformity for unbounded fan-in circuits** from slot-level linear-workspace
-accessors via `MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
+accessors via `Circuit.unaryOpSlotChunk` and
+`MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
 private theorem computableInLogSpace_unboundedEncCircuit
     (C : ∀ n, Circuit Unbounded.signature n 1)
     (numG maxSlot outW : ℕ → ℕ) (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
     (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
-    (hms : ∀ n, 1 ≤ maxSlot n)
     (hcode : ∀ n, (C n).code = ((List.range (numG n)).map fun i =>
       (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
         else .or (arity n i),
@@ -2133,35 +2000,37 @@ private theorem computableInLogSpace_unboundedEncCircuit
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.signature n 1))
       encUnary (Unbounded.encCircuit 1) := by
+  let opNum (n i : ℕ) : ℕ :=
+    if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1 else 2 * arity n i + 2
   have := MatrixSquaring.encStepIn_pair_inSpace
-  have hwireBits : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-      doubled (doubled (Cslib.Encoding.delimit (encNat (
-        let n := p.1.2.1
-        let ms := maxSlot n
-        let i := p.1.2.2 / ms
-        let slot := p.1.2.2 % ms
-        let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-          else 2 * arity n i + 2
-        wireAt n i (slot - (oN + 1)))))))
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
-    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-        (budget_comp_linear (ComputableInSpace.delimit encNat) hwireAt))).of_enc_eq fun _ => rfl
   have hchunk : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        unbSlotChunk (opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+        Circuit.unaryOpSlotChunk (opNum p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (wireAt p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (p.1.2.2 % maxSlot p.1.2.1))
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    space [unbSlotChunk]
+      WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
+    Circuit.unaryOpSlotChunk_inSpace (by space [opNum]) harity (by space) hwireAt
+  have hchunks (n : ℕ) :=
+    Circuit.flatten_unaryOpSlotChunks (σ := Unbounded.signature) Unbounded.encOp
+      ((List.range (numG n)).map fun i =>
+        (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
+          else .or (arity n i),
+        (List.range (arity n i)).map (wireAt n i)))
+      (maxSlot n) (opNum n) (arity n) (wireAt n)
+      (fun i hi => by
+        have hi' : i < numG n := by simpa using hi
+        simp only [List.getElem_map, List.getElem_range]
+        refine ⟨?_, trivial, hslot n i hi'⟩
+        dsimp only [opNum]
+        split_ifs <;> rfl)
+  simp only [List.length_map, List.length_range] at hchunks
   exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
     Unbounded.encOp C _
     (fun n => numG n * maxSlot n)
-    (fun n idx => unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+    (fun n idx => Circuit.unaryOpSlotChunk (opNum n (idx / maxSlot n)) (arity n (idx / maxSlot n))
       (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
-    outW hcode (flatten_unbSlotChunks hms hslot) (hpolyG.mul hpolyS)
-    (by space) hchunk houtW
+    outW hcode hchunks (hpolyG.mul hpolyS) (by space) hchunk houtW
 
 end LogspaceUnboundedEmitter
 
@@ -2400,7 +2269,7 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
       (fun n i => acOpTag n (S n) (R n) (sp n) i)
       (fun n i => acArity n (S n) (R n) (sp n) i)
       (fun n i j => acWireAt n (S n) (R n) (sp n) i j)
-      hNumG_poly hSlot_poly (fun n => by dsimp only [acMaxSlot]; omega)
+      hNumG_poly hSlot_poly
       (fun n => by
         rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
         exact Prod.ext

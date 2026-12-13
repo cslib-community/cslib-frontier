@@ -93,7 +93,7 @@ on `(y, x)`. -/
     (sampleCommit : X → Y → ProbComp (T × P.State)) (y : Y) (x : X)
     (D : Transcript P.interactiveSpec → ProbComp Bool) (_n : ℕ) : Game := do
   let exec ← World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)
-  ProbComp.eval (D exec.1)
+  ProbComp.eval (D exec.transcript)
 
 /-- Simulated interactive transcript distinguishing game for `P.interactiveSim simComp y`. -/
 @[expose] noncomputable def interactiveHVZKSimGame
@@ -106,7 +106,8 @@ private theorem interactiveHVZKRealGame_eq_bind
     (sampleCommit : X → Y → ProbComp (T × P.State)) (y : Y) (x : X)
     (D : Transcript P.interactiveSpec → ProbComp Bool) (n : ℕ) :
     P.interactiveHVZKRealGame sampleCommit y x D n =
-      ((World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map Prod.fst).bind
+      ((World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map
+        Execution.transcript).bind
         fun τ => ProbComp.eval (D τ) := by
   simp only [interactiveHVZKRealGame, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
 
@@ -151,7 +152,7 @@ theorem succProbability_interactiveHVZKRealGame_accept_eq_one {R : X → Y → P
       P.interactiveHVZKRealGame sampleCommit y x (P.interactiveAcceptDistinguisher y) n =
         PMF.pure true := by
     rw [P.interactiveHVZKRealGame_eq_bind sampleCommit y x _ n,
-      P.map_fst_eval_toInteractiveReduction_run hcommit y x, PMF.bind_map]
+      P.map_transcript_eval_toInteractiveReduction_run hcommit y x, PMF.bind_map]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun tcz htcz => ?_
     have hacc : P.verify y tcz.1 tcz.2.1 tcz.2.2 = true :=
       h.accepts_of_mem_support_conversation hxy htcz
@@ -207,7 +208,7 @@ variable {I : Type} {XF YF TF CF ZF : I → Type}
     (D : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game := do
   let exec ← World.plain.eval
     (((PF (idx n)).toInteractiveReduction (sampleCommit (idx n))).run (relY n) (relX n))
-  ProbComp.eval (D n ((enc.toInteractiveEncoding PF).transcript (idx n) exec.1))
+  ProbComp.eval (D n ((enc.toInteractiveEncoding PF).transcript (idx n) exec.transcript))
 
 /-- Word-level simulated interactive HVZK game invoking `simWord : I × List Bool → ProbComp (List
 Bool)` on `(idx n, enc.statement (idx n) (relY n))`. -/
@@ -243,7 +244,7 @@ theorem indistinguishableWithin_interactiveWordHVZK
   have hreal_eq :
       interactiveWordHVZKRealGame PF enc sampleCommit idx relX relY D n =
         (((World.plain.eval (((PF (idx n)).toInteractiveReduction (sampleCommit (idx n))).run
-            (relY n) (relX n))).map Prod.fst).map
+            (relY n) (relX n))).map Execution.transcript).map
           ((enc.toInteractiveEncoding PF).transcript (idx n))).bind
           fun w => ProbComp.eval (D n w) := by
     simp only [interactiveWordHVZKRealGame, PMF.monad_bind_eq_bind, PMF.bind_map,
@@ -310,7 +311,7 @@ private theorem soundGame_interactiveFixedProver (y : Y) (t₀ : T) (z₀ : Z) (
   have hsamplers : P.toInteractiveVerifier.samplers = (ProbComp.uniform C, ()) := rfl
   rw [soundGame, World.plain_eval_execute, hsamplers]
   simp only [pmf_norm, interactiveFixedProver, runStrategy, plainLaw_bind, plainLaw_pure,
-    plainLaw_sample, ProbComp.eval_uniform, Execution.output, toInteractiveVerifier_outputOn,
+    plainLaw_sample, ProbComp.eval_uniform, toInteractiveVerifier_outputOn,
     commitOfTranscript, challengeOfTranscript, responseOfTranscript, Accepts, PMF.map,
     Function.comp_def]
   congr 1 with c
@@ -327,7 +328,7 @@ private theorem soundGame_interactiveSimGuessProver (simComp : Y → C → ProbC
     plainLaw_sample, ProbComp.eval_uniform]
   refine congrArg ((ProbComp.eval (simComp y c₀)).bind) (funext fun tz => ?_)
   rw [soundGame_interactiveFixedProver]
-  simp only [PMF.map, Execution.output, toInteractiveVerifier_outputOn, commitOfTranscript,
+  simp only [PMF.map, toInteractiveVerifier_outputOn, commitOfTranscript,
     challengeOfTranscript, responseOfTranscript, Accepts, Function.comp_def]
   congr 1 with c
   by_cases hv : P.verify y tz.1 c tz.2 = true <;> simp [hv]

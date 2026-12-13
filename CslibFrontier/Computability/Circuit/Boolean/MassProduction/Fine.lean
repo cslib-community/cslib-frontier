@@ -405,20 +405,22 @@ section Statements
 
 open Filter
 
-/-- The core fine bound at rational exponent `num / den`: for every precision `P`, eventually
-every function on `n` inputs has `k ≤ 2 ^ (⌊num n / den⌋ + 1)` copies with
-`P (den - num) n · cost ≤ (P + 1) den 2 ^ n`. For `P > 0` this is the coefficient
+/-- The core fine bound at a proper rational exponent `num / den < 1`: `num < den`, and for every
+precision `P`, eventually every function on `n` inputs has `k ≤ 2 ^ (⌊num n / den⌋ + 1)` copies
+with `P (den - num) n · cost ≤ (P + 1) den 2 ^ n`. For `P > 0` this is the coefficient
 `(1 + 1 / P) den / (den - num)`; `P = 0` holds trivially. -/
 def FineMassProducesThrough (num den : ℕ) : Prop :=
-  ∀ P : ℕ, ∀ᶠ n in atTop, ∀ (f : (Fin n → Bool) → Bool) (k : ℕ), k ≤ 2 ^ (num * n / den + 1) →
-    ((P * (den - num) * n : ℕ) : ℕ∞) * massComplexity f k ≤ ((P + 1) * den * 2 ^ n : ℕ)
+  num < den ∧
+    ∀ P : ℕ, ∀ᶠ n in atTop, ∀ (f : (Fin n → Bool) → Bool) (k : ℕ), k ≤ 2 ^ (num * n / den + 1) →
+      ((P * (den - num) * n : ℕ) : ℕ∞) * massComplexity f k ≤ ((P + 1) * den * 2 ^ n : ℕ)
 
-/-- The source's statement at rational exponent `num / den`, over the floor budget and
+/-- The source's statement at a proper rational exponent `num / den < 1`, over the floor budget and
 positive copy counts. -/
 def FineMassProducesAt (num den : ℕ) : Prop :=
-  ∀ P : ℕ, 0 < P → ∃ cutoff : ℕ, ∀ n, cutoff ≤ n →
-    ∀ (f : (Fin n → Bool) → Bool) (k : ℕ), 0 < k → k ≤ rationalCopyBudget num den n →
-      ((P * (den - num) * n : ℕ) : ℕ∞) * massComplexity f k ≤ ((P + 1) * den * 2 ^ n : ℕ)
+  num < den ∧
+    ∀ P : ℕ, 0 < P → ∃ cutoff : ℕ, ∀ n, cutoff ≤ n →
+      ∀ (f : (Fin n → Bool) → Bool) (k : ℕ), 0 < k → k ≤ rationalCopyBudget num den n →
+        ((P * (den - num) * n : ℕ) : ℕ∞) * massComplexity f k ≤ ((P + 1) * den * 2 ^ n : ℕ)
 
 /-- The source's real-rate statement: for every real `0 ≤ γ < 1` and every `ε > 0`, eventually
 every positive copy count at most `2 ^ (γ n)` has a finite cost bound below
@@ -439,16 +441,18 @@ theorem rationalCopyBudget_le_two_pow (n : ℕ) :
 /-- The core fine bound implies the rational-rate statement over `rationalCopyBudget`. -/
 theorem FineMassProducesThrough.fineMassProducesAt (h : FineMassProducesThrough num den) :
     FineMassProducesAt num den := by
-  intro P _
-  obtain ⟨cutoff, hc⟩ := eventually_atTop.mp (h P)
+  refine ⟨h.1, fun P _ => ?_⟩
+  obtain ⟨cutoff, hc⟩ := eventually_atTop.mp (h.2 P)
   exact ⟨cutoff, fun n hn f k _ hk => hc n hn f k (hk.trans (rationalCopyBudget_le_two_pow n))⟩
 
 /-- At precision one the core bound gives the constant `4 den`: eventually every allowed batch
 costs at most `4 den (2 ^ n / n)`. -/
-theorem FineMassProducesThrough.massProducesAt (hnd : num < den)
-    (h : FineMassProducesThrough num den) : MassProducesAt num den := by
-  obtain ⟨cutoff, hc⟩ := eventually_atTop.mp (h 1)
-  refine ⟨4 * den, max cutoff 1, fun n hn hcut f k _ hk => ?_⟩
+theorem FineMassProducesThrough.massProducesAt (h : FineMassProducesThrough num den) :
+    MassProducesAt num den := by
+  have hnd : num < den := h.1
+  have hden : 0 < den := by omega
+  obtain ⟨cutoff, hc⟩ := eventually_atTop.mp (h.2 1)
+  refine ⟨hden, 4 * den, max cutoff 1, fun n hn hcut => ⟨hden, fun f k _ hk => ?_⟩⟩
   have hbound := hc n (le_of_max_le_left hcut) f k
     (hk.trans (rationalCopyBudget_le_two_pow n))
   obtain ⟨c, hcost⟩ := ENat.ne_top_iff_exists.mp (massComplexity_ne_top (f := f) (k := k))
@@ -478,7 +482,7 @@ exponent below one has a constant coefficient at every positive input length. -/
 theorem exponentialMassProduction_of_fine
     (h : ∀ num den : ℕ, num < den → FineMassProducesThrough num den) :
     ExponentialMassProduction :=
-  fun num den _ hnd => ((h num den hnd).massProducesAt hnd).allLengths
+  fun num den _ hnd => (h num den hnd).massProducesAt.allLengths
 
 /-- Real rates and additive errors admit a rational rate above `γ` and an integer precision
 whose coefficient `(1 + 1 / P) den / (den - num)` is at most `1 / (1 - γ) + ε`. -/
@@ -535,7 +539,7 @@ theorem realFineMassProduction_of_fine
     RealFineMassProduction := by
   intro γ hγ hγ1 ε hε
   obtain ⟨num, den, P, hnd, hP, hrate, hcoef⟩ := exists_rat_coefficient hγ hγ1 hε
-  obtain ⟨cutoff, hc⟩ := eventually_atTop.mp (h num den hnd P)
+  obtain ⟨cutoff, hc⟩ := eventually_atTop.mp ((h num den hnd).2 P)
   refine ⟨max cutoff 1, fun n hn f k _ hk => ?_⟩
   have hn1 : 1 ≤ n := le_of_max_le_right hn
   have hbound := hc n (le_of_max_le_left hn) f k (le_two_pow_of_real (by omega) hrate.le hk)
@@ -705,7 +709,7 @@ eventually every function on `n` inputs has `k ≤ 2 ^ (⌊num n / den⌋ + 1)` 
 theorem fineMassProducesThrough_of_bounds {A₁ E₁ A₂ E₂ : ℕ} (hS : SchedulerSizeBound A₁ E₁)
     (hP : PipelineSizeBound A₂ E₂) {num den : ℕ} (hnd : num < den) :
     FineMassProducesThrough num den := by
-  intro P
+  refine ⟨hnd, fun P => ?_⟩
   set X := 16 * (P + 1) with hXdef
   have hX : 0 < X := by omega
   have hden : 0 < den := by omega

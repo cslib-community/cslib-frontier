@@ -45,10 +45,13 @@ kernel** over `HyperNode c` and the pruned hyperedges of cardinality in `[2, K�
    - **Equicorrelated Slepian comparison (`.slepian`):** `measureReal_straddlesOn_le_equicorr`
      bounds the straddling probability uniformly over all thresholds `t` by
      `equicorrStraddle k (twoStepCorr r k)`.
-3. **Dual LP certificate layout theorem (`HyperDualCert`, `exists_layout_hyperWidth_le`).** Any
-   rational certificate `(a, b)` dominating the active hyperedge bounds on `2 ≤ k ≤ K₀` and `1` at
-   `K₀ + 1` yields, via second-moment grid concentration on `HyperNode c`, a layout `π` of
-   `hyperWidth c π ≤ ((r + 1) a + b) |LiveGate c| + max b (-a) |LiveInput c| + ξ |HyperNode c| + C`.
+3. **Dual LP certificate layout theorem (`HyperDualCert`, `exists_layout_hyperWidth_le_pins`,
+   `exists_layout_hyperWidth_le`).** Any rational certificate `(a, b)` dominating the active
+   hyperedge bounds on `2 ≤ k ≤ K₀` and `1` at `K₀ + 1` yields, via second-moment grid
+   concentration on `HyperNode c`, a layout `π` charging actual signal incidences
+   `(∑ w, |hyperEdge c w|) a + b |LiveGate c| + max b (-a) |LiveInput c| + ξ |HyperNode c| + C`,
+   recovering the uniform bound
+   `((r + 1) a + b) |LiveGate c| + max b (-a) |LiveInput c| + ξ |HyperNode c| + C`.
 
 The bipartite adaptive hypergraph kernel, the star-cone Sheppard correlation identity, and the
 dual-LP hypergraph layout reduction are original to this library, building on Gaussian threshold
@@ -66,8 +69,10 @@ sweeps [Gaspers2026], Sheppard's median identity [Sheppard1899], and Slepian's i
 
 ## Main results
 
-* `Cslib.Circuits.Frontier.Hypergraph.exists_layout_hyperWidth_le`: unconditional layout existence
-  for every circuit of fan-in at most `r` from a `HyperDualCert r K₀ a b`.
+* `Cslib.Circuits.Frontier.Hypergraph.exists_layout_hyperWidth_le_pins`: unconditional layout
+  existence charging actual signal incidences from a `HyperDualCert r K₀ a b`.
+* `Cslib.Circuits.Frontier.Hypergraph.exists_layout_hyperWidth_le`: uniform fan-in-`r` layout
+  existence corollary.
 
 ## References
 

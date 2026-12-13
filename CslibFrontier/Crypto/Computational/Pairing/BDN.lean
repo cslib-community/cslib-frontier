@@ -24,11 +24,12 @@ bilinear map `e : G₀ →ₗ[F] G₁ →ₗ[F] GT`, together with a **fixed-gro
 (KOSK)** model (after [Boldyreva2003]), where the adversary hands over co-signer secret keys
 directly.
 
-This module does **not** prove the asymptotic word-level multi-signature EUF-CMA theorems of
-[BonehDrijversNeven2018] or [Boldyreva2003]: proof-of-possession (PoP) registration and
-verification ([BonehDrijversNeven2018]) and the plain public-key forking reduction are not
-formalized here, and `koskToBls` is an uncertified fixed-group typed ROM reduction without a
-word-level `IsOraclePPT` certificate (tracked in #5293).
+This module does **not** prove the full plain-public-key or proof-of-possession multi-signature
+theorems of [BonehDrijversNeven2018]: proof-of-possession (PoP) registration and verification and
+the plain public-key forking reduction (`Pairing.BDN.Forking`) are not formalized here. Word-level
+`IsOraclePPT` certification of `koskToBls` and asymptotic KOSK unforgeability under `CoCDH` live
+in `CslibFrontier.Crypto.Computational.Pairing.BDN.Security` (`koskToBlsWord`,
+`isOraclePPT_koskToBlsWord`, `runWith_koskToBlsWord_eq_koskToBls`, `CoCDH.koskWordUnforgeable`).
 
 For a list of public keys `L = [pk₁, …, pkₙ]` and key-aggregation weights `a : G₁ → List G₁ → F`,
 the algebraic scheme is:
@@ -393,10 +394,10 @@ theorem koskGame_eq (P : PairingGroupFamily) (d : P.G₀.Desc) [Fintype (P.G₀.
       return decide (KoskWins keys.1 out h.1 signed) := by
   rfl
 
-/-- Uncertified fixed-group typed ROM KOSK reduction from an unweighted multi-signature forger to a
+/-- Fixed-group typed ROM KOSK reduction from an unweighted multi-signature forger to a
 single-signer typed BLS forger: runs `A`, queries `H₀(out.msg)`, and outputs the extracted
-signature `mult⁻¹ • (sig - ∑ sk • h)`. Word-level `IsOraclePPT` certification is tracked in
-#5293. -/
+signature `mult⁻¹ • (sig - ∑ sk • h)`. Certified at the word level via `koskToBlsWord`,
+`isOraclePPT_koskToBlsWord`, and `runWith_koskToBlsWord_eq_koskToBls` in `Pairing.BDN.Security`. -/
 def koskToBls (A : KoskForger P d) :
     ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
       (P.G₀.Carrier d) where
@@ -465,19 +466,20 @@ private theorem koskGame_apply_true_le_eufCmaGame [Fintype (P.G₀.Carrier d)]
   · simp [hw]
 
 /-- **Intermediate fixed-group typed ROM step (zero-loss KOSK reduction to single-signer BLS)**
-(after [Boldyreva2003]): not an asymptotic word-level security theorem (no `IsOraclePPT`
-certificate on `koskToBls`, tracked in #5293; proof-of-possession registration/verification from
-[BonehDrijversNeven2018] is not formalized here). For fixed `d`, the winning probability of `A` in
-`koskGame` is at most the typed BLS EUF-CMA winning probability of `koskToBls A`. -/
+(after [Boldyreva2003]): proof-of-possession registration/verification from
+[BonehDrijversNeven2018] is not formalized here; the certified word-level reduction and asymptotic
+KOSK theorem live in `Pairing.BDN.Security` (`koskToBlsWord`, `CoCDH.koskWordUnforgeable`). For
+fixed `d`, the winning probability of `A` in `koskGame` is at most the typed BLS EUF-CMA winning
+probability of `koskToBls A`. -/
 theorem succProbability_koskGame_le_single [Fintype (P.G₀.Carrier d)] (A : KoskForger P d) :
     Game.succProbability (koskGame P d A) ≤
       Game.succProbability (eufCmaGame (P.blsTypedROMScheme d) (koskToBls A)) := by
   exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) (koskGame_apply_true_le_eufCmaGame A)
 
 /-- **Intermediate fixed-group typed ROM step (KOSK unweighted multi-signatures to co-CDH)**
-(after [Boldyreva2003]): not an asymptotic word-level security theorem (`koskToBls` lacks a
-word-level `IsOraclePPT` certificate, tracked in #5293; proof-of-possession
-registration/verification from [BonehDrijversNeven2018] is not formalized here). Combines
+(after [Boldyreva2003]): proof-of-possession registration/verification from [BonehDrijversNeven2018]
+is not formalized here; the certified word-level KOSK reduction and asymptotic theorem under
+`CoCDH` live in `Pairing.BDN.Security` (`CoCDH.koskWordUnforgeable`). Combines
 `succProbability_koskGame_le_single` with
 `PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le` ([BonehShoup2023], Theorem
 15.1, eq. (15.9), p. 629) to bound `koskGame` by `2.72 * (Qs + 1)` times the co-CDH winning

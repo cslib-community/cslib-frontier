@@ -1172,12 +1172,12 @@ equals `Cslib.WeightedCut.minCut W`. -/
 theorem queyranne_minCut_eq {V : Type} [DecidableEq V] [Fintype V]
     {W : V → V → ℕ} (hW : Cslib.WeightedCut.IsMultigraph W)
     (hV : 2 ≤ Fintype.card V) {vs : List V} (hcov : ∀ v, v ∈ vs) :
-    (queyranne (cutWeight W) vs).val = minCut W := by
+    ↑(queyranne (cutWeight W) vs).val = minCut W := by
   obtain ⟨hnt, hval, hle⟩ := queyranne_cutWeight_spec hW.1 (fun _ _ => Nat.zero_le _) hV hcov
   obtain ⟨C, hCnt, hC⟩ := exists_minCut_achiever hV W
   apply le_antisymm
   · rw [hval, ← hC]
-    exact hle C hCnt
+    exact ENat.natCast_le_natCast.mpr (hle C hCnt)
   · rw [hval]
     exact minCut_le_cutWeight W hnt
 

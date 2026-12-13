@@ -191,7 +191,7 @@ private theorem sum_choose_fin_le_two_pow_mul_exp {n t : ℕ} {γ : ℝ}
     have hkt : k < t := mem_range.mp hk
     refine mem_filter.mpr ⟨mem_range.mpr (hkt.trans_le (htn.trans (Nat.le_succ n))), ?_⟩
     cast_linarith [hkt.le]
-  have hhoeff := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n (p := 1 / 2) (t := γ * n)
+  have hhoeff := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hn (p := 1 / 2) (t := γ * n)
     (by norm_num) (by norm_num) (by positivity)
   refine (sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => by positivity).trans ?_
   refine hhoeff.trans_eq ?_
@@ -225,7 +225,7 @@ private theorem sum_bad_choose_le_two_mul_two_pow_mul_exp {n : ℕ} {δ : ℝ}
     by_contra! hlt
     rw [abs_lt] at hlt
     exact hnot ⟨Nat.ceil_le.mpr (by linarith), (Nat.le_floor_iff (by positivity)).mpr (by linarith)⟩
-  have hhoeff := Cslib.sum_filter_le_abs_sub_choose_mul_pow_le n (p := 1 / 2) (t := δ * n)
+  have hhoeff := Cslib.sum_filter_le_abs_sub_choose_mul_pow_le n hn (p := 1 / 2) (t := δ * n)
     (by norm_num) (by norm_num) (by positivity)
   have hle := (sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => by positivity).trans hhoeff
   calc (2 : ℝ) ^ n * ∑ x ∈ (range (n + 1)).filter (fun a => ¬(lo ≤ a ∧ a ≤ hi)),

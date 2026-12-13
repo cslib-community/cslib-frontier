@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 import CslibFrontier.Logics.Propositional.OrderingPrinciple
+import CslibFrontier.Logics.Propositional.Resolution.HypercubeTseitin
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Logics.Propositional.Resolution.Regular
@@ -216,30 +216,50 @@ end
 section
 namespace CslibFrontierTests.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB
 
-open Cslib.Logic.PL Cslib.Logic.PL.Tseitin Cslib.Multigraph
+open Cslib.Logic.PL Cslib.Logic.PL.Tseitin Cslib.Logic.PL.HypercubeTseitin Cslib.Multigraph
 
-/-- On `K₄` (`tw = 3`, `Δ = 3`), both width-`0` and clause-space-`0` Resolution refutations are
-ruled out by `treewidth_le_four_mul_of_refutableInWidth` and `treewidth_le_of_refutableInSpace`. -/
-example (χ : Fin 4 → Bool) :
-    let ends : Fin 6 → Sym2 (Fin 4) := ![s(0, 1), s(0, 2), s(0, 3), s(1, 2), s(1, 3), s(2, 3)]
-    ¬ (CNF.tseitinFormula ends χ).RefutableInWidth 0 ∧
-    ¬ (CNF.tseitinFormula ends χ).RefutableInSpace 0 := by
-  intro ends
-  have htop : toSimpleGraph ends = ⊤ := by
-    ext u v
-    simp only [toSimpleGraph, SimpleGraph.fromEdgeSet_adj, SimpleGraph.top_adj, Set.mem_range]
-    fin_cases u <;> fin_cases v <;> decide
-  have hconn : (toSimpleGraph ends).Connected := htop ▸ SimpleGraph.connected_top
-  have htw : (toSimpleGraph ends).treewidth = 3 := by
-    rw [htop, SimpleGraph.treewidth_top]
-    decide
-  have hΔ : ∀ v : Fin 4, (incidence ends v).card ≤ 3 := by decide
-  refine ⟨fun h => ?_, fun h => ?_⟩
+/-- Lower bound `2 ^ d ≤ 3 * ((tw(Q_d) + 1) * d)` on the treewidth of the `d`-dimensional
+hypercube, combining `Tseitin.refutableInWidth_of_treewidth` with `hypercubeTseitin_width_ge`. -/
+private theorem treewidth_hypercubeEnds_ge {d : ℕ} (hd : 1 ≤ d) :
+    2 ^ d ≤ 3 * (((toSimpleGraph (hypercubeEnds d)).treewidth + 1) * d) := by
+  have hconn := connected_hypercubeEnds hd
+  have hodd : Cslib.parityOn Finset.univ (hypercubeCharge d) = true :=
+    Bool.eq_true_of_not_eq_false fun h =>
+      hypercubeTseitin_not_satisfiable d ((CNF.satisfiable_tseitinFormula_iff hconn).2 h)
+  exact hypercubeTseitin_width_ge hd <|
+    Tseitin.refutableInWidth_of_treewidth hodd fun v => (card_incidence_hypercubeEnds d v).le
+
+private theorem width_le_of_mem_tseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
+    [Fintype E] [DecidableEq E] {ends : E → Sym2 V} {χ : V → Bool} {Δ : ℕ}
+    (hΔ : ∀ v, (incidence ends v).card ≤ Δ) {c : Clause E}
+    (hc : c ∈ CNF.tseitinFormula ends χ) : c.width ≤ Δ :=
+  (List.toFinset_card_le c).trans (CNF.length_le_of_mem_tseitinFormula hΔ hc)
+
+/-- On the `11`-dimensional hypercube `Q₁₁` (`Δ = 11`, `tw ≥ 62`) with any odd vertex charge `χ`,
+every clause has width `≤ 11`, the Tseitin formula is unsatisfiable and regular-refutable, yet both
+width-`15` (`11 ≤ 15`) and clause-space-`7` Resolution refutations are ruled out by
+`treewidth_le_four_mul_of_refutableInWidth` and `treewidth_le_of_refutableInSpace`. -/
+example (χ : (Fin 11 → Bool) → Bool) (hχ : Cslib.parityOn Finset.univ χ = true) :
+    let φ := CNF.tseitinFormula (hypercubeEnds 11) χ
+    (∀ c ∈ φ, c.width ≤ 11) ∧
+    ¬ φ.Satisfiable ∧
+    (∃ s, φ.RegularRefutableInSize s) ∧
+    ¬ φ.RefutableInWidth 15 ∧
+    ¬ φ.RefutableInSpace 7 := by
+  intro φ
+  have hconn : (toSimpleGraph (hypercubeEnds 11)).Connected :=
+    connected_hypercubeEnds (by decide)
+  have hΔ : ∀ v, (incidence (hypercubeEnds 11) v).card ≤ 11 :=
+    fun v => (card_incidence_hypercubeEnds 11 v).le
+  have htw : 62 ≤ (toSimpleGraph (hypercubeEnds 11)).treewidth := by
+    have := treewidth_hypercubeEnds_ge (d := 11) (by decide)
+    omega
+  refine ⟨fun _ hc => width_le_of_mem_tseitinFormula hΔ hc,
+    CNF.not_satisfiable_tseitinFormula hχ,
+    ⟨_, Tseitin.regularRefutableInSize_of_treewidth hχ hΔ⟩, fun h => ?_, fun h => ?_⟩
   · have hle := treewidth_le_four_mul_of_refutableInWidth hconn h
-    rw [htw] at hle
     omega
   · have hle := treewidth_le_of_refutableInSpace hconn hΔ h
-    rw [htw] at hle
     omega
 
 /-- Concrete `K₃` subgraph of `K₄`: `subgraphEnds_map` recovers original endpoints, and both
@@ -271,61 +291,137 @@ example (s : ℕ)
     refutableInSize_of_subgraph hconn (by decide) hES hgen,
     regularRefutableInSize_of_subgraph hconn (by decide) hES hreg⟩
 
-/-- Non-trivial regular Resolution lower bound on `K₂₆` (`tw = 25`): width `≤ 6` is impossible and
-every regular Resolution refutation has size at least `2 ^ ((25 - 1) / 12) = 4`. -/
-example (χ : Fin 26 → Bool) :
-    let ends : {p : Fin 26 × Fin 26 // p.1 < p.2} → Sym2 (Fin 26) := fun e => s(e.val.1, e.val.2)
-    ¬ (CNF.tseitinFormula ends χ).RefutableInWidth 6 ∧
-    ∀ s, (CNF.tseitinFormula ends χ).RegularRefutableInSize s → 4 ≤ s := by
-  intro ends
-  have htop : toSimpleGraph ends = ⊤ := by
-    ext u v
-    simp only [toSimpleGraph, SimpleGraph.fromEdgeSet_adj, SimpleGraph.top_adj, Set.mem_range]
-    refine ⟨fun h => h.2, fun hne => ⟨?_, hne⟩⟩
-    rcases lt_or_gt_of_ne hne with h | h
-    · exact ⟨⟨(u, v), h⟩, rfl⟩
-    · exact ⟨⟨(v, u), h⟩, Sym2.eq_swap⟩
-  have hconn : (toSimpleGraph ends).Connected := htop ▸ SimpleGraph.connected_top
-  have htw : (toSimpleGraph ends).treewidth = 25 := by
-    rw [htop, SimpleGraph.treewidth_top]
-    decide
-  refine ⟨fun h => ?_, fun s hs => ?_⟩
+/-- Non-trivial regular Resolution lower bound on the `12`-dimensional hypercube `Q₁₂`
+(`Δ = 12`, `tw ≥ 113`) with any odd vertex charge `χ`: every clause has width `≤ 12`, the formula
+is unsatisfiable and regular-refutable, width `≤ 28` (`12 ≤ 28`) is impossible, and every regular
+Resolution refutation has size at least `2 ^ ((113 - 1) / 12) = 512`. -/
+example (χ : (Fin 12 → Bool) → Bool) (hχ : Cslib.parityOn Finset.univ χ = true) :
+    let φ := CNF.tseitinFormula (hypercubeEnds 12) χ
+    (∀ c ∈ φ, c.width ≤ 12) ∧
+    ¬ φ.Satisfiable ∧
+    (∃ s, φ.RegularRefutableInSize s) ∧
+    ¬ φ.RefutableInWidth 28 ∧
+    ∀ s, φ.RegularRefutableInSize s → 512 ≤ s := by
+  intro φ
+  have hconn : (toSimpleGraph (hypercubeEnds 12)).Connected :=
+    connected_hypercubeEnds (by decide)
+  have hΔ : ∀ v, (incidence (hypercubeEnds 12) v).card ≤ 12 :=
+    fun v => (card_incidence_hypercubeEnds 12 v).le
+  have htw : 113 ≤ (toSimpleGraph (hypercubeEnds 12)).treewidth := by
+    have := treewidth_hypercubeEnds_ge (d := 12) (by decide)
+    omega
+  refine ⟨fun _ hc => width_le_of_mem_tseitinFormula hΔ hc,
+    CNF.not_satisfiable_tseitinFormula hχ,
+    ⟨_, Tseitin.regularRefutableInSize_of_treewidth hχ hΔ⟩, fun h => ?_, fun s hs => ?_⟩
   · have hle := treewidth_le_four_mul_of_refutableInWidth hconn h
-    rw [htw] at hle
     omega
   · have hle := two_pow_treewidth_le_of_regularRefutableInSize hconn hs
-    rw [htw] at hle
-    exact le_trans (by decide) hle
+    have hpow : 512 ≤ 2 ^ (((toSimpleGraph (hypercubeEnds 12)).treewidth - 1) / 12) :=
+      (by decide : 512 ≤ 2 ^ 9).trans (Nat.pow_le_pow_right (by decide) (by omega))
+    exact hpow.trans hle
 
-/-- Non-simple multigraph boundary witness: `K₁₄` augmented with an extra parallel edge `s(0, 1)`
-and a self-loop `s(0, 0)` still has `tw = 13`, forcing width `≥ 4` and regular Resolution size
-`≥ 2 ^ ((13 - 1) / 12) = 2`. -/
-example (χ : Fin 14 → Bool) :
-    let ends : Option (Option {p : Fin 14 × Fin 14 // p.1 < p.2}) → Sym2 (Fin 14) := fun
-      | none => s(0, 0)
-      | some none => s(0, 1)
-      | some (some e) => s(e.val.1, e.val.2)
-    ¬ (CNF.tseitinFormula ends χ).RefutableInWidth 3 ∧
-    ∀ s, (CNF.tseitinFormula ends χ).RegularRefutableInSize s → 2 ≤ s := by
-  intro ends
-  have htop : toSimpleGraph ends = ⊤ := by
-    ext u v
-    simp only [toSimpleGraph, SimpleGraph.fromEdgeSet_adj, SimpleGraph.top_adj, Set.mem_range]
-    refine ⟨fun h => h.2, fun hne => ⟨?_, hne⟩⟩
-    rcases lt_or_gt_of_ne hne with h | h
-    · exact ⟨some (some ⟨(u, v), h⟩), rfl⟩
-    · exact ⟨some (some ⟨(v, u), h⟩), Sym2.eq_swap⟩
-  have hconn : (toSimpleGraph ends).Connected := htop ▸ SimpleGraph.connected_top
-  have htw : (toSimpleGraph ends).treewidth = 13 := by
-    rw [htop, SimpleGraph.treewidth_top]
-    decide
-  refine ⟨fun h => ?_, fun s hs => ?_⟩
+/-- `Q_d` (`d ≥ 1`) augmented with a self-loop at `0^d` (`none`) and an extra parallel edge
+duplicating the `0`-th coordinate edge from `0^d` (`some none`). -/
+private def augHypercubeEnds (d : ℕ) (hd : 1 ≤ d) :
+    Option (Option (HypercubeEdge d)) → Sym2 (Fin d → Bool)
+  | none => s(fun _ => false, fun _ => false)
+  | some none => s(fun _ => false, Function.update (fun _ => false) ⟨0, hd⟩ true)
+  | some (some e) => hypercubeEnds d e
+
+private theorem toSimpleGraph_augHypercubeEnds {d : ℕ} (hd : 1 ≤ d) :
+    toSimpleGraph (augHypercubeEnds d hd) = toSimpleGraph (hypercubeEnds d) := by
+  ext u v
+  simp only [toSimpleGraph, SimpleGraph.fromEdgeSet_adj, Set.mem_range]
+  refine ⟨fun ⟨⟨e, he⟩, hne⟩ => ⟨?_, hne⟩, fun ⟨⟨e, he⟩, hne⟩ => ⟨⟨some (some e), he⟩, hne⟩⟩
+  rcases e with _ | (_ | e)
+  · exact absurd (Sym2.mk_isDiag_iff.1 (he ▸ Sym2.mk_isDiag_iff.2 rfl)) hne
+  · exact ⟨⟨(fun _ => false, ⟨0, hd⟩), rfl⟩, he⟩
+  · exact ⟨e, he⟩
+
+private theorem card_incidence_augHypercubeEnds_le {d : ℕ} (hd : 1 ≤ d) (v : Fin d → Bool) :
+    (incidence (augHypercubeEnds d hd) v).card ≤ d + 1 := by
+  have hsub : incidence (augHypercubeEnds d hd) v ⊆
+      insert (some none)
+        ((incidence (hypercubeEnds d) v).image (Option.some ∘ Option.some)) := by
+    intro e he
+    rw [mem_incidence] at he
+    rcases e with _ | (_ | e)
+    · exact absurd (Sym2.mk_isDiag_iff.2 rfl) he.2
+    · exact Finset.mem_insert_self _ _
+    · exact Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (mem_incidence.2 he))
+  calc (incidence (augHypercubeEnds d hd) v).card
+      ≤ (insert (some none)
+          ((incidence (hypercubeEnds d) v).image (Option.some ∘ Option.some))).card :=
+        Finset.card_le_card hsub
+    _ ≤ ((incidence (hypercubeEnds d) v).image (Option.some ∘ Option.some)).card + 1 :=
+        Finset.card_insert_le _ _
+    _ ≤ (incidence (hypercubeEnds d) v).card + 1 :=
+        Nat.add_le_add_right Finset.card_image_le 1
+    _ = d + 1 := by rw [card_incidence_hypercubeEnds]
+
+private theorem loop_notMem_and_card_incidence_zero_augHypercubeEnds {d : ℕ} (hd : 1 ≤ d) :
+    none ∉ incidence (augHypercubeEnds d hd) (fun _ => false) ∧
+    (incidence (augHypercubeEnds d hd) (fun _ => false)).card = d + 1 := by
+  refine ⟨fun h => (mem_incidence.1 h).2 (Sym2.mk_isDiag_iff.2 rfl), ?_⟩
+  have heq : incidence (augHypercubeEnds d hd) (fun _ => false) =
+      insert (some none)
+        ((incidence (hypercubeEnds d) (fun _ => false)).image (Option.some ∘ Option.some)) := by
+    ext e
+    simp only [mem_incidence, Finset.mem_insert, Finset.mem_image, Function.comp_apply]
+    rcases e with _ | (_ | e)
+    · simp [augHypercubeEnds]
+    · constructor
+      · intro _; exact Or.inl rfl
+      · intro _
+        refine ⟨Sym2.mem_mk_left _ _, fun h => ?_⟩
+        have h0 := congrFun (Sym2.mk_isDiag_iff.1 h) ⟨0, hd⟩
+        simp only [Function.update_self, Bool.false_eq_true] at h0
+    · simp [augHypercubeEnds]
+  rw [heq, Finset.card_insert_of_notMem (by simp),
+    Finset.card_image_of_injective _ ((Option.some_injective _).comp (Option.some_injective _)),
+    card_incidence_hypercubeEnds]
+
+/-- Non-simple multigraph boundary witness: `Q₁₂` (`Δ = 12`, `tw ≥ 113`) augmented with an extra
+parallel edge and a self-loop at `0¹²` still has `toSimpleGraph = toSimpleGraph Q₁₂` (hence
+`tw ≥ 113`) and exact non-loop degree `13` at `0¹²` (excluding the self-loop, counting the parallel
+edge). Under any odd vertex charge `χ`, every clause has width `≤ 13`, the formula is unsatisfiable
+and regular-refutable, width `≤ 28` and clause space `≤ 18` are impossible, and every regular
+Resolution refutation has size at least `2 ^ ((113 - 1) / 12) = 512`. -/
+example (χ : (Fin 12 → Bool) → Bool) (hχ : Cslib.parityOn Finset.univ χ = true) :
+    let ends := augHypercubeEnds 12 (by decide)
+    let φ := CNF.tseitinFormula ends χ
+    none ∉ incidence ends (fun _ => false) ∧
+    (incidence ends (fun _ => false)).card = 13 ∧
+    (∀ c ∈ φ, c.width ≤ 13) ∧
+    ¬ φ.Satisfiable ∧
+    (∃ s, φ.RegularRefutableInSize s) ∧
+    ¬ φ.RefutableInWidth 28 ∧
+    ¬ φ.RefutableInSpace 18 ∧
+    ∀ s, φ.RegularRefutableInSize s → 512 ≤ s := by
+  intro ends φ
+  have hsimple := toSimpleGraph_augHypercubeEnds (d := 12) (by decide)
+  have hconn : (toSimpleGraph ends).Connected := hsimple ▸ connected_hypercubeEnds (by decide)
+  have htw : 113 ≤ (toSimpleGraph ends).treewidth := by
+    rw [hsimple]
+    have := treewidth_hypercubeEnds_ge (d := 12) (by decide)
+    omega
+  have hΔ : ∀ v, (incidence ends v).card ≤ 13 :=
+    card_incidence_augHypercubeEnds_le (d := 12) (by decide)
+  obtain ⟨hloop, hdeg0⟩ :=
+    loop_notMem_and_card_incidence_zero_augHypercubeEnds (d := 12) (by decide)
+  refine ⟨hloop, hdeg0,
+    fun _ hc => width_le_of_mem_tseitinFormula hΔ hc,
+    CNF.not_satisfiable_tseitinFormula hχ,
+    ⟨_, Tseitin.regularRefutableInSize_of_treewidth hχ hΔ⟩, fun h => ?_, fun h => ?_,
+    fun s hs => ?_⟩
   · have hle := treewidth_le_four_mul_of_refutableInWidth hconn h
-    rw [htw] at hle
+    omega
+  · have hle := treewidth_le_of_refutableInSpace hconn hΔ h
     omega
   · have hle := two_pow_treewidth_le_of_regularRefutableInSize hconn hs
-    rw [htw] at hle
-    exact le_trans (by decide) hle
+    have hpow : 512 ≤ 2 ^ (((toSimpleGraph ends).treewidth - 1) / 12) :=
+      (by decide : 512 ≤ 2 ^ 9).trans (Nat.pow_le_pow_right (by decide) (by omega))
+    exact hpow.trans hle
 
 end CslibFrontierTests.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB
 end
@@ -368,17 +464,17 @@ example : (xorPebbling (pyramid 20) (PyramidVertex.top 20)).RefutableInWidth 6 �
   have hlb := le_clauseSpace_xorPebbling_pyramid (h := 20) (by decide) h
   omega
 
-/-- Concrete instantiation of the `Ω(√N)` separation on `pyramid 12` (`N = 182` variables). -/
+/-- Concrete instantiation of the `Ω(√N)` separation on `pyramid 12` (`N = 182` variables),
+checking that a single refutation simultaneously achieves size `≤ 2371` and width `≤ 6`. -/
 example :
     let φ := xorPebbling (pyramid 12) (PyramidVertex.top 12)
     Fintype.card (PyramidVertex 12 × Bool) = 182 ∧
     (∀ c ∈ φ, c.width ≤ 6) ∧
-    φ.RefutableInWidth 6 ∧
-    φ.RefutableInSize 2371 ∧
+    (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 2371 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
     ∀ s, φ.RefutableInSpace s → 12 ≤ 4 * s + 4 ∧ 182 ≤ (4 * s + 6) ^ 2 := by
-  obtain ⟨hN, h1, h2, h3, h4⟩ := exists_resolution_width_size_space_separation 12 (by decide)
-  rw [hN] at h3 h4
-  exact ⟨hN, h1, h2, h3, h4⟩
+  obtain ⟨hN, h1, href, h4⟩ := exists_resolution_width_size_space_separation 12 (by decide)
+  rw [hN] at href h4
+  exact ⟨hN, h1, href, h4⟩
 
 end PyramidSeparationTests
 
@@ -495,28 +591,34 @@ example : Fintype.card (LayeredVertex 1 2 20) = 41 ∧
   have h := blackPebblable_layeredExpanderDAG 1 2 (by decide) (fun _ _ => 0)
   simpa only [show 5 * 1 + Nat.clog 2 2 + 2 = 8 by decide] using h
 
-/-- Concrete `(1, 6)`-vertex expander witness at `m = 100`. -/
+/-- Concrete `(4, 6)`-vertex expander witness at `m = 400` (`4 * 6 = 24 > 20`, ruling out any
+constant or single-neighborhood `20`-left-bounded map). -/
 example :
-    ∃ f : Fin 100 → Fin 20 → Fin 100,
+    ∃ f : Fin 400 → Fin 20 → Fin 400,
       Cslib.Bipartite.IsLeftBounded (fun u v => ∃ j, f u j = v) 20 ∧
-      Cslib.Bipartite.IsVertexExpander (fun u v => ∃ j, f u j = v) 1 6 := by
-  simpa only [show (100 : ℕ) / 100 = 1 by decide] using exists_bipartite_vertex_expander 100
+      Cslib.Bipartite.IsVertexExpander (fun u v => ∃ j, f u j = v) 4 6 := by
+  simpa only [show (400 : ℕ) / 100 = 4 by decide] using exists_bipartite_vertex_expander 400
 
-/-- Concrete instantiation of `unconditional_resolution_time_space_tradeoff` at `k = 1`,
-`m = 131072`. -/
+/-- Concrete instantiation of `unconditional_resolution_time_space_tradeoff` at `k = 17`,
+`m = 1048576`, witnessing a genuine time–space tradeoff: `φ` admits a simultaneous
+linear-size (`≤ 13 * N + 5`) width-`6` refutation and a clause-space-`220` refutation, yet
+every space-`220` refutation requires at least `4 ^ 17 - 1 = 17179869183 > 13 * N + 5` steps. -/
 example :
-    ∃ f : Fin 131072 → Fin 20 → Fin 131072,
-      let G := layeredExpanderDAG 1 131072 (by decide) f
-      let t := layeredExpanderDAGSink 1 131072 (by decide)
+    ∃ f : Fin 1048576 → Fin 20 → Fin 1048576,
+      let G := layeredExpanderDAG 17 1048576 (by decide) f
+      let t := layeredExpanderDAGSink 17 1048576 (by decide)
       let φ := xorPebbling G t
-      φ.RefutableInWidth 6 ∧ φ.RefutableInSpace 54 ∧
-        ∀ L, φ.RefutableInSpaceAndTime 54 L → 3 ≤ L := by
-  obtain ⟨f, _, _, hwid, _, hsp, hlb⟩ :=
-    unconditional_resolution_time_space_tradeoff 1 131072 (by decide)
-  refine ⟨f, hwid, ?_, ?_⟩
-  · simpa only [show 10 * 1 + 2 * Nat.clog 2 131072 + 10 = 54 by decide] using hsp
+      let N := Fintype.card (LayeredVertex 17 1048576 20 × Bool)
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
+        φ.RefutableInSpace 220 ∧
+        13 * N + 5 < 17179869183 ∧
+        ∀ L, φ.RefutableInSpaceAndTime 220 L → 17179869183 ≤ L := by
+  obtain ⟨f, hN, _, href, hsp, hlb⟩ :=
+    unconditional_resolution_time_space_tradeoff 17 1048576 (by decide)
+  refine ⟨f, href, ?_, by omega, ?_⟩
+  · simpa only [show 10 * 17 + 2 * Nat.clog 2 1048576 + 10 = 220 by decide] using hsp
   · intro L hst
-    have := hlb 54 L hst (by decide)
+    have := hlb 220 L hst (by decide)
     omega
 
 /-- Concrete non-vacuity check of `exists_exponential_time_space_tradeoff` at `n = 3`: the small
@@ -527,10 +629,13 @@ example :
     ∃ f : Fin m → Fin 20 → Fin m,
       let G := layeredExpanderDAG 3 m (by decide) f
       let φ := xorPebbling G (layeredExpanderDAGSink 3 m (by decide))
-      (∀ c ∈ φ, c.width ≤ 6) ∧ φ.RefutableInSpace 86 ∧ (86 : ℕ) ≤ 576 ∧
+      let N := Fintype.card (LayeredVertex 3 m 20 × Bool)
+      (∀ c ∈ φ, c.width ≤ 6) ∧
+        (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
+        φ.RefutableInSpace 86 ∧ (86 : ℕ) ≤ 576 ∧
         ∀ L, φ.RefutableInSpaceAndTime 576 L → 63 ≤ L := by
-  obtain ⟨f, _, hw, _, _, hsp, hlb⟩ := exists_exponential_time_space_tradeoff 3 (by decide)
-  refine ⟨f, hw, hsp, by decide, ?_⟩
+  obtain ⟨f, _, hw, href, hsp, hlb⟩ := exists_exponential_time_space_tradeoff 3 (by decide)
+  refine ⟨f, hw, href, hsp, by decide, ?_⟩
   intro L hst
   have := hlb 576 L hst (by decide)
   omega

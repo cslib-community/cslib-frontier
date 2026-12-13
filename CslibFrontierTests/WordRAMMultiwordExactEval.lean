@@ -7,10 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
--- Unfolds `addCode`, `subCode`, `truncSubCode`, `isZeroCode`, `eqCode`, `ltCode`, `mulCode`,
--- `bitwiseCode`, `shiftRightCode`, `shiftLeftCode`, `pow2Code`, and `divModCode` solely for
--- concrete `Code.eval` execution witnesses.
-import all CslibFrontier.Computability.WordRAM.Multiword.Exact
+import CslibFrontier.Computability.WordRAM.Multiword.Exact
 
 /-!
 # Concrete evaluation witnesses for runtime-width exact multiword arithmetic

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
@@ -35,7 +36,7 @@ range, is exactly the gap between two adjacent cascade hybrids.
 ## Main definitions
 
 * `Cslib.Crypto.encodedCascadeChildRouter`: single-port encoded wrapper for the adaptive router.
-* `Cslib.Crypto.cascadeChildDistinguisher`: a word-oracle distinguisher for one adjacent step.
+* `Cslib.Crypto.cascadeChildDistinguisher`: a function-oracle distinguisher for one adjacent step.
 * `Cslib.Crypto.cascadeDistinguisher`: the uniform reduction over depths and channels.
 
 ## Main results
@@ -73,7 +74,7 @@ single external port. -/
 @[expose]
 noncomputable def encodedCascadeChildRouter (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
-    (program : WordOracleComp Unit Bool) : WordOracleComp Unit Bool :=
+    (program : FunctionOracleComp Unit Bool) : FunctionOracleComp Unit Bool :=
   ProbOracleComp.simulate
     (fun request => ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
       ((), encMultiKeyRequest request))
@@ -105,20 +106,20 @@ private enc_structure encRouterCall : RouterCall where
   request : (encProd (encFinEnum Unit) encBits),
   state : encRouterState
 
-private abbrev forwardChild (request : ℕ × List Bool) : WordOracleComp Unit (List Bool) :=
+private abbrev forwardChild (request : ℕ × List Bool) : FunctionOracleComp Unit (List Bool) :=
   ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
     ((), encMultiKeyRequest request)
 
 private theorem encodedRouter_eq_interpret (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
-    (program : WordOracleComp Unit Bool) :
+    (program : FunctionOracleComp Unit Bool) :
     encodedCascadeChildRouter valid inLen family n depth program =
       Prod.fst <$> (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
           (fun request state => ProbOracleComp.simulate forwardChild
             (cascadeChildRoute valid inLen family n depth request.2 state)))
         program).run ⟨[], []⟩ := by
-  have hom : IsMonadHom (WordOracleComp ℕ) (WordOracleComp Unit)
+  have hom : IsMonadHom (FunctionOracleComp ℕ) (FunctionOracleComp Unit)
       (fun {_} => ProbOracleComp.simulate forwardChild) :=
     .mk' (ProbOracleComp.simulate_pure _) (ProbOracleComp.simulate_bind _)
   unfold encodedCascadeChildRouter cascadeChildRouter
@@ -278,7 +279,7 @@ noncomputable def cascadeChildDistinguisher (valid : ℕ → List Bool → Bool)
 
 private theorem isQueryBounded_encodedCascadeChildRouter
     (valid : List Bool → Bool) (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
-    (n depth : ℕ) {program : WordOracleComp Unit Bool} {budget : ℕ}
+    (n depth : ℕ) {program : FunctionOracleComp Unit Bool} {budget : ℕ}
     (h : program.IsQueryBounded budget) :
     (encodedCascadeChildRouter valid inLen family n depth program).IsQueryBounded budget :=
   ProbOracleComp.isCostBounded_simulate (fun _ => ProbOracleComp.IsQueryBounded.query _)
@@ -357,7 +358,7 @@ private theorem runWith_cascadeChildFiniteOracle_route {count n depth rem : ℕ}
     (valid : List Bool → Bool) (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (halign : ∀ query, valid query = true → inLen n ∣ query.length)
     (table : Fin count → BitString (inLen n) → BitString n)
-    {program : WordOracleComp Unit Bool} (hbudget : program.IsQueryBounded rem)
+    {program : FunctionOracleComp Unit Bool} (hbudget : program.IsQueryBounded rem)
     (state : CascadeChildRouterState) (hstate : state.parents.length + rem ≤ count) :
     let routed := (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
@@ -424,7 +425,7 @@ private theorem runWith_cascadeChildFiniteOracle_eq_encoded {count n depth : ℕ
     (valid : List Bool → Bool) (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (halign : ∀ query, valid query = true → inLen n ∣ query.length)
     (table : Fin count → BitString (inLen n) → BitString n)
-    {program : WordOracleComp Unit Bool} (hbudget : program.IsQueryBounded count) :
+    {program : FunctionOracleComp Unit Bool} (hbudget : program.IsQueryBounded count) :
     (ProbOracleComp.runWith (cascadeChildFiniteOracle table)
         (cascadeChildRouter valid inLen family n depth program) 0).map Prod.fst =
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun req : Unit × List Bool =>

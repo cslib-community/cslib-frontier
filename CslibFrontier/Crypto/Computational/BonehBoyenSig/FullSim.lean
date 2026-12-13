@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Game
 public import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -36,10 +35,11 @@ powers `[g₀, α • g₀, …, α ^ d • g₀]` in `G₀` and only `α • g�
 `BonehBoyenSig.QSDHInput` and `BonehBoyenSig.qsdhGame`) and exact simulation/extraction identities
 over `PairingGroupFamily` at a fixed group descriptor `desc : P.G₀.Desc`, with fixed second-group
 generator `g₁ = P.G₁.generator desc` (matching
-`CslibFrontier.Crypto.Computational.BonehBoyenSig.Security`). Word-level
-strict-PPT certification of the resulting adaptive reductions under `QSDHHard` remains open
-(`#5739`, `#5293`). No primary-source section or theorem locators from Boneh–Boyen (EUROCRYPT 2004 /
-J. Cryptology 2008) were checked locally against a PDF.
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.Security`). Word-level strict-PPT certification
+of the resulting adaptive reductions under `QSDHHard` lives in
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity` (`#5739`, `#5293`). No
+primary-source section or theorem locators from Boneh–Boyen (EUROCRYPT 2004 / J. Cryptology 2008)
+were checked locally against a PDF.
 
 ## Main definitions
 
@@ -56,8 +56,9 @@ J. Cryptology 2008) were checked locally against a PDF.
 
 ## Main results
 
-* `Cslib.Crypto.BonehBoyenSig.simG₀_setup`, `Cslib.Crypto.BonehBoyenSig.simSig_setup`: exact
-  evaluation of the polynomial-rebased `G₀` elements on `SDHInput.setup`.
+* `Cslib.Crypto.BonehBoyenSig.evalSDHPow_setup`, `Cslib.Crypto.BonehBoyenSig.simG₀_setup`,
+  `Cslib.Crypto.BonehBoyenSig.simSig_setup`: exact evaluation of `evalSDHPow` and the
+  polynomial-rebased `G₀` elements on `SDHInput.setup`.
 * `Cslib.Crypto.BonehBoyenSig.fullType1SimSig_setup`,
   `Cslib.Crypto.BonehBoyenSig.fullType2SimSig_setup`: exact Full Boneh–Boyen signing simulation
   identities for Type-1 (`y = α`) and Type-2 (`x = α`) embeddings.
@@ -197,7 +198,9 @@ variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
     (f : Polynomial (ZMod (P.G₀.order desc))) : P.G₀.Carrier desc :=
   ∑ i : Fin (d + 1), f.coeff i.val • inp.g0Pow i
 
-private theorem evalSDHPow_setup {α : ZMod (P.G₀.order desc)}
+/-- On `SDHInput.setup P desc d α`, `evalSDHPow` evaluates any degree-`≤ d` polynomial `f` at `α`
+in the exponent of `P.G₀.generator desc`. -/
+theorem evalSDHPow_setup {α : ZMod (P.G₀.order desc)}
     {f : Polynomial (ZMod (P.G₀.order desc))} (hf : f.natDegree ≤ d) :
     evalSDHPow (SDHInput.setup P desc d α) f = f.eval α • P.G₀.generator desc := by
   have hsum :

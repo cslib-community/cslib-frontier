@@ -826,10 +826,10 @@ private lemma circleDist_le_vertexDist [Finite V] [DecidableEq V] {v₀ : V}
     {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) {a b : V}
     (ha : a ∈ c.support) (hb : b ∈ c.support) :
     circleDist (walkLength W.weight c) (cycCoord c a) (cycCoord c b) ≤
-      vertexDist W.graph W.weight a b := by
+      (vertexDist W.graph W.weight a b).toReal := by
   obtain ⟨p, hp, hlen⟩ :=
     exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected a b)
-  rw [← hlen]
+  rw [← hlen, ENNReal.toReal_ofReal (walkLength_nonneg W.weight W.weight_nonneg p)]
   exact isCycle_chord_le hs p.length p rfl hp ha hb
 
 private lemma walk_cons_tail_eq {u b₁ b₂ v : V} {h₁ : W.graph.Adj u b₁} {h₂ : W.graph.Adj u b₂}
@@ -965,7 +965,7 @@ theorem circleMap_dist_eq_circleDist [Finite V] {v₀ : V} {c : W.graph.Walk v�
     circleMap_dart_decomp hs.1 s₂
   have hvia : ∀ {u₁ u₂ : V} {b₁ b₂ : ℝ}, u₁ ∈ c.support → u₂ ∈ c.support →
       circleDist L s₁ (cycCoord c u₁) ≤ b₁ → circleDist L s₂ (cycCoord c u₂) ≤ b₂ →
-      circleDist L s₁ s₂ ≤ b₁ + vertexDist W.graph W.weight u₁ u₂ + b₂ := by
+      circleDist L s₁ s₂ ≤ b₁ + (vertexDist W.graph W.weight u₁ u₂).toReal + b₂ := by
     intro u₁ u₂ b₁ b₂ hu₁ hu₂ h1 h2
     have := circleDist_le_vertexDist hs hu₁ hu₂
     rw [circleDist_symm hL s₂] at h2

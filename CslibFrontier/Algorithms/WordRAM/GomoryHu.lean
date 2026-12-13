@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -819,7 +820,8 @@ theorem exists_gomoryHu_program :
           steps + 1 ≤ C * (n + 1) ^ 6 ∧
           (∀ u, y.mem (parAddr n u.val) = (p u).val) ∧ p r = r ∧
           IsGomoryHuTree (cutWeight W) (parentGraph p) ∧
-          ∀ u, y.mem (wtAddr n u.val) = minCutBetween W u (p u) := by
+          y.mem (wtAddr n r.val) = 0 ∧
+          ∀ u, u ≠ r → (y.mem (wtAddr n u.val) : ℕ∞) = minCutBetween W u (p u) := by
   obtain ⟨R, C₀, pc, prog, frontier, _, hprog⟩ :=
     ghProg_realizes.exists_standard_init_program_state_from_words 0
   refine ⟨R, 41 * C₀ + 2, pc, by omega, prog, ?_⟩
@@ -844,7 +846,7 @@ theorem exists_gomoryHu_program :
     memoryCost_ghProg_le _
   have hp : 1 ≤ (n + 1) ^ 6 := Nat.one_le_pow _ _ (Nat.succ_pos n)
   refine ⟨y, steps, _, (gusfieldWithWeights C val r 0 (List.finRange n)).1, hruns, hhalt, ?_,
-    fun u => ?_, hroot, htree, fun u => ?_⟩
+    fun u => ?_, hroot, htree, ?_, fun u hur => ?_⟩
   · calc steps + 1
         ≤ C₀ * (memoryCost (ghProg ()) (Memory.State.init (encodeInput W r)) + 0 + 1) + 1 :=
           hbound
@@ -852,12 +854,10 @@ theorem exists_gomoryHu_program :
           Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
       _ ≤ (41 * C₀ + 2) * (n + 1) ^ 6 := by nlinarith
   · rw [hymem]; exact (hcells u).1
-  · rw [hymem]; refine (hcells u).2.trans ?_
-    change (gusfieldWithWeights C val r 0 (List.finRange n)).2 u = _
-    obtain rfl | hur := eq_or_ne u r
-    · rw [hwroot, hroot, minCutBetween_self]
-    · obtain ⟨hcut, hwt⟩ := hside u hur
-      rw [hwt]
-      exact ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
+  · rw [hymem]; exact (hcells r).2.trans hwroot
+  · rw [hymem]
+    refine (congrArg Nat.cast (hcells u).2).trans ?_
+    obtain ⟨hcut, hwt⟩ := hside u hur
+    exact (congrArg Nat.cast hwt).trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
 
 end Cslib.Algorithms.WordRAM.GomoryHu

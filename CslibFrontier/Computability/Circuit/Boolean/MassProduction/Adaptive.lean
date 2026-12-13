@@ -629,7 +629,7 @@ theorem eventually_mul_ecomplexityFrom_eval_table_le {ι β : Type*} [DecidableE
             (fun x => out (t.eval (fun i => F (addr i x))) x) id ≤
         ((P + 1) * den * 2 ^ L + P * (den - num) * L *
           (t.allQueries.card * A + p * (B * t.leafCount + 4 * t.nodeCount)) : ℕ) := by
-  filter_upwards [(fineMassProducesThrough hnd) P] with L hL
+  filter_upwards [(fineMassProducesThrough hnd).2 P] with L hL
   intro n p t F addr out A B haddr hout hk
   calc
     _ ≤ ((P * (den - num) * L : ℕ) : ℕ∞) *
@@ -656,7 +656,7 @@ theorem eventually_mul_ecomplexityFrom_oracleStep_iterate_mul_le
           ecomplexityFrom interpretation nonconstantCost (oracleStep F A U)^[q * r] id ≤
         (r * ((P + 1) * den * 2 ^ L +
           P * (den - num) * L * (2 ^ q * (a + q * s + n * (q * s + 4)))) : ℕ) := by
-  filter_upwards [(fineMassProducesThrough hnd) P] with L hL
+  filter_upwards [(fineMassProducesThrough hnd).2 P] with L hL
   intro n q r a s F A U hA hU hq
   have hk : 2 ^ q ≤ 2 ^ (num * L / den + 1) :=
     Nat.pow_le_pow_right (by decide) (hq.trans (Nat.le_add_right _ _))
@@ -692,7 +692,7 @@ theorem eventually_mul_ecomplexityFrom_oracleStep_iterate_le_of_commute
         ((P + 1) * den * 2 ^ L + P * (den - num) * L *
           (q * (q + 2) * s + (q + 1) * (q + 1) * a +
             (2 + 4 * q * (q + 1) + 4 * n * (q + 1))) : ℕ) := by
-  filter_upwards [(fineMassProducesThrough hnd) P] with L hL
+  filter_upwards [(fineMassProducesThrough hnd).2 P] with L hL
   intro n q a s F A U hcomm hA hU hq
   have hden : 0 < den := by omega
   have hexp : 2 * (num * L / (2 * den)) ≤ num * L / den := by

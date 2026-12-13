@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial time with an exact advice length
@@ -33,6 +35,7 @@ differs from the ordinary input length by a constant. This module has no circuit
 
 * `Cslib.Complexity.PWithAdvice_zero_eq_P`: no advice recovers P.
 * `Cslib.Complexity.P_subset_PWithAdvice`: ignoring advice includes P at every length bound.
+* `Cslib.Complexity.PWithAdvice.mono`: polynomial-time computable advice length bounds are monotone.
 -/
 
 public section
@@ -65,5 +68,26 @@ theorem PWithAdvice_zero_eq_P : PWithAdvice (fun _ => 0) = P encBits := by
     have hempty : advice x.length = [] := List.length_eq_zero_iff.mp (hlen x.length)
     rw [hL x, hempty, hvA]
   · exact fun hL => P_subset_PWithAdvice (fun _ => 0) hL
+
+/-- Monotonicity in the advice length when the smaller advice length is computable in polynomial
+time from the input length in unary: pad each advice string with `false` bits and truncate back to
+`f x.length` before running the original decider. -/
+theorem PWithAdvice.mono {f g : ℕ → ℕ}
+    (hf : ComputableInPolyTime f encUnary encUnary)
+    (hfg : ∀ n, f n ≤ g n) :
+    PWithAdvice f ⊆ PWithAdvice g := by
+  rintro L ⟨adv, hlen, A, ⟨v, hv, hvA⟩, hmem⟩
+  refine ⟨fun n => adv n ++ List.replicate (g n - f n) false, fun n => ?_,
+    {p | v (p.1.take (f p.2.length), p.2) = true},
+    ⟨fun p => v (p.1.take (f p.2.length), p.2), by polytime, fun _ => Iff.rfl⟩,
+    fun x => ?_⟩
+  · simp only [List.length_append, hlen n, List.length_replicate]
+    have := hfg n
+    omega
+  · rw [hmem x, hvA]
+    change v (adv x.length, x) = true ↔
+      v ((adv x.length ++ List.replicate (g x.length - f x.length) false).take (f x.length), x) =
+        true
+    rw [List.take_append_of_le_length (by rw [hlen]), List.take_of_length_le (by rw [hlen])]
 
 end Cslib.Complexity
