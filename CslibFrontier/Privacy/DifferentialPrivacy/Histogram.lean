@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 public import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 public import Mathlib.Data.Nat.Dist
 
