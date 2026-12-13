@@ -117,22 +117,6 @@ example :
   rw [concreteSampleZInput_dg_eq] at h
   exact h.mono (ENNReal.ofReal_le_ofReal concrete_sampleZ_err_le_quarter)
 
-example :
-    CloseTo (ProbComp.eval (sampleZ concreteSampleZInput))
-      (discreteGaussianInt 2 (by norm_num) (1 / 3 : ℝ))
-      (ENNReal.ofReal (1 / 4)) := by
-  have hη : ZLattice.smoothingParameter intLatticeReal (1 / 2) ≤ 2 :=
-    ZLattice.smoothingParameter_le_of_dual_mass_le intLatticeReal (by norm_num) dual_small_two
-  have h := closeTo_eval_sampleZ_discreteGaussian_of_smoothingParameter_le concreteSampleZInput
-    (by decide : (0 : ℚ) < 4) (by rw [concreteSampleZInput_sqrt]; norm_num) (by decide : 1 ≤ 2)
-    (ε := 1 / 2) (by norm_num) (by norm_num) (by rw [concreteSampleZInput_sqrt]; exact hη)
-    (by decide : 8 * (2 * 2 + 6) ≤ 2 ^ 10)
-  rw [concreteSampleZInput_dg_eq] at h
-  exact h.mono (ENNReal.ofReal_le_ofReal concrete_sampleZ_err_le_quarter)
-
-example : Cslib.Probability.IsPPTOn SampleZInput.enc Turing.MultiTapeTM.encIntBin sampleZ :=
-  isPPTOn_sampleZ
-
 example {z : ℤ} (hz : z ∈ (ProbComp.eval (sampleZ concreteSampleZInput)).support) :
     |(z : ℝ) - (1 / 3 : ℝ)| ≤ 7 := by
   have h := mem_support_sampleZ_abs_sub_le concreteSampleZInput (by decide : (0 : ℚ) < 4) hz

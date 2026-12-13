@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -212,20 +210,9 @@ theorem computableInPolyTime_search {γ : Type} {encIn : γ ↪ List Bool}
       encBool)
     (hφ : ComputableInPolyTime φ encIn encCNF) :
     ComputableInPolyTime (fun x => search (D x) (φ x)) encIn encBits := by
-  have hquery : ComputableInPolyTime (fun p : (γ × List (Literal ℕ)) × ℕ =>
-      φ p.1.1 ++ units p.1.2 ++ [[(p.2, true)]])
-      (encProd (encProd encIn (encList (encProd encNat encBool))) encNat) encCNF := by
-    unfold units encCNF
-    fun_prop
-  have hstep : ComputableInPolyTime (fun p : (γ × List (Literal ℕ)) × ℕ =>
-      selfReduceStep (D p.1.1) (φ p.1.1) p.1.2 p.2)
-      (encProd (encProd encIn (encList (encProd encNat encBool))) encNat)
-      (encList (encProd encNat encBool)) :=
-    listAppend' (fst _ _).snd' (cons' ((snd _ _).prod
-      (hD.comp ((fst _ _).fst'.prod hquery))) (const []))
   refine listToBits.comp ((map (snd encNat encBool)).comp ?_)
-  refine foldlWithInput_of_bounded_growth (const [])
-    ⟨computableInPolyTime_vars.comp hφ, hstep, inferInstance, inferInstance⟩
+  refine foldlWithInput_of_bounded_growth (encA := encNat) (encL := encList encNat) (const [])
+    ⟨by polytime, by polytime [selfReduceStep, units], inferInstance, inferInstance⟩
     (growth := fun x => 4 * (encCNF (φ x)).length + 5)
     ⟨((PolyBounded.const 4).mul hφ.polyBounded_length).add (.const 5), fun x answers v hv => ?_⟩
   have := length_encNat_le_of_mem_vars hv

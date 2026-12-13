@@ -252,29 +252,53 @@ independent trinomial polynomial stage. -/
 abbrev ReducedBotSeed (w₀ b b' k : ℕ) : Type :=
   Fin k → Fin (2 ^ reducedTrinomialDeg w₀ b b')
 
-/-- Combined seed type `ReducedTopSeed w₀ × ReducedBotSeed w₀ b b' k` for the two-stage reduced
-polynomial hash family. -/
-abbrev ReducedPolySeed (w₀ b b' k : ℕ) : Type :=
-  ReducedTopSeed w₀ × ReducedBotSeed w₀ b b' k
+/-- Combined seed for the two-stage reduced polynomial hash family: Stage 1 multiply-shift
+reduction seed `top` and Stage 2 trinomial polynomial coefficients `bot`. -/
+@[ext]
+structure ReducedPolySeed (w₀ b b' k : ℕ) where
+  /-- Stage 1 multiply-shift universe-reduction seed `α`. -/
+  top : ReducedTopSeed w₀
+  /-- Stage 2 degree-`< k` trinomial polynomial coefficients `β`. -/
+  bot : ReducedBotSeed w₀ b b' k
+
+/-- Equivalence between `ReducedPolySeed w₀ b b' k` and the product
+`ReducedTopSeed w₀ × ReducedBotSeed w₀ b b' k`. -/
+@[expose] def ReducedPolySeed.equivProd {w₀ b b' k : ℕ} :
+    ReducedPolySeed w₀ b b' k ≃ ReducedTopSeed w₀ × ReducedBotSeed w₀ b b' k where
+  toFun θ := (θ.top, θ.bot)
+  invFun := fun ⟨top, bot⟩ => ⟨top, bot⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance {w₀ b b' k : ℕ} : DecidableEq (ReducedPolySeed w₀ b b' k) :=
+  fun a b =>
+    decidable_of_iff (a.top = b.top ∧ a.bot = b.bot)
+      ⟨fun ⟨h₁, h₂⟩ => ReducedPolySeed.ext h₁ h₂, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+instance {w₀ b b' k : ℕ} : Fintype (ReducedPolySeed w₀ b b' k) :=
+  Fintype.ofEquiv _ ReducedPolySeed.equivProd.symm
+
+instance {w₀ b b' k : ℕ} : Nonempty (ReducedPolySeed w₀ b b' k) :=
+  ⟨⟨0, fun _ => 0⟩⟩
 
 /-- Two-stage hash family `reducedPolyHash U w₀ b b' k` mapping `u : Fin U` to `Fin (2 ^ b')`:
-first reduces `u` to `min w₀ (3 * b)` bits via `multiplyShiftReduced U w₀ (3 * b) θ.1`, then
-evaluates the degree-`< k` trinomial polynomial hash with coefficients `θ.2`. -/
+first reduces `u` to `min w₀ (3 * b)` bits via `multiplyShiftReduced U w₀ (3 * b) θ.top`, then
+evaluates the degree-`< k` trinomial polynomial hash with coefficients `θ.bot`. -/
 @[expose] noncomputable def reducedPolyHash (U w₀ b b' k : ℕ) (θ : ReducedPolySeed w₀ b b' k)
     (u : Fin U) : Fin (2 ^ b') :=
-  trinomialPolyHash (reducedTrinomialStep w₀ b b') k (2 ^ min w₀ (3 * b)) b' θ.2
-    (multiplyShiftReduced U w₀ (3 * b) θ.1 u)
+  trinomialPolyHash (reducedTrinomialStep w₀ b b') k (2 ^ min w₀ (3 * b)) b' θ.bot
+    (multiplyShiftReduced U w₀ (3 * b) θ.top u)
 
 /-- **Conditional `k`-wise independence on any key set where the reduction is injective**:
 for any `S : Finset (Fin U)` and any reduction seed `α : ReducedTopSeed w₀` that is injective on
 `S` (`Set.InjOn (multiplyShiftReduced U w₀ (3 * b) α) S`), the restricted bottom-seed family
-`fun (β : ReducedBotSeed w₀ b b' k) (u : S) => reducedPolyHash U w₀ b b' k (α, β) u.val` is exact
+`fun (β : ReducedBotSeed w₀ b b' k) (u : S) => reducedPolyHash U w₀ b b' k ⟨α, β⟩ u.val` is exact
 `k`-wise independent (`IsKWiseIndependentHash k`). -/
 theorem isKWiseIndependentHash_reducedPolyHash_of_injOn {U w₀ b b' k : ℕ}
     {S : Finset (Fin U)} {α : ReducedTopSeed w₀}
     (hinj : Set.InjOn (multiplyShiftReduced U w₀ (3 * b) α) (S : Set (Fin U))) :
     IsKWiseIndependentHash k
-      (fun (β : ReducedBotSeed w₀ b b' k) (u : S) => reducedPolyHash U w₀ b b' k (α, β) u.val) := by
+      (fun (β : ReducedBotSeed w₀ b b' k) (u : S) => reducedPolyHash U w₀ b b' k ⟨α, β⟩ u.val) := by
   have htr : IsKWiseIndependentHash k
       (trinomialPolyHash (reducedTrinomialStep w₀ b b') k (2 ^ min w₀ (3 * b)) b') :=
     isKWiseIndependentHash_trinomialPolyHash (two_pow_min_le_two_pow_reducedTrinomialDeg w₀ b b')
@@ -288,7 +312,7 @@ theorem map_restrict_reducedPolyHash_eq_uniform_of_injOn {U w₀ b b' k : ℕ}
     {T : Finset (Fin U)} (hT : #T ≤ k) {α : ReducedTopSeed w₀}
     (hinj : Set.InjOn (multiplyShiftReduced U w₀ (3 * b) α) (T : Set (Fin U))) :
     (PMF.uniformOfFintype (ReducedBotSeed w₀ b b' k)).map
-      (fun β => T.restrict (reducedPolyHash U w₀ b b' k (α, β))) =
+      (fun β => T.restrict (reducedPolyHash U w₀ b b' k ⟨α, β⟩)) =
       PMF.uniformOfFintype (T → Fin (2 ^ b')) := by
   classical
   ext y
@@ -299,17 +323,17 @@ theorem map_restrict_reducedPolyHash_eq_uniform_of_injOn {U w₀ b b' k : ℕ}
   rw [toReal_uniformOfFintype_map_apply]
   have hfilter :
       (univ.filter fun β : ReducedBotSeed w₀ b b' k =>
-        T.restrict (reducedPolyHash U w₀ b b' k (α, β)) = y) =
+        T.restrict (reducedPolyHash U w₀ b b' k ⟨α, β⟩) = y) =
       (univ.filter fun β : ReducedBotSeed w₀ b b' k =>
-        (univ : Finset T).restrict (fun u : T => reducedPolyHash U w₀ b b' k (α, β) u.val) =
+        (univ : Finset T).restrict (fun u : T => reducedPolyHash U w₀ b b' k ⟨α, β⟩ u.val) =
           fun u => y u.val) := by
     ext β
     simp only [mem_filter, mem_univ, true_and, funext_iff, Subtype.forall, restrict, forall_const]
   have hdens :
       ({β : ReducedBotSeed w₀ b b' k |
-        T.restrict (reducedPolyHash U w₀ b b' k (α, β)) = y} : Finset _).dens =
+        T.restrict (reducedPolyHash U w₀ b b' k ⟨α, β⟩) = y} : Finset _).dens =
       ({β : ReducedBotSeed w₀ b b' k |
-        (univ : Finset T).restrict (fun u : T => reducedPolyHash U w₀ b b' k (α, β) u.val) =
+        (univ : Finset T).restrict (fun u : T => reducedPolyHash U w₀ b b' k ⟨α, β⟩ u.val) =
           fun u => y u.val} : Finset _).dens := by
     congr 1
   rw [hdens, hk.dens_filter_restrict_eq hcard (fun u => y u.val)]
@@ -334,10 +358,11 @@ theorem coupledWithin_reducedPolyHash_restrict {U w₀ b b' k : ℕ}
         (fun θ => T.restrict (reducedPolyHash U w₀ b b' k θ)) =
       (PMF.uniformOfFintype (ReducedTopSeed w₀)).bind fun α =>
         (PMF.uniformOfFintype (ReducedBotSeed w₀ b b' k)).map
-          (fun β => T.restrict (reducedPolyHash U w₀ b b' k (α, β))) := by
-    rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
+          (fun β => T.restrict (reducedPolyHash U w₀ b b' k ⟨α, β⟩)) := by
+    rw [← PMF.uniformOfFintype_map_equiv ReducedPolySeed.equivProd.symm,
+      ← PMF.uniformOfFintype_prod, PMF.map_comp, PMF.map_bind]
     refine congrArg ((PMF.uniformOfFintype (ReducedTopSeed w₀)).bind ·) (funext fun α => ?_)
-    simp only [PMF.map_comp, Function.comp_def]
+    simp only [PMF.map_comp, Function.comp_def, ReducedPolySeed.equivProd, Equiv.coe_fn_symm_mk]
   rw [hprod]
   refine (PMF.CoupledWithin.bind_of_eq_on (G : Set (ReducedTopSeed w₀)) fun α _ hα =>
     map_restrict_reducedPolyHash_eq_uniform_of_injOn hT (mem_reducedGoodTop.mp hα)).mono ?_

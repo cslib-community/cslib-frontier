@@ -116,6 +116,28 @@ public theorem RoundRefreshTapes.read_not_mem_retained (timed : TimedRoundTapes 
     List.mem_append, List.not_mem_nil, or_false, not_or]
   exact ⟨hg0, hg1, hc, hp, ht 0, ht 1, ht 2⟩
 
+/-- The decoder's scratch ports are outside the retained registers. -/
+public theorem RoundRefreshTapes.decoder_not_mem_retained (timed : TimedRoundTapes layout)
+    (j : Fin (g + 3)) : layout.read.decoder j ∉ retained timed := by
+  let l := layout.read
+  have scanner (b : Fin 3) (hne : b ≠ 2) : l.decoder j ≠ l.guess b := by
+    intro he
+    by_cases hj : j = Fin.natAdd (g + 1) (0 : Fin 2)
+    · exact hne (l.guess.injective (he.symm.trans ((congrArg l.decoder hj).trans l.decoderSource)))
+    · exact l.decoderGuessFrame j hj ⟨b, he.symm⟩
+  exact read_not_mem_retained timed _ (Or.inl (Or.inl (Or.inr ⟨j, rfl⟩)))
+    (scanner 0 (by decide)) (scanner 1 (by decide))
+    (fun h => l.decoderAppendFrame j (l.append.carryRegisters_subset_registers h))
+
+/-- The decoded fields are temporary registers. -/
+public theorem RoundRefreshTapes.decoded_not_mem_retained (timed : TimedRoundTapes layout)
+    (j : Fin 4) : layout.read.decoded j ∉ retained timed := by
+  let l := layout.read
+  exact read_not_mem_retained timed _ (Or.inl (Or.inr ⟨j, rfl⟩))
+    (fun h => l.splitterGuessFrame j ⟨0, h.symm⟩)
+    (fun h => l.splitterGuessFrame j ⟨1, h.symm⟩)
+    (fun h => (l.readFrame _ (l.append.readFrame_of_mem_carry h)).2 ⟨j, rfl⟩)
+
 /-- A parked prefix and blank remaining advance registers prepare the next control update. -/
 public theorem RoundRefreshTapes.advanceReady_of_blank (timed : TimedRoundTapes layout)
     (c : Cfg K Bool Unit input) (d : Desc) (prior : List ℕ)
@@ -644,26 +666,14 @@ public theorem RoundRefreshTapes.continuingCfg_decoderReady (timed : TimedRoundT
       HoldsRegisterWords layout.read.decoded after (fun _ => []) := by
   intro after
   let l := layout.read
-  have preserve (i) (hi : i ∈ l.registers) (hg0 : i ≠ l.guess 0) (hg1 : i ≠ l.guess 1)
-      (hc : i ∉ l.append.carryRegisters) :
+  have preserve (i) (hi : i ∈ l.registers) (hn : i ∉ retained timed) :
       after.workTapes i = tapeOfList [] ∧ after.workTapePos i = 0 := by
-    have hn := RoundRefreshTapes.read_not_mem_retained timed i hi hg0 hg1 hc
     obtain ⟨hw, hh⟩ := hblank i hi hn
     exact reset.refreshedCfg_blank timed hscratch c d q reads start rows prior i hn hw hh
-  have decoderGuess (j : Fin (g + 3)) (k : Fin 3) (hk : k ≠ 2) : l.decoder j ≠ l.guess k := by
-    intro he
-    by_cases hj : j = Fin.natAdd (g + 1) (0 : Fin 2)
-    · exact hk (l.guess.injective (he.symm.trans ((congrArg l.decoder hj).trans l.decoderSource)))
-    · exact l.decoderGuessFrame j hj ⟨k, he.symm⟩
   have decoder (j : Fin (g + 3)) :=
-    preserve (l.decoder j) (Or.inl (Or.inl (Or.inr ⟨j, rfl⟩)))
-      (decoderGuess j 0 (by decide)) (decoderGuess j 1 (by decide))
-      (fun h => l.decoderAppendFrame j (l.append.carryRegisters_subset_registers h))
+    preserve (l.decoder j) (Or.inl (Or.inl (Or.inr ⟨j, rfl⟩))) (decoder_not_mem_retained timed j)
   have fields (j : Fin 4) :=
-    preserve (l.decoded j) (Or.inl (Or.inr ⟨j, rfl⟩))
-      (fun h => l.splitterGuessFrame j ⟨0, h.symm⟩)
-      (fun h => l.splitterGuessFrame j ⟨1, h.symm⟩) (fun h =>
-        (l.readFrame _ (l.append.readFrame_of_mem_carry h)).2 ⟨j, rfl⟩)
+    preserve (l.decoded j) (Or.inl (Or.inr ⟨j, rfl⟩)) (decoded_not_mem_retained timed j)
   exact ⟨⟨fun j => (decoder j).1, fun j => (decoder j).2⟩,
     ⟨fun j => (fields j).1, fun j => (fields j).2⟩⟩
 
@@ -1007,19 +1017,11 @@ public theorem exists_refreshingTimedTranscriptRound :
     · rw [idle _ (hinvalid bits hb hv).2.1]
       exact ⟨rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
   let source := Config.emptyOracleEquiv.symm (before.withState (some round.initial))
-  let post (p : Cfg K Bool Q input) := (run (p.withState (none : Option Unit))).withState
-    (none : Option Unit)
-  have hpost (p : Cfg K Bool Q input) (hp : p ∈ round.runList (T d) source.tapes) :
-      guard.runFrom (p.withState (some guard.q₀)) (1 + extra (descLen d)) =
-        (post p).withState none := by
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hp)
-    change run (endpoint bits) = (finish bits).withState none
-    exact Cfg.ext (finishSpec bits hb).1 rfl rfl rfl rfl
-  have hseq := haltsWithin_runList_seq_ofDeterministic guard source hnon hhalt post hpost
-  refine ⟨staged, finish, hseq.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · change (runList _ _ (Sequential.left (ofDeterministic guard) source).tapes).Perm _
-    rw [hseq.2]
-    exact (hperm.map _).trans (by rw [List.map_map]; rfl)
+  have hseq := haltsWithin_runList_perm_seq_ofDeterministic guard source hnon hhalt hperm
+    finish (fun bits hb => by
+      change run (endpoint bits) = (finish bits).withState none
+      exact Cfg.ext (finishSpec bits hb).1 rfl rfl rfl rfl)
+  refine ⟨staged, finish, hseq.1, hseq.2, ?_, ?_, ?_, ?_, ?_⟩
   · intro bits hb
     exact ((finishSpec bits hb).2.2 _ (fun h => (reset.protects _ h).2.2.1 rfl)).2.trans
       (hfuel bits hb)

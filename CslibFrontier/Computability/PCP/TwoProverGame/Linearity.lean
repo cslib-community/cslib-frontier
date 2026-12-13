@@ -222,7 +222,7 @@ instance (s : Fin 3 × (n → Bool) × (n → Bool)) (γ : Bool) (r : Bool × Bo
 linearity test. -/
 theorem commutingWinProb_linearityGame {𝒜 : Type*} [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜]
     [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+    [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
     (S : CommutingStrategy (n → Bool) ((n → Bool) × (n → Bool)) Bool (Bool × Bool) 𝒜) :
     (linearityGame n).commutingWinProb S = S.linearityTestProb := by
   rw [SeededGame.commutingWinProb_eq_expect_of_uniform _ rfl, CommutingStrategy.linearityTestProb]

@@ -63,19 +63,21 @@ source witness. Old port 2 is hidden at auxiliary zero, old ports 1 and 3 coinci
 other free and auxiliary labels retain exactly their specified layout. -/
 noncomputable def GadgetWitness.normalizationCap {n : ℕ} (_large : 2 ≤ n)
     {R : Set (Fin (n + 4) → Bool)} {g : PPGadget arity sem R}
-    (w : GadgetWitness g) : GadgetWitness (g.substitute capPort) := by
+    (w : GadgetWitness g) : GadgetWitness (g.substitute capPort) :=
   let h := (w.project (2 : Fin (n + 4))).normalizationZero (1 : Fin (n + 3))
-  have hb : ((g.project (2 : Fin (n + 4))).relabelFree
-      (zeroPort (1 : Fin (n + 3)))).body = (g.substitute capPort).body := by
-    change (g.body.relabel (PPGadget.substitutePort g.numAux
-      (PPGadget.hidePort (2 : Fin (n + 4))))).relabel
-        (Sum.map (zeroPort (1 : Fin (n + 3))) id) =
-          g.body.relabel (PPGadget.substitutePort g.numAux capPort)
-    simp only [CSP.relabel, List.map_map]
-    apply List.map_congr_left
-    rintro ⟨r, scope⟩ _
-    simp only [Function.comp_apply, Constraint.relabel, List.map_map, Function.comp_def,
-      capPort_project_zero]
-  exact ⟨h.certificate, by rw [← hb]; exact h.accepted⟩
+  ⟨h.certificate, by
+    have hb : ((g.project (2 : Fin (n + 4))).relabelFree
+        (zeroPort (1 : Fin (n + 3)))).body = (g.substitute capPort).body := by
+      change (g.body.relabel (PPGadget.substitutePort g.numAux
+        (PPGadget.hidePort (2 : Fin (n + 4))))).relabel
+          (Sum.map (zeroPort (1 : Fin (n + 3))) id) =
+            g.body.relabel (PPGadget.substitutePort g.numAux capPort)
+      simp only [CSP.relabel, List.map_map]
+      apply List.map_congr_left
+      rintro ⟨r, scope⟩ _
+      simp only [Function.comp_apply, Constraint.relabel, List.map_map, Function.comp_def,
+        capPort_project_zero]
+    rw [← hb]
+    exact h.accepted⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

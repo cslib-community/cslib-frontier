@@ -5,25 +5,114 @@ Authors: OpenAI, Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
-public import CslibFrontierTests.Computability.Complexity.FineGrained.CountingSparsifyPolyTime
+import CslibFrontier.Computability.Complexity.FineGrained.CountingEndpoint
+import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
+import CslibFrontier.Computability.Complexity.FineGrained.CountingTreeBound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Init
 
 /-!
-# Tests for depth-first counting-sparsification search
+# Counting Sparsification Concrete Execution, Tree Bound, and Workspace Tests
 
-Concrete execution trace and edge-case tests for `Cslib.Complexity.CountingSparsify` and
-`Cslib.Logic.PL.ClauseSet.Sparsification.CountingBranchingRule`:
-* Step-by-step stack and accumulator trace of `CountingSparsify.step` on `flowerWithTautology`
-  (showing the `2 ^ (n - ψ.numVars)` unused-variable weighting on the unit heart leaf
-  `[[(0, true)]]` contributing `2 ^ (3 - 1) * 1 = 4` and the 3-unit petal/negated-heart leaf
-  contributing `2 ^ (3 - 3) * 1 = 1` for a total of `5 = flowerWithTautology.modelCount`);
-* Full `CountingSparsify.search` evaluation on `flowerWithTautology`, the empty formula `[]` (at
-  `k = 0` and `k = 2`), the empty-clause formula `[[]]`, and formulas exceeding width `k`.
+Consolidated dense relabeling, step-by-step search trace, `encState` guard, tree bound, and
+workspace tests.
 -/
 
-public section
+set_option linter.privateModule false
+namespace Cslib.Complexity.Tests
+
+open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification Turing.MultiTapeTM
+
+/-! ### 1. Concrete dense-relabeling vs compaction checks -/
+
+/-- A concrete formula whose variable occurrences `[10, 10, 20, 5]` have a duplicate before `20` and
+non-monotone variable numbers. -/
+def gappedFormula : CNF ℕ :=
+  [[(10, true), (10, true)], [(20, false), (5, true)]]
+
+/-- `CNF.compact` uses first occurrence positions in `vars`, leaving a gap at `1` (`[0, 2, 3]`). -/
+example : gappedFormula.compact = [[(0, true), (0, true)], [(2, false), (3, true)]] := by
+  decide
+
+/-- `CNF.denseRelabel` uses indices in `distinctVars`, producing dense indices `[0, 1, 2]`. -/
+example : gappedFormula.denseRelabel = [[(0, true), (0, true)], [(1, false), (2, true)]] := by
+  decide
+
+example : gappedFormula.denseRelabel.distinctVars = List.range gappedFormula.numVars :=
+  CNF.distinctVars_denseRelabel gappedFormula
+
+example : gappedFormula.denseRelabel.modelCountOn (Finset.range gappedFormula.numVars) =
+    gappedFormula.modelCount :=
+  CNF.modelCountOn_denseRelabel gappedFormula
+
+/-- Edge cases: empty formula and empty-clause formula at `k = 0` and `k = 1`. -/
+example : CNF.denseRelabel ([] : CNF ℕ) = [] := rfl
+example : CNF.denseRelabel ([[]] : CNF ℕ) = [[]] := rfl
+example : CNF.denseRelabel ([] : CNF ℕ) ∈ KSAT 0 ↔ ([] : CNF ℕ) ∈ KSAT 0 :=
+  CNF.denseRelabel_mem_KSAT_iff
+example : CNF.denseRelabel ([[]] : CNF ℕ) ∈ KSAT 1 ↔ ([[]] : CNF ℕ) ∈ KSAT 1 :=
+  CNF.denseRelabel_mem_KSAT_iff
+
+/-! ### 2. Concrete list-level counting sparsification checks -/
+
+/-- A 2-CNF formula with a tautological clause `[(0, true), (0, false)]` and a size-2 flower of
+2-clauses sharing the heart `[(0, true)]`. -/
+def flowerWithTautology : CNF ℕ :=
+  [[(0, true), (0, false)], [(0, true), (1, true)], [(0, true), (2, false)]]
+
+/-- `removeTautologies` drops the tautological clause and keeps the two nontautological clauses. -/
+example : removeTautologies flowerWithTautology =
+    [[(0, true), (1, true)], [(0, true), (2, false)]] := by
+  decide
+
+/-- `countingNormalize` produces a `CountingNormalized 2` formula with the same 3-variable model
+count. -/
+example : CountingNormalized 2 (countingNormalize flowerWithTautology) :=
+  countingNormalized_countingNormalize (by decide)
+
+example : (countingNormalize flowerWithTautology).modelCountOn (Finset.range 3) =
+    flowerWithTautology.modelCountOn (Finset.range 3) :=
+  modelCountOn_countingNormalize flowerWithTautology (Finset.range 3)
+
+/-- At threshold `M = 2` (`θ 1 = 2`), `choice (countingThreshold 2) 2` selects the heavy heart
+`[(0, true)]` at clause size `2`. -/
+example : choice (countingThreshold 2) 2 (countingNormalize flowerWithTautology) =
+    (2, [(0, true)]) := by
+  decide
+
+/-- The `false` (A) branch reduces to the unit heart `[[(0, true)]]`, while the `true` (B) branch
+introduces the petals `[[(1, true)], [(2, false)]]` and the negated-heart unit `[[(0, false)]]`. -/
+example : countingNext (countingThreshold 2) 2 (countingNormalize flowerWithTautology) false =
+    [[(0, true)]] := by
+  decide
+
+example : countingNext (countingThreshold 2) 2 (countingNormalize flowerWithTautology) true =
+    [[(1, true)], [(2, false)], [(0, false)]] := by
+  decide
+
+/-- Both counting children preserve `CountingNormalized 2` and partition the 5 satisfying
+assignments on `{0, 1, 2}` into `4 + 1 = 5`. -/
+example : CountingNormalized 2
+    (countingNext (countingThreshold 2) 2 (countingNormalize flowerWithTautology) true) :=
+  countingNormalized_countingNext (countingThreshold 2) (by decide)
+    (countingNormalized_countingNormalize (by decide)) true
+
+example : (countingNormalize flowerWithTautology).modelCountOn (Finset.range 3) =
+    CNF.modelCountOn
+      (countingNext (countingThreshold 2) 2 (countingNormalize flowerWithTautology) false)
+      (Finset.range 3) +
+    CNF.modelCountOn
+      (countingNext (countingThreshold 2) 2 (countingNormalize flowerWithTautology) true)
+      (Finset.range 3) :=
+  modelCountOn_countingNext
+    (countingNormalized_countingNormalize (k := 2) (by decide)).toNormalized (Finset.range 3)
+
+end Cslib.Complexity.Tests
 
 namespace Cslib.Complexity.Tests
 
@@ -161,3 +250,162 @@ example :
   exact_mod_cast h
 
 end Cslib.Complexity.Tests
+
+namespace Cslib.Complexity.CountingTreeBoundTests
+
+open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification Cslib.Logic.PL.ClauseSet.Sparsification
+open Cslib.Logic.PL.CNF (normalizeDeclaredLeaf)
+open Cslib.Complexity.CountingSparsify Turing.MultiTapeTM
+
+/-- Concrete `countingDepthCoeff` and `countingBChoiceCoeff` values and unconditional
+`CountingTreeBound` witnesses across `K = 1, 2, 3`. -/
+example :
+    countingDepthCoeff 1 2 = 0 ∧
+    countingBChoiceCoeff 1 = 0 ∧
+    countingDepthCoeff 2 2 = 4 ∧
+    countingBChoiceCoeff 2 = 4 ∧
+    countingDepthCoeff 3 2 = 28 ∧
+    countingBChoiceCoeff 3 = 16 ∧
+    Nonempty (CountingTreeBound 2 1 1 (countingDepthCoeff 1 2) (by decide) (by decide)) ∧
+    -- The 2-CNF budget is 4 * Nat.clog 2 (4 * 4 * 64) = 40 ≤ 64.
+    Nonempty (CountingTreeBound 64 2 1 (countingDepthCoeff 2 64) (by decide) (by decide)) ∧
+    -- The 3-CNF budget is 16 * Nat.clog 2 (4 * 6148 * 512) = 384 ≤ 512.
+    Nonempty (CountingTreeBound 512 3 1 (countingDepthCoeff 3 512) (by decide) (by decide)) ∧
+    Nonempty (CountingTreeBound (countingThresholdBase 3 1) 3 1
+      (countingDepthCoeff 3 (countingThresholdBase 3 1))
+      ((by decide : 1 ≤ 2).trans (two_le_countingThresholdBase 3 1)) (by decide)) :=
+  ⟨by decide, by decide, by decide, by decide, by decide, by decide,
+    ⟨countingTreeBound_of_budget (by decide) (by decide) (by decide) (by decide) (by decide)⟩,
+    ⟨countingTreeBound_of_budget (by decide) (by decide) (by decide) (by decide) (by decide)⟩,
+    ⟨countingTreeBound_of_budget (by decide) (by decide) (by decide) (by decide) (by decide)⟩,
+    ⟨countingTreeBound_countingThresholdBase (by decide) (by decide)⟩⟩
+
+/-- Model-count correctness of `CountingSparsify.search` on 3-CNF at `(M, K, k, B) = (512, 3, 3, 1)`
+without an external `CountingTreeBound` hypothesis. -/
+example {g : CNF ℕ → ℕ}
+    (hg : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ 3) →
+      isSparse (countingThreshold 512) 3 ψ = true → g ψ = ψ.modelCount)
+    {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
+    search 512 3 3 1 g φ = φ.modelCount :=
+  search_eq_modelCount_of_budget (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) hg hφ
+
+/-! ### Acceptance controls for `searchDeclaredWith` and `normalizeDeclaredLeaf` -/
+
+/-- Exact occurring-variable leaf counter for concrete test evaluation. -/
+def occurringLeafCounter : ℕ × CNF ℕ → ℕ :=
+  fun x => x.2.modelCount
+
+/-- Exact declared-range (`Finset.range N`) leaf counter for concrete test evaluation. -/
+def declaredLeafCounter : ℕ × CNF ℕ → ℕ :=
+  fun x => x.2.modelCountOn (Finset.range x.1)
+
+/-- Acceptance controls for `searchDeclaredWith` and `normalizeDeclaredLeaf` across `N = 0, 1, 3`,
+unit clauses, unnormalized vs normalized declared counts, empty/tautological clauses, and
+out-of-range / excessive-width rejections. -/
+example :
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      (normalizeDeclaredLeaf id declaredLeafCounter) 0 [] = 1 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      (normalizeDeclaredLeaf id declaredLeafCounter) 3 [] = 8 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      (normalizeDeclaredLeaf id declaredLeafCounter) 1 [[(0, true)]] = 1 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      (normalizeDeclaredLeaf id declaredLeafCounter) 3 [[(0, true)]] = 4 ∧
+    -- Without normalization the declared count 4 hits the internal cap 2^1 = 2,
+    -- then scaling by 2^(3 - 1) = 4 gives 8. Normalization gives internal count 1
+    -- and the exact declared count 4, including the two unused variables.
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      declaredLeafCounter 3 [[(0, true)]] = 8 ∧
+    CNF.modelCountOn [[(0, true)]] (Finset.range 3) = 4 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      (normalizeDeclaredLeaf id declaredLeafCounter) 3 [[]] = 0 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      (normalizeDeclaredLeaf id declaredLeafCounter) 3 [[(0, true), (0, false)]] = 8 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      occurringLeafCounter 3 [[(3, true)]] = 0 ∧
+    searchDeclaredWith id (fun _ => 2) (fun _ => 1) 2 2
+      occurringLeafCounter 3 [[(0, true), (1, true), (2, true)]] = 0 := by
+  decide
+
+end Cslib.Complexity.CountingTreeBoundTests
+
+namespace Cslib.Complexity.Tests.CountingWorkspace
+
+open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification Turing.MultiTapeTM
+open CountingSparsify
+
+/-- Diagnostic leaf output: reject an empty clause, otherwise return one. -/
+def leafProbe (ψ : CNF ℕ) : ℕ := if ψ.any List.isEmpty then 0 else 1
+
+private theorem probe_certificate (q : CNF ℕ → ℕ) :
+    ∃ d, ComputableInO leafProbe encCNF encNat
+      (fun ψ => 2 ^ q ψ * ((encCNF ψ).length + 1) ^ d)
+      (fun ψ => ((encCNF ψ).length + 1) ^ d) := by
+  have hp : ComputableInPolyTime leafProbe encCNF encNat := by
+    unfold leafProbe encCNF
+    fun_prop
+  obtain ⟨d, e, h⟩ := hp.exists_degree
+  exact ⟨d, (h.inO.mono_le
+    (fun ψ => Nat.le_mul_of_pos_left _ (Nat.two_pow_pos (q ψ))) (fun _ => le_rfl))⟩
+
+/-- No tree or machine premise is assumed: the width-one tree bound and the concrete leaf
+certificate provide a single native search certificate with polynomial workspace. The supplied
+leaf time allowance is `2 ^ ψ.length * (|encCNF ψ| + 1) ^ d`. -/
+example : ∃ T S : CNF ℕ → ℕ,
+    ComputableInO (search 2 1 1 1 leafProbe) encCNF encNat T S ∧
+      PolyBounded (fun ψ : CNF ℕ => (encCNF ψ).length) S := by
+  obtain ⟨d, h⟩ := probe_certificate List.length
+  have ht (ψ : CNF ℕ) :
+      ((2 ^ ψ.length * ((encCNF ψ).length + 1) ^ d : ℕ) : ℝ) ≤
+        1 * (2 ^ ((1 : ℝ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ d) + 1 := by
+    simp only [one_mul, Real.rpow_natCast, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      Nat.cast_add, Nat.cast_one]
+    linarith
+  obtain ⟨T, S, _, _, hTS, hS, _⟩ := exists_computableInO_search_polySpace
+    (by decide : 1 ≤ 2) (by decide : 1 ≤ 1) (by decide : 2 ≤ 2) (k := 1) le_rfl
+    (countingTreeBound_one (by decide) 1 1) h
+    (fun ψ _ _ => by unfold leafProbe; split_ifs <;> simp [Nat.one_le_two_pow])
+    (by norm_num : (0 : ℝ) ≤ 1) (c := 1) (e := d)
+    (fun ψ _ _ => by simpa only [Nat.cast_one] using ht ψ)
+    (a := 1) (b := d) (fun _ _ _ => by simp)
+  exact ⟨T, S, hTS, hS⟩
+
+/-- The same native diagnostic passes through the existing dense compiler and width guard with
+an exponential allowance in the number of variables and a separate polynomial workspace. -/
+example : ∃ T S : CNF ℕ → ℕ,
+    ComputableInO (guardOccurrenceCounter 2 leafProbe) encCNF encNat T S ∧
+      PolyBounded (fun ψ : CNF ℕ => (encCNF ψ).length) S := by
+  obtain ⟨d, h⟩ := probe_certificate CNF.numVars
+  have ht (ψ : CNF ℕ) :
+      ((2 ^ ψ.numVars * ((encCNF ψ).length + 1) ^ d : ℕ) : ℝ) ≤
+        1 * (2 ^ ((1 : ℝ) * ψ.numVars) * (((encCNF ψ).length : ℝ) + 1) ^ d) + 1 := by
+    simp only [one_mul, Real.rpow_natCast, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      Nat.cast_add, Nat.cast_one]
+    linarith
+  obtain ⟨T, S, _, _, hTS, hS, _⟩ :=
+    exists_computableInO_guardOccurrenceCounter_polySpace_of_promise (by decide : 2 ≤ 2)
+      h (by norm_num : (0 : ℝ) ≤ 1) (c := 1) (e := d)
+      (fun ψ _ _ _ => by simpa only [Nat.cast_one] using ht ψ)
+      (a := 1) (b := d) (fun _ _ _ _ => by simp)
+  exact ⟨T, S, hTS, hS⟩
+
+/-- Width guards, declared-variable normalization, terminal stack stability, encoded label-size
+distinction, and diagnostic vs. exact model-count comparison. -/
+example :
+    search 2 1 1 1 leafProbe [[(7, true)], [(99, true), (99, false)]] = 0 ∧
+    search 2 2 2 1 leafProbe [[(7, true)], [(99, true), (99, false)]] = 2 ∧
+    (step 2 2 leafProbe)^[3] (init 2 flowerWithTautology) = ⟨3, [], 5⟩ ∧
+    (step 2 2 leafProbe)^[4] (init 2 flowerWithTautology) = ⟨3, [], 5⟩ ∧
+    search 2 2 2 2 leafProbe flowerWithTautology = 5 ∧
+    search 2 1 0 1 leafProbe ([] : CNF ℕ) = 1 ∧
+    search 2 1 0 1 leafProbe ([[]] : CNF ℕ) = 0 ∧
+    search 2 1 0 1 leafProbe [[(1000, true)]] = 0 ∧
+    (CNF.numVars [[(0, true)]] = CNF.numVars [[(1000, true)]] ∧
+      (encCNF [[(0, true)]]).length < (encCNF [[(1000, true)]]).length) ∧
+    (leafProbe [[(0, true), (1, true)]] = 1 ∧
+      CNF.modelCount [[(0, true), (1, true)]] = 3) :=
+  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+   by decide, by decide⟩
+
+end Cslib.Complexity.Tests.CountingWorkspace

@@ -480,7 +480,7 @@ theorem IsVPolytope.isHPolytope {P : Set E} (hP : IsVPolytope P) : IsHPolytope P
     rw [← hS.coe_toFinset, mem_convexHull_iff_coords eE eS]
     simp only [mem_ofPred_eq, Set.mem_range, forall_exists_index, forall_apply_eq_imp_iff, ℓ,
       FunLike.coe_sub, Pi.sub_apply, LinearMap.coe_toAffineMap, LinearMap.coe_comp,
-      Function.comp_apply, LinearEquiv.coe_coe, Matrix.mulVecLin_apply, LinearMap.coe_proj,
+      Function.comp_apply, LinearEquiv.coe_toLinearMap, Matrix.mulVecLin_apply, LinearMap.coe_proj,
       Function.eval, AffineMap.const_apply, sub_nonpos]
     exact ⟨fun ⟨w, hw⟩ => (hproj (eE x)).1 ⟨w, (hsys (eE x) w).2 hw⟩,
       fun hle => let ⟨w, hw⟩ := (hproj (eE x)).2 hle; ⟨w, (hsys (eE x) w).1 hw⟩⟩

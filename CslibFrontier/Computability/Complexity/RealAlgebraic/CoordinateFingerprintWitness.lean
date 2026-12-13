@@ -10,12 +10,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Fixed-width coordinate fingerprint witnesses
@@ -96,20 +96,22 @@ theorem decodeCoordinateFingerprint_bounded (D : ℕ) (word : List Bool) (i : �
   refine ⟨hmin, hmax, Nat.mod_lt _ (by omega), ?_⟩
   split_ifs <;> simpa only [Int.natAbs_neg, Int.natAbs_natCast]
 
+attribute [local fun_prop] binary_mul' binary_mod' binary_max'
+
 /-- Compute the common modulus bound in binary polynomial time. -/
+@[local fun_prop]
 theorem CoordinateFingerprint.modulusBound_polyTime {α : Type}
     {enc : α ↪ List Bool} {D : α → ℕ}
     (hD : ComputableInPolyTime D enc encNat) :
-    ComputableInPolyTime (fun w => modulusBound (D w)) enc encNat :=
-  binary_mul' (.const 2) (binary_add' (binary_pow' hD (.const 3)) (.const 2))
+    ComputableInPolyTime (fun w => modulusBound (D w)) enc encNat := by
+  polytime [modulusBound]
 
+@[local fun_prop]
 private theorem entry_polyTime {α : Type} {enc : α ↪ List Bool}
     {word : α → List Bool} {i : α → ℕ}
     (hw : ComputableInPolyTime word enc encBits) (hi : ComputableInPolyTime i enc encNat)
-    (offset : ℕ) : ComputableInPolyTime (fun w => entry (word w) (i w) offset) enc encNat :=
-  let hdata := (fst (encList encNat) encBits).comp
-    ((Decoder.pair (Decoder.list Decoder.nat) Decoder.bits).computableInPolyTime.comp hw)
-  listGetD_binary 0 hdata (binary_add' (binary_mul' (.const 3) hi) (.const offset))
+    (offset : ℕ) : ComputableInPolyTime (fun w => entry (word w) (i w) offset) enc encNat := by
+  polytime [entry, entries]
 
 /-- Reading the bounded modulus costs polynomial time in the word and binary coordinate index. -/
 theorem decodeCoordinateFingerprint_modulus_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -117,10 +119,8 @@ theorem decodeCoordinateFingerprint_modulus_polyTime {α : Type} {enc : α ↪ L
     (hD : ComputableInPolyTime D enc encNat) (hi : ComputableInPolyTime i enc encNat)
     (hw : ComputableInPolyTime word enc encBits) :
     ComputableInPolyTime (fun w => (decodeCoordinateFingerprint (D w) (word w) (i w)).modulus)
-      enc encNat :=
-  binary_add' (.const 3)
-    (binary_mod' (entry_polyTime hw hi 0)
-      (binary_sub' (CoordinateFingerprint.modulusBound_polyTime hD) (.const 2)))
+      enc encNat := by
+  polytime [decodeCoordinateFingerprint, normalize, normalizeModulus]
 
 /-- Reading the bounded modular-power parameter takes polynomial time. -/
 theorem decodeCoordinateFingerprint_parameter_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -138,14 +138,9 @@ theorem decodeCoordinateFingerprint_target_polyTime {α : Type} {enc : α ↪ Li
     (hw : ComputableInPolyTime word enc encBits) :
     ComputableInPolyTime (fun w => (decodeCoordinateFingerprint (D w) (word w) (i w)).target)
       enc encIntBin := by
-  have hraw := entry_polyTime hw hi 2
-  have hμ := decodeCoordinateFingerprint_modulus_polyTime hD hi hw
-  have hbound := binary_add' (binary_mul' hD hμ) (.const 1)
-  have hmag := intBin_natCast.comp (binary_mod' (binary_div' hraw (.const 2)) hbound)
-  have hparity := decide_eq' (binary_mod' hraw (.const 2)) (.const 0)
-  have h := ite' hparity hmag (intBin_neg.comp hmag)
-  simpa only [decodeCoordinateFingerprint, normalize, Function.comp_apply, decide_eq_true_eq]
-    using h
+  unfold decodeCoordinateFingerprint normalize
+  refine ite_decide (by polytime)
+    (by polytime [normalizeModulus]) (by polytime [normalizeModulus])
 
 private def entryBound (D : ℕ) : ℕ := max (modulusBound D) (2 * (D * modulusBound D) + 1)
 
@@ -158,12 +153,7 @@ theorem coordinateFingerprintWitnessWidth_polyTime {α : Type} {enc : α ↪ Lis
     {D n : α → ℕ} (hD : ComputableInPolyTime D enc encNat)
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun w => coordinateFingerprintWitnessWidth (D w) (n w)) enc encUnary := by
-  have hU := CoordinateFingerprint.modulusBound_polyTime hD
-  have htarget := binary_add' (binary_mul' (.const 2) (binary_mul' hD hU)) (.const 1)
-  have hsize := binary_size.comp (binary_max' hU htarget)
-  have hentry := unary_add' (unary_mul' (.const 2) hsize) (.const 1)
-  exact unary_add' (unary_mul' (.const 2) (unary_mul' (unary_mul' (.const 3) hn) hentry))
-    (.const 1)
+  polytime [coordinateFingerprintWitnessWidth, entryBound]
 
 private theorem normalize_complete (D : ℕ) (f : CoordinateFingerprint) (hf : f.Bounded D) :
     ∃ r g t : ℕ, r ≤ entryBound D ∧ g ≤ entryBound D ∧ t ≤ entryBound D ∧

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.TwoMask
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 
 /-!
 # Integrated actual full-rank clipped tails

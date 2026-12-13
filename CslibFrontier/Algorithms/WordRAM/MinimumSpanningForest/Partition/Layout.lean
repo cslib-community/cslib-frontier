@@ -477,6 +477,10 @@ namespace PartLayout
 @[expose] def toEnv {w n : ℕ} (L : PartLayout w n) : PartEnv :=
   ⟨n, L.es.length, L.edgeBase, L.maxsize, L.offBase, L.adjBase, L.bufBase⟩
 
+/-- Empty Soft-Heap handle anchored at `L`'s item and node pools with counts `(ic, nc)`. -/
+@[expose] def emptySH {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) : SHHandle :=
+  ⟨L.itemBase, L.nodeBase, 0, ic, nc, partRankThreshold⟩
+
 /-- Bounds on addresses inside `InSHPool ic nc capI capN h`. -/
 theorem inSHPool_bounds {ic nc capI capN : ℕ} {h : SHHandle} {x : ℕ}
     (hx : InSHPool ic nc capI capN h x) :
@@ -499,12 +503,32 @@ theorem inSHPool_lt_bufBase {w n ic nc : ℕ} (L : PartLayout w n)
 /-- Input edges end below `L.itemBase`. -/
 theorem edge_lt_itemBase {w n : ℕ} (L : PartLayout w n) :
     L.edgeBase + 4 * L.es.length ≤ L.itemBase := by
-  have := L.hin_lt; have := L.hoff_ge; have := L.hoff_adj; have := L.hadj_it; omega
+  have := L.hin_lt
+  have := L.hoff_ge
+  have := L.hoff_adj
+  have := L.hadj_it
+  omega
 
 /-- CSR offsets and adjacency lie below `L.itemBase`. -/
 theorem csr_lt_itemBase {w n : ℕ} (L : PartLayout w n) :
     L.offBase + n + 1 ≤ L.adjBase ∧ L.adjBase + 4 * L.es.length ≤ L.itemBase :=
   ⟨L.hoff_adj, L.hadj_it⟩
+
+/-- Input edges end below `L.bufBase`. -/
+theorem edge_lt_bufBase {w n : ℕ} (L : PartLayout w n) :
+    L.edgeBase + 4 * L.es.length ≤ L.bufBase := by
+  have := L.edge_lt_itemBase
+  have := L.hit_nd
+  have := L.hnd_buf
+  omega
+
+/-- CSR offsets and adjacency lie below `L.bufBase`. -/
+theorem csr_lt_bufBase {w n : ℕ} (L : PartLayout w n) :
+    L.offBase + n + 1 ≤ L.adjBase ∧ L.adjBase + 4 * L.es.length ≤ L.bufBase := by
+  have h1 := L.csr_lt_itemBase
+  have := L.hit_nd
+  have := L.hnd_buf
+  exact ⟨h1.1, by omega⟩
 
 /-- If `m₂` agrees with `m₁` on `[0, L.itemBase)`, then `HoldsIndexedEdges L.edgeBase L.es` and
 `HoldsUndirCSR L.offBase L.adjBase L.es` transfer from `m₁` to `m₂`. -/

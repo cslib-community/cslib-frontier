@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Declarations
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.ContractionGenus
-import CslibFrontier.Foundations.GroupTheory.Perm.InsertTwo
+import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
 import Mathlib.SetTheory.Cardinal.Finite

@@ -12,9 +12,12 @@ public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -41,6 +44,8 @@ distributions (`PMF`):
   `I(A; T) + I(B; T) ≤ I((A, B); T)` whenever `I(A; B) = 0`.
 * `Cslib.Probability.MutualInformation.mutualInfo_pi_ge_sum`: direct sum
   `∑ i, I(W i; T) ≤ I(W; T)` for independent product laws.
+* `Cslib.Probability.MutualInformation.ofReal_natCast_mul_le_tsum_sum_of_coord_avg`:
+  averaging and `ENNReal.ofReal` lifting for bounded superadditive coordinate costs over a `PMF`.
 * `Cslib.Probability.MutualInformation.dist_sq_div_two_le_mutualInfo_bool`:
   `dist(P₀, P₁)² / 2 ≤ I(B; T)` via Pinsker's inequality.
 -/
@@ -94,10 +99,8 @@ private theorem map_head_tail_pi {n : ℕ} {δ : Fin (n + 1) → Type*} [∀ i, 
     (p : ∀ i, PMF (δ i)) :
     (PMF.pi p).map (fun w => (w 0, Fin.tail w)) =
       (p 0).bind fun a => (PMF.pi fun j : Fin n => p j.succ).map (a, ·) := by
-  rw [PMF.pi_fin_succ_dep p, PMF.map_bind]
-  refine congrArg (p 0).bind (funext fun a => ?_)
-  rw [PMF.map_comp]
-  rfl
+  rw [PMF.pi_fin_succ_dep p]
+  pmf_swap
 
 /-- Direct sum for mutual information: if the law of `W : Ω → ∀ i : Fin n, δ i` is an independent
 product `PMF.pi p`, then `∑ i, I(W i; T) ≤ I(W; T)`. -/
@@ -115,24 +118,15 @@ theorem mutualInfo_pi_ge_sum {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ
     let Wtail : Ω → ∀ j : Fin n, δ j.succ := fun ω => Fin.tail (W ω)
     have hind_law : (ν.map fun ω => (W₀ ω, Wtail ω)) =
         (p 0).bind fun a => (PMF.pi fun j : Fin n => p j.succ).map (a, ·) := by
-      have hcomp : (ν.map fun ω => (W₀ ω, Wtail ω)) =
-          (ν.map W).map (fun w => (w 0, Fin.tail w)) := by
-        rw [PMF.map_comp]
-        rfl
-      rw [hcomp, hW, map_head_tail_pi]
+      rw [← map_head_tail_pi, ← hW]
+      pmf_swap
     have hind : mutualInfo (ν.map fun ω => (W₀ ω, Wtail ω)) = 0 := by
       rw [hind_law]
       exact mutualInfo_bind_map_prodMk _ _
     have htail_law : ν.map Wtail = PMF.pi (fun j : Fin n => p j.succ) := by
-      have hcomp : ν.map Wtail = (ν.map fun ω => (W₀ ω, Wtail ω)).map Prod.snd := by
-        rw [PMF.map_comp]; rfl
-      rw [hcomp, hind_law, PMF.map_bind]
-      have hconst : (fun a : δ 0 =>
-          ((PMF.pi fun j : Fin n => p j.succ).map (a, ·)).map Prod.snd) =
-          fun _ => PMF.pi fun j : Fin n => p j.succ := by
-        funext a
-        exact (PMF.map_comp _ _ _).trans (PMF.map_id _)
-      rw [hconst, PMF.bind_const]
+      have hcomp : ν.map Wtail = (ν.map fun ω => (W₀ ω, Wtail ω)).map Prod.snd := by pmf_swap
+      rw [hcomp, hind_law]
+      pmf_swap
     have hih := ih Wtail (fun j => p j.succ) htail_law
     have hsplit := mutualInfo_add_le_of_indep ν W₀ Wtail T hind
     have hreenc : mutualInfo (ν.map fun ω => ((W₀ ω, Wtail ω), T ω)) =
@@ -153,16 +147,85 @@ theorem mutualInfo_pi_ge_sum {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ
         ∑ j : Fin n, mutualInfo (ν.map fun ω => (Wtail ω j, T ω)) ≤ _
     linarith
 
+/-- Direct-sum averaging and `ENNReal.ofReal` lifting for bounded nonnegative superadditive
+coordinate costs: if each coordinate `j : Fin n` satisfies
+`c ≤ ∑' p, (π p).toReal * avgCoord j z p` for every conditioning value `z : Z`, where
+`avgCoord j · p` has the same `ζ`-expectation as `coord j · p`, and `∑ j, coord j z p ≤ total p z`,
+then `ENNReal.ofReal (n * c) ≤ ∑' p, π p * ∑ z, ζ z * ENNReal.ofReal (total p z)`. -/
+theorem ofReal_natCast_mul_le_tsum_sum_of_coord_avg {P Z : Type*} [Fintype Z] {n : ℕ}
+    (π : PMF P) (ζ : PMF Z) (coord avgCoord : Fin n → Z → P → ℝ) (total : P → Z → ℝ)
+    {c M : ℝ}
+    (hnonneg : ∀ j z p, 0 ≤ coord j z p)
+    (hle_M : ∀ j z p, coord j z p ≤ M)
+    (hs_avg : ∀ j z, Summable fun p => (π p).toReal * avgCoord j z p)
+    (havg_eq : ∀ j p, ∑ z : Z, (ζ z).toReal * avgCoord j z p =
+      ∑ z : Z, (ζ z).toReal * coord j z p)
+    (hlow : ∀ j z, c ≤ ∑' p, (π p).toReal * avgCoord j z p)
+    (hsup : ∀ p z, ∑ j : Fin n, coord j z p ≤ total p z) :
+    ENNReal.ofReal ((n : ℝ) * c) ≤
+      ∑' p, π p * ∑ z : Z, ζ z * ENNReal.ofReal (total p z) := by
+  have hlow_real (j : Fin n) :
+      c ≤ ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p := by
+    calc c ≤ ∑ z : Z, (ζ z).toReal * ∑' p, (π p).toReal * avgCoord j z p :=
+          le_sum_toReal_mul_of_support ζ fun z _ => hlow j z
+      _ = ∑' p, ∑ z : Z, (ζ z).toReal * ((π p).toReal * avgCoord j z p) := by
+          simp_rw [← tsum_mul_left]
+          exact (Summable.tsum_finsetSum fun z _ => (hs_avg j z).mul_left _).symm
+      _ = ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p := by
+          refine tsum_congr fun p => ?_
+          rw [← havg_eq j p, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun z _ => by ring
+  have hs_j (j : Fin n) : Summable fun p =>
+      (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
+    Summable.of_nonneg_of_le
+      (fun _ => mul_nonneg ENNReal.toReal_nonneg (sum_toReal_mul_nonneg ζ fun _ _ => hnonneg _ _ _))
+      (fun p => mul_le_mul_of_nonneg_left
+        (sum_toReal_mul_le_of_support ζ fun z _ => hle_M j z p) ENNReal.toReal_nonneg)
+      ((summable_toReal π).mul_right M)
+  have hrearrange (p : P) :
+      ∑ j : Fin n, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p =
+        (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p := by
+    rw [← Finset.mul_sum, Finset.sum_comm]
+    congr 1
+    exact Finset.sum_congr rfl fun z _ => (Finset.mul_sum _ _ _).symm
+  have hsum_real : (n : ℝ) * c ≤
+      ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p := by
+    calc (n : ℝ) * c = ∑ _j : Fin n, c := by simp
+      _ ≤ ∑ j : Fin n, ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
+          Finset.sum_le_sum fun j _ => hlow_real j
+      _ = ∑' p, ∑ j : Fin n, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
+          (Summable.tsum_finsetSum fun j _ => hs_j j).symm
+      _ = ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p :=
+          tsum_congr hrearrange
+  have hs_tot : Summable fun p =>
+      (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p := by
+    simpa only [← hrearrange] using summable_sum fun j _ => hs_j j
+  calc ENNReal.ofReal ((n : ℝ) * c)
+      ≤ ENNReal.ofReal (∑' p, (π p).toReal *
+          ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p) :=
+        ENNReal.ofReal_le_ofReal hsum_real
+    _ = ∑' p, ENNReal.ofReal ((π p).toReal *
+          ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p) :=
+        ENNReal.ofReal_tsum_of_nonneg (fun p => mul_nonneg ENNReal.toReal_nonneg
+          (Finset.sum_nonneg fun z _ => mul_nonneg ENNReal.toReal_nonneg
+            (Finset.sum_nonneg fun j _ => hnonneg j z p))) hs_tot
+    _ ≤ ∑' p, π p * ∑ z : Z, ζ z * ENNReal.ofReal (total p z) := by
+        refine Summable.tsum_le_tsum (fun p => ?_) CompleteLattice.summable CompleteLattice.summable
+        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
+        refine mul_le_mul_of_nonneg_left ?_ zero_le
+        rw [ENNReal.ofReal_sum_of_nonneg (fun z _ => mul_nonneg ENNReal.toReal_nonneg
+          (Finset.sum_nonneg fun j _ => hnonneg j z p))]
+        refine Finset.sum_le_sum fun z _ => ?_
+        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
+        exact mul_le_mul_of_nonneg_left (ENNReal.ofReal_le_ofReal (hsup p z)) zero_le
+
 private theorem dist_left_midpoint [Fintype τ] (P₀ P₁ : PMF τ) :
     let Q := (PMF.uniformOfFintype Bool).bind fun b => if b then P₁ else P₀
     dist P₀ Q = dist P₀ P₁ / 2 := by
   intro Q
   have hQ (t : τ) : (Q t).toReal = ((P₀ t).toReal + (P₁ t).toReal) / 2 := by
-    simp only [Q, PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFintype_apply,
-      Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte, Bool.false_eq_true]
-    rw [ENNReal.toReal_add (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)),
-      ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+    simp only [Q, uniformOfFintype_bool_bind_apply, ↓reduceIte, Bool.false_eq_true]
+    ennreal_to_real
     ring
   rw [dist_eq, dist_eq]
   have hsum : ∑ t : τ, |(P₀ t).toReal - (Q t).toReal| =
@@ -179,8 +242,7 @@ private theorem dist_right_midpoint [Fintype τ] (P₀ P₁ : PMF τ) :
   intro Q
   have hswap : Q = (PMF.uniformOfFintype Bool).bind fun b => if b then P₀ else P₁ := by
     ext t
-    simp only [Q, PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFintype_apply,
-      ↓reduceIte, Bool.false_eq_true]
+    simp only [Q, uniformOfFintype_bool_bind_apply, ↓reduceIte, Bool.false_eq_true]
     ring
   rw [hswap, dist_left_midpoint, dist_comm]
 
@@ -197,8 +259,7 @@ theorem dist_sq_div_two_le_mutualInfo_bool [Fintype τ] (P₀ P₁ : PMF τ) :
     (PMF.mem_support_bind_iff μ P t).mpr ⟨b, hb, ht⟩
   have hswap :
       ((μ.bind fun b => (P b).map (b, ·)).map Prod.swap) = (μ.bind fun b => (P b).map (·, b)) := by
-    simp only [PMF.map_bind, PMF.map_comp]
-    rfl
+    pmf_swap
   have hgold := mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub μ P (Q := Q) hQ
   rw [← hswap, mutualInfo_map_swap, InformationTheory.klDiv_self, ENNReal.toReal_zero, sub_zero,
     Fintype.sum_bool] at hgold

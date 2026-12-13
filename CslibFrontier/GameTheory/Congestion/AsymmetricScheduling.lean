@@ -10,14 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.GameTheory.Congestion.WeightedAffine
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Archimedean.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -148,6 +140,40 @@ theorem toCostGame_cost [Fintype ι] [DecidableEq E] (s : ∀ i, G.Strategy i) (
       G.weight i * G.latency (s i).val (G.toWeightedCongestionGame.load s (s i).val) := by
   simp [toCostGame, WeightedCongestionGame.toCostGame, WeightedCongestionGame.unitCost,
     toWeightedCongestionGame]
+
+/-- If the players choosing link `e` form a fiber of size at most one described by `opt`, then
+the load on `e` is `0` when `opt = none` and `G.weight i₀` when `opt = some i₀`. -/
+private theorem load_eq_of_fiber [Fintype ι] [DecidableEq E]
+    (s : ∀ i, G.Strategy i) (e : E) (opt : Option ι)
+    (h : ∀ i, (s i).val = e ↔ opt = some i) :
+    G.toWeightedCongestionGame.load s e = opt.elim 0 G.weight := by
+  rw [load_eq_sum]
+  cases opt with
+  | none => simp [h]
+  | some i₀ =>
+    refine Finset.sum_eq_single i₀ (fun i hi hne => ?_) fun hi₀ => ?_
+    · exact absurd (Option.some.inj ((h i).mp (Finset.mem_filter.mp hi).2)).symm hne
+    · exact absurd ((h i₀).mpr rfl) (by simpa using hi₀)
+
+/-- Pure-Nash check when every player has nonnegative weight and all allowed links lie in
+`{(s i).val, alt i}`. -/
+private theorem isPureNash_of_two_allowed [Fintype ι] [DecidableEq ι] [DecidableEq E]
+    (s : ∀ i, G.Strategy i) (alt : ι → E)
+    (hallowed : ∀ i, G.allowed i ⊆ {(s i).val, alt i})
+    (hw : ∀ i, 0 ≤ G.weight i)
+    (hdev : ∀ i,
+      G.latency (s i).val (G.toWeightedCongestionGame.load s (s i).val) ≤
+        G.latency (alt i) (G.toWeightedCongestionGame.load s (alt i) + G.weight i)) :
+    G.toCostGame.IsPureNash s := by
+  intro i a
+  by_cases ha : a.val = (s i).val
+  · rw [Subtype.ext ha, Function.update_eq_self]
+  · have halt : a.val = alt i := by simpa [ha] using hallowed i a.property
+    have hne : alt i ≠ (s i).val := halt ▸ ha
+    rw [toCostGame_cost, toCostGame_cost, Function.update_self, halt]
+    refine mul_le_mul_of_nonneg_left ?_ (hw i)
+    rw [WeightedCongestionGame.load_update]
+    simpa [toWeightedCongestionGame, halt, hne] using hdev i
 
 /-- **Weighted affine price of anarchy upper bound `(3 + √5) / 2`** for asymmetric parallel-link
 scheduling ([Roughgarden2007Routing], Exercise 18.3(b), p. 485). -/
@@ -439,149 +465,79 @@ noncomputable def weightedChainOpt (L : ℕ) : ∀ i, (weightedChain L).Strategy
 private theorem weightedChainNE_load (L : ℕ) (e : Fin (L + 2)) :
     (weightedChain L).toWeightedCongestionGame.load (weightedChainNE L) e =
       if (e : ℕ) < L + 1 then phi ^ (e : ℕ) else 0 := by
-  rw [load_eq_sum]
-  by_cases he : (e : ℕ) < L + 1
-  · rw [ite_eq_left he]
-    let i₀ : Fin (L + 1) := ⟨(e : ℕ), he⟩
-    have hfilt : (Finset.univ.filter fun i : Fin (L + 1) =>
-        (weightedChainNE L i).val = e) = {i₀} := by
-      refine Finset.ext fun i => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
-        weightedChainNE, Fin.ext_iff, Fin.val_castSucc, i₀]
-    rw [hfilt, Finset.sum_singleton]
-    rfl
-  · rw [ite_eq_right he]
-    refine Finset.sum_eq_zero fun i hi => ?_
-    have hval := congrArg Fin.val (Finset.mem_filter.mp hi).2
-    simp only [weightedChainNE, Fin.val_castSucc] at hval
-    omega
+  split_ifs with he
+  · exact (weightedChain L).load_eq_of_fiber (weightedChainNE L) e (some ⟨e, he⟩) fun i => by
+      simp [weightedChainNE, Fin.ext_iff, eq_comm]
+  · exact (weightedChain L).load_eq_of_fiber (weightedChainNE L) e none fun i => by
+      simp only [weightedChainNE, Fin.ext_iff, Fin.val_castSucc, reduceCtorEq, iff_false]
+      omega
 
 private theorem weightedChainOpt_load (L : ℕ) (e : Fin (L + 2)) :
     (weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) e =
       if 0 < (e : ℕ) then phi ^ ((e : ℕ) - 1) else 0 := by
-  rw [load_eq_sum]
-  by_cases he : 0 < (e : ℕ)
-  · rw [ite_eq_left he]
-    let i₀ : Fin (L + 1) := ⟨(e : ℕ) - 1, by omega⟩
-    have hfilt : (Finset.univ.filter fun i : Fin (L + 1) =>
-        (weightedChainOpt L i).val = e) = {i₀} := by
-      refine Finset.ext fun i => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
-        weightedChainOpt, Fin.ext_iff, Fin.val_succ, i₀]
+  split_ifs with he
+  · exact (weightedChain L).load_eq_of_fiber (weightedChainOpt L) e (some ⟨e - 1, by omega⟩)
+      fun i => by
+        simp only [weightedChainOpt, Fin.ext_iff, Fin.val_succ, Option.some.injEq]
+        omega
+  · exact (weightedChain L).load_eq_of_fiber (weightedChainOpt L) e none fun i => by
+      simp only [weightedChainOpt, Fin.ext_iff, Fin.val_succ, reduceCtorEq, iff_false]
       omega
-    rw [hfilt, Finset.sum_singleton]
-    rfl
-  · rw [ite_eq_right he]
-    refine Finset.sum_eq_zero fun i hi => ?_
-    have hval := congrArg Fin.val (Finset.mem_filter.mp hi).2
-    simp only [weightedChainOpt, Fin.val_succ] at hval
-    omega
 
 /-- `weightedChainNE L` is a pure Nash equilibrium of `weightedChain L` for every `L`. -/
 theorem isPureNash_weightedChainNE (L : ℕ) :
     (weightedChain L).toCostGame.IsPureNash (weightedChainNE L) := by
-  intro i a
-  have ha : a = ⟨i.castSucc, by simp [weightedChain]⟩ ∨ a = ⟨i.succ, by simp [weightedChain]⟩ := by
-    have hmem := a.property
-    simp only [weightedChain, Finset.mem_insert, Finset.mem_singleton] at hmem
-    rcases hmem with h | h <;> [left; right] <;> exact Subtype.ext h
-  rcases ha with rfl | rfl
-  · change (weightedChain L).toCostGame.cost i (weightedChainNE L) ≤
-      (weightedChain L).toCostGame.cost i
-        (Function.update (weightedChainNE L) i (weightedChainNE L i))
-    rw [Function.update_eq_self]
-  · rw [toCostGame_cost, toCostGame_cost, Function.update_self]
-    refine mul_le_mul_of_nonneg_left ?_ (weightedChain_weight_pos L i).le
-    have hne : i.succ ≠ i.castSucc := by
-      intro h; have := congrArg Fin.val h; simp at this
-    have hload_dev : (weightedChain L).toWeightedCongestionGame.load
-        (Function.update (weightedChainNE L) i ⟨i.succ, by simp [weightedChain]⟩) i.succ =
-        (weightedChain L).toWeightedCongestionGame.load (weightedChainNE L) i.succ +
-          phi ^ (i : ℕ) := by
-      rw [WeightedCongestionGame.load_update]
-      simp [toWeightedCongestionGame, weightedChain, weightedChainNE, hne]
-    rw [hload_dev, weightedChainNE_load, weightedChainNE_load]
-    simp only [weightedChainNE, Fin.val_castSucc, Fin.val_succ, i.isLt, ↓reduceIte, weightedChain]
-    by_cases hi : (i : ℕ) + 1 < L + 1
-    · rw [ite_eq_left hi]
-      have h1 : phi ^ ((i : ℕ) + 1) + phi ^ (i : ℕ) = phi ^ (i : ℕ) * phi ^ 2 := by
-        rw [phi_sq, pow_succ]; ring
-      have hexp : 2 * (L - (i : ℕ)) = 2 * (L - ((i : ℕ) + 1)) + 2 := by omega
-      calc phi ^ (2 * (L - (i : ℕ))) * phi ^ (i : ℕ)
-          = phi ^ (2 * (L - ((i : ℕ) + 1)) + 2) * phi ^ (i : ℕ) := by rw [hexp]
-        _ = phi ^ (2 * (L - ((i : ℕ) + 1))) * (phi ^ (i : ℕ) * phi ^ 2) := by
-            rw [pow_add]; ring
-        _ = phi ^ (2 * (L - ((i : ℕ) + 1))) * (phi ^ ((i : ℕ) + 1) + phi ^ (i : ℕ)) := by
-            rw [h1]
-        _ ≤ _ := le_rfl
-    · rw [ite_eq_right hi, zero_add]
-      have hiL : (i : ℕ) = L := by omega
-      simp [hiL]
+  refine (weightedChain L).isPureNash_of_two_allowed (weightedChainNE L) Fin.succ
+    (fun _ => Finset.Subset.rfl) (fun i => (weightedChain_weight_pos L i).le) fun i => ?_
+  rw [weightedChainNE_load, weightedChainNE_load]
+  simp only [weightedChainNE, Fin.val_castSucc, Fin.val_succ, i.isLt, ↓reduceIte, weightedChain]
+  by_cases hi : (i : ℕ) + 1 < L + 1
+  · rw [ite_eq_left hi]
+    have h1 : phi ^ ((i : ℕ) + 1) + phi ^ (i : ℕ) = phi ^ (i : ℕ) * phi ^ 2 := by
+      rw [phi_sq, pow_succ]
+      ring
+    have hexp : 2 * (L - (i : ℕ)) = 2 * (L - ((i : ℕ) + 1)) + 2 := by omega
+    rw [hexp, pow_add, h1]
+    exact le_of_eq (by ring)
+  · rw [ite_eq_right hi, zero_add]
+    have hiL : (i : ℕ) = L := by omega
+    simp [hiL]
 
 /-- Exact social cost of `weightedChainNE L`: `(L + 1) * ((1 + √5) / 2) ^ (2 * L)`. -/
 theorem socialCost_weightedChainNE (L : ℕ) :
     (weightedChain L).toCostGame.socialCost (weightedChainNE L) =
       ((L : ℝ) + 1) * ((1 + Real.sqrt 5) / 2) ^ (2 * L) := by
-  change (weightedChain L).toCostGame.socialCost (weightedChainNE L) =
+  change ∑ i : Fin (L + 1), (weightedChain L).toCostGame.cost i (weightedChainNE L) =
     ((L : ℝ) + 1) * phi ^ (2 * L)
-  rw [toCostGame, WeightedCongestionGame.socialCost_toCostGame, Fin.sum_univ_castSucc]
-  have hlast :
-      (weightedChain L).toWeightedCongestionGame.load
-        (weightedChainNE L) (Fin.last (L + 1)) = 0 := by
-    rw [weightedChainNE_load]; simp
-  rw [hlast, zero_mul, add_zero]
   have hterm (i : Fin (L + 1)) :
-      (weightedChain L).toWeightedCongestionGame.load (weightedChainNE L) i.castSucc *
-        (weightedChain L).toWeightedCongestionGame.latency i.castSucc
-          ((weightedChain L).toWeightedCongestionGame.load (weightedChainNE L) i.castSucc) =
-      phi ^ (2 * L) := by
-    rw [weightedChainNE_load]
-    simp only [Fin.val_castSucc, i.isLt, ↓reduceIte, toWeightedCongestionGame, weightedChain]
-    have hexp : 2 * (L - (i : ℕ)) + (i : ℕ) + (i : ℕ) = 2 * L := by omega
-    calc phi ^ (i : ℕ) * (phi ^ (2 * (L - (i : ℕ))) * phi ^ (i : ℕ))
-        = phi ^ (2 * (L - (i : ℕ))) * phi ^ (i : ℕ) * phi ^ (i : ℕ) := by ring
-      _ = phi ^ (2 * (L - (i : ℕ)) + (i : ℕ) + (i : ℕ)) := by rw [← pow_add, ← pow_add]
-      _ = phi ^ (2 * L) := by rw [hexp]
-  simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    Nat.cast_add, Nat.cast_one]
+      (weightedChain L).toCostGame.cost i (weightedChainNE L) = phi ^ (2 * L) := by
+    rw [toCostGame_cost, weightedChainNE_load]
+    simp only [weightedChainNE, Fin.val_castSucc, i.isLt, ↓reduceIte, weightedChain, ← pow_add]
+    rw [show (i : ℕ) + (2 * (L - (i : ℕ)) + (i : ℕ)) = 2 * L by omega]
+  simp [hterm]
 
 /-- Exact social cost of `weightedChainOpt L` for `1 ≤ L`:
 `(L + ((1 + √5) / 2) ^ 2) * ((1 + √5) / 2) ^ (2 * L - 2)`. -/
 theorem socialCost_weightedChainOpt {L : ℕ} (hL : 1 ≤ L) :
     (weightedChain L).toCostGame.socialCost (weightedChainOpt L) =
       ((L : ℝ) + ((1 + Real.sqrt 5) / 2) ^ 2) * ((1 + Real.sqrt 5) / 2) ^ (2 * L - 2) := by
-  change (weightedChain L).toCostGame.socialCost (weightedChainOpt L) =
+  change ∑ i : Fin (L + 1), (weightedChain L).toCostGame.cost i (weightedChainOpt L) =
     ((L : ℝ) + phi ^ 2) * phi ^ (2 * L - 2)
-  rw [toCostGame, WeightedCongestionGame.socialCost_toCostGame, Fin.sum_univ_succ]
-  have h0 : (weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) 0 = 0 := by
-    rw [weightedChainOpt_load]; simp
-  rw [h0, zero_mul, zero_add, Fin.sum_univ_castSucc]
-  have hlast :
-      (weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) (Fin.last L).succ *
-        (weightedChain L).toWeightedCongestionGame.latency (Fin.last L).succ
-          ((weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) (Fin.last L).succ) =
-      phi ^ 2 * phi ^ (2 * L - 2) := by
-    rw [weightedChainOpt_load]
-    simp only [Fin.val_succ, Fin.val_last, Nat.succ_pos', ↓reduceIte, Nat.add_sub_cancel,
-      toWeightedCongestionGame, weightedChain]
-    have hsub : L - (L + 1) = 0 := by omega
-    have hexp : 2 + (2 * L - 2) = L + L := by omega
-    rw [hsub, mul_zero, pow_zero, one_mul, ← pow_add, ← pow_add, hexp]
+  rw [Fin.sum_univ_castSucc]
   have hmid (i : Fin L) :
-      (weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) i.castSucc.succ *
-        (weightedChain L).toWeightedCongestionGame.latency i.castSucc.succ
-          ((weightedChain L).toWeightedCongestionGame.load (weightedChainOpt L) i.castSucc.succ) =
-      phi ^ (2 * L - 2) := by
-    rw [weightedChainOpt_load]
-    simp only [Fin.val_succ, Fin.val_castSucc, Nat.succ_pos', ↓reduceIte, Nat.add_sub_cancel,
-      toWeightedCongestionGame, weightedChain]
-    have hexp : 2 * (L - ((i : ℕ) + 1)) + (i : ℕ) + (i : ℕ) = 2 * L - 2 := by omega
-    calc phi ^ (i : ℕ) * (phi ^ (2 * (L - ((i : ℕ) + 1))) * phi ^ (i : ℕ))
-        = phi ^ (2 * (L - ((i : ℕ) + 1))) * phi ^ (i : ℕ) * phi ^ (i : ℕ) := by ring
-      _ = phi ^ (2 * (L - ((i : ℕ) + 1)) + (i : ℕ) + (i : ℕ)) := by rw [← pow_add, ← pow_add]
-      _ = phi ^ (2 * L - 2) := by rw [hexp]
-  rw [hlast, Finset.sum_congr rfl fun i _ => hmid i, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, nsmul_eq_mul]
+      (weightedChain L).toCostGame.cost i.castSucc (weightedChainOpt L) = phi ^ (2 * L - 2) := by
+    rw [toCostGame_cost, weightedChainOpt_load]
+    simp only [weightedChainOpt, Fin.val_succ, Fin.val_castSucc, Nat.succ_pos', ↓reduceIte,
+      Nat.add_sub_cancel, weightedChain, ← pow_add]
+    rw [show (i : ℕ) + (2 * (L - ((i : ℕ) + 1)) + (i : ℕ)) = 2 * L - 2 by omega]
+  have hlast :
+      (weightedChain L).toCostGame.cost (Fin.last L) (weightedChainOpt L) =
+        phi ^ 2 * phi ^ (2 * L - 2) := by
+    rw [toCostGame_cost, weightedChainOpt_load]
+    simp only [weightedChainOpt, Fin.val_succ, Fin.val_last, Nat.succ_pos', ↓reduceIte,
+      Nat.add_sub_cancel, weightedChain, ← pow_add]
+    rw [show L + (2 * (L - (L + 1)) + L) = 2 + (2 * L - 2) by omega]
+  simp only [hmid, hlast, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   ring
 
 /-- **Tightness of `(3 + √5) / 2` for weighted affine asymmetric scheduling**
@@ -629,24 +585,13 @@ section UnweightedLowerBound
 private def appendBit {m n : ℕ} (v : Fin m → Bool) (b : Bool) : Fin n → Bool :=
   fun i => if h : (i : ℕ) < m then v ⟨i, h⟩ else b
 
-private lemma appendBit_inj {m : ℕ} {v₁ v₂ : Fin m → Bool} {b₁ b₂ : Bool}
-    (h : appendBit (n := m + 1) v₁ b₁ = appendBit (n := m + 1) v₂ b₂) :
-    v₁ = v₂ ∧ b₁ = b₂ := by
-  refine ⟨funext fun i => ?_, ?_⟩
-  · have hi := congrFun h ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩
-    simpa [appendBit, i.isLt] using hi
-  · have hm := congrFun h ⟨m, Nat.lt_succ_self m⟩
-    simpa [appendBit] using hm
-
 private lemma appendBit_surj {m : ℕ} (w : Fin (m + 1) → Bool) :
-    appendBit (fun i : Fin m => w ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩)
-      (w ⟨m, Nat.lt_succ_self m⟩) = w := by
+    appendBit (fun i : Fin m => w i.castSucc) (w (Fin.last m)) = w := by
   funext i
   dsimp only [appendBit]
   split_ifs with hi
   · rfl
-  · have him : (i : ℕ) = m := by omega
-    exact congrArg w (Fin.ext him.symm)
+  · exact congrArg w (Fin.ext (show m = (i : ℕ) by omega))
 
 /-- Players of `unweightedTreeTail k L`: binary-tree players on levels `0 ≤ ℓ ≤ k` and geometric-
 tail players on levels `0 ≤ t < L` attached to each of the `2 ^ (k + 1)` leaves. -/
@@ -718,8 +663,7 @@ private theorem treeTailNE_load_inl (k L : ℕ) (ℓ : Fin (k + 1)) (v : Fin (�
     · simp only [treeTailNELink, Sum.inl.injEq, Sigma.mk.inj_iff]
       constructor
       · rintro ⟨rfl, hv⟩
-        have hv' : v' = v := eq_of_heq hv
-        subst hv'
+        cases eq_of_heq hv
         cases b <;> simp
       · rintro (⟨rfl, h⟩ | ⟨rfl, h⟩) <;>
           exact ⟨rfl, heq_of_eq (congrArg Prod.fst (eq_of_heq h))⟩
@@ -730,233 +674,106 @@ private theorem treeTailNE_load_inl (k L : ℕ) (ℓ : Fin (k + 1)) (v : Fin (�
 private theorem treeTailNE_load_inr (k L : ℕ) (v : Fin (k + 1) → Bool) (t : Fin (L + 1)) :
     (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inr (v, t)) =
       if (t : ℕ) < L then 1 else 0 := by
-  rw [load_eq_sum]
-  by_cases ht : (t : ℕ) < L
-  · rw [ite_eq_left ht]
-    let t₀ : Fin L := ⟨(t : ℕ), ht⟩
-    have hfilt : (Finset.univ.filter fun p : TreeTailPlayer k L =>
-        (treeTailNE k L p).val = .inr (v, t)) = {.inr (v, t₀)} := by
-      refine Finset.ext fun p => ?_
-      rw [Finset.mem_filter]
-      simp only [Finset.mem_univ, true_and, Finset.mem_singleton, treeTailNE]
-      rcases p with ⟨ℓ', ⟨v', b⟩⟩ | ⟨w, s⟩
-      · simp [treeTailNELink]
-      · simp only [treeTailNELink, Sum.inr.injEq, Prod.mk.injEq, Fin.ext_iff, Fin.val_castSucc, t₀]
-    rw [hfilt, Finset.sum_singleton]
-    rfl
-  · rw [ite_eq_right ht]
-    refine Finset.sum_eq_zero fun p hp => ?_
-    have h := (Finset.mem_filter.mp hp).2
-    rcases p with ⟨ℓ', ⟨v', b⟩⟩ | ⟨w, s⟩
-    · simp [treeTailNE, treeTailNELink] at h
-    · simp only [treeTailNE, treeTailNELink, Sum.inr.injEq, Prod.mk.injEq] at h
-      have hs := congrArg Fin.val h.2
-      simp only [Fin.val_castSucc] at hs
-      omega
-
-private theorem treeTailNELink_ne_optLink (k L : ℕ) (p : TreeTailPlayer k L) :
-    treeTailNELink k L p ≠ treeTailOptLink k L p := by
-  rcases p with ⟨ℓ, ⟨v, b⟩⟩ | ⟨v, t⟩
-  · dsimp only [treeTailNELink, treeTailOptLink]
-    split_ifs with h
-    · intro heq
-      have h1 := congrArg (fun x : Fin (k + 1) => (x : ℕ)) (Sigma.mk.inj_iff.mp (Sum.inl.inj heq)).1
-      dsimp only at h1
-      omega
-    · rintro ⟨⟩
-  · dsimp only [treeTailNELink, treeTailOptLink]
-    intro heq
-    have h1 := congrArg Fin.val (Prod.mk.inj (Sum.inr.inj heq)).2
-    simp at h1
+  split_ifs with ht
+  · exact (unweightedTreeTail k L).load_eq_of_fiber (treeTailNE k L) (.inr (v, t))
+      (some (.inr (v, ⟨t, ht⟩))) fun p => by
+        rcases p with _ | ⟨w, s⟩
+        · simp [treeTailNE, treeTailNELink]
+        · simp [treeTailNE, treeTailNELink, Fin.ext_iff, eq_comm]
+  · exact (unweightedTreeTail k L).load_eq_of_fiber (treeTailNE k L) (.inr (v, t)) none fun p => by
+      rcases p with _ | ⟨w, s⟩
+      · simp [treeTailNE, treeTailNELink]
+      · simp only [treeTailNE, treeTailNELink, Sum.inr.injEq, Prod.mk.injEq, Fin.ext_iff,
+          Fin.val_castSucc, reduceCtorEq, iff_false]
+        omega
 
 /-- `treeTailNE k L` is a pure Nash equilibrium of `unweightedTreeTail k L` for `1 ≤ L`. -/
 theorem isPureNash_treeTailNE (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
     (unweightedTreeTail k L).toCostGame.IsPureNash (treeTailNE k L) := by
-  intro p a
-  have ha : a = treeTailNE k L p ∨ a = treeTailOpt k L p := by
-    have hmem := a.property
-    simp only [unweightedTreeTail, Finset.mem_insert, Finset.mem_singleton] at hmem
-    rcases hmem with h | h <;> [left; right] <;> exact Subtype.ext h
-  rcases ha with rfl | rfl
-  · rw [Function.update_eq_self]
-  · rw [toCostGame_cost, toCostGame_cost, Function.update_self]
-    have hload_dev :
-        (unweightedTreeTail k L).toWeightedCongestionGame.load
-          (Function.update (treeTailNE k L) p (treeTailOpt k L p)) (treeTailOpt k L p).val =
-        (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-          (treeTailOptLink k L p) + 1 := by
-      rw [WeightedCongestionGame.load_update]
-      simp [toWeightedCongestionGame, unweightedTreeTail, treeTailNE, treeTailOpt,
-        (treeTailNELink_ne_optLink k L p).symm]
-    rw [hload_dev]
-    simp only [unweightedTreeTail_weight_eq_one, one_mul]
-    change treeTailSlope k L (treeTailNELink k L p) *
-        (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-          (treeTailNELink k L p) ≤
-      treeTailSlope k L (treeTailOptLink k L p) *
-        ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-          (treeTailOptLink k L p) + 1)
-    rcases p with ⟨ℓ, ⟨v, b⟩⟩ | ⟨v, t⟩
-    · dsimp only [treeTailNELink, treeTailOptLink]
-      rw [treeTailNE_load_inl]
-      split_ifs with hℓ
-      · rw [treeTailNE_load_inl]
-        dsimp only [treeTailSlope]
-        rw [pow_succ]; ring_nf; exact le_rfl
-      · have hℓk : (ℓ : ℕ) = k := by omega
-        have hL0 : 0 < L := by omega
-        rw [treeTailNE_load_inr]
-        simp only [Fin.val_zero, hL0, ↓reduceIte, treeTailSlope, Nat.zero_min, pow_zero, mul_one,
-          hℓk]
-        linarith
-    · dsimp only [treeTailNELink, treeTailOptLink]
-      rw [treeTailNE_load_inr, treeTailNE_load_inr]
-      simp only [Fin.val_castSucc, Fin.val_succ, t.isLt, ↓reduceIte, treeTailSlope]
-      have hmin1 : min (t : ℕ) (L - 1) = (t : ℕ) := by omega
-      rw [hmin1]
-      split_ifs with ht1
-      · have hmin2 : min ((t : ℕ) + 1) (L - 1) = (t : ℕ) + 1 := by omega
-        rw [hmin2, pow_succ]
-        ring_nf
-        exact le_rfl
-      · have hmin2 : min ((t : ℕ) + 1) (L - 1) = (t : ℕ) := by omega
-        rw [hmin2]
-        ring_nf
-        exact le_rfl
+  refine (unweightedTreeTail k L).isPureNash_of_two_allowed (treeTailNE k L) (treeTailOptLink k L)
+    (fun _ => Finset.Subset.rfl) (fun _ => by norm_num [unweightedTreeTail]) fun p => ?_
+  change treeTailSlope k L (treeTailNELink k L p) *
+      (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
+        (treeTailNELink k L p) ≤
+    treeTailSlope k L (treeTailOptLink k L p) *
+      ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
+        (treeTailOptLink k L p) + 1)
+  rcases p with ⟨ℓ, ⟨v, b⟩⟩ | ⟨v, t⟩
+  · dsimp only [treeTailNELink, treeTailOptLink]
+    rw [treeTailNE_load_inl]
+    split_ifs with hℓ
+    · rw [treeTailNE_load_inl]
+      dsimp only [treeTailSlope]
+      rw [pow_succ]
+      exact le_of_eq (by ring)
+    · have hℓk : (ℓ : ℕ) = k := by omega
+      have hL0 : 0 < L := by omega
+      rw [treeTailNE_load_inr]
+      simp only [Fin.val_zero, hL0, ↓reduceIte, treeTailSlope, Nat.zero_min, pow_zero, mul_one,
+        hℓk]
+      linarith
+  · dsimp only [treeTailNELink, treeTailOptLink]
+    rw [treeTailNE_load_inr, treeTailNE_load_inr]
+    simp only [Fin.val_castSucc, Fin.val_succ, t.isLt, ↓reduceIte, treeTailSlope,
+      show min (t : ℕ) (L - 1) = (t : ℕ) by omega]
+    split_ifs with ht1
+    · rw [show min ((t : ℕ) + 1) (L - 1) = (t : ℕ) + 1 by omega, pow_succ]
+      exact le_of_eq (by ring)
+    · rw [show min ((t : ℕ) + 1) (L - 1) = (t : ℕ) by omega]
+      exact le_of_eq (by ring)
+
+/-- Partial inverse of `treeTailOptLink k L`, returning `none` on the root link `ℓ = 0` and
+`some p` on every other link. -/
+private def treeTailOptPreimage (k L : ℕ) : TreeTailLink k L → Option (TreeTailPlayer k L)
+  | .inl ⟨⟨0, _⟩, _⟩ => none
+  | .inl ⟨⟨ℓ + 1, h⟩, w⟩ =>
+      some (.inl ⟨⟨ℓ, by omega⟩, (fun i => w i.castSucc, w (Fin.last ℓ))⟩)
+  | .inr (w, ⟨0, _⟩) =>
+      some (.inl ⟨Fin.last k, (fun i => w i.castSucc, w (Fin.last k))⟩)
+  | .inr (w, ⟨t + 1, h⟩) =>
+      some (.inr (w, ⟨t, by omega⟩))
+
+private theorem treeTailOptLink_eq_iff (k L : ℕ) (p : TreeTailPlayer k L) (e : TreeTailLink k L) :
+    treeTailOptLink k L p = e ↔ treeTailOptPreimage k L e = some p := by
+  constructor
+  · rintro rfl
+    rcases p with ⟨⟨ℓ, hℓ⟩, ⟨v, b⟩⟩ | ⟨v, ⟨t, ht⟩⟩
+    · dsimp only [treeTailOptLink]
+      split_ifs with h
+      · simp only [treeTailOptPreimage, Option.some.injEq, Sum.inl.injEq, Sigma.mk.inj_iff,
+          heq_eq_eq, Prod.mk.injEq, true_and]
+        exact ⟨funext fun i => by simp [appendBit, i.isLt], by simp [appendBit]⟩
+      · obtain rfl : k = ℓ := by omega
+        change treeTailOptPreimage k L (.inr (appendBit v b, ⟨0, Nat.zero_lt_succ L⟩)) = _
+        simp only [treeTailOptPreimage, Option.some.injEq, Sum.inl.injEq, Sigma.mk.inj_iff,
+          Fin.last, heq_eq_eq, Prod.mk.injEq, true_and]
+        exact ⟨funext fun i => by simp [appendBit, i.isLt], by simp [appendBit]⟩
+    · rfl
+  · rcases e with ⟨⟨_ | ℓ, hℓ⟩, w⟩ | ⟨w, ⟨_ | t, ht⟩⟩
+    · simp [treeTailOptPreimage]
+    · simp only [treeTailOptPreimage, Option.some.injEq]
+      rintro rfl
+      simp only [treeTailOptLink, hℓ, ↓reduceDIte, appendBit_surj]
+    · simp only [treeTailOptPreimage, Option.some.injEq]
+      rintro rfl
+      simp only [treeTailOptLink, Fin.val_last, lt_self_iff_false, ↓reduceDIte, appendBit_surj]
+      rfl
+    · simp only [treeTailOptPreimage, Option.some.injEq]
+      rintro rfl
+      rfl
 
 private theorem treeTailOpt_load_inl (k L : ℕ) (ℓ : Fin (k + 1)) (w : Fin (ℓ : ℕ) → Bool) :
     (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inl ⟨ℓ, w⟩) =
       if 0 < (ℓ : ℕ) then 1 else 0 := by
-  rw [load_eq_sum]
-  by_cases hℓ : 0 < (ℓ : ℕ)
-  · rw [ite_eq_left hℓ]
-    let ℓ' : Fin (k + 1) := ⟨(ℓ : ℕ) - 1, by omega⟩
-    have hℓ_eq : (ℓ' : ℕ) + 1 = (ℓ : ℕ) := by dsimp [ℓ']; omega
-    let v₀ : Fin (ℓ' : ℕ) → Bool := fun i => w ⟨i.val, by omega⟩
-    let b₀ : Bool := w ⟨(ℓ' : ℕ), by omega⟩
-    have hfilt : (Finset.univ.filter fun p : TreeTailPlayer k L =>
-        (treeTailOpt k L p).val = .inl ⟨ℓ, w⟩) = {.inl ⟨ℓ', (v₀, b₀)⟩} := by
-      refine Finset.ext fun p => ?_
-      rw [Finset.mem_filter]
-      simp only [Finset.mem_univ, true_and, Finset.mem_singleton, treeTailOpt]
-      rcases p with ⟨m, ⟨v, b⟩⟩ | ⟨u, t⟩
-      · dsimp only [treeTailOptLink]
-        split_ifs with hm
-        · simp only [Sum.inl.injEq, Sigma.mk.inj_iff]
-          constructor
-          · rintro ⟨hmℓ, hvw⟩
-            have hm_eq : m = ℓ' := Fin.ext (by
-              have := congrArg Fin.val hmℓ
-              dsimp only [ℓ'] at this ⊢; omega)
-            subst hm_eq
-            refine ⟨rfl, heq_of_eq ?_⟩
-            have hw_eq : appendBit (n := (ℓ' : ℕ) + 1) v b =
-                appendBit (n := (ℓ' : ℕ) + 1) v₀ b₀ := by
-              have h1 : ∀ (n : ℕ) (hn : n = (ℓ : ℕ)) (f : Fin n → Bool),
-                  HEq f w → ∀ (i : Fin n), f i = w ⟨i.val, by omega⟩ := by
-                rintro n rfl f hf i
-                exact congrFun (eq_of_heq hf) i
-              funext i
-              rw [h1 _ hℓ_eq _ hvw i]
-              dsimp only [appendBit, v₀, b₀]
-              split_ifs with hi
-              · rfl
-              · have him : (i : ℕ) = (ℓ' : ℕ) := by omega
-                exact congrArg w (Fin.ext him)
-            obtain ⟨rfl, rfl⟩ := appendBit_inj hw_eq
-            rfl
-          · rintro ⟨rfl, hvb⟩
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_heq hvb)
-            refine ⟨Fin.ext hℓ_eq, ?_⟩
-            have hheq : ∀ (n : ℕ) (hn : n = (ℓ : ℕ)) (f : Fin n → Bool),
-                (∀ i : Fin n, f i = w ⟨i.val, by omega⟩) → HEq f w := by
-              rintro n rfl f hf
-              exact heq_of_eq (funext fun i => hf i)
-            refine hheq _ hℓ_eq _ fun i => ?_
-            dsimp only [appendBit, v₀, b₀]
-            split_ifs with hi
-            · rfl
-            · have him : (i : ℕ) = (ℓ' : ℕ) := by omega
-              exact congrArg w (Fin.ext him.symm)
-        · simp only [Sum.inl.injEq, Sigma.mk.inj_iff, false_iff, not_and]
-          intro hm_eq
-          subst hm_eq
-          dsimp [ℓ'] at hm
-          omega
-      · simp [treeTailOptLink]
-    rw [hfilt, Finset.sum_singleton]
-    rfl
-  · rw [ite_eq_right hℓ]
-    refine Finset.sum_eq_zero fun p hp => ?_
-    have h := (Finset.mem_filter.mp hp).2
-    rcases p with ⟨m, ⟨v, b⟩⟩ | ⟨u, t⟩
-    · dsimp only [treeTailOpt, treeTailOptLink] at h
-      split_ifs at h with hm
-      have h1 := congrArg (fun x : Fin (k + 1) => (x : ℕ)) (Sigma.mk.inj_iff.mp (Sum.inl.inj h)).1
-      dsimp only at h1
-      omega
-    · exact absurd h (by rintro ⟨⟩)
+  rw [(unweightedTreeTail k L).load_eq_of_fiber (treeTailOpt k L) (.inl ⟨ℓ, w⟩)
+    (treeTailOptPreimage k L (.inl ⟨ℓ, w⟩)) fun p => treeTailOptLink_eq_iff k L p _]
+  rcases ℓ with ⟨_ | ℓ, hℓ⟩ <;> simp [treeTailOptPreimage, unweightedTreeTail]
 
 private theorem treeTailOpt_load_inr (k L : ℕ) (w : Fin (k + 1) → Bool) (t : Fin (L + 1)) :
     (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inr (w, t)) = 1 := by
-  rw [load_eq_sum]
-  by_cases ht : (t : ℕ) = 0
-  · have ht0 : t = 0 := Fin.ext ht
-    subst ht0
-    let v₀ : Fin (Fin.last k : ℕ) → Bool := fun i => w ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩
-    let b₀ : Bool := w ⟨k, Nat.lt_succ_self k⟩
-    have hfilt : (Finset.univ.filter fun p : TreeTailPlayer k L =>
-        (treeTailOpt k L p).val = .inr (w, 0)) = {.inl ⟨Fin.last k, (v₀, b₀)⟩} := by
-      refine Finset.ext fun p => ?_
-      rw [Finset.mem_filter]
-      simp only [Finset.mem_univ, true_and, Finset.mem_singleton, treeTailOpt]
-      rcases p with ⟨m, ⟨v, b⟩⟩ | ⟨u, s⟩
-      · dsimp only [treeTailOptLink]
-        split_ifs with hm
-        · simp only [Sum.inl.injEq, Sigma.mk.inj_iff, false_iff, not_and]
-          intro hml
-          subst hml
-          simp at hm
-        · simp only [Sum.inr.injEq, Prod.mk.injEq, and_true, Sum.inl.injEq, Sigma.mk.inj_iff]
-          have hml : m = Fin.last k := Fin.ext (by simp; omega)
-          subst hml
-          constructor
-          · intro hvw
-            refine ⟨rfl, heq_of_eq ?_⟩
-            have hvw' : appendBit (m := k) (n := k + 1) v b =
-                appendBit (m := k) (n := k + 1) v₀ b₀ := by
-              dsimp only [v₀, b₀]
-              exact hvw.trans (appendBit_surj w).symm
-            obtain ⟨rfl, rfl⟩ := appendBit_inj hvw'
-            rfl
-          · rintro ⟨_, hvb⟩
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_heq hvb)
-            exact appendBit_surj w
-      · simp only [treeTailOptLink, Sum.inr.injEq, Prod.mk.injEq, reduceCtorEq, iff_false, not_and]
-        intro _ h0
-        have := congrArg Fin.val h0
-        simp at this
-    rw [hfilt, Finset.sum_singleton]
-    rfl
-  · let t' : Fin L := ⟨(t : ℕ) - 1, by omega⟩
-    have hfilt : (Finset.univ.filter fun p : TreeTailPlayer k L =>
-        (treeTailOpt k L p).val = .inr (w, t)) = {.inr (w, t')} := by
-      refine Finset.ext fun p => ?_
-      rw [Finset.mem_filter]
-      simp only [Finset.mem_univ, true_and, Finset.mem_singleton, treeTailOpt]
-      rcases p with ⟨m, ⟨v, b⟩⟩ | ⟨u, s⟩
-      · dsimp only [treeTailOptLink]
-        split_ifs with hm
-        · simp
-        · simp only [Sum.inr.injEq, Prod.mk.injEq, iff_false, not_and]
-          intro _ h0
-          exact ht (congrArg Fin.val h0.symm)
-      · simp only [treeTailOptLink, Sum.inr.injEq, Prod.mk.injEq]
-        refine and_congr_right fun _ => ?_
-        simp only [Fin.ext_iff, Fin.val_succ, t']
-        omega
-    rw [hfilt, Finset.sum_singleton]
-    rfl
+  rw [(unweightedTreeTail k L).load_eq_of_fiber (treeTailOpt k L) (.inr (w, t))
+    (treeTailOptPreimage k L (.inr (w, t))) fun p => treeTailOptLink_eq_iff k L p _]
+  rcases t with ⟨_ | t, ht⟩ <;> simp [treeTailOptPreimage, unweightedTreeTail]
 
 private lemma sum_four_thirds_pow (k : ℕ) :
     ∑ ℓ : Fin (k + 1), (4 / 3 : ℝ) ^ (ℓ : ℕ) = 4 * (4 / 3 : ℝ) ^ k - 3 := by
@@ -976,138 +793,83 @@ private lemma sum_half_pow (L : ℕ) :
     simp only [Fin.val_castSucc, Fin.val_last, ih, pow_succ]
     ring
 
-private lemma sum_bits_const_mul_two_thirds_pow (k : ℕ) (c : ℝ) :
-    ∑ _v : Fin (k + 1) → Bool, c * (2 / 3 : ℝ) ^ k = 2 * c * (4 / 3 : ℝ) ^ k := by
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-  rw [show (4 / 3 : ℝ) = 2 * (2 / 3) by norm_num, mul_pow, pow_succ]
-  ring
-
-private lemma sum_bits_level_two_thirds_pow (ℓ : ℕ) (c : ℝ) :
-    ∑ _v : Fin ℓ → Bool, c * (2 / 3 : ℝ) ^ ℓ = c * (4 / 3 : ℝ) ^ ℓ := by
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-  rw [show (4 / 3 : ℝ) = 2 * (2 / 3) by norm_num, mul_pow]
-  ring
+private theorem unweightedTreeTail_socialCost_eq (k L : ℕ)
+    (s : ∀ p, (unweightedTreeTail k L).Strategy p)
+    (fTree : Fin (k + 1) → ℝ) (fTail : Fin (L + 1) → ℝ)
+    (hTree : ∀ ℓ v,
+      (unweightedTreeTail k L).toWeightedCongestionGame.load s (.inl ⟨ℓ, v⟩) = fTree ℓ)
+    (hTail : ∀ v t,
+      (unweightedTreeTail k L).toWeightedCongestionGame.load s (.inr (v, t)) = fTail t) :
+    (unweightedTreeTail k L).toCostGame.socialCost s =
+      (∑ ℓ : Fin (k + 1), fTree ℓ ^ 2 * (4 / 3 : ℝ) ^ (ℓ : ℕ)) +
+        2 * (4 / 3 : ℝ) ^ k *
+          ∑ t : Fin (L + 1), fTail t ^ 2 * (1 / 2 : ℝ) ^ (min (t : ℕ) (L - 1)) := by
+  rw [toCostGame, WeightedCongestionGame.socialCost_toCostGame, Fintype.sum_sum_type,
+    Fintype.sum_sigma, Fintype.sum_prod_type]
+  have hpow : (4 / 3 : ℝ) = 2 * (2 / 3) := by norm_num
+  congr 1
+  · refine Finset.sum_congr rfl fun ℓ _ => ?_
+    simp_rw [hTree]
+    simp only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul,
+      Nat.cast_pow, Nat.cast_ofNat, hpow, mul_pow]
+    ring
+  · simp_rw [hTail]
+    simp only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul,
+      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, hpow, mul_pow, pow_succ, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    ring
 
 /-- Exact social cost of `treeTailNE k L` for `1 ≤ L`:
 `(20 - 4 * (1 / 2) ^ L) * (4 / 3) ^ k - 12`. -/
 theorem socialCost_treeTailNE (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
     (unweightedTreeTail k L).toCostGame.socialCost (treeTailNE k L) =
       (20 - 4 * (1 / 2 : ℝ) ^ L) * (4 / 3 : ℝ) ^ k - 12 := by
-  rw [toCostGame, WeightedCongestionGame.socialCost_toCostGame, Fintype.sum_sum_type,
-    Fintype.sum_sigma, Fintype.sum_prod_type]
-  have htree : ∑ ℓ : Fin (k + 1), ∑ v : Fin (ℓ : ℕ) → Bool,
-      (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inl ⟨ℓ, v⟩) *
-        (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inl ⟨ℓ, v⟩)
-          ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inl ⟨ℓ, v⟩)) =
-      16 * (4 / 3 : ℝ) ^ k - 12 := by
-    have hinner (ℓ : Fin (k + 1)) :
-        ∑ v : Fin (ℓ : ℕ) → Bool,
-          (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inl ⟨ℓ, v⟩) *
-            (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inl ⟨ℓ, v⟩)
-              ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-                (.inl ⟨ℓ, v⟩)) =
-        4 * (4 / 3 : ℝ) ^ (ℓ : ℕ) := by
-      simp_rw [treeTailNE_load_inl]
-      simpa only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope,
-        show ∀ x : ℝ, (2 : ℝ) * (x * 2) = 4 * x by intro; ring] using
-        sum_bits_level_two_thirds_pow (ℓ : ℕ) 4
-    simp_rw [hinner, ← Finset.mul_sum, sum_four_thirds_pow]
-    ring
-  have htail : ∑ v : Fin (k + 1) → Bool, ∑ t : Fin (L + 1),
-      (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inr (v, t)) *
-        (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inr (v, t))
-          ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inr (v, t))) =
-      (4 - 4 * (1 / 2 : ℝ) ^ L) * (4 / 3 : ℝ) ^ k := by
-    have hinner (v : Fin (k + 1) → Bool) :
-        ∑ t : Fin (L + 1),
-          (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L) (.inr (v, t)) *
-            (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inr (v, t))
-              ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-                (.inr (v, t))) =
-        (2 - 2 * (1 / 2 : ℝ) ^ L) * (2 / 3 : ℝ) ^ k := by
-      rw [Fin.sum_univ_castSucc]
-      have hlast : (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-          (.inr (v, Fin.last L)) = 0 := by rw [treeTailNE_load_inr]; simp
-      rw [hlast, zero_mul, add_zero]
-      have hstep (t : Fin L) :
-          (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-              (.inr (v, t.castSucc)) *
-            (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inr (v, t.castSucc))
-              ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
-                (.inr (v, t.castSucc))) =
-          (2 / 3 : ℝ) ^ k * (1 / 2 : ℝ) ^ (t : ℕ) := by
-        rw [treeTailNE_load_inr]
-        simp only [Fin.val_castSucc, t.isLt, ↓reduceIte, toWeightedCongestionGame,
-          unweightedTreeTail, treeTailSlope, one_mul, mul_one]
-        rw [show min (t : ℕ) (L - 1) = (t : ℕ) by omega]
-      simp_rw [hstep, ← Finset.mul_sum, sum_half_pow]
-      ring
-    simp_rw [hinner]
-    rw [sum_bits_const_mul_two_thirds_pow]
-    ring
-  rw [htree, htail]
+  rw [unweightedTreeTail_socialCost_eq k L (treeTailNE k L) (fun _ => 2)
+    (fun t => if (t : ℕ) < L then 1 else 0) (treeTailNE_load_inl k L) (treeTailNE_load_inr k L)]
+  rw [← Finset.mul_sum, sum_four_thirds_pow, Fin.sum_univ_castSucc]
+  simp only [Fin.val_last, lt_self_iff_false, ↓reduceIte, ne_eq, OfNat.ofNat_ne_zero,
+    not_false_eq_true, zero_pow, zero_mul, add_zero, Fin.val_castSucc]
+  have htail : ∑ t : Fin L,
+      (if (t : ℕ) < L then (1 : ℝ) else 0) ^ 2 * (1 / 2 : ℝ) ^ min (t : ℕ) (L - 1) =
+      2 - 2 * (1 / 2 : ℝ) ^ L := by
+    rw [← sum_half_pow]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    simp only [t.isLt, ↓reduceIte, one_pow, one_mul, show min (t : ℕ) (L - 1) = (t : ℕ) by omega]
+  rw [htail]
   ring
 
 /-- Exact social cost of `treeTailOpt k L` for `1 ≤ L`: `8 * (4 / 3) ^ k - 4`. -/
 theorem socialCost_treeTailOpt (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
     (unweightedTreeTail k L).toCostGame.socialCost (treeTailOpt k L) =
       8 * (4 / 3 : ℝ) ^ k - 4 := by
-  rw [toCostGame, WeightedCongestionGame.socialCost_toCostGame, Fintype.sum_sum_type,
-    Fintype.sum_sigma, Fintype.sum_prod_type]
-  have htree : ∑ ℓ : Fin (k + 1), ∑ v : Fin (ℓ : ℕ) → Bool,
-      (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inl ⟨ℓ, v⟩) *
-        (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inl ⟨ℓ, v⟩)
-          ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inl ⟨ℓ, v⟩)) =
+  rw [unweightedTreeTail_socialCost_eq k L (treeTailOpt k L)
+    (fun ℓ => if 0 < (ℓ : ℕ) then 1 else 0) (fun _ => 1)
+    (treeTailOpt_load_inl k L) (treeTailOpt_load_inr k L)]
+  have htree : ∑ ℓ : Fin (k + 1),
+      (if 0 < (ℓ : ℕ) then (1 : ℝ) else 0) ^ 2 * (4 / 3 : ℝ) ^ (ℓ : ℕ) =
       4 * (4 / 3 : ℝ) ^ k - 4 := by
-    have hinner (ℓ : Fin (k + 1)) :
-        ∑ v : Fin (ℓ : ℕ) → Bool,
-          (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inl ⟨ℓ, v⟩) *
-            (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inl ⟨ℓ, v⟩)
-              ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L)
-                (.inl ⟨ℓ, v⟩)) =
-        if 0 < (ℓ : ℕ) then (4 / 3 : ℝ) ^ (ℓ : ℕ) else 0 := by
-      simp_rw [treeTailOpt_load_inl]
-      split_ifs with hℓ
-      · simpa only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, one_mul, mul_one]
-          using sum_bits_level_two_thirds_pow (ℓ : ℕ) 1
-      · simp
-    simp_rw [hinner]
     rw [Fin.sum_univ_succ]
-    simp only [Fin.val_zero, lt_self_iff_false, ↓reduceIte, zero_add, Fin.val_succ, Nat.succ_pos']
+    simp only [Fin.val_zero, lt_self_iff_false, ↓reduceIte, ne_eq, OfNat.ofNat_ne_zero,
+      not_false_eq_true, zero_pow, zero_mul, zero_add, Fin.val_succ, Nat.succ_pos', one_pow,
+      one_mul]
     have hsum := sum_four_thirds_pow k
     rw [Fin.sum_univ_succ] at hsum
     simp only [Fin.val_zero, pow_zero, Fin.val_succ] at hsum
     linarith
-  have htail : ∑ v : Fin (k + 1) → Bool, ∑ t : Fin (L + 1),
-      (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inr (v, t)) *
-        (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inr (v, t))
-          ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inr (v, t))) =
-      4 * (4 / 3 : ℝ) ^ k := by
-    have hinner (v : Fin (k + 1) → Bool) :
-        ∑ t : Fin (L + 1),
-          (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L) (.inr (v, t)) *
-            (unweightedTreeTail k L).toWeightedCongestionGame.latency (.inr (v, t))
-              ((unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailOpt k L)
-                (.inr (v, t))) =
-        2 * (2 / 3 : ℝ) ^ k := by
-      simp_rw [treeTailOpt_load_inr]
-      simp only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, one_mul, mul_one,
-        ← Finset.mul_sum]
-      rw [Fin.sum_univ_castSucc]
-      have hcast (t : Fin L) : min ((t.castSucc : Fin (L + 1)) : ℕ) (L - 1) = (t : ℕ) := by
-        simp only [Fin.val_castSucc]; omega
-      have hlast : min ((Fin.last L : Fin (L + 1)) : ℕ) (L - 1) = L - 1 := by
-        simp only [Fin.val_last]; omega
-      simp_rw [hcast, hlast, sum_half_pow]
-      have hpow_eq : (1 / 2 : ℝ) ^ (L - 1) = 2 * (1 / 2 : ℝ) ^ L := by
-        obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hL
-        simp [pow_succ]; ring
-      rw [hpow_eq]; ring
-    simp_rw [hinner]
-    rw [sum_bits_const_mul_two_thirds_pow]
-    ring
+  have htail : ∑ t : Fin (L + 1), (1 : ℝ) ^ 2 * (1 / 2 : ℝ) ^ min (t : ℕ) (L - 1) = 2 := by
+    rw [Fin.sum_univ_castSucc]
+    have hcast (t : Fin L) : min ((t.castSucc : Fin (L + 1)) : ℕ) (L - 1) = (t : ℕ) := by
+      simp only [Fin.val_castSucc]
+      omega
+    simp only [one_pow, one_mul, hcast, sum_half_pow, Fin.val_last,
+      show min L (L - 1) = L - 1 by omega]
+    have hpow_eq : (1 / 2 : ℝ) ^ (L - 1) = 2 * (1 / 2 : ℝ) ^ L := by
+      obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hL
+      simp only [Nat.add_sub_cancel, pow_succ]
+      ring
+    linarith
   rw [htree, htail]
   ring
 

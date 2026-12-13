@@ -16,15 +16,10 @@ public import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.BlockPower
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The set lower bound protocol and `SBP ⊆ AM`
@@ -160,35 +155,32 @@ theorem computableInPolyTime_verifier {N c m T : Polynomial ℕ} {ℓ : α → �
     {R : α × List Bool → Bool} (hℓ : ComputableInPolyTime ℓ enc encUnary)
     (hR : ComputableInPolyTime R (encProd enc encBits) encBool) :
     ComputableInPolyTime (verifier enc N c m T ℓ R) (encProd enc encBits) encBool := by
-  have ha := ComputableInPolyTime.fst enc encBits
-  have hword := ComputableInPolyTime.snd enc encBits
-  have hn := (ComputableInPolyTime.encoding_length enc).comp ha
-  have hN := (ComputableInPolyTime.unary_eval N).comp hn
-  have hc := (ComputableInPolyTime.unary_eval c).comp hn
-  have hm := (ComputableInPolyTime.unary_eval m).comp hn
-  have hT := (ComputableInPolyTime.unary_eval T).comp hn
-  have hfiveN := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 5) hN
-  have hM := ComputableInPolyTime.unary_add' hfiveN hT
-  have hP := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' hm hM) hm
-  have he := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput hword hP) hM
-  have hblocks := ComputableInPolyTime.bitsTakeWithInput he hfiveN
-  have hcerts := ComputableInPolyTime.bitsDropWithInput hword
-    (ComputableInPolyTime.unary_add' hP hM)
-  have hrows := ComputableInPolyTime.allConst (List.range 5) fun i _ =>
-    hR.comp (ha.prod (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsRowWithInput hN (ComputableInPolyTime.const i) hblocks)
-      (ComputableInPolyTime.bitsRowWithInput hc (ComputableInPolyTime.const i) hcerts)))
-  have hpadding := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput he hfiveN) (hℓ.comp ha)
-  have hzero := ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.bitsAnyWithInput (test := fun _ b => b) hpadding
-      (ComputableInPolyTime.snd _ encBool))
-  have hhash := BitString.LinearHash.computableInPolyTime_hashZero hm hM
-    (ComputableInPolyTime.bitsTakeWithInput hword hP) he
-  change ComputableInPolyTime (fun x => verifier enc N c m T ℓ R x) _ _
-  simpa only [verifier, Function.comp_def] using
-    ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hrows hzero) hhash
+  let fM (x : α × List Bool) := 5 * N.eval (enc x.1).length + T.eval (enc x.1).length
+  let fP (x : α × List Bool) := m.eval (enc x.1).length * fM x + m.eval (enc x.1).length
+  let fe (x : α × List Bool) := (x.2.drop (fP x)).take (fM x)
+  have hm : ComputableInPolyTime (fun x : α × List Bool => m.eval (enc x.1).length)
+      (encProd enc encBits) encUnary := by polytime
+  have hM : ComputableInPolyTime fM (encProd enc encBits) encUnary := by polytime [fM]
+  have hP : ComputableInPolyTime fP (encProd enc encBits) encUnary := by polytime [fP]
+  have he : ComputableInPolyTime fe (encProd enc encBits) encBits := by polytime [fe]
+  have hrows : ComputableInPolyTime (fun x : α × List Bool =>
+      (List.range 5).all fun i => R (x.1,
+        BitString.listRow (N.eval (enc x.1).length) i ((fe x).take (5 * N.eval (enc x.1).length)) ++
+        BitString.listRow (c.eval (enc x.1).length) i (x.2.drop (fP x + fM x))))
+      (encProd enc encBits) encBool :=
+    ComputableInPolyTime.allConst (List.range 5) fun i _ =>
+      hR.comp ((ComputableInPolyTime.fst enc encBits).prod (ComputableInPolyTime.bitsAppend
+        (ComputableInPolyTime.bitsRowWithInput (by polytime) (.const i) (by polytime))
+        (ComputableInPolyTime.bitsRowWithInput (by polytime) (.const i) (by polytime))))
+  have _ := BitString.LinearHash.computableInPolyTime_hashZero hm hM (by polytime) he
+  change ComputableInPolyTime (fun x : α × List Bool =>
+      ((List.range 5).all fun i => R (x.1,
+        BitString.listRow (N.eval (enc x.1).length) i ((fe x).take (5 * N.eval (enc x.1).length)) ++
+        BitString.listRow (c.eval (enc x.1).length) i (x.2.drop (fP x + fM x)))) &&
+      (!(((fe x).drop (5 * N.eval (enc x.1).length)).take (ℓ x.1)).any fun b => b) &&
+      BitString.LinearHash.hashZero (m.eval (enc x.1).length) (fM x) (x.2.take (fP x)) (fe x))
+    (encProd enc encBits) encBool
+  polytime
 
 /-- On a seed, an element and five certificates, the verifier accepts exactly when the blocks of
 the element have accepted certificates, the padding starts with `ℓ` bits `false` and the affine
@@ -357,19 +349,7 @@ theorem mem_AM_of_card_certifiedSet_of_length {N c K : α → ℕ} {R : α × Li
     let split := s.eval (enc p.1).length
     R (p.1, (p.2.take split).take (N p.1) ++ (p.2.drop split).take (c p.1)) &&
       !(((p.2.take split).drop (N p.1)).any fun b => b)
-  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by
-    have ha := ComputableInPolyTime.fst enc encBits
-    have hw := ComputableInPolyTime.snd enc encBits
-    have hn := hN.comp ha
-    have hsplit := (ComputableInPolyTime.unary_eval s).comp
-      ((ComputableInPolyTime.encoding_length enc).comp ha)
-    have hground := ComputableInPolyTime.bitsTakeWithInput hw hsplit
-    exact ComputableInPolyTime.bool_and' (hR.comp (ha.prod (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsTakeWithInput hground hn)
-      (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsDropWithInput hw hsplit)
-        (hc.comp ha))))) (ComputableInPolyTime.bool_not.comp
-      (ComputableInPolyTime.bitsAnyWithInput (test := fun _ b => b)
-        (ComputableInPolyTime.bitsDropWithInput hground hn) (ComputableInPolyTime.snd _ encBool)))
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by polytime [V]
   have hcard (a : α) : #(certifiedSet enc s t V a) =
       #{x : BitString (N a) | ∃ z : BitString (c a), R (a, List.ofFn x ++ List.ofFn z) = true} := by
     unfold certifiedSet
@@ -396,11 +376,7 @@ theorem SBP_subset_AM : SBP enc ⊆ AM enc := fun A hA => by
       simp only [List.take_left' List.length_ofFn]
       exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨fun _ => false, h⟩⟩)
   exact mem_AM_of_card_certifiedSet (N := s) (c := 0)
-    (R := fun x => W (x.1, x.2.take (s.eval (enc x.1).length)))
-    (hW.comp ((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits)
-        (((ComputableInPolyTime.unary_eval s).comp
-          (ComputableInPolyTime.encoding_length enc)).comp (.fst enc encBits)))))
+    (R := fun x => W (x.1, x.2.take (s.eval (enc x.1).length))) (by polytime)
     hk hkpos (fun a ha => hcount a ▸ (hA a).1 ha) fun a ha => hcount a ▸ ((hA a).2 ha).le
 
 

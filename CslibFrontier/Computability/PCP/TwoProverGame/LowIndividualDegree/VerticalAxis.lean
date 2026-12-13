@@ -79,7 +79,6 @@ section Score
 
 variable [Ring A] [PartialOrder A] [StarRing A] [StarOrderedRing A] [Algebra ℂ A]
   [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 local notation "Q" => Question F (n + 1)
 local notation "Ans" => Answer F (n + 1)

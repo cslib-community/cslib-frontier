@@ -74,30 +74,23 @@ def positiveIncidenceRoute (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) (i : ℕ
   | _ => stem
 
 /-- An actual clause, its position, and its literal routes in literal order. -/
-abbrev PositivePlacedClause := Clause (CNF.PositiveExactOneCompile.Variable ℕ) × Point × List Route
-
-namespace PositivePlacedClause
-
-/-- The output clause. -/
-abbrev clause (pc : PositivePlacedClause) : Clause (CNF.PositiveExactOneCompile.Variable ℕ) :=
-  pc.1
-
-/-- The position of the clause vertex. -/
-abbrev point (pc : PositivePlacedClause) : Point := pc.2.1
-
-/-- The routes of the clause's literals, in literal order. -/
-abbrev routes (pc : PositivePlacedClause) : List Route := pc.2.2
-
-end PositivePlacedClause
+structure PositivePlacedClause where
+  /-- The output clause. -/
+  clause : Clause (CNF.PositiveExactOneCompile.Variable ℕ)
+  /-- The position of the clause vertex. -/
+  point : Point
+  /-- The routes of the clause's literals, in literal order. -/
+  routes : List Route
+  deriving DecidableEq
 
 /-- One original clause's output, using its actual global auxiliary offsets. -/
 def positiveClauseBlock (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) (i : ℕ) (c : Clause ℕ) :
     List PositivePlacedClause :=
   (profileFormula (clauseProfile c)).zipIdx.map fun a =>
-    (a.1.relabel (profileVariableMap i (CNF.PositiveExactOneCompile.signedOffset φ i) c),
-      positiveBoxOrigin φ d i + (clauseGeometry φ d i c).clausePosition a.2,
-      ((clauseGeometry φ d i c).incidenceRoutes.filter fun e => e.clauseIndex == a.2).map
-        (positiveIncidenceRoute φ d i c))
+    { clause := a.1.relabel (profileVariableMap i (CNF.PositiveExactOneCompile.signedOffset φ i) c)
+      point := positiveBoxOrigin φ d i + (clauseGeometry φ d i c).clausePosition a.2
+      routes := ((clauseGeometry φ d i c).incidenceRoutes.filter fun e => e.clauseIndex == a.2).map
+        (positiveIncidenceRoute φ d i c) }
 
 /-- Actual output clause records in source-block and local-clause order. -/
 def positivePlacedClauses (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
@@ -138,9 +131,9 @@ def positiveVariablePoint (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
 
 /-- The actual compact output drawing omits all private source-placeholder vertices. -/
 def positiveDrawing (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) : Graph.OrthogonalDrawing :=
-  (((CNF.PositiveExactOneCompile.rawFormula φ).distinctVars.map (positiveVariablePoint φ d)) ++
+  ⟨((CNF.PositiveExactOneCompile.rawFormula φ).distinctVars.map (positiveVariablePoint φ d)) ++
     ((positivePlacedClauses φ d).map fun pc => pc.point),
-    (positivePlacedClauses φ d).flatMap fun pc => pc.routes)
+    (positivePlacedClauses φ d).flatMap fun pc => pc.routes⟩
 
 private theorem source_table_lookup (vs : List ℕ)
     (tail : List (CNF.PositiveExactOneCompile.Variable ℕ × Point))
@@ -188,7 +181,8 @@ theorem positiveVariablePoint_of_mem (φ : CNF ℕ) (d : Graph.OrthogonalDrawing
 
 /-- Geometric clause records retain the actual formula, variable names, and clause order. -/
 theorem positivePlacedClauses_formula (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
-    (positivePlacedClauses φ d).map Prod.fst = CNF.PositiveExactOneCompile.rawFormula φ := by
+    (positivePlacedClauses φ d).map PositivePlacedClause.clause =
+      CNF.PositiveExactOneCompile.rawFormula φ := by
   rw [rawFormula_eq_profiles]
   simp only [positivePlacedClauses, List.map_flatMap]
   simp only [List.flatMap_def]

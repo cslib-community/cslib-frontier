@@ -74,8 +74,8 @@ private theorem realizes_decreasePrefix : Realizes .exact decreasePrefix (.refl 
   unfold decreasePrefix
   realize [realizes_cutCascade]
   all_goals first
-    | exact h.1.of_le (by have := h.2.1; omega)
-    | exact h.1.of_le (by have := h.2.2.1 (by assumption); omega)
+    | fits [h.1, h.2.1]
+    | fits [h.1, h.2.2.1 (by assumption)]
     | exact h.2.2.2 (by assumption) (by unfold IndexedMinPQ.RawPrioLT; omega)
     | omega
 
@@ -137,7 +137,6 @@ private theorem cutCascade_domains {n K w base : ℕ} {mem : Memory.State}
     cutCascadeSafe w ![n, base, v.val, p.val] mem ∧
       1 ≤ ((Memory.spec 0).clientState mem (cutCascade ![n, base, v.val, p.val])).mem
         (base + 9 * n + 1) := by
-  have hn : Fits w n := hfit.of_le (by omega)
   obtain ⟨m, ts, hc⟩ := cascading_of_fibRawInv hI hv
   have hv_fn : v ∈ forestNodes ts := (hc.dom v).mpr hv
   obtain ⟨rtail, hcirc, hperm⟩ := hc.roots
@@ -147,14 +146,15 @@ private theorem cutCascade_domains {n K w base : ℕ} {mem : Memory.State}
       ∃ ts', Cascading n K (abs n ((layout n base).abs mem)) (view n g') v m (some p) ts' ∧
         (∃ T ∈ ts', T.root = v) ∧ (∀ T ∈ ts', p ∈ T.nodes → T.root ≠ v) ∧
         p ∈ forestNodes ts') ((layout n base).abs mem) :=
-    wp_cut hdp hdp2 hdp_le hc.minRoot hcirc hroots hpar hn hnr hnm fun _ _ _ hcut =>
+    wp_cut hdp hdp2 hdp_le hc.minRoot hcirc hroots hpar (by fits) hnr hnm fun _ _ _ hcut =>
       hcut.cascading hc hperm (Or.inl rfl) (Or.inl rfl) hv_ne hv_fn hpar
   obtain ⟨hi', _, _, ts', hc', hv', hpv', hp'⟩ := sim_unit_wp halloc hwp
   have hsafe := cutSafe_of_cascading hfit halloc hc hv_fn hpar
   have hcas := cascadeSafe_of_cascading hfit hi' hc' hv' hpv' hp'
   have hfuel : (view n ((layout n base).abs _)).numMarked < n + 1 :=
     hc'.numMarked ▸ Nat.lt_succ_of_le (markedCount_le_n _)
-  obtain ⟨_, _, _, _, hc'', _, _⟩ := sim_unit_wp hi' (wp_cascade hn (n + 1) hc' hv' hpv' hp' hfuel)
+  obtain ⟨_, _, _, _, hc'', _, _⟩ :=
+    sim_unit_wp hi' (wp_cascade (w := w) (by fits) (n + 1) hc' hv' hpv' hp' hfuel)
   have hmin : ((Memory.spec 0).clientState
       ((Memory.spec 0).clientState mem
         (DataStructure.link (E := Memory.spec 0) ((layout n base).methods 0) (cut v p)))
@@ -187,9 +187,8 @@ private theorem decreaseSafe_of_valid {w : ℕ} {d : Fin 4 → ℕ} {mem : Memor
       mem.mem (d 1 + d 0 + d 2) := by
     simp only [view, Record.Layout.abs, Cell.ok, layout, hv, hvn, ite_true]
   have hmin : 1 ≤ mem.mem (d 1 + 9 * d 0 + 1) := by
-    have hm : mem.mem (d 1 + 9 * d 0 + 1) = m.val + 1 := by
-      simpa only [view, Record.Layout.abs, Cell.ok, ite_true, layout] using hc.minRoot
-    omega
+    simpa only [view, Record.Layout.abs, Cell.ok, ite_true, layout] using
+      (Nat.le_add_left 1 m.val).trans_eq hc.minRoot.symm
   have parent (hp : mem.mem (d 1 + d 0 + d 2) ≠ 0) :
       ∃ p : Fin (d 0), mem.mem (d 1 + d 0 + d 2) = p.val + 1 := by
     obtain ⟨T, hT, hdesc⟩ := hc.desc_of_par hcur (hpar_mem ▸ hp)

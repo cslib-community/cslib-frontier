@@ -321,7 +321,7 @@ theorem bbOutput_lt_bbFuel (n : ℕ) : bbOutput n < bbFuel (4 * n ^ 2 + 14) := b
   obtain ⟨K, hK⟩ := exists_mem_evalnFuel hx'
   refine Nat.lt_of_succ_le ((le_of_mem_evalnFuel_comp_succ hx' hK).trans
     ((le_bbFuel le_rfl hK).trans (monotone_bbFuel ?_)))
-  exact (encode_comp_succ_le c).trans (by gcongr)
+  exact (encode_comp_succ_le c).trans (by gcongr; exact Nat.zero_le _)
 
 private theorem strictMono_encode_const : StrictMono fun k => encode (Code.const k) :=
   strictMono_nat_of_lt_succ fun _ => (Code.encode_lt_comp _ _).2

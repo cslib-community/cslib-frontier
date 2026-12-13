@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.Schmidt
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralRounding
 import CslibFrontier.Foundations.Quantum.Algebra.CStar
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Projective rounding of almost-synchronous strategies
@@ -211,9 +212,7 @@ agreement of its Alice POVM. -/
 theorem sum_prob_same_ofSchmidt (d : ι → ℝ) (hd : ∀ i, 0 ≤ d i) (htrace : ∑ i, d i = 1)
     (M : X → POVM A ι) (x : X) :
     (∑ a, (ofSchmidt d hd htrace M).prob x x a a) = (M x).toMeasurement.schmidtAgreement d := by
-  simp_rw [prob_ofSchmidt_same, Measurement.schmidtAgreement, POVM.toMeasurement_effect, mul_sum]
-  rw [sum_comm]
-  exact sum_congr rfl fun i _ => sum_comm
+  sum_ring [prob_ofSchmidt_same, Measurement.schmidtAgreement, POVM.toMeasurement_effect]
 
 variable [Fintype X]
 
