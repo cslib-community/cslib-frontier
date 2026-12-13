@@ -8,29 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Waters Identity-Based Encryption: Scheme, Word Encoding, and Correctness
+# Waters-Style Identity-Based Encryption: Scheme, Word Encoding, and Correctness
 
-This module formalizes a standard-model identity-based encryption (IBE) scheme in the style of
-Waters (EUROCRYPT 2005), formulated over any `PairingGroupFamily` `P` so it applies to both
-symmetric and asymmetric bilinear groups.
+This module formalizes an **unregistered development step** toward a standard-model identity-based
+encryption (IBE) scheme in the style of Waters (EUROCRYPT 2005), formulated over any
+`PairingGroupFamily` `P` so it applies to both symmetric and asymmetric bilinear groups; primary-
+source verification of exact theorem/section locators and `register_result` / `references.bib`
+registration remain open under `#5293`.
 
-For an identity length schedule `ℓ : ℕ → ℕ` and group description schedule `d : ℕ → P.G₀.Desc`,
-each identity `id` of length `ℓ n` hashes to
+For an identity-length schedule `ℓ : ℕ → ℕ` and deterministic group-description schedule
+`d : ℕ → P.G₀.Desc`, each identity `id` of length `ℓ n` hashes to
 
 $$H_0(\mathrm{id}) = u'_0 + \sum_{i : \mathrm{id}_i = 1} u_{0, i} \in G_0, \qquad
   H_1(\mathrm{id}) = u'_1 + \sum_{i : \mathrm{id}_i = 1} u_{1, i} \in G_1,$$
@@ -39,28 +40,65 @@ with master public key `(α • g₁, β • g₀, u'_0, u₀, u'_1, u₁)` and 
 `((α * β) • g₀, u'_0, u₀)`. A secret key `(msk + r • H₀(id), r • g₀)` pairs with a ciphertext
 `(m + t • e(g₂, g₁), t • g₁, t • H₁(id))` via `m = c₀ - e(d₁, c₁) + e(d₂, c₂)`.
 
-We provide:
-1. A typed record `watersTypedIBE P d ℓ n` over `{ id : List Bool // id.length = ℓ n }` with
-   unconditional `IBE.Correct` (`watersTypedIBE_correct`).
-2. Strict-PPT word-level schemes `watersEncodedIBE P d ℓ` (encrypting canonical target-group
-   words, linked to `watersTypedIBE` via `TypedMPK.encode`, `TypedMSK.encode`, `TypedSK.encode`,
-   `TypedCiphertext.encode`, and `watersDecryptEncoded_encode` so `decrypt_watersEncryptEncoded`
-   reduces directly to `watersTypedIBE_correct`), `watersBitIBE P d ℓ` (encrypting bits via `0` vs
-   `P.GT.generator`), and `watersWordIBE P d ℓ` (bitwise encryption of arbitrary-length `List Bool`
-   messages), together with `IsPPTOn` / `ComputableInPolyTime` certificates. Wrong-length
-   identities are rejected in key extraction (`[]`) and cannot decrypt any valid ciphertext.
+## Main definitions
 
-## Scope
+* `Cslib.Crypto.WatersIBE.TypedMPK`, `Cslib.Crypto.WatersIBE.TypedMSK`,
+  `Cslib.Crypto.WatersIBE.TypedSK`, `Cslib.Crypto.WatersIBE.TypedCiphertext`: typed keys and
+  ciphertexts over `P`.
+* `Cslib.Crypto.WatersIBE.watersScalarHash`, `Cslib.Crypto.WatersIBE.watersTypedHash`,
+  `Cslib.Crypto.WatersIBE.watersHashWord`: scalar, group-level, and bounded-accumulator word-level
+  Waters hashes.
+* `Cslib.Crypto.WatersIBE.watersTypedIBE`: typed Waters IBE scheme over fixed-length bitstrings
+  `{ w : List Bool // w.length = ℓ n }`.
+* `Cslib.Crypto.WatersIBE.watersEncodedIBE`, `Cslib.Crypto.WatersIBE.watersBitIBE`,
+  `Cslib.Crypto.WatersIBE.watersWordIBE`: word-level IBE families encrypting canonical target-group
+  words, single bits (`0` vs `P.GT.generator`), and arbitrary-length bitstrings bitwise.
+* `Cslib.Crypto.WatersIBE.watersValidEncoded`, `Cslib.Crypto.WatersIBE.watersValid`,
+  `Cslib.Crypto.WatersIBE.watersValidWord`: challenge-admissibility predicates for the three word
+  schemes.
 
-* Unregistered development step (no `register_result` entry is included, and `manual/` and
-  `references.bib` are untouched).
-* The formalization follows the authors' rendering of Waters's scheme over `PairingGroupFamily`; the
-  paper was not consulted locally for exact bibliography metadata or section/page locators, so no
-  section, theorem, or page locators are claimed.
+## Main results
+
+* `Cslib.Crypto.WatersIBE.watersTypedIBE_correct`: unconditional `IBE.Correct` for
+  `watersTypedIBE`.
+* `Cslib.Crypto.WatersIBE.watersDecryptEncoded_encode`,
+  `Cslib.Crypto.WatersIBE.watersDecryptEncoded_eq_none_of_isEmpty`: canonical refinement and empty-
+  input rejection for `watersDecryptEncoded`.
+* `Cslib.Crypto.WatersIBE.decrypt_watersEncryptEncoded`,
+  `Cslib.Crypto.WatersIBE.decrypt_watersEncryptBit`,
+  `Cslib.Crypto.WatersIBE.decrypt_watersEncryptWord`: in-domain word-level decryption correctness.
+* `Cslib.Crypto.WatersIBE.isPPTOn_watersSetup`, `Cslib.Crypto.WatersIBE.isPPTOn_watersKeyGen`,
+  `Cslib.Crypto.WatersIBE.isPPTOn_watersEncryptEncoded`,
+  `Cslib.Crypto.WatersIBE.computableInPolyTime_watersDecryptEncoded`,
+  `Cslib.Crypto.WatersIBE.computableInPolyTime_watersDecryptBit`,
+  `Cslib.Crypto.WatersIBE.isPPTOn_watersEncryptWord`,
+  `Cslib.Crypto.WatersIBE.computableInPolyTime_watersDecryptWord`,
+  `Cslib.Crypto.WatersIBE.computableInPolyTime_watersValidEncoded`,
+  `Cslib.Crypto.WatersIBE.computableInPolyTime_watersValid`,
+  `Cslib.Crypto.WatersIBE.computableInPolyTime_watersValidWord`: uniform strict-PPT and
+  polynomial-time certificates for the scheme algorithms and admissibility predicates.
+
+## Deviations from Waters (2005)
+
+* **Deterministic group schedule:** parameters are supplied by a deterministic polynomial-time
+  schedule `d : ℕ → P.G₀.Desc` (`PMF.pure (d n)`) rather than a randomized PPT group generator.
+* **Asymmetric pairing layout and unused `G₀`-side `mpk` vector:** the scheme is stated over a
+  general asymmetric `PairingGroupFamily` `G₀ × G₁ → G_T` with keys in `G₀ × G₀` and ciphertexts in
+  `G_T × G₁ × G₁`; `packMPK` includes the `G₀`-side hash vector `(u'_0, u₀)` alongside `(u'_1, u₁)`
+  even though encryption only reads `(u'_1, u₁)`.
+* **Approximate exponent sampling:** setup, key extraction, and encryption draw exponents via
+  `P.G₀.sampleExp n d`, which is within `1 / 2 ^ n` statistical distance of uniform on `ZMod q`
+  (including `0 mod q`), rather than exact uniform sampling.
+* **Fixed-length bitstring identities and message encoding:** identities are length-`ℓ n`
+  bitstrings (wrong-length identities are rejected with `[]` / `none`), `watersEncodedIBE` checks
+  messages via an explicit `isElemT` predicate, and `watersWordIBE` encrypts arbitrary `List Bool`
+  messages bitwise via `0` vs `P.GT.generator`.
 
 ## References
 
-* Brent Waters, *Efficient Identity-Based Encryption Without Random Oracles*, EUROCRYPT 2005.
+* Brent Waters, *Efficient Identity-Based Encryption Without Random Oracles*, EUROCRYPT 2005
+  (unregistered step; primary source not locally inspected for section/theorem locators; tracked in
+  `#5293`).
 -/
 
 public section
@@ -156,7 +194,6 @@ theorem watersTypedHash_smul {G : Type} [AddCommGroup G] {q : ℕ} [Module (ZMod
   watersTypedHash_smul_aux g (head : ZMod q) tail ident
 
 /-- Typed Waters setup sampling exponents via `sampleExp`. -/
-@[expose]
 noncomputable def typedSetup (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ) :
     ProbComp (TypedMPK P d × TypedMSK P d) := do
   let a ← P.G₀.sampleExp n d
@@ -176,7 +213,6 @@ noncomputable def typedSetup (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n :
 
 /-- Typed Waters key extraction on fixed-length bitstrings `{ id : List Bool // id.length = ℓ }`.
 -/
-@[expose]
 noncomputable def typedKeyGen (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (msk : TypedMSK P d) (ident : { w : List Bool // w.length = ℓ }) : ProbComp (TypedSK P d) := do
   let r ← P.G₀.sampleExp n d
@@ -185,7 +221,6 @@ noncomputable def typedKeyGen (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n 
   return ⟨msk.secretElem + rz • h0, rz • P.G₀.generator d⟩
 
 /-- Typed Waters encryption of `m : P.GT.Carrier d`. -/
-@[expose]
 noncomputable def typedEncrypt (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (mpk : TypedMPK P d) (ident : { w : List Bool // w.length = ℓ }) (m : P.GT.Carrier d) :
     ProbComp (TypedCiphertext P d) := do
@@ -211,8 +246,7 @@ noncomputable def watersTypedIBE (P : PairingGroupFamily) (d : ℕ → P.G₀.De
   encrypt := typedEncrypt P (d n) (ℓ n) n
   decrypt := typedDecrypt P (d n)
 
-/-- **Algebraic decryption cancellation** for Waters IBE over any `PairingGroupFamily`. -/
-theorem typedDecrypt_eq_message (P : PairingGroupFamily) (d : P.G₀.Desc)
+private theorem typedDecrypt_eq_message (P : PairingGroupFamily) (d : P.G₀.Desc)
     (a b r t h : ZMod (P.G₀.order d)) (m : P.GT.Carrier d) :
     typedDecrypt P d
       ⟨(a * b) • P.G₀.generator d + r • (h • P.G₀.generator d), r • P.G₀.generator d⟩
@@ -249,40 +283,13 @@ theorem watersTypedIBE_correct (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc
 
 /-! ### Bounded-Accumulator Word Operations and Packing -/
 
-/-- Uniform polynomial upper bound `(c, k)` on canonical element encoding lengths in `F`. -/
-@[expose]
-noncomputable def elemLenCoeff (F : PrimeOrderGroupFamily) : ℕ × ℕ :=
-  ⟨Classical.choose F.exists_length_encode_le,
-    Classical.choose (Classical.choose_spec F.exists_length_encode_le)⟩
-
-/-- Computable unary cap on canonical encoded element lengths in `F` at description `d`. -/
-@[expose]
-noncomputable def elemLenCap (F : PrimeOrderGroupFamily) (d : F.Desc) : ℕ :=
-  (elemLenCoeff F).1 * ((F.encDesc d).length + 1) ^ (elemLenCoeff F).2
-
-theorem length_encode_le_elemLenCap (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (x : F.Carrier d) : (F.encode d x).length ≤ elemLenCap F d := by
-  have hspec := Classical.choose_spec (Classical.choose_spec F.exists_length_encode_le)
-  exact hspec d x
-
-@[fun_prop]
-theorem computableInPolyTime_elemLenCap (F : PrimeOrderGroupFamily) {α : Type}
-    {encIn : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d encIn F.encDesc) :
-    ComputableInPolyTime (fun a => elemLenCap F (d a)) encIn encUnary := by
-  dsimp only [elemLenCap]
-  have hdBits : ComputableInPolyTime (fun a => F.encDesc (d a)) encIn encBits :=
-    (ComputableInPolyTime.of_eq (f := F.encDesc) (encOut := encBits) fun _ => rfl).comp hd
-  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) encIn encUnary :=
-    ComputableInPolyTime.length_bits.comp hdBits
-  fun_prop
-
-/-- Word-level Waters hash with a canonical-length cap keeping accumulators polynomially bounded
-even on malformed inputs, while agreeing exactly with `watersTypedHash` on valid elements. -/
-@[expose]
+/-- Word-level Waters hash with a canonical-length cap (`F.elemLenBound d`) keeping accumulators
+polynomially bounded even on malformed inputs, while agreeing with `watersTypedHash` on valid
+encoded elements. -/
 noncomputable def watersHashWord (F : PrimeOrderGroupFamily) (d : F.Desc)
     (uList : List (List Bool)) (ident : List Bool) : List Bool :=
   let init := if uList.isEmpty then F.encode d 0 else uList.headD []
-  let cap := max init.length (elemLenCap F d)
+  let cap := max init.length (F.elemLenBound d)
   (ident.zip uList.tail).foldl
     (fun acc p =>
       if p.1 then
@@ -292,7 +299,7 @@ noncomputable def watersHashWord (F : PrimeOrderGroupFamily) (d : F.Desc)
     init
 
 private theorem watersHashWord_foldl_eq (F : PrimeOrderGroupFamily) (d : F.Desc) (cap : ℕ)
-    (hcap : elemLenCap F d ≤ cap) (initE : F.Carrier d) (ys : List (F.Carrier d))
+    (hcap : F.elemLenBound d ≤ cap) (initE : F.Carrier d) (ys : List (F.Carrier d))
     (ident : List Bool) :
     (ident.zip (ys.map (F.encode d))).foldl
         (fun acc p =>
@@ -313,7 +320,7 @@ private theorem watersHashWord_foldl_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
       | false => exact ih initE yRest
       | true =>
         have hlen : (F.encode d (initE + y)).length ≤ cap :=
-          (length_encode_le_elemLenCap F d (initE + y)).trans hcap
+          (F.length_encode_le_elemLenBound d (initE + y)).trans hcap
         simp only [↓reduceIte, F.add_encode, hlen]
         exact ih (initE + y) yRest
 
@@ -327,8 +334,26 @@ theorem watersHashWord_encode (F : PrimeOrderGroupFamily) (d : F.Desc) (head : F
     List.headD_cons, List.tail_cons]
   exact watersHashWord_foldl_eq F d _ (Nat.le_max_right _ _) head tail ident
 
-private theorem computableInPolyTime_watersHashStep (F : PrimeOrderGroupFamily) :
+/-- `watersHashWord` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_watersHashWord (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
+      (fun p : F.Desc × List (List Bool) × List Bool => watersHashWord F p.1 p.2.1 p.2.2)
+      (encProd F.encDesc (encProd (encList encBits) encBits)) encBits := by
+  let E := encProd F.encDesc (encProd (encList encBits) encBits)
+  have hinit : ComputableInPolyTime
+      (fun p : F.Desc × List (List Bool) × List Bool =>
+        if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []) E encBits := by
+    polytime
+  have hcap : ComputableInPolyTime
+      (fun p : F.Desc × List (List Bool) × List Bool =>
+        max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length
+          (F.elemLenBound p.1)) E encUnary := by
+    polytime
+  have hlist : ComputableInPolyTime (fun p : F.Desc × List (List Bool) × List Bool =>
+      p.2.2.zip p.2.1.tail) E (encList (encProd encBool encBits)) := by
+    polytime
+  have hstep : ComputableInPolyTime
       (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) =>
         if q.2.1 then
           let next := F.add (q.1.1.1, q.1.2, q.2.2)
@@ -336,73 +361,21 @@ private theorem computableInPolyTime_watersHashStep (F : PrimeOrderGroupFamily) 
         else q.1.2)
       (encProd (encProd (encProd F.encDesc encUnary) encBits) (encProd encBool encBits))
       encBits := by
-  let ES := encProd (encProd (encProd F.encDesc encUnary) encBits) (encProd encBool encBits)
-  have hnext : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) =>
-        F.add (q.1.1.1, q.1.2, q.2.2)) ES encBits :=
-    F.computableInPolyTime_add.comp (show ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) =>
-        (q.1.1.1, q.1.2, q.2.2)) ES (encDescBitsPair F.encDesc) by fun_prop)
-  have hcapq : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) => q.1.1.2) ES encUnary := by
-    fun_prop
-  have haccq : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) => q.1.2) ES encBits := by
-    fun_prop
-  have hbitq : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) => q.2.1) ES encBool := by
-    fun_prop
-  have hlennext : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) =>
-        (F.add (q.1.1.1, q.1.2, q.2.2)).length) ES encUnary :=
-    ComputableInPolyTime.length_bits.comp hnext
-  have hinner : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) =>
-        let next := F.add (q.1.1.1, q.1.2, q.2.2)
-        if next.length ≤ q.1.1.2 then next else q.1.2) ES encBits :=
-    (ComputableInPolyTime.ite (ComputableInPolyTime.unary_le.comp (hlennext.prod hcapq))
-      hnext haccq).of_enc_eq fun q =>
-      congrArg encBits (by simp only [Function.comp_def, decide_eq_true_eq])
-  exact ComputableInPolyTime.ite hbitq hinner haccq
-
-@[fun_prop]
-theorem computableInPolyTime_watersHashWord (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime
-      (fun p : F.Desc × List (List Bool) × List Bool => watersHashWord F p.1 p.2.1 p.2.2)
-      (encProd F.encDesc (encProd (encList encBits) encBits)) encBits := by
-  let E := encProd F.encDesc (encProd (encList encBits) encBits)
-  have hd : ComputableInPolyTime (fun p : F.Desc × List (List Bool) × List Bool => p.1)
-      E F.encDesc := by fun_prop
-  have hu : ComputableInPolyTime (fun p : F.Desc × List (List Bool) × List Bool => p.2.1)
-      E (encList encBits) := by fun_prop
-  have hid : ComputableInPolyTime (fun p : F.Desc × List (List Bool) × List Bool => p.2.2)
-      E encBits := by fun_prop
-  have hinit : ComputableInPolyTime
+    polytime
+  have hpar : ComputableInPolyTime
       (fun p : F.Desc × List (List Bool) × List Bool =>
-        if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []) E encBits :=
-    ((ComputableInPolyTime.listIsEmpty (encA := encBits) (encL := encList encBits)).comp hu).ite
-      (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
-      ((ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp hu)
-  have hcap : ComputableInPolyTime
-      (fun p : F.Desc × List (List Bool) × List Bool =>
-        max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (elemLenCap F p.1))
-      E encUnary :=
-    ComputableInPolyTime.unary_max.comp
-      ((ComputableInPolyTime.length_bits.comp hinit).prod (computableInPolyTime_elemLenCap F hd))
-  have hlist : ComputableInPolyTime (fun p : F.Desc × List (List Bool) × List Bool =>
-      p.2.2.zip p.2.1.tail) E (encList (encProd encBool encBits)) :=
-    (ComputableInPolyTime.zip encBool encBits).comp
-      ((ComputableInPolyTime.bitsToList.comp hid).prod
-        ((ComputableInPolyTime.tail (encA := encBits) (encL := encList encBits)).comp hu))
+        (p.1, max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length
+          (F.elemLenBound p.1))) E (encProd F.encDesc encUnary) :=
+    (by fun_prop : ComputableInPolyTime (fun p : _ => p.1) E F.encDesc).prod hcap
   refine ComputableInPolyTime.foldlWith_inv
     (step := fun (par : F.Desc × ℕ) (acc : List Bool) (a : Bool × List Bool) =>
       if a.1 then
         let next := F.add (par.1, acc, a.2)
         if next.length ≤ par.2 then next else acc
       else acc)
-    (hd.prod hcap) hlist hinit (computableInPolyTime_watersHashStep F)
+    hpar hlist hinit hstep
     (fun p acc => (encBits acc).length ≤
-      max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (elemLenCap F p.1))
+      max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (F.elemLenBound p.1))
     (fun _ => Nat.le_max_left _ _) (fun p acc a _ hacc => ?_)
     hcap.polyBounded_length (fun _ _ h => by
       simpa only [encUnary_apply, List.length_replicate] using h)
@@ -410,7 +383,7 @@ theorem computableInPolyTime_watersHashWord (F : PrimeOrderGroupFamily) :
   by_cases ha : a.1
   · simp only [ha, ↓reduceIte]
     by_cases hlen : (F.add (p.1, acc, a.2)).length ≤
-        max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (elemLenCap F p.1)
+        max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (F.elemLenBound p.1)
     · simp only [hlen, ↓reduceIte, encBits_apply]
     · simp only [hlen, ↓reduceIte, hacc]
   · simp only [ha, Bool.false_eq_true, ↓reduceIte, hacc]
@@ -422,78 +395,53 @@ def packMPK (g1One g2Zero : List Bool) (uZero uOne : List (List Bool)) : List Bo
     (g1One, g2Zero, uZero, uOne)
 
 /-- Extract `g₁^α` word from a packed Waters master public key. -/
-@[expose]
 def mpkG1One (mpk : List Bool) : List Bool := undelimit mpk
 
 /-- Extract `g₂` word from a packed Waters master public key. -/
-@[expose]
 def mpkG2Zero (mpk : List Bool) : List Bool := undelimit (dropDelimited mpk)
 
-/-- Extract `G₀`-side Waters hash parameter list `u'_0 :: u₀` from a packed MPK. -/
-@[expose]
-def mpkUZero (mpk : List Bool) : List (List Bool) :=
-  frames (undelimit (dropDelimited (dropDelimited mpk)))
-
 /-- Extract `G₁`-side Waters hash parameter list `u'_1 :: u₁` from a packed MPK. -/
-@[expose]
 def mpkUOne (mpk : List Bool) : List (List Bool) :=
   frames (dropDelimited (dropDelimited (dropDelimited mpk)))
 
 /-- Pack a Waters master secret key `(secretElem, uZero)` into a bit word. -/
-@[expose]
 def packMSK (secretElem : List Bool) (uZero : List (List Bool)) : List Bool :=
   encProd encBits (encList encBits) (secretElem, uZero)
 
 /-- Extract the master secret element word from a packed MSK. -/
-@[expose]
 def mskSecretWord (msk : List Bool) : List Bool := undelimit msk
 
 /-- Extract `u'_0 :: u₀` from a packed MSK. -/
-@[expose]
 def mskUZero (msk : List Bool) : List (List Bool) := frames (dropDelimited msk)
 
 /-- Pack a Waters identity secret key `(d1, d2)` into a non-empty bit word. -/
-@[expose]
 def packSK (d1 d2 : List Bool) : List Bool := encProd encBits encBits (d1, d2)
 
-/-- Extract `d₁` from a packed Waters secret key. -/
-@[expose]
-def skD1Word (sk : List Bool) : List Bool := undelimit sk
+private def skD1Word (sk : List Bool) : List Bool := undelimit sk
 
-/-- Extract `d₂` from a packed Waters secret key. -/
-@[expose]
-def skD2Word (sk : List Bool) : List Bool := dropDelimited sk
+private def skD2Word (sk : List Bool) : List Bool := dropDelimited sk
 
 /-- Pack a Waters ciphertext `(c0, c1, c2)` into a non-empty bit word. -/
 @[expose]
 def packCT (c0 c1 c2 : List Bool) : List Bool :=
   encProd encBits (encProd encBits encBits) (c0, c1, c2)
 
-/-- Extract `c₀` from a packed Waters ciphertext. -/
-@[expose]
-def ctC0Word (ct : List Bool) : List Bool := undelimit ct
+private def ctC0Word (ct : List Bool) : List Bool := undelimit ct
 
-/-- Extract `c₁` from a packed Waters ciphertext. -/
-@[expose]
-def ctC1Word (ct : List Bool) : List Bool := undelimit (dropDelimited ct)
+private def ctC1Word (ct : List Bool) : List Bool := undelimit (dropDelimited ct)
 
-/-- Extract `c₂` from a packed Waters ciphertext. -/
-@[expose]
-def ctC2Word (ct : List Bool) : List Bool := dropDelimited (dropDelimited ct)
+private def ctC2Word (ct : List Bool) : List Bool := dropDelimited (dropDelimited ct)
 
+/-- Packed secret keys are always non-empty. -/
 theorem packSK_ne_nil (d1 d2 : List Bool) : packSK d1 d2 ≠ [] := by
-  simp only [packSK, encProd_apply, encBits_apply, ne_eq, List.append_eq_nil_iff, not_and]
   intro h
   have hlen := congrArg List.length h
-  rw [length_delimit, List.length_nil] at hlen
-  omega
+  enc_len [packSK] at hlen
 
-theorem packCT_ne_nil (c0 c1 c2 : List Bool) : packCT c0 c1 c2 ≠ [] := by
-  simp only [packCT, encProd_apply, encBits_apply, ne_eq, List.append_eq_nil_iff, not_and]
+private theorem packCT_ne_nil (c0 c1 c2 : List Bool) : packCT c0 c1 c2 ≠ [] := by
   intro h
   have hlen := congrArg List.length h
-  rw [length_delimit, List.length_nil] at hlen
-  omega
+  enc_len [packCT] at hlen
 
 @[simp] theorem mpkG1One_packMPK (g1 g2 : List Bool) (u0 u1 : List (List Bool)) :
     mpkG1One (packMPK g1 g2 u0 u1) = g1 := by
@@ -503,11 +451,6 @@ theorem packCT_ne_nil (c0 c1 c2 : List Bool) : packCT c0 c1 c2 ≠ [] := by
     mpkG2Zero (packMPK g1 g2 u0 u1) = g2 := by
   simp only [mpkG2Zero, packMPK, dropDelimited_encProd, undelimit_encProd]
   rfl
-
-@[simp] theorem mpkUZero_packMPK (g1 g2 : List Bool) (u0 u1 : List (List Bool)) :
-    mpkUZero (packMPK g1 g2 u0 u1) = u0 := by
-  simp only [mpkUZero, packMPK, dropDelimited_encProd, undelimit_encProd, frames_encList]
-  exact List.map_id u0
 
 @[simp] theorem mpkUOne_packMPK (g1 g2 : List Bool) (u0 u1 : List (List Bool)) :
     mpkUOne (packMPK g1 g2 u0 u1) = u1 := by
@@ -523,20 +466,23 @@ theorem packCT_ne_nil (c0 c1 c2 : List Bool) : packCT c0 c1 c2 ≠ [] := by
   simp only [mskUZero, packMSK, dropDelimited_encProd, frames_encList]
   exact List.map_id u0
 
-@[simp] theorem skD1Word_packSK (d1 d2 : List Bool) : skD1Word (packSK d1 d2) = d1 := by
+@[simp] private theorem skD1Word_packSK (d1 d2 : List Bool) : skD1Word (packSK d1 d2) = d1 := by
   simp only [skD1Word, packSK, undelimit_encProd_encBits]
 
-@[simp] theorem skD2Word_packSK (d1 d2 : List Bool) : skD2Word (packSK d1 d2) = d2 := by
+@[simp] private theorem skD2Word_packSK (d1 d2 : List Bool) : skD2Word (packSK d1 d2) = d2 := by
   simp only [skD2Word, packSK, dropDelimited_encProd_encBits]
 
-@[simp] theorem ctC0Word_packCT (c0 c1 c2 : List Bool) : ctC0Word (packCT c0 c1 c2) = c0 := by
+@[simp] private theorem ctC0Word_packCT (c0 c1 c2 : List Bool) :
+    ctC0Word (packCT c0 c1 c2) = c0 := by
   simp only [ctC0Word, packCT, undelimit_encProd_encBits]
 
-@[simp] theorem ctC1Word_packCT (c0 c1 c2 : List Bool) : ctC1Word (packCT c0 c1 c2) = c1 := by
+@[simp] private theorem ctC1Word_packCT (c0 c1 c2 : List Bool) :
+    ctC1Word (packCT c0 c1 c2) = c1 := by
   simp only [ctC1Word, packCT, dropDelimited_encProd, undelimit_encProd]
   rfl
 
-@[simp] theorem ctC2Word_packCT (c0 c1 c2 : List Bool) : ctC2Word (packCT c0 c1 c2) = c2 := by
+@[simp] private theorem ctC2Word_packCT (c0 c1 c2 : List Bool) :
+    ctC2Word (packCT c0 c1 c2) = c2 := by
   simp only [ctC2Word, packCT, dropDelimited_encProd]
   rfl
 
@@ -566,80 +512,29 @@ def TypedCiphertext.encode {P : PairingGroupFamily} {d : P.G₀.Desc} (ct : Type
 
 section PolyTimePack
 
-@[fun_prop] theorem computableInPolyTime_mpkG1One :
-    ComputableInPolyTime mpkG1One encBits encBits := by
-  unfold mpkG1One; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_mpkG2Zero :
-    ComputableInPolyTime mpkG2Zero encBits encBits := by
-  unfold mpkG2Zero; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_mpkUZero :
-    ComputableInPolyTime mpkUZero encBits (encList encBits) := by
-  unfold mpkUZero; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_mpkUOne :
-    ComputableInPolyTime mpkUOne encBits (encList encBits) := by
-  unfold mpkUOne; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_mskSecretWord :
-    ComputableInPolyTime mskSecretWord encBits encBits := by
-  unfold mskSecretWord; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_mskUZero :
-    ComputableInPolyTime mskUZero encBits (encList encBits) := by
-  unfold mskUZero; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_skD1Word :
-    ComputableInPolyTime skD1Word encBits encBits := by
-  unfold skD1Word; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_skD2Word :
-    ComputableInPolyTime skD2Word encBits encBits := by
-  unfold skD2Word; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_ctC0Word :
-    ComputableInPolyTime ctC0Word encBits encBits := by
-  unfold ctC0Word; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_ctC1Word :
-    ComputableInPolyTime ctC1Word encBits encBits := by
-  unfold ctC1Word; fun_prop
-
-@[fun_prop] theorem computableInPolyTime_ctC2Word :
-    ComputableInPolyTime ctC2Word encBits encBits := by
-  unfold ctC2Word; fun_prop
-
 @[fun_prop] theorem computableInPolyTime_packMPK {α : Type} {encIn : α ↪ List Bool}
     {g1 g2 : α → List Bool} {u0 u1 : α → List (List Bool)}
     (hg1 : ComputableInPolyTime g1 encIn encBits)
     (hg2 : ComputableInPolyTime g2 encIn encBits)
     (hu0 : ComputableInPolyTime u0 encIn (encList encBits))
     (hu1 : ComputableInPolyTime u1 encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => packMPK (g1 a) (g2 a) (u0 a) (u1 a)) encIn encBits :=
-  (hg1.prod (hg2.prod (hu0.prod hu1))).encoding_comp
-
-@[fun_prop] theorem computableInPolyTime_packMSK {α : Type} {encIn : α ↪ List Bool}
-    {s : α → List Bool} {u0 : α → List (List Bool)}
-    (hs : ComputableInPolyTime s encIn encBits)
-    (hu0 : ComputableInPolyTime u0 encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => packMSK (s a) (u0 a)) encIn encBits :=
-  (hs.prod hu0).encoding_comp
+    ComputableInPolyTime (fun a => packMPK (g1 a) (g2 a) (u0 a) (u1 a)) encIn encBits := by
+  polytime [packMPK]
 
 @[fun_prop] theorem computableInPolyTime_packSK {α : Type} {encIn : α ↪ List Bool}
     {d1 d2 : α → List Bool}
     (hd1 : ComputableInPolyTime d1 encIn encBits)
     (hd2 : ComputableInPolyTime d2 encIn encBits) :
-    ComputableInPolyTime (fun a => packSK (d1 a) (d2 a)) encIn encBits :=
-  (hd1.prod hd2).encoding_comp
+    ComputableInPolyTime (fun a => packSK (d1 a) (d2 a)) encIn encBits := by
+  polytime [packSK]
 
 @[fun_prop] theorem computableInPolyTime_packCT {α : Type} {encIn : α ↪ List Bool}
     {c0 c1 c2 : α → List Bool}
     (hc0 : ComputableInPolyTime c0 encIn encBits)
     (hc1 : ComputableInPolyTime c1 encIn encBits)
     (hc2 : ComputableInPolyTime c2 encIn encBits) :
-    ComputableInPolyTime (fun a => packCT (c0 a) (c1 a) (c2 a)) encIn encBits :=
-  (hc0.prod (hc1.prod hc2)).encoding_comp
+    ComputableInPolyTime (fun a => packCT (c0 a) (c1 a) (c2 a)) encIn encBits := by
+  polytime [packCT]
 
 end PolyTimePack
 
@@ -698,19 +593,22 @@ noncomputable def watersEncryptEncoded (P : PairingGroupFamily) (d : ℕ → P.G
 
 /-- Deterministic word-level Waters decryption for target-group-encoded messages: rejects empty
 (wrong-length-identity) keys or ciphertexts and otherwise returns `some (c₀ - e(d₁, c₁) + e(d₂,
-c₂))`. -/
-@[expose]
+c₂))` using `PrimeOrderGroupFamily.wordSub`. -/
 def watersDecryptEncoded (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (n : ℕ)
     (sk ct : List Bool) : Option (List Bool) :=
   if sk.isEmpty || ct.isEmpty then
     none
   else
     let dn := d n
-    let q := P.G₀.order dn
     let e1 := P.pairEncoded (dn, skD1Word sk, ctC1Word ct)
     let e2 := P.pairEncoded (dn, skD2Word sk, ctC2Word ct)
-    let negE1 := P.GT.smul (dn, q - 1, e1)
-    some (P.GT.add (dn, ctC0Word ct, P.GT.add (dn, negE1, e2)))
+    some (P.GT.add (dn, P.GT.toFamily.wordSub dn (ctC0Word ct) e1, e2))
+
+/-- `watersDecryptEncoded` rejects empty secret keys and empty ciphertexts. -/
+theorem watersDecryptEncoded_eq_none_of_isEmpty (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) {sk ct : List Bool} (h : (sk.isEmpty || ct.isEmpty) = true) :
+    watersDecryptEncoded P d n sk ct = none := by
+  simp only [watersDecryptEncoded, h, ↓reduceIte]
 
 /-- Challenge-admissibility predicate for target-group-encoded Waters IBE: both identities have
 length `ℓ n` and both messages pass the group membership test `isElemT (d n, ·)`. -/
@@ -807,95 +705,13 @@ noncomputable def watersWordIBE (P : PairingGroupFamily) (d : ℕ → P.G₀.Des
 
 /-! ### Efficiency Certificates (`IsPPTOn` and `ComputableInPolyTime`) -/
 
-private theorem isPPTOn_watersSetup_pack (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
-    {ℓ : ℕ → ℕ} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    IsPPTOn encUnary
-      (encProd encNat (encProd encNat (encProd encNat (encList encNat))))
-      (fun n => do
-        let a ← P.G₀.sampleExp n (d n)
-        let b ← P.G₀.sampleExp n (d n)
-        let zHead ← P.G₀.sampleExp n (d n)
-        let zTail ← OracleComp.replicate (ℓ n) (P.G₀.sampleExp n (d n))
-        return (a, b, zHead, zTail)) := by
-  have hs : IsPPTOn encUnary encNat (fun n => P.G₀.sampleExp n (d n)) :=
-    P.G₀.isPPTOn_sampleExp .id' hd
-  have hrep : IsPPTOn encUnary (encList encNat)
-      (fun n => OracleComp.replicate (ℓ n) (P.G₀.sampleExp n (d n))) :=
-    hs.replicate hℓ
-  ppt
-
-private theorem computableInPolyTime_mapGeneratorSMul (F : PrimeOrderGroupFamily)
-    {α : Type} {encIn : α ↪ List Bool} {d : α → F.Desc} {zs : α → List ℕ}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hzs : ComputableInPolyTime zs encIn (encList encNat)) :
-    ComputableInPolyTime
-      (fun a => (zs a).map fun z => F.smul (d a, z, F.encode (d a) (F.generator (d a))))
-      encIn (encList encBits) := by
-  let EP := encProd encIn encNat
-  have hdp : ComputableInPolyTime (fun p : α × ℕ => d p.1) EP F.encDesc := hd.comp (by fun_prop)
-  have hstep : ComputableInPolyTime
-      (fun p : α × ℕ => F.smul (d p.1, p.2, F.encode (d p.1) (F.generator (d p.1))))
-      EP encBits :=
-    F.computableInPolyTime_smul.comp
-      (hdp.prod ((by fun_prop : ComputableInPolyTime (fun p : α × ℕ => p.2) EP encNat).prod
-        (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hdp)))
-  exact ComputableInPolyTime.mapWithInput hzs hstep
-
 /-- `watersSetup` is uniform strict PPT in unary `n`. -/
 @[fun_prop]
 theorem isPPTOn_watersSetup (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     IsPPTOn encUnary (encProd encBits encBits) (watersSetup P d ℓ) := by
-  let E := encProd encUnary (encProd encNat (encProd encNat (encProd encNat (encList encNat))))
-  have hd' : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ × ℕ × List ℕ => d x.1) E P.G₀.encDesc :=
-    hd.comp (by fun_prop)
-  have ha : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ × ℕ × List ℕ => x.2.1) E encNat := by
-    fun_prop
-  have hb : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ × ℕ × List ℕ => x.2.2.1) E encNat := by
-    fun_prop
-  have hzh : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ × ℕ × List ℕ => x.2.2.2.1) E encNat := by
-    fun_prop
-  have hzt : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ × ℕ × List ℕ => x.2.2.2.2)
-      E (encList encNat) := by fun_prop
-  have hg0 := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd'
-  have hg1 := P.G₁.computableInPolyTime_encode_generator hd'
-  have hg1Pub := P.G₁.computableInPolyTime_smul.comp (hd'.prod (ha.prod hg1))
-  have hg2Pub := P.G₀.computableInPolyTime_smul.comp (hd'.prod (hb.prod hg0))
-  have hmsk := P.G₀.computableInPolyTime_smul.comp
-    (hd'.prod ((ComputableInPolyTime.binary_mul' ha hb).prod hg0))
-  have hzAll := (ComputableInPolyTime.cons encNat).comp (hzh.prod hzt)
-  have hu0 := computableInPolyTime_mapGeneratorSMul P.G₀ hd' hzAll
-  have hu1 := computableInPolyTime_mapGeneratorSMul P.G₁.toFamily hd' hzAll
-  have hpost : ComputableInPolyTime
-      (fun x : ℕ × ℕ × ℕ × ℕ × List ℕ =>
-        let dn := d x.1
-        let zAll := x.2.2.2.1 :: x.2.2.2.2
-        let g0Word := P.G₀.encode dn (P.G₀.generator dn)
-        let g1Word := P.G₁.encode dn (P.G₁.generator dn)
-        (packMPK (P.G₁.smul (dn, x.2.1, g1Word)) (P.G₀.smul (dn, x.2.2.1, g0Word))
-          (zAll.map fun z => P.G₀.smul (dn, z, g0Word))
-          (zAll.map fun z => P.G₁.smul (dn, z, g1Word)),
-          packMSK (P.G₀.smul (dn, x.2.1 * x.2.2.1, g0Word))
-            (zAll.map fun z => P.G₀.smul (dn, z, g0Word))))
-      E (encProd encBits encBits) :=
-    (computableInPolyTime_packMPK hg1Pub hg2Pub hu0 hu1).prod
-      (computableInPolyTime_packMSK hmsk hu0)
-  exact ((isPPTOn_watersSetup_pack P hd hℓ).map_with
-    (f := fun n (y : ℕ × ℕ × ℕ × List ℕ) =>
-      let dn := d n
-      let zAll := y.2.2.1 :: y.2.2.2
-      let g0Word := P.G₀.encode dn (P.G₀.generator dn)
-      let g1Word := P.G₁.encode dn (P.G₁.generator dn)
-      (packMPK (P.G₁.smul (dn, y.1, g1Word)) (P.G₀.smul (dn, y.2.1, g0Word))
-        (zAll.map fun z => P.G₀.smul (dn, z, g0Word))
-        (zAll.map fun z => P.G₁.smul (dn, z, g1Word)),
-        packMSK (P.G₀.smul (dn, y.1 * y.2.1, g0Word))
-          (zAll.map fun z => P.G₀.smul (dn, z, g0Word))))
-    hpost).congr fun n => by
-    simp only [watersSetup, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map]
+  realize_ppt [watersSetup, packMSK]
 
 /-- `watersKeyGen` is uniform strict PPT on `(1ⁿ, msk, ident)`. -/
 @[fun_prop]
@@ -903,49 +719,7 @@ theorem isPPTOn_watersKeyGen (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} 
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     IsPPTOn (encKeyedInput encBits) encBits (fun x => watersKeyGen P d ℓ x.1 x.2.1 x.2.2) := by
-  let E := encKeyedInput encBits
-  have hlen : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => x.2.2.length) E encUnary :=
-    ComputableInPolyTime.length_bits.comp (by fun_prop)
-  have hl : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => ℓ x.1) E encUnary :=
-    hℓ.comp (by fun_prop)
-  have hcond := ComputableInPolyTime.unary_beq hlen hl
-  have hsamp : IsPPTOn E encNat
-      (fun x : ℕ × List Bool × List Bool => P.G₀.sampleExp x.1 (d x.1)) :=
-    P.G₀.isPPTOn_sampleExp (by fun_prop) (hd.comp (by fun_prop))
-  have hhash : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × List Bool) × ℕ =>
-        watersHashWord P.G₀ (d p.1.1) (mskUZero p.1.2.1) p.1.2.2)
-      (encProd E encNat) encBits :=
-    (computableInPolyTime_watersHashWord P.G₀).comp (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool × List Bool) × ℕ => (d p.1.1, mskUZero p.1.2.1, p.1.2.2))
-      (encProd E encNat) _ by fun_prop)
-  have hd' : ComputableInPolyTime (fun p : (ℕ × List Bool × List Bool) × ℕ => d p.1.1)
-      (encProd E encNat) P.G₀.encDesc := hd.comp (by fun_prop)
-  have hpost : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × List Bool) × ℕ =>
-        packSK (P.G₀.add (d p.1.1, mskSecretWord p.1.2.1, P.G₀.smul (d p.1.1, p.2,
-          watersHashWord P.G₀ (d p.1.1) (mskUZero p.1.2.1) p.1.2.2)))
-          (P.G₀.smul (d p.1.1, p.2, P.G₀.encode (d p.1.1) (P.G₀.generator (d p.1.1)))))
-      (encProd E encNat) encBits :=
-    computableInPolyTime_packSK
-      (P.G₀.computableInPolyTime_add.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-        (P.G₀.computableInPolyTime_smul.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-          hhash))))))
-      (P.G₀.computableInPolyTime_smul.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-        (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd'))))
-  have hbranch := hsamp.map_with (f := fun x r =>
-      packSK (P.G₀.add (d x.1, mskSecretWord x.2.1, P.G₀.smul (d x.1, r,
-        watersHashWord P.G₀ (d x.1) (mskUZero x.2.1) x.2.2)))
-        (P.G₀.smul (d x.1, r, P.G₀.encode (d x.1) (P.G₀.generator (d x.1))))) hpost
-  exact (IsPPTOn.ite hcond hbranch
-    (ComputableInPolyTime.const (encIn := E) []).isPPTOn).congr fun x => by
-    dsimp only [watersKeyGen, Function.comp_def]
-    by_cases hc : x.2.2.length = ℓ x.1
-    · simp only [hc, beq_self_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbComp.eval_pure]
-      exact (PMF.bind_pure_comp _ _).symm
-    · simp only [hc, beq_iff_eq, ↓reduceIte]
+  realize_ppt [watersKeyGen, mskSecretWord, mskUZero]
 
 /-- `watersEncryptEncoded` is uniform strict PPT on `(1ⁿ, mpk, (ident, m))`. -/
 @[fun_prop]
@@ -954,62 +728,7 @@ theorem isPPTOn_watersEncryptEncoded (P : PairingGroupFamily) {d : ℕ → P.G�
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     IsPPTOn (encKeyedInput (encProd encBits encBits)) encBits
       (fun x => watersEncryptEncoded P d ℓ x.1 x.2.1 x.2.2.1 x.2.2.2) := by
-  let E := encKeyedInput (encProd encBits encBits)
-  have hcond := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) => x.2.2.1) E encBits))
-    (hℓ.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) => x.1) E encUnary))
-  have hsamp : IsPPTOn E encNat
-      (fun x : ℕ × List Bool × (List Bool × List Bool) => P.G₀.sampleExp x.1 (d x.1)) :=
-    P.G₀.isPPTOn_sampleExp (by fun_prop) (hd.comp (by fun_prop))
-  have hd' : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × (List Bool × List Bool)) × ℕ => d p.1.1)
-      (encProd E encNat) P.G₀.encDesc := hd.comp (by fun_prop)
-  have hhash : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × (List Bool × List Bool)) × ℕ =>
-        watersHashWord P.G₁.toFamily (d p.1.1) (mpkUOne p.1.2.1) p.1.2.2.1)
-      (encProd E encNat) encBits :=
-    (computableInPolyTime_watersHashWord P.G₁.toFamily).comp (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool × (List Bool × List Bool)) × ℕ =>
-        (d p.1.1, mpkUOne p.1.2.1, p.1.2.2.1))
-      (encProd E encNat) _ by fun_prop)
-  have hpair : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × (List Bool × List Bool)) × ℕ =>
-        P.pairEncoded (d p.1.1, mpkG2Zero p.1.2.1, mpkG1One p.1.2.1))
-      (encProd E encNat) encBits :=
-    P.computableInPolyTime_pairEncoded.comp
-      (hd'.prod (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
-  have hpost : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × (List Bool × List Bool)) × ℕ =>
-        packCT
-          (P.GT.add (d p.1.1, p.1.2.2.2, P.GT.smul (d p.1.1, p.2,
-            P.pairEncoded (d p.1.1, mpkG2Zero p.1.2.1, mpkG1One p.1.2.1))))
-          (P.G₁.smul (d p.1.1, p.2, P.G₁.encode (d p.1.1) (P.G₁.generator (d p.1.1))))
-          (P.G₁.smul (d p.1.1, p.2,
-            watersHashWord P.G₁.toFamily (d p.1.1) (mpkUOne p.1.2.1) p.1.2.2.1)))
-      (encProd E encNat) encBits :=
-    computableInPolyTime_packCT
-      (P.GT.computableInPolyTime_add.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-        (P.GT.computableInPolyTime_smul.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-          hpair))))))
-      (P.G₁.computableInPolyTime_smul.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-        (P.G₁.computableInPolyTime_encode_generator hd'))))
-      (P.G₁.computableInPolyTime_smul.comp (hd'.prod (ComputableInPolyTime.prod (by fun_prop)
-        hhash)))
-  exact (IsPPTOn.ite hcond (hsamp.map_with (f := fun x t => packCT
-      (P.GT.add (d x.1, x.2.2.2, P.GT.smul (d x.1, t,
-        P.pairEncoded (d x.1, mpkG2Zero x.2.1, mpkG1One x.2.1))))
-      (P.G₁.smul (d x.1, t, P.G₁.encode (d x.1) (P.G₁.generator (d x.1))))
-      (P.G₁.smul (d x.1, t,
-        watersHashWord P.G₁.toFamily (d x.1) (mpkUOne x.2.1) x.2.2.1))) hpost)
-    (ComputableInPolyTime.const (encIn := E) []).isPPTOn).congr fun x => by
-    dsimp only [watersEncryptEncoded, Function.comp_def]
-    by_cases hc : x.2.2.1.length = ℓ x.1
-    · simp only [hc, beq_self_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbComp.eval_pure]
-      exact (PMF.bind_pure_comp _ _).symm
-    · simp only [hc, beq_iff_eq, ↓reduceIte]
+  realize_ppt [watersEncryptEncoded, mpkG1One, mpkG2Zero, mpkUOne]
 
 /-- `watersDecryptEncoded` is computable in polynomial time. -/
 @[fun_prop]
@@ -1018,48 +737,14 @@ theorem computableInPolyTime_watersDecryptEncoded (P : PairingGroupFamily) {d : 
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => watersDecryptEncoded P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) := by
-  let E := encKeyedInput encBits
-  have hd' : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => d x.1) E P.G₀.encDesc :=
-    hd.comp (by fun_prop)
-  have hord : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => P.G₀.order (d x.1))
-      E encNat := P.G₀.computableInPolyTime_order.comp hd'
-  have hsub1 : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => P.G₀.order (d x.1) - 1)
-      E encNat := ComputableInPolyTime.binary_sub' hord (.const 1)
-  have he1 := P.computableInPolyTime_pairEncoded.comp
-    (hd'.prod ((by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => skD1Word x.2.1) E encBits).prod
-      (by fun_prop : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => ctC1Word x.2.2) E encBits)))
-  have he2 := P.computableInPolyTime_pairEncoded.comp
-    (hd'.prod ((by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => skD2Word x.2.1) E encBits).prod
-      (by fun_prop : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => ctC2Word x.2.2) E encBits)))
-  have hneg := P.GT.computableInPolyTime_smul.comp
-    (hd'.prod (hsub1.prod he1))
-  have hrec := P.GT.computableInPolyTime_add.comp
-    (hd'.prod ((by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => ctC0Word x.2.2) E encBits).prod
-      (P.GT.computableInPolyTime_add.comp (hd'.prod (hneg.prod he2)))))
-  have hcond : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => x.2.1.isEmpty || x.2.2.isEmpty) E encBool :=
-    ComputableInPolyTime.bool_or'
-      (ComputableInPolyTime.bitsIsEmpty.comp (by fun_prop : ComputableInPolyTime
-          (fun x : ℕ × List Bool × List Bool => x.2.1) E encBits))
-      (ComputableInPolyTime.bitsIsEmpty.comp (by fun_prop : ComputableInPolyTime
-          (fun x : ℕ × List Bool × List Bool => x.2.2) E encBits))
-  exact ComputableInPolyTime.ite hcond
-    (ComputableInPolyTime.const (encOut := encSilentOption encBits) none)
-    ((ComputableInPolyTime.optionSome encBits).comp hrec)
+  realize_ppt [watersDecryptEncoded, skD1Word, skD2Word, ctC0Word, ctC1Word, ctC2Word]
 
 /-- `bitToGTWord` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_bitToGTWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : P.G₀.Desc × Bool => bitToGTWord P p.1 p.2)
-      (encProd P.G₀.encDesc encBool) encBits :=
-  ComputableInPolyTime.ite (by fun_prop)
-    (P.GT.computableInPolyTime_encode_generator (by fun_prop))
-    (PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero (C := P.GT) (by fun_prop))
+      (encProd P.G₀.encDesc encBool) encBits := by
+  polytime [bitToGTWord]
 
 /-- `watersDecryptBit` is computable in polynomial time. -/
 @[fun_prop]
@@ -1068,37 +753,7 @@ theorem computableInPolyTime_watersDecryptBit (P : PairingGroupFamily) {d : ℕ 
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => watersDecryptBit P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBool) := by
-  let E := encKeyedInput encBits
-  have hdec := computableInPolyTime_watersDecryptEncoded P hd
-  have hd' : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => d x.1) E P.G₀.encDesc :=
-    hd.comp (by fun_prop)
-  have hf := (computableInPolyTime_bitToGTWord P).comp (hd'.prod (.const false))
-  have ht := (computableInPolyTime_bitToGTWord P).comp (hd'.prod (.const true))
-  have hcb : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-        if q.2 == bitToGTWord P (d q.1.1) false then some false
-        else if q.2 == bitToGTWord P (d q.1.1) true then some true
-        else none)
-      (encProd E encBits) (encSilentOption encBool) :=
-    ComputableInPolyTime.ite
-      ((by fun_prop : ComputableInPolyTime (fun q : (ℕ × List Bool × List Bool) × List Bool => q.2)
-        (encProd E encBits) encBits).beq (hf.comp (by fun_prop)))
-      (ComputableInPolyTime.const (encOut := encSilentOption encBool) (some false))
-      (ComputableInPolyTime.ite
-        ((by fun_prop : ComputableInPolyTime
-          (fun q : (ℕ × List Bool × List Bool) × List Bool => q.2)
-          (encProd E encBits) encBits).beq (ht.comp (by fun_prop)))
-        (ComputableInPolyTime.const (encOut := encSilentOption encBool) (some true))
-        (ComputableInPolyTime.const (encOut := encSilentOption encBool) none))
-  refine (ComputableInPolyTime.optionElimWithInput
-    (body := fun (a : ℕ × List Bool × List Bool) (msgWord : List Bool) =>
-      if msgWord == bitToGTWord P (d a.1) false then some false
-      else if msgWord == bitToGTWord P (d a.1) true then some true
-      else none)
-    hdec (ComputableInPolyTime.const (encOut := encSilentOption encBool) none) hcb).of_enc_eq
-    fun x => ?_
-  dsimp only [watersDecryptBit]
-  cases watersDecryptEncoded P d x.1 x.2.1 x.2.2 <;> rfl
+  realize_ppt [watersDecryptBit]
 
 /-- `watersEncryptWord` is uniform strict PPT on `(1ⁿ, mpk, (ident, m))`. -/
 @[fun_prop]
@@ -1108,45 +763,17 @@ theorem isPPTOn_watersEncryptWord (P : PairingGroupFamily) {d : ℕ → P.G₀.D
     IsPPTOn (encKeyedInput (encProd encBits encBits)) encBits
       (fun x => watersEncryptWord P d ℓ x.1 x.2.1 x.2.2.1 x.2.2.2) := by
   let E := encKeyedInput (encProd encBits encBits)
-  have hcond := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) => x.2.2.1) E encBits))
-    (hℓ.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) => x.1) E encUnary))
-  have hbit := isPPTOn_watersEncryptEncoded P hd hℓ
   have hstep : IsPPTOn (encProd E encBool) encBits
       (fun p : (ℕ × List Bool × (List Bool × List Bool)) × Bool =>
         watersEncryptEncoded P d ℓ p.1.1 p.1.2.1 p.1.2.2.1 (bitToGTWord P (d p.1.1) p.2)) := by
-    refine hbit.preprocess (show ComputableInPolyTime
-      (fun q : (ℕ × List Bool × (List Bool × List Bool)) × Bool =>
-        (q.1.1, q.1.2.1, q.1.2.2.1, bitToGTWord P (d q.1.1) q.2))
-      (encProd E encBool) (encKeyedInput (encProd encBits encBits)) from ?_)
-    have hd' : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × (List Bool × List Bool)) × Bool => d q.1.1)
-        (encProd E encBool) P.G₀.encDesc := hd.comp (by fun_prop)
-    have hgt := (computableInPolyTime_bitToGTWord P).comp
-      (hd'.prod (by fun_prop : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × (List Bool × List Bool)) × Bool => q.2)
-        (encProd E encBool) encBool))
-    exact (by fun_prop : ComputableInPolyTime _ (encProd E encBool) encUnary).prod
-      ((by fun_prop : ComputableInPolyTime _ (encProd E encBool) encBits).prod
-        ((by fun_prop : ComputableInPolyTime _ (encProd E encBool) encBits).prod hgt))
-  have hmap := hstep.mapMWith
-    (program := fun x : ℕ × List Bool × (List Bool × List Bool) => fun b : Bool =>
-      watersEncryptEncoded P d ℓ x.1 x.2.1 x.2.2.1 (bitToGTWord P (d x.1) b))
-    (ComputableInPolyTime.bitsToList.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) => x.2.2.2) E encBits))
-  have hwrap : ComputableInPolyTime (fun cts : List (List Bool) => true :: encList encBits cts)
-      (encList encBits) encBits :=
-    ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true) (.of_eq fun _ => rfl)
-  exact (IsPPTOn.ite hcond (hmap.map hwrap)
-    (ComputableInPolyTime.const (encIn := E) []).isPPTOn).congr fun x => by
-    dsimp only [watersEncryptWord, Function.comp_def]
-    by_cases hc : x.2.2.1.length = ℓ x.1
-    · simp only [hc, beq_self_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbComp.eval_pure]
-      exact (PMF.bind_pure_comp _ _).symm
-    · simp only [hc, beq_iff_eq, ↓reduceIte]
+    have _ := isPPTOn_watersEncryptEncoded P hd hℓ
+    realize_ppt
+  have hmap : IsPPTOn E (encList encBits)
+      (fun x : ℕ × List Bool × (List Bool × List Bool) =>
+        x.2.2.2.mapM fun b =>
+          watersEncryptEncoded P d ℓ x.1 x.2.1 x.2.2.1 (bitToGTWord P (d x.1) b)) :=
+    hstep.mapMWith (by polytime)
+  realize_ppt [watersEncryptWord]
 
 /-- `watersDecryptWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -1155,52 +782,25 @@ theorem computableInPolyTime_watersDecryptWord (P : PairingGroupFamily) {d : ℕ
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => watersDecryptWord P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) := by
-  let E := encKeyedInput encBits
-  have hdec := computableInPolyTime_watersDecryptBit P hd
-  have hrest : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.2.tail)
-      E encBits :=
-    ComputableInPolyTime.listToBits.comp
-      ((ComputableInPolyTime.tail (encA := encBool) (encL := encList encBool)).comp
-        (ComputableInPolyTime.bitsToList.comp (by fun_prop)))
-  have hframes : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => frames x.2.2.tail)
-      E (encList encBits) := computableInPolyTime_frames.comp hrest
-  have helem : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool => watersDecryptBit P d q.1.1 q.1.2.1 q.2)
-      (encProd E encBits) (encSilentOption encBool) :=
-    hdec.comp (show ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool => (q.1.1, q.1.2.1, q.2))
-      (encProd E encBits) E by fun_prop)
-  have hall : ComputableInPolyTime
+  have _ := computableInPolyTime_watersDecryptBit P hd
+  have hrew : ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool =>
-        (frames x.2.2.tail).all fun c => (watersDecryptBit P d x.1 x.2.1 c).isSome) E encBool :=
-    ComputableInPolyTime.allWithInput hframes
-      (ComputableInPolyTime.optionIsSome (encB := encBool) helem)
-  have hvals : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool =>
-        (frames x.2.2.tail).map fun c => (watersDecryptBit P d x.1 x.2.1 c).getD false)
-      E (encList encBool) :=
-    ComputableInPolyTime.mapWithInput hframes
-      (ComputableInPolyTime.optionGetDWithInput (encB := encBool) helem (.const false))
-  have hinner := ComputableInPolyTime.ite hall
-    ((ComputableInPolyTime.optionSome encBits).comp (ComputableInPolyTime.listToBits.comp hvals))
-    (ComputableInPolyTime.const (encOut := encSilentOption encBits) none)
-  have hnonempty := ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.bitsIsEmpty.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => x.2.2) E encBits))
-  have hhead := (ComputableInPolyTime.headD (encA := encBool) (encL := encList encBool) false).comp
-    (ComputableInPolyTime.bitsToList.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => x.2.2) E encBits))
-  have hskempty := ComputableInPolyTime.bitsIsEmpty.comp (by fun_prop : ComputableInPolyTime
-    (fun x : ℕ × List Bool × List Bool => x.2.1) E encBits)
-  refine (ComputableInPolyTime.ite (hnonempty.bool_and' hhead)
-    (ComputableInPolyTime.ite hskempty
-      (ComputableInPolyTime.const (encOut := encSilentOption encBits) none) hinner)
-    (ComputableInPolyTime.const (encOut := encSilentOption encBits) none)).of_enc_eq
-    fun x => ?_
+        if !x.2.2.isEmpty && x.2.2.headD false then
+          if x.2.1.isEmpty then none
+          else
+            let cts := frames x.2.2.tail
+            if cts.all fun c => (watersDecryptBit P d x.1 x.2.1 c).isSome then
+              some (cts.map fun c => (watersDecryptBit P d x.1 x.2.1 c).getD false)
+            else none
+        else none)
+      (encKeyedInput encBits) (encSilentOption encBits) := by
+    realize_ppt
+  refine hrew.of_enc_eq fun x => ?_
   rcases x with ⟨n, sk, _ | ⟨_ | _, rest⟩⟩ <;> simp [watersDecryptWord]
 
 /-! ### Challenge Admissibility Polynomial-Time Certificates -/
 
+/-- `watersValidEncoded` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_watersValidEncoded (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
     {ℓ : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
@@ -1211,30 +811,9 @@ theorem computableInPolyTime_watersValidEncoded (P : PairingGroupFamily) {d : �
       (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) =>
         watersValidEncoded P d ℓ isElemT x.1 x.2.1 x.2.2.1 x.2.2.2)
       (encChallengePairInput (encProd encBits encBits)) encBool := by
-  let E := encChallengePairInput (encProd encBits encBits)
-  have hℓ' : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => ℓ x.1)
-      E encUnary := hℓ.comp (by fun_prop)
-  have hd' : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => d x.1)
-      E P.G₀.encDesc := hd.comp (by fun_prop)
-  have hl0 := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.1.1)
-      E encBits)) hℓ'
-  have hl1 := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.2.1)
-      E encBits)) hℓ'
-  have he0 := hisElem.comp (hd'.prod (by fun_prop : ComputableInPolyTime
-    (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.1.2)
-    E encBits))
-  have he1 := hisElem.comp (hd'.prod (by fun_prop : ComputableInPolyTime
-    (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.2.2)
-    E encBits))
-  exact ((hl0.bool_and' hl1).bool_and' (he0.bool_and' he1)).of_enc_eq fun x => by
-    simp [watersValidEncoded, Bool.and_assoc]
+  polytime [watersValidEncoded]
 
+/-- `watersValid` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_watersValid {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
@@ -1242,20 +821,9 @@ theorem computableInPolyTime_watersValid {ℓ : ℕ → ℕ}
       (fun x : ℕ × List Bool × (List Bool × Bool) × (List Bool × Bool) =>
         watersValid ℓ x.1 x.2.1 x.2.2.1 x.2.2.2)
       (encChallengePairInput (encProd encBits encBool)) encBool := by
-  let E := encChallengePairInput (encProd encBits encBool)
-  have hℓ' : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × Bool) × (List Bool × Bool) => ℓ x.1)
-      E encUnary := hℓ.comp (by fun_prop)
-  have hl0 := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × Bool) × (List Bool × Bool) => x.2.2.1.1)
-      E encBits)) hℓ'
-  have hl1 := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × Bool) × (List Bool × Bool) => x.2.2.2.1)
-      E encBits)) hℓ'
-  exact (hl0.bool_and' hl1).of_enc_eq fun _ => rfl
+  polytime [watersValid]
 
+/-- `watersValidWord` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_watersValidWord {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
@@ -1263,32 +831,11 @@ theorem computableInPolyTime_watersValidWord {ℓ : ℕ → ℕ}
       (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) =>
         watersValidWord ℓ x.1 x.2.1 x.2.2.1 x.2.2.2)
       (encChallengePairInput (encProd encBits encBits)) encBool := by
-  let E := encChallengePairInput (encProd encBits encBits)
-  have hℓ' : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => ℓ x.1)
-      E encUnary := hℓ.comp (by fun_prop)
-  have hl0 := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.1.1)
-      E encBits)) hℓ'
-  have hl1 := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.2.1)
-      E encBits)) hℓ'
-  have hm := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.1.2)
-      E encBits))
-    (ComputableInPolyTime.length_bits.comp (by fun_prop : ComputableInPolyTime
-      (fun x : ℕ × List Bool × (List Bool × List Bool) × (List Bool × List Bool) => x.2.2.2.2)
-      E encBits))
-  exact ((hl0.bool_and' hl1).bool_and' hm).of_enc_eq fun _ => rfl
+  polytime [watersValidWord]
 
 /-! ### Typed-to-Encoded Refinement and In-Domain Correctness -/
 
-/-- Word-level `watersSetup` agrees with `typedSetup` pushed forward along
-`(TypedMPK.encode, TypedMSK.encode)`. -/
-theorem eval_watersSetup_eq_map (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ)
+private theorem eval_watersSetup_eq_map (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ)
     (n : ℕ) :
     ProbComp.eval (watersSetup P d ℓ n) =
       (ProbComp.eval (typedSetup P (d n) (ℓ n) n)).map
@@ -1300,9 +847,7 @@ theorem eval_watersSetup_eq_map (P : PairingGroupFamily) (d : ℕ → P.G₀.Des
   simp only [TypedMPK.encode, TypedMSK.encode, List.map_cons, List.map_map, Function.comp_def,
     P.G₀.smul_encode, P.G₁.smul_encode]
 
-/-- Word-level `watersKeyGen` on `msk.encode` and a fixed-length identity agrees with
-`typedKeyGen` pushed forward along `TypedSK.encode`. -/
-theorem eval_watersKeyGen_encode (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ)
+private theorem eval_watersKeyGen_encode (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ)
     (n : ℕ) (msk : TypedMSK P (d n)) (ident : { w : List Bool // w.length = ℓ n }) :
     ProbComp.eval (watersKeyGen P d ℓ n msk.encode ident.val) =
       (ProbComp.eval (typedKeyGen P (d n) (ℓ n) n msk ident)).map TypedSK.encode := by
@@ -1313,9 +858,7 @@ theorem eval_watersKeyGen_encode (P : PairingGroupFamily) (d : ℕ → P.G₀.De
   refine congrArg _ (funext fun r => ?_)
   simp only [TypedSK.encode, P.G₀.smul_encode, P.G₀.add_encode]
 
-/-- Word-level `watersEncryptEncoded` on `mpk.encode`, a fixed-length identity, and `P.GT.encode`
-agrees with `typedEncrypt` pushed forward along `TypedCiphertext.encode`. -/
-theorem eval_watersEncryptEncoded_encode (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+private theorem eval_watersEncryptEncoded_encode (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (ℓ : ℕ → ℕ) (n : ℕ) (mpk : TypedMPK P (d n))
     (ident : { w : List Bool // w.length = ℓ n }) (m : P.GT.Carrier (d n)) :
     ProbComp.eval (watersEncryptEncoded P d ℓ n mpk.encode ident.val (P.GT.encode (d n) m)) =
@@ -1342,10 +885,8 @@ theorem watersDecryptEncoded_encode (P : PairingGroupFamily) (d : ℕ → P.G₀
   rw [watersDecryptEncoded, hsk, hct]
   simp only [Bool.or_self, Bool.false_eq_true, ↓reduceIte, TypedSK.encode, TypedCiphertext.encode,
     skD1Word_packSK, skD2Word_packSK, ctC0Word_packCT, ctC1Word_packCT, ctC2Word_packCT,
-    P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode, typedDecrypt, Option.map_some]
-  congr 1
-  rw [Nat.cast_sub (P.G₀.prime_order (d n)).pos, ZMod.natCast_self, zero_sub, Nat.cast_one,
-    neg_one_smul, sub_eq_add_neg, add_assoc]
+    P.pairEncoded_encode, P.GT.toFamily.wordSub_encode, P.GT.add_encode, typedDecrypt,
+    Option.map_some]
 
 /-- **Word-level correctness of `watersEncodedIBE`** for every canonical identity word of length
 `ℓ n` and every target-group element `m : P.GT.Carrier (d n)`, derived directly from
@@ -1403,13 +944,12 @@ theorem decrypt_watersEncryptWord (P : PairingGroupFamily) (d : ℕ → P.G₀.D
     {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (watersEncryptWord P d ℓ n keys.1 ident m)).support) :
     watersDecryptWord P d n sk ct = some m := by
-  simp only [watersEncryptWord, hlen, beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-  obtain ⟨cts, hcts, rfl⟩ := hct
+  simp only [watersEncryptWord, hlen, beq_self_eq_true, ↓reduceIte] at hct
+  supp_cases hct with ⟨cts, hcts, rfl⟩
   have hskEmpty : sk.isEmpty = false := by
     supp_cases hkeys [watersSetup] with ⟨_, _, _, _, _, _, _, _, rfl⟩
     simp only [watersKeyGen, hlen, beq_self_eq_true, ↓reduceIte] at hsk
-    supp_cases hsk [ProbComp.eval_bind] with ⟨_, _, rfl⟩
+    supp_cases hsk with ⟨_, _, rfl⟩
     exact List.isEmpty_eq_false_iff.mpr (packSK_ne_nil _ _)
   have hall : ∀ (ms : List Bool) (cs : List (List Bool)),
       cs ∈ (ProbComp.eval (ms.mapM fun b =>
@@ -1419,13 +959,12 @@ theorem decrypt_watersEncryptWord (P : PairingGroupFamily) (d : ℕ → P.G₀.D
     intro ms cs hcs
     induction ms generalizing cs with
     | nil =>
-      have hcs' : cs ∈ (ProbComp.eval (pure ([] : List (List Bool)))).support := hcs
-      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcs'
-      subst hcs'
+      rw [List.mapM_nil] at hcs
+      supp_cases hcs with ⟨rfl⟩
       exact ⟨rfl, rfl⟩
     | cons b ms ih =>
       rw [List.mapM_cons] at hcs
-      supp_cases hcs [ProbComp.eval_bind, ProbComp.eval_pure] with ⟨c, hc, cs', hcs', rfl⟩
+      supp_cases hcs with ⟨c, hc, cs', hcs', rfl⟩
       have hbit := decrypt_watersEncryptBit P d ℓ n hkeys hlen b hsk hc
       dsimp only [watersBitIBE] at hbit
       obtain ⟨hrest, hmap⟩ := ih cs' hcs'
