@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackPromoteProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDrainProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Tests for `LargeBlockPoolProg`, `FallbackBaseProg`, `FallbackSwapProg`, `FallbackPromoteProg`
+# Tests for `LargeBlockPoolProg` and `Fallback*Prog` (`Base`, `Swap`, `Promote`, `Demote`, `Drain`)
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -35,6 +35,16 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    short-tail no-op (`tailLen = 1 < 128`), `fbPromoteOneBlockProg_spec` promotion (`fullBlocks`
    `0 → 1`, `tailLen` `128 → 64`), native `ExecBounded 14` (`¬Code.ReadsWidth`)
    `fbPromoteOneBlockProg` (`y.mem ≠ x.mem`), and sentinel `2450 ↦ 99`.
+6. Direct `FallbackDemoteProg` checks: `fbMaybePromoteProg_spec` (`emptyMem`),
+   `fbDemoteBlkProg_noop_spec` (`blk = 1` on `fbTestS`), `fbDemoteBlkProg_framed` + native
+   `ExecBounded 14` (`¬Code.ReadsWidth`) `fbDemoteBlkProg` on `fbTestS` (`blk = 0`), and
+   `fbDemoteBlkProg_spec` (`ValidWith 128` + `PoolItemsRefines`) on promoted `promoS`.
+7. Direct `FallbackDrainProg` checks: native `ExecBounded 14` (`¬Code.ReadsWidth`)
+   `fbDeleteSlotProg` deleting the sole tail slot on `drainDelMem` (`nSide: 1 → 0`,
+   `y.mem ≠ x.mem`), `fbUndoTopSwapProg` on `BlockPoolState.empty`, and native `ExecBounded 14`
+   (`¬Code.ReadsWidth`) `fbUndoTopSwapProg` active `topSwapAct = 1` rollback on `undoTestMem`
+   (`hdrBase + 4: 1 → 0`, `PoolItemsRefines` item `(0, 1)` preserved, `y.mem ≠ x.mem`),
+   preserving sentinel `2450 ↦ 99`.
 -/
 
 set_option linter.privateModule false
@@ -759,5 +769,564 @@ example :
     (congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) hym).trans hfb1, hne,
     (congrArg (fun m => m 2450) hym).trans
       ((hpro.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
+
+/-- Direct checks for `fbMaybePromoteProg_spec` (empty no-op with `2450 ↦ 99`) and
+`fbDemoteBlkProg_noop_spec` (`blk = 1 ≥ fullBlocks` on `fbTestS`). -/
+example :
+    let emptyMem : ℕ → ℕ := fun a => if a = 2450 then 99 else 0
+    let sMp := (Memory.spec 14).clientState ⟨emptyMem, 2500⟩ (fbMaybePromoteProg testSysL)
+    (extractFallback testSysL.mp sMp.mem).fullBlocks = 0 ∧ sMp.mem 2450 = 99 ∧
+    (Memory.spec 14).clientState fbTestS (fbDemoteBlkProg (testSysL, 1)) = fbTestS := by
+  let emptyMem : ℕ → ℕ := fun a => if a = 2450 then 99 else 0
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  have hwfE : Memory.WellFormed 14 ⟨emptyMem, 2500⟩ := ⟨by decide, fun a => by
+    dsimp only [emptyMem]
+    split_ifs <;> decide⟩
+  have hioE : testSysL.io.StateInvWithSlack emptyMem 0 0 := by
+    simpa only [testSysL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+      using (by decide : 0 + 0 ≤ 128)
+  have hmp := fbMaybePromoteProg_spec (U := 1) (V := 1) (bBits := 0) (hBkt := fun _ => 0)
+    (s_abs := fun _ => none) hwfE valid_testSysL hfr
+    ⟨by decide, by decide, fun _ h => absurd h (Nat.not_lt_zero _),
+      fun _ h => absurd h (Nat.not_lt_zero _)⟩ (fun _ => by decide) hioE
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
+      fun _ _ => ⟨fun h => (by cases h), fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩
+  obtain ⟨_, _, _, hnsE, _, _, hvalE', _, _, _, _⟩ := hmp.post
+  have hblE : _ * 64 ≤ 0 := hnsE ▸ hvalE'.blocks_le
+  obtain ⟨_, _, _, hfb1, _⟩ := fbTestMem_facts
+  have hnoop := fbDemoteBlkProg_noop_spec (w := 14) (blk := 1) (s₀ := fbTestS) hfr.1
+    (by
+      dsimp only [fbTestS]
+      rw [hfb1])
+  exact ⟨(Nat.mul_eq_zero.mp (Nat.eq_zero_of_le_zero hblE)).resolve_right (by decide),
+    (hmp.modifies.2 2450 (by decide) h2450Out).trans rfl, hnoop.post.2⟩
+
+/-- Direct witness for `fbDemoteBlkProg_framed` and native `ExecBounded 14` (`¬Code.ReadsWidth`)
+execution of `fbDemoteBlkProg` on `fbTestS` (`blk = 0`, `fullBlocks` `1 → 0`, `ownerTail 0 = 1`,
+`slotIoPairAt ... 0 = (55, 9)`, `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`). -/
+example :
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 28 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = fbTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout × ℕ) (testSysL, 0) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbDemoteBlkProg (testSysL, 0)) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).fullBlocks = 0 ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 0 = 1 ∧
+      slotIoPairAt testSysL.io y.mem 0 = (55, 9) ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  obtain ⟨hwf, h2450, hns, hfb1, hio, howBlk, _, hpair0, _⟩ := fbTestMem_facts
+  have htl8 : (extractFallback testSysL.mp fbTestMem).tailLen + 64 ≤ 8 * 2 * 64 := by
+    unfold FallbackState.tailLen
+    rw [hns, hfb1]
+    decide
+  have hdm := fbDemoteBlkProg_framed (s₀ := fbTestS) (blk := 0) hwf valid_testSysL hfr
+    (hns.symm ▸ hfb1.symm ▸ by decide) (hfb1.symm ▸ by decide) htl8 (hfb1.symm ▸ by decide) hio
+  obtain ⟨_, _, _, _, hdmFb, _, hdmLo, _, _, hdmArr, _, _⟩ := hdm.post
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_fbDemoteBlk (w := 14) (fr := 2500) (d := (testSysL, 0))
+      (xMem := fbTestMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hdm.validHistory
+  have hym : y.mem = ((Memory.spec 14).clientState fbTestS (fbDemoteBlkProg (testSysL, 0))).mem :=
+    (congrArg Memory.State.mem hymEq).trans
+      (congrArg (fun st => ((Memory.spec 14).clientState st (fbDemoteBlkProg (testSysL, 0))).mem)
+        (Memory.State.ext hxm hxf))
+  have hyFb : (extractFallback testSysL.mp y.mem).fullBlocks = 0 :=
+    (congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) hym).trans
+      (hdmFb.trans (congrArg (· - 1) hfb1))
+  have hob0 : (extractFallback testSysL.mp fbTestMem).ownerBlk 0 = 1 := by
+    have h0 := howBlk 0 (by decide)
+    rw [FallbackState.owner, hfb1, show (extractFallback testSysL.mp fbTestMem).K = 64 from rfl,
+      ite_eq_left (by decide : 0 < 1 * 64)] at h0
+    exact h0
+  have hyP0 : slotIoPairAt testSysL.io y.mem 0 = (55, 9) := by
+    have h0 := hdmArr 0 (hns.symm ▸ by decide)
+    have hσ0 : swapRangeIdx (0 * testSysL.mp.K) ((1 - 1) * testSysL.mp.K) testSysL.mp.K 0 = 0 := by
+      decide
+    dsimp only [fbTestS] at h0
+    rw [hfb1, hσ0] at h0
+    exact (congrArg (fun m => slotIoPairAt testSysL.io m 0) hym).trans (h0.trans hpair0)
+  exact ⟨r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy, hyFb,
+    (congrArg (fun m => (extractFallback testSysL.mp m).ownerTail 0) hym).trans
+      ((hdmLo 0 (by decide)).trans hob0), hyP0,
+    fun h => (by decide : (0 : ℕ) ≠ 1) (hyFb.symm.trans
+      ((congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) (h.trans hxm)).trans hfb1)),
+    (congrArg (fun m => m 2450) hym).trans
+      ((hdm.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
+
+/-- End-to-end promotion-then-demotion check using `fbDemoteBlkProg_spec` (`ValidWith 128` +
+`PoolItemsRefines` preservation) on `promoS`. -/
+example :
+    let sPro := (Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)
+    let sDem := (Memory.spec 14).clientState sPro (fbDemoteBlkProg (testSysL, 0))
+    (extractFallback testSysL.mp sDem.mem).fullBlocks = 0 ∧
+    (extractFallback testSysL.mp sDem.mem).ValidWith 128 ∧
+    PoolItemsRefines 256 16 1 (fun _ => 0) 128 (extractFallback testSysL.mp sDem.mem).owner
+      (slotIoPairAt testSysL.io sDem.mem)
+      (fun u => if u.val % 2 = 0 then some ⟨1, by decide⟩ else none) ∧
+    sDem.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  obtain ⟨hwf, h2450, hns, hfb, hval, hio, _⟩ := promoS_facts
+  have htl : (extractFallback testSysL.mp promoMem).tailLen = 128 := by
+    simp only [FallbackState.tailLen, hns, hfb]
+    decide
+  have hpro := fbPromoteOneBlockProg_spec (s₀ := promoS) hwf valid_testSysL hfr hval
+    (by decide) (by
+      rw [hfb]
+      decide) (hns.symm ▸ hio) (hns.symm ▸ promoS_poolRefines)
+    (by
+      rw [htl]
+      decide)
+  obtain ⟨_, hwf₁, hfr₁, hns₁, hfb₁, htl₁, hval₁, hio₁, href₁, _, _⟩ := hpro.post
+  have hfbEq : (extractFallback testSysL.mp
+      ((Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)).mem).fullBlocks = 1 :=
+    hfb₁.trans (congrArg (· + 1) hfb)
+  have htlPlus : (extractFallback testSysL.mp ((Memory.spec 14).clientState promoS
+      (fbPromoteOneBlockProg testSysL)).mem).tailLen + testSysL.mp.K ≤ 128 := by
+    rw [htl₁, htl]
+    decide
+  have hdm := fbDemoteBlkProg_spec (blk := 0) hwf₁ valid_testSysL (hfr₁ ▸ hfr) hval₁ (by decide)
+    (by
+      rw [hfbEq]
+      decide) htlPlus (by
+      rw [hfbEq]
+      decide) (hns₁.symm ▸ hio₁) (hns₁.symm ▸ href₁)
+  obtain ⟨_, _, _, hns₂, hfb₂, hval₂, _, href₂, _, _⟩ := hdm.post
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  exact ⟨hfb₂.trans (congrArg (· - 1) hfbEq), hval₂, (hns₁.trans hns).symm ▸ href₂,
+    (hdm.modifies.2 2450 (hfr₁ ▸ by decide) h2450Out).trans
+      ((hpro.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
+
+private def drainDelMem : ℕ → ℕ :=
+  fun a => if a = 2450 then 99 else if a = 0 then 1 else 0
+
+private def drainUndoMem : ℕ → ℕ :=
+  fun a => if a = 2450 then 99 else if a = 2 then 1 else 0
+
+private def undoTestBpL : BlockPoolLayout :=
+  { M := 1, K := 64, maxSlabs := 1, maxBlks := 3, bktStride := 16, ptrBits := 14, w := 14,
+    hdrBase := 0, bktMetaBase := 8, slabOfBase := 26, tailRingBase := 29,
+    blkBase := 431, tailOwnerBase := 445 }
+
+private def undoTestL : BlockPoolSysLayout :=
+  ⟨undoTestBpL, directSlotIo 14 8 6 128 1480⟩
+
+private def undoPool : BlockPoolState where
+  M := 1
+  K := 64
+  maxSlabs := 1
+  nSide := 128
+  q _ := 0
+  r _ := 128
+  head _ := 0
+  actCode _ := 0
+  actBlk _ := 0
+  slabOf _ _ := 0
+  tailRing _ rk := rk
+  blkTag _ := 0
+  blkMeta1 P := P
+  blkMeta2 P := P
+  unresLen := 2
+  unresStack i := i
+  tbHighWater := 3
+  freeTbTop := 0
+  freeTbStack _ := 0
+  tbPhysBlk tb := tb
+  tailOwnerBkt _ := 0
+  tailOwnerRing t := t
+  topSwapAct := 1
+  topSwapSrc := 0
+  topSwapDst := 1
+  topSwapCur := 1
+
+private def undoTestMem (a : ℕ) : ℕ :=
+  if a = 0 then 128
+  else if a = 1 then 2
+  else if a = 2 then 3
+  else if a = 4 then 1
+  else if a = 6 then 1
+  else if a = 7 then 1
+  else if a = 9 then 128
+  else if 29 ≤ a ∧ a < 413 then a - 29
+  else if 413 ≤ a ∧ a < 429 then if (a - 413) % 2 = 1 then (a - 413) / 2 else 0
+  else if 431 ≤ a ∧ a < 443 then if (a - 431) % 4 = 0 then 0 else (a - 431) / 4
+  else if 445 ≤ a ∧ a < 1469 then if (a - 445) % 2 = 0 then 0 else (a - 445) / 2
+  else if 1480 ≤ a ∧ a < 1608 then
+    let p := a - 1480
+    (if p = 0 then 64 else if p = 64 then 0 else p) + 256
+  else if a = 2450 then 99
+  else 0
+
+private theorem undoTestMem_lt (a : ℕ) : undoTestMem a < 2 ^ 14 := by
+  unfold undoTestMem
+  by_cases h1 : a < 10
+  · interval_cases a <;> decide
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega)]
+  by_cases h2 : 29 ≤ a ∧ a < 413
+  · rw [ite_eq_left h2]
+    omega
+  rw [ite_eq_right h2]
+  by_cases h3 : 413 ≤ a ∧ a < 429
+  · rw [ite_eq_left h3]
+    split_ifs <;> omega
+  rw [ite_eq_right h3]
+  by_cases h4 : 431 ≤ a ∧ a < 443
+  · rw [ite_eq_left h4]
+    split_ifs <;> omega
+  rw [ite_eq_right h4]
+  by_cases h5 : 445 ≤ a ∧ a < 1469
+  · rw [ite_eq_left h5]
+    split_ifs <;> omega
+  rw [ite_eq_right h5]
+  by_cases h6 : 1480 ≤ a ∧ a < 1608
+  · rw [ite_eq_left h6]
+    dsimp only
+    split_ifs <;> omega
+  rw [ite_eq_right h6]
+  split_ifs <;> omega
+
+private theorem undoTestL_valid : undoTestL.Valid 14 := by
+  have hbp : undoTestBpL.Valid 14 := by
+    refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+      by decide, by decide, by decide, by decide, ?_, ?_⟩
+    · dsimp only [undoTestBpL, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
+      exact undoTestBpL.hdisj_of_le (by decide) (by decide) (by decide) (by decide) (by decide)
+    · dsimp only [undoTestBpL, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
+      exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
+  refine BlockPoolSysLayout.Valid.of_ico hbp
+    { hw := by decide
+      hwEq := rfl
+      hqBits := by decide
+      hvBits := by decide
+      hsplit := fun _ hs => absurd rfl hs
+      hpaged := fun h => absurd rfl h }
+    (lo := 0) (hi := 1471) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ ⟨by decide, by decide⟩
+    ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ ⟨by decide, by decide⟩
+    (Set.disjoint_left.mpr fun a ha₁ ha₂ => by
+      simp only [SlotIoLayout.ownedSet, directSlotIo, PageArenaLayout.itemSet, Set.mem_Ico,
+        ↓reduceIte, packedWords] at ha₁ ha₂
+      omega)
+
+private theorem undoTestL_inFrontier : undoTestL.inFrontier 2500 := by
+  refine ⟨fun a ha => ?_, ?_⟩
+  · simp only [BlockPoolLayout.footprint, Set.mem_union] at ha
+    rcases ha with ((((h | h) | h) | h) | h) | h <;>
+      simp only [undoTestL, undoTestBpL, BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg,
+        BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg,
+        BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
+        BlockPoolLayout.tailRingCap, packedWords, Set.mem_Ico] at h <;> omega
+  · simp only [undoTestL, SlotIoLayout.inFrontier, directSlotIo, ↓reduceIte]
+    decide
+
+private theorem undoPool_coreValid : undoPool.CoreValid := by
+  refine ⟨by decide, by decide, fun b hb => ?_, fun _ _ => Nat.zero_lt_succ 2, rfl,
+    fun _ hi => ⟨hi, rfl, rfl⟩, fun _ hP _ => ⟨hP, rfl⟩,
+    fun _ _ _ hvp => absurd hvp (Nat.not_lt_zero _), fun _ _ h => absurd h Nat.zero_ne_one,
+    fun _ _ h => absurd rfl h, fun _ _ h => absurd h (by decide : (0 : ℕ) ≠ 2),
+    ⟨fun _ hP _ => ⟨Nat.lt_of_le_of_lt hP (by decide : undoPool.bFull < 3), rfl⟩,
+      fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ hi => absurd hi (Nat.not_lt_zero _),
+      by decide, by decide⟩,
+    le_rfl, fun _ => by decide, fun b hb k _ hk => ?_, fun P hP off hoff hlim _ => ?_⟩
+  · obtain rfl := Nat.lt_one_iff.mp hb
+    decide
+  · obtain rfl := Nat.lt_one_iff.mp hb
+    dsimp only [undoPool, BlockPoolState.bFull, BlockPoolState.actCur] at hk ⊢
+    rw [Nat.zero_add, Nat.mod_eq_of_lt (by omega : k < 384)]
+    refine ⟨by omega, by omega, rfl, Or.inl ⟨rfl, Or.inl (by omega)⟩, rfl, rfl⟩
+  · have hP2 : P < 2 := hlim.elim id fun h => absurd h (Nat.not_lt_zero _)
+    dsimp only [undoPool, BlockPoolState.actCur, circOffset] at hoff ⊢
+    rw [ite_eq_left (rfl : (0 : ℕ) = 0), ite_eq_right (by decide : 6 * 64 ≠ 0),
+      Nat.zero_mod, Nat.sub_zero, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    exact ⟨by decide, by omega, by omega, by omega, rfl⟩
+
+private theorem undoTest_rd (base idx : ℕ) :
+    readPacked base undoTestBpL.ptrBits undoTestBpL.w undoTestMem idx =
+      undoTestMem (base + idx) := by
+  change readPacked base 14 14 undoTestMem idx = undoTestMem (base + idx)
+  have hwo : wordOffset 14 14 idx = idx := by
+    unfold wordOffset
+    rw [Nat.mul_div_cancel _ (by decide), Nat.mul_comm _ 14, Nat.div_add_mod]
+  have hbo : bitOffset 14 14 idx = 0 := by
+    unfold bitOffset
+    rw [Nat.mul_mod_left]
+  rw [readPacked, hwo, hbo, readBitSlice]
+  simp only [Nat.sub_zero, min_self, Nat.sub_self, Nat.pow_zero, Nat.shiftRight_zero,
+    Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.mod_eq_of_lt (undoTestMem_lt _)]
+
+private theorem undoPool_liveTail_lt {t : ℕ} (ht : undoPool.LiveTail t) : t < 128 := by
+  obtain ⟨b, hb, k, -, hk, hEq⟩ := ht
+  dsimp only [undoPool, BlockPoolState.actCur] at hb hk hEq
+  obtain rfl := Nat.lt_one_iff.mp hb
+  rw [Nat.zero_add, Nat.mod_eq_of_lt (by omega : k < 384)] at hEq
+  omega
+
+private theorem undoTestMem_445 {x : ℕ} (hx : x < 1024) :
+    undoTestMem (445 + x) = if x % 2 = 0 then 0 else x / 2 := by
+  unfold undoTestMem
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega), ite_eq_left ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
+
+private theorem undoTest_rep : BlockPoolRep undoTestBpL undoPool undoTestMem := by
+  refine
+    { M_eq := rfl, K_eq := rfl, maxSlabs_eq := rfl, nSide_lt := by decide, nSide_fits := by decide,
+      hdr_nSide := rfl, hdr_unresLen := rfl, hdr_tbHighWater := rfl, hdr_freeTbTop := rfl,
+      hdr_topSwapAct := rfl, hdr_topSwapSrc := rfl, hdr_topSwapDst := rfl, hdr_topSwapCur := rfl,
+      bkt_q := fun b hb => ?_, bkt_r := fun b hb => ?_, bkt_head := fun b hb => ?_,
+      bkt_actCode := fun b hb => ?_, bkt_actBlk := fun _ _ h => absurd rfl h,
+      bkt_slabOf := fun _ _ _ hvp => absurd hvp (Nat.not_lt_zero _),
+      bkt_tailRing := fun b hb k _ hk => ?_,
+      blkTag := fun P hP => ?_, blkMeta1 := fun P hP => ?_, blkMeta2 := fun P hP => ?_,
+      unresStack := fun i hi => ?_, freeTbStack := fun _ hi => absurd hi (Nat.not_lt_zero _),
+      tbPhysBlk := fun P hP _ => ?_, tailOwnerBkt := fun t ht => ?_,
+      tailOwnerRing := fun t ht => ?_ }
+  · rw [Nat.lt_one_iff.mp hb, BlockPoolLayout.rdBktMeta, undoTest_rd]
+    decide
+  · rw [Nat.lt_one_iff.mp hb, BlockPoolLayout.rdBktMeta, undoTest_rd]
+    decide
+  · rw [Nat.lt_one_iff.mp hb, BlockPoolLayout.rdBktMeta, undoTest_rd]
+    decide
+  · rw [Nat.lt_one_iff.mp hb, BlockPoolLayout.rdBktMeta, undoTest_rd]
+    decide
+  · obtain rfl := Nat.lt_one_iff.mp hb
+    rw [BlockPoolLayout.rdTailRing, undoTest_rd]
+    dsimp only [undoPool, undoTestBpL] at hk ⊢
+    rw [Nat.zero_add, Nat.zero_add, show 6 * 64 = 384 from rfl,
+      Nat.mod_eq_of_lt (by omega : k < 384)]
+    unfold undoTestMem
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega), ite_eq_left ⟨by omega, by omega⟩]
+    exact Nat.add_sub_cancel_left 29 k
+  · have hP2 : P ≤ 2 := hP
+    rw [BlockPoolLayout.rdBlkTag, undoTest_rd]
+    interval_cases P <;> decide
+  · have hP2 : P < 2 := hP
+    rw [BlockPoolLayout.rdBlkMeta1, undoTest_rd]
+    interval_cases P <;> decide
+  · have hP2 : P ≤ 2 := hP
+    rw [BlockPoolLayout.rdBlkMeta2, undoTest_rd]
+    interval_cases P <;> decide
+  · have hi2 : i < 2 := hi
+    rw [BlockPoolLayout.rdUnresStack, undoTest_rd]
+    interval_cases i <;> decide
+  · have hP2 : P ≤ 2 := hP
+    rw [BlockPoolLayout.rdTbPhysBlk, undoTest_rd]
+    interval_cases P <;> decide
+  · have ht' := undoPool_liveTail_lt ht
+    rw [BlockPoolLayout.rdTailOwnerBkt, undoTest_rd,
+      show undoTestBpL.tailOwnerBase = 445 from rfl,
+      undoTestMem_445 (by omega : 2 * t < 1024), Nat.mul_mod_right, ite_eq_left rfl]
+    rfl
+  · have ht' := undoPool_liveTail_lt ht
+    rw [BlockPoolLayout.rdTailOwnerRing, undoTest_rd,
+      show undoTestBpL.tailOwnerBase = 445 from rfl,
+      undoTestMem_445 (by omega : 2 * t + 1 < 1024), Nat.mul_add_mod, ite_eq_right (by decide),
+      Nat.mul_add_div (by decide), Nat.div_eq_of_lt (by decide), Nat.add_zero]
+    rfl
+
+private theorem undoTest_pair {p : ℕ} (hp : p < 128) :
+    slotIoPairAt undoTestL.io undoTestMem p =
+      (if p = 0 then 64 else if p = 64 then 0 else p, 1) := by
+  have hwq : wOffQ 8 6 14 p = p ∧ bOffQ 8 6 14 p = 0 := by
+    have h1 := wOffQ_mul_add_bOffQ (q_bits := 8) (v_bits := 6) (w := 14) (d := p)
+    have h2 : bOffQ 8 6 14 p < 14 := bOffQ_lt (by decide)
+    omega
+  have hwv : wOffV 8 6 14 p = p ∧ bOffV 8 6 14 p = 8 := by
+    have h1 := wOffV_mul_add_bOffV (q_bits := 8) (v_bits := 6) (w := 14) (d := p)
+    have h2 : bOffV 8 6 14 p < 14 := bOffV_lt (by decide)
+    omega
+  have hmem : undoTestMem (1480 + p) = (if p = 0 then 64 else if p = 64 then 0 else p) + 256 := by
+    unfold undoTestMem
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left ⟨by omega, by omega⟩,
+      Nat.add_sub_cancel_left]
+  simp only [slotIoPairAt, undoTestL, directSlotIo, ↓reduceIte, arenaPairAt, pairQuotAt,
+    pairValAt, hwq.1, hwq.2, hwv.1, hwv.2, readBitSlice, hmem]
+  rw [show min 8 (14 - 0) = 8 from rfl, show (8 : ℕ) - 8 = 0 from rfl,
+    show min 6 (14 - 8) = 6 from rfl, show (6 : ℕ) - 6 = 0 from rfl,
+    Nat.pow_zero, Nat.sub_self, Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero,
+    Nat.shiftRight_zero, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.shiftRight_eq_div_pow]
+  refine Prod.ext ?_ ?_
+  · rw [show (2 : ℕ) ^ 8 = 256 from rfl, Nat.add_mod_right,
+      Nat.mod_eq_of_lt (by split_ifs <;> omega)]
+  · rw [show (2 : ℕ) ^ 8 = 256 from rfl, show (2 : ℕ) ^ 6 = 64 from rfl,
+      Nat.add_div_right _ (by decide), Nat.div_eq_of_lt (by split_ifs <;> omega), Nat.zero_add]
+    dsimp only
+    decide
+
+private theorem undoTest_refines :
+    PoolItemsRefines 128 2 0 (fun _ => 0) 128 (fun p => (undoPool.ownerOf p).1)
+      (slotIoPairAt undoTestL.io undoTestMem) (fun _ => some ⟨1, by decide⟩) := by
+  have how : ∀ p, (undoPool.ownerOf p).1 = 0 := fun p => by
+    unfold BlockPoolState.ownerOf BlockPoolState.ownerOfTail
+    dsimp only [undoPool]
+    rw [ite_eq_right (by decide), ite_eq_right (by decide)]
+  refine ⟨fun p hp => ⟨(congrArg Prod.snd (undoTest_pair hp)).symm ▸ (by decide : 1 < 2),
+      ⟨if p = 0 then 64 else if p = 64 then 0 else p, by split_ifs <;> omega⟩,
+      by simp only [how, Dictionary.FeistelQuotient.feistelBucket,
+        Dictionary.FeistelQuotient.keyLow, Nat.pow_zero, Nat.mod_one, Nat.zero_xor], ?_⟩,
+    fun p₁ h1 p₂ h2 _ he2 => ?_, fun u v => ?_⟩
+  · rw [congrArg Prod.fst (undoTest_pair hp)]
+    simp only [Dictionary.FeistelQuotient.keyQuotient, Nat.pow_zero, Nat.div_one]
+  · rw [congrArg Prod.fst (undoTest_pair h1), congrArg Prod.fst (undoTest_pair h2)] at he2
+    split_ifs at he2 <;> omega
+  · fin_cases v
+    · refine ⟨fun h => absurd h (by decide), fun ⟨p, hp, _, _, h2⟩ => ?_⟩
+      rw [congrArg Prod.snd (undoTest_pair hp)] at h2
+      dsimp only at h2
+      exact absurd h2 (by decide)
+    · let q : ℕ := if u.val = 0 then 64 else if u.val = 64 then 0 else u.val
+      have hq : q < 128 := by
+        dsimp only [q]
+        split_ifs <;> omega
+      refine ⟨fun _ => ⟨q, hq, by simp only [how, Dictionary.FeistelQuotient.feistelBucket,
+          Dictionary.FeistelQuotient.keyLow, Nat.pow_zero, Nat.mod_one, Nat.zero_xor],
+        ?_, congrArg Prod.snd (undoTest_pair hq)⟩, fun _ => rfl⟩
+      rw [congrArg Prod.fst (undoTest_pair hq)]
+      simp only [Dictionary.FeistelQuotient.keyQuotient, Nat.pow_zero, Nat.div_one, q]
+      by_cases h0 : u.val = 0
+      · rw [h0]
+        decide
+      by_cases h64 : u.val = 64
+      · rw [h64]
+        decide
+      simp only [h0, h64, ↓reduceIte]
+
+private theorem drain_io (m : ℕ → ℕ) {n : ℕ} (hn : n ≤ 128) :
+    testSysL.io.StateInvWithSlack m n 0 := by
+  simp only [testSysL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+  exact hn
+
+private theorem drain_fits (k c : ℕ) (hc : c < 2 ^ 14) (a : ℕ) :
+    (if a = 2450 then 99 else if a = k then c else 0) < 2 ^ 14 := by
+  split_ifs <;> omega
+
+/-- End-to-end native `ExecBounded 14` (`¬Code.ReadsWidth`) witness for `fbDeleteSlotProg`
+deleting the sole live tail slot (`nSide: 1 → 0`, `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`). -/
+example :
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 28 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = drainDelMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout × ℕ) (testSysL, 0) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbDeleteSlotProg (testSysL, 0)) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).nSide = 0 ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr :=
+    fun h => absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  have hwf : Memory.WellFormed 14 ⟨drainDelMem, 2500⟩ := ⟨by decide, drain_fits 0 1 (by decide)⟩
+  have how0 : (extractFallback testSysL.mp drainDelMem).ownerTail 0 = 0 := readPacked_zero rfl rfl
+  have hpair0 : slotIoPairAt testSysL.io drainDelMem 0 = (0, 0) :=
+    Prod.ext (readBitSlice_zero rfl rfl) (readBitSlice_zero rfl rfl)
+  have hfb0 : Dictionary.FeistelQuotient.feistelBucket 0 (fun _ => 0) 0 = 0 := by decide
+  have href : PoolItemsRefines 1 1 0 (fun _ => 0) 1
+      (extractFallback testSysL.mp drainDelMem).owner (slotIoPairAt testSysL.io drainDelMem)
+      (fun _ => some 0) :=
+    ⟨fun p hp => (Nat.lt_one_iff.mp hp).symm ▸ ⟨(congrArg Prod.snd hpair0).symm ▸
+      Nat.zero_lt_one, 0, hfb0.trans how0.symm, (congrArg Prod.fst hpair0).symm⟩,
+     fun p₁ h1 p₂ h2 _ _ => (Nat.lt_one_iff.mp h1).trans (Nat.lt_one_iff.mp h2).symm,
+     fun u v => by
+       obtain rfl := Fin.eq_zero u
+       obtain rfl := Fin.eq_zero v
+       exact ⟨fun _ => ⟨0, by decide, how0.trans hfb0.symm, congrArg Prod.fst hpair0,
+         congrArg Prod.snd hpair0⟩, fun _ => rfl⟩⟩
+  have hdel := fbDeleteSlotProg_spec (s₀ := ⟨drainDelMem, 2500⟩) (hitP := 0)
+    hwf valid_testSysL hfr
+    ⟨by decide, by decide, fun _ h => absurd h (Nat.not_lt_zero _),
+      fun t ht => (Nat.lt_one_iff.mp ht).symm ▸ how0.symm ▸ (by decide : 0 < 2)⟩
+    (fun h => absurd h (by decide)) (drain_io drainDelMem (by decide)) href
+    (by decide) ⟨0, Nat.zero_lt_one⟩ (how0.trans hfb0.symm) (congrArg Prod.fst hpair0)
+  dsimp only at hdel
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_fbDeleteSlot (w := 14) (fr := 2500) (d := (testSysL, 0))
+      (xMem := drainDelMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hdel.validHistory
+  have hym : y.mem =
+      ((Memory.spec 14).clientState ⟨drainDelMem, 2500⟩ (fbDeleteSlotProg (testSysL, 0))).mem :=
+    (congrArg Memory.State.mem hymEq).trans
+      (congrArg (fun st => ((Memory.spec 14).clientState st (fbDeleteSlotProg (testSysL, 0))).mem)
+        (Memory.State.ext hxm hxf))
+  obtain ⟨_, _, _, hns', _, _, _, _⟩ := hdel.post
+  have hyNs := (congrArg (fun m => (extractFallback testSysL.mp m).nSide) hym).trans hns'
+  exact ⟨r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy, hyNs,
+    fun h => (by decide : (0 : ℕ) ≠ 1) (hyNs.symm.trans
+      (congrArg (fun m => (extractFallback testSysL.mp m).nSide) (h.trans hxm))),
+    (congrArg (fun m => m 2450) hym).trans (hdel.modifies.2 2450 (by decide) h2450Out)⟩
+
+/-- End-to-end check for `fbUndoTopSwapProg` on idle `BlockPoolState.empty` together with a
+native `ExecBounded 14` (`¬Code.ReadsWidth`) rollback witness on active `topSwapAct = 1` state
+`undoPool` (`hdrBase + 4: 1 → 0`, `PoolItemsRefines` item `(0, 1)` preserved, `y.mem ≠ x.mem`,
+sentinel `2450 ↦ 99`). -/
+example :
+    ((Memory.spec 14).clientState ⟨drainUndoMem, 2500⟩
+      (fbUndoTopSwapProg testSysL)).mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 27 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = undoTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout) undoTestL ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbUndoTopSwapProg undoTestL) (memoryState fr x) + 1)) ∧
+      y.mem 4 = 0 ∧ (∃ p < 128, slotIoPairAt undoTestL.io y.mem p = (0, 1)) ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have h2450Test : 2450 ∉ testSysL.OwnsAddr :=
+    fun h => absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  have hun0 := fbUndoTopSwapProg_spec (U := 1) (V := 1) (bBits := 0) (hBkt := fun _ => 0)
+    (s_abs := fun _ => none) (s₀ := ⟨drainUndoMem, 2500⟩)
+    ⟨by decide, drain_fits 2 1 (by decide)⟩ valid_testSysL
+    (inFrontier_testSysL (fr := 2500) (by decide))
+    (BlockPoolState.empty_coreValid (by decide) (by decide))
+    (BlockPoolRep.of_zero valid_testSysL.mp_valid (fun a ha hne => by
+      have hlt := (inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt (Or.inl ha)
+      dsimp only [drainUndoMem]
+      rw [ite_eq_right (by omega), ite_eq_right (show a ≠ 2 from hne)]) rfl)
+    (drain_io drainUndoMem (by decide))
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
+     fun _ _ => ⟨fun h => (by cases h), fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩
+  have hwfU : Memory.WellFormed 14 ⟨undoTestMem, 2500⟩ := ⟨by decide, undoTestMem_lt⟩
+  have hun1 := fbUndoTopSwapProg_spec (U := 128) (V := 2) (bBits := 0) (slack := 0)
+    (hBkt := fun _ => 0) (s_abs := fun _ => some ⟨1, by decide⟩) (s₀ := ⟨undoTestMem, 2500⟩)
+    hwfU undoTestL_valid undoTestL_inFrontier undoPool_coreValid undoTest_rep
+    (by
+      simp only [undoTestL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+      decide)
+    undoTest_refines
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_fbUndoTopSwap (w := 14) (fr := 2500) (d := undoTestL)
+      (xMem := undoTestMem) (by decide) hwfU.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨undoTestL_valid, undoTestL_inFrontier⟩ hun1.validHistory
+  have hym : y.mem =
+      ((Memory.spec 14).clientState ⟨undoTestMem, 2500⟩ (fbUndoTopSwapProg undoTestL)).mem :=
+    (congrArg Memory.State.mem hymEq).trans
+      (congrArg (fun st => ((Memory.spec 14).clientState st (fbUndoTopSwapProg undoTestL)).mem)
+        (Memory.State.ext hxm hxf))
+  obtain ⟨_, _, _, _, hrep', _, href', _⟩ := hun1.post
+  have hy4 : y.mem 4 = 0 := (congrArg (fun m => m 4) hym).trans hrep'.hdr_topSwapAct
+  obtain ⟨p, hp, _, hq, hv⟩ := (href'.models ⟨0, by decide⟩ ⟨1, by decide⟩).mp rfl
+  have hyP : slotIoPairAt undoTestL.io y.mem p = (0, 1) :=
+    Prod.ext ((congrArg (fun m => (slotIoPairAt undoTestL.io m p).1) hym).trans hq)
+      ((congrArg (fun m => (slotIoPairAt undoTestL.io m p).2) hym).trans hv)
+  exact ⟨hun0.modifies.2 2450 (by decide) h2450Test, r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc,
+    hy, hy4, ⟨p, hp, hyP⟩, fun h => (by decide : (0 : ℕ) ≠ 1) (hy4.symm.trans
+      (congrArg (fun m => m 4) (h.trans hxm))),
+    (congrArg (fun m => m 2450) hym).trans (hun1.modifies.2 2450 (by decide) fun hm => by
+      simp only [BlockPoolSysLayout.OwnsAddr, BlockPoolLayout.footprint, BlockPoolLayout.hdrReg,
+        BlockPoolLayout.bktMetaReg, BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg,
+        BlockPoolLayout.blkReg, BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg,
+        BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, SlotIoLayout.ownedSet, directSlotIo,
+        PageArenaLayout.itemSet, undoTestL, undoTestBpL, packedWords, Set.mem_union, Set.mem_Ico,
+        ↓reduceIte] at hm
+      omega)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool

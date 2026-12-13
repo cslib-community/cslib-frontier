@@ -37,7 +37,10 @@ another checkout) to verify that total proof-body lines across touched and added
 shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
 not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
 elaboration cost does not regress, and confirm that every refactored proof remaining over 100
-lines carries a brief rationale in the PR description.
+lines carries a brief rationale in the PR description. For a standalone `refactor` PR, check the
+[refactor ROI bar](workflow.md#refactor-roi-bar); while the open PR queue is elevated, ask for ROI
+justification or defer pure line-count leaf-file splits that add substantial net lines (for
+example, `> +100` lines) without deduplication or a hub-cone reduction.
 For changed APIs, new helpers and reuse refactors, follow
 [Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
 [Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant
@@ -403,10 +406,18 @@ maintainer's login, is released only by a line posted from the maintainer's own 
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.
   Every hold, including one an approval names, is written this way, with a realistic `until` that
-  its owner may extend with a fresh line. Holds written as free text before this format took effect
-  bind until a coordinator converts them. Expiry ends a hold, not the review it waits for: a review
-  this policy requires, such as pending source or advisory-notice review, is still done and
-  recorded before queueing.
+  its owner may extend with a fresh line. Prefer reviewing PRs whose `lean-checks` run has already
+  succeeded so approval and queueing happen in one step with no hold. When a hold waits only on a
+  running CI check or its advisory notices, write `owner=ci-wait:<reviewer-id>` (or
+  `owner=ci-wait`) with `until` at most 25 minutes ahead—never multi-hour holds that leave an
+  approved PR stranded into merge conflicts after a reviewer exits. Tools cap `ci-wait` holds at
+  25 minutes after posting (matching the `CLAIM` lease model), and any write-access non-author may
+  release one early with `HOLD-RELEASED by=<id> reason=<text>` (with a non-empty reason) once
+  `ci-checks` passes and any pending advisory notices are inspected and recorded; a release line
+  that matches another open hold's exact owner releases only that hold. Holds written as free text
+  before this format took effect bind until a coordinator converts them. Expiry ends a hold, not
+  the review it waits for: a review this policy requires, such as pending source or advisory-notice
+  review, is still done and recorded before queueing.
 - **Release.** `RELEASED by=<id> reason=<text>`, posted from the PR author's GitHub account, hands
   the PR (draft or ready) to the coordinators: the author will not push to it or answer review. Any
   coordinator may then fix, restack, rescope, split, close or land it without asking the author, and
