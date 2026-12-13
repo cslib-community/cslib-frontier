@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Probability.SaksZhou.Sweep
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NestedLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -68,8 +67,7 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 theorem sweepStart_inSpace {n src : α → ℕ} (hn : ComputableInSpace n enc encNat S)
     (hs : ComputableInSpace src enc encNat S) :
     ComputableInSpace (fun a => sweepStart (n a) (src a)) enc encSweepState S := by
-  exact encSweepState_mk_budget (budget_const 0) (budget_const 0) (budget_natSucc hn)
-    hs (budget_const 0) (budget_const 0) (budget_const 0)
+  space [sweepStart]
 
 /-- A sweep update fits a common workspace for its registers, binary numerical parameters,
 and the current pseudorandom letter. -/
@@ -82,28 +80,7 @@ theorem sweepUpdate_inSpace {n len scale src dst ans : α → ℕ}
     (hlet : ComputableInSpace (fun a => letter a (state a).x (state a).t) enc encNat S) :
     ComputableInSpace (fun a => sweepUpdate (n a) (len a) (scale a) (src a) (dst a)
       (letter a) (state a) (ans a)) enc encSweepState S := by
-  have hx := encSweepState_x_budget hr
-  have ht := encSweepState_t_budget hr
-  have hj := encSweepState_j_budget hr
-  have hu := encSweepState_current_budget hr
-  have hc := encSweepState_candidate_budget hr
-  have hrem := encSweepState_residual_budget hr
-  have hh := encSweepState_hits_budget hr
-  have hweight := budget_natMul ha hm
-  unfold sweepUpdate
-  refine budget_iteProp (budget_natEq ht hl) ?_ ?_
-  · exact encSweepState_mk_budget (budget_natSucc hx) (budget_const 0) (budget_natSucc hn)
-      hs (budget_const 0) (budget_const 0) (budget_natAdd hh
-        (budget_iteProp (budget_natEq hu hd) (budget_const 1) (budget_const 0)))
-  refine budget_iteProp (budget_natEq hj (budget_natSucc hn)) ?_ ?_
-  · exact encSweepState_mk_budget hx ht (budget_const 0) hu (budget_const 0) hlet hh
-  refine budget_iteProp (budget_natEq hj hn) ?_ ?_
-  · exact encSweepState_mk_budget hx (budget_natSucc ht) (budget_natSucc hn)
-      hc (budget_const 0) (budget_const 0) hh
-  refine budget_iteProp (budget_decideAnd (budget_natEq hj hc) (budget_natLe hweight hrem)) ?_ ?_
-  · exact encSweepState_mk_budget hx ht (budget_natSucc hj) hu (budget_natSucc hc)
-      (budget_natSub hrem hweight) hh
-  · exact encSweepState_mk_budget hx ht (budget_natSucc hj) hu hc hrem hh
+  space [sweepUpdate]
 
 /-- Registers in one frame contain the binary level and remaining sweep count, the two
 binary vertex indices, and the seven sweep registers. -/
@@ -138,31 +115,27 @@ theorem sweepLoop_body_inSpace {S : SweepInput α → ℕ} {n steps starts scale
       (encSweepInput enc) (NestedLoop.encBodyOutput encSweepJob encSweepState encNat) S := by
   have hframe := hconfig.fst'
   have hopt := hconfig.snd'
-  have hd := NestedLoop.encFrame_level_budget SweepJob SweepState encSweepJob encSweepState hframe
-  have hjob := NestedLoop.encFrame_job_budget SweepJob SweepState encSweepJob encSweepState hframe
-  have hleft := NestedLoop.encFrame_remaining_budget SweepJob SweepState encSweepJob encSweepState
-    hframe
-  have hreg := NestedLoop.encFrame_reg_budget SweepJob SweepState encSweepJob encSweepState hframe
-  have hrow := encSweepJob_row_budget hjob
-  have hcol := encSweepJob_column_budget hjob
-  have hvalid := budget_decideAnd (budget_natLt hrow hn) (budget_natLt hcol hn)
+  have hd := NestedLoop.encFrame_level_budget _ _ _ _ hframe
+  have hjob := NestedLoop.encFrame_job_budget _ _ _ _ hframe
+  have hleft := NestedLoop.encFrame_remaining_budget _ _ _ _ hframe
+  have hreg := NestedLoop.encFrame_reg_budget _ _ _ _ hframe
+  have hvalid : ComputableInSpace (fun p : SweepInput α =>
+      decide (p.1.1.job.row < n p.2 ∧ p.1.1.job.column < n p.2)) (encSweepInput enc) encBool S := by
+    space
   have hnext := budget_ite (budget_optionIsSome hopt)
-    (sweepUpdate_inSpace hn hl hm hrow hcol (budget_optionGetD 0 hopt) hreg hletter) hreg
-  have hchild := encSweepJob_mk_budget (encSweepState_current_budget hnext)
-    (encSweepState_j_budget hnext)
-  have hcount := budget_natMul hst (budget_natSucc (budget_natMul (budget_natAdd hn
-    (budget_const 2)) hl))
-  have hspawn := NestedLoop.encFrame_mk_budget SweepJob SweepState encSweepJob encSweepState
-    (budget_natPred hd) hchild hcount (sweepStart_inSpace hn (encSweepState_current_budget hnext))
-  have hsave := NestedLoop.encFrame_mk_budget SweepJob SweepState encSweepJob encSweepState
-    hd hjob (budget_natPred hleft) hnext
-  have hret := hround _ (encSweepState_hits_budget hnext)
-  have h := budget_iteProp (budget_natEq hd (budget_const 0))
-    (budget_sumInr hbase)
+    (sweepUpdate_inSpace hn hl hm (encSweepJob_row_budget hjob) (encSweepJob_column_budget hjob)
+      (budget_optionGetD 0 hopt) hreg hletter) hreg
+  have hspawn := NestedLoop.encFrame_mk_budget _ _ _ _ (budget_natPred hd)
+    (encSweepJob_mk_budget (encSweepState_current_budget hnext) (encSweepState_j_budget hnext))
+    (by space : ComputableInSpace (fun p : SweepInput α => starts p.2 * ((n p.2 + 2) * steps p.2
+      + 1)) (encSweepInput enc) encNat S)
+    (sweepStart_inSpace hn (encSweepState_current_budget hnext))
+  have hsave := NestedLoop.encFrame_mk_budget _ _ _ _ hd hjob (budget_natPred hleft) hnext
+  refine (budget_iteProp (budget_natEq hd (budget_const 0)) (budget_sumInr hbase)
     (budget_iteProp (budget_natEq hleft (budget_const 0))
-      (budget_sumInr (budget_iteProp hvalid hret (budget_const 0)))
-      (budget_sumInl (budget_prod hsave hspawn)))
-  apply h.of_enc_eq
+      (budget_sumInr (budget_iteProp hvalid (hround _ (encSweepState_hits_budget hnext))
+        (budget_const 0)))
+      (budget_sumInl (budget_prod hsave hspawn)))).of_enc_eq ?_
   rintro ⟨⟨⟨d, j, k, r⟩, o⟩, a⟩
   cases d <;> cases k <;> cases o <;> rfl
 
@@ -222,9 +195,8 @@ private theorem FrameBound.length_le {d n blocks total : ℕ}
   have := length_encNat_mono (h.reg.residual.trans hb)
   have := length_encNat_mono (h.reg.hits.trans he)
   change _ ≤ 32 * ((encNat M).length + 1)
-  simp only [encSweepFrame, NestedLoop.encFrame_apply, NestedLoop.encFrameFields, encSweepJob_apply,
-    encSweepJobFields, encSweepState_apply, encSweepStateFields, length_encProd]
-  omega
+  enc_len [encSweepFrame, NestedLoop.encFrame_apply, NestedLoop.encFrameFields,
+    encSweepJob_apply, encSweepJobFields, encSweepState_apply, encSweepStateFields]
 
 /-- A binary length bound for one suspended frame. It counts depth, matrix width,
 block count, and the total number of sweeps, independently of the shared seed. -/
@@ -297,12 +269,10 @@ theorem sweepLoop_inSpace {D S G answerBits n steps starts scale : α → ℕ}
         exact hanswer _ _ _ hchild.level hchild.row hchild.column
   · rintro a ⟨f, o⟩ ⟨hf, ho⟩
     have hlen : (encSweepFrame f).length ≤ F a := hf.length_le
-    rw [length_encProd]
     cases o with
-    | none => simp only [encSilentOption_none, List.length_nil]; omega
+    | none => enc_len
     | some v =>
       have := ho v rfl
-      simp only [encSilentOption_some, List.length_cons]
-      omega
+      enc_len
 
 end Cslib.Probability.SaksZhou

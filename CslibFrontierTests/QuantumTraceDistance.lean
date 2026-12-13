@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.Bell
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 public import CslibFrontier.Foundations.Quantum.Pauli
 public import CslibFrontierTests.QuantumState
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 
 /-!
 # Tests for trace-distance data processing and Holevo–Helstrom discrimination
@@ -18,18 +19,25 @@ public import CslibFrontierTests.QuantumState
 Concrete witnesses and boundary checks for
 `CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing`:
 
-1. Orthogonal pure states `|0⟩, |1⟩` have trace distance `1` and perfect Holevo–Helstrom
-   discrimination probability `1`.
-2. Non-orthogonal pure states `|0⟩, |+⟩` have exact trace distance `√2 / 2`; `helstromPOVM`
-   attains optimal equal-prior success `(2 + √2) / 4`, strictly beating computational-basis
+1. Orthogonal pure states `|0⟩, |1⟩` have trace distance `1`, identical states have distance `0`,
+   and `|0⟩, |1⟩` have perfect Holevo–Helstrom discrimination probability `1`.
+2. Non-orthogonal pure states `|0⟩, |+⟩` have exact trace distance `1 / √2 = √2 / 2`; `helstromPOVM`
+   attains optimal equal-prior success `1 / 2 + √2 / 4`, strictly beating computational-basis
    measurement (`3 / 4`).
 3. Computational-basis dephasing `{|b⟩⟨b|}` strictly contracts trace distance on `|+⟩, |-⟩` from
    `1` to `0`, witnessing strict inequality in `traceDistance_kraus_le`.
 4. Rectangular isometric embedding `ℂ^Bool → ℂ^(Bool × Fin 3)` preserves `traceDistance`
    (`traceDistance_densityConj`), while discarding a qubit strictly contracts `traceDistance`
-   between an EPR pair `|Φ⁺⟩⟨Φ⁺|` and the classically correlated mixture
-   `½ (|00⟩⟨00| + |11⟩⟨11|)` (`traceDistance_partialTraceRight_le`).
-5. On unnormalized positive matrices `ρ = I_2` (`Tr ρ = 2`) and `σ = 0` (`Tr σ = 0`),
+   between orthogonal Bell states `|Φ⁺⟩, |Φ⁻⟩` from `1` to `0` (and between `|Φ⁺⟩⟨Φ⁺|` and the
+   classically correlated mixture `½ (|00⟩⟨00| + |11⟩⟨11|)`).
+5. General Hermitian variational characterization
+   (`Matrix.re_trace_mul_le_half_re_trace_add_traceNorm`,
+   `Matrix.IsHermitian.re_trace_nonnegProj_mul`) on a non-traceless Hermitian matrix, plus a
+   non-Hermitian boundary witness (`i • I`) where attainment fails.
+6. Unequal-prior (`p = 3 / 7`) Holevo–Helstrom discrimination of `|0⟩` and `|+⟩`, with exact
+   trace norm `5 / 7` and projective Helstrom optimum `6 / 7` strictly beating computational-basis
+   readout (`5 / 7`).
+7. On unnormalized positive matrices `ρ = I_2` (`Tr ρ = 2`) and `σ = 0` (`Tr σ = 0`),
    `traceDistance ρ σ = 1` while `helstromPOVM` has outcome-`false` weight difference `2 ≠ 1`,
    showing the equal-trace hypothesis `ρ.trace.re = σ.trace.re` in
    `helstromPOVM_densityProb_sub_false` is necessary.
@@ -56,6 +64,10 @@ theorem traceDistance_ket_false_ket_true :
     star_one, mul_one, star_zero, mul_zero, Complex.one_re, Complex.zero_re] at hlb
   norm_num at hlb
   linarith
+
+-- Identical pure states have trace distance `0`.
+example : traceDistance (pureState (ket false)) (pureState (ket false)) = 0 :=
+  traceDistance_self _
 
 -- Orthogonal states are perfectly distinguishable under equal priors.
 example :
@@ -123,6 +135,25 @@ theorem basis_success_ket_false_plus :
   rw [POVM.densityProb_basis, POVM.densityProb_basis, pureState_plus_apply]
   simp only [pureState_apply, ket_apply, ↓reduceIte, star_one, mul_one, Complex.one_re]
   norm_num
+
+-- `|0⟩` and `|+⟩` have trace distance `1 / √2` and exact equal-prior Helstrom success
+-- `1 / 2 + √2 / 4`.
+example :
+    let hρ := isDensityMatrix_pureState (norm_ket false)
+    let hσ := isDensityMatrix_pureState norm_plus
+    let hΔ := hρ.posSemidef.isHermitian.sub hσ.posSemidef.isHermitian
+    traceDistance (pureState (ket false)) (pureState plus) = 1 / Real.sqrt 2 ∧
+      (1 / 2 : ℝ) * ((helstromPOVM hΔ).densityProb (pureState (ket false)) false +
+          (helstromPOVM hΔ).densityProb (pureState plus) true) =
+        1 / 2 + Real.sqrt 2 / 4 := by
+  intro hρ hσ hΔ
+  refine ⟨?_, ?_⟩
+  · rw [traceDistance_ket_false_plus]
+    have hne : Real.sqrt 2 ≠ 0 := Real.sqrt_ne_zero'.mpr (by norm_num)
+    field_simp
+    exact Real.sq_sqrt (by norm_num)
+  · rw [helstromPOVM_success hρ hσ, traceDistance_ket_false_plus]
+    ring
 
 example :
     let hρ := isDensityMatrix_pureState (norm_ket false)
@@ -249,6 +280,216 @@ example :
   exact lt_of_le_of_ne (traceDistance_nonneg _ _)
     (Ne.symm ((traceDistance_eq_zero_iff _ _).not.mpr hne))
 
+/-- The orthogonal Bell state `|Φ⁻⟩ = (|00⟩ - |11⟩) / √2`. -/
+noncomputable def bellMinus : EuclideanSpace ℂ (Bool × Bool) :=
+  (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • (ket (false, false) - ket (true, true))
+
+theorem bellMinus_apply (b c : Bool) :
+    bellMinus.ofLp (b, c) =
+      if b = c then
+        if b then -(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
+      else 0 := by
+  cases b <;> cases c <;>
+    simp [bellMinus, ket_apply]
+
+theorem norm_bellMinus : ‖bellMinus‖ = 1 := by
+  rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq,
+    Fintype.sum_prod_type]
+  have hc : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ)‖ ^ 2 = (2 : ℝ)⁻¹ := by
+    rw [Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt (by norm_num)]
+  simp only [Fintype.sum_bool, bellMinus_apply, ↓reduceIte, Bool.true_eq_false,
+    Bool.false_eq_true, norm_neg, norm_zero, hc]
+  norm_num
+
+-- Two orthogonal Bell states `|Φ⁺⟩, |Φ⁻⟩` have trace distance `1`, while their reduced states
+-- both equal `I / 2` (marginal trace distance `0`), witnessing strict partial-trace contractivity.
+example :
+    traceDistance (pureState bell) (pureState bellMinus) = 1 ∧
+      partialTraceRight (pureState bell) = partialTraceRight (pureState bellMinus) ∧
+      traceDistance (partialTraceRight (pureState bell))
+        (partialTraceRight (pureState bellMinus)) = 0 := by
+  have hbell := isDensityMatrix_pureState norm_bell
+  have hbm := isDensityMatrix_pureState norm_bellMinus
+  have hub := traceDistance_le_one hbell hbm
+  have hproj : pureState bell * pureState bell = pureState bell :=
+    pureState_mul_self_of_norm_eq_one bell norm_bell
+  have hE₁ : pureState bell ≤ 1 := by
+    rw [Matrix.le_iff]
+    have hsq : (1 - pureState bell) = (1 - pureState bell)ᴴ * (1 - pureState bell) := by
+      rw [conjTranspose_sub, conjTranspose_one, hbell.posSemidef.isHermitian.eq]
+      simp only [sub_mul, mul_sub, Matrix.one_mul, Matrix.mul_one, hproj]
+      abel
+    rw [hsq]
+    exact posSemidef_conjTranspose_mul_self _
+  have hlb := re_trace_mul_sub_le_traceDistance (ρ := pureState bell) (σ := pureState bellMinus)
+    hbell.posSemidef.nonneg hE₁ (by rw [hbell.trace_eq_one, hbm.trace_eq_one])
+  have horth : pureState bell * pureState bellMinus = 0 := by
+    ext p q
+    simp only [Matrix.mul_apply, Fintype.sum_prod_type, Fintype.sum_bool, pureState_apply,
+      bell_apply, bellMinus_apply, Matrix.zero_apply]
+    cases p.1 <;> cases p.2 <;> cases q.1 <;> cases q.2 <;> simp
+  have hpair : (pureState bell * (pureState bell - pureState bellMinus)).trace.re = 1 := by
+    rw [Matrix.mul_sub, hproj, horth, sub_zero, hbell.trace_eq_one, Complex.one_re]
+  rw [hpair] at hlb
+  have hbell_pt : partialTraceRight (pureState bell) = (2⁻¹ : ℂ) • (1 : Matrix Bool Bool ℂ) := by
+    rw [bell_eq_maxEntangled, partialTraceRight_pureState_maxEntangled, Fintype.card_bool,
+      Nat.cast_ofNat]
+  have hbm_pt :
+      partialTraceRight (pureState bellMinus) = (2⁻¹ : ℂ) • (1 : Matrix Bool Bool ℂ) := by
+    have hc : ((Real.sqrt 2 : ℂ))⁻¹ * ((Real.sqrt 2 : ℂ))⁻¹ = (2⁻¹ : ℂ) := by
+      rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+      norm_num
+    ext i j
+    cases i <;> cases j <;>
+      simp [partialTraceRight_apply, pureState_apply, bellMinus_apply, hc]
+  refine ⟨by linarith, by rw [hbell_pt, hbm_pt], by rw [hbell_pt, hbm_pt, traceDistance_self]⟩
+
+/-! ### General Hermitian variational characterization and non-Hermitian boundary -/
+
+-- For the non-traceless Hermitian matrix `A = diag(3, -1)`, `(Tr A + ‖A‖₁) / 2 = 3` is attained
+-- by `hA.nonnegProj` and strictly exceeds `(E * A).trace.re = 1` at `E = (1 / 2) • 1`.
+example :
+    let A : Matrix Bool Bool ℂ := diagonal fun b => if b then (-1 : ℂ) else 3
+    let hA : A.IsHermitian := by
+      rw [IsHermitian, diagonal_conjTranspose]
+      congr 1
+      funext b
+      cases b <;> simp
+    (hA.nonnegProj * A).trace.re = 3 ∧
+      (((2⁻¹ : ℝ) • (1 : Matrix Bool Bool ℂ)) * A).trace.re < (hA.nonnegProj * A).trace.re := by
+  intro A hA
+  have hnorm : A.traceNorm = 4 := by
+    have hAA : Aᴴ * A = diagonal fun b : Bool => if b then (1 : ℂ) else 9 := by
+      rw [hA.eq, diagonal_mul_diagonal]
+      congr 1
+      funext b
+      cases b <;> norm_num
+    let S : Matrix Bool Bool ℂ := diagonal fun b => if b then (1 : ℂ) else 3
+    have hS_psd : S.PosSemidef := posSemidef_diagonal_iff.mpr fun b => by
+      cases b <;> simp
+    have hsqrt : CFC.sqrt (Aᴴ * A) = S := by
+      rw [hAA]
+      apply CFC.sqrt_unique _ hS_psd.nonneg
+      rw [diagonal_mul_diagonal]
+      congr 1
+      funext b
+      cases b <;> norm_num
+    unfold Matrix.traceNorm
+    rw [hsqrt, trace_diagonal, Fintype.sum_bool]
+    norm_num
+  have htr : A.trace.re = 2 := by
+    simp only [A, trace_diagonal, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, Complex.add_re,
+      Complex.neg_re, Complex.one_re, Complex.re_ofNat]
+    norm_num
+  have hatt : (hA.nonnegProj * A).trace.re = 3 := by
+    rw [hA.re_trace_nonnegProj_mul, htr, hnorm]
+    norm_num
+  refine ⟨hatt, ?_⟩
+  rw [hatt, Matrix.smul_mul, Matrix.one_mul, trace_smul, Complex.smul_re, smul_eq_mul, htr]
+  norm_num
+
+-- Boundary check: for non-Hermitian `B = i • I_2`, `(re Tr B + ‖B‖₁) / 2 = 1`, whereas every
+-- effect `0 ≤ E ≤ 1` has `re Tr(E B) = 0 < 1`, confirming Hermiticity is needed for attainment.
+example (E : Matrix Bool Bool ℂ) (hE₀ : 0 ≤ E) :
+    let B : Matrix Bool Bool ℂ := Complex.I • (1 : Matrix Bool Bool ℂ)
+    (E * B).trace.re = 0 ∧ (B.trace.re + B.traceNorm) / 2 = 1 := by
+  intro B
+  have hE_herm : E.IsHermitian := (Matrix.nonneg_iff_posSemidef.mp hE₀).isHermitian
+  have him : E.trace.im = 0 := by
+    have hconj : star E.trace = E.trace := by rw [← trace_conjTranspose, hE_herm.eq]
+    have h := congrArg Complex.im hconj
+    simp only [Complex.star_def, Complex.conj_im] at h
+    linarith
+  have hEB : (E * B).trace.re = 0 := by
+    simp only [B, Matrix.mul_smul, Matrix.mul_one, trace_smul, smul_eq_mul, Complex.mul_re,
+      Complex.I_re, Complex.I_im, zero_mul, one_mul, him, sub_zero]
+  have hnorm : B.traceNorm = 2 := by
+    unfold Matrix.traceNorm
+    have hBB : Bᴴ * B = (1 : Matrix Bool Bool ℂ) := by
+      simp only [B, conjTranspose_smul, conjTranspose_one, Complex.star_def, Complex.conj_I,
+        Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul, smul_smul]
+      norm_num
+    rw [hBB, CFC.sqrt_one, trace_one, Fintype.card_bool]
+    norm_num
+  have htr : B.trace.re = 0 := by
+    simp [B, trace_smul, trace_one, Fintype.card_bool]
+  refine ⟨hEB, ?_⟩
+  rw [htr, hnorm]
+  norm_num
+
+/-! ### Unequal-prior (`p = 3 / 7`) Holevo–Helstrom discrimination of `|0⟩` and `|+⟩` -/
+
+-- At prior `p = 3 / 7` on `|0⟩` vs `|+⟩`, `‖(3/7)|0⟩⟨0| - (4/7)|+⟩⟨+|‖₁ = 5/7`, so the optimal
+-- projective Holevo–Helstrom success probability is `6 / 7`, strictly beating computational-basis
+-- readout (`5 / 7`).
+example :
+    let p : ℝ := 3 / 7
+    let ρ := pureState (ket false)
+    let σ := pureState plus
+    let hρ := isDensityMatrix_pureState (norm_ket false)
+    let hσ := isDensityMatrix_pureState norm_plus
+    let hΔ : (p • ρ - (1 - p) • σ).IsHermitian :=
+      (hρ.posSemidef.isHermitian.smul (IsSelfAdjoint.all p)).sub
+        (hσ.posSemidef.isHermitian.smul (IsSelfAdjoint.all (1 - p)))
+    (helstromPOVM hΔ).toMeasurement.IsProjective ∧
+      p * (helstromPOVM hΔ).densityProb ρ false +
+          (1 - p) * (helstromPOVM hΔ).densityProb σ true = 6 / 7 ∧
+      p * POVM.basis.densityProb ρ false + (1 - p) * POVM.basis.densityProb σ true = 5 / 7 ∧
+      ∀ M : POVM Bool Bool,
+        p * M.densityProb ρ false + (1 - p) * M.densityProb σ true ≤ 6 / 7 := by
+  intro p ρ σ hρ hσ hΔ
+  let A : Matrix Bool Bool ℂ := p • ρ - (1 - p) • σ
+  have hA_entry (b c : Bool) :
+      A b c = if b = false ∧ c = false then (1 / 7 : ℂ) else (-2 / 7 : ℂ) := by
+    dsimp only [A, p, ρ, σ]
+    rw [Matrix.sub_apply, Matrix.smul_apply, Matrix.smul_apply, Complex.real_smul,
+      Complex.real_smul, pureState_plus_apply, pureState_apply, ket_apply]
+    cases b <;> cases c <;> norm_num
+  let v₁ : Bool → ℂ := fun b => if b then (-1 : ℂ) else 2
+  let v₂ : Bool → ℂ := fun b => if b then (2 : ℂ) else 1
+  let S : Matrix Bool Bool ℂ :=
+    (35⁻¹ : ℝ) • ((2 : ℝ) • vecMulVec v₁ (star v₁) + (3 : ℝ) • vecMulVec v₂ (star v₂))
+  have hS_psd : S.PosSemidef :=
+    (((posSemidef_vecMulVec_self_star v₁).smul (by norm_num)).add
+      ((posSemidef_vecMulVec_self_star v₂).smul (by norm_num))).smul (by norm_num)
+  have hS_entry (b c : Bool) :
+      S b c =
+        if b = false ∧ c = false then (11 / 35 : ℂ)
+        else if b = true ∧ c = true then (14 / 35 : ℂ)
+        else (2 / 35 : ℂ) := by
+    dsimp only [S, v₁, v₂]
+    cases b <;> cases c <;>
+      simp [vecMulVec_apply, Complex.real_smul] <;> norm_num
+  have hsqrt : CFC.sqrt (Aᴴ * A) = S := by
+    apply CFC.sqrt_unique _ hS_psd.nonneg
+    ext b c
+    rw [Matrix.mul_apply, Matrix.mul_apply, Fintype.sum_bool, Fintype.sum_bool]
+    simp only [conjTranspose_apply, hA_entry, hS_entry]
+    cases b <;> cases c <;> norm_num
+  have hnorm : A.traceNorm = 5 / 7 := by
+    unfold Matrix.traceNorm
+    rw [hsqrt, Matrix.trace, Fintype.sum_bool]
+    simp only [diag_apply, hS_entry, ↓reduceIte, and_self, Bool.true_eq_false, Complex.add_re]
+    norm_num
+  have hopt : p * (helstromPOVM hΔ).densityProb ρ false +
+      (1 - p) * (helstromPOVM hΔ).densityProb σ true = 6 / 7 := by
+    rw [helstromPOVM_weighted_success p hρ hσ]
+    change 1 / 2 + A.traceNorm / 2 = 6 / 7
+    rw [hnorm]
+    norm_num
+  have hbasis :
+      p * POVM.basis.densityProb ρ false + (1 - p) * POVM.basis.densityProb σ true = 5 / 7 := by
+    rw [POVM.densityProb_basis, POVM.densityProb_basis]
+    dsimp only [p, ρ, σ]
+    rw [pureState_plus_apply]
+    simp only [pureState_apply, ket_apply, ↓reduceIte, star_one, mul_one, Complex.one_re]
+    norm_num
+  refine ⟨isProjective_helstromPOVM hΔ, hopt, hbasis, fun M => ?_⟩
+  have hub := helstrom_weighted_success_le M p hρ hσ
+  change _ ≤ 1 / 2 + A.traceNorm / 2 at hub
+  rw [hnorm] at hub
+  linarith
+
 /-! ### Boundary check: necessity of equal trace in `helstromPOVM_densityProb_sub_false` -/
 
 -- For unequal-trace positive matrices `ρ = I_2` (`Tr ρ = 2`) and `σ = 0` (`Tr σ = 0`),
@@ -289,9 +530,9 @@ example :
       simp [heig b]
     rw [hdiag, map_one]
   refine ⟨htd, ?_⟩
-  simp only [POVM.densityProb, helstromPOVM_effect, Bool.cond_false, hobs, ρ, σ, Matrix.mul_one,
-    Matrix.mul_zero, trace_zero, Complex.zero_re, sub_zero, trace_smul, trace_add, trace_one,
-    Fintype.card_bool, smul_eq_mul]
+  rw [POVM.densityProb, POVM.densityProb, helstromPOVM_effect, Bool.cond_false, hobs]
+  simp only [ρ, σ, Matrix.mul_one, Matrix.mul_zero, trace_zero, Complex.zero_re, sub_zero,
+    trace_smul, trace_add, trace_one, Fintype.card_bool, smul_eq_mul]
   norm_num
 
 end CslibFrontierTests.QuantumTraceDistance

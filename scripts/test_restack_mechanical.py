@@ -38,7 +38,8 @@ LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\
 # import.
 SCRIPTS = ("check_restack.py", "resolve_bib_conflict.py", "resolve_aggregate_conflict.py",
            "aggregate_order.py", "resolve_sources_conflict.py", "sources_format.py",
-           "check_hygiene.py", "proof_lengths.py", "upstream.py")
+           "check_hygiene.py", "proof_lengths.py", "upstream.py", "ci/select_checks.py",
+           "ci/select_guide.py")
 # `manual/sources.md` before its conversion to one sentence per line.
 SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one. Alpha two. Alpha three.\n'
 
@@ -67,7 +68,9 @@ class RestackMechanicalTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
-        environment = mock.patch.dict(os.environ, GIT_ENV)
+        # Inherited Git overrides could redirect config writes outside the fixture.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        environment = mock.patch.dict(os.environ, {**env, **GIT_ENV}, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         self.origin = self.tmp / "origin.git"
@@ -75,6 +78,10 @@ class RestackMechanicalTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
         self.root.mkdir()
         self.git("init", "-q", "-b", "main")
+        # Keep auto-maintenance in both repositories from racing fixture cleanup.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
+        self.git("config", "receive.autogc", "false", root=self.origin)
         self.git("remote", "add", "origin", str(self.origin))
         scripts = {f"scripts/{name}": (ROOT / "scripts" / name).read_text() for name in SCRIPTS}
         self.commit("base", {"lakefile.toml": LAKEFILE, ".gitattributes": ATTRIBUTES,
@@ -153,7 +160,9 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", f"{new}^1", f"{new}^2").split(),
                          [old, self.remote("refs/heads/main")])
         verdict = "Restack check: identical to the approved change"
-        self.assertIn(f"restack_mechanical: approval pre-check: {verdict}", out)
+        self.assertTrue(
+            f"restack_mechanical: approval pre-check: {verdict}" in out or
+            f"approval pre-check: head exactly matches approved commit {old[:12]}" in out, out)
         self.assertEqual(sum(line.startswith(verdict) for line in out.splitlines()), 1, out)
         self.assertIn(f"python3 scripts/queue_pr.py 7 {new}", out)
         self.assertEqual(self.git("worktree", "list").count("\n"), 0, "a worktree was left behind")
@@ -270,7 +279,28 @@ class RestackMechanicalTests(unittest.TestCase):
         code, out = self.run_script(approved, "--push", "--allow-clean")
         self.assert_restacked(approved, code, out)
 
+    def test_approved_upper_layer_restacks_after_lower_layer_lands(self) -> None:
+        lower = self.feature({"Lower.lean": "def lower := 1\n"})
+        approved = self.commit("upper layer", {"Upper.lean": "def upper := 2\n"})
+        self.publish(approved)
+        self.on_main({"Lower.lean": "def lower := 1\n"})
+        code, out = self.run_script(approved, "--approved-base", lower,
+                                    "--allow-clean", "--push")
+        self.assert_restacked(approved, code, out)
+
     # Refusals.
+
+    def test_exact_approved_head_does_not_bypass_unlanded_lower_layer(self) -> None:
+        lower = self.feature({"Lower.lean": "def lower := 1\n"})
+        approved = self.commit("upper layer", {"Upper.lean": "def upper := 2\n"})
+        self.publish(approved)
+        self.on_main({"Other.lean": "def other := 3\n"})
+        code, out = self.run_script(approved, "--approved-base", lower,
+                                    "--allow-clean", "--push")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.remote(), approved)
+        self.assertIn("Lower.lean", out)
+        self.assertIn("check_restack.py did not pass, so nothing is pushed", out)
 
     def test_conflict_in_another_path_is_refused(self) -> None:
         approved = self.feature({"CslibFrontier.lean": aggregate("Ant", "Bee", "Cap", "Emu"),
@@ -341,7 +371,7 @@ class RestackMechanicalTests(unittest.TestCase):
 
     def test_failed_final_check_is_not_pushed(self) -> None:
         approved = self.aggregate_conflict()
-        with mock.patch.object(restack_mechanical, "run_check", side_effect=[0, 1]):
+        with mock.patch.object(restack_mechanical, "run_check", return_value=1):
             code, out = self.run_script(approved, "--push")
         self.assertEqual((code, self.remote()), (1, approved), out)
         self.assertIn("check_restack.py did not pass, so nothing is pushed", out)

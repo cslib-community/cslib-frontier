@@ -224,17 +224,14 @@ private theorem wickAux_eq (k : α → α → R) (n : ℕ) (xs : List α) (hn : 
     wickAux k n xs = wick k xs := by
   induction n using Nat.strong_induction_on generalizing xs with
   | ind n ih =>
-    cases xs with
-    | nil => simp [wickAux, wick]
-    | cons x xs =>
-      cases n with
-      | zero => simp at hn
-      | succ n =>
-        simp only [wick, List.length_cons, wickAux]
-        apply contract_congr
-        intro ys _ hy
-        simp only [List.length_cons] at hn
-        rw [ih n (by omega) ys (by omega), ih xs.length (by omega) ys (by omega)]
+    match n, xs with
+    | _, [] => simp [wickAux, wick]
+    | 0, _ :: _ => simp at hn
+    | n + 1, x :: xs =>
+      simp only [wick, List.length_cons, wickAux]
+      refine contract_congr _ _ fun ys _ hy => ?_
+      simp only [List.length_cons] at hn
+      rw [ih n (by omega) ys (by omega), ih xs.length (by omega) ys (by omega)]
 
 @[simp] theorem wick_nil (k : α → α → R) : wick k [] = 1 := by
   simp [wick, wickAux]
@@ -257,127 +254,122 @@ theorem wick_cons_eq_sum (k : α → α → R) (x : α) (xs : List α) :
 variable {k : α → α → R}
 
 theorem wick_eq_zero_of_odd {xs : List α} (h : Odd xs.length) : wick k xs = 0 := by
-  rw [Nat.odd_iff] at h
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => simp at h
     | cons x xs =>
       rw [wick_cons, ← contract_zero (k x) xs]
-      apply contract_congr
-      intro ys _ hy
-      simp only [List.length_cons] at h hn
-      exact ih ys.length (by omega) (by omega) rfl
+      refine contract_congr _ _ fun ys _ hy => ih ys (Nat.lt_succ_of_lt hy.le) ?_
+      rw [Nat.odd_iff] at h ⊢
+      simp only [List.length_cons] at h
+      omega
 
 /-- The value only depends on the kernel on the entries of the list. -/
 theorem wick_congr {l : α → α → R} {xs : List α} (h : ∀ x ∈ xs, ∀ y ∈ xs, k x y = l x y) :
     wick k xs = wick l xs := by
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => rfl
     | cons x xs =>
-      simp only [List.length_cons] at hn
       rw [wick_cons, wick_cons,
         contract_congr_left fun y hy => h x (by simp) y (List.mem_cons_of_mem _ hy)]
-      apply contract_congr
-      intro ys hy he
-      exact ih ys.length (by omega) (fun a ha b hb =>
-        h a (List.mem_cons_of_mem _ (hy.subset ha)) b (List.mem_cons_of_mem _ (hy.subset hb))) rfl
+      exact contract_congr _ _ fun ys hy he =>
+        ih ys (Nat.lt_succ_of_lt he.le) fun a ha b hb =>
+        h a (List.mem_cons_of_mem _ (hy.subset ha)) b (List.mem_cons_of_mem _ (hy.subset hb))
 
 /-- Ring homomorphisms commute with the expansion. -/
 theorem map_wick {F : Type*} [FunLike F R S] [RingHomClass F R S] (f : F) (k : α → α → R)
     (xs : List α) : f (wick k xs) = wick (fun x y => f (k x y)) xs := by
-  have hc (g : α → R) (P : List α → R) (ys : List α) :
-      f (contract g P ys) = contract (fun x => f (g x)) (fun t => f (P t)) ys := by
-    induction ys generalizing P with
-    | nil => simp
-    | cons y ys ih => rw [contract_cons, contract_cons, map_sub, map_mul, ih]
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => simp
     | cons x xs =>
-      simp only [List.length_cons] at hn
+      have hc (g : α → R) (P : List α → R) (ys : List α) :
+          f (contract g P ys) = contract (fun x => f (g x)) (fun t => f (P t)) ys := by
+        induction ys generalizing P with
+        | nil => simp
+        | cons y ys ih => rw [contract_cons, contract_cons, map_sub, map_mul, ih]
       rw [wick_cons, wick_cons, hc]
-      exact contract_congr _ _ fun ys _ hy => ih ys.length (by omega) ys rfl
+      exact contract_congr _ _ fun ys _ hy => ih ys (Nat.lt_succ_of_lt hy.le)
 
 /-- Relabelling the entries pulls the kernel back. -/
 theorem wick_map (k : β → β → R) (f : α → β) (xs : List α) :
     wick k (xs.map f) = wick (fun x y => k (f x) (f y)) xs := by
-  have hc (q : β → R) (P : List β → R) (ys : List α) :
-      contract q P (ys.map f) = contract (fun x => q (f x)) (fun t => P (t.map f)) ys := by
-    induction ys generalizing P with
-    | nil => rfl
-    | cons y ys ih => rw [List.map_cons, contract_cons, contract_cons, ih]; rfl
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => rfl
     | cons x xs =>
-      simp only [List.length_cons] at hn
+      have hc (q : β → R) (P : List β → R) (ys : List α) :
+          contract q P (ys.map f) = contract (fun x => q (f x)) (fun t => P (t.map f)) ys := by
+        induction ys generalizing P with
+        | nil => rfl
+        | cons y ys ih => rw [List.map_cons, contract_cons, contract_cons, ih]; rfl
       rw [List.map_cons, wick_cons, wick_cons, hc]
-      exact contract_congr _ _ fun ys _ hy => ih ys.length (by omega) ys rfl
+      exact contract_congr _ _ fun ys _ hy => ih ys (Nat.lt_succ_of_lt hy.le)
 
 /-- Scaling the kernel by `c` scales the value by `c` once per pair. -/
 theorem wick_const_mul (k : α → α → R) (c : R) (xs : List α) :
     wick (fun x y => c * k x y) xs = c ^ (xs.length / 2) * wick k xs := by
-  have hl (f : α → R) (P : List α → R) (ys : List α) :
-      contract (fun y => c * f y) P ys = c * contract f P ys := by
-    induction ys generalizing P with
-    | nil => simp
-    | cons y ys ih => rw [contract_cons, contract_cons, ih]; ring
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     match xs with
-    | [] => subst n; simp
+    | [] => simp
     | [x] => simp [wick_cons]
     | x :: y :: zs =>
-      simp only [List.length_cons] at hn
+      have hl (f : α → R) (P : List α → R) (ys : List α) :
+          contract (fun y => c * f y) P ys = c * contract f P ys := by
+        induction ys generalizing P with
+        | nil => simp
+        | cons y ys ih => rw [contract_cons, contract_cons, ih]; ring
       rw [wick_cons, wick_cons, hl]
       have e : contract (k x) (wick (fun x y => c * k x y)) (y :: zs) =
           contract (k x) (fun us => c ^ (zs.length / 2) * wick k us) (y :: zs) :=
-        contract_congr _ _ fun us _ hu => ih zs.length (by omega) us (by simpa using hu)
-      rw [e, contract_const_mul, show n / 2 = zs.length / 2 + 1 by omega, pow_succ', mul_assoc]
+        contract_congr _ _ fun us _ hu => by
+          have hlen : us.length = zs.length := by simpa using hu
+          rw [ih us (Nat.lt_succ_of_lt hu.le), hlen]
+      rw [e, contract_const_mul, show (x :: y :: zs).length / 2 = zs.length / 2 + 1 by simp; omega,
+        pow_succ', mul_assoc]
 
 /-- Scaling row and column `x` of the kernel by `f x` scales the value by `∏ f`, since every
 entry occurs in exactly one pair. -/
 theorem wick_mul_mul (k : α → α → R) (f : α → R) (xs : List α) :
     wick (fun x y => f x * f y * k x y) xs = (xs.map f).prod * wick k xs := by
-  have hc (c : R) (g : α → R) (P : List α → R) (ys : List α) :
-      contract (fun x => c * f x * g x) (fun t => (t.map f).prod * P t) ys =
-        c * (ys.map f).prod * contract g P ys := by
-    induction ys generalizing P with
-    | nil => simp
-    | cons y ys ih =>
-      simp only [contract_cons, List.map_cons, List.prod_cons, mul_assoc (f y)]
-      rw [contract_const_mul, ih (fun t => P (y :: t))]
-      ring
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => simp
     | cons x xs =>
-      simp only [List.length_cons] at hn
+      have hc (c : R) (g : α → R) (P : List α → R) (ys : List α) :
+          contract (fun x => c * f x * g x) (fun t => (t.map f).prod * P t) ys =
+            c * (ys.map f).prod * contract g P ys := by
+        induction ys generalizing P with
+        | nil => simp
+        | cons y ys ih =>
+          simp only [contract_cons, List.map_cons, List.prod_cons, mul_assoc (f y)]
+          rw [contract_const_mul, ih (fun t => P (y :: t))]
+          ring
       rw [wick_cons, wick_cons, List.map_cons, List.prod_cons, ← hc]
-      exact contract_congr _ _ fun ys _ hy => ih ys.length (by omega) ys rfl
+      exact contract_congr _ _ fun ys _ hy => ih ys (Nat.lt_succ_of_lt hy.le)
 
 /-- **Multiplicativity.** If the kernel vanishes from every entry of `xs` to every entry of `ys`,
 the matchings of `xs ++ ys` are those of `xs` and of `ys` side by side. -/
 theorem wick_append {xs ys : List α} (h : ∀ x ∈ xs, ∀ y ∈ ys, k x y = 0) :
     wick k (xs ++ ys) = wick k xs * wick k ys := by
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => simp
     | cons x xs =>
-      simp only [List.length_cons] at hn
       simp only [List.forall_mem_cons] at h
       rw [List.cons_append, wick_cons, wick_cons, contract_append _ _ _ h.1, mul_comm,
         ← contract_const_mul]
-      refine contract_congr _ _ fun zs hz he => ?_
-      rw [mul_comm]
-      exact ih zs.length (by omega) (fun z hz' => h.2 z (hz.subset hz')) rfl
+      exact contract_congr _ _ fun zs hz he => by
+        rw [mul_comm]
+        exact ih zs (Nat.lt_succ_of_lt he.le) fun z hz' => h.2 z (hz.subset hz')
 
 /-! ### Reordering a skew kernel -/
 
@@ -402,8 +394,8 @@ private theorem contract_swap (f : α → R) (P : List α → R) (x y : α) (p s
 sign. -/
 theorem wick_swap (skew : ∀ x y, k y x = -k x y) (p s : List α) (x y : α) :
     wick k (p ++ y :: x :: s) = -wick k (p ++ x :: y :: s) := by
-  induction hn : p.length using Nat.strong_induction_on generalizing p s with
-  | ind n ih =>
+  induction p using (measure List.length).wf.induction generalizing s with
+  | h p ih =>
     cases p with
     | nil =>
       simp only [List.nil_append, wick_two]
@@ -411,9 +403,7 @@ theorem wick_swap (skew : ∀ x y, k y x = -k x y) (p s : List α) (x y : α) :
       ring
     | cons z p =>
       simp only [List.cons_append, wick_cons]
-      apply contract_swap
-      intro q hq t
-      exact ih q.length (by simp only [List.length_cons] at hn; omega) q t rfl
+      exact contract_swap _ _ _ _ _ _ fun q hq t => ih q (Nat.lt_succ_of_le hq) t
 
 private theorem wick_move (skew : ∀ x y, k y x = -k x y) (p q s : List α) (x : α) :
     wick k (p ++ x :: (q ++ s)) = (-1 : R) ^ q.length * wick k (p ++ (q ++ x :: s)) := by
@@ -487,24 +477,22 @@ theorem wick_ofFn_comp_perm (skew : ∀ x y, k y x = -k x y) {n : ℕ} (v : Fin 
 `(-1) ^ (n / 2)`. -/
 theorem wick_reverse (skew : ∀ x y, k y x = -k x y) (xs : List α) :
     wick k xs.reverse = (-1) ^ (xs.length / 2) * wick k xs := by
-  suffices h : ∀ p s : List α,
+  suffices ∀ p s : List α,
       wick k (p ++ xs.reverse ++ s) = (-1) ^ (xs.length / 2) * wick k (p ++ xs ++ s) by
-    simpa using h [] []
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+    simpa using this [] []
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     intro p s
     match xs with
-    | [] => simp at hn; simp [← hn]
-    | [_] => simp at hn; simp [← hn]
+    | [] | [_] => simp
     | x :: y :: zs =>
-      simp only [List.length_cons] at hn
       have e := wick_swap_blocks skew p zs.reverse [y, x] s
-      have t := ih zs.length (by omega) zs rfl (p ++ [y, x]) s
+      have t := ih zs (Nat.lt_succ_of_lt (Nat.lt_succ_self _)) (p ++ [y, x]) s
       rw [show zs.reverse.length * [y, x].length = 2 * zs.length by simp [mul_comm], pow_mul,
         neg_one_sq, one_pow, one_mul, t] at e
       simp only [List.append_assoc, List.cons_append, List.nil_append] at e
       simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append,
-        show n / 2 = zs.length / 2 + 1 by omega, pow_succ]
+        show (x :: y :: zs).length / 2 = zs.length / 2 + 1 by simp; omega, pow_succ]
       rw [e, wick_swap skew]
       ring
 
@@ -521,15 +509,13 @@ private theorem contract_repeat (f : α → R) (P : List α → R) (x : α) (p s
 
 private theorem wick_adjacent_repeat (diag : ∀ x, k x x = 0) (p s : List α) (x : α) :
     wick k (p ++ x :: x :: s) = 0 := by
-  induction hn : p.length using Nat.strong_induction_on generalizing p s with
-  | ind n ih =>
+  induction p using (measure List.length).wf.induction generalizing s with
+  | h p ih =>
     cases p with
     | nil => simp only [List.nil_append, wick_two, diag, zero_mul, contract_self, sub_self]
     | cons z p =>
       simp only [List.cons_append, wick_cons]
-      apply contract_repeat
-      intro q hq t
-      exact ih q.length (by simp only [List.length_cons] at hn; omega) q t rfl
+      exact contract_repeat _ _ _ _ _ fun q hq t => ih q (Nat.lt_succ_of_le hq) t
 
 /-- **Repeated entries.** For an alternating kernel (skew with zero diagonal), a list with a
 repeated entry has value `0`. -/
@@ -580,20 +566,18 @@ def partialWick (k : α → α → R) (P : List α → R) (xs : List α) : R :=
 
 private theorem partialAux_eq (k : α → α → R) (P : List α → R) (n : ℕ) (xs : List α)
     (hn : xs.length ≤ n) : partialAux k n P xs = partialWick k P xs := by
-  induction n using Nat.strong_induction_on generalizing xs P with
+  induction n using Nat.strong_induction_on generalizing P xs with
   | ind n ih =>
-    cases xs with
-    | nil => cases n <;> rfl
-    | cons x xs =>
-      cases n with
-      | zero => simp at hn
-      | succ n =>
-        simp only [List.length_cons] at hn
-        simp only [partialWick, List.length_cons, partialAux]
-        rw [ih n (by omega) _ xs (by omega)]
-        congr 1
-        exact contract_congr _ _ fun ys _ hy => by
-          rw [ih n (by omega) P ys (by omega), ih xs.length (by omega) P ys (by omega)]
+    match n, xs with
+    | 0, [] | _ + 1, [] => rfl
+    | 0, _ :: _ => simp at hn
+    | n + 1, x :: xs =>
+      simp only [List.length_cons] at hn
+      simp only [partialWick, List.length_cons, partialAux]
+      rw [ih n (by omega) _ xs (by omega)]
+      congr 1
+      exact contract_congr _ _ fun ys _ hy => by
+        rw [ih n (by omega) P ys (by omega), ih xs.length (by omega) P ys (by omega)]
 
 @[simp] theorem partialWick_nil (k : α → α → R) (P : List α → R) :
     partialWick k P [] = P [] := by
@@ -609,32 +593,30 @@ theorem partialWick_cons (k : α → α → R) (P : List α → R) (x : α) (xs 
 
 private theorem partialWick_linear (k : α → α → R) (P Q : List α → R) (c : R) (xs : List α) :
     partialWick k (fun t => c * P t - Q t) xs = c * partialWick k P xs - partialWick k Q xs := by
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs P Q with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction generalizing P Q with
+  | h xs ih =>
     cases xs with
     | nil => rfl
     | cons x xs =>
-      simp only [List.length_cons] at hn
-      have e := ih xs.length (by omega) (fun t => P (x :: t)) (fun t => Q (x :: t)) xs rfl
+      have e := ih xs (Nat.lt_succ_self _) (fun t => P (x :: t)) (fun t => Q (x :: t))
       have h : contract (k x) (partialWick k (fun t => c * P t - Q t)) xs =
           contract (k x) (fun t => c * partialWick k P t - partialWick k Q t) xs :=
-        contract_congr _ _ fun t _ ht => ih t.length (by omega) P Q t rfl
+        contract_congr _ _ fun t _ ht => ih t (Nat.lt_succ_of_lt ht.le) P Q
       simp only [partialWick_cons, e, h, contract_sub, contract_const_mul]
       ring
 
 /-- Deletion commutes with the partial matching sum. -/
 private theorem partialWick_contract (k : α → α → R) (f : α → R) (P : List α → R)
     (xs : List α) : partialWick k (contract f P) xs = contract f (partialWick k P) xs := by
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs P with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction generalizing P with
+  | h xs ih =>
     cases xs with
     | nil => rfl
     | cons x xs =>
-      simp only [List.length_cons] at hn
-      have e := ih xs.length (by omega) (fun t => P (x :: t)) xs rfl
+      have e := ih xs (Nat.lt_succ_self _) (fun t => P (x :: t))
       have h : contract (k x) (partialWick k (contract f P)) xs =
           contract (k x) (contract f (partialWick k P)) xs :=
-        contract_congr _ _ fun t _ ht => ih t.length (by omega) P t rfl
+        contract_congr _ _ fun t _ ht => ih t (Nat.lt_succ_of_lt ht.le) P
       simp only [partialWick_cons, contract_cons, partialWick_linear, e, h, contract_add]
       rw [contract_anticomm]
       ring
@@ -643,15 +625,14 @@ private theorem partialWick_contract (k : α → α → R) (f : α → R) (P : L
 are then expanded with `l`. -/
 theorem wick_add (k l : α → α → R) (xs : List α) :
     wick (fun x y => k x y + l x y) xs = partialWick k (wick l) xs := by
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction with
+  | h xs ih =>
     cases xs with
     | nil => rfl
     | cons x xs =>
-      simp only [List.length_cons] at hn
       have e (f : α → R) : contract f (wick (fun x y => k x y + l x y)) xs =
           contract f (partialWick k (wick l)) xs :=
-        contract_congr _ _ fun t _ ht => ih t.length (by omega) t rfl
+        contract_congr _ _ fun t _ ht => ih t (Nat.lt_succ_of_lt ht.le)
       rw [wick_cons, partialWick_cons, contract_add_left, e, e,
         show (fun t => wick l (x :: t)) = _ from funext (wick_cons l x), partialWick_contract,
         add_comm]
@@ -660,18 +641,17 @@ private theorem partialWick_append (k : α → α → R) (P : List α → R) (xs
     (h : ∀ x ∈ xs, ∀ y ∈ ys, k x y = 0) :
     partialWick k P (xs ++ ys) =
       partialWick k (fun s => partialWick k (fun t => P (s ++ t)) ys) xs := by
-  induction hn : xs.length using Nat.strong_induction_on generalizing xs P with
-  | ind n ih =>
+  induction xs using (measure List.length).wf.induction generalizing P with
+  | h xs ih =>
     cases xs with
     | nil => rfl
     | cons x xs =>
-      simp only [List.length_cons] at hn
       simp only [List.forall_mem_cons] at h
       rw [List.cons_append, partialWick_cons, partialWick_cons,
-        ih xs.length (by omega) _ xs h.2 rfl, contract_append _ _ _ h.1]
+        ih xs (Nat.lt_succ_self _) _ h.2, contract_append _ _ _ h.1]
       congr 1
       exact contract_congr _ _ fun t ht he =>
-        ih t.length (by omega) P t (fun z hz => h.2 z (ht.subset hz)) rfl
+        ih t (Nat.lt_succ_of_lt he.le) P fun z hz => h.2 z (ht.subset hz)
 
 private theorem partialWick_eq_self (k : α → α → R) (P : List α → R) (xs : List α)
     (h : ∀ x ∈ xs, ∀ y ∈ xs, k x y = 0) : partialWick k P xs = P xs := by

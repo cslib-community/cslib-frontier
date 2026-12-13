@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.TreeEval.Reader.Cert.Residue
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native streamed updates of the flat register bank
@@ -110,40 +111,14 @@ private theorem length_bankMap (q : BankPar) (l : List ℕ) (j : ℕ) :
       length_delimit, List.length_cons, Nat.add_zero]
     nlinarith
 
+attribute [local fun_prop] addMod_inSpace mulMod_inSpace negMod_inSpace
+
 private theorem bankFoldStep_inSpace :
     ComputableInSpace (fun a : (BankPar × (ℕ × List ℕ)) × ℕ =>
       bankFoldStep a.1.1 a.1.2 a.2)
       (encProd (encProd encBankPar encBankAcc) encNat) encBankAcc
       (fun a => (encProd (encProd encBankPar encBankAcc) encNat a).length) := by
-  have hqa := fst (encProd encBankPar encBankAcc) encNat
-  have hq := fst' hqa
-  have hst := snd' hqa
-  have hj := fst' hst
-  have hout := snd' hst
-  have hv := snd (encProd encBankPar encBankAcc) encNat
-  have hpars := encBankPar_params_budget hq
-  have hp := encBankParams_modulus_budget hpars
-  have hr := encBankParams_width_budget hpars
-  have ht := encBankParams_target_budget hpars
-  have hc := encBankParams_coeff_budget hpars
-  have hvals := encBankPar_values_budget hq
-  have huse := encBankPar_useValues_budget hq
-  have hsub := encBankPar_subtract_budget hq
-  have hval := budget_getD hvals (budget_natMod hj hr)
-  have hprod := budget_comp_linear mulMod_inSpace
-    (budget_prod hp (budget_prod hc hval))
-  have hneg := budget_comp_linear negMod_inSpace (budget_prod hp hprod)
-  have hadd := budget_comp_linear addMod_inSpace
-    (budget_prod hp (budget_prod hv (budget_ite hsub hneg hprod)))
-  have hscale := budget_comp_linear mulMod_inSpace (budget_prod hp (budget_prod hc hv))
-  have hupdated := budget_natAdd hp (budget_ite huse hadd hscale)
-  have hcell := budget_ite (budget_natIsZero hp) hv
-    (budget_ite (budget_natEq (budget_natDiv hj hr) ht) hupdated hv)
-  refine (budget_prod (budget_natSucc hj) (budget_snoc hout hcell)).of_enc_eq ?_
-  intro a
-  by_cases hp : a.1.1.params.modulus = 0 <;>
-    by_cases hk : a.1.2.1 / a.1.1.params.width = a.1.1.params.target <;>
-      simp [bankFoldStep, bankCell, hp, hk]
+  space [bankFoldStep, bankCell]
 
 /-- A streamed indexed update charges only the input and the possible field width per cell.
 The zero-modulus branch retains the input bank, so malformed parameters do not expand cells. -/
@@ -226,17 +201,7 @@ private theorem padding_inSpace :
   have hstep : ComputableInSpace
       (fun q : (ℕ × Bool) × ℕ => paddingStep q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encBool) encNat) encBool
-      (fun q => (encProd (encProd encNat encBool) encNat q).length) := by
-    have hp := fst' (fst (encProd encNat encBool) encNat)
-    have hg := snd' (fst (encProd encNat encBool) encNat)
-    have hv := snd (encProd encNat encBool) encNat
-    have hle := budget_finite (encC := encBool) Bool.not (budget_natLt hv hp)
-    refine (budget_finite (encC := encBool) (fun q : Bool × Bool => q.1 && q.2)
-      (budget_prod hg hle)).of_enc_eq ?_
-    intro q
-    by_cases h : q.1.1 ≤ q.2
-    · simp [paddingStep, h, show ¬q.2 < q.1.1 by omega]
-    · simp [paddingStep, h, show q.2 < q.1.1 by omega]
+      (fun q => (encProd (encProd encNat encBool) encNat q).length) := by space [paddingStep]
   have hp (q : BankPar × List ℕ) : (encNat q.1.params.modulus).length ≤ (encIn q).length :=
     (encBankParams_modulus_length_le q.1.params).trans
       ((encBankPar_params_length_le q.1).trans (length_le_encProd_left encBankPar _ q))
@@ -355,14 +320,10 @@ private theorem mapIdx_bankCell (q : BankPar) (bank : List ℕ) :
 theorem checkedScaleBank_inSpace :
     ComputableInSpace checkedScaleBank encBankArgs (encList encNat)
       (fun q => (encBankArgs q).length) := by
-  have hid := budget_id (enc := encBankArgs) (.refl _)
-  have hprep := budget_prod
-    (encBankPar_mk_budget (encBankArgs_params_budget hid)
-      (budget_const (encB := encList encNat) [])
-      (budget_const (encB := encBool) false)
-      (budget_const (encB := encBool) false))
-    (encBankArgs_bank_budget hid)
-  refine (budget_comp_linear checkedBankMap_inSpace hprep).of_enc_eq ?_
+  refine (budget_comp_linear checkedBankMap_inSpace
+    (by space : ComputableInSpace (fun q : BankArgs => (⟨q.params, [], false, false⟩, q.bank))
+      encBankArgs (encProd encBankPar (encList encNat))
+      (fun q => (encBankArgs q).length))).of_enc_eq ?_
   rintro ⟨⟨p, r, t, a⟩, bank⟩
   by_cases hpad : bank.all (fun v => decide (p ≤ v)) = true <;> by_cases hp : p = 0 <;>
     simp [checkedBankMap, mapIdx_bankCell, checkedScaleBank, hpad, hp, mapIdx_identity, scaleBank]
@@ -370,15 +331,8 @@ theorem checkedScaleBank_inSpace :
 private theorem vectorBank_inSpace (subtract : Bool) :
     ComputableInSpace (fun q : VectorBankArgs =>
       checkedBankMap (⟨q.params, q.values, true, subtract⟩, q.bank))
-      encVectorBankArgs (encList encNat) (fun q => (encVectorBankArgs q).length) := by
-  have hid := budget_id (enc := encVectorBankArgs) (.refl _)
-  have hprep := budget_prod
-    (encBankPar_mk_budget (encVectorBankArgs_params_budget hid)
-      (encVectorBankArgs_values_budget hid)
-      (budget_const (encB := encBool) true)
-      (budget_const (encB := encBool) subtract))
-    (encVectorBankArgs_bank_budget hid)
-  exact budget_comp_linear checkedBankMap_inSpace hprep
+      encVectorBankArgs (encList encNat) (fun q => (encVectorBankArgs q).length) :=
+  budget_comp_linear checkedBankMap_inSpace (by space)
 
 /-- Adding a returned vector has a uniform native linear-space certificate. -/
 theorem checkedAddBank_inSpace :
@@ -426,18 +380,10 @@ theorem checkedSubBank_eq (p d r t c : ℕ) (values bank : List ℕ)
 theorem bankPadding_inSpace :
     ComputableInSpace (fun q : ℕ × List ℕ => q.2.all (fun v => decide (q.1 ≤ v)))
       (encProd encNat (encList encNat)) encBool
-      (fun q => (encProd encNat (encList encNat) q).length) := by
-  have hp := fst encNat (encList encNat)
-  have hbank := snd encNat (encList encNat)
-  have hz :=
-    budget_const (Bs := fun a => (encProd encNat (encList encNat) a).length)
-      (encIn := encProd encNat (encList encNat))
-    (encB := encNat) 0
-  have hpar := encBankParams_mk_budget hp hz hz hz
-  have hcontext := encBankPar_mk_budget hpar
-    (budget_const (encB := encList encNat) [])
-    (budget_const (encB := encBool) false)
-    (budget_const (encB := encBool) false)
-  exact (budget_comp_linear padding_inSpace (budget_prod hcontext hbank)).of_enc_eq fun _ => rfl
+      (fun q => (encProd encNat (encList encNat) q).length) :=
+  (budget_comp_linear padding_inSpace
+    (by space : ComputableInSpace (fun q : ℕ × List ℕ => (⟨⟨q.1, 0, 0, 0⟩, [], false, false⟩, q.2))
+      (encProd encNat (encList encNat)) (encProd encBankPar (encList encNat))
+      (fun q => (encProd encNat (encList encNat) q).length))).of_enc_eq fun _ => rfl
 
 end Cslib.TreeEval.Ary.Packed.RawController

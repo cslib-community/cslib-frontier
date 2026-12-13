@@ -141,7 +141,7 @@ private theorem matrixAddress_coordinate (r : ℕ) (word : List Bool)
 and polynomial-time arity, degree and coefficient mass bounds. -/
 noncomputable def twoBlockMatrixControlled :
     Controlled (fun q : ℕ × List Bool => twoBlockMatrixPolynomial q.1 q.2)
-      (encProd encUnary encBits) 0 := by
+      (encProd encUnary encBits) 0 :=
   let enc := encProd encUnary encBits
   have hr := fst encUnary encBits
   have hw := snd encUnary encBits
@@ -157,7 +157,7 @@ noncomputable def twoBlockMatrixControlled :
     ite_decide (binary_lt' hi hn')
       (ite_decide (binary_lt' hi hr') (binary_add' ha' hi) (binary_sub' hi hr'))
       hi
-  exact (falseEquationControlled.preprocess Prod.snd hw).renameByAddress (unary_add' ha hr)
+  (falseEquationControlled.preprocess Prod.snd hw).renameByAddress (unary_add' ha hr)
     (fun q => matrixEquationCoordinate q.1 q.2) _ haddress
     (fun q => matrixAddress_coordinate q.1 q.2)
 

@@ -34,10 +34,10 @@ universal inclusion, additivity on direct sums, and the rank–nullity identity
 used by the subsequent threshold-rank construction.
 
 Evaluation works for modules and output types in any universe. Universal inclusion quantifies over
-modules in `Type`, and a dimension calculus is defined on expressions with output types in `Type`,
-which is where the threshold-rank construction uses them. The four laws do not normalize the
-unrestricted line: the zero function satisfies them. The manuscript's normalization, the
-threshold-rank formula `dim_* T = r(P; Q) - r(Q)` and the construction of a calculus from a
+`K`-modules in the universe of `K`, and a dimension calculus is defined on expressions with output
+types in `Type`, which is where the threshold-rank construction uses them. The four laws do not
+normalize the unrestricted line: the zero function satisfies them. The manuscript's normalization,
+the threshold-rank formula `dim_* T = r(P; Q) - r(Q)` and the construction of a calculus from a
 threshold rank belong to the client, and remain open under #8623.
 
 ## Main definitions
@@ -59,9 +59,11 @@ open Finset Matrix
 
 namespace Cslib.SubspaceExpr
 
-variable {K : Type} [Field K]
+universe u
 
-variable (K) (J : Type)
+variable {K : Type u} [Field K]
+
+variable (K) (J : Type*)
 
 /-- A *positive primitive subspace expression* in `X^e`: inputs of type `σ`, each with a label or
 unrestricted (`none`), output rows `P` and constraint rows `Q`. It denotes
@@ -108,9 +110,9 @@ theorem mem_eval {T : PPExpr K J e} {S : J → Submodule K M} {w : e → M} :
   · rintro ⟨v, h1, h2, h3⟩; exact ⟨v, ⟨h1, h2⟩, h3⟩
 
 /-- **Universal inclusion**: `T ⊆ T'` at every substitution. The substitution ranges over
-`K`-modules in `Type`; evaluation itself accepts modules in any universe. -/
+`K`-modules in the universe of `K`; evaluation itself accepts modules in any universe. -/
 @[expose] def Le {e : Type*} (T T' : PPExpr K J e) : Prop :=
-  ∀ (N : Type) [AddCommGroup N] [Module K N] (S : J → Submodule K N), T.eval S ≤ T'.eval S
+  ∀ (N : Type u) [AddCommGroup N] [Module K N] (S : J → Submodule K N), T.eval S ≤ T'.eval S
 
 /-- The image `A T` of an expression under a scalar matrix. -/
 @[expose, reducible] def image [Fintype e] {m : Type*} (A : Matrix m e K) (T : PPExpr K J e) :
@@ -186,7 +188,7 @@ scalar matrices `A`. In the manuscript these laws hold for the dimension `dim_* 
 defined from a threshold rank. The laws alone do not normalize the unrestricted line, since the
 zero function satisfies them; that normalization and the threshold-rank construction are the
 client's. -/
-structure DimCalculus (K J : Type) [Field K] where
+structure DimCalculus (K : Type u) (J : Type*) [Field K] where
   /-- The dimension of an expression. -/
   dim : ∀ {e : Type} [Fintype e], PPExpr K J e → ℝ
   dim_nonneg : ∀ {e : Type} [Fintype e] (T : PPExpr K J e), 0 ≤ dim T
@@ -228,7 +230,7 @@ theorem dim_eq_of_le {T T' : PPExpr K J e} (h : T.Le T') (h' : T'.Le T) : D.dim 
 
 /-- Expressions with the same evaluation at every substitution have equal dimensions. -/
 theorem dim_eq_of_eval_eq {T T' : PPExpr K J e}
-    (h : ∀ (N : Type) [AddCommGroup N] [Module K N] (S : J → Submodule K N),
+    (h : ∀ (N : Type u) [AddCommGroup N] [Module K N] (S : J → Submodule K N),
       T.eval S = T'.eval S) : D.dim T = D.dim T' :=
   D.dim_eq_of_le (fun N _ _ S => (h N S).le) (fun N _ _ S => (h N S).ge)
 

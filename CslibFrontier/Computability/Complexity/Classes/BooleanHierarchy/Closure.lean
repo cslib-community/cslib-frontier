@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy
+public import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Tactic.LRATTauto

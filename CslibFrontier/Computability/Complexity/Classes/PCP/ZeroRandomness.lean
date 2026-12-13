@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.PCP
 public import CslibFrontier.Computability.Complexity.Classes.PCP.NP
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # PCP without randomness
@@ -173,18 +171,15 @@ theorem exists_mem_PCP_zero_of_mem_NP {A : Set α} (hA : A ∈ NP enc) :
   refine ⟨k, ⟨fun _ => 0, fun x => List.range (p.eval (enc x.1).length),
     fun y => V (y.1.1, y.2)⟩, 0, c,
     { coins := .const _
-      queries := ?queries
-      verdict := hV.comp (by fun_prop) },
+      queries := ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
+        (by polytime : ComputableInPolyTime
+          (fun x : α × List Bool => List.range (p.eval (enc x.1).length))
+          (encProd enc encBits) (encList encUnary))).of_enc_eq fun _ => by simp
+      verdict := by polytime },
     { coins_le _ := by simp
       length_queries_le a _ _ := by simpa using hle (enc a).length
       complete := ?complete
       sound := ?sound }⟩
-  case queries =>
-    -- `x ↦ range (p (|enc x.1|))`, built in unary and converted elementwise to binary
-    simpa [Function.comp_def] using
-      (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
-        (ComputableInPolyTime.range.comp <| (ComputableInPolyTime.unary_eval p).comp
-          ((ComputableInPolyTime.encoding_length enc).comp (ComputableInPolyTime.fst enc encBits)))
   case complete =>
     intro a ha
     obtain ⟨w, hw, hVw⟩ := (hver a).mp ha

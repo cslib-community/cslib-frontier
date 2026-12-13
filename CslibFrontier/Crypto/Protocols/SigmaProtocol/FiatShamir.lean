@@ -16,8 +16,11 @@ import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Presample
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Fiat–Shamir signatures
@@ -138,16 +141,16 @@ theorem fiatShamir_correct {P : SigmaProtocol X Y T C Z} {keyGen : PMF (X × Y)}
     {R : X → Y → Prop} (hP : P.Complete R) (hkey : ∀ key ∈ keyGen.support, R key.1 key.2) :
     (fiatShamir hashPoint P keyGen).Correct := by
   intro _ hkeys m coins hcoins _ _ hsigned _ hverified
-  obtain ⟨key, hmem, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hkeys
-  simp only [fiatShamir, interpret_map, interpret_query, StateT.run_map,
-    PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hsigned hverified
-  obtain ⟨r, hr, rfl⟩ := hsigned
-  obtain ⟨r', hr', rfl⟩ := hverified
-  change r' ∈ (oracle C (hashPoint (m, coins.1)) r.2).support at hr'
-  rw [oracle, memoize_of_some _ _ _ _ (lookup_of_mem_support_oracle hr),
-    PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hr'
-  subst hr'
-  exact hP.accepts_of_mem_support_commit (hkey key hmem) hcoins r.1
+  supp_cases hkeys [fiatShamir] with ⟨key, hmem, rfl⟩
+  supp_cases hsigned [fiatShamir, interpret_map, interpret_query, StateT.run_map] with
+    ⟨⟨c, cache₁⟩, hr, rfl⟩
+  supp_cases hverified [fiatShamir, interpret_map, interpret_query, StateT.run_map] with
+    ⟨r', hr', rfl⟩
+  dsimp only [oracle, StateT.run] at hr
+  change r' ∈ (oracle C (hashPoint (m, coins.1)) cache₁).support at hr'
+  supp_cases hr'
+    [oracle, memoize_of_some _ _ _ _ (RandomOracle.mem_support_memoize_lookup _ _ hr).1]
+  exact hP.accepts_of_mem_support_commit (hkey key hmem) hcoins c
 
 /-! ### The reduction -/
 
@@ -345,9 +348,7 @@ private theorem fork_le_oneWayGame {P : SigmaProtocol X Y T C Z}
       (first := coins simulate A (Qs + Qro) key.2) (signer hashPoint)
       (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
       (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) hresult
-    simp only [coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hs
-    obtain ⟨_, -, _, -, rfl⟩ := hs
+    supp_cases hs [coins]
     have ht : outcome.commitment = outcome'.commitment :=
       congrArg Prod.snd (hashPoint.injective hpt)
     simp [hsound key hkey outcome.commitment outcome.challenge outcome.response
@@ -410,16 +411,13 @@ theorem succProbability_eufCmaGame_le_fork_of_closeTo [Nonempty T] [Nonempty Z] 
               fun ((_, outcome), _) => outcome.won) true + err₂) + err₁ :=
         add_le_add_left hsim err₁
       _ = _ := by rw [add_assoc, add_comm err₂ err₁]
-  have herr₁ : err₁ ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  have herr₂ : err₂ ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  have herr : err₁ + err₂ ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨herr₁, herr₂⟩
   have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first (signer hashPoint)
     (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
-    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2) herr hA'
+    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2) (by finiteness) hA'
     hfork hsucc
-  simp only [ENNReal.toReal_add herr₁ herr₂, err₁, err₂, Game.succProbability,
-    ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-    ENNReal.coe_toReal] at h ⊢
+  dsimp only [err₁, err₂] at h
+  ennreal_to_real at h
+  rw [Game.coe_succProbability]
   push_cast at h ⊢
   linarith
 

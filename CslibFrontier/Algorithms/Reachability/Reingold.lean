@@ -118,8 +118,8 @@ def slotLabel : SlotLabel ↪ Label where
     | .inr ((), (), false) => ((((1, 0), (0, 0)), (0, 0)), (0, 0))
     | .inr ((), (), true) => ((((2, 0), (0, 0)), (0, 0)), (0, 0))
   inj' := Function.LeftInverse.injective
-    (g := fun b ↦ if b.1.1.1.1 = 1 then .inr ((), (), false)
-      else if b.1.1.1.1 = 2 then .inr ((), (), true) else .inl ())
+    (g := fun ((((tag, _), _), _), _) ↦ if tag = 1 then .inr ((), (), false)
+      else if tag = 2 then .inr ((), (), true) else .inl ())
     (by rintro (_ | ⟨_, _, _ | _⟩) <;> rfl)
 
 section Input

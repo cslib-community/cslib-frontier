@@ -56,7 +56,7 @@ local notation "Space" => (ι × (L × Answer))
 
 /-- The joint law obtained by sampling a label and then running the independently
 averaged checked-answer experiment at that label. -/
-noncomputable def checkedAnswersWithLabel (p : L → PMF X) (r : PMF L) (q : L → PMF Y) :
+@[expose] noncomputable def checkedAnswersWithLabel (p : L → PMF X) (r : PMF L) (q : L → PMF Y) :
     PMF (L × Answer) :=
   r.bind fun y => ((p y).bind fun x => (q y).bind fun t => S.checkedAnswers C x t).map (y, ·)
 
@@ -86,33 +86,27 @@ noncomputable def checkedAnswerProductReference (p : L → PMF X) (r : PMF L) :
     ((r y).toReal / Fintype.card Answer) • S.averagedCheckedMarginalAlice C (p y)
 
 open Classical in
-/-- Only equal classical labels in the retained event contribute a matrix entry. -/
-theorem checkedAnswerRegister_apply (p : L → PMF X) (r : PMF L) (q : L → PMF Y)
-    (W : L → Set Answer) (i j : ι) (y : L) (a : C → A) (b : C → B) (z' : L × Answer) :
-    S.checkedAnswerRegister C p r q W (i, (y, a, b)) (j, z') =
-      if (y, a, b) = z' ∧ (a, b) ∈ W y then
-        (r y).toReal • partialTraceRight
-          (pureState (S.averagedCheckedVector C (p y) (q y) a b)) i j else 0 := by
-  by_cases he : (y, a, b) = z'
-  · subst z'
-    by_cases hw : (a, b) ∈ W y <;> simp [checkedAnswerRegister, blockDiagonal_apply, hw]
-  · simp [checkedAnswerRegister, blockDiagonal_apply, he]
+/-- The blocks of the checked-answer register are the weighted Alice marginals on the
+retained branches. -/
+theorem checkedAnswerRegister_eq_blockDiagonal [DecidableEq (L × Answer)]
+    (p : L → PMF X) (r : PMF L) (q : L → PMF Y) (W : L → Set Answer) :
+    S.checkedAnswerRegister C p r q W = blockDiagonal fun (y, a, b) =>
+      if (a, b) ∈ W y then
+        (r y).toReal • partialTraceRight (pureState (S.averagedCheckedVector C (p y) (q y) a b))
+      else 0 := by
+  ext ⟨i, z⟩ ⟨j, z'⟩
+  simp only [checkedAnswerRegister, blockDiagonal_apply]
 
 omit [Fintype Y] in
 open Classical in
-/-- In each classical block the reference uses the Alice state at that label
-and assigns equal weight to every checked answer. -/
-theorem checkedAnswerProductReference_apply (p : L → PMF X) (r : PMF L)
-    (i j : ι) (z z' : L × Answer) :
-    S.checkedAnswerProductReference C p r (i, z) (j, z') =
-      if z = z' then
-        ((r z.1).toReal / Fintype.card Answer) •
-          S.averagedCheckedMarginalAlice C (p z.1) i j else 0 := by
-  rcases z with ⟨y, a, b⟩
-  by_cases he : (y, a, b) = z'
-  · subst z'
-    simp [checkedAnswerProductReference, blockDiagonal_apply]
-  · simp [checkedAnswerProductReference, blockDiagonal_apply, he]
+/-- The product reference has the Alice state in each block and assigns equal weight to
+every checked answer at that label. -/
+theorem checkedAnswerProductReference_eq_blockDiagonal [DecidableEq (L × Answer)]
+    (p : L → PMF X) (r : PMF L) :
+    S.checkedAnswerProductReference C p r = blockDiagonal fun (y, _) =>
+      ((r y).toReal / Fintype.card Answer) • S.averagedCheckedMarginalAlice C (p y) := by
+  ext ⟨i, z⟩ ⟨j, z'⟩
+  simp only [checkedAnswerProductReference, blockDiagonal_apply]
 
 /-- The retained state is positive before and after restricting the accepted answers. -/
 theorem posSemidef_checkedAnswerRegister [Finite L] (p : L → PMF X) (r : PMF L) (q : L → PMF Y)
@@ -186,7 +180,6 @@ log probability. Keeping the checked answers in the state costs at most the loga
 their alphabet size. Bob's classical question label remains present in both states. -/
 theorem relativeEntropy_normalize_checkedAnswerRegister_le
     [Fintype L] [DecidableEq L] [DecidableEq A] [DecidableEq B]
-    [Nonempty (C → A)] [Nonempty (C → B)]
     (p : L → PMF X) (r : PMF L) (q : L → PMF Y) (W : L → Set Answer)
     (hW : 0 < ((S.checkedAnswersWithLabel C p r q).toOuterMeasure {z | z.2 ∈ W z.1}).toReal) :
     relativeEntropy (normalizeDensity (S.checkedAnswerRegister C p r q W))
@@ -194,6 +187,9 @@ theorem relativeEntropy_normalize_checkedAnswerRegister_le
         ((Real.log (Fintype.card Answer) -
           Real.log ((S.checkedAnswersWithLabel C p r q).toOuterMeasure {z | z.2 ∈ W z.1}).toReal :
             ℝ) : WithTop ℝ) := by
+  obtain ⟨⟨_, ab⟩, _⟩ := (S.checkedAnswersWithLabel C p r q).support_nonempty
+  have : Nonempty (C → A) := ⟨ab.1⟩
+  have : Nonempty (C → B) := ⟨ab.2⟩
   let R := S.checkedAnswerRegister C p r q W
   let T := S.checkedAnswerProductReference C p r
   let ρ := normalizeDensity R

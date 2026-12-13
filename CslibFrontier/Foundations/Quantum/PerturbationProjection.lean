@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Ground-State Variational Principle and the Kempe–Kitaev–Regev Projection Lemma
@@ -92,11 +93,8 @@ theorem inner_toEuclideanCLM_eq_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
     (H : Matrix ι ι ℂ) (ψ φ : EuclideanSpace ℂ ι) :
     ⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H φ⟫_ℂ =
       ∑ i : ι, ∑ j : ι, star (ψ.ofLp i) * H i j * φ.ofLp j := by
-  rw [EuclideanSpace.inner_eq_star_dotProduct, Matrix.ofLp_toEuclideanCLM]
-  simp only [dotProduct, Matrix.mulVec, Pi.star_apply, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  refine Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [EuclideanSpace.inner_eq_star_dotProduct, Matrix.ofLp_toEuclideanCLM, dotProduct,
+    Matrix.mulVec, Pi.star_apply]
 
 /-- For a Hermitian matrix `H`, `toEuclideanCLM H` acts on each spectral basis vector by
 multiplication by the corresponding real eigenvalue. -/
@@ -184,10 +182,7 @@ private theorem rayleigh_sub_groundEnergy_mul_norm_sq {H : Matrix ι ι ℂ} (hH
     (ψ : EuclideanSpace ℂ ι) :
     (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re - groundEnergy hH * ‖ψ‖ ^ 2 =
       ∑ i : ι, (hH.eigenvalues i - groundEnergy hH) * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
-  rw [re_inner_toEuclideanCLM_spectral hH ψ, norm_sq_eq_sum_eigenvectorBasis_repr hH ψ,
-    Finset.mul_sum, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  ring
+  sum_ring [re_inner_toEuclideanCLM_spectral hH ψ, norm_sq_eq_sum_eigenvectorBasis_repr hH ψ]
 
 /-- Variational Rayleigh–Ritz lower bound for arbitrary vectors:
 `groundEnergy hH * ‖ψ‖² ≤ Re ⟪ψ, H ψ⟫`. -/

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Code
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.TrieModel
 import CslibFrontier.Computability.WordRAM.Allocation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Phase 1: Setup, Workspace Zero-Fill, and `TrieMem` Invariant
@@ -79,121 +78,93 @@ structure TrieMem (inp : Input) (T : PTrie) (mem : ℕ → ℕ) : Prop where
   zero_df : ∀ a, inp.deltaBase ≤ a → a < inp.depthBase → mem a = 0
   zero_rest : ∀ a, inp.outHeadBase ≤ a → a < inp.outBase → mem a = 0
 
-private theorem exec_setupCode (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound)
-    (d₀ : Data 26)
-    (hm1 : d₀.mem 1 = inp.alphabetSize)
-    (hm2 : d₀.mem 2 = inp.patterns.length)
-    (hm3 : d₀.mem 3 = totalPatternLen inp.patterns)
-    (hm4 : d₀.mem 4 = inp.text.length) :
-    ∃ x₀, ExecWithin w setupCode d₀ x₀ 25 ∧
-      LayoutInv inp x₀ ∧ x₀.regs r1 = inp.trieBase ∧ x₀.mem = d₀.mem := by
-  obtain ⟨hmaxS_eq, htb_eq, htr_eq, hdb_eq, hfb_eq, hdp_eq, htm_eq, hoh_eq, hon_eq, hqb_eq,
-    hob_eq⟩ := layout_order inp
-  have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
-  have hf_qb := hf_ob.of_le (hob_eq ▸ Nat.le_add_right _ _)
-  have hf_on := hf_qb.of_le (hqb_eq ▸ Nat.le_add_right _ _)
-  have hf_oh := hf_on.of_le (hon_eq ▸ Nat.le_add_right _ _)
-  have hf_tm := hf_oh.of_le (hoh_eq ▸ Nat.le_add_right _ _)
-  have hf_dp := hf_tm.of_le (htm_eq ▸ Nat.le_add_right _ _)
-  have hf_fb := hf_dp.of_le (hdp_eq ▸ Nat.le_add_right _ _)
-  have hf_db := hf_fb.of_le (hfb_eq ▸ Nat.le_add_right _ _)
-  have hf_tr := hf_db.of_le (hdb_eq ▸ Nat.le_add_right _ _)
-  have hf_tb2 : Fits w (5 + inp.patterns.length + totalPatternLen inp.patterns) :=
-    htb_eq ▸ hf_tr.of_le (htr_eq ▸ Nat.le_add_right _ _)
-  have hf_tb1 := hf_tb2.of_le (Nat.le_add_right _ _)
-  have hf5 := hf_tb1.of_le (Nat.le_add_right _ _)
-  have hf_maxS' : Fits w (totalPatternLen inp.patterns + 1) :=
-    hmaxS_eq ▸ hf_ob.of_le (hob_eq ▸ Nat.le_add_left _ _)
-  obtain ⟨x₁, he₁, hz1, ho1, hsig1, hnp1, htp1, htl1, hms1, hpb1, hmem1⟩ :
-      ∃ x₁, ExecWithin w setupHeaderCode d₀ x₁ 12 ∧
-        x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧
-        x₁.regs sigma = inp.alphabetSize ∧ x₁.regs numPat = inp.patterns.length ∧
-        x₁.regs totPat = totalPatternLen inp.patterns ∧ x₁.regs textLen = inp.text.length ∧
-        x₁.regs maxS = inp.maxS ∧ x₁.regs patBase = 5 ∧ x₁.mem = d₀.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [setupHeaderCode, hf5.of_le (Nat.le_of_ble_eq_true rfl : 1 ≤ 5),
-      hf5.of_le (Nat.le_of_ble_eq_true rfl : 2 ≤ 5),
-      hf5.of_le (Nat.le_of_ble_eq_true rfl : 3 ≤ 5),
-      hf5.of_le (Nat.le_of_ble_eq_true rfl : 4 ≤ 5), hf5, hm1, hm2, hm3, hm4, hf_maxS']
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp [hmaxS_eq], by wram_simp, by wram_simp⟩
-  obtain ⟨x₀, he₂, hL₀, hr1₀, hmem0⟩ : ∃ x₀, ExecWithin w setupBaseCode x₁ x₀ 13 ∧
-      LayoutInv inp x₀ ∧ x₀.regs r1 = inp.trieBase ∧ x₀.mem = x₁.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [setupBaseCode,
-      hpb1, hnp1, htp1, htl1, hms1, hsig1, hf_tb1, hf_tb2, htb_eq.symm, hf_tr,
-      htr_eq.symm, hf_db.of_le (hdb_eq ▸ Nat.le_add_left _ _), hf_db, hdb_eq.symm, hf_fb,
-      hfb_eq.symm, hf_dp, hdp_eq.symm, hf_tm, htm_eq.symm, hf_oh, hoh_eq.symm, hf_on,
-      hon_eq.symm, hf_qb, hqb_eq.symm, hf_ob, hob_eq.symm]
-    refine ⟨?_, by wram_simp, by wram_simp⟩
-    constructor <;> wram_simp <;> assumption
-  exact ⟨x₀, he₁.seq he₂, hL₀, hr1₀, hmem0.trans hmem1⟩
-
 private theorem trieMem_of_clear_init {inp : Input} {mem : ℕ → ℕ}
     (hpats : Block.HoldsList 5 (encodePatterns inp.patterns) mem)
     (htxt : Block.HoldsList inp.textBase inp.text mem) :
     TrieMem inp PTrie.init
-      (Cslib.WordRAM.clear mem inp.trieBase
-        (2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS)) := by
-  have hlo := layout_order inp
+      (clear mem inp.trieBase (2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS)) := by
+  obtain ⟨_, htb, htr, hdb, hfb, hdp, htm, hoh, hon, hqb, hob⟩ := layout_order inp
+  set n := 2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS
   have hlen := length_encodePatterns inp.patterns
-  refine
-    { pats := hpats.frame fun a _ hlt =>
-        Cslib.WordRAM.clear_of_not_owns fun hown => by have : inp.trieBase ≤ a := hown.1; omega
-      txt := htxt.frame fun a _ hlt =>
-        Cslib.WordRAM.clear_of_not_owns fun hown => by have : inp.trieBase ≤ a := hown.1; omega
-      trie_cell := fun u hu c hc => by
-        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hc
-        exact Cslib.WordRAM.clear_of_owns ⟨by dsimp only; omega, by dsimp only; omega⟩
-      depth_cell := fun u hu =>
-        Cslib.WordRAM.clear_of_owns ⟨by dsimp only; omega, by dsimp only; omega⟩
-      term_cell := fun u hu =>
-        Cslib.WordRAM.clear_of_owns ⟨by dsimp only; omega, by dsimp only; omega⟩
-      zero_df := fun a ha1 ha2 =>
-        Cslib.WordRAM.clear_of_owns ⟨by dsimp only; omega, by dsimp only; omega⟩
-      zero_rest := fun a ha1 ha2 =>
-        Cslib.WordRAM.clear_of_owns ⟨by dsimp only; omega, by dsimp only; omega⟩ }
+  have hce : inp.trieBase + n = inp.outBase := by omega
+  have h_not {a} (hlt : a < inp.trieBase) : clear mem inp.trieBase n a = mem a :=
+    clear_of_not_owns fun hown => Nat.not_le.mpr hlt hown.1
+  have h_zero {a} (h1 : inp.trieBase ≤ a) (h2 : a < inp.outBase) : clear mem inp.trieBase n a = 0 :=
+    clear_of_owns ⟨h1, hce.symm ▸ h2⟩
+  exact ⟨hpats.frame fun _ _ hlt => h_not (by omega), htxt.frame fun _ _ hlt => h_not (by omega),
+    fun _ hu _ hc =>
+      have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hc
+      h_zero (by omega) (by omega),
+    fun _ _ => h_zero (by omega) (by omega), fun _ _ => h_zero (by omega) (by omega),
+    fun _ _ _ => h_zero (by omega) (by omega), fun _ _ _ => h_zero (by omega) (by omega)⟩
+
+private theorem exec_setupCode (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound) :
+    ∃ x₀, Exec w setupCode (.init inp.encode) x₀ 25 ∧
+      LayoutInv inp x₀ ∧ x₀.regs r1 = inp.trieBase ∧
+      x₀.mem = (Data.init inp.encode : Data 26).mem ∧
+      Block.HoldsList 5 (encodePatterns inp.patterns) (Data.init inp.encode : Data 26).mem ∧
+      Block.HoldsList inp.textBase inp.text (Data.init inp.encode : Data 26).mem := by
+  obtain ⟨hmaxS, htb, htr, hdb, hfb, hdp, htm, hoh, hon, hqb, hob⟩ := layout_order inp
+  have h_ob : Fits w inp.outBase := fits_of_le_outBase hw le_rfl
+  have le {a b c : ℕ} (h : c = a + b) (hc : c ≤ inp.outBase) : a ≤ inp.outBase :=
+    (h ▸ Nat.le_add_right _ _).trans hc
+  have h_tm := le hoh <| le hon <| le hqb <| le hob le_rfl
+  have h_fb := le hdp <| le htm h_tm
+  have h_tb := le htr <| le hdb <| le hfb h_fb
+  have h5 {k} (h : k ≤ 5 := by decide) : k ≤ inp.outBase := h.trans (le (a := 5) rfl <| le htb h_tb)
+  generalize hd₀ : (Data.init inp.encode : Data 26) = d₀
+  have hinit : Block.HoldsList 1 (inp.alphabetSize :: inp.patterns.length ::
+      totalPatternLen inp.patterns :: inp.text.length :: (encodePatterns inp.patterns ++ inp.text))
+      d₀.mem := hd₀ ▸ (outputList_eq_iff.mp (outputList_init (r := 26) inp.encode)).2
+  simp only [Block.holdsList_cons_iff, Block.holdsList_append_iff] at hinit
+  obtain ⟨hm1, hm2, hm3, hm4, hpats, htxt⟩ := hinit
+  have htxt' : Block.HoldsList inp.textBase inp.text d₀.mem := by
+    rwa [length_encodePatterns, ← Nat.add_assoc, ← htb] at htxt
+  have hc {v n} {d : Fin 26} {c : Code .standard 26} {x y : Data 26} (h : v ≤ inp.outBase)
+      (hk : Exec w c (x.set d v) y n) : Exec w (.seq (.op (.const d v)) c) x y (n + 1) :=
+    Nat.add_comm 1 n ▸ (Exec.const (h_ob.of_le h)).seq hk
+  have hl {d a : Fin 26} {v n} {c : Code .standard 26} {x y : Data 26} (hv : x.mem (x.regs a) = v)
+      (hk : Exec w c (x.set d v) y n) : Exec w (.seq (.op (.load d a)) c) x y (n + 1) :=
+    Nat.add_comm 1 n ▸ (hv ▸ Exec.load).seq hk
+  have hb {f : BinOp} {d i j : Fin 26} {v n} {c : Code .standard 26} {x y : Data 26}
+      (hv : v = f.eval (x.regs i) (x.regs j)) (h : v ≤ inp.outBase)
+      (hk : Exec w c (x.set d v) y n) : Exec w (.seq (.op (.bin f d i j)) c) x y (n + 1) := by
+    subst hv
+    exact Nat.add_comm 1 n ▸ (Exec.bin (w := w) (f := f) (h_ob.of_le h)).seq hk
+  apply Exists.intro
+  focus
+    constructor
+    · unfold setupCode setupHeaderCode setupBaseCode
+      change Exec w _ d₀ _ (12 + 13)
+      apply Exec.seq
+      · exact hc h5 <| hc h5 <| hc h5 <| hl hm1 <| hc h5 <| hl hm2 <| hc h5 <| hl hm3 <|
+          hc h5 <| hl hm4 <| hb hmaxS (hob ▸ Nat.le_add_left _ _) <| Exec.const (h_ob.of_le h5)
+      · exact hb (show 5 + inp.patterns.length = _ from rfl) (le htb h_tb) <|
+          hb htb h_tb <| hb htr (le hdb (le hfb h_fb)) <|
+          hb (show inp.maxS * inp.alphabetSize = _ from rfl)
+            ((hfb ▸ Nat.le_add_left _ _).trans h_fb) <|
+          hb hdb (le hfb h_fb) <| hb hfb h_fb <| hb hdp (le htm h_tm) <| hb htm h_tm <|
+          hb hoh (le hon (le hqb (le hob le_rfl))) <| hb hon (le hqb (le hob le_rfl)) <|
+          hb hqb (le hob le_rfl) <| hb hob le_rfl <| Exec.copy
+    · exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl⟩, rfl, rfl, hpats, htxt'⟩
 
 theorem exec_setupAndClear (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound) :
     ∃ y, ExecWithin w setupAndClearCode (.init inp.encode) y
         (8 * inp.maxS * inp.alphabetSize + 24 * inp.maxS + 31) ∧
       LayoutInv inp y ∧
       TrieMem inp PTrie.init y.mem := by
-  have hlo := layout_order inp
-  have hob : inp.outBase = inp.trieBase + (2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS) := by
-    omega
-  have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
-  generalize hd₀ : (Data.init inp.encode : Data 26) = d₀
-  have hinit_list : Block.HoldsList 1
-      (inp.alphabetSize :: inp.patterns.length :: totalPatternLen inp.patterns ::
-        inp.text.length :: (encodePatterns inp.patterns ++ inp.text)) d₀.mem := by
-    rw [← hd₀]
-    exact (outputList_eq_iff.mp (outputList_init inp.encode)).2
-  obtain ⟨hm1, hinit1⟩ := Block.holdsList_cons_iff.mp hinit_list
-  obtain ⟨hm2', hinit2⟩ := Block.holdsList_cons_iff.mp hinit1
-  obtain ⟨hm3', hinit3⟩ := Block.holdsList_cons_iff.mp hinit2
-  obtain ⟨hm4', hinit4⟩ := Block.holdsList_cons_iff.mp hinit3
-  obtain ⟨hpats0, htxt0⟩ := Block.holdsList_append_iff.mp hinit4
-  have heq : 1 + 1 + 1 + 1 + 1 + (inp.patterns.length + totalPatternLen inp.patterns) =
-      inp.textBase := by omega
-  have htxt0' : Block.HoldsList inp.textBase inp.text d₀.mem := by
-    rwa [length_encodePatterns, heq] at htxt0
-  obtain ⟨x₀, he₀, hL₀, hr1₀, hm₀⟩ := exec_setupCode inp w hw d₀ hm1 hm2' hm3' hm4'
-  have hzf := (zeroFill_exec (w := w) (cur := r1) (stop := out) (zero := zero) (one := one)
-    (x := x₀) (by decide) (by decide) (by decide) hL₀.h_zero hL₀.h_one
-    (by rw [hr1₀, hL₀.h_out]; omega) (by rw [hL₀.h_out]; exact hf_ob)).within
-  have he_tot : ExecWithin w setupAndClearCode d₀
-      ⟨Function.update x₀.regs r1 (x₀.regs out),
-        Cslib.WordRAM.clear x₀.mem (x₀.regs r1) (x₀.regs out - x₀.regs r1)⟩
-      (8 * inp.maxS * inp.alphabetSize + 24 * inp.maxS + 31) := by
-    refine (he₀.seq hzf).mono ?_
-    rw [hr1₀, hL₀.h_out, hob, Nat.mul_assoc]
-    omega
-  refine ⟨_, he_tot, hL₀.of_preserves hzf, ?_⟩
-  dsimp only
+  obtain ⟨_, htb, htr, hdb, hfb, hdp, htm, hoh, hon, hqb, hob⟩ := layout_order inp
   have hsub : inp.outBase - inp.trieBase = 2 * (inp.maxS * inp.alphabetSize) + 6 * inp.maxS := by
     omega
-  rw [hm₀, hr1₀, hL₀.h_out, hsub]
-  exact trieMem_of_clear_init hpats0 htxt0'
+  obtain ⟨x₀, he₀, hL₀, hr1₀, hm₀, hpats, htxt⟩ := exec_setupCode inp w hw
+  have hzf := zeroFill_exec (w := w) (cur := r1) (stop := out) (zero := zero) (one := one)
+    (x := x₀) (by decide) (by decide) (by decide) hL₀.h_zero hL₀.h_one
+    (by rw [hr1₀, hL₀.h_out]; omega) (by rw [hL₀.h_out]; exact fits_of_le_outBase hw le_rfl)
+  refine ⟨_, (he₀.within.seq hzf.within).mono
+      (by rw [hr1₀, hL₀.h_out, hsub, Nat.mul_assoc]; omega),
+    hL₀.of_preserves hzf.within (by decide), ?_⟩
+  rw [show _ = _ from hm₀, hr1₀, hL₀.h_out, hsub]
+  exact trieMem_of_clear_init hpats htxt
 
 end Cslib.Algorithms.WordRAM.AhoCorasick

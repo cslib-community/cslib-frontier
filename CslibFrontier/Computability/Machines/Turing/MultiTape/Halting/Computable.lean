@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TotalComputability
 
 /-!

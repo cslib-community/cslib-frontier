@@ -11,11 +11,9 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of a corrected-suffix scan
@@ -76,6 +74,9 @@ theorem headCollisionCode_eq_code (bits offset count : ℕ) (j : Fin count) :
   rw [headCollisionCode, ← hp, ← ht, collisionStepCode_eq_code, compCode_code, appendCode_code]
   rfl
 
+attribute [local fun_prop, local program_certificate]
+  computableInPolyTime_compCode computableInPolyTime_appendCode
+
 /-- The retained-suffix head step is generated uniformly, with a binary suffix index. -/
 @[fun_prop] theorem computableInPolyTime_headCollisionCode {α : Type}
     {enc : α ↪ List Bool} {bits offset count j : α → ℕ}
@@ -85,30 +86,9 @@ theorem headCollisionCode_eq_code (bits offset count : ℕ) (j : Fin count) :
     (hj : ComputableInPolyTime j enc encNat) :
     ComputableInPolyTime (fun a => headCollisionCode (bits a) (offset a) (count a) (j a))
       enc encCode := by
-  have hn : ComputableInPolyTime (fun a => bits a + count a * bits a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hs : ComputableInPolyTime
-      (fun a => (List.range (bits a + bits a)).map fun i =>
-        if i < bits a then i else bits a + (i - bits a + bits a * j a))
-      enc (encList encNat) := by
-    refine mapWithInput (by fun_prop) ?_
-    have hb' := unary_to_binary.comp (hb.comp (fst enc encUnary))
-    have hi' := unary_to_binary.comp (snd enc encUnary)
-    exact ((binary_lt' hi' hb').ite' hi'
-      (binary_add' hb' (binary_add' (binary_sub' hi' hb')
-        (binary_mul' hb' (hj.comp (fst enc encUnary)))))).of_enc_eq
-      fun _ => by simp only [Function.comp_apply, decide_eq_true_eq]
-  have ht : ComputableInPolyTime
-      (fun a => (List.range (count a * bits a)).map (bits a + ·)) enc (encList encNat) := by
-    apply mapWithInput (encA := encUnary) (range.comp (by fun_prop))
-    have := unary_to_binary.comp (hb.comp (fst enc encUnary))
-    have := unary_to_binary.comp (snd enc encUnary)
-    fun_prop
   have hstep := computableInPolyTime_collisionStepCircuit hb ho
   simp only [← collisionStepCode_eq_code] at hstep
-  exact computableInPolyTime_appendCode hn
-    (computableInPolyTime_compCode hn hstep ((const []).prod hs))
-    ((const []).prod ht)
+  polytime [headCollisionCode]
 
 /-- Emit the full increasing suffix scan; every composition keeps all suffix outputs. -/
 @[expose] def collisionScanCode (bits offset count : ℕ) : Code :=
@@ -171,12 +151,7 @@ private theorem computableInPolyTime_collisionScanFoldStep :
       (fun p : (ScanParameters × Code) × ℕ => collisionScanFoldStep p.1.1 p.1.2 p.2)
       (encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
         encCode := by
-  have hp := ComputableInPolyTime.id' (encIn :=
-    encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
-  have hb := hp.fst'.fst'.fst'
-  have hc := hp.fst'.fst'.snd'.snd'
-  exact computableInPolyTime_compCode (unary_to_binary.comp (unary_add' hb (unary_mul' hc hb)))
-    hp.fst'.snd' (computableInPolyTime_headCollisionCode hb hp.fst'.fst'.snd'.fst' hc hp.snd')
+  polytime [collisionScanFoldStep]
 
 private def collisionScanCodeBound (bits count : ℕ) : ℕ :=
   let N := bits + count * bits
@@ -223,10 +198,8 @@ parameters, with its complete encoded intermediate circuits charged by the loop 
       unary_to_binary.map.comp (range.comp hc)
   have hinit : ComputableInPolyTime
       (fun a => (([] : List (Op × List ℕ)), List.range (bits a + count a * bits a)))
-      enc encCode := by
-    have hN : ComputableInPolyTime (fun a => bits a + count a * bits a) enc encUnary := by fun_prop
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      (const []).prod (unary_to_binary.map.comp (range.comp hN))
+      enc encCode :=
+    (const []).prod ((range.comp (by polytime)).reencodeList unary_to_binary)
   have h := foldlWith (step := collisionScanFoldStep) (hb.prod (ho.prod hc)) hlist hinit
     computableInPolyTime_collisionScanFoldStep (polyBounded_collisionScanCodeBound hb hc)
     fun a i hi => length_collisionScanFold_le (bits a) (offset a) (count a) i hi

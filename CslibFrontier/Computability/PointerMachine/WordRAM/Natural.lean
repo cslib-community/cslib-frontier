@@ -127,26 +127,95 @@ private theorem heavy_spec {L : Layout} (w : ℕ) (d a b spare : Fin (regCount L
   refine ⟨y.set d (if v + 1 < u then 1 else 0), ?_, scratch_result x d spare _ _ temporary⟩
   exact sub.seq ((ExecWithin.const width).seq (by simpa only [cond] using test))
 
+private abbrev spareReg (L : Layout) (d : Fin (regCount L)) : Fin (regCount L) :=
+  if d = addrReg L then valueReg L else addrReg L
+
+private theorem spareReg_ne (L : Layout) (d : Fin (regCount L)) : spareReg L d ≠ d := by
+  dsimp only [spareReg]
+  split
+  · rename_i h
+    subst d
+    intro eq
+    have bad := congrArg Fin.val eq
+    simp [valueReg, addrReg] at bad
+  · rename_i h
+    exact Ne.symm h
+
+private theorem spareReg_temporary (L : Layout) (d : Fin (regCount L)) :
+    L.ptrRegs + L.dataRegs + 2 ≤ (spareReg L d).val := by
+  dsimp only [spareReg]
+  split <;> simp [addrReg, valueReg]
+
+private abbrev scalarsOpCode (L : Layout) (o : model.Op)
+    (d a b : Fin (regCount L)) : Code .standard (regCount L) :=
+  match o with
+  | .zero => .op (.const d 0)
+  | .maxSucc =>
+      .seq (.branch (.lt a b) (.op (.copy d b)) (.op (.copy d a)))
+        (.seq (.op (.const (spareReg L d) 1)) (.op (.bin .add d d (spareReg L d))))
+
+private abbrev scalarsTestCode (L : Layout) (p : model.Test)
+    (d a b : Fin (regCount L)) : Code .standard (regCount L) :=
+  match p with
+  | .lt => .branch (.lt a b) (.op (.const d 1)) (.op (.const d 0))
+  | .le => .branch (.lt b a) (.op (.const d 0)) (.op (.const d 1))
+  | .heavy => .seq (.op (.bin .sub d a b)) (.seq (.op (.const (spareReg L d) 1))
+      (.branch (.lt (spareReg L d) d) (.op (.const d 1)) (.op (.const d 0))))
+
+private abbrev scalarsOpTime : model.Op → ℕ
+  | .zero => 1
+  | .maxSucc => 5
+
+private abbrev scalarsTestTime : model.Test → ℕ
+  | .lt | .le => 3
+  | .heavy => 5
+
+private abbrev scalarsTestSafe (w : ℕ) (p : model.Test) (a b : model.Value) : Prop :=
+  match p with
+  | .lt | .le => True
+  | .heavy => Cslib.WordRAM.Fits w (a - b)
+
+private theorem scalars_op_spec (L : Layout) (w : ℕ) (o : model.Op)
+    (d a b : Fin (regCount L)) (x : Cslib.WordRAM.Data (regCount L)) (u v : model.Value)
+    (hu : x.regs a = Function.Embedding.refl _ u) (hv : x.regs b = Function.Embedding.refl _ v)
+    (fit : Cslib.WordRAM.Fits w (Function.Embedding.refl _ (model.evalOp o u v))) :
+    ∃ y, ExecWithin w (scalarsOpCode L o d a b) x y (scalarsOpTime o) ∧
+      ScalarResult d (Function.Embedding.refl _ (model.evalOp o u v)) x y := by
+  cases o with
+  | zero => exact ⟨_, ExecWithin.const fit, ScalarResult.set ..⟩
+  | maxSucc =>
+    exact maxSucc_spec w d a b (spareReg L d) x u v hu hv
+      (spareReg_ne L d) (spareReg_temporary L d) fit
+
+private theorem scalars_test_spec (L : Layout) (w : ℕ) (p : model.Test)
+    (d a b : Fin (regCount L)) (x : Cslib.WordRAM.Data (regCount L)) (u v : model.Value)
+    (hu : x.regs a = Function.Embedding.refl _ u) (hv : x.regs b = Function.Embedding.refl _ v)
+    (safe : scalarsTestSafe w p u v) (width : 1 < 2 ^ w) :
+    ∃ y, ExecWithin w (scalarsTestCode L p d a b) x y (scalarsTestTime p) ∧
+      ScalarResult d (if model.evalTest p u v then 1 else 0) x y := by
+  change x.regs a = u at hu
+  change x.regs b = v at hv
+  cases p with
+  | lt =>
+    refine ⟨_, ?_, ScalarResult.set ..⟩
+    simpa [Cslib.WordRAM.Cond.holds_lt, hu, hv] using
+      select_spec w (.lt a b) d x 1 0 width (Cslib.WordRAM.fits_zero w)
+  | le =>
+    refine ⟨_, ?_, ScalarResult.set ..⟩
+    have run := select_spec w (.lt b a) d x 0 1 (Cslib.WordRAM.fits_zero w) width
+    by_cases h : u ≤ v
+    · simpa [Cslib.WordRAM.Cond.holds_lt, hu, hv, h, not_lt.mpr h] using run
+    · simpa [Cslib.WordRAM.Cond.holds_lt, hu, hv, h, lt_of_not_ge h] using run
+  | heavy =>
+    simpa only [model, decide_eq_true_eq] using
+      heavy_spec w d a b (spareReg L d) x u v hu hv
+        (spareReg_ne L d) (spareReg_temporary L d) safe width
+
 /-- Concrete standard word-RAM scalar certificate for `model`, using the identity encoding.
 Every operation is admissible when its result fits. The height-gap comparison requires only
 its truncated difference to fit; strict and nonstrict comparisons require no extra headroom. -/
 @[expose] def scalars (L : Layout) : Scalars model L :=
   let spare := fun d : Fin (regCount L) => if d = addrReg L then valueReg L else addrReg L
-  have different : ∀ d, spare d ≠ d := by
-    intro d
-    dsimp only [spare]
-    split
-    · rename_i h
-      subst d
-      intro eq
-      have bad := congrArg Fin.val eq
-      simp [valueReg, addrReg] at bad
-    · rename_i h
-      exact Ne.symm h
-  have temporary : ∀ d, L.ptrRegs + L.dataRegs + 2 ≤ (spare d).val := by
-    intro d
-    dsimp only [spare]
-    split <;> simp [addrReg, valueReg]
   { encode := Function.Embedding.refl _
     op := fun o d a b => match o with
       | .zero => .op (.const d 0)
@@ -164,28 +233,9 @@ its truncated difference to fit; strict and nonstrict comparisons require no ext
     TestSafe := fun w p a b => match p with
       | .lt | .le => True
       | .heavy => Cslib.WordRAM.Fits w (a - b)
-    op_spec := by
-      intro w o d a b x u v hu hv _ fit
-      cases o with
-      | zero => exact ⟨_, ExecWithin.const fit, ScalarResult.set ..⟩
-      | maxSucc => exact maxSucc_spec w d a b (spare d) x u v hu hv (different d) (temporary d) fit
-    test_spec := by
-      intro w p d a b x u v hu hv safe width
-      change x.regs a = u at hu
-      change x.regs b = v at hv
-      cases p with
-      | lt =>
-        refine ⟨_, ?_, ScalarResult.set ..⟩
-        simpa [Cslib.WordRAM.Cond.holds_lt, hu, hv] using
-          select_spec w (.lt a b) d x 1 0 width (Cslib.WordRAM.fits_zero w)
-      | le =>
-        refine ⟨_, ?_, ScalarResult.set ..⟩
-        have run := select_spec w (.lt b a) d x 0 1 (Cslib.WordRAM.fits_zero w) width
-        by_cases h : u ≤ v
-        · simpa [Cslib.WordRAM.Cond.holds_lt, hu, hv, h, not_lt.mpr h] using run
-        · simpa [Cslib.WordRAM.Cond.holds_lt, hu, hv, h, lt_of_not_ge h] using run
-      | heavy =>
-        simpa only [model, decide_eq_true_eq] using
-          heavy_spec w d a b (spare d) x u v hu hv (different d) (temporary d) safe width }
+    op_spec := fun w o d a b x u v hu hv _ fit => by
+      exact scalars_op_spec L w o d a b x u v hu hv fit
+    test_spec := fun w p d a b x u v hu hv safe width => by
+      exact scalars_test_spec L w p d a b x u v hu hv safe width }
 
 end Cslib.PointerMachine.WordRAM.Natural

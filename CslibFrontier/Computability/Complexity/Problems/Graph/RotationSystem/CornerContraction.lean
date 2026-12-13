@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContraction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
-import CslibFrontier.Foundations.GroupTheory.Perm.InsertTwo
+import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 
 /-!
 # Contracting an edge inserted at two corners

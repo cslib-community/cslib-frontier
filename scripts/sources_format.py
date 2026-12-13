@@ -110,9 +110,23 @@ STARTERS = frozenset("[(*_`§\"“‘")
 LOOKAHEAD = 1024
 
 
+def _escaped(text: str, pos: int) -> bool:
+    """Whether `text[pos]` is preceded by an odd number of backslashes."""
+    k = pos
+    while k > 0 and text[k - 1] == "\\":
+        k -= 1
+    return (pos - k) % 2 == 1
+
+
 def protected(text: str) -> list[tuple[int, int]]:
     """The spans of `text` that are never split: code spans, `$...$` math and HTML tags."""
     spans: list[tuple[int, int]] = []
+    shielded = bytearray(len(text))
+
+    def mark(a: int, b: int) -> None:
+        spans.append((a, b))
+        shielded[a:b] = b"\1" * (b - a)
+
     # A code span runs from a backtick string to the next one of the same length.
     runs = list(re.finditer(r"`+", text))
     following, latest = [None] * len(runs), {}
@@ -125,49 +139,49 @@ def protected(text: str) -> list[tuple[int, int]]:
         if close is None:
             k += 1
             continue
-        spans.append((runs[k].start(), runs[close].end()))
+        mark(runs[k].start(), runs[close].end())
         k = close + 1
-
-    def free(i: int) -> bool:
-        return not any(a <= i < b for a, b in spans)
 
     # Shield `$$...$$` before single-`$` math so `$$` never splits or leaves a stray `$`.
     i, double_math = 0, []
     while (start := text.find("$$", i)) != -1:
-        i = start + 2
-        if not free(start) or (start and text[start - 1] == "\\"):
+        if shielded[start] or _escaped(text, start):
+            i = start + 1
             continue
         end = start + 2
         while (end := text.find("$$", end)) != -1:
-            if text[end - 1] != "\\":
+            if not shielded[end] and not _escaped(text, end):
                 break
             end += 1
         if end == -1:
-            continue
+            break
         double_math.append((start, end + 2))
         i = end + 2
-    spans += double_math
+    for a, b in double_math:
+        mark(a, b)
 
     # Pandoc's `tex_math_dollars`: `$` before a non-space opens, `$` after one closes unless a
     # digit follows.
     i, math = 0, []
     while (start := text.find("$", i)) != -1:
         i = start + 1
-        if not free(start) or (start and text[start - 1] == "\\"):
+        if shielded[start] or _escaped(text, start):
             continue
         if start + 1 >= len(text) or text[start + 1].isspace():
             continue
         end = start + 1
         while (end := text.find("$", end + 1)) != -1:
-            if (not text[end - 1].isspace() and text[end - 1] != "\\"
-                    and not text[end + 1:end + 2].isdigit()):
+            if (not shielded[end] and not text[end - 1].isspace()
+                    and not _escaped(text, end) and not text[end + 1:end + 2].isdigit()):
                 break
         if end == -1:
-            continue
+            break
         math.append((start, end + 1))
         i = end + 1
-    spans += math
-    spans += [(m.start(), m.end()) for m in re.finditer(r"<[^<>]*>", text) if free(m.start())]
+    for a, b in math:
+        mark(a, b)
+    spans += [(m.start(), m.end()) for m in re.finditer(r"<[^<>]*>", text)
+              if not shielded[m.start()]]
     return spans
 
 
@@ -205,19 +219,21 @@ def starts_sentence(after: str) -> bool:
 
 
 def sentences(text: str) -> list[str]:
-    """Split one paragraph's text into sentence lines; joining them with spaces gives `text`."""
+    """Split one paragraph's text into sentence lines; joining them with spaces keeps the words."""
     shielded = bytearray(len(text))
     for a, b in protected(text):
         shielded[a:b] = b"\1" * (b - a)
     pieces, start = [], 0
-    for space in re.finditer(r" (?=\S)", text):
-        i = space.start()
-        if shielded[i]:
+    for space in re.finditer(r"[ \t]+(?=\S)", text):
+        run_start, run_end = space.start(), space.end()
+        if any(shielded[run_start:run_end]):
             continue
-        word = max(start, text.rfind(" ", start, i) + 1)
-        if ends_sentence(text[word:i]) and starts_sentence(text[i + 1:i + 1 + LOOKAHEAD]):
-            pieces.append(text[start:i])
-            start = i + 1
+        word = max(start, text.rfind(" ", start, run_start) + 1,
+                   text.rfind("\t", start, run_start) + 1)
+        if ends_sentence(text[word:run_start]) and starts_sentence(
+                text[run_end:run_end + LOOKAHEAD]):
+            pieces.append(text[start:run_start])
+            start = run_end
     pieces.append(text[start:])
     return pieces
 

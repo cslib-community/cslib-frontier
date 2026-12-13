@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Fiat–Shamir signing with aborts
@@ -154,13 +155,10 @@ theorem fsAbortSignBounded_apply_none (P : SigmaProtocol X Y T C (Option Z))
   induction K with
   | zero => simp [fsAbortSignBounded]
   | succ K ih =>
-    simp only [fsAbortSignBounded, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_apply]
-    rw [tsum_eq_single none]
-    · simp only [ih, pow_succ']
-    · rintro (_ | _) hne
-      · exact (hne rfl).elim
-      · simp
+    simp only [fsAbortSignBounded, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [Probability.PMF.bind_apply_eq_of_unique (a₀ := none) _ fun
+      | none, _, hne => (hne rfl).elim
+      | some _, _, _ => by simp, ih, pow_succ']
 
 /-- Exact bounded signing is independent sampling followed by selection of the first success,
 including after a deterministic serialization of each successful signature. -/

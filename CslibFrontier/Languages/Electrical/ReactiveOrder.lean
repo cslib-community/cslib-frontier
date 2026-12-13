@@ -45,15 +45,16 @@ The degree bound for a system with `rank E` states is `LTISystem.transferFunctio
 `rank E` is the sharp count, and it can be smaller than `#C + #L`: two capacitors in parallel
 give one state (the tests check this). For RLC networks the classical count is the number of
 reactive elements less the number of independent capacitor-only loops and inductor-only cut-sets
-([Bryant1959], §2.7, eq. (21), p. 179). [DesoerKuh1969], Ch. 14, §3, pp. 602–603, bounds the
-number of natural frequencies by the number of energy-storing elements. That is a bound on natural
-frequencies, not on the degree of one transfer entry. The identification of `rank E` with Bryant's
-graph-theoretic count is not proved here. It can hold only without inductor-only cut-sets: the
-inductor rows of `E` are always independent, so an inductor-only cut-set makes `rank E` larger than
-Bryant's count. Such a cut-set makes the inductor currents satisfy an algebraic relation (KCL), so
-by DAE index theory the netlist then has no index-one decoupling (not proved here). The theorem
-here also covers circuits with controlled sources, whose `E` has the same capacitor and inductor
-stamps; Bryant's formula is stated for RLC networks.
+([Bryant1959], §2.7, eq. (21), p. 179, locator not verified). [DesoerKuh1969], Ch. 14, §3,
+pp. 602–603 (locator not verified), bounds the number of natural frequencies by the number of
+energy-storing elements. That is a bound on natural frequencies, not on the degree of one transfer
+entry. The identification of `rank E` with Bryant's graph-theoretic count is not proved here.
+Because the bound does not assume `c.check = true` (a zero-valued inductor stamps a zero row in
+`E`, so an inductor-only cut-set does not by itself force `rank E` above Bryant's count or rule out
+`IndexOneDecoupling`), comparing `rank E` with Bryant's formula or topological DAE index-one
+criteria requires additional nondegeneracy and topology hypotheses. The theorem here also covers
+circuits with controlled sources, whose `E` has the same capacitor and inductor stamps; Bryant's
+formula is stated for RLC networks.
 
 ## Main definitions
 
@@ -72,8 +73,8 @@ stamps; Bryant's formula is stated for RLC networks.
 
 ## References
 
-* [Bryant1959], §2.7, eq. (21), p. 179.
-* [DesoerKuh1969], Ch. 14, §3, pp. 602–603.
+* [Bryant1959], §2.7, eq. (21), p. 179 (locator not verified).
+* [DesoerKuh1969], Ch. 14, §3, pp. 602–603 (locator not verified).
 -/
 
 public section

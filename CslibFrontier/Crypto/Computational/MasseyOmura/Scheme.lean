@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Protocols.MasseyOmura
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level Massey–Omura three-pass protocol over prime-order groups
@@ -226,10 +223,8 @@ variable {F} in
     {d : α → F.Desc} {r : α → ℕ} (hd : ComputableInPolyTime d enc F.encDesc)
     (hr : ComputableInPolyTime r enc encNat) :
     ComputableInPolyTime (fun a => F.masseyOmuraKeyPair (d a) (r a)) enc encMOKeyPair := by
-  have hord : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by fun_prop
-  have he : ComputableInPolyTime (fun a => unitOrOne (F.order (d a)) (r a)) enc encNat :=
-    computableInPolyTime_unitOrOne hord hr
-  exact encMOKeyPair_mk_polyTime he (ComputableInPolyTime.binary_modInv' he hord)
+  have _ := @computableInPolyTime_unitOrOne
+  realize_ppt [masseyOmuraKeyPair]
 
 /-- Strict-PPT key generation for Massey–Omura over `F.Carrier d`: sample an approximate uniform
 exponent via `F.sampleExp n d` and derive a guaranteed-invertible `MasseyOmuraKeyPair`. -/
@@ -245,11 +240,7 @@ time. -/
     {n : α → ℕ} {d : α → F.Desc} (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc F.encDesc) :
     IsPPTOn enc encMOKeyPair (fun a => F.masseyOmuraKeyGen (n a) (d a)) := by
-  unfold masseyOmuraKeyGen
-  have hPair : ComputableInPolyTime (fun p : α × ℕ => F.masseyOmuraKeyPair (d p.1) p.2)
-      (encProd enc encNat) encMOKeyPair := by
-    fun_prop
-  exact (F.isPPTOn_sampleExp hn hd).bind_with hPair.isPPTOn
+  realize_ppt [masseyOmuraKeyGen]
 
 private lemma zmod_mul_eq_one_of_modEq (d : F.Desc) {e k : ℕ} (h : e * k ≡ 1 [MOD F.order d]) :
     (e : ZMod (F.order d)) * (k : ZMod (F.order d)) = 1 := by
@@ -261,9 +252,7 @@ private lemma zmod_mul_eq_one_of_modEq (d : F.Desc) {e k : ℕ} (h : e * k ≡ 1
 theorem masseyOmuraKeyGen_modEq_one (n : ℕ) (d : F.Desc) {key : MasseyOmuraKeyPair}
     (h : key ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support) :
     key.encExp * key.decExp ≡ 1 [MOD F.order d] := by
-  simp only [masseyOmuraKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at h
-  rcases h with ⟨r, _, rfl⟩
+  supp_cases h [masseyOmuraKeyGen] with ⟨r, _, rfl⟩
   exact F.masseyOmuraKeyPair_modEq_one d r
 
 /-- Every key pair in the support of `masseyOmuraKeyGen` has nonzero encryption exponent modulo
@@ -313,16 +302,7 @@ variable {F} in
     (hm : ComputableInPolyTime msgWord enc encBits) :
     ComputableInPolyTime (fun a => F.masseyOmuraRun (d a) (eA a) (eB a) (dA a) (msgWord a))
       enc encMOTranscript := by
-  have hc₁ : ComputableInPolyTime (fun a => F.masseyOmuraPass1 (d a) (eA a) (msgWord a))
-      enc encBits := by unfold masseyOmuraPass1; fun_prop
-  have hc₂ : ComputableInPolyTime
-      (fun a => F.masseyOmuraPass2 (d a) (eB a) (F.masseyOmuraPass1 (d a) (eA a) (msgWord a)))
-      enc encBits := by unfold masseyOmuraPass2; fun_prop
-  have hc₃ : ComputableInPolyTime
-      (fun a => F.masseyOmuraPass3 (d a) (dA a)
-        (F.masseyOmuraPass2 (d a) (eB a) (F.masseyOmuraPass1 (d a) (eA a) (msgWord a))))
-      enc encBits := by unfold masseyOmuraPass3; fun_prop
-  exact encMOTranscript_mk_polyTime hc₁ hc₂ hc₃
+  realize_ppt [masseyOmuraRun, masseyOmuraPass1, masseyOmuraPass2, masseyOmuraPass3]
 
 variable {F} in
 /-- `masseyOmuraDecrypt` is computable in polynomial time. -/
@@ -331,8 +311,7 @@ variable {F} in
     (hd : ComputableInPolyTime d enc F.encDesc) (hdB : ComputableInPolyTime dB enc encNat)
     (ht : ComputableInPolyTime t enc encMOTranscript) :
     ComputableInPolyTime (fun a => F.masseyOmuraDecrypt (d a) (dB a) (t a)) enc encBits := by
-  unfold masseyOmuraDecrypt
-  fun_prop
+  realize_ppt [masseyOmuraDecrypt]
 
 private lemma natCast_smul_eq_toAdd_pow (d : F.Desc) (k : ℕ) (x : F.Carrier d) :
     (k : ZMod (F.order d)) • x = Multiplicative.toAdd (Multiplicative.ofAdd x ^ k) := by
@@ -404,17 +383,7 @@ time. -/
     {n : α → ℕ} {d : α → F.Desc} (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc F.encDesc) :
     IsPPTOn enc encMOKeyPairs (fun a => F.masseyOmuraSampleKeys (n a) (d a)) := by
-  unfold masseyOmuraSampleKeys
-  have hA := isPPTOn_masseyOmuraKeyGen hn hd
-  have hB : IsPPTOn (encProd enc encMOKeyPair) encMOKeyPair
-      (fun p : α × MasseyOmuraKeyPair => F.masseyOmuraKeyGen (n p.1) (d p.1)) :=
-    isPPTOn_masseyOmuraKeyGen (by fun_prop) (by fun_prop)
-  have hPair : ComputableInPolyTime
-      (fun p : (α × MasseyOmuraKeyPair) × MasseyOmuraKeyPair =>
-        MasseyOmuraKeyPairs.mk p.1.2 p.2)
-      (encProd (encProd enc encMOKeyPair) encMOKeyPair) encMOKeyPairs := by
-    fun_prop
-  exact hA.bind_with (hB.bind_with hPair.isPPTOn)
+  realize_ppt [masseyOmuraSampleKeys]
 
 /-- Randomized strict-PPT three-pass transcript generation: sample Alice and Bob's session keys via
 `masseyOmuraSampleKeys` and run the three passes on `msgWord`. -/
@@ -438,13 +407,7 @@ variable {F} in
     (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc)
     (hm : ComputableInPolyTime msgWord enc encBits) :
     IsPPTOn enc encMOTranscript (fun a => F.masseyOmuraTranscript (n a) (d a) (msgWord a)) := by
-  unfold masseyOmuraTranscript
-  have hRun : ComputableInPolyTime
-      (fun p : α × MasseyOmuraKeyPairs =>
-        F.masseyOmuraRun (d p.1) p.2.alice.encExp p.2.bob.encExp p.2.alice.decExp (msgWord p.1))
-      (encProd enc encMOKeyPairs) encMOTranscript := by
-    fun_prop
-  exact (isPPTOn_masseyOmuraSampleKeys hn hd).bind_with hRun.isPPTOn
+  realize_ppt [masseyOmuraTranscript]
 
 variable {F} in
 /-- `masseyOmuraExec` is uniform strict PPT. -/
@@ -453,15 +416,7 @@ variable {F} in
     (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc)
     (hm : ComputableInPolyTime msgWord enc encBits) :
     IsPPTOn enc encMOExecOutput (fun a => F.masseyOmuraExec (n a) (d a) (msgWord a)) := by
-  unfold masseyOmuraExec
-  have hOut : ComputableInPolyTime
-      (fun p : α × MasseyOmuraKeyPairs =>
-        let t := F.masseyOmuraRun (d p.1) p.2.alice.encExp p.2.bob.encExp p.2.alice.decExp
-          (msgWord p.1)
-        MasseyOmuraExecOutput.mk t (F.masseyOmuraDecrypt (d p.1) p.2.bob.decExp t))
-      (encProd enc encMOKeyPairs) encMOExecOutput := by
-    fun_prop
-  exact (isPPTOn_masseyOmuraSampleKeys hn hd).bind_with hOut.isPPTOn
+  realize_ppt [masseyOmuraExec]
 
 /-- **Exact completeness of randomized execution**: for every security parameter `n`, group
 parameters `d`, and group element `m : F.Carrier d`, Bob's decrypted word equals `F.encode d m`
@@ -470,9 +425,7 @@ theorem masseyOmuraExec_complete (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     {out : MasseyOmuraExecOutput}
     (hout : out ∈ (ProbComp.eval (F.masseyOmuraExec n d (F.encode d m))).support) :
     out.plaintext = F.encode d m := by
-  simp only [masseyOmuraExec, masseyOmuraSampleKeys, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
-  rcases hout with ⟨_, ⟨keyA, hA, keyB, hB, rfl⟩, rfl⟩
+  supp_cases hout [masseyOmuraExec, masseyOmuraSampleKeys] with ⟨_, ⟨keyA, hA, keyB, hB, rfl⟩, rfl⟩
   exact F.masseyOmuraDecrypt_run d
     (F.masseyOmuraKeyGen_modEq_one n d hA) (F.masseyOmuraKeyGen_modEq_one n d hB) m
 
@@ -492,9 +445,7 @@ theorem masseyOmuraTranscript_pass1_ne_zero (n : ℕ) (d : F.Desc) {m : F.Carrie
     {t : Transcript (List Bool)}
     (ht : t ∈ (ProbComp.eval (F.masseyOmuraTranscript n d (F.encode d m))).support) :
     t.pass1 ≠ F.encode d 0 := by
-  simp only [masseyOmuraTranscript, masseyOmuraSampleKeys, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  rcases ht with ⟨_, ⟨keyA, hA, _, _, rfl⟩, rfl⟩
+  supp_cases ht [masseyOmuraTranscript, masseyOmuraSampleKeys] with ⟨_, ⟨keyA, hA, _, _, rfl⟩, rfl⟩
   intro heq
   simp only [masseyOmuraRun, masseyOmuraPass1, F.smul_encode] at heq
   exact (smul_eq_zero.mp (F.encode_injective d heq)).elim
@@ -541,18 +492,7 @@ variable {F} in
     (hp₁ : ComputableInPolyTime pass1 enc encBits) :
     IsPPTOn enc encMOMitMReply
       (fun a => F.masseyOmuraMitMChallenge (n a) (d a) (pass1 a)) := by
-  unfold masseyOmuraMitMChallenge
-  have hc₂ : ComputableInPolyTime
-      (fun p : α × MasseyOmuraKeyPair => F.masseyOmuraPass2 (d p.1) p.2.encExp (pass1 p.1))
-      (encProd enc encMOKeyPair) encBits := by
-    unfold masseyOmuraPass2
-    fun_prop
-  have hStep : ComputableInPolyTime
-      (fun p : α × MasseyOmuraKeyPair =>
-        MasseyOmuraMitMReply.mk (F.masseyOmuraPass2 (d p.1) p.2.encExp (pass1 p.1)) p.2.decExp)
-      (encProd enc encMOKeyPair) encMOMitMReply :=
-    encMOMitMReply_mk_polyTime hc₂ (by fun_prop)
-  exact (isPPTOn_masseyOmuraKeyGen hn hd).bind_with hStep.isPPTOn
+  realize_ppt [masseyOmuraMitMChallenge, masseyOmuraPass2]
 
 variable {F} in
 /-- The active man-in-the-middle recovery phase is computable in polynomial time. -/

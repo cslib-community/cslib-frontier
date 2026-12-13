@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -199,9 +200,7 @@ theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     change (encR p.1).length + Nat.log2 w.length ≤ b * (S p + 1) at hp'
     exact (Nat.le_add_right _ _).trans (hp'.trans (by
       simpa only [B, Nat.mul_assoc] using Nat.mul_le_mul_left b hS))
-  have hpre : pre.length ≤ 2 * (B * L) + 1 := by
-    rw [length_delimit]
-    omega
+  have hpre : pre.length ≤ 2 * (B * L) + 1 := by enc_len [pre]
   have hL : L ≤ w.length + 1 := Nat.succ_le_succ (Nat.log2_le_self _)
   have hpacked : m + 1 ≤ (A + 1) * (w.length + 1) := by
     have hprefix := Nat.mul_le_mul_left (2 * B) hL
@@ -462,14 +461,13 @@ theorem runsBetween_frameWorkWord {input : List Bool} (pos : Fin (input.length +
     fin_cases i <;> simp [Function.update]
   rw [hout] at hrun
   have htime : 4 * word.length + 8 + (delimit word).length + 6 = 6 * word.length + 15 := by
-    rw [length_delimit]
-    omega
+    enc_len
   rw [htime] at hrun hspace
   apply RunsBetween.shift
   refine ⟨?_, ?_⟩
   · simpa only [frameWorkWord, wordsCfgAt, Cfg.withState, List.append_nil] using hrun
   · simp only [frameWorkWord, wordsCfgAt, Cfg.withState]
-    exact hspace.trans (by rw [length_delimit]; omega)
+    exact hspace.trans (by enc_len)
 
 /-- Select the framed parent and the destination holding the second word. -/
 private def pairWorkTapes : Fin 2 ↪ Fin 4 :=

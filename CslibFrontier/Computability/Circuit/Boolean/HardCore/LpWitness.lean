@@ -22,25 +22,15 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Probability.Concentration
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Caratheodory
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
-import Mathlib.LinearAlgebra.AffineSpace.Independent
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
 
 /-!
 # Generalized `ℓ_p`-Norm Hardcore Lemma and `ℓ_1`-Witness XOR Lemma (Chen–Lyu)
@@ -343,8 +333,7 @@ theorem extLpNorm_add_le {p : ℝ≥0∞} (hp : 1 ≤ p) (u v : X → ℝ) :
     calc |u x + v x| ≤ |u x| + |v x| := abs_add_le _ _
       _ ≤ extLpNorm ⊤ u + extLpNorm ⊤ v :=
           add_le_add (abs_apply_le_extLpNorm_top u x) (abs_apply_le_extLpNorm_top v x)
-  · have hp1 : 1 ≤ p.toReal := by
-      simpa only [ENNReal.toReal_one] using ENNReal.toReal_mono htop hp
+  · have hp1 : 1 ≤ p.toReal := by ennreal_to_real using hp
     have hpos : 0 < p.toReal := lt_of_lt_of_le zero_lt_one hp1
     have hN : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 Fintype.card_pos
     have hmink := Real.Lp_add_le (Finset.univ : Finset X) u v hp1
@@ -860,7 +849,7 @@ everywhere on `X`. -/
 private theorem exists_hoeffding_sample {ι : Type*} [Fintype ι]
     (g : ι → X → ℝ) (hg : ∀ i x, |g i x| ≤ 1)
     (μ : ι → ℝ) (hμ0 : ∀ i, 0 ≤ μ i) (hμ1 : ∑ i, μ i = 1)
-    {T : ℕ} {η : ℝ} (hη : 0 < η)
+    {T : ℕ} (hT : 0 < T) {η : ℝ} (hη : 0 < η)
     (hprob : 2 * (Fintype.card X : ℝ) * Real.exp (-(T : ℝ) * η ^ 2 / 2) < 1) :
     ∃ idx : Fin T → ι, ∀ x : X,
       |(∑ t : Fin T, g (idx t) x) / T - ∑ i, μ i * g i x| ≤ η := by
@@ -881,23 +870,18 @@ private theorem exists_hoeffding_sample {ι : Type*} [Fintype ι]
       simp only [bad, Set.mem_ofPred_eq, hq_toReal] at hidx ⊢
       exact hidx.le
     refine (P.toOuterMeasure.mono hsub).trans ?_
-    refine (Cslib.Probability.PMF.pi_abs_sum_div_sub_sum_mul_ge_le (m := T) q
+    refine (Cslib.Probability.PMF.pi_abs_sum_div_sub_sum_mul_ge_le (m := T) hT q
       (fun i => g i x) (fun i => hg i x) hη.le).trans_eq ?_
     congr 3
     ring
   have hunion : P.toOuterMeasure (⋃ x : X, bad x) < 1 := by
-    calc P.toOuterMeasure (⋃ x : X, bad x)
-        ≤ ∑' x : X, P.toOuterMeasure (bad x) := MeasureTheory.measure_iUnion_le bad
-      _ = ∑ x : X, P.toOuterMeasure (bad x) := tsum_fintype _
-      _ ≤ ∑ _x : X, ENNReal.ofReal (2 * Real.exp (-(T : ℝ) * η ^ 2 / 2)) :=
-          Finset.sum_le_sum fun x _ => hbad x
-      _ = ENNReal.ofReal (2 * (Fintype.card X : ℝ) * Real.exp (-(T : ℝ) * η ^ 2 / 2)) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-            ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-          congr 1
-          ring
-      _ < ENNReal.ofReal 1 := (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).2 hprob
-      _ = 1 := ENNReal.ofReal_one
+    have hle : P.toOuterMeasure (⋃ x : X, bad x) ≤
+        ∑ _x : X, ENNReal.ofReal (2 * Real.exp (-(T : ℝ) * η ^ 2 / 2)) :=
+      (MeasureTheory.measure_iUnion_le bad).trans <|
+        (tsum_fintype _).le.trans (Finset.sum_le_sum fun x _ => hbad x)
+    ennreal_to_real at hle ⊢
+    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hle
+    linarith
   have hne : (⋃ x : X, bad x) ≠ Set.univ := by
     intro huniv
     have huniv_eq : P.toOuterMeasure Set.univ = 1 := by
@@ -1044,7 +1028,7 @@ private theorem exists_sparse_linearSum_of_hoeffding {q : ℝ≥0∞} (hq1 : 1 �
     ring
   obtain ⟨idx, hidx⟩ := exists_hoeffding_sample (fun g : F => g.val)
     (fun g x => hFbdd g.val g.property x) μ (fun g => div_nonneg (hw0 g) hWpos.le) hμ1
-    (half_pos hε) hprob'
+    hBpos (half_pos hε) hprob'
   let S : X → ℝ := fun x => (W / B) * ∑ t : Fin B, (idx t).val x
   have hdiff (x : X) : |S x - C x| ≤ ε * W / 2 := by
     have hCmean : C x = W * ∑ g : F, μ g * g.val x := by

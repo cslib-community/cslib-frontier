@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Encoding
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time execution of structurally encoded layers
@@ -119,25 +118,18 @@ private theorem computableInPolyTime_runData :
       encDataState Word.encState := by
   have hswap : ComputableInPolyTime (fun p : Slice.Data × Word.State =>
       (Slice.swap p.1.offset).run p.2) encDataState Word.encState := by
-    fun_prop [Slice.run, encDataState, Slice.encData]
-  have hu : ComputableInPolyTime
-      (fun p : ((Slice.Data × Word.State) × Vertex (Bool × ℕ)) × (Bool × ℕ) =>
-        let ⟨⟨⟨data, state⟩, _⟩, edge⟩ := p
-        if edge.1 then state.wires.getD (data.offset + edge.2) 0 else state.next + edge.2)
-      (encProd (encProd encDataState (encVertex (encProd encBool encUnary)))
-        (encProd encBool encUnary)) encUnary := by
-    fun_prop [encDataState, Slice.encData]
-  have hverts : ComputableInPolyTime (fun p : Slice.Data × Word.State => p.1.vertices.map
+    polytime [Slice.run, encDataState, Slice.encData]
+  have _ : ComputableInPolyTime (fun p : Slice.Data × Word.State => p.1.vertices.map
       (Vertex.map (fun e => if e.1 then p.2.wires.getD (p.1.offset + e.2) 0 else p.2.next + e.2)))
       encDataState (encList (encVertex encNat)) :=
-    ComputableInPolyTime.mapWithInput (by fun_prop [encDataState, Slice.encData])
+    ComputableInPolyTime.mapWithInput (by polytime [encDataState, Slice.encData])
       (Vertex.computableInPolyTime_mapWithInput (.snd _ _)
-        (ComputableInPolyTime.unary_to_binary.comp hu))
-  refine ComputableInPolyTime.ite (by fun_prop [encDataState, Slice.encData]) hswap ?_
+        (by polytime [encDataState, Slice.encData]))
+  refine ComputableInPolyTime.ite (by polytime [encDataState, Slice.encData]) hswap ?_
   exact Word.State.computableInPolyTime_mk
-    (by fun_prop [encDataState, Slice.encData])
-    (by fun_prop [encDataState, Slice.encData])
-    (by fun_prop [encDataState, Slice.encData])
+    (by polytime [encDataState, Slice.encData])
+    (by polytime [encDataState, Slice.encData])
+    (by polytime [encDataState, Slice.encData])
 
 /-- Execute an arbitrary encoded layer on an encoded compiler state in polynomial time. -/
 @[fun_prop]

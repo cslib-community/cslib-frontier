@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
+public import CslibFrontier.Foundations.Quantum.DensityMatrix.Normalize
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 
 /-!
 # Conditioning classical–quantum states
@@ -22,6 +24,8 @@ rule for relative entropy, including null labels and infinite divergence.
   into a transcript and conditional label preserves relative entropy.
 * `relativeEntropy_classicalQuantumState_prod`: the classical–quantum relative-entropy chain
   rule grouped by a transcript.
+* `exists_classicalQuantumState_eq_blockDiagonal`: reconstruct normalized conditional states
+  from positive blocks with the specified weights.
 -/
 
 public section
@@ -64,8 +68,8 @@ private theorem reindex_classicalQuantumState_prod
 /-- Relative entropy is unchanged when the joint classical label is grouped into a
 transcript and a conditional label. -/
 theorem relativeEntropy_classicalQuantumState_prod_eq_grouped
-    (p : PMF (X × Y)) {ρ : X × Y → Matrix ι ι ℂ} (hρ : ∀ z, IsDensityMatrix (ρ z))
-    (q : PMF X) (r : X → PMF Y) {σ : X × Y → Matrix ι ι ℂ} (hσ : ∀ z, IsDensityMatrix (σ z)) :
+    (p : PMF (X × Y)) {ρ : X × Y → Matrix ι ι ℂ} (hρ : ∀ z, (ρ z).IsHermitian)
+    (q : PMF X) (r : X → PMF Y) {σ : X × Y → Matrix ι ι ℂ} (hσ : ∀ z, (σ z).PosSemidef) :
     relativeEntropy (classicalQuantumState p ρ)
       (classicalQuantumState (q.bind fun x => (r x).map (x, ·)) σ) =
       relativeEntropy
@@ -73,9 +77,14 @@ theorem relativeEntropy_classicalQuantumState_prod_eq_grouped
           (fun x => classicalQuantumState (conditionalSnd p x) (fun y => ρ (x, y))))
         (classicalQuantumState q (fun x => classicalQuantumState (r x) (fun y => σ (x, y)))) := by
   let qprod := q.bind fun x => (r x).map (x, ·)
+  have hρ_herm : (classicalQuantumState p ρ).IsHermitian := by
+    unfold classicalQuantumState
+    exact (blockDiagonal_conjTranspose _).trans
+      (congrArg blockDiagonal (funext fun x => (hρ x).smul (IsSelfAdjoint.all _)))
+  have hσ_psd : (classicalQuantumState qprod σ).PosSemidef :=
+    posSemidef_blockDiagonal fun x => (hσ x).smul ENNReal.toReal_nonneg
   rw [← relativeEntropy_reindex (groupFirstLabel (ι := ι) (X := X) (Y := Y))
-    (isDensityMatrix_classicalQuantumState p hρ).posSemidef.isHermitian
-    (isDensityMatrix_classicalQuantumState qprod hσ).posSemidef,
+    hρ_herm hσ_psd,
     reindex_classicalQuantumState_prod p ρ (p.map Prod.fst) (conditionalSnd p)
       (fun x y => (marginal_mul_conditionalSnd p x y).symm),
     reindex_classicalQuantumState_prod qprod σ q r
@@ -93,9 +102,48 @@ theorem relativeEntropy_classicalQuantumState_prod [MeasurableSpace X] [Measurab
         ∑ x, (((p.map Prod.fst) x).toReal : WithTop ℝ) *
           relativeEntropy (classicalQuantumState (conditionalSnd p x) (fun y => ρ (x, y)))
             (classicalQuantumState (r x) (fun y => σ (x, y))) := by
-  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q r hσ]
+  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p
+    (fun z => (hρ z).posSemidef.isHermitian) q r
+    (fun z => (hσ z).posSemidef)]
   exact relativeEntropy_classicalQuantumState _ _
     (fun x => isDensityMatrix_classicalQuantumState _ (fun y => hρ (x, y)))
     (fun x => isDensityMatrix_classicalQuantumState _ (fun y => hσ (x, y)))
+
+omit [DecidableEq ι] [Fintype X] in
+/-- A positive block diagonal whose block traces are the probabilities of `p` is
+the corresponding classical–quantum state. On supported labels its conditional
+state is the normalized block. At null labels, the density of a supported block has zero
+weight. -/
+theorem exists_classicalQuantumState_eq_blockDiagonal
+    (p : PMF X) (A : X → Matrix ι ι ℂ) (hA : ∀ x, (A x).PosSemidef)
+    (htrace : ∀ x, (A x).trace.re = (p x).toReal) :
+    ∃ ρ : X → Matrix ι ι ℂ, (∀ x, IsDensityMatrix (ρ x)) ∧
+      (∀ x ∈ p.support, ρ x = normalizeDensity (A x)) ∧
+      classicalQuantumState p ρ = blockDiagonal A := by
+  classical
+  obtain ⟨x₀, hx₀⟩ := p.support_nonempty
+  have hρ (x : X) (hx : x ∈ p.support) : IsDensityMatrix (normalizeDensity (A x)) :=
+    isDensityMatrix_normalizeDensity (hA x) (by
+      rw [htrace x]
+      exact ENNReal.toReal_pos hx (p.apply_ne_top x))
+  let ρ (x : X) := if x ∈ p.support then normalizeDensity (A x) else normalizeDensity (A x₀)
+  refine ⟨ρ, ?_, fun x hx => ite_eq_left hx, ?_⟩
+  · intro x
+    by_cases hx : x ∈ p.support
+    · simpa only [ρ, ite_eq_left hx] using hρ x hx
+    · simpa only [ρ, ite_eq_right hx] using hρ x₀ hx₀
+  · unfold classicalQuantumState
+    congr 1
+    funext x
+    rw [← htrace x]
+    by_cases hx : x ∈ p.support
+    · rw [show ρ x = normalizeDensity (A x) from ite_eq_left hx,
+        trace_smul_normalizeDensity (hA x)]
+    · have hzero : (A x).trace.re = 0 := by
+        simp only [htrace x, (p.apply_eq_zero_iff x).mpr hx, ENNReal.toReal_zero]
+      rw [hzero, zero_smul]
+      have hw := trace_smul_normalizeDensity (hA x)
+      rw [hzero, zero_smul] at hw
+      exact hw
 
 end Cslib.Quantum

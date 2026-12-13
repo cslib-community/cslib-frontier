@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
@@ -17,10 +18,8 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -162,8 +161,8 @@ structure WordTargetsInput where
 
 /-- Encode a `WordTargetsInput` (`pk` with `encBits`, `targets` with `encList encBits`; identical
 word layout to `encProd encBits (encList encBits)`). -/
-enc_structure encWordTargetsInput : WordTargetsInput where
-  pk : encBits, targets : (encList encBits)
+dec_structure encWordTargetsInput wordTargetsInputDecoder : WordTargetsInput where
+  pk : Decoder.bits, targets : (Decoder.list Decoder.bits)
 
 attribute [fun_prop] encWordTargetsInput_pk_polyTime encWordTargetsInput_targets_polyTime
   encWordTargetsInput_mk_polyTime
@@ -173,11 +172,6 @@ end Encodings
 private def wordClaimDecoder : Decoder encWordClaim :=
   (Decoder.pair Decoder.nat Decoder.bits).map
     (fun p => ⟨p.1, p.2⟩) (fun c => (c.index, c.preimage)) (fun _ => rfl) (fun _ => rfl)
-
-/-- Total decoder for `encWordTargetsInput`. -/
-@[expose] def wordTargetsInputDecoder : Decoder encWordTargetsInput :=
-  (Decoder.pair Decoder.bits (Decoder.list Decoder.bits)).map
-    (fun p => ⟨p.1, p.2⟩) (fun x => (x.pk, x.targets)) (fun _ => rfl) (fun _ => rfl)
 
 private def wordClaimListRawDecoder : Decoder encWordClaimList :=
   Decoder.list wordClaimDecoder
@@ -263,12 +257,12 @@ theorem wordClaimListDecoder_eq_none_of_mem_ge {N : ℕ} {claims : List WordClai
 /-- A word-level extracted redemption adversary receives `(n, encWordTargetsInput ⟨pk, ys⟩)`,
 queries `Unit × List Bool` for bit-string signatures, and outputs unit-opening word tokens. -/
 abbrev WordRedemptionAdversary :=
-  ℕ → List Bool → WordOracleComp Unit (List (Token (List Bool) Unit (List Bool)))
+  ℕ → List Bool → FunctionOracleComp Unit (List (Token (List Bool) Unit (List Bool)))
 
 /-- A word-level chosen-target one-more adversary receives `(n, encWordTargetsInput ⟨pk, ys⟩)`,
 queries `Unit × List Bool` for bit-string signatures, and outputs an encoded `encWordClaimList`. -/
 abbrev WordOneMoreAdversary :=
-  ℕ → List Bool → WordOracleComp Unit (List Bool)
+  ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Convert a word-level redemption adversary to a typed adversary at security parameter `n` by
 processing every output token message through the total decoder `dec : Decoder encM` (so

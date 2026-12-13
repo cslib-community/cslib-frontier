@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.Descriptor
 public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
+import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
 # The degree of a transfer function and the dimension of an index-one state

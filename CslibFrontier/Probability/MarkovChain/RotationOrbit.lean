@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.Factor
 public import CslibFrontier.Probability.MarkovChain.RotationMap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Walks on words and on their rotation orbits
@@ -120,18 +121,12 @@ omit [Fintype A] [DecidableEq A] in
 /-- **The walk on words commutes with rotations** after passing to orbits. -/
 theorem map_mk_wordWalk_rotW (k : Fin p) (x : Fin p → A) :
     (wordWalk G (rotW k x)).map mk = (wordWalk G x).map mk := by
-  rw [RotationMap.randomWalk_apply_eq_map, RotationMap.randomWalk_apply_eq_map,
-    PMF.map_comp, PMF.map_comp]
-  set e : Fin p × Dg ≃ Fin p × Dg := (Equiv.addRight k).prodCongr (Equiv.refl Dg)
-  have hcomp : (mk ∘ (wordRot G).neighbor (rotW k x)) = (mk ∘ (wordRot G).neighbor x) ∘ e := by
-    funext q
-    obtain ⟨i, d⟩ := q
-    simp only [Function.comp_apply, wordRot_neighbor, e, Equiv.prodCongr_apply,
-      Equiv.coe_addRight, Equiv.coe_refl, Prod.map, id]
-    rw [← mk_rotW k (Function.update x (i + k) (G.neighbor (x (i + k)) d)), rotW_update,
-      add_sub_cancel_right]
-    rfl
-  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e]
+  rw [RotationMap.randomWalk_apply_eq_map, RotationMap.randomWalk_apply_eq_map]
+  relabel_uniform (fun q : Fin p × Dg => (q.1 + k, q.2)) with q
+  rcases q with ⟨i, d⟩
+  simp only [wordRot_neighbor, rotW]
+  rw [← mk_rotW k (Function.update x (i + k) (G.neighbor (x (i + k)) d)), rotW_update,
+    add_sub_cancel_right]
 
 variable (p) in
 /-- The walk on rotation orbits. -/

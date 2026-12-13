@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Finishing a timed transcript round
@@ -91,19 +92,17 @@ public theorem finishRoundClockCfg_flags (c : Cfg 5 Bool Unit input) (consumed f
     simp only [after, finishRoundClockCfg, incrementClockHead, Function.update_self, hpos,
       Nat.cast_add, Nat.cast_one]
   refine ⟨hc, ?_, ?_⟩
-  · have hs : after.workTapeSymbols 3 =
-        clockCell (c.workTapeSymbols 0) (c.workTapeSymbols 1)
-          ((incrementClockHead c).workTapeSymbols 2) := by
+  · have hs : after.workTapeSymbols 3 = clockCell (c.workTapeSymbols 0) (c.workTapeSymbols 1)
+        ((incrementClockHead c).workTapeSymbols 2) := by
       simp only [after, finishRoundClockCfg, Cfg.workTapeSymbols, incrementClockHead,
-        Function.update_of_ne (by decide : (3 : Fin 5) ≠ 4),
-        Function.update_of_ne (by decide : (3 : Fin 5) ≠ 2), Function.update_self]
+        Cslib.Tactic.UpdateSimp.reduceUpdate]
     rw [hs, hr]
     cases c.workTapeSymbols 0 <;> cases c.workTapeSymbols 1 <;>
       (by_cases h : consumed + 1 < fuel <;> simp [clockCell, h])
   · have hs : after.workTapeSymbols 4 =
         completedCell (c.workTapeSymbols 0) (c.workTapeSymbols 1) := by
       simp only [after, finishRoundClockCfg, Cfg.workTapeSymbols, incrementClockHead,
-        Function.update_of_ne (by decide : (4 : Fin 5) ≠ 2), Function.update_self]
+        Cslib.Tactic.UpdateSimp.reduceUpdate]
     rw [hs]
     cases c.workTapeSymbols 0 <;> cases c.workTapeSymbols 1 <;> simp [completedCell]
 
@@ -134,7 +133,7 @@ public theorem finishRoundClockOn_workTape (clock : Fin 5 ↪ Fin K) (c : Cfg K 
     have hg : i ≠ 3 := fun h => hgo (congrArg clock h)
     have hd : i ≠ 4 := fun h => hdone (congrArg clock h)
     simp only [finishRoundClockOn, embed_workTapes_embed, finishRoundClockCfg,
-      Function.update_of_ne hg, Function.update_of_ne hd, viewCfg]
+      Cslib.Tactic.UpdateSimp.reduceUpdate, viewCfg]
   · simp only [finishRoundClockOn, embed, partialInv_eq_none clock he]
 
 /-- Only the unary fuel cursor moves. -/

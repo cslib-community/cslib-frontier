@@ -10,14 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.ModulusGeneration
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
 import CslibFrontier.Crypto.Game.CloseTo
@@ -27,7 +20,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.StatisticalDistance.Filter
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -145,71 +138,31 @@ private theorem coe_nativeModulusErr (n : ℕ) :
 
 /-! ### Efficiency certificates -/
 
-private theorem computableInPolyTime_isBalancedModulusPair :
-    ComputableInPolyTime (fun pq : ℕ × ℕ => isBalancedModulusPair pq.fst pq.snd)
-      (encProd encNat encNat) encBool := by
-  have hfst := ComputableInPolyTime.fst encNat encNat
-  have hsnd := ComputableInPolyTime.snd encNat encNat
-  have h2p := ComputableInPolyTime.binary_lt' (.const 2) hfst
-  have h2q := ComputableInPolyTime.binary_lt' (.const 2) hsnd
-  have hne := ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.decide_eq' hfst hsnd)
-  have hsize := ComputableInPolyTime.unary_decide_eq
-    ((ComputableInPolyTime.encoding_length encNat).comp hfst)
-    ((ComputableInPolyTime.encoding_length encNat).comp hsnd)
-  have hcomb := ComputableInPolyTime.bool_and' h2p
-    (ComputableInPolyTime.bool_and' h2q (ComputableInPolyTime.bool_and' hne hsize))
-  refine hcomb.of_enc_eq fun pq => ?_
-  simp only [isBalancedModulusPair, Bool.decide_and, decide_not, encNat_apply,
-    Nat.size_eq_bits_len, Function.comp_apply]
-
 /-- Postprocessing `genModulus` into a candidate pair is computable in polynomial time. -/
 private theorem computableInPolyTime_pairOfGenModulusOut :
     ComputableInPolyTime pairOfGenModulusOut
       (encSilentOption (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) := by
   let EOut := encSilentOption (encProd encNat (encProd encNat encNat))
-  have hpair :
-      ComputableInPolyTime (fun t : Option (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) => t.snd.snd)
-        (encProd EOut (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) :=
-    (ComputableInPolyTime.snd encNat (encProd encNat encNat)).comp
-      (ComputableInPolyTime.snd EOut (encProd encNat (encProd encNat encNat)))
-  have hcond : ComputableInPolyTime
-      (fun t : Option (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
-        if isBalancedModulusPair t.snd.snd.fst t.snd.snd.snd then t.snd.snd else balancedFallback)
-      (encProd EOut (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) :=
-    ComputableInPolyTime.ite (computableInPolyTime_isBalancedModulusPair.comp hpair)
-      hpair (.const balancedFallback)
   have helim := ComputableInPolyTime.optionElimWithInput
     (body := fun _ (x : ℕ × ℕ × ℕ) =>
       if isBalancedModulusPair x.snd.fst x.snd.snd then x.snd else balancedFallback)
-    (ComputableInPolyTime.id' (encIn := EOut)) (.const balancedFallback) hcond
+    (ComputableInPolyTime.id' (encIn := EOut)) (.const balancedFallback)
+    (by realize_ppt [isBalancedModulusPair])
   refine helim.of_enc_eq fun out => ?_
-  cases out with
-  | none => rfl
-  | some t => rfl
+  cases out <;> rfl
 
 /-- `genBalancedModulus` is uniform strict PPT in `n`. -/
 theorem isPPTOn_genBalancedModulus :
     IsPPTOn encUnary (encProd encNat encNat) genBalancedModulus := by
-  refine (isPPTOn_genModulus.map computableInPolyTime_pairOfGenModulusOut).congr fun n => ?_
-  simp only [genBalancedModulus, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
-
-private theorem computableInPolyTime_keyPairOfFactors :
-    ComputableInPolyTime keyPairOfFactors (encProd encNat encNat) (encProd encBits encBits) := by
-  have hp := ComputableInPolyTime.fst encNat encNat
-  have hq := ComputableInPolyTime.snd encNat encNat
-  have hN := ComputableInPolyTime.binary_mul' hp hq
-  have ht := ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.binary_sub' hp (.const 1))
-    (ComputableInPolyTime.binary_sub' hq (.const 1))
-  exact (hN.encoding_comp.prod (hN.prod ht).encoding_comp).of_enc_eq fun ⟨_, _⟩ => rfl
+  have _ := isPPTOn_genModulus
+  have _ := computableInPolyTime_pairOfGenModulusOut
+  realize_ppt [genBalancedModulus]
 
 /-- `nativeKeyGen` is uniform strict PPT in `n`. -/
 theorem isPPTOn_nativeKeyGen :
     IsPPTOn encUnary (encProd encBits encBits) nativeKeyGen := by
-  refine (isPPTOn_genBalancedModulus.map computableInPolyTime_keyPairOfFactors).congr fun n => ?_
-  simp only [nativeKeyGen, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  have _ := isPPTOn_genBalancedModulus
+  realize_ppt [nativeKeyGen, keyPairOfFactors]
 
 /-! ### Good balanced-modulus event and tail bound -/
 
@@ -288,7 +241,6 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
     simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hgood, not_true_eq_false,
       ↓reduceIte, zero_le]
   · have hn3 : 3 ≤ n := by omega
-    have hn1 : 1 < n := by omega
     let badGen : Set (Option (ℕ × ℕ × ℕ)) :=
       {out | ¬ ∃ p q, out = some (p * q, p, q) ∧ p.Prime ∧ q.Prime ∧
         2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n}
@@ -323,8 +275,8 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
             (ProbComp.eval (genModulus n)).toOuterMeasure diagGen := hsub
       _ ≤ (6 * (n : ℝ≥0∞) ^ 2 + 2) * (2 ^ n : ℝ≥0∞)⁻¹ +
             (6 * (n : ℝ≥0∞)) * (2 ^ n : ℝ≥0∞)⁻¹ :=
-          add_le_add (toOuterMeasure_genModulus_invalid_le_inv_two_pow hn1)
-            (toOuterMeasure_genModulus_diag_le hn1)
+          add_le_add (toOuterMeasure_genModulus_invalid_le_inv_two_pow n)
+            (toOuterMeasure_genModulus_diag_le n)
       _ = (nativeModulusErr n : ℝ≥0∞) := by rw [coe_nativeModulusErr]; ring
 
 /-- For every `n`, `genBalancedModulus n` assigns positive probability to `GoodBalancedPair n`. -/

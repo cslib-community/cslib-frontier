@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
 public import CslibFrontier.Probability.IID
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Bounded aborting Fiat–Shamir signing in the shared random oracle
@@ -153,9 +153,8 @@ theorem fiatShamirAbortSign_run_succ (x : X) (y : Y) (msg : M) (K : ℕ) (state 
       (interpret answer (fiatShamirAbortSign P (x, y) msg K coins)).run state').map
       fun later =>
         ((response.map fun z => (w, z)).orElse (fun _ => later.1), later.2) := by
-  simp only [interp_norm, pmf_norm, iid, Fin.cons_zero, Fin.tail_cons, fiatShamirAbortSign, PMF.map]
-  congr 1 with coin : 1
-  exact PMF.bind_comm _ _ _
+  simp only [interp_norm, pmf_norm, iid, Fin.cons_zero, Fin.tail_cons, fiatShamirAbortSign]
+  pmf_swap
 
 /-- Sequential witness invariance retains the complete final external state of all attempts.
 It applies in particular to a memoizing random oracle, including aborts and repeated inputs. -/

@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Trace
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.MultiplicationMatrix
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 

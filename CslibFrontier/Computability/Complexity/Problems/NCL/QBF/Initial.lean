@@ -140,16 +140,16 @@ theorem legal_caps_zero (r : List Color) : ∀ (p : ℕ),
 
 /-- An inactive matrix network, return gate and terminated literal bundle. -/
 @[expose] def terminalBase (p : ℕ) (ms : List (List Bool)) :
-    Realization Gate.interp (Matrix.terminalBase p ms) (controls (bundle (2 * p) ++ [])) [] := by
-  have hn := Realization.zeros (I := Gate.interp) (network [] (2 * p) ms)
-    (by exact legal_network_zero [] (2 * p) ms)
-  have hm := Realization.zeros (I := Gate.interp) (moveLeft (bundle (2 * p)) B [])
-    (by exact legal_moveLeft_zero (bundle (2 * p)) B [])
-  have hfirst := (Realization.id (I := Gate.interp) [B, B] [true, false] rfl).tensor hn
-  have hmove := (Realization.id (I := Gate.interp) [B, B] [true, false] rfl).tensor hm
-  have hlast := returnInitial.tensor
-    (Realization.zeros (I := Gate.interp) (Matrix.caps [] p) (by exact legal_caps_zero [] p))
-  exact (hfirst.comp hmove).comp hlast
+    Realization Gate.interp (Matrix.terminalBase p ms) (controls (bundle (2 * p) ++ [])) [] :=
+  let hn := Realization.zeros (I := Gate.interp) (network [] (2 * p) ms)
+    (legal_network_zero [] (2 * p) ms)
+  let hm := Realization.zeros (I := Gate.interp) (moveLeft (bundle (2 * p)) B [])
+    (legal_moveLeft_zero (bundle (2 * p)) B [])
+  let hfirst := (Realization.id (I := Gate.interp) [B, B] [true, false] rfl).tensor hn
+  let hmove := (Realization.id (I := Gate.interp) [B, B] [true, false] rfl).tensor hm
+  let hlast := returnInitial.tensor
+    (Realization.zeros (I := Gate.interp) (Matrix.caps [] p) (legal_caps_zero [] p))
+  (hfirst.comp hmove).comp hlast
 
 /-- Every wire created inside the initial terminal points up. -/
 theorem terminalBase_off (p : ℕ) (ms : List (List Bool)) :
