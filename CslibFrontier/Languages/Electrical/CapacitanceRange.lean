@@ -7,11 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Languages.Electrical.CapacitanceRange.Netlist
 import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 
 /-!
 # Certified stability of a circuit for every capacitance in an interval
