@@ -8,66 +8,38 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
 
 /-!
-# Bounded distance decoding, closest vector, and discrete Gaussian sampling interfaces
+# Bounded distance decoding and closest vector predicates
 
 This module defines encoding-free lattice problem predicates in the same single-lattice style as
 `CslibFrontier/Crypto/Computational/Lattice/ShortestVector.lean` and
-`CslibFrontier/Crypto/Computational/Lattice/GIVP.lean`, together with irrational-free structured
-multi-tape Turing machine input encodings (`enc_structure`) for `BDD`, `GapSVP`, and `DGS` using
-exact rational squared radii (`distSq`, `widthSq : ℚ`).
-
-## Predicates
-
-For a `ℤ`-submodule `L` of a real normed space `E`:
+`CslibFrontier/Crypto/Computational/Lattice/GIVP.lean`:
 
 * `Cslib.Crypto.CVP.IsSolution`: closest vector problem (`CVP`) solutions, `x ∈ L` minimizing
   `‖t - x‖` over `L` (general background: [MicciancioGoldwasser2002], [Peikert2016]).
 * `Cslib.Crypto.BDD.IsValidInstance`, `Cslib.Crypto.BDD.IsSolution`: bounded distance decoding
   (`BDD_d`) promise instances (`∃ x ∈ L, ‖t - x‖ ≤ d`) and solutions (`x ∈ L ∧ ‖t - x‖ ≤ d`)
   (general background: [Peikert2016], [Regev2009]).
-* `Cslib.Crypto.DGS.IsValidParam`: discrete Gaussian sampling (`DGS_φ`) parameter validity
-  (`0 < r ∧ φ L ≤ r`) (general background: [Regev2009]).
 
-## Encoded inputs
-
-To support strict probabilistic polynomial-time (`IsPPTOn`) reductions without irrational inputs,
-the input records carry a unary security parameter `secParam`, a row-major integer basis matrix
-`basisB : Cslib.LinearAlgebra.IntTable`, and exact rational squared parameters:
-
-* `Cslib.Crypto.BDDInput`, `Cslib.Crypto.BDDInput.enc`: `(secParam, basisB, target, distSq)`.
-* `Cslib.Crypto.GapSVPInput`, `Cslib.Crypto.GapSVPInput.enc`: `(secParam, basisB, distSq)`.
-* `Cslib.Crypto.DGSInput`, `Cslib.Crypto.DGSInput.enc`: `(secParam, basisB, widthSq)`.
-
-`BDDInput` and `GapSVPInput` are consumed directly by
-`CslibFrontier/Crypto/Computational/Lattice/GapSVPFromBDD.lean`; `DGS.IsValidParam` and
-`DGSInput` provide the shared discrete-Gaussian sampling interface for Regev's worst-case to
-average-case LWE reduction (`#1213`).
+These are predicates on a single `ℤ`-submodule `L` of a real normed space `E`. They fix no
+encoding of lattices or targets and no running-time bound; structured Turing-machine inputs
+(`BDDInput`, `GapSVPInput`) live alongside their consumer in
+`CslibFrontier/Crypto/Computational/Lattice/GapSVPFromBDD.lean`.
 
 ## Main definitions
 
 * `Cslib.Crypto.CVP.IsSolution`: solutions of exact `CVP`.
 * `Cslib.Crypto.BDD.IsValidInstance`, `Cslib.Crypto.BDD.IsSolution`: valid instances and solutions
   of `BDD`.
-* `Cslib.Crypto.DGS.IsValidParam`: valid width parameters for `DGS_φ`.
-* `Cslib.Crypto.BDDInput`, `Cslib.Crypto.BDDInput.enc`: structured input and encoding for `BDD`.
-* `Cslib.Crypto.GapSVPInput`, `Cslib.Crypto.GapSVPInput.enc`: structured input and encoding for
-  `GapSVP`.
-* `Cslib.Crypto.DGSInput`, `Cslib.Crypto.DGSInput.enc`: structured input and encoding for `DGS`.
 
 ## Main results
 
 * `Cslib.Crypto.BDD.unique_of_lt_half_minimum`: below half the first minimum (`2 * d < λ₁(L)`),
   any two `BDD` solutions for `(L, d, t)` coincide.
-* `Cslib.Crypto.BDD.IsSolution.cvp_of_lt_half_minimum`: below half the first minimum
-  (`2 * d < λ₁(L)`), every `BDD` solution is an exact `CVP` solution.
+* `Cslib.Crypto.BDD.IsSolution.cvp_of_le_half_minimum`: up to half the first minimum
+  (`2 * d ≤ λ₁(L)`), every `BDD` solution is an exact `CVP` solution.
 
 ## References
 
@@ -85,7 +57,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Cslib.LinearAlgebra Turing.MultiTapeTM ZLattice
+open ZLattice
 
 section Predicates
 
@@ -125,10 +97,11 @@ theorem BDD.unique_of_lt_half_minimum {L : Submodule ℤ E} {d : ℝ} {t x y : E
     exact norm_sub_le (t - y) (t - x)
   linarith [hx.dist_le, hy.dist_le]
 
-/-- Below half the first minimum (`2 * d < λ₁(L)`), every `BDD` solution is an exact `CVP`
-solution. -/
-theorem BDD.IsSolution.cvp_of_lt_half_minimum {L : Submodule ℤ E} {d : ℝ} {t x : E}
-    (hd : 2 * d < minimum L) (hx : BDD.IsSolution L d t x) : CVP.IsSolution L t x := by
+/-- Up to half the first minimum (`2 * d ≤ λ₁(L)`), every `BDD` solution is an exact `CVP`
+solution (at `2 * d = λ₁(L)` solutions need not be unique, yet every solution still attains the
+minimum distance to `t`). -/
+theorem BDD.IsSolution.cvp_of_le_half_minimum {L : Submodule ℤ E} {d : ℝ} {t x : E}
+    (hd : 2 * d ≤ minimum L) (hx : BDD.IsSolution L d t x) : CVP.IsSolution L t x := by
   refine ⟨hx.mem, fun y hy => ?_⟩
   by_cases hxy : x = y
   · rw [hxy]
@@ -139,93 +112,7 @@ theorem BDD.IsSolution.cvp_of_lt_half_minimum {L : Submodule ℤ E} {d : ℝ} {t
       exact norm_sub_le (t - y) (t - x)
     linarith [hx.dist_le]
 
-/-- Validity of a width parameter `r` for discrete Gaussian sampling `DGS_φ` on `L`: `r` is
-strictly positive and satisfies the lower bound `φ(L) ≤ r` (general background: [Regev2009];
-exact section and page locators were not locally inspected). -/
-structure DGS.IsValidParam (φ : Submodule ℤ E → ℝ) (L : Submodule ℤ E) (r : ℝ) : Prop where
-  /-- The Gaussian width parameter is strictly positive. -/
-  pos : 0 < r
-  /-- The Gaussian width parameter meets the lattice-dependent threshold `φ(L)`. -/
-  param_le : φ L ≤ r
-
 end Predicates
-
-section EncodedInputs
-
-/-- Irrational-free structured input for bounded distance decoding (`BDD`): unary security
-parameter, row-major integer basis matrix (`IntTable`), rational target vector, and exact rational
-squared distance bound `distSq`. -/
-structure BDDInput where
-  /-- Security parameter (encoded in unary). -/
-  secParam : ℕ
-  /-- Row-major integer basis matrix whose columns generate the lattice `L(B)`. -/
-  basisB : IntTable
-  /-- Rational target vector `t ∈ ℚ^n`. -/
-  target : List ℚ
-  /-- Exact rational squared distance bound `d²`. -/
-  distSq : ℚ
-  deriving DecidableEq, Repr
-
-namespace BDDInput
-
-/-- Length-framed `enc_structure` bit-string layout for `BDDInput`: encodes the tuple
-`(secParam, basisB, target, distSq)` using `encUnary`, `IntTable.enc`, `encList encRat`, and
-`encRat` in order. -/
-enc_structure enc : BDDInput where
-  secParam : encUnary,
-  basisB : IntTable.enc,
-  target : (encList encRat),
-  distSq : encRat
-
-end BDDInput
-
-/-- Irrational-free structured input for the gap shortest vector problem (`GapSVP`): unary security
-parameter, row-major integer basis matrix (`IntTable`), and exact rational squared threshold
-`distSq`. -/
-structure GapSVPInput where
-  /-- Security parameter (encoded in unary). -/
-  secParam : ℕ
-  /-- Row-major integer basis matrix whose columns generate the lattice `L(B)`. -/
-  basisB : IntTable
-  /-- Exact rational squared threshold `d²`. -/
-  distSq : ℚ
-  deriving DecidableEq, Repr
-
-namespace GapSVPInput
-
-/-- Length-framed `enc_structure` bit-string layout for `GapSVPInput`: encodes the tuple
-`(secParam, basisB, distSq)` using `encUnary`, `IntTable.enc`, and `encRat` in order. -/
-enc_structure enc : GapSVPInput where
-  secParam : encUnary,
-  basisB : IntTable.enc,
-  distSq : encRat
-
-end GapSVPInput
-
-/-- Irrational-free structured input for discrete Gaussian sampling (`DGS`): unary security
-parameter, row-major integer basis matrix (`IntTable`), and exact rational squared Gaussian width
-`widthSq`. -/
-structure DGSInput where
-  /-- Security parameter (encoded in unary). -/
-  secParam : ℕ
-  /-- Row-major integer basis matrix whose columns generate the lattice `L(B)`. -/
-  basisB : IntTable
-  /-- Exact rational squared Gaussian width `r²`. -/
-  widthSq : ℚ
-  deriving DecidableEq, Repr
-
-namespace DGSInput
-
-/-- Length-framed `enc_structure` bit-string layout for `DGSInput`: encodes the tuple
-`(secParam, basisB, widthSq)` using `encUnary`, `IntTable.enc`, and `encRat` in order. -/
-enc_structure enc : DGSInput where
-  secParam : encUnary,
-  basisB : IntTable.enc,
-  widthSq : encRat
-
-end DGSInput
-
-end EncodedInputs
 
 /-! ### Checked boundary and non-vacuity examples -/
 
@@ -275,10 +162,10 @@ private example : ¬ BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ))
 private example : CVP.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 4) 0 := by
   have hx : BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 3) (1 / 4) 0 :=
     ⟨Submodule.zero_mem _, by norm_num⟩
-  have hmin : 2 * (1 / 3 : ℝ) < minimum (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) := by
+  have hmin : 2 * (1 / 3 : ℝ) ≤ minimum (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) := by
     rw [minimum_span_one]
     norm_num
-  exact hx.cvp_of_lt_half_minimum hmin
+  exact hx.cvp_of_le_half_minimum hmin
 
 private example : ¬ CVP.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 4) 1 := by
   intro h
@@ -288,8 +175,17 @@ private example : ¬ CVP.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ))
 private example :
     BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 2) (1 / 2) 0 ∧
     BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 2) (1 / 2) 1 ∧
-    (0 : ℝ) ≠ 1 :=
-  ⟨⟨Submodule.zero_mem _, by norm_num⟩, ⟨Submodule.subset_span rfl, by norm_num⟩, zero_ne_one⟩
+    CVP.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 2) 0 ∧
+    CVP.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 2) 1 ∧
+    (0 : ℝ) ≠ 1 := by
+  have h0 : BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 2) (1 / 2) 0 :=
+    ⟨Submodule.zero_mem _, by norm_num⟩
+  have h1 : BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 2) (1 / 2) 1 :=
+    ⟨Submodule.subset_span rfl, by norm_num⟩
+  have hmin : 2 * (1 / 2 : ℝ) ≤ minimum (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) := by
+    rw [minimum_span_one]
+    norm_num
+  exact ⟨h0, h1, h0.cvp_of_le_half_minimum hmin, h1.cvp_of_le_half_minimum hmin, zero_ne_one⟩
 
 private example :
     ∀ x y, BDD.IsSolution (Submodule.span ℤ ({(1 : ℝ)} : Set ℝ)) (1 / 3) (1 / 4) x →
@@ -298,51 +194,6 @@ private example :
     rw [minimum_span_one]
     norm_num
   exact fun _ _ hx hy => BDD.unique_of_lt_half_minimum hmin hx hy
-
-private example : DGS.IsValidParam (fun _ : Submodule ℤ ℝ => (2 : ℝ)) ⊥ 3 :=
-  ⟨by norm_num, by norm_num⟩
-
-private example : ¬ DGS.IsValidParam (fun _ : Submodule ℤ ℝ => (2 : ℝ)) ⊥ 1 := by
-  intro h
-  linarith [h.param_le]
-
-private example : ¬ DGS.IsValidParam (fun _ : Submodule ℤ ℝ => (0 : ℝ)) ⊥ 0 := by
-  intro h
-  linarith [h.pos]
-
-private example (inp : BDDInput) :
-    BDDInput.enc inp = BDDInput.encFields (inp.secParam, inp.basisB, inp.target, inp.distSq) :=
-  BDDInput.enc_apply inp
-
-private example (inp : GapSVPInput) :
-    GapSVPInput.enc inp = GapSVPInput.encFields (inp.secParam, inp.basisB, inp.distSq) :=
-  GapSVPInput.enc_apply inp
-
-private example (inp : DGSInput) :
-    DGSInput.enc inp = DGSInput.encFields (inp.secParam, inp.basisB, inp.widthSq) :=
-  DGSInput.enc_apply inp
-
-private example :
-    BDDInput.enc ⟨1, ⟨1, 1, [[1]]⟩, [1 / 2], 1 / 4⟩ ≠
-      BDDInput.enc ⟨1, ⟨1, 1, [[1]]⟩, [1 / 2], 1 / 9⟩ := by
-  intro h
-  have heq := BDDInput.enc.injective h
-  have hq : (1 / 4 : ℚ) = 1 / 9 := congrArg BDDInput.distSq heq
-  norm_num at hq
-
-private example :
-    GapSVPInput.enc ⟨1, ⟨1, 1, [[1]]⟩, 1⟩ ≠ GapSVPInput.enc ⟨2, ⟨1, 1, [[1]]⟩, 1⟩ := by
-  intro h
-  have heq := GapSVPInput.enc.injective h
-  have hs : (1 : ℕ) = 2 := congrArg GapSVPInput.secParam heq
-  omega
-
-private example :
-    DGSInput.enc ⟨1, ⟨1, 1, [[1]]⟩, 4⟩ ≠ DGSInput.enc ⟨1, ⟨1, 1, [[1]]⟩, 9⟩ := by
-  intro h
-  have heq := DGSInput.enc.injective h
-  have hw : (4 : ℚ) = 9 := congrArg DGSInput.widthSq heq
-  norm_num at hw
 
 end Examples
 

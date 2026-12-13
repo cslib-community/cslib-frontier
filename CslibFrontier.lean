@@ -1965,6 +1965,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTI
 public import CslibFrontier.DataStructure.BTree.Rank
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.BitMatrixPrinter
+public import CslibFrontier.Foundations.Probability.Gaussian.DiscreteShift
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceMCA
 public import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
