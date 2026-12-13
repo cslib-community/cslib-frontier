@@ -253,4 +253,45 @@ example :
       (some none)).join = some false
     rw [readVerdict.withRejectingChoice_replay_false]; rfl
 
+private def wrapChooseVerdict : NondeterministicQueryMachine (Option Bool ⊕ Option Bool) where
+  init := .inl chooseVerdict.init
+  query
+    | .inl s => chooseVerdict.query s
+    | .inr _ => 0
+  next := fun ⟨state, read, choice⟩ =>
+    match state with
+    | .inl s =>
+      if chooseVerdict.halted s then .inr (if choice then none else s)
+      else .inl (chooseVerdict.next (s, read, choice))
+    | .inr out => .inr out
+  halted := Sum.isRight
+  accept
+    | .inr (some b) => b
+    | _ => false
+
+/-- `replay_call` splits every selector prefix of a wrapped same-input call into either a
+wrapped callee replay or a continuation after a first-halting prefix and return selector. -/
+example (bits : List Bool) :
+    (wrapChooseVerdict.replay [] bits (.inl none) = .inl (chooseVerdict.replay [] bits none)) ∨
+      wrapChooseVerdict.replay [] bits (.inl none) = .inr none ∨
+      ∃ callBits b, chooseVerdict.FirstHalting [] callBits none ∧
+        chooseVerdict.replay [] callBits none = some b ∧
+        wrapChooseVerdict.replay [] bits (.inl none) = .inr (some b) := by
+  refine wrapChooseVerdict.replay_call chooseVerdict [] Sum.inl
+    (fun st => st = .inl (chooseVerdict.replay [] bits none) ∨ st = .inr none ∨
+      ∃ callBits b, chooseVerdict.FirstHalting [] callBits none ∧
+        chooseVerdict.replay [] callBits none = some b ∧ st = .inr (some b))
+    (fun s bit hl => by
+      simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
+        wrapChooseVerdict, hl])
+    none bits (Or.inl rfl) fun callBits bit rest _ hfirst => ?_
+  rw [show wrapChooseVerdict.step [] (.inl (chooseVerdict.replay [] callBits none)) bit =
+      .inr (if bit then none else chooseVerdict.replay [] callBits none) by
+    simp [NondeterministicQueryMachine.step, wrapChooseVerdict, hfirst.1],
+    wrapChooseVerdict.replay_of_halted [] rfl]
+  cases bit
+  · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hfirst.1
+    exact Or.inr (Or.inr ⟨callBits, b, hfirst, hb, by simp [hb]⟩)
+  · exact Or.inr (Or.inl rfl)
+
 end CslibFrontierTests.NondeterministicQueryMachine
