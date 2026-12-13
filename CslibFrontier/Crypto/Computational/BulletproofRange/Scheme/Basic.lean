@@ -13,14 +13,21 @@ public import CslibFrontier.Crypto.Protocols.BulletproofRange
 /-!
 # Word-Level Bulletproofs Range Proof: Base Types and Vector-Relation Embeddings
 
-Core word-level data types and `IsVectorRelation` embeddings for the Bulletproofs range proof
-over a `PrimeOrderGroupFamily`:
+Core word-level data types, `enc_structure` bit-string encodings, and unified `IsVectorRelation`
+embeddings for the Bulletproofs range proof (`CslibFrontier/Crypto/Protocols/BulletproofRange.lean`)
+over any `F : PrimeOrderGroupFamily`.
+
+## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.rangeParamsOfVec`: constructs algebraic range-proof
   `Params` from `F.generator d` and a flat vector of `2 * 2 ^ k + 2` generators
   `(gVec, hVec, h, u)`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.RangeIPALeafWord`: word-level IPA leaf carrying scalar
-  responses `(τx, μ, tHat)` and two `(w, tree)` IPA subtrees.
+* `Cslib.Crypto.PrimeOrderGroupFamily.RangeIPALeafWord`, `encRangeIPALeafWord`: word-level IPA
+  leaf carrying scalar responses `(τx, μ, tHat)` and two `(w, tree)` IPA subtrees, with its
+  bit-string encoding.
+
+## Main results
+
 * `Cslib.Crypto.PrimeOrderGroupFamily.isVectorRelation_of_blindOrBase`: embeds any non-trivial
   `IPABasisDecomp` relation on `(gVec, hVec, h)` or `(gVec, hVec, u)` into `IsVectorRelation`.
 -/
@@ -66,7 +73,7 @@ two scaling challenges `(w0, w1)`, and their corresponding `4 ^ k`-leaf `IPATree
   tree1 : IPATreeWord
   deriving DecidableEq
 
-/-- Prefix-free encoding of `RangeIPALeafWord`. -/
+/-- Bit-string encoding of `RangeIPALeafWord`. -/
 enc_structure encRangeIPALeafWord : RangeIPALeafWord where
   τx : encNat,
   μ : encNat,
@@ -92,7 +99,6 @@ theorem isVectorRelation_of_blindOrBase (d : F.Desc) {k : ℕ}
     F.IsVectorRelation d gens
       ⟨0, dec.toWord.a ++ dec.toWord.b ++
         if isBase then [0, dec.toWord.z] else [dec.toWord.z, 0]⟩ := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   set ab : List ℕ := dec.toWord.a ++ dec.toWord.b
   set tail : List ℕ := if isBase then [0, dec.toWord.z] else [dec.toWord.z, 0]
   set w : List ℕ := ab ++ tail

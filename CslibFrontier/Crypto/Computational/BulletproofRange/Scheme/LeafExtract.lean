@@ -8,27 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Word-Level Bulletproofs Range Proof: Modular Vector Arithmetic and IPA Leaf Extractor
+# Word-Level Bulletproofs Range Proof: IPA Leaf Extractor
 
-Pure-scalar modular vector helpers and the word-level IPA leaf extractor
-`Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractLeafWord`, realizing the leaf-level extraction step
-of `Cslib.Crypto.Protocols.BulletproofRange.Tree.extractIPA` over any `F : PrimeOrderGroupFamily`.
+Word-level IPA leaf extractor `Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractLeafWord`, realizing
+the leaf-level extraction step of `Cslib.Crypto.Protocols.BulletproofRange.Tree.extractIPA` over any
+`F : PrimeOrderGroupFamily`.
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.powVecWord`, `vecSubMod`, `vecMulMod`: word-level modular
-  vector arithmetic consumed by leaf extraction (reusing `subModNat` and `decompIsNonzeroWord` from
-  `BulletproofIPA.Scheme.Extract`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractLeafWord`: extracts either a vector opening
   `IPAWitnessWord` or a `(gVec, hVec, u)` `VectorRelWord` from a single `RangeIPALeafWord` by
   running `ipaExtractTreeWord` on its two `4 ^ k`-leaf IPA trees and checking the scaling
-  discrepancy.
+  discrepancy (using the shared modular arithmetic `subModNat`, `vecSubMod`, `vecMulMod`, and
+  `powVecWord` from `DiscreteLog.WordArithmetic`).
 
 ## Main results
 
@@ -43,75 +39,6 @@ public section
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Turing.MultiTapeTM Protocols.BulletproofIPA Protocols.BulletproofRange
-
-/-! ### Pure-scalar modular vector arithmetic -/
-
-/-- Geometric power vector `[c^0 mod q, c^1 mod q, ..., c^(len - 1) mod q]`. -/
-@[expose] def powVecWord (q len c : ℕ) : List ℕ :=
-  (List.range len).map fun i => powMod q c i
-
-/-- Entrywise modular subtraction of natural-number lists. -/
-@[expose] def vecSubMod (q : ℕ) (u v : List ℕ) : List ℕ :=
-  (u.zip v).map fun p => subModNat q p.1 p.2
-
-/-- Entrywise modular multiplication of natural-number lists. -/
-@[expose] def vecMulMod (q : ℕ) (u v : List ℕ) : List ℕ :=
-  (u.zip v).map fun p => (p.1 * p.2) % q
-
-/-- `powVecWord` is uniformly computable in polynomial time (with `len` in unary). -/
-@[fun_prop] theorem computableInPolyTime_powVecWord {α : Type} {enc : α ↪ List Bool}
-    {q len c : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (hlen : ComputableInPolyTime len enc encUnary)
-    (hc : ComputableInPolyTime c enc encNat) :
-    ComputableInPolyTime (fun a => powVecWord (q a) (len a) (c a)) enc (encList encNat) :=
-  ComputableInPolyTime.mapWith (encP := encProd encNat encNat) (encA := encNat) (encB := encNat)
-    (f := fun p => powMod p.1.1 p.1.2 p.2)
-    (computableInPolyTime_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt))
-    (hq.prod hc) (ComputableInPolyTime.range_binary.comp hlen)
-
-/-- `vecSubMod` is uniformly computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_vecSubMod {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {u v : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (hu : ComputableInPolyTime u enc (encList encNat))
-    (hv : ComputableInPolyTime v enc (encList encNat)) :
-    ComputableInPolyTime (fun a => vecSubMod (q a) (u a) (v a)) enc (encList encNat) := by
-  realize_ppt [vecSubMod]
-
-/-- `vecMulMod` is uniformly computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_vecMulMod {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {u v : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (hu : ComputableInPolyTime u enc (encList encNat))
-    (hv : ComputableInPolyTime v enc (encList encNat)) :
-    ComputableInPolyTime (fun a => vecMulMod (q a) (u a) (v a)) enc (encList encNat) := by
-  realize_ppt [vecMulMod]
-
-/-- For nonzero `q`, `powVecWord q len c` encodes `(c : ZMod q) ^ i`. -/
-theorem powVecWord_ofFn {q : ℕ} [NeZero q] (len c : ℕ) :
-    powVecWord q len c = List.ofFn fun i : Fin len => ((c : ZMod q) ^ (i : ℕ)).val := by
-  refine List.ext_getElem (by simp [powVecWord]) fun i hi _ => ?_
-  have hcast := natCast_powMod (NeZero.ne q) c i
-  have hv := congrArg ZMod.val hcast
-  have hlt : powMod q c i < q := by
-    rw [powMod_of_ne_zero (NeZero.ne q)]
-    exact Nat.mod_lt _ (NeZero.pos q)
-  rw [ZMod.val_natCast_of_lt hlt] at hv
-  simpa only [powVecWord, List.getElem_map, List.getElem_range, List.getElem_ofFn] using hv
-
-/-- `vecSubMod` matches pointwise subtraction on `Fin n → ZMod q`. -/
-theorem vecSubMod_ofFn {q n : ℕ} [NeZero q] (u v : Fin n → ZMod q) :
-    vecSubMod q (List.ofFn fun i => (u i).val) (List.ofFn fun i => (v i).val) =
-      List.ofFn fun i => (u i - v i).val := by
-  refine List.ext_getElem (by simp [vecSubMod]) fun i _ hi => ?_
-  simp only [List.length_ofFn] at hi
-  simp [vecSubMod, subModNat_cast]
-
-/-- `vecMulMod` matches pointwise multiplication on `Fin n → ZMod q`. -/
-theorem vecMulMod_ofFn {q n : ℕ} (u v : Fin n → ZMod q) :
-    vecMulMod q (List.ofFn fun i => (u i).val) (List.ofFn fun i => (v i).val) =
-      List.ofFn fun i => (u i * v i).val := by
-  refine List.ext_getElem (by simp [vecMulMod]) fun i _ hi => ?_
-  simp only [List.length_ofFn] at hi
-  simp [vecMulMod, ZMod.val_mul]
 
 /-! ### Word-level IPA leaf extractor -/
 
@@ -177,7 +104,7 @@ private theorem computableInPolyTime_splitDiscWord {α : Type} {enc : α ↪ Lis
       enc encIPABasisDecompWord :=
   encIPABasisDecompWord_mk_polyTime (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
-/-- `rangeExtractLeafWord` is uniformly computable in polynomial time. -/
+/-- `rangeExtractLeafWord` is uniformly computable in polynomial time (with `len` in unary). -/
 @[fun_prop]
 theorem computableInPolyTime_rangeExtractLeafWord {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {len y : α → ℕ} {lf : α → RangeIPALeafWord}
@@ -225,7 +152,6 @@ private theorem liftIpaGensWord_toWord (d : F.Desc) {k : ℕ}
     (rel : DLRelation (pp.ipaGens y w)) :
     liftIpaGensWord (F.order d) (2 ^ k) y.val.val w.val.val rel.coeffs.toWord =
       (liftIpaGens pp rel).coeffs.toWord := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hyi : (invModNat (F.order d) y.val.val : ZMod (F.order d)) = (y⁻¹ : _).val := by
     rw [invModNat_unit_val (F.prime_order d), ZMod.natCast_zmod_val]
   refine IPABasisDecompWord.ext ?_ ?_ ?_
@@ -243,7 +169,6 @@ private theorem splitDiscWord_toWord (d : F.Desc) {k : ℕ}
     splitDiscWord (F.order d) (2 ^ k) y.val.val w₀.val.val w₁.val.val tHat.val
         v₀.toWord v₁.toWord =
       (splitDisc y w₀ w₁ tHat v₀ v₁).toWord := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hyi : (invModNat (F.order d) y.val.val : ZMod (F.order d)) = (y⁻¹ : _).val := by
     rw [invModNat_unit_val (F.prime_order d), ZMod.natCast_zmod_val]
   have hdot (v : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
@@ -259,13 +184,11 @@ private theorem splitDiscWord_toWord (d : F.Desc) {k : ℕ}
   · simp only [splitDiscWord, splitDisc, IPABasisDecomp.toWord, hdot, subModNat_cast,
       ← ZMod.val_mul]
 
-private theorem dlRelation_coeffs_ne_zero {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
-    {n : ℕ} {gens : IPAGens F G n} (rel : DLRelation gens) : rel.coeffs ≠ ⟨0, 0, 0⟩ := by
+private theorem dlRelation_coeffs_ne_zero {F G : Type*} [CommSemiring F] [AddCommGroup G]
+    [Module F G] {n : ℕ} {gens : IPAGens F G n} (rel : DLRelation gens) :
+    rel.coeffs ≠ ⟨0, 0, 0⟩ := by
   intro h0
-  rcases rel.nontrivial with ⟨i, hi⟩ | ⟨i, hi⟩ | hz
-  · exact hi (by simp [h0])
-  · exact hi (by simp [h0])
-  · exact hz (by simp [h0])
+  rcases rel.nontrivial with ⟨i, hi⟩ | ⟨i, hi⟩ | hi <;> exact hi (by simp [h0])
 
 /-- Soundness specification of `rangeExtractLeafWord`: on an accepting `IPALeaf`, an `.inl` output
 encodes a valid vector opening `pp.OpensVec`, and an `.inr` output satisfies `IsVectorRelation`. -/
@@ -280,7 +203,6 @@ theorem rangeExtractLeafWord_spec (d : F.Desc) {k : ℕ}
       ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ k),
         w.toWord = wWord ∧ (F.rangeParamsOfVec d k gens).OpensVec P y tHat w
     | .inr relWord => F.IsVectorRelation d gens relWord := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   set pp := F.rangeParamsOfVec d k gens
   dsimp only [rangeExtractLeafWord]
   cases hr0 : F.ipaExtractTreeWord d ((lf.tree 0).toWord F d) with
@@ -319,8 +241,7 @@ theorem rangeExtractLeafWord_spec (d : F.Desc) {k : ℕ}
 /-! ### Inline non-vacuity witnesses -/
 
 /-- Non-vacuity of `rangeExtractLeafWord_spec` on a `k = 0` honest accepting `IPALeaf`, together
-with concrete `powVecWord` evaluation and the `ComputableInPolyTime` certificate for
-`rangeExtractLeafWord`. -/
+with the `ComputableInPolyTime` certificate for `rangeExtractLeafWord`. -/
 private example (F : PrimeOrderGroupFamily) (d : F.Desc)
     (gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d) (y w0 w1 : (ZMod (F.order d))ˣ) (hw : w0 ≠ w1)
     (a b : ZMod (F.order d)) :
@@ -329,13 +250,12 @@ private example (F : PrimeOrderGroupFamily) (d : F.Desc)
     let lf : IPALeaf (ZMod (F.order d)) (F.Carrier d) 0 :=
       ⟨fun i => if i = 0 then w0 else w1, by simpa using hw, fun _ => .leaf a b⟩
     pp.IPALeafAccepts P y (a * b) lf ∧
-    powVecWord 7 3 3 = [1, 3, 2] ∧
     ComputableInPolyTime
       (fun p : F.Desc × ℕ × ℕ × RangeIPALeafWord =>
         F.rangeExtractLeafWord p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd F.encDesc (encProd encUnary (encProd encNat encRangeIPALeafWord)))
       (encSum encIPAWitnessWord encVectorRelWord) := by
-  refine ⟨fun i => ?_, rfl,
+  refine ⟨fun i => ?_,
     F.computableInPolyTime_rangeExtractLeafWord (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt)⟩
   have hsum {α : Type} [AddCommMonoid α] (f : Fin (2 ^ 0) → α) : ∑ j, f j = f 0 :=
