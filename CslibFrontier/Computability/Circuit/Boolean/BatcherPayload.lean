@@ -80,7 +80,8 @@ private theorem recordWire_collect {n a b t u r : ℕ}
   funext i j
   cases i using Fin.addCases
   all_goals
-    simp [recordWire, collect, layout, Circuit.wiringOn, Circuit.append, Function.comp_def,
+    simp [recordWire, collect, collectWiring,
+      layout, Circuit.wiringOn, Circuit.append, Function.comp_def,
       Program.appendedWire_toNat, Circuit.appendWireCode_input,
       -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
@@ -142,7 +143,7 @@ private theorem payload_chain_gates {n a b t u r : ℕ}
     (payload (chain first second)).code.1 =
       ((payload second).comp (payload first)).code.1 := by
   rw [payload_code]
-  unfold chain
+  unfold chain chainWiring
   rw [Circuit.code_comp]
   change (((Circuit.id signature (a * 2)).parallel second).comp first).code.1 ++
     ((Circuit.wiringOn signature _ _ _).code.1.map _) = _
@@ -165,7 +166,7 @@ private theorem recordWire_chain {n a b t u r : ℕ}
     recordWire (chain first second) i j =
       ((((Circuit.id signature (a * 2)).parallel second).comp first).outputs
         (Fin.natAdd (a * 2) (Fin.natAdd (b * 2) (finProdFinEquiv (i, j))))).toNat := by
-  simp [recordWire, chain, layout, Circuit.wiringOn, Function.comp_def,
+  simp [recordWire, chain, chainWiring, layout, Circuit.wiringOn, Function.comp_def,
     -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
 private theorem liftedOutput {a n o : ℕ} (c : Circuit signature n o) (i : Fin o) :
@@ -214,7 +215,8 @@ theorem payload_collect {n a b t u r : ℕ}
     (payload (collect left right)).code = ((payload left).append (payload right)).code := by
   have hg : (payload (collect left right)).code.1 =
       ((payload left).append (payload right)).code.1 := by
-    simp [payload_code, collect, Circuit.wiringOn, Circuit.code_comp, Circuit.code_wiring,
+    simp [payload_code, collect, collectWiring,
+      Circuit.wiringOn, Circuit.code_comp, Circuit.code_wiring,
       Circuit.compCode, Circuit.code_append, Circuit.appendCode]
   apply Prod.ext hg
   apply List.ext_getElem (by simp [Circuit.code, Nat.add_mul])
