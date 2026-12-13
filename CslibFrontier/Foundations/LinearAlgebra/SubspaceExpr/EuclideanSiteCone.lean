@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
-public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Foundations.Geometry.CAT0.Geodesic
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierValue
 
@@ -19,38 +18,19 @@ The cone distance law determines the distance between any two points on a ray.
 It gives continuous multiplicative dilations, and inside the unit interval those
 dilations are exactly the CAT(0) geodesic from the tip. The supplier interface
 takes real scalars, so its dilation at a negative argument uses the absolute value.
+
+## Main definitions
+
+* `Cslib.CAT0.EuclideanCone.toSiteCone` converts a Euclidean cone into a supplier site cone.
+
+## Main results
+
+* `Cslib.CAT0.EuclideanCone.toSiteCone_geo` identifies its interpolation on the unit interval.
 -/
 
 public section
 
 namespace Cslib.CAT0.EuclideanCone
-
-section
-
-variable {Y : Type*} [PseudoMetricSpace Y] (C : EuclideanCone Y)
-
-/-- Two points of a dilation ray are separated by the difference of scales times its radius. -/
-theorem dist_dilate_ray {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (y : Y) :
-    dist (C.dilate s y) (C.dilate t y) = |s - t| * dist C.tip y := by
-  apply (pow_left_inj₀ dist_nonneg (mul_nonneg (abs_nonneg _) dist_nonneg) two_ne_zero).mp
-  rw [C.dist_dilate_sq t ht, C.dist_tip_dilate hs, C.pairing_dilate_left hs,
-    pairing_self]
-  simp only [mul_pow, sq_abs]
-  ring
-
-/-- Adjoining real Hilbert coordinates preserves the Euclidean cone distance law. -/
-@[expose] noncomputable def withHilbert (H : Type*) [NormedAddCommGroup H] [InnerProductSpace ℝ H] :
-    EuclideanCone (WithLp 2 (Y × H)) where
-  tip := WithLp.toLp 2 (C.tip, 0)
-  dilate t x := WithLp.toLp 2 (C.dilate t x.fst, t • x.snd)
-  dist_dilate_sq t ht x y := by
-    simp only [pairing, WithLp.prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd,
-      C.dist_dilate_sq t ht, dist_zero_left]
-    rw [dist_eq_norm x.snd, dist_eq_norm x.snd, norm_sub_sq_real, norm_sub_sq_real,
-      real_inner_smul_right, norm_smul, Real.norm_eq_abs, abs_of_nonneg ht]
-    ring
-
-end
 
 variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
 
