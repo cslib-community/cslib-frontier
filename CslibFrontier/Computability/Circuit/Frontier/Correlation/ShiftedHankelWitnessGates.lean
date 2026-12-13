@@ -317,10 +317,7 @@ private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
     rw [read_count D, Finset.coe_univ]
     rfl
   obtain ⟨Q, hconn, hβ, hcard⟩ := Multigraph.CappedCompression.exists_unit_quotient
-    (G := D.toMultigraph) (Compiler.connected c) Compiler.loopless
-    (Compiler.maxDegreeLE le_rfl hfan) hsite (by
-      rw [hsum]
-      omega)
+    (G := D.toMultigraph) (Compiler.connected c) (Compiler.maxDegreeLE le_rfl hfan) hsite
   rw [hsum] at hcard
   have hV : Q.quotient.cycleRank + Nat.card Q.blocks ≤ 32 * n := by
     have hk0 := Nat.mul_le_mul_right k (show 1 ≤ 600000 * d by omega)
@@ -490,7 +487,7 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d)
     exact H.trans (by linarith)
   have hmB : M ≤ m * 2 ^ b := hm.trans (Nat.le_mul_of_pos_right _ (by positivity))
   obtain ⟨L, hL, hw⟩ := hM _ hmB k w _ c.multiarySize σ I Acc c hfan
-    (hcycle.trans (by omega)) hs hk ha hhalf (lt_of_not_ge hr)
+    hcycle hs hk ha hhalf (lt_of_not_ge hr)
   let D := Fin.castAdd k ⁻¹' A.readIn L
   have hc : D.ncard + Dᶜ.ncard = m * 2 ^ b := (ncard_add_ncard_compl D).trans (Nat.card_fin _)
   change D.ncard = m * 2 ^ b / 2 at hL
