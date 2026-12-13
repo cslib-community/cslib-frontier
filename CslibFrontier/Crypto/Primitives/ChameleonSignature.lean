@@ -83,8 +83,6 @@ both generically over any typed `ChameleonHash` and `Signature.Scheme` and compu
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigAdapt`: fair-coin word-level DL chameleon signing,
   verification, and polynomial-time online–offline adaptation.
 * `Cslib.Crypto.ChameleonSignature.dlChameleonSigEufCmaGame`,
-  `Cslib.Crypto.ChameleonSignature.dlChameleonPairOracle`,
-  `Cslib.Crypto.ChameleonSignature.dlChameleonBaseHandler`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigToBaseForger`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigToCollisionFinder`: fair-coin adaptive EUF-CMA
   game and its certified PPT base-signature and chameleon-collision reductions.
@@ -262,7 +260,7 @@ returns `encProd encBits encBits (r.bits, σ)`. -/
 `(rWord, σ)` from `sig`, checks that `m` and `rWord` are canonical modulo `F.order d`, and verifies
 `σ` on `F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)` under `S.verify spk`. -/
 @[expose] def dlChameleonSigVerify (d : F.Desc) (encPk spk m sig : List Bool) : Bool :=
-  let pair := pairWordDecoder.decode sig
+  let pair := (Decoder.bits.pair Decoder.bits).decode sig
   F.validPedersenMessageBool d m && F.validPedersenMessageBool d pair.1 &&
     S.verify spk (F.encodePedersenCommit (d, encPk, ofBits m, ofBits pair.1)) pair.2
 
@@ -270,7 +268,7 @@ returns `encProd encBits encBits (r.bits, σ)`. -/
 computes `r' = dlChameleonForgeNat (F.order d) (ofBits td) (ofBits m₀) (ofBits r₀Word) (ofBits m)`,
 returning `encProd encBits encBits (r'.bits, σ₀)` with zero calls to `S.sign`. -/
 @[expose] def dlChameleonSigAdapt (d : F.Desc) (td m₀ m sig : List Bool) : List Bool :=
-  let pair := pairWordDecoder.decode sig
+  let pair := (Decoder.bits.pair Decoder.bits).decode sig
   let r' := dlChameleonForgeNat (F.order d) (ofBits td) (ofBits m₀) (ofBits pair.1) (ofBits m)
   encProd encBits encBits (r'.bits, pair.2)
 
@@ -282,7 +280,7 @@ theorem dlChameleonSigVerify_encProd (d : F.Desc) (encPk spk m rWord σ : List B
       (F.validPedersenMessageBool d m && F.validPedersenMessageBool d rWord &&
         S.verify spk (F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)) σ) := by
   unfold dlChameleonSigVerify
-  rw [pairWordDecoder.decode_enc]
+  rw [(Decoder.bits.pair Decoder.bits).decode_enc]
 
 /-- Adaptation on an `encProd encBits encBits`-encoded `(r₀Word, σ₀)` signature replaces `r₀Word` by
 the canonical bits of `dlChameleonForgeNat` while keeping `σ₀` unchanged. -/
@@ -292,7 +290,7 @@ theorem dlChameleonSigAdapt_encProd (d : F.Desc) (td m₀ m r₀Word σ₀ : Lis
         ((dlChameleonForgeNat (F.order d) (ofBits td) (ofBits m₀) (ofBits r₀Word)
           (ofBits m)).bits, σ₀) := by
   unfold dlChameleonSigAdapt
-  rw [pairWordDecoder.decode_enc]
+  rw [(Decoder.bits.pair Decoder.bits).decode_enc]
 
 /-- `dlChameleonSigSign` is uniformly strict PPT on computed inputs. -/
 @[program_certificate, fun_prop]
@@ -351,7 +349,7 @@ theorem dlChameleonSigVerify_sign {n : ℕ} {d : F.Desc} {encPk spk ssk m sig : 
   have hrm : F.ValidPedersenMessage d r.bits :=
     ⟨by simpa [ofBits_bits] using hrlt, by simp [ofBits_bits]⟩
   unfold dlChameleonSigVerify
-  rw [pairWordDecoder.decode_enc]
+  rw [(Decoder.bits.pair Decoder.bits).decode_enc]
   simp [validPedersenMessageBool_eq_true_iff, hm, hrm, ofBits_bits, hv]
 
 /-- Word-level trapdoor / online–offline adaptation preserves verification on canonical messages
@@ -366,19 +364,19 @@ theorem dlChameleonSigVerify_adapt {d : F.Desc} {pk : F.Carrier d} {td spk m₀ 
   simp only [Bool.and_eq_true] at hver
   obtain ⟨⟨_, _⟩, hSver⟩ := hver
   unfold dlChameleonSigAdapt
-  rw [pairWordDecoder.decode_enc]
+  rw [(Decoder.bits.pair Decoder.bits).decode_enc]
   dsimp only
   set r' := dlChameleonForgeNat (F.order d) (ofBits td) (ofBits m₀)
-    (ofBits (pairWordDecoder.decode sig).1) (ofBits m)
+    (ofBits ((Decoder.bits.pair Decoder.bits).decode sig).1) (ofBits m)
   have hr'lt : r' < F.order d := Nat.mod_lt _ (F.prime_order d).pos
   have hr'm : F.ValidPedersenMessage d r'.bits :=
     ⟨by simpa [ofBits_bits] using hr'lt, by simp [ofBits_bits]⟩
   have hhash : F.encodePedersenCommit (d, F.encode d pk, ofBits m, ofBits r'.bits) =
       F.encodePedersenCommit
-        (d, F.encode d pk, ofBits m₀, ofBits (pairWordDecoder.decode sig).1) := by
+        (d, F.encode d pk, ofBits m₀, ofBits ((Decoder.bits.pair Decoder.bits).decode sig).1) := by
     simp only [encodePedersenCommit_encode, ofBits_bits, r', dlChameleonForgeNat_cast]
     exact congrArg (F.encode d) ((F.dlChameleonHash d).hash_forge hvalid (ofBits m₀)
-      (ofBits (pairWordDecoder.decode sig).1) (ofBits m))
+      (ofBits ((Decoder.bits.pair Decoder.bits).decode sig).1) (ofBits m))
   rw [hhash, Bool.and_eq_true, Bool.and_eq_true]
   exact ⟨⟨(F.validPedersenMessageBool_eq_true_iff _ _).mpr hm,
     (F.validPedersenMessageBool_eq_true_iff _ _).mpr hr'm⟩, hSver⟩
@@ -408,7 +406,7 @@ theorem advantage_dlChameleonSigAdapt_sign_le (n : ℕ) (d : F.Desc)
     refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
     simp only [encodePedersenCommit_encode, dlChameleonHash]
     refine PMF.bind_congr_on_support _ _ _ fun σ _ => ?_
-    rw [pairWordDecoder.decode_enc]
+    rw [(Decoder.bits.pair Decoder.bits).decode_enc]
     simp only [ofBits_bits, dlChameleonForgeNat_eq_val, ZMod.natCast_zmod_val]
   have hR :
       (ProbComp.eval (dlChameleonSigSign F S n d (F.encode d pk) ssk m)).bind D =
@@ -442,9 +440,7 @@ canonical queries via `SignatureScheme.signingOracleOn`, and accepts fresh verif
   let ((mStar, sigStar), queried) := out
   return !queried.contains mStar && dlChameleonSigVerify F S d encPk sigKeys.1 mStar sigStar
 
-/-- Pair-logging signing oracle for the DL chameleon collision reduction: answers each canonical
-query `m` with a fresh signature `(r.bits, σ)` and records `(m, r.bits)` in the log. -/
-@[expose] noncomputable def dlChameleonPairOracle (n : ℕ) (d : F.Desc) (encPk ssk : List Bool)
+private noncomputable def dlChameleonPairOracle (n : ℕ) (d : F.Desc) (encPk ssk : List Bool)
     (request : Unit × List Bool) :
     StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
   fun log =>
@@ -455,12 +451,10 @@ query `m` with a fresh signature `(r.bits, σ)` and records `(m, r.bits)` in the
     else
       return ([], log)
 
-/-- Extract a candidate colliding input pair `(enc(m*, r*), enc(m, r))` for `F.dlChameleonWordHash`
-from a pair-logged execution `((m*, sig*), log)`. -/
-@[expose] def dlChameleonCollisionOf (d : F.Desc) (encPk : List Bool)
+private def dlChameleonCollisionOf (d : F.Desc) (encPk : List Bool)
     (out : (List Bool × List Bool) × List (List Bool × List Bool)) : List Bool × List Bool :=
   let ((mStar, sigStar), log) := out
-  let (rStar, _) := pairWordDecoder.decode sigStar
+  let (rStar, _) := (Decoder.bits.pair Decoder.bits).decode sigStar
   let digestStar := F.encodePedersenCommit (d, encPk, ofBits mStar, ofBits rStar)
   let found := (log.find? fun p =>
     F.encodePedersenCommit (d, encPk, ofBits p.1, ofBits p.2) == digestStar).getD ([], [])
@@ -468,7 +462,7 @@ from a pair-logged execution `((m*, sig*), log)`. -/
 
 /-- **Collision-finding reduction** from a DL chameleon signature `Forger` to a
 `CollisionFinderFor (F.Desc × List Bool)` against `F.dlChameleonWordHash`. -/
-@[expose] noncomputable def dlChameleonSigToCollisionFinder (adversary : Forger) :
+noncomputable def dlChameleonSigToCollisionFinder (adversary : Forger) :
     CollisionFinderFor (F.Desc × List Bool) :=
   fun n input => do
     let (d, encPk) := input
@@ -480,9 +474,7 @@ from a pair-logged execution `((m*, sig*), log)`. -/
       (adversary n pk)).run []
     return dlChameleonCollisionOf F d encPk out
 
-/-- Stateless open signing-oracle handler forwarding canonical chameleon hashes to an external
-`S`-signing oracle (truncating replies to `bound n digest.length`). -/
-@[expose] noncomputable def dlChameleonBaseHandler (bound : ℕ → ℕ → ℕ)
+private noncomputable def dlChameleonBaseHandler (bound : ℕ → ℕ → ℕ)
     (n : ℕ) (d : F.Desc) (encPk : List Bool) (request : Unit × List Bool) :
     StateT Unit (FunctionOracleComp Unit) (List Bool) :=
   fun _ =>
@@ -496,7 +488,7 @@ from a pair-logged execution `((m*, sig*), log)`. -/
 
 /-- **Base-signature reduction** from a DL chameleon signature `Forger` to an adaptive `Forger`
 against `S.eufCmaGame`. -/
-@[expose] noncomputable def dlChameleonSigToBaseForger (gen : ℕ → ProbComp F.Desc)
+noncomputable def dlChameleonSigToBaseForger (gen : ℕ → ProbComp F.Desc)
     (bound : ℕ → ℕ → ℕ) (adversary : Forger) : Forger :=
   fun n spk => do
     let d ← ProbOracleComp.sample (gen n)
@@ -508,22 +500,16 @@ against `S.eufCmaGame`. -/
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
         (dlChameleonBaseHandler F bound n d encPk))
       (adversary n pk)).run ()
-    let (rStar, σStar) := pairWordDecoder.decode sigStar
+    let (rStar, σStar) := (Decoder.bits.pair Decoder.bits).decode sigStar
     return (F.encodePedersenCommit (d, encPk, ofBits mStar, ofBits rStar), σStar)
 
 /-! #### Certified PPT witnesses for both reductions -/
 
-private theorem isPPTOn_run_dlChameleonPairOracle {adversary : Forger}
+/-- `dlChameleonSigToCollisionFinder` is uniformly strict PPT whenever `adversary` is oracle PPT. -/
+theorem isPPTOn_dlChameleonSigToCollisionFinder {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsPPTOn (encProd F.encDiscreteLogInput (encProd encBits encBits))
-      (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
-      (fun caller : (ℕ × F.Desc × List Bool) × (List Bool × List Bool) =>
-        let ((n, d, encPk), (spk, ssk)) := caller
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (dlChameleonPairOracle F S n d encPk ssk))
-          (adversary n (encProd encBits encBits (spk, encProd F.encDesc encBits (d, encPk))))).run
-          []) := by
+    IsPPTOn F.encDiscreteLogInput (encProd encBits encBits)
+      (fun p => dlChameleonSigToCollisionFinder F S adversary p.1 p.2) := by
   have _ := F.computableInPolyTime_encodePedersenCommit
   have _ := F.computableInPolyTime_validPedersenMessageBool
   have _ := F.computableInPolyTime_order
@@ -531,8 +517,7 @@ private theorem isPPTOn_run_dlChameleonPairOracle {adversary : Forger}
   have hordLen : ComputableInPolyTime
       (fun p : ((ℕ × F.Desc × List Bool) × (List Bool × List Bool)) × List Bool =>
         (encNat (F.order p.1.1.2.1)).length)
-      (encProd encCaller encBits) encUnary := by
-    realize_ppt
+      (encProd encCaller encBits) encUnary := by realize_ppt
   have hhandler : IsPPTOn
       (encHandlerCall encCaller (encFinEnum Unit) (encList (encProd encBits encBits)))
       (encProd encBits (encList (encProd encBits encBits)))
@@ -540,7 +525,7 @@ private theorem isPPTOn_run_dlChameleonPairOracle {adversary : Forger}
         dlChameleonPairOracle F S caller.1.1 caller.1.2.1 caller.1.2.2 caller.2.2 req log) := by
     unfold dlChameleonPairOracle
     realize_ppt
-  refine hadversary.on.run_interpret_preprocess_of_cons_le
+  have hrun := hadversary.on.run_interpret_preprocess_of_cons_le
     (input := encCaller) (operationEncoding := encFinEnum Unit)
     (entryEncoding := encProd encBits encBits)
     (handler := fun caller req log =>
@@ -551,55 +536,21 @@ private theorem isPPTOn_run_dlChameleonPairOracle {adversary : Forger}
     (initial := fun _ => [])
     (entryBound := fun caller w => 2 * w.length + (encNat (F.order caller.1.2.1)).length + 2)
     (by realize_ppt) hhandler (by realize_ppt)
+    (by have hordPoly := hordLen.polyBounded; growth_poly [hordPoly])
     (by
-      have hordPoly := hordLen.polyBounded
-      growth_poly [hordPoly]) ?_
-  intro caller req log result hres
-  rcases caller with ⟨⟨n, d, encPk⟩, ⟨spk, ssk⟩⟩
-  unfold dlChameleonPairOracle at hres
-  split_ifs at hres with hval
-  · supp_cases hres with ⟨r, hr, σ, _, rfl⟩
-    have hrlt := ProbComp.lt_of_mem_support_sampleModNat (F.prime_order d).pos hr
-    have hrlen : r.bits.length ≤ (encNat (F.order d)).length := by
-      simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.size_le_size hrlt.le
-    refine Or.inr ⟨(req.2, r.bits), rfl, ?_⟩
-    enc_len [hrlen]
-  · supp_cases hres
-    exact Or.inl rfl
-
-/-- `dlChameleonSigToCollisionFinder` is uniformly strict PPT whenever `adversary` is oracle PPT. -/
-theorem isPPTOn_dlChameleonSigToCollisionFinder {adversary : Forger}
-    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsPPTOn F.encDiscreteLogInput (encProd encBits encBits)
-      (fun p => dlChameleonSigToCollisionFinder F S adversary p.1 p.2) := by
-  have _ := F.computableInPolyTime_encodePedersenCommit
-  have hkg : IsPPTOn F.encDiscreteLogInput (encProd encBits encBits)
-      (fun p : ℕ × F.Desc × List Bool => S.keyGen p.1) :=
-    S.keyGen_ppt.preprocess (ComputableInPolyTime.fst _ _)
-  have hrun := isPPTOn_run_dlChameleonPairOracle F S hadversary
-  have hpost : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × List Bool) × (List Bool × List Bool)) ×
-          ((List Bool × List Bool) × List (List Bool × List Bool)) =>
-        dlChameleonCollisionOf F p.1.1.2.1 p.1.1.2.2 p.2)
-      (encProd (encProd F.encDiscreteLogInput (encProd encBits encBits))
-        (encProd (encProd encBits encBits) (encList (encProd encBits encBits))))
-      (encProd encBits encBits) := by
-    unfold dlChameleonCollisionOf
-    realize_ppt
-  let g : (ℕ × F.Desc × List Bool) → (List Bool × List Bool) →
-      ProbComp (List Bool × List Bool) := fun p keys => do
-    let out ←
-      (OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (dlChameleonPairOracle F S p.1 p.2.1 p.2.2 keys.2))
-        (adversary p.1 (encProd encBits encBits
-          (keys.1, encProd F.encDesc encBits (p.2.1, p.2.2))))).run []
-    pure (dlChameleonCollisionOf F p.2.1 p.2.2 out)
-  have hstep1 : IsPPTOn (encProd F.encDiscreteLogInput (encProd encBits encBits))
-      (encProd encBits encBits) (fun pair => g pair.1 pair.2) :=
-    hrun.bind_with hpost.isPPTOn
-  exact (hkg.bind_with (second := g) hstep1).congr fun ⟨n, d, encPk⟩ => by
-    simp [dlChameleonSigToCollisionFinder, g, pmf_norm]
+      rintro ⟨⟨n, d, encPk⟩, ⟨spk, ssk⟩⟩ req log result hres
+      unfold dlChameleonPairOracle at hres
+      split_ifs at hres with hval
+      · supp_cases hres with ⟨r, hr, σ, _, rfl⟩
+        have hrlt := ProbComp.lt_of_mem_support_sampleModNat (F.prime_order d).pos hr
+        have hrlen : r.bits.length ≤ (encNat (F.order d)).length := by
+          simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.size_le_size hrlt.le
+        refine Or.inr ⟨(req.2, r.bits), rfl, ?_⟩
+        enc_len [hrlen]
+      · supp_cases hres
+        exact Or.inl rfl)
+  unfold dlChameleonSigToCollisionFinder dlChameleonCollisionOf
+  realize_ppt
 
 /-- `dlChameleonSigToBaseForger` is uniformly strict oracle PPT whenever `gen` is PPT, `bound` is
 polynomial-time in unary, and `adversary` is oracle PPT. -/
@@ -694,16 +645,8 @@ private theorem eval_run_dlChameleonBaseHandler (n : ℕ) (d : F.Desc) (encPk ss
       ((), log.map fun p => F.encodePedersenCommit (d, encPk, ofBits p.1, ofBits p.2)))
     (step := by
       rintro ⟨⟨⟩, msg⟩ log
-      change PMF.map (fun x => (x.1, (), List.map
-          (fun p => F.encodePedersenCommit (d, encPk, ofBits p.1, ofBits p.2)) x.2))
-          (ProbComp.eval (dlChameleonPairOracle F S n d encPk ssk ((), msg) log)) =
-        PMF.map (fun res => (res.1.1, res.1.2, res.2))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-              (fun q' s' => ProbComp.eval (S.signingOracle ssk q' s')))
-            (dlChameleonBaseHandler F bound n d encPk ((), msg) ())).run
-              (log.map fun p =>
-                F.encodePedersenCommit (d, encPk, ofBits p.1, ofBits p.2)))
+      rw [show (dlChameleonBaseHandler F bound n d encPk ((), msg)).run () =
+        dlChameleonBaseHandler F bound n d encPk ((), msg) () from rfl]
       dsimp only [dlChameleonPairOracle, dlChameleonBaseHandler]
       split_ifs with hval
       · simp only [OracleComp.interpret_bind, OracleComp.interpret_map,
@@ -732,12 +675,9 @@ private theorem valid_mem_log_of_run_dlChameleonPairOracle (n : ℕ) (d : F.Desc
       program).run [])).support) :
     ∀ p ∈ log, F.validPedersenMessageBool d p.1 = true ∧
       F.validPedersenMessageBool d p.2 = true := by
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hmem
-  refine ProbOracleComp.runWith_invariant
-    (fun q s => ProbComp.eval (dlChameleonPairOracle F S n d encPk ssk q s))
-    (fun s => ∀ p ∈ s, F.validPedersenMessageBool d p.1 = true ∧
-      F.validPedersenMessageBool d p.2 = true)
-    ?_ program [] (by simp) res log hmem
+  refine ProbOracleComp.runWith_invariant _ (fun s => ∀ p ∈ s,
+    F.validPedersenMessageBool d p.1 = true ∧ F.validPedersenMessageBool d p.2 = true)
+    ?_ program [] (by simp) res log (by rwa [ProbOracleComp.eval_run_interpret_eq_runWith] at hmem)
   intro ⟨⟨⟩, msg⟩ s hs _ s' hstep
   dsimp only [dlChameleonPairOracle] at hstep
   split_ifs at hstep with hval
@@ -757,34 +697,26 @@ private theorem isCollisionFor_dlChameleonCollisionOf (n : ℕ) (d : F.Desc) (en
       F.validPedersenMessageBool d p.2 = true)
     (hfresh : !(log.map Prod.fst).contains mStar = true)
     (hmStar : F.validPedersenMessageBool d mStar = true)
-    (hrStar : F.validPedersenMessageBool d (pairWordDecoder.decode sigStar).1 = true)
+    (hrStar : F.validPedersenMessageBool d
+      ((Decoder.bits.pair Decoder.bits).decode sigStar).1 = true)
     (hfind : (log.find? fun p =>
       F.encodePedersenCommit (d, encPk, ofBits p.1, ofBits p.2) ==
         F.encodePedersenCommit (d, encPk, ofBits mStar,
-          ofBits (pairWordDecoder.decode sigStar).1)).isSome = true) :
+          ofBits ((Decoder.bits.pair Decoder.bits).decode sigStar).1)).isSome = true) :
     let pair := dlChameleonCollisionOf F d encPk ((mStar, sigStar), log)
     isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
       F.dlChameleonWordHash F.validDLChameleonInput n (d, encPk) pair.1 pair.2 = true := by
-  dsimp only
   obtain ⟨⟨m, r⟩, hmr⟩ := Option.isSome_iff_exists.mp hfind
-  have hmem : (m, r) ∈ log := List.mem_of_find?_eq_some hmr
-  have hdig : F.encodePedersenCommit (d, encPk, ofBits m, ofBits r) =
-      F.encodePedersenCommit (d, encPk, ofBits mStar,
-        ofBits (pairWordDecoder.decode sigStar).1) :=
-    beq_iff_eq.mp (List.find?_some (p := fun p : List Bool × List Bool =>
-      F.encodePedersenCommit (d, encPk, ofBits p.1, ofBits p.2) ==
-        F.encodePedersenCommit (d, encPk, ofBits mStar,
-          ofBits (pairWordDecoder.decode sigStar).1)) hmr)
-  have hnotmem : mStar ∉ log.map Prod.fst := by
-    simpa [List.contains_iff_mem] using hfresh
+  have hmem := List.mem_of_find?_eq_some hmr
+  have hdig := List.find?_some hmr
+  rw [beq_iff_eq] at hdig
+  have hnotmem : mStar ∉ log.map Prod.fst := by simpa [List.contains_iff_mem] using hfresh
   have hneMsg : mStar ≠ m := fun h => hnotmem (h ▸ List.mem_map_of_mem hmem)
-  have hne : encProd encBits encBits (mStar, (pairWordDecoder.decode sigStar).1) ≠
-      encProd encBits encBits (m, r) :=
-    fun h => hneMsg (congrArg Prod.fst ((encProd encBits encBits).injective h))
   obtain ⟨hm, hr⟩ := hlog (m, r) hmem
   simp only [dlChameleonCollisionOf, hmr, Option.getD_some, isCollisionFor_eq_true_iff,
     validDLChameleonInput_encProd, dlChameleonWordHash_encProd, Bool.and_eq_true]
-  exact ⟨⟨hmStar, hrStar⟩, ⟨hm, hr⟩, hne, hdig.symm⟩
+  exact ⟨⟨hmStar, hrStar⟩, ⟨hm, hr⟩,
+    fun h => hneMsg (congrArg Prod.fst ((encProd encBits encBits).injective h)), hdig.symm⟩
 
 private theorem eval_eufCmaGame_dlChameleonSigToBaseForger (gen : ℕ → ProbComp F.Desc)
     {bound : ℕ → ℕ → ℕ}
@@ -803,11 +735,12 @@ private theorem eval_eufCmaGame_dlChameleonSigToBaseForger (gen : ℕ → ProbCo
               fun out =>
                 let digestStar := F.encodePedersenCommit
                   (d, F.encode d kv.1, ofBits out.1.1,
-                    ofBits (pairWordDecoder.decode out.1.2).1)
+                    ofBits ((Decoder.bits.pair Decoder.bits).decode out.1.2).1)
                 PMF.pure (!(out.2.map fun p =>
                     F.encodePedersenCommit (d, F.encode d kv.1, ofBits p.1, ofBits p.2)).contains
                     digestStar &&
-                  S.verify keys.1 digestStar (pairWordDecoder.decode out.1.2).2) := by
+                  S.verify keys.1 digestStar
+                    ((Decoder.bits.pair Decoder.bits).decode out.1.2).2) := by
   simp only [WordSignatureScheme.eufCmaGame, dlChameleonSigToBaseForger,
     ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
     ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
@@ -824,7 +757,7 @@ private theorem eval_eufCmaGame_dlChameleonSigToBaseForger (gen : ℕ → ProbCo
 /-- **Concrete two-branch EUF-CMA reduction**: for any `bound` upper-bounding `S`-signature lengths
 and any `adversary : Forger`, forging against `dlChameleonSigEufCmaGame` succeeds at most as often
 as forging against `S.eufCmaGame` plus finding a collision in `F.dlChameleonWordHash` under
-fair-coin valid keys `F.dlChameleonPublicKeyDistProb`. -/
+fair-coin valid keys `fun m => ProbComp.eval (F.dlChameleonPublicKeyGenProb gen m)`. -/
 theorem succProbability_dlChameleonSigEufCmaGame_le (gen : ℕ → ProbComp F.Desc)
     {bound : ℕ → ℕ → ℕ}
     (hbound : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ msg sig,
@@ -838,43 +771,14 @@ theorem succProbability_dlChameleonSigEufCmaGame_le (gen : ℕ → ProbComp F.De
           (fun m => ProbComp.eval (F.dlChameleonPublicKeyGenProb gen m))
           F.dlChameleonWordHash F.validDLChameleonInput
           (dlChameleonSigToCollisionFinder F S adversary) n) := by
-  let runPair (d : F.Desc) (encPk : List Bool) (keys : List Bool × List Bool) :=
-    ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (dlChameleonPairOracle F S n d encPk keys.2))
-      (adversary n (encProd encBits encBits
-        (keys.1, encProd F.encDesc encBits (d, encPk))))).run [])
-  have hgame : ProbComp.eval (dlChameleonSigEufCmaGame F S gen adversary n) =
-      (ProbComp.eval (gen n)).bind fun d =>
-        (ProbComp.eval (F.dlChameleonKeyGenProb n d)).bind fun kv =>
-          (ProbComp.eval (S.keyGen n)).bind fun keys =>
-            (runPair d (F.encode d kv.1) keys).bind fun out =>
-              PMF.pure (!(out.2.map Prod.fst).contains out.1.1 &&
-                dlChameleonSigVerify F S d (F.encode d kv.1) keys.1 out.1.1 out.1.2) := by
-    simp only [dlChameleonSigEufCmaGame, F.eval_dlChameleonWordKeyGenProb, encProd_apply,
-      encBits_apply, dropDelimited_delimit_append, pmf_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun d _ =>
-      PMF.bind_congr_on_support _ _ _ fun kv _ =>
-        PMF.bind_congr_on_support _ _ _ fun keys _ => ?_
-    rw [eval_run_signingOracleOn_eq_map_pairOracle F S n d (F.encode d kv.1) keys.2]
-    simp only [runPair, encProd_apply, encBits_apply, pmf_norm]
-  have hcol : collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-        (fun m => ProbComp.eval (F.dlChameleonPublicKeyGenProb gen m))
-        F.dlChameleonWordHash F.validDLChameleonInput
-        (dlChameleonSigToCollisionFinder F S adversary) n =
-      (ProbComp.eval (gen n)).bind fun d =>
-        (ProbComp.eval (F.dlChameleonKeyGenProb n d)).bind fun kv =>
-          (ProbComp.eval (S.keyGen n)).bind fun keys =>
-            (runPair d (F.encode d kv.1) keys).bind fun out =>
-              let pair := dlChameleonCollisionOf F d (F.encode d kv.1) out
-              PMF.pure (isCollisionFor (Param := F.Desc × List Bool)
-                (Digest := fun _ => List Bool)
-                F.dlChameleonWordHash F.validDLChameleonInput n
-                (d, F.encode d kv.1) pair.1 pair.2) := by
-    simp only [collisionGameFor, Game.withSetup, collisionExperiment,
-      F.eval_dlChameleonPublicKeyGenProb, dlChameleonPublicKeyDistProb,
-      dlChameleonSigToCollisionFinder, runPair, pmf_norm]
-  rw [hgame, eval_eufCmaGame_dlChameleonSigToBaseForger F S gen hbound adversary n, hcol]
+  have hdrop (d : F.Desc) (w : List Bool) :
+      dropDelimited (encProd F.encDesc encBits (d, w)) = w := by
+    simp [encProd_apply, encBits_apply]
+  rw [eval_eufCmaGame_dlChameleonSigToBaseForger F S gen hbound adversary n]
+  simp only [dlChameleonSigEufCmaGame, collisionGameFor, Game.withSetup, collisionExperiment,
+    F.eval_dlChameleonWordKeyGenProb, F.eval_dlChameleonPublicKeyGenProb,
+    dlChameleonPublicKeyDistProb, dlChameleonSigToCollisionFinder, hdrop,
+    eval_run_signingOracleOn_eq_map_pairOracle, pmf_norm]
   refine Game.succProbability_bind_le_add_on_support _ fun d _ =>
     Game.succProbability_bind_le_add_on_support _ fun kv _ =>
       Game.succProbability_bind_le_add_on_support _ fun keys _ =>
@@ -884,12 +788,10 @@ theorem succProbability_dlChameleonSigEufCmaGame_le (gen : ℕ → ProbComp F.De
   cases hwin : (!(log.map Prod.fst).contains mStar &&
       dlChameleonSigVerify F S d (F.encode d kv.1) keys.1 mStar sigStar)
   · simp [Game.succProbability]
-  · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
-    unfold dlChameleonSigVerify at hver
-    obtain ⟨h1, hSver⟩ := Bool.and_eq_true_iff.mp hver
-    obtain ⟨hmStar, hrStar⟩ := Bool.and_eq_true_iff.mp h1
+  · simp only [dlChameleonSigVerify, Bool.and_eq_true] at hwin
+    obtain ⟨hfresh, ⟨hmStar, hrStar⟩, hSver⟩ := hwin
     set digestStar := F.encodePedersenCommit
-      (d, F.encode d kv.1, ofBits mStar, ofBits (pairWordDecoder.decode sigStar).1)
+      (d, F.encode d kv.1, ofBits mStar, ofBits ((Decoder.bits.pair Decoder.bits).decode sigStar).1)
     cases hfind : (log.find? fun p =>
         F.encodePedersenCommit (d, F.encode d kv.1, ofBits p.1, ofBits p.2) == digestStar).isSome
     · have hnotmem : (log.map fun p =>

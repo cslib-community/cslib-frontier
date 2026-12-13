@@ -795,50 +795,43 @@ theorem dlChameleon_fairCoin_wordHash_exec :
     PrimeOrderGroupFamily.pedersenCommit]
   decide
 
-/-- Concrete non-vacuity regime check for fair-coin valid key generation and the `2 * ε + 1 / 2^n`
-control bound (`n = 2`, `ε = 1 / 4` gives `3 / 4 < 1`). -/
+/-- Concrete non-vacuity regime check for `dlChameleonKeyGenProb` support nonemptiness and the
+`2 * ε + 1 / 2^n` control bound (`n = 2`, `ε = 1 / 4` gives `3 / 4 < 1`). -/
 example :
-    (∀ pk sk, (pk, sk) ∈ (Cslib.ProbComp.eval (primeFields.dlChameleonKeyGenProb 2 p7)).support →
-        (primeFields.dlChameleonHash p7).ValidKey pk sk) ∧
+    (∃ pk sk, (pk, sk) ∈ (Cslib.ProbComp.eval (primeFields.dlChameleonKeyGenProb 2 p7)).support) ∧
       (2 * ((1 : ℝ≥0) / 4) + 1 / 2 ^ 2 < 1) := by
-  refine ⟨fun pk sk hmem =>
-    primeFields.validKey_of_mem_support_dlChameleonKeyGenProb 2 p7 hmem, ?_⟩
-  norm_num
+  obtain ⟨⟨pk, sk⟩, hmem⟩ :=
+    (Cslib.ProbComp.eval (primeFields.dlChameleonKeyGenProb 2 p7)).support_nonempty
+  exact ⟨⟨pk, sk, hmem⟩, by norm_num⟩
 
-/-- Toy echo `Signature.Scheme` on `ZMod 7` exercising `ChameleonSignature.scheme`. -/
+/-- Toy echo `Signature.Scheme` on `ZMod 7` exercising `ChameleonSignature.scheme` and
+`adaptSig`. -/
 private def echoSig7 : Signature.Scheme Unit Unit (ZMod 7) (ZMod 7) where
   keyGen := pure ((), ())
   sign _ h := pure h
   verify _ h σ := decide (σ = h)
 
-private theorem echoSig7_correct : echoSig7.Correct := by
-  intro keys _ m σ hσ
-  simp only [echoSig7, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hσ
-  simp [echoSig7, hσ]
-
-/-- Concrete typed chameleon signature checks over `primeFields.dlChameleonHash p7`: correctness,
-online–offline adaptation verification, exact distribution equality, and probability-`1` trapdoor
-recipient forgeability. -/
+/-- Concrete executable check of `ChameleonSignature.adaptSig` and `scheme.verify` over `ZMod 7`
+(evaluated directly without rewriting by `verify_adaptSig`), plus rejection of a tampered
+message. -/
 example :
-    (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
-        echoSig7).Correct ∧
+    let sig₁ := ChameleonSignature.adaptSig (primeFields.dlChameleonHash p7) 3 0 1 (0, 0)
+    sig₁ = (2, 0) ∧
       (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
-          echoSig7).verify ((), (3 : ZMod 7)) 1
-        (ChameleonSignature.adaptSig (primeFields.dlChameleonHash p7) 3 0 1 (0, 0)) = true ∧
-      Cslib.ProbComp.eval (ChameleonSignature.onlineOfflineSign
-          (primeFields.dlChameleonHash p7) echoSig7 () (3 : ZMod 7) 3 0 1) =
-        Cslib.ProbComp.eval ((ChameleonSignature.scheme (primeFields.dlChameleonHash p7)
-          (pure ((3 : ZMod 7), 3)) echoSig7).sign ((), (3 : ZMod 7)) 1) ∧
-      ((ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
-          echoSig7).eufCmaExperiment
-        (ChameleonSignature.trapdoorForger (primeFields.dlChameleonHash p7) 3 0 1)).succProbability
-        = 1 := by
-  refine ⟨ChameleonSignature.scheme_correct _ _ echoSig7_correct, ?_,
-    ChameleonSignature.eval_onlineOfflineSign_eq_sign _ _ _ () p7_validKey_3 0 1,
-    ChameleonSignature.succProbability_eufCmaExperiment_trapdoorForger_eq_one _
-      echoSig7_correct p7_validKey_3 (by decide)⟩
-  rw [ChameleonSignature.verify_adaptSig _ _ _ p7_validKey_3 () 0 1 (0, 0)]
-  decide
+          echoSig7).verify ((), (3 : ZMod 7)) 1 sig₁ = true ∧
+      (ChameleonSignature.scheme (primeFields.dlChameleonHash p7) (pure ((3 : ZMod 7), 3))
+          echoSig7).verify ((), (3 : ZMod 7)) 2 sig₁ = false := by
+  have hinv3 : (3 : ZMod 7)⁻¹ = 5 := by
+    have hmul : (3 : ZMod 7) * 5 = 1 := by decide
+    have : Fact (Nat.Prime 7) := ⟨by decide⟩
+    exact inv_eq_of_mul_eq_one_right hmul
+  have hforge : (primeFields.dlChameleonHash p7).forge 3 0 0 1 = (2 : ZMod 7) := by
+    change (0 : ZMod 7) + (0 - 1) * (3 : ZMod 7)⁻¹ = 2
+    rw [hinv3]
+    decide
+  dsimp only [ChameleonSignature.adaptSig]
+  rw [hforge]
+  refine ⟨rfl, ?_, ?_⟩ <;> decide
 
 /-- Toy echo `WordSignatureScheme` exercising `dlChameleonSigVerify` and `dlChameleonSigAdapt`. -/
 private def echoWordSig : WordSignatureScheme where

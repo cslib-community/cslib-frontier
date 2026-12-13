@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -63,8 +61,7 @@ Krawczyk and Rabin, NDSS 2000; plain-prose reference, no section or theorem loca
   indistinguishability games.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGameProb`: fair-coin word-level
   valid-key collision game.
-* `Cslib.Crypto.PrimeOrderGroupFamily.pairWordDecoder`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.validDLChameleonInput`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.validDLChameleonInput`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonWordHash`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonWordHashToDLAdversary`: word-encoded chameleon
   hash interface for `CollisionResistantForOn` and its discrete-log reduction.
@@ -234,13 +231,6 @@ theorem isPPTOn_dlChameleonWordKeyGenProb :
       (fun p : ℕ × F.Desc => F.dlChameleonWordKeyGenProb p.1 p.2) := by
   realize_ppt [dlChameleonWordKeyGenProb]
 
-private def nonzeroEquivUnits (d : F.Desc) :
-    {sk : ZMod (F.order d) // sk ≠ 0} ≃ (ZMod (F.order d))ˣ where
-  toFun s := Units.mk0 s.val s.property
-  invFun u := ⟨u.val, u.ne_zero⟩
-  left_inv _ := Subtype.ext rfl
-  right_inv _ := Units.ext rfl
-
 private theorem dlValidKeyDist_eq_map_units (d : F.Desc) :
     F.dlValidKeyDist d =
       ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val).map
@@ -248,7 +238,7 @@ private theorem dlValidKeyDist_eq_map_units (d : F.Desc) :
   have : Nontrivial (ZMod (F.order d)) := ZMod.nontrivial_iff.mpr (F.prime_order d).ne_one
   have : Nonempty {sk : ZMod (F.order d) // sk ≠ 0} := ⟨⟨1, one_ne_zero⟩⟩
   simp only [dlValidKeyDist, PMF.map_comp]
-  relabel_uniform (F.nonzeroEquivUnits d)
+  relabel_uniform unitsEquivNeZero.symm
 
 /-- Fair-coin valid key generation `dlChameleonKeyGenProb n d` lies within statistical distance
 `1 / 2 ^ n` of the ideal nonzero key law `dlValidKeyDist d`. -/
@@ -407,7 +397,7 @@ nonzero trapdoor keys via `F.dlChameleonKeyGenProb n d` and runs `F.dlWordKeyCol
 
 /-- Replacing fair-coin valid key generation in `dlChameleonValidCollisionGameProb` by ideal
 `dlValidKeyDist` changes acceptance probability by at most `1 / 2 ^ n`. -/
-theorem advantage_dlChameleonValidCollisionGameProb_ideal_le (setup : ℕ → PMF F.Desc)
+private theorem advantage_dlChameleonValidCollisionGameProb_ideal_le (setup : ℕ → PMF F.Desc)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) (n : ℕ) :
     Game.advantage (F.dlChameleonValidCollisionGameProb setup adversary n)
       (F.dlChameleonValidCollisionGameIdeal setup adversary n) ≤ 1 / 2 ^ n := by
@@ -468,22 +458,17 @@ theorem dlChameleonValidCollisionResistant_prob_of_discreteLog {setup : ℕ → 
 
 /-! ### 5. Word-encoded `CollisionResistantForOn` bridge -/
 
-/-- Total polynomial-time decoder for a paired `(msg, rand)` word encoded via
-`encProd encBits encBits`. -/
-@[expose] def pairWordDecoder : Decoder (encProd encBits encBits) :=
-  Decoder.bits.pair Decoder.bits
-
 /-- Domain validity predicate for `dlChameleonWordHash`: accepts `x : List Bool` iff `x` is the
 exact `encProd encBits encBits` encoding of two canonical `ZMod (F.order pk.1)` words `(m, r)`. -/
 @[expose] def validDLChameleonInput (_n : ℕ) (pk : F.Desc × List Bool) (x : List Bool) : Bool :=
-  let pair := pairWordDecoder.decode x
+  let pair := (Decoder.bits.pair Decoder.bits).decode x
   decide (encProd encBits encBits pair = x) &&
     F.validPedersenMessageBool pk.1 pair.1 && F.validPedersenMessageBool pk.1 pair.2
 
 /-- Word-encoded discrete-log chameleon hash on `encProd encBits encBits (m, r)` inputs, evaluating
 `F.encodePedersenCommit (pk.1, pk.2, ofBits m, ofBits r)`. -/
 @[expose] def dlChameleonWordHash (pk : F.Desc × List Bool) (x : List Bool) : List Bool :=
-  let pair := pairWordDecoder.decode x
+  let pair := (Decoder.bits.pair Decoder.bits).decode x
   F.encodePedersenCommit (pk.1, pk.2, ofBits pair.1, ofBits pair.2)
 
 /-- Domain validity on an `encProd encBits encBits`-encoded `(m, r)` pair reduces to canonicality
@@ -492,7 +477,7 @@ theorem validDLChameleonInput_encProd (n : ℕ) (pk : F.Desc × List Bool) (m r 
     F.validDLChameleonInput n pk (encProd encBits encBits (m, r)) =
       (F.validPedersenMessageBool pk.1 m && F.validPedersenMessageBool pk.1 r) := by
   unfold validDLChameleonInput
-  rw [pairWordDecoder.decode_enc]
+  rw [(Decoder.bits.pair Decoder.bits).decode_enc]
   simp
 
 /-- Word-hash evaluation on an `encProd encBits encBits`-encoded `(m, r)` pair computes
@@ -501,7 +486,7 @@ theorem dlChameleonWordHash_encProd (pk : F.Desc × List Bool) (m r : List Bool)
     F.dlChameleonWordHash pk (encProd encBits encBits (m, r)) =
       F.encodePedersenCommit (pk.1, pk.2, ofBits m, ofBits r) := by
   unfold dlChameleonWordHash
-  rw [pairWordDecoder.decode_enc]
+  rw [(Decoder.bits.pair Decoder.bits).decode_enc]
 
 /-- On an encoded public key `(d, F.encode d h)`, `dlChameleonWordHash` computes the encoded
 `(F.dlChameleonHash d).hash h (ofBits m) (ofBits r)`. -/
@@ -521,9 +506,9 @@ theorem computableInPolyTime_validDLChameleonInput :
   have _ := F.computableInPolyTime_validPedersenMessageBool
   have hreenc : ComputableInPolyTime
       (fun p : ℕ × (F.Desc × List Bool) × List Bool =>
-        encProd encBits encBits (pairWordDecoder.decode p.2.2))
+        encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode p.2.2))
       (encProd encUnary (encProd (encProd F.encDesc encBits) encBits)) encBits :=
-    (pairWordDecoder.computableInPolyTime.comp (by fun_prop)).encoding_comp
+    ((Decoder.bits.pair Decoder.bits).computableInPolyTime.comp (by fun_prop)).encoding_comp
   unfold validDLChameleonInput
   realize_ppt
 
@@ -543,8 +528,8 @@ theorem computableInPolyTime_dlChameleonWordHash :
     (adversary : CollisionFinderFor (F.Desc × List Bool))
     (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
   let pair ← adversary n input
-  let p₀ := pairWordDecoder.decode pair.1
-  let p₁ := pairWordDecoder.decode pair.2
+  let p₀ := (Decoder.bits.pair Decoder.bits).decode pair.1
+  let p₁ := (Decoder.bits.pair Decoder.bits).decode pair.2
   return F.dlExtractCollisionWord input.1 input.2 ⟨p₀.1, p₀.2, p₁.1, p₁.2⟩
 
 /-- `dlChameleonWordHashToDLAdversary` preserves uniform strict PPT. -/
@@ -560,8 +545,8 @@ private theorem isWordDLChameleonCollision_of_isCollisionFor (d : F.Desc) (pk : 
     (n : ℕ) {x₀ x₁ : List Bool}
     (hcol : isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
       F.dlChameleonWordHash F.validDLChameleonInput n (d, F.encode d pk) x₀ x₁ = true) :
-    let p₀ := pairWordDecoder.decode x₀
-    let p₁ := pairWordDecoder.decode x₁
+    let p₀ := (Decoder.bits.pair Decoder.bits).decode x₀
+    let p₁ := (Decoder.bits.pair Decoder.bits).decode x₁
     F.isWordDLChameleonCollision d (F.encode d pk) ⟨p₀.1, p₀.2, p₁.1, p₁.2⟩ = true := by
   dsimp only
   rw [isCollisionFor_eq_true_iff] at hcol
@@ -570,8 +555,8 @@ private theorem isWordDLChameleonCollision_of_isCollisionFor (d : F.Desc) (pk : 
     validPedersenMessageBool_eq_true_iff] at hv₀ hv₁
   obtain ⟨⟨henc₀, hm₀⟩, hr₀⟩ := hv₀
   obtain ⟨⟨henc₁, hm₁⟩, hr₁⟩ := hv₁
-  set p₀ := pairWordDecoder.decode x₀
-  set p₁ := pairWordDecoder.decode x₁
+  set p₀ := (Decoder.bits.pair Decoder.bits).decode x₀
+  set p₁ := (Decoder.bits.pair Decoder.bits).decode x₁
   have hpne : p₀.1 ≠ p₁.1 ∨ p₀.2 ≠ p₁.2 := by
     by_contra h
     push Not at h
@@ -594,73 +579,39 @@ theorem succProbability_collisionGameFor_dlChameleonWordHash_le_discreteLogGame
         F.validDLChameleonInput adversary n) ≤
       2 * Game.succProbability
         (F.discreteLogGame setup (F.dlChameleonWordHashToDLAdversary adversary) n) + 1 / 2 ^ n := by
-  let idealGame : Game := do
-    let d ← setup n
-    let (pk, _) ← F.dlValidKeyDist d
-    let pair ← ProbComp.eval (adversary n (d, F.encode d pk))
-    return isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-      F.dlChameleonWordHash F.validDLChameleonInput n (d, F.encode d pk) pair.1 pair.2
-  have hprob :
-      Game.advantage
+  have : Nonempty (F.Desc × List Bool) := ⟨((setup n).support_nonempty.choose, [])⟩
+  have hinv (x : F.Desc × List Bool) :
+      Function.invFun (encProd F.encDesc encBits) (encProd F.encDesc encBits x) = x :=
+    Function.leftInverse_invFun (encProd F.encDesc encBits).injective x
+  let liftedAdv : ℕ → List Bool → ProbComp WordDLCollision := fun m w => do
+    let pair ← adversary m (Function.invFun (encProd F.encDesc encBits) w)
+    let p₀ := (Decoder.bits.pair Decoder.bits).decode pair.1
+    let p₁ := (Decoder.bits.pair Decoder.bits).decode pair.2
+    return ⟨p₀.1, p₀.2, p₁.1, p₁.2⟩
+  have hle :
+      Game.succProbability
         (collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
           (F.dlChameleonPublicKeyDistProb setup) F.dlChameleonWordHash
-          F.validDLChameleonInput adversary n) idealGame ≤ 1 / 2 ^ n := by
-    simp only [collisionGameFor, Game.withSetup, collisionExperiment, dlChameleonPublicKeyDistProb,
-      idealGame, pmf_norm]
-    peel_binds d
-    exact F.advantage_bind_dlChameleonKeyGenProb_le n d _
-  have hunifGame : idealGame true ≤ 2 * (F.discreteLogGame setup
-      (F.dlChameleonWordHashToDLAdversary adversary) n) true := by
-    have hstep1 : idealGame true ≤
-        2 * ((setup n).bind fun d =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-            (ProbComp.eval (adversary n (d, F.encode d (α • F.generator d)))).bind fun pair =>
-              PMF.pure (isCollisionFor (Param := F.Desc × List Bool)
-                (Digest := fun _ => List Bool) F.dlChameleonWordHash F.validDLChameleonInput n
-                (d, F.encode d (α • F.generator d)) pair.1 pair.2)) true := by
-      simp only [idealGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_apply]
-      rw [← ENNReal.tsum_mul_left]
-      refine CompleteLattice.summable.tsum_le_tsum (fun d => ?_) CompleteLattice.summable
-      rw [mul_left_comm]
-      exact mul_le_mul_of_nonneg_left
-        (F.dlValidKeyDist_bind_true_le_two_mul d fun pk =>
-          (ProbComp.eval (adversary n (d, F.encode d pk))).bind fun pair =>
-            PMF.pure (isCollisionFor (Param := F.Desc × List Bool)
-              (Digest := fun _ => List Bool) F.dlChameleonWordHash F.validDLChameleonInput n
-              (d, F.encode d pk) pair.1 pair.2)) (by simp)
-    refine hstep1.trans (mul_le_mul_of_nonneg_left ?_ (by simp))
-    simp only [discreteLogGame, dlChameleonWordHashToDLAdversary, dlExtractCollisionWord, pmf_norm]
-    refine PMF.bind_apply_mono_on_support _ true fun d _ =>
-      PMF.bind_apply_mono_on_support _ true fun α _ =>
-        PMF.bind_apply_mono_on_support _ true fun pair _ => ?_
+          F.validDLChameleonInput adversary n) ≤
+        Game.succProbability (F.dlChameleonValidCollisionGameProb setup liftedAdv n) := by
+    simp only [Game.succProbability, collisionGameFor, Game.withSetup, collisionExperiment,
+      dlChameleonPublicKeyDistProb, dlChameleonValidCollisionGameProb, dlWordKeyCollisionGame,
+      liftedAdv, hinv, pmf_norm]
+    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) <|
+      PMF.bind_apply_mono_on_support _ true fun d _ =>
+        PMF.bind_apply_mono_on_support _ true fun kv _ =>
+          PMF.bind_apply_mono_on_support _ true fun pair _ => ?_
     cases hcol : isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-        F.dlChameleonWordHash F.validDLChameleonInput n
-        (d, F.encode d (α • F.generator d)) pair.1 pair.2
+        F.dlChameleonWordHash F.validDLChameleonInput n (d, F.encode d kv.1) pair.1 pair.2
     · simp
-    · have hwc := F.isWordDLChameleonCollision_of_isCollisionFor d (α • F.generator d) n hcol
-      obtain ⟨hm₀, hr₀, hm₁, hr₁, hne, heq⟩ :=
-        (F.isWordDLChameleonCollision_encode_iff d (α • F.generator d) _).mp hwc
-      have hzne :
-          ((ofBits (pairWordDecoder.decode pair.1).1 : ZMod (F.order d)),
-            (ofBits (pairWordDecoder.decode pair.1).2 : ZMod (F.order d))) ≠
-          ((ofBits (pairWordDecoder.decode pair.2).1 : ZMod (F.order d)),
-            (ofBits (pairWordDecoder.decode pair.2).2 : ZMod (F.order d))) := by
-        intro hpair
-        have hz₁ := congrArg (fun z : ZMod (F.order d) => z.val) (congrArg Prod.fst hpair)
-        have hz₂ := congrArg (fun z : ZMod (F.order d) => z.val) (congrArg Prod.snd hpair)
-        simp only [ZMod.val_natCast_of_lt hm₀.1, ZMod.val_natCast_of_lt hm₁.1,
-          ZMod.val_natCast_of_lt hr₀.1, ZMod.val_natCast_of_lt hr₁.1] at hz₁ hz₂
-        rcases hne with hm | hr
-        · exact hm (by rw [← hm₀.2, ← hm₁.2, hz₁])
-        · exact hr (by rw [← hr₀.2, ← hr₁.2, hz₂])
-      have hex := F.extractNat_eq_of_pedersenCommit_eq d α hzne heq
-      simp [hwc, ofBits_bits, hex]
-  have hidealNN : Game.succProbability idealGame ≤
-      2 * Game.succProbability
-        (F.discreteLogGame setup (F.dlChameleonWordHashToDLAdversary adversary) n) := by
-    rw [Game.succProbability_le_iff_apply_true_le]
-    simpa [ENNReal.coe_mul, Game.coe_succProbability_ennreal] using hunifGame
-  exact (Game.succProbability_le_add_of_advantage_le hprob).trans (add_le_add hidealNN le_rfl)
+    · simp [F.isWordDLChameleonCollision_of_isCollisionFor d kv.1 n hcol]
+  have hdl :
+      F.discreteLogGame setup (F.dlChameleonToDLAdversary liftedAdv) n =
+        F.discreteLogGame setup (F.dlChameleonWordHashToDLAdversary adversary) n := by
+    simp only [discreteLogGame, dlChameleonToDLAdversary, dlChameleonWordHashToDLAdversary,
+      liftedAdv, hinv, pmf_norm]
+  exact hle.trans (hdl ▸ F.succProbability_dlChameleonValidCollisionGameProb_le_discreteLogGame
+    setup liftedAdv n)
 
 /-- **Computational `CollisionResistantForOn` of `dlChameleonWordHash` under fair-coin valid key
 generation**: `F.DiscreteLog setup` implies `CollisionResistantForOn` for `F.dlChameleonWordHash`
