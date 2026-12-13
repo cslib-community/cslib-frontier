@@ -333,7 +333,7 @@ theorem decompDist_expect_dotProduct {P : Set (κ → ℝ)} {embed : Ω → κ �
       (1 / α) * (v ⬝ᵥ xStar b) := by
   rw [expect_dotProduct, decompDist_expectation, dotProduct_smul, smul_eq_mul]
 
-private theorem expectedUtility_isTruthfulInExpectationOn_of_decompDist
+private theorem isTruthfulInExpectationOn_of_decompDist
     {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
     {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
@@ -368,7 +368,7 @@ theorem laviSwamyDet_isTruthfulInExpectation {P : Set (κ → ℝ)} {embed : Ω 
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) :
     (laviSwamyDet hx othersMax hgap).IsTruthfulInExpectationOn embed Set.univ :=
-  expectedUtility_isTruthfulInExpectationOn_of_decompDist hx ho hgap rfl fun _ _ _ => by
+  isTruthfulInExpectationOn_of_decompDist hx ho hgap rfl fun _ _ _ => by
     simp only [laviSwamyDet, PMF.expect_const]
 
 /-- **Exact expected welfare identity for `laviSwamyDet`**: expected welfare equals
@@ -433,7 +433,7 @@ theorem laviSwamyExPost_isTruthfulInExpectationOn {P : Set (κ → ℝ)} {embed 
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) (hP_nonneg : ∀ x ∈ P, 0 ≤ x) :
     (laviSwamyExPost hx othersMax hgap).IsTruthfulInExpectationOn embed nonnegValProfiles :=
-  expectedUtility_isTruthfulInExpectationOn_of_decompDist hx ho hgap rfl fun _ hb =>
+  isTruthfulInExpectationOn_of_decompDist hx ho hgap rfl fun _ hb =>
     laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hb
 
 /-- **Ex-post individual rationality of `laviSwamyExPost`** on nonnegative valuation profiles

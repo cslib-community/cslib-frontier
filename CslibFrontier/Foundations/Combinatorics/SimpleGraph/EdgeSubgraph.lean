@@ -32,7 +32,7 @@ Given a simple graph `G : SimpleGraph V` and a finite subset of its edges `S : F
 * `SimpleGraph.edgeSet_edgeSubgraph_finite`: `(G.edgeSubgraph S).edgeSet.Finite`.
 * `SimpleGraph.card_edgeFinset_edgeSubgraph`: `(G.edgeSubgraph S).edgeFinset.card = S.card`.
 * `SimpleGraph.mem_edgeFinsetOfSubgraph`, `SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph`:
-  membership and left-inverse property for `edgeFinsetOfSubgraph`.
+  membership and `G.edgeSubgraph (G.edgeFinsetOfSubgraph H) = H` for `H ≤ G`.
 -/
 
 public section
@@ -97,7 +97,6 @@ noncomputable def edgeFinsetOfSubgraph (G H : SimpleGraph V) [Fintype G.edgeSet]
 @[simp]
 theorem mem_edgeFinsetOfSubgraph (G H : SimpleGraph V) [Fintype G.edgeSet] (e : G.edgeSet) :
     e ∈ G.edgeFinsetOfSubgraph H ↔ e.val ∈ H.edgeSet := by
-  classical
   simp [edgeFinsetOfSubgraph]
 
 theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)

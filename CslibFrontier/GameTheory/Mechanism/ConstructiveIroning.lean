@@ -1197,7 +1197,8 @@ theorem Mechanism.IsIR.isInterimIR_id {M : Mechanism ι} (hIR : M.IsIR)
     (hp : ∀ i, ∀ v ∈ Icc 0 (h i),
       Integrable (fun w => M.payment (Function.update w i v) i) (Measure.pi μ)) :
     M.IsInterimIR μ h (fun _ v => v) := by
-  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w := ae_pi_forall_eval μ hμ
+  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w :=
+    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)
   intro i v hv
   simp only [Mechanism.interimAllocation, Mechanism.interimPayment]
   rw [← integral_const_mul, ← integral_sub ((hx i v hv).const_mul v) (hp i v hv)]
@@ -1317,7 +1318,7 @@ theorem Mechanism.IsBayesNash.integral_sum_payment_le_ironed {M : Mechanism ι} 
     rw [h1, ← integral_integral_update_swap μ
       (integrable_ironed_mul_comp hμ hM i (hx i) fun b hb => hB b hb i) i]
     refine integral_congr_ae (Eventually.of_forall fun z => ?_)
-    simp only [Function.update_self, fun_apply_update, Mechanism.interimAllocation,
+    simp only [Function.update_self, Function.apply_update, Mechanism.interimAllocation,
       integral_const_mul]
   linarith
 
@@ -1349,7 +1350,7 @@ private theorem integral_sum_ironed_mul_le_myerson
     (integrable_finsetSum _ fun i _ =>
       integrable_ironed_mul hμ hφ i (hxm i) fun v hv => hxB v hv i) ?_
   have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-    ae_pi_forall_eval μ fun i => (hμ i).ae_pos
+    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
   filter_upwards [hy_ae, hae_pos] with v hv hvpos
   exact (hx_max v hvpos).2 _ hv
 
@@ -1618,7 +1619,7 @@ private theorem integral_profit_ironed_mul_le_sellerReserve [Fintype ι]
   rw [hRHS_eq, ← integral_sub hint_ir_y hc_y]
   refine integral_mono_ae (hint_ir_y.sub hc_y) hint_RHS ?_
   have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-    ae_pi_forall_eval μ fun i => (hμ i).ae_pos
+    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
   filter_upwards [hy_ae, hae_pos] with v hv hvpos
   rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
   exact clampPosThreshold_max_singleItem (φ := fun i => ironedVirtualValue (μ i) (h i)) v₀ hvpos hv
@@ -1686,7 +1687,7 @@ theorem integral_profit_le_ironed_sellerReserve [Fintype ι]
         (Measure.pi μ) :=
       fun hsub => hp ((hsub.add hc_M).congr (Eventually.of_forall fun _ => sub_add_cancel _ _))
     have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-      ae_pi_forall_eval μ fun i => (hμ i).ae_pos
+      ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
     obtain ⟨_, hRHS_eq⟩ := integral_profit_myerson_ironedSellerReserve_eq hμ v₀
     rw [integral_undef hnot_int, hRHS_eq]
     refine integral_nonneg_of_ae ?_

@@ -49,11 +49,6 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
 
 ## Main results
 
-* `Cslib.GameTheory.ae_pi_forall_eval`, `Cslib.GameTheory.fun_apply_update`: lift
-  coordinate-wise almost-everywhere properties to `Measure.pi` and push pointwise maps through
-  `Function.update`.
-* `SingleParameter.HasValueDensity.h_pos`: a nonzero distribution with a density on `[0, h]` has
-  `0 < h`.
 * `SingleParameter.IsTruthfulOn.payment_eq`, `SingleParameter.isTruthfulOn_of_payment_eq`: on an
   interval `[0, h]`, the one-dimensional incentive constraints `SingleParameter.IsTruthfulOn` hold
   if and only if `X` is monotone and `P(v) = P(0) + v X(v) − ∫₀ᵛ X` (monotonicity is
@@ -99,26 +94,6 @@ open MeasureTheory Set
 
 public section
 
-namespace Cslib.GameTheory
-
-/-- Lift a coordinate-wise almost-everywhere property to a finite product of `SigmaFinite`
-measures. -/
-theorem ae_pi_forall_eval {ι : Type*} [Fintype ι] {X : ι → Type*}
-    [∀ i, MeasurableSpace (X i)] (μ : ∀ i, Measure (X i)) [∀ i, SigmaFinite (μ i)]
-    {P : ∀ i, X i → Prop} (hP : ∀ i, ∀ᵐ x ∂μ i, P i x) :
-    ∀ᵐ v ∂Measure.pi μ, ∀ i, P i (v i) :=
-  ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hP i)
-
-/-- Applying a coordinate-wise family of maps after `Function.update` equals updating the
-pointwise application. -/
-theorem fun_apply_update {ι : Type*} [DecidableEq ι] {α β : ι → Type*}
-    (f : ∀ j, α j → β j) (x : ∀ j, α j) (i : ι) (a : α i) :
-    (fun j => f j (Function.update x i a j)) =
-      Function.update (fun j => f j (x j)) i (f i a) :=
-  funext (Function.apply_update f x i a)
-
-end Cslib.GameTheory
-
 namespace Cslib.GameTheory.SingleParameter
 
 /-- The value of `Set.projIcc 0 h hh z` at a point `z ∈ [0, h]` is `z`. -/
@@ -160,17 +135,6 @@ theorem isTruthfulOn_of_payment_eq {X P : ℝ → ℝ} {h : ℝ} (hX : MonotoneO
     linarith [hP a ha, hP b hb]
 
 /-! ### Bayes–Nash equilibrium -/
-
-/-- A nonzero valuation measure with a density on `[0, h]` has strictly positive upper support
-`h`. -/
-theorem HasValueDensity.h_pos {μ : Measure ℝ} [NeZero μ] {f : ℝ → NNReal} {h : ℝ}
-    (hμ : HasValueDensity μ f h) : 0 < h := by
-  by_contra hle
-  exact NeZero.ne μ (Measure.measure_univ_eq_zero.1 <| by
-    rw [hμ.eq_withDensity, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
-    exact setLIntegral_measure_zero (Icc 0 h) (fun x => (f x : ENNReal))
-      (measure_mono_null (fun x hx => le_antisymm (hx.2.trans (not_lt.1 hle)) hx.1)
-        (measure_singleton 0)))
 
 namespace Mechanism
 
@@ -287,7 +251,8 @@ theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 
     (hp : ∀ i z, 0 ≤ z →
       Integrable (fun w => M.payment (Function.update w i z) i) (Measure.pi μ)) :
     M.IsBayesNash μ h (fun _ v => v) := by
-  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w := ae_pi_forall_eval μ hμ
+  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w :=
+    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)
   intro i v hv
   refine ⟨hv.1, fun z hz => ?_⟩
   simp only [interimAllocation, interimPayment]
@@ -305,12 +270,12 @@ theorem integral_payment_eq_integral_interimPayment (M : Mechanism ι) (β : ι 
     ∫ v, M.payment (fun j => β j (v j)) i ∂Measure.pi μ =
       ∫ z, M.interimPayment μ β i (β i z) ∂μ i := by
   rw [← integral_integral_update_swap μ hp i]
-  simp only [interimPayment, fun_apply_update]
+  simp only [interimPayment, Function.apply_update]
 
 private theorem integrable_interimPayment (M : Mechanism ι) (β : ι → ℝ → ℝ) (i : ι)
     (hp : Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)) :
     Integrable (fun z => M.interimPayment μ β i (β i z)) (μ i) := by
-  simpa only [Function.comp_apply, interimPayment, fun_apply_update] using
+  simpa only [Function.comp_apply, interimPayment, Function.apply_update] using
     ((measurePreserving_update μ i).integrable_comp_of_integrable hp).integral_prod_right
 
 private theorem integrable_virtualValue_mul_comp (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
@@ -384,7 +349,7 @@ theorem IsBayesNash.integral_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f 
           ∂Measure.pi μ := by
   rw [hM.integral_payment_eq_integral_interimAllocation hμ i hp hB,
     ← integral_integral_update_swap μ (integrable_virtualValue_mul_comp hμ hM i hx hB) i]
-  simp only [Function.update_self, fun_apply_update, interimAllocation,
+  simp only [Function.update_self, Function.apply_update, interimAllocation,
     integral_const_mul]
 
 /-- **Expected revenue in a Bayes–Nash equilibrium** ([Myerson1981]; compare

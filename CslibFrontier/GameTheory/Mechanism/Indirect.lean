@@ -310,9 +310,9 @@ theorem revelation_isTruthful_of_isExPostNash {M : IndirectMechanism ι X Ω}
   have h2 : (fun j => ((Function.update (fun k => Set.rangeFactorization (s k) (t k)) i
       (Set.rangeFactorization (s i) ti) j : Set.range (s j)) : X j)) =
         fun j => s j (Function.update t i ti j) :=
-    (fun_apply_update (fun j (y : Set.range (s j)) => (y : X j))
-      (fun k => Set.rangeFactorization (s k) (t k)) i (Set.rangeFactorization (s i) ti)).trans
-      (fun_apply_update s t i ti).symm
+    (funext (Function.apply_update (fun j (y : Set.range (s j)) => (y : X j))
+      (fun k => Set.rangeFactorization (s k) (t k)) i (Set.rangeFactorization (s i) ti))).trans
+      (funext (Function.apply_update s t i ti)).symm
   simpa only [IncompleteInfoGame.restrictRange, toIncompleteInfoGame, revelation, h1, h2, id_eq]
     using h
 
@@ -368,8 +368,9 @@ theorem revelation_isDSICOn_of_isExPostNash {M : IndirectMechanism ι X Ω}
   have h := hD i ⟨ti, hti⟩ (fun j => ⟨t j, ht j⟩)
   have hupd : (fun j => s j ((Function.update (fun k => (⟨t k, ht k⟩ : S k)) i ⟨ti, hti⟩ j : S j) :
       T j)) = fun j => s j (Function.update t i ti j) :=
-    (fun_apply_update (fun j (y : S j) => s j y.val)
-      (fun k => (⟨t k, ht k⟩ : S k)) i ⟨ti, hti⟩).trans (fun_apply_update s t i ti).symm
+    (funext (Function.apply_update (fun j (y : S j) => s j y.val)
+      (fun k => (⟨t k, ht k⟩ : S k)) i ⟨ti, hti⟩)).trans
+      (funext (Function.apply_update s t i ti)).symm
   simpa only [toIncompleteInfoGame, revelation, id_eq, hupd] using h
 
 end Implementation
@@ -487,9 +488,9 @@ theorem isBayesNash_of_isExPostNash {B : BayesianGame ι T X} {s : ∀ i, T i �
   have h1 : Function.update (fun j => s j (t j)) i xi' =
       Function.update (fun j => s j (t' j)) i xi' := by
     dsimp only [t']
-    rw [fun_apply_update s t i ti, Function.update_idem]
+    rw [funext (Function.apply_update s t i ti), Function.update_idem]
   have h2 : Function.update (fun j => s j (t j)) i (s i ti) = fun j => s j (t' j) :=
-    (fun_apply_update s t i ti).symm
+    (funext (Function.apply_update s t i ti)).symm
   rw [h1, h2]
   simpa only [t', Function.update_self] using hs i t' xi'
 
@@ -538,7 +539,7 @@ theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
   let s : ∀ i, ℝ → Set.Ici (0 : ℝ) :=
     fun i v => ⟨max 0 (β i v), Set.mem_Ici.2 (le_max_left 0 (β i v))⟩
   have hbox : ∀ᵐ v ∂Measure.pi μ, ∀ j, v j ∈ Icc 0 (h j) :=
-    ae_pi_forall_eval μ hsupp
+    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hsupp j)
   have hinterim : ∀ (hβ : ∀ j, ∀ v ∈ Icc 0 (h j), 0 ≤ β j v) (i : ι) (v : ℝ)
       (z : Set.Ici (0 : ℝ)),
       (M.toBayesianGame μ).interimUtility s i v z =
@@ -547,8 +548,8 @@ theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
     have hcoe : ∀ t : ι → ℝ,
         (fun j => ((Function.update (fun k => s k (t k)) i z j : Set.Ici (0 : ℝ)) : ℝ)) =
           Function.update (fun j => max 0 (β j (t j))) i z.val := fun t =>
-      fun_apply_update (fun _ (y : Set.Ici (0 : ℝ)) => (y : ℝ))
-        (fun k => s k (t k)) i z
+      funext (Function.apply_update (fun _ (y : Set.Ici (0 : ℝ)) => (y : ℝ))
+        (fun k => s k (t k)) i z)
     have hae_eq : ∀ᵐ t ∂Measure.pi μ,
         Function.update (fun j => max 0 (β j (t j))) i z.val =
           Function.update (fun j => β j (t j)) i z.val := by
@@ -748,7 +749,7 @@ theorem revelation_hasIntegrableUtility {M : BayesianMechanism ι T X Ω} {s : �
   refine (hint i ti trivial (s i ti')).congr (Filter.Eventually.of_forall fun t => ?_)
   simp only [toBayesianGame, revelation, IndirectMechanism.toIncompleteInfoGame,
     IndirectMechanism.revelation, id_eq]
-  rw [fun_apply_update s t i ti']
+  rw [funext (Function.apply_update s t i ti')]
 
 /-- Truthful reporting in `M.revelation s` has integrable interim payments if and only if `s` has
 integrable equilibrium interim payments in `M`. -/
@@ -758,7 +759,7 @@ integrable equilibrium interim payments in `M`. -/
       M.HasIntegrableInterimPayment s := by
   simp only [HasIntegrableInterimPayment, revelation, IndirectMechanism.revelation, id_eq]
   refine forall₂_congr fun i ti => ?_
-  simp only [fun_apply_update]
+  simp only [Function.apply_update]
 
 /-- **Proposition 9.44 (Bayesian Revelation Principle, ex-ante payment expectation)**
 ([Nisan2007], §9.6.1, p. 234): under independent probability priors and product-measure integrable
@@ -907,7 +908,7 @@ theorem revelation_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
     Mechanism.HasIntegrableUtilityOn (M.revelation s) μ V := by
   intro i v w hv hw
   have h := hint i v hv (s i w)
-  simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, fun_apply_update]
+  simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, Function.apply_update]
     using h
 
 /-- General measure-theoretic integral-preservation step for valuation-domain direct simulation: if
@@ -924,7 +925,7 @@ theorem revelation_isBICOn {ι Ω : Type*} {X : ι → Type*} [Fintype ι] [Deci
   intro i v w hv hw
   have h := hs i v hv (s i w)
   simpa only [Mechanism.interimUtility, Mechanism.utility, revelation,
-    BayesianGame.interimUtility, toIncompleteInfoGame, fun_apply_update] using h
+    BayesianGame.interimUtility, toIncompleteInfoGame, Function.apply_update] using h
 
 end IndirectMechanism
 

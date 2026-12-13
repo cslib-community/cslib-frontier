@@ -13,7 +13,7 @@ import CslibFrontier.Foundations.Order.BoundedPotential.ApproximateProduct
 import Mathlib.Tactic.Linarith
 
 /-!
-# Exact bounded payment repair
+# Exact and approximate bounded payment repair
 
 Fix an allocation rule. A payment difference must cover the gain from a possible misreport,
 up to the admitted incentive error. Summing these inequalities along a path of reports gives
@@ -237,7 +237,7 @@ theorem exists_approximate_product_payment_split {T S : Type*} [Nonempty T] [Non
       (u₁ t.1 r.1 - u₁ t.1 t.1) + (u₂ t.2 r.2 - u₂ t.2 t.2) ≤ q r - q t + ε :=
     fun t r => by linarith [hic t r]
   obtain ⟨ε₁, ε₂, q₁, q₂, hs, hb₁, hb₂, he₁, he₂⟩ :=
-    Cslib.BoundedPotential.exists_approximate_components
+    exists_approximate_components
       (w₁ := fun t r => u₁ t r - u₁ t t)
       (w₂ := fun t r => u₂ t r - u₂ t t) hb he
   obtain ⟨t₀⟩ := ‹Nonempty T›
