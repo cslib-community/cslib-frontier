@@ -53,8 +53,9 @@ yields the basic closure rules for `NSUBEXP` mirroring those for `NP`:
 ## Main results
 
 * `Cslib.Complexity.mem_NSUBEXP_of_guard`: guarded `NSUBEXP` membership.
-* `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP`: `NSUBEXP` is closed under polynomial-time
-  conjunctive truth-table reductions.
+* `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP`,
+  `Cslib.Complexity.PolyTimeReducible.mem_NSUBEXP`: `NSUBEXP` is closed under polynomial-time
+  conjunctive truth-table and many-one reductions.
 * `Cslib.Complexity.mem_NSUBEXP_setOf_exists_mem`: `NSUBEXP` is closed under polynomially bounded
   existential quantification.
 * `Cslib.Complexity.mem_NSUBEXP_of_NP_subexp_witness`: `NP` relations with subexponential decoded
@@ -586,5 +587,11 @@ accepted immediately, and valid encodings are checked with the verifier for `B�
 theorem compl_image_mem_NSUBEXP {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {B : Set β}
     (hB : Bᶜ ∈ NSUBEXP encB) : (encB '' B)ᶜ ∈ NSUBEXP encBits :=
   image_mem_NSUBEXP_aux D false hB
+
+/-- **`NSUBEXP` is closed under polynomial-time many-one reductions.** -/
+theorem PolyTimeReducible.mem_NSUBEXP {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {L : Set α} {B : Set β} (h : PolyTimeReducible encA encB L B) (hB : B ∈ NSUBEXP encB) :
+    L ∈ NSUBEXP encA :=
+  h.polyTimeCTTReducible.mem_NSUBEXP hB
 
 end Cslib.Complexity

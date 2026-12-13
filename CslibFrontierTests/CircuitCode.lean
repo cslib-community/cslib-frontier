@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
@@ -543,6 +544,51 @@ example :
     ⟨true, rfl, rfl⟩, ?_, ?_⟩
   · rintro ⟨b, rfl, hb⟩; cases hb
   · rintro ⟨b, -, hb⟩; cases hb
+
+-- External client checks for the `IntPIT` permanent verification variants and the full
+-- Kabanets–Impagliazzo theorems across `PIT ∈ NSUBEXP`, `PIT ∈ NP`, `PITInP`, and `IntPIT`.
+example (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits ∩ coNP encBits :=
+  PWithOracle_bitGraph_zeroOnePermanent_subset_of_IntPIT hPIT hperm encBits
+    (mem_PWithOracle_self _)
+
+example (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
+      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm⟩
+
+example (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
+    (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
+      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp hPIT hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp hPIT hperm⟩
+
+example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_PIT_mem_NSUBEXP hPIT
+
+example (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP hPIT
+
+example (hPIT : PITInP) :
+    ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits) ∧
+    ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits) :=
+  ⟨kabanets_impagliazzo_of_PITInP hPIT,
+    (kabanets_impagliazzo_of_PITInP hPIT).imp_right fun hnot hp => hnot hp.subexp⟩
+
+example (hPIT : IntPIT ∈ P (encIntArithCircuit 1)) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_IntPIT_mem_P hPIT
 
 end PermanentVerification
 
