@@ -21,10 +21,10 @@ import CslibFrontier.Tactic.SuppCases
 This module lifts frontier-bounded exact randomized executions (`ExecRandBounded`) and
 compositional distributional executions (`ExecCodeDistBounded`, including `loopUntil_iter` and
 unbounded `loop_geometric`) of flat-memory structured `Cslib.WordRAM.Code` into
-`Cslib.WordRAM.AddressSpace.CodeExecDist` on `Code.ofCode t ht c` for any writable width-`w` port
-`t` whose frontier bounds the accessed region, with `peakBound` dominating the entry frontiers
-pointwise and output distribution mapped through `Data.embedWordRAM t x`. All theorems are
-universe-polymorphic over `ι : Type*`.
+`Cslib.WordRAM.AddressSpace.CodeExecDist` on `Code.ofCode t ht c` for any writable port `t` of
+width at least `w` whose frontier bounds the accessed region, with `peakBound` dominating the entry
+frontiers pointwise and output distribution mapped through `Data.embedWordRAM t x`. All theorems
+are universe-polymorphic over `ι : Type*`.
 
 ## Main results
 
@@ -76,49 +76,15 @@ private theorem execRandBounded_fits {w L : ℕ} {c : WordRAM.Code B r} {u : Wor
     supp_cases hz with ⟨z₀, hz₀, rfl⟩
     exact ih hu z₀ hz₀
 
-private theorem lift_bind_dist [DecidableEq ι] {extra : ℕ} (t : ι) (x : Data ι r)
-    (m₁ : ProbComp (WordRAM.Data r × ℕ)) (m₂ : WordRAM.Data r → ProbComp (WordRAM.Data r × ℕ))
-    {P : Data ι r → Prop}
-    (ih₂ : ∀ z₁ ∈ m₁.support, P (x.embedWordRAM t z₁.1)) :
-    let lift (z : WordRAM.Data r × ℕ) : Data ι r := x.embedWordRAM t z.1
-    let μ₂ (u : Data ι r) : PMF (Data ι r) := (m₂ (u.toWordRAMData t)).eval.map lift
-    let T₂ (u : Data ι r) : ℝ≥0∞ :=
-      ProbComp.expect (m₂ (u.toWordRAMData t)) fun z => (z.2 : ℝ≥0∞)
-    (∀ u ∈ (m₁.eval.map lift).support, P u) ∧
-      (m₁.eval.map lift).bind μ₂ =
-        ((do
-          let z₁ ← m₁
-          let z₂ ← m₂ z₁.1
-          pure (z₂.1, z₁.2 + z₂.2 + extra)).eval.map lift) ∧
-      (ProbComp.expect m₁ fun z => (z.2 : ℝ≥0∞)) + extra +
-          (∑' u, (m₁.eval.map lift) u * T₂ u) =
-        ProbComp.expect (do
-          let z₁ ← m₁
-          let z₂ ← m₂ z₁.1
-          pure (z₂.1, z₁.2 + z₂.2 + extra)) fun z => (z.2 : ℝ≥0∞) := by
-  refine ⟨fun u hu => ?_, ?_, ?_⟩
-  · obtain ⟨z₁, hz₁, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
-    exact ih₂ z₁ (ProbComp.support_eval m₁ ▸ hz₁)
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map,
-      Function.comp_def, Data.toWordRAMData_embedWordRAM]
-    rfl
-  · simp only [ProbComp.expect_bind, ProbComp.expect_pure, Nat.cast_add, ProbComp.expect_add,
-      ProbComp.expect_const]
-    rw [Cslib.Probability.PMF.tsum_map_mul]
-    simp only [Data.toWordRAMData_embedWordRAM]
-    change (ProbComp.expect m₁ fun z => (z.2 : ℝ≥0∞)) + extra +
-        (ProbComp.expect m₁ fun a => ProbComp.expect (m₂ a.1) fun z => (z.2 : ℝ≥0∞)) = _
-    ac_rfl
-
 private theorem of_execRandBounded_bind [DecidableEq ι] {w L extra : ℕ}
     {t : ι} {c' : Code σ B r} {x : Data ι r} {peakBound : ι → ℕ}
     {m₁ : ProbComp (WordRAM.Data r × ℕ)} {m₂ : WordRAM.Data r → ProbComp (WordRAM.Data r × ℕ)}
     (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : (x.addressSpaces t).width = w) (hL : L ≤ (x.addressSpaces t).frontier)
+    (hw : w ≤ (x.addressSpaces t).width) (hL : L ≤ (x.addressSpaces t).frontier)
     (hfb : ∀ z₁ ∈ m₁.support, FitsBelow w L z₁.1)
     (ih₂ : ∀ z₁ ∈ m₁.support, ∀ {x' : Data ι r},
       (∀ i, (x'.addressSpaces i).frontier ≤ peakBound i) →
-      (x'.addressSpaces t).width = w → L ≤ (x'.addressSpaces t).frontier →
+      w ≤ (x'.addressSpaces t).width → L ≤ (x'.addressSpaces t).frontier →
       (∀ i, Fits w (x'.regs i)) → (∀ a < L, Fits w ((x'.addressSpaces t).mem a)) →
       x'.toWordRAMData t = z₁.1 →
       CodeExecDist w c' x' peakBound (ProbComp.expect (m₂ z₁.1) fun z => (z.2 : ℝ≥0∞))
@@ -138,12 +104,24 @@ private theorem of_execRandBounded_bind [DecidableEq ι] {w L extra : ℕ}
         ProbComp.expect (do
           let z₁ ← m₁
           let z₂ ← m₂ z₁.1
-          pure (z₂.1, z₁.2 + z₂.2 + extra)) fun z => (z.2 : ℝ≥0∞) :=
-  lift_bind_dist t x m₁ m₂ fun z₁ hz₁ => by
+          pure (z₂.1, z₁.2 + z₂.2 + extra)) fun z => (z.2 : ℝ≥0∞) := by
+  refine ⟨fun u hu => ?_, ?_, ?_⟩
+  · obtain ⟨z₁, hz₁', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
+    have hz₁ : z₁ ∈ m₁.support := ProbComp.support_eval m₁ ▸ hz₁'
     have hr := ih₂ z₁ hz₁ (x' := x.embedWordRAM t z₁.1) (by simpa using hfr) (by simp [hw])
       (by simp [hL]) (hfb z₁ hz₁).1 (fun a ha => by simpa using (hfb z₁ hz₁).2 a ha)
       (Data.toWordRAMData_embedWordRAM t x z₁.1)
     simpa only [Data.toWordRAMData_embedWordRAM, Data.embedWordRAM_embedWordRAM] using hr
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map,
+      Function.comp_def, Data.toWordRAMData_embedWordRAM]
+    rfl
+  · simp only [ProbComp.expect_bind, ProbComp.expect_pure, Nat.cast_add, ProbComp.expect_add,
+      ProbComp.expect_const]
+    rw [Cslib.Probability.PMF.tsum_map_mul]
+    simp only [Data.toWordRAMData_embedWordRAM]
+    change (ProbComp.expect m₁ fun z => (z.2 : ℝ≥0∞)) + extra +
+        (ProbComp.expect m₁ fun a => ProbComp.expect (m₂ a.1) fun z => (z.2 : ℝ≥0∞)) = _
+    ac_rfl
 
 namespace CodeExecDist
 
@@ -153,7 +131,7 @@ theorem of_execRandBounded [DecidableEq ι] {w L : ℕ}
     {t : ι} (ht : (σ t).canWrite = true) {c : WordRAM.Code B r}
     {x : Data ι r} {peakBound : ι → ℕ} {m : ProbComp (WordRAM.Data r × ℕ)}
     (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : (x.addressSpaces t).width = w)
+    (hw : w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
     (hregs : ∀ i, Fits w (x.regs i))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
@@ -210,7 +188,7 @@ theorem of_execRandBounded_rename [DecidableEq ι] {r' w L : ℕ}
     {c : WordRAM.Code B r} {x : Data ι r'} {peakBound : ι → ℕ}
     {m : ProbComp (WordRAM.Data r × ℕ)}
     (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : (x.addressSpaces t).width = w)
+    (hw : w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
     (hregs : ∀ i : Fin r, Fits w (x.regs (f i)))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
@@ -230,7 +208,7 @@ theorem of_execRandBounded_rename_le [DecidableEq ι] {r' w L T : ℕ}
     {c : WordRAM.Code B r} {x : Data ι r'} {peakBound : ι → ℕ}
     {m : ProbComp (WordRAM.Data r × ℕ)}
     (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : (x.addressSpaces t).width = w)
+    (hw : w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
     (hregs : ∀ i : Fin r, Fits w (x.regs (f i)))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
@@ -247,7 +225,7 @@ private theorem of_execCodeDistBounded_aux [DecidableEq ι] {w L : ℕ}
     {base : Data ι r} {u : WordRAM.Data r} {peakBound : ι → ℕ}
     {μ : PMF (WordRAM.Data r)} {T : ℝ≥0∞}
     (hfr : ∀ i, (base.addressSpaces i).frontier ≤ peakBound i)
-    (hw : (base.addressSpaces t).width = w)
+    (hw : w ≤ (base.addressSpaces t).width)
     (hL : L ≤ (base.addressSpaces t).frontier)
     (hu : FitsBelow w L u)
     (h : ExecCodeDistBounded w L c u μ T) :
@@ -303,7 +281,7 @@ theorem of_execCodeDistBounded [DecidableEq ι] {w L : ℕ}
     {t : ι} (ht : (σ t).canWrite = true) {c : WordRAM.Code B r}
     {x : Data ι r} {peakBound : ι → ℕ} {μ : PMF (WordRAM.Data r)} {T : ℝ≥0∞}
     (hfr : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hw : (x.addressSpaces t).width = w)
+    (hw : w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
     (hregs : ∀ i, Fits w (x.regs i))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))

@@ -14,7 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 /-! Integration witnesses for bounded deterministic and randomized lifting into `AddressSpace`
 (`of_execBounded`, `of_realizesBounded`, `of_execCodeDistBounded`) and `CodeExecDist.rename`,
-including untouched non-target ports on `ThreeAddressSpacePort`. -/
+including untouched non-target ports and `w ≤ width` on `ThreeAddressSpacePort`. -/
 
 set_option linter.privateModule false
 
@@ -29,9 +29,11 @@ open Cslib.WordRAM.AddressSpace
 private abbrev sig3 : AddressSpaceSig ThreeAddressSpacePort :=
   ThreeAddressSpaceSig (.readWrite .full) .fixed
 
-example {w : ℕ} {x : Data ThreeAddressSpacePort 2} (hx : x.Bounded w)
-    (hw : (x.addressSpaces .state).width = w)
+example {w : ℕ} {x : Data ThreeAddressSpacePort 2}
+    (hw : w ≤ (x.addressSpaces .state).width)
     (h1 : 1 ≤ (x.addressSpaces .state).frontier)
+    (hregs : ∀ i, Fits w (x.regs i))
+    (hm0 : Fits w ((x.addressSpaces .state).mem 0))
     (ha : x.regs 0 = 0) :
     CodeExecPeak (σ := sig3) (B := .exact) w
       (Code.ofCode ThreeAddressSpacePort.state rfl (.op (.store 0 1))) x
@@ -42,8 +44,8 @@ example {w : ℕ} {x : Data ThreeAddressSpacePort 2} (hx : x.Bounded w)
         ∀ i, peak i = (x.addressSpaces i).frontier) 1 := by
   have hb := ExecBounded.store (B := .exact) (w := w) (L := 1) (a := 0) (s := 1)
     (x := x.toWordRAMData .state) (by simp [Data.toWordRAMData, ha])
-  refine (CodeExecPeak.of_execBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl hw h1 hx.1
-    (fun a _ => (hx.toWordRAMData hw).2 a) hb).mono ?_ le_rfl
+  refine (CodeExecPeak.of_execBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl hw h1
+    hregs (fun a ha1 => Nat.lt_one_iff.mp ha1 ▸ hm0) hb).mono ?_ le_rfl
   rintro _ peak ⟨rfl, hpk⟩
   refine ⟨by simp [Data.toWordRAMData, ha], ?_, ?_, hpk⟩
   · exact Data.embedWordRAM_addressSpaces_ne (by simp) _ _
@@ -57,31 +59,46 @@ private theorem realizesBounded_read :
       (fun _ _ _ => True) (fun _ _ => 0) := by
   realize
 
-example {w : ℕ} (store : Cslib.WordRAM.AddressSpaceStore ThreeAddressSpacePort) (hs : store.Bounded)
-    (hw : (store .state).width = w) (hfr : 1 ≤ (store .state).frontier) (h1w : Fits w 1) :
-    ∃ (r bound : ℕ) (c : Code sig3 .exact r) (x : Data ThreeAddressSpacePort r),
-      x.addressSpaces = store ∧
-      CodeExecPeak w c x
-        (fun z peak => z.addressSpaces = store ∧ ∀ i, peak i = (store i).frontier) bound := by
+example :
+    ∃ (n C : ℕ) (emit : ∀ {r : ℕ}, Fin r → (Fin 1 → Fin r) → (Fin (1 + n + 1) → Fin r) →
+        Cslib.WordRAM.Code .exact r),
+      Cslib.WordRAM.Realization.Realizes.SpecBounded .exact (fun a : ℕ => Memory.read a)
+        (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+        (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+        (fun _ _ _ => True) (fun _ _ => 0) n C emit ∧
+      let r := 1 + n + 1 + 2
+      let tmp : Fin (1 + n + 1) → Fin r := Fin.castAdd 2
+      let src : Fin 1 → Fin r := fun _ => ⟨1 + n + 1, by omega⟩
+      let fReg : Fin r := ⟨1 + n + 2, by omega⟩
+      ∀ {w : ℕ} (store : Cslib.WordRAM.AddressSpaceStore ThreeAddressSpacePort),
+        store.Bounded → (store .state).width = w → 1 ≤ (store .state).frontier → Fits w 1 →
+        ∃ bound, CodeExecPeak (σ := sig3) w
+          (Code.ofCode ThreeAddressSpacePort.state rfl (emit fReg src tmp))
+          ⟨fun i => if i = fReg then 1 else 0, store⟩
+          (fun z peak =>
+            z.regs (tmp (Fin.castAdd (n + 1) 0)) = (store .state).mem 0 ∧
+            z.regs (src 0) = 0 ∧ z.regs fReg = 1 ∧
+            z.addressSpaces = store ∧ ∀ i, peak i = (store i).frontier) bound := by
   obtain ⟨n, C, emit, hspec₀⟩ := realizesBounded_read
-  have hspec : Cslib.WordRAM.Realization.Realizes.SpecBounded .exact
-      (fun a : ℕ => Memory.read a) _ _ (fun _ _ _ => True) (fun _ _ => 0) n C emit := hspec₀
-  let r := 1 + n + 1 + 2
-  let tmp : Fin (1 + n + 1) → Fin r := Fin.castAdd 2
-  let src : Fin 1 → Fin r := fun _ => ⟨1 + n + 1, by omega⟩
-  let fReg : Fin r := ⟨1 + n + 2, by omega⟩
+  refine ⟨n, C, emit, hspec₀, ?_⟩
+  intro r tmp src fReg w store hs hw hfr h1w
   let x : Data ThreeAddressSpacePort r := ⟨fun i => if i = fReg then 1 else 0, store⟩
-  have hxb : x.Bounded w := ⟨fun i => by
-    by_cases hi : i = fReg <;> simp [x, hi, h1w], hs⟩
-  have hsf : src 0 ≠ fReg := fun h => by
+  have hxb : x.Bounded w := ⟨fun i => by by_cases hi : i = fReg <;> simp [x, hi, h1w], hs⟩
+  have hd (i : Fin 1) (j : Fin (1 + n + 1)) : src i ≠ tmp j := fun hij => by
+    have := congrArg Fin.val hij
+    dsimp [src, tmp] at this
+    omega
+  have hf (j : Fin (1 + n + 1)) : tmp j ≠ fReg := fun hj => by
+    have := congrArg Fin.val hj
+    dsimp [fReg, tmp] at this
+    omega
+  have hsf (i : Fin 1) : src i ≠ fReg := fun h => by
     have := congrArg Fin.val h
     dsimp [src, fReg] at this
     omega
   have hxF : x.regs fReg = 1 := ite_eq_left rfl
-  have hin : x.regs ∘ src = (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding 0 := by
-    funext i
-    rw [Fin.eq_zero i]
-    exact ite_eq_right hsf
+  have hin : x.regs ∘ src = (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding 0 :=
+    funext fun i => ite_eq_right (hsf i)
   have hv : (Memory.spec w).ValidHistory
       (Cslib.WordRAM.Realization.memoryState fReg (x.toWordRAMData .state))
       ((Memory.spec w).clientHistory
@@ -92,23 +109,19 @@ example {w : ℕ} (store : Cslib.WordRAM.AddressSpaceStore ThreeAddressSpacePort
       (Cslib.WordRAM.Realization.memoryState fReg (x.toWordRAMData .state))
       (Memory.read 0)).frontier ≤ (x.addressSpaces .state).frontier :=
     show x.regs fReg ≤ (store .state).frontier from hxF ▸ hfr
-  obtain ⟨y, hexec, hm, -, -⟩ :=
+  have hspec : Cslib.WordRAM.Realization.Realizes.SpecBounded .exact
+      (fun a : ℕ => Memory.read a) _ _ (fun _ _ _ => True) (fun _ _ => 0) n C emit := hspec₀
+  obtain ⟨y, hexec, hm, hout, hframe⟩ :=
     CodeExecPeak.of_realizesBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl @hspec
-      fReg src tmp (Fin.castAdd_injective _ _)
-      (fun i j hij => by
-        have := congrArg Fin.val hij
-        dsimp [src, tmp] at this
-        omega)
-      (fun j hj => by
-        have := congrArg Fin.val hj
-        dsimp [fReg, tmp] at this
-        omega)
-      (fun i => Fin.eq_zero i ▸ hsf)
-      0 hw (hxb.toWordRAMData hw) hin trivial hv hnoalloc
+      fReg src tmp (Fin.castAdd_injective _ _) hd hf hsf
+      0 hw.ge (hxb.toWordRAMData hw.le) hin trivial hv hnoalloc
   have hymem : y.mem = (store .state).mem := congrArg Memory.State.mem hm
-  refine ⟨r, _, _, x, rfl, hexec.mono ?_ le_rfl⟩
+  have hyfr : y.regs fReg = 1 := (congrArg Memory.State.frontier hm).trans hxF
+  have hysrc : y.regs (src 0) = 0 :=
+    (hframe _ (hsf 0) fun j => (hd 0 j).symm).trans (ite_eq_right (hsf 0))
+  refine ⟨_, hexec.mono ?_ le_rfl⟩
   rintro _ peak ⟨rfl, hpk⟩
-  refine ⟨funext fun i => ?_, hpk⟩
+  refine ⟨hout 0, hysrc, hyfr, funext fun i => ?_, hpk⟩
   rcases eq_or_ne i ThreeAddressSpacePort.state with rfl | hne
   · cases hst : store .state
     simp [x, hymem, hst]
@@ -143,8 +156,8 @@ example {w : ℕ} {x : Data ThreeAddressSpacePort 3} (hx : x.Bounded w)
   have hlift := CodeExecDist.of_execCodeDistBounded (σ := sig3)
     (t := ThreeAddressSpacePort.state) (x := x.comap emb)
     (peakBound := fun i => (x.addressSpaces i).frontier) rfl
-    (fun _ => le_rfl) hw h1 (fun i => hx.1 (emb i))
-    (fun a _ => (hx.toWordRAMData hw).2 a) hd
+    (fun _ => le_rfl) hw.ge h1 (fun i => hx.1 (emb i))
+    (fun a _ => (hx.toWordRAMData hw.le).2 a) hd
   refine ⟨_, hlift.rename (Fin.castSucc_injective 2), fun z hz => ?_⟩
   obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
   obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy

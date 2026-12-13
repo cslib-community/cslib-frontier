@@ -222,7 +222,7 @@ example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
 
 example {w L_peak a : ℕ} {x : AddressSpace.Data Unit 4}
     (hL : (x.addressSpaces ()).frontier ≤ L_peak)
-    (hw : (x.addressSpaces ()).width = w)
+    (hw : w ≤ (x.addressSpaces ()).width)
     (hregs : ∀ i, Fits w (x.regs i))
     (ha : x.regs regA = a) :
     AddressSpace.CodeExecDist (σ := AddressSpace.singleResizableSig) (B := .exact) w
