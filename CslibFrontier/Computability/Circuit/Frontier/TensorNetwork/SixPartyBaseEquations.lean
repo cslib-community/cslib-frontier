@@ -7,8 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyCover
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyEnergy
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyCover
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireCoverEntries
 
 /-!
@@ -18,8 +19,15 @@ The spectral cover for a powered demand gives a finite collection of scalar tabl
 actual bit strings of each party. Parallel copies of a wire are packed into one wire before
 expanding each local restriction as a sum over one label per supply edge.
 
-This is the base-identity step of “Conversion of a fixed motif”
-in [OpenAI2026EuclideanSpectrum].
+## Main results
+
+`eventually_exists_base_equations` realizes all demands in a finite menu at every
+sufficiently large power, with simultaneous width and energy bounds.
+
+## References
+
+The base identity in “Conversion of a fixed motif” in [OpenAI2026EuclideanSpectrum]
+(24 November 2026, `compressor.tex`, lines 80–100).
 -/
 
 public section
