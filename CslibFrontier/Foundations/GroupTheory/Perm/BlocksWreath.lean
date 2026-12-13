@@ -24,9 +24,7 @@ intermediate algebraic step toward Babai's quasipolynomial graph isomorphism alg
 [issue #11385](https://github.com/cslib-community/cslib-frontier/issues/11385)
 ([Babai2017GraphIsomorphism]; [DixonMortimer1996]). This module establishes the algebraic
 group-action and composition-factor primitives only; the algorithmic graph-isomorphism reduction
-remains open under issue #11385. Both `DixonMortimer1996` (per `manual/sources.md`) and
-`Babai2017GraphIsomorphism` were not inspected locally on disk for exact theorem or section
-locators, so citations below refer to the bibliographic entries without unverified locators.
+remains open under issue #11385.
 
 ## Main contents
 
@@ -84,13 +82,6 @@ open Cslib.GroupTheory.JordanHolderAndSchurZassenhaus
 section BlockAction
 
 variable (G : Type*) [Group G] {α : Type*} [MulAction G α]
-
-private def restrictPermHom {G : Type*} [Group G] {α : Type*} [MulAction G α]
-    {S : Set α} (hS : ∀ g : G, g • S = S) : G →* Equiv.Perm S :=
-  MulAction.toPermHom G ({
-    carrier := S
-    smul_mem' := fun g _ hx => hS g ▸ Set.smul_mem_smul_set hx
-  } : SubMulAction G α)
 
 private theorem stabilizer_ne_top_of_ne_univ {G : Type*} [Group G] {α : Type*} [MulAction G α]
     [MulAction.IsPretransitive G α] {B : Set α} (hB_ne : B.Nonempty) (hB_top : B ≠ Set.univ) :
@@ -336,32 +327,6 @@ theorem isPreprimitive_iff_forall_orbitalGraph_connected (G : Type*) [Group G] {
         · exact (hB.smul_eq_of_mem ha ih) ▸ Set.smul_mem_smul_set hb
         · exact (hB.smul_eq_of_mem hb ih) ▸ Set.smul_mem_smul_set ha
 
-private theorem surjective_mk'_comp_stabilizer_of_isPretransitive {G : Type*} [Group G]
-    {α : Type*} [MulAction G α] (N : Subgroup G) [hN_norm : N.Normal]
-    [MulAction.IsPretransitive N α] (a : α) :
-    Function.Surjective ((QuotientGroup.mk' N).comp (MulAction.stabilizer G a).subtype) := by
-  intro q
-  obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective N q
-  obtain ⟨⟨k, hkN⟩, hk⟩ := MulAction.exists_smul_eq N a (g • a)
-  have hmem : k⁻¹ * g ∈ MulAction.stabilizer G a := by
-    rw [MulAction.mem_stabilizer_iff, mul_smul, ← hk]
-    exact inv_smul_smul k a
-  refine ⟨⟨k⁻¹ * g, hmem⟩, ?_⟩
-  change QuotientGroup.mk (k⁻¹ * g) = QuotientGroup.mk g
-  rw [QuotientGroup.eq]
-  simpa [mul_assoc] using hN_norm.conj_mem' k hkN g
-
-private theorem surjective_mk'_comp_stabilizer_of_isQuasiPreprimitive {G : Type*} [Group G]
-    {α : Type*} [MulAction G α] [MulAction.IsQuasiPreprimitive G α] [FaithfulSMul G α]
-    (N : Subgroup G) [N.Normal] (hN : N ≠ ⊥) (a : α) :
-    Function.Surjective ((QuotientGroup.mk' N).comp (MulAction.stabilizer G a).subtype) := by
-  have hfix : MulAction.fixedPoints N α ≠ Set.univ := fun huniv => hN <| eq_bot_iff.mpr fun n hn =>
-    Subgroup.mem_bot.mpr <| eq_of_smul_eq_smul (α := α) fun x => by
-      simpa [one_smul] using (huniv ▸ Set.mem_univ x : x ∈ MulAction.fixedPoints N α) ⟨n, hn⟩
-  have : MulAction.IsPretransitive N α :=
-    MulAction.IsQuasiPreprimitive.isPretransitive_of_normal hfix
-  exact surjective_mk'_comp_stabilizer_of_isPretransitive N a
-
 end OrbitalGraph
 
 /-! ### 4. Luks's Class `Γ_d` (Bounded Composition Factors) -/
@@ -456,32 +421,34 @@ private noncomputable def factorEquivComap {G H : Type*} [Group G] [Group H]
     [(A.subgroupOf B).Normal] [((A.comap f).subgroupOf (B.comap f)).Normal] :
     (B.comap f ⧸ (A.comap f).subgroupOf (B.comap f)) ≃* (B ⧸ A.subgroupOf B) :=
   let ψ : B.comap f →* B ⧸ A.subgroupOf B :=
-    (QuotientGroup.mk' (A.subgroupOf B)).comp
-      ⟨⟨fun x => ⟨f x.val, x.property⟩, Subtype.ext (map_one f)⟩,
-        fun x y => Subtype.ext (map_mul f x.val y.val)⟩
+    (QuotientGroup.mk' (A.subgroupOf B)).comp (f.subgroupComap B)
   (QuotientGroup.quotientMulEquivOfEq (show (A.comap f).subgroupOf (B.comap f) = ψ.ker by
     ext ⟨x, hx⟩
-    change f x ∈ A ↔ QuotientGroup.mk ⟨f x, hx⟩ = (1 : B ⧸ A.subgroupOf B)
-    rw [QuotientGroup.eq_one_iff]
+    simp [ψ, QuotientGroup.eq_one_iff]
     rfl)).trans
-    (QuotientGroup.quotientKerEquivOfSurjective ψ fun q => by
-      obtain ⟨⟨y, hy⟩, rfl⟩ := QuotientGroup.mk'_surjective (A.subgroupOf B) q
-      obtain ⟨x, rfl⟩ := hf y
-      exact ⟨⟨x, hy⟩, rfl⟩)
+    (QuotientGroup.quotientKerEquivOfSurjective ψ
+      ((QuotientGroup.mk'_surjective (A.subgroupOf B)).comp (f.subgroupComap_surjective B hf)))
+
+private def subnormalMapHom {G H : Type*} [Group G] [Group H]
+    (f : G →* H) (hf : Function.Injective f) :
+    (subnormalRel G).Hom (subnormalRel H) where
+  toFun := Subgroup.map f
+  map_rel' h := ⟨Subgroup.map_mono h.1, @normal_map_subgroupOf _ _ _ _ f hf _ _ h.2⟩
+
+private def subnormalComapHom {G H : Type*} [Group G] [Group H] (f : G →* H) :
+    (subnormalRel H).Hom (subnormalRel G) where
+  toFun := Subgroup.comap f
+  map_rel' h := ⟨Subgroup.comap_mono h.1, @normal_comap_subgroupOf _ _ _ _ f _ _ h.2⟩
 
 private def mapSubnormalChain {G H : Type*} [Group G] [Group H]
     (e : G ≃* H) (S : SubnormalChain G) : SubnormalChain H where
-  series :=
-    { length := S.series.length
-      toFun := fun k => (S.series k).map e.toMonoidHom
-      step := fun i => ⟨Subgroup.map_mono (S.series.step i).1,
-        normal_map_subgroupOf e.toMonoidHom e.injective⟩ }
+  series := S.series.map (subnormalMapHom e.toMonoidHom e.injective)
   head_eq_bot := by
-    change S.series.head.map _ = ⊥
-    rw [S.head_eq_bot, Subgroup.map_bot]
+    simp only [RelSeries.head_map, S.head_eq_bot]
+    exact Subgroup.map_bot e.toMonoidHom
   last_eq_top := by
-    change S.series.last.map _ = ⊤
-    rw [S.last_eq_top, Subgroup.map_top_of_surjective _ e.surjective]
+    simp only [RelSeries.last_map, S.last_eq_top]
+    exact Subgroup.map_top_of_surjective e.toMonoidHom e.surjective
 
 /-- Transfer of `InLuksGamma` along a group isomorphism `G ≃* H`. -/
 theorem InLuksGamma.of_mulEquiv {d : ℕ} {G H : Type*} [Group G] [Group H]
@@ -489,112 +456,70 @@ theorem InLuksGamma.of_mulEquiv {d : ℕ} {G H : Type*} [Group G] [Group H]
   obtain ⟨S, hS, hSemb⟩ := hG
   let T := mapSubnormalChain e S
   have hfac : ∀ i : Fin T.series.length,
-      Nonempty (T.factor i ≃* S.factor (⟨i.val, i.isLt⟩ : Fin S.series.length)) := fun i => by
-    let j : Fin S.series.length := ⟨i.val, i.isLt⟩
+      Nonempty (T.factor i ≃* S.factor (i.cast rfl)) := fun i => by
+    let j : Fin S.series.length := i.cast rfl
     have := normal_map_subgroupOf e.toMonoidHom e.injective
       (A := S.series j.castSucc) (B := S.series j.succ)
     exact ⟨(factorEquivMap e.toMonoidHom e.injective (S.series.step j).1).symm⟩
   refine ⟨T, fun i => ?_, fun i => ?_⟩
   · obtain ⟨ei⟩ := hfac i
-    have := hS ⟨i.val, i.isLt⟩
+    have := hS (i.cast rfl)
     exact ei.isSimpleGroup
   · obtain ⟨ei⟩ := hfac i
-    obtain ⟨φ, hφ⟩ := hSemb ⟨i.val, i.isLt⟩
+    obtain ⟨φ, hφ⟩ := hSemb (i.cast rfl)
     exact ⟨φ.comp ei.toMonoidHom, hφ.comp ei.injective⟩
 
-private def appendFun {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
+private theorem appendSubnormalChain_connect {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
     (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N)) :
-    Fin (SN.series.length + SQ.series.length + 1) → Subgroup G := fun k =>
-  if hk : k.val ≤ SN.series.length then (SN.series ⟨k.val, Nat.lt_succ_of_le hk⟩).map N.subtype
-  else (SQ.series ⟨k.val - SN.series.length, by omega⟩).comap (QuotientGroup.mk' N)
-
-private theorem appendFun_ge {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
-    (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
-    (k : Fin (SN.series.length + SQ.series.length + 1)) (hk : SN.series.length ≤ k.val) :
-    appendFun N SN SQ k =
-      (SQ.series ⟨k.val - SN.series.length, by have := k.isLt; omega⟩).comap
-        (QuotientGroup.mk' N) := by
-  have hklt := k.isLt
-  unfold appendFun
-  by_cases hlt : k.val ≤ SN.series.length
-  · rw [dite_eq_left hlt]
-    have hlast : SN.series ⟨k.val, Nat.lt_succ_of_le hlt⟩ = ⊤ :=
-      (congrArg SN.series (Fin.ext (le_antisymm hlt hk))).trans SN.last_eq_top
-    have hhead : SQ.series ⟨k.val - SN.series.length, by omega⟩ = ⊥ :=
-      (congrArg SQ.series (Fin.ext (by simp; omega))).trans SQ.head_eq_bot
-    rw [hlast, hhead, Subgroup.map_top, Subgroup.range_subtype]
-    ext x
-    simp
-  · exact dite_eq_right hlt
+    (SN.series.map (subnormalMapHom N.subtype Subtype.coe_injective)).last =
+      (SQ.series.map (subnormalComapHom (QuotientGroup.mk' N))).head := by
+  simp only [RelSeries.last_map, RelSeries.head_map, SN.last_eq_top, SQ.head_eq_bot]
+  change (⊤ : Subgroup N).map N.subtype = (QuotientGroup.mk' N).ker
+  rw [Subgroup.map_top, Subgroup.range_subtype, QuotientGroup.ker_mk']
 
 private def appendSubnormalChain {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
     (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N)) : SubnormalChain G where
   series :=
-    { length := SN.series.length + SQ.series.length
-      toFun := appendFun N SN SQ
-      step := fun i => by
-        by_cases hi : i.val < SN.series.length
-        · let j : Fin SN.series.length := ⟨i.val, hi⟩
-          rw [show appendFun N SN SQ i.castSucc = (SN.series j.castSucc).map N.subtype from
-              dite_eq_left (by simp; omega),
-            show appendFun N SN SQ i.succ = (SN.series j.succ).map N.subtype from
-              dite_eq_left (by simp; omega)]
-          exact ⟨Subgroup.map_mono (SN.series.step j).1,
-            normal_map_subgroupOf N.subtype Subtype.coe_injective⟩
-        · rw [appendFun_ge N SN SQ i.castSucc (by simp; omega),
-            appendFun_ge N SN SQ i.succ (by simp; omega)]
-          let j : Fin SQ.series.length := ⟨i.val - SN.series.length, by omega⟩
-          rw [show (⟨i.castSucc.val - SN.series.length, by omega⟩ : Fin _) = j.castSucc from
-              Fin.ext (by simp [j]),
-            show (⟨i.succ.val - SN.series.length, by omega⟩ : Fin _) = j.succ from
-              Fin.ext (by simp [j]; omega)]
-          exact ⟨Subgroup.comap_mono (SQ.series.step j).1,
-            normal_comap_subgroupOf (QuotientGroup.mk' N)⟩ }
+    (SN.series.map (subnormalMapHom N.subtype Subtype.coe_injective)).smash
+      (SQ.series.map (subnormalComapHom (QuotientGroup.mk' N)))
+      (appendSubnormalChain_connect N SN SQ)
   head_eq_bot := by
-    change appendFun N SN SQ 0 = ⊥
-    rw [show appendFun N SN SQ 0 = (SN.series ⟨0, by omega⟩).map N.subtype from
-      dite_eq_left (Nat.zero_le _)]
-    rw [show SN.series ⟨0, by omega⟩ = ⊥ from SN.head_eq_bot, Subgroup.map_bot]
+    simp only [RelSeries.head_smash, RelSeries.head_map, SN.head_eq_bot]
+    exact Subgroup.map_bot N.subtype
   last_eq_top := by
-    change appendFun N SN SQ (Fin.last _) = ⊤
-    rw [appendFun_ge N SN SQ (Fin.last _) (by simp)]
-    have htop : SQ.series ⟨(Fin.last (SN.series.length + SQ.series.length)).val - SN.series.length,
-        by simp⟩ = ⊤ := (congrArg SQ.series (Fin.ext (by simp))).trans SQ.last_eq_top
-    rw [htop, Subgroup.comap_top]
+    simp only [RelSeries.last_smash, RelSeries.last_map, SQ.last_eq_top]
+    exact Subgroup.comap_top (QuotientGroup.mk' N)
 
-private theorem appendSubnormalChain_factor_lt {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
-    (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
-    (i : Fin (appendSubnormalChain N SN SQ).series.length) (hi : i.val < SN.series.length) :
-    Nonempty ((appendSubnormalChain N SN SQ).factor i ≃* SN.factor ⟨i.val, hi⟩) := by
-  let j : Fin SN.series.length := ⟨i.val, hi⟩
+private theorem appendSubnormalChain_factor_castAdd {G : Type*} [Group G] (N : Subgroup G)
+    [N.Normal] (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
+    (j : Fin SN.series.length) :
+    Nonempty ((appendSubnormalChain N SN SQ).factor ((j.castAdd SQ.series.length).cast rfl) ≃*
+      SN.factor j) := by
+  let i : Fin (appendSubnormalChain N SN SQ).series.length :=
+    (j.castAdd SQ.series.length).cast rfl
   have h0 : (appendSubnormalChain N SN SQ).series i.castSucc =
-      (SN.series j.castSucc).map N.subtype := dite_eq_left (by simp; omega)
-  have h1 : (appendSubnormalChain N SN SQ).series i.succ =
-      (SN.series j.succ).map N.subtype := dite_eq_left (by simp; omega)
+      (SN.series j.castSucc).map N.subtype :=
+    RelSeries.smash_castAdd (appendSubnormalChain_connect N SN SQ) j
+  have h1 : (appendSubnormalChain N SN SQ).series i.succ = (SN.series j.succ).map N.subtype :=
+    RelSeries.smash_succ_castAdd (appendSubnormalChain_connect N SN SQ) j
   have := normal_map_subgroupOf N.subtype Subtype.coe_injective
     (A := SN.series j.castSucc) (B := SN.series j.succ)
   exact ⟨(QuotientGroup.equivQuotientSubgroupOfOfEq h0 h1).trans
     (factorEquivMap N.subtype Subtype.coe_injective (SN.series.step j).1).symm⟩
 
-private theorem appendSubnormalChain_factor_ge {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
-    (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
-    (i : Fin (appendSubnormalChain N SN SQ).series.length) (hi : SN.series.length ≤ i.val) :
-    Nonempty ((appendSubnormalChain N SN SQ).factor i ≃*
-      SQ.factor ⟨i.val - SN.series.length, by
-        have : i.val < SN.series.length + SQ.series.length := i.isLt; omega⟩) := by
-  have hi_lt : i.val < SN.series.length + SQ.series.length := i.isLt
-  let j : Fin SQ.series.length := ⟨i.val - SN.series.length, by omega⟩
+private theorem appendSubnormalChain_factor_natAdd {G : Type*} [Group G] (N : Subgroup G)
+    [N.Normal] (SN : SubnormalChain N) (SQ : SubnormalChain (G ⧸ N))
+    (j : Fin SQ.series.length) :
+    Nonempty ((appendSubnormalChain N SN SQ).factor ((j.natAdd SN.series.length).cast rfl) ≃*
+      SQ.factor j) := by
+  let i : Fin (appendSubnormalChain N SN SQ).series.length :=
+    (j.natAdd SN.series.length).cast rfl
   have h0 : (appendSubnormalChain N SN SQ).series i.castSucc =
-      (SQ.series j.castSucc).comap (QuotientGroup.mk' N) := by
-    change appendFun N SN SQ i.castSucc = _
-    rw [appendFun_ge N SN SQ i.castSucc (by simp [hi])]
-    exact congrArg (fun k => (SQ.series k).comap (QuotientGroup.mk' N)) (Fin.ext (by simp [j]))
+      (SQ.series j.castSucc).comap (QuotientGroup.mk' N) :=
+    RelSeries.smash_natAdd (appendSubnormalChain_connect N SN SQ) j
   have h1 : (appendSubnormalChain N SN SQ).series i.succ =
-      (SQ.series j.succ).comap (QuotientGroup.mk' N) := by
-    change appendFun N SN SQ i.succ = _
-    rw [appendFun_ge N SN SQ i.succ (by simp; omega)]
-    exact congrArg (fun k => (SQ.series k).comap (QuotientGroup.mk' N))
-      (Fin.ext (by simp [j]; omega))
+      (SQ.series j.succ).comap (QuotientGroup.mk' N) :=
+    RelSeries.smash_succ_natAdd (appendSubnormalChain_connect N SN SQ) j
   have := normal_comap_subgroupOf (QuotientGroup.mk' N)
     (A := SQ.series j.castSucc) (B := SQ.series j.succ)
   exact ⟨(QuotientGroup.equivQuotientSubgroupOfOfEq h0 h1).trans
@@ -603,15 +528,18 @@ private theorem appendSubnormalChain_factor_ge {G : Type*} [Group G] (N : Subgro
 private theorem appendSubnormalChain_isComposition {G : Type*} [Group G] (N : Subgroup G) [N.Normal]
     {SN : SubnormalChain N} {SQ : SubnormalChain (G ⧸ N)}
     (hSN : SN.IsComposition) (hSQ : SQ.IsComposition) :
-    (appendSubnormalChain N SN SQ).IsComposition := fun i => by
-  by_cases hi : i.val < SN.series.length
-  · obtain ⟨e⟩ := appendSubnormalChain_factor_lt N SN SQ i hi
-    have := hSN ⟨i.val, hi⟩
-    exact e.isSimpleGroup
-  · obtain ⟨e⟩ := appendSubnormalChain_factor_ge N SN SQ i (by omega)
-    have hi_lt : i.val < SN.series.length + SQ.series.length := i.isLt
-    have := hSQ ⟨i.val - SN.series.length, by omega⟩
-    exact e.isSimpleGroup
+    (appendSubnormalChain N SN SQ).IsComposition := fun i =>
+  Fin.addCases (m := SN.series.length) (n := SQ.series.length)
+    (motive := fun k => IsSimpleGroup ((appendSubnormalChain N SN SQ).factor (k.cast rfl)))
+    (fun j => by
+      obtain ⟨e⟩ := appendSubnormalChain_factor_castAdd N SN SQ j
+      have := hSN j
+      exact e.isSimpleGroup)
+    (fun j => by
+      obtain ⟨e⟩ := appendSubnormalChain_factor_natAdd N SN SQ j
+      have := hSQ j
+      exact e.isSimpleGroup)
+    (i.cast rfl)
 
 /-- Extension closure of Luks's class `Γ_d`: if `N ⊴ G`, `N ∈ Γ_d`, and `G ⧸ N ∈ Γ_d`, then
 `G ∈ Γ_d`. -/
@@ -620,14 +548,15 @@ theorem inLuksGamma_of_normal_quotient {d : ℕ} {G : Type*} [Group G] (N : Subg
   obtain ⟨SN, hSN_comp, hSN_emb⟩ := hN
   obtain ⟨SQ, hSQ_comp, hSQ_emb⟩ := hQ
   refine ⟨appendSubnormalChain N SN SQ, appendSubnormalChain_isComposition N hSN_comp hSQ_comp,
-    fun i => ?_⟩
-  by_cases hi : i.val < SN.series.length
-  · obtain ⟨e⟩ := appendSubnormalChain_factor_lt N SN SQ i hi
-    obtain ⟨φ, hφ⟩ := hSN_emb ⟨i.val, hi⟩
+    fun i => Fin.addCases (m := SN.series.length) (n := SQ.series.length)
+      (motive := fun k => ∃ φ : (appendSubnormalChain N SN SQ).factor (k.cast rfl) →*
+        Equiv.Perm (Fin d), Function.Injective φ)
+      (fun j => ?_) (fun j => ?_) (i.cast rfl)⟩
+  · obtain ⟨e⟩ := appendSubnormalChain_factor_castAdd N SN SQ j
+    obtain ⟨φ, hφ⟩ := hSN_emb j
     exact ⟨φ.comp e.toMonoidHom, hφ.comp e.injective⟩
-  · obtain ⟨e⟩ := appendSubnormalChain_factor_ge N SN SQ i (by omega)
-    have hi_lt : i.val < SN.series.length + SQ.series.length := i.isLt
-    obtain ⟨φ, hφ⟩ := hSQ_emb ⟨i.val - SN.series.length, by omega⟩
+  · obtain ⟨e⟩ := appendSubnormalChain_factor_natAdd N SN SQ j
+    obtain ⟨φ, hφ⟩ := hSQ_emb j
     exact ⟨φ.comp e.toMonoidHom, hφ.comp e.injective⟩
 
 /-- Quotient closure of Luks's class `Γ_d`: if `G ∈ Γ_d` and `N ⊴ G`, then `G ⧸ N ∈ Γ_d`. -/
@@ -639,16 +568,9 @@ theorem inLuksGamma_quotient {d : ℕ} {G : Type*} [Group G] (hG : InLuksGamma d
   let S := appendSubnormalChain N SN SQ
   have hS_comp := appendSubnormalChain_isComposition N hSN_comp hSQ_comp
   refine ⟨SQ, hSQ_comp, fun j => ?_⟩
-  have hj_lt : SN.series.length + j.val < S.series.length := by
-    change SN.series.length + j.val < SN.series.length + SQ.series.length
-    omega
-  let i : Fin S.series.length := ⟨SN.series.length + j.val, hj_lt⟩
-  obtain ⟨e⟩ := appendSubnormalChain_factor_ge N SN SQ i (by simp [i])
-  have hi_sub : i.val - SN.series.length = j.val := Nat.add_sub_cancel_left _ _
-  have hj : (⟨i.val - SN.series.length, hi_sub ▸ j.isLt⟩ : Fin SQ.series.length) = j :=
-    Fin.ext hi_sub
-  obtain ⟨φ, hφ⟩ := hG.forall_factor S hS_comp i
-  exact ⟨φ.comp (hj ▸ e.symm).toMonoidHom, hφ.comp (hj ▸ e.symm).injective⟩
+  obtain ⟨e⟩ := appendSubnormalChain_factor_natAdd N SN SQ j
+  obtain ⟨φ, hφ⟩ := hG.forall_factor S hS_comp ((j.natAdd SN.series.length).cast rfl)
+  exact ⟨φ.comp e.symm.toMonoidHom, hφ.comp e.symm.injective⟩
 
 /-- Surjective homomorphic images of groups in `Γ_d` remain in `Γ_d`. -/
 theorem InLuksGamma.of_surjective {d : ℕ} {G H : Type*} [Group G] [Group H]
@@ -659,6 +581,13 @@ private theorem card_coe_set_lt_of_ne_univ {α : Type*} [Finite α] {B : Set α}
     (hB_top : B ≠ Set.univ) : Nat.card B < Nat.card α := by
   rw [Nat.card_coe_set_eq, ← Set.ncard_univ]
   exact Set.ncard_lt_ncard (Set.ssubset_univ_iff.mpr hB_top) Set.finite_univ
+
+private def restrictPermHom {G : Type*} [Group G] {α : Type*} [MulAction G α]
+    {S : Set α} (hS : ∀ g : G, g • S = S) : G →* Equiv.Perm S :=
+  MulAction.toPermHom G ({
+    carrier := S
+    smul_mem' := fun g _ hx => hS g ▸ Set.smul_mem_smul_set hx
+  } : SubMulAction G α)
 
 private theorem inLuksGamma_of_invariant_set.{u, v} {d : ℕ} {α : Type v} [Finite α]
     {G : Type u} [Group G] [MulAction G α] [FaithfulSMul G α]
@@ -695,6 +624,32 @@ private theorem inLuksGamma_of_isSimple_embedding {d : ℕ} {G α : Type*} [Grou
   have hG : InLuksGamma (Nat.card α) G := ⟨S, hS_comp, fun i => let ⟨e⟩ := hS_fac i
     ⟨ψ.comp e.toMonoidHom, (eα.permCongrHom.injective.comp hφ).comp e.injective⟩⟩
   exact hG.mono hcard
+
+private theorem surjective_mk'_comp_stabilizer_of_isPretransitive {G : Type*} [Group G]
+    {α : Type*} [MulAction G α] (N : Subgroup G) [hN_norm : N.Normal]
+    [MulAction.IsPretransitive N α] (a : α) :
+    Function.Surjective ((QuotientGroup.mk' N).comp (MulAction.stabilizer G a).subtype) := by
+  intro q
+  obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective N q
+  obtain ⟨⟨k, hkN⟩, hk⟩ := MulAction.exists_smul_eq N a (g • a)
+  have hmem : k⁻¹ * g ∈ MulAction.stabilizer G a := by
+    rw [MulAction.mem_stabilizer_iff, mul_smul, ← hk]
+    exact inv_smul_smul k a
+  refine ⟨⟨k⁻¹ * g, hmem⟩, ?_⟩
+  change QuotientGroup.mk (k⁻¹ * g) = QuotientGroup.mk g
+  rw [QuotientGroup.eq]
+  simpa [mul_assoc] using hN_norm.conj_mem' k hkN g
+
+private theorem surjective_mk'_comp_stabilizer_of_isQuasiPreprimitive {G : Type*} [Group G]
+    {α : Type*} [MulAction G α] [MulAction.IsQuasiPreprimitive G α] [FaithfulSMul G α]
+    (N : Subgroup G) [N.Normal] (hN : N ≠ ⊥) (a : α) :
+    Function.Surjective ((QuotientGroup.mk' N).comp (MulAction.stabilizer G a).subtype) := by
+  have hfix : MulAction.fixedPoints N α ≠ Set.univ := fun huniv => hN <| eq_bot_iff.mpr fun n hn =>
+    Subgroup.mem_bot.mpr <| eq_of_smul_eq_smul (α := α) fun x => by
+      simpa [one_smul] using (huniv ▸ Set.mem_univ x : x ∈ MulAction.fixedPoints N α) ⟨n, hn⟩
+  have : MulAction.IsPretransitive N α :=
+    MulAction.IsQuasiPreprimitive.isPretransitive_of_normal hfix
+  exact surjective_mk'_comp_stabilizer_of_isPretransitive N a
 
 private theorem inLuksGamma_of_isQuasiPreprimitive_perm.{v} {n : ℕ} {α : Type v} [Finite α]
     (hα : Nat.card α = n) (Q : Subgroup (Equiv.Perm α)) [MulAction.IsQuasiPreprimitive Q α]
@@ -802,9 +757,7 @@ theorem inLuksGamma_subgroup {d : ℕ} {G : Type*} [Group G] (hG : InLuksGamma d
       let i : Fin S.series.length := ⟨k, by omega⟩
       let A := S.series i.castSucc ⊓ H
       let B := S.series i.succ ⊓ H
-      have : (A.subgroupOf B).Normal := ⟨fun ⟨a, haS, haH⟩ haA ⟨b, hbS, hbH⟩ =>
-        ⟨(S.series.step i).2.conj_mem ⟨a, haS⟩ haA.1 ⟨b, hbS⟩,
-          H.mul_mem (H.mul_mem hbH haH) (H.inv_mem hbH)⟩⟩
+      have : (A.subgroupOf B).Normal := Subgroup.inf_subgroupOf_inf_normal_of_left H
       let θ : B →* S.factor i :=
         (QuotientGroup.mk' ((S.series i.castSucc).subgroupOf (S.series i.succ))).comp
           (Subgroup.inclusion inf_le_left)
@@ -843,13 +796,8 @@ private example : ¬ InLuksGamma 1 (Equiv.Perm (Fin 2)) := by
   rintro ⟨S, hS, hSemb⟩
   cases hlen : S.series.length with
   | zero =>
-    have hbot_top : (⊥ : Subgroup (Equiv.Perm (Fin 2))) = ⊤ := by
-      have h0 : S.series ⟨0, by omega⟩ = ⊥ := S.head_eq_bot
-      have hl : S.series ⟨0, by omega⟩ = ⊤ :=
-        (congrArg S.series (Fin.ext hlen.symm)).trans S.last_eq_top
-      exact h0.symm.trans hl
-    exact absurd (Subgroup.mem_bot.mp (hbot_top.symm ▸ Subgroup.mem_top (Equiv.swap (0 : Fin 2) 1)))
-      (by decide)
+    have hsub : Subsingleton (Equiv.Perm (Fin 2)) := (S.length_eq_zero_iff_subsingleton hS).mp hlen
+    exact absurd (hsub.elim (Equiv.swap (0 : Fin 2) 1) 1) (by decide)
   | succ k =>
     let i : Fin S.series.length := ⟨0, by omega⟩
     obtain ⟨φ, hφ⟩ := hSemb i
