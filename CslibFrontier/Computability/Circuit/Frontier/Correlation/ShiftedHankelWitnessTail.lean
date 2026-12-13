@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededBinomialTail
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankel
+public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededBinomialTail
 
 /-!
 # Average witness tails for the explicit shifted-Hankel target
