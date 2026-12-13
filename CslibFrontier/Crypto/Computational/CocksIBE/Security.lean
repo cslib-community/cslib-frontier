@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Crypto.Computational.CocksIBE.Sampling
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
-public import CslibFrontier.Crypto.Computational.GoldwasserMicali
+public import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -54,17 +54,17 @@ tracked in `#5293`:
 * **CRT-boundary decryption-error analysis (`card_nonunit_one_add_mul_inv_le`,
   `toOuterMeasure_decrypt_encrypt_ne_le`, `toOuterMeasure_decrypt_encrypt_keyGen_ne_le`,
   `toOuterMeasure_decrypt_extractKey_encrypt_ne_le`,
-  `toOuterMeasure_decryptWord_encryptWord_ne_le`)**: outside the `1 / 2 ^ n` rejection-sampling
-  tail (`closeTo_encrypt_idealEncrypt`) and the at most `(d.p - 1) + (d.q - 1)` units violating
-  `IsUnit (1 + r * t⁻¹)` (fraction `≤ 8 / 2 ^ n` in `jacobiSignSet d.p d.q m`), decryption
-  succeeds deterministically by `CocksIBE.jacobiSym_encryptBit_add`, bounding per-bit decryption
-  failure by `9 / 2 ^ n`.
+  `toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le`)**: outside the `1 / 2 ^ n`
+  rejection-sampling tail (`closeTo_encrypt_idealEncrypt`) and the at most `(d.p - 1) + (d.q - 1)`
+  units violating `IsUnit (1 + r * t⁻¹)` (fraction `≤ 8 / 2 ^ n` in `jacobiSignSet d.p d.q m`),
+  decryption succeeds deterministically by `CocksIBE.jacobiSym_encryptBit_add`, bounding per-bit
+  decryption failure by `9 / 2 ^ n` and word decryption failure by `bits.length * (9 / 2 ^ n)`.
 * **Single-identity public-key QR reduction (`qrDistinguisher`, `isPPTOn_qrDistinguisher`,
-  `advantage_game_le_qr`, `indcpa_cocksPKE`, `wordINDCPA_cocksPKE`,
-  `wordINDCPA_cocksPKE_of_isPPTOn`)**: given a QR challenge `(N, y)`, `qrDistinguisher` flips a
-  random branch `usePos`, sets `pk = ⟨N, if usePos then y else -y⟩`, places the adversary's
-  challenge bit `m_bit` in the `y`-branch and a dummy `false` in the `(-y)`-branch, and returns
-  `guess ^^ bit`. For `y ∈ QR_N`, `-y ∈ QNR_N^{+1}` hides the dummy branch identically
+  `advantage_game_le_qr`, `indcpa_cocksPKE`, `wordINDCPA_cocksPKE`)**: given a QR challenge
+  `(N, y)`, `qrDistinguisher` flips a random branch `usePos`, sets
+  `pk = ⟨N, if usePos then y else -y⟩`, places the adversary's challenge bit `m_bit` in the
+  `y`-branch and a dummy `false` in the `(-y)`-branch, and returns `guess ^^ bit`. For
+  `y ∈ QR_N`, `-y ∈ QNR_N^{+1}` hides the dummy branch identically
   (`idealEncryptBit_eq_of_mem_positiveNonresidues`), matching the ideal single-identity game; for
   `y ∈ QNR_N^{+1}`, the `y`-branch hides `m_bit` identically. This yields the concrete bound
   `Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n` and asymptotic `Encryption.INDCPA` and
@@ -108,13 +108,12 @@ tracked in `#5293`:
   `Cslib.Crypto.CocksIBE.toOuterMeasure_decrypt_encrypt_ne_le`,
   `Cslib.Crypto.CocksIBE.toOuterMeasure_decrypt_encrypt_keyGen_ne_le`,
   `Cslib.Crypto.CocksIBE.toOuterMeasure_decrypt_extractKey_encrypt_ne_le`,
-  `Cslib.Crypto.CocksIBE.toOuterMeasure_decryptWord_encryptWord_ne_le`: ideal encryption closeness,
-  CRT non-unit count, and `9 / 2 ^ n` per-bit / word decryption-error bounds.
+  `Cslib.Crypto.CocksIBE.toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le`: ideal encryption
+  closeness, CRT non-unit count, and `9 / 2 ^ n` per-bit / word decryption-error bounds.
 * `Cslib.Crypto.CocksIBE.advantage_game_le_qr`, `Cslib.Crypto.CocksIBE.indcpa_cocksPKE`,
-  `Cslib.Crypto.CocksIBE.wordINDCPA_cocksPKE`,
-  `Cslib.Crypto.CocksIBE.wordINDCPA_cocksPKE_of_isPPTOn`: quantitative single-identity QR
-  reduction bound and asymptotic single-identity public-key `INDCPA` and `WordINDCPA` security
-  steps toward `#5293`.
+  `Cslib.Crypto.CocksIBE.wordINDCPA_cocksPKE`: quantitative single-identity QR reduction bound
+  and asymptotic single-identity public-key `INDCPA` and `WordINDCPA` security steps toward
+  `#5293`.
 
 ## References
 
@@ -146,21 +145,9 @@ private theorem val_neg_unit (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
   rw [ZMod.val_neg_of_ne_zero, Nat.mod_eq_of_lt u.val.val_lt,
     Nat.mod_eq_of_lt (Nat.sub_lt (Nat.pos_of_ne_zero (NeZero.ne _)) hpos)]
 
-attribute [local fun_prop] computableInPolyTime_powMod
-  GoldwasserMicali.computableInPolyTime_isQuadResidueNat
+attribute [local fun_prop] computableInPolyTime_powMod computableInPolyTime_isQuadResidueNat
+  computableInPolyTime_modulusDesc_p computableInPolyTime_modulusDesc_q
   computableInPolyTime_unitOrOne isPPTOn_sampleModNat isPPTOn_sampleJacobiSign
-
-@[local fun_prop]
-private theorem computableInPolyTime_modulusDesc_p :
-    ComputableInPolyTime ModulusDesc.p encModulusDesc encNat :=
-  (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair) (encIn := encModulusDesc)
-    (encOut := encProd encNat encNat) fun _ => rfl).fst'
-
-@[local fun_prop]
-private theorem computableInPolyTime_modulusDesc_q :
-    ComputableInPolyTime ModulusDesc.q encModulusDesc encNat :=
-  (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair) (encIn := encModulusDesc)
-    (encOut := encProd encNat encNat) fun _ => rfl).snd'
 
 /-! ### Key encodings, Blum-root extraction, and single-identity public-key generation -/
 
@@ -183,7 +170,7 @@ return `(true, r)` with `r = blumSqrt(a)` when `isQuadResidueNat p q a = true`, 
 @[expose] def extractKeyNat (p q a : ℕ) : Bool × ℕ :=
   let N := p * q
   let e := ((p - 1) * (q - 1) + 4) / 8
-  if GoldwasserMicali.isQuadResidueNat p q a then (true, powMod N a e)
+  if isQuadResidueNat p q a then (true, powMod N a e)
   else (false, powMod N (N - a % N) e)
 
 /-- Word-level Blum-root key extraction mapping `(msk, a)` to `secretKey (p * q) res.1 res.2`. -/
@@ -220,7 +207,7 @@ theorem extractKeyNat_correct (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
     res.2 = rUnit.val.val ∧ rUnit ^ 2 = if res.1 then a else -a := by
   have hN0 : d.p * d.q ≠ 0 := NeZero.ne (d.p * d.q)
   have hposN : 0 < d.p * d.q := Nat.pos_of_ne_zero hN0
-  have heq_qr := GoldwasserMicali.isQuadResidueNat_unit_eq d a
+  have heq_qr := isQuadResidueNat_unit_eq d a
   have hpow (u : (ZMod (d.p * d.q))ˣ) :
       powMod (d.p * d.q) u.val.val (((d.p - 1) * (d.q - 1) + 4) / 8) =
         (blumSqrt d.p d.q u).val.val := by
@@ -230,18 +217,18 @@ theorem extractKeyNat_correct (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
     rw [ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val]
   by_cases hqr : a ∈ quadResidueSet d.p d.q
   · have hsq : IsSquare a := (Finset.mem_filter.mp hqr).2
-    have htest : GoldwasserMicali.isQuadResidueNat d.p d.q a.val.val = true := by
+    have htest : isQuadResidueNat d.p d.q a.val.val = true := by
       rw [heq_qr]; exact decide_eq_true hsq
     have hbs := blumSqrt_sq d.p d.q hblum hqr
     dsimp only [extractKeyNat]
     simp only [htest, ↓reduceIte, hpow a, hbs.1, and_self]
   · have hnsq : ¬ IsSquare a := fun h => hqr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
-    have htest : GoldwasserMicali.isQuadResidueNat d.p d.q a.val.val = false := by
+    have htest : isQuadResidueNat d.p d.q a.val.val = false := by
       rw [heq_qr]; exact decide_eq_false hnsq
     have ha_nr : a ∈ positiveNonresidues d.p d.q := by
       have hu := Finset.mem_union.mp ((jacobiPosSet_eq_disjoint_union d.p d.q).1 ▸ ha)
       exact hu.resolve_left hqr
-    have hneg_qr := neg_mem_quadResidueSet_of_mem_positiveNonresidues d hblum ha_nr
+    have hneg_qr := neg_mem_quadResidueSet_of_mem_positiveNonresidues d.p d.q hblum ha_nr
     have hbs := blumSqrt_sq d.p d.q hblum hneg_qr
     have hval_neg : d.p * d.q - a.val.val % (d.p * d.q) = (-a).val.val := by
       have : NeZero (a.val : ZMod (d.p * d.q)) := ⟨a.ne_zero⟩
@@ -307,21 +294,20 @@ private theorem closeTo_keyGen_idealPublicKeyLaw {gen : ℕ → ProbComp Modulus
         PMF.pure (publicKey (d.p * d.q) a.val.val.val)) =
       (PMF.uniformOfFintype Bool).bind fun usePos =>
         ((PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map fun u => u.val.val).map (post usePos) := by
-    have hval : ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a =>
+    rw [show ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a =>
         PMF.pure (publicKey (d.p * d.q) a.val.val.val)) =
         ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map Subtype.val).bind fun a =>
-          PMF.pure (publicKey (d.p * d.q) a.val.val) := by
-      rw [PMF.bind_map]; rfl
-    rw [hval, ← uniform_bool_signedSq_eq_jacobiPosSet d (hblum d hd), PMF.bind_bind]
+          PMF.pure (publicKey (d.p * d.q) a.val.val) by rw [PMF.bind_map]; rfl,
+      ← uniform_bool_signedSq_eq_jacobiPosSet d (hblum d hd), PMF.bind_bind]
     congr 1; funext usePos
     rw [PMF.bind_map, PMF.map_comp, PMF.map]
     congr 1; funext u
-    dsimp only [Function.comp_def, post]
-    rw [signedSq_nat_eq d usePos u]
+    simp only [Function.comp_def, post, signedSq_nat_eq]
   rw [hright]
   refine CloseTo.bind_right (PMF.uniformOfFintype Bool) fun usePos _ => ?_
   simpa only [pmf_norm, PMF.map, Function.comp_def, post] using
-    (closeTo_sampleModNat_unitOrOne d n (hsize d hd)).map (post usePos)
+    (closeTo_sampleModNat_unitOrOne d.prime_p d.prime_q d.ne_pq
+      (hsize d hd).1 (hsize d hd).2).map (post usePos)
 
 /-! ### Encryption, decryption, and bitwise lifting -/
 
@@ -414,6 +400,23 @@ theorem encryptBitNat_eq_encryptBit_val (d : ModulusDesc) (a : ZMod (d.p * d.q))
   simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val, hinv,
     encryptBit]
 
+private theorem closeTo_encryptBitNat_idealEncryptBit (d : ModulusDesc) (m : Bool) (n : ℕ)
+    (x : ZMod (d.p * d.q)) :
+    CloseTo
+      ((ProbComp.eval (sampleJacobiSign m n (d.p * d.q))).map
+        fun t => encryptBitNat (d.p * d.q) x.val (unitOrOne (d.p * d.q) t))
+      ((idealEncryptBit d x m).map ZMod.val)
+      ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+  have hright :
+      (idealEncryptBit d x m).map ZMod.val =
+      ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun u => u.val.val.val).map
+        fun t => encryptBitNat (d.p * d.q) x.val (unitOrOne (d.p * d.q) t) := by
+    simp only [idealEncryptBit, PMF.map_comp]
+    congr 1; funext u
+    simp only [Function.comp_def, unitOrOne_val_coe_unit, encryptBitNat_eq_encryptBit_val]
+  rw [hright]
+  exact (closeTo_sampleJacobiSign d m n).map _
+
 private theorem closeTo_sampleJacobiSign_pair (d : ModulusDesc)
     (m₁ m₂ : Bool) (n : ℕ) (x₁ x₂ : ZMod (d.p * d.q)) :
     CloseTo
@@ -424,23 +427,13 @@ private theorem closeTo_sampleJacobiSign_pair (d : ModulusDesc)
       ((idealEncryptBit d x₁ m₁).bind fun c₁ =>
         (idealEncryptBit d x₂ m₂).map fun c₂ => (c₁.val, c₂.val))
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have hright :
-      ((idealEncryptBit d x₁ m₁).bind fun c₁ =>
-        (idealEncryptBit d x₂ m₂).map fun c₂ => (c₁.val, c₂.val)) =
-      ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m₁)).map fun u => u.val.val.val).bind fun t₁ =>
-        ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m₂)).map fun u => u.val.val.val).map
-          fun t₂ => (encryptBitNat (d.p * d.q) x₁.val (unitOrOne (d.p * d.q) t₁),
-            encryptBitNat (d.p * d.q) x₂.val (unitOrOne (d.p * d.q) t₂)) := by
-    simp only [idealEncryptBit, pmf_norm]
-    congr 1; funext u₁; congr 1; funext u₂
-    rw [unitOrOne_val_coe_unit u₁.val, unitOrOne_val_coe_unit u₂.val,
-      encryptBitNat_eq_encryptBit_val d x₁ u₁.val, encryptBitNat_eq_encryptBit_val d x₂ u₂.val]
   have hsum : ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) =
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) :=
     ENNReal.coe_inj.mpr (NNReal.eq (by push_cast; ring))
-  rw [hright, ← hsum]
-  exact CloseTo.bind (closeTo_sampleJacobiSign d m₁ n) fun t₁ _ =>
-    (closeTo_sampleJacobiSign d m₂ n).map _
+  rw [← hsum]
+  simpa only [pmf_norm, PMF.map, Function.comp_def] using
+    CloseTo.bind (closeTo_encryptBitNat_idealEncryptBit d m₁ n x₁) fun c₁ _ =>
+      (closeTo_encryptBitNat_idealEncryptBit d m₂ n x₂).map (c₁, ·)
 
 /-- Replacing probabilistic `encrypt n (publicKey N a.val.val) m` by the ideal law
 `idealEncryptPair d a.val m` changes distributions by at most `1 / 2 ^ n` in `CloseTo`. -/
@@ -700,59 +693,18 @@ theorem toOuterMeasure_decrypt_extractKey_encrypt_ne_le (d : ModulusDesc)
   rw [hex]
   exact toOuterMeasure_decrypt_encrypt_ne_le d _ hrSq' m n hsize
 
-private theorem toOuterMeasure_decryptBits_mapM_ne_le {n : ℕ} {pk sk : List Bool}
-    {ε : ℝ≥0∞} (herr : ∀ b : Bool,
-      (ProbComp.eval (encrypt n pk b)).toOuterMeasure {ct | decrypt sk ct ≠ b} ≤ ε)
+/-- Multi-bit decryption error bound for `keyGen gen`: over any key pair `(pk, sk)` in the
+support of `keyGen gen n` arising from `n`-bit moduli, encrypting `bits` with `encryptWord` and
+decrypting with `decryptWord` fails with probability at most `bits.length * (9 / 2 ^ n)`. -/
+theorem toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le {gen : ℕ → ProbComp ModulusDesc}
+    {n : ℕ} (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support)
     (bits : List Bool) :
-    (ProbComp.eval (bits.mapM (encrypt n pk))).toOuterMeasure
-        {cts | cts.map (decrypt sk) ≠ bits} ≤ (bits.length : ℝ≥0∞) * ε := by
-  induction bits with
-  | nil =>
-    have h0 : (ProbComp.eval (([] : List Bool).mapM (encrypt n pk))).toOuterMeasure
-        {cts | cts.map (decrypt sk) ≠ []} = 0 := by
-      rw [List.mapM_nil, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply]
-      simp only [Set.mem_ofPred_eq, List.map_nil, ne_eq, not_true_eq_false, ↓reduceIte]
-    rw [h0]; exact zero_le
-  | cons b bs ih =>
-    have hrew : ProbComp.eval ((b :: bs).mapM (encrypt n pk)) =
-        (ProbComp.eval (encrypt n pk b)).bind fun c₀ =>
-          (ProbComp.eval (bs.mapM (encrypt n pk))).map (c₀ :: ·) := by
-      simp only [List.mapM_cons, pmf_norm, PMF.map, Function.comp_def]
-    rw [hrew]
-    refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ {c₀ | decrypt sk c₀ ≠ b}
-      {cts : List (List Bool) | cts.map (decrypt sk) ≠ b :: bs} ((bs.length : ℝ≥0∞) * ε)
-      fun c₀ _ hc₀ => ?_).trans ?_
-    · have hdec : decrypt sk c₀ = b := not_not.mp hc₀
-      rw [PMF.toOuterMeasure_map_apply]
-      have hset : (c₀ :: ·) ⁻¹' {cts | List.map (decrypt sk) cts ≠ b :: bs} =
-          {rest | rest.map (decrypt sk) ≠ bs} := by
-        ext rest
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.map_cons, hdec, ne_eq,
-          List.cons.injEq, true_and]
-      rw [hset]
-      exact ih
-    · refine (add_le_add (herr b) le_rfl).trans_eq ?_
-      simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
-
-/-- Multi-bit decryption error bound: given a per-bit decryption failure bound `ε` under `(pk, sk)`,
-encrypting `bits` with `encryptWord n pk bits` and decrypting with `decryptWord sk` fails with
-probability at most `bits.length * ε`. -/
-theorem toOuterMeasure_decryptWord_encryptWord_ne_le {n : ℕ} {pk sk : List Bool}
-    {ε : ℝ≥0∞} (herr : ∀ b : Bool,
-      (ProbComp.eval (encrypt n pk b)).toOuterMeasure {ct | decrypt sk ct ≠ b} ≤ ε)
-    (bits : List Bool) :
-    (ProbComp.eval (encryptWord n pk bits)).toOuterMeasure {ct | decryptWord sk ct ≠ bits} ≤
-      (bits.length : ℝ≥0∞) * ε := by
-  have hrew : ProbComp.eval (encryptWord n pk bits) =
-      (ProbComp.eval (bits.mapM (encrypt n pk))).map (encList encBits) := by
-    simp only [encryptWord, Encryption.bitwiseEncrypt, ProbComp.eval_map]
-  rw [hrew, PMF.toOuterMeasure_map_apply]
-  have hset : encList encBits ⁻¹' {ct | decryptWord sk ct ≠ bits} =
-      {cts | cts.map (decrypt sk) ≠ bits} := by
-    ext cts
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, decryptWord, Encryption.bitwiseDecrypt_encList]
-  rw [hset]
-  exact toOuterMeasure_decryptBits_mapM_ne_le herr bits
+    (ProbComp.eval (encryptWord n keys.1 bits)).toOuterMeasure
+        {ct | decryptWord keys.2 ct ≠ bits} ≤
+      (bits.length : ℝ≥0∞) * ((9 / 2 ^ n : ℝ≥0) : ℝ≥0∞) :=
+  Encryption.toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le
+    (toOuterMeasure_decrypt_encrypt_keyGen_ne_le hsize hkeys) bits
 
 /-! ### Quadratic residuosity reduction, concrete bound, and single-identity PKE security -/
 
@@ -838,21 +790,12 @@ private theorem advantage_qrMix_false_le (setup : ℕ → PMF ModulusDesc)
       Game.advantage
         ((ProbComp.eval (sampleJacobiSign b n N)).bind fun t₁ =>
           cont (encryptBitNat N y.val.val.val (unitOrOne N t₁)))
-        ((idealEncryptBit d y.val.val false).bind fun cY => cont cY.val) ≤
+        (((idealEncryptBit d y.val.val false).map ZMod.val).bind cont) ≤
         (1 / 2 ^ (n + 1) : ℝ≥0) := by
-    have hnr : idealEncryptBit d y.val.val false = idealEncryptBit d y.val.val b := by
-      cases b
-      · rfl
-      · exact (idealEncryptBit_eq_of_mem_positiveNonresidues d y.property).symm
-    rw [hnr, idealEncryptBit, PMF.bind_map]
-    have harg : ((fun cY : ZMod (d.p * d.q) => cont cY.val) ∘
-          fun t : jacobiSignSet d.p d.q b => encryptBit y.val.val t.val) =
-        (fun t₁ => cont (encryptBitNat N y.val.val.val (unitOrOne N t₁))) ∘
-          (fun u : jacobiSignSet d.p d.q b => u.val.val.val) := by
-      funext u
-      simp only [Function.comp_def, unitOrOne_val_coe_unit, encryptBitNat_eq_encryptBit_val, N]
-    rw [harg, ← PMF.bind_map]
-    exact Game.advantage_bind_le_of_closeTo (closeTo_sampleJacobiSign d b n) _
+    rw [idealEncryptBit_eq_of_mem_positiveNonresidues d y.property false b]
+    simpa only [PMF.bind_map, Function.comp_def, N] using
+      Game.advantage_bind_le_of_closeTo
+        (closeTo_encryptBitNat_idealEncryptBit d b n y.val.val) cont
   have hsum : (1 / 2 ^ (n + 1) : ℝ≥0) + (1 / 2 ^ (n + 1) : ℝ≥0) = (1 / 2 ^ n : ℝ≥0) := by
     rw [pow_succ]; ring
   rw [← hsum]
@@ -882,11 +825,9 @@ private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
   have heq_ideal : idealLhs =
       ((idealEncryptPair d (if usePos then y else -y : (ZMod (d.p * d.q))ˣ).val m).map fun p =>
         encProd encNat encNat (p.1.val, p.2.val)).bind k := by
-    have hnr := neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum hy
     have hm_false : idealEncryptBit d (-y.val) false = idealEncryptBit d (-y.val) m := by
-      cases m
-      · rfl
-      · exact (idealEncryptBit_eq_of_mem_positiveNonresidues d hnr).symm
+      simpa only [Units.val_neg] using idealEncryptBit_eq_of_mem_positiveNonresidues d
+        (neg_mem_positiveNonresidues_of_mem_quadResidueSet d.p d.q hblum hy) false m
     dsimp only [idealLhs, idealEncryptPair, mkCT]
     rw [hm_false]
     simp only [pmf_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def]
@@ -917,10 +858,10 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
       (PMF.uniformOfFintype Bool).bind fun usePos =>
         (PMF.uniformOfFintype (quadResidueSet d.p d.q)).bind fun y =>
           body (if usePos then y.val else -y.val) := by
-    have hsub : ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a => body a.val) =
-        ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map Subtype.val).bind body := by
-      rw [PMF.bind_map]; rfl
-    rw [hsub, ← uniform_bool_quadResidueSet_eq_jacobiPosSet d (hblum d d_mem)]
+    rw [show ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a => body a.val) =
+        ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map Subtype.val).bind body by
+          rw [PMF.bind_map]; rfl,
+      ← uniform_bool_quadResidueSet_eq_jacobiPosSet d (hblum d d_mem)]
     simp only [pmf_norm]
   rw [hrew_gen fun a =>
     (ProbComp.eval (adversary.choose n (publicKey (d.p * d.q) a.val.val))).bind fun choice =>
@@ -1031,16 +972,5 @@ theorem wordINDCPA_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
   have hposN : 0 < d.p * d.q := Nat.pos_of_ne_zero (NeZero.ne (d.p * d.q))
   refine length_publicKey_le (hupper n d hd).1 (hupper n d hd).2 ?_
   cases usePos <;> exact Nat.mod_lt _ hposN
-
-/-- Intermediate single-identity public-key multi-bit `WordINDCPA` corollary toward `#5293` (after
-Cocks, 2001; not full multi-identity IBE security) when the modulus sampler `gen` is itself
-uniformly strict PPT (`IsPPTOn encUnary encModulusDesc gen`). -/
-theorem wordINDCPA_cocksPKE_of_isPPTOn {gen : ℕ → ProbComp ModulusDesc}
-    (hgen : IsPPTOn encUnary encModulusDesc gen)
-    (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
-    Encryption.WordINDCPA (keyGen gen) encryptWord :=
-  (indcpa_cocksPKE hblum hsize hQR).wordINDCPA_bitwiseEncrypt (isPPTOn_keyGen hgen) isPPTOn_encrypt
 
 end Cslib.Crypto.CocksIBE

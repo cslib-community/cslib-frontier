@@ -306,10 +306,8 @@ attribute [local fun_prop] isPPTOn_sampleNonresidueModPrime
 theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) := by
-  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc
-      (encProd encNat encNat) := .of_eq fun _ => rfl
-  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
-  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  have _ := computableInPolyTime_modulusDesc_p
+  have _ := computableInPolyTime_modulusDesc_q
   realize_ppt [textbookKeyGen, textbookPublicKey]
 
 /-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `publicKeyLaw`, and correctness -/
