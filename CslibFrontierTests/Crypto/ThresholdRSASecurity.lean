@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Data.ZMod.Basic
 
@@ -152,7 +151,7 @@ example :
 
 /-! ### 4. Unconditional fixed-key non-vacuity and asymptotic instantiation -/
 
-private def break253Interaction : WordOracleComp Bool (List Bool × ThresholdRSASig) := do
+private def break253Interaction : FunctionOracleComp Bool (List Bool × ThresholdRSASig) := do
   let digestBits ← List.take 8 <$> ProbOracleComp.query (true, ([] : List Bool))
   return ([], ⟨powMod 253 (Decoder.nat.decode digestBits) 63⟩)
 
