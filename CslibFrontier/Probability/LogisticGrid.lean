@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.GeomSum
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Logistic averages on a midpoint grid
@@ -154,9 +153,8 @@ theorem le_card_abs_midpointGrid {n : ℕ} {M r : ℝ} (hM : 0 < M) (hr : 0 ≤ 
     constructor <;> linarith
   have hcard := (card_le_card hsub).trans card_image_le
   rw [Nat.card_Ico] at hcard
-  have hba : (b : ℝ) ≤ J.card + (a : ℝ) := by exact_mod_cast (Nat.sub_le_iff_le_add.mp hcard)
   change K - 1 ≤ (J.card : ℝ)
-  linarith
+  cast_linarith only [ha, hb', Nat.sub_le_iff_le_add.mp hcard]
 
 /-- **The envelope on the grid.** The average of `ψ` over `2 p` midpoints of `[-M, M]` is at most
 `64 (1 / p + 4 / M)`. -/
