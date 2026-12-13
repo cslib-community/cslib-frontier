@@ -5,6 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.OPRF.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
