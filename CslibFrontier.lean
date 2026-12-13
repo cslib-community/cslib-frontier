@@ -771,6 +771,7 @@ public import CslibFrontier.Computability.TreeEval.Instance
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReplyCorrect
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Asymptotic
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Clause
+public import CslibFrontier.Computability.WordRAM.FourRussians.Compile.Emitter
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.MinimumSpanningForest
 public import CslibFrontier.Algorithms.PlantedClique.Representation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Tower
@@ -1751,6 +1752,7 @@ public import CslibFrontier.Foundations.Data.Nat.Choose
 public import CslibFrontier.Foundations.Data.Matrix.Immanant
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.ShiftRegisterObstruction
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
+public import CslibFrontier.Computability.WordRAM.FourRussians.Compile.Unshifted
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Boundary
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
@@ -4098,6 +4100,7 @@ public import CslibFrontier.Crypto.Computational.MerkleDamgard.Multicollision
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Recursion
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Hamiltonian
 public import CslibFrontier.Probability.Coding.SetSeparator
+public import CslibFrontier.Computability.WordRAM.FourRussians.Compile.Reloc
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Schedule
 public import CslibFrontier.Computability.Communication.GapHammingCompletions.ApproxNorm
