@@ -16,7 +16,7 @@ register_result "state-complexity-kleene-star" where
   topic := "automata theory"
   sources := [
     { paper := Yu1997,
-      theorem := "Theorem 5.4, Corollary 5.1 and Theorem 5.5",
+      theorem := "Corollary 5.1 and Theorem 5.5",
       locator := "Vol. 1, Ch. 2, §5.1.2, pp. 100–102" }
   ]
   theorems := [
@@ -31,13 +31,13 @@ register_result "state-complexity-kleene-star" where
   review := .recorded
   scope := "Upper bound (Corollary 5.1): for a Mathlib DFA with n ≥ 2 states, the star of its \
     language has at most 2^(n-1) + 2^(n-2) left quotients; equivalently, a language of state \
-    complexity n ≥ 2 has a star of state complexity at most 2^(n-1) + 2^(n-2). Theorem 5.4's \
-    finer bound 2^(n-1) + 2^(n-k-1) in the number k of accepting non-start states is not stated \
-    separately; the proof uses k ≥ 1 and treats k = 0 directly (then L∗ = L, or L = ∅ and \
-    L∗ = {ε}). Instead of Yu's subset automaton it uses the equivalent star-state sets \
-    DFA.starStates and counts the admissible sets. Tightness (Theorem 5.5) is proved for every \
-    n ≥ 2 over any alphabet with two distinct letters a ≠ b, using Yu's witness A_n (Fig. 17; \
-    other letters act like b) for n ≥ 3 and the words with an odd number of a's for n = 2, both \
-    as in the chapter. Reachability (part (I)) follows Yu's four cases by induction on the size \
-    of the set, and separation (part (II)) uses a^(n-1-i) as in the chapter, plus a^n to \
-    separate the initial quotient L∗, which Yu's text does not treat explicitly."
+    complexity at most n, for n ≥ 2, has a star of state complexity at most 2^(n-1) + 2^(n-2). \
+    Theorem 5.4's finer bound 2^(n-1) + 2^(n-k-1) in the number k of accepting non-start states \
+    is not stated separately; the proof uses k ≥ 1 and treats k = 0 directly (then L∗ = L, or L = \
+    ∅ and L∗ = {ε}). Instead of Yu's subset automaton it uses the equivalent star-state sets \
+    DFA.starStates and counts the admissible sets. Tightness (Theorem 5.5) is proved for every n \
+    ≥ 2 over any alphabet with two distinct letters a ≠ b, using Yu's witness A_n (Fig. 17; other \
+    letters act like b) for n ≥ 3 and the words with an odd number of a's for n = 2, both as in \
+    the chapter. Reachability (part (I)) follows Yu's four cases by induction on the size of the \
+    set, and separation (part (II)) uses a^(n-1-i) as in the chapter, plus a^n to separate the \
+    initial quotient L∗, which Yu's text does not treat explicitly."

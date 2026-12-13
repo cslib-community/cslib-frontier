@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.StateComplexity
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -42,7 +40,7 @@ with an odd number of `a`s.
   `L∗` in terms of star states, and the one-letter step of the subset automaton.
 * `DFA.stateComplexity_accepts_kstar_le`: if a language is accepted by a complete DFA with
   `n ≥ 2` states, its star has state complexity at most `2^(n-1) + 2^(n-2)`
-  [Yu1997, §5.1.2, Theorem 5.4 and Corollary 5.1].
+  [Yu1997, §5.1.2, Corollary 5.1, via the proof of Theorem 5.4].
 * `Language.stateComplexity_kstar_le`: the same bound in terms of the state complexity of the
   language.
 * `Language.exists_stateComplexity_kstar_eq`: over any alphabet with two distinct letters and for
@@ -64,15 +62,15 @@ namespace Language
 
 variable {α : Type u} {L : Language α}
 
-theorem append_mem_kstar {x y : List α} (hx : x ∈ L∗) (hy : y ∈ L∗) : x ++ y ∈ L∗ :=
+private theorem append_mem_kstar {x y : List α} (hx : x ∈ L∗) (hy : y ∈ L∗) : x ++ y ∈ L∗ :=
   kstar_mul_kstar L ▸ mem_mul.mpr ⟨x, hx, y, hy, rfl⟩
 
-theorem mem_kstar_of_mem {x : List α} (hx : x ∈ L) : x ∈ L∗ :=
+private theorem mem_kstar_of_mem {x : List α} (hx : x ∈ L) : x ∈ L∗ :=
   (le_kstar : L ≤ L∗) hx
 
 /-- A word `x ++ y ∈ L∗` with `x ≠ []` splits as `u ++ v ++ z ++ y'`, where `u ∈ L∗`, the factor
 `v ++ z ∈ L` starts inside `x` with `v ≠ []`, and `y = z ++ y'` with `y' ∈ L∗`. -/
-theorem exists_split_of_append_mem_kstar {x y : List α} (hx : x ≠ []) (h : x ++ y ∈ L∗) :
+private theorem exists_split_of_append_mem_kstar {x y : List α} (hx : x ≠ []) (h : x ++ y ∈ L∗) :
     ∃ u v z y', u ++ v = x ∧ u ∈ L∗ ∧ v ≠ [] ∧ v ++ z ∈ L ∧ z ++ y' = y ∧ y' ∈ L∗ := by
   obtain ⟨S, hS, hSL⟩ := mem_kstar_iff_exists_nonempty.mp h
   clear h
@@ -110,8 +108,10 @@ def starStates (x : List α) : Set σ :=
 
 variable {M}
 
-theorem eval_mem_starStates {x : List α} (hx : x ≠ []) : M.eval x ∈ M.starStates x :=
-  Or.inl ⟨[], x, rfl, nil_mem_kstar _, hx, rfl⟩
+theorem eval_mem_starStates (x : List α) : M.eval x ∈ M.starStates x := by
+  rcases eq_or_ne x [] with rfl | hx
+  · exact Or.inr ⟨rfl, nil_mem_kstar _⟩
+  · exact Or.inl ⟨[], x, rfl, nil_mem_kstar _, hx, rfl⟩
 
 /-- A set of star states that contains an accepting state contains the start state. -/
 theorem start_mem_starStates {x : List α} {q : σ} (hq : q ∈ M.starStates x)
@@ -143,7 +143,7 @@ theorem leftQuotient_kstar_eq {x : List α} (hx : x ≠ []) :
 
 /-- If every accepting state of `M` is its start state and the start state is accepting, then
 `M.accepts` is closed under concatenation, so it equals its star. -/
-theorem kstar_accepts_eq_of_accept_subset (hstart : M.start ∈ M.accept)
+private theorem kstar_accepts_eq_of_accept_subset (hstart : M.start ∈ M.accept)
     (hacc : ∀ q ∈ M.accept, q = M.start) : M.accepts∗ = M.accepts := by
   refine le_antisymm (fun x hx => ?_) le_kstar
   obtain ⟨S, rfl, hS⟩ := mem_kstar.mp hx
@@ -167,7 +167,7 @@ namespace Language
 variable {α : Type u}
 
 /-- The language `{[]}` has state complexity at most `2`. -/
-theorem stateComplexity_one_le : (1 : Language α).stateComplexity ≤ 2 := by
+private theorem stateComplexity_one_le : (1 : Language α).stateComplexity ≤ 2 := by
   have := stateComplexity_le_of_forall_exists (L := 1)
     (fun b : Bool => if b then (1 : Language α) else 0) fun x => by
       rcases eq_or_ne x [] with rfl | hx
@@ -210,9 +210,9 @@ private theorem card_set_sum [Fintype σ] {s f : σ} (hsf : s ≠ f) :
       Finset.card_pair hsf]
   simp [ENat.card_eq_coe_fintype_card, Fintype.card_set, Fintype.card_subtype_compl, hB]
 
-/-- **State complexity of the star** [Yu1997, §5.1.2, Theorem 5.4 and Corollary 5.1]: if `L` is
-accepted by a complete DFA with `n ≥ 2` states, then `L∗` is accepted by a DFA with at most
-`2^(n-1) + 2^(n-2)` states. -/
+/-- **State complexity of the star** [Yu1997, §5.1.2, Corollary 5.1, via the proof of
+Theorem 5.4]: if `L` is accepted by a complete DFA with `n ≥ 2` states, then `L∗` is accepted by
+a DFA with at most `2^(n-1) + 2^(n-2)` states. -/
 theorem stateComplexity_accepts_kstar_le [Fintype σ] (hn : 2 ≤ Fintype.card σ) :
     (M.accepts∗).stateComplexity ≤ 2 ^ (Fintype.card σ - 1) + 2 ^ (Fintype.card σ - 2) := by
   classical
@@ -239,7 +239,7 @@ theorem stateComplexity_accepts_kstar_le [Fintype σ] (hn : 2 ≤ Fintype.card �
           ⟨fun h => hs (h ▸ hq), fun h => hs (start_mem_starStates hq (h ▸ hfacc))⟩
         have hne : (Subtype.val ⁻¹' M.starStates x : Set {q // q ≠ M.start ∧ q ≠ f}) ≠ ∅ :=
           Set.ne_empty_iff_nonempty.mpr
-            ⟨⟨M.eval x, hS _ (eval_mem_starStates hx)⟩, eval_mem_starStates hx⟩
+            ⟨⟨M.eval x, hS _ (eval_mem_starStates x)⟩, eval_mem_starStates x⟩
         have himg : Subtype.val '' (Subtype.val ⁻¹' M.starStates x :
             Set {q // q ≠ M.start ∧ q ≠ f}) = M.starStates x := by
           ext q
@@ -268,16 +268,34 @@ variable {α : Type u} {L : Language α}
 
 /-- **State complexity of the star** [Yu1997, §5.1.2, Corollary 5.1]: a language of state
 complexity `n ≥ 2` has a star of state complexity at most `2^(n-1) + 2^(n-2)`. -/
-theorem stateComplexity_kstar_le {n : ℕ} (hL : L.stateComplexity = n) (hn : 2 ≤ n) :
+theorem stateComplexity_kstar_le {n : ℕ} (hL : L.stateComplexity ≤ n) (hn : 2 ≤ n) :
     (L∗).stateComplexity ≤ 2 ^ (n - 1) + 2 ^ (n - 2) := by
+  classical
   rw [stateComplexity_eq_encard] at hL
-  have hfin : (Set.range L.leftQuotient).Finite := Set.finite_of_encard_eq_coe hL
+  have hfin : (Set.range L.leftQuotient).Finite := Set.finite_of_encard_le_coe hL
   let := hfin.fintype
-  have hcard : Fintype.card (Set.range L.leftQuotient) = n := by
+  have hcard : Fintype.card (Set.range L.leftQuotient) ≤ n := by
     rw [Set.encard_eq_coe_toFinset_card, Set.toFinset_card] at hL
     exact_mod_cast hL
-  have := DFA.stateComplexity_accepts_kstar_le (M := L.toDFA) (hcard ▸ hn)
-  rwa [L.accepts_toDFA, hcard] at this
+  -- Pad `L.toDFA` with unreachable states up to exactly `n` states.
+  let M : DFA α (Set.range L.leftQuotient ⊕ Fin (n - Fintype.card (Set.range L.leftQuotient))) :=
+    ⟨fun s c => s.elim (fun q => .inl (L.toDFA.step q c)) .inr, .inl L.toDFA.start,
+      Sum.inl '' L.toDFA.accept⟩
+  have heval : ∀ x, M.eval x = .inl (L.toDFA.eval x) := fun x => by
+    induction x using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton x c ih => simp [DFA.eval_append_singleton, ih, M]
+  have hM : M.accepts = L := by
+    ext x
+    rw [DFA.mem_accepts, heval]
+    simp only [M, Set.mem_image, Sum.inl.injEq, exists_eq_right]
+    exact Set.ext_iff.mp L.accepts_toDFA x
+  have hMcard : Fintype.card (Set.range L.leftQuotient ⊕
+      Fin (n - Fintype.card (Set.range L.leftQuotient))) = n := by
+    simp only [Fintype.card_sum, Fintype.card_fin]
+    omega
+  have := DFA.stateComplexity_accepts_kstar_le (M := M) (by rw [hMcard]; exact hn)
+  simpa only [hM, hMcard] using this
 
 end Language
 
@@ -577,241 +595,168 @@ private theorem mem_vals {P : Set (Fin n)} {v : ℕ} : v ∈ vals P ↔ ∃ h : 
 private theorem lt_of_mem_vals {P : Set (Fin n)} {v : ℕ} (h : v ∈ vals P) : v < n :=
   (mem_vals.mp h).1
 
-private theorem mem_of_mem_vals {P : Set (Fin n)} {q : Fin n} {v : ℕ} (h : v ∈ vals P)
-    (hq : q.val = v) :
-    q ∈ P := by
-  obtain ⟨_, hv⟩ := mem_vals.mp h
-  convert hv
-
 private theorem starStates_eq_of_realizes {x : List α} {P : Set (Fin n)}
     (h : Realizes hn a x (vals P)) : (dfa n hn a).starStates x = P := by
   ext q
   rw [h q, mem_vals]
   exact ⟨fun ⟨_, hq⟩ => hq, fun hq => ⟨q.isLt, hq⟩⟩
 
-/-- The set of states whose values satisfy `φ`. -/
-private def ofPred (n : ℕ) (φ : ℕ → Prop) : Set (Fin n) := {q | φ q.val}
+/-- A set that shifts by `c` into `B` is no larger than `B`. -/
+private theorem ncard_le_of_add_mem {Q B : Set ℕ} {c : ℕ} (hB : B.Finite)
+    (h : ∀ w ∈ Q, w + c ∈ B) : Q.ncard ≤ B.ncard := by
+  rw [← Set.ncard_image_of_injective Q (add_left_injective c)]
+  exact Set.ncard_le_ncard (by rintro _ ⟨w, hw, rfl⟩; exact h w hw) hB
 
-private theorem mem_vals_ofPred {φ : ℕ → Prop} {v : ℕ} : v ∈ vals (ofPred n φ) ↔ v < n ∧ φ v := by
-  rw [mem_vals]
-  exact ⟨fun ⟨h, hv⟩ => ⟨h, hv⟩, fun ⟨h, hv⟩ => ⟨h, hv⟩⟩
+/-- Case (i) of [Yu1997, §5.1.2, proof of Theorem 5.5, part (I)]: if `0, n - 1 ∈ A`, read `a`
+after a word realizing `{w | w + 1 ∈ A}`. -/
+private theorem exists_realizes_case1 (h3 : 3 ≤ n) {k : ℕ}
+    (ih : ∀ A : Set ℕ, A.ncard ≤ k → (∀ v ∈ A, v < n) → A.Nonempty → (n - 1 ∈ A → 0 ∈ A) →
+        ∃ x ≠ [], Realizes hn a x A)
+    (A : Set ℕ) (hk : A.ncard ≤ k + 1) (hA : ∀ v ∈ A, v < n) (h0 : 0 ∈ A) (hl : n - 1 ∈ A) :
+    ∃ x ≠ [], Realizes hn a x A := by
+  classical
+  have hfin : A.Finite := (Set.finite_lt_nat n).subset hA
+  have hcard : {w | w + 1 ∈ A}.ncard ≤ k := by
+    have := ncard_le_of_add_mem (Q := {w | w + 1 ∈ A}) (hfin.subset Set.sdiff_subset)
+      fun w hw => (⟨hw, by simp⟩ : w + 1 ∈ A \ {0})
+    have := Set.ncard_sdiff_singleton_lt_of_mem h0 hfin
+    omega
+  obtain ⟨x, hx, hxQ⟩ := ih _ hcard (fun w hw => by have := hA _ hw; omega)
+    ⟨n - 2, show n - 2 + 1 ∈ A by rwa [show n - 2 + 1 = n - 1 by omega]⟩
+    fun h => by have := hA _ h; omega
+  refine ⟨x ++ [a], by simp, (hxQ.append_a (by omega)).congr fun v _ => ?_⟩
+  constructor
+  · rintro (⟨-, w, hw, -, rfl⟩ | ⟨rfl, -⟩)
+    · exact hw
+    · exact h0
+  · intro hvA
+    rcases eq_or_ne v 0 with rfl | hv0
+    · exact Or.inr ⟨rfl, n - 2, show n - 2 + 1 ∈ A by rwa [show n - 2 + 1 = n - 1 by omega],
+        Or.inr rfl⟩
+    · obtain ⟨w, rfl⟩ : ∃ w, v = w + 1 := ⟨v - 1, by omega⟩
+      exact Or.inl ⟨hv0, w, hvA, by omega, rfl⟩
+
+/-- Cases (i)–(iii) of [Yu1997, §5.1.2, proof of Theorem 5.5, part (I)]: sets containing `0`. -/
+private theorem exists_realizes_of_zero_mem (h3 : 3 ≤ n) {b : α} (hab : b ≠ a) {k : ℕ}
+    (ih : ∀ A : Set ℕ, A.ncard ≤ k → (∀ v ∈ A, v < n) → A.Nonempty → (n - 1 ∈ A → 0 ∈ A) →
+        ∃ x ≠ [], Realizes hn a x A)
+    (A : Set ℕ) (hk : A.ncard ≤ k + 1) (hA : ∀ v ∈ A, v < n) (h0 : 0 ∈ A) :
+    ∃ x ≠ [], Realizes hn a x A := by
+  classical
+  have hfin : A.Finite := (Set.finite_lt_nat n).subset hA
+  by_cases hl : n - 1 ∈ A
+  · exact exists_realizes_case1 h3 ih A hk hA h0 hl
+  by_cases hsingle : ∀ v ∈ A, v = 0
+  · -- `A = {0}`: read `b` from the start.
+    refine ⟨[b], by simp, (realizes_nil.append_b h3 hab).congr fun v _ => ?_⟩
+    constructor
+    · rintro (⟨hv2, w, rfl, -, rfl⟩ | ⟨rfl, -⟩)
+      · omega
+      · exact h0
+    · intro hvA
+      obtain rfl := hsingle v hvA
+      exact Or.inr ⟨rfl, 0, rfl, Or.inl rfl⟩
+  -- Cases (ii) and (iii): `n - 1 ∉ A`, and `d` is the least nonzero element of `A`.
+  push Not at hsingle
+  obtain ⟨hdA, hd0⟩ := Nat.find_spec hsingle
+  set d := Nat.find hsingle
+  have hdmin : ∀ v ∈ A, v ≠ 0 → d ≤ v := fun v hv hv0 => Nat.find_min' hsingle ⟨hv, hv0⟩
+  have hdn : d < n - 1 := by
+    have := hA d hdA
+    have : d ≠ n - 1 := fun h => hl (h ▸ hdA)
+    omega
+  -- First realize `{0, n - 1} ∪ {v ≥ 1 | v + d ∈ A}` by case (i).
+  set S : Set ℕ := {v | 1 ≤ v ∧ v + d ∈ A}
+  have hBcard : (insert 0 (insert (n - 1) S)).ncard ≤ k + 1 := by
+    have h1 : S.ncard ≤ (A \ {0, d}).ncard :=
+      ncard_le_of_add_mem (hfin.subset Set.sdiff_subset) fun v ⟨hv1, hv2⟩ =>
+        ⟨hv2, by simp only [Set.mem_insert_iff, Set.mem_singleton_iff]; omega⟩
+    have hsub : ({0, d} : Set ℕ) ⊆ A := Set.insert_subset h0 (Set.singleton_subset_iff.mpr hdA)
+    have h2 : (A \ {0, d}).ncard = A.ncard - 2 := by
+      rw [Set.ncard_sdiff hsub, Set.ncard_pair (Ne.symm hd0)]
+    have h3 := Set.ncard_le_ncard hsub hfin
+    rw [Set.ncard_pair (Ne.symm hd0)] at h3
+    have h4 := Set.ncard_insert_le 0 (insert (n - 1) S)
+    have h5 := Set.ncard_insert_le (n - 1) S
+    omega
+  obtain ⟨x, hx, h1⟩ := exists_realizes_case1 h3 ih _ hBcard
+    (by
+      rintro v (rfl | rfl | ⟨-, hv⟩)
+      · omega
+      · omega
+      · have := hA _ hv
+        omega)
+    (Set.mem_insert _ _) (Set.mem_insert_of_mem _ (Set.mem_insert _ _))
+  -- After `a`: `{0, 1} ∪ {v ≥ 2 | v + d - 1 ∈ A}`.
+  have h2 := (h1.append_a (by omega)).congr (B := {v | v = 0 ∨ v = 1 ∨
+      (2 ≤ v ∧ ∃ p ∈ A, p + 1 = v + d)}) fun v hv => by
+    simp only [Set.mem_ofPred_eq, Set.mem_insert_iff]
+    constructor
+    · rintro (⟨-, w, rfl | rfl | ⟨hw1, hwA⟩, -, rfl⟩ | ⟨rfl, -⟩)
+      · exact Or.inr (Or.inl rfl)
+      · omega
+      · exact Or.inr (Or.inr ⟨by omega, w + d, hwA, by omega⟩)
+      · exact Or.inl rfl
+    · rintro (rfl | rfl | ⟨hv2, p, hp, hpv⟩)
+      · exact Or.inr ⟨rfl, n - 1, Or.inr (Or.inl rfl), Or.inl rfl⟩
+      · exact Or.inl ⟨by omega, 0, Or.inl rfl, by omega, rfl⟩
+      · obtain ⟨w, rfl⟩ : ∃ w, v = w + 1 := ⟨v - 1, by omega⟩
+        exact Or.inl ⟨by omega, w, Or.inr (Or.inr ⟨by omega, by
+          rwa [show w + d = p by omega]⟩), by omega, rfl⟩
+  -- After `a b^(d-1)`: `A`.
+  refine ⟨x ++ [a] ++ List.replicate (d - 1) b, by simp,
+    (h2.append_replicate_b h3 hab (Or.inl rfl) (d - 1)).congr fun v _ => ?_⟩
+  simp only [Set.mem_ofPred_eq]
+  constructor
+  · rintro (rfl | ⟨w, rfl | rfl | ⟨hw2, p, hp, hpw⟩, hw0, rfl⟩)
+    · exact h0
+    · exact absurd rfl hw0
+    · rwa [show 1 + (d - 1) = d by omega]
+    · rwa [show w + (d - 1) = p by omega]
+  · intro hvA
+    rcases eq_or_ne v 0 with rfl | hv0
+    · exact Or.inl rfl
+    · have := hdmin v hvA hv0
+      rcases eq_or_ne v d with rfl | hvd
+      · exact Or.inr ⟨1, Or.inr (Or.inl rfl), one_ne_zero, by omega⟩
+      · exact Or.inr ⟨v - d + 1, Or.inr (Or.inr ⟨by omega, v, hvA, by omega⟩), by omega,
+          by omega⟩
 
 /-- Every nonempty set of states that contains `0` whenever it contains `n - 1` is the set of
 star states of some nonempty word [Yu1997, §5.1.2, proof of Theorem 5.5, part (I)]. -/
 private theorem exists_realizes (h3 : 3 ≤ n) {b : α} (hab : b ≠ a) (k : ℕ) :
-    ∀ P : Set (Fin n), P.ncard ≤ k → P.Nonempty → (n - 1 ∈ vals P → 0 ∈ vals P) →
-      ∃ x ≠ [], Realizes hn a x (vals P) := by
+    ∀ A : Set ℕ, A.ncard ≤ k → (∀ v ∈ A, v < n) → A.Nonempty → (n - 1 ∈ A → 0 ∈ A) →
+      ∃ x ≠ [], Realizes hn a x A := by
   classical
   induction k with
   | zero =>
-    intro P hk hne _
-    exact absurd ((Set.ncard_pos (Set.toFinite P)).mpr hne) (by omega)
+    intro A hk hA hne _
+    exact absurd ((Set.ncard_pos ((Set.finite_lt_nat n).subset hA)).mpr hne) (by omega)
   | succ k ih =>
-    have h0case : ∀ P : Set (Fin n), P.ncard ≤ k + 1 → (n - 1 ∈ vals P → 0 ∈ vals P) →
-        0 ∈ vals P → ∃ x ≠ [], Realizes hn a x (vals P) := by
-      intro P hk hgood h0
-      have hP0 : (⟨0, hn⟩ : Fin n) ∈ P := (mem_vals.mp h0).2
-      by_cases hlast : n - 1 ∈ vals P
-      · -- Case (i): `n - 1 ∈ P`; read `a` from a smaller set.
-        set Q := ofPred n fun w => w = n - 2 ∨ (w + 1 ∈ vals P ∧ w + 1 ≠ n - 1) with hQ
-        have hcard : Q.ncard ≤ k := by
-          have := Set.ncard_le_ncard_of_injOn (s := Q) (t := P \ {⟨0, hn⟩}) cyc ?_ ?_
-          · have := Set.ncard_sdiff_singleton_lt_of_mem hP0
-            omega
-          · intro q hq
-            simp only [hQ, ofPred, Set.mem_ofPred_eq] at hq
-            have hlt : q.val + 1 < n := by
-              rcases hq with hq | ⟨hq, -⟩
-              · omega
-              · exact lt_of_mem_vals hq
-            have hv : (cyc q).val = q.val + 1 := by
-              simp [val_cyc_eq_ite, hlt]
-            refine ⟨?_, ?_⟩
-            · rcases hq with hq | ⟨hq, -⟩
-              · exact mem_of_mem_vals hlast (by omega)
-              · exact mem_of_mem_vals hq hv
-            · simp only [Set.mem_singleton_iff, Fin.ext_iff]
-              omega
-          · intro q₁ _ q₂ _ he
-            rw [Fin.ext_iff, val_cyc_eq_ite, val_cyc_eq_ite] at he
-            ext
-            split_ifs at he <;> omega
-        obtain ⟨x, hx, hxQ⟩ := ih Q hcard ⟨⟨n - 2, by omega⟩, by simp [hQ, ofPred]⟩ fun h => by
-          rw [hQ, mem_vals_ofPred] at h
-          rcases h.2 with h' | ⟨h', -⟩
-          · omega
-          · have := lt_of_mem_vals h'
-            omega
-        rw [hQ] at hxQ
-        refine ⟨x ++ [a], by simp, (hxQ.append_a (by omega)).congr fun v hv => ?_⟩
-        simp only [Set.mem_ofPred_eq, mem_vals_ofPred]
-        constructor
-        · rintro (⟨-, w, ⟨-, rfl | ⟨hw, -⟩⟩, -, rfl⟩ | ⟨rfl, -⟩)
-          · rwa [show n - 2 + 1 = n - 1 by omega]
-          · exact hw
-          · exact h0
-        · intro hvP
-          rcases eq_or_ne v 0 with rfl | hv0
-          · exact Or.inr ⟨rfl, n - 2, ⟨by omega, Or.inl rfl⟩, Or.inr rfl⟩
-          · obtain ⟨w, rfl⟩ : ∃ w, v = w + 1 := ⟨v - 1, by omega⟩
-            refine Or.inl ⟨hv0, w, ⟨by omega, ?_⟩, by omega, rfl⟩
-            by_cases hw : w + 1 = n - 1
-            · exact Or.inl (by omega)
-            · exact Or.inr ⟨hvP, hw⟩
-      by_cases hsingle : ∀ v ∈ vals P, v = 0
-      · -- `P = {0}`: read `b` from the start.
-        refine ⟨[b], by simp, (realizes_nil.append_b h3 hab).congr fun v hv => ?_⟩
-        simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
-        constructor
-        · rintro (⟨hv2, w, rfl, -, rfl⟩ | ⟨rfl, -⟩)
-          · omega
-          · exact h0
-        · intro hvP
-          obtain rfl := hsingle v hvP
-          exact Or.inr ⟨rfl, 0, rfl, Or.inl rfl⟩
-      · -- Cases (ii) and (iii): `0 ∈ P`, `n - 1 ∉ P`, and `d` is the least nonzero element.
-        push Not at hsingle
-        have hex : ∃ d, d ∈ vals P ∧ d ≠ 0 := hsingle
-        set d := Nat.find hex with hd
-        have hdP : d ∈ vals P := (Nat.find_spec hex).1
-        have hd0 : d ≠ 0 := (Nat.find_spec hex).2
-        have hdmin : ∀ v ∈ vals P, v ≠ 0 → d ≤ v := fun v hv hv0 => Nat.find_min' hex ⟨hv, hv0⟩
-        have hdn : d < n - 1 := by
-          have := lt_of_mem_vals hdP
-          rcases Nat.lt_or_ge d (n - 1) with h | h
-          · exact h
-          · exact absurd (show n - 1 = d by omega ▸ hdP) hlast
-        set Q := ofPred n fun w => w = n - 2 ∨ w + d + 1 ∈ vals P with hQ
-        have hcard : Q.ncard ≤ k := by
-          let f : Fin n → Fin n := fun q =>
-            if h : q.val + d + 1 < n then ⟨q.val + d + 1, h⟩ else ⟨d, by omega⟩
-          have := Set.ncard_le_ncard_of_injOn (s := Q) (t := P \ {⟨0, hn⟩}) f ?_ ?_
-          · have := Set.ncard_sdiff_singleton_lt_of_mem hP0
-            omega
-          · intro q hq
-            simp only [hQ, ofPred, Set.mem_ofPred_eq] at hq
-            simp only [f, Set.mem_sdiff, Set.mem_singleton_iff]
-            split_ifs with hlt
-            · rcases hq with hq | hq
-              · omega
-              · exact ⟨(mem_vals.mp hq).2, by simp [Fin.ext_iff]⟩
-            · exact ⟨(mem_vals.mp hdP).2, by simp [Fin.ext_iff, hd0]⟩
-          · intro q₁ hq₁ q₂ hq₂ he
-            simp only [hQ, ofPred, Set.mem_ofPred_eq] at hq₁ hq₂
-            simp only [f] at he
-            have h₁ := q₁.isLt
-            have h₂ := q₂.isLt
-            ext
-            split_ifs at he with ha hb hb <;> simp only [Fin.mk.injEq] at he
-            · omega
-            · omega
-            · omega
-            · rcases hq₁ with hq₁ | hq₁
-              · rcases hq₂ with hq₂ | hq₂
-                · omega
-                · exact absurd (lt_of_mem_vals hq₂) hb
-              · exact absurd (lt_of_mem_vals hq₁) ha
-        obtain ⟨x, hx, hxQ⟩ := ih Q hcard ⟨⟨n - 2, by omega⟩, by simp [hQ, ofPred]⟩ fun h => by
-          rw [hQ, mem_vals_ofPred] at h
-          rcases h.2 with h' | h'
-          · omega
-          · have := lt_of_mem_vals h'
-            omega
-        rw [hQ] at hxQ
-        -- After `a`: `{0, n - 1} ∪ {v ≥ 1 | v + d ∈ P}`.
-        have h1 := (hxQ.append_a (by omega)).congr (B := {v | v = 0 ∨ v = n - 1 ∨
-            (1 ≤ v ∧ v + d ∈ vals P)}) fun v hv => by
-          simp only [Set.mem_ofPred_eq, mem_vals_ofPred]
-          constructor
-          · rintro (⟨-, w, ⟨-, rfl | hw⟩, -, rfl⟩ | ⟨rfl, -⟩)
-            · exact Or.inr (Or.inl (by omega))
-            · exact Or.inr (Or.inr ⟨by omega, by rwa [show w + 1 + d = w + d + 1 by omega]⟩)
-            · exact Or.inl rfl
-          · rintro (rfl | rfl | ⟨hv1, hvP⟩)
-            · exact Or.inr ⟨rfl, n - 2, ⟨by omega, Or.inl rfl⟩, Or.inr rfl⟩
-            · exact Or.inl ⟨by omega, n - 2, ⟨by omega, Or.inl rfl⟩, by omega, by omega⟩
-            · obtain ⟨w, rfl⟩ : ∃ w, v = w + 1 := ⟨v - 1, by omega⟩
-              exact Or.inl ⟨by omega, w, ⟨by omega, Or.inr (by rwa [show w + d + 1 = w + 1 + d by
-                omega])⟩, by omega, rfl⟩
-        -- After `aa`: `{0, 1} ∪ {v ≥ 2 | v + d - 1 ∈ P}`.
-        have h2 := (h1.append_a (by omega)).congr (B := {v | v = 0 ∨ v = 1 ∨
-            (2 ≤ v ∧ ∃ p ∈ vals P, p + 1 = v + d)}) fun v hv => by
-          simp only [Set.mem_ofPred_eq]
-          constructor
-          · rintro (⟨-, w, rfl | rfl | ⟨hw1, hwP⟩, -, rfl⟩ | ⟨rfl, -⟩)
-            · exact Or.inr (Or.inl rfl)
-            · omega
-            · exact Or.inr (Or.inr ⟨by omega, w + d, hwP, by omega⟩)
-            · exact Or.inl rfl
-          · rintro (rfl | rfl | ⟨hv2, p, hp, hpv⟩)
-            · exact Or.inr ⟨rfl, n - 1, Or.inr (Or.inl rfl), Or.inl rfl⟩
-            · exact Or.inl ⟨by omega, 0, Or.inl rfl, by omega, rfl⟩
-            · obtain ⟨w, rfl⟩ : ∃ w, v = w + 1 := ⟨v - 1, by omega⟩
-              exact Or.inl ⟨by omega, w, Or.inr (Or.inr ⟨by omega, by
-                rwa [show w + d = p by omega]⟩), by omega, rfl⟩
-        -- After `aab^(d-1)`: `P`.
-        refine ⟨x ++ [a] ++ [a] ++ List.replicate (d - 1) b, by simp,
-          (h2.append_replicate_b h3 hab (Or.inl rfl) (d - 1)).congr fun v hv => ?_⟩
-        simp only [Set.mem_ofPred_eq]
-        constructor
-        · rintro (rfl | ⟨w, rfl | rfl | ⟨hw2, p, hp, hpw⟩, hw0, rfl⟩)
-          · exact h0
-          · exact absurd rfl hw0
-          · rwa [show 1 + (d - 1) = d by omega]
-          · rwa [show w + (d - 1) = p by omega]
-        · intro hvP
-          rcases eq_or_ne v 0 with rfl | hv0
-          · exact Or.inl rfl
-          · have := hdmin v hvP hv0
-            rcases eq_or_ne v d with rfl | hvd
-            · exact Or.inr ⟨1, Or.inr (Or.inl rfl), one_ne_zero, by omega⟩
-            · exact Or.inr ⟨v - d + 1, Or.inr (Or.inr ⟨by omega, v, hvP, by omega⟩), by omega,
-                by omega⟩
-    intro P hk hne hgood
-    by_cases h0 : 0 ∈ vals P
-    · exact h0case P hk hgood h0
-    · -- Case (iv): `0 ∉ P`; rotate a set containing `0` by its least element `t`.
-      have hlast : n - 1 ∉ vals P := fun h => h0 (hgood h)
-      obtain ⟨q₀, hq₀⟩ := hne
-      have hex : ∃ t, t ∈ vals P := ⟨q₀.val, q₀, hq₀, rfl⟩
-      set t := Nat.find hex with ht
-      have htP : t ∈ vals P := Nat.find_spec hex
-      have htmin : ∀ v ∈ vals P, t ≤ v := fun v hv => Nat.find_min' hex hv
-      have ht0 : t ≠ 0 := fun h => h0 (h ▸ htP)
-      set P₀ := ofPred n fun w => w + t ∈ vals P with hP₀
-      have hcard : P₀.ncard ≤ k + 1 := by
-        let f : Fin n → Fin n := fun q => if h : q.val + t < n then ⟨q.val + t, h⟩ else q
-        refine (Set.ncard_le_ncard_of_injOn (s := P₀) (t := P) f ?_ ?_).trans hk
-        · intro q hq
-          simp only [hP₀, ofPred, Set.mem_ofPred_eq] at hq
-          obtain ⟨hlt, hmem⟩ := mem_vals.mp hq
-          simpa [f, hlt] using hmem
-        · intro q₁ hq₁ q₂ hq₂ he
-          simp only [hP₀, ofPred, Set.mem_ofPred_eq] at hq₁ hq₂
-          have h₁ := lt_of_mem_vals hq₁
-          have h₂ := lt_of_mem_vals hq₂
-          simp only [f, h₁, h₂, dite_true, Fin.mk.injEq] at he
-          ext
-          omega
-      obtain ⟨x, hx, hxP₀⟩ := h0case P₀ hcard (fun h => by
-          rw [hP₀, mem_vals_ofPred] at h
-          have := lt_of_mem_vals h.2
-          omega)
-        (by rw [hP₀, mem_vals_ofPred]; exact ⟨hn, by simpa using htP⟩)
-      rw [hP₀] at hxP₀
-      refine ⟨x ++ List.replicate t a, by simp [hx], (hxP₀.append_replicate_a (by omega) t
-        fun w hw => ?_).congr fun v hv => ?_⟩
-      · rw [mem_vals_ofPred] at hw
-        have := lt_of_mem_vals hw.2
-        have : w + t ≠ n - 1 := fun h => hlast (h ▸ hw.2)
-        omega
-      · simp only [Set.mem_ofPred_eq, mem_vals_ofPred]
-        constructor
-        · rintro ⟨w, ⟨-, hw⟩, rfl⟩
-          exact hw
-        · intro hvP
-          have := htmin v hvP
-          exact ⟨v - t, ⟨by omega, by rwa [Nat.sub_add_cancel this]⟩, by omega⟩
+    intro A hk hA hne hgood
+    by_cases h0 : 0 ∈ A
+    · exact exists_realizes_of_zero_mem h3 hab ih A hk hA h0
+    -- Case (iv): `0 ∉ A`; shift `{w | w + t ∈ A}` by the least element `t` of `A`.
+    have hlast : n - 1 ∉ A := fun h => h0 (hgood h)
+    obtain htA := Nat.find_spec hne
+    set t := Nat.find hne
+    have htmin : ∀ v ∈ A, t ≤ v := fun v hv => Nat.find_min' hne hv
+    have ht0 : t ≠ 0 := fun h => h0 (h ▸ htA)
+    have hfin : A.Finite := (Set.finite_lt_nat n).subset hA
+    obtain ⟨x, hx, hx₀⟩ := exists_realizes_of_zero_mem h3 hab ih {w | w + t ∈ A}
+      ((ncard_le_of_add_mem hfin fun w hw => hw).trans hk)
+      (fun w hw => by have := hA _ hw; omega) (by simpa using htA)
+    refine ⟨x ++ List.replicate t a, by simp [hx], (hx₀.append_replicate_a (by omega) t
+      fun w hw => ?_).congr fun v _ => ?_⟩
+    · have := hA _ hw
+      have : w + t ≠ n - 1 := fun h => hlast (h ▸ hw)
+      omega
+    · constructor
+      · rintro ⟨w, hw, rfl⟩
+        exact hw
+      · intro hvA
+        have := htmin v hvA
+        exact ⟨v - t, show v - t + t ∈ A by rwa [Nat.sub_add_cancel this], by omega⟩
 
 /-- The language `⋃ q ∈ P, L_q L∗`, the left quotient of `L∗` at a nonempty word with star
 states `P`. -/
@@ -944,9 +889,10 @@ private theorem stateComplexity_kstar_dfa (h3 : 3 ≤ n) {b : α} (hab : b ≠ a
     fun {P} hP q hq hqv => ⟨z, hP.2 ((Fin.ext hqv : q = l) ▸ hq), rfl⟩
   have reach : ∀ {P}, Good P → ∃ x ≠ [], (dfa n hn a).starStates x = P := by
     intro P hP
-    obtain ⟨x, hx, hr⟩ := exists_realizes h3 hab P.ncard P le_rfl hP.1 fun h => by
-      obtain ⟨hlt, hl⟩ := mem_vals.mp h
-      exact ⟨z, hP.2 hl, rfl⟩
+    obtain ⟨x, hx, hr⟩ := exists_realizes h3 hab _ (vals P) le_rfl (fun v hv => lt_of_mem_vals hv)
+      (let ⟨q, hq⟩ := hP.1; ⟨q.val, q, hq, rfl⟩) fun h => by
+        obtain ⟨hlt, hl⟩ := mem_vals.mp h
+        exact ⟨z, hP.2 hl, rfl⟩
     exact ⟨x, hx, starStates_eq_of_realizes hr⟩
   let Ψ : Set {q // q ≠ z} ⊕ Set {q // q ≠ z ∧ q ≠ l} → Language α
     | .inl T => starQuot (hn := hn) (a := a) (insert z (Subtype.val '' T))
@@ -1068,7 +1014,7 @@ private theorem stateComplexity_oddCount (a : α) : (oddCount a).stateComplexity
 
 private theorem stateComplexity_kstar_oddCount {a b : α} (hab : a ≠ b) :
     ((oddCount a)∗).stateComplexity = 3 := by
-  have hup := stateComplexity_kstar_le (stateComplexity_oddCount a) le_rfl
+  have hup := stateComplexity_kstar_le (stateComplexity_oddCount a).le le_rfl
   refine le_antisymm (hup.trans (by norm_num)) ?_
   have hb := singleton_notMem_kstar_oddCount hab
   have ha : [a] ∈ (oddCount a)∗ := mem_kstar_of_mem (by
