@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Discrepancy
+import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
@@ -37,11 +37,13 @@ and the LP-duality theorem `exists_isDualPoly_of_not_isApproxByDegree`
   `Cslib.Communication.PublicCoin.generalized_discrepancy_bound`,
   `Cslib.Communication.PrivateCoin.generalized_discrepancy_bound`: generalized discrepancy method
   bounds.
-* `Cslib.Communication.isPTF_of_isApproxByDegree`,
-  `Cslib.Communication.not_isApproxByDegree_of_not_isPTF`: relation between PTFs and
-  `IsApproxByDegree`.
+* `Cslib.Communication.isPTF_of_isApproxByDegree`: relation between PTFs and `IsApproxByDegree`.
 * `Cslib.Communication.exists_isDualPoly_of_not_isApproxByDegree`: dual polynomial existence via
   Hahn–Banach separation.
+
+## References
+
+* [A. A. Sherstov, *The Pattern Matrix Method*][Sherstov2011PatternMatrix].
 -/
 
 public section
@@ -217,126 +219,6 @@ theorem not_isApproxByDegree_of_not_isPTF {n d : ℕ} {ε : ℝ} {f : (Fin n →
     (hε : ε < 1) (h : ¬ IsPTF d f) : ¬ IsApproxByDegree d ε f :=
   fun happrox => h (isPTF_of_isApproxByDegree hε happrox)
 
-private theorem isClosed_lowDegree_add_box (n d : ℕ) (ε : ℝ) :
-    let V : Set ((Fin n → Bool) → ℝ) := (lowDegree ℝ (Fin n) d : Set ((Fin n → Bool) → ℝ))
-    let B : Set ((Fin n → Bool) → ℝ) :=
-      Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε
-    IsClosed (V + B) := by
-  classical
-  intro V B
-  have hV_closed : IsClosed V := Submodule.isClosed_of_finiteDimensional (lowDegree ℝ (Fin n) d)
-  have hB_compact : IsCompact B := isCompact_univ_pi fun _ => isCompact_Icc
-  refine IsSeqClosed.isClosed fun seq x hseq hlim => ?_
-  choose p hp e he hpe using hseq
-  obtain ⟨e₀, he₀, φ, hφ_mono, hφ_lim⟩ := hB_compact.tendsto_subseq he
-  have hp_lim : Filter.Tendsto (fun m => p (φ m)) Filter.atTop (nhds (x - e₀)) := by
-    refine ((hlim.comp hφ_mono.tendsto_atTop).sub hφ_lim).congr fun m => ?_
-    exact (eq_sub_of_add_eq (hpe (φ m))).symm
-  have hp₀ : x - e₀ ∈ V :=
-    hV_closed.mem_of_tendsto hp_lim (Filter.Eventually.of_forall fun m => hp (φ m))
-  exact ⟨x - e₀, hp₀, e₀, he₀, sub_add_cancel x e₀⟩
-
-private theorem signVal_notMem_lowDegree_add_box {n d : ℕ} {ε : ℝ} {f : (Fin n → Bool) → Bool}
-    (hnot : ¬ IsApproxByDegree d ε f) :
-    let V : Set ((Fin n → Bool) → ℝ) := (lowDegree ℝ (Fin n) d : Set ((Fin n → Bool) → ℝ))
-    let B : Set ((Fin n → Bool) → ℝ) :=
-      Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε
-    (fun z => signVal (f z)) ∉ V + B := by
-  intro V B
-  rintro ⟨p, hpV, e, heB, hpe⟩
-  apply hnot
-  refine ⟨p, hpV, fun z => ?_⟩
-  have hz : e z ∈ Set.Icc (-ε) ε := heB z (Set.mem_univ z)
-  have hdiff : signVal (f z) - p z = e z := by
-    have := congrFun hpe z
-    change p z + e z = signVal (f z) at this
-    linarith
-  rw [hdiff, abs_le]
-  exact hz
-
-private theorem linearMap_eval_eq_sum {n : ℕ} (L : ((Fin n → Bool) → ℝ) →L[ℝ] ℝ)
-    (g : (Fin n → Bool) → ℝ) :
-    L g = ∑ z : Fin n → Bool, L (Pi.single z 1) * g z := by
-  have hg : g = ∑ z : Fin n → Bool, g z • Pi.single z (1 : ℝ) := by
-    funext x
-    simp [Finset.sum_apply, Pi.single_apply]
-  conv_lhs => rw [hg]
-  rw [map_sum]
-  refine Finset.sum_congr rfl fun z _ => ?_
-  rw [map_smul, smul_eq_mul, mul_comm]
-
-private theorem linearMap_vanish_lowDegree {n d : ℕ} {ε : ℝ} (hε : 0 ≤ ε)
-    (L : ((Fin n → Bool) → ℝ) →L[ℝ] ℝ) {u : ℝ}
-    (hL_lt : ∀ y ∈ (lowDegree ℝ (Fin n) d : Set ((Fin n → Bool) → ℝ)) +
-      (Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε), L y < u)
-    (p : (Fin n → Bool) → ℝ) (hp : p ∈ lowDegree ℝ (Fin n) d) : L p = 0 := by
-  have h0B : (0 : (Fin n → Bool) → ℝ) ∈
-      Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε :=
-    fun _ _ => Set.mem_Icc.mpr ⟨neg_nonpos.mpr hε, hε⟩
-  by_contra hne
-  let t : ℝ := (|u| + 1) / L p
-  have hlt := hL_lt (t • p) ⟨t • p, Submodule.smul_mem _ t hp, 0, h0B, add_zero _⟩
-  rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hne] at hlt
-  linarith [le_abs_self u]
-
-private theorem dual_witness_of_hahnBanach_sep {n d : ℕ} {ε : ℝ} (hε : 0 ≤ ε)
-    {f : (Fin n → Bool) → Bool} (L : ((Fin n → Bool) → ℝ) →L[ℝ] ℝ) {u : ℝ}
-    (hL_lt : ∀ y ∈ (lowDegree ℝ (Fin n) d : Set ((Fin n → Bool) → ℝ)) +
-      (Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε), L y < u)
-    (hu_lt : u < L (fun z => signVal (f z))) :
-    ∃ ψ : (Fin n → Bool) → ℝ, IsDualPoly d ε f ψ ∧ ε < ∑ z, ψ z * signVal (f z) := by
-  classical
-  let E := (Fin n → Bool) → ℝ
-  let B : Set E := Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε
-  let F : E := fun z => signVal (f z)
-  let w : (Fin n → Bool) → ℝ := fun z => L (Pi.single z 1)
-  have h0B : (0 : E) ∈ B := fun _ _ => Set.mem_Icc.mpr ⟨neg_nonpos.mpr hε, hε⟩
-  have hu_pos : 0 < u := by simpa using hL_lt 0 ⟨0, Submodule.zero_mem _, 0, h0B, add_zero 0⟩
-  let e : E := fun z => if 0 ≤ w z then ε else -ε
-  have heB : e ∈ B := fun z _ => by
-    dsimp only [e]
-    split_ifs <;> exact ⟨by linarith, by linarith⟩
-  have hLe : L e = ε * ∑ z, |w z| := by
-    rw [linearMap_eval_eq_sum L e, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    dsimp only [e]
-    split_ifs with hz
-    · rw [abs_of_nonneg hz]
-      ring
-    · rw [abs_of_neg (not_le.mp hz)]
-      ring
-  have hcorr_w : ε * ∑ z, |w z| < ∑ z, w z * signVal (f z) := by
-    have h1 := hL_lt e ⟨0, Submodule.zero_mem _, e, heB, zero_add e⟩
-    rw [hLe] at h1
-    rw [linearMap_eval_eq_sum L F] at hu_lt
-    exact h1.trans hu_lt
-  have hnorm_pos : 0 < ∑ z, |w z| := by
-    have hsum_pos : 0 < ∑ z, w z * signVal (f z) := by
-      have : 0 < L F := hu_pos.trans hu_lt
-      rwa [linearMap_eval_eq_sum L F] at this
-    by_contra hle
-    push Not at hle
-    have h0 : ∀ z, w z = 0 := fun z => by
-      have heq0 : ∑ y, |w y| = 0 := le_antisymm hle (Finset.sum_nonneg fun _ _ => abs_nonneg _)
-      exact abs_eq_zero.mp ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ => abs_nonneg _).mp heq0
-        z (mem_univ z))
-    simp [h0] at hsum_pos
-  set Z := ∑ z, |w z|
-  let ψ : (Fin n → Bool) → ℝ := fun z => w z / Z
-  have hψ_mul (g : (Fin n → Bool) → ℝ) : ∑ z, ψ z * g z = (∑ z, w z * g z) / Z := by
-    simp_rw [ψ, div_mul_eq_mul_div, ← Finset.sum_div]
-  have hψ_orth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0 := fun S hS => by
-    rw [fourierCoeff, Fintype.expect_eq_sum_div_card, hψ_mul, ← linearMap_eval_eq_sum L,
-      linearMap_vanish_lowDegree hε L hL_lt _ (lowDegree_mono hS (chi_mem_lowDegree S)),
-      zero_div, zero_div]
-  have hψ_l1 : ∑ z, |ψ z| = 1 := by
-    simp_rw [ψ, abs_div, abs_of_pos hnorm_pos, ← Finset.sum_div]
-    exact div_self hnorm_pos.ne'
-  have hψ_corr : ε < ∑ z, ψ z * signVal (f z) := by
-    rw [hψ_mul, lt_div_iff₀ hnorm_pos]
-    exact hcorr_w
-  exact ⟨ψ, ⟨hψ_orth, hψ_l1, hψ_corr.le⟩, hψ_corr⟩
-
 /-- **Approximate-degree LP duality** [Sherstov, Fact 2.1][Sherstov2011PatternMatrix]: if `f`
 cannot be `ε`-approximated by a degree-`d` real polynomial (`0 ≤ ε`), then there exists a dual
 polynomial `ψ` orthogonal to all degree-`≤ d` characters with `∑ z, |ψ z| = 1` and correlation
@@ -344,13 +226,70 @@ strictly greater than `ε` (hence `IsDualPoly d ε f ψ`). -/
 theorem exists_isDualPoly_of_not_isApproxByDegree {n d : ℕ} {ε : ℝ} {f : (Fin n → Bool) → Bool}
     (hε : 0 ≤ ε) (hnot : ¬ IsApproxByDegree d ε f) :
     ∃ ψ : (Fin n → Bool) → ℝ, IsDualPoly d ε f ψ ∧ ε < ∑ z, ψ z * signVal (f z) := by
-  let V : Set ((Fin n → Bool) → ℝ) := (lowDegree ℝ (Fin n) d : Set ((Fin n → Bool) → ℝ))
-  let B : Set ((Fin n → Bool) → ℝ) := Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε
+  classical
+  let E := (Fin n → Bool) → ℝ
+  let V : Set E := (lowDegree ℝ (Fin n) d : Set E)
+  let B : Set E := Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε
   have hK_conv : Convex ℝ (V + B) :=
     (lowDegree ℝ (Fin n) d).convex.add (convex_pi fun _ _ => convex_Icc (-ε) ε)
-  obtain ⟨L, u, hL_lt, hu_lt⟩ := geometric_hahn_banach_closed_point hK_conv
-    (isClosed_lowDegree_add_box n d ε) (signVal_notMem_lowDegree_add_box hnot)
-  exact dual_witness_of_hahnBanach_sep hε L hL_lt hu_lt
+  have hK_closed : IsClosed (V + B) :=
+    (Submodule.isClosed_of_finiteDimensional (lowDegree ℝ (Fin n) d)).add_right_of_isCompact
+      (isCompact_univ_pi fun _ => isCompact_Icc)
+  have hF_notMem : (fun z => signVal (f z)) ∉ V + B := by
+    rintro ⟨p, hpV, e, heB, hpe⟩
+    refine hnot ⟨p, hpV, fun z => ?_⟩
+    have hz := heB z (Set.mem_univ z)
+    have hpz : p z + e z = signVal (f z) := congrFun hpe z
+    exact abs_le.mpr ⟨by linarith [hz.1], by linarith [hz.2]⟩
+  obtain ⟨L, u, hL_lt, hu_lt⟩ := geometric_hahn_banach_closed_point hK_conv hK_closed hF_notMem
+  let w : E := fun z => L (Pi.single z 1)
+  have hLeval (g : E) : L g = ∑ z : Fin n → Bool, w z * g z := by
+    have hg : g = ∑ z : Fin n → Bool, g z • Pi.single z (1 : ℝ) := by
+      funext x
+      simp [Finset.sum_apply, Pi.single_apply]
+    conv_lhs => rw [hg]
+    simp [w, map_sum, map_smul, smul_eq_mul, mul_comm]
+  have h0B : (0 : E) ∈ B := fun _ _ => Set.mem_Icc.mpr ⟨neg_nonpos.mpr hε, hε⟩
+  let e : E := fun z => if 0 ≤ w z then ε else -ε
+  have heB : e ∈ B := fun z _ => by dsimp only [e]; split_ifs <;> exact ⟨by linarith, by linarith⟩
+  have hLe : L e = ε * ∑ z, |w z| := by
+    rw [hLeval e, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun z _ => ?_
+    dsimp only [e]
+    split_ifs with hz <;> [rw [abs_of_nonneg hz]; rw [abs_of_neg (not_le.mp hz)]] <;> ring
+  have hcorr_w : ε * ∑ z, |w z| < ∑ z, w z * signVal (f z) := by
+    have h1 := hL_lt e ⟨0, Submodule.zero_mem _, e, heB, zero_add e⟩
+    rw [hLe] at h1
+    rw [hLeval (fun z => signVal (f z))] at hu_lt
+    exact h1.trans hu_lt
+  have hnorm_pos : 0 < ∑ z, |w z| := by
+    have hsum_pos : 0 < ∑ z, w z * signVal (f z) := by
+      simpa [← hLeval] using (by simpa using hL_lt 0 ⟨0, Submodule.zero_mem _, 0, h0B, add_zero 0⟩ :
+        0 < u).trans hu_lt
+    by_contra hle
+    push Not at hle
+    have h0 : ∀ z, w z = 0 := fun z => abs_eq_zero.mp ((Finset.sum_eq_zero_iff_of_nonneg
+      fun _ _ => abs_nonneg _).mp (le_antisymm hle (Finset.sum_nonneg fun _ _ => abs_nonneg _))
+      z (mem_univ z))
+    simp [h0] at hsum_pos
+  set Z := ∑ z, |w z|
+  let ψ : E := fun z => w z / Z
+  have hψ_mul (g : E) : ∑ z, ψ z * g z = (∑ z, w z * g z) / Z := by
+    simp_rw [ψ, div_mul_eq_mul_div, ← Finset.sum_div]
+  have hψ_orth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0 := fun S hS => by
+    have hvan : L (chi ℝ S) = 0 := by
+      by_contra hne
+      have hlt := hL_lt (((|u| + 1) / L (chi ℝ S)) • chi ℝ S)
+        ⟨_, Submodule.smul_mem _ _ (lowDegree_mono hS (chi_mem_lowDegree S)), 0, h0B, add_zero _⟩
+      rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hne] at hlt
+      linarith [le_abs_self u]
+    rw [fourierCoeff, Fintype.expect_eq_sum_div_card, hψ_mul, ← hLeval, hvan, zero_div, zero_div]
+  have hψ_corr : ε < ∑ z, ψ z * signVal (f z) := by
+    rw [hψ_mul, lt_div_iff₀ hnorm_pos]
+    exact hcorr_w
+  refine ⟨ψ, ⟨hψ_orth, ?_, hψ_corr.le⟩, hψ_corr⟩
+  simp_rw [ψ, abs_div, abs_of_pos hnorm_pos, ← Finset.sum_div]
+  exact div_self hnorm_pos.ne'
 
 
 end Cslib.Communication

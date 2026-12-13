@@ -39,6 +39,10 @@ pattern Boolean function `patternFun`, and Fourier-weighted spectral quantity
   `patternMatrix n k φ`.
 * `Cslib.Communication.patternSpectralMax_le_of_pure_high_degree`: spectral bound for
   pure-high-degree functions.
+
+## References
+
+* [A. A. Sherstov, *The Pattern Matrix Method*][Sherstov2011PatternMatrix].
 -/
 
 public section
@@ -242,53 +246,25 @@ private theorem sum_sq_patternMatrix_mul_eq {n k : ℕ} (φ : (Fin n → Bool) �
   rw [Fintype.sum_prod_type]
   sum_ring [hinner]
 
--- Grouping the Fourier energy over `(S, V)` by distinct characters `T : Finset (Fin n × Fin k)`
--- on `Fin n × Fin k → Bool`.
-private theorem sum_fourier_graphOf_coeff_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ)
-    {B : ℝ} (hB : ∀ S : Finset (Fin n), fourierCoeff φ S ^ 2 / (k : ℝ) ^ #S ≤ B)
-    (T : Finset (Fin n × Fin k)) :
+-- Shared fiber-counting sum over `(S, V)` landing on the character `graphOf S₀ V₀`.
+private theorem sum_ite_graphOf_eq {n k : ℕ} (S₀ : Finset (Fin n)) (V₀ : Fin n → Fin k)
+    (f : Finset (Fin n) → ℝ) :
     ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
-        (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) ≤
-      (k : ℝ) ^ n * B := by
+        (if graphOf S V = graphOf S₀ V₀ then f S else 0) =
+      (k : ℝ) ^ (n - #S₀) * f S₀ := by
   classical
-  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
-  by_cases hT : ∃ S₀ : Finset (Fin n), ∃ V₀ : Fin n → Fin k, graphOf S₀ V₀ = T
-  · obtain ⟨S₀, V₀, hSV₀⟩ := hT
-    rw [Finset.sum_eq_single S₀]
-    · have hVsum :
-          ∑ V : Fin n → Fin k, (if graphOf S₀ V = T then fourierCoeff φ S₀ ^ 2 else 0) =
-            (k : ℝ) ^ (n - #S₀) * fourierCoeff φ S₀ ^ 2 := by
-        have hcond (V : Fin n → Fin k) : graphOf S₀ V = T ↔ ∀ i ∈ S₀, V i = V₀ i := by
-          rw [← hSV₀, graphOf_eq_iff]
-          simp
-        simp_rw [hcond]
-        rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-          card_agree_on, Nat.cast_pow]
-      rw [hVsum]
-      have hpow : (k : ℝ) ^ (n - #S₀) * (k : ℝ) ^ #S₀ = (k : ℝ) ^ n := by
-        rw [← pow_add, Nat.sub_add_cancel (by simpa [Fintype.card_fin] using card_le_univ S₀)]
-      have hmul : fourierCoeff φ S₀ ^ 2 ≤ B * (k : ℝ) ^ #S₀ :=
-        (div_le_iff₀ (pow_pos hk_pos #S₀)).mp (hB S₀)
-      calc (k : ℝ) ^ (n - #S₀) * fourierCoeff φ S₀ ^ 2
-          ≤ (k : ℝ) ^ (n - #S₀) * (B * (k : ℝ) ^ #S₀) :=
-            mul_le_mul_of_nonneg_left hmul (by positivity)
-        _ = ((k : ℝ) ^ (n - #S₀) * (k : ℝ) ^ #S₀) * B := by ring
-        _ = (k : ℝ) ^ n * B := by rw [hpow]
-    · intro S _ hS
-      refine Finset.sum_eq_zero fun V _ => ?_
-      have hne : graphOf S V ≠ T := fun h => hS (graphOf_eq_iff.mp (h.trans hSV₀.symm)).1
-      simp [hne]
-    · intro h
-      exact (h (mem_univ S₀)).elim
-  · have h0 :
-        ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
-          (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) = 0 := by
-      refine Finset.sum_eq_zero fun S _ => Finset.sum_eq_zero fun V _ => ?_
-      have hne : graphOf S V ≠ T := fun h => hT ⟨S, V, h⟩
-      simp [hne]
-    rw [h0]
-    have hB_nn : 0 ≤ B := le_trans (by positivity) (hB ∅)
-    positivity
+  rw [Finset.sum_eq_single S₀]
+  · have hcond (V : Fin n → Fin k) : graphOf S₀ V = graphOf S₀ V₀ ↔ ∀ i ∈ S₀, V i = V₀ i := by
+      rw [graphOf_eq_iff]
+      simp
+    simp_rw [hcond]
+    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
+      card_agree_on, Nat.cast_pow]
+  · intro S _ hS
+    refine Finset.sum_eq_zero fun V _ => ?_
+    have hne : graphOf S V ≠ graphOf S₀ V₀ := fun h => hS (graphOf_eq_iff.mp h).1
+    simp [hne]
+  · exact fun h => (h (mem_univ S₀)).elim
 
 private theorem sum_fourier_graphOf_sq_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ)
     (p' : (Fin n × Fin k → Bool) → ℝ) {B : ℝ}
@@ -298,40 +274,39 @@ private theorem sum_fourier_graphOf_sq_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin 
       (k : ℝ) ^ n * B * ((2 : ℝ) ^ (n * k)) ^ 2 *
         ∑ T : Finset (Fin n × Fin k), fourierCoeff p' T ^ 2 := by
   classical
+  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
   have hfiber :
       ∑ S : Finset (Fin n), fourierCoeff φ S ^ 2 *
           ∑ V : Fin n → Fin k, ((2 : ℝ) ^ (n * k) * fourierCoeff p' (graphOf S V)) ^ 2 =
         ∑ T : Finset (Fin n × Fin k),
-          (∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
-            if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
+          (∑ q ∈ Finset.univ.filter (fun q : Finset (Fin n) × (Fin n → Fin k) =>
+            graphOf q.1 q.2 = T), fourierCoeff φ q.1 ^ 2) *
           ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 := by
     simp_rw [Finset.mul_sum]
-    have hre :
-        ∀ S : Finset (Fin n), ∀ V : Fin n → Fin k,
-          fourierCoeff φ S ^ 2 * ((2 : ℝ) ^ (n * k) * fourierCoeff p' (graphOf S V)) ^ 2 =
-            ∑ T : Finset (Fin n × Fin k),
-              (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 := by
-      intro S V
-      rw [Finset.sum_eq_single (graphOf S V)]
-      · simp
-      · intro T _ hT
-        simp [Ne.symm hT]
-      · intro h
-        exact (h (mem_univ _)).elim
-    sum_ring [hre]
+    rw [← Fintype.sum_prod_type', ← Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
+      (t := Finset.univ) (g := fun q : Finset (Fin n) × (Fin n → Fin k) => graphOf q.1 q.2)
+      (f := fun q => fourierCoeff φ q.1 ^ 2 *
+        ((2 : ℝ) ^ (n * k) * fourierCoeff p' (graphOf q.1 q.2)) ^ 2) (fun _ _ => mem_univ _),
+      Finset.sum_congr rfl fun T _ => ?_]
+    rw [Finset.sum_mul]
+    exact Finset.sum_congr rfl fun q hq => by rw [(Finset.mem_filter.mp hq).2]
   rw [hfiber]
-  calc ∑ T : Finset (Fin n × Fin k),
-          (∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
-            if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-          ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2
-      ≤ ∑ T : Finset (Fin n × Fin k),
-          ((k : ℝ) ^ n * B) * ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 :=
-        Finset.sum_le_sum fun T _ =>
-          mul_le_mul_of_nonneg_right (sum_fourier_graphOf_coeff_le hk φ hB T) (sq_nonneg _)
-    _ = (k : ℝ) ^ n * B * ((2 : ℝ) ^ (n * k)) ^ 2 *
-          ∑ T : Finset (Fin n × Fin k), fourierCoeff p' T ^ 2 := by
-        sum_ring
+  have hT_le (T : Finset (Fin n × Fin k)) :
+      ∑ q ∈ Finset.univ.filter (fun q : Finset (Fin n) × (Fin n → Fin k) =>
+        graphOf q.1 q.2 = T), fourierCoeff φ q.1 ^ 2 ≤ (k : ℝ) ^ n * B := by
+    by_cases hT : ∃ S₀ : Finset (Fin n), ∃ V₀ : Fin n → Fin k, graphOf S₀ V₀ = T
+    · obtain ⟨S₀, V₀, hSV₀⟩ := hT
+      rw [Finset.sum_filter, Fintype.sum_prod_type, ← hSV₀]
+      dsimp only
+      rw [sum_ite_graphOf_eq]
+      refine (mul_le_mul_of_nonneg_left ((div_le_iff₀ (pow_pos hk_pos #S₀)).mp (hB S₀))
+        (by positivity)).trans_eq ?_
+      rw [mul_left_comm, ← pow_add,
+        Nat.sub_add_cancel (by simpa [Fintype.card_fin] using card_le_univ S₀), mul_comm]
+    · rw [Finset.filter_eq_empty_iff.mpr fun q _ hq => hT ⟨q.1, q.2, hq⟩, Finset.sum_empty]
+      exact mul_nonneg (by positivity) (le_trans (by positivity) (hB ∅))
+  exact (Finset.sum_le_sum fun T _ =>
+    mul_le_mul_of_nonneg_right (hT_le T) (sq_nonneg _)).trans_eq (by sum_ring)
 
 private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ)
     (p : (Fin n → Fin k → Bool) → ℝ) {B : ℝ}
@@ -361,18 +336,9 @@ private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fi
       mul_div_cancel₀ _ (by positivity)]
   have hgroup := sum_fourier_graphOf_sq_le hk φ p' hB
   simp_rw [← hpx] at hgroup
-  calc (2 : ℝ) ^ n * ∑ S : Finset (Fin n), fourierCoeff φ S ^ 2 *
-          ∑ V : Fin n → Fin k,
-            (∑ x : Fin n → Fin k → Bool, p x * chi ℝ (graphOf S V) (Function.uncurry x)) ^ 2
-      ≤ (2 : ℝ) ^ n * ((k : ℝ) ^ n * B * ((2 : ℝ) ^ (n * k)) ^ 2 *
-          ∑ T : Finset (Fin n × Fin k), fourierCoeff p' T ^ 2) :=
-        mul_le_mul_of_nonneg_left hgroup (by positivity)
-    _ = (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n * B *
-          ((2 : ℝ) ^ (n * k) * ∑ T : Finset (Fin n × Fin k), fourierCoeff p' T ^ 2) := by
-        rw [mul_pow]
-        ring
-    _ = (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n * B * ∑ x : Fin n → Fin k → Bool, p x ^ 2 := by
-        rw [hp_sq]
+  refine (mul_le_mul_of_nonneg_left hgroup (by positivity)).trans_eq ?_
+  rw [hp_sq, mul_pow]
+  ring
 
 /-- The Fourier-weighted spectral quantity
 `max_{S ⊆ Fin n} (|φ̂(S)| / √(k ^ #S))` governing the spectral norm of `patternMatrix n k φ`. -/
@@ -444,10 +410,7 @@ private theorem l2_opNorm_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin
   have hMv_norm :
       ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap M) v‖ =
         √(∑ x, (M *ᵥ v.ofLp) x ^ 2) := by
-    have hMv_eq :
-        ((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap M) v =
-          WithLp.toLp 2 (M *ᵥ v.ofLp) := rfl
-    rw [hMv_eq]
+    change ‖WithLp.toLp 2 (M *ᵥ v.ofLp)‖ = _
     simp [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs]
   rw [hv_norm, hMv_norm]
   set s := √(∑ x, (M *ᵥ v.ofLp) x ^ 2)
@@ -494,34 +457,14 @@ private theorem patternMatrix_chi_norm_sq {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin 
     by_cases heq : graphOf T V = graphOf S V₀
     · simp [heq]
     · simp [heq, Ne.symm heq]
-  simp_rw [horth]
-  rw [Finset.sum_eq_single S]
-  · have hV :
-        ∑ V : Fin n → Fin k,
-          (if graphOf S V = graphOf S V₀ then (2 : ℝ) ^ (n * k) else 0) ^ 2 =
-          (k : ℝ) ^ (n - #S) * ((2 : ℝ) ^ (n * k)) ^ 2 := by
-      have hcond (V : Fin n → Fin k) : graphOf S V = graphOf S V₀ ↔ ∀ i ∈ S, V i = V₀ i := by
-        rw [graphOf_eq_iff]
-        simp
-      simp_rw [hcond, apply_ite (fun r : ℝ => r ^ 2), zero_pow (by norm_num : 2 ≠ 0)]
-      rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-        card_agree_on, Nat.cast_pow]
-    rw [hV]
-    have hpow : (k : ℝ) ^ (n - #S) = (k : ℝ) ^ n / (k : ℝ) ^ #S := by
-      rw [eq_div_iff (pow_ne_zero #S hk_pos.ne'), ← pow_add,
-        Nat.sub_add_cancel (by simpa [Fintype.card_fin] using card_le_univ S)]
-    rw [hpow, mul_pow]
-    ring
-  · intro T _ hTS
-    have h0 :
-        ∑ V : Fin n → Fin k,
-          (if graphOf T V = graphOf S V₀ then (2 : ℝ) ^ (n * k) else 0) ^ 2 = 0 := by
-      refine Finset.sum_eq_zero fun V _ => ?_
-      have hne : graphOf T V ≠ graphOf S V₀ := fun h => hTS (graphOf_eq_iff.mp h).1
-      simp [hne]
-    rw [h0, mul_zero]
-  · intro h
-    exact (h (mem_univ S)).elim
+  simp_rw [horth, apply_ite (fun r : ℝ => r ^ 2), zero_pow (by norm_num : 2 ≠ 0),
+    Finset.mul_sum, mul_ite, mul_zero]
+  rw [sum_ite_graphOf_eq]
+  have hpow : (k : ℝ) ^ (n - #S) = (k : ℝ) ^ n / (k : ℝ) ^ #S := by
+    rw [eq_div_iff (pow_ne_zero #S hk_pos.ne'), ← pow_add,
+      Nat.sub_add_cancel (by simpa [Fintype.card_fin] using card_le_univ S)]
+  rw [hpow, mul_pow]
+  ring
 
 private theorem patternMatrix_chi_norm_lower {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n)) :

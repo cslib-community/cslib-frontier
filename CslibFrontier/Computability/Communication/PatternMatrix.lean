@@ -13,11 +13,9 @@ public import CslibFrontier.Computability.Communication.PaturiSimon
 public import CslibFrontier.Computability.Communication.PatternMatrix.Duality
 public import CslibFrontier.Computability.Communication.PatternMatrix.Spectral
 public import CslibFrontier.Computability.Communication.Randomized
-public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
-public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
 import Mathlib.Tactic.FieldSimp
@@ -51,14 +49,19 @@ theorems and explicit separations for Minsky–Papert `tribes` and `Cslib.parity
   `Cslib.Communication.patternFun_parity_publicCoin_lower_bound`,
   `Cslib.Communication.signRank_patternFun_parity_ge`,
   `Cslib.Communication.uppComplexityFun_patternFun_parity_ge`: explicit separations.
+
+## References
+
+* [A. A. Sherstov, *The Pattern Matrix Method*][Sherstov2011PatternMatrix].
+* [A. A. Razborov, A. A. Sherstov, *The Sign-Rank of AC⁰*][RazborovSherstov2010].
 -/
 
 public section
 
 namespace Cslib.Communication
 
-open Finset Matrix BitString Probability
-open scoped BigOperators Matrix.Norms.L2Operator Pointwise
+open Finset Matrix BitString
+open scoped BigOperators
 
 /-! ### Sherstov's pattern-matrix randomized communication lower bounds -/
 
