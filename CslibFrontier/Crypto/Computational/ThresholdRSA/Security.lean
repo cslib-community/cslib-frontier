@@ -10,95 +10,92 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Scheme
-public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Protocols.Threshold.Coalition
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.FieldDivision
-import Mathlib.Data.Nat.Prime.Basic
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Computational security of Shoup's `2Δ`-scaled threshold RSA
+# Static-corruption core EUF-CMA step for Shoup's `2Δ`-scaled threshold RSA
 
-This module proves static-corruption existential unforgeability under chosen-message attack in
-the random-oracle model (`ThresholdRSASecure`) for the word-level Shoup `2Δ`-scaled threshold RSA
-signature scheme (`CslibFrontier/Crypto/Computational/ThresholdRSA/Scheme.lean`) under the
-existing RSA inversion assumptions `RSAUnitOneWay` and `RSAOneWay` (`[Shoup2000Threshold]`,
-EUROCRYPT 2000, §4.1–4.2, Theorem 1).
+This module provides a computable, uniform strict PPT reduction (`thresholdRSAToUnitRSA`, certified
+by `isPPT_thresholdRSAToUnitRSA`) and a static-corruption unverified-share core EUF-CMA security
+step (`RSAUnitOneWay.thresholdRSA_eufCma`, `RSAOneWay.thresholdRSA_eufCma`) for the word-level
+Shoup `2Δ`-scaled threshold RSA scheme
+(`CslibFrontier/Crypto/Computational/ThresholdRSA/Scheme.lean`) in the random-oracle model under
+the existing RSA inversion assumptions `RSAUnitOneWay` and `RSAOneWay`, as a step toward
+`[Shoup2000Threshold]`, Theorem 1.
 
-## Model scope and deviations from `[Shoup2000Threshold]`
+## Scope and remaining gaps vs. `[Shoup2000Threshold]` Theorem 1 (tracked under `#5293`)
 
-1. **Unforgeability without robustness layer**: formalizes the core `2Δ`-scaled partial signing,
-   combination, and Bézout extraction protocol without Shoup's verification keys `v, VK_i = v^{s_i}
-   mod N` or NIZK proofs of partial-signature correctness `(c, z)`.
-2. **Single-uncorrupted-query freshness**: `realThresholdOracle` records `msg` as signed as soon as
-   *any single* uncorrupted server is queried on `msg` (`!signed.contains out.1`). This matches
-   Shoup's unforgeability condition when `|rawC| = threshold - 1` (where `1` uncorrupted share plus
-   `threshold - 1` corrupted shares suffices to combine), and is weaker when
-   `|rawC| < threshold - 1`.
-3. **Random oracle codomain and fixed `(parties, threshold)`**: `realHashLookup` maps directly into
-   `(ZMod N)ˣ`, `parties` and `threshold` are fixed constants independent of `n`, and
-   `ThresholdForger.corrupt` does not pass auxiliary state to `ThresholdForger.forge`.
+This is a **static-corruption, unverified-share, per-message-freshness core EUF-CMA step**, not
+the full Theorem 1 endpoint of `[Shoup2000Threshold]` (no `CslibFrontierResults/` registration is
+claimed here; full Theorem 1 remains open under `#5293`):
+
+* **Omitted robustness / verification layer (`#5293`):** formalizes the core `2Δ`-scaled partial
+  signing, combination, and Bézout extraction protocol without Shoup's verification keys
+  `v, VK_i = v^{Δ s_i} mod N` or Chaum–Pedersen NIZK proofs `(c, z)` of partial-signature
+  correctness (both robustness and the adversary's view of `VK_i` and share proofs in the
+  unforgeability game remain open).
+* **Per-message freshness (`#5293`):** `realThresholdOracle` records `msg` as signed as soon as
+  *any single* uncorrupted server is queried on `msg` (`!signed.contains out.1`), rather than
+  tracking `< threshold - |rawC|` uncorrupted partial-signature queries per message. This matches
+  Shoup's unforgeability condition when `|rawC| = threshold - 1` and is weaker when
+  `|rawC| < threshold - 1`.
+* **Stateless `corrupt → forge`, fixed `(parties, threshold)`, and unit ROM (`#5293`):**
+  `ThresholdForger.corrupt` passes no auxiliary state to `ThresholdForger.forge`, `(parties,
+  threshold)` are fixed constants independent of `n`, and `realHashLookup` maps directly into
+  `(ZMod N)ˣ`.
 
 ## Main definitions
 
 * `Cslib.Crypto.ThresholdRSA.safePrimeM`, `Cslib.Crypto.ThresholdRSA.SafePrimeRSAWitness`:
-  safe-prime RSA witness `p = 2 * p' + 1`, `q = 2 * q' + 1` with `p', q' > parties` and
-  `Nat.Coprime e (4 * (parties!) ^ 2)`.
-* `Cslib.Crypto.ThresholdRSA.padCoalition`: deterministic padding of a coalition of size `< t` to
-  `t - 1`.
-* `Cslib.Crypto.ThresholdRSA.simLagrangeInt0`, `Cslib.Crypto.ThresholdRSA.simLagrangeIntAt`,
-  `Cslib.Crypto.ThresholdRSA.thresholdSimPartialWord`: Shoup's integer Lagrange partial-signature
-  simulator from `t - 1` corrupted shares and a target `e`-th root `u` of the message digest.
+  safe-prime RSA witness `p = 2 * p' + 1`, `q = 2 * q' + 1` with Sophie Germain primes
+  `p', q' > parties` and `1 ≤ threshold ≤ parties`.
 * `Cslib.Crypto.ThresholdRSA.ThresholdForger`, `Cslib.Crypto.ThresholdRSA.ThresholdForger.IsPPT`,
   `Cslib.Crypto.ThresholdRSA.shamirPoly`, `Cslib.Crypto.ThresholdRSA.realHashLookup`,
   `Cslib.Crypto.ThresholdRSA.realThresholdOracle`,
   `Cslib.Crypto.ThresholdRSA.thresholdRSAEufCmaGame`,
-  `Cslib.Crypto.ThresholdRSA.ThresholdRSASecure`: static-corruption ROM EUF-CMA game and
+  `Cslib.Crypto.ThresholdRSA.ThresholdRSASecure`: static-corruption ROM core EUF-CMA game and
   security predicate against two-stage uniform PPT / oracle-PPT forgers.
 * `Cslib.Crypto.ThresholdRSA.thresholdRSAToUnitRSA`: strict PPT reduction from `ThresholdForger`
   to `RSAInverter` (`rsaUnitInversionGame`).
 
 ## Main results
 
-* `Cslib.Crypto.ThresholdRSA.thresholdSimPartialWord_eq_partialSigShoup`: exact algebraic match
-  between simulated and real Shoup partial signatures on safe-prime RSA keys.
-* `Cslib.Crypto.ThresholdRSA.computableInPolyTime_thresholdSimPartialWord`: polynomial-time
-  certificate for the word-level partial-signature simulator.
 * `Cslib.Crypto.ThresholdRSA.isPPT_thresholdRSAToUnitRSA`: strict PPT certificate for the
   reduction `thresholdRSAToUnitRSA`.
 * `Cslib.Crypto.ThresholdRSA.succProbability_thresholdRSAEufCmaGame_le`: concrete reduction bound
   relating `thresholdRSAEufCmaGame` to `rsaUnitInversionGame` of `thresholdRSAToUnitRSA`.
 * `Cslib.Crypto.ThresholdRSA.RSAUnitOneWay.thresholdRSA_eufCma`,
-  `Cslib.Crypto.ThresholdRSA.RSAOneWay.thresholdRSA_eufCma`: EUF-CMA security from `RSAUnitOneWay`
-  and `RSAOneWay`.
+  `Cslib.Crypto.ThresholdRSA.RSAOneWay.thresholdRSA_eufCma`: static-corruption unverified-share
+  core EUF-CMA security step under `RSAUnitOneWay` and `RSAOneWay` (a step toward
+  `[Shoup2000Threshold]`, Theorem 1; `#5293`).
 
 ## References
 
-* [V. Shoup, *Practical Threshold Signatures*, EUROCRYPT 2000, §4.1–4.2,
-  Theorem 1][Shoup2000Threshold].
+* [V. Shoup, *Practical Threshold Signatures*, EUROCRYPT 2000, §4.1–4.2][Shoup2000Threshold].
 -/
 
 public section
@@ -106,6 +103,7 @@ public section
 namespace Cslib.Crypto.ThresholdRSA
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM Protocols.ThresholdRSA
+open Cslib.Crypto.Protocols.Threshold
 open scoped BigOperators ENNReal NNReal
 
 /-! ### 1. Safe-prime RSA keys and group exponent `2 * p' * q'` -/
@@ -116,8 +114,8 @@ open scoped BigOperators ENNReal NNReal
   ((desc.p - 1) / 2) * ((desc.q - 1) / 2)
 
 /-- Witness that `desc` is a safe-prime RSA key suitable for `parties`-party `threshold`-threshold
-Shoup RSA: `desc.p = 2 * p' + 1`, `desc.q = 2 * q' + 1` with Sophie Germain primes
-`p', q' > parties`, `1 ≤ threshold ≤ parties`, and `Nat.Coprime desc.e (4 * (parties!) ^ 2)`. -/
+Shoup RSA unforgeability: `desc.p = 2 * p' + 1`, `desc.q = 2 * q' + 1` with Sophie Germain primes
+`p', q' > parties` and `1 ≤ threshold ≤ parties`. -/
 structure SafePrimeRSAWitness (parties threshold : ℕ) (desc : RSADesc) where
   /-- Half-totient Sophie Germain prime for `desc.p`. -/
   p' : ℕ
@@ -139,8 +137,6 @@ structure SafePrimeRSAWitness (parties threshold : ℕ) (desc : RSADesc) where
   hthreshold_pos : 0 < threshold
   /-- Threshold at most party count. -/
   hthreshold_le : threshold ≤ parties
-  /-- Public exponent coprime to `4 * (parties!) ^ 2`. -/
-  he_coprime : Nat.Coprime desc.e (4 * Nat.factorial parties ^ 2)
 
 namespace SafePrimeRSAWitness
 
@@ -151,46 +147,24 @@ theorem m_eq (w : SafePrimeRSAWitness parties threshold desc) :
   rw [safePrimeM, w.hp_eq, w.hq_eq]
   simp
 
-theorem m_pos (w : SafePrimeRSAWitness parties threshold desc) : 0 < w.p' * w.q' :=
+private theorem m_pos (w : SafePrimeRSAWitness parties threshold desc) : 0 < w.p' * w.q' :=
   Nat.mul_pos w.hp'.pos w.hq'.pos
 
-theorem totient_eq (w : SafePrimeRSAWitness parties threshold desc) :
+private theorem totient_eq (w : SafePrimeRSAWitness parties threshold desc) :
     desc.totient = 4 * (w.p' * w.q') := by
   simp only [RSADesc.totient, w.hp_eq, w.hq_eq, Nat.add_sub_cancel]
   ring
 
-theorem ed_modEq_m (w : SafePrimeRSAWitness parties threshold desc) :
+private theorem ed_modEq_m (w : SafePrimeRSAWitness parties threshold desc) :
     desc.e * desc.d ≡ 1 [MOD w.p' * w.q'] := by
   have hed : desc.e * desc.d ≡ 1 [MOD desc.totient] := desc.hed
   rw [w.totient_eq] at hed
   exact hed.of_dvd (dvd_mul_left _ 4)
 
-theorem coprime_p'_q' (w : SafePrimeRSAWitness parties threshold desc) :
+private theorem coprime_p'_q' (w : SafePrimeRSAWitness parties threshold desc) :
     Nat.Coprime w.p' w.q' :=
   (Nat.coprime_primes w.hp' w.hq').mpr fun h =>
     desc.hpq (by rw [w.hp_eq, w.hq_eq, h])
-
-theorem coprime_factorial_m (w : SafePrimeRSAWitness parties threshold desc) :
-    Nat.Coprime (Nat.factorial parties) (w.p' * w.q') := by
-  have hdvd_le : ∀ {P k : ℕ}, P.Prime → P ∣ k.factorial → P ≤ k := by
-    intro P k hP hd
-    induction k with
-    | zero =>
-      rw [Nat.factorial_zero] at hd
-      have := Nat.le_of_dvd Nat.one_pos hd
-      have := hP.two_le; omega
-    | succ k ih =>
-      rw [Nat.factorial_succ, hP.dvd_mul] at hd
-      rcases hd with h | h
-      · exact Nat.le_of_dvd (Nat.succ_pos k) h
-      · exact (ih h).trans (Nat.le_succ k)
-  have hp' : Nat.Coprime (Nat.factorial parties) w.p' := by
-    rw [Nat.coprime_comm, w.hp'.coprime_iff_not_dvd]
-    exact fun hd => absurd (hdvd_le w.hp' hd) (not_le_of_gt w.hparties_lt_p')
-  have hq' : Nat.Coprime (Nat.factorial parties) w.q' := by
-    rw [Nat.coprime_comm, w.hq'.coprime_iff_not_dvd]
-    exact fun hd => absurd (hdvd_le w.hq' hd) (not_le_of_gt w.hparties_lt_q')
-  exact hp'.mul_right hq'
 
 private theorem zmod_pow_eq_one_mod_prime {N p r E : ℕ} [NeZero N] (hp : Nat.Prime p)
     (hpN : p ∣ N) (hp_eq : p = 2 * r + 1) (hE : 2 * r ∣ E) (x : (ZMod N)ˣ) :
@@ -222,7 +196,7 @@ private theorem zmod_pow_eq_one_mod_prime {N p r E : ℕ} [NeZero N] (hp : Nat.P
   rw [← Nat.cast_one (R := ZMod p)] at hcast
   exact (ZMod.natCast_eq_natCast_iff _ _ _).mp hcast
 
-theorem units_pow_two_mul_eq_one (w : SafePrimeRSAWitness parties threshold desc)
+private theorem units_pow_two_mul_eq_one (w : SafePrimeRSAWitness parties threshold desc)
     (x : (ZMod desc.modulus)ˣ) : x ^ (2 * (w.p' * w.q')) = 1 := by
   have hp : ((x ^ (2 * (w.p' * w.q')) : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val ≡ 1
       [MOD desc.p] :=
@@ -241,149 +215,42 @@ theorem units_pow_two_mul_eq_one (w : SafePrimeRSAWitness parties threshold desc
 
 end SafePrimeRSAWitness
 
-/-! ### 2. Deterministic coalition padding and Shoup Lagrange simulator -/
+/-! ### 2. Private Shoup Lagrange simulator and exact integer interpolation -/
 
-/-- Pad a coalition list `indices` deterministically up to length `target` using unused indices
-from `0 ..< parties`. -/
-@[expose] def padCoalition (parties target : ℕ) (indices : List ℕ) : List ℕ :=
-  indices ++ ((List.range parties).filter fun j => !indices.contains j).take
-    (target - indices.length)
-
-theorem padCoalition_nodup {parties target : ℕ} {indices : List ℕ}
-    (hnodup : indices.Nodup) : (padCoalition parties target indices).Nodup := by
-  unfold padCoalition
-  have htake : (((List.range parties).filter fun j => !indices.contains j).take
-      (target - indices.length)).Nodup :=
-    ((List.nodup_range).filter _).take
-  refine List.nodup_append.mpr ⟨hnodup, htake, fun x hx1 y hy hxy => ?_⟩
-  subst hxy
-  have hmem := (List.mem_filter.mp (List.mem_of_mem_take hy)).2
-  simp [hx1] at hmem
-
-theorem padCoalition_lt {parties target : ℕ} {indices : List ℕ}
-    (hbound : ∀ j ∈ indices, j < parties) :
-    ∀ j ∈ padCoalition parties target indices, j < parties := by
-  intro j hj
-  unfold padCoalition at hj
-  rcases List.mem_append.mp hj with h1 | h2
-  · exact hbound j h1
-  · exact List.mem_range.mp (List.mem_filter.mp (List.mem_of_mem_take h2)).1
-
-theorem padCoalition_length {parties target : ℕ} {indices : List ℕ}
-    (hlen : indices.length ≤ target) (htp : target ≤ parties) :
-    (padCoalition parties target indices).length = target := by
-  unfold padCoalition
-  set avail := (List.range parties).filter fun j => !indices.contains j
-  have hsub : List.range parties ⊆ avail ++ indices := by
-    intro x hx
-    by_cases hxm : x ∈ indices
-    · exact List.mem_append_right _ hxm
-    · exact List.mem_append_left _ (List.mem_filter.mpr ⟨hx, by simpa⟩)
-  have hc : (List.range parties).toFinset.card ≤ (avail ++ indices).toFinset.card :=
-    Finset.card_le_card fun x hx => List.mem_toFinset.mpr (hsub (List.mem_toFinset.mp hx))
-  rw [List.toFinset_card_of_nodup List.nodup_range, List.length_range] at hc
-  have hcard : parties ≤ avail.length + indices.length :=
-    hc.trans ((List.toFinset_card_le _).trans (by rw [List.length_append]))
-  rw [List.length_append, List.length_take_of_le (by omega)]
-  omega
-
-theorem subset_padCoalition {parties target : ℕ} {indices : List ℕ} {j : ℕ}
-    (hj : j ∈ indices) : j ∈ padCoalition parties target indices :=
-  List.mem_append_left _ hj
-
-/-- `padCoalition` is computable in polynomial time for fixed `parties` and `target`. -/
-@[fun_prop] theorem computableInPolyTime_padCoalition (parties target : ℕ) :
-    ComputableInPolyTime (fun indices => padCoalition parties target indices)
-      (encList encUnary) (encList encUnary) := by
-  have heq : (fun indices : List ℕ =>
-      (List.range parties).filter fun j => !indices.contains j) =
-      (fun indices : List ℕ =>
-        (List.range parties).filter fun j => !(indices.any fun a => a == j)) := by
-    funext indices
-    congr 1; funext j; congr 1
-    exact Bool.eq_iff_iff.mpr (by simp)
-  have hrange : ComputableInPolyTime (fun _ : List ℕ => List.range parties)
-      (encList encUnary) (encList encUnary) := ComputableInPolyTime.const _
-  have hany : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.any fun a => a == p.2)
-      (encProd (encList encUnary) encUnary) encBool := by
-    apply ComputableInPolyTime.anyWithInput (ComputableInPolyTime.fst _ _)
-    fun_prop
-  have hfilt : ComputableInPolyTime
-      (fun indices => (List.range parties).filter fun j => !indices.contains j)
-      (encList encUnary) (encList encUnary) := by
-    rw [heq]
-    apply ComputableInPolyTime.filterWithInput hrange
-    exact ComputableInPolyTime.bool_not.comp hany
-  have hcnt : ComputableInPolyTime (fun indices : List ℕ => target - indices.length)
-      (encList encUnary) encUnary :=
-    ComputableInPolyTime.unary_sub' (ComputableInPolyTime.const target)
-      ((ComputableInPolyTime.length encUnary).comp ComputableInPolyTime.id')
-  exact (ComputableInPolyTime.listAppend encUnary).comp
-    (ComputableInPolyTime.id'.prod (ComputableInPolyTime.listTakeWithInput hfilt hcnt))
-
-/-- Denominator at `0` for `S₀ = {0} ∪ {c + 1 | c ∈ C}`. -/
-@[expose] def simLagrangeDenom0 (C : List ℕ) : ℤ :=
+private def simLagrangeDenom0 (C : List ℕ) : ℤ :=
   (C.map fun c : ℕ => (c : ℤ) + 1).prod
 
-/-- Numerator at `0` evaluated at `i + 1` for `S₀ = {0} ∪ {c + 1 | c ∈ C}`. -/
-@[expose] def simLagrangeNum0 (C : List ℕ) (i : ℕ) : ℤ :=
+private def simLagrangeNum0 (C : List ℕ) (i : ℕ) : ℤ :=
   (C.map fun c : ℕ => ((c : ℤ) + 1) - ((i : ℤ) + 1)).prod
 
-/-- Denominator at `c + 1` for `S₀ = {0} ∪ {c' + 1 | c' ∈ C}`. -/
-@[expose] def simLagrangeDenomAt (C : List ℕ) (c : ℕ) : ℤ :=
+private def simLagrangeDenomAt (C : List ℕ) (c : ℕ) : ℤ :=
   -((c : ℤ) + 1) *
     ((C.filter fun c' => c' != c).map fun c' : ℕ => (c' : ℤ) - (c : ℤ)).prod
 
-/-- Numerator at `c + 1` evaluated at `i + 1` for `S₀ = {0} ∪ {c' + 1 | c' ∈ C}`. -/
-@[expose] def simLagrangeNumAt (C : List ℕ) (i c : ℕ) : ℤ :=
+private def simLagrangeNumAt (C : List ℕ) (i c : ℕ) : ℤ :=
   -(((i : ℤ) + 1)) *
     ((C.filter fun c' => c' != c).map fun c' : ℕ => (c' : ℤ) - (i : ℤ)).prod
 
-/-- Scaled Lagrange integer weight at `0` (`Δ = parties!`). -/
-@[expose] def simLagrangeInt0 (parties : ℕ) (C : List ℕ) (i : ℕ) : ℤ :=
-  intDivExact (Nat.factorial parties : ℤ) (simLagrangeDenom0 C) * simLagrangeNum0 C i
+private def simLagrangeInt0 (parties : ℕ) (C : List ℕ) (i : ℕ) : ℤ :=
+  ((Nat.factorial parties : ℤ) / simLagrangeDenom0 C) * simLagrangeNum0 C i
 
-/-- Scaled Lagrange integer weight at `c + 1` (`Δ = parties!`). -/
-@[expose] def simLagrangeIntAt (parties : ℕ) (C : List ℕ) (i c : ℕ) : ℤ :=
-  intDivExact (Nat.factorial parties : ℤ) (simLagrangeDenomAt C c) * simLagrangeNumAt C i c
+private def simLagrangeIntAt (parties : ℕ) (C : List ℕ) (i c : ℕ) : ℤ :=
+  ((Nat.factorial parties : ℤ) / simLagrangeDenomAt C c) * simLagrangeNumAt C i c
 
-private theorem prod_Icc_one_eq_factorial (m : ℕ) :
-    (∏ y ∈ Finset.Icc 1 m, y) = Nat.factorial m := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have hset : Finset.Icc 1 (m + 1) = insert (m + 1) (Finset.Icc 1 m) := by
-      ext y; simp; omega
-    rw [hset, Finset.prod_insert (by simp), ih, Nat.factorial_succ]
-
-private theorem prod_image_subset_Icc_dvd_factorial {S : Finset ℕ} {m : ℕ}
-    (g : ℕ → ℕ) (hg_inj : ∀ a ∈ S, ∀ b ∈ S, g a = g b → a = b)
-    (hg_rng : ∀ a ∈ S, 1 ≤ g a ∧ g a ≤ m) :
-    (∏ a ∈ S, g a) ∣ Nat.factorial m := by
-  have himg : (S.image g) ⊆ Finset.Icc 1 m := by
-    intro y hy
-    rcases Finset.mem_image.mp hy with ⟨a, ha, rfl⟩
-    exact Finset.mem_Icc.mpr (hg_rng a ha)
-  have hdvd : (∏ y ∈ S.image g, y) ∣ ∏ y ∈ Finset.Icc 1 m, y :=
-    Finset.prod_dvd_prod_of_subset _ _ id himg
-  rw [Finset.prod_image fun a ha b hb h => hg_inj a ha b hb h,
-    prod_Icc_one_eq_factorial] at hdvd
-  exact hdvd
-
-theorem simLagrangeDenom0_ne_zero (C : List ℕ) : simLagrangeDenom0 C ≠ 0 := by
+private theorem simLagrangeDenom0_ne_zero (C : List ℕ) : simLagrangeDenom0 C ≠ 0 := by
   unfold simLagrangeDenom0
   apply List.prod_ne_zero
   intro hx
   rcases List.mem_map.mp hx with ⟨c, _, hc⟩
   omega
 
-theorem simLagrangeDenom0_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
+private theorem simLagrangeDenom0_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
     (hbound : ∀ c ∈ C, c < parties) :
     simLagrangeDenom0 C ∣ (Nat.factorial parties : ℤ) := by
   unfold simLagrangeDenom0
   have hnat : (∏ c ∈ C.toFinset, (c + 1)) ∣ Nat.factorial parties :=
-    prod_image_subset_Icc_dvd_factorial (· + 1) (fun a _ b _ h => by omega)
-      fun a ha => ⟨by omega, hbound a (List.mem_toFinset.mp ha)⟩
+    prod_dvd_factorial_of_injOn (· + 1) (fun a _ b _ h => by dsimp only at h; omega)
+      fun a ha => Finset.mem_Icc.mpr ⟨by omega, hbound a (List.mem_toFinset.mp ha)⟩
   have heq : (C.map fun c : ℕ => (c : ℤ) + 1).prod =
       ((∏ c ∈ C.toFinset, (c + 1) : ℕ) : ℤ) := by
     rw [← List.prod_toFinset (fun c : ℕ => (c : ℤ) + 1) hnodup, Nat.cast_prod]
@@ -391,7 +258,7 @@ theorem simLagrangeDenom0_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup :
   rw [heq]
   exact Int.natCast_dvd_natCast.mpr hnat
 
-theorem simLagrangeDenomAt_ne_zero {C : List ℕ} {c : ℕ} :
+private theorem simLagrangeDenomAt_ne_zero {C : List ℕ} {c : ℕ} :
     simLagrangeDenomAt C c ≠ 0 := by
   unfold simLagrangeDenomAt
   refine mul_ne_zero (by omega) (List.prod_ne_zero fun hx => ?_)
@@ -402,35 +269,46 @@ theorem simLagrangeDenomAt_ne_zero {C : List ℕ} {c : ℕ} :
 
 private theorem filter_ne_toFinset_eq_erase (C : List ℕ) (c : ℕ) :
     (C.filter fun c' => c' != c).toFinset = C.toFinset.erase c := by
-  ext x; simp only [List.mem_toFinset, List.mem_filter, bne_iff_ne, ne_eq, Finset.mem_erase]; tauto
+  ext x
+  simp only [List.mem_toFinset, List.mem_filter, bne_iff_ne, ne_eq, Finset.mem_erase]
+  tauto
 
-theorem simLagrangeDenomAt_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
+private theorem simLagrangeDenomAt_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
     (hbound : ∀ x ∈ C, x < parties) {c : ℕ} (hc : c ∈ C) :
     simLagrangeDenomAt C c ∣ (Nat.factorial parties : ℤ) := by
   set S := C.toFinset.erase c
   have hsplit : S.filter (· < c) ∪ S.filter (c < ·) = S := by
-    ext x; simp only [Finset.mem_union, Finset.mem_filter, S, Finset.mem_erase]
+    ext x
+    simp only [Finset.mem_union, Finset.mem_filter, S, Finset.mem_erase]
     constructor
     · rintro (h | h) <;> exact h.1
-    · intro hx; rcases lt_trichotomy x c with hlt | rfl | hgt
+    · intro hx
+      rcases lt_trichotomy x c with hlt | rfl | hgt
       · exact Or.inl ⟨hx, hlt⟩
       · exact absurd rfl hx.1
       · exact Or.inr ⟨hx, hgt⟩
   have hdisj : Disjoint (S.filter (· < c)) (S.filter (c < ·)) :=
     Finset.disjoint_filter.mpr fun _ _ h1 h2 => by omega
   have hdvd1 : (∏ x ∈ S.filter (· < c), (c - x)) ∣ Nat.factorial c :=
-    prod_image_subset_Icc_dvd_factorial (fun x => c - x)
-      (fun a ha b hb h => by simp only [Finset.mem_filter] at ha hb; omega)
+    prod_dvd_factorial_of_injOn (fun x => c - x)
+      (fun a ha b hb h => by
+        simp only [Finset.mem_coe, Finset.mem_filter] at ha hb
+        dsimp only at h
+        omega)
       fun a ha => by
-        simp only [Finset.mem_filter] at ha; exact ⟨Nat.sub_pos_of_lt ha.2, Nat.sub_le c a⟩
+        simp only [Finset.mem_filter] at ha
+        exact Finset.mem_Icc.mpr ⟨Nat.sub_pos_of_lt ha.2, Nat.sub_le c a⟩
   have hc_lt : c < parties := hbound c hc
   have hdvd2 : (∏ x ∈ S.filter (c < ·), (x - c)) ∣ Nat.factorial (parties - (c + 1)) :=
-    prod_image_subset_Icc_dvd_factorial (fun x => x - c)
-      (fun a ha b hb h => by simp only [Finset.mem_filter] at ha hb; omega)
+    prod_dvd_factorial_of_injOn (fun x => x - c)
+      (fun a ha b hb h => by
+        simp only [Finset.mem_coe, Finset.mem_filter] at ha hb
+        dsimp only at h
+        omega)
       fun a ha => by
         rcases Finset.mem_filter.mp ha with ⟨haS, ha'⟩
         have ham : a < parties := hbound a (List.mem_toFinset.mp (Finset.erase_subset _ _ haS))
-        exact ⟨Nat.sub_pos_of_lt ha', by omega⟩
+        exact Finset.mem_Icc.mpr ⟨Nat.sub_pos_of_lt ha', by omega⟩
   have hprod : ((C.filter fun c' => c' != c).map fun c' : ℕ => (c' : ℤ) - (c : ℤ)).prod =
       ∏ x ∈ S, ((x : ℤ) - (c : ℤ)) := by
     rw [show S = (C.filter fun c' => c' != c).toFinset from
@@ -439,8 +317,10 @@ theorem simLagrangeDenomAt_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup 
       (∏ x ∈ S.filter (· < c), (c - x)) * (∏ x ∈ S.filter (c < ·), (x - c)) := by
     conv_lhs => rw [← hsplit, Finset.prod_union hdisj, Int.natAbs_mul]
     congr 1 <;> rw [Int.natAbs_prod] <;> refine Finset.prod_congr rfl fun x hx => ?_
-    · rcases Finset.mem_filter.mp hx with ⟨_, hx'⟩; omega
-    · rcases Finset.mem_filter.mp hx with ⟨_, hx'⟩; omega
+    · rcases Finset.mem_filter.mp hx with ⟨_, hx'⟩
+      omega
+    · rcases Finset.mem_filter.mp hx with ⟨_, hx'⟩
+      omega
   have hnatAbs : (simLagrangeDenomAt C c).natAbs =
       (c + 1) * (∏ x ∈ S.filter (· < c), (c - x)) * (∏ x ∈ S.filter (c < ·), (x - c)) := by
     rw [simLagrangeDenomAt, Int.natAbs_mul, show (-((c : ℤ) + 1)).natAbs = c + 1 by omega,
@@ -455,313 +335,125 @@ theorem simLagrangeDenomAt_dvd_factorial {parties : ℕ} {C : List ℕ} (hnodup 
   exact Int.natCast_dvd_natCast.mpr
     (hnatAbs ▸ (mul_dvd_mul (mul_dvd_mul_left (c + 1) hdvd1) hdvd2).trans hfac)
 
-private noncomputable def simLagP0 (C : List ℕ) (P : ℕ) [Fact (Nat.Prime P)] (val0 : ℤ) :
-    Polynomial (ZMod P) :=
-  Polynomial.C ((val0 : ZMod P) / ((simLagrangeDenom0 C : ℤ) : ZMod P)) *
-    ∏ c ∈ C.toFinset, (Polynomial.C ((c + 1 : ℕ) : ZMod P) - Polynomial.X)
+private theorem ratCast_simLagrangeInt0_eq {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
+    (hbound : ∀ c ∈ C, c < parties) (i : ℕ) :
+    ((simLagrangeInt0 parties C i : ℤ) : ℚ) =
+      ((Nat.factorial parties : ℤ) : ℚ) *
+        (Lagrange.basis (insert 0 (C.toFinset.image (· + 1))) (fun k : ℕ => (k : ℚ)) 0).eval
+          ((i : ℚ) + 1) := by
+  have hdiv := simLagrangeDenom0_dvd_factorial hnodup hbound
+  have hden0 : ((simLagrangeDenom0 C : ℤ) : ℚ) ≠ 0 := by exact_mod_cast simLagrangeDenom0_ne_zero C
+  have hquo : (((Nat.factorial parties : ℤ) / simLagrangeDenom0 C : ℤ) : ℚ) =
+      ((Nat.factorial parties : ℤ) : ℚ) / (simLagrangeDenom0 C : ℚ) := by
+    rw [eq_div_iff hden0, ← Int.cast_mul, Int.ediv_mul_cancel hdiv]
+  have hnot0 : 0 ∉ C.toFinset.image (· + 1) := by simp
+  have hbasis :
+      (Lagrange.basis (insert 0 (C.toFinset.image (· + 1))) (fun k : ℕ => (k : ℚ)) 0).eval
+        ((i : ℚ) + 1) = (simLagrangeNum0 C i : ℚ) / (simLagrangeDenom0 C : ℚ) := by
+    rw [Lagrange.eval_basis, Finset.erase_insert hnot0,
+      Finset.prod_image (fun _ _ _ _ h => by omega), simLagrangeNum0, simLagrangeDenom0,
+      ← List.prod_toFinset _ hnodup, ← List.prod_toFinset _ hnodup,
+      Int.cast_prod, Int.cast_prod, ← Finset.prod_div_distrib]
+    refine Finset.prod_congr rfl fun c _ => ?_
+    simp only [Nat.cast_add, Nat.cast_one, Nat.cast_zero, Int.cast_sub, Int.cast_add,
+      Int.cast_natCast, Int.cast_one, zero_sub]
+    rw [show ((i : ℚ) + 1) - ((c : ℚ) + 1) = -(((c : ℚ) + 1) - ((i : ℚ) + 1)) by ring,
+      neg_div_neg_eq]
+  rw [simLagrangeInt0, Int.cast_mul, hquo, hbasis]
+  ring
 
-private noncomputable def simLagPc (C : List ℕ) (P : ℕ) [Fact (Nat.Prime P)] (valc : ℕ → ℤ)
-    (c : ℕ) : Polynomial (ZMod P) :=
-  Polynomial.C (((valc c : ℤ) : ZMod P) / ((simLagrangeDenomAt C c : ℤ) : ZMod P)) *
-    ((0 - Polynomial.X) *
-      ∏ c' ∈ C.toFinset.erase c, (Polynomial.C ((c' + 1 : ℕ) : ZMod P) - Polynomial.X))
-
-private theorem simLag_pts_nz {parties P : ℕ} (hnP : parties < P) :
-    (∀ a : ℕ, a < parties → ((a + 1 : ℕ) : ZMod P) ≠ 0) ∧
-    (∀ a b : ℕ, a < parties → b < parties → a ≠ b →
-      ((a + 1 : ℕ) : ZMod P) ≠ ((b + 1 : ℕ) : ZMod P)) := by
-  refine ⟨fun a ha h0 => ?_, fun a b ha hb hab h => ?_⟩
-  · have hd : P ∣ a + 1 := (ZMod.natCast_eq_zero_iff (a + 1) P).mp h0
-    exact absurd (Nat.le_of_dvd (by omega) hd) (by omega)
-  · have hd : P ∣ Int.natAbs ((a : ℤ) - b) := by
-      have hsub : ((a + 1 : ℕ) : ℤ) - ((b + 1 : ℕ) : ℤ) = (a : ℤ) - b := by push_cast; ring
-      rw [← hsub]
-      rcases (ZMod.intCast_eq_intCast_iff_dvd_sub (a + 1) (b + 1) P).mp (by exact_mod_cast h)
-        with ⟨k, hk⟩
-      exact Int.natCast_dvd.mp ⟨-k, by push_cast at hk ⊢; linarith⟩
-    exact absurd (Nat.le_of_dvd (by omega) hd) (by omega)
-
-private theorem simLag_denom0_nz {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties) :
-    ((simLagrangeDenom0 C : ℤ) : ZMod P) ≠ 0 := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  have hnz0 := (simLag_pts_nz hnP).1
-  unfold simLagrangeDenom0
-  rw [← List.prod_toFinset _ hnodup]
-  push_cast
-  exact Finset.prod_ne_zero_iff.mpr fun c hc => by
-    simpa [Nat.cast_add] using hnz0 c (hbound c (List.mem_toFinset.mp hc))
-
-private theorem simLag_denomAt_nz {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties)
-    (c : ℕ) (hc : c ∈ C.toFinset) :
-    ((simLagrangeDenomAt C c : ℤ) : ZMod P) ≠ 0 := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  obtain ⟨hnz0, hnz⟩ := simLag_pts_nz hnP
-  have hfilt : (C.filter fun c' => c' != c).toFinset = C.toFinset.erase c := by
-    ext x; simp only [List.mem_toFinset, List.mem_filter, bne_iff_ne, ne_eq, Finset.mem_erase]
-    tauto
-  have hprod : ((C.filter fun c' => c' != c).map fun c' : ℕ => (c' : ℤ) - (c : ℤ)).prod =
-      ∏ x ∈ C.toFinset.erase c, ((x : ℤ) - (c : ℤ)) := by
-    rw [← hfilt, List.prod_toFinset _ (hnodup.filter _)]
-  unfold simLagrangeDenomAt
-  rw [hprod, Int.cast_mul, Int.cast_neg]
-  have hcz : (((c : ℤ) + 1 : ℤ) : ZMod P) ≠ 0 := by
-    simpa [Nat.cast_add] using hnz0 c (hbound c (List.mem_toFinset.mp hc))
-  refine mul_ne_zero (neg_ne_zero.mpr hcz) ?_
-  push_cast
-  refine Finset.prod_ne_zero_iff.mpr fun c' hc' => ?_
-  have hm := Finset.mem_erase.mp hc'
-  have hneq := hnz c' c (hbound c' (List.mem_toFinset.mp hm.2))
-    (hbound c (List.mem_toFinset.mp hc)) hm.1
-  intro h0
-  apply hneq
-  push_cast
-  have h0' : ((c' : ℕ) : ZMod P) = ((c : ℕ) : ZMod P) := sub_eq_zero.mp h0
-  rw [h0']
-
-private theorem simLag_pts_card {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties) :
-    letI : Fact (Nat.Prime P) := ⟨hP⟩
-    (insert (0 : ZMod P) (C.toFinset.image fun c : ℕ => ((c + 1 : ℕ) : ZMod P))).card =
-      C.length + 1 := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  obtain ⟨hnz0, hnz⟩ := simLag_pts_nz hnP
-  have hnot : (0 : ZMod P) ∉ C.toFinset.image fun c : ℕ => ((c + 1 : ℕ) : ZMod P) := by
-    simp only [Finset.mem_image, not_exists, not_and]
-    intro c hc h0; exact hnz0 c (hbound c (List.mem_toFinset.mp hc)) h0
-  rw [Finset.card_insert_of_notMem hnot, Finset.card_image_of_injOn (fun a ha b hb h =>
-      by_contra fun hne => hnz a b (hbound a (List.mem_toFinset.mp ha))
-        (hbound b (List.mem_toFinset.mp hb)) hne h),
-    List.toFinset_card_of_nodup hnodup]
-
-private theorem simLag_eval_at_c {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties) (f : Polynomial ℤ)
-    {c : ℕ} (hc : c ∈ C.toFinset) :
-    letI : Fact (Nat.Prime P) := ⟨hP⟩
-    (simLagP0 C P (f.eval 0) +
-        ∑ b ∈ C.toFinset, simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) b).eval
-        ((c + 1 : ℕ) : ZMod P) = ((f.eval ((c : ℤ) + 1) : ℤ) : ZMod P) := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  set x : ZMod P := ((c + 1 : ℕ) : ZMod P)
-  have hDc := simLag_denomAt_nz hP hnP hnodup hbound c hc
-  have hL0 : (simLagP0 C P (f.eval 0)).eval x = 0 := by
-    simp only [simLagP0, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_prod,
-      Polynomial.eval_sub, Polynomial.eval_X]
-    rw [Finset.prod_eq_zero hc (sub_self x), mul_zero]
-  have hLc_o : ∀ b ∈ C.toFinset, b ≠ c →
-      (simLagPc C P (fun y => f.eval ((y : ℤ) + 1)) b).eval x = 0 := fun b _ hbc => by
-    simp only [simLagPc, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub,
-      Polynomial.eval_zero, Polynomial.eval_X, Polynomial.eval_prod]
-    rw [Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨hbc.symm, hc⟩) (sub_self x), mul_zero, mul_zero]
-  have hnum : (-x) * ∏ c' ∈ C.toFinset.erase c, (((c' + 1 : ℕ) : ZMod P) - x) =
-      ((simLagrangeDenomAt C c : ℤ) : ZMod P) := by
-    have hprod : ((C.filter fun c' => c' != c).map fun c' : ℕ => (c' : ℤ) - (c : ℤ)).prod =
-        ∏ y ∈ C.toFinset.erase c, ((y : ℤ) - (c : ℤ)) := by
-      rw [← filter_ne_toFinset_eq_erase, List.prod_toFinset _ (hnodup.filter _)]
-    unfold simLagrangeDenomAt; rw [hprod, Int.cast_mul, Int.cast_neg]; push_cast
+private theorem ratCast_simLagrangeIntAt_eq {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
+    (hbound : ∀ c ∈ C, c < parties) (i : ℕ) {c : ℕ} (hc : c ∈ C) :
+    ((simLagrangeIntAt parties C i c : ℤ) : ℚ) =
+      ((Nat.factorial parties : ℤ) : ℚ) *
+        (Lagrange.basis (insert 0 (C.toFinset.image (· + 1))) (fun k : ℕ => (k : ℚ)) (c + 1)).eval
+          ((i : ℚ) + 1) := by
+  have hdiv := simLagrangeDenomAt_dvd_factorial hnodup hbound hc
+  have hden0 : ((simLagrangeDenomAt C c : ℤ) : ℚ) ≠ 0 := by
+    exact_mod_cast simLagrangeDenomAt_ne_zero (C := C) (c := c)
+  have hquo : (((Nat.factorial parties : ℤ) / simLagrangeDenomAt C c : ℤ) : ℚ) =
+      ((Nat.factorial parties : ℤ) : ℚ) / (simLagrangeDenomAt C c : ℚ) := by
+    rw [eq_div_iff hden0, ← Int.cast_mul, Int.ediv_mul_cancel hdiv]
+  have herase : (insert 0 (C.toFinset.image (· + 1))).erase (c + 1) =
+      insert 0 ((C.toFinset.erase c).image (· + 1)) := by
+    ext x
+    simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_image]
+    constructor
+    · rintro ⟨hxne, rfl | ⟨a, ha, rfl⟩⟩
+      · exact Or.inl rfl
+      · exact Or.inr ⟨a, ⟨fun h => hxne (by omega), ha⟩, rfl⟩
+    · rintro (rfl | ⟨a, ⟨hane, ha⟩, rfl⟩)
+      · exact ⟨by omega, Or.inl rfl⟩
+      · exact ⟨by omega, Or.inr ⟨a, ha, rfl⟩⟩
+  have hbasis :
+      (Lagrange.basis (insert 0 (C.toFinset.image (· + 1))) (fun k : ℕ => (k : ℚ)) (c + 1)).eval
+        ((i : ℚ) + 1) = (simLagrangeNumAt C i c : ℚ) / (simLagrangeDenomAt C c : ℚ) := by
+    rw [Lagrange.eval_basis, herase, Finset.prod_insert (by simp),
+      Finset.prod_image (fun _ _ _ _ h => by omega), simLagrangeNumAt, simLagrangeDenomAt,
+      ← List.prod_toFinset _ (hnodup.filter _), ← List.prod_toFinset _ (hnodup.filter _),
+      filter_ne_toFinset_eq_erase, Int.cast_mul, Int.cast_mul, Int.cast_neg, Int.cast_neg,
+      Int.cast_prod, Int.cast_prod, mul_div_mul_comm, ← Finset.prod_div_distrib]
     congr 1
-    · dsimp only [x]; simp [Nat.cast_add]
-    · exact Finset.prod_congr rfl fun c' _ => by
-        dsimp only [x]; simp only [Nat.cast_add, Nat.cast_one]; ring
-  have hLc_s : (simLagPc C P (fun y => f.eval ((y : ℤ) + 1)) c).eval x =
-      ((f.eval ((c : ℤ) + 1) : ℤ) : ZMod P) := by
-    simp only [simLagPc, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub,
-      Polynomial.eval_X, zero_sub, Polynomial.eval_neg, Polynomial.eval_prod]
-    rw [hnum, div_mul_cancel₀ _ hDc]
-  simp only [Polynomial.eval_add, hL0, zero_add, Polynomial.eval_finsetSum]
-  rw [Finset.sum_eq_single c hLc_o (fun hc' => absurd hc hc'), hLc_s]
+    · simp only [Nat.cast_zero, sub_zero, Nat.cast_add, Nat.cast_one, Int.cast_add,
+        Int.cast_natCast, Int.cast_one, neg_div_neg_eq]
+    · refine Finset.prod_congr rfl fun c' _ => ?_
+      simp only [Nat.cast_add, Nat.cast_one, Int.cast_sub, Int.cast_natCast]
+      rw [show ((i : ℚ) + 1) - ((c' : ℚ) + 1) = -((c' : ℚ) - (i : ℚ)) by ring,
+        show ((c : ℚ) + 1) - ((c' : ℚ) + 1) = -((c' : ℚ) - (c : ℚ)) by ring, neg_div_neg_eq]
+  rw [simLagrangeIntAt, Int.cast_mul, hquo, hbasis]
+  ring
 
-private theorem simLag_natDegree_lt {C : List ℕ} (hnodup : C.Nodup) (P : ℕ) [Fact (Nat.Prime P)]
-    (f : Polynomial ℤ) :
-    (simLagP0 C P (f.eval 0) +
-      ∑ c ∈ C.toFinset, simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c).natDegree <
-      C.length + 1 := by
-  have hdeg_L0 : (simLagP0 C P (f.eval 0)).natDegree ≤ C.length := by
-    refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
-    simpa [List.toFinset_card_of_nodup hnodup] using Finset.sum_le_card_nsmul C.toFinset _ 1
-      fun c _ => (Polynomial.natDegree_sub_le _ _).trans (by simp)
-  have hdeg_Lc : ∀ c ∈ C.toFinset,
-      (simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c).natDegree ≤ C.length := by
-    intro c hc
-    have h1 := Polynomial.natDegree_C_mul_le
-      (((f.eval ((c : ℤ) + 1) : ℤ) : ZMod P) / ((simLagrangeDenomAt C c : ℤ) : ZMod P))
-      ((0 - Polynomial.X : Polynomial (ZMod P)) *
-        ∏ c' ∈ C.toFinset.erase c, (Polynomial.C ((c' + 1 : ℕ) : ZMod P) - Polynomial.X))
-    have h2 := Polynomial.natDegree_mul_le (p := (0 - Polynomial.X : Polynomial (ZMod P)))
-      (q := ∏ c' ∈ C.toFinset.erase c, (Polynomial.C ((c' + 1 : ℕ) : ZMod P) - Polynomial.X))
-    have hprod_deg : (∏ c' ∈ C.toFinset.erase c,
-        (Polynomial.C ((c' + 1 : ℕ) : ZMod P) - Polynomial.X)).natDegree ≤
-        (C.toFinset.erase c).card :=
-      (Polynomial.natDegree_prod_le _ _).trans (by
-        simpa using Finset.sum_le_card_nsmul (C.toFinset.erase c) _ 1 fun c' _ =>
-          (Polynomial.natDegree_sub_le _ _).trans (by simp))
-    have hcard_erase : (C.toFinset.erase c).card + 1 = C.length := by
-      rw [Finset.card_erase_of_mem hc, List.toFinset_card_of_nodup hnodup]
-      have hpos : 0 < C.length := List.length_pos_of_mem (List.mem_toFinset.mp hc)
-      omega
-    have hx_deg : (0 - Polynomial.X : Polynomial (ZMod P)).natDegree ≤ 1 := by simp
-    exact h1.trans (h2.trans (by omega))
-  have hsum : (∑ c ∈ C.toFinset,
-      simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c).natDegree ≤ C.length :=
-    (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le hdeg_Lc)
-  exact (Polynomial.natDegree_add_le _ _).trans_lt (by omega)
-
-private theorem simLagrange_poly_eq {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties) (f : Polynomial ℤ)
-    (hf : f.degree < (C.length + 1 : ℕ)) :
-    letI : Fact (Nat.Prime P) := ⟨hP⟩
-    f.map (Int.castRingHom (ZMod P)) =
-      simLagP0 C P (f.eval 0) +
-        ∑ c ∈ C.toFinset, simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  let fp := f.map (Int.castRingHom (ZMod P))
-  let L := simLagP0 C P (f.eval 0) +
-    ∑ c ∈ C.toFinset, simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c
-  have hD0 := simLag_denom0_nz hP hnP hnodup hbound
-  have heval0 : L.eval 0 = ((f.eval 0 : ℤ) : ZMod P) := by
-    have hL0 : (simLagP0 C P (f.eval 0)).eval 0 = ((f.eval 0 : ℤ) : ZMod P) := by
-      have hnum : (∏ c ∈ C.toFinset, ((c + 1 : ℕ) : ZMod P)) =
-          ((simLagrangeDenom0 C : ℤ) : ZMod P) := by
-        unfold simLagrangeDenom0; rw [← List.prod_toFinset _ hnodup]; push_cast; rfl
-      simp only [simLagP0, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_prod,
-        Polynomial.eval_sub, Polynomial.eval_X, sub_zero, hnum]
-      exact div_mul_cancel₀ _ hD0
-    have hLc : ∀ c ∈ C.toFinset,
-        (simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c).eval 0 = 0 := fun c _ => by
-      simp [simLagPc]
-    simp only [L, Polynomial.eval_add, hL0, Polynomial.eval_finsetSum,
-      Finset.sum_eq_zero hLc, add_zero]
-  let pts : Finset (ZMod P) := insert 0 (C.toFinset.image fun c : ℕ => ((c + 1 : ℕ) : ZMod P))
-  have hpts_card : pts.card = C.length + 1 := simLag_pts_card hP hnP hnodup hbound
-  have hdeg_fp : fp.natDegree < C.length + 1 := by
-    have hm := Polynomial.natDegree_map_le (f := Int.castRingHom (ZMod P)) (p := f)
-    rcases eq_or_ne f 0 with rfl | hf0
-    · simp [fp]
-    · exact hm.trans_lt ((Polynomial.natDegree_lt_iff_degree_lt hf0).mpr hf)
-  have hdiff_zero : fp - L = 0 := by
-    refine Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero (fp - L)
-      (@Subtype.val_injective (ZMod P) (· ∈ pts)) (fun z => ?_) ?_
-    · have hz := z.property; simp only [pts, Finset.mem_insert, Finset.mem_image] at hz
-      rcases hz with h0 | ⟨c, hc, hcz⟩
-      · simp [fp, Polynomial.eval_sub, h0, heval0]
-      · have hcast : ∀ a : ℤ, Int.castRingHom (ZMod P) a = (a : ZMod P) := fun _ => rfl
-        have hpt : ((c + 1 : ℕ) : ZMod P) = Int.castRingHom (ZMod P) ((c : ℤ) + 1) := by
-          rw [hcast]; push_cast; rfl
-        rw [Polynomial.eval_sub, ← hcz, simLag_eval_at_c hP hnP hnodup hbound f hc,
-          sub_eq_zero, hpt]
-        dsimp only [fp]; rw [Polynomial.eval_map_apply]; simp [hcast]
-    · rw [Fintype.card_coe, hpts_card]
-      exact (Polynomial.natDegree_sub_le _ _).trans_lt
-        (max_lt hdeg_fp (simLag_natDegree_lt hnodup P f))
-  exact sub_eq_zero.mp hdiff_zero
-
-private theorem simLagP0_mul_factorial {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties) (val0 : ℤ) (i : ℕ) :
-    letI : Fact (Nat.Prime P) := ⟨hP⟩
-    ((Nat.factorial parties : ℤ) : ZMod P) * (simLagP0 C P val0).eval ((i + 1 : ℕ) : ZMod P) =
-      ((simLagrangeInt0 parties C i * val0 : ℤ) : ZMod P) := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  have hD0 := simLag_denom0_nz hP hnP hnodup hbound
-  have hint0 : ((intDivExact (Nat.factorial parties : ℤ) (simLagrangeDenom0 C) : ℤ) : ZMod P) *
-      ((simLagrangeDenom0 C : ℤ) : ZMod P) = ((Nat.factorial parties : ℤ) : ZMod P) := by
-    have hd := simLagrangeDenom0_dvd_factorial hnodup hbound
-    have heq : intDivExact (Nat.factorial parties : ℤ) (simLagrangeDenom0 C) *
-        simLagrangeDenom0 C = (Nat.factorial parties : ℤ) := by
-      rw [intDivExact_eq_ediv (simLagrangeDenom0_ne_zero C) hd, Int.ediv_mul_cancel hd]
-    simpa only [Int.cast_mul] using congrArg (Int.cast (R := ZMod P)) heq
-  have hnum0 : ((simLagrangeNum0 C i : ℤ) : ZMod P) =
-      ∏ c ∈ C.toFinset, (((c + 1 : ℕ) : ZMod P) - ((i + 1 : ℕ) : ZMod P)) := by
-    unfold simLagrangeNum0; rw [← List.prod_toFinset _ hnodup]; push_cast; rfl
-  simp only [simLagP0, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_prod,
-    Polynomial.eval_sub, Polynomial.eval_X, simLagrangeInt0, Int.cast_mul]
-  rw [hnum0, ← hint0]; field_simp [hD0]
-
-private theorem simLagPc_mul_factorial {parties P : ℕ} (hP : Nat.Prime P) (hnP : parties < P)
-    {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties) (valAt : ℕ → ℤ) (i c : ℕ)
-    (hc : c ∈ C.toFinset) :
-    letI : Fact (Nat.Prime P) := ⟨hP⟩
-    ((Nat.factorial parties : ℤ) : ZMod P) *
-        (simLagPc C P valAt c).eval ((i + 1 : ℕ) : ZMod P) =
-      ((simLagrangeIntAt parties C i c * valAt c : ℤ) : ZMod P) := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  have hDc := simLag_denomAt_nz hP hnP hnodup hbound c hc
-  have hintc : ((intDivExact (Nat.factorial parties : ℤ) (simLagrangeDenomAt C c) : ℤ) : ZMod P) *
-      ((simLagrangeDenomAt C c : ℤ) : ZMod P) = ((Nat.factorial parties : ℤ) : ZMod P) := by
-    have hd := simLagrangeDenomAt_dvd_factorial hnodup hbound (List.mem_toFinset.mp hc)
-    have heq : intDivExact (Nat.factorial parties : ℤ) (simLagrangeDenomAt C c) *
-        simLagrangeDenomAt C c = (Nat.factorial parties : ℤ) := by
-      rw [intDivExact_eq_ediv simLagrangeDenomAt_ne_zero hd, Int.ediv_mul_cancel hd]
-    simpa only [Int.cast_mul] using congrArg (Int.cast (R := ZMod P)) heq
-  have hnumc : ((simLagrangeNumAt C i c : ℤ) : ZMod P) =
-      (-((i + 1 : ℕ) : ZMod P)) *
-        ∏ c' ∈ C.toFinset.erase c, (((c' + 1 : ℕ) : ZMod P) - ((i + 1 : ℕ) : ZMod P)) := by
-    have hprod : ((C.filter fun c' => c' != c).map fun c' : ℕ => (c' : ℤ) - (i : ℤ)).prod =
-        ∏ c' ∈ C.toFinset.erase c, ((c' : ℤ) - (i : ℤ)) := by
-      rw [← filter_ne_toFinset_eq_erase, List.prod_toFinset _ (hnodup.filter _)]
-    unfold simLagrangeNumAt; rw [hprod, Int.cast_mul, Int.cast_neg]; push_cast
-    congr 1; exact Finset.prod_congr rfl fun c' _ => by ring
-  simp only [simLagPc, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub,
-    Polynomial.eval_X, zero_sub, Polynomial.eval_neg, Polynomial.eval_prod, simLagrangeIntAt,
-    Int.cast_mul]
-  rw [hnumc, ← hintc]; field_simp [hDc]
-
-private theorem simLagrange_eval_zmod_prime {parties P : ℕ} (hP : Nat.Prime P)
-    (hnP : parties < P) {C : List ℕ} (hnodup : C.Nodup) (hbound : ∀ c ∈ C, c < parties)
-    (f : Polynomial ℤ) (hf : f.degree < (C.length + 1 : ℕ)) (i : ℕ) :
-    (((Nat.factorial parties : ℤ) * f.eval ((i : ℤ) + 1) : ℤ) : ZMod P) =
-      ((simLagrangeInt0 parties C i * f.eval 0 +
-        (C.map fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum : ℤ) :
-        ZMod P) := by
-  have : Fact (Nat.Prime P) := ⟨hP⟩
-  have hpoly := simLagrange_poly_eq hP hnP hnodup hbound f hf
-  have heval_i := congrArg (fun p : Polynomial (ZMod P) => p.eval ((i + 1 : ℕ) : ZMod P)) hpoly
-  have hlhs : (f.map (Int.castRingHom (ZMod P))).eval ((i + 1 : ℕ) : ZMod P) =
-      ((f.eval ((i : ℤ) + 1) : ℤ) : ZMod P) := by
-    rw [Polynomial.eval_map, show ((i + 1 : ℕ) : ZMod P) = Int.castRingHom (ZMod P) ((i : ℤ) + 1)
-      from by simp]
-    simpa using (Polynomial.hom_eval₂ f (RingHom.id ℤ) (Int.castRingHom (ZMod P))
-      ((i : ℤ) + 1)).symm
-  rw [hlhs] at heval_i
-  have hmul := congrArg (fun z : ZMod P => ((Nat.factorial parties : ℤ) : ZMod P) * z) heval_i
-  have hsumc : (∑ c ∈ C.toFinset, ((Nat.factorial parties : ℤ) : ZMod P) *
-        (simLagPc C P (fun x => f.eval ((x : ℤ) + 1)) c).eval ((i + 1 : ℕ) : ZMod P)) =
-      ((C.map fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum : ZMod P) := by
-    rw [← List.sum_toFinset _ hnodup]
-    simpa only [Int.cast_sum, Int.cast_mul] using Finset.sum_congr rfl fun c hc => by
-      simpa [Int.cast_mul] using
-        simLagPc_mul_factorial hP hnP hnodup hbound (fun x => f.eval ((x : ℤ) + 1)) i c hc
-  simpa only [Polynomial.eval_add, Polynomial.eval_finsetSum, mul_add, Finset.mul_sum,
-    simLagP0_mul_factorial hP hnP hnodup hbound (f.eval 0) i, hsumc, Int.cast_mul,
-    Int.cast_add] using hmul
-
-theorem simLagrange_eval_modEq {parties threshold : ℕ} {desc : RSADesc}
-    (w : SafePrimeRSAWitness parties threshold desc) {C : List ℕ} (hnodup : C.Nodup)
+/-- Exact unconditional integer Lagrange evaluation identity over `ℤ` (proved directly over `ℚ`
+without safe-prime hypotheses). -/
+private theorem simLagrange_eval_eq {parties : ℕ} {C : List ℕ} (hnodup : C.Nodup)
     (hbound : ∀ c ∈ C, c < parties) (f : Polynomial ℤ) (hf : f.degree < (C.length + 1 : ℕ))
     (i : ℕ) :
-    (Nat.factorial parties : ℤ) * f.eval ((i : ℤ) + 1) ≡
+    (Nat.factorial parties : ℤ) * f.eval ((i : ℤ) + 1) =
       simLagrangeInt0 parties C i * f.eval 0 +
-        (C.map fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum
-      [ZMOD (w.p' * w.q' : ℤ)] := by
-  have hp' := simLagrange_eval_zmod_prime w.hp' w.hparties_lt_p' hnodup hbound f hf i
-  have hq' := simLagrange_eval_zmod_prime w.hq' w.hparties_lt_q' hnodup hbound f hf i
-  rw [ZMod.intCast_eq_intCast_iff] at hp' hq'
-  rw [Int.modEq_iff_dvd] at hp' hq' ⊢
-  have hnat : w.p' * w.q' ∣ Int.natAbs _ :=
-    w.coprime_p'_q'.mul_dvd_of_dvd_of_dvd (Int.natCast_dvd.mp hp') (Int.natCast_dvd.mp hq')
-  exact Int.natCast_dvd.mpr (by simpa only [Nat.cast_mul] using hnat)
+        (C.map fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum := by
+  refine Int.cast_injective (α := ℚ) ?_
+  let S : Finset ℕ := insert 0 (C.toFinset.image (· + 1))
+  let v : ℕ → ℚ := fun k => (k : ℚ)
+  have hv : Set.InjOn v S := fun _ _ _ _ h => Nat.cast_injective h
+  have hnot0 : 0 ∉ C.toFinset.image (· + 1) := by simp
+  have hScard : S.card = C.length + 1 := by
+    rw [Finset.card_insert_of_notMem hnot0,
+      Finset.card_image_of_injective _ (fun _ _ h => by omega),
+      List.toFinset_card_of_nodup hnodup]
+  let fq : Polynomial ℚ := f.map (Int.castRingHom ℚ)
+  have hdeg : fq.degree < S.card := by
+    rw [hScard]
+    exact Polynomial.degree_map_le.trans_lt hf
+  have heval := Lagrange.eval_eq_sum_eval_basis_mul_eval hv hdeg ((i : ℚ) + 1)
+  have heval_int : ∀ z : ℤ, fq.eval (z : ℚ) = ((f.eval z : ℤ) : ℚ) := fun z => by
+    change (f.map (Int.castRingHom ℚ)).eval (Int.castRingHom ℚ z) = Int.castRingHom ℚ (f.eval z)
+    rw [Polynomial.eval_map, Polynomial.eval₂_hom]
+  rw [← List.sum_toFinset _ hnodup]
+  simp only [Int.cast_add, Int.cast_mul, Int.cast_sum, ratCast_simLagrangeInt0_eq hnodup hbound i]
+  have hsumc :
+      ∑ c ∈ C.toFinset, ((simLagrangeIntAt parties C i c : ℤ) : ℚ) *
+          ((f.eval ((c : ℤ) + 1) : ℤ) : ℚ) =
+        ((Nat.factorial parties : ℤ) : ℚ) *
+          ∑ c ∈ C.toFinset, (Lagrange.basis S v (c + 1)).eval ((i : ℚ) + 1) *
+            fq.eval (v (c + 1)) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun c hc => ?_
+    rw [ratCast_simLagrangeIntAt_eq hnodup hbound i (List.mem_toFinset.mp hc), mul_assoc]
+    congr 2
+    simpa [v] using (heval_int ((c : ℤ) + 1)).symm
+  have heval0 : fq.eval 0 = ((f.eval 0 : ℤ) : ℚ) := by simpa using heval_int 0
+  rw [hsumc, mul_assoc, ← mul_add, ← heval_int ((i : ℤ) + 1)]
+  congr 1
+  simpa [S, v, Finset.sum_insert hnot0, Finset.sum_image (fun _ _ _ _ h => by omega),
+    heval0] using heval
 
-/-- One accumulation step of `thresholdSimPartialWord`. -/
-@[expose] def thresholdSimPartialStep (pk : ThresholdRSAPublicKey) (C : List ℕ)
+private def thresholdSimPartialStep (pk : ThresholdRSAPublicKey) (C : List ℕ)
     (digest i acc : ℕ) (share : ThresholdKeyShare) : ℕ :=
   if pk.rsa.N = 0 then 0
   else acc * zpowMod pk.rsa.N digest
     (2 * share.share * simLagrangeIntAt pk.parties C i share.index) % pk.rsa.N
 
-/-- Shoup's partial-signature simulator: computes party `i`'s simulated partial signature on
-`digest` from `shares` (a `t - 1`-element list of corrupted key shares) and an `e`-th root `u` of
-`digest` (`u ^ e ≡ digest [MOD N]`). -/
-@[expose] def thresholdSimPartialWord (pk : ThresholdRSAPublicKey) (shares : List ThresholdKeyShare)
+private def thresholdSimPartialWord (pk : ThresholdRSAPublicKey) (shares : List ThresholdKeyShare)
     (digest u i : ℕ) : ThresholdPartialSig :=
   let C := shares.map ThresholdKeyShare.index
   let base := zpowMod pk.rsa.N u (2 * simLagrangeInt0 pk.parties C i)
@@ -769,15 +461,14 @@ theorem simLagrange_eval_modEq {parties threshold : ℕ} {desc : RSADesc}
     (if pk.rsa.N = 0 then 0 else base % pk.rsa.N)⟩
 
 private theorem foldl_thresholdSimPartialStep_eq {pk : ThresholdRSAPublicKey} [NeZero pk.rsa.N]
-    (C : List ℕ) (x : (ZMod pk.rsa.N)ˣ) (i : ℕ) (shares : List ThresholdKeyShare)
+    (C : List ℕ) (x : (ZMod pk.rsa.N)ˣ) (i : ℕ) (l : List ThresholdKeyShare)
     (acc : (ZMod pk.rsa.N)ˣ) :
-    shares.foldl (thresholdSimPartialStep pk C (x : ZMod pk.rsa.N).val i)
-        (acc : ZMod pk.rsa.N).val =
-      ((acc * (shares.map fun s =>
+    l.foldl (thresholdSimPartialStep pk C (x : ZMod pk.rsa.N).val i) (acc : ZMod pk.rsa.N).val =
+      ((acc * (l.map fun s =>
         x ^ (2 * s.share * simLagrangeIntAt pk.parties C i s.index)).prod :
-          (ZMod pk.rsa.N)ˣ) : ZMod pk.rsa.N).val := by
+        (ZMod pk.rsa.N)ˣ) : ZMod pk.rsa.N).val := by
   have hN0 : pk.rsa.N ≠ 0 := NeZero.ne pk.rsa.N
-  induction shares generalizing acc with
+  induction l generalizing acc with
   | nil => simp
   | cons s tl ih =>
     have hstep : thresholdSimPartialStep pk C (x : ZMod pk.rsa.N).val i
@@ -785,31 +476,10 @@ private theorem foldl_thresholdSimPartialStep_eq {pk : ThresholdRSAPublicKey} [N
         ((acc * x ^ (2 * s.share * simLagrangeIntAt pk.parties C i s.index) :
           (ZMod pk.rsa.N)ˣ) : ZMod pk.rsa.N).val := by
       unfold thresholdSimPartialStep
-      rw [ite_eq_right hN0, zpowMod_unit, Units.val_mul, ← ZMod.val_natCast, Nat.cast_mul,
-        ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
-    simp only [List.foldl_cons, List.map_cons, List.prod_cons, hstep, ih, mul_assoc]
-
-/-- On safe-prime RSA keys, `thresholdSimPartialWord` agrees word-for-word with `partialSigShoup`
-whenever `u ^ e = x` in `(ZMod N)ˣ` and `shares` match `f(c + 1) mod m`. -/
-private theorem unit_zpow_two_eq_mul_secret {parties threshold : ℕ} {desc : RSADesc}
-    (w : SafePrimeRSAWitness parties threshold desc) (u x : (ZMod desc.modulus)ˣ)
-    (hu : u ^ desc.e = x) {s : ℤ} (hsec : s ≡ (desc.d : ℤ) [ZMOD (w.p' * w.q')]) :
-    u ^ (2 : ℤ) = x ^ (2 * s) := by
-  have hu2m : u ^ (2 * (w.p' * w.q')) = 1 := w.units_pow_two_mul_eq_one u
-  have hed2 : (2 : ℤ) * (desc.e : ℤ) * s ≡ 2 [ZMOD ((2 * (w.p' * w.q') : ℕ) : ℤ)] := by
-    have h1 : (desc.e : ℤ) * (desc.d : ℤ) ≡ 1 [ZMOD (w.p' * w.q' : ℤ)] :=
-      Int.natCast_modEq_iff.mpr w.ed_modEq_m
-    have h2 : (desc.e : ℤ) * s ≡ 1 [ZMOD (w.p' * w.q' : ℤ)] :=
-      (hsec.mul_left (desc.e : ℤ)).trans h1
-    rw [Int.modEq_iff_dvd] at h2 ⊢
-    rcases h2 with ⟨k, hk⟩
-    exact ⟨k, by push_cast; linarith⟩
-  have hu_eq : u ^ (2 * (desc.e : ℤ) * s) = x ^ (2 * s) := by
-    rw [mul_comm (2 : ℤ) (desc.e : ℤ), mul_assoc, zpow_mul,
-      show u ^ (desc.e : ℤ) = x by exact_mod_cast hu]
-  rw [← hu_eq]
-  exact (zpow_eq_zpow_iff_modEq.mpr
-    (hed2.of_dvd (Int.natCast_dvd_natCast.mpr (orderOf_dvd_of_pow_eq_one hu2m)))).symm
+      rw [ite_eq_right hN0, zpowMod_unit, Units.val_mul, ← ZMod.val_natCast,
+        Nat.cast_mul, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+    simp only [List.foldl_cons, hstep, List.map_cons, List.prod_cons, ← mul_assoc]
+    exact ih _
 
 private theorem shares_zpow_prod_eq {parties threshold : ℕ} {desc : RSADesc}
     (w : SafePrimeRSAWitness parties threshold desc) (x : (ZMod desc.modulus)ˣ)
@@ -821,7 +491,8 @@ private theorem shares_zpow_prod_eq {parties threshold : ℕ} {desc : RSADesc}
       (C.map fun c => x ^ (2 * simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1))).prod := by
   intro C
   have hx2m : x ^ (2 * (w.p' * w.q')) = 1 := w.units_pow_two_mul_eq_one x
-  dsimp only [C]; rw [List.map_map]
+  dsimp only [C]
+  rw [List.map_map]
   congr 1
   refine List.map_congr_left fun s hs => ?_
   apply zpow_eq_zpow_iff_modEq.mpr
@@ -834,7 +505,7 @@ private theorem shares_zpow_prod_eq {parties threshold : ℕ} {desc : RSADesc}
   linear_combination
     (2 * simLagrangeIntAt parties (shares.map ThresholdKeyShare.index) i s.index) * hk
 
-theorem thresholdSimPartialWord_eq_partialSigShoup {parties threshold eN thrN : ℕ}
+private theorem thresholdSimPartialWord_eq_partialSigShoup {parties threshold eN thrN : ℕ}
     {desc : RSADesc} (w : SafePrimeRSAWitness parties threshold desc)
     (u x : (ZMod desc.modulus)ˣ) (hu : u ^ desc.e = x) {f : Polynomial ℤ}
     (shares : List ThresholdKeyShare) (hnodup : (shares.map ThresholdKeyShare.index).Nodup)
@@ -863,76 +534,54 @@ theorem thresholdSimPartialWord_eq_partialSigShoup {parties threshold eN thrN : 
         (shares.map fun s =>
           x ^ (2 * s.share * simLagrangeIntAt parties C i s.index)).prod :
           (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
-    unfold thresholdSimPartialWord; dsimp only; rw [hbase, foldl_thresholdSimPartialStep_eq]
-  rw [hfold]; congr 1; congr 1
-  have hx2m : x ^ (2 * (w.p' * w.q')) = 1 := w.units_pow_two_mul_eq_one x
+    unfold thresholdSimPartialWord
+    dsimp only
+    rw [hbase, foldl_thresholdSimPartialStep_eq]
+  rw [hfold]
+  congr 1
+  congr 1
+  have hu2 : u ^ (2 : ℤ) = x ^ (2 * f.eval 0) := by
+    have hed2 : 2 * (desc.e : ℤ) * f.eval 0 ≡ 2 [ZMOD ((2 * (w.p' * w.q') : ℕ) : ℤ)] := by
+      have h2 : (desc.e : ℤ) * f.eval 0 ≡ 1 [ZMOD (w.p' * w.q' : ℤ)] :=
+        (hsec.mul_left (desc.e : ℤ)).trans (Int.natCast_modEq_iff.mpr w.ed_modEq_m)
+      rw [Int.modEq_iff_dvd] at h2 ⊢
+      rcases h2 with ⟨k, hk⟩
+      exact ⟨k, by push_cast; linarith⟩
+    have hu_eq : u ^ (2 * (desc.e : ℤ) * f.eval 0) = x ^ (2 * f.eval 0) := by
+      rw [mul_comm (2 : ℤ) (desc.e : ℤ), mul_assoc, zpow_mul,
+        show u ^ (desc.e : ℤ) = x by exact_mod_cast hu]
+    rw [← hu_eq]
+    exact (zpow_eq_zpow_iff_modEq.mpr
+      (hed2.of_dvd (Int.natCast_dvd_natCast.mpr
+        (orderOf_dvd_of_pow_eq_one (w.units_pow_two_mul_eq_one u))))).symm
   have hexp_sum : ∀ (l : List ℤ), (l.map fun e => x ^ e).prod = x ^ l.sum := fun l => by
     induction l with | nil => simp | cons e tl ih => simp [ih, zpow_add]
-  have hu_pow : u ^ (2 * simLagrangeInt0 parties C i) =
-      x ^ (2 * simLagrangeInt0 parties C i * f.eval 0) := by
-    rw [show (2 * simLagrangeInt0 parties C i : ℤ) = 2 * simLagrangeInt0 parties C i by rfl,
-      zpow_mul, unit_zpow_two_eq_mul_secret w u x hu hsec, ← zpow_mul]
-    congr 1; ring
-  have hcomb_pow : (shares.map fun s =>
-        x ^ (2 * s.share * simLagrangeIntAt parties C i s.index)).prod =
-      x ^ (C.map fun c =>
-        2 * simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum := by
-    rw [show (shares.map fun s => x ^ (2 * s.share * simLagrangeIntAt parties C i s.index)).prod =
-        (C.map fun c => x ^ (2 * simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1))).prod from
-      shares_zpow_prod_eq w x shares hshares i]
-    simpa [List.map_map, Function.comp_def] using
-      hexp_sum (C.map fun c => 2 * simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1))
-  rw [hu_pow, hcomb_pow, ← zpow_add]
+  have hmul2 : ∀ (l : List ℕ) (g : ℕ → ℤ), (l.map fun c => 2 * g c).sum = 2 * (l.map g).sum :=
+    fun l g => by induction l with | nil => simp | cons a tl ih => simp [ih, mul_add]
+  rw [zpow_mul, hu2, ← zpow_mul, shares_zpow_prod_eq w x shares hshares i]
+  have hcomb_pow := hexp_sum (C.map fun c => 2 * simLagrangeIntAt parties C i c *
+    f.eval ((c : ℤ) + 1))
+  simp only [List.map_map, Function.comp_def] at hcomb_pow
+  rw [hcomb_pow, ← zpow_add]
   unfold partialSigShoup
-  apply zpow_eq_zpow_iff_modEq.mpr
-  apply Int.ModEq.of_dvd (Int.natCast_dvd_natCast.mpr (orderOf_dvd_of_pow_eq_one hx2m))
-  have hlag := simLagrange_eval_modEq w hnodup hbound f hf i
-  have hsum_eq : (C.map fun c => 2 * simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum =
-      2 * (C.map fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1)).sum := by
-    have hmul2 : ∀ (l : List ℕ) (g : ℕ → ℤ), (l.map fun c => 2 * g c).sum = 2 * (l.map g).sum :=
-      fun l g => by induction l with | nil => simp | cons a tl ih => simp [ih, mul_add]
-    simpa [mul_assoc] using hmul2 C (fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1))
-  rw [mul_assoc (2 : ℤ), hsum_eq, ← mul_add]
-  rw [Int.modEq_iff_dvd] at hlag ⊢
-  rcases hlag with ⟨k, hk⟩
-  refine ⟨-k, ?_⟩
-  push_cast
-  linear_combination -2 * hk
+  congr 1
+  have hs := hmul2 C (fun c => simLagrangeIntAt parties C i c * f.eval ((c : ℤ) + 1))
+  simp only [mul_assoc] at hs ⊢
+  rw [hs, mul_comm (f.eval 0), ← mul_add, ← simLagrange_eval_eq hnodup hbound f hf i]
 
-@[fun_prop] theorem computableInPolyTime_simLagrangeInt0 {α : Type} {enc : α ↪ List Bool}
+attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.binary_modInv'
+
+@[local fun_prop]
+private theorem computableInPolyTime_simLagrangeInt0 {α : Type} {enc : α ↪ List Bool}
     {parties i : α → ℕ} {C : α → List ℕ}
     (hpar : ComputableInPolyTime parties enc encUnary)
     (hC : ComputableInPolyTime C enc (encList encUnary))
     (hi : ComputableInPolyTime i enc encUnary) :
     ComputableInPolyTime (fun a => simLagrangeInt0 (parties a) (C a) (i a)) enc encIntBin := by
-  unfold simLagrangeInt0 simLagrangeDenom0 simLagrangeNum0
-  have hfac : ComputableInPolyTime (fun a => (Nat.factorial (parties a) : ℤ)) enc encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.binary_factorial.comp hpar)
-  have hden : ComputableInPolyTime (fun a => ((C a).map fun c : ℕ => (c : ℤ) + 1).prod)
-      enc encIntBin := by
-    apply ComputableInPolyTime.intBin_prod.comp
-    apply ComputableInPolyTime.mapWithInput hC
-    exact ComputableInPolyTime.intBin_add'
-      (ComputableInPolyTime.intBin_natCast.comp
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
-      (ComputableInPolyTime.const 1)
-  have hnum : ComputableInPolyTime
-      (fun a => ((C a).map fun c : ℕ => ((c : ℤ) + 1) - ((i a : ℤ) + 1)).prod)
-      enc encIntBin := by
-    apply ComputableInPolyTime.intBin_prod.comp
-    apply ComputableInPolyTime.mapWithInput hC
-    exact ComputableInPolyTime.intBin_sub'
-      (ComputableInPolyTime.intBin_add'
-        (ComputableInPolyTime.intBin_natCast.comp
-          (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
-        (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.intBin_add'
-        (ComputableInPolyTime.intBin_natCast.comp
-          (ComputableInPolyTime.unary_to_binary.comp (hi.comp (ComputableInPolyTime.fst _ _))))
-        (ComputableInPolyTime.const 1))
-  exact ComputableInPolyTime.intBin_mul' (computableInPolyTime_intDivExact hfac hden) hnum
+  realize_ppt [simLagrangeInt0, simLagrangeDenom0, simLagrangeNum0]
 
-@[fun_prop] theorem computableInPolyTime_simLagrangeIntAt {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_simLagrangeIntAt {α : Type} {enc : α ↪ List Bool}
     {parties i c : α → ℕ} {C : α → List ℕ}
     (hpar : ComputableInPolyTime parties enc encUnary)
     (hC : ComputableInPolyTime C enc (encList encUnary))
@@ -940,83 +589,10 @@ theorem thresholdSimPartialWord_eq_partialSigShoup {parties threshold eN thrN : 
     (hc : ComputableInPolyTime c enc encUnary) :
     ComputableInPolyTime (fun a => simLagrangeIntAt (parties a) (C a) (i a) (c a))
       enc encIntBin := by
-  have hfac : ComputableInPolyTime (fun a => (Nat.factorial (parties a) : ℤ)) enc encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.binary_factorial.comp hpar)
-  have hfilt : ComputableInPolyTime (fun a => (C a).filter fun c' => c' != c a)
-      enc (encList encUnary) := by
-    apply ComputableInPolyTime.filterWithInput hC
-    fun_prop
-  have hcZ : ComputableInPolyTime (fun a => (c a : ℤ)) enc encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp hc)
-  have hiZ : ComputableInPolyTime (fun a => (i a : ℤ)) enc encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp hi)
-  have hden_prod : ComputableInPolyTime
-      (fun a => (((C a).filter fun c' => c' != c a).map fun c' : ℕ => (c' : ℤ) - (c a : ℤ)).prod)
-      enc encIntBin := by
-    apply ComputableInPolyTime.intBin_prod.comp
-    apply ComputableInPolyTime.mapWithInput hfilt
-    exact ComputableInPolyTime.intBin_sub'
-      (ComputableInPolyTime.intBin_natCast.comp
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
-      (hcZ.comp (ComputableInPolyTime.fst _ _))
-  have hden := ComputableInPolyTime.intBin_mul'
-    (ComputableInPolyTime.intBin_sub' (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.intBin_add' hcZ (ComputableInPolyTime.const 1)))
-    hden_prod
-  have hnum_prod : ComputableInPolyTime
-      (fun a => (((C a).filter fun c' => c' != c a).map fun c' : ℕ => (c' : ℤ) - (i a : ℤ)).prod)
-      enc encIntBin := by
-    apply ComputableInPolyTime.intBin_prod.comp
-    apply ComputableInPolyTime.mapWithInput hfilt
-    exact ComputableInPolyTime.intBin_sub'
-      (ComputableInPolyTime.intBin_natCast.comp
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
-      (hiZ.comp (ComputableInPolyTime.fst _ _))
-  have hnum := ComputableInPolyTime.intBin_mul'
-    (ComputableInPolyTime.intBin_sub' (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.intBin_add' hiZ (ComputableInPolyTime.const 1)))
-    hnum_prod
-  exact (ComputableInPolyTime.intBin_mul' (computableInPolyTime_intDivExact hfac hden)
-    hnum).of_enc_eq fun a => by
-    unfold simLagrangeIntAt simLagrangeDenomAt simLagrangeNumAt
-    simp only [zero_sub]
+  realize_ppt [simLagrangeIntAt, simLagrangeDenomAt, simLagrangeNumAt]
 
-/-- `thresholdSimPartialWord` is computable in polynomial time. -/
-private theorem computableInPolyTime_thresholdSimPartialStep :
-    ComputableInPolyTime
-      (fun q : ((ThresholdRSAPublicKey × List ThresholdKeyShare × ℕ × ℕ × ℕ) × ℕ) ×
-        ThresholdKeyShare =>
-        thresholdSimPartialStep q.1.1.1 (q.1.1.2.1.map ThresholdKeyShare.index)
-          q.1.1.2.2.1 q.1.1.2.2.2.2 q.1.2 q.2)
-      (encProd (encProd (encProd encThresholdRSAPublicKey
-        (encProd (encList encThresholdKeyShare) (encProd encNat (encProd encNat encUnary))))
-        encNat) encThresholdKeyShare) encNat := by
-  unfold thresholdSimPartialStep
-  let E := encProd encThresholdRSAPublicKey
-    (encProd (encList encThresholdKeyShare) (encProd encNat (encProd encNat encUnary)))
-  let E' := encProd (encProd E encNat) encThresholdKeyShare
-  have hqN : ComputableInPolyTime (fun q => q.1.1.1.rsa.N) E' encNat := by fun_prop
-  have hqpar : ComputableInPolyTime (fun q => q.1.1.1.parties) E' encUnary := by fun_prop
-  have hqsh : ComputableInPolyTime (fun q => q.1.1.2.1) E' (encList encThresholdKeyShare) := by
-    fun_prop
-  have hqC : ComputableInPolyTime (fun q => q.1.1.2.1.map ThresholdKeyShare.index) E'
-      (encList encUnary) := by
-    apply ComputableInPolyTime.mapWithInput hqsh
-    exact encThresholdKeyShare_index_polyTime (ComputableInPolyTime.snd _ _)
-  have hqdig : ComputableInPolyTime (fun q => q.1.1.2.2.1) E' encNat := by fun_prop
-  have hqi : ComputableInPolyTime (fun q => q.1.1.2.2.2.2) E' encUnary := by fun_prop
-  have hqacc : ComputableInPolyTime (fun q => q.1.2) E' encNat := by fun_prop
-  have hqsidx : ComputableInPolyTime (fun q => q.2.index) E' encUnary := by fun_prop
-  have hqssh : ComputableInPolyTime (fun q => q.2.share) E' encIntBin := by fun_prop
-  have hlag := computableInPolyTime_simLagrangeIntAt hqpar hqC hqi hqsidx
-  have hexp := ComputableInPolyTime.intBin_mul'
-    (ComputableInPolyTime.intBin_mul' (ComputableInPolyTime.const 2) hqssh) hlag
-  have hmod := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hqacc (computableInPolyTime_zpowMod hqN hqdig hexp)) hqN
-  exact ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hqN (.const 0))
-    (.const 0) hmod
-
-@[fun_prop, program_certificate] theorem computableInPolyTime_thresholdSimPartialWord :
+@[local fun_prop]
+private theorem computableInPolyTime_thresholdSimPartialWord :
     ComputableInPolyTime
       (fun p : ThresholdRSAPublicKey × List ThresholdKeyShare × ℕ × ℕ × ℕ =>
         thresholdSimPartialWord p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
@@ -1025,45 +601,36 @@ private theorem computableInPolyTime_thresholdSimPartialStep :
       encThresholdPartialSig := by
   let E := encProd encThresholdRSAPublicKey
     (encProd (encList encThresholdKeyShare) (encProd encNat (encProd encNat encUnary)))
-  have hpk : ComputableInPolyTime (fun p => p.1) E encThresholdRSAPublicKey := by fun_prop
-  have hsh : ComputableInPolyTime (fun p => p.2.1) E (encList encThresholdKeyShare) := by fun_prop
-  have hu : ComputableInPolyTime (fun p => p.2.2.2.1) E encNat := by fun_prop
-  have hi : ComputableInPolyTime (fun p => p.2.2.2.2) E encUnary := by fun_prop
-  have hN : ComputableInPolyTime (fun p => p.1.rsa.N) E encNat :=
-    encRSAPublicKey_N_polyTime (encThresholdRSAPublicKey_rsa_polyTime hpk)
-  have hC : ComputableInPolyTime (fun p => p.2.1.map ThresholdKeyShare.index) E
-      (encList encUnary) := by
-    apply ComputableInPolyTime.mapWithInput hsh
-    exact encThresholdKeyShare_index_polyTime (ComputableInPolyTime.snd _ _)
-  have hbase_exp : ComputableInPolyTime
-      (fun p => 2 * simLagrangeInt0 p.1.parties (p.2.1.map ThresholdKeyShare.index) p.2.2.2.2)
-      E encIntBin :=
-    ComputableInPolyTime.intBin_mul' (ComputableInPolyTime.const 2)
-      (computableInPolyTime_simLagrangeInt0 (encThresholdRSAPublicKey_parties_polyTime hpk) hC hi)
-  have hinit_raw := ComputableInPolyTime.binary_mod'
-    (computableInPolyTime_zpowMod hN hu hbase_exp) hN
-  have hinit : ComputableInPolyTime
-      (fun p => if p.1.rsa.N = 0 then 0
+  have hfold : ComputableInPolyTime
+      (fun p : ThresholdRSAPublicKey × List ThresholdKeyShare × ℕ × ℕ × ℕ =>
+        p.2.1.foldl (thresholdSimPartialStep p.1 (p.2.1.map ThresholdKeyShare.index)
+          p.2.2.1 p.2.2.2.2)
+          (if p.1.rsa.N = 0 then 0
+            else zpowMod p.1.rsa.N p.2.2.2.1
+              (2 * simLagrangeInt0 p.1.parties (p.2.1.map ThresholdKeyShare.index) p.2.2.2.2) %
+              p.1.rsa.N)) E encNat := by
+    refine ComputableInPolyTime.foldlWith_nat_le (encP := E) (encA := encThresholdKeyShare)
+      (par := id)
+      (step := fun (p : ThresholdRSAPublicKey × List ThresholdKeyShare × ℕ × ℕ × ℕ) acc s =>
+        thresholdSimPartialStep p.1 (p.2.1.map ThresholdKeyShare.index) p.2.2.1 p.2.2.2.2 acc s)
+      (list := fun p => p.2.1)
+      (init := fun p => if p.1.rsa.N = 0 then 0
         else zpowMod p.1.rsa.N p.2.2.2.1
           (2 * simLagrangeInt0 p.1.parties (p.2.1.map ThresholdKeyShare.index) p.2.2.2.2) %
-          p.1.rsa.N) E encNat :=
-    ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hN (.const 0))
-      (.const 0) hinit_raw
-  have hfold := ComputableInPolyTime.foldlWith_nat_le (par := id)
-    (step := fun p acc s => thresholdSimPartialStep p.1 (p.2.1.map ThresholdKeyShare.index)
-      p.2.2.1 p.2.2.2.2 acc s)
-    (list := fun p => p.2.1) (bound := fun p => p.1.rsa.N)
-    ComputableInPolyTime.id' hsh hinit hN computableInPolyTime_thresholdSimPartialStep
-    (fun p => by
+          p.1.rsa.N)
+      (bound := fun p => p.1.rsa.N)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt [thresholdSimPartialStep]) ?_ ?_
+    · intro p
       split_ifs with h0
       · exact Nat.zero_le _
-      · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le)
-    (fun p acc s _ _ => by
+      · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+    · intro p acc s _ _
       unfold thresholdSimPartialStep
       split_ifs with h0
       · exact Nat.zero_le _
-      · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le)
-  exact (encThresholdPartialSig_mk_polyTime hi hfold).of_enc_eq fun _ => rfl
+      · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+  exact (encThresholdPartialSig_mk_polyTime (by realize_ppt) hfold).of_enc_eq fun _ => rfl
 
 /-! ### 3. Shamir bijection and statistical share/unit sampling bounds -/
 
@@ -1108,50 +675,60 @@ private theorem shamirEvalMap_vanish_prime {parties threshold P : ℕ} {desc : R
     ∀ j : Fin (threshold - 1), ((c₁ j).val : ZMod P) = ((c₂ j).val : ZMod P) := by
   have : Fact (Nat.Prime P) := ⟨hP⟩
   have : NeZero (w.p' * w.q') := ⟨w.m_pos.ne'⟩
-  set g : Polynomial (ZMod P) :=
-    (shamirPoly desc.d c₁ - shamirPoly desc.d c₂).map (Int.castRingHom (ZMod P))
+  have hpinj : Set.InjOn (fun c : ℕ => ((c + 1 : ℕ) : ZMod P)) C.toFinset := by
+    intro a ha b hb hab
+    have ha' := hbound a (List.mem_toFinset.mp ha)
+    have hb' := hbound b (List.mem_toFinset.mp hb)
+    have hval := congrArg ZMod.val hab
+    rw [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt (by omega),
+      Nat.mod_eq_of_lt (by omega)] at hval
+    omega
   let pts : Finset (ZMod P) := insert 0 (C.toFinset.image fun c : ℕ => ((c + 1 : ℕ) : ZMod P))
   have hpts_card : pts.card = threshold := by
-    rw [simLag_pts_card hP hnP hnodup hbound, hlen]; have := w.hthreshold_pos; omega
+    have hnot0 : (0 : ZMod P) ∉ C.toFinset.image fun c : ℕ => ((c + 1 : ℕ) : ZMod P) := by
+      simp only [Finset.mem_image, not_exists, not_and]
+      intro c hc h0
+      have hc' := hbound c (List.mem_toFinset.mp hc)
+      have := Nat.le_of_dvd (by omega) ((ZMod.natCast_eq_zero_iff (c + 1) P).mp h0)
+      omega
+    rw [Finset.card_insert_of_notMem hnot0, Finset.card_image_of_injOn hpinj,
+      List.toFinset_card_of_nodup hnodup, hlen]
+    have := w.hthreshold_pos
+    omega
+  set g : Polynomial (ZMod P) :=
+    (shamirPoly desc.d c₁ - shamirPoly desc.d c₂).map (Int.castRingHom (ZMod P))
   have hg0 : g = 0 := by
     refine Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero g
       (@Subtype.val_injective (ZMod P) (· ∈ pts)) (fun z => ?_) ?_
-    · have hz := z.property; simp only [pts, Finset.mem_insert, Finset.mem_image] at hz
-      rcases hz with h0 | ⟨c, hc, hcz⟩
+    · rcases Finset.mem_insert.mp z.property with h0 | hz
       · simp [g, h0, shamirPoly, Polynomial.eval_finsetSum]
-      · obtain ⟨idx, hidx, hci⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hc)
+      · rcases Finset.mem_image.mp hz with ⟨c, hc, hcz⟩
+        obtain ⟨idx, hidx, hci⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hc)
         have hcong := congrArg (fun f => f ⟨idx, by omega⟩) heq
         simp only [shamirEvalMap, hci] at hcong
-        have hdvd := (ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).mp hcong
         have hmodP := (ZMod.intCast_eq_intCast_iff_dvd_sub _ _ P).mpr
-          ((Int.natCast_dvd_natCast.mpr hPm).trans hdvd)
-        have hcast : ∀ a : ℤ, Int.castRingHom (ZMod P) a = (a : ZMod P) := fun _ => rfl
-        have hpt : ((c + 1 : ℕ) : ZMod P) = Int.castRingHom (ZMod P) ((c : ℤ) + 1) := by
-          rw [hcast]; push_cast; rfl
-        dsimp only [g]; rw [← hcz, hpt, Polynomial.eval_map_apply]
-        simpa [hcast, Polynomial.eval_sub, Int.cast_sub, sub_eq_zero] using hmodP
+          ((Int.natCast_dvd_natCast.mpr hPm).trans
+            ((ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).mp hcong))
+        dsimp only [g]
+        rw [← hcz, show ((c + 1 : ℕ) : ZMod P) = Int.castRingHom (ZMod P) ((c : ℤ) + 1) by simp,
+          Polynomial.eval_map_apply]
+        simpa [Polynomial.eval_sub, Int.cast_sub, sub_eq_zero] using hmodP
     · rw [Fintype.card_coe, hpts_card]
-      have hd1 := shamirPoly_degree_lt desc.d c₁; have hd2 := shamirPoly_degree_lt desc.d c₂
-      have hsub : (shamirPoly desc.d c₁ - shamirPoly desc.d c₂).natDegree < threshold := by
-        rcases eq_or_ne (shamirPoly desc.d c₁ - shamirPoly desc.d c₂) 0 with h0 | hp
-        · simp [h0, w.hthreshold_pos]
-        · exact (Polynomial.natDegree_lt_iff_degree_lt hp).mpr
-            ((Polynomial.degree_sub_le _ _).trans_lt (max_lt
-              (by simpa [Nat.sub_add_cancel w.hthreshold_pos] using hd1)
-              (by simpa [Nat.sub_add_cancel w.hthreshold_pos] using hd2)))
-      exact (Polynomial.natDegree_map_le).trans_lt hsub
+      have hd1 := shamirPoly_degree_lt desc.d c₁
+      have hd2 := shamirPoly_degree_lt desc.d c₂
+      refine Polynomial.natDegree_map_le.trans_lt ?_
+      by_cases h0 : shamirPoly desc.d c₁ - shamirPoly desc.d c₂ = 0
+      · simp [h0, w.hthreshold_pos]
+      · exact (Polynomial.natDegree_lt_iff_degree_lt h0).mpr
+          ((Polynomial.degree_sub_le _ _).trans_lt (max_lt
+            (by simpa [Nat.sub_add_cancel w.hthreshold_pos] using hd1)
+            (by simpa [Nat.sub_add_cancel w.hthreshold_pos] using hd2)))
   intro j
   have hcoeff := congrArg (fun p : Polynomial (ZMod P) => p.coeff (j.val + 1)) hg0
   simp only [g, Polynomial.coeff_map, Polynomial.coeff_sub, Polynomial.coeff_zero, shamirPoly,
-    add_sub_add_left_eq_sub, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow] at hcoeff
-  have heval_sum : ∀ c : Fin (threshold - 1) → ZMod (w.p' * w.q'),
-      (∑ x : Fin (threshold - 1), if j.val + 1 = x.val + 1 then ((c x).val : ℤ) else 0) =
-        ((c j).val : ℤ) := fun c => by
-    rw [Finset.sum_eq_single j (fun x _ hxj => ite_eq_right fun h => hxj (Fin.ext (by omega)))
-      (fun hj' => absurd (Finset.mem_univ j) hj')]; simp
-  have hcast_apply : ∀ n : ℤ, Int.castRingHom (ZMod P) n = (n : ZMod P) := fun _ => rfl
-  simp only [hcast_apply] at hcoeff
-  rw [heval_sum c₁, heval_sum c₂, Int.cast_sub, sub_eq_zero] at hcoeff
+    add_sub_add_left_eq_sub, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow,
+    Nat.add_right_cancel_iff, ← Fin.ext_iff, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+    Int.coe_castRingHom, Int.cast_sub, sub_eq_zero] at hcoeff
   exact_mod_cast hcoeff
 
 private theorem shamirEvalMap_bijective {parties threshold : ℕ} {desc : RSADesc}
@@ -1172,157 +749,53 @@ private theorem shamirEvalMap_bijective {parties threshold : ℕ} {desc : RSADes
   rw [Nat.ModEq, Nat.mod_eq_of_lt (ZMod.val_lt _), Nat.mod_eq_of_lt (ZMod.val_lt _)] at hmmod
   simpa only [ZMod.natCast_zmod_val] using congrArg (Nat.cast (R := ZMod (w.p' * w.q'))) hmmod
 
-private theorem lt_two_pow_length_encNat (k : ℕ) : k < 2 ^ (encNat k).length := by
-  rw [Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len]
-  exact Nat.lt_size_self k
-
-private noncomputable def unifFinPos (M : ℕ) (hM : 0 < M) : PMF (Fin M) :=
-  @PMF.uniformOfFintype (Fin M) _ ⟨⟨0, hM⟩⟩
-
-private theorem unifFinPos_apply {M : ℕ} (hM : 0 < M) (j : Fin M) :
-    unifFinPos M hM j = (M : ℝ≥0∞)⁻¹ := by
-  simp [unifFinPos, PMF.uniformOfFintype_apply]
-
-private theorem sampleModNat_fiber_ge_div {W M : ℕ} [NeZero W] (hM : 0 < M) (j : Fin M) :
-    ((W / M : ℕ) : ℝ≥0∞) / (W : ℝ≥0∞) ≤
-      ((PMF.uniformOfFintype (Fin W)).map fun x : Fin W => x.val % M) j.val := by
-  let f : Fin (W / M) → Fin W := fun k => ⟨k.val * M + j.val, by
-    have hk1 : k.val + 1 ≤ W / M := k.isLt; have hj := j.isLt
-    have h1 : k.val * M + j.val < (k.val + 1) * M := by nlinarith
-    exact lt_of_lt_of_le (h1.trans_le (Nat.mul_le_mul_right M hk1)) (Nat.div_mul_le_self W M)⟩
-  have hf_inj : Function.Injective f := fun a b h => by
-    have hval := congrArg Fin.val h; simp only [f] at hval
-    exact Fin.ext (Nat.eq_of_mul_eq_mul_right hM (by omega))
-  have hcard : W / M ≤ (Finset.univ.filter fun x : Fin W => x.val % M = j.val).card := by
-    calc W / M = (Finset.univ : Finset (Fin (W / M))).card := (Finset.card_fin (W / M)).symm
-      _ = (Finset.univ.image f).card := (Finset.card_image_of_injective _ hf_inj).symm
-      _ ≤ (Finset.univ.filter fun x : Fin W => x.val % M = j.val).card := by
-        apply Finset.card_le_card; intro x hx
-        rcases Finset.mem_image.mp hx with ⟨k, _, rfl⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, f]
-        rw [mul_comm k.val M, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
+private theorem uniformZMod_map_val_apply {K : ℕ} [NeZero K] (a : ℕ) :
+    ((PMF.uniformOfFintype (ZMod K)).map ZMod.val) a = if a < K then (K : ℝ≥0∞)⁻¹ else 0 := by
   rw [PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, eq_comm (a := j.val),
-    Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  gcongr
-
-private theorem unifFinPos_map_val_apply {M : ℕ} (hM : 0 < M) (a : ℕ) :
-    ((unifFinPos M hM).map Fin.val) a = if a < M then (M : ℝ≥0∞)⁻¹ else 0 := by
-  rw [PMF.map_apply, tsum_fintype]
-  by_cases ha : a < M
-  · rw [Finset.sum_eq_single ⟨a, ha⟩ (fun b _ hb => by
-      simp [Fin.ext_iff] at hb; simp [show a ≠ b.val by omega])
-      (fun hb => absurd (Finset.mem_univ _) hb)]
-    simp [unifFinPos_apply, ha]
+  by_cases ha : a < K
+  · rw [Finset.sum_eq_single (a : ZMod K)
+        (fun b _ hb => by
+          have hne : a ≠ b.val := fun h => hb (by rw [h, ZMod.natCast_zmod_val])
+          simp [hne])
+        (fun hb => absurd (Finset.mem_univ _) hb)]
+    simp [PMF.uniformOfFintype_apply, ha, ZMod.val_natCast, Nat.mod_eq_of_lt ha]
   · rw [ite_eq_right (fun h => absurd h ha), Finset.sum_eq_zero]
-    intro b _; simp [show a ≠ b.val by omega]
+    intro b _
+    have hne : a ≠ b.val := by have := ZMod.val_lt b; omega
+    simp [hne]
 
-private theorem closeTo_sampleModNat_uniformFin (n M : ℕ) (hM : 0 < M) :
-    CloseTo (ProbComp.eval (ProbComp.sampleModNat (n + (encNat M).length) M))
-      ((unifFinPos M hM).map Fin.val) ((1 : ℝ≥0∞) / 2 ^ n) := by
-  set w := n + (encNat M).length; set W := 2 ^ w; set K := W / M
-  have hW_pos : 0 < W := pow_pos (by norm_num) w
-  have hMW : 2 ^ n * M ≤ W := by
-    have hm := lt_two_pow_length_encNat M
-    calc 2 ^ n * M ≤ 2 ^ n * 2 ^ (encNat M).length := Nat.mul_le_mul_left _ hm.le
-      _ = W := by simp [W, w, pow_add]
-  have heval : ProbComp.eval (ProbComp.sampleModNat w M) =
-      (PMF.uniformOfFintype (Fin W)).map fun x : Fin W => x.val % M := by
-    dsimp only [W]; exact ProbComp.eval_sampleModNat w M
-  rw [heval]
-  refine CloseTo.symm (closeTo_iff_tsum_tsub_le.mpr ?_)
-  let g := fun a : ℕ => ((unifFinPos M hM).map Fin.val) a -
-    ((PMF.uniformOfFintype (Fin W)).map fun x : Fin W => x.val % M) a
-  change ∑' a : ℕ, g a ≤ _
-  have htsum : (∑' a : ℕ, g a) = ∑ j : Fin M, ((M : ℝ≥0∞)⁻¹ -
-        ((PMF.uniformOfFintype (Fin W)).map fun x : Fin W => x.val % M) j.val) := by
-    rw [tsum_eq_sum (s := Finset.range M) fun a ha => by
-      simp only [g, unifFinPos_map_val_apply, show ¬ a < M by simpa using ha, ite_false,
-        zero_tsub]]
-    exact Finset.sum_bij (fun a ha => ⟨a, Finset.mem_range.mp ha⟩)
-      (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => congrArg Fin.val h)
-      (fun j _ => ⟨j.val, Finset.mem_range.mpr j.isLt, Fin.eta j j.isLt⟩)
-      fun a ha => by simp only [g, unifFinPos_map_val_apply, Finset.mem_range.mp ha, ↓reduceIte]
-  rw [htsum]
-  have hterm : ∀ j : Fin M,
-      (M : ℝ≥0∞)⁻¹ - ((PMF.uniformOfFintype (Fin W)).map fun x : Fin W => x.val % M) j.val ≤
-        (W : ℝ≥0∞)⁻¹ := by
-    intro j
-    have : NeZero W := ⟨hW_pos.ne'⟩
-    refine (tsub_le_tsub_left (sampleModNat_fiber_ge_div hM j) _).trans ?_
-    rw [tsub_le_iff_left, div_eq_mul_inv]
-    have hW_lt : W < (K + 1) * M := by rw [add_mul, one_mul]; exact Nat.lt_div_mul_add hM
-    have hWW0 : (W : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hW_pos.ne'
-    have hMinv : (M : ℝ≥0∞)⁻¹ ≤ ((K + 1 : ℕ) : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ := by
-      rw [← one_div, ENNReal.div_le_iff (Nat.cast_ne_zero.mpr hM.ne') (ENNReal.natCast_ne_top _)]
-      calc (1 : ℝ≥0∞) = (W : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ :=
-            (ENNReal.mul_inv_cancel hWW0 (ENNReal.natCast_ne_top _)).symm
-        _ ≤ (((K + 1 : ℕ) * M : ℕ) : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ := by gcongr
-        _ = ((K + 1 : ℕ) : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ * (M : ℝ≥0∞) := by push_cast; ring
-    calc (M : ℝ≥0∞)⁻¹ ≤ ((K + 1 : ℕ) : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ := hMinv
-      _ = (K : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ + (W : ℝ≥0∞)⁻¹ := by push_cast; ring
-  calc ∑ j : Fin M, ((M : ℝ≥0∞)⁻¹ -
-          ((PMF.uniformOfFintype (Fin W)).map fun x : Fin W => x.val % M) j.val)
-      ≤ ∑ _j : Fin M, (W : ℝ≥0∞)⁻¹ := Finset.sum_le_sum fun j _ => hterm j
-    _ = (M : ℝ≥0∞) * (W : ℝ≥0∞)⁻¹ := by simp
-    _ ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-      rw [← div_eq_mul_inv, ENNReal.div_le_iff (Nat.cast_ne_zero.mpr hW_pos.ne')
-        (ENNReal.natCast_ne_top _), one_div, mul_comm, ← div_eq_mul_inv,
-        ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by simp))]
-      exact_mod_cast (by simpa [mul_comm] using hMW : M * 2 ^ n ≤ W)
-
-private theorem unifFinPos_map_coe_int_apply {K : ℕ} (hK : 0 < K) (z : ℤ) :
-    ((unifFinPos K hK).map fun x : Fin K => (x.val : ℤ)) z =
-      if 0 ≤ z ∧ z < K then (K : ℝ≥0∞)⁻¹ else 0 := by
-  rw [PMF.map_apply, tsum_fintype]
-  by_cases hz : 0 ≤ z ∧ z < K
-  · rw [Finset.sum_eq_single ⟨z.natAbs, by omega⟩ (fun b _ hb => by
-      simp [Fin.ext_iff] at hb; simp [show z ≠ (b.val : ℤ) by omega])
-      (fun hb => absurd (Finset.mem_univ _) hb)]
-    have hzeq : z = ((⟨z.natAbs, by omega⟩ : Fin K).val : ℤ) := by
-      dsimp only; exact (Int.natAbs_of_nonneg hz.1).symm
-    split_ifs
-    exact unifFinPos_apply hK _
-  · rw [ite_eq_right hz, Finset.sum_eq_zero]
-    intro b _; have := b.isLt; simp [show z ≠ (b.val : ℤ) by omega]
-
-private theorem closeTo_uniformFin_m_div_four {parties threshold n : ℕ} {desc : RSADesc}
+private theorem closeTo_uniformZMod_m_div_four {parties threshold n : ℕ} {desc : RSADesc}
     (w : SafePrimeRSAWitness parties threshold desc) (hp' : 2 ^ n ≤ w.p') (hq' : 2 ^ n ≤ w.q')
-    (hm_pos : 0 < w.p' * w.q') (hM_pos : 0 < desc.modulus / 4) :
-    CloseTo ((unifFinPos (w.p' * w.q') hm_pos).map fun x => (x.val : ℤ))
-      ((unifFinPos (desc.modulus / 4) hM_pos).map fun x => (x.val : ℤ))
+    [NeZero (w.p' * w.q')] [NeZero (desc.modulus / 4)] :
+    CloseTo ((PMF.uniformOfFintype (ZMod (w.p' * w.q'))).map ZMod.val)
+      ((PMF.uniformOfFintype (ZMod (desc.modulus / 4))).map ZMod.val)
       ((2 : ℝ≥0∞) / 2 ^ n) := by
-  set m := w.p' * w.q'; set M := desc.modulus / 4
+  set m := w.p' * w.q'
+  set M := desc.modulus / 4
   have hN_eq : desc.modulus = 4 * m + (2 * w.p' + 2 * w.q' + 1) := by
-    rw [RSADesc.modulus, w.hp_eq, w.hq_eq]; ring
-  have hM_eq : M = m + (2 * w.p' + 2 * w.q' + 1) / 4 := by simp only [M, hN_eq]; omega
+    rw [RSADesc.modulus, w.hp_eq, w.hq_eq]
+    ring
+  have hM_eq : M = m + (2 * w.p' + 2 * w.q' + 1) / 4 := by
+    simp only [M, hN_eq]
+    omega
   have hm_le_M : m ≤ M := by omega
   rw [closeTo_iff_tsum_tsub_le]
-  let g := fun z : ℤ => ((unifFinPos m hm_pos).map fun x : Fin m => (x.val : ℤ)) z -
-    ((unifFinPos M hM_pos).map fun x : Fin M => (x.val : ℤ)) z
-  change ∑' z : ℤ, g z ≤ _
-  let rngZ : Finset ℤ := (Finset.range m).map Nat.castEmbedding
-  have htsum : (∑' z : ℤ, g z) = ∑ _j : Fin m, ((m : ℝ≥0∞)⁻¹ - (M : ℝ≥0∞)⁻¹) := by
-    rw [tsum_eq_sum (s := rngZ) fun z hz => by
-      have hz' : ¬ (0 ≤ z ∧ z < m) := fun ⟨h0, hm⟩ =>
-        hz (Finset.mem_map.mpr ⟨z.natAbs, Finset.mem_range.mpr (by omega), by
-          simp [Nat.castEmbedding]; omega⟩)
-      simp only [g, unifFinPos_map_coe_int_apply hm_pos]; rw [ite_eq_right hz', zero_tsub]]
-    refine (Finset.sum_bij (fun (j : Fin m) _ => (j.val : ℤ))
-      (fun j _ => Finset.mem_map.mpr ⟨j.val, Finset.mem_range.mpr j.isLt, rfl⟩)
-      (fun a _ b _ h => Fin.ext (by exact_mod_cast h))
-      (fun z hz => by
-        rcases Finset.mem_map.mp hz with ⟨a, ha, rfl⟩
-        exact ⟨⟨a, Finset.mem_range.mp ha⟩, Finset.mem_univ _, rfl⟩)
-      fun j _ => by
-        simp only [g, unifFinPos_map_coe_int_apply hm_pos, unifFinPos_map_coe_int_apply hM_pos]
-        have hj1 : 0 ≤ (j.val : ℤ) ∧ (j.val : ℤ) < m := ⟨by omega, by exact_mod_cast j.isLt⟩
-        have hj2 : 0 ≤ (j.val : ℤ) ∧ (j.val : ℤ) < M :=
-          ⟨by omega, by exact_mod_cast lt_of_lt_of_le j.isLt hm_le_M⟩
-        split_ifs; rfl).symm
-  rw [htsum, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
-  have hm0 : (m : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hm_pos.ne'
-  have hM0 : (M : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hM_pos.ne'
+  rw [tsum_eq_sum (s := Finset.range m) fun a ha => by
+    simp only [Finset.mem_range] at ha
+    rw [uniformZMod_map_val_apply, ite_eq_right ha, zero_tsub]]
+  have hsum : ∑ a ∈ Finset.range m,
+      (((PMF.uniformOfFintype (ZMod m)).map ZMod.val) a -
+        ((PMF.uniformOfFintype (ZMod M)).map ZMod.val) a) =
+      (m : ℝ≥0∞) * ((m : ℝ≥0∞)⁻¹ - (M : ℝ≥0∞)⁻¹) := by
+    calc ∑ a ∈ Finset.range m, _
+        = ∑ _a ∈ Finset.range m, ((m : ℝ≥0∞)⁻¹ - (M : ℝ≥0∞)⁻¹) :=
+          Finset.sum_congr rfl fun a ha => by
+            have ham : a < m := Finset.mem_range.mp ha
+            simp only [uniformZMod_map_val_apply, ham, lt_of_lt_of_le ham hm_le_M, ↓reduceIte]
+      _ = (m : ℝ≥0∞) * ((m : ℝ≥0∞)⁻¹ - (M : ℝ≥0∞)⁻¹) := by simp
+  rw [hsum]
+  have hm0 : (m : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne m)
+  have hM0 : (M : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne M)
   have hdiff : (m : ℝ≥0∞) * ((m : ℝ≥0∞)⁻¹ - (M : ℝ≥0∞)⁻¹) =
       ((M - m : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞)⁻¹ := by
     rw [ENNReal.mul_sub (fun _ _ => ENNReal.natCast_ne_top _),
@@ -1336,9 +809,9 @@ private theorem closeTo_uniformFin_m_div_four {parties threshold n : ℕ} {desc 
     div_eq_mul_inv, mul_right_comm, ← div_eq_mul_inv,
     ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by simp))]
   have hbound_nat : (M - m) * 2 ^ n ≤ 2 * M := by
-    have hr : M - m = (2 * w.p' + 2 * w.q' + 1) / 4 := by omega
     have hdiv : (2 * w.p' + 2 * w.q' + 1) / 4 ≤ w.p' + w.q' := by omega
-    calc (M - m) * 2 ^ n = 2 ^ n * ((2 * w.p' + 2 * w.q' + 1) / 4) := by rw [hr, mul_comm]
+    have hdiff_eq : M - m = (2 * w.p' + 2 * w.q' + 1) / 4 := by omega
+    calc (M - m) * 2 ^ n = 2 ^ n * ((2 * w.p' + 2 * w.q' + 1) / 4) := by rw [hdiff_eq, mul_comm]
       _ ≤ 2 ^ n * (w.p' + w.q') := Nat.mul_le_mul_left _ hdiv
       _ = 2 ^ n * w.p' + 2 ^ n * w.q' := by ring
       _ ≤ w.q' * w.p' + w.p' * w.q' := by gcongr
@@ -1346,148 +819,40 @@ private theorem closeTo_uniformFin_m_div_four {parties threshold n : ℕ} {desc 
       _ ≤ 2 * M := by gcongr
   have hbm : (2 : ℝ≥0∞) ^ n * ((M - m : ℕ) : ℝ≥0∞) ≤ 2 * (M : ℝ≥0∞) := by
     exact_mod_cast (by simpa [mul_comm] using hbound_nat : 2 ^ n * (M - m) ≤ 2 * M)
-  rw [mul_comm]; exact hbm
+  rw [mul_comm]
+  exact hbm
 
-private noncomputable def sampleModNatList (width modulus : ℕ) : ℕ → ProbComp (List ℕ)
-  | 0 => pure []
-  | k + 1 => do
-    let r ← ProbComp.sampleModNat width modulus
-    let rs ← sampleModNatList width modulus k
-    return r :: rs
-
-private theorem isPPTOn_sampleModNatList {α : Type} {enc : α ↪ List Bool}
-    {width modulus : α → ℕ}
-    (hwidth : ComputableInPolyTime width enc encUnary)
-    (hmodulus : ComputableInPolyTime modulus enc encNat) (k : ℕ) :
-    IsPPTOn enc (encList encNat) (fun a => sampleModNatList (width a) (modulus a) k) := by
-  induction k with
-  | zero => exact (ComputableInPolyTime.const ([] : List ℕ)).isPPTOn
-  | succ k ih =>
-    unfold sampleModNatList
-    refine (isPPTOn_sampleModNat hwidth hmodulus).bind_with ?_
-    refine (ih.preprocess (ComputableInPolyTime.fst enc encNat)).bind_with ?_
-    have hcons : ComputableInPolyTime
-        (fun p : (α × ℕ) × List ℕ => p.1.2 :: p.2)
-        (encProd (encProd enc encNat) (encList encNat)) (encList encNat) := by fun_prop
-    exact hcons.isPPTOn
-
-private noncomputable def uniformListZPMF (m : ℕ) [NeZero m] : ℕ → PMF (List ℤ)
-  | 0 => PMF.pure []
-  | k + 1 => do
-    let x ← (PMF.uniformOfFintype (Fin m)).map fun j : Fin m => (j.val : ℤ)
-    let xs ← uniformListZPMF m k
-    return x :: xs
-
-private theorem map_uniformOfFintype_fun_eq_uniformListZPMF (m k : ℕ) [NeZero m] :
-    (PMF.uniformOfFintype (Fin k → ZMod m)).map (List.ofFn ∘ fun f : Fin k → ZMod m =>
-        fun j : Fin k => ((f j).val : ℤ)) =
-      uniformListZPMF m k := by
-  induction k with
-  | zero =>
-    ext l
-    simp only [uniformListZPMF, PMF.map_apply, PMF.uniformOfFintype_apply]
-    cases l <;> simp
-  | succ k ih =>
-    let e : (Fin k.succ → ZMod m) ≃ Fin m × (Fin k → ZMod m) :=
-      { toFun := fun f => (⟨(f 0).val, ZMod.val_lt _⟩, Fin.tail f)
-        invFun := fun p => Fin.cons (p.1.val : ZMod m) p.2
-        left_inv := fun f => by
-          ext j
-          refine Fin.cases ?_ (fun i => by simp [Fin.tail]) j
-          simp
-        right_inv := fun p => by
-          ext
-          · simp [ZMod.val_natCast, Nat.mod_eq_of_lt p.1.isLt]
-          · rfl }
-    have he_unif : (PMF.uniformOfFintype (Fin k.succ → ZMod m)).map e =
-        PMF.uniformOfFintype (Fin m × (Fin k → ZMod m)) := by
-      ext ⟨a, b⟩
-      rw [PMF.map_apply, tsum_fintype,
-        Finset.sum_eq_single (e.symm (a, b))
-          (fun x _ hx => by
-            split_ifs with h
-            · exact absurd ((e.eq_symm_apply).mpr h.symm) hx
-            · rfl)
-          (fun h => absurd (Finset.mem_univ _) h)]
-      simp [PMF.uniformOfFintype_apply, Fintype.card_congr e]
-    have hcons : ∀ f : Fin k.succ → ZMod m,
-        (List.ofFn fun j => ((f j).val : ℤ)) =
-          ((e f).1.val : ℤ) :: List.ofFn fun j => (((e f).2 j).val : ℤ) := fun f => by
-      rw [List.ofFn_succ]; simp [e, Fin.tail]
-    have hlhs : (PMF.uniformOfFintype (Fin k.succ → ZMod m)).map
-          (List.ofFn ∘ fun f : Fin k.succ → ZMod m => fun j : Fin k.succ => ((f j).val : ℤ)) =
-        (PMF.uniformOfFintype (Fin m × (Fin k → ZMod m))).map
-          fun p => (p.1.val : ℤ) :: List.ofFn fun j => ((p.2 j).val : ℤ) := by
-      rw [← he_unif, PMF.map_comp]
-      congr 1; funext f; exact hcons f
-    have hprod : PMF.uniformOfFintype (Fin m × (Fin k → ZMod m)) =
-        (PMF.uniformOfFintype (Fin m)).bind fun x =>
-          (PMF.uniformOfFintype (Fin k → ZMod m)).map fun y => (x, y) := by
-      ext ⟨a, b⟩
-      simp only [PMF.uniformOfFintype_apply, PMF.bind_apply, PMF.map_apply,
-        Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, tsum_fintype]
-      rw [Finset.sum_eq_single a (fun x _ hx => by simp [hx.symm])
-          (fun h => absurd (Finset.mem_univ _) h),
-        Finset.sum_eq_single b (fun y _ hy => by simp [hy.symm])
-          (fun h => absurd (Finset.mem_univ _) h)]
-      simp only [ite_true]
-      rw [Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr (NeZero.ne m)))
-        (Or.inl (ENNReal.natCast_ne_top m))]
-    rw [hlhs, hprod, PMF.map_bind]
-    change _ = ((PMF.uniformOfFintype (Fin m)).map fun j : Fin m => (j.val : ℤ)).bind fun x =>
-      (uniformListZPMF m k).map (fun xs => x :: xs)
-    rw [← ih, PMF.bind_map]
-    congr 1; funext x
-    simp only [PMF.map_comp, Function.comp_def]
-
-private theorem closeTo_uniformListZPMF_sampleModNatList {parties threshold n : ℕ}
+private theorem closeTo_uniform_replicate_sampleModNat {parties threshold n : ℕ}
     {desc : RSADesc} (w : SafePrimeRSAWitness parties threshold desc)
     (hp' : 2 ^ n ≤ w.p') (hq' : 2 ^ n ≤ w.q') (k : ℕ) [NeZero (w.p' * w.q')] :
-    CloseTo (uniformListZPMF (w.p' * w.q') k)
-      ((ProbComp.eval (sampleModNatList (n + (encNat (desc.modulus / 4)).length)
-        (desc.modulus / 4) k)).map fun xs => xs.map Int.ofNat)
+    CloseTo
+      ((PMF.uniformOfFintype (Fin k → ZMod (w.p' * w.q'))).map
+        fun g => List.ofFn fun j => (g j).val)
+      (ProbComp.eval (OracleComp.replicate k
+        (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length) (desc.modulus / 4))))
       ((k : ℝ≥0∞) * ((3 : ℝ≥0∞) / 2 ^ n)) := by
   have hM_pos : 0 < desc.modulus / 4 := by
     have hN : 4 * (w.p' * w.q') ≤ desc.modulus := by
-      rw [RSADesc.modulus, w.hp_eq, w.hq_eq]; nlinarith
+      rw [RSADesc.modulus, w.hp_eq, w.hq_eq]
+      nlinarith
     exact lt_of_lt_of_le w.m_pos (by omega)
-  have hstep : CloseTo ((PMF.uniformOfFintype (Fin (w.p' * w.q'))).map fun x => (x.val : ℤ))
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
-        (desc.modulus / 4))).map Int.ofNat)
-      ((3 : ℝ≥0∞) / 2 ^ n) := by
-    have h1 := closeTo_uniformFin_m_div_four w hp' hq' w.m_pos hM_pos
-    have h2 := (closeTo_sampleModNat_uniformFin n (desc.modulus / 4) hM_pos).symm.map Int.ofNat
-    have h3 : (PMF.map Fin.val (unifFinPos (desc.modulus / 4) hM_pos)).map Int.ofNat =
-        (unifFinPos (desc.modulus / 4) hM_pos).map fun x => (x.val : ℤ) := by
-      rw [PMF.map_comp]; rfl
-    rw [h3] at h2
-    have h1' : unifFinPos (w.p' * w.q') w.m_pos = PMF.uniformOfFintype (Fin (w.p' * w.q')) := rfl
-    rw [h1'] at h1
-    refine (h1.trans h2).mono ?_
+  have : NeZero (desc.modulus / 4) := ⟨hM_pos.ne'⟩
+  have hwidth : n + (encNat (desc.modulus / 4)).length = (desc.modulus / 4).size + n := by
+    rw [Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len, add_comm]
+  have hstep2 : CloseTo ((PMF.uniformOfFintype (ZMod (desc.modulus / 4))).map ZMod.val)
+      (ProbComp.eval (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+        (desc.modulus / 4))) ((1 : ℝ≥0∞) / 2 ^ n) := by
+    rw [hwidth, ProbComp.eval_sampleModNat_eq_map_val, ProbComp.eval_map]
+    exact (closeTo_uniform_sampleModNat_residue (desc.modulus / 4) n).map ZMod.val
+  have hstep : CloseTo ((PMF.uniformOfFintype (ZMod (w.p' * w.q'))).map ZMod.val)
+      (ProbComp.eval (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+        (desc.modulus / 4))) ((3 : ℝ≥0∞) / 2 ^ n) := by
+    refine ((closeTo_uniformZMod_m_div_four w hp' hq').trans hstep2).mono ?_
     rw [← ENNReal.add_div, show (2 : ℝ≥0∞) + 1 = 3 by norm_num]
-  induction k with
-  | zero => simp [uniformListZPMF, sampleModNatList, CloseTo.refl]
-  | succ k ih =>
-    have hlhs : uniformListZPMF (w.p' * w.q') (k + 1) =
-        ((PMF.uniformOfFintype (Fin (w.p' * w.q'))).map fun j : Fin _ => (j.val : ℤ)).bind fun x =>
-          (uniformListZPMF (w.p' * w.q') k).map (fun xs => x :: xs) := rfl
-    have hrhs : ((ProbComp.eval (sampleModNatList (n + (encNat (desc.modulus / 4)).length)
-          (desc.modulus / 4) (k + 1))).map fun xs => xs.map Int.ofNat) =
-        ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
-            (desc.modulus / 4))).map Int.ofNat).bind fun x =>
-          ((ProbComp.eval (sampleModNatList (n + (encNat (desc.modulus / 4)).length)
-            (desc.modulus / 4) k)).map fun xs => xs.map Int.ofNat).map (fun xs => x :: xs) := by
-      simp only [sampleModNatList, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-        PMF.bind_map, PMF.map_comp, Function.comp_def]
-      congr 1; funext a
-      ext l
-      simp only [PMF.bind_apply, PMF.map_apply, PMF.pure_apply]
-      refine tsum_congr fun a_1 => ?_
-      rw [tsum_eq_single (a :: a_1) fun b hb => by simp [hb]]
-      by_cases hl : l = (a : ℤ) :: a_1.map Int.ofNat <;> simp [hl]
-    rw [hlhs, hrhs]
-    refine (hstep.bind fun x _ => ih.map (fun xs => x :: xs)).mono ?_
-    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+  have hiid := (hstep.iid k).map List.ofFn
+  rw [Probability.PMF.iid_map, Probability.PMF.iid_uniformOfFintype, PMF.map_comp,
+    ← ProbComp.eval_replicate_iid] at hiid
+  exact hiid
 
 /-! ### 4. Static-corruption ROM threshold EUF-CMA game -/
 
@@ -1541,14 +906,14 @@ private def signReqDecoder : Decoder (encProd encUnary encBits) :=
     else
       PMF.pure ([], st)
 
-/-- Static-corruption ROM EUF-CMA game for Shoup's `2Δ`-scaled threshold RSA
-(`[Shoup2000Threshold]`, EUROCRYPT 2000, §4.1–4.2, Theorem 1): draws `desc ← gen n`, runs
-`rawC ← A.corrupt n pk` (`rawC` valid with `< threshold` parties, without auxiliary state passed to
-`A.forge`), deals Shamir shares modulo `safePrimeM desc`, runs `A.forge` with adaptive ROM (`true`,
-mapping directly into `(ZMod N)ˣ`) and partial-signing (`false`, core protocol without verification
-keys or NIZK correctness proofs) oracles, and accepts iff `thresholdVerifyWord pk digest σ = true`
-on a message `msg` never submitted to any uncorrupted server (`!signed.contains msg`, matching Shoup
-when `|rawC| = threshold - 1` and weaker when `|rawC| < threshold - 1`). -/
+/-- Static-corruption, unverified-share, per-message-freshness ROM EUF-CMA game for the core
+Shoup `2Δ`-scaled threshold RSA scheme (a step toward `[Shoup2000Threshold]`, Theorem 1; `#5293`):
+draws `desc ← gen n`, runs `rawC ← A.corrupt n pk` (`rawC` valid with `< threshold` parties, no
+auxiliary state passed to `A.forge`), deals Shamir shares modulo `safePrimeM desc`, runs `A.forge`
+with adaptive `(ZMod N)ˣ`-valued ROM (`true`) and unverified partial-signing (`false`, omitting
+verification keys `VK_i` and Chaum–Pedersen NIZK proofs) oracles, and accepts iff
+`thresholdVerifyWord pk digest σ = true` on a message `msg` never submitted to any uncorrupted
+server (`!signed.contains msg`). -/
 @[expose] noncomputable def thresholdRSAEufCmaGame (gen : RSAGen) (parties threshold : ℕ)
     (A : ThresholdForger) (n : ℕ) : Game := do
   let desc ← gen n
@@ -1576,84 +941,138 @@ when `|rawC| = threshold - 1` and weaker when `|rawC| < threshold - 1`). -/
       return thresholdVerifyWord pk (digest : ZMod desc.modulus).val out.2 &&
         !signed.contains out.1
 
-/-- Static-corruption ROM EUF-CMA security for the core Shoup `2Δ`-scaled threshold RSA scheme
-(`[Shoup2000Threshold]`, EUROCRYPT 2000, §4.1–4.2, Theorem 1): every two-stage uniform PPT /
-oracle-PPT `ThresholdForger` wins `thresholdRSAEufCmaGame` with negligible probability for fixed
-`(parties, threshold)`, `(ZMod N)ˣ`-valued random oracle, and single-uncorrupted-query freshness,
-without the robustness verification-key / NIZK layer. -/
+/-- Static-corruption, unverified-share, per-message-freshness ROM EUF-CMA security predicate for
+the core Shoup `2Δ`-scaled threshold RSA scheme (a step toward `[Shoup2000Threshold]`, Theorem 1;
+omitted verification keys, NIZK proofs, threshold-quota freshness, stateful `corrupt → forge`, and
+`n`-dependent `(parties, threshold)` remain open under `#5293`). -/
 @[expose] def ThresholdRSASecure (gen : RSAGen) (parties threshold : ℕ) : Prop :=
   ∀ A : ThresholdForger, A.IsPPT →
     Negligible fun n => Game.succProbability (thresholdRSAEufCmaGame gen parties threshold A n)
 
 /-! ### 5. PPT reduction `thresholdRSAToUnitRSA` to `RSAUnitOneWay` -/
 
-private abbrev SimOracleCtx :=
-  ((ThresholdRSAPublicKey × ℕ) × (ℕ × ℕ)) × (List ℕ × (List ThresholdKeyShare × ℕ))
+private structure SimLookupVal where
+  idx : ℕ
+  rand : ℕ
+  digest : ℕ
 
-private abbrev SimEntry := List Bool × ((ℕ × ℕ) × ℕ)
+private enc_structure encSimLookupVal : SimLookupVal where
+  idx : encUnary, rand : encNat, digest : encNat
 
-private abbrev SimOracleState := Bool × List SimEntry
+private structure SimEntry where
+  msg : List Bool
+  val : SimLookupVal
 
-private def encSimEntry : SimEntry ↪ List Bool :=
-  encProd encBits (encProd (encProd encUnary encNat) encNat)
+private enc_structure encSimEntry : SimEntry where
+  msg : encBits, val : encSimLookupVal
 
-private def encSimOracleState : SimOracleState ↪ List Bool :=
-  encProd encBool (encList encSimEntry)
+private abbrev encSimEntryList : List SimEntry ↪ List Bool := encList encSimEntry
 
-private def encSimOracleCtx : SimOracleCtx ↪ List Bool :=
-  encProd (encProd (encProd encThresholdRSAPublicKey encNat) (encProd encUnary encUnary))
-    (encProd encUnaryList (encProd (encList encThresholdKeyShare) encUnary))
+private structure SimOracleState where
+  aborted : Bool
+  table : List SimEntry
+
+private enc_structure encSimOracleState : SimOracleState where
+  aborted : encBool, table : encSimEntryList
+
+private abbrev encKeyShareList : List ThresholdKeyShare ↪ List Bool :=
+  encList encThresholdKeyShare
+
+private structure SimOracleCtx where
+  pk : ThresholdRSAPublicKey
+  challenge : ℕ
+  secParam : ℕ
+  qBound : ℕ
+  rawC : List ℕ
+  simShares : List ThresholdKeyShare
+  jStar : ℕ
+
+private enc_structure encSimOracleCtx : SimOracleCtx where
+  pk : encThresholdRSAPublicKey, challenge : encNat, secParam : encUnary, qBound : encUnary,
+  rawC : encUnaryList, simShares : encKeyShareList, jStar : encUnary
 
 private def findKeyShareVal (shares : List ThresholdKeyShare) (i : ℕ) : ℤ :=
   ((shares.find? fun s => s.index == i).map ThresholdKeyShare.share).getD 0
 
-private noncomputable def simHashLookup (sampleUnit : ℕ → ℕ → ProbComp ℕ) (n N e y qBound jStar : ℕ)
-    (msg : List Bool) (table : List SimEntry) :
-    ProbComp (((ℕ × ℕ) × ℕ) × List SimEntry) :=
-  match table.find? fun entry => entry.1 == msg with
-  | some entry => pure (entry.2, table)
+private noncomputable def simHashLookup (sampleUnit : ℕ → ℕ → ProbComp ℕ)
+    (n N e y qBound jStar : ℕ) (msg : List Bool) (table : List SimEntry) :
+    ProbComp (SimLookupVal × List SimEntry) :=
+  match table.find? fun entry => entry.msg == msg with
+  | some entry => pure (entry.val, table)
   | none =>
     if qBound ≤ table.length then
-      pure (((0, 1 % N), 1 % N), table)
+      pure (⟨0, 1 % N, 1 % N⟩, table)
     else do
       let idx := table.length
       let r0 ← sampleUnit n N
       let r := unitOrOne N r0
       let rPow := powMod N r e
       let d := if idx == jStar then rPow * y % N else rPow
-      return (((idx, r), d), (msg, ((idx, r), d)) :: table)
+      let val : SimLookupVal := ⟨idx, r, d⟩
+      return (val, ⟨msg, val⟩ :: table)
 
 private noncomputable def simThresholdHandler (sampleUnit : ℕ → ℕ → ProbComp ℕ)
     (ctx : SimOracleCtx) (req : Bool × List Bool) (st : SimOracleState) :
     ProbComp (List Bool × SimOracleState) :=
-  let pk := ctx.1.1.1
-  let y := ctx.1.1.2
-  let n := ctx.1.2.1
-  let qBound := ctx.1.2.2
-  let rawC := ctx.2.1
-  let simShares := ctx.2.2.1
-  let jStar := ctx.2.2.2
-  if !(1 < pk.rsa.N) then pure ([], st)
-  else match req.1 with
-  | true => do
-    let (((_, _), d), tbl') ← simHashLookup sampleUnit n pk.rsa.N pk.rsa.e y qBound jStar req.2 st.2
-    return (encNat d, (st.1, tbl'))
-  | false =>
+  if !(1 < ctx.pk.rsa.N) then pure ([], st)
+  else if req.1 then do
+    let (lk, tbl') ← simHashLookup sampleUnit ctx.secParam ctx.pk.rsa.N ctx.pk.rsa.e
+      ctx.challenge ctx.qBound ctx.jStar req.2 st.table
+    return (encNat lk.digest, ⟨st.aborted, tbl'⟩)
+  else
     let (i, msg) := signReqDecoder.decode req.2
-    if i < pk.parties then
-      if st.1 then pure ([], st)
+    if i < ctx.pk.parties then
+      if st.aborted then pure ([], st)
       else do
-        let (((idx, r), d), tbl') ←
-          simHashLookup sampleUnit n pk.rsa.N pk.rsa.e y qBound jStar msg st.2
-        if rawC.contains i then
-          let sk : ThresholdKeyShare := ⟨i, findKeyShareVal simShares i⟩
-          return (encThresholdPartialSig (thresholdPartialSignWord pk sk d), (false, tbl'))
-        else if idx == jStar then
-          return ([], (true, tbl'))
+        let (lk, tbl') ← simHashLookup sampleUnit ctx.secParam ctx.pk.rsa.N ctx.pk.rsa.e
+          ctx.challenge ctx.qBound ctx.jStar msg st.table
+        if ctx.rawC.contains i then
+          let sk : ThresholdKeyShare := ⟨i, findKeyShareVal ctx.simShares i⟩
+          return (encThresholdPartialSig (thresholdPartialSignWord ctx.pk sk lk.digest),
+            ⟨false, tbl'⟩)
+        else if lk.idx == ctx.jStar then
+          return ([], ⟨true, tbl'⟩)
         else
-          let psig := thresholdSimPartialWord pk simShares d r i
-          return (encThresholdPartialSig psig, (false, tbl'))
+          let psig := thresholdSimPartialWord ctx.pk ctx.simShares lk.digest lk.rand i
+          return (encThresholdPartialSig psig, ⟨false, tbl'⟩)
     else pure ([], st)
+
+private noncomputable def simOracleRun
+    (forge : ℕ → List Bool → FunctionOracleComp Bool (List Bool × ThresholdRSASig))
+    (ctx : SimOracleCtx) : ProbComp ((List Bool × ThresholdRSASig) × SimOracleState) :=
+  let forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+    (ctx.pk, ctx.rawC.map fun c => ⟨c, findKeyShareVal ctx.simShares c⟩)
+  (OracleComp.interpret
+    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+      (simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N) ctx))
+    (forge ctx.secParam forgeInput)).run ⟨false, []⟩
+
+private noncomputable def simRunAndExtract
+    (forge : ℕ → List Bool → FunctionOracleComp Bool (List Bool × ThresholdRSASig))
+    (ctx : SimOracleCtx) : ProbComp ℕ := do
+  let ((msgStar, sigStar), st) ← simOracleRun forge ctx
+  if st.aborted then return 0
+  else do
+    let (lk, _) ← simHashLookup (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
+      ctx.secParam ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar msgStar st.table
+    if thresholdVerifyWord ctx.pk lk.digest sigStar && lk.idx == ctx.jStar then
+      return sigStar.value * BinaryGcd.modInv lk.rand ctx.pk.rsa.N % ctx.pk.rsa.N
+    else return 0
+
+private noncomputable def sampleSimCtx (parties threshold qC qD : ℕ)
+    (x : RSAInput) (rawC : ThresholdCoalition) : ProbComp SimOracleCtx := do
+  let pk : ThresholdRSAPublicKey := ⟨x.publicKey, parties, threshold⟩
+  let C' := extendCorruptList parties (threshold - 1) rawC.indices
+  let rawShares ← OracleComp.replicate (threshold - 1)
+    (ProbComp.sampleModNat (x.secParam + (encNat (x.publicKey.N / 4)).length) (x.publicKey.N / 4))
+  let simShares : List ThresholdKeyShare := (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
+  let corruptedShares : List ThresholdKeyShare :=
+    rawC.indices.map fun c => ⟨c, findKeyShareVal simShares c⟩
+  let forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+    (pk, corruptedShares)
+  let qBound := qC * (x.secParam + forgeInput.length + 2) ^ qD + 1
+  let jStar ← ProbComp.sampleDyadicIndex qBound
+  return ⟨pk, x.challenge.val, x.secParam, qBound, rawC.indices, simShares, jStar⟩
 
 /-- Strict PPT reduction `thresholdRSAToUnitRSA` from a static-corruption `ThresholdForger` `A` to
 an `RSAInverter` solving `rsaUnitInversionGame`: given `(n, rsaPk, y)`, guesses a target random
@@ -1665,69 +1084,38 @@ noncomputable def thresholdRSAToUnitRSA (parties threshold qC qD : ℕ) (A : Thr
     if rsaPk.N ≤ 1 then
       return ⟨0, y.pos⟩
     else
-      let pk : ThresholdRSAPublicKey := ⟨rsaPk, parties, threshold⟩
-      let rawC ← A.corrupt n pk
+      let rawC ← A.corrupt n ⟨rsaPk, parties, threshold⟩
       if !(rawC.indices.Nodup && rawC.indices.all (· < parties) &&
           rawC.indices.length < threshold) then
         return ⟨0, y.pos⟩
       else
-        let C' := padCoalition parties (threshold - 1) rawC.indices
-        let rawShares ← sampleModNatList (n + (encNat (rsaPk.N / 4)).length) (rsaPk.N / 4)
-          (threshold - 1)
-        let simShares : List ThresholdKeyShare :=
-          (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
-        let corruptedShares : List ThresholdKeyShare :=
-          rawC.indices.map fun c => ⟨c, findKeyShareVal simShares c⟩
-        let forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-          (pk, corruptedShares)
-        let qBound := qC * (n + forgeInput.length + 2) ^ qD + 1
-        let jStar ← ProbComp.sampleDyadicIndex qBound
-        let ctx : SimOracleCtx := (((pk, y.val), (n, qBound)), (rawC.indices, simShares, jStar))
-        let ((msgStar, sigStar), (aborted, tbl)) ← (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
-              ctx))
-          (A.forge n forgeInput)).run (false, [])
-        if aborted then
-          return ⟨0, y.pos⟩
-        else do
-          let (((idx, rStar), dStar), _) ← simHashLookup
-            (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
-            n rsaPk.N rsaPk.e y.val qBound jStar msgStar tbl
-          if thresholdVerifyWord pk dStar sigStar && idx == jStar then
-            return ⟨sigStar.value * BinaryGcd.modInv rStar rsaPk.N % rsaPk.N,
-              Nat.mod_lt _ y.pos⟩
-          else
-            return ⟨0, y.pos⟩
+        let ctx ← sampleSimCtx parties threshold qC qD ⟨n, rsaPk, y⟩ rawC
+        let ans ← simRunAndExtract A.forge ctx
+        return ⟨ans % rsaPk.N, Nat.mod_lt _ y.pos⟩
 
+attribute [local fun_prop] computableInPolyTime_unitOrOne isPPTOn_sampleModNat
+  isPPTOn_sampleDyadicIndex
+
+@[local fun_prop]
 private theorem computableInPolyTime_unaryPowConst {α : Type} {enc : α ↪ List Bool}
     {f : α → ℕ} (hf : ComputableInPolyTime f enc encUnary) (k : ℕ) :
     ComputableInPolyTime (fun a => f a ^ k) enc encUnary := by
   induction k with
-  | zero => simp only [pow_zero]; exact ComputableInPolyTime.const 1
+  | zero =>
+    simp only [pow_zero]
+    exact ComputableInPolyTime.const 1
   | succ k ih =>
-    have hstep : (fun a => f a ^ (k + 1)) = (fun a => f a ^ k * f a) :=
-      funext fun a => pow_succ (f a) k
-    rw [hstep]
-    exact ComputableInPolyTime.unary_mul.comp (ih.prod hf)
+    simpa only [pow_succ] using ComputableInPolyTime.unary_mul' ih hf
 
+@[local fun_prop]
 private theorem computableInPolyTime_findKeyShareVal {α : Type} {enc : α ↪ List Bool}
     {shares : α → List ThresholdKeyShare} {i : α → ℕ}
     (hs : ComputableInPolyTime shares enc (encList encThresholdKeyShare))
     (hi : ComputableInPolyTime i enc encUnary) :
     ComputableInPolyTime (fun a => findKeyShareVal (shares a) (i a)) enc encIntBin := by
-  unfold findKeyShareVal
-  have hfind : ComputableInPolyTime (fun a => (shares a).find? fun s => s.index == i a)
-      enc (encSilentOption encThresholdKeyShare) := by
-    apply ComputableInPolyTime.findWithInput hs
-    fun_prop
-  have helim := ComputableInPolyTime.optionElimWithInput
-    (body := fun _ (s : ThresholdKeyShare) => s.share) hfind (ComputableInPolyTime.const (0 : ℤ))
-    (by fun_prop : ComputableInPolyTime (fun q : α × ThresholdKeyShare => q.2.share)
-      (encProd enc encThresholdKeyShare) encIntBin)
-  refine helim.of_enc_eq fun a => ?_
-  cases h : (shares a).find? fun s => s.index == i a <;> rfl
+  realize_ppt [findKeyShareVal]
 
+@[local fun_prop]
 private theorem isPPTOn_simHashLookup {α : Type} {enc : α ↪ List Bool}
     {n N e y qBound jStar : α → ℕ} {msg : α → List Bool} {table : α → List SimEntry}
     (hn : ComputableInPolyTime n enc encUnary)
@@ -1738,141 +1126,10 @@ private theorem isPPTOn_simHashLookup {α : Type} {enc : α ↪ List Bool}
     (hj : ComputableInPolyTime jStar enc encUnary)
     (hmsg : ComputableInPolyTime msg enc encBits)
     (htbl : ComputableInPolyTime table enc (encList encSimEntry)) :
-    IsPPTOn enc (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry))
+    IsPPTOn enc (encProd encSimLookupVal (encList encSimEntry))
       (fun a => simHashLookup (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
         (n a) (N a) (e a) (y a) (qBound a) (jStar a) (msg a) (table a)) := by
-  have hfind : ComputableInPolyTime (fun a => (table a).find? fun entry => entry.1 == msg a)
-      enc (encSilentOption encSimEntry) := by
-    apply ComputableInPolyTime.findWithInput htbl
-    exact (ComputableInPolyTime.snd _ _).fst'.beq (hmsg.comp (ComputableInPolyTime.fst _ _))
-  have hhas : ComputableInPolyTime
-      (fun a => ((table a).find? fun entry => entry.1 == msg a).isSome) enc encBool :=
-    ComputableInPolyTime.optionIsSome hfind
-  have hsome_det : ComputableInPolyTime
-      (fun a => (((table a).find? fun entry => entry.1 == msg a).elim ((0, 0), 0)
-        (fun e : SimEntry => e.2), table a))
-      enc (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)) := by
-    have hval := ComputableInPolyTime.optionElimWithInput (body := fun _ (e : SimEntry) => e.2)
-      hfind (.const ((0, 0), 0)) (ComputableInPolyTime.snd _ _).snd'
-    exact hval.prod htbl
-  have hlen : ComputableInPolyTime (fun a => (table a).length) enc encUnary :=
-    (ComputableInPolyTime.length encSimEntry).comp htbl
-  have hge : ComputableInPolyTime (fun a => decide (qBound a ≤ (table a).length)) enc encBool :=
-    ComputableInPolyTime.unary_le.comp (hq.prod hlen)
-  have hover : ComputableInPolyTime (fun a => (((0, 1 % N a), 1 % N a), table a)) enc
-      (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)) := by
-    have h1N := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 1) hN
-    exact ((ComputableInPolyTime.const 0).prod h1N |>.prod h1N).prod htbl
-  have hw : ComputableInPolyTime (fun a => n a + (encNat (N a)).length) enc encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      (hn.prod ((ComputableInPolyTime.encoding_length encNat).comp hN))
-  have hsamp := isPPTOn_sampleModNat hw hN
-  have hres : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        let r := unitOrOne (N p.1) p.2
-        let rPow := powMod (N p.1) r (e p.1)
-        let d := if (table p.1).length == jStar p.1 then rPow * y p.1 % N p.1 else rPow
-        ((((table p.1).length, r), d), (msg p.1, (((table p.1).length, r), d)) :: table p.1))
-      (encProd enc encNat)
-      (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)) := by
-    have hp1 : ComputableInPolyTime (fun p : α × ℕ => p.1) (encProd enc encNat) enc := by
-      fun_prop
-    have hr0 : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd enc encNat) encNat := by
-      fun_prop
-    have hr := computableInPolyTime_unitOrOne (hN.comp hp1) hr0
-    have hrPow := computableInPolyTime_powMod (hN.comp hp1) hr (he.comp hp1)
-    have hd_then := ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hrPow (hy.comp hp1)) (hN.comp hp1)
-    have hd := ComputableInPolyTime.ite
-      (ComputableInPolyTime.beq (hlen.comp hp1) (hj.comp hp1)) hd_then hrPow
-    have hval := ((hlen.comp hp1).prod hr).prod hd
-    have hentry := (hmsg.comp hp1).prod hval
-    have hcons := (ComputableInPolyTime.cons encSimEntry).comp (hentry.prod (htbl.comp hp1))
-    exact hval.prod hcons
-  have hnone := IsPPTOn.cond hge hover.isPPTOn (hsamp.map_with (f := fun a r0 =>
-      let r := unitOrOne (N a) r0
-      let rPow := powMod (N a) r (e a)
-      let d := if (table a).length == jStar a then rPow * y a % N a else rPow
-      ((((table a).length, r), d), (msg a, (((table a).length, r), d)) :: table a)) hres)
-  refine (IsPPTOn.cond hhas hsome_det.isPPTOn hnone).congr fun a => ?_
-  unfold simHashLookup
-  cases h : (table a).find? fun entry => entry.1 == msg a <;> simp
-
-private theorem computableInPolyTime_simThresholdFalsePost :
-    ComputableInPolyTime
-      (fun x : (SimOracleCtx × (Bool × List Bool) × SimOracleState) ×
-          (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-        let i := (signReqDecoder.decode x.1.2.1.2).1
-        if x.1.1.2.1.contains i then
-          (encThresholdPartialSig (thresholdPartialSignWord x.1.1.1.1.1
-            ⟨i, findKeyShareVal x.1.1.2.2.1 i⟩ x.2.1.2), (false, x.2.2))
-        else if x.2.1.1.1 == x.1.1.2.2.2 then ([], (true, x.2.2))
-        else (encThresholdPartialSig (thresholdSimPartialWord x.1.1.1.1.1 x.1.1.2.2.1
-          x.2.1.2 x.2.1.1.2 i), (false, x.2.2)))
-      (encProd (encHandlerCall encSimOracleCtx encBool encSimOracleState)
-        (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)))
-      (encProd encBits encSimOracleState) := by
-  let E := encHandlerCall encSimOracleCtx encBool encSimOracleState
-  let E2 := encProd E (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry))
-  have hq : ComputableInPolyTime (fun x : _ => x.1) E2 E := by fun_prop
-  have hr : ComputableInPolyTime (fun x : _ => x.2) E2
-      (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)) := by fun_prop
-  have hpk : ComputableInPolyTime (fun x => x.1.1.1.1.1) E2 encThresholdRSAPublicKey := by fun_prop
-  have hrawC : ComputableInPolyTime (fun x => x.1.1.2.1) E2 encUnaryList := by fun_prop
-  have hsh : ComputableInPolyTime (fun x => x.1.1.2.2.1) E2 (encList encThresholdKeyShare) := by
-    fun_prop
-  have hj : ComputableInPolyTime (fun x => x.1.1.2.2.2) E2 encUnary := by fun_prop
-  have hi := (signReqDecoder.computableInPolyTime.comp
-    (by fun_prop : ComputableInPolyTime (fun x => x.1.2.1.2) E2 encBits)).fst'
-  have hcont : ComputableInPolyTime
-      (fun x => x.1.1.2.1.contains (signReqDecoder.decode x.1.2.1.2).1) E2 encBool := by
-    have heq : (fun x : (SimOracleCtx × (Bool × List Bool) × SimOracleState) ×
-          (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-        x.1.1.2.1.contains (signReqDecoder.decode x.1.2.1.2).1) =
-        (fun x => x.1.1.2.1.any fun a => a == (signReqDecoder.decode x.1.2.1.2).1) := by
-      funext x; exact Bool.eq_iff_iff.mpr (by simp)
-    rw [heq]
-    exact ComputableInPolyTime.anyWithInput hrawC
-      ((ComputableInPolyTime.snd _ _).beq (hi.comp (ComputableInPolyTime.fst _ _)))
-  have hsk := encThresholdKeyShare_mk_polyTime hi (computableInPolyTime_findKeyShareVal hsh hi)
-  have hb_psig := ComputableInPolyTime.encoding_comp
-    (computableInPolyTime_thresholdPartialSignWord.comp (hpk.prod (hsk.prod hr.fst'.snd')))
-  have hb_spsig := ComputableInPolyTime.encoding_comp
-    (computableInPolyTime_thresholdSimPartialWord.comp
-      (hpk.prod (hsh.prod (hr.fst'.snd'.prod (hr.fst'.fst'.snd'.prod hi)))))
-  have hthen1 : ComputableInPolyTime (fun x =>
-      (encThresholdPartialSig (thresholdPartialSignWord x.1.1.1.1.1
-        ⟨(signReqDecoder.decode x.1.2.1.2).1,
-          findKeyShareVal x.1.1.2.2.1 (signReqDecoder.decode x.1.2.1.2).1⟩ x.2.1.2),
-        (false, x.2.2))) E2 (encProd encBits encSimOracleState) :=
-    hb_psig.prod ((ComputableInPolyTime.const false).prod hr.snd')
-  have hthen2 : ComputableInPolyTime (fun x => (([] : List Bool), (true, x.2.2))) E2
-      (encProd encBits encSimOracleState) :=
-    (ComputableInPolyTime.const ([] : List Bool)).prod
-      ((ComputableInPolyTime.const true).prod hr.snd')
-  have helse2 : ComputableInPolyTime (fun x =>
-      (encThresholdPartialSig (thresholdSimPartialWord x.1.1.1.1.1 x.1.1.2.2.1
-        x.2.1.2 x.2.1.1.2 (signReqDecoder.decode x.1.2.1.2).1), (false, x.2.2))) E2
-      (encProd encBits encSimOracleState) :=
-    hb_spsig.prod ((ComputableInPolyTime.const false).prod hr.snd')
-  exact ComputableInPolyTime.ite hcont hthen1
-    (ComputableInPolyTime.ite (ComputableInPolyTime.beq hr.fst'.fst'.fst' hj) hthen2 helse2)
-
-private theorem computableInPolyTime_simTruePost :
-    ComputableInPolyTime
-      (fun p : (SimOracleCtx × (Bool × List Bool) × SimOracleState) ×
-          (((ℕ × ℕ) × ℕ) × List SimEntry) => (encNat p.2.1.2, (p.1.2.2.1, p.2.2)))
-      (encProd (encHandlerCall encSimOracleCtx encBool encSimOracleState)
-        (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)))
-      (encProd encBits encSimOracleState) := by
-  let E := encHandlerCall encSimOracleCtx encBool encSimOracleState
-  let EP := encProd E (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry))
-  have hencN := ComputableInPolyTime.encoding_comp (by fun_prop :
-    ComputableInPolyTime (fun p : (SimOracleCtx × (Bool × List Bool) × SimOracleState) ×
-      (((ℕ × ℕ) × ℕ) × List SimEntry) => p.2.1.2) EP encNat)
-  have hab : ComputableInPolyTime (fun p : (SimOracleCtx × (Bool × List Bool) × SimOracleState) ×
-      (((ℕ × ℕ) × ℕ) × List SimEntry) => p.1.2.2.1) EP encBool := by fun_prop
-  exact hencN.prod (hab.prod (by fun_prop))
+  realize_ppt [simHashLookup]
 
 private theorem isPPTOn_simThresholdHandler :
     IsPPTOn (encHandlerCall encSimOracleCtx encBool encSimOracleState)
@@ -1880,82 +1137,26 @@ private theorem isPPTOn_simThresholdHandler :
       (fun ⟨ctx, req, st⟩ =>
         simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
           ctx req st) := by
-  let E := encHandlerCall encSimOracleCtx encBool encSimOracleState
-  have hop : ComputableInPolyTime (fun q : SimOracleCtx × (Bool × List Bool) × SimOracleState =>
-      q.2.1.1) E encBool := by fun_prop
-  have hpay : ComputableInPolyTime (fun q : SimOracleCtx × (Bool × List Bool) × SimOracleState =>
-      q.2.1.2) E encBits := by fun_prop
-  have hab : ComputableInPolyTime (fun q : SimOracleCtx × (Bool × List Bool) × SimOracleState =>
-      q.2.2.1) E encBool := by fun_prop
-  have htbl : ComputableInPolyTime (fun q : SimOracleCtx × (Bool × List Bool) × SimOracleState =>
-      q.2.2.2) E (encList encSimEntry) := by fun_prop
-  have hpk : ComputableInPolyTime (fun q : SimOracleCtx × (Bool × List Bool) × SimOracleState =>
-      q.1.1.1.1) E encThresholdRSAPublicKey := by fun_prop
-  have hN := encRSAPublicKey_N_polyTime (encThresholdRSAPublicKey_rsa_polyTime hpk)
-  have he := encRSAPublicKey_e_polyTime (encThresholdRSAPublicKey_rsa_polyTime hpk)
-  have hpar := encThresholdRSAPublicKey_parties_polyTime hpk
-  have hy : ComputableInPolyTime (fun q => q.1.1.1.2) E encNat := by fun_prop
-  have hn : ComputableInPolyTime (fun q => q.1.1.2.1) E encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun q => q.1.1.2.2) E encUnary := by fun_prop
-  have hj : ComputableInPolyTime (fun q => q.1.2.2.2) E encUnary := by fun_prop
-  have htrue := (isPPTOn_simHashLookup hn hN he hy hq hj hpay htbl).map_with
-      (f := fun q r => (encNat r.1.2, (q.2.2.1, r.2))) computableInPolyTime_simTruePost
-  have hdec := signReqDecoder.computableInPolyTime.comp hpay
-  have hret_false := (isPPTOn_simHashLookup hn hN he hy hq hj hdec.snd' htbl).map_with
-    (f := fun q res =>
-      let i := (signReqDecoder.decode q.2.1.2).1
-      if q.1.2.1.contains i then
-        (encThresholdPartialSig (thresholdPartialSignWord q.1.1.1.1
-          ⟨i, findKeyShareVal q.1.2.2.1 i⟩ res.1.2), (false, res.2))
-      else if res.1.1.1 == q.1.2.2.2 then ([], (true, res.2))
-      else (encThresholdPartialSig (thresholdSimPartialWord q.1.1.1.1 q.1.2.2.1
-        res.1.2 res.1.1.2 i), (false, res.2)))
-    computableInPolyTime_simThresholdFalsePost
-  have hnoop : IsPPTOn E (encProd encBits encSimOracleState)
-      (fun q => pure (([], q.2.2) : List Bool × SimOracleState)) :=
-    ((ComputableInPolyTime.const ([] : List Bool)).prod (hab.prod htbl)).isPPTOn
-  have hfalse := IsPPTOn.cond (ComputableInPolyTime.unary_lt' hdec.fst' hpar)
-    (IsPPTOn.cond hab hnoop hret_false) hnoop
-  have hN1_ctx : ComputableInPolyTime (fun q : SimOracleCtx × (Bool × List Bool) × SimOracleState =>
-      decide (¬ 1 < q.1.1.1.1.rsa.N)) E encBool :=
-    ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.binary_lt' (.const 1) hN)
-  refine (IsPPTOn.cond hN1_ctx hnoop (IsPPTOn.cond hop htrue hfalse)).congr fun q => ?_
-  rcases q with ⟨ctx, ⟨op, pay⟩, st⟩
-  apply congrArg ProbComp.eval; dsimp only [Function.comp_apply]
-  by_cases hN1 : 1 < ctx.1.1.1.rsa.N
-  · unfold simThresholdHandler; dsimp only
-    simp only [hN1, not_true_eq_false, decide_false, decide_true, Bool.not_true,
-      Bool.false_eq_true, ↓reduceIte]
-    cases op
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      by_cases hpar : (signReqDecoder.decode pay).1 < ctx.1.1.1.parties
-      · simp only [hpar, ↓reduceIte]
-        by_cases hab : st.1
-        · simp [hab]
-        · simp only [hab, Bool.false_eq_true, ↓reduceIte, ← bind_pure_comp,
-            List.contains_iff_mem, beq_iff_eq, decide_eq_true_eq]
-          congr 1; funext res; split_ifs <;> rfl
-      · simp [hpar]
-    · simp [← bind_pure_comp]
-  · simp [simThresholdHandler, hN1]
+  have hdec := signReqDecoder.computableInPolyTime
+  realize_ppt [simThresholdHandler]
 
 private theorem encSimEntry_length_le {N qB : ℕ} (e : SimEntry)
-    (hq : e.2.1.1 ≤ qB) (hr : e.2.1.2 ≤ N) (hd : e.2.2 ≤ N) :
-    (encSimEntry e).length ≤ 2 * e.1.length + 4 * qB + 3 * (encNat N).length + 4 := by
-  have h1 : (encNat e.2.1.2).length ≤ (encNat N).length := length_encNat_mono hr
-  have h2 : (encNat e.2.2).length ≤ (encNat N).length := length_encNat_mono hd
-  enc_len [encSimEntry]
+    (hq : e.val.idx ≤ qB) (hr : e.val.rand ≤ N) (hd : e.val.digest ≤ N) :
+    (encSimEntry e).length ≤ 2 * e.msg.length + 4 * qB + 3 * (encNat N).length + 4 := by
+  have h1 : (encNat e.val.rand).length ≤ (encNat N).length := length_encNat_mono hr
+  have h2 : (encNat e.val.digest).length ≤ (encNat N).length := length_encNat_mono hd
+  enc_len [encSimEntry_apply, encSimEntryFields, encSimLookupVal_apply, encSimLookupValFields]
 
 private theorem simHashLookup_support_props {n N e y qBound jStar : ℕ} (hN : 1 < N)
     {msg : List Bool} {table : List SimEntry}
     (hinv : table.length ≤ qBound ∧
-      ∀ ent ∈ table, ent.2.1.1 ≤ qBound ∧ ent.2.1.2 < N ∧ ent.2.2 < N)
-    {res : ((ℕ × ℕ) × ℕ) × List SimEntry}
+      ∀ ent ∈ table, ent.val.idx ≤ qBound ∧ ent.val.rand < N ∧ ent.val.digest < N)
+    {res : SimLookupVal × List SimEntry}
     (hsupp : res ∈ (ProbComp.eval (simHashLookup (fun k N =>
       ProbComp.sampleModNat (k + (encNat N).length) N) n N e y qBound jStar msg table)).support) :
-    res.1.1.1 ≤ qBound ∧ res.1.1.2 < N ∧ res.1.2 < N ∧
-      (res.2 = table ∨ (res.2 = (msg, res.1) :: table ∧ res.2.length ≤ qBound ∧
-        ∀ ent ∈ res.2, ent.2.1.1 ≤ qBound ∧ ent.2.1.2 < N ∧ ent.2.2 < N)) := by
+    res.1.idx ≤ qBound ∧ res.1.rand < N ∧ res.1.digest < N ∧
+      (res.2 = table ∨ (res.2 = ⟨msg, res.1⟩ :: table ∧ res.2.length ≤ qBound ∧
+        ∀ ent ∈ res.2, ent.val.idx ≤ qBound ∧ ent.val.rand < N ∧ ent.val.digest < N)) := by
   unfold simHashLookup at hsupp
   split at hsupp
   · next ent h =>
@@ -1970,533 +1171,180 @@ private theorem simHashLookup_support_props {n N e y qBound jStar : ℕ} (hN : 1
     · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind, Set.mem_iUnion,
         PMF.support_pure, Set.mem_singleton_iff] at hsupp
       rcases hsupp with ⟨r0, hr0, rfl⟩
-      have hr0_lt : r0 < N := by
-        simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.support_map, Set.mem_image] at hr0
-        rcases hr0 with ⟨x, _, rfl⟩
-        exact Nat.mod_lt _ (by omega)
+      have hr0_lt : r0 < N := ProbComp.lt_of_mem_support_sampleModNat (by omega) hr0
       have hr_lt : unitOrOne N r0 < N := by
-        unfold unitOrOne; split_ifs <;> omega
+        unfold unitOrOne
+        split_ifs <;> omega
       have hd_lt : (if table.length == jStar then powMod N (unitOrOne N r0) e * y % N
           else powMod N (unitOrOne N r0) e) < N := by
         split_ifs
         · exact Nat.mod_lt _ (by omega)
-        · rw [powMod_of_ne_zero (by omega)]; exact Nat.mod_lt _ (by omega)
+        · rw [powMod_of_ne_zero (by omega)]
+          exact Nat.mod_lt _ (by omega)
       refine ⟨by dsimp only; omega, hr_lt, hd_lt, Or.inr ⟨rfl, by simp; omega, fun ent hent => ?_⟩⟩
       rcases List.mem_cons.mp hent with rfl | hmem
       · exact ⟨by dsimp only; omega, hr_lt, hd_lt⟩
       · exact hinv.2 ent hmem
 
-private theorem thresholdSimPartialWord_value_lt (pk : ThresholdRSAPublicKey)
-    (shares : List ThresholdKeyShare) (digest u i : ℕ) (hN : 0 < pk.rsa.N) :
-    (thresholdSimPartialWord pk shares digest u i).value < pk.rsa.N := by
-  unfold thresholdSimPartialWord
-  dsimp only
-  have hstep : ∀ (acc : ℕ) (l : List ThresholdKeyShare), acc < pk.rsa.N →
-      (l.foldl (thresholdSimPartialStep pk (shares.map ThresholdKeyShare.index) digest i)
-        acc) < pk.rsa.N := by
-    intro acc l hacc
-    induction l generalizing acc with
-    | nil => exact hacc
-    | cons s tl ih =>
-      apply ih
-      unfold thresholdSimPartialStep
-      rw [ite_eq_right hN.ne']
-      exact Nat.mod_lt _ hN
-  apply hstep
-  rw [ite_eq_right hN.ne']
-  exact Nat.mod_lt _ hN
-
-private theorem encThresholdPartialSig_length_eq (s : ThresholdPartialSig) :
-    (encThresholdPartialSig s).length =
-      2 * s.index + 1 + (encNat s.value).length := by
-  simp only [encThresholdPartialSig_apply, length_encProd, encUnary_apply,
-    List.length_replicate, encThresholdPartialSigFields]
-
 private theorem simStateStep_length_le (ctx : SimOracleCtx) (req : Bool × List Bool)
-    (st : SimOracleState) {msg : List Bool} {b' : Bool} {v r d : ℕ} {tbl' : List SimEntry}
+    (st : SimOracleState) {msg : List Bool} {b' : Bool} {lk : SimLookupVal} {tbl' : List SimEntry}
     (hmsg : msg.length ≤ req.2.length)
-    (htbl : tbl' = st.2 ∨ (tbl' = (msg, ((v, r), d)) :: st.2 ∧ tbl'.length ≤ ctx.1.2.2 ∧
-      ∀ ent ∈ tbl', ent.2.1.1 ≤ ctx.1.2.2 ∧ ent.2.1.2 < ctx.1.1.1.rsa.N ∧
-        ent.2.2 < ctx.1.1.1.rsa.N))
-    (hv : v ≤ ctx.1.2.2) (hr : r < ctx.1.1.1.rsa.N) (hd : d < ctx.1.1.1.rsa.N) :
-    (encSimOracleState (b', tbl')).length ≤ (encSimOracleState st).length +
-      (4 * req.2.length + 8 * ctx.1.2.2 + 6 * (encNat ctx.1.1.1.rsa.N).length +
-        2 * ctx.1.1.1.parties + 16) := by
+    (htbl : tbl' = st.table ∨ (tbl' = ⟨msg, lk⟩ :: st.table ∧ tbl'.length ≤ ctx.qBound ∧
+      ∀ ent ∈ tbl', ent.val.idx ≤ ctx.qBound ∧ ent.val.rand < ctx.pk.rsa.N ∧
+        ent.val.digest < ctx.pk.rsa.N))
+    (hv : lk.idx ≤ ctx.qBound) (hr : lk.rand < ctx.pk.rsa.N) (hd : lk.digest < ctx.pk.rsa.N) :
+    (encSimOracleState ⟨b', tbl'⟩).length ≤ (encSimOracleState st).length +
+      (4 * req.2.length + 8 * ctx.qBound + 6 * (encNat ctx.pk.rsa.N).length +
+        2 * ctx.pk.parties + 16) := by
   have hb1 : (encBool b').length = 1 := by cases b' <;> rfl
-  have hbs : (encBool st.1).length = 1 := by cases st.1 <;> rfl
+  have hbs : (encBool st.aborted).length = 1 := by cases st.aborted <;> rfl
   rcases htbl with rfl | ⟨rfl, _, _⟩
-  · enc_len [encSimOracleState]
-  · have he := encSimEntry_length_le (msg, ((v, r), d)) hv hr.le hd.le
+  · enc_len [encSimOracleState_apply, encSimOracleStateFields, encSimEntryList]
+  · have he := encSimEntry_length_le ⟨msg, lk⟩ hv hr.le hd.le
     dsimp only at he
-    enc_len [encSimOracleState]
-
-private theorem encThresholdPartialSig_bound_of {N : ℕ} (p : ThresholdPartialSig) (idx : ℕ)
-    (hidx : p.index = idx) (hlt : p.value < N) :
-    (encThresholdPartialSig p).length ≤ 2 * idx + (encNat N).length + 2 := by
-  have h1 := length_encNat_mono hlt.le
-  rw [encThresholdPartialSig_length_eq, hidx]
-  omega
+    enc_len [encSimOracleState_apply, encSimOracleStateFields, encSimEntryList]
 
 private theorem simThresholdHandler_preserve (ctx : SimOracleCtx) (req : Bool × List Bool)
     (st : SimOracleState)
-    (hinv : st.2.length ≤ ctx.1.2.2 ∧ ∀ ent ∈ st.2, ent.2.1.1 ≤ ctx.1.2.2 ∧
-      ent.2.1.2 < ctx.1.1.1.rsa.N ∧ ent.2.2 < ctx.1.1.1.rsa.N)
+    (hinv : st.table.length ≤ ctx.qBound ∧ ∀ ent ∈ st.table, ent.val.idx ≤ ctx.qBound ∧
+      ent.val.rand < ctx.pk.rsa.N ∧ ent.val.digest < ctx.pk.rsa.N)
     {res : List Bool × SimOracleState}
     (hsupp : res ∈ (ProbComp.eval (simThresholdHandler (fun k N =>
       ProbComp.sampleModNat (k + (encNat N).length) N) ctx req st)).support) :
-    (res.2.2.length ≤ ctx.1.2.2 ∧ ∀ ent ∈ res.2.2, ent.2.1.1 ≤ ctx.1.2.2 ∧
-        ent.2.1.2 < ctx.1.1.1.rsa.N ∧ ent.2.2 < ctx.1.1.1.rsa.N) ∧
-      res.1.length ≤ 4 * req.2.length + 8 * ctx.1.2.2 + 6 * (encNat ctx.1.1.1.rsa.N).length +
-        2 * ctx.1.1.1.parties + 16 ∧
+    (res.2.table.length ≤ ctx.qBound ∧ ∀ ent ∈ res.2.table, ent.val.idx ≤ ctx.qBound ∧
+        ent.val.rand < ctx.pk.rsa.N ∧ ent.val.digest < ctx.pk.rsa.N) ∧
       (encSimOracleState res.2).length ≤ (encSimOracleState st).length +
-        (4 * req.2.length + 8 * ctx.1.2.2 + 6 * (encNat ctx.1.1.1.rsa.N).length +
-          2 * ctx.1.1.1.parties + 16) := by
-  unfold simThresholdHandler at hsupp; dsimp only at hsupp
-  by_cases hN1 : 1 < ctx.1.1.1.rsa.N
+        (4 * req.2.length + 8 * ctx.qBound + 6 * (encNat ctx.pk.rsa.N).length +
+          2 * ctx.pk.parties + 16) := by
+  have hpure : ∀ w : List Bool, res ∈ (ProbComp.eval (pure (w, st))).support →
+      (res.2.table.length ≤ ctx.qBound ∧ ∀ ent ∈ res.2.table, ent.val.idx ≤ ctx.qBound ∧
+          ent.val.rand < ctx.pk.rsa.N ∧ ent.val.digest < ctx.pk.rsa.N) ∧
+        (encSimOracleState res.2).length ≤ (encSimOracleState st).length +
+          (4 * req.2.length + 8 * ctx.qBound + 6 * (encNat ctx.pk.rsa.N).length +
+            2 * ctx.pk.parties + 16) := by
+    intro w hw
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hw
+    subst hw
+    exact ⟨hinv, Nat.le_add_right _ _⟩
+  unfold simThresholdHandler at hsupp
+  dsimp only at hsupp
+  by_cases hN1 : 1 < ctx.pk.rsa.N
   · rw [ite_eq_right (by simp [hN1])] at hsupp
     cases hop : req.1 with
     | true =>
-      rw [hop] at hsupp
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind, Set.mem_iUnion,
-        PMF.support_pure, Set.mem_singleton_iff] at hsupp
-      rcases hsupp with ⟨lk, hlk, rfl⟩
+      simp only [hop, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind,
+        Set.mem_iUnion, PMF.support_pure, Set.mem_singleton_iff] at hsupp
+      rcases hsupp with ⟨⟨lk, tbl'⟩, hlk, rfl⟩
       obtain ⟨hv, hr, hd, htbl⟩ := simHashLookup_support_props hN1 hinv hlk
-      refine ⟨?_, (length_encNat_mono hd.le).trans (by omega),
+      exact ⟨htbl.elim (fun h => h ▸ hinv) (fun h => ⟨h.2.1, h.2.2⟩),
         simStateStep_length_le ctx req st le_rfl htbl hv hr hd⟩
-      rcases htbl with heq | ⟨_, hl, ha⟩
-      · simpa [heq] using hinv
-      · exact ⟨hl, ha⟩
     | false =>
-      rw [hop] at hsupp
-      by_cases hpar : (signReqDecoder.decode req.2).1 < ctx.1.1.1.parties
+      simp only [hop, Bool.false_eq_true, ↓reduceIte] at hsupp
+      by_cases hpar : (signReqDecoder.decode req.2).1 < ctx.pk.parties
       · rw [ite_eq_left hpar] at hsupp
-        by_cases hab : st.1
+        by_cases hab : st.aborted
         · rw [ite_eq_left hab] at hsupp
-          simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsupp
-          subst hsupp; dsimp only; exact ⟨hinv, by simp, Nat.le_add_right _ _⟩
+          exact hpure [] hsupp
         · rw [ite_eq_right hab] at hsupp
           simp only [ProbComp.eval_bind, PMF.support_bind, Set.mem_iUnion] at hsupp
-          rcases hsupp with ⟨lk, hlk, hres⟩
+          rcases hsupp with ⟨⟨lk, tbl'⟩, hlk, hres⟩
           obtain ⟨hv, hr, hd, htbl⟩ := simHashLookup_support_props hN1 hinv hlk
           have hmsg : (signReqDecoder.decode req.2).2.length ≤ req.2.length := by
             have := length_undelimit_add_dropDelimited_le req.2
-            change (dropDelimited req.2).length ≤ req.2.length; omega
-          have hinv' : lk.2.length ≤ ctx.1.2.2 ∧ ∀ ent ∈ lk.2, ent.2.1.1 ≤ ctx.1.2.2 ∧
-              ent.2.1.2 < ctx.1.1.1.rsa.N ∧ ent.2.2 < ctx.1.1.1.rsa.N := by
-            rcases htbl with heq | ⟨_, hl, ha⟩
-            · exact heq ▸ hinv
-            · exact ⟨hl, ha⟩
+            change (dropDelimited req.2).length ≤ req.2.length
+            omega
+          have hinv' := htbl.elim (fun h => h ▸ hinv) (fun h => ⟨h.2.1, h.2.2⟩)
           have hstep (b' : Bool) := simStateStep_length_le (b' := b') ctx req st hmsg htbl hv hr hd
-          split_ifs at hres with hcon hij
-          · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hres
-            rcases hres with rfl
-            exact ⟨hinv', (encThresholdPartialSig_bound_of _ (signReqDecoder.decode req.2).1 rfl
-              (by unfold thresholdPartialSignWord; exact zpowMod_lt (by omega) _ _)).trans
-              (by omega), hstep false⟩
-          · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hres
-            rcases hres with rfl; exact ⟨hinv', by simp, hstep true⟩
-          · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hres
-            rcases hres with rfl
-            exact ⟨hinv', (encThresholdPartialSig_bound_of _ (signReqDecoder.decode req.2).1 rfl
-              (thresholdSimPartialWord_value_lt ctx.1.1.1 ctx.2.2.1 lk.1.2 lk.1.1.2
-                (signReqDecoder.decode req.2).1 (by omega))).trans (by omega), hstep false⟩
+          split_ifs at hres <;>
+            (simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hres
+             rcases hres with rfl
+             exact ⟨hinv', hstep _⟩)
       · rw [ite_eq_right hpar] at hsupp
-        simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsupp
-        subst hsupp; dsimp only; exact ⟨hinv, by simp, Nat.le_add_right _ _⟩
+        exact hpure [] hsupp
   · rw [ite_eq_left (by simp [hN1])] at hsupp
-    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsupp
-    subst hsupp; dsimp only; exact ⟨hinv, by simp, Nat.le_add_right _ _⟩
-
-private theorem computableInPolyTime_simOraclePrepare :
-    ComputableInPolyTime
-      (fun ctx : SimOracleCtx =>
-        (ctx.1.2.1, encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-          (ctx.1.1.1, ctx.2.1.map fun c => ⟨c, findKeyShareVal ctx.2.2.1 c⟩)))
-      encSimOracleCtx (encProd encUnary encBits) := by
-  have hpk : ComputableInPolyTime (fun ctx : SimOracleCtx => ctx.1.1.1) encSimOracleCtx
-      encThresholdRSAPublicKey := by fun_prop
-  have hrawC : ComputableInPolyTime (fun ctx : SimOracleCtx => ctx.2.1) encSimOracleCtx
-      encUnaryList := by fun_prop
-  have hsh : ComputableInPolyTime (fun ctx : SimOracleCtx => ctx.2.2.1) encSimOracleCtx
-      (encList encThresholdKeyShare) := by fun_prop
-  have hcs : ComputableInPolyTime (fun ctx : SimOracleCtx =>
-      ctx.2.1.map fun c => ⟨c, findKeyShareVal ctx.2.2.1 c⟩)
-      encSimOracleCtx (encList encThresholdKeyShare) := by
-    apply ComputableInPolyTime.mapWithInput hrawC
-    exact encThresholdKeyShare_mk_polyTime (ComputableInPolyTime.snd _ _)
-      (computableInPolyTime_findKeyShareVal (hsh.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _))
-  exact (by fun_prop : ComputableInPolyTime (fun ctx : SimOracleCtx => ctx.1.2.1)
-    encSimOracleCtx encUnary).prod (ComputableInPolyTime.encoding_comp (hpk.prod hcs))
+    exact hpure [] hsupp
 
 private theorem isPPTOn_simOracle_run
     {forge : ℕ → List Bool → FunctionOracleComp Bool (List Bool × ThresholdRSASig)}
     (hforge : IsOraclePPT (encProd encBits encThresholdRSASig) forge) :
     IsPPTOn encSimOracleCtx
       (encProd (encProd encBits encThresholdRSASig) encSimOracleState)
-      (fun ctx =>
-        let forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-          (ctx.1.1.1, ctx.2.1.map fun c => ⟨c, findKeyShareVal ctx.2.2.1 c⟩)
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
-              ctx))
-          (forge ctx.1.2.1 forgeInput)).run (false, [])) := by
+      (simOracleRun forge) := by
   let prepare : SimOracleCtx → ℕ × List Bool := fun ctx =>
-    (ctx.1.2.1, encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-      (ctx.1.1.1, ctx.2.1.map fun c => ⟨c, findKeyShareVal ctx.2.2.1 c⟩))
-  have hprep : ComputableInPolyTime prepare encSimOracleCtx (encProd encUnary encBits) :=
-    computableInPolyTime_simOraclePrepare
+    (ctx.secParam, encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+      (ctx.pk, ctx.rawC.map fun c => ⟨c, findKeyShareVal ctx.simShares c⟩))
+  have hprep : ComputableInPolyTime prepare encSimOracleCtx (encProd encUnary encBits) := by
+    realize_ppt [prepare]
   let inv : SimOracleCtx → SimOracleState → Prop := fun ctx st =>
-    st.2.length ≤ ctx.1.2.2 ∧
-      ∀ ent ∈ st.2, ent.2.1.1 ≤ ctx.1.2.2 ∧ ent.2.1.2 < ctx.1.1.1.rsa.N ∧
-        ent.2.2 < ctx.1.1.1.rsa.N
+    st.table.length ≤ ctx.qBound ∧
+      ∀ ent ∈ st.table, ent.val.idx ≤ ctx.qBound ∧ ent.val.rand < ctx.pk.rsa.N ∧
+        ent.val.digest < ctx.pk.rsa.N
   let growth : SimOracleCtx → List Bool → ℕ := fun ctx w =>
-    4 * w.length + 8 * ctx.1.2.2 + 6 * (encNat ctx.1.1.1.rsa.N).length +
-      2 * ctx.1.1.1.parties + 16
+    4 * w.length + 8 * ctx.qBound + 6 * (encNat ctx.pk.rsa.N).length + 2 * ctx.pk.parties + 16
   have hgrowth : ComputableInPolyTime (fun p : SimOracleCtx × List Bool => growth p.1 p.2)
       (encProd encSimOracleCtx encBits) encUnary := by
-    have hw := ((ComputableInPolyTime.length encBool).comp
-      ComputableInPolyTime.bitsToList).comp (ComputableInPolyTime.snd encSimOracleCtx encBits)
-    have hq : ComputableInPolyTime (fun p : SimOracleCtx × List Bool => p.1.1.2.2)
-        (encProd encSimOracleCtx encBits) encUnary := by fun_prop
-    have hN : ComputableInPolyTime (fun p : SimOracleCtx × List Bool => p.1.1.1.1.rsa.N)
-        (encProd encSimOracleCtx encBits) encNat := by fun_prop
-    have hNl := (ComputableInPolyTime.encoding_length encNat).comp hN
-    have hpar : ComputableInPolyTime (fun p : SimOracleCtx × List Bool => p.1.1.1.1.parties)
-        (encProd encSimOracleCtx encBits) encUnary := by fun_prop
-    unfold growth
-    exact ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_add'
-        (ComputableInPolyTime.unary_add'
-          (ComputableInPolyTime.unary_add'
-            (ComputableInPolyTime.unary_mul' (.const 4) hw)
-            (ComputableInPolyTime.unary_mul' (.const 8) hq))
-          (ComputableInPolyTime.unary_mul' (.const 6) hNl))
-        (ComputableInPolyTime.unary_mul' (.const 2) hpar))
-      (.const 16)
+    realize_ppt [growth]
   apply hforge.run_interpret_preprocess_of_bounded_growth
-    (operationEncoding := encBool)
-    (prepare := prepare)
-    (initial := fun _ => (false, ([] : List SimEntry)))
-    (growth := growth)
-    hprep isPPTOn_simThresholdHandler (ComputableInPolyTime.const (false, [])) inv
-    (fun _ => by simp [inv]) hgrowth.polyBounded
+    (operationEncoding := encBool) (prepare := prepare)
+    (initial := fun _ => (⟨false, []⟩ : SimOracleState))
+    (growth := growth) hprep isPPTOn_simThresholdHandler
+    (ComputableInPolyTime.const (⟨false, []⟩ : SimOracleState))
+    inv (fun _ => by simp [inv]) hgrowth.polyBounded
   intro ctx req st hinv _ hsupp
-  have hp := simThresholdHandler_preserve ctx req st hinv hsupp
-  exact ⟨hp.1, hp.2.2⟩
-
-private theorem computableInPolyTime_qBoundHelper {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {w : α → List Bool} (qC qD : ℕ)
-    (hn : ComputableInPolyTime n enc encUnary) (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => qC * (n a + (w a).length + 2) ^ qD + 1) enc encUnary := by
-  have hfl := ((ComputableInPolyTime.length encBool).comp ComputableInPolyTime.bitsToList).comp hw
-  have hbase := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hn hfl) (.const 2)
-  exact ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul' (.const qC) (computableInPolyTime_unaryPowConst hbase qD))
-    (.const 1)
-
-private theorem computableInPolyTime_validCoalition (parties threshold : ℕ) :
-    ComputableInPolyTime (fun p : RSAInput × ThresholdCoalition =>
-        !(p.2.indices.Nodup && p.2.indices.all (· < parties) &&
-          p.2.indices.length < threshold))
-      (encProd encRSAInput encThresholdCoalition) encBool := by
-  let E1 := encProd encRSAInput encThresholdCoalition
-  have hind : ComputableInPolyTime (fun p : RSAInput × ThresholdCoalition => p.2.indices) E1
-      encUnaryList := by fun_prop
-  have hnodup := ComputableInPolyTime.decide_nodup hind
-  have hall : ComputableInPolyTime (fun p : RSAInput × ThresholdCoalition =>
-      p.2.indices.all (· < parties)) E1 encBool :=
-    ComputableInPolyTime.allWithInput hind
-      (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.snd _ _) (.const parties))
-  have hlen : ComputableInPolyTime (fun p : RSAInput × ThresholdCoalition =>
-      decide (p.2.indices.length < threshold)) E1 encBool :=
-    ComputableInPolyTime.unary_lt' ((ComputableInPolyTime.length encUnary).comp hind)
-      (.const threshold)
-  exact ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hnodup hall) hlen)
-
-private theorem computableInPolyTime_reductionSimShares (parties threshold : ℕ) :
-    ComputableInPolyTime (fun p : (RSAInput × ThresholdCoalition) × List ℕ =>
-        ((padCoalition parties (threshold - 1) p.1.2.indices).zip p.2).map fun q =>
-          (⟨q.1, (q.2 : ℤ)⟩ : ThresholdKeyShare))
-      (encProd (encProd encRSAInput encThresholdCoalition) (encList encNat))
-      (encList encThresholdKeyShare) := by
-  let E2 := encProd (encProd encRSAInput encThresholdCoalition) (encList encNat)
-  have hC' : ComputableInPolyTime (fun p : (RSAInput × ThresholdCoalition) × List ℕ =>
-      padCoalition parties (threshold - 1) p.1.2.indices) E2 encUnaryList :=
-    (computableInPolyTime_padCoalition parties (threshold - 1)).comp (by fun_prop)
-  have hzip := (ComputableInPolyTime.zip encUnary encNat).comp
-    (hC'.prod (by fun_prop : ComputableInPolyTime (fun p : _ => p.2) E2 (encList encNat)))
-  apply ComputableInPolyTime.mapWithInput hzip
-  exact encThresholdKeyShare_mk_polyTime (ComputableInPolyTime.snd _ _).fst'
-    (ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.snd _ _).snd')
-
-private theorem computableInPolyTime_reductionQBound (parties threshold qC qD : ℕ) :
-    ComputableInPolyTime (fun p : (RSAInput × ThresholdCoalition) × List ℕ =>
-        qC * (p.1.1.secParam + (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-          (⟨p.1.1.publicKey, parties, threshold⟩,
-            p.1.2.indices.map fun c =>
-              ⟨c, findKeyShareVal (((padCoalition parties (threshold - 1)
-                p.1.2.indices).zip p.2).map fun q => ⟨q.1, (q.2 : ℤ)⟩) c⟩)).length + 2) ^
-          qD + 1)
-      (encProd (encProd encRSAInput encThresholdCoalition) (encList encNat)) encUnary := by
-  let E2 := encProd (encProd encRSAInput encThresholdCoalition) (encList encNat)
-  have hpk : ComputableInPolyTime (fun x : RSAInput =>
-      (⟨x.publicKey, parties, threshold⟩ : ThresholdRSAPublicKey))
-      encRSAInput encThresholdRSAPublicKey :=
-    encThresholdRSAPublicKey_mk_polyTime (by fun_prop) (.const parties) (.const threshold)
-  have hcorrSh : ComputableInPolyTime (fun p : (RSAInput × ThresholdCoalition) × List ℕ =>
-      p.1.2.indices.map fun c =>
-        ⟨c, findKeyShareVal (((padCoalition parties (threshold - 1) p.1.2.indices).zip p.2).map
-          fun q => ⟨q.1, (q.2 : ℤ)⟩) c⟩) E2 (encList encThresholdKeyShare) := by
-    apply ComputableInPolyTime.mapWithInput (by fun_prop : ComputableInPolyTime
-      (fun p => p.1.2.indices) E2 encUnaryList)
-    exact encThresholdKeyShare_mk_polyTime (ComputableInPolyTime.snd _ _)
-      (computableInPolyTime_findKeyShareVal
-        ((computableInPolyTime_reductionSimShares parties threshold).comp
-          (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _))
-  have hforgeIn := ComputableInPolyTime.encoding_comp ((hpk.comp (by fun_prop :
-    ComputableInPolyTime (fun p : (RSAInput × ThresholdCoalition) × List ℕ => p.1.1) E2
-      encRSAInput)).prod hcorrSh)
-  exact computableInPolyTime_qBoundHelper qC qD
-    (by fun_prop : ComputableInPolyTime (fun p : (RSAInput × ThresholdCoalition) × List ℕ =>
-      p.1.1.secParam) E2 encUnary) hforgeIn
-
-private theorem computableInPolyTime_reductionCtx (parties threshold qC qD : ℕ) :
-    ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-        ((((⟨q.1.1.1.publicKey, parties, threshold⟩, (q.1.1.1.challenge : ℕ)),
-          (q.1.1.1.secParam, qC * (q.1.1.1.secParam + (encProd encThresholdRSAPublicKey
-            (encList encThresholdKeyShare) (⟨q.1.1.1.publicKey, parties, threshold⟩,
-              q.1.1.2.indices.map fun c =>
-                ⟨c, findKeyShareVal (((padCoalition parties (threshold - 1)
-                  q.1.1.2.indices).zip q.1.2).map fun p => ⟨p.1, (p.2 : ℤ)⟩) c⟩)).length + 2) ^
-              qD + 1)),
-          (q.1.1.2.indices, ((padCoalition parties (threshold - 1) q.1.1.2.indices).zip q.1.2).map
-            fun p => ⟨p.1, (p.2 : ℤ)⟩, q.2)) : SimOracleCtx))
-      (encProd (encProd (encProd encRSAInput encThresholdCoalition) (encList encNat)) encUnary)
-      encSimOracleCtx := by
-  let E2 := encProd (encProd encRSAInput encThresholdCoalition) (encList encNat)
-  let E3 := encProd E2 encUnary
-  have hpk : ComputableInPolyTime (fun x : RSAInput =>
-      (⟨x.publicKey, parties, threshold⟩ : ThresholdRSAPublicKey))
-      encRSAInput encThresholdRSAPublicKey :=
-    encThresholdRSAPublicKey_mk_polyTime (by fun_prop) (.const parties) (.const threshold)
-  have hrsa : ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-      q.1.1.1) E3 encRSAInput := by fun_prop
-  have hq1 : ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-      q.1) E3 E2 := by fun_prop
-  have hch : ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-      (q.1.1.1.challenge : ℕ)) E3 encNat := by fun_prop
-  have hn3 : ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-      q.1.1.1.secParam) E3 encUnary := by fun_prop
-  have hrawC3 : ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-      q.1.1.2.indices) E3 encUnaryList := by fun_prop
-  have hj3 : ComputableInPolyTime (fun q : ((RSAInput × ThresholdCoalition) × List ℕ) × ℕ =>
-      q.2) E3 encUnary := by fun_prop
-  exact (((hpk.comp hrsa).prod hch).prod
-      (hn3.prod ((computableInPolyTime_reductionQBound parties threshold qC qD).comp hq1))).prod
-    (hrawC3.prod (((computableInPolyTime_reductionSimShares parties threshold).comp hq1).prod hj3))
-
-private theorem computableInPolyTime_reductionExtract (parties threshold : ℕ) :
-    let E4 := encProd (encProd (encProd (encProd encRSAInput encThresholdCoalition)
-      (encList encNat)) encUnary) (encProd (encProd encBits encThresholdRSASig) encSimOracleState)
-    ComputableInPolyTime
-      (fun p : ((((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-          ((List Bool × ThresholdRSASig) × SimOracleState)) ×
-          (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-        let rsaPk := p.1.1.1.1.1.publicKey
-        if thresholdVerifyWord ⟨rsaPk, parties, threshold⟩ p.2.1.2 p.1.2.1.2 &&
-            p.2.1.1.1 == p.1.1.2 then
-          p.1.2.1.2.value * BinaryGcd.modInv p.2.1.1.2 rsaPk.N % rsaPk.N
-        else 0)
-      (encProd E4 (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry)))
-      encNat := by
-  intro E4
-  let E5 := encProd E4 (encProd (encProd (encProd encUnary encNat) encNat) (encList encSimEntry))
-  have hN5 : ComputableInPolyTime (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-      p.1.1.1.1.1.publicKey.N) E5 encNat := by fun_prop
-  have hpk5 := encThresholdRSAPublicKey_mk_polyTime
-    (by fun_prop : ComputableInPolyTime (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-      p.1.1.1.1.1.publicKey) E5 encRSAPublicKey)
-    (.const parties) (.const threshold)
-  have hver := computableInPolyTime_thresholdVerifyWord.comp
-    (hpk5.prod ((by fun_prop : ComputableInPolyTime (fun p : _ ×
-      (((ℕ × ℕ) × ℕ) × List SimEntry) => p.2.1.2) E5 encNat).prod
-      (by fun_prop : ComputableInPolyTime (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-        p.1.2.1.2) E5 encThresholdRSASig)))
-  have hcond := ComputableInPolyTime.bool_and' hver
-    (ComputableInPolyTime.beq (by fun_prop : ComputableInPolyTime
-      (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) => p.2.1.1.1) E5 encUnary)
-      (by fun_prop : ComputableInPolyTime
-        (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) => p.1.1.2) E5 encUnary))
-  have hextr := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-    (by fun_prop : ComputableInPolyTime (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) =>
-      p.1.2.1.2.value) E5 encNat)
-    (ComputableInPolyTime.binary_modInv' (by fun_prop : ComputableInPolyTime
-      (fun p : _ × (((ℕ × ℕ) × ℕ) × List SimEntry) => p.2.1.1.2) E5 encNat) hN5)) hN5
-  exact ComputableInPolyTime.ite hcond hextr (.const 0)
-
-private theorem isPPTOn_reductionPost (parties threshold qC qD : ℕ) :
-    IsPPTOn
-      (encProd (encProd (encProd (encProd encRSAInput encThresholdCoalition) (encList encNat))
-        encUnary) (encProd (encProd encBits encThresholdRSASig) encSimOracleState))
-      encNat
-      (fun r =>
-        if r.2.2.1 then return 0
-        else do
-          let (((idx, rStar), dStar), _) ← simHashLookup
-            (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
-            r.1.1.1.1.secParam r.1.1.1.1.publicKey.N r.1.1.1.1.publicKey.e
-            r.1.1.1.1.challenge.val
-            (qC * (r.1.1.1.1.secParam + (encProd encThresholdRSAPublicKey
-              (encList encThresholdKeyShare) (⟨r.1.1.1.1.publicKey, parties, threshold⟩,
-                r.1.1.1.2.indices.map fun c =>
-                  ⟨c, findKeyShareVal (((padCoalition parties (threshold - 1)
-                    r.1.1.1.2.indices).zip r.1.1.2).map fun p => ⟨p.1, (p.2 : ℤ)⟩) c⟩)).length +
-              2) ^ qD + 1)
-            r.1.2 r.2.1.1 r.2.2.2
-          if thresholdVerifyWord ⟨r.1.1.1.1.publicKey, parties, threshold⟩ dStar r.2.1.2 &&
-              idx == r.1.2 then
-            return r.2.1.2.value * BinaryGcd.modInv rStar r.1.1.1.1.publicKey.N %
-              r.1.1.1.1.publicKey.N
-          else return 0) := by
-  let E2 := encProd (encProd encRSAInput encThresholdCoalition) (encList encNat)
-  let E4 := encProd (encProd E2 encUnary)
-    (encProd (encProd encBits encThresholdRSASig) encSimOracleState)
-  have hn4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.1.1.1.1.secParam) E4 encUnary := by
-    fun_prop
-  have hN4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.1.1.1.1.publicKey.N) E4 encNat := by
-    fun_prop
-  have he4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.1.1.1.1.publicKey.e) E4 encNat := by
-    fun_prop
-  have hy4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => (r.1.1.1.1.challenge : ℕ)) E4
-      encNat := by fun_prop
-  have hr12 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.1.1) E4 E2 := by fun_prop
-  have hj4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.1.2) E4 encUnary := by fun_prop
-  have hmsg4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.2.1.1) E4 encBits := by fun_prop
-  have htbl4 : ComputableInPolyTime (fun r : (((RSAInput × ThresholdCoalition) × List ℕ) × ℕ) ×
-      ((List Bool × ThresholdRSASig) × SimOracleState) => r.2.2.2) E4
-      (encList encSimEntry) := by fun_prop
-  have hlook := isPPTOn_simHashLookup hn4 hN4 he4 hy4
-    ((computableInPolyTime_reductionQBound parties threshold qC qD).comp hr12) hj4 hmsg4 htbl4
-  have hfinal := hlook.map_with (right := encNat) (f := fun r lk =>
-      let rsaPk := r.1.1.1.1.publicKey
-      if thresholdVerifyWord ⟨rsaPk, parties, threshold⟩ lk.1.2 r.2.1.2 && lk.1.1.1 == r.1.2 then
-        r.2.1.2.value * BinaryGcd.modInv lk.1.1.2 rsaPk.N % rsaPk.N
-      else 0) (computableInPolyTime_reductionExtract parties threshold)
-  refine IsPPTOn.cond (by fun_prop : ComputableInPolyTime (fun r => r.2.2.1) E4 encBool)
-    (ComputableInPolyTime.const 0).isPPTOn (hfinal.congr fun a => congrArg ProbComp.eval (by
-      rw [← bind_pure_comp]; congr 1; funext lk; rcases lk with ⟨⟨⟨idx, rStar⟩, dStar⟩, tbl⟩
-      dsimp only; split_ifs <;> rfl))
-
-private theorem thresholdRSAToUnitRSA_eq_main (parties threshold qC qD : ℕ)
-    (A : ThresholdForger) (x : RSAInput) :
-    let pk : ThresholdRSAPublicKey := ⟨x.publicKey, parties, threshold⟩
-    ProbComp.eval (if decide (x.publicKey.N ≤ 1) = true then pure 0
-      else do
-        let rawC ← A.corrupt x.secParam pk
-        if !(rawC.indices.Nodup && rawC.indices.all (· < parties) &&
-            rawC.indices.length < threshold) then return 0
-        else
-          let C' := padCoalition parties (threshold - 1) rawC.indices
-          let rawShares ← sampleModNatList (x.secParam + (encNat (x.publicKey.N / 4)).length)
-            (x.publicKey.N / 4) (threshold - 1)
-          let simShares : List ThresholdKeyShare :=
-            (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
-          let corruptedShares : List ThresholdKeyShare :=
-            rawC.indices.map fun c => ⟨c, findKeyShareVal simShares c⟩
-          let qBound := qC * (x.secParam + (encProd encThresholdRSAPublicKey
-            (encList encThresholdKeyShare) (pk, corruptedShares)).length + 2) ^ qD + 1
-          let jStar ← ProbComp.sampleDyadicIndex qBound
-          let ctx : SimOracleCtx :=
-            (((pk, x.challenge.val), (x.secParam, qBound)), (rawC.indices, simShares, jStar))
-          let ((msgStar, sigStar), (aborted, tbl)) ← (OracleComp.interpret
-            (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-              (simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
-                ctx))
-            (A.forge x.secParam (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-              (pk, corruptedShares)))).run (false, [])
-          if aborted then return 0
-          else do
-            let (((idx, rStar), dStar), _) ← simHashLookup
-              (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
-              x.secParam x.publicKey.N x.publicKey.e x.challenge.val qBound jStar msgStar tbl
-            if thresholdVerifyWord pk dStar sigStar && idx == jStar then
-              return sigStar.value * BinaryGcd.modInv rStar x.publicKey.N % x.publicKey.N
-            else return 0) =
-      ProbComp.eval ((fun a : Fin x.publicKey.N => (a : ℕ)) <$>
-        thresholdRSAToUnitRSA parties threshold qC qD A x.secParam x.publicKey x.challenge) := by
-  apply congrArg ProbComp.eval; unfold thresholdRSAToUnitRSA; dsimp only
-  cases hle : decide (x.publicKey.N ≤ 1)
-  · have hle' : ¬ x.publicKey.N ≤ 1 := by simpa using hle
-    simp only [hle', Bool.false_eq_true, ↓reduceIte, map_bind]; congr 1; funext rawC
-    by_cases hval : rawC.indices.Nodup ∧ (∀ x ∈ rawC.indices, x < parties) ∧
-        rawC.indices.length < threshold
-    · have hcond : (!(rawC.indices.Nodup && rawC.indices.all (· < parties) &&
-          rawC.indices.length < threshold)) = false := by
-        rw [Bool.not_eq_false', Bool.and_eq_true, Bool.and_eq_true, List.all_eq_true]
-        simp only [decide_eq_true_eq]; exact ⟨⟨hval.1, hval.2.1⟩, hval.2.2⟩
-      simp only [hcond, Bool.false_eq_true, ↓reduceIte, map_bind]
-      congr 1; funext rs; congr 1; funext js; congr 1; funext simOut
-      cases simOut.2.1
-      · simp only [Bool.false_eq_true, ↓reduceIte, map_bind]; congr 1; funext lk
-        split_ifs <;> simp
-      · simp
-    · have hcond : (!(rawC.indices.Nodup && rawC.indices.all (· < parties) &&
-          rawC.indices.length < threshold)) = true := by
-        rw [Bool.not_eq_true']
-        cases hb : rawC.indices.Nodup && rawC.indices.all (· < parties) &&
-            rawC.indices.length < threshold
-        · rfl
-        · exfalso; rw [Bool.and_eq_true, Bool.and_eq_true, List.all_eq_true] at hb
-          simp only [decide_eq_true_eq] at hb; exact hval ⟨hb.1.1, hb.1.2, hb.2⟩
-      simp [hcond]
-  · simp [show x.publicKey.N ≤ 1 by simpa using hle]
+  exact simThresholdHandler_preserve ctx req st hinv hsupp
 
 /-- `thresholdRSAToUnitRSA` is a uniform strict PPT `RSAInverter` whenever `A` is PPT. -/
 theorem isPPT_thresholdRSAToUnitRSA (parties threshold qC qD : ℕ)
     {A : ThresholdForger} (hA : A.IsPPT) :
     (thresholdRSAToUnitRSA parties threshold qC qD A).IsPPT := by
-  have hxN : ComputableInPolyTime (fun x : RSAInput => x.publicKey.N) encRSAInput encNat := by
-    fun_prop
-  have hxN1 : ComputableInPolyTime (fun x : RSAInput => decide (x.publicKey.N ≤ 1))
-      encRSAInput encBool := ComputableInPolyTime.binary_le' hxN (.const 1)
-  have hpk : ComputableInPolyTime (fun x : RSAInput =>
-      (⟨x.publicKey, parties, threshold⟩ : ThresholdRSAPublicKey))
-      encRSAInput encThresholdRSAPublicKey :=
-    encThresholdRSAPublicKey_mk_polyTime (by fun_prop) (.const parties) (.const threshold)
   have hcorr : IsPPTOn encRSAInput encThresholdCoalition
       (fun x : RSAInput => A.corrupt x.secParam ⟨x.publicKey, parties, threshold⟩) :=
-    hA.1.preprocess ((by fun_prop : ComputableInPolyTime (fun x => x.secParam)
-      encRSAInput encUnary).prod hpk)
-  let E1 := encProd encRSAInput encThresholdCoalition
-  have hN4 : ComputableInPolyTime (fun p : RSAInput × ThresholdCoalition => p.1.publicKey.N / 4)
-      E1 encNat := ComputableInPolyTime.binary_div' (by fun_prop) (.const 4)
-  have hw4 : ComputableInPolyTime (fun p : RSAInput × ThresholdCoalition =>
-      p.1.secParam + (encNat (p.1.publicKey.N / 4)).length) E1 encUnary :=
-    ComputableInPolyTime.unary_add' (by fun_prop)
-      ((ComputableInPolyTime.encoding_length encNat).comp hN4)
-  unfold RSAInverter.IsPPT
-  refine IsPPTOn.congr ?_ fun x => thresholdRSAToUnitRSA_eq_main parties threshold qC qD A x
-  refine IsPPTOn.cond hxN1 (ComputableInPolyTime.const 0).isPPTOn ?_
-  refine hcorr.bind_with ?_
-  refine IsPPTOn.cond (computableInPolyTime_validCoalition parties threshold)
-    (ComputableInPolyTime.const 0).isPPTOn ?_
-  refine (isPPTOn_sampleModNatList hw4 hN4 (threshold - 1)).bind_with ?_
-  refine (isPPTOn_sampleDyadicIndex
-    (computableInPolyTime_reductionQBound parties threshold qC qD)).bind_with ?_
-  refine ((isPPTOn_simOracle_run hA.2).preprocess
-    (computableInPolyTime_reductionCtx parties threshold qC qD)).bind_with ?_
-  exact isPPTOn_reductionPost parties threshold qC qD
+    hA.1.preprocess (show ComputableInPolyTime
+      (fun x : RSAInput => (x.secParam, (⟨x.publicKey, parties, threshold⟩ :
+        ThresholdRSAPublicKey))) encRSAInput (encProd encUnary encThresholdRSAPublicKey) by
+      realize_ppt)
+  have hle1 : ComputableInPolyTime (fun x : RSAInput => decide (x.publicKey.N ≤ 1))
+      encRSAInput encBool :=
+    ComputableInPolyTime.binary_le' (by realize_ppt) (.const 1)
+  have hrun : IsPPTOn encSimOracleCtx encNat (simRunAndExtract A.forge) :=
+    (isPPTOn_simOracle_run hA.2).bind_with (by realize_ppt)
+  have hrunPost : IsPPTOn (encProd (encProd encRSAInput encThresholdCoalition) encSimOracleCtx)
+      encNat (fun q => simRunAndExtract A.forge q.2 >>= fun ans =>
+        pure (ans % q.1.1.publicKey.N)) :=
+    (hrun.preprocess (show ComputableInPolyTime Prod.snd
+        (encProd (encProd encRSAInput encThresholdCoalition) encSimOracleCtx) encSimOracleCtx by
+      realize_ppt)).bind_with (by realize_ppt)
+  have hctx : IsPPTOn (encProd encRSAInput encThresholdCoalition) encSimOracleCtx
+      (fun p => sampleSimCtx parties threshold qC qD p.1 p.2) := by
+    realize_ppt [sampleSimCtx]
+  have hbody : IsPPTOn (encProd encRSAInput encThresholdCoalition) encNat
+      (fun p =>
+        if !(p.2.indices.Nodup && p.2.indices.all (· < parties) &&
+            p.2.indices.length < threshold) then pure 0
+        else sampleSimCtx parties threshold qC qD p.1 p.2 >>= fun ctx =>
+          simRunAndExtract A.forge ctx >>= fun ans => pure (ans % p.1.publicKey.N)) :=
+    IsPPTOn.cond (by
+        have _ := ComputableInPolyTime.decide_nodup (by realize_ppt : ComputableInPolyTime
+          (fun p : RSAInput × ThresholdCoalition => p.2.indices)
+          (encProd encRSAInput encThresholdCoalition) encUnaryList)
+        realize_ppt)
+      (ComputableInPolyTime.const 0).isPPTOn (hctx.bind_with hrunPost)
+  have hmain : IsPPTOn encRSAInput encNat (fun x : RSAInput =>
+      if decide (x.publicKey.N ≤ 1) then pure 0
+      else A.corrupt x.secParam ⟨x.publicKey, parties, threshold⟩ >>= fun rawC =>
+        if !(rawC.indices.Nodup && rawC.indices.all (· < parties) &&
+            rawC.indices.length < threshold) then pure 0
+        else sampleSimCtx parties threshold qC qD x rawC >>= fun ctx =>
+          simRunAndExtract A.forge ctx >>= fun ans => pure (ans % x.publicKey.N)) :=
+    IsPPTOn.cond hle1 (ComputableInPolyTime.const 0).isPPTOn (hcorr.bind_with hbody)
+  refine hmain.congr fun x => congrArg ProbComp.eval ?_
+  unfold thresholdRSAToUnitRSA
+  by_cases hle : x.publicKey.N ≤ 1
+  · simp [hle]
+  · simp only [hle, decide_false, Bool.false_eq_true, ↓reduceIte, map_bind]
+    refine congrArg (A.corrupt x.secParam ⟨x.publicKey, parties, threshold⟩ >>= ·)
+      (funext fun rawC => ?_)
+    split_ifs <;> simp [map_bind, map_pure]
 
 /-! ### 6. Hybrid reductions and asymptotic security theorems -/
 
@@ -2528,7 +1376,8 @@ private theorem forgeInput_length_le (pk : ThresholdRSAPublicKey) (l : List Thre
         enc_len [encThresholdKeyShare_apply, encThresholdKeyShareFields, encIntBin_apply]
       have ha_len : (Encoding.delimit (encThresholdKeyShare a)).length ≤
           4 * parties + 2 * keyBound + 8 := by
-        rw [Encoding.length_delimit]; omega
+        rw [Encoding.length_delimit]
+        omega
       have iht := ih (by simp only [List.length_cons] at hlen; omega)
         (fun s hs => hmem s (by simp [hs]))
       calc (Encoding.delimit (encThresholdKeyShare a)).length +
@@ -2539,28 +1388,6 @@ private theorem forgeInput_length_le (pk : ThresholdRSAPublicKey) (l : List Thre
   have hl_mul : l.length * (4 * parties + 2 * keyBound + 8) ≤
       threshold * (4 * parties + 2 * keyBound + 8) := Nat.mul_le_mul_right _ hlen
   enc_len [encThresholdRSAPublicKey_apply, encThresholdRSAPublicKeyFields]
-
-private theorem pmf_map_true_le_of_closeTo {α : Type} {μ ν : PMF α} {ε : ℝ≥0∞}
-    (h : CloseTo μ ν ε) (f : α → Bool) :
-    (PMF.map f μ) true ≤ (PMF.map f ν) true + ε := by
-  have hadv : ((Game.advantage (PMF.map f μ) (PMF.map f ν) : ℝ≥0) : ℝ≥0∞) ≤ ε :=
-    Game.coe_advantage_map_le_of_closeTo h f
-  have hnn : Game.succProbability (PMF.map f μ) ≤
-      Game.succProbability (PMF.map f ν) + Game.advantage (PMF.map f μ) (PMF.map f ν) := by
-    rw [← NNReal.coe_le_coe, NNReal.coe_add]
-    have hdist : ((Game.advantage (PMF.map f μ) (PMF.map f ν) : ℝ≥0) : ℝ) =
-        dist (Game.succProbability (PMF.map f μ) : ℝ) (Game.succProbability (PMF.map f ν)) := rfl
-    rw [hdist, Real.dist_eq]
-    linarith [le_abs_self
-      ((Game.succProbability (PMF.map f μ) : ℝ) - Game.succProbability (PMF.map f ν))]
-  calc (PMF.map f μ) true = ((Game.succProbability (PMF.map f μ) : ℝ≥0∞)) :=
-        (Game.coe_succProbability_ennreal _).symm
-    _ ≤ ((Game.succProbability (PMF.map f ν) : ℝ≥0∞)) +
-        ((Game.advantage (PMF.map f μ) (PMF.map f ν) : ℝ≥0) : ℝ≥0∞) := by
-        exact_mod_cast hnn
-    _ ≤ (PMF.map f ν) true + ε := by
-        rw [Game.coe_succProbability_ennreal]
-        exact add_le_add le_rfl hadv
 
 private theorem closeTo_sampleModNat_units {p q n : ℕ} [NeZero (p * q)]
     (hp : Nat.Prime p) (hq : Nat.Prime q) (hpq : p ≠ q)
@@ -2603,45 +1430,6 @@ private theorem probOracleComp_runWith_sumInr_bind {Operation α β σ : Type}
       (h req s).bind fun x => (ProbOracleComp.runWith h (cont x.1) x.2).bind k := by
   rw [ProbOracleComp.runWith_bind]
   simp only [ProbOracleComp.runWith, OracleComp.runWith_query, PMF.bind_bind]
-
-private theorem probOracleComp_runWith_invariant {Operation α σ : Type} {spec : Operation → Type}
-    (h : (q : Operation) → σ → PMF (spec q × σ)) (Inv : ℕ → σ → Prop)
-    (hmono : ∀ r s, Inv (r + 1) s → Inv r s)
-    (hstep : ∀ rem req s, Inv (rem + 1) s →
-      ∀ ans s', (ans, s') ∈ (h req s).support → Inv rem s') :
-    ∀ {program : ProbOracleComp spec α} {rem : ℕ}, program.IsQueryBounded rem →
-      ∀ {s : σ}, Inv rem s →
-        ∀ a s', (a, s') ∈ (ProbOracleComp.runWith h program s).support → Inv 0 s' := by
-  have hmono_le : ∀ r r' s, r ≤ r' → Inv r' s → Inv r s := by
-    intro r r' s hle hr
-    induction hle with
-    | refl => exact hr
-    | step _ ih => exact ih (hmono _ _ hr)
-  intro program rem hbound
-  induction hbound with
-  | pure a m =>
-    intro s hs a' s' hmem
-    simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, rfl⟩
-    exact hmono_le 0 m s' (Nat.zero_le m) hs
-  | liftBind q cont rem _ ih =>
-    intro s hs a' s' hmem
-    rcases q with m | req
-    · have hmem' : (a', s') ∈ ((ProbOracleComp.runWith h
-          (OracleComp.query (Sum.inl m) >>= cont) s).bind PMF.pure).support := by
-        simpa [PMF.bind_pure] using hmem
-      rw [probOracleComp_runWith_sumInl_bind, PMF.support_bind] at hmem'
-      rcases Set.mem_iUnion₂.mp hmem' with ⟨a0, _, hsub⟩
-      simp only [PMF.bind_pure] at hsub
-      exact ih a0 hs a' s' hsub
-    · have hmem' : (a', s') ∈ ((ProbOracleComp.runWith h
-          (OracleComp.query (Sum.inr req) >>= cont) s).bind PMF.pure).support := by
-        simpa [PMF.bind_pure] using hmem
-      rw [probOracleComp_runWith_sumInr_bind, PMF.support_bind] at hmem'
-      rcases Set.mem_iUnion₂.mp hmem' with ⟨⟨ans, s1⟩, hsupp, hsub⟩
-      simp only [PMF.bind_pure] at hsub
-      exact ih ans (hstep rem req s hs ans s1 hsupp) a' s' hsub
 
 private theorem probOracleComp_runWith_bad_const {Operation α β σ : Type} {spec : Operation → Type}
     (h : (q : Operation) → σ → PMF (spec q × σ)) (bad : σ → Bool)
@@ -2716,7 +1504,8 @@ private theorem probOracleComp_runWith_bisim_bind {Operation α β σ₁ σ₂ :
         rcases hμR x hx with ⟨hR, hans⟩
         simp only [Function.comp_def]
         cases hbx : bad₁ x.1.2
-        · rw [hans hbx]; exact ih x.2.1 hR
+        · rw [hans hbx]
+          exact ih x.2.1 hR
         · have hbx2 : bad₂ x.2.2 = true := by rw [← hbad_eq rem x.1.2 x.2.2 hR, hbx]
           rw [@probOracleComp_runWith_bad_const Operation α β σ₁ spec h₁ bad₁ hbad₁_pres k₁ err
               hk₁_bad _ rem (hsub x.1.1) x.1.2 hbx,
@@ -2732,33 +1521,6 @@ private theorem probOracleComp_runWith_bisim_bind {Operation α β σ₁ σ₂ :
           @probOracleComp_runWith_bad_const Operation α β σ₂ spec h₂ bad₂ hbad₂_pres k₂ err
             hk₂_bad _ (rem + 1) hbd s₂ hb2]
 
-private theorem pmf_bind_true_le_of_support {α : Type} (p : PMF α) {f g : α → Game}
-    (h : ∀ a ∈ p.support, f a true ≤ g a true) :
-    (p.bind f) true ≤ (p.bind g) true := by
-  simp only [PMF.bind_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ p.support
-  · exact mul_le_mul_of_nonneg_left (h a ha) zero_le
-  · simp only [PMF.mem_support_iff, ne_eq, not_not] at ha
-    simp [ha]
-
-private theorem pmf_bind_true_le_const_mul_add {α : Type} (p : PMF α) {f g : α → Game}
-    {c ε : ℝ≥0∞} (h : ∀ a ∈ p.support, f a true ≤ c * g a true + ε) :
-    (p.bind f) true ≤ c * (p.bind g) true + ε := by
-  simp only [PMF.bind_apply]
-  calc ∑' a, p a * f a true
-      ≤ ∑' a, (p a * (c * g a true) + p a * ε) := by
-        refine tsum_le_tsum fun a => ?_
-        by_cases ha : a ∈ p.support
-        · rw [← mul_add]; exact mul_le_mul_of_nonneg_left (h a ha) zero_le
-        · simp only [PMF.mem_support_iff, ne_eq, not_not] at ha
-          simp [ha]
-    _ = c * (∑' a, p a * g a true) + (∑' a, p a) * ε := by
-        rw [tsum_add, ENNReal.tsum_mul_right]
-        congr 1
-        simp only [mul_left_comm (p _), ENNReal.tsum_mul_left]
-    _ = c * (∑' a, p a * g a true) + ε := by rw [p.tsum_coe, one_mul]
-
 private theorem dyadic_hit_factor {M : ℕ} [NeZero M] (hM : 0 < M) (p : PMF (Bool × ℕ))
     (hp : ∀ b idx, (b, idx) ∈ p.support → idx < M) :
     (p.map Prod.fst) true =
@@ -2769,8 +1531,7 @@ private theorem dyadic_hit_factor {M : ℕ} [NeZero M] (hM : 0 < M) (p : PMF (Bo
   have hMtop : (M : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top M
   rw [PMF.bind_apply, PMF.map_apply]
   simp only [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.map_apply]
-  rw [ENNReal.tsum_mul_left, ← mul_assoc, ENNReal.mul_inv_cancel hM0 hMtop, one_mul,
-    tsum_comm]
+  rw [ENNReal.tsum_mul_left, ← mul_assoc, ENNReal.mul_inv_cancel hM0 hMtop, one_mul, tsum_comm]
   refine tsum_congr fun x => ?_
   rw [tsum_fintype]
   by_cases hx : x ∈ p.support
@@ -2780,7 +1541,8 @@ private theorem dyadic_hit_factor {M : ℕ} [NeZero M] (hM : 0 < M) (p : PMF (Bo
     · intro j _ hj
       have hne : x.2 ≠ j.val := fun h => hj (Fin.ext h.symm)
       simp [hne]
-    · intro h; exact False.elim (h (Finset.mem_univ _))
+    · intro h
+      exact False.elim (h (Finset.mem_univ _))
   · simp only [PMF.mem_support_iff, ne_eq, not_not] at hx
     simp [hx]
 
@@ -2800,36 +1562,29 @@ private theorem safePrime_witness_facts {parties threshold n : ℕ} {desc : RSAD
     4 * safePrimeM desc ≤ desc.modulus ∧ 1 < desc.modulus ∧ 0 < desc.modulus / 4 ∧
       n ≤ desc.p.size ∧ n ≤ desc.q.size ∧ 0 < desc.e := by
   have hm : 4 * safePrimeM desc ≤ desc.modulus := by
-    rw [w.m_eq, RSADesc.modulus, w.hp_eq, w.hq_eq]; nlinarith
+    rw [w.m_eq, RSADesc.modulus, w.hp_eq, w.hq_eq]
+    nlinarith
   have hmpos := w.m_pos
   have hm_eq := w.m_eq
   have hN1 : 1 < desc.modulus := by omega
   have hM4 : 0 < desc.modulus / 4 := by omega
   have hps : n ≤ desc.p.size := Nat.le_of_lt (Nat.lt_size.mpr (by rw [w.hp_eq]; omega))
   have hqs : n ≤ desc.q.size := Nat.le_of_lt (Nat.lt_size.mpr (by rw [w.hq_eq]; omega))
-  have he : 0 < desc.e := by
-    by_contra he0
-    have hez : desc.e = 0 := by omega
-    have hcop := w.he_coprime
-    rw [hez, Nat.coprime_zero_left] at hcop
-    have hfac : 1 ≤ parties.factorial ^ 2 := Nat.one_le_pow _ _ (Nat.factorial_pos parties)
-    omega
-  exact ⟨hm, hN1, hM4, hps, hqs, he⟩
+  exact ⟨hm, hN1, hM4, hps, hqs, desc.e_pos⟩
 
-private noncomputable def simSharesOf (C' : List ℕ) (rawShares : List ℤ) :
-    List ThresholdKeyShare :=
-  (C'.zip rawShares).map fun p => ⟨p.1, p.2⟩
+private def simSharesOf (C' : List ℕ) (rawShares : List ℕ) : List ThresholdKeyShare :=
+  (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
 
 private noncomputable def shamirPolyOf {parties threshold : ℕ} {desc : RSADesc}
     (w : SafePrimeRSAWitness parties threshold desc) (C' : List ℕ)
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1) : Polynomial ℤ :=
+    (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1) : Polynomial ℤ :=
   let coeffs : Fin (threshold - 1) → ZMod (w.p' * w.q') :=
     fun j => (rawShares[j.val]'(by omega) : ZMod (w.p' * w.q'))
   shamirPoly desc.d
     ((Equiv.ofBijective _ (shamirEvalMap_bijective w hC'_nodup hC'_lt hlen)).symm coeffs)
 
-private theorem simSharesOf_map_index (C' : List ℕ) (rawShares : List ℤ)
+private theorem simSharesOf_map_index (C' : List ℕ) (rawShares : List ℕ)
     (hlen : C'.length = rawShares.length) :
     (simSharesOf C' rawShares).map ThresholdKeyShare.index = C' := by
   simp only [simSharesOf, List.map_map, Function.comp_def]
@@ -2845,7 +1600,7 @@ private theorem simSharesOf_map_index (C' : List ℕ) (rawShares : List ℤ)
 private theorem simSharesOf_mem_modEq {parties threshold : ℕ} {desc : RSADesc}
     (w : SafePrimeRSAWitness parties threshold desc) (C' : List ℕ)
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1) :
+    (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1) :
     ∀ s ∈ simSharesOf C' rawShares,
       s.share ≡ (shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs).eval ((s.index : ℤ) + 1)
         [ZMOD (w.p' * w.q' : ℕ)] := by
@@ -2860,17 +1615,18 @@ private theorem simSharesOf_mem_modEq {parties threshold : ℕ} {desc : RSADesc}
   rcases hzip with ⟨rfl, rfl⟩
   set f := shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs
   have heval : (((f.eval ((C'[j]'(by omega) : ℤ) + 1) : ℤ) : ZMod (w.p' * w.q'))) =
-      (rawShares[j]'hj_len : ZMod (w.p' * w.q')) := by
+      ((rawShares[j]'hj_len : ℤ) : ZMod (w.p' * w.q')) := by
     have hmap :=
       (Equiv.ofBijective _ (shamirEvalMap_bijective w hC'_nodup hC'_lt hlen)).apply_symm_apply
         (fun idx : Fin (threshold - 1) => (rawShares[idx.val]'(by omega) : ZMod (w.p' * w.q')))
-    exact congrFun hmap ⟨j, by omega⟩
+    simpa only [f, shamirPolyOf, shamirEvalMap, Equiv.ofBijective_apply, Int.cast_natCast] using
+      congrFun hmap ⟨j, by omega⟩
   exact ((ZMod.intCast_eq_intCast_iff _ _ _).mp heval).symm
 
 private theorem findKeyShareVal_mem_simSharesOf {parties threshold : ℕ} {desc : RSADesc}
     (w : SafePrimeRSAWitness parties threshold desc) (C' : List ℕ)
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1) {c : ℕ} (hc : c ∈ C') :
+    (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1) {c : ℕ} (hc : c ∈ C') :
     findKeyShareVal (simSharesOf C' rawShares) c ≡
       (shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs).eval ((c : ℤ) + 1)
         [ZMOD (w.p' * w.q' : ℕ)] := by
@@ -2879,7 +1635,8 @@ private theorem findKeyShareVal_mem_simSharesOf {parties threshold : ℕ} {desc 
   | none =>
     exfalso
     have hc_idx : c ∈ (simSharesOf C' rawShares).map ThresholdKeyShare.index := by
-      rw [simSharesOf_map_index C' rawShares (by omega)]; exact hc
+      rw [simSharesOf_map_index C' rawShares (by omega)]
+      exact hc
     rcases List.mem_map.mp hc_idx with ⟨s, hs, hsc⟩
     have := List.find?_eq_none.mp hfind s hs
     simp [hsc] at this
@@ -2891,8 +1648,8 @@ private theorem findKeyShareVal_mem_simSharesOf {parties threshold : ℕ} {desc 
 private theorem findKeyShareVal_simSharesOf_eq_emod {parties threshold : ℕ} {desc : RSADesc}
     (w : SafePrimeRSAWitness parties threshold desc) (C' : List ℕ)
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1)
-    (hr_bounds : ∀ r ∈ rawShares, 0 ≤ r ∧ r < (w.p' * w.q' : ℤ)) {c : ℕ} (hc : c ∈ C') :
+    (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1)
+    (hr_bounds : ∀ r ∈ rawShares, r < w.p' * w.q') {c : ℕ} (hc : c ∈ C') :
     findKeyShareVal (simSharesOf C' rawShares) c =
       (shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs).eval ((c : ℤ) + 1) %
         ((w.p' * w.q' : ℕ) : ℤ) := by
@@ -2904,7 +1661,8 @@ private theorem findKeyShareVal_simSharesOf_eq_emod {parties threshold : ℕ} {d
     | none =>
       exfalso
       have hc_idx : c ∈ (simSharesOf C' rawShares).map ThresholdKeyShare.index := by
-        rw [simSharesOf_map_index C' rawShares (by omega)]; exact hc
+        rw [simSharesOf_map_index C' rawShares (by omega)]
+        exact hc
       rcases List.mem_map.mp hc_idx with ⟨s, hs, hsc⟩
       have := List.find?_eq_none.mp hfind s hs
       simp [hsc] at this
@@ -2912,7 +1670,8 @@ private theorem findKeyShareVal_simSharesOf_eq_emod {parties threshold : ℕ} {d
       have hmem := List.mem_of_find?_eq_some hfind
       simp only [simSharesOf, List.mem_map] at hmem
       rcases hmem with ⟨⟨a, b⟩, hab, rfl⟩
-      exact hr_bounds b (List.of_mem_zip hab).2
+      simp only [Option.map_some, Option.getD_some]
+      exact ⟨Int.natCast_nonneg b, by exact_mod_cast hr_bounds b (List.of_mem_zip hab).2⟩
   rw [← Int.emod_eq_of_lt hval.1 hval.2]
   exact hmod
 
@@ -2935,7 +1694,7 @@ private theorem simPartialWord_eq_partialSignWord {parties threshold : ℕ} {des
     (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
     (pk : ThresholdRSAPublicKey) (hN : pk.rsa.N = desc.modulus) (hpar : pk.parties = parties)
     (C' : List ℕ) (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties)
-    (hlen : C'.length = threshold - 1) (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1)
+    (hlen : C'.length = threshold - 1) (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1)
     (r d : (ZMod desc.modulus)ˣ) (hpow : r ^ desc.e = d) (i : ℕ) :
     thresholdSimPartialWord pk (simSharesOf C' rawShares) (d : ZMod desc.modulus).val
         (r : ZMod desc.modulus).val i =
@@ -2947,15 +1706,17 @@ private theorem simPartialWord_eq_partialSignWord {parties threshold : ℕ} {des
   have hC_idx : simSh.map ThresholdKeyShare.index = C' :=
     simSharesOf_map_index C' rawShares (by omega)
   have hdeg : f.degree < ((simSh.map ThresholdKeyShare.index).length + 1 : ℕ) := by
-    rw [hC_idx, hlen]; exact shamirPoly_degree_lt desc.d _
-  have h0 : f.eval 0 ≡ (desc.d : ℤ) [ZMOD (w.p' * w.q' : ℕ)] := shamirPoly_eval_zero desc.d _
-  have hshares := simSharesOf_mem_modEq w C' hC'_nodup hC'_lt hlen rawShares hrs
+    rw [hC_idx, hlen]
+    exact shamirPoly_degree_lt desc.d _
   have hsim := thresholdSimPartialWord_eq_partialSigShoup (eN := pk.rsa.e) (thrN := pk.threshold)
     w r d hpow simSh (by rw [hC_idx]; exact hC'_nodup) (by rw [hC_idx]; exact hC'_lt)
-    hdeg h0 hshares i
+    hdeg (shamirPoly_eval_zero desc.d _)
+    (simSharesOf_mem_modEq w C' hC'_nodup hC'_lt hlen rawShares hrs) i
   have hpk_eq : pk = ⟨⟨desc.modulus, pk.rsa.e⟩, parties, pk.threshold⟩ := by
     rcases pk with ⟨⟨N0, e0⟩, par, thr⟩
-    dsimp only at hN hpar; subst hN hpar; rfl
+    dsimp only at hN hpar
+    subst hN hpar
+    rfl
   have hval : (thresholdSimPartialWord pk simSh (d : ZMod desc.modulus).val
         (r : ZMod desc.modulus).val i).value =
       (thresholdPartialSignWord pk
@@ -2966,37 +1727,6 @@ private theorem simPartialWord_eq_partialSignWord {parties threshold : ℕ} {des
       (by simp [Int.ModEq])).symm
   unfold thresholdSimPartialWord thresholdPartialSignWord at hval ⊢
   exact congrArg (ThresholdPartialSig.mk i) hval
-
-private theorem sampleModNatList_support_props (width M k : ℕ) (hM : 0 < M) :
-    ∀ xs ∈ (ProbComp.eval (sampleModNatList width M k)).support,
-      xs.length = k ∧ ∀ r ∈ xs, r < M := by
-  induction k with
-  | zero =>
-    intro xs hxs
-    simp only [sampleModNatList, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hxs
-    subst hxs; simp
-  | succ k ih =>
-    intro xs hxs
-    rw [sampleModNatList, ProbComp.eval_bind] at hxs
-    change xs ∈ (PMF.bind _ _).support at hxs
-    rw [PMF.support_bind] at hxs
-    rcases Set.mem_iUnion₂.mp hxs with ⟨r0, hr0, hxs1⟩
-    rw [ProbComp.eval_bind] at hxs1
-    change xs ∈ (PMF.bind _ _).support at hxs1
-    rw [PMF.support_bind] at hxs1
-    rcases Set.mem_iUnion₂.mp hxs1 with ⟨xs', hxs', hxs2⟩
-    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hxs2
-    subst hxs2
-    have hr0_lt : r0 < M := by
-      simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.support_map, Set.mem_image] at hr0
-      rcases hr0 with ⟨x, _, rfl⟩
-      exact Nat.mod_lt _ hM
-    have htail := ih xs' hxs'
-    refine ⟨by simp [htail.1], fun r hr => ?_⟩
-    rcases List.mem_cons.mp hr with rfl | hmem
-    · exact hr0_lt
-    · exact htail.2 r hmem
 
 private noncomputable def realEufCmaBody (parties threshold : ℕ) (desc : RSADesc)
     [NeZero desc.modulus] (A : ThresholdForger) (n : ℕ) (rawC : List ℕ) (f : Polynomial ℤ)
@@ -3026,7 +1756,7 @@ private noncomputable def rawSharesCont (parties threshold : ℕ) (desc : RSADes
     (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
     (A : ThresholdForger) (n : ℕ) (rawC C' : List ℕ)
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (rawShares : List ℤ) : Game :=
+    (rawShares : List ℕ) : Game :=
   if hrs : rawShares.length = threshold - 1 then
     let f := shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs
     let simShares := simSharesOf C' rawShares
@@ -3041,49 +1771,40 @@ private theorem realSubGame_eq_rawSharesCont {parties threshold : ℕ} {desc : R
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
     (hsub : ∀ c ∈ rawC, c ∈ C') :
     realSubGame parties threshold desc w A n rawC =
-      (uniformListZPMF (w.p' * w.q') (threshold - 1)).bind
+      ((PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).map
+        fun g => List.ofFn fun j => (g j).val).bind
         (rawSharesCont parties threshold desc w A n rawC C' hC'_nodup hC'_lt hlen) := by
   let ev := Equiv.ofBijective _ (shamirEvalMap_bijective w hC'_nodup hC'_lt hlen)
   have hbij : (PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).map ev.symm =
       PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q')) :=
     PMF.uniformOfFintype_map_equiv ev.symm
-  have hunif : (uniformListZPMF (w.p' * w.q') (threshold - 1)) =
-      (PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).map
-        (List.ofFn ∘ fun g : Fin (threshold - 1) → ZMod (w.p' * w.q') =>
-          fun j => ((g j).val : ℤ)) :=
-    (map_uniformOfFintype_fun_eq_uniformListZPMF (w.p' * w.q') (threshold - 1)).symm
   have hm_nz : NeZero (safePrimeM desc) := by rw [w.m_eq]; exact inferInstance
-  have hcast : ∀ (m : ℕ) [NeZero m], m = w.p' * w.q' →
-      ((PMF.uniformOfFintype (Fin (threshold - 1) → ZMod m)).bind fun coeffs =>
-        let f := shamirPoly desc.d coeffs
-        realEufCmaBody parties threshold desc A n rawC f
-          (rawC.map fun c => ⟨c, f.eval ((c : ℤ) + 1) % (m : ℤ)⟩)) =
-      (PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).bind fun coeffs =>
-        let f := shamirPoly desc.d coeffs
-        realEufCmaBody parties threshold desc A n rawC f
-          (rawC.map fun c => ⟨c, f.eval ((c : ℤ) + 1) % (w.p' * w.q' : ℕ)⟩) :=
-    fun m _ hm => by subst hm; rfl
-  have hreal_rw : realSubGame parties threshold desc w A n rawC =
-      (PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).bind fun coeffs =>
-        let f := shamirPoly desc.d coeffs
-        realEufCmaBody parties threshold desc A n rawC f
-          (rawC.map fun c => ⟨c, f.eval ((c : ℤ) + 1) % (w.p' * w.q' : ℕ)⟩) := by
-    unfold realSubGame
+  let body (m : ℕ) [NeZero m] : PMF Bool :=
+    (PMF.uniformOfFintype (Fin (threshold - 1) → ZMod m)).bind fun coeffs =>
+      let f := shamirPoly desc.d coeffs
+      realEufCmaBody parties threshold desc A n rawC f
+        (rawC.map fun c => ⟨c, f.eval ((c : ℤ) + 1) % (m : ℤ)⟩)
+  have hreal_rw : realSubGame parties threshold desc w A n rawC = body (w.p' * w.q') := by
+    have hcast : ∀ (m : ℕ) [NeZero m], m = w.p' * w.q' → body m = body (w.p' * w.q') :=
+      fun m _ hm => by subst hm; rfl
     exact hcast (safePrimeM desc) w.m_eq
-  rw [hreal_rw, hunif, PMF.bind_map]
+  rw [hreal_rw, PMF.bind_map]
+  dsimp only [body]
   conv_lhs => rw [← hbij, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun g _ => ?_
   dsimp only [Function.comp_def, rawSharesCont]
-  have hrs : (List.ofFn fun j => ((g j).val : ℤ)).length = threshold - 1 := List.length_ofFn
+  have hrs : (List.ofFn fun j => (g j).val).length = threshold - 1 := List.length_ofFn
   simp only [hrs, ↓reduceDIte]
   have hcoeffs : (fun j : Fin (threshold - 1) =>
-      (((List.ofFn fun i => ((g i).val : ℤ))[j.val]'(by omega)) : ZMod (w.p' * w.q'))) = g := by
-    funext j; simp
+      ((List.ofFn fun i => (g i).val)[j.val]'(by omega) : ZMod (w.p' * w.q'))) = g := by
+    funext j
+    simp
   have hf_eq : shamirPolyOf w C' hC'_nodup hC'_lt hlen
-      (List.ofFn fun j => ((g j).val : ℤ)) hrs = shamirPoly desc.d (ev.symm g) := by
-    simp only [shamirPolyOf, hcoeffs]; rfl
+      (List.ofFn fun j => (g j).val) hrs = shamirPoly desc.d (ev.symm g) := by
+    simp only [shamirPolyOf, hcoeffs]
+    rfl
   have hcorr_eq : (rawC.map fun c =>
-      (⟨c, findKeyShareVal (simSharesOf C' (List.ofFn fun j => ((g j).val : ℤ))) c⟩ :
+      (⟨c, findKeyShareVal (simSharesOf C' (List.ofFn fun j => (g j).val)) c⟩ :
         ThresholdKeyShare)) =
       rawC.map fun c =>
         (⟨c, (shamirPoly desc.d (ev.symm g)).eval ((c : ℤ) + 1) % (w.p' * w.q' : ℕ)⟩ :
@@ -3093,27 +1814,17 @@ private theorem realSubGame_eq_rawSharesCont {parties threshold : ℕ} {desc : R
     rw [findKeyShareVal_simSharesOf_eq_emod w C' hC'_nodup hC'_lt hlen _ hrs
       (fun r hr => by
         rcases List.mem_ofFn.mp hr with ⟨j, rfl⟩
-        exact ⟨Int.natCast_nonneg _, Int.ofNat_lt.mpr (ZMod.val_lt _)⟩) (hsub c hc), hf_eq]
+        exact ZMod.val_lt _) (hsub c hc), hf_eq]
   rw [hf_eq, hcorr_eq]
 
-private theorem find?_map_key {α β : Type} (l : List (List Bool × α)) (g : α → β)
-    (msg : List Bool) :
-    (l.map fun e => (e.1, g e.2)).find? (fun e => e.1 == msg) =
-      (l.find? fun e => e.1 == msg).map fun e => (e.1, g e.2) := by
+private theorem find?_map_pred {α β : Type} (l : List α) (g : α → β) (p : α → Bool) (q : β → Bool)
+    (h : ∀ a, q (g a) = p a) :
+    (l.map g).find? q = (l.find? p).map g := by
   induction l with
   | nil => simp
   | cons a t ih =>
-    simp only [List.map_cons, List.find?_cons]
-    cases (a.1 == msg) <;> simp [ih]
-
-private theorem find?_map_fst {α β : Type} (l : List (List Bool × α))
-    (g : List Bool × α → List Bool × β) (hg : ∀ a, (g a).1 = a.1) (msg : List Bool) :
-    (l.map g).find? (fun e => e.1 == msg) = (l.find? fun e => e.1 == msg).map g := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.map_cons, List.find?_cons, hg a]
-    cases (a.1 == msg) <;> simp [ih]
+    simp only [List.map_cons, List.find?_cons, h a]
+    cases p a <;> simp [ih]
 
 private noncomputable def realHashLookupIdx (N : ℕ) [NeZero N] (msg : List Bool)
     (tbl : List (List Bool × (ℕ × (ZMod N)ˣ))) :
@@ -3159,41 +1870,15 @@ private theorem realHashLookupIdx_to_real {N : ℕ} [NeZero N] (msg : List Bool)
         (fun x => (x.1.2, x.2.map fun e => (e.1, e.2.2))) =
       realHashLookup msg (tbl.map fun e => (e.1, e.2.2)) := by
   unfold realHashLookupIdx realHashLookup
-  rw [find?_map_key]
+  rw [find?_map_pred tbl (fun e => (e.1, e.2.2)) (fun e => e.1 == msg) (fun e => e.1 == msg)
+    (fun _ => rfl)]
   cases tbl.find? fun e => e.1 == msg with
   | some e => simp
   | none => simp [PMF.map_bind]
 
-private theorem realThresholdOracleIdx_step (parties threshold : ℕ) (desc : RSADesc)
-    [NeZero desc.modulus] (rawC : List ℕ) (f : Polynomial ℤ) (req : Bool × List Bool)
-    (st₁ : List (List Bool × (ℕ × (ZMod desc.modulus)ˣ)) × List (List Bool)) :
-    let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
-    let m := safePrimeM desc
-    let rep := fun st : List (List Bool × (ℕ × (ZMod desc.modulus)ˣ)) × List (List Bool) =>
-      (st.1.map (fun e => (e.1, e.2.2)), st.2)
-    (realThresholdOracleIdx pk rawC f m req st₁).map (fun x => (x.1, rep x.2)) =
-      realThresholdOracle pk rawC f m req (rep st₁) := by
-  intro pk m rep
-  unfold realThresholdOracleIdx realThresholdOracle
-  cases req.1 with
-  | true =>
-    simp only [PMF.map_bind, PMF.pure_map]
-    change _ = (realHashLookup req.2 (st₁.1.map fun e => (e.1, e.2.2))).bind _
-    rw [← realHashLookupIdx_to_real req.2 st₁.1, PMF.bind_map]; rfl
-  | false =>
-    dsimp only [signReqDecoder]
-    by_cases hi : ((Decoder.pair Decoder.unary Decoder.bits).decode req.2).1 < pk.parties
-    · simp only [hi, ↓reduceIte, PMF.map_bind, PMF.pure_map]
-      change _ = (realHashLookup ((Decoder.pair Decoder.unary Decoder.bits).decode req.2).2
-        (st₁.1.map fun e => (e.1, e.2.2))).bind _
-      rw [← realHashLookupIdx_to_real _ st₁.1, PMF.bind_map]; rfl
-    · simp [hi, rep, PMF.pure_map]
-
-private theorem realIdxGame_fst_eq_realEufCmaBody (parties threshold qBound : ℕ)
+private theorem realIdxGame_fst_eq_realEufCmaBody (parties threshold : ℕ)
     (desc : RSADesc) [NeZero desc.modulus] (A : ThresholdForger) (n : ℕ)
-    (rawC : List ℕ) (f : Polynomial ℤ) (corruptedShares : List ThresholdKeyShare)
-    (hb : (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-      (⟨desc.publicKey, parties, threshold⟩, corruptedShares))).IsQueryBounded (qBound - 1)) :
+    (rawC : List ℕ) (f : Polynomial ℤ) (corruptedShares : List ThresholdKeyShare) :
     (realIdxGame parties threshold desc A n rawC f corruptedShares).map Prod.fst =
       realEufCmaBody parties threshold desc A n rawC f corruptedShares := by
   let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
@@ -3201,43 +1886,39 @@ private theorem realIdxGame_fst_eq_realEufCmaBody (parties threshold qBound : �
   let repTbl := List.map fun e : List Bool × (ℕ × (ZMod desc.modulus)ˣ) => (e.1, e.2.2)
   let rep := fun st : List (List Bool × (ℕ × (ZMod desc.modulus)ˣ)) × List (List Bool) =>
     (repTbl st.1, st.2)
+  have hrun : (ProbOracleComp.runWith (realThresholdOracleIdx pk rawC f m)
+        (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+          (pk, corruptedShares))) ([], [])).map (fun x => (x.1, rep x.2)) =
+      ProbOracleComp.runWith (realThresholdOracle pk rawC f m)
+        (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+          (pk, corruptedShares))) ([], []) := by
+    refine ProbOracleComp.runWith_map_state _ _ rep (fun req st => ?_) _ ([], [])
+    unfold realThresholdOracleIdx realThresholdOracle
+    cases req.1 with
+    | true =>
+      simp only [PMF.map_bind, PMF.pure_map]
+      change _ = (realHashLookup req.2 (repTbl st.1)).bind _
+      rw [← realHashLookupIdx_to_real req.2 st.1, PMF.bind_map]
+      rfl
+    | false =>
+      dsimp only [signReqDecoder]
+      by_cases hi : ((Decoder.pair Decoder.unary Decoder.bits).decode req.2).1 < pk.parties
+      · simp only [hi, ↓reduceIte, PMF.map_bind, PMF.pure_map]
+        change _ = (realHashLookup ((Decoder.pair Decoder.unary Decoder.bits).decode req.2).2
+          (repTbl st.1)).bind _
+        rw [← realHashLookupIdx_to_real _ st.1, PMF.bind_map]
+        rfl
+      · simp [hi, rep, PMF.pure_map]
   unfold realIdxGame realEufCmaBody
   dsimp only [pk, m]
+  rw [← hrun, PMF.map_bind, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun x _ => ?_
+  dsimp only [Function.comp_def, rep]
   rw [PMF.map_bind]
-  exact probOracleComp_runWith_bisim_bind
-    (fun req st => realThresholdOracleIdx ⟨desc.publicKey, parties, threshold⟩ rawC f
-      (safePrimeM desc) req st)
-    (fun req st => realThresholdOracle ⟨desc.publicKey, parties, threshold⟩ rawC f
-      (safePrimeM desc) req st)
-    (fun _ st₁ st₂ => st₂ = rep st₁) (fun _ _ _ h => h)
-    (fun _ => false) (fun _ => false) (fun _ _ _ _ => rfl)
-    (fun _ _ h => by simp at h) (fun _ _ h => by simp at h)
-    (fun rem req st₁ st₂ h _ _ => by
-      subst h
-      dsimp only [pk, m, rep, repTbl] at st₁ ⊢
-      refine ⟨(realThresholdOracleIdx ⟨desc.publicKey, parties, threshold⟩ rawC f
-          (safePrimeM desc) req st₁).map (fun x => (x, (x.1, rep x.2))),
-        (by rw [PMF.map_comp]; simp only [Function.comp_def]; exact PMF.map_id _),
-        (by simpa only [PMF.map_comp, Function.comp_def] using
-          realThresholdOracleIdx_step parties threshold desc rawC f req st₁),
-        (fun x hx => by
-          rw [PMF.support_map] at hx; rcases hx with ⟨y, _, rfl⟩; exact ⟨rfl, fun _ => rfl⟩)⟩)
-    (k₁ := fun p => ((realHashLookupIdx desc.modulus p.1.1 p.2.1).bind fun y =>
-      PMF.pure (thresholdVerifyWord pk (y.1.2 : ZMod desc.modulus).val p.1.2 &&
-        !p.2.2.contains p.1.1, y.1.1)).map Prod.fst)
-    (k₂ := fun p => (realHashLookup p.1.1 p.2.1).bind fun y =>
-      PMF.pure (thresholdVerifyWord pk (y.1 : ZMod desc.modulus).val p.1.2 &&
-        !p.2.2.contains p.1.1))
-    (err := PMF.pure false)
-    (fun _ _ h => by simp at h) (fun _ _ h => by simp at h)
-    (fun out st₁ st₂ h _ _ => by
-      subst h
-      dsimp only [pk, rep, repTbl] at st₁ ⊢
-      rw [PMF.map_bind]
-      change _ = (realHashLookup out.1 (repTbl st₁.1)).bind _
-      rw [← realHashLookupIdx_to_real out.1 st₁.1, PMF.bind_map]
-      simp only [PMF.pure_map]; rfl)
-    (s₁ := ([], [])) (s₂ := ([], [])) hb rfl
+  change _ = (realHashLookup x.1.1 (repTbl x.2.1)).bind _
+  rw [← realHashLookupIdx_to_real x.1.1 x.2.1, PMF.bind_map]
+  simp only [PMF.pure_map]
+  rfl
 
 private theorem realHashLookupIdx_support_inv {N M : ℕ} [NeZero N]
     {msg : List Bool} {tbl : List (List Bool × (ℕ × (ZMod N)ˣ))} {rem : ℕ}
@@ -3257,7 +1938,8 @@ private theorem realHashLookupIdx_support_inv {N M : ℕ} [NeZero N]
     rcases hmem' with ⟨rfl, rfl⟩
     refine ⟨by dsimp only; omega, by simp; omega, fun ent hent => ?_⟩
     rcases List.mem_cons.mp hent with rfl | h0
-    · dsimp only; omega
+    · dsimp only
+      omega
     · exact hall ent h0
 
 private theorem realIdxGame_idx_lt (parties threshold qBound : ℕ) (hq : 1 ≤ qBound)
@@ -3269,7 +1951,7 @@ private theorem realIdxGame_idx_lt (parties threshold qBound : ℕ) (hq : 1 ≤ 
       (realIdxGame parties threshold desc A n rawC f corruptedShares).support → idx < qBound := by
   let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
   let m := safePrimeM desc
-  have hinv := probOracleComp_runWith_invariant
+  have hinv := hb.run_interpret_invariant
     (fun req st => realThresholdOracleIdx pk rawC f m req st)
     (fun rem st => st.1.length + rem ≤ qBound - 1 ∧ ∀ ent ∈ st.1, ent.2.1 < qBound - 1)
     (fun r s hs => ⟨by have := hs.1; omega, hs.2⟩)
@@ -3290,15 +1972,16 @@ private theorem realIdxGame_idx_lt (parties threshold qBound : ℕ) (hq : 1 ≤ 
           simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem'
           rcases hmem' with ⟨_, rfl⟩
           exact (realHashLookupIdx_support_inv hs.1 hs.2 hlk).2
-        · simp only [hi, ↓reduceIte] at hsupp
-          simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsupp
+        · simp only [hi, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff,
+            Prod.mk.injEq] at hsupp
           rcases hsupp with ⟨_, rfl⟩
           exact ⟨by have := hs.1; omega, hs.2⟩)
-    hb (s := ([], [])) ⟨by simp, by simp⟩
+    (s := ([], [])) ⟨by simp, by simp⟩
   intro b idx hmem
   unfold realIdxGame at hmem
   rw [PMF.support_bind] at hmem
   rcases Set.mem_iUnion₂.mp hmem with ⟨⟨out, st'⟩, hrun, hmem1⟩
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hrun
   have h0 := hinv out st' hrun
   rw [PMF.support_bind] at hmem1
   rcases Set.mem_iUnion₂.mp hmem1 with ⟨⟨res, tbl'⟩, hlk, hmem2⟩
@@ -3381,12 +2064,20 @@ private theorem g1HashLookup_support_inv {N e qBound jStar : ℕ} [NeZero N] (u 
     · intro ent hent
       rcases List.mem_cons.mp hent with rfl | h0
       · simp
-      · have := h21 ent h0; simp; omega
+      · have := h21 ent h0
+        simp
+        omega
     · intro e₁ he₁ e₂ he₂ heq
       rcases List.mem_cons.mp he₁ with rfl | h1 <;> rcases List.mem_cons.mp he₂ with rfl | h2
       · rfl
-      · exfalso; have := h21 e₂ h2; dsimp only at heq; omega
-      · exfalso; have := h21 e₁ h1; dsimp only at heq; omega
+      · exfalso
+        have := h21 e₂ h2
+        dsimp only at heq
+        omega
+      · exfalso
+        have := h21 e₁ h1
+        dsimp only at heq
+        omega
       · exact h221 e₁ h1 e₂ h2 heq
     · intro ent hent
       rcases List.mem_cons.mp hent with rfl | h0
@@ -3423,12 +2114,6 @@ private noncomputable def unitHashEquiv (N e : ℕ)
   if isTarget then (Equiv.mulRight u).trans (Equiv.ofBijective _ hbij)
   else Equiv.ofBijective _ hbij
 
-private theorem unitHashEquiv_apply (N e : ℕ)
-    (hbij : Function.Bijective fun x : (ZMod N)ˣ => x ^ e) (u : (ZMod N)ˣ)
-    (isTarget : Bool) (r : (ZMod N)ˣ) :
-    unitHashEquiv N e hbij u isTarget r = (if isTarget then r * u else r) ^ e := by
-  cases isTarget <;> simp [unitHashEquiv]
-
 private theorem g1HashLookup_to_realIdx {N e qBound jStar : ℕ} [NeZero N]
     (hbij : Function.Bijective fun x : (ZMod N)ˣ => x ^ e) (u : (ZMod N)ˣ)
     (msg : List Bool) (tbl : List (List Bool × (ℕ × (ZMod N)ˣ × (ZMod N)ˣ)))
@@ -3438,7 +2123,8 @@ private theorem g1HashLookup_to_realIdx {N e qBound jStar : ℕ} [NeZero N]
           x.2.map fun a => (a.1, (a.2.1, a.2.2.2)))) =
       realHashLookupIdx N msg (tbl.map fun a => (a.1, (a.2.1, a.2.2.2))) := by
   unfold g1HashLookup realHashLookupIdx
-  rw [find?_map_fst tbl (fun a => (a.1, (a.2.1, a.2.2.2))) (fun _ => rfl) msg]
+  rw [find?_map_pred tbl (fun a => (a.1, (a.2.1, a.2.2.2))) (fun a => a.1 == msg)
+    (fun a => a.1 == msg) (fun _ => rfl)]
   cases tbl.find? fun a => a.1 == msg with
   | some ent => simp
   | none =>
@@ -3449,7 +2135,8 @@ private theorem g1HashLookup_to_realIdx {N e qBound jStar : ℕ} [NeZero N]
         PMF.uniformOfFintype (ZMod N)ˣ := by
       have heq : (fun r => (if tbl.length == jStar then r * u else r) ^ e) =
           unitHashEquiv N e hbij u (tbl.length == jStar) := by
-        funext r; exact (unitHashEquiv_apply N e hbij u _ r).symm
+        funext r
+        cases (tbl.length == jStar) <;> simp [unitHashEquiv]
       rw [heq]
       exact PMF.uniformOfFintype_map_equiv _
     conv_rhs => rw [← hbij', PMF.bind_map]
@@ -3473,8 +2160,11 @@ private theorem g1Oracle_tbl_inv {pk : ThresholdRSAPublicKey} [NeZero pk.rsa.N]
     simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem'
     rcases hmem' with ⟨_, rfl⟩
     have hres := g1HashLookup_support_inv u hlt hinv.2.1 hinv.2.2.1 hinv.2.2.2 hlk
-    exact ⟨by dsimp only; have := hinv.1; have := hres.1; omega,
-      hres.2.1, hres.2.2.1, hres.2.2.2.1⟩
+    refine ⟨?_, hres.2.1, hres.2.2.1, hres.2.2.2.1⟩
+    dsimp only
+    have := hinv.1
+    have := hres.1
+    omega
   | false =>
     simp only [hq1] at hsupp
     by_cases hi : (signReqDecoder.decode req.2).1 < pk.parties
@@ -3483,12 +2173,16 @@ private theorem g1Oracle_tbl_inv {pk : ThresholdRSAPublicKey} [NeZero pk.rsa.N]
       simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem'
       rcases hmem' with ⟨_, rfl⟩
       have hres := g1HashLookup_support_inv u hlt hinv.2.1 hinv.2.2.1 hinv.2.2.2 hlk
-      exact ⟨by dsimp only; have := hinv.1; have := hres.1; omega,
-        hres.2.1, hres.2.2.1, hres.2.2.2.1⟩
-    · simp only [hi, ↓reduceIte] at hsupp
-      simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsupp
+      refine ⟨?_, hres.2.1, hres.2.2.1, hres.2.2.2.1⟩
+      dsimp only
+      have := hinv.1
+      have := hres.1
+      omega
+    · simp only [hi, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsupp
       rcases hsupp with ⟨_, rfl⟩
-      exact ⟨by have := hinv.1; omega, hinv.2.1, hinv.2.2.1, hinv.2.2.2⟩
+      refine ⟨?_, hinv.2.1, hinv.2.2.1, hinv.2.2.2⟩
+      have := hinv.1
+      omega
 
 private theorem g1Oracle_step_inv {pk : ThresholdRSAPublicKey} [NeZero pk.rsa.N]
     {e qBound jStar : ℕ} (u : (ZMod pk.rsa.N)ˣ) (rawC : List ℕ) (f : Polynomial ℤ) (m : ℕ)
@@ -3529,8 +2223,7 @@ private theorem g1Oracle_step_inv {pk : ThresholdRSAPublicKey} [NeZero pk.rsa.N]
       · have hnc' : (signReqDecoder.decode req.2).1 ∉ rawC := by
           simpa [List.contains_iff_mem] using hnc
         exact ⟨(signReqDecoder.decode req.2).2, by simp [hnc'], r, d, hres.2.2.2.2.1⟩
-    · simp only [hi, ↓reduceIte] at hsupp
-      simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsupp
+    · simp only [hi, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsupp
       rcases hsupp with ⟨_, rfl⟩
       exact hab hs'
 
@@ -3584,50 +2277,44 @@ private theorem realIdxGame_hit_eq_g1Game (parties threshold qBound jStar : ℕ)
       List Bool × (ℕ × (ZMod desc.modulus)ˣ) := fun a => (a.1, (a.2.1, a.2.2.2))
   let rep := fun st : Bool × List (List Bool × (ℕ × (ZMod desc.modulus)ˣ × (ZMod desc.modulus)ˣ)) ×
       List (List Bool) => (st.2.1.map strip, st.2.2)
+  have hcomm := hb.run_interpret_bind_comm_of_invariant
+    (g1Oracle pk desc.e qBound jStar u rawC f m)
+    (fun _ : Unit => realThresholdOracleIdx pk rawC f m)
+    (fun _ => PMF.pure ()) rep
+    (fun rem st => G1TblInv desc.modulus desc.e jStar qBound u rem st.2.1)
+    (fun _ _ h => ⟨by have := h.1; omega, h.2.1, h.2.2.1, h.2.2.2⟩)
+    (fun rem req st hinv => ⟨by
+        have hst := congrArg (PMF.map fun p => ((), p.1, p.2))
+          (realIdxGame_hit_step parties threshold desc u rawC f req st hinv)
+        simp only [PMF.map_comp, Function.comp_def] at hst
+        simpa only [PMF.pure_bind, PMF.pure_map, PMF.map, Function.comp_def] using hst,
+      fun _ _ hsupp => g1Oracle_tbl_inv (pk := pk) u rawC f m hinv hsupp⟩)
+    (s := (false, [], [])) ⟨by simp, by simp, by simp, by simp⟩
+  have hrun : (ProbOracleComp.runWith (g1Oracle pk desc.e qBound jStar u rawC f m)
+        (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+          (pk, corruptedShares))) (false, [], [])).map (fun x => (x.1, rep x.2)) =
+      ProbOracleComp.runWith (realThresholdOracleIdx pk rawC f m)
+        (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
+          (pk, corruptedShares))) ([], []) := by
+    have h1 := congrArg (PMF.map fun t => (t.2.1, t.2.2)) hcomm.1
+    simp only [PMF.pure_bind, PMF.pure_map, PMF.map_bind, PMF.map_comp, Function.comp_def,
+      ← ProbOracleComp.runWith_eq_run_interpret] at h1
+    simpa only [PMF.map, Function.comp_def, List.map_nil, rep] using h1.trans (PMF.map_id _)
   unfold realIdxGame g1Game
   dsimp only [pk, m]
+  rw [← hrun, PMF.map_bind, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hx
+  have htbl := hcomm.2 x.1 x.2 hx
+  have hlt : x.2.2.1.length < qBound := by have := htbl.1; omega
+  dsimp only [Function.comp_def, rep]
   rw [PMF.map_bind]
-  exact probOracleComp_runWith_bisim_bind
-    (fun req st => realThresholdOracleIdx ⟨desc.publicKey, parties, threshold⟩ rawC f
-      (safePrimeM desc) req st)
-    (fun req st => g1Oracle ⟨desc.publicKey, parties, threshold⟩ desc.e qBound jStar u rawC f
-      (safePrimeM desc) req st)
-    (fun rem st₁ st₂ => G1TblInv desc.modulus desc.e jStar qBound u rem st₂.2.1 ∧ st₁ = rep st₂)
-    (fun r s₁ s₂ ⟨⟨h1, h2, h3, h4⟩, hrep⟩ => ⟨⟨by omega, h2, h3, h4⟩, hrep⟩)
-    (fun _ => false) (fun _ => false) (fun _ _ _ _ => rfl)
-    (fun _ _ h => by simp at h) (fun _ _ h => by simp at h)
-    (fun rem req st₁ st₂ ⟨hinv, hrep⟩ _ _ => by
-      subst hrep
-      dsimp only [pk, m, strip, rep] at hinv st₂ ⊢
-      refine ⟨(g1Oracle ⟨desc.publicKey, parties, threshold⟩ desc.e qBound jStar u rawC f
-          (safePrimeM desc) req st₂).map (fun x => ((x.1, rep x.2), x)),
-        (by simpa only [PMF.map_comp, Function.comp_def] using
-          realIdxGame_hit_step parties threshold desc u rawC f req st₂ hinv),
-        (by rw [PMF.map_comp]; simp only [Function.comp_def]; exact PMF.map_id _),
-        (fun x hx => by
-          rw [PMF.support_map] at hx
-          rcases hx with ⟨y, hy, rfl⟩
-          exact ⟨⟨g1Oracle_tbl_inv (pk := ⟨desc.publicKey, parties, threshold⟩) u rawC f
-            (safePrimeM desc) hinv hy, rfl⟩,
-            fun _ => rfl⟩)⟩)
-    (k₁ := fun p => ((realHashLookupIdx desc.modulus p.1.1 p.2.1).bind fun y =>
-      PMF.pure (thresholdVerifyWord pk (y.1.2 : ZMod desc.modulus).val p.1.2 &&
-        !p.2.2.contains p.1.1, y.1.1)).map fun x => x.1 && decide (x.2 = jStar))
-    (k₂ := fun p => g1Post parties threshold qBound jStar desc u false p.1 p.2)
-    (err := PMF.pure false)
-    (fun _ _ h => by simp at h) (fun _ _ h => by simp at h)
-    (fun out st₁ st₂ ⟨hinv, hrep⟩ _ _ => by
-      subst hrep
-      dsimp only [pk, strip, rep] at hinv st₂ ⊢
-      have hlt : st₂.2.1.length < qBound := by have := hinv.1; omega
-      rw [PMF.map_bind]
-      change (realHashLookupIdx desc.modulus out.1 (st₂.2.1.map strip)).bind _ = _
-      rw [← g1HashLookup_to_realIdx (rsaEval_bijective_units desc) u (jStar := jStar) out.1
-        st₂.2.1 hlt, PMF.bind_map]
-      unfold g1Post
-      simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_map]; rfl)
-    (s₁ := ([], [])) (s₂ := (false, [], []))
-    hb ⟨⟨by simp, by simp, by simp, by simp⟩, by simp [rep]⟩
+  change (realHashLookupIdx desc.modulus x.1.1 (x.2.2.1.map strip)).bind _ = _
+  rw [← g1HashLookup_to_realIdx (rsaEval_bijective_units desc) u (jStar := jStar) x.1.1
+    x.2.2.1 hlt, PMF.bind_map]
+  unfold g1Post
+  simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
+  rfl
 
 private theorem g1Game_false_le_true (parties threshold qBound jStar : ℕ) (hq : 1 ≤ qBound)
     (desc : RSADesc) [NeZero desc.modulus] (u : (ZMod desc.modulus)ˣ)
@@ -3639,19 +2326,23 @@ private theorem g1Game_false_le_true (parties threshold qBound jStar : ℕ) (hq 
       (g1Game parties threshold qBound jStar desc u A n rawC f corruptedShares true) true := by
   let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
   let m := safePrimeM desc
-  have hinv := probOracleComp_runWith_invariant
+  have hinv := hb.run_interpret_invariant
     (fun req st => g1Oracle pk desc.e qBound jStar u rawC f m req st)
     (fun rem st => G1TblInv desc.modulus desc.e jStar qBound u rem st.2.1 ∧
       (st.1 = true → ∃ msg ∈ st.2.2, ∃ r d, (msg, (jStar, r, d)) ∈ st.2.1))
     (fun r s hs => ⟨⟨by have := hs.1.1; omega, hs.1.2.1, hs.1.2.2.1, hs.1.2.2.2⟩, hs.2⟩)
     (fun rem req s hs ans s' hsupp =>
       g1Oracle_step_inv (pk := pk) u rawC f m hs.1 hs.2 hsupp)
-    hb (s := (false, [], [])) ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  refine pmf_bind_true_le_of_support _ fun ⟨out, st'⟩ hmem => ?_
+    (s := (false, [], [])) ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
+  unfold g1Game
+  simp only [PMF.bind_apply]
+  refine Probability.PMF.tsum_mul_mono_support _ fun ⟨out, st'⟩ hmem => ?_
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hmem
   rcases hinv out st' hmem with ⟨htbl, hab⟩
   have hlt : st'.2.1.length < qBound := by have := htbl.1; omega
   unfold g1Post
-  refine pmf_bind_true_le_of_support _ fun ⟨⟨idx, r, d⟩, tbl'⟩ hlk => ?_
+  simp only [PMF.bind_apply]
+  refine Probability.PMF.tsum_mul_mono_support _ fun ⟨⟨idx, r, d⟩, tbl'⟩ hlk => ?_
   have hres := g1HashLookup_support_inv u hlt htbl.2.1 htbl.2.2.1 htbl.2.2.2 hlk
   cases hs1 : st'.1
   · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_true, PMF.pure_apply]
@@ -3671,57 +2362,52 @@ private theorem g1Game_false_le_true (parties threshold qBound jStar : ℕ) (hq 
 
 private noncomputable def simHashLookupPMF (sampleUnit : ℕ → ℕ → PMF ℕ)
     (n N e y qBound jStar : ℕ) (msg : List Bool) (table : List SimEntry) :
-    PMF (((ℕ × ℕ) × ℕ) × List SimEntry) :=
-  match table.find? fun entry => entry.1 == msg with
-  | some entry => PMF.pure (entry.2, table)
+    PMF (SimLookupVal × List SimEntry) :=
+  match table.find? fun entry => entry.msg == msg with
+  | some entry => PMF.pure (entry.val, table)
   | none =>
     if qBound ≤ table.length then
-      PMF.pure (((0, 1 % N), 1 % N), table)
+      PMF.pure (⟨0, 1 % N, 1 % N⟩, table)
     else (sampleUnit n N).bind fun r0 =>
       let idx := table.length
       let r := unitOrOne N r0
       let rPow := powMod N r e
       let d := if idx == jStar then rPow * y % N else rPow
-      PMF.pure (((idx, r), d), (msg, ((idx, r), d)) :: table)
+      let val : SimLookupVal := ⟨idx, r, d⟩
+      PMF.pure (val, ⟨msg, val⟩ :: table)
 
 private noncomputable def simThresholdHandlerPMF (sampleUnit : ℕ → ℕ → PMF ℕ)
     (ctx : SimOracleCtx) (req : Bool × List Bool) (st : SimOracleState) :
     PMF (List Bool × SimOracleState) :=
-  let pk := ctx.1.1.1
-  let y := ctx.1.1.2
-  let n := ctx.1.2.1
-  let qBound := ctx.1.2.2
-  let rawC := ctx.2.1
-  let simShares := ctx.2.2.1
-  let jStar := ctx.2.2.2
-  if !(1 < pk.rsa.N) then PMF.pure ([], st)
+  if !(1 < ctx.pk.rsa.N) then PMF.pure ([], st)
   else match req.1 with
-  | true => (simHashLookupPMF sampleUnit n pk.rsa.N pk.rsa.e y qBound jStar req.2 st.2).bind
-      fun res => PMF.pure (encNat res.1.2, (st.1, res.2))
+  | true => (simHashLookupPMF sampleUnit ctx.secParam ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge
+      ctx.qBound ctx.jStar req.2 st.table).bind fun res =>
+      PMF.pure (encNat res.1.digest, ⟨st.aborted, res.2⟩)
   | false =>
     let (i, msg) := signReqDecoder.decode req.2
-    if i < pk.parties then
-      if st.1 then PMF.pure ([], st)
-      else (simHashLookupPMF sampleUnit n pk.rsa.N pk.rsa.e y qBound jStar msg st.2).bind
-        fun res =>
-          if rawC.contains i then
-            let sk : ThresholdKeyShare := ⟨i, findKeyShareVal simShares i⟩
-            PMF.pure (encThresholdPartialSig (thresholdPartialSignWord pk sk res.1.2),
-              (false, res.2))
-          else if res.1.1.1 == jStar then
-            PMF.pure ([], (true, res.2))
+    if i < ctx.pk.parties then
+      if st.aborted then PMF.pure ([], st)
+      else (simHashLookupPMF sampleUnit ctx.secParam ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge
+          ctx.qBound ctx.jStar msg st.table).bind fun res =>
+          if ctx.rawC.contains i then
+            let sk : ThresholdKeyShare := ⟨i, findKeyShareVal ctx.simShares i⟩
+            PMF.pure (encThresholdPartialSig (thresholdPartialSignWord ctx.pk sk res.1.digest),
+              ⟨false, res.2⟩)
+          else if res.1.idx == ctx.jStar then
+            PMF.pure ([], ⟨true, res.2⟩)
           else
-            let psig := thresholdSimPartialWord pk simShares res.1.2 res.1.1.2 i
-            PMF.pure (encThresholdPartialSig psig, (false, res.2))
+            let psig := thresholdSimPartialWord ctx.pk ctx.simShares res.1.digest res.1.rand i
+            PMF.pure (encThresholdPartialSig psig, ⟨false, res.2⟩)
     else PMF.pure ([], st)
 
 private noncomputable def simGamePMF (sampleUnit : ℕ → ℕ → PMF ℕ) (ctx : SimOracleCtx)
     (prog : FunctionOracleComp Bool (List Bool × ThresholdRSASig)) : Game :=
-  (ProbOracleComp.runWith (simThresholdHandlerPMF sampleUnit ctx) prog (false, [])).bind fun x =>
-    if x.2.1 then PMF.pure false
-    else (simHashLookupPMF sampleUnit ctx.1.2.1 ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2
-      ctx.1.2.2 ctx.2.2.2 x.1.1 x.2.2).bind fun lk =>
-      PMF.pure (thresholdVerifyWord ctx.1.1.1 lk.1.2 x.1.2 && lk.1.1.1 == ctx.2.2.2)
+  (ProbOracleComp.runWith (simThresholdHandlerPMF sampleUnit ctx) prog ⟨false, []⟩).bind fun x =>
+    if x.2.aborted then PMF.pure false
+    else (simHashLookupPMF sampleUnit ctx.secParam ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge
+      ctx.qBound ctx.jStar x.1.1 x.2.table).bind fun lk =>
+      PMF.pure (thresholdVerifyWord ctx.pk lk.1.digest x.1.2 && lk.1.idx == ctx.jStar)
 
 private noncomputable def idealUnitPMF (_ N : ℕ) : PMF ℕ :=
   if hN : 0 < N then
@@ -3738,7 +2424,7 @@ private theorem simHashLookup_eval_eq (n N e y qBound jStar : ℕ) (msg : List B
       n N e y qBound jStar msg table) =
       simHashLookupPMF realUnitPMF n N e y qBound jStar msg table := by
   unfold simHashLookup simHashLookupPMF realUnitPMF
-  cases table.find? fun entry => entry.1 == msg with
+  cases table.find? fun entry => entry.msg == msg with
   | some _ => simp
   | none =>
     dsimp only
@@ -3755,42 +2441,41 @@ private theorem simThresholdHandler_eval_eq (ctx : SimOracleCtx) (req : Bool × 
       simThresholdHandlerPMF realUnitPMF ctx req st := by
   unfold simThresholdHandler simThresholdHandlerPMF
   dsimp only
-  by_cases hN : (!(1 < ctx.1.1.1.rsa.N)) = true
+  by_cases hN : (!(1 < ctx.pk.rsa.N)) = true
   · simp [hN]
   · simp only [hN, Bool.false_eq_true, ↓reduceIte]
     cases req.1 with
     | true =>
-      rw [ProbComp.eval_bind, simHashLookup_eval_eq]
-      simp [ProbComp.eval_pure]
+      simp only [↓reduceIte, ProbComp.eval_bind, simHashLookup_eval_eq, ProbComp.eval_pure]
     | false =>
-      dsimp only
-      by_cases hi : (signReqDecoder.decode req.2).1 < ctx.1.1.1.parties
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases hi : (signReqDecoder.decode req.2).1 < ctx.pk.parties
       · simp only [hi, ↓reduceIte]
-        cases hst : st.1
+        cases hst : st.aborted
         · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
             simHashLookup_eval_eq]
           refine PMF.bind_congr_on_support _ _ _ fun res _ => ?_
-          by_cases hc : ctx.2.1.contains (signReqDecoder.decode req.2).1
+          by_cases hc : ctx.rawC.contains (signReqDecoder.decode req.2).1
           · simp only [hc, ↓reduceIte, ProbComp.eval_pure]
           · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-            cases hidx : res.1.1.1 == ctx.2.2.2 <;> simp [ProbComp.eval_pure]
+            cases hidx : res.1.idx == ctx.jStar <;> simp [ProbComp.eval_pure]
         · simp
       · simp [hi]
 
 private noncomputable def g1ToSimEntry {N : ℕ}
     (e : List Bool × (ℕ × (ZMod N)ˣ × (ZMod N)ˣ)) : SimEntry :=
-  (e.1, ((e.2.1, (e.2.2.1 : ZMod N).val), (e.2.2.2 : ZMod N).val))
+  ⟨e.1, ⟨e.2.1, (e.2.2.1 : ZMod N).val, (e.2.2.2 : ZMod N).val⟩⟩
 
 private theorem g1HashLookup_to_idealSim {N e qBound jStar n : ℕ} [NeZero N] (hN : 0 < N)
     (u : (ZMod N)ˣ) (msg : List Bool)
     (tbl : List (List Bool × (ℕ × (ZMod N)ˣ × (ZMod N)ˣ))) (hlt : tbl.length < qBound) :
     (g1HashLookup N e qBound jStar u msg tbl).map
-        (fun x => (((x.1.1, (x.1.2.1 : ZMod N).val), (x.1.2.2 : ZMod N).val),
+        (fun x => (⟨x.1.1, (x.1.2.1 : ZMod N).val, (x.1.2.2 : ZMod N).val⟩,
           x.2.map g1ToSimEntry)) =
       simHashLookupPMF idealUnitPMF n N e ((u ^ e : (ZMod N)ˣ) : ZMod N).val qBound jStar
         msg (tbl.map g1ToSimEntry) := by
   unfold g1HashLookup simHashLookupPMF
-  rw [find?_map_fst tbl g1ToSimEntry (fun _ => rfl) msg]
+  rw [find?_map_pred tbl g1ToSimEntry (fun a => a.1 == msg) (fun a => a.msg == msg) (fun _ => rfl)]
   cases tbl.find? fun a => a.1 == msg with
   | some ent => simp [g1ToSimEntry]
   | none =>
@@ -3819,18 +2504,18 @@ private theorem g1Oracle_to_idealSim_step {parties threshold qBound jStar : ℕ}
     {desc : RSADesc} (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
     (hN1 : 1 < desc.modulus) (u : (ZMod desc.modulus)ˣ) (n : ℕ) (rawC C' : List ℕ)
     (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (hsub : ∀ c ∈ rawC, c ∈ C') (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1)
+    (hsub : ∀ c ∈ rawC, c ∈ C') (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1)
     {rem : ℕ} (req : Bool × List Bool)
     (st₁ : Bool × List (List Bool × (ℕ × (ZMod desc.modulus)ˣ × (ZMod desc.modulus)ˣ)) ×
       List (List Bool))
     (hinv : G1TblInv desc.modulus desc.e jStar qBound u (rem + 1) st₁.2.1) (hb1 : st₁.1 = false) :
     let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
     let simShares := simSharesOf C' rawShares
-    let ctx : SimOracleCtx := (((pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val),
-      (n, qBound)), (rawC, simShares, jStar))
+    let ctx : SimOracleCtx := ⟨pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val,
+      n, qBound, rawC, simShares, jStar⟩
     let f := shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs
     let rep := fun s : Bool × List (List Bool × (ℕ × (ZMod desc.modulus)ˣ × (ZMod desc.modulus)ˣ)) ×
-        List (List Bool) => (s.1, s.2.1.map g1ToSimEntry)
+        List (List Bool) => (⟨s.1, s.2.1.map g1ToSimEntry⟩ : SimOracleState)
     (g1Oracle pk desc.e qBound jStar u rawC f (safePrimeM desc) req st₁).map
         (fun x => (if x.2.1 then [] else x.1, rep x.2)) =
       simThresholdHandlerPMF idealUnitPMF ctx req (rep st₁) := by
@@ -3864,7 +2549,9 @@ private theorem g1Oracle_to_idealSim_step {parties threshold qBound jStar : ℕ}
       by_cases hc : rawC.contains (signReqDecoder.decode req.2).1
       · simp only [hc, ↓reduceIte, Bool.false_eq_true, Bool.not_true, Bool.false_and,
           Bool.false_or]
-        congr 2; congr 1; rw [w.m_eq]
+        congr 2
+        congr 1
+        rw [w.m_eq]
         exact partialSignWord_eq_of_modEq w pk rfl rfl (signReqDecoder.decode req.2).1
           ((Int.mod_modEq _ _).trans (findKeyShareVal_mem_simSharesOf w C' hC'_nodup hC'_lt hlen
             rawShares hrs (hsub _ (List.contains_iff_mem.mp hc))).symm) d
@@ -3874,7 +2561,9 @@ private theorem g1Oracle_to_idealSim_step {parties threshold qBound jStar : ℕ}
         · simp [hidx]
         · have hbeq : (idx == jStar) = false := beq_false_of_ne hidx
           simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
-          congr 2; congr 1; rw [w.m_eq]
+          congr 2
+          congr 1
+          rw [w.m_eq]
           exact (simPartialWord_eq_partialSignWord w pk rfl rfl C' hC'_nodup hC'_lt hlen
             rawShares hrs r d (by simp [hd_eq, hbeq]) _).symm
     · simp [hi, rep, hb1]
@@ -3895,54 +2584,59 @@ private theorem g1Oracle_preserves_bad (pk : ThresholdRSAPublicKey) [NeZero pk.r
     simp only [hq1, PMF.support_bind] at hx
     rcases Set.mem_iUnion₂.mp hx with ⟨_, _, hx'⟩
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hx'
-    rcases hx' with rfl; exact hs
+    subst hx'
+    exact hs
   | false =>
     simp only [hq1] at hx
     by_cases hi : (signReqDecoder.decode req.2).1 < pk.parties
     · simp only [hi, ↓reduceIte, PMF.support_bind] at hx
       rcases Set.mem_iUnion₂.mp hx with ⟨_, _, hx'⟩
       simp only [PMF.support_pure, Set.mem_singleton_iff] at hx'
-      rcases hx' with rfl; simp [hs]
+      subst hx'
+      simp [hs]
     · simp only [hi, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hx
-      rcases hx with rfl; exact hs
+      subst hx
+      exact hs
 
-private theorem simThresholdHandler_preserves_bad (N : ℕ) (hN1 : 1 < N) (ctx : SimOracleCtx)
-    (hN_eq : ctx.1.1.1.rsa.N = N) (req : Bool × List Bool) (st₂ : SimOracleState)
-    (hs : st₂.1 = true) (x : List Bool × SimOracleState)
+private theorem simThresholdHandler_preserves_bad (N : ℕ) (hN : 1 < N) (ctx : SimOracleCtx)
+    (hctxN : ctx.pk.rsa.N = N) (req : Bool × List Bool) (st₂ : SimOracleState)
+    (hs : st₂.aborted = true) (x : List Bool × SimOracleState)
     (hx : x ∈ (simThresholdHandlerPMF idealUnitPMF ctx req st₂).support) :
-    x.2.1 = true := by
-  have hnotN1 : (!decide (1 < ctx.1.1.1.rsa.N)) = false := by simp [hN_eq, hN1]
+    x.2.aborted = true := by
+  have hnotN1 : (!decide (1 < ctx.pk.rsa.N)) = false := by simp [hctxN, hN]
   unfold simThresholdHandlerPMF at hx
-  dsimp only at hx
   simp only [hnotN1, Bool.false_eq_true, ↓reduceIte] at hx
   cases hq1 : req.1 with
   | true =>
     simp only [hq1, PMF.support_bind] at hx
     rcases Set.mem_iUnion₂.mp hx with ⟨_, _, hx'⟩
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hx'
-    rcases hx' with rfl; exact hs
+    subst hx'
+    exact hs
   | false =>
     simp only [hq1] at hx
-    by_cases hi : (signReqDecoder.decode req.2).1 < ctx.1.1.1.parties
-    · simp only [hi, ↓reduceIte, hs, PMF.support_pure, Set.mem_singleton_iff] at hx
-      rcases hx with rfl; exact hs
+    by_cases hi : (signReqDecoder.decode req.2).1 < ctx.pk.parties
+    · simp only [hi, hs, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hx
+      subst hx
+      exact hs
     · simp only [hi, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hx
-      rcases hx with rfl; exact hs
+      subst hx
+      exact hs
 
-private theorem g1Game_true_eq_simGame_ideal (parties threshold qBound jStar : ℕ)
-    (hq : 1 ≤ qBound) {desc : RSADesc} (w : SafePrimeRSAWitness parties threshold desc)
-    [NeZero desc.modulus] (hN1 : 1 < desc.modulus) (u : (ZMod desc.modulus)ˣ)
-    (A : ThresholdForger) (n : ℕ) (rawC C' : List ℕ)
-    (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties) (hlen : C'.length = threshold - 1)
-    (hsub : ∀ c ∈ rawC, c ∈ C') (rawShares : List ℤ) (hrs : rawShares.length = threshold - 1)
+private theorem g1Game_true_eq_simGame_ideal (parties threshold qBound jStar : ℕ) (hq : 1 ≤ qBound)
+    {desc : RSADesc} (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
+    (hN1 : 1 < desc.modulus) (u : (ZMod desc.modulus)ˣ) (A : ThresholdForger) (n : ℕ)
+    (rawC C' : List ℕ) (hC'_nodup : C'.Nodup) (hC'_lt : ∀ c ∈ C', c < parties)
+    (hlen : C'.length = threshold - 1) (hsub : ∀ c ∈ rawC, c ∈ C')
+    (rawShares : List ℕ) (hrs : rawShares.length = threshold - 1)
     (hb : (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
       (⟨desc.publicKey, parties, threshold⟩,
         rawC.map fun c => ⟨c, findKeyShareVal (simSharesOf C' rawShares) c⟩))).IsQueryBounded
       (qBound - 1)) :
     let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
     let simShares := simSharesOf C' rawShares
-    let ctx : SimOracleCtx := (((pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val),
-      (n, qBound)), (rawC, simShares, jStar))
+    let ctx : SimOracleCtx := ⟨pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val,
+      n, qBound, rawC, simShares, jStar⟩
     let f := shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs
     let corruptedShares := rawC.map fun c => ⟨c, findKeyShareVal simShares c⟩
     let input := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
@@ -3952,59 +2646,56 @@ private theorem g1Game_true_eq_simGame_ideal (parties threshold qBound jStar : �
   intro pk simShares ctx f corruptedShares input
   have hN0 : 0 < desc.modulus := by omega
   let rep := fun st : Bool × List (List Bool × (ℕ × (ZMod desc.modulus)ˣ ×
-      (ZMod desc.modulus)ˣ)) × List (List Bool) => (st.1, st.2.1.map g1ToSimEntry)
+      (ZMod desc.modulus)ˣ)) × List (List Bool) =>
+    (⟨st.1, st.2.1.map g1ToSimEntry⟩ : SimOracleState)
   refine probOracleComp_runWith_bisim_bind
     (fun req st => g1Oracle pk desc.e qBound jStar u rawC f (safePrimeM desc) req st)
     (simThresholdHandlerPMF idealUnitPMF ctx)
-    (fun rem st₁ st₂ => st₁.1 = st₂.1 ∧ (st₁.1 = false →
-      G1TblInv desc.modulus desc.e jStar qBound u rem st₁.2.1 ∧ st₂.2 = st₁.2.1.map g1ToSimEntry))
+    (fun rem st₁ st₂ => st₁.1 = st₂.aborted ∧ (st₁.1 = false →
+      G1TblInv desc.modulus desc.e jStar qBound u rem st₁.2.1 ∧
+        st₂.table = st₁.2.1.map g1ToSimEntry))
     (fun r s₁ s₂ ⟨h1, h2⟩ => ⟨h1, fun hf => ⟨⟨by have := (h2 hf).1.1; omega,
       (h2 hf).1.2.1, (h2 hf).1.2.2.1, (h2 hf).1.2.2.2⟩, (h2 hf).2⟩⟩)
-    Prod.fst Prod.fst (fun _ _ _ h => h.1)
+    Prod.fst SimOracleState.aborted (fun _ _ _ h => h.1)
     (fun req st₁ hs x hx =>
       g1Oracle_preserves_bad pk desc.e qBound jStar u rawC f _ req st₁ hs x hx)
     (fun req st₂ hs x hx =>
       simThresholdHandler_preserves_bad desc.modulus hN1 ctx rfl req st₂ hs x hx)
     (fun rem req st₁ st₂ ⟨hst12, hinv⟩ hb1 _ => by
       rcases hinv hb1 with ⟨htbl, hrep⟩
-      dsimp only [pk, ctx, f, simShares, rep] at htbl hrep st₁ ⊢
-      have hst2_eq : st₂ = (st₁.1, List.map g1ToSimEntry st₁.2.1) :=
-        Prod.ext hst12.symm hrep
-      refine ⟨(g1Oracle ⟨desc.publicKey, parties, threshold⟩ desc.e qBound jStar u rawC
-          (shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs) (safePrimeM desc) req st₁).map
+      have hst2_eq : st₂ = rep st₁ := by
+        cases st₂
+        exact SimOracleState.mk.injEq .. |>.mpr ⟨hst12.symm, hrep⟩
+      refine ⟨(g1Oracle pk desc.e qBound jStar u rawC f (safePrimeM desc) req st₁).map
           (fun x => (x, (if x.2.1 then [] else x.1, rep x.2))),
-        (by rw [PMF.map_comp]; simp only [Function.comp_def]; exact PMF.map_id _),
-        (by
+        by rw [PMF.map_comp]; exact PMF.map_id _,
+        by
           rw [hst2_eq]
           simpa only [PMF.map_comp, Function.comp_def, rep] using
-            (g1Oracle_to_idealSim_step w hN1 u n rawC C' hC'_nodup hC'_lt hlen hsub rawShares hrs
-              req st₁ htbl hb1)),
-        (fun x hx => by
+            g1Oracle_to_idealSim_step w hN1 u n rawC C' hC'_nodup hC'_lt hlen hsub rawShares hrs
+              req st₁ htbl hb1,
+        fun x hx => by
           rw [PMF.support_map] at hx
           rcases hx with ⟨y, hy, rfl⟩
-          have hst := g1Oracle_step_inv (pk := ⟨desc.publicKey, parties, threshold⟩) u rawC
-            (shamirPolyOf w C' hC'_nodup hC'_lt hlen rawShares hrs) (safePrimeM desc)
-            htbl (fun h => by simp [hb1] at h) hy
-          exact ⟨⟨rfl, fun _ => ⟨hst.1, rfl⟩⟩, fun h => by dsimp only at h; simp [h]⟩)⟩)
+          have hst := g1Oracle_step_inv (pk := pk) u rawC f (safePrimeM desc) htbl
+            (by simp [hb1]) hy
+          exact ⟨⟨rfl, fun _ => ⟨hst.1, rfl⟩⟩, fun h => by dsimp only at h; simp [h]⟩⟩)
     (k₁ := fun p => g1Post parties threshold qBound jStar desc u true p.1 p.2)
-    (k₂ := fun x => if x.2.1 then PMF.pure false else
+    (k₂ := fun x => if x.2.aborted then PMF.pure false else
       (simHashLookupPMF idealUnitPMF n desc.modulus desc.e
         ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val qBound jStar x.1.1
-        x.2.2).bind fun lk =>
-        PMF.pure (thresholdVerifyWord pk lk.1.2 x.1.2 && lk.1.1.1 == jStar))
+        x.2.table).bind fun lk =>
+        PMF.pure (thresholdVerifyWord pk lk.1.digest x.1.2 && lk.1.idx == jStar))
     (err := PMF.pure false)
     (fun out st₁ h => by
-      unfold g1Post
-      simp only [h, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_and]
+      simp only [g1Post, h, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_and]
       exact PMF.bind_const _ _)
-    (fun out st₂ h => by simp [h])
+    (fun _ _ h => by simp [h])
     (fun out st₁ st₂ ⟨_, hinv⟩ hb1 hb2 => by
       rcases hinv hb1 with ⟨htbl, hrep⟩
-      have hlt : st₁.2.1.length < qBound := by have := htbl.1; omega
-      dsimp only [pk] at hlt ⊢
-      unfold g1Post
-      simp only [hb1, ↓reduceIte, Bool.not_false, Bool.and_true, hb2, Bool.false_eq_true]
-      rw [hrep, ← g1HashLookup_to_idealSim hN0 u out.1 st₁.2.1 hlt, PMF.bind_map]
+      simp only [g1Post, hb1, ↓reduceIte, Bool.not_false, Bool.and_true, hb2, Bool.false_eq_true]
+      rw [hrep, ← g1HashLookup_to_idealSim hN0 u out.1 st₁.2.1 (by have := htbl.1; omega),
+        PMF.bind_map]
       rfl)
     hb ⟨rfl, fun _ => ⟨⟨by simp, by simp, by simp, by simp⟩, rfl⟩⟩
 
@@ -4013,7 +2704,7 @@ private theorem simHashLookupPMF_closeTo (n N e y qBound jStar : ℕ) (msg : Lis
     CloseTo (simHashLookupPMF idealUnitPMF n N e y qBound jStar msg tbl)
       (simHashLookupPMF realUnitPMF n N e y qBound jStar msg tbl) ε := by
   unfold simHashLookupPMF
-  cases tbl.find? fun entry => entry.1 == msg with
+  cases tbl.find? fun entry => entry.msg == msg with
   | some entry => exact (CloseTo.refl _).mono bot_le
   | none =>
     split_ifs
@@ -4022,100 +2713,103 @@ private theorem simHashLookupPMF_closeTo (n N e y qBound jStar : ℕ) (msg : Lis
 
 private theorem simThresholdHandlerPMF_closeTo (ctx : SimOracleCtx) (req : Bool × List Bool)
     (st : SimOracleState) {ε : ℝ≥0∞}
-    (hs : CloseTo (idealUnitPMF ctx.1.2.1 ctx.1.1.1.rsa.N)
-      (realUnitPMF ctx.1.2.1 ctx.1.1.1.rsa.N) ε) :
+    (hs : CloseTo (idealUnitPMF ctx.secParam ctx.pk.rsa.N)
+      (realUnitPMF ctx.secParam ctx.pk.rsa.N) ε) :
     CloseTo (simThresholdHandlerPMF idealUnitPMF ctx req st)
       (simThresholdHandlerPMF realUnitPMF ctx req st) ε := by
   unfold simThresholdHandlerPMF
-  dsimp only
-  by_cases hN : (!(1 < ctx.1.1.1.rsa.N)) = true
-  · simp only [hN, ↓reduceIte]; exact (CloseTo.refl _).mono bot_le
+  by_cases hN : (!(1 < ctx.pk.rsa.N)) = true
+  · simp only [hN, ↓reduceIte]
+    exact (CloseTo.refl _).mono bot_le
   · simp only [hN, Bool.false_eq_true, ↓reduceIte]
     cases req.1 with
     | true =>
       exact CloseTo.bind_left (simHashLookupPMF_closeTo _ _ _ _ _ _ _ _ hs) _
     | false =>
       dsimp only
-      by_cases hi : (signReqDecoder.decode req.2).1 < ctx.1.1.1.parties
+      by_cases hi : (signReqDecoder.decode req.2).1 < ctx.pk.parties
       · simp only [hi, ↓reduceIte]
-        cases hst : st.1
+        cases hst : st.aborted
         · simp only [Bool.false_eq_true, ↓reduceIte]
           exact CloseTo.bind_left (simHashLookupPMF_closeTo _ _ _ _ _ _ _ _ hs) _
-        · simp only [↓reduceIte]; exact (CloseTo.refl _).mono bot_le
-      · simp only [hi, ↓reduceIte]; exact (CloseTo.refl _).mono bot_le
+        · simp only [↓reduceIte]
+          exact (CloseTo.refl _).mono bot_le
+      · simp only [hi, ↓reduceIte]
+        exact (CloseTo.refl _).mono bot_le
 
 private theorem simGame_ideal_le_sample {n qBound : ℕ} (hq : 1 ≤ qBound) {desc : RSADesc}
     (hps : n ≤ desc.p.size) (hqs : n ≤ desc.q.size) (hN : 0 < desc.modulus)
-    (ctx : SimOracleCtx) (hctxN : ctx.1.1.1.rsa.N = desc.modulus) (hctxn : ctx.1.2.1 = n)
+    (ctx : SimOracleCtx) (hctxN : ctx.pk.rsa.N = desc.modulus) (hctxn : ctx.secParam = n)
     (prog : FunctionOracleComp Bool (List Bool × ThresholdRSASig))
     (hb : prog.IsQueryBounded (qBound - 1)) :
     (simGamePMF idealUnitPMF ctx prog) true ≤
       (simGamePMF realUnitPMF ctx prog) true + ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
   have : NeZero desc.modulus := ⟨hN.ne'⟩
-  have hunit : CloseTo (idealUnitPMF ctx.1.2.1 ctx.1.1.1.rsa.N)
-      (realUnitPMF ctx.1.2.1 ctx.1.1.1.rsa.N) ((5 : ℝ≥0∞) / 2 ^ n) := by
+  have hunit : CloseTo (idealUnitPMF ctx.secParam ctx.pk.rsa.N)
+      (realUnitPMF ctx.secParam ctx.pk.rsa.N) ((5 : ℝ≥0∞) / 2 ^ n) := by
     rw [hctxn, hctxN]
     unfold idealUnitPMF realUnitPMF
     simp only [hN, ↓reduceDIte]
     exact (closeTo_sampleModNat_units desc.hp desc.hq desc.hpq hps hqs).symm
   have hrun : CloseTo (ProbOracleComp.runWith (simThresholdHandlerPMF idealUnitPMF ctx) prog
-        (false, []))
-      (ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx) prog (false, []))
+        ⟨false, []⟩)
+      (ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx) prog ⟨false, []⟩)
       (((qBound - 1 : ℕ) : ℝ≥0∞) * ((5 : ℝ≥0∞) / 2 ^ n)) := by
-    refine OracleComp.IsCostBounded.closeTo_runWith hb (fun q st => ?_) (false, [])
+    refine OracleComp.IsCostBounded.closeTo_runWith hb (fun q st => ?_)
+      (⟨false, []⟩ : SimOracleState)
     rcases q with m | req
     · simp only [Sum.elim_inl, Nat.cast_zero, zero_mul]
       exact CloseTo.refl _
     · simp only [Sum.elim_inr, Nat.cast_one, one_mul]
       exact simThresholdHandlerPMF_closeTo ctx req st hunit
   have hpost : ∀ x ∈ (ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx) prog
-        (false, [])).support,
+        ⟨false, []⟩).support,
       CloseTo
-        (if x.2.1 then PMF.pure false else (simHashLookupPMF idealUnitPMF ctx.1.2.1
-          ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2 ctx.1.2.2 ctx.2.2.2 x.1.1 x.2.2).bind
-          fun lk => PMF.pure (thresholdVerifyWord ctx.1.1.1 lk.1.2 x.1.2 &&
-            (lk.1.1.1 == ctx.2.2.2)))
-        (if x.2.1 then PMF.pure false else (simHashLookupPMF realUnitPMF ctx.1.2.1
-          ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2 ctx.1.2.2 ctx.2.2.2 x.1.1 x.2.2).bind
-          fun lk => PMF.pure (thresholdVerifyWord ctx.1.1.1 lk.1.2 x.1.2 &&
-            (lk.1.1.1 == ctx.2.2.2)))
+        (if x.2.aborted then PMF.pure false else (simHashLookupPMF idealUnitPMF ctx.secParam
+          ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar x.1.1 x.2.table).bind
+          fun lk => PMF.pure (thresholdVerifyWord ctx.pk lk.1.digest x.1.2 &&
+            (lk.1.idx == ctx.jStar)))
+        (if x.2.aborted then PMF.pure false else (simHashLookupPMF realUnitPMF ctx.secParam
+          ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar x.1.1 x.2.table).bind
+          fun lk => PMF.pure (thresholdVerifyWord ctx.pk lk.1.digest x.1.2 &&
+            (lk.1.idx == ctx.jStar)))
         ((5 : ℝ≥0∞) / 2 ^ n) := by
     intro x _
     split_ifs
     · exact (CloseTo.refl _).mono bot_le
     · exact CloseTo.bind_left (simHashLookupPMF_closeTo _ _ _ _ _ _ _ _ hunit) _
   have hgame : CloseTo (simGamePMF idealUnitPMF ctx prog) (simGamePMF realUnitPMF ctx prog)
-      ((qBound : ℝ≥0∞) * ((5 : ℝ≥0∞) / 2 ^ n)) := by
-    have hq_eq : ((qBound - 1 : ℕ) : ℝ≥0∞) * ((5 : ℝ≥0∞) / 2 ^ n) + (5 : ℝ≥0∞) / 2 ^ n =
-        (qBound : ℝ≥0∞) * ((5 : ℝ≥0∞) / 2 ^ n) := by
-      have hqb : ((qBound - 1 : ℕ) : ℝ≥0∞) + 1 = qBound := by
-        exact_mod_cast Nat.sub_add_cancel hq
-      rw [← hqb, add_mul, one_mul]
-    rw [← hq_eq]
-    exact hrun.bind hpost
-  have hle := pmf_map_true_le_of_closeTo hgame id
-  simp only [PMF.map_id] at hle
-  have hmul : (qBound : ℝ≥0∞) * ((5 : ℝ≥0∞) / 2 ^ n) = ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
-    rw [Nat.cast_mul, mul_div_assoc]; rfl
-  rwa [hmul] at hle
+      (((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n) := by
+    refine (hrun.bind hpost).mono ?_
+    have hqb : ((qBound - 1 : ℕ) : ℝ≥0∞) + 1 = qBound := by exact_mod_cast Nat.sub_add_cancel hq
+    have hsum : ((qBound - 1 : ℕ) : ℝ≥0∞) * ((5 : ℝ≥0∞) / 2 ^ n) + (5 : ℝ≥0∞) / 2 ^ n =
+        (((qBound - 1 : ℕ) : ℝ≥0∞) + 1) * ((5 : ℝ≥0∞) / 2 ^ n) := by
+      rw [add_mul, one_mul]
+    rw [hsum, hqb, Nat.cast_mul, mul_div_assoc]
+    rfl
+  simpa using hgame {true}
 
 private def SimTableInv (N e y qBound jStar : ℕ) (rem : ℕ) (st : SimOracleState) : Prop :=
-  st.2.length + rem ≤ qBound - 1 ∧
-  ∀ ent ∈ st.2, ent.2.1.1 < qBound ∧ ent.2.1.2 < N ∧ ent.2.1.2.Coprime N ∧
-    ent.2.2 = if ent.2.1.1 == jStar then powMod N ent.2.1.2 e * y % N else powMod N ent.2.1.2 e
+  st.table.length + rem ≤ qBound - 1 ∧
+  ∀ ent ∈ st.table, ent.val.idx < qBound ∧ ent.val.rand < N ∧ ent.val.rand.Coprime N ∧
+    ent.val.digest = if ent.val.idx == jStar then powMod N ent.val.rand e * y % N
+      else powMod N ent.val.rand e
 
 private theorem simHashLookupPMF_real_inv {n N e y qBound jStar : ℕ} (hN : 1 < N)
     {msg : List Bool} {tbl : List SimEntry} (hlt : tbl.length < qBound)
-    (hall : ∀ ent ∈ tbl, ent.2.1.1 < qBound ∧ ent.2.1.2 < N ∧ ent.2.1.2.Coprime N ∧
-      ent.2.2 = if ent.2.1.1 == jStar then powMod N ent.2.1.2 e * y % N else powMod N ent.2.1.2 e)
-    {res : (ℕ × ℕ) × ℕ} {tbl' : List SimEntry}
+    (hall : ∀ ent ∈ tbl, ent.val.idx < qBound ∧ ent.val.rand < N ∧ ent.val.rand.Coprime N ∧
+      ent.val.digest = if ent.val.idx == jStar then powMod N ent.val.rand e * y % N
+        else powMod N ent.val.rand e)
+    {res : SimLookupVal} {tbl' : List SimEntry}
     (hsupp : (res, tbl') ∈ (simHashLookupPMF realUnitPMF n N e y qBound jStar msg tbl).support) :
-    res.1.1 < qBound ∧ res.1.2 < N ∧ res.1.2.Coprime N ∧
-      res.2 = (if res.1.1 == jStar then powMod N res.1.2 e * y % N else powMod N res.1.2 e) ∧
+    res.idx < qBound ∧ res.rand < N ∧ res.rand.Coprime N ∧
+      res.digest = (if res.idx == jStar then powMod N res.rand e * y % N
+        else powMod N res.rand e) ∧
       tbl'.length ≤ tbl.length + 1 ∧
-      ∀ ent ∈ tbl', ent.2.1.1 < qBound ∧ ent.2.1.2 < N ∧ ent.2.1.2.Coprime N ∧
-        ent.2.2 =
-          if ent.2.1.1 == jStar then powMod N ent.2.1.2 e * y % N else powMod N ent.2.1.2 e := by
+      ∀ ent ∈ tbl', ent.val.idx < qBound ∧ ent.val.rand < N ∧ ent.val.rand.Coprime N ∧
+        ent.val.digest =
+          if ent.val.idx == jStar then powMod N ent.val.rand e * y % N
+          else powMod N ent.val.rand e := by
   unfold simHashLookupPMF realUnitPMF at hsupp
   split at hsupp
   · next ent he =>
@@ -4128,10 +2822,7 @@ private theorem simHashLookupPMF_real_inv {n N e y qBound jStar : ℕ} (hN : 1 <
     rcases Set.mem_iUnion₂.mp hsupp with ⟨r0, hr0, hsupp'⟩
     simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsupp'
     rcases hsupp' with ⟨rfl, rfl⟩
-    have hr0_lt : r0 < N := by
-      simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.support_map, Set.mem_image] at hr0
-      rcases hr0 with ⟨x, _, rfl⟩
-      exact Nat.mod_lt _ (by omega)
+    have hr0_lt : r0 < N := ProbComp.lt_of_mem_support_sampleModNat (by omega) hr0
     have hr_lt := unitOrOne_lt hN hr0_lt
     have hr_cop := coprime_unitOrOne N r0
     refine ⟨by dsimp only; omega, hr_lt, hr_cop, rfl, by simp, fun ent hent => ?_⟩
@@ -4139,21 +2830,25 @@ private theorem simHashLookupPMF_real_inv {n N e y qBound jStar : ℕ} (hN : 1 <
     · exact ⟨by dsimp only; omega, hr_lt, hr_cop, rfl⟩
     · exact hall ent h0
 
-private theorem simThresholdHandler_real_inv (ctx : SimOracleCtx) (hN : 1 < ctx.1.1.1.rsa.N) :
+private theorem simThresholdHandler_real_inv (ctx : SimOracleCtx) (hN : 1 < ctx.pk.rsa.N) :
     ∀ {program : FunctionOracleComp Bool (List Bool × ThresholdRSASig)} {rem : ℕ},
-      rem ≤ ctx.1.2.2 - 1 → program.IsQueryBounded rem →
+      rem ≤ ctx.qBound - 1 → program.IsQueryBounded rem →
       ∀ a s', (a, s') ∈ (ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx)
-          program (false, [])).support →
-        SimTableInv ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2 ctx.1.2.2 ctx.2.2.2 0 s' := by
+          program ⟨false, []⟩).support →
+        SimTableInv ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar 0 s' := by
   have hstep : ∀ rem req s,
-      SimTableInv ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2 ctx.1.2.2 ctx.2.2.2 (rem + 1) s →
+      SimTableInv ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar (rem + 1) s →
       ∀ ans s', (ans, s') ∈ (simThresholdHandlerPMF realUnitPMF ctx req s).support →
-      SimTableInv ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2 ctx.1.2.2 ctx.2.2.2 rem s' := by
+      SimTableInv ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar rem s' := by
     intro rem req s hs ans s' hsupp
-    have hnotN1 : (!decide (1 < ctx.1.1.1.rsa.N)) = false := by simp [hN]
+    have hpure : ∀ w, (ans, s') ∈ (PMF.pure (w, s)).support →
+        SimTableInv ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar rem s' := by
+      intro w hw
+      simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hw
+      rcases hw with ⟨_, rfl⟩
+      exact ⟨by have := hs.1; omega, hs.2⟩
     unfold simThresholdHandlerPMF at hsupp
-    dsimp only at hsupp
-    simp only [hnotN1, Bool.false_eq_true, ↓reduceIte] at hsupp
+    simp only [hN, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hsupp
     cases hq1 : req.1 with
     | true =>
       simp only [hq1, PMF.support_bind] at hsupp
@@ -4164,34 +2859,30 @@ private theorem simThresholdHandler_real_inv (ctx : SimOracleCtx) (hN : 1 < ctx.
       exact ⟨by dsimp only; have := hs.1; have := hi.2.2.2.2.1; omega, hi.2.2.2.2.2⟩
     | false =>
       simp only [hq1] at hsupp
-      by_cases hi_lt : (signReqDecoder.decode req.2).1 < ctx.1.1.1.parties
+      by_cases hi_lt : (signReqDecoder.decode req.2).1 < ctx.pk.parties
       · simp only [hi_lt, ↓reduceIte] at hsupp
-        cases hs1 : s.1
+        by_cases hs1 : s.aborted
+        · simp only [hs1, ↓reduceIte] at hsupp
+          exact hpure [] hsupp
         · simp only [hs1, Bool.false_eq_true, ↓reduceIte, PMF.support_bind] at hsupp
           rcases Set.mem_iUnion₂.mp hsupp with ⟨⟨res, tbl'⟩, hlk, hmem'⟩
           have hi := simHashLookupPMF_real_inv hN (by have := hs.1; omega) hs.2 hlk
-          by_cases hc : ctx.2.1.contains (signReqDecoder.decode req.2).1
-          · simp only [hc, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff,
-              Prod.mk.injEq] at hmem'
-            rcases hmem' with ⟨_, rfl⟩
-            exact ⟨by dsimp only; have := hs.1; have := hi.2.2.2.2.1; omega, hi.2.2.2.2.2⟩
-          · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hmem'
-            cases hidx : res.1.1 == ctx.2.2.2 <;>
-              (simp only [hidx, ↓reduceIte, Bool.false_eq_true, PMF.support_pure,
-                Set.mem_singleton_iff, Prod.mk.injEq] at hmem';
-               rcases hmem' with ⟨_, rfl⟩
-               exact ⟨by dsimp only; have := hs.1; have := hi.2.2.2.2.1; omega,
-                 hi.2.2.2.2.2⟩)
-        · simp only [hs1, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff,
-            Prod.mk.injEq] at hsupp
-          rcases hsupp with ⟨_, rfl⟩; exact ⟨by have := hs.1; omega, hs.2⟩
-      · simp only [hi_lt, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff,
-          Prod.mk.injEq] at hsupp
-        rcases hsupp with ⟨_, rfl⟩; exact ⟨by have := hs.1; omega, hs.2⟩
-  intro program rem hrem hb
-  exact probOracleComp_runWith_invariant (simThresholdHandlerPMF realUnitPMF ctx)
-    (SimTableInv ctx.1.1.1.rsa.N ctx.1.1.1.rsa.e ctx.1.1.2 ctx.1.2.2 ctx.2.2.2)
-    (fun r s hs => ⟨by have := hs.1; omega, hs.2⟩) hstep hb (s := (false, [])) ⟨by simpa, by simp⟩
+          have hlen : tbl'.length + rem ≤ ctx.qBound - 1 := by
+            have := hs.1
+            have := hi.2.2.2.2.1
+            omega
+          split_ifs at hmem' <;>
+            (simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem'
+             rcases hmem' with ⟨_, rfl⟩
+             exact ⟨hlen, hi.2.2.2.2.2⟩)
+      · simp only [hi_lt, ↓reduceIte] at hsupp
+        exact hpure [] hsupp
+  intro program rem hrem hb a s' hsupp
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hsupp
+  exact hb.run_interpret_invariant (simThresholdHandlerPMF realUnitPMF ctx)
+    (SimTableInv ctx.pk.rsa.N ctx.pk.rsa.e ctx.challenge ctx.qBound ctx.jStar)
+    (fun r s hs => ⟨by have := hs.1; omega, hs.2⟩) hstep
+    (s := ⟨false, []⟩) ⟨by simpa, by simp⟩ a s' hsupp
 
 private theorem verify_unit_inversion {desc : RSADesc} [NeZero desc.modulus]
     (hN1 : 1 < desc.modulus) (he : 0 < desc.e) (rStar : ℕ) (hr_lt : rStar < desc.modulus)
@@ -4215,7 +2906,8 @@ private theorem verify_unit_inversion {desc : RSADesc} [NeZero desc.modulus]
       (((u_r * u) ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) := by
     have hpow_r : powMod desc.modulus rStar desc.e =
         ((u_r ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
-      rw [← hur_val]; exact powMod_units_val u_r
+      rw [← hur_val]
+      exact powMod_units_val u_r
     rw [hd, hpow_r, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
       ← Units.val_mul, mul_pow]
   have hpow_zmod : (sig.value : ZMod desc.modulus) ^ desc.e =
@@ -4231,7 +2923,8 @@ private theorem verify_unit_inversion {desc : RSADesc} [NeZero desc.modulus]
       Units.val_one]
   let uSig : (ZMod desc.modulus)ˣ := hu_sig.unit
   have huSig_eq : uSig = u_r * u := (rsaEval_bijective_units desc).injective (by
-    ext; simpa [uSig, Units.val_pow_eq_pow_val] using hpow_zmod)
+    ext
+    simpa [uSig, Units.val_pow_eq_pow_val] using hpow_zmod)
   have hinv_r : BinaryGcd.modInv rStar desc.modulus =
       ((u_r⁻¹ : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val :=
     BinaryGcd.modInv_eq_zmod_inv_val (by omega) hcop
@@ -4247,24 +2940,24 @@ private noncomputable def unitInvAfterRawShares (parties threshold qC qD : ℕ) 
     (A : ThresholdForger) (n : ℕ) (rawC C' : List ℕ) (rawShares : List ℕ)
     (u : (ZMod desc.modulus)ˣ) : Game :=
   let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
-  let simShares : List ThresholdKeyShare := (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
+  let simShares : List ThresholdKeyShare := simSharesOf C' rawShares
   let corruptedShares : List ThresholdKeyShare := rawC.map fun c => ⟨c, findKeyShareVal simShares c⟩
   let forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
     (pk, corruptedShares)
   let qBound := qC * (n + forgeInput.length + 2) ^ qD + 1
   let yFin := desc.publicKey.eval (desc.unitResidue u)
   (ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
-    let ctx : SimOracleCtx := (((pk, yFin.val), (n, qBound)), (rawC, simShares, jStar))
+    let ctx : SimOracleCtx := ⟨pk, yFin.val, n, qBound, rawC, simShares, jStar⟩
     ((OracleComp.interpret (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N)
           ctx))
-      (A.forge n forgeInput)).run (false, [])).eval.bind fun x =>
-      if x.2.1 then PMF.pure (decide (⟨0, yFin.pos⟩ = desc.unitResidue u))
+      (A.forge n forgeInput)).run ⟨false, []⟩).eval.bind fun x =>
+      if x.2.aborted then PMF.pure (decide (⟨0, yFin.pos⟩ = desc.unitResidue u))
       else (ProbComp.eval (simHashLookup
           (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N) n desc.modulus desc.e
-          yFin.val qBound jStar x.1.1 x.2.2)).bind fun lk =>
-        if thresholdVerifyWord pk lk.1.2 x.1.2 && lk.1.1.1 == jStar then
-          PMF.pure (decide (⟨x.1.2.value * BinaryGcd.modInv lk.1.1.2 desc.modulus % desc.modulus,
+          yFin.val qBound jStar x.1.1 x.2.table)).bind fun lk =>
+        if thresholdVerifyWord pk lk.1.digest x.1.2 && lk.1.idx == jStar then
+          PMF.pure (decide (⟨x.1.2.value * BinaryGcd.modInv lk.1.rand desc.modulus % desc.modulus,
             Nat.mod_lt _ yFin.pos⟩ = desc.unitResidue u))
         else PMF.pure (decide (⟨0, yFin.pos⟩ = desc.unitResidue u))
 
@@ -4272,10 +2965,12 @@ private theorem simGamePMF_eval_runWith (ctx : SimOracleCtx)
     (prog : FunctionOracleComp Bool (List Bool × ThresholdRSASig)) :
     ((OracleComp.interpret (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (simThresholdHandler (fun k N => ProbComp.sampleModNat (k + (encNat N).length) N) ctx))
-        prog).run (false, [])).eval =
-      ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx) prog (false, []) := by
+        prog).run ⟨false, []⟩).eval =
+      ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx) prog ⟨false, []⟩ := by
   rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-  congr 1; funext req st; exact simThresholdHandler_eval_eq ctx req st
+  congr 1
+  funext req st
+  exact simThresholdHandler_eval_eq ctx req st
 
 private theorem simGame_real_le_unitInversion (parties threshold qC qD : ℕ) (desc : RSADesc)
     [NeZero desc.modulus] (hN1 : 1 < desc.modulus) (he : 0 < desc.e)
@@ -4283,13 +2978,12 @@ private theorem simGame_real_le_unitInversion (parties threshold qC qD : ℕ) (d
     (u : (ZMod desc.modulus)ˣ)
     (hb : (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
       (⟨desc.publicKey, parties, threshold⟩, rawC.map fun c =>
-        ⟨c, findKeyShareVal ((C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩) c⟩))).IsQueryBounded
+        ⟨c, findKeyShareVal (simSharesOf C' rawShares) c⟩))).IsQueryBounded
       (qC * (n + (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
         (⟨desc.publicKey, parties, threshold⟩, rawC.map fun c =>
-          ⟨c, findKeyShareVal ((C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩) c⟩)).length +
-        2) ^ qD)) :
+          ⟨c, findKeyShareVal (simSharesOf C' rawShares) c⟩)).length + 2) ^ qD)) :
     let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
-    let simShares : List ThresholdKeyShare := (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
+    let simShares : List ThresholdKeyShare := simSharesOf C' rawShares
     let corruptedShares : List ThresholdKeyShare :=
       rawC.map fun c => ⟨c, findKeyShareVal simShares c⟩
     let forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
@@ -4297,7 +2991,7 @@ private theorem simGame_real_le_unitInversion (parties threshold qC qD : ℕ) (d
     let qBound := qC * (n + forgeInput.length + 2) ^ qD + 1
     let yVal := ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val
     ((ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
-      simGamePMF realUnitPMF (((pk, yVal), (n, qBound)), (rawC, simShares, jStar))
+      simGamePMF realUnitPMF ⟨pk, yVal, n, qBound, rawC, simShares, jStar⟩
         (A.forge n forgeInput)) true ≤
       (unitInvAfterRawShares parties threshold qC qD desc A n rawC C' rawShares u) true := by
   intro pk simShares corruptedShares forgeInput qBound yVal
@@ -4308,33 +3002,36 @@ private theorem simGame_real_le_unitInversion (parties threshold qC qD : ℕ) (d
   unfold unitInvAfterRawShares
   dsimp only
   rw [hyFin]
-  refine pmf_bind_true_le_of_support _ fun jStar _ => ?_
-  set ctx : SimOracleCtx := (((pk, yVal), (n, qBound)), (rawC, simShares, jStar))
-  have hb' : (A.forge n forgeInput).IsQueryBounded (qBound - 1) := hb
-  have hinv := simThresholdHandler_real_inv ctx hN1 (by dsimp only [ctx, qBound]; exact le_rfl) hb'
+  simp only [PMF.bind_apply]
+  refine Probability.PMF.tsum_mul_mono_support _ fun jStar _ => ?_
+  set ctx : SimOracleCtx := ⟨pk, yVal, n, qBound, rawC, simShares, jStar⟩
+  have hinv := simThresholdHandler_real_inv ctx hN1 (by dsimp only [ctx, qBound]; exact le_rfl) hb
   unfold simGamePMF
   rw [← simGamePMF_eval_runWith ctx (A.forge n forgeInput)]
-  refine pmf_bind_true_le_of_support _ fun ⟨out, st⟩ hmem => ?_
+  simp only [PMF.bind_apply]
+  refine Probability.PMF.tsum_mul_mono_support _ fun ⟨out, st⟩ hmem => ?_
   have hmem' : (out, st) ∈ (ProbOracleComp.runWith (simThresholdHandlerPMF realUnitPMF ctx)
-      (A.forge n forgeInput) (false, [])).support := by
+      (A.forge n forgeInput) ⟨false, []⟩).support := by
     rwa [simGamePMF_eval_runWith ctx (A.forge n forgeInput)] at hmem
   have hst := hinv out st hmem'
-  have hq1 : 1 ≤ ctx.1.2.2 := by dsimp only [ctx, qBound]; omega
-  cases hst1 : st.1
-  · simp only [Bool.false_eq_true, ↓reduceIte, simHashLookup_eval_eq]
-    refine pmf_bind_true_le_of_support _ fun ⟨⟨⟨idx, rStar⟩, dStar⟩, tbl'⟩ hlk => ?_
+  cases hst1 : st.aborted
+  · simp only [Bool.false_eq_true, ↓reduceIte, simHashLookup_eval_eq, PMF.bind_apply]
+    refine Probability.PMF.tsum_mul_mono_support _ fun ⟨lk, tbl'⟩ hlk => ?_
+    have hq1 : 1 ≤ ctx.qBound := by dsimp only [ctx, qBound]; omega
     have hlk' := simHashLookupPMF_real_inv hN1 (by have := hst.1; omega) hst.2 hlk
-    dsimp only at hlk'
-    cases hvis : thresholdVerifyWord pk dStar out.2 && (idx == jStar)
+    cases hvis : thresholdVerifyWord pk lk.digest out.2 && (lk.idx == jStar)
     · simp
     · simp only [↓reduceIte, PMF.pure_apply]
-      have hidx : idx = jStar := by
-        simp only [Bool.and_eq_true, beq_iff_eq] at hvis; exact hvis.2
-      have hdStar : dStar = powMod desc.modulus rStar desc.e * yVal % desc.modulus := by
+      have hidx : lk.idx = jStar := by
+        simp only [Bool.and_eq_true, beq_iff_eq] at hvis
+        exact hvis.2
+      have hdStar : lk.digest = powMod desc.modulus lk.rand desc.e * yVal % desc.modulus := by
         simpa [ctx, hidx] using hlk'.2.2.2.1
-      have hva : thresholdVerifyWord ⟨desc.publicKey, parties, threshold⟩ dStar out.2 = true := by
-        simp only [Bool.and_eq_true] at hvis; exact hvis.1
-      rw [verify_unit_inversion hN1 he rStar hlk'.2.1 hlk'.2.2.1 u hdStar hva]
+      have hva :
+          thresholdVerifyWord ⟨desc.publicKey, parties, threshold⟩ lk.digest out.2 = true := by
+        simp only [Bool.and_eq_true] at hvis
+        exact hvis.1
+      rw [verify_unit_inversion hN1 he lk.rand hlk'.2.1 hlk'.2.2.1 u hdStar hva]
       simp
   · simp
 
@@ -4343,7 +3040,7 @@ private theorem forgeInput_len_of_rawShares {parties threshold keyBound : ℕ}
     {rawC C' : List ℕ} (hC_lt : ∀ c ∈ rawC, c < parties) (hC_len : rawC.length < threshold)
     {rawShares : List ℕ} (hrs : ∀ r ∈ rawShares, r < desc.modulus / 4) :
     let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
-    let simShares : List ThresholdKeyShare := (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩
+    let simShares : List ThresholdKeyShare := simSharesOf C' rawShares
     let corruptedShares : List ThresholdKeyShare :=
       rawC.map fun c => ⟨c, findKeyShareVal simShares c⟩
     (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare) (pk, corruptedShares)).length ≤
@@ -4360,7 +3057,7 @@ private theorem forgeInput_len_of_rawShares {parties threshold keyBound : ℕ}
     | none => simp
     | some sh =>
       have hm := List.mem_of_find?_eq_some hfnd
-      simp only [simShares, List.mem_map] at hm
+      simp only [simShares, simSharesOf, List.mem_map] at hm
       rcases hm with ⟨⟨_, _⟩, _, rfl⟩
       exact Int.natCast_nonneg _
   · unfold findKeyShareVal
@@ -4368,10 +3065,9 @@ private theorem forgeInput_len_of_rawShares {parties threshold keyBound : ℕ}
     | none => simp
     | some sh =>
       have hm := List.mem_of_find?_eq_some hfnd
-      simp only [simShares, List.mem_map] at hm
+      simp only [simShares, simSharesOf, List.mem_map] at hm
       rcases hm with ⟨⟨_, b⟩, hab, rfl⟩
-      exact le_of_lt (lt_of_lt_of_le (hrs b (List.of_mem_zip hab).2)
-        (Nat.div_le_self _ _))
+      exact le_of_lt (lt_of_lt_of_le (hrs b (List.of_mem_zip hab).2) (Nat.div_le_self _ _))
 
 private theorem realIdxGame_le_unitInv_rawShares (parties threshold qC qD n : ℕ)
     (desc : RSADesc) (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
@@ -4379,22 +3075,21 @@ private theorem realIdxGame_le_unitInv_rawShares (parties threshold qC qD n : �
     (A : ThresholdForger) (rawC C' : List ℕ) (hC'_nodup : C'.Nodup)
     (hC'_lt : ∀ c ∈ C', c < parties) (hC'_len : C'.length = threshold - 1)
     (hsub : ∀ c ∈ rawC, c ∈ C') (rawShares : List ℕ)
-    (hrs_len : (rawShares.map Int.ofNat).length = threshold - 1)
+    (hrs_len : rawShares.length = threshold - 1)
     (hb : (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
       (⟨desc.publicKey, parties, threshold⟩,
         rawC.map fun c =>
-          ⟨c, findKeyShareVal (simSharesOf C' (rawShares.map Int.ofNat)) c⟩))).IsQueryBounded
+          ⟨c, findKeyShareVal (simSharesOf C' rawShares) c⟩))).IsQueryBounded
       (qC * (n + (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
         (⟨desc.publicKey, parties, threshold⟩,
           rawC.map fun c =>
-            ⟨c, findKeyShareVal (simSharesOf C' (rawShares.map Int.ofNat)) c⟩)).length +
-        2) ^ qD)) :
+            ⟨c, findKeyShareVal (simSharesOf C' rawShares) c⟩)).length + 2) ^ qD)) :
     let pk : ThresholdRSAPublicKey := ⟨desc.publicKey, parties, threshold⟩
-    let simShares := simSharesOf C' (rawShares.map Int.ofNat)
+    let simShares := simSharesOf C' rawShares
     let corruptedShares := rawC.map fun c => ⟨c, findKeyShareVal simShares c⟩
     let qBound := qC * (n + (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
       (pk, corruptedShares)).length + 2) ^ qD + 1
-    let f := shamirPolyOf w C' hC'_nodup hC'_lt hC'_len (rawShares.map Int.ofNat) hrs_len
+    let f := shamirPolyOf w C' hC'_nodup hC'_lt hC'_len rawShares hrs_len
     ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun _ =>
       (ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
         (realIdxGame parties threshold desc A n rawC f corruptedShares).map
@@ -4403,44 +3098,34 @@ private theorem realIdxGame_le_unitInv_rawShares (parties threshold qC qD n : �
         unitInvAfterRawShares parties threshold qC qD desc A n rawC C' rawShares u) true +
       ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
   intro pk simShares corruptedShares qBound f
-  have hsim_eq : simShares = (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩ := by
-    simp [simShares, simSharesOf, List.zip_map_right]
   have hqBound1 : 1 ≤ qBound := by omega
-  have hq_prog : (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-      (pk, corruptedShares))).IsQueryBounded (qBound - 1) := by
-    dsimp only [pk, simShares, corruptedShares, qBound]; exact hb
-  refine (pmf_bind_true_le_const_mul_add (c := 1) _ fun u _ => ?_).trans_eq (by rw [one_mul])
+  simp only [PMF.bind_apply]
+  conv_rhs => rw [← one_mul (∑' u, _), ← Probability.PMF.tsum_mul_affine _ _ 1]
+  refine Probability.PMF.tsum_mul_mono_support _ fun u _ => ?_
   rw [one_mul]
   have hj_le : ((ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
       (realIdxGame parties threshold desc A n rawC f corruptedShares).map
         fun x => x.1 && decide (x.2 = jStar)) true ≤
       ((ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
-        simGamePMF realUnitPMF (((pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) :
-          ZMod desc.modulus).val), (n, qBound)), (rawC, simShares, jStar))
+        simGamePMF realUnitPMF ⟨pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) :
+          ZMod desc.modulus).val, n, qBound, rawC, simShares, jStar⟩
           (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
             (pk, corruptedShares)))) true + ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
-    refine (pmf_bind_true_le_const_mul_add (c := 1) _ fun jStar _ => ?_).trans_eq
-      (by rw [one_mul])
-    rw [one_mul]
-    rw [realIdxGame_hit_eq_g1Game parties threshold qBound jStar hqBound1 desc u A n
-      rawC f corruptedShares hq_prog]
+    simp only [PMF.bind_apply]
+    conv_rhs => rw [← one_mul (∑' jStar, _), ← Probability.PMF.tsum_mul_affine _ _ 1]
+    refine Probability.PMF.tsum_mul_mono_support _ fun jStar _ => ?_
+    rw [one_mul, realIdxGame_hit_eq_g1Game parties threshold qBound jStar hqBound1 desc u A n
+      rawC f corruptedShares hb]
     refine (g1Game_false_le_true parties threshold qBound jStar hqBound1 desc u A n rawC
-      f corruptedShares hq_prog).trans ?_
+      f corruptedShares hb).trans ?_
     rw [g1Game_true_eq_simGame_ideal parties threshold qBound jStar hqBound1 w hN1 u A n
-      rawC C' hC'_nodup hC'_lt hC'_len hsub (rawShares.map Int.ofNat) hrs_len hq_prog]
+      rawC C' hC'_nodup hC'_lt hC'_len hsub rawShares hrs_len hb]
     exact simGame_ideal_le_sample hqBound1 hps hqs (by omega)
-      (((pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val),
-        (n, qBound)), (rawC, simShares, jStar)) rfl rfl _ hq_prog
-  have hsimp : ((ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
-      simGamePMF realUnitPMF (((pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) :
-        ZMod desc.modulus).val), (n, qBound)), (rawC, simShares, jStar))
-        (A.forge n (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
-          (pk, corruptedShares)))) true ≤
-      (unitInvAfterRawShares parties threshold qC qD desc A n rawC C' rawShares u) true := by
-    simpa only [← hsim_eq] using
-      simGame_real_le_unitInversion parties threshold qC qD desc hN1 he A n rawC C' rawShares u
-        (by dsimp only [simShares] at hsim_eq; simpa only [hsim_eq] using hb)
-  exact hj_le.trans (add_le_add hsimp le_rfl)
+      ⟨pk, ((u ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val, n, qBound, rawC,
+        simShares, jStar⟩ rfl rfl _ hb
+  exact hj_le.trans (add_le_add
+    (simGame_real_le_unitInversion parties threshold qC qD desc hN1 he A n rawC C' rawShares u hb)
+    le_rfl)
 
 private theorem rawSharesCont_le_unitInv (parties threshold qC qD : ℕ)
     (desc : RSADesc) (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
@@ -4450,68 +3135,63 @@ private theorem rawSharesCont_le_unitInv (parties threshold qC qD : ℕ)
     (rawC : ThresholdCoalition)
     (hval : rawC.indices.Nodup ∧ (∀ c ∈ rawC.indices, c < parties) ∧
       rawC.indices.length < threshold) (rawShares : List ℕ)
-    (hrs_supp : rawShares ∈ (ProbComp.eval (sampleModNatList
-      (n + (encNat (desc.modulus / 4)).length) (desc.modulus / 4) (threshold - 1))).support) :
+    (hrs_supp : rawShares ∈ (ProbComp.eval (OracleComp.replicate (threshold - 1)
+      (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+        (desc.modulus / 4)))).support) :
     let qMax := qC * (n + (2 * (2 * keyBound + 2 * parties + threshold + 6) +
       threshold * (4 * parties + 2 * keyBound + 8) + 8) + 2) ^ qD + 1
-    let C' := padCoalition parties (threshold - 1) rawC.indices
+    let C' := extendCorruptList parties (threshold - 1) rawC.indices
     (rawSharesCont parties threshold desc w A n rawC.indices C'
-      (padCoalition_nodup (target := threshold - 1) hval.1)
-      (padCoalition_lt (target := threshold - 1) hval.2.1)
-      (padCoalition_length (by omega) (by have := w.hthreshold_le; omega))
-      (rawShares.map Int.ofNat)) true ≤
+      (extendCorruptList_nodup hval.1)
+      (fun _ hj => extendCorruptList_lt hval.2.1 hj)
+      (extendCorruptList_length (by have := w.hthreshold_le; omega) (by omega))
+      rawShares) true ≤
       (2 * (qMax + 1) : ℝ≥0∞) *
         ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun u =>
           unitInvAfterRawShares parties threshold qC qD desc A n rawC.indices C' rawShares u)
           true + ((2 * (qMax + 1) * qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
   intro qMax C'
   have ⟨_, hN1, hM4, hps, hqs, he⟩ := safePrime_witness_facts w hp' hq'
-  have hC'_nodup : C'.Nodup := padCoalition_nodup (target := threshold - 1) hval.1
-  have hC'_lt : ∀ c ∈ C', c < parties := padCoalition_lt (target := threshold - 1) hval.2.1
+  have hC'_nodup : C'.Nodup := extendCorruptList_nodup hval.1
+  have hC'_lt : ∀ c ∈ C', c < parties := fun _ hj => extendCorruptList_lt hval.2.1 hj
   have hC'_len : C'.length = threshold - 1 :=
-    padCoalition_length (by omega) (by have := w.hthreshold_le; omega)
-  have hsub : ∀ c ∈ rawC.indices, c ∈ C' := fun c hc => subset_padCoalition hc
-  have hrs_props := sampleModNatList_support_props _ _ _ hM4 rawShares hrs_supp
-  have hrs_len : (rawShares.map Int.ofNat).length = threshold - 1 := by simp [hrs_props.1]
+    extendCorruptList_length (by have := w.hthreshold_le; omega) (by omega)
+  obtain ⟨hrs_len, hrs_mem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hrs_supp
   dsimp only [rawSharesCont]
   simp only [hrs_len, ↓reduceDIte]
-  set f := shamirPolyOf w C' hC'_nodup hC'_lt hC'_len (rawShares.map Int.ofNat) hrs_len
-  set simShares := simSharesOf C' (rawShares.map Int.ofNat)
+  set f := shamirPolyOf w C' hC'_nodup hC'_lt hC'_len rawShares hrs_len
   set corruptedShares : List ThresholdKeyShare :=
-    rawC.indices.map fun c => ⟨c, findKeyShareVal simShares c⟩
+    rawC.indices.map fun c => ⟨c, findKeyShareVal (simSharesOf C' rawShares) c⟩
   set forgeInput := encProd encThresholdRSAPublicKey (encList encThresholdKeyShare)
     (⟨desc.publicKey, parties, threshold⟩, corruptedShares)
   set qBound := qC * (n + forgeInput.length + 2) ^ qD + 1
   have hqBound_le : qBound ≤ qMax := by
-    have hsim_eq : simShares = (C'.zip rawShares).map fun p => ⟨p.1, (p.2 : ℤ)⟩ := by
-      simp [simShares, simSharesOf, List.zip_map_right]
-    have hlen_in : forgeInput.length ≤ 2 * (2 * keyBound + 2 * parties + threshold + 6) +
-        threshold * (4 * parties + 2 * keyBound + 8) + 8 := by
-      simpa [forgeInput, corruptedShares, hsim_eq] using
-        forgeInput_len_of_rawShares hkey hval.2.1 hval.2.2 hrs_props.2
-    dsimp only [qBound, qMax]; gcongr
+    have hlen_in := forgeInput_len_of_rawShares (C' := C') hkey hval.2.1 hval.2.2
+      (fun r hr => ProbComp.lt_of_mem_support_sampleModNat hM4 (hrs_mem r hr))
+    dsimp only [qBound, qMax]
+    gcongr
   have hdy_le : (dyadicSize qBound : ℝ≥0∞) ≤ 2 * (qMax + 1) := by
     exact_mod_cast le_trans (dyadicSize_le qBound) (by gcongr)
-  have hq_prog : (A.forge n forgeInput).IsQueryBounded (qBound - 1) := by
-    simpa [qBound] using hq forgeInput
-  rw [← realIdxGame_fst_eq_realEufCmaBody parties threshold qBound desc A n rawC.indices f
-    corruptedShares hq_prog]
-  rw [dyadic_hit_factor (dyadicSize_pos qBound) _ (fun b idx hx =>
+  rw [← realIdxGame_fst_eq_realEufCmaBody parties threshold desc A n rawC.indices f
+    corruptedShares, dyadic_hit_factor (dyadicSize_pos qBound) _ (fun b idx hx =>
     (realIdxGame_idx_lt parties threshold qBound (by omega) desc A n rawC.indices f corruptedShares
-      hq_prog b idx hx).trans (lt_dyadicSize qBound))]
-  have hdy_eq : ((PMF.uniformOfFintype (Fin (dyadicSize qBound))).bind fun j :
-      Fin (dyadicSize qBound) => (realIdxGame parties threshold desc A n rawC.indices f
-        corruptedShares).map fun x => x.1 && decide (x.2 = j.val)) true =
+      (by simpa only [qBound, Nat.add_sub_cancel] using hq forgeInput) b idx hx).trans
+      (lt_dyadicSize qBound))]
+  have hdy_eq : ((PMF.uniformOfFintype (Fin (dyadicSize qBound))).bind fun j =>
+      (realIdxGame parties threshold desc A n rawC.indices f corruptedShares).map
+        fun x => x.1 && decide (x.2 = j.val)) true =
       ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun _ =>
         (ProbComp.eval (ProbComp.sampleDyadicIndex qBound)).bind fun jStar =>
           (realIdxGame parties threshold desc A n rawC.indices f corruptedShares).map
             fun x => x.1 && decide (x.2 = jStar)) true := by
-    rw [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_const]; rfl
+    rw [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_const]
+    rfl
   rw [hdy_eq]
-  have hq5 : ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n ≤ ((qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by gcongr
   have hu_le := (realIdxGame_le_unitInv_rawShares parties threshold qC qD n desc w hN1 hps hqs he A
-    rawC.indices C' hC'_nodup hC'_lt hC'_len hsub rawShares hrs_len (hq forgeInput)).trans
-    (add_le_add le_rfl hq5)
+    rawC.indices C' hC'_nodup hC'_lt hC'_len (fun _ => mem_extendCorruptList_of_mem)
+    rawShares hrs_len (hq forgeInput)).trans
+    (add_le_add le_rfl (show ((qBound * 5 : ℕ) : ℝ≥0∞) / 2 ^ n ≤
+      ((qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n by gcongr))
   calc (dyadicSize qBound : ℝ≥0∞) * _
       ≤ (2 * (qMax + 1) : ℝ≥0∞) * (((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun u =>
           unitInvAfterRawShares parties threshold qC qD desc A n rawC.indices C' rawShares u)
@@ -4519,8 +3199,10 @@ private theorem rawSharesCont_le_unitInv (parties threshold qC qD : ℕ)
     _ = (2 * (qMax + 1) : ℝ≥0∞) * ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun u =>
           unitInvAfterRawShares parties threshold qC qD desc A n rawC.indices C' rawShares u)
             true + ((2 * (qMax + 1) * qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
-        rw [mul_add]; congr 1
-        rw [← mul_div_assoc]; congr 1; push_cast; ring
+        rw [mul_add, ← mul_div_assoc]
+        congr 2
+        push_cast
+        ring
 
 private theorem succProbability_thresholdRSAEufCmaGame_le_rawC (parties threshold qC qD : ℕ)
     (desc : RSADesc) (w : SafePrimeRSAWitness parties threshold desc) [NeZero desc.modulus]
@@ -4533,40 +3215,62 @@ private theorem succProbability_thresholdRSAEufCmaGame_le_rawC (parties threshol
       rawC.indices.length < threshold) :
     let qMax := qC * (n + (2 * (2 * keyBound + 2 * parties + threshold + 6) +
       threshold * (4 * parties + 2 * keyBound + 8) + 8) + 2) ^ qD + 1
-    let C' := padCoalition parties (threshold - 1) rawC.indices
+    let C' := extendCorruptList parties (threshold - 1) rawC.indices
     (realSubGame parties threshold desc w A n rawC.indices) true ≤
       (2 * (qMax + 1) : ℝ≥0∞) *
         ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun u =>
-          (ProbComp.eval (sampleModNatList (n + (encNat (desc.modulus / 4)).length)
-            (desc.modulus / 4) (threshold - 1))).bind fun rawShares =>
+          (ProbComp.eval (OracleComp.replicate (threshold - 1)
+            (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+              (desc.modulus / 4)))).bind fun rawShares =>
             unitInvAfterRawShares parties threshold qC qD desc A n rawC.indices C' rawShares u)
           true +
       ((2 * (qMax + 1) * qMax * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0∞) / 2 ^ n := by
   intro qMax C'
   have : NeZero (w.p' * w.q') := ⟨w.m_pos.ne'⟩
-  have hC'_nodup : C'.Nodup := padCoalition_nodup (target := threshold - 1) hval.1
-  have hC'_lt : ∀ c ∈ C', c < parties := padCoalition_lt (target := threshold - 1) hval.2.1
+  have hC'_nodup : C'.Nodup := extendCorruptList_nodup hval.1
+  have hC'_lt : ∀ c ∈ C', c < parties := fun _ hj => extendCorruptList_lt hval.2.1 hj
   have hC'_len : C'.length = threshold - 1 :=
-    padCoalition_length (by omega) (by have := w.hthreshold_le; omega)
+    extendCorruptList_length (by have := w.hthreshold_le; omega) (by omega)
   rw [realSubGame_eq_rawSharesCont w A n rawC.indices C' hC'_nodup hC'_lt hC'_len
-    fun c hc => subset_padCoalition hc]
-  have hcl_list := closeTo_uniformListZPMF_sampleModNatList w hp' hq' (threshold - 1)
-  have hcl_game := pmf_map_true_le_of_closeTo
-    (hcl_list.bind_left (rawSharesCont parties threshold desc w A n rawC.indices C'
-      hC'_nodup hC'_lt hC'_len)) id
-  simp only [PMF.map_id, PMF.bind_map] at hcl_game
-  have hsum_rs := pmf_bind_true_le_const_mul_add (ProbComp.eval (sampleModNatList
-      (n + (encNat (desc.modulus / 4)).length) (desc.modulus / 4) (threshold - 1)))
-    (fun rawShares hrs => rawSharesCont_le_unitInv parties threshold qC qD desc w n keyBound
-      hp' hq' hkey A hq rawC hval rawShares hrs)
-  rw [PMF.bind_comm] at hsum_rs
+    fun c hc => mem_extendCorruptList_of_mem hc]
+  have hcl_list := closeTo_uniform_replicate_sampleModNat w hp' hq' (threshold - 1)
+  have hcl_game :
+      (((PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (w.p' * w.q'))).map
+          fun g => List.ofFn fun j => (g j).val).bind
+        (rawSharesCont parties threshold desc w A n rawC.indices C' hC'_nodup hC'_lt hC'_len))
+        true ≤
+      ((ProbComp.eval (OracleComp.replicate (threshold - 1)
+          (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+            (desc.modulus / 4)))).bind
+        (rawSharesCont parties threshold desc w A n rawC.indices C' hC'_nodup hC'_lt hC'_len))
+        true + (((threshold - 1 : ℕ) : ℝ≥0∞) * ((3 : ℝ≥0∞) / 2 ^ n)) := by
+    simpa using (hcl_list.bind_left
+      (rawSharesCont parties threshold desc w A n rawC.indices C' hC'_nodup hC'_lt hC'_len)) {true}
+  have hsum_rs :
+      ((ProbComp.eval (OracleComp.replicate (threshold - 1)
+          (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+            (desc.modulus / 4)))).bind
+        (rawSharesCont parties threshold desc w A n rawC.indices C' hC'_nodup hC'_lt hC'_len))
+        true ≤
+      (2 * (qMax + 1) : ℝ≥0∞) *
+        ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind fun u =>
+          (ProbComp.eval (OracleComp.replicate (threshold - 1)
+            (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+              (desc.modulus / 4)))).bind fun rawShares =>
+            unitInvAfterRawShares parties threshold qC qD desc A n rawC.indices C' rawShares u)
+          true + ((2 * (qMax + 1) * qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n := by
+    rw [PMF.bind_comm]
+    simp only [PMF.bind_apply]
+    rw [← Probability.PMF.tsum_mul_affine]
+    exact Probability.PMF.tsum_mul_mono_support _ fun rawShares hrs =>
+      rawSharesCont_le_unitInv parties threshold qC qD desc w n keyBound hp' hq' hkey A hq rawC
+        hval rawShares hrs
   have herr_eq : ((2 * (qMax + 1) * qMax * 5 : ℕ) : ℝ≥0∞) / 2 ^ n +
       (((threshold - 1 : ℕ) : ℝ≥0∞) * ((3 : ℝ≥0∞) / 2 ^ n)) =
       ((2 * (qMax + 1) * qMax * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0∞) / 2 ^ n := by
     rw [← mul_div_assoc, ← ENNReal.add_div]
     congr 1
-    rw [show (3 : ℝ≥0∞) = ((3 : ℕ) : ℝ≥0∞) from Nat.cast_ofNat.symm,
-      ← Nat.cast_mul, ← Nat.cast_add]
+    rw [show (3 : ℝ≥0∞) = ((3 : ℕ) : ℝ≥0∞) from Nat.cast_ofNat.symm, ← Nat.cast_mul, ← Nat.cast_add]
   exact hcl_game.trans ((add_le_add hsum_rs le_rfl).trans (by rw [add_assoc, herr_eq]))
 
 private theorem rsaUnitInversionGame_threshold_eq (parties threshold qC qD : ℕ) (desc : RSADesc)
@@ -4581,10 +3285,11 @@ private theorem rsaUnitInversionGame_threshold_eq (parties threshold qC qD : ℕ
               rawC.indices.length < threshold) then
             PMF.pure (decide (⟨0, (desc.publicKey.eval (desc.unitResidue u)).pos⟩ =
               desc.unitResidue u))
-          else (ProbComp.eval (sampleModNatList (n + (encNat (desc.modulus / 4)).length)
-              (desc.modulus / 4) (threshold - 1))).bind fun rawShares =>
+          else (ProbComp.eval (OracleComp.replicate (threshold - 1)
+              (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
+                (desc.modulus / 4)))).bind fun rawShares =>
               unitInvAfterRawShares parties threshold qC qD desc A n rawC.indices
-                (padCoalition parties (threshold - 1) rawC.indices) rawShares u := by
+                (extendCorruptList parties (threshold - 1) rawC.indices) rawShares u := by
   dsimp only [Bind.bind, Pure.pure]
   rw [← PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun u _ => ?_
@@ -4593,15 +3298,20 @@ private theorem rsaUnitInversionGame_threshold_eq (parties threshold qC qD : ℕ
   refine PMF.bind_congr_on_support _ _ _ fun rawC _ => ?_
   split_ifs
   · simp only [ProbComp.eval_pure, PMF.pure_bind]
-  · simp only [unitInvAfterRawShares, ProbComp.eval_bind, PMF.bind_bind]
+  · simp only [sampleSimCtx, simRunAndExtract, simOracleRun, unitInvAfterRawShares, simSharesOf,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     refine PMF.bind_congr_on_support _ _ _ fun rawShares _ =>
       PMF.bind_congr_on_support _ _ _ fun jStar _ =>
         PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-    cases hx1 : x.2.1
+    cases hx1 : x.2.aborted
     · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
       refine PMF.bind_congr_on_support _ _ _ fun lk _ => ?_
-      split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_bind]
-    · simp only [↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
+      split_ifs
+      · simp [ProbComp.eval_pure, PMF.pure_bind]
+      · simp only [ProbComp.eval_pure, PMF.pure_bind, Nat.zero_mod]
+        rfl
+    · simp only [↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Nat.zero_mod]
+      rfl
 
 private theorem thresholdRSAEufCmaGame_true_le (gen : RSAGen) (parties threshold qC qD : ℕ)
     (A : ThresholdForger) (n keyBound : ℕ)
@@ -4619,13 +3329,19 @@ private theorem thresholdRSAEufCmaGame_true_le (gen : RSAGen) (parties threshold
   intro qMax
   unfold thresholdRSAEufCmaGame
   rw [rsaUnitInversionGame_eq]
-  refine pmf_bind_true_le_const_mul_add (gen n) fun desc hdesc => ?_
+  change ((gen n).bind _) true ≤
+    (2 * (qMax + 1) : ℝ≥0∞) * ((gen n).bind _) true + _
+  rw [PMF.bind_apply, PMF.bind_apply, ← Probability.PMF.tsum_mul_affine]
+  refine Probability.PMF.tsum_mul_mono_support (gen n) fun desc hdesc => ?_
   rcases hw desc hdesc with ⟨w, hp', hq'⟩
   have ⟨_, hN1, _, _, _, _⟩ := safePrime_witness_facts w hp' hq'
   have hnot_N1 : ¬ (desc.publicKey.N ≤ 1) := by change ¬ desc.modulus ≤ 1; omega
   have hm0 : safePrimeM desc ≠ 0 := by rw [w.m_eq]; exact w.m_pos.ne'
   rw [rsaUnitInversionGame_threshold_eq parties threshold qC qD desc hnot_N1 A n]
-  refine pmf_bind_true_le_const_mul_add _ fun rawC _ => ?_
+  change ((ProbComp.eval _).bind _) true ≤
+    (2 * (qMax + 1) : ℝ≥0∞) * ((ProbComp.eval _).bind _) true + _
+  rw [PMF.bind_apply, PMF.bind_apply, ← Probability.PMF.tsum_mul_affine]
+  refine Probability.PMF.tsum_mul_mono_support _ fun rawC _ => ?_
   by_cases hval : rawC.indices.Nodup ∧ (∀ c ∈ rawC.indices, c < parties) ∧
       rawC.indices.length < threshold
   · have hcond : (!(rawC.indices.Nodup && rawC.indices.all (· < parties) &&
@@ -4668,7 +3384,8 @@ theorem succProbability_thresholdRSAEufCmaGame_le (gen : RSAGen) (parties thresh
   have htrue := thresholdRSAEufCmaGame_true_le gen parties threshold qC qD A n keyBound hw hkey hq
   dsimp only at htrue
   have hcast_mul : (((2 * (qMax + 1) : ℝ≥0) : ℝ≥0∞)) = (2 * (qMax + 1) : ℝ≥0∞) := by
-    push_cast; rfl
+    push_cast
+    rfl
   have hcast_err : ((((2 * (qMax + 1) * qMax * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0) /
       (2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞) =
       ((2 * (qMax + 1) * qMax * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0∞) / 2 ^ n := by
@@ -4678,81 +3395,159 @@ theorem succProbability_thresholdRSAEufCmaGame_le (gen : RSAGen) (parties thresh
     Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal, hcast_mul, hcast_err]
   exact htrue
 
-/-- Static-corruption ROM EUF-CMA security for the core Shoup `2Δ`-scaled threshold RSA scheme
-(`[Shoup2000Threshold]`, EUROCRYPT 2000, §4.1–4.2, Theorem 1) under `RSAUnitOneWay` whenever `gen`
-emits safe-prime RSA moduli with primes `≥ 2 ^ n` and polynomially bounded public-key bit lengths.
-Scope matches `thresholdRSAEufCmaGame`: core protocol without robustness verification keys or NIZK
-correctness proofs, `(ZMod N)ˣ`-valued random oracle, fixed `(parties, threshold)`, no auxiliary
-state passed from `corrupt` to `forge`, and single-uncorrupted-query freshness (matching Shoup when
-`|rawC| = threshold - 1` and weaker when `|rawC| < threshold - 1`). -/
+/-- Static-corruption, unverified-share, per-message-freshness ROM EUF-CMA security step for the
+core Shoup `2Δ`-scaled threshold RSA scheme under `RSAUnitOneWay` whenever `gen` eventually emits
+safe-prime RSA moduli with primes `≥ 2 ^ n` and polynomially bounded public-key bit lengths
+(a step toward `[Shoup2000Threshold]`, Theorem 1; omitted verification keys, Chaum–Pedersen NIZK
+proofs, threshold-quota freshness, stateful `corrupt → forge`, and `n`-dependent
+`(parties, threshold)` remain open under `#5293`). -/
 theorem RSAUnitOneWay.thresholdRSA_eufCma {gen : RSAGen} {parties threshold : ℕ}
     (hunit : RSAUnitOneWay gen)
-    (hw : ∀ n, ∀ desc ∈ (gen n).support,
+    (hw : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support,
       ∃ w : SafePrimeRSAWitness parties threshold desc, 2 ^ n ≤ w.p' ∧ 2 ^ n ≤ w.q')
-    (hkey : ∃ c d, ∀ n, ∀ desc ∈ (gen n).support,
+    (hkey : ∃ c d, ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support,
       (encRSAPublicKey desc.publicKey).length ≤ c * (n + 1) ^ d) :
     ThresholdRSASecure gen parties threshold := by
   intro A hA
   rcases hkey with ⟨cK, dK, hk⟩
   rcases IsOraclePPT.query_bounds hA.2 with ⟨qC, qD, hq⟩
-  let keyBound : ℕ → ℕ := fun n => cK * (n + 1) ^ dK
-  let qMaxFn : ℕ → ℕ := fun n => qC * (n + (2 * (2 * keyBound n + 2 * parties + threshold + 6) +
-    threshold * (4 * parties + 2 * keyBound n + 8) + 8) + 2) ^ qD + 1
-  have hkb : PolynomiallyBounded keyBound :=
-    (PolynomiallyBounded.const cK).mul
-      ((PolynomiallyBounded.id.add (PolynomiallyBounded.const 1)).pow dK)
-  have hterm1 : PolynomiallyBounded (fun n => 2 * (2 * keyBound n + 2 * parties + threshold + 6)) :=
-    (PolynomiallyBounded.const 2).mul
-      (((((PolynomiallyBounded.const 2).mul hkb).add (PolynomiallyBounded.const _)).add
-        (PolynomiallyBounded.const _)).add (PolynomiallyBounded.const _))
-  have hterm2 : PolynomiallyBounded (fun n => threshold * (4 * parties + 2 * keyBound n + 8)) :=
-    (PolynomiallyBounded.const threshold).mul
-      (((PolynomiallyBounded.const _).add ((PolynomiallyBounded.const 2).mul hkb)).add
-        (PolynomiallyBounded.const _))
-  have hqMax : PolynomiallyBounded qMaxFn :=
-    ((PolynomiallyBounded.const qC).mul
-      (((PolynomiallyBounded.id.add ((hterm1.add hterm2).add (PolynomiallyBounded.const 8))).add
-        (PolynomiallyBounded.const 2)).pow qD)).add (PolynomiallyBounded.const 1)
-  have hp1 : PolynomiallyBounded (fun n => 2 * (qMaxFn n + 1)) :=
-    (PolynomiallyBounded.const 2).mul (hqMax.add (PolynomiallyBounded.const 1))
-  have hp2 :
-      PolynomiallyBounded (fun n => 2 * (qMaxFn n + 1) * qMaxFn n * 5 + (threshold - 1) * 3) :=
-    ((hp1.mul hqMax).mul (PolynomiallyBounded.const 5)).add (PolynomiallyBounded.const _)
   have hR_neg : Negligible (fun n => Game.succProbability
       (rsaUnitInversionGame gen (thresholdRSAToUnitRSA parties threshold qC qD A) n)) :=
     hunit _ (isPPT_thresholdRSAToUnitRSA parties threshold qC qD hA)
-  have hpow_neg : Negligible (fun n => ((1 : ℝ≥0) / 2) ^ n) :=
-    negligible_geometric (by norm_num)
-  have h1 := hR_neg.polynomiallyBounded_mul hp1
-  have h2 := hpow_neg.polynomiallyBounded_mul hp2
-  have hbound' : (fun n => (2 * (qMaxFn n + 1) : ℝ≥0) * Game.succProbability
-        (rsaUnitInversionGame gen (thresholdRSAToUnitRSA parties threshold qC qD A) n) +
-      ((2 * (qMaxFn n + 1) * qMaxFn n * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0)) =
-      fun n => ((2 * (qMaxFn n + 1) : ℕ) : ℝ≥0) * Game.succProbability
-          (rsaUnitInversionGame gen (thresholdRSAToUnitRSA parties threshold qC qD A) n) +
-        ((2 * (qMaxFn n + 1) * qMaxFn n * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0) *
-          ((1 : ℝ≥0) / 2) ^ n := by
-    funext n
-    rw [div_eq_mul_inv, ← inv_pow, ← one_div]
-    simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat]
-  have hbound : Negligible fun n => (2 * (qMaxFn n + 1) : ℝ≥0) * Game.succProbability
-      (rsaUnitInversionGame gen (thresholdRSAToUnitRSA parties threshold qC qD A) n) +
-      ((2 * (qMaxFn n + 1) * qMaxFn n * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0) := by
-    rw [hbound']; exact h1.add_fun h2
-  refine negligible_of_eventually_le hbound (Filter.Eventually.of_forall fun n => ?_)
-  exact succProbability_thresholdRSAEufCmaGame_le gen parties threshold qC qD A n (keyBound n)
-    (hw n) (hk n) (fun input => (hq n input).1)
+  have hle : ∀ᶠ n in Filter.atTop,
+      Game.succProbability (thresholdRSAEufCmaGame gen parties threshold A n) ≤
+        let qMax := qC * (n + (2 * (2 * (cK * (n + 1) ^ dK) + 2 * parties + threshold + 6) +
+          threshold * (4 * parties + 2 * (cK * (n + 1) ^ dK) + 8) + 8) + 2) ^ qD + 1
+        (2 * (qMax + 1) : ℝ≥0) * Game.succProbability (rsaUnitInversionGame gen
+            (thresholdRSAToUnitRSA parties threshold qC qD A) n) +
+          ((2 * (qMax + 1) * qMax * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0) := by
+    filter_upwards [hw, hk] with n hwn hkn
+    exact succProbability_thresholdRSAEufCmaGame_le gen parties threshold qC qD A n
+      (cK * (n + 1) ^ dK) hwn hkn (fun input => (hq n input).1)
+  negligible eventually hle
 
-/-- Static-corruption ROM EUF-CMA security for the core Shoup `2Δ`-scaled threshold RSA scheme
-(`[Shoup2000Threshold]`, EUROCRYPT 2000, §4.1–4.2, Theorem 1) under the standard `RSAOneWay`
-assumption. Scope matches `RSAUnitOneWay.thresholdRSA_eufCma` and `thresholdRSAEufCmaGame`. -/
+/-- Static-corruption, unverified-share, per-message-freshness ROM EUF-CMA security step for the
+core Shoup `2Δ`-scaled threshold RSA scheme under the standard `RSAOneWay` assumption (a step
+toward `[Shoup2000Threshold]`, Theorem 1; remaining gaps tracked under `#5293`). -/
 theorem RSAOneWay.thresholdRSA_eufCma {gen : RSAGen} {parties threshold : ℕ}
     (hrsa : RSAOneWay gen)
-    (hw : ∀ n, ∀ desc ∈ (gen n).support,
+    (hw : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support,
       ∃ w : SafePrimeRSAWitness parties threshold desc, 2 ^ n ≤ w.p' ∧ 2 ^ n ≤ w.q')
-    (hkey : ∃ c d, ∀ n, ∀ desc ∈ (gen n).support,
+    (hkey : ∃ c d, ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support,
       (encRSAPublicKey desc.publicKey).length ≤ c * (n + 1) ^ d) :
     ThresholdRSASecure gen parties threshold :=
   RSAUnitOneWay.thresholdRSA_eufCma hrsa.rsaUnitOneWay hw hkey
+
+/-! ### 7. Concrete safe-prime witness, boundary, and non-vacuity checks (`N = 253`) -/
+
+private def desc253 : RSADesc where
+  p := 11
+  q := 23
+  e := 7
+  d := 63
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+private def pk253 : ThresholdRSAPublicKey :=
+  ⟨desc253.publicKey, 3, 2⟩
+
+-- Executable round-trip, simulator congruence, and negative boundaries on `(ZMod 253)ˣ`.
+private example :
+    let x : (ZMod 253)ˣ := ⟨2, 127, by decide, by decide⟩
+    let xVal : ℕ := (x : ZMod 253).val
+    let partials := [
+      thresholdPartialSignWord pk253 ⟨0, 80⟩ xVal,
+      thresholdPartialSignWord pk253 ⟨1, 97⟩ xVal,
+      thresholdPartialSignWord pk253 ⟨2, 114⟩ xVal
+    ]
+    let sig := thresholdExtractSigWord pk253
+      (thresholdCombineWord pk253 ⟨[0, 2]⟩ partials) xVal
+    let bad2 : ThresholdPartialSig := ⟨2, (thresholdPartialSignWord pk253 ⟨2, 114⟩ xVal).value + 1⟩
+    let sigBad := thresholdExtractSigWord pk253
+      (thresholdCombineWord pk253 ⟨[0, 2]⟩ [thresholdPartialSignWord pk253 ⟨0, 80⟩ xVal, bad2]) xVal
+    let pkBadE : ThresholdRSAPublicKey := ⟨⟨253, 3⟩, 3, 2⟩
+    let sigBadE := thresholdExtractSigWord pkBadE (powMod 253 xVal 144) xVal
+    let sim := thresholdSimPartialWord pk253 [⟨0, 25⟩] ((x ^ 7 : (ZMod 253)ˣ) : ZMod 253).val
+      xVal 1
+    let real := thresholdPartialSignWord pk253 ⟨1, 42⟩ ((x ^ 7 : (ZMod 253)ˣ) : ZMod 253).val
+    safePrimeM desc253 = 55 ∧
+      thresholdVerifyWord pk253 xVal sig = true ∧
+      sig.value = ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val ∧
+      thresholdVerifyWord pk253 xVal sigBad = false ∧
+      thresholdVerifyWord pkBadE xVal sigBadE = false ∧
+      sim.index = real.index ∧
+      sim.value = real.value ∧
+      extendCorruptList 3 1 [] = [0] ∧
+      extendCorruptList 3 1 [0] = [0] := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+-- Negative parameter boundaries on `SafePrimeRSAWitness`.
+private example :
+    IsEmpty (SafePrimeRSAWitness 3 0 desc253) ∧
+      IsEmpty (SafePrimeRSAWitness 3 4 desc253) ∧
+      IsEmpty (SafePrimeRSAWitness 5 2 desc253) :=
+  ⟨⟨fun w => Nat.not_lt_zero _ w.hthreshold_pos⟩,
+    ⟨fun w => by have := w.hthreshold_le; omega⟩,
+    ⟨fun w => by
+      have hp := w.hp_eq
+      have hlt := w.hparties_lt_p'
+      change 11 = 2 * w.p' + 1 at hp
+      omega⟩⟩
+
+-- Non-vacuity: fixed-key `desc253` violates `ThresholdRSASecure` despite `SafePrimeRSAWitness`.
+private example : ¬ ThresholdRSASecure (fun _ => PMF.pure desc253) 3 2 := by
+  let breakForger : ThresholdForger :=
+    { corrupt := fun _ _ => pure ⟨[]⟩
+      forge := fun _ _ => do
+        let digestBits ← List.take 8 <$> ProbOracleComp.query (true, ([] : List Bool))
+        return ([], ⟨powMod 253 (Decoder.nat.decode digestBits) 63⟩) }
+  have hD := Decoder.nat.computableInPolyTime
+  have hPPT : breakForger.IsPPT := by
+    refine ⟨by realize_ppt [breakForger], ?_⟩
+    apply IsOraclePPTOn.isOraclePPT
+    apply IsOraclePPTOn.bind_with (middle := encBits)
+    · exact IsOraclePPTOn.query_take true (ComputableInPolyTime.const ([] : List Bool))
+        (ComputableInPolyTime.const 8)
+    · realize_ppt
+  intro hsec
+  have hneg := hsec breakForger hPPT
+  have hone : (fun n => Game.succProbability
+      (thresholdRSAEufCmaGame (fun _ => PMF.pure desc253) 3 2 breakForger n)) =
+      fun _ => (1 : ℝ≥0) := by
+    funext n
+    have heval : thresholdRSAEufCmaGame (fun _ => PMF.pure desc253) 3 2 breakForger n =
+        PMF.pure true := by
+      have hm0 : safePrimeM desc253 ≠ 0 := by decide
+      simp only [thresholdRSAEufCmaGame, breakForger, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.pure_bind, List.nodup_nil, List.all_nil, List.length_nil]
+      rw [ite_eq_right (by decide), dite_eq_right hm0]
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun coeffs _ => ?_).trans
+        (PMF.bind_const _ _)
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realThresholdOracle,
+        realHashLookup, List.find?_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.bind_map, PMF.pure_bind, PMF.bind_bind]
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d _ => ?_).trans
+        (PMF.bind_const _ _)
+      have hlen : (encNat (d : ZMod desc253.modulus).val).length ≤ 8 :=
+        length_encNat_le_of_lt_two_pow ((ZMod.val_lt _).trans (by decide))
+      dsimp only [Function.comp_apply, Prod.map, id]
+      rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
+      simp only [PMF.pure_bind, List.find?_cons, beq_self_eq_true, List.contains_nil,
+        Bool.not_false, Bool.and_true]
+      refine congrArg PMF.pure ?_
+      unfold thresholdVerifyWord rsaEval
+      rw [decide_eq_true_eq]
+      refine ⟨by decide, by rw [powMod_of_ne_zero (by decide)]; exact Nat.mod_lt _ (by decide), ?_⟩
+      change ((d : ZMod desc253.modulus).val ^ desc253.d % desc253.modulus) ^ desc253.e %
+          desc253.modulus = (d : ZMod desc253.modulus).val % desc253.modulus
+      rw [← Nat.pow_mod, ← pow_mul, mul_comm desc253.d desc253.e]
+      exact rsa_pow_mul_modEq desc253 (d : ZMod desc253.modulus).val
+    simp [Game.succProbability, heval]
+  rw [hone] at hneg
+  exact not_negligible_const one_ne_zero hneg
 
 end Cslib.Crypto.ThresholdRSA

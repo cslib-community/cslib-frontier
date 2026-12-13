@@ -13,10 +13,8 @@ public import Mathlib.Data.Nat.Totient
 public import Mathlib.Data.ZMod.Units
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.GroupTheory.OrderOfElement
 
 /-!
 # Practical threshold RSA signatures via denominator clearing
@@ -154,7 +152,8 @@ theorem lagrangeDenom_ne_zero (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
   have hval : j.val ≠ i.val := fun h => hne (Fin.ext h)
   omega
 
-private theorem prod_dvd_factorial_of_injOn {α : Type*} {s : Finset α} {m : ℕ} (g : α → ℕ)
+/-- The product of distinct positive integers bounded by `m` divides `m!`. -/
+theorem prod_dvd_factorial_of_injOn {α : Type*} {s : Finset α} {m : ℕ} (g : α → ℕ)
     (hinj : Set.InjOn g s) (hmem : ∀ j ∈ s, g j ∈ Finset.Icc 1 m) :
     (∏ j ∈ s, g j) ∣ Nat.factorial m := by
   have hprod : (∏ j ∈ s, g j) = ∏ k ∈ s.image g, k :=
