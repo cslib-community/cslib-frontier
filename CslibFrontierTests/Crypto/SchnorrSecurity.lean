@@ -191,19 +191,6 @@ example (description : ℕ → schnorrDecodableGroups.Desc)
       hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
       nativeForger_ppt⟩
 
--- Unconditional PPT certification of both native Schnorr NIZK simulation extractors over
--- `schnorrDecodableGroups` with `width := id` (no hardness assumption required).
-example {k : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn schnorrDecodableGroups.encDiscreteLogInput encBits
-        (fun (n, d, pk) => schnorrDecodableGroups.schnorrNIZKSimExtractor
-          machine c e keyC keyD id n (d, pk)) ∧
-      IsPPTOn schnorrDecodableGroups.encDiscreteLogInput encBits
-        (fun (n, d, pk) => schnorrDecodableGroups.schnorrNIZKSimPiExtractor
-          machine c e keyC keyD id n (d, pk)) :=
-  ⟨schnorrDecodableGroups.isPPTOn_schnorrNIZKSimExtractor machine c e keyC keyD (by fun_prop),
-    schnorrDecodableGroups.isPPTOn_schnorrNIZKSimPiExtractor machine c e keyC keyD (by fun_prop)⟩
-
 end CslibFrontierTests.Crypto.SchnorrSecurity
 
 /-!

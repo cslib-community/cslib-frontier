@@ -48,8 +48,16 @@ simulation-extractability Fiat–Shamir NIZK forking reductions in
    approximation error, yielding `DiscreteLog.negligible_schnorrNativeNIZKRealExtGame` under
    `F.DiscreteLog`.
 
+Both native games (`schnorrNativeNIZKRealExtGameOn` and `schnorrNativeNIZKRealExtGame`) use the
+canonical-point random oracle (`schnorrNIZKHashHandler` returns `[]` without modifying the cache on
+non-canonical hash words), and `schnorrNativeNIZKRealExtGame` fixes the forged target statement to
+the challenge public key `pk`.
+
 ## Main definitions
 
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.schnorrOptSampledSimulate`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.schnorrOptSampledSimCoinSource`: strict-PPT sampled
+  simulator law and statement-independent `SimCoinSource` for `schnorrOptSigma`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.schnorrNIZKSimExtractor`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.schnorrNIZKSimPiExtractor`: explicit uniform
   strict-PPT two-pass discrete-logarithm extractors realizing `fiatShamirNIZKSimExtractWith` and
@@ -60,6 +68,10 @@ simulation-extractability Fiat–Shamir NIZK forking reductions in
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_schnorrNIZKSimExtractor`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_schnorrNIZKSimPiExtractor`: uniform
   strict-PPT certificates for both simulation extractors.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.discreteLogGame_schnorrNIZKSimExtractor`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.discreteLogGame_schnorrNIZKSimPiExtractor`: exact
+  `discreteLogGame` identifications with the `oneWayGame`s of `fiatShamirNIZKSimExtractWith` and
+  `fiatShamirNIZKSimExtract`.
 * `DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn`,
   `DiscreteLog.negligible_schnorrNativeNIZKRealExtGame`:
   asymptotic adaptive simulation-extractability steps under `F.DiscreteLog` for deterministic group
@@ -86,7 +98,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 /-! ### Sampled simulator, `SimCoinSource`, and native coin sampler -/
 
 /-- The strict-PPT sampled simulator law for `schnorrOptSigma` at security parameter `n`. -/
-private noncomputable def schnorrOptSampledSimulate (n : ℕ) (d : F.Desc) {m : ℕ}
+@[expose] noncomputable def schnorrOptSampledSimulate (n : ℕ) (d : F.Desc) {m : ℕ}
     (u : F.Carrier d) (c : BitString m) : PMF (Option (F.Carrier d) × ZMod (F.order d)) :=
   ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun z =>
     (some (z • F.generator d - (ofBits (List.ofFn c) : ZMod (F.order d)) • u), z)
@@ -100,15 +112,17 @@ private def schnorrOptCoinEval (d : F.Desc) {m : ℕ} (coin : BitString m × ℕ
 /-- Statement-independent `SimCoinSource` for `schnorrOptSampledSimulate`: a single pair
 `(c, e)` drawn from `(BitString m, F.sampleExp n d)` determines the simulated conversation at every
 statement `u`. -/
-private noncomputable def schnorrOptSampledSimCoinSource (n : ℕ) (d : F.Desc) (m : ℕ) :
+@[expose] noncomputable def schnorrOptSampledSimCoinSource (n : ℕ) (d : F.Desc) (m : ℕ) :
     SimCoinSource (F.Carrier d) (Option (F.Carrier d)) (BitString m) (ZMod (F.order d))
       (F.schnorrOptSampledSimulate n d) where
   Coins := BitString m × ℕ
   coins := (PMF.uniformOfFintype (BitString m)).bind fun c =>
     (ProbComp.eval (F.sampleExp n d)).map (c, ·)
-  eval := F.schnorrOptCoinEval d
+  eval coin u :=
+    let z : ZMod (F.order d) := coin.2
+    (some (z • F.generator d - (ofBits (List.ofFn coin.1) : ZMod (F.order d)) • u), coin.1, z)
   map_eval u := by
-    simp only [simulateConversation, schnorrOptSampledSimulate, schnorrOptCoinEval, pmf_norm]
+    simp only [simulateConversation, schnorrOptSampledSimulate, pmf_norm]
     rfl
 
 /-- Strict-PPT sampler for one `NIZKSimCoin`: uniform `m`-bit challenge and `F.sampleExp n d`. -/
@@ -443,8 +457,8 @@ private theorem nizkBanksMatch_same (n : ℕ) (d : F.Desc) {m Q B : ℕ}
       (List.ofFn coins) (F.schnorrOptSampledSimCoinSource n d m).coins.support_nonempty.some B := by
   intro i hi y
   have hiQ : i < Q := lt_of_lt_of_le hi hBQ
-  simpa [nizkSelectCoin, schnorrOptSampledSimCoinSource, List.getD_eq_getElem?_getD, hiQ] using
-    nizkMatchCoin d y (coins ⟨i, hiQ⟩)
+  simpa [nizkSelectCoin, schnorrOptSampledSimCoinSource, schnorrOptCoinEval,
+    List.getD_eq_getElem?_getD, hiQ] using nizkMatchCoin d y (coins ⟨i, hiQ⟩)
 
 /-- Exact scalar output law of `schnorrNIZKSimExtractor`: on a canonical public key `F.encode d u`,
 it equals `fiatShamirNIZKSimExtractWith` with `schnorrOptSampledSimCoinSource` (reading the
@@ -493,9 +507,13 @@ private theorem map_eval_schnorrNIZKSimExtractor {k : ℕ} {Control : Type}
     ⟨hon, hfs⟩ | ⟨_, _, _, _, _, hon, hfs⟩ <;>
   · rw [hon]; exact hfs
 
-/-- **Exact `discreteLogGame` equality for `schnorrNIZKSimExtractor`**, certifying
-`fiatShamirNIZKSimExtractWith` via `isPPTOn_schnorrNIZKSimExtractor`. -/
-private theorem discreteLogGame_schnorrNIZKSimExtractor {k : ℕ} {Control : Type}
+/-- Exact `discreteLogGame` equality for `schnorrNIZKSimExtractor`: for every machine, coin-budget
+parameters, width schedule with `2 ^ width n ≤ F.order (description n)`, and deterministic
+description schedule `description`, the discrete-logarithm game of `schnorrNIZKSimExtractor` equals
+the `oneWayGame` of `fiatShamirNIZKSimExtractWith` at `schnorrOptSigma` with
+`schnorrOptSampledSimCoinSource` (projecting the witness coordinate and defaulting `none` to `0`).
+-/
+theorem discreteLogGame_schnorrNIZKSimExtractor {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (width : ℕ → ℕ) (description : ℕ → F.Desc) (n : ℕ)
     (hm : 2 ^ width n ≤ F.order (description n)) :
@@ -524,25 +542,25 @@ section LazyPi
 private abbrev SimTable (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ) :=
   F.Carrier d → Option (F.Carrier d) × BitString m × ZMod (F.order d)
 
-/-- Patch `f₂` from index `used` onwards using `g₁` on statements recorded in `log`, keeping `pref`
-below `used`. -/
-private def patchFrom (d : F.Desc) {m Q : ℕ} (used : ℕ) (pref g₁ : Fin Q → SimTable F d m)
+/-- Patch `f₂` from index `used` onwards using `g₁` on statements recorded in `log`, keeping `f₂`
+unchanged below `used`. -/
+private def patchFrom (d : F.Desc) {m Q : ℕ} (used : ℕ) (g₁ : Fin Q → SimTable F d m)
     (log : List (Option (F.Carrier d))) (f₂ : Fin Q → SimTable F d m) :
     Fin Q → SimTable F d m :=
   fun i y =>
-    if i.val < used then pref i y
+    if i.val < used then f₂ i y
     else match log[i.val - used]? with
       | some (some y₁) => if y = y₁ then g₁ i y₁ else f₂ i y
       | _ => f₂ i y
 
-private theorem patchFrom_cons (d : F.Desc) {m Q used : ℕ} (hused : used < Q)
-    (pref g₁ : Fin Q → SimTable F d m) (opt : Option (F.Carrier d))
-    (log : List (Option (F.Carrier d))) (f₂ : Fin Q → SimTable F d m) (g : SimTable F d m) :
-    patchFrom d used pref g₁ (opt :: log) (Function.update f₂ ⟨used, hused⟩ g) =
-      patchFrom d (used + 1)
-        (Function.update pref ⟨used, hused⟩
-          (opt.elim g fun y₁ => Function.update g y₁ (g₁ ⟨used, hused⟩ y₁)))
-        g₁ log f₂ := by
+private theorem patchFrom_cons_update (d : F.Desc) {m Q used : ℕ} (hused : used < Q)
+    (g₁ f₂ : Fin Q → SimTable F d m) (g₁_0 g₂ : SimTable F d m)
+    (opt : Option (F.Carrier d)) (log : List (Option (F.Carrier d))) :
+    let idx : Fin Q := ⟨used, hused⟩
+    patchFrom d used (Function.update g₁ idx g₁_0) (opt :: log)
+        (Function.update f₂ idx g₂) =
+      patchFrom d (used + 1) g₁ log
+        (Function.update f₂ idx (opt.elim g₂ fun y₁ => Function.update g₂ y₁ (g₁_0 y₁))) := by
   funext i y
   by_cases hlt : i.val < used
   · have hne : i ≠ ⟨used, hused⟩ := fun h => by subst h; exact lt_irrefl _ hlt
@@ -556,22 +574,6 @@ private theorem patchFrom_cons (d : F.Desc) {m Q used : ℕ} (hused : used < Q)
       have hne : i ≠ ⟨used, hused⟩ := fun h => heq (congrArg Fin.val h)
       have hsub : i.val - used = (i.val - (used + 1)) + 1 := by omega
       simp [patchFrom, hlt, Nat.not_lt.mpr (Nat.succ_le_of_lt hgt), hsub, Function.update_of_ne hne]
-
-private theorem patchFrom_cons_some_update (d : F.Desc) {m Q used : ℕ} (hused : used < Q)
-    (pref g₁ f₂ : Fin Q → SimTable F d m) (g₁_0 g₂ : SimTable F d m) (y : F.Carrier d)
-    (log : List (Option (F.Carrier d))) :
-    let idx : Fin Q := ⟨used, hused⟩
-    patchFrom d used pref (Function.update g₁ idx g₁_0) (some y :: log)
-        (Function.update f₂ idx g₂) =
-      patchFrom d (used + 1) (Function.update pref idx (Function.update g₂ y (g₁_0 y)))
-        g₁ log f₂ := by
-  dsimp only
-  rw [patchFrom_cons d hused, Option.elim_some, Function.update_self]
-  funext i y'
-  by_cases hlt' : i.val < used + 1
-  · simp [patchFrom, hlt']
-  · have hne : i ≠ ⟨used, hused⟩ := fun h => by subst h; dsimp only at hlt'; omega
-    simp [patchFrom, hlt', Function.update_of_ne hne]
 
 private theorem drop_ofFn_congr_ge (d : F.Desc) {m Q : ℕ} (used : ℕ)
     {f g : Fin Q → SimTable F d m} (hfg : ∀ i : Fin Q, used ≤ i.val → f i = g i) :
@@ -588,11 +590,11 @@ private theorem drop_update_succ (d : F.Desc) {m Q used : ℕ} (hused : used < Q
     Function.update_of_ne (fun h => by subst h; dsimp only at hi; omega) _ _
 
 private theorem drop_patchFrom_update (d : F.Desc) {m Q used : ℕ} (hused : used < Q)
-    (pref g₁ : Fin Q → SimTable F d m) (log₁ : List (Option (F.Carrier d)))
+    (g₁ : Fin Q → SimTable F d m) (log₁ : List (Option (F.Carrier d)))
     (f : Fin Q → SimTable F d m) (g : SimTable F d m) :
-    (List.ofFn (patchFrom d 0 pref g₁ log₁ (Function.update f ⟨used, hused⟩ g))).drop
+    (List.ofFn (patchFrom d 0 g₁ log₁ (Function.update f ⟨used, hused⟩ g))).drop
         (used + 1) =
-      (List.ofFn (patchFrom d 0 pref g₁ log₁ f)).drop (used + 1) :=
+      (List.ofFn (patchFrom d 0 g₁ log₁ f)).drop (used + 1) :=
   drop_ofFn_congr_ge d (used + 1) fun i hi => by
     have hne : i ≠ ⟨used, hused⟩ := fun h => by subst h; dsimp only at hi; omega
     funext y'; simp [patchFrom, Function.update_of_ne hne]
@@ -601,12 +603,6 @@ private noncomputable abbrev indRawLaw (n : ℕ) (d : F.Desc) (m : ℕ) :
     PMF (BitString m × ℕ) :=
   (PMF.uniformOfFintype (BitString m)).bind fun c =>
     (ProbComp.eval (F.sampleExp n d)).map (c, ·)
-
-private theorem eval_replicate_sampleNIZKSimCoin_raw (n : ℕ) (d : F.Desc) (m k : ℕ) :
-    ProbComp.eval (OracleComp.replicate k (F.sampleNIZKSimCoin n d m)) =
-      (PMF.iid (indRawLaw (F := F) n d m) k).map fun coins =>
-        (List.ofFn coins).map fun coin => ⟨List.ofFn coin.1, coin.2⟩ :=
-  F.eval_replicate_sampleNIZKSimCoin n d m k
 
 private noncomputable abbrev indCoinLaw (n : ℕ) (d : F.Desc) (m : ℕ) :
     PMF (SimTable F d m) :=
@@ -617,7 +613,7 @@ private theorem indCoinLaw_map_eval (n : ℕ) (d : F.Desc) {m : ℕ} (y : F.Carr
       simulateConversation (F.schnorrOptSampledSimulate n d) y := by
   have h := (F.schnorrOptSampledSimCoinSource n d m).map_eval y
   simp only [schnorrOptSampledSimCoinSource] at h
-  simpa only [indCoinLaw, PMF.map_comp, Function.comp_def] using h
+  simpa only [indCoinLaw, schnorrOptCoinEval, PMF.map_comp, Function.comp_def] using h
 
 variable (n : ℕ) (d : F.Desc) {m Q : ℕ} [Fintype (F.Carrier d)]
 
@@ -781,171 +777,6 @@ private theorem rawPassProj_query_bind {α : Type} (answers : List (BitString m)
   simp only [rawPassProj, interp_norm, OracleComp.runWithAnswers_bind, hstep, List.drop_drop,
     ← hcnt]
 
-/-- Case 2 helper for `pi_lazy_pass1`: unread slot (`slot = [none]`). -/
-private theorem pi_lazy_pass1_skip {α : Type} (answers : List (BitString m))
-    (default : BitString m) (q : Bool × List Bool) (cont : List Bool → OracleComp RawWordSpec α)
-    (table table' : List ((F.Carrier d × Option (F.Carrier d)) × BitString m × Option ℕ))
-    (log log' : List (F.Carrier d × Option (F.Carrier d)))
-    (count count' used : ℕ) (hlt : used < Q) (pref : Fin Q → SimTable F d m)
-    (reply : List Bool) (qs' : List (F.Carrier d × Option (F.Carrier d)))
-    (hcnt : count' = count + qs'.length) (hslot : F.nizkQuerySlotOf d q = [none])
-    (hstep : ∀ g : Fin Q → SimTable F d m,
-      OracleComp.runWithAnswers default
-        ((F.nizkTypedSimRawStep d (piSigner n d m) q).run
-          ⟨table, log, count, (List.ofFn g).drop used⟩) (answers.drop count) =
-        ((reply, ⟨table', log', count', (List.ofFn g).drop (used + 1)⟩), qs'))
-    (hih : ∀ pref' : Fin Q → SimTable F d m,
-      (piTailDist d (piCoinLaw (F := F) n d m) (used + 1) pref').map
-        (fun f =>
-          (rawPassProj n d answers default (cont reply) table' log' count' (used + 1) f, f)) =
-      (piTailDist d (indCoinLaw (F := F) n d m) (used + 1) pref').bind fun g₁ =>
-        let log₁ := F.nizkTypedRunLog d (piSigner n d m) default answers (cont reply)
-          ⟨table', log', count', (List.ofFn g₁).drop (used + 1)⟩
-        (piTailDist d (piCoinLaw (F := F) n d m) (used + 1) pref').map fun f₂ =>
-          (rawPassProj n d answers default (cont reply) table' log' count' (used + 1) g₁,
-            patchFrom d (used + 1) pref' g₁ log₁ f₂)) :
-    (piTailDist d (piCoinLaw (F := F) n d m) used pref).map
-      (fun f => (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count
-        used f, f)) =
-    (piTailDist d (indCoinLaw (F := F) n d m) used pref).bind fun g₁ =>
-      let log₁ := F.nizkTypedRunLog d (piSigner n d m) default answers (OracleComp.query q >>= cont)
-        ⟨table, log, count, (List.ofFn g₁).drop used⟩
-      (piTailDist d (piCoinLaw (F := F) n d m) used pref).map fun f₂ =>
-        (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count used g₁,
-          patchFrom d used pref g₁ log₁ f₂) := by
-  let μ := piCoinLaw (F := F) n d m
-  let ν := indCoinLaw (F := F) n d m
-  let idx : Fin Q := ⟨used, hlt⟩
-  conv_lhs => rw [piTailDist_split d μ hlt pref, PMF.map_bind]
-  conv_rhs =>
-    rw [piTailDist_split d ν hlt pref, PMF.bind_bind]
-    arg 2; ext g₁_0; arg 2; ext g₁; rw [piTailDist_split d μ hlt pref, PMF.map_bind]
-  drop_uniform ← with g₁_0
-  peel_binds g
-  have h' := congrArg (PMF.map (Prod.map (Prod.map id (qs' ++ ·)) id))
-    (hih (Function.update pref idx g))
-  rw [PMF.map_bind] at h'
-  rw [show (piTailDist d μ (used + 1) (Function.update pref idx g)).map
-      (fun f => (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count
-        used f, f)) = _ from by
-    simpa only [rawPassProj_query_bind n d answers default q cont table table' log log' count
-      count' used (used + 1) reply qs' _ hcnt (hstep _), PMF.map_comp, Function.comp_def,
-      Prod.map, id_eq] using h']
-  symm
-  rw [piTailDist_update_map d ν hlt pref (Function.update pref idx g) g₁_0
-    (fun i hi => Function.update_of_ne (Fin.ne_of_lt (show i < idx from hi)) _ _), PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun g₁ => ?_)
-  simp only [Function.comp_def, rawPassProj_query_bind n d answers default q cont table table'
-    log log' count count' used (used + 1) reply qs' _ hcnt (hstep _), nizkTypedRunLog_query_bind,
-    hstep, hslot, List.singleton_append, drop_update_succ d hlt]
-  refine PMF.map_congr_on_support _ _ _ fun f₂ hf₂ => Prod.ext
-    (by simp only [rawPassProj, drop_update_succ d hlt]) ?_
-  have hf₂idx : f₂ idx = g := by
-    simpa [piTailDist, idx] using (PMF.mem_support_pi_iff _ _).mp hf₂ idx
-  rw [show f₂ = Function.update f₂ idx g from by rw [← hf₂idx, Function.update_eq_self],
-    patchFrom_cons d hlt, Option.elim_none]
-  funext i y
-  by_cases hlt' : i.val < used + 1
-  · simp only [patchFrom, hlt', ↓reduceIte]
-    rfl
-  · have hne : i ≠ idx := fun h => by subst h; dsimp only [idx] at hlt'; omega
-    have hne' : i ≠ ⟨used, hlt⟩ := hne
-    simp only [patchFrom, hlt', ↓reduceIte, Function.update_of_ne hne, Function.update_of_ne hne']
-
-/-- Case 3 helper for `pi_lazy_pass1`: valid prove query on `y` (`slot = [some y]`). -/
-private theorem pi_lazy_pass1_prove {α : Type} (answers : List (BitString m))
-    (default : BitString m) (q : Bool × List Bool) (cont : List Bool → OracleComp RawWordSpec α)
-    (table : List ((F.Carrier d × Option (F.Carrier d)) × BitString m × Option ℕ))
-    (log : List (F.Carrier d × Option (F.Carrier d)))
-    (count used : ℕ) (hlt : used < Q) (pref : Fin Q → SimTable F d m) (y : F.Carrier d)
-    (hslot : F.nizkQuerySlotOf d q = [some y])
-    (hstep : ∀ g : Fin Q → SimTable F d m,
-      let (t?, c, z) := g ⟨used, hlt⟩ y
-      OracleComp.runWithAnswers default
-        ((F.nizkTypedSimRawStep d (piSigner n d m) q).run
-          ⟨table, log, count, (List.ofFn g).drop used⟩) (answers.drop count) =
-        ((F.nizkProveOut d (t?, c, z), ⟨((y, t?), c, none) :: table, (y, t?) :: log, count,
-          (List.ofFn g).drop (used + 1)⟩), []))
-    (hih : ∀ (v : Option (F.Carrier d) × BitString m × ZMod (F.order d))
-        (pref' : Fin Q → SimTable F d m),
-      let (t?, c, _) := v
-      (piTailDist d (piCoinLaw (F := F) n d m) (used + 1) pref').map
-        (fun f => (rawPassProj n d answers default (cont (F.nizkProveOut d v))
-          (((y, t?), c, none) :: table) ((y, t?) :: log) count (used + 1) f, f)) =
-      (piTailDist d (indCoinLaw (F := F) n d m) (used + 1) pref').bind fun g₁ =>
-        let log₁ := F.nizkTypedRunLog d (piSigner n d m) default answers (cont (F.nizkProveOut d v))
-          ⟨((y, t?), c, none) :: table, (y, t?) :: log, count, (List.ofFn g₁).drop (used + 1)⟩
-        (piTailDist d (piCoinLaw (F := F) n d m) (used + 1) pref').map fun f₂ =>
-          (rawPassProj n d answers default (cont (F.nizkProveOut d v))
-            (((y, t?), c, none) :: table) ((y, t?) :: log) count (used + 1) g₁,
-            patchFrom d (used + 1) pref' g₁ log₁ f₂)) :
-    (piTailDist d (piCoinLaw (F := F) n d m) used pref).map
-      (fun f => (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count
-        used f, f)) =
-    (piTailDist d (indCoinLaw (F := F) n d m) used pref).bind fun g₁ =>
-      let log₁ := F.nizkTypedRunLog d (piSigner n d m) default answers (OracleComp.query q >>= cont)
-        ⟨table, log, count, (List.ofFn g₁).drop used⟩
-      (piTailDist d (piCoinLaw (F := F) n d m) used pref).map fun f₂ =>
-        (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count used g₁,
-          patchFrom d used pref g₁ log₁ f₂) := by
-  let μ := piCoinLaw (F := F) n d m
-  let ν := indCoinLaw (F := F) n d m
-  let idx : Fin Q := ⟨used, hlt⟩
-  rw [piTailDist_split d ν hlt pref, PMF.bind_bind]
-  conv_lhs =>
-    rw [piTailDist_split d μ hlt pref, PMF.map_bind]
-    arg 1
-    rw [show μ = (simulateConversation (F.schnorrOptSampledSimulate n d) y).bind
-      (fun v => μ.map fun g₂ => Function.update g₂ y v) from by
-        let p := fun y' => simulateConversation (F.schnorrOptSampledSimulate n d (m := m)) y'
-        change PMF.pi p = (p y).bind fun v => (PMF.pi p).map fun g₂ => Function.update g₂ y v
-        conv_lhs => rw [← PMF.pi_bind_update p y]
-        exact congrArg (PMF.bind (p y)) (funext fun v => PMF.pi_update_pure p y v)]
-  conv_lhs => rw [PMF.bind_bind]
-  let body (v : Option (F.Carrier d) × BitString m × ZMod (F.order d)) :=
-    let (t?, c, _) := v
-    μ.bind fun g₂ =>
-      let pref' := Function.update pref idx (Function.update g₂ y v)
-      (piTailDist d ν (used + 1) pref').bind fun g₁ =>
-        (piTailDist d μ (used + 1) pref').map fun f₂ =>
-          (rawPassProj n d answers default (cont (F.nizkProveOut d v))
-            (((y, t?), c, none) :: table) ((y, t?) :: log) count (used + 1) g₁,
-            patchFrom d (used + 1) pref' g₁ (F.nizkTypedRunLog d (piSigner n d m) default answers
-              (cont (F.nizkProveOut d v)) ⟨((y, t?), c, none) :: table, (y, t?) :: log, count,
-                (List.ofFn g₁).drop (used + 1)⟩) f₂)
-  refine Eq.trans (b := ν.bind fun g₁_0 => body (g₁_0 y)) ?_
-      (congrArg (PMF.bind ν) (funext fun g₁_0 => Eq.symm ?_))
-  · rw [show (ν.bind fun x => body (x y)) = (ν.map fun x => x y).bind body from by
-        conv_rhs => rw [PMF.bind_map]
-        rfl,
-      indCoinLaw_map_eval n d y]
-    refine congrArg (PMF.bind _) (funext fun v => ?_)
-    dsimp only [body]
-    rw [PMF.bind_map]
-    refine congrArg (PMF.bind μ) (funext fun g₂ => ?_)
-    dsimp only [Function.comp_def]
-    rw [← hih v (Function.update pref idx (Function.update g₂ y v))]
-    refine PMF.map_congr_on_support _ _ _ fun f hf => ?_
-    have hfidx : f ⟨used, hlt⟩ = Function.update g₂ y v := by
-      simpa [piTailDist] using (PMF.mem_support_pi_iff _ _).mp hf ⟨used, hlt⟩
-    simp only [rawPassProj_query_bind n d answers default q cont table _ log _ count count used
-      (used + 1) _ [] _ rfl (hstep _), hfidx, Function.update_self, List.nil_append, Prod.mk.eta]
-  · conv_lhs => simp only [piTailDist_split d (piCoinLaw (F := F) n d m) hlt pref, PMF.map_bind]
-    dsimp only [body]
-    peel_binds g₂
-    let pref' := Function.update pref idx (Function.update g₂ y (g₁_0 y))
-    have hpr : ∀ i : Fin Q, i.val < used → pref' i = pref i :=
-      fun i hi => Function.update_of_ne (Fin.ne_of_lt (show i < idx from hi)) _ _
-    rw [piTailDist_update_map d ν hlt pref pref' g₁_0 hpr, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun g₁ => ?_)
-    simp only [Function.comp_def, rawPassProj_query_bind n d answers default q cont table _ log _
-      count count used (used + 1) _ [] _ rfl (hstep _), nizkTypedRunLog_query_bind, hstep,
-      Function.update_self, List.nil_append, hslot, List.singleton_append, drop_update_succ d hlt]
-    rw [piTailDist_update_map d μ hlt pref pref' g₂ hpr, PMF.map_comp]
-    exact PMF.map_congr_on_support _ _ _ fun f₂ _ => Prod.ext
-      (by simp only [Function.comp_apply, rawPassProj, drop_update_succ d hlt])
-      (patchFrom_cons_some_update d hlt pref g₁ f₂ g₁_0 g₂ y _)
-
 /-- **Pass 1 lazy `PMF.pi` equivalence**: running `prog` on `f ← PMF.iid (PMF.pi μ) Q` and keeping
 `(run₁, f)` has the exact same law as sampling statement-independent `g₁ ← PMF.iid (ν.map ev) Q`
 for Pass 1, recording `log₁ := nizkTypedRunLog ...`, sampling fresh `f₂ ← PMF.iid (PMF.pi μ) Q`,
@@ -962,27 +793,24 @@ private theorem pi_lazy_pass1 {α : Type} (answers : List (BitString m)) (defaul
         ⟨table, log, count, (List.ofFn g₁).drop used⟩
       (piTailDist d (piCoinLaw (F := F) n d m) used pref).map fun f₂ =>
         (rawPassProj n d answers default prog table log count used g₁,
-          patchFrom d used pref g₁ log₁ f₂) := by
+          patchFrom d used g₁ log₁ f₂) := by
   let μ := piCoinLaw (F := F) n d m
+  let ν := indCoinLaw (F := F) n d m
   induction hk generalizing table log count used pref with
   | pure a n₀ =>
-    have hpatch (g₁ f₂ : Fin Q → SimTable F d m)
-        (hf₂ : f₂ ∈ (piTailDist d μ used pref).support) : patchFrom d used pref g₁ [] f₂ = f₂ := by
+    have hpatch (g₁ f₂ : Fin Q → SimTable F d m) : patchFrom d used g₁ [] f₂ = f₂ := by
       funext i y
-      by_cases hlt : i.val < used
-      · have hi := (PMF.mem_support_pi_iff _ _).mp hf₂ i
-        simp only [hlt, ↓reduceIte, PMF.mem_support_pure_iff] at hi
-        simp [patchFrom, hlt, hi]
-      · simp [patchFrom, hlt]
+      by_cases hlt : i.val < used <;> simp [patchFrom, hlt]
     simp only [rawPassProj, OracleComp.interpret_pure, StateT.run_pure,
       OracleComp.runWithAnswers_pure]
-    exact ((PMF.bind_congr_on_support (piTailDist d (indCoinLaw (F := F) n d m) used pref) _
+    exact ((PMF.bind_congr_on_support (piTailDist d ν used pref) _
         (fun _ => (piTailDist d μ used pref).map fun f₂ => (((a, table, log, count), []), f₂))
-        fun g₁ _ => PMF.map_congr_on_support _ _ _ fun f₂ hf₂ =>
-          congrArg (((a, table, log, count), []), ·) (hpatch g₁ f₂ hf₂)).trans
+        fun g₁ _ => PMF.map_congr_on_support _ _ _ fun f₂ _ =>
+          congrArg (((a, table, log, count), []), ·) (hpatch g₁ f₂)).trans
       (PMF.bind_const _ _)).symm
   | liftBind q cont n₀ hcont ih =>
     have hlt : used < Q := by omega
+    let idx : Fin Q := ⟨used, hlt⟩
     rcases piStep_cases n d answers default table log count used hlt q with
       ⟨reply, table', log', count', qs', hcnt, hslot, hstep⟩ |
       ⟨reply, table', log', count', qs', hcnt, hslot, hstep⟩ |
@@ -992,12 +820,96 @@ private theorem pi_lazy_pass1 {α : Type} (answers : List (BitString m)) (defaul
         List.nil_append, PMF.map_bind, PMF.map_comp, Function.comp_def] using
         congrArg (PMF.map fun ((x, qs), f) => ((x, qs' ++ qs), f))
           (ih reply table' log' count' used (by omega) pref)
-    · exact pi_lazy_pass1_skip n d answers default q cont table table' log log' count count' used
-        hlt pref reply qs' hcnt hslot hstep (fun pref' => ih reply table' log' count' (used + 1)
-          (by omega) pref')
-    · exact pi_lazy_pass1_prove n d answers default q cont table log count used hlt pref y hslot
-        hstep (fun (t?, c, z) pref' => ih (F.nizkProveOut d (t?, c, z))
-          (((y, t?), c, none) :: table) ((y, t?) :: log) count (used + 1) (by omega) pref')
+    · conv_lhs => rw [piTailDist_split d μ hlt pref, PMF.map_bind]
+      conv_rhs =>
+        rw [piTailDist_split d ν hlt pref, PMF.bind_bind]
+        arg 2; ext g₁_0; arg 2; ext g₁; rw [piTailDist_split d μ hlt pref, PMF.map_bind]
+      drop_uniform ← with g₁_0
+      peel_binds g
+      have h' := congrArg (PMF.map (Prod.map (Prod.map id (qs' ++ ·)) id))
+        (ih reply table' log' count' (used + 1) (by omega) (Function.update pref idx g))
+      rw [PMF.map_bind] at h'
+      rw [show (piTailDist d μ (used + 1) (Function.update pref idx g)).map
+          (fun f => (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count
+            used f, f)) = _ from by
+        simpa only [rawPassProj_query_bind n d answers default q cont table table' log log' count
+          count' used (used + 1) reply qs' _ hcnt (hstep _), PMF.map_comp, Function.comp_def,
+          Prod.map, id_eq] using h']
+      symm
+      rw [piTailDist_update_map d ν hlt pref (Function.update pref idx g) g₁_0
+        (fun i hi => Function.update_of_ne (Fin.ne_of_lt (show i < idx from hi)) _ _), PMF.bind_map]
+      refine congrArg (PMF.bind _) (funext fun g₁ => ?_)
+      simp only [Function.comp_def, rawPassProj_query_bind n d answers default q cont table table'
+        log log' count count' used (used + 1) reply qs' _ hcnt (hstep _),
+        nizkTypedRunLog_query_bind, hstep, hslot, List.singleton_append, drop_update_succ d hlt]
+      refine PMF.map_congr_on_support _ _ _ fun f₂ hf₂ => Prod.ext
+        (by simp only [rawPassProj, drop_update_succ d hlt]) ?_
+      have hf₂idx : f₂ idx = g := by
+        simpa [piTailDist, idx] using (PMF.mem_support_pi_iff _ _).mp hf₂ idx
+      rw [show f₂ = Function.update f₂ idx g from by rw [← hf₂idx, Function.update_eq_self],
+        patchFrom_cons_update d hlt, Option.elim_none, ← hf₂idx, Function.update_eq_self]
+    · let p := fun y' => simulateConversation (F.schnorrOptSampledSimulate n d (m := m)) y'
+      let target (f : Fin Q → SimTable F d m) :=
+        (rawPassProj n d answers default (OracleComp.query q >>= cont) table log count used f, f)
+      rw [piTailDist_split d ν hlt pref, PMF.bind_bind]
+      have hres :
+          (piTailDist d μ used pref).map target =
+          (p y).bind fun v => μ.bind fun g₂ =>
+            (piTailDist d μ (used + 1) (Function.update pref idx (Function.update g₂ y v))).map
+              target := by
+        rw [piTailDist_split d μ hlt pref, PMF.map_bind]
+        simpa only [Function.update_eq_self] using
+          (PMF.bind_pi_function_update p y (p y) fun g =>
+            (piTailDist d μ (used + 1) (Function.update pref idx g)).map target).symm
+      rw [hres]
+      let body (v : Option (F.Carrier d) × BitString m × ZMod (F.order d)) :=
+        let (t?, c, _) := v
+        μ.bind fun g₂ =>
+          let pref' := Function.update pref idx (Function.update g₂ y v)
+          (piTailDist d ν (used + 1) pref').bind fun g₁ =>
+            (piTailDist d μ (used + 1) pref').map fun f₂ =>
+              (rawPassProj n d answers default (cont (F.nizkProveOut d v))
+                (((y, t?), c, none) :: table) ((y, t?) :: log) count (used + 1) g₁,
+                patchFrom d (used + 1) g₁ (F.nizkTypedRunLog d (piSigner n d m) default answers
+                  (cont (F.nizkProveOut d v)) ⟨((y, t?), c, none) :: table, (y, t?) :: log, count,
+                    (List.ofFn g₁).drop (used + 1)⟩) f₂)
+      refine Eq.trans (b := ν.bind fun g₁_0 => body (g₁_0 y)) ?_
+          (congrArg (PMF.bind ν) (funext fun g₁_0 => Eq.symm ?_))
+      · rw [show (ν.bind fun x => body (x y)) = (ν.map fun x => x y).bind body from by
+            conv_rhs => rw [PMF.bind_map]
+            rfl,
+          indCoinLaw_map_eval n d y]
+        refine congrArg (PMF.bind _) (funext fun v => ?_)
+        dsimp only [body]
+        refine congrArg (PMF.bind μ) (funext fun g₂ => ?_)
+        rcases v with ⟨t?, c, z⟩
+        rw [← ih (F.nizkProveOut d (t?, c, z)) (((y, t?), c, none) :: table) ((y, t?) :: log)
+          count (used + 1) (by omega) (Function.update pref idx (Function.update g₂ y (t?, c, z)))]
+        refine PMF.map_congr_on_support _ _ _ fun f hf => ?_
+        have hfidx : f ⟨used, hlt⟩ = Function.update g₂ y (t?, c, z) := by
+          simpa [piTailDist, idx] using (PMF.mem_support_pi_iff _ _).mp hf ⟨used, hlt⟩
+        simp only [target, rawPassProj_query_bind n d answers default q cont table _ log _ count
+          count used (used + 1) _ [] _ rfl (hstep _), hfidx, Function.update_self,
+          List.nil_append]
+      · conv_lhs => simp only [piTailDist_split d (piCoinLaw (F := F) n d m) hlt pref, PMF.map_bind]
+        dsimp only [body]
+        peel_binds g₂
+        let pref' := Function.update pref idx (Function.update g₂ y (g₁_0 y))
+        have hpr : ∀ i : Fin Q, i.val < used → pref' i = pref i :=
+          fun i hi => Function.update_of_ne (Fin.ne_of_lt (show i < idx from hi)) _ _
+        rw [piTailDist_update_map d ν hlt pref pref' g₁_0 hpr, PMF.bind_map]
+        refine congrArg (PMF.bind _) (funext fun g₁ => ?_)
+        simp only [Function.comp_def, rawPassProj_query_bind n d answers default q cont table _ log
+          _ count count used (used + 1) _ [] _ rfl (hstep _), nizkTypedRunLog_query_bind, hstep,
+          Function.update_self, List.nil_append, hslot, List.singleton_append,
+          drop_update_succ d hlt]
+        rw [piTailDist_update_map d μ hlt pref pref' g₂ hpr, PMF.map_comp]
+        refine PMF.map_congr_on_support _ _ _ fun f₂ hf₂ => Prod.ext
+          (by simp only [Function.comp_apply, rawPassProj, drop_update_succ d hlt]) ?_
+        have hf₂idx : f₂ idx = Function.update g₂ y (g₁_0 y) := by
+          simpa [piTailDist, pref', idx] using (PMF.mem_support_pi_iff _ _).mp hf₂ idx
+        simp only [Function.comp_apply]
+        rw [patchFrom_cons_update d hlt, Option.elim_some, ← hf₂idx, Function.update_eq_self]
 
 private theorem pi_lazy_pass2_prove_step {α : Type} (answers : List (BitString m))
     (default : BitString m) (g₁ : Fin Q → SimTable F d m) (log₁ : List (Option (F.Carrier d)))
@@ -1015,7 +927,7 @@ private theorem pi_lazy_pass2_prove_step {α : Type} (answers : List (BitString 
     (p : PMF (SimTable F d m)) :
     (piTailDist d p used pref).map (fun f =>
       rawPassProj n d answers default (OracleComp.query q >>= cont) table log count used
-        (patchFrom d 0 pref g₁ log₁ f)) =
+        (patchFrom d 0 g₁ log₁ f)) =
     (p.map fun g => g y).bind fun vy =>
       let v := match log₁[used]? with
         | some (some y₁) => if y = y₁ then g₁ ⟨used, hlt⟩ y₁ else vy
@@ -1024,7 +936,7 @@ private theorem pi_lazy_pass2_prove_step {α : Type} (answers : List (BitString 
       (piTailDist d p (used + 1) pref).map fun f =>
         rawPassProj n d answers default (cont (F.nizkProveOut d v))
           (((y, t?), c, none) :: table) ((y, t?) :: log) count (used + 1)
-          (patchFrom d 0 pref g₁ log₁ f) := by
+          (patchFrom d 0 g₁ log₁ f) := by
   rw [piTailDist_split d p hlt pref, PMF.map_bind, PMF.bind_map]
   refine congrArg (PMF.bind p) (funext fun g => ?_)
   rw [piTailDist_update_map d p hlt pref pref g (fun _ _ => rfl), PMF.map_comp]
@@ -1036,8 +948,8 @@ private theorem pi_lazy_pass2_prove_step {α : Type} (answers : List (BitString 
     Function.update_self, rawPassProj, drop_patchFrom_update d hlt]
 
 /-- **Pass 2 lazy `PMF.pi` equivalence**: for fixed `g₁` and `log₁`, running `prog` on
-`patchFrom d 0 pref g₁ log₁ f₂` with `f₂ ← PMF.iid (PMF.pi μ) Q` has the exact same law as running
-on `patchFrom d 0 pref g₁ log₁ g₂` with statement-independent `g₂ ← PMF.iid (ν.map ev) Q`. -/
+`patchFrom d 0 g₁ log₁ f₂` with `f₂ ← PMF.iid (PMF.pi μ) Q` has the exact same law as running
+on `patchFrom d 0 g₁ log₁ g₂` with statement-independent `g₂ ← PMF.iid (ν.map ev) Q`. -/
 private theorem pi_lazy_pass2 {α : Type} (answers : List (BitString m)) (default : BitString m)
     (g₁ : Fin Q → SimTable F d m) (log₁ : List (Option (F.Carrier d)))
     {prog : OracleComp RawWordSpec α} {k : ℕ} (hk : IsQueryBounded prog k)
@@ -1046,10 +958,10 @@ private theorem pi_lazy_pass2 {α : Type} (answers : List (BitString m)) (defaul
     (pref : Fin Q → SimTable F d m) :
     (piTailDist d (piCoinLaw (F := F) n d m) used pref).map
       (fun f => rawPassProj n d answers default prog table log count used
-        (patchFrom d 0 pref g₁ log₁ f)) =
+        (patchFrom d 0 g₁ log₁ f)) =
     (piTailDist d (indCoinLaw (F := F) n d m) used pref).map
       (fun f => rawPassProj n d answers default prog table log count used
-        (patchFrom d 0 pref g₁ log₁ f)) := by
+        (patchFrom d 0 g₁ log₁ f)) := by
   let μ := piCoinLaw (F := F) n d m
   let ν := indCoinLaw (F := F) n d m
   induction hk generalizing table log count used pref with
@@ -1069,10 +981,10 @@ private theorem pi_lazy_pass2 {α : Type} (answers : List (BitString m)) (defaul
     · have hstepP (p : PMF (SimTable F d m)) :
           (piTailDist d p used pref).map (fun f =>
             rawPassProj n d answers default (OracleComp.query q >>= cont) table log count used
-              (patchFrom d 0 pref g₁ log₁ f)) =
+              (patchFrom d 0 g₁ log₁ f)) =
           (piTailDist d p (used + 1) pref).map (fun f =>
             let (x, qs) := rawPassProj n d answers default (cont reply) table' log' count'
-              (used + 1) (patchFrom d 0 pref g₁ log₁ f)
+              (used + 1) (patchFrom d 0 g₁ log₁ f)
             (x, qs' ++ qs)) := by
         rw [piTailDist_split d p hlt pref, PMF.map_bind]
         drop_uniform with g
@@ -1093,12 +1005,12 @@ private theorem pi_lazy_pass2 {α : Type} (answers : List (BitString m)) (defaul
 
 private theorem nizkBanksMatch_patched {B : ℕ}
     (s₁ s₂ : Fin Q → BitString m × ℕ) (log₁ : List (Option (F.Carrier d)))
-    (answers : List (List Bool)) (pref : Fin Q → SimTable F d m) (hBQ : B ≤ Q) :
+    (answers : List (List Bool)) (hBQ : B ≤ Q) :
     F.NIZKBanksMatch d (piSimSrc (F := F) n d m).eval
       ⟨(List.ofFn s₁).map (fun c => ⟨List.ofFn c.1, c.2⟩),
         (List.ofFn s₂).map (fun c => ⟨List.ofFn c.1, c.2⟩),
         log₁.map (F.encodeQuerySlot d), answers⟩
-      (List.ofFn (patchFrom d 0 pref (fun i => F.schnorrOptCoinEval d (s₁ i)) log₁
+      (List.ofFn (patchFrom d 0 (fun i => F.schnorrOptCoinEval d (s₁ i)) log₁
         (fun i => F.schnorrOptCoinEval d (s₂ i))))
       (piSimSrc (F := F) n d m).coins.support_nonempty.some B := by
   intro i hi y
@@ -1253,7 +1165,6 @@ private theorem schnorrNIZKSimPiExtractor_eq_mix {k : ℕ} {Control : Type}
     let dflt := Classical.arbitrary (BitString m)
     let src := piSimSrc (F := F) n d m
     let valid : ZMod (F.order d) → F.Carrier d → Bool := fun x y => decide (x • F.generator d = y)
-    let pref₀ : Fin Q → SimTable F d m := fun _ => src.coins.support_nonempty.some
     (ProbComp.eval (F.schnorrNIZKSimPiExtractor machine c e keyC keyD width n
         (d, F.encode d u))).map (fun g => (ofBits g : ZMod (F.order d))) =
     (BitString.uniformList B).bind fun tape =>
@@ -1275,7 +1186,7 @@ private theorem schnorrNIZKSimPiExtractor_eq_mix {k : ℕ} {Control : Type}
               let r₂ := OracleComp.forkingAlgorithm dflt (B + 1)
                 (simForkingProg (F.schnorrOptSigma d hm) src valid (fun _ => true)
                   (F.schnorrNIZKSimProver machine c e keyC keyD n d m false u))
-                (tape, List.ofFn (patchFrom d 0 pref₀ g₁ log₁ g₂))
+                (tape, List.ofFn (patchFrom d 0 g₁ log₁ g₂))
                 (Probability.Forking.splice (r₁.1.getD 0) answers answers')
               forkScalar d hm answers answers' r₁ r₂ := by
   let B := savedCoinBudget c e keyC keyD n
@@ -1283,9 +1194,9 @@ private theorem schnorrNIZKSimPiExtractor_eq_mix {k : ℕ} {Control : Type}
   let m := width n
   let dflt := Classical.arbitrary (BitString m)
   let src := piSimSrc (F := F) n d m
-  let pref₀ : Fin Q → SimTable F d m := fun _ => src.coins.support_nonempty.some
   simp only [schnorrNIZKSimPiExtractor, BitString.eval_sampleList,
-    eval_replicate_sampleNIZKSimCoin_raw, ProbComp.eval_replicate_sampleList, pmf_norm]
+    F.eval_replicate_sampleNIZKSimCoin, schnorrOptSampledSimCoinSource,
+    ProbComp.eval_replicate_sampleList, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun tape => congrArg (PMF.bind _) (funext fun answers =>
     congrArg (PMF.bind _) (funext fun answers' => congrArg (PMF.bind _) (funext fun s₁ => ?_))))
   rw [← PMF.bind_pure_comp]
@@ -1296,9 +1207,9 @@ private theorem schnorrNIZKSimPiExtractor_eq_mix {k : ℕ} {Control : Type}
   let g₂ : Fin Q → SimTable F d m := fun i => F.schnorrOptCoinEval d (s₂ i)
   have hmatch₁ : F.NIZKBanksMatch d src.eval ⟨cw₁, cw₁, [], (List.ofFn answers).map List.ofFn⟩
       (List.ofFn g₁) src.coins.support_nonempty.some B := by
-    have hm₁ := nizkBanksMatch_patched n d s₁ s₁ [] ((List.ofFn answers).map List.ofFn) pref₀
+    have hm₁ := nizkBanksMatch_patched n d s₁ s₁ [] ((List.ofFn answers).map List.ofFn)
       (Nat.le_add_right B B)
-    rw [List.map_nil, show patchFrom d 0 pref₀ (fun i => F.schnorrOptCoinEval d (s₁ i)) []
+    rw [List.map_nil, show patchFrom d 0 (fun i => F.schnorrOptCoinEval d (s₁ i)) []
       (fun i => F.schnorrOptCoinEval d (s₁ i)) = g₁ from
       funext fun _ => funext fun _ => by simp [patchFrom, g₁]] at hm₁
     exact hm₁
@@ -1315,11 +1226,11 @@ private theorem schnorrNIZKSimPiExtractor_eq_mix {k : ℕ} {Control : Type}
     (tape, List.ofFn g₁) answers
   let ans₂ := Probability.Forking.splice (r₁.1.getD 0) answers answers'
   have hmatch₂ := nizkBanksMatch_patched n d s₁ s₂ log₁
-    ((List.ofFn ans₂).map List.ofFn) pref₀ (Nat.le_add_right B B)
+    ((List.ofFn ans₂).map List.ofFn) (Nat.le_add_right B B)
   obtain ⟨res₂, hev₂, hidx₂, -, hch₂⟩ := F.eval_schnorrNIZKSimForkPass machine c e keyC keyD
     n d hm false u tape src
     ⟨cw₁, cw₂, log₁.map (F.encodeQuerySlot d), (List.ofFn ans₂).map List.ofFn⟩
-    (List.ofFn (patchFrom d 0 pref₀ g₁ log₁ g₂)) ans₂ dflt rfl hmatch₂
+    (List.ofFn (patchFrom d 0 g₁ log₁ g₂)) ans₂ dflt rfl hmatch₂
   simp only [Bool.false_eq_true, ↓reduceIte] at hidx₂ hch₂
   have hlog₁' : res₁.queried = log₁.map (F.encodeQuerySlot d) := hlog₁
   rw [← hlog₁'] at hev₂
@@ -1327,7 +1238,7 @@ private theorem schnorrNIZKSimPiExtractor_eq_mix {k : ℕ} {Control : Type}
     (FiatShamirNIZK.rejectsProgrammed _ _ _ _ _)
     (fun s : List Bool × List (SimTable F d m) =>
       (F.schnorrNIZKSimProver machine c e keyC keyD n d m false u).prove s.1)
-    Prod.snd (tape, List.ofFn g₁) (tape, List.ofFn (patchFrom d 0 pref₀ g₁ log₁ g₂))
+    Prod.snd (tape, List.ofFn g₁) (tape, List.ofFn (patchFrom d 0 g₁ log₁ g₂))
     answers answers' dflt _
     (fun first spliced => F.schnorrNIZKForkPass machine c e keyC keyD false
       ⟨n, d, F.encode d u, tape, ⟨cw₁, cw₂, first.queried, spliced⟩⟩)
@@ -1458,11 +1369,15 @@ private theorem map_eval_schnorrNIZKSimPiExtractor {k : ℕ} {Control : Type}
   refine Eq.trans ?_ h2'.symm
   exact congrArg (PMF.map · _) (funext fun s₂ =>
     forkScalar_simForkingAlg_eq n d machine c e keyC keyD hm u tape g₁
-      (patchFrom d 0 pref₀ g₁ log₁ fun i => F.schnorrOptCoinEval d (s₂ i)) answers answers' dflt)
+      (patchFrom d 0 g₁ log₁ fun i => F.schnorrOptCoinEval d (s₂ i)) answers answers' dflt)
 
-/-- **Exact `discreteLogGame` equality for `schnorrNIZKSimPiExtractor`**, certifying
-`fiatShamirNIZKSimExtract` via `isPPTOn_schnorrNIZKSimPiExtractor`. -/
-private theorem discreteLogGame_schnorrNIZKSimPiExtractor {k : ℕ} {Control : Type}
+/-- Exact `discreteLogGame` equality for `schnorrNIZKSimPiExtractor`: for every machine,
+coin-budget parameters, width schedule with `2 ^ width n ≤ F.order (description n)`, and
+deterministic description schedule `description`, the discrete-logarithm game of
+`schnorrNIZKSimPiExtractor` equals the `oneWayGame` of `fiatShamirNIZKSimExtract` at
+`schnorrOptSigma` with `schnorrOptSampledSimulate` (projecting the witness coordinate and
+defaulting `none` to `0`) with zero approximation error. -/
+theorem discreteLogGame_schnorrNIZKSimPiExtractor {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (width : ℕ → ℕ) (description : ℕ → F.Desc) (n : ℕ)
     [Fintype (F.Carrier (description n))]
@@ -1854,7 +1769,9 @@ the target statement (`schnorrNativeNIZKRealExtGameOn`, certified via `schnorrNI
 registered results-inventory entry): for a deterministic group family `description` of polynomial
 encoded length and a polynomial-time challenge width `width` with `2 ^ width n ≤ q` and negligible
 `1 / 2 ^ width n`, every uniform oracle-PPT adaptive word prover wins
-`schnorrNativeNIZKRealExtGameOn` with negligible probability under `F.DiscreteLog`. -/
+`schnorrNativeNIZKRealExtGameOn` (using the canonical-point ROM where `schnorrNIZKHashHandler`
+returns `[]` without modifying the cache on non-canonical hash words) with negligible probability
+under `F.DiscreteLog`. -/
 theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
@@ -1908,7 +1825,9 @@ lazy two-pass `PMF.pi` simulation (`schnorrNativeNIZKRealExtGame`, certified via
 [BonehShoup2023] or a registered results-inventory entry): for a deterministic group family
 `description` of polynomial encoded length and a polynomial-time challenge width `width` with
 `2 ^ width n ≤ q` and negligible `1 / 2 ^ width n`, every uniform oracle-PPT adaptive word prover
-wins `schnorrNativeNIZKRealExtGame` with negligible probability under `F.DiscreteLog`. -/
+wins `schnorrNativeNIZKRealExtGame` (using the canonical-point ROM where `schnorrNIZKHashHandler`
+returns `[]` without modifying the cache on non-canonical hash words, and fixing the forged target
+statement to the challenge public key `pk`) with negligible probability under `F.DiscreteLog`. -/
 theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGame {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
