@@ -962,7 +962,6 @@ private theorem closeTo_skRealInner_idealInner (P : PairingGroupFamily)
   let pk := (skKeyGenPair P d (uβ : ZMod q).val s.val).1
   let sk : SecretKey P := ⟨d, (uβ : ZMod q).val, s.val⟩
   have ⟨hpd, hpg, hppk⟩ := skKeyGenPair_encoded P d uβ s
-  have hpd' : pk.desc = d := rfl
   have ⟨hq₁, hq₂⟩ := hq pk hpd hpg hppk
   have hc₁ := ProbOracleComp.closeTo_runWith_of_isQueryBounded
     (closeTo_realROHandler_idealList P n idStar sk) hq₁ ⟨[], false⟩
