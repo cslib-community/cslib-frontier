@@ -5254,8 +5254,7 @@ private lemma hpvStep_budget_le {k c c_ev K_mul : ℕ} {t : ℕ → ℕ} (ht : �
   have hu2_ge : Nat.log2 (2 * st.1 + 2) + 1 ≤
       hpvBudgetMax (2 * st.1) * (logWidth k x.length + Nat.log2 (2 * st.1 + 2) + 1) :=
     Nat.le_trans (by omega) (Nat.le_mul_of_pos_left _ hB2_ge)
-  have hlog_enc : Nat.log2 (encBits x).length ≤ t x.length := by
-    simpa only [encBits_apply] using (Nat.log2_le_self _).trans (ht x.length)
+  have hlog_enc : Nat.log2 x.length ≤ t x.length := (Nat.log2_le_self _).trans (ht x.length)
   have hmul_ev : c_ev * (K_mul * t x.length + K_mul + 2) =
       (c_ev * K_mul) * t x.length + c_ev * K_mul + 2 * c_ev := by ring
   have hmul_rhs : (3 * K_mul + c_ev * K_mul + 2 * c_ev + 8) * t x.length +
