@@ -36,10 +36,13 @@ register_result "expansion-operator-rank" where
     SimpleGraph.exists_adj_of_connected_induce,
     SimpleGraph.connected_induce_of_forall_exists_adj
   ]
-  review := .recorded
-  reviewNote := "Statement compared with the 10 November 2026 release of ECCC TR26-316 by its \
-    author only; independent statement-to-source check pending. TR26-316 is a preprint that is \
-    not peer reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent primary-source check by reviewer-codex-edemaine at \
+    9b88833d3b against the 10 November 2026 release of ECCC TR26-316, Theorem 5.4 and Eq. (14), \
+    Section 5.2 (printed pp. 39–40), opening ClusteredAxioms, IsBoundaryExpander, \
+    expansionOperator, leftGraph, IsBoundaryAvoiding, IsStandard and lowDegree: \
+    https://github.com/cslib-community/cslib-frontier/pull/16531#issuecomment-7682343901; agent \
+    review is not human review. TR26-316 is a preprint that is not peer reviewed."
   scope := "The expansion operator of Definition 5.2 (PC.ClusteredAxioms.expansionOperator, for \
     any s, K and admissible order) of a clustered representation over any field. Hypotheses: an \
     (s, c)-boundary expander with m left and n right vertices (real s and c), every right cluster \
