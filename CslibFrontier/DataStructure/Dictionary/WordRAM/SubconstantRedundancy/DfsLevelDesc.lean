@@ -894,7 +894,7 @@ theorem realizes_buildStepCoordGen :
   split_ifs with h <;> simp only [StateTransitionSpec.clientResult_pure]
 
 /-- `buildStepCoordGenProg` leaves the memory state unchanged. -/
-@[simp] theorem clientState_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
+theorem clientState_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (buildStepCoordGenProg a) = s := by
   dsimp only [buildStepCoordGenProg]
   split_ifs <;> rfl
