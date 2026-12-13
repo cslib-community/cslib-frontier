@@ -923,9 +923,9 @@ private theorem measureProb_append_not {m : ℕ} (hm : 0 < m) (C : Circuit m) (�
     ← measureProb_compl (Circuit.eval C ψ₀) (accepting m), measureProb,
     ← Finset.univ_inter (accepting m)ᶜ, ← Finset.sum_ite_mem]
   refine Finset.sum_congr rfl fun y _ => if_congr ?_ rfl rfl
-  rw [mem_accepting hm, Finset.mem_compl, mem_accepting hm, ← GateCode.readBit_fin _ ⟨0, hm⟩,
+  rw [mem_accepting hm, Finset.mem_compl, mem_accepting hm, ← readBit_fin _ ⟨0, hm⟩,
     GateCode.classicalRun_cons, GateCode.classicalRun_nil, GateCode.readBit_classicalStep,
-    GateCode.readBit_fin]
+    readBit_fin]
   cases y ⟨0, hm⟩ <;> simp [hm]
 
 /-- Appending a final NOT gate on qubit `0` complements the acceptance probability relative to
