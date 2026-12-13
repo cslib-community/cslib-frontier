@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Size bounds for function graphs as tensor networks
