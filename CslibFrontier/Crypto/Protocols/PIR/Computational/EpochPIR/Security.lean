@@ -139,20 +139,13 @@ theorem negacyclicRevInvariant_of_signInvariant_pi {d q : ℕ} [NeZero q] {μ : 
     · simp [h]
     · rw [negacyclicRevFinEquiv_val_ne_zero h]
       omega
-  have hinv (x : Fin d) : negacyclicRevFinEquiv d (negacyclicRevFinEquiv d x) = x := by
-    by_cases h : x.val = 0
-    · rw [negacyclicRevFinEquiv_val_zero h, negacyclicRevFinEquiv_val_zero h]
-    · have h' : (negacyclicRevFinEquiv d x).val ≠ 0 := mt (hσ0 x).mp h
-      exact Fin.ext (by
-        rw [negacyclicRevFinEquiv_val_ne_zero h', negacyclicRevFinEquiv_val_ne_zero h]
-        omega)
   have hfac : (fun f : Fin d → ZMod q => negacyclicRev (Negacyclic.ofCoeffs f).coeffs) =
       Negacyclic.ofCoeffs ∘ (fun g i => flip i (g i)) ∘
         (fun f i => f (negacyclicRevFinEquiv d i)) := by
     funext f
     ext j
     conv_lhs =>
-      rw [Negacyclic.coeffs_ofCoeffs, ← hinv j,
+      rw [Negacyclic.coeffs_ofCoeffs, ← negacyclicRevFinEquiv_involutive d j,
         coeffs_negacyclicRev_revFin f (negacyclicRevFinEquiv d j)]
     simp only [Function.comp_apply, Negacyclic.coeffs_ofCoeffs, flip, hσ0]
   unfold NegacyclicRevInvariant
@@ -497,7 +490,7 @@ theorem epochPIR_compose_correct
 `cmuxRowSelector`, whose `CorrectWithNoiseBound` is `cmuxRowSelector_correct`. -/
 theorem epochPIR_cmux_correct
     {m m' v m_col Q q r p b_dec ℓ qA qB B_rgsw B_z B_ksk B_0 B_s B_De : ℕ} (hm : m ≤ m')
-    [NeZero Q] [NeZero q] [NeZero p] (hQ_odd : Odd Q) (hQ_dec : Q ≤ 2 ^ (ℓ * b_dec))
+    [NeZero Q] [NeZero q] (hQ_odd : Odd Q) (hQ_dec : Q ≤ 2 ^ (ℓ * b_dec))
     (hr_dvd : 2 ^ r ∣ q) (hp_dvd : p ∣ q / 2 ^ r) (hqA : 0 < qA) (hqB : 0 < qB)
     (zSamp eSamp : ProbComp (Negacyclic ℤ (2 ^ m')))
     (hz : ∀ z_int ∈ (ProbComp.eval zSamp).support, ∀ i : Fin (2 ^ m'), |z_int.coeffs i| ≤ B_z)
@@ -533,8 +526,10 @@ theorem epochPIR_cmux_correct
     let W := fun b : Fin (2 ^ v) => hintProduct (expand hm b_dec ksks ct_s) (roundHint r q H) b k
     let ans' := roundAns r q (epochAnswer q p s_int D H e_k jStar k)
     Row.decode z_int (bStar, lStar) (Row.select () q_row fun b => colSelect (ans' b) (W b)) =
-      D bStar lStar jStar :=
-  epochPIR_compose_correct hm hQ_odd hQ_dec hr_dvd hp_dvd _
+      D bStar lStar jStar := by
+  have hq' : 0 < q / 2 ^ r := Nat.div_pos (Nat.le_of_dvd (NeZero.pos q) hr_dvd) (Nat.two_pow_pos r)
+  let : NeZero p := ⟨(Nat.pos_of_dvd_of_pos hp_dvd hq').ne'⟩
+  exact epochPIR_compose_correct hm hQ_odd hQ_dec hr_dvd hp_dvd _
     (cmuxRowSelector_correct m' v Q p b_dec ℓ qA qB B_rgsw B_z _ hQ_dec hqA hqB zSamp eSamp hz he
       hnoise)
     z_int () hsk s_int hs_bd ksks hksk ct_s e_0 hct_s he0 D H k bStar lStar jStar e_k he_De hη_le

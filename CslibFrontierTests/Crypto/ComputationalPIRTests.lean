@@ -930,6 +930,10 @@ example (k : Fin 4) :
     rgswEncrypt 2 epWitnessZ (Negacyclic.negacyclicMonomial (2 * 8 - lStar.val))
       (epWitnessRgswA (2 * k.val + 10)) (epWitnessRgswA (2 * k.val + 11))
       epWitnessRgswE epWitnessRgswE
+  let C : Fin 2 → Ciphertext 8 65537 := fun b =>
+    colSelect (roundAns 1 32
+        (epochAnswer 32 2 epWitnessSInt epWitnessD epWitnessH (epWitnessEK k) jStar k) b)
+      (hintProduct (expand hm 2 epWitnessKskClean epWitnessCtS) (roundHint 1 32 epWitnessH) b k)
   have hdet := cmuxRowSelector_deterministic_correct (d' := 8) (Q := 65537) (p := 2) (v := 1)
     (bDec := 2) (ℓ := 9) (qA := 16384) (qB := 8192) (B_rgsw := 1) (B_z := 1)
     (B_in := colSelectNoiseBound 16 65537 (hintRoundingNoiseBound 1 1 3)
@@ -941,9 +945,9 @@ example (k : Fin 4) :
       exact isRGSW_rgswEncrypt _ _ _ _ _ _ _)
     (fun _ => hrgsw_bd) (fun _ => hrgsw_bd) C_mono epWitnessRgswE epWitnessRgswE
     (isRGSW_rgswEncrypt _ _ _ _ _ _ _) hrgsw_bd hrgsw_bd
-    (fun b => Negacyclic.ofCoeffs fun i => epWitnessD b i jStar) _ e_Col hC_ph
-    (fun b i => by simpa [hs_l1] using hC_bd b i) (by decide)
-  simpa [bStar, lStar, jStar, sel, C_mono, epWitnessZ] using hdet
+    C (Negacyclic.ofCoeffs fun i => epWitnessD bStar i jStar) (e_Col bStar) (hC_ph bStar)
+    (fun i => by simpa [hs_l1] using hC_bd bStar i) (by decide)
+  simpa [bStar, lStar, jStar, sel, C_mono, C, epWitnessZ] using hdet
 
 end CslibFrontierTests.Crypto.ComputationalPIREpochPIR
 

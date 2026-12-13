@@ -23,9 +23,9 @@ import CslibFrontier.Tactic.UniformRelabel
 Shared bridge between rank-one, single-sample `(1 × 1)` Module-LWE pairs and RLWE ciphertexts
 over `Negacyclic (ZMod q) d`, used by the BFV and CKKS confidentiality reductions:
 
-1. **Sample and ciphertext identifications** (`ctEquivProd`, `pairToCtEquiv`, `matPolyEquiv`):
-   the coefficient equivalences between `Ciphertext d q`, polynomial pairs, and rank-one
-   Module-LWE matrix/vector pairs.
+1. **Sample and ciphertext identifications** (`ctEquivProd`, `pairToCtEquiv`, `matPolyEquiv`,
+   `rankOneMatEquiv`): the coefficient equivalences between `Ciphertext d q`, polynomial pairs,
+   rank-one Module-LWE matrix/vector pairs, and rank-one `m`-sample matrices.
 2. **Laws and encodings** (`polyLaw`, `uniformCiphertext`, `encodeCiphertext`, `kskLaw`,
    `uniformKSK`, `encodeKSK`): the polynomial lift of a rank-one vector law, the uniform
    ciphertext law, the canonical ciphertext word given by `ModuleLWE.encodeSample`, and the
