@@ -7,12 +7,14 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackCompactProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDrainProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackEnterProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Tests for `LargeBlockPoolProg` and `Fallback*Prog` (`Base`, `Swap`, `Promote`, `Demote`, `Drain`)
+# Tests for `LargeBlockPoolProg` and `Fallback*Prog` (`Base`..`Enter`)
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -45,6 +47,10 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    (`¬Code.ReadsWidth`) `fbUndoTopSwapProg` active `topSwapAct = 1` rollback on `undoTestMem`
    (`hdrBase + 4: 1 → 0`, `PoolItemsRefines` item `(0, 1)` preserved, `y.mem ≠ x.mem`),
    preserving sentinel `2450 ↦ 99`.
+8. Direct `FallbackCompactProg` and `FallbackEnterProg` checks (`drainUndoMem` on `testSysL`):
+   native `ExecBounded 14` (`¬Code.ReadsWidth`) `fbCompactPureProg` (`sPure = 0`, sentinel
+   `2450 ↦ 99`) and `enterFallbackSysProg` (`modeAddr = 2420: 0 → 1`, `FallbackState.Valid`,
+   `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`).
 -/
 
 set_option linter.privateModule false
@@ -1266,6 +1272,13 @@ example :
       (congrArg (fun m => (extractFallback testSysL.mp m).nSide) (h.trans hxm))),
     (congrArg (fun m => m 2450) hym).trans (hdel.modifies.2 2450 (by decide) h2450Out)⟩
 
+private theorem emptyUndo_rep :
+    BlockPoolRep testSysL.mp (BlockPoolState.empty 2 64 2) drainUndoMem :=
+  BlockPoolRep.of_zero valid_testSysL.mp_valid (fun a ha hne => by
+    have hlt := (inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt (Or.inl ha)
+    dsimp only [drainUndoMem]
+    rw [ite_eq_right (by omega), ite_eq_right (show a ≠ 2 from hne)]) rfl
+
 /-- End-to-end check for `fbUndoTopSwapProg` on idle `BlockPoolState.empty` together with a
 native `ExecBounded 14` (`¬Code.ReadsWidth`) rollback witness on active `topSwapAct = 1` state
 `undoPool` (`hdrBase + 4: 1 → 0`, `PoolItemsRefines` item `(0, 1)` preserved, `y.mem ≠ x.mem`,
@@ -1286,14 +1299,8 @@ example :
     (s_abs := fun _ => none) (s₀ := ⟨drainUndoMem, 2500⟩)
     ⟨by decide, drain_fits 2 1 (by decide)⟩ valid_testSysL
     (inFrontier_testSysL (fr := 2500) (by decide))
-    (BlockPoolState.empty_coreValid (by decide) (by decide))
-    (BlockPoolRep.of_zero valid_testSysL.mp_valid (fun a ha hne => by
-      have hlt := (inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt (Or.inl ha)
-      dsimp only [drainUndoMem]
-      rw [ite_eq_right (by omega), ite_eq_right (show a ≠ 2 from hne)]) rfl)
-    (drain_io drainUndoMem (by decide))
-    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
-     fun _ _ => ⟨fun h => (by cases h), fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩
+    (BlockPoolState.empty_coreValid (by decide) (by decide)) emptyUndo_rep
+    (drain_io drainUndoMem (by decide)) (PoolItemsRefines.empty 1 1 0 _ _ _)
   have hwfU : Memory.WellFormed 14 ⟨undoTestMem, 2500⟩ := ⟨by decide, undoTestMem_lt⟩
   have hun1 := fbUndoTopSwapProg_spec (U := 128) (V := 2) (bBits := 0) (slack := 0)
     (hBkt := fun _ => 0) (s_abs := fun _ => some ⟨1, by decide⟩) (s₀ := ⟨undoTestMem, 2500⟩)
@@ -1328,5 +1335,84 @@ example :
         PageArenaLayout.itemSet, undoTestL, undoTestBpL, packedWords, Set.mem_union, Set.mem_Ico,
         ↓reduceIte] at hm
       omega)⟩
+
+/-- Native `ExecBounded 14` (`¬Code.ReadsWidth`) witness for `fbCompactPureProg` on `testSysL`
+(`empty` pool, `sPure = 0`, sentinel `2450 ↦ 99` preserved). -/
+example :
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 27 → Fin r)
+      (out : Fin 1 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = drainUndoMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout) testSysL ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbCompactPureProg testSysL) ⟨drainUndoMem, 2500⟩ + 1)) ∧
+      y.regs (out 0) = 0 ∧ y.mem 2450 = 99 := by
+  have hwf : Memory.WellFormed 14 ⟨drainUndoMem, 2500⟩ :=
+    ⟨by decide, drain_fits 2 1 (by decide)⟩
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have hcp := fbCompactPureProg_spec (U := 1) (V := 1) (bBits := 0) (slack := 0)
+    (hBkt := fun _ => 0) (s_abs := fun _ => none) (L := testSysL)
+    (bp := BlockPoolState.empty 2 64 2) (s₀ := ⟨drainUndoMem, 2500⟩) hwf valid_testSysL hfr
+    (BlockPoolState.empty_coreValid (by decide) (by decide)) emptyUndo_rep
+    (drain_io drainUndoMem (by decide)) (PoolItemsRefines.empty 1 1 0 _ _ _)
+  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, hres⟩ :=
+    runNativeBounded realizesBounded_fbCompactPure (w := 14) (fr := 2500) (d := testSysL)
+      (xMem := drainUndoMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hcp.validHistory
+  have hst : memoryState fr x = ⟨drainUndoMem, 2500⟩ := Memory.State.ext hxm hxf
+  obtain ⟨_, hc, _⟩ := hcp.post
+  have hs0 : (Memory.spec 14).clientResult ⟨drainUndoMem, 2500⟩ (fbCompactPureProg testSysL) = 0 :=
+    Nat.eq_zero_of_le_zero hc.sPure_le
+  let ⟨_, _, _, _, hblk_fp, _⟩ := testSysL.mp.reg_sub_fp
+  have h2450 : 2450 ∉ (testSysL.mp.blkReg ∪ testSysL.io.ownedSet) := fun hm =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt
+      (hm.elim (fun hb => Or.inl (hblk_fp hb)) Or.inr)) (by decide)
+  exact ⟨r, C, c, fr, src, out, x, y, hnw, hxm, hxf, hsrc, hst ▸ hy,
+    (hres 0).trans (congrArg (fun n => WordEncoding.encode n 0) (hst ▸ hs0)),
+    (congrArg (fun st => st.mem 2450) (hymEq.trans (congrArg (fun st =>
+      (Memory.spec 14).clientState st (fbCompactPureProg testSysL)) hst))).trans
+      (hcp.modifies.2 2450 (by decide) h2450)⟩
+
+/-- Native `ExecBounded 14` (`¬Code.ReadsWidth`) witness for `enterFallbackSysProg` on `testSysL`
+(`empty` pool, `modeAddr = 2420: 0 → 1`, `FallbackState.Valid`, `y.mem ≠ x.mem`,
+sentinel `2450 ↦ 99` preserved). -/
+example :
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 28 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = drainUndoMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout × ℕ) (testSysL, 2420) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (enterFallbackSysProg (testSysL, 2420)) ⟨drainUndoMem, 2500⟩ + 1)) ∧
+      y.mem 2420 = 1 ∧ (extractFallback testSysL.mp y.mem).nSide = 0 ∧
+      (extractFallback testSysL.mp y.mem).Valid ∧ y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hwf : Memory.WellFormed 14 ⟨drainUndoMem, 2500⟩ :=
+    ⟨by decide, drain_fits 2 1 (by decide)⟩
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have hlt : ∀ a ∈ testSysL.OwnsAddr, a < 2412 :=
+    fun _ ha => (inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt ha
+  have hen := enterFallbackSysProg_framedTriple (U := 1) (V := 1) (bBits := 0) (slack := 0)
+    (hBkt := fun _ => 0) (s_abs := fun _ => none) (L := testSysL) (modeAddr := 2420)
+    (bp := BlockPoolState.empty 2 64 2) (s₀ := ⟨drainUndoMem, 2500⟩) hwf valid_testSysL hfr
+    (by decide) (fun h => absurd (hlt 2420 h) (by decide))
+    (BlockPoolState.empty_coreValid (by decide) (by decide)) emptyUndo_rep
+    (drain_io drainUndoMem (by decide)) (PoolItemsRefines.empty 1 1 0 _ _ _)
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_enterFallbackSys (w := 14) (fr := 2500) (d := (testSysL, 2420))
+      (xMem := drainUndoMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr, by decide⟩ hen.validHistory
+  have hst : memoryState fr x = ⟨drainUndoMem, 2500⟩ := Memory.State.ext hxm hxf
+  have hym : y.mem = ((Memory.spec 14).clientState ⟨drainUndoMem, 2500⟩
+      (enterFallbackSysProg (testSysL, 2420))).mem :=
+    (congrArg Memory.State.mem hymEq).trans (congrArg (fun st =>
+      ((Memory.spec 14).clientState st (enterFallbackSysProg (testSysL, 2420))).mem) hst)
+  obtain ⟨_, _, hm2420, hns, hval, _, _, _⟩ := hen.post
+  have hy2420 : y.mem 2420 = 1 := (congrArg (fun m => m 2420) hym).trans hm2420
+  have h2450 : 2450 ∉ ({2420} ∪ testSysL.OwnsAddr) := fun h => h.elim
+    (fun h1 => (by decide : 2450 ≠ 2420) (Set.mem_singleton_iff.mp h1))
+    (fun h2 => absurd (hlt 2450 h2) (by decide))
+  exact ⟨r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hst ▸ hy, hy2420,
+    (congrArg (fun m => (extractFallback testSysL.mp m).nSide) hym).trans hns,
+    (congrArg (fun m => (extractFallback testSysL.mp m).Valid) hym).mpr hval,
+    fun heq => (by decide : (1 : ℕ) ≠ 0)
+      (hy2420.symm.trans (congrArg (fun m => m 2420) (heq.trans hxm))),
+    (congrArg (fun m => m 2450) hym).trans (hen.modifies.2 2450 (by decide) h2450)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool
