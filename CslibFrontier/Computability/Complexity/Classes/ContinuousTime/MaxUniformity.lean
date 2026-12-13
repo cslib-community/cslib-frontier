@@ -6382,7 +6382,7 @@ private theorem pValidCore_parse_good {N k : ℕ} (x : BitString N) (h2k : 2 * k
       simp only [pBadFrame, show 2 * k + s' ≠ 2 * k + p' by omega, ↓reduceIte, Bool.and_eq_true,
         decide_eq_true_eq]
       exact ⟨⟨⟨by omega, by omega, by omega⟩, hfr⟩,
-        Bool.not_eq_true'.mpr (Bool.eq_false_iff.mpr hng)⟩
+        (by simp [hng] : (!pGoodData x (2 * k + s') (2 * k + p')) = true)⟩
     exact not_pBadFrame_of_pAnyBad_false hnobad (by omega) (by omega) hbf
   simp only [pGoodData, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hnb
   refine ⟨by omega, ?_, ?_⟩
@@ -6492,7 +6492,7 @@ private theorem pAnyBad_eq_false_of_encProd {N k : ℕ} (x : BitString N) (entri
     simp only [delimit_eq_ofFn_bits, List.getElem_ofFn] at hxb
     rw [← ht] at hxb
     have hne0 : 0 ≠ 2 * (encIntBin entries[t.val]).length := by rw [length_encIntBin]; omega
-    simp only [hne0, Nat.zero_mod, ↓reduceIte] at hxb
+    simp only [hne0, ↓reduceIte] at hxb
     exact Bool.noConfusion (hxs.symm.trans hxb)
   · simp only [pBadFrame, hsp, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true',
       decide_eq_true_eq] at hbf
@@ -7091,7 +7091,8 @@ private theorem boundedBit_delimit_bit {N k : ℕ} (x : BitString N) (a : MaxIns
     simp only [h1, h3, hodd, show (1 = 0) ↔ False by decide, ↓reduceIte]
     rw [List.getD_eq_getElem?_getD,
       List.getElem?_append_left (hfl_len.symm ▸ (by omega)),
-      List.getElem?_eq_getElem (hfl_len.symm ▸ (by omega)), Option.getD_some, ← hq]
+      List.getElem?_eq_getElem (hfl_len.symm ▸ (by omega)), Option.getD_some]
+    exact hq.symm
   · have h4 : off < 2 * frameLen a.entries[u.val] + 2 := by omega
     simp only [h1, h2, h3, h4, ↓reduceIte]
     rw [List.getD_eq_getElem?_getD, show off / 2 = frameLen a.entries[u.val] by omega,
@@ -7293,21 +7294,28 @@ private theorem delimit_encRat_inv_getElem (m : ℕ) (hm : 0 < m) (r : ℕ)
   rw [hd]
   simp only [List.getElem_ofFn, Fin.val_cast, encRat_inv_eq m hm, hlen_inv, initBitAt,
     Nat.mod_eq_of_lt hr, decide_eq_true_eq, show 2 * (5 + m.size) = 2 * m.size + 10 by omega]
-  split_ifs with h1 h2
-  · rfl
-  · rfl
-  · rcases hu : r / 2 with _ | _ | _ | _ | _ | u
-    · simp [hu]
-    · simp [hu]
-    · simp [hu]
-    · simp [hu]
-    · simp [hu]
-    · have h5 : r / 2 = 5 + u := by omega
-      have hu5 : 5 + u ≠ 0 ∧ 5 + u ≠ 1 ∧ 5 + u ≠ 2 ∧ 5 + u ≠ 3 ∧ 5 + u ≠ 4 := by omega
-      rw [h5, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp),
-        show ([true, false, true, true, false] : List Bool).length = 5 from rfl,
-        Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
-      simp [hu5.1, hu5.2.1, hu5.2.2.1, hu5.2.2.2.1, hu5.2.2.2.2]
+  by_cases h1 : r = 2 * m.size + 10
+  · simp only [h1, ↓reduceIte]
+  by_cases h2 : r % 2 = 0
+  · simp only [h1, h2, ↓reduceIte]
+  simp only [h1, h2, ↓reduceIte]
+  rcases hu : r / 2 with _ | _ | _ | _ | _ | u
+  · rw [hu]
+    rfl
+  · rw [hu]
+    rfl
+  · rw [hu]
+    rfl
+  · rw [hu]
+    rfl
+  · rw [hu]
+    rfl
+  · have h5 : r / 2 = 5 + u := by omega
+    have hu5 : 5 + u ≠ 0 ∧ 5 + u ≠ 1 ∧ 5 + u ≠ 2 ∧ 5 + u ≠ 3 ∧ 5 + u ≠ 4 := by omega
+    rw [h5, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp),
+      show ([true, false, true, true, false] : List Bool).length = 5 from rfl,
+      Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
+    simp [hu5.1, hu5.2.1, hu5.2.2.1, hu5.2.2.2.1, hu5.2.2.2.2]
 
 private theorem encRatList_inv_getElem?_iff (m : ℕ) (hm : 0 < m) (k : ℕ) :
     (encRatList (List.ofFn fun _ : Fin m => ((m : ℚ))⁻¹))[k]? = some true ↔
