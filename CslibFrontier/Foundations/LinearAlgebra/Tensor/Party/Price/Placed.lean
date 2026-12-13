@@ -280,6 +280,15 @@ noncomputable def weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p,
   ⨆ (h : ℕ) (_ : 1 ≤ h) (w : I → ℝ) (_ : ∃ x, (t.sector wt h w).entry x ≠ 0),
     (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal)
 
+/-- A weighted price is bounded above exactly when every nonzero sector has that bound
+after normalization. -/
+theorem weightedPrice_le_iff (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ)
+    {b : EReal} :
+    P.weightedPrice z t wt ≤ b ↔ ∀ h : ℕ, 1 ≤ h → ∀ w : I → ℝ,
+      (∃ x, (t.sector wt h w).entry x ≠ 0) →
+        (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal) ≤ b := by
+  simp only [weightedPrice, iSup_le_iff]
+
 /-- Each nonzero sector bounds the weighted price from below. -/
 theorem le_weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) {h : ℕ}
     (hh : 1 ≤ h) (w : I → ℝ) {x} (hx : (t.sector wt h w).entry x ≠ 0) :
