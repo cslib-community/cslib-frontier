@@ -2183,16 +2183,16 @@ theorem partitionStrategy_expectedCost_toReal_le {k : ℕ} (hk : 0 < k) {s₀ : 
     (Rat.cast_le (K := ℝ)).mpr (partExpectedCost_le_harmonic_mul_scheduleCost hk hs₀ hv)
 
 /-- **Tight `H_k` characterization of randomized oblivious paging**: over any page universe
-containing a `(k + 1)`-element subset `S` (`0 < k`), `partitionStrategy` achieves `(H_k, 0)`-
-competitiveness, while no behavioural randomized strategy achieves `(c, b)`-competitiveness from
-`∅` for any `c < H_k` and finite `b ≠ ⊤`. -/
-theorem partitionStrategy_tight {k : ℕ} (hk : 0 < k) {S : Finset α} (hS : S.card = k + 1) :
+containing at least `k + 1` pages (`k + 1 ≤ S.card`, `0 < k`), `partitionStrategy` achieves
+`(H_k, 0)`-competitiveness, while no behavioural randomized strategy is `(c, b)`-competitive
+from `∅` for any `c < H_k` and finite `b ≠ ⊤`. -/
+theorem partitionStrategy_tight {k : ℕ} (hk : 0 < k) {S : Finset α} (hS : k + 1 ≤ S.card) :
     (partitionStrategy (α := α) k hk).IsCompetitive (ENNReal.ofReal (harmonic k)) 0 ∧
       ∀ (B : BehavioralStrategy (problem α k)) {c b : ℝ≥0∞},
         c < ENNReal.ofReal (harmonic k) → b ≠ ⊤ → ¬ B.IsCompetitiveFrom ∅ c b :=
   ⟨partitionStrategy_isCompetitive hk,
     fun B {_ _} hc hb =>
-      not_isCompetitiveFrom_behavioral_of_lt hk B (validCache_empty k) hS hc hb⟩
+      not_isCompetitiveFrom_behavioral_of_lt B (validCache_empty k) hS hc hb⟩
 
 end Decidable
 
@@ -2205,7 +2205,7 @@ theorem partitionStrategy_tight_on_fin {k n : ℕ} (hk : 0 < k) (hkn : k < n) :
       ∀ (B : BehavioralStrategy (problem (Fin n) k)) {c b : ℝ≥0∞},
         c < ENNReal.ofReal (harmonic k) → b ≠ ⊤ → ¬ B.IsCompetitiveFrom ∅ c b :=
   ⟨partitionStrategy_isCompetitive hk,
-    fun B {_ _} hc hb => fin_not_isCompetitiveFrom_empty_behavioral_of_lt hk hkn B hc hb⟩
+    fun B {_ _} hc hb => fin_not_isCompetitiveFrom_empty_behavioral_of_lt hkn B hc hb⟩
 
 /-- **Strict separation between Partition and Marking on `Fin 4` at `k = 2`**: `partitionStrategy 2`
 is `(H_2, 0)`-competitive (`H_2 = 3 / 2`) on `Fin 4`, whereas `markingStrategy 2` is not

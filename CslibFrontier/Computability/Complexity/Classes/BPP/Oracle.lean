@@ -10,21 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Complexity.Classes.BPP.Internal.OracleSim
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.RelaxedError
-import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.WordCount
-import CslibFrontier.Foundations.Data.Finset.CardFilter
-import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -100,23 +90,6 @@ theorem BPP_subset_BPPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) 
 
 /-! ### Zachos (1988) oracle lowness (`BPP^{BPP} = BPP`) -/
 
-/-- If two Boolean oracles agree on every pending request encountered during the first `N` steps
-of `machine`'s coin-fixed run, then both oracles yield identical configurations after `N` steps. -/
-private theorem iterate_answerStep_eq_of_forall_lt {k : ℕ} {Control Operation : Type}
-    [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
-    (g₁ g₂ : List Bool → Bool) (init : FiniteConfig k Bool Control Operation) (N : ℕ)
-    (hagree : ∀ i < N,
-      g₂ (machine.pendingRequest ((machine.answerStep (fun q => [g₁ q.2]))^[i] init)) =
-        g₁ (machine.pendingRequest ((machine.answerStep (fun q => [g₁ q.2]))^[i] init))) :
-    (machine.answerStep (fun q => [g₂ q.2]))^[N] init =
-      (machine.answerStep (fun q => [g₁ q.2]))^[N] init := by
-  induction N with
-  | zero => rfl
-  | succ N ih =>
-    have hprev := ih fun i hi => hagree i (Nat.lt_succ_of_lt hi)
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', hprev,
-      machine.answerStep_bit g₂, machine.answerStep_bit g₁, hagree N (Nat.lt_succ_self N)]
-
 /-- Second random-tape length polynomial for simulating an oracle `A ∈ BPP` over `Tpoly n` steps:
 `12 * (Tpoly n + 4) * pA (Tpoly n)`. -/
 private noncomputable def simSpoly (Tpoly pA : Polynomial ℕ) : Polynomial ℕ :=
@@ -152,55 +125,24 @@ private theorem simOracle_error_bound {A : Set (List Bool)} {Tpoly pA : Polynomi
   set N := Tpoly.eval n
   set M := pA.eval N
   set R := 6 * (N + 4)
-  set gq := decide (q ∈ A)
   have hS : (simSpoly Tpoly pA).eval n = 2 * R * M := by
     simp only [simSpoly, R, M, N, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C,
       Polynomial.eval_comp]
     ring
-  have hq_le_M : pA.eval q.length ≤ M := Polynomial.monotone_eval pA hq
   have hgood_single : 2 * 2 ^ M ≤
       3 * (univ.filter fun u : BitString M =>
-        VA (q, (List.ofFn u).take (pA.eval q.length)) = gq).card := by
-    have hdec : BoundedErrorAt encBits pA VA q gq := by
+        VA (q, (List.ofFn u).take (pA.eval q.length)) = decide (q ∈ A)).card := by
+    have hdec : BoundedErrorAt encBits pA VA q (decide (q ∈ A)) := by
       by_cases hqA : q ∈ A
-      · simpa only [gq, decide_eq_true hqA] using (hVA_dec q).1 hqA
-      · simpa only [gq, decide_eq_false hqA] using (hVA_dec q).2 hqA
-    exact BitString.mul_two_pow_le_mul_card_filter_take hq_le_M
-      (fun w => VA (q, w) = gq) hdec
-  have hmaj := BitString.two_pow_mul_card_filter_card_filter_block_le (m := M) (e := N + 4)
-    (R := R) rfl (fun u : BitString M => VA (q, (List.ofFn u).take (pA.eval q.length)) = gq)
-    hgood_single
+      · simpa only [decide_eq_true hqA] using (hVA_dec q).1 hqA
+      · simpa only [decide_eq_false hqA] using (hVA_dec q).2 hqA
+    exact BitString.mul_two_pow_le_mul_card_filter_take (Polynomial.monotone_eval pA hq)
+      (fun w => VA (q, w) = decide (q ∈ A)) hdec
   rw [hS]
-  refine (Nat.mul_le_mul_left _ (card_le_card fun s hs => ?_)).trans hmaj
-  simp only [mem_filter, mem_univ, true_and] at hs ⊢
-  have hcount :
-      (List.range (2 * R)).countP
-          (fun j => VA (q, (BitString.listRow M j (List.ofFn s)).take (pA.eval q.length))) =
-        (univ.filter fun j : Fin (2 * R) =>
-          VA (q, (List.ofFn (BitString.block s j)).take (pA.eval q.length)) = true).card := by
-    rw [List.countP_range_eq_card_filter]
-    refine congrArg Finset.card (Finset.filter_congr fun j _ => ?_)
-    rw [BitString.listRow_eq_ofFn (count := 2 * R) M j (List.ofFn s), BitString.ofList_ofFn]
-  have hsim_eq : simOracle Tpoly pA VA (n, List.ofFn s) q =
-      decide (R < (univ.filter fun j : Fin (2 * R) =>
-        VA (q, (List.ofFn (BitString.block s j)).take (pA.eval q.length)) = true).card) := by
-    simpa only [simOracle, N, M, R] using congrArg (fun t => decide (R < t)) hcount
-  rw [hsim_eq] at hs
-  cases hb : gq
-  · rw [hb, Bool.not_false, decide_eq_true_iff] at hs
-    have hpart := card_filter_add_card_filter_not
-      (s := (univ : Finset (Fin (2 * R))))
-      (fun j => VA (q, (List.ofFn (BitString.block s j)).take (pA.eval q.length)) = true)
-    have hflip :
-        (univ.filter fun j : Fin (2 * R) =>
-          ¬VA (q, (List.ofFn (BitString.block s j)).take (pA.eval q.length)) = true) =
-        (univ.filter fun j : Fin (2 * R) =>
-          VA (q, (List.ofFn (BitString.block s j)).take (pA.eval q.length)) = false) := by
-      ext j; simp only [mem_filter, mem_univ, true_and, Bool.not_eq_true]
-    rw [hflip, card_univ, Fintype.card_fin] at hpart
-    omega
-  · rw [hb, Bool.not_true, decide_eq_false_iff_not, not_lt] at hs
-    exact hs
+  convert BPP.Internal.majorityListRows_error_bound (e := N + 4) (R := R) (M := M)
+    (f := fun w => VA (q, w.take (pA.eval q.length))) (target := decide (q ∈ A)) rfl
+    (by convert hgood_single) using 4
+  rfl
 
 /-- Simulated `BPP` verifier obtained by running `machine` for `Tpoly(|enc x.1|)` steps on
 `(x.1, x.2.take (p(|enc x.1|)))`, answering every oracle query via `simOracle` using
@@ -265,58 +207,18 @@ private theorem computableInPolyTime_simVerifier {k m : ℕ} (enc : α ↪ List 
     (machine : MultiTapePTM k Bool (Fin m) Unit) (p Tpoly pA : Polynomial ℕ)
     {VA : List Bool × List Bool → Bool}
     (hVA : ComputableInPolyTime VA (encProd encBits encBits) encBool) :
-    ComputableInPolyTime (simVerifier enc machine p Tpoly pA VA) (encProd enc encBits) encBool := by
-  have _ := computableInPolyTime_simOracle Tpoly pA hVA
-  let stepSim : (ℕ × List Bool) → FiniteConfig k Bool (Fin m) Unit →
-      FiniteConfig k Bool (Fin m) Unit :=
-    fun par cfg => machine.answerStep (fun q => [simOracle Tpoly pA VA par q.2]) cfg
-  have hstepSim : ComputableInPolyTime
-      (fun u : (ℕ × List Bool) × FiniteConfig k Bool (Fin m) Unit => stepSim u.1 u.2)
-      (encProd (encProd encUnary encBits) encFiniteConfig) encFiniteConfig := by
-    have _ := machine.pendingQuery_pt
-    have _ := machine.receiveBit_pt
-    have _ := machine.pendingRequest_pt
-    have _ := machine.localStep_pt
-    have _ : ComputableInPolyTime (Option.isSome (α := Unit × Fin m))
-        (encFinite _) encBool := .of_finite _
-    refine (by realize_ppt : ComputableInPolyTime
-      (fun u : (ℕ × List Bool) × FiniteConfig k Bool (Fin m) Unit =>
-        if (machine.pendingQuery u.2).isSome then
-          machine.receiveBit (u.2, simOracle Tpoly pA VA u.1 (machine.pendingRequest u.2))
-        else machine.localStep u.2)
-      (encProd (encProd encUnary encBits) encFiniteConfig) encFiniteConfig).of_enc_eq fun u =>
-        congrArg encFiniteConfig
-          (machine.answerStep_bit (fun q => simOracle Tpoly pA VA u.1 q) u.2)
-  obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
-  let inputWord : α × List Bool → List Bool :=
-    fun x => encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length))
-  have hinit : ComputableInPolyTime
-      (fun x : α × List Bool =>
-        FiniteConfig.init (k := k) (Oracle := Unit) machine.initial (inputWord x))
-      (encProd enc encBits) encFiniteConfig :=
-    ComputableInPolyTime.finiteConfig_init (by realize_ppt [inputWord]) machine.initial
-  let Bpoly : Polynomial ℕ :=
-    Polynomial.C cf * (2 * Polynomial.X + 1 + p + Tpoly + 2)
-  have hB : PolyBounded (fun x : α × List Bool => (encProd enc encBits x).length)
-      (fun x : α × List Bool => Bpoly.eval (encProd enc encBits x).length) :=
-    (by realize_ppt : ComputableInPolyTime
-      (fun x : α × List Bool => Bpoly.eval (encProd enc encBits x).length)
-      (encProd enc encBits) encUnary).polyBounded
-  have hiter := ComputableInPolyTime.iterateWith
+    ComputableInPolyTime (simVerifier enc machine p Tpoly pA VA) (encProd enc encBits) encBool :=
+  BPP.Internal.computableInPolyTime_iterate_answerStep_output machine
     (par := fun x : α × List Bool => ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)))
     (count := fun x : α × List Bool => Tpoly.eval (enc x.1).length)
-    (by realize_ppt) (by realize_ppt) hinit hstepSim hB
-    fun x i hi => by
-      have hsb := machine.spaceBound_iterate_answerStep
-        (fun q => simOracle Tpoly pA VA ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) q)
-        (inputWord x) i
-      refine (hcf _ _ _ _ hsb).trans ?_
-      simp only [Bpoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C,
-        Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
-      exact Nat.mul_le_mul_left cf (length_simInputWord_add_step_le p Tpoly x hi)
-  exact (by realize_ppt : ComputableInPolyTime
-    (fun cfg : FiniteConfig k Bool (Fin m) Unit => cfg.tapes.output.headD false)
-    encFiniteConfig encBool).comp hiter
+    (initWord := fun x : α × List Bool =>
+      encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length)))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (computableInPolyTime_simOracle Tpoly pA hVA)
+    (2 * Polynomial.X + 1 + p + Tpoly + 2)
+    fun x _ hi => by
+      simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
+        Polynomial.eval_ofNat] using length_simInputWord_add_step_le p Tpoly x hi
 
 open Classical in
 /-- Per-`(a, r)` simulation accuracy: `simVerifier` agrees with the true `A`-oracle output on at
@@ -332,81 +234,14 @@ private theorem simVerifier_match_bound {A : Set (List Bool)} {k m : ℕ} {enc :
     15 * 2 ^ (simSpoly Tpoly pA).eval (enc a).length ≤
       16 * (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval (enc a).length) =>
         simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card := by
-  let n := (enc a).length
-  let N := Tpoly.eval n
-  let gA : List Bool → Bool := fun w => decide (w ∈ A)
-  let init := FiniteConfig.init (k := k) (Oracle := Unit) machine.initial
-    (encProd enc encBits (a, List.ofFn r))
-  have hWsim_app (s : BitString ((simSpoly Tpoly pA).eval n)) :
-      simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) =
-        ((machine.answerStep (fun q => [simOracle Tpoly pA VA (n, List.ofFn s) q.2]))^[N]
-          init).tapes.output.headD false := by
-    simp only [simVerifier, n, N, init,
-      List.take_left' (List.length_ofFn (f := r)),
-      List.drop_left' (List.length_ofFn (f := r))]
-  let qAt (i : Fin N) : List Bool :=
-    machine.pendingRequest ((machine.answerStep (fun q => [gA q.2]))^[i.val] init)
-  have hqAt_len (i : Fin N) : (qAt i).length ≤ N :=
-    (machine.length_pendingRequest_le (machine.spaceBound_iterate_answerStep gA _ i.val)).trans
-      i.isLt.le
-  have hbad_sub :
-      (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-          ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v) ⊆
-        univ.biUnion fun i : Fin N =>
-          univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-            simOracle Tpoly pA VA (n, List.ofFn s) (qAt i) = !gA (qAt i) := by
-    intro s hs
-    simp only [mem_filter, mem_univ, true_and] at hs
-    by_contra hall
-    simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists] at hall
-    have hagree : ∀ i < N,
-        simOracle Tpoly pA VA (n, List.ofFn s)
-          (machine.pendingRequest ((machine.answerStep (fun q => [gA q.2]))^[i] init)) =
-        gA (machine.pendingRequest ((machine.answerStep (fun q => [gA q.2]))^[i] init)) := by
-      intro i hi
-      have hi' := hall ⟨i, hi⟩
-      cases hb : gA (qAt ⟨i, hi⟩) <;>
-        cases hv : simOracle Tpoly pA VA (n, List.ofFn s) (qAt ⟨i, hi⟩) <;>
-        simp_all [qAt]
-    have hcfg := iterate_answerStep_eq_of_forall_lt machine gA
-      (fun q => simOracle Tpoly pA VA (n, List.ofFn s) q) init N hagree
-    exact hs <| by
-      rw [hWsim_app s]
-      exact (congrArg (fun c => c.tapes.output.headD false) hcfg).trans htrue_out
-  have hunion :
-      2 ^ (N + 4) *
-        (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-          ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card ≤
-        2 ^ N * 2 ^ (simSpoly Tpoly pA).eval n := by
-    calc 2 ^ (N + 4) *
-            (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-              ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card
-        ≤ 2 ^ (N + 4) * ∑ i : Fin N,
-            (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-              simOracle Tpoly pA VA (n, List.ofFn s) (qAt i) = !gA (qAt i)).card :=
-          Nat.mul_le_mul_left _ ((card_le_card hbad_sub).trans card_biUnion_le)
-      _ = ∑ i : Fin N, 2 ^ (N + 4) *
-            (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-              simOracle Tpoly pA VA (n, List.ofFn s) (qAt i) = !gA (qAt i)).card := mul_sum ..
-      _ ≤ ∑ _i : Fin N, 2 ^ (simSpoly Tpoly pA).eval n :=
-          sum_le_sum fun i _ => simOracle_error_bound hVA_dec n (qAt i) (hqAt_len i)
-      _ = N * 2 ^ (simSpoly Tpoly pA).eval n := by
-          simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-      _ ≤ 2 ^ N * 2 ^ (simSpoly Tpoly pA).eval n := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-  have h16 :
-      16 * (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-        ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card ≤
-        2 ^ (simSpoly Tpoly pA).eval n := by
-    refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos N)
-    calc 2 ^ N * (16 * (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-            ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card)
-        = 2 ^ (N + 4) * (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
-            ¬simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s) = v).card := by
-          rw [pow_add]; ring
-      _ ≤ 2 ^ N * 2 ^ (simSpoly Tpoly pA).eval n := hunion
-  rw [card_filter_eq_sub, card_univ, BitString.card]
-  dsimp only [n] at h16 ⊢
-  omega
+  convert BPP.Internal.answerStep_sim_match_bound machine (encProd enc encBits (a, List.ofFn r))
+    (fun w => decide (w ∈ A))
+    (fun s q => simOracle Tpoly pA VA ((enc a).length, List.ofFn s) q)
+    (fun s => simVerifier enc machine p Tpoly pA VA (a, List.ofFn r ++ List.ofFn s))
+    (fun s => by
+      simp only [simVerifier, List.take_left' (List.length_ofFn (f := r)),
+        List.drop_left' (List.length_ofFn (f := r))])
+    htrue_out (simOracle_error_bound hVA_dec (enc a).length) using 2
 
 private theorem simVerifier_weak_bound {enc : α ↪ List Bool} {p Spoly : Polynomial ℕ}
     {V Wsim : α × List Bool → Bool} {a : α} {b : Bool}
@@ -468,18 +303,12 @@ theorem BPPWithOracle_eq_BPP {A : Set (List Bool)} (hA : A ∈ BPP encBits) (enc
       simp only [Tpoly, length_encProd, encBits_apply, List.length_ofFn,
         Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
         Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
-    have htrue_out :
-        ((machine.answerStep (fun q => [decide (q.2 ∈ A)]))^[Tpoly.eval (enc a).length]
-          (FiniteConfig.init machine.initial
-            (encProd enc encBits (a, List.ofFn r)))).tapes.output.headD false =
-          V (a, List.ofFn r) := by
-      have hr := hrun (a, List.ofFn r) (languageOracle A)
-      rw [hprogram (a, List.ofFn r), machine.interpret_run_pure_false, hclock] at hr
-      have hlo : languageOracle A = (fun q : Unit × List Bool => [decide (q.2 ∈ A)]) :=
-        funext fun _ => rfl
-      rw [hlo] at hr
-      have hr' := congrArg (fun w => w.headD false) hr
-      simpa only [encBool_apply, List.headD_cons] using hr'
+    have htrue_out := BPP.Internal.answerStep_headD_of_interpret_run machine
+      (fun w => decide (w ∈ A)) (encProd enc encBits (a, List.ofFn r)) (by
+        have hr := hrun (a, List.ofFn r) (languageOracle A)
+        rw [hprogram (a, List.ofFn r), hclock] at hr
+        rwa [show languageOracle A = (fun q : Unit × List Bool => [decide (q.2 ∈ A)]) from
+          funext fun _ => rfl] at hr)
     exact simVerifier_match_bound machine hVA_dec r htrue_out
   refine ⟨2 * (Polynomial.C 8) ^ 2 * (p + Spoly),
     repeatMajority enc ((Polynomial.C 8) ^ 2) (p + Spoly) Wsim,

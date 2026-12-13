@@ -226,7 +226,10 @@ result carries `os` as `arr`. -/
         pbLoop cons alive lits coeffs watches os (i + 2) (j + 2) confl slack value reason tpos trail
   else ⟨confl, os.shrink j, lits, watches, slack, value, reason, tpos, trail⟩
 termination_by os.size - i
-decreasing_by all_goals ((try simp only [Array.set!, Array.size_setIfInBounds]); omega)
+decreasing_by
+  all_goals
+    try simp only [Array.set!, Array.size_setIfInBounds]
+    omega
 
 /-- The first position from `k` below `e` whose literal is not false, or `e`. -/
 @[expose] def nonFalse (lits : Array ℕ) (value : ByteArray) (k e : ℕ) : ℕ :=
@@ -242,7 +245,10 @@ termination_by e - k
     else keepLive alive (ws.set! j c) (i + 1) (j + 1)
   else ws.shrink j
 termination_by ws.size - i
-decreasing_by all_goals ((try simp only [Array.set!, Array.size_setIfInBounds]); omega)
+decreasing_by
+  all_goals
+    try simp only [Array.set!, Array.size_setIfInBounds]
+    omega
 
 /-- The clause part of processing the falsified literal `f`: the clauses `ws` watched by `f` from
 `i` on, those still watched by `f` written back from `j`. A clause whose other watch is true stays;
@@ -285,7 +291,10 @@ clause conflicts. After a conflict, the remaining live clauses stay. The result 
               trail⟩
   else ⟨none, ws.shrink j, lits, watches, slack, value, reason, tpos, trail⟩
 termination_by ws.size - i
-decreasing_by all_goals ((try simp only [Array.set!, Array.size_setIfInBounds]); omega)
+decreasing_by
+  all_goals
+    try simp only [Array.set!, Array.size_setIfInBounds]
+    omega
 
 /-- Process the trail from `qhead` until a conflict or until every entry is processed: for each
 entry, the slacks of the non-clause constraints containing its negation, then the clauses
@@ -469,32 +478,42 @@ propagates as a clause; returns its engine index. -/
       s := { s with occ := s.occ.modify l (·.push i |>.push a) }
   return (s, i)
 
+/-- Record that the root level is to be rebuilt if it is in conflict. -/
+@[expose] def markDirty (s : EState) : EState :=
+  if s.rootConflict.isSome then { s with dirty := true } else s
+
+/-- Finish adding constraint `i` (clause flag `clause`) after it has been pushed and registered
+as a root: record its slack or watches if the root level is dirty or already in conflict, or
+propagate it at the root level otherwise. -/
+@[expose] def addTail (s : EState) (clause : Bool) (i : ℕ) : EState × ℕ :=
+  if s.dirty || s.rootConflict.isSome then
+    -- The root level is rebuilt or already in conflict; only record the slack.
+    let r := s.cons[i]!
+    let s := if !clause then
+        { s with slack := s.slack.set! i (s.freshSlack r.start r.size r.degree) }
+      else
+        let w₀ := s.lits[r.start]!
+        let w₁ := s.lits[r.start + 1]!
+        { s with watches := (s.watches.modify w₀ (·.push i)).modify w₁ (·.push i) }
+    (s.markDirty, i)
+  else
+    let n := s.asg.trail.size
+    let (s', confl) := s.propagateFresh i
+    let s' := s'.markRootReasons n
+    ({ s' with
+      rootLen := s'.asg.trail.size
+      rootConflict := if confl.isSome then confl else s'.rootConflict }, i)
+
 /-- Add a constraint at the root level, named by the kernel hint `h`; returns its engine
 index. -/
-@[expose] def add (s : EState) (c : PBConstr) (h : Hint) : EState × ℕ := Id.run do
+@[expose] def add (s : EState) (c : PBConstr) (h : Hint) : EState × ℕ :=
   let (s, ts) := s.codes c
   let total : ℕ := ts.foldl (fun t x => t + x.1) 0
   let clause := 2 ≤ ts.size && 0 < c.degree && ts.all (c.degree ≤ ·.1)
   let (s, i) := s.pushCons ts c.degree ((total : ℤ) - c.degree) clause h
-  let mut s := s
-  if (total : ℤ) - c.degree < (((ts[0]?.map (·.1)).getD 0 : ℕ) : ℤ) || total < c.degree then
-    s := { s with roots := s.roots.push i }
-  if s.dirty || s.rootConflict.isSome then
-    -- The root level is rebuilt or already in conflict; only record the slack.
-    let r := s.cons[i]!
-    if !clause then s := { s with slack := s.slack.set! i (s.freshSlack r.start r.size r.degree) }
-    else
-      let w₀ := s.lits[r.start]!
-      let w₁ := s.lits[r.start + 1]!
-      s := { s with watches := (s.watches.modify w₀ (·.push i)).modify w₁ (·.push i) }
-    if s.rootConflict.isSome then s := { s with dirty := true }
-    return (s, i)
-  let n := s.asg.trail.size
-  let (s', confl) := s.propagateFresh i
-  s := s'.markRootReasons n
-  s := { s with rootLen := s.asg.trail.size }
-  if confl.isSome then s := { s with rootConflict := confl }
-  return (s, i)
+  let s := if (total : ℤ) - c.degree < (((ts[0]?.map (·.1)).getD 0 : ℕ) : ℤ) || total < c.degree
+    then { s with roots := s.roots.push i } else s
+  s.addTail clause i
 
 /-- Delete the constraint with engine index `i`. -/
 @[expose] def kill (s : EState) (i : ℕ) : EState :=
@@ -541,7 +560,9 @@ private def siftDown (h : Array ℕ) (i : ℕ) : Array ℕ :=
   let m := if r < h.size && h[m]! < h[r]! then r else m
   if _hm : m == i then h else siftDown (h.swapIfInBounds i m) m
 termination_by h.size - i
-decreasing_by simp only [Array.size_swapIfInBounds]; grind
+decreasing_by
+  simp only [Array.size_swapIfInBounds]
+  grind
 
 /-- Mark the variables of the false literals at positions `[q, e)` of `lits` assigned below the
 trail position `lim` and not marked yet (`seen`), pushing their trail positions onto the
@@ -598,6 +619,22 @@ def analyze (s : EState) (k : ℕ) : EState × Array Hint :=
 /-- The analysis of a conflict changes only the `seen` mark array of the engine state. -/
 theorem analyze_fst (s : EState) (k : ℕ) : ∃ seen, (s.analyze k).1 = { s with seen } := ⟨_, rfl⟩
 
+/-- Remove the temporary negation constraint `i` (with terms `ts`, degree `d`, and term slice
+starting at `start`) from `s` after backtracking, returning `res`. -/
+@[expose] def removeTail (s : EState) (ts : Array (ℕ × ℕ)) (d i start : ℕ)
+    (res : Option (Array Hint)) : EState × Option (Array Hint) := Id.run do
+  let mut s := s
+  if 0 < d then
+    for (_, l) in ts do
+      s := { s with occ := s.occ.modify l (·.pop.pop) }
+  s := { s with cons := s.cons.pop }
+  s := { s with cpos := s.cpos.pop }
+  s := { s with alive := s.alive.set! i 0 }
+  s := { s with slack := s.slack.pop }
+  s := { s with lits := s.lits.shrink start }
+  s := { s with coeffs := s.coeffs.shrink start }
+  return (s, res)
+
 /-- **The hints of `rup C`**, given the negation `neg` of `C`: propagate the database and `neg`,
 and on a conflict return its hints (`analyze`), `neg` being
 named `~`. Returns `none` when propagation reaches no conflict. The negation is removed again. -/
@@ -613,20 +650,12 @@ named `~`. Returns `none` when propagation reaches no conflict. The negation is 
   let start := s.cons[i]!.start
   let (s, confl) := s.propagateFresh i
   let (s, res) := match confl with
-    | some k => let (s, h) := s.analyze k; (s, some h)
+    | some k =>
+      let (s, h) := s.analyze k
+      (s, some h)
     | none => (s, none)
-  let mut s := s.backtrack rl
-  -- Remove the negation: its occurrences are the last pair of each of its lists.
-  if 0 < neg.degree then
-    for (_, l) in ts do
-      s := { s with occ := s.occ.modify l (·.pop.pop) }
-  s := { s with cons := s.cons.pop }
-  s := { s with cpos := s.cpos.pop }
-  s := { s with alive := s.alive.set! i 0 }
-  s := { s with slack := s.slack.pop }
-  s := { s with lits := s.lits.shrink start }
-  s := { s with coeffs := s.coeffs.shrink start }
-  return (s, res)
+  let s := s.backtrack rl
+  return s.removeTail ts neg.degree i start res
 
 /-- **Extend a partial assignment by propagation**, as VeriPB does for a logged solution
 (§5.8.1): make the literals `ls` true, propagate the database, and return every assigned

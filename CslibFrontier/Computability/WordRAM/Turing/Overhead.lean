@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Turing
 public import CslibFrontier.Computability.WordRAM.NativeDegree
 public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.List.Fold
@@ -357,29 +357,12 @@ theorem lengthBinary_degree :
   funext l
   rw [foldl_succ, Nat.zero_add]
 
-/-- Multiplying a unary number by a constant is linear. -/
-theorem unaryMulConst_degree (k : ℕ) :
-    ComputableInDegree (fun m : ℕ => k * m) encUnary encUnary 1 1 := by
-  induction k with
-  | zero =>
-    simpa only [Nat.zero_mul] using
-      (by degree : ComputableInDegree (fun _ : ℕ => 0) encUnary encUnary 1 1)
-  | succ k ih =>
-    simpa only [Nat.succ_mul] using
-      (by degree : ComputableInDegree (fun m : ℕ => k * m + m) encUnary encUnary 1 1)
-
 /-- **The word size `k (size n + 1)` of an input of length `n`, in unary, in quadratic time.** It
 is at least the logarithmic threshold `logWidth k n`. -/
 theorem logWidthBound_degree (k : ℕ) :
     ComputableInDegree (fun l : List Bool => k * (Nat.size l.length + 1)) encBits encUnary 2 1 := by
-  have hsize : ComputableInDegree (fun l : List Bool => (encNat l.length).length) encBits
-      encUnary 2 1 :=
-    (((ComputableInO.lengthUnary.comp_enc encNat).computableInDegree (d := 1) (e := 1)
-      ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl).comp lengthBinary_degree).mono
-  have h := ((unaryMulConst_degree k).comp (unary_succ.comp hsize)).mono (d' := 2) (e' := 1)
-  convert h using 1
-  funext l
-  simp [encNat_apply, Nat.size_eq_bits_len]
+  have := lengthBinary_degree
+  degree
 
 /-- The logarithmic threshold is at most the word size `k (size n + 1)`. -/
 theorem logWidth_le_mul_size_succ (k n : ℕ) : logWidth k n ≤ k * (Nat.size n + 1) := by

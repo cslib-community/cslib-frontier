@@ -2181,7 +2181,7 @@ private theorem toStepMachine_step_inSpace (P : CatalyticCounterProgram) :
     ComputableInSpace P.toStepMachine.step (encStepInput encCatSimState)
       (encStepAction encCatSimState) fun x => (encStepInput encCatSimState x).length :=
   ComputableInSpace.dispatch P.code (.halt false) (fun ins x => ins.simStep x)
-    catInstr_simStep_inSpace catSimState_fields_inSpace.1
+    (fun ins _ => catInstr_simStep_inSpace ins) catSimState_fields_inSpace.1
 
 private theorem inputSymAt_succ {w : List Bool} {i : ℕ} (hi : i ≤ w.length) :
     inputSymAt w ⟨i + 1, by omega⟩ = w[i]? := by
