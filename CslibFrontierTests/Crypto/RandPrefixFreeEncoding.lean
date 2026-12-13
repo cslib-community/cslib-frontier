@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Computational.CMAC.SingleMaskConcrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Last
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -238,9 +239,8 @@ private theorem eval_prfRealGameOn_constKey_eq_ideal
           (h0 []) []]
         trans ((BitString.uniformList n).bind fun _ => ProbComp.eval ((cont []).run
           fun req => pure (if valid n req.2 then [] else [])))
-        · exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by
-            rw [eval_run_eq_runWith_of_zero (valid := valid n) (n := n) (h0 []) [],
-              eval_run_eq_runWith_of_zero (valid := valid n) (n := n) (h0 []) []]
+        · exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ =>
+            ProbOracleComp.IsQueryBounded.eval_run_eq_of_zero (h0 []) _ _
         · exact PMF.bind_const _ _
   have hideal :
       ProbComp.eval (prfIdealGameOn valid id B n) =
@@ -552,23 +552,31 @@ example :
     isOraclePPT_twoQueryRelationDistinguisher .id' (ComputableInPolyTime.const [])
       (ComputableInPolyTime.const [false, false]) (ComputableInPolyTime.snd encUnary encBits)
   have hseed : IsPPTOn encUnary encBits (fun _ => BitString.sampleList 2) := by ppt
+  let WithinPfx : ℕ → ℕ → OracleDistinguisher → Prop := fun n q B =>
+    Game.WithinQueries n q B ∧
+      IsPrefixFreeOn (nonemptyBlockWordValid (fun _ => 2) (fun _ => 2) n) (id n) (B n [])
   refine ⟨randomizedBlockPrecomposition_indistinguishableWithin_of_reduction_within
-    (WithinSrc := Game.WithinQueries) (WithinPfx := Game.WithinQueries)
+    (WithinSrc := Game.WithinQueries) (WithinPfx := WithinPfx)
     (mapRes := fun _ q => q) (qBound := fun _ q => q)
     (blockWidth := fun _ => 2) (maxBlocks := fun _ => 2) (outLen := id)
     (fun _ _ _ => by decide) (rpf := randBlockRpf) (encode := randBlockEncode)
     (F := fun k _ => k) (ε := fun _ => 1 / 4) (δ := fun _ q => if q ≤ 1 then 0 else 1)
     isRandPrefixFreeEncoding_randBlockRpf randBlockEncode_eq_flatMap
     (fun _ _ _ => le_rfl) (fun _ _ _ h => h)
-    (fun _ _ _ h => isQueryBounded_guardedReduction _ _ _ _ _ h)
-    (fun _ _ _ h => isQueryBounded_guardedConflictDistinguisher _ _ _ _ _ h)
-    (indistinguishableWithin_constKey_queries _),
+    (fun n _ A h =>
+      ⟨isQueryBounded_guardedReduction _ _ _ _ _ h,
+        isPrefixFreeOn_guardedReduction _ _ _ _ A _ _ n⟩)
+    (fun n _ A h =>
+      ⟨isQueryBounded_guardedConflictDistinguisher _ _ _ _ _ h,
+        isPrefixFreeOn_guardedConflictDistinguisher _ _ _ _ A _ _ n⟩)
+    ((indistinguishableWithin_constKey_queries _).of_within (fun _ q => q) fun _ _ _ h => h.1),
     ⟨by norm_num, zero_lt_one⟩,
     isPrefixFreeOraclePPT_guardedReduction hseed hvalid heval .id' hA _ _,
     isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval .id' hA _ _⟩
 
 /-- Direct test of `randomizedPrecomposition_indistinguishableWithin_of_reduction_within` with
-`0 < 1` at `q ≤ 1` on `Game.WithinQueries`. -/
+`0 < 1` at `q ≤ 1` on prefix-free `WithinPfx` (`Game.WithinQueries ∧ IsPrefixFreeOn`), plus
+external-`module` unfolding of `PRF.reduction_apply`. -/
 example :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval
@@ -576,10 +584,13 @@ example :
           randBlockValid randBlockEncode (fun k _ => k) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn randBlockValid id A n))
       Game.WithinQueries (fun _ q => 2 * (if q ≤ 1 then 0 else 1) + (q.choose 2 : ℝ≥0) * (1 / 4)) :=
+  let WithinPfx : ℕ → ℕ → OracleDistinguisher → Prop := fun n q B =>
+    Game.WithinQueries n q B ∧
+      IsPrefixFreeOn (nonemptyBlockWordValid (fun _ => 2) (fun _ => 2) n) (id n) (B n [])
   let hflat := fun n => isRandPrefixFreeEncoding_flatMap_ofFn (fun _ _ => by decide)
     (isRandPrefixFreeEncoding_randBlockRpf n) (randBlockEncode_eq_flatMap n)
   randomizedPrecomposition_indistinguishableWithin_of_reduction_within
-    (WithinSrc := Game.WithinQueries) (WithinPfx := Game.WithinQueries)
+    (WithinSrc := Game.WithinQueries) (WithinPfx := WithinPfx)
     (mapRes := fun _ q => q) (qBound := fun _ q => q)
     (seed := fun _ => BitString.sampleList 2) (valid := randBlockValid)
     (targetValid := nonemptyBlockWordValid (fun _ => 2) (fun _ => 2))
@@ -590,9 +601,22 @@ example :
       targetValid_flatMap_ofFn (randBlockEncode_eq_flatMap n) key msg hmsg
         ((hflat n).ne_nil key ⟨msg, hmsg⟩))
     (fun _ _ _ => le_rfl) (fun _ _ _ h => h)
-    (fun _ _ _ h => isQueryBounded_guardedReduction _ _ _ _ _ h)
-    (fun _ _ _ h => isQueryBounded_guardedConflictDistinguisher _ _ _ _ _ h)
-    (indistinguishableWithin_constKey_queries _)
+    (fun n _ A h =>
+      ⟨isQueryBounded_guardedReduction _ _ _ _ _ h,
+        isPrefixFreeOn_guardedReduction _ _ _ _ A _ _ n⟩)
+    (fun n _ A h =>
+      ⟨isQueryBounded_guardedConflictDistinguisher _ _ _ _ _ h,
+        isPrefixFreeOn_guardedConflictDistinguisher _ _ _ _ A _ _ n⟩)
+    ((indistinguishableWithin_constKey_queries _).of_within (fun _ q => q) fun _ _ _ h => h.1)
+
+example (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
+    reduction valid encode A n aux =
+      ProbOracleComp.simulate
+        (fun req : Unit × List Bool =>
+          if valid n req.2 then ProbOracleComp.query ((), encode n req.2) else pure [])
+        (A n aux) :=
+  reduction_apply valid encode A n aux
 
 /-- Concrete extension break against `randomizedPrecompositionRealGame` over `Game.WithinQueries`
 below `1 / 2`. -/

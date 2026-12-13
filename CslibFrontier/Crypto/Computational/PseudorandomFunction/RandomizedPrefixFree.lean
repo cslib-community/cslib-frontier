@@ -52,6 +52,8 @@ nonempty bounded lists of bit blocks, as used in the independent-key CMAC constr
   conflict among the valid messages cached by an ideal PRF.
 * `advantage_randomizedPrecomposition_le`: fixed-level concrete advantage bound charged explicitly
   to `guardedReduction` and `guardedConflictDistinguisher`.
+* `isPrefixFreeOn_guardedReduction`, `isPrefixFreeOn_guardedConflictDistinguisher`: unconditional
+  `IsPrefixFreeOn` certificates for `guardedReduction` and `guardedConflictDistinguisher`.
 * `exists_prefixFreeReductions_randomizedPrecomposition`: the concrete advantage bound with
   certified prefix-free reductions.
 * `randomizedPrecomposition_indistinguishable`: asymptotic PRF security for randomized
@@ -307,6 +309,31 @@ noncomputable def guardedReduction (seed : ℕ → ProbComp (List Bool))
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher :=
   guardedReductionWith seed valid encode outLen A (fun _ _ => Prod.fst)
 
+/-- Every guarded reduction run satisfies `IsPrefixFreeOn` unconditionally, without PPT or
+computability hypotheses. -/
+private theorem isPrefixFreeOn_guardedReductionWith (seed : ℕ → ProbComp (List Bool))
+    (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
+    (outLen : ℕ → ℕ) (A : OracleDistinguisher)
+    (finish : ℕ → List Bool → Bool × ReplyCache → Bool)
+    (targetValid : ℕ → List Bool → Bool) (targetOutLen : ℕ → ℕ)
+    (n : ℕ) (aux : List Bool) :
+    IsPrefixFreeOn (targetValid n) (targetOutLen n)
+      (guardedReductionWith seed valid encode outLen A finish n aux) := by
+  intro oracle hinvalid hwidth result hresult
+  supp_cases hresult [guardedReductionWith, wordQueryRunDist_sample_bind] with ⟨key, -, hrun⟩
+  exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
+    (outLen n) (targetOutLen n) (A n aux) (finish n key) oracle hinvalid hwidth result hrun
+
+/-- `guardedReduction` is unconditionally prefix-free on `targetValid n` and `targetOutLen n` for
+every distinguisher `A`, without PPT or computability hypotheses. -/
+theorem isPrefixFreeOn_guardedReduction (seed : ℕ → ProbComp (List Bool))
+    (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
+    (outLen : ℕ → ℕ) (A : OracleDistinguisher) (targetValid : ℕ → List Bool → Bool)
+    (targetOutLen : ℕ → ℕ) (n : ℕ) {aux : List Bool} :
+    IsPrefixFreeOn (targetValid n) (targetOutLen n)
+      (guardedReduction seed valid encode outLen A n aux) :=
+  isPrefixFreeOn_guardedReductionWith seed valid encode outLen A _ targetValid targetOutLen n aux
+
 /-- `guardedReduction` preserves the source distinguisher's external query budget. -/
 theorem isQueryBounded_guardedReduction (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
@@ -397,12 +424,10 @@ private theorem isPrefixFreeOraclePPT_guardedReductionWith {seed : ℕ → ProbC
     (hA : IsOraclePPT encBool A)
     (targetValid : ℕ → List Bool → Bool) (targetOutLen : ℕ → ℕ) :
     IsPrefixFreeOraclePPT targetValid targetOutLen
-      (guardedReductionWith seed valid encode outLen A finish) := by
-  refine ⟨isOraclePPT_guardedReductionWith hseed hvalid hencode houtLen hfinish hA, ?_⟩
-  intro n oracle hinvalid hwidth result hresult
-  supp_cases hresult [guardedReductionWith, wordQueryRunDist_sample_bind] with ⟨key, -, hrun⟩
-  exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
-    (outLen n) (targetOutLen n) (A n []) (finish n key) oracle hinvalid hwidth result hrun
+      (guardedReductionWith seed valid encode outLen A finish) :=
+  ⟨isOraclePPT_guardedReductionWith hseed hvalid hencode houtLen hfinish hA, fun n =>
+    isPrefixFreeOn_guardedReductionWith seed valid encode outLen A finish targetValid targetOutLen n
+      []⟩
 
 /-- The output-preserving guarded reduction is uniform strict `IsOraclePPT`. -/
 theorem isOraclePPT_guardedReduction {seed : ℕ → ProbComp (List Bool)}
@@ -545,6 +570,16 @@ theorem isQueryBounded_guardedConflictDistinguisher (seed : ℕ → ProbComp (Li
     (hQ : (A n aux).IsQueryBounded Q) :
     (guardedConflictDistinguisher seed valid encode outLen A n aux).IsQueryBounded Q :=
   isQueryBounded_guardedReductionWith seed valid encode outLen A _ hQ
+
+/-- `guardedConflictDistinguisher` is unconditionally prefix-free on `targetValid n` and
+`targetOutLen n` for every distinguisher `A`, without PPT or computability hypotheses. -/
+theorem isPrefixFreeOn_guardedConflictDistinguisher (seed : ℕ → ProbComp (List Bool))
+    (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
+    (outLen : ℕ → ℕ) (A : OracleDistinguisher) (targetValid : ℕ → List Bool → Bool)
+    (targetOutLen : ℕ → ℕ) (n : ℕ) {aux : List Bool} :
+    IsPrefixFreeOn (targetValid n) (targetOutLen n)
+      (guardedConflictDistinguisher seed valid encode outLen A n aux) :=
+  isPrefixFreeOn_guardedReductionWith seed valid encode outLen A _ targetValid targetOutLen n aux
 
 /-- The Boolean conflict event can itself be observed by a strict oracle-PPT prefix-free
 distinguisher. The scan is on the final private cache and contributes no external calls. -/

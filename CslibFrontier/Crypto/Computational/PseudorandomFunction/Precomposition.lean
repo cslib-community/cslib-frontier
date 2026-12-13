@@ -28,8 +28,9 @@ ideal oracle rekeys the memo table, preserving the answers to repeated queries.
 
 ## Main results
 
-* `Cslib.Crypto.PRF.isQueryBounded_reduction`, `Cslib.Crypto.PRF.isOraclePPT_reduction`,
-  `Cslib.Crypto.PRF.ideal_reduction`, `Cslib.Crypto.PRF.real_reduction`: query-budget
+* `Cslib.Crypto.PRF.reduction_apply`, `Cslib.Crypto.PRF.isQueryBounded_reduction`,
+  `Cslib.Crypto.PRF.isOraclePPT_reduction`, `Cslib.Crypto.PRF.ideal_reduction`,
+  `Cslib.Crypto.PRF.real_reduction`: characterizing simulation equation, query-budget
   preservation, uniform strict oracle-PPT certificate, and ideal/real game identities for
   `PRF.reduction`.
 * `Cslib.Crypto.PRF.nonemptyBlockWordValid_pad10star`: padding validity into nonempty aligned
@@ -60,6 +61,17 @@ open Cslib.Encoding (encProd)
 def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   ProbOracleComp.simulate (precomposeFunctionOracleQuery (valid n) (encode n) id) (A n aux)
+
+/-- Characterizing equation unfolding `PRF.reduction` as guarded query-forwarding simulation. -/
+theorem reduction_apply (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
+    reduction valid encode A n aux =
+      ProbOracleComp.simulate
+        (fun req : Unit × List Bool =>
+          if valid n req.2 then ProbOracleComp.query ((), encode n req.2) else pure [])
+        (A n aux) := by
+  refine congrArg (fun f => ProbOracleComp.simulate f (A n aux)) (funext fun req => ?_)
+  simp only [precomposeFunctionOracleQuery, id_map]
 
 /-- `reduction` preserves every per-call external query bound `q`. -/
 theorem isQueryBounded_reduction (valid : ℕ → List Bool → Bool)
