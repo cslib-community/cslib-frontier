@@ -187,6 +187,13 @@ def levelWeight (p B : ℕ) : List ℕ → Fin n → ℕ
   | [] => fun _ => 1
   | a :: as => fun i => B * levelWeight p B as i + modWeight p a i
 
+@[simp]
+theorem levelWeight_nil (p B : ℕ) (i : Fin n) : levelWeight p B [] i = 1 := by rfl
+
+@[simp]
+theorem levelWeight_cons (p B a : ℕ) (as : List ℕ) (i : Fin n) :
+    levelWeight p B (a :: as) i = B * levelWeight p B as i + a ^ (i.val + 1) % p := by rfl
+
 theorem one_le_levelWeight {p B : ℕ} (hB : 0 < B) :
     ∀ (a : List ℕ) (i : Fin n), 1 ≤ levelWeight p B a i
   | [], _ => le_rfl
@@ -399,6 +406,11 @@ theorem roabpPrime_prime (n w δ : ℕ) : (roabpPrime n w δ).Prime :=
 theorem lt_roabpPrime (n w δ : ℕ) : 2 * n * (w ^ 2) ^ 4 * n + δ < roabpPrime n w δ :=
   (Nat.find_spec (Nat.exists_infinite_primes (2 * n * (w ^ 2) ^ 4 * n + δ + 1))).1
 
+/-- `roabpPrime n w δ` is the least prime strictly above `2 n² w⁸ + δ`. -/
+theorem roabpPrime_le_of_prime {n w δ q : ℕ} (hq : q.Prime)
+    (hlt : 2 * n * (w ^ 2) ^ 4 * n + δ < q) : roabpPrime n w δ ≤ q :=
+  Nat.find_min' _ ⟨hlt, hq⟩
+
 /-- By Bertrand's postulate the prime is at most `2 (2 n² w⁸ + δ + 1)`. -/
 theorem roabpPrime_le (n w δ : ℕ) :
     roabpPrime n w δ ≤ 2 * (2 * n * (w ^ 2) ^ 4 * n + δ + 1) := by
@@ -418,6 +430,16 @@ theorem mem_levelLists {p L : ℕ} {a : List ℕ} (hlen : a.length ≤ L) (ha : 
   refine mem_biUnion.2 ⟨a.length, mem_range.2 (Nat.lt_succ_of_le hlen), mem_image.2
     ⟨fun i => a.get i, Fintype.mem_piFinset.2 fun i => mem_range.2 (ha _ (a.get_mem i)),
       List.ofFn_get a⟩⟩
+
+theorem mem_levelLists_iff {p L : ℕ} {a : List ℕ} :
+    a ∈ levelLists p L ↔ a.length ≤ L ∧ ∀ x ∈ a, x < p := by
+  classical
+  refine ⟨fun h => ?_, fun ⟨hlen, ha⟩ => mem_levelLists hlen ha⟩
+  rcases mem_biUnion.1 h with ⟨k, hk, hmem⟩
+  rcases mem_image.1 hmem with ⟨f, hf, rfl⟩
+  refine ⟨by simpa only [List.length_ofFn] using Nat.lt_succ_iff.1 (mem_range.1 hk), fun x hx => ?_⟩
+  rcases List.mem_ofFn.1 hx with ⟨i, rfl⟩
+  exact mem_range.1 (Fintype.mem_piFinset.1 hf i)
 
 theorem card_levelLists_le (p L : ℕ) (hp : 0 < p) : (levelLists p L).card ≤ (L + 1) * p ^ L := by
   classical
@@ -441,6 +463,18 @@ noncomputable def roabpHittingSet : Finset (Fin n → F) :=
     fun x i => (x.2 : F) ^ levelWeight (roabpPrime n w δ) (n * δ * roabpPrime n w δ + 1) x.1 i
 
 variable {F n w δ}
+
+/-- Exact membership characterization of `roabpHittingSet F n w δ`. -/
+theorem mem_roabpHittingSet {v : Fin n → F} :
+    v ∈ roabpHittingSet F n w δ ↔
+      ∃ a : List ℕ, a.length ≤ Nat.clog 2 n ∧ (∀ x ∈ a, x < roabpPrime n w δ) ∧
+        ∃ τ < n * δ * (n * δ * roabpPrime n w δ + 1 + roabpPrime n w δ) ^ Nat.clog 2 n + 1,
+          v = fun i => (τ : F) ^ levelWeight (roabpPrime n w δ)
+            (n * δ * roabpPrime n w δ + 1) a i := by
+  classical
+  simp only [roabpHittingSet, mem_image, mem_product, mem_levelLists_iff, mem_range, Prod.exists]
+  exact ⟨fun ⟨a, τ, ⟨⟨hlen, ha⟩, hτ⟩, hv⟩ => ⟨a, hlen, ha, τ, hτ, hv.symm⟩,
+    fun ⟨a, hlen, ha, τ, hτ, hv⟩ => ⟨a, τ, ⟨⟨hlen, ha⟩, hτ⟩, hv.symm⟩⟩
 
 /-- The monomials of a branching program with layers of degree at most `δ` have individual
 degree at most `δ` and only variables of the program. -/
