@@ -52,9 +52,9 @@ theorem DirectedPath.rank_lt_output {T : DAG F} {w : Walk F} {time : Occurrence 
   induction ss generalizing v with
   | nil => simp at hs
   | cons t ss ih =>
-    have hin : rank (.inl t.1.var) < rank (.inr (t.1.1, time t.1)) :=
+    have hin : rank (.inl t.1.var) < rank (.inr ⟨t.1.1, time t.1⟩) :=
       hr _ _ ⟨inArc time t, hp.incoming t List.mem_cons_self, rfl, rfl⟩
-    have hout : rank (.inr (t.2.1, time t.1)) < rank (.inl t.2.var) :=
+    have hout : rank (.inr ⟨t.2.1, time t.1⟩) < rank (.inl t.2.var) :=
       hr _ _ ⟨outArc time t, hp.outgoing t List.mem_cons_self, rfl, rfl⟩
     have hstart := hp.walk.1.1
     have hcopy := hp.walk.1.2.1
@@ -140,7 +140,7 @@ theorem IsFDAG.flip_later_subgraph {sem : Rel → List Bool → Bool}
     (ha : a ∈ T.arcs) (hb : b ∈ T.arcs) (hai : a.incoming = true)
     (hbo : b.incoming = false) (hc : a.copy = b.copy)
     (hst : S.Subgraph T) (hs : S.Supported)
-    (hl : ∀ c ∈ S.copies, a.time < c.2) :
+    (hl : ∀ c ∈ S.copies, a.time < c.time) :
     S.IsFDAG sem (pairFlip f a.occurrence b.occurrence) := by
   have hh := h.subgraph hst hs
   have hne := h.occurrence_ne_of_orientation_ne ha hb (by simp [hai, hbo])
@@ -161,7 +161,7 @@ theorem DirectedPath.flip_later_subgraph {sem : Rel → List Bool → Bool}
     (hM : EdgeInstance.EvenConstraints sem F)
     (ho : w.steps.Pairwise (fun s t => time s.1 < time t.1))
     (hst : S.Subgraph T) (hs : S.Supported)
-    (hl : ∀ c ∈ S.copies, ∀ s ∈ w.steps, time s.1 < c.2) :
+    (hl : ∀ c ∈ S.copies, ∀ s ∈ w.steps, time s.1 < c.time) :
     S.IsFDAG sem (w.flip f) := by
   classical
   rcases w with ⟨v, ss⟩
@@ -174,7 +174,7 @@ theorem DirectedPath.flip_later_subgraph {sem : Rel → List Bool → Bool}
     have ho' := List.pairwise_append.mp ho
     have hlinked := hp.walk.1
     rw [Walk.linked_append_iff] at hlinked
-    have hc : (inArc time s).copy = (outArc time s).copy := Prod.ext hlinked.2.2.1 rfl
+    have hc : (inArc time s).copy = (outArc time s).copy := Copy.ext hlinked.2.2.1 rfl
     have hm : s ∈ ss ++ [s] := List.mem_append_right _ (List.mem_singleton_self _)
     have ha := hp.incoming s hm
     have hb := hp.outgoing s hm

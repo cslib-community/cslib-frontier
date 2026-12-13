@@ -231,8 +231,8 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
     have hrepR : replay * R = (4 * (M * R) + 3 * (A * R) + 8 * R + 2 * (row * R) + 10 * R) +
         1024 * (k + 1) * ((cards + 3) * R) := by
       simp only [replay, Nat.add_mul, Nat.mul_assoc]
-    simp only [ConcreteSupplier.replaySpace, SupplierChunk.encContext, length_encProd,
-      length_encNat_eq_size]
+    simp only [ConcreteSupplier.replaySpace, SupplierChunk.encContext_apply,
+      SupplierChunk.encContextFields, length_encProd, length_encNat_eq_size]
     dsimp only [B] at hBR ⊢
     rw [hrow_eq, Nat.add_assoc (b + N.log2), hcards_eq, hrepR,
       ← Nat.add_assoc _ (2 * (4 * q.size + row + 2) + 2)]

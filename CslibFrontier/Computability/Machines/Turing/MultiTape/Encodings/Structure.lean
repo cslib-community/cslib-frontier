@@ -179,6 +179,23 @@ private partial def nestCtor (env : Environment) (s : Name) (prefix_ : Array Nam
     | none => Macro.throwError s!"enc_structure: no encoded path for the field {p}"
   return Syntax.mkApp (mkCIdent (getStructureCtor env s).name) args
 
+/-- Proof of `ctor l₁ … lₘ = ctor r₁ … rₘ` from field equalities `eqOf p`, recursing into
+flattened parents via `congrArg` / `congr` without higher-order `▸` motive abstraction. -/
+private partial def congrCtor (env : Environment) (s : Name) (prefix_ : Array Name)
+    (paths : Array (Array Name)) (eqOf : Array Name → Term) : MacroM Term := do
+  let argEqs ← (getStructureFields env s).mapM fun f => do
+    let p := prefix_.push f
+    if paths.contains p then return eqOf p
+    match isSubobjectField? env s f with
+    | some parent => congrCtor env parent p paths eqOf
+    | none => Macro.throwError s!"enc_structure: no encoded path for the field {p}"
+  let ctor := mkCIdent (getStructureCtor env s).name
+  if argEqs.isEmpty then return (← `(rfl))
+  let mut pf ← `(congrArg $ctor $(argEqs[0]!))
+  for eq in argEqs.extract 1 argEqs.size do
+    pf ← `(congr $pf $eq)
+  return pf
+
 /-- The first component of every identifier in `stx`. -/
 private partial def identRoots (stx : Syntax) : Array Name :=
   match stx with
@@ -345,11 +362,9 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let privateRules := match vis with
     | `(visibility| private) => true
     | _ => false
-  let registerRule (decl : Ident) : CommandElabM Unit := do
-    if privateRules then
-      elabCommand (← `(attribute [local fun_prop] $decl:ident))
-    else
-      elabCommand (← `(attribute [scoped fun_prop] $decl:ident))
+  let funPropAttr : TSyntax ``Lean.Parser.Term.attrInstance ←
+    if privateRules then `(Lean.Parser.Term.attrInstance| local fun_prop)
+    else `(Lean.Parser.Term.attrInstance| scoped fun_prop)
   let (s, paths) ← checkFields S fs
   let env ← getEnv
   -- Resolve these names only for the opt-in family: importing their module here would cycle
@@ -405,12 +420,13 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   -- `word i vals x`: the word of field `i` with value `x`, earlier fields having values `vals`.
   let word (i : Nat) (vals : Array Term) (x : Term) : MacroM Term := do
     if hws[i]!.isSome then `($(← wordFn i vals) $x) else pure x
-  -- The word of field `i` of the structure `x`.
-  let wordOf (i : Nat) (x : Term) : MacroM Term := do
+  -- The words of all fields of `x`, computing the path projections once.
+  let wordsOf (x : Term) : MacroM (Array Term) := do
     let reads ← projs.mapM (readPath · x)
-    word i reads reads[i]!
+    (Array.range n).mapM fun i => word i reads reads[i]!
   let fields := app name "Fields"
-  let fieldsOf ← liftMacroM do tuple (← (Array.range n).mapM fun i => wordOf i a)
+  let wordsA ← liftMacroM <| wordsOf a
+  let fieldsOf ← liftMacroM <| tuple wordsA
   let encoding ← liftMacroM <| tupleEncoding slots
   let fieldsTerm := applied fields
   let linE : Term ← `(fun a => List.length ($encRef a))
@@ -429,37 +445,53 @@ private def checkFlattenedParents (env : Environment) (s : Name)
         return some (← wordFn i reads, ← substIdents (names.extract 0 i) (reads.extract 0 i) hw)
     if ← usingOnlyParams fieldsDecl ps S depTerms then
       elabCommand (← `(attribute [nolint unusedArguments] $fields:ident))
-  let inj : Term ← if simple then `(fun x y h => by cases x; cases y; simp_all) else do
-    -- Match both structures, then recover each field from its word in field order, replacing the
-    -- right field by the left one.
+  -- Prove tuple injectivity by peeling `Prod.mk.inj` in `O(n)` steps: pure term-mode `congr`
+  -- when fields are non-dependent, and `O(n)` `Prod.mk.inj` + `subst` when dependent.
+  let inj : Term ← do
     let ls ← (Array.range n).mapM fun i => freshIdent (Name.mkSimple s!"l{i}")
     let rs ← (Array.range n).mapM fun i => freshIdent (Name.mkSimple s!"r{i}")
-    let h ← freshIdent `h
-    let t ← freshIdent `t
+    let hs ← (Array.range n).mapM fun i => freshIdent (Name.mkSimple s!"h{i}")
     let leaf (xs : Array Ident) (p : Array Name) : Term := ⟨xs[paths.idxOf p]!.raw⟩
     let lhs ← liftMacroM <| nestCtor env s #[] paths (leaf ls)
     let rhs ← liftMacroM <| nestCtor env s #[] paths (leaf rs)
     let lTerms : Array Term := ls.map (⟨·.raw⟩)
-    let mut tacs : Array (TSyntax `tactic) := #[]
-    for i in [0:n] do
-      let e ← freshIdent (Name.mkSimple s!"e{i}")
-      let wl ← liftMacroM <| word i lTerms lTerms[i]!
-      let wr ← liftMacroM <| word i lTerms ⟨rs[i]!.raw⟩
-      let comp ← liftMacroM do
-        let mut r : Term := t
-        for _ in [0:i] do r ← `(($r).2)
-        if i + 1 < n then r ← `(($r).1)
-        return r
-      tacs := tacs.push (← `(tactic| have $e:ident : $wl = $wr := congrArg (fun $t => $comp) $h))
-      if let some hw := hws[i]! then
-        let hw ← liftMacroM <| substIdents (names.extract 0 i) (lTerms.extract 0 i) hw
-        let w ← liftMacroM <| wordFn i lTerms
-        tacs := tacs.push (← `(tactic| replace $e:ident := ($hw : Function.Injective $w) $e))
-      tacs := tacs.push (← `(tactic| subst $(rs[i]!):ident))
-    let mut tac ← `(tactic| rfl)
-    for t' in tacs.reverse do
-      tac ← `(tactic| ($t'; $tac))
-    `(fun x y => match x, y with | $lhs, $rhs => fun $h => by $tac:tactic)
+    let rTerms : Array Term := rs.map (⟨·.raw⟩)
+    let lTuple ← liftMacroM do tuple (← (Array.range n).mapM fun i => word i lTerms lTerms[i]!)
+    let rTuple ← liftMacroM do tuple (← (Array.range n).mapM fun i => word i rTerms rTerms[i]!)
+    let h0 := hs[0]!
+    let last := n - 1
+    if !dependent then
+      let es ← (Array.range n).mapM fun i => freshIdent (Name.mkSimple s!"e{i}")
+      let eqOf (p : Array Name) : Term :=
+        let i := paths.idxOf p
+        if n == 1 then h0 else if i == last then hs[last]! else es[i]!
+      let mut body ← liftMacroM <| congrCtor env s #[] paths eqOf
+      for i in (List.range last).reverse do
+        let hi : Term := hs[i]!
+        let ei := es[i]!
+        let hNext := hs[i + 1]!
+        body ← `(let $ei := (Prod.mk.inj $hi).1; let $hNext := (Prod.mk.inj $hi).2; $body)
+      `(fun x y => match x, y with | $lhs, $rhs => fun ($h0 : $lTuple = $rTuple) => $body)
+    else
+      let mut tacs : Array (TSyntax `tactic) := #[]
+      for i in [0:n] do
+        let hi : Term := hs[i]!
+        let ei ← if i < last then do
+            let e ← freshIdent (Name.mkSimple s!"e{i}")
+            let hNext := hs[i + 1]!
+            tacs := tacs.push (← `(tactic| have ⟨$e:ident, $hNext:ident⟩ := Prod.mk.inj $hi))
+            pure e
+          else
+            pure hs[last]!
+        if let some hw := hws[i]! then
+          let hw ← liftMacroM <| substIdents (names.extract 0 i) (lTerms.extract 0 i) hw
+          let w ← liftMacroM <| wordFn i lTerms
+          tacs := tacs.push (← `(tactic| replace $ei:ident := ($hw : Function.Injective $w) $ei))
+        tacs := tacs.push (← `(tactic| subst $(rs[i]!):ident))
+      let mut tac ← `(tactic| rfl)
+      for t' in tacs.reverse do
+        tac ← `(tactic| ($t'; $tac))
+      `(fun x y => match x, y with | $lhs, $rhs => fun ($h0 : $lTuple = $rTuple) => by $tac:tactic)
   elabCommand (← `($[$doc:docComment]? @[expose]
     $vis:visibility def $eS:ident $params* : $S ↪ List Bool :=
       (⟨fun $a => $fieldsOf, $inj⟩ : $S ↪ _).trans $fieldsTerm))
@@ -478,18 +510,17 @@ private def checkFlattenedParents (env : Environment) (s : Name)
         $logSpaceEq fun _ => rfl))
   let g ← freshIdent `g
   let c ← freshIdent `c
+  let mut funPropDecls : Array Ident := #[]
   let declareProjectionRules (projection : Name) (fn compFn e degBody : Term) :
-      CommandElabM Unit := do
+      CommandElabM (Array Ident) := do
     let deg := app name s!"_{projection}_deg"
     let degTerm := applied deg
     elabCommand (← `($vis:visibility theorem $deg:ident $params* :
       ComputableInDegree $fn $encRef $e 1 1 := $degBody))
-    registerRule deg
     let (linear, space, poly) ← liftMacroM <| Internal.linearDegreeViews degTerm
     let inO := app name s!"_{projection}_inO"
     elabCommand (← `($vis:visibility theorem $inO:ident $params* :
       ComputableInO $fn $encRef $e $linE $linE := $linear))
-    registerRule inO
     let budgetRule := app name s!"_{projection}_budget"
     elabCommand (← `($vis:visibility theorem $budgetRule:ident $params*
       {γ : Type} {encIn : γ ↪ List Bool} {S : γ → ℕ} {$g : γ → $S}
@@ -497,7 +528,6 @@ private def checkFlattenedParents (env : Environment) (s : Name)
       ComputableInSpace $compFn encIn $e S :=
         ComputableInSpace.budget_comp_linear (f := $g) (g := $fn)
           $space h))
-    registerRule budgetRule
     let polyRule := app name s!"_{projection}_polyTime"
     elabCommand (← `($vis:visibility theorem $polyRule:ident $params*
       {γ : Type} {encIn : γ ↪ List Bool} {$g : γ → $S}
@@ -505,30 +535,49 @@ private def checkFlattenedParents (env : Environment) (s : Name)
       ComputableInPolyTime $compFn encIn $e :=
         ComputableInPolyTime.comp (f := $fn) (g := $g)
           $poly h))
-    registerRule polyRule
+    return #[deg, inO, budgetRule, polyRule]
+  let wordsOfG ← if simple then pure #[] else liftMacroM <| wordsOf (← `(($g $c)))
+  -- Suffix tuples for structural `eS_f_length_le` proofs without `simp`, `omega`, or `encProd`.
+  let mut suffValRev : Array Term := #[wordsA.back!]
+  for i in (List.range (n - 1)).reverse do
+    suffValRev := suffValRev.push (← `(($(wordsA[i]!), $(suffValRev.back!))))
+  let suffVal := suffValRev.reverse
+  let applyName := app name "_apply"
   for f in fs, e in slots, i in Array.range n do
     -- The field read, as a function of the structure and applied to `g c`.
     let fn : Term ← if simple then pure (mkCIdent (s ++ f.getId)) else
-      `(fun $a : $S => $(← liftMacroM <| wordOf i a))
+      `(fun $a : $S => $(wordsA[i]!))
     let ofG : Term ← if simple then `($(mkCIdent (s ++ f.getId)) ($g $c)) else
-      liftMacroM <| wordOf i (← `(($g $c)))
+      pure wordsOfG[i]!
     let compFn : Term ← `(fun $c => $ofG)
     let degBody ←
       liftMacroM <| component `Turing.MultiTapeTM.ComputableInDegree fieldsDegTerm i n
-    declareProjectionRules f.getId fn compFn e degBody
+    funPropDecls := funPropDecls ++ (← declareProjectionRules f.getId fn compFn e degBody)
     if logSpaceOpt.isSome then
       let logRule := app name s!"_{f.getId}_logSpace"
       let logBody ← liftMacroM <|
         component `Turing.MultiTapeTM.ComputableInLogSpace fieldsLogSpaceTerm i n
       elabCommand (← `($vis:visibility theorem $logRule:ident $params* :
         $logSpace $fn $encRef $e := $logBody))
-      registerRule logRule
+      funPropDecls := funPropDecls.push logRule
     -- Size bounds describe encoded words, independently of a realizing machine's constants.
     let lengthRule := app name s!"_{f.getId}_length_le"
-    let applyName := app name "_apply"
-    elabCommand (← `($vis:visibility theorem $lengthRule:ident $params* ($a : $S) :
-      ($e ($fn $a)).length ≤ ($encRef $a).length := by
-        simp only [$applyName:ident, $fields:ident, length_encProd, encBits_apply] <;> omega))
+    if n == 1 then
+      elabCommand (← `($vis:visibility theorem $lengthRule:ident $params* ($a : $S) :
+        ($e ($fn $a)).length ≤ ($encRef $a).length := Nat.le_refl _))
+    else
+      let rightSteps := if i + 1 < n then i else i - 1
+      let mut tacs : Array (TSyntax `tactic) :=
+        #[← `(tactic| rw [$applyName:ident, $fields:ident])]
+      for _ in [0:rightSteps] do
+        tacs := tacs.push (← `(tactic| apply Nat.le_trans _ (length_le_encProd_right _ _ _)))
+      let leafTac ← if i + 1 < n then
+        `(tactic| exact length_le_encProd_left _ _ $(suffVal[i]!))
+      else
+        `(tactic| exact length_le_encProd_right _ _ $(suffVal[n - 2]!))
+      tacs := tacs.push leafTac
+      elabCommand (← `($vis:visibility theorem $lengthRule:ident $params* ($a : $S) :
+        ($e ($fn $a)).length ≤ ($encRef $a).length := by $tacs*))
   for parent in parents, parentEnc in parentEncs, checked in checkedParents do
     let (path, indices) := checked
     let parentProjs := pathProjs env s path
@@ -542,7 +591,8 @@ private def checkFlattenedParents (env : Environment) (s : Name)
         component `Turing.MultiTapeTM.ComputableInDegree fieldsDegTerm i n
       parentDeg ← `(ComputableInDegree.prod $fieldDeg $parentDeg)
     let degBody : Term ← `(ComputableInDegree.of_enc_eq $parentDeg fun _ => rfl)
-    declareProjectionRules parent.getId parentFn parentOfG parentEnc degBody
+    funPropDecls := funPropDecls ++
+      (← declareProjectionRules parent.getId parentFn parentOfG parentEnc degBody)
   let p ← plainIdent `p
   let comps ← (List.range n).toArray.mapM fun i => do
     let mut t : Term ← `($p)
@@ -552,10 +602,11 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     return t
   unless dependent do
     let mkApp ← liftMacroM <| nestCtor env s #[] paths fun q => comps[paths.idxOf q]!
-    elabCommand (← `($vis:visibility theorem $(app name "_mk_deg"):ident $params* :
+    let mkDeg := app name "_mk_deg"
+    elabCommand (← `($vis:visibility theorem $mkDeg:ident $params* :
       ComputableInDegree (fun $p => $mkApp) $fieldsTerm $encRef 1 1 :=
         ComputableInDegree.of_eq fun _ => rfl))
-    registerRule (app name "_mk_deg")
+    funPropDecls := funPropDecls.push mkDeg
   -- the constructor, adding up the bounds of its arguments
   let names' (stem : String) :=
     (Array.range n).mapM fun i => plainIdent (Name.mkSimple s!"{stem}{i}")
@@ -599,24 +650,26 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   for e in slots, i in Array.range n do
     binders := binders.push (← `(bracketedBinder|
       ($(hN i) : ComputableInO $(← argFun i) $encIn $e $(TN i) $(SN i))))
-  elabCommand (← `($vis:visibility theorem $(app name "_mk_inO"):ident
+  let mkInO := app name "_mk_inO"
+  elabCommand (← `($vis:visibility theorem $mkInO:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} $binders* :
     ComputableInO (fun $x => $appl) $encIn $encRef (fun $x => $sumT) fun $x => $sumS :=
       ComputableInO.of_enc_eq $prod fun _ => rfl))
-  registerRule (app name "_mk_inO")
+  funPropDecls := funPropDecls.push mkInO
   let mut polyBinders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
   for j in [0:n] do
     polyBinders := polyBinders.push (← xBinder j)
   for e in slots, j in Array.range n do
     polyBinders := polyBinders.push (← `(bracketedBinder|
       ($(hN j) : ComputableInPolyTime $(← argFun j) $encIn $e)))
-  elabCommand (← `($vis:visibility theorem $(app name "_mk_polyTime"):ident
+  let mkPoly := app name "_mk_polyTime"
+  elabCommand (← `($vis:visibility theorem $mkPoly:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} $polyBinders* :
     ComputableInPolyTime (fun $x => $appl) $encIn $encRef :=
       ComputableInPolyTime.of_enc_eq $prodPoly fun _ => rfl))
-  registerRule (app name "_mk_polyTime")
+  funPropDecls := funPropDecls.push mkPoly
   let budget ← plainIdent `budget
   let mut budgetBinders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
   for j in [0:n] do
@@ -627,11 +680,15 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let mut budgetProd : Term := hN last
   for j in (List.range last).reverse do
     budgetProd ← `(ComputableInSpace.budget_prod $(hN j) $budgetProd)
-  elabCommand (← `($vis:visibility theorem $(app name "_mk_budget"):ident
+  let mkBudget := app name "_mk_budget"
+  elabCommand (← `($vis:visibility theorem $mkBudget:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} {$budget : $γ → ℕ} $budgetBinders* :
     ComputableInSpace (fun $x => $appl) $encIn $encRef $budget :=
       ComputableInSpace.of_enc_eq $budgetProd fun _ => rfl))
-  registerRule (app name "_mk_budget")
+  funPropDecls := funPropDecls.push mkBudget
+  -- Register all `fun_prop` rules in one batched `attribute` command so dotted encoding names
+  -- (e.g. `State.encoding`) scope to the enclosing namespace rather than the prefix namespace.
+  elabCommand (← `(attribute [$funPropAttr:attrInstance] $funPropDecls*))
 
 end Turing.MultiTapeTM

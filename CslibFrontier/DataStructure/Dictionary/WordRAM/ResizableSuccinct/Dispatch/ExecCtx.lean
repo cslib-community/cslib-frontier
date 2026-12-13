@@ -866,7 +866,6 @@ theorem not_readsWidth_evalKeyHashCode : ¬evalKeyHashCode.ReadsWidth := by
     (wEvalHash.code_spec rFr srcEvalHash tmpEvalHash
       tmpEvalHash_inj srcEvalHash_ne_tmp tmpEvalHash_ne_rFr srcEvalHash_ne_rFr).1⟩
 
-
 /-! ## Section 5: ABI Encoding, `InEpochValid`, `1 · OPT` Peak Space, Potential, and Charges -/
 
 /-- Standalone register encoding for `Dynamic.Op U` on `Fin rEpoch`. -/

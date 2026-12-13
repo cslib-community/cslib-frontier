@@ -22,7 +22,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -83,8 +82,9 @@ This module formalizes the classical shadow tomography framework of
   `Cslib.Quantum.localShadow_var_le_hs`, `Cslib.Quantum.localShadow_var_le_min_opNorm_sq`:
   exact `3^k` Pauli variance and general `k`-local `4^k` variance bounds.
 * `Cslib.Quantum.pauliShadow_sampleComplexity`, `Cslib.Quantum.localShadow_sampleComplexity`,
+  `Cslib.Quantum.two_mul_shadowMedianRounds_mul_shadowBatchSize_le`,
   `Cslib.Quantum.pauliShadow_sampleComplexity_million_witness`: end-to-end quantum simultaneous
-  sample-complexity guarantees.
+  sample-complexity guarantees with explicit oblivious schedules.
 
 ## References
 
@@ -511,31 +511,18 @@ private theorem sum_perm_fin2 {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin
       (by rw [Finset.card_pair hne, Fintype.card_perm, Fintype.card_fin]; rfl)
   rw [← huniv, Finset.sum_pair hne]
 
-private def perm3_01 : Equiv.Perm (Fin 3) := Equiv.swap 0 1
-private def perm3_02 : Equiv.Perm (Fin 3) := Equiv.swap 0 2
-private def perm3_12 : Equiv.Perm (Fin 3) := Equiv.swap 1 2
-private def perm3_012 : Equiv.Perm (Fin 3) := Equiv.swap 0 1 * Equiv.swap 1 2
-private def perm3_021 : Equiv.Perm (Fin 3) := Equiv.swap 0 2 * Equiv.swap 1 2
-
 /-- Explicit enumeration of the six permutations in `Equiv.Perm (Fin 3)`. -/
-private theorem sum_perm_fin3 {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin 3) → M) :
+theorem sum_perm_fin3 {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin 3) → M) :
     ∑ π : Equiv.Perm (Fin 3), f π =
-      f 1 + f perm3_01 + f perm3_02 + f perm3_12 + f perm3_012 + f perm3_021 := by
-  have h1 : (1 : Equiv.Perm (Fin 3)) ∉
-      ({perm3_01, perm3_02, perm3_12, perm3_012, perm3_021} : Finset _) := by decide
-  have h2 : perm3_01 ∉ ({perm3_02, perm3_12, perm3_012, perm3_021} : Finset _) := by decide
-  have h3 : perm3_02 ∉ ({perm3_12, perm3_012, perm3_021} : Finset _) := by decide
-  have h4 : perm3_12 ∉ ({perm3_012, perm3_021} : Finset _) := by decide
-  have h5 : perm3_012 ≠ perm3_021 := by decide
-  have huniv : ({1, perm3_01, perm3_02, perm3_12, perm3_012, perm3_021} :
-      Finset (Equiv.Perm (Fin 3))) = Finset.univ :=
-    Finset.eq_univ_of_card _ (by
-      simp only [Finset.card_insert_of_notMem h1, Finset.card_insert_of_notMem h2,
-        Finset.card_insert_of_notMem h3, Finset.card_insert_of_notMem h4, Finset.card_pair h5,
-        Fintype.card_perm, Fintype.card_fin]
-      rfl)
-  rw [← huniv, Finset.sum_insert h1, Finset.sum_insert h2, Finset.sum_insert h3,
-    Finset.sum_insert h4, Finset.sum_pair h5]
+      f 1 + f (Equiv.swap 0 1) + f (Equiv.swap 0 2) + f (Equiv.swap 1 2) +
+        f (Equiv.swap 0 1 * Equiv.swap 1 2) + f (Equiv.swap 0 2 * Equiv.swap 1 2) := by
+  let l : List (Equiv.Perm (Fin 3)) :=
+    [1, Equiv.swap 0 1, Equiv.swap 0 2, Equiv.swap 1 2,
+      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2]
+  have huniv : (Finset.univ : Finset (Equiv.Perm (Fin 3))) = l.toFinset := by decide
+  have hnd : l.Nodup := by decide
+  rw [huniv, List.sum_toFinset f hnd]
+  simp only [l, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
   abel
 
 private noncomputable def depolShadowChannel {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -676,8 +663,8 @@ theorem secondMoment (D : Projective3Design ι α) :
       simp_rw [Matrix.sum_apply]
       simp only [sum_perm_fin3, sum_perm_fin2, permOperator_apply, Fin.forall_fin_succ,
         Fin.succ_zero_eq_one, Fin.succ_one_eq_two, IsEmpty.forall_iff, and_true,
-        Equiv.Perm.coe_one, id_eq, perm3_01, perm3_02, perm3_12, perm3_012, perm3_021,
-        Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right,
+        Equiv.Perm.coe_one, id_eq, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
+        Equiv.swap_apply_right,
         Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 3) ≠ 1) (by decide : (0 : Fin 3) ≠ 2),
         Equiv.swap_apply_of_ne_of_ne (by decide : (1 : Fin 3) ≠ 0) (by decide : (1 : Fin 3) ≠ 2),
         Equiv.swap_apply_of_ne_of_ne (by decide : (2 : Fin 3) ≠ 0) (by decide : (2 : Fin 3) ≠ 1),
@@ -991,8 +978,8 @@ private theorem sum_permOperator_contract_three (A B C : Matrix ι ι ℂ) :
       Finset.sum_congr rfl fun _ _ => by ring
   simp_rw [hperm_eval]
   rw [sum_perm_fin3]
-  simp only [Equiv.Perm.coe_one, id_eq, perm3_01, perm3_02, perm3_12, perm3_012, perm3_021,
-    Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right,
+  simp only [Equiv.Perm.coe_one, id_eq, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
+    Equiv.swap_apply_right,
     Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 3) ≠ 1) (by decide : (0 : Fin 3) ≠ 2),
     Equiv.swap_apply_of_ne_of_ne (by decide : (1 : Fin 3) ≠ 0) (by decide : (1 : Fin 3) ≠ 2),
     Equiv.swap_apply_of_ne_of_ne (by decide : (2 : Fin 3) ≠ 0) (by decide : (2 : Fin 3) ≠ 1),
@@ -1372,8 +1359,7 @@ private theorem pauliSixState_thirdMoment :
     rw [Matrix.smul_apply, Matrix.sum_apply, sum_perm_fin3]
     simp only [smul_eq_mul, permOperator_apply, Fin.forall_fin_succ, Fin.succ_zero_eq_one,
       Fin.succ_one_eq_two, IsEmpty.forall_iff, and_true, Equiv.Perm.coe_one, id_eq,
-      perm3_01, perm3_02, perm3_12, perm3_012, perm3_021, Equiv.Perm.mul_apply,
-      Equiv.swap_apply_left, Equiv.swap_apply_right,
+      Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right,
       Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 3) ≠ 1) (by decide : (0 : Fin 3) ≠ 2),
       Equiv.swap_apply_of_ne_of_ne (by decide : (1 : Fin 3) ≠ 0) (by decide : (1 : Fin 3) ≠ 2),
       Equiv.swap_apply_of_ne_of_ne (by decide : (2 : Fin 3) ≠ 0) (by decide : (2 : Fin 3) ≠ 1)]
@@ -3051,7 +3037,8 @@ theorem shadowBatchSize_eq (V ε : ℝ) :
     shadowBatchSize V ε = max 1 ⌈3 * V / ε ^ 2⌉₊ := by
   rfl
 
-private theorem one_le_shadowBatchSize (V ε : ℝ) : 1 ≤ shadowBatchSize V ε :=
+/-- The guarded batch size `shadowBatchSize V ε` is always at least `1`. -/
+theorem one_le_shadowBatchSize (V ε : ℝ) : 1 ≤ shadowBatchSize V ε :=
   Nat.le_max_left 1 _
 
 private theorem three_mul_le_shadowBatchSize_mul_sq {V ε : ℝ} (hε : 0 < ε) :
@@ -3082,7 +3069,8 @@ theorem shadowMedianRounds_eq (M : ℕ) (δ : ℝ) :
     shadowMedianRounds M δ = max 1 ⌈Real.log ((M : ℝ) / δ) / Real.log (9 / 8)⌉₊ := by
   rfl
 
-private theorem one_le_shadowMedianRounds (M : ℕ) (δ : ℝ) : 1 ≤ shadowMedianRounds M δ :=
+/-- The guarded median-round half-count `shadowMedianRounds M δ` is always at least `1`. -/
+theorem one_le_shadowMedianRounds (M : ℕ) (δ : ℝ) : 1 ≤ shadowMedianRounds M δ :=
   Nat.le_max_left 1 _
 
 private theorem one_ninth_le_log_nine_eighths : (1 / 9 : ℝ) ≤ Real.log (9 / 8) := by
@@ -3155,38 +3143,23 @@ private theorem shadowMedianRounds_le (M : ℕ) (δ : ℝ) :
     rw [hceil0, Nat.cast_zero]
     linarith [le_max_left (0 : ℝ) (Real.log ((M : ℝ) / δ))]
 
-private theorem hkp_medianOfMeans_sampleComplexity {α β : Type*} [Fintype α] [Fintype β]
-    (p : PMF α) (g : β → α → ℝ) {V ε δ : ℝ} (hV : 0 ≤ V) (hε : 0 < ε) (hδ : 0 < δ)
+/-- Guarded median-of-means failure probability bound at the explicit schedule
+`r = shadowMedianRounds (Fintype.card β) δ`, `K = shadowBatchSize V ε`. -/
+private theorem hkp_medianOfMeans_prob_le {α β : Type*} [Fintype α] [Fintype β]
+    (p : PMF α) (g : β → α → ℝ) {V ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hvar : ∀ j : β, PMF.variance p (g j) ≤ V) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF p r K).toOuterMeasure
-        {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤
-        2 * (9 * max 0 (Real.log ((Fintype.card β : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1) := by
-  refine ⟨shadowMedianRounds (Fintype.card β) δ, shadowBatchSize V ε,
-    one_le_shadowMedianRounds _ _, one_le_shadowBatchSize _ _, ?_, ?_⟩
-  · calc
-      ((medianOfMeansPMF p (shadowMedianRounds (Fintype.card β) δ)
-          (shadowBatchSize V ε)).toOuterMeasure
-          {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal
-          ≤ (Fintype.card β : ℝ) * (8 / 9) ^ shadowMedianRounds (Fintype.card β) δ :=
-            pmf_medianOfMeans_simultaneous_le p g
-              (Nat.lt_of_lt_of_le Nat.zero_lt_one (one_le_shadowBatchSize V ε)) hε.le
-              (fun j => by linarith [hvar j, three_mul_le_shadowBatchSize_mul_sq (V := V) hε])
-      _ ≤ δ := mul_eight_ninths_pow_shadowMedianRounds_le hδ
-  · have hr := shadowMedianRounds_le (Fintype.card β) δ
-    have hK := shadowBatchSize_le hV ε
-    have hr0 : (0 : ℝ) ≤ (shadowMedianRounds (Fintype.card β) δ : ℝ) := Nat.cast_nonneg _
-    have hprod := mul_le_mul hr hK (Nat.cast_nonneg _) (by linarith)
-    calc
-      (2 * shadowMedianRounds (Fintype.card β) δ * shadowBatchSize V ε : ℝ)
-          = 2 * ((shadowMedianRounds (Fintype.card β) δ : ℝ) * (shadowBatchSize V ε : ℝ)) := by
-            ring
-      _ ≤ 2 * ((9 * max 0 (Real.log ((Fintype.card β : ℝ) / δ)) + 1) *
-            (3 * V / ε ^ 2 + 1)) := by
-            linarith
-      _ = 2 * (9 * max 0 (Real.log ((Fintype.card β : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1) := by
-            ring
+    ((medianOfMeansPMF p (shadowMedianRounds (Fintype.card β) δ)
+        (shadowBatchSize V ε)).toOuterMeasure
+      {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal ≤ δ := by
+  calc
+    ((medianOfMeansPMF p (shadowMedianRounds (Fintype.card β) δ)
+        (shadowBatchSize V ε)).toOuterMeasure
+        {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal
+        ≤ (Fintype.card β : ℝ) * (8 / 9) ^ shadowMedianRounds (Fintype.card β) δ :=
+          pmf_medianOfMeans_simultaneous_le p g
+            (Nat.lt_of_lt_of_le Nat.zero_lt_one (one_le_shadowBatchSize V ε)) hε.le
+            (fun j => by linarith [hvar j, three_mul_le_shadowBatchSize_mul_sq (V := V) hε])
+    _ ≤ δ := mul_eight_ninths_pow_shadowMedianRounds_le hδ
 
 private theorem sample_bound_mul_of_regime {M : ℕ} {V ε δ : ℝ}
     (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ)) :
@@ -3212,77 +3185,39 @@ private theorem sample_bound_mul_of_regime {M : ℕ} {V ε δ : ℝ}
     _ ≤ 2 * (((21 / 2 : ℝ) * Real.log ((M : ℝ) / δ)) * (4 * (V / ε ^ 2))) := by linarith
     _ = 84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by ring
 
-private theorem hkp_pauli_sampleComplexity {α : Type*} [Fintype α] (p : PMF α)
-    {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
-    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (3 : ℝ) ^ k) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF p r K).toOuterMeasure
-        {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤
-        2 * (9 * max 0 (Real.log ((M : ℝ) / δ)) + 1) * (3 * (3 : ℝ) ^ k / ε ^ 2 + 1) := by
-  have hV : (0 : ℝ) ≤ (3 : ℝ) ^ k := pow_nonneg (by norm_num) k
-  obtain ⟨r, K, hr, hK, hprob, hN⟩ :=
-    hkp_medianOfMeans_sampleComplexity p g hV hε hδ hvar
-  refine ⟨r, K, hr, hK, ?_, ?_⟩
-  · simpa only [hunbiased] using hprob
-  · simpa only [Fintype.card_fin] using hN
+/-- Total copy-count budget `2 * r * K ≤ 84 * V * log(M / δ) / ε ^ 2` for the oblivious
+schedule `r = shadowMedianRounds M δ`, `K = shadowBatchSize V ε` when `ε ^ 2 ≤ V` and
+`2 * δ ≤ M`. -/
+theorem two_mul_shadowMedianRounds_mul_shadowBatchSize_le {M : ℕ} {V ε δ : ℝ}
+    (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ)) :
+    (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
+      84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
+  have hr := shadowMedianRounds_le M δ
+  have hK := shadowBatchSize_le (le_trans (sq_nonneg ε) hregV) ε
+  have hprod := mul_le_mul hr hK (Nat.cast_nonneg _) (by positivity)
+  have hbase : (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
+      2 * (9 * max 0 (Real.log ((M : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1) := by
+    calc
+      (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ)
+          = 2 * ((shadowMedianRounds M δ : ℝ) * (shadowBatchSize V ε : ℝ)) := by ring
+      _ ≤ 2 * ((9 * max 0 (Real.log ((M : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1)) := by linarith
+      _ = 2 * (9 * max 0 (Real.log ((M : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1) := by ring
+  exact le_trans hbase (sample_bound_mul_of_regime hε hδ hregV hregM)
 
-private theorem hkp_pauli_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
-    {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {ε δ : ℝ}
-    (hε : 0 < ε) (hε1 : ε ≤ 1) (hδ : 0 < δ) (hMδ : 2 * δ ≤ (M : ℝ))
+private theorem hkp_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
+    {M : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {V ε δ : ℝ}
+    (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ))
     (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (3 : ℝ) ^ k) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF p r K).toOuterMeasure
-        {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤ 84 * (3 : ℝ) ^ k * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  obtain ⟨r, K, hr, hK, hprob, hN⟩ :=
-    hkp_pauli_sampleComplexity p g μ hε hδ hunbiased hvar
-  have hregV : ε ^ 2 ≤ (3 : ℝ) ^ k := by
-    have h1 : ε ^ 2 ≤ 1 := by nlinarith
-    have h2 : (1 : ℝ) ≤ (3 : ℝ) ^ k := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 3)
-    linarith
-  exact ⟨r, K, hr, hK, hprob,
-    le_trans hN (sample_bound_mul_of_regime hε hδ hregV hMδ)⟩
-
-private theorem hkp_kLocal_sampleComplexity {α : Type*} [Fintype α] (p : PMF α)
-    {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {B ε δ : ℝ}
-    (hε : 0 < ε) (hδ : 0 < δ)
-    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (4 : ℝ) ^ k * B ^ 2) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF p r K).toOuterMeasure
-        {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤
-        2 * (9 * max 0 (Real.log ((M : ℝ) / δ)) + 1) *
-          (3 * ((4 : ℝ) ^ k * B ^ 2) / ε ^ 2 + 1) := by
-  have hV : (0 : ℝ) ≤ (4 : ℝ) ^ k * B ^ 2 :=
-    mul_nonneg (pow_nonneg (by norm_num) k) (sq_nonneg B)
-  obtain ⟨r, K, hr, hK, hprob, hN⟩ :=
-    hkp_medianOfMeans_sampleComplexity p g hV hε hδ hvar
-  refine ⟨r, K, hr, hK, ?_, ?_⟩
-  · simpa only [hunbiased] using hprob
-  · simpa only [Fintype.card_fin] using hN
-
-private theorem hkp_kLocal_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
-    {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {B ε δ : ℝ}
-    (hε : 0 < ε) (hεB : ε ≤ B) (hδ : 0 < δ) (hMδ : 2 * δ ≤ (M : ℝ))
-    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (4 : ℝ) ^ k * B ^ 2) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF p r K).toOuterMeasure
-        {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤
-        84 * ((4 : ℝ) ^ k * B ^ 2) * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  obtain ⟨r, K, hr, hK, hprob, hN⟩ :=
-    hkp_kLocal_sampleComplexity p g μ hε hδ hunbiased hvar
-  have hregV : ε ^ 2 ≤ (4 : ℝ) ^ k * B ^ 2 := by
-    have h1 : ε ^ 2 ≤ B ^ 2 := sq_le_sq' (by linarith) hεB
-    have h2 : (1 : ℝ) ≤ (4 : ℝ) ^ k := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 4)
-    nlinarith [sq_nonneg B]
-  exact ⟨r, K, hr, hK, hprob,
-    le_trans hN (sample_bound_mul_of_regime hε hδ hregV hMδ)⟩
+    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ V) :
+    ((medianOfMeansPMF p (shadowMedianRounds M δ) (shadowBatchSize V ε)).toOuterMeasure
+      {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
+      (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
+        84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
+  refine ⟨?_, two_mul_shadowMedianRounds_mul_shadowBatchSize_le hε hδ hregV hregM⟩
+  have hprob := hkp_medianOfMeans_prob_le p g hε hδ hvar
+  have hfin : Fintype.card (Fin M) = M := Fintype.card_fin M
+  rw [hfin] at hprob
+  simpa only [hunbiased] using hprob
 
 /-! ### Concrete Witness Parameters (`M = 10^6, k = 3, ε = 0.05, δ = 0.01`) -/
 
@@ -3360,50 +3295,69 @@ end MedianOfMeans
 /-! ### End-to-End Quantum Simultaneous Sample-Complexity Guarantees -/
 
 /-- **Simultaneous Classical Shadow Sample Complexity (Pauli Observables)**
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020], local single-qubit randomized Pauli
+ensemble; primary theorem/page locator unverified, registered under
+`huang-kueng-preskill-classical-shadows`):
 for any `ι`-qubit quantum state `ρ` and any `M` weight-`≤ k` Pauli observables `w`, randomized
-Pauli classical shadows (`shadowPMF ρ hρ`) with median-of-means estimation simultaneously estimate
-all `M` expectation values `tr(P_{w m} ρ).re` to additive error `≤ ε` with failure probability
-`≤ δ` using at most `84 * 3 ^ k * log(M / δ) / ε ^ 2` copies of `ρ`, independent of the qubit
-count `Fintype.card ι`. -/
+Pauli classical shadows (`shadowPMF ρ hρ`) with median-of-means estimation at the oblivious
+schedule `r = shadowMedianRounds M δ`, `K = shadowBatchSize ((3 : ℝ) ^ k) ε` simultaneously
+estimate all `M` expectation values `tr(P_{w m} ρ).re` to additive error `≤ ε` with failure
+probability `≤ δ` using at most `84 * 3 ^ k * log(M / δ) / ε ^ 2` copies of `ρ`, independent of
+`ρ`, `w`, and `Fintype.card ι`. Uses `2 * r` median groups with `(8 / 9) ^ r` decay (`max 1`
+guarded schedule functions) under the explicit regime `0 < ε ≤ 1`, `0 < δ`, and `2 * δ ≤ M`. -/
 theorem pauliShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {M k : ℕ} (w : Fin M → (ι → Option PauliBasis))
     (hw : ∀ m : Fin M, pauliWeight (w m) ≤ k)
     {ε δ : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1) (hδ : 0 < δ) (hMδ : 2 * δ ≤ (M : ℝ)) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF (shadowPMF ρ hρ) r K).toOuterMeasure
-        {ω | ∃ m : Fin M,
-          ε < |medianOfMeans (pauliShadowEstimator (w m)) ω -
-            (pauliWordMatrix (w m) * ρ).trace.re|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤ 84 * (3 : ℝ) ^ k * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  refine hkp_pauli_sampleComplexity_mul (shadowPMF ρ hρ)
+    ((medianOfMeansPMF (shadowPMF ρ hρ) (shadowMedianRounds M δ)
+        (shadowBatchSize ((3 : ℝ) ^ k) ε)).toOuterMeasure
+      {ω | ∃ m : Fin M,
+        ε < |medianOfMeans (pauliShadowEstimator (w m)) ω -
+          (pauliWordMatrix (w m) * ρ).trace.re|}).toReal ≤ δ ∧
+      (2 * shadowMedianRounds M δ * shadowBatchSize ((3 : ℝ) ^ k) ε : ℝ) ≤
+        84 * (3 : ℝ) ^ k * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
+  have hregV : ε ^ 2 ≤ (3 : ℝ) ^ k := by
+    have h1 : ε ^ 2 ≤ 1 := by nlinarith
+    have h2 : (1 : ℝ) ≤ (3 : ℝ) ^ k := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 3)
+    linarith
+  refine hkp_sampleComplexity_mul (shadowPMF ρ hρ)
     (fun m => pauliShadowEstimator (w m)) (fun m => (pauliWordMatrix (w m) * ρ).trace.re)
-    hε hε1 hδ hMδ (fun m => expect_pauliShadowEstimator ρ hρ (w m)) fun m => ?_
+    hε hδ hregV hMδ (fun m => expect_pauliShadowEstimator ρ hρ (w m)) fun m => ?_
   exact le_trans (pauliShadow_var_le ρ hρ (w m))
     (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 3) (hw m))
 
 /-- **Simultaneous Classical Shadow Sample Complexity (`k`-Local Hermitian Observables)**
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020], local single-qubit randomized Pauli
+ensemble; primary theorem/page locator unverified, registered under
+`huang-kueng-preskill-classical-shadows`):
 for any `ι`-qubit quantum state `ρ` and any `M` `k`-local Hermitian observables `O m` with
 spectral norm `‖Matrix.toEuclideanCLM (𝕜 := ℂ) (O m)‖ ≤ B`, randomized Pauli classical shadows
-with median-of-means estimation simultaneously estimate all `M` expectation values
+with median-of-means estimation at the oblivious schedule `r = shadowMedianRounds M δ`,
+`K = shadowBatchSize ((4 : ℝ) ^ k * B ^ 2) ε` simultaneously estimate all `M` expectation values
 `tr(O m * ρ).re` to additive error `≤ ε` with failure probability `≤ δ` using at most
-`84 * (4 ^ k * B ^ 2) * log(M / δ) / ε ^ 2` copies of `ρ`, independent of `Fintype.card ι`. -/
+`84 * (4 ^ k * B ^ 2) * log(M / δ) / ε ^ 2` copies of `ρ`, independent of `ρ`, `O`, and
+`Fintype.card ι`. Uses `2 * r` median groups with `(8 / 9) ^ r` decay (`max 1` guarded schedule
+functions) under the explicit regime `0 < ε ≤ B`, `0 < δ`, and `2 * δ ≤ M`. -/
 theorem localShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {M k : ℕ} (O : Fin M → Matrix (ι → Bool) (ι → Bool) ℂ)
     (hH : ∀ m : Fin M, (O m).IsHermitian) (hloc : ∀ m : Fin M, IsKLocal k (O m))
     {B ε δ : ℝ} (hB : ∀ m : Fin M, ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (O m)‖ ≤ B)
     (hε : 0 < ε) (hεB : ε ≤ B) (hδ : 0 < δ) (hMδ : 2 * δ ≤ (M : ℝ)) :
-    ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
-      ((medianOfMeansPMF (shadowPMF ρ hρ) r K).toOuterMeasure
-        {ω | ∃ m : Fin M,
-          ε < |medianOfMeans (shadowEstimator (O m)) ω - (O m * ρ).trace.re|}).toReal ≤ δ ∧
-      (2 * r * K : ℝ) ≤ 84 * ((4 : ℝ) ^ k * B ^ 2) * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  refine hkp_kLocal_sampleComplexity_mul (shadowPMF ρ hρ)
+    ((medianOfMeansPMF (shadowPMF ρ hρ) (shadowMedianRounds M δ)
+        (shadowBatchSize ((4 : ℝ) ^ k * B ^ 2) ε)).toOuterMeasure
+      {ω | ∃ m : Fin M,
+        ε < |medianOfMeans (shadowEstimator (O m)) ω - (O m * ρ).trace.re|}).toReal ≤ δ ∧
+      (2 * shadowMedianRounds M δ * shadowBatchSize ((4 : ℝ) ^ k * B ^ 2) ε : ℝ) ≤
+        84 * ((4 : ℝ) ^ k * B ^ 2) * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
+  have hregV : ε ^ 2 ≤ (4 : ℝ) ^ k * B ^ 2 := by
+    have h1 : ε ^ 2 ≤ B ^ 2 := sq_le_sq' (by linarith) hεB
+    have h2 : (1 : ℝ) ≤ (4 : ℝ) ^ k := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 4)
+    nlinarith [sq_nonneg B]
+  refine hkp_sampleComplexity_mul (shadowPMF ρ hρ)
     (fun m => shadowEstimator (O m)) (fun m => (O m * ρ).trace.re)
-    hε hεB hδ hMδ (fun m => expect_shadowEstimator ρ hρ (O m)) fun m => ?_
+    hε hδ hregV hMδ (fun m => expect_shadowEstimator ρ hρ (O m)) fun m => ?_
   have h1 := localShadow_var_le_min_opNorm_sq ρ hρ (O m) (hH m) (hloc m)
   have h2 :
       min (‖Matrix.toEuclideanCLM (𝕜 := ℂ) (tracelessPart (O m))‖ ^ 2)

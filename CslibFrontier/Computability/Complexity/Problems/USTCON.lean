@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Matrix
-public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 
 /-!
 # Undirected s–t connectivity
@@ -154,6 +154,10 @@ def encUSTCON : USTCONInstance ↪ List Bool :=
 [Arora and Barak, Section 21.4][AroraBarak09], [Reingold][Reingold2008]. -/
 def USTCON : Set USTCONInstance :=
   {I | I.graph.Reachable I.s I.t}
+
+/-- Membership in `USTCON` is decidable. -/
+instance (I : USTCONInstance) : Decidable (I ∈ USTCON) :=
+  inferInstanceAs (Decidable (I.graph.Reachable I.s I.t))
 
 namespace USTCONInstance
 

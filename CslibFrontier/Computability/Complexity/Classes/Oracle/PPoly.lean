@@ -13,9 +13,6 @@ import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -68,9 +65,7 @@ private theorem exists_circuit_of_polyTime_indexed {γ : Type} {encG : γ ↪ Li
   set N := 2 * K + 1 + idx
   obtain ⟨D, hD_comp, hD_size⟩ :=
     exists_computes_size_eq_complexity (I := interpretation) (f := single (Lg.slice N))
-  let tagWiring (j : Fin N) : Fin K ⊕ Bool :=
-    (frameWiring K idx j).elim (appendInputs fun _ : Fin idx => true) Sum.inr
-  refine ⟨D.comp (substituteCircuit tagWiring), ?_, fun a z hz => ?_⟩
+  refine ⟨D.comp (substituteCircuit (paddingSubstitution K idx)), ?_, fun a z hz => ?_⟩
   · have htg_le : tg N ≤ ct * (2 * (K + idx) + 2) ^ dt :=
       (hct N).trans (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (by omega) dt))
     have hD_le : D.size ≤ Cg * ((2 * (K + idx) + 1) + ct * (2 * (K + idx) + 2) ^ dt + 1) ^ 2 :=
@@ -80,11 +75,7 @@ private theorem exists_circuit_of_polyTime_indexed {γ : Type} {encG : γ ↪ Li
     dsimp only [bound]
     omega
   · rw [Circuit.eval_comp, eval_substituteCircuit, hD_comp, single_apply, Bool.eq_iff_iff,
-      Language.slice_eq_true_iff, show List.ofFn (substitute tagWiring z) =
-        delimit (List.ofFn z) ++ List.replicate idx true by
-          rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring,
-            List.ofFn_const],
-      hz, hLg (a, idx)]
+      Language.slice_eq_true_iff, ofFn_substitute_paddingSubstitution, hz, hLg (a, idx)]
     rfl
 
 private theorem fanInAtMost_iterate {σ : Signature} {m r : ℕ} {c : Circuit σ m m}

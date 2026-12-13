@@ -40,7 +40,7 @@ open Turing.MultiTapeTM Probability Interactive.Sumcheck
 /-- Verify the coefficient rows of a sumcheck claiming a zero Boolean-cube sum. Return the full
 challenge prefix, the final claim and the conjunction of the consistency checks. -/
 def verifyRounds (p : ℕ) (external : List ℕ) (d width : ℕ) (rs : List ℕ) :
-    WordOracleComp Unit WordState :=
+    FunctionOracleComp Unit WordState :=
   OracleComp.iterate rs.length
     (fun s => advance p external d width (rs.getD s.challenges.length 0) s) ⟨[], 0, true⟩
 

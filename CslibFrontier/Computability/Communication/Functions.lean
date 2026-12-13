@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import Mathlib.Tactic.Linarith
@@ -28,7 +29,9 @@ functions of two `n`-bit strings need all `n + 1` bits for `0 < n`
 * the *inner product* `x ⬝ᵥ y` modulo two, the Hadamard code `BitString.hadamardCode`
   (`ecomplexity_dotProduct`);
 * *disjointness* of the sets of positions where `x` and `y` are `true` (`disjointness`,
-  `ecomplexity_disjointness`).
+  `ecomplexity_disjointness`), together with its negation *intersection*
+  (`ecomplexityFun_not_disjointness`) and pointwise *inclusion* `x ≤ y`
+  (`ecomplexityFun_decide_le`, via the diagonal fooling set `isFoolingSet_le`).
 
 Equality, greater-than and disjointness have fooling sets of `2 ^ n` pairs: the diagonal pairs
 `(x, x)` for equality and greater-than (`isFoolingSet_equality`, `isFoolingSet_greaterThan`) and
@@ -46,15 +49,17 @@ forces more than `2 ^ n` leaves (`two_pow_lt_leafCount_of_run_eq_dotProduct`).
 ## Main results
 
 * `Cslib.Communication.ecomplexity_equality`, `Cslib.Communication.ecomplexity_greaterThan`,
-  `Cslib.Communication.ecomplexity_dotProduct`, `Cslib.Communication.ecomplexity_disjointness`:
-  equality, greater-than, inner product and disjointness of `n` bits need `n + 1` bits.
+  `Cslib.Communication.ecomplexity_dotProduct`, `Cslib.Communication.ecomplexity_disjointness`,
+  `Cslib.Communication.ecomplexityFun_not_disjointness`,
+  `Cslib.Communication.ecomplexityFun_decide_le`: equality, greater-than, inner product,
+  disjointness, intersection and inclusion of `n` bits need `n + 1` bits.
 
 ## References
 
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -65,11 +70,11 @@ variable {X Y Z : Type*} {n : ℕ}
 /-! ### Equality and greater-than -/
 
 /-- Equality: `equality x y` is `true` exactly when `x = y`. -/
-def equality [DecidableEq X] (x y : X) : Bool :=
+@[expose] def equality [DecidableEq X] (x y : X) : Bool :=
   decide (x = y)
 
 /-- Greater-than: `greaterThan x y` is `true` exactly when `y < x`. -/
-def greaterThan [LinearOrder X] (x y : X) : Bool :=
+@[expose] def greaterThan [LinearOrder X] (x y : X) : Bool :=
   decide (y < x)
 
 /-- The diagonal pairs form a fooling set for equality with value `true`. -/
@@ -118,7 +123,7 @@ theorem card_lt_two_pow_of_run_eq_equality [Fintype X] [DecidableEq X] (hX : 1 <
 /-- **Greater-than on a finite linear order needs more than `log₂` of its size bits**: a protocol
 computing greater-than on a linear order of at least two elements sends `d` bits with
 `|X| < 2 ^ d`. -/
-private theorem card_lt_two_pow_of_run_eq_greaterThan [Fintype X] [LinearOrder X]
+theorem card_lt_two_pow_of_run_eq_greaterThan [Fintype X] [LinearOrder X]
     (hX : 1 < Fintype.card X) {p : Protocol X X Bool} (hp : p.run = greaterThan) :
     Fintype.card X < 2 ^ p.depth := by
   obtain ⟨x, y, hxy⟩ := Fintype.one_lt_card_iff.mp hX
@@ -156,7 +161,7 @@ variable {ι : Type*} [Fintype ι]
 
 /-- Disjointness: `disjointness x y` is `true` exactly when no position is `true` in both `x` and
 `y`, that is, when the sets of positions where `x` and `y` are `true` are disjoint. -/
-def disjointness (x y : ι → Bool) : Bool :=
+@[expose] def disjointness (x y : ι → Bool) : Bool :=
   decide (∀ i, (x i && y i) = false)
 
 /-- The pairs `(x, !x)` form a fooling set for disjointness with value `true`. -/
@@ -183,6 +188,24 @@ theorem ecomplexity_disjointness (hn : 0 < n) :
       simp only [disjointness, decide_eq_true_eq] at h
       exact absurd (h ⟨0, hn⟩) (by decide)⟩ ?_)
   rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
+
+/-- **Intersection of `n` bits needs `n + 1` bits**, for `0 < n`: deciding whether two subsets of
+`n` positions meet costs as much as disjointness. -/
+theorem ecomplexityFun_not_disjointness (hn : 0 < n) :
+    Protocol.ecomplexityFun (fun x y : BitString n => !disjointness x y) = n + 1 := by
+  rw [Protocol.ecomplexityFun_not]
+  exact ecomplexity_disjointness hn
+
+/-- **Inclusion of `n` bits needs `n + 1` bits**, for `0 < n`: deciding whether `x ≤ y`
+pointwise, that is, whether the set of positions where `x` is `true` lies in that of `y`. -/
+theorem ecomplexityFun_decide_le (hn : 0 < n) :
+    Protocol.ecomplexityFun (fun x y : BitString n => decide (x ≤ y)) = n + 1 := by
+  refine le_antisymm (Protocol.ecomplexityFun_le_succ _)
+    ((isFoolingSet_le univ).succ_le_ecomplexity ⟨fun _ => true, fun _ => false, ?_⟩ ?_)
+  · intro h
+    have h' : true ≤ false := of_decide_eq_true h ⟨0, hn⟩
+    exact absurd h' (by decide)
+  · rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
 
 /-! ### Inner product -/
 

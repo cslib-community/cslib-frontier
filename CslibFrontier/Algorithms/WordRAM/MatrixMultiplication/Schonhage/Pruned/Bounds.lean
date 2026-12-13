@@ -421,14 +421,14 @@ theorem length_input (L : ℕ) (a b : Fin (10 ^ L) → ℤ) (qs : List (Fin (10 
 /-- The existing leaf indexing has the same least-significant-first decomposition as queries. -/
 theorem leafIndex_cons {n : ℕ} (lam : Term) (v : Leaf n) :
     (Encoding.leafIndex (Fin.cons lam v)).val =
-      (Encoding.termDigits.symm lam).val + 10 * (Encoding.leafIndex v).val := by
+      (DigitCodes.termDigits.symm lam).val + 10 * (Encoding.leafIndex v).val := by
   sum_ring [Encoding.leafIndex, finFunctionFinEquiv_apply, Fin.sum_univ_succ,
     Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ, pow_succ]
 
 /-- The native prefix/stride update selects exactly the existing mathematical child slice. -/
 theorem slice_strided {n : ℕ} (a : ℕ → ℤ) (p s : ℕ) (lam : Term) :
     sliceAt (fun v : Leaf (n + 1) => a (p + s * (Encoding.leafIndex v).val)) lam =
-      fun v : Leaf n => a (p + (Encoding.termDigits.symm lam).val * s +
+      fun v : Leaf n => a (p + (DigitCodes.termDigits.symm lam).val * s +
         (s * 10) * (Encoding.leafIndex v).val) := by
   funext v
   change a (p + s * (Encoding.leafIndex (Fin.cons lam v)).val) = _
@@ -445,8 +445,8 @@ theorem leafAddress_lt {n p s size : ℕ} (hp : p < s) (hs : s * 10 ^ n = size)
 Unrequested directory cells are deliberately unspecified by the native interface. -/
 def partialValue {n : ℕ} (a b : Leaf (n + 1) → ℤ) (S : Finset (OutStr (n + 1)))
     (w : OutStr (n + 1)) (k : ℕ) : ℤ :=
-  ∑ i : Fin 10 with i.val < k ∧ (Encoding.termDigits i).Contributes (w 0),
-    Pruned.childResult a b S (Encoding.termDigits i) (Fin.tail w)
+  ∑ i : Fin 10 with i.val < k ∧ (DigitCodes.termDigits i).Contributes (w 0),
+    Pruned.childResult a b S (DigitCodes.termDigits i) (Fin.tail w)
 
 /-- Before the first child, the native accumulator is zero. -/
 @[simp]
@@ -458,12 +458,12 @@ theorem partialValue_zero {n : ℕ} (a b : Leaf (n + 1) → ℤ)
 theorem partialValue_succ {n : ℕ} (a b : Leaf (n + 1) → ℤ)
     (S : Finset (OutStr (n + 1))) (w : OutStr (n + 1)) (k : Fin 10) :
     partialValue a b S w (k.val + 1) = partialValue a b S w k.val +
-      if (Encoding.termDigits k).Contributes (w 0) then
-        Pruned.childResult a b S (Encoding.termDigits k) (Fin.tail w) else 0 := by
+      if (DigitCodes.termDigits k).Contributes (w 0) then
+        Pruned.childResult a b S (DigitCodes.termDigits k) (Fin.tail w) else 0 := by
   unfold partialValue
   split_ifs with hc
   · conv_rhs => rw [add_comm, ← sum_insert
-      (f := fun i => Pruned.childResult a b S (Encoding.termDigits i) (Fin.tail w)) (by simp)]
+      (f := fun i => Pruned.childResult a b S (DigitCodes.termDigits i) (Fin.tail w)) (by simp)]
     refine sum_congr ?_ fun _ _ => rfl
     ext i
     simp only [mem_insert, mem_filter, mem_univ, true_and]
@@ -486,7 +486,7 @@ theorem partialValue_ten {n : ℕ} (a b : Leaf (n + 1) → ℤ)
     (S : Finset (OutStr (n + 1))) (w : OutStr (n + 1)) (hw : w ∈ S) :
     partialValue a b S w 10 = Pruned.result (n + 1) a b S w := by
   rw [Pruned.result_succ_apply, ite_eq_left hw, partialValue]
-  exact sum_equiv Encoding.termDigits (fun _ => by simp) fun _ _ => rfl
+  exact sum_equiv DigitCodes.termDigits (fun _ => by simp) fun _ _ => rfl
 
 /-- Every child's mathematical result has the bound for its remaining depth, including a
 skipped empty child whose value is zero. -/
@@ -510,7 +510,7 @@ theorem abs_partialValue_le {n : ℕ} (a b : Leaf (n + 1) → ℤ) (A B : ℤ)
   have hA0 : 0 ≤ A := (abs_nonneg _).trans (hA fun _ => .P0)
   have hB0 : 0 ≤ B := (abs_nonneg _).trans (hB fun _ => .P0)
   let T := (univ : Finset (Fin 10)).filter fun i =>
-    i.val < k ∧ (Encoding.termDigits i).Contributes (w 0)
+    i.val < k ∧ (DigitCodes.termDigits i).Contributes (w 0)
   calc |partialValue a b S w k|
       ≤ (T.card : ℤ) * (10 ^ n * (A * B)) :=
         abs_sum_le_card_mul T fun _ _ => abs_childResult_le a b A B hA hB S _ _

@@ -19,11 +19,10 @@ register_result "bulletproofs-range-proof" where
   topic := "cryptography"
   sources := [
     { paper := BunzBootleBonehPoelstraWuilleMaxwell2018,
-      theorem := "Corollary 2 (m = 1, single range proof) / Theorem 3 (completeness and \
-        perfect SHVZK distribution equality)",
+      theorem := "Corollary 2 (completeness and perfect SHVZK distribution equality)",
       locator := "Stanford author PDF (bulletproofs.pdf, June 20, 2018, SHA-256 f7b6c929): \
-        Definition 12 (p. 10), Definition 13 & §2.4 (p. 11), §4.1–4.2 & Corollary 2 (pp. 17–21), \
-        §4.3 & Theorem 3 (pp. 21–22), Appendix C (pp. 41–43)" }
+        Definition 12 (pp. 10–11), Definition 13 & §2.4 (p. 11), §4.1–4.2 (pp. 17–21) & \
+        Corollary 2 (p. 20; m = 1 case of Theorem 3 p. 22, Appendix C pp. 41–43)" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.BulletproofRange.verifies_prove,
@@ -32,7 +31,14 @@ register_result "bulletproofs-range-proof" where
   corollaries := [
     Cslib.Crypto.PrimeOrderGroupFamily.realPMF_eq_simPMF_pedersenCommit
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against Stanford author PDF bulletproofs.pdf (June 20, 2018, \
+    https://web.stanford.edu/~buenz/pubs/bulletproofs.pdf, SHA-256 f7b6c929: Def. 12 pp. 10–11, \
+    Def. 13 & §2.4 p. 11, §4.1–4.2 pp. 17–21 & Cor. 2 p. 20, §4.3 pp. 21–22 & Thm 3 p. 22, \
+    App. C pp. 41–43). Opened Params, Coins, Challenges, Proof, prove, Verifies, SimCoins, \
+    simulate, realPMF, simPMF, and realPMF_eq_simPMF_pedersenCommit. Multi-value aggregation \
+    (Theorem 3, m > 1) is outside scope; IEEE S&P 2018 printed pagination not inspected."
   scope := "Interactive public-coin range proof for a Pedersen commitment V = v • g + γ • h to a \
     value v < 2 ^ n with n = 2 ^ k bits, over any field F and F-module G, with the verifier's \
     challenges (y, z, x, the scaling challenge w, and k halving challenges) given as data and \

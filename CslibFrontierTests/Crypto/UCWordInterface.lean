@@ -20,8 +20,8 @@ Non-degenerate witnesses for `CslibFrontier.Crypto.Protocols.UC.WordInterface`:
    `ProbOracleComp.runWith_lowerWith`.
 2. `WordInterface.protocol` sum routing (`protocolSpec 2 Bool Bool Unit Bool`): queries on the
    party port and network port resolve to channels `.inl ()` and `.inr ()` respectively,
-   `encodeOracle_sum` splits the sum handler across channels, `encodeOracle_eq_wordOracle` matches
-   `toOracleCodec.wordOracle` on canonical requests while differing off-image, and
+   `encodeOracle_sum` splits the sum handler across channels, `encodeOracle_eq_functionOracle`
+   matches `toOracleCodec.functionOracle` on canonical requests while differing off-image, and
    `runWith_lowerWith` equates the lowered and typed joint laws against a stateful counter oracle
    with private coin sampling.
 3. `WordPort.party` (`n = 2`), `WordPort.sum`, and `WordInterface.exec`: distinct party indices
@@ -30,11 +30,12 @@ Non-degenerate witnesses for `CslibFrontier.Crypto.Protocols.UC.WordInterface`:
    `WordInterface.isOraclePPTOn_lowerWith_query` certifies a non-constant party query map.
 4. Canonical-request normalizer (`WordInterface.normalizeRequests`): on a two-query word program
    issuing an off-image party request followed by a state-observing net request,
-   `toOracleCodec.wordOracle` without normalization skips the first call (leaving state `0` for the
-   net call) and ends in `([], [false])` at state `10`, whereas `encodeOracle` and
-   `toOracleCodec.wordOracle` composed with `normalizeRequests` agree on `([true, false], [true])`
-   and final state `11`; normalized programs issue only canonical requests, preserve query budgets,
-   fix lowered programs, and preserve strict `IsOraclePPTOn` on a concrete off-image word adversary.
+   `toOracleCodec.functionOracle` without normalization skips the first call (leaving state `0` for
+   the net call) and ends in `([], [false])` at state `10`, whereas `encodeOracle` and
+   `toOracleCodec.functionOracle` composed with `normalizeRequests` agree on
+   `([true, false], [true])` and final state `11`; normalized programs issue only canonical
+   requests, preserve query budgets, fix lowered programs, and preserve strict `IsOraclePPTOn` on a
+   concrete off-image word adversary.
 5. Concrete truncation tail bounds and UC word-lowering sharpness (`UC.WordInterfaceConcrete`):
    invariant-guarded `1 / 4` tail overflow bounds with a bad-state `= 1` overflow counterexample,
    non-reflexive `wordProgramGame` normalization transfers (`advantage = 1 / 4` witness),
@@ -184,21 +185,21 @@ theorem protoInterface_encodeOracle_sum :
         cw.1 :=
   WordInterface.encodeOracle_sum _ _ counterPartyOracle counterNetOracle
 
-/-- On canonical requests `toOracleCodec.wordOracle` agrees with `encodeOracle`, whereas on an
+/-- On canonical requests `toOracleCodec.functionOracle` agrees with `encodeOracle`, whereas on an
 off-image request (here `[]` on the party channel, which decodes to `(0, false)` whose canonical
-encoding is `[false, false]`) `toOracleCodec.wordOracle` returns `[]` without calling the oracle,
-while `encodeOracle` normalizes to `[false, false]` and delegates to `toOracleCodec.wordOracle`,
-calling `counterOracle` once on `(0, false)`. -/
-theorem protoInterface_wordOracle_offImage_ne :
-    protoInterface.toOracleCodec.wordOracle counterOracle (Sum.inl (), []) 0 ≠
+encoding is `[false, false]`) `toOracleCodec.functionOracle` returns `[]` without calling the
+oracle, while `encodeOracle` normalizes to `[false, false]` and delegates to
+`toOracleCodec.functionOracle`, calling `counterOracle` once on `(0, false)`. -/
+theorem protoInterface_functionOracle_offImage_ne :
+    protoInterface.toOracleCodec.functionOracle counterOracle (Sum.inl (), []) 0 ≠
       protoInterface.encodeOracle counterOracle (Sum.inl (), []) 0 := by
   have hdec :
       protoInterface.toOracleCodec.decodeQuery (Sum.inl (), []) = none := by
     decide
   have hword :
-      protoInterface.toOracleCodec.wordOracle counterOracle (Sum.inl (), []) 0 =
+      protoInterface.toOracleCodec.functionOracle counterOracle (Sum.inl (), []) 0 =
         PMF.pure ([], 0) := by
-    rw [OracleCodec.wordOracle_of_decodeQuery_eq_none (c := protoInterface.toOracleCodec)
+    rw [OracleCodec.functionOracle_of_decodeQuery_eq_none (c := protoInterface.toOracleCodec)
       counterOracle hdec]
     rfl
   have hdecq : protoInterface.decodeQuery (Sum.inl ()) [] = Sum.inl ((0 : Fin 2), false) := rfl
@@ -309,36 +310,36 @@ end PartyAndExecWitness
 section NormalizeRequestsWitness
 
 private def offImageProg :
-    WordOracleComp protoInterface.Channel (List Bool × List Bool) := do
+    FunctionOracleComp protoInterface.Channel (List Bool × List Bool) := do
   let r₁ ← ProbOracleComp.query
     (spec := fun _ : protoInterface.Channel × List Bool => List Bool) (Sum.inl (), [])
   let r₂ ← ProbOracleComp.query
     (spec := fun _ : protoInterface.Channel × List Bool => List Bool) (Sum.inr (), [])
   return (r₁, r₂)
 
-private theorem protoInterface_net_wordOracle_eq_encode (k : ℕ) :
-    protoInterface.toOracleCodec.wordOracle counterOracle (Sum.inr (), []) k =
+private theorem protoInterface_net_functionOracle_eq_encode (k : ℕ) :
+    protoInterface.toOracleCodec.functionOracle counterOracle (Sum.inr (), []) k =
       protoInterface.encodeOracle counterOracle (Sum.inr (), []) k :=
-  congrFun (protoInterface.encodeOracle_eq_wordOracle counterOracle (Sum.inr ())).symm k
+  congrFun (protoInterface.encodeOracle_eq_functionOracle counterOracle (Sum.inr ())).symm k
 
-/-- Without normalization, the strict `toOracleCodec.wordOracle` ignores the off-image party
+/-- Without normalization, the strict `toOracleCodec.functionOracle` ignores the off-image party
 request `(Sum.inl (), [])` without mutating state, so the subsequent net call sees `k = 0` and
 returns `[false]` with final state `10`. -/
-theorem protoInterface_wordOracle_offImageProg_eval :
-    ProbOracleComp.runWith (protoInterface.toOracleCodec.wordOracle counterOracle)
+theorem protoInterface_functionOracle_offImageProg_eval :
+    ProbOracleComp.runWith (protoInterface.toOracleCodec.functionOracle counterOracle)
         offImageProg 0 =
       PMF.pure (([], [false]), 10) := by
   have hdec : protoInterface.toOracleCodec.decodeQuery (Sum.inl (), []) = none := by decide
   have hword₁ :
-      protoInterface.toOracleCodec.wordOracle counterOracle (Sum.inl (), []) 0 =
+      protoInterface.toOracleCodec.functionOracle counterOracle (Sum.inl (), []) 0 =
         PMF.pure ([], 0) := by
-    rw [OracleCodec.wordOracle_of_decodeQuery_eq_none (c := protoInterface.toOracleCodec)
+    rw [OracleCodec.functionOracle_of_decodeQuery_eq_none (c := protoInterface.toOracleCodec)
       counterOracle hdec]
     rfl
   have hword₂ :
-      protoInterface.toOracleCodec.wordOracle counterOracle (Sum.inr (), []) 0 =
+      protoInterface.toOracleCodec.functionOracle counterOracle (Sum.inr (), []) 0 =
         PMF.pure ([false], 10) := by
-    rw [protoInterface_net_wordOracle_eq_encode,
+    rw [protoInterface_net_functionOracle_eq_encode,
       protoInterface.encodeOracle_apply counterOracle (Sum.inr ()) [] 0]
     have hdecq : protoInterface.decodeQuery (Sum.inr ()) [] = Sum.inr () := rfl
     rw [hdecq]
@@ -375,13 +376,13 @@ theorem protoInterface_encodeOracle_offImageProg_eval :
     PMF.pure_bind, ProbOracleComp.runWith_pure]
 
 /-- Composing `offImageProg` with `WordInterface.normalizeRequests` makes
-`toOracleCodec.wordOracle` (which leaves oracle state unchanged on off-image requests) reproduce
+`toOracleCodec.functionOracle` (which leaves oracle state unchanged on off-image requests) reproduce
 the exact joint output and state `(([true, false], [true]), 11)` of `encodeOracle`. -/
-theorem protoInterface_wordOracle_normalizeRequests_offImageProg_eval :
-    ProbOracleComp.runWith (protoInterface.toOracleCodec.wordOracle counterOracle)
+theorem protoInterface_functionOracle_normalizeRequests_offImageProg_eval :
+    ProbOracleComp.runWith (protoInterface.toOracleCodec.functionOracle counterOracle)
         (protoInterface.normalizeRequests offImageProg) 0 =
       PMF.pure (([true, false], [true]), 11) := by
-  rw [← protoInterface.runWith_encodeOracle_eq_wordOracle_normalizeRequests counterOracle
+  rw [← protoInterface.runWith_encodeOracle_eq_functionOracle_normalizeRequests counterOracle
     offImageProg 0]
   exact protoInterface_encodeOracle_offImageProg_eval
 
@@ -574,7 +575,7 @@ example :
       Game.IndistinguishableWithin
         (typedOracleGame (fun _ => invOverflowOracle) (fun _ => PMF.pure false) [])
         (wordInterfaceLoweredGame tripleInterface
-          (fun _ => tripleInterface.toOracleCodec.wordOracle invOverflowOracle)
+          (fun _ => tripleInterface.toOracleCodec.functionOracle invOverflowOracle)
           (fun _ => PMF.pure false) (fun _ => 2) [])
         Game.WithinQueries (fun _ q => q * (1 / 4 : ℝ≥0)) := by
   have hq : mixedCoinQueryProg.IsQueryBounded 1 := by
@@ -594,7 +595,7 @@ example :
         invOverflowOracle_tail hq (s := false) rfl
   have hinit : ∀ (_ : ℕ), ∀ s ∈ (PMF.pure false).support, s = false := fun _ _ hs =>
     (PMF.mem_support_pure_iff _ _).mp hs
-  exact ⟨hbad, hclose, wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_tail
+  exact ⟨hbad, hclose, wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail
     tripleInterface (fun _ => invOverflowOracle) (fun _ => PMF.pure false) (fun _ s => s = false)
     hinit (fun _ => invOverflowOracle_preserves) (fun _ => 2) (fun _ => 1 / 4)
     (fun _ => invOverflowOracle_tail) []⟩
@@ -608,16 +609,16 @@ private theorem unifFin3_decide_zero_prob :
   have h30 : ((3 : Fin 4) = 0) = False := by decide
   simp [ProbComp.eval_unifFin, h10, h20, h30, one_div, ENNReal.coe_inv]
 
-private def quarterLen3Adv : ℕ → List Bool → WordOracleComp tripleInterface.Channel Bool :=
+private def quarterLen3Adv : ℕ → List Bool → FunctionOracleComp tripleInterface.Channel Bool :=
   fun _ _ => (fun r => decide (r.length = 3)) <$>
     ProbOracleComp.query (spec := fun _ : tripleInterface.Channel × List Bool => List Bool)
       ((), [])
 
-private theorem quarterCoin_vs_constFalse_wordOracle :
+private theorem quarterCoin_vs_constFalse_functionOracle :
     Game.IndistinguishableWithin
-      (wordProgramWordOracleGame tripleInterface (fun _ => quarterCoinOracle)
+      (wordProgramFunctionOracleGame tripleInterface (fun _ => quarterCoinOracle)
         (fun _ => PMF.pure PUnit.unit) [])
-      (wordProgramWordOracleGame tripleInterface (fun _ => constFalseOracle)
+      (wordProgramFunctionOracleGame tripleInterface (fun _ => constFalseOracle)
         (fun _ => PMF.pure PUnit.unit) [])
       (WithinOracleQueries []) (fun _ q => q * (1 / 4 : ℝ≥0)) := by
   have hstep : ∀ q s, CloseTo (quarterCoinOracle q s) (constFalseOracle q s)
@@ -632,13 +633,13 @@ private theorem quarterCoin_vs_constFalse_wordOracle :
     exact closeTo_unifFin3_branch ([true, true, true], PUnit.unit) ([false], PUnit.unit)
   intro κ q W hq
   refine Game.closeTo_iff_advantage_le.mp ?_
-  unfold wordProgramWordOracleGame wordProgramGame
+  unfold wordProgramFunctionOracleGame wordProgramGame
   refine Probability.CloseTo.bind_right _ fun s _ => ?_
   have hstepW : ∀ cw t,
-      CloseTo (tripleInterface.toOracleCodec.wordOracle quarterCoinOracle cw t)
-        (tripleInterface.toOracleCodec.wordOracle constFalseOracle cw t)
+      CloseTo (tripleInterface.toOracleCodec.functionOracle quarterCoinOracle cw t)
+        (tripleInterface.toOracleCodec.functionOracle constFalseOracle cw t)
         ((1 / 4 : ℝ≥0) : ℝ≥0∞) := fun cw t => by
-    unfold OracleCodec.wordOracle
+    unfold OracleCodec.functionOracle
     cases tripleInterface.toOracleCodec.decodeQuery cw with
     | none => exact (Probability.CloseTo.refl _).mono zero_le
     | some q' => exact (hstep q' t).map _
@@ -660,10 +661,10 @@ example :
       (wordProgramEncodeGame tripleInterface (fun _ => constFalseOracle)
         (fun _ => PMF.pure PUnit.unit) [])
       (WithinOracleQueries []) (fun _ q => q * (1 / 4 : ℝ≥0)) := by
-  refine ⟨?_, wordProgramGame_wordOracle_to_encodeOracle tripleInterface
+  refine ⟨?_, wordProgramGame_functionOracle_to_encodeOracle tripleInterface
     (fun _ => quarterCoinOracle) (fun _ => constFalseOracle)
     (fun _ => PMF.pure PUnit.unit) (fun _ => PMF.pure PUnit.unit) []
-    quarterCoin_vs_constFalse_wordOracle⟩
+    quarterCoin_vs_constFalse_functionOracle⟩
   have hq : wordProgramEncodeGame tripleInterface (fun _ => quarterCoinOracle)
       (fun _ => PMF.pure PUnit.unit) [] quarterLen3Adv 0 =
       (ProbComp.eval (ProbComp.unifFin 3)).bind fun c =>

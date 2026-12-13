@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
 import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalLift
+import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
 import Mathlib.Data.Finset.Sort
@@ -22,8 +23,8 @@ This test module provides concrete computed witnesses verifying:
 * `dequeStep` agreement with `SplayTree.splayMin` and `SplayTree.splayMax` on concrete trees;
 * `Legal` push/pop sequence `dequeCost` and `dequeRotations` (and keyed variants) by `rfl`;
 * concrete `Physical.Legal` and computable `Greedy.dequeCost` through `Greedy.treeHistory` on a
-  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion blocking an empty rectangle via
-  `¬ Physical.Survives`.
+  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion recovering non-singleton push
+  touches despite `¬ Physical.Survives` on the pushed key.
 -/
 
 set_option linter.privateModule false
@@ -133,16 +134,40 @@ example :
     Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
       sampleGreedyOps ⟨1, by decide⟩ = {1, 2} ∧
     Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
-      sampleGreedyOps ⟨2, by decide⟩ = {0} ∧
+      sampleGreedyOps ⟨2, by decide⟩ = {0, 1} ∧
     Greedy.dequeCost sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
-      sampleGreedyOps = 4 := by
+      sampleGreedyOps = 5 := by
   rw [sampleTreeHistory_eq]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 example :
     historyRectangleEmpty (Greedy.past sampleInitSet (initialStack sampleInitTree)
       sampleGreedyOps 2) 3 0 1 2 ∧
-    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 := by
+    Physical.Survives sampleInitSet sampleGreedyOps 1 2 2 ∧
+    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 ∧
+    1 ∈ Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps ⟨2, by decide⟩ := by
+  rw [sampleTreeHistory_eq]
   decide
+
+/-! ### Ordinary-import checks for `Physical.Lift.label` and `height_core` (`#14149`) -/
+
+example {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {u : Finset ℤ}
+    {rs : List LifetimeRow} (L : Physical.Lift s ops u rs)
+    (i : Fin rs.length) (x : L.activeKeys i) (y : Physical.before s ops i)
+    {X : Fin rs.length → Finset (Fin n)} (hX : ∀ k, X k ⊆ L.activeKeys k)
+    (hraw : ∀ k, (L.atOp k).key ∈ X k) {z : Fin rs.length}
+    (hz : L.labeled.dateColumns.address z = coreAddress rs (L.same.stateEquiv i y).val) :
+    ((rs.map LifetimeRow.cmd)[i.val]'(by simp)).live
+      (Physical.before u (rs.map LifetimeRow.cmd) i) = rs[i].live ∧
+    (L.label i x).val = ((L.same.rowEquiv i (L.length_eq.symm ▸ i.isLt)) x).val ∧
+    L.column i x = (L.labeled.rowEncoding i).column (L.label i x).val ∧
+    (L.label i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩).val = rs[i].key ∧
+    (L.same.stateEquiv i y).val =
+      (L.label i ⟨y.val, Finset.mem_insert_of_mem y.property⟩).val ∧
+    colHeightBelow (L.grid X hX) z (Physical.Lift.time i) =
+      colHeightBelow (Physical.Lift.physicalGrid X) y.val (Physical.Lift.time i) :=
+  ⟨L.targetLive i, by dsimp only [Physical.Lift.label]; rfl, rfl,
+    L.label_endpoint i, L.label_before i y, L.height_core hX hraw i y hz⟩
 
 end Cslib.DataStructure.SplayTree.Deque.Tests

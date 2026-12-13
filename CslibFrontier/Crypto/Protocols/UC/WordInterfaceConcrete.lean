@@ -33,10 +33,10 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 #6043 and #11047).
 
 * **Truncated oracle semantics and tail bounds**: unconditionally, running `program.lowerWith I L`
-  against `I.encodeOracle oracle` (or `I.toOracleCodec.wordOracle oracle`) equals running `program`
-  against `I.truncOracle L oracle`. When every step on an invariant-preserving oracle overflows `L`
-  with probability at most `δ`, a `q`-query program incurs at most `q * δ` statistical distance (`0`
-  when all replies fit in `L`).
+  against `I.encodeOracle oracle` (or `I.toOracleCodec.functionOracle oracle`) equals running
+  `program` against `I.truncOracle L oracle`. When every step on an invariant-preserving oracle
+  overflows `L` with probability at most `δ`, a `q`-query program incurs at most `q * δ`
+  statistical distance (`0` when all replies fit in `L`).
 * **UC execution transfer and sharpness**: `ucWordGame` and `ucWordRunGame` lift these exact and
   `qZ * δ` tail transfers to `ucGame` and `Computational.ReplyCap` / `Computational.sampled`, and
   `exists_wordInterfaceLoweredGame_truncation_sharpness` / `exists_ucWordGame_truncation_sharpness`
@@ -53,7 +53,7 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
   `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame`,
   `Cslib.Crypto.Protocols.UC.wordProgramGame`,
   `Cslib.Crypto.Protocols.UC.wordProgramEncodeGame`,
-  `Cslib.Crypto.Protocols.UC.wordProgramWordOracleGame`: concrete `Game` views of typed and word
+  `Cslib.Crypto.Protocols.UC.wordProgramFunctionOracleGame`: concrete `Game` views of typed and word
   oracle runs.
 * `Cslib.Crypto.Protocols.UC.ucWordGame`,
   `Cslib.Crypto.Protocols.UC.ucWordDummyGame`,
@@ -62,19 +62,19 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 ## Main results
 
 * `Cslib.ProbOracleComp.runWith_encodeOracle_lowerWith`,
-  `Cslib.ProbOracleComp.runWith_wordOracle_lowerWith`,
+  `Cslib.ProbOracleComp.runWith_functionOracle_lowerWith`,
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith_of_inv`,
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith`: unconditional truncated semantics and
   `Q * δ` all-events `CloseTo` reply-truncation tail bounds.
 * `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit`,
-  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_fit`,
+  `Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit`,
   `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_tail`,
-  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_tail`:
+  `Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail`:
   `0`-error exact and `q * δ` tail-bounded `Game.IndistinguishableWithin` transfers.
-* `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_eq_wordOracle`,
-  `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_to_wordOracle`,
-  `Cslib.Crypto.Protocols.UC.wordProgramGame_wordOracle_to_encodeOracle`: canonical-request
-  normalization transfers between `I.encodeOracle` and `I.toOracleCodec.wordOracle`.
+* `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_eq_functionOracle`,
+  `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_to_functionOracle`,
+  `Cslib.Crypto.Protocols.UC.wordProgramGame_functionOracle_to_encodeOracle`: canonical-request
+  normalization transfers between `I.encodeOracle` and `I.toOracleCodec.functionOracle`.
 * `Cslib.Crypto.Protocols.UC.ucWithinCalls_to_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.ucWordGame_indistinguishableWithin_of_fit`,
   `Cslib.Crypto.Protocols.UC.ucWordGame_indistinguishableWithin_of_tail`,
@@ -139,15 +139,15 @@ theorem runWith_encodeOracle_lowerWith {ι α σ : Type} {E : ι → Type}
   funext q s'
   exact runWith_encodeOracle_lowerQuery I limit oracle q s'
 
-/-- **Unconditional truncated word semantics (`I.toOracleCodec.wordOracle`)**: running a lowered
-program against `I.toOracleCodec.wordOracle oracle` matches `I.truncOracle limit oracle`. -/
-theorem runWith_wordOracle_lowerWith {ι α σ : Type} {E : ι → Type}
+/-- **Unconditional truncated word semantics (`I.toOracleCodec.functionOracle`)**: running a lowered
+program against `I.toOracleCodec.functionOracle oracle` matches `I.truncOracle limit oracle`. -/
+theorem runWith_functionOracle_lowerWith {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
     (oracle : (q : ι) → StateT σ PMF (E q))
     (program : ProbOracleComp E α) (s : σ) :
-    ProbOracleComp.runWith (I.toOracleCodec.wordOracle oracle) (program.lowerWith I limit) s =
+    ProbOracleComp.runWith (I.toOracleCodec.functionOracle oracle) (program.lowerWith I limit) s =
       ProbOracleComp.runWith (I.truncOracle limit oracle) program s := by
-  rw [← I.runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy oracle
+  rw [← I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy oracle
       (I.queriesSatisfy_lowerWith limit program) s,
     runWith_encodeOracle_lowerWith]
 
@@ -328,22 +328,22 @@ oracle from initial state distribution `init κ`. -/
 state distribution `init κ`. -/
 @[expose] noncomputable def wordProgramGame {Op σ : Type}
     (oracle : ℕ → Op × List Bool → StateT σ PMF (List Bool)) (init : ℕ → PMF σ) (aux : List Bool)
-    (W : ℕ → List Bool → WordOracleComp Op Bool) (κ : ℕ) : Game :=
+    (W : ℕ → List Bool → FunctionOracleComp Op Bool) (κ : ℕ) : Game :=
   (init κ).bind fun s => (ProbOracleComp.runWith (oracle κ) (W κ aux) s).map Prod.fst
 
 /-- `Game` view of running a native word program `W` against `I.encodeOracle (oracle κ)` from
 initial state distribution `init κ`. -/
 @[expose] noncomputable def wordProgramEncodeGame {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q)) (init : ℕ → PMF σ)
-    (aux : List Bool) (W : ℕ → List Bool → WordOracleComp I.Channel Bool) (κ : ℕ) : Game :=
+    (aux : List Bool) (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) (κ : ℕ) : Game :=
   wordProgramGame (fun κ => I.encodeOracle (oracle κ)) init aux W κ
 
-/-- `Game` view of running a native word program `W` against `I.toOracleCodec.wordOracle (oracle κ)`
-from initial state distribution `init κ`. -/
-@[expose] noncomputable def wordProgramWordOracleGame {ι σ : Type} {E : ι → Type}
+/-- `Game` view of running a native word program `W` against
+`I.toOracleCodec.functionOracle (oracle κ)` from initial state distribution `init κ`. -/
+@[expose] noncomputable def wordProgramFunctionOracleGame {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q)) (init : ℕ → PMF σ)
-    (aux : List Bool) (W : ℕ → List Bool → WordOracleComp I.Channel Bool) (κ : ℕ) : Game :=
-  wordProgramGame (fun κ => I.toOracleCodec.wordOracle (oracle κ)) init aux W κ
+    (aux : List Bool) (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) (κ : ℕ) : Game :=
+  wordProgramGame (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init aux W κ
 
 /-- **Exact `0`-error reply-cap equivalence (`I.encodeOracle`)**: whenever every supported reply of
 `oracle κ` encodes within `limit κ` bits, `wordInterfaceLoweredGame` against `I.encodeOracle`
@@ -366,26 +366,27 @@ theorem wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit
     rw [ProbOracleComp.runWith_lowerWith I (oracle κ) (hfit κ) (A κ aux) s]
   rw [heq, Game.advantage_self]
 
-/-- **Exact `0`-error reply-cap equivalence (`I.toOracleCodec.wordOracle`)**: whenever every
+/-- **Exact `0`-error reply-cap equivalence (`I.toOracleCodec.functionOracle`)**: whenever every
 supported reply of `oracle κ` encodes within `limit κ` bits, `wordInterfaceLoweredGame` against
-`I.toOracleCodec.wordOracle` matches `typedOracleGame` with error `0` over any `Within`. -/
-theorem wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_fit
+`I.toOracleCodec.functionOracle` matches `typedOracleGame` with error `0` over any `Within`. -/
+theorem wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit
     {ι σ : Type} {E : ι → Type} {Resource : Type*}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
     (init : ℕ → PMF σ) (limit : ℕ → ℕ) (aux : List Bool)
     (Within : ℕ → Resource → (ℕ → List Bool → ProbOracleComp E Bool) → Prop)
     (hfit : ∀ κ q s, ∀ x ∈ (oracle κ q s).support, (I.reply q x.1).length ≤ limit κ) :
     Game.IndistinguishableWithin
-      (wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.wordOracle (oracle κ)) init limit aux)
+      (wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit
+        aux)
       (typedOracleGame oracle init aux) Within (fun _ _ => 0) := by
   intro κ r A _
   have heq :
-      wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.wordOracle (oracle κ)) init limit aux
+      wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit aux
           A κ =
         typedOracleGame oracle init aux A κ := by
     unfold wordInterfaceLoweredGame typedOracleGame
     refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
-    rw [← I.runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy (oracle κ)
+    rw [← I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle κ)
         (I.queriesSatisfy_lowerWith (limit κ) (A κ aux)) s,
       ProbOracleComp.runWith_lowerWith I (oracle κ) (hfit κ) (A κ aux) s]
   rw [heq, Game.advantage_self]
@@ -436,9 +437,9 @@ theorem wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_tail
   advantage_wordInterfaceLoweredGame_encodeOracle_le_of_tail I oracle init inv hinit hinv limit δ
     htail aux κ q A hq
 
-/-- **Query/length-cap truncation tail bound (`I.toOracleCodec.wordOracle`)**: same `q * δ κ`
-transfer when the word oracle is `I.toOracleCodec.wordOracle (oracle κ)`. -/
-theorem wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_tail
+/-- **Query/length-cap truncation tail bound (`I.toOracleCodec.functionOracle`)**: same `q * δ κ`
+transfer when the word oracle is `I.toOracleCodec.functionOracle (oracle κ)`. -/
+theorem wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail
     {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
     (init : ℕ → PMF σ) (inv : ℕ → σ → Prop)
@@ -450,16 +451,17 @@ theorem wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_tail
     (aux : List Bool) :
     Game.IndistinguishableWithin
       (typedOracleGame oracle init aux)
-      (wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.wordOracle (oracle κ)) init limit aux)
+      (wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit
+        aux)
       (WithinOracleQueries aux) (fun κ q => q * δ κ) := by
   intro κ q A hq
   have heq :
-      wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.wordOracle (oracle κ)) init limit aux
+      wordInterfaceLoweredGame I (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init limit aux
           A κ =
         wordInterfaceLoweredGame I (fun κ => I.encodeOracle (oracle κ)) init limit aux A κ := by
     unfold wordInterfaceLoweredGame
     refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
-    rw [← I.runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy (oracle κ)
+    rw [← I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle κ)
         (I.queriesSatisfy_lowerWith (limit κ) (A κ aux)) s]
   rw [heq]
   exact advantage_wordInterfaceLoweredGame_encodeOracle_le_of_tail I oracle init inv hinit hinv
@@ -467,51 +469,51 @@ theorem wordInterfaceLoweredGame_wordOracle_indistinguishableWithin_of_tail
 
 /-- **Canonical-request normalization identity**: running any word program `W` against
 `I.encodeOracle (oracle κ)` equals running `I.normalizeRequests (W κ aux)` against
-`I.toOracleCodec.wordOracle (oracle κ)`. -/
-theorem wordProgramGame_encodeOracle_eq_wordOracle
+`I.toOracleCodec.functionOracle (oracle κ)`. -/
+theorem wordProgramGame_encodeOracle_eq_functionOracle
     {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))
     (init : ℕ → PMF σ) (aux : List Bool)
-    (W : ℕ → List Bool → WordOracleComp I.Channel Bool) (κ : ℕ) :
+    (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) (κ : ℕ) :
     wordProgramGame (fun κ => I.encodeOracle (oracle κ)) init aux W κ =
-      wordProgramGame (fun κ => I.toOracleCodec.wordOracle (oracle κ)) init aux
+      wordProgramGame (fun κ => I.toOracleCodec.functionOracle (oracle κ)) init aux
         (fun κ' z' => I.normalizeRequests (W κ' z')) κ := by
   unfold wordProgramGame
   refine congrArg (PMF.bind (init κ)) (funext fun s => ?_)
-  rw [I.runWith_encodeOracle_eq_wordOracle_normalizeRequests (oracle κ) (W κ aux) s]
+  rw [I.runWith_encodeOracle_eq_functionOracle_normalizeRequests (oracle κ) (W κ aux) s]
 
-/-- Transfer `Game.IndistinguishableWithin` between two `I.toOracleCodec.wordOracle` games to
+/-- Transfer `Game.IndistinguishableWithin` between two `I.toOracleCodec.functionOracle` games to
 the corresponding `I.encodeOracle` games with unchanged query budget and error. -/
-theorem wordProgramGame_wordOracle_to_encodeOracle
+theorem wordProgramGame_functionOracle_to_encodeOracle
     {ι σ : Type} {E : ι → Type}
     (I : WordInterface E)
     (oracle₁ oracle₂ : ℕ → (q : ι) → StateT σ PMF (E q))
     (init₁ init₂ : ℕ → PMF σ) (aux : List Bool) {ε : ℕ → ℕ → ℝ≥0}
     (h : Game.IndistinguishableWithin
-      (wordProgramWordOracleGame I oracle₁ init₁ aux)
-      (wordProgramWordOracleGame I oracle₂ init₂ aux)
+      (wordProgramFunctionOracleGame I oracle₁ init₁ aux)
+      (wordProgramFunctionOracleGame I oracle₂ init₂ aux)
       (WithinOracleQueries aux) ε) :
     Game.IndistinguishableWithin
       (wordProgramEncodeGame I oracle₁ init₁ aux)
       (wordProgramEncodeGame I oracle₂ init₂ aux)
       (WithinOracleQueries aux) ε := by
   refine (h.of_reduction
-    (fun (W : ℕ → List Bool → WordOracleComp I.Channel Bool) κ z => I.normalizeRequests (W κ z))
+    (fun (W : ℕ → List Bool → FunctionOracleComp I.Channel Bool) κ z => I.normalizeRequests (W κ z))
     (fun _ q => q) (fun _ _ => 1) (fun _ _ => 0)
     (fun κ q W hq => I.isQueryBounded_normalizeRequests hq) (fun κ q W _ => ?_)).mono
     fun _ _ => by simp
-  unfold wordProgramEncodeGame wordProgramWordOracleGame
-  rw [wordProgramGame_encodeOracle_eq_wordOracle I oracle₁ init₁ aux W κ,
-    wordProgramGame_encodeOracle_eq_wordOracle I oracle₂ init₂ aux W κ, one_mul, add_zero]
+  unfold wordProgramEncodeGame wordProgramFunctionOracleGame
+  rw [wordProgramGame_encodeOracle_eq_functionOracle I oracle₁ init₁ aux W κ,
+    wordProgramGame_encodeOracle_eq_functionOracle I oracle₂ init₂ aux W κ, one_mul, add_zero]
 
 /-- Transfer `Game.IndistinguishableWithin` between two `I.encodeOracle` games (or identically along
-`I.toOracleCodec.wordOracle` on canonical-request adversaries). -/
-theorem wordProgramGame_encodeOracle_to_wordOracle
+`I.toOracleCodec.functionOracle` on canonical-request adversaries). -/
+theorem wordProgramGame_encodeOracle_to_functionOracle
     {ι σ : Type} {E : ι → Type}
     (I : WordInterface E)
     (oracle₁ oracle₂ : ℕ → (q : ι) → StateT σ PMF (E q))
     (init₁ init₂ : ℕ → PMF σ) {Resource : Type*}
-    (Within : ℕ → Resource → (ℕ → List Bool → WordOracleComp I.Channel Bool) → Prop)
+    (Within : ℕ → Resource → (ℕ → List Bool → FunctionOracleComp I.Channel Bool) → Prop)
     (hnorm : ∀ κ r W, Within κ r W →
       ∀ z, (W κ z).QueriesSatisfy fun cw => ∃ q : ι, cw = (I.channel q, I.request q))
     {ε : ℕ → Resource → ℝ≥0} (aux : List Bool)
@@ -519,24 +521,24 @@ theorem wordProgramGame_encodeOracle_to_wordOracle
       (wordProgramEncodeGame I oracle₁ init₁ aux)
       (wordProgramEncodeGame I oracle₂ init₂ aux) Within ε) :
     Game.IndistinguishableWithin
-      (wordProgramWordOracleGame I oracle₁ init₁ aux)
-      (wordProgramWordOracleGame I oracle₂ init₂ aux) Within ε := by
+      (wordProgramFunctionOracleGame I oracle₁ init₁ aux)
+      (wordProgramFunctionOracleGame I oracle₂ init₂ aux) Within ε := by
   intro κ r W hw
   have hcanon := hnorm κ r W hw aux
   have h1 :
-      wordProgramWordOracleGame I oracle₁ init₁ aux W κ =
+      wordProgramFunctionOracleGame I oracle₁ init₁ aux W κ =
         wordProgramEncodeGame I oracle₁ init₁ aux W κ := by
-    unfold wordProgramWordOracleGame wordProgramEncodeGame wordProgramGame
+    unfold wordProgramFunctionOracleGame wordProgramEncodeGame wordProgramGame
     refine congrArg (PMF.bind (init₁ κ)) (funext fun s => ?_)
     exact congrArg (PMF.map Prod.fst)
-      (I.runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy (oracle₁ κ) hcanon s).symm
+      (I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle₁ κ) hcanon s).symm
   have h2 :
-      wordProgramWordOracleGame I oracle₂ init₂ aux W κ =
+      wordProgramFunctionOracleGame I oracle₂ init₂ aux W κ =
         wordProgramEncodeGame I oracle₂ init₂ aux W κ := by
-    unfold wordProgramWordOracleGame wordProgramEncodeGame wordProgramGame
+    unfold wordProgramFunctionOracleGame wordProgramEncodeGame wordProgramGame
     refine congrArg (PMF.bind (init₂ κ)) (funext fun s => ?_)
     exact congrArg (PMF.map Prod.fst)
-      (I.runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy (oracle₂ κ) hcanon s).symm
+      (I.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy (oracle₂ κ) hcanon s).symm
   rw [h1, h2]
   exact h κ r W hw
 

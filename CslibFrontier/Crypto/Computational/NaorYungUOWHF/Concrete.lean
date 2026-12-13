@@ -148,6 +148,7 @@ theorem succWithin_targetCollisionGame_naorYungCompression_of_reduction
 
 /-- End-to-end inverter composing `uowhfTreeAdversary`, `naorYungCascadeAdversary`, and
 `naorYungStepInverter` for `(naorYungHash hf).eval` at block cap `maxBlocks`. -/
+@[expose]
 noncomputable def naorYungHashInverter
     (f : List Bool → List Bool) (maxBlocks : ℕ → ℕ)
     (adversary : TargetCollisionFinder) : Inverter :=
@@ -188,18 +189,13 @@ theorem succProbability_targetCollisionGame_naorYungHash_le
       (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) * (dyadicSize (n + 1) : ℝ≥0) *
         Game.succProbability
           (ProbComp.eval (inversionGame f (naorYungHashInverter f maxBlocks A) (n + 2))) := by
-  have hn : 1 ≤ n := by
-    rcases Nat.eq_zero_or_pos n with rfl | hpos
-    · norm_num at hmax_lt
-      omega
-    · exact hpos
   have hpow_pos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   let htreeAdv := uowhfTreeAdversary (naorYungCompressionEval f)
     (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks A
   have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
     (h := naorYungCompressionEval f)
     (keyLen := fun m => (m + 1) * (m + 2)) (blockLen := fun m => m + 1)
-    (maxBlocks := maxBlocks) A n hn (Nat.le_succ n) hB
+    (maxBlocks := maxBlocks) A n (Nat.le_succ n) hB
     (fun k x _ _ => length_naorYungCompressionEval f n k x)
     (fun choice hc => ⟨hlen.1 choice hc, (hlen.1 choice hc).trans_lt hmax_lt⟩)
     (fun choice hc K hK m₁ hm => (hlen.2 choice hc K hK m₁ hm).trans_lt (by omega))
@@ -265,6 +261,7 @@ theorem succWithin_targetCollisionGame_naorYungHash_of_reduction
 
 /-- Explicit two-stage target-collision breaker for `naorYungStep f` using a right inverse `inv`:
 Stage 1 commits to `0^{n+2}`, and Stage 2 outputs `inv (f (0^{n+2}) ⊕ δ)`. -/
+@[expose]
 def naorYungStepInvertBreak (f inv : List Bool → List Bool) : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find n _ δ := pure (inv (BitString.listXor (n + 2) [f (List.replicate (n + 2) false), δ]))
@@ -385,6 +382,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
 
 /-- Explicit two-stage strict-PPT breaker for `naorYungStep f` when `f` collapses the leading bit:
 Stage 1 commits to `0^{n+2}` and Stage 2 outputs `flipHeadBit (0^{n+2})`. -/
+@[expose]
 def naorYungStepHeadFlipFinder : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find n _ _ := pure (flipHeadBit (List.replicate (n + 2) false))

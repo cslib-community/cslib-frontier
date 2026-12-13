@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI.DyadicCover
+public import CslibFrontier.Foundations.Combinatorics.DyadicCover
 public import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -58,6 +58,7 @@ public section
 
 noncomputable section
 
+open Cslib.DyadicCover
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_map_equiv)
 
 namespace Cslib.Crypto.Protocols.ObliviousRoutingPSI
