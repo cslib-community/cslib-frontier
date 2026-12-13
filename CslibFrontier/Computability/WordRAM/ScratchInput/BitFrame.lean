@@ -58,18 +58,19 @@ private theorem bitWord_eq (n j : ℕ) : (n >>> j) % 2 = (n.testBit j).toNat := 
   · have hzero : n / 2 ^ j % 2 = 0 := by omega
     simp [hzero]
 
-private theorem exec_write {w dst : ℕ} (pin : Source) (x : Data 4) (htwo : Fits w 2)
+private theorem exec_write {w dst : ℕ} (pin : Source) (x : Data 4) (hone : Fits w 1)
     (hdst : Fits w dst)
-    (hread : ∀ a i, Source.bit a i = pin → Fits w a ∧ Fits w i ∧ Fits w (x.mem a)) :
+    (hread : ∀ a i, Source.bit a i = pin →
+      Fits w 2 ∧ Fits w a ∧ Fits w i ∧ Fits w (x.mem a)) :
     ∃ y, ExecWithin w (write dst pin) x y 8 ∧
       y.mem = Function.update x.mem dst (pin.value x.mem).toNat := by
   cases pin with
   | literal b =>
     let y := ((x.set cursor dst).set value b.toNat).write dst b.toNat
-    have hb : Fits w b.toNat := htwo.of_le ((Bool.toNat_le b).trans (by decide))
+    have hb : Fits w b.toNat := hone.of_le (Bool.toNat_le b)
     exact ⟨y, by wram_exec [write, y, hdst, hb], rfl⟩
   | bit a i =>
-    obtain ⟨ha, hi, hv⟩ := hread a i rfl
+    obtain ⟨htwo, ha, hi, hv⟩ := hread a i rfl
     let shifted := x.mem a >>> i
     let bit := shifted % 2
     let loaded := ((x.set addr a).set value (x.mem a)).set divisor i
@@ -88,7 +89,7 @@ def program (base : ℕ) : List Source → Code .exact 4
   | [] => .op (.copy cursor cursor)
   | pin :: pins => (write base pin).seq (program (base + 1) pins)
 
-/-- Every precompiled bit costs at most eight instructions and one destination word. -/
+/-- At most eight instructions per bit plus one trailing no-op. -/
 theorem program_size_le (base : ℕ) (pins : List Source) :
     (program base pins).size ≤ 8 * pins.length + 1 := by
   induction pins generalizing base with
@@ -101,7 +102,7 @@ theorem program_size_le (base : ℕ) (pins : List Source) :
 /-- A fixed native frame writer reads only the named source words below `base`,
 then installs exactly the specified bits in the contiguous destination interval. -/
 theorem exec {w base : ℕ} (pins : List Source) (x : Data 4)
-    (htwo : Fits w 2) (hdst : Fits w (base + pins.length))
+    (hdst : Fits w (base + pins.length))
     (hread : ∀ a i, Source.bit a i ∈ pins → a < base ∧ Fits w i ∧ Fits w (x.mem a)) :
     ∃ y, ExecWithin w (program base pins) x y (8 * pins.length + 1) ∧
       y.mem = ScratchInput.installPrefix x.mem
@@ -112,10 +113,11 @@ theorem exec {w base : ℕ} (pins : List Source) (x : Data 4)
   | cons pin pins ih =>
     have hbase := hdst.of_le (Nat.le_add_right _ _)
     have hHead (a i : ℕ) (h : Source.bit a i = pin) :
-        Fits w a ∧ Fits w i ∧ Fits w (x.mem a) := by
+        Fits w 2 ∧ Fits w a ∧ Fits w i ∧ Fits w (x.mem a) := by
       have hIn := hread a i (h ▸ List.mem_cons_self ..)
-      exact ⟨hbase.of_le hIn.1.le, hIn.2⟩
-    obtain ⟨y, hy, hyMem⟩ := exec_write pin x htwo hbase hHead
+      exact ⟨hdst.of_le (by simp; omega), hbase.of_le hIn.1.le, hIn.2⟩
+    have hone : Fits w 1 := hdst.of_le (by simp; omega)
+    obtain ⟨y, hy, hyMem⟩ := exec_write pin x hone hbase hHead
     have hStep (a i : ℕ) (h : Source.bit a i ∈ pins) :
         a < base + 1 ∧ Fits w i ∧ Fits w (y.mem a) := by
       have h' := hread a i (List.mem_cons_of_mem _ h)
