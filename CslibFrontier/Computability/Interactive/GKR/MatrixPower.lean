@@ -100,7 +100,7 @@ theorem table_append (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (a b : Fin
 
 /-- The indicator polynomial on `Fin (m + m)` at a concatenated point is the product of the
 indicator polynomials of the two halves. -/
-theorem eval_indicatorPoly_append (a : Fin (m + m) → Bool) (u z : Fin m → R) :
+private theorem eval_indicatorPoly_append (a : Fin (m + m) → Bool) (u z : Fin m → R) :
     eval (Fin.append u z) (indicatorPoly a : MvPolynomial (Fin (m + m)) R) =
       eval u (indicatorPoly (a ∘ Fin.castAdd m)) * eval z (indicatorPoly (a ∘ Fin.natAdd m)) := by
   simp only [eval_indicatorPoly_apply, Fin.prod_univ_add, Fin.append_left, Fin.append_right,
@@ -108,7 +108,7 @@ theorem eval_indicatorPoly_append (a : Fin (m + m) → Bool) (u z : Fin m → R)
 
 /-- The multilinear extension of a table at a concatenated point, as a double sum over the two
 halves of the cube. -/
-theorem eval_multilinearExtension_append (W : (Fin (m + m) → Bool) → R) (u z : Fin m → R) :
+private theorem eval_multilinearExtension_append (W : (Fin (m + m) → Bool) → R) (u z : Fin m → R) :
     eval (Fin.append u z) (multilinearExtension W) =
       ∑ a : Fin m → Bool, ∑ c : Fin m → Bool,
         W (Fin.append a c) * (eval u (indicatorPoly a) * eval z (indicatorPoly c)) := by
@@ -192,7 +192,7 @@ theorem degreeOf_summand_le (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (u 
     (degreeOf_multilinearExtension_le_one _ j))
 
 /-- `M ^ 2 ^ (r + 1)` is the square of `M ^ 2 ^ r`. -/
-theorem pow_two_pow_succ (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (r : ℕ) :
+private theorem pow_two_pow_succ (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (r : ℕ) :
     M ^ 2 ^ (r + 1) = M ^ 2 ^ r * M ^ 2 ^ r := by
   rw [pow_succ, pow_mul, sq]
 
