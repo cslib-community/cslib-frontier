@@ -32,9 +32,12 @@ application of the library's nonuniform closure and substitution results.
 ## Main results
 
 * `Cslib.Complexity.XorChoice.mem_regularXorSums_iff` identifies the XOR choice instances.
-* `Cslib.Complexity.XorChoice.exists_membership_circuits` gives the conditional circuit upper bound.
-* `Cslib.Complexity.not_NP_subset_PPoly_of_hard_regularXor_separators` allows two different samples.
-* `Cslib.Complexity.P_ne_NP_of_hard_regularXor_translate` uses the quartic theorem's dimensions.
+* `Cslib.Complexity.XorChoice.exists_regularXorSums_membership_circuits`
+  gives the conditional circuit upper bound.
+* `Cslib.Complexity.not_NP_subset_PPoly_of_hard_regularXor_separators`
+  permits any disjoint negative set.
+* `Cslib.Complexity.not_NP_subset_PPoly_of_hard_regularXor_translate` and
+  `Cslib.Complexity.P_ne_NP_of_hard_regularXor_translate` use the quartic theorem's dimensions.
 -/
 
 public section
@@ -79,7 +82,7 @@ private theorem prefix_length_le (g : Fin (m + m) → Fin b → BitString n) :
 /-- If NP over bit strings has polynomial-size circuits, every regular XOR sumset
 has a full binary membership circuit. One exponent works for all input lengths, all
 list sizes, and every choice of list entries and matrix. -/
-theorem exists_membership_circuits (hNP : NP encBits ⊆ PPolyOn encBits) :
+theorem exists_regularXorSums_membership_circuits (hNP : NP encBits ⊆ PPolyOn encBits) :
     ∃ c : ℕ, ∀ m b n : ℕ, ∀ (g : Fin m → Fin b → BitString n)
       (H : Matrix (Fin n) (Fin m × Fin b) Bool),
       ∃ C : Circuit (fullSignature 2 Bool) n 1, C.size ≤ (m + b + n + 4) ^ c ∧
@@ -123,53 +126,77 @@ theorem exists_membership_circuits (hNP : NP encBits ⊆ PPolyOn encBits) :
 
 end XorChoice
 
-/-- A superpolynomial separator lower bound for disjoint regular XOR sumsets would place
-NP outside P/poly. The lower bound is measured in the combined dimensions so that all
-fixed data can be included in the polynomial-size prefix. The two samples may differ. -/
+/-- Superpolynomial hardness of separating a regular XOR sumset from any disjoint
+negative set would place NP outside P/poly. The negative set needs no representation. -/
 theorem not_NP_subset_PPoly_of_hard_regularXor_separators
-    (hard : ∀ c : ℕ, ∃ (m b n : ℕ) (g g' : Fin m → Fin b → BitString n)
-        (H H' : Matrix (Fin n) (Fin m × Fin b) Bool) (z : BitString n),
-      (∀ u ∈ regularXorSums g H, ∀ v ∈ regularXorSums g' H', u ≠ v + z) ∧
+    (hard : ∀ c : ℕ, ∃ (m b n : ℕ) (g : Fin m → Fin b → BitString n)
+        (H : Matrix (Fin n) (Fin m × Fin b) Bool) (T : Set (BitString n)),
+      Disjoint (regularXorSums g H) T ∧
       ∀ C : Circuit (fullSignature 2 Bool) n 1,
         (∀ u ∈ regularXorSums g H, C.eval fullInterpretation u 0 = true) →
-        (∀ v ∈ regularXorSums g' H', C.eval fullInterpretation (v + z) 0 = false) →
+        (∀ v ∈ T, C.eval fullInterpretation v 0 = false) →
         (m + b + n + 4) ^ c < C.size) :
     ¬ (NP encBits ⊆ PPolyOn encBits) := by
   intro hNP
-  obtain ⟨c, hc⟩ := XorChoice.exists_membership_circuits hNP
-  obtain ⟨m, b, n, g, g', H, H', z, hdisj, hlower⟩ := hard c
+  obtain ⟨c, hc⟩ := XorChoice.exists_regularXorSums_membership_circuits hNP
+  obtain ⟨m, b, n, g, H, T, hdisj, hlower⟩ := hard c
   obtain ⟨C, hsize, hC⟩ := hc m b n g H
-  refine hsize.not_gt (hlower C (fun u hu => (hC u).2 hu) ?_)
-  intro v hv
-  apply Bool.eq_false_iff.mpr
-  exact fun h => hdisj _ ((hC _).1 h) v hv rfl
+  exact hsize.not_gt (hlower C (fun u hu => (hC u).2 hu) fun v hv =>
+    Bool.eq_false_iff.mpr fun h => Set.disjoint_left.mp hdisj ((hC v).1 h) hv)
 
-/-- Strengthening `Cslib.Code.exists_hard_regularXor_translate` from exponent four to
-arbitrarily large exponents at the same dimensions would separate P and NP. The hypothesis
-is a lower bound against all full binary circuits on a disjoint promise. -/
-theorem P_ne_NP_of_hard_regularXor_translate
-    (hard : ∀ d : ℕ, ∃ m : ℕ, 2 ^ 16 ≤ m ∧
-      let b := 4096 * m ^ 2
-      let n := m * (16 * Nat.log 2 m)
-      ∃ (g : Fin m → Fin b → BitString n) (H : Matrix (Fin n) (Fin m × Fin b) Bool)
-        (z : BitString n),
-        (∀ u ∈ regularXorSums g H, ∀ v ∈ regularXorSums g H, u ≠ v + z) ∧
-        ∀ C : Circuit (fullSignature 2 Bool) n 1,
-          (∀ u ∈ regularXorSums g H, C.eval fullInterpretation u 0 = true) →
-          (∀ v ∈ regularXorSums g H, C.eval fullInterpretation (v + z) 0 = false) →
-          m ^ d < C.size) :
-    P encBits ≠ NP encBits := by
-  intro heq
-  refine not_NP_subset_PPoly_of_hard_regularXor_separators ?_ (heq ▸ P_subset_PPolyOn)
+/-- A disjoint translate at the dimensions of the quartic theorem that requires
+more than `m^d` gates to separate over the full binary basis. -/
+@[expose] def RegularXorTranslateHard (d : ℕ) : Prop :=
+  ∃ m : ℕ,
+    let b := 4096 * m ^ 2
+    let n := m * (16 * Nat.log 2 m)
+    ∃ (g : Fin m → Fin b → BitString n) (H : Matrix (Fin n) (Fin m × Fin b) Bool)
+      (z : BitString n),
+      (∀ u ∈ regularXorSums g H, ∀ v ∈ regularXorSums g H, u ≠ v + z) ∧
+      ∀ C : Circuit (fullSignature 2 Bool) n 1,
+        (∀ u ∈ regularXorSums g H, C.eval fullInterpretation u 0 = true) →
+        (∀ v ∈ regularXorSums g H, C.eval fullInterpretation (v + z) 0 = false) →
+        m ^ d < C.size
+
+private example : RegularXorTranslateHard 4 := by
+  obtain ⟨g, H, z, -, hd, hl⟩ := exists_hard_regularXor_translate (m := 2 ^ 16) le_rfl
+  exact ⟨_, g, H, z, hd, hl⟩
+
+/-- Extending the quartic translate bound to arbitrarily large exponents at the
+same dimensions would rule out polynomial-size circuits for NP. -/
+theorem not_NP_subset_PPoly_of_hard_regularXor_translate
+    (hard : ∀ d, RegularXorTranslateHard d) : ¬ (NP encBits ⊆ PPolyOn encBits) := by
+  apply not_NP_subset_PPoly_of_hard_regularXor_separators
   intro c
-  obtain ⟨m, hm, g, H, z, hdisj, hlower⟩ := hard (3 * c)
-  refine ⟨m, 4096 * m ^ 2, m * (16 * Nat.log 2 m), g, g, H, H, z, hdisj, ?_⟩
+  obtain ⟨m, g, H, z, hdisj, hlower⟩ := hard (15 * c)
+  refine ⟨m, 4096 * m ^ 2, m * (16 * Nat.log 2 m), g, H, (· + z) '' regularXorSums g H,
+    Set.disjoint_left.mpr ?_, ?_⟩
+  · rintro u hu ⟨v, hv, rfl⟩
+    exact hdisj _ hu v hv rfl
   intro C hyes hno
-  refine lt_of_le_of_lt ?_ (hlower C hyes hno)
+  refine lt_of_le_of_lt ?_ (hlower C hyes fun v hv => hno _ ⟨v, hv, rfl⟩)
+  have hm : 2 ≤ m := by
+    by_contra! h
+    let s : Fin m → Fin (4096 * m ^ 2) := fun i =>
+      ⟨0, by
+        have : 0 < m := Nat.zero_lt_of_lt i.isLt
+        positivity⟩
+    have hu : (syndrome H (regularWord s) + ∑ i, g i (s i)) ∈ regularXorSums g H :=
+      ⟨_, isRegular_regularWord s, s, rfl⟩
+    apply hdisj _ hu _ hu
+    funext j
+    have hj := j.isLt
+    simp [Nat.log_eq_zero_iff.mpr (Or.inl h)] at hj
   rw [pow_mul]
   apply Nat.pow_le_pow_left
   have hlog := Nat.mul_le_mul_left m (Nat.log_le_self 2 m)
-  have hc := Nat.mul_le_mul_right (m ^ 2) (show 4114 ≤ m by omega)
+  have hc := Nat.mul_le_mul_right (m ^ 2) (Nat.pow_le_pow_left hm 13)
+  rw [show 15 = 13 + 2 from rfl, pow_add]
   nlinarith [Nat.le_self_pow (by decide : 2 ≠ 0) m]
+
+/-- The nonuniform separation for hard translates also separates P from NP. -/
+theorem P_ne_NP_of_hard_regularXor_translate
+    (hard : ∀ d, RegularXorTranslateHard d) : P encBits ≠ NP encBits :=
+  fun heq => not_NP_subset_PPoly_of_hard_regularXor_translate hard (heq ▸ P_subset_PPolyOn)
 
 end Cslib.Complexity

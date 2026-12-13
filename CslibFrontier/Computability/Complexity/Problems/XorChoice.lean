@@ -65,6 +65,19 @@ has the prescribed XOR. An empty list of candidates makes the instance unsatisfi
 
 namespace XorChoice
 
+-- Neither zero-padding nor truncation by `listXor` makes a wrong-width choice legal.
+private theorem singleton_wrong_width {w y : List Bool} (h : w.length ≠ y.length) :
+    (⟨[[w]], y⟩ : XorChoiceInstance) ∉ XorChoice := by
+  rintro ⟨ws, hw, hlen, -⟩
+  obtain ⟨v, t, hv, _, rfl⟩ := List.forall₂_cons_left_iff.mp hw
+  exact h ((List.mem_singleton.mp hv) ▸ hlen v List.mem_cons_self)
+
+private example : (⟨[[[true]]], [true, false]⟩ : XorChoiceInstance) ∉ XorChoice :=
+  singleton_wrong_width (by decide)
+
+private example : (⟨[[[false, true]]], [false]⟩ : XorChoiceInstance) ∉ XorChoice :=
+  singleton_wrong_width (by decide)
+
 private def check (p : XorChoiceInstance × List (List Bool)) : Bool :=
   (decide (p.1.lists.length = p.2.length) &&
     (p.1.lists.zip p.2).all (fun t => decide (t.2 ∈ t.1))) &&
