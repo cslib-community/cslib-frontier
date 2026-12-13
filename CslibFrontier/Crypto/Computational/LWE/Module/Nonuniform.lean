@@ -34,9 +34,6 @@ This is a definition, not an assertion that the assumption holds.
 
 ## Main results
 
-* `Cslib.Crypto.nonuniformDecisionModuleLWE_iff_nonuniformDecisionModuleLWEWith`:
-  `NonuniformDecisionModuleLWE` is `NonuniformDecisionModuleLWEWith` for a uniform secret and
-  independent polynomial errors.
 * `Cslib.Crypto.NonuniformDecisionModuleLWEWith.toDecisionModuleLWEWith`,
   `Cslib.Crypto.NonuniformDecisionModuleLWE.toDecisionModuleLWE`: nonuniform decision Module-LWE
   implies its uniform counterpart.
@@ -88,17 +85,6 @@ def NonuniformDecisionModuleLWE (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
   NonuniformDecisionModuleLWEWith m d n q
     (fun κ => PMF.uniformOfFintype (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
     fun κ => PMF.pi fun _ : Fin (m κ) => noise κ
-
-/-- `NonuniformDecisionModuleLWE` is `NonuniformDecisionModuleLWEWith` for a uniform secret and
-independent polynomial errors drawn from `noise κ`. -/
-theorem nonuniformDecisionModuleLWE_iff_nonuniformDecisionModuleLWEWith
-    (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (noise : (κ : ℕ) → PMF (Fin (n κ) → ZMod (q κ))) :
-    NonuniformDecisionModuleLWE m d n q noise ↔
-      NonuniformDecisionModuleLWEWith m d n q
-        (fun κ => PMF.uniformOfFintype (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
-        fun κ => PMF.pi fun _ : Fin (m κ) => noise κ :=
-  Iff.rfl
 
 /-- Nonuniform decision Module-LWE with general secret and error laws implies
 `DecisionModuleLWEWith`: a uniform distinguisher ignores empty advice. -/
