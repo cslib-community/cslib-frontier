@@ -27,21 +27,21 @@ radius-two rule could already read it.
 
 ## Main definitions
 
-* `Cslib.CA.Recognizer`, with initial configuration `initial`, global update `step` and
+* `Cslib.Automata.CA.Recognizer`, with initial configuration `initial`, global update `step` and
   language `accepts` at a given observation schedule.
-* `Cslib.CA.languagesAt`, `Cslib.CA.realTime` and `Cslib.CA.linearTime`: language classes
-  for a prescribed number of rounds, in particular `n - 1` and `2 * n`.
+* `Cslib.Automata.CA.languagesAt`, `Cslib.Automata.CA.realTime` and `Cslib.Automata.CA.linearTime`:
+  language classes for a prescribed number of rounds, in particular `n - 1` and `2 * n`.
 
 ## Main results
 
-* `Cslib.CA.Recognizer.lightCone`: after `t` rounds, a cell depends only on the initial
+* `Cslib.Automata.CA.Recognizer.lightCone`: after `t` rounds, a cell depends only on the initial
   states within distance `t`.
-* `Cslib.CA.isRegular_subset_realTime`: every regular language over a finite alphabet is
+* `Cslib.Automata.CA.isRegular_subset_realTime`: every regular language over a finite alphabet is
   recognizable in real time. See `Cellular.RegularSeparation` for strictness on nonempty
   alphabets.
-* `Cslib.CA.realTime_subset_linearTime`: a two-round simulation with one round of memory
+* `Cslib.Automata.CA.realTime_subset_linearTime`: a two-round simulation with one round of memory
   converts the exact real-time clock to the exact linear-time clock.
-* `Cslib.CA.endsWith_mem_languagesAt_iff`: over a nontrivial finite alphabet, testing the
+* `Cslib.Automata.CA.endsWith_mem_languagesAt_iff`: over a nontrivial finite alphabet, testing the
   final letter is possible exactly when the observation allows at least `n - 1` rounds.
 
 These are direct consequences of the model, not results attributed to the paper.
@@ -54,7 +54,7 @@ These are direct consequences of the model, not results attributed to the paper.
 
 public section
 
-namespace Cslib.CA
+namespace Cslib.Automata.CA
 
 universe u
 
@@ -296,4 +296,4 @@ private example : ({w | w.getLast? = some true} : Language Bool) ∉
   intro early
   exact Nat.not_succ_le_self 1 ((endsWith_mem_languagesAt_iff true _).mp early 3)
 
-end Cslib.CA
+end Cslib.Automata.CA

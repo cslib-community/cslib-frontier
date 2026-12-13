@@ -13,10 +13,10 @@ import CslibFrontier.Computability.Languages.LSystem.Families
 /-!
 # Real-time cellular automata strictly extend the regular languages
 
-Over every nonempty finite alphabet, `Cslib.CA.isRegular_ssubset_realTime` strengthens
-`Cslib.CA.isRegular_subset_realTime` to a strict inclusion. The separating language
-consists of all words whose length is a power of two. Restricting to a single letter
-proves nonregularity, so the separation already holds over a unary alphabet.
+Over every nonempty finite alphabet, `Cslib.Automata.CA.isRegular_ssubset_realTime` strengthens
+`Cslib.Automata.CA.isRegular_subset_realTime` to a strict inclusion. The separating language
+consists of all words whose length is a power of two. It is nonregular even over a unary
+alphabet by `Cslib.Language.not_isRegular_pow2Length`.
 
 ## Recognizing the witness
 
@@ -29,30 +29,16 @@ twice. The odd cells alone therefore reproduce the same dynamics at half speed.
 
 ## Main results
 
-* `Cslib.CA.isRegular_ssubset_realTime`: strict inclusion over every nonempty finite alphabet.
-* `Cslib.CA.pow2Length_mem_realTime`: recognition over any finite alphabet.
-* `Cslib.Language.not_isRegular_pow2Length`: nonregularity over any nonempty alphabet,
-  by restriction to the unary language of `Cslib.Language.pow2D0L`.
+* `Cslib.Automata.CA.isRegular_ssubset_realTime`: strict inclusion over every nonempty finite
+  alphabet.
+* `Cslib.Automata.CA.pow2Length_mem_realTime`: recognition over any finite alphabet.
 -/
 
 public section
 
-namespace Cslib
+namespace Cslib.Automata.CA
 
 universe u
-
-/-- Restricting a hypothetical DFA to one letter would recognize the unary doubling language. -/
-theorem Language.not_isRegular_pow2Length (α : Type u) [Nonempty α] :
-    ¬ Language.IsRegular {w : List α | ∃ k : ℕ, w.length = 2 ^ k} := by
-  rintro ⟨σ, hσ, M, hM⟩
-  obtain ⟨a⟩ := ‹Nonempty α›
-  apply Language.not_isRegular_pow2D0L_language
-  refine ⟨σ, hσ, M.comap (fun _ : Unit => a), ?_⟩
-  rw [DFA.accepts_comap, hM, Language.pow2D0L_language]
-  ext w
-  simp
-
-namespace CA
 
 -- First analyze the half-line: the left neighbor of cell zero is always off.
 private def xorStep (row : ℕ → Bool) : ℕ → Bool
@@ -162,6 +148,4 @@ theorem isRegular_ssubset_realTime (α : Type u) [Finite α] [Nonempty α] :
   ⟨isRegular_subset_realTime α,
     fun h => Language.not_isRegular_pow2Length α (h (pow2Length_mem_realTime α))⟩
 
-end CA
-
-end Cslib
+end Cslib.Automata.CA
