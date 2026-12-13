@@ -28,12 +28,15 @@ verifier receives the instance in its initial basis state, as in the single-prov
 ## Main definitions
 
 * `Cslib.Quantum.UniformMultiproverVerifier`: the verifier and its partition of message qubits.
+* `Cslib.Quantum.UniformMultiproverVerifier.allProverWires` and
+  `Cslib.Quantum.UniformMultiproverVerifier.proverWires`: the joint and per-prover wire embeddings.
 * `Cslib.Quantum.UniformMultiproverVerifier.interaction` and
   `Cslib.Quantum.UniformMultiproverVerifier.acceptProb`: the complete joint experiment.
 
-## Main results
-
-* `Cslib.Quantum.UniformMultiproverVerifier.proverWires_ne`: distinct provers' wires are disjoint.
+This file provides definitions and interface lemmas (`proverWires_castAdd`, `proverWires_natAdd`,
+`proverWires_ne`, `acceptProb_nonneg`, `acceptProb_le_one`). The complexity classes `PromiseQMIP` /
+`QMIP` and the inclusion `QIP ⊆ QMIP` live in
+`CslibFrontier/Computability/Complexity/Classes/QMIP.lean`.
 -/
 
 public section
@@ -84,6 +87,22 @@ theorem proverWires_ne {n p : ℕ} {i j : Fin (V.proverCount n)} (hij : i ≠ j)
     (a b : Fin (V.messagePerProver n + p)) :
     V.proverWires n p i a ≠ V.proverWires n p j b :=
   fun h => hij (congrArg Prod.fst ((V.allProverWires n p).injective h))
+
+/-- On message wire `k`, prover `i` accesses its slot in the joint message register. -/
+@[simp] theorem proverWires_castAdd (n p : ℕ) (i : Fin (V.proverCount n))
+    (k : Fin (V.messagePerProver n)) :
+    V.proverWires n p i (Fin.castAdd p k) =
+      V.toUniformInteractiveVerifier.proverWires n (V.proverCount n * p)
+        (Fin.castAdd (V.proverCount n * p)
+          (finCongr (V.messageWidth_eq n).symm (finProdFinEquiv (i, k)))) := by
+  simp [proverWires, allProverWires, finSumFinEquiv_symm_apply_castAdd]
+
+/-- On private wire `r`, prover `i` accesses its slot in the joint private register. -/
+@[simp] theorem proverWires_natAdd (n p : ℕ) (i : Fin (V.proverCount n)) (r : Fin p) :
+    V.proverWires n p i (Fin.natAdd (V.messagePerProver n) r) =
+      V.toUniformInteractiveVerifier.proverWires n (V.proverCount n * p)
+        (Fin.natAdd (V.messageWidth n) (finProdFinEquiv (i, r))) := by
+  simp [proverWires, allProverWires, finSumFinEquiv_symm_apply_natAdd]
 
 /-- Apply all local response operations in prover index order between consecutive verifier turns. -/
 @[expose] noncomputable def interaction (n : ℕ) {p : ℕ} (strategy : V.Strategy n p) :
