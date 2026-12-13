@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
-public import CslibFrontier.Foundations.Quantum.Measurement.LocalAlignment
-public import CslibFrontier.Foundations.Analysis.Normed.Normalize
+public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.Normed.Module.Normalize
+import CslibFrontier.Foundations.Quantum.Measurement.LocalAlignment
+import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 
 /-!
@@ -23,6 +25,8 @@ the Gram matrices of these filters without inverting them.
 
 ## Main results
 
+* `norm_sub_checkedAlice_inr_none`: bridge Alice's ordinary alignment error to the Bob-first
+  noisy-branch ordering when Bob's question is fixed at the anchor.
 * `norm_sub_checked_common_le`: the pointwise comparison for unnormalized checked branches.
 * `norm_sub_normalized_checked_common_le`: compare the prepared and selected normalized states.
 
@@ -136,10 +140,12 @@ theorem norm_sub_checked_common_le (S : RepeatedStrategy) (j : Free) (t : Saved 
   · simpa only [POVM.conjTranspose_sqrtEffect, POVM.sqrtEffect_mul_self] using h₀
   · simpa only [POVM.conjTranspose_sqrtEffect, POVM.sqrtEffect_mul_self] using h₁
 
-/-- The state obtained by applying the two local unitaries to the normalized doubly
-anchored branch is close to the normalized branch at the selected questions.
-The bound uses three unnormalized comparison errors divided by the same anchor norm,
-together with the ordinary branch's deviation from that norm. -/
+/-- The state obtained by applying local actions `(U, V)` to the normalized doubly
+anchored branch is close to the normalized branch at the selected questions (only `U` and the
+auxiliary right action `W` are required unitary; `V` is arbitrary). The bound uses three
+unnormalized comparison errors divided by the same anchor norm `γ`, together with the ordinary
+branch's deviation from that norm. Holds unconditionally, including at `γ = 0` via the
+conventions `NormedSpace.normalize 0 = 0` and `x / 0 = 0`. -/
 theorem norm_sub_normalized_checked_common_le (S : RepeatedStrategy) (j : Free) (t : Saved j)
     (x : Option X) (y : Option Y) (a : C → A) (b : C → B)
     (U : Matrix ι ι ℂ) (V W : Matrix κ κ ℂ)
@@ -155,8 +161,8 @@ theorem norm_sub_normalized_checked_common_le (S : RepeatedStrategy) (j : Free) 
           ‖act ((1 : Matrix ι ι ℂ) ⊗ₖ W) (φN y) - φN none‖) / γ +
       |‖φ x y‖ / γ - 1| := by
   intro φ φN γ η
-  have h := NormedSpace.norm_sub_normalize_le ((act (U ⊗ₖ V)).restrictScalars ℝ)
-    (φ none none) (φ x y)
+  have h := NormedSpace.norm_sub_normalize_le
+    ((act (U ⊗ₖ V)).toLinearMap.restrictScalars ℝ) (φ none none) (φ x y)
   exact h.trans (add_le_add (div_le_div_of_nonneg_right
     (norm_sub_checked_common_le G α C S j t x y a b U V W hU hW hα) (norm_nonneg _)) le_rfl)
 

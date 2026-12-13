@@ -85,6 +85,8 @@ nested streaming loops, the compiler separates:
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.SymAnd.length_encSymOutParam_le`: encoding length bound for
+  `SymOutParam` in terms of `thresh`, `mods.length`, and max modulus bit-length.
 * `Cslib.Circuits.Boolean.SymAnd.SymOutParam.computableInPolyTime_eval`: evaluating the collapsed
   symmetric output gate is polynomial-time in binary.
 * `Cslib.Circuits.Boolean.SymAnd.SymCountParam.computableInPolyTime_decodeCount`: evaluating the
@@ -132,6 +134,17 @@ structure SymOutParam where
 the framed list of binary moduli (`encList encNat`). -/
 enc_structure encSymOutParam : SymOutParam where
   thresh : encNat, mods : (encList encNat)
+
+/-- Encoding length bound for `SymOutParam` in terms of `thresh`, `mods.length`, and max modulus
+bit-length. -/
+theorem length_encSymOutParam_le (p : SymOutParam) {B : ℕ}
+    (hB : ∀ M ∈ p.mods, M.size ≤ B) :
+    (encSymOutParam p).length ≤ 2 * p.thresh.size + p.mods.length * (2 * B + 1) + 1 := by
+  have hth : (encNat p.thresh).length = p.thresh.size := Nat.size_eq_bits_len p.thresh
+  have hmods := length_encList_le encNat p.mods (b := B) fun M hM => by
+    rw [encNat_apply]
+    simpa only [← Nat.size_eq_bits_len] using hB M hM
+  enc_len [encSymOutParam_apply]
 
 /-- Apply a list of moduli right-to-left:
 `nestedMod [M₀, …, M_{r-1}] z = (((z % M_{r-1}) …) % M₀)`. -/

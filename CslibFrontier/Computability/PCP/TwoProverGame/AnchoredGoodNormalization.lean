@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordina
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.FiniteMarkov
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Common alignment and normalization coordinates
@@ -54,20 +55,6 @@ local notation "Info" => Revealed (Option X) (Option Y) C
 local notation "Label" => (Info × ((C → A) × (C → B)))
 local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n → Option Y)
   (Fin n → A) (Fin n → B) ι κ
-
-private theorem uniform_compl_inter_le [NeZero m] (a b : Finset (Fin m)) :
-    ((uniformOfFintype (Fin m)).toOuterMeasure {i | i ∉ a ∩ b}).toReal ≤
-      ((uniformOfFintype (Fin m)).toOuterMeasure {i | i ∉ a}).toReal +
-      ((uniformOfFintype (Fin m)).toOuterMeasure {i | i ∉ b}).toReal := by
-  let U := uniformOfFintype (Fin m)
-  let A₀ : Set (Fin m) := {i | i ∉ a}
-  let B₀ : Set (Fin m) := {i | i ∉ b}
-  have he : {i | i ∉ a ∩ b} = A₀ ∪ B₀ := by
-    ext i
-    simp only [mem_inter, Set.mem_ofPred_eq, Set.mem_union, A₀, B₀, not_and_or]
-  rw [he]
-  exact ENNReal.toReal_le_add (MeasureTheory.measure_union_le _ _)
-    (toOuterMeasure_ne_top U A₀) (toOuterMeasure_ne_top U B₀)
 
 /-- Failure probability for the remaining-transcript statistical-distance threshold. -/
 @[expose] noncomputable def anchorRestFailureBound (α : I) (m answers : ℕ) (p ξ : ℝ) : ℝ :=
@@ -212,7 +199,9 @@ theorem exists_good_alignment_normalization_coordinates [NeZero m]
     exists_good_alignment_coordinates C G α S e hs hα hτ
   obtain ⟨b, hb, hB⟩ := exists_good_normalization_coordinates C G α S e hs hα hη
   refine ⟨VA, VB, VAB, a ∩ b, hVA, hVB, hVAB, ?_, ?_⟩
-  · exact (uniform_compl_inter_le a b).trans (add_le_add ha hb)
+  · exact (toOuterMeasure_toReal_le_add (uniformOfFintype (Fin m)) (E := {i | i ∉ a ∩ b})
+      (s := {i | i ∉ a}) (t := {i | i ∉ b})
+      fun i hi => not_and_or.mp fun h => hi (mem_inter.mpr h)).trans (add_le_add ha hb)
   · intro i hi
     obtain ⟨hia, hib⟩ := mem_inter.mp hi
     exact ⟨hA i hia, hB i hib⟩
@@ -239,7 +228,7 @@ theorem exists_good_conditioned_alignment_coordinates [NeZero m]
       ∀ i ∈ good, AnchorNormalizationAt C G α S (e i) p η ∧
         ∃ hwin : ∃ r ∈ winsOnRest G α C (e i),
             r ∈ (restKernel G α C S (e i) (none, none)).support,
-          AnchorAlignmentOnRestAt C G α S e VA VB VAB i
+          AnchorAlignmentOnRestAt C G α S (e i) (VA i) (VB i) (VAB i)
             ((restKernel G α C S (e i) (none, none)).filter (winsOnRest G α C (e i)) hwin)
             (τ + 2 * ξ) := by
   classical
@@ -263,7 +252,9 @@ theorem exists_good_conditioned_alignment_coordinates [NeZero m]
       exact mul_le_mul_of_nonneg_left hlt.le hw.le)
     hsum
   refine ⟨VA, VB, VAB, good ∩ goodRest, hVA, hVB, hVAB,
-    (uniform_compl_inter_le good goodRest).trans (add_le_add hgood ?_), ?_⟩
+    (toOuterMeasure_toReal_le_add (uniformOfFintype (Fin m)) (E := {i | i ∉ good ∩ goodRest})
+      (s := {i | i ∉ good}) (t := {i | i ∉ goodRest})
+      fun i hi => not_and_or.mp fun h => hi (mem_inter.mpr h)).trans (add_le_add hgood ?_), ?_⟩
   · simpa only [anchorRestFailureBound, Fintype.card_fin] using hrest
   · intro i hi
     obtain ⟨hiGood, hiRest⟩ := mem_inter.mp hi
@@ -273,7 +264,7 @@ theorem exists_good_conditioned_alignment_coordinates [NeZero m]
     have hEq := restGivenPair_anchor_eq_filter G α C S (e i) hs hα hwin
     refine ⟨hNorm, hwin, ?_⟩
     rw [← hEq]
-    exact AnchorAlignmentOnRestAt.transfer C G α S e VA VB VAB i
+    exact AnchorAlignmentOnRestAt.transfer C G α S (e i) (VA i) (VB i) (VAB i)
       (hVA i) (hVB i) (hVAB i) hd hAlign
 
 end Cslib.PCP.AnchoredDependency

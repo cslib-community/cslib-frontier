@@ -12,6 +12,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.FilteredKernel
 import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -30,6 +31,8 @@ slice then transfers the joint distance estimate to that conditional transcript.
   transcript by its law when both questions are anchors.
 * `sum_dist_trial_rest_independent_given_wins`: replace the selected trial by its prior law
   independently of the winning remaining transcript.
+* `sum_abs_anchorWinProbability_sub_le`: summed deviation of the two-anchor win probabilities
+  from the overall checked-win probability.
 * `sum_dist_anchorRest_marginal_le`: bound the distance to the winning two-anchor
   marginal, which `restGivenPair_anchor_eq_filter` identifies with the filtered kernel.
 -/
@@ -364,6 +367,14 @@ selected questions anchored. -/
 @[expose] noncomputable def anchorWinProbability (S : RepeatedStrategy) (j : Free) : ℝ :=
   ((restKernel G α C S j (none, none)).toOuterMeasure (winsOnRest G α C j)).toReal
 
+omit [Fintype A] [Fintype B] in
+private theorem dist_actual_pair_marginal_le (Q : PMF Transcript) (j : Free) :
+    let F := Q.map fun z => ((freeTrials C z j).2, restTranscript C j z)
+    dist (F.map Prod.fst) ((law G.questions α).map Prod.snd) ≤
+      dist (Q.map fun z => freeTrials C z j) (law G.questions α) := by
+  simpa only [PMF.map_comp, Function.comp_def] using
+    dist_map_le (Q.map fun z => freeTrials C z j) (law G.questions α) Prod.snd
+
 /-- Compare the conditional win probabilities at two anchors with the overall win
 probability. The summed bound preserves the prior two-anchor mass as a factor. -/
 theorem sum_abs_anchorWinProbability_sub_le (S : RepeatedStrategy)
@@ -393,9 +404,7 @@ theorem sum_abs_anchorWinProbability_sub_le (S : RepeatedStrategy)
       dsimp only at h
       rw [hp, ← hF, show (μ (none, none)).toReal = (α : ℝ) ^ 2 from priorAnchorPair_mass G α]
         at h
-      refine h.trans (mul_le_mul_of_nonneg_left ?_ hp₀)
-      have hd := dist_map_le (Q.map fun z => freeTrials C z j) (law G.questions α) Prod.snd
-      simpa only [μ, obs, Q, PMF.map_comp, Function.comp_def] using hd
+      exact h.trans (mul_le_mul_of_nonneg_left (dist_actual_pair_marginal_le G α C Q j) hp₀)
     _ ≤ _ := by
       rw [← Finset.mul_sum]
       exact mul_le_mul_of_nonneg_left (sum_dist_freeTrials_given_wins_le G α C S hs) hp₀
@@ -408,14 +417,6 @@ and two-anchor remaining transcript kernels. -/
     ∑ r ∈ Finset.univ.filter (· ∈ winsOnRest G α C j),
       |(restKernel G α C S j q r).toReal -
         (restKernel G α C S j (none, none) r).toReal|
-
-omit [Fintype A] [Fintype B] in
-private theorem dist_actual_pair_marginal_le (Q : PMF Transcript) (j : Free) :
-    let F := Q.map fun z => ((freeTrials C z j).2, restTranscript C j z)
-    dist (F.map Prod.fst) ((law G.questions α).map Prod.snd) ≤
-      dist (Q.map fun z => freeTrials C z j) (law G.questions α) := by
-  simpa only [PMF.map_comp, Function.comp_def] using
-    dist_map_le (Q.map fun z => freeTrials C z j) (law G.questions α) Prod.snd
 
 private theorem dist_actual_pair_rest_anchored_le (Q : PMF Transcript) (j : Free) :
     let F := Q.map fun z => ((freeTrials C z j).2, restTranscript C j z)
@@ -471,12 +472,9 @@ theorem sum_dist_anchorRest_marginal_le (S : RepeatedStrategy)
       refine Finset.sum_le_sum fun j _ => ?_
       let F := Q.map fun z => ((freeTrials C z j).2, restTranscript C j z)
       have h := dist_map_le F (questionsAndAnchoredRest G α C Q j) Prod.snd
-      have hmap : (questionsAndAnchoredRest G α C Q j).map Prod.snd =
-          restGivenPair C Q j (none, none) := by
-        simp only [questionsAndAnchoredRest, PMF.map_bind, PMF.map_comp, Function.comp_def,
-          PMF.bind_const]
-        exact PMF.map_id _
-      rw [hmap, show F.map Prod.snd = Q.map (restTranscript C j) from PMF.map_comp _ _ _] at h
+      rw [show (questionsAndAnchoredRest G α C Q j).map Prod.snd =
+            restGivenPair C Q j (none, none) from map_snd_bind_pair_const _ _,
+        show F.map Prod.snd = Q.map (restTranscript C j) from PMF.map_comp _ _ _] at h
       exact h.trans (dist_actual_pair_rest_anchored_le G α C Q j)
     _ ≤ _ := by
       rw [Finset.sum_add_distrib, mul_add]
@@ -611,9 +609,7 @@ theorem sum_dist_trial_rest_independent_given_wins (S : RepeatedStrategy)
       simp only [dist_comm _ K₀]
       rfl
     have hR : J.map Prod.snd = R := PMF.map_comp _ _ _
-    have hT₀ : T₀.map Prod.snd = K₀ := by
-      simp only [T₀, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-      exact PMF.map_id K₀
+    have hT₀ : T₀.map Prod.snd = K₀ := map_snd_bind_pair_const _ _
     have hlast : dist T₀ U ≤ dist J T₀ := by
       change dist (μ.bind _) (μ.bind _) ≤ _
       rw [dist_bind_pair, ← Finset.sum_mul, sum_toReal, one_mul]

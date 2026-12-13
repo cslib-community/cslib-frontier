@@ -7,10 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 import CslibFrontier.Probability.PMF.AnchorPair
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Mean error of the prepared state for anchored repetition
@@ -112,26 +113,25 @@ theorem norm_preparedCheckedVector (S : RepeatedStrategy) (j : Free)
 /-- The mean distance between the prepared and actual normalized states over independent
 prior questions and the winning two-anchor remaining transcript. The first two unitaries
 depend only on the question of the player that applies them and on the shared transcript. -/
-theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (e : Fin m ≃ Free)
-    (VA : Fin m → Label → Option X → Matrix ι ι ℂ)
-    (VB VAB : Fin m → Label → Option Y → Matrix κ κ ℂ) (i : Fin m)
-    (hVA : ∀ t x, VA i t x ∈ unitaryGroup ι ℂ)
-    (hVB : ∀ t y, VB i t y ∈ unitaryGroup κ ℂ)
-    (hVAB : ∀ t y, VAB i t y ∈ unitaryGroup κ ℂ)
+theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (j : Free)
+    (VA : Label → Option X → Matrix ι ι ℂ)
+    (VB VAB : Label → Option Y → Matrix κ κ ℂ)
+    (hVA : ∀ t x, VA t x ∈ unitaryGroup ι ℂ)
+    (hVB : ∀ t y, VB t y ∈ unitaryGroup κ ℂ)
+    (hVAB : ∀ t y, VAB t y ∈ unitaryGroup κ ℂ)
     (hα : 0 < (α : ℝ)) {p τ η : ℝ}
-    (hwin : ∃ r ∈ winsOnRest G α C (e i), r ∈ (restKernel G α C S (e i) (none, none)).support) :
-    let j := e i
+    (hwin : ∃ r ∈ winsOnRest G α C j, r ∈ (restKernel G α C S j (none, none)).support) :
     let R := (restKernel G α C S j (none, none)).filter (winsOnRest G α C j) hwin
     AnchorNormalizationAt C G α S j p η →
-    AnchorAlignmentOnRestAt C G α S e VA VB VAB i R τ →
+    AnchorAlignmentOnRestAt C G α S j VA VB VAB R τ →
     anchoredPairRestScore C G α j R (fun q r =>
       ‖preparedCheckedVector G α C S j r
-        (VA i (restoreCheckedTranscript C j r (.inr none)) q.1)
-        (VB i (restoreCheckedTranscript C j r (.inl none)) q.2) -
+        (VA (restoreCheckedTranscript C j r (.inr none)) q.1)
+        (VB (restoreCheckedTranscript C j r (.inl none)) q.2) -
         NormedSpace.normalize (checkedVectorGivenRest G α C S j (restQuestions C j r)
           q (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers))‖) ≤
       anchorPreparationErrorBound α τ η := by
-  intro j R hNorm hAlign
+  intro R hNorm hAlign
   let score := anchoredPairRestScore C G α j R
   let φ (q : PairQ) (r : Rest j) := checkedVectorGivenRest G α C S j (restQuestions C j r)
     q (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers)
@@ -142,9 +142,9 @@ theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (e : Fin m �
     checkedVectorGivenAlice G α C S j (tA r).1 x (Prod.fst ∘ r.answers) (Prod.snd ∘ r.answers)
   let d (q : PairQ) (r : Rest j) := |1 - ‖φ q r‖ / ‖φ (none, none) r‖|
   let dN (q : PairQ) (r : Rest j) := |1 - ‖φN q r‖ / ‖φ (none, none) r‖|
-  let U (q : PairQ) (r : Rest j) := VA i (tA r) q.1
-  let V (q : PairQ) (r : Rest j) := VB i (restoreCheckedTranscript C j r (.inl none)) q.2
-  let W (q : PairQ) (r : Rest j) := VAB i (restoreCheckedTranscript C j r (.inl q.1)) q.2
+  let U (q : PairQ) (r : Rest j) := VA (tA r) q.1
+  let V (q : PairQ) (r : Rest j) := VB (restoreCheckedTranscript C j r (.inl none)) q.2
+  let W (q : PairQ) (r : Rest j) := VAB (restoreCheckedTranscript C j r (.inl q.1)) q.2
   let errA q r := localUnitaryError (U q r) (φA none r) (φA q.1 r)
   let errB q r := localUnitaryError (V q r) (φ (none, none) r) (φ (none, q.2) r)
   let errN q r := localUnitaryError (W q r) (φN q r) (φN (q.1, none) r)
@@ -177,10 +177,14 @@ theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (e : Fin m �
     exact hn
   have hscore (f : PairQ → Rest j → ℝ) :
       score f = weightedAnchorRestScore G α C S j f / anchorWinProbability G α C S j := by
-    have h := weightedAnchorRestScore_div_winMass G α C S j hwin f
+    have hp : 0 < anchorWinProbability G α C S j :=
+      (toOuterMeasure_toReal_pos_iff _ _).mpr hwin
+    have h := weightedAnchorRestScore_eq_winMass_mul G α C S j hwin f
     dsimp only [score, anchoredPairRestScore]
     dsimp only at h
-    rw [TwoProverGame.anchored_questions, ← map_snd_law G.questions α, ← h]
+    rw [TwoProverGame.anchored_questions, ← map_snd_law G.questions α, eq_div_iff hp.ne',
+      mul_comm]
+    exact h.symm
   have hd : score (fun q r => (d q r) ^ 2) ≤ η := by
     rw [hscore]
     simpa only [d, φ, sq_abs, restNormalizationRatioLoss] using hNorm.2.2.1
@@ -280,7 +284,7 @@ theorem exists_good_prepared_state_coordinates [NeZero m]
   refine ⟨U, V, good, fun i r x => hVA i _ x, fun i r y => hVB i _ y, hprob, ?_⟩
   intro i hi
   obtain ⟨hn, hwin, ha⟩ := hgood i hi
-  exact ⟨hwin, mean_preparedCheckedVector_error_le G α C S e VA VB VAB i
+  exact ⟨hwin, mean_preparedCheckedVector_error_le G α C S (e i) (VA i) (VB i) (VAB i)
     (hVA i) (hVB i) (hVAB i) hα hwin hn ha⟩
 
 end Cslib.PCP.AnchoredDependency

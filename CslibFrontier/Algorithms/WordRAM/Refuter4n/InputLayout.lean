@@ -12,10 +12,7 @@ public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.TruthTable
-import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Tactic.UpdateSimp
@@ -97,7 +94,8 @@ statements.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_initCode`: charged decoding and initial-state
   construction.
 
-Supporting lemmas, not results: `init_encode_header` (the header of the input in the initial
+Supporting lemmas, not results: `length_encode` (the input length `3 + 3 * C.size`),
+`init_encode_header` (the header of the input in the initial
 data and zero past the input) and `fits_of_fitsWidth` (a linear bound in the name bound fits at an
 admitted width).
 -/
@@ -349,6 +347,13 @@ private theorem length_flatMap_triple (l : List LineWords) :
     (l.flatMap fun t => [t.tag, t.left, t.right]).length = 3 * l.length := by
   simp [List.length_flatMap, Nat.mul_comm]
 
+/-- Length of `encode C`: header `n, C.size`, `3 * C.size` line words, and output wire. -/
+theorem length_encode (C : Circuit (fullSignature 2 Bool) n 1) :
+    (encode C).length = 3 + 3 * C.size := by
+  simp only [encode_eq, List.length_append, List.length_cons, length_flatMap_triple,
+    (progWords_ok C.program).1, List.length_nil]
+  omega
+
 /-- **The header of the input in memory.** In the initial data of the input `encode C`: `n` in
 cell `1`, the number of lines in cell `2`, and zero from `4 + 3 C.size` on, for every number `r`
 of registers. -/
@@ -357,11 +362,9 @@ theorem init_encode_header {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
     (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 2 = C.size ∧
     ∀ a, 4 + 3 * C.size ≤ a →
       (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem a = 0 := by
-  have hf := length_flatMap_triple (progWords C.program)
-  rw [(progWords_ok C.program).1] at hf
   refine ⟨rfl, rfl, fun a ha => ?_⟩
   rw [show a = (a - 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ, List.getD_eq_default]
-  simp only [encode_eq, List.length_cons, List.length_append, hf, List.length_nil]
+  rw [length_encode]
   omega
 
 /-- **The lines of the input in memory.** In the initial data of the input `encode C`: the three
@@ -725,11 +728,9 @@ theorem inputFits_encode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw 
   have hE := workEnd_eq C
   have h32 := Nat.pow_le_pow_right (n := 2) two_pos hw5
   change workEnd C < 2 ^ w at hWE
-  have hl := (progWords_ok C.program).1
   refine ⟨?_, fun v hv => ?_⟩
   · change (encode C).length < 2 ^ w
-    simp only [encode_eq, List.length_append, List.length_cons, length_flatMap_triple, hl,
-      List.length_nil]
+    rw [length_encode]
     omega
   · change v < 2 ^ w
     simp only [encode_eq, List.mem_append, List.mem_cons, List.mem_flatMap,
