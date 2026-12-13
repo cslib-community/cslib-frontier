@@ -6217,6 +6217,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabBijecti
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
 public import CslibFrontier.DataStructure.PackedLane
 public import CslibFrontier.Computability.Circuit.Arithmetic.EvaluationTime
+public import CslibFrontier.Computability.Complexity.FineGrained.ContractionHardCore
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 public import CslibFrontier.Algorithms.WordRAM.DFS.Programs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.FourierMotzkin
@@ -12048,6 +12049,7 @@ public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Computability.Circuit.Boolean.ProductPhaseBilinear.PolygonConvexity
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Sparse
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
+public import CslibFrontier.Computability.Complexity.Problems.Graph.HardCore
 public import CslibFrontier.Computability.Complexity.Classes.CeqP.Collapse
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
 public import CslibFrontier.Crypto.Computational.ShoupComposition
