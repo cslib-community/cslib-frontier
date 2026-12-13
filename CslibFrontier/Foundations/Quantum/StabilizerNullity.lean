@@ -2071,19 +2071,19 @@ theorem scaled_sum_single_XY_mulVec_eq_self {N : ℕ} (i : Fin N)
       mul_assoc]
   have hcoef : (1 / (Real.sqrt 2 : ℂ)) * (1 + Complex.I * (signVal (!x i) : ℂ)) *
       (if x i then star zeta8 else zeta8) = 1 := by
-    have h2 : (Real.sqrt 2 : ℂ) ^ 2 = 2 := by
-      rw [sq, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
+    have h2 : (Real.sqrt 2 : ℂ) * (Real.sqrt 2 : ℂ) = 2 := by
+      rw [← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
       norm_num
     have hne : (Real.sqrt 2 : ℂ) ≠ 0 := by exact_mod_cast (Real.sqrt_pos.mpr two_pos).ne'
     cases x i
     · simp only [Bool.not_false, signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
         Bool.false_eq_true, ↓reduceIte, zeta8]
+      field_simp [hne]
+      linear_combination -Complex.I_sq - h2
     · simp only [Bool.not_true, signVal_false, Complex.ofReal_one, ↓reduceIte, zeta8,
         Complex.star_def, map_div₀, map_add, map_one, Complex.conj_I, Complex.conj_ofReal]
-    all_goals
       field_simp [hne]
-      rw [h2]
-      linear_combination -Complex.I_sq
+      linear_combination -Complex.I_sq - h2
   simp only [Pi.smul_apply, Pi.add_apply, smul_eq_mul, hXm, hYm, hratio x]
   calc (1 / (Real.sqrt 2 : ℂ)) *
           ((if x i then star zeta8 else zeta8) * ψ x +
