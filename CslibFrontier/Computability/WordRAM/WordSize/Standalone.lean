@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.Computability.WordRAM.MapOp

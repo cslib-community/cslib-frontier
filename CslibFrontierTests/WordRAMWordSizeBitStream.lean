@@ -8,8 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.WordRAM.WordSize.BitStream
-import CslibFrontier.Computability.WordRAM.MapOp
+import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
 
 /-!
 # Boundary and non-vacuity witnesses for `CslibFrontier.Computability.WordRAM.WordSize.BitStream`
