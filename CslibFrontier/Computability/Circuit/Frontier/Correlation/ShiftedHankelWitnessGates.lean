@@ -431,8 +431,7 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
   have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left ((Finset.sum_nonneg fun _ _ =>
     Nat.cast_nonneg _).trans ht) (by positivity)
   obtain ⟨c, heval, hf', hmulti, htotal⟩ := C.exists_eval_eq_multiarySize_size_le I
-  have hfan := hf' 2 hf
-  rw [← heval] at ht ⊢
+  have hfan := hf' 2 hf; rw [← heval] at ht ⊢
   let l := ⌊γ * m⌋₊; let k := m * b + (m + m - 1 + u)
   let q := m / 100000000 + 1
   obtain ⟨hk, hB, hN, hl, hlow, hu', ha⟩ := witness_row_setup hd hb hu rfl hγ he hmγ
@@ -447,7 +446,8 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
     with hbias | hcycle
   · have hdep : DependsOn (fun x : Fin N → Bool => x ∈ (∅ : Set _)) ∅ := fun _ _ _ => rfl
     have H := witness_unread_best ∅ ∅ hdep hγ.le hB hl
-      (by simpa using hhalf.trans (Nat.div_le_self _ _)) hhalf hsmall hsmall' hquadratic hsparseError
+      (by simpa using hhalf.trans (Nat.div_le_self _ _)) hhalf hsmall hsmall' hquadratic
+      hsparseError
     exact hbias.trans (by linarith only [H])
   by_cases hr : 5 * l * 2 ^ b ≤ (Fin.castAdd k ⁻¹' A.read)ᶜ.ncard
   · have H := witness_unread_best A.accepted A.read A.dependsOn_read hγ.le hB hl hr hhalf
