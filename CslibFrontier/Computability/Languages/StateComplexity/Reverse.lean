@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
+public import CslibFrontier.Computability.Languages.QuotientBy
 public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
 import Mathlib.GroupTheory.Perm.Closure
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State Complexity of Reversal and Quotients
@@ -191,33 +193,12 @@ namespace Language
 
 variable {α : Type u}
 
-/-- The left quotient `L \ M = {y | ∃ x ∈ L, x ++ y ∈ M}` of `M` by the language `L`. -/
-def leftQuotientBy (M L : Language α) : Language α :=
-  {y | ∃ x ∈ L, x ++ y ∈ M}
-
-/-- The right quotient `M / L = {y | ∃ x ∈ L, y ++ x ∈ M}` of `M` by the language `L`. -/
-def rightQuotientBy (M L : Language α) : Language α :=
-  {y | ∃ x ∈ L, y ++ x ∈ M}
-
 variable {L M : Language α}
-
-@[simp]
-theorem mem_leftQuotientBy {y : List α} : y ∈ M.leftQuotientBy L ↔ ∃ x ∈ L, x ++ y ∈ M :=
-  Iff.rfl
-
-@[simp]
-theorem mem_rightQuotientBy {y : List α} : y ∈ M.rightQuotientBy L ↔ ∃ x ∈ L, y ++ x ∈ M :=
-  Iff.rfl
 
 theorem leftQuotient_rightQuotientBy (z : List α) :
     (M.rightQuotientBy L).leftQuotient z = (M.leftQuotient z).rightQuotientBy L := by
   ext y
   simp [List.append_assoc]
-
-@[simp]
-theorem rightQuotientBy_one : M.rightQuotientBy 1 = M := by
-  ext y
-  simp [Language.mem_one]
 
 /-- **State complexity of the right quotient** [Yu1997, §5.1, p. 97]: the right quotient of a
 language by an arbitrary language has at most the state complexity of the former. Since
@@ -321,20 +302,10 @@ open Language Equiv
 
 variable {α : Type u}
 
-private theorem add_mod_eq_pred_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
-    (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
-  rcases le_or_gt i' i with h | h
-  · rw [Nat.mod_eq_of_lt (by omega)]
-    omega
-  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    omega
-
-private theorem pos_of_two_le {n : ℕ} (hn : 2 ≤ n) : 0 < n := by omega
-
 private theorem pred_lt_of_two_le {n : ℕ} (hn : 2 ≤ n) : n - 1 < n := by omega
 
 /-- The state `0`. -/
-private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, pos_of_two_le hn⟩
+private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, Nat.zero_lt_of_lt hn⟩
 
 /-- The state `n - 1`. -/
 private def last {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨n - 1, pred_lt_of_two_le hn⟩
@@ -382,7 +353,7 @@ private theorem replicate_mem_acceptsFrom_iff (p q : Fin n) :
   rw [mem_acceptsFrom]
   change _ = last hn ↔ _
   rw [Fin.ext_iff, val_evalFrom_replicate_a, Fin.ext_iff]
-  exact add_mod_eq_pred_iff p.isLt q.isLt
+  exact Nat.add_sub_one_sub_mod_eq_sub_one_iff p.isLt q.isLt
 
 private theorem eval_replicate_a (q : Fin n) :
     (dfa a b hn).eval (List.replicate q.val a) = q := Fin.ext <| by
@@ -646,14 +617,10 @@ theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab
   classical
   rcases Nat.lt_or_ge n 2 with h1 | h2
   · obtain rfl : n = 1 := by omega
-    have hle := stateComplexity_le_of_forall_exists (L := (⊤ : Language α))
-      (fun _ : Unit => ⊤) fun x => ⟨(), by ext; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
-    have htop : (⊤ : Language α).stateComplexity = 1 :=
-      le_antisymm (by simpa using hle) (one_le_stateComplexity _)
     have hq : (⊤ : Language α).leftQuotientBy ⊤ = ⊤ := by
       ext y
       exact ⟨fun _ => trivial, fun _ => ⟨[], trivial, trivial⟩⟩
-    exact ⟨⊤, ⊤, by rw [htop]; rfl, by rw [hq, htop]; rfl⟩
+    exact ⟨⊤, ⊤, by rw [stateComplexity_top]; rfl, by rw [hq, stateComplexity_top]; rfl⟩
   exact ⟨⊤, (dfa a b h2).accepts, stateComplexity_dfa,
     stateComplexity_leftQuotientBy_dfa hab hca hcb⟩
 
