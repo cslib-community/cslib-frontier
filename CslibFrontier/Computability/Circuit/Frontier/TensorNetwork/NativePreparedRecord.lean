@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.CopyExact
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.CopyExact
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Write a prepared source record and its selected word
@@ -56,47 +58,6 @@ def code : Code .exact 14 := .seq prepare (ArrayCopy.exactProgram.rename bank)
     (mem : ℕ → ℕ) : Data 14 :=
   ⟨![input, 0, 0, 0, 0, 0, 0, slotId, slotBase, recordId, count, start, size, 0], mem⟩
 
-private def opened (mem : ℕ → ℕ) (row source destination size : ℕ) : ℕ → ℕ :=
-  Function.update
-    (Function.update (Function.update mem row source) (row + 1) destination) (row + 2) size
-
-private theorem prepare_exec {w slotId slotBase recordId count start size input width : ℕ}
-    (mem : ℕ → ℕ) (widthAt : mem (slotBase + slotId * 6 + 5) = width)
-    (scratchFit : Fits w (slotBase + slotId * 6 + 5))
-    (rowFit : Fits w (3 * recordId + 2)) (oneSix : Fits w 6)
-    (outputFit : Fits w (3 * count + start + size)) :
-    ∃ y, ExecWithin w prepare (initial slotId slotBase recordId count start size input mem) y 17 ∧
-      (y.comap bank).regs src = input ∧ (y.comap bank).regs dst = 3 * count + start ∧
-      (y.comap bank).regs len = width ∧
-      y.mem = opened mem (3 * recordId) (3 * count + start) (3 * count + start + size) width := by
-  have slotOffset := scratchFit.of_le (show slotId * 6 ≤ slotBase + slotId * 6 + 5 by omega)
-  have slotRow := scratchFit.of_le (show slotBase + slotId * 6 ≤ slotBase + slotId * 6 + 5 by omega)
-  have rowStart := rowFit.of_le (show recordId * 3 ≤ 3 * recordId + 2 by omega)
-  have rowNext := rowFit.of_le (show recordId * 3 + 1 ≤ 3 * recordId + 2 by omega)
-  have rowEnd : Fits w (recordId * 3 + 1 + 1) := rowFit.of_le (by omega)
-  have tableFit := outputFit.of_le (show count * 3 ≤ 3 * count + start + size by omega)
-  have sourceFit := outputFit.of_le (show count * 3 + start ≤ 3 * count + start + size by omega)
-  have outputFit' : Fits w (count * 3 + start + size) := outputFit.of_le (by omega)
-  have one := oneSix.of_le (by decide : 1 ≤ 6)
-  have three := oneSix.of_le (by decide : 3 ≤ 6)
-  have five := oneSix.of_le (by decide : 5 ≤ 6)
-  let x := initial slotId slotBase recordId count start size input mem
-  have ix : x.regs slot = slotId := rfl
-  have slotPtr : x.regs slots = slotBase := rfl
-  have ri : x.regs record = recordId := rfl
-  have rc : x.regs records = count := rfl
-  have off : x.regs offset = start := rfl
-  have ex : x.regs extent = size := rfl
-  have read : x.mem (slotBase + slotId * 6 + 5) = width := widthAt
-  change ∃ y, ExecWithin w prepare x y 17 ∧ _
-  apply WP.exists_execWithin
-  wram_exec [prepare, ix, slotPtr, ri, rc, off, ex, read, one, three, five, oneSix,
-    slotOffset, slotRow, scratchFit, rowStart, rowNext, rowEnd, tableFit, sourceFit, outputFit']
-  rw [show recordId * 3 = 3 * recordId by omega, show count * 3 = 3 * count by omega]
-  refine ⟨rfl, rfl, rfl, ?_⟩
-  simp only [opened, Data.write_mem, Data.set_mem, Nat.add_assoc, Nat.reduceAdd]
-  rfl
-
 /-- Exact record words, bit copy, memory frame and native clock with a dirty exterior. -/
 theorem exec {w slotId slotBase count start size input width : ℕ} (i : Fin count)
     (mem : ℕ → ℕ) (widthAt : mem (slotBase + slotId * 6 + 5) = width)
@@ -116,47 +77,26 @@ theorem exec {w slotId slotBase count start size input width : ℕ} (i : Fin cou
   have six : Fits w 6 := (show Fits 3 6 by decide).mono
     (scratchFit.lt_of_pow_le (k := 2) (by omega))
   have early : rowStart + 3 ≤ source := by
-    have hi := i.isLt
-    dsimp only [rowStart, source]
+    unfold rowStart source
     omega
-  have fitRow : Fits w (rowStart + 2) := outputFit.of_le (by
-    change rowStart + 2 ≤ source + size
-    omega)
-  have fitDest : Fits w (source + width) := inputFit.of_le (by unfold source; omega)
-  obtain ⟨pre, emit, hs, hd, hw, hp⟩ :=
-    prepare_exec (input := input) mem widthAt scratchFit fitRow six outputFit
-  let inp := pre.comap bank
-  obtain ⟨a, copied, hm, _⟩ := ArrayCopy.exec_exact_with_registers inp
-    (six.of_le (by decide : 1 ≤ 6))
-    (by simpa only [inp, hs, hw] using inputFit)
-    (by simpa only [inp, hd, hw] using fitDest)
-    (Or.inr (Or.inl (by simpa only [inp, hs, hd, hw] using before)))
-  let y := a.extend bank pre
-  have run : ExecWithin w (ArrayCopy.exactProgram.rename bank) pre y (7 * width + 4) := by
-    simpa only [inp, hw] using ExecWithin.rename (Fin.castAdd_injective 7 7) copied
-  have image : y.mem = copyPrefix (opened mem rowStart source (source + size) width)
-      input source width := by
-    change a.mem = _
-    simpa only [inp, Data.comap_mem, hp, hs, hd, hw] using hm
-  have outsideRow (j : ℕ) (outside : j < rowStart ∨ rowStart + 3 ≤ j) :
-      opened mem rowStart source (source + size) width j = mem j := by
-    rw [opened, Function.update_of_ne (show j ≠ rowStart + 2 by omega),
-      Function.update_of_ne (show j ≠ rowStart + 1 by omega),
-      Function.update_of_ne (show j ≠ rowStart by omega)]
-  refine ⟨y, (emit.seq run).mono (by omega), ?_, ?_, ?_, ?_, ?_⟩
-  · rw [image, copyPrefix_outside (by omega : ¬(source ≤ rowStart ∧ rowStart < source + width))]
-    simp [opened]
-  · rw [image, copyPrefix_outside
-      (by omega : ¬(source ≤ rowStart + 1 ∧ rowStart + 1 < source + width))]
-    simp [opened]
-  · rw [image, copyPrefix_outside
-      (by omega : ¬(source ≤ rowStart + 2 ∧ rowStart + 2 < source + width))]
-    simp [opened]
+  wram_exec [code, prepare, initial, slot, slots, record, records, offset, extent,
+    Matrix.cons_val, widthAt, Nat.mul_comm count 3, Nat.mul_comm i.val 3]
+  wram_call (ArrayCopy.exec_exact_with_registers (w := w)) renamed
+    with y ⟨⟨image, -, -, -⟩, -⟩
+  case hs => exact inputFit
+  case hdisj => exact Or.inr (Or.inl before)
+  wram_simp [initial] at image ⊢
+  change y.mem = copyPrefix
+    (Function.update (Function.update (Function.update mem rowStart source)
+      (rowStart + 1) (source + size)) (rowStart + 2) width) input source width at image
+  rw [image]
+  simp (disch := omega) only [copyPrefix_outside]
+  refine ⟨le_rfl, by update_simp, by update_simp, by update_simp, ?_, ?_⟩
   · intro j
-    rw [image, copyPrefix_read j.isLt]
-    exact outsideRow _ (Or.inr (by omega))
+    rw [copyPrefix_read j.isLt]
+    update_simp
   · intro q rowOutside fieldOutside
-    rw [image, copyPrefix_outside (by omega : ¬(source ≤ q ∧ q < source + width))]
-    exact outsideRow _ rowOutside
+    rw [copyPrefix_outside (by omega : ¬(source ≤ q ∧ q < source + width))]
+    update_simp
 
 end Cslib.Circuits.Frontier.ShrinkPacking.NativePreparedRecord
