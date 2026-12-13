@@ -283,7 +283,7 @@ example :
       (1 / 2 ^ 4 : ℝ≥0) + (1 / schnorrGroups.order d23 : ℝ≥0) + (1 / 2 ^ 3 : ℝ≥0) ∧
     (1 / 2 ^ 4 : ℝ≥0) + (1 / schnorrGroups.order d23 : ℝ≥0) + (1 / 2 ^ 3 : ℝ≥0) < 1 := by
   refine ⟨schnorrGroups.succProbability_knownWitnessPreSigEufCmaGame_zeroQuery_le
-    (fun _ => d23) 4 3 (by decide) (fun _ => pure ([], [], [], []))
+    4 d23 3 (by decide) (fun _ => pure ([], [], [], []))
     (fun _ => .pure _ 0), ?_⟩
   have hord : schnorrGroups.order d23 = 11 := by decide
   rw [hord]
