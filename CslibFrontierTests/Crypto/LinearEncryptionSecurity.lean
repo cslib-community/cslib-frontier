@@ -7,8 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
-import CslibFrontier.Crypto.Computational.LinearEncryption.Scheme
+public import CslibFrontier.Crypto.Computational.LinearEncryption.Concrete
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
@@ -16,8 +15,9 @@ import Mathlib.Tactic.NormNum.Prime
 # Tests for Decision Linear (`DLIN`) and Boneh–Boyen–Shacham Linear Encryption
 
 Concrete arithmetic, homomorphic addition, and negative checks over `primeFields` (`ZMod 7`),
-together with constant-group nonvacuity for `DLIN` (`not_dlin_const`) and the exact
-`dlinZeroTest` advantage witness on `ZMod 7`.
+together with constant-group nonvacuity for `DLIN` (`not_dlin_const`), the exact `dlinZeroTest`
+advantage witness on `ZMod 7`, and concrete finite-control `< 1` regimes, transfers, and
+constant-group breaks for `LinearEncryption.Concrete`.
 -/
 
 public section
@@ -89,5 +89,103 @@ example (n : ℕ) :
   rw [hord, ← NNReal.coe_inj]
   push_cast [show (1 : ℝ≥0) ≤ 7 by norm_num]
   norm_num
+
+/-! ### Finite-control `< 1` slack bounds, transfers, and concrete refutations -/
+
+private noncomputable def d11 : primeFields.Desc := ⟨11, by norm_num⟩
+
+example : linearEncryptionSlack primeFields (fun _ => d11) 5 < 1 :=
+  linearEncryptionSlack_lt_one primeFields (fun _ => d11) (by decide) (by decide)
+
+example : 1 ≤ linearEncryptionSlack primeFields (fun _ => d7) 5 :=
+  one_le_linearEncryptionSlack_of_order_le_seven primeFields (fun _ => d7) (by decide)
+
+example :
+    (22 : ℝ≥0) / 2 ^ 6 + 7 / (primeFields.order d11 : ℝ≥0) < 1 :=
+  linearEncryptionDDHSlack_lt_one primeFields (fun _ => d11) (by decide) (by decide)
+
+example (n : ℕ) :
+    ¬ Game.IndistinguishableWithin (dlinRealGame primeFields (fun _ => PMF.pure d7))
+        (dlinRandomGame primeFields (fun _ => PMF.pure d7)) (WithinDLINControl primeFields)
+        (fun _ _ => (1 : ℝ≥0) / 100) := by
+  refine not_dlin_controlWithin_const primeFields d7 n fun _ _ => ?_
+  have hord : primeFields.order d7 = 7 := rfl
+  rw [hord, ← NNReal.coe_lt_coe]
+  push_cast [show (1 : ℝ≥0) ≤ 7 by norm_num]
+  norm_num
+
+example :
+    (15 : ℝ≥0) / 3136 ≤
+      Encryption.advantage
+        (Encryption.game (linearKeyGenProb primeFields fun _ => d7)
+          (linearBitEncryptProb primeFields fun _ => d7)
+          (linearZeroCiphertextAdv primeFields fun _ => d7)) 7 := by
+  have hge := advantage_game_linearBit_zeroCiphertextAdv_ge primeFields (fun _ => d7) 7
+  have hord : primeFields.order d7 = 7 := rfl
+  rw [hord] at hge
+  refine le_trans (le_tsub_of_add_le_right (NNReal.coe_le_coe.mp ?_)) hge
+  push_cast
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary m => ProbComp.eval
+          (Encryption.game (linearKeyGenProb primeFields fun _ => d7)
+            (linearBitEncryptProb primeFields fun _ => d7) adversary false m))
+        (fun adversary m => ProbComp.eval
+          (Encryption.game (linearKeyGenProb primeFields fun _ => d7)
+            (linearBitEncryptProb primeFields fun _ => d7) adversary true m))
+        (Encryption.WithinStageControl encBool) (fun _ _ => (1 : ℝ≥0) / 250) := by
+  refine not_indcpaControlWithin_linearBit_const primeFields d7 7 fun _ _ _ => ?_
+  have hord : primeFields.order d7 = 7 := rfl
+  rw [hord]
+  have h15 : (15 : ℝ≥0) / 3136 ≤ (7 : ℝ≥0)⁻¹ ^ 2 - 2 / 2 ^ 7 :=
+    le_tsub_of_add_le_right (NNReal.coe_le_coe.mp (by push_cast; norm_num))
+  exact (NNReal.coe_lt_coe.mp (by push_cast; norm_num) : (1 : ℝ≥0) / 250 < 15 / 3136).trans_le h15
+
+example :
+    ¬ Encryption.INDCPA (linearKeyGenProb primeFields fun _ => d7)
+        (linearBitEncryptProb primeFields fun _ => d7) ∧
+      ¬ Encryption.WordINDCPA (linearKeyGenProb primeFields fun _ => d7)
+        (linearWordEncryptProb primeFields fun _ => d7) :=
+  ⟨not_indcpa_linearBit_const primeFields d7, not_wordINDCPA_linearWord_const primeFields d7⟩
+
+example (F : PrimeOrderGroupFamily) {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {valid : ℕ → List Bool → Msg → Msg → Bool}
+    {encodeMsg : F.Desc → Msg → List Bool} (d : ℕ → F.Desc) {maxLen : ℕ → ℕ}
+    {εDDH εDLIN : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    {εUpTo : ℕ → Probability.StageControlBudget → ℝ≥0}
+    (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
+      (Encryption.encChallengePairInput encMsg) encBool)
+    (hsound : ∀ n (u v h : F.Carrier (d n)) m₀ m₁,
+      valid n (encodeLinearPublicKey F (d n) u v h) m₀ m₁ = true →
+        (∃ x₀ : F.Carrier (d n), encodeMsg (d n) m₀ = F.encode (d n) x₀) ∧
+          (∃ x₁ : F.Carrier (d n), encodeMsg (d n) m₁ = F.encode (d n) x₁))
+    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
+      (encProd F.encDesc encMsg) encBits)
+    (hd : ComputableInPolyTime d encUnary F.encDesc)
+    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame fun n => PMF.pure (d n))
+      (F.ddhRandomGame fun n => PMF.pure (d n)) (F.WithinDDHControl) εDDH)
+    (hDLIN : Game.IndistinguishableWithin (dlinRealGame F fun n => PMF.pure (d n))
+      (dlinRandomGame F fun n => PMF.pure (d n)) (WithinDLINControl F) εDLIN)
+    (hUpTo : Game.IndistinguishableWithin (dlinRealGame F fun n => PMF.pure (d n))
+      (dlinRandomGame F fun n => PMF.pure (d n))
+      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo (encDLINInput F) encBool
+        maxLen n b fun x => D x.secParam x.groupParameters x.u x.v x.h x.t₁ x.t₂ x.t₃)
+      εUpTo)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => εDLIN n b) :
+    DLIN F (fun n => PMF.pure (d n)) ∧
+      Encryption.INDCPAOn valid encMsg (linearKeyGenProb F d)
+        (linearEncryptGroupProb F encodeMsg d) ∧
+      Encryption.WordINDCPAOracle (linearKeyGenProb F d) (linearWordEncryptProb F d) := by
+  have _ := dlinControlWithin_of_ddh hDDH
+  have _ := indcpaControlWithin_linearEncryption d hvalid hsound hencMsg hDLIN
+  have _ := indcpaControlWithin_upTo_linearEncryption d hvalid hsound hencMsg hUpTo
+  have _ := indcpaControlWithin_linearBitEncryptProb d hDLIN
+  have _ := indcpaControlWithin_linearEncryption_of_ddh d hvalid hsound hencMsg hDDH
+  exact ⟨dlin_of_controlWithin hDLIN hneg,
+    indcpaOn_linearEncryption_of_controlWithin hDLIN hneg hvalid hsound hencMsg,
+    (wordINDCPAOracle_linearWordEncryptProb_of_controlWithin hDLIN hneg hd).2.2⟩
 
 end CslibFrontierTests.Crypto.LinearEncryptionSecurity
