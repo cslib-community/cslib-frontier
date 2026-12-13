@@ -628,7 +628,7 @@ with `c` and logs `(y, t)`; an invalid call returns `none`. -/
 
 /-- A candidate at a point programmed by a valid prove call is not fresh once that call's pair is
 logged. -/
-theorem rejectsProgrammed [DecidableEq Y] [DecidableEq T] {S W : Type}
+private theorem rejectsProgrammed [DecidableEq Y] [DecidableEq T] {S W : Type}
     (P : SigmaProtocol W Y T C Z) (valid : X → Y → Bool) (fallback : S)
     (simEval : S → ∀ x y, valid x y = true → T × C × Z) (admissible : Y → Bool) :
     ForkingReduction.RejectsProgrammed (signer valid fallback simEval) (check P admissible) := by
@@ -804,7 +804,7 @@ theorem succProbability_fiatShamirNIZKPokGame_le [DecidableEq Y] [DecidableEq T]
 fallback value on failed forks, a step like `succProbability_fiatShamirNIZKPokGame_le`, with no
 efficiency claim for the extractor (#5293): averaging over `(x, y) ← keyGen`, a cheating prover
 making at most `Qro` hash calls yields a `oneWayGame` adversary via `fiatShamirNIZKExtract`. -/
-theorem succProbability_fiatShamirNIZKPokKeyGen_le_with [DecidableEq Y] [DecidableEq T] [Fintype C]
+theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] [DecidableEq C] {P : SigmaProtocol X Y T C Z}
     {keyGen : PMF (X × Y)} {R : X → Y → Prop} [∀ x y, Decidable (R x y)]
     {extract : Y → T → C → Z → C → Z → X}
@@ -847,25 +847,6 @@ theorem succProbability_fiatShamirNIZKPokKeyGen_le_with [DecidableEq Y] [Decidab
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
   push_cast at h ⊢
   linarith [ENNReal.toReal_zero]
-
-/-- Concrete extraction bound against a key generator (`oneWayGame` form), a step like
-`succProbability_fiatShamirNIZKPokGame_le`, with no efficiency claim for the extractor (#5293):
-averaging over `(x, y) ← keyGen`, a cheating prover making at most `Qro` hash calls yields a
-`oneWayGame` adversary via `fiatShamirNIZKExtract`. -/
-theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq T] [Fintype C]
-    [Nonempty C] [DecidableEq C] [Nonempty X] {P : SigmaProtocol X Y T C Z}
-    {keyGen : PMF (X × Y)} {R : X → Y → Prop} [∀ x y, Decidable (R x y)]
-    {extract : Y → T → C → Z → C → Z → X}
-    (hsound : P.SpecialSoundOn keyGen R extract)
-    (A : NIZKProver Y T C Z) {Qro : ℕ}
-    (hQro : ∀ y s, IsQueryBounded (A.prove y s) Qro) :
-    (Game.succProbability (keyGen.bind fun (_, y) => fiatShamirNIZKPokGame P A y) : ℝ) ≤
-      (Qro + 1) / Fintype.card C +
-        √((Qro + 1) * Game.succProbability
-          (oneWayGame keyGen R fun y =>
-            (fiatShamirNIZKExtract P extract A Qro y).map
-              (fun w => w.getD (Classical.arbitrary X)))) :=
-  succProbability_fiatShamirNIZKPokKeyGen_le_with hsound (Classical.arbitrary X) A hQro
 
 private theorem succProbability_bind_pure_eq_zero {α : Type} (μ : PMF α) (p : α → Bool)
     (hfalse : ∀ a, p a = false) :
