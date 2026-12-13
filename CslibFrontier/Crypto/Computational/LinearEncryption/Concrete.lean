@@ -697,7 +697,6 @@ private theorem succProbability_linearBit_zeroCiphertextAdv_true
         (game (linearKeyGenProb F d) (linearBitEncryptProb F d)
           (linearZeroCiphertextAdv F d) true n)) := by
   let q := F.order (d n)
-  let g := F.generator (d n)
   let unifPair : Game :=
     (PMF.uniformOfFintype (ZMod q)).bind fun α =>
       (PMF.uniformOfFintype (ZMod q)).bind fun β => PMF.pure (decide (α = 0 ∧ β = 0))
