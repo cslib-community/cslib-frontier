@@ -208,14 +208,14 @@ private def sampleMax : MaxInstance where
   two_le_length := by decide
   pos i := by fin_cases i <;> decide
   maxIdx := 1
-  strict_max j hj := by fin_cases j <;> simp_all
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
 
 private def sampleBoundedMax : BoundedMaxInstance 5 where
   entries := [2, 5, 1]
   two_le_length := by decide
   pos i := by fin_cases i <;> decide
   maxIdx := 1
-  strict_max j hj := by fin_cases j <;> simp_all
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
   le_bound i := by fin_cases i <;> decide
 
 example : maxIndexFun sampleMax = 1 := rfl

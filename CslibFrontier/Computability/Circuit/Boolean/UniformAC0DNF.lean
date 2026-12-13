@@ -235,7 +235,7 @@ private theorem computableInLogSpace_dnfOrRow (M : ℕ → ℕ)
           (encProd encUnary encUnary) encUnary := by logspace
       exact h))).congr_fun fun N => List.ext_getElem (by simp) fun j hj₁ _ => by
       have hj : j < M N := by simpa using hj₁
-      simp [hj]
+      simp
   have horOp : ComputableInLogSpace (fun N => Unbounded.Op.or (M N)) encUnary Unbounded.encOp :=
     (show ComputableInLogSpace (fun N : ℕ => 2 * M N + 2) encUnary encUnary by logspace).congr
       fun _ => rfl
@@ -309,7 +309,7 @@ theorem mem_LogspaceUniformAC_zero_of_dnf_range (L : Language Bool) (M : ℕ →
     (ComputableInLogSpace.map_range .unary hM hcode).congr_fun fun N =>
       List.ext_getElem (by simp) fun j hj₁ hj₂ => by
         have hj : j < M N := by simpa using hj₁
-        simp [hj, act', lits', Unbounded.dnfClauseRow]
+        simp [act', lits', Unbounded.dnfClauseRow]
   have hout : ComputableInLogSpace (fun N => [N + N + M N]) encUnary (encList encNat) :=
     ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary (by
       have h : ComputableInLogSpace (fun N : ℕ => N + N + M N) encUnary encUnary := by logspace
@@ -350,7 +350,8 @@ private theorem delimit_encUnary (j : ℕ) :
       show 2 * (j + 1) = (2 * j + 1) + 1 by omega, List.replicate_succ, List.replicate_succ]
     rfl
 
-private theorem ofFn_eq_encProd_encUnary_encBits_iff {N : ℕ} (x : BitString N) (j : ℕ)
+/-- Characterization of bitstrings encoding a pair `(j, w)` under `encProd encUnary encBits`. -/
+theorem ofFn_eq_encProd_encUnary_encBits_iff {N : ℕ} (x : BitString N) (j : ℕ)
     (w : List Bool) :
     List.ofFn x = encProd encUnary encBits (j, w) ↔
       ∃ hlen : 2 * j < N, (∀ r : Fin N, r.val < 2 * j → x r = true) ∧
@@ -636,9 +637,9 @@ theorem mem_LogspaceUniformAC_zero_unaryQuery (P : ℕ → ℕ → Bool)
   refine (ComputableInLogSpace.ite hcond (ComputableInLogSpace.pair hop hwires)
     (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_
   cases hc : active p.1 p.2 with
-  | false => simp [Unbounded.dnfClauseRow, hc]
+  | false => simp [Unbounded.dnfClauseRow]
   | true =>
-    simp only [Unbounded.dnfClauseRow, hc, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq,
+    simp only [Unbounded.dnfClauseRow, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq,
       true_and]
     refine List.ext_getElem (by simp) fun r hr₁ hr₂ => ?_
     simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
