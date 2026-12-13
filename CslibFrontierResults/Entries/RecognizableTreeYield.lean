@@ -19,10 +19,7 @@ register_result "context-free-eq-yield-recognizable-trees" where
   sources := [
     { paper := GecsegSteinby2015,
       theorem := "Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7",
-      locator := "arXiv:1509.06233v1, Def. 3.1.1 (p. 123), pp. 127–128" },
-    { paper := GecsegSteinby1997,
-      theorem := unverified,
-      locator := unverified }
+      locator := "arXiv:1509.06233v1, Def. 3.1.1 (p. 123), pp. 127–128" }
   ]
   theorems := [
     Cslib.Automata.Tree.isContextFree_iff_exists_isRegular_yield,
