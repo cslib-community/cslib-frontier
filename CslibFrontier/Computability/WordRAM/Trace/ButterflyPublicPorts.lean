@@ -24,6 +24,7 @@ This is the per-position address calculation for the routing step of
 ## Main definitions
 
 * `index` and `arcIndex` give the cursor-major vertex and arc numbers.
+* `code` computes the outgoing arcs and the interval of rows for a vertex.
 
 ## Main results
 
@@ -94,18 +95,13 @@ theorem exec {w h low : ℕ} (v : Position h) (x : Data 15) (h0 : x.regs 0 = h)
     simpa only [Nat.mul_comm L, pos] using Nat.mul_add_lt_mul_of_lt_of_lt k.isLt hl
   have big := Nat.le_mul_of_pos_left L hp
   have bigH := Nat.le_mul_of_pos_right h hL
-  have flipId : Fits w (pos + pos + 1) := by
-    change 2 * (h * L) ≤ _ at hports
-    unfold Fits
-    omega
+  change 2 * (h * L) ≤ _ at hports
+  have flipId : Fits w (pos + pos + 1) := by wram_omega
   have before (a : ℕ) (ha : a < L) : Fits w (next * L + a) := by
     apply fit
     simpa only [Nat.mul_comm L] using Nat.mul_add_lt_mul_of_lt_of_lt hn ha
   have hb : Fits w B := Nat.pow_lt_pow_right Nat.one_lt_two (by omega : low < w)
-  have hlane : Fits w L := by
-    change 2 * (h * L) ≤ _ at hports
-    unfold Fits
-    omega
+  have hlane : Fits w L := by wram_omega
   have hc := fit k.val (k.isLt.trans_le bigH)
   have hs := hlane.of_le (k.isLt.trans Nat.lt_two_pow_self).le
   have hnext := fit next (hn.trans_le bigH)
@@ -113,22 +109,19 @@ theorem exec {w h low : ℕ} (v : Position h) (x : Data 15) (h0 : x.regs 0 = h)
   have hfval := fit flipped (hxor.trans_le big)
   have hm := hlane.of_le (Nat.pow_lt_pow_right Nat.one_lt_two k.isLt).le
   have hstay := before l.val hl
-  have hbase := hstay.of_le (Nat.le_add_right _ _)
   have hflip := before flipped hxor
   have hrow : Fits w (l.val * B) := by
     apply (Nat.mul_lt_mul_of_pos_right hl hB).trans_le
     rw [show L * B = 2 ^ (h + low) from (pow_add ..).symm]
     exact Nat.pow_le_pow_right (by decide) hrows
-  have hstayId := flipId.of_le (Nat.le_succ _)
-  have hone := hlane.of_le hL
   have div : pos / L = k.val := by
     rw [show pos = L * k.val + l.val by rw [Nat.mul_comm L],
       Nat.mul_add_div hL, Nat.div_eq_of_lt hl, Nat.add_zero]
   have mod : pos % L = l.val := by simp [pos, Nat.mod_eq_of_lt hl]
   change x.regs 2 = pos at h2
   apply WP.Exact.exists_exec
-  wram_exec [code, h0, h1, h2, hone, Nat.shiftLeft_eq, L, B, pos, next, flipped, div, mod,
-    hb, hlane, hc, hs, hnext, hlval, hfval, hm, hbase, hstay, hflip, hrow, hstayId, flipId,
+  wram_exec [code, h0, h1, h2, Nat.shiftLeft_eq, L, B, pos, next, flipped, div, mod,
+    hb, hlane, hc, hs, hnext, hlval, hfval, hm, hstay, hflip, hrow, flipId,
     hp, hL]
   change (k.val * 2 ^ h + l.val) / 2 ^ h = k.val at div
   simp [target, across, arcIndex, index, Fin.val_add, Nat.add_mod_mod, div,
