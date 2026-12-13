@@ -686,10 +686,17 @@ unsafe def load (libDir : System.FilePath) :
       missing := missing.push mod
       continue
     let split ← (base.addExtension "private").pathExists
+    let server ← (base.addExtension "server").pathExists
+    unless split == server do
+      throw <| IO.userError s!"incomplete split module outputs for {base}"
     let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
       else #[base]
     let parts ← readModuleDataParts paths
     regions := regions ++ parts.map (·.2)
+    let some (exportedData, _) := parts[0]? |
+      throw <| IO.userError s!"cannot read {base}"
+    unless exportedData.isModule == split do
+      throw <| IO.userError s!"incomplete split module outputs for {base}"
     let some (data, _) := parts[if split then 2 else 0]? |
       throw <| IO.userError s!"cannot read {base}"
     let m := mod.toName
@@ -948,19 +955,80 @@ does not generate. -/
 partial def ownerOf (c : Name) : Name :=
   if isGenerated c && !c.getPrefix.isAnonymous then ownerOf c.getPrefix else c
 
+/-- Precomputed reverse-import and reverse-use indices for `importersOf` and `referrersOf`, built
+once across the modules reachable from the requested reductions so each constant's
+`getUsedConstants` is computed at most once instead of on every fixpoint pass. -/
+structure RefIndex where
+  directImporters : Std.HashMap Name (Array Name) := {}
+  ownedInMod : Std.HashMap Name (Array (Name × Name)) := {}
+  usedBy : Std.HashMap Name (Array (Name × Name)) := {}
+
+/-- Append `v` to `m[k]` in place, preserving linear ownership of the bucket array. -/
+private def pushBucket {α : Type} (m : Std.HashMap Name (Array α)) (k : Name) (v : α) :
+    Std.HashMap Name (Array α) :=
+  m.alter k fun
+    | some arr => some (arr.push v)
+    | none => some #[v]
+
+/-- Append `v` to `m[k]` unless it matches the last element already stored in that bucket. -/
+private def pushPairDedup (m : Std.HashMap Name (Array (Name × Name))) (k : Name)
+    (v : Name × Name) : Std.HashMap Name (Array (Name × Name)) :=
+  m.alter k fun
+    | some arr => some (if arr.back? == some v then arr else arr.push v)
+    | none => some #[v]
+
+/-- Direct reverse-import map: each module mapped to the scanned modules that directly import it. -/
+def directImportersOf (mods : Array (Name × ModuleData)) : Std.HashMap Name (Array Name) := Id.run do
+  let mut rev : Std.HashMap Name (Array Name) := {}
+  for (n, data) in mods do
+    for i in data.imports do
+      rev := pushBucket rev i.module n
+  return rev
+
 /-- The scanned modules that import `m`, directly or through other modules, and `m` itself: the
 only modules whose declarations can mention a declaration of `m`. -/
-def importersOf (mods : Array (Name × ModuleData)) (m : Name) : NameSet := Id.run do
-  let mut found : NameSet := ({} : NameSet).insert m
-  let mut changed := true
-  while changed do
-    changed := false
-    for (n, data) in mods do
-      if found.contains n then continue
-      if data.imports.any fun i => found.contains i.module then
+def importersOf (directImporters : Std.HashMap Name (Array Name)) (m : Name) :
+    Std.HashSet Name := Id.run do
+  let mut found : Std.HashSet Name := ({} : Std.HashSet Name).insert m
+  let mut stack := #[m]
+  while let some cur := stack.back? do
+    stack := stack.pop
+    for n in directImporters.getD cur #[] do
+      unless found.contains n do
         found := found.insert n
-        changed := true
+        stack := stack.push n
   return found
+
+/-- Build reverse-use and generated-owner indices once across `relevantModules`. Only uses of
+constants in `roots`, generated constants owned by a root, or private declarations of
+`relevantModules` are indexed, because `referrersOf` never follows any other constant. -/
+def buildRefIndex (mods : Array (Name × ModuleData))
+    (directImporters : Std.HashMap Name (Array Name))
+    (relevantModules roots : Std.HashSet Name) : RefIndex := Id.run do
+  let mut tracked : Std.HashSet Name := roots
+  let mut ownedInMod : Std.HashMap Name (Array (Name × Name)) := {}
+  for (m, data) in mods do
+    unless relevantModules.contains m do continue
+    for c in data.constants do
+      let o := ownerOf c.name
+      if o != c.name && roots.contains o then
+        ownedInMod := pushBucket ownedInMod o (m, c.name)
+        tracked := tracked.insert c.name
+      else if isPrivateName o then
+        tracked := tracked.insert c.name
+  let mut usedBy : Std.HashMap Name (Array (Name × Name)) := {}
+  for (m, data) in mods do
+    unless relevantModules.contains m do continue
+    for c in data.constants do
+      let entry := (c.name, m)
+      for u in c.type.getUsedConstants do
+        if tracked.contains u then
+          usedBy := pushPairDedup usedBy u entry
+      if let some v := c.value? (allowOpaque := true) then
+        for u in v.getUsedConstants do
+          if tracked.contains u then
+            usedBy := pushPairDedup usedBy u entry
+  return { directImporters, ownedInMod, usedBy }
 
 /-- The *referrers* of `r`, a declaration of the module `rm`: the public declarations other than
 `r` whose statement or proof mentions `r`, directly, through the declarations that Lean generates
@@ -969,34 +1037,28 @@ is one of `r`), or through private declarations, which are followed to the decla
 mention them. A mention through another public declaration does not count: that declaration is a
 referrer itself. Only `rm` and the modules that import it, directly or through other modules, are
 read. -/
-def referrersOf (mods : Array (Name × ModuleData)) (r : Name) (rm : Name) :
-    NameSet := Id.run do
-  let scope := importersOf mods rm
+def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
+  let scope := importersOf idx.directImporters rm
   -- The declarations a mention of which is a mention of `r`: `r`, the declarations it owns, and
   -- private declarations that mention one of these.
-  let mut targets : Array Name := #[r]
-  for (m, data) in mods do
-    if m == rm then
-      for c in data.constants do
-        if c.name != r && ownerOf c.name == r then targets := targets.push c.name
-  let mut seen : NameSet := targets.foldl (·.insert ·) {}
+  let mut stack : Array Name := #[r]
+  let mut seen : Std.HashSet Name := ({} : Std.HashSet Name).insert r
+  for (m, cName) in idx.ownedInMod.getD r #[] do
+    if m == rm && !seen.contains cName then
+      seen := seen.insert cName
+      stack := stack.push cName
   let mut found : NameSet := {}
-  let mut changed := true
-  while changed do
-    changed := false
-    for (m, data) in mods do
+  while let some target := stack.back? do
+    stack := stack.pop
+    for (cName, m) in idx.usedBy.getD target #[] do
       unless scope.contains m do continue
-      for c in data.constants do
-        if seen.contains c.name then continue
-        let used := c.type.getUsedConstants ++
-          ((c.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
-        unless targets.any used.contains do continue
-        seen := seen.insert c.name
-        let owner := ownerOf c.name
-        if owner == r || isPrivateName owner then
-          targets := targets.push c.name
-          changed := true
-        else found := found.insert owner
+      if seen.contains cName then continue
+      seen := seen.insert cName
+      let owner := ownerOf cName
+      if owner == r || isPrivateName owner then
+        stack := stack.push cName
+      else
+        found := found.insert owner
   return found
 
 /-- The constants of the scanned modules that the statement and proof of `h` use, directly or
@@ -1053,11 +1115,20 @@ def notConcrete (env : Env) (type : Expr) : Array String := Id.run do
 /-- The tags of a pinned consumer of an instance-scoped `via_certified_program` entry. -/
 def consumerTags : List String := ["headline", "concrete", "reduction"]
 
+/-- Resolve a declaration name that may be private in `mod`, or else public anywhere in `env`. -/
+def resolveInModule (env : Env) (s mod : String) : Option Name :=
+  let priv := mkPrivateNameCore mod.toName s.toName
+  if env.consts.contains priv then some priv
+  else
+    let pub := s.toName
+    if env.consts.contains pub then some pub else none
+
 /-- Verify a request `#[reduction, its module, program, certificate, equality, the equality's
 module, headline]` for a `via_certified_program` baseline entry (see the module docstring),
 followed, for an entry scoped to one instance, by `instance` and its pinned consumers as
 `tag:name`. `privateNames` holds the names of the private declarations without their prefix, used
-only to explain a failure; `mods` are the scanned modules; `witnessed` says whether a definition
+only to explain a failure; `scanned` are the scanned modules; `refIndex` holds the precomputed
+reverse-import and reverse-use indices; `witnessed` says whether a definition
 has an efficiency witness of its own. Being mentioned in a certified definition's body, which
 certifies a reduction as a `wrapper` (`certificate?`), does not count here: a generic wrapper of `R`
 run inside one certified program at one instance would otherwise need no entry, and a headline
@@ -1068,7 +1139,7 @@ outside its module], "defs": [{"n": definition among the referrers without a wit
 "m": its module}], "cdefs": [definitions among the referrers with one]}`, the last three for an
 instance-scoped request, where `at` says whether the headline's statement or only its proof mentions
 the program or the certificate. -/
-def checkVia (env : Env) (privateNames : NameSet) (mods : Array (Name × ModuleData))
+def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
     (witnessed : Name → Bool) (fields : Array String) : Json := Id.run do
   let result (problems : Array String) (at_ em : String) (modules absent : Array String)
       (refs : Array String := #[]) (defs : Array Json := #[]) (cdefs : Array String := #[]) :
@@ -1093,9 +1164,7 @@ def checkVia (env : Env) (privateNames : NameSet) (mods : Array (Name × ModuleD
   let public? (s : String) : Option Name :=
     let n := s.toName
     if env.consts.contains n then some n else none
-  let inModule? (s m : String) : Option Name :=
-    let n := mkPrivateNameCore m.toName s.toName
-    if env.consts.contains n then some n else public? s
+  let inModule? (s m : String) : Option Name := resolveInModule env s m
   let requests : Array (String × String × Option Name) := #[
     ("reduction", sr, inModule? sr rmod), ("program", sx, public? sx),
     ("certificate", sy, public? sy), ("equality", se, inModule? se emod),
@@ -1188,9 +1257,8 @@ def checkVia (env : Env) (privateNames : NameSet) (mods : Array (Name × ModuleD
   -- referring theorem other than the headline must be concrete; and the Python checker requires
   -- every uncertified referring definition to have a baseline entry.
   let rm := (env.moduleOf[r]?).getD rmod.toName
-  let refs := (referrersOf mods r rm).toArray.qsort Name.lt
+  let refs := (referrersOf refIndex r rm).toArray.qsort Name.lt
   let outside := refs.filter fun c => (env.moduleOf[c]?).all (· != rm)
-  let scanned : NameSet := mods.foldl (fun s (m, _) => s.insert m) {}
   let path := proofPath env scanned h
   let addModule (modules : Array String) (n : Name) : Array String :=
     match env.moduleOf[n]? with
@@ -1323,8 +1391,27 @@ unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
   unless requests.isEmpty do
     for (c, _) in env.consts do
       if isPrivateName c then privateNames := privateNames.insert (privateToUserName c)
+  -- Build reverse-import and reverse-use indices once across modules reachable from any
+  -- instance-scoped request.
+  let refIndex : RefIndex := Id.run do
+    let mut instTargets : Array (Name × Name) := #[]
+    for fields in requests do
+      if fields.size ≥ 8 && fields[7]? == some "instance" then
+        if let some r := resolveInModule env fields[0]! fields[1]! then
+          let rm := (env.moduleOf[r]?).getD fields[1]!.toName
+          instTargets := instTargets.push (r, rm)
+    if instTargets.isEmpty then return {}
+    let directImporters := directImportersOf mods
+    let mut relevantModules : Std.HashSet Name := {}
+    let mut roots : Std.HashSet Name := {}
+    for (r, rm) in instTargets do
+      roots := roots.insert r
+      for m in importersOf directImporters rm do
+        relevantModules := relevantModules.insert m
+    return buildRefIndex mods directImporters relevantModules roots
   for fields in requests do
-    stdout.putStrLn <| Json.compress <| checkVia env privateNames mods witnessed fields
+    stdout.putStrLn <| Json.compress <|
+      checkVia env privateNames scannedModules refIndex witnessed fields
   stdout.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
   if regions.isEmpty then stdout.flush

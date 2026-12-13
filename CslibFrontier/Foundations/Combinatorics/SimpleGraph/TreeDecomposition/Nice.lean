@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import Mathlib.Data.Finset.Sort
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.MinMax
 
 /-!
@@ -1515,12 +1516,9 @@ private theorem size_toNiceSubtreeCore_le (toList : Finset V → List V) (hs : L
         (br c).size + 1 ≤ (3 * R.width + 5) * subtreeNodes R c := by
       have _hlt := desc_measure_lt hc
       have ih := size_toNiceSubtreeCore_le toList hs R c
-      have h1 := (length_le_card_of_listSpec hs (R.bag i \ R.bag c)).trans
-        ((Finset.card_le_card Finset.sdiff_subset).trans (R.card_bag_le i))
-      have h2 := (length_le_card_of_listSpec hs (R.bag c \ R.bag i)).trans
-        ((Finset.card_le_card Finset.sdiff_subset).trans (R.card_bag_le c))
       simp only [br, niceStep, size_introduceChain, size_forgetChain]
-      omega
+      finset_card [length_le_card_of_listSpec hs (R.bag i \ R.bag c),
+        length_le_card_of_listSpec hs (R.bag c \ R.bag i), R.card_bag_le i, R.card_bag_le c]
     have hsum_sort : ((c₀ :: cs).map fun c => (br c).size).sum =
         ∑ c ∈ R.children i, (br c).size := by
       rw [← hcs, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.sort_eq]; rfl

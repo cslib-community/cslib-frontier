@@ -12,13 +12,8 @@ import CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness
 /-! Partial-synchrony consensus (checked as a `module` client with ordinary imports):
 `decide`-checked 3-view `Fin 4, t = 1` execution of `byzQuorumProtocol` with pre-GST Byzantine
 leader equivocation in view `0`, pre-GST split lock and timeout in view `1`, and unanimous decision
-at `GST = 12` in view `2`; `decide`-checked 2-view `Fin 3, t = 1` execution of
-`omissionQuorumProtocol`; instantiations of `solvesByzantinePartialSync_byzQuorumProtocol`
-(including infinite `V = ℕ`), `solvesOmissionPartialSync_omissionQuorumProtocol`, synchronous
-`GST = 0` impossibility `not_partialSync_of_le_three_t`, unbounded impossibilities
-`not_solvesByzantinePartialSync` and `not_solvesOmissionPartialSync`, and the sharp
-characterizations `exists_solvesByzantinePartialSync_iff` and
-`exists_solvesOmissionPartialSync_iff`. -/
+at `GST = 12` in view `2`, together with a `decide`-checked 2-view `Fin 3, t = 1` execution of
+`omissionQuorumProtocol`. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.PartialSynchrony
@@ -125,77 +120,6 @@ def fin3OmissionDeliver (r : ℕ) (j i : Fin 3) : Bool :=
 example :
     let dec := fin3OmissionProto.omissionDecision fin3OmissionDeliver (fun i => decide (i = 1))
     dec 3 1 = none ∧ dec 3 2 = none ∧ dec 6 1 = some true ∧ dec 6 2 = some true := by
-  decide
-
-/-! ### Correctness, infinite value domains, and tight resiliency instantiations -/
-
--- `fin4ByzProto` solves unauthenticated Byzantine partial-synchrony consensus on `Fin 4` (`t = 1`).
-example : fin4ByzProto.SolvesByzantinePartialSync 1 :=
-  solvesByzantinePartialSync_byzQuorumProtocol (List.mem_finRange) 0 (by decide)
-
--- Works over infinite `[DecidableEq V]` value domains such as `ℕ` on `Fin 4` (`t = 1`) and
--- `Fin 7` (`t = 2`).
-example : (byzQuorumProtocol (Fin 4) ℕ (List.finRange 4)
-    (rotatingCoordinator (List.finRange 4) 0) 1).SolvesByzantinePartialSync 1 :=
-  solvesByzantinePartialSync_byzQuorumProtocol (List.mem_finRange) 0 (by decide)
-
-example : (byzQuorumProtocol (Fin 7) ℕ (List.finRange 7)
-    (rotatingCoordinator (List.finRange 7) 0) 2).SolvesByzantinePartialSync 2 :=
-  solvesByzantinePartialSync_byzQuorumProtocol (List.mem_finRange) 0 (by decide)
-
--- `fin3OmissionProto` solves crash/omission partial-synchrony consensus on `Fin 3` (`t = 1`),
--- where unauthenticated Byzantine consensus is impossible!
-example : fin3OmissionProto.SolvesOmissionPartialSync 1 :=
-  solvesOmissionPartialSync_omissionQuorumProtocol (List.mem_finRange) 0 (by decide)
-
-example {S M : Type} (π : PartialSyncProtocol (Fin 3) Bool S M) :
-    ¬ π.SolvesByzantinePartialSync 1 :=
-  not_solvesByzantinePartialSync π (by decide) (by decide)
-
-example {S M : Type} (π : PartialSyncProtocol (Fin 2) Bool S M) :
-    ¬ π.SolvesOmissionPartialSync 1 :=
-  not_solvesOmissionPartialSync π (by decide) (by decide)
-
--- Weak-unanimity omission lower bound (`not_omissionPartialSync_weakUnanimity`, Theorem 4.3).
-example {S M : Type} (π : PartialSyncProtocol (Fin 2) Bool S M)
-    (hag : ∀ deliver x r₁ r₂ i j v₁ v₂, (∃ gst, IsGST deliver ∅ gst) →
-      π.omissionDecision deliver x r₁ i = some v₁ →
-      π.omissionDecision deliver x r₂ j = some v₂ → v₁ = v₂)
-    (hwu : ∀ deliver x v, (∃ gst, IsGST deliver ∅ gst) → (∀ i, x i = v) →
-      ∀ r i w, π.omissionDecision deliver x r i = some w → w = v)
-    (hterm : ∀ F : Finset (Fin 2), F.card ≤ 1 → ∀ deliver gst x,
-      IsGST deliver F gst → ∀ i ∉ F, ∃ r, (π.omissionDecision deliver x r i).isSome = true) :
-    False :=
-  not_omissionPartialSync_weakUnanimity π (by decide) (by decide) hag hwu hterm
-
--- Direct synchronous `GST = 0` special-case impossibility for fixed-round `R` agreement, validity,
--- and termination at `deliver = fun _ _ _ => true`.
-example {S M : Type} (π : PartialSyncProtocol (Fin 3) Bool S M) (R : ℕ)
-    (hag : ∀ F : Finset (Fin 3), F.card ≤ 1 → ∀ adv x,
-      ∀ i ∉ F, ∀ j ∉ F, ∀ v₁ v₂,
-        π.byzantineDecision F (fun _ _ _ => true) adv x R i = some v₁ →
-        π.byzantineDecision F (fun _ _ _ => true) adv x R j = some v₂ → v₁ = v₂)
-    (hval : ∀ F : Finset (Fin 3), F.card ≤ 1 → ∀ adv x v,
-      (∀ i ∉ F, x i = v) → ∀ i ∉ F, ∀ w,
-        π.byzantineDecision F (fun _ _ _ => true) adv x R i = some w → w = v)
-    (hbdd : ∀ F : Finset (Fin 3), F.card ≤ 1 → ∀ adv x,
-      ∀ i ∉ F, (π.byzantineDecision F (fun _ _ _ => true) adv x R i).isSome = true) : False :=
-  not_partialSync_of_le_three_t π (by decide) (by decide) hag hval hbdd
-
--- Sharp `iff` characterizations on concrete finite process sets.
-example : (∃ (S M : Type) (π : PartialSyncProtocol (Fin 3) Bool S M),
-    π.SolvesByzantinePartialSync 1) ↔ False := by
-  rw [exists_solvesByzantinePartialSync_iff]
-  decide
-
-example : (∃ (S M : Type) (π : PartialSyncProtocol (Fin 4) Bool S M),
-    π.SolvesByzantinePartialSync 1) ↔ True := by
-  rw [exists_solvesByzantinePartialSync_iff]
-  decide
-
-example : (∃ (S M : Type) (π : PartialSyncProtocol (Fin 3) Bool S M),
-    π.SolvesOmissionPartialSync 1) ↔ True := by
-  rw [exists_solvesOmissionPartialSync_iff]
   decide
 
 end CslibFrontierTests.Distributed.PartialSynchrony

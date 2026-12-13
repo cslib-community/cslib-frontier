@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -17,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified word ports for the dual-mode DDH commitment in the CRS-hybrid model
@@ -38,11 +40,14 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encCRSTriple`, `Cslib.Crypto.Protocols.UC.encCRSCommitMsg`,
-  `Cslib.Crypto.Protocols.UC.encCRSOpenMsg`: `enc_structure` encodings of `CRSTriple`,
-  `CRSCommitMsg` and `CRSOpenMsg` (the exponent of an opening is in binary), with the total
-  decoders `Cslib.Crypto.Protocols.UC.crsTripleDecoder`,
-  `Cslib.Crypto.Protocols.UC.crsCommitMsgDecoder`, `Cslib.Crypto.Protocols.UC.crsOpenMsgDecoder`.
+* `Cslib.Crypto.Protocols.UC.encCRSCommitMsg`,
+  `Cslib.Crypto.Protocols.UC.encCRSOpenMsg`: `enc_structure` encodings of `CRSCommitMsg` and
+  `CRSOpenMsg` (the exponent of an opening is in binary), with total decoders
+  `Cslib.Crypto.Protocols.UC.crsCommitMsgDecoder` and
+  `Cslib.Crypto.Protocols.UC.crsOpenMsgDecoder` (reusing `CRSTriple`, `encCRSTriple`,
+  `crsTripleDecoder`, `length_encCRSTriple`, `length_clampCRS_le`, and
+  `computableInPolyTime_clampCRS` from
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS`).
 * `Cslib.Crypto.Protocols.UC.crsCommitRawNetPort`, `Cslib.Crypto.Protocols.UC.crsCommitRealNetPort`:
   unrouted commitment-channel port and routed real network port of `crsCommitProtocol`, in the
   nested `WordPort.sum` layout of `Computational.outerNetPort`.
@@ -59,10 +64,7 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_commitMsg`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_openMsg`: polynomial-time
   constructors for commitment-channel replies.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_elemLenBound`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeCommit`,
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeVerify`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeExtract`: the dual-mode primitives are
   computable in polynomial time on the word encodings.
@@ -81,18 +83,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Turing.MultiTapeTM
 
 /-! ### Encodings and total decoders of the message records -/
-
-/-- Binary encoding of a `CRSTriple` in declaration field order `(h, u, v)` via
-`encProd encBits (encProd encBits encBits)`: the raw word `h` framed, the raw word `u` framed, and
-the raw word `v` unframed. -/
-enc_structure encCRSTriple : CRSTriple where
-  h : encBits, u : encBits, v : encBits
-
-/-- Total polynomial-time decoder for `encCRSTriple`. -/
-@[expose] def crsTripleDecoder : Decoder encCRSTriple :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
-    (fun (h, u, v) => { h := h, u := u, v := v }) (fun t => (t.h, t.u, t.v))
-    (fun _ => rfl) (fun _ => rfl)
 
 /-- Binary encoding of a `CRSCommitMsg` in declaration field order `(c₁, c₂)` via
 `encProd encBits encBits`: the raw word `c₁` framed, followed by the raw word `c₂` unframed. -/
@@ -261,25 +251,16 @@ into `crsCommitRawNetPort.reply`. -/
 
 /-! ### Lengths of encoded records and replies -/
 
-/-- The encoded length of a `CRSTriple` in terms of its three words. -/
-private theorem length_encCRSTriple (t : CRSTriple) :
-    (encCRSTriple t).length = 2 * t.h.length + 2 * t.u.length + t.v.length + 2 := by
-  simp only [encCRSTriple_apply, encCRSTripleFields, length_encProd, encBits_apply]
-  omega
-
 /-- The encoded length of a `CRSCommitMsg` in terms of its two words. -/
 theorem length_encCRSCommitMsg (c : CRSCommitMsg) :
     (encCRSCommitMsg c).length = 2 * c.c₁.length + c.c₂.length + 1 := by
-  simp only [encCRSCommitMsg_apply, encCRSCommitMsgFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encCRSCommitMsg_apply, encCRSCommitMsgFields]
 
 /-- The encoded length of a `CRSOpenMsg`: three bits for the framed bit and the binary word of the
 exponent. -/
 theorem length_encCRSOpenMsg (o : CRSOpenMsg) :
     (encCRSOpenMsg o).length = (encNat o.rand).length + 3 := by
-  simp only [encCRSOpenMsg_apply, encCRSOpenMsgFields, length_encProd, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encCRSOpenMsg_apply, encCRSOpenMsgFields]
 
 /-- Size predicate on a reply of `crsCommitRealNetPort`: every group-element word that the reply
 carries (in a commitment message or in a CRS triple) has at most `B` bits, and the binary word of
@@ -300,14 +281,11 @@ theorem length_crsCommitRealNetPort_reply_le {B L : ℕ}
     (crsCommitRealNetPort.reply r).length ≤ 5 * B + L + 8 := by
   rcases r with r | ((_ | c) | (_ | o) | _) | (_ | crs) | crs
   · have := length_fcomPartyPort_reply_le r
-    simp only [crsCommitRealNetPort_reply, encSum_inl, List.length_cons]
-    omega
+    enc_len [crsCommitRealNetPort_reply]
   all_goals
     simp only [CRSCommitReplyFits] at h
-    simp only [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, encSum_inl, encSum_inr,
-      encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-      length_encCRSTriple, length_encCRSCommitMsg, length_encCRSOpenMsg]
-    omega
+    enc_len [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, length_encCRSTriple,
+      length_encCRSCommitMsg, length_encCRSOpenMsg]
 
 /-- Decoding an arbitrary word as a `CRSCommitMsg` and encoding the result again adds at most one
 bit. -/
@@ -333,56 +311,7 @@ theorem length_deliverCommit_le_of_decode_crsCommitRealNetPort (req : List Bool)
     simp only [List.tail_cons, List.length_cons]
     omega
 
-/-! ### Sizes of the dual-mode primitives -/
-
-/-- A clamped word has at most `bound` bits. -/
-theorem length_clampWord_le (bound : ℕ) (w : List Bool) : (clampWord bound w).length ≤ bound := by
-  unfold clampWord
-  split_ifs with h
-  · exact h
-  · exact Nat.zero_le _
-
-/-- Every word of a clamped CRS triple has at most `bound` bits. -/
-theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
-    (clampCRS bound crs).h.length ≤ bound ∧ (clampCRS bound crs).u.length ≤ bound ∧
-      (clampCRS bound crs).v.length ≤ bound :=
-  ⟨length_clampWord_le _ _, length_clampWord_le _ _, length_clampWord_le _ _⟩
-
-/-- Word-level scalar multiplication of an encoded group element stays within `elemLenBound`. -/
-theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ elemLenBound F desc := by
-  rw [F.smul_encode]
-  exact length_encode_le_elemLenBound F desc _
-
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
-
-/-- Clamping a computed word to a computed unary bound is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}
-    {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits :=
-  ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
-    (.const [])
-
-/-- Clamping a computed CRS triple to a computed unary bound is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_clampCRS {α : Type} {enc : α ↪ List Bool}
-    {bound : α → ℕ} {crs : α → CRSTriple} (hb : ComputableInPolyTime bound enc encUnary)
-    (hcrs : ComputableInPolyTime crs enc encCRSTriple) :
-    ComputableInPolyTime (fun a => clampCRS (bound a) (crs a)) enc encCRSTriple :=
-  encCRSTriple_mk_polyTime (computableInPolyTime_clampWord hb (encCRSTriple_h_polyTime hcrs))
-    (computableInPolyTime_clampWord hb (encCRSTriple_u_polyTime hcrs))
-    (computableInPolyTime_clampWord hb (encCRSTriple_v_polyTime hcrs))
-
-/-- The length bound `elemLenBound F desc` of a computed group description is computable in
-polynomial time, in unary. -/
-@[fun_prop] theorem computableInPolyTime_elemLenBound (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => elemLenBound F (d a)) enc encUnary := by
-  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'
-    ((ComputableInPolyTime.unary_pow F.exists_length_encode_le.choose_spec.choose).comp
-      (hlen.unary_add' (.const 1)))
 
 /-- `dualModeCommit` on a computed group description, CRS triple, bit and binary exponent is
 computable in polynomial time. -/

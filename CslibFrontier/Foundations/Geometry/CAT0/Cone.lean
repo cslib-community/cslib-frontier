@@ -14,11 +14,11 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 /-!
 # Euclidean cones and the symmetrization of suppliers
 
-The *pairing* of two points `x, z` at a base point `o` of a metric space is
+The *pairing* of two points `x, z` at a base point `o` of a pseudometric space is
 `⟨x, z⟩_o = ½ (|ox|² + |oz|² - |xz|²)` (`Cslib.CAT0.pairing`); it satisfies the Cauchy–Schwarz
-inequality `|⟨x, z⟩_o| ≤ |ox| |oz|` in every metric space (`Cslib.CAT0.abs_pairing_le`).
+inequality `|⟨x, z⟩_o| ≤ |ox| |oz|` (`Cslib.CAT0.abs_pairing_le`).
 
-A *Euclidean cone* (`Cslib.CAT0.EuclideanCone`) is a metric space with a tip `0` and dilations
+A *Euclidean cone* (`Cslib.CAT0.EuclideanCone`) is a pseudometric space with a tip `0` and dilations
 `z ↦ τ z`, `τ ≥ 0`, satisfying the cone law
 `|x, τ z|² = |x|² - 2 τ ⟨x, z⟩ + τ² |z|²` [Anonymous, Section 4.2][Anonymous2026MonotoneCNF],
 where `|x| = |0 x|` and the pairing is at the tip. The pairing is then homogeneous under dilations
@@ -82,7 +82,7 @@ theorem pairing_comm (o x z : Y) : pairing o x z = pairing o z x := by
 @[simp] theorem pairing_base_left (o z : Y) : pairing o o z = 0 := by
   simp [pairing]
 
-/-- **Cauchy–Schwarz** for the pairing, in every metric space. -/
+/-- **Cauchy–Schwarz** for the pairing in a pseudometric space. -/
 theorem abs_pairing_le (o x z : Y) : |pairing o x z| ≤ dist o x * dist o z := by
   have t1 := dist_triangle o z x
   have t2 := dist_triangle o x z
@@ -100,10 +100,11 @@ end Pairing
 
 /-! ### Euclidean cones -/
 
-/-- A *Euclidean cone*: a tip and dilations `z ↦ τ z` for `τ ≥ 0` with the cone law
+/-- A *Euclidean cone* on a pseudometric space consists of a tip and dilations `z ↦ τ z`
+for `τ ≥ 0`, with the cone law
 `|x, τ z|² = |x|² - 2 τ ⟨x, z⟩ + τ² |z|²`, where `|x|` is the distance to the tip and the pairing
 is at the tip. -/
-structure EuclideanCone (Y : Type*) [MetricSpace Y] where
+structure EuclideanCone (Y : Type*) [PseudoMetricSpace Y] where
   /-- The tip. -/
   tip : Y
   /-- The dilation by `τ`. -/
@@ -114,7 +115,9 @@ structure EuclideanCone (Y : Type*) [MetricSpace Y] where
 
 namespace EuclideanCone
 
-variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
+section PseudoMetric
+
+variable {Y : Type*} [PseudoMetricSpace Y] (C : EuclideanCone Y)
 
 /-- A dilation by `τ` multiplies the distance to the tip by `τ`. -/
 theorem dist_tip_dilate {τ : ℝ} (hτ : 0 ≤ τ) (z : Y) :
@@ -149,6 +152,10 @@ theorem dist_dilate_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
   refine (pow_left_inj₀ dist_nonneg (mul_nonneg hτ dist_nonneg) two_ne_zero).1 ?_
   rw [h, mul_pow, mul_pow, hp]
   ring
+
+end PseudoMetric
+
+variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
 
 /-- Points are *centered* if their pairings with every point have a nonpositive sum. -/
 @[expose] def Centered {ι : Type*} [Fintype ι] (u : ι → Y) : Prop :=
@@ -229,23 +236,22 @@ omit [NeZero d] in
 private theorem sqrt_inv_sq : (√(d : ℝ))⁻¹ ^ 2 = (d : ℝ)⁻¹ := by
   rw [inv_pow, Real.sq_sqrt (Nat.cast_nonneg d)]
 
-omit [NeZero d] in
-/-- The squared norm of the symmetrized point is the mean of the squared norms. -/
+/-- For `d ≠ 0`, the squared norm of the symmetrized point is the mean of the squared norms. -/
 theorem dist_tip_symmetrize_sq (x : Fin d → Y) :
     dist (C.pi (Fin d)).tip (C.symmetrize x) ^ 2 = (∑ h, dist C.tip (x h) ^ 2) / d := by
-  rw [symmetrize, (C.pi (Fin d)).dist_tip_dilate sqrt_inv_nonneg', mul_pow, sqrt_inv_sq,
-    dist_pi_tip_sq]
-  ring
+  have hd : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne d)
+  rw [eq_div_iff hd, symmetrize, (C.pi (Fin d)).dist_tip_dilate sqrt_inv_nonneg', mul_pow,
+    sqrt_inv_sq, dist_pi_tip_sq, mul_right_comm, inv_mul_cancel₀ hd, one_mul]
 
-omit [NeZero d] in
-/-- The pairing of two symmetrized points is the mean of the pairings of the coordinates. -/
+/-- For `d ≠ 0`, the pairing of two symmetrized points is the mean of the pairings of the
+coordinates. -/
 theorem pairing_symmetrize (x z : Fin d → Y) :
     pairing (C.pi (Fin d)).tip (C.symmetrize x) (C.symmetrize z) =
       (∑ h, pairing C.tip (x h) (z h)) / d := by
-  rw [symmetrize, symmetrize, (C.pi (Fin d)).pairing_dilate_left sqrt_inv_nonneg',
+  have hd : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne d)
+  rw [eq_div_iff hd, symmetrize, symmetrize, (C.pi (Fin d)).pairing_dilate_left sqrt_inv_nonneg',
     (C.pi (Fin d)).pairing_dilate_right sqrt_inv_nonneg', ← mul_assoc, ← sq, sqrt_inv_sq,
-    pairing_pi_tip]
-  ring
+    pairing_pi_tip, mul_right_comm, inv_mul_cancel₀ hd, one_mul]
 
 /-- **Unit sites.** If `∑ᵢ |U_i|² = d`, the points `u_i = d^{-1/2} (U_{i+h})_h` are unit. -/
 theorem symmetrize_unit (U : Fin d → Y) (hU : ∑ i, dist C.tip (U i) ^ 2 = d) (i : Fin d) :
@@ -300,12 +306,13 @@ end Symmetrize
 
 end EuclideanCone
 
+universe u in
 /-- A *tangent cone* at a point `o` [OpenAI2026HamiltonianPermanent, Section 7.4]: a Euclidean cone
 and a logarithm map that sends distances to `o` to norms, does not increase distances, and sends
 points with barycenter `o` to centered points. -/
-structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
+structure TangentCone (Y : Type u) [MetricSpace Y] (o : Y) where
   /-- The carrier of the cone. -/
-  C : Type
+  C : Type u
   /-- The metric on the cone. -/
   [metric : MetricSpace C]
   /-- The cone structure. -/
@@ -322,7 +329,7 @@ structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
 attribute [instance] TangentCone.metric
 
 /-- The logarithm map does not decrease pairings: `⟨x, y⟩_o ≤ ⟨log x, log y⟩`. -/
-theorem TangentCone.pairing_le_pairing_log {Y : Type} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
+theorem TangentCone.pairing_le_pairing_log {Y : Type*} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
     (x y : Y) : pairing o x y ≤ pairing T.cone.tip (T.log x) (T.log y) := by
   have h := pow_le_pow_left₀ dist_nonneg (T.dist_log_le x y) 2
   rw [pairing, pairing, T.dist_tip_log, T.dist_tip_log]

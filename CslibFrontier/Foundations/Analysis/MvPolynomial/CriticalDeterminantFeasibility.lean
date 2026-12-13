@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDeterminant
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalRootFeasibility
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # A finite determinant test for real feasibility
@@ -57,9 +58,7 @@ private theorem criticalRootLabel_inputs_bounds {n ell b : ℕ} (hell : 2 ≤ el
     q.natDegree ≤ ell ^ n ∧ q.coeffNorm1 ≤ 2 ^ B ∧ p.coeffNorm1 ≤ 2 ^ B := by
   intro H q p B
   have hD : 0 < ell ^ n := pow_pos (by omega) _
-  have hqD : q.natDegree ≤ ell ^ n := (Polynomial.natDegree_sub_le _ _).trans
-    (by simpa only [Polynomial.natDegree_C, Polynomial.natDegree_X, zero_le, max_eq_right]
-      using Nat.succ_le_of_lt hD)
+  have hqD : q.natDegree ≤ ell ^ n := by nat_degree
   refine ⟨hqD, ?_, (coeffNorm1_valuePolynomial_at_pow_two_le hell F hF hb _).trans
     (Nat.pow_le_pow_right (by decide) (le_max_left _ _))⟩
   have hR : ((2 : ℤ) ^ (H + 1)).natAbs = 2 ^ (H + 1) := by

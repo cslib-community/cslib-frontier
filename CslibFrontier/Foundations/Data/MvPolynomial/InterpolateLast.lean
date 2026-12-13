@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -67,12 +68,8 @@ theorem specializeLast_interpolateLast {s : Finset ι} {x : ι → F}
 theorem degreeOf_last_interpolateLast_le {s : Finset ι} {x : ι → F}
     (hx : Set.InjOn x s) (g : ι → MvPolynomial (Fin m) F) :
     (interpolateLast s x g).degreeOf (Fin.last m) ≤ s.card - 1 := by
-  rw [← natDegree_lastVariableEquiv, interpolateLast, AlgEquiv.apply_symm_apply]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun j hj => ?_
-  refine Polynomial.natDegree_mul_le.trans ?_
-  rw [Polynomial.natDegree_C, zero_add,
-    Polynomial.natDegree_map_eq_of_injective (C_injective (Fin m) F),
-    Lagrange.natDegree_basis hx hj]
+  have _ (j) (hj : j ∈ s) := Lagrange.natDegree_basis hx hj
+  nat_degree [← natDegree_lastVariableEquiv, interpolateLast, AlgEquiv.apply_symm_apply]
 
 /-- Interpolation does not increase any of the degrees in the prefix variables. -/
 theorem degreeOf_castSucc_interpolateLast_le (s : Finset ι) (x : ι → F)

@@ -306,6 +306,24 @@ theorem of_exec_regOnly (hc : IsRegOnlyCode c) (h : Exec w c x y n) :
   | loopUntil_exit hcond => exact .loopUntil_exit hcond
   | loopUntil_iter hcond _ _ ihb ihl => exact .loopUntil_iter hcond (ihb hc) (ihl hc)
 
+/-- Every deterministic execution from `w`-bounded data automatically accesses addresses
+strictly below `2 ^ w`. -/
+theorem of_exec_bounded (hx : x.Bounded w) (h : Exec w c x y n) :
+    ExecBoundedExact w (2 ^ w) c x y n := by
+  induction h with
+  | skip => exact .skip
+  | @op op a b ho =>
+    exact .op (by cases op with
+      | const | copy | alu => trivial
+      | load _ addr | store addr _ => exact hx.1 addr) ho
+  | seq h₁ _ ih₁ ih₂ => exact (ih₁ hx).seq (ih₂ (h₁.bounded hx))
+  | branch_pos hcond _ ih => exact .branch_pos hcond (ih hx)
+  | branch_neg hcond _ ih => exact .branch_neg hcond (ih hx)
+  | loop_exit hcond => exact .loop_exit hcond
+  | loop_iter hcond h₁ _ ihb ihl => exact .loop_iter hcond (ihb hx) (ihl (h₁.bounded hx))
+  | loopUntil_exit hcond => exact .loopUntil_exit hcond
+  | loopUntil_iter hcond h₁ _ ihb ihl => exact .loopUntil_iter hcond (ihb hx) (ihl (h₁.bounded hx))
+
 /-- Transport `ExecBoundedExact` along a defined-evaluation basis simulation. -/
 theorem mapSimulates (ψ : B.Simulates B') (h : ExecBoundedExact w L c x y n) :
     ExecBoundedExact w L (c.mapSimulates ψ) x y n := by

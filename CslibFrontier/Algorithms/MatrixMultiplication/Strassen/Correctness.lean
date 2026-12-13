@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Coefficients
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -113,8 +114,6 @@ theorem multiply_eq_coefficients {p : ℕ} (hp : p ≠ 0) (k : ℕ)
         Nat.reduceDiv, Nat.reduceMod, Nat.zero_mul, Nat.one_mul, Nat.add_zero,
         ← map_add, ← map_sub]
       congr 1
-      rw [sum_two_pow_succ]
-      simp only [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun c _ => by ring
+      sum_ring [sum_two_pow_succ]
 
 end Cslib.Algorithms.MatrixMultiplication.Strassen

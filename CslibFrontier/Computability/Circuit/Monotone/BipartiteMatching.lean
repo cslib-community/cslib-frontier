@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Communication.Operations
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -343,10 +343,7 @@ theorem two_mul_card_filter_run_oneRun_le {x y : BitString m} {ℓ : Fin m} (h�
     simp only [E, mem_compl, mem_filter, mem_univ, true_and, run_oneRun, hA, hB]
     simp only [hrel, bobAnswer, h₁.1]
     simp [τ, hℓ]
-  have hle := card_le_card hsub
-  rw [card_image_of_injective _ (mul_left_injective τ), card_compl] at hle
-  have := card_le_univ E
-  omega
+  finset_card [mul_left_injective τ]
 
 omit hp
 

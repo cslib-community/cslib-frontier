@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.Fin.ProdGraph
 import Cslib.Computability.Circuit.Boolean.Shannon
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -52,8 +53,13 @@ explicit function (`Boolean.pow_two_mul_pow_three_le_formulaSize_andreev_sq`,
 * `Cslib.Circuits.Boolean.andreev`: Andreev's function on `2 ^ b + b * m` bits.
 * `Cslib.Circuits.Boolean.andreevFixTable`: the partial assignment fixing the `2 ^ b` truth-table
   coordinates of `andreev b m` to the truth table of `h : BooleanFunction b`.
+* `Cslib.Circuits.Boolean.blockRestParity`, `Cslib.Circuits.Boolean.blockEmbed`: parity-inverting
+  1-free-variable-per-block embedding into `BitString (b * m)`.
 
 ## Main results
+
+* `Cslib.Circuits.Boolean.parity_blockEmbed`, `Cslib.Circuits.Boolean.andreev_append_blockEmbed`:
+  block parity recovery and evaluation of `andreev b m` along `blockEmbed`.
 
 * `Cslib.Circuits.Boolean.formulaSize_le_of_andreevBlock_nonempty`: if `ρ` extends
   `andreevFixTable b m h` and leaves at least one variable of each block free, then
@@ -181,7 +187,7 @@ private theorem andreev_fill_of_extends {h : BooleanFunction b}
 
 /-- Updating a single false bit in an `m`-bit string changes its parity by exclusive-or with the
 new value. -/
-private theorem parity_update_of_eq_false {y : BitString m} {t₀ : Fin m} (hy : y t₀ = false)
+theorem parity_update_of_eq_false {y : BitString m} {t₀ : Fin m} (hy : y t₀ = false)
     (v : Bool) :
     parity m (update y t₀ v) = (v ^^ parity m y) := by
   rw [parity, parityOn_eq_xor_erase (mem_univ t₀) (update y t₀ v), update_self,
@@ -237,16 +243,73 @@ theorem formulaSize_le_of_andreevBlock_nonempty {h : BooleanFunction b}
       Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
   exact (formulaSize_le hbind_computes).trans ((F.leafSize_bind_le hσ_leaf).trans (by omega))
 
+/-! ### Parity-inverting 1-per-block embeddings -/
+
+/-- Parity of the `m - 1` fixed bits of `z` in block `j` away from the free position `t j`. -/
+def blockRestParity {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m)) (j : Fin b) : Bool :=
+  parityOn (univ.erase (t j)) fun r : Fin m => z (finProdFinEquiv (j, r))
+
+/-- Parity-inverting block embedding of `x : BitString b` into `BitString (b * m)`: fixed bits
+come from `z`, while the free bit `(j, t j)` is set to `x j ^^ blockRestParity t z j` so that
+block `j` has parity `x j`. -/
+def blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
+    (x : BitString b) : BitString (b * m) :=
+  (Fin.prodGraph t).piecewise
+    (fun u => x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1) z
+
+/-- Block `j` of `blockEmbed t z x` has exact parity `x j`. -/
+theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
+    (x : BitString b) (j : Fin b) :
+    parity m (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) = x j := by
+  rw [parity, parityOn_eq_xor_erase (mem_univ (t j))]
+  have hat : blockEmbed t z x (finProdFinEquiv (j, t j)) = (x j ^^ blockRestParity t z j) := by
+    have hmem : finProdFinEquiv (j, t j) ∈ Fin.prodGraph t := by simp [Fin.mem_prodGraph_iff]
+    simp [blockEmbed, Finset.piecewise, hmem]
+  have hrest :
+      parityOn (univ.erase (t j)) (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) =
+        blockRestParity t z j := by
+    unfold blockRestParity
+    simp only [parityOn_eq_sum]
+    refine Finset.sum_congr rfl fun r hr => ?_
+    have hnot : finProdFinEquiv (j, r) ∉ Fin.prodGraph t := by
+      rw [Fin.mem_prodGraph_iff]
+      simpa using ne_of_mem_erase hr
+    simp [blockEmbed, Finset.piecewise, hnot]
+  rw [hat, hrest, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+/-- Evaluating `andreev b m` on the truth table of `h` appended with `blockEmbed t z x` recovers
+`h x`. -/
+theorem andreev_append_blockEmbed {b m : ℕ} (h : BooleanFunction b)
+    (t : Fin b → Fin m) (z : BitString (b * m)) (x : BitString b) :
+    andreev b m
+        (Fin.append ((BitString.equivFin b).arrowCongr (Equiv.refl Bool) h) (blockEmbed t z x)) =
+      h x := by
+  unfold andreev
+  have hpar : (fun j => parity m fun r =>
+      (Fin.append ((BitString.equivFin b).arrowCongr (Equiv.refl Bool) h) (blockEmbed t z x))
+        (andreevBlockVar b m j r)) = x := by
+    funext j
+    simpa [andreevBlockVar, Fin.append] using parity_blockEmbed t z x j
+  rw [hpar]
+  simp [andreevTableIndex, Fin.append]
+
 /-! ### Andreev's reduction and explicit formula lower bound -/
 
-/-- **Andreev's reduction theorem**: for every `b`-bit Boolean function `h`, `1 ≤ b`, `1 ≤ r ≤ m`,
-and `2 * b ≤ 2 ^ r`, the formula size of `andreev b m` satisfies
-`(L(h) - 2 * b * r) ^ 2 * m ^ 3 ≤ 4 * L(andreev b m) ^ 2 * r ^ 3`
-[Andreev1987], [Jukna, Theorem 6.14][Jukna2012]. -/
-theorem formulaSize_sub_sq_mul_pow_three_le_andreev (h : BooleanFunction b) (hb : 1 ≤ b)
-    {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) :
-    (formulaSize h - 2 * b * r) ^ 2 * m ^ 3 ≤
-      4 * formulaSize (andreev b m) ^ 2 * r ^ 3 := by
+/-- **Generic Andreev reduction from dense-subset formula shrinkage**: given a `b`-bit function `h`,
+`1 ≤ b`, `1 ≤ r ≤ m`, `2 * b ≤ 2 ^ r`, and a shrinkage guarantee on every half-dense subset
+`A ⊆ ρ₀.extensions (b * r)` of `ρ₀ = andreevFixTable b m h` producing a restriction `ρ ∈ A` with
+`(a * L((andreev b m)↾ρ) - d) ^ p * |ρ₀.free| ^ q ≤ c * L((andreev b m)↾ρ₀) ^ p * (b * r) ^ q`,
+the same inequality transfers to `(a * L(h) - d) ^ p * m ^ q ≤ c * L(andreev b m) ^ p * r ^ q`. -/
+theorem formulaSize_sub_pow_mul_pow_le_andreev (h : BooleanFunction b) (hb : 1 ≤ b)
+    {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) (a c d p q : ℕ)
+    (hshrink : ∀ {A : Finset (PartialAssignment (Fin (2 ^ b + b * m)))},
+      1 ≤ b * r → b * r ≤ #(andreevFixTable b m h).free →
+      A ⊆ (andreevFixTable b m h).extensions (b * r) →
+      #((andreevFixTable b m h).extensions (b * r)) ≤ 2 * #A →
+      ∃ ρ ∈ A,
+        (a * formulaSize (andreev b m ∘ ρ.fill) - d) ^ p * (#(andreevFixTable b m h).free) ^ q ≤
+          c * formulaSize (andreev b m ∘ (andreevFixTable b m h).fill) ^ p * (b * r) ^ q) :
+    (a * formulaSize h - d) ^ p * m ^ q ≤ c * formulaSize (andreev b m) ^ p * r ^ q := by
   set ρ₀ := andreevFixTable b m h
   set k := b * r
   have hk1 : 1 ≤ k := Nat.mul_pos hb hr1
@@ -256,27 +319,39 @@ theorem formulaSize_sub_sq_mul_pow_three_le_andreev (h : BooleanFunction b) (hb 
   have hAcard : #(ρ₀.extensions k) ≤ 2 * #A :=
     PartialAssignment.card_extensions_le_two_mul_card_filter_forall_nonempty ρ₀ hb hfree₀
       (andreevBlock_subset_free_andreevFixTable b m h) (card_andreevBlock b m) hbr
-  obtain ⟨ρ, hρA, hshrink⟩ := exists_mem_formulaSize_sub_sq_le (andreev b m) ρ₀ hk1 hk
-    (filter_subset _ _) hAcard
+  obtain ⟨ρ, hρA, hρ_bound⟩ := hshrink hk1 hk (filter_subset _ _) hAcard
   obtain ⟨hρ_ext, hblocks⟩ := mem_filter.1 hρA
   have hproj : formulaSize h ≤ formulaSize (andreev b m ∘ ρ.fill) :=
     formulaSize_le_of_andreevBlock_nonempty (PartialAssignment.mem_extensions.1 hρ_ext).1 hblocks
   have hle₀ : formulaSize (andreev b m ∘ ρ₀.fill) ≤ formulaSize (andreev b m) :=
     formulaSize_comp_fill_le (andreev b m) ρ₀
   have hsub_le :
-      (formulaSize h - 2 * b * r) ^ 2 ≤ (formulaSize (andreev b m ∘ ρ.fill) - 2 * k) ^ 2 :=
-    mul_assoc 2 b r ▸ Nat.pow_le_pow_left (Nat.sub_le_sub_right hproj (2 * k)) 2
-  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hb 3)
-  calc (formulaSize h - 2 * b * r) ^ 2 * m ^ 3 * b ^ 3
-      = (formulaSize h - 2 * b * r) ^ 2 * (#ρ₀.free) ^ 3 := by
-          rw [hfree₀]
-          ring
-    _ ≤ (formulaSize (andreev b m ∘ ρ.fill) - 2 * k) ^ 2 * (#ρ₀.free) ^ 3 := by gcongr
-    _ ≤ 4 * formulaSize (andreev b m ∘ ρ₀.fill) ^ 2 * k ^ 3 := hshrink
-    _ ≤ 4 * formulaSize (andreev b m) ^ 2 * k ^ 3 := by gcongr
-    _ = 4 * formulaSize (andreev b m) ^ 2 * r ^ 3 * b ^ 3 := by
+      (a * formulaSize h - d) ^ p ≤ (a * formulaSize (andreev b m ∘ ρ.fill) - d) ^ p :=
+    Nat.pow_le_pow_left (Nat.sub_le_sub_right (Nat.mul_le_mul_left a hproj) d) p
+  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hb q)
+  calc (a * formulaSize h - d) ^ p * m ^ q * b ^ q
+      = (a * formulaSize h - d) ^ p * (#ρ₀.free) ^ q := by
+          rw [hfree₀, mul_assoc, ← mul_pow, mul_comm m b]
+    _ ≤ (a * formulaSize (andreev b m ∘ ρ.fill) - d) ^ p * (#ρ₀.free) ^ q := by gcongr
+    _ ≤ c * formulaSize (andreev b m ∘ ρ₀.fill) ^ p * k ^ q := hρ_bound
+    _ ≤ c * formulaSize (andreev b m) ^ p * k ^ q := by gcongr
+    _ = c * formulaSize (andreev b m) ^ p * r ^ q * b ^ q := by
           dsimp only [k]
-          ring
+          rw [mul_pow, mul_comm (b ^ q), ← mul_assoc]
+
+/-- **Andreev's reduction theorem**: for every `b`-bit Boolean function `h`, `1 ≤ b`, `1 ≤ r ≤ m`,
+and `2 * b ≤ 2 ^ r`, the formula size of `andreev b m` satisfies
+`(L(h) - 2 * b * r) ^ 2 * m ^ 3 ≤ 4 * L(andreev b m) ^ 2 * r ^ 3`
+[Andreev1987], [Jukna, Theorem 6.14][Jukna2012]. -/
+theorem formulaSize_sub_sq_mul_pow_three_le_andreev (h : BooleanFunction b) (hb : 1 ≤ b)
+    {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) :
+    (formulaSize h - 2 * b * r) ^ 2 * m ^ 3 ≤
+      4 * formulaSize (andreev b m) ^ 2 * r ^ 3 := by
+  simpa only [one_mul, mul_assoc] using
+    formulaSize_sub_pow_mul_pow_le_andreev h hb hr1 hrm hbr 1 4 (2 * (b * r)) 2 3
+      fun hk1 hk hAsub hAcard => by
+        simpa only [one_mul] using
+          exists_mem_formulaSize_sub_sq_le (andreev b m) (andreevFixTable b m h) hk1 hk hAsub hAcard
 
 /-- Specialization of Andreev's reduction to `r = Nat.log 2 b + 2`, for which `2 * b ≤ 2 ^ r`
 always holds. -/

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Fini
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Clean realizations of arbitrary oracle PPT certificates
@@ -63,7 +64,7 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
           (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
           (fun op word => List.take pair.1 <$> ProbOracleComp.query (op, word)) pair.2) := by
   let branch (control : Option Control) (pair : ℕ × FiniteConfig k Bool Control Operation) :
-      WordOracleComp Operation (FiniteConfig k Bool Control Operation) :=
+      FunctionOracleComp Operation (FiniteConfig k Bool Control Operation) :=
     match control with
     | none => pure pair.2
     | some control => do
@@ -141,7 +142,7 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
       (fun word => FiniteConfig.init (k := k) (Oracle := Operation) machine.initial word)
       encBits encFiniteConfig := by fun_prop
   let step (word : List Bool) (cfg : FiniteConfig k Bool Control Operation) :
-      WordOracleComp Operation (FiniteConfig k Bool Control Operation) :=
+      FunctionOracleComp Operation (FiniteConfig k Bool Control Operation) :=
     machine.finiteStep (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
       (fun op query => List.take (clock word) <$> ProbOracleComp.query (op, query)) cfg
   have hstep : IsTidyOraclePPTOn (encProd encBits encFiniteConfig) encFiniteConfig
@@ -156,17 +157,15 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
       intro word i cfg _ hcfg next hnext
       cases hstate : cfg.tapes.state <;>
         simp only [step, MultiTapeMachine.finiteStep, hstate] at hnext
-      · exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-          hcfg.mono le_rfl (Nat.le_succ i) le_rfl
-      obtain ⟨action, _, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
+      · supp_cases hnext
+        exact hcfg.mono le_rfl (Nat.le_succ i) le_rfl
+      supp_cases hnext with ⟨action, _, hnext⟩
       cases action with
       | step action symbol move =>
         exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸ hcfg.step action symbol move
       | query channel control =>
-        obtain ⟨answer, hanswer, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-        obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hanswer
-        exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-          hcfg.receive channel control _ (List.length_take_le _ _))
+        supp_cases hnext with ⟨_, ⟨reply, -, rfl⟩, rfl⟩
+        exact hcfg.receive channel control _ (List.length_take_le _ _))
     (size := fun word => cf * (word.length + clock word + clock word + 1))
     ((PolyBounded.const cf).mul
       (((PolyBounded.self.add hclockPoly).add hclockPoly).add (.const 1)))
@@ -191,7 +190,7 @@ variable {Operation : Type} [DecidableEq Operation]
 adaptive external calls with the same requests in the same order, and has the same joint law of
 output and external oracle state, for every stateful handler and arbitrarily long replies. -/
 theorem IsOraclePPTOn.oraclePhase {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {program : α → WordOracleComp Operation β}
+    {output : β ↪ List Bool} {program : α → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn input output program) : IsTidyOraclePPTOn input output program := by
   obtain ⟨_, k, Control, _, machine, c, d, h⟩ := h
   exact IsTidyOraclePPTOn.iff_encoded.mpr
@@ -203,7 +202,7 @@ theorem IsOraclePPTOn.oraclePhase {α β : Type} {input : α ↪ List Bool}
 
 /-- Strict oracle PPT certificates are exactly the clean polynomial-time realizations. -/
 theorem isOraclePPTOn_iff_oraclePhase {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {program : α → WordOracleComp Operation β} :
+    {output : β ↪ List Bool} {program : α → FunctionOracleComp Operation β} :
     IsOraclePPTOn input output program ↔ IsTidyOraclePPTOn input output program :=
   ⟨IsOraclePPTOn.oraclePhase, IsTidyOraclePPTOn.isOraclePPTOn⟩
 

@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
 public import Mathlib.LinearAlgebra.Matrix.Circulant
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Neg
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Group-circulant spectra, character matrices, and Boolean-cube diagonalization
@@ -23,9 +22,10 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 For a finite additive abelian group `G` and weight function `w : G → R`, Mathlib's
 `Matrix.circulant w : Matrix G G R` has `(x, y)`-entry `w (x - y)`. Every additive character
 `ψ : AddChar G R` is an eigenvector of `Matrix.circulant w` with eigenvalue
-`Matrix.circulantEigenvalue w ψ = ∑ g : G, w g * ψ (-g)` (`Matrix.circulant_mulVec_addChar`),
-and multiplication of group-circulant matrices corresponds to pointwise multiplication of these
-character eigenvalues (`Matrix.circulantEigenvalue_mulVec`).
+`Matrix.circulantEigenvalue w ψ = ∑ g : G, w g * ψ (-g)`
+(`Cslib.ForMathlib.Matrix.circulant_mulVec_addChar`), and multiplication of group-circulant matrices
+corresponds to pointwise multiplication of these character eigenvalues
+(`Matrix.circulantEigenvalue_mulVec`).
 
 Assembling the characters as columns of `Matrix.addCharMatrix G L` and conjugate rows of
 `Matrix.dualAddCharMatrix G L` diagonalizes `Matrix.circulant w` over any field `L` with
@@ -60,9 +60,9 @@ cyclic circulants on `Fin n` to `Cslib.dft` (`Matrix.circulant_mulVec_pow_eq_dft
 
 ## Main results
 
-* `Matrix.circulant_mulVec_addChar` and `Matrix.circulantEigenvalue_mulVec`, proved in
-  `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`: character
-  eigenpairs and convolution multiplicativity.
+* `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar` and `Matrix.circulantEigenvalue_mulVec`,
+  proved in `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`:
+  character eigenpairs and convolution multiplicativity.
 * `Matrix.circulant_mul_addCharMatrix`, `Matrix.dualAddCharMatrix_mul_addCharMatrix`,
   `Matrix.diagonalize_circulant_of_card_addChar_eq`: character-matrix orthogonality and similarity
   diagonalization.
@@ -121,7 +121,7 @@ theorem circulant_mul_addCharMatrix {R : Type*} [CommSemiring R] [Fintype (AddCh
   ext x ψ
   rw [mul_diagonal]
   simpa [Matrix.mul_apply, mulVec, dotProduct, mul_comm] using
-    congrFun (circulant_mulVec_addChar w ψ) x
+    congrFun (Cslib.ForMathlib.Matrix.circulant_mulVec_addChar w ψ) x
 
 /-- Character orthogonality in matrix form: `dualAddCharMatrix * addCharMatrix = |G| • 1` over any
 integral domain. -/
@@ -332,9 +332,10 @@ theorem circulant_mul_cubeCharMatrix {R ι : Type*} [CommRing R] [Fintype ι] [D
   rw [mul_diagonal, Matrix.mul_apply]
   change (circulant w *ᵥ ⇑(Cslib.BitString.chiChar R S)) x =
     cubeCharMatrix R ι x y * ∑ g, w g * cubeCharMatrix R ι g y
-  rw [congrFun (circulant_mulVec_addChar w (Cslib.BitString.chiChar R S)) x, Pi.smul_apply,
-    smul_eq_mul, circulantEigenvalue_of_symm fun g => by rw [Cslib.BitString.neg_eq_self],
-    mul_comm]
+  rw [congrFun (Cslib.ForMathlib.Matrix.circulant_mulVec_addChar w
+        (Cslib.BitString.chiChar R S)) x,
+    Pi.smul_apply, smul_eq_mul,
+    circulantEigenvalue_of_symm fun g => by rw [Cslib.BitString.neg_eq_self], mul_comm]
   rfl
 
 /-- **Rank of a Boolean-cube circulant** over any field `K` with `(2 : K) ≠ 0` (`ℚ`, `ℝ`, or odd
@@ -406,7 +407,7 @@ theorem circulantEigenvalue_cubeCayleyWeight {ι : Type*} [Fintype ι] [Decidabl
       Cslib.BitString.bias ((Cslib.Probability.PMF.uniformOfFintype (Fin d)).map s) S := by
   have hw := congrFun (cubeCayley_walk_eq_circulant_mulVec s (Cslib.BitString.chi ℝ S)) 0
   rw [show Cslib.BitString.chi ℝ S = ⇑(Cslib.BitString.chiChar ℝ S) from rfl,
-    circulant_mulVec_addChar] at hw
+    Cslib.ForMathlib.Matrix.circulant_mulVec_addChar] at hw
   have hw' : (Cslib.RotationMap.cubeCayley s).walk (Cslib.BitString.chi ℝ S) 0 =
       circulantEigenvalue (cubeCayleyWeight s) (Cslib.BitString.chiChar ℝ S) := by
     simpa [Pi.smul_apply, smul_eq_mul] using hw

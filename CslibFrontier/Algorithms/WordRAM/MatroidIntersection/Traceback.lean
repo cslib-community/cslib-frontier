@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.Chain
 
 /-!
@@ -70,9 +71,9 @@ private theorem next_exec {w : ℕ} (b a j parent : ℕ) (x : Data 6)
     ∃ y, Exec w emitVertex x y 5 ∧ y.regs base = b ∧ y.regs out = a + 1 ∧
       y.regs one = 1 ∧ y.regs two = 2 ∧ y.regs cur = parent ∧
       y.mem = Function.update x.mem a j := by
-  have hj : Fits w j := hf.of_le (by omega)
-  wram_exec [hb, ho, h₁, h₂, hc, hf, ha, hsep, hr, hj]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp [hb, ho, h₁, h₂, hc, hsep, hr]
+  wram_exec * [hsep]
+  exact ⟨by wram_simp [hb], by wram_simp, by wram_simp [h₁], by wram_simp [h₂], by wram_simp,
+    by wram_simp⟩
 
 private theorem loop_exec {n w : ℕ} (b : ℕ) (ρ : ℕ → ℕ) (p : List (Fin n))
     (hchain : (labels p).IsChain (fun a b => ρ a = b)) (x : Data 6)
@@ -86,40 +87,33 @@ private theorem loop_exec {n w : ℕ} (b : ℕ) (ρ : ℕ → ℕ) (p : List (Fi
       ∀ k, k < x.regs out ∨ x.regs out + p.length ≤ k → y.mem k = x.mem k := by
   induction p generalizing x with
   | nil =>
-    have hstop : ¬(Cond.lt one cur).Holds x := by
-      change ¬x.regs one < x.regs cur
-      simp [hc, h₁, first, labels]
-    exact ⟨x, Exec.loop_exit hstop, Block.holdsList_nil _ _, by simp, fun _ _ => rfl⟩
+    exact ⟨x, Exec.loop_exit (by simp [Cond.holds_lt, hc, h₁, first, labels]),
+      Block.holdsList_nil _ _, by simp, fun _ _ => rfl⟩
   | cons i p ih =>
     obtain ⟨hnext, hrest⟩ := splitChain hchain
     have hi := i.isLt
     have hcur : x.regs cur = i.val + 2 := hc
-    have hgo : (Cond.lt one cur).Holds x := by
-      change x.regs one < x.regs cur
-      omega
-    have hw : Fits w (x.regs out + 1) := hout.of_le (by simp)
-    have hpos : Fits w (b + (i.val + 2)) := hfit.of_le (by omega)
+    have hgo : (Cond.lt one cur).Holds x := by simp only [Cond.holds_lt]; omega
     obtain ⟨a, ha, hab, hao, ha₁, ha₂, hac, ham⟩ :=
-      next_exec b (x.regs out) i.val _ x hb rfl h₁ h₂ hcur (hread _ (by omega)) hpos hw
-        (by omega)
+      next_exec (w := w) b (x.regs out) i.val _ x hb rfl h₁ h₂ hcur (hread _ (by omega)) (by fits)
+        (by simp only [List.length_cons] at hout; fits) (by omega)
     have read' (v) (hv : v < n + 2) : a.mem (b + v) = ρ v := by
-      rw [ham, Function.update_of_ne (by omega)]
-      exact hread _ hv
+      update_simp [ham] using hread _ hv
     obtain ⟨y, hy, htail, hcursor, hframe⟩ := ih hrest a hab ha₁ ha₂ (hac.trans hnext) read'
-      (hout.of_le (by rw [hao, List.length_cons]; omega)) (by omega)
+      (by rw [hao]; simp only [List.length_cons] at hout; fits) (by omega)
     refine ⟨y, ?_, ?_, ?_, ?_⟩
     · rw [show 7 * (i :: p).length + 2 = 5 + (7 * p.length + 2) + 2 by
         rw [List.length_cons, Nat.mul_succ]; omega]
       exact Exec.loop_iter hgo ha hy
-    · apply Block.holdsList_cons_iff.mpr
-      constructor
-      · rw [hframe _ (Or.inl (by omega)), ham, Function.update_self]
-      · simpa only [hao] using htail
+    · exact Block.holdsList_cons_iff.mpr
+        ⟨by rw [hframe _ (Or.inl (by omega)), ham, Function.update_self],
+          by simpa only [hao] using htail⟩
     · rw [hcursor, hao, List.length_cons]
       omega
     · intro k hk
       rw [List.length_cons] at hk
-      rw [hframe _ (by rw [hao]; omega), ham, Function.update_of_ne (by omega)]
+      rw [hframe _ (by rw [hao]; omega)]
+      update_simp [ham]
 
 /-- Materialize the internal vertices of a sink-to-source predecessor chain in their
 backwards traversal order. The machine reads its first predecessor from the sink's own
@@ -136,19 +130,15 @@ theorem traceback_exec {n w : ℕ} (p : List (Fin n)) (x : Data 6)
   let ρ := fun j => x.mem (x.regs 0 + j)
   have hstart : ρ 1 = first p ∧ (labels p).IsChain (fun a b => ρ a = b) := by
     cases p <;> simpa [first, labels, ρ] using hc
-  have hfit : Fits w (x.regs 0 + n + 2) := hout.of_le (by omega)
-  have h₁ : Fits w 1 := hfit.of_le (by omega)
-  have h₂ : Fits w 2 := hfit.of_le (by omega)
-  have ha : Fits w (x.regs base + 1) := hfit.of_le (by change _ ≤ x.regs base + n + 2; omega)
   have hp : ∃ y, Exec w readSink x y 4 ∧ y.regs base = x.regs base ∧
       y.regs out = x.regs out ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
       y.regs cur = ρ 1 ∧ y.mem = x.mem := by
-    wram_exec [h₁, h₂, ha]
+    wram_exec * []
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp [ρ]
   obtain ⟨y, hy, hyb, hyo, hy₁, hy₂, hyc, hym⟩ := hp
   obtain ⟨z, hz, hwords, hcursor, hframe⟩ :=
-    loop_exec (x.regs base) ρ p hstart.2 y hyb hy₁ hy₂ (hyc.trans hstart.1)
-      (fun v _ => congrFun hym _) hfit (hyo ▸ hout) (hyo ▸ hsep)
+    loop_exec (x.regs 0) ρ p hstart.2 y hyb hy₁ hy₂ (hyc.trans hstart.1)
+      (fun v _ => congrFun hym _) (by fits) (hyo ▸ hout) (hyo ▸ hsep)
   refine ⟨z, ?_, hyo ▸ hwords, hcursor.trans (congrArg (· + p.length) hyo),
     (hz.regs_eq (i := 2) (by decide)).trans hy₁, ?_⟩
   · rw [show 7 * p.length + 6 = 4 + (7 * p.length + 2) by omega]

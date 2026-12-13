@@ -19,7 +19,7 @@ tapes without classical choice or existential extraction.
 ## Main definitions
 
 * `Fin.embeddingAt`: place one source point at a target point.
-* `Fin.embeddingAt₂`: place two distinct source points at two distinct target points.
+* `Fin.embeddingAt₂`: place a second source point by a swap after the first placement.
 
 ## Main results
 
@@ -42,31 +42,30 @@ def embeddingAt {m K : ℕ} (h : m ≤ K) (source : Fin m) (target : Fin K) : Fi
     (target : Fin K) : embeddingAt h source target source = target := by
   simp [embeddingAt]
 
-/-- Embed `Fin m` in `Fin K`, sending two distinct source points to two distinct targets. -/
-def embeddingAt₂ {m K : ℕ} (h : m ≤ K) {first second : Fin m}
-    (_hSource : first ≠ second) {firstTarget secondTarget : Fin K}
-    (_hTarget : firstTarget ≠ secondTarget) : Fin m ↪ Fin K :=
+/-- Embed `Fin m` in `Fin K` by placing `first` at `firstTarget`, then swapping to send `second`
+to `secondTarget`. The swap preserves the first placement when the sources and targets are
+distinct. -/
+def embeddingAt₂ {m K : ℕ} (h : m ≤ K) (first second : Fin m)
+    (firstTarget secondTarget : Fin K) : Fin m ↪ Fin K :=
   let placedFirst := embeddingAt h first firstTarget
   placedFirst.trans (Equiv.swap (placedFirst second) secondTarget).toEmbedding
 
-/-- The first selected source has its prescribed image. -/
+/-- With distinct sources and distinct targets, the first source keeps its prescribed image. -/
 @[simp] theorem embeddingAt₂_first {m K : ℕ} (h : m ≤ K) {first second : Fin m}
     (hSource : first ≠ second) {firstTarget secondTarget : Fin K}
     (hTarget : firstTarget ≠ secondTarget) :
-    embeddingAt₂ h hSource hTarget first = firstTarget := by
+    embeddingAt₂ h first second firstTarget secondTarget first = firstTarget := by
   let placedFirst := embeddingAt h first firstTarget
-  have hSecond : placedFirst second ≠ firstTarget := fun heq =>
-    hSource (placedFirst.injective
-      (heq.trans (embeddingAt_source h first firstTarget).symm)).symm
+  have hSecond : firstTarget ≠ placedFirst second := by
+    simpa only [placedFirst, embeddingAt_source] using placedFirst.injective.ne hSource
   simp only [embeddingAt₂, Function.Embedding.trans_apply]
   rw [embeddingAt_source]
-  exact Equiv.swap_apply_of_ne_of_ne hSecond.symm hTarget
+  exact Equiv.swap_apply_of_ne_of_ne hSecond hTarget
 
 /-- The second selected source has its prescribed image. -/
-@[simp] theorem embeddingAt₂_second {m K : ℕ} (h : m ≤ K) {first second : Fin m}
-    (hSource : first ≠ second) {firstTarget secondTarget : Fin K}
-    (hTarget : firstTarget ≠ secondTarget) :
-    embeddingAt₂ h hSource hTarget second = secondTarget := by
+@[simp] theorem embeddingAt₂_second {m K : ℕ} (h : m ≤ K) (first second : Fin m)
+    (firstTarget secondTarget : Fin K) :
+    embeddingAt₂ h first second firstTarget secondTarget second = secondTarget := by
   simp [embeddingAt₂]
 
 /-- An embedding into a larger finite ordinal can place one selected source at any target. -/
@@ -80,7 +79,6 @@ theorem exists_embedding_eq₂ {m K : ℕ} (h : m ≤ K) {i o : Fin m}
     (hio : i ≠ o) {a b : Fin K} (hab : a ≠ b) :
     ∃ embedding : Fin m ↪ Fin K,
       embedding i = a ∧ embedding o = b :=
-  ⟨embeddingAt₂ h hio hab, embeddingAt₂_first h hio hab,
-    embeddingAt₂_second h hio hab⟩
+  ⟨embeddingAt₂ h i o a b, embeddingAt₂_first h hio hab, embeddingAt₂_second h i o a b⟩
 
 end Fin

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.CorrelationRobust
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # IKNP oblivious-transfer extension
@@ -363,8 +364,7 @@ theorem idealJoint_iknp_sender (H : Fin m → BitString κ → L)
   simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, iknpSenderSim,
     sampleIKNPCoins, ProbComp.eval_uniform, pmf_norm]
   refine congrArg _ (funext fun s => ?_)
-  rw [← PMF.uniformOfFintype_map_equiv (iknpColumnsEquiv (x 1) s), PMF.bind_map]
-  rfl
+  relabel_uniform (iknpColumnsEquiv (x 1) s)
 
 /-- A corrupted sender has advantage zero against every distinguisher. -/
 theorem semiHonestAdvantage_iknp_sender (H : Fin m → BitString κ → L)
@@ -481,9 +481,7 @@ theorem idealJoint_iknp_receiver_bind [Fintype L] (H : Fin m → BitString κ �
   simp only [CorrelationRobust.idealGame, idealJoint, batchOTFunctionality,
     Functionality.ofDeterministic, iknpReceiverSim, iknpReduction, ProbComp.eval_uniform, pmf_norm]
   refine congrArg _ (funext fun T => ?_)
-  conv_lhs => rw [← PMF.uniformOfFintype_map_add_left (fun j => x 0 j (!x 1 j) : Fin m → L)]
-  rw [PMF.bind_map]
-  refine congrArg _ (funext fun w => ?_)
+  relabel_uniform ← (fun w => (fun j => x 0 j (!x 1 j)) + w) with w
   exact congrArg (fun Y => ProbComp.eval (D (singletonView (iknpReceiverView (x 1) T Y),
     batchOTAnswer x))) (iknp_simulated_pairs H (x 0) (x 1) T w)
 

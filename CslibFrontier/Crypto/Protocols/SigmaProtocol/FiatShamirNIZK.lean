@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
@@ -233,14 +234,15 @@ theorem fiatShamirNIZK_verify_of_prove [DecidableEq Y] [DecidableEq T] [Fintype 
     verified.1 = true := by
   simp only [fiatShamirNIZKProve, fiatShamirNIZKVerify, interpret_map, interpret_query,
     StateT.run_map, PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hproved hverified
-  obtain ⟨r, hr, rfl⟩ := hproved
+  obtain ⟨⟨c, cache₁⟩, hr, rfl⟩ := hproved
   obtain ⟨r', hr', rfl⟩ := hverified
-  have hlookup := lookup_of_mem_support_oracle hr
-  change r' ∈ (oracle C (y, coins.1) r.2).support at hr'
+  dsimp only [oracle, StateT.run] at hr
+  have hlookup := (RandomOracle.mem_support_memoize_lookup _ _ hr).1
+  change r' ∈ (oracle C (y, coins.1) cache₁).support at hr'
   rw [oracle, memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure,
     PMF.mem_support_pure_iff] at hr'
   subst hr'
-  exact hP.accepts_of_mem_support_commit hxy hcoins r.1
+  exact hP.accepts_of_mem_support_commit hxy hcoins c
 
 /-- **Perfect completeness** of Fiat–Shamir NIZK proofs in the lazy random-oracle model
 ([BonehShoup2023], Section 20.3.3): for any `(x, y)` satisfying `R x y` and any initial cache
@@ -687,9 +689,10 @@ private def plainForkingProg [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol 
   ForkingReduction.program FiatShamirNIZK.plainSigner
     (FiatShamirNIZK.check P fun y' => decide (y' = y)) (liftPlainProve y (A.prove y s)) []
 
-/-- **Plain ROM knowledge extractor** ([BonehShoup2023], Section 20.3.4; rewinding via
-[BellareNeven2006], Lemma 1): fork `A` across its at most `Qro + 1` hash queries on statement `y`
-and apply `extract` to the two accepting transcripts when the fork succeeds. -/
+/-- Query-only plain ROM rewinding extractor after [BonehShoup2023], Section 20.3.4 and
+[BellareNeven2006], Lemma 1 (no efficiency certificate; `#5293`): fork `A` across its at most
+`Qro + 1` hash queries on statement `y` and apply `extract` to the two accepting transcripts when
+the fork succeeds. -/
 noncomputable def fiatShamirNIZKExtract [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] [DecidableEq C] {W : Type}
     (P : SigmaProtocol X Y T C Z) (extract : Y → T → C → Z → C → Z → W)
@@ -993,9 +996,9 @@ private noncomputable def simForkCoins [Fintype C] [Nonempty C]
   let samples ← (PMF.iid src.coins Q).map List.ofFn
   return (s, samples)
 
-/-- **Witness-free simulation-extractability rewinding extractor** parameterized by an explicit
-`SimCoinSource` (derived adaptive multi-theorem reduction combining `SimCoinSource` presampling with
-[BellareNeven2006], Lemma 1). -/
+/-- Query-only witness-free simulation-extractability rewinding extractor parameterized by an
+explicit `SimCoinSource` (derived adaptive multi-theorem reduction combining `SimCoinSource`
+presampling with [BellareNeven2006], Lemma 1; no efficiency certificate, `#5293`). -/
 noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     {simulate : Y → C → PMF (T × Z)} (P : SigmaProtocol X Y T C Z)
@@ -1012,9 +1015,9 @@ noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
             extract out.2.message out.2.commitment out.2.challenge out.2.response
               out'.2.challenge out'.2.response)
 
-/-- **Witness-free simulation-extractability rewinding extractor** over finite statement and
-transcript spaces (`admissible = true`), answering prove queries with `simulate` and rewinding hash
-queries via `Forking.fork`. -/
+/-- Query-only witness-free simulation-extractability rewinding extractor over finite statement
+and transcript spaces (`admissible = true`), answering prove queries with `simulate` and rewinding
+hash queries via `Forking.fork` (no efficiency certificate; `#5293`). -/
 noncomputable def fiatShamirNIZKSimExtract [DecidableEq Y] [DecidableEq T]
     [Fintype Y] [Finite T] [Finite Z] [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     (P : SigmaProtocol X Y T C Z) (simulate : Y → C → PMF (T × Z))
@@ -1248,10 +1251,11 @@ theorem succProbability_fiatShamirNIZKFreshStmtGameOn_le [DecidableEq Y] [Decida
     · simp [List.mem_map_of_mem (f := Prod.fst) hmem]
     · exact (PMF.coe_le_one _ _).trans_eq (by simp [hmem])
 
-/-- Concrete adaptive soundness bound on false statements for one Sigma protocol, derived here: if
-every statement accepted by `admissible` lacks a witness in `R`, then even after `Qp` adaptive
-prove queries on valid statements, `A` produces an accepted proof on an `admissible` false
-statement with probability at most `Qp * (Qp + Qro) * δ + (Qro + 1) / |C|`. -/
+/-- Concrete query-only adaptive false-statement soundness step for one Sigma protocol, derived
+here (no simulator or extractor efficiency claim; `#5293`): if every statement accepted by
+`admissible` lacks a witness in `R`, then even after `Qp` adaptive prove queries on valid
+statements, `A` produces an accepted proof on an `admissible` false statement with probability at
+most `Qp * (Qp + Qro) * δ + (Qro + 1) / |C|`. -/
 theorem succProbability_fiatShamirNIZKRealExtGameOn_le_of_false [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] {W : Type} {P : SigmaProtocol X Y T C Z}
     {R_honest : X → Y → Prop} {R : W → Y → Prop}
@@ -1320,7 +1324,8 @@ theorem linear_unpredictableCommitments_of_injective (ψ : Y → M →ₗ[ZMod q
     simp only [pmf_norm, simulateConversation, linearSimulate]
     rfl
 
-/-- Adaptive multi-theorem NIZK zero-knowledge bound for `SigmaProtocol.linear`. -/
+/-- Concrete query-only adaptive multi-theorem NIZK zero-knowledge step for
+`SigmaProtocol.linear` (no simulator efficiency claim; `#5293`). -/
 theorem linear_advantage_fiatShamirNIZKRealGame_simGame_le [DecidableEq Y] [Fintype C]
     [Nonempty C] (ψ : Y → M →ₗ[ZMod q] N) (u : Y → N) (ι : C ↪ ZMod q)
     (hinj : ∀ x y, ψ y x = u y → Function.Injective (ψ y))
@@ -1337,7 +1342,8 @@ theorem linear_advantage_fiatShamirNIZKRealGame_simGame_le [DecidableEq Y] [Fint
         (linear_specialHVZK ψ u ι)
         (linear_unpredictableCommitments_of_injective ψ u ι hinj) hD)
 
-/-- Plain ROM proof-of-knowledge bound for `SigmaProtocol.linear` when `q` is prime. -/
+/-- Concrete query-only plain ROM extraction step for `SigmaProtocol.linear` when `q` is prime
+(no extractor efficiency claim; `#5293`). -/
 theorem linear_succProbability_fiatShamirNIZKPokGame_le [Fact q.Prime] [DecidableEq Y]
     [Fintype C] [Nonempty C] [DecidableEq C]
     (ψ : Y → M →ₗ[ZMod q] N) (u : Y → N) (ι : C ↪ ZMod q)
@@ -1350,8 +1356,9 @@ theorem linear_succProbability_fiatShamirNIZKPokGame_le [Fact q.Prime] [Decidabl
             (fiatShamirNIZKExtract (linear ψ u ι) (linearExtract ι) A Qro y) y)) :=
   succProbability_fiatShamirNIZKPokGame_le (linear_specialSoundness ψ u ι) A y hQro
 
-/-- Adaptive multi-theorem simulation-extractability bound for `SigmaProtocol.linear` when `q` is
-prime (requiring no finiteness on `Y` or `N`). -/
+/-- Concrete query-only adaptive multi-theorem simulation-extraction step for
+`SigmaProtocol.linear` when `q` is prime (requiring no finiteness on `Y` or `N`; no simulator or
+extractor efficiency claim, `#5293`). -/
 theorem linear_succProbability_fiatShamirNIZKRealExtGame_le [Fact q.Prime] [DecidableEq Y]
     [Fintype C] [Nonempty C] [DecidableEq C]
     (ψ : Y → M →ₗ[ZMod q] N) (u : Y → N) (ι : C ↪ ZMod q)
@@ -1401,8 +1408,8 @@ theorem schnorr_fiatShamirNIZK_complete [Fintype C] [Nonempty C]
       return acc) = PMF.pure true :=
   fiatShamirNIZK_complete schnorr_complete hαu cache
 
-/-- Adaptive multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q` for Schnorr Fiat–Shamir
-NIZK proofs when `g ≠ 0`. -/
+/-- Concrete query-only adaptive multi-theorem NIZK zero-knowledge step `Qp * (Qp + Qro) / q` for
+Schnorr Fiat–Shamir NIZK proofs when `g ≠ 0` (no simulator efficiency claim; `#5293`). -/
 theorem schnorr_advantage_fiatShamirNIZKRealGame_simGame_le [Fintype C] [Nonempty C]
     (hg : g ≠ 0)
     {D : OracleComp (NIZKDistinguisherSpec (ZMod q) G G C (ZMod q)) Bool} {Qp Qro : ℕ}
@@ -1420,7 +1427,8 @@ theorem schnorr_advantage_fiatShamirNIZKRealGame_simGame_le [Fintype C] [Nonempt
         schnorr_specialHVZK
         (schnorr_unpredictableCommitments (ι := ι) hg) hD)
 
-/-- Plain ROM proof-of-knowledge bound for Schnorr Fiat–Shamir NIZK proofs. -/
+/-- Concrete query-only plain ROM extraction step for Schnorr Fiat–Shamir NIZK proofs (no
+extractor efficiency claim; `#5293`). -/
 theorem schnorr_succProbability_fiatShamirNIZKPokGame_le [Fintype C] [Nonempty C] [DecidableEq C]
     (A : NIZKProver G G C (ZMod q)) {Qro : ℕ} (u : G)
     (hQro : ∀ s, IsQueryBounded (A.prove u s) Qro) :
@@ -1431,9 +1439,10 @@ theorem schnorr_succProbability_fiatShamirNIZKPokGame_le [Fintype C] [Nonempty C
             (fiatShamirNIZKExtract (schnorr ι g) (linearExtract ι) A Qro u) u)) :=
   succProbability_fiatShamirNIZKPokGame_le schnorr_specialSoundness A u hQro
 
-/-- Adaptive multi-theorem simulation-extractability bound
+/-- Concrete query-only adaptive multi-theorem simulation-extraction step
 `Qp * (Qp + Qro) / q + (Qro + 1) / |C| + √((Qro + 1) * ε')` for Schnorr Fiat–Shamir NIZK proofs
-when `g ≠ 0` (requiring no finiteness assumption on `G`). -/
+when `g ≠ 0` (requiring no finiteness assumption on `G`; no simulator or extractor efficiency
+claim, `#5293`). -/
 theorem schnorr_succProbability_fiatShamirNIZKRealExtGame_le [Fintype C] [Nonempty C]
     [DecidableEq C] (hg : g ≠ 0) (admissible : G → Bool)
     {A : NIZKSimProver (ZMod q) G G C (ZMod q)} {Qp Qro : ℕ} (hA : A.CallBounded Qp Qro) :

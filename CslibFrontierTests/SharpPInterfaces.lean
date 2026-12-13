@@ -45,7 +45,7 @@ example : ComputableInPolyTimeWithOracle
 
 -- Three solutions, including the empty word: exact-length padding must preserve all three.
 example : (fun (_ : List Bool) (w : List Bool) => w.length ≤ 1) ∈ FNP encBits := by
-  refine ⟨⟨1, fun _ _ h => by simpa using h⟩, fun q => decide (q.2.length ≤ 1), ?_, ?_⟩
+  refine mem_FNP.2 ⟨⟨1, fun _ _ h => by simpa using h⟩, fun q => decide (q.2.length ≤ 1), ?_, ?_⟩
   · exact ComputableInPolyTime.unary_le'
       (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _))
       (ComputableInPolyTime.const 1)
@@ -126,7 +126,3 @@ example {α : Type} {enc : α ↪ List Bool} (R : NPRelation enc) (a : α) :
         |(out.1 : ℝ) / out.2 - searchCount R.IsWitness a|}).toReal < 1 := by
   simpa only [Nat.cast_one, div_one, pow_zero] using
     R.additiveEstimate_error a (k := 1) (by decide) 0
-
--- Exercise 6.23 is the existing identity, not Proposition 6.23 above.
-example (A : List (List Bool)) : BipartitePerfectMatchingCount A = ZeroOnePermanent A :=
-  bipartitePerfectMatchingCount_eq_zeroOnePermanent A

@@ -22,6 +22,8 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -30,7 +32,6 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -42,17 +43,17 @@ single-trial success bound for Schöning's local search under exact uniform clau
 and `Cslib.Algorithms.WordRAM.Schoening` realizes the amplified algorithm on the randomized word
 RAM [Schoening1999].
 
-A strict fair-coin multitape Turing machine (`Turing.MultiTapePTM`) draws only fair bits rather than
-exact uniform residues modulo non-power-of-two clause lengths `m ≤ k`. Reducing `w` fair bits modulo
-`m` (`Cslib.ProbComp.sampleModNat w m`) hits every residue `i < m` at least `2 ^ w / m` times, so
-each transition dominates `(1 - k / 2 ^ w)` times the ideal uniform transition. Choosing
-`w = 2 n + k + 3` (`O(n)` fair bits per step, `O(n ^ 2)` per trial) keeps the `3 n`-step
-multiplicative loss `(1 - k / 2 ^ w) ^ (3 n) ≥ 1 / 2`, preserving the `((2 (k - 1)) / k) ^ n`
-exponential base without rejection loops.
+A strict fair-coin multitape Turing machine (`Turing.MultiTapePTM`) implements literal selection
+by reducing `w` fair bits modulo the clause length `m ≤ k` (`Cslib.ProbComp.sampleModNat w m`).
+Every residue `i < m` has at least `⌊2 ^ w / m⌋` preimages, so each transition dominates
+`(1 - k / 2 ^ w)` times the ideal uniform transition. At `w = 2 n + k + 3`, the `3 n`-step
+probability factor `(1 - k / 2 ^ w) ^ (3 n)` is at least `1 / 2`. For fixed `k` this costs
+`O(n)` fair bits per step and `O(n ^ 2)` per trial. There are no rejection loops.
 
-Running `2 * schoeningTrials k φ.numVars c` independent restarts via the binary-counter compiler
-`Cslib.Probability.IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary` gives one finite-control
-fair-coin `MultiTapePTM` on `encCNF` that:
+The binary countdown allows up to `2 * schoeningTrials k φ.numVars c` independent trials.
+Each iteration runs a fresh trial until the first success, after which it keeps the successful
+result. The compiler `Cslib.Probability.IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary` gives one
+finite-control fair-coin `MultiTapePTM` on `encCNF` that:
 
 * halts on every branch within `O(((2 (k - 1)) / k) ^ n * (L + 1) ^ E)` steps
   (`n = φ.numVars`, `L = (encCNF φ).length`),
@@ -69,17 +70,21 @@ fair-coin `MultiTapePTM` on `encCNF` that:
 
 ## Main results
 
-* `Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial`: `w = 2 |V| + k + 3` fair
-  bits per step preserve at least half of the ideal single-trial success probability.
+* `Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial`: if every clause has length
+  at most `k`, using `w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal
+  single-trial success probability.
 * `Cslib.Complexity.Schoening.isPPTOn_schoeningTrialProg`: the single-trial program on `encCNF` is
   strict PPT.
 * `Cslib.Complexity.Schoening.computableInPolyTime_two_mul_schoeningTrials`: the binary trial count
   `2 * schoeningTrials k φ.numVars c` is computable in polynomial time into `encNat`.
-* `Cslib.Complexity.Schoening.exists_multiTapePTM_KSAT`: sub-`2 ^ n` worst-case halting time,
-  polynomial workspace, zero false positives, and `1 - exp (-c)` soundness on `KSAT k` (`k ≥ 3`).
+* `Cslib.Complexity.Schoening.exists_multiTapePTM_KSAT`: every branch halts within the stated
+  exponential bound with polynomial input overhead, uses polynomial workspace, and rejects
+  outside `KSAT k` with probability one. On `KSAT k` it accepts with probability at least
+  `1 - exp (-c)`.
 * `Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_KSAT`,
   `Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_ThreeSAT`: bounded-error
-  multitape `k`-SAT and `3`-SAT deciders (`((2 (k - 1)) / k) ^ n` and `(4 / 3) ^ n`).
+  multitape `k`-SAT and `3`-SAT deciders with exponential bases `2 (k - 1) / k` and `4 / 3`,
+  respectively, both with polynomial encoded-input overhead.
 
 ## References
 
@@ -203,30 +208,23 @@ theorem le_fairWalk_toReal [Finite V] {w k : ℕ} {φ : CNF V} (hlen : ∀ c ∈
 private theorem half_le_bernoulli_factor (n k : ℕ) :
     (1 / 2 : ℝ) ≤ (1 - (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)) ^ (3 * n) := by
   set δ : ℝ := (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)
-  have h3n : 3 * n < 2 ^ (2 * n + 2) := by
-    have hpow : 4 * 2 ^ n ≤ 2 ^ (2 * n + 2) := by
-      calc 4 * 2 ^ n = 2 ^ (n + 2) := by ring
-        _ ≤ 2 ^ (2 * n + 2) := Nat.pow_le_pow_right (by decide) (by omega)
-    have := Nat.lt_two_pow_self (n := n)
-    omega
-  have hprod_le : (3 * n) * k ≤ 2 ^ (2 * n + k + 2) := by
-    calc 3 * n * k ≤ 2 ^ (2 * n + 2) * 2 ^ k := by gcongr; exact Nat.lt_two_pow_self.le
-      _ = 2 ^ (2 * n + k + 2) := by rw [← Nat.pow_add]; ring_nf
+  have hn_lt : n < 2 ^ n := Nat.lt_two_pow_self
+  have hk_lt : k < 2 ^ k := Nat.lt_two_pow_self
+  have hprod_le : (3 * n) * k ≤ 2 ^ (2 * n + k + 2) := by nat_log
   have hk_le : (k : ℝ) ≤ (2 : ℝ) ^ (2 * n + k + 3) := by
     exact_mod_cast (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
   have hδ1 : δ ≤ 1 := (div_le_one (by positivity)).mpr hk_le
   have hprod_half : (3 * n : ℝ) * δ ≤ 1 / 2 := by
-    have hR : (3 * n : ℝ) * k ≤ (2 : ℝ) ^ (2 * n + k + 2) := by exact_mod_cast hprod_le
     dsimp only [δ]
     rw [show (2 : ℝ) ^ (2 * n + k + 3) = 2 * (2 : ℝ) ^ (2 * n + k + 2) by ring, mul_div_assoc',
       div_le_iff₀ (by positivity)]
-    linarith
+    cast_linarith [hprod_le]
   have hbern := one_add_mul_le_pow (a := -δ) (by linarith) (3 * n)
-  push_cast at hbern
-  linarith [show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
+  cast_linarith [hbern, show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
 
-/-- **Fair-coin Schöning trial domination.** Using `w = 2 |V| + k + 3` fair bits per step preserves
-at least half of the ideal single-trial success probability. -/
+/-- **Fair-coin Schöning trial domination.** If every clause has length at most `k`, using
+`w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal single-trial success
+probability. -/
 theorem half_mul_succeedProb_trial_le_fairTrial [Fintype V] {k : ℕ} {φ : CNF V}
     (hlen : ∀ c ∈ φ, c.length ≤ k) :
     (1 / 2 : ℝ) * succeedProb φ (trial φ) ≤
@@ -676,17 +674,15 @@ private theorem schoening_clock_le {k : ℕ} (hk : 3 ≤ k) (c C₀ E₀ : ℕ) 
   set n := φ.numVars
   set L := (encCNF φ).length
   set base := (2 * ((k : ℝ) - 1)) / k
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr1 : 1 ≤ base := (le_div_iff₀ (by linarith)).mpr (by linarith)
+  have hr1 : 1 ≤ base := (le_div_iff₀ (by cast_linarith [hk])).mpr (by cast_linarith [hk])
   have h1_le : (1 : ℝ) ≤ base ^ n * (L + 1) := by
     have : 1 ≤ base ^ n := one_le_pow₀ hr1
     have : (1 : ℝ) ≤ (L : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) L]
     nlinarith
   have h9 : (9 * (n : ℝ) + 4) * base ^ n * c ≤ 9 * ((L : ℝ) + 1) * base ^ n * c := by
-    have : (n : ℝ) ≤ L := by exact_mod_cast numVars_le_length_encCNF φ
     have : (0 : ℝ) ≤ base ^ n := by positivity
     have : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-    gcongr; linarith
+    gcongr; cast_linarith [numVars_le_length_encCNF φ]
   have htrials_R :
       (2 * (schoeningTrials k n c : ℝ) + 1) ≤ (18 * (c : ℝ) + 1) * base ^ n * (L + 1) := by
     linarith [schoeningTrials_le hk n c]
@@ -711,10 +707,8 @@ private theorem schoening_soundness_le {k c : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ}
   set p := (ProbComp.eval (schoeningTrialProg k φ) true).toReal
   set n := φ.numVars
   set P₀ := (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1)
-  have hk0 : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-    linarith
+  have hk0 : (0 : ℝ) < k := by cast_linarith
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   have hP₀pos : 0 < P₀ := by positivity
   have hinv : (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n *
       ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) = P₀⁻¹ := by
@@ -737,7 +731,8 @@ and confidence parameter `c : ℕ`, there exist a finite-control fair-coin `Mult
 
 1. **Deterministic worst-case halting:** every branch halts within `T φ` steps
    (`machine.toNTM.RunsInTime (encCNF φ) (T φ)`),
-2. **Sub-`2 ^ n` runtime:** `(T φ : ℝ) ≤ C * (((2 * (k - 1)) / k) ^ n * (L + 1) ^ E)`,
+2. **Exponential running time with polynomial encoded-input overhead:**
+   `(T φ : ℝ) ≤ C * (((2 * (k - 1)) / k) ^ n * (L + 1) ^ E)`,
 3. **Polynomial workspace:** `machine.toNTM.RunsInSpace (encCNF φ) (C * (L + 1) ^ E)`,
 4. **Zero false positives:** if `φ ∉ KSAT k`, `ProbComp.eval (machine.runClosed (T φ) (encCNF φ)) =
    PMF.pure [false]`,
@@ -768,7 +763,8 @@ theorem exists_multiTapePTM_KSAT {k : ℕ} (hk : 3 ≤ k) (c : ℕ) :
     fun φ => C₀ * ((2 * schoeningTrials k φ.numVars c + 1) * ((encCNF φ).length + 1) ^ E₀),
     C₀ * (18 * c + 1), E₀ + 1, fun φ => ?_⟩
   obtain ⟨hhalt, heval, hspace₀⟩ := hM φ
-  refine ⟨hhalt, machine.runsInTime_toNTM hhalt, by simpa using schoening_clock_le hk c C₀ E₀ φ,
+  refine ⟨hhalt, machine.runsInTime_toNTM_iff.mpr hhalt,
+    by simpa using schoening_clock_le hk c C₀ E₀ φ,
     fun p => (hspace₀ p).trans (Nat.mul_le_mul (Nat.le_mul_of_pos_right _ (by omega))
       (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _))),
     fun hnot => by rw [heval, eval_iterate_repeatAnyStep_eq_pure_false _ _
@@ -805,7 +801,8 @@ theorem exists_decidesWithBoundedErrorInTime_KSAT {k : ℕ} (hk : 3 ≤ k) :
   · rw [show indicator (KSAT k) φ = false by simp [indicator, hmem], hno hmem, PMF.pure_apply_self]
     rw [ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl ENNReal.ofNat_ne_top)]; norm_num
 
-/-- **Schöning's `(4 / 3) ^ n` bounded-error multitape `3`-SAT decider.** -/
+/-- Schöning's bounded-error multitape `3`-SAT decider has running time bounded by
+`(4 / 3) ^ n` times a polynomial in the encoded input length. -/
 theorem exists_decidesWithBoundedErrorInTime_ThreeSAT :
     ∃ (K : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM K Bool Control) (T : CNF ℕ → ℕ) (C E : ℕ),

@@ -1,0 +1,201 @@
+/-
+Copyright (c) 2026 Karn Seth. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Formula
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralABP
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralPolyTime
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Layered
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Minimization
+public import CslibFrontier.Computability.Complexity.Classes.P
+
+/-!
+# Deterministic polynomial identity testing and minimization for non-commutative ABPs
+
+This module collects the headline theorems for **Raz and Shpilka's deterministic algorithm**
+([RazShpilka2005]) for non-commutative polynomial identity testing (PIT) and equivalence testing,
+multi-tape Turing-machine `P` membership for each **fixed** prime field `ZMod p` (`p` is a
+parameter, not part of the input; fields such as `ℚ` are not covered by the `P` certification),
+and re-exports constructive layered-ABP minimization achieving [Nisan1991NonCommutative]-optimal
+widths and least size over arbitrary fields (`RazShpilkaPIT.Minimization`):
+
+* **Encoding and complexity scope (`*_mem_P`)**: in all six serialized encodings
+  (`encNoncommABPData`, `encNoncommABPPairData`, `encGeneralNoncommABPData`,
+  `encGeneralNoncommABPPairData`, `encNoncommFormula`, `encNoncommFormulaPair`), structural `ℕ`
+  fields (`numVars`, `degree`, `widths`, `inner`, `kind`, `varIdx`) are encoded in **unary** via
+  `encUnary`, while `ZMod p` field elements are encoded in **binary** via `encZMod p`. No `P`
+  theorem is stated for binary structural encodings.
+* **Minimization scope (`minimizeNoncommABP_*`)**: correctness and [Nisan1991NonCommutative]
+  optimality are proved over arbitrary fields; no running-time or `P` complexity certificate is
+  proved for minimization.
+
+Submodule layout:
+
+* `RazShpilkaPIT.Layered`: incremental spanning-basis row reduction (`basisReduce`), layer
+  invariant (`LayerInv`, `razShpilka_inv`), and difference ABPs (`NoncommABP.sub`).
+* `RazShpilkaPIT.GeneralABP`: unlayered `GeneralNoncommABP`, algebraic closure operations, and
+  homogenization (`toNoncommABP`).
+* `RazShpilkaPIT.Minimization`: constructive Nisan-optimal layered-ABP minimization
+  (`minimizeNoncommABP`, `minimizeNoncommABP_isLeast_size`) over arbitrary fields (correctness and
+  minimality only; no complexity bound).
+* `RazShpilkaPIT.LayeredPolyTime`: serialized layered-ABP encodings, deciders, correctness, and
+  polynomial-time bounds over `ZMod p`.
+* `RazShpilkaPIT.GeneralPolyTime`: native nilpotent closure and polynomial-time general-ABP PIT
+  and equivalence over `ZMod p`.
+* `RazShpilkaPIT.Formula`: algebraic formula-to-ABP translation (`Formula.toGeneralNoncommABP`),
+  RPN serialization (`Formula.toRPN`), and polynomial-time formula PIT and equivalence over
+  `ZMod p`.
+
+## Main results
+
+* `Cslib.Circuits.Arithmetic.razShpilkaIsZero_eq_true_iff`,
+  `Cslib.Circuits.Arithmetic.razShpilkaEquiv_eq_true_iff`
+* `Cslib.Circuits.Arithmetic.razShpilkaGeneralIsZero_eq_true_iff`,
+  `Cslib.Circuits.Arithmetic.razShpilkaGeneralEquiv_eq_true_iff`
+* `Cslib.Circuits.Arithmetic.razShpilkaFormulaIsZero_eq_true_iff`,
+  `Cslib.Circuits.Arithmetic.razShpilkaFormulaEquiv_eq_true_iff`
+* `Cslib.Circuits.Arithmetic.noncommABPPIT_mem_P`,
+  `Cslib.Circuits.Arithmetic.noncommABPEquiv_mem_P`
+* `Cslib.Circuits.Arithmetic.generalNoncommABPPIT_mem_P`,
+  `Cslib.Circuits.Arithmetic.generalNoncommABPEquiv_mem_P`
+* `Cslib.Circuits.Arithmetic.noncommFormulaPIT_mem_P`,
+  `Cslib.Circuits.Arithmetic.noncommFormulaEquiv_mem_P`
+* `Cslib.Circuits.Arithmetic.minimizeNoncommABP_polynomial`,
+  `Cslib.Circuits.Arithmetic.minimizeNoncommABP_width_eq_rank`,
+  `Cslib.Circuits.Arithmetic.minimizeNoncommABP_isLeast_size`: constructive Nisan-optimal
+  minimization re-exported from `RazShpilkaPIT.Minimization`.
+
+## References
+
+* [N. Nisan, *Lower Bounds for Non-Commutative Computation*][Nisan1991NonCommutative]
+* [R. Raz and A. Shpilka, *Deterministic polynomial identity testing in non-commutative
+  models*][RazShpilka2005]
+-/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic
+
+open Cslib.Circuits
+
+/-! ### Arbitrary-field deterministic PIT and equivalence headlines -/
+
+section ArbitraryFieldHeadlines
+
+variable {K : Type*} [Field K] [DecidableEq K]
+
+/-- **Raz–Shpilka PIT correctness** ([RazShpilka2005]): `razShpilkaIsZero A = true` if and only
+if `A.polynomial = 0`, over every field `[Field K] [DecidableEq K]`. -/
+theorem razShpilkaIsZero_eq_true_iff {n d : ℕ} (A : NoncommABP K (Fin n) d) :
+    razShpilkaIsZero A = true ↔ A.polynomial = 0 :=
+  (razShpilka_inv A d).pivots_isEmpty_iff_polynomial_eq_zero
+
+/-- **Raz–Shpilka equivalence correctness**: `razShpilkaEquiv A B = true` if and only if
+`A.polynomial = B.polynomial`, over every field `[Field K] [DecidableEq K]`. -/
+theorem razShpilkaEquiv_eq_true_iff {n d : ℕ} (A B : NoncommABP K (Fin n) d) :
+    razShpilkaEquiv A B = true ↔ A.polynomial = B.polynomial := by
+  dsimp only [razShpilkaEquiv]
+  by_cases hd : 1 ≤ d
+  · simp only [hd, ↓reduceDIte]
+    rw [razShpilkaIsZero_eq_true_iff (A.sub B hd), polynomial_sub A B hd, sub_eq_zero]
+  · simp only [hd, ↓reduceDIte, true_iff]
+    obtain rfl : d = 0 := by omega
+    rw [A.polynomial_eq_pre_deg, B.polynomial_eq_pre_deg, A.pre_zero, B.pre_zero]
+
+/-- **General non-commutative ABP PIT correctness**: `razShpilkaGeneralIsZero A = true` if and
+only if `A.polynomial = 0`, over every field `[Field K] [DecidableEq K]`. -/
+theorem razShpilkaGeneralIsZero_eq_true_iff {n : ℕ} (A : GeneralNoncommABP K (Fin n)) :
+    razShpilkaGeneralIsZero A = true ↔ A.polynomial = 0 := by
+  rw [A.polynomial_eq_zero_iff]
+  simp [razShpilkaGeneralIsZero, razShpilkaIsZero_eq_true_iff]
+
+/-- **General non-commutative ABP equivalence correctness**:
+`razShpilkaGeneralEquiv A B = true ↔ A.polynomial = B.polynomial`. -/
+theorem razShpilkaGeneralEquiv_eq_true_iff {n : ℕ} (A B : GeneralNoncommABP K (Fin n)) :
+    razShpilkaGeneralEquiv A B = true ↔ A.polynomial = B.polynomial := by
+  dsimp only [razShpilkaGeneralEquiv]
+  rw [razShpilkaGeneralIsZero_eq_true_iff, GeneralNoncommABP.polynomial_add,
+    GeneralNoncommABP.polynomial_smul, neg_one_smul, ← sub_eq_add_neg, sub_eq_zero]
+
+/-- **Non-commutative formula PIT correctness**: `razShpilkaFormulaIsZero F = true` if and only
+if `F.noncommPolynomial = 0`. -/
+theorem razShpilkaFormulaIsZero_eq_true_iff {n : ℕ} (F : Formula (arithSignature K) n) :
+    razShpilkaFormulaIsZero F = true ↔ F.noncommPolynomial = 0 := by
+  rw [razShpilkaFormulaIsZero, razShpilkaGeneralIsZero_eq_true_iff,
+    Formula.polynomial_toGeneralNoncommABP]
+
+/-- **Non-commutative formula equivalence correctness**:
+`razShpilkaFormulaEquiv F G = true ↔ F.noncommPolynomial = G.noncommPolynomial`. -/
+theorem razShpilkaFormulaEquiv_eq_true_iff {n : ℕ} (F G : Formula (arithSignature K) n) :
+    razShpilkaFormulaEquiv F G = true ↔ F.noncommPolynomial = G.noncommPolynomial := by
+  rw [razShpilkaFormulaEquiv, razShpilkaGeneralEquiv_eq_true_iff,
+    Formula.polynomial_toGeneralNoncommABP, Formula.polynomial_toGeneralNoncommABP]
+
+end ArbitraryFieldHeadlines
+
+/-! ### Multi-tape Turing machine `P` membership headlines over fixed `ZMod p` -/
+
+section PolyTimeHeadlines
+
+/-- **Complexity certification for layered non-commutative ABP PIT**: for each fixed prime field
+`ZMod p` (`[Fact p.Prime]`), `NoncommABPPIT p ∈ Cslib.Complexity.P (encNoncommABPData p)`. -/
+theorem noncommABPPIT_mem_P (p : ℕ) [Fact p.Prime] :
+    NoncommABPPIT p ∈ Cslib.Complexity.P (encNoncommABPData p) := by
+  rw [Cslib.Complexity.mem_P]
+  refine ⟨razShpilkaDataIsZero, razShpilkaDataIsZero_polyTime, fun D => ?_⟩
+  exact (razShpilkaDataIsZero_eq_true_iff D).symm
+
+/-- **Complexity certification for layered non-commutative ABP equivalence**: for each fixed prime
+field `ZMod p` (`[Fact p.Prime]`),
+`NoncommABPEquiv p ∈ Cslib.Complexity.P (encNoncommABPPairData p)`. -/
+theorem noncommABPEquiv_mem_P (p : ℕ) [Fact p.Prime] :
+    NoncommABPEquiv p ∈ Cslib.Complexity.P (encNoncommABPPairData p) := by
+  rw [Cslib.Complexity.mem_P]
+  refine ⟨razShpilkaDataEquiv, razShpilkaDataEquiv_polyTime, fun P => ?_⟩
+  exact (razShpilkaDataEquiv_eq_true_iff P).symm
+
+/-- **Complexity certification for general (unlayered, non-homogeneous) non-commutative ABP PIT**:
+for each fixed prime field `ZMod p` (`[Fact p.Prime]`),
+`GeneralNoncommABPPIT p ∈ Cslib.Complexity.P (encGeneralNoncommABPData p)`. -/
+theorem generalNoncommABPPIT_mem_P (p : ℕ) [Fact p.Prime] :
+    GeneralNoncommABPPIT p ∈ Cslib.Complexity.P (encGeneralNoncommABPData p) := by
+  rw [Cslib.Complexity.mem_P]
+  refine ⟨razShpilkaGeneralDataIsZero, razShpilkaGeneralDataIsZero_polyTime, fun G => ?_⟩
+  exact (razShpilkaGeneralDataIsZero_eq_true_iff G).symm
+
+/-- **Complexity certification for general non-commutative ABP equivalence**: for each fixed prime
+field `ZMod p` (`[Fact p.Prime]`),
+`GeneralNoncommABPEquiv p ∈ Cslib.Complexity.P (encGeneralNoncommABPPairData p)`. -/
+theorem generalNoncommABPEquiv_mem_P (p : ℕ) [Fact p.Prime] :
+    GeneralNoncommABPEquiv p ∈ Cslib.Complexity.P (encGeneralNoncommABPPairData p) := by
+  rw [Cslib.Complexity.mem_P]
+  refine ⟨razShpilkaGeneralDataEquiv, razShpilkaGeneralDataEquiv_polyTime, fun P => ?_⟩
+  exact (razShpilkaGeneralDataEquiv_eq_true_iff P).symm
+
+/-- Deterministic polynomial-time membership of `NoncommFormulaPIT p` in
+`Cslib.Complexity.P (encNoncommFormula p)` for each fixed prime field `ZMod p`. -/
+theorem noncommFormulaPIT_mem_P (p : ℕ) [Fact p.Prime] :
+    NoncommFormulaPIT p ∈ Cslib.Complexity.P (encNoncommFormula p) := by
+  rw [Cslib.Complexity.mem_P]
+  refine ⟨fun ⟨n, f⟩ => razShpilkaFormulaDataIsZero (p := p) (n, f.toRPN),
+    razShpilkaFormulaIsZero_polyTime p, fun ⟨n, f⟩ => ?_⟩
+  exact (razShpilkaFormulaDataIsZero_eq_true_iff n f).symm
+
+/-- Deterministic polynomial-time membership of `NoncommFormulaEquiv p` in
+`Cslib.Complexity.P (encNoncommFormulaPair p)` for each fixed prime field `ZMod p`. -/
+theorem noncommFormulaEquiv_mem_P (p : ℕ) [Fact p.Prime] :
+    NoncommFormulaEquiv p ∈ Cslib.Complexity.P (encNoncommFormulaPair p) := by
+  rw [Cslib.Complexity.mem_P]
+  refine ⟨fun ⟨n, f, g⟩ => razShpilkaFormulaDataEquiv (p := p) (n, (f.toRPN, g.toRPN)),
+    razShpilkaFormulaEquiv_polyTime p, fun ⟨n, f, g⟩ => ?_⟩
+  exact (razShpilkaFormulaDataEquiv_eq_true_iff n f g).symm
+
+end PolyTimeHeadlines
+
+end Cslib.Circuits.Arithmetic

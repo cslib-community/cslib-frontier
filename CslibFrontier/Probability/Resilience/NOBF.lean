@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Resilience
-public import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Probability.StatisticalDistance
 
 /-!

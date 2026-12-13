@@ -25,12 +25,14 @@ Finite set systems (`Cslib.Complexity.SetSystem`) and weighted set systems
 (`Cslib.Complexity.WeightedSetSystem`) over natural-number elements, encoded with binary
 element labels and frame delimiters (`encSetSystem`, `encWeightedSetSystem`).
 
-An unweighted instance `(S, k)` belongs to `Cslib.Complexity.SetCover` when at most `k` sets from
-`S.sets` (selected by index `Fin S.sets.length`) cover every element of `S.ground`. A weighted
-instance `(W, k)` belongs to `Cslib.Complexity.WeightedSetCover` when a covering selection of sets
-has total weight at most `k`. Both problems lie in `NP` (`SetCover_mem_NP`,
-`WeightedSetCover_mem_NP`) via subset witnesses (`Cslib.Complexity.mem_NP_of_subsetWitness`), and
-connect directly to the library's greedy algorithm (`Cslib.Algorithms.Lean.SetCover.greedy`).
+An unweighted instance `x : Cslib.Complexity.SetCoverInstance` belongs to
+`Cslib.Complexity.SetCover` when at most `x.budget` sets from `x.system.sets` (selected by index
+`Fin x.system.sets.length`) cover every element of `x.system.ground`. A weighted instance
+`x : Cslib.Complexity.WeightedSetCoverInstance` belongs to `Cslib.Complexity.WeightedSetCover` when
+a covering selection of sets has total weight at most `x.budget`. Both problems lie in `NP`
+(`SetCover_mem_NP`, `WeightedSetCover_mem_NP`) via subset witnesses
+(`Cslib.Complexity.mem_NP_of_subsetWitness`), and connect directly to the library's greedy
+algorithm (`Cslib.Algorithms.Lean.SetCover.greedy`).
 
 This set-system encoding is designed to be shared with related problems (`HittingSet` and
 Karp's set-system problems).
@@ -41,10 +43,12 @@ Karp's set-system problems).
   binary-labeled encoding.
 * `Cslib.Complexity.SetSystem.IsCover`, `Cslib.Complexity.SetSystem.optCoverSize`: covering
   predicates and minimum cover cardinality on coverable set systems.
-* `Cslib.Complexity.SetCover`, `Cslib.Complexity.encSetCover`: the unweighted Set Cover decision
-  problem and its encoding.
+* `Cslib.Complexity.SetCoverInstance`, `Cslib.Complexity.encSetCover`,
+  `Cslib.Complexity.SetCover`: unweighted Set Cover instances, their encoding, and the decision
+  problem.
 * `Cslib.Complexity.WeightedSet`, `Cslib.Complexity.WeightedSetSystem`,
-  `Cslib.Complexity.encWeightedSetSystem`, `Cslib.Complexity.WeightedSetCover`: weighted set
+  `Cslib.Complexity.encWeightedSetSystem`, `Cslib.Complexity.WeightedSetCoverInstance`,
+  `Cslib.Complexity.encWeightedSetCover`, `Cslib.Complexity.WeightedSetCover`: weighted set
   systems, minimum cover weight (`optCoverWeight`), and the weighted Set Cover decision problem.
 
 ## Main results
@@ -83,23 +87,26 @@ enc_structure encSetSystem : SetSystem where
   ground : (encList encNat),
   sets : encNatSetList
 
-/-- Framed pair of a `SetSystem` and a binary target bound `k`. -/
-abbrev encSetCover : SetSystem × ℕ ↪ List Bool := encProd encSetSystem encNat
+attribute [fun_prop] encSetSystem_ground_polyTime encSetSystem_sets_polyTime
+  encSetSystem_mk_polyTime
 
-@[fun_prop] theorem computableInPolyTime_setSystemGround :
-    ComputableInPolyTime SetSystem.ground encSetSystem (encList encNat) :=
-  encSetSystem_ground_deg.computableInPolyTime
+/-- An instance `(system, budget)` of unweighted **Set Cover**: a finite set system `system`
+together with a cardinality budget `budget`. -/
+@[ext]
+structure SetCoverInstance where
+  /-- The finite set system whose ground set is to be covered. -/
+  system : SetSystem
+  /-- The maximum number of sets allowed in the cover. -/
+  budget : ℕ
+  deriving DecidableEq, Repr
 
-@[fun_prop] theorem computableInPolyTime_setSystemSets :
-    ComputableInPolyTime SetSystem.sets encSetSystem encNatSetList :=
-  encSetSystem_sets_deg.computableInPolyTime
+/-- Framed `encSetSystem` followed by binary `encNat`, encoding `SetCoverInstance`. -/
+enc_structure encSetCover : SetCoverInstance where
+  system : encSetSystem,
+  budget : encNat
 
-@[fun_prop] theorem computableInPolyTime_setSystemMk {γ : Type} {enc : γ ↪ List Bool}
-    {u : γ → List ℕ} {s : γ → List (List ℕ)}
-    (hu : ComputableInPolyTime u enc (encList encNat))
-    (hs : ComputableInPolyTime s enc encNatSetList) :
-    ComputableInPolyTime (fun x => SetSystem.mk (u x) (s x)) enc encSetSystem :=
-  encSetSystem_mk_deg.computableInPolyTime.comp (hu.prod hs)
+attribute [fun_prop] encSetCover_system_polyTime encSetCover_budget_polyTime
+  encSetCover_mk_polyTime
 
 namespace SetSystem
 
@@ -253,17 +260,18 @@ theorem greedyIndices_length_le_one_add_log {S : SetSystem} (hS : S.Coverable) :
 
 end SetSystem
 
-/-- **Unweighted Set Cover**: pairs `(S, k)` such that at most `k` candidate sets in `S` cover
-`S.ground`. -/
-@[expose] def SetCover : Set (SetSystem × ℕ) :=
-  {p | ∃ C : Finset (Fin p.1.sets.length), p.1.IsCover C ∧ C.card ≤ p.2}
+/-- **Unweighted Set Cover**: instances `x` such that at most `x.budget` candidate sets in
+`x.system` cover `x.system.ground`. -/
+@[expose] def SetCover : Set SetCoverInstance :=
+  {x | ∃ C : Finset (Fin x.system.sets.length), x.system.IsCover C ∧ C.card ≤ x.budget}
 
-theorem mem_SetCover_iff {S : SetSystem} {k : ℕ} :
-    (S, k) ∈ SetCover ↔ ∃ C : Finset (Fin S.sets.length), S.IsCover C ∧ C.card ≤ k :=
+theorem mem_SetCover_iff {x : SetCoverInstance} :
+    x ∈ SetCover ↔
+      ∃ C : Finset (Fin x.system.sets.length), x.system.IsCover C ∧ C.card ≤ x.budget :=
   Iff.rfl
 
-theorem mem_SetCover_iff_optCoverSize {S : SetSystem} {k : ℕ} :
-    (S, k) ∈ SetCover ↔ S.Coverable ∧ S.optCoverSize ≤ k := by
+theorem mem_SetCover_iff_optCoverSize {x : SetCoverInstance} :
+    x ∈ SetCover ↔ x.system.Coverable ∧ x.system.optCoverSize ≤ x.budget := by
   refine ⟨fun ⟨C, hC, hk⟩ => ⟨⟨C, hC⟩, (SetSystem.optCoverSize_le hC).trans hk⟩,
     fun ⟨hS, hk⟩ => (SetSystem.optCoverSize_le_iff hS).1 hk⟩
 
@@ -293,30 +301,25 @@ private theorem exists_fin_witness_iff {n : ℕ} {C_pred : Finset (Fin n) → Pr
   · rintro ⟨I, hmem, hI⟩
     exact ⟨_, h_bwd I hmem hI⟩
 
-/-- Unweighted Set Cover is in `NP` via subset witnesses over `List.range S.sets.length`. -/
+/-- Unweighted Set Cover is in `NP` via subset witnesses over `List.range x.system.sets.length`. -/
 theorem SetCover_mem_NP : SetCover ∈ NP encSetCover := by
-  let vs : SetSystem × ℕ → List ℕ := fun p => List.range p.1.sets.length
-  let check : (SetSystem × ℕ) × List ℕ → Bool := fun q =>
-    decide (q.2.length ≤ q.1.2) && q.1.1.isCoverList q.2
+  let vs : SetCoverInstance → List ℕ := fun x => List.range x.system.sets.length
+  let check : SetCoverInstance × List ℕ → Bool := fun q =>
+    decide (q.2.length ≤ q.1.budget) && q.1.system.isCoverList q.2
   have hvs : ComputableInPolyTime vs encSetCover (encList encUnary) := by fun_prop
   have hcheck : ComputableInPolyTime check
-      (encProd encSetCover (encList encUnary)) encBool := by
-    have hlen : ComputableInPolyTime (fun q : (SetSystem × ℕ) × List ℕ => q.2.length)
-        (encProd encSetCover (encList encUnary)) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        ((ComputableInPolyTime.length_list encUnary).comp (snd encSetCover (encList encUnary)))
-    exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.binary_le' hlen (by fun_prop))
-      (by fun_prop)
-  let P : (SetSystem × ℕ) → Finset ℕ → Prop := fun p I =>
-    p.1.IsCover (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ∧ I.card ≤ p.2
-  have hP : ∀ (p : SetSystem × ℕ) (l : List ℕ), l.Nodup → (∀ i ∈ l, i ∈ vs p) →
-      (check (p, l) = true ↔ P p l.toFinset) := by
-    intro p l hnd hmem
-    have hlt : ∀ i ∈ l, i < p.1.sets.length := fun i hi => List.mem_range.1 (hmem i hi)
+      (encProd encSetCover (encList encUnary)) encBool := by fun_prop
+  let P : SetCoverInstance → Finset ℕ → Prop := fun x I =>
+    x.system.IsCover (Finset.univ.filter fun i : Fin x.system.sets.length => (i : ℕ) ∈ I) ∧
+      I.card ≤ x.budget
+  have hP : ∀ (x : SetCoverInstance) (l : List ℕ), l.Nodup → (∀ i ∈ l, i ∈ vs x) →
+      (check (x, l) = true ↔ P x l.toFinset) := by
+    intro x l hnd hmem
+    have hlt : ∀ i ∈ l, i < x.system.sets.length := fun i hi => List.mem_range.1 (hmem i hi)
     simp only [check, P, Bool.and_eq_true, decide_eq_true_eq,
-      SetSystem.isCoverList_toFinset_iff p.1 hlt, List.toFinset_card_of_nodup hnd, and_comm]
+      SetSystem.isCoverList_toFinset_iff x.system hlt, List.toFinset_card_of_nodup hnd, and_comm]
   have hmem := mem_NP_of_subsetWitness (encγ := encUnary) (P := P) hvs hcheck hP
-  have hEq : SetCover = {p | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ vs p) ∧ P p S} := by
+  have hEq : SetCover = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ vs x) ∧ P x S} := by
     ext ⟨S, k⟩
     exact exists_fin_witness_iff
       (fun C ⟨hcov, hcard⟩ => ⟨by rwa [filter_image_val_eq], Finset.card_image_le.trans hcard⟩)
@@ -338,20 +341,8 @@ enc_structure encWeightedSet : WeightedSet where
   elements : (encList encNat),
   weight : encNat
 
-@[fun_prop] theorem computableInPolyTime_weightedSetElements :
-    ComputableInPolyTime WeightedSet.elements encWeightedSet (encList encNat) :=
-  encWeightedSet_elements_deg.computableInPolyTime
-
-@[fun_prop] theorem computableInPolyTime_weightedSetWeight :
-    ComputableInPolyTime WeightedSet.weight encWeightedSet encNat :=
-  encWeightedSet_weight_deg.computableInPolyTime
-
-@[fun_prop] theorem computableInPolyTime_weightedSetMk {γ : Type} {enc : γ ↪ List Bool}
-    {e : γ → List ℕ} {w : γ → ℕ}
-    (he : ComputableInPolyTime e enc (encList encNat))
-    (hw : ComputableInPolyTime w enc encNat) :
-    ComputableInPolyTime (fun x => WeightedSet.mk (e x) (w x)) enc encWeightedSet :=
-  encWeightedSet_mk_deg.computableInPolyTime.comp (he.prod hw)
+attribute [fun_prop] encWeightedSet_elements_polyTime encWeightedSet_weight_polyTime
+  encWeightedSet_mk_polyTime
 
 /-- A finite weighted set system over natural-number elements. -/
 structure WeightedSetSystem where
@@ -366,24 +357,27 @@ enc_structure encWeightedSetSystem : WeightedSetSystem where
   ground : (encList encNat),
   sets : (encList encWeightedSet)
 
-/-- Framed pair of a `WeightedSetSystem` and a binary target weight bound `k`. -/
-abbrev encWeightedSetCover : WeightedSetSystem × ℕ ↪ List Bool :=
-  encProd encWeightedSetSystem encNat
+attribute [fun_prop] encWeightedSetSystem_ground_polyTime encWeightedSetSystem_sets_polyTime
+  encWeightedSetSystem_mk_polyTime
 
-@[fun_prop] theorem computableInPolyTime_weightedSetSystemGround :
-    ComputableInPolyTime WeightedSetSystem.ground encWeightedSetSystem (encList encNat) :=
-  encWeightedSetSystem_ground_deg.computableInPolyTime
+/-- An instance `(system, budget)` of **Weighted Set Cover**: a finite weighted set system
+`system` together with a total-weight budget `budget`. -/
+@[ext]
+structure WeightedSetCoverInstance where
+  /-- The finite weighted set system whose ground set is to be covered. -/
+  system : WeightedSetSystem
+  /-- The maximum total weight allowed in the cover. -/
+  budget : ℕ
+  deriving DecidableEq, Repr
 
-@[fun_prop] theorem computableInPolyTime_weightedSetSystemSets :
-    ComputableInPolyTime WeightedSetSystem.sets encWeightedSetSystem (encList encWeightedSet) :=
-  encWeightedSetSystem_sets_deg.computableInPolyTime
+/-- Framed `encWeightedSetSystem` followed by binary `encNat`, encoding
+`WeightedSetCoverInstance`. -/
+enc_structure encWeightedSetCover : WeightedSetCoverInstance where
+  system : encWeightedSetSystem,
+  budget : encNat
 
-@[fun_prop] theorem computableInPolyTime_weightedSetSystemMk {γ : Type} {enc : γ ↪ List Bool}
-    {u : γ → List ℕ} {s : γ → List WeightedSet}
-    (hu : ComputableInPolyTime u enc (encList encNat))
-    (hs : ComputableInPolyTime s enc (encList encWeightedSet)) :
-    ComputableInPolyTime (fun x => WeightedSetSystem.mk (u x) (s x)) enc encWeightedSetSystem :=
-  encWeightedSetSystem_mk_deg.computableInPolyTime.comp (hu.prod hs)
+attribute [fun_prop] encWeightedSetCover_system_polyTime encWeightedSetCover_budget_polyTime
+  encWeightedSetCover_mk_polyTime
 
 namespace WeightedSetSystem
 
@@ -546,18 +540,20 @@ theorem greedyWeight_le_one_add_log {W : WeightedSetSystem} (hW : W.Coverable) :
 
 end WeightedSetSystem
 
-/-- **Weighted Set Cover**: pairs `(W, k)` admitting a cover of `W.ground` of total weight at
-most `k`. -/
-@[expose] def WeightedSetCover : Set (WeightedSetSystem × ℕ) :=
-  {p | ∃ C : Finset (Fin p.1.sets.length), p.1.IsCover C ∧ p.1.coverWeight C ≤ p.2}
+/-- **Weighted Set Cover**: instances `x` admitting a cover of `x.system.ground` of total weight
+at most `x.budget`. -/
+@[expose] def WeightedSetCover : Set WeightedSetCoverInstance :=
+  {x | ∃ C : Finset (Fin x.system.sets.length), x.system.IsCover C ∧
+    x.system.coverWeight C ≤ x.budget}
 
-theorem mem_WeightedSetCover_iff {W : WeightedSetSystem} {k : ℕ} :
-    (W, k) ∈ WeightedSetCover ↔
-      ∃ C : Finset (Fin W.sets.length), W.IsCover C ∧ W.coverWeight C ≤ k :=
+theorem mem_WeightedSetCover_iff {x : WeightedSetCoverInstance} :
+    x ∈ WeightedSetCover ↔
+      ∃ C : Finset (Fin x.system.sets.length), x.system.IsCover C ∧
+        x.system.coverWeight C ≤ x.budget :=
   Iff.rfl
 
-theorem mem_WeightedSetCover_iff_optCoverWeight {W : WeightedSetSystem} {k : ℕ} :
-    (W, k) ∈ WeightedSetCover ↔ W.Coverable ∧ W.optCoverWeight ≤ k := by
+theorem mem_WeightedSetCover_iff_optCoverWeight {x : WeightedSetCoverInstance} :
+    x ∈ WeightedSetCover ↔ x.system.Coverable ∧ x.system.optCoverWeight ≤ x.budget := by
   refine ⟨fun ⟨C, hC, hk⟩ => ⟨⟨C, hC⟩, (WeightedSetSystem.optCoverWeight_le hC).trans hk⟩,
     fun ⟨hW, hk⟩ => (WeightedSetSystem.optCoverWeight_le_iff hW).1 hk⟩
 
@@ -598,31 +594,32 @@ private theorem toSetSystem_isCover_filter_iff (W : WeightedSetSystem) (I : Fins
       Finset.mem_filter.2 ⟨Finset.mem_univ _, hiI⟩, ?_⟩
     simpa [WeightedSetSystem.toSetSystem] using hui
 
-/-- Weighted Set Cover is in `NP` via subset witnesses over `List.range W.sets.length`. -/
+/-- Weighted Set Cover is in `NP` via subset witnesses over `List.range x.system.sets.length`. -/
 theorem WeightedSetCover_mem_NP : WeightedSetCover ∈ NP encWeightedSetCover := by
-  let vs : WeightedSetSystem × ℕ → List ℕ := fun p => List.range p.1.sets.length
-  let check : (WeightedSetSystem × ℕ) × List ℕ → Bool := fun q =>
-    decide ((q.2.map fun i => (q.1.1.sets.getD i ⟨[], 0⟩).weight).sum ≤ q.1.2) &&
-      q.1.1.toSetSystem.isCoverList q.2
+  let vs : WeightedSetCoverInstance → List ℕ := fun x => List.range x.system.sets.length
+  let check : WeightedSetCoverInstance × List ℕ → Bool := fun q =>
+    decide ((q.2.map fun i => (q.1.system.sets.getD i ⟨[], 0⟩).weight).sum ≤ q.1.budget) &&
+      q.1.system.toSetSystem.isCoverList q.2
   have hvs : ComputableInPolyTime vs encWeightedSetCover (encList encUnary) := by fun_prop
   have hcheck : ComputableInPolyTime check
       (encProd encWeightedSetCover (encList encUnary)) encBool := by fun_prop
-  let P : (WeightedSetSystem × ℕ) → Finset ℕ → Prop := fun p I =>
-    p.1.IsCover (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ∧
-      p.1.coverWeight (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ≤ p.2
-  have hP : ∀ (p : WeightedSetSystem × ℕ) (l : List ℕ), l.Nodup → (∀ i ∈ l, i ∈ vs p) →
-      (check (p, l) = true ↔ P p l.toFinset) := by
-    intro p l hnd hmem
-    have hlt : ∀ i ∈ l, i < p.1.sets.length := fun i hi => List.mem_range.1 (hmem i hi)
-    have hlt' : ∀ i ∈ l, i < p.1.toSetSystem.sets.length := fun i hi => by
+  let P : WeightedSetCoverInstance → Finset ℕ → Prop := fun x I =>
+    x.system.IsCover (Finset.univ.filter fun i : Fin x.system.sets.length => (i : ℕ) ∈ I) ∧
+      x.system.coverWeight (Finset.univ.filter fun i : Fin x.system.sets.length => (i : ℕ) ∈ I) ≤
+        x.budget
+  have hP : ∀ (x : WeightedSetCoverInstance) (l : List ℕ), l.Nodup → (∀ i ∈ l, i ∈ vs x) →
+      (check (x, l) = true ↔ P x l.toFinset) := by
+    intro x l hnd hmem
+    have hlt : ∀ i ∈ l, i < x.system.sets.length := fun i hi => List.mem_range.1 (hmem i hi)
+    have hlt' : ∀ i ∈ l, i < x.system.toSetSystem.sets.length := fun i hi => by
       simpa [WeightedSetSystem.toSetSystem] using hlt i hi
     simp only [check, P, Bool.and_eq_true, decide_eq_true_eq,
-      SetSystem.isCoverList_toFinset_iff p.1.toSetSystem hlt',
-      sum_weight_eq_coverWeight p.1 hnd hlt]
+      SetSystem.isCoverList_toFinset_iff x.system.toSetSystem hlt',
+      sum_weight_eq_coverWeight x.system hnd hlt]
     rw [and_comm]
-    exact and_congr (toSetSystem_isCover_filter_iff p.1 l.toFinset) Iff.rfl
+    exact and_congr (toSetSystem_isCover_filter_iff x.system l.toFinset) Iff.rfl
   have hmem := mem_NP_of_subsetWitness (encγ := encUnary) (P := P) hvs hcheck hP
-  have hEq : WeightedSetCover = {p | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ vs p) ∧ P p S} := by
+  have hEq : WeightedSetCover = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ vs x) ∧ P x S} := by
     ext ⟨W, k⟩
     exact exists_fin_witness_iff
       (fun C ⟨hcov, hwt⟩ => ⟨by rwa [filter_image_val_eq], by rwa [filter_image_val_eq]⟩)

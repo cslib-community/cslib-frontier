@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -84,9 +84,7 @@ variable {I J : Type*} [Fintype I] [Fintype J]
 
 private theorem sum_mul_sum_comm (p : I → ℝ) (q : J → ℝ) (M : I → J → ℝ) :
     ∑ j, q j * ∑ i, p i * M i j = ∑ i, p i * ∑ j, q j * M i j := by
-  simp only [mul_sum]
-  rw [sum_comm]
-  exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => mul_left_comm _ _ _
+  sum_ring
 
 private theorem sum_mul_mem_Icc {K : Type*} [Fintype K] {w f : K → ℝ} (hw0 : ∀ k, 0 ≤ w k)
     (hw1 : ∑ k, w k = 1) (hf : ∀ k, f k ∈ Set.Icc (0 : ℝ) 1) :
@@ -166,10 +164,8 @@ theorem constantSum_average_loss_mem_Icc {s₁ s₂ : I → J → ℝ} {c v₁ R
   have hstage_sum : ∀ t < T,
       (∑ i, p t i * ∑ j, q t j * s₁ i j) + (∑ j, q t j * ∑ i, p t i * s₂ i j) = c := by
     intro t ht
-    rw [sum_mul_sum_comm (p t) (q t) s₂, ← sum_add_distrib]
-    calc ∑ i, (p t i * ∑ j, q t j * s₁ i j + p t i * ∑ j, q t j * s₂ i j)
-        = ∑ i, p t i * ∑ j, q t j * (s₁ i j + s₂ i j) :=
-          sum_congr rfl fun i _ => by rw [← mul_add, ← sum_add_distrib]; simp only [mul_add]
+    calc (∑ i, p t i * ∑ j, q t j * s₁ i j) + (∑ j, q t j * ∑ i, p t i * s₂ i j)
+        = ∑ i, p t i * ∑ j, q t j * (s₁ i j + s₂ i j) := by sum_ring
       _ = ∑ i, p t i * ∑ j, q t j * c :=
           sum_congr rfl fun _ _ => congrArg _ (sum_congr rfl fun _ _ => congrArg _ (hcs _ _))
       _ = c := by simp only [← sum_mul, hq1 t ht, hp1 t ht, one_mul]

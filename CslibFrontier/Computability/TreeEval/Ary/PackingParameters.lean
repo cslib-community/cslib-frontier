@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.NatLog
 import Mathlib.NumberTheory.Bertrand
 
 /-!
@@ -140,19 +141,12 @@ theorem alphabetSize_lt (hd : 0 < d) (hb : 0 < b) :
 /-- The prime field has at most twice the chunk width plus two bits per residue. -/
 theorem fieldModulus_size_le (hd : 0 < d) (hb : 0 < b) :
     (fieldModulus d b).size ≤ 2 * chunkWidth d b + 2 := by
-  have hdegree : gateDegree d b < (2 ^ chunkWidth d b) ^ 2 := by
-    calc
-      gateDegree d b ≤ (d * chunkCount d b) * 2 ^ chunkWidth d b :=
-        Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-      _ < 2 ^ chunkWidth d b * 2 ^ chunkWidth d b :=
-        Nat.mul_lt_mul_of_pos_right
-          ((Nat.mul_le_mul_left d (chunkCount_le hd hb)).trans_lt (Nat.lt_size_self (d * b)))
-          (Nat.two_pow_pos _)
-      _ = (2 ^ chunkWidth d b) ^ 2 := (pow_two _).symm
-  apply Nat.size_le.mpr
-  rw [Nat.mul_comm 2 (chunkWidth d b), pow_add, pow_mul]
-  norm_num only [Nat.reducePow]
-  nlinarith [fieldModulus_le d b]
+  have hfm := fieldModulus_le d b
+  have h1 : d * chunkCount d b ≤ d * b := Nat.mul_le_mul_left d (chunkCount_le hd hb)
+  have h2 : gateDegree d b ≤ d * chunkCount d b * 2 ^ chunkWidth d b :=
+    Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+  rw [chunkWidth] at h2 ⊢
+  nat_log
 
 /-- One packed register has linear payload size, including a partial final chunk. -/
 theorem chunkCount_mul_fieldModulus_size_le (hd : 0 < d) (hb : 0 < b) :
