@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 
 /-! # Clausal VeriPB proofs are LRUP (RUP-only LRAT) certificates
 
@@ -86,7 +86,7 @@ overhead in steps and hints (`Cslib.Logic.PL.VeriPB.exists_clausal_check_of_chec
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL
 
@@ -108,19 +108,19 @@ namespace VeriPB
 /-- **A clausal step**: a `rup` step whose constraint normalizes to degree at most `1`, or a
 deletion. A normalized constraint has positive coefficients on distinct variables, so one of
 degree `1` is the clause of its literals, and one of degree `0` holds everywhere. -/
-def Step.isClausal : Step → Bool
+@[expose] def Step.isClausal : Step → Bool
   | .rup c _ => decide (c.normalize.degree ≤ 1)
   | .del _ => true
   | _ => false
 
 /-- The clause of a constraint: the literals of its normal form. -/
-def clauseOf (c : PBConstr) : Clause ℕ := c.normalize.terms.map (·.2)
+@[expose] def clauseOf (c : PBConstr) : Clause ℕ := c.normalize.terms.map (·.2)
 
 /-- **The LRUP hints of a kernel RUP step**, read along the LRUP database `L` from the trail `t`:
 the `~` hint is dropped, since `CNF.checkLRUP` starts from the negated clause; a hint naming no
 clause of `L` is dropped, as is a hint whose clause has two literals left; a unit hint is kept,
 and its literal joins the trail; and the hints stop at the first falsified clause. -/
-def lrupHints (L : List (ℕ × Clause ℕ)) : List (Literal ℕ) → List Hint → List ℕ
+@[expose] def lrupHints (L : List (ℕ × Clause ℕ)) : List (Literal ℕ) → List Hint → List ℕ
   | _, [] => []
   | t, .neg :: hs => lrupHints L t hs
   | t, .id p :: hs =>
@@ -141,7 +141,7 @@ Certificate numbers are kernel numbers, so no renaming is needed.
   naming it.
 * A deletion is the same deletion: `checkLRUP` ignores numbers that name no clause.
 * At the end, an empty-clause step with the single hint `q`. -/
-def toLRUPAux (q : ℕ) : List (ℕ × Clause ℕ) → ℕ → List Step → List LRAT.IntAction
+@[expose] def toLRUPAux (q : ℕ) : List (ℕ × Clause ℕ) → ℕ → List Step → List LRAT.IntAction
   | _, n, [] => [.addEmpty n #[q]]
   | L, n, .rup c hs :: ss =>
     if c.normalize.degree = 1 then
@@ -155,7 +155,7 @@ def toLRUPAux (q : ℕ) : List (ℕ × Clause ℕ) → ℕ → List Step → Lis
 
 /-- **A clausal kernel proof as an LRUP (RUP-only LRAT) certificate** for `φ`, whose clauses keep
 their numbers `1, 2, …` (`Cslib.Logic.PL.VeriPB.toLRUPAux`). -/
-def toLRUP (φ : CNF ℕ) (P : Proof) : Array LRAT.IntAction :=
+@[expose] def toLRUP (φ : CNF ℕ) (P : Proof) : Array LRAT.IntAction :=
   (toLRUPAux P.conclusion φ.lratDB (φ.length + 1) P.steps).toArray
 
 /-! ### Correctness -/
@@ -248,7 +248,8 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
     simp only [rupHints, resolve, hp] at h
     exact propagateHints_lrupHints hJ hA hneg hs t ρ' ht h₀ hρ' h
   | .id p :: hs, t, ρ, ht, h₀, hρ, h => by
-    have hρc : TrailConsistent ρ := fun l hl hn => ht l (hρ l hl) (hρ _ hn)
+    have hρc : TrailConsistent ρ :=
+      trailConsistent_iff.2 fun l hl hn => trailConsistent_iff.1 ht l (hρ l hl) (hρ _ hn)
     simp only [rupHints, resolve] at h
     rcases hN : lookup (pbPart J) p with _ | N
     · simp [hN] at h
@@ -268,7 +269,7 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
     · obtain ⟨-, hlt, -⟩ := Clause.residual_eq_unit_iff.1 hr
       have hcont : CNF.propagateHints (lrupPart J) (l :: t)
           (lrupHints (lrupPart J) (l :: t) hs) = true := by
-        unfold Clause.unitStep at h
+        rw [Clause.unitStep_def] at h
         rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
         · simp [hmono.1 hρr] at hr
         · obtain rfl : l' = l := (Clause.Residual.unit.inj (hr.symm.trans
@@ -283,7 +284,7 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
             (fun m hm => List.mem_cons_of_mem _ (hρ m hm)) h
       simpa [lrupHints, hl, hr, CNF.propagateHints, CNF.propagateWith] using hcont
     · have hcont : CNF.propagateHints (lrupPart J) t (lrupHints (lrupPart J) t hs) = true := by
-        unfold Clause.unitStep at h
+        rw [Clause.unitStep_def] at h
         rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
         · simp [hmono.1 hρr] at hr
         · rcases hmono.2 l' hρr with h' | h' <;> rw [hr] at h' <;> cases h'
@@ -302,7 +303,7 @@ private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : L
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     simp only [falsified, negate_negate, Bool.not_eq_eq_eq_not, Bool.not_true,
       List.contains_eq_mem, decide_eq_false_iff_not]
-    exact fun hyρ => ht _ (hρ _ hyρ) (hmem y hy)
+    exact fun hyρ => trailConsistent_iff.1 ht _ (hρ _ hyρ) (hmem y hy)
   have hs : ¬ slack ρ c.negate < 0 := by
     unfold slack
     rw [hnf]
@@ -319,7 +320,7 @@ private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : L
 distinct. -/
 private theorem consistent_clauseOf (c : PBConstr) :
     TrailConsistent ((clauseOf c).map Std.Sat.Literal.negate) := by
-  intro x hx hnx
+  refine trailConsistent_iff.2 fun x hx hnx => ?_
   simp only [clauseOf, List.map_map, Function.comp_def, List.mem_map] at hx hnx
   obtain ⟨y, hy, rfl⟩ := hx
   obtain ⟨z, hz, hzy⟩ := hnx
@@ -351,19 +352,22 @@ private theorem checkLRUP_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n
     obtain ⟨rfl, -⟩ := hrun
     obtain ⟨N, hN, hcon⟩ := (Option.any_eq_true _ _).1 hq
     obtain ⟨e, he, rfl, hl⟩ := lookup_pbPart hJ hN
-    have hagree := hA e he [] (by simp [TrailConsistent])
+    have hagree := hA e he [] (by simp [trailConsistent_iff])
     have hnone : propagate [] e.constr = none := by
       have : slack [] e.constr < 0 := by
         have := of_decide_eq_true hcon
         simp only [IsContradiction] at this
-        simp only [slack, falsified, List.contains_nil, Bool.not_false, List.filter_true]; omega
+        simp only [slack, falsified, List.contains_nil, Bool.not_false, List.filter_true]
+        omega
       simp [propagate, this]
     rw [hnone] at hagree
     cases hc : e.clause with
     | none => simp [hc] at hagree
     | some d =>
-      simp only [hc, Option.elim_some, Clause.unitStep] at hagree
-      have hr : d.residual [] = .empty := by revert hagree; cases d.residual [] <;> simp
+      simp only [hc, Option.elim_some, Clause.unitStep_def] at hagree
+      have hr : d.residual [] = .empty := by
+        revert hagree
+        cases d.residual [] <;> simp
       rw [hc] at hl
       simp [toLRUPAux, CNF.checkLRUPAux, CNF.propagateHints, CNF.propagateWith, hl, hr]
   | .rup c hs :: ss, J, n, D, m, hid, hA, hcl, hrun, hq => by
@@ -457,10 +461,12 @@ private theorem toLRUPAux_size (q : ℕ) : ∀ (L : List (ℕ × Clause ℕ)) (n
         Step.hintCount]
       omega
     · have ih := toLRUPAux_size q L (n + 1) ss
-      simp only [List.length_cons, hintCount, Step.hintCount]; omega
+      simp only [List.length_cons, hintCount, Step.hintCount]
+      omega
   | L, n, .del ids :: ss => by
     have ih := toLRUPAux_size q (L.filter fun e => !ids.contains e.1) n ss
-    simp only [toLRUPAux, List.length_cons, CNF.lrupHintCount, hintCount, Step.hintCount]; omega
+    simp only [toLRUPAux, List.length_cons, CNF.lrupHintCount, hintCount, Step.hintCount]
+    omega
   | _, _, .pol _ :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
   | _, _, .rupSearch _ :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
   | _, _, .pbc .. :: _ => by simp [toLRUPAux, CNF.lrupHintCount]

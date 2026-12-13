@@ -175,35 +175,43 @@ private theorem growClearZero_exec (x : Resizable.RData 2) (hfr : x.frontier = 0
     · simp [Function.update_of_ne hi, hm.2.2 i (Nat.pos_of_ne_zero hi)]
   simp [Resizable.evalResizable, Resizable.RData.write, Resizable.RData.set, hm0]
 
-private theorem randThenGrow_execRCodeDist :
-    ∃ h : Resizable.ExecRCodeDist 1 randThenGrow xInit randThenGrowPMF 4 1,
-      LeavesSeparated 1 h := by
-  have hrand : Resizable.ExecRCodeDist (B := .exact) 1 (.rand 1 1) xInit
-      ((ProbComp.unifFin 1).eval.map fun k => xInit.set 1 k.val) 1 1 :=
-    .rand (Nat.zero_le 1) Nat.one_lt_two
-  have hcont : ∀ z ∈ ((ProbComp.unifFin 1).eval.map fun k => xInit.set 1 k.val).support,
-      Resizable.ExecRCodeDist 1 growClearZero z
-        (PMF.pure ⟨Function.update z.regs 0 0, fun _ => 0, 1⟩) (3 : ℕ) 1 := fun z hz => by
-    obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
-    exact .of_demonicExec (growClearZero_exec (xInit.set 1 k.val) rfl)
-  have hT : (1 : ℝ≥0∞) + ∑' y,
-      ((ProbComp.unifFin 1).eval.map fun k => xInit.set 1 k.val) y * (3 : ℕ) ≤ 4 := by
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    norm_num
-  exact ⟨(hrand.seq hcont).congr_dist (PMF.bind_map ..) hT,
-    (LeavesSeparated.seq (.of_growFree (by decide) hrand) fun z hz =>
-      .of_isRandFree (by decide) (hcont z hz)).congr_dist (PMF.bind_map ..) hT⟩
-
 example :
-    RCodeGrowFree (B := .exact) (r := 2) (.rand 1 1) ∧ ¬RCodeGrowFree growClearZero := by
+    (Resizable.RCode.rand (B := .exact) (r := 2) 1 1).IsGrowFree ∧ ¬growClearZero.IsGrowFree := by
   decide
 
 private theorem randThenGrow_codeExecDist :
     CodeExecDist 1 (liftRCode randThenGrow) (ofRData 1 xInit) (fun _ => 1) 4
         (randThenGrowPMF.map (ofRData 1)) ∧
-      ∀ y ∈ randThenGrowPMF.support, (ofRData 1 y).Bounded 1 :=
-  let ⟨h, hsep⟩ := randThenGrow_execRCodeDist
-  execRCodeDist_to_codeExecDist xInit_bounded h hsep
+      ∀ y ∈ randThenGrowPMF.support, (ofRData 1 y).Bounded 1 := by
+  let μ₁ := (ProbComp.unifFin 1).eval.map fun k => xInit.set 1 k.val
+  have hrand : Resizable.ExecRCodeDist (B := .exact) 1 (.rand 1 1) xInit μ₁ 1 1 :=
+    .rand (Nat.zero_le 1) Nat.one_lt_two
+  obtain ⟨hrand', hrand_bdd⟩ :=
+    execRCodeDist_to_codeExecDist xInit_bounded hrand (Or.inl (by decide))
+  let step (z : Resizable.RData 2) : Resizable.RData 2 :=
+    ⟨Function.update z.regs 0 0, fun _ => 0, 1⟩
+  have hcont (z : Resizable.RData 2) (hz : z ∈ μ₁.support) :
+      CodeExecDist 1 (liftRCode growClearZero) (ofRData 1 z) (fun _ => 1) (3 : ℕ)
+          ((PMF.pure (step z)).map (ofRData 1)) ∧
+        ∀ y ∈ (PMF.pure (step z)).support, (ofRData 1 y).Bounded 1 := by
+    obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
+    exact execRCodeDist_to_codeExecDist (hrand_bdd _ hz)
+      (.of_demonicExec (growClearZero_exec (xInit.set 1 k.val) rfl)) (Or.inr (by decide))
+  have hseq := hrand'.seq (T₂ := fun _ => (3 : ℕ))
+    (μ₂ := fun u => PMF.pure (ofRData 1 (step (toRData u)))) fun u hu => by
+      obtain ⟨z, hz, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
+      simpa only [PMF.pure_map, toRData, ofRData] using (hcont z hz).1
+  have hT : (1 : ℝ≥0∞) + ∑' y, (μ₁.map (ofRData 1)) y * (3 : ℕ) ≤ 4 := by
+    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    norm_num
+  have hμ : ((μ₁.map (ofRData 1)).bind fun u => PMF.pure (ofRData 1 (step (toRData u)))) =
+      randThenGrowPMF.map (ofRData 1) := by
+    rw [PMF.bind_map, PMF.bind_map, randThenGrowPMF, PMF.map_comp]
+    rfl
+  refine ⟨hseq.congr_dist hμ hT, fun y hy => ?_⟩
+  obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hy
+  exact (hcont (xInit.set 1 k.val) ((PMF.mem_support_map_iff ..).mpr
+    ⟨k, ProbComp.support_eval _ ▸ ProbComp.mem_support_unifFin 1 k, rfl⟩)).2 _ (by simp [step])
 
 example :
     Resizable.ExecRCodeDist 1 randThenGrow xInit randThenGrowPMF 4 1 ∧
@@ -216,30 +224,32 @@ example :
 example :
     CodeExecDist 1 (liftRCode (.seq randThenGrow .skip)) (ofRData 1 xInit) (fun _ => 1) 4
       (randThenGrowPMF.map (ofRData 1)) := by
-  obtain ⟨h₁, hs₁⟩ := randThenGrow_execRCodeDist
-  have h₂ : ∀ y ∈ randThenGrowPMF.support,
-      Resizable.ExecRCodeDist 1 (.skip (B := .exact) (r := 2)) y (PMF.pure y) (0 : ℕ) 1 :=
-    fun y hy => .of_demonicExec (.skip (h₁.post_frontier_le y hy) rfl)
-  have hfull : Resizable.ExecRCodeDist 1 (.seq randThenGrow .skip) xInit randThenGrowPMF 4 1 :=
-    (h₁.seq h₂).congr_dist (PMF.bind_pure _) (by simp)
-  exact (execRCodeDist_to_codeExecDist xInit_bounded hfull
-    ((LeavesSeparated.seq hs₁ fun y hy => .of_growFree (by decide) (h₂ y hy)).congr_dist
-      (PMF.bind_pure _) (by simp))).1
+  obtain ⟨h₁, hb₁⟩ := randThenGrow_codeExecDist
+  have hskip (u : Data Unit 2) (hu : u ∈ (randThenGrowPMF.map (ofRData 1)).support) :
+      CodeExecDist (σ := singleResizableSig) (B := .exact) 1 (liftRCode .skip) u (fun _ => 1)
+        (0 : ℕ) (PMF.pure u) := by
+    obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
+    have hfr : y.frontier ≤ 1 := h₁.post_frontier_le (ofRData 1 y) hu ()
+    simpa only [PMF.pure_map] using (execRCodeDist_to_codeExecDist (hb₁ y hy)
+      (.of_demonicExec (.skip (B := .exact) hfr rfl)) (Or.inl (by decide))).1
+  exact (h₁.seq hskip).congr_dist (PMF.bind_pure _) (by simp)
 
 example :
     CodeExecDist 1 (liftRCode (.seq (.branch (.eq 0 1) growClearZero (.rand 1 1)) .skip))
       (ofRData 1 xInit) (fun _ => 1) 4 (PMF.pure (ofRData 1 xAfterGrow)) := by
   have hc : Cond.Holds (.eq 0 1) xInit.toData := rfl
-  have hg := Resizable.ExecRCodeDist.of_demonicExec (growClearZero_exec xInit rfl)
-  have hb : Resizable.ExecRCodeDist 1 (.branch (.eq 0 1) growClearZero (.rand 1 1))
-      xInit (PMF.pure xAfterGrow) 4 1 :=
-    (Resizable.ExecRCodeDist.branch_pos hc hg).congr_dist rfl (by norm_num)
-  have hsb : LeavesSeparated 1 hb :=
-    (LeavesSeparated.branch_pos hc (.of_isRandFree (by decide) hg)).congr_dist rfl (by norm_num)
+  have hg : Resizable.ExecRCodeDist 1 growClearZero xInit (PMF.pure xAfterGrow) 3 1 :=
+    .of_demonicExec (growClearZero_exec xInit rfl)
+  obtain ⟨hg', hgb⟩ := execRCodeDist_to_codeExecDist xInit_bounded hg (Or.inr (by decide))
+  have hb : CodeExecDist 1 (liftRCode (.branch (.eq 0 1) growClearZero (.rand 1 1)))
+      (ofRData 1 xInit) (fun _ => 1) 4 (PMF.pure (ofRData 1 xAfterGrow)) :=
+    (CodeExecDist.branch_pos ((cond_holds_congr_mem ..).mpr hc) hg').congr_dist
+      (PMF.pure_map ..) (by norm_num)
   have hskip : Resizable.ExecRCodeDist 1 (.skip (B := .exact) (r := 2))
       xAfterGrow (PMF.pure xAfterGrow) (0 : ℕ) 1 := .of_demonicExec (.skip le_rfl rfl)
-  simpa only [PMF.pure_map, Nat.cast_zero, add_zero] using (execRCodeDist_to_codeExecDist
-    xInit_bounded (hb.seq_pure hskip) (hsb.seq_pure (.of_growFree (by decide) hskip))).1
+  have hskip' := (execRCodeDist_to_codeExecDist (hgb xAfterGrow (by simp)) hskip
+    (Or.inl (by decide))).1
+  exact (hb.seq_pure (by simpa only [PMF.pure_map] using hskip')).congr_dist rfl (by simp)
 
 example :
     let μ := (ProbComp.unifFin 1).eval.map fun k => xAfterGrow.set 1 k.val
@@ -250,10 +260,11 @@ example :
   have hrand : Resizable.ExecRCodeDist (B := .exact) 1 (.rand 1 1) xAfterGrow
       ((ProbComp.unifFin 1).eval.map fun k => xAfterGrow.set 1 k.val) 1 1 :=
     .rand le_rfl Nat.one_lt_two
-  have hsep : LeavesSeparated 1 (hsetup.seq_pure hrand) :=
-    (LeavesSeparated.of_isRandFree (by decide) hsetup).seq_pure (.of_growFree (by decide) hrand)
-  simpa only [show (3 : ℝ≥0∞) + 1 = 4 by norm_num] using
-    (execRCodeDist_to_codeExecDist xInit_bounded (hsetup.seq_pure hrand) hsep).1
+  obtain ⟨hs', hsb⟩ := execRCodeDist_to_codeExecDist xInit_bounded hsetup (Or.inr (by decide))
+  have hr' := (execRCodeDist_to_codeExecDist (hsb xAfterGrow (by simp)) hrand
+    (Or.inl (by decide))).1
+  simpa only [liftRCode, show (3 : ℝ≥0∞) + 1 = 4 by norm_num] using
+    (hs'.congr_dist (PMF.pure_map ..) le_rfl).seq_pure hr'
 
 private def xZero : Resizable.RData 2 := ⟨fun _ => 0, fun _ => 0, 0⟩
 private def yZero : Resizable.RData 2 := ⟨fun _ => 0, fun _ => 0, 1⟩

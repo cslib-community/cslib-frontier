@@ -27,7 +27,10 @@ Exercises concrete execution and hypothesis satisfiability of `Cslib.DataStructu
    `trinomialPolyHash` families;
 4. Boundary witnesses for `probeIndex`, `slotProbeComplexity`, `ballProbeComplexity`, and
    `totalProbeComplexity` on both an unreachable slot (evaluating to `⊤`) and reachable slots
-   (evaluating to finite values `0`/`1` and `1`/`2`).
+   (evaluating to finite values `0`/`1` and `1`/`2`);
+5. External-`module` transparency (`rfl` unfolding) and concrete evaluation of
+   `Params.snapshotProbeBound` (uncapped, depth-capped, and bin-saturated) and `epochPreSet`
+   (split hits and misses).
 
 **Quantitative regime note:** Every present ball deterministically satisfies
 `ballProbeComplexity ≤ 1 + m₀`. Consequently, the proved per-ball expectation bound
@@ -286,5 +289,74 @@ theorem probeComplexity_reachable_slot_witness :
   have htc1 : totalProbeComplexity probeSeq' s' = 2 := by
     rw [totalProbeComplexity_eq_sum_present, hpres, Finset.sum_singleton, hbc1]
   exact ⟨hpi0, hsc0, hpi1, hsc1, hbc1, htc1⟩
+
+/-! ## 5. External-`module` unfolding and evaluation of `snapshotProbeBound` and `epochPreSet` -/
+
+-- External-`module` transparency checks: both `Params.snapshotProbeBound` and `epochPreSet`
+-- unfold definitionally through an ordinary public import (no `import all`).
+example {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α) (x : α) :
+    P.snapshotProbeBound f S x =
+      min (1 + P.slotBits) (1 + P.binExp (Fin.last P.depth) + ∑ i : Fin P.depth,
+        if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨
+            (P.depthCap (f x)).val < i.val + 1 then
+          P.binExp i.castSucc else 0) :=
+  rfl
+
+example {α : Type*} [DecidableEq α] (A₀ : Finset α) (epochOps : List (Op α)) (x : α) :
+    epochPreSet A₀ epochOps x =
+      @dite (Finset α)
+        (∃ p : List (Op α) × List (Op α),
+          epochOps = p.1 ++ Op.insert x :: p.2 ∧
+            x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x)
+        (Classical.propDecidable _)
+        (fun h => activeSetFrom A₀ h.choose.1)
+        (fun _ => A₀.erase x) :=
+  rfl
+
+/-- Concrete evaluation of `Params.snapshotProbeBound` from an external `module` across uncapped
+unsaturated (`2`), depth-capped (`4`), and depth-2 bin-saturated (`4`) snapshots. -/
+theorem snapshotProbeBound_concrete_eval :
+    testParams.snapshotProbeBound testHash ∅ 2 = 2 ∧
+    testParams.snapshotProbeBound testHash ∅ 0 = 4 ∧
+    testParams.snapshotProbeBound testHash ∅ 1 = 4 ∧
+    testParams.snapshotProbeBound testHash {2, 3} 2 = 4 :=
+  ⟨by decide, by decide, by decide, by decide⟩
+
+/-- Concrete evaluation of `epochPreSet` from an external `module` on both split hits (initial
+insertion, delete-then-reinsert, and redundant re-insertion) and split misses (empty epoch,
+already-present no-op insertion, and insertion invalidated by a trailing deletion). -/
+theorem epochPreSet_concrete_eval :
+    epochPreSet ∅ [.insert (0 : ℕ)] 0 = ∅ ∧
+    epochPreSet ({1} : Finset ℕ) [.insert 0, .delete 0, .insert 2, .insert 0, .query 0] 0 =
+      {1, 2} ∧
+    epochPreSet ∅ [.insert (0 : ℕ), .insert 1, .insert 0] 0 = ∅ ∧
+    epochPreSet ({0, 1} : Finset ℕ) [] 0 = {1} ∧
+    epochPreSet ({0, 1} : Finset ℕ) [.insert 0] 0 = {1} ∧
+    epochPreSet ({1} : Finset ℕ) [.insert 0, .delete 0] 0 = {1} := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact epochPreSet_eq_of_split (pre := []) (suf := []) rfl (by simp) (by simp)
+  · exact (epochPreSet_eq_of_split (pre := [.insert 0, .delete 0, .insert 2]) (suf := [.query 0])
+      rfl (by decide) (by simp)).trans (by decide)
+  · exact epochPreSet_eq_of_split (pre := []) (suf := [.insert 1, .insert 0])
+      rfl (by simp) (by simp)
+  · rw [epochPreSet_nil]
+    decide
+  · rw [epochPreSet_eq_erase_of_not_split]
+    · decide
+    · rintro ⟨pre, suf, heq, hnin, _⟩
+      cases pre with
+      | nil => exact hnin (by decide)
+      | cons _ pre' => cases pre' <;> simp at heq
+  · rw [epochPreSet_eq_erase_of_not_split]
+    · decide
+    · rintro ⟨pre, suf, heq, _, hsuf⟩
+      cases pre with
+      | nil =>
+        simp only [List.nil_append, List.cons.injEq] at heq
+        exact hsuf (.delete 0) (heq.2 ▸ List.mem_cons_self) rfl
+      | cons _ pre' =>
+        cases pre' with
+        | nil => simp at heq
+        | cons _ pre'' => cases pre'' <;> simp at heq
 
 end CslibFrontierTests.DataStructure.KickTree

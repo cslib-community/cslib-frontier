@@ -13,7 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -35,8 +37,11 @@ import Mathlib.Tactic.Ring
 
 Provides reusable `Turing.MultiTapeTM.ComputableInO` building blocks parameterized by the
 `linearPolyBox` time/space envelope from `BigO.RadixSort`:
-* Composable wrappers for `List.range`, `streamMapWith`, `listMap_getD`, `listZipWith`, and
-  `streamFold` (`computableInO_streamFold_box`).
+* Composable wrappers for `List.range`, `streamMapWith`, `streamFlatMapWith`, `streamFilterWith`,
+  `streamSum`, iterated `flatMap` (`computableInO_iterFlatMap_box`), `listMap_getD`, `listZipWith`,
+  parameterized `zipWith`, `gatherByKey`, and `streamFold` (`computableInO_streamFold_box`,
+  `computableInO_streamFold_emit_box`), plus polynomial width-collapse
+  (`BigOLe.linearPolyBox_of_pow_width`) and binary-size scaling (`BigOLe.size_of_le_mul_two_pow`).
 * Streaming `L`-pass cyclic-radix transform (`computableInO_radixTransform_box`) realizing
   `Schonhage.DenseRect.radixTransform` in `O((bOut ^ L * T + 1) * poly(W))` native multi-tape TM
   time and space.
@@ -139,6 +144,53 @@ theorem BigOLe.size_of_le_bound {ι : Type*} {M N W : ι → ℕ}
   have := hc2 x
   nlinarith
 
+/-- If `M x ≤ B x * 2 ^ k x` with `(B x).size ≼ W` and `k ≼ W`, then `(M x).size ≼ W`. -/
+theorem BigOLe.size_of_le_mul_two_pow {ι : Type*} {M B k W : ι → ℕ}
+    (hM : ∀ x, M x ≤ B x * 2 ^ k x) (hB : (fun x => (B x).size) ≼ W) (hk : k ≼ W) :
+    (fun x => (M x).size) ≼ W :=
+  (BigOLe.of_le fun x => Nat.size_le.2 <| (hM x).trans_lt <| by
+    rw [pow_add]; exact Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self _) (Nat.two_pow_pos _)).trans
+    (hB.add hk)
+
+/-- Collapse a `linearPolyBox` whose width satisfies `W₁ ≼ (W₂ + 1) ^ k` into
+`linearPolyBox E₂ N₂ W₂ D` for any `k * d ≤ D`. -/
+theorem BigOLe.linearPolyBox_of_pow_width {ι : Type*} {E₁ E₂ N₁ N₂ W₁ W₂ : ι → ℕ}
+    {k d D : ℕ}
+    (hE : E₁ ≼ fun x => linearPolyBox (E₂ x) (N₂ x) (W₂ x) D)
+    (hN : N₁ ≼ N₂) (hW : W₁ ≼ fun x => (W₂ x + 1) ^ k) (hd : k * d ≤ D) :
+    (fun x => linearPolyBox (E₁ x) (N₁ x) (W₁ x) d) ≼
+      fun x => linearPolyBox (E₂ x) (N₂ x) (W₂ x) D := by
+  obtain ⟨cN, hcN⟩ := hN
+  obtain ⟨cW, hcW⟩ := hW
+  refine hE.add ⟨(cN + 1) * (2 * cW + 1) ^ d, fun x => ?_⟩
+  have h1 : 1 ≤ (W₂ x + 1) ^ k := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hw : W₁ x + 1 ≤ (2 * cW + 1) * (W₂ x + 1) ^ k := by have := hcW x; nlinarith
+  have hwp : (W₁ x + 1) ^ d ≤ (2 * cW + 1) ^ d * (W₂ x + 1) ^ D :=
+    ((Nat.pow_le_pow_left hw d).trans_eq (by rw [Nat.mul_pow, ← pow_mul])).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) hd))
+  have hn : N₁ x + 1 ≤ (cN + 1) * (N₂ x + 1) := by have := hcN x; nlinarith
+  calc (N₁ x + 1) * (W₁ x + 1) ^ d
+      ≤ ((cN + 1) * (N₂ x + 1)) * ((2 * cW + 1) ^ d * (W₂ x + 1) ^ D) := Nat.mul_le_mul hn hwp
+    _ = (cN + 1) * (2 * cW + 1) ^ d * ((N₂ x + 1) * (W₂ x + 1) ^ D) := by ring
+    _ ≤ (cN + 1) * (2 * cW + 1) ^ d * (linearPolyBox (E₂ x) (N₂ x) (W₂ x) D + 1) :=
+        Nat.mul_le_mul_left _ ((Nat.le_add_left _ _).trans (Nat.le_succ _))
+
+/-- Post-compose a `linearPolyBox` certificate with a `ComputableInPolyTime` function on a
+width-bounded intermediate output. -/
+theorem computableInO_comp_polyTime_box {ι α γ : Type}
+    {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
+    {ET ES N W : ι → ℕ} {d₁ : ℕ} {g : ι → α} {h : α → γ}
+    (hg : ComputableInO g encIn encA
+      (fun q => linearPolyBox (ET q) (N q) (W q) d₁)
+      (fun q => linearPolyBox (ES q) (N q) (W q) d₁))
+    (hh : ComputableInPolyTime h encA encOut)
+    (hbound : (fun q => (encA (g q)).length) ≼ W) :
+    ∃ d, ComputableInO (fun q => h (g q)) encIn encOut
+      (fun q => linearPolyBox (ET q) (N q) (W q) d)
+      (fun q => linearPolyBox (ES q) (N q) (W q) d) := by
+  obtain ⟨d₂, hh'⟩ := hh.exists_computableInO_pow
+  exact ⟨_, computableInO_comp_polyBox hg hh' (hbound.add (BigOLe.const 1 W))⟩
+
 private theorem BigOLe.log2_linear_of_size {ι : Type*} {N W M : ι → ℕ}
     (hM : M ≼ N) (hNsz : (fun x => (N x).size) ≼ W) :
     (fun x => Nat.log2 (M x + 1)) ≼ W :=
@@ -174,6 +226,29 @@ theorem computableInO_listRange_box {ι : Type} {encIn : ι ↪ List Bool}
         (hn_sz.add (BigOLe.const 1 W)) (le_max_right _ _))
   exact ⟨D, (hr.comp hn).weaken hstep hstep⟩
 
+private theorem streamWith_box_cost {ι σ α : Type}
+    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {E N W : ι → ℕ} {dP dL dm : ℕ}
+    {pFn : ι → σ} {LFn : ι → List α}
+    (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
+    (hL_len : (fun x => (LFn x).length) ≼ N)
+    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (W x + 1)) :
+    (fun x => linearPolyBox (E x) (N x) (W x) (max dP dL) +
+      ((encProd encS (encList encA) (pFn x, LFn x)).length +
+        ((LFn x).length + 1) *
+          ((encS (pFn x)).length + listMax (fun a => (encA a).length) (LFn x) + 1) ^ dm)) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) (max (max (max dP dL) dm) 1) := by
+  obtain ⟨c, hc⟩ := hL_mem
+  let D := max (max (max dP dL) dm) 1
+  have hD1 : 1 ≤ D := le_max_right _ _
+  have hpair : (fun x => (encProd encS (encList encA) (pFn x, LFn x)).length) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D :=
+    (BigOLe.of_le fun x => by enc_len).trans
+      (((BigOLe.width_linearPolyBox hP_sz hD1).const_mul 2).add
+        ((BigOLe.encList_linearPolyBox encA hL_len ⟨c, hc⟩ hD1).add (BigOLe.const 1 _)))
+  exact (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
+    (hpair.add (BigOLe.mul_pow_linearPolyBox (hL_len.add (BigOLe.const 1 N))
+      ((hP_sz.add (BigOLe.listMax_of_mem_le hc)).add (BigOLe.const 1 W)) (by omega)))
+
 /-- Lift `computableInO_streamMapWith` into a `linearPolyBox` `MultiTapeTM` certificate. -/
 theorem computableInO_streamMapWith_box {ι σ α β : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -192,23 +267,175 @@ theorem computableInO_streamMapWith_box {ι σ α β : Type}
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨dm, hm⟩ := computableInO_streamMapWith f hf
+  have hstep := streamWith_box_cost (E := E) (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
+  exact ⟨_, (hm.comp (computableInO_prod_box hP hL)).weaken hstep hstep⟩
+
+/-- Lift `computableInO_streamFlatMapWith` into a `linearPolyBox` `MultiTapeTM` certificate. -/
+theorem computableInO_streamFlatMapWith_box {ι σ α β : Type}
+    {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {E N W : ι → ℕ} {dP dL : ℕ} {pFn : ι → σ} {LFn : ι → List α} {f : σ × α → List β}
+    (hP : ComputableInO pFn encIn encS
+      (fun x => linearPolyBox (E x) (N x) (W x) dP)
+      (fun x => linearPolyBox (E x) (N x) (W x) dP))
+    (hL : ComputableInO LFn encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL))
+    (hf : ComputableInPolyTime f (encProd encS encA) (encList encB))
+    (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
+    (hL_len : (fun x => (LFn x).length) ≼ N)
+    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => (LFn x).flatMap fun a => f (pFn x, a)) encIn (encList encB)
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨dm, hm⟩ := computableInO_streamFlatMapWith f hf
+  have hstep := streamWith_box_cost (E := E) (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
+  exact ⟨_, (hm.comp (computableInO_prod_box hP hL)).weaken hstep hstep⟩
+
+/-- Lift `ComputableInO.streamFilterWith` into a `linearPolyBox` `MultiTapeTM` certificate. -/
+theorem computableInO_streamFilterWith_box {ι σ α : Type}
+    {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool}
+    {E N W : ι → ℕ} {dP dL : ℕ} {pFn : ι → σ} {LFn : ι → List α} {p : σ × α → Bool}
+    (hP : ComputableInO pFn encIn encS
+      (fun x => linearPolyBox (E x) (N x) (W x) dP)
+      (fun x => linearPolyBox (E x) (N x) (W x) dP))
+    (hL : ComputableInO LFn encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL))
+    (hp : ComputableInPolyTime p (encProd encS encA) encBool)
+    (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
+    (hL_len : (fun x => (LFn x).length) ≼ N)
+    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => (LFn x).filter fun a => p (pFn x, a)) encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨dm, hm⟩ := ComputableInO.streamFilterWith hp
+  have hstep := streamWith_box_cost (E := E) (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
+  have hle (x : ι) : (encList encA (LFn x)).length ≤
+      (encProd encS (encList encA) (pFn x, LFn x)).length := by enc_len
+  refine ⟨_, (hm.comp (computableInO_prod_box hP hL)).weaken
+    ((BigOLe.of_le fun x => Nat.add_le_add_left (Nat.add_le_add_right (hle x) _) _).trans hstep)
+    ((BigOLe.of_le fun x => Nat.add_le_add_left (Nat.add_le_add (hle x)
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) _).trans hstep)⟩
+
+/-- Lift `ComputableInO.streamSum` into a `linearPolyBox` `MultiTapeTM` certificate. -/
+theorem computableInO_streamSum_box {ι : Type}
+    {encIn : ι ↪ List Bool} {E N W : ι → ℕ} {dL : ℕ} {LFn : ι → List ℕ}
+    (hL : ComputableInO LFn encIn (encList encNat)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL))
+    (hL_len : (fun x => (LFn x).length) ≼ N)
+    (hL_sz : (fun x => (LFn x).length.size) ≼ W)
+    (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encNat a).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => (LFn x).sum) encIn encNat
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨ds, hsum⟩ := ComputableInO.streamSum
   obtain ⟨c, hc⟩ := hL_mem
-  let D := max (max (max dP dL) dm) 1
-  have hD1 : 1 ≤ D := le_max_right _ _
-  have hpair : (fun x => (encProd encS (encList encA) (pFn x, LFn x)).length) ≼
-      fun x => linearPolyBox (E x) (N x) (W x) D :=
-    (BigOLe.of_le fun x => by enc_len).trans
-      (((BigOLe.width_linearPolyBox hP_sz hD1).const_mul 2).add
-        ((BigOLe.encList_linearPolyBox encA hL_len ⟨c, hc⟩ hD1).add (BigOLe.const 1 _)))
-  have hstep : (fun x => linearPolyBox (E x) (N x) (W x) (max dP dL) +
-      ((encProd encS (encList encA) (pFn x, LFn x)).length +
+  let D := max (max dL ds) 1
+  have hW : (fun x => (LFn x).length.size + listMax (fun a => (encNat a).length) (LFn x) + 1) ≼ W :=
+    (hL_sz.add (BigOLe.listMax_of_mem_le hc)).add (BigOLe.const 1 W)
+  have hT : (fun x => linearPolyBox (E x) (N x) (W x) dL +
+      ((encList encNat (LFn x)).length +
         ((LFn x).length + 1) *
-          ((encS (pFn x)).length + listMax (fun a => (encA a).length) (LFn x) + 1) ^ dm)) ≼
+          ((LFn x).length.size + listMax (fun a => (encNat a).length) (LFn x) + 1) ^ ds)) ≼
       fun x => linearPolyBox (E x) (N x) (W x) D :=
     (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
-      (hpair.add (BigOLe.mul_pow_linearPolyBox (hL_len.add (BigOLe.const 1 N))
-        ((hP_sz.add (BigOLe.listMax_of_mem_le hc)).add (BigOLe.const 1 W)) (by omega)))
-  exact ⟨D, (hm.comp (computableInO_prod_box hP hL)).weaken hstep hstep⟩
+      ((BigOLe.encList_linearPolyBox encNat hL_len ⟨c, hc⟩ (by omega)).add
+        (BigOLe.mul_pow_linearPolyBox (hL_len.add (BigOLe.const 1 N)) hW (by omega)))
+  exact ⟨D, (hsum.comp hL).weaken hT
+    ((BigOLe.of_le fun x => Nat.add_le_add_left (Nat.add_le_add_left
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) _) _).trans hT)⟩
+
+/-- Iterate a polynomial-time `List.flatMap` pass `cnt x` times inside a `linearPolyBox` envelope
+when `cnt ≼ W` and every intermediate list has length `O(N + 1)` and elements of encoded length
+`O(W + 1)`. -/
+theorem computableInO_iterFlatMap_box {ι α : Type}
+    {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
+    {E N W : ι → ℕ} {dC dI : ℕ}
+    {cnt : ι → ℕ} {init : ι → List α} {step : α → List α}
+    (hcnt : ComputableInO cnt encIn encNat
+      (fun x => linearPolyBox (E x) (N x) (W x) dC)
+      (fun x => linearPolyBox (E x) (N x) (W x) dC))
+    (hinit : ComputableInO init encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) dI)
+      (fun x => linearPolyBox (E x) (N x) (W x) dI))
+    (hstep : ComputableInPolyTime step encA (encList encA))
+    (hcnt_le : cnt ≼ W)
+    (hinv : ∃ c, ∀ x k, k ≤ cnt x →
+      ((fun L : List α => L.flatMap step)^[k] (init x)).length ≤ c * (N x + 1) ∧
+      ∀ a ∈ (fun L : List α => L.flatMap step)^[k] (init x), (encA a).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => (fun L : List α => L.flatMap step)^[cnt x] (init x))
+      encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨dp, hpass_raw⟩ := computableInO_streamFlatMapWith (encP := encUnit) (encA := encA)
+    (encB := encA) (fun q : Unit × α => step q.2) (hstep.comp (ComputableInPolyTime.snd _ _))
+  have hpass : ComputableInO (fun L : List α => L.flatMap step) (encList encA) (encList encA)
+      (fun L => (encList encA L).length +
+        (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ dp)
+      (fun L => (encList encA L).length +
+        (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ dp) :=
+    ((hpass_raw.comp (computableInO_pair_const_id ())).of_enc_eq fun _ => rfl).weaken
+      ⟨4, fun L => by dsimp only [encStateStream]; rw [length_encProd, encUnit_apply]; simp; omega⟩
+      ⟨4, fun L => by dsimp only [encStateStream]; rw [length_encProd, encUnit_apply]; simp; omega⟩
+  obtain ⟨c, hinv⟩ := hinv
+  let N' (x : ι) := c * (N x + 1)
+  let B (x : ι) := c * (W x + 1)
+  let Bnd (x : ι) := N' x * (2 * B x + 1)
+  let R (x : ι) := Bnd x + (N' x + 1) * (B x + 1) ^ dp
+  have hR (x : ι) (k : ℕ) (hk : k ≤ cnt x) :
+      (encList encA ((fun L => L.flatMap step)^[k] (init x))).length +
+        (((fun L => L.flatMap step)^[k] (init x)).length + 1) *
+          (listMax (fun a => (encA a).length) ((fun L => L.flatMap step)^[k] (init x)) + 1) ^ dp ≤
+        R x := by
+    obtain ⟨hl, hm⟩ := hinv x k hk
+    exact Nat.add_le_add (length_encList_le_mul encA hl hm)
+      (Nat.mul_le_mul (Nat.add_le_add_right hl 1)
+        (Nat.pow_le_pow_left (Nat.add_le_add_right (listMax_le hm) 1) dp))
+  have hit := ComputableInO.iterate hcnt hinit hpass hR hR fun x k hk =>
+    length_encList_le_mul encA (hinv x k hk).1 (hinv x k hk).2
+  let D := max (max dC dI) (max (dp + 1) 3)
+  have hcnt1 : (fun x => cnt x + 1) ≼ W := hcnt_le.add (BigOLe.const 1 W)
+  have hN1 : (fun x => N' x + 1) ≼ N := ⟨c + 1, fun x => by dsimp only [N']; nlinarith⟩
+  have hB1 : (fun x => B x + 1) ≼ W := ⟨c + 1, fun x => by dsimp only [B]; nlinarith⟩
+  have h2B1 : (fun x => 2 * B x + 1) ≼ W := ⟨2 * c + 1, fun x => by dsimp only [B]; nlinarith⟩
+  have hEncCnt : (fun x => (encNat (cnt x)).length + 1) ≼ W :=
+    ((BigOLe.of_le fun x => length_encNat_le_self (cnt x)).trans hcnt_le).add (BigOLe.const 1 W)
+  have hmul_pow (m v : ι → ℕ) {p : ℕ} (hm : m ≼ N) (hv : v ≼ W) (hp : p + 1 ≤ D) :
+      (fun x => (cnt x + 1) * (m x * v x ^ p)) ≼ fun x => linearPolyBox (E x) (N x) (W x) D := by
+    have hle : (fun x => (cnt x + 1) * (m x * v x ^ p)) ≼
+        fun x => m x * ((cnt x + 1) + v x) ^ (p + 1) :=
+      BigOLe.of_le fun x => by
+        rw [pow_succ', ← Nat.mul_assoc, Nat.mul_comm (cnt x + 1), Nat.mul_assoc]
+        exact Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.le_add_right _ _)
+          (Nat.pow_le_pow_left (Nat.le_add_left _ _) p))
+    exact hle.trans (BigOLe.mul_pow_linearPolyBox hm (hcnt1.add hv) hp)
+  have hBase (d : ℕ) (hd : d ≤ D) :
+      (fun x => linearPolyBox (E x) (N x) (W x) d) ≼
+        fun x => linearPolyBox (E x) (N x) (W x) D :=
+    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd
+  have hT_loop : (fun x => (cnt x + 1) *
+      (R x + Bnd x + ((encNat (cnt x)).length + 1) ^ 2)) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D := by
+    have h1 := hmul_pow N' (fun x => 2 * B x + 1) (p := 1) ⟨c, fun _ => le_rfl⟩ h2B1 (by omega)
+    have h2 := hmul_pow (fun x => N' x + 1) (fun x => B x + 1) (p := dp) hN1 hB1 (by omega)
+    have h3 := hmul_pow (fun _ => 1) (fun x => (encNat (cnt x)).length + 1) (p := 2)
+      (BigOLe.const 1 N) hEncCnt (by omega)
+    simp only [pow_one, Nat.one_mul] at h1 h3
+    exact (BigOLe.of_le fun x => by
+      dsimp only [R, Bnd]; rw [Nat.mul_add, Nat.mul_add, Nat.mul_add]).trans
+      (((h1.add h2).add h1).add h3)
+  have hS_loop : (fun x => R x + Bnd x + (encNat (cnt x)).length) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D :=
+    (((BigOLe.mul_linearPolyBox ⟨c, fun _ => le_rfl⟩ h2B1 (by omega)).add
+      (BigOLe.mul_pow_linearPolyBox hN1 hB1 (by omega))).add
+      (BigOLe.mul_linearPolyBox ⟨c, fun _ => le_rfl⟩ h2B1 (by omega))).add
+      (BigOLe.width_linearPolyBox
+        ((BigOLe.of_le fun x => length_encNat_le_self (cnt x)).trans hcnt_le) (by omega))
+  exact ⟨D, hit.weaken
+    (((hBase dC (by omega)).add (hBase dI (by omega))).add hT_loop)
+    ((BigOLe.of_le fun x => by dsimp only [Bnd, N', B]; omega).trans
+      (((hBase dC (by omega)).add (hBase dI (by omega))).add hS_loop))⟩
 
 /-- Lift batch `List.getD` table lookup into a `linearPolyBox` `MultiTapeTM` certificate. -/
 theorem computableInO_listMap_getD_box {ι β : Type}
@@ -307,6 +534,114 @@ theorem computableInO_listZipWith_box {ι α β γ : Type}
       (hpair.add (BigOLe.mul_pow_linearPolyBox (hlen.add (BigOLe.const 1 N)) hW (by omega)))
   exact ⟨D, (hz.comp (computableInO_prod_box h1 h2)).weaken hstep hstep⟩
 
+/-- Lift parameterized pointwise `List.zipWith` with a shared parameter `pFn` into a
+`linearPolyBox` `MultiTapeTM` certificate. -/
+theorem computableInO_zipWithPar_box {ι σ α β γ : Type}
+    {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {E N W : ι → ℕ} {dP d1 d2 : ℕ} {pFn : ι → σ}
+    {L1 : ι → List α} {L2 : ι → List β} {f : σ × (α × β) → γ}
+    (hP : ComputableInO pFn encIn encS
+      (fun x => linearPolyBox (E x) (N x) (W x) dP)
+      (fun x => linearPolyBox (E x) (N x) (W x) dP))
+    (h1 : ComputableInO L1 encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) d1)
+      (fun x => linearPolyBox (E x) (N x) (W x) d1))
+    (h2 : ComputableInO L2 encIn (encList encB)
+      (fun x => linearPolyBox (E x) (N x) (W x) d2)
+      (fun x => linearPolyBox (E x) (N x) (W x) d2))
+    (hf : ComputableInPolyTime f (encProd encS (encProd encA encB)) encC)
+    (hNsz : (fun x => (N x).size) ≼ W)
+    (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
+    (h1_len : (fun x => (L1 x).length) ≼ N)
+    (h1_mem : ∃ c, ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c * (W x + 1))
+    (h2_len : (fun x => (L2 x).length) ≼ N)
+    (h2_mem : ∃ c, ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => List.zipWith (fun a b => f (pFn x, (a, b))) (L1 x) (L2 x))
+      encIn (encList encC)
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨dz, hz⟩ := computableInO_listZipWith_box h1 h2 (id' (encIn := encProd encA encB))
+    hNsz h1_len h1_mem h2_len h2_mem
+  obtain ⟨dm, hm⟩ := computableInO_streamMapWith_box hP hz hf hP_sz
+    ((BigOLe.of_le fun x => by simp only [List.length_zipWith]; exact Nat.min_le_left _ _).trans
+      h1_len)
+    (mem_zipWith_mk_len_le encA encB h1_mem h2_mem)
+  exact ⟨dm, hm.of_enc_eq fun x => congrArg (encList encC)
+    (List.ext_getElem (by simp) fun i _ _ => by simp)⟩
+
+/-- Lift `gatherByKey` into a `linearPolyBox` `MultiTapeTM` certificate. -/
+theorem computableInO_gatherByKey_box {ι α : Type}
+    {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
+    {N W : ι → ℕ} {db dD dQ : ℕ} (dflt : α) {bFn : ι → ℕ}
+    {dFn : ι → List (ℕ × α)} {qFn : ι → List ℕ}
+    (hb : ComputableInO bFn encIn encNat
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) db)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) db))
+    (hD : ComputableInO dFn encIn (encList (encProd encNat encA))
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dD))
+    (hQ : ComputableInO qFn encIn (encList encNat)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dQ)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dQ))
+    (hNsz : (fun x => (N x).size) ≼ W)
+    (hb_le : bFn ≼ W)
+    (hD_len : (fun x => (dFn x).length) ≼ N) (hQ_len : (fun x => (qFn x).length) ≼ N)
+    (hMD : ∃ c, ∀ x, ∀ p ∈ dFn x,
+      (encNat p.1).length ≤ c * (W x + 1) ∧ (encA p.2).length ≤ c * (W x + 1))
+    (hMQ : ∃ c, ∀ x, ∀ q ∈ qFn x, (encNat q).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO (fun x => gatherByKey (bFn x) dflt (dFn x) (qFn x))
+      encIn (encList encA)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
+  obtain ⟨c1, hc1⟩ := hMD; obtain ⟨c2, hc2⟩ := hMQ
+  let cM := max c1 c2
+  obtain ⟨dg, hg⟩ := computableInO_gatherByKey dflt hb hD hQ (M := fun x => cM * (W x + 1))
+    (fun x p hp => ⟨(hc1 x p hp).1.trans (Nat.mul_le_mul_right _ (le_max_left _ _)),
+      (hc1 x p hp).2.trans (Nat.mul_le_mul_right _ (le_max_left _ _))⟩)
+    (fun x q hq => (hc2 x q hq).trans (Nat.mul_le_mul_right _ (le_max_right _ _)))
+  let D := max (max (max db dD) dQ) (dg + 1)
+  have hqsz : (fun x => (qFn x).length.size) ≼ W := BigOLe.size_of_le_bound hQ_len hNsz
+  have hK : (fun x => bFn x + (qFn x).length.size + 1) ≼ W :=
+    (hb_le.add hqsz).add (BigOLe.const 1 W)
+  have hW : (fun x => (encNat (bFn x)).length + (qFn x).length.size + cM * (W x + 1) + 1) ≼ W :=
+    ((((BigOLe.of_le fun x =>
+        length_encNat_eq_size (bFn x) ▸ Nat.size_le_self (bFn x)).trans hb_le).add hqsz).add
+      ⟨cM, fun _ => le_rfl⟩).add (BigOLe.const 1 W)
+  have hN : (fun x => (dFn x).length + (qFn x).length + 1) ≼ N :=
+    (hD_len.add hQ_len).add (BigOLe.const 1 N)
+  have hbox (d : ℕ) (hd : d ≤ D) : (fun x => linearPolyBox (encIn x).length (N x) (W x) d) ≼
+      fun x => linearPolyBox (encIn x).length (N x) (W x) D :=
+    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd
+  have hmul : (fun x => (bFn x + (qFn x).length.size + 1) *
+      (((dFn x).length + (qFn x).length + 1) *
+        ((encNat (bFn x)).length + (qFn x).length.size + cM * (W x + 1) + 1) ^ dg + 1)) ≼
+      fun x => linearPolyBox (encIn x).length (N x) (W x) D := by
+    have h1 : (fun x => (bFn x + (qFn x).length.size + 1) *
+        (((dFn x).length + (qFn x).length + 1) *
+          ((encNat (bFn x)).length + (qFn x).length.size + cM * (W x + 1) + 1) ^ dg)) ≼
+        fun x => linearPolyBox (encIn x).length (N x) (W x) D :=
+      (BigOLe.of_le fun x => by
+        have hp : (bFn x + (qFn x).length.size + 1) *
+            ((encNat (bFn x)).length + (qFn x).length.size + cM * (W x + 1) + 1) ^ dg ≤
+            ((bFn x + (qFn x).length.size + 1) +
+              ((encNat (bFn x)).length + (qFn x).length.size + cM * (W x + 1) + 1)) ^
+                (dg + 1) := by
+          rw [pow_succ']
+          exact Nat.mul_le_mul (Nat.le_add_right _ _) (Nat.pow_le_pow_left (Nat.le_add_left _ _) dg)
+        calc _ = ((dFn x).length + (qFn x).length + 1) * ((bFn x + (qFn x).length.size + 1) *
+              ((encNat (bFn x)).length + (qFn x).length.size + cM * (W x + 1) + 1) ^ dg) := by ring
+          _ ≤ _ := Nat.mul_le_mul_left _ hp).trans
+        (BigOLe.mul_pow_linearPolyBox hN (hK.add hW) (by omega))
+    exact (BigOLe.of_le fun x => by rw [Nat.mul_add, Nat.mul_one]).trans
+      (h1.add (BigOLe.width_linearPolyBox hK (by omega)))
+  refine ⟨D, hg.weaken ?_ ?_⟩
+  · exact (((BigOLe.linearPolyBox_base.add (hbox db (by omega))).add
+      (hbox dD (by omega))).add (hbox dQ (by omega))).add hmul
+  · exact (((BigOLe.linearPolyBox_base.add (hbox db (by omega))).add
+      (hbox dD (by omega))).add (hbox dQ (by omega))).add
+      (BigOLe.mul_pow_linearPolyBox hN hW (by omega))
+
 private theorem streamFold_box_of_enc {ι δ σ α γ : Type}
     {encIn : ι ↪ List Bool} {encSt : δ ↪ List Bool}
     {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
@@ -373,6 +708,92 @@ theorem computableInO_streamFold_box {ι σ α γ : Type}
       (fun x => linearPolyBox (E x) (N x) (W x) d) :=
   streamFold_box_of_enc (argFn := fun x => (initFn x, xsFn x)) (elems := Prod.snd)
     hf hinit hxs (fun _ => rfl) (fun _ => rfl) hinit_len hxs_len hxs_mem hWst
+
+private def foldEmit {σ α β : Type*} (next : σ × α → σ) (emit : σ × α → List β) :
+    σ → List α → List β
+  | _, [] => []
+  | s, a :: t => emit (s, a) ++ foldEmit next emit (next (s, a)) t
+
+private theorem foldEmit_streamEmit {σ α β : Type} (encB : β ↪ List Bool)
+    (next : σ × α → σ) (emit : σ × α → List β) (s : σ) (L : List α) :
+    encList encB (foldEmit next emit s L) =
+      streamEmit next (fun p => encList encB (emit p)) s L := by
+  induction L generalizing s with
+  | nil => rfl
+  | cons a t ih => simp only [foldEmit, encList_append, streamEmit, ih]
+
+/-- Direct `linearPolyBox` streaming fold-emit combinator from polynomial-time `next`/`emit`
+functions and uniform state, element, and output bounds. -/
+theorem computableInO_streamFold_emit_box {ι σ α β : Type}
+    {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {E N W : ι → ℕ} {dI dL : ℕ} {init : ι → σ} {elems : ι → List α}
+    {next : σ × α → σ} {emit : σ × α → List β} {g : ι → List β}
+    (hI : ComputableInO init encIn encS
+      (fun x => linearPolyBox (E x) (N x) (W x) dI)
+      (fun x => linearPolyBox (E x) (N x) (W x) dI))
+    (hL : ComputableInO elems encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL)
+      (fun x => linearPolyBox (E x) (N x) (W x) dL))
+    (hnext : ComputableInPolyTime next (encProd encS encA) encS)
+    (hemit : ComputableInPolyTime emit (encProd encS encA) (encList encB))
+    (hg : ∀ x, encList encB (g x) =
+      streamEmit next (fun p => encList encB (emit p)) (init x) (elems x))
+    (hL_len : (fun x => (elems x).length) ≼ N)
+    (hS : ∃ c, ∀ x j, j ≤ (elems x).length →
+      (encS (streamState (init x) next (elems x) j)).length ≤ c * (W x + 1))
+    (hA : ∃ c, ∀ x, ∀ a ∈ elems x, (encA a).length ≤ c * (W x + 1))
+    (hOut_len : (fun x => (g x).length) ≼ N)
+    (hOut_mem : ∃ c, ∀ x, ∀ b ∈ g x, (encB b).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInO g encIn (encList encB)
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨cS, hcS⟩ := hS; obtain ⟨cA, hcA⟩ := hA; obtain ⟨cO, hcO⟩ := hOut_mem
+  let lMax (q : σ × List α) : ℕ :=
+    listMax (fun j => (encS (streamState q.1 next q.2 j)).length) (List.range (q.2.length + 1)) +
+    listMax (fun a => (encA a).length) q.2
+  obtain ⟨ds, hsf⟩ := ComputableInO.streamFold (encA := encA) (encS := encS) (encB := encB)
+    (encIn := encStreamInput encS encA) Prod.fst Prod.snd (fun _ => rfl) hnext hemit
+    (g := fun q : σ × List α => foldEmit next emit q.1 q.2)
+    (fun q => foldEmit_streamEmit encB next emit q.1 q.2)
+    (lMax := lMax) (B := fun q => (encList encB (foldEmit next emit q.1 q.2)).length) 1
+    (fun q j hj => by
+      have h1 := le_listMax (f := fun j => (encS (streamState q.1 next q.2 j)).length)
+        (List.mem_range.mpr (Nat.lt_add_one_of_le hj))
+      dsimp only [lMax]; omega)
+    (fun q j hj => by
+      have h1 := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)
+      dsimp only [lMax]; omega)
+    (BigOLe.refl _)
+  have hg_eq (x : ι) : foldEmit next emit (init x) (elems x) = g x :=
+    (encList encB).injective ((foldEmit_streamEmit encB next emit _ _).trans (hg x).symm)
+  let D := max (max (max dI dL) ds) 1
+  have hD1 : 1 ≤ D := le_max_right _ _
+  have hlMax : (fun x => lMax (init x, elems x) + 1) ≼ W :=
+    ⟨cS + cA + 1, fun x => by
+      have h1 : listMax (fun j => (encS (streamState (init x) next (elems x) j)).length)
+          (List.range ((elems x).length + 1)) ≤ cS * (W x + 1) :=
+        listMax_le fun j hj => hcS x j (Nat.lt_succ_iff.mp (List.mem_range.mp hj))
+      have h2 := listMax_le (hcA x)
+      dsimp only [lMax]; nlinarith⟩
+  have hI0 : (fun x => (encS (init x)).length) ≼ W :=
+    ⟨cS, fun x => by simpa [streamState] using hcS x 0 (Nat.zero_le _)⟩
+  have hpair : (fun x => (encStreamInput encS encA (init x, elems x)).length) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D :=
+    (BigOLe.of_le fun x => by dsimp only [encStreamInput]; enc_len).trans
+      (((BigOLe.width_linearPolyBox hI0 hD1).const_mul 2).add
+        ((BigOLe.encList_linearPolyBox encA hL_len ⟨cA, hcA⟩ hD1).add (BigOLe.const 1 _)))
+  have hout : (fun x => (encList encB (foldEmit next emit (init x) (elems x))).length) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D := by
+    simp_rw [hg_eq]
+    exact BigOLe.encList_linearPolyBox encB hOut_len ⟨cO, hcO⟩ hD1
+  have hbox : (fun x => linearPolyBox (E x) (N x) (W x) (max dI dL)) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D :=
+    BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)
+  refine ⟨D, ((hsf.comp (computableInO_prod_box hI hL)).of_enc_eq
+    fun x => congrArg (encList encB) (hg_eq x).symm).weaken ?_ ?_⟩
+  · exact hbox.add (hpair.add (BigOLe.mul_pow_linearPolyBox
+      (hL_len.add (BigOLe.const 1 N)) hlMax (by omega)))
+  · exact hbox.add ((BigOLe.pow_linearPolyBox hlMax (by omega)).add hout)
 
 /-! ### 3. Streaming cyclic-radix transform (`DenseRect.radixTransform`) -/
 

@@ -15,10 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Floor.Ring
-import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
-import Mathlib.LinearAlgebra.Matrix.RowCol
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -68,6 +64,10 @@ Paper-level citations are used; internal theorem and page locators were not loca
 * `Cslib.LinearAlgebra.CircuitImbalance.optimal_eq_zero_of_circuit_slack_gt`,
   `Cslib.LinearAlgebra.CircuitImbalance.optimal_slack_eq_zero_of_cocircuit_primal_gt`: primal
   (`xStar i = 0`) and dual (`sStar i = 0`) circuit-imbalance active-set certificates.
+* `Cslib.LinearAlgebra.CircuitImbalance.tardosCeilObj_rem_bounds`,
+  `Cslib.LinearAlgebra.CircuitImbalance.tardosCeilObj_abs_le`,
+  `Cslib.LinearAlgebra.CircuitImbalance.exists_tardos_dual_slack_ge`: standalone Tardos rounding
+  residual, objective coordinate magnitude, and dual-slack lower bound certificates.
 * `Cslib.LinearAlgebra.CircuitImbalance.tardos_ceil_round_fixes_variable`: one-step Tardos
   ceiling-rounding contraction fixing at least one primal variable `xStar i = 0` across all optima
   of the unrounded LP.
@@ -544,9 +544,19 @@ theorem circuitImbalance_eq_dual {ι κ K : Type*} [Fintype ι] [Fintype κ]
 
 /-- Uniform bound `Δ` on the absolute value of every square subdeterminant of an integer matrix. -/
 @[expose] def HasMaxSubdetLe {ι κ : Type*} (A : Matrix ι κ ℤ) (Δ : ℕ) : Prop :=
-  1 ≤ Δ ∧ ∀ (k : ℕ) (rSub : Fin k → ι) (cSub : Fin k → κ),
+  ∀ (k : ℕ) (rSub : Fin k → ι) (cSub : Fin k → κ),
     Function.Injective rSub → Function.Injective cSub →
       |(A.submatrix rSub cSub).det| ≤ (Δ : ℤ)
+
+/-- Every matrix satisfying `HasMaxSubdetLe A Δ` automatically satisfies `1 ≤ Δ`, obtained from the
+`0 × 0` subdeterminant (`|(1 : ℤ)| = 1`). -/
+theorem HasMaxSubdetLe.one_le {ι κ : Type*} {A : Matrix ι κ ℤ} {Δ : ℕ}
+    (hΔ : HasMaxSubdetLe A Δ) : 1 ≤ Δ := by
+  have h0 := hΔ 0 Fin.elim0 Fin.elim0
+    (Function.injective_of_subsingleton Fin.elim0)
+    (Function.injective_of_subsingleton Fin.elim0)
+  simp only [Matrix.det_fin_zero, abs_one] at h0
+  exact_mod_cast h0
 
 /-- Columns of `AK` indexed by a proper subset `cSub` of `supp(g)` omitting `j ∈ supp(g)` are
 linearly independent whenever `g` is a circuit of `ker(AK)`. -/
@@ -619,7 +629,7 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
     HasCircuitImbalanceLe (LinearMap.ker (A.map (Int.cast : ℤ → K)).mulVecLin) (Δ : K) := by
   classical
   let _ : Fintype ι := Fintype.ofFinite ι
-  obtain ⟨hΔ1, hsubdet⟩ := hΔ
+  have hΔ1 : 1 ≤ Δ := hΔ.one_le
   set AK : Matrix ι κ K := A.map (Int.cast : ℤ → K)
   refine ⟨by exact_mod_cast hΔ1, fun g hg i j hgj => ?_⟩
   by_cases hij : i = j
@@ -694,7 +704,7 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
     _ ≤ (Δ : K) * |g j| := by
         rw [mul_comm]
         exact mul_le_mul_of_nonneg_right
-          (by exact_mod_cast hsubdet k rSub cSub' hrSub_inj hcSub'_inj) (abs_nonneg _)
+          (by exact_mod_cast hΔ k rSub cSub' hrSub_inj hcSub'_inj) (abs_nonneg _)
 
 /-! ## Section 2: Convex QP KKT Cross-Monotonicity & Circuit-Imbalance Active-Set Crossover -/
 
@@ -922,7 +932,7 @@ theorem exists_abs_eq_vecInfNorm_of_ne_zero {κ K : Type*} [Fintype κ]
   ⌈tardosScale (Fintype.card κ) κBound * p j / vecInfNorm p⌉
 
 /-- Rounding residual `⌈M · p j / ‖p‖_∞⌉ - (M / ‖p‖_∞) · p j` lies in `[0, 1)`. -/
-private theorem tardosCeilObj_rem_bounds {κ K : Type*} [Fintype κ]
+theorem tardosCeilObj_rem_bounds {κ K : Type*} [Fintype κ]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
     (κBound : K) (p : κ → K) (j : κ) :
     let r := (tardosCeilObj κBound p j : K) -
@@ -935,9 +945,9 @@ private theorem tardosCeilObj_rem_bounds {κ K : Type*} [Fintype κ]
 
 /-- Coordinate magnitude bound for Tardos's ceiling-rounded objective:
 `|(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1`. -/
-private theorem tardosCeilObj_abs_le {κ K : Type*} [Fintype κ]
+theorem tardosCeilObj_abs_le {κ K : Type*} [Fintype κ]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
-    {κBound : K} (hκ_pos : 0 < κBound) {p : κ → K} (hp_ne : p ≠ 0) (j : κ) :
+    {κBound : K} (hκ_nonneg : 0 ≤ κBound) {p : κ → K} (hp_ne : p ≠ 0) (j : κ) :
     |(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1 := by
   obtain ⟨hpMax_pos, j₀, -⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
   have hn_pos : 0 < Fintype.card κ := Fintype.card_pos_iff.mpr ⟨j₀⟩
@@ -959,19 +969,24 @@ private theorem tardosCeilObj_abs_le {κ K : Type*} [Fintype κ]
 
 /-- Every dual feasible slack `sTilde ≥ 0` of the Tardos ceiling-rounded LP has at least one
 coordinate satisfying `(Fintype.card κ : K) * κBound + 1 ≤ sTilde i`. -/
-private theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fintype κ]
+theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fintype κ]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
     {A : Matrix ι κ K} {p sTilde : κ → K} {yTilde : ι → K} {κBound : K}
-    (hκ_pos : 0 < κBound) (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0)
-    (hsTilde_nonneg : 0 ≤ sTilde)
+    (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0) (hsTilde_nonneg : 0 ≤ sTilde)
     (hDualTilde : Aᵀ *ᵥ yTilde + sTilde = fun j => (tardosCeilObj κBound p j : K)) :
     ∃ i : κ, (Fintype.card κ : K) * κBound + 1 ≤ sTilde i := by
   set n : ℕ := Fintype.card κ
   obtain ⟨hpMax_pos, j₀, hj₀_max⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
   have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨j₀⟩
+  by_cases hle : (n : K) * κBound + 1 ≤ 0
+  · exact ⟨j₀, hle.trans (hsTilde_nonneg j₀)⟩
+  have hκ1_pos : 0 < (n : K) * κBound + 1 := lt_of_not_ge hle
   set M : K := tardosScale n κBound
   have hM_pos : 0 < M := by
-    dsimp only [M, tardosScale]
+    have hMeq : M = (n : K) * ((n : K) * κBound + 1) + (n : K) := by
+      dsimp only [M, tardosScale]
+      ring
+    rw [hMeq]
     positivity
   set cT : κ → K := fun j => (tardosCeilObj κBound p j : K)
   let r : κ → K := fun j => cT j - (M / vecInfNorm p) * p j
@@ -1018,7 +1033,8 @@ private theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fint
 (`c - p ∈ range Aᵀ`) and solving the rounded integer-objective LP with
 `cTilde j = tardosCeilObj κBound p j` guarantees:
 1. `|(cTilde j : K)| ≤ tardosScale n κBound + 1` (completely independent of `b` and `c`),
-2. `∃ i, n * κBound + 1 ≤ sTilde i` at any rounded dual feasible `sTilde`, and
+2. `∃ i, n * κBound + 1 ≤ sTilde i` at any rounded dual feasible `sTilde` (see
+   `tardosCeilObj_abs_le` and `exists_tardos_dual_slack_ge` for the standalone bounds), and
 3. for every optimal primal-dual pair `(xStar, yStar, sStar)` of the *unrounded* LP `(A, b, c)`,
    every coordinate `i` with `n * κBound < sTilde i` satisfies `xStar i = 0`. -/
 theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype κ]
@@ -1042,8 +1058,8 @@ theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype
       (∀ i : κ, (n : K) * κBound < sTilde i → xStar i = 0) := by
   intro n
   have hκ_pos : 0 < κBound := zero_lt_one.trans_le hκ.left
-  refine ⟨tardosCeilObj_abs_le hκ_pos hp_ne,
-    exists_tardos_dual_slack_ge hκ_pos hp_ker hp_ne hsTilde_nonneg hDualTilde, fun i hsi => ?_⟩
+  refine ⟨tardosCeilObj_abs_le hκ_pos.le hp_ne,
+    exists_tardos_dual_slack_ge hp_ker hp_ne hsTilde_nonneg hDualTilde, fun i hsi => ?_⟩
   obtain ⟨hpMax_pos, j₀, -⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
   have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨j₀⟩
   set M : K := tardosScale n κBound
