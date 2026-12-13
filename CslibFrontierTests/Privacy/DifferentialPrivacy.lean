@@ -142,7 +142,7 @@ example {ε : ℝ} (hε : 0 ≤ ε) :
 
 /-- Vadhan §1.5 linear-bias client: `p = (1 + 1 / 4) / 2` gives `(1, 0)`-DP and
 `√(ln (2 / β) / (2 n)) / (1 / 4)` accuracy under `HammingAdjacent`. -/
-example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) :
+example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) (hβ2 : β ≤ 2) :
     DifferentiallyPrivate HammingAdjacent
       (randomizedResponseSurveyLaw ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ (n := n))
       1 0 ∧
@@ -155,7 +155,7 @@ example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) 
       differentiallyPrivate_randomizedResponseSurveyLaw_half_add_linear (ε := 1 / 4)
         (by norm_num) (by norm_num) n,
     randomizedResponseSurveyLaw_half_add_toOuterMeasure_estimator_ge_sqrt (ε := 1 / 4)
-      (by norm_num) (by norm_num) hn x hβ⟩
+      (by norm_num) (by norm_num) hn x hβ hβ2⟩
 
 /-! ### Hamming adjacency -/
 

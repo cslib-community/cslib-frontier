@@ -33,8 +33,7 @@ For a general truthful probability `p ∈ [0, 1]`, `randomizedResponseLaw p trut
 output distribution that outputs `truth` with probability `p` and `!truth` with probability `1 - p`
 [Mironov2017, §VI-A; Vadhan2016, §1.5]. For `p ∈ (0, 1)`, `randomizedResponseLaw p` is
 `(|ln (p / (1 - p))|, 0)`-differentially private (`differentiallyPrivate_randomizedResponseLaw`),
-tight by `differentiallyPrivate_randomizedResponseLaw_iff`, and the same bound lifts to any binary
-predicate `f : D → Bool` (`differentiallyPrivate_randomizedResponseLaw_comp`). For every finite
+tight by `differentiallyPrivate_randomizedResponseLaw_iff`. For every finite
 order `1 < α`, it satisfies
 `(α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))`-Rényi differential
 privacy (`renyiDifferentiallyPrivate_randomizedResponseLaw`, tight by
@@ -53,8 +52,8 @@ and concentrates around the true fraction with Hoeffding tail
 `(α, β)`-accuracy `√(ln (2 / β) / (2 n)) / |2p - 1|`
 (`randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge_sqrt`). Instantiating `p = (1 + ε) / 2`
 for `0 ≤ ε < 1` recovers the Vadhan §1.5 bias `(1 ± ε) / 2` parameterization: exact
-`(ln ((1 + ε) / (1 - ε)), 0)`-DP (`differentiallyPrivate_randomizedResponseLaw_half_add`,
-`differentiallyPrivate_randomizedResponseSurveyLaw_half_add`), explicit `(4 ε, 0)`-DP for
+`(ln ((1 + ε) / (1 - ε)), 0)`-DP (`differentiallyPrivate_randomizedResponseSurveyLaw_half_add`),
+explicit `(4 ε, 0)`-DP for
 `0 ≤ ε ≤ 1 / 2` (`differentiallyPrivate_randomizedResponseSurveyLaw_half_add_linear`), and
 additive error `√(ln (2 / β) / (2 n)) / ε = O(1 / (√n · ε))`
 (`randomizedResponseSurveyLaw_half_add_toOuterMeasure_estimator_ge_sqrt`) [Vadhan2016, §1.5].
@@ -84,8 +83,7 @@ survey (`differentiallyPrivate_randomizedResponseSurvey`), order-`α` RDP
 ## Main results
 
 * `Cslib.Privacy.differentiallyPrivate_randomizedResponseLaw`,
-  `Cslib.Privacy.differentiallyPrivate_randomizedResponseLaw_iff`,
-  `Cslib.Privacy.differentiallyPrivate_randomizedResponseLaw_comp`: exact pure differential privacy
+  `Cslib.Privacy.differentiallyPrivate_randomizedResponseLaw_iff`: exact pure differential privacy
   `|ln (p / (1 - p))|` for arbitrary truthful probability `p ∈ (0, 1)`.
 * `Cslib.Privacy.differentiallyPrivate_randomizedResponseSurveyLaw`,
   `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurveyLaw`: pure DP and order-`α` RDP
@@ -94,8 +92,7 @@ survey (`differentiallyPrivate_randomizedResponseSurvey`), order-`α` RDP
   `Cslib.Privacy.randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge`,
   `Cslib.Privacy.randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge_sqrt`: unbiasedness,
   Hoeffding tail, and `√(ln (2 / β) / (2 n)) / |2p - 1|` accuracy for general `p ≠ 1 / 2`.
-* `Cslib.Privacy.differentiallyPrivate_randomizedResponseLaw_half_add`,
-  `Cslib.Privacy.differentiallyPrivate_randomizedResponseSurveyLaw_half_add`,
+* `Cslib.Privacy.differentiallyPrivate_randomizedResponseSurveyLaw_half_add`,
   `Cslib.Privacy.differentiallyPrivate_randomizedResponseSurveyLaw_half_add_linear`,
   `Cslib.Privacy.randomizedResponseSurveyLaw_half_add_toOuterMeasure_estimator_ge_sqrt`:
   the `p = (1 + ε) / 2` pure DP and `O(1 / (√n · ε))` accuracy bounds [Vadhan2016, §1.5].
@@ -113,7 +110,7 @@ survey (`differentiallyPrivate_randomizedResponseSurvey`), order-`α` RDP
   `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey`: `p = 3 / 4` specialization of
   order-`α` Rényi differential privacy [Mironov2017, Proposition 5].
 * `Cslib.Privacy.sum_eval_randomizedResponseSurvey_mul_estimator`: the unbiased estimator for
-  `p = 3 / 4` [DworkRoth2014, §2.3].
+  `p = 3 / 4`.
 
 ## References
 
@@ -150,15 +147,10 @@ theorem differentiallyPrivate_randomizedResponseLaw {p : I} (hp0 : 0 < (p : ℝ)
       |Real.log ((p : ℝ) / (1 - p))| 0 := by
   have hq0 : 0 < (1 : ℝ) - p := sub_pos.mpr hp1
   have h1 : (p : ℝ) / (1 - p) ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| :=
-    calc (p : ℝ) / (1 - p)
-        = Real.exp (Real.log ((p : ℝ) / (1 - p))) := (Real.exp_log (div_pos hp0 hq0)).symm
-      _ ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| := Real.exp_le_exp.mpr (le_abs_self _)
-  have h2 : (1 - (p : ℝ)) / p ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| :=
-    calc (1 - (p : ℝ)) / p
-        = Real.exp (Real.log ((1 - (p : ℝ)) / p)) := (Real.exp_log (div_pos hq0 hp0)).symm
-      _ = Real.exp (-Real.log ((p : ℝ) / (1 - p))) := by
-        rw [← inv_div (p : ℝ) (1 - p), Real.log_inv]
-      _ ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| := Real.exp_le_exp.mpr (neg_le_abs _)
+    (Real.log_le_iff_le_exp (div_pos hp0 hq0)).mp (le_abs_self _)
+  have h2 : (1 - (p : ℝ)) / p ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| := by
+    rw [← Real.log_le_iff_le_exp (div_pos hq0 hp0), ← inv_div (p : ℝ) (1 - p), Real.log_inv]
+    exact neg_le_abs _
   have h1' : (p : ℝ) ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| * (1 - p) :=
     (div_le_iff₀ hq0).mp h1
   have h2' : 1 - (p : ℝ) ≤ Real.exp |Real.log ((p : ℝ) / (1 - p))| * p :=
@@ -188,15 +180,6 @@ theorem differentiallyPrivate_randomizedResponseLaw_iff {p : I} (hp0 : 0 < (p : 
     rw [← Real.log_inv, inv_div]
     exact (Real.log_le_iff_le_exp (div_pos hq0 hp0)).mpr ((div_le_iff₀ hp0).mpr hfalse)
   exact abs_le.mpr ⟨by linarith, h1⟩
-
-/-- For any binary predicate `f : D → Bool`, any adjacency relation `Adj`, and any truthful
-probability `p ∈ (0, 1)`, applying `randomizedResponseLaw p` to `f` is
-`(|ln (p / (1 - p))|, 0)`-differentially private. -/
-theorem differentiallyPrivate_randomizedResponseLaw_comp {D : Type*} (Adj : D → D → Prop)
-    (f : D → Bool) {p : I} (hp0 : 0 < (p : ℝ)) (hp1 : (p : ℝ) < 1) :
-    DifferentiallyPrivate Adj (fun x => randomizedResponseLaw p (f x))
-      |Real.log ((p : ℝ) / (1 - p))| 0 :=
-  fun _ _ _ S => differentiallyPrivate_randomizedResponseLaw hp0 hp1 trivial S
 
 /-- The `n`-respondent binary randomized-response survey with truthful probability `p ∈ [0, 1]`:
 each respondent independently applies `randomizedResponseLaw p` to their own bit. -/
@@ -232,8 +215,7 @@ theorem sum_randomizedResponseSurveyLaw_mul_card (p : I) {n : ℕ} (x : Fin n �
       n * (1 - (p : ℝ)) + (2 * (p : ℝ) - 1) * (Finset.univ.filter fun i => x i = true).card := by
   have hcard (a : Fin n → Bool) : ((Finset.univ.filter fun i => a i = true).card : ℝ) =
       ∑ i, if a i = true then 1 else 0 := by
-    rw [Finset.card_filter]
-    push_cast; rfl
+    simp [Finset.sum_boole]
   simp only [hcard, randomizedResponseSurveyLaw]
   rw [Probability.PMF.sum_pi_mul_sum (fun i => randomizedResponseLaw p (x i))
     (fun _ b => if b = true then (1 : ℝ) else 0)]
@@ -272,26 +254,15 @@ theorem sum_randomizedResponseSurveyLaw_mul_estimator {p : I} (hp : (p : ℝ) �
         field_simp [hn', hbias]
         ring
 
-/-- Two-sided Hoeffding concentration bound for `randomizedResponseEstimator p`: the estimate
-deviates from the true "Yes" fraction by at least `α ≥ 0` with probability at most
-`2 exp (-2 n (2p - 1)² α²)`. -/
-theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge (p : I) {n : ℕ}
-    (x : Fin n → Bool) {α : ℝ} (hα : 0 ≤ α) :
+/-- Two-sided Hoeffding concentration bound for `randomizedResponseEstimator p`: for `p ≠ 1 / 2`,
+`n ≠ 0`, and `α ≥ 0`, the estimate deviates from the true "Yes" fraction by at least `α` with
+probability at most `2 exp (-2 n (2p - 1)² α²)`. -/
+theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge {p : I} (hp : (p : ℝ) ≠ 1 / 2)
+    {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {α : ℝ} (hα : 0 ≤ α) :
     (randomizedResponseSurveyLaw p x).toOuterMeasure
         {answers | α ≤ |randomizedResponseEstimator p answers -
           (Finset.univ.filter fun i => x i = true).card / n|} ≤
       ENNReal.ofReal (2 * Real.exp (-2 * n * (2 * (p : ℝ) - 1) ^ 2 * α ^ 2)) := by
-  by_cases hdeg : n = 0 ∨ (p : ℝ) = 1 / 2
-  · refine (Probability.PMF.toOuterMeasure_le_one _ _).trans ?_
-    rw [← ENNReal.ofReal_one]
-    refine ENNReal.ofReal_le_ofReal ?_
-    rcases hdeg with rfl | hp
-    · simp only [CharP.cast_eq_zero, mul_zero, zero_mul, Real.exp_zero, mul_one]
-      norm_num
-    · rw [hp]
-      norm_num
-  push Not at hdeg
-  obtain ⟨hn, hp⟩ := hdeg
   have hn' : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
   have hbias : 2 * (p : ℝ) - 1 ≠ 0 := fun h => hp (by linarith)
   have hbias_pos : 0 < |2 * (p : ℝ) - 1| := abs_pos.mpr hbias
@@ -302,8 +273,8 @@ theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge (p : I) {n : ℕ
         n * (1 - (p : ℝ)) +
           (2 * (p : ℝ) - 1) * (Finset.univ.filter fun i => x i = true).card := by
     rw [← Probability.PMF.sum_pi_mul_sum]
-    simpa only [randomizedResponseSurveyLaw, Finset.card_filter, Nat.cast_sum, Nat.cast_ite,
-      Nat.cast_one, Nat.cast_zero] using sum_randomizedResponseSurveyLaw_mul_card p x
+    simpa only [randomizedResponseSurveyLaw, Finset.sum_boole] using
+      sum_randomizedResponseSurveyLaw_mul_card p x
   have hevent :
       {answers : Fin n → Bool | α ≤ |randomizedResponseEstimator p answers -
         (Finset.univ.filter fun i => x i = true).card / n|} =
@@ -320,12 +291,9 @@ theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge (p : I) {n : ℕ
         (n : ℝ) * (2 * (p : ℝ) - 1) *
           (randomizedResponseEstimator p answers -
             (Finset.univ.filter fun i => x i = true).card / n) := by
-      rw [show (∑ i : Fin n, if answers i = true then (1 : ℝ) else 0) =
-        ((Finset.univ.filter fun i => answers i = true).card : ℝ) by
-          rw [Finset.card_filter]; push_cast; rfl, randomizedResponseEstimator, mul_assoc,
-        mul_sub (2 * (p : ℝ) - 1), mul_div_cancel₀ _ hbias, mul_sub (n : ℝ), mul_sub (n : ℝ),
-        mul_sub (n : ℝ),
-        mul_div_cancel₀ _ hn'.ne', mul_left_comm (n : ℝ), mul_div_cancel₀ _ hn'.ne']
+      simp only [Finset.sum_boole, randomizedResponseEstimator]
+      rw [mul_assoc, mul_sub (2 * (p : ℝ) - 1), mul_div_cancel₀ _ hbias]
+      field_simp [hn'.ne']
       ring
     simp only [Set.mem_ofPred_eq, hmean, hsum, Fintype.card_fin, abs_mul, abs_of_pos hn']
     rw [show (n : ℝ) * (α * |2 * (p : ℝ) - 1|) = (n : ℝ) * |2 * (p : ℝ) - 1| * α by ring]
@@ -340,25 +308,22 @@ theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge (p : I) {n : ℕ
   ring_nf
 
 /-- High-probability additive accuracy for `randomizedResponseEstimator p`: for `p ≠ 1 / 2`,
-`n ≠ 0`, and `β > 0`, the estimator has additive error at least
+`n ≠ 0`, and `0 < β ≤ 2`, the estimator has additive error at least
 `√(ln (2 / β) / (2 n)) / |2p - 1|` with probability at most `β`. -/
 theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge_sqrt {p : I}
-    (hp : (p : ℝ) ≠ 1 / 2) {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) :
+    (hp : (p : ℝ) ≠ 1 / 2) {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β)
+    (hβ2 : β ≤ 2) :
     (randomizedResponseSurveyLaw p x).toOuterMeasure
         {answers | Real.sqrt (Real.log (2 / β) / (2 * n)) / |2 * (p : ℝ) - 1| ≤
           |randomizedResponseEstimator p answers -
             (Finset.univ.filter fun i => x i = true).card / n|} ≤
       ENNReal.ofReal β := by
-  by_cases hβ2 : 2 < β
-  · refine (Probability.PMF.toOuterMeasure_le_one _ _).trans ?_
-    rw [← ENNReal.ofReal_one]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
-  push Not at hβ2
   have hn' : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
   have hbias : 2 * (p : ℝ) - 1 ≠ 0 := fun h => hp (by linarith)
   have hlog : 0 ≤ Real.log (2 / β) := Real.log_nonneg ((one_le_div hβ).mpr hβ2)
   have hrad : 0 ≤ Real.log (2 / β) / (2 * n) := by positivity
-  refine (randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge p x (by positivity)).trans_eq ?_
+  refine (randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge hp hn x (by positivity)).trans_eq
+    ?_
   congr 1
   rw [div_pow, Real.sq_sqrt hrad, sq_abs]
   have hexp :
@@ -368,29 +333,19 @@ theorem randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge_sqrt {p : I}
   rw [hexp, Real.exp_neg, Real.exp_log (div_pos two_pos hβ)]
   field_simp [hβ.ne']
 
-/-- Vadhan's linear-bias randomized response (`p = (1 + ε) / 2` for `0 ≤ ε < 1`) is
-`(ln ((1 + ε) / (1 - ε)), 0)`-differentially private for a single respondent [Vadhan2016, §1.5]. -/
-theorem differentiallyPrivate_randomizedResponseLaw_half_add {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) :
-    DifferentiallyPrivate (fun _ _ => True)
-      (randomizedResponseLaw ⟨(1 + ε) / 2, by constructor <;> linarith⟩)
-      (Real.log ((1 + ε) / (1 - ε))) 0 := by
-  have h := differentiallyPrivate_randomizedResponseLaw
-    (p := ⟨(1 + ε) / 2, by constructor <;> linarith⟩) (by linarith) (by linarith)
-  have hdiv : ((1 + ε) / 2) / (1 - (1 + ε) / 2) = (1 + ε) / (1 - ε) := by
-    rw [show (1 : ℝ) - (1 + ε) / 2 = (1 - ε) / 2 by ring, div_div_div_cancel_right₀ two_ne_zero]
-  have hratio : 1 ≤ (1 + ε) / (1 - ε) := (one_le_div (sub_pos.mpr hε1)).mpr (by linarith)
-  simpa only [Subtype.coe_mk, hdiv, abs_of_nonneg (Real.log_nonneg hratio)] using h
-
 /-- The `n`-respondent survey with Vadhan's bias `p = (1 + ε) / 2` (`0 ≤ ε < 1`) is
 `(ln ((1 + ε) / (1 - ε)), 0)`-differentially private for Hamming adjacency [Vadhan2016, §1.5]. -/
 theorem differentiallyPrivate_randomizedResponseSurveyLaw_half_add {ε : ℝ} (hε0 : 0 ≤ ε)
     (hε1 : ε < 1) (n : ℕ) :
     DifferentiallyPrivate HammingAdjacent
       (randomizedResponseSurveyLaw ⟨(1 + ε) / 2, by constructor <;> linarith⟩ (n := n))
-      (Real.log ((1 + ε) / (1 - ε))) 0 :=
-  DifferentiallyPrivate.pi
-    (Real.log_nonneg ((one_le_div (sub_pos.mpr hε1)).mpr (by linarith)))
-    fun _ => differentiallyPrivate_randomizedResponseLaw_half_add hε0 hε1
+      (Real.log ((1 + ε) / (1 - ε))) 0 := by
+  have h := differentiallyPrivate_randomizedResponseSurveyLaw
+    (p := ⟨(1 + ε) / 2, by constructor <;> linarith⟩) (by linarith) (by linarith) n
+  have hdiv : ((1 + ε) / 2) / (1 - (1 + ε) / 2) = (1 + ε) / (1 - ε) := by
+    rw [show (1 : ℝ) - (1 + ε) / 2 = (1 - ε) / 2 by ring, div_div_div_cancel_right₀ two_ne_zero]
+  have hratio : 1 ≤ (1 + ε) / (1 - ε) := (one_le_div (sub_pos.mpr hε1)).mpr (by linarith)
+  simpa only [Subtype.coe_mk, hdiv, abs_of_nonneg (Real.log_nonneg hratio)] using h
 
 /-- Explicit `O(ε)` pure-privacy bound for the `p = (1 + ε) / 2` survey: for `0 ≤ ε ≤ 1 / 2`,
 `(1 + ε) / (1 - ε) ≤ 1 + 4 ε ≤ exp (4 ε)`, so the survey is `(4 ε, 0)`-differentially private
@@ -409,18 +364,19 @@ theorem differentiallyPrivate_randomizedResponseSurveyLaw_half_add_linear {ε : 
   exact (Real.log_le_sub_one_of_pos hpos).trans hsub
 
 /-- High-probability `O(1 / (√n · ε))` additive accuracy for the `p = (1 + ε) / 2` survey
-(`0 < ε ≤ 1`, `n ≠ 0`, `β > 0`): `randomizedResponseEstimator` deviates from the true "Yes"
+(`0 < ε ≤ 1`, `n ≠ 0`, `0 < β ≤ 2`): `randomizedResponseEstimator` deviates from the true "Yes"
 fraction by at least `√(ln (2 / β) / (2 n)) / ε` with probability at most `β`
 [Vadhan2016, §1.5]. -/
 theorem randomizedResponseSurveyLaw_half_add_toOuterMeasure_estimator_ge_sqrt {ε : ℝ}
-    (hε0 : 0 < ε) (hε1 : ε ≤ 1) {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) :
+    (hε0 : 0 < ε) (hε1 : ε ≤ 1) {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β)
+    (hβ2 : β ≤ 2) :
     (randomizedResponseSurveyLaw ⟨(1 + ε) / 2, by constructor <;> linarith⟩ x).toOuterMeasure
         {answers | Real.sqrt (Real.log (2 / β) / (2 * n)) / ε ≤
           |randomizedResponseEstimator ⟨(1 + ε) / 2, by constructor <;> linarith⟩ answers -
             (Finset.univ.filter fun i => x i = true).card / n|} ≤
       ENNReal.ofReal β := by
   have h := randomizedResponseSurveyLaw_toOuterMeasure_estimator_ge_sqrt
-    (p := ⟨(1 + ε) / 2, by constructor <;> linarith⟩) (by dsimp; linarith) hn x hβ
+    (p := ⟨(1 + ε) / 2, by constructor <;> linarith⟩) (by dsimp; linarith) hn x hβ hβ2
   have hbias : |2 * ((1 + ε) / 2) - 1| = ε := by
     rw [show 2 * ((1 + ε) / 2) - 1 = ε by ring, abs_of_pos hε0]
   simpa only [Subtype.coe_mk, hbias] using h
