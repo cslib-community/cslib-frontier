@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
 import CslibFrontier.Foundations.Combinatorics.Additive.FourTriangleTransfer
-import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Tactic.Ring
 
 /-!
@@ -37,27 +36,18 @@ open Finset Matrix
 
 namespace Cslib.AdditiveTable
 
-private theorem step {b t m K : ℕ} (h : b * (m + 1) + K * t ≤ t * (m + 1)) :
+private theorem step {b t m K : ℕ} (hk : 0 < K)
+    (h : b * (m + 1) + K * t ≤ t * (m + 1)) :
     b * (m + 1) ^ K ≤ t * m ^ K := by
-  have bern (k : ℕ) : (m + 1) * (m + 1) ^ k ≤ (m + 1) * m ^ k + k * (m + 1) ^ k := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      calc
-        _ = ((m + 1) * (m + 1) ^ k) * (m + 1) := by ring
-        _ ≤ ((m + 1) * m ^ k + k * (m + 1) ^ k) * (m + 1) := Nat.mul_le_mul_right _ ih
-        _ = (m + 1) * m ^ (k + 1) + k * (m + 1) ^ (k + 1) + (m + 1) * m ^ k := by ring
-        _ ≤ (m + 1) * m ^ (k + 1) + k * (m + 1) ^ (k + 1) + (m + 1) * (m + 1) ^ k :=
-          Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ _) _)) _
-        _ = _ := by ring
-  refine Nat.le_of_mul_le_mul_right ?_ (show 0 < m + 1 from Nat.succ_pos m)
-  apply Nat.le_of_add_le_add_right (b := K * t * (m + 1) ^ K)
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
+  rw [Nat.succ_eq_add_one] at h ⊢
+  have hpow := Nat.sub_le_iff_le_add.mp (Nat.succ_pow_sub_pow_le m j)
+  apply Nat.le_of_add_le_add_right (b := (j + 1) * t * (m + 1) ^ j)
   calc
-    _ = (b * (m + 1) + K * t) * (m + 1) ^ K := by ring
-    _ ≤ t * (m + 1) * (m + 1) ^ K := Nat.mul_le_mul_right _ h
-    _ = t * ((m + 1) * (m + 1) ^ K) := mul_assoc _ _ _
-    _ ≤ t * ((m + 1) * m ^ K + K * (m + 1) ^ K) := Nat.mul_le_mul_left _ (bern K)
-    _ = _ := by ring
+    _ = (b * (m + 1) + (j + 1) * t) * (m + 1) ^ j := by ring
+    _ ≤ t * (m + 1) * (m + 1) ^ j := Nat.mul_le_mul_right _ h
+    _ = t * (m + 1) ^ (j + 1) := by rw [mul_assoc, pow_succ']
+    _ ≤ _ := (Nat.mul_le_mul_left _ hpow).trans_eq (by ring)
 
 /-- From a lower bound on vertex cover, obtain a residual hypergraph with controlled
 maximum degree. Deleting a vertex above the threshold decreases the edge count
@@ -105,7 +95,7 @@ private theorem regular {X : Type*} [DecidableEq X] (H : Finset (Fin 3 → X)) (
     rw [heq]
     refine ⟨hu, hum.trans (Nat.le_succ _), hcard, ?_, hf⟩
     have hs : #G * (m + 1) ^ K ≤ #H * m ^ K := by
-      apply step
+      apply step hk
       have eq : #{e ∈ H | e v = x} + #G = #H := card_filter_add_card_filter_not _
       conv => rhs; rw [← eq, add_mul]
       omega
@@ -117,7 +107,7 @@ private theorem regular {X : Type*} [DecidableEq X] (H : Finset (Fin 3 → X)) (
       _ ≤ #H * m ^ K * u ^ K := Nat.mul_le_mul_right _ hs
       _ = _ := by ring
 
-/-- Choose the first power of p covering the degree budget per vertex. Same-scale
+/-- Choose the first power of `p` strictly exceeding the degree budget per vertex. Same-scale
 template extraction then bounds the original cover number after cancelling the
 residual edge and vertex counts. -/
 private theorem scale {m T u t p K : ℕ} (hp : 2 ≤ p) (hk : 0 < K) (hu : 0 < u)
@@ -126,22 +116,19 @@ private theorem scale {m T u t p K : ℕ} (hp : 2 ≤ p) (hk : 0 < K) (hu : 0 < 
       ∀ r s : ℕ, t * r ≤ 2 * s * (p ^ k) ^ 2 →
         m ^ (K + 1) * r ^ K ≤ 6 * p * (K + 1) * T * (12 * p * (K + 1) * s) ^ K *
           (p ^ k) ^ (K - 1) := by
-  have H : ∃ k : ℕ, 6 * (K + 1) * t ≤ p ^ k * u :=
-    ⟨6 * (K + 1) * t, Nat.lt_two_pow_self.le.trans
-      ((Nat.pow_le_pow_left hp _).trans (Nat.le_mul_of_pos_right _ hu))⟩
-  let q := p ^ Nat.find H
+  let A := 6 * (K + 1) * t
+  let k := Nat.log p (A / u) + 1
+  let q := p ^ k
   have hq : 0 < q := Nat.pow_pos (by omega)
+  have hl : A < q * u :=
+    (Nat.div_lt_iff_lt_mul hu).mp (Nat.lt_pow_succ_log_self hp _)
   have hi : q * u ≤ 6 * p * (K + 1) * t := by
-    unfold q
-    cases he : Nat.find H with
-    | zero =>
-      rw [pow_zero, one_mul]
-      exact hut.trans (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) (Nat.succ_pos _)))
-    | succ j =>
-      have hl : p ^ j * u < 6 * (K + 1) * t :=
-        lt_of_not_ge (Nat.find_min H (show j < Nat.find H by omega))
-      rw [pow_succ', mul_assoc]
-      exact (Nat.mul_le_mul_left p hl.le).trans_eq (by ring)
+    have hpos : 0 < A / u := Nat.div_pos
+      (hut.trans (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by decide) (Nat.succ_pos _)))) hu
+    dsimp only [q, k]
+    rw [pow_succ', mul_assoc]
+    exact (Nat.mul_le_mul_left p ((Nat.le_div_iff_mul_le hu).mp
+      (Nat.pow_log_le_self p hpos.ne'))).trans_eq (by unfold A; ring)
   have hv : q * m ^ (K + 1) ≤ 6 * p * (K + 1) * T * u ^ K := by
     refine Nat.le_of_mul_le_mul_right ?_ hu
     calc
@@ -151,7 +138,7 @@ private theorem scale {m T u t p K : ℕ} (hp : 2 ≤ p) (hk : 0 < K) (hu : 0 < 
         rw [mul_assoc]
         exact Nat.mul_le_mul_left _ ht
       _ = _ := by ring
-  refine ⟨Nat.find H, Nat.find_spec H, ?_, ?_⟩
+  refine ⟨k, hl.le, ?_, ?_⟩
   · refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos hu : 0 < u ^ K)
     exact (Nat.mul_le_mul_left (q * m) (Nat.pow_le_pow_left hum K)).trans
       (by rw [mul_assoc, ← pow_succ']; exact hv)
@@ -256,26 +243,32 @@ private theorem lift_table (F : Finset (Fin 3 → Fin n → ZMod p))
 
 end
 
-/-- The number m is a lower bound on vertex cover size across three labeled
+/-- The number `m` is a lower bound on vertex cover size across three labeled
 vertex classes. At a scale determined by the input, any induced matching in the
 full table yields one in the partially deleted table. The condition on the
 witnesses says every edge assembled from selected vertices has only the
 diagonal representation. -/
 public theorem partial_table {p n m K : ℕ} [Fact p.Prime]
     (H : Finset (Fin 3 → Fin n → ZMod p)) (hz : ∀ e ∈ H, e 0 + e 1 + e 2 = 0)
-    (hm : 0 < m) (hk : 0 < K)
+    (hk : 0 < K)
     (hc : ∀ S : Finset (Fin 3 × (Fin n → ZMod p)), #S < m → ∃ e ∈ H, ∀ v, (v, e v) ∉ S) :
     ∃ k : ℕ, p ^ k * m ≤ 6 * p * (K + 1) * #H ∧
-      ∀ r : ℕ, 0 < r → ∀ y : Fin 3 → Fin r → Fin k → ZMod p,
+      ∀ (r : ℕ) (y : Fin 3 → Fin r → Fin k → ZMod p),
       (∀ i j l, y 0 i + y 1 j + y 2 l = 0 ↔ i = j ∧ j = l) →
       ∃ U ⊆ H, m ^ (K + 1) * r ^ K ≤
         6 * p * (K + 1) * #H * (12 * p * (K + 1) * #U) ^ K * (p ^ k) ^ (K - 1) ∧
         ∀ f ∈ H, ∀ i : Fin 3 → (Fin 3 → Fin n → ZMod p), (∀ v, i v ∈ U) →
           (∀ v, i v v = f v) → ∀ v, i v = f := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · refine ⟨0, by simp, fun _ _ _ => ⟨∅, empty_subset _, by simp, ?_⟩⟩
+    exact fun _ _ _ hi => (notMem_empty _ (hi 0)).elim
   obtain ⟨S, u, hu, hum, hut, ht, hd⟩ := regular H m (K + 1) hm (Nat.succ_pos _) hc
   obtain ⟨k, hq, hsize, h⟩ := scale (Fact.out : p.Prime).two_le hk hu hum hut ht
   refine ⟨k, hsize, ?_⟩
-  intro r hr y hy
+  intro r y hy
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · refine ⟨∅, empty_subset _, by simp [Nat.zero_pow hk], ?_⟩
+    exact fun _ _ _ hi => (notMem_empty _ (hi 0)).elim
   obtain ⟨U, hs, hn, hi⟩ := lift_table _ (fun e he => hz e (mem_filter.mp he).1)
     hu hd hq hr y hy
   refine ⟨U, hs.trans (filter_subset _ _), h _ _ hn, ?_⟩
@@ -291,18 +284,18 @@ edge-to-cover scale. The matching is induced relative to `H`, including when som
 zero-sum triples on its vertices are absent. -/
 public theorem partial_table_pow {p n m a b L : ℕ} [Fact p.Prime]
     (H : Finset (Fin 3 → Fin n → ZMod p)) (hz : ∀ e ∈ H, e 0 + e 1 + e 2 = 0)
-    (hm : 0 < m) (ha : 0 < a) (hab : a ≤ b)
+    (ha : 0 < a) (hab : a ≤ b)
     (hc : ∀ S : Finset (Fin 3 × (Fin n → ZMod p)), #S < m → ∃ e ∈ H, ∀ v, (v, e v) ∉ S)
     (ht : ∀ k : ℕ, p ^ k * m ≤ 6 * p * (b + 1) * #H →
-      ∃ r : ℕ, 0 < r ∧ (p ^ k) ^ (b - a) ≤ L * r ^ b ∧
+      ∃ r : ℕ, (p ^ k) ^ (b - a) ≤ L * r ^ b ∧
         ∃ y : Fin 3 → Fin r → Fin k → ZMod p,
           ∀ i j l, y 0 i + y 1 j + y 2 l = 0 ↔ i = j ∧ j = l) :
     ∃ U ⊆ H, m ^ (b + a) ≤ L * (6 * p * (b + 1) * #H) ^ a * (12 * p * (b + 1) * #U) ^ b ∧
       ∀ f ∈ H, ∀ i : Fin 3 → (Fin 3 → Fin n → ZMod p), (∀ v, i v ∈ U) →
         (∀ v, i v v = f v) → ∀ v, i v = f := by
-  obtain ⟨k, hk, h⟩ := partial_table H hz hm (ha.trans_le hab) hc
-  obtain ⟨r, hr, hL, y, hy⟩ := ht k hk
-  obtain ⟨U, hs, hn, hi⟩ := h r hr y hy
+  obtain ⟨k, hk, h⟩ := partial_table H hz (ha.trans_le hab) hc
+  obtain ⟨r, hL, y, hy⟩ := ht k hk
+  obtain ⟨U, hs, hn, hi⟩ := h r y hy
   refine ⟨U, hs, ?_, hi⟩
   let B := 6 * p * (b + 1) * #H
   let C := 12 * p * (b + 1) * #U
