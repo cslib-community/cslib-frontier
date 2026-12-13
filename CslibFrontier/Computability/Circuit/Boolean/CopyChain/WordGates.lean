@@ -208,12 +208,16 @@ theorem Program.exists_copyChainWordValuation_iff {n k w : ℕ}
     let gates := p.code
     let rows := copyChainGateRows n gates
     let hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < n + gates.length :=
-      fun _ hg _ hj => p.code_argument_lt hg hj
+      Eq.mpr (congrArg (fun code => ∀ g ∈ code, ∀ j ∈ g.2, j < n + gates.length)
+        p.code_eq_ofFn_lines)
+        (List.forall_mem_ofFn_iff.mpr fun line =>
+          List.forall_mem_ofFn_iff.mpr fun arg => ((p.lines line).wires arg).toNat_lt.trans_eq
+            (congrArg (n + ·) p.length_code.symm))
     let gate := copyChainWordGate index n rows
     let supply := copyChainWordSupply index n gates hargs hroom
-    let room : n + k ≤ 2 ^ w := by
-      have hs : p.code.length = k := Program.length_code p
-      omega
+    let room : n + k ≤ 2 ^ w :=
+      (Nat.add_le_add_left (Nat.le_mul_of_pos_left k (Nat.zero_lt_succ 4)) n).trans
+        (Eq.mp (congrArg (fun count => n + 5 * count ≤ 2 ^ w) (Program.length_code p)) hroom)
     let word (i : Wire n k) := index.symm ((Wire.equivFin n k i).castLE room)
     (∃ val : (Fin w → ZMod 2) → Bool, (∀ i, val (word i) = v i) ∧
       ∀ g f (hf : gate g = some f),
@@ -276,8 +280,7 @@ private example :
       (BitString.equivFin 3)
     let gates := p.code
     let gate := copyChainWordGate index 1 (copyChainGateRows 1 gates)
-    let supply := copyChainWordSupply index 1 gates
-      (fun _ hg _ hj => p.code_argument_lt hg hj) (by decide)
+    let supply := copyChainWordSupply index 1 gates (by decide) (by decide)
     let word (i : Wire 1 1) :=
       index.symm ((Wire.equivFin 1 1 i).castLE (by decide))
     let admits (out : Bool) := ∃ val : (Fin 3 → ZMod 2) → Bool,
