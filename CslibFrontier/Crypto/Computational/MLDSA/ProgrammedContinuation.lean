@@ -368,19 +368,6 @@ private theorem pmf_bind_readout {C : QuantumSigningForger} {A : Type} (p : PMF 
   conv_lhs => rw [← PMF.restrictSupport_map_val p]
   simp only [PMF.bind_map, Function.comp_def, law, observe, POVM.measureDensity_mixture]
 
-private theorem meanAbsDiffAt_bind_finite {ι : Type} {α β : Type} [Fintype ι]
-    (μ : PMF ι) (ν : PMF α) (hν : ν.support.Finite) (b : β) (p q : α → ι → PMF β)
-    {B : ℝ} (bound : ∀ j, PMF.meanAbsDiffAt μ b (p j) (q j) ≤ B) :
-    PMF.meanAbsDiffAt μ b (fun y => ν.bind fun j => p j y)
-      (fun y => ν.bind fun j => q j y) ≤ B := by
-  have : Finite {j : α // j ∈ ν.support} := hν.to_subtype
-  have heq (f : α → PMF β) : ν.bind f = (PMF.restrictSupport ν).bind (fun j => f j.val) := by
-    conv_lhs => rw [← PMF.restrictSupport_map_val ν]
-    rw [PMF.bind_map]
-    rfl
-  simp_rw [heq]
-  exact PMF.meanAbsDiffAt_bind_le μ (PMF.restrictSupport ν) b _ _ fun j => bound j.val
-
 private noncomputable def publicDrawData (s : Level) (pair : MLDSA.PublicKey s.params)
     (H : Xofs) :
     PMF (Option ((Fin s.params.k → Fin 256 → ℤ) × FixedBytes (digestBytes s) ×
@@ -483,10 +470,7 @@ private theorem publicRequest_gap (s : Level) (H : Xofs) (pair : MLDSA.PublicKey
     (fun T => publicRequest s H pair tr T q done) run tail
     (fun h T => by simp only [publicRequest, h, ↓reduceIte])
     (fun h T => by simp only [publicRequest, h, ↓reduceIte, run, call]) ?_
-  refine meanAbsDiffAt_bind_finite μ call (PMF.support_findSomeM_finite _
-      ((PMF.support_map _ (publicDraw s pair H)).symm ▸
-        (publicDraw_support_finite s pair H).image _)
-      (List.range 814)) true _ _ ?_
+  refine PMF.meanAbsDiffAt_bind_le μ call true _ _ ?_
   rintro (_ | ⟨w, d, r⟩)
   · exact tail D rep none
   · dsimp only
