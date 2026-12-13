@@ -12,7 +12,6 @@ public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
 import Mathlib.GroupTheory.Perm.Closure
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
-import Mathlib.GroupTheory.Perm.Fin
 
 /-!
 # State Complexity of Reversal and Quotients
