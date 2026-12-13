@@ -8628,6 +8628,7 @@ public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Two
 public import CslibFrontier.Foundations.Data.BitString.AffineSubspace
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Automaton
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Construction
+public import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.KushnirenkoCounterexample
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.ClassicalPolynomialBarrier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
