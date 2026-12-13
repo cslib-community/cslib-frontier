@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Moment
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
-import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
 
 /-!
 # Telescoping first signals on the full terminal slice

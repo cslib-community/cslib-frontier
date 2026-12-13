@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ActualMoment
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.SlackPrefix
-import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.DyadicEnvelope
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
