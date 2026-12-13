@@ -687,14 +687,10 @@ theorem scanChallenges_one_map_firstKey {C : Type} {α : Type*} [Fintype C]
         simp only [PMF.pure_map, Option.map_some, List.getElem_cons_zero,
           Option.isSome_some, ↓reduceIte]
         exact (PMF.map_const _ _).symm
-    · have hbm : ((sub c).bind fun p =>
-          (Probability.PMF.pi pB).map fun ω => if p.1.isSome then some c else cs'.find? ω) =
-          (pB c).bind fun b =>
-            (Probability.PMF.pi pB).map fun ω => if b then some c else cs'.find? ω := by
-        dsimp only [pB]
-        rw [PMF.bind_map]
-        rfl
-      rw [hbm, bind_pi_map_of_unused pB c
+    · refine (show _ = (pB c).bind fun b =>
+          (Probability.PMF.pi pB).map fun ω => if b then some c else cs'.find? ω from
+        (PMF.bind_map _ _ _).symm).trans ?_
+      rw [bind_pi_map_of_unused pB c
         (fun b ω => if b then some c else cs'.find? ω)
         (fun b ω v' => by cases b <;> simp only [↓reduceIte, Bool.false_eq_true, hfind_upd])]
       refine congrArg (PMF.map · _) (funext fun ω => ?_)

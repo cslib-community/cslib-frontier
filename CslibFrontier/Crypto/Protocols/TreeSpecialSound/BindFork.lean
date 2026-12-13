@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.CoordFork
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Resample
-import CslibFrontier.Probability.UniformOrder
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
@@ -67,10 +66,6 @@ sub-extractor succeeding on `3` of `4` challenges (`1` good, `2` bad), yielding
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.TreeSpecialSound.tailPerm_find?_in_set_le`: first-hit bound
-  `|S| / (|G \ {x₀}| + 1)` for scanning a uniform `TailPerm X x₀` against `S ∋ x₀`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.fiberScan_one_bad_prob_le`: probability that
-  `fiberScan 1 sub x₀` misses or returns a key in `S ∋ x₀`, averaged over presampled outcomes.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.bindFork_sound`: support soundness (every returned
   bundle satisfies `Q`, every returned break satisfies `R`).
 * `Cslib.Crypto.Protocols.TreeSpecialSound.bindFork_cost_le`: hard worst-case cost cap `|X| * M`.
@@ -126,213 +121,95 @@ private theorem tailGoodCount_add_one {X : Type} [Fintype X] [DecidableEq X]
   rw [tailGoodCount, Finset.card_erase_of_mem hmem]
   exact Nat.sub_add_cancel (Finset.card_pos.mpr ⟨x₀, hmem⟩)
 
-private theorem card_filter_ne_eq_erase {X : Type*} [Fintype X] [DecidableEq X]
-    (x₀ : X) (p : X → Prop) [DecidablePred p] :
-    (Finset.univ.filter fun y : {x : X // x ≠ x₀} => p y.val).card =
-      ((Finset.univ.filter p).erase x₀).card :=
-  Finset.card_bij (fun y _ => y.val)
-    (fun y hy => Finset.mem_erase.mpr ⟨y.property,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hy).2⟩⟩)
-    (fun _ _ _ _ h => Subtype.ext h)
-    (fun x hx => ⟨⟨x, (Finset.mem_erase.mp hx).1⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        (Finset.mem_filter.mp (Finset.mem_erase.mp hx).2).2⟩, rfl⟩)
+private theorem card_tailPerm_find?_eq {X : Type} [Fintype X] [Nonempty X] [DecidableEq X]
+    {x₀ a b : X} (ω : X → Bool) (ha0 : a ≠ x₀) (hb0 : b ≠ x₀) (hωab : ω a = ω b) :
+    (Finset.univ.filter fun π : TailPerm X x₀ =>
+        (List.ofFn π.val).tail.find? ω = some a).card =
+      (Finset.univ.filter fun π : TailPerm X x₀ =>
+        (List.ofFn π.val).tail.find? ω = some b).card := by
+  have hω : ω ∘ Equiv.swap a b = ω := funext fun x => by
+    simp only [Function.comp_apply, Equiv.swap_apply_def]
+    split_ifs <;> simp [*]
+  let e : TailPerm X x₀ ≃ TailPerm X x₀ :=
+    Function.Involutive.toPerm
+      (fun π => ⟨π.val.trans (Equiv.swap a b), by
+        rw [Equiv.trans_apply, π.property, Equiv.swap_apply_of_ne_of_ne ha0.symm hb0.symm]⟩)
+      (fun π => Subtype.ext (Equiv.ext fun i => by simp))
+  refine Finset.card_equiv e fun π => ?_
+  have hfind : (List.ofFn (e π).val).tail.find? ω =
+      ((List.ofFn π.val).tail.find? ω).map (Equiv.swap a b) := by
+    change (List.ofFn (Equiv.swap a b ∘ π.val)).tail.find? ω = _
+    rw [← List.map_ofFn, ← List.map_tail, List.find?_map, hω]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, hfind, Option.map_eq_some_iff]
+  exact ⟨fun h => ⟨a, h, Equiv.swap_apply_left a b⟩, fun ⟨z, hz, hzb⟩ => by
+    rwa [show z = a by simpa using congrArg (Equiv.swap a b) hzb] at hz⟩
 
-/-- Bijection identifying `TailPerm X x₀` with bijections from `X \ {x₀}` to the nonzero indices of
-`Fin |X|`, oriented to feed `Cslib.Probability.card_filter_least_mul_card`. -/
-private def tailPermEquiv {X : Type} [Fintype X] [Nonempty X] [DecidableEq X] (x₀ : X) :
-    TailPerm X x₀ ≃
-      ({x : X // x ≠ x₀} ≃ {i : Fin (Fintype.card X) // i ≠ ⟨0, Fintype.card_pos⟩}) where
-  toFun π :=
-    π.val.symm.subtypeEquiv fun x => by
-      simp only [ne_eq, Equiv.symm_apply_eq, π.property]
-  invFun σ :=
-    ⟨{ toFun := fun i =>
-         if h : i = ⟨0, Fintype.card_pos⟩ then x₀ else (σ.symm ⟨i, h⟩).val
-       invFun := fun x =>
-         if h : x = x₀ then ⟨0, Fintype.card_pos⟩ else (σ ⟨x, h⟩).val
-       left_inv := fun i => by
-         by_cases hi : i = ⟨0, Fintype.card_pos⟩
-         · simp only [hi, ↓reduceDIte]
-         · simp only [hi, ↓reduceDIte, (σ.symm ⟨i, hi⟩).property, Subtype.coe_eta,
-             Equiv.apply_symm_apply]
-       right_inv := fun x => by
-         by_cases hx : x = x₀
-         · simp only [hx, ↓reduceDIte]
-         · simp only [hx, ↓reduceDIte, (σ ⟨x, hx⟩).property, Subtype.coe_eta,
-             Equiv.symm_apply_apply] },
-     by simp only [Equiv.coe_fn_mk, ↓reduceDIte]⟩
-  left_inv π := by
-    apply Subtype.ext; ext i
-    by_cases hi : i = ⟨0, Fintype.card_pos⟩
-    · simp only [Equiv.coe_fn_mk, hi, ↓reduceDIte, π.property]
-    · simp only [Equiv.coe_fn_mk, hi, ↓reduceDIte, Equiv.subtypeEquiv_symm,
-        Equiv.subtypeEquiv_apply, Equiv.symm_symm]
-  right_inv σ := by
-    ext ⟨x, hx⟩
-    simp only [Equiv.subtypeEquiv_apply, Equiv.coe_fn_symm_mk, hx, ↓reduceDIte]
-
-private theorem tail_find?_eq_some_iff {X : Type} [Fintype X] [Nonempty X] [DecidableEq X]
-    {x₀ : X} (π : TailPerm X x₀) (ω : X → Bool) (y : {x : X // x ≠ x₀}) :
-    let A := Finset.univ.filter fun z : {x : X // x ≠ x₀} => ω z.val = true
-    (List.ofFn π.val).tail.find? ω = some y.val ↔
-      y ∈ A ∧ ∀ w ∈ A, w ≠ y → (tailPermEquiv x₀ π) y < (tailPermEquiv x₀ π) w := by
-  intro A
-  let z₀ : Fin (Fintype.card X) := ⟨0, Fintype.card_pos⟩
-  have hsymm_pos : ∀ z : {x : X // x ≠ x₀}, 0 < (π.val.symm z.val).val := fun z => by
-    have hne : π.val.symm z.val ≠ z₀ := by
-      simp only [ne_eq, Equiv.symm_apply_eq, z₀, π.property]; exact z.property
-    exact Nat.pos_of_ne_zero fun h0 => hne (Fin.ext h0)
-  rw [List.find?_eq_some_iff_getElem]
-  constructor
-  · rintro ⟨hωy, i, hi, hget, hmin⟩
-    have hi' : i + 1 < Fintype.card X := by
-      simp only [List.length_tail, List.length_ofFn] at hi; omega
-    have hpi : π.val ⟨i + 1, hi'⟩ = y.val := by
-      simpa only [List.getElem_tail, List.getElem_ofFn] using hget
-    have hsy : (π.val.symm y.val).val = i + 1 := by
-      rw [← hpi, Equiv.symm_apply_apply]
-    refine ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hωy⟩, fun w hw hwy => ?_⟩
-    change (π.val.symm y.val).val < (π.val.symm w.val).val
-    have hwp := hsymm_pos w
-    have hne : (π.val.symm y.val).val ≠ (π.val.symm w.val).val := fun he =>
-      hwy (Subtype.ext (π.val.symm.injective (Fin.ext he)).symm)
-    by_contra hge
-    have hj : (π.val.symm w.val).val - 1 < i := by omega
-    have hfalse := hmin ((π.val.symm w.val).val - 1) hj
-    have hidx : (⟨(π.val.symm w.val).val - 1 + 1, by omega⟩ : Fin (Fintype.card X)) =
-        π.val.symm w.val := Fin.ext (Nat.sub_add_cancel hwp)
-    simp only [List.getElem_tail, List.getElem_ofFn, hidx, Equiv.apply_symm_apply] at hfalse
-    exact absurd (Finset.mem_filter.mp hw).2 (by simpa using hfalse)
-  · rintro ⟨hy, hle⟩
-    have hyp := hsymm_pos y
-    refine ⟨(Finset.mem_filter.mp hy).2, (π.val.symm y.val).val - 1, ?_, ?_, ?_⟩
-    · simp only [List.length_tail, List.length_ofFn]
-      have := (π.val.symm y.val).isLt; omega
-    · have hidx : (⟨(π.val.symm y.val).val - 1 + 1, by
-          have := (π.val.symm y.val).isLt; omega⟩ : Fin (Fintype.card X)) =
-          π.val.symm y.val := Fin.ext (Nat.sub_add_cancel hyp)
-      simp only [List.getElem_tail, List.getElem_ofFn, hidx, Equiv.apply_symm_apply]
-    · intro j hj
-      have hj' : j + 1 < Fintype.card X := by
-        have := (π.val.symm y.val).isLt; omega
-      have hne0 : π.val ⟨j + 1, hj'⟩ ≠ x₀ := fun he => by
-        have := π.val.injective (he.trans π.property.symm)
-        exact absurd (congrArg Fin.val this) (Nat.succ_ne_zero j)
-      let w : {x : X // x ≠ x₀} := ⟨π.val ⟨j + 1, hj'⟩, hne0⟩
-      simp only [List.getElem_tail, List.getElem_ofFn]
-      cases hωw : ω w.val with
-      | false => rfl
-      | true =>
-        have hwA : w ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hωw⟩
-        have hwy : w ≠ y := fun he => by
-          have h := congrArg (fun z : {x : X // x ≠ x₀} => (π.val.symm z.val).val) he
-          simp only [w, Equiv.symm_apply_apply] at h; omega
-        have hlt : (π.val.symm y.val).val < (π.val.symm w.val).val := hle w hwA hwy
-        simp only [w, Equiv.symm_apply_apply] at hlt; omega
-
-private theorem tail_find?_indicator_eq_sum {X : Type} [Fintype X] [Nonempty X] [DecidableEq X]
-    {x₀ : X} (π : TailPerm X x₀) (ω : X → Bool) (S : Finset X)
-    (hA : (Finset.univ.filter fun y : {x : X // x ≠ x₀} => ω y.val = true).Nonempty) :
-    let A : Finset {x : X // x ≠ x₀} := Finset.univ.filter fun y => ω y.val = true
-    let T : Finset {x : X // x ≠ x₀} := Finset.univ.filter fun y => y.val ∈ S
-    (match (List.ofFn π.val).tail.find? ω with
-     | none => (1 : ℝ) | some x => if x ∈ S then (1 : ℝ) else 0) =
-      ∑ y ∈ A ∩ T, if (List.ofFn π.val).tail.find? ω = some y.val then (1 : ℝ) else 0 := by
-  intro A T
-  obtain ⟨y₀, hy₀⟩ := hA
-  cases hf : (List.ofFn π.val).tail.find? ω with
-  | none =>
-    have hall := List.mem_ofFn.mpr ⟨π.val.symm y₀.val, Equiv.apply_symm_apply _ _⟩
-    rw [list_ofFn_head_tail, π.property, List.mem_cons] at hall
-    exact (List.find?_eq_none.mp hf _ (hall.resolve_left y₀.property)
-      (Finset.mem_filter.mp hy₀).2).elim
-  | some x =>
-    have hnd := List.nodup_ofFn.mpr π.val.injective
-    rw [list_ofFn_head_tail, π.property] at hnd
-    have hxne : x ≠ x₀ := fun he => by
-      have hm := List.mem_of_find?_eq_some hf
-      rw [he] at hm
-      exact (List.nodup_cons.mp hnd).1 hm
-    have hxA : (⟨x, hxne⟩ : {z // z ≠ x₀}) ∈ A :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, List.find?_some hf⟩
-    dsimp only
-    by_cases hxS : x ∈ S
-    · rw [ite_eq_left hxS, Finset.sum_eq_single ⟨x, hxne⟩
-        (fun z _ hz => by simp [show x ≠ z.val from fun h => hz (Subtype.ext h.symm)])
-        (fun h => (h (Finset.mem_inter.mpr
-          ⟨hxA, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxS⟩⟩)).elim), ite_eq_left rfl]
-    · rw [ite_eq_right hxS]; symm
-      exact Finset.sum_eq_zero fun z hz => by
-        simp [show x ≠ z.val from fun h =>
-          hxS (h ▸ (Finset.mem_filter.mp (Finset.mem_inter.mp hz).2).2)]
-
-/-- Over a uniform `TailPerm X x₀`, the probability that the first `ω`-true entry of
-`(List.ofFn π.val).tail` is absent or lands in a set `S` containing `x₀` is at most
-`|S| / (|G \ {x₀}| + 1)`, where `G = {x | ω x = true}`. -/
-theorem tailPerm_find?_in_set_le {X : Type} [Fintype X] [Nonempty X] [DecidableEq X]
+private theorem tailPerm_find?_in_set_le {X : Type} [Fintype X] [Nonempty X] [DecidableEq X]
     (x₀ : X) (ω : X → Bool) (S : Finset X) (hx₀ : x₀ ∈ S) :
     (𝔼 π : TailPerm X x₀,
         match (List.ofFn π.val).tail.find? ω with
         | none => (1 : ℝ)
         | some x => if x ∈ S then (1 : ℝ) else 0) ≤
-      (S.card : ℝ) / ((((Finset.univ.filter fun x : X => ω x = true).erase x₀).card + 1 : ℕ) :
-        ℝ) := by
-  let A : Finset {x : X // x ≠ x₀} := Finset.univ.filter fun y => ω y.val = true
-  let T : Finset {x : X // x ≠ x₀} := Finset.univ.filter fun y => y.val ∈ S
-  have hAcard : A.card = ((Finset.univ.filter fun x : X => ω x = true).erase x₀).card :=
-    card_filter_ne_eq_erase x₀ (fun x => ω x = true)
+      (S.card : ℝ) / ((tailGoodCount x₀ ω + 1 : ℕ) : ℝ) := by
+  set A : Finset X := (Finset.univ.filter fun x : X => ω x = true).erase x₀
   have hSpos : 1 ≤ S.card := Finset.card_pos.mpr ⟨x₀, hx₀⟩
-  have hPpos : (0 : ℝ) < Fintype.card (TailPerm X x₀) := Nat.cast_pos.mpr Fintype.card_pos
-  rw [← hAcard]
+  change _ ≤ (S.card : ℝ) / ((A.card + 1 : ℕ) : ℝ)
   by_cases hsmall : A.card ≤ S.card - 1
-  · have hle1 : (𝔼 π : TailPerm X x₀, match (List.ofFn π.val).tail.find? ω with
-        | none => (1 : ℝ) | some x => if x ∈ S then (1 : ℝ) else 0) ≤ 1 := by
-      rw [Fintype.expect_eq_sum_div_card, div_le_one hPpos]
-      refine (Finset.sum_le_sum (g := fun _ => (1 : ℝ)) fun π _ => ?_).trans_eq (by simp)
-      cases (List.ofFn π.val).tail.find? ω with
+  · refine (Finset.expect_le_expect (g := fun _ => (1 : ℝ)) fun π _ => ?_).trans ?_
+    · cases (List.ofFn π.val).tail.find? ω with
       | none => exact le_rfl
-      | some _ =>
-        dsimp only
-        split_ifs <;> norm_num
-    refine hle1.trans ?_
-    rw [one_le_div (by positivity)]
-    exact_mod_cast (by omega : A.card + 1 ≤ S.card)
+      | some _ => dsimp only; split_ifs <;> norm_num
+    · rw [Finset.expect_const Finset.univ_nonempty, one_le_div (by positivity)]
+      exact_mod_cast (by omega : A.card + 1 ≤ S.card)
   · have hApos : 0 < A.card := by omega
-    have hTcard : (A ∩ T).card ≤ S.card - 1 := by
-      have hT : T.card = (S.erase x₀).card := by
-        simpa [T] using card_filter_ne_eq_erase x₀ (· ∈ S)
-      rw [Finset.card_erase_of_mem hx₀] at hT
-      exact (Finset.card_le_card Finset.inter_subset_right).trans_eq hT
-    have hsum : ∑ y ∈ A ∩ T, ∑ π : TailPerm X x₀,
-        (if (List.ofFn π.val).tail.find? ω = some y.val then (1 : ℝ) else 0) =
-        ((A ∩ T).card : ℝ) * ((Fintype.card (TailPerm X x₀) : ℝ) / A.card) := by
-      refine (Finset.sum_congr rfl fun y hy => ?_).trans (by rw [Finset.sum_const, nsmul_eq_mul])
-      have hyA := (Finset.mem_inter.mp hy).1
-      have hc : (Finset.univ.filter fun π : TailPerm X x₀ =>
-          (List.ofFn π.val).tail.find? ω = some y.val).card * A.card =
-          Fintype.card (TailPerm X x₀) := by
-        rw [Finset.card_equiv (tailPermEquiv x₀)
-          (t := Finset.univ.filter fun e => ∀ w ∈ A, w ≠ y → e y < e w) fun π => by
-          have hiff := tail_find?_eq_some_iff π ω y
-          dsimp only at hiff
-          rw [Finset.mem_filter, Finset.mem_filter, hiff]
-          exact ⟨fun h => ⟨Finset.mem_univ _, h.2.2⟩, fun h => ⟨Finset.mem_univ _, hyA, h.2⟩⟩]
-        exact (card_filter_least_mul_card hyA).trans (Fintype.card_congr (tailPermEquiv x₀).symm)
-      simp only [Finset.sum_boole]
-      exact (eq_div_iff (Nat.cast_ne_zero.mpr hApos.ne')).mpr (by exact_mod_cast hc)
-    rw [Fintype.expect_eq_sum_div_card]
-    refine (div_le_div_of_nonneg_right ((Finset.sum_congr rfl fun π _ =>
-      tail_find?_indicator_eq_sum π ω S (Finset.card_pos.mp hApos)).trans
-        (Finset.sum_comm.trans hsum)).le hPpos.le).trans ?_
-    rw [mul_div_assoc', div_div, mul_div_mul_right _ _ hPpos.ne',
+    obtain ⟨a₀, ha₀⟩ := Finset.card_pos.mp hApos
+    obtain ⟨ha₀0, hωa₀⟩ := Finset.mem_erase.mp ha₀
+    let emb : X ↪ Option X := ⟨some, Option.some_injective X⟩
+    let fib (a : X) := Finset.univ.filter fun π : TailPerm X x₀ =>
+      (List.ofFn π.val).tail.find? ω = some a
+    have hfib_eq : ∀ a ∈ A, (fib a).card = (fib a₀).card := fun a ha =>
+      let ⟨ha0, hωa⟩ := Finset.mem_erase.mp ha
+      card_tailPerm_find?_eq ω ha0 ha₀0
+        ((Finset.mem_filter.mp hωa).2.trans (Finset.mem_filter.mp hωa₀).2.symm)
+    have hmemA (π : TailPerm X x₀) : (List.ofFn π.val).tail.find? ω ∈ A.map emb := by
+      cases hf : (List.ofFn π.val).tail.find? ω with
+      | none =>
+        have hall := List.mem_ofFn.mpr ⟨π.val.symm a₀, Equiv.apply_symm_apply _ _⟩
+        rw [list_ofFn_head_tail, π.property, List.mem_cons] at hall
+        exact (List.find?_eq_none.mp hf _ (hall.resolve_left ha₀0)
+          (Finset.mem_filter.mp hωa₀).2).elim
+      | some x =>
+        have hnd := List.nodup_ofFn.mpr π.val.injective
+        rw [list_ofFn_head_tail, π.property] at hnd
+        exact Finset.mem_map.mpr ⟨x, Finset.mem_erase.mpr ⟨fun he =>
+          (List.nodup_cons.mp hnd).1 (by simpa only [he] using List.mem_of_find?_eq_some hf),
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, List.find?_some hf⟩⟩, rfl⟩
+    have htot : Fintype.card (TailPerm X x₀) = A.card * (fib a₀).card := by
+      rw [← Finset.card_univ, Finset.card_eq_sum_card_fiberwise (t := A.map emb)
+        (fun π _ => hmemA π), Finset.sum_map]
+      exact (Finset.sum_congr rfl hfib_eq).trans (by rw [Finset.sum_const, smul_eq_mul])
+    have hsum : ∑ π : TailPerm X x₀, (match (List.ofFn π.val).tail.find? ω with
+          | none => (1 : ℝ) | some x => if x ∈ S then (1 : ℝ) else 0) =
+        ((A ∩ S).card : ℝ) * (fib a₀).card := by
+      rw [← Finset.sum_fiberwise_of_maps_to (t := A.map emb) (fun π _ => hmemA π), Finset.sum_map]
+      refine (Finset.sum_congr (g := fun a => if a ∈ S then ((fib a₀).card : ℝ) else 0)
+        rfl fun a ha => ?_).trans
+        (by rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Finset.filter_mem_eq_inter])
+      change ∑ π ∈ fib a, _ = _
+      rw [Finset.sum_congr rfl fun π hπ => by rw [(Finset.mem_filter.mp hπ).2],
+        Finset.sum_const, nsmul_eq_mul, hfib_eq a ha]
+      by_cases haS : a ∈ S <;> simp [haS]
+    have hfib_ne : ((fib a₀).card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr fun h0 =>
+      Fintype.card_ne_zero (α := TailPerm X x₀) (by rw [htot, h0, mul_zero])
+    have hAS : (A ∩ S).card ≤ S.card - 1 :=
+      (Finset.card_le_card fun _ hx => let ⟨hA, hS⟩ := Finset.mem_inter.mp hx
+        Finset.mem_erase.mpr ⟨(Finset.mem_erase.mp hA).1, hS⟩).trans_eq
+        (Finset.card_erase_of_mem hx₀)
+    rw [Fintype.expect_eq_sum_div_card, hsum, htot, Nat.cast_mul, mul_div_mul_right _ _ hfib_ne,
       div_le_div_iff₀ (Nat.cast_pos.mpr hApos) (by positivity)]
-    exact_mod_cast (calc
-      (A ∩ T).card * (A.card + 1) ≤ (S.card - 1) * (A.card + 1) :=
-        Nat.mul_le_mul_right _ hTcard
-      _ = (S.card - 1) * A.card + (S.card - 1) := by rw [mul_add, mul_one]
-      _ ≤ (S.card - 1) * A.card + A.card := Nat.add_le_add_left (by omega) _
-      _ = S.card * A.card := by rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel hSpos])
+    exact_mod_cast (by
+      zify [hSpos] at hAS hsmall ⊢
+      nlinarith : (A ∩ S).card * (A.card + 1) ≤ S.card * A.card)
 
 /-! ### 2. `bindFork` definition, soundness, and cost -/
 
@@ -371,7 +248,8 @@ theorem bindFork_sound {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
     (hSub : ∀ x r d, (some r, d) ∈ (sub x).support →
       match r with | .inl b => P x b | .inr e => R e)
     (hGood : ∀ x b, P x b → isGood b = true → Q b)
-    (hCol : ∀ x₀ b₀ x₁ b₁ e, P x₀ b₀ → P x₁ b₁ → collide b₀ b₁ = some e → R e)
+    (hCol : ∀ x₀ b₀ x₁ b₁ e, P x₀ b₀ → isGood b₀ = false → P x₁ b₁ → x₁ ≠ x₀ →
+      collide b₀ b₁ = some e → R e)
     {r : B ⊕ E} {d : ℕ} (hm : (some r, d) ∈ (bindFork sub isGood collide).support) :
     match r with | .inl b => Q b | .inr e => R e := by
   dsimp only [bindFork, bindForkAt] at hm
@@ -388,9 +266,9 @@ theorem bindFork_sound {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
       obtain ⟨⟨o₁, d₁⟩, ho₁, heq⟩ := hrest
       rcases o₁ with _ | l
       · simp at heq
-      · have h1 := (fiberScan_sound (f := sub)
+      · obtain ⟨hne1, h1⟩ := fiberScan_sound (f := sub)
           (P := fun x v => match v with | .inl b => P x b | .inr e => R e)
-          hSub ho₁ (scanOneHead l) (scanOneHead_mem l)).2
+          hSub ho₁ (scanOneHead l) (scanOneHead_mem l)
         cases hh : (scanOneHead l).2 with
         | inr e₁ =>
           rw [hh] at h1
@@ -402,7 +280,8 @@ theorem bindFork_sound {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
           | none => simp [hh, hc] at heq
           | some e =>
             simp only [hh, hc, Option.map_some, Prod.mk.injEq, Option.some.injEq] at heq
-            exact heq.1 ▸ hCol x₀ b₀ (scanOneHead l).1 b₁ e hs0 h1 hc
+            exact heq.1 ▸ hCol x₀ b₀ (scanOneHead l).1 b₁ e hs0
+              (Bool.eq_false_iff.mpr hg) h1 hne1 hc
   · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq, Option.some.injEq] at hrest
     exact hrest.1 ▸ hSub x₀ (.inr e) d₀ ho₀
 
@@ -489,37 +368,25 @@ theorem bindFork_expCost_le {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq
   dsimp only [bindFork]
   rw [monad_bind_eq_bind, extExpCost_uniform_bind _ fun x =>
     extExpCostE_ne_top fun _ _ hm => bindForkAt_cost_le hM x hm]
-  have h1 : (𝔼 x₀ : X, extExpCost (bindForkAt sub isGood collide x₀)) ≤
-      (𝔼 x₀ : X, extExpCost (sub x₀)) +
-        (𝔼 x₀ : X, extSuccProb (sub x₀) * extExpCost (fiberScan 1 sub x₀)) := by
-    simp only [Fintype.expect_eq_sum_div_card, ← add_div, ← Finset.sum_add_distrib]
-    exact div_le_div_of_nonneg_right
-      (Finset.sum_le_sum fun x₀ _ => bindForkAt_expCost_le sub isGood collide hM x₀)
-      (Nat.cast_nonneg _)
+  have h1 := (Finset.expect_le_expect (s := Finset.univ) fun x₀ _ =>
+    bindForkAt_expCost_le sub isGood collide hM x₀).trans_eq
+    (Finset.expect_add_distrib Finset.univ _ _)
   have h2 := fiberScan_cost_avg_le 1 sub hM
   simp only [Nat.cast_one, one_mul] at h2
   linarith
 
 /-! ### 3. Success probability of `bindFork` -/
 
-/-- Probability that `fiberScan 1 sub x₀` fails to find a succeeding challenge or returns one inside
-`S ∋ x₀`, bounded by the expectation of `|S| / (|G \ {x₀}| + 1)` over independent presampled
-success bits `ω ← PMF.pi pB`. -/
-theorem fiberScan_one_bad_prob_le {X α : Type} [Fintype X] [DecidableEq X]
+private theorem fiberScan_one_bad_prob_le {X α : Type} [Fintype X] [DecidableEq X]
     (sub : X → PMF (Option α × ℕ)) (x₀ : X) (S : Finset X) (hx₀ : x₀ ∈ S) :
     let pB : X → PMF Bool := fun x => (sub x).map fun o => o.1.isSome
     let isBad : Option X → Bool := fun | none => true | some x => decide (x ∈ S)
-    (((fiberScan 1 sub x₀).map
-        (isBad ∘ fun o => o.1.map fun l => (l.val[0]'(by rw [l.property.1]; decide)).1))
-        true).toReal ≤
+    (((fiberScan 1 sub x₀).map (isBad ∘ firstKey)) true).toReal ≤
       ∑ ω : X → Bool, (Probability.PMF.pi pB ω).toReal *
-        ((S.card : ℝ) /
-          ((((Finset.univ.filter fun x : X => ω x = true).erase x₀).card + 1 : ℕ) : ℝ)) := by
+        ((S.card : ℝ) / ((tailGoodCount x₀ ω + 1 : ℕ) : ℝ)) := by
   intro pB isBad
   have : Nonempty X := ⟨x₀⟩
-  have hmap : (((fiberScan 1 sub x₀).map
-        (isBad ∘ fun o => o.1.map fun l => (l.val[0]'(by rw [l.property.1]; decide)).1))
-        true).toReal =
+  have hmap : (((fiberScan 1 sub x₀).map (isBad ∘ firstKey)) true).toReal =
       𝔼 π : TailPerm X x₀, ∑ ω : X → Bool, (Probability.PMF.pi pB ω).toReal *
         (match (List.ofFn π.val).tail.find? ω with
          | none => (1 : ℝ) | some x => if x ∈ S then (1 : ℝ) else 0) := by
@@ -528,27 +395,15 @@ theorem fiberScan_one_bad_prob_le {X α : Type} [Fintype X] [DecidableEq X]
     refine Finset.expect_congr rfl fun π _ => ?_
     have hsc := scanChallenges_one_map_firstKey sub (List.ofFn π.val).tail 0
       (List.nodup_ofFn.mpr π.val.injective).tail
-    rw [← PMF.map_comp, hsc, PMF.map_comp, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum fun _ _ => by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top]
+    rw [← PMF.map_comp]
+    unfold firstKey scanOneHead
+    rw [hsc, PMF.map_comp, PMF.map_apply, tsum_fintype,
+      ENNReal.toReal_sum fun _ _ => by split_ifs <;> (first | exact PMF.apply_ne_top _ _ | simp)]
     refine Finset.sum_congr rfl fun ω _ => ?_
     dsimp only [Function.comp_apply, isBad, pB]
-    split_ifs with hb
-    · cases hf : (List.ofFn π.val).tail.find? ω with
-      | none => simp only [mul_one]
-      | some x =>
-        rw [hf] at hb
-        simp only [of_decide_eq_true hb.symm, ↓reduceIte, mul_one]
-    · cases hf : (List.ofFn π.val).tail.find? ω with
-      | none =>
-        rw [hf] at hb
-        exact (hb rfl).elim
-      | some x =>
-        rw [hf] at hb
-        have hxS : x ∉ S := fun h => hb (by simp [h])
-        simp only [hxS, ↓reduceIte, ENNReal.toReal_zero, mul_zero]
+    rcases Option.eq_none_or_eq_some ((List.ofFn π.val).tail.find? ω) with hf | ⟨x, hf⟩
+    · simp [hf]
+    · by_cases hx : x ∈ S <;> simp [hf, hx]
   rw [hmap, Fintype.expect_eq_sum_div_card, Finset.sum_comm, Finset.sum_div]
   refine Finset.sum_le_sum fun ω _ => ?_
   rw [← Finset.mul_sum, mul_div_assoc, ← Fintype.expect_eq_sum_div_card]
@@ -586,8 +441,7 @@ private theorem bindForkAt_second_cover {X B E : Type} [Fintype X] [DecidableEq 
           | inr _ => rfl
           | inl b₁ =>
             rw [hh] at h1
-            rw [Option.isSome_map]
-            exact hCol _ b₁ h1 hxS
+            exact Option.isSome_map.trans (hCol _ b₁ h1 hxS)
         simp [hst]
   · rw [((fiberScan 1 sub x₀).apply_eq_zero_iff _).mpr hm1]; exact zero_le
 
@@ -694,15 +548,9 @@ theorem bindFork_prob_ge {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
       _ = (Bmax : ℝ) := by rw [← Finset.sum_mul, sum_toReal piP, one_mul]
   dsimp only [bindFork]
   rw [monad_bind_eq_bind, extSuccProb_uniform_bind]
-  have havg : (𝔼 x₀ : X, extSuccProb (sub x₀)) ≤
-      (𝔼 x₀ : X, extSuccProb (bindForkAt sub isGood collide x₀)) +
-        (𝔼 x₀ : X, extSuccProb (sub x₀) *
-          ∑ ω : X → Bool, (piP ω).toReal * ((Bmax : ℝ) / ((tailGoodCount x₀ ω + 1 : ℕ) : ℝ))) := by
-    simp only [Fintype.expect_eq_sum_div_card, ← add_div, ← Finset.sum_add_distrib]
-    exact div_le_div_of_nonneg_right
-      (Finset.sum_le_sum fun x₀ _ =>
-        bindForkAt_prob_ge bad Bmax hSub hBadCard hBadSelf hColComp x₀)
-      (Nat.cast_nonneg _)
+  have havg := (Finset.expect_le_expect (s := Finset.univ) fun x₀ _ =>
+    bindForkAt_prob_ge bad Bmax hSub hBadCard hBadSelf hColComp x₀).trans_eq
+    (Finset.expect_add_distrib Finset.univ _ _)
   linarith
 
 /-! ### 4. Inline non-vacuity check -/
@@ -765,7 +613,7 @@ private example :
           rcases hr with ⟨rfl, _⟩
           rfl)
       (fun _ _ _ hg => of_decide_eq_true hg)
-      (fun _ _ _ _ _ _ _ _ => trivial) hm
+      (fun _ _ _ _ _ _ _ _ _ _ => trivial) hm
     cases r <;> exact hs
 
 end Cslib.Crypto.Protocols.TreeSpecialSound
