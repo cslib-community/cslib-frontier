@@ -10,30 +10,20 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Scheme
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Burmester–Desmedt Two-Round Group Key Agreement: Single-Session Passive Security under DDH
@@ -253,6 +243,14 @@ private noncomputable def encodeTranscript (F : PrimeOrderGroupFamily) (d : F.De
   let (zs, xs, k) := t
   (zs.map (F.encode d), xs.map (F.encode d), F.encode d k)
 
+private noncomputable def encodeHonestTranscript (F : PrimeOrderGroupFamily) (m : ℕ)
+    (d : F.Desc) (r : ZMod m → ZMod (F.order d)) (kElem : F.Carrier d) :
+    List (List Bool) × List (List Bool) × List Bool :=
+  (List.ofFn fun i : Fin m => F.encode d (round1Pub (F.generator d) r (i : ZMod m)),
+   List.ofFn fun i : Fin m =>
+     F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m)),
+   F.encode d kElem)
+
 private theorem advantage_bdWordRealRun_typed_le (F : PrimeOrderGroupFamily)
     (m n : ℕ) [NeZero m] (d : F.Desc)
     (test : List (List Bool) × List (List Bool) × List Bool → Game) :
@@ -260,36 +258,24 @@ private theorem advantage_bdWordRealRun_typed_le (F : PrimeOrderGroupFamily)
       ((bdWordRealRun F m n d).eval.bind test)
       ((bdTypedRealDist F m d).bind fun t => test (encodeTranscript F d t)) ≤
       (m : ℝ≥0) / 2 ^ n := by
+  let gReal : (Fin m → ZMod (F.order d)) → Game := fun u =>
+    let r := finToZModFunEquiv m (ZMod (F.order d)) u
+    test (encodeHonestTranscript F m d r (groupKey (F.generator d) r))
   have hreal :
       (bdWordRealRun F m n d).eval.bind test =
         (PMF.iid (F.sampleExp n d).eval m).bind fun a =>
-          let r : ZMod m → ZMod (F.order d) :=
-            fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))
-          let zs := List.ofFn fun i : Fin m => F.encode d (round1Pub (F.generator d) r (i : ZMod m))
-          let xs := List.ofFn fun i : Fin m =>
-            F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m))
-          test (zs, xs, F.encode d (groupKey (F.generator d) r)) := by
-    simp only [bdWordRealRun, bdWordSampleExps, ProbComp.eval_bind, ProbComp.eval_replicate_iid,
-      ProbComp.eval_pure, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+          gReal fun i => (a i : ZMod (F.order d)) := by
+    simp only [bdWordRealRun, bdWordSampleExps, ProbComp.eval_replicate_iid, pmf_norm]
     refine congrArg (PMF.bind _) (funext fun a => ?_)
     rw [bdWordRound2_ofFn, bdWordRound1_ofFn, bdWordGroupKey_ofFn]
+    rfl
   have htyped :
       ((bdTypedRealDist F m d).bind fun t => test (encodeTranscript F d t)) =
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) m).bind fun u =>
-          let r := finToZModFunEquiv m (ZMod (F.order d)) u
-          let zs := List.ofFn fun i : Fin m => F.encode d (round1Pub (F.generator d) r (i : ZMod m))
-          let xs := List.ofFn fun i : Fin m =>
-            F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m))
-          test (zs, xs, F.encode d (groupKey (F.generator d) r)) := by
+        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) m).bind gReal := by
     rw [bdTypedRealDist, ← pmf_map_finToZModFunEquiv_iid m]
-    simp [PMF.bind_map, encodeTranscript, List.map_ofFn, Function.comp_def]
+    simp [pmf_norm, encodeTranscript, encodeHonestTranscript, gReal, List.map_ofFn]
   rw [hreal, htyped]
-  exact F.advantage_bind_iid_sampleExp_le n d m fun u =>
-    let r := finToZModFunEquiv m (ZMod (F.order d)) u
-    let zs := List.ofFn fun i : Fin m => F.encode d (round1Pub (F.generator d) r (i : ZMod m))
-    let xs := List.ofFn fun i : Fin m =>
-      F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m))
-    test (zs, xs, F.encode d (groupKey (F.generator d) r))
+  exact F.advantage_bind_iid_sampleExp_le n d m gReal
 
 private theorem advantage_bdWordIdealRun_typed_le (F : PrimeOrderGroupFamily)
     (m n : ℕ) [NeZero m] (d : F.Desc)
@@ -299,22 +285,17 @@ private theorem advantage_bdWordIdealRun_typed_le (F : PrimeOrderGroupFamily)
       ((bdTypedIdealDist F m d).bind fun t => test (encodeTranscript F d t)) ≤
       ((m : ℝ≥0) + 1) / 2 ^ n := by
   let gKeyFrom : (Fin m → ZMod (F.order d)) → F.Carrier d → Game := fun u kElem =>
-    let r := finToZModFunEquiv m (ZMod (F.order d)) u
-    let zs := List.ofFn fun i : Fin m => F.encode d (round1Pub (F.generator d) r (i : ZMod m))
-    let xs := List.ofFn fun i : Fin m =>
-      F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m))
-    test (zs, xs, F.encode d kElem)
+    test (encodeHonestTranscript F m d (finToZModFunEquiv m (ZMod (F.order d)) u) kElem)
   have hideal :
       (bdWordIdealRun F m n d).eval.bind test =
         (PMF.iid (F.sampleExp n d).eval m).bind fun a =>
           (F.sampleExp n d).eval.bind fun kExp =>
             gKeyFrom (fun i => (a i : ZMod (F.order d)))
               ((kExp : ZMod (F.order d)) • F.generator d) := by
-    simp only [bdWordIdealRun, bdWordSampleExps, ProbComp.eval_bind, ProbComp.eval_replicate_iid,
-      ProbComp.eval_pure, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    simp only [bdWordIdealRun, bdWordSampleExps, ProbComp.eval_replicate_iid, pmf_norm]
     refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun kExp => ?_))
     rw [bdWordRound2_ofFn, bdWordRound1_ofFn]
-    simp [gKeyFrom, bdWordRound1Share, F.smul_encode, finToZModFunEquiv]
+    simp [gKeyFrom, encodeHonestTranscript, bdWordRound1Share, F.smul_encode, finToZModFunEquiv]
   let mid : Game :=
     (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) m).bind fun u =>
       (F.sampleExp n d).eval.bind fun kExp =>
@@ -329,24 +310,17 @@ private theorem advantage_bdWordIdealRun_typed_le (F : PrimeOrderGroupFamily)
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ =>
             gKeyFrom u (γ • F.generator d) := by
     rw [bdTypedIdealDist, ← pmf_map_finToZModFunEquiv_iid m]
-    simp [PMF.bind_map, encodeTranscript, List.map_ofFn, Function.comp_def, gKeyFrom]
+    simp [pmf_norm, encodeTranscript, encodeHonestTranscript, List.map_ofFn, gKeyFrom]
   have h2 : Game.advantage mid
       ((bdTypedIdealDist F m d).bind fun t => test (encodeTranscript F d t)) ≤
       (1 : ℝ≥0) / 2 ^ n := by
     rw [htyped]
-    refine Game.advantage_bind_le_of_support _ _ _ fun u _ => ?_
+    peel_binds u
     have hclose := Game.advantage_bind_le_of_closeTo (F.closeTo_uniform_sampleExp n d)
       (fun γ => gKeyFrom u (γ • F.generator d))
     simpa [PMF.bind_map, Game.advantage_comm, Function.comp_def] using hclose
-  calc
-    Game.advantage ((bdWordIdealRun F m n d).eval.bind test)
-        ((bdTypedIdealDist F m d).bind fun t => test (encodeTranscript F d t))
-      ≤ Game.advantage ((bdWordIdealRun F m n d).eval.bind test) mid +
-          Game.advantage mid
-            ((bdTypedIdealDist F m d).bind fun t => test (encodeTranscript F d t)) :=
-        Game.advantage_triangle _ _ _
-    _ ≤ (m : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n := add_le_add h1 h2
-    _ = ((m : ℝ≥0) + 1) / 2 ^ n := (add_div _ _ _).symm
+  rw [add_div]
+  game_trans [mid] using [h1, h2]
 
 end PassiveGames
 
@@ -419,20 +393,6 @@ private theorem bdShiftInv_involutive {m q : ℕ} [Fact q.Prime] [NeZero m] (hmq
   simp only [bdShiftInv]
   ring
 
-private theorem uniformOfFintype_bind_prod {α β γ : Type*} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (f : α × β → PMF γ) :
-    (PMF.uniformOfFintype (α × β)).bind f =
-      (PMF.uniformOfFintype α).bind fun a =>
-        (PMF.uniformOfFintype β).bind fun b => f (a, b) := by
-  rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
-  simp [PMF.bind_map, Function.comp_def]
-
-private theorem uniformOfFintype_bind_uncurry {α β γ : Type*} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (f : α → β → PMF γ) :
-    ((PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b => f a b) =
-      (PMF.uniformOfFintype (α × β)).bind (fun p => f p.1 p.2) :=
-  (uniformOfFintype_bind_prod (fun p : α × β => f p.1 p.2)).symm
-
 private theorem bdHybridTyped_m_false_eq_true (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
     (d : F.Desc) (hmq : m < F.order d) :
     bdHybridTyped F m d m false = bdHybridTyped F m d m true := by
@@ -440,31 +400,11 @@ private theorem bdHybridTyped_m_false_eq_true (F : PrimeOrderGroupFamily) {m : �
   have hsc : ∀ (r s : ZMod m → ZMod q), bdHybridScalar m r s = s := by
     intro r s; ext i; simp [bdHybridScalar, ZMod.val_lt i]
   unfold bdHybridTyped
-  simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, hsc,
-    Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
+  simp only [pmf_norm, hsc, Bool.false_eq_true, ↓reduceIte]
   refine congrArg (PMF.bind _) (funext fun r => ?_)
-  let K : (ZMod m → ZMod (F.order d)) × ZMod (F.order d) →
-      PMF (List (F.Carrier d) × List (F.Carrier d) × F.Carrier d) := fun p =>
-    PMF.pure (List.ofFn (fun i : Fin m => r (i : ZMod m) • F.generator d),
-      List.ofFn (fun i : Fin m => (p.1 (i : ZMod m) - p.1 ((i : ZMod m) - 1)) • F.generator d),
-      p.2 • F.generator d)
-  have hL :
-      ((PMF.uniformOfFintype (ZMod m → ZMod (F.order d))).bind fun s =>
-        PMF.pure (List.ofFn (fun i : Fin m => r (i : ZMod m) • F.generator d),
-          List.ofFn (fun i : Fin m => (s (i : ZMod m) - s ((i : ZMod m) - 1)) • F.generator d),
-          (∑ x : ZMod m, s x) • F.generator d)) =
-        (PMF.uniformOfFintype ((ZMod m → ZMod (F.order d)) × ZMod (F.order d))).bind
-          (K ∘ bdShiftInv m (F.order d)) := by
-    rw [uniformOfFintype_bind_prod]
-    refine congrArg (PMF.bind _) (funext fun s => ?_)
-    rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod (F.order d))) (PMF.pure _)]
-    refine congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_)
-    refine Prod.ext rfl (Prod.ext (congrArg List.ofFn (funext fun i => ?_)) rfl)
-    simp [bdShiftInv]
-  rw [hL,
-    Probability.PMF.uniformOfFintype_bind_bijective (bdShiftInv_involutive hmq).bijective
-      (k := K) (k' := K ∘ bdShiftInv m (F.order d)) (fun _ => rfl),
-    uniformOfFintype_bind_prod]
+  relabel_uniform (bdShiftInv_involutive hmq).toPerm with p
+  refine congrArg PMF.pure (Prod.ext rfl (Prod.ext (congrArg List.ofFn (funext fun i => ?_)) rfl))
+  simp [bdShiftInv]
 
 private def bdEmbedZ (F : PrimeOrderGroupFamily) (m : ℕ) (d : F.Desc) (k : ℕ)
     (u v : F.Carrier d) (r : ZMod m → ZMod (F.order d)) (i : ZMod m) : F.Carrier d :=
@@ -497,29 +437,30 @@ private noncomputable def bdEmbedTyped (F : PrimeOrderGroupFamily) (m : ℕ) [Ne
   return (zs, xs, kElem)
 
 private def bdRealUpdateInv {m q : ℕ} (k0 : ZMod m)
-    (p : (ZMod m → ZMod q) × ZMod q × ZMod q) : (ZMod m → ZMod q) × ZMod q × ZMod q :=
-  let (r, α, β) := p
-  (Function.update (Function.update r k0 α) (k0 + 1) β, r k0, r (k0 + 1))
+    (p : ZMod q × ZMod q × (ZMod m → ZMod q)) : ZMod q × ZMod q × (ZMod m → ZMod q) :=
+  let (α, β, r) := p
+  (r k0, r (k0 + 1), Function.update (Function.update r k0 α) (k0 + 1) β)
 
 private theorem bdRealUpdateInv_involutive {m q : ℕ} (hm : 2 ≤ m) (k0 : ZMod m) :
     Function.Involutive (bdRealUpdateInv (q := q) k0) := by
-  rintro ⟨r, α, β⟩
+  rintro ⟨α, β, r⟩
   have hne : k0 + 1 ≠ k0 := zmod_succ_ne_self hm k0
-  refine Prod.ext (funext fun i => ?_) (by simp [bdRealUpdateInv, hne.symm])
+  refine Prod.ext (by simp [bdRealUpdateInv, hne.symm])
+    (Prod.ext (by simp [bdRealUpdateInv]) (funext fun i => ?_))
   by_cases h1 : i = k0 + 1
   · subst h1; simp [bdRealUpdateInv]
   · by_cases h0 : i = k0
     · subst h0; simp [bdRealUpdateInv, hne.symm]
     · simp [bdRealUpdateInv, h1, h0]
 
-private def bdRandomUpdateInv {m q : ℕ} (k0 : ZMod m) (p : (ZMod m → ZMod q) × ZMod q) :
-    (ZMod m → ZMod q) × ZMod q :=
-  (Function.update p.1 k0 p.2, p.1 k0)
+private def bdRandomUpdateInv {m q : ℕ} (k0 : ZMod m) (p : ZMod q × (ZMod m → ZMod q)) :
+    ZMod q × (ZMod m → ZMod q) :=
+  (p.2 k0, Function.update p.2 k0 p.1)
 
 private theorem bdRandomUpdateInv_involutive {m q : ℕ} (k0 : ZMod m) :
     Function.Involutive (bdRandomUpdateInv (q := q) k0) := by
-  rintro ⟨s, γ⟩
-  refine Prod.ext (funext fun i => ?_) (by simp [bdRandomUpdateInv])
+  rintro ⟨γ, s⟩
+  refine Prod.ext (by simp [bdRandomUpdateInv]) (funext fun i => ?_)
   by_cases h : i = k0
   · subst h; simp [bdRandomUpdateInv]
   · simp [bdRandomUpdateInv]
@@ -563,16 +504,19 @@ private theorem bdEmbedTerm_real_eq (F : PrimeOrderGroupFamily) {m : ℕ} (hm : 
     else (r i * r (i + 1)) • F.generator d) = _
   split_ifs with hlt h0 h1 h2
   · rfl
-  · rw [h0, Function.update_of_ne hne0.symm, Function.update_self, Function.update_self]
-  · rw [h1, smul_smul, mul_comm, Function.update_self, add_assoc, one_add_one_eq_two,
-      Function.update_of_ne h2ne1, Function.update_of_ne h2ne0]
-  · have hsum : (k0 - 1) + 1 = k0 := by ring
-    rw [h2, smul_smul, hsum, Function.update_of_ne hne2.symm, Function.update_of_ne hne1,
-      Function.update_of_ne hne0.symm, Function.update_self]
+  · subst h0
+    update_simp
+  · subst h1
+    rw [smul_smul, mul_comm, add_assoc, one_add_one_eq_two]
+    rw [Function.update_of_ne h2ne1, Function.update_of_ne h2ne0]
+    update_simp
+  · subst h2
+    have hsum : (k0 - 1) + 1 = k0 := by ring
+    rw [smul_smul, hsum]
+    update_simp
   · have hi10 : i + 1 ≠ k0 := fun h => h2 (by rw [← h]; ring)
     have hi11 : i + 1 ≠ k0 + 1 := fun h => h0 (by simpa using h)
-    rw [Function.update_of_ne h1, Function.update_of_ne h0, Function.update_of_ne hi11,
-      Function.update_of_ne hi10]
+    update_simp
 
 private theorem bdEmbedTerm_random_eq (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m] (hm : 3 ≤ m)
     {k : ℕ} (hkm : k < m) (d : F.Desc) (r s : ZMod m → ZMod (F.order d))
@@ -611,117 +555,93 @@ private theorem ddhRealTupleLaw_bind_bdEmbedTyped (F : PrimeOrderGroupFamily) {m
   let q := F.order d
   have hm2 : 2 ≤ m := by omega
   let k0 : ZMod m := (k : ZMod m)
-  let G : (ZMod m → ZMod q) → PMF (List (F.Carrier d) × List (F.Carrier d) × F.Carrier d) :=
-    fun r => (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun s =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun kExp =>
-        let p := bdHybridScalar k r s
-        PMF.pure (List.ofFn (fun i : Fin m => r (i : ZMod m) • F.generator d),
-          List.ofFn (fun i : Fin m => (p (i : ZMod m) - p ((i : ZMod m) - 1)) • F.generator d),
-          if useUniformKey then kExp • F.generator d else (∑ i : ZMod m, p i) • F.generator d)
-  have hR : bdHybridTyped F m d k useUniformKey =
-      (PMF.uniformOfFintype ((ZMod m → ZMod q) × ZMod q × ZMod q)).bind fun p =>
-        G (bdRealUpdateInv k0 p).1 := by
-    rw [Probability.PMF.uniformOfFintype_bind_bijective
-      (bdRealUpdateInv_involutive (q := q) hm2 k0).bijective
-      (k := fun p => G p.1) (k' := fun p => G (bdRealUpdateInv k0 p).1) (fun _ => rfl)]
-    rw [uniformOfFintype_bind_prod]
-    unfold bdHybridTyped
-    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
-    refine congrArg (PMF.bind _) (funext fun r => ?_)
-    rw [uniformOfFintype_bind_prod, PMF.bind_const, PMF.bind_const]
-  rw [hR, PrimeOrderGroupFamily.ddhRealTupleLaw]
-  simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-    bdEmbedTyped, PMF.bind_bind, PMF.pure_bind]
-  conv_lhs => arg 2; ext α; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-  conv_lhs => arg 2; ext r; rw [uniformOfFintype_bind_uncurry]
-  rw [uniformOfFintype_bind_uncurry]
-  refine congrArg (PMF.bind _) (funext fun p => ?_)
-  rcases p with ⟨r, α, β⟩
-  dsimp only [G, bdRealUpdateInv, k0]
-  refine congrArg (PMF.bind _) (funext fun s =>
-    congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_))
-  refine Prod.ext (congrArg List.ofFn (funext fun i => ?_))
-    (Prod.ext (congrArg List.ofFn (funext fun i => ?_)) ?_)
-  · exact bdEmbedZ_eq F hm2 d k r α β (i : ZMod m)
-  · simp only [bdEmbedTerm_real_eq F hm d k r s α β, sub_smul]
-  · split_ifs
-    · rfl
-    · simp only [bdEmbedTerm_real_eq F hm d k r s α β, Finset.sum_smul]
-
-private theorem bdHybridTyped_eq_updateInv (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
-    (hm2 : 2 ≤ m) (d : F.Desc) (k : ℕ) (useUniformKey : Bool) :
-    let q := F.order d
-    let k0 : ZMod m := (k : ZMod m)
-    let G : (ZMod m → ZMod q) → (ZMod m → ZMod q) →
-        PMF (List (F.Carrier d) × List (F.Carrier d) × F.Carrier d) := fun r s =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun kExp =>
-        let p := bdHybridScalar (k + 1) r s
-        PMF.pure (List.ofFn (fun i : Fin m => r (i : ZMod m) • F.generator d),
-          List.ofFn (fun i : Fin m => (p (i : ZMod m) - p ((i : ZMod m) - 1)) • F.generator d),
-          if useUniformKey then kExp • F.generator d else (∑ i : ZMod m, p i) • F.generator d)
-    bdHybridTyped F m d (k + 1) useUniformKey =
-      (PMF.uniformOfFintype ((ZMod m → ZMod q) × ZMod q × ZMod q)).bind fun p =>
-        (PMF.uniformOfFintype ((ZMod m → ZMod q) × ZMod q)).bind fun sg =>
-          G (bdRealUpdateInv k0 p).1 (bdRandomUpdateInv k0 sg).1 := by
-  intro q k0 G
-  rw [Probability.PMF.uniformOfFintype_bind_bijective
-    (bdRealUpdateInv_involutive (q := q) hm2 k0).bijective
-    (k := fun p => (PMF.uniformOfFintype ((ZMod m → ZMod q) × ZMod q)).bind fun sg =>
-      G p.1 (bdRandomUpdateInv k0 sg).1)
-    (k' := fun p => (PMF.uniformOfFintype ((ZMod m → ZMod q) × ZMod q)).bind fun sg =>
-      G (bdRealUpdateInv k0 p).1 (bdRandomUpdateInv k0 sg).1)
-    (fun _ => rfl)]
-  rw [uniformOfFintype_bind_prod]
-  unfold bdHybridTyped
-  simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
-  refine congrArg (PMF.bind _) (funext fun r => ?_)
-  rw [uniformOfFintype_bind_prod, PMF.bind_const, PMF.bind_const]
-  rw [Probability.PMF.uniformOfFintype_bind_bijective
-    (bdRandomUpdateInv_involutive (q := q) k0).bijective
-    (k := fun sg : (ZMod m → ZMod q) × ZMod q => G r sg.1)
-    (k' := fun sg => G r (bdRandomUpdateInv k0 sg).1) (fun _ => rfl)]
-  rw [uniformOfFintype_bind_prod]
-  refine congrArg (PMF.bind _) (funext fun s => (PMF.bind_const _ _).symm)
+  unfold PrimeOrderGroupFamily.ddhRealTupleLaw bdEmbedTyped bdHybridTyped
+  simp only [pmf_norm]
+  symm
+  trans ((PMF.uniformOfFintype (ZMod q)).bind fun _ =>
+    (PMF.uniformOfFintype (ZMod q)).bind fun _ =>
+      (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun r =>
+        (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun s =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun kExp =>
+            let p := bdHybridScalar k r s
+            PMF.pure (List.ofFn (fun i : Fin m => r (i : ZMod m) • F.generator d),
+              List.ofFn (fun i : Fin m => (p (i : ZMod m) - p ((i : ZMod m) - 1)) • F.generator d),
+              if useUniformKey then kExp • F.generator d
+              else (∑ i : ZMod m, p i) • F.generator d))
+  · simp only [PMF.bind_const]
+    rfl
+  · symm
+    relabel_uniform (Equiv.ofBijective _ (bdRealUpdateInv_involutive (q := q) hm2 k0).bijective)
+      with p
+    rcases p with ⟨α, β, r⟩
+    refine congrArg (PMF.bind _) (funext fun s =>
+      congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_))
+    simp only [Equiv.ofBijective_apply, bdRealUpdateInv, k0]
+    refine Prod.ext (congrArg List.ofFn (funext fun i => ?_))
+      (Prod.ext (congrArg List.ofFn (funext fun i => ?_)) ?_)
+    · exact bdEmbedZ_eq F hm2 d k r α β (i : ZMod m)
+    · simp only [bdEmbedTerm_real_eq F hm d k r s α β, sub_smul]
+    · split_ifs
+      · rfl
+      · simp only [bdEmbedTerm_real_eq F hm d k r s α β, Finset.sum_smul]
 
 private theorem ddhRandomTupleLaw_bind_bdEmbedTyped (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
     (hm : 3 ≤ m) {k : ℕ} (hkm : k < m) (d : F.Desc) (useUniformKey : Bool) :
     (F.ddhRandomTupleLaw d).bind (bdEmbedTyped F m d k useUniformKey) =
       bdHybridTyped F m d (k + 1) useUniformKey := by
+  let q := F.order d
   have hm2 : 2 ≤ m := by omega
-  rw [bdHybridTyped_eq_updateInv F hm2 d k useUniformKey, PrimeOrderGroupFamily.ddhRandomTupleLaw]
-  simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-    bdEmbedTyped, PMF.bind_bind, PMF.pure_bind]
-  conv_lhs =>
-    arg 2
-    ext α
-    arg 2
-    ext β
-    rw [PMF.bind_comm]
-  conv_lhs =>
-    arg 2
-    ext α
-    rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-  conv_lhs =>
-    arg 2
-    ext r
-    rw [uniformOfFintype_bind_uncurry]
-  rw [uniformOfFintype_bind_uncurry]
-  refine congrArg (PMF.bind _) (funext fun p => ?_)
-  rcases p with ⟨r, α, β⟩
-  rw [PMF.bind_comm, uniformOfFintype_bind_uncurry]
-  refine congrArg (PMF.bind _) (funext fun sg => ?_)
-  rcases sg with ⟨s, γ⟩
-  refine congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_)
-  dsimp only [bdRealUpdateInv, bdRandomUpdateInv]
-  refine Prod.ext (congrArg List.ofFn (funext fun i => ?_))
-    (Prod.ext (congrArg List.ofFn (funext fun i => ?_)) ?_)
-  · exact bdEmbedZ_eq F hm2 d k r α β (i : ZMod m)
-  · simp only [bdEmbedTerm_random_eq F hm hkm d r s α β γ, sub_smul]
-  · split_ifs
-    · rfl
-    · simp only [bdEmbedTerm_random_eq F hm hkm d r s α β γ, Finset.sum_smul]
+  let k0 : ZMod m := (k : ZMod m)
+  unfold PrimeOrderGroupFamily.ddhRandomTupleLaw bdEmbedTyped bdHybridTyped
+  simp only [pmf_norm]
+  trans ((PMF.uniformOfFintype (ZMod q)).bind fun α =>
+    (PMF.uniformOfFintype (ZMod q)).bind fun β =>
+      (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun r =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun γ =>
+          (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun s =>
+            (PMF.uniformOfFintype (ZMod q)).bind fun kExp =>
+              PMF.pure (List.ofFn (fun i : Fin m =>
+                  bdEmbedZ F m d k (α • F.generator d) (β • F.generator d) r (i : ZMod m)),
+                List.ofFn (fun i : Fin m =>
+                  bdEmbedTerm F m d k (α • F.generator d) (β • F.generator d)
+                    (γ • F.generator d) r s (i : ZMod m) -
+                  bdEmbedTerm F m d k (α • F.generator d) (β • F.generator d)
+                    (γ • F.generator d) r s ((i : ZMod m) - 1)),
+                if useUniformKey then kExp • F.generator d
+                else ∑ i : ZMod m, bdEmbedTerm F m d k (α • F.generator d)
+                  (β • F.generator d) (γ • F.generator d) r s i))
+  · pmf_swap
+  · symm
+    trans ((PMF.uniformOfFintype (ZMod q)).bind fun _ =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun _ =>
+        (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun r =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun _ =>
+            (PMF.uniformOfFintype (ZMod m → ZMod q)).bind fun s =>
+              (PMF.uniformOfFintype (ZMod q)).bind fun kExp =>
+                let p := bdHybridScalar (k + 1) r s
+                PMF.pure (List.ofFn (fun i : Fin m => r (i : ZMod m) • F.generator d),
+                  List.ofFn (fun i : Fin m =>
+                    (p (i : ZMod m) - p ((i : ZMod m) - 1)) • F.generator d),
+                  if useUniformKey then kExp • F.generator d
+                  else (∑ i : ZMod m, p i) • F.generator d))
+    · simp only [PMF.bind_const]
+      rfl
+    · symm
+      relabel_uniform (Equiv.ofBijective _ (bdRealUpdateInv_involutive (q := q) hm2 k0).bijective)
+        with p
+      rcases p with ⟨α, β, r⟩
+      relabel_uniform (Equiv.ofBijective _ (bdRandomUpdateInv_involutive (q := q) k0).bijective)
+        with sg
+      rcases sg with ⟨γ, s⟩
+      refine congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_)
+      simp only [Equiv.ofBijective_apply, bdRealUpdateInv, bdRandomUpdateInv, k0]
+      refine Prod.ext (congrArg List.ofFn (funext fun i => ?_))
+        (Prod.ext (congrArg List.ofFn (funext fun i => ?_)) ?_)
+      · exact bdEmbedZ_eq F hm2 d k r α β (i : ZMod m)
+      · simp only [bdEmbedTerm_random_eq F hm hkm d r s α β γ, sub_smul]
+      · split_ifs
+        · rfl
+        · simp only [bdEmbedTerm_random_eq F hm hkm d r s α β γ, Finset.sum_smul]
 
 end HybridInvolution
 
@@ -749,44 +669,16 @@ private theorem computableInPolyTime_bdGatedAddBound (F : PrimeOrderGroupFamily)
       (encProd F.encDesc (encProd encBits encBits)) encBits := by
   let E := encProd F.encDesc (encProd encBits encBits)
   have hd : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.1) E F.encDesc := by
-    fun_prop
-  have hacc : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.2.1) E encBits := by
-    fun_prop
-  have hw : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.2.2) E encBits := by
-    fun_prop
+    realize_ppt
   have hlenD : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool =>
       (F.encDesc p.1).length) E encNat :=
     ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.length_bits.comp (hd.of_enc_eq fun _ => rfl)))
+      (ComputableInPolyTime.length_bits.comp (hd.of_enc_eq fun _ => rfl))
   have hpow : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool =>
-      c * ((F.encDesc p.1).length + 1) ^ kB) E encNat :=
-    ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const c)
-      ((computableInPolyTime_natPow_const kB).comp
-        (ComputableInPolyTime.binary_add' hlenD (ComputableInPolyTime.const 1)))
-  have hs : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool =>
-      F.add (p.1, p.2.1, p.2.2)) E encBits := F.computableInPolyTime_add
-  have hlenAcc : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.2.1.length)
-      E encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.length_bits.comp hacc)
-  have hlenW : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.2.2.length)
-      E encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.length_bits.comp hw)
-  have hlenS : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool =>
-      (F.add (p.1, p.2.1, p.2.2)).length) E encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.length_bits.comp hs)
-  have hzero : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => bdWordZero F p.1)
-      E encBits := computableInPolyTime_bdWordZero F hd
-  have hcond : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool =>
-      let b := c * ((F.encDesc p.1).length + 1) ^ kB
-      let s := F.add (p.1, p.2.1, p.2.2)
-      p.2.1.length ≤ b && p.2.2.length ≤ b && s.length ≤ b) E encBool :=
-    ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.binary_le' hlenAcc hpow)
-        (ComputableInPolyTime.binary_le' hlenW hpow))
-      (ComputableInPolyTime.binary_le' hlenS hpow)
+      ((F.encDesc p.1).length + 1) ^ kB) E encNat :=
+    (computableInPolyTime_natPow_const kB).comp (by realize_ppt)
   unfold bdGatedAddBound
-  exact ComputableInPolyTime.ite hcond hs hzero
+  realize_ppt
 
 private def bdWordEmbedTranscript (F : PrimeOrderGroupFamily) (mVal c kB : ℕ) (d : F.Desc)
     (uW vW wW : List Bool) (rs ss : List ℕ) (kExp idx : ℕ) (rev : Bool) :
@@ -1109,36 +1001,8 @@ private theorem computableInPolyTime_bdEmbedTermStep (F : PrimeOrderGroupFamily)
     ComputableInPolyTime (bdEmbedTermStep F)
       (encProd (encBDTermParams F) (encProd encNat (encProd encNat (encProd encNat encNat))))
       encBits := by
-  let Q := BDTermParams F × ℕ × ℕ × ℕ × ℕ
-  let E := encProd (encBDTermParams F) (encProd encNat (encProd encNat (encProd encNat encNat)))
-  have hdesc : ComputableInPolyTime (fun q : Q => q.1.desc) E F.encDesc := by fun_prop
-  have hgW : ComputableInPolyTime (fun q : Q => q.1.gW) E encBits := by fun_prop
-  have huW : ComputableInPolyTime (fun q : Q => q.1.uW) E encBits := by fun_prop
-  have hvW : ComputableInPolyTime (fun q : Q => q.1.vW) E encBits := by fun_prop
-  have hwW : ComputableInPolyTime (fun q : Q => q.1.wW) E encBits := by fun_prop
-  have h1 := F.computableInPolyTime_smul.comp
-    (hdesc.prod ((by fun_prop : ComputableInPolyTime (fun q : Q => q.2.2.2.1) E encNat).prod hgW))
-  have h2 := F.computableInPolyTime_smul.comp
-    (hdesc.prod ((by fun_prop : ComputableInPolyTime (fun q : Q => q.1.rNext2) E encNat).prod hvW))
-  have h3 := F.computableInPolyTime_smul.comp
-    (hdesc.prod ((by fun_prop : ComputableInPolyTime (fun q : Q => q.1.rPrev) E encNat).prod huW))
-  have h4 := F.computableInPolyTime_smul.comp (hdesc.prod
-    ((ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (by fun_prop : ComputableInPolyTime (fun q : Q => q.2.2.1) E encNat)
-          (by fun_prop : ComputableInPolyTime (fun q : Q => q.2.2.2.2) E encNat))
-        (by fun_prop : ComputableInPolyTime (fun q : Q => q.1.order) E encNat)).prod hgW))
-  have hc0 := ComputableInPolyTime.binary_lt'
-    (by fun_prop : ComputableInPolyTime (fun q : Q => q.2.1) E encNat)
-    (by fun_prop : ComputableInPolyTime (fun q : Q => q.1.idx) E encNat)
-  have hc1 : ComputableInPolyTime (fun q : Q => q.2.1 == q.1.idx) E encBool := by fun_prop
-  have hc2 : ComputableInPolyTime (fun q : Q => q.2.1 == q.1.idxNext) E encBool := by fun_prop
-  have hc3 : ComputableInPolyTime (fun q : Q => q.2.1 == q.1.idxPrev) E encBool := by fun_prop
-  exact (ComputableInPolyTime.ite hc0 h1
-    (ComputableInPolyTime.ite hc1 hwW
-      (ComputableInPolyTime.ite hc2 h2 (ComputableInPolyTime.ite hc3 h3 h4)))).of_enc_eq
-    fun ⟨p, i, rVal, sVal, rNext⟩ =>
-      congrArg encBits (by simp only [bdEmbedTermStep, decide_eq_true_eq, Function.comp_apply])
+  unfold bdEmbedTermStep
+  realize_ppt
 
 private theorem computableInPolyTime_bdEmbedTermsRaw (F : PrimeOrderGroupFamily)
     {γ : Type} {enc : γ ↪ List Bool} {mUn : γ → ℕ} {d : γ → F.Desc}
@@ -1151,31 +1015,23 @@ private theorem computableInPolyTime_bdEmbedTermsRaw (F : PrimeOrderGroupFamily)
     ComputableInPolyTime
       (fun x => bdEmbedTermsRaw F (mUn x) (d x) (uW x) (vW x) (wW x) (rs x) (ss x) (idx x))
       enc (encList encBits) := by
-  let htuples : ComputableInPolyTime
+  have hrange : ComputableInPolyTime (fun x => List.range (mUn x)) enc (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp hm
+  have hrot := computableInPolyTime_bdRotateLeft1 0 hrs
+  have htuples : ComputableInPolyTime
       (fun x => (List.range (mUn x)).zip (rs x |>.zip (ss x |>.zip (bdRotateLeft1 (rs x)))))
-      enc (encList (encProd encNat (encProd encNat (encProd encNat encNat)))) :=
-    ComputableInPolyTime.zip _ _ |>.comp
-      ((ComputableInPolyTime.range_binary.comp hm).prod
-        ((ComputableInPolyTime.zip _ _).comp (hrs.prod ((ComputableInPolyTime.zip _ _).comp
-          (hss.prod (computableInPolyTime_bdRotateLeft1 0 hrs))))))
-  let hmBin := ComputableInPolyTime.unary_to_binary.comp hm
-  let hgW := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
-  let hq := PrimeOrderGroupFamily.computableInPolyTime_order_comp hd
-  let hidx1 := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_add' hidx (ComputableInPolyTime.const 1)) hmBin
-  let hidx2 := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_add' hidx (ComputableInPolyTime.const 2)) hmBin
-  let hidxP := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_add' hidx hmBin)
-      (ComputableInPolyTime.const 1)) hmBin
-  let hrP := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hrs hidxP
-  let hrN2 := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hrs hidx2
-  let hpar : ComputableInPolyTime (fun x => (⟨d x, F.encode (d x) (F.generator (d x)), uW x, vW x,
+      enc (encList (encProd encNat (encProd encNat (encProd encNat encNat)))) := by
+    realize_ppt
+  have hrP := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hrs
+    (by realize_ppt : ComputableInPolyTime (fun x => (idx x + mUn x - 1) % mUn x) enc encNat)
+  have hrN2 := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hrs
+    (by realize_ppt : ComputableInPolyTime (fun x => (idx x + 2) % mUn x) enc encNat)
+  have hpar : ComputableInPolyTime (fun x => (⟨d x, F.encode (d x) (F.generator (d x)), uW x, vW x,
       wW x, idx x, (idx x + 1) % mUn x, (idx x + mUn x - 1) % mUn x, F.order (d x),
       (rs x).getD ((idx x + mUn x - 1) % mUn x) 0,
       (rs x).getD ((idx x + 2) % mUn x) 0⟩ : BDTermParams F))
-      enc (encBDTermParams F) :=
-    encBDTermParams_mk_polyTime F hd hgW hu hv hw hidx hidx1 hidxP hq hrP hrN2
+      enc (encBDTermParams F) := by
+    realize_ppt
   exact (ComputableInPolyTime.mapWith (computableInPolyTime_bdEmbedTermStep F)
     hpar htuples).of_enc_eq fun _ => rfl
 
@@ -1191,20 +1047,16 @@ private theorem computableInPolyTime_bdWordEmbedKey (F : PrimeOrderGroupFamily) 
     ComputableInPolyTime (fun x =>
       if rev x then F.smul (d x, kExp x, F.encode (d x) (F.generator (d x)))
       else (terms x).foldl (bdGatedAddBound F c kB (d x)) (bdWordZero F (d x))) enc encBits := by
-  let hgW := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
-  have hthen : ComputableInPolyTime
-      (fun x => F.smul (d x, kExp x, F.encode (d x) (F.generator (d x)))) enc encBits :=
-    F.computableInPolyTime_smul.comp (hd.prod (hkExp.prod hgW))
-  have hzero : ComputableInPolyTime (fun x => bdWordZero F (d x)) enc encBits :=
-    computableInPolyTime_bdWordZero F hd
   have hstep : ComputableInPolyTime
       (fun p : (F.Desc × List Bool) × List Bool => bdGatedAddBound F c kB p.1.1 p.1.2 p.2)
       (encProd (encProd F.encDesc encBits) encBits) encBits :=
     (computableInPolyTime_bdGatedAddBound F c kB).comp
-      (by fun_prop : ComputableInPolyTime
+      (by realize_ppt : ComputableInPolyTime
         (fun p : (F.Desc × List Bool) × List Bool => (p.1.1, (p.1.2, p.2)))
         (encProd (encProd F.encDesc encBits) encBits)
         (encProd F.encDesc (encProd encBits encBits)))
+  have hzero : ComputableInPolyTime (fun x => bdWordZero F (d x)) enc encBits := by
+    realize_ppt
   have hfold : ComputableInPolyTime
       (fun x => (terms x).foldl (bdGatedAddBound F c kB (d x)) (bdWordZero F (d x)))
       enc encBits := by
@@ -1218,15 +1070,9 @@ private theorem computableInPolyTime_bdWordEmbedKey (F : PrimeOrderGroupFamily) 
       split_ifs with hc
       · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
       · rw [bdWordZero_encode]; exact hBound (d x) 0
-    · have h1 := PolyBounded.add hd.polyBounded_length (PolyBounded.const 1)
-      have hpow : PolyBounded (fun x => (enc x).length)
-          (fun x => ((F.encDesc (d x)).length + 1) ^ kB) := by
-        clear hBound hstep hthen hzero
-        induction kB with
-        | zero => simpa using PolyBounded.const 1
-        | succ k ih => simpa [pow_succ] using PolyBounded.mul ih h1
-      exact PolyBounded.mul (PolyBounded.const c) hpow
-  exact ComputableInPolyTime.ite hrev hthen hfold
+    · have := hd.polyBounded_length
+      growth_poly
+  realize_ppt
 
 private theorem computableInPolyTime_bdEmbedZs (F : PrimeOrderGroupFamily)
     {γ : Type} {enc : γ ↪ List Bool} {mUn : γ → ℕ} {d : γ → F.Desc}
@@ -1241,32 +1087,21 @@ private theorem computableInPolyTime_bdEmbedZs (F : PrimeOrderGroupFamily)
         else if p.1 == (idx x + 1) % mUn x then vW x
         else F.smul (d x, p.2, F.encode (d x) (F.generator (d x))))
       enc (encList encBits) := by
-  let hmBin := ComputableInPolyTime.unary_to_binary.comp hm
-  let hgW := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
-  let htuples := ComputableInPolyTime.zip _ _ |>.comp
-    ((ComputableInPolyTime.range_binary.comp hm).prod hrs)
-  let hidxN := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_add' hidx (ComputableInPolyTime.const 1)) hmBin
+  have hrange : ComputableInPolyTime (fun x => List.range (mUn x)) enc (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp hm
+  have htuples : ComputableInPolyTime (fun x => (List.range (mUn x)).zip (rs x))
+      enc (encList (encProd encNat encNat)) := by
+    realize_ppt
   let EZ := encProd (encBDZParams F) (encProd encNat encNat)
   have hstep : ComputableInPolyTime (fun p : BDZParams F × ℕ × ℕ =>
       if p.2.1 == p.1.idx then p.1.uW
       else if p.2.1 == p.1.idxNext then p.1.vW
       else F.smul (p.1.desc, p.2.2, p.1.gW)) EZ encBits := by
-    let P := BDZParams F × ℕ × ℕ
-    have hsm : ComputableInPolyTime (fun p : P => F.smul (p.1.desc, p.2.2, p.1.gW)) EZ encBits :=
-      F.computableInPolyTime_smul.comp
-        ((by fun_prop : ComputableInPolyTime (fun p : P => p.1.desc) EZ F.encDesc).prod
-          ((by fun_prop : ComputableInPolyTime (fun p : P => p.2.2) EZ encNat).prod
-            (by fun_prop : ComputableInPolyTime (fun p : P => p.1.gW) EZ encBits)))
-    have hc0 : ComputableInPolyTime (fun p : P => p.2.1 == p.1.idx) EZ encBool := by fun_prop
-    have hc1 : ComputableInPolyTime (fun p : P => p.2.1 == p.1.idxNext) EZ encBool := by fun_prop
-    exact ComputableInPolyTime.ite hc0 (by fun_prop)
-      (ComputableInPolyTime.ite hc1 (by fun_prop) hsm)
-  let hpar : ComputableInPolyTime (fun x => (⟨d x, F.encode (d x) (F.generator (d x)),
-      uW x, vW x, idx x, (idx x + 1) % mUn x⟩ : BDZParams F)) enc (encBDZParams F) :=
-    encBDZParams_mk_polyTime F hd hgW hu hv hidx hidxN
-  exact (ComputableInPolyTime.mapWith hstep hpar htuples).of_enc_eq fun _ => by
-    simp only [Function.comp_def]
+    realize_ppt
+  have hpar : ComputableInPolyTime (fun x => (⟨d x, F.encode (d x) (F.generator (d x)),
+      uW x, vW x, idx x, (idx x + 1) % mUn x⟩ : BDZParams F)) enc (encBDZParams F) := by
+    realize_ppt
+  exact (ComputableInPolyTime.mapWith hstep hpar htuples).of_enc_eq fun _ => rfl
 
 private theorem computableInPolyTime_bdWordEmbedTranscript (F : PrimeOrderGroupFamily)
     (c kB : ℕ) (hBound : ∀ d (x : F.Carrier d),
@@ -1278,52 +1113,44 @@ private theorem computableInPolyTime_bdWordEmbedTranscript (F : PrimeOrderGroupF
       bdWordEmbedTranscript F (m q.secParam) c kB q.desc q.uW q.vW q.wW q.rs q.ss q.kExp idx rev)
       (encBDEmbedCtx F) encBDWordTuple := by
   let E := encBDEmbedCtx F
-  have hn : ComputableInPolyTime (fun q : BDEmbedCtx F => q.secParam) E encUnary := by fun_prop
+  have hn : ComputableInPolyTime (fun q : BDEmbedCtx F => q.secParam) E encUnary := by realize_ppt
   have hmUn : ComputableInPolyTime (fun q : BDEmbedCtx F => m q.secParam) E encUnary := hm.comp hn
-  have hmBin : ComputableInPolyTime (fun q : BDEmbedCtx F => m q.secParam) E encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hmUn
-  have hd : ComputableInPolyTime (fun q : BDEmbedCtx F => q.desc) E F.encDesc := by fun_prop
-  have hu : ComputableInPolyTime (fun q : BDEmbedCtx F => q.uW) E encBits := by fun_prop
-  have hv : ComputableInPolyTime (fun q : BDEmbedCtx F => q.vW) E encBits := by fun_prop
-  have hw : ComputableInPolyTime (fun q : BDEmbedCtx F => q.wW) E encBits := by fun_prop
-  have hrs : ComputableInPolyTime (fun q : BDEmbedCtx F => q.rs) E (encList encNat) := by fun_prop
-  have hss : ComputableInPolyTime (fun q : BDEmbedCtx F => q.ss) E (encList encNat) := by fun_prop
-  have hkExp : ComputableInPolyTime (fun q : BDEmbedCtx F => q.kExp) E encNat := by fun_prop
-  have hj : ComputableInPolyTime (fun q : BDEmbedCtx F => q.j) E encNat := by fun_prop
-  have hrev := ComputableInPolyTime.binary_le' hmBin hj
-  have hidx := ComputableInPolyTime.ite (ComputableInPolyTime.binary_lt' hj hmBin) hj
-    (ComputableInPolyTime.binary_sub'
-      (ComputableInPolyTime.binary_sub'
-        (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hmBin)
-        (ComputableInPolyTime.const 1)) hj)
+  have hd : ComputableInPolyTime (fun q : BDEmbedCtx F => q.desc) E F.encDesc := by realize_ppt
+  have hu : ComputableInPolyTime (fun q : BDEmbedCtx F => q.uW) E encBits := by realize_ppt
+  have hv : ComputableInPolyTime (fun q : BDEmbedCtx F => q.vW) E encBits := by realize_ppt
+  have hw : ComputableInPolyTime (fun q : BDEmbedCtx F => q.wW) E encBits := by realize_ppt
+  have hrs : ComputableInPolyTime (fun q : BDEmbedCtx F => q.rs) E (encList encNat) := by
+    realize_ppt
+  have hss : ComputableInPolyTime (fun q : BDEmbedCtx F => q.ss) E (encList encNat) := by
+    realize_ppt
+  have hkExp : ComputableInPolyTime (fun q : BDEmbedCtx F => q.kExp) E encNat := by realize_ppt
+  have hrev : ComputableInPolyTime (fun q : BDEmbedCtx F => decide (m q.secParam ≤ q.j))
+      E encBool := by
+    realize_ppt
+  have hidx : ComputableInPolyTime (fun q : BDEmbedCtx F =>
+      if q.j < m q.secParam then q.j else 2 * m q.secParam - 1 - q.j) E encNat := by
+    realize_ppt
   have hzs := computableInPolyTime_bdEmbedZs F hmUn hd hu hv hrs hidx
   have hterms := computableInPolyTime_bdEmbedTermsRaw F hmUn hd hu hv hw hrs hss hidx
+  have hrot := computableInPolyTime_bdRotateRight1 ([] : List Bool) hterms
   have hxs : ComputableInPolyTime (fun q : BDEmbedCtx F =>
       (bdWordEmbedTranscript F (m q.secParam) c kB q.desc q.uW q.vW q.wW q.rs q.ss q.kExp
         (if q.j < m q.secParam then q.j else 2 * m q.secParam - 1 - q.j)
         (decide (m q.secParam ≤ q.j))).2.1) E (encList encBits) := by
-    refine (ComputableInPolyTime.mapWith
-      (F.computableInPolyTime_wordSub
-        (by fun_prop : ComputableInPolyTime
-          (fun p : F.Desc × List Bool × List Bool => p.1)
-          (encProd F.encDesc (encProd encBits encBits)) F.encDesc)
-        (by fun_prop : ComputableInPolyTime
-          (fun p : F.Desc × List Bool × List Bool => p.2.1)
-          (encProd F.encDesc (encProd encBits encBits)) encBits)
-        (by fun_prop : ComputableInPolyTime
-          (fun p : F.Desc × List Bool × List Bool => p.2.2)
-          (encProd F.encDesc (encProd encBits encBits)) encBits))
-      hd ((ComputableInPolyTime.zip _ _).comp
-        (hterms.prod (computableInPolyTime_bdRotateRight1 ([] : List Bool) hterms)))).of_enc_eq
-      fun q => ?_
-    simp only [Function.comp_def, decide_eq_true_eq, bdWordEmbedTranscript, bdEmbedTermsRaw]
+    have hraw : ComputableInPolyTime (fun q : BDEmbedCtx F =>
+        let ts := bdEmbedTermsRaw F (m q.secParam) q.desc q.uW q.vW q.wW q.rs q.ss
+          (if q.j < m q.secParam then q.j else 2 * m q.secParam - 1 - q.j)
+        (ts.zip (bdRotateRight1 ([] : List Bool) ts)).map fun p => F.wordSub q.desc p.1 p.2)
+        E (encList encBits) := by
+      realize_ppt
+    exact hraw.of_enc_eq fun _ => by
+      simp only [decide_eq_true_eq, bdWordEmbedTranscript, bdEmbedTermsRaw]
   have hkW : ComputableInPolyTime (fun q : BDEmbedCtx F =>
       (bdWordEmbedTranscript F (m q.secParam) c kB q.desc q.uW q.vW q.wW q.rs q.ss q.kExp
         (if q.j < m q.secParam then q.j else 2 * m q.secParam - 1 - q.j)
-        (decide (m q.secParam ≤ q.j))).2.2) E encBits := by
-    refine (computableInPolyTime_bdWordEmbedKey F c kB hBound hd hterms hkExp hrev).of_enc_eq
-      fun q => ?_
-    simp only [decide_eq_true_eq, bdWordEmbedTranscript, bdEmbedTermsRaw]
+        (decide (m q.secParam ≤ q.j))).2.2) E encBits :=
+    (computableInPolyTime_bdWordEmbedKey F c kB hBound hd hterms hkExp hrev).of_enc_eq fun _ => by
+      simp only [decide_eq_true_eq, bdWordEmbedTranscript, bdEmbedTermsRaw]
   exact (hzs.prod (hxs.prod hkW)).of_enc_eq fun _ => by
     simp only [bdWordEmbedTranscript, decide_eq_true_eq]
 
@@ -1335,62 +1162,47 @@ private theorem isPPT_bdWordEmbedDDH (F : PrimeOrderGroupFamily) {c kB : ℕ}
     IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
       encBool (fun x => bdWordEmbedDDH F m c kB A x.1 x.2) := by
   let E0 := encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))
-  have hn0 : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool × List Bool => x.1)
-      E0 encUnary := by fun_prop
-  have hmBin0 : ComputableInPolyTime
-      (fun x : ℕ × F.Desc × List Bool × List Bool × List Bool => 2 * m x.1) E0 encNat :=
-    ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2)
-      (ComputableInPolyTime.unary_to_binary.comp (hm.comp hn0))
+  have hm0 : ComputableInPolyTime
+      (fun x : ℕ × F.Desc × List Bool × List Bool × List Bool => m x.1) E0 encUnary :=
+    hm.comp (by realize_ppt)
   have hj : IsPPTOn E0 encNat fun x => ProbComp.sampleModNat x.1 (2 * m x.1) :=
-    isPPTOn_sampleModNat hn0 hmBin0
+    isPPTOn_sampleModNat (by realize_ppt) (by realize_ppt)
+  have htr0 := computableInPolyTime_bdWordEmbedTranscript F c kB hBound hm
+  have hsample : ∀ {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {d : α → F.Desc},
+      ComputableInPolyTime n enc encUnary → ComputableInPolyTime d enc F.encDesc →
+      IsPPTOn enc (encList encNat) fun a => bdWordSampleExps F (m (n a)) (n a) (d a) :=
+    fun hn hd => isPPTOn_bdWordSampleExps F (hm.comp hn) hn hd
+  unfold bdWordEmbedDDH
   refine IsPPTOn.bind_with hj ?_
-  have hrs : IsPPTOn (encProd E0 encNat) (encList encNat) fun x =>
-      bdWordSampleExps F (m x.1.1) x.1.1 x.1.2.1 :=
-    isPPTOn_bdWordSampleExps F (hm.comp (by fun_prop)) (by fun_prop) (by fun_prop)
-  refine IsPPTOn.bind_with hrs ?_
-  have hss : IsPPTOn (encProd (encProd E0 encNat) (encList encNat)) (encList encNat) fun x =>
-      bdWordSampleExps F (m x.1.1.1) x.1.1.1 x.1.1.2.1 :=
-    isPPTOn_bdWordSampleExps F (hm.comp (by fun_prop)) (by fun_prop) (by fun_prop)
-  refine IsPPTOn.bind_with hss ?_
-  have hk : IsPPTOn (encProd (encProd (encProd E0 encNat) (encList encNat)) (encList encNat))
-      encNat fun x => F.sampleExp x.1.1.1.1 x.1.1.1.2.1 :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  refine IsPPTOn.bind_with hk ?_
+  refine IsPPTOn.bind_with (hsample (by realize_ppt) (by realize_ppt)) ?_
+  refine IsPPTOn.bind_with (hsample (by realize_ppt) (by realize_ppt)) ?_
+  refine IsPPTOn.bind_with (F.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) ?_
   let E4 := encProd (encProd (encProd (encProd E0 encNat) (encList encNat)) (encList encNat)) encNat
   have hctx : ComputableInPolyTime
       (fun x : ((((ℕ × F.Desc × List Bool × List Bool × List Bool) × ℕ) ×
         List ℕ) × List ℕ) × ℕ => (⟨x.1.1.1.1.1, x.1.1.1.1.2.1, x.1.1.1.1.2.2.1,
           x.1.1.1.1.2.2.2.1, x.1.1.1.1.2.2.2.2, x.1.1.2, x.1.2, x.2, x.1.1.1.2⟩ : BDEmbedCtx F))
-      E4 (encBDEmbedCtx F) :=
-    encBDEmbedCtx_mk_polyTime F (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have htr := (computableInPolyTime_bdWordEmbedTranscript F c kB hBound hm).comp hctx
+      E4 (encBDEmbedCtx F) := by
+    realize_ppt
+  have htr := htr0.comp hctx
   have hn4 : ComputableInPolyTime
       (fun x : ((((ℕ × F.Desc × List Bool × List Bool × List Bool) × ℕ) ×
-        List ℕ) × List ℕ) × ℕ => x.1.1.1.1.1) E4 encUnary := by fun_prop
+        List ℕ) × List ℕ) × ℕ => x.1.1.1.1.1) E4 encUnary := by realize_ppt
   have hd4 : ComputableInPolyTime
       (fun x : ((((ℕ × F.Desc × List Bool × List Bool × List Bool) × ℕ) ×
-        List ℕ) × List ℕ) × ℕ => x.1.1.1.1.2.1) E4 F.encDesc := by fun_prop
+        List ℕ) × List ℕ) × ℕ => x.1.1.1.1.2.1) E4 F.encDesc := by realize_ppt
   have hA' := hA.comp hn4 hd4
-    ((by fun_prop : ComputableInPolyTime (fun t => t.1) encBDWordTuple (encList encBits)).comp htr)
-    ((by fun_prop : ComputableInPolyTime (fun t => t.2.1) encBDWordTuple
+    ((by realize_ppt : ComputableInPolyTime (fun t => t.1) encBDWordTuple (encList encBits)).comp
+      htr)
+    ((by realize_ppt : ComputableInPolyTime (fun t => t.2.1) encBDWordTuple
       (encList encBits)).comp htr)
-    ((by fun_prop : ComputableInPolyTime (fun t => t.2.2) encBDWordTuple encBits).comp htr)
+    ((by realize_ppt : ComputableInPolyTime (fun t => t.2.2) encBDWordTuple encBits).comp htr)
   refine IsPPTOn.bind_with hA' ?_
-  have hmB : ComputableInPolyTime (fun x : _ × Bool => m x.1.1.1.1.1.1) (encProd E4 encBool)
-      encNat := ComputableInPolyTime.unary_to_binary.comp (hm.comp (by fun_prop))
-  have hj4 : ComputableInPolyTime (fun x : (((((ℕ × F.Desc × List Bool × List Bool ×
-      List Bool) × ℕ) × List ℕ) × List ℕ) × ℕ) × Bool => x.1.1.1.1.2)
-      (encProd E4 encBool) encNat := by fun_prop
-  have hrev := ComputableInPolyTime.binary_le' hmB hj4
-  have hnot : ComputableInPolyTime (fun x : (((((ℕ × F.Desc × List Bool × List Bool ×
-      List Bool) × ℕ) × List ℕ) × List ℕ) × ℕ) × Bool => !x.2)
-      (encProd E4 encBool) encBool := ComputableInPolyTime.bool_not.comp (by fun_prop)
-  have hid : ComputableInPolyTime (fun x : (((((ℕ × F.Desc × List Bool × List Bool ×
-      List Bool) × ℕ) × List ℕ) × List ℕ) × ℕ) × Bool => x.2)
-      (encProd E4 encBool) encBool := by fun_prop
-  exact (ComputableInPolyTime.ite hrev hnot hid).isPPTOn.congr
-    fun x => by simp only [decide_eq_true_eq]
+  have hm5 : ComputableInPolyTime
+      (fun x : (((((ℕ × F.Desc × List Bool × List Bool × List Bool) × ℕ) ×
+        List ℕ) × List ℕ) × ℕ) × Bool => m x.1.1.1.1.1.1) (encProd E4 encBool) encUnary :=
+    hm.comp (by realize_ppt)
+  realize_ppt
 
 private theorem succProbability_map_not (g : Game) :
     (Game.succProbability (PMF.map Bool.not g) : ℝ) = 1 - (g.succProbability : ℝ) := by
@@ -1548,19 +1360,15 @@ private theorem advantage_bdEmbedInner_close_le (F : PrimeOrderGroupFamily) (mVa
           evalF' ua ub ((kExp : ZMod q) • F.generator d)
   have h3 : mid2.advantage typedRun ≤ (1 : ℝ≥0) / 2 ^ n := by
     rw [ht_eq]
-    refine Game.advantage_bind_le_of_support _ _ _ fun ua _ =>
-      Game.advantage_bind_le_of_support _ _ _ fun ub _ => ?_
+    peel_binds ua ub
     have hc := Game.advantage_bind_le_of_closeTo (F.closeTo_uniform_sampleExp n d)
       (fun γ => evalF' ua ub (γ • F.generator d))
     rw [PMF.bind_map, Game.advantage_comm] at hc
     exact hc
-  calc wordRun.advantage typedRun
-      ≤ wordRun.advantage mid1 + (mid1.advantage mid2 + mid2.advantage typedRun) :=
-        (Game.advantage_triangle _ mid1 _).trans
-          (add_le_add_right (Game.advantage_triangle _ mid2 _) _)
-    _ ≤ (mVal : ℝ≥0) / 2 ^ n + ((mVal : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n) :=
-        add_le_add h1 (add_le_add h2 h3)
-    _ = (2 * (mVal : ℝ≥0) + 1) / 2 ^ n := by ring
+  have hsum : (mVal : ℝ≥0) / 2 ^ n + (mVal : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n =
+      (2 * (mVal : ℝ≥0) + 1) / 2 ^ n := by ring
+  rw [← hsum]
+  game_trans [mid1, mid2] using [h1, h2, h3]
 
 private noncomputable def bdEmbedMidGame (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (tupleLaw : ∀ d : F.Desc, PMF (F.Carrier d × F.Carrier d × F.Carrier d))
@@ -1607,30 +1415,25 @@ private theorem advantage_bdEmbedWordWithTupleLaw_exact_le (F : PrimeOrderGroupF
     have hswap : bdEmbedWordWithTupleLaw F setup tupleLaw m c kB A n =
         (ProbComp.sampleModNat n (2 * m n)).eval.bind body := by
       unfold bdEmbedWordWithTupleLaw
-      refine (congrArg (PMF.bind _) (funext fun d => PMF.bind_comm _ _ _)).trans ?_
-      rw [PMF.bind_comm]
+      pmf_swap
     rw [hswap]
     simpa [mid, bdEmbedMidGame, body, Nat.cast_mul, Nat.cast_ofNat] using
       Game.advantage_bind_sampleModNat_fin_le n (2 * m n) body
   have h2 : mid.advantage (bdEmbedExactWithTupleLaw F setup tupleLaw (m n) A n) ≤
       (2 * (m n : ℝ≥0) + 1) / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun j _ =>
-      Game.advantage_bind_le_of_support _ _ _ fun d _ =>
-        Game.advantage_bind_le_of_support _ _ _ fun t _ => ?_
+    dsimp only [mid, bdEmbedMidGame, bdEmbedExactWithTupleLaw]
+    peel_binds j d t
     have hidx : (if j.val < m n then j.val else 2 * m n - 1 - j.val) < m n := by
       have := j.isLt; split_ifs <;> omega
     have hres := advantage_bdEmbedInner_close_le F (m n) n c kB (hm3 n) d (hBound d)
       t.1 t.2.1 t.2.2 (if j.val < m n then j.val else 2 * m n - 1 - j.val) hidx
       (decide (m n ≤ j.val)) A
     simpa only [decide_eq_true_eq] using hres
-  calc (bdEmbedWordWithTupleLaw F setup tupleLaw m c kB A n).advantage
-        (bdEmbedExactWithTupleLaw F setup tupleLaw (m n) A n)
-      ≤ (bdEmbedWordWithTupleLaw F setup tupleLaw m c kB A n).advantage mid +
-          mid.advantage (bdEmbedExactWithTupleLaw F setup tupleLaw (m n) A n) :=
-        Game.advantage_triangle _ mid _
-    _ ≤ (2 * (m n : ℝ≥0)) / 2 ^ n + (2 * (m n : ℝ≥0) + 1) / 2 ^ n :=
-        add_le_add h1 h2
-    _ = (4 * (m n : ℝ≥0) + 1) / 2 ^ n := by ring
+  have hsum : (2 * (m n : ℝ≥0)) / 2 ^ n + (2 * (m n : ℝ≥0) + 1) / 2 ^ n =
+      (4 * (m n : ℝ≥0) + 1) / 2 ^ n := by ring
+  dsimp only
+  rw [← hsum]
+  game_trans [mid] using [h1, h2]
 
 private noncomputable def bdPerDHybrid (F : PrimeOrderGroupFamily) (m : ℕ) [NeZero m]
     (d : F.Desc) (A : BDWordDistinguisher F) (n j : ℕ) : Game :=
@@ -1785,23 +1588,19 @@ private theorem advantage_bdEmbedExact_ddh_le (F : PrimeOrderGroupFamily) (setup
   dsimp only at he1 he2
   rw [← bdWordEmbedDDH_ddhRealGame_eq] at he1
   rw [← bdWordEmbedDDH_ddhRandomGame_eq] at he2
-  rw [Game.advantage_comm] at he1
-  calc (bdEmbedExactWithTupleLaw F setup F.ddhRealTupleLaw (m n) A n).advantage
-        (bdEmbedExactWithTupleLaw F setup F.ddhRandomTupleLaw (m n) A n)
-      ≤ (bdEmbedExactWithTupleLaw F setup F.ddhRealTupleLaw (m n) A n).advantage
-          (F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
-            F.encode d w)) n) +
-          ((F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
-              F.encode d w)) n).advantage
-            (F.ddhRandomGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
-              F.encode d w)) n) +
-            (F.ddhRandomGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
-              F.encode d w)) n).advantage
-            (bdEmbedExactWithTupleLaw F setup F.ddhRandomTupleLaw (m n) A n)) :=
-        (Game.advantage_triangle _ _ _).trans (add_le_add_right (Game.advantage_triangle _ _ _) _)
-    _ ≤ _ := by
-        refine (add_le_add he1 (add_le_add_right he2 _)).trans_eq ?_
-        ring
+  have htri :
+      (bdEmbedExactWithTupleLaw F setup F.ddhRealTupleLaw (m n) A n).advantage
+        (bdEmbedExactWithTupleLaw F setup F.ddhRandomTupleLaw (m n) A n) ≤
+      (4 * (m n : ℝ≥0) + 1) / 2 ^ n +
+        (F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
+          F.encode d w)) n).advantage (F.ddhRandomGame setup (fun n d u v w =>
+            W n (d, F.encode d u, F.encode d v, F.encode d w)) n) +
+        (4 * (m n : ℝ≥0) + 1) / 2 ^ n := by
+    game_trans [F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
+        F.encode d w)) n,
+      F.ddhRandomGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v,
+        F.encode d w)) n] using [he1, le_rfl, he2]
+  exact htri.trans_eq (by ring)
 
 /-- Concrete word-level reduction of single-session passive Burmester–Desmedt security to
 single-instance DDH. -/
@@ -1838,23 +1637,25 @@ theorem advantage_bdWordPassive_le_ddh (F : PrimeOrderGroupFamily) (setup : ℕ 
     exact advantage_bdWordIdealRun_typed_le F (m n) n d fun t => (A n d t.1 t.2.1 t.2.2).eval
   have hddh_tri := advantage_bdEmbedExact_ddh_le F setup m hm3 c kB hBound A n
   dsimp only at hddh_tri
-  rw [Game.advantage_comm] at hideal_bound
-  calc (bdWordPassiveRealGame F setup m A n).advantage (bdWordPassiveIdealGame F setup m A n)
-      ≤ (bdWordPassiveRealGame F setup m A n).advantage (bdAvgHybrid F setup (m n) A n 0) +
-          ((bdAvgHybrid F setup (m n) A n 0).advantage (bdAvgHybrid F setup (m n) A n (2 * m n)) +
-            (bdAvgHybrid F setup (m n) A n (2 * m n)).advantage
-              (bdWordPassiveIdealGame F setup m A n)) :=
-        (Game.advantage_triangle _ _ _).trans (add_le_add_right (Game.advantage_triangle _ _ _) _)
-    _ ≤ (m n : ℝ≥0) / 2 ^ n +
-          ((2 * m n : ℝ≥0) * ((F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u,
-              F.encode d v, F.encode d w)) n).advantage (F.ddhRandomGame setup (fun n d u v w =>
-                W n (d, F.encode d u, F.encode d v, F.encode d w)) n) +
-              (8 * (m n : ℝ≥0) + 2) / 2 ^ n) +
-            ((m n : ℝ≥0) + 1) / 2 ^ n) := by
-        refine add_le_add hreal_bound (add_le_add ?_ hideal_bound)
-        rw [bdAvgHybrid_advantage_eq F setup m hm3 hm_lt A n]
-        exact mul_le_mul_of_nonneg_left hddh_tri (by positivity)
-    _ = _ := by ring
+  have hmid :
+      (bdAvgHybrid F setup (m n) A n 0).advantage (bdAvgHybrid F setup (m n) A n (2 * m n)) ≤
+        (2 * m n : ℝ≥0) * ((F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u,
+            F.encode d v, F.encode d w)) n).advantage (F.ddhRandomGame setup (fun n d u v w =>
+              W n (d, F.encode d u, F.encode d v, F.encode d w)) n) +
+          (8 * (m n : ℝ≥0) + 2) / 2 ^ n) := by
+    rw [bdAvgHybrid_advantage_eq F setup m hm3 hm_lt A n]
+    exact mul_le_mul_of_nonneg_left hddh_tri (by positivity)
+  have htri :
+      (bdWordPassiveRealGame F setup m A n).advantage (bdWordPassiveIdealGame F setup m A n) ≤
+        (m n : ℝ≥0) / 2 ^ n +
+        (2 * m n : ℝ≥0) * ((F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u,
+            F.encode d v, F.encode d w)) n).advantage (F.ddhRandomGame setup (fun n d u v w =>
+              W n (d, F.encode d u, F.encode d v, F.encode d w)) n) +
+          (8 * (m n : ℝ≥0) + 2) / 2 ^ n) +
+        ((m n : ℝ≥0) + 1) / 2 ^ n := by
+    game_trans [bdAvgHybrid F setup (m n) A n 0, bdAvgHybrid F setup (m n) A n (2 * m n)]
+      using [hreal_bound, hmid, hideal_bound]
+  exact htri.trans_eq (by ring)
 
 /-- Under `F.DDH setup`, Burmester–Desmedt achieves word-level single-session passive key
 indistinguishability for any polynomial-time unary party count `m : ℕ → ℕ` with `3 ≤ m n` and
@@ -1868,26 +1669,7 @@ theorem PrimeOrderGroupFamily.DDH.bdWordPassiveSecure {F : PrimeOrderGroupFamily
   obtain ⟨c, kB, hBound⟩ := F.exists_length_encode_le
   have hDDH_w := (F.ddh_iff_encoded setup).mp hDDH (bdWordEmbedDDH F m c kB A)
     (isPPT_bdWordEmbedDDH F hBound hm hA)
-  have hm_pb : PolynomiallyBounded m := hm.polynomiallyBounded
-  have hm2_pb : PolynomiallyBounded (fun n => 2 * m n) :=
-    PolynomiallyBounded.mul (PolynomiallyBounded.const 2) hm_pb
-  have h8_pb : PolynomiallyBounded (fun n => 8 * m n + 2) :=
-    PolynomiallyBounded.add (PolynomiallyBounded.mul (PolynomiallyBounded.const 8) hm_pb)
-      (PolynomiallyBounded.const 2)
-  have h2_pb : PolynomiallyBounded (fun n => 2 * m n + 1) :=
-    PolynomiallyBounded.add hm2_pb (PolynomiallyBounded.const 1)
-  have herr1 : Negligible fun n => (2 * m n : ℝ≥0) * (((8 * m n + 2 : ℕ) : ℝ≥0) / 2 ^ n) := by
-    simpa [Nat.cast_mul, Nat.cast_ofNat] using
-      (h8_pb.negligible_div_two_pow).polynomiallyBounded_mul hm2_pb
-  have herr2 : Negligible fun n => ((2 * m n + 1 : ℕ) : ℝ≥0) / 2 ^ n :=
-    h2_pb.negligible_div_two_pow
-  refine negligible_of_le (((hDDH_w.polynomiallyBounded_mul hm2_pb).add herr1).add herr2)
-    fun n => ?_
-  calc (bdWordPassiveRealGame F setup m A n).advantage (bdWordPassiveIdealGame F setup m A n)
-      ≤ _ := advantage_bdWordPassive_le_ddh F setup m hm3 hm_lt c kB hBound A n
-    _ = _ := by
-      dsimp only [Pi.add_apply]
-      simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+  negligible using fun n => advantage_bdWordPassive_le_ddh F setup m hm3 hm_lt c kB hBound A n
 
 end WordReduction
 
@@ -1923,41 +1705,30 @@ theorem PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure {F : PrimeOrderGroupFamil
   let W : BDWordDistinguisher F := fun n d zs xs kW => W' ⟨n, d, zs, xs, kW⟩
   have hword := PrimeOrderGroupFamily.DDH.bdWordPassiveSecure hDDH hm hm3 hm_lt W
     (BDWordDistinguisher.IsPPT.of_isPPTOn hW')
-  have hm_pb := hm.polynomiallyBounded
-  have h1_pb : PolynomiallyBounded (fun n => m n + 1) :=
-    PolynomiallyBounded.add hm_pb (PolynomiallyBounded.const 1)
-  have herr : Negligible fun n => ((m n : ℝ≥0) / 2 ^ n) + (((m n + 1 : ℕ) : ℝ≥0) / 2 ^ n) :=
-    (hm_pb.negligible_div_two_pow).add h1_pb.negligible_div_two_pow
-  refine negligible_of_le (hword.add herr) fun n => ?_
-  have hmatch : ∀ d (t : List (F.Carrier d) × List (F.Carrier d) × F.Carrier d),
-      (W n d (encodeTranscript F d t).1 (encodeTranscript F d t).2.1
-        (encodeTranscript F d t).2.2).eval = (A n d t.1 t.2.1 t.2.2).eval := by
-    intro d ⟨zs, xs, k⟩
-    exact congrArg ProbComp.eval (hWA ⟨n, d, zs, xs, k⟩).symm
-  have hreal : (bdWordPassiveRealGame F setup m W n).advantage
-      (bdTypedPassiveRealGame F setup m A n) ≤ (m n : ℝ≥0) / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun d _ => ?_
-    simpa only [bdTypedPassiveRealGame, hmatch] using
-      advantage_bdWordRealRun_typed_le F (m n) n d fun tw => (W n d tw.1 tw.2.1 tw.2.2).eval
-  have hideal : (bdWordPassiveIdealGame F setup m W n).advantage
-      (bdTypedPassiveIdealGame F setup m A n) ≤ ((m n : ℝ≥0) + 1) / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun d _ => ?_
-    simpa only [bdTypedPassiveIdealGame, hmatch] using
-      advantage_bdWordIdealRun_typed_le F (m n) n d fun tw => (W n d tw.1 tw.2.1 tw.2.2).eval
-  rw [Game.advantage_comm] at hreal
-  calc (bdTypedPassiveRealGame F setup m A n).advantage
-        (bdTypedPassiveIdealGame F setup m A n)
-      ≤ _ := (Game.advantage_triangle _ (bdWordPassiveRealGame _ setup m W n) _).trans
-          (add_le_add_right (Game.advantage_triangle _ (bdWordPassiveIdealGame _ setup m W n) _) _)
-    _ ≤ (m n : ℝ≥0) / 2 ^ n +
-          ((bdWordPassiveRealGame F setup m W n).advantage
-            (bdWordPassiveIdealGame F setup m W n) +
-            ((m n : ℝ≥0) + 1) / 2 ^ n) :=
-        add_le_add hreal (add_le_add_right hideal _)
-    _ = _ := by
-      dsimp only [Pi.add_apply]
-      simp only [Nat.cast_add, Nat.cast_one]
-      ring
+  have hbound : ∀ n,
+      (bdTypedPassiveRealGame F setup m A n).advantage (bdTypedPassiveIdealGame F setup m A n) ≤
+        (m n : ℝ≥0) / 2 ^ n +
+        (bdWordPassiveRealGame F setup m W n).advantage (bdWordPassiveIdealGame F setup m W n) +
+        ((m n : ℝ≥0) + 1) / 2 ^ n := by
+    intro n
+    have hmatch : ∀ d (t : List (F.Carrier d) × List (F.Carrier d) × F.Carrier d),
+        (W n d (encodeTranscript F d t).1 (encodeTranscript F d t).2.1
+          (encodeTranscript F d t).2.2).eval = (A n d t.1 t.2.1 t.2.2).eval := by
+      intro d ⟨zs, xs, k⟩
+      exact congrArg ProbComp.eval (hWA ⟨n, d, zs, xs, k⟩).symm
+    have hreal : (bdWordPassiveRealGame F setup m W n).advantage
+        (bdTypedPassiveRealGame F setup m A n) ≤ (m n : ℝ≥0) / 2 ^ n := by
+      refine Game.advantage_bind_le_of_support _ _ _ fun d _ => ?_
+      simpa only [bdTypedPassiveRealGame, hmatch] using
+        advantage_bdWordRealRun_typed_le F (m n) n d fun tw => (W n d tw.1 tw.2.1 tw.2.2).eval
+    have hideal : (bdWordPassiveIdealGame F setup m W n).advantage
+        (bdTypedPassiveIdealGame F setup m A n) ≤ ((m n : ℝ≥0) + 1) / 2 ^ n := by
+      refine Game.advantage_bind_le_of_support _ _ _ fun d _ => ?_
+      simpa only [bdTypedPassiveIdealGame, hmatch] using
+        advantage_bdWordIdealRun_typed_le F (m n) n d fun tw => (W n d tw.1 tw.2.1 tw.2.2).eval
+    game_trans [bdWordPassiveRealGame F setup m W n, bdWordPassiveIdealGame F setup m W n]
+      using [hreal, le_rfl, hideal]
+  negligible using hbound
 
 end TypedBridge
 
