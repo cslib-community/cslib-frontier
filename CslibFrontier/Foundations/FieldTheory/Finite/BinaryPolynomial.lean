@@ -328,7 +328,7 @@ theorem mk_polyOfBits_take_one (l : List Bool) :
       polyOfBits_replicate_append_true 0
   cases l with
   | nil =>
-    change AdjoinRoot.mk (polyOfBits [true]) 0 = 1
+    rw [List.length_nil, List.nil_append, List.take_zero, polyOfBits_nil]
     rw [map_zero, ← map_one (AdjoinRoot.mk _), ← hone, AdjoinRoot.mk_self]
   | cons b l =>
     have hwidth : [true].length ≤ (b :: l).length := by simp

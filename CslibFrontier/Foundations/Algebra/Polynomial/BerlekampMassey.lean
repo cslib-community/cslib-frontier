@@ -17,19 +17,20 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 The *linear-complexity profile* of a sequence `u : ℕ → K` over a field is the sequence
 `n ↦ L n`, where `L n = Cslib.LinearRecurringSeq.prefixLinearComplexity n u` is the linear
 complexity of the first `n` terms. It is monotone with `L n ≤ n`, and it obeys the
-*length-change rule* [Massey 1969, Theorem 2, p. 124][Massey1969]: if a generator of least
+*length-change rule* (compare [Massey1969], locator not verified): if a generator of least
 degree of the first `n` terms
 also generates the first `n + 1`, then `L (n + 1) = L n`, and otherwise
 `L (n + 1) = max (L n) (n + 1 - L n)`. When the minimal polynomial of `u` is nonzero the profile
 is eventually the linear complexity of `u`.
 
-The lower bound `n + 1 - L n ≤ L (n + 1)` is Theorem 1 of [Massey 1969, eq. (3), p. 122][Massey1969]
-(Lemma 1, p. 123, in terms of `L`); here it is proved from the extension of generators to whole
+The lower bound `n + 1 - L n ≤ L (n + 1)` (compare [Massey1969], locator not verified)
+is proved here from the extension of generators to whole
 sequences (`Cslib.LinearRecurringSeq.GeneratesPrefix.exists_extension`): two generators of
 degrees `L₁ + L₂ ≤ n` of the first `n` and `n + 1` terms extend to sequences that agree on `n`
 terms, hence are equal, so the first generator also generates the first `n + 1` terms. The upper
 bound comes from the Berlekamp–Massey algorithm, which builds a generator of that degree.
-The proofs are written for this file. Massey credits the algorithm to Berlekamp; the name
+The proofs are written for this file as named steps (not registered in `CslibFrontierResults/`,
+pending an independent primary-source check). Massey credits the algorithm to Berlekamp; the name
 *length-change rule* is this file's.
 
 ## The algorithm
@@ -41,16 +42,17 @@ that generates `s`, and `L` is the linear complexity of `s`
 (`Cslib.LinearRecurringSeq.berlekampMassey_correct`). Polynomials are characteristic polynomials,
 as in `Cslib.LinearRecurringSeq.GeneratesPrefix`: `X ^ L + ∑ cᵢ X ^ i` generates `s` when
 `s (j + L) = -∑ cᵢ s (j + i)` for `j + L < length s`. Massey's connection polynomial
-`1 + c₁ D + ⋯ + c_L D ^ L` [Massey 1969, eq. (8), p. 123][Massey1969] is its reverse with respect to
-the degree `L`; Massey allows `c_L = 0`, so a register is the pair of the connection polynomial
+`1 + c₁ D + ⋯ + c_L D ^ L` (compare [Massey1969], locator not verified) is its reverse with respect
+to the degree `L`; Massey allows `c_L = 0`, so a register is the pair of the connection polynomial
 and `L`. The algorithm is a fold over the indices of `s` with list arithmetic, so the kernel
-evaluates it; it uses `O(n²)` field operations on a list of length `n`.
+evaluates it. This file proves correctness only; no machine running-time or operation-count bound
+is formalized here.
 
 Run on the first `2k` terms of a sequence of linear complexity at most `k`, the algorithm returns
 the minimal polynomial and the linear complexity of the whole sequence
 (`Cslib.LinearRecurringSeq.berlekampMassey_eq_minpoly`); for an `N`-periodic sequence `2N` terms
 suffice (`Cslib.LinearRecurringSeq.berlekampMassey_eq_minpoly_of_periodic`). Compare
-[Massey 1969, Theorem 3 and its Corollary, pp. 124–125][Massey1969]: the shortest register for
+[Massey1969] (locator not verified): the shortest register for
 the first `n` terms is unique if and only if `2L ≤ n`. The step to the minimal polynomial of the
 whole sequence, and the periodic case, are this file's.
 
@@ -89,7 +91,8 @@ cover the case where a certificate is already at hand.
 
 * [J. L. Massey, *Shift-register synthesis and BCH decoding*][Massey1969], IEEE Trans. Inform.
   Theory 15(1) (1969), 122–127.
-* [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed., Ch. 8, §6.
+* [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed., Ch. 8, §6
+  (locator not verified).
 -/
 
 @[expose] public section
@@ -132,9 +135,9 @@ theorem GeneratesPrefix.succ_of_natDegree_add_le {n : ℕ} {u : ℕ → K} {p q 
     (minpoly_ne_zero hq.1.ne_zero hv) fun j hj => by rw [hwu j (by omega), hvu j (by omega)]
   exact (generatesPrefix_of_aeval_shift hp.1 (e ▸ hw)).congr hvu
 
-/-- **The lower bound of the length-change rule** [Massey 1969, Theorem 1, p. 122][Massey1969]: if
-`p` generates the first `n` terms but not the first `n + 1`, every generator `q` of the first
-`n + 1` terms has `deg p + deg q ≥ n + 1`. -/
+/-- **The lower bound of the length-change rule** (step; compare [Massey1969], locator not
+verified): if `p` generates the first `n` terms but not the first `n + 1`, every generator `q` of
+the first `n + 1` terms has `deg p + deg q ≥ n + 1`. -/
 theorem GeneratesPrefix.le_natDegree_add {n : ℕ} {u : ℕ → K} {p q : K[X]}
     (hp : GeneratesPrefix n u p) (hp' : ¬GeneratesPrefix (n + 1) u p)
     (hq : GeneratesPrefix (n + 1) u q) : n + 1 ≤ p.natDegree + q.natDegree := by
@@ -150,7 +153,7 @@ theorem le_prefixLinearComplexity_succ {n : ℕ} {u : ℕ → K} {p : K[X]}
   have := hp.le_natDegree_add hp' hq
   omega
 
-/-- **The length-change rule, first case** [Massey 1969, Theorem 2, p. 124][Massey1969]: if a
+/-- **The length-change rule, first case** (step; compare [Massey1969], locator not verified): if a
 generator of least degree of the first `n` terms also generates the first `n + 1`, the linear
 complexity does not change. -/
 theorem prefixLinearComplexity_succ_of_generatesPrefix {n : ℕ} {u : ℕ → K} {p : K[X]}
@@ -245,9 +248,9 @@ generator `p` of degree `L`, the discrepancy `d` is term `n - L` of `aeval shift
 ending at index `n`). If `d = 0`, `p` also generates the next term. Otherwise the new generator,
 of degree `D = max L (n + 1 - L)`, is `X ^ (D - L) * p - (d / d') * X ^ e * p'`, where `p'` and
 `d'` are the previous generator and its discrepancy, and the shift `e` lines up the two
-discrepancies; when `D > L` the current generator becomes the previous one. This is eq. (14) of
-[Massey 1969, p. 123][Massey1969] for reversed polynomials, with steps 4) and 5) of his algorithm
-(p. 124) selected by `2 * L ≤ n`. -/
+discrepancies; when `D > L` the current generator becomes the previous one. This is the
+reversed-polynomial update corresponding to [Massey1969] (locator not verified), with the
+length-update branch selected by `2 * L ≤ n`. -/
 def bmStep (s : List K) (st : BMState K) (n : ℕ) : BMState K :=
   let d := dotCoeffs st.conn (s.drop (n - st.len))
   if d = 0 then { st with gap := st.gap + 1 } else
@@ -261,8 +264,9 @@ def bmStep (s : List K) (st : BMState K) (n : ℕ) : BMState K :=
 /-- The state after the first `n` steps on `s`. -/
 def bmRun (s : List K) (n : ℕ) : BMState K := (List.range n).foldl (bmStep s) bmInit
 
-/-- **The Berlekamp–Massey algorithm** [Massey 1969, §III, p. 124][Massey1969]: the coefficient list
-of a generator of least degree of the list `s`, constant term first, and its degree. -/
+/-- **The Berlekamp–Massey algorithm** (compare [Massey1969], locator not verified): the
+coefficient list of a generator of least degree of the list `s`, constant term first, and its
+degree. -/
 def berlekampMassey (s : List K) : List K × ℕ :=
   let st := bmRun s s.length
   (st.conn, st.len)
@@ -309,112 +313,119 @@ private theorem bmInv_init (u : ℕ → K) : BMInv u 0 bmInit := by
   · exact (Nat.le_zero.1 (prefixLinearComplexity_le_length 0 u)).symm
   · simp [bmInit, h1]
 
-private theorem bmInv_step {s : List K} {n : ℕ} {st : BMState K}
-    (h : BMInv (seqOfList s) n st) : BMInv (seqOfList s) (n + 1) (bmStep s st n) := by
+omit [DecidableEq K] in
+/-- The polynomial built in the nonzero-discrepancy branch of `bmStep` is monic of degree
+`D = max st.len (n + 1 - st.len)`, generates the first `n + 1` terms, and achieves the new linear
+complexity. -/
+private theorem bmUpdate_spec {s : List K} {n : ℕ} {st : BMState K}
+    (h : BMInv (seqOfList s) n st)
+    (h0 : aeval shift (ofCoeffList st.conn) (seqOfList s) (n - st.len) ≠ 0) :
+    let D := max st.len (n + 1 - st.len)
+    let d := aeval shift (ofCoeffList st.conn) (seqOfList s) (n - st.len)
+    let q := List.zipWithAll (fun a b => a.getD 0 - b.getD 0)
+      (List.replicate (D - st.len) 0 ++ st.conn)
+      (List.replicate (D - st.gap - st.prevLen) 0 ++ st.prev.map (d / st.prevDisc * ·))
+    (ofCoeffList q).Monic ∧ (ofCoeffList q).natDegree = D ∧
+      GeneratesPrefix (n + 1) (seqOfList s) (ofCoeffList q) ∧
+      D = prefixLinearComplexity (n + 1) (seqOfList s) := by
   set u := seqOfList s
   obtain ⟨hmon, hdeg, hgen, hlen, hgap, hgapadd, hprevdeg, hprev⟩ := h
   have hLn : st.len ≤ n := hlen ▸ prefixLinearComplexity_le_length n u
-  have hd : dotCoeffs st.conn (s.drop (n - st.len)) =
-      aeval shift (ofCoeffList st.conn) u (n - st.len) := dotCoeffs_drop _ _ _
-  unfold bmStep
-  dsimp only
-  rw [hd]
   set d := aeval shift (ofCoeffList st.conn) u (n - st.len) with hd_def
+  set D := max st.len (n + 1 - st.len)
+  have hD1 : st.len ≤ D := le_max_left _ _
+  have hD2 : n + 1 - st.len ≤ D := le_max_right _ _
+  set e := D - st.gap - st.prevLen
+  set c := d / st.prevDisc
+  dsimp only
+  have hq : ofCoeffList (List.zipWithAll (fun a b => a.getD 0 - b.getD 0)
+      (List.replicate (D - st.len) 0 ++ st.conn)
+      (List.replicate e 0 ++ st.prev.map (c * ·))) =
+      X ^ (D - st.len) * ofCoeffList st.conn - X ^ e * (C c * ofCoeffList st.prev) := by
+    rw [ofCoeffList_zipWithAll_sub, ofCoeffList_replicate_append, ofCoeffList_replicate_append,
+      ofCoeffList_map_mul]
+  rw [hq]
+  have hm1 : (X ^ (D - st.len) * ofCoeffList st.conn).Monic := (monic_X_pow _).mul hmon
+  have hd1 : (X ^ (D - st.len) * ofCoeffList st.conn).natDegree = D := by
+    rw [natDegree_mul (pow_ne_zero _ X_ne_zero) hmon.ne_zero, natDegree_X_pow, hdeg]; omega
+  have hd2 : (X ^ e * (C c * ofCoeffList st.prev)).natDegree < D := by
+    refine (natDegree_mul_le.trans (add_le_add (natDegree_X_pow_le e)
+      (natDegree_C_mul_le c _))).trans_lt ?_
+    omega
+  have hqm : (X ^ (D - st.len) * ofCoeffList st.conn -
+      X ^ e * (C c * ofCoeffList st.prev)).Monic :=
+    hm1.sub_of_left (degree_lt_degree (hd2.trans_eq hd1.symm))
+  have hqd : (X ^ (D - st.len) * ofCoeffList st.conn -
+      X ^ e * (C c * ofCoeffList st.prev)).natDegree = D :=
+    (natDegree_sub_eq_left_of_natDegree_lt (hd2.trans_eq hd1.symm)).trans hd1
+  have hqgen : GeneratesPrefix (n + 1) u (X ^ (D - st.len) * ofCoeffList st.conn -
+      X ^ e * (C c * ofCoeffList st.prev)) := by
+    refine ⟨hqm, fun j hj => ?_⟩
+    rw [hqd] at hj
+    rw [map_sub, LinearMap.sub_apply, Pi.sub_apply, aeval_shift_X_pow_mul,
+      aeval_shift_X_pow_mul, map_mul, aeval_C, mul_apply_eq_comp,
+      Module.algebraMap_end_apply, Pi.smul_apply, smul_eq_mul]
+    have hL : st.len ≠ 0 := by
+      rintro hL
+      rw [hL] at hD2
+      omega
+    obtain ⟨hdisc, hz, hdv⟩ := hprev hL
+    rcases Nat.lt_or_ge (j + D) n with hjD | hjD
+    · rw [hgen.2 _ (by rw [hdeg]; omega), hz _ (by omega), mul_zero, sub_zero]
+    · rw [show j + (D - st.len) = n - st.len by omega,
+        show j + e = n - st.gap - st.prevLen by omega, hdv, div_mul_cancel₀ _ hdisc,
+        ← hd_def, sub_self]
+  have hnot : ¬GeneratesPrefix (n + 1) u (ofCoeffList st.conn) := fun hg =>
+    h0 (hg.2 (n - st.len) (by rw [hdeg]; omega))
+  have hge := le_prefixLinearComplexity_succ hgen hnot
+  have hle := prefixLinearComplexity_le hqgen
+  rw [hqd] at hle
+  rw [hdeg] at hge
   have hmono : prefixLinearComplexity n u ≤ prefixLinearComplexity (n + 1) u :=
     prefixLinearComplexity_mono u (Nat.le_succ n)
-  -- the invariant for the previous generator when it is unchanged
+  exact ⟨hqm, hqd, hqgen, by omega⟩
+
+private theorem bmInv_step {s : List K} {n : ℕ} {st : BMState K}
+    (h : BMInv (seqOfList s) n st) : BMInv (seqOfList s) (n + 1) (bmStep s st n) := by
+  set u := seqOfList s
+  have hLn : st.len ≤ n := h.len_eq ▸ prefixLinearComplexity_le_length n u
+  unfold bmStep
+  dsimp only
+  rw [dotCoeffs_drop]
   have hprev' : st.len ≠ 0 → st.prevDisc ≠ 0 ∧
       (∀ i, i + st.prevLen + (st.gap + 1) < n + 1 →
         aeval shift (ofCoeffList st.prev) u i = 0) ∧
       aeval shift (ofCoeffList st.prev) u (n + 1 - (st.gap + 1) - st.prevLen) = st.prevDisc :=
     fun hL => by
-      obtain ⟨h1, h2, h3⟩ := hprev hL
-      have e : n + 1 - (st.gap + 1) = n - st.gap := by omega
-      exact ⟨h1, fun i hi => h2 i (by omega), by rw [e]; exact h3⟩
+      obtain ⟨h1, h2, h3⟩ := h.prev hL
+      exact ⟨h1, fun i hi => h2 i (by omega), by
+        rwa [show n + 1 - (st.gap + 1) = n - st.gap by omega]⟩
   split_ifs with h0 h2
-  · -- the discrepancy vanishes: `p` generates the next term
-    have hgen' : GeneratesPrefix (n + 1) u (ofCoeffList st.conn) := ⟨hmon, fun j hj => by
-      rw [hdeg] at hj
-      rcases Nat.lt_or_ge (j + st.len) n with h | h
-      · exact hgen.2 j (by rw [hdeg]; exact h)
+  · have hgen' : GeneratesPrefix (n + 1) u (ofCoeffList st.conn) := ⟨h.monic, fun j hj => by
+      rw [h.natDegree] at hj
+      rcases Nat.lt_or_ge (j + st.len) n with hjL | hjL
+      · exact h.generates.2 j (by rw [h.natDegree]; exact hjL)
       · rw [show j = n - st.len by omega]; exact h0⟩
-    exact ⟨hmon, hdeg, hgen', (hlen.trans (prefixLinearComplexity_succ_of_generatesPrefix
-      (hdeg.trans hlen) hgen').symm), Nat.le_succ_of_le hgap,
-      show st.gap + 1 + st.prevLen + st.len = n + 1 + 1 by omega, hprevdeg, hprev'⟩
-  all_goals
-    -- the new generator
-    set D := max st.len (n + 1 - st.len) with hD
-    have hD1 : st.len ≤ D := le_max_left _ _
-    have hD2 : n + 1 - st.len ≤ D := le_max_right _ _
-    set e := D - st.gap - st.prevLen with he
-    set c := d / st.prevDisc
-    have hq : ofCoeffList (List.zipWithAll (fun a b => a.getD 0 - b.getD 0)
-        (List.replicate (D - st.len) 0 ++ st.conn)
-        (List.replicate e 0 ++ st.prev.map (c * ·))) =
-        X ^ (D - st.len) * ofCoeffList st.conn - X ^ e * (C c * ofCoeffList st.prev) := by
-      rw [ofCoeffList_zipWithAll_sub, ofCoeffList_replicate_append, ofCoeffList_replicate_append,
-        ofCoeffList_map_mul]
-    have hm1 : (X ^ (D - st.len) * ofCoeffList st.conn).Monic := (monic_X_pow _).mul hmon
-    have hd1 : (X ^ (D - st.len) * ofCoeffList st.conn).natDegree = D := by
-      rw [natDegree_mul (pow_ne_zero _ X_ne_zero) hmon.ne_zero, natDegree_X_pow, hdeg]; omega
-    have hd2 : (X ^ e * (C c * ofCoeffList st.prev)).natDegree < D := by
-      refine (natDegree_mul_le.trans (add_le_add (natDegree_X_pow_le e)
-        (natDegree_C_mul_le c _))).trans_lt ?_
-      omega
-    have hqm : (X ^ (D - st.len) * ofCoeffList st.conn -
-        X ^ e * (C c * ofCoeffList st.prev)).Monic :=
-      hm1.sub_of_left (degree_lt_degree (hd2.trans_eq hd1.symm))
-    have hqd : (X ^ (D - st.len) * ofCoeffList st.conn -
-        X ^ e * (C c * ofCoeffList st.prev)).natDegree = D :=
-      (natDegree_sub_eq_left_of_natDegree_lt (hd2.trans_eq hd1.symm)).trans hd1
-    have hqgen : GeneratesPrefix (n + 1) u (X ^ (D - st.len) * ofCoeffList st.conn -
-        X ^ e * (C c * ofCoeffList st.prev)) := by
-      refine ⟨hqm, fun j hj => ?_⟩
-      rw [hqd] at hj
-      rw [map_sub, LinearMap.sub_apply, Pi.sub_apply, aeval_shift_X_pow_mul,
-        aeval_shift_X_pow_mul, map_mul, aeval_C, mul_apply_eq_comp,
-        Module.algebraMap_end_apply, Pi.smul_apply, smul_eq_mul]
-      have hL : st.len ≠ 0 := by
-        rintro hL
-        rw [hL] at hD2
-        omega
-      obtain ⟨hdisc, hz, hdv⟩ := hprev hL
-      rcases Nat.lt_or_ge (j + D) n with hjD | hjD
-      · rw [hgen.2 _ (by rw [hdeg]; omega), hz _ (by omega), mul_zero, sub_zero]
-      · rw [show j + (D - st.len) = n - st.len by omega,
-          show j + e = n - st.gap - st.prevLen by omega, hdv, div_mul_cancel₀ _ hdisc,
-          ← hd_def, sub_self]
-    -- the linear complexity of the next prefix is `D`
-    have hnot : ¬GeneratesPrefix (n + 1) u (ofCoeffList st.conn) := fun hg =>
-      h0 (hg.2 (n - st.len) (by rw [hdeg]; omega))
-    have hge := le_prefixLinearComplexity_succ hgen hnot
-    have hle := prefixLinearComplexity_le hqgen
-    rw [hqd] at hle
-    rw [hdeg] at hge
-    have hlenD : D = prefixLinearComplexity (n + 1) u := by omega
-  · -- the length changes
-    have hDn : D = n + 1 - st.len := max_eq_right (by omega)
-    refine ⟨?_, ?_, ?_, hlenD, le_rfl, ?_, hdeg.le, fun _ => ⟨h0, fun i hi => ?_, ?_⟩⟩
-    · rw [hq]; exact hqm
-    · rw [hq]; exact hqd
-    · rw [hq]; exact hqgen
-    · change 1 + st.len + D = n + 1 + 1
+    have hgapadd' : st.gap + 1 + st.prevLen + st.len = n + 1 + 1 := by
+      have := h.gap_add; omega
+    exact ⟨h.monic, h.natDegree, hgen',
+      h.len_eq.trans (prefixLinearComplexity_succ_of_generatesPrefix
+        (h.natDegree.trans h.len_eq) hgen').symm,
+      Nat.le_succ_of_le h.gap_pos, hgapadd', h.prev_natDegree, hprev'⟩
+  · obtain ⟨hqm, hqd, hqgen, hlenD⟩ := bmUpdate_spec h h0
+    have hgapadd := h.gap_add
+    refine ⟨hqm, hqd, hqgen, hlenD, le_rfl, ?_, h.natDegree.le, fun _ => ⟨h0, fun i hi => ?_, ?_⟩⟩
+    · change 1 + st.len + max st.len (n + 1 - st.len) = n + 1 + 1
       omega
     · change i + st.len + 1 < n + 1 at hi
-      exact hgen.2 i (by rw [hdeg]; omega)
-    · change aeval shift (ofCoeffList st.conn) u (n + 1 - 1 - st.len) = d
+      exact h.generates.2 i (by rw [h.natDegree]; omega)
+    · change aeval shift (ofCoeffList st.conn) u (n + 1 - 1 - st.len) = _
       rw [show n + 1 - 1 - st.len = n - st.len by omega]
-  · -- the length stays
-    have hDL : D = st.len := max_eq_left (by omega)
-    refine ⟨?_, ?_, ?_, ?_, Nat.le_succ_of_le hgap, ?_, hprevdeg, hprev'⟩
-    · rw [hq]; exact hqm
-    · change (ofCoeffList _).natDegree = st.len
-      rw [hq, hqd, hDL]
-    · rw [hq]; exact hqgen
-    · change st.len = _
-      omega
-    · change st.gap + 1 + st.prevLen + st.len = n + 1 + 1
-      omega
+  · obtain ⟨hqm, hqd, hqgen, hlenD⟩ := bmUpdate_spec h h0
+    have hgapadd := h.gap_add
+    have hDL : max st.len (n + 1 - st.len) = st.len := max_eq_left (by omega)
+    exact ⟨hqm, hqd.trans hDL, hqgen, hDL.symm.trans hlenD, Nat.le_succ_of_le h.gap_pos,
+      by change st.gap + 1 + st.prevLen + st.len = n + 1 + 1; omega, h.prev_natDegree, hprev'⟩
 
 private theorem bmInv_run (s : List K) (n : ℕ) : BMInv (seqOfList s) n (bmRun s n) := by
   induction n with
@@ -473,8 +484,8 @@ end Algorithm
 
 /-! ### The length-change rule -/
 
-/-- **The upper bound of the length-change rule** [Massey 1969, eq. (15), p. 123][Massey1969]:
-`L (n + 1) ≤ max (L n) (n + 1 - L n)`, from the generator that the algorithm builds. -/
+/-- **The upper bound of the length-change rule** (step; compare [Massey1969], locator not
+verified): `L (n + 1) ≤ max (L n) (n + 1 - L n)`, from the generator that the algorithm builds. -/
 theorem prefixLinearComplexity_succ_le_max (n : ℕ) (u : ℕ → K) :
     prefixLinearComplexity (n + 1) u ≤
       max (prefixLinearComplexity n u) (n + 1 - prefixLinearComplexity n u) := by
@@ -487,8 +498,8 @@ theorem prefixLinearComplexity_succ_le_max (n : ℕ) (u : ℕ → K) :
   rcases bmStep_len s (bmRun s n) n with h | h <;> rw [h]
   · exact le_max_left _ _
 
-/-- **The length-change rule, second case** [Massey 1969, Theorem 2, p. 124][Massey1969]: if a
-generator of least degree of the first `n` terms does not generate the first `n + 1`, then
+/-- **The length-change rule, second case** (step; compare [Massey1969], locator not verified):
+if a generator of least degree of the first `n` terms does not generate the first `n + 1`, then
 `L (n + 1) = max (L n) (n + 1 - L n)`. -/
 theorem prefixLinearComplexity_succ_of_not_generatesPrefix {n : ℕ} {u : ℕ → K} {p : K[X]}
     (hp : GeneratesPrefix n u p) (hpd : p.natDegree = prefixLinearComplexity n u)
