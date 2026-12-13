@@ -28,7 +28,14 @@ register_result "block-pumping-lemma" where
     Language.HasBlockCancellation.isRegular,
     Language.HasBlockCancellation.eq
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by rev-ext-16607-b25c38 at 233cfe48, \
+    which read Yu1997 §1 (p. 43) and §4.1 (pp. 83–87: Lemma 4.4, Example 4.5 and the remark \
+    after it) directly, opened HasBlockPumping, HasBlockCancellation, IsRegular and \
+    leftQuotient, and matched the block indexing 1 ≤ m < n ≤ k, the cancellation form and the \
+    finite-alphabet assumption: \
+    https://github.com/cslib-community/cslib-frontier/pull/16607#issuecomment-7673274059. The \
+    later head changes only private list-slicing helpers."
   scope := "Language.HasBlockPumping L k states Yu's condition: for all u, v and every division of \
     a word into k blocks w₁, …, w_k (a list of length k), there are 1 ≤ m < n ≤ k such that, with \
     x = w₁⋯wₘ, y = wₘ₊₁⋯wₙ and z = wₙ₊₁⋯w_k, u w v ∈ L ↔ u x yⁱ z v ∈ L for all i ≥ 0. \

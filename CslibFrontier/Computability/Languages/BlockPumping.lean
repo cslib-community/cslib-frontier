@@ -12,6 +12,7 @@ public import Mathlib.Computability.MyhillNerode
 public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
+import CslibFrontier.Foundations.Data.List.Extract
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Set.Finite.List
 
@@ -124,26 +125,12 @@ theorem HasBlockCancellation.leftQuotient (h : L.HasBlockCancellation k) (x : Li
   obtain ⟨m, n, h1, h2, h3, h4⟩ := h (x ++ u) v ws hws
   exact ⟨m, n, h1, h2, h3, by simpa [mem_leftQuotient, List.append_assoc] using h4⟩
 
-private theorem drop_take_append_drop_take {w : List α} {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c) :
-    (w.drop a).take (b - a) ++ (w.drop b).take (c - b) = (w.drop a).take (c - a) := by
-  rw [show c - a = (b - a) + (c - b) by omega, List.take_add, List.drop_drop,
-    show a + (b - a) = b by omega]
-
-private theorem take_append_drop_take {w : List α} {a b : ℕ} (hab : a ≤ b) :
-    w.take a ++ (w.drop a).take (b - a) = w.take b := by
-  rw [← List.take_add, show a + (b - a) = b by omega]
-
-private theorem drop_take_append_drop {w : List α} {a b : ℕ} (hab : a ≤ b) :
-    (w.drop a).take (b - a) ++ w.drop b = w.drop a := by
-  rw [show w.drop b = (w.drop a).drop (b - a) by rw [List.drop_drop]; congr 1; omega,
-    List.take_append_drop]
-
 /-- The blocks of `w` between consecutive positions `p 0 ≤ p 1 ≤ ⋯ ≤ p k`. -/
 private def blocks (w : List α) (p : ℕ → ℕ) (k : ℕ) : List (List α) :=
-  (List.range k).map fun i => (w.drop (p i)).take (p (i + 1) - p i)
+  (List.range k).map fun i => w.extract (p i) (p (i + 1))
 
 private theorem flatten_take_blocks {w : List α} {p : ℕ → ℕ} (hp : Monotone p) {j : ℕ}
-    (hj : j ≤ k) : ((blocks w p k).take j).flatten = (w.drop (p 0)).take (p j - p 0) := by
+    (hj : j ≤ k) : ((blocks w p k).take j).flatten = w.extract (p 0) (p j) := by
   rw [blocks, ← List.map_take, List.take_range, min_eq_left hj]
   clear hj
   induction j with
@@ -151,18 +138,18 @@ private theorem flatten_take_blocks {w : List α} {p : ℕ → ℕ} (hp : Monoto
   | succ j ih =>
     rw [List.range_succ, List.map_append, List.flatten_append, ih]
     simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil]
-    exact drop_take_append_drop_take (hp (Nat.zero_le j)) (hp (Nat.le_succ j))
+    exact List.extract_append_extract w (hp (Nat.zero_le j)) (hp (Nat.le_succ j))
 
 private theorem flatten_blocks {w : List α} {p : ℕ → ℕ} (hp : Monotone p) :
-    (blocks w p k).flatten = (w.drop (p 0)).take (p k - p 0) := by
+    (blocks w p k).flatten = w.extract (p 0) (p k) := by
   conv_lhs => rw [← List.take_of_length_le (i := k) (l := blocks w p k) (by simp [blocks])]
   exact flatten_take_blocks hp le_rfl
 
 private theorem flatten_drop_blocks {w : List α} {p : ℕ → ℕ} (hp : Monotone p) {n : ℕ}
-    (hn : n ≤ k) : ((blocks w p k).drop n).flatten = (w.drop (p n)).take (p k - p n) := by
+    (hn : n ≤ k) : ((blocks w p k).drop n).flatten = w.extract (p n) (p k) := by
   have h := congrArg List.flatten (List.take_append_drop n (blocks w p k))
   rw [List.flatten_append, flatten_take_blocks hp hn, flatten_blocks hp,
-    ← drop_take_append_drop_take (hp (Nat.zero_le n)) (hp hn)] at h
+    ← List.extract_append_extract w (hp (Nat.zero_le n)) (hp hn)] at h
   exact List.append_cancel_left h
 
 /-- Two languages with the block cancellation property for `k` that agree on all words of length
@@ -198,13 +185,14 @@ theorem HasBlockCancellation.eq (hL : L.HasBlockCancellation k) (hL' : L'.HasBlo
     -- the blocks cut out by the positions, inside the context `u _ v`
     have hlen : (blocks w p k).length = k := by simp [blocks]
     have hW : w.take (p 0) ++ (blocks w p k).flatten ++ w.drop (p k) = w := by
-      rw [flatten_blocks hp, take_append_drop_take (hp (Nat.zero_le k)), List.take_append_drop]
+      rw [flatten_blocks hp, ← List.take_eq_take_append_extract w (hp (Nat.zero_le k)),
+        List.take_append_drop]
     have hC : ∀ m n, m ≤ n → n ≤ k →
         w.take (p 0) ++ ((blocks w p k).take m).flatten ++ ((blocks w p k).drop n).flatten ++
           w.drop (p k) = w.take (p m) ++ w.drop (p n) := fun m n hmn hn => by
       rw [flatten_take_blocks hp (hmn.trans hn), flatten_drop_blocks hp hn,
-        take_append_drop_take (hp (Nat.zero_le m)), List.append_assoc,
-        drop_take_append_drop (hp hn)]
+        ← List.take_eq_take_append_extract w (hp (Nat.zero_le m)), List.append_assoc,
+        ← List.drop_eq_extract_append_drop w (hp hn)]
     obtain ⟨m, n, -, hmn, hn, hmem⟩ := hL _ _ _ hlen
     obtain ⟨m', n', -, hmn', hn', hmem'⟩ := hL' _ _ _ hlen
     rw [hW, hC m n hmn.le hn] at hmem
