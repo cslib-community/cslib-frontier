@@ -15367,6 +15367,7 @@ public import CslibFrontier.Foundations.Analysis.Fourier.Product
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Exec
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
+public import CslibFrontier.Foundations.Analysis.Complex.NumericalDiff
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
