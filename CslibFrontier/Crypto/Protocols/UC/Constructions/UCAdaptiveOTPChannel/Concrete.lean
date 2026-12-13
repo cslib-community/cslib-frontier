@@ -140,15 +140,9 @@ without calling `deliverC` or polling receiver `1`. -/
 private theorem bhZeroPadEnv_eq_prefix_bind_tail (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (z : List Bool) :
     bhZeroPadEnv F d κ z = bhZeroPadPrefix F (d κ) >>= fun _ => bhZeroPadTail F (d κ) := by
-  simp only [bhZeroPadEnv, bhZeroPadPrefix, bhZeroPadTail, bind_assoc, pure_bind]
-  refine congrArg _ (funext fun _ => congrArg _ (funext fun rA => ?_))
-  rcases rA with _ | _ | (_ | (_ | _)) <;>
-    refine congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-      congrArg _ (funext fun rB => ?_)))
-  all_goals rcases rB with _ | _ | (_ | (_ | _)) <;>
-    refine congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-      congrArg _ (funext fun rC => ?_)))
-  all_goals rcases rC with _ | _ | (_ | (_ | _)) <;> rfl
+  dsimp only [bhZeroPadEnv, bhZeroPadPrefix, bhZeroPadTail]
+  simp only [bind_assoc, pure_bind]
+  rfl
 
 /-- `bhZeroPadEnv F d` makes at most `8` oracle queries (`6` in the prefix, `2` in the tail)
 at every `(κ, z)`. -/
