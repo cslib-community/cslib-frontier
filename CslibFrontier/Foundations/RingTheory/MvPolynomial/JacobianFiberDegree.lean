@@ -7,8 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate (Mathlib)
 
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.CurveHilbert
-public import Mathlib.FieldTheory.IntermediateField.Adjoin.Algebra
+public import CslibFrontier.Init
+public import Mathlib.Algebra.MvPolynomial.PDeriv
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+public import Mathlib.RingTheory.MvPolynomial.Basic
+public import Mathlib.FieldTheory.IntermediateField.Adjoin.Defs
+import Mathlib.FieldTheory.IntermediateField.Adjoin.Algebra
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.CurveHilbert
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageHypersurface
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
