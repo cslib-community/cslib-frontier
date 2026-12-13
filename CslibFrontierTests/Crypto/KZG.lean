@@ -137,146 +137,122 @@ theorem kzgCommit_degree_overflow_mismatch :
 
 section ConcreteKzgTests
 
-open Cslib.Crypto.Protocols
+open Cslib.Crypto.BonehBoyenSig Cslib.Crypto.Protocols
 open NNReal
 
-/-- Concrete single-point KZG equivocation and extracted asymmetric `t`-SDH witness on
-`testPairing` (`d11`, `τ = 7`, `comm = 3`, `point = 4`, `(5, 3)` vs `(8, 2)`). -/
+/-- Concrete single-point KZG equivocation on `testPairing` (`d11`, `τ = 7`, `comm = 3`,
+`point = 4`, `(5, 3)` vs `(8, 2)`). -/
 private theorem kzg_testPairing_singleSrs_equivocation_d11 :
-    let srs := KzgSingleSrs.setup testPairing d11 3 7
     let b : KzgBindOutput testPairing d11 := ⟨3, 4, 5, 3, 8, 2⟩
-    isEvalEquivocation testPairing srs b = true ∧
-      isSdhSolution testPairing srs (kzgExtractSdh b) = true ∧
-      (kzgExtractSdh b).witness = 4 := by
-  intro srs b
-  have hv1 : kzgVerifySingle srs.toKZGSRS 3 4 5 3 = true := by
-    rw [kzgVerifySingle_toKZGSRS_setup, kzgVerifySingle_eq_true_iff]
-    simp only [KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
+    isEvalEquivocation testPairing d11 3 7 b = true := by
+  intro b
+  have hv1 : kzgVerifySingle srs11 3 4 5 3 = true := by
+    rw [kzgVerifySingle_eq_true_iff]
+    simp only [srs11, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
       bilinearOfSmulGenerator_apply, PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self,
       smul_eq_mul, mul_one]
     decide
-  have hv2 : kzgVerifySingle srs.toKZGSRS 3 4 8 2 = true := by
-    rw [kzgVerifySingle_toKZGSRS_setup, kzgVerifySingle_eq_true_iff]
-    simp only [KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
+  have hv2 : kzgVerifySingle srs11 3 4 8 2 = true := by
+    rw [kzgVerifySingle_eq_true_iff]
+    simp only [srs11, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
       bilinearOfSmulGenerator_apply, PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self,
       smul_eq_mul, mul_one]
     decide
   have hne : (5 : ZMod (testPairing.G₀.order d11)) ≠ 8 := by decide
-  have heq : isEvalEquivocation testPairing srs b = true := by
-    simp only [isEvalEquivocation, b, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨hne, hv1⟩, hv2⟩
-  have hsdh : isSdhSolution testPairing srs (kzgExtractSdh b) = true := by
-    simp only [isSdhSolution, srs, kzgExtractSdh, b, hne, ↓reduceIte, KzgSingleSrs.setup,
-      decide_eq_true_eq]
-    rw [kzgExtractTrapdoor_equivocation_zmod11.2.2.1]
-    simp only [bilinearOfSmulGenerator_apply, smul_eq_mul, mul_one]
-    decide
-  refine ⟨heq, hsdh, ?_⟩
-  simp only [kzgExtractSdh, b, hne, ↓reduceIte]
-  exact kzgExtractTrapdoor_equivocation_zmod11.2.2.1
+  simp only [isEvalEquivocation, b, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨⟨hne, hv1⟩, hv2⟩
 
-/-- Non-trivial input-reading KZG binding adversary that reads `srs.g0Pow 0` from the SRS input
-word and targets `τ = 0` (`comm = 0`, `point = 1`, `(0, 0)` vs `(1, srs.g0Pow 0)`). -/
-private def kzgSrsReaderAttacker (P : PairingGroupFamily) (d : ℕ → ℕ) : KzgBindAdversary P d :=
-  fun _ _ srs => pure ⟨0, 1, 0, 0, 1, srs.g0Pow 0⟩
+/-- Non-trivial input-reading KZG binding adversary on `testPairing` that reads the first encoded
+power `inp.powers.getD 0 []` from `QSDHInput` and targets `τ = 0`. -/
+private def kzgSrsReaderAttacker : KzgBindAdversary testPairing :=
+  fun _ inp => pure ⟨0, 1, 0, 0, 1, (ofBits (inp.powers.getD 0 []) : ZMod inp.desc.val)⟩
 
-private theorem headD_ofFn_encKzgSingleSrs (P : PairingGroupFamily) (desc : P.G₀.Desc) (d : ℕ)
-    (srs : KzgSingleSrs P desc d) :
-    (List.ofFn fun i : Fin (d + 1) => P.G₀.encode desc (srs.g0Pow i)).getD 0 [] =
-      P.G₀.encode desc (srs.g0Pow 0) := by
-  simp [List.ofFn_succ]
-
-private theorem computableInPolyTime_kzgSrsReaderAttacker (P : PairingGroupFamily) (d : ℕ → ℕ) :
+private theorem computableInPolyTime_kzgSrsReaderAttacker :
     ComputableInPolyTime
-      (fun x : KzgSrsInput P d =>
-        toKzgBindWord x.groupParameters ⟨0, 1, 0, 0, 1, x.srs.g0Pow 0⟩)
-      (encKzgSrsInput P d) encKzgBindWord := by
-  have hd : ComputableInPolyTime (fun x : KzgSrsInput P d => x.groupParameters)
-      (encKzgSrsInput P d) P.G₀.encDesc := by fun_prop
-  have hsrsBits : ComputableInPolyTime
-      (fun x : KzgSrsInput P d => encKzgSingleSrs P x.groupParameters (d x.secParam) x.srs)
-      (encKzgSrsInput P d) encBits :=
-    encKzgSrsInput_srs_polyTime P d ComputableInPolyTime.id'
-  have hsrsPair : ComputableInPolyTime
-      (fun x : KzgSrsInput P d =>
-        (List.ofFn fun i : Fin (d x.secParam + 1) =>
-            P.G₀.encode x.groupParameters (x.srs.g0Pow i),
-          P.G₁.encode x.groupParameters x.srs.g1Tau))
-      (encKzgSrsInput P d) (encProd (encList encBits) encBits) :=
-    hsrsBits.of_enc_eq fun _ => rfl
-  have hsrsList : ComputableInPolyTime
-      (fun x : KzgSrsInput P d =>
-        List.ofFn fun i : Fin (d x.secParam + 1) =>
-          P.G₀.encode x.groupParameters (x.srs.g0Pow i))
-      (encKzgSrsInput P d) (encList encBits) :=
-    hsrsPair.fst'
+      (fun x : ℕ × QSDHInput testPairing =>
+        toKzgBindWord x.2.desc ⟨0, 1, 0, 0, 1,
+          (ofBits (x.2.powers.getD 0 []) : ZMod x.2.desc.val)⟩)
+      (encProd encUnary (encQSDHInput testPairing)) encKzgBindWord := by
+  have hd : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.desc)
+      (encProd encUnary (encQSDHInput testPairing)) testPairing.G₀.encDesc := by fun_prop
+  have hpow : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.powers)
+      (encProd encUnary (encQSDHInput testPairing)) (encList encBits) := by fun_prop
+  have hhead : ComputableInPolyTime
+      (fun x : ℕ × QSDHInput testPairing => x.2.powers.getD 0 [])
+      (encProd encUnary (encQSDHInput testPairing)) encBits :=
+    ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 0) []
   have hg0 : ComputableInPolyTime
-      (fun x : KzgSrsInput P d => P.G₀.encode x.groupParameters (x.srs.g0Pow 0))
-      (encKzgSrsInput P d) encBits :=
-    (ComputableInPolyTime.listGetDWithInput hsrsList (ComputableInPolyTime.const 0) []).of_enc_eq
-      fun x =>
-        congrArg encBits (headD_ofFn_encKzgSingleSrs P x.groupParameters (d x.secParam) x.srs).symm
-  have h0 : ComputableInPolyTime (fun x : KzgSrsInput P d => P.G₀.encode x.groupParameters 0)
-      (encKzgSrsInput P d) encBits := by
-    have hs : ComputableInPolyTime (fun x : KzgSrsInput P d =>
-        P.G₀.smul (x.groupParameters, 0,
-          P.G₀.encode x.groupParameters (P.G₀.generator x.groupParameters)))
-        (encKzgSrsInput P d) encBits := by polytime
-    exact hs.of_enc_eq fun x => by
-      simp only [P.G₀.smul_encode, Nat.cast_zero, zero_smul]
-  have h1 : ComputableInPolyTime (fun _ : KzgSrsInput P d => (1 : ℕ))
-      (encKzgSrsInput P d) encNat := ComputableInPolyTime.const 1
-  have hz : ComputableInPolyTime (fun _ : KzgSrsInput P d => (0 : ℕ))
-      (encKzgSrsInput P d) encNat := ComputableInPolyTime.const 0
+      (fun x : ℕ × QSDHInput testPairing =>
+        testPairing.G₀.encode x.2.desc (ofBits (x.2.powers.getD 0 []) : ZMod x.2.desc.val))
+      (encProd encUnary (encQSDHInput testPairing)) encBits := by
+    have hmod : ComputableInPolyTime
+        (fun x : ℕ × QSDHInput testPairing =>
+          (ofBits (x.2.powers.getD 0 []) % x.2.desc.val).bits)
+        (encProd encUnary (encQSDHInput testPairing)) encBits :=
+      (ComputableInPolyTime.binary_mod'
+        (Decoder.nat.computableInPolyTime.comp hhead)
+        (computableInPolyTime_val.comp hd)).encoding_comp
+    exact hmod.of_enc_eq fun x => by
+      have : NeZero x.2.desc.val := ⟨x.2.desc.property.ne_zero⟩
+      simp [testPairing, primeFields, ZMod.val_natCast]
+  have h0 : ComputableInPolyTime
+      (fun x : ℕ × QSDHInput testPairing => testPairing.G₀.encode x.2.desc 0)
+      (encProd encUnary (encQSDHInput testPairing)) encBits :=
+    (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).of_enc_eq fun x => by
+      have : NeZero x.2.desc.val := ⟨x.2.desc.property.ne_zero⟩
+      simp [testPairing, primeFields]
+  have h1 : ComputableInPolyTime (fun _ : ℕ × QSDHInput testPairing => (1 : ℕ))
+      (encProd encUnary (encQSDHInput testPairing)) encNat := ComputableInPolyTime.const 1
+  have hz : ComputableInPolyTime (fun _ : ℕ × QSDHInput testPairing => (0 : ℕ))
+      (encProd encUnary (encQSDHInput testPairing)) encNat := ComputableInPolyTime.const 0
   have h1val : ComputableInPolyTime
-      (fun x : KzgSrsInput P d => (1 : ZMod (P.G₀.order x.groupParameters)).val)
-      (encKzgSrsInput P d) encNat := by
+      (fun x : ℕ × QSDHInput testPairing => (1 : ZMod (testPairing.G₀.order x.2.desc)).val)
+      (encProd encUnary (encQSDHInput testPairing)) encNat := by
     refine h1.of_enc_eq fun x => ?_
-    have : Fact (1 < P.G₀.order x.groupParameters) := ⟨(P.G₀.prime_order _).one_lt⟩
-    exact congrArg encNat (ZMod.val_one (P.G₀.order x.groupParameters))
+    have : Fact (1 < testPairing.G₀.order x.2.desc) := ⟨(testPairing.G₀.prime_order _).one_lt⟩
+    exact congrArg encNat (ZMod.val_one (testPairing.G₀.order x.2.desc))
   refine (encKzgBindWord_mk_polyTime h0 h1val hz h0 h1val hg0).of_enc_eq fun x => ?_
-  have : NeZero (P.G₀.order x.groupParameters) := ⟨(P.G₀.prime_order _).ne_zero⟩
+  have : NeZero (testPairing.G₀.order x.2.desc) := ⟨(testPairing.G₀.prime_order _).ne_zero⟩
   simp only [toKzgBindWord, ZMod.val_zero]
 
-/-- `kzgSrsReaderAttacker` is strict PPT, reads `srs.g0Pow 0`, and breaks both `kzgEvalBindingGame`
-and the reduced `kzgSdhGame` on `testPairing` at `d11` with probability at least `1 / 11`. -/
+/-- `kzgSrsReaderAttacker` is strict PPT, reads `inp.powers.getD 0 []`, and breaks both
+`kzgEvalBindingGame` and the reduced `BonehBoyenSig.qsdhGame` on `testPairing` at `d11` with
+probability at least `1 / 11`. -/
 private theorem kzg_srsReader_d11_nonVacuity (d : ℕ → ℕ) (n : ℕ) :
-    (kzgSrsReaderAttacker testPairing d).IsPPT ∧
-      (kzgBindToSdhAdversary (kzgSrsReaderAttacker testPairing d)).IsPPT ∧
+    kzgSrsReaderAttacker.IsPPT ∧
+      (kzgBindToQsdhAdversary kzgSrsReaderAttacker).IsPPT ∧
       (1 : ℝ≥0) / 11 ≤ Game.succProbability (kzgEvalBindingGame testPairing
-        (fun _ => PMF.pure d11) d (kzgSrsReaderAttacker testPairing d) n) ∧
-      (1 : ℝ≥0) / 11 ≤ Game.succProbability (kzgSdhGame testPairing
-        (fun _ => PMF.pure d11) d (kzgBindToSdhAdversary (kzgSrsReaderAttacker testPairing d))
-        n) := by
-  have hppt : (kzgSrsReaderAttacker testPairing d).IsPPT := by
-    refine (computableInPolyTime_kzgSrsReaderAttacker testPairing d).isPPTOn.congr fun x => ?_
+        (fun _ => PMF.pure d11) d kzgSrsReaderAttacker n) ∧
+      (1 : ℝ≥0) / 11 ≤ Game.succProbability (qsdhGame testPairing d
+        (fun _ => PMF.pure d11) (kzgBindToQsdhAdversary kzgSrsReaderAttacker) n) := by
+  have hppt : kzgSrsReaderAttacker.IsPPT := by
+    refine computableInPolyTime_kzgSrsReaderAttacker.isPPTOn.congr fun x => ?_
     dsimp only [kzgSrsReaderAttacker]
     simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
   have heq : kzgEvalBindingGame testPairing (fun _ => PMF.pure d11) d
-        (kzgSrsReaderAttacker testPairing d) n =
+        kzgSrsReaderAttacker n =
       kzgEvalBindingGame testPairing (fun _ => PMF.pure d11) d
-        (kzgZeroTauAttacker testPairing d) n := by
+        (kzgZeroTauAttacker testPairing) n := by
     simp only [kzgEvalBindingGame]
     refine congrArg ((PMF.pure d11).bind) (funext fun desc => ?_)
     refine congrArg _ (funext fun τ => ?_)
+    have : Fact (1 < desc.val) := ⟨desc.property.one_lt⟩
     dsimp only [kzgSrsReaderAttacker, kzgZeroTauAttacker]
-    have hg0 : (KzgSingleSrs.setup testPairing desc (d n) τ).g0Pow 0 =
-        testPairing.G₀.generator desc := by
-      simp [KzgSingleSrs.setup]
-    simp only [hg0]
+    have hg0 : ((testPairing.G₀.powerTable desc (d n) τ).getD 0 []) =
+        testPairing.G₀.encode desc (testPairing.G₀.generator desc) := by
+      simp [PrimeOrderGroupFamily.powerTable]
+    rw [hg0]
+    have hval1 : ((ofBits (testPairing.G₀.encode desc (testPairing.G₀.generator desc)) : ℕ) :
+        ZMod desc.val) = testPairing.G₀.generator desc := by
+      simp [ZMod.val_one, ofBits]
+    rw [hval1]
   have hlow : (1 : ℝ≥0) / 11 ≤ Game.succProbability (kzgEvalBindingGame testPairing
-      (fun _ => PMF.pure d11) d (kzgSrsReaderAttacker testPairing d) n) := by
+      (fun _ => PMF.pure d11) d kzgSrsReaderAttacker n) := by
     rw [heq]
     simpa [d11] using succProbability_kzgZeroTauAttacker_ge testPairing d11 d n
-  exact ⟨hppt, isPPT_kzgBindToSdhAdversary hppt, hlow,
+  exact ⟨hppt, isPPT_kzgBindToQsdhAdversary hppt, hlow,
     hlow.trans (succProbability_kzgEvalBindingGame_le testPairing (fun _ => PMF.pure d11) d
-      (kzgSrsReaderAttacker testPairing d) n)⟩
-
-/-- Non-vacuity refutation for `PairingGroupFamily.AsymmetricTSDH` on `testPairing` with constant
-group `d11`. Referenced by the hardness-assumption inventory (`assumptions.md`). -/
-private theorem not_asymmetricTSDH_const_d11 (d : ℕ → ℕ) :
-    ¬ testPairing.AsymmetricTSDH (fun _ => PMF.pure d11) d :=
-  not_asymmetricTSDH_const_group testPairing d11 d
+      kzgSrsReaderAttacker n)⟩
 
 end ConcreteKzgTests
 

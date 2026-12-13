@@ -661,56 +661,12 @@ section BulletproofIPAConcreteSection
 
 namespace CslibFrontierTests.Crypto.BulletproofIPAConcrete
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.TreeSpecialSound
+  Cslib.Probability
 open Cslib.Crypto.Protocols.BulletproofIPA
 open NNReal
 
-local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
-local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
-
-/-- Concrete non-vacuity of challenge-square collisions over `ZMod 3`: `(ZMod 3)ˣ` has only `±1`,
-so any pair of unit challenges collides on squares with probability `1`. -/
-private theorem ipa_challengeCollision_zmod3_bound (n : ℕ) :
-    Game.succProbability (ipaChallengeCollisionGame (fun _ => ZMod 3) (fun _ => 2) n) = 1 := by
-  classical
-  have hsq : ∀ x : Fin 2 → (ZMod 3)ˣ, (x 0).val ^ 2 = (x 1).val ^ 2 := by decide
-  have hall : ipaChallengeCollisionGame (fun _ => ZMod 3) (fun _ => 2) n = PMF.pure true := by
-    simp only [ipaChallengeCollisionGame, Bind.bind, Pure.pure]
-    conv_lhs =>
-      arg 2; ext x
-      rw [decide_eq_true (⟨0, 1, by decide, hsq x⟩ :
-        ∃ i j : Fin 2, i ≠ j ∧ (x i).val ^ 2 = (x j).val ^ 2)]
-    exact PMF.bind_const _ (PMF.pure true)
-  rw [hall, Game.succProbability]
-  simp
-
-/-- Concrete `ZMod 7` square-collision check at `m = 2`: `ipaChallengeCollisionGame` wins with
-probability at most `2.choose 2 * 2 / (7 - 1) = 1 / 3`. -/
-private theorem ipa_challengeCollision_zmod7_bound (n : ℕ) :
-    Game.succProbability (ipaChallengeCollisionGame (fun _ => ZMod 7) (fun _ => 2) n) ≤
-      (1 : ℝ≥0) / 3 := by
-  have hbound := succProbability_ipaChallengeCollisionGame_le (fun _ => ZMod 7) (fun _ => 2) n
-  refine hbound.trans_eq ?_
-  have hcard : Fintype.card (ZMod 7) = 7 := ZMod.card 7
-  rw [hcard]
-  norm_num
-
-/-- Concrete `128`-bit (`|F n| ≥ 2^128 + 1`) challenge-collision bound for `m = 4`:
-`4.choose 2 * 2 / 2^128 = 12 / 2^128`. -/
-private theorem ipa_challengeCollision_128bit_bound (F : ℕ → Type) [∀ n, Field (F n)]
-    [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (hCard : ∀ n, 2 ^ 128 + 1 ≤ Fintype.card (F n)) (n : ℕ) :
-    Game.succProbability (ipaChallengeCollisionGame F (fun _ => 4) n) ≤
-      (12 : ℝ≥0) / (2 ^ 128 : ℕ) := by
-  have hbound := succProbability_ipaChallengeCollisionGame_le F (fun _ => 4) n
-  refine hbound.trans ?_
-  have hnum : ((Nat.choose 4 2 * 2 : ℕ) : ℝ≥0) = 12 := by
-    exact_mod_cast (by decide : Nat.choose 4 2 * 2 = 12)
-  have hden : ((2 ^ 128 : ℕ) : ℝ≥0) ≤ ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) := by
-    exact_mod_cast Nat.le_sub_one_of_lt (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (hCard n))
-  rw [hnum]
-  exact div_le_div_of_nonneg_left (by positivity) (by positivity) hden
 
 /-- Standard-basis IPA generators in `(Fin m → F) × (Fin m → F) × F`, satisfying
 `IsEmpty (DLRelation ...)` and non-surjectivity (`¬ HasIpaWitness ... (0, 0, 1)`). -/
@@ -729,11 +685,11 @@ private theorem isEmpty_dlRelation_stdIpaGens (F : Type) [Field F] (m : ℕ) :
     simpa [ipaBasisCommit, stdIpaGens, Prod.fst_sum, Finset.sum_apply, Pi.single_apply,
       Finset.sum_ite_eq'] using hi
   have hb0 : ∀ i, rel.coeffs.b i = 0 := fun i => by
-    have hi := congrFun (congrArg (fun p => p.2.1) hsum) i
+    have hi := congrFun (congrArg (fun p => Prod.fst (Prod.snd p)) hsum) i
     simpa [ipaBasisCommit, stdIpaGens, Prod.fst_sum, Prod.snd_sum, Finset.sum_apply,
       Pi.single_apply, Finset.sum_ite_eq'] using hi
   have hz0 : rel.coeffs.z = 0 := by
-    have hz := congrArg (fun p => p.2.2) hsum
+    have hz := congrArg (fun p => Prod.snd (Prod.snd p)) hsum
     simpa [ipaBasisCommit, stdIpaGens, Prod.snd_sum] using hz
   rcases rel.nontrivial with ⟨i, hi⟩ | ⟨i, hi⟩ | hz'
   · exact hi (ha0 i)
@@ -752,7 +708,7 @@ private theorem not_hasIpaWitness_stdIpaGens (F : Type) [Field F] (m : ℕ) :
   have hdot : dotProduct w.a w.b = 0 := by
     simp [dotProduct, ha0]
   have hz : dotProduct w.a w.b = (1 : F) := by
-    have hp := congrArg (fun p => p.2.2) hw
+    have hp := congrArg (fun p => Prod.snd (Prod.snd p)) hw
     simpa [ipaCommit, stdIpaGens, Prod.snd_sum] using hp
   exact one_ne_zero (hz.symm.trans hdot)
 
@@ -812,30 +768,14 @@ private theorem ipa_stdBasis_asymptotic (F : ℕ → Type) [∀ n, Field (F n)] 
     (fun n => stdIpaGens (F n) (2 ^ 4))
     (fun n => isEmpty_dlRelation_stdIpaGens (F n) (2 ^ 4)) hGrow
 
-private def gens11_0 : IPAGens (ZMod 11) (ZMod 11) 1 where
-  g _ := 1
-  h _ := 2
-  u := 3
-
 private def gens11_1 : IPAGens (ZMod 11) (ZMod 11) 2 where
   g := ![1, 2]
   h := ![3, 4]
   u := 1
 
-private def w11_0 : IPAWitness (ZMod 11) 1 where
-  a _ := 2
-  b _ := 5
-
 private def w11_1 : IPAWitness (ZMod 11) 2 where
   a := ![1, 3]
   b := ![2, 4]
-
-private noncomputable def honestProver11_0 :
-    IpaProver (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 0) where
-  State := fun _ => Unit
-  init := fun _ => PMF.pure ((), ipaCommit gens11_0 w11_0)
-  roundStep := fun _ _ _ => PMF.pure (⟨0, 0⟩, fun _ => ())
-  final := fun _ _ => PMF.pure (w11_0.a 0, w11_0.b 0)
 
 private noncomputable def honestProver11_1 :
     IpaProver (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 1) where
@@ -847,50 +787,22 @@ private noncomputable def honestProver11_1 :
     let wf := ipaFoldWitness (k := 0) w11_1 x
     PMF.pure (wf.a 0, wf.b 0)
 
-/-- Prime-order `ZMod 11` knowledge-extraction test at `k = 0`: `ipaWitnessExtractGame` equals
-`ipaAcceptGame` (`1`), while `ipaDLRelationGame` equals `0` despite nonempty `DLRelation`. -/
-private theorem ipa_primeOrder_zmod11_zero_rounds :
-    Game.succProbability (ipaAcceptGame (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 0)
-        (fun _ => gens11_0) honestProver11_0 0) = 1 ∧
-      Game.succProbability (ipaWitnessExtractGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-        (fun _ => 0) (fun _ => gens11_0) honestProver11_0 0) = 1 ∧
-      Game.succProbability (ipaDLRelationGame (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 0)
-        (fun _ => gens11_0) (ipaTreeExtractor (fun _ => gens11_0) honestProver11_0) 0) = 0 := by
-  have hacc : ipaAcceptGame (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 0)
-      (fun _ => gens11_0) honestProver11_0 0 = PMF.pure true := by
-    have heq : (⟨fun _ : Fin 1 => w11_0.a 0, fun _ : Fin 1 => w11_0.b 0⟩ : IPAWitness (ZMod 11) 1) =
-        w11_0 := by
-      ext i <;> fin_cases i <;> rfl
-    simp [ipaAcceptGame, honestProver11_0, runIpaRounds, heq]
-  have hwit := ipaWitnessExtractGame_zero_rounds (fun _ => ZMod 11) (fun _ => ZMod 11)
-    (fun _ => 0) (fun _ => gens11_0) honestProver11_0 (n := 0) rfl
-  have hdl := ipaDLRelationGame_treeExtractor_zero_rounds (fun _ => ZMod 11) (fun _ => ZMod 11)
-    (fun _ => 0) (fun _ => gens11_0) honestProver11_0 (n := 0) rfl
-  rw [hwit, hdl, hacc]
-  simp [Game.succProbability]
-
-/-- Prime-order `ZMod 11` knowledge-extraction test at `k = 1`: `honestProver11_1` accepts with
-probability `1` while `DLRelation` is nonempty, forcing the tree extractor's witness-or-relation
-sum into `[16 / 625, 1]` via `succProbability_ipaAcceptGame_le_treeErrorBound`. -/
+/-- Prime-order `ZMod 11` AFK22 tree-extraction test at `k = 1`: `honestProver11_1` accepts with
+probability `1` while `DLRelation` is nonempty, giving linear extraction lower bound `2 / 5` via
+`ipaTreeExtract_prob_ge_sum` and exact extraction probability `1` via
+`ipaTreeExtract_prob_ge_exact`. -/
 private theorem ipa_primeOrder_zmod11_one_round_accept_and_extract :
-    Game.succProbability (ipaAcceptGame (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 1)
-        (fun _ => gens11_1) honestProver11_1 0) = 1 ∧
-      (16 : ℝ≥0) / 625 ≤
-        Game.succProbability (ipaWitnessExtractGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-            (fun _ => 1) (fun _ => gens11_1) honestProver11_1 0) +
-          Game.succProbability (ipaDLRelationGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-            (fun _ => 1) (fun _ => gens11_1) (ipaTreeExtractor (fun _ => gens11_1) honestProver11_1)
-            0) ∧
-      Game.succProbability (ipaWitnessExtractGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-          (fun _ => 1) (fun _ => gens11_1) honestProver11_1 0) +
-        Game.succProbability (ipaDLRelationGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-          (fun _ => 1) (fun _ => gens11_1) (ipaTreeExtractor (fun _ => gens11_1) honestProver11_1)
-          0) ≤ 1 := by
-  have hacc : ipaAcceptGame (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 1)
-      (fun _ => gens11_1) honestProver11_1 0 = PMF.pure true := by
-    dsimp only [ipaAcceptGame, honestProver11_1, runIpaRounds, Bind.bind, Pure.pure]
-    rw [PMF.pure_bind]
-    dsimp only
+    let P := ipaProverToInteractive (honestProver11_1.roundStep 0) (honestProver11_1.final 0) 1 none
+    let inst := (gens11_1, ipaCommit gens11_1 w11_1)
+    P.acceptProb (ipaVerifyTree 1 inst.1 inst.2) = 1 ∧
+      (2 : ℝ) / 5 ≤ ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome)
+        true).toReal ∧
+      (1 : ℝ) ≤ ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome)
+        true).toReal := by
+  intro P inst
+  have hrun : runIpaRounds (honestProver11_1.roundStep 0) (honestProver11_1.final 0) 1 none
+      inst.1 inst.2 = PMF.pure true := by
+    dsimp only [honestProver11_1, runIpaRounds, inst, Bind.bind, Pure.pure]
     rw [PMF.pure_bind]
     refine (congrArg (PMF.uniformOfFintype (ZMod 11)ˣ).bind (funext fun x => ?_)).trans
       (PMF.bind_const _ (PMF.pure true))
@@ -899,36 +811,29 @@ private theorem ipa_primeOrder_zmod11_one_round_accept_and_extract :
     refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
     convert ipaCommit_fold (k := 0) gens11_1 w11_1 x using 2
     ext i <;> fin_cases i <;> rfl
-  have hprob : Game.succProbability (ipaAcceptGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-      (fun _ => 1) (fun _ => gens11_1) honestProver11_1 0) = 1 := by
-    rw [hacc, Game.succProbability]; simp
-  have htree := succProbability_ipaAcceptGame_le_treeErrorBound (fun _ => ZMod 11)
-    (fun _ => ZMod 11) (fun _ => 1) (fun _ => gens11_1) honestProver11_1 0
+  have hacc : P.acceptProb (ipaVerifyTree 1 inst.1 inst.2) = 1 :=
+    (acceptProb_ipaProverToInteractive (honestProver11_1.roundStep 0) (honestProver11_1.final 0) 1
+      (none : honestProver11_1.State 0) inst.1 inst.2).trans
+      (by rw [hrun, PMF.pure_apply_self, ENNReal.toReal_one])
+  have hsum := ipaTreeExtract_prob_ge_sum (ZMod 11) (ZMod 11) 1 inst P
+  have hexact := ipaTreeExtract_prob_ge_exact (ZMod 11) (ZMod 11) 1
+    (by rw [ZMod.card]; norm_num) inst P
   have hcard : Fintype.card (ZMod 11) = 11 := ZMod.card 11
-  rw [hprob, hcard] at htree
-  simp only [ipaTreeErrorBound, Function.iterate_one, ipaStepError] at htree
-  set s : ℝ≥0 :=
-    Game.succProbability (ipaWitnessExtractGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-        (fun _ => 1) (fun _ => gens11_1) honestProver11_1 0) +
-      Game.succProbability (ipaDLRelationGame (fun _ => ZMod 11) (fun _ => ZMod 11)
-        (fun _ => 1) (fun _ => gens11_1) (ipaTreeExtractor (fun _ => gens11_1) honestProver11_1)
-        0)
-  have hs_lower : (16 : ℝ≥0) / 625 ≤ s := by
-    rw [show ((11 - 1 : ℕ) : ℝ≥0) = 10 by norm_num,
-      show (6 : ℝ≥0) / 10 = (3 : ℝ≥0) / 5 by norm_num] at htree
-    have h1 : (2 : ℝ≥0) / 5 ≤ NNReal.sqrt (NNReal.sqrt s) := by
-      rw [show (1 : ℝ≥0) = (3 : ℝ≥0) / 5 + (2 : ℝ≥0) / 5 by norm_num] at htree
-      exact le_of_add_le_add_left htree
-    have h2 : (4 : ℝ≥0) / 25 ≤ NNReal.sqrt s := by
-      have hm := mul_self_le_mul_self (by positivity) h1
-      rw [NNReal.mul_self_sqrt] at hm
-      exact (by norm_num : ((4 : ℝ≥0) / 25) = ((2 : ℝ≥0) / 5) * ((2 : ℝ≥0) / 5)) ▸ hm
-    have hm2 := mul_self_le_mul_self (by positivity) h2
-    rw [NNReal.mul_self_sqrt] at hm2
-    exact (by norm_num : ((16 : ℝ≥0) / 625) = ((4 : ℝ≥0) / 25) * ((4 : ℝ≥0) / 25)) ▸ hm2
-  exact ⟨hprob, hs_lower,
-    succProbability_ipaWitnessExtractGame_add_dl_le_one (fun _ => ZMod 11) (fun _ => ZMod 11)
-      (fun _ => 1) (fun _ => gens11_1) honestProver11_1 0⟩
+  rw [hacc, hcard] at hsum
+  have hsum' : (2 : ℝ) / 5 ≤
+      ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome) true).toReal := by
+    have hnum : (1 : ℝ) - (6 * (1 : ℕ) : ℝ) / ((11 - 1 : ℕ) : ℝ) = 2 / 5 := by norm_num
+    linarith
+  have hκ : knowledgeErrorProd (ipaRounds (ZMod 11) (ZMod 11) 1) (List.replicate 1 7) = 3 / 5 := by
+    simp only [knowledgeErrorProd, retainProb, ipaRounds, List.replicate_succ, List.replicate_zero,
+      ipaRoundSpec, Fintype.card_units, hcard]
+    norm_num
+  rw [hacc, hκ] at hexact
+  have hexact' : (1 : ℝ) ≤
+      ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome) true).toReal := by
+    have hnum : ((1 : ℝ) - 3 / 5) / (1 - 3 / 5) = 1 := by norm_num
+    linarith
+  exact ⟨hacc, hsum', hexact'⟩
 
 /-- Cheating constant-leaf IPA prover on prime-order `ZMod 11` (`gens.g = ![0, 0], gens.u = 1`):
 `ipaExtractStep` MUST extract a `DLRelation` (never a `.witness`) on `x = ![1, 2, 3, 4]`. -/

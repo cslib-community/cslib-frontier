@@ -175,24 +175,21 @@ private theorem vdf_zero_rounds_zmod7 (prover : VdfProver (fun _ => (ZMod 7)ˣ) 
     (fun _ => 2) prover rfl, Game.succProbability]
   simp
 
-/-- Non-vacuity refutations in `(ZMod 7)ˣ` at `M = 2`: `-1` has order `2`, giving probability
-`≥ 1 / 2` for `vdfOrderTwoProver` and refuting both `SuccWithin` and `Indistinguishable`. -/
+/-- Genuine order-`2` non-vacuity refutations in `(ZMod 7)ˣ` for exponentially growing even
+challenge space `M n = 2 ^ (n + 1)`: `-1` has exact order `2`, giving probability `≥ 1 / 2` for
+`vdfOrderTwoProver` and refuting `Indistinguishable` even though `1 / M n` is negligible. -/
 private theorem vdf_orderTwo_zmod7_nonVacuity (n : ℕ) :
     (1 : ℝ≥0) / 2 ≤ Game.succProbability (vdfSoundnessGame (fun _ => (ZMod 7)ˣ)
-        (fun _ => 1) (fun _ => 2) (vdfOrderTwoProver (fun _ => (ZMod 7)ˣ) (fun _ => -1)) n) ∧
-      (¬ Game.SuccWithin (vdfSoundnessGame (fun _ => (ZMod 7)ˣ) (fun _ => 1) (fun _ => 2))
-          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3)) ∧
+        (fun _ => 1) (fun m => 2 ^ (m + 1))
+        (vdfOrderTwoProver (fun _ => (ZMod 7)ˣ) (fun _ => -1)) n) ∧
       (¬ Game.Indistinguishable
-          (vdfSoundnessGame (fun _ => (ZMod 7)ˣ) (fun _ => 1) (fun _ => 2))
-          (fun _ _ => PMF.pure false) (fun _ => True)) :=
-  ⟨succProbability_vdfOrderTwoProver_ge (fun _ => (ZMod 7)ˣ) (fun _ => -1)
-      (fun _ => by decide) (fun _ => by decide) n,
-    not_vdfProtocol_succWithin_orderTwo (fun _ => (ZMod 7)ˣ) (fun _ => -1)
-      (fun _ => by decide) (fun _ => by decide)
-      (fun _ (_ : Unit) _ => True) (n := n) (r := ()) trivial
-      (ε := fun _ _ => (1 : ℝ≥0) / 3) (by norm_num),
-    not_vdfProtocol_indistinguishable_orderTwo (fun _ => (ZMod 7)ˣ) (fun _ => -1)
-      (fun _ => by decide) (fun _ => by decide)⟩
+          (vdfSoundnessGame (fun _ => (ZMod 7)ˣ) (fun _ => 1) (fun m => 2 ^ (m + 1)))
+          (fun _ _ => PMF.pure false) (fun _ => True)) := by
+  have hEven : ∀ m, Even (2 ^ (m + 1)) := fun m => ⟨2 ^ m, by rw [pow_succ, mul_two]⟩
+  exact ⟨succProbability_vdfOrderTwoProver_ge (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1)) hEven
+      (fun _ => -1) (fun _ => by decide) (fun _ => by decide) n,
+    not_vdfProtocol_indistinguishable_orderTwo (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1)) hEven
+      (fun _ => -1) (fun _ => by decide) (fun _ => by decide)⟩
 
 /-- Unconditional asymptotic `32`-round Pietrzak VDF soundness from `NoSmallOrder (G n) (2 ^ n)`. -/
 private theorem vdf_asymptotic_recovery (G : ℕ → Type) [∀ n, CommGroup (G n)]
@@ -203,7 +200,8 @@ private theorem vdf_asymptotic_recovery (G : ℕ → Type) [∀ n, CommGroup (G 
   have hgeom : Negligible (fun n => (1 / 2 : ℝ≥0) ^ n) := negligible_geometric (by norm_num)
   have h32 : Negligible (fun n => (32 : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) := by
     simpa only [mul_comm, Nat.cast_ofNat] using
-      hgeom.polynomiallyBounded_mul (PolynomiallyBounded.const 32)
+      hgeom.polynomiallyBounded_mul (p := fun _ => 32)
+        ⟨1, Filter.eventually_atTop.mpr ⟨32, fun n hn => by simpa using hn⟩⟩
   refine negligible_of_le h32 fun n => ?_
   refine le_of_eq ?_
   rw [div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat, ← one_div, ← one_div_pow]

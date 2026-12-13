@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Init
+public import Cslib.Probability.PMF
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF.Expect
 
