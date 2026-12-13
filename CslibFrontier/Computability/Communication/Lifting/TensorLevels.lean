@@ -32,7 +32,7 @@ open Finset
 section Tensor
 
 /-- Tensor product of matrices with a common row and column index type. -/
-def tensorMatrix {ι V F : Type*} [Fintype ι] [CommSemiring F] (A : ι → Matrix V V F) :
+@[expose] def tensorMatrix {ι V F : Type*} [Fintype ι] [CommSemiring F] (A : ι → Matrix V V F) :
     Matrix (ι → V) (ι → V) F :=
   Matrix.of fun x y => ∏ i, A i (x i) (y i)
 

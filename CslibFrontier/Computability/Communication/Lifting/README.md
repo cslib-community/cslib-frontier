@@ -168,3 +168,37 @@ The surviving [probe columns](PromiseColumns.lean) have density at least
 $2^{-c}$. Since $2^{256}u^2/K\le u^4 2^{-4c}$, the hitting lemma realizes
 every outside string. Inside $I$ the smaller lookup bits are preserved by
 construction. The bit cost is at most $50\,000c+2J=50\,672c$.
+
+## All-field degree lifting with sixteen balanced addresses
+
+Let $d_{\mathbb F}(R)$ be the least possible maximum degree of multilinear
+polynomials over $\mathbb F$, one per answer, that vanish wherever the answer
+is invalid and sum pointwise to one. Allow every answer outside the promise.
+For every field and every finite answer set, [the partition theorem](SpacedRealDegree.lean)
+gives
+
+$$
+d_{\mathbb F}(R) \le 608136\,D_{\mathbb R}(R\circ B_{16}^m).
+$$
+
+For [clause search](../../../Logics/Propositional/CNF/IndexLifting.lean)
+this is Boolean-cube Nullstellensatz degree. Restricting Bob to balanced
+tables also gives the lower bound for unrestricted sixteen-entry tables.
+
+The key step is a [rank witness](SpacedRankGap.lean) on the **balanced eight**
+addresses produced by the simulation. In the [alternating tree](SpacedAlternatingTree.lean)
+a child at level $j$ has a sibling only if $j$ is divisible by four.
+Alice's blocks alternate between three positions (two children and their parent)
+and two positions (one child and its parent). Bob's blocks are unary.
+The two kinds of Alice blocks use disjoint addresses. Bob selects one position
+in one block and all or none of the other. This uses between one and four
+ones among five letters, so three spare letters always suffice to balance the table.
+
+There are $2^{H-\lceil j/4\rceil}$ vertices at level $j$ in the forest.
+Maximizing the [weighted tail](SpacedLevelCount.lean) with weight $(9/8)^K$
+gives a weight class whose upper tail at offset $a$ is at most $9(8/9)^a$
+times its size. Each monomial missing $d$ variables forces one of the two
+tensor weights to increase by at least $d/2$. Taking $a=6\lfloor d/12\rfloor$
+and using $(9/8)^6>2$ gives $2^{\lfloor d/12\rfloor}\le18L$ for $L$ leaves.
+For positive comparison depth $c$, use $L\le 2^{50672c}$ and absorb the rounding
+loss into $12(50672+6)c$. At depth zero a single answer works everywhere.

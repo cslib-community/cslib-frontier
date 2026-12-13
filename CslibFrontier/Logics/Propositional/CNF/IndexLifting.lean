@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
 public import CslibFrontier.Computability.Communication.Lifting.Multilinear
+public import CslibFrontier.Computability.Communication.Lifting.BalancedCorrelation
+import CslibFrontier.Computability.Communication.Lifting.SpacedRealDegree
 import CslibFrontier.Computability.Communication.Lifting.SubcubeSimulation
 import CslibFrontier.Computability.Communication.Lifting.RealDegree
 
@@ -86,6 +88,36 @@ theorem CNF.exists_partition_of_realIndexSearch (F : Type*) [Field F]
     rw [RealProtocol.run_map, hlabel _ (hp x y).1]
     exact (hp x y).2
   obtain ⟨e, hdeg, hsupp, hsum⟩ := exists_partition_of_real_protocol F r (p.map label) hm
+  rw [RealProtocol.depth_map] at hdeg
+  refine ⟨e, hdeg, fun z i hi => hsupp z i ?_, hsum⟩
+  simp only [r, hi, Bool.true_eq_false, not_false_eq_true]
+
+/-- A comparison protocol for balanced sixteen-address search gives a partition of unity on
+the Boolean cube over any field. Each summand is supported on assignments falsifying
+its clause. The degree bound refers to the multilinearized summands. -/
+theorem CNF.exists_partition_of_balanced16Search (F : Type*) [Field F]
+    [Fintype V] (φ : CNF V)
+    (p : RealProtocol (V → Fin 16) (V → BalancedTable (Fin 16)) (Clause V))
+    (hp : ∀ x y, p.run x y ∈ φ ∧ (p.run x y).eval (fun j => decide (x j ∈ (y j).val)) = false) :
+    ∃ e : Fin φ.length → Finset V → F,
+      (∀ i S, 608136 * p.depth < S.card → e i S = 0) ∧
+      (∀ z i, (φ.get i).eval z = true → evalMultilinear (e i) z = 0) ∧
+      ∀ z, (∑ i, evalMultilinear (e i) z) = 1 := by
+  classical
+  let t : BalancedTable (Fin 16) := ⟨{0,1,2,3,4,5,6,7}, by decide⟩
+  obtain ⟨i₀, _⟩ := List.mem_iff_get.mp (hp (fun _ => 0) (fun _ => t)).1
+  let label (c : Clause V) :=
+    if h : c ∈ φ then Classical.choose (List.mem_iff_get.mp h) else i₀
+  have hlabel (c : Clause V) (hc : c ∈ φ) : φ.get (label c) = c := by
+    rw [show label c = _ from dite_eq_left hc]
+    exact Classical.choose_spec (List.mem_iff_get.mp hc)
+  let r (z : V → Bool) (i : Fin φ.length) := (φ.get i).eval z = false
+  have hm (x : V → Fin 16) (y : V → BalancedTable (Fin 16)) :
+      r (fun j => decide (x j ∈ (y j).val)) ((p.map label).run x y) := by
+    unfold r
+    rw [RealProtocol.run_map, hlabel _ (hp x y).1]
+    exact (hp x y).2
+  obtain ⟨e, hdeg, hsupp, hsum⟩ := Spaced.exists_partition_of_real_protocol F r (p.map label) hm
   rw [RealProtocol.depth_map] at hdeg
   refine ⟨e, hdeg, fun z i hi => hsupp z i ?_, hsum⟩
   simp only [r, hi, Bool.true_eq_false, not_false_eq_true]
