@@ -10908,6 +10908,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.LowDegree.Series
 public import CslibFrontier.Computability.Complexity.Classes.UP.Machine
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 public import CslibFrontier.Probability.PlantedClique.Model
 public import CslibFrontier.Foundations.Data.Rat.Reconstruction
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialAgreement
