@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Max
-public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.List.Nodup
 
 /-!

@@ -86,7 +86,7 @@ private theorem dolevStrongStepOnce_preserve (i : P) (r : ℕ) (m : P → List (
 /-- Round-level invariants for `dolevStrongRound`: existing `extracted` values are preserved, the
 two-value `Nodup` cap is maintained, and for `r < t` the number of newly queued `toRelay` chains
 equals the growth of `extracted`. -/
-theorem dolevStrongRound_extracted_subset (i : P) (r : ℕ) (s : DolevStrongState P V)
+theorem dolevStrongRound_extracted_props (i : P) (r : ℕ) (s : DolevStrongState P V)
     (m : P → List (SignedChain P V))
     (hlen : s.extracted.length ≤ 2) (hnodup : s.extracted.Nodup) :
     (∀ v ∈ s.extracted, v ∈ (dolevStrongRound dealer t i r s m).extracted) ∧
@@ -181,11 +181,20 @@ theorem dolevStrongRound_mem_extracted {i : P} {r : ℕ} {s : DolevStrongState P
 `c.signers.length = r + 1`, then after `dolevStrongRound` either `c.value` is in `extracted` or
 `extracted` has reached its cap of `2` values. -/
 theorem dolevStrongRound_accept_or_full {i : P} {r : ℕ} {s : DolevStrongState P V}
-    {m : P → List (SignedChain P V)} (hlen : s.extracted.length ≤ 2) (hnodup : s.extracted.Nodup)
+    {m : P → List (SignedChain P V)} (hlen : s.extracted.length ≤ 2)
     {src : P} {c : SignedChain P V} (hc : c ∈ m src) (hd : c.signers.getLast? = some dealer)
     (hi : i ∉ c.signers) (hnd : c.signers.Nodup) (hcard : c.signers.length = r + 1) :
     c.value ∈ (dolevStrongRound dealer t i r s m).extracted ∨
       (dolevStrongRound dealer t i r s m).extracted.length = 2 := by
+  have step_len_le : ∀ st : DolevStrongState P V, st.extracted.length ≤ 2 →
+      (dolevStrongStepOnce dealer i r m st).extracted.length ≤ 2 := by
+    intro st hst
+    rcases stepOnce_spec dealer i r m st with ⟨heq, -⟩ | ⟨_, _, _, ⟨-, -, -, -, -, hlt⟩, heq⟩
+    · simpa [heq] using hst
+    · simp only [heq, List.length_cons]
+      omega
+  have hle : (dolevStrongRound dealer t i r s m).extracted.length ≤ 2 :=
+    step_len_le _ (step_len_le ⟨s.extracted, []⟩ hlen)
   -- A pass that ends below the cap without `c.value` found `c` eligible, so it grew by one.
   have grow : ∀ st, c.value ∉ (dolevStrongStepOnce dealer i r m st).extracted →
       (dolevStrongStepOnce dealer i r m st).extracted.length < 2 → c.value ∉ st.extracted ∧
@@ -196,7 +205,6 @@ theorem dolevStrongRound_accept_or_full {i : P} {r : ℕ} {s : DolevStrongState 
       exact absurd ⟨hd, hi, hnd, hcard, hnot, hlt⟩ (hnone src c hc)
     · rw [heq] at hnot ⊢
       exact ⟨fun h => hnot (List.mem_cons_of_mem _ h), rfl⟩
-  have hle := (dolevStrongRound_extracted_subset dealer t i r s m hlen hnodup).2.1
   dsimp only [dolevStrongRound] at hle ⊢
   by_contra hcontra
   rcases not_or.1 hcontra with ⟨hnot2, hne2⟩
@@ -255,7 +263,7 @@ theorem dolevStrong_state_extracted_props (F : Finset P)
       split_ifs <;> simp
     refine ⟨hinit.1, hinit.2, fun v hv => ?_⟩
     simpa only [dolevStrong_state_succ, Nat.zero_le, ↓reduceIte] using
-      (dolevStrongRound_extracted_subset dealer t i 0 _ _ hinit.1 hinit.2).1 v hv
+      (dolevStrongRound_extracted_props dealer t i 0 _ _ hinit.1 hinit.2).1 v hv
   | r + 1, i => by
     obtain ⟨hlen0, hnd0, -⟩ := dolevStrong_state_extracted_props F adv input r i
     obtain ⟨hlen, hnd⟩ :
@@ -264,13 +272,13 @@ theorem dolevStrong_state_extracted_props (F : Finset P)
       rw [dolevStrong_state_succ]
       split_ifs with hr
       · obtain ⟨-, hlen1, hnd1, -⟩ :=
-          dolevStrongRound_extracted_subset dealer t i r _ _ hlen0 hnd0
+          dolevStrongRound_extracted_props dealer t i r _ _ hlen0 hnd0
         exact ⟨hlen1, hnd1⟩
       · exact ⟨hlen0, hnd0⟩
     refine ⟨hlen, hnd, fun v hv => ?_⟩
     rw [dolevStrong_state_succ]
     split_ifs with hr1
-    · exact (dolevStrongRound_extracted_subset dealer t i (r + 1) _ _ hlen hnd).1 v hv
+    · exact (dolevStrongRound_extracted_props dealer t i (r + 1) _ _ hlen hnd).1 v hv
     · exact hv
 
 /-- Monotonicity of `extracted` in `dolevStrong` across rounds `r₁ ≤ r₂`. -/
@@ -310,17 +318,17 @@ theorem dolevStrong_state_dealer_extracted (F : Finset P)
     split_ifs with hr
     · have hno (m : P → List (SignedChain P V)) (st) :
           dolevStrongStepOnce dealer dealer r m st = st := by
-        rcases stepOnce_spec dealer dealer r m st with ⟨heq, -⟩ | ⟨_, _, _, ⟨hd, hnd, -⟩, _⟩
+        rcases stepOnce_spec dealer dealer r m st with ⟨heq, -⟩ | ⟨_, _, _, ⟨hd, hnotmem, -⟩, _⟩
         · exact heq
-        · exact absurd (List.mem_of_getLast? hd) hnd
+        · exact absurd (List.mem_of_getLast? hd) hnotmem
       simp [dolevStrongRound, hno, hext]
     · exact hext
 
-/-- Unified invariant on every chain queued in `toRelay` at step `r ≤ t`: `c` is rooted at
+/-- Unified invariant on every chain queued in `toRelay` at step `r`: `c` is rooted at
 `dealer`, includes `j`, has `Nodup` signers of exact length `r + 1`, carries a value already in
 `j`'s `extracted` list, and every signer `k ≠ j` appeared on a chain received by `j` at `< r`. -/
 theorem dolevStrong_toRelay_props (F : Finset P) (adv : ℕ → P → P → List (SignedChain P V))
-    (input : V) {r : ℕ} (hr : r ≤ t) {j : P} {c : SignedChain P V}
+    (input : V) {r : ℕ} {j : P} {c : SignedChain P V}
     (hc : c ∈ ((dolevStrong P V dealer v₀ t).state F adv input r j).toRelay) :
     c.signers.getLast? = some dealer ∧ j ∈ c.signers ∧ c.signers.Nodup ∧
       c.signers.length = r + 1 ∧
@@ -334,27 +342,30 @@ theorem dolevStrong_toRelay_props (F : Finset P) (adv : ℕ → P → P → List
     rw [dolevStrong_state_zero] at hc ⊢
     rcases eq_or_ne j dealer with rfl | hjd <;> simp_all
   | succ m =>
-    rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input (by omega) j] at hc ⊢
-    obtain ⟨_, hv, src, c₀, hc₀, hd, hj0, hnd, hlen, rfl⟩ := mem_round_toRelay dealer t hc
-    have hlast : (j :: c₀.signers).getLast? = some dealer := by
-      rcases hcs : c₀.signers with _ | ⟨a, rest⟩
-      · simp [hcs] at hd
-      · simpa only [hcs, List.getLast?_cons_cons] using hd
-    refine ⟨hlast, List.mem_cons_self, List.nodup_cons.2 ⟨hj0, hnd⟩,
-      by simp only [List.length_cons, hlen], hv, fun k hk hkne => ?_⟩
-    rcases List.mem_cons.1 hk with rfl | hk0
-    · exact absurd rfl hkne
-    · exact ⟨m, Nat.lt_succ_self m, src, c₀, hc₀, rfl, hk0⟩
+    by_cases hm : m ≤ t
+    · rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input hm j] at hc ⊢
+      obtain ⟨_, hv, src, c₀, hc₀, hd, hj0, hnd, hlen, rfl⟩ := mem_round_toRelay dealer t hc
+      have hlast : (j :: c₀.signers).getLast? = some dealer := by
+        rcases hcs : c₀.signers with _ | ⟨a, rest⟩
+        · simp [hcs] at hd
+        · simpa only [hcs, List.getLast?_cons_cons] using hd
+      refine ⟨hlast, List.mem_cons_self, List.nodup_cons.2 ⟨hj0, hnd⟩,
+        by simp only [List.length_cons, hlen], hv, fun k hk hkne => ?_⟩
+      rcases List.mem_cons.1 hk with rfl | hk0
+      · exact absurd rfl hkne
+      · exact ⟨m, Nat.lt_succ_self m, src, c₀, hc₀, rfl, hk0⟩
+    · exfalso
+      rw [dolevStrong_state_freeze_after_succ dealer v₀ t F adv input j (by omega),
+        dolevStrong_state_succ_of_le dealer v₀ t F adv input le_rfl j] at hc
+      exact absurd (mem_round_toRelay dealer t hc).1 (Nat.lt_irrefl t)
 
 /-- Every chain emitted by `(dolevStrong P V dealer v₀ t).send` occurs during an active step
 `r ≤ t`, lies in `toRelay`, and excludes recipient `dst` from `c.signers`. -/
-theorem dolevStrong_mem_toRelay_of_send {F : Finset P} {adv : ℕ → P → P → List (SignedChain P V)}
-    {input : V} {r : ℕ} {j dst : P} {c : SignedChain P V}
-    (hc : c ∈ (dolevStrong P V dealer v₀ t).send r j
-      ((dolevStrong P V dealer v₀ t).state F adv input r j) dst) :
-    r ≤ t ∧ c ∈ ((dolevStrong P V dealer v₀ t).state F adv input r j).toRelay ∧
-      dst ∉ c.signers := by
-  by_cases hr : r ≤ t <;> simp_all [dolevStrong_send]
+theorem dolevStrong_mem_toRelay_of_send {s : DolevStrongState P V} {r : ℕ} {j dst : P}
+    {c : SignedChain P V} :
+    c ∈ (dolevStrong P V dealer v₀ t).send r j s dst ↔
+      r ≤ t ∧ c ∈ s.toRelay ∧ dst ∉ c.signers := by
+  by_cases hr : r ≤ t <;> simp [dolevStrong_send, hr]
 
 /-- **Emitted chain structure** ([Dolev and Strong][DolevStrong1983], §4, Theorem 3, pp. 662–663):
 every chain `c` emitted by `dolevStrong` from `j` to `dst` at step `r` is rooted at `dealer`,
@@ -365,15 +376,15 @@ theorem dolevStrong_send_chain_props (F : Finset P) (adv : ℕ → P → P → L
       ((dolevStrong P V dealer v₀ t).state F adv input r j) dst) :
     c.signers.getLast? = some dealer ∧ j ∈ c.signers ∧ dst ∉ c.signers ∧ c.signers.Nodup ∧
       c.signers.length = r + 1 ∧ c.signers.length ≤ t + 1 := by
-  obtain ⟨hr, hc_rel, hdst⟩ := dolevStrong_mem_toRelay_of_send dealer v₀ t hc
-  obtain ⟨hd, hj, hnd, hlen, -, -⟩ := dolevStrong_toRelay_props dealer v₀ t F adv input hr hc_rel
+  obtain ⟨hr, hc_rel, hdst⟩ := (dolevStrong_mem_toRelay_of_send dealer v₀ t).mp hc
+  obtain ⟨hd, hj, hnd, hlen, -, -⟩ := dolevStrong_toRelay_props dealer v₀ t F adv input hc_rel
   exact ⟨hd, hj, hdst, hnd, hlen, by omega⟩
 
 /-- Honest transitions of `dolevStrong` satisfy `AuthProtocol.WellSigned`. -/
 theorem dolevStrong_wellSigned : (dolevStrong P V dealer v₀ t).WellSigned := by
   intro F adv input r j dst c hc k hk hk_ne
-  obtain ⟨hr, hc_rel, -⟩ := dolevStrong_mem_toRelay_of_send dealer v₀ t hc
-  exact (dolevStrong_toRelay_props dealer v₀ t F adv input hr hc_rel).2.2.2.2.2 k hk hk_ne
+  obtain ⟨-, hc_rel, -⟩ := (dolevStrong_mem_toRelay_of_send dealer v₀ t).mp hc
+  exact (dolevStrong_toRelay_props dealer v₀ t F adv input hc_rel).2.2.2.2.2 k hk hk_ne
 
 end DolevStrongProofs
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Model
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Invariants
+public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -105,7 +106,7 @@ private theorem toRelay_reaches_all {F : Finset P} {adv : ℕ → P → P → Li
     {q : P} (hq : q ∉ F) :
     c.value ∈ ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) q).extracted ∨
       ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) q).extracted.length = 2 := by
-  obtain ⟨hd, -, hnd, hlen, hv_j, hprev⟩ := dolevStrong_toRelay_props dealer v₀ t F adv input hr hc
+  obtain ⟨hd, -, hnd, hlen, hv_j, hprev⟩ := dolevStrong_toRelay_props dealer v₀ t F adv input hc
   by_cases hqc : q ∈ c.signers
   · by_cases hqj : q = j
     · subst hqj
@@ -114,18 +115,18 @@ private theorem toRelay_reaches_all {F : Finset P} {adv : ℕ → P → P → Li
       obtain ⟨r', -, dst', c', hc', hval', -⟩ :=
         hunf.exists_send_of_mem_signers (dolevStrong_wellSigned dealer v₀ t) r₁ src j c₀ hc₀
           q hq₀ hq
-      obtain ⟨hr't, hc'_rel, -⟩ := dolevStrong_mem_toRelay_of_send dealer v₀ t hc'
-      have hv' := (dolevStrong_toRelay_props dealer v₀ t F adv input hr't hc'_rel).2.2.2.2.1
+      obtain ⟨hr't, hc'_rel, -⟩ := (dolevStrong_mem_toRelay_of_send dealer v₀ t).mp hc'
+      obtain ⟨-, -, -, -, hv', -⟩ := dolevStrong_toRelay_props dealer v₀ t F adv input hc'_rel
       rw [← hval₀, ← hval']
       exact Or.inl (dolevStrong_extracted_mono dealer v₀ t F adv input q (by omega) hv')
   · have hcq : c ∈ (dolevStrong P V dealer v₀ t).receivedAt F adv input r j q := by
       simp only [AuthProtocol.receivedAt, AuthProtocol.selectMsg, hj, ↓reduceIte, dolevStrong, hr,
         List.mem_filter]
       exact ⟨hc, decide_eq_true hqc⟩
-    obtain ⟨hlen_r, hnd_r, -⟩ := dolevStrong_state_extracted_props dealer v₀ t F adv input r q
+    obtain ⟨hlen_r, -⟩ := dolevStrong_state_extracted_props dealer v₀ t F adv input r q
     have hstep := dolevStrongRound_accept_or_full dealer t
       (m := fun src => (dolevStrong P V dealer v₀ t).receivedAt F adv input r src q)
-      hlen_r hnd_r (src := j) hcq hd hqc hnd hlen
+      hlen_r (src := j) hcq hd hqc hnd hlen
     rw [← dolevStrong_state_succ_of_le dealer v₀ t F adv input hr q] at hstep
     rcases hstep with hv | hfull
     · exact Or.inl (dolevStrong_extracted_mono dealer v₀ t F adv input q (by omega) hv)
@@ -180,7 +181,7 @@ private theorem extracted_propagates {F : Finset P} (hF : F.card ≤ t)
     obtain ⟨r', -, dst', c', hc', hval, -⟩ :=
       hunf.exists_send_of_mem_signers (dolevStrong_wellSigned dealer v₀ t) t src p c₀ hc₀ k
         (List.mem_toFinset.1 hk_mem) hkF
-    obtain ⟨hr't, hc'_rel, -⟩ := dolevStrong_mem_toRelay_of_send dealer v₀ t hc'
+    obtain ⟨hr't, hc'_rel, -⟩ := (dolevStrong_mem_toRelay_of_send dealer v₀ t).mp hc'
     rw [← hval]
     exact toRelay_reaches_all dealer v₀ t hunf hr't hkF hc'_rel hqF
 
@@ -234,8 +235,8 @@ private theorem validity_dolevStrong_at_succ {F : Finset P} (hd : dealer ∉ F)
     obtain ⟨r', -, dst', c', hc', hval, -⟩ :=
       hunf.exists_send_of_mem_signers (dolevStrong_wellSigned dealer v₀ t) r src i c₀ hc₀
         dealer (List.mem_of_getLast? hd_last) hd
-    obtain ⟨hr't, hc'_rel, -⟩ := dolevStrong_mem_toRelay_of_send dealer v₀ t hc'
-    have hv' := (dolevStrong_toRelay_props dealer v₀ t F adv input hr't hc'_rel).2.2.2.2.1
+    obtain ⟨-, hc'_rel, -⟩ := (dolevStrong_mem_toRelay_of_send dealer v₀ t).mp hc'
+    obtain ⟨-, -, -, -, hv', -⟩ := dolevStrong_toRelay_props dealer v₀ t F adv input hc'_rel
     rw [dolevStrong_state_dealer_extracted dealer v₀ t F adv input r', List.mem_singleton] at hv'
     exact hval.symm.trans hv'
   -- And `dealer` queues `⟨input, [dealer]⟩` in round `1` (`r = 0`), so `i` extracts `input`.
@@ -291,7 +292,7 @@ private theorem sum_toRelay_length_prefix (F : Finset P)
   | m + 1, hm1 => by
     rw [Finset.sum_range_succ, sum_toRelay_length_prefix F adv input i m (by omega)]
     obtain ⟨hlen_m, hnd_m, -⟩ := dolevStrong_state_extracted_props dealer v₀ t F adv input m i
-    have htele := (dolevStrongRound_extracted_subset dealer t i m
+    have htele := (dolevStrongRound_extracted_props dealer t i m
       ((dolevStrong P V dealer v₀ t).state F adv input m i)
       (fun src => (dolevStrong P V dealer v₀ t).receivedAt F adv input m src i)
       hlen_m hnd_m).2.2.2 (by omega)
@@ -314,7 +315,7 @@ private theorem send_self_eq_nil (F : Finset P) (adv : ℕ → P → P → List 
   dsimp only [dolevStrong]
   split_ifs with hr
   · exact List.filter_eq_nil_iff.2 fun c hc => by
-      simp [(dolevStrong_toRelay_props dealer v₀ t F adv input hr hc).2.1]
+      simp [(dolevStrong_toRelay_props dealer v₀ t F adv input hc).2.1]
   · rfl
 
 /-- **Per-edge relay bound** ([Dolev and Strong][DolevStrong1983], §4, Theorem 3, p. 663): across
@@ -337,7 +338,7 @@ theorem dolevStrong_sum_send_length_le_two (F : Finset P)
         Finset.sum_le_sum fun r hr => by
           simp only [dolevStrong, Nat.lt_succ_iff.1 (Finset.mem_range.1 hr), ↓reduceIte]
           exact List.length_filter_le _ _
-    _ ≤ 2 := (sum_toRelay_length_prefix dealer v₀ t F adv input i t le_rfl).trans_le
+    _ ≤ 2 := (dolevStrong_sum_toRelay_length_eq dealer v₀ t F adv input i).trans_le
         (dolevStrong_state_extracted_props dealer v₀ t F adv input t i).1
 
 /-- **Polynomial communication complexity** ([Dolev and Strong][DolevStrong1983], §4, Theorem 3,
