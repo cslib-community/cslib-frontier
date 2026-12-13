@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NoiseBudget
-public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
 /-!
@@ -64,8 +64,8 @@ Laplace transform of `LTISystem` kernels; together they would prove it.
 ## Main definitions
 
 * `Cslib.Electrical.logUpper`, `Cslib.Electrical.chainOk`, `Cslib.Electrical.powInt`,
-  `Cslib.Electrical.envInt`, `Cslib.Electrical.BandIntegral`, `BandIntegral.ok`,
-  `BandIntegral.bound`.
+  `Cslib.Electrical.envInt`, `Cslib.Electrical.BandIntegral`, `BandIntegral.band`,
+  `BandIntegral.ok`, `BandIntegral.bound`, `Cslib.Electrical.bandsOk`.
 
 ## Main results
 
@@ -116,7 +116,6 @@ theorem log_div_le_logUpper : ∀ {a : ℚ} {chain : List ℚ} {hi : ℚ}, chain
     obtain ⟨ha, rfl⟩ := h
     simp [logUpper, div_self (by exact_mod_cast ha.ne' : (a : ℝ) ≠ 0)]
   | a, b :: rest, hi, h => by
-    have hb := chainOk_bounds h
     simp only [chainOk, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨ha, hab⟩, h⟩ := h
     obtain ⟨hb0, hbhi⟩ := chainOk_bounds h
@@ -127,8 +126,7 @@ theorem log_div_le_logUpper : ∀ {a : ℚ} {chain : List ℚ} {hi : ℚ}, chain
     have h1 := log_le_half_sub_inv (t := (b : ℝ) / a) (by
       rw [one_le_div ha']; exact_mod_cast hab)
     rw [e, Real.log_mul (by positivity) (by positivity), logUpper, inv_div] at *
-    push_cast
-    linarith [log_div_le_logUpper h]
+    cast_linarith [log_div_le_logUpper h]
 
 /-! ### Integrals of envelope terms -/
 
@@ -240,19 +238,46 @@ end BandIntegral
 
 variable {m : ℕ} {src : Fin m → ShapedSource} {k₁ k₂ : ℚ}
 
+/-- Pointwise bound on `(b.lo, b.hi]` from transfer-function agreement on that interval alone. -/
+private theorem portPSD_le_shapedEnvelope_on {b : BandIntegral m} (hlo : (0 : ℝ) < b.lo)
+    (hup : ∀ k, (src k).upperOk b.band k₁ k₂ (b.upper k) = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, f ∈ Ioc (b.lo : ℝ) b.hi →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
+    {x : ℝ} (hx : x ∈ Ioc (b.lo : ℝ) b.hi) :
+    portPSD H S x ≤ shapedEnvelope src b.upper x := by
+  have hxm : b.band.Mem x :=
+    FreqBand.mem_of_nonneg (hlo.trans hx.1).le hx.1.le (by simpa [BandIntegral.band] using hx.2)
+  let H' : Fin m → ℂ → ℂ := fun k z =>
+    if z = ((2 * Real.pi * x : ℝ) : ℂ) * Complex.I then H k z else (src k).tf.eval κ z
+  have hH' : ∀ k f, b.band.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H' k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) := fun k f _ hden => by
+    dsimp only [H']
+    split_ifs with heq
+    · have hfx : f = x := mul_left_cancel₀ (by positivity : (2 * Real.pi : ℝ) ≠ 0)
+        (Complex.ofReal_inj.1 (mul_right_cancel₀ Complex.I_ne_zero heq))
+      exact hH k f (hfx ▸ hx) hden
+    · rfl
+  simpa [portPSD, H'] using portPSD_le_shapedEnvelope hup hS hκ hH' hxm
+
 /-- **The integrated noise of a band.** If the checks of the band `[lo, hi]` accept, then for
 every parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
-family of transfer functions that agree with the sources' `ParamTF`s at `κ` on the band wherever
-their denominators do not vanish, a port density that is a.e.-strongly measurable is
+family of transfer functions that agree with the sources' `ParamTF`s at `κ` on `(lo, hi]` wherever
+their denominators do not vanish, a port density that is a.e.-strongly measurable on `(lo, hi]` is
 integrable on `[lo, hi]` and `∫_lo^hi portPSD H S ≤ bound`. -/
 theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
     {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
     {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, b.band.Mem f →
+    (hH : ∀ k f, f ∈ Ioc (b.lo : ℝ) b.hi →
       sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
       H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
         (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
-    (hm : AEStronglyMeasurable (portPSD H S) volume) :
+    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (uIoc (b.lo : ℝ) b.hi))) :
     IntervalIntegrable (portPSD H S) volume b.lo b.hi ∧
       ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤ b.bound src := by
   simp only [BandIntegral.ok, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
@@ -261,10 +286,6 @@ theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
   obtain ⟨hlo, hle⟩ := chainOk_bounds hch
   have hlo' : (0 : ℝ) < b.lo := by exact_mod_cast hlo
   have hle' : (b.lo : ℝ) ≤ b.hi := by exact_mod_cast hle
-  have hmem : ∀ x ∈ Icc (b.lo : ℝ) b.hi, b.band.Mem x := fun x hx =>
-    FreqBand.mem_of_nonneg (hlo'.le.trans hx.1) hx.1 fun c hc => by
-      simp only [BandIntegral.band, Option.mem_def, Option.some.injEq] at hc
-      exact hc ▸ hx.2
   -- the certified envelope, as a sum of terms `γ_k² x⁰ E_k (x)` on the band
   have hE : ∀ x ∈ uIcc (b.lo : ℝ) b.hi, shapedEnvelope src b.upper x =
       ∑ k, ((b.upper k).gainSq : ℝ) * ((x ^ 0)⁻¹ * envVal ((src k).coeffs (b.upper k)) x) := by
@@ -281,24 +302,26 @@ theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
       fun x hx => (hE x (uIoc_subset_uIcc hx)).symm)
   have hP0 : ∀ x, 0 ≤ portPSD H S x := fun x =>
     Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
-  have hPE : ∀ x ∈ Icc (b.lo : ℝ) b.hi, portPSD H S x ≤ shapedEnvelope src b.upper x :=
-    fun x hx => portPSD_le_shapedEnvelope hup hS hκ hH (hmem x hx)
-  have hPi : IntervalIntegrable (portPSD H S) volume b.lo b.hi := by
-    refine hEi.mono_fun' hm.restrict (ae_restrict_of_forall_mem measurableSet_uIoc fun x hx => ?_)
-    rw [uIoc_of_le hle'] at hx
-    change ‖portPSD H S x‖ ≤ _
-    rw [Real.norm_of_nonneg (hP0 x)]
-    exact hPE x (Ioc_subset_Icc_self hx)
-  refine ⟨hPi, (intervalIntegral.integral_mono_on hle' hPi hEi hPE).trans ?_⟩
+  have hPE : ∀ x ∈ Ioc (b.lo : ℝ) b.hi, portPSD H S x ≤ shapedEnvelope src b.upper x :=
+    fun _ hx => portPSD_le_shapedEnvelope_on hlo' hup hS hκ hH hx
+  have hPi : IntervalIntegrable (portPSD H S) volume b.lo b.hi :=
+    hEi.mono_fun' hm (ae_restrict_of_forall_mem measurableSet_uIoc fun x hx => by
+      rw [uIoc_of_le hle'] at hx
+      simpa [Real.norm_of_nonneg (hP0 x)] using hPE x hx)
+  have hmono : ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤
+      ∫ f in (b.lo : ℝ)..b.hi, shapedEnvelope src b.upper f :=
+    intervalIntegral.integral_mono_ae_restrict hle' hPi hEi
+      (by rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+          exact ae_restrict_of_forall_mem measurableSet_Ioc hPE)
+  refine ⟨hPi, hmono.trans ?_⟩
   rw [intervalIntegral.integral_congr hE, intervalIntegral.integral_finsetSum fun k _ => hti k,
     BandIntegral.bound, List.sum_ofFn, Rat.cast_sum]
   refine Finset.sum_le_sum fun k _ => ?_
   obtain ⟨h0, p, -, hc, -, he, -⟩ := ShapedSource.upperOk_spec (hup k)
-  have he' := he
-  simp only [envOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at he'
+  simp only [envOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at he
   rw [intervalIntegral.integral_const_mul, Rat.cast_mul, hc]
   exact mul_le_mul_of_nonneg_left (integral_envVal_le hlo hle (log_div_le_logUpper hch)
-    he'.1 0) h0
+    he.1 0) h0
 
 /-- Consecutive bands from `a` to `c`: the first starts at `a`, each starts where the previous
 ends, the last ends at `c`, and each band passes `BandIntegral.ok`. -/
@@ -307,27 +330,55 @@ ends, the last ends at `c`, and each band passes `BandIntegral.ok`. -/
   | a, [], c => decide (a = c)
   | a, b :: bs, c => decide (b.lo = a) && b.ok src k₁ k₂ && bandsOk src k₁ k₂ b.hi bs c
 
+/-- An accepted list of consecutive bands from `a` to `c` satisfies `a ≤ c`. -/
+private theorem bandsOk_le : ∀ {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ},
+    bandsOk src k₁ k₂ a bs c = true → a ≤ c
+  | a, [], c, h => by
+    simp only [bandsOk, decide_eq_true_eq] at h
+    exact h.le
+  | a, b :: bs, c, h => by
+    simp only [bandsOk, BandIntegral.ok, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨rfl, hch, -⟩, htl⟩ := h
+    exact (chainOk_bounds hch).2.trans (bandsOk_le htl)
+
 /-- **The integrated noise over consecutive bands.** If `bandsOk` accepts the bands from `a` to
-`c`, then (with the hypotheses of `integral_portPSD_le`) the port density is integrable on
-`[a, c]` and `∫_a^c portPSD H S` is at most the sum of the bands' bounds. -/
-theorem integral_portPSD_le_sum {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ}
-    (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+`c`, then (with the hypotheses of `integral_portPSD_le` scoped to `(a, c]`) the port density is
+integrable on `[a, c]` and `∫_a^c portPSD H S` is at most the sum of the bands' bounds. -/
+theorem integral_portPSD_le_sum {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ}
+    (h : bandsOk src k₁ k₂ a bs c = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, f ∈ Ioc (a : ℝ) c →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
       H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
         (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
-    (hm : AEStronglyMeasurable (portPSD H S) volume) :
-    ∀ {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ}, bandsOk src k₁ k₂ a bs c = true →
-      IntervalIntegrable (portPSD H S) volume a c ∧
-        ∫ f in (a : ℝ)..c, portPSD H S f ≤ (bs.map (BandIntegral.bound src)).sum
-  | a, [], c, h => by
+    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (uIoc (a : ℝ) c))) :
+    IntervalIntegrable (portPSD H S) volume a c ∧
+      ∫ f in (a : ℝ)..c, portPSD H S f ≤ (bs.map (BandIntegral.bound src)).sum := by
+  induction bs generalizing a with
+  | nil =>
     simp only [bandsOk, decide_eq_true_eq] at h
     subst h
     simp
-  | a, b :: bs, c, h => by
+  | cons b bs ih =>
     simp only [bandsOk, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨rfl, hb⟩, h⟩ := h
-    obtain ⟨hi₁, hb₁⟩ := integral_portPSD_le hb hS hκ (fun k f _ => hH k f) hm
-    obtain ⟨hi₂, hb₂⟩ := integral_portPSD_le_sum hS hκ hH hm h
+    obtain ⟨⟨rfl, hb⟩, htl⟩ := h
+    have hch : chainOk b.lo b.chain b.hi = true := by
+      simp only [BandIntegral.ok, Bool.and_eq_true] at hb
+      exact hb.1
+    have hlo_le : (b.lo : ℝ) ≤ b.hi := by exact_mod_cast (chainOk_bounds hch).2
+    have hhi_le : (b.hi : ℝ) ≤ c := by exact_mod_cast bandsOk_le htl
+    have hsub₁ : Ioc (b.lo : ℝ) b.hi ⊆ Ioc (b.lo : ℝ) c := Ioc_subset_Ioc_right hhi_le
+    have hsub₂ : Ioc (b.hi : ℝ) c ⊆ Ioc (b.lo : ℝ) c := Ioc_subset_Ioc_left hlo_le
+    have hu₁ : uIoc (b.lo : ℝ) b.hi ⊆ uIoc (b.lo : ℝ) c := by
+      rw [uIoc_of_le hlo_le, uIoc_of_le (hlo_le.trans hhi_le)]
+      exact hsub₁
+    have hu₂ : uIoc (b.hi : ℝ) c ⊆ uIoc (b.lo : ℝ) c := by
+      rw [uIoc_of_le hhi_le, uIoc_of_le (hlo_le.trans hhi_le)]
+      exact hsub₂
+    obtain ⟨hi₁, hb₁⟩ := integral_portPSD_le hb hS hκ (fun k f hf => hH k f (hsub₁ hf))
+      (hm.mono_set hu₁)
+    obtain ⟨hi₂, hb₂⟩ := ih htl (fun k f hf => hH k f (hsub₂ hf)) (hm.mono_set hu₂)
     refine ⟨hi₁.trans hi₂, ?_⟩
     rw [← intervalIntegral.integral_add_adjacent_intervals hi₁ hi₂, List.map_cons,
       List.sum_cons, Rat.cast_add]

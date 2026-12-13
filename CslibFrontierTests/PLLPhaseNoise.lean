@@ -7,8 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests: phase-noise budget of the charge-pump PLL over its loop-gain box)
 
--- `CslibFrontierTests.PLLGainBox` has no public section: this reads its `nL` and `χL`.
-import all CslibFrontierTests.PLLGainBox
+import CslibFrontierTests.PLLGainBox
 import CslibFrontier.Languages.Electrical.IntegratedNoise
 
 /-! # Phase-noise budget of the charge-pump PLL over its loop-gain box
@@ -22,14 +21,15 @@ second-order loop of `CslibFrontierTests.PLLGainBox` (#9894), for every loop gai
 
 Phase noise is a one-sided density of the phase, in `rad² / Hz`; a single-sideband phase noise
 `L (f)` in `dBc / Hz` is half of it, and the RMS phase error over `[a, b]` is
-`σ_φ = √(∫_a^b S_φ) = √(2 ∫_a^b L)` radians (Banerjee, *PLL Performance, Simulation, and
-Design*, 5th ed., Eq. 26.14, p. 228, as cited in #11254; not re-checked here). The budget below is
-about `S_φ`: its limits are `2 L` for the masks in `dBc / Hz`.
+`σ_φ = √(∫_a^b S_φ) = √(2 ∫_a^b L)` radians ([Banerjee2017], Eq. 26.14, p. 228, as cited in
+#11254; not re-checked here). The budget below is about `S_φ`: its limits are `2 L` for the masks
+in `dBc / Hz`.
 
 * **Reference and PFD noise**, referred to the phase-detector input, reaches the VCO output
-  through `N H_κ`, with `H_κ = κ L₀ / (1 + κ L₀)` (`pllClosed`) and `N = 39200` (Banerjee
-  Table 12.1, p. 88, as cited in #11254): `refTF = N κ n / (χ + κ n)`. Its declared envelope is
-  flat plus flicker, `S_ref ≤ 10⁻¹⁹ + 10⁻¹⁶ / f` (a `1 kHz` flicker corner).
+  through `N H_κ`, with `H_κ = κ L₀ / (1 + κ L₀)` (`pllH`, certified by `pllClosed`) and
+  `N = 39200` ([Banerjee2017], Table 12.1, p. 88, as cited in #11254):
+  `refTF = N κ n / (χ + κ n)`. Its declared envelope is flat plus flicker,
+  `S_ref ≤ 10⁻¹⁹ + 10⁻¹⁶ / f` (a `1 kHz` flicker corner).
 * **VCO noise** reaches the output through `1 - H_κ = χ / (χ + κ n)` (`vcoTF`). Its declared
   envelope has the three regions of an oscillator, `S_vco ≤ 10⁻¹⁶ + 0.1 / f² + 1000 / f³`
   (a floor at `10⁻¹⁶`, `10⁻¹³` at `1 MHz` offset, and a `10 kHz` flicker corner).
@@ -52,8 +52,19 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.PLLPhaseNoise
 
-open Set MeasureTheory Cslib.LinearAlgebra Cslib.RealRoot Cslib.Electrical
-open CslibFrontierTests.PLLGainBox
+open Set MeasureTheory Polynomial Cslib.LinearAlgebra Cslib.RealRoot Cslib.Electrical
+open CslibFrontierTests.MarginCertificate CslibFrontierTests.PLLGainBox
+
+/-- The closed-loop jitter transfer `H_κ(s) = κ L₀(s) / (1 + κ L₀(s))` of
+`CslibFrontierTests.MarginCertificate.pll`. -/
+noncomputable def pllH (κ : ℝ) (s : ℂ) : ℂ :=
+  let L := (κ : ℂ) * pll.toSystem.transferFunction s 0 0
+  L / (1 + L)
+
+/-- The two closed-loop noise transfer functions of `CslibFrontierTests.MarginCertificate.pll`:
+reference/PFD noise through `N H_κ` (`N = 39200`) and VCO noise through `1 - H_κ`. -/
+noncomputable def pllNoiseTF (κ : ℝ) : Fin 2 → ℂ → ℂ :=
+  ![fun s => (39200 : ℂ) * pllH κ s, fun s => 1 - pllH κ s]
 
 /-- The reference path `N H_κ = N κ n / (χ + κ n)`, `N = 39200`. -/
 def refTF : ParamTF := ⟨[[], nL.map (· * 39200)], [χL, nL]⟩
@@ -164,38 +175,64 @@ theorem bands_check :
       (bands.map (BandIntegral.bound src)).sum ≤ (7 / 500) ^ 2 := by
   decide +kernel
 
+/-- The actual closed-loop noise paths of `MarginCertificate.pll` agree with `refTF` and `vcoTF`
+at every nonzero frequency where the closed-loop denominator does not vanish. -/
+private theorem pllNoiseTF_eq (κ : ℝ) (k : Fin 2) {f : ℝ} (hf : f ≠ 0)
+    (hden : sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0) :
+    pllNoiseTF κ k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) := by
+  have hω : 2 * Real.pi * f ≠ 0 := mul_ne_zero (by positivity) hf
+  have hH : pllH κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+      pllClosed.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) :=
+    (pllClosed_eval κ hω).symm
+  fin_cases k
+  · simp only [pllNoiseTF, Fin.zero_eta, Matrix.cons_val_zero, hH, src, refSrc, ParamTF.eval,
+      pllClosed, refTF, sEval, List.foldr_cons, List.foldr_nil, List.map_cons, List.map_nil,
+      ofCoeffList_cons, ofCoeffList_nil, map_add, map_mul, map_zero, aeval_C, aeval_X, eq_ratCast,
+      mul_zero, add_zero, zero_add, nL]
+    push_cast
+    ring
+  · simp only [pllNoiseTF, Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, hH, src, vcoSrc,
+      ParamTF.eval, pllClosed, vcoTF, sEval, List.foldr_cons, List.foldr_nil, ofCoeffList_nil,
+      map_zero, mul_zero, add_zero, zero_add] at hden ⊢
+    field_simp [hden]
+    ring
+
 /-- **The phase-noise mask over the loop-gain box.** For every loop gain `κ K₀` with
 `κ ∈ [0.6, 1.4]` and all source densities below their declared envelopes, the output phase-noise
-density is at most the limit of each decade of `mask` on that decade. -/
+density of `MarginCertificate.pll` is at most the limit of each decade of `mask` on that decade. -/
 theorem pll_phase_noise_mask {κ : ℝ} (hκ : κ ∈ Icc (3 / 5 : ℝ) (7 / 5))
     {S : Fin 2 → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) :
     ∀ d ∈ mask, ∀ f : ℝ, (d.lo : ℝ) ≤ f → f ≤ d.hi →
-      portPSD (fun k => (src k).tf.eval κ) S f ≤ d.R := by
+      portPSD (pllNoiseTF κ) S f ≤ d.R := by
   have hκ' : κ ∈ Icc ((3 / 5 : ℚ) : ℝ) ((7 / 5 : ℚ) : ℝ) := by push_cast; exact hκ
+  have hpos : ∀ r ∈ rows, 0 < r.band.lo := by decide
   intro d hd f h1 h2
   have hc := List.all_eq_true.1 mask_check.2 d hd
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
   obtain ⟨c, hc', hc1, hc2⟩ := exists_mem_of_piecesCover hc.2 h1 h2
   have hrow : c.row d.R ∈ rows := List.mem_flatMap.2 ⟨d, hd, List.mem_map.2 ⟨c, hc', rfl⟩⟩
-  refine portPSD_le_of_budgetCheck mask_check.1 hS hκ' (fun _ _ _ _ _ _ => rfl) _ hrow f
+  refine portPSD_le_of_budgetCheck mask_check.1 hS hκ' (fun r hr k g hg => ?_) _ hrow f
     (FreqBand.mem_of_nonneg ((by exact_mod_cast hc.1 : (0 : ℝ) ≤ d.lo).trans h1) hc1
-      fun b hb => ?_)
-  simp only [Cell.row, Option.mem_def, Option.some.injEq] at hb
-  exact hb ▸ hc2
+      (by simpa [Cell.row] using hc2))
+  have hgne : g ≠ 0 :=
+    abs_ne_zero.1 ((lt_of_lt_of_le (by exact_mod_cast hpos r hr) hg.1).ne')
+  exact pllNoiseTF_eq κ k hgne
 
 /-- **The RMS phase error over the loop-gain box.** For every loop gain of the box and all source
-densities below their declared envelopes, if the output phase-noise density is measurable, the
-RMS phase error over `[1 kHz, 10 MHz]` is at most `0.014` rad. -/
+densities below their declared envelopes, if the output phase-noise density of
+`MarginCertificate.pll` is measurable on `(1000, 10000000]`, the RMS phase error over
+`[1 kHz, 10 MHz]` is at most `0.014` rad. -/
 theorem pll_rms_phase_error {κ : ℝ} (hκ : κ ∈ Icc (3 / 5 : ℝ) (7 / 5))
     {S : Fin 2 → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k))
-    (hm : AEStronglyMeasurable (portPSD (fun k => (src k).tf.eval κ) S) volume) :
-    √(∫ f in (1000 : ℝ)..10000000, portPSD (fun k => (src k).tf.eval κ) S f) ≤ 7 / 500 := by
+    (hm : AEStronglyMeasurable (portPSD (pllNoiseTF κ) S)
+      (volume.restrict (uIoc (1000 : ℝ) 10000000))) :
+    √(∫ f in (1000 : ℝ)..10000000, portPSD (pllNoiseTF κ) S f) ≤ 7 / 500 := by
   have hκ' : κ ∈ Icc ((3 / 5 : ℚ) : ℝ) ((7 / 5 : ℚ) : ℝ) := by push_cast; exact hκ
-  obtain ⟨-, hb⟩ := integral_portPSD_le_sum hS hκ' (fun _ _ _ => rfl) hm bands_check.1
-  refine Real.sqrt_le_iff.2 ⟨by norm_num, ?_⟩
-  have h2 : (((bands.map (BandIntegral.bound src)).sum : ℚ) : ℝ) ≤ ((7 / 500) ^ 2 : ℚ) := by
-    exact_mod_cast bands_check.2
-  push_cast at hb h2
-  linarith
+  obtain ⟨-, hb⟩ := integral_portPSD_le_sum bands_check.1 hS hκ'
+    (fun k f hf => pllNoiseTF_eq κ k
+      (lt_trans (by norm_num) (by simpa using hf.1 : (1000 : ℝ) < f)).ne') hm
+  refine Real.sqrt_le_iff.2 ⟨by norm_num, hb.trans ?_⟩
+  simpa using (Rat.cast_le (K := ℝ)).2 bands_check.2
 
 end CslibFrontierTests.PLLPhaseNoise

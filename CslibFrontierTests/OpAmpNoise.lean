@@ -105,21 +105,17 @@ theorem opamp_density {S : Fin 2 → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S
     exact_mod_cast this c hc
   exact portPSD_le_of_budgetCheck opamp_check.1 hS (κ := 0) (by norm_num)
     (fun _ _ _ _ _ _ => rfl) _ (List.mem_map.2 ⟨c, hc, rfl⟩) f
-    (FreqBand.mem_of_nonneg (h0.trans h1) h1 fun b hb => by
-      simp only [Option.mem_def, Option.some.injEq] at hb
-      exact hb ▸ h2)
+    (FreqBand.mem_of_nonneg (h0.trans h1) h1 (by simpa using h2))
 
 /-- **The RMS output noise over `[10 Hz, 100 kHz]`** is at most `2.5 µV`, for all source
-densities below their declared envelopes whose output density is measurable. -/
+densities below their declared envelopes whose output density is measurable on `(10, 100000]`. -/
 theorem opamp_rms {S : Fin 2 → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k))
-    (hm : AEStronglyMeasurable (portPSD (fun k => (src k).tf.eval 0) S) volume) :
+    (hm : AEStronglyMeasurable (portPSD (fun k => (src k).tf.eval 0) S)
+      (volume.restrict (uIoc (10 : ℝ) 100000))) :
     √(∫ f in (10 : ℝ)..100000, portPSD (fun k => (src k).tf.eval 0) S f) ≤ 25 / 10 ^ 7 := by
-  obtain ⟨-, hb⟩ := integral_portPSD_le_sum hS (κ := 0) (by norm_num) (fun _ _ _ => rfl) hm
-    opamp_check.2.1
-  refine Real.sqrt_le_iff.2 ⟨by norm_num, ?_⟩
-  have h2 : (((bands.map (BandIntegral.bound src)).sum : ℚ) : ℝ) ≤ ((25 / 10 ^ 7) ^ 2 : ℚ) := by
-    exact_mod_cast opamp_check.2.2
-  push_cast at hb h2
-  linarith
+  obtain ⟨-, hb⟩ := integral_portPSD_le_sum opamp_check.2.1 hS (κ := 0) (by norm_num)
+    (fun _ _ _ _ => rfl) hm
+  refine Real.sqrt_le_iff.2 ⟨by norm_num, hb.trans ?_⟩
+  simpa using (Rat.cast_le (K := ℝ)).2 opamp_check.2.2
 
 end CslibFrontierTests.OpAmpNoise
