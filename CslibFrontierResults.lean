@@ -170,9 +170,13 @@ import CslibFrontierResults.Entries.BodeFano
 import CslibFrontierResults.Entries.ChvatalRank
 import CslibFrontierResults.Entries.BerkowitzDeterminant
 import CslibFrontierResults.Entries.MajorityApproximation
+import CslibFrontierResults.Entries.StateComplexityUnary
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.QMAStrongAmplification
+import CslibFrontierResults.Entries.NFAReversalLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest
+import CslibFrontierResults.Entries.StateComplexityQuotient
+import CslibFrontierResults.Entries.StateComplexityReverse
 import CslibFrontierResults.Entries.GapHammingCompletions
 import CslibFrontierResults.Entries.ChenTellBootstrapping
 import CslibFrontierResults.Entries.IngletonConeFour
@@ -399,6 +403,7 @@ import CslibFrontierResults.Entries.PrivacySmallUniverseHistogram
 import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.OneWayToHiding
 import CslibFrontierResults.Entries.BanditRegret
+import CslibFrontierResults.Entries.AFANormalForm
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SzemerediTrotter
 import CslibFrontierResults.Entries.EhrenfeuchtTestSet
@@ -411,6 +416,7 @@ import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.PictureRecognizableEMSO
+import CslibFrontierResults.Entries.BrzozowskiMinimization
 import CslibFrontierResults.Entries.MerlinArthurCommunication
 import CslibFrontierResults.Entries.ACC0Simulation
 import CslibFrontierResults.Entries.KleeneTree
@@ -464,6 +470,7 @@ import CslibFrontierResults.Entries.ProofSystemInterpolation
 import CslibFrontierResults.Entries.FaginMonadic
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
+import CslibFrontierResults.Entries.AFANegationFree
 import CslibFrontierResults.Entries.PatersonZwick
 import CslibFrontierResults.Entries.GGMCopath
 import CslibFrontierResults.Entries.LogspaceUniformNC
