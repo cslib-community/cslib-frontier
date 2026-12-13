@@ -757,8 +757,9 @@ private example :
         (ucDummyGame (maliciousGMWAuthProtocol 2 1 1 andCircuit))
         (ucGame (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)).toProtocol S0)
         ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ RealizesWithin (maliciousGMWAuthProtocol 2 1 1 andCircuit)
-        (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)) 0 (fun _ _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ EmulatesDummyWithin (maliciousGMWAuthProtocol 2 1 1 andCircuit)
+        (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)).toProtocol 0
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     UC.advantage (maliciousGMWAuthProtocol 2 1 1 andCircuit) (fsfe gFalse).toProtocol
       (dummyAdversary 2 _ _) S0 ∅ (maliciousGMWAuthHonestEnv 2 1 1 andCircuit xTrue 0) 0 [] = 1 ∧
     ¬ Game.IndistinguishableWithin
@@ -779,7 +780,7 @@ private example :
     not_indistinguishableWithin_maliciousGMWAuth_zeroCall (κ := 0) andCircuit S0
       (Finset.notMem_empty 0) [] (gmwAbortEnv_withinCalls (κ := 0) ∅ 0 [] le_rfl) h0
       (by norm_num),
-    not_realizesWithin_maliciousGMWAuth_overhead_zero (by decide) andCircuit ⟨0, by norm_num⟩,
+    not_emulatesDummyWithin_maliciousGMWAuth_overhead_zero (by decide) andCircuit ⟨0, by norm_num⟩,
     advantage_maliciousGMWAuth_wrongSFE_eq_one andCircuit gFalse S0 xTrue 0 hne 0 [],
     not_indistinguishableWithin_maliciousGMWAuth_wrongSFE (κ := 0)
       (r := 2 + (gmwWireSpec 2 1 1 andCircuit).length +

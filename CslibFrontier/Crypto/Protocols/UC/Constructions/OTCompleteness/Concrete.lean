@@ -47,8 +47,8 @@ are original library infrastructure (no cited theorem endpoint).
   explicit router/adversary call budgets.
 * **Sharp boundaries (`= 1` separations):**
   1. `gmwAbortEnv` (`2` calls, `0` private samples) triggers an honest-party abort that any
-     `0`-external-query simulator misses (`advantage = 1`), refuting zero-overhead realization
-     (`not_realizesWithin_maliciousGMWAuth_overhead_zero`).
+     `0`-external-query simulator misses (`advantage = 1`), refuting zero-overhead dummy-adversary
+     emulation (`not_emulatesDummyWithin_maliciousGMWAuth_overhead_zero`).
   2. `maliciousGMWAuthHonestEnv` has explicit concrete query budget
      `n + (gmwWireSpec n wIn wOut C).length + (gmwPartyOpenWires n wIn wOut C target).length + 1`
      (`maliciousGMWAuthHonestEnv_isQueryBounded`) and separates `maliciousGMWAuthProtocol` with
@@ -69,8 +69,8 @@ are original library infrastructure (no cited theorem endpoint).
   Polynomial.C (n + 2)`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuth_compose_auth_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuth_compose_auth_indistinguishableWithin`: modular
-  subroutine instantiation of `fAuthGMW` inside `maliciousGMWAuthHybrid` with exact absorbed and
-  simulator call budgets (`#1212` bridge).
+  subroutine instantiation of `fAuthGMW` inside `maliciousGMWAuthHybrid` with concrete absorbed
+  and simulator call budgets (`#1212` bridge).
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuth_compose_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuth_composeDyn_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuth_composeDyn_indistinguishableWithin`: outer
@@ -80,7 +80,7 @@ are original library infrastructure (no cited theorem endpoint).
   `Cslib.Crypto.Protocols.UC.eval_exec_gmwAbortEnv_ideal_zero`,
   `Cslib.Crypto.Protocols.UC.advantage_gmwAbortEnv_zeroCall_eq_one`,
   `Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_maliciousGMWAuth_zeroCall`,
-  `Cslib.Crypto.Protocols.UC.not_realizesWithin_maliciousGMWAuth_overhead_zero`: `2`-call abort
+  `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_maliciousGMWAuth_overhead_zero`: `2`-call abort
   separation and zero-simulator-overhead impossibility.
 * `Cslib.Crypto.Protocols.UC.advantage_maliciousGMWAuth_wrongSFE_eq_one`,
   `Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_maliciousGMWAuth_wrongSFE`,
@@ -376,12 +376,12 @@ theorem eval_exec_gmwAbortEnv_real {n wIn wOut : ℕ}
 
 /-- Against `fsfe f`, any simulator `S` whose activations at `(κ, Cset)` make `0` external
 network queries (even with arbitrary private coins) fails `gmwAbortEnv n wIn wOut i` with
-probability `1` (`eval = PMF.pure false`) whenever `i ∉ Cset`. -/
+probability `1` (`eval = PMF.pure false`). -/
 theorem eval_exec_gmwAbortEnv_ideal_zero {n wIn wOut : ℕ}
     (f : (Fin n → BitString wIn) → (Fin n → BitString wOut))
     (S : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
       (SFEBackdoor n) (SFEBackdoorReply n) (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut))
-    {Cset : Finset (Fin n)} {i : Fin n} (hi : i ∉ Cset)
+    {Cset : Finset (Fin n)} {i : Fin n}
     {κ : ℕ} (h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ Cset).handle q).run sS) 0)
     (z : List Bool) :
     (exec (fsfe f).toProtocol S Cset (gmwAbortEnv n wIn wOut i) κ z).eval = PMF.pure false := by
@@ -411,16 +411,23 @@ theorem eval_exec_gmwAbortEnv_ideal_zero {n wIn wOut : ℕ}
       (fun _ => False) Eq (fun _ => rfl) (fun h1 h2 => h1.trans h2) _
       (hLift0.of_le (by rintro (_ | _) <;> simp)) {} hlift fun _ _ {_} h _ => h.elim
   subst hsP_eq
-  erw [Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem _ _ _ _ hi] at hstep₂
-  have hstep_q : (((fsfe f).toProtocol κ Cset).handle (.inl (i, .query))).run {} =
-      pure (none, {}) :=
-    congrArg (fun r => pure (r, ({} : SFEState n (BitString wIn))))
-      (by simp [SFEState.partyOutput] :
-        SFEState.partyOutput f ({} : SFEState n (BitString wIn)) i = none)
-  uc_norm [hstep_q] at hstep₂
-  erw [PMF.mem_support_pure_iff] at hstep₂
-  simpa using (Prod.mk.inj hstep₂).1
+  erw [Machine.runFrom_bind, Machine.runFrom_query] at hstep₂
+  have hstep' : (b', st') ∈
+      (PMF.pure (false, (sA₁, ({} : SFEState n (BitString wIn))))).support := by
+    by_cases hi : i ∈ Cset
+    · erw [execMachine_handle_inl_of_mem _ _ _ _ hi] at hstep₂
+      uc_norm at hstep₂
+      exact hstep₂
+    · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi] at hstep₂
+      have hstep_q : (((fsfe f).toProtocol κ Cset).handle (.inl (i, .query))).run {} =
+          pure (none, {}) :=
+        congrArg (fun r => pure (r, ({} : SFEState n (BitString wIn))))
+          (by simp [SFEState.partyOutput] :
+            SFEState.partyOutput f ({} : SFEState n (BitString wIn)) i = none)
+      uc_norm [hstep_q] at hstep₂
+      exact hstep₂
+  erw [PMF.mem_support_pure_iff] at hstep'
+  exact (Prod.mk.inj hstep').1
 
 /-- Exact `= 1` distinguishing advantage of `gmwAbortEnv n wIn wOut i` between
 `maliciousGMWAuthProtocol` (against `dummyAdversary`) and `fsfe` (against any `0`-external-query
@@ -436,7 +443,7 @@ theorem advantage_gmwAbortEnv_zeroCall_eq_one {n wIn wOut : ℕ}
       (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
       (dummyAdversary n _ _) S Cset (gmwAbortEnv n wIn wOut i) κ z = 1 := by
   rw [UC.advantage, eval_exec_gmwAbortEnv_real C hi κ z,
-    eval_exec_gmwAbortEnv_ideal_zero _ S hi h0 z]
+    eval_exec_gmwAbortEnv_ideal_zero _ S h0 z]
   simp [Game.advantage_pure_false, Game.succProbability]
 
 /-- Over any `{Resource : Type*}` and `Within` admitting `⟨Cset, gmwAbortEnv n wIn wOut i, aux⟩`
@@ -466,31 +473,26 @@ theorem not_indistinguishableWithin_maliciousGMWAuth_zeroCall {n wIn wOut : ℕ}
     (dummyAdversary n _ _) S Cset (gmwAbortEnv n wIn wOut i) κ aux
   rwa [advantage_gmwAbortEnv_zeroCall_eq_one C S hi h0 aux]
 
-/-- Zero simulator call overhead (`0`) is impossible for realizing `fsfe` via
-`maliciousGMWAuthProtocol` whenever `0 < n` and `ε 1 (Polynomial.C 2) κ < 1` at some `κ`. -/
-theorem not_realizesWithin_maliciousGMWAuth_overhead_zero {n wIn wOut : ℕ} (hn : 0 < n)
+/-- Zero simulator call overhead (`0`) is impossible for dummy-adversary emulation of `fsfe` via
+`maliciousGMWAuthProtocol` whenever `0 < n` and `ε (Polynomial.C 2) κ < 1` at some `κ`. -/
+theorem not_emulatesDummyWithin_maliciousGMWAuth_overhead_zero {n wIn wOut : ℕ} (hn : 0 < n)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
-    {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (hε : ∃ κ, ε 1 (Polynomial.C 2) κ < 1) :
-    ¬ RealizesWithin (maliciousGMWAuthProtocol n wIn wOut C)
-      (fsfe (MPC.circuitFunctionality n wIn wOut C)) 0 ε := by
-  intro hReal
-  obtain ⟨S, pS, hS, hpS, hadv⟩ :=
-    hReal _ _ (dummyAdversary n (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut)) 1
-      (dummyAdversary_polyBounded n _ _)
+    {ε : Polynomial ℕ → ℕ → ℝ≥0}
+    (hε : ∃ κ, ε (Polynomial.C 2) κ < 1) :
+    ¬ EmulatesDummyWithin (maliciousGMWAuthProtocol n wIn wOut C)
+      (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol 0 ε := by
+  rintro ⟨S, hS, hadv⟩
   obtain ⟨κ, hlt⟩ := hε
-  have hp0 : pS.eval κ = 0 := by
-    have hle := hpS κ
-    simpa using hle
   have h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ ∅).handle q).run sS) 0 := by
     intro q sS
     have hb := (hS κ ∅).2 q sS
-    rw [hp0] at hb
+    rw [Polynomial.eval_zero] at hb
     exact hb.of_le fun x => by cases x <;> simp
   have hbd := hadv ∅ (gmwAbortEnv n wIn wOut ⟨0, hn⟩) (Polynomial.C 2)
     (fun κ' z' => by
       simpa only [ucWithinCalls, Polynomial.eval_C] using
-        gmwAbortEnv_withinCalls (wIn := wIn) (wOut := wOut) ∅ ⟨0, hn⟩ z' (by decide : 2 ≤ 2))
+        gmwAbortEnv_withinCalls (wIn := wIn) (wOut := wOut) ∅ ⟨0, hn⟩ z'
+          (by decide : 2 ≤ 2))
     κ []
   rw [advantage_gmwAbortEnv_zeroCall_eq_one C S (Finset.notMem_empty ⟨0, hn⟩) h0 []] at hbd
   exact not_le_of_gt hlt hbd
