@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
@@ -20,10 +19,10 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 
 /-!
 # Subexponential `#FormulaSAT` and `Formula-CAPP` up to `L ≤ n ^ (3 - 16 / q)`
@@ -143,49 +142,38 @@ private theorem pt_talSharpSAT_frontEnd (q N₀ : ℕ) (hq : 17 ≤ q) :
         (2 * (leafCountToks (initToks x) + 64) + 1) * (2 * (x.1.size + 11) + 1) + 2)
       encX encUnary := by
   intro encX initToks
+  have pt_n : ComputableInPolyTime (fun x : Σ n, Formula signature n => x.1) encX encUnary :=
+    sigmaFst encUnary fun n => encFormula (n := n)
   have pt_initToks : ComputableInPolyTime initToks encX encNnfToks := by polytime [initToks]
   have pt_range : ComputableInPolyTime (fun x : Σ n, Formula signature n => List.range x.1)
       encX (encList encNat) :=
-    (reencodeList range unary_to_binary).comp pt_encDeMorgan_n
+    (reencodeList range unary_to_binary).comp pt_n
   have pt_table : ComputableInPolyTime
       (fun x : Σ n, Formula signature n => buildMinNnfTable (2 * talK x.1) (x.1 + 64))
       encX (encList encMinNnfEntry) :=
-    (pt_buildMinNnfTable_talK.comp pt_encDeMorgan_n).of_enc_eq fun _ => rfl
+    (pt_buildMinNnfTable_talK.comp pt_n).of_enc_eq fun _ => rfl
   have pt_l0 : ComputableInPolyTime
       (fun x : Σ n, Formula signature n => leafCountToks (initToks x)) encX encUnary := by polytime
   have pt_m : ComputableInPolyTime (fun x : Σ n, Formula signature n => talM q x.1)
       encX encUnary :=
-    ((pt_talM q (by omega)).comp pt_encDeMorgan_n).of_enc_eq fun _ => rfl
-  have pt_nBin : ComputableInPolyTime (fun x : Σ n, Formula signature n => x.1) encX encNat :=
-    unary_to_binary.comp pt_encDeMorgan_n
+    ((pt_talM q (by omega)).comp pt_n).of_enc_eq fun _ => rfl
   have pt_sz : ComputableInPolyTime (fun x : Σ n, Formula signature n => x.1.size) encX encUnary :=
-    binary_size.comp pt_nBin
+    binary_size.comp (unary_to_binary.comp pt_n)
   have pt_smallIn : ComputableInPolyTime
       (fun x : Σ n, Formula signature n => (x.1, [⟨List.range x.1, initToks x, 1⟩]))
       encX (encProd encNat (encList encWeightedNode)) := by polytime
   have pt_st0 : ComputableInPolyTime talInitState encX encRoundState :=
-    encRoundState_mk_polyTime (encRoundEnv_mk_polyTime pt_encDeMorgan_n pt_table)
-      pt_encDeMorgan_n pt_l0
+    encRoundState_mk_polyTime (encRoundEnv_mk_polyTime pt_n pt_table)
+      pt_n pt_l0
       ((encFormulaNode_mk_polyTime pt_range pt_initToks).cons' (const [])) (const 0)
   have pt_Tmax : ComputableInPolyTime
       (fun x : Σ n, Formula signature n => Nat.log 2 (x.1 + 4)) encX encNat :=
-    unary_to_binary.comp (unary_log_two.comp (unary_add.comp (pt_encDeMorgan_n.prod (const 4))))
+    unary_to_binary.comp (unary_log_two.comp (unary_add.comp (pt_n.prod (const 4))))
   have pt_bKey : ComputableInPolyTime
       (fun x : Σ n, Formula signature n =>
         (2 * (leafCountToks (initToks x) + 64) + 1) * (2 * (x.1.size + 11) + 1) + 2)
       encX encUnary := by
-    have ha : ComputableInPolyTime
-        (fun x : Σ n, Formula signature n => 2 * (leafCountToks (initToks x) + 64) + 1)
-        encX encUnary :=
-      unary_add.comp ((unary_mul.comp ((ComputableInPolyTime.const 2).prod
-        (unary_add.comp (pt_l0.prod (ComputableInPolyTime.const 64))))).prod
-        (ComputableInPolyTime.const 1))
-    have hb : ComputableInPolyTime
-        (fun x : Σ n, Formula signature n => 2 * (x.1.size + 11) + 1) encX encUnary :=
-      unary_add.comp ((unary_mul.comp ((ComputableInPolyTime.const 2).prod
-        (unary_add.comp (pt_sz.prod (ComputableInPolyTime.const 11))))).prod
-        (ComputableInPolyTime.const 1))
-    exact unary_add.comp ((unary_mul.comp (ha.prod hb)).prod (ComputableInPolyTime.const 2))
+    polytime
   exact ⟨bool_not.comp (pt_talGuardBool q), by polytime, pt_smallIn, pt_st0, pt_Tmax, pt_m, pt_bKey⟩
 
 /-- Native `MultiTapeTM` subexponential-savings time & space certificate for `talSharpSAT` directly
@@ -254,15 +242,14 @@ private theorem computableInO_talSharpSAT {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
   let E := dG + dSm + dSmIn + dBF + dTmax + dSt0 + dSR + dFP + dFin + 4
   let e := 3 * E + 3
   let K := 30000000 ^ E * 2 ^ N₀ + 100
-  have hdist : ∀ a b : ℕ, 200 * a * (b + 1) = 200 * (a * b) + 200 * a := fun _ _ => by ring
   refine ⟨e, co_all.weaken ⟨200 * K, fun x => ?_⟩ ⟨200 * K, fun x => ?_⟩⟩
   all_goals
+    rw [Nat.mul_add (200 * K), Nat.mul_one, Nat.mul_assoc]
     dsimp only [Function.comp_apply, encX, K, E, e]
     obtain ⟨hG, hL, hSm, hsmall, hbig⟩ :=
       talSharpSAT_branch_bounds hq x (fun G => hC G) (fun h => hN₀ x.1 h)
         (dG := dG) (dSm := dSm) (dSmIn := dSmIn) (dBF := dBF) (dTmax := dTmax)
         (dSt0 := dSt0) (dSR := dSR) (dFP := dFP) (dFin := dFin)
-    rw [hdist]
     by_cases hng : (!(talGuardBool q x)) = true
     · rw [ite_eq_left hng]; omega
     · rw [ite_eq_right hng]
@@ -391,8 +378,8 @@ theorem decidableInTimeO_subcubicFormulaSAT {q : ℕ} (hq : 17 ≤ q) :
           (2 ^ dP + 10 ^ dAnd) * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ E') :=
         Nat.le_mul_of_pos_left _ (by omega)
       have hP3' := hP3.trans (Nat.mul_le_mul_right _ (Nat.le_add_right (2 ^ dP) (10 ^ dAnd)))
-      have hdist : ∀ a b : ℕ, 20 * a * (b + 1) = 20 * (a * b) + 20 * a := fun _ _ => by ring
-      dsimp only [E'] at hP1 hP2 hP3' hQ_le; rw [hdist]; omega
+      dsimp only [E'] at hP1 hP2 hP3' hQ_le
+      rw [Nat.mul_add, Nat.mul_one, Nat.mul_assoc]; omega
   refine ⟨e + dG + dP + dAnd + 2,
     DecidableInTimeO.of_computableInO hdec (fun x => ?_) (fun x => ?_)⟩
   · simp only [SubcubicFormulaSAT, Set.mem_ofPred_eq, g, Bool.and_eq_true, talGuardBool_eq,
@@ -428,7 +415,9 @@ theorem exists_subcubic_formulaCAPP_native {q : ℕ} (hq : 17 ≤ q) :
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e) := by
   obtain ⟨C_nat, N₀, e, heq, hle_pow, hio⟩ := exists_talSharpSAT_instance hq
   obtain ⟨dPow, io_pow⟩ :=
-    (ComputableInPolyTime.binary_two_pow.comp pt_encDeMorgan_n).exists_computableInO_pow
+    (ComputableInPolyTime.binary_two_pow.comp
+      (ComputableInPolyTime.sigmaFst encUnary fun n =>
+        encFormula (n := n))).exists_computableInO_pow
   have pt_div : ComputableInPolyTime
       (fun p : ℕ × ℕ => Rat.divInt (p.1 : ℤ) (p.2 : ℤ))
       (encProd encNat encNat) encRat := by polytime
@@ -462,7 +451,7 @@ theorem exists_subcubic_formulaCAPP_native {q : ℕ} (hq : 17 ≤ q) :
       have h1_6 : 2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ E' ≤
           6 ^ dDiv * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ E') :=
         Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide))
-      have hdist : ∀ a b : ℕ, 10 * a * (b + 1) = 10 * (a * b) + 10 * a := fun _ _ => by ring
-      dsimp only [E'] at hP1 hP2 hP3 h1_6; rw [hdist]; omega
+      dsimp only [E'] at hP1 hP2 hP3 h1_6
+      rw [Nat.mul_add, Nat.mul_one, Nat.mul_assoc]; omega
 
 end Cslib.Circuits.Boolean
