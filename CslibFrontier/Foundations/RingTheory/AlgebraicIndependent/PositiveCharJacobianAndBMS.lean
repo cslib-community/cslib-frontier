@@ -22,21 +22,10 @@ import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.Units
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.Algebra.Field.Subfield.Defs
-import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.MvPolynomial.Rename
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Algebraic.Integral
 import Mathlib.RingTheory.AlgebraicIndependent.Transcendental
-import Mathlib.RingTheory.Coprime.Lemmas
-import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -115,15 +104,6 @@ namespace MvPolynomial
 /-! ### Section 0: Total-Degree Additivity, Grading, and Partial-Derivative Helpers -/
 
 section Helpers
-
-private theorem totalDegree_pow_of_ne_zero {σ R : Type*} [CommRing R] [IsDomain R]
-    {p : MvPolynomial σ R} (hp : p ≠ 0) (k : ℕ) :
-    (p ^ k).totalDegree = k * p.totalDegree := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ', totalDegree_mul_of_isDomain hp (pow_ne_zero k hp), ih]
-    ring
 
 private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     {p q : MvPolynomial σ F} (h : Associated p q) :
@@ -1089,7 +1069,7 @@ private theorem exists_radical_quotient_dvd_pderiv
         rintro e ⟨U, hU⟩
         have hU_ne : U ≠ 0 := fun hz => hT_ne (by rw [hU, hz, mul_zero])
         have hd := totalDegree_mul_of_isDomain (pow_ne_zero e hP_ne) hU_ne
-        rw [← hU, hT_deg, totalDegree_pow_of_ne_zero hP_ne] at hd
+        rw [← hU, hT_deg, totalDegree_pow_of_noZeroDivisors] at hd
         nlinarith
       let e := Nat.findGreatest (fun e => P ^ e ∣ T) deg
       have he_ge1 : 1 ≤ e :=
@@ -1108,7 +1088,7 @@ private theorem exists_radical_quotient_dvd_pderiv
         omega
       have hT'_deg_lt : T'.totalDegree < deg := by
         have hd := totalDegree_mul_of_isDomain (pow_ne_zero e hP_ne) hT'_ne
-        rw [← hT_eq, totalDegree_pow_of_ne_zero hP_ne, hT_deg] at hd
+        rw [← hT_eq, totalDegree_pow_of_noZeroDivisors, hT_deg] at hd
         nlinarith
       obtain ⟨S', D', hS'_sub, hD'_ne, hD'_dvd, hD'_pderiv, hS'_assoc, hD'_primes, hT'_bound⟩ :=
         ih T'.totalDegree hT'_deg_lt hT'_ne
@@ -1151,9 +1131,9 @@ private theorem exists_radical_quotient_dvd_pderiv
             · exact (hq_prime.dvd_of_dvd_pow hq_Pk).trans hP_dvd_T)
           (fun hq_D' => (hD'_primes q hq_prime hq_D').trans ⟨P ^ e, by rw [hT_eq, mul_comm]⟩), ?_⟩
       rw [← hT_deg, Finset.sum_insert hQ₀_notMem, ← totalDegree_eq_of_associated hPQ₀,
-        totalDegree_mul_of_isDomain (pow_ne_zero k hP_ne) hD'_ne, totalDegree_pow_of_ne_zero hP_ne,
+        totalDegree_mul_of_isDomain (pow_ne_zero k hP_ne) hD'_ne, totalDegree_pow_of_noZeroDivisors,
         hT_eq, he_succ, totalDegree_mul_of_isDomain (pow_ne_zero (k + 1) hP_ne) hT'_ne,
-        totalDegree_pow_of_ne_zero hP_ne]
+        totalDegree_pow_of_noZeroDivisors]
       linarith
 
 /-- Symmetric single-branch helper for Mason–Stothers: bounds `C_poly.totalDegree + 1` whenever
