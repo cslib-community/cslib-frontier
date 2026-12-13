@@ -8642,6 +8642,7 @@ public import CslibFrontier.Crypto.Protocols.FuzzyMapping
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Existence
 public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Delete
+public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch.SmallBias
 public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.ChvatalRankCompleteness
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Learning
@@ -13165,6 +13166,7 @@ public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.Div
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamsonCutWeight
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Search
+public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch.Core
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 public import CslibFrontier.Computability.DecisionTree.Influence
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.SwapWalk
