@@ -26,7 +26,7 @@ Fixed-`n` steps after Chen, Li, and Yang, CCC 2022, ECCC TR22-086 (Constructions
 Theorems 1.1, 3.9, 4.1, and 4.5). These are not those theorems: the seed type is an arbitrary
 finite nonempty type, and the asymptotic magnification statements stay open (#14011).
 
-1. **Expander-walk linear hash (`exists_expanderWalkHashB2`, after CLY22 Lemma 3.5):**
+1. **Expander-walk linear hash (`exists_expanderWalkHashB2_seed_le`, after CLY22 Lemma 3.5):**
    A step after CLY22 (not that theorem). The seed type is an arbitrary finite nonempty type,
    the family is not proved explicit, and the output length is fixed (#14011).
    Combining an AGHP `1/10`-biased powering space
@@ -37,7 +37,7 @@ finite nonempty type, and the asymptotic magnification statements stay open (#14
    `exists_sharpAlmostUniversalHashB2_logSq`), after CLY22 Theorem 3.9:**
    A step after CLY22 (not that theorem). The seed type is an arbitrary finite nonempty type,
    the family is not proved explicit, and each statement is for a fixed `n` (#14011).
-   Composing `exists_moderateHashB2` (`HighGirthDetector.lean`) with `exists_expanderWalkHashB2`
+   Composing `exists_moderateHashB2` with `exists_expanderWalkHashB2_seed_le`
    via `AlmostUniversalHashB2.comp` yields, for all `n ≥ 2 ^ 128` and
    `1 ≤ ℓ ≤ clyLogSqOutputLength n` (`L = Nat.log 2 n`, `LL = Nat.log 2 L`), an
    `AlmostUniversalHashB2 n ℓ` family of `B₂` circuit size
@@ -268,7 +268,6 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
     rw [hfilt, Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]]
   exact hwalk.trans hpow_le
 
-open Classical in
 /-- A step after CLY22 (not that theorem). At fixed `n` the expander walk uses
 `O(log n + ℓ)` seed bits. Explicit uniform evaluation remains open (#14011).
 The seed cardinality is at most `2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ)`. -/
@@ -276,6 +275,7 @@ theorem exists_expanderWalkHashB2_seed_le (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
     ∃ H : AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
         ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩,
       @Fintype.card H.seed H.fintype ≤ 2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ) := by
+  classical
   let w : ℕ := Nat.log 2 (10 * n) + 1
   have hw_ne : w ≠ 0 := Nat.succ_ne_zero _
   have hw_lt : 10 * n < 2 ^ w := Nat.lt_pow_succ_log_self (by omega) (10 * n)
@@ -309,24 +309,12 @@ theorem exists_expanderWalkHashB2_seed_le (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
   rw [hcard]
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
-open Classical in
-/-- A step after CLY22 (not that theorem).
-An expander-walk linear almost-universal hash family of `B₂` circuit size at most `n * ℓ + 1`
-and collision probability at most `(1 - 1 / 20480) ^ ℓ`, after Construction 4 and Lemma 3.5.
-The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and the
-output length is fixed. The seed bit bound appears in `exists_expanderWalkHashB2_seed_le`. -/
-theorem exists_expanderWalkHashB2 (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
-    Nonempty (AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
-      ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩) :=
-  let ⟨H, _⟩ := exists_expanderWalkHashB2_seed_le n ℓ hℓ
-  ⟨H⟩
-
 end ExpanderWalkHash
 
 section ComposedSharpHash
 
 /-- A step after CLY22 (not that theorem).
-Non-asymptotic composition of `exists_moderateHashB2` and `exists_expanderWalkHashB2`.
+Compose `exists_moderateHashB2` and `exists_expanderWalkHashB2_seed_le`.
 The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and
 the parameters are fixed. Polylog seed length and the asymptotic statement stay open (#14011). -/
 theorem exists_sharpAlmostUniversalHashB2_of_params {n m b d g r ℓ : ℕ}
@@ -338,7 +326,7 @@ theorem exists_sharpAlmostUniversalHashB2_of_params {n m b d g r ℓ : ℕ}
         Real.exp (-(b * r : ℝ) / (2 * n)) + (1 - (1 : ℝ) / 20480) ^ ℓ,
         add_nonneg (add_nonneg (by positivity) (by positivity)) (pow_nonneg (by norm_num) ℓ)⟩) := by
   obtain ⟨H₁⟩ := exists_moderateHashB2 hn hb hbn hg hEdm hball (r := r)
-  obtain ⟨H₂⟩ := exists_expanderWalkHashB2 (m + b) ℓ hℓ
+  obtain ⟨H₂, _⟩ := exists_expanderWalkHashB2_seed_le (m + b) ℓ hℓ
   exact ⟨(H₂.comp H₁).weaken le_rfl (le_of_eq (NNReal.eq rfl))⟩
 
 private theorem seven_mul_add_fifteen_le_two_pow :
@@ -425,37 +413,26 @@ theorem sharp_ball_bound {n a g : ℕ} (hn : 2 ^ 128 ≤ n)
     rw [← pow_mul]
     exact Nat.pow_le_pow_right (by decide) (by omega))
 
-private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
-    (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
-    let L := Nat.log 2 n
-    let LL := Nat.log 2 L
-    let α := (L / (8 * LL) + 3 - 1) / 2
-    α ≤ L ∧ ℓ ≤ (L / 2) * α := by
-  intro L LL α
-  obtain ⟨hL, hLL, _, _, _⟩ := log_params_le hn
-  change 128 ≤ L at hL; change 7 ≤ LL at hLL; change ℓ ≤ L ^ 2 / (64 * LL) at hℓ_ub
-  set q := L / (8 * LL)
-  have hα_def : α = (q + 2) / 2 := rfl
-  have hα_le_L : α ≤ L := by
-    have hq : q ≤ L := Nat.div_le_self L (8 * LL)
-    rw [hα_def]; omega
-  have hα_div : L ≤ 16 * LL * α := by
-    have hdiv := Nat.lt_div_mul_add (a := L) (b := 8 * LL) (by omega)
-    change L < q * (8 * LL) + 8 * LL at hdiv
-    have hα_ge : q + 1 ≤ 2 * α := by rw [hα_def]; omega
-    nlinarith
-  have hℓ_exp : ℓ ≤ (L / 2) * α := by
-    have hℓ_mul : ℓ * (64 * LL) ≤ L ^ 2 :=
-      (Nat.mul_le_mul_right _ hℓ_ub).trans (Nat.div_mul_le_self _ _)
-    have hLhalf : L - 1 ≤ 2 * (L / 2) := by omega
-    have hL1 : L - 1 + 1 = L := by omega
-    have hhalf : ℓ * (32 * LL) ≤ L ^ 2 / 2 :=
-      (Nat.le_div_iff_mul_le (by decide)).mpr (by linarith [hℓ_mul])
-    have hdiv2 : L ^ 2 / 2 ≤ (L - 1) * L := Nat.div_le_of_le_mul (by nlinarith)
-    have hLhalf2 : (L - 1) * L ≤ 2 * (L / 2) * (16 * LL * α) := Nat.mul_le_mul hLhalf hα_div
-    have h32 : ℓ * (32 * LL) ≤ (L / 2) * α * (32 * LL) := by linarith [hhalf, hdiv2, hLhalf2]
-    exact Nat.le_of_mul_le_mul_right h32 (by omega)
-  exact ⟨hα_le_L, hℓ_exp⟩
+/-- The girth choice `g = L / D + 3` supplies enough binomial growth for an
+output of length `ℓ` when `6 D ℓ ≤ L²`. -/
+theorem detector_girth_bounds {L D ℓ : ℕ} (hL : 2 ≤ L) (hD : 0 < D) (hℓ : ℓ * (6 * D) ≤ L ^ 2) :
+    let α := (L / D + 3 - 1) / 2
+    α ≤ L ∧ ℓ ≤ L / 2 * α := by
+  intro α
+  have hq := Nat.div_le_self L D
+  have hα : L / D + 1 ≤ 2 * α := by
+    unfold α
+    generalize L / D = q
+    omega
+  constructor
+  · unfold α
+    generalize L / D = q at *
+    omega
+  · have hright : L ≤ 2 * α * D := by
+      have := Nat.lt_div_mul_add (a := L) hD
+      nlinarith [Nat.mul_le_mul_right D hα]
+    apply Nat.le_of_mul_le_mul_right _ (by positivity : 0 < 6 * D)
+    nlinarith only [hℓ, Nat.mul_le_mul (show L ≤ 3 * (L / 2) by omega) hright]
 
 /-- A dyadic majorant for the reciprocal of the exponential error scale. -/
 theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20480) ≤ (2 : ℝ) ^ ℓ := by
@@ -513,7 +490,12 @@ private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
       Real.exp (-(ℓ : ℝ) / 20480) := by
   intro L LL g r
   let α := (g - 1) / 2
-  obtain ⟨hle, hexp⟩ := sharp_alpha_ell_bounds hn hℓ_ub
+  have hL : 128 ≤ L := by nat_log
+  have hLL : 7 ≤ LL := by nat_log
+  have hlen : ℓ * (64 * LL) ≤ L ^ 2 :=
+    (Nat.mul_le_mul_right _ hℓ_ub).trans (Nat.div_mul_le_self _ _)
+  obtain ⟨hle, hexp⟩ := detector_girth_bounds (by omega : 2 ≤ L)
+    (by omega : 0 < 8 * LL) ((Nat.mul_le_mul_left ℓ (by omega)).trans hlen)
   have hrn : r ≤ n / 2 := sharp_r_le_half hn hℓ_ub
   exact detector_error_le hn hle hexp (by omega)
 
@@ -603,6 +585,17 @@ theorem exists_sharpAlmostUniversalHashB2 {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (h�
     dsimp only [m, b]; ring
   exact ⟨H.weaken hsize_eq.le (NNReal.coe_le_coe.mp (sharp_error_terms_le hn hℓ_ub))⟩
 
+/-- The cost of the expander stage on two lists of length `n / L²` fits in
+the additive gate budget whenever `64 LL ℓ ≤ L²`. -/
+theorem sharp_hash_overhead_le (n : ℕ) {L LL ℓ : ℕ} (hLL : 0 < LL)
+    (hℓ : ℓ * (64 * LL) ≤ L ^ 2) :
+    2 * (n / L ^ 2) * ℓ ≤ n / (32 * LL) := by
+  apply (Nat.le_div_iff_mul_le (by positivity)).mpr
+  calc
+    _ = n / L ^ 2 * (ℓ * (64 * LL)) := by ring
+    _ ≤ n / L ^ 2 * L ^ 2 := Nat.mul_le_mul_left _ hℓ
+    _ ≤ n := Nat.div_mul_le_self _ _
+
 set_option exponentiation.threshold 4160 in
 /-- A step after CLY22 (not that theorem).
 For `n ≥ 2 ^ 4157` there is an `AlmostUniversalHashB2` family of `B₂` circuit size at most
@@ -630,15 +623,8 @@ theorem exists_sharpAlmostUniversalHashB2_logSq {n : ℕ} (hn : 2 ^ 4157 ≤ n) 
     nlinarith
   obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2 hn128 hℓ_pos le_rfl
   have hsize : 2 * n + 2 * (n / L ^ 2) * ℓ + 1 ≤ 2 * n + n / (32 * LL) + 1 := by
-    have hq1 : (n / L ^ 2) * L ^ 2 ≤ n := Nat.div_mul_le_self n (L ^ 2)
-    have hq2 : ℓ * (64 * LL) ≤ L ^ 2 := Nat.div_mul_le_self (L ^ 2) (64 * LL)
-    have hprod : 2 * (n / L ^ 2) * ℓ * (32 * LL) ≤ n := by
-      calc
-        2 * (n / L ^ 2) * ℓ * (32 * LL) = (n / L ^ 2) * (ℓ * (64 * LL)) := by ring
-        _ ≤ (n / L ^ 2) * L ^ 2 := Nat.mul_le_mul_left _ hq2
-        _ ≤ n := hq1
-    have hdiv : 2 * (n / L ^ 2) * ℓ ≤ n / (32 * LL) :=
-      (Nat.le_div_iff_mul_le (by omega : 0 < 32 * LL)).mpr hprod
+    have hdiv := sharp_hash_overhead_le n (by omega : 0 < LL)
+      (Nat.div_mul_le_self (L ^ 2) (64 * LL))
     exact Nat.add_le_add (Nat.add_le_add_left hdiv _) le_rfl
   exact ⟨H.weaken hsize le_rfl⟩
 

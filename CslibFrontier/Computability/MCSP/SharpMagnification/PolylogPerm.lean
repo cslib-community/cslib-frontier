@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
-import CslibFrontier.Languages.Probabilistic.RandomPermutation.UniformEmbedding
+import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
@@ -26,17 +26,17 @@ public section
 
 namespace Cslib.MCSP.SharpMagnification
 
-open Cslib.Crypto.LubyRackoff Cslib.Probability Cslib.RandomPermutation Finset
+open Cslib.Crypto.LubyRackoff Cslib.Probability Finset
 open scoped Cslib.Probability.PMF
 
-open Classical in
 private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
     {n : ℕ} (e : Fin n ≃ D) (S : Finset (Fin n)) (P : Finset (Fin n) → Prop)
-    (π : ι → Equiv.Perm D) :
+    [DecidablePred P] (π : ι → Equiv.Perm D) :
     let x := (S.orderEmbOfFin rfl).toEmbedding.trans e.toEmbedding
     let E := {y : Fin S.card ↪ D | P (univ.image fun i => e.symm (y i))}
     (((PMF.uniformOfFintype ι).map fun i => x.trans (π i).toEmbedding).toOuterMeasure E).toReal =
       (#{i | P (S.image fun j => e.symm (π i (e j)))} : ℝ) / Fintype.card ι := by
+  classical
   intro x E
   rw [PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
   congr 3
@@ -53,7 +53,6 @@ private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
     exact ⟨k, rfl⟩
   simp only [mem_filter, Set.mem_preimage, E, Set.mem_ofPred_eq, he]
 
-open Classical in
 /-- **Iterated Luby–Rackoff Eulerian miss bound:** for a high-girth 1-detector on `Fin (p ^ 2)`
 and any nonempty difference set `S_x` of size at most `r_bound` (`3 * r_bound ≤ rPoly`, `t ≥ 1`),
 the probability that `feistel3IterPerm rPoly t ks` maps `S_x` to an Eulerian edge subset is at
@@ -70,6 +69,7 @@ theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.
       1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) +
         (1 / 2 : ℝ) * (2 * (2 * (r_bound.choose 2 : ℝ) / p +
           (r_bound.choose 2 : ℝ) / p ^ 2)) ^ t := by
+  classical
   let k := S_x.card
   let x := (S_x.orderEmbOfFin rfl).toEmbedding.trans e.toEmbedding
   let E := {y : Fin k ↪ ZMod p × ZMod p |
@@ -81,9 +81,7 @@ theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.
   have hq : (q.toOuterMeasure E).toReal ≤
       1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) := by
     have hmap : (PMF.uniformOfFintype (Equiv.Perm (ZMod p × ZMod p))).map
-        (fun π => x.trans π.toEmbedding) = q := by
-      convert uniformPerm_map_embedding_eq_uniform x using 1
-      congr 3 <;> exact Subsingleton.elim _ _
+        (fun π => x.trans π.toEmbedding) = q := uniformPerm_map_embedding_eq_uniform x
     rw [← hmap]
     refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap) id).trans_le ?_
     refine le_trans (le_of_eq ?_) (perm_eulerian_prob_le hcyc hinj hmem hSx_ne hkr)

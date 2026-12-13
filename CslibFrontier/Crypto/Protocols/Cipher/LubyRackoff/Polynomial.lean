@@ -12,13 +12,10 @@ public import CslibFrontier.Probability.HashFamily.Polynomial
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 import CslibFrontier.Crypto.Primitives.PRF.ToPRG
-import CslibFrontier.Languages.Probabilistic.RandomPermutation.UniformEmbedding
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Tuple distance for iterated polynomial Feistel permutations
@@ -34,7 +31,7 @@ public section
 
 namespace Cslib.Crypto.LubyRackoff
 
-open Cslib.Probability Cslib.RandomPermutation Finset
+open Cslib.Probability Finset
 open scoped NNReal ENNReal Cslib.Probability.PMF
 
 open Classical in
@@ -134,9 +131,7 @@ private theorem tuple_dist_le_prpAdvantage {Key D : Type} [Fintype Key] [Nonempt
     have hq := map_perm_toOuterMeasure_toReal (PMF.uniformOfFintype (Equiv.Perm D)) id x E
     have hmap_q : (PMF.uniformOfFintype (Equiv.Perm D)).map
         (fun i : Equiv.Perm D => x.trans (id i).toEmbedding) = q :=
-      by
-        convert uniformPerm_map_embedding_eq_uniform x using 1
-        congr 3 <;> exact Subsingleton.elim _ _
+      uniformPerm_map_embedding_eq_uniform x
     rw [hmap_q] at hq
     convert hq
     rfl
@@ -151,7 +146,6 @@ private theorem tuple_dist_le_prpAdvantage {Key D : Type} [Fintype Key] [Nonempt
   rw [PRP.advantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
   exact hsub_le
 
-open Classical in
 /-- **Single 3-round Feistel `k`-tuple distance bound:** over `F × F`, mapping a
 `k`-tuple of distinct inputs (`3 * k ≤ r`) through 3-round Feistel with degree-`< r` polynomial
 round functions yields a distribution within statistical distance
@@ -166,6 +160,7 @@ theorem feistel3_polyHash_tuple_dist_le {F : Type} [Field F] [Fintype F]
       (PMF.uniformOfFintype (Fin k ↪ F × F)) ≤
       2 * (k.choose 2 : ℝ) / Fintype.card F +
         (k.choose 2 : ℝ) / Fintype.card F ^ 2 := by
+  classical
   intro _ round
   let cipher := LubyRackoff.feistel3Cipher round
   let μ := (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
@@ -179,69 +174,27 @@ theorem feistel3_polyHash_tuple_dist_le {F : Type} [Field F] [Fintype F]
 
 /-- Composing `t` independent 3-round Feistel networks over `R × R`, each driven by
 `3` degree-`< r` polynomials over `R`. -/
-def feistel3IterPerm {R : Type} [Ring R] (r : ℕ) :
+@[expose] def feistel3IterPerm {R : Type} [Ring R] (r : ℕ) :
     (t : ℕ) → (Fin t → Fin 3 → Fin r → R) → Equiv.Perm (R × R)
   | 0, _ => 1
   | t + 1, ks =>
     LubyRackoff.feistel3Cipher (polynomialHash : (Fin r → R) → R → R) (ks 0) *
       feistel3IterPerm r t (Fin.tail ks)
 
-private theorem dist_bind_stationary_le_two_mul {Ω : Type*} [Fintype Ω] (μ q : PMF Ω)
-    (K : Ω → PMF Ω) (hq : q.bind K = q) {δ : ℝ} (hK : ∀ y : Ω, dist (K y) q ≤ δ) :
-    dist (μ.bind K) q ≤ 2 * dist μ q * δ := by
-  have h := Probability.PMF.dist_bind_le_mul μ q K (D := 2 * δ) fun x y =>
-    (dist_triangle_right _ _ q).trans (by linarith [hK x, hK y])
-  rw [hq] at h
-  linarith
+private theorem feistel3IterPerm_law {R : Type} [Ring R] [Fintype R] (r t : ℕ) :
+    let round := feistel3Cipher (polynomialHash : (Fin r → R) → R → R)
+    (PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → R)).map (feistel3IterPerm r t) =
+      composePermDist t (fun _ => (PMF.uniformOfFintype (Fin 3 → Fin r → R)).map round) := by
+  intro round
+  induction t with
+  | zero =>
+    rw [composePermDist_zero]
+    exact PMF.map_const _ (Equiv.refl _)
+  | succ t ih =>
+    rw [composePermDist_succ, ← ih]
+    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
+    relabel_uniform ← ((Equiv.prodComm _ _).trans (Fin.consEquiv _))
 
-open Classical in
-private theorem uniformOfFintype_embedding_bind_permMap {D ι : Type} [Fintype D]
-    {k : ℕ} (ν : PMF ι) (f : ι → Equiv.Perm D) (x : Fin k ↪ D) :
-    let _ : Nonempty (Fin k ↪ D) := ⟨x⟩
-    (PMF.uniformOfFintype (Fin k ↪ D)).bind
-        (fun y => ν.map fun i => y.trans (f i).toEmbedding) =
-      PMF.uniformOfFintype (Fin k ↪ D) := by
-  let _ : Nonempty (Fin k ↪ D) := ⟨x⟩
-  intro _
-  have key : ∀ i : ι, (PMF.uniformOfFintype (Fin k ↪ D)).map
-      (fun y => y.trans (f i).toEmbedding) = PMF.uniformOfFintype (Fin k ↪ D) := fun i => by
-    let e : (Fin k ↪ D) ≃ (Fin k ↪ D) :=
-      { toFun := fun y => y.trans (f i).toEmbedding
-        invFun := fun y => y.trans (f i).symm.toEmbedding
-        left_inv := fun y => by
-          ext j
-          simp
-        right_inv := fun y => by
-          ext j
-          simp }
-    exact Probability.PMF.uniformOfFintype_map_equiv e
-  have hcomm : (PMF.uniformOfFintype (Fin k ↪ D)).bind
-      (fun y => ν.map fun i => y.trans (f i).toEmbedding) =
-      ν.bind fun i => (PMF.uniformOfFintype (Fin k ↪ D)).map
-        fun y => y.trans (f i).toEmbedding :=
-    PMF.bind_comm _ _ _
-  rw [hcomm]
-  simp_rw [key, PMF.bind_const]
-
-open Classical in
-private theorem feistel3IterPerm_map_succ {R : Type} [Ring R] [Fintype R]
-    {r t k : ℕ}
-    (x : Fin k ↪ R × R) :
-    (PMF.uniformOfFintype (Fin (t + 1) → Fin 3 → Fin r → R)).map
-        (fun ks => x.trans (feistel3IterPerm r (t + 1) ks).toEmbedding) =
-      ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → R)).map
-        (fun ks => x.trans (feistel3IterPerm r t ks).toEmbedding)).bind
-          (fun y => (PMF.uniformOfFintype (Fin 3 → Fin r → R)).map
-            fun k0 => y.trans (LubyRackoff.feistel3Cipher
-              (polynomialHash : (Fin r → R) → R → R) k0).toEmbedding) := by
-  let K3 := Fin 3 → Fin r → R
-  let e := (Equiv.prodComm (Fin t → K3) K3).trans (Fin.consEquiv (fun _ => K3))
-  rw [PMF.bind_map]
-  simp only [Function.comp_def]
-  rw [Probability.PMF.uniformOfFintype_bind_map]
-  relabel_uniform ← e
-
-open Classical in
 /-- **Iterated Luby–Rackoff `k`-tuple distance bound:** composing `t ≥ 1` independent 3-round
 Feistel permutations (`3 * k ≤ r`) reduces the statistical distance of any `k`-tuple from uniform
 to `(1 / 2) * (2 * δ) ^ t`, where `δ = 2 * k.choose 2 / |F| + k.choose 2 / |F| ^ 2`. -/
@@ -257,41 +210,13 @@ theorem feistel3IterPerm_tuple_dist_le {F : Type} [Field F] [Fintype F]
       (1 / 2 : ℝ) * (2 * δ) ^ t := by
   let _ : Nonempty (Fin k ↪ F × F) := ⟨x⟩
   intro _ δ
-  induction t with
-  | zero => omega
-  | succ t ih =>
-    by_cases ht0 : t = 0
-    · subst ht0
-      let e1 : (Fin 3 → Fin r → F) ≃ (Fin 1 → Fin 3 → Fin r → F) :=
-        (Equiv.funUnique (Fin 1) (Fin 3 → Fin r → F)).symm
-      have he : (PMF.uniformOfFintype (Fin 1 → Fin 3 → Fin r → F)).map
-          (fun ks => x.trans (feistel3IterPerm r 1 ks).toEmbedding) =
-          (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map (fun ks =>
-            x.trans (LubyRackoff.feistel3Cipher
-              (polynomialHash : (Fin r → F) → F → F) ks).toEmbedding) := by
-        relabel_uniform ← e1
-      rw [he]
-      exact (feistel3_polyHash_tuple_dist_le r k h3k x).trans_eq (by ring)
-    · have ih_t := ih (Nat.one_le_iff_ne_zero.mpr ht0)
-      rw [feistel3IterPerm_map_succ x]
-      let K : (Fin k ↪ F × F) → PMF (Fin k ↪ F × F) := fun y =>
-        (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun k0 =>
-          y.trans (LubyRackoff.feistel3Cipher
-            (polynomialHash : (Fin r → F) → F → F) k0).toEmbedding
-      have hstep := dist_bind_stationary_le_two_mul
-        ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → F)).map fun ks =>
-          x.trans (feistel3IterPerm r t ks).toEmbedding)
-        (PMF.uniformOfFintype (Fin k ↪ F × F)) K
-        (uniformOfFintype_embedding_bind_permMap _ _ x)
-        (fun y => feistel3_polyHash_tuple_dist_le r k h3k y)
-      calc
-        dist _ (PMF.uniformOfFintype (Fin k ↪ F × F))
-          ≤ 2 * dist _ (PMF.uniformOfFintype (Fin k ↪ F × F)) * δ := hstep
-        _ ≤ 2 * ((1 / 2 : ℝ) * (2 * δ) ^ t) * δ := by
-            refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left ih_t (by norm_num))
-              (by positivity)
-        _ = (1 / 2 : ℝ) * (2 * δ) ^ (t + 1) := by
-          rw [pow_succ]
-          ring
+  let ρ := (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map
+    (feistel3Cipher (polynomialHash : (Fin r → F) → F → F))
+  have h := dist_permTupleKernel_composePermDist_le ht (fun _ => ρ) (δ := δ) (T := Fin k)
+    (fun _ y => by
+      rw [permTupleKernel_eq, PMF.map_comp]
+      exact feistel3_polyHash_tuple_dist_le r k h3k y) x
+  rw [permTupleKernel_eq, ← feistel3IterPerm_law r t, PMF.map_comp] at h
+  exact h
 
 end Cslib.Crypto.LubyRackoff

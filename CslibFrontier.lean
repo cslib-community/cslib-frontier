@@ -5100,7 +5100,6 @@ public import CslibFrontier.Foundations.Quantum.PerturbationProjection
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
-public import CslibFrontier.Languages.Probabilistic.RandomPermutation.UniformEmbedding
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamFan
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.TC0TargetedPRG

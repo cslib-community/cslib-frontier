@@ -27,7 +27,6 @@ namespace Cslib.Crypto.PRF
 
 open Cslib.Probability Finset
 
-open Classical in
 private theorem dens_filter_restrict_insert_sum {ι X Y : Type} [Fintype ι]
     [DecidableEq X] [Fintype Y] [DecidableEq Y] (h : ι → X → Y) (T : Finset X) (q : X)
     (hq : q ∉ T) (g : T → Y)
@@ -37,6 +36,7 @@ private theorem dens_filter_restrict_insert_sum {ι X Y : Type} [Fintype ι]
         (insert q T).restrict (h i) =
           (fun x : ↥(insert q T) => if hx : x.val ∈ T then g ⟨x.val, hx⟩ else y) ∧
           f i = true) := by
+  classical
   let gExt : Y → ↥(insert q T) → Y := fun y x =>
     if hx : x.val ∈ T then g ⟨x.val, hx⟩ else y
   have hiff : ∀ i y, ((insert q T).restrict (h i) = gExt y) ↔
@@ -72,7 +72,6 @@ private theorem dens_filter_restrict_insert_sum {ι X Y : Type} [Fintype ι]
   rw [Finset.dens, hbi, Finset.card_biUnion hdisj, Nat.cast_sum, Finset.sum_div]
   rfl
 
-open Classical in
 private theorem query_on_restriction {ι D R : Type} [Fintype ι] [DecidableEq R]
     (f : ι → D → R)
     (T : Finset D) (g : T → R) {q : D} (hq : q ∈ T) (y : R) (hy : g ⟨q, hq⟩ = y)
@@ -86,7 +85,6 @@ private theorem query_on_restriction {ι D R : Type} [Fintype ι] [DecidableEq R
   refine and_congr_right fun hi => ?_
   rw [show f i q = y from (congrFun hi ⟨q, hq⟩).trans hy]
 
-open Classical in
 private theorem oracleComp_evalPure_dens_eq_of_isKWiseIndependentHash
     {Key D R : Type} [Fintype Key] [Fintype D] [DecidableEq D] [Fintype R] [DecidableEq R]
     [Nonempty R] {k Q : ℕ} {h : Key → D → R} (hh : IsKWiseIndependentHash k h)
@@ -125,8 +123,8 @@ private theorem oracleComp_evalPure_dens_eq_of_isKWiseIndependentHash
         omega
       exact ih y (insert q T) hk' g'
 
-open Classical in
 private theorem bind_interpret_pure_apply_true {ι D R : Type} [Fintype ι] [Nonempty ι]
+    [DecidableEq R]
     (fn : ι → D → R) (prog : OracleComp (fun _ : D => R) Bool) :
     (((PMF.uniformOfFintype ι).bind fun i => OracleComp.interpret
         (fun q => PMF.pure (fn i q)) prog) true).toReal =
@@ -141,7 +139,6 @@ private theorem bind_interpret_pure_apply_true {ι D R : Type} [Fintype ι] [Non
   rw [Probability.PMF.toReal_uniformOfFintype_map_apply_true]
   congr 2
 
-open Classical in
 /-- Every adaptive `Q`-query PRF adversary (`Q ≤ k`) has `0` distinguishing advantage between a
 `k`-wise independent hash family and a truly random function. -/
 theorem prfAdvantage_eq_zero_of_isKWiseIndependentHash
