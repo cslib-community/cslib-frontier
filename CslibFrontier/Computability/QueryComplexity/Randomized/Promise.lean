@@ -13,10 +13,7 @@ public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise.Bas
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Promise query complexity: randomized trees, Yao's minimax, and promise degree
