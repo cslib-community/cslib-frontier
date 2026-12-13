@@ -186,17 +186,14 @@ private theorem lagrangeIntList_eq {n : ℕ} {indices : List ℕ} (hnodup : indi
 @[expose] def partialSigLookup (partials : List ThresholdPartialSig) (i : ℕ) : ℕ :=
   ((partials.find? (fun p => p.index == i)).map (fun p => p.value)).getD 0
 
-/-- Single accumulation step in Shoup combination over `indices`. -/
-@[expose] def thresholdCombineStep (pk : ThresholdRSAPublicKey) (indices : List ℕ)
-    (partials : List ThresholdPartialSig) (acc i : ℕ) : ℕ :=
-  if pk.rsa.N = 0 then 0
-  else acc * zpowMod pk.rsa.N (partialSigLookup partials i)
-    (2 * lagrangeIntList pk.parties indices i) % pk.rsa.N
-
 /-- Shoup `2Δ`-scaled partial signature combination across a coalition `coalition`. -/
 @[expose] def thresholdCombineWord (pk : ThresholdRSAPublicKey) (coalition : ThresholdCoalition)
     (partials : List ThresholdPartialSig) : ℕ :=
-  coalition.indices.foldl (thresholdCombineStep pk coalition.indices partials)
+  coalition.indices.foldl
+    (fun acc i =>
+      if pk.rsa.N = 0 then 0
+      else acc * zpowMod pk.rsa.N (partialSigLookup partials i)
+        (2 * lagrangeIntList pk.parties coalition.indices i) % pk.rsa.N)
     (if pk.rsa.N = 0 then 0 else 1 % pk.rsa.N)
 
 /-- Bézout signature extraction on words: given `combined = w` and `digest = x` with
@@ -278,17 +275,19 @@ private theorem computableInPolyTime_partialSigLookup {α : Type} {enc : α ↪ 
   unfold thresholdCombineWord
   refine ComputableInPolyTime.foldlWith_nat_le (encP := E) (encA := encUnary) (par := id)
     (step := fun (p : ThresholdRSAPublicKey × ThresholdCoalition × List ThresholdPartialSig)
-      acc i => thresholdCombineStep p.1 p.2.1.indices p.2.2 acc i)
+      acc i =>
+      if p.1.rsa.N = 0 then 0
+      else acc * zpowMod p.1.rsa.N (partialSigLookup p.2.2 i)
+        (2 * lagrangeIntList p.1.parties p.2.1.indices i) % p.1.rsa.N)
     (list := fun p => p.2.1.indices) (init := fun p => if p.1.rsa.N = 0 then 0 else 1 % p.1.rsa.N)
     (bound := fun p => p.1.rsa.N)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt [thresholdCombineStep]) ?_ ?_
+    (by realize_ppt) ?_ ?_
   · intro p
     split_ifs with h0
     · exact Nat.zero_le _
     · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
   · intro p acc i _ _
-    unfold thresholdCombineStep
     split_ifs with h0
     · exact Nat.zero_le _
     · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
@@ -319,21 +318,6 @@ private theorem computableInPolyTime_partialSigLookup {α : Type} {enc : α ↪ 
 
 /-! ### 4. Algebraic completeness and equivalence bridges to `Protocols.ThresholdRSA` -/
 
-/-- When `x ^ (2 * m) = 1` (e.g. `m = N.totient` or safe-prime `m = p' * q'`), reducing an integer
-share modulo `m` leaves `partialSigShoup n x share` unchanged. -/
-theorem partialSigShoup_zmod_eq_of_modEq {G : Type*} [CommGroup G] {n m : ℕ} {x : G}
-    (hx2m : x ^ (2 * m) = 1) {s s' : ℤ} (hs : s ≡ s' [ZMOD m]) :
-    partialSigShoup n x s = partialSigShoup n x s' := by
-  have hmod : 2 * (Nat.factorial n : ℤ) * s ≡
-      2 * (Nat.factorial n : ℤ) * s' [ZMOD ((2 * m : ℕ) : ℤ)] := by
-    rw [Int.modEq_iff_dvd] at hs ⊢
-    rcases hs with ⟨k, hk⟩
-    refine ⟨(Nat.factorial n : ℤ) * k, ?_⟩
-    push_cast
-    linear_combination 2 * (Nat.factorial n : ℤ) * hk
-  exact zpow_eq_zpow_iff_modEq.mpr
-    (hmod.of_dvd (Int.natCast_dvd_natCast.mpr (orderOf_dvd_of_pow_eq_one hx2m)))
-
 /-- `thresholdPartialSignWord` computes the canonical `(ZMod N)ˣ` residue of `partialSigShoup`. -/
 theorem thresholdPartialSignWord_eq_partialSigShoup {N : ℕ} [NeZero N] (pk : ThresholdRSAPublicKey)
     (hN : pk.rsa.N = N) (i : ℕ) (s : ℤ) (x : (ZMod N)ˣ) :
@@ -350,7 +334,11 @@ private theorem foldl_combineStep_eq {pk : ThresholdRSAPublicKey} [NeZero pk.rsa
     (partials : List ThresholdPartialSig)
     (hpart : ∀ i ∈ S, partialSigLookup partials i.val = (sigs i : ZMod pk.rsa.N).val)
     (l : List ℕ) (hl : ∀ i ∈ l, i ∈ coalition.indices) (acc : (ZMod pk.rsa.N)ˣ) :
-    l.foldl (thresholdCombineStep pk coalition.indices partials) (acc : ZMod pk.rsa.N).val =
+    l.foldl (fun acc i =>
+        if pk.rsa.N = 0 then 0
+        else acc * zpowMod pk.rsa.N (partialSigLookup partials i)
+          (2 * lagrangeIntList pk.parties coalition.indices i) % pk.rsa.N)
+        (acc : ZMod pk.rsa.N).val =
       ((l.foldl (fun a i =>
         if h : i < pk.parties then
           a * sigs ⟨i, h⟩ ^ (2 * lagrangeInt pk.parties S ⟨i, h⟩)
@@ -363,15 +351,15 @@ private theorem foldl_combineStep_eq {pk : ThresholdRSAPublicKey} [NeZero pk.rsa
     have hi_lt : i < pk.parties := hbound i hi_mem
     have hval := hpart ⟨i, hi_lt⟩ ((hS ⟨i, hi_lt⟩).mpr hi_mem)
     have hlag := lagrangeIntList_eq hnodup hbound hS ⟨i, hi_lt⟩
-    have hstep_val : thresholdCombineStep pk coalition.indices partials
-          (acc : ZMod pk.rsa.N).val i =
+    have hstep_val : (if pk.rsa.N = 0 then 0
+          else (acc : ZMod pk.rsa.N).val * zpowMod pk.rsa.N (partialSigLookup partials i)
+            (2 * lagrangeIntList pk.parties coalition.indices i) % pk.rsa.N) =
         (((acc * sigs ⟨i, hi_lt⟩ ^ (2 * lagrangeInt pk.parties S ⟨i, hi_lt⟩) :
           (ZMod pk.rsa.N)ˣ) : ZMod pk.rsa.N)).val := by
-      unfold thresholdCombineStep
       rw [ite_eq_right hN0, hval, hlag, zpowMod_unit, Units.val_mul, ← ZMod.val_natCast,
         Nat.cast_mul, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
     simp only [List.foldl_cons, hstep_val]
-    split_ifs
+    rw [dite_eq_left hi_lt]
     exact ih (fun j hj => hl j (List.mem_cons_of_mem _ hj)) _
 
 private theorem foldl_combineGroup_eq_prod {pk : ThresholdRSAPublicKey}
