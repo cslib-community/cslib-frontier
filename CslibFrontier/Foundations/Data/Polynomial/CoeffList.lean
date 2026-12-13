@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.CoeffList
+public import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.List.GetD
 
@@ -25,7 +26,10 @@ Splitting a list splits the polynomial: `l₁ ++ l₂` gives
 `ofCoeffList l₁ + X ^ l₁.length * ofCoeffList l₂` (`Polynomial.ofCoeffList_append`). Padding with
 zeros does not change it (`Polynomial.ofCoeffList_takeD_of_length_le`), and the zero-padded first
 `m + k` coefficients split into the first `m` and the next `k` (`Polynomial.ofCoeffList_takeD_add`).
-Divide-and-conquer multiplication of coefficient lists uses these splits.
+Divide-and-conquer multiplication of coefficient lists uses these splits. A list ending in `1`
+gives a monic polynomial of degree the number of the other coefficients
+(`Polynomial.monic_ofCoeffList_append_one`); lists of equal length with the same polynomial are
+equal (`Polynomial.ofCoeffList_injective_of_length_eq`).
 
 ## Main definitions
 
@@ -36,9 +40,17 @@ Divide-and-conquer multiplication of coefficient lists uses these splits.
 
 * `Polynomial.eval_ofCoeffList`: evaluation is Horner's rule.
 * `Polynomial.evalCoeffList_headD_add_tail`: peeling the constant term from `evalCoeffList`.
-* `Polynomial.natDegree_ofCoeffList_le`: the degree is at most the length of the list less one.
+* `Polynomial.evalCoeffList_eq_sum_range`, `Polynomial.evalCoeffList_map_eq_sum_range`:
+  converting Horner evaluation (and mapped coefficient lists) to a finite sum over lookups.
+* `Polynomial.natDegree_ofCoeffList_le`, `Polynomial.degree_ofCoeffList_lt`: the degree is at most
+  the length of the list less one.
+* `Polynomial.ofCoeffList_injective_of_length_eq`: lists of equal length are determined by their
+  polynomial.
+* `Polynomial.ofCoeffList_eq_sum`: the polynomial as a sum of monomials.
 * `Polynomial.ofCoeffList_coeffsBelow`: low coefficients determine a polynomial of small degree.
-* `Polynomial.ofCoeffList_append`: concatenation is a shifted sum.
+* `Polynomial.ofCoeffList_append`, `Polynomial.ofCoeffList_append_singleton`,
+  `Polynomial.ofCoeffList_replicate_append`: concatenation is a shifted sum.
+* `Polynomial.monic_ofCoeffList_append_one`: a list ending in `1` gives a monic polynomial.
 * `Polynomial.ofCoeffList_takeD_of_length_le`, `Polynomial.ofCoeffList_takeD_add`: zero padding and
   splitting a padded prefix.
 -/
@@ -81,6 +93,28 @@ theorem natDegree_ofCoeffList_le (l : List R) : (ofCoeffList l).natDegree ≤ l.
   intro N hN
   rw [coeff_ofCoeffList, List.getD_eq_default _ _ (by omega)]
 
+/-- The polynomial with coefficient list `l` has degree less than `l.length`. -/
+theorem degree_ofCoeffList_lt (l : List R) : (ofCoeffList l).degree < l.length :=
+  (degree_lt_iff_coeff_zero _ _).2 fun i hi => by
+    rw [coeff_ofCoeffList, List.getD_eq_default _ _ (by exact_mod_cast hi)]
+
+/-- Coefficient lists of the same length with the same polynomial are equal. -/
+theorem ofCoeffList_injective_of_length_eq {l l' : List R} (hlen : l.length = l'.length)
+    (h : ofCoeffList l = ofCoeffList l') : l = l' :=
+  List.ext_getElem hlen fun i hi hi' => by
+    simpa only [coeff_ofCoeffList, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hi'] using
+      congrArg (·.coeff i) h
+
+/-- **`ofCoeffList` as a sum of monomials**, up to the length of the list. -/
+theorem ofCoeffList_eq_sum (l : List R) :
+    ofCoeffList l = ∑ i ∈ Finset.range l.length, C (l.getD i 0) * X ^ i := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    rw [ofCoeffList_cons, ih, List.length_cons, Finset.sum_range_succ', Finset.mul_sum, add_comm]
+    simp only [List.getD_cons_succ, List.getD_cons_zero, pow_zero, mul_one, pow_succ',
+      ← mul_assoc, X_mul_C]
+
 /-- The coefficients of `X ^ 0`, …, `X ^ (n - 1)` of a polynomial, in this order. -/
 def coeffsBelow (P : R[X]) (n : ℕ) : List R := (List.range n).map P.coeff
 
@@ -120,6 +154,29 @@ theorem ofCoeffList_eq_C_headD_add_X_mul_tail (l : List R) :
   | zero => simp
   | succ n ih => rw [List.replicate_succ, ofCoeffList_zero_cons, ih, mul_zero]
 
+/-- The one-entry list `[a]` is the constant `a`. -/
+theorem ofCoeffList_singleton (a : R) : ofCoeffList [a] = C a := by
+  rw [ofCoeffList_cons, ofCoeffList_nil, mul_zero, add_zero]
+
+/-- Appending a coefficient adds its monomial in degree `l.length`. -/
+theorem ofCoeffList_append_singleton (l : List R) (a : R) :
+    ofCoeffList (l ++ [a]) = ofCoeffList l + C a * X ^ l.length := by
+  rw [ofCoeffList_append, ofCoeffList_singleton, X_pow_mul]
+
+/-- `k` leading zeros multiply the polynomial by `X ^ k`. -/
+theorem ofCoeffList_replicate_append (k : ℕ) (l : List R) :
+    ofCoeffList (List.replicate k 0 ++ l) = X ^ k * ofCoeffList l := by
+  rw [ofCoeffList_append, ofCoeffList_replicate_zero, List.length_replicate, zero_add]
+
+/-- **A coefficient list ending in `1`** gives a monic polynomial whose degree is the number of
+the other coefficients. -/
+theorem monic_ofCoeffList_append_one [Nontrivial R] (l : List R) :
+    (ofCoeffList (l ++ [1])).Monic ∧ (ofCoeffList (l ++ [1])).natDegree = l.length := by
+  have hlt := degree_ofCoeffList_lt l
+  rw [ofCoeffList_append_singleton, map_one, one_mul, add_comm]
+  refine ⟨monic_X_pow_add hlt, ?_⟩
+  rw [natDegree_add_eq_left_of_degree_lt (by rwa [degree_X_pow]), natDegree_X_pow]
+
 /-- Padding a coefficient list with zeros does not change the polynomial. -/
 theorem ofCoeffList_takeD_of_length_le {l : List R} {n : ℕ} (h : l.length ≤ n) :
     ofCoeffList (l.takeD n 0) = ofCoeffList l := by
@@ -141,5 +198,26 @@ theorem ofCoeffList_takeD_add (l : List R) (m k : ℕ) :
     rw [Nat.add_right_comm, List.takeD_succ, List.takeD_succ, ofCoeffList_cons, ofCoeffList_cons,
       ih, List.drop_tail, pow_succ']
     simp only [mul_add, mul_assoc, add_assoc]
+
+/-- Evaluating a coefficient list at `t` equals the range sum over `0, …, n - 1` whenever
+`coeffs.length ≤ n`. -/
+theorem evalCoeffList_eq_sum_range {R : Type*} [CommSemiring R]
+    (t : R) (coeffs : List R) {n : ℕ} (hlen : coeffs.length ≤ n) :
+    evalCoeffList t coeffs = ∑ k ∈ Finset.range n, coeffs.getD k 0 * t ^ k := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)]
+  · rw [← eval_ofCoeffList, eval_eq_sum_range' ((natDegree_ofCoeffList_le coeffs).trans_lt
+        ((Nat.sub_le_sub_right hlen 1).trans_lt (Nat.sub_one_lt hn.ne')))]
+    exact Finset.sum_congr rfl fun k _ => by rw [coeff_ofCoeffList]
+
+/-- Evaluating a mapped coefficient list `coeffs.map f` at `t` over a `CommSemiring` equals the
+range sum over `0, …, n - 1` whenever `f d = 0` and `coeffs.length ≤ n`. -/
+theorem evalCoeffList_map_eq_sum_range {α R : Type*} [CommSemiring R]
+    (f : α → R) (d : α) (hf : f d = 0) (t : R) (coeffs : List α) {n : ℕ}
+    (hlen : coeffs.length ≤ n) :
+    evalCoeffList t (coeffs.map f) =
+      ∑ k ∈ Finset.range n, f (coeffs.getD k d) * t ^ k := by
+  rw [evalCoeffList_eq_sum_range t _ (by simpa only [List.length_map])]
+  exact Finset.sum_congr rfl fun k _ => by rw [← hf, List.getD_map coeffs d f]
 
 end Polynomial

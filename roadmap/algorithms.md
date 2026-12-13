@@ -7,7 +7,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Linear programming:** a polynomial-time LP algorithm (ellipsoid or interior point) accounting for bit complexity and intermediate precision, and LP optimization as a search problem with rational outputs.
 - **Simplex method:** exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978), smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
 - **Ellipsoid method:** for a polynomial-time LP algorithm, a finite-precision central-cut update with its rounding error, a volume lower bound for full-dimensional rational polytopes, the reduction of feasibility to that case, and a machine-level running-time bound.
-- **Extension complexity** ([#3611](https://github.com/cslib-community/cslib-frontier/issues/3611)): semidefinite and conic extensions, and Rothvoß's lower bound for the perfect matching polytope.
+- **Extension complexity** ([#3611](https://github.com/cslib-community/cslib-frontier/issues/3611)): the facet form of Yannakakis's theorem (an extension with `r` facets, Fiorini–Massar–Pokutta–Tiwary–de Wolf Theorem 3 (ii)), semidefinite and conic extensions, and Rothvoß's lower bound for the perfect matching polytope.
 - **Lattice basis reduction** ([#3235](https://github.com/cslib-community/cslib-frontier/issues/3235)): costs for the LLL algorithm, namely `O(n⁴ log B)` arithmetic operations and the `O(n log B)` bit-size bound of (1.26), giving polynomial-time statements for LLL and Babai's nearest-plane algorithm.
   Also Babai's algorithm with `δ` near `1` and rational targets.
   Applications include simultaneous Diophantine approximation and polynomial factorization over `ℚ`.
@@ -131,6 +131,11 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 - **Talagrand thinning consequences** ([#4330](https://github.com/cslib-community/cslib-frontier/issues/4330)): Conjecture 7.8 is proved by the thinning corollary in [#14845](https://github.com/cslib-community/cslib-frontier/pull/14845), with `α = 1/2`. Applying the existing reductions to obtain Conjectures 7.3 and 7.11 remains tracked in #4330.
 - **Planted-clique recovery** ([#6238](https://github.com/cslib-community/cslib-frontier/issues/6238)): lower the explicit finite cutoff in the certified `(51/7) √n` second-eigenvector theorem, improve its constants further, and implement the paper's preliminary degree branch as an alternative to the full-range native hybrid's integer-solver branch.
   See the [proof and module guide](../CslibFrontier/Algorithms/PlantedClique/README.md).
+- **Community detection:** extend dense two-community recovery to sparse models, unknown edge
+  probabilities, and more than two communities. Certify a finite-precision eigensolver and
+  algorithms with varying encoded probability parameters. See the
+  [dense recovery guide](../CslibFrontier/Algorithms/CommunityDetection/README.md) for the native
+  integer-power theorem with fixed real probabilities.
 - **Moser–Tardos resampling** ([#3096](https://github.com/cslib-community/cslib-frontier/issues/3096)): the derandomized algorithm of Theorem 1.4, and native sampling and event-detection costs for the resampling algorithms.
   Build the Kolmogorov form's decoder as a multi-tape machine taking the formula, transferring it to `condPlain`.
 - **Conditional expectations and pessimistic estimators:** algorithmic alteration, and coloring or combinatorial-construction clients of the certified greedy choice rule for pessimistic estimators.
