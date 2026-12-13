@@ -9,11 +9,12 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 import Mathlib.Data.ZMod.Basic
 
 /-!
-# UC GMW 2PC, receiver AND, and helper OT tests
+# UC GMW 2PC, receiver AND, OT-completeness malicious GMW, and helper OT tests
 -/
 
 set_option linter.privateModule false
@@ -650,3 +651,155 @@ theorem corrupt_parties_zmod7 (κ : ℕ) (z : List Bool) :
     cases tau <;> simp [OTMessages.select]
 
 end CslibFrontierTests.Crypto.UCHelperOT
+
+/-!
+## Concrete UC security, composition, and separations for `OTCompleteness.MaliciousGMW`
+-/
+namespace CslibFrontierTests.Crypto.OTCompletenessConcrete
+
+open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+private def gmwAnd2 : Circuit Boolean.signature (2 * 1) (2 * 1) where
+  size := 1
+  program :=
+    Program.empty.gate ⟨Boolean.Op.and, fun s => if s = 0 then .input 0 else .input 1⟩
+  outputs := fun _ => .gate 0
+
+private theorem gmwAnd2_concrete_realization_and_compose
+    {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (Unit ⊕ RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2))
+      (Unit ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR 2)) AdvQ AdvR)
+    {NAuthQ NAuthR AdvAuthQ AdvAuthR : Type}
+    (πAuth : Protocol 2 (AuthGMWInput 2) AuthGMWOutput NAuthQ NAuthR)
+    (SAuth : Adversary 2 (RoutedNetQ 2 (AuthGMWInput 2) NAuthQ)
+      (RoutedNetR AuthGMWOutput NAuthR)
+      (RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2))
+      (RoutedNetR AuthGMWOutput (AuthGMWBackR 2)))
+    {qAuth qAauth : ℕ → ℕ} {εAuth : ℕ → ℕ → ℝ≥0}
+    (hSAuth : ∀ κ Cset, (SAuth κ Cset).IsBounded (qAuth κ))
+    (hAuth : Game.IndistinguishableWithin (ucDummyGame πAuth)
+      (ucGame (fAuthGMW 2 (gmwCap 2 1 1 gmwAnd2)).toProtocol SAuth) ucWithinCalls εAuth)
+    (AAuth : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (Unit ⊕ RoutedNetQ 2 (AuthGMWInput 2) NAuthQ)
+      (Unit ⊕ RoutedNetR AuthGMWOutput NAuthR) AdvAuthQ AdvAuthR)
+    (hAAuth : ∀ κ Cset, (AAuth κ Cset).IsBounded (qAauth κ))
+    {In Out NetQ NetR NetRDyn : Type}
+    (ρ : HybridProtocol 2 In Out NetQ NetR (SFEInput (BitString 1)) (SFEOutput (BitString 1)))
+    (AOuter : ExecAdversary 2 In Out (NetQ ⊕ GMWAuthRealQ 2 1)
+      (NetR ⊕ GMWAuthRealR 2 1) AdvQ AdvR)
+    (ρDyn : DynHybridProtocol ℕ 2 In Out NetQ NetRDyn
+      (SFEInput (BitString 1)) (SFEOutput (BitString 1)))
+    (ADyn : ExecAdversary 2 In Out (DynNetQ ℕ NetQ (GMWAuthRealQ 2 1))
+      (NetRDyn ⊕ GMWAuthRealR 2 1) AdvQ AdvR)
+    {qρ qA : ℕ → ℕ}
+    (hρ : ∀ κ Cset, (ρDyn κ Cset).IsBounded (qρ κ))
+    (hA : ∀ κ Cset, (ADyn κ Cset).IsBounded (qA κ)) :
+    RealizesWithin (maliciousGMWAuthProtocol 2 1 1 gmwAnd2)
+      (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2))
+      (Polynomial.X * Polynomial.C 5 + Polynomial.C 4) (fun _ _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (ucGame (maliciousGMWAuthProtocol 2 1 1 gmwAnd2) A)
+      (ucGame (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol
+        (compSim (maliciousGMWAuthSim 2 1 1 gmwAnd2) A))
+      ucWithinCalls (fun _ _ => 0) ∧
+    (∀ κ Cset, ((compSim (compSim (maliciousGMWAuthSim 2 1 1 gmwAnd2) (hybridSim SAuth))
+        AAuth) κ Cset).IsBounded
+      (ucCompSimBound (ucCompSimBound 4 (qAuth κ + 1)) (qAauth κ))) ∧
+    Game.IndistinguishableWithin
+      (ucGame (UC.compose (maliciousGMWAuthHybrid 2 1 1 gmwAnd2) πAuth) AAuth)
+      (ucGame (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol
+        (compSim (compSim (maliciousGMWAuthSim 2 1 1 gmwAnd2) (hybridSim SAuth)) AAuth))
+      ucWithinCalls
+      (fun κ qZ => εAuth κ (ucAbsorbBound (ucAbsorbBound qZ (qAauth κ))
+        (gmwHybridBudget 2 1 1 gmwAnd2))) ∧
+    Game.IndistinguishableWithin
+      (ucGame (UC.compose ρ (maliciousGMWAuthProtocol 2 1 1 gmwAnd2)) AOuter)
+      (ucGame (UC.compose ρ (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol)
+        (compSim (hybridSim (maliciousGMWAuthSim 2 1 1 gmwAnd2)) AOuter))
+      ucWithinCalls (fun _ _ => 0) ∧
+    (∀ κ Cset, ((compSim (dynHybridSim (maliciousGMWAuthSim 2 1 1 gmwAnd2)) ADyn) κ
+        Cset).IsBounded (ucCompSimBound 9 (qA κ))) ∧
+    Game.IndistinguishableWithin
+      (ucGame (composeDyn ρDyn (maliciousGMWAuthProtocol 2 1 1 gmwAnd2)) ADyn)
+      (ucGame (composeDyn ρDyn (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol)
+        (compSim (dynHybridSim (maliciousGMWAuthSim 2 1 1 gmwAnd2)) ADyn))
+      ucWithinCalls (fun _ _ => 0) := by
+  obtain ⟨hAuthB, hAuthInd⟩ := maliciousGMWAuth_compose_auth_indistinguishableWithin 2 1 1 gmwAnd2
+    πAuth SAuth hSAuth hAuth AAuth hAAuth
+  obtain ⟨hDynB, hDynInd⟩ := maliciousGMWAuth_composeDyn_indistinguishableWithin 2 1 1 gmwAnd2
+    ρDyn ADyn hρ hA
+  exact ⟨maliciousGMWAuth_realizesWithin 2 1 1 gmwAnd2,
+    maliciousGMWAuth_indistinguishableWithin 2 1 1 gmwAnd2 A ucWithinCalls,
+    hAuthB, hAuthInd,
+    maliciousGMWAuth_compose_indistinguishableWithin 2 1 1 gmwAnd2 ρ AOuter ucWithinCalls,
+    hDynB, hDynInd⟩
+
+private example :
+    ucCompSimBound (ucCompSimBound 4 2) 1 = 29 ∧
+    ucCompSimBound 9 1 = 19 ∧
+    Game.IndistinguishableWithin
+      (ucDummyGame (UC.compose (maliciousGMWAuthHybrid 2 1 1 gmwAnd2)
+        (fAuthGMW 2 (gmwCap 2 1 1 gmwAnd2)).toProtocol))
+      (ucGame (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol
+        (compSim (maliciousGMWAuthSim 2 1 1 gmwAnd2)
+          (hybridSim (dummyAdversary 2 (RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2))
+            (RoutedNetR AuthGMWOutput (AuthGMWBackR 2))))))
+      ucWithinCalls (fun _ _ => 0) :=
+  ⟨rfl, rfl, (maliciousGMWAuth_compose_auth_dummy_indistinguishableWithin 2 1 1 gmwAnd2
+    (fAuthGMW 2 (gmwCap 2 1 1 gmwAnd2)).toProtocol (dummyAdversary 2 _ _)
+    (fun κ C => by simpa using dummyAdversary_polyBounded 2 _ _ κ C)
+    (Game.IndistinguishableWithin.refl _ ucWithinCalls)
+    ucWithinCalls (fun _ q => q) (fun _ _ _ h => h)).2⟩
+
+private theorem gmwAnd2_concrete_separations
+    (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (SFEBackdoor 2) (SFEBackdoorReply 2) (GMWAuthRealQ 2 1) (GMWAuthRealR 2 1))
+    (h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S 0 ∅).handle q).run sS) 0) :
+    let xTrue : Fin 2 → BitString 1 := fun _ _ => true
+    let gFalse : (Fin 2 → BitString 1) → Fin 2 → BitString 1 := fun _ _ _ => false
+    let envAbort := gmwAbortEnv 2 1 1 (0 : Fin 2) (fun _ => false)
+    ucWithinCalls 0 3 ⟨∅, envAbort, []⟩ ∧
+    UC.advantage (maliciousGMWAuthProtocol 2 1 1 gmwAnd2)
+      (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol
+      (dummyAdversary 2 _ _) S ∅ envAbort 0 [] = 1 ∧
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (maliciousGMWAuthProtocol 2 1 1 gmwAnd2))
+        (ucGame (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)).toProtocol S)
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ RealizesWithin (maliciousGMWAuthProtocol 2 1 1 gmwAnd2)
+        (fsfe (MPC.circuitFunctionality 2 1 1 gmwAnd2)) 0 (fun _ _ _ => (1 / 2 : ℝ≥0)) ∧
+    ucWithinCalls 0 (2 + (gmwWireSpec 2 1 1 gmwAnd2).length +
+      (gmwPartyOpenWires 2 1 1 gmwAnd2 0).length + 1)
+      ⟨∅, maliciousGMWAuthHonestEnv 2 1 1 gmwAnd2 xTrue 0, []⟩ ∧
+    UC.advantage (maliciousGMWAuthProtocol 2 1 1 gmwAnd2) (fsfe gFalse).toProtocol
+      (dummyAdversary 2 _ _) S ∅ (maliciousGMWAuthHonestEnv 2 1 1 gmwAnd2 xTrue 0) 0 [] = 1 ∧
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (maliciousGMWAuthProtocol 2 1 1 gmwAnd2))
+        (ucGame (fsfe gFalse).toProtocol S)
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ Realizes (maliciousGMWAuthProtocol 2 1 1 gmwAnd2) (fsfe gFalse) := by
+  intro xTrue gFalse envAbort
+  have hne : gFalse xTrue 0 ≠ MPC.circuitFunctionality 2 1 1 gmwAnd2 xTrue 0 := fun h => by
+    have h0' := congrFun h 0
+    revert h0'
+    decide
+  exact ⟨gmwAbortEnv_withinCalls ∅ 0 (fun _ => false) [] le_rfl,
+    advantage_gmwAbortEnv_zeroCall_eq_one gmwAnd2 S (Finset.notMem_empty 0)
+      (fun _ => false) h0 [],
+    not_indistinguishableWithin_maliciousGMWAuth_zeroCall gmwAnd2 S (Finset.notMem_empty 0)
+      (fun _ => false) [] (gmwAbortEnv_withinCalls ∅ 0 (fun _ => false) [] le_rfl) h0
+      (by norm_num),
+    not_realizesWithin_maliciousGMWAuth_overhead_zero (by decide) gmwAnd2
+      ⟨0, by simp, by norm_num⟩,
+    maliciousGMWAuthHonestEnv_withinCalls gmwAnd2 xTrue 0 [] le_rfl,
+    advantage_maliciousGMWAuth_wrongSFE_eq_one gmwAnd2 gFalse S xTrue 0 hne 0 [],
+    not_indistinguishableWithin_maliciousGMWAuth_wrongSFE (κ := 0)
+      (r := 2 + (gmwWireSpec 2 1 1 gmwAnd2).length +
+        (gmwPartyOpenWires 2 1 1 gmwAnd2 0).length + 1)
+      gmwAnd2 gFalse S xTrue 0 hne []
+      (maliciousGMWAuthHonestEnv_withinCalls (κ := 0) gmwAnd2 xTrue 0 [] le_rfl) (by norm_num),
+    not_realizes_maliciousGMWAuth_wrongSFE gmwAnd2 gFalse xTrue 0 hne⟩
+
+end CslibFrontierTests.Crypto.OTCompletenessConcrete
