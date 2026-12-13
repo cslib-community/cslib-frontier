@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore
-public import CslibFrontier.Foundations.Data.BitString.Block
-public import CslibFrontier.Foundations.Data.BitString.Parity
+public import CslibFrontier.Computability.Circuit.Boolean.XorPower
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -71,16 +70,6 @@ namespace Cslib.Circuits.Boolean
 open Finset Function
 
 variable {n : ℕ}
-
-/-- The `k`-fold XOR `f^{⊕k}` of a Boolean function `f` on `n` bits: on `k` blocks of `n` bits
-(`Cslib.BitString.block`), the parity of the values of `f` on the blocks. -/
-def xorPower (f : BooleanFunction n) (k : ℕ) : BooleanFunction (k * n) :=
-  fun x => parity k fun i => f (BitString.block x i)
-
-/-- The `k`-fold XOR is the sum of the values on the blocks in the Boolean ring `Bool`. -/
-theorem xorPower_apply (f : BooleanFunction n) (k : ℕ) (x : BitString (k * n)) :
-    xorPower f k x = ∑ i, f (BitString.block x i) :=
-  parityOn_eq_sum _ _
 
 /-- In the Boolean ring, `a = b + c` exactly when `a ^^ c = b`. -/
 private theorem eq_add_iff_xor_eq (a b c : Bool) : a = b + c ↔ (a ^^ c) = b := by
