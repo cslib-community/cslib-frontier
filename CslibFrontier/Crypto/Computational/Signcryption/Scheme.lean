@@ -60,7 +60,8 @@ framed `(keyElem, message)` words encoded via `encSigncryptHashQuery`).
 * `Cslib.Crypto.Signcryption.run_signcryptOracleProb_eq`,
   `Cslib.Crypto.Signcryption.run_unsigncryptOracle_eq`: exact correspondence with
   `Cslib.Crypto.Protocols.Signcryption.{signcrypt1,signcrypt2,unsigncrypt1,unsigncrypt2}`.
-* `Cslib.Crypto.Signcryption.run_unsigncryptOracle_signcryptOracleProb`: support-level
+* `Cslib.Crypto.Signcryption.run_unsigncryptOracle_signcryptOracleProb`,
+  `Cslib.Crypto.Signcryption.run_unsigncryptOracle_reject`: support-level
   unsigncryption completeness and rejection boundaries (`c.s % q = 0`, `SDSS2` `c.r % q = 0`,
   non-canonical group words).
 
@@ -207,30 +208,6 @@ theorem isHashQuery_eq_isSome_decode {F : DecodablePrimeOrderGroupFamily} (d : F
     ComputableInPolyTime (fun a => isHashQuery F (d a) (w a)) enc encBool := by
   unfold isHashQuery
   realize_ppt
-
-/-- Word-level group subtraction `x - y` implemented as `x + (order d - 1) • y`. -/
-def wordSub (F : PrimeOrderGroupFamily) (d : F.Desc) (x y : List Bool) : List Bool :=
-  F.add (d, x, F.smul (d, F.order d - 1, y))
-
-theorem wordSub_encode (F : PrimeOrderGroupFamily) (d : F.Desc) (x y : F.Carrier d) :
-    wordSub F d (F.encode d x) (F.encode d y) = F.encode d (x - y) := by
-  have hord : 0 < F.order d := (F.prime_order d).pos
-  have hneg : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
-    have h1 : ((F.order d - 1 : ℕ) : ZMod (F.order d)) + ((1 : ℕ) : ZMod (F.order d)) = 0 := by
-      rw [← Nat.cast_add, Nat.sub_add_cancel hord, ZMod.natCast_self]
-    exact eq_neg_of_add_eq_zero_left (by simpa using h1)
-  simp only [wordSub, F.smul_encode, hneg, neg_one_smul, F.add_encode, sub_eq_add_neg]
-
-@[fun_prop] theorem computableInPolyTime_wordSub {F : PrimeOrderGroupFamily} {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {x y : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hx : ComputableInPolyTime x enc encBits)
-    (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => wordSub F (d a) (x a) (y a)) enc encBits := by
-  unfold wordSub
-  have hord : ComputableInPolyTime (fun a => F.order (d a) - 1) enc encNat :=
-    ComputableInPolyTime.binary_sub' (F.computableInPolyTime_order_comp hd)
-      (ComputableInPolyTime.const 1)
-  exact F.computableInPolyTime_add_comp hd hx (F.computableInPolyTime_smul_comp hd hord hy)
 
 /-! ### 3. Key generation, modular signature scalar, and word-level signcryption -/
 
@@ -593,59 +570,53 @@ theorem run_unsigncryptOracle_signcryptOracleProb (F : DecodablePrimeOrderGroupF
     PMF.mem_support_map_iff] at hc
   obtain ⟨k, _, rfl⟩ := hc
   have hmsgFn : List.ofFn (BitString.ofList (msgLen n) msg) = msg := BitString.ofFn_ofList hmsg
+  have hprotEq : ∀ prot : Protocols.Signcryption.Ciphertext (BitString (msgLen n)) (F.order d),
+      (⟨BitString.ofList (msgLen n) (List.ofFn prot.ct),
+        ((prot.r.val : ℕ) : ZMod (F.order d)),
+        ((prot.s.val : ℕ) : ZMod (F.order d))⟩ :
+        Protocols.Signcryption.Ciphertext (BitString (msgLen n)) (F.order d)) = prot := by
+    intro prot
+    ext <;> simp [BitString.ofList_ofFn]
+  set f := fun K (u : BitString (msgLen n)) => H (K, List.ofFn u)
+  let protOf : Variant → Protocols.Signcryption.Ciphertext (BitString (msgLen n)) (F.order d)
+    | .sdss1 => Protocols.Signcryption.signcrypt1 f KDF
+        ((xB : ZMod (F.order d)) • F.generator d) (xA : ZMod (F.order d)) (k : ZMod (F.order d))
+        (BitString.ofList (msgLen n) msg)
+    | .sdss2 => Protocols.Signcryption.signcrypt2 f KDF
+        ((xB : ZMod (F.order d)) • F.generator d) (xA : ZMod (F.order d)) (k : ZMod (F.order d))
+        (BitString.ofList (msgLen n) msg)
+  have hcl : (List.ofFn (protOf v).ct).length = msgLen n := List.length_ofFn
   cases v
-  · set prot := Protocols.Signcryption.signcrypt1
-      (fun K (u : BitString (msgLen n)) => H (K, List.ofFn u)) KDF
-      ((xB : ZMod (F.order d)) • F.generator d) (xA : ZMod (F.order d)) (k : ZMod (F.order d))
-      (BitString.ofList (msgLen n) msg)
-    have hcl : (List.ofFn prot.ct).length = msgLen n := List.length_ofFn
-    rw [run_unsigncryptOracle_eq F .sdss1 msgLen n d KDF H _ xB _ hcl hs0 hr0]
-    have hsNe : prot.s ≠ 0 := fun h => hs0 (by simp [h])
+  · rw [run_unsigncryptOracle_eq F .sdss1 msgLen n d KDF H _ xB _ hcl hs0 hr0]
+    have hsNe : (protOf .sdss1).s ≠ 0 := fun h => hs0 (by simp [protOf, h])
     have hkNe : (k : ZMod (F.order d)) ≠ 0 := fun hk => hsNe (by
-      simp [prot, Protocols.Signcryption.signcrypt1, hk])
+      simp [protOf, Protocols.Signcryption.signcrypt1, hk])
     have hden : H ((k : ZMod (F.order d)) • ((xB : ZMod (F.order d)) • F.generator d), msg) +
         (xA : ZMod (F.order d)) ≠ 0 := fun hden => hsNe (by
-      simp [prot, Protocols.Signcryption.signcrypt1, hmsgFn, hden])
+      simp [protOf, Protocols.Signcryption.signcrypt1, f, hmsgFn, hden])
     have hcomp := Protocols.Signcryption.unsigncrypt1_signcrypt1
-      (fun K (u : BitString (msgLen n)) => H (K, List.ofFn u)) KDF (F.generator d)
-      (xA : ZMod (F.order d)) (xB : ZMod (F.order d)) (k : ZMod (F.order d))
-      (BitString.ofList (msgLen n) msg) hkNe (by simpa [hmsgFn] using hden)
-    have hprotEq :
-        (⟨BitString.ofList (msgLen n) (List.ofFn prot.ct),
-          ((prot.r.val : ℕ) : ZMod (F.order d)),
-          ((prot.s.val : ℕ) : ZMod (F.order d))⟩ :
-          Protocols.Signcryption.Ciphertext (BitString (msgLen n)) (F.order d)) = prot := by
-      ext <;> simp [BitString.ofList_ofFn]
-    rw [hprotEq, hcomp]
+      f KDF (F.generator d) (xA : ZMod (F.order d)) (xB : ZMod (F.order d))
+      (k : ZMod (F.order d)) (BitString.ofList (msgLen n) msg) hkNe
+      (by simpa [f, hmsgFn] using hden)
+    rw [hprotEq (protOf .sdss1), hcomp]
     simp [hmsgFn]
-  · set prot := Protocols.Signcryption.signcrypt2
-      (fun K (u : BitString (msgLen n)) => H (K, List.ofFn u)) KDF
-      ((xB : ZMod (F.order d)) • F.generator d) (xA : ZMod (F.order d)) (k : ZMod (F.order d))
-      (BitString.ofList (msgLen n) msg)
-    have hcl : (List.ofFn prot.ct).length = msgLen n := List.length_ofFn
-    rw [run_unsigncryptOracle_eq F .sdss2 msgLen n d KDF H _ xB _ hcl hs0 hr0]
-    have hsNe : prot.s ≠ 0 := fun h => hs0 (by simp [h])
-    have hrNe : prot.r ≠ 0 := by
+  · rw [run_unsigncryptOracle_eq F .sdss2 msgLen n d KDF H _ xB _ hcl hs0 hr0]
+    have hsNe : (protOf .sdss2).s ≠ 0 := fun h => hs0 (by simp [protOf, h])
+    have hrNe : (protOf .sdss2).r ≠ 0 := by
       rcases hr0 with h | hr0
       · cases h
-      · exact fun h => hr0 (by simp [h])
+      · exact fun h => hr0 (by simp [protOf, h])
     have hkNe : (k : ZMod (F.order d)) ≠ 0 := fun hk => hsNe (by
-      simp [prot, Protocols.Signcryption.signcrypt2, hk])
+      simp [protOf, Protocols.Signcryption.signcrypt2, hk])
     have hden : 1 + (xA : ZMod (F.order d)) *
         H ((k : ZMod (F.order d)) • ((xB : ZMod (F.order d)) • F.generator d), msg) ≠ 0 :=
-      fun hden => hsNe (by simp [prot, Protocols.Signcryption.signcrypt2, hmsgFn, hden])
+      fun hden => hsNe (by simp [protOf, Protocols.Signcryption.signcrypt2, f, hmsgFn, hden])
     have hcomp := Protocols.Signcryption.unsigncrypt2_signcrypt2
-      (fun K (u : BitString (msgLen n)) => H (K, List.ofFn u)) KDF (F.generator d)
-      (xA : ZMod (F.order d)) (xB : ZMod (F.order d)) (k : ZMod (F.order d))
-      (BitString.ofList (msgLen n) msg) hkNe (by simpa [prot,
-        Protocols.Signcryption.signcrypt2, hmsgFn] using hrNe) (by simpa [hmsgFn] using hden)
-    have hprotEq :
-        (⟨BitString.ofList (msgLen n) (List.ofFn prot.ct),
-          ((prot.r.val : ℕ) : ZMod (F.order d)),
-          ((prot.s.val : ℕ) : ZMod (F.order d))⟩ :
-          Protocols.Signcryption.Ciphertext (BitString (msgLen n)) (F.order d)) = prot := by
-      ext <;> simp [BitString.ofList_ofFn]
-    rw [hprotEq, hcomp]
+      f KDF (F.generator d) (xA : ZMod (F.order d)) (xB : ZMod (F.order d))
+      (k : ZMod (F.order d)) (BitString.ofList (msgLen n) msg) hkNe
+      (by simpa [protOf, Protocols.Signcryption.signcrypt2, f, hmsgFn] using hrNe)
+      (by simpa [f, hmsgFn] using hden)
+    rw [hprotEq (protOf .sdss2), hcomp]
     simp [hmsgFn]
 
 /-- Unsigncryption unconditionally rejects ciphertexts with `c.s % F.order d = 0`,
