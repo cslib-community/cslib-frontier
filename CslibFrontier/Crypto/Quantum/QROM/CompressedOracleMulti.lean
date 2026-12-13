@@ -43,9 +43,11 @@ defines the joint operators `liftAdv`, `stdJointOracle`, `compJointOracle`, `lif
   factorization of `decompAll`.
 * `Cslib.Crypto.QROM.decompList_comm_projOutcomes`: predicates invariant under updating slots in `l`
   commute with `decompList l`.
-* `Cslib.Crypto.QROM.norm_mismatch_decompSlot_le`,
-  `Cslib.Crypto.QROM.norm_proj_eq_some_decompSlot_le`:
-  single-slot Recording Lemma and its self-adjoint dual for slot-independent targets.
+* `Cslib.Crypto.QROM.norm_projOutcomes_involutive_dual_le`,
+  `Cslib.Crypto.QROM.norm_sq_projOutcomes_fst_eq`:
+  involutive-unitary projection duality and single-fiber projection norm identity.
+* `Cslib.Crypto.QROM.norm_proj_eq_some_decompSlot_le`:
+  self-adjoint dual single-slot Recording Lemma for slot-independent targets.
 * `Cslib.Crypto.QROM.norm_mismatch_decompAll_le`: Zhandry's multi-slot Recording Lemma
   `‖P_{D (slotOf a) ≠ some (valOf a)} (decompAll φ)‖ ≤ √(2 / |Y|) * ‖φ‖`.
 * `Cslib.Crypto.QROM.liftAdv_decompAll_comm`, `Cslib.Crypto.QROM.liftResp_decompAll_comm`:
@@ -247,6 +249,59 @@ private theorem liftSlot_comm {x₁ x₂ : ι} (hne : x₁ ≠ x₂)
   ring
 
 end MultiSlotLift
+
+/-- Involutive-unitary duality for projection norms: if `U` is a linear isometry equivalence with
+`∀ ξ, U (U ξ) = ξ` and every vector supported on `P` maps under `U` to
+`‖projOutcomes (fun p => ¬ P p) (U ξ)‖ ≤ c * ‖ξ‖` (`0 ≤ c`), then every vector `ψ` vanishing on
+`P` satisfies `‖projOutcomes P (U ψ)‖ ≤ c * ‖ψ‖`. -/
+theorem norm_projOutcomes_involutive_dual_le {κ : Type*} [Fintype κ]
+    (U : EuclideanSpace ℂ κ ≃ₗᵢ[ℂ] EuclideanSpace ℂ κ) (hinv : ∀ ξ, U (U ξ) = ξ)
+    (P : κ → Prop) [DecidablePred P] {c : ℝ} (hc : 0 ≤ c)
+    (hdual : ∀ ξ : EuclideanSpace ℂ κ, (∀ p, ¬ P p → ξ.ofLp p = 0) →
+      ‖projOutcomes (fun p => ¬ P p) (U ξ)‖ ≤ c * ‖ξ‖)
+    (ψ : EuclideanSpace ℂ κ) (hψ : ∀ p, P p → ψ.ofLp p = 0) :
+    ‖projOutcomes P (U ψ)‖ ≤ c * ‖ψ‖ := by
+  let ξ := projOutcomes P (U ψ)
+  by_cases hξ : ‖ξ‖ = 0
+  · rw [hξ]
+    exact mul_nonneg hc (norm_nonneg _)
+  have hzero_on : inner ℂ (projOutcomes P (U ξ)) ψ = 0 := by
+    rw [PiLp.inner_apply]
+    refine sum_eq_zero fun p _ => ?_
+    by_cases hP : P p
+    · simp only [hψ p hP, inner_zero_right]
+    · simp only [projOutcomes_apply, hP, ↓reduceIte, inner_zero_left]
+  have hself : ((‖ξ‖ ^ 2 : ℝ) : ℂ) = inner ℂ ξ (U ψ) := by
+    have horth : inner ℂ ξ (projOutcomes (fun p => ¬ P p) (U ψ)) = 0 :=
+      inner_projOutcomes_eq_zero P (fun p => ¬ P p) (fun _ h => h.2 h.1) _ _
+    conv_rhs => rw [← projOutcomes_add_projOutcomes_not P (U ψ)]
+    rw [inner_add_right, horth, add_zero, inner_self_eq_norm_sq_to_K, ← map_pow]
+    rfl
+  have hadj : inner ℂ ξ (U ψ) = inner ℂ (U ξ) ψ := by
+    simpa only [hinv] using U.inner_map_map (U ξ) ψ
+  have hinner_eq : ((‖ξ‖ ^ 2 : ℝ) : ℂ) = inner ℂ (projOutcomes (fun p => ¬ P p) (U ξ)) ψ := by
+    conv_lhs =>
+      rw [hself, hadj, ← projOutcomes_add_projOutcomes_not P (U ξ), inner_add_left,
+        hzero_on, zero_add]
+  have hrec := hdual ξ fun p hnot => by simp only [ξ, projOutcomes_apply, hnot, ↓reduceIte]
+  have hsq : ‖ξ‖ * ‖ξ‖ ≤ (c * ‖ψ‖) * ‖ξ‖ := by
+    calc ‖ξ‖ * ‖ξ‖ = ‖inner ℂ (projOutcomes (fun p => ¬ P p) (U ξ)) ψ‖ := by
+          rw [← sq, ← hinner_eq, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
+      _ ≤ ‖projOutcomes (fun p => ¬ P p) (U ξ)‖ * ‖ψ‖ := norm_inner_le_norm (𝕜 := ℂ) _ ψ
+      _ ≤ (c * ‖ξ‖) * ‖ψ‖ := mul_le_mul_of_nonneg_right hrec (norm_nonneg ψ)
+      _ = (c * ‖ψ‖) * ‖ξ‖ := by ring
+  exact le_of_mul_le_mul_right hsq (lt_of_le_of_ne (norm_nonneg ξ) (Ne.symm hξ))
+
+/-- Squared norm of a product-space projection restricted to a single first-coordinate fiber
+`p.1 = a` equals the fiber sum over the second coordinate. -/
+theorem norm_sq_projOutcomes_fst_eq {α β : Type*} [Fintype α] [DecidableEq α] [Fintype β]
+    (P : β → Prop) [DecidablePred P] (a : α) (φ : EuclideanSpace ℂ (α × β)) :
+    ‖projOutcomes (fun p : α × β => p.1 = a ∧ P p.2) φ‖ ^ 2 =
+      ∑ b : β, if P b then ‖φ.ofLp (a, b)‖ ^ 2 else 0 := by
+  rw [norm_projOutcomes_sq, measureProb, sum_filter, Fintype.sum_prod_type, sum_eq_single a
+    (fun a' _ ha' => sum_eq_zero fun _ _ => by simp only [ha', false_and, ↓reduceIte])
+    (fun h => absurd (mem_univ a) h)]
+  exact sum_congr rfl fun _ _ => by simp only [true_and]
 
 section MultiSlotDecomp
 
@@ -487,11 +542,10 @@ private theorem norm_sq_mismatch_decompSlot_fiber_le
   simpa only [toD, hsum_lhs, hsum_rhs, mul_comm (‖φ.ofLp (a, toD (some y))‖ ^ 2)] using
     mul_le_mul_of_nonneg_right (norm_sq_projOutcomes_ne_localDecomp_ket_some Y y) (sq_nonneg _)
 
-open Classical in
-/-- **Single-slot Recording Lemma**: if `tgt` is independent of slot `x` and `φ` is supported on
+/-- Single-slot Recording Lemma: if `tgt` is independent of slot `x` and `φ` is supported on
 `∃ y, D x = some y ∧ tgt (a, D) = some y`, then `decompSlot x φ` puts norm at most
 `√(2 / |Y|) * ‖φ‖` outside that event. -/
-theorem norm_mismatch_decompSlot_le (x : ι)
+private theorem norm_mismatch_decompSlot_le (x : ι)
     (tgt : (ι × Y × W) × OracleDB ι Y → Option Y)
     (htgt : ∀ a D d, tgt (a, Function.update D x d) = tgt (a, D))
     (φ : JointState ι Y W)
@@ -527,7 +581,8 @@ theorem norm_mismatch_decompSlot_le (x : ι)
         change φ.ofLp (a, Function.update (toD d) x d') = 0
         rw [show Function.update (toD d) x d' = toD d' from update_piSplitAt_symm x d d' Drest]
         exact hsupp a (toD d') fun ⟨_, _, h⟩ => by rw [htgt_d, hval] at h; cases h
-      rw [hvec, map_zero]; rfl
+      rw [hvec, map_zero]
+      rfl
     rw [sum_eq_zero fun d _ => by simp only [hzero d, norm_zero, zero_pow two_ne_zero, ite_self]]
     exact mul_nonneg (by positivity) (sum_nonneg fun _ _ => sq_nonneg _)
   | some y =>
@@ -541,7 +596,6 @@ theorem norm_mismatch_decompSlot_le (x : ι)
         rw [show toD d x = d from piSplitAt_symm_self x d Drest, ← h2] at h1
         exact hd h1
 
-open Classical in
 /-- **Dual Single-slot Recording Lemma**: if `tgt` is independent of slot `x` and `ψ` vanishes on
 `∃ y, D x = some y ∧ tgt (a, D) = some y`, then `decompSlot x ψ` puts norm at most
 `√(2 / |Y|) * ‖ψ‖` onto that event. -/
@@ -552,42 +606,11 @@ theorem norm_proj_eq_some_decompSlot_le (x : ι)
     (hvanish : ∀ a D y, D x = some y → tgt (a, D) = some y → ψ.ofLp (a, D) = 0) :
     ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y =>
         ∃ y : Y, p.2 x = some y ∧ tgt p = some y) (decompSlot x ψ)‖ ≤
-      Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖ψ‖ := by
-  let Q : (ι × Y × W) × OracleDB ι Y → Prop := fun p => ∃ y : Y, p.2 x = some y ∧ tgt p = some y
-  let ξ := projOutcomes Q (decompSlot x ψ)
-  by_cases hξ : ‖ξ‖ = 0
-  · rw [hξ]; positivity
-  have hξ_pos : 0 < ‖ξ‖ := lt_of_le_of_ne (norm_nonneg ξ) (Ne.symm hξ)
-  have hzero_on : inner ℂ (projOutcomes Q (decompSlot x ξ)) ψ = 0 := by
-    rw [PiLp.inner_apply]
-    refine sum_eq_zero fun ⟨a, D⟩ _ => ?_
-    by_cases hQ : Q (a, D)
-    · obtain ⟨y, h1, h2⟩ := hQ
-      simp only [hvanish a D y h1 h2, inner_zero_right]
-    · simp only [projOutcomes_apply, hQ, ↓reduceIte, inner_zero_left]
-  have hinner_eq :
-      ((‖ξ‖ ^ 2 : ℝ) : ℂ) = inner ℂ (projOutcomes (fun p => ¬ Q p) (decompSlot x ξ)) ψ := by
-    have horth : inner ℂ ξ (projOutcomes (fun p => ¬ Q p) (decompSlot x ψ)) = 0 :=
-      inner_projOutcomes_eq_zero Q (fun p => ¬ Q p) (fun _ h => h.2 h.1) _ _
-    have hself : ((‖ξ‖ ^ 2 : ℝ) : ℂ) = inner ℂ ξ (decompSlot x ψ) := by
-      conv_rhs => rw [← projOutcomes_add_projOutcomes_not Q (decompSlot x ψ)]
-      rw [inner_add_right, horth, add_zero, inner_self_eq_norm_sq_to_K, ← map_pow]; rfl
-    have hadj : inner ℂ ξ (decompSlot x ψ) = inner ℂ (decompSlot x ξ) ψ := by
-      simpa only [decompSlot_involutive] using (decompSlot x).inner_map_map (decompSlot x ξ) ψ
-    conv_lhs =>
-      rw [hself, hadj, ← projOutcomes_add_projOutcomes_not Q (decompSlot x ξ), inner_add_left,
-        hzero_on, zero_add]
-  have hrec := norm_mismatch_decompSlot_le x tgt htgt ξ fun a D hnot => by
-    simp only [ξ, projOutcomes_apply, Q, hnot, ↓reduceIte]
-  have hsq : ‖ξ‖ * ‖ξ‖ ≤ (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖ψ‖) * ‖ξ‖ := by
-    calc ‖ξ‖ * ‖ξ‖ = ‖inner ℂ (projOutcomes (fun p => ¬ Q p) (decompSlot x ξ)) ψ‖ := by
-          rw [← sq, ← hinner_eq, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
-      _ ≤ ‖projOutcomes (fun p => ¬ Q p) (decompSlot x ξ)‖ * ‖ψ‖ :=
-          norm_inner_le_norm (𝕜 := ℂ) _ ψ
-      _ ≤ (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖ξ‖) * ‖ψ‖ :=
-          mul_le_mul_of_nonneg_right hrec (norm_nonneg ψ)
-      _ = (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖ψ‖) * ‖ξ‖ := by ring
-  exact le_of_mul_le_mul_right hsq hξ_pos
+      Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖ψ‖ :=
+  norm_projOutcomes_involutive_dual_le (decompSlot x) (decompSlot_involutive x)
+    (fun p => ∃ y : Y, p.2 x = some y ∧ tgt p = some y) (Real.sqrt_nonneg _)
+    (fun ξ hξ => norm_mismatch_decompSlot_le x tgt htgt ξ fun a D hnot => hξ (a, D) hnot)
+    ψ fun ⟨a, D⟩ ⟨y, h1, h2⟩ => hvanish a D y h1 h2
 
 private theorem norm_sq_mismatch_decompAll_at_le [DecidableEq W]
     (x : ι) (y : Y) (a : ι × Y × W) (φ : JointState ι Y W)
@@ -633,16 +656,9 @@ theorem norm_mismatch_decompAll_le
   refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
   rw [mul_pow, Real.sq_sqrt (by positivity), norm_projOutcomes_sq, measureProb, sum_filter,
     Fintype.sum_prod_type]
-  have hterm (a : ι × Y × W) :
-      (∑ D : OracleDB ι Y, if D (slotOf a) ≠ some (valOf a) then ‖(decompAll φ).ofLp (a, D)‖ ^ 2
-        else 0) =
-      ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y =>
-        p.1 = a ∧ p.2 (slotOf a) ≠ some (valOf a)) (decompAll φ)‖ ^ 2 := by
-    rw [norm_projOutcomes_sq, measureProb, sum_filter, Fintype.sum_prod_type, sum_eq_single a
-      (fun a' _ ha' => sum_eq_zero fun D _ => by simp only [ha', false_and, ↓reduceIte])
-      (fun h' => absurd (mem_univ a) h')]
-    exact sum_congr rfl fun _ _ => by simp only [true_and]
-  rw [sum_congr rfl fun a _ => hterm a]
+  rw [sum_congr rfl fun a _ =>
+    (norm_sq_projOutcomes_fst_eq (fun D : OracleDB ι Y => D (slotOf a) ≠ some (valOf a)) a
+      (decompAll φ)).symm]
   refine (sum_le_sum fun a _ =>
     norm_sq_mismatch_decompAll_at_le (slotOf a) (valOf a) a φ (hmatch a)).trans_eq ?_
   rw [← mul_sum, EuclideanSpace.norm_sq_eq,

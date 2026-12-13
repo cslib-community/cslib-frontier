@@ -24,8 +24,7 @@ Any `q`-query quantum algorithm (`QuantumOracleAlg`: fixed query count `q`, addi
 `addStep`, finite domain `ι`, finite `[AddCommGroup Y]`, subnormalized initial state `‖A.init‖ ≤ 1`)
 finds an input mapping into a target set `T` with probability at most
 `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|`. These are unverified-locator
-compressed-oracle bounds (whose explicit constants differ from `[Zhandry2019]`'s exact constant)
-without a `register_result` entry pending independent source verification.
+compressed-oracle bounds whose explicit constants differ from `[Zhandry2019]`'s constant.
 
 ## Main results
 
@@ -51,22 +50,6 @@ open scoped BigOperators
 /-! ### Shared Compressed-Oracle Reduction Helpers -/
 
 section Helpers
-
-private theorem inner_projOutcomes_self_eq_norm_sq {κ : Type*} [Fintype κ]
-    (P : κ → Prop) [DecidablePred P] (v : EuclideanSpace ℂ κ) :
-    inner ℂ (projOutcomes P v) v = ((‖projOutcomes P v‖ ^ 2 : ℝ) : ℂ) := by
-  have horth : inner ℂ (projOutcomes P v) (projOutcomes (fun x => ¬ P x) v) = 0 :=
-    inner_projOutcomes_eq_zero P (fun x => ¬ P x) (fun _ h => h.2 h.1) v v
-  conv_lhs => arg 3; rw [← projOutcomes_add_projOutcomes_not P v]
-  rw [inner_add_right, horth, add_zero, inner_self_eq_norm_sq_to_K, ← map_pow]
-  rfl
-
-private theorem inner_decompAll {ι Y W : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [Nonempty Y]
-    (u v : JointState ι Y W) :
-    inner ℂ u (decompAll v) = inner ℂ (decompAll u) v := by
-  simpa only [decompAll_involutive] using
-    (decompAll (ι := ι) (Y := Y) (W := W)).inner_map_map (decompAll u) v
 
 private theorem measureProb_event_le_projOutcomes {ι Y W : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [AddCommGroup Y]
@@ -177,30 +160,12 @@ private theorem norm_hitPreimage_single_le
     ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.2 (outX p.1) = some y)
         (decompAll φ)‖ ^ 2 ≤
       (2 / (Fintype.card Y : ℝ)) * ‖φ‖ ^ 2 := by
-  let P : (ι × Y × W) × OracleDB ι Y → Prop := fun p => p.2 (outX p.1) = some y
-  let ξ := projOutcomes P (decompAll φ)
-  have hzero_on : inner ℂ (projOutcomes P (decompAll ξ)) φ = 0 := by
-    rw [PiLp.inner_apply]
-    refine sum_eq_zero fun ⟨a, D⟩ _ => ?_
-    by_cases hD : D (outX a) = some y
-    · simp only [hgood a D ⟨outX a, y, hy, hD⟩, inner_zero_right]
-    · simp only [projOutcomes_apply, P, hD, ↓reduceIte, inner_zero_left]
-  have hinner_eq : ((‖ξ‖ ^ 2 : ℝ) : ℂ) =
-      inner ℂ (projOutcomes (fun p => ¬ P p) (decompAll ξ)) φ := by
-    conv_lhs =>
-      rw [← inner_projOutcomes_self_eq_norm_sq, inner_decompAll,
-        ← projOutcomes_add_projOutcomes_not P (decompAll ξ), inner_add_left, hzero_on, zero_add]
-  have hrec := norm_mismatch_decompAll_le outX (fun _ => y) ξ fun a D hne => by
-    simp only [ξ, projOutcomes_apply, P, hne, ↓reduceIte]
-  have hle : ‖ξ‖ ^ 2 ≤ (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ‖) * ‖ξ‖ := by
-    have hnorm_eq : ‖ξ‖ ^ 2 = ‖inner ℂ (projOutcomes (fun p => ¬ P p) (decompAll ξ)) φ‖ := by
-      rw [← hinner_eq, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
-    have hcs := norm_inner_le_norm (𝕜 := ℂ) (projOutcomes (fun p => ¬ P p) (decompAll ξ)) φ
-    have hmul := mul_le_mul_of_nonneg_right hrec (norm_nonneg φ)
-    linarith
-  have hsq : ‖ξ‖ ^ 2 ≤ (Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ‖) ^ 2 := by
-    nlinarith [sq_nonneg (‖ξ‖ - Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ‖)]
-  rwa [mul_pow, Real.sq_sqrt (by positivity)] at hsq
+  have h := norm_projOutcomes_involutive_dual_le decompAll decompAll_involutive
+    (fun p : (ι × Y × W) × OracleDB ι Y => p.2 (outX p.1) = some y) (Real.sqrt_nonneg _)
+    (fun ξ hξ => norm_mismatch_decompAll_le outX (fun _ => y) ξ fun a D hne => hξ (a, D) hne)
+    φ fun ⟨a, D⟩ hD => hgood a D ⟨outX a, y, hy, hD⟩
+  exact (pow_le_pow_left₀ (norm_nonneg _) h 2).trans_eq <| by
+    rw [mul_pow, Real.sq_sqrt (by positivity)]
 
 open Classical in
 private theorem norm_hitPreimage_decompAll_good_le
@@ -238,7 +203,7 @@ probability of finding an input `x` with `H x ∈ T` is at most
 `(q * √(6 * |T|) + √(2 * |T|))² / |Y|`.
 
 Unverified-locator compressed-oracle bound after [Zhandry2019] (explicit constant differs from
-Zhandry's constant; no `register_result` entry pending source check). -/
+Zhandry's constant). -/
 theorem qrom_preimage_bound
     (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × Y × W → ι) (T : Finset Y) (q : ℕ) :

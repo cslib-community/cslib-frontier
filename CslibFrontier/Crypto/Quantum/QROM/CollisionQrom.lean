@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracle
 import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -28,8 +27,7 @@ finds distinct colliding inputs `x₁ ≠ x₂` with `H x₁ = H x₂` with prob
 `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|`. This asymptotic `O(q³ / |Y|)` QROM lower bound
 (proved via Zhandry's compressed-oracle method [Zhandry2019]) matches the `O(|Y|^{1/3})` quantum
 collision-finding algorithm of Brassard, Høyer, and Tapp [BHT1998]. These are unverified-locator
-compressed-oracle bounds (whose explicit constants differ from `[Zhandry2019]`'s exact constant)
-without a `register_result` entry pending independent source verification.
+compressed-oracle bounds whose explicit constants differ from `[Zhandry2019]`'s constant.
 
 ## Main results
 
@@ -57,7 +55,7 @@ section Collision
 private def BadColl {ι Y : Type*} (D : OracleDB ι Y) : Prop :=
   ∃ x₁ x₂ : ι, x₁ ≠ x₂ ∧ ∃ y : Y, D x₁ = some y ∧ D x₂ = some y
 
-private def HitColl {ι Y W : Type*} (outX₁ outX₂ : ι × Y × W → ι)
+private abbrev HitColl {ι Y W : Type*} (outX₁ outX₂ : ι × Y × W → ι)
     (p : (ι × Y × W) × OracleDB ι Y) : Prop :=
   outX₁ p.1 ≠ outX₂ p.1 ∧ ∃ y : Y, p.2 (outX₁ p.1) = some y ∧ p.2 (outX₂ p.1) = some y
 
@@ -120,41 +118,38 @@ private theorem decompAll_eq_decompRestTwo_comp
       tauto
   rw [decompAll_eq_decompList, decompList_perm hperm, decompList_cons, decompList_cons]
 
-open Classical in
-private theorem norm_hitColl_slice_le
+private theorem norm_hitColl_slice_le [DecidableEq W]
     (outX₁ outX₂ : ι × Y × W → ι) (φ : JointState ι Y W)
     (hgood : ∀ a D, BadColl D → φ.ofLp (a, D) = 0) (a : ι × Y × W) :
-    ‖projOutcomes (fun p => p.1 = a ∧ HitColl outX₁ outX₂ p) (decompAll φ)‖ ≤
+    ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a ∧ HitColl outX₁ outX₂ (a, p.2))
+        (decompAll φ)‖ ≤
       2 * Real.sqrt (2 / (Fintype.card Y : ℝ)) *
-        ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a) φ‖ := by
+        ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a ∧ True) φ‖ := by
+  let HitA : (ι × Y × W) × OracleDB ι Y → Prop := fun p => p.1 = a ∧ HitColl outX₁ outX₂ (a, p.2)
+  let EqA : (ι × Y × W) × OracleDB ι Y → Prop := fun p => p.1 = a ∧ True
   by_cases hne : outX₁ a ≠ outX₂ a
   · let x₁ := outX₁ a
     let x₂ := outX₂ a
     let P : (ι × Y × W) × OracleDB ι Y → Prop := fun p => ∃ y, p.2 x₁ = some y ∧ p.2 x₂ = some y
-    let φ_a := projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a) φ
-    have hde : projOutcomes (fun p => p.1 = a ∧ HitColl outX₁ outX₂ p) (decompAll φ) =
-        projOutcomes P (decompAll φ_a) := by
-      ext ⟨a', D⟩
-      rw [projOutcomes_apply, projOutcomes_apply]
-      by_cases ha : a' = a
-      · subst ha
-        simp only [HitColl, P, eq_true hne, true_and, x₁, x₂]
-        split_ifs
-        · exact decompAll_eq_of_eq_on_adv (fun _ => by simp [φ_a]) D
-        · rfl
-      · have h0 : (decompAll φ_a).ofLp (a', D) = 0 := by
-          simpa using decompAll_eq_of_eq_on_adv (ψ₁ := φ_a) (ψ₂ := 0) (a := a')
-            (fun _ => by simp [φ_a, ha]) D
-        simp only [ha, false_and, ↓reduceIte, h0, ite_self]
-    have hnorm_eq : ‖projOutcomes (fun p => p.1 = a ∧ HitColl outX₁ outX₂ p) (decompAll φ)‖ =
-        ‖projOutcomes P (decompSlot x₂ (decompSlot x₁ φ_a))‖ := by
+    let φ_a := projOutcomes EqA φ
+    have hcomm := decompList_comm_projOutcomes (univ : Finset ι).toList EqA
+      (fun _ _ _ _ _ => Iff.rfl) φ
+    simp_rw [← decompAll_eq_decompList] at hcomm
+    have hde : projOutcomes HitA (decompAll φ) = projOutcomes P (decompAll φ_a) := by
+      rw [show decompAll φ_a = projOutcomes EqA (decompAll φ) from hcomm.symm,
+        projOutcomes_projOutcomes]
+      ext ⟨_, _⟩
+      simp only [projOutcomes_apply, HitA, EqA, HitColl, P, x₁, x₂, hne, ne_eq, not_false_eq_true,
+        true_and, and_comm]
+    rw [show ‖projOutcomes HitA (decompAll φ)‖ =
+        ‖projOutcomes P (decompSlot x₂ (decompSlot x₁ φ_a))‖ by
       rw [hde, decompAll_eq_decompRestTwo_comp hne,
         decompList_comm_projOutcomes (((univ : Finset ι).erase x₁).erase x₂).toList P
           (fun z hz _ _ _ => by
             rw [Finset.mem_toList] at hz
             simp only [P, Function.update_of_ne (mem_erase.mp (mem_erase.mp hz).2).1.symm,
               Function.update_of_ne (mem_erase.mp hz).1.symm]),
-        LinearIsometryEquiv.norm_map]
+        LinearIsometryEquiv.norm_map]]
     let ψ₁ := decompSlot x₁ φ_a
     let ψ₂ := decompSlot x₂ (projOutcomes (fun p => ¬ P p) ψ₁)
     have hstep1 : ‖projOutcomes P ψ₁‖ ≤ Real.sqrt (2 / (Fintype.card Y : ℝ)) * ‖φ_a‖ :=
@@ -175,22 +170,20 @@ private theorem norm_hitColl_slice_le
       conv_lhs => rw [← projOutcomes_add_projOutcomes_not P ψ₁, map_add, map_add]
     have ht1 := ((norm_projOutcomes_le P (decompSlot x₂ (projOutcomes P ψ₁))).trans_eq
       ((decompSlot x₂).norm_map _)).trans hstep1
-    rw [hnorm_eq, hsplit]
+    rw [hsplit]
     linarith [norm_add_le (projOutcomes P (decompSlot x₂ (projOutcomes P ψ₁))) (projOutcomes P ψ₂)]
-  · have hzero : projOutcomes (fun p => p.1 = a ∧ HitColl outX₁ outX₂ p) (decompAll φ) = 0 := by
-      ext ⟨a', D⟩
+  · rw [show projOutcomes HitA (decompAll φ) = 0 by
+      ext ⟨_, _⟩
       rw [projOutcomes_apply, WithLp.ofLp_zero, Pi.zero_apply, ite_eq_right_iff]
-      rintro ⟨rfl, h12, _⟩
-      exact absurd h12 hne
-    rw [hzero, norm_zero]
+      exact fun ⟨_, h12, _⟩ => absurd h12 hne, norm_zero]
     positivity
 
-open Classical in
 private theorem norm_hitColl_decompAll_good_le
     (outX₁ outX₂ : ι × Y × W → ι) (φ : JointState ι Y W)
     (hgood : ∀ a D, BadColl D → φ.ofLp (a, D) = 0) :
     ‖projOutcomes (HitColl outX₁ outX₂) (decompAll φ)‖ ≤
       Real.sqrt (8 / (Fintype.card Y : ℝ)) * ‖φ‖ := by
+  classical
   refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
   rw [mul_pow, Real.sq_sqrt (by positivity), norm_projOutcomes_sq, measureProb, sum_filter,
     Fintype.sum_prod_type]
@@ -198,28 +191,21 @@ private theorem norm_hitColl_decompAll_good_le
     ∑ a : ι × Y × W, ∑ D : OracleDB ι Y,
         (if HitColl outX₁ outX₂ (a, D) then ‖(decompAll φ).ofLp (a, D)‖ ^ 2 else 0)
         = ∑ a : ι × Y × W,
-            ‖projOutcomes (fun p => p.1 = a ∧ HitColl outX₁ outX₂ p) (decompAll φ)‖ ^ 2 :=
-      sum_congr rfl fun a _ => by
-        rw [norm_projOutcomes_sq, measureProb, sum_filter, Fintype.sum_prod_type, sum_eq_single a
-          (fun a' _ ha' => sum_eq_zero fun D _ => by simp only [ha', false_and, ↓reduceIte])
-          (fun h' => absurd (mem_univ a) h')]
-        simp only [true_and]
+            ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y =>
+              p.1 = a ∧ HitColl outX₁ outX₂ (a, p.2)) (decompAll φ)‖ ^ 2 :=
+      sum_congr rfl fun a _ =>
+        (norm_sq_projOutcomes_fst_eq (fun D => HitColl outX₁ outX₂ (a, D)) a (decompAll φ)).symm
     _ ≤ ∑ a : ι × Y × W, (8 / (Fintype.card Y : ℝ)) *
-          ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a) φ‖ ^ 2 :=
+          ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a ∧ True) φ‖ ^ 2 :=
       sum_le_sum fun a _ => by
         calc _ ≤ (2 * Real.sqrt (2 / (Fintype.card Y : ℝ)) *
-              ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a) φ‖) ^ 2 :=
+              ‖projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => p.1 = a ∧ True) φ‖) ^ 2 :=
             pow_le_pow_left₀ (norm_nonneg _) (norm_hitColl_slice_le outX₁ outX₂ φ hgood a) 2
           _ = _ := by rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity)]; ring
     _ = (8 / (Fintype.card Y : ℝ)) * ‖φ‖ ^ 2 := by
       rw [← mul_sum, EuclideanSpace.norm_sq_eq,
         Fintype.sum_prod_type (f := fun p : (ι × Y × W) × OracleDB ι Y => ‖φ.ofLp p‖ ^ 2)]
-      congr 1
-      refine sum_congr rfl fun a _ => ?_
-      rw [norm_projOutcomes_sq, measureProb, sum_filter, Fintype.sum_prod_type, sum_eq_single a
-        (fun _ _ ha' => sum_eq_zero fun _ _ => by simp only [ha', ↓reduceIte])
-        (fun h => absurd (mem_univ a) h)]
-      simp only [↓reduceIte]
+      simp only [norm_sq_projOutcomes_fst_eq (fun _ => True), ↓reduceIte]
 
 /-- **QROM Collision-Resistance Bound**: for any `QromRange Y`, `q`-query algorithm `A`
 (`‖A.init‖ ≤ 1`), and pair of index readouts `outX₁, outX₂`, the expected collision probability
@@ -227,7 +213,7 @@ private theorem norm_hitColl_decompAll_good_le
 
 Unverified-locator compressed-oracle bound after [Zhandry2019] (asymptotically matching the
 `O(|Y|^{1/3})` quantum collision-finding algorithm of [BHT1998]; explicit constant differs from
-Zhandry's constant; no `register_result` entry pending source check). -/
+Zhandry's constant). -/
 theorem qrom_collision_bound
     (R : QromRange Y) (A : QuantumOracleAlg ι Y W) (hinit : ‖A.init‖ ≤ 1)
     (outX₁ outX₂ : ι × Y × W → ι) (q : ℕ) :
@@ -254,11 +240,10 @@ theorem qrom_collision_bound
     (fun a H ⟨hne, heq⟩ => ⟨hne, H (outX₁ a), rfl, congrArg Option.some heq.symm⟩)
     (Real.sqrt_nonneg _) hbad (norm_hitColl_decompAll_good_le outX₁ outX₂)
   have h8_le_24 : Real.sqrt (8 / (Fintype.card Y : ℝ)) ≤
-      2 * Real.sqrt (6 / (Fintype.card Y : ℝ)) := by
-    rw [show (2 : ℝ) = Real.sqrt 4 from by
-          rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)],
-        ← Real.sqrt_mul (by positivity)]
-    exact Real.sqrt_le_sqrt (by rw [← mul_div_assoc]; gcongr; norm_num)
+      2 * Real.sqrt (6 / (Fintype.card Y : ℝ)) :=
+    (sq_le_sq₀ (Real.sqrt_nonneg _) (by positivity)).mp <| by
+      rw [mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity), ← mul_div_assoc]
+      exact div_le_div_of_nonneg_right (by linarith) (Nat.cast_nonneg _)
   have hq_eq : Real.sqrt (6 * (q : ℝ) / (Fintype.card Y : ℝ)) =
       Real.sqrt (q : ℝ) * Real.sqrt (6 / (Fintype.card Y : ℝ)) := by
     rw [← Real.sqrt_mul (Nat.cast_nonneg q)]
