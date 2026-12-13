@@ -282,7 +282,7 @@ example :
       ¬ Game.IndistinguishableWithin
           (bgwRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
           (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
-          (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+          (WithinBGWControl primePairing) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
       ¬ StaticINDCPA primePairing (fun m => m + 2) (fun _ => PMF.pure d7) ∧
       ¬ DecisionBDHEHard primePairing (fun _ => PMF.pure d7) := by
   have hge := advantage_bgwDLogAdversary_ge primePairing decodePrimeG1_spec
@@ -297,9 +297,9 @@ example :
     lt_tsub_of_add_lt_right (NNReal.coe_lt_coe.mp (by push_cast; norm_num))
   refine ⟨isPPT_bgwDLogAdversary primePairing computableInPolyTime_decodePrimeG1,
     h89.trans hge,
-    not_bgw_indistinguishableWithin_of_dLog primePairing decodePrimeG1_spec
-      (fun _ => 1) (fun _ => PMF.pure d7) 4 () (le_refl 1) trivial (qMin := 2) (by norm_num)
-      (fun d _ => (primePairing.G₀.prime_order d).two_le) hhalf,
+    not_bgw_indistinguishableWithin_of_dLog primePairing computableInPolyTime_decodePrimeG1
+      decodePrimeG1_spec (fun _ => 1) (fun _ => PMF.pure d7) 4 (le_refl 1) (qMin := 2)
+      (by norm_num) (fun d _ => (primePairing.G₀.prime_order d).two_le) fun _ _ => hhalf,
     not_staticINDCPA_of_dLog primePairing computableInPolyTime_decodePrimeG1 decodePrimeG1_spec
       (fun m => m + 2) (fun m => by omega) (fun _ => PMF.pure d7),
     not_decisionBDHEHard_of_dLog primePairing computableInPolyTime_decodePrimeG1 decodePrimeG1_spec
@@ -313,13 +313,23 @@ example :
             (bgwIdentityTest primePairing) 5)
           (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
             (bgwIdentityTest primePairing) 5) ∧
+      ¬ Game.IndistinguishableWithin
+          (bgwRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
+          (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
+          (WithinBGWControl primePairing) (fun _ _ => (1 / 64 : ℝ≥0)) ∧
       ¬ StaticINDCPA primePairing (fun m => m + 2) (fun _ => PMF.pure d7) := by
   have hadv := advantage_bgwIdentityTest_const primePairing d7 (ℓ := fun _ => 1) 5 (le_refl 1)
   have hord : primePairing.G₀.order d7 = 7 := rfl
   rw [hord] at hadv
   have h45 : (45 / 1568 : ℝ≥0) ≤ ((7 - 1 : ℕ) : ℝ≥0) / (7 : ℝ≥0) ^ 2 - 3 / (2 : ℝ≥0) ^ 5 :=
     le_tsub_of_add_le_right (le_of_eq (NNReal.eq (by push_cast; norm_num)))
+  have hlt : (1 / 64 : ℝ≥0) <
+      ((primePairing.G₀.order d7 - 1 : ℕ) : ℝ≥0) / (primePairing.G₀.order d7 : ℝ≥0) ^ 2 -
+        3 / (2 : ℝ≥0) ^ 5 := by
+    rw [hord]
+    exact lt_of_lt_of_le (NNReal.coe_lt_coe.mp (by norm_num)) h45
   exact ⟨isPPT_bgwIdentityTest primePairing, h45.trans hadv,
+    not_bgw_indistinguishableWithin_const primePairing d7 5 (le_refl 1) fun _ _ => hlt,
     not_staticINDCPA_const primePairing d7 fun m => by omega⟩
 
 end CslibFrontierTests.Crypto.BGWBroadcastEncSecurity

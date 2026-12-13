@@ -73,7 +73,9 @@ polynomial-time overhead certificates, and explicit adversary refutations:
   lower bound and refutations.
 * `Cslib.Crypto.BGWBroadcastEnc.isPPT_bgwIdentityTest`,
   `Cslib.Crypto.BGWBroadcastEnc.advantage_bgwIdentityTest_const`,
-  `Cslib.Crypto.BGWBroadcastEnc.not_staticINDCPA_const`: unconditional constant-setup refutation.
+  `Cslib.Crypto.BGWBroadcastEnc.not_bgw_indistinguishableWithin_const`,
+  `Cslib.Crypto.BGWBroadcastEnc.not_staticINDCPA_const`: unconditional constant-setup
+  refutations.
 -/
 
 public section
@@ -408,20 +410,27 @@ theorem advantage_bgwDLogAdversary_ge_half (P : PairingGroupFamily)
   simpa using advantage_bgwDLogAdversary_ge P hExp ℓ setup n hℓ (qMin := 2) (by norm_num)
     fun d _ => (P.G₀.prime_order d).two_le
 
-/-- Concrete `Game.IndistinguishableWithin` refutation from `bgwDLogAdversary`. -/
+/-- Concrete finite-control `Game.IndistinguishableWithin` refutation from a polynomial-time
+`G₁` discrete-log extractor `decodeG1Exp`: constructs a polynomially bounded `ControlProfile`
+witnessing `WithinBGWControl P` for `bgwDLogAdversary P decodeG1Exp` and refutes
+`WithinBGWControl P` indistinguishability at any error `ε` strictly below
+`1 - (1 / qMin + 1 / 2 ^ n)`. -/
 theorem not_bgw_indistinguishableWithin_of_dLog (P : PairingGroupFamily)
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
+    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     (ℓ : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
-    {Resource : Type*} {Within : ℕ → Resource → StaticAdversary P → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (hℓ : 1 ≤ ℓ n)
-    (hW : Within n r (bgwDLogAdversary P decodeG1Exp))
+    {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ) (hℓ : 1 ≤ ℓ n)
     {qMin : ℕ} (hqPos : 0 < qMin) (hqMin : ∀ d ∈ (setup n).support, qMin ≤ P.G₀.order d)
-    (hε : ε n r < 1 - (1 / (qMin : ℝ≥0) + 1 / (2 : ℝ≥0) ^ n)) :
-    ¬ Game.IndistinguishableWithin (bgwRealGame P ℓ setup) (bgwRandomGame P ℓ setup) Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r (bgwDLogAdversary P decodeG1Exp) hW
-    (lt_of_lt_of_le hε (advantage_bgwDLogAdversary_ge P hExp ℓ setup n hℓ hqPos hqMin))
+    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      ε n B < 1 - (1 / (qMin : ℝ≥0) + 1 / (2 : ℝ≥0) ^ n)) :
+    ¬ Game.IndistinguishableWithin (bgwRealGame P ℓ setup) (bgwRandomGame P ℓ setup)
+        (WithinBGWControl P) ε := by
+  obtain ⟨B, hBpoly, hB⟩ :=
+    exists_withinBDHEControl_bdheAdversary P (isPPT_bgwDLogAdversary P hExpPoly)
+  exact Game.IndistinguishableWithin.not_of_lt n B (bgwDLogAdversary P decodeG1Exp) (hB n)
+    (lt_of_lt_of_le (hε B hBpoly) (advantage_bgwDLogAdversary_ge P hExp ℓ setup n hℓ hqPos hqMin))
 
 /-- Asymptotic `StaticINDCPA` refutation from a polynomial-time `G₁` discrete-log extractor. -/
 theorem not_staticINDCPA_of_dLog (P : PairingGroupFamily)
@@ -613,6 +622,19 @@ theorem advantage_bgwIdentityTest_const (P : PairingGroupFamily) (d : P.G₀.Des
     ring
   simpa only [show (2 : ℝ≥0) / (2 : ℝ≥0) ^ n + 1 / (2 : ℝ≥0) ^ n = 3 / (2 : ℝ≥0) ^ n by ring] using
     advantage_sub_ge_sub hreal_g hrand_g hdiff
+
+/-- Concrete finite-control `Game.IndistinguishableWithin` refutation for constant setups
+`fun _ => PMF.pure d` via `bgwIdentityTest P`. -/
+theorem not_bgw_indistinguishableWithin_const (P : PairingGroupFamily) (d : P.G₀.Desc)
+    {ℓ : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ) (hℓ : 1 ≤ ℓ n)
+    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      ε n B < ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 -
+        3 / (2 : ℝ≥0) ^ n) :
+    ¬ Game.IndistinguishableWithin (bgwRealGame P ℓ (fun _ => PMF.pure d))
+        (bgwRandomGame P ℓ (fun _ => PMF.pure d)) (WithinBGWControl P) ε := by
+  obtain ⟨B, hBpoly, hB⟩ := exists_withinBDHEControl_bdheAdversary P (isPPT_bgwIdentityTest P)
+  exact Game.IndistinguishableWithin.not_of_lt n B (bgwIdentityTest P) (hB n)
+    (lt_of_lt_of_le (hε B hBpoly) (advantage_bgwIdentityTest_const P d n hℓ))
 
 /-- Every constant group setup `fun _ => PMF.pure d` violates `StaticINDCPA P ℓ` whenever
 `∀ n, 1 ≤ ℓ n`. -/
