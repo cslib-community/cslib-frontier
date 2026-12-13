@@ -322,10 +322,7 @@ theorem injective_memberKey_A [Fact q.Prime] (g₁ : G₁) (γ : ZMod q) (hg₁ 
   have hsub : ((γ + x₁)⁻¹ - (γ + x₂)⁻¹) • g₁ = 0 := by
     rw [sub_smul, hA, sub_self]
   have hinv : (γ + x₁)⁻¹ = (γ + x₂)⁻¹ := sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hg₁)
-  have hsum : γ + x₁ = γ + x₂ := by
-    have := congrArg Inv.inv hinv
-    simpa only [inv_inv] using this
-  exact add_left_cancel hsum
+  exact add_left_cancel (inv_injective hinv)
 
 /-! ### 2. Linear Encryption Core and Exact Manager Opening -/
 
@@ -352,15 +349,6 @@ theorem injective_memberKey_A [Fact q.Prime] (g₁ : G₁) (γ : ZMod q) (hg₁ 
 @[expose] def linDecrypt (gmsk : ManagerSecretKey q) (ct : LinearCiphertext G₁) : G₁ :=
   ct.T₃ - (gmsk.ξ₁ • ct.T₁ + gmsk.ξ₂ • ct.T₂)
 
-/-- Exact decryption of an honest Linear ciphertext under any valid manager key
-([BonehBoyenShacham2004], §3.2.1, p. 4). -/
-theorem linDecrypt_linEncrypt (gpk : GroupPublicKey G₁ G₂ GT q) (gmsk : ManagerSecretKey q)
-    (hvalid : ValidManagerKey gpk gmsk) (A : G₁) (α β : ZMod q) :
-    linDecrypt gmsk (linEncrypt gpk A α β) = A := by
-  rcases hvalid with ⟨hξ₁, hξ₂⟩
-  simp only [linDecrypt, linEncrypt]
-  rw [smul_comm gmsk.ξ₁ α, smul_comm gmsk.ξ₂ β, hξ₁, hξ₂, ← add_smul, add_sub_cancel_right]
-
 /-- Any ciphertext whose first two components lie in the spans `α • u` and `β • v` decrypts
 under a valid manager key to `T₃ - (α + β) • h` ([BonehBoyenShacham2004], Lemma 4.4, p. 6). -/
 theorem linDecrypt_eq_of_eq_smul (gpk : GroupPublicKey G₁ G₂ GT q) (gmsk : ManagerSecretKey q)
@@ -370,6 +358,14 @@ theorem linDecrypt_eq_of_eq_smul (gpk : GroupPublicKey G₁ G₂ GT q) (gmsk : M
   rcases hvalid with ⟨hξ₁, hξ₂⟩
   simp only [linDecrypt, hT₁, hT₂]
   rw [smul_comm gmsk.ξ₁ α, smul_comm gmsk.ξ₂ β, hξ₁, hξ₂, ← add_smul]
+
+/-- Exact decryption of an honest Linear ciphertext under any valid manager key
+([BonehBoyenShacham2004], §3.2.1, p. 4). -/
+theorem linDecrypt_linEncrypt (gpk : GroupPublicKey G₁ G₂ GT q) (gmsk : ManagerSecretKey q)
+    (hvalid : ValidManagerKey gpk gmsk) (A : G₁) (α β : ZMod q) :
+    linDecrypt gmsk (linEncrypt gpk A α β) = A := by
+  rw [linDecrypt_eq_of_eq_smul gpk gmsk hvalid (linEncrypt gpk A α β) rfl rfl]
+  exact add_sub_cancel_right A ((α + β) • gpk.h)
 
 /-- Uniform-message Linear encryption produces `(α • u, β • v, C)` with uniform independent `C`
 (used in the Protocol 1 full simulator of [BonehBoyenShacham2004], Lemma 4.3, p. 5). -/
@@ -493,11 +489,10 @@ theorem sdhLinearMap_proverWitness (gpk : GroupPublicKey G₁ G₂ GT q)
   A := ct.T₃ - (v 0 + v 1) • gpk.h
   x := v 2
 
-/-- Any linear preimage `v` of `sdhTarget gpk ct` (for prime `q` and nonzero `u, v`)
-yields a valid SDH pair `sk = sdhKeyOfLinearPreimage gpk ct v` such that `ct` is a Linear
-encryption of `sk.A` with randomness `(v 0, v 1)` ([BonehBoyenShacham2004], Lemma 4.4, p. 6). -/
-theorem isSDHPair_sdhKeyOfLinearPreimage [Fact q.Prime] (gpk : GroupPublicKey G₁ G₂ GT q)
-    (hu : gpk.u ≠ 0) (hv : gpk.v ≠ 0) (ct : LinearCiphertext G₁) (s : Fin 5 → ZMod q)
+private theorem isSDHPair_sdhKeyOfLinearPreimage_of_ann (gpk : GroupPublicKey G₁ G₂ GT q)
+    (hu : ∀ a : ZMod q, a • gpk.u = 0 → a • gpk.h = 0)
+    (hv : ∀ b : ZMod q, b • gpk.v = 0 → b • gpk.h = 0)
+    (ct : LinearCiphertext G₁) (s : Fin 5 → ZMod q)
     (hpre : sdhLinearMap gpk ct s = sdhTarget gpk ct) :
     IsSDHPair gpk (sdhKeyOfLinearPreimage gpk ct s) ∧
       ct = linEncrypt gpk (sdhKeyOfLinearPreimage gpk ct s).A (s 0) (s 1) := by
@@ -509,25 +504,46 @@ theorem isSDHPair_sdhKeyOfLinearPreimage [Fact q.Prime] (gpk : GroupPublicKey G�
       (s 0 + s 1) • gpk.pair gpk.h gpk.w -
       (s 3 + s 4) • gpk.pair gpk.h gpk.g₂ =
       gpk.pair gpk.g₁ gpk.g₂ - gpk.pair ct.T₃ gpk.w := congrArg Prod.snd hpre
-  have hδ₁ : s 3 = s 2 * s 0 := by
+  have hδ₁h : s 3 • gpk.h = (s 2 * s 0) • gpk.h := by
     have hmul : (s 2 * s 0 - s 3) • gpk.u = 0 := by
       rw [sub_smul, mul_smul, h0]
       exact h4
-    exact (sub_eq_zero.mp ((smul_eq_zero.mp hmul).resolve_right hu)).symm
-  have hδ₂ : s 4 = s 2 * s 1 := by
+    have h0h := hu _ hmul
+    rw [sub_smul] at h0h
+    exact (sub_eq_zero.mp h0h).symm
+  have hδ₂h : s 4 • gpk.h = (s 2 * s 1) • gpk.h := by
     have hmul : (s 2 * s 1 - s 4) • gpk.v = 0 := by
       rw [sub_smul, mul_smul, h1]
       exact h5
-    exact (sub_eq_zero.mp ((smul_eq_zero.mp hmul).resolve_right hv)).symm
+    have h0h := hv _ hmul
+    rw [sub_smul] at h0h
+    exact (sub_eq_zero.mp h0h).symm
+  have hpair : (s 3 + s 4) • gpk.pair gpk.h gpk.g₂ =
+      (s 2 * (s 0 + s 1)) • gpk.pair gpk.h gpk.g₂ := by
+    rw [← LinearMap.smul_apply, ← map_smul, add_smul, hδ₁h, hδ₂h, ← add_smul, ← mul_add,
+      map_smul, LinearMap.smul_apply]
   constructor
   · simp only [IsSDHPair, sdhKeyOfLinearPreimage, map_sub, map_add, map_smul,
       LinearMap.sub_apply, LinearMap.smul_apply]
-    rw [hδ₁, hδ₂] at h3
+    rw [hpair] at h3
     have h3' := eq_add_of_sub_eq h3.symm
     rw [h3']
     module
   · refine LinearCiphertext.ext h0.symm h1.symm ?_
     simp [linEncrypt, sdhKeyOfLinearPreimage]
+
+/-- Any linear preimage `v` of `sdhTarget gpk ct` (for prime `q` and nonzero `u, v`)
+yields a valid SDH pair `sk = sdhKeyOfLinearPreimage gpk ct v` such that `ct` is a Linear
+encryption of `sk.A` with randomness `(v 0, v 1)` ([BonehBoyenShacham2004], Lemma 4.4, p. 6). -/
+theorem isSDHPair_sdhKeyOfLinearPreimage [Fact q.Prime] (gpk : GroupPublicKey G₁ G₂ GT q)
+    (hu : gpk.u ≠ 0) (hv : gpk.v ≠ 0) (ct : LinearCiphertext G₁) (s : Fin 5 → ZMod q)
+    (hpre : sdhLinearMap gpk ct s = sdhTarget gpk ct) :
+    IsSDHPair gpk (sdhKeyOfLinearPreimage gpk ct s) ∧
+      ct = linEncrypt gpk (sdhKeyOfLinearPreimage gpk ct s).A (s 0) (s 1) :=
+  isSDHPair_sdhKeyOfLinearPreimage_of_ann gpk
+    (fun _ ha => by rw [(smul_eq_zero.mp ha).resolve_right hu, zero_smul])
+    (fun _ hb => by rw [(smul_eq_zero.mp hb).resolve_right hv, zero_smul])
+    ct s hpre
 
 section SigmaInst
 
@@ -836,10 +852,10 @@ theorem openSig_of_mem_support_signDist [NeZero q] (gpk : GroupPublicKey G₁ G�
 /-- Rewinding opening soundness ([BonehBoyenShacham2004], Lemma 4.4 & §5.1, pp. 6–12): given a
 valid signature `σ` and a rewound transcript `σ'` sharing the same ciphertext `ct` and re-derived
 commitment `R` with distinct challenges `σ.c ≠ σ'.c`, extracting via `protocol1ExtractSDH` yields a
-valid SDH pair `e.sk` whose certificate `e.sk.A` equals the manager's opening `openSig` of `σ`. -/
+valid SDH pair `e.sk` whose certificate `e.sk.A` equals the manager's opening `openSig` of `σ`,
+requiring only `ValidManagerKey gpk gmsk` (no separate `u ≠ 0` or `v ≠ 0` hypothesis). -/
 theorem openSig_eq_extracted_of_fork [Fact q.Prime] (gpk : GroupPublicKey G₁ G₂ GT q)
     (gmsk : ManagerSecretKey q) (hvalid : ValidManagerKey gpk gmsk)
-    (hu : gpk.u ≠ 0) (hv : gpk.v ≠ 0)
     (H : Msg → LinearCiphertext G₁ → SDHCommit G₁ GT → ZMod q) (m : Msg)
     (σ σ' : GroupSignature G₁ q) (hct : σ'.ct = σ.ct)
     (hR : rederiveCommit gpk σ'.ct σ'.c σ'.s = rederiveCommit gpk σ.ct σ.c σ.s)
@@ -847,19 +863,25 @@ theorem openSig_eq_extracted_of_fork [Fact q.Prime] (gpk : GroupPublicKey G₁ G
     let e := protocol1ExtractSDH gpk (Function.Embedding.refl (ZMod q))
       σ.ct (rederiveCommit gpk σ.ct σ.c σ.s) σ.c σ.s σ'.c σ'.s
     IsSDHPair gpk e.sk ∧ openSig gpk gmsk H m σ = some e.sk.A := by
-  classical
-  let R := rederiveCommit gpk σ.ct σ.c σ.s
-  have hacc : (protocol1Sigma gpk (Function.Embedding.refl (ZMod q))).Accepts
-      σ.ct R σ.c σ.s := (rederiveCommit_eq_iff gpk σ.ct R σ.c σ.s).mp rfl
-  have hacc' : (protocol1Sigma gpk (Function.Embedding.refl (ZMod q))).Accepts
-      σ.ct R σ'.c σ'.s := by
-    rw [← rederiveCommit_eq_iff, ← hct]
-    exact hR
-  obtain ⟨hsdh, -, hdec⟩ := protocol1Sigma_specialSoundness gpk hu hv
-    (Function.Embedding.refl (ZMod q)) σ.ct R σ.c σ.s σ'.c σ'.s hc hacc hacc'
+  have hdiff : sdhLinearMap gpk σ.ct (σ.s - σ'.s) = (σ.c - σ'.c) • sdhTarget gpk σ.ct := by
+    rw [hct, rederiveCommit, rederiveCommit] at hR
+    rw [map_sub, sub_smul]
+    exact sub_eq_sub_iff_sub_eq_sub.mp hR.symm
+  have hpre : sdhLinearMap gpk σ.ct
+      (SigmaProtocol.linearExtract (Function.Embedding.refl (ZMod q)) σ.ct
+        (rederiveCommit gpk σ.ct σ.c σ.s) σ.c σ.s σ'.c σ'.s) = sdhTarget gpk σ.ct := by
+    simp only [SigmaProtocol.linearExtract, Function.Embedding.refl_apply, map_smul, hdiff,
+      ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hc), one_smul]
+  obtain ⟨hsdh, hlin⟩ := isSDHPair_sdhKeyOfLinearPreimage_of_ann gpk
+    (fun _ ha => by rw [← hvalid.1, smul_comm, ha, smul_zero])
+    (fun _ hb => by rw [← hvalid.2, smul_comm, hb, smul_zero])
+    σ.ct _ hpre
   rw [verify] at hver
   refine ⟨hsdh, ?_⟩
-  rw [openSig, verifyBool, decide_eq_true hver, ite_eq_left rfl, hdec gmsk hvalid]
+  rw [openSig, verifyBool, decide_eq_true hver, ite_eq_left rfl]
+  exact congrArg some (by
+    conv_lhs => rw [hlin]
+    exact linDecrypt_linEncrypt gpk gmsk hvalid _ _ _)
 
 end Scheme
 
@@ -887,13 +909,17 @@ end Scheme
 /-- Revocation correctness ([BonehBoyenShacham2004], §6, p. 13): given a revoked token
 `(A₁*, x₁)` satisfying `(γ + x₁) • A₁* = g₂` (under homomorphism `ψ : G₂ →ₗ G₁` with
 `ψ g₂ = g₁`), the updated issuer key satisfies `ŵ = γ • ĝ₂` and every unrevoked member
-`(A, x)` with `(γ + x) • A = g₁` and `x ≠ x₁` updates to a valid SDH pair for the new public key. -/
+`(A, x)` with `(γ + x) • A = g₁` and `x ≠ x₁` satisfies both the updated scaling equation
+`(γ + x) • Â = ĝ₁` (allowing sequential revocations to chain directly) and `IsSDHPair` for the
+new public key. -/
 theorem revoke_isSDHPair [Fact q.Prime] (gpk : GroupPublicKey G₁ G₂ GT q)
     (ψ : G₂ →ₗ[ZMod q] G₁) (hψ : ψ gpk.g₂ = gpk.g₁)
     (γ x₁ : ZMod q) (A₁Star : G₂) (hrev : (γ + x₁) • A₁Star = gpk.g₂)
     (sk : MemberSecretKey G₁ q) (hmem : (γ + sk.x) • sk.A = gpk.g₁) (hne : sk.x ≠ x₁) :
     let gpk' := revokeGroupPublicKey gpk ψ A₁Star x₁
-    gpk'.w = γ • gpk'.g₂ ∧ IsSDHPair gpk' (revokeMemberKey ψ A₁Star x₁ sk) := by
+    gpk'.w = γ • gpk'.g₂ ∧
+      (γ + sk.x) • (revokeMemberKey ψ A₁Star x₁ sk).A = gpk'.g₁ ∧
+      IsSDHPair gpk' (revokeMemberKey ψ A₁Star x₁ sk) := by
   have hw : gpk.g₂ - x₁ • A₁Star = γ • A₁Star := by
     rw [← hrev]
     module
@@ -907,7 +933,7 @@ theorem revoke_isSDHPair [Fact q.Prime] (gpk : GroupPublicKey G₁ G₂ GT q)
       rw [smul_sub, hdecomp, hψA, hmem]
       module
     rw [smul_comm, hsplit, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul]
-  refine ⟨hw, ?_⟩
+  refine ⟨hw, hscale, ?_⟩
   dsimp only [IsSDHPair, revokeGroupPublicKey]
   rw [hw, ← add_smul, map_smul, ← LinearMap.smul_apply, ← map_smul]
   exact congrArg (fun a => gpk.pair a A₁Star) hscale
