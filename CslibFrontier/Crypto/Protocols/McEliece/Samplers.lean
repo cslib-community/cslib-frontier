@@ -7,13 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Adaptive
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Computability.Probabilistic.Retry
 public import CslibFrontier.Computability.Probabilistic.Sampling.FisherYates
 public import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
 public import CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg
-public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -21,18 +18,19 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Computability.Probabilistic.Retry
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.Support
+import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.NonsingularMatrix
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
@@ -83,13 +81,6 @@ open scoped ENNReal NNReal BigOperators
 
 section GLBits
 
-private noncomputable def nonsingularEquivGL (k : ℕ) :
-    {A : Matrix (Fin k) (Fin k) (ZMod 2) // IsUnit A.det} ≃ GL (Fin k) (ZMod 2) where
-  toFun A := ((Matrix.isUnit_iff_isUnit_det A.val).mpr A.property).unit
-  invFun g := ⟨g.val, (Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit⟩
-  left_inv _ := Subtype.ext rfl
-  right_inv _ := Units.ext rfl
-
 theorem isFullRankBits_square_iff_isUnit_det (k : ℕ) (Mbits : List Bool) :
     isFullRankBits k k Mbits = true ↔ IsUnit (matFromBits k k Mbits).det := by
   rw [isFullRankBits_eq_true_iff]
@@ -122,81 +113,6 @@ private theorem eval_sampleList_map_matFromBits (k : ℕ) :
       PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2)) := by
   rw [Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList, PMF.map_comp]
   exact PMF.uniformOfFintype_map_equiv (equivBitMatrix k)
-
-private theorem prod_one_sub_inv_two_pow_ge (m : ℕ) :
-    (1 / 4 : ℝ) + (2 : ℝ)⁻¹ ^ (m + 1) ≤
-      ∏ j ∈ Finset.range m, (1 - (2 : ℝ)⁻¹ ^ (j + 1)) := by
-  induction m with
-  | zero => norm_num
-  | succ m ih =>
-    rw [Finset.prod_range_succ]
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · norm_num
-    · have hterm_nonneg : 0 ≤ 1 - (2 : ℝ)⁻¹ ^ (m + 1) := by
-        have : (2 : ℝ)⁻¹ ^ (m + 1) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
-        linarith
-      calc
-        (1 / 4 : ℝ) + (2 : ℝ)⁻¹ ^ (m + 1 + 1)
-          ≤ ((1 / 4 : ℝ) + (2 : ℝ)⁻¹ ^ (m + 1)) * (1 - (2 : ℝ)⁻¹ ^ (m + 1)) := by
-            have hquarter : (2 : ℝ)⁻¹ ^ (m + 1) ≤ (1 / 4 : ℝ) :=
-              (pow_le_pow_of_le_one (a := (2 : ℝ)⁻¹) (by norm_num) (by norm_num)
-                (by omega : 2 ≤ m + 1)).trans_eq (by norm_num)
-            have hsq : (2 : ℝ)⁻¹ ^ (m + 1) * (2 : ℝ)⁻¹ ^ (m + 1) ≤
-                (2 : ℝ)⁻¹ ^ (m + 1) * (1 / 4 : ℝ) :=
-              mul_le_mul_of_nonneg_left hquarter (by positivity)
-            have h2 : (2 : ℝ)⁻¹ ^ (m + 1 + 1) = (2 : ℝ)⁻¹ ^ (m + 1) * (2 : ℝ)⁻¹ := by ring
-            nlinarith
-        _ ≤ (∏ j ∈ Finset.range m, (1 - (2 : ℝ)⁻¹ ^ (j + 1))) *
-              (1 - (2 : ℝ)⁻¹ ^ (m + 1)) := mul_le_mul_of_nonneg_right ih hterm_nonneg
-
-private theorem nonsingularProb_zmod2_ge (k : ℕ) :
-    (1 / 4 : ℝ) ≤
-      ((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-        {A | IsUnit A.det}).toReal := by
-  classical
-  have hcard_gl : Fintype.card {A : Matrix (Fin k) (Fin k) (ZMod 2) // IsUnit A.det} =
-      ∏ i : Fin k, (2 ^ k - 2 ^ (i : ℕ)) := by
-    rw [Fintype.card_congr (nonsingularEquivGL k), ← Nat.card_eq_fintype_card,
-      Matrix.card_GL_field]
-    simp
-  have hcard_mat : Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) = 2 ^ (k * k) := by
-    rw [← Nat.card_eq_fintype_card, Matrix.card_matrix, Nat.card_eq_fintype_card,
-      Nat.card_eq_fintype_card, Fintype.card_fin, ZMod.card]
-  rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  have hfilt : ({A : Matrix (Fin k) (Fin k) (ZMod 2) |
-      A ∈ ({A | IsUnit A.det} : Set _)} : Finset _).card =
-      Fintype.card {A : Matrix (Fin k) (Fin k) (ZMod 2) // IsUnit A.det} := by
-    rw [Fintype.card_subtype]; rfl
-  have hden : ((2 ^ (k * k) : ℕ) : ℝ) = ∏ _ : Fin k, (2 : ℝ) ^ k := by
-    simp [Nat.cast_pow, pow_mul]
-  rw [hfilt, hcard_gl, hcard_mat, hden, Nat.cast_prod, ← Finset.prod_div_distrib]
-  have hprod : (∏ i : Fin k, ((2 ^ k - 2 ^ (i : ℕ) : ℕ) : ℝ) / ((2 : ℝ) ^ k)) =
-      ∏ j ∈ Finset.range k, (1 - (2 : ℝ)⁻¹ ^ (j + 1)) := by
-    have hfin : (∏ i : Fin k, ((2 ^ k - 2 ^ (i : ℕ) : ℕ) : ℝ) / ((2 : ℝ) ^ k)) =
-        ∏ i : Fin k, (1 - (2 : ℝ)⁻¹ ^ (k - (i : ℕ))) := by
-      refine Finset.prod_congr rfl fun i _ => ?_
-      rw [Nat.cast_sub (Nat.pow_le_pow_right (by norm_num) i.isLt.le), Nat.cast_pow, Nat.cast_pow,
-        Nat.cast_ofNat, sub_div, div_self (pow_ne_zero k (by norm_num)), inv_pow]
-      congr 1
-      have hsplit : k - (i : ℕ) + (i : ℕ) = k := Nat.sub_add_cancel i.isLt.le
-      calc
-        (2 : ℝ) ^ (i : ℕ) / (2 : ℝ) ^ k
-          = (2 : ℝ) ^ (i : ℕ) / ((2 : ℝ) ^ (k - (i : ℕ)) * (2 : ℝ) ^ (i : ℕ)) := by
-              rw [← pow_add, hsplit]
-        _ = ((2 : ℝ) ^ (k - (i : ℕ)))⁻¹ := by
-              rw [← div_div, div_right_comm, div_self (pow_ne_zero _ (by norm_num)), one_div]
-    rw [hfin, Fin.prod_univ_eq_prod_range (fun m => 1 - (2 : ℝ)⁻¹ ^ (k - m))]
-    refine Finset.prod_bij (fun m _ => k - 1 - m)
-      (fun m hm => Finset.mem_range.mpr (by rw [Finset.mem_range] at hm; omega))
-      (fun a ha b hb h => by rw [Finset.mem_range] at ha hb; omega)
-      (fun j hj => ⟨k - 1 - j, Finset.mem_range.mpr (by rw [Finset.mem_range] at hj; omega),
-        by rw [Finset.mem_range] at hj; omega⟩)
-      (fun m hm => by
-        rw [Finset.mem_range] at hm
-        exact congrArg (fun t => 1 - (2 : ℝ)⁻¹ ^ t) (by omega))
-  rw [hprod]
-  exact (by linarith [pow_pos (by norm_num : (0 : ℝ) < 2⁻¹) (k + 1)] :
-    (1 / 4 : ℝ) ≤ (1 / 4 : ℝ) + (2 : ℝ)⁻¹ ^ (k + 1)).trans (prod_one_sub_inv_two_pow_ge k)
 
 private noncomputable def sampleGLAttempt (k : ℕ) : ProbComp (ℕ × List Bool) := do
   let Mbits ← Cslib.BitString.sampleList (k * k)
@@ -272,225 +188,107 @@ theorem mem_support_sampleGLBits {k fuel : ℕ} {Mbits : List Bool}
         rw [← hfeq, List.length_ofFn]
       exact ⟨hlen, hfull, (isFullRankBits_square_iff_isUnit_det k b).mp hfull⟩
 
-private theorem isUnit_zmod2_iff (d : ZMod 2) : IsUnit d ↔ d = 1 := by
-  fin_cases d
-  · exact ⟨fun h => absurd h not_isUnit_zero, fun h => by cases h⟩
-  · exact ⟨fun _ => rfl, fun _ => isUnit_one⟩
-
-private theorem eval_sampleGLOpt_none_le (k : ℕ) :
-    ProbComp.eval (sampleGLOpt k) none ≤ (3 / 4 : ℝ≥0∞) := by
-  classical
-  have hnone : ProbComp.eval (sampleGLOpt k) none =
-      (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-        {A | ¬ IsUnit A.det} := by
-    rw [← eval_sampleList_map_matFromBits k, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
-    simp only [sampleGLOpt, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply,
-      PMF.pure_apply]
-    refine tsum_congr fun Mbits => ?_
-    by_cases hfull : isFullRankBits k k Mbits = true
-    · have hdet : (matFromBits k k Mbits).det = 1 :=
-        (isUnit_zmod2_iff _).mp ((isFullRankBits_square_iff_isUnit_det k Mbits).mp hfull)
-      simp [hfull, hdet]
-    · have hdet : (matFromBits k k Mbits).det ≠ 1 := fun h =>
-        hfull ((isFullRankBits_square_iff_isUnit_det k Mbits).mpr ((isUnit_zmod2_iff _).mpr h))
-      simp [hfull, hdet]
-  rw [hnone]
-  have hts : (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-        {A | IsUnit A.det} +
-      (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-        {A | ¬ IsUnit A.det} = 1 := by
-    have hsum_fn : (fun A : Matrix (Fin k) (Fin k) (ZMod 2) =>
-        ({B | IsUnit B.det} : Set _).indicator
-          (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))) A +
-        ({B | ¬ IsUnit B.det} : Set _).indicator
-          (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))) A) =
-        PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2)) := by
-      funext A
-      rw [Set.indicator_apply, Set.indicator_apply]
-      split_ifs <;> simp_all
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← tsum_add, hsum_fn]
-    exact (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).tsum_coe
-  have hsum : ((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-        {A | IsUnit A.det}).toReal +
-      ((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-        {A | ¬ IsUnit A.det}).toReal = 1 := by
-    have h1 := congrArg ENNReal.toReal hts
-    rw [ENNReal.toReal_add (Probability.PMF.toOuterMeasure_ne_top _ _)
-      (Probability.PMF.toOuterMeasure_ne_top _ _), ENNReal.toReal_one] at h1
-    exact h1
-  have hreal : ((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-      {A | ¬ IsUnit A.det}).toReal ≤ 3 / 4 := by
-    linarith [nonsingularProb_zmod2_ge k]
-  calc
-    (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure {A | ¬ IsUnit A.det}
-      = ENNReal.ofReal (((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
-          {A | ¬ IsUnit A.det}).toReal) :=
-        (ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top _ _)).symm
-    _ ≤ ENNReal.ofReal ((3 / 4 : ℝ≥0) : ℝ) := ENNReal.ofReal_le_ofReal (by simpa using hreal)
-    _ = 3 / 4 := by rw [ENNReal.ofReal_coe_nnreal]; norm_num
-
-private theorem filter_uniform_mat_eq_gl (k : ℕ)
-    (hmat : ∃ A ∈ ({A : Matrix (Fin k) (Fin k) (ZMod 2) | IsUnit A.det} : Set _),
-      A ∈ (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).support) :
-    (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).filter {A | IsUnit A.det} hmat =
-      (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))).map Units.val := by
-  have hdet_set : ({A : Matrix (Fin k) (Fin k) (ZMod 2) | IsUnit A.det} : Set _) =
-      {A | A.det = 1} := by
-    ext A; exact isUnit_zmod2_iff _
-  have hcard : ({A : Matrix (Fin k) (Fin k) (ZMod 2) | A.det = 1} : Finset _).card =
-      Fintype.card (GL (Fin k) (ZMod 2)) := by
-    rw [← Fintype.card_congr
-      ((Equiv.subtypeEquivRight fun A => (isUnit_zmod2_iff _).symm).trans (nonsingularEquivGL k)),
-      Fintype.card_subtype]
-  ext A
-  rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, hdet_set,
-    PMF.toOuterMeasure_uniformOfFintype, PMF.map_apply]
-  simp_rw [PMF.uniformOfFintype_apply]
-  simp only [Set.indicator_apply, Set.mem_ofPred_eq]
-  by_cases hA : A.det = 1
-  · simp only [hA, ↓reduceIte]
-    have hA_unit : IsUnit A.det := (isUnit_zmod2_iff _).mpr hA
-    have hfilt_card : ({x : Matrix (Fin k) (Fin k) (ZMod 2) | x.det = 1} : Finset _).card =
-        Fintype.card (GL (Fin k) (ZMod 2)) := hcard
-    rw [hfilt_card, PMF.uniformOfFintype_apply]
-    have hpos1 : (Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have htop1 : (Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) : ℝ≥0∞) ≠ ⊤ :=
-      ENNReal.natCast_ne_top _
-    have hinv : (Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹ /
-        ((Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞) *
-          (Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹) =
-        (Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹ := by
-      rw [ENNReal.div_eq_inv_mul,
-        ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr
-          Fintype.card_ne_zero)) (Or.inr (ENNReal.inv_ne_zero.mpr htop1)), inv_inv,
-        mul_right_comm, mul_assoc, ENNReal.inv_mul_cancel hpos1 htop1, mul_one]
-    have htsum : (∑' g : GL (Fin k) (ZMod 2),
-        if A = g.val then (Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹ else 0) =
-        (Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹ := by
-      let g₀ : GL (Fin k) (ZMod 2) := nonsingularEquivGL k ⟨A, hA_unit⟩
-      have hg0_val : g₀.val = A := rfl
-      rw [tsum_eq_single g₀ (fun g hg => by
-        have : A ≠ g.val := fun heq => hg (Units.ext (by rw [hg0_val, ← heq]))
-        simp [this])]
-      simp [hg0_val]
-    exact hinv.trans htsum.symm
-  · simp only [hA, ↓reduceIte, zero_mul]
-    symm
-    refine tsum_eq_zero_iff.mpr fun g => ?_
-    have hne : A ≠ g.val := fun heq =>
-      hA ((isUnit_zmod2_iff _).mp (heq ▸ (Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit))
-    simp [hne]
-
 private theorem map_sampleGLOpt_eq (k : ℕ) :
     (ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k)) =
       (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).map
         (fun A => if A.det = 1 then some A else none) := by
   rw [← eval_sampleList_map_matFromBits k, PMF.map_comp]
   simp only [sampleGLOpt, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  congr 1; funext Mbits
+  congr 1
+  funext Mbits
   dsimp only [Function.comp_apply]
   by_cases hfull : isFullRankBits k k Mbits = true
-  · have hu : (matFromBits k k Mbits).det = 1 :=
-      (isUnit_zmod2_iff _).mp ((isFullRankBits_square_iff_isUnit_det k Mbits).mp hfull)
-    simp only [hfull, ↓reduceIte, Option.map_some, hu]
-  · have hu : (matFromBits k k Mbits).det ≠ 1 := fun h =>
-      hfull ((isFullRankBits_square_iff_isUnit_det k Mbits).mpr ((isUnit_zmod2_iff _).mpr h))
-    simp only [hfull, Bool.false_eq_true, ↓reduceIte, Option.map_none, hu]
+  · have hdet : (matFromBits k k Mbits).det = 1 := by
+      simpa using (isFullRankBits_square_iff_isUnit_det k Mbits).mp hfull
+    simp [hfull, hdet]
+  · have hdet : (matFromBits k k Mbits).det ≠ 1 := by
+      simpa using mt (isFullRankBits_square_iff_isUnit_det k Mbits).mpr hfull
+    simp [hfull, hdet]
 
-private theorem filter_congr_pmf {α : Type} {p₁ p₂ : PMF α} (h : p₁ = p₂) (s : Set α)
-    (hp₁ : ∃ a ∈ s, a ∈ p₁.support) (hp₂ : ∃ a ∈ s, a ∈ p₂.support) :
-    p₁.filter s hp₁ = p₂.filter s hp₂ := by
-  subst h; rfl
-
-private theorem filter_sampleGLOpt_eq_uniform (k : ℕ)
-    (hgood : ∃ o ∈ ({o : Option (List Bool) | o.isSome = true} : Set _),
-      o ∈ (ProbComp.eval (sampleGLOpt k)).support)
-    (hmat_sup : ∃ A ∈ ({A : Matrix (Fin k) (Fin k) (ZMod 2) | IsUnit A.det} : Set _),
-      A ∈ (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).support) :
-    ((ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} hgood).map
-        (Option.map (matFromBits k k)) =
-      ((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).filter
-        {A | IsUnit A.det} hmat_sup).map some := by
-  let f : Matrix (Fin k) (Fin k) (ZMod 2) → Option (Matrix (Fin k) (Fin k) (ZMod 2)) :=
-    fun A => if A.det = 1 then some A else none
-  have hmap_opt := map_sampleGLOpt_eq k
-  have hpre : (Option.map (matFromBits k k)) ⁻¹' {o : Option (Matrix (Fin k) (Fin k) (ZMod 2)) |
-      o.isSome = true} = {o : Option (List Bool) | o.isSome = true} := by
-    ext o; cases o <;> simp
-  have hmat_good : ∃ o ∈ ({o : Option (Matrix (Fin k) (Fin k) (ZMod 2)) | o.isSome = true} : Set _),
-      o ∈ ((ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k))).support :=
-    ⟨some 1, rfl, by
-      rw [hmap_opt, PMF.mem_support_map_iff]
-      exact ⟨1, Probability.PMF.mem_support_uniformOfFintype _, by simp⟩⟩
-  have hfilt1 := (Probability.PMF.filter_map (ProbComp.eval (sampleGLOpt k))
-    (Option.map (matFromBits k k)) {o | o.isSome = true} hmat_good
-    (by simpa only [hpre] using hgood)).symm
-  have hfilt1_eq : (ProbComp.eval (sampleGLOpt k)).filter
-      (Option.map (matFromBits k k) ⁻¹' {o | o.isSome = true})
-      (by simpa only [hpre] using hgood) =
-      (ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} hgood := by
-    ext o; simp [PMF.filter_apply, hpre]
-  rw [hfilt1_eq] at hfilt1
-  have hmat_good' : ∃ o ∈ ({o : Option (Matrix (Fin k) (Fin k) (ZMod 2)) |
-        o.isSome = true} : Set _),
-      o ∈ ((PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).map f).support := by
-    simpa only [f, ← hmap_opt] using hmat_good
-  have hsup_f : ∃ A ∈ f ⁻¹' ({o : Option (Matrix (Fin k) (Fin k) (ZMod 2)) | o.isSome = true}),
-      A ∈ (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).support := by
-    obtain ⟨A, hA, hsupp⟩ := hmat_sup
-    exact ⟨A, by simpa [f, isUnit_zmod2_iff] using hA, hsupp⟩
-  have hfilt2 := Probability.PMF.filter_map
-    (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))) f {o | o.isSome = true}
-    hmat_good' hsup_f
-  have hfilt2_eq : (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).filter
-      (f ⁻¹' {o | o.isSome = true}) hsup_f =
-      (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).filter {A | IsUnit A.det}
-        hmat_sup := by
-    ext A; simp [PMF.filter_apply, f]
-  have hmap_filt := filter_congr_pmf hmap_opt {o | o.isSome = true} hmat_good hmat_good'
-  rw [hfilt1, hmap_filt, hfilt2, hfilt2_eq]
-  ext x
-  simp only [PMF.map_apply, PMF.filter_apply, f]
-  refine tsum_congr fun A => ?_
-  by_cases hA : A.det = 1 <;> simp [hA]
+private theorem eval_sampleGLOpt_none_le (k : ℕ) :
+    ProbComp.eval (sampleGLOpt k) none ≤ (3 / 4 : ℝ≥0∞) := by
+  have hnone : ProbComp.eval (sampleGLOpt k) none =
+      (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).toOuterMeasure
+        {A | ¬ IsUnit A.det} := by
+    have hmap := congrFun (congrArg DFunLike.coe (map_sampleGLOpt_eq k)) none
+    rw [PMF.map_apply, PMF.map_apply,
+      tsum_eq_single none (fun o ho => by cases o <;> simp at ho ⊢)] at hmap
+    simp only [Option.map_none, ↓reduceIte] at hmap
+    rw [hmap, PMF.toOuterMeasure_apply]
+    refine tsum_congr fun A => ?_
+    by_cases hA : A.det = 1 <;> simp [hA]
+  have hreal : Cslib.Probability.PMF.singularMatrixProb (ZMod 2) k ≤ 3 / 4 := by
+    linarith [Cslib.Probability.PMF.quarter_le_one_sub_singularMatrixProb (ZMod 2) k]
+  rw [hnone, ← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top _ _)]
+  exact (ENNReal.ofReal_le_ofReal hreal).trans_eq <| by
+    rw [show (3 / 4 : ℝ) = ((3 / 4 : ℝ≥0) : ℝ) by norm_num, ENNReal.ofReal_coe_nnreal]
+    norm_num
 
 private theorem totalConditionedSome_sampleGLOpt (k : ℕ) :
     (totalConditionedSome (sampleGLOpt k)).map
         (fun o => matFromBits k k (o.elim (permMatBits k (List.range k)) id)) =
       (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))).map Units.val := by
+  have hmap_opt := map_sampleGLOpt_eq k
   have hgood : ∃ o ∈ ({o : Option (List Bool) | o.isSome = true} : Set _),
       o ∈ (ProbComp.eval (sampleGLOpt k)).support := by
-    refine ⟨some (permMatBits k (List.range k)), rfl, ?_⟩
-    simp only [sampleGLOpt, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff]
-    refine ⟨permMatBits k (List.range k), ?_, ?_⟩
-    · rw [Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList, PMF.mem_support_map_iff]
-      exact ⟨Cslib.BitString.ofList (k * k) (permMatBits k (List.range k)),
-        Probability.PMF.mem_support_uniformOfFintype _,
-        Cslib.BitString.ofFn_ofList (by simp)⟩
-    · have hperm : matFromBits k k (permMatBits k (List.range k)) = 1 := by
-        rw [← permOfEquiv_one k, matFromBits_permMatBits]; simp
-      have hfull : isFullRankBits k k (permMatBits k (List.range k)) = true :=
-        (isFullRankBits_square_iff_isUnit_det k _).mpr
-          (by rw [hperm, Matrix.det_one]; exact isUnit_one)
-      simp [hfull]
+    have hmem : some (1 : Matrix (Fin k) (Fin k) (ZMod 2)) ∈
+        ((ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k))).support :=
+      hmap_opt ▸ (PMF.mem_support_map_iff ..).mpr
+        ⟨1, Probability.PMF.mem_support_uniformOfFintype _, by simp⟩
+    obtain ⟨o, ho, heq⟩ := (PMF.mem_support_map_iff ..).mp hmem
+    exact ⟨o, by cases o <;> simp at heq ⊢, ho⟩
+  have hden : (ProbComp.eval (sampleGLOpt k)).toOuterMeasure {o | o.isSome = true} =
+      (Fintype.card (GL (Fin k) (ZMod 2)) : ℝ≥0∞) *
+        (Fintype.card (Matrix (Fin k) (Fin k) (ZMod 2)) : ℝ≥0∞)⁻¹ := by
+    have himg : Finset.univ.image (Units.val : GL (Fin k) (ZMod 2) → _) =
+        ({x : Matrix (Fin k) (Fin k) (ZMod 2) | x ∈ ({A | A.det = 1} : Set _)} : Finset _) := by
+      ext A
+      simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_filter, Set.mem_ofPred_eq,
+        ← isUnit_iff_eq_one, ← Matrix.isUnit_iff_isUnit_det]
+      rfl
+    have hpre1 : Option.map (matFromBits k k) ⁻¹' {o | o.isSome = true} =
+        {o | o.isSome = true} := Set.ext fun o => by cases o <;> simp
+    have hpre2 : (fun A : Matrix (Fin k) (Fin k) (ZMod 2) =>
+        if A.det = 1 then some A else none) ⁻¹' {o | o.isSome = true} =
+        {A | A.det = 1} := Set.ext fun A => by by_cases h : A.det = 1 <;> simp [h]
+    rw [← hpre1, ← PMF.toOuterMeasure_map_apply, hmap_opt, PMF.toOuterMeasure_map_apply, hpre2,
+      PMF.toOuterMeasure_uniformOfFintype, ← himg,
+      Finset.card_image_of_injective _ (fun _ _ h => Units.ext h), Finset.card_univ]
   rw [totalConditionedSome_of_exists _ hgood, conditionedSome]
-  have hmat_sup : ∃ A ∈ ({A : Matrix (Fin k) (Fin k) (ZMod 2) | IsUnit A.det} : Set _),
-      A ∈ (PMF.uniformOfFintype (Matrix (Fin k) (Fin k) (ZMod 2))).support :=
-    ⟨1, by simp, Probability.PMF.mem_support_uniformOfFintype 1⟩
-  have hproj : (((ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} hgood).map
-      (Option.map (matFromBits k k))).map (fun o => o.elim 1 id) =
-      ((ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} hgood).map
-        (fun o => matFromBits k k (o.elim (permMatBits k (List.range k)) id)) := by
-    rw [PMF.map_comp]
-    ext x
-    simp only [PMF.map_apply, PMF.filter_apply]
-    refine tsum_congr fun o => ?_
+  ext A
+  have hnum : (((ProbComp.eval (sampleGLOpt k)).filter {o | o.isSome = true} hgood).map
+        (fun o => matFromBits k k (o.elim (permMatBits k (List.range k)) id))) A =
+      ((ProbComp.eval (sampleGLOpt k)).map (Option.map (matFromBits k k))) (some A) /
+        (ProbComp.eval (sampleGLOpt k)).toOuterMeasure {o | o.isSome = true} := by
+    rw [PMF.map_apply, PMF.map_apply]
+    simp_rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, div_eq_mul_inv, ← ite_zero_mul,
+      ENNReal.tsum_mul_right]
+    refine congrArg (· * _) (tsum_congr fun o => ?_)
     cases o <;> simp
-  rw [← hproj, filter_sampleGLOpt_eq_uniform k hgood hmat_sup, PMF.map_comp,
-    ← filter_uniform_mat_eq_gl k hmat_sup]
-  exact PMF.map_id _
+  rw [hnum, hmap_opt, hden, PMF.map_apply, PMF.map_apply]
+  by_cases hA : A.det = 1
+  · let g₀ : GL (Fin k) (ZMod 2) :=
+      ((Matrix.isUnit_iff_isUnit_det A).mpr (isUnit_iff_eq_one.mpr hA)).unit
+    have hg₀ : g₀.val = A := rfl
+    rw [tsum_eq_single A (fun B hBA => by by_cases hB : B.det = 1 <;> simp [hB, Ne.symm hBA]),
+      tsum_eq_single g₀ (fun g hg => by
+        simp [show A ≠ g.val from fun h => hg (Units.ext (by rw [hg₀, ← h]))])]
+    simp only [hA, hg₀, ↓reduceIte, PMF.uniformOfFintype_apply]
+    rw [ENNReal.div_eq_inv_mul,
+      ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+        (Or.inr (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _))),
+      inv_inv, mul_right_comm, mul_assoc,
+      ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
+      mul_one]
+  · rw [tsum_eq_zero_iff.mpr fun B => by
+        by_cases hB : B.det = 1
+        · simp [hB, show A ≠ B from fun h => hA (h ▸ hB)]
+        · simp [hB],
+      tsum_eq_zero_iff.mpr fun g => by
+        have hne : A ≠ g.val := fun h =>
+          hA (isUnit_iff_eq_one.mp (h ▸ (Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit))
+        simp [hne],
+      ENNReal.zero_div]
 
 /-- **Exponential closeness of `sampleGLBits` to uniform `GL_k(𝔽₂)`:** for every `k` and `fuel`,
 `sampleGLBits k fuel` is within statistical distance `(3 / 4) ^ fuel` of `GL (Fin k) (ZMod 2)`. -/

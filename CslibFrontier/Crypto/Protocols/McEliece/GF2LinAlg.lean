@@ -7,10 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Computability.Probabilistic.Sampling.FisherYates
-public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import Mathlib.Data.Matrix.Mul
@@ -19,8 +17,8 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Operations
@@ -50,9 +48,9 @@ vectors `[col_j(A) | e_j]`, this module computes in polynomial time:
   `Cslib.Crypto.Protocols.McEliece.vecFromBits`, `Cslib.Crypto.Protocols.McEliece.vecToBits`:
   conversions between row-major `List Bool` words and matrices/vectors over `ZMod 2`.
 * `Cslib.Crypto.Protocols.McEliece.vecXorBits`, `Cslib.Crypto.Protocols.McEliece.transposeBits`,
-  `Cslib.Crypto.Protocols.McEliece.vecMatBits`, `Cslib.Crypto.Protocols.McEliece.matMulBits`,
+  `Cslib.Crypto.Protocols.McEliece.vecMatBits`,
   `Cslib.Crypto.Protocols.McEliece.permMatBits`: polynomial-time word-level vector, matrix, and
-  permutation operations.
+  permutation operations (binary matrix multiplication reuses `Cslib.Matrix.mulBinary _ _ _ 1`).
 * `Cslib.Crypto.Protocols.McEliece.isFullRankBits`: full-row-rank decision procedure over `ZMod 2`.
 * `Cslib.Crypto.Protocols.McEliece.dualMatrixBits`: `(c - r) × c` dual matrix computation.
 * `Cslib.Crypto.Protocols.McEliece.preimageBits`: linear-system preimage computation.
@@ -62,9 +60,9 @@ vectors `[col_j(A) | e_j]`, this module computes in polynomial time:
 
 * `Cslib.Crypto.Protocols.McEliece.wordHash_eq`,
   `Cslib.Crypto.Protocols.McEliece.vecMatBits_eq`,
-  `Cslib.Crypto.Protocols.McEliece.matFromBits_matMulBits`,
   `Cslib.Crypto.Protocols.McEliece.matFromBits_permMatBits`: exact algebraic bridges to `Matrix`.
-* `Cslib.Crypto.Protocols.McEliece.isFullRankBits_eq_true_iff`,
+* `Cslib.Crypto.Protocols.McEliece.matrix_rank_eq_finrank_span_rows`,
+  `Cslib.Crypto.Protocols.McEliece.isFullRankBits_eq_true_iff`,
   `Cslib.Crypto.Protocols.McEliece.dualMatrixBits_spec`,
   `Cslib.Crypto.Protocols.McEliece.preimageBits_spec`,
   `Cslib.Crypto.Protocols.McEliece.rightInverseBits_spec`: exact correctness specifications.
@@ -229,38 +227,6 @@ theorem vecMatBits_eq {r c : ℕ} {Gbits mbits : List Bool} (hm : mbits.length =
     vecMatBits r c Gbits mbits =
       vecToBits (Matrix.vecMul (vecFromBits r mbits) (matFromBits r c Gbits)) := by
   rw [vecMatBits, wordHash_eq (c := r) hm, matFromBits_transposeBits, Matrix.mulVec_transpose]
-
-/-- Matrix multiplication `A * B` on `r × m` and `m × c` row-major bit matrix words. -/
-@[expose] def matMulBits (r m c : ℕ) (Abits Bbits : List Bool) : List Bool :=
-  (List.range r).flatMap fun i => vecMatBits m c Bbits (listRow m i Abits)
-
-@[simp] theorem length_matMulBits (r m c : ℕ) (Abits Bbits : List Bool) :
-    (matMulBits r m c Abits Bbits).length = r * c := by
-  simp [matMulBits, List.length_flatMap, List.map_const', List.sum_replicate]
-
-theorem matFromBits_matMulBits (r m c : ℕ) (Abits Bbits : List Bool) :
-    matFromBits r c (matMulBits r m c Abits Bbits) =
-      matFromBits r m Abits * matFromBits m c Bbits := by
-  ext i j
-  have hrow : listRow c i.val (matMulBits r m c Abits Bbits) =
-      vecMatBits m c Bbits (listRow m i.val Abits) := by
-    have h := listRow_flatMap_append (α := ℕ) (width := c)
-      (fun k => vecMatBits m c Bbits (listRow m k Abits))
-      (List.range r) (fun _ _ => by simp) [] i.val (by simp [i.isLt])
-    unfold matMulBits
-    simp only [List.append_nil, List.getElem_range] at h
-    exact h
-  have hget : (matMulBits r m c Abits Bbits).getD (i.val * c + j.val) false =
-      (vecMatBits m c Bbits (listRow m i.val Abits)).getD j.val false := by
-    rw [← getD_listRow j.isLt, hrow]
-  rw [matFromBits_apply, hget]
-  have hvec : vecFromBits m (listRow m i.val Abits) = fun l => matFromBits r m Abits i l := by
-    ext l
-    rw [vecFromBits, matFromBits_apply, ← getD_listRow l.isLt]
-  rw [vecMatBits_eq (length_listRow m i.val Abits), hvec, vecToBits, List.getD,
-    List.getElem?_eq_getElem (by simp), Option.getD_some, List.getElem_ofFn,
-    bitEquiv.symm_apply_apply]
-  rfl
 
 /-- Row-major bit matrix of a permutation list `perm` (where `perm[i] = π(i)`), matching
 `Matrix.permMatrix`. -/
@@ -450,6 +416,18 @@ private theorem finrank_spanOfBasis {p N : ℕ} (hp : p.Prime) {B : PivotBasis}
       exact ⟨⟨i, hi⟩, rfl⟩
   rw [← hsp, finrank_span_eq_card hli, Fintype.card_fin]
 
+/-- The rank of a matrix over `ZMod 2` equals the dimension of its row space. -/
+theorem matrix_rank_eq_finrank_span_rows {r c : ℕ} (M : Matrix (Fin r) (Fin c) (ZMod 2)) :
+    M.rank = Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range (fun i => M i))) := by
+  have heq : LinearMap.range M.transpose.mulVecLin =
+      Submodule.span (ZMod 2) (Set.range (fun i => M i)) := by
+    ext w
+    rw [LinearMap.mem_range, Submodule.mem_span_range_iff_exists_fun]
+    simp_rw [Matrix.mulVecLin_apply, ← Matrix.vecMul_transpose, Matrix.transpose_transpose,
+      Matrix.vecMul_eq_sum]
+  rw [← Matrix.rank_transpose, ← Matrix.finrank_range_mulVecLin]
+  exact congrArg (fun S : Submodule (ZMod 2) (Fin c → ZMod 2) => Module.finrank (ZMod 2) S) heq
+
 theorem isFullRankBits_eq_true_iff (r c : ℕ) (Mbits : List Bool) :
     isFullRankBits r c Mbits = true ↔ (matFromBits r c Mbits).rank = r := by
   have hp : Nat.Prime 2 := Nat.prime_two
@@ -475,17 +453,8 @@ theorem isFullRankBits_eq_true_iff (r c : ℕ) (Mbits : List Bool) :
       refine ⟨bitsToZModVec (listRow c i.val Mbits), ⟨i.val, i.isLt, rfl⟩, ?_⟩
       ext j
       rw [toZModVec_bitsToZModVec, vecFromBits, matFromBits_apply, getD_listRow j.isLt]
-  have hrank : (matFromBits r c Mbits).rank =
-      Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range (matFromBits r c Mbits))) := by
-    have heq : LinearMap.range (matFromBits r c Mbits).transpose.mulVecLin =
-        Submodule.span (ZMod 2) (Set.range (fun i => matFromBits r c Mbits i)) := by
-      ext w
-      rw [LinearMap.mem_range, Submodule.mem_span_range_iff_exists_fun]
-      simp_rw [Matrix.mulVecLin_apply, ← Matrix.vecMul_transpose, Matrix.transpose_transpose,
-        Matrix.vecMul_eq_sum]
-    rw [← Matrix.rank_transpose, ← Matrix.finrank_range_mulVecLin]
-    exact congrArg (fun S : Submodule (ZMod 2) (Fin c → ZMod 2) => Module.finrank (ZMod 2) S) heq
-  rw [isFullRankBits, decide_eq_true_eq, ← finrank_spanOfBasis hp hB, hspan, ← hrank]
+  rw [isFullRankBits, decide_eq_true_eq, ← finrank_spanOfBasis hp hB, hspan,
+    ← matrix_rank_eq_finrank_span_rows]
 
 private theorem matColsAugRows_mem_len {r c : ℕ} {Mbits : List Bool} :
     ∀ v ∈ matColsAugRows r c Mbits, v.length = r + c := by
@@ -800,16 +769,7 @@ theorem dualMatrixBits_spec {r c : ℕ} {Mbits : List Bool}
         rw [← Equiv.sum_comp (Fin.castOrderIso hcounts).toEquiv.symm]
         exact (Finset.sum_congr rfl fun i _ => rfl).trans haug_sum)
       exact fun i => hfin (Fin.cast hcounts.symm i)
-    have hsp : D.rank = Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range D)) := by
-      have heq : LinearMap.range D.transpose.mulVecLin =
-          Submodule.span (ZMod 2) (Set.range (fun i => D i)) := by
-        ext w
-        rw [LinearMap.mem_range, Submodule.mem_span_range_iff_exists_fun]
-        simp_rw [Matrix.mulVecLin_apply, ← Matrix.vecMul_transpose, Matrix.transpose_transpose,
-          Matrix.vecMul_eq_sum]
-      rw [← Matrix.rank_transpose, ← Matrix.finrank_range_mulVecLin]
-      exact congrArg (fun S : Submodule (ZMod 2) (Fin c → ZMod 2) => Module.finrank (ZMod 2) S) heq
-    rw [hsp, finrank_span_eq_card hli, Fintype.card_fin]
+    rw [matrix_rank_eq_finrank_span_rows, finrank_span_eq_card hli, Fintype.card_fin]
 
 theorem length_preimageBits_eq (r c : ℕ) (Mbits sbits : List Bool) :
     (preimageBits r c Mbits sbits).length = c := by
@@ -987,25 +947,6 @@ theorem computableInPolyTime_vecMatBits {r c : α → ℕ} {Gbits mbits : α →
     ComputableInPolyTime (fun a => vecMatBits (r a) (c a) (Gbits a) (mbits a)) input encBits := by
   unfold vecMatBits
   fun_prop
-
-/-- Matrix multiplication `A * B` on matrix words is polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_matMulBits {r m c : α → ℕ} {Abits Bbits : α → List Bool}
-    (hr : ComputableInPolyTime r input encUnary)
-    (hm : ComputableInPolyTime m input encUnary)
-    (hc : ComputableInPolyTime c input encUnary)
-    (hA : ComputableInPolyTime Abits input encBits)
-    (hB : ComputableInPolyTime Bbits input encBits) :
-    ComputableInPolyTime (fun a => matMulBits (r a) (m a) (c a) (Abits a) (Bbits a))
-      input encBits := by
-  unfold matMulBits
-  refine flatMapToBitsWithInput (range.comp hr) ?_
-  have hm' := hm.comp (fst input encUnary)
-  have hc' := hc.comp (fst input encUnary)
-  have hA' := hA.comp (fst input encUnary)
-  have hB' := hB.comp (fst input encUnary)
-  have hrow := bitsRowWithInput hm' (snd input encUnary) hA'
-  exact computableInPolyTime_vecMatBits hm' hc' hB' hrow
 
 /-- Row-major matrix bit encoding of a permutation list is polynomial time. -/
 @[fun_prop]
