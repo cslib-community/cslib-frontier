@@ -51,7 +51,7 @@ necessity/sharpness refutations (`[GhoshalZhouShiPeng2025]`, `[BonehShoup2023]`)
    `WithinTwoStageControl` and `Game.WithinQueries` refutations (`= 1` and `< 1` sharpness at
    `2⁻¹`) for `⊥`-failure, non-random-to-random function families, and constant-eval PRFs, and a
    strict-PPT empty-bin attack refuting `smallDomainPRF` XOR privacy whenever `ballBits n + 2 ≤
-   binBits n` and `2 ≤ binBits n`.
+   binBits n`.
 
 ## Main definitions
 
@@ -65,7 +65,7 @@ necessity/sharpness refutations (`[GhoshalZhouShiPeng2025]`, `[BonehShoup2023]`)
   `Cslib.Crypto.ProgrammablePRF.halfLeakProgFailAdversary`: certified two-stage adversaries
   witnessing `= 1` and `< 1` (`2⁻¹`) privacy failure when `prog` returns `none`.
 * `Cslib.Crypto.GGM.smallDomainEmptyBinAdv`: strict-PPT empty-bin adversary witnessing privacy
-  breakdown of `smallDomainPRF` when `ballBits n + 2 ≤ binBits n` and `2 ≤ binBits n`.
+  breakdown of `smallDomainPRF` when `ballBits n + 2 ≤ binBits n`.
 
 ## References
 
@@ -337,7 +337,6 @@ theorem binBallError_le_inv_two_pow {binBits ballBits : ℕ → ℕ} {n k : ℕ}
     (hk : binBits n + 2 * k ≤ ballBits n) :
     binBallError binBits ballBits n ≤ ((2 : ℝ≥0) ^ (k + 1))⁻¹ := by
   rw [binBallError, div_le_iff₀ two_pos]
-  have hpow : (2 : ℝ≥0) ^ (k + 1) ≠ 0 := by positivity
   have hmul : ((2 : ℝ≥0) ^ (k + 1))⁻¹ * 2 = ((2 : ℝ≥0) ^ k)⁻¹ := by
     rw [pow_succ, mul_inv, mul_assoc, inv_mul_cancel₀ two_ne_zero, mul_one]
   rw [hmul, NNReal.sqrt_le_iff_le_sq, div_le_iff₀ (by positivity)]
@@ -835,8 +834,7 @@ private theorem emptyBin_inner_ge
 
 /-- Exact pigeonhole lower bound for `smallDomainEmptyBinAdv`: at any `n`, the real privacy game
 outputs `true` with probability at least `((2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) : ℝ≥0) /
-2 ^ binBits n`, refuting every simulator `sim` when `ballBits n + 2 ≤ binBits n` and
-`2 ≤ binBits n`. -/
+2 ^ binBits n`, refuting every simulator `sim` when `ballBits n + 2 ≤ binBits n`. -/
 theorem advantage_smallDomainEmptyBinAdv_ge
     (generator : List Bool → List Bool) (binBits ballBits : ℕ → ℕ)
     (sim : ℕ → ProbComp SmallDomainProgKey) (n : ℕ) :
@@ -885,28 +883,23 @@ theorem advantage_smallDomainEmptyBinAdv_ge
           (by simpa [ENNReal.coe_natCast] using emptyBin_inner_ge generator binBits ballBits n msk)
           zero_le
 
-
-private theorem half_le_emptyBin_ratio {binBits ballBits : ℕ}
-    (hb2 : 2 ≤ binBits) (hle : ballBits + 2 ≤ binBits) :
+private theorem half_le_emptyBin_ratio {binBits ballBits : ℕ} (hle : ballBits + 2 ≤ binBits) :
     (2⁻¹ : ℝ≥0) ≤ ((2 ^ binBits - 1 - 2 ^ ballBits : ℕ) : ℝ≥0) / 2 ^ binBits := by
-  have h4 : 4 ≤ 2 ^ binBits :=
-    le_trans (by decide) (Nat.pow_le_pow_right two_pos hb2)
   have hmul : 4 * 2 ^ ballBits ≤ 2 ^ binBits := by
     calc 4 * 2 ^ ballBits = 2 ^ (ballBits + 2) := by rw [pow_add]; ring
       _ ≤ 2 ^ binBits := Nat.pow_le_pow_right two_pos hle
+  have hpos : 1 ≤ 2 ^ ballBits := Nat.one_le_two_pow
   have hcount : 2 ^ binBits ≤ 2 * (2 ^ binBits - 1 - 2 ^ ballBits) := by omega
   rw [inv_eq_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
   exact_mod_cast (by simpa [mul_comm] using hcount :
     1 * 2 ^ binBits ≤ (2 ^ binBits - 1 - 2 ^ ballBits) * 2)
 
 /-- Concrete `WithinTwoStageControl` privacy refutation for `smallDomainPRF`: at any parameter `n`
-with `2 ≤ binBits n` and `ballBits n + 2 ≤ binBits n`, no concrete bound `< 2⁻¹` can hold for any
-simulator `sim`. -/
+with `ballBits n + 2 ≤ binBits n`, no concrete bound `< 2⁻¹` can hold for any simulator `sim`. -/
 theorem not_smallDomainPRF_xorProgPrivateWithWithin_of_tooFewBalls
     (generator : List Bool → List Bool) {binBits ballBits : ℕ → ℕ}
     (hbinBits : ComputableInPolyTime binBits encUnary encUnary)
-    (sim : ℕ → ProbComp SmallDomainProgKey) {n : ℕ}
-    (hb2 : 2 ≤ binBits n) (hle : ballBits n + 2 ≤ binBits n)
+    (sim : ℕ → ProbComp SmallDomainProgKey) {n : ℕ} (hle : ballBits n + 2 ≤ binBits n)
     {ε : ℕ → Encryption.StageControlProfile → ℝ≥0} (hε : ∀ B, ε n B < 2⁻¹) :
     ¬ (smallDomainPRF generator binBits ballBits).FunctionalProgPrivateWithWithin
         (xorFamily (smallDomainPRF generator binBits ballBits).outLen) sim
@@ -914,28 +907,27 @@ theorem not_smallDomainPRF_xorProgPrivateWithWithin_of_tooFewBalls
           (encOption encSmallDomainProgKey) encBool encUnit) ε := by
   intro hind
   obtain ⟨B, _, _, hwB⟩ := (isPPT_smallDomainEmptyBinAdv hbinBits).exists_withinControl
-  have hadv := (half_le_emptyBin_ratio hb2 hle).trans
+  have hadv := (half_le_emptyBin_ratio hle).trans
     (advantage_smallDomainEmptyBinAdv_ge generator binBits ballBits sim n)
   exact not_le_of_gt (hε B) (hadv.trans (hind n B (smallDomainEmptyBinAdv binBits) (hwB n)))
 
 /-- **Necessity of `m > n / 4` (`ballBits n + 2 > binBits n`) for asymptotic `smallDomainPRF`
-privacy:** whenever `ballBits n + 2 ≤ binBits n`, `2 ≤ binBits n`, and `δ n + c ≤ 2⁻¹` hold
-infinitely often for some positive margin `c > 0`, `smallDomainPRF` cannot satisfy
-`XorFunctionalProgPrivate` with error `δ`. -/
+privacy:** whenever `ballBits n + 2 ≤ binBits n` and `δ n + c ≤ 2⁻¹` hold infinitely often for
+some positive margin `c > 0`, `smallDomainPRF` cannot satisfy `XorFunctionalProgPrivate` with error
+`δ`. -/
 theorem not_smallDomainPRF_xorProgPrivate_of_tooFewBalls
     (generator : List Bool → List Bool) {binBits ballBits : ℕ → ℕ}
     (hbinBits : ComputableInPolyTime binBits encUnary encUnary)
     {δ : ℕ → ℝ≥0} {c : ℝ≥0} (hc : 0 < c)
-    (hreg : ∃ᶠ n in Filter.atTop,
-      2 ≤ binBits n ∧ ballBits n + 2 ≤ binBits n ∧ δ n + c ≤ 2⁻¹) :
+    (hreg : ∃ᶠ n in Filter.atTop, ballBits n + 2 ≤ binBits n ∧ δ n + c ≤ 2⁻¹) :
     ¬ (smallDomainPRF generator binBits ballBits).XorFunctionalProgPrivate
         encSmallDomainProgKey δ := by
   rintro ⟨sim, _, hpriv⟩
   obtain ⟨ν, hν, hle⟩ := hpriv encUnit (smallDomainEmptyBinAdv binBits)
     (isPPT_smallDomainEmptyBinAdv hbinBits)
   have hfreq : ∃ᶠ n in Filter.atTop, c ≤ ν n := by
-    refine hreg.mono fun n ⟨hb2, hle_bits, hδ⟩ => ?_
-    have hadv := (half_le_emptyBin_ratio hb2 hle_bits).trans
+    refine hreg.mono fun n ⟨hle_bits, hδ⟩ => ?_
+    have hadv := (half_le_emptyBin_ratio hle_bits).trans
       (advantage_smallDomainEmptyBinAdv_ge generator binBits ballBits sim n)
     have hbound := hadv.trans (hle n)
     have hsum : δ n + c ≤ δ n + ν n := hδ.trans hbound

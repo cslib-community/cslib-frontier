@@ -429,11 +429,11 @@ example (generator : List Bool → List Bool) (sim : ℕ → ProbComp GGM.SmallD
       ¬ (GGM.smallDomainPRF generator (fun _ => 2) (fun _ => 0)).XorFunctionalProgPrivate
           GGM.encSmallDomainProgKey (fun _ => 4⁻¹) := by
   refine ⟨GGM.not_smallDomainPRF_xorProgPrivateWithWithin_of_tooFewBalls generator
-    (ComputableInPolyTime.const 2) sim (n := n) (by decide) (by decide) (fun _ => by norm_num),
+    (ComputableInPolyTime.const 2) sim (n := n) (by decide) (fun _ => by norm_num),
     ?_⟩
   exact GGM.not_smallDomainPRF_xorProgPrivate_of_tooFewBalls generator
     (ComputableInPolyTime.const 2) (c := 4⁻¹) (by norm_num)
-    (Filter.Frequently.of_forall fun _ => ⟨by decide, by decide, by norm_num⟩)
+    (Filter.Frequently.of_forall fun _ => ⟨by decide, by norm_num⟩)
 
 /-- Concrete `WithinTwoStageControl` and `WithinTimeAndQueries` asymptotic recovery bridges
 preserve `FunctionFamily.RandomToRandom`, `ProgrammablePRF.XorFunctionalProgPrivate`,
