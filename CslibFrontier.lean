@@ -10309,6 +10309,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.SylvesterIne
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition
 public import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
+public import CslibFrontier.Computability.Communication.Conical.Nondeterministic
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
@@ -12159,6 +12160,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetTran
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.ExteriorPair
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceBoundedTruthTable
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
+public import CslibFrontier.Computability.Communication.Conical.XOREndpoint
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
 public import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
