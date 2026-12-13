@@ -4356,6 +4356,7 @@ public import CslibFrontier.Foundations.Data.Fin.Prefix
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Cubic
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.TournamentCounts
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSingletonMooreAndFriendship.Friendship
@@ -12794,6 +12795,7 @@ public import CslibFrontier.Logics.SecondOrder.Alternation
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.ErrorReduction
 public import CslibFrontier.Foundations.Geometry.SegmentSign
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableRO
 public import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Cochain
 public import CslibFrontier.Foundations.Data.BitString.PadBlocks

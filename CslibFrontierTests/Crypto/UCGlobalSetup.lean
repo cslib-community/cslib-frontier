@@ -7,7 +7,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
@@ -674,5 +674,127 @@ example (p : Path) (i : Bool) : ¬ Disjoint (p.child i).subtree p.subtree := by
   exact Set.disjoint_left.mp hd hm (p.subtree_child_subset i hm)
 
 end Positions
+
+section Oracle
+
+open ProgrammableRO GlobalPort
+
+private abbrev Addr := Unit
+private abbrev Values := fun _ : Addr => Bool
+private abbrev Oracle := Reply Bool Values
+private abbrev Place := Position Bool 2
+private abbrev controller (s : Bool) : Place := ⟨s, none⟩
+private abbrev held := ({controller false, ⟨false, some 0⟩} : Set Place)
+private abbrev parent := ({controller true} : Set Place)
+
+-- Exercise a fresh read, a cache hit and an overwrite. The first of two conflicting
+-- entries wins. The second batch is refused even though it would restore the old bit.
+example :
+    (do
+      let (v, s) ← read false () (empty : State Bool Values)
+      let (w, t) ← read false () s
+      let c := Caller.component (controller false)
+      let (ok, r) := program c [⟨(), !v⟩, ⟨(), v⟩] t
+      let (x, u) ← read false () r
+      let (again, _) := program c [⟨(), v⟩] u
+      return (v == w && ok && x == !v && !again)) =
+    (fun _ => true) <$> ProbComp.uniform Bool := by
+  let store (v : Bool) : State Bool Values :=
+    ⟨Function.update (empty : State Bool Values).cells false
+      (Function.update ((empty : State Bool Values).cells false) () (some v)), fun _ => false⟩
+  have miss : read false () (empty : State Bool Values) =
+      (fun v => (v, store v)) <$> ProbComp.uniform Bool := rfl
+  rw [miss, bind_map_left, ← bind_pure_comp]
+  congr 1
+  funext v
+  cases v <;> rfl
+
+-- The child writes true and checks that its second batch was refused.
+private def childWriter : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle) :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl _ => StateT.lift (do
+          let c : ↥held := ⟨controller false, by simp [held]⟩
+          let ok ← ProbOracleComp.query (spec := Inside held Oracle)
+            (c, .program [⟨(), true⟩])
+          let again ← ProbOracleComp.query (spec := Inside held Oracle)
+            (c, .program [⟨(), false⟩])
+          return some (ok && !again))
+      | .inr _ => pure () }
+
+-- The parent writes false at the same address under its own session identifier.
+private def parentWriter :
+    GlobalHybridProtocol 2 Unit Bool Unit Unit Unit Bool (Inside parent Oracle) :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl _ => StateT.lift (do
+          let c : ↥parent := ⟨controller true, rfl⟩
+          let ok ← ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside parent Oracle)
+            (.inr (c, .program [⟨(), false⟩]))
+          let r ← ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside parent Oracle)
+            (.inl (1, ()))
+          return some (ok && r.getD false))
+      | .inr _ => pure () }
+
+private abbrev compositeQ := RoutedNetQ 2 Unit (Unit ⊕ RoutedNetQ 2 Unit Unit)
+private abbrev compositeR := RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)
+
+-- The adversary uses party zero's authenticated session position to try to preempt the write.
+private def tryWrite :
+    ScopedAdv (held ∪ parent) Position.party Unit Bool compositeQ compositeR Oracle :=
+  fun _ C => {
+    State := Unit
+    init := pure ()
+    handle := fun _ => if h : 0 ∈ C then
+      StateT.lift (ProbOracleComp.query (spec := netSpec compositeQ compositeR ⊕ₒ
+        Inside (access (held ∪ parent) Position.party C) Oracle) (.inr
+        (⟨.component ⟨false, some 0⟩, Or.inl (by simp [held, controller]), 0, h, rfl⟩,
+          .program [⟨(), false⟩])))
+      else pure false }
+
+private def inspectBoth : GlobalEnvironment 2 Unit Bool Unit Bool Oracle := fun _ _ => do
+  let forged ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inl (.inr ()))
+  let r ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inl (.inl (1, ())))
+  let a ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inr (.read false ()))
+  let b ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inr (.read true ()))
+  return !forged && r.getD false && a && !b
+
+-- Both sessions share one live setup. The environment observes the different answers.
+example (κ : ℕ) (z : List Bool) :
+    Disjoint held parent ∧
+    GlobalExec (resource 2 Bool Values)
+      (bindTarget (inside (held ∪ parent)) (GlobalPort.compose parentWriter childWriter))
+      (routeAccess tryWrite) {0} (bindEnv (Prod.mk .environment) inspectBoth) κ z =
+        pure true := by
+  constructor
+  · simp [held, parent, controller]
+  · let M := gExecMachine (resource 2 Bool Values)
+      (bindTarget (inside (held ∪ parent)) (GlobalPort.compose parentWriter childWriter))
+      (routeAccess tryWrite) κ {0}
+    let s : M.State := (((), ((), ())), empty)
+    let t : M.State := (((), ((), ())), commit false [⟨(), true⟩]
+      (commit true [⟨(), false⟩] empty))
+    have denied : (M.handle (.inl (.inr ()))).run s = pure (false, s) := by rfl
+    have both : (M.handle (.inl (.inl (1, ())))).run s = pure (some true, t) := by rfl
+    have visible (i : Bool) :
+        (M.handle (.inr (.environment, .read i ()))).run t = pure (!i, t) := by cases i <;> rfl
+    change M.run (bindEnv (B := Stamped Place Oracle) (Prod.mk .environment) inspectBoth κ z) = _
+    have hi : M.init = pure s := rfl
+    simp only [Machine.run, Machine.link, hi, ProbOracleComp.sample_pure, pure_bind,
+      bindEnv, inspectBoth, GlobalPort.rename, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, onRight,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+      denied, both, visible]
+    rfl
+
+end Oracle
 
 end CslibFrontierTests.Crypto.UCGlobalSetup
