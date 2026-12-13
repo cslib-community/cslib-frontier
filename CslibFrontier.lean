@@ -5698,6 +5698,7 @@ public import CslibFrontier.Foundations.Combinatorics.LineCode.Line
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.SplitDigits
 public import CslibFrontier.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.FormulaCircuit
+public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin.Grid
 public import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater.Concrete
@@ -15681,6 +15682,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingUniqueness
 public import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Interp
+public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin.DMReduction
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.IndependentSources
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingAnticommutation
 public import CslibFrontier.Computability.Circuit.SignedTropical.Transforms
@@ -16295,6 +16297,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Quantum.Fourier
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routed
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Basic
+public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin.Routing
 public import CslibFrontier.DataStructure.Stack.Memory
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT
 public import CslibFrontier.Foundations.Algebra.Covering.Duality
