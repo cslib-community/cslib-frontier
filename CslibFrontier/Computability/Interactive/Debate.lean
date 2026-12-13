@@ -135,7 +135,7 @@ written before it. -/
   (fun bits => bits.headD false) <$> transcript n
 
 /-- The number of `true` replies among `n` independent samples of the step after `bits`. -/
-def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
+@[expose] def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
   | 0 => pure 0
   | n + 1 => do
     let count ← countTrue bits n
@@ -220,7 +220,7 @@ structure Params where
 /-- The verifier's decision after an abort in the round after `bits` with claim `claim`: draw
 `P.verifierSamples` samples of the disputed step and accept exactly when the claim is within
 `P.verifierTolerance` of their mean. -/
-noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
+@[expose] noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
     ProbOracleComp StepSpec Bool := do
   let count ← countTrue bits P.verifierSamples
   pure (decide (|(claim : ℝ) / P.grid - (count : ℝ) / P.verifierSamples| < P.verifierTolerance))

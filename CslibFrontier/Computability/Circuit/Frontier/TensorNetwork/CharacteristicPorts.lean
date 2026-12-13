@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
+public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Library ports of a characteristic
@@ -43,8 +44,9 @@ passing the library's test also pass the paper's: library ports give the paper's
 converse is not known here: failure of the library test does not show that the characteristic has
 no ports in the paper's sense, so the no-ports branch of [Anonymous][Anonymous2026MonotoneCNF]
 cannot be entered from `¬HasCharPorts p` without that comparison, which stays open in #8623. The
-paper also proves that `𝒳_χ` depends only on `χ`; the analogous converse of
-`Cslib.PartyTensor.HasCharPorts.hasPorts` for a single field is not formalized either.
+paper also proves that `𝒳_χ` depends only on `χ`; for the library predicate the prime field
+suffices, since each extension-field spectral point restricts to the prime field without changing
+wire prices. Descent from an arbitrary extension to the prime field remains open in #8623.
 
 ## Main definitions
 
@@ -56,6 +58,8 @@ paper also proves that `𝒳_χ` depends only on `χ`; the analogous converse of
 
 * `Cslib.PartyTensor.hasCharPorts_iff`: library ports of a characteristic are uniform field ports.
 * `Cslib.PartyTensor.HasCharPorts.hasPorts`: they give library field ports.
+* `Cslib.PartyTensor.hasCharPorts_iff_zmod`, `Cslib.PartyTensor.hasCharPorts_zero_iff_rat`:
+  a single test over the prime field suffices.
 
 ## References
 
@@ -116,6 +120,27 @@ theorem HasCharPorts.hasPorts {p : ℕ} (h : HasCharPorts p) (K : Type) [Field K
   refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
   obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
   exact ⟨V, fV, nV, G, hv, hG K⟩
+
+private theorem hasCharPorts_of_embeddings {p : ℕ} {K : Type} [Field K] (h : HasPorts K)
+    (emb : ∀ (L : Type) [Field L] [CharP L p], K →+* L) : HasCharPorts p := by
+  obtain ⟨D, dD, nD, b, hb, h⟩ := h
+  refine (hasCharPorts_iff p).2 ⟨D, dD, nD, b, hb, fun n => ?_⟩
+  obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
+  exact ⟨V, fV, nV, G, hv, fun L _ _ => hG.of_ringHom (emb L)⟩
+
+/-- In positive prime characteristic, testing library ports over the prime field suffices
+for all fields simultaneously, without changing the graph family or Poincaré constant. -/
+theorem hasCharPorts_iff_zmod (p : ℕ) [Fact p.Prime] :
+    HasCharPorts p ↔ HasPorts (ZMod p) :=
+  ⟨fun h => h.hasPorts _, fun h =>
+    hasCharPorts_of_embeddings h fun L _ _ => ZMod.castHom (dvd_refl p) L⟩
+
+/-- The rational field suffices for uniform library ports in characteristic zero. -/
+theorem hasCharPorts_zero_iff_rat : HasCharPorts 0 ↔ HasPorts ℚ := by
+  refine ⟨fun h => h.hasPorts _, fun h => hasCharPorts_of_embeddings h ?_⟩
+  intro L _ _
+  letI : CharZero L := CharP.charP_to_charZero L
+  exact Rat.castHom L
 
 end PartyTensor
 

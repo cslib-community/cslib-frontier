@@ -45,10 +45,10 @@ public section
 namespace Cslib.Circuits.Prefix
 
 /-- Nonempty contiguous integer ranges `List.range'` coincide iff their starts and lengths do. -/
-theorem range'_eq_range'_iff {a₁ len₁ a₂ len₂ : ℕ} (h1 : 1 ≤ len₁)
-    (heq : List.range' a₁ len₁ = List.range' a₂ len₂) : a₁ = a₂ ∧ len₁ = len₂ := by
-  obtain ⟨rfl, h⟩ := List.range'_inj.mp heq
-  exact ⟨h.resolve_left (by omega), rfl⟩
+theorem range'_eq_range'_iff {a₁ len₁ a₂ len₂ : ℕ} (h1 : 1 ≤ len₁) :
+    List.range' a₁ len₁ = List.range' a₂ len₂ ↔ a₁ = a₂ ∧ len₁ = len₂ := by
+  rw [List.range'_inj]
+  exact ⟨fun ⟨h, h'⟩ => ⟨h'.resolve_left (by omega), h⟩, fun ⟨h', h⟩ => ⟨h, Or.inr h'⟩⟩
 
 /-- Splitting a `mul` gate whose `programWord` is `List.range' a (b - a)` yields a strict midpoint
 `m` partitioning `[a, b)` into `[a, m)` and `[m, b)` on its two inputs. -/
@@ -99,7 +99,7 @@ theorem exists_wireIntervalTree {N g : ℕ} (p : Program prefixSignature N g)
       rw [ancMul_gate_mul p k wires hline, Finset.mem_insert, Finset.mem_union] at hj
       simp only [IntervalTree.intervals, Finset.mem_insert, Finset.mem_union]
       rcases hj with rfl | hj0 | hj1
-      · obtain ⟨rfl, hlen⟩ := range'_eq_range'_iff (by omega) (hw.symm.trans hjw)
+      · obtain ⟨rfl, hlen⟩ := (range'_eq_range'_iff (by omega)).mp (hw.symm.trans hjw)
         exact Or.inl (Prod.ext rfl (by omega))
       · exact Or.inr (Or.inl (hancL j hj0 p₀ q₀ hjw))
       · exact Or.inr (Or.inr (hancR j hj1 p₀ q₀ hjw))
@@ -340,7 +340,8 @@ inductive ReachesInSeg {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
       ReachesInSeg c a b root z p →
       ReachesInSeg c a b root z (.gate g)
 
-private theorem ReachesInSeg.rank_le {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
+/-- `ReachesInSeg` paths do not decrease `Wire.rank`. -/
+theorem ReachesInSeg.rank_le {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
     {root z u : Wire N c.size} (h : ReachesInSeg c a b root z u) : z.rank ≤ u.rank := by
   induction h with
   | refl => exact le_rfl
@@ -350,7 +351,8 @@ private theorem ReachesInSeg.rank_le {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
       rw [← hfi]; exact rank_firstInput_lt c.program g
     omega
 
-private theorem ReachesInSeg.trans_step_top {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
+/-- Prepending a single `segChildren` edge onto a `ReachesInSeg` path. -/
+theorem ReachesInSeg.trans_step_top {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
     {root w : Wire N c.size} {g : Fin c.size} {u : Wire N c.size}
     (hg : g ∈ segChildren c a b root w)
     (hu : ReachesInSeg c a b root (.gate g) u) :
@@ -370,7 +372,8 @@ theorem ReachesInSeg.top_inversion {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
     · exact Or.inr ⟨g, hg, ReachesInSeg.refl (.gate g)⟩
     · exact Or.inr ⟨g₀, hg₀, ReachesInSeg.step hg hsub⟩
 
-private theorem ReachesInSeg.child_unique {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
+/-- Active segment paths reaching the same target wire must enter the same child gate. -/
+theorem ReachesInSeg.child_unique {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
     {root w u : Wire N c.size} {g₁ g₂ : Fin c.size}
     (hg₁ : g₁ ∈ segChildren c a b root w) (hg₂ : g₂ ∈ segChildren c a b root w)
     (h₁ : ReachesInSeg c a b root (.gate g₁) u) (h₂ : ReachesInSeg c a b root (.gate g₂) u) :
@@ -449,7 +452,8 @@ theorem countWireInSeg_eq_one_of_reaches {N : ℕ} {c : PrefixCircuit N} {a b : 
     countWireInSeg c a b root target w = 1 :=
   (countWireInSeg_iff c a b root target w).1 h
 
-private theorem countWireInSeg_eq_zero_of_not_reaches {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
+/-- Any wire not reachable from `w` via `ReachesInSeg` has multiplicity `0` in `countWireInSeg`. -/
+theorem countWireInSeg_eq_zero_of_not_reaches {N : ℕ} {c : PrefixCircuit N} {a b : ℕ}
     {root target w : Wire N c.size} (h : ¬ ReachesInSeg c a b root w target) :
     countWireInSeg c a b root target w = 0 :=
   (countWireInSeg_iff c a b root target w).2 h
@@ -469,7 +473,6 @@ theorem countWireInSeg_le_one {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
   · rw [countWireInSeg_eq_one_of_reaches h]
   · rw [countWireInSeg_eq_zero_of_not_reaches h]; omega
 
-/-- One unfolding of `countWireInSeg` inside a weighted sum of target multiplicities. -/
 private theorem sum_countWireInSeg {N : ℕ} {ι : Type*} [Fintype ι] (c : PrefixCircuit N)
     (a b : ℕ) (root w : Wire N c.size) (P : ι → Prop) [DecidablePred P]
     (e : ι → Wire N c.size) :
