@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CircularWindow
+public import Mathlib.Logic.Equiv.Basic
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Tactic.StrideOmega
@@ -87,11 +88,12 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
 
 ## Main results
 
-* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`, `applySwaps_eqOn`,
-  `iterSwaps_add`, `iterSwaps_spec`: per-offset physical-slot swap invariance under block-level
-  transposition maps, 2D point-update value transposition, disjoint-slot and bounded-interval swap
-  invariance, additive loop composition, and generic `k`-step invariant, swap-bound, and lookup
-  preservation for swap-emitting transitions over an arbitrary side/bucket index type.
+* `PhysSwap.apply_eq_swap`, `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `applySwaps_of_ne`,
+  `applySwaps_eqOn`, `iterSwaps_add`, `iterSwaps_spec`: pointwise `Equiv.swap` evaluation,
+  per-offset physical-slot swap invariance under block-level transposition maps, 2D point-update
+  value transposition, disjoint-slot and bounded-interval swap invariance, additive loop
+  composition, and generic `k`-step invariant, swap-bound, and lookup preservation for swap-emitting
+  transitions over an arbitrary side/bucket index type.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -171,6 +173,15 @@ theorem apply_of_ne {α : Type*} (sw : PhysSwap) (arr : ℕ → α) {p : ℕ}
   split_ifs
   · rfl
   · rw [Function.update_of_ne h₂, Function.update_of_ne h₁]
+
+/-- Pointwise evaluation of `sw.apply arr` via Mathlib's `Equiv.swap sw.p₁ sw.p₂`. -/
+theorem apply_eq_swap {α : Type*} (sw : PhysSwap) (arr : ℕ → α) (p : ℕ) :
+    sw.apply arr p = arr (Equiv.swap sw.p₁ sw.p₂ p) := by
+  rcases eq_or_ne p sw.p₁ with rfl | h₁
+  · rw [sw.apply_p₁, Equiv.swap_apply_left]
+  · rcases eq_or_ne p sw.p₂ with rfl | h₂
+    · rw [sw.apply_p₂, Equiv.swap_apply_right]
+    · rw [sw.apply_of_ne _ h₁ h₂, Equiv.swap_apply_of_ne_of_ne h₁ h₂]
 
 /-- Swapping physical slots `P₁ * K + cur` and `P₂ * K + cur` at intra-block offset `cur < K`
 preserves reading block `eff P off` at offset `off < K` when `eff₀` is the identity at `cur`,

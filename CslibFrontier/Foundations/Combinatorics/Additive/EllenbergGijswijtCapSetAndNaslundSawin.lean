@@ -103,6 +103,10 @@ rather than general prime-power fields `𝔽_q`.
   `Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.add`,
   `Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.pullback`: structural closure laws for
   `HasOrderSliceRankLe`.
+* `Cslib.Combinatorics.SliceRankMethod.card_tricoloredSumFree_shift_le_lowDeg`:
+  a tricolored bound with arbitrary label-dependent shifts and admissibility tests.
+* `Cslib.Combinatorics.SliceRankMethod.lowDegMonomialCount_pow_le_of_weight`:
+  integer certificates for rational exponents via the generating function.
 * `Cslib.Combinatorics.SliceRankMethod.card_tricoloredSumFree_le_lowDeg`,
   `Cslib.Combinatorics.SliceRankMethod.tricoloredSumFree_pow_mul_le_all_prime`: all-prime (`p ≥ 2`)
   tri-colored sum-free upper bound and uniform saving `20 ^ n * m ≤ 3 * (19 * p) ^ n`.
@@ -630,7 +634,7 @@ private theorem card_powerset_le_eq_sum_choose (n d : ℕ) :
   rw [hfilter, card_powersetCard, card_univ, Fintype.card_fin]
 
 /-- Pure-`ℕ` homogenized Cramer bound for `lowDegMonomialCount` cubed. -/
-private theorem homog_cramer_cube_le {p n a b : ℕ} (hp : 1 ≤ p) (hab : a ≤ b) :
+private theorem homog_cramer_cube_le {p n a b : ℕ} (hab : a ≤ b) :
     (a ^ (p - 1) * b ^ (2 * (p - 1))) ^ n * lowDegMonomialCount p n ^ 3 ≤
       (∑ j ∈ range p, a ^ j * b ^ (p - 1 - j)) ^ (3 * n) := by
   let M : Finset (Fin n → Fin p) :=
@@ -756,17 +760,17 @@ private theorem lowDegMonomialCount_two_eq (n : ℕ) :
     · ext i
       simp only [mem_filter, mem_univ, true_and, ite_eq_left_iff, zero_ne_one, imp_false, not_not]
 
-private theorem homog_cramer_cube_le_of_eq {p n a b A B : ℕ} (hp : 1 ≤ p) (hab : a ≤ b)
+private theorem homog_cramer_cube_le_of_eq {p n a b A B : ℕ} (hab : a ≤ b)
     (hA : a ^ (p - 1) * b ^ (2 * (p - 1)) = A)
     (hB : (∑ j ∈ range p, a ^ j * b ^ (p - 1 - j)) ^ 3 = B) :
     A ^ n * lowDegMonomialCount p n ^ 3 ≤ B ^ n := by
-  have h := homog_cramer_cube_le (p := p) (n := n) hp hab
+  have h := homog_cramer_cube_le (p := p) (n := n) hab
   rwa [hA, pow_mul, hB] at h
 
 private theorem four_pow_mul_sum_choose_cube_le (n : ℕ) :
     4 ^ n * (∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 ≤ 27 ^ n := by
   rw [← lowDegMonomialCount_two_eq]
-  exact homog_cramer_cube_le_of_eq (p := 2) (a := 1) (b := 2) (by decide) (by decide)
+  exact homog_cramer_cube_le_of_eq (p := 2) (a := 1) (b := 2) (by decide)
     (by decide) (by decide)
 
 private theorem finAppend_inj {α : Type*} {n₁ n₂ : ℕ} {u₁ u₂ : Fin n₁ → α} {v₁ v₂ : Fin n₂ → α}
@@ -939,96 +943,148 @@ private theorem zmod_one_sub_add3_pow_eq_sum (p : ℕ) [Fact p.Prime] (a b c : Z
       ext <;> assumption
     simp only [localFermatCoef, hne0, ite_false, hne_eq, zero_mul]
 
+-- Each coefficient may depend on every input label. Group products by
+-- a low-degree index together with the corresponding input label.
+private theorem tagged_sum_rank {F A H ι μ : Type*} [CommSemiring F] [Fintype H] {k : ℕ}
+    (S : Finset ι) (M : Finset μ) (tag : Fin k → A → H)
+    (coef : ι → (Fin k → H) → F) (lbl : ι → Fin k → μ) (basis : Fin k → μ → A → F)
+    (hcov : ∀ ω ∈ S, ∃ j : Fin k, lbl ω j ∈ M)
+    {T : (Fin k → A) → F}
+    (hT : ∀ x, T x = ∑ ω ∈ S, coef ω (fun j => tag j (x j)) *
+      ∏ j, basis j (lbl ω j) (x j)) :
+    HasOrderSliceRankLe F k T (k * #M * Fintype.card H) := by
+  classical
+  rw [mul_assoc, ← card_univ, ← card_product]
+  refine hasOrderSliceRankLe_of_covered_sum (S ×ˢ (univ : Finset (Fin k → H))) _
+    (fun w => coef w.1 w.2) (fun w j => (lbl w.1 j, w.2 j))
+    (fun j l a => if l.2 = tag j a then basis j l.1 a else 0) ?_ ?_
+  · intro w hw
+    obtain ⟨j, hj⟩ := hcov w.1 (mem_product.mp hw).1
+    exact ⟨j, mem_product.mpr ⟨hj, mem_univ _⟩⟩
+  · intro x
+    rw [hT, sum_product]
+    refine sum_congr rfl fun ω _ => ?_
+    rw [sum_eq_single (fun j => tag j (x j))]
+    · simp
+    · intro b _ hb
+      obtain ⟨i, hi⟩ := Function.ne_iff.mp hb
+      rw [prod_eq_zero (mem_univ i) (ite_eq_right hi), mul_zero]
+    · simp
+
+private def shiftedPowers (p : ℕ) : Finset ((Fin p × Fin p × Fin p) × Fin p) :=
+  (univ.filter fun τ : Fin p × Fin p × Fin p =>
+    match τ with | (u, v, w) => u.val + v.val + w.val ≤ p - 1) ×ˢ univ
+
+private def shiftedCoef (p : ℕ) (τ : (Fin p × Fin p × Fin p) × Fin p) (d : ZMod p) : ZMod p :=
+  localFermatCoef p τ.1 * d ^ (τ.1.2.2.val - τ.2.val) * (τ.1.2.2.val.choose τ.2.val : ℕ)
+
+private theorem shifted_expansion (p : ℕ) [Fact p.Prime] (a b c d : ZMod p) :
+    (1 : ZMod p) - (a + b + c + d) ^ (p - 1) =
+      ∑ τ ∈ shiftedPowers p, shiftedCoef p τ d *
+        (a ^ τ.1.1.val * b ^ τ.1.2.1.val * c ^ min τ.2.val τ.1.2.2.val) := by
+  rw [add_assoc, zmod_one_sub_add3_pow_eq_sum, shiftedPowers, sum_product]
+  refine sum_congr rfl fun ⟨u, v, w⟩ _ => ?_
+  dsimp only [shiftedCoef]
+  rw [add_pow, mul_sum, mul_sum]
+  let f (i : ℕ) := localFermatCoef p (u, v, w) * d ^ (w.val - i) * (w.val.choose i : ℕ) *
+    (a ^ u.val * b ^ v.val * c ^ min i w.val)
+  rw [Fin.sum_univ_eq_sum_range f]
+  rw [← sum_subset (range_mono w.isLt)]
+  · refine sum_congr rfl fun i hi => ?_
+    dsimp only [f]
+    rw [min_eq_left (Nat.le_of_lt_succ (mem_range.mp hi))]
+    ring
+  · intro i _ hi
+    have h := Nat.choose_eq_zero_of_lt (show w.val < i by simp only [mem_range] at hi; omega)
+    simp [f, h]
+
+/-- A labelled slice-rank bound for tricolored families with a shift depending
+on the labels. Both the admissibility test and the shift may be arbitrary.
+This original variant permits carries from any section of a quotient map. -/
+theorem card_tricoloredSumFree_shift_le_lowDeg (p : ℕ) [Fact p.Prime] {n m : ℕ}
+    {H : Type*} [Fintype H]
+    (x y z : Fin m → Fin n → ZMod p) (X Y Z : Fin m → H)
+    (ok : H → H → H → Prop) (c : H → H → H → Fin n → ZMod p)
+    (hdiag : ∀ i j k : Fin m, x i + y j + z k + c (X i) (Y j) (Z k) = 0 ∧
+      ok (X i) (Y j) (Z k) ↔ i = j ∧ j = k) :
+    m ≤ 3 * lowDegMonomialCount p n * Fintype.card H := by
+  classical
+  let tag : Fin 3 → Fin m → H := ![X, Y, Z]
+  let g (a : Fin 3 → H) : ZMod p := if ok (a 0) (a 1) (a 2) then 1 else 0
+  let T (f : Fin 3 → Fin m) : ZMod p :=
+    (∏ l : Fin n, (1 - (x (f 0) l + y (f 1) l + z (f 2) l +
+      c (X (f 0)) (Y (f 1)) (Z (f 2)) l) ^ (p - 1))) * g (fun i => tag i (f i))
+  have hT_diag : ∀ f : Fin 3 → Fin m, T f ≠ 0 ↔ ∀ i j : Fin 3, f i = f j := by
+    intro f
+    unfold T
+    rw [mul_ne_zero_iff, prod_ne_zero_iff]
+    change _ ∧ (if ok (X (f 0)) (Y (f 1)) (Z (f 2)) then (1 : ZMod p) else 0) ≠ 0 ↔ _
+    simp only [zmod_one_sub_pow_eq_ite p, mem_univ, forall_true_left, ne_eq,
+      ite_eq_right_iff, one_ne_zero, imp_false, not_not]
+    have h := hdiag (f 0) (f 1) (f 2)
+    simp only [funext_iff, Pi.add_apply, Pi.zero_apply] at h
+    rw [h]
+    constructor
+    · rintro ⟨h₁, h₂⟩ i j
+      fin_cases i <;> fin_cases j <;> simp [h₁, h₂]
+    · exact fun h => ⟨h 0 1, h 1 2⟩
+  let S := Fintype.piFinset fun _ : Fin n => shiftedPowers p
+  let M := univ.filter fun α : Fin n → Fin p => 3 * (∑ l : Fin n, (α l).val) ≤ (p - 1) * n
+  let lbl (ω : Fin n → (Fin p × Fin p × Fin p) × Fin p) : Fin 3 → Fin n → Fin p :=
+    ![fun l => (ω l).1.1, fun l => (ω l).1.2.1, fun l => min (ω l).2 (ω l).1.2.2]
+  let basis (j : Fin 3) (α : Fin n → Fin p) (i : Fin m) : ZMod p :=
+    ∏ l : Fin n, ![x, y, z] j i l ^ (α l).val
+  have hcov : ∀ ω ∈ S, ∃ j : Fin 3, lbl ω j ∈ M := by
+    intro ω hω
+    have hsum_le : (∑ l : Fin n, (lbl ω 0 l).val) + (∑ l : Fin n, (lbl ω 1 l).val) +
+        (∑ l : Fin n, (lbl ω 2 l).val) ≤ (p - 1) * n := by
+      rw [← sum_add_distrib, ← sum_add_distrib]
+      refine le_trans (sum_le_sum (g := fun _ => p - 1) ?_) (by simp [mul_comm])
+      intro l _
+      have h := (mem_filter.mp (mem_product.mp (Fintype.mem_piFinset.mp hω l)).1).2
+      exact (Nat.add_le_add_left (Nat.min_le_right _ _) _).trans h
+    by_cases h0 : 3 * (∑ l : Fin n, (lbl ω 0 l).val) ≤ (p - 1) * n
+    · exact ⟨0, mem_filter.mpr ⟨mem_univ _, h0⟩⟩
+    · by_cases h1 : 3 * (∑ l : Fin n, (lbl ω 1 l).val) ≤ (p - 1) * n
+      · exact ⟨1, mem_filter.mpr ⟨mem_univ _, h1⟩⟩
+      · exact ⟨2, mem_filter.mpr ⟨mem_univ _, by omega⟩⟩
+  let coef (ω : Fin n → (Fin p × Fin p × Fin p) × Fin p) (a : Fin 3 → H) :=
+    (∏ l : Fin n, shiftedCoef p (ω l) (c (a 0) (a 1) (a 2) l)) * g a
+  have hsr : HasOrderSliceRankLe (ZMod p) 3 T (3 * #M * Fintype.card H) := by
+    refine tagged_sum_rank S M tag coef lbl basis hcov fun f => ?_
+    dsimp only [T]
+    simp_rw [shifted_expansion p]
+    rw [prod_univ_sum, sum_mul]
+    refine sum_congr rfl fun ω _ => ?_
+    rw [prod_mul_distrib, Fin.prod_univ_three, mul_right_comm]
+    unfold basis coef
+    congr 1
+    rw [← prod_mul_distrib, ← prod_mul_distrib]
+    rfl
+  have hle := (hasOrderSliceRankLe_diagonal_iff (ZMod p) (by decide : 2 ≤ 3) hT_diag _).mp hsr
+  simpa only [Fintype.card_fin, lowDegMonomialCount, M] using hle
+
+/-- Helper for the mixed pair-sumset bound, after
+[BlasiakChurchCohnGrochowNaslundSawinUmans2017, Theorem 4.14]. This proves the
+prime-field slice step with a label factor, leaving the prime-power case and
+the real exponential estimate to the source. Splitting each slice on a label
+requires only addition and zero on the label type. -/
+theorem card_tricoloredSumFree_prod_le_lowDeg (p : ℕ) [Fact p.Prime] {n m : ℕ}
+    {H : Type*} [Fintype H] [Add H] [Zero H]
+    (x y z : Fin m → Fin n → ZMod p) (X Y Z : Fin m → H)
+    (hdiag : ∀ i j k : Fin m, x i + y j + z k = 0 ∧ X i + Y j + Z k = 0 ↔ i = j ∧ j = k) :
+    m ≤ 3 * lowDegMonomialCount p n * Fintype.card H := by
+  exact card_tricoloredSumFree_shift_le_lowDeg p x y z X Y Z (fun a b c => a + b + c = 0)
+    (fun _ _ _ => 0) (by simpa using hdiag)
+
 /-- **Blasiak–Church–Cohn–Grochow–Naslund–Sawin–Umans (2017) All-Prime Tri-Colored Sum-Free
 Theorem** (covering every prime `p ≥ 2`, including `p = 2`, and all `n, m : ℕ`). -/
 theorem card_tricoloredSumFree_le_lowDeg (p : ℕ) [Fact p.Prime] {n m : ℕ}
     (x y z : Fin m → Fin n → ZMod p)
     (hdiag : ∀ i j k : Fin m, x i + y j + z k = 0 ↔ i = j ∧ j = k) :
     m ≤ 3 * lowDegMonomialCount p n := by
-  let T : (Fin 3 → Fin m) → ZMod p := fun f =>
-    ∏ l : Fin n, (1 - (x (f 0) l + y (f 1) l + z (f 2) l) ^ (p - 1))
-  have hT_diag : ∀ f : Fin 3 → Fin m, T f ≠ 0 ↔ ∀ i j : Fin 3, f i = f j := by
-    intro f
-    have hT_ite : T f = if x (f 0) + y (f 1) + z (f 2) = 0 then 1 else 0 := by
-      dsimp only [T]
-      simp_rw [zmod_one_sub_pow_eq_ite p]
-      by_cases hsum : x (f 0) + y (f 1) + z (f 2) = 0
-      · rw [ite_eq_left hsum]
-        refine prod_eq_one fun l _ => ite_eq_left ?_
-        simpa only [Pi.add_apply, Pi.zero_apply] using congr_fun hsum l
-      · rw [ite_eq_right hsum]
-        have hex : ∃ l : Fin n, x (f 0) l + y (f 1) l + z (f 2) l ≠ 0 := by
-          by_contra hall
-          push Not at hall
-          exact hsum (funext hall)
-        obtain ⟨l₀, hl₀⟩ := hex
-        exact prod_eq_zero (mem_univ l₀) (ite_eq_right hl₀)
-    rw [hT_ite]
-    split_ifs with hsum
-    · constructor
-      · intro _ i j
-        have hij : f 0 = f 1 ∧ f 1 = f 2 := (hdiag (f 0) (f 1) (f 2)).mp hsum
-        fin_cases i <;> fin_cases j <;>
-          simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, Fin.isValue, hij.left, hij.right]
-      · intro _
-        exact one_ne_zero
-    · constructor
-      · intro h00
-        exact absurd rfl h00
-      · intro hall
-        exact absurd ((hdiag (f 0) (f 1) (f 2)).mpr ⟨hall 0 1, hall 1 2⟩) hsum
-  let Lset := univ.filter fun τ : Fin p × Fin p × Fin p =>
-    match τ with | (u, v, w) => u.val + v.val + w.val ≤ p - 1
-  let S := Fintype.piFinset fun _ : Fin n => Lset
-  let M := univ.filter fun α : Fin n → Fin p => 3 * (∑ l : Fin n, (α l).val) ≤ (p - 1) * n
-  let lbl : (Fin n → Fin p × Fin p × Fin p) → Fin 3 → (Fin n → Fin p) := fun ω j l =>
-    match j, ω l with
-    | 0, (u, _, _) => u
-    | 1, (_, v, _) => v
-    | 2, (_, _, w) => w
-  let basis : Fin 3 → (Fin n → Fin p) → Fin m → ZMod p := fun j α i =>
-    match j with
-    | 0 => ∏ l : Fin n, x i l ^ (α l).val
-    | 1 => ∏ l : Fin n, y i l ^ (α l).val
-    | 2 => ∏ l : Fin n, z i l ^ (α l).val
-  have hcov : ∀ ω ∈ S, ∃ j : Fin 3, lbl ω j ∈ M := by
-    intro ω hω
-    have hsum_le : (∑ l : Fin n, (lbl ω 0 l).val) + (∑ l : Fin n, (lbl ω 1 l).val) +
-        (∑ l : Fin n, (lbl ω 2 l).val) ≤ (p - 1) * n := by
-      calc
-        (∑ l : Fin n, (lbl ω 0 l).val) + (∑ l : Fin n, (lbl ω 1 l).val) +
-            (∑ l : Fin n, (lbl ω 2 l).val)
-            = ∑ l : Fin n,
-                (match ω l with | (u, v, w) => u.val + v.val + w.val) := by
-                rw [← sum_add_distrib, ← sum_add_distrib]
-        _ ≤ ∑ _l : Fin n, (p - 1) := by
-              refine sum_le_sum fun l _ => ?_
-              exact (mem_filter.mp (Fintype.mem_piFinset.mp hω l)).right
-        _ = (p - 1) * n := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
-    by_cases h0 : 3 * (∑ l : Fin n, (lbl ω 0 l).val) ≤ (p - 1) * n
-    · exact ⟨0, mem_filter.mpr ⟨mem_univ _, h0⟩⟩
-    · by_cases h1 : 3 * (∑ l : Fin n, (lbl ω 1 l).val) ≤ (p - 1) * n
-      · exact ⟨1, mem_filter.mpr ⟨mem_univ _, h1⟩⟩
-      · exact ⟨2, mem_filter.mpr ⟨mem_univ _, by omega⟩⟩
-  have hT_exp : ∀ f : Fin 3 → Fin m,
-      T f = ∑ ω ∈ S, (∏ l : Fin n, localFermatCoef p (ω l)) *
-        ∏ j : Fin 3, basis j (lbl ω j) (f j) := by
-    intro f
-    dsimp only [T]
-    simp_rw [zmod_one_sub_add3_pow_eq_sum p]
-    rw [prod_univ_sum]
-    refine sum_congr rfl fun ω _ => ?_
-    rw [prod_mul_distrib]
-    congr 1
-    rw [Fin.prod_univ_three]
-    dsimp only [basis]
-    rw [← prod_mul_distrib, ← prod_mul_distrib]
-  have hsr : HasOrderSliceRankLe (ZMod p) 3 T (3 * #M) :=
-    hasOrderSliceRankLe_of_covered_sum S M (fun ω => ∏ l : Fin n, localFermatCoef p (ω l))
-      lbl basis hcov hT_exp
-  have hle := (hasOrderSliceRankLe_diagonal_iff (ZMod p) (by decide : 2 ≤ 3) hT_diag (3 * #M)).mp
-    hsr
-  simpa only [Fintype.card_fin, lowDegMonomialCount, M] using hle
+  simpa using card_tricoloredSumFree_prod_le_lowDeg p x y z (fun _ => (0 : ZMod 1))
+    (fun _ => 0) (fun _ => 0) (by simpa using hdiag)
 
 /-- Over `ZMod 3`, Mathlib's `ThreeAPFree` is equivalent to `x + y + z = 0 → x = y ∧ y = z`. -/
 theorem threeAPFree_zmod3_iff {n : ℕ} (A : Set (Fin n → ZMod 3)) :
@@ -1116,7 +1172,7 @@ theorem card_threeAPFree_zmod3_cube_le {n : ℕ} {A : Finset (Fin n → ZMod 3)}
   have hcube : #A ^ 3 ≤ 27 * lowDegMonomialCount 3 n ^ 3 :=
     (Nat.pow_le_pow_left hle 3).trans_eq (by ring)
   have hcram : 5625 ^ n * lowDegMonomialCount 3 n ^ 3 ≤ 117649 ^ n :=
-    homog_cramer_cube_le_of_eq (p := 3) (a := 3) (b := 5) (by decide) (by decide)
+    homog_cramer_cube_le_of_eq (p := 3) (a := 3) (b := 5) (by decide)
       (by decide) (by decide)
   calc 5625 ^ n * #A ^ 3
       ≤ 5625 ^ n * (27 * lowDegMonomialCount 3 n ^ 3) := Nat.mul_le_mul_left _ hcube
@@ -1131,49 +1187,51 @@ private def capSetCramerNum (p : ℕ) : ℕ :=
 private def capSetCramerDen (p : ℕ) : ℕ :=
   (2 * p - 1) ^ (p - 1) * (2 * p) ^ (2 * (p - 1))
 
-private theorem capSetCramerDen_pow_mul_lowDeg_le {p : ℕ} (hp3 : 3 ≤ p) (n : ℕ) :
+-- Reversing the weights preserves the sum and increases the denominator
+-- when the larger weight moves to the second position.
+private theorem weight_le (p n u v : ℕ) :
+    (u ^ (p - 1) * v ^ (2 * (p - 1))) ^ n * lowDegMonomialCount p n ^ 3 ≤
+      (∑ j ∈ range p, u ^ j * v ^ (p - 1 - j)) ^ (3 * n) := by
+  rcases le_total u v with h | h
+  · exact homog_cramer_cube_le h
+  rw [← sum_range_reflect]
+  have he : (∑ j ∈ range p, u ^ (p - 1 - j) * v ^ (p - 1 - (p - 1 - j))) =
+      ∑ j ∈ range p, v ^ j * u ^ (p - 1 - j) := by
+    refine sum_congr rfl fun j hj => ?_
+    rw [Nat.sub_sub_self (show j ≤ p - 1 by have := mem_range.mp hj; omega), mul_comm]
+  rw [he]
+  refine le_trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left ?_ n)) (homog_cramer_cube_le h)
+  rw [two_mul, pow_add, pow_add]
+  nlinarith only [Nat.mul_le_mul_left (u ^ (p - 1) * v ^ (p - 1)) (Nat.pow_le_pow_left h (p - 1))]
+
+/-- An integer weight certificate for a rational monomial-count exponent. -/
+theorem lowDegMonomialCount_pow_le_of_weight {p u v a e : ℕ} (hu : 0 < u)
+    (h : (∑ j ∈ range p, u ^ j * v ^ (p - 1 - j)) ^ (3 * e) ≤
+      (u ^ (p - 1) * v ^ (2 * (p - 1))) ^ e * p ^ (3 * a)) (n : ℕ) :
+    lowDegMonomialCount p n ^ e ≤ (p ^ n) ^ a := by
+  have hp : 0 < (u ^ (p - 1) * v ^ (2 * (p - 1))) ^ e := by
+    by_cases h1 : p ≤ 1
+    · simp [Nat.sub_eq_zero_of_le h1]
+    have hn := single_le_sum (f := fun j => u ^ j * v ^ (p - 1 - j))
+      (fun _ _ => Nat.zero_le _) (mem_range.mpr (show p - 1 < p by omega))
+    exact Nat.pos_of_mul_pos_right ((Nat.pow_pos (n := 3 * e)
+      (lt_of_lt_of_le (by simp only [tsub_self, pow_zero, mul_one]; positivity) hn)).trans_le h)
+  have H := Nat.pow_le_pow_left (weight_le p n u v) e
+  rw [mul_pow, pow_right_comm _ n, pow_right_comm _ 3, ← pow_mul _ (3 * n),
+    show 3 * n * e = 3 * e * n by ring, pow_mul _ (3 * e)] at H
+  have H' := H.trans (Nat.pow_le_pow_left h n)
+  rw [mul_pow _ (p ^ (3 * a)), pow_right_comm p, mul_comm 3 a, pow_mul _ a 3] at H'
+  exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp
+    (Nat.le_of_mul_le_mul_left H' (by positivity))
+
+private theorem capSetCramerDen_pow_mul_lowDeg_le (p n : ℕ) :
     capSetCramerDen p ^ n * lowDegMonomialCount p n ≤ capSetCramerNum p ^ n := by
-  let M : Finset (Fin n → Fin p) :=
-    univ.filter fun α => 3 * (∑ i : Fin n, (α i).val) ≤ (p - 1) * n
-  let wt : (Fin n → Fin p) → ℕ := fun α =>
-    ∏ i : Fin n, ((2 * p - 1) ^ (3 * (α i).val) * (2 * p) ^ (3 * (p - 1 - (α i).val)))
-  have hwt_sum : ∑ α : Fin n → Fin p, wt α = capSetCramerNum p ^ n := by
-    dsimp only [wt, capSetCramerNum]
-    rw [(Fintype.prod_sum (fun (_ : Fin n) (j : Fin p) =>
-      (2 * p - 1) ^ (3 * j.val) * (2 * p) ^ (3 * (p - 1 - j.val)))).symm,
-      prod_const, card_univ, Fintype.card_fin]
-    congr 1
-    exact Fin.sum_univ_eq_sum_range
-      (fun j => (2 * p - 1) ^ (3 * j) * (2 * p) ^ (3 * (p - 1 - j))) p
-  calc capSetCramerDen p ^ n * lowDegMonomialCount p n
-      = ∑ _α ∈ M, capSetCramerDen p ^ n := by rw [sum_const, smul_eq_mul, mul_comm]; rfl
-    _ ≤ ∑ α ∈ M, wt α := by
-          refine sum_le_sum fun α hα => ?_
-          have hdeg := (mem_filter.mp hα).right
-          dsimp only [wt, capSetCramerDen]
-          rw [prod_mul_distrib, prod_pow_eq_pow_sum, prod_pow_eq_pow_sum, mul_pow, ← pow_mul,
-            ← pow_mul]
-          have hs1 : ∑ i : Fin n, 3 * (α i).val = 3 * ∑ i : Fin n, (α i).val :=
-            (mul_sum _ _ _).symm
-          have hs2 : (∑ i : Fin n, 3 * (p - 1 - (α i).val)) + 3 * ∑ i : Fin n, (α i).val =
-              3 * ((p - 1) * n) := by
-            rw [← hs1, ← sum_add_distrib]
-            have each_eq : ∀ i : Fin n, 3 * (p - 1 - (α i).val) + 3 * (α i).val = 3 * (p - 1) :=
-              fun i => by have := (α i).isLt; omega
-            simp_rw [each_eq]
-            rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-            ring
-          set s := 3 * ∑ i : Fin n, (α i).val
-          have h1_pow : (2 * p - 1) ^ ((p - 1) * n) =
-              (2 * p - 1) ^ s * (2 * p - 1) ^ ((p - 1) * n - s) := by
-            rw [← pow_add, show s + ((p - 1) * n - s) = (p - 1) * n by omega]
-          have h2K_split : ∑ i : Fin n, 3 * (p - 1 - (α i).val) =
-              ((p - 1) * n - s) + 2 * ((p - 1) * n) := by omega
-          rw [hs1, mul_assoc 2 (p - 1) n, h1_pow, h2K_split, pow_add (2 * p), mul_assoc]
-          exact Nat.mul_le_mul_left _
-            (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by omega : 2 * p - 1 ≤ 2 * p) _))
-    _ ≤ ∑ α : Fin n → Fin p, wt α := sum_le_sum_of_subset (filter_subset _ _)
-    _ = capSetCramerNum p ^ n := hwt_sum
+  have h := weight_le p n ((2 * p - 1) ^ 3) ((2 * p) ^ 3)
+  rw [← Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0), mul_pow, pow_right_comm _ n,
+    pow_right_comm (capSetCramerNum p) n, ← pow_mul (capSetCramerNum p)]
+  unfold capSetCramerDen capSetCramerNum
+  rw [mul_pow, pow_right_comm _ (p - 1), pow_right_comm _ (2 * (p - 1))]
+  simpa only [← pow_mul] using h
 
 private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 = 1) :
     let r : ℚ := (2 * (p : ℚ) - 1) / (2 * (p : ℚ))
@@ -1340,7 +1398,7 @@ private theorem capSetCramerNum_mul_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2 =
     1 ≤ capSetCramerDen p ∧ 25 * capSetCramerNum p ≤ 23 * p * capSetCramerDen p ∧
       ∀ n : ℕ, capSetCramerDen p ^ n * lowDegMonomialCount p n ≤ capSetCramerNum p ^ n :=
   ⟨Nat.mul_pos (Nat.one_le_pow _ _ (by omega)) (Nat.one_le_pow _ _ (by omega)),
-    capSetCramerNum_ratio_le hp3 hodd, capSetCramerDen_pow_mul_lowDeg_le hp3⟩
+    capSetCramerNum_ratio_le hp3 hodd, capSetCramerDen_pow_mul_lowDeg_le p⟩
 
 private theorem odd_prime_lowDeg_pow_le (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (n : ℕ) :
     25 ^ n * lowDegMonomialCount p n ≤ (23 * p) ^ n := by
@@ -1360,6 +1418,37 @@ private theorem odd_prime_lowDeg_pow_le (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) 
     _ ≤ (23 * p * capSetCramerDen p) ^ n := Nat.pow_le_pow_left hratio n
     _ = capSetCramerDen p ^ n * (23 * p) ^ n := by rw [mul_pow, mul_comm]
 
+/-- Uniform monomial-count estimate for every prime, including two. -/
+theorem lowDegMonomialCount_pow_le_all_prime (p : ℕ) [Fact p.Prime] (n : ℕ) :
+    20 ^ n * lowDegMonomialCount p n ≤ (19 * p) ^ n := by
+  by_cases hp2 : p = 2
+  · subst hp2
+    rw [← Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)]
+    have hc := four_pow_mul_sum_choose_cube_le n
+    rw [← lowDegMonomialCount_two_eq] at hc
+    calc
+      (20 ^ n * lowDegMonomialCount 2 n) ^ 3
+          = 2000 ^ n * (4 ^ n * lowDegMonomialCount 2 n ^ 3) := by
+              rw [mul_pow, pow_right_comm 20 n 3, show 20 ^ 3 = 2000 * 4 by decide, mul_pow]
+              ring
+      _ ≤ 2000 ^ n * 27 ^ n := Nat.mul_le_mul_left _ hc
+      _ = 54000 ^ n := by
+            rw [← mul_pow]
+            norm_num
+      _ ≤ (54872 : ℕ) ^ n := Nat.pow_le_pow_left (by decide) n
+      _ = ((19 * 2) ^ n) ^ 3 := by
+            rw [pow_right_comm (19 * 2) n 3]
+            norm_num
+  · have h25 := odd_prime_lowDeg_pow_le p hp2 n
+    refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 25 ^ n)
+    calc
+      25 ^ n * (20 ^ n * lowDegMonomialCount p n)
+          = 20 ^ n * (25 ^ n * lowDegMonomialCount p n) := by ring
+      _ ≤ 20 ^ n * (23 * p) ^ n := Nat.mul_le_mul_left _ h25
+      _ = (460 * p) ^ n := by rw [← mul_pow]; ring_nf
+      _ ≤ (475 * p) ^ n := Nat.pow_le_pow_left (by omega) n
+      _ = 25 ^ n * (19 * p) ^ n := by rw [← mul_pow]; ring_nf
+
 /-- **Universal all-prime (`p ≥ 2`, including `p = 2`) zero-`Real` exponential tri-colored saving:**
 `20 ^ n * m ≤ 3 * (19 * p) ^ n`. -/
 theorem tricoloredSumFree_pow_mul_le_all_prime (p : ℕ) [Fact p.Prime] {n m : ℕ}
@@ -1367,34 +1456,7 @@ theorem tricoloredSumFree_pow_mul_le_all_prime (p : ℕ) [Fact p.Prime] {n m : �
     (hdiag : ∀ i j k : Fin m, x i + y j + z k = 0 ↔ i = j ∧ j = k) :
     20 ^ n * m ≤ 3 * (19 * p) ^ n := by
   have hm : m ≤ 3 * lowDegMonomialCount p n := card_tricoloredSumFree_le_lowDeg p x y z hdiag
-  have h20 : 20 ^ n * lowDegMonomialCount p n ≤ (19 * p) ^ n := by
-    by_cases hp2 : p = 2
-    · subst hp2
-      rw [← Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)]
-      have hc := four_pow_mul_sum_choose_cube_le n
-      rw [← lowDegMonomialCount_two_eq] at hc
-      calc
-        (20 ^ n * lowDegMonomialCount 2 n) ^ 3
-            = 2000 ^ n * (4 ^ n * lowDegMonomialCount 2 n ^ 3) := by
-                rw [mul_pow, pow_right_comm 20 n 3, show 20 ^ 3 = 2000 * 4 by decide, mul_pow]
-                ring
-        _ ≤ 2000 ^ n * 27 ^ n := Nat.mul_le_mul_left _ hc
-        _ = 54000 ^ n := by
-              rw [← mul_pow]
-              norm_num
-        _ ≤ (54872 : ℕ) ^ n := Nat.pow_le_pow_left (by decide) n
-        _ = ((19 * 2) ^ n) ^ 3 := by
-              rw [pow_right_comm (19 * 2) n 3]
-              norm_num
-    · have h25 := odd_prime_lowDeg_pow_le p hp2 n
-      refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 25 ^ n)
-      calc
-        25 ^ n * (20 ^ n * lowDegMonomialCount p n)
-            = 20 ^ n * (25 ^ n * lowDegMonomialCount p n) := by ring
-        _ ≤ 20 ^ n * (23 * p) ^ n := Nat.mul_le_mul_left _ h25
-        _ = (460 * p) ^ n := by rw [← mul_pow]; ring_nf
-        _ ≤ (475 * p) ^ n := Nat.pow_le_pow_left (by omega) n
-        _ = 25 ^ n * (19 * p) ^ n := by rw [← mul_pow]; ring_nf
+  have h20 := lowDegMonomialCount_pow_le_all_prime p n
   calc
     20 ^ n * m ≤ 20 ^ n * (3 * lowDegMonomialCount p n) := Nat.mul_le_mul_left _ hm
     _ = 3 * (20 ^ n * lowDegMonomialCount p n) := by ring

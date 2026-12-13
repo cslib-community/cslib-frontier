@@ -60,9 +60,9 @@ abbrev Operation := DeviceOperation ⊕ Unit
 act on the response wire instead, giving the same operation count. -/
 @[expose] def phase (address : Bool) : FunctionOracleComp Operation Bool := do
   let target := if address then 1 else 2
-  gate (false, false, target, [])
+  gate ⟨false, ⟨false, target, []⟩⟩
   command (.inl .query) []
-  gate (false, false, target, [])
+  gate ⟨false, ⟨false, target, []⟩⟩
   return address
 
 /-- The classical service's reply selects the address used by the quantum query and by the next
@@ -77,16 +77,16 @@ service request. -/
 
 /-- Prepare phase memory and the negative response eigenstate from the all-zero register. -/
 @[expose] def prepare : FunctionOracleComp Operation Unit := do
-  gate (false, false, 2, [])
-  gate (false, true, 2, [])
-  gate (false, true, 0, [])
+  gate ⟨false, ⟨false, 2, []⟩⟩
+  gate ⟨false, ⟨true, 2, []⟩⟩
+  gate ⟨false, ⟨true, 0, []⟩⟩
 
 /-- A single native controller, parameterized by the number of adaptive rounds. The auxiliary
 classical word is unused; the device keeps all three qubits throughout the run. -/
 @[expose] def program (count : ℕ) (_input : List Bool) : FunctionOracleComp Operation Bool := do
   prepare
   let _ ← walk count
-  gate (false, true, 0, [])
+  gate ⟨false, ⟨true, 0, []⟩⟩
   requestBit (.inl .measure) (encUnary 0)
 
 /-- The phase subroutine's native machine branches only on its one-bit classical address. -/
@@ -112,9 +112,9 @@ attribute [local fun_prop] isOraclePPTOn_walk
 /-- A native certificate for preparation, all adaptive rounds and terminal measurement. It
 quantifies over arbitrary stateful function oracles, not only the intended quantum handler. -/
 theorem isOraclePPT_program : IsOraclePPT encBool program := by
-  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, false, 2, [])
-  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, true, 2, [])
-  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, true, 0, [])
+  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit ⟨false, ⟨false, 2, []⟩⟩
+  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit ⟨false, ⟨true, 2, []⟩⟩
+  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit ⟨false, ⟨true, 0, []⟩⟩
   realize_ppt [program, prepare, requestBit]
 
 /-- Every address branch makes two elementary calls and one coherent query. -/

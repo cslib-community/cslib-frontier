@@ -15,34 +15,19 @@ public import CslibFrontier.Computability.Interactive.GKR.Protocol
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
 public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Computability.Interactive.ToIP
-public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
+public import CslibFrontier.Computability.Probabilistic.Oracle.Time
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
--- The proof uses private time_map_with_retained to compose the exact binary-countdown schedule.
-import all CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.RealizePPT
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.CoeffList
@@ -1464,7 +1449,7 @@ private theorem exists_time_with_inputTable {I : Type} {encI : I ↪ List Bool}
     exact h.mono 4 (fun _ => by dsimp [input]; omega) (fun _ => by dsimp [input]; omega)
   have hkeep := ComputableInO.delimit' ((encInstance_input_inO I encI).of_enc_eq
     (g := fun a => encNatList a.input) fun _ => rfl)
-  obtain ⟨c, hm⟩ := time_map_with_retained hp (keep := Instance.input)
+  obtain ⟨c, hops, k, Q, hq, M, hM⟩ := hp.map_with_retained (keep := Instance.input)
     (frame := encNatList) (post := fun x => x.2.accepts x.1) hs hkeep hpost
     (finish := finish) (by
       intro a State oracle s z hz
@@ -1477,6 +1462,13 @@ private theorem exists_time_with_inputTable {I : Type} {encI : I ↪ List Bool}
       have h1 := Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) e
       have h2 := Nat.mul_le_mul_left (N a + 1) (Nat.pow_le_pow_left hparam d)
       exact Nat.add_le_add h1 h2)
+  have hm : ComputesOracleInTimeOn input encBool
+      (fun a => c * ((input a).length + (rounds a.index + 1) * per (K a) + finish a + 1))
+      (fun a => (fun b => b.accepts a.input) <$> finalInputClaim C check (strip a)) :=
+    ⟨hops, k, Q, hq, M, fun a State oracle s =>
+      ⟨((hM a).runOracle oracle s).symm,
+        ((hM a) []).halted oracle s (M.initialConfig (input a))
+          (Turing.Cfg.init_eq_wordsCfg M.initial (input a)) (fun _ => rfl)⟩⟩
   let P (m : ℕ) := c * (m + per m + upper m + 1)
   have hpoly : Cslib.PolynomiallyBounded P := by dsimp [P, upper]; fun_prop
   refine ⟨P, 3 * c, d, hpoly, (hm.mono fun a => ?_).congr ?_⟩
@@ -1917,7 +1909,7 @@ private theorem runWordState_sound {s : Spec} {A B : Type}
     apply (runWith_runWordRounds_le_optimalTypedStrategy s codecs V.samplers wins P st).trans
     have h := hsound x (ha x rfl) Unit (pure (optimalTypedStrategy s codecs V.samplers wins))
     rw [World.plain_eval_execute, pure_bind, PMF.toOuterMeasure_map_apply] at h
-    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq, Execution.output] using h
+    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq] using h
 
 private theorem wordVerifierWith_eq_runWordState {s : Spec} {S₁ S₂ : Type}
     (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
@@ -3197,8 +3189,8 @@ private theorem exactVerifier_complete {I : Type} (circuit : I → LayeredCircui
     have hComp := C.protocol_complete x D ()
       (by simpa [Instance.CorrectOutputFor, C, p, x, D] using hcorr)
     rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hComp
-    have hNotIn : (r.1, (C.protocol x).verifier.outputOn D r.1, r.2) ∉
-        {e | ¬ (e.2.1 = some e.2.2.1 ∧ Accept e.2.2.1 e.2.2.2)} := by
+    have hNotIn : Execution.mk r.1 ((C.protocol x).verifier.outputOn D r.1) r.2 ∉
+        {e | ¬ (e.output = some e.result.1 ∧ Accept e.result.1 e.result.2)} := by
       exact Set.disjoint_left.mp ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mp
         (le_antisymm hComp zero_le)) hrFull
     simp only [Set.mem_ofPred_eq, not_not] at hNotIn

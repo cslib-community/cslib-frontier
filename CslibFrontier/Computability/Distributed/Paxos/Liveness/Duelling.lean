@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.Paxos.Basic
+public import CslibFrontier.Computability.Distributed.Paxos.Defs
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Order.Fin.Basic
 import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
@@ -103,6 +103,24 @@ private lemma duellingBoundary_init {Learner V : Type*} (v₀ v₁ : V) :
   a2_vote := rfl
   learners_empty _ := rfl
 
+private lemma duelling_recvPhase1a_step {Learner V : Type*} [DecidableEq Learner] [DecidableEq V]
+    (a : Fin 3) (b : Ballot (Fin 2)) (u : SynodState (Fin 2) (Fin 3) Learner V)
+    (ha_live : (u.acceptors a).crashed = false)
+    (ha_vote : (u.acceptors a).maxVoted = none)
+    (ha_bal : aboveMaxBal (u.acceptors a).maxBal b = true)
+    (h1a : Msg.phase1a b ∈ u.msgs) :
+    let u' := synodStep majorityQuorumsFin3 u (.recvPhase1a a b)
+    (synodLts majorityQuorumsFin3).Tr u (.recvPhase1a a b) u' ∧
+      u' = { u with
+        msgs := insert (.phase1b a b none) u.msgs
+        acceptors := fun q => if q = a then
+          { maxBal := some b, maxVoted := none, crashed := false } else u.acceptors q } := by
+  refine ⟨⟨⟨ha_live, h1a⟩, rfl⟩, ?_⟩
+  dsimp only [synodStep, synodStepCore, AcceptorState.recvPhase1aStep]
+  rw [ite_eq_left ha_bal, ha_vote]
+  refine SynodState.ext rfl rfl (funext fun q => ?_) rfl
+  by_cases hqa : q = a <;> simp only [hqa, ↓reduceIte, ha_live]
+
 private lemma duelling_prep_and_1a {Learner V : Type*} [DecidableEq Learner] [DecidableEq V]
     (p : Fin 2) (val : V) (k : ℕ) (u : SynodState (Fin 2) (Fin 3) Learner V)
     (hp_in : (u.proposers p).input = val)
@@ -139,36 +157,20 @@ private lemma duelling_prep_and_1a {Learner V : Type*} [DecidableEq Learner] [De
         proposers := fun q => if q = p then
           { input := val, round := some k, proposed := false, promised := ∅,
             maxVote := none, crashed := false } else u.proposers q } := by
-    dsimp only [u1, synodStep, synodStepCore]
-    congr 1; funext q
+    dsimp only [u1, synodStep, synodStepCore, ProposerState.prepareStep]
+    congr 1
+    funext q
     by_cases hqp : q = p <;> simp only [hqp, ↓reduceIte, hp_in, hp_live]
-  set u2 := synodStep majorityQuorumsFin3 u1 (.recvPhase1a 0 b)
-  have hu2_def : u2 =
-      { u1 with
-        msgs := insert (.phase1b 0 b none) u1.msgs
-        acceptors := fun q => if q = 0 then
-          { maxBal := some b, maxVoted := none, crashed := false } else u.acceptors q } := by
-    dsimp only [u2, synodStep, synodStepCore]
-    rw [congrArg SynodState.acceptors hu1_def, ite_eq_left ha0_bal, ha0_vote]
-    congr 1; funext q
-    by_cases hq0 : q = 0 <;> simp only [hq0, ↓reduceIte, ha0_live]
-  set u3 := synodStep majorityQuorumsFin3 u2 (.recvPhase1a 1 b)
-  have hu3_def : u3 =
-      { u2 with
-        msgs := insert (.phase1b 1 b none) u2.msgs
-        acceptors := fun q => if q = 1 then
-          { maxBal := some b, maxVoted := none, crashed := false } else u2.acceptors q } := by
-    dsimp only [u3, synodStep, synodStepCore]
-    have hu2_a1 : u2.acceptors 1 = u.acceptors 1 := by rw [hu2_def]; rfl
-    rw [hu2_a1, ite_eq_left ha1_bal, ha1_vote]
-    congr 1; funext q
-    by_cases hq1 : q = 1 <;> simp only [hq1, ↓reduceIte, ha1_live]
   have tr1 : (synodLts majorityQuorumsFin3).Tr u (.prepare p k) u1 := ⟨⟨hp_live, hp_round⟩, rfl⟩
-  have tr2 : (synodLts majorityQuorumsFin3).Tr u1 (.recvPhase1a 0 b) u2 :=
-    ⟨⟨ha0_live, by rw [hu1_def]; exact Finset.mem_insert_self _ _⟩, rfl⟩
-  have tr3 : (synodLts majorityQuorumsFin3).Tr u2 (.recvPhase1a 1 b) u3 :=
-    ⟨⟨by rw [hu2_def]; exact ha1_live,
-      by rw [hu2_def, hu1_def]; exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)⟩, rfl⟩
+  have hu1_acc : u1.acceptors = u.acceptors := rfl
+  obtain ⟨tr2, hu2_def⟩ := duelling_recvPhase1a_step 0 b u1 (hu1_acc ▸ ha0_live)
+    (hu1_acc ▸ ha0_vote) (hu1_acc ▸ ha0_bal) (by rw [hu1_def]; exact Finset.mem_insert_self _ _)
+  set u2 := synodStep majorityQuorumsFin3 u1 (.recvPhase1a 0 b)
+  have hu2_a1 : u2.acceptors 1 = u.acceptors 1 := by rw [hu2_def, hu1_acc]; rfl
+  obtain ⟨tr3, hu3_def⟩ := duelling_recvPhase1a_step 1 b u2 (hu2_a1 ▸ ha1_live)
+    (hu2_a1 ▸ ha1_vote) (hu2_a1 ▸ ha1_bal)
+    (by rw [hu2_def, hu1_def]; exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))
+  set u3 := synodStep majorityQuorumsFin3 u2 (.recvPhase1a 1 b)
   refine ⟨LTS.MTr.stepL tr1 (LTS.MTr.stepL tr2 (LTS.MTr.stepL tr3 LTS.MTr.refl)), ?_⟩
   rw [show u' = u3 from rfl, hu3_def, hu2_def, hu1_def]
   exact ⟨ite_eq_left rfl, fun q hqp => ite_eq_right hqp, rfl, rfl, rfl, rfl,
@@ -202,7 +204,7 @@ private lemma duelling_recv_two_1b {Learner V : Type*} [DecidableEq Learner] [De
         proposers := fun q => if q = p then
           { input := val, round := some k, proposed := false, promised := {0},
             maxVote := none, crashed := false } else u.proposers q } := by
-    dsimp only [u1, synodStep, synodStepCore]
+    dsimp only [u1, synodStep, synodStepCore, ProposerState.recvPhase1bStep]
     rw [hp]
     dsimp only [mergeVote]
     rw [ite_eq_left ⟨rfl, Finset.notMem_empty 0⟩, Finset.insert_empty,
@@ -218,12 +220,14 @@ private lemma duelling_recv_two_1b {Learner V : Type*} [DecidableEq Learner] [De
     have hu1_p : u1.proposers p =
         { input := val, round := some k, proposed := false, promised := {0},
           maxVote := none, crashed := false } := by rw [hu1_def]; simp only [↓reduceIte]
-    dsimp only [u2, synodStep, synodStepCore]
+    dsimp only [u2, synodStep, synodStepCore, ProposerState.recvPhase1bStep]
     rw [hu1_p]
     dsimp only [mergeVote]
     rw [ite_eq_left hcond1, hins01, fin3_pair_zero_one_has_quorum]
-    simp only [Bool.not_false, Bool.true_and, ↓reduceIte, hu1_def]
-    congr 1; funext q
+    simp only [Bool.not_false, Bool.true_and, ↓reduceIte, Option.elim_none, Option.elim_some,
+      hu1_def]
+    congr 1
+    funext q
     by_cases hqp : q = p <;> simp only [hqp, ↓reduceIte]
   have tr1 : (synodLts majorityQuorumsFin3).Tr u (.recvPhase1b p 0 b none) u1 :=
     ⟨⟨by rw [hp], h1b0⟩, rfl⟩
@@ -278,8 +282,10 @@ private lemma duellingCycle_step {Learner V : Type*} [DecidableEq Learner] [Deci
   have tr9 : (synodLts majorityQuorumsFin3).Tr s8 (.recvPhase2a 0 b₀ v₀) s9 :=
     ⟨⟨by rw [hs8_a0], hs8_sub hs5_2a0⟩, rfl⟩
   have hs9_eq : s9 = s8 := by
-    dsimp only [s9, synodStep, synodStepCore]
-    rw [hs8_a0, hallows_false]; rfl
+    dsimp only [s9, synodStep, synodStepCore, AcceptorState.recvPhase2aStep]
+    rw [hs8_a0, hallows_false]
+    refine SynodState.ext rfl rfl (funext fun q => ?_) rfl
+    by_cases hq : q = 0 <;> simp only [hq, Bool.false_eq_true, ↓reduceIte, hs8_a0]
   obtain ⟨mtr5, hs11_p1, hs11_po, hs11_acc, hs11_l, hs11_sub, hs11_2a1⟩ :=
     duelling_recv_two_1b 1 v₁ k s9 (hs9_eq ▸ hs8_p1) (hs9_eq ▸ hs8_1b0) (hs9_eq ▸ hs8_1b1)
   set s11 := ([SynodAction.recvPhase1b 1 0 b₁ none, .recvPhase1b 1 1 b₁ none] :

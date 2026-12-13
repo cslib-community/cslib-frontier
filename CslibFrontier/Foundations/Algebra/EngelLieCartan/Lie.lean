@@ -46,8 +46,8 @@ that Lie's theorem fails in every prime characteristic `p` (even over algebraica
   eigenvector into column `0` via `exists_gl_col0_eq`, projecting onto the trailing
   `(n - 1) × (n - 1)` block via `submatrixSuccLieHom`, and preserving solvability along the
   surjective homomorphism.
-* `upperTriSubmodule`, `conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one`, and
-  `lie_mem_of_mem_span` are exposed for reuse in Cartan's trace solvability criterion.
+* `conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one` and `lie_mem_of_mem_span` are
+  exposed for reuse in Cartan's trace solvability criterion.
 -/
 
 public section
@@ -68,7 +68,7 @@ variable {K : Type u} [Field K]
 /-! ### Upper-triangular matrices and Lie's theorem -/
 
 /-- Upper-triangular `n × n` matrices over `K`. -/
-@[expose] def upperTriSubmodule (K : Type u) [Field K] (n : ℕ) :
+private def upperTriSubmodule (K : Type u) [Field K] (n : ℕ) :
     Submodule K (Matrix (Fin n) (Fin n) K) where
   carrier := {X | ∀ i j : Fin n, j < i → X i j = 0}
   add_mem' hx hy i j hij := by simp only [Matrix.add_apply, hx i j hij, hy i j hij, add_zero]
@@ -116,9 +116,9 @@ private lemma lieBracket_mem_strictUpperTri_of_upperTri {n : ℕ}
     ⁅X, Y⁆ ∈ strictUpperTri K n := by
   intro i j hij
   change (X * Y - Y * X) i j = 0
-  simp only [Matrix.sub_apply, Matrix.mul_apply]
   rcases eq_or_lt_of_le hij with rfl | hlt
-  · have h1 : ∑ m : Fin n, X j m * Y m j = X j j * Y j j := by
+  · simp only [Matrix.sub_apply, Matrix.mul_apply]
+    have h1 : ∑ m : Fin n, X j m * Y m j = X j j * Y j j := by
       rw [Finset.sum_eq_single j]
       · intro m _ hmj
         rcases lt_or_gt_of_ne hmj with hlt | hgt
@@ -135,15 +135,15 @@ private lemma lieBracket_mem_strictUpperTri_of_upperTri {n : ℕ}
       · intro hj
         exact absurd (Finset.mem_univ j) hj
     rw [h1, h2, mul_comm, sub_self]
-  · have h1 : ∑ m : Fin n, X i m * Y m j = 0 := Finset.sum_eq_zero fun m _ => by
-      by_cases hm : m < i
-      · rw [hX i m hm, zero_mul]
-      · rw [hY m j (lt_of_lt_of_le hlt (not_lt.mp hm)), mul_zero]
-    have h2 : ∑ m : Fin n, Y i m * X m j = 0 := Finset.sum_eq_zero fun m _ => by
-      by_cases hm : m < i
-      · rw [hY i m hm, zero_mul]
-      · rw [hX m j (lt_of_lt_of_le hlt (not_lt.mp hm)), mul_zero]
-    rw [h1, h2, sub_self]
+  · have hX' : ∀ r c : Fin n, c.val < r.val + 0 → X r c = 0 :=
+      fun r c hrc => hX r c (Fin.lt_def.mpr (by omega))
+    have hY' : ∀ r c : Fin n, c.val < r.val + 0 → Y r c = 0 :=
+      fun r c hrc => hY r c (Fin.lt_def.mpr (by omega))
+    have hlt' : j.val < i.val + (0 + 0) := by
+      have := Fin.lt_def.mp hlt
+      omega
+    rw [Matrix.sub_apply, matrix_mul_vanish_of_shift hX' hY' hlt',
+      matrix_mul_vanish_of_shift hY' hX' hlt', sub_self]
 
 private lemma lie_common_eigenvector [CharZero K] [IsAlgClosed K] {n : ℕ}
     (hn : 1 ≤ n) (L : LieSubalgebra K (Matrix (Fin n) (Fin n) K)) [LieAlgebra.IsSolvable L] :
@@ -170,18 +170,7 @@ private lemma lie_exists_gl [CharZero K] [IsAlgClosed K] :
       L.map (conjLieEquiv P₁).toLieHom
     have hL₁_col0 : ∀ Y ∈ L₁, ∀ i : Fin n, Y i.succ 0 = 0 := by
       rintro _ ⟨X, hX, rfl⟩ i
-      have hPinv_mul : (P₁⁻¹).val * P₁.val = 1 := congrArg Units.val (inv_mul_cancel P₁)
-      have hPinv : (P₁⁻¹).val.mulVec v = Pi.single 0 1 := by
-        rw [← hP₁, Matrix.mulVec_mulVec, hPinv_mul, Matrix.one_mulVec]
-      have hvec : ((P₁⁻¹).val * X * P₁.val).mulVec (Pi.single 0 1) =
-          wt ⟨X, hX⟩ • Pi.single 0 1 := by
-        rw [← Matrix.mulVec_mulVec, hP₁, ← Matrix.mulVec_mulVec, hv_eig ⟨X, hX⟩,
-          Matrix.mulVec_smul, hPinv]
-      have hi := congrFun hvec i.succ
-      change (conjLieEquiv P₁ X) i.succ 0 = 0
-      rw [conjLieEquiv_apply]
-      simpa only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.smul_apply, Pi.single_apply,
-        Fin.succ_ne_zero, ↓reduceIte, smul_zero] using hi
+      exact (conj_col0_of_eigenvector hP₁ (hv_eig ⟨X, hX⟩)).right i
     -- Project onto the trailing `n × n` block; surjectivity transfers solvability.
     let subHom := submatrixSuccLieHom L₁ hL₁_col0
     let L' : LieSubalgebra K (Matrix (Fin n) (Fin n) K) := subHom.range
@@ -230,6 +219,17 @@ private lemma lie_exists_gl [CharZero K] [IsAlgClosed K] :
         exact hQ ((conjLieEquiv P₁ X).submatrix Fin.succ Fin.succ)
           ⟨⟨conjLieEquiv P₁ X, ⟨X, hX, rfl⟩⟩, rfl⟩ i' j' (Fin.succ_lt_succ_iff.mp hij))
 
+private lemma bracket_top_le_of_forall {n : ℕ}
+    {L : LieSubalgebra K (Matrix (Fin n) (Fin n) K)}
+    {U : Submodule K (Matrix (Fin n) (Fin n) K)}
+    (h : ∀ A B : L, ⁅A.val, B.val⁆ ∈ U) {Z : L}
+    (hZ : Z ∈ ⁅(⊤ : LieIdeal K L), (⊤ : LieIdeal K L)⁆) : Z.val ∈ U := by
+  rw [← LieSubmodule.mem_toSubmodule, LieSubmodule.lieIdeal_oper_eq_linear_span] at hZ
+  refine Submodule.span_induction (p := fun A _ => A.val ∈ U) ?_ (zero_mem U)
+    (fun _ _ _ _ => add_mem) (fun c _ _ => U.smul_mem c) hZ
+  rintro _ ⟨A, B, rfl⟩
+  exact h A.val B.val
+
 /-- If conjugation by `P` upper-triangularizes `L`, then every element of `[L, L]` conjugates into
 `strictUpperTri K n`. -/
 lemma conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one {n : ℕ}
@@ -238,7 +238,11 @@ lemma conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one {n : ℕ}
     (hP : ∀ X ∈ L, ∀ i j : Fin n, j < i → ((P⁻¹).val * X * P.val) i j = 0)
     {Z : L} (hZ : Z ∈ LieAlgebra.derivedSeries K L 1) :
     conjLieEquiv P Z.val ∈ strictUpperTri K n := by
-  have hbr_sut : ∀ A B : L, conjLieEquiv P ⁅A, B⁆.val ∈ strictUpperTri K n := fun A B => by
+  let U : Submodule K (Matrix (Fin n) (Fin n) K) :=
+    (strictUpperTri K n).toSubmodule.comap (conjLieEquiv P).toLinearEquiv.toLinearMap
+  rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
+    LieAlgebra.derivedSeriesOfIdeal_zero] at hZ
+  exact bracket_top_le_of_forall (U := U) (fun A B => by
     change conjLieEquiv P ⁅A.val, B.val⁆ ∈ strictUpperTri K n
     rw [(conjLieEquiv P).map_lie]
     exact lieBracket_mem_strictUpperTri_of_upperTri
@@ -247,30 +251,7 @@ lemma conjLieEquiv_mem_strictUpperTri_of_mem_derivedSeries_one {n : ℕ}
         exact hP A.val A.property i j hij)
       (fun i j hij => by
         rw [conjLieEquiv_apply]
-        exact hP B.val B.property i j hij)
-  let J : LieIdeal K L :=
-    { carrier := {A : L | conjLieEquiv P A.val ∈ strictUpperTri K n}
-      add_mem' := fun {A B} hA hB => by
-        change conjLieEquiv P (A.val + B.val) ∈ strictUpperTri K n
-        rw [map_add]
-        exact (strictUpperTri K n).add_mem hA hB
-      zero_mem' := by
-        change conjLieEquiv P 0 ∈ strictUpperTri K n
-        rw [map_zero]
-        exact (strictUpperTri K n).zero_mem
-      smul_mem' := fun c {A} hA => by
-        change conjLieEquiv P (c • A.val) ∈ strictUpperTri K n
-        rw [map_smul]
-        exact (strictUpperTri K n).smul_mem c hA
-      lie_mem := fun {A B} _ => hbr_sut A B }
-  have hle : LieAlgebra.derivedSeries K L 1 ≤ J := by
-    rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
-      LieAlgebra.derivedSeriesOfIdeal_zero, ← LieSubmodule.toSubmodule_le_toSubmodule,
-      LieSubmodule.lieIdeal_oper_eq_linear_span]
-    refine Submodule.span_le.mpr ?_
-    rintro _ ⟨a, b, rfl⟩
-    exact hbr_sut a.val b.val
-  exact hle hZ
+        exact hP B.val B.property i j hij)) hZ
 
 /-- **Lie's theorem (1876):** over an algebraically closed field of characteristic zero, every
 solvable matrix Lie subalgebra admits a common eigenvector (when `1 ≤ n`), simultaneous
@@ -451,78 +432,45 @@ private lemma modular_two_dim_counterexample {p : ℕ} (hp : p.Prime)
   have hQP : ⁅Q, P⁆ = -P := by rw [← lie_skew, hPQ]
   -- Show `L₂` equals the `2`-dimensional linear span of `{P, Q}` with derived series `≤ span {P}`.
   have hbr_in_P : ∀ ⦃X Y : Matrix (Fin p) (Fin p) K⦄, X ∈ S₂ → Y ∈ S₂ →
-      ⁅X, Y⁆ ∈ Submodule.span K ({P} : Set _) := by
-    intro X Y hX hY
-    refine lie_mem_of_mem_span ?_ hX hY
-    rintro A (rfl | rfl) B (rfl | rfl)
-    · rw [lie_self]
-      exact zero_mem _
-    · rw [hPQ]
-      exact Submodule.subset_span rfl
-    · rw [hQP]
-      exact neg_mem (Submodule.subset_span rfl)
-    · rw [lie_self]
-      exact zero_mem _
+      ⁅X, Y⁆ ∈ Submodule.span K ({P} : Set _) := fun _ _ hX hY =>
+    lie_mem_of_mem_span (by
+      rintro A (rfl | rfl) B (rfl | rfl) <;> simp [hPQ, hQP]) hX hY
   have hL₂_eq : L₂.toSubmodule = S₂ :=
-    lieSpan_eq_mk_span fun X Y hX hY =>
+    lieSpan_eq_mk_span fun _ _ hX hY =>
       Submodule.span_mono (Set.singleton_subset_iff.mpr (Or.inl rfl)) (hbr_in_P hX hY)
   have hfin2 : Module.finrank K L₂ = 2 := by
     change Module.finrank K L₂.toSubmodule = 2
     rw [hL₂_eq]
-    let f : Fin 2 → Matrix (Fin p) (Fin p) K := ![P, Q]
-    have hli : LinearIndependent K f := by
+    have hli : LinearIndependent K (![P, Q] : Fin 2 → Matrix (Fin p) (Fin p) K) := by
       rw [Fintype.linearIndependent_iff]
-      intro c hc
+      intro c hc i
       have h01 := congrFun (congrFun hc ⟨0, by omega⟩) ⟨1, by omega⟩
       have h11 := congrFun (congrFun hc ⟨1, by omega⟩) ⟨1, by omega⟩
-      have hP01 : P ⟨0, by omega⟩ ⟨1, by omega⟩ = 1 := by
-        simp [P, modularShiftMat, Nat.mod_eq_of_lt (by omega : 0 + 1 < p)]
-      have hQ01 : Q ⟨0, by omega⟩ ⟨1, by omega⟩ = 0 :=
-        ite_eq_right fun h => Nat.zero_ne_one (congrArg Fin.val h)
-      have hP11 : P ⟨1, by omega⟩ ⟨1, by omega⟩ = 0 := by
-        refine ite_eq_right fun h => ?_
-        dsimp only at h
-        by_cases hp2' : p = 2
-        · subst hp2'
-          simp at h
-        · rw [Nat.mod_eq_of_lt (by omega)] at h
+      have hmod1 : (0 + 1) % p = 1 := Nat.mod_eq_of_lt (by omega)
+      have hmod2 : (1 + 1) % p ≠ 1 := by
+        rcases eq_or_lt_of_le hp2 with rfl | hgt
+        · decide
+        · rw [Nat.mod_eq_of_lt hgt]
           omega
-      have hQ11 : Q ⟨1, by omega⟩ ⟨1, by omega⟩ = 1 := by
-        simp [Q, modularDiagMat]
       rw [Fin.sum_univ_two] at h01 h11
-      intro i
       fin_cases i
-      · simpa [f, hP01, hQ01] using h01
-      · simpa [f, hP11, hQ11] using h11
-    have hspan : Submodule.span K (Set.range f) = S₂ := by
-      congr 1
-      ext X
-      simp [f, or_comm]
+      · simpa [P, Q, modularShiftMat, modularDiagMat, hmod1] using h01
+      · simpa [P, Q, modularShiftMat, modularDiagMat, hmod2] using h11
+    have hspan : Submodule.span K (Set.range (![P, Q] : Fin 2 → Matrix (Fin p) (Fin p) K)) = S₂ :=
+      congrArg (Submodule.span K) (Set.ext fun X => by simp [or_comm])
     rw [← hspan, finrank_span_eq_card hli, Fintype.card_fin]
-  have hder1_le : ∀ Z : L₂, Z ∈ LieAlgebra.derivedSeries K L₂ 1 →
-      Z.val ∈ Submodule.span K ({P} : Set _) := by
-    intro Z hZ
-    rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
-      LieAlgebra.derivedSeriesOfIdeal_zero, ← LieSubmodule.mem_toSubmodule,
-      LieSubmodule.lieIdeal_oper_eq_linear_span] at hZ
-    refine Submodule.span_induction (p := fun A _ => A.val ∈ Submodule.span K ({P} : Set _))
-      ?_ ?_ ?_ ?_ hZ
-    · rintro _ ⟨A, B, rfl⟩
-      exact hbr_in_P (hL₂_eq ▸ A.val.property) (hL₂_eq ▸ B.val.property)
-    · exact zero_mem _
-    · intro A B _ _ hA hB
-      exact add_mem hA hB
-    · intro c A _ hA
-      exact Submodule.smul_mem _ c hA
   have hder2 : LieAlgebra.derivedSeries K L₂ 2 = ⊥ := by
     rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
       ← LieAlgebra.derivedSeries_def]
     refine lieIdeal_bracket_eq_bot fun A hA B hB => ?_
-    rcases Submodule.mem_span_singleton.mp (hder1_le A hA) with ⟨a, ha⟩
-    rcases Submodule.mem_span_singleton.mp (hder1_le B hB) with ⟨b, hb⟩
-    apply Subtype.ext
-    change ⁅A.val, B.val⁆ = 0
-    rw [← ha, ← hb, smul_lie, lie_smul, lie_self, smul_zero, smul_zero]
+    rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
+      LieAlgebra.derivedSeriesOfIdeal_zero] at hA hB
+    have hbr : ∀ X Y : L₂, ⁅X.val, Y.val⁆ ∈ Submodule.span K ({P} : Set _) :=
+      fun X Y => hbr_in_P (hL₂_eq ▸ X.property) (hL₂_eq ▸ Y.property)
+    rcases Submodule.mem_span_singleton.mp (bracket_top_le_of_forall hbr hA) with ⟨a, ha⟩
+    rcases Submodule.mem_span_singleton.mp (bracket_top_le_of_forall hbr hB) with ⟨b, hb⟩
+    exact Subtype.ext (show ⁅A.val, B.val⁆ = 0 by
+      rw [← ha, ← hb, smul_lie, lie_smul, lie_self, smul_zero, smul_zero])
   have hP_mem : P ∈ L₂ := LieSubalgebra.subset_lieSpan (Or.inl rfl)
   have hQ_mem : Q ∈ L₂ := LieSubalgebra.subset_lieSpan (Or.inr rfl)
   -- Rule out any common eigenvector: `Q` forces support on a single coordinate, which `P` shifts.
@@ -530,72 +478,48 @@ private lemma modular_two_dim_counterexample {p : ℕ} (hp : p.Prime)
     rintro ⟨v, hv, heig⟩
     obtain ⟨cP, hcP⟩ := heig P hP_mem
     obtain ⟨cQ, hcQ⟩ := heig Q hQ_mem
-    have hex : ∃ i₀ : Fin p, v i₀ ≠ 0 := by
-      by_contra hall
-      push Not at hall
-      exact hv (funext hall)
-    rcases hex with ⟨i₀, hi₀⟩
-    have hcQ_eq : cQ = (i₀.val : K) := by
-      have hq := congrFun hcQ i₀
-      rw [modularDiagMat_mulVec_apply, Pi.smul_apply, smul_eq_mul] at hq
-      exact mul_right_cancel₀ hi₀ hq.symm
-    have hother : ∀ j : Fin p, j ≠ i₀ → v j = 0 := by
-      intro j hj
-      have hq := congrFun hcQ j
-      rw [modularDiagMat_mulVec_apply, Pi.smul_apply, smul_eq_mul, hcQ_eq] at hq
-      have hne : (j.val : K) - (i₀.val : K) ≠ 0 := by
-        intro heq
-        have hcast : (j.val : K) = (i₀.val : K) := sub_eq_zero.mp heq
-        have hlt_ne : ∀ a b : Fin p, a.val < b.val → (a.val : K) ≠ (b.val : K) := by
-          intro a b hab hEq
-          have hsub : ((b.val - a.val : ℕ) : K) = 0 := by
-            rw [Nat.cast_sub (le_of_lt hab), hEq, sub_self]
-          have hle :=
-            Nat.le_of_dvd (by omega) ((CharP.cast_eq_zero_iff K p (b.val - a.val)).mp hsub)
-          omega
-        rcases lt_or_gt_of_ne (fun h => hj (Fin.ext h)) with hlt | hgt
-        · exact hlt_ne j i₀ hlt hcast
-        · exact hlt_ne i₀ j hgt hcast.symm
-      have hmul : ((j.val : K) - (i₀.val : K)) * v j = 0 := by
-        rw [sub_mul, hq, sub_self]
-      exact (mul_eq_zero.mp hmul).resolve_left hne
+    obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin p, v i₀ ≠ 0 := Function.ne_iff.mp hv
+    have hcQ_eq : cQ = (i₀.val : K) :=
+      mul_right_cancel₀ hi₀ ((congrFun hcQ i₀).symm.trans (modularDiagMat_mulVec_apply v i₀))
+    have hcast_lt : ∀ a b : Fin p, (a.val : K) = (b.val : K) → a.val < b.val → False :=
+      fun a b h hab => by
+        have h0 : ((b.val - a.val : ℕ) : K) = 0 := by rw [Nat.cast_sub (le_of_lt hab), h, sub_self]
+        have := Nat.le_of_dvd (by omega) ((CharP.cast_eq_zero_iff K p _).mp h0)
+        omega
+    have hother : ∀ j : Fin p, j ≠ i₀ → v j = 0 := fun j hj => by
+      have hq : ((j.val : K) - (i₀.val : K)) * v j = 0 := by
+        rw [sub_mul, ← modularDiagMat_mulVec_apply, congrFun hcQ j, Pi.smul_apply, smul_eq_mul,
+          hcQ_eq, sub_self]
+      refine (mul_eq_zero.mp hq).resolve_left fun hsub => ?_
+      rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hj) with hlt | hgt
+      · exact hcast_lt j i₀ (sub_eq_zero.mp hsub) hlt
+      · exact hcast_lt i₀ j (sub_eq_zero.mp hsub).symm hgt
+    have hnext_ne : (⟨(i₀.val + 1) % p, Nat.mod_lt _ (by omega)⟩ : Fin p) ≠ i₀ := fun h => by
+      have hval := congrArg Fin.val h
+      dsimp only at hval
+      by_cases hlast : i₀.val + 1 < p
+      · rw [Nat.mod_eq_of_lt hlast] at hval
+        omega
+      · rw [show i₀.val + 1 = p by omega, Nat.mod_self] at hval
+        omega
     have hcP0 : cP = 0 := by
-      have h1 := congrFun hcP i₀
-      rw [modularShiftMat_mulVec_apply (by omega), Pi.smul_apply, smul_eq_mul] at h1
-      have hne : (⟨(i₀.val + 1) % p, Nat.mod_lt _ (by omega)⟩ : Fin p) ≠ i₀ := by
-        intro h
-        have hval := congrArg Fin.val h
-        dsimp only at hval
-        by_cases hlast : i₀.val + 1 < p
-        · rw [Nat.mod_eq_of_lt hlast] at hval
-          omega
-        · have hlast_eq : i₀.val + 1 = p := by omega
-          rw [hlast_eq, Nat.mod_self] at hval
-          omega
-      rw [hother _ hne] at h1
-      exact (mul_eq_zero.mp h1.symm).resolve_right hi₀
+      have h1 := (congrFun hcP i₀).symm.trans (modularShiftMat_mulVec_apply (by omega) v i₀)
+      rw [hother _ hnext_ne] at h1
+      exact (mul_eq_zero.mp h1).resolve_right hi₀
     let prev : Fin p := ⟨(i₀.val + p - 1) % p, Nat.mod_lt _ (by omega)⟩
-    have hprev_add : i₀.val + p - 1 + 1 = i₀.val + p := by omega
-    have hprev_succ : (prev.val + 1) % p = i₀.val := by
+    have hidx : (⟨(prev.val + 1) % p, Nat.mod_lt _ (by omega)⟩ : Fin p) = i₀ := Fin.ext (by
       dsimp only [prev]
-      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, hprev_add, Nat.add_mod_right,
-        Nat.mod_eq_of_lt i₀.isLt]
+      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, show i₀.val + p - 1 + 1 = i₀.val + p by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt i₀.isLt])
     have h2 := congrFun hcP prev
-    rw [modularShiftMat_mulVec_apply (by omega), hcP0, zero_smul, Pi.zero_apply] at h2
-    have hidx : (⟨(prev.val + 1) % p, Nat.mod_lt _ (by omega)⟩ : Fin p) = i₀ :=
-      Fin.ext hprev_succ
-    rw [hidx] at h2
+    rw [modularShiftMat_mulVec_apply (by omega), hidx, hcP0, zero_smul, Pi.zero_apply] at h2
     exact hi₀ h2
-  -- Show `P ∈ [L₂, L₂]` has `P ^ p = 1 ≠ 0`, witnessing non-nilpotency of the derived subalgebra.
-  have hP_nonnil : P ^ p ≠ 0 := by
-    intro h0
-    have h00 := congrFun (congrFun h0 ⟨0, by omega⟩) ⟨0, by omega⟩
-    rw [modularShiftMat_pow_apply (by omega) p ⟨0, by omega⟩ ⟨0, by omega⟩] at h00
-    simp only [zero_add, Nat.mod_self, ↓reduceIte, Matrix.zero_apply] at h00
-    exact one_ne_zero h00
+  have hP_nonnil : P ^ p ≠ 0 := fun h0 => (one_ne_zero : (1 : K) ≠ 0) (by
+    simpa [P, modularShiftMat_pow_apply (by omega : 0 < p)] using
+      congrFun (congrFun h0 ⟨0, by omega⟩) ⟨0, by omega⟩)
   have hP_der1 : (⟨P, hP_mem⟩ : L₂) ∈ LieAlgebra.derivedSeries K L₂ 1 := by
-    have hbr : ⁅(⟨P, hP_mem⟩ : L₂), (⟨Q, hQ_mem⟩ : L₂)⁆ = (⟨P, hP_mem⟩ : L₂) := Subtype.ext hPQ
-    rw [← hbr, LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
+    rw [← (Subtype.ext hPQ : ⁅(⟨P, hP_mem⟩ : L₂), (⟨Q, hQ_mem⟩ : L₂)⁆ = ⟨P, hP_mem⟩),
+      LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
       LieAlgebra.derivedSeriesOfIdeal_zero]
     exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top _) (LieSubmodule.mem_top _)
   exact ⟨hfin2, hder2, hno_eig, ⟨P, hP_mem⟩, hP_der1, hP_nonnil⟩
@@ -687,105 +611,60 @@ private lemma modular_three_dim_counterexample {p : ℕ} (hp : p.Prime)
     ({D, M, (1 : Matrix (Fin p) (Fin p) K)} : Set _)
   have hDM : ⁅D, M⁆ = 1 := modularDerivMat_lie_modularMulMat hp2
   have hMD : ⁅M, D⁆ = -1 := by rw [← lie_skew, hDM]
-  have h1L : ∀ X : Matrix (Fin p) (Fin p) K, ⁅(1 : Matrix (Fin p) (Fin p) K), X⁆ = 0 := by
-    intro X
+  have h1L : ∀ X : Matrix (Fin p) (Fin p) K, ⁅(1 : Matrix (Fin p) (Fin p) K), X⁆ = 0 := fun X => by
     change 1 * X - X * 1 = 0
     rw [Matrix.one_mul, Matrix.mul_one, sub_self]
-  have hR1 : ∀ X : Matrix (Fin p) (Fin p) K, ⁅X, (1 : Matrix (Fin p) (Fin p) K)⁆ = 0 := by
-    intro X
-    change X * 1 - 1 * X = 0
-    rw [Matrix.mul_one, Matrix.one_mul, sub_self]
+  have hR1 : ∀ X : Matrix (Fin p) (Fin p) K, ⁅X, (1 : Matrix (Fin p) (Fin p) K)⁆ = 0 := fun X => by
+    rw [← lie_skew, h1L, neg_zero]
   -- Show `L₃` is the `3`-dimensional Weyl-Heisenberg subalgebra with `[L₃, L₃] ≤ K · 1`.
   have hbr_mem : ∀ ⦃X Y : Matrix (Fin p) (Fin p) K⦄, X ∈ S₃ → Y ∈ S₃ →
-      ⁅X, Y⁆ ∈ Submodule.span K ({(1 : Matrix (Fin p) (Fin p) K)} : Set _) := by
-    intro X Y hX hY
-    refine lie_mem_of_mem_span ?_ hX hY
-    rintro A (rfl | rfl | rfl) B (rfl | rfl | rfl)
-    · rw [lie_self]
-      exact zero_mem _
-    · rw [hDM]
-      exact Submodule.subset_span rfl
-    · rw [hR1]
-      exact zero_mem _
-    · rw [hMD]
-      exact neg_mem (Submodule.subset_span rfl)
-    · rw [lie_self]
-      exact zero_mem _
-    · rw [hR1]
-      exact zero_mem _
-    · rw [h1L]
-      exact zero_mem _
-    · rw [h1L]
-      exact zero_mem _
-    · rw [h1L]
-      exact zero_mem _
+      ⁅X, Y⁆ ∈ Submodule.span K ({(1 : Matrix (Fin p) (Fin p) K)} : Set _) := fun _ _ hX hY =>
+    lie_mem_of_mem_span (by
+      rintro A (rfl | rfl | rfl) B (rfl | rfl | rfl)
+      · exact (lie_self D).symm ▸ zero_mem _
+      · exact hDM.symm ▸ Submodule.subset_span rfl
+      · exact (hR1 D).symm ▸ zero_mem _
+      · exact hMD.symm ▸ neg_mem (Submodule.subset_span rfl)
+      · exact (lie_self M).symm ▸ zero_mem _
+      · exact (hR1 M).symm ▸ zero_mem _
+      · exact (h1L D).symm ▸ zero_mem _
+      · exact (h1L M).symm ▸ zero_mem _
+      · exact (h1L 1).symm ▸ zero_mem _) hX hY
   have hL₃_eq : L₃.toSubmodule = S₃ :=
-    lieSpan_eq_mk_span fun X Y hX hY =>
-      Submodule.span_mono (fun Z hZ => Or.inr (Or.inr hZ)) (hbr_mem hX hY)
+    lieSpan_eq_mk_span fun _ _ hX hY =>
+      Submodule.span_mono (fun _ hZ => Or.inr (Or.inr hZ)) (hbr_mem hX hY)
   have hfin3 : Module.finrank K L₃ = 3 := by
     change Module.finrank K L₃.toSubmodule = 3
     rw [hL₃_eq]
     let f : Fin 3 → Matrix (Fin p) (Fin p) K := ![D, M, 1]
-    have hf0 : f 0 = D := rfl
-    have hf1 : f 1 = M := rfl
-    have hf2 : f 2 = 1 := rfl
     have hli : LinearIndependent K f := by
       rw [Fintype.linearIndependent_iff]
-      intro c hc
+      intro c hc i
+      rw [Fin.sum_univ_three] at hc
       have h01 := congrFun (congrFun hc ⟨0, by omega⟩) ⟨1, by omega⟩
       have h10 := congrFun (congrFun hc ⟨1, by omega⟩) ⟨0, by omega⟩
       have h00 := congrFun (congrFun hc ⟨0, by omega⟩) ⟨0, by omega⟩
-      have hne01 : (⟨0, by omega⟩ : Fin p) ≠ ⟨1, by omega⟩ :=
-        fun h => Nat.zero_ne_one (congrArg Fin.val h)
-      have hD01 : D ⟨0, by omega⟩ ⟨1, by omega⟩ = 1 := by simp [D, modularDerivMat]
-      have hD10 : D ⟨1, by omega⟩ ⟨0, by omega⟩ = 0 := by simp [D, modularDerivMat]
-      have hD00 : D ⟨0, by omega⟩ ⟨0, by omega⟩ = 0 := by simp [D, modularDerivMat]
-      have hM01 : M ⟨0, by omega⟩ ⟨1, by omega⟩ = 0 := by simp [M, modularMulMat]
-      have hM10 : M ⟨1, by omega⟩ ⟨0, by omega⟩ = 1 := by simp [M, modularMulMat]
-      have hM00 : M ⟨0, by omega⟩ ⟨0, by omega⟩ = 0 := by simp [M, modularMulMat]
-      have hI01 : (1 : Matrix (Fin p) (Fin p) K) ⟨0, by omega⟩ ⟨1, by omega⟩ = 0 := by
-        simp [hne01]
-      have hI10 : (1 : Matrix (Fin p) (Fin p) K) ⟨1, by omega⟩ ⟨0, by omega⟩ = 0 := by
-        simp [hne01.symm]
-      have hI00 : (1 : Matrix (Fin p) (Fin p) K) ⟨0, by omega⟩ ⟨0, by omega⟩ = 1 := by
-        simp
-      rw [Fin.sum_univ_three] at h01 h10 h00
-      intro i
+      simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.zero_apply, smul_eq_mul, f,
+        Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, D, M,
+        modularDerivMat, modularMulMat] at h01 h10 h00
       fin_cases i
-      · simpa [hf0, hf1, hf2, hD01, hM01, hI01] using h01
-      · simpa [hf0, hf1, hf2, hD10, hM10, hI10] using h10
-      · simpa [hf0, hf1, hf2, hD00, hM00, hI00] using h00
+      · simpa using h01
+      · simpa using h10
+      · simpa using h00
     have hspan : Submodule.span K (Set.range f) = S₃ := by
       congr 1
       ext X
-      simp only [Set.mem_range, Set.mem_insert_iff, Set.mem_singleton_iff]
-      constructor
-      · rintro ⟨i, rfl⟩
-        fin_cases i
-        · exact Or.inl hf0.symm
-        · exact Or.inr (Or.inl hf1.symm)
-        · exact Or.inr (Or.inr hf2.symm)
-      · rintro (rfl | rfl | rfl)
-        · exact ⟨0, hf0⟩
-        · exact ⟨1, hf1⟩
-        · exact ⟨2, hf2⟩
+      simp only [Set.mem_range, Set.mem_insert_iff, Set.mem_singleton_iff, f, Fin.exists_fin_succ,
+        Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_succ, IsEmpty.exists_iff, or_false]
+      exact ⟨fun h => by rcases h with rfl | rfl | rfl <;> simp,
+        fun h => by rcases h with rfl | rfl | rfl <;> simp⟩
     rw [← hspan, finrank_span_eq_card hli, Fintype.card_fin]
   -- Establish step-2 nilpotency and refute any common eigenvector via `[D, M] = 1`.
   have hlcs1 : ∀ Z : L₃, Z ∈ LieModule.lowerCentralSeries K L₃ L₃ 1 →
-      Z.val ∈ Submodule.span K ({(1 : Matrix (Fin p) (Fin p) K)} : Set _) := by
-    intro Z hZ
-    rw [LieModule.lowerCentralSeries_succ, LieModule.lowerCentralSeries_zero,
-      ← LieSubmodule.mem_toSubmodule, LieSubmodule.lieIdeal_oper_eq_linear_span] at hZ
-    refine Submodule.span_induction
-      (p := fun A _ => A.val ∈ Submodule.span K ({(1 : Matrix (Fin p) (Fin p) K)} : Set _))
-      ?_ ?_ ?_ ?_ hZ
-    · rintro _ ⟨A, B, rfl⟩
-      exact hbr_mem (hL₃_eq ▸ A.val.property) (hL₃_eq ▸ B.val.property)
-    · exact zero_mem _
-    · intro A B _ _ hA hB
-      exact add_mem hA hB
-    · intro c A _ hA
-      exact Submodule.smul_mem _ c hA
+      Z.val ∈ Submodule.span K ({(1 : Matrix (Fin p) (Fin p) K)} : Set _) := fun Z hZ => by
+    rw [LieModule.lowerCentralSeries_succ, LieModule.lowerCentralSeries_zero] at hZ
+    exact bracket_top_le_of_forall
+      (fun A B => hbr_mem (hL₃_eq ▸ A.property) (hL₃_eq ▸ B.property)) hZ
   have hlcs2 : LieModule.lowerCentralSeries K L₃ L₃ 2 = ⊥ := by
     rw [LieModule.lowerCentralSeries_succ]
     refine lieIdeal_bracket_eq_bot fun A _ B hB => ?_

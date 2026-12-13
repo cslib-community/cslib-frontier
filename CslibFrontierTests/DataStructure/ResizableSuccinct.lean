@@ -13,10 +13,10 @@ public section
 
 namespace CslibFrontierTests.DataStructure.ResizableSuccinct
 
-open Cslib Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.Probability
+open Cslib Cslib.WordRAM Cslib.WordRAM.AddressSpace Cslib.Probability
 open Cslib.DataStructure
-open Cslib.DataStructure.WordRAM.Resizable
-open Cslib.DataStructure.WordRAM.Resizable.Randomized
+open Cslib.DataStructure.WordRAM.AddressSpace
+open Cslib.DataStructure.WordRAM.AddressSpace.Randomized
 open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -27,17 +27,17 @@ open scoped ENNReal
 # End-to-End Resizable Succinct Dynamic Dictionary Tests
 
 Exercises the ordinary `public import` API of
-`CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct`:
+`CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct` on the three-address-space ABI:
 1. Width-independence (`¬ReadsWidth`) of `initCode`, `subroutineCode`, and `subroutineCodeStandard`.
 2. Concrete 15-operation sequential lifecycle (`0 → 1` creation, two capacity-doubling migrations
    `2 → 4 → 8`, in-place value overwrite, hit and miss queries, in-epoch deletions,
-   capacity-halving migration `8 → 4`, and `1 → 0` singleton collapse) at `(U, V, w, base) =
-   (64, 2 ^ 64, 64, 100)` with full-word `V = 2 ^ w` values and non-zero caller memory below `base`,
-   instantiating `obliviousImpl`, `obliviousImplStandard`, `seq_expected_amortized`,
-   `seq_expected_amortized_standard`, and `ObliviousSequenceImpl.seq_toExecRProgramDist`.
+   capacity-halving migration `8 → 4`, and `1 → 0` singleton collapse) at `(U, V, w) =
+   (64, 2 ^ 64, 64)` with full-word `V = 2 ^ w` values, instantiating `obliviousImpl`,
+   `obliviousImplStandard`, `seq_expected_amortized`, `seq_expected_amortized_standard`, and
+   `ObliviousSequenceImpl.seq_toExecProgramDist`.
 3. `.halt`-rejection soundness check (`Randomized.not_execProgramSteps_halt`) proving that a
-   1-instruction `[.halt mOutTag]` stub cannot satisfy `ExecProgramSteps` on
-   `[.insert k0 42, .query k0]`.
+   1-instruction `[.halt]` stub cannot satisfy `ExecProgramSteps` on `[.query k0]` after
+   `[.insert k0 42]`.
 -/
 
 /-! ### Test 1: Width-independence (`¬ReadsWidth`) -/
@@ -90,21 +90,6 @@ theorem test_lifecycle_capacities :
     (EpochState.run (2 ^ 64) (EpochState.empty 64) lifecycleOps).cap = 0 := by
   decide
 
-/-- Concrete caller state at `base = 100` storing sentinel value `777` at caller address `42 < 100`.
--/
-def testInitState : RData rResize where
-  regs := fun _ => 0
-  mem := fun a => if a = 42 then 777 else 0
-  frontier := 100
-
-theorem testInitState_bounded : testInitState.Bounded 64 := by
-  refine ⟨⟨fun _ => show Fits 64 0 by decide, fun a => ?_⟩,
-    show Fits 64 100 by decide, fun a ha => ?_⟩
-  · dsimp only [testInitState, RData.toData]; split_ifs <;> decide
-  · change (if a = 42 then 777 else 0) = 0
-    have hne : a ≠ 42 := by change 100 ≤ a at ha; omega
-    simp [hne]
-
 private def allInsertsLt {U : ℕ} (V : ℕ) : List (Dynamic.Op U) → Bool
   | [] => true
   | .insert _ v :: tl => decide (v < V) && allInsertsLt V tl
@@ -128,7 +113,7 @@ theorem validHistory_lifecycleOps :
   validHistory_of_allInsertsLt (Dictionary.empty 64) lifecycleOps (by decide)
 
 private theorem fits_succinctPeak_of_le_five {m : ℕ} (hm : m ≤ 5) :
-    Fits 64 (100 + Dynamic.succinctWords 2699 888 64 (2 ^ 64) 64 m) := by
+    Fits 64 (Dynamic.succinctWords 2699 888 64 (2 ^ 64) 64 m) := by
   have hm_cases : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 := by omega
   rcases hm_cases with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
@@ -140,39 +125,44 @@ private def cardsLeFive (st : Dictionary.State 64) : List (Dynamic.Op 64) → Bo
       decide ((Dictionary.dom st').card ≤ 5) &&
       cardsLeFive st' tl
 
-private theorem peakFitsHistory_of_cardsLeFive {s : Dictionary.State 64}
+private theorem peakFitsOpSeq_of_cardsLeFive {s : Dictionary.State 64}
     {ops : List (Dynamic.Op 64)} (h : cardsLeFive s ops = true) :
-    PeakFitsHistory (D := Dynamic.spec 64 (2 ^ 64) 64) 64 100
+    PeakFitsOpSeq (D := Dynamic.spec 64 (2 ^ 64) 64) 64
       (stepSuccinctPeakWords (2 ^ 64) 64) s ops := by
   induction ops generalizing s with
   | nil => trivial
   | cons o tl ih =>
     simp only [cardsLeFive, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨fits_succinctPeak_of_le_five (max_le h.1.1 h.1.2), ih h.2⟩
+    exact ⟨fits_succinctPeak_of_le_five (max_le h.1.1 h.1.2), fun _ _ hstep =>
+      (Prod.mk.inj ((StateTransitionSpec.HasStepFn.step_iff ..).mp hstep)).1 ▸ ih h.2⟩
 
-theorem peakFitsHistory_lifecycleOps :
-    PeakFitsHistory (D := Dynamic.spec 64 (2 ^ 64) 64) 64 100
+theorem peakFitsOpSeq_lifecycleOps :
+    PeakFitsOpSeq (D := Dynamic.spec 64 (2 ^ 64) 64) 64
       (stepSuccinctPeakWords (2 ^ 64) 64) (Dictionary.empty 64) lifecycleOps :=
-  peakFitsHistory_of_cardsLeFive (by decide)
+  peakFitsOpSeq_of_cardsLeFive (by decide)
 
-/-- End-to-end verification of `seq_expected_amortized` and `seq_expected_amortized_standard` across
-`lifecycleOps`, checking caller memory preservation (`t.data.mem 42 = 777`), resting `1 · OPT`
-space, `O(1)` amortized instruction bound, and exact query outputs (`some (2 ^ 64 - 1)`,
-`some 500`, `none`, `none`). -/
+/-- End-to-end verification of `seq_expected_amortized` across `lifecycleOps`, checking `.state`
+boundedness, width `64`, resting `1 · OPT` space, `O(1)` amortized instruction bound (`initSteps =
+68` for initialization and at most `15 * (resizableCharge + 9)` for the 15 operations), and exact
+query outputs (`some (2 ^ 64 - 1)`, `some 500`, `none`, `none`). -/
 theorem test_seq_expected_amortized_lifecycle :
-    let C := obliviousImpl (U := 64) (V := 2 ^ 64) (w := 64) (base := 100)
-      (by decide) (by decide) (by decide) (by decide) le_rfl
-    ∃ (ν₀ : PMF (LatentState (LatentSeed 64) (RData rResize)))
-      (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
+    let C := obliviousImpl (U := 64) (V := 2 ^ 64) (w := 64)
+      (by decide) (by decide) (by decide) le_rfl
+    ∃ (ν₀ : PMF (LatentState (LatentSeed 64) (AddressSpaceStore ThreeAddressSpacePort)))
+      (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64))
+        (AddressSpaceStore ThreeAddressSpacePort)))
       (T_ops : ℝ≥0∞),
-      ExecRCodeDist 64 (initCode 64 (2 ^ 64) 64) testInitState
-        (ν₀.map LatentState.data) initSteps 108 ∧
-      C.Steps lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+      CodeExecStore 64 (subroutineCode 64 (2 ^ 64) 64).initCode C.initStore C.initPeakBound
+        initSteps (ν₀.map LatentState.data) ∧
+      ExecSteps (subroutineCode 64 (2 ^ 64) 64)
+        ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64))
+        (LatentSeed 64) 64 64 64 (epochSpaceBound 64 (2 ^ 64) 64)
+        (epochPeakSpaceBound 64 (2 ^ 64) 64) (addressSpaceEncode 64) (fun _ => 2)
+        addressSpaceDecode [] lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support,
-        t.data.Bounded 64 ∧
-        t.data.frontier ≤ 100 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0 ∧
-        t.data.regs mBase = 100 ∧
-        t.data.mem 42 = 777 ∧
+        (t.data .state).Bounded ∧
+        (t.data .state).width = 64 ∧
+        (t.data .state).frontier ≤ Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0 ∧
         t.transcript =
           [ ⟨.insert k0 100, ()⟩
           , ⟨.insert k1 200, ()⟩
@@ -189,13 +179,12 @@ theorem test_seq_expected_amortized_lifecycle :
           , ⟨.delete k1, ()⟩
           , ⟨.delete k0, ()⟩
           , ⟨.query k0, none⟩ ]) ∧
-      (initSteps : ℝ≥0∞) + T_ops ≤
-        (initSteps : ℝ≥0∞) + ((15 * resizableCharge : ℕ) : ℝ≥0∞) := by
+      T_ops ≤ ((15 * (resizableCharge + 9) : ℕ) : ℝ≥0∞) := by
   intro C
-  obtain ⟨ν₀, ν_final, T_ops, he_init, _, hex, hfin, hcost⟩ :=
-    seq_expected_amortized (U := 64) (V := 2 ^ 64) (w := 64) (base := 100)
-      lifecycleOps (by decide) (by decide) (by decide) (by decide) le_rfl
-      testInitState_bounded rfl (by decide) validHistory_lifecycleOps peakFitsHistory_lifecycleOps
+  obtain ⟨ν₀, ν_final, T_ops, he_init, hex, hfin, hcost⟩ :=
+    seq_expected_amortized (U := 64) (V := 2 ^ 64) (w := 64)
+      lifecycleOps (by decide) (by decide) (by decide) le_rfl
+      (by decide) validHistory_lifecycleOps peakFitsOpSeq_lifecycleOps
   have hcard_fin :
       (Dictionary.dom ((Dynamic.spec 64 (2 ^ 64) 64).run (Dictionary.empty 64) lifecycleOps).1).card
         = 0 := by decide
@@ -207,94 +196,85 @@ theorem test_seq_expected_amortized_lifecycle :
           ⟨.delete k4, ()⟩, ⟨.delete k3, ()⟩, ⟨.delete k2, ()⟩,
           ⟨.delete k1, ()⟩, ⟨.delete k0, ()⟩, ⟨.query k0, none⟩ ] := rfl
   refine ⟨ν₀, ν_final, T_ops, he_init, hex, fun t ht => ?_, hcost⟩
-  obtain ⟨hbdd, ⟨_, hhi, hreg⟩, hmem, htr⟩ := hfin t ht
+  obtain ⟨hbdd, hw_t, hhi, htr⟩ := hfin t ht
   rw [hcard_fin] at hhi
   rw [hrun_out] at htr
-  exact ⟨hbdd, hhi, hreg, hmem 42 (by decide), htr⟩
+  exact ⟨hbdd, hw_t, hhi, htr⟩
 
-/-- Standard-basis (`Basis.standard`) and compiled flat-`RProgram` (`seq_toExecRProgramDist`)
+/-- Standard-basis (`Basis.standard`) and compiled flat-program (`seq_toExecProgramDist`)
 instantiation check on `lifecycleOps`. -/
 theorem test_standard_and_program_lifecycle :
-    let C_std := obliviousImplStandard (U := 64) (V := 2 ^ 64) (w := 64) (base := 100)
-      (by decide) (by decide) (by decide) (by decide) le_rfl
-    (∃ (ν₀ : PMF (LatentState (LatentSeed 64) (RData rResize)))
-       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
+    let S := (Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64)
+    (∃ (ν₀ : PMF (LatentState (LatentSeed 64) (AddressSpaceStore ThreeAddressSpacePort)))
+       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64))
+         (AddressSpaceStore ThreeAddressSpacePort)))
        (T_ops : ℝ≥0∞),
-       C_std.Steps lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops) ∧
-    (∃ (ν₀ : PMF (LatentState (LatentSeed 64) (RData rResize)))
-       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
+       ExecSteps (subroutineCodeStandard 64 (2 ^ 64) 64) S (LatentSeed 64) 64 64 64
+         (epochSpaceBound 64 (2 ^ 64) 64) (epochPeakSpaceBound 64 (2 ^ 64) 64)
+         (addressSpaceEncode 64) (fun _ => 2) addressSpaceDecode [] lifecycleOps
+         (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops) ∧
+    (∃ (ν₀ : PMF (LatentState (LatentSeed 64) (AddressSpaceStore ThreeAddressSpacePort)))
+       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64))
+         (AddressSpaceStore ThreeAddressSpacePort)))
        (T_prog : ℝ≥0∞),
-       C_std.ProgramSteps ((subroutineCodeStandard 64 (2 ^ 64) 64).opProg mOutTag) mOutTag
-         lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog) := by
-  intro C_std
-  have hv_seq :
-      ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64)).ValidOpSeq
-        lifecycleOps :=
+       ExecProgramSteps (resizeMode := .full) S (LatentSeed 64) 64 64 64
+         (epochSpaceBound 64 (2 ^ 64) 64) (epochPeakSpaceBound 64 (2 ^ 64) 64)
+         (addressSpaceEncode 64) (fun _ => 2) addressSpaceDecode
+         (subroutineCodeStandard 64 (2 ^ 64) 64).opProg [] lifecycleOps
+         (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog) := by
+  intro S
+  let C_std := obliviousImplStandard (U := 64) (V := 2 ^ 64) (w := 64)
+    (by decide) (by decide) (by decide) le_rfl
+  have hv_seq : S.ValidOpSeq lifecycleOps :=
     ((Dynamic.spec 64 (2 ^ 64) 64).validOpSeq_iff_validHistory (Dictionary.empty 64)
       lifecycleOps).mpr validHistory_lifecycleOps
-  have hob_fit : ObliviousPeakFits 64 100 C_std.peakSpaceBound [] lifecycleOps :=
+  have hob_fit : ObliviousPeakFits 64 C_std.peakSpaceBound [] lifecycleOps :=
     obliviousPeakFits_of_succinctWords (by decide) (by decide) (by decide) (by decide)
-      validHistory_lifecycleOps peakFitsHistory_lifecycleOps
-  have hfit₀ : Fits 64 (100 + C_std.spaceBound []) := by
-    change Fits 64 (100 + epochSpaceBound 64 (2 ^ 64) 64 [])
-    rw [epochSpaceBound_nil]; decide
-  obtain ⟨ν₀, ν_final, T_ops, _, _, hex, _, _⟩ :=
-    seq_expected_amortized_standard (U := 64) (V := 2 ^ 64) (w := 64) (base := 100)
-      lifecycleOps (by decide) (by decide) (by decide) (by decide) le_rfl
-      testInitState_bounded rfl (by decide) validHistory_lifecycleOps peakFitsHistory_lifecycleOps
-  obtain ⟨ν₀', ν_final', T_prog, _, _, hprog, _, _, _⟩ :=
-    C_std.seq_toExecRProgramDist mOutTag lifecycleOps testInitState_bounded rfl
-      (fun j => Fin.elim0 j) hfit₀ hv_seq hob_fit
+      validHistory_lifecycleOps peakFitsOpSeq_lifecycleOps
+  have hfit₀ : Fits 64 C_std.initPeak := by
+    change Fits 64 (epochSpaceBound 64 (2 ^ 64) 64 [])
+    rw [epochSpaceBound_nil]
+    decide
+  obtain ⟨ν₀, ν_final, T_ops, _, hex, _, _⟩ :=
+    seq_expected_amortized_standard (U := 64) (V := 2 ^ 64) (w := 64)
+      lifecycleOps (by decide) (by decide) (by decide) le_rfl
+      (by decide) validHistory_lifecycleOps peakFitsOpSeq_lifecycleOps
+  obtain ⟨ν₀', ν_final', T_prog, _, hprog, _, _, _⟩ :=
+    C_std.seq_toExecProgramDist lifecycleOps hfit₀ hv_seq hob_fit
   exact ⟨⟨ν₀, ν_final, T_ops, hex⟩, ⟨ν₀', ν_final', T_prog, hprog⟩⟩
 
 /-! ### Test 3: `.halt`-rejection soundness check (`not_execProgramSteps_halt`) -/
 
-/-- Soundness check: a 1-instruction `[.halt mOutTag]` no-op stub cannot satisfy `ExecProgramSteps`
-for `[.query k0]` on any distribution `ν_final` satisfying `Contract` after `[.insert k0 42]`,
-because `prepare` sets `mOutTag := 0` (`resizableDecode` decodes `none`) whereas `Contract`
-requires `some 42`. -/
+/-- Soundness check: a 1-instruction `[.halt]` no-op stub cannot satisfy `ExecProgramSteps` for
+`[.query k0]` on any distribution `ν_final` satisfying `Contract` after `[.insert k0 42]`, because
+the fresh zero-initialized 2-word `.output` bank decodes to `none` whereas `Contract` requires
+`some 42`. -/
 theorem test_halt_stub_rejected
-    (ν : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
-    (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
+    (ν : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64))
+      (AddressSpaceStore ThreeAddressSpacePort)))
+    (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64))
+      (AddressSpaceStore ThreeAddressSpacePort)))
     (T_prog : ℝ≥0∞)
     (ht_tr : ∀ t ∈ ν.support, t.transcript = [⟨.insert k0 42, ()⟩])
     (hcontract :
       ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64)).Contract
         [.insert k0 42, .query k0] (ν_final.map SeqOutcome.transcript)) :
-    ¬ExecProgramSteps (subroutineCode 64 (2 ^ 64) 64)
+    ¬ExecProgramSteps (resizeMode := .full) (B := .exact) (r := rResize)
       ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64))
-      (LatentSeed 64) 64 100 (epochSpaceBound 64 (2 ^ 64) 64) (epochPeakSpaceBound 64 (2 ^ 64) 64)
-      resizableEncode resizableDecode [.halt mOutTag] mOutTag
-      [.insert k0 42] [.query k0] ν ν_final T_prog := by
+      (LatentSeed 64) 64 64 64 (epochSpaceBound 64 (2 ^ 64) 64)
+      (epochPeakSpaceBound 64 (2 ^ 64) 64) (addressSpaceEncode 64) (fun _ => 2)
+      addressSpaceDecode [.halt] [.insert k0 42] [.query k0] ν ν_final T_prog := by
   obtain ⟨t, ht⟩ := ν.support_nonempty
-  apply not_execProgramSteps_halt (out := mOutTag) ht
-  intro a hdec _ _ u hu hpref
-  have ha_none : a = none := by
-    have htag_in : (subroutineCode 64 (2 ^ 64) 64).input mOutTag = true := by
-      simp [subroutineCode, resizableInput, mOutTag]
-    have htag0 : ((subroutineCode 64 (2 ^ 64) 64).prepare resizableEncode (.query k0) t.data).regs
-        mOutTag = 0 := by
-      dsimp only [Cslib.DataStructure.WordRAM.Resizable.SubroutineCode.prepare,
-        Cslib.DataStructure.WordRAM.Resizable.SubroutineCode.prepareRegs]
-      rw [htag_in]
-      simp [resizableEncode,
-        show mOutTag ≠ mTag from mReg_ne (by decide),
-        show mOutTag ≠ mArgU from mReg_ne (by decide)]
-    have hdec' : resizableDecode (.query k0)
-        ((subroutineCode 64 (2 ^ 64) 64).prepare resizableEncode (.query k0) t.data).regs =
-        some none := by
-      unfold resizableDecode decode
-      change (if ((subroutineCode 64 (2 ^ 64) 64).prepare resizableEncode (.query k0) t.data).regs
-          (epochEmb rOutTag) = 0 then some none else _) = some none
-      rw [epochEmb_rOutTag, htag0]; rfl
-    exact Option.some.inj (hdec.symm.trans hdec')
+  apply not_execProgramSteps_halt ht
+  intro a hdec _ u hu hpref
+  have ha_none : a = none := Option.some.inj hdec.symm
   have hv_hist : (Dynamic.spec 64 (2 ^ 64) 64).ValidHistory (Dictionary.empty 64)
       [.insert k0 42, .query k0] :=
     validHistory_of_allInsertsLt (Dictionary.empty 64) [.insert k0 42, .query k0] (by decide)
   rw [(Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec_contract_iff_of_hasStepFn
     (Dictionary.empty 64) hv_hist] at hcontract
   have hu_tr : u.transcript = [⟨.insert k0 42, ()⟩, ⟨.query k0, some 42⟩] :=
-    hcontract u.transcript ((PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩)
+    hcontract u.transcript ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)
   rw [ht_tr t ht, ha_none, hu_tr] at hpref
   obtain ⟨_, heq⟩ := hpref
   injection heq with _ htail

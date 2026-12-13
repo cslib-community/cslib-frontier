@@ -368,7 +368,8 @@ private theorem hit_of_change (C : QuantumSigningForger) {s : Level} {v : Secret
     hitsExpansionInput s v.keySeed v.secretSeed (Xofs.shake256QueryInput o.2) = true := by
   obtain ⟨ws, addr⟩ := o
   have agree := h.replay ws
-  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne agree.1 diff
+  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne
+    (fun y _ => congrArg (fun h => h.read y C.responseBytes) agree.1) diff
   simp only [hx, hitsExpansionInput, Option.any_some, decide_eq_true_eq]
   by_contra! miss
   exact ne (read_eq_of_byteAt_eq fun i _ => agree.2 x miss.1 miss.2 i)
