@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Combinatorics.SimpleGraph.Metric
-public import CslibFrontier.Probability.PMF.Event
 public import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic
+public import Mathlib.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Push
 
 /-!
 # Binary selectors on finite graphs
@@ -42,7 +43,7 @@ extended shortest-walk distance, including infinity for an empty class. Natural 
 lower bounds against every admissible law; `profile` is the infimum of the worst-vertex
 probabilities, with infinity for an empty feasible family.
 
-The proofs also work on infinite graphs at finite class distance; the disconnected zero result
+The proofs also work on infinite graphs at finite class distance; `disconnected_optima`
 requires a nonempty vertex type to express an attained maximum. No BFS running time,
 random-bit cost, statistical estimation or sample-complexity theorem is claimed. The finite
 uniform mixtures specify semantic probability laws, without a machine realization theorem.
@@ -263,7 +264,7 @@ theorem exists_neighborhoodCorrect_boundary_empty (hD : P.classDistance = ⊤) :
       simp [f, P.distanceFrom_eq_zero hv]
     · intro hv
       have hd : P.classDistance ≤ P.distanceFrom P.forcedZero v :=
-      iInf_le (fun b : P.forcedOne => P.distanceFrom P.forcedZero b) ⟨v, hv⟩
+        iInf_le (fun b : P.forcedOne => P.distanceFrom P.forcedZero b) ⟨v, hv⟩
       have : P.distanceFrom P.forcedZero v = ⊤ := top_le_iff.mp (hD ▸ hd)
       simp [f, this]
   refine ⟨f, ?_, ?_⟩
@@ -443,10 +444,8 @@ theorem cover_probability_lower {n : ℕ} (hn : 0 < n) (μ : PMF (V → Bool))
     simpa only [tsum_fintype] using
       (MeasureTheory.measure_iUnion_le (μ := μ.toOuterMeasure) (fun i => {f | E f (w i)}))
   have hsumR : (1 : ℝ) ≤ ∑ i, eventProbability μ E (w i) := by
-    have := ENNReal.toReal_mono
-      (ENNReal.sum_ne_top.mpr fun i _ => Probability.PMF.toOuterMeasure_ne_top μ _) hsum
-    simpa only [eventProbability, ENNReal.toReal_one,
-      ENNReal.toReal_sum (fun i _ => Probability.PMF.toOuterMeasure_ne_top μ _)] using this
+    ennreal_to_real at hsum
+    exact hsum
   by_contra! h
   have hlt : (∑ i, eventProbability μ E (w i)) < ∑ _i : Fin n, 1 / (n : ℝ) :=
     Finset.sum_lt_sum_of_nonempty ⟨⟨0, hn⟩, Finset.mem_univ _⟩ (fun i _ => h i)
@@ -763,12 +762,17 @@ theorem neighborhoodProfile_eq_top {D : ℕ} (hD : P.classDistance = D) (hsmall 
   simp only [neighborhoodProfile, profile, iInf_of_isEmpty, sInf_empty]
 
 /-- The disconnected branch of Theorem 3.2, including empty forced classes. -/
-theorem infinite_profiles [Nonempty V] (hD : P.classDistance = ⊤) :
+theorem infinite_profiles (hD : P.classDistance = ⊤) :
     P.jointProfile = 0 ∧ P.correctProfile = 0 ∧ P.neighborhoodProfile = 0 := by
-  obtain ⟨hj, hc, hn⟩ := P.disconnected_optima hD
-  exact ⟨by simpa only [ENNReal.ofReal_zero, jointProfile] using hj.profile_eq,
-    by simpa only [ENNReal.ofReal_zero, correctProfile] using hc.profile_eq,
-    by simpa only [ENNReal.ofReal_zero, neighborhoodProfile] using hn.profile_eq⟩
+  obtain ⟨f, hnc, hboundary⟩ := P.exists_neighborhoodCorrect_boundary_empty hD
+  have hbad : ∀ v, ¬P.Bad f v := fun v h => h.elim (hboundary v) (fun hn => hn (hnc.correct v))
+  have hprof (C : (V → Bool) → Prop) (hc : C f) (E : (V → Bool) → V → Prop)
+      (he : ∀ v, ¬E f v) : profile C E = 0 := by
+    refine le_antisymm (iInf_le_of_le ⟨PMF.pure f, ?_⟩ (iSup_le fun v => ?_)) zero_le
+    · intro g hg
+      exact (PMF.mem_support_pure_iff _ _).mp hg ▸ hc
+    · simp [eventProbability, PMF.toOuterMeasure_pure_apply, he v]
+  exact ⟨hprof _ trivial _ hbad, hprof _ hnc.correct _ hboundary, hprof _ hnc _ hboundary⟩
 
 end Problem
 end Cslib.ReplicableDecisions

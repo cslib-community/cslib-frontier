@@ -5,10 +5,11 @@ Authors: Christian Reitwiessner
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Probability.ReplicableDecisions.Basic
 import Mathlib.Combinatorics.SimpleGraph.Hasse
-import Mathlib.Tactic
+import Mathlib.Tactic.NormNum
 
 /-!
 # Finite graph-selector regression examples
