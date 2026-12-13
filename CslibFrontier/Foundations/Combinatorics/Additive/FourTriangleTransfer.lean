@@ -14,8 +14,6 @@ import CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
@@ -186,28 +184,26 @@ private theorem pack {H : Type*} [AddCommGroup H] {R : Type*}
     (hh : ∀ a, ∀ i : Fin 3 → E, (∀ v, i v ∈ S) → (∀ v, x v (i v) = x v a) →
       ∀ v, a ∈ B v (i v) → q (i v) = q a →
       d (q (i v)) (v + 1) (x (v + 1) (i v)) ≠ d (q a) (v + 1) (x (v + 1) a))
-    (y : L → Fin 3 → R → H)
-    (ht : ∀ l i j k, y l 0 i + y l 1 j + y l 2 k = 0 → i = j ∧ j = k)
-    (c : E → R) (hc : ∀ i ∈ S, ∀ v, d (q i) v (x v i) = y (q i) v (c i))
+    (y : Fin 3 → R → H)
+    (ht : ∀ i j k, y 0 i + y 1 j + y 2 k = 0 → i = j ∧ j = k)
+    (c : E → R) (hc : ∀ i ∈ S, ∀ v, d (q i) v (x v i) = y v (c i))
     (a : E) (i : Fin 3 → E) (hs : ∀ v, i v ∈ S) (hx : ∀ v, x v (i v) = x v a) :
     ∀ v, i v = a := by
   obtain ⟨hq, he⟩ := hi a i (fun v => hS (hs v)) hx (hl a i hs hx)
-  have h (v) : d (q a) v (x v a) = y (q a) v (c (i v)) := by
+  have h (v) : d (q a) v (x v a) = y v (c (i v)) := by
     rw [← hx v, ← hq v]
     exact hc _ (hs v) v
   have hz := hd a
   rw [h 0, h 1, h 2] at hz
-  obtain ⟨h01, h12⟩ := ht _ _ _ _ hz
+  obtain ⟨h01, h12⟩ := ht _ _ _ hz
   have h0 (v : Fin 3) : c (i v) = c (i 0) := by
-    rcases (show v = 0 ∨ v = 1 ∨ v = 2 by omega) with rfl | rfl | rfl
-    · rfl
-    · exact h01.symm
-    · exact (h01.trans h12).symm
+    fin_cases v
+    exacts [rfl, h01.symm, (h01.trans h12).symm]
   intro v
   apply he v
   intro hm
   apply hh a i hs hx v hm (hq v)
-  rw [hc _ (hs v), hq v, h (v + 1), h0 v, h0 (v + 1)]
+  rw [hc _ (hs v), h (v + 1), h0 v, h0 (v + 1)]
 
 /-- Correcting the third high digit by the sum of parities divided by two removes
 the carry on a zero-sum triple. -/
@@ -289,7 +285,7 @@ private theorem extract {H R : Type*} [AddCommGroup H] [Fintype H] [Fintype R] [
   obtain ⟨U, hu, hn, g, c, hg, hc⟩ := translate S (fun v i => d (q i) v (x v i)) hd y ht
   exact ⟨U, hu, hn, pack x q d hd A B J U (hu.trans hS) hi
     (fun a i h => hl a i (fun v => hu (h v))) (fun a i h => hh a i (fun v => hu (h v)))
-    (fun _ => g) (fun _ => hg) c hc⟩
+    g hg c hc⟩
 
 end
 
@@ -616,12 +612,8 @@ private theorem one_list {Y Z W : Type*} [DecidableEq W] (L : Finset Y)
     refine ⟨S.biUnion f, ?_, fun M hm i hi hp he => hm (mem_biUnion.mpr
       ⟨i, mem_filter.mpr ⟨hi, hp⟩, mem_filter.mpr ⟨mem_univ _, he⟩⟩)⟩
     have ht : #(S.biUnion f) * 2 ^ a ≤ #L * Fintype.card (Seed n) := by
-      refine (Nat.mul_le_mul_right _ card_biUnion_le).trans ?_
-      rw [sum_mul]
-      have hd := sum_le_sum (s := S) (f := fun i => #(f i) * 2 ^ a)
-        (g := fun _ => Fintype.card (Seed n)) fun i hi => hs _ (mem_filter.mp hi).2
-      rw [sum_const, smul_eq_mul] at hd
-      exact hd.trans (Nat.mul_le_mul_right _ (card_filter_le _ _))
+      exact (bound_union S f _ _ (fun i hi => hs _ (mem_filter.mp hi).2)).trans
+        (Nat.mul_le_mul_right _ (card_filter_le _ _))
     refine Nat.le_of_mul_le_mul_right ?_ (show 0 < 2 ^ a from Nat.pow_pos (by decide))
     rw [mul_assoc, mul_comm (Fintype.card _)]
     exact (Nat.mul_le_mul_left 12 ht).trans (by rw [← mul_assoc]; exact Nat.mul_le_mul_right _ hl)
@@ -738,17 +730,17 @@ variable {n a b : ℕ}
 
 /-- On upper bits outside the common prefix, add the carry determined by the
 entire low-digit label to the last color. -/
-private def tag (M : Seed n) (_ha : a ≤ n) (hb : b ≤ n) (q : Fin 3 → Vec 2 n)
+private def tag (M : Seed n) (a : ℕ) (hb : b ≤ n) (q : Fin 3 → Vec 2 n)
     (v : Fin 3) (x : Vec 4 n) : Vec 2 (b - a) := fun j =>
   let i : Fin n := ⟨a + j.val, by omega⟩
   let r (c : Fin 3) := (mix M (q c) i).val
   up (travel M x) i + if v = 2 then ((r 0 + r 1 + r 2) / 2 : ℕ) else 0
 
 /-- Once corrected with the true label, the three tags sum to zero. -/
-private theorem tag_zero (M : Seed n) (ha : a ≤ n) (hb : b ≤ n) (x : Fin 3 → Vec 4 n)
+private theorem tag_zero (M : Seed n) (a : ℕ) (hb : b ≤ n) (x : Fin 3 → Vec 4 n)
     (hx : x 0 + x 1 + x 2 = 0) :
-    tag M ha hb (lo ∘ x) 0 (x 0) + tag M ha hb (lo ∘ x) 1 (x 1) +
-      tag M ha hb (lo ∘ x) 2 (x 2) = 0 := by
+    tag M a hb (lo ∘ x) 0 (x 0) + tag M a hb (lo ∘ x) 1 (x 1) +
+      tag M a hb (lo ∘ x) 2 (x 2) = 0 := by
   have hr (v : Fin 3) (i : Fin n) : (mix M (lo (x v)) i).val = (travel M (x v) i).val % 2 := by
     have h : ∀ z : ZMod 4, (parity z).val = z.val % 2 := by decide
     rw [← h]
@@ -770,7 +762,7 @@ private theorem tag_ne (M : Seed n) (ha : a ≤ n) (hb : b ≤ n) (q : Fin 3 →
     (he : pref ((min_le_left a b).trans ha) (up (travel M x)) =
       pref ((min_le_left a b).trans ha) (up (travel M y)))
     (hne : pref hb (up (travel M x)) ≠ pref hb (up (travel M y))) :
-    tag M ha hb q v x ≠ tag M ha hb q v y := by
+    tag M a hb q v x ≠ tag M a hb q v y := by
   intro ht
   apply hne
   funext i
@@ -883,8 +875,8 @@ private theorem match_of_closed (x : Fin 3 → E → Vec 4 n)
       apply mix_injective (fun s t => ((M s t).val : ZMod 4))
       rw [mix_add, mix_add]
       refine h.trans ?_
-      rw [← hx i, mix_add, mix_add]
-      exact (hx i).trans (mix_zero_sum _ (hx i)).symm
+      funext k
+      simp [mix]
     let w : Fin 3 → U := fun v => if v = 0 then i else if v = 1 then j else k
     obtain ⟨e, hw⟩ := hc (fun v => w v) hs
     have h' := he e (fun v => w v) (fun v => (w v).property) hw
@@ -946,21 +938,21 @@ private theorem isolate (ha : a ≤ n) (hb : b ≤ n)
     exact hh'
   have hhigh : ∀ e, ∀ i : Fin 3 → E, (∀ v, i v ∈ S) → (∀ v, x v (i v) = x v e) →
       ∀ v, e ∈ B v (i v) → label x (i v) = label x e →
-      tag M ha hb (label x (i v)) (v + 1) (x (v + 1) (i v)) ≠
-        tag M ha hb (label x e) (v + 1) (x (v + 1) e) := by
+      tag M a hb (label x (i v)) (v + 1) (x (v + 1) (i v)) ≠
+        tag M a hb (label x e) (v + 1) (x (v + 1) e) := by
     intro e i hiS he v hB hq
     have hne : x (v + 1) (i v) ≠ x (v + 1) e := by
       intro eq
       have heq := triangle_ext (fun w => x w (i v)) (fun w => x w e) (hx _) (hx _) v (he v) eq
       exact (hs v _).2 ((hinj _ _ (congrFun heq)).symm ▸ hB)
     rw [hq]
-    apply tag_ne _ _ _ _ _ _ _ _ ((sep _ (hsT (hiS v)) v).2 _ hB (congrFun hq _) hne)
+    apply tag_ne M ha hb _ _ _ _ _ ((sep _ (hsT (hiS v)) v).2 _ hB (congrFun hq _) hne)
     have hh' := (key (v + 1) _ (hiS v) _ (hiS (v + 1))).2
     unfold f at hh'
     rw [he] at hh'
     exact hh'
-  obtain ⟨U, hu, hr, hu'⟩ := extract x (label x) (tag M ha hb)
-    (fun e => tag_zero M ha hb (fun v => x v e) (hx e))
+  obtain ⟨U, hu, hr, hu'⟩ := extract x (label x) (tag M a hb)
+    (fun e => tag_zero M a hb (fun v => x v e) (hx e))
     A B J S (hsT.trans ht) hi hlow hhigh y hy
   refine ⟨U, hu.trans (hsT.trans ht), combine hn htS ?_, ?_⟩
   · simpa only [Vec, Fintype.card_fun, ZMod.card, Fintype.card_fin] using hr
@@ -1111,11 +1103,13 @@ private theorem shift_flat (σ : Equiv.Perm (Fin t)) (u : Fin t → Vec 4 n) :
   funext i
   simp [shift, blocks]
 
+universe uI
+
 /-- Coordinatewise triangles on a large common orbit of matching indices, partitioned
 into cells by their triangle histograms. The cardinality costs apply also at length zero. -/
-private theorem words {I : Type} [Fintype I] [Nonempty I] (x : Fin 3 → I → Vec 4 n)
+private theorem words {I : Type uI} [Fintype I] [Nonempty I] (x : Fin 3 → I → Vec 4 n)
     (hi : ∀ v, Function.Injective (x v)) (hd : ∀ i, x 0 i + x 1 i + x 2 i = 0) (t : ℕ) :
-    ∃ (E : Type) (_ : Fintype E) (_ : Nonempty E) (_ : DecidableEq E) (u : ℕ)
+    ∃ (E : Type uI) (_ : Fintype E) (_ : Nonempty E) (_ : DecidableEq E) (u : ℕ)
       (W : Family E (t * n) u), Fintype.card I ^ t ≤ (t + 1) ^ Fintype.card I * u ∧
       Fintype.card E ≤ Fintype.card {e : Fin 3 → I // x 0 (e 0) + x 1 (e 1) + x 2 (e 2) = 0} ^ t ∧
       #W.F ≤ (t + 1) ^ Fintype.card {e : Fin 3 → I // x 0 (e 0) + x 1 (e 1) + x 2 (e 2) = 0} := by
@@ -1485,11 +1479,11 @@ end
 
 section
 
-/-- For every word length, choose two digit budgets. The first inequality bounds
-their sum by the average triangle degree up to polynomial loss. For each binary
+/-- For every word length, choose two digit budgets. The first inequality bounds the factor
+`2 ^ (a + b)` by the powered average triangle degree up to polynomial loss. For each binary
 induced matching on the excess upper digits, the second inequality exhibits a
 large induced matching on the remaining coordinates. -/
-public theorem four_transfer {I : Type} [Fintype I] [Nonempty I] {n : ℕ}
+public theorem four_transfer {I : Type*} [Fintype I] {n : ℕ}
     (x : Fin 3 → I → (Fin n → ZMod 4)) (hi : ∀ v, Function.Injective (x v))
     (hd : ∀ i, x 0 i + x 1 i + x 2 i = 0) (t : ℕ) :
     let m := Fintype.card I
@@ -1497,12 +1491,23 @@ public theorem four_transfer {I : Type} [Fintype I] [Nonempty I] {n : ℕ}
     let L := 24 ^ 2 * (t + 1) ^ (6 * T + 3 * m)
     let h := 3 * (t * n)
     ∃ a ≤ h, ∃ b ≤ h, m ^ (3 * t) * 2 ^ (a + b) ≤ L * T ^ (3 * t) ∧
-      ∀ (r : ℕ), 0 < r → ∀ y : Fin 3 → Fin r → (Fin (b - a) → ZMod 2),
+      ∀ (r : ℕ), ∀ y : Fin 3 → Fin r → (Fin (b - a) → ZMod 2),
         (∀ i j k, y 0 i + y 1 j + y 2 k = 0 ↔ i = j ∧ j = k) →
         ∃ s : ℕ, m ^ (3 * t) * r ≤ 2 * L * 2 ^ (a + b) * s ∧
           ∃ z : Fin 3 → Fin s → (Fin (h - a) → ZMod 4) × (Fin (a - b) → ZMod 2),
             ∀ i j k, z 0 i + z 1 j + z 2 k = 0 ↔ i = j ∧ j = k := by
   intro m T L h
+  rcases isEmpty_or_nonempty I with hI | hI
+  · have hm : m = 0 := Fintype.card_eq_zero
+    refine ⟨0, Nat.zero_le _, 0, Nat.zero_le _, ?_, ?_⟩
+    · cases t <;> simp [hm, L, Nat.mul_succ]
+    intro r y hy
+    cases t with
+    | zero =>
+      refine ⟨r, by simp [L]; omega, fun _ _ => 0, fun i j k => ?_⟩
+      exact iff_of_true (by simp) ((hy i j k).mp (funext fun t => Fin.elim0 t))
+    | succ t =>
+      exact ⟨0, by simp [hm, Nat.mul_succ], fun _ i => i.elim0, fun i => i.elim0⟩
   obtain ⟨E, hE, hne, de, u, W, hu, he, hf⟩ := words x hi hd t
   obtain ⟨J, P, hj, hp, hm⟩ := balanced_box W
   obtain ⟨ne, cover, cost⟩ := boxes_cover W
@@ -1528,7 +1533,9 @@ public theorem four_transfer {I : Type} [Fintype I] [Nonempty I] {n : ℕ}
   · refine J.card_le_univ.trans ?_
     rw [Fintype.card_fun, Fintype.card_fin, mul_comm 3 t, pow_mul]
     exact Nat.pow_le_pow_left he 3
-  intro r hr y hy
+  intro r y hy
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · exact ⟨0, by simp, fun _ i => i.elim0, fun i => i.elim0⟩
   have : Nonempty (Fin r) := ⟨⟨0, hr⟩⟩
   obtain ⟨hx, hinj, hc⟩ := box_base W
   obtain ⟨U, _, hs, z, hz⟩ := transfer ha hb (roll W) hx hinj hc (boxes W) cover
