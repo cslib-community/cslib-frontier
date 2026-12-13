@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security
+import CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.NumberTheory.Bertrand
@@ -30,6 +30,10 @@ Exercises:
    `runWith_nrROMVerify_encoded`), applying `DiscreteLog.eufCma_nrNativeROMScheme` to an adaptive
    `IsOraclePPT` word forger, and discharging all parameter hypotheses via Bertrand primes
    (`width n = 2n + 2`, `msgWidth n = n`).
+4. Concrete `(t, q, ε)` reductions and sharpness witnesses (`NybergRueppelSig/Concrete`):
+   `< 1` concrete error surface, finite-control discrete-logarithm transfer on `bertrandPrimeNR`,
+   exact `1 / 8` `0`-query floor on `d23`, exact `3 / 4 ≥ 1 / 2` `1`-query zero-redundancy break
+   over `𝔽₅`, and bounded-order discrete-logarithm guessing via `dlogZeroGuesser`.
 -/
 
 set_option linter.privateModule false
@@ -252,5 +256,85 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrimeNR n)) :
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
     two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
+
+/-! ### Concrete bounds, finite-control transfers, and sharpness witnesses -/
+
+private def d5 : primeFields.Desc := ⟨5, by norm_num⟩
+
+-- Concrete `< 1` regime check: `q = 2, n = 10, w = 12, m = 4, ε_DL = 1 / 256`.
+example : nrConcreteError 2 10 12 4 (1 / 256) < 1 := by
+  refine nrConcreteError_lt_one 2 10 12 4 (1 / 256) ?_ ?_ ?_ <;> norm_num
+
+-- Finite-control EUF-CMA transfer via `ControlProfile` bounds on `bertrandPrimeNR`.
+example {ε_DL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (primeFields.discreteLogGame fun n => PMF.pure (bertrandPrimeNR n))
+      (WithinDiscreteLogControl primeFields) ε_DL)
+    (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => ε_DL n b) :
+    ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
+      (fun n => primeFields.nrNativeROMScheme n (bertrandPrimeNR n) (2 * n + 2) n) :=
+  primeFields.eufCma_nrNativeROMScheme_of_controlWithin hdlog hneg
+    polynomiallyBounded_bertrandPrimeNR
+    (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
+    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
+    two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
+
+-- Concrete `0`-query `2 ^ -width` floor on `d23` (`width = 3`, `msgWidth = 2`, exact `1 / 8`).
+example (n : ℕ) :
+    Game.succProbability (wordEufCmaGame (encBitString 3)
+        (schnorrGroups.nrNativeROMScheme n d23 3 2) (nrZeroQueryForger 2)) =
+      (1 : ℝ≥0) / 8 := by
+  rw [schnorrGroups.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger
+    n 3 2 d23 (by decide)]
+  norm_num
+
+-- Concrete `1`-query zero-redundancy break on `𝔽₅` (`width = 2`, `msgWidth = 2`, exact `3 / 4`).
+example (n : ℕ) :
+    Game.succProbability (wordEufCmaGame (encBitString 2)
+        (primeFields.nrNativeROMScheme n d5 2 2) (primeFields.nrZeroPointRecoveryForger 2 2 d5)) =
+        (3 : ℝ≥0) / 4 ∧
+      (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
+        (primeFields.nrNativeROMScheme n d5 2 2)
+        (primeFields.nrZeroPointRecoveryForger 2 2 d5)) := by
+  refine ⟨?_, ?_⟩
+  · rw [primeFields.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger
+      n 2 2 d5 (by decide) (by decide) (by decide)]
+    norm_num [d5, primeFields]
+  · exact primeFields.not_eufCma_nrNativeROMScheme_of_zeroRedundancy n 2 d5 (by decide)
+      (by decide) (by decide)
+
+-- Concrete bounded-order discrete-logarithm lower bound on `d23` (`1 / 11`).
+example (n : ℕ) :
+    (11 : ℝ≥0)⁻¹ ≤
+      Game.succProbability (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
+        schnorrGroups.dlogZeroGuesser n) :=
+  schnorrGroups.inv_le_succProbability_discreteLogGame_zeroGuesser _ fun d hd => by
+    simp only [PMF.mem_support_pure_iff] at hd
+    subst hd
+    decide
+
+-- Concrete runtime, uniform strict-PPT, and `WithinDiscreteLogControl` endpoints on
+-- `bertrandPrimeNR`.
+example {k : ℕ} {Control : Type} [Finite Control]
+    (machine : Turing.MultiTapePTM k Bool Control Bool) (clock queryBound pkLen : ℕ) :
+    (∃ C D : ℕ, ∀ c q p : ℕ,
+        ComputesInTimeOn primeFields.encDiscreteLogInput encBits
+          (fun (n, d, pk) =>
+            C * (n + (primeFields.encDesc d).length + pk.length + c + q + p + 1) ^ D)
+          (fun (n, d, pk) => primeFields.nrConcreteForkingAdversary machine
+            (fun n => 2 * n + 2) (fun n => n) c q p n (d, pk))) ∧
+      IsPPTOn primeFields.encDiscreteLogInput encBits
+        (fun input => primeFields.nrConcreteForkingAdversary machine (fun n => 2 * n + 2)
+          (fun n => n) clock queryBound pkLen input.1 input.2) ∧
+      (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, primeFields.WithinDiscreteLogControl n B
+          (primeFields.nrConcreteForkingAdversary machine (fun n => 2 * n + 2) (fun n => n)
+            clock queryBound pkLen)) := by
+  have hw : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary := by fun_prop
+  have hm : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary := by fun_prop
+  exact ⟨primeFields.exists_computesInTimeOn_nrConcreteForkingAdversary machine hw hm,
+    primeFields.isPPTOn_nrConcreteForkingAdversary machine hw hm clock queryBound pkLen,
+    primeFields.exists_withinDiscreteLogControl_nrConcreteForkingAdversary machine hw hm
+      clock queryBound pkLen⟩
 
 end CslibFrontierTests.Crypto.NybergRueppelSigSecurity
