@@ -7,7 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.OfTuring
+public import CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import Cslib.Computability.Encoding.Basic
+import CslibFrontier.Computability.WordRAM.OfTuring
 
 /-!
 # Additive programs over the exact WordRAM basis
@@ -18,21 +21,24 @@ execution therefore transfers with its final registers and memory intact.
 
 ## Main definitions
 
-* `Op.additiveToExact` and `Code.additiveToExact` translate operations and structured programs.
+* `Code.additiveToExact` translates a structured program to the exact basis.
 
 ## Main results
 
 * `ExecWithin.additiveToExact` preserves the output state at a factor-three cost.
-* `Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool_code` gives a fixed
-  exact-basis program for a polynomial-time Boolean function on encoded inputs.
+* `Code.additiveToExact_not_readsWidth` proves that the translated block never reads the width.
+* `Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool_code` gives an exact-basis
+  block and output register for a polynomial-time Boolean function.
+* `Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool` appends a halt instruction
+  to obtain a flat program.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM
 
 /-- Translate an additive instruction, guarding truncated subtraction. -/
-def Op.additiveToExact {r : ℕ} : Op .additive r → Code .exact r
+private def Op.additiveToExact {r : ℕ} : Op .additive r → Code .exact r
   | .const d v => .op (.const d v)
   | .copy d s => .op (.copy d s)
   | .load d a => .op (.load d a)
@@ -148,7 +154,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool_
     ∃ (r : ℕ) (c : Code .exact r) (out : Fin r) (T D : ℕ → ℕ),
       ¬c.ReadsWidth ∧ PolynomiallyBounded T ∧ PolynomiallyBounded D ∧ (∀ n, n ≤ D n) ∧
       ∀ a w, D (encIn a).length < 2 ^ w →
-        ∃ y, ExecWithin w c (Data.init ((encIn a).map Bool.toNat)) y (T (encIn a).length - 1) ∧
+        ∃ y, ExecWithin w c (Data.init ((encIn a).map Bool.toNat)) y (T (encIn a).length) ∧
           y.regs out = (f a).toNat := by
   open OfTuring in
   obtain ⟨t, _, hT, -, K, Q, _, tm, htm⟩ := h
@@ -175,11 +181,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool_
       omega
     obtain ⟨y, he, hy⟩ :=
       exec_simCode (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hbound hlen
-    refine ⟨y, he.additiveToExact.mono ?_, ?_⟩
-    · have hsim : 0 < simTime K m (t (encIn a).length) := by simp [simTime]
-      change 3 * (simTime K m (t (encIn a).length) - 1) ≤ 3 * simTime K m (t (encIn a).length) - 1
-      omega
-    · simpa only [hout, Cslib.Encoding.encBool_apply, Cslib.BitString.lsbValue_singleton] using hy
+    refine ⟨y, he.additiveToExact.mono (Nat.mul_le_mul_left 3 (Nat.sub_le _ 1)), ?_⟩
+    simpa only [hout, Cslib.Encoding.encBool_apply, Cslib.BitString.lsbValue_singleton] using hy
 
 /-- One exact-basis program computes a polynomial-time Boolean function on its encoded input.
 The running time and the quantity that must fit in a word are polynomially bounded. -/
@@ -195,7 +198,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool
   refine ⟨r, c.program out, fun n => T n + 1, D, hT.add (.const 1), hD, ?_⟩
   intro a w hDfit
   obtain ⟨y, ⟨n, hn, hx⟩, hy⟩ := he a w hDfit
-  exact ⟨n + 1, (Nat.add_le_add_right hn 1).trans (Nat.add_le_add_right (Nat.sub_le _ _) _),
+  exact ⟨n + 1, Nat.add_le_add_right hn 1,
     by simpa only [State.init, hy] using hx.executes out⟩
 
 end Cslib.WordRAM
