@@ -108,7 +108,8 @@ theorem unaryLengthLanguage_mem_NPWithOracle (B : Set (List Bool)) :
   refine mem_NPWithOracle.2 ⟨Polynomial.X,
     fun xu : List Bool × List Bool => xu.1.all id && decide (xu.2 ∈ B),
     computableInPolyTimeWithOracle_all_and_mem B, fun x => ?_⟩
-  · simp only [unaryLengthLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
+  · simp only [unaryLengthLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply,
+      Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
     exact ⟨fun ⟨hall, w, hw, hlen⟩ => ⟨w, hlen, hall, hw⟩,
       fun ⟨w, hlen, hall, hw⟩ => ⟨hall, w, hw, hlen⟩⟩
 

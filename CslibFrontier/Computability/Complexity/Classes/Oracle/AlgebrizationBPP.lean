@@ -96,7 +96,8 @@ theorem unaryIntersectionLanguage_mem_NPWithOracle (A : Set (List Bool)) :
   refine mem_NPWithOracle.2 ⟨Polynomial.X, _,
     ((hquery false).prod (hquery true)).map ComputableInPolyTime.bool_and,
     fun x => ?_⟩
-  simp only [unaryIntersectionLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
+  simp only [unaryIntersectionLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply,
+    Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
   exact ⟨fun ⟨hall, u, hu, h0, h1⟩ => ⟨u, hu, ⟨hall, h0⟩, hall, h1⟩,
     fun ⟨u, hu, ⟨hall, h0⟩, _, h1⟩ => ⟨hall, u, hu, h0, h1⟩⟩
 

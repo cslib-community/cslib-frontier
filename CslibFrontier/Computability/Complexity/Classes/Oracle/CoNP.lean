@@ -237,7 +237,8 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
   obtain ⟨n, hn⟩ := hb (candidate, p)
   apply hn
   have hspec := hV (List.replicate n true)
-  simp only [Set.mem_compl_iff, replicate_mem_unaryLengthLanguage, encBits_apply, List.length_replicate] at hspec
+  simp only [Set.mem_compl_iff, replicate_mem_unaryLengthLanguage, encBits_apply,
+    List.length_replicate] at hspec
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcandidate (List.replicate n true, w)]
 
