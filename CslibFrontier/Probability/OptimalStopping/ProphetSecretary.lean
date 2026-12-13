@@ -196,7 +196,8 @@ private theorem one_sub_exp_neg_one_le_integral_prod {ι : Type*} (U : Finset ι
       ring
     rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
       (Continuous.intervalIntegrable (by fun_prop) 0 1)]
-    simp; ring
+    simp
+    ring
   rw [← hint_exp]
   refine intervalIntegral.integral_mono_on (by norm_num)
     (Continuous.intervalIntegrable (by fun_prop) 0 1)
@@ -205,7 +206,8 @@ private theorem one_sub_exp_neg_one_le_integral_prod {ι : Type*} (U : Finset ι
   have ht1 : t ≤ 1 := ht.2
   have h1 : Real.exp (-t) ≤ (∏ j ∈ U, r j) ^ t := by
     calc Real.exp (-t) = (Real.exp (-1)) ^ t := by
-          rw [← Real.exp_mul]; ring_nf
+          rw [← Real.exp_mul]
+          ring_nf
       _ ≤ (∏ j ∈ U, r j) ^ t := Real.rpow_le_rpow (Real.exp_pos _).le hprod ht0
   have h2 : (∏ j ∈ U, r j) ^ t = ∏ j ∈ U, (r j) ^ t :=
     (Real.finsetProd_rpow U r (fun j hj => (hr0 j hj).le) t).symm
@@ -425,8 +427,8 @@ private theorem sum_before_prod_mul_accept {n : ℕ} (q r : Fin n → ℝ≥0∞
     | succ m ih =>
       intro f g hfg
       rw [Fin.sum_univ_succ, Fin.prod_univ_succ]
-      have h0 : (Finset.univ.filter fun j : Fin (m + 1) => j < 0) = ∅ := by
-        ext j; simp
+      have h0 : (Finset.univ.filter fun j : Fin (m + 1) => j < 0) = ∅ :=
+        Finset.filter_eq_empty_iff.mpr fun j _ => Fin.not_lt_zero j
       rw [h0, Finset.prod_empty, one_mul]
       have hrest :
           ∑ k : Fin m, (∏ j ∈ Finset.univ.filter (fun j : Fin (m + 1) => j < k.succ), g j) *
@@ -459,7 +461,8 @@ theorem tieExpectedReward_ofFn_comp_perm {n : ℕ} (μ : Fin n → PMF ℝ≥0)
   set q : Fin n → ℝ≥0∞ := fun i => (withCoin coin (μ i)).toOuterMeasure {o | tieAccept τ o = true}
   set r : Fin n → ℝ≥0∞ := fun i => (withCoin coin (μ i)).toOuterMeasure {o | tieAccept τ o = false}
   have hqr (i : Fin n) : q i + r i = 1 := by
-    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by ext o; simp
+    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ :=
+      Set.ext fun o => by simp
     simpa only [q, r, hcompl] using
       toOuterMeasure_add_compl_ennreal (withCoin coin (μ i)) {o | tieAccept τ o = true}
   rw [tsum_tiePayoff_list]
@@ -467,8 +470,7 @@ theorem tieExpectedReward_ofFn_comp_perm {n : ℕ} (μ : Fin n → PMF ℝ≥0)
   rw [Fintype.sum_equiv eFin _ (fun k : Fin n =>
     (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) *
       ((τ : ℝ≥0∞) * q (σ k) + ∑' x, μ (σ k) x * ((x - τ : ℝ≥0) : ℝ≥0∞))) (fun k => by
-        have hget : (List.ofFn (μ ∘ σ))[k.val] = μ (σ (eFin k)) := by
-          rw [List.getElem_ofFn]; rfl
+        have hget : (List.ofFn (μ ∘ σ))[k.val] = μ (σ (eFin k)) := List.getElem_ofFn _
         rw [hget, tsum_withCoin_mul_ite_tieAccept]
         congr 1
         refine Finset.prod_bij (fun m _ => eFin m)
@@ -476,7 +478,9 @@ theorem tieExpectedReward_ofFn_comp_perm {n : ℕ} (μ : Fin n → PMF ℝ≥0)
           (fun _ _ _ _ h => eFin.injective h)
           (fun m hm => ⟨eFin.symm m, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
             (Finset.mem_filter.mp hm).2⟩, eFin.apply_symm_apply m⟩)
-          fun m _ => by rw [List.getElem_ofFn]; rfl)]
+          fun m _ => congrArg
+            (fun x => (withCoin coin x).toOuterMeasure {o | tieAccept τ o = false})
+            (List.getElem_ofFn _))]
   simp_rw [mul_add, Finset.sum_add_distrib]
   congr 1
   · rw [show ∑ k : Fin n,

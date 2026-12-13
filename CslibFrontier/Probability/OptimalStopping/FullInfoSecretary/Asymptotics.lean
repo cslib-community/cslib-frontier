@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
-import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Monotonicity
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.Exponential
@@ -24,8 +23,7 @@ import Mathlib.Topology.Order.IntermediateValue
 
 Defines the threshold constant `gmC ≈ 0.804352…`, the limiting win-probability integral
 `gmLimIntegral`, and the Gilbert–Mosteller constant `gilbertMostellerConst = gmLimIntegral gmC`,
-and proves `tendsto_gmValue_zero` (`gmValue n 0 → gilbertMostellerConst`) as well as the global
-lower bound `gilbertMostellerConst ≤ gmValue n 0` for all `n ≥ 1`.
+and proves `tendsto_gmValue_zero` (`gmValue n 0 → gilbertMostellerConst`).
 
 ## Main definitions
 
@@ -41,8 +39,6 @@ lower bound `gilbertMostellerConst ≤ gmValue n 0` for all `n ≥ 1`.
 
 * `Cslib.Probability.OptimalStopping.FullInfoSecretary.tendsto_gmValue_zero`:
   `Tendsto (fun n => gmValue n 0) atTop (nhds gilbertMostellerConst)`.
-* `Cslib.Probability.OptimalStopping.FullInfoSecretary.gilbertMostellerConst_le_gmValue_zero`:
-  `gilbertMostellerConst ≤ gmValue n 0` for every `n ≥ 1`.
 -/
 
 public section
@@ -89,7 +85,7 @@ private theorem integral_zero_one_poly_bracket {f : ℝ → ℝ}
 
 /-- The singularity-free integrand `∫_{u=0}^1 c · e^{c x u} du`, which equals `(e^{c x} - 1) / x`
 for `x ≠ 0` and `c` at `x = 0`. -/
-noncomputable def gmIntegrand (c x : ℝ) : ℝ :=
+private noncomputable def gmIntegrand (c x : ℝ) : ℝ :=
   ∫ u in (0 : ℝ)..1, c * Real.exp (c * x * u)
 
 private theorem gmIntegrand_eq_div {c x : ℝ} (hx : x ≠ 0) :
@@ -155,8 +151,8 @@ private theorem gmSeries_continuous : Continuous gmSeries := by
   fun_prop
 
 /-- Pointwise Taylor bracket for `gmIntegrand c x` on `[0, 1]`. -/
-theorem gmIntegrand_bounds {c x : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (hx : x ∈ Set.Icc (0 : ℝ) 1)
-    {N : ℕ} (hN : 1 ≤ N) :
+private theorem gmIntegrand_bounds {c x : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1)
+    (hx : x ∈ Set.Icc (0 : ℝ) 1) {N : ℕ} (hN : 1 ≤ N) :
     (∑ m ∈ Finset.range N, c ^ (m + 1) / ((m + 1).factorial : ℝ) * x ^ m) ≤ gmIntegrand c x ∧
     gmIntegrand c x ≤
       (∑ m ∈ Finset.range N, c ^ (m + 1) / ((m + 1).factorial : ℝ) * x ^ m) +
@@ -360,7 +356,8 @@ theorem gmKernel_nonneg (d v t : ℝ) : 0 ≤ gmKernel d v t := by
   split_ifs
   exacts [(Real.exp_pos _).le, le_rfl]
 
-theorem gmKernel_le_one {d : ℝ} (hd : 0 ≤ d) {v t : ℝ} (hv : 0 ≤ v) (_ht : 0 ≤ t) :
+/-- The kernel `gmKernel d v t` is at most `1` whenever `0 ≤ d` and `0 ≤ v`. -/
+theorem gmKernel_le_one {d : ℝ} (hd : 0 ≤ d) {v t : ℝ} (hv : 0 ≤ v) :
     gmKernel d v t ≤ 1 := by
   unfold gmKernel
   split_ifs with h
@@ -408,15 +405,17 @@ private theorem gmInner_intervalIntegrable_on {d a b : ℝ} (hd : 0 ≤ d)
     IntervalIntegrable (gmInner d) volume a b :=
   ((gmInner_anti_v hd).mono (Set.uIcc_subset_Icc ha hb)).intervalIntegrable
 
+/-- Interval integrability of the inner integral `gmInner d` on `[0, 1]` for `0 ≤ d`. -/
 theorem gmInner_intervalIntegrable {d : ℝ} (hd : 0 ≤ d) :
     IntervalIntegrable (gmInner d) volume 0 1 :=
   gmInner_intervalIntegrable_on hd ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩
 
+/-- Pointwise `[0, 1]` bounds for `gmInner d v` when `0 ≤ d` and `0 ≤ v`. -/
 theorem gmInner_bounds {d : ℝ} (hd : 0 ≤ d) {v : ℝ} (hv : 0 ≤ v) :
     0 ≤ gmInner d v ∧ gmInner d v ≤ 1 :=
   ⟨intervalIntegral.integral_nonneg zero_le_one fun _ _ => gmKernel_nonneg d v _,
     (intervalIntegral.integral_mono_on zero_le_one (gmKernel_intervalIntegrable_t hd hv)
-      intervalIntegrable_const fun t ht => gmKernel_le_one hd hv ht.1).trans_eq (by simp)⟩
+      intervalIntegrable_const fun _ _ => gmKernel_le_one hd hv).trans_eq (by simp)⟩
 
 /-- Monotone right-Riemann sum bracket on `[0, 1]` for an antitone function bounded in `[0, 1]`. -/
 private theorem antitone_riemann_bounds {f : ℝ → ℝ} (hf : AntitoneOn f (Set.Icc 0 1))
@@ -455,13 +454,13 @@ private theorem antitone_riemann_bounds {f : ℝ → ℝ} (hf : AntitoneOn f (Se
 
 /-- The exponential double sum appearing when replacing `t_k` by `exp (-d / k)` in the exact
 formula for `gmValue n 0`. -/
-noncomputable def gmExpSum (d : ℝ) (n : ℕ) : ℝ :=
+private noncomputable def gmExpSum (d : ℝ) (n : ℕ) : ℝ :=
   (1 / (n : ℝ)) *
     ∑ k ∈ Finset.Icc 1 (n - 1),
       ∑ j ∈ Finset.Icc 1 k, Real.exp (-d * ((n - j : ℕ) : ℝ) / (k : ℝ)) / ((n - j : ℕ) : ℝ)
 
 /-- Summation-order swap rewriting `gmExpSum d n` as an outer Riemann sum over `m = n - j`. -/
-theorem gmExpSum_eq_swapped (d : ℝ) {n : ℕ} (hn : 2 ≤ n) :
+private theorem gmExpSum_eq_swapped (d : ℝ) {n : ℕ} (hn : 2 ≤ n) :
     gmExpSum d n =
       (1 / (n : ℝ)) *
         ∑ m ∈ Finset.Icc 1 (n - 1),
@@ -480,10 +479,12 @@ theorem gmExpSum_eq_swapped (d : ℝ) {n : ℕ} (hn : 2 ≤ n) :
       (⟨n - p.2, n - p.1⟩ : Σ _ : ℕ, ℕ) ∈ (Finset.Icc 1 (n - 1)).sigma (Finset.Icc 1) := by
     simp only [Finset.mem_sigma, Finset.mem_Icc] at hp ⊢
     omega
-  have hinv (p : Σ _ : ℕ, ℕ) (hp : p ∈ (Finset.Icc 1 (n - 1)).sigma (Finset.Icc 1)) :
+  have hinv : ∀ p ∈ (Finset.Icc 1 (n - 1)).sigma (Finset.Icc 1),
       (⟨n - (n - p.1), n - (n - p.2)⟩ : Σ _ : ℕ, ℕ) = p := by
+    rintro ⟨k, j⟩ hp
     simp only [Finset.mem_sigma, Finset.mem_Icc] at hp
-    exact Sigma.ext (by dsimp; omega) (heq_of_eq (by dsimp; omega))
+    exact Sigma.ext (Nat.sub_sub_self (show k ≤ n by omega))
+      (heq_of_eq (Nat.sub_sub_self (show j ≤ n by omega)))
   refine Finset.sum_nbij' (fun p : Σ _ : ℕ, ℕ => (⟨n - p.2, n - p.1⟩ : Σ _ : ℕ, ℕ))
     (fun q => ⟨n - q.2, n - q.1⟩) hmem hmem hinv hinv fun ⟨k, j⟩ hp => ?_
   simp only [Finset.mem_sigma, Finset.mem_Icc] at hp
@@ -507,7 +508,7 @@ private theorem gmExpSum_bounds {d : ℝ} (hd : 0 ≤ d) {n : ℕ} (hn : 2 ≤ n
   have hinner_bd (m : ℕ) (hm : m ∈ Finset.Icc 1 (n - 1)) :=
     antitone_riemann_bounds (gmKernel_anti_t hd (by positivity : 0 ≤ (m : ℝ) / (n : ℝ)))
       (fun t _ => gmKernel_nonneg d _ t)
-      (fun t ht => gmKernel_le_one hd (by positivity) ht.1) (Finset.mem_Icc.mp hm).1
+      (fun _ _ => gmKernel_le_one hd (by positivity)) (Finset.mem_Icc.mp hm).1
   have houter := antitone_riemann_bounds (gmInner_anti_v hd)
     (fun _ hv => (gmInner_bounds hd hv.1).1) (fun _ hv => (gmInner_bounds hd hv.1).2)
     (m := n) (by omega)
@@ -540,7 +541,7 @@ private theorem gmExpSum_bounds {d : ℝ} (hd : 0 ≤ d) {n : ℕ} (hn : 2 ≤ n
     linarith [houter.2, mul_nonneg hinv_nn hg1.1]
 
 /-- Convergence of the exponential sum `gmExpSum d n` to `gmLimIntegral d`. -/
-theorem tendsto_gmExpSum {d : ℝ} (hd : 0 ≤ d) :
+private theorem tendsto_gmExpSum {d : ℝ} (hd : 0 ≤ d) :
     Tendsto (gmExpSum d) atTop (nhds (gmLimIntegral d)) := by
   have hlog : Tendsto (fun n : ℕ => (3 + Real.log (n : ℝ)) / (n : ℝ)) atTop (nhds 0) := by
     have h1 : Tendsto (fun n : ℕ => (3 : ℝ) / (n : ℝ)) atTop (nhds 0) :=
@@ -553,11 +554,14 @@ theorem tendsto_gmExpSum {d : ℝ} (hd : 0 ≤ d) :
     (g := fun n : ℕ => gmLimIntegral d - (3 + Real.log (n : ℝ)) / (n : ℝ))
     (h := fun _ => gmLimIntegral d)
     (by simpa using tendsto_const_nhds.sub hlog) tendsto_const_nhds
-    (by filter_upwards [eventually_ge_atTop 2] with n hn; exact (gmExpSum_bounds hd hn).1)
-    (by filter_upwards [eventually_ge_atTop 2] with n hn; exact (gmExpSum_bounds hd hn).2)
+    (by filter_upwards [eventually_ge_atTop 2] with n hn
+        exact (gmExpSum_bounds hd hn).1)
+    (by filter_upwards [eventually_ge_atTop 2] with n hn
+        exact (gmExpSum_bounds hd hn).2)
 
 /-- Lipschitz-type bound on `[0, 1 - √(c₂ - c₁)]` for `gmLimIntegral c₁ - gmLimIntegral c₂`. -/
-theorem gmInner_sub_le_delta {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (hlt : c₁ < c₂) (hdiff : c₂ - c₁ ≤ 1) :
+private theorem gmInner_sub_le_delta {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (hlt : c₁ < c₂)
+    (hdiff : c₂ - c₁ ≤ 1) :
     let δ := Real.sqrt (c₂ - c₁)
     (∫ v in (0 : ℝ)..(1 - δ), gmInner c₁ v) - (∫ v in (0 : ℝ)..(1 - δ), gmInner c₂ v) ≤ δ := by
   intro δ
@@ -607,21 +611,25 @@ theorem gmInner_sub_le_delta {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (hlt : c₁ 
         rw [← hδ_sq]
         field_simp [hδ_pos.ne']
 
+/-- Antitonicity of `gmLimIntegral` for non-negative parameters. -/
+theorem gmLimIntegral_anti {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (h12 : c₁ ≤ c₂) :
+    gmLimIntegral c₂ ≤ gmLimIntegral c₁ :=
+  intervalIntegral.integral_mono_on zero_le_one
+    (gmInner_intervalIntegrable (hc₁.trans h12)) (gmInner_intervalIntegrable hc₁) fun v hv =>
+    intervalIntegral.integral_mono_on zero_le_one
+      (gmKernel_intervalIntegrable_t (hc₁.trans h12) hv.1)
+      (gmKernel_intervalIntegrable_t hc₁ hv.1) fun _ _ => by
+        split_ifs
+        · exact Real.exp_le_exp.mpr (div_le_div_of_nonneg_right (by nlinarith [hv.1]) (by linarith))
+        · exact le_rfl
+
 private theorem gmLimIntegral_sub_le {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (hle : c₁ ≤ c₂)
     (hdiff : c₂ - c₁ ≤ 1) :
     0 ≤ gmLimIntegral c₁ - gmLimIntegral c₂ ∧
       gmLimIntegral c₁ - gmLimIntegral c₂ ≤ 2 * Real.sqrt (c₂ - c₁) := by
   have hc₂ : 0 ≤ c₂ := hc₁.trans hle
-  have hmono_i (v : ℝ) (hv : 0 ≤ v) : gmInner c₂ v ≤ gmInner c₁ v :=
-    intervalIntegral.integral_mono_on zero_le_one (gmKernel_intervalIntegrable_t hc₂ hv)
-      (gmKernel_intervalIntegrable_t hc₁ hv) fun t ht => by
-        unfold gmKernel
-        split_ifs with h
-        · exact Real.exp_le_exp.mpr (div_le_div_of_nonneg_right (by nlinarith [ht.1]) (by linarith))
-        · exact le_rfl
   constructor
-  · exact sub_nonneg.mpr (intervalIntegral.integral_mono_on zero_le_one
-      (gmInner_intervalIntegrable hc₂) (gmInner_intervalIntegrable hc₁) fun v hv => hmono_i v hv.1)
+  · exact sub_nonneg.mpr (gmLimIntegral_anti hc₁ hle)
   · rcases eq_or_lt_of_le hle with rfl | hlt
     · simp
     · set δ : ℝ := Real.sqrt (c₂ - c₁)
@@ -645,13 +653,8 @@ private theorem gmLimIntegral_sub_le {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (hle
           (gmInner_bounds hc₂ (by linarith [hv.1])).1
       linarith [gmInner_sub_le_delta hc₁ hlt hdiff]
 
-/-- Antitonicity of `gmLimIntegral` for nearby non-negative parameters. -/
-theorem gmLimIntegral_anti {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (h12 : c₁ ≤ c₂) (hdiff : c₂ - c₁ ≤ 1) :
-    gmLimIntegral c₂ ≤ gmLimIntegral c₁ :=
-  sub_nonneg.mp (gmLimIntegral_sub_le hc₁ h12 hdiff).1
-
 /-- Eventual lower bound `gilbertMostellerConst - ε < gmValue n 0` for `ε > 0`. -/
-theorem eventually_gilbertMostellerConst_sub_lt_gmValue {ε : ℝ} (hε : 0 < ε) :
+private theorem eventually_gilbertMostellerConst_sub_lt_gmValue {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, gilbertMostellerConst - ε < gmValue n 0 := by
   obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp (tendsto_gmExpSum gmC_pos.le) ε hε
   filter_upwards [eventually_ge_atTop (max N 1)] with n hn
@@ -673,7 +676,7 @@ theorem eventually_gilbertMostellerConst_sub_lt_gmValue {ε : ℝ} (hε : 0 < ε
   linarith [hdist.1]
 
 /-- Finite-cutoff head bound in `gmValue n 0` for `k < K < n`. -/
-theorem gmValue_head_sum_le {K n : ℕ} (hK : K < n) :
+private theorem gmValue_head_sum_le {K n : ℕ} (hK : K < n) :
     (1 / (n : ℝ)) *
         ∑ k ∈ (Finset.Icc 1 (n - 1)).filter (· < K),
           ∑ j ∈ Finset.Icc 1 k, gmThreshold k ^ (n - j) / ((n - j : ℕ) : ℝ) ≤
@@ -762,13 +765,5 @@ theorem tendsto_gmValue_zero :
     rw [Real.dist_eq, abs_lt]
     obtain ⟨h1, h2⟩ := hN n hn
     exact ⟨by linarith, by linarith⟩⟩
-
-/-- For every `n ≥ 1`, the optimal full-information win probability is at least
-`gilbertMostellerConst`. -/
-theorem gilbertMostellerConst_le_gmValue_zero {n : ℕ} (hn : 1 ≤ n) :
-    gilbertMostellerConst ≤ gmValue n 0 := by
-  refine le_of_tendsto tendsto_gmValue_zero ?_
-  filter_upwards [eventually_ge_atTop n] with m hm
-  exact gmValue_zero_antitoneOn hn (hn.trans hm) hm
 
 end Cslib.Probability.OptimalStopping.FullInfoSecretary

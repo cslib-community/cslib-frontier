@@ -74,15 +74,11 @@ private theorem integral_exp_div_one_add (c a b : ℝ) :
   rw [← intervalIntegral.integral_comp_add_right (fun u : ℝ => Real.exp (-c * u) / u) (1 : ℝ),
     ← intervalIntegral.integral_const_mul]
   refine intervalIntegral.integral_congr fun w _ => ?_
-  rw [mul_div_assoc', ← Real.exp_add]
-  congr 1
-  · congr 1
-    ring
-  · ring
+  rw [mul_div_assoc', ← Real.exp_add, show c + -c * (w + 1) = -c * w by ring, add_comm w 1]
 
 /-- For every `c > 0` and `v ∈ (0, 1)`, the 1D substitution `w = v / (1 - v t)` transforms
 `gmInner c v = ∫_0^1 exp(-c v / (1 - v t)) dt` into `∫_v^{v / (1 - v)} exp(-c w) / w² dw`. -/
-theorem gmInner_eq_integral_inv_sq {c v : ℝ} (hv0 : 0 < v) (hv1 : v < 1) :
+private theorem gmInner_eq_integral_inv_sq {c v : ℝ} (hv0 : 0 < v) (hv1 : v < 1) :
     gmInner c v = ∫ w in v..(v / (1 - v)), Real.exp (-c * w) / w ^ 2 := by
   have h1mv : 0 < 1 - v := sub_pos.mpr hv1
   have hv_le : v ≤ v / (1 - v) := (le_div_iff₀ h1mv).mpr (by nlinarith)
@@ -160,8 +156,8 @@ theorem gmLimIntegral_lintegral {c : ℝ} (hc : 0 ≤ c) :
         ∫⁻ w in Set.Ioi (0 : ℝ), ({w : ℝ | (v, w) ∈ D}).indicator (fun w => ENNReal.ofReal (f w)) w
       rw [setLIntegral_indicator (show MeasurableSet {w : ℝ | (v, w) ∈ D} from
             hD.preimage (measurable_const.prodMk measurable_id)),
-        show {w : ℝ | (v, w) ∈ D} ∩ Set.Ioi 0 = Set.Ioo v (v / (1 - v)) from by
-          ext w; exact ⟨And.left, fun hw => ⟨hw, hv.1.trans hw.1⟩⟩,
+        show {w : ℝ | (v, w) ∈ D} ∩ Set.Ioi 0 = Set.Ioo v (v / (1 - v)) from
+          Set.ext fun w => ⟨And.left, fun hw => ⟨hw, hv.1.trans hw.1⟩⟩,
         gmInner_eq_integral_inv_sq hv.1 hv.2]
       exact ofReal_intervalIntegral_eq_lintegral hvd (intervalIntegrable_exp_div_sq hv.1 hvd)
         fun w _ => div_nonneg (Real.exp_pos _).le (sq_nonneg w)
@@ -185,13 +181,17 @@ theorem gmLimIntegral_lintegral {c : ℝ} (hc : 0 ≤ c) :
         ← ENNReal.ofReal_mul (by unfold f; positivity)]
       congr 1
       unfold f
-      split_ifs with h <;>
-        [rw [min_eq_left h]; rw [min_eq_right (le_of_not_ge h)]] <;>
-        [field_simp [hw.ne', hw1.ne']; field_simp [hw.ne', hw1.ne']] <;> ring
+      split_ifs with h
+      · rw [min_eq_left h]
+        field_simp [hw.ne', hw1.ne']
+        ring
+      · rw [min_eq_right (le_of_not_ge h)]
+        field_simp [hw.ne', hw1.ne']
+        ring
 
 /-- Decomposition of `ENNReal.ofReal (gmLimIntegral c)` into `gmFiniteIntegral c M` and the tail
 integral on `(M, ∞)`. -/
-theorem gmLimIntegral_lintegral_split {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
+private theorem gmLimIntegral_lintegral_split {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
     ENNReal.ofReal (gmLimIntegral c) =
       ENNReal.ofReal (gmFiniteIntegral c M) +
         ∫⁻ w in Set.Ioi M, ENNReal.ofReal (Real.exp (-c * w) / (w ^ 2 * (1 + w))) := by
@@ -229,7 +229,7 @@ theorem gmLimIntegral_lintegral_split {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
 
 /-- The tail of the swapped integral is bounded by integrating
 `exp (-c * M) / ((1 + M) * w ^ 2)` over `w > M`. -/
-theorem gmLimIntegral_finite_bracket {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
+private theorem gmLimIntegral_finite_bracket {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
     gmFiniteIntegral c M ≤ gmLimIntegral c ∧
       gmLimIntegral c ≤ gmFiniteIntegral c M + Real.exp (-c * M) / (M * (M + 1)) := by
   have hfin_nn : 0 ≤ gmFiniteIntegral c M := add_nonneg
@@ -270,7 +270,7 @@ theorem gmLimIntegral_finite_bracket {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
 
 /-- Exact partial-fractions + integration-by-parts identity rewriting `gmFiniteIntegral c M` in
 terms of the finite exponential integral `∫_1^M e^{-c w} / w dw`. -/
-theorem gmFiniteIntegral_eq {c M : ℝ} (_hc : 0 < c) (hM : 1 < M) :
+theorem gmFiniteIntegral_eq {c M : ℝ} (hM : 1 < M) :
     gmFiniteIntegral c M =
       Real.exp (-c) - Real.exp (-c * M) / M +
         (Real.exp c - c - 1) * (∫ w in (1 : ℝ)..M, Real.exp (-c * w) / w) +
@@ -317,7 +317,7 @@ theorem gmFiniteIntegral_eq {c M : ℝ} (_hc : 0 < c) (hM : 1 < M) :
 
 /-- Cubic Taylor polynomial of `1 / w` around `m`, with remainder
 `1 / w - invTaylor m w = (w - m)⁴ / (w · m⁴) ≥ 0` on `w > 0`. -/
-noncomputable def invTaylor (m w : ℝ) : ℝ :=
+private noncomputable def invTaylor (m w : ℝ) : ℝ :=
   1 / m - (w - m) / m ^ 2 + (w - m) ^ 2 / m ^ 3 - (w - m) ^ 3 / m ^ 4
 
 /-- Exact antiderivative factor `Q(c, m, w)` satisfying
@@ -331,7 +331,7 @@ noncomputable def invTaylorAnti (c m w : ℝ) : ℝ :=
   p0 / c + p1 / c ^ 2 + p2 / c ^ 3 + p3 / c ^ 4
 
 /-- Derivative identity for `-(invTaylorAnti c m t * exp (-c * t))`. -/
-theorem hasDerivAt_invTaylorAnti {c m w : ℝ} (hc : 0 < c) (hm : 0 < m) :
+private theorem hasDerivAt_invTaylorAnti {c m w : ℝ} (hc : 0 < c) (hm : 0 < m) :
     HasDerivAt (fun t : ℝ => -(invTaylorAnti c m t * Real.exp (-c * t)))
       (Real.exp (-c * w) * invTaylor m w) w := by
   have hu : HasDerivAt (fun t : ℝ => t - m) 1 w := (hasDerivAt_id' w).sub_const m
@@ -383,9 +383,8 @@ theorem expInt_subinterval_bounds {c a b : ℝ} (hc : 0 < c) (ha : 0 < a) (hab :
   have hint_E := intervalIntegrable_exp_div (c := c) ha hab
   have hint_exp : IntervalIntegrable (fun w : ℝ => Real.exp (-c * w)) volume a b :=
     (by fun_prop : Continuous _).intervalIntegrable a b
-  have hJ0 : ∫ w in a..b, Real.exp (-c * w) = (Real.exp (-c * a) - Real.exp (-c * b)) / c := by
-    rw [integral_exp_mul (neg_ne_zero.mpr hc.ne')]
-    ring
+  have hJ0 : ∫ w in a..b, Real.exp (-c * w) = (Real.exp (-c * a) - Real.exp (-c * b)) / c :=
+    (integral_exp_mul (neg_ne_zero.mpr hc.ne') a b).trans (by ring)
   have hrem_id (w : ℝ) (hw : w ≠ 0) : 1 / w - invTaylor m w = (w - m) ^ 4 / (w * m ^ 4) := by
     unfold invTaylor
     field_simp [hw, hm.ne']
@@ -429,7 +428,7 @@ private theorem mul_bracket_eval {q x lo hi : ℝ} (hx : lo ≤ x ∧ x ≤ hi) 
   · exact mul_le_mul_of_nonpos_left hx.1 (le_of_not_ge h)
 
 /-- Lower rational subinterval bound for `expInt_subinterval_bounds`. -/
-noncomputable def expSegLo (c r_lo r_hi a b : ℝ) (ka kb : ℕ) : ℝ :=
+private noncomputable def expSegLo (c r_lo r_hi a b : ℝ) (ka kb : ℕ) : ℝ :=
   let m := (a + b) / 2
   let qa := invTaylorAnti c m a
   let qb := invTaylorAnti c m b
@@ -437,7 +436,7 @@ noncomputable def expSegLo (c r_lo r_hi a b : ℝ) (ka kb : ℕ) : ℝ :=
     (if 0 ≤ qb then qb * r_hi ^ kb else qb * r_lo ^ kb)
 
 /-- Upper rational subinterval bound for `expInt_subinterval_bounds`. -/
-noncomputable def expSegHi (c r_lo r_hi a b : ℝ) (ka kb : ℕ) : ℝ :=
+private noncomputable def expSegHi (c r_lo r_hi a b : ℝ) (ka kb : ℕ) : ℝ :=
   let m := (a + b) / 2
   let qa := invTaylorAnti c m a
   let qb := invTaylorAnti c m b
@@ -462,7 +461,7 @@ private theorem expInt_subinterval_rat_bracket {c r_lo r_hi a b : ℝ} (hc : 0 <
     by simp only [expSegHi]; linarith [h1.2, ha_b.2, hb_b.1, herr_le]⟩
 
 /-- Rational partition bound on `∫_1^9 e^{-c w} / w dw` using the 5-piece subinterval split. -/
-theorem expInt_partition_bounds {c r_lo r_hi : ℝ} (hc : 0 < c)
+private theorem expInt_partition_bounds {c r_lo r_hi : ℝ} (hc : 0 < c)
     (hpow : ∀ k : ℕ, r_lo ^ k ≤ Real.exp (-c * ((k : ℝ) / 2)) ∧
       Real.exp (-c * ((k : ℝ) / 2)) ≤ r_hi ^ k) :
     let E_lo := expSegLo c r_lo r_hi 1 (3 / 2) 2 3 + expSegLo c r_lo r_hi (3 / 2) 2 3 4 +
@@ -498,22 +497,20 @@ theorem expInt_partition_bounds {c r_lo r_hi : ℝ} (hc : 0 < c)
     by linarith [hs1.2, hs2.2, hs3.2, hs4.2, hs5.2]⟩
 
 /-- Bracket on `exp c * ∫_9^{10} e^{-c w} / w dw` via shifting `w = 1 + u`. -/
-theorem expInt_tail_bounds {c : ℝ} (hc : 0 < c) :
+private theorem expInt_tail_bounds {c : ℝ} (hc : 0 < c) :
     (Real.exp (-c * 8) - Real.exp (-c * 9)) / (c * 10) ≤
         Real.exp c * ∫ w in (9 : ℝ)..10, Real.exp (-c * w) / w ∧
       Real.exp c * ∫ w in (9 : ℝ)..10, Real.exp (-c * w) / w ≤
         (Real.exp (-c * 8) - Real.exp (-c * 9)) / (c * 9) := by
   rw [show Real.exp c * ∫ w in (9 : ℝ)..10, Real.exp (-c * w) / w =
       ∫ u in (8 : ℝ)..9, Real.exp (-c * u) / (1 + u) by
-    have h := integral_exp_div_one_add c 8 9
-    norm_num only at h
-    exact h.symm]
+    simpa only [show (8 : ℝ) + 1 = 9 by norm_num, show (9 : ℝ) + 1 = 10 by norm_num] using
+      (integral_exp_div_one_add c 8 9).symm]
   have hint_exp89 : IntervalIntegrable (fun u : ℝ => Real.exp (-c * u)) volume 8 9 :=
     (by fun_prop : Continuous _).intervalIntegrable 8 9
   have hJ89 : ∫ u in (8 : ℝ)..9, Real.exp (-c * u) =
-      (Real.exp (-c * 8) - Real.exp (-c * 9)) / c := by
-    rw [integral_exp_mul (neg_ne_zero.mpr hc.ne')]
-    ring
+      (Real.exp (-c * 8) - Real.exp (-c * 9)) / c :=
+    (integral_exp_mul (neg_ne_zero.mpr hc.ne') 8 9).trans (by ring)
   have hint_u1 := intervalIntegrable_exp_div_one_add (c := c) (by norm_num : (0 : ℝ) ≤ 8)
     (by norm_num : (8 : ℝ) ≤ 9)
   have hlo := intervalIntegral.integral_mono_on (by norm_num : (8 : ℝ) ≤ 9)
@@ -527,7 +524,7 @@ theorem expInt_tail_bounds {c : ℝ} (hc : 0 < c) :
 
 /-- Unified rational bracket for `gmLimIntegral c` at a concrete `c > 0` given rational bounds
 `e_lo ≤ exp (c / 2) ≤ e_hi`. -/
-theorem gmLimIntegral_rat_bracket {c e_lo e_hi : ℝ} (hc : 0 < c) (he0 : 0 < e_lo)
+private theorem gmLimIntegral_rat_bracket {c e_lo e_hi : ℝ} (hc : 0 < c) (he0 : 0 < e_lo)
     (he_lo : e_lo ≤ Real.exp (c / 2)) (he_hi : Real.exp (c / 2) ≤ e_hi)
     (hcoeff_pos : 0 ≤ e_lo ^ 2 - c - 1) :
     let r_lo := 1 / e_hi
@@ -551,17 +548,13 @@ theorem gmLimIntegral_rat_bracket {c e_lo e_hi : ℝ} (hc : 0 < c) (he0 : 0 < e_
     exact ⟨one_div_le_one_div_of_le (Real.exp_pos _) he_hi, one_div_le_one_div_of_le he0 he_lo⟩
   have hpow_bounds (k : ℕ) :
       r_lo ^ k ≤ Real.exp (-c * ((k : ℝ) / 2)) ∧ Real.exp (-c * ((k : ℝ) / 2)) ≤ r_hi ^ k := by
-    rw [show Real.exp (-c * ((k : ℝ) / 2)) = (Real.exp (-(c / 2))) ^ k by
-      rw [← Real.exp_natCast_mul]
-      congr 1
-      ring]
+    rw [show Real.exp (-c * ((k : ℝ) / 2)) = (Real.exp (-(c / 2))) ^ k from
+      (congrArg Real.exp (by ring)).trans (Real.exp_natCast_mul k (-(c / 2)))]
     exact ⟨pow_le_pow_left₀ hr_lo_pos.le hr_bounds.1 k,
       pow_le_pow_left₀ (Real.exp_pos _).le hr_bounds.2 k⟩
   have hec_bounds : e_lo ^ 2 ≤ Real.exp c ∧ Real.exp c ≤ e_hi ^ 2 := by
-    rw [show Real.exp c = Real.exp (c / 2) ^ 2 by
-      rw [sq, ← Real.exp_add]
-      congr 1
-      ring]
+    rw [show Real.exp c = Real.exp (c / 2) ^ 2 from
+      (congrArg Real.exp (by ring)).trans ((Real.exp_add (c / 2) (c / 2)).trans (sq _).symm)]
     exact ⟨pow_le_pow_left₀ he0.le he_lo 2, pow_le_pow_left₀ (Real.exp_pos _).le he_hi 2⟩
   have hE_bd := expInt_partition_bounds hc hpow_bounds
   have hE_nn : 0 ≤ ∫ w in (1 : ℝ)..9, Real.exp (-c * w) / w :=
@@ -573,7 +566,7 @@ theorem gmLimIntegral_rat_bracket {c e_lo e_hi : ℝ} (hc : 0 < c) (he0 : 0 < e_
   have he9 := hpow_bounds 18
   norm_num only at he1 he8 he9
   have hfin := gmLimIntegral_finite_bracket hc (by norm_num : (1 : ℝ) < 9)
-  have hfeq := gmFiniteIntegral_eq hc (by norm_num : (1 : ℝ) < 9)
+  have hfeq := gmFiniteIntegral_eq (c := c) (by norm_num : (1 : ℝ) < 9)
   norm_num only at hfin hfeq
   rw [show Real.exp (-c) = Real.exp (-c * 1) by ring_nf] at hfeq
   have hmul_lo : (e_lo ^ 2 - c - 1) * E_lo ≤
@@ -617,7 +610,7 @@ theorem gilbertMostellerConst_gt_58_div_100 : (58 / 100 : ℝ) < gilbertMostelle
     (hi := 149514 / 100000) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   lt_of_lt_of_le (by dsimp only [expSegLo, invTaylorAnti]; norm_num)
     ((gmLimIntegral_rat_bracket (by norm_num) (by norm_num) hexp.1 hexp.2 (by norm_num)).1.trans
-      (gmLimIntegral_anti gmC_pos.le gmC_mem_Ioo.2.le (by linarith [gmC_mem_Ioo.1])))
+      (gmLimIntegral_anti gmC_pos.le gmC_mem_Ioo.2.le))
 
 /-- **Rigorous upper bound on the Gilbert–Mosteller constant**:
 `gilbertMostellerConst < 581 / 1000`. -/
@@ -625,9 +618,16 @@ theorem gilbertMostellerConst_lt_581_div_1000 : gilbertMostellerConst < (581 / 1
   have hexp := exp_bounds_taylor6 (x := (8043 / 10000 : ℝ) / 2) (lo := 149502 / 100000)
     (hi := 149506 / 100000) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   lt_of_le_of_lt
-    ((gmLimIntegral_anti (by norm_num) gmC_mem_Ioo.1.le (by linarith [gmC_mem_Ioo.2])).trans
+    ((gmLimIntegral_anti (by norm_num) gmC_mem_Ioo.1.le).trans
       (gmLimIntegral_rat_bracket (by norm_num) (by norm_num) hexp.1 hexp.2 (by norm_num)).2)
     (by dsimp only [expSegHi, invTaylorAnti]; norm_num)
+
+/-- For every `n ≥ 1`, the optimal full-information win probability is at least
+`gilbertMostellerConst`. -/
+theorem gilbertMostellerConst_le_gmValue_zero {n : ℕ} (hn : 1 ≤ n) :
+    gilbertMostellerConst ≤ gmValue n 0 :=
+  le_of_tendsto tendsto_gmValue_zero
+    ((eventually_ge_atTop n).mono fun _ hm => gmValue_zero_antitoneOn hn (hn.trans hm) hm)
 
 /-- For every `n ≥ 1`, the Gilbert–Mosteller full-information rule wins with probability strictly
 exceeding `58 / 100` (and in fact at least `gilbertMostellerConst > 0.58`). -/

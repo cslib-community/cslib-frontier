@@ -101,10 +101,10 @@ private theorem successProb_optimalCutoff_antitone_step {n : ℕ} (hn : 1 ≤ n)
     successProb (cutoffRule (optimalCutoff (n + 1))) (n + 1) ≤
       successProb (cutoffRule (optimalCutoff n)) n := by
   set c := optimalCutoff (n + 1) - 1
-  have hc1 : optimalCutoff (n + 1) = c + 1 := by
-    have := one_le_optimalCutoff (n + 1); omega
-  have hc_le : c ≤ n := by
-    have := optimalCutoff_le (n := n + 1) (r := n + 1) (by omega) (by simp); omega
+  have hc1 : optimalCutoff (n + 1) = c + 1 :=
+    (Nat.sub_add_cancel (one_le_optimalCutoff (n + 1))).symm
+  have hc_le : c ≤ n :=
+    Nat.sub_le_sub_right (optimalCutoff_le (n := n + 1) (r := n + 1) (by omega) (by simp)) 1
   have hbound (k : ℕ) : cutoffValue n k ≤ successProb (cutoffRule (optimalCutoff n)) n :=
     (successProb_cutoffRule_succ k n).symm ▸ successProb_le_successProb_optimalCutoff _ n
   rw [hc1, successProb_cutoffRule_succ]
@@ -197,7 +197,7 @@ private theorem blockArrivalList_length {α ι : Type*} [Fintype α] [DecidableE
     (blockArrivalList part σ i).length = partitionBlockSize part i := by
   classical
   rw [← List.toFinset_card_of_nodup (blockArrivalList_nodup part σ i), partitionBlockSize]
-  congr 1; ext a; simp [mem_blockArrivalList_iff]
+  exact congrArg Finset.card (Finset.ext fun a => by simp [mem_blockArrivalList_iff])
 
 variable {α ι : Type*} [Fintype α] [DecidableEq α] [LinearOrder α] [DecidableEq ι]
 
@@ -222,7 +222,8 @@ private theorem mem_partitionSelect_iff (part : α → ι) (w : α → ℝ)
           (List.ofFn fun k : Fin seq.length =>
             ((seq.take k.val).filter fun y =>
               decide (blockKey w seq[k.val] < blockKey w y)).length) = some k.val := by
-  subst ha; simp [partitionSelect]
+  subst ha
+  simp [partitionSelect]
 
 /-- Every set selected by `partitionSelect` is independent in `unitPartitionMatroid part` (at most
 one element per block). -/
@@ -284,7 +285,9 @@ private theorem blockArrivalList_comp_ofSubtype (part : α → ι) (σ : Fin (Fi
   rw [show (List.finRange (Fintype.card α)).map (⇑(σ.trans (Equiv.Perm.ofSubtype τ))) =
       ((List.finRange (Fintype.card α)).map σ).map (Equiv.Perm.ofSubtype τ) by
         simp [List.map_map, Function.comp_def], List.filter_map]
-  congr 2; funext a; simp [Function.comp_apply, perm_ofSubtype_preserves_block]
+  congr 2
+  funext a
+  simp [Function.comp_apply, perm_ofSubtype_preserves_block]
 
 private noncomputable def blockArrivalEquiv (part : α → ι) (σ : Fin (Fintype.card α) ≃ α)
     (i : ι) :
@@ -298,14 +301,15 @@ private noncomputable def blockArrivalEquiv (part : α → ι) (σ : Fin (Fintyp
     ⟨fun _ _ h => Fin.ext ((blockArrivalList_nodup part σ i).getElem_inj_iff.mp
       (congrArg Subtype.val h)), by rw [Fintype.card_fin, Fintype.card_coe, partitionBlockSize]⟩
 
-theorem relRanks_map_finRange {α β : Type*} [LinearOrder β] {m : ℕ}
-    (key : α → β) (f : Fin m → α) (seq : List α) (hseq : seq = (List.finRange m).map f)
-    (π : Equiv.Perm (Fin m)) (hkey : ∀ i j : Fin m, key (f i) < key (f j) ↔ π i < π j) :
-    (List.ofFn fun k : Fin seq.length =>
-        ((seq.take k.val).filter fun y =>
-          decide (key seq[k.val] < key y)).length) =
+/-- Relative ranks along `(List.finRange m).map f` match `Secretary.relRanks π` whenever `key ∘ f`
+agrees in order with `π`. -/
+private theorem relRanks_map_finRange {α β : Type*} [LinearOrder β] {m : ℕ}
+    (key : α → β) (f : Fin m → α) (π : Equiv.Perm (Fin m))
+    (hkey : ∀ i j : Fin m, key (f i) < key (f j) ↔ π i < π j) :
+    (List.ofFn fun k : Fin ((List.finRange m).map f).length =>
+        ((((List.finRange m).map f).take k.val).filter fun y =>
+          decide (key (((List.finRange m).map f)[k.val]) < key y)).length) =
       Secretary.relRanks π := by
-  subst hseq
   rw [Secretary.relRanks, List.ext_getElem_iff]
   refine ⟨by simp, fun k hk₁ _ => ?_⟩
   simp only [List.length_ofFn, List.length_map, List.length_finRange] at hk₁
@@ -377,8 +381,11 @@ private theorem block_prob_max_eq_successProb (part : α → ι) (w : α → ℝ
     have hget0 : (blockArrivalList part σ i)[k]'(by
         rw [blockArrivalList_length part σ i]; exact hk₂) = (pσ ⟨k, hk₂⟩).val := rfl
     rw [hget0, Equiv.Perm.ofSubtype_apply_of_mem τ (pσ ⟨k, hk₂⟩).property]
-  have hranks_eq := relRanks_map_finRange (blockKey w) (fun j => (τ (pσ j)).val) seq' hseq_map
-    (eτ τ) fun a b => (blockOrderEquiv_lt_iff w B (τ (pσ a)) (τ (pσ b))).symm
+  have hranks_eq := (congrArg (fun l : List α => List.ofFn fun k : Fin l.length =>
+      ((l.take k.val).filter fun y =>
+        decide (blockKey w l[k.val] < blockKey w y)).length) hseq_map).trans
+    (relRanks_map_finRange (blockKey w) (fun j => (τ (pσ j)).val) (eτ τ) fun a b =>
+      (blockOrderEquiv_lt_iff w B (τ (pσ a)) (τ (pσ b))).symm)
   have hget (k : Fin m) : seq'[k.val]'(by rw [hlen']; exact k.isLt) = (τ (pσ k)).val := by
     simp [hseq_map]
   rw [mem_partitionSelect_iff part w σ' (Finset.mem_filter.mp xStar.property).2]
@@ -712,7 +719,7 @@ private theorem greedySelect_head_le (M : Matroid α)
 
 omit [Fintype α] in
 /-- Dropping greedy-selected elements lighter than `w x1 / k` loses at most half the weight. -/
-theorem sum_greedy_le_two_mul_top [Finite α] (M : Matroid α) (w : α → ℝ) (hw : ∀ x, 0 ≤ w x)
+private theorem sum_greedy_le_two_mul_top [Finite α] (M : Matroid α) (w : α → ℝ) (hw : ∀ x, 0 ≤ w x)
     {BStar : Finset α} (hBStar_indep : M.Indep (BStar : Set α))
     {xs : List α} (hxs_toFinset : xs.toFinset = BStar) {x1 : α} {rest : List α}
     (hxs_cons : xs = x1 :: rest) (hx1_ge : w x1 / (M.eRank.toNat : ℝ) ≤ w x1)
@@ -746,7 +753,7 @@ theorem sum_greedy_le_two_mul_top [Finite α] (M : Matroid α) (w : α → ℝ) 
   linarith
 
 /-- Base layer (`i = 0`) sampling count bound for `thresholdPriceRun` at exponent `0`. -/
-theorem thresholdPriceRun_runnerUp_card_le (M : Matroid α)
+private theorem thresholdPriceRun_runnerUp_card_le (M : Matroid α)
     [DecidablePred fun S : Finset α => M.Indep (S : Set α)]
     (w : α → ℝ) (hwb : ∀ x y, x ≠ y → w x = w y → w x = 0)
     (hnl : ∀ x, M.Indep ({x} : Set α)) (hn : 2 ≤ Fintype.card α)
@@ -784,7 +791,7 @@ theorem thresholdPriceRun_runnerUp_card_le (M : Matroid α)
     linarith
 
 /-- Higher layer (`0 < i`) sampling count bound for `thresholdPriceRun` at bucket `j₀`. -/
-theorem thresholdPriceRun_layer_card_le (M : Matroid α)
+private theorem thresholdPriceRun_layer_card_le (M : Matroid α)
     [DecidablePred fun S : Finset α => M.Indep (S : Set α)]
     (w : α → ℝ) {BStar : Finset α} (hBStar_indep : M.Indep (BStar : Set α))
     {xs : List α} (hxs_toFinset : xs.toFinset = BStar) {x1 : α} {rest : List α}
@@ -816,8 +823,10 @@ theorem thresholdPriceRun_layer_card_le (M : Matroid α)
   have hA_card : A.card = i.val + 1 := by
     rw [List.toFinset_card_of_nodup hxsTop_nodup.take, List.length_take_of_le (by omega)]
   have hx1A : x1 ∈ A := List.mem_toFinset.mpr (by simp [hxsTop_cons])
-  refine ⟨x1, A.erase x1, j0, Finset.notMem_erase _ _, by
-    rw [Finset.card_erase_of_mem hx1A, hA_card]; omega, fun σ hx1S => ?_⟩
+  have hcard : i.val + 1 ≤ 2 * (A.erase x1).card := by
+    rw [Finset.card_erase_of_mem hx1A, hA_card]
+    omega
+  refine ⟨x1, A.erase x1, j0, Finset.notMem_erase _ _, hcard, fun σ hx1S => ?_⟩
   have hSmax : sampleMax w (sampleSet σ s) = w x1 :=
     sampleMax_eq_of_mem_of_le hx1S fun y _ => hx1_max y
   refine card_le_card_thresholdPriceRun_filter M w σ j0
@@ -861,7 +870,7 @@ private theorem le_eight_clog_mul_tpExp {M : Matroid α} {m : ℕ}
   cast_linarith only [hB, hmul]
 
 /-- Abel-summation layer bound for the top greedy prefix `xsTop`. -/
-theorem sum_top_le_sixteen_clog_mul_expectedThresholdPrice (M : Matroid α)
+private theorem sum_top_le_sixteen_clog_mul_expectedThresholdPrice (M : Matroid α)
     [DecidablePred fun S : Finset α => M.Indep (S : Set α)]
     (w : α → ℝ) (hw : ∀ x, 0 ≤ w x)
     (hwb : ∀ x y, x ≠ y → w x = w y → w x = 0)

@@ -97,7 +97,7 @@ private theorem list_ofFn_insertNth {α : Type*} :
 
 /-- Deterministic `n`-item rule obtained by injecting a fixed value `m` at position `k : Fin (n+1)`
 and rescaling all observed values via `u ↦ m + (1 - m) * u`. -/
-def injectRule {n : ℕ} (stop : List ℝ → Bool) (k : Fin (n + 1)) (m : ℝ) : List ℝ → Bool :=
+private def injectRule {n : ℕ} (stop : List ℝ → Bool) (k : Fin (n + 1)) (m : ℝ) : List ℝ → Bool :=
   fun h =>
     let h' := h.map fun u => m + (1 - m) * u
     if h.length ≤ k.val then
@@ -141,7 +141,7 @@ private theorem injectRule_reverse_eq_of_lt {n r : ℕ} (stop : List ℝ → Boo
   rfl
 
 /-- Measurability preservation for `injectRule`. -/
-theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
+private theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
     (hmeas : MeasurableRule stop (n + 1)) (k : Fin (n + 1)) (m : ℝ) :
     MeasurableRule (injectRule stop k m) n := by
   intro j
@@ -188,7 +188,7 @@ theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
 
 /-- History-evaluation correspondence between `injectRule stop k m` and `stop` after inserting `m`
 at position `k`. -/
-theorem injectRule_history_eval {n : ℕ} (stop : List ℝ → Bool)
+private theorem injectRule_history_eval {n : ℕ} (stop : List ℝ → Bool)
     (k : Fin (n + 1)) (m : ℝ) {i : Fin n} (y : Fin n → ℝ)
     (hsi1 : ∀ j' < (k.succAbove i).val,
       stop ((List.ofFn (Fin.insertNth k m fun l => m + (1 - m) * y l)).take (j' + 1)).reverse =
@@ -249,7 +249,7 @@ theorem injectRule_history_eval {n : ℕ} (stop : List ℝ → Bool)
     rfl
 
 /-- Every winning realization for the injected rule induces a win for `injectRule stop k m`. -/
-theorem wins_injectRule_of_wins {n : ℕ} (hn : 1 ≤ n) (stop : List ℝ → Bool)
+private theorem wins_injectRule_of_wins {n : ℕ} (hn : 1 ≤ n) (stop : List ℝ → Bool)
     (k : Fin (n + 1)) {m : ℝ} (hm : m < 1) {y : Fin n → ℝ} (hy_pos : ∀ j : Fin n, 0 < y j)
     (hw : Wins stop (Fin.insertNth k m fun j => m + (1 - m) * y j)) :
     Wins (injectRule stop k m) y := by
@@ -303,7 +303,7 @@ theorem iidUniform_eq_zero_of_ne {n : ℕ} (i j : Fin (n + 1)) (hij : i ≠ j) :
   exact measure_mono_null Set.inter_subset_left Real.volume_singleton
 
 /-- Region of `[0, 1)^{n + 1}` where coordinate `k` is the strict minimum. -/
-def minPiece (n : ℕ) (k : Fin (n + 1)) : Set (Fin (n + 1) → ℝ) :=
+private def minPiece (n : ℕ) (k : Fin (n + 1)) : Set (Fin (n + 1) → ℝ) :=
   {x | (∀ j, x j ∈ Set.Ico (0 : ℝ) 1) ∧ ∀ j, j ≠ k → x k < x j}
 
 private theorem measurableSet_minPiece (n : ℕ) (k : Fin (n + 1)) :
@@ -319,7 +319,7 @@ private theorem measurableSet_minPiece (n : ℕ) (k : Fin (n + 1)) :
 
 /-- On the `k`-th minimum piece `minPiece n k`, a measurable rule wins with probability at most
 `(1 / (n + 1)) * gmValue n 0`. -/
-theorem iidUniform_win_inter_minPiece_le {n : ℕ} (hn : 1 ≤ n) {stop : List ℝ → Bool}
+private theorem iidUniform_win_inter_minPiece_le {n : ℕ} (hn : 1 ≤ n) {stop : List ℝ → Bool}
     (hmeas : MeasurableRule stop (n + 1)) (k : Fin (n + 1)) :
     iidUniform (n + 1) ({x | Wins stop x} ∩ minPiece n k) ≤
       ENNReal.ofReal (1 / ((n + 1 : ℕ) : ℝ)) * ENNReal.ofReal (gmValue n 0) := by

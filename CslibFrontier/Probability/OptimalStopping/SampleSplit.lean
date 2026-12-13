@@ -100,7 +100,8 @@ theorem postSampleList_nodup (σ : Fin (Fintype.card α) ≃ α) (s : ℕ) :
 
 theorem sampleSet_nonempty {σ : Fin (Fintype.card α) ≃ α} {s : ℕ}
     (hs : 1 ≤ s) (hn : 1 ≤ Fintype.card α) : (sampleSet σ s).Nonempty :=
-  ⟨σ ⟨0, hn⟩, (mem_sampleSet_iff σ s (σ ⟨0, hn⟩)).mpr (by simp; omega)⟩
+  ⟨σ ⟨0, hn⟩, (mem_sampleSet_iff σ s (σ ⟨0, hn⟩)).mpr
+    (by simpa using Nat.lt_of_lt_of_le Nat.zero_lt_one hs)⟩
 
 /-- For any two distinct elements `a ≠ b` and sample size `s ≤ |α|`, exactly
 `s * (|α| - s) * (|α| - 2)!` arrival orders place `a` in the sample and `b` after the sample. -/
@@ -145,7 +146,7 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq]
       exact ⟨fun h => h.2, fun ⟨h1, h2⟩ => ⟨⟨h1 ▸ hpq.1, h2 ▸ hpq.2⟩, h1, h2⟩⟩
     rw [hfilt, Equiv.Perm.card_filter_apply_eq_and_apply_eq (e.injective.ne hab),
-      ite_eq_right (by rintro rfl; omega), Fintype.card_fin]
+      ite_eq_right (ne_of_lt (Fin.lt_def.mpr (lt_of_lt_of_le hpq.1 hpq.2))), Fintype.card_fin]
   have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
   rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul, hP,
     show Q.card = n - s from Cslib.ForMathlib.Fin.card_filter_le_val s]

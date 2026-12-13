@@ -269,7 +269,7 @@ private theorem sum_matching_le_degree_mul_sum_rep (G : L × R → Bool) (w : L 
 
 /-- For a positive-weight representative `l` of right vertex `r`, there is a witness `lcmp ≠ l`
 such that putting `lcmp` in the sample and `l` post-sample matches `l`. -/
-theorem exists_cmp_matched_of_sample_split (G : L × R → Bool) (w : L → ℝ)
+private theorem exists_cmp_matched_of_sample_split (G : L × R → Bool) (w : L → ℝ)
     (hwb : ∀ x y, x ≠ y → w x = w y → w x = 0) (hn : 2 ≤ Fintype.card L)
     {l : L} (hwl_pos : 0 < w l) {r : R} (hG_lr : G (l, r) = true)
     (hmax_r : ∀ y, G (y, r) = true → w y ≤ w l) :
@@ -314,7 +314,7 @@ theorem exists_cmp_matched_of_sample_split (G : L × R → Bool) (w : L → ℝ)
         ⟨ha_ne, Finset.mem_filter.mpr ⟨Finset.mem_univ _, haG⟩⟩⟩
 
 /-- Claim 2: the sum over distinct representatives is at most `4 * expectedPriceSamplingWeight`. -/
-theorem sum_rep_le_four_mul_expectedPriceSampling (G : L × R → Bool) (w : L → ℝ)
+private theorem sum_rep_le_four_mul_expectedPriceSampling (G : L × R → Bool) (w : L → ℝ)
     (hw : ∀ l, 0 ≤ w l) (hwb : ∀ x y, x ≠ y → w x = w y → w x = 0) (hn : 2 ≤ Fintype.card L)
     (h : R → L)
     (hh_mem : ∀ r ∈ (Finset.univ.filter fun r : R => ∃ l : L, G (l, r) = true),

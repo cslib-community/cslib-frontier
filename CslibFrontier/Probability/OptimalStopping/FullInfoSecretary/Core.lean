@@ -194,7 +194,7 @@ theorem gmThreshold_strictMono : StrictMono gmThreshold := by
 
 /-- The polynomial `P_r(x) = ∑_{j=1}^r (x^{r-j} - x^r) / j = x^r · gmSum r x`, which coincides
 with `gmValue r x` on `[gmThreshold (r - 1), 1]`. -/
-noncomputable def gmPoly (r : ℕ) (x : ℝ) : ℝ :=
+private noncomputable def gmPoly (r : ℕ) (x : ℝ) : ℝ :=
   ∑ j ∈ Finset.Icc 1 r, (1 / (j : ℝ)) * (x ^ (r - j) - x ^ r)
 
 private theorem gmPoly_succ (r : ℕ) (x : ℝ) :
@@ -250,7 +250,7 @@ private theorem gmValue_succ_eq_gmPoly_of {r : ℕ}
   rfl
 
 /-- Analytic and monotonicity invariants of `gmValue r` on `[0, 1]`. -/
-structure GMValueSpec (r : ℕ) : Prop where
+private structure GMValueSpec (r : ℕ) : Prop where
   continuous : ContinuousOn (gmValue r) (Set.Icc 0 1)
   antitone : AntitoneOn (gmValue r) (Set.Icc 0 1)
   nonneg : ∀ m ∈ Set.Icc (0 : ℝ) 1, 0 ≤ gmValue r m
@@ -260,7 +260,7 @@ structure GMValueSpec (r : ℕ) : Prop where
 
 /-- Threshold characterization `gmValue (r + 1) m ≤ m ^ (r + 1) ↔ gmThreshold (r + 1) ≤ m` from
 lower-step invariants. -/
-theorem gmValue_le_pow_iff_succ {r : ℕ} (hanti : AntitoneOn (gmValue (r + 1)) (Set.Icc 0 1))
+private theorem gmValue_le_pow_iff_succ {r : ℕ} (hanti : AntitoneOn (gmValue (r + 1)) (Set.Icc 0 1))
     (hmax_int : IntervalIntegrable (fun y : ℝ => max (y ^ r) (gmValue r y)) volume 0 1)
     (hpoly_from_tr : ∀ m, gmThreshold r ≤ m → m ≤ 1 → gmValue (r + 1) m = gmPoly (r + 1) m)
     {m : ℝ} (hm : m ∈ Set.Icc (0 : ℝ) 1) :
@@ -307,7 +307,7 @@ theorem gmValue_le_pow_iff_succ {r : ℕ} (hanti : AntitoneOn (gmValue (r + 1)) 
     nlinarith [pow_nonneg hm.1 (r + 1)]
 
 /-- Combined inductive properties of `gmValue r`. -/
-theorem gmValue_spec (r : ℕ) : GMValueSpec r := by
+private theorem gmValue_spec (r : ℕ) : GMValueSpec r := by
   induction r with
   | zero =>
     exact ⟨continuousOn_const, antitoneOn_const, fun _ _ => le_rfl, rfl,
@@ -376,6 +376,7 @@ observations `x : Fin r → ℝ`. -/
   ∃ i : Fin r, stopIndex stop past (List.ofFn x) = some i.val ∧
     (∀ y ∈ past, y ≤ x i) ∧ ∀ j : Fin r, x j ≤ x i
 
+/-- Characterization of `WinsFrom` at an empty past history. -/
 theorem winsFrom_nil_iff {n : ℕ} (stop : List ℝ → Bool) (x : Fin n → ℝ) :
     WinsFrom stop [] x ↔ Wins stop x := by
   simp [WinsFrom, Wins]
@@ -434,6 +435,7 @@ private theorem measurable_stop_step {stop : List ℝ → Bool} {past : List ℝ
   rw [heq]
   exact (h k).comp (measurable_pi_iff.mpr fun _ => measurable_pi_apply _)
 
+/-- Measurability of the winning event `{x | WinsFrom stop past x}` for a measurable rule. -/
 theorem measurableSet_winsFrom {stop : List ℝ → Bool} {past : List ℝ} {r : ℕ}
     (h : MeasurableRuleFrom stop past r) :
     MeasurableSet {x : Fin r → ℝ | WinsFrom stop past x} := by
@@ -746,7 +748,7 @@ private theorem hasDerivAt_gmPoly (k : ℕ) (x : ℝ) :
     ((hasDerivAt_pow (k - j) x).sub (hasDerivAt_pow k x)).const_mul (1 / (j : ℝ))
 
 /-- Antiderivative polynomial `F_{n,k}(x)` used on the `k`-th threshold piece `[t_{k-1}, t_k]`. -/
-noncomputable def gmAnti (n k : ℕ) (x : ℝ) : ℝ :=
+private noncomputable def gmAnti (n k : ℕ) (x : ℝ) : ℝ :=
   ∑ j ∈ Finset.Icc 1 k,
     (1 / (j : ℝ)) *
       (((k - j : ℕ) : ℝ) / ((n - j : ℕ) : ℝ) * x ^ (n - j) - (k : ℝ) / (n : ℝ) * x ^ n)
@@ -810,7 +812,7 @@ theorem hasDerivAt_gmValue_on_piece :
         ring
 
 /-- Jump between consecutive piece antiderivatives at threshold `t_k = gmThreshold k`. -/
-theorem gmAnti_jump_eq {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n - 1) :
+private theorem gmAnti_jump_eq {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n - 1) :
     gmAnti n (k + 1) (gmThreshold k) - gmAnti n k (gmThreshold k) =
       (1 / (n : ℝ)) * ∑ j ∈ Finset.Icc 1 k, gmThreshold k ^ (n - j) / ((n - j : ℕ) : ℝ) := by
   set t := gmThreshold k
@@ -831,14 +833,10 @@ theorem gmAnti_jump_eq {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n - 1) :
     rw [hmul, gmPoly, Finset.mul_sum]
     refine Finset.sum_congr rfl fun j hj => ?_
     have hjk := (Finset.mem_Icc.mp hj).2
-    have h1 : t ^ (n - k) * t ^ (k - j) = t ^ (n - j) := by
-      rw [← pow_add]
-      congr 1
-      omega
-    have h2 : t ^ (n - k) * t ^ k = t ^ n := by
-      rw [← pow_add]
-      congr 1
-      omega
+    have h1 : t ^ (n - k) * t ^ (k - j) = t ^ (n - j) :=
+      (pow_add t _ _).symm.trans (congrArg (t ^ ·) (by omega))
+    have h2 : t ^ (n - k) * t ^ k = t ^ n :=
+      (pow_add t _ _).symm.trans (congrArg (t ^ ·) (by omega))
     calc (t ^ (n - k) / (n : ℝ)) * ((1 / (j : ℝ)) * (t ^ (k - j) - t ^ k))
         = (t ^ (n - k) * t ^ (k - j) - t ^ (n - k) * t ^ k) / ((j : ℝ) * (n : ℝ)) := by ring
       _ = _ := by
@@ -857,7 +855,7 @@ theorem gmAnti_jump_eq {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n - 1) :
 
 /-- Piece-wise Fundamental Theorem step equating `gmValue` and `gmAnti` increments on
 `[t_{k-1}, t_k]`. -/
-theorem gmValue_sub_eq_gmAnti_sub {n k : ℕ} (hk : k ∈ Finset.Icc 1 n) :
+private theorem gmValue_sub_eq_gmAnti_sub {n k : ℕ} (hk : k ∈ Finset.Icc 1 n) :
     gmValue n (if k < n then gmThreshold k else 1) -
         gmValue n (if k - 1 < n then gmThreshold (k - 1) else 1) =
       gmAnti n k (if k < n then gmThreshold k else 1) -
