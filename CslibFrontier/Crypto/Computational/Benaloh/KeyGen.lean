@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.NatLog
@@ -50,7 +51,8 @@ encryption scheme over prime plaintext block size `r`:
   residues (`closeTo_keyGen_publicKeyLaw`), and deterministic/statistical round-trip decryption
   correctness and additive homomorphism (`decrypt_encryptMsg_of_isNonRthResidue`,
   `closeTo_decrypt_encryptMsg_keyGen`, `decrypt_mulCiphertexts`). Decryption searches
-  `List.finRange r` and runs in polynomial time when `r` is small.
+  `List.finRange r`; certifying polynomial-time decryption (e.g., for unary `r`) is not
+  formalized here and remains tracked in `#5293`.
 
 ## Main definitions
 
@@ -118,7 +120,7 @@ structure PrimeResiduosityDesc where
 namespace PrimeResiduosityDesc
 
 /-- Underlying numeric triple `(p, q, r)` determining a `PrimeResiduosityDesc`. -/
-def toTriple : PrimeResiduosityDesc ↪ ℕ × ℕ × ℕ where
+@[expose] def toTriple : PrimeResiduosityDesc ↪ ℕ × ℕ × ℕ where
   toFun d := (d.p, d.q, d.r)
   inj' d₁ d₂ h := by
     cases d₁; cases d₂
@@ -127,7 +129,7 @@ def toTriple : PrimeResiduosityDesc ↪ ℕ × ℕ × ℕ where
     rfl
 
 /-- Binary encoding of a `PrimeResiduosityDesc` as nested framed `encNat` triples `(p, (q, r))`. -/
-def encPrimeResiduosityDesc : PrimeResiduosityDesc ↪ List Bool :=
+@[expose] def encPrimeResiduosityDesc : PrimeResiduosityDesc ↪ List Bool :=
   toTriple.trans (encProd encNat (encProd encNat encNat))
 
 /-- The composite modulus `N = p * q`. -/
@@ -302,13 +304,8 @@ theorem isNonRthResidue_eq_true_iff (d : PrimeResiduosityDesc) (a : ℕ) :
     refine ⟨u, ?_, hu_val⟩
     have hiff := params.isRthResidue_iff_pow_decExp_eq_one u
     change IsRthResidue d.modulus d.r u ↔ u ^ d.decExp = 1 at hiff
-    rw [hiff]
-    intro heq
-    apply hpow
-    have h1 : (u ^ d.decExp).val.val = 1 := by
-      rw [heq, Units.val_one, ZMod.val_one]
-    rwa [Units.val_pow_eq_pow_val, ← ZMod.natCast_zmod_val u.val, hu_val, ← Nat.cast_pow,
-      ZMod.val_natCast] at h1
+    rw [hiff, ← val_pow_mod_eq_one_iff u d.decExp, hu_val]
+    exact hpow
   · rintro ⟨u, hnonres, rfl⟩
     have hlt : u.val.val < d.modulus := ZMod.val_lt u.val
     have hpos : 0 < u.val.val :=
@@ -317,11 +314,7 @@ theorem isNonRthResidue_eq_true_iff (d : PrimeResiduosityDesc) (a : ℕ) :
     refine ⟨⟨⟨hpos, hlt⟩, hcop⟩, fun hpow => hnonres ?_⟩
     have hiff := params.isRthResidue_iff_pow_decExp_eq_one u
     change IsRthResidue d.modulus d.r u ↔ u ^ d.decExp = 1 at hiff
-    rw [hiff]
-    apply Units.ext
-    apply ZMod.val_injective d.modulus
-    rw [Units.val_pow_eq_pow_val, ← ZMod.natCast_zmod_val u.val, ← Nat.cast_pow,
-      ZMod.val_natCast, Units.val_one, ZMod.val_one]
+    rw [hiff, ← val_pow_mod_eq_one_iff u d.decExp]
     exact hpow
 
 private def hrRejectionSpec (N exp : ℕ) : BlockRejectionSpec ℕ where
@@ -625,8 +618,9 @@ plaintext block size `r = pkBlockSize pk`. -/
   let target := powMod N c exp
   ((List.finRange r).find? fun m => decide (powMod N base m.val = target)).map Fin.val
 
-/-- **Benaloh decryption** on encoded secret key `sk` and ciphertext `ct`. Runs in time polynomial
-in `r` and `log N`. -/
+/-- **Benaloh decryption** on encoded secret key `sk` and ciphertext `ct` via bounded search over
+`List.finRange (skBlockSize sk)`. Decryption efficiency is not certified here (tracked in
+`#5293`). -/
 @[expose] def decrypt (sk ct : List Bool) : Option ℕ :=
   decryptNat (skModulus sk) (skBlockSize sk) (skDecExp sk) (skBase sk) (ofBits ct)
 
@@ -670,27 +664,6 @@ theorem isPPTOn_sampleNonRthResidue {α : Type} {input : α ↪ List Bool}
 
 attribute [local fun_prop] isPPTOn_sampleNonRthResidue
 
-theorem computableInPolyTime_pkModulus {α : Type} {input : α ↪ List Bool} {pk : α → List Bool}
-    (hpk : ComputableInPolyTime pk input encBits) :
-    ComputableInPolyTime (fun x => pkModulus (pk x)) input encNat := by
-  realize_ppt [pkModulus]
-
-attribute [local fun_prop] computableInPolyTime_pkModulus
-
-theorem computableInPolyTime_pkBlockSize {α : Type} {input : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk input encBits) :
-    ComputableInPolyTime (fun x => pkBlockSize (pk x)) input encNat := by
-  realize_ppt [pkBlockSize]
-
-attribute [local fun_prop] computableInPolyTime_pkBlockSize
-
-theorem computableInPolyTime_pkBase {α : Type} {input : α ↪ List Bool} {pk : α → List Bool}
-    (hpk : ComputableInPolyTime pk input encBits) :
-    ComputableInPolyTime (fun x => pkBase (pk x)) input encNat := by
-  realize_ppt [pkBase]
-
-attribute [local fun_prop] computableInPolyTime_pkBase
-
 theorem computableInPolyTime_publicKey {α : Type} {input : α ↪ List Bool}
     {N r y : α → ℕ} (hN : ComputableInPolyTime N input encNat)
     (hr : ComputableInPolyTime r input encNat) (hy : ComputableInPolyTime y input encNat) :
@@ -724,21 +697,21 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp PrimeResiduosityDesc}
 @[program_certificate]
 theorem isPPTOn_encryptMsg :
     IsPPTOn (encKeyedInput encNat) encBits (fun ⟨n, pk, m⟩ => encryptMsg n pk m) := by
-  realize_ppt [encryptMsg]
+  realize_ppt [encryptMsg, pkModulus, pkBlockSize, pkBase]
 
 /-- `validMessages` is computable in polynomial time. -/
 theorem computableInPolyTime_validMessages :
     ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => validMessages n pk m₀ m₁)
       (Encryption.encChallengePairInput encNat) encBool := by
-  realize_ppt [validMessages]
+  realize_ppt [validMessages, pkBlockSize]
 
 /-- `mulCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_mulCiphertexts :
     ComputableInPolyTime
       (fun ⟨pk, ct₁, ct₂⟩ => mulCiphertexts pk ct₁ ct₂)
       (encProd encBits (encProd encBits encBits)) encBits := by
-  realize_ppt [mulCiphertexts]
+  realize_ppt [mulCiphertexts, pkModulus]
 
 /-! ### Key-law closeness, decryption correctness, and homomorphism -/
 
@@ -940,10 +913,10 @@ private theorem decryptNat_eq_decryptRaw_of_cast (d : PrimeResiduosityDesc) {y :
   rw [← hyu]
   exact decryptNat_eq_decryptRaw d yu cu
 
-/-- Additive homomorphism modulo `d.r` for `mulCiphertexts` on arbitrary unit ciphertexts. -/
+/-- Additive homomorphism modulo `d.r` for `mulCiphertexts`: multiplying any two ciphertexts
+decrypting to `m₁` and `m₂` yields a ciphertext decrypting to `(m₁ + m₂) % d.r`. -/
 theorem decrypt_mulCiphertexts (d : PrimeResiduosityDesc) {y : ℕ}
     (hy : isNonRthResidue d.modulus d.decExp y = true) {ct₁ ct₂ : List Bool} {m₁ m₂ : ℕ}
-    (hc₁ : (ofBits ct₁).Coprime d.modulus) (hc₂ : (ofBits ct₂).Coprime d.modulus)
     (hdec₁ : decrypt (secretKey d.modulus d.r d.decExp y) ct₁ = some m₁)
     (hdec₂ : decrypt (secretKey d.modulus d.r d.decExp y) ct₂ = some m₂) :
     decrypt (secretKey d.modulus d.r d.decExp y)
@@ -955,8 +928,22 @@ theorem decrypt_mulCiphertexts (d : PrimeResiduosityDesc) {y : ℕ}
     change IsRthResidue d.modulus d.r yu ↔ yu ^ d.decExp = 1 at hiff
     exact hiff.not.mp (mem_nonRthResidueFinset_iff.mp hyu_mem)
   let params := d.toBenalohParams yu hyu_pow
-  let u₁ : (ZMod d.modulus)ˣ := ZMod.unitOfCoprime (ofBits ct₁) hc₁
-  let u₂ : (ZMod d.modulus)ˣ := ZMod.unitOfCoprime (ofBits ct₂) hc₂
+  have hcop {ct : List Bool} {m : ℕ}
+      (hdec : decrypt (secretKey d.modulus d.r d.decExp y) ct = some m) :
+      (ofBits ct).Coprime d.modulus := by
+    rw [decrypt, skModulus_secretKey, skBlockSize_secretKey, skDecExp_secretKey,
+      skBase_secretKey] at hdec
+    simp only [decryptNat, Option.map_eq_some_iff] at hdec
+    obtain ⟨mf, hfind, _⟩ := hdec
+    have heq := List.find?_some hfind
+    simp only [decide_eq_true_eq, powMod_of_ne_zero d.modulus_pos.ne'] at heq
+    have hz := congrArg (Nat.cast : ℕ → ZMod d.modulus) heq
+    simp only [ZMod.natCast_mod, Nat.cast_pow, ← hyu_val, ZMod.natCast_zmod_val,
+      ← Units.val_pow_eq_pow_val] at hz
+    have hu : IsUnit ((ofBits ct : ZMod d.modulus) ^ d.decExp) := hz ▸ Units.isUnit _
+    exact (ZMod.isUnit_iff_coprime _ _).mp ((isUnit_pow_iff d.decExp_pos.ne').mp hu)
+  let u₁ : (ZMod d.modulus)ˣ := ZMod.unitOfCoprime (ofBits ct₁) (hcop hdec₁)
+  let u₂ : (ZMod d.modulus)ˣ := ZMod.unitOfCoprime (ofBits ct₂) (hcop hdec₂)
   have h1 : params.decrypt u₁ = some m₁ := by
     change decryptRaw yu d.r d.decExp u₁ = some m₁
     rw [← decryptNat_eq_decryptRaw_of_cast d hyu_val (ZMod.coe_unitOfCoprime _ _).symm]

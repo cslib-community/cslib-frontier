@@ -7,15 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.Benaloh.KeyGen
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Foundations.Data.Fin.CardFilter
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
@@ -73,18 +74,11 @@ structure HRChallenge where
   challenge : ℕ
   deriving DecidableEq, Repr
 
-/-- Embedding of `HRChallenge` into nested natural triples `(N, (r, z))`. -/
-@[expose] def HRChallenge.toTriple : HRChallenge ↪ ℕ × ℕ × ℕ where
-  toFun ch := (ch.modulus, ch.blockSize, ch.challenge)
-  inj' a b h := by
-    cases a; cases b
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl, rfl⟩
-    rfl
-
 /-- Binary encoding of an `HRChallenge` as `(N, (r, z))`. -/
-@[expose] def encHRChallenge : HRChallenge ↪ List Bool :=
-  HRChallenge.toTriple.trans (encProd encNat (encProd encNat encNat))
+enc_structure encHRChallenge : HRChallenge where
+  modulus : encNat,
+  blockSize : encNat,
+  challenge : encNat
 
 /-- Binary encoding of `(1ⁿ, ch)` inputs to Higher Residuosity distinguishers. -/
 abbrev encHRInput : (ℕ × HRChallenge) ↪ List Bool :=
@@ -105,9 +99,14 @@ modulo `N`. -/
   let z ← PMF.uniformOfFintype (ZMod d.modulus)ˣ
   ProbComp.eval (adversary n ⟨d.modulus, d.r, z.val.val⟩)
 
-/-- The Higher Residuosity assumption relative to `setup` (this formalization is novel to this
-library): no uniform strict-PPT adversary distinguishes uniform `r`-th residues modulo `N` from
-uniform units in `(ZMod N)ˣ`. -/
+/-- The decisional Higher Residuosity assumption relative to a descriptor law
+`setup : ℕ → PMF PrimeResiduosityDesc`.
+
+This formalization is novel to this library: no local cited source states this exact `(N, r, z)`
+decisional `r`-th residuosity game over an arbitrary setup law `setup`. Every uniform strict-PPT
+adversary given `(1^n, (N, r, z))` has negligible advantage in distinguishing uniform `r`-th
+residues modulo `N` from uniform units in `(ZMod N)ˣ`. It implies integer factoring hardness for
+`(setup k).map PrimeResiduosityDesc.modulus` (`HigherResiduosityHard.modulusFactoringHard`). -/
 @[expose] def HigherResiduosityHard (setup : ℕ → PMF PrimeResiduosityDesc) : Prop :=
   Game.Indistinguishable (hrRealGame setup) (hrIdealGame setup)
     (fun adversary => IsPPTOn encHRInput encBool (fun ⟨n, ch⟩ => adversary n ch))
@@ -127,26 +126,6 @@ uniform units in `(ZMod N)ˣ`. -/
 attribute [local fun_prop]
   computableInPolyTime_powMod isPPTOn_sampleModNat computableInPolyTime_publicKey
 
-private lemma computableInPolyTime_hrChallenge_toTriple :
-    ComputableInPolyTime HRChallenge.toTriple encHRChallenge
-      (encProd encNat (encProd encNat encNat)) :=
-  .of_eq fun _ => rfl
-
-@[local fun_prop]
-private lemma computableInPolyTime_hrChallenge_modulus :
-    ComputableInPolyTime HRChallenge.modulus encHRChallenge encNat :=
-  computableInPolyTime_hrChallenge_toTriple.fst'
-
-@[local fun_prop]
-private lemma computableInPolyTime_hrChallenge_blockSize :
-    ComputableInPolyTime HRChallenge.blockSize encHRChallenge encNat :=
-  computableInPolyTime_hrChallenge_toTriple.snd'.fst'
-
-@[local fun_prop]
-private lemma computableInPolyTime_hrChallenge_challenge :
-    ComputableInPolyTime HRChallenge.challenge encHRChallenge encNat :=
-  computableInPolyTime_hrChallenge_toTriple.snd'.snd'
-
 /-- Any strict-PPT factoring algorithm yields a strict-PPT Higher Residuosity distinguisher. -/
 theorem isPPTOn_factorToHR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
@@ -154,177 +133,66 @@ theorem isPPTOn_factorToHR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     IsPPTOn encHRInput encBool (fun ⟨n, ch⟩ => factorToHR F n ch) := by
   realize_ppt [factorToHR, hrEulerTest]
 
-private lemma hrEulerTest_eq_true_iff (d : PrimeResiduosityDesc) (z : (ZMod d.modulus)ˣ)
+private lemma hrEulerTest_eq_decide (d : PrimeResiduosityDesc) (z : (ZMod d.modulus)ˣ)
     (a b : ℕ) :
-    hrEulerTest d.modulus d.r z.val.val a b = true ↔
-      1 < a ∧ 1 < b ∧ a * b = d.modulus ∧ z ∉ nonRthResidueFinset d.modulus d.r := by
+    hrEulerTest d.modulus d.r z.val.val a b =
+      decide (1 < a ∧ 1 < b ∧ a * b = d.modulus ∧ z ^ d.decExp = 1) := by
   have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
-  obtain ⟨y0, hy0⟩ := d.exists_nonRthResidue
-  let params := d.toBenalohParams y0 hy0
-  simp only [hrEulerTest, decide_eq_true_eq, mem_nonRthResidueFinset_iff, not_not]
-  constructor
-  · rintro ⟨ha, hb, hab, -, hpow⟩
-    have htot : (a - 1) * (b - 1) = d.totient := by
-      rcases mul_eq_mul_primes_cases d.prime_p d.prime_q ha hb hab with
-        ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · rfl
-      · exact mul_comm _ _
-    rw [htot] at hpow
-    have hz1 : z ^ d.decExp = 1 := by
-      apply Units.ext; apply ZMod.val_injective d.modulus
-      rw [Units.val_one, ZMod.val_one, Units.val_pow_eq_pow_val,
-        ← ZMod.natCast_zmod_val z.val, ← Nat.cast_pow, ZMod.val_natCast,
-        ← powMod_of_ne_zero d.modulus_pos.ne']
-      exact hpow
-    exact ⟨ha, hb, hab, (params.isRthResidue_iff_pow_decExp_eq_one z).mpr hz1⟩
-  · rintro ⟨ha, hb, hab, hzres⟩
-    have htot : (a - 1) * (b - 1) = d.totient := by
-      rcases mul_eq_mul_primes_cases d.prime_p d.prime_q ha hb hab with
-        ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · rfl
-      · exact mul_comm _ _
-    have hz1 : z ^ d.decExp = 1 :=
-      (params.isRthResidue_iff_pow_decExp_eq_one z).mp hzres
-    refine ⟨ha, hb, hab, d.prime_r.pos, ?_⟩
-    rw [htot, powMod_of_ne_zero d.modulus_pos.ne']
-    have hval := congrArg ZMod.val (congrArg Units.val hz1)
-    rwa [Units.val_one, ZMod.val_one, Units.val_pow_eq_pow_val,
-      ← ZMod.natCast_zmod_val z.val, ← Nat.cast_pow, ZMod.val_natCast] at hval
+  simp only [hrEulerTest, powMod_of_ne_zero d.modulus_pos.ne', decide_eq_decide]
+  refine and_congr_right fun ha => and_congr_right fun hb => and_congr_right fun hab => ?_
+  have htot : (a - 1) * (b - 1) = d.totient := by
+    rcases mul_eq_mul_primes_cases d.prime_p d.prime_q ha hb hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · rfl
+    · exact mul_comm _ _
+  rw [htot, val_pow_mod_eq_one_iff]
+  exact ⟨fun h => h.2, fun h => ⟨d.prime_r.pos, h⟩⟩
 
-private lemma factorToHR_true_of_mem (d : PrimeResiduosityDesc)
-    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) {z : (ZMod d.modulus)ˣ}
-    (hz : z ∈ rthResidueFinset d.modulus d.r) :
-    (ProbComp.eval (factorToHR F n ⟨d.modulus, d.r, z.val.val⟩)) true =
-      ((ProbComp.eval (F n d.modulus)) >>= fun ab =>
-        PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus))) true := by
-  have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
-  have hnot : z ∉ nonRthResidueFinset d.modulus d.r := by
-    rw [mem_nonRthResidueFinset_iff, not_not]
-    exact (mem_rthResidueFinset_iff d.modulus d.r z).mp hz
-  unfold factorToHR
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_apply,
-    PMF.pure_apply]
-  refine tsum_congr fun ab => ?_
-  have hb : hrEulerTest d.modulus d.r z.val.val ab.1 ab.2 =
-      decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) := by
-    rw [Bool.eq_iff_iff, decide_eq_true_eq, hrEulerTest_eq_true_iff d z ab.1 ab.2]
-    exact ⟨fun ⟨ha, hb, hab, _⟩ => ⟨ha, hb, hab⟩, fun ⟨ha, hb, hab⟩ => ⟨ha, hb, hab, hnot⟩⟩
-  rw [hb]
-
-private lemma factorToHR_true_of_notMem (d : PrimeResiduosityDesc)
-    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) {z : (ZMod d.modulus)ˣ}
-    (hz : z ∉ rthResidueFinset d.modulus d.r) :
-    (ProbComp.eval (factorToHR F n ⟨d.modulus, d.r, z.val.val⟩)) true = 0 := by
-  have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
-  have hmem : z ∈ nonRthResidueFinset d.modulus d.r := by
-    rw [mem_nonRthResidueFinset_iff]
-    intro hres
-    exact hz ((mem_rthResidueFinset_iff d.modulus d.r z).mpr hres)
-  unfold factorToHR
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply]
-  refine tsum_eq_zero_iff.mpr fun ab => ?_
-  have hfalse : hrEulerTest d.modulus d.r z.val.val ab.1 ab.2 = false := by
-    rw [Bool.eq_false_iff, ne_eq, hrEulerTest_eq_true_iff]
-    rintro ⟨_, _, _, hnot⟩
-    exact hnot hmem
-  simp only [hfalse, Bool.true_eq_false, ↓reduceIte, mul_zero]
-
-private lemma hrReal_factorToHR_at (d : PrimeResiduosityDesc)
-    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
-    ((rthResidueDist d.modulus d.r) >>= fun z =>
-      ProbComp.eval (factorToHR F n ⟨d.modulus, d.r, z.val.val⟩)) true =
-      ((ProbComp.eval (F n d.modulus)) >>= fun ab =>
-        PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus))) true := by
-  rw [PMF.monad_bind_eq_bind, PMF.bind_apply]
-  trans ∑' z : (ZMod d.modulus)ˣ, (rthResidueDist d.modulus d.r z) *
-      ((ProbComp.eval (F n d.modulus)) >>= fun ab =>
-        PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus))) true
-  · refine tsum_congr fun z => ?_
-    by_cases hz : z ∈ rthResidueFinset d.modulus d.r
-    · rw [factorToHR_true_of_mem d F n hz]
-    · have h0 : rthResidueDist d.modulus d.r z = 0 := by
-        rw [rthResidueDist_eq_uniformOfFinset, PMF.uniformOfFinset_apply]
-        simp only [hz, ↓reduceIte]
-      simp only [h0, zero_mul]
-  · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
-private lemma three_mul_hrIdeal_factorToHR_at (d : PrimeResiduosityDesc)
-    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
-    3 * ((PMF.uniformOfFintype (ZMod d.modulus)ˣ) >>= fun z =>
-      ProbComp.eval (factorToHR F n ⟨d.modulus, d.r, z.val.val⟩)) true ≤
-      ((ProbComp.eval (F n d.modulus)) >>= fun ab =>
-        PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus))) true := by
-  let pFac := ((ProbComp.eval (F n d.modulus)) >>= fun ab =>
-    PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus))) true
-  let R := rthResidueFinset d.modulus d.r
-  have hsum : ((PMF.uniformOfFintype (ZMod d.modulus)ˣ) >>= fun z =>
-      ProbComp.eval (factorToHR F n ⟨d.modulus, d.r, z.val.val⟩)) true =
-      (R.card : ℝ≥0∞) * (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞)⁻¹ * pFac := by
-    rw [PMF.monad_bind_eq_bind, PMF.bind_apply, tsum_fintype]
-    trans ∑ z ∈ Finset.univ, if z ∈ R then (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞)⁻¹ * pFac else 0
-    · refine Finset.sum_congr rfl fun z _ => ?_
-      rw [PMF.uniformOfFintype_apply]
-      by_cases hz : z ∈ R
-      · simp only [hz, ↓reduceIte, factorToHR_true_of_mem d F n hz, pFac]
-      · simp only [hz, ↓reduceIte, factorToHR_true_of_notMem d F n hz, mul_zero]
-    · rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.sum_const,
-        nsmul_eq_mul, mul_assoc]
-  rw [hsum]
-  obtain ⟨y0, hy0⟩ := d.exists_nonRthResidue
-  have hcardR : R.card = d.decExp := (d.toBenalohParams y0 hy0).card_rthResidueFinset
-  have hr3 : (3 : ℝ≥0∞) * R.card ≤ Fintype.card (ZMod d.modulus)ˣ := by
-    have : 3 * R.card ≤ Fintype.card (ZMod d.modulus)ˣ := by
-      rw [hcardR, ZMod.card_units_eq_totient, ← d.totient_eq, ← d.r_mul_decExp]
-      exact Nat.mul_le_mul_right d.decExp d.three_le_r
-    exact_mod_cast this
-  calc 3 * ((R.card : ℝ≥0∞) * (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞)⁻¹ * pFac)
-      = (3 * (R.card : ℝ≥0∞)) * (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞)⁻¹ * pFac := by ring
-    _ ≤ (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞) *
-          (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞)⁻¹ * pFac := by gcongr
-    _ = pFac := by
-        rw [ENNReal.mul_inv_cancel (by exact_mod_cast Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _), one_mul]
-
-/-- The factoring success probability of `F` is at most `(3 / 2)` times the Higher Residuosity
+/-- The factoring success probability of `F` is at most twice the Higher Residuosity
 distinguishing advantage of `factorToHR F`. -/
 theorem succProbability_modulusFactoringGame_le_hr
     (setup : ℕ → PMF PrimeResiduosityDesc)
     (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
     Game.succProbability
         (modulusFactoringGame (fun k => (setup k).map PrimeResiduosityDesc.modulus) F n) ≤
-      (3 / 2 : ℝ≥0) * Game.advantage
+      2 * Game.advantage
         (hrRealGame setup (factorToHR F) n)
         (hrIdealGame setup (factorToHR F) n) := by
-  let gReal := hrRealGame setup (factorToHR F) n
-  let gIdeal := hrIdealGame setup (factorToHR F) n
-  let gFac := modulusFactoringGame (fun k => (setup k).map PrimeResiduosityDesc.modulus) F n
-  have hreal_eq : gReal true = gFac true := by
-    simp only [gReal, gFac, hrRealGame, modulusFactoringGame, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_map]
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_congr fun d => congrArg ((setup n) d * ·) ?_
-    dsimp only [Function.comp_apply]
-    simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using
-      hrReal_factorToHR_at d F n
-  have h3ideal : 3 * gIdeal true ≤ gReal true := by
-    simp only [gIdeal, gReal, hrIdealGame, hrRealGame, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun d => ?_
-    rw [mul_left_comm]
-    have h3d := three_mul_hrIdeal_factorToHR_at d F n
-    have hreal_d := hrReal_factorToHR_at d F n
-    simp only [PMF.monad_bind_eq_bind] at h3d hreal_d
-    rw [← hreal_d] at h3d
-    exact mul_le_mul_of_nonneg_left h3d zero_le
-  have h3_nn : 3 * gIdeal.succProbability ≤ gReal.succProbability := by
-    ennreal_to_nnreal [Game.succProbability] using h3ideal
-  have hfac_eq : gFac.succProbability = gReal.succProbability := by
-    simp only [Game.succProbability, hreal_eq]
-  rw [← NNReal.coe_le_coe, NNReal.coe_mul, Game.coe_advantage]
-  have h1 : 3 * (gIdeal.succProbability : ℝ) ≤ gReal.succProbability := by exact_mod_cast h3_nn
-  have h2 : (gFac.succProbability : ℝ) = gReal.succProbability := by exact_mod_cast hfac_eq
-  rw [Game.coe_succProbability, Game.coe_succProbability] at h1
-  cast_linarith [le_abs_self (Pr[gReal] - Pr[gIdeal])]
+  have hreal : hrRealGame setup (factorToHR F) n =
+      modulusFactoringGame (fun k => (setup k).map PrimeResiduosityDesc.modulus) F n := by
+    unfold hrRealGame modulusFactoringGame factorToHR rthResidueDist
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def]
+    congr 1; funext d
+    have hpow (u : (ZMod d.modulus)ˣ) : (u ^ d.r) ^ d.decExp = 1 := by
+      rw [← pow_mul, d.r_mul_decExp, d.totient_eq, ← ZMod.card_units_eq_totient, pow_card_eq_one]
+    simp only [hrEulerTest_eq_decide, hpow, and_true, PMF.bind_const]
+  rw [hreal]
+  refine Game.succProbability_le_two_mul_advantage ?_
+  have hcard : ∀ d ∈ (setup n).support,
+      2 * (Finset.univ.filter fun z : (ZMod d.modulus)ˣ => z ^ d.decExp = 1).card ≤
+        Fintype.card (ZMod d.modulus)ˣ := fun d _ => by
+    obtain ⟨y0, hy0⟩ := d.exists_nonRthResidue
+    have hfilt : Finset.univ.filter (fun z : (ZMod d.modulus)ˣ => z ^ d.decExp = 1) =
+        rthResidueFinset d.modulus d.r := by
+      ext z
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_rthResidueFinset_iff]
+      exact ((d.toBenalohParams y0 hy0).isRthResidue_iff_pow_decExp_eq_one z).symm
+    have hcardR : (rthResidueFinset d.modulus d.r).card = d.decExp :=
+      (d.toBenalohParams y0 hy0).card_rthResidueFinset
+    rw [hfilt, hcardR, ZMod.card_units_eq_totient, ← d.totient_eq, ← d.r_mul_decExp]
+    exact Nat.mul_le_mul_right d.decExp (by have := d.three_le_r; omega)
+  have h2 := two_mul_succProbability_uniform_factorTest_le (α := fun d => (ZMod d.modulus)ˣ)
+    setup PrimeResiduosityDesc.modulus F n
+    (fun d z ab => hrEulerTest d.modulus d.r z.val.val ab.1 ab.2)
+    (fun d z => z ^ d.decExp = 1)
+    (fun d _ z ab => hrEulerTest_eq_decide d z ab.1 ab.2) hcard
+  have hideal : hrIdealGame setup (factorToHR F) n =
+      (setup n).bind fun d => (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun z =>
+        (ProbComp.eval (F n d.modulus)).bind fun ab =>
+          PMF.pure (hrEulerTest d.modulus d.r z.val.val ab.1 ab.2) := by
+    unfold hrIdealGame factorToHR
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind]
+  rwa [hideal]
 
 /-- Step toward integer factoring security: `HigherResiduosityHard setup` implies hardness of
 factoring moduli drawn from `(setup k).map PrimeResiduosityDesc.modulus`. -/
@@ -361,9 +229,10 @@ When `3 ≤ ch.blockSize`, it samples a coin `coin < 3 * (ch.blockSize - 1)` and
 noncomputable def hrDistinguisher (adversary : AdversaryOf ℕ) (n : ℕ) (ch : HRChallenge) :
     ProbComp Bool :=
   if 3 ≤ ch.blockSize then
-    (ProbComp.sampleModNat (n + (encNat (3 * (ch.blockSize - 1))).length)
-        (3 * (ch.blockSize - 1))).bind
-      (hrDistinguisherBody adversary (n, ch))
+    do
+      let coin ← ProbComp.sampleModNat (n + (encNat (3 * (ch.blockSize - 1))).length)
+        (3 * (ch.blockSize - 1))
+      hrDistinguisherBody adversary (n, ch) coin
   else
     ProbComp.uniform Bool
 
@@ -372,17 +241,8 @@ strict-PPT. -/
 theorem isPPTOn_hrDistinguisher {adversary : AdversaryOf ℕ}
     (hadv : adversary.IsPPT encNat) :
     IsPPTOn encHRInput encBool (fun ⟨n, ch⟩ => hrDistinguisher adversary n ch) := by
-  have _ : ComputableInPolyTime (fun ch : HRChallenge => decide (3 ≤ ch.blockSize))
-      encHRChallenge encBool := .binary_le' (.const 3) computableInPolyTime_hrChallenge_blockSize
   have _ := isPPTOn_hrDistinguisherBody hadv
-  change IsPPTOn encHRInput encBool fun x =>
-    if 3 ≤ x.2.blockSize then
-      do
-        let coin ← ProbComp.sampleModNat (x.1 + (encNat (3 * (x.2.blockSize - 1))).length)
-          (3 * (x.2.blockSize - 1))
-        hrDistinguisherBody adversary x coin
-    else ProbComp.uniform Bool
-  realize_ppt
+  realize_ppt [hrDistinguisher]
 
 private noncomputable def rthResiduePublicKeyLaw
     (setup : ℕ → PMF PrimeResiduosityDesc) (n : ℕ) : PMF (List Bool) := do
@@ -401,48 +261,31 @@ private noncomputable def hrCoinFinGame (adversary : AdversaryOf ℕ) (n : ℕ)
     else
       PMF.uniformOfFintype Bool
 
+private noncomputable def hrFinGame (setup : ℕ → PMF PrimeResiduosityDesc)
+    (dist : ∀ d : PrimeResiduosityDesc, PMF (ZMod d.modulus)ˣ)
+    (adversary : AdversaryOf ℕ) (n : ℕ) : Game := do
+  let d ← setup n
+  let z ← dist d
+  hrCoinFinGame adversary n d z
+
 private lemma advantage_hrDistinguisher_fin_at (adversary : AdversaryOf ℕ) (n : ℕ)
     (d : PrimeResiduosityDesc) (z : (ZMod d.modulus)ˣ) :
     Game.advantage
       (ProbComp.eval (hrDistinguisher adversary n ⟨d.modulus, d.r, z.val.val⟩))
       (hrCoinFinGame adversary n d z) ≤ 1 / 2 ^ n := by
-  let b := 3 * (d.r - 1)
   have hr3 : 3 ≤ d.r := d.three_le_r
-  have hb_pos : 0 < b := by dsimp [b]; omega
-  have : NeZero b := ⟨hb_pos.ne'⟩
-  let K : ℕ → Game := fun coin =>
+  have : NeZero (3 * (d.r - 1)) := ⟨by omega⟩
+  let K (coin : ℕ) : Game :=
     if coin < 2 * d.r then
       ProbComp.eval (keyDistinguisherOn validMessages encryptMsg adversary n
         (publicKey d.modulus d.r z.val.val))
-    else
-      PMF.uniformOfFintype Bool
-  have hreal_eq : ProbComp.eval (hrDistinguisher adversary n ⟨d.modulus, d.r, z.val.val⟩) =
-      (ProbComp.eval (ProbComp.sampleModNat (n + (encNat b).length) b)).bind K := by
-    unfold hrDistinguisher hrDistinguisherBody
-    simp only [hr3, ↓reduceIte]
-    rw [show ∀ {α β} (x : ProbComp α) (f : α → ProbComp β),
-      PFunctor.FreeM.bind x f = (x >>= f) from fun _ _ => rfl, ProbComp.eval_bind]
-    ext out
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_congr fun coin => congrArg _ ?_
-    change (ProbComp.eval (if coin < 2 * d.r then _ else ProbComp.uniform Bool)) out = K coin out
-    dsimp only [K]
-    split_ifs
-    · rfl
-    · rw [ProbComp.eval_uniform]
-  have hfin_eq : hrCoinFinGame adversary n d z =
-      (PMF.uniformOfFintype (Fin b)).bind (fun coin : Fin b => K coin.val) := by
-    unfold hrCoinFinGame
-    ext out
-    simp only [PMF.monad_bind_eq_bind, PMF.bind_apply, K]
-    rfl
-  rw [hreal_eq, hfin_eq]
-  have hsample := Game.advantage_bind_sampleModNat_fin_le (n + (encNat b).length) b K
-  refine hsample.trans ?_
-  rw [encNat_apply, Nat.size_eq_bits_len, div_le_div_iff₀ (by positivity) (by positivity),
-    one_mul, pow_add, mul_comm ((2 : ℝ≥0) ^ n)]
-  gcongr
-  exact_mod_cast (Nat.lt_size_self b).le
+    else PMF.uniformOfFintype Bool
+  rw [hrDistinguisher, ite_eq_left hr3, ProbComp.eval_bind, hrCoinFinGame,
+    PMF.monad_bind_eq_bind]
+  change Game.advantage _ ((PMF.uniformOfFintype (Fin (3 * (d.r - 1)))).bind fun c => K c.val) ≤ _
+  rw [PMF.uniformOfFintype_fin_bind]
+  simpa only [hrDistinguisherBody, apply_ite ProbComp.eval, ProbComp.eval_uniform, K] using
+    Game.advantage_sampleModNat_zmod_le (3 * (d.r - 1)) n K
 
 private lemma hrCoinFinGame_sum_toReal (adversary : AdversaryOf ℕ) (n : ℕ)
     (d : PrimeResiduosityDesc) (z : (ZMod d.modulus)ˣ) :
@@ -454,6 +297,7 @@ private lemma hrCoinFinGame_sum_toReal (adversary : AdversaryOf ℕ) (n : ℕ)
   let b := 3 * (d.r - 1)
   have h2r_le : 2 * d.r ≤ b := by have := d.three_le_r; dsimp [b]; omega
   have : NeZero b := ⟨by have := d.three_le_r; dsimp [b]; omega⟩
+  have hb_ne : ((3 * (d.r - 1) : ℕ) : ℝ≥0∞) ≠ 0 := by exact_mod_cast NeZero.ne b
   unfold hrCoinFinGame
   rw [PMF.monad_bind_eq_bind, PMF.bind_apply, tsum_fintype]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Fintype.card_bool,
@@ -614,77 +458,53 @@ private lemma benaloh_hr_identity_at (adversary : AdversaryOf ℕ) (n : ℕ)
 
 private lemma publicKey_hr_real_identity
     (setup : ℕ → PMF PrimeResiduosityDesc) (adversary : AdversaryOf ℕ) (n : ℕ) :
-    let gFinReal : Game := (setup n) >>= fun d => (rthResidueDist d.modulus d.r) >>=
-      fun z => hrCoinFinGame adversary n d z
-    let gFinIdeal : Game := (setup n) >>= fun d => (PMF.uniformOfFintype (ZMod d.modulus)ˣ) >>=
-      fun z => hrCoinFinGame adversary n d z
-    let gRth (bit : Bool) := Encryption.publicKeyGameOn validMessages
-      (rthResiduePublicKeyLaw setup n) encryptMsg adversary bit n
-    let gPub (bit : Bool) := Encryption.publicKeyGameOn validMessages (publicKeyLaw setup n)
-      encryptMsg adversary bit n
-    3 * (Game.succProbability gFinIdeal : ℝ) +
-        (Game.succProbability (gRth false) : ℝ) + (Game.succProbability (gPub true) : ℝ) =
-      3 * (Game.succProbability gFinReal : ℝ) +
-        (Game.succProbability (gRth true) : ℝ) + (Game.succProbability (gPub false) : ℝ) := by
-  intro gFinReal gFinIdeal gRth gPub
-  have hid : 3 * gFinIdeal true + gRth false true + gPub true true =
-      3 * gFinReal true + gRth true true + gPub false true := by
-    have hsplit (bit : Bool) : gPub bit true = ((setup n) >>= fun d =>
-        (PMF.uniformOfFintype (nonRthResidueFinset d.modulus d.r)) >>= fun z =>
-          Encryption.publicKeyGameOn validMessages
-            (PMF.pure (publicKey d.modulus d.r z.val.val.val))
-            encryptMsg adversary bit n) true := by
-      simp only [gPub, publicKeyLaw, Encryption.publicKeyGameOn, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    have hsplitR (bit : Bool) : gRth bit true = ((setup n) >>= fun d =>
-        (rthResidueDist d.modulus d.r) >>= fun z =>
-          Encryption.publicKeyGameOn validMessages
-            (PMF.pure (publicKey d.modulus d.r z.val.val)) encryptMsg adversary bit n) true := by
-      simp only [gRth, rthResiduePublicKeyLaw, Encryption.publicKeyGameOn, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    rw [hsplit false, hsplit true, hsplitR false, hsplitR true]
-    simp only [gFinIdeal, gFinReal, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply,
-      PMF.bind_apply]
-    simp only [← ENNReal.tsum_mul_left, ← tsum_add]
-    refine tsum_congr fun d => ?_
-    simpa only [mul_add, mul_left_comm, PMF.monad_bind_eq_bind] using
-      congrArg (setup n d * ·) (benaloh_hr_identity_at adversary n d)
-  simp only [Game.coe_succProbability]
-  ennreal_to_real at hid
-  exact hid
+    3 * hrFinGame setup (fun d => PMF.uniformOfFintype (ZMod d.modulus)ˣ) adversary n true +
+        Encryption.publicKeyGameOn validMessages (rthResiduePublicKeyLaw setup n)
+          encryptMsg adversary false n true +
+        Encryption.publicKeyGameOn validMessages (publicKeyLaw setup n)
+          encryptMsg adversary true n true =
+      3 * hrFinGame setup (fun d => rthResidueDist d.modulus d.r) adversary n true +
+        Encryption.publicKeyGameOn validMessages (rthResiduePublicKeyLaw setup n)
+          encryptMsg adversary true n true +
+        Encryption.publicKeyGameOn validMessages (publicKeyLaw setup n)
+          encryptMsg adversary false n true := by
+  have hsplit (L : PMF (List Bool)) (bit : Bool) :
+      Encryption.publicKeyGameOn validMessages L encryptMsg adversary bit n =
+        L.bind fun pk => Encryption.publicKeyGameOn validMessages (PMF.pure pk)
+          encryptMsg adversary bit n := by
+    simp only [Encryption.publicKeyGameOn, PMF.monad_bind_eq_bind, PMF.pure_bind]
+  rw [hsplit (rthResiduePublicKeyLaw setup n) false, hsplit (rthResiduePublicKeyLaw setup n) true,
+    hsplit (publicKeyLaw setup n) false, hsplit (publicKeyLaw setup n) true]
+  simp only [hrFinGame, publicKeyLaw, rthResiduePublicKeyLaw,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+  rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply,
+    PMF.bind_apply]
+  simp only [← ENNReal.tsum_mul_left, ← tsum_add]
+  refine tsum_congr fun d => ?_
+  simpa only [mul_add, mul_left_comm, PMF.monad_bind_eq_bind] using
+    congrArg (setup n d * ·) (benaloh_hr_identity_at adversary n d)
 
 private lemma advantage_hrFin_diff_le
     (setup : ℕ → PMF PrimeResiduosityDesc) (adversary : AdversaryOf ℕ) (n : ℕ) :
-    let gFinReal : Game := (setup n) >>= fun d => (rthResidueDist d.modulus d.r) >>=
-      fun z => hrCoinFinGame adversary n d z
-    let gFinIdeal : Game := (setup n) >>= fun d => (PMF.uniformOfFintype (ZMod d.modulus)ˣ) >>=
-      fun z => hrCoinFinGame adversary n d z
-    |(Game.succProbability gFinIdeal : ℝ) - Game.succProbability gFinReal| ≤
-      (Game.advantage (hrRealGame setup (hrDistinguisher adversary) n)
-        (hrIdealGame setup (hrDistinguisher adversary) n) : ℝ) + 2 / (2 : ℝ) ^ n := by
-  intro gFinReal gFinIdeal
+    Game.advantage
+        (hrFinGame setup (fun d => PMF.uniformOfFintype (ZMod d.modulus)ˣ) adversary n)
+        (hrFinGame setup (fun d => rthResidueDist d.modulus d.r) adversary n) ≤
+      Game.advantage (hrRealGame setup (hrDistinguisher adversary) n)
+        (hrIdealGame setup (hrDistinguisher adversary) n) + 2 / 2 ^ n := by
   have hfin (dist : ∀ d : PrimeResiduosityDesc, PMF (ZMod d.modulus)ˣ) :
       Game.advantage
         ((setup n) >>= fun d => (dist d) >>= fun z =>
           ProbComp.eval (hrDistinguisher adversary n ⟨d.modulus, d.r, z.val.val⟩))
-        ((setup n) >>= fun d => (dist d) >>= fun z => hrCoinFinGame adversary n d z) ≤
-        1 / 2 ^ n := by
+        (hrFinGame setup dist adversary n) ≤ 1 / 2 ^ n := by
+    unfold hrFinGame
     peel_binds d z
     exact advantage_hrDistinguisher_fin_at adversary n d z
-  have hfinI : Game.advantage (hrIdealGame setup (hrDistinguisher adversary) n) gFinIdeal ≤
-      1 / 2 ^ n := hfin _
-  have hfinR : Game.advantage (hrRealGame setup (hrDistinguisher adversary) n) gFinReal ≤
-      1 / 2 ^ n := hfin _
-  have hcombined : Game.advantage gFinIdeal gFinReal ≤
-      Game.advantage (hrRealGame setup (hrDistinguisher adversary) n)
-        (hrIdealGame setup (hrDistinguisher adversary) n) + 2 / 2 ^ n := by
-    game_trans
-      [hrIdealGame setup (hrDistinguisher adversary) n,
-       hrRealGame setup (hrDistinguisher adversary) n]
-      using [hfinI, le_rfl, hfinR]
-  rw [← Game.coe_advantage]
-  exact_mod_cast hcombined
+  game_trans
+    [hrIdealGame setup (hrDistinguisher adversary) n,
+     hrRealGame setup (hrDistinguisher adversary) n]
+    using [show Game.advantage (hrIdealGame setup (hrDistinguisher adversary) n) _ ≤ _ from hfin _,
+      le_rfl,
+      show Game.advantage (hrRealGame setup (hrDistinguisher adversary) n) _ ≤ _ from hfin _]
 
 private lemma advantage_publicKeyLaw_vs_rth_le
     (setup : ℕ → PMF PrimeResiduosityDesc) (adversary : AdversaryOf ℕ) (n : ℕ) :
@@ -702,33 +522,20 @@ private lemma advantage_publicKeyLaw_vs_rth_le
         (Encryption.publicKeyGameOn validMessages (rthResiduePublicKeyLaw setup n)
           encryptMsg adversary true n) +
       6 / 2 ^ n := by
-  let gFinReal : Game := (setup n) >>= fun d => (rthResidueDist d.modulus d.r) >>=
-    fun z => hrCoinFinGame adversary n d z
-  let gFinIdeal : Game := (setup n) >>= fun d => (PMF.uniformOfFintype (ZMod d.modulus)ˣ) >>=
-    fun z => hrCoinFinGame adversary n d z
-  let gRth (bit : Bool) := Encryption.publicKeyGameOn validMessages (rthResiduePublicKeyLaw setup n)
-    encryptMsg adversary bit n
-  let gPub (bit : Bool) := Encryption.publicKeyGameOn validMessages (publicKeyLaw setup n)
-    encryptMsg adversary bit n
   have hreal_id := publicKey_hr_real_identity setup adversary n
+  ennreal_to_real at hreal_id
   have hfin_diff := advantage_hrFin_diff_le setup adversary n
-  dsimp only at hreal_id hfin_diff
-  rw [← NNReal.coe_le_coe, NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, Game.coe_advantage,
-    Game.coe_advantage, Game.coe_advantage]
-  have hdiff_eq : (Game.succProbability (gPub false) : ℝ) - Game.succProbability (gPub true) =
-      3 * ((Game.succProbability gFinIdeal : ℝ) - Game.succProbability gFinReal) +
-        ((Game.succProbability (gRth false) : ℝ) - Game.succProbability (gRth true)) := by
-    linarith
-  have habs : |(Game.succProbability (gPub false) : ℝ) - Game.succProbability (gPub true)| ≤
-      3 * |(Game.succProbability gFinIdeal : ℝ) - Game.succProbability gFinReal| +
-        |(Game.succProbability (gRth false) : ℝ) - Game.succProbability (gRth true)| := by
-    rw [hdiff_eq]
-    refine (abs_add_le _ _).trans_eq ?_
-    rw [abs_mul, abs_of_nonneg (by positivity)]
-  dsimp only [gPub, gRth] at habs
-  simp only [Game.coe_succProbability, Game.coe_advantage] at habs hfin_diff
-  have h6 : (6 : ℝ) / (2 : ℝ) ^ n = 3 * ((2 : ℝ) / (2 : ℝ) ^ n) := by ring
-  cast_linarith
+  rw [← NNReal.coe_le_coe] at hfin_diff ⊢
+  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat,
+    Game.coe_advantage, Game.coe_succProbability] at hfin_diff ⊢
+  rw [abs_le] at hfin_diff ⊢
+  have hy := abs_le.mp (le_rfl :
+    |Pr[Encryption.publicKeyGameOn validMessages (rthResiduePublicKeyLaw setup n)
+        encryptMsg adversary false n] -
+      Pr[Encryption.publicKeyGameOn validMessages (rthResiduePublicKeyLaw setup n)
+        encryptMsg adversary true n]| ≤ _)
+  have h6 : (6 : ℝ) / 2 ^ n = 3 * (2 / 2 ^ n) := by ring
+  constructor <;> linarith
 
 private noncomputable def idealRthEncrypt (d : PrimeResiduosityDesc) : PMF (List Bool) :=
   (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u => encNat (u ^ d.r).val.val
@@ -869,16 +676,18 @@ theorem advantage_benalohGameOn_le_higherResiduosity
     using [hhop false, hpub, hhop true]
 
 /-- Step toward #5293: if Higher Residuosity is hard relative to `fun k => ProbComp.eval (gen k)`
-and `gen n` generates primes of bit-length at least `n`, then `(keyGen gen, encryptMsg)` is
-`INDCPAOn validMessages encNat`-secure against all uniform strict-PPT adversaries. -/
+and `gen n` eventually generates primes of bit-length at least `n`, then `(keyGen gen, encryptMsg)`
+is `INDCPAOn validMessages encNat`-secure against all uniform strict-PPT adversaries. -/
 theorem indcpaOn_benaloh_of_higherResiduosityHard
     {gen : ℕ → ProbComp PrimeResiduosityDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hsize : ∀ᶠ n in Filter.atTop,
+      ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hHR : HigherResiduosityHard fun k => ProbComp.eval (gen k)) :
     Encryption.INDCPAOn validMessages encNat (keyGen gen) encryptMsg := by
   intro adversary hadv
-  have hD := hHR (hrDistinguisher adversary) (isPPTOn_hrDistinguisher hadv)
-  negligible using fun n => advantage_benalohGameOn_le_higherResiduosity (hsize n) adversary
+  have _ := hHR (hrDistinguisher adversary) (isPPTOn_hrDistinguisher hadv)
+  negligible eventually hsize.mono fun n hn =>
+    advantage_benalohGameOn_le_higherResiduosity hn adversary
 
 end
 
