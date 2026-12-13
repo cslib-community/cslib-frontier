@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.Quadrilateral
 public import CslibFrontier.Foundations.Geometry.CAT0.Tables
-public import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 public import Mathlib.Data.Finset.Piecewise
 
 /-!
@@ -40,7 +40,6 @@ change in a disjoint `k`-block.
 
 ## Main results
 
-* `Cslib.CAT0.GridLaw.expect_expect_piecewise`: uniform slices of a uniform word are uniform.
 * `Cslib.CAT0.GridLaw.V_avgStep_le`.
 
 ## References
@@ -111,19 +110,6 @@ disjoint `k`-block of active coordinates. -/
 
 /-! ### Uniform slices -/
 
-/-- Resampling a block of a uniform word preserves its law. When there are no words,
-both averages vanish. -/
-theorem expect_expect_piecewise (J : Finset ι) (F : (ι → A) → ℝ) :
-    𝔼 u, 𝔼 x, F (J.piecewise u x) = 𝔼 z, F z := by
-  rcases isEmpty_or_nonempty (ι → A) with h | h
-  · simp [Finset.univ_eq_empty]
-  rw [← Finset.expect_product' (f := fun u x => F (J.piecewise u x))]
-  let Φ : Equiv.Perm ((ι → A) × (ι → A)) :=
-    Function.Involutive.toPerm (fun p => (J.piecewise p.1 p.2, J.piecewise p.2 p.1)) fun p => by
-      ext i <;> by_cases h : i ∈ J <;> simp [h]
-  exact (Fintype.expect_equiv Φ _ (fun p => F p.1) (fun _ => rfl)).trans
-    (Fintype.expect_comp_fst F)
-
 omit [Fintype ι] [Fintype A] in
 private theorem piecewise_comm {J S : Finset ι} (hd : Disjoint J S) (u y x : ι → A) :
     J.piecewise u (S.piecewise y x) = S.piecewise y (J.piecewise u x) := by
@@ -138,7 +124,7 @@ theorem expect_pv_slice {Y : Type*} [MetricSpace Y] (g : (ι → A) → Y) {J S 
     (hd : Disjoint J S) :
     𝔼 u, pv (fun x => g (J.piecewise u x)) S = pv g S := by
   simpa only [pv, piecewise_comm hd] using
-    expect_expect_piecewise J fun z => 𝔼 y, dist (g z) (g (S.piecewise y z)) ^ 2
+    Fintype.expect_expect_piecewise J fun z => 𝔼 y, dist (g z) (g (S.piecewise y z)) ^ 2
 
 /-! ### Averaging slices -/
 
@@ -195,7 +181,7 @@ private theorem choose_mul_choose_comm (n j k : ℕ) :
 omit [Fintype ι] [Fintype A] in
 /-- **Double counting**: a uniform `k`-block disjoint from a uniform `j`-block of `T` is a uniform
 `k`-block of `T`. -/
-theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
+private theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
     (f : Finset ι → ℝ) :
     𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S = 𝔼 S ∈ T.powersetCard k, f S := by
   have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
