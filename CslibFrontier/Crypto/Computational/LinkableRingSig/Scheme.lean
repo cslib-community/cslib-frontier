@@ -59,12 +59,11 @@ bridging directly to the algebraic cyclic challenge chain and linking predicates
   `computableInPolyTime_lsagLinkWord`, `computableInPolyTime_lsagIsScalarWord`,
   `computableInPolyTime_lsagStepCommitWord`, `computableInPolyTime_lsagHashPointWord`,
   `computableInPolyTime_lsagVerifyFormat`, `isOraclePPTOn_lsagVerifyWord`,
-  `computableInPolyTime_lsagSignPrecheck`, `isPPTOn_lsagSignSampleCoins`,
-  `isOraclePPTOn_lsagSignWord`: strict PPT and polynomial-time complexity certificates for all
-  native LSAG operations.
-* `lsagVerifyWord_lsagSignWord_det`, `lsagLinkWord_lsagSignWord_iff`: algebraic bridge to
-  `Cslib.Crypto.Protocols.LinkableRingSig`, deterministic verification completeness, and
-  key-image linkability iff same signing key.
+  `computableInPolyTime_lsagSignPrecheck`, `isOraclePPTOn_lsagSignWord`: strict PPT and
+  polynomial-time complexity certificates for all native LSAG operations.
+* `runWith_lsagVerifyWord_det`, `lsagVerifyWord_lsagSignWord_det`, `lsagLinkWord_lsagSignWord_iff`:
+  algebraic bridges to `Cslib.Crypto.Protocols.LinkableRingSig`, deterministic verification
+  completeness, and key-image linkability iff same signing key.
 -/
 
 public section
@@ -568,7 +567,7 @@ theorem computableInPolyTime_lsagSignPrecheck :
   fun_prop
 
 /-- `lsagSignSampleCoins` is uniform strict PPT. -/
-theorem isPPTOn_lsagSignSampleCoins :
+private theorem isPPTOn_lsagSignSampleCoins :
     IsPPTOn (encLSAGKeysGenInput F) (encProd encNat (encList encBits))
       (fun x => F.lsagSignSampleCoins x.2.1 x.2.2 x.1) := by
   unfold lsagSignSampleCoins
@@ -889,43 +888,6 @@ theorem lsagIsScalarWord_eq_true_iff (d : F.Desc) (w : List Bool) :
 @[expose] def encodeWordLSAGSig (d : F.Desc) {k m : ℕ}
     (I : F.Carrier d) (c0 : BitString m) (s : Fin k → ZMod (F.order d)) : WordLSAGSig :=
   ⟨F.encode d I, List.ofFn c0, List.ofFn fun i => (s i).val.bits⟩
-
-/-- Any word signature passing `lsagVerifyFormat` against canonical `h` and `ring` decodes to a
-canonical `encodeWordLSAGSig`. -/
-theorem exists_of_lsagVerifyFormat {d : F.Desc} {k m : ℕ} (h : F.Carrier d)
-    (ring : Fin k → F.Carrier d) {sig : WordLSAGSig}
-    (hfmt : F.lsagVerifyFormat d m (F.encode d h) (List.ofFn (F.encode d ∘ ring)) sig = true) :
-    0 < k ∧ ∃ (I : F.Carrier d) (c0 : BitString m) (s : Fin k → ZMod (F.order d)),
-      sig = F.encodeWordLSAGSig d I c0 s := by
-  simp only [lsagVerifyFormat, Bool.and_eq_true, Bool.not_eq_true',
-    List.isEmpty_eq_false_iff, List.length_ofFn, beq_iff_eq, List.all_eq_true] at hfmt
-  rcases hfmt with ⟨⟨⟨⟨⟨⟨_, hkNe⟩, hlen⟩, hI⟩, hc0⟩, _⟩, hs⟩
-  have hk : 0 < k := by
-    rw [← List.length_ofFn (f := F.encode d ∘ ring)]
-    exact List.length_pos_of_ne_nil hkNe
-  obtain ⟨I, _, hIEq⟩ := F.exists_decode_eq_some_of_isElem hI
-  let c0 : BitString m := fun i => sig.c0[i.val]'(by omega)
-  have hc0Eq : sig.c0 = List.ofFn c0 := List.ext_getElem (by simp [hc0]) fun i hi _ => by
-    simp [c0]
-  have hsEx : ∀ i : Fin k, ∃ x : ZMod (F.order d), sig.resp[i.val]'(by omega) =
-      F.toPrimeOrderGroupFamily.encScalar d x := fun i =>
-    (F.lsagIsScalarWord_eq_true_iff d _).mp (hs _ (List.getElem_mem (by omega)))
-  choose s hsEq using hsEx
-  refine ⟨hk, I, c0, s, WordLSAGSig.ext hIEq.symm hc0Eq
-    (List.ext_getElem (by simp [encodeWordLSAGSig, hlen]) ?_)⟩
-  intro i hi _
-  simp only [encodeWordLSAGSig, List.getElem_ofFn]
-  have hiEq := hsEq ⟨i, by omega⟩
-  simpa only [PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply] using hiEq
-
-/-- Deterministic linkability of word-level signatures matches `LinkableRingSig.link`. -/
-theorem lsagLinkWord_encodeWordLSAGSig_iff (d : F.Desc) {k m : ℕ}
-    (I₁ I₂ : F.Carrier d) (c₁ c₂ : BitString m) (s₁ s₂ : Fin k → ZMod (F.order d)) :
-    lsagLinkWord (F.encodeWordLSAGSig d I₁ c₁ s₁) (F.encodeWordLSAGSig d I₂ c₂ s₂) = true ↔
-      LinkableRingSig.link (⟨I₁, 0, s₁⟩ : LinkableRingSig.Signature (F.Carrier d) (F.order d) k)
-        ⟨I₂, 0, s₂⟩ := by
-  simp only [lsagLinkWord, encodeWordLSAGSig, beq_iff_eq, (F.encode_injective d).eq_iff,
-    LinkableRingSig.link]
 
 private theorem walk_step_match {d : F.Desc} {k m : ℕ}
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (I : F.Carrier d) (msg : List Bool)
@@ -1381,7 +1343,7 @@ private theorem lsagSignWord_det_eq_encode {n : ℕ} {d : F.Desc} {k m : ℕ} [N
   simp only [encodeWordLSAGSig, hclose.1, ← huVal, PrimeOrderGroupFamily.encScalar,
     Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, hclose.2.2]
 
-private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
+private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ}
     (h : F.Carrier d) (ring : Fin k → F.Carrier d) (sk u : ZMod (F.order d)) (π : Fin k)
     (hsk : ring π = sk • F.generator d) (msg : List Bool) (sOthers : Fin k → ZMod (F.order d))
     (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d → BitString m)
@@ -1390,6 +1352,7 @@ private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
       (F.encode d (sk • h)) msg (F.encode d lhs) (F.encode d rhs)) =
       List.ofFn (H ring (sk • h) msg lhs rhs))
     {Store : Type} (st : Store) :
+    let _ : NeZero k := ⟨π.pos.ne'⟩
     let Hnat : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d →
         ZMod (F.order d) :=
       fun r i m' a b => (ofBits (List.ofFn (H r i m' a b)) : ZMod (F.order d))
@@ -1402,7 +1365,8 @@ private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
         (F.lsagVerifyStep d m (F.encode d h) (List.ofFn (F.encode d ∘ ring)) msg sig)
         (0, sig.c0)) st =
       PMF.pure ((t, List.ofFn (walkBit ((t : Fin k) - (π + 1) : Fin k).val)), st) := by
-  intro Hnat sResp walkBit c0 sig t ht
+  have : NeZero k := ⟨π.pos.ne'⟩
+  intro _ Hnat sResp walkBit c0 sig t ht
   induction t with
   | zero => simp [OracleComp.iterate_zero, sig, encodeWordLSAGSig, c0]
   | succ t ih =>
@@ -1433,37 +1397,19 @@ private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
         simp only [sResp, LinkableRingSig.sign, Function.update_self, LinkableRingSig.signChal,
           Hnat]
         rw [val_pi_sub_pi_add_one tFin, ofBits_lsagSignBitWalk]
-      have hlhs : sResp ⟨t, ht⟩ • F.generator d +
-          (ofBits (List.ofFn (walkBit (tFin - (tFin + 1) : Fin k).val)) : ZMod (F.order d)) •
-            ring ⟨t, ht⟩ = u • F.generator d := by
-        simpa only [show (⟨t, ht⟩ : Fin k) = tFin from rfl, hsPi, hcPi, hsk, sub_smul, mul_smul]
-          using sub_add_cancel (u • F.generator d)
-            (((ofBits (List.ofFn (walkBit (k - 1))) : ZMod (F.order d)) * sk) • F.generator d)
-      have hrhs : sResp ⟨t, ht⟩ • h +
-          (ofBits (List.ofFn (walkBit (tFin - (tFin + 1) : Fin k).val)) : ZMod (F.order d)) •
-            (sk • h) = u • h := by
-        simpa only [show (⟨t, ht⟩ : Fin k) = tFin from rfl, hsPi, hcPi, sub_smul, mul_smul]
-          using sub_add_cancel (u • h)
-            ((ofBits (List.ofFn (walkBit (k - 1))) : ZMod (F.order d)) • (sk • h))
-      rw [hlhs, hrhs]; simp [walkBit, lsagSignBitWalk]
+      have hstep (b x : F.Carrier d) (hx : b = sk • x) : sResp ⟨t, ht⟩ • x +
+          (ofBits (List.ofFn (walkBit (tFin - (tFin + 1) : Fin k).val)) : ZMod (F.order d)) • b =
+          u • x := by
+        simpa only [show (⟨t, ht⟩ : Fin k) = tFin from rfl, hsPi, hcPi, hx, sub_smul, mul_smul]
+          using sub_add_cancel (u • x)
+            (((ofBits (List.ofFn (walkBit (k - 1))) : ZMod (F.order d)) * sk) • x)
+      rw [hstep _ _ hsk, hstep _ _ rfl]
+      simp [walkBit, lsagSignBitWalk]
     · let dFin : Fin k := tFin - (π + 1)
-      have hneK : dFin.val ≠ k - 1 := fun hc => hpi (by
-        have hlast : dFin + 1 = 0 := Fin.ext (by
-          simp [Fin.add_def, hc, show k - 1 + 1 = k by have := NeZero.pos k; omega])
-        calc tFin = π + (dFin + 1) := by rw [add_comm dFin 1, ← add_assoc, add_sub_cancel]
-          _ = π := by rw [hlast, add_zero])
-      have hdSucc : dFin.val + 1 < k := by have := dFin.isLt; omega
       have hsOther : sResp ⟨t, ht⟩ = sOthers tFin := Function.update_of_ne hpi _ _
       have htPos : π + 1 + (dFin.val : Fin k) = tFin := by
-        rw [show (dFin.val : Fin k) = dFin from Fin.ext (Nat.mod_eq_of_lt dFin.isLt)]
-        exact add_sub_cancel (π + 1) tFin
-      have hnextVal : (tFin + 1 - (π + 1) : Fin k).val = dFin.val + 1 := by
-        have h1 : tFin + 1 - (π + 1) = dFin + 1 := by
-          dsimp only [dFin]; rw [add_comm tFin 1, add_sub_assoc, add_comm 1 (tFin - (π + 1))]
-        have hone : (1 : Fin k).val = 1 := by
-          rw [Fin.val_one', Nat.mod_eq_of_lt (by omega)]
-        rw [h1, Fin.val_add, hone, Nat.mod_eq_of_lt hdSucc]
-      rw [hsOther, show (⟨t, ht⟩ : Fin k) = tFin from rfl, hnextVal]
+        rw [Fin.cast_val_eq_self, add_sub_cancel]
+      rw [hsOther, show (⟨t, ht⟩ : Fin k) = tFin from rfl, val_sub_add_one hpi]
       change H ring (sk • h) msg
         (sOthers tFin • F.generator d +
           (ofBits (List.ofFn (walkBit dFin.val)) : ZMod (F.order d)) • ring tFin)
@@ -1475,7 +1421,7 @@ private theorem lsagVerifyLoop_bitWalk {d : F.Desc} {k m : ℕ} [NeZero k]
 
 /-- Every supported signature produced by `lsagSignWord` against a deterministic oracle matching `H`
 is accepted by `lsagVerifyWord` against the same oracle (`LinkableRingSig.verify_sign`). -/
-theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ} [NeZero k]
+theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ}
     (h : F.Carrier d) (ring : Fin k → F.Carrier d)
     (sk : ZMod (F.order d)) (π : Fin k) (hsk : ring π = sk • F.generator d) (msg : List Bool)
     (H : (Fin k → F.Carrier d) → F.Carrier d → List Bool → F.Carrier d → F.Carrier d → BitString m)
@@ -1491,6 +1437,7 @@ theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ} [NeZe
       ProbOracleComp.runWith (fun q s => PMF.pure (hashWord q.2, s))
         (F.lsagVerifyWord d m (F.encode d h) (List.ofFn (F.encode d ∘ ring)) msg sig) st =
         PMF.pure (true, st) := by
+  have : NeZero k := ⟨π.pos.ne'⟩
   obtain ⟨rfl, u, sOthers, rfl⟩ :=
     lsagSignWord_det_eq_encode F h ring sk π msg H hashWord hHash hsig
   refine ⟨rfl, ?_⟩
@@ -1516,7 +1463,7 @@ theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ} [NeZe
 generated by `lsagSignWord` are linked iff they used the same secret key
 (`LinkableRingSig.link_sign_iff`). -/
 theorem lsagLinkWord_lsagSignWord_iff {n₁ n₂ : ℕ} {d : F.Desc} {k₁ k₂ m₁ m₂ : ℕ}
-    [NeZero k₁] [NeZero k₂] {h : F.Carrier d} (hh : h ≠ 0)
+    {h : F.Carrier d} (hh : h ≠ 0)
     (ring₁ : Fin k₁ → F.Carrier d) (ring₂ : Fin k₂ → F.Carrier d)
     (sk₁ sk₂ : ZMod (F.order d)) (π₁ : Fin k₁) (π₂ : Fin k₂) (msg₁ msg₂ : List Bool)
     {Store₁ Store₂ : Type}
@@ -1530,6 +1477,8 @@ theorem lsagLinkWord_lsagSignWord_iff {n₁ n₂ : ℕ} {d : F.Desc} {k₁ k₂ 
       (F.lsagSignWord n₂ d m₂ (F.encode d h) (List.ofFn (F.encode d ∘ ring₂)) msg₂ π₂.val
         (F.toPrimeOrderGroupFamily.encScalar d sk₂)) st₂).support) :
     lsagLinkWord sig₁ sig₂ = true ↔ sk₁ = sk₂ := by
+  have : NeZero k₁ := ⟨π₁.pos.ne'⟩
+  have : NeZero k₂ := ⟨π₂.pos.ne'⟩
   have keyImg {n k m : ℕ} [NeZero k] (ring : Fin k → F.Carrier d)
       (sk : ZMod (F.order d)) (π : Fin k) (msg : List Bool) {Store : Type}
       (o : Bool × List Bool → StateT Store PMF (List Bool)) (s s' : Store) {sig : WordLSAGSig}

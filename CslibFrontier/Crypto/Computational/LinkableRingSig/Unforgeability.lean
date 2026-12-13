@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Scheme
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
-public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
-public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -20,8 +19,12 @@ import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Computational.DiscreteLog.Extract -- shake: keep
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Languages.Probabilistic.Forking -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -37,10 +40,12 @@ import Mathlib.Data.List.GetD
 /-!
 # Word-level LSAG unforgeability and linkability in the random-oracle model
 
-This module defines asymptotic word-level EUF-CMA unforgeability (`LSAGEufCmaSecure`) and
-computational `t`-linkability (`LSAGLinkableSecure`) for the word-level LSAG ring signature
-(`Cslib.Crypto.DecodablePrimeOrderGroupFamily`) in the shared word random-oracle model, and
-proves both under `PrimeOrderGroupFamily.DiscreteLog`.
+This module formalizes an **unregistered intermediate step** toward Liu, Wei, and Wong (*Linkable
+Spontaneous Anonymous Group Signature for Ad Hoc Groups*, ACISP 2004, tracked in `#5293`, `#640`),
+defining asymptotic word-level EUF-CMA unforgeability (`LSAGFixedBaseHonestRingEufCmaSecure`) and
+computational `t`-linkability (`LSAGFixedBaseWitnessedLinkableSecure`) for word-level LSAG
+signatures (`Cslib.Crypto.DecodablePrimeOrderGroupFamily`) in the shared word random-oracle model,
+and proving both under `PrimeOrderGroupFamily.DiscreteLog`.
 
 ## Scope and proof structure
 
@@ -52,7 +57,7 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
    member `pk ∈ pkList` in an ad-hoc canonical ring.
 2. **Ideal signing simulation**: When `h = β • g`, every honest key image satisfies
    `sk • h = β • pk`, so `lsagSignIdeal` simulates `Sign` queries without secret keys while
-   programming fresh random-oracle entries (`closeTo_runWith_lsagWordROHandler_ideal`).
+   programming fresh random-oracle entries (`closeTo_bind_lsagRestrictedWordROHandler_ideal`).
 3. **Two-equation forking extraction**: For any cyclic verification walk `(x₀, …, x_{L-1})`,
    some index `k*` satisfies `pos((k* + 1) % L) ≤ pos(k*)`. Forking at `pos(k*)` aligns both the
    commitments `(A, B)` and distinct challenges `(c₁, c₂)` at index `(k* + 1) % L`, extracting
@@ -65,8 +70,8 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
 5. **Model scope vs. Liu–Wei–Wong (2004, tracked in `#5293`, `#640`):** Unlike full ad-hoc ring
    EUF-CMA with an adaptive `Corrupt` oracle, `lsagEufCmaAccept` restricts forged rings to honest
    setup keys (`fg.ring.all (fun pk => pkList.contains pk)` from `lsagKeysGen`, with no `Corrupt`
-   oracle), and `lsagLinkabilityAccept` models static witnessed corruptions via
-   `lsagValidCorruptPairs` (`pk = sk • g`) over `pkList ∪ corruptPks`. Moreover, the linkability tag
+   oracle), and `lsagLinkabilityAccept` uses adversary-supplied witnessed `(pk, sk)` pairs chosen
+   at game end (`lsagValidCorruptPairs`) over `pkList ∪ corruptPks`. Moreover, the linkability tag
    base `h` is sampled once at setup (`lsagTagBaseGen`) rather than hashed per ring as `H₂(ring)`.
 
 ## Main definitions
@@ -74,18 +79,21 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.LSAGOracleState`, `lsagWordROHandler`,
   `lsagRestrictedWordROHandler`: shared stateful `Hash` / `Sign` random-oracle handler.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagEufCmaAccept`, `lsagEufCmaGame`,
-  `LSAGEufCmaSecure`: word-level LSAG EUF-CMA unforgeability game and asymptotic security.
+  `LSAGFixedBaseHonestRingEufCmaSecure`: word-level LSAG honest-ring, fixed-tag-base EUF-CMA
+  unforgeability game and asymptotic security.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagAllUnlinked`, `lsagValidCorruptPairs`,
-  `lsagLinkabilityAccept`, `lsagLinkabilityGame`, `LSAGLinkableSecure`: word-level LSAG
-  `t`-linkability predicates, game, and asymptotic security definition.
+  `lsagLinkabilityAccept`, `lsagLinkabilityGame`, `LSAGFixedBaseWitnessedLinkableSecure`: word-level
+  LSAG fixed-tag-base `t`-linkability predicates, game, and asymptotic security with
+  adversary-supplied witnessed `(pk, sk)` pairs.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.lsagEufCmaSecure`: word-level LSAG EUF-CMA
-  unforgeability in the shared random-oracle model under `PrimeOrderGroupFamily.DiscreteLog`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.lsagLinkableSecure`: word-level LSAG
-  computational `t`-linkability in the shared random-oracle model under
-  `PrimeOrderGroupFamily.DiscreteLog`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure`:
+  word-level LSAG honest-ring, fixed-tag-base EUF-CMA unforgeability in the shared random-oracle
+  model under `PrimeOrderGroupFamily.DiscreteLog`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.lsagFixedBaseWitnessedLinkableSecure`:
+  word-level LSAG fixed-tag-base computational `t`-linkability (against adversary-supplied witnessed
+  `(pk, sk)` pairs) in the shared random-oracle model under `PrimeOrderGroupFamily.DiscreteLog`.
 
 ## References
 
@@ -340,10 +348,11 @@ forged rings to honest setup keys (`pkList`) with no unqueried honest `(ring, ms
     (F.lsagVerifyWord d (chalBits n) hWord res.1.ring res.1.msg res.1.sig) res.2.table
   return lsagEufCmaAccept pkList res.1 res.2 ver.1
 
-/-- Asymptotic word-level LSAG honest-ring EUF-CMA unforgeability against uniform oracle-PPT
-adversaries (with adaptive `Hash` and `Sign` queries on honest `pkList`, no `Corrupt` oracle, and
-forged rings restricted to setup keys `pkList`). -/
-@[expose] def LSAGEufCmaSecure (setup : ℕ → PMF F.Desc)
+/-- Asymptotic word-level LSAG honest-ring, fixed-tag-base EUF-CMA unforgeability against uniform
+oracle-PPT adversaries (with adaptive `Hash` and `Sign` queries on honest `pkList`, no `Corrupt`
+oracle, fixed setup tag base `h` vs. `H₂(ring)`, and forged rings restricted to `pkList`;
+intermediate step toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). -/
+@[expose] def LSAGFixedBaseHonestRingEufCmaSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
   ∀ program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGForge,
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGForge program →
@@ -394,9 +403,11 @@ forged rings restricted to setup keys `pkList`). -/
     res.2.table
   return F.lsagLinkabilityAccept d pkList res.1 res.2 ver.1
 
-/-- Asymptotic word-level LSAG `t`-linkability under static witnessed corruptions against uniform
-oracle-PPT adversaries (`lsagValidCorruptPairs` over `pkList ∪ corruptPks`). -/
-@[expose] def LSAGLinkableSecure (setup : ℕ → PMF F.Desc)
+/-- Asymptotic word-level LSAG fixed-tag-base `t`-linkability against uniform oracle-PPT
+adversaries with adversary-supplied witnessed `(pk, sk)` pairs chosen at game end
+(`lsagValidCorruptPairs` over `pkList ∪ corruptPks`, fixed `h` vs. `H₂(ring)`; intermediate step
+toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). -/
+@[expose] def LSAGFixedBaseWitnessedLinkableSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
   ∀ program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut,
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGLinkOut program →
@@ -505,26 +516,6 @@ private def lsagStateToFunc (st : LSAGOracleState) : LSAGFuncState :=
   ⟨fun x => st.table.lookup x, st.signedPairs, st.signedHonestKeys⟩
 
 section IdealSignSimulation
-
-/-- Generic deterministic coupling on a single base law: if `f` and `g` agree outside `bad`, their
-pushforwards are within `μ.toOuterMeasure bad`. -/
-private theorem closeTo_map_of_eq_on_good {α β : Type} (μ : PMF α) (f g : α → β)
-    (bad : Set α) (hfg : ∀ a, a ∉ bad → f a = g a) :
-    CloseTo (μ.map f) (μ.map g) (μ.toOuterMeasure bad) := by
-  intro event
-  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-  have hsub : f ⁻¹' event ⊆ g ⁻¹' event ∪ bad := fun a ha => by
-    by_cases hb : a ∈ bad
-    · exact Or.inr hb
-    · exact Or.inl (by simpa only [Set.mem_preimage, hfg a hb] using ha)
-  calc
-    μ.toOuterMeasure (f ⁻¹' event) ≤ μ.toOuterMeasure (g ⁻¹' event ∪ bad) :=
-      μ.toOuterMeasure.mono hsub
-    _ ≤ μ.toOuterMeasure (g ⁻¹' event) + μ.toOuterMeasure bad := by
-      simp only [PMF.toOuterMeasure_apply, ← tsum_add]
-      refine tsum_le_tsum fun a => ?_
-      by_cases hg : a ∈ g ⁻¹' event <;> by_cases hb : a ∈ bad <;>
-        simp [Set.indicator, hg, hb]
 
 /-- Bounded functional random-oracle cache predicate: supported keys lie in a list of length
 at most `bound`. -/
@@ -848,26 +839,6 @@ private theorem lsagSignFuncLoop_eq_iid (F : DecodablePrimeOrderGroupFamily)
       simp only [Function.comp_def, Fin.cons_zero, Fin.tail_cons]
       exact lsagSignFuncLoop_eq_iid F d m hWord keyImage ring msg signerIdx sWords steps _ _
 
-private theorem iid_map_comp_equiv {α : Type} (μ : PMF α) {k : ℕ}
-    (e : Fin k ≃ Fin k) :
-    (PMF.iid μ k).map (fun v i => v (e i)) = PMF.iid μ k := by
-  ext v
-  have hinv : ∀ w : Fin k → α, (fun i => w (e i)) = v ↔ w = fun i => v (e.symm i) := fun w => by
-    constructor <;> intro h <;> funext i
-    · have := congrFun h (e.symm i)
-      simpa only [Equiv.apply_symm_apply] using this
-    · simp only [h, Equiv.symm_apply_apply]
-  rw [PMF.map_apply, tsum_eq_single (fun i => v (e.symm i))]
-  · split_ifs with heq
-    · rw [PMF.iid_apply, PMF.iid_apply]
-      exact e.symm.prod_comp (fun i => μ (v i))
-    · exfalso
-      exact heq (funext fun i => by simp only [Equiv.symm_apply_apply])
-  · intro w hw
-    split_ifs with heq
-    · exact absurd ((hinv w).mp heq.symm) hw
-    · rfl
-
 private def rotateChal {m k : ℕ} [NeZero k] (π : Fin k) (c0 : BitString m)
     (cSeq : Fin (k - 1) → BitString m) : Fin k → BitString m := fun i =>
   let r := (i - (π + 1)).val
@@ -912,7 +883,10 @@ private theorem bind_rotateChal_eq_iid {α : Type} (m : ℕ) {k : ℕ} (hk : 0 <
     refine congrArg (PMF.bind _) (funext fun cSeq => ?_)
     simp only [Function.comp_def, hcons c0 cSeq]
     rfl
-  rw [hL, iid_map_comp_equiv _ (Equiv.subRight (π + 1))]
+  rw [hL, PMF.bind_map, PMF.iid_uniformOfFintype]
+  exact (PMF.uniformOfFintype_bind_equiv
+    ((Equiv.subRight (π + 1)).symm.arrowCongr (Equiv.refl (BitString m))) f).trans
+    (by rw [← PMF.iid_uniformOfFintype])
 
 /-- Canonical random-oracle query point `t ∈ Fin ring.length` parameterized by `(u, sVec, cIdeal)`.
 At `t = π`, commit is `(u • g, u • h)`; elsewhere it uses `sVec t` and `cIdeal t`. -/
@@ -1987,14 +1961,12 @@ private theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderG
   let keyImage := F.encode d (sk • h)
   have hki : F.lsagKeyImage d hWord sk.val.bits = keyImage := by
     simp [lsagKeyImage, hWord, keyImage, F.smul_encode]
-  have hpkRing : ring.all (fun pk => F.isElem (d, pk)) = true := by
-    simp only [lsagSignPrecheck, Bool.and_eq_true] at hpre
-    exact hpre.2
+  have hpkRing : ring.all (fun pk => F.isElem (d, pk)) = true :=
+    (by simpa [lsagSignPrecheck] using hpre : _ ∧ _).2
   rw [lsagSignWord_toFunc F m hWord ring msg π.val sk.val.bits hpre table]
   let μ := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
     (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ring.length).bind fun sVec =>
-      (PMF.iid (PMF.uniformOfFintype (BitString m)) ring.length).map fun cIdeal =>
-        (u, sVec, cIdeal)
+      (PMF.iid (PMF.uniformOfFintype (BitString m)) ring.length).map fun cIdeal => (u, sVec, cIdeal)
   let fReal (x : ZMod (F.order d) × (Fin ring.length → ZMod (F.order d)) ×
       (Fin ring.length → BitString m)) :=
     lsagSignFromIdealCoins F d hWord keyImage ring msg π sk.val.bits x.1 x.2.1 x.2.2
@@ -2027,18 +1999,21 @@ private theorem closeTo_lsagSignWord_lsagSignIdealFunc (F : DecodablePrimeOrderG
       rw [lsagSignWithCoinsFunc_eq_ideal_coins, hki, PMF.map_comp]
       rfl
     rwa [hrealEq] at h1
-  have hgoodEq : ∀ x, x ∉ { x | ¬IsGoodSimPoints (fun y => table.lookup y)
-      (F.lsagSimPoint d hWord keyImage ring msg π x.1 x.2.1 x.2.2) } → fReal x = fIdeal x :=
-    fun ⟨u, sVec, cIdeal⟩ hnot =>
-      lsagSignFromIdealCoins_agree_on_good F d h sk ring msg π hpk u sVec cIdeal _
-        (not_not.mp hnot)
-  have hbad := CloseTo.mono (closeTo_map_of_eq_on_good μ fReal fIdeal _ hgoodEq)
+  let bad := { x : ZMod (F.order d) × (Fin ring.length → ZMod (F.order d)) ×
+      (Fin ring.length → BitString m) |
+    ¬IsGoodSimPoints (fun y => table.lookup y)
+      (F.lsagSimPoint d hWord keyImage ring msg π x.1 x.2.1 x.2.2) }
+  have hgoodEq : ∀ x ∉ bad, fReal x = fIdeal x := fun ⟨u, sVec, cIdeal⟩ hnot =>
+    lsagSignFromIdealCoins_agree_on_good F d h sk ring msg π hpk u sVec cIdeal _ (not_not.mp hnot)
+  have hbad0 : CloseTo (μ.map fReal) (μ.map fIdeal) (μ.toOuterMeasure bad) := by
+    simpa only [PMF.bind_pure_comp] using Cslib.Interactive.CloseTo.bind_of_eq_on μ
+      (PMF.pure ∘ fReal) (PMF.pure ∘ fIdeal) bad fun a _ hnot => congrArg PMF.pure (hgoodEq a hnot)
+  have hbad := CloseTo.mono hbad0
     (toOuterMeasure_badSim_le F d hWord keyImage ring msg π hpkRing hc)
   have hideal : μ.map fIdeal =
       lsagSignIdealFunc F d m hWord keyImage ring msg (fun y => table.lookup y) := by
-    have heq := lsagSignIdealFromCoins_eq_func F m h sk ring msg π (fun y => table.lookup y)
-    simp only [μ, PMF.map_bind, PMF.map_comp, Function.comp_def] at heq ⊢
-    exact heq
+    simpa only [μ, PMF.map_bind, PMF.map_comp, Function.comp_def] using
+      lsagSignIdealFromCoins_eq_func F m h sk ring msg π (fun y => table.lookup y)
   rw [← hideal]
   simpa only [ENNReal.coe_add] using CloseTo.trans hcoins hbad
 
@@ -2575,7 +2550,7 @@ through `table.lookup`. -/
 theorem closeTo_bind_lsagSignWord_lsagSignIdeal {β : Type}
     (F : DecodablePrimeOrderGroupFamily) {n m : ℕ} {d : F.Desc}
     (h : F.Carrier d) (sk : ZMod (F.order d))
-    (ring : List (List Bool)) (msg : List Bool) [NeZero ring.length] (π : Fin ring.length)
+    (ring : List (List Bool)) (msg : List Bool) (π : Fin ring.length)
     (hpk : ring.getD π.val [] = F.encode d (sk • F.generator d))
     (hpre : F.lsagSignPrecheck d (F.encode d h) ring π.val = true)
     (table : List (List Bool × List Bool))
@@ -2591,6 +2566,7 @@ theorem closeTo_bind_lsagSignWord_lsagSignIdeal {β : Type}
       (((ring.length + 1 : ℕ) : ℝ≥0) / 2 ^ n +
         ((ring.length * (table.length + ring.length) : ℕ) : ℝ≥0) / F.order d : ℝ≥0) := by
   classical
+  have : NeZero ring.length := ⟨π.pos.ne'⟩
   let repr : (List Bool → Option (List Bool)) → List (List Bool × List Bool) :=
     Function.extend (fun t : List (List Bool × List Bool) => fun y => t.lookup y) id (fun _ => [])
   have hrepr : ∀ sig (t : List (List Bool × List Bool)),
@@ -2643,8 +2619,7 @@ theorem table_length_runWith_lsagSignWord_le (F : DecodablePrimeOrderGroupFamily
   table_length_runWith_lsagHashStep_le
     (F.isQueryBounded_lsagSignWord n d m hWord ring msg idx skWord) hmem
 
-/-- Running a query-bounded program with `lsagRestrictedWordROHandler` grows `table.length` by at
-most `Q * max 1 ringMax`. -/
+/-- Single-step `table.length` growth under `lsagRestrictedWordROHandler`. -/
 private theorem table_length_lsagRestrictedWordROHandler_step
     (F : DecodablePrimeOrderGroupFamily) {n m ringMax : ℕ} {d : F.Desc}
     {hWord : List Bool} {keyPairs : List (List Bool × List Bool)} {forbid : List Bool → Bool}
@@ -2687,6 +2662,8 @@ private theorem table_length_lsagRestrictedWordROHandler_step
       rcases hrun with ⟨_, _, heq⟩; obtain ⟨_, htb⟩ := Prod.mk.inj heq
       rw [← htb]; simp
 
+/-- Running a query-bounded program with `lsagRestrictedWordROHandler` grows `table.length` by at
+most `Q * max 1 ringMax`. -/
 theorem table_length_runWith_lsagRestrictedWordROHandler_le {α : Type}
     (F : DecodablePrimeOrderGroupFamily) {n m ringMax Q : ℕ} {d : F.Desc}
     {hWord : List Bool} {keyPairs : List (List Bool × List Bool)} {forbid : List Bool → Bool}
@@ -5008,19 +4985,18 @@ private def lsagGenericForkFinish (F : DecodablePrimeOrderGroupFamily) (isLink :
   else
     ⟨0, [], [], [], []⟩
 
-private theorem computableInPolyTime_lsagGenericForkValid (F : DecodablePrimeOrderGroupFamily)
+private theorem computableInPolyTime_lsagFinWalk_argmax (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) :
+    ComputableInPolyTime (fun x : LSAGFinIn F => F.lsagFinWalk isLink x.1 x.2)
+      (encLSAGFinIn F) encLSAGFinWalkOut ∧
     ComputableInPolyTime (fun x : LSAGFinIn F =>
-      let w := F.lsagFinWalk isLink x.1 x.2
-      let kStar := lsagArgmaxTag w.2.2.1
-      let nextIdx := (kStar + 1) % w.1.2.2.ring.length
-      let maxTag := w.2.2.1.getD kStar 0
-      let qNextTag := w.2.2.1.getD nextIdx 0
-      w.1.1 && decide (0 < w.1.2.2.ring.length) &&
-        decide (lsagTotalVerifyLen w.1.2.1 ≤ x.1.ctx.maxVerify) && w.2.1.1 &&
-        decide (kStar == x.1.ctx.kStarGuess) && decide (0 < maxTag) && decide (0 < qNextTag) &&
-        decide (qNextTag - 1 == x.1.ctx.qNextGuess) && decide (maxTag ≤ x.1.banks.answers.length))
-      (encLSAGFinIn F) encBool := by
+      lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1) (encLSAGFinIn F) encUnary ∧
+    ComputableInPolyTime (fun x : LSAGFinIn F =>
+      (lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1 + 1) %
+        (F.lsagFinWalk isLink x.1 x.2).1.2.2.ring.length) (encLSAGFinIn F) encUnary ∧
+    ComputableInPolyTime (fun x : LSAGFinIn F =>
+      (F.lsagFinWalk isLink x.1 x.2).2.2.1.getD
+        (lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1) 0) (encLSAGFinIn F) encUnary := by
   have hfw := F.computableInPolyTime_lsagFinWalk isLink
   have hkstar : ComputableInPolyTime (fun x : LSAGFinIn F =>
       lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1) (encLSAGFinIn F) encUnary :=
@@ -5036,6 +5012,22 @@ private theorem computableInPolyTime_lsagGenericForkValid (F : DecodablePrimeOrd
       (F.lsagFinWalk isLink x.1 x.2).2.2.1.getD
         (lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1) 0) (encLSAGFinIn F) encUnary :=
     ComputableInPolyTime.listGetDWithInput hfw.snd'.snd'.fst' hkstar 0
+  exact ⟨hfw, hkstar, hnext, hmax⟩
+
+private theorem computableInPolyTime_lsagGenericForkValid (F : DecodablePrimeOrderGroupFamily)
+    (isLink : Bool) :
+    ComputableInPolyTime (fun x : LSAGFinIn F =>
+      let w := F.lsagFinWalk isLink x.1 x.2
+      let kStar := lsagArgmaxTag w.2.2.1
+      let nextIdx := (kStar + 1) % w.1.2.2.ring.length
+      let maxTag := w.2.2.1.getD kStar 0
+      let qNextTag := w.2.2.1.getD nextIdx 0
+      w.1.1 && decide (0 < w.1.2.2.ring.length) &&
+        decide (lsagTotalVerifyLen w.1.2.1 ≤ x.1.ctx.maxVerify) && w.2.1.1 &&
+        decide (kStar == x.1.ctx.kStarGuess) && decide (0 < maxTag) && decide (0 < qNextTag) &&
+        decide (qNextTag - 1 == x.1.ctx.qNextGuess) && decide (maxTag ≤ x.1.banks.answers.length))
+      (encLSAGFinIn F) encBool := by
+  obtain ⟨hfw, hkstar, hnext, hmax⟩ := F.computableInPolyTime_lsagFinWalk_argmax isLink
   have hqn : ComputableInPolyTime (fun x : LSAGFinIn F =>
       (F.lsagFinWalk isLink x.1 x.2).2.2.1.getD
         ((lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1 + 1) %
@@ -5077,21 +5069,7 @@ private theorem computableInPolyTime_lsagGenericForkFinish (F : DecodablePrimeOr
     (isLink : Bool) :
     ComputableInPolyTime (fun x : LSAGFinIn F => F.lsagGenericForkFinish isLink x.1 x.2)
       (encLSAGFinIn F) encWordLSAGForkOut := by
-  have hfw := F.computableInPolyTime_lsagFinWalk isLink
-  have hkstar : ComputableInPolyTime (fun x : LSAGFinIn F =>
-      lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1) (encLSAGFinIn F) encUnary :=
-    computableInPolyTime_lsagArgmaxTag.comp hfw.snd'.snd'.fst'
-  have hnext : ComputableInPolyTime (fun x : LSAGFinIn F =>
-      (lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1 + 1) %
-        (F.lsagFinWalk isLink x.1 x.2).1.2.2.ring.length) (encLSAGFinIn F) encUnary :=
-    ComputableInPolyTime.unary_mod.comp (by fun_prop : ComputableInPolyTime
-      (fun x : LSAGFinIn F => (lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1 + 1,
-        (F.lsagFinWalk isLink x.1 x.2).1.2.2.ring.length))
-      (encLSAGFinIn F) (encProd encUnary encUnary))
-  have hmax : ComputableInPolyTime (fun x : LSAGFinIn F =>
-      (F.lsagFinWalk isLink x.1 x.2).2.2.1.getD
-        (lsagArgmaxTag (F.lsagFinWalk isLink x.1 x.2).2.2.1) 0) (encLSAGFinIn F) encUnary :=
-    ComputableInPolyTime.listGetDWithInput hfw.snd'.snd'.fst' hkstar 0
+  obtain ⟨hfw, hkstar, hnext, hmax⟩ := F.computableInPolyTime_lsagFinWalk_argmax isLink
   have hpk := ComputableInPolyTime.listGetDWithInput
     (by fun_prop : ComputableInPolyTime
       (fun x : LSAGFinIn F => (F.lsagFinWalk isLink x.1 x.2).1.2.2.ring)
@@ -5609,6 +5587,8 @@ private theorem isPPTOn_lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFami
 
 /-! ### Replay query/length bounds and table-query invariants -/
 
+/-- Polynomial upper bound on the decoded signing-request ring length as a function of the query
+word length. -/
 theorem length_decoderWordLSAGSignReq_ring_le :
     ∃ dc dd : ℕ, ∀ w : List Bool,
       (decoderWordLSAGSignReq.decode w).ring.length ≤ dc * (w.length + 1) ^ dd := by
@@ -8596,6 +8576,8 @@ private theorem exists_length_encWordLSAGPublicInput_ideal_le
     enc_len
   exact htot.trans (hpubB n)
 
+/-- Common polynomial bit-length bound on `n` and `WordLSAGPublicInput F` pairs across both the
+real setup (`lsagTagBaseGen`, `lsagKeysGen`) and the ideal discrete-log simulator input. -/
 theorem exists_length_encWordLSAGPublicInput_both_le
     (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k)
@@ -10685,11 +10667,12 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Word-level LSAG signatures are honest-ring EUF-CMA secure in the random-oracle model under
-`DiscreteLog`** (toward Liu–Wei–Wong, ACISP 2004). Any uniform oracle-PPT forger making adaptive
-`Hash` and `Sign` queries against `lsagKeysGen` and `lsagTagBaseGen` (without a `Corrupt` oracle)
-produces a fresh forgery over a ring of setup keys `pkList` with negligible probability. -/
-theorem DiscreteLog.lsagEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
+/-- **Intermediate step toward Liu–Wei–Wong (ACISP 2004, `#5293`, `#640`): word-level LSAG
+signatures are honest-ring, fixed-tag-base EUF-CMA secure in the random-oracle model under
+`DiscreteLog`.** Any uniform oracle-PPT forger making adaptive `Hash` and `Sign` queries against
+`lsagKeysGen` and fixed `lsagTagBaseGen` (without a `Corrupt` oracle) produces a fresh forgery
+over a ring of honest setup keys `pkList` with negligible probability. -/
+theorem DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup)
     {ringSize chalBits : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
@@ -10697,7 +10680,7 @@ theorem DiscreteLog.lsagEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
     (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
     (hchal_neg : Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0))
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    F.LSAGEufCmaSecure setup ringSize chalBits := by
+    F.LSAGFixedBaseHonestRingEufCmaSecure setup ringSize chalBits := by
   intro program hprog
   have hgen := F.discreteLog_lsagGenericSecure false decoderWordLSAGForge
     (fun fg => [fg]) (fun fg m d hWord => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig)
@@ -10713,12 +10696,13 @@ theorem DiscreteLog.lsagEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
     lsagTotalVerifyLen_le_encForge setup hDL hring hchal hchal_ord hchal_neg hdesc hprog
   simpa only [F.lsagEufCmaGame_eq_genericReal setup ringSize chalBits program] using hgen
 
-/-- **Word-level LSAG signatures are computationally `t`-linkable under static witnessed
-corruptions in the random-oracle model under `DiscreteLog`** (toward Liu–Wei–Wong, ACISP 2004).
-Any uniform oracle-PPT adversary returning valid witnessed `(pk, sk)` pairs
-(`lsagValidCorruptPairs`) and strictly more valid pairwise-unlinked signatures over `pkList ∪
-corruptPks` than `#corrupt + #signedHonest` succeeds with negligible probability. -/
-theorem DiscreteLog.lsagLinkableSecure {F : DecodablePrimeOrderGroupFamily}
+/-- **Intermediate step toward Liu–Wei–Wong (ACISP 2004, `#5293`, `#640`): word-level LSAG
+signatures are fixed-tag-base computationally `t`-linkable against adversary-supplied witnessed
+`(pk, sk)` pairs in the random-oracle model under `DiscreteLog`.** Any uniform oracle-PPT adversary
+returning valid witnessed `(pk, sk)` pairs chosen at game end (`lsagValidCorruptPairs`) and strictly
+more valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than `#corrupt + #signedHonest`
+succeeds with negligible probability (against fixed setup tag base `h` vs. `H₂(ring)`). -/
+theorem DiscreteLog.lsagFixedBaseWitnessedLinkableSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup)
     {ringSize chalBits : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
@@ -10726,7 +10710,7 @@ theorem DiscreteLog.lsagLinkableSecure {F : DecodablePrimeOrderGroupFamily}
     (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
     (hchal_neg : Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0))
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    F.LSAGLinkableSecure setup ringSize chalBits := by
+    F.LSAGFixedBaseWitnessedLinkableSecure setup ringSize chalBits := by
   intro program hprog
   have hgen := F.discreteLog_lsagGenericSecure true decoderWordLSAGLinkOut
     WordLSAGLinkOut.sigs F.lsagVerifyListProg (fun v => v.all id)

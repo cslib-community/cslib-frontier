@@ -17,27 +17,30 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
 # Computational signer anonymity of word-level LSAG signatures under DDH
 
-This file defines word-level signer anonymity in the random-oracle model for the linkable
-spontaneous anonymous group (LSAG) signature scheme of
-`CslibFrontier/Crypto/Computational/LinkableRingSig/Scheme.lean`, and proves it under the
-Decisional Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH`.
+This file formalizes an **unregistered intermediate step** toward the signer-anonymity theorem of
+Liu, Wei, and Wong (*Linkable Spontaneous Anonymous Group Signature for Ad Hoc Groups*, ACISP 2004,
+tracked in `#5293`, `#640`) for the word-level LSAG scheme of
+`CslibFrontier/Crypto/Computational/LinkableRingSig/Scheme.lean`, proved under the Decisional
+Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH` in the fixed-tag-base, no-`Corrupt` model.
 
 ## Security model and proof overview
 
 1. **Challenge and two-stage game (`WordLSAGAnonAdversary`, `lsagAnonGame`)**: after generating a
-   tag base `hWord ← lsagTagBaseGen n d` and honest key pairs `keyPairs ← lsagKeysGen L n d`, the
-   first stage receives `(n, ⟨d, hWord, pkList⟩)` and adaptive access to `Hash` and `Sign`
-   (`lsagWordROHandler`), returning a challenge `(ring, msg, idx0, idx1)` and saved state word. If
-   both `idx0` and `idx1` pass `lsagSignPrecheck`, both keys belong to `pkList`, and neither was
-   queried to `Sign` in Phase 1, the challenger signs using `keyPairs` at index `if bit then idx1
-   else idx0`, and Phase 2 receives `(n, state, sig)` with `lsagRestrictedWordROHandler` forbidding
-   future `Sign` queries on `{pk0, pk1}`.
+   fixed setup tag base `hWord ← lsagTagBaseGen n d` (rather than per-ring `H₂(ring)`) and honest
+   key pairs `keyPairs ← lsagKeysGen L n d`, the first stage receives `(n, ⟨d, hWord, pkList⟩)` and
+   adaptive access to `Hash` and `Sign` (`lsagWordROHandler`, with no adaptive `Corrupt` oracle),
+   returning a challenge `(ring, msg, idx0, idx1)` and saved state word. If both `idx0` and `idx1`
+   pass `lsagSignPrecheck`, both keys belong to `pkList`, and neither was queried to `Sign` in
+   Phase 1, the challenger signs using `keyPairs` at index `if bit then idx1 else idx0`, and Phase 2
+   receives `(n, state, sig)` with `lsagRestrictedWordROHandler` forbidding future `Sign` queries on
+   `{pk0, pk1}`.
 2. **Idealized random oracle (`lsagAnonIdealGame`)**: replaces `lsagTagBaseGen`, `lsagKeysGen`,
    Phase 1/Phase 2 `lsagRestrictedWordROHandler`, and the challenge `lsagSignWord` by keyless
    ideal simulation `lsagSignIdeal` with error negligible in `n` (`closeTo_lsagAnonGame_ideal`).
@@ -57,18 +60,21 @@ Decisional Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH`.
 * `Cslib.Crypto.WordLSAGAnonAdversary`, `WordLSAGAnonAdversary.IsPPT`:
   two-stage adaptive word-ROM anonymity adversary and its uniform strict-PPT predicate.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagAnonChallengeValid`,
-  `lsagAnonGame`, `LSAGAnonSecure`: word-level LSAG signer anonymity game and security.
+  `lsagAnonGame`, `LSAGFixedBaseNoCorruptAnonSecure`: word-level LSAG signer anonymity game and
+  fixed-base, no-`Corrupt` asymptotic security.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.lsagAnonSecure`: word-level LSAG signer anonymity in
-  the shared random-oracle model under `PrimeOrderGroupFamily.DDH` (`#5293`, `#640`).
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.lsagFixedBaseNoCorruptAnonSecure`: word-level LSAG signer
+  anonymity in the fixed-tag-base, no-`Corrupt` shared random-oracle model under
+  `PrimeOrderGroupFamily.DDH` (toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`).
 
 ## References
 
 This formalization provides an intermediate word-level signer anonymity theorem toward Liu, Wei,
-and Wong (ACISP 2004, tracked in `#5293`, `#640`) under `PrimeOrderGroupFamily.DDH` without
-registering additional assumptions or bibliographic entries.
+and Wong (ACISP 2004, tracked in `#5293`, `#640`) in the fixed setup tag-base (`h` vs. `H₂(ring)`),
+no-`Corrupt` model under `PrimeOrderGroupFamily.DDH`, without registering additional assumptions or
+bibliographic entries.
 -/
 
 public section
@@ -159,8 +165,11 @@ both corresponding public keys belong to `pkList`, and neither was signed for in
   else
     return false
 
-/-- Asymptotic word-level LSAG signer anonymity in the shared random-oracle model. -/
-@[expose] def LSAGAnonSecure (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ) : Prop :=
+/-- Asymptotic word-level LSAG signer anonymity in the fixed-tag-base (`h` vs. `H₂(ring)`),
+no-`Corrupt` shared random-oracle model (intermediate step toward Liu–Wei–Wong, ACISP 2004, `#5293`,
+`#640`). -/
+@[expose] def LSAGFixedBaseNoCorruptAnonSecure (setup : ℕ → PMF F.Desc)
+    (ringSize chalBits : ℕ → ℕ) : Prop :=
   ∀ adv : WordLSAGAnonAdversary F, adv.IsPPT →
     Negligible fun n =>
       Game.advantage (F.lsagAnonGame setup ringSize chalBits adv false n)
@@ -1236,7 +1245,6 @@ private theorem lsagAnonChallenge_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize
     have hpre' := hpreIdx
     simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre'
     have hlt : (if bit then res1.1.1.idx1 else res1.1.1.idx0) < res1.1.1.ring.length := hpre'.1.2
-    have hnz : NeZero res1.1.1.ring.length := ⟨Nat.ne_of_gt (lt_of_le_of_lt (Nat.zero_le _) hlt)⟩
     let π : Fin res1.1.1.ring.length := ⟨_, hlt⟩
     have hc := closeTo_bind_lsagSignWord_lsagSignIdeal F (n := n) (m := chalBits n)
       (beta • F.generator d) (sks j) res1.1.1.ring res1.1.1.msg π hpk_eq hpreIdx res1.2.table
@@ -1548,14 +1556,6 @@ private theorem lsagAnonSimHandler_closeTo_ideal {n m ringMax : ℕ} {d : F.Desc
       ProbComp.eval_bind, ProbComp.eval_pure, lsagAnonHashSim_eval]
     exact (CloseTo.refl _).mono (by simp)
 
-private theorem eval_run_interpret_runWith {α Store : Type}
-    (oracle : Bool × List Bool → StateT Store ProbComp (List Bool))
-    (prog : FunctionOracleComp Bool α) (st : Store) :
-    ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbComp.unifFin k)) oracle) prog).run st) =
-      ProbOracleComp.runWith (fun q s => ProbComp.eval (oracle q s)) prog st := by
-  rw [ProbOracleComp.eval_run_interpret, ← ProbOracleComp.runWith_eq_run_interpret]
-
 private noncomputable def lsagAnonSimInner (chalBits : ℕ → ℕ)
     (adv : WordLSAGAnonAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc)
     (hWord : List Bool) (pkKeyImgs : List (List Bool × List Bool)) : Game :=
@@ -1587,14 +1587,14 @@ private theorem eval_lsagAnonToMultiDDH (chalBits : ℕ → ℕ)
       F.lsagAnonSimInner chalBits adv bit n d (F.encode d u)
         (pairs.map fun p => (F.encode d p.1, F.encode d p.2)) := by
   dsimp only [lsagAnonToMultiDDH, lsagAnonSimInner]
-  simp only [ProbComp.eval_bind, eval_run_interpret_runWith]
+  simp only [ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith]
   refine congrArg (PMF.bind _) (funext fun res1 => ?_)
   by_cases hc : F.lsagAnonChallengeValid d (F.encode d u)
       ((pairs.map fun p => (F.encode d p.1, F.encode d p.2)).map Prod.fst)
       res1.2 res1.1.1 && ((pairs.map fun p => (F.encode d p.1, F.encode d p.2)).find? fun p =>
         p.1 == res1.1.1.ring.getD (if bit then res1.1.1.idx1 else res1.1.1.idx0) []).isSome
   · simp only [hc, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      eval_run_interpret_runWith]
+      ProbOracleComp.eval_run_interpret_eq_runWith]
   · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
 private theorem lsagAnon_pkKeyImgs_findSome {L : ℕ} {d : F.Desc}
@@ -2611,48 +2611,29 @@ private theorem lsagAnon_advantage_triangle {setup : ℕ → PMF F.Desc}
       ((A1 n : ℝ≥0) / 2 ^ n +
         (B1 n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := by
   have heq := F.singleSecretMultiDDHRandom_lsagAnonToMultiDDH_eq setup ringSize chalBits adv n
-  have ht1 := Game.advantage_triangle
-    (F.lsagAnonGame setup ringSize chalBits adv false n)
-    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
-      (F.lsagAnonToMultiDDH chalBits adv false) n)
-    (F.lsagAnonGame setup ringSize chalBits adv true n)
-  have ht2 := Game.advantage_triangle
-    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
-      (F.lsagAnonToMultiDDH chalBits adv false) n)
-    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
-      (F.lsagAnonToMultiDDH chalBits adv false) n)
-    (F.lsagAnonGame setup ringSize chalBits adv true n)
-  have ht3 := Game.advantage_triangle
-    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
-      (F.lsagAnonToMultiDDH chalBits adv true) n)
-    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
-      (F.lsagAnonToMultiDDH chalBits adv true) n)
-    (F.lsagAnonGame setup ringSize chalBits adv true n)
-  have hr1 : Game.advantage
+  have hr : Game.advantage
       (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
-        (F.lsagAnonToMultiDDH chalBits adv true) n)
+        (F.lsagAnonToMultiDDH chalBits adv false) n)
       (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
         (F.lsagAnonToMultiDDH chalBits adv true) n) =
       Game.advantage
         (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
           (F.lsagAnonToMultiDDH chalBits adv true) n)
         (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
-          (F.lsagAnonToMultiDDH chalBits adv true) n) := Game.advantage_comm _ _
-  have hr2 : Game.advantage
-      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
-        (F.lsagAnonToMultiDDH chalBits adv true) n)
-      (F.lsagAnonGame setup ringSize chalBits adv true n) =
-      Game.advantage
-        (F.lsagAnonGame setup ringSize chalBits adv true n)
-        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
-          (F.lsagAnonToMultiDDH chalBits adv true) n) := Game.advantage_comm _ _
-  have hstep := calc
-    Game.advantage (F.lsagAnonGame setup ringSize chalBits adv false n)
-        (F.lsagAnonGame setup ringSize chalBits adv true n)
-      ≤ _ := ht1
-    _ ≤ _ := add_le_add hg0 (ht2.trans (add_le_add le_rfl (heq ▸
-        (ht3.trans (add_le_add (le_of_eq hr1) (hr2 ▸ hg1))))))
-  exact hstep.trans_eq (by rw [heq]; simp only [add_assoc])
+          (F.lsagAnonToMultiDDH chalBits adv true) n) := by
+    rw [heq, Game.advantage_comm]
+  have h01 := Game.advantage_comm
+    (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv true) n)
+    (F.lsagAnonGame setup ringSize chalBits adv true n)
+  game_trans
+    [F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv false) n,
+     F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv false) n,
+     F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup ringSize
+      (F.lsagAnonToMultiDDH chalBits adv true) n]
+    using [hg0, le_rfl, le_of_eq hr, h01 ▸ hg1]
 
 end DecodablePrimeOrderGroupFamily
 
@@ -2660,17 +2641,18 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Word-level LSAG signer anonymity in the random-oracle model under `DDH`**
-(toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). Any uniform strict oracle-PPT two-stage
-adversary wins `lsagAnonGame` with negligible distinguishing advantage between `bit = false` and
-`bit = true`. -/
-theorem DDH.lsagAnonSecure {F : DecodablePrimeOrderGroupFamily}
+/-- **Intermediate step toward Liu–Wei–Wong (ACISP 2004, `#5293`, `#640`): word-level LSAG
+signer anonymity under `DDH`** in the fixed-tag-base (`h` vs. `H₂(ring)`), no-`Corrupt` shared
+random-oracle model. Any uniform strict oracle-PPT two-stage adversary making adaptive `Hash` and
+`Sign` queries (without an adaptive `Corrupt` oracle) wins `lsagAnonGame` with negligible
+distinguishing advantage between `bit = false` and `bit = true`. -/
+theorem DDH.lsagFixedBaseNoCorruptAnonSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     {ringSize chalBits : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    F.LSAGAnonSecure setup ringSize chalBits := by
+    F.LSAGFixedBaseNoCorruptAnonSecure setup ringSize chalBits := by
   intro adv hPPT
   obtain ⟨A0, B0, hA0, hB0, hg0⟩ :=
     F.closeTo_lsagAnonGame_ideal_split setup hring hchal hdesc adv hPPT false
