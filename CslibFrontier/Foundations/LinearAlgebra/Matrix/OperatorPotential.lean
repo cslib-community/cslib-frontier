@@ -12,6 +12,7 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.LinearAlgebra.Matrix.Vec
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
@@ -29,46 +30,52 @@ import Mathlib.Tactic.Ring
 # Matrix potential functions and singular-value expansion bounds
 
 This module formalizes the linear-algebraic potential and singular-value core of the second
-GapSVP-to-LWE reduction in Anthropic, *Public-key encryption from GapSVP within Õ(n),
-classically* (2026), Sections 7.2 and 7.4 (Lemmas 7.6, 7.7, Definition 7.8, Lemma 7.9, and the
-restart-contraction and short-vector growth bounds of Theorem 7.15), restated natively on
-Mathlib's `MatrixOrder`, `Matrix.Norms.L2Operator`, `CFC.sqrt`, and the existing
-`CslibFrontier` spectral, `log det`, and Courant–Fischer–Weyl libraries.
+GapSVP-to-LWE reduction from Sections 7.2 and 7.4 of Anthropic (2026), restated natively on
+Mathlib's `MatrixOrder`, `Matrix.vec`, `Matrix.Norms.L2Operator`, `CFC.sqrt`, and the existing
+`CslibFrontier` spectral, `log det`, rank-one determinant, PSD trace, and Courant–Fischer–Weyl
+libraries.
 
 ## Main definitions
 
-* `Matrix.vecMatrix`: flattens an `α × β` real matrix into a vector indexed by `α × β`.
-* `Matrix.rankOneSum`: scaled sum `c • ∑ l ∈ t, vecMulVec (g l) (g l)` of rank-one matrices.
 * `Matrix.eigenspaceFinrank`: `Module.finrank ℝ` of the span of eigenvectors of `N` with
   eigenvalues in a set `S : Set ℝ`.
 * `Matrix.invPotential`: inverse log-determinant potential `φ_c(N) = log det(1 + c • N⁻¹)`
   (Lemma 7.7).
 * `Matrix.smallSingularValueCount`: number of singular values of `P` strictly below a threshold
-  `θ` (Definition 7.8 sets `θ = 2 ^ (12 * h)`).
+  `θ`, defined as `eigenspaceFinrank (Pᵀ * P) {μ | Real.sqrt μ < θ}` (Definition 7.8 sets
+  `θ = 2 ^ (12 * h)`).
 * `Matrix.ExpandsOnOrth`: expansion `‖P w‖ ≥ γ ‖w‖` on the orthogonal complement `Aᗮ`.
+* `Matrix.restartProd`: cumulative left product `P_k = F_{k-1} ⋯ F_0` of restart operators.
 
 ## Main results
 
-* `Matrix.two_pow_le_det_one_add_rankOneSum`, `Matrix.ellipticalUpdate_count_le`: doubling
-  determinant lower bound and elliptical potential update-count bound `r ≤ 2 |α| |β| log₂(20 / c)`
-  on rank-one updates `Q_i = Q_{i-1} + c⁻¹ g_i g_iᵀ` (Lemma 7.6).
+* `Matrix.two_mul_det_one_add_le_of_quad`, `Matrix.ellipticalUpdate_count_le`: single-step
+  determinant doubling and elliptical potential update-count bound `r ≤ 2 |α| |β| log₂(20 / c)` on
+  rank-one updates `Q_i = Q_{i-1} + c⁻¹ (vec g_i)(vec g_i)ᵀ` (Lemma 7.6).
+* `Matrix.IsHermitian.eigenspaceFinrank_eq_card`: equality between `eigenspaceFinrank N S` and
+  the eigenvalue multiplicity count in `S`.
 * `Matrix.invPotential_nonneg`, `Matrix.invPotential_le`: range `0 ≤ φ_c(N) ≤ |ι| log(1 + c)`
-  for `N ≥ 1` (Lemma 7.7(a)).
+  (Lemma 7.7(a)).
 * `Matrix.invPotential_anti`, `Matrix.invPotential_compression_le`: monotonicity of `φ_c` in the
   Loewner order and under isometric subspace compression `C N Cᵀ` with `C Cᵀ = 1` (Lemma 7.7(b)).
-* `Matrix.PosSemidef.inv_one_add_smul_le_one_sub_inv`,
-  `Matrix.PosDef.half_trace_sub_le_trace_inv_one_add_mul`,
-  `Matrix.invPotential_sqrt_mul_one_add_le`: Loewner resolvent lower bound, spectral-projection
-  trace bound, and strict potential drop
-  `φ_c(N^{1/2} (1 + D) N^{1/2}) ≤ φ_c(N) - 0.49 (tr D - l / 64)` under PSD `D` with
-  `‖D‖ ≤ 1 / 64`, where `l = eigenspaceFinrank N (Set.Ici c)` (Lemma 7.7(c)).
-* `Matrix.one_le_transpose_mul_prod`, `Matrix.smallSingularValueCount_prod_le_tail`,
-  `Matrix.smallSingularValueCount_prod_le`: lower-boundedness, monotonicity, and `21 h a` upper
-  bound on small singular values of products of `3 / 2`-expanding operators (Lemma 7.9).
+* `Matrix.invPotential_sqrt_mul_one_add_le`: strict drop
+  `φ_c(N^{1/2} (1 + D) N^{1/2}) ≤ φ_c(N) - 0.49 (tr D - l / 64)` for positive definite `N`,
+  `0 < c`, and positive semidefinite `D` with `‖D‖ ≤ 1 / 64`, where
+  `l = eigenspaceFinrank N (Set.Ici c)` (Lemma 7.7(c)).
+* `Matrix.one_le_transpose_mul_prod`, `Matrix.smallSingularValueCount_mul_le`,
+  `Matrix.smallSingularValueCount_prod_le_of_pow`, `Matrix.smallSingularValueCount_prod_le`:
+  lower-boundedness, left-multiplication monotonicity, and `21 h a` upper bound on small singular
+  values of products of `3 / 2`-expanding operators (Lemma 7.9).
 * `Matrix.smallSingularValueCount_halves_after_block`,
-  `Matrix.smallSingularValueCount_eq_zero_of_restarts`,
-  `Matrix.shortVector_norm_sq_lt_four_of_restarts`: the restart-halving, finite termination after
-  `21 h (h + 1) ≤ 24 h²` restarts, and `‖u_i‖² < 4` short-vector bounds from Theorem 7.15.
+  `Matrix.smallSingularValueCount_eq_zero_of_restarts`: linear-algebraic steps for Theorem 7.15(b)
+  proving block halving per `21 h` restarts and vanishing after `21 h (h + 1) ≤ 24 h²` restarts.
+
+## References
+
+* Anthropic, *Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction to
+  decision LWE in dimension kn with exponential modulus*, 2026 (Sections 7.2 and 7.4, pp. 28–35;
+  commit `6bb031d7ecd6f25331359cd20e5d4333f389da9b`,
+  https://github.com/anthropics/formal-math/blob/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices/papers/04-pke-from-gapsvp-classical.pdf).
 -/
 
 public section
@@ -86,8 +93,7 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq
 
 omit [Fintype ι] in
 private theorem posDef_of_one_le {N : Matrix ι ι ℝ} (hN : (1 : Matrix ι ι ℝ) ≤ N) : N.PosDef := by
-  have hsub : (N - 1).PosSemidef := Matrix.le_iff.mp hN
-  simpa only [add_sub_cancel] using PosDef.one.add_posSemidef hsub
+  simpa only [add_sub_cancel] using PosDef.one.add_posSemidef (Matrix.le_iff.mp hN)
 
 private theorem posDef_one_add_smul_inv {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : N.PosDef) :
     (1 + c • N⁻¹).PosDef :=
@@ -163,8 +169,7 @@ private theorem inv_le_inv_of_le {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB :
     rw [hA1, hRinvT] at h1
     exact h1
   have hMpd : M.PosDef := posDef_of_one_le hMge
-  have hMeig : ∀ i : ι, 1 ≤ hMpd.isHermitian.eigenvalues i := by
-    intro i
+  have hMeig : ∀ i : ι, 1 ≤ hMpd.isHermitian.eigenvalues i := fun i => by
     have hc : cfc (fun _ : ℝ => (1 : ℝ)) M ≤ cfc (fun x : ℝ => x) M := by
       rw [cfc_const_one ℝ M (ha := hMpd.isHermitian.isSelfAdjoint),
         cfc_id' ℝ M (ha := hMpd.isHermitian.isSelfAdjoint)]
@@ -177,8 +182,7 @@ private theorem inv_le_inv_of_le {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB :
       rwa [cfc_id' ℝ M (ha := hMpd.isHermitian.isSelfAdjoint)] at hid
     rw [hinv, ← cfc_const_one ℝ M (ha := hMpd.isHermitian.isSelfAdjoint),
       hMpd.isHermitian.cfc_le_cfc_iff]
-    intro i
-    exact inv_le_one_of_one_le₀ (hMeig i)
+    exact fun i => inv_le_one_of_one_le₀ (hMeig i)
   have hconj := conj_le_conj_of_le hMinv_le R⁻¹
   have hMinv_eq : R⁻¹ * M⁻¹ * R⁻¹ᵀ = B⁻¹ := by
     rw [hRinvT]
@@ -196,45 +200,35 @@ private theorem det_le_trace_div_card_pow [Nonempty ι] {A : Matrix ι ι ℝ} (
   have htr : 0 < A.trace := hA.trace_pos
   set μ : ℝ := A.trace / Fintype.card ι
   have hμ : 0 < μ := div_pos htr hcard
-  have hsc : (μ⁻¹ • A).PosDef := hA.smul (inv_pos.mpr hμ)
-  have hlog := hsc.log_det_le_trace_sub_card
-  rw [Matrix.det_smul, Matrix.trace_smul, smul_eq_mul,
-    Real.log_mul (pow_pos (inv_pos.mpr hμ) _).ne' hA.det_pos.ne',
-    Real.log_pow, Real.log_inv] at hlog
-  have hμtr : μ⁻¹ * A.trace = Fintype.card ι := by
+  have hlog := (hA.smul (inv_pos.mpr hμ)).log_det_le_trace_sub_card
+  have htr_eq : μ⁻¹ * A.trace = Fintype.card ι := by
     dsimp only [μ]
     field_simp [htr.ne']
-  rw [hμtr, sub_self] at hlog
-  have hle : Real.log A.det ≤ Real.log (μ ^ Fintype.card ι) := by
-    rw [Real.log_pow]
-    linarith
-  exact (Real.log_le_log_iff hA.det_pos (pow_pos hμ _)).mp hle
+  rw [Matrix.det_smul, Matrix.trace_smul, smul_eq_mul,
+    Real.log_mul (pow_pos (inv_pos.mpr hμ) _).ne' hA.det_pos.ne',
+    Real.log_pow, Real.log_inv, htr_eq, sub_self] at hlog
+  refine (Real.log_le_log_iff hA.det_pos (pow_pos hμ _)).mp ?_
+  rw [Real.log_pow]
+  linarith
 
 private theorem sq_dotProduct_le_quad_mul_quad_inv {A : Matrix ι ι ℝ} (hA : A.PosDef)
     (u v : ι → ℝ) :
     (u ⬝ᵥ v) ^ 2 ≤ (u ⬝ᵥ (A *ᵥ u)) * (v ⬝ᵥ (A⁻¹ *ᵥ v)) := by
-  obtain ⟨R, -, -, hRsq, hRT, hRinvT, -, hRmul⟩ := sqrt_facts hA
-  have hdot : u ⬝ᵥ v = (R *ᵥ u) ⬝ᵥ (R⁻¹ *ᵥ v) := by
-    rw [Matrix.dotProduct_mulVec, Matrix.vecMul_mulVec, ← Matrix.mulVec_transpose, hRT,
-      hRmul, Matrix.transpose_one, Matrix.one_mulVec]
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (R *ᵥ u) (R⁻¹ *ᵥ v)
-  have hRu : (R *ᵥ u) ⬝ᵥ (R *ᵥ u) = u ⬝ᵥ (A *ᵥ u) := by
-    rw [Matrix.dotProduct_mulVec, Matrix.vecMul_mulVec, ← Matrix.mulVec_transpose, hRT,
-      hRsq, hA.isHermitian.isSymm.eq, dotProduct_comm]
-  have hRinvv : (R⁻¹ *ᵥ v) ⬝ᵥ (R⁻¹ *ᵥ v) = v ⬝ᵥ (A⁻¹ *ᵥ v) := by
-    rw [Matrix.dotProduct_mulVec, Matrix.vecMul_mulVec, ← Matrix.mulVec_transpose, hRinvT,
-      ← Matrix.mul_inv_rev, hRsq, hA.inv.isHermitian.isSymm.eq, dotProduct_comm]
-  have hcs' : ((R *ᵥ u) ⬝ᵥ (R⁻¹ *ᵥ v)) ^ 2 ≤
-      ((R *ᵥ u) ⬝ᵥ (R *ᵥ u)) * ((R⁻¹ *ᵥ v) ⬝ᵥ (R⁻¹ *ᵥ v)) := by
-    simpa only [dotProduct, sq] using hcs
-  rwa [← hdot, hRu, hRinvv] at hcs'
+  have hcs := hA.inv.star_dotProduct_mulVec_mul_le (A *ᵥ u) v
+  have hu : IsUnit A.det := hA.det_pos.ne'.isUnit
+  have h1 : (A *ᵥ u) ⬝ᵥ (A⁻¹ *ᵥ v) = u ⬝ᵥ v := by
+    rw [dotProduct_comm, ← dotProduct_transpose_mulVec, hA.isHermitian.isSymm.eq, mulVec_mulVec,
+      mul_nonsing_inv _ hu, one_mulVec]
+  have h2 : (A *ᵥ u) ⬝ᵥ (A⁻¹ *ᵥ (A *ᵥ u)) = u ⬝ᵥ (A *ᵥ u) := by
+    rw [mulVec_mulVec, nonsing_inv_mul _ hu, one_mulVec, dotProduct_comm]
+  simpa only [star_trivial, h1, h2, ← sq] using hcs
 
 private theorem posSemidef_le_smul_one_of_l2_opNorm_le {D : Matrix ι ι ℝ} (hD : D.PosSemidef)
     {r : ℝ} (hr : ‖D‖ ≤ r) : D ≤ r • (1 : Matrix ι ι ℝ) := by
   rw [hD.isHermitian.le_smul_one_iff_eigenvalues_le]
   intro i
   set v : EuclideanSpace ℝ ι := hD.isHermitian.eigenvectorBasis i
-  have hv_norm : ‖v‖ = 1 := (hD.isHermitian.eigenvectorBasis.orthonormal.1 i)
+  have hv_norm : ‖v‖ = 1 := hD.isHermitian.eigenvectorBasis.orthonormal.1 i
   have hmul : ‖WithLp.toLp 2 (D *ᵥ v.ofLp)‖ = hD.isHermitian.eigenvalues i := by
     have heig := hD.isHermitian.mulVec_eigenvectorBasis i
     change ‖WithLp.toLp 2 (D *ᵥ ⇑(hD.isHermitian.eigenvectorBasis i))‖ = _
@@ -244,16 +238,21 @@ private theorem posSemidef_le_smul_one_of_l2_opNorm_le {D : Matrix ι ι ℝ} (h
   rw [hv_norm, mul_one] at hop
   exact hmul ▸ hop.trans hr
 
+omit [DecidableEq ι] [Fintype κ] in
+private theorem posDef_compression [Finite κ] {N : Matrix ι ι ℝ} (hN : N.PosDef)
+    {C : Matrix κ ι ℝ} (hC : C * Cᵀ = 1) : (C * N * Cᵀ).PosDef := by
+  cases nonempty_fintype κ
+  have hinj : Function.Injective fun v : κ → ℝ => v ᵥ* C := fun u v huv => by
+    have h := congrArg (· ᵥ* Cᵀ) huv
+    simpa only [Matrix.vecMul_vecMul, hC, Matrix.vecMul_one] using h
+  simpa only [conjTranspose_eq_transpose_of_trivial] using
+    hN.mul_mul_conjTranspose_same (B := C) hinj
+
 private theorem conj_inv_compression_le {N : Matrix ι ι ℝ} (hN : N.PosDef)
     {C : Matrix κ ι ℝ} (hC : C * Cᵀ = 1) :
     Cᵀ * (C * N * Cᵀ)⁻¹ * C ≤ N⁻¹ := by
   obtain ⟨R, -, -, hRsq, hRT, hRinvT, hRinv, hRmul⟩ := sqrt_facts hN
-  have hCNpd : (C * N * Cᵀ).PosDef := by
-    have hinj : Function.Injective fun v : κ → ℝ => v ᵥ* C := fun u v huv => by
-      have h := congrArg (· ᵥ* Cᵀ) huv
-      simpa only [Matrix.vecMul_vecMul, hC, Matrix.vecMul_one] using h
-    simpa only [conjTranspose_eq_transpose_of_trivial] using
-      hN.mul_mul_conjTranspose_same (B := C) hinj
+  have hCNpd : (C * N * Cᵀ).PosDef := posDef_compression hN hC
   set A : Matrix κ ι ℝ := C * R
   have hAA : A * Aᵀ = C * N * Cᵀ := by
     simp only [A, Matrix.transpose_mul, hRT, Matrix.mul_assoc, ← hRsq]
@@ -295,250 +294,200 @@ end Aux
 
 section EllipticalUpdate
 
-variable {α β ι : Type*} [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
+variable {α β ι : Type*} [Fintype α] [Fintype β] [DecidableEq β]
 variable [Fintype ι] [DecidableEq ι]
 
-/-- Flattens a rectangular real matrix `A : Matrix α β ℝ` into a vector indexed by `α × β`. -/
-@[expose] def vecMatrix (A : Matrix α β ℝ) : α × β → ℝ := fun p => A p.1 p.2
+private theorem vec_dotProduct_le_card_mul_l2_opNorm_sq (x : Matrix α β ℝ) :
+    vec x ⬝ᵥ vec x ≤ (Fintype.card β : ℝ) * ‖x‖ ^ 2 := by
+  have htr : vec x ⬝ᵥ vec x = (open scoped Norms.Frobenius in ‖x‖ ^ 2) := by
+    have h1 := Matrix.frobenius_norm_sq_eq_trace x
+    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply,
+      star_trivial, dotProduct, vec, Fintype.sum_prod_type,
+      RCLike.ofReal_real_eq_id, id_eq] at h1 ⊢
+    rw [Finset.sum_comm, ← h1]
+  have hle := pow_le_pow_left₀ (open scoped Norms.Frobenius in norm_nonneg x)
+    (Matrix.frobenius_norm_le_sqrt_card_right_mul_l2_opNorm x) 2
+  rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)] at hle
+  exact htr.le.trans hle
 
-/-- Scaled sum `c • ∑ l ∈ t, g_l g_lᵀ` of rank-one symmetric matrices. -/
-@[expose] def rankOneSum {r : ℕ} (c : ℝ) (g : Fin r → ι → ℝ) (t : Finset (Fin r)) :
-    Matrix ι ι ℝ :=
-  c • ∑ l ∈ t, vecMulVec (g l) (g l)
-
-omit [DecidableEq α] in
-/-- Squared Frobenius norm `vecMatrix x ⬝ᵥ vecMatrix x` is bounded by `|β| * ‖x‖²` in the
-`L2Operator` norm. -/
-theorem dotProduct_vecMatrix_le_card_mul_l2_opNorm_sq (x : Matrix α β ℝ) :
-    vecMatrix x ⬝ᵥ vecMatrix x ≤ (Fintype.card β : ℝ) * ‖x‖ ^ 2 := by
-  have hcol (j : β) : ∑ i : α, x i j ^ 2 ≤ ‖x‖ ^ 2 := by
-    set ej : EuclideanSpace ℝ β := WithLp.toLp 2 (Pi.single j (1 : ℝ))
-    have hej_sq : ‖ej‖ ^ 2 = 1 := by
-      rw [EuclideanSpace.norm_sq_eq]
-      have hterm : ∀ b : β, ‖ej.ofLp b‖ ^ 2 = if b = j then (1 : ℝ) else 0 := fun b => by
-        by_cases hbj : b = j
-        · subst hbj
-          simp only [ej, Pi.single_eq_same, norm_one, one_pow, ↓reduceIte]
-        · simp only [ej, Pi.single_eq_of_ne hbj, norm_zero, ne_eq, OfNat.ofNat_ne_zero,
-            not_false_eq_true, zero_pow, hbj, ↓reduceIte]
-      simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    have hej : ‖ej‖ = 1 := by nlinarith [norm_nonneg ej]
-    have hop := Matrix.l2_opNorm_mulVec x ej
-    rw [hej, mul_one] at hop
-    have hsq := pow_le_pow_left₀ (norm_nonneg _) hop 2
-    rw [EuclideanSpace.norm_sq_eq] at hsq
-    refine le_trans ?_ hsq
-    refine le_of_eq (Finset.sum_congr rfl fun i _ => ?_)
-    have hmul : (x *ᵥ ej.ofLp) i = x i j := by
-      simp only [ej, mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    change x i j ^ 2 = ‖(x *ᵥ ej.ofLp) i‖ ^ 2
-    rw [hmul, Real.norm_eq_abs, sq_abs]
-  calc vecMatrix x ⬝ᵥ vecMatrix x
-      = ∑ j : β, ∑ i : α, x i j ^ 2 := by
-        simp only [dotProduct, vecMatrix, Fintype.sum_prod_type, sq]
-        exact Finset.sum_comm
-    _ ≤ ∑ _j : β, ‖x‖ ^ 2 := Finset.sum_le_sum fun j _ => hcol j
-    _ = (Fintype.card β : ℝ) * ‖x‖ ^ 2 := by
-        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-
-/-- Single-step determinant doubling for a rank-one update `Q ↦ Q + c⁻¹ g gᵀ` (Lemma 7.6):
-under `‖x‖ ≤ s / 8`, `xᵀ Q x ≤ 48 ‖x‖_F²`, and `|⟨g, x⟩_F| ≥ η / 2`, adding
-`c⁻¹ g gᵀ` with `c = η² / (4 |β| s²)` at least doubles `det(1 + Q)`. -/
-theorem two_mul_det_one_add_le_of_quad [Nonempty β] {Q : Matrix (α × β) (α × β) ℝ}
+/-- Single-step determinant doubling for a rank-one update `Q ↦ Q + c⁻¹ (vec g)(vec g)ᵀ`
+(Section 7.2, Lemma 7.6): under `‖x‖ ≤ s / 8`, `(vec x)ᵀ Q (vec x) ≤ 48 ‖x‖_F²`, and
+`|⟨vec g, vec x⟩| ≥ η / 2`, adding `c⁻¹ (vec g)(vec g)ᵀ` with `c = η² / (4 |β| s²)` at least
+doubles `det(1 + Q)`. -/
+theorem two_mul_det_one_add_le_of_quad [DecidableEq α] {Q : Matrix (β × α) (β × α) ℝ}
     (hQ : Q.PosSemidef) {η s : ℝ} (hη : 0 < η) (hs : 0 < s) {g x : Matrix α β ℝ}
     (hx : ‖x‖ ≤ s / 8)
-    (hquad : vecMatrix x ⬝ᵥ (Q *ᵥ vecMatrix x) ≤ 48 * (vecMatrix x ⬝ᵥ vecMatrix x))
-    (hlarge : η / 2 ≤ |vecMatrix g ⬝ᵥ vecMatrix x|) :
+    (hquad : vec x ⬝ᵥ (Q *ᵥ vec x) ≤ 48 * (vec x ⬝ᵥ vec x))
+    (hlarge : η / 2 ≤ |vec g ⬝ᵥ vec x|) :
     let c := η ^ 2 / (4 * (Fintype.card β : ℝ) * s ^ 2)
-    2 * (1 + Q).det ≤ (1 + Q + c⁻¹ • vecMulVec (vecMatrix g) (vecMatrix g)).det := by
+    2 * (1 + Q).det ≤ (1 + Q + c⁻¹ • vecMulVec (vec g) (vec g)).det := by
   intro c
+  have hneβ : Nonempty β := by
+    by_contra hempty
+    have : IsEmpty β := not_nonempty_iff.mp hempty
+    have h0 : vec g ⬝ᵥ vec x = 0 := by simp only [dotProduct, Fintype.sum_empty]
+    rw [h0, abs_zero] at hlarge
+    linarith
   have hβ : (0 : ℝ) < Fintype.card β := Nat.cast_pos.mpr Fintype.card_pos
   have hc : 0 < c := by positivity
   have hpd : (1 + Q).PosDef := PosDef.one.add_posSemidef hQ
-  have hfrob : vecMatrix x ⬝ᵥ vecMatrix x ≤ (Fintype.card β : ℝ) * s ^ 2 / 64 :=
-    calc vecMatrix x ⬝ᵥ vecMatrix x ≤ (Fintype.card β : ℝ) * ‖x‖ ^ 2 :=
-          dotProduct_vecMatrix_le_card_mul_l2_opNorm_sq x
+  have hfrob : vec x ⬝ᵥ vec x ≤ (Fintype.card β : ℝ) * s ^ 2 / 64 :=
+    calc vec x ⬝ᵥ vec x ≤ (Fintype.card β : ℝ) * ‖x‖ ^ 2 :=
+          vec_dotProduct_le_card_mul_l2_opNorm_sq x
       _ ≤ (Fintype.card β : ℝ) * (s / 8) ^ 2 := by gcongr
       _ = (Fintype.card β : ℝ) * s ^ 2 / 64 := by ring
-  have hxne : vecMatrix x ≠ 0 := fun h0 => by
+  have hxne : vec x ≠ 0 := fun h0 => by
     rw [h0, dotProduct_zero, abs_zero] at hlarge
     linarith
-  have hxpos : 0 < vecMatrix x ⬝ᵥ ((1 + Q) *ᵥ vecMatrix x) := by
+  have hxpos : 0 < vec x ⬝ᵥ ((1 + Q) *ᵥ vec x) := by
     simpa only [star_trivial] using hpd.dotProduct_mulVec_pos hxne
-  have hqx : vecMatrix x ⬝ᵥ ((1 + Q) *ᵥ vecMatrix x) ≤
-      49 * ((Fintype.card β : ℝ) * s ^ 2 / 64) := by
+  have hqx : vec x ⬝ᵥ ((1 + Q) *ᵥ vec x) ≤ 49 * ((Fintype.card β : ℝ) * s ^ 2 / 64) := by
     rw [Matrix.add_mulVec, Matrix.one_mulVec, dotProduct_add]
     linarith
-  have hcs : c ≤ vecMatrix g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vecMatrix g) := by
+  have hcs : c ≤ vec g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vec g) := by
     have h1 : c ≤ (η / 2) ^ 2 / (49 * ((Fintype.card β : ℝ) * s ^ 2 / 64)) := by
       dsimp only [c]
       have hdenom : 0 < (Fintype.card β : ℝ) * s ^ 2 := by positivity
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
       nlinarith
     have h2 : (η / 2) ^ 2 / (49 * ((Fintype.card β : ℝ) * s ^ 2 / 64)) ≤
-        |vecMatrix g ⬝ᵥ vecMatrix x| ^ 2 / (vecMatrix x ⬝ᵥ ((1 + Q) *ᵥ vecMatrix x)) :=
+        |vec g ⬝ᵥ vec x| ^ 2 / (vec x ⬝ᵥ ((1 + Q) *ᵥ vec x)) :=
       div_le_div₀ (by positivity) (pow_le_pow_left₀ (by positivity) hlarge 2) hxpos hqx
-    have h3 : |vecMatrix g ⬝ᵥ vecMatrix x| ^ 2 / (vecMatrix x ⬝ᵥ ((1 + Q) *ᵥ vecMatrix x)) ≤
-        vecMatrix g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vecMatrix g) := by
-      rw [sq_abs, div_le_iff₀ hxpos, mul_comm, dotProduct_comm (vecMatrix g) (vecMatrix x)]
-      exact sq_dotProduct_le_quad_mul_quad_inv hpd (vecMatrix x) (vecMatrix g)
+    have h3 : |vec g ⬝ᵥ vec x| ^ 2 / (vec x ⬝ᵥ ((1 + Q) *ᵥ vec x)) ≤
+        vec g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vec g) := by
+      rw [sq_abs, div_le_iff₀ hxpos, mul_comm, dotProduct_comm (vec g) (vec x)]
+      exact sq_dotProduct_le_quad_mul_quad_inv hpd (vec x) (vec g)
     exact h1.trans (h2.trans h3)
-  have hdet := Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec hpd.det_pos.ne'.isUnit c⁻¹
-    (vecMatrix g) (vecMatrix g)
-  rw [hdet]
-  have hfac : (2 : ℝ) ≤ 1 + c⁻¹ * (vecMatrix g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vecMatrix g)) := by
-    have hmul : 1 ≤ c⁻¹ * (vecMatrix g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vecMatrix g)) := by
-      rw [← inv_mul_cancel₀ hc.ne']
-      exact mul_le_mul_of_nonneg_left hcs (inv_pos.mpr hc).le
-    linarith
+  rw [Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec hpd.det_pos.ne'.isUnit c⁻¹ (vec g) (vec g)]
+  have hmul : 1 ≤ c⁻¹ * (vec g ⬝ᵥ ((1 + Q)⁻¹ *ᵥ vec g)) := by
+    rw [← inv_mul_cancel₀ hc.ne']
+    exact mul_le_mul_of_nonneg_left hcs (inv_pos.mpr hc).le
   nlinarith [hpd.det_pos]
 
-private theorem one_add_le_two_mul_two_rpow_half {ξ : ℝ} (hξ : 0 ≤ ξ) :
-    1 + ξ ≤ 2 * (2 : ℝ) ^ (ξ / 2) := by
-  have hquad : 1 + 0.3 * ξ + (0.3 * ξ) ^ 2 / 2 ≤ Real.exp (0.3 * ξ) := by
-    simpa only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
-      Nat.factorial_zero, Nat.factorial_one, Nat.factorial_two, Nat.cast_one, Nat.cast_ofNat,
-      pow_zero, pow_one, div_one] using Real.sum_le_exp_of_nonneg (by positivity : 0 ≤ 0.3 * ξ) 3
-  have hexp : Real.exp (0.3 * ξ) ≤ (2 : ℝ) ^ (ξ / 2) := by
-    rw [Real.rpow_def_of_pos two_pos]
-    exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_gt_d9])
-  have hpoly : 1 + ξ ≤ 2 * (1 + 0.3 * ξ + (0.3 * ξ) ^ 2 / 2) := by
-    nlinarith [sq_nonneg (0.3 * ξ - 1)]
-  linarith [mul_le_mul_of_nonneg_left (hquad.trans hexp) zero_le_two]
-
-/-- If each of `r` rank-one updates at least doubles `det(1 + rankOneSum c g (Iio i))`, then
-`2 ^ r ≤ (1 + rankOneSum c g univ).det`. -/
-theorem two_pow_le_det_one_add_rankOneSum {r : ℕ} {c : ℝ} {g : Fin r → ι → ℝ}
+private theorem two_pow_le_det_one_add_sum {r : ℕ} {c : ℝ} {g : Fin r → ι → ℝ}
     (hdbl : ∀ i : Fin r,
-      2 * (1 + rankOneSum c g (Finset.Iio i)).det ≤ (1 + rankOneSum c g (Finset.Iic i)).det) :
-    (2 : ℝ) ^ r ≤ (1 + rankOneSum c g Finset.univ).det := by
+      2 * (1 + c • ∑ l ∈ Finset.Iio i, vecMulVec (g l) (g l)).det ≤
+        (1 + c • ∑ l ∈ Finset.Iic i, vecMulVec (g l) (g l)).det) :
+    (2 : ℝ) ^ r ≤ (1 + c • ∑ l : Fin r, vecMulVec (g l) (g l)).det := by
   suffices ∀ j (hj : j ≤ r),
-      (2 : ℝ) ^ j ≤ (1 + rankOneSum c g (Finset.univ.filter fun l : Fin r => l.val < j)).det by
+      (2 : ℝ) ^ j ≤
+        (1 + c • ∑ l ∈ Finset.univ.filter fun l : Fin r => l.val < j, vecMulVec (g l) (g l)).det by
     simpa only [Fin.is_lt, Finset.filter_true] using this r le_rfl
   intro j hj
   induction j with
   | zero =>
-    have hempty : (Finset.univ.filter fun l : Fin r => l.val < 0) = ∅ := by
-      ext l
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Nat.not_lt_zero,
-        Finset.notMem_empty]
-    simp only [pow_zero, hempty, rankOneSum, Finset.sum_empty, smul_zero, add_zero,
-      Matrix.det_one, le_refl]
+    simp only [pow_zero, Nat.not_lt_zero, Finset.filter_false, Finset.sum_empty, smul_zero,
+      add_zero, Matrix.det_one, le_refl]
   | succ j ih =>
-    let idx : Fin r := ⟨j, hj⟩
-    have hlt : (Finset.univ.filter fun l : Fin r => l.val < j) = Finset.Iio idx := by
-      ext l
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio, Fin.lt_def, idx]
-    have hle : (Finset.univ.filter fun l : Fin r => l.val < j + 1) = Finset.Iic idx := by
-      ext l
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic, Fin.le_def, idx,
-        Nat.lt_succ_iff]
+    have hlt : (Finset.univ.filter fun l : Fin r => l.val < j) = Finset.Iio ⟨j, hj⟩ :=
+      Finset.ext fun l => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio, Fin.lt_def]
+    have hle : (Finset.univ.filter fun l : Fin r => l.val < j + 1) = Finset.Iic ⟨j, hj⟩ :=
+      Finset.ext fun l => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic, Fin.le_def,
+          Nat.lt_succ_iff]
     rw [pow_succ', hle]
-    calc 2 * (2 : ℝ) ^ j
-        ≤ 2 * (1 + rankOneSum c g (Finset.Iio idx)).det :=
-          mul_le_mul_of_nonneg_left (hlt ▸ ih (Nat.le_of_succ_le hj)) zero_le_two
-      _ ≤ (1 + rankOneSum c g (Finset.Iic idx)).det := hdbl idx
+    exact (mul_le_mul_of_nonneg_left (hlt ▸ ih (Nat.le_of_succ_le hj)) zero_le_two).trans
+      (hdbl ⟨j, hj⟩)
 
 private theorem elliptical_logb_bound {d r : ℕ} {c : ℝ} (hd : 0 < d) (hc_pos : 0 < c)
     (hc_le : c ≤ 1) (hamgm : (2 : ℝ) ^ r ≤ (1 + 9 * (r : ℝ) / ((d : ℝ) * c)) ^ d) :
     (r : ℝ) ≤ 2 * (d : ℝ) * Real.logb 2 (20 / c) := by
   have hd_real : (0 : ℝ) < d := Nat.cast_pos.mpr hd
   set ξ : ℝ := (r : ℝ) / (d : ℝ)
-  have hξ : 0 ≤ ξ := by positivity
-  have hξd : ξ * (d : ℝ) = (r : ℝ) := div_mul_cancel₀ _ hd_real.ne'
   have hroot : (2 : ℝ) ^ ξ ≤ 1 + 9 * ξ / c := by
     refine le_of_pow_le_pow_left₀ hd.ne' (by positivity) ?_
-    rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two, hξd, Real.rpow_natCast]
+    rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two,
+      div_mul_cancel₀ _ hd_real.ne', Real.rpow_natCast]
     simpa only [ξ, mul_div_assoc, div_div, mul_comm (d : ℝ) c] using hamgm
+  have hone : 1 + ξ ≤ 2 * (2 : ℝ) ^ (ξ / 2) := by
+    have hquad : 1 + 0.3 * ξ + (0.3 * ξ) ^ 2 / 2 ≤ Real.exp (0.3 * ξ) := by
+      simpa only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
+        Nat.factorial_zero, Nat.factorial_one, Nat.factorial_two, Nat.cast_one, Nat.cast_ofNat,
+        pow_zero, pow_one, div_one] using Real.sum_le_exp_of_nonneg (by positivity : 0 ≤ 0.3 * ξ) 3
+    have hexp : Real.exp (0.3 * ξ) ≤ (2 : ℝ) ^ (ξ / 2) := by
+      rw [Real.rpow_def_of_pos two_pos]
+      exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_gt_d9, show 0 ≤ ξ by positivity])
+    nlinarith [sq_nonneg (0.3 * ξ - 1), hquad.trans hexp]
   have hhalf : (2 : ℝ) ^ (ξ / 2) ≤ 20 / c := by
-    have h1c : (1 : ℝ) ≤ 10 / c := (le_div_iff₀ hc_pos).mpr (by linarith)
-    have h9 : 9 * ξ / c ≤ 10 * ξ / c := div_le_div_of_nonneg_right (by linarith) hc_pos.le
-    have hprod : (2 : ℝ) ^ (ξ / 2) * (2 : ℝ) ^ (ξ / 2) ≤ (20 / c) * (2 : ℝ) ^ (ξ / 2) :=
-      calc (2 : ℝ) ^ (ξ / 2) * (2 : ℝ) ^ (ξ / 2) = (2 : ℝ) ^ ξ := by
-            rw [← Real.rpow_add two_pos, add_halves]
-        _ ≤ 1 + 9 * ξ / c := hroot
-        _ ≤ (10 / c) * (1 + ξ) := by
-            rw [show (10 / c) * (1 + ξ) = 10 / c + 10 * ξ / c by ring]
-            linarith
-        _ ≤ (10 / c) * (2 * (2 : ℝ) ^ (ξ / 2)) :=
-            mul_le_mul_of_nonneg_left (one_add_le_two_mul_two_rpow_half hξ) (by positivity)
-        _ = (20 / c) * (2 : ℝ) ^ (ξ / 2) := by ring
+    have hprod : (2 : ℝ) ^ (ξ / 2) * (2 : ℝ) ^ (ξ / 2) ≤ (20 / c) * (2 : ℝ) ^ (ξ / 2) := by
+      rw [← Real.rpow_add two_pos, add_halves]
+      have h10 : 1 + 9 * ξ / c ≤ (10 / c) * (1 + ξ) := by
+        rw [show (10 / c) * (1 + ξ) = 10 / c + 10 * ξ / c by ring]
+        linarith [(le_div_iff₀ hc_pos).mpr (by linarith : 1 * c ≤ 10),
+          div_le_div_of_nonneg_right (by linarith [show 0 ≤ ξ by positivity] : 9 * ξ ≤ 10 * ξ)
+            hc_pos.le]
+      have hmul := mul_le_mul_of_nonneg_left hone (by positivity : (0 : ℝ) ≤ 10 / c)
+      linarith [hroot.trans h10, hmul,
+        show (10 / c) * (2 * (2 : ℝ) ^ (ξ / 2)) = (20 / c) * (2 : ℝ) ^ (ξ / 2) by ring]
     exact le_of_mul_le_mul_right hprod (Real.rpow_pos_of_pos two_pos _)
-  have hlog : ξ / 2 ≤ Real.logb 2 (20 / c) :=
-    (Real.le_logb_iff_rpow_le one_lt_two (by positivity)).mpr hhalf
-  have hmul := mul_le_mul_of_nonneg_left hlog (by positivity : (0 : ℝ) ≤ 2 * (d : ℝ))
-  have hL : 2 * (d : ℝ) * (ξ / 2) = (r : ℝ) := by
-    dsimp only [ξ]
-    field_simp [hd_real.ne']
-  rwa [hL] at hmul
+  have hmul := mul_le_mul_of_nonneg_left
+    ((Real.le_logb_iff_rpow_le one_lt_two (by positivity)).mpr hhalf)
+    (by positivity : (0 : ℝ) ≤ 2 * (d : ℝ))
+  rwa [show 2 * (d : ℝ) * (ξ / 2) = (r : ℝ) by
+    rw [mul_assoc, ← mul_div_assoc, ← mul_div_assoc, mul_div_cancel_left₀ _ two_ne_zero,
+      ← mul_div_assoc, mul_div_cancel_left₀ _ hd_real.ne']] at hmul
 
-omit [DecidableEq α] in
-/-- Elliptical potential update-count bound (Paper 4, Section 7.2, Lemma 7.6): if `r` rank-one
-updates with `‖g_i‖_F ≤ 3`, `‖x_i‖ ≤ s / 8`, `x_iᵀ Q_{i-1} x_i ≤ 48 ‖x_i‖_F²`, and
-`|⟨g_i, x_i⟩_F| ≥ η / 2` are applied with `c = η² / (4 |β| s²)` (`0 < η ≤ 1`, `1 ≤ s`), then
-`r ≤ 2 |α| |β| log₂(20 / c)`. -/
-theorem ellipticalUpdate_count_le [Nonempty α] [Nonempty β] {η s : ℝ} (hη : 0 < η) (hη1 : η ≤ 1)
+/-- Elliptical potential update-count bound (Section 7.2, Lemma 7.6): if `r` rank-one updates with
+`‖g_i‖_F ≤ 3`, `‖x_i‖ ≤ s / 8`, `(vec x_i)ᵀ Q_{i-1} (vec x_i) ≤ 48 ‖x_i‖_F²`, and
+`|⟨vec g_i, vec x_i⟩| ≥ η / 2` are applied with `c = η² / (4 |β| s²)` (`0 < η ≤ 1`, `1 ≤ s`),
+then `r ≤ 2 |α| |β| log₂(20 / c)`. -/
+theorem ellipticalUpdate_count_le [Nonempty β] {η s : ℝ} (hη : 0 < η) (hη1 : η ≤ 1)
     (hs : 1 ≤ s) {r : ℕ} (g x : Fin r → Matrix α β ℝ)
-    (hg : ∀ i, vecMatrix (g i) ⬝ᵥ vecMatrix (g i) ≤ 9)
+    (hg : ∀ i, vec (g i) ⬝ᵥ vec (g i) ≤ 9)
     (hx : ∀ i, ‖x i‖ ≤ s / 8)
     (hQ : ∀ i,
       let c := η ^ 2 / (4 * (Fintype.card β : ℝ) * s ^ 2)
-      vecMatrix (x i) ⬝ᵥ (rankOneSum c⁻¹ (fun l => vecMatrix (g l)) (Finset.Iio i) *ᵥ
-        vecMatrix (x i)) ≤ 48 * (vecMatrix (x i) ⬝ᵥ vecMatrix (x i)))
-    (hgx : ∀ i, η / 2 ≤ |vecMatrix (g i) ⬝ᵥ vecMatrix (x i)|) :
+      vec (x i) ⬝ᵥ ((c⁻¹ • ∑ l ∈ Finset.Iio i, vecMulVec (vec (g l)) (vec (g l))) *ᵥ
+        vec (x i)) ≤ 48 * (vec (x i) ⬝ᵥ vec (x i)))
+    (hgx : ∀ i, η / 2 ≤ |vec (g i) ⬝ᵥ vec (x i)|) :
     let c := η ^ 2 / (4 * (Fintype.card β : ℝ) * s ^ 2)
     (r : ℝ) ≤ 2 * (Fintype.card α : ℝ) * (Fintype.card β : ℝ) * Real.logb 2 (20 / c) := by
   classical
   intro c
-  set d : ℕ := Fintype.card α * Fintype.card β
-  have hd_pos : 0 < d := Nat.mul_pos Fintype.card_pos Fintype.card_pos
-  have hd_real : (0 : ℝ) < d := Nat.cast_pos.mpr hd_pos
   have hβ_ge : (1 : ℝ) ≤ Fintype.card β := Nat.one_le_cast.mpr Fintype.card_pos
   have hc_pos : 0 < c := by positivity
-  have hc_le : c ≤ 1 := by
-    dsimp only [c]
-    rw [div_le_one (by positivity)]
-    nlinarith [sq_nonneg η, sq_nonneg s]
-  set Qall : Matrix (α × β) (α × β) ℝ := rankOneSum c⁻¹ (fun l => vecMatrix (g l)) Finset.univ
-  have hpsd (t : Finset (Fin r)) : (rankOneSum c⁻¹ (fun l => vecMatrix (g l)) t).PosSemidef :=
+  have hc_le : c ≤ 1 := (div_le_one (by positivity)).mpr (by nlinarith [sq_nonneg η, sq_nonneg s])
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · exact (Nat.cast_zero (R := ℝ)).symm ▸ mul_nonneg (by positivity)
+      (Real.logb_nonneg one_lt_two ((one_le_div hc_pos).mpr (by linarith)))
+  have : Nonempty α := by
+    by_contra hempty
+    have : IsEmpty α := not_nonempty_iff.mp hempty
+    have h := hgx ⟨0, hr⟩
+    simp only [dotProduct, Fintype.sum_empty, abs_zero] at h
+    linarith
+  set d : ℕ := Fintype.card β * Fintype.card α
+  have hd_pos : 0 < d := Nat.mul_pos Fintype.card_pos Fintype.card_pos
+  have hd_real : (0 : ℝ) < d := Nat.cast_pos.mpr hd_pos
+  set Qall : Matrix (β × α) (β × α) ℝ := c⁻¹ • ∑ l : Fin r, vecMulVec (vec (g l)) (vec (g l))
+  have hpsd (t : Finset (Fin r)) :
+      (c⁻¹ • ∑ l ∈ t, vecMulVec (vec (g l)) (vec (g l))).PosSemidef :=
     (posSemidef_sum t fun l _ => by
-      simpa only [star_trivial] using posSemidef_vecMulVec_self_star (vecMatrix (g l))).smul
+      simpa only [star_trivial] using posSemidef_vecMulVec_self_star (vec (g l))).smul
       (inv_pos.mpr hc_pos).le
   have h2pow : (2 : ℝ) ^ r ≤ (1 + Qall).det := by
-    refine two_pow_le_det_one_add_rankOneSum fun i => ?_
-    have hstep := two_mul_det_one_add_le_of_quad (hpsd (Finset.Iio i)) hη (by linarith)
-      (hx i) (hQ i) (hgx i)
-    have hIic : Finset.Iic i = insert i (Finset.Iio i) := by
-      ext l
+    refine two_pow_le_det_one_add_sum fun i => ?_
+    have hIic : Finset.Iic i = insert i (Finset.Iio i) := Finset.ext fun l => by
       simp only [Finset.mem_Iic, Finset.mem_insert, Finset.mem_Iio, le_iff_eq_or_lt]
-    have heq : 1 + rankOneSum c⁻¹ (fun l => vecMatrix (g l)) (Finset.Iic i) =
-        1 + rankOneSum c⁻¹ (fun l => vecMatrix (g l)) (Finset.Iio i) +
-          c⁻¹ • vecMulVec (vecMatrix (g i)) (vecMatrix (g i)) := by
-      rw [hIic, rankOneSum, Finset.sum_insert Finset.notMem_Iio_self, smul_add, add_comm (c⁻¹ • _),
-        ← add_assoc, rankOneSum]
-    exact heq ▸ hstep
+    rw [hIic, Finset.sum_insert Finset.notMem_Iio_self, smul_add, add_comm (c⁻¹ • _), ← add_assoc]
+    exact two_mul_det_one_add_le_of_quad (hpsd (Finset.Iio i)) hη (by linarith)
+      (hx i) (hQ i) (hgx i)
   have htr : (1 + Qall).trace ≤ (d : ℝ) + c⁻¹ * (9 * (r : ℝ)) := by
-    have hsum : (∑ l : Fin r, (vecMulVec (vecMatrix (g l)) (vecMatrix (g l))).trace) ≤ 9 * r := by
-      have hterm (l : Fin r) : (vecMulVec (vecMatrix (g l)) (vecMatrix (g l))).trace ≤ 9 := by
-        simpa only [Matrix.trace, Matrix.diag_apply, vecMulVec_apply, dotProduct] using hg l
-      calc ∑ l : Fin r, (vecMulVec (vecMatrix (g l)) (vecMatrix (g l))).trace
-          ≤ ∑ _l : Fin r, (9 : ℝ) := Finset.sum_le_sum fun l _ => hterm l
-        _ = 9 * (r : ℝ) := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-            nsmul_eq_mul, mul_comm]
-    simp only [Qall, rankOneSum, Matrix.trace_add, Matrix.trace_one, Fintype.card_prod,
+    simp only [Qall, Matrix.trace_add, Matrix.trace_one, Fintype.card_prod,
       Matrix.trace_smul, Matrix.trace_sum, smul_eq_mul, Nat.cast_mul, d]
-    exact add_le_add_right (mul_le_mul_of_nonneg_left hsum (inv_pos.mpr hc_pos).le) _
+    refine add_le_add_right (mul_le_mul_of_nonneg_left ((Finset.sum_le_sum fun l _ => by
+      simpa only [Matrix.trace, Matrix.diag_apply, vecMulVec_apply, dotProduct] using
+        hg l).trans_eq (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+          nsmul_eq_mul, mul_comm])) (inv_pos.mpr hc_pos).le) _
   have hamgm : (2 : ℝ) ^ r ≤ (1 + 9 * (r : ℝ) / ((d : ℝ) * c)) ^ d := by
     have hpd_all : (1 + Qall).PosDef := PosDef.one.add_posSemidef (hpsd Finset.univ)
-    have hdet := det_le_trace_div_card_pow hpd_all
-    rw [Fintype.card_prod] at hdet
-    refine h2pow.trans (hdet.trans (pow_le_pow_left₀ (div_nonneg hpd_all.trace_pos.le hd_real.le)
-      ?_ d))
-    calc (1 + Qall).trace / (d : ℝ) ≤ ((d : ℝ) + c⁻¹ * (9 * (r : ℝ))) / (d : ℝ) :=
-          div_le_div_of_nonneg_right htr hd_real.le
-      _ = 1 + 9 * (r : ℝ) / ((d : ℝ) * c) := by field_simp [hd_real.ne', hc_pos.ne']
-  simpa only [d, Nat.cast_mul, mul_assoc] using elliptical_logb_bound hd_pos hc_pos hc_le hamgm
+    exact h2pow.trans ((Fintype.card_prod β α ▸ det_le_trace_div_card_pow hpd_all).trans
+      (pow_le_pow_left₀ (div_nonneg hpd_all.trace_pos.le hd_real.le)
+        ((div_le_div_of_nonneg_right htr hd_real.le).trans_eq (by
+          field_simp [hd_real.ne', hc_pos.ne'])) d))
+  simpa only [d, Nat.cast_mul, mul_comm (Fintype.card β : ℝ), mul_assoc] using
+    elliptical_logb_bound hd_pos hc_pos hc_le hamgm
 
 end EllipticalUpdate
 
@@ -600,20 +549,19 @@ theorem IsHermitian.eigenspaceFinrank_eq_card {N : Matrix ι ι ℝ} (hN : N.IsH
     _ = Module.finrank ℝ W := by rw [hmap]
     _ = Fintype.card {i : ι // hN.eigenvalues i ∈ S} := finrank_span_eq_card hli
 
-/-- Inverse log-determinant potential `φ_c(N) = log det(1 + c • N⁻¹)` from Paper 4, Lemma 7.7. -/
+/-- Inverse log-determinant potential `φ_c(N) = log det(1 + c • N⁻¹)` (Section 7.2, Lemma 7.7). -/
 @[expose] noncomputable def invPotential (c : ℝ) (N : Matrix ι ι ℝ) : ℝ :=
   Real.log (1 + c • N⁻¹).det
 
-/-- Lower bound `0 ≤ φ_c(N)` for `c ≥ 0` and `N ≥ 1` (Paper 4, Lemma 7.7(a)). -/
-theorem invPotential_nonneg {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : 1 ≤ N) :
+/-- Lower bound `0 ≤ φ_c(N)` for `c ≥ 0` and positive definite `N` (Section 7.2, Lemma 7.7(a)). -/
+theorem invPotential_nonneg {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : N.PosDef) :
     0 ≤ invPotential c N := by
-  have hpd : N.PosDef := posDef_of_one_le hN
   have h1le : (1 : Matrix ι ι ℝ) ≤ 1 + c • N⁻¹ :=
-    le_add_of_nonneg_right (hpd.inv.posSemidef.smul hc).nonneg
+    le_add_of_nonneg_right (hN.inv.posSemidef.smul hc).nonneg
   simpa only [invPotential, Matrix.det_one, Real.log_one] using
-    log_det_le_of_le PosDef.one (posDef_one_add_smul_inv hc hpd) h1le
+    log_det_le_of_le PosDef.one (posDef_one_add_smul_inv hc hN) h1le
 
-/-- Upper bound `φ_c(N) ≤ |ι| log(1 + c)` for `c ≥ 0` and `N ≥ 1` (Paper 4, Lemma 7.7(a)). -/
+/-- Upper bound `φ_c(N) ≤ |ι| log(1 + c)` for `c ≥ 0` and `N ≥ 1` (Section 7.2, Lemma 7.7(a)). -/
 theorem invPotential_le {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : 1 ≤ N) :
     invPotential c N ≤ (Fintype.card ι : ℝ) * Real.log (1 + c) := by
   have hpd : N.PosDef := posDef_of_one_le hN
@@ -627,25 +575,22 @@ theorem invPotential_le {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : 1 
     (PosDef.one.smul (by linarith : 0 < 1 + c)) hle
   simpa only [invPotential, Matrix.det_smul, Matrix.det_one, mul_one, Real.log_pow] using hlog
 
-/-- Loewner antitonicity of `φ_c` (Paper 4, Lemma 7.7(b)): `1 ≤ N₁ ≤ N₂` implies
-`φ_c(N₂) ≤ φ_c(N₁)`. -/
-theorem invPotential_anti {c : ℝ} {N₁ N₂ : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN₁ : 1 ≤ N₁)
+/-- Loewner antitonicity of `φ_c` (Section 7.2, Lemma 7.7(b)): for positive definite `N₁ ≤ N₂`
+and `0 ≤ c`, `φ_c(N₂) ≤ φ_c(N₁)`. -/
+theorem invPotential_anti {c : ℝ} {N₁ N₂ : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN₁ : N₁.PosDef)
     (h12 : N₁ ≤ N₂) : invPotential c N₂ ≤ invPotential c N₁ := by
-  have h1 : N₁.PosDef := posDef_of_one_le hN₁
-  have h2 : N₂.PosDef := posDef_of_one_le (hN₁.trans h12)
-  exact log_det_le_of_le (posDef_one_add_smul_inv hc h2) (posDef_one_add_smul_inv hc h1)
-    (add_le_add_right (smul_le_smul_of_nonneg_left (inv_le_inv_of_le h1 h12) hc) 1)
+  have hN₂ : N₂.PosDef := by
+    simpa only [add_sub_cancel] using hN₁.add_posSemidef (Matrix.le_iff.mp h12)
+  exact log_det_le_of_le (posDef_one_add_smul_inv hc hN₂) (posDef_one_add_smul_inv hc hN₁)
+    (add_le_add_right (smul_le_smul_of_nonneg_left (inv_le_inv_of_le hN₁ h12) hc) 1)
 
-/-- Compression monotonicity of `φ_c` (Paper 4, Lemma 7.7(b)): for any isometric compression
-`C * Cᵀ = 1`, `φ_c(C * N * Cᵀ) ≤ φ_c(N)`. -/
-theorem invPotential_compression_le {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : 1 ≤ N)
+/-- Compression monotonicity of `φ_c` (Section 7.2, Lemma 7.7(b)): for positive definite `N`,
+`0 ≤ c`, and any isometric compression `C * Cᵀ = 1`, `φ_c(C * N * Cᵀ) ≤ φ_c(N)`. -/
+theorem invPotential_compression_le {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤ c) (hN : N.PosDef)
     {C : Matrix κ ι ℝ} (hC : C * Cᵀ = 1) :
     invPotential c (C * N * Cᵀ) ≤ invPotential c N := by
-  have hNpd : N.PosDef := posDef_of_one_le hN
-  have hCNge : (1 : Matrix κ κ ℝ) ≤ C * N * Cᵀ := by
-    simpa only [Matrix.mul_one, hC] using conj_le_conj_of_le hN C
-  have hCNpd : (C * N * Cᵀ).PosDef := posDef_of_one_le hCNge
-  have hcomp : Cᵀ * (C * N * Cᵀ)⁻¹ * C ≤ N⁻¹ := conj_inv_compression_le hNpd hC
+  have hCNpd : (C * N * Cᵀ).PosDef := posDef_compression hN hC
+  have hcomp : Cᵀ * (C * N * Cᵀ)⁻¹ * C ≤ N⁻¹ := conj_inv_compression_le hN hC
   have hdet_eq : (1 + c • (C * N * Cᵀ)⁻¹).det =
       (1 + c • (Cᵀ * (C * N * Cᵀ)⁻¹ * C)).det := by
     have hL : c • (C * N * Cᵀ)⁻¹ = (c • (C * N * Cᵀ)⁻¹ * C) * Cᵀ := by
@@ -662,153 +607,121 @@ theorem invPotential_compression_le {c : ℝ} {N : Matrix ι ι ℝ} (hc : 0 ≤
     add_le_add_right (smul_le_smul_of_nonneg_left hcomp hc) 1
   unfold invPotential
   rw [hdet_eq]
-  exact log_det_le_of_le hpd_mid (posDef_one_add_smul_inv hc hNpd) hle
+  exact log_det_le_of_le hpd_mid (posDef_one_add_smul_inv hc hN) hle
 
-/-- Loewner resolvent lower bound: for positive semidefinite `D ≤ r • 1`,
-`(1 + r)⁻¹ • D ≤ 1 - (1 + D)⁻¹`. -/
-theorem PosSemidef.inv_one_add_smul_le_one_sub_inv {D : Matrix ι ι ℝ} (hD : D.PosSemidef)
-    {r : ℝ} (hsmall : D ≤ r • (1 : Matrix ι ι ℝ)) :
-    (1 + r)⁻¹ • D ≤ 1 - (1 + D)⁻¹ := by
-  have hinv : (1 + D)⁻¹ = cfc (fun x : ℝ => (1 + x)⁻¹) D := by
-    have h1D : 1 + D = cfc (fun x : ℝ => 1 + 1 * x) D := by
-      rw [hD.isHermitian.cfc_affine 1 1, one_smul, one_smul]
-    have hne : ∀ i : ι, 1 + 1 * hD.isHermitian.eigenvalues i ≠ 0 := fun i => by
-      linarith [hD.eigenvalues_nonneg i]
-    rw [h1D, hD.isHermitian.inv_cfc hne]
-    exact cfc_congr fun x _ => by ring
-  have hL : (1 + r)⁻¹ • D = cfc (fun x : ℝ => 0 + (1 + r)⁻¹ * x) D := by
-    rw [hD.isHermitian.cfc_affine 0 (1 + r)⁻¹, zero_smul, zero_add]
-  have hR : 1 - (1 + D)⁻¹ = cfc (fun x : ℝ => 1 - (1 + x)⁻¹) D := by
-    rw [hinv, ← cfc_const_one ℝ D (ha := hD.isHermitian.isSelfAdjoint),
-      ← cfc_sub (fun _ => (1 : ℝ)) (fun x => (1 + x)⁻¹) D
-        (continuousOn_spectrum_matrix D _) (continuousOn_spectrum_matrix D _)]
-  rw [hL, hR, hD.isHermitian.cfc_le_cfc_iff]
+private theorem inv_one_add_smul_le_one_sub_inv {D : Matrix ι ι ℝ} (hD : D.PosSemidef)
+    (hsmall : D ≤ (1 / 64 : ℝ) • (1 : Matrix ι ι ℝ)) :
+    (64 / 65 : ℝ) • D ≤ 1 - (1 + D)⁻¹ := by
+  rw [show (64 / 65 : ℝ) • D = cfc (fun x : ℝ => 0 + (64 / 65) * x) D by
+      rw [hD.isHermitian.cfc_affine 0 (64 / 65), zero_smul, zero_add],
+    show 1 - (1 + D)⁻¹ = cfc (fun x : ℝ => 1 - (1 + x)⁻¹) D by
+      rw [show (1 + D)⁻¹ = cfc (fun x : ℝ => (1 + x)⁻¹) D by
+          rw [show 1 + D = cfc (fun x : ℝ => 1 + 1 * x) D by
+              rw [hD.isHermitian.cfc_affine 1 1, one_smul, one_smul],
+            hD.isHermitian.inv_cfc fun i => by linarith [hD.eigenvalues_nonneg i]]
+          exact cfc_congr fun x _ => by ring,
+        ← cfc_const_one ℝ D (ha := hD.isHermitian.isSelfAdjoint),
+        ← cfc_sub _ _ D (continuousOn_spectrum_matrix D _) (continuousOn_spectrum_matrix D _)],
+    hD.isHermitian.cfc_le_cfc_iff]
   intro i
-  have ha0 : 0 ≤ hD.isHermitian.eigenvalues i := hD.eigenvalues_nonneg i
-  have ha1 : hD.isHermitian.eigenvalues i ≤ r :=
-    hD.isHermitian.le_smul_one_iff_eigenvalues_le.mp hsmall i
-  rw [zero_add, le_sub_comm, inv_eq_one_div, inv_eq_one_div, div_mul_eq_mul_div, one_mul,
-    div_le_iff₀ (by linarith)]
-  have hsub : 1 - hD.isHermitian.eigenvalues i / (1 + r) =
-      (1 + r - hD.isHermitian.eigenvalues i) / (1 + r) := by
-    field_simp [show (1 + r) ≠ 0 by linarith]
-  rw [hsub, div_mul_eq_mul_div, le_div_iff₀ (by linarith)]
-  nlinarith
+  rw [zero_add, le_sub_comm, inv_eq_one_div, div_le_iff₀ (by linarith [hD.eigenvalues_nonneg i])]
+  nlinarith [hD.eigenvalues_nonneg i, hD.isHermitian.le_smul_one_iff_eigenvalues_le.mp hsmall i]
 
-/-- Spectral projection trace lower bound: for positive definite `N`, `0 < c`, and positive
-semidefinite `D ≤ r • 1`,
-`(1 / 2) * (tr D - r * eigenspaceFinrank N (Set.Ici c)) ≤ tr((1 + c⁻¹ • N)⁻¹ D)`. -/
-theorem PosDef.half_trace_sub_le_trace_inv_one_add_mul {c r : ℝ} {N D : Matrix ι ι ℝ}
-    (hc : 0 < c) (hN : N.PosDef) (hD : D.PosSemidef) (hsmall : D ≤ r • (1 : Matrix ι ι ℝ)) :
-    (1 / 2 : ℝ) * (D.trace - r * (eigenspaceFinrank N (Set.Ici c) : ℝ)) ≤
+private theorem half_trace_sub_le_trace_inv_one_add_mul {c : ℝ} {N D : Matrix ι ι ℝ}
+    (hc : 0 < c) (hN : N.PosDef) (hD : D.PosSemidef)
+    (hsmall : D ≤ (1 / 64 : ℝ) • (1 : Matrix ι ι ℝ)) :
+    (1 / 2 : ℝ) * (D.trace - 1 / 64 * (eigenspaceFinrank N (Set.Ici c) : ℝ)) ≤
       ((1 + c⁻¹ • N)⁻¹ * D).trace := by
   classical
   let ind : ℝ → ℝ := fun x => if c ≤ x then 1 else 0
   set P : Matrix ι ι ℝ := cfc ind N
   have hPpsd : P.PosSemidef := by
     rw [← Matrix.nonneg_iff_posSemidef, ← cfc_const_zero ℝ N]
-    exact hN.isHermitian.cfc_le_cfc_iff.mpr fun i => by
-      dsimp only [ind]
-      split_ifs <;> norm_num
+    exact hN.isHermitian.cfc_le_cfc_iff.mpr fun _ => ite_nonneg zero_le_one le_rfl
   have hPtr : P.trace = (eigenspaceFinrank N (Set.Ici c) : ℝ) := by
-    have htr := hN.isHermitian.re_trace_cfc ind
-    simp only [RCLike.re_to_real] at htr
-    rw [hN.isHermitian.eigenspaceFinrank_eq_card (Set.Ici c), htr]
+    rw [hN.isHermitian.eigenspaceFinrank_eq_card (Set.Ici c), ← RCLike.re_to_real (x := P.trace),
+      hN.isHermitian.re_trace_cfc ind]
     simp only [ind, Set.mem_Ici, Finset.sum_boole, Fintype.card_subtype]
-  have hinvN : (1 + c⁻¹ • N)⁻¹ = cfc (fun x : ℝ => (1 + c⁻¹ * x)⁻¹) N := by
-    have haff : 1 + c⁻¹ • N = cfc (fun x : ℝ => 1 + c⁻¹ * x) N := by
-      rw [hN.isHermitian.cfc_affine 1 c⁻¹, one_smul]
-    have hne : ∀ i : ι, 1 + c⁻¹ * hN.isHermitian.eigenvalues i ≠ 0 := fun i => by
-      have hpos := hN.eigenvalues_pos i
-      positivity
-    rw [haff, hN.isHermitian.inv_cfc hne]
   have hhalf : (1 / 2 : ℝ) • (1 - P) ≤ (1 + c⁻¹ • N)⁻¹ := by
-    have hL : (1 / 2 : ℝ) • (1 - P) = cfc (fun x : ℝ => (1 / 2) * (1 - ind x)) N := by
-      rw [← cfc_const_one ℝ N (ha := hN.isHermitian.isSelfAdjoint),
-        ← cfc_sub (fun _ => (1 : ℝ)) ind N (continuousOn_spectrum_matrix N _)
-          (continuousOn_spectrum_matrix N _),
-        ← cfc_const_mul (1 / 2 : ℝ) _ N (continuousOn_spectrum_matrix N _)]
-    rw [hL, hinvN, hN.isHermitian.cfc_le_cfc_iff]
+    rw [show (1 + c⁻¹ • N)⁻¹ = cfc (fun x : ℝ => (1 + c⁻¹ * x)⁻¹) N by
+        rw [show 1 + c⁻¹ • N = cfc (fun x : ℝ => 1 + c⁻¹ * x) N by
+            rw [hN.isHermitian.cfc_affine 1 c⁻¹, one_smul],
+          hN.isHermitian.inv_cfc fun i =>
+            (add_pos_of_pos_of_nonneg one_pos (mul_nonneg (inv_nonneg.mpr hc.le)
+              (hN.eigenvalues_pos i).le)).ne'],
+      show (1 / 2 : ℝ) • (1 - P) = cfc (fun x : ℝ => (1 / 2) * (1 - ind x)) N by
+        rw [← cfc_const_one ℝ N (ha := hN.isHermitian.isSelfAdjoint),
+          ← cfc_sub _ _ N (continuousOn_spectrum_matrix N _) (continuousOn_spectrum_matrix N _),
+          ← cfc_const_mul (1 / 2 : ℝ) _ N (continuousOn_spectrum_matrix N _)],
+      hN.isHermitian.cfc_le_cfc_iff]
     intro i
     have hpos := hN.eigenvalues_pos i
     dsimp only [ind]
     split_ifs with hci
     · rw [sub_self, mul_zero]
       positivity
-    · rw [sub_zero, mul_one, one_div, inv_le_inv₀ two_pos (by positivity)]
-      have hdiv : c⁻¹ * hN.isHermitian.eigenvalues i ≤ 1 :=
-        (inv_mul_le_iff₀ hc).mpr (by linarith)
-      linarith
-  have hPD : (P * D).trace ≤ r * (eigenspaceFinrank N (Set.Ici c) : ℝ) := by
-    simpa only [Matrix.mul_smul, Matrix.mul_one, Matrix.trace_smul, smul_eq_mul, hPtr] using
-      trace_mul_mono_right hPpsd hsmall
+    · rw [sub_zero, mul_one, one_div]
+      exact inv_anti₀ (by positivity) (by
+        linarith [(inv_mul_le_iff₀ hc).mpr (by linarith : hN.isHermitian.eigenvalues i ≤ c * 1)])
   have hmon := trace_mul_mono_left hhalf hD
   rw [Matrix.smul_mul, Matrix.sub_mul, Matrix.one_mul, Matrix.trace_smul, Matrix.trace_sub,
     smul_eq_mul] at hmon
-  linarith
+  linarith [show (P * D).trace ≤ 1 / 64 * (eigenspaceFinrank N (Set.Ici c) : ℝ) by
+    simpa only [Matrix.mul_smul, Matrix.mul_one, Matrix.trace_smul, smul_eq_mul, hPtr] using
+      trace_mul_mono_right hPpsd hsmall]
 
-/-- Potential drop under a small PSD perturbation (Paper 4, Lemma 7.7(c)): for `0 < c`, `N ≥ 1`,
-`D.PosSemidef`, and `‖D‖ ≤ 1 / 64`,
+/-- Potential drop under a small PSD perturbation (Section 7.2, Lemma 7.7(c)): for `0 < c`,
+positive definite `N`, positive semidefinite `D`, and `‖D‖ ≤ 1 / 64`,
 `φ_c(N^{1/2} (1 + D) N^{1/2}) ≤ φ_c(N) - 0.49 * (tr D - (1 / 64) * l)`,
 where `l = eigenspaceFinrank N (Set.Ici c)` is the number of eigenvalues of `N` that are `≥ c`. -/
-theorem invPotential_sqrt_mul_one_add_le {c : ℝ} {N D : Matrix ι ι ℝ} (hc : 0 < c) (hN : 1 ≤ N)
+theorem invPotential_sqrt_mul_one_add_le {c : ℝ} {N D : Matrix ι ι ℝ} (hc : 0 < c) (hN : N.PosDef)
     (hD : D.PosSemidef) (hDnorm : ‖D‖ ≤ 1 / 64) :
     invPotential c (CFC.sqrt N * (1 + D) * CFC.sqrt N) ≤
       invPotential c N - 0.49 * (D.trace - 1 / 64 * (eigenspaceFinrank N (Set.Ici c) : ℝ)) := by
-  have hNpd : N.PosDef := posDef_of_one_le hN
   have hsmall : D ≤ (1 / 64 : ℝ) • 1 := posSemidef_le_smul_one_of_l2_opNorm_le hD hDnorm
-  obtain ⟨R, hReq, -, hRsq, hRT, -, hRinv, hRmul⟩ := sqrt_facts hNpd
+  obtain ⟨R, hReq, -, hRsq, hRT, -, hRinv, hRmul⟩ := sqrt_facts hN
   rw [← hReq]
   have hNle : N ≤ R * (1 + D) * R := by
     simpa only [Matrix.mul_one, hRT, hRsq] using
       conj_le_conj_of_le (le_add_of_nonneg_right hD.nonneg : (1 : Matrix ι ι ℝ) ≤ 1 + D) R
   set E : Matrix ι ι ℝ := 1 + c • N⁻¹
   set E' : Matrix ι ι ℝ := 1 + c • (R * (1 + D) * R)⁻¹
-  have hEpd : E.PosDef := posDef_one_add_smul_inv hc.le hNpd
-  have hE'pd : E'.PosDef := posDef_one_add_smul_inv hc.le (posDef_of_one_le (hN.trans hNle))
+  have hEpd : E.PosDef := posDef_one_add_smul_inv hc.le hN
   set Δ : Matrix ι ι ℝ := R⁻¹ * (1 - (1 + D)⁻¹) * R⁻¹
   have hE'_eq : E' = E - c • Δ := by
     simp only [E, E', Δ, ← hRsq, Matrix.mul_inv_rev, Matrix.mul_sub, Matrix.sub_mul,
       Matrix.one_mul, smul_sub, Matrix.mul_assoc]
     abel
   have hlog : Real.log E'.det - Real.log E.det ≤ -(E⁻¹ * (c • Δ)).trace := by
-    have h := hEpd.log_det_sub_log_det_le_trace hE'pd
+    have h := hEpd.log_det_sub_log_det_le_trace (posDef_one_add_smul_inv hc.le (by
+      simpa only [add_sub_cancel] using hN.add_posSemidef (Matrix.le_iff.mp hNle)))
+    change Real.log E'.det - Real.log E.det ≤ (E⁻¹ * E').trace - Fintype.card ι at h
     rw [hE'_eq, Matrix.mul_sub, Matrix.nonsing_inv_mul E hEpd.det_pos.ne'.isUnit,
       Matrix.trace_sub, Matrix.trace_one, ← hE'_eq] at h
     linarith
   have hPi : c • (R⁻¹ * E⁻¹ * R⁻¹) = (1 + c⁻¹ • N)⁻¹ := by
+    refine (Matrix.inv_eq_right_inv ?_).symm
     have hconj : R * E * R = c • (1 + c⁻¹ • N) := by
       simp only [E, Matrix.mul_add, Matrix.add_mul, Matrix.mul_one, Matrix.mul_smul,
         Matrix.smul_mul, ← hRsq, Matrix.mul_inv_rev]
       rw [hRsq, ← Matrix.mul_assoc R R⁻¹, hRmul, Matrix.one_mul, hRinv, smul_add, smul_smul,
         mul_inv_cancel₀ hc.ne', one_smul, add_comm]
-    refine (Matrix.inv_eq_right_inv ?_).symm
-    have h1 : (c • (1 + c⁻¹ • N)) * (R⁻¹ * E⁻¹ * R⁻¹) = 1 := by
-      rw [← hconj]
-      calc R * E * R * (R⁻¹ * E⁻¹ * R⁻¹)
-          = R * E * (R * R⁻¹) * E⁻¹ * R⁻¹ := by simp only [Matrix.mul_assoc]
-        _ = R * (E * E⁻¹) * R⁻¹ := by simp only [hRmul, Matrix.mul_one, Matrix.mul_assoc]
-        _ = 1 := by rw [Matrix.mul_nonsing_inv E hEpd.det_pos.ne'.isUnit, Matrix.mul_one, hRmul]
-    simpa only [Matrix.smul_mul, Matrix.mul_smul] using h1
-  have htr_eq : (E⁻¹ * (c • Δ)).trace = ((1 + c⁻¹ • N)⁻¹ * (1 - (1 + D)⁻¹)).trace := by
-    rw [← hPi, Matrix.mul_smul, Matrix.smul_mul, Matrix.trace_smul, Matrix.trace_smul]
-    congr 1
-    calc (E⁻¹ * (R⁻¹ * (1 - (1 + D)⁻¹) * R⁻¹)).trace
-        = ((E⁻¹ * R⁻¹) * ((1 - (1 + D)⁻¹) * R⁻¹)).trace := by simp only [Matrix.mul_assoc]
-      _ = ((1 - (1 + D)⁻¹) * (R⁻¹ * E⁻¹ * R⁻¹)).trace := by
-            rw [Matrix.trace_mul_comm]
-            simp only [Matrix.mul_assoc]
-      _ = (R⁻¹ * E⁻¹ * R⁻¹ * (1 - (1 + D)⁻¹)).trace := Matrix.trace_mul_comm ..
+    rw [Matrix.mul_smul, ← Matrix.smul_mul, ← hconj, Matrix.mul_assoc, Matrix.mul_assoc,
+      Matrix.mul_assoc R⁻¹, ← Matrix.mul_assoc R R⁻¹, hRmul, Matrix.one_mul,
+      ← Matrix.mul_assoc E E⁻¹, Matrix.mul_nonsing_inv E hEpd.det_pos.ne'.isUnit,
+      Matrix.one_mul, hRmul]
   have htr_lb : (32 / 65 : ℝ) * (D.trace - 1 / 64 * (eigenspaceFinrank N (Set.Ici c) : ℝ)) ≤
       (E⁻¹ * (c • Δ)).trace := by
-    rw [htr_eq]
-    have hPi_psd : (1 + c⁻¹ • N)⁻¹.PosSemidef :=
-      (PosDef.one.add_posSemidef (hNpd.posSemidef.smul (inv_pos.mpr hc).le)).inv.posSemidef
-    have h1 := trace_mul_mono_right hPi_psd (by
-      simpa only [show (1 + (1 / 64 : ℝ))⁻¹ = 64 / 65 by norm_num] using
-        hD.inv_one_add_smul_le_one_sub_inv hsmall)
+    rw [show (E⁻¹ * (c • Δ)).trace = ((1 + c⁻¹ • N)⁻¹ * (1 - (1 + D)⁻¹)).trace by
+        rw [← hPi, Matrix.mul_smul, Matrix.smul_mul, Matrix.trace_smul, Matrix.trace_smul]
+        congr 1
+        simpa only [Δ, Matrix.mul_assoc] using
+          Matrix.trace_mul_cycle (E⁻¹ * R⁻¹) (1 - (1 + D)⁻¹) R⁻¹]
+    have h1 := trace_mul_mono_right
+      (PosDef.one.add_posSemidef (hN.posSemidef.smul (inv_pos.mpr hc).le)).inv.posSemidef
+      (inv_one_add_smul_le_one_sub_inv hD hsmall)
     rw [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul] at h1
-    linarith [hNpd.half_trace_sub_le_trace_inv_one_add_mul hc hD hsmall]
+    linarith [half_trace_sub_le_trace_inv_one_add_mul hc hN hD hsmall]
   rcases le_total (1 / 64 * (eigenspaceFinrank N (Set.Ici c) : ℝ)) D.trace with hmany | hfew
   · change Real.log E'.det ≤ Real.log E.det - _
     linarith [hlog, htr_lb, show (0.49 : ℝ) ≤ 32 / 65 by norm_num]
@@ -823,28 +736,10 @@ section SmallSingularValues
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Number of singular values of `P` strictly less than `θ`, defined as the dimension of the span
-of eigenvectors of `Pᵀ * P` with eigenvalue `< θ ^ 2` (Paper 4, Definition 7.8 sets
-`θ = 2 ^ (12 * h)`). -/
+of eigenvectors of `Pᵀ * P` whose singular value `√μ` satisfies `√μ < θ` (Section 7.2,
+Definition 7.8 sets `θ = 2 ^ (12 * h)`). Returns `0` for all `θ ≤ 0`. -/
 @[expose] noncomputable def smallSingularValueCount (θ : ℝ) (P : Matrix ι ι ℝ) : ℕ :=
-  eigenspaceFinrank (Pᵀ * P) (Set.Iio (θ ^ 2))
-
-omit [DecidableEq ι] in
-/-- For `0 < θ`, `smallSingularValueCount θ P` equals the dimension of the span of eigenvectors
-of `Pᵀ * P` whose singular value `√μ` is strictly less than `θ`. -/
-theorem smallSingularValueCount_eq_finrank_sqrt {θ : ℝ} (hθ : 0 < θ) (P : Matrix ι ι ℝ) :
-    smallSingularValueCount θ P =
-      Module.finrank ℝ
-        (Submodule.span ℝ {v : ι → ℝ | ∃ μ, Real.sqrt μ < θ ∧ (Pᵀ * P) *ᵥ v = μ • v}) := by
-  have hset : {v : ι → ℝ | ∃ μ ∈ Set.Iio (θ ^ 2), (Pᵀ * P) *ᵥ v = μ • v} =
-      {v : ι → ℝ | ∃ μ, Real.sqrt μ < θ ∧ (Pᵀ * P) *ᵥ v = μ • v} := by
-    ext v
-    constructor
-    · rintro ⟨μ, hμ, hv⟩
-      exact ⟨μ, (Real.sqrt_lt' hθ).mpr hμ, hv⟩
-    · rintro ⟨μ, hμ, hv⟩
-      exact ⟨μ, (Real.sqrt_lt' hθ).mp hμ, hv⟩
-  unfold smallSingularValueCount eigenspaceFinrank
-  rw [hset]
+  eigenspaceFinrank (Pᵀ * P) {μ : ℝ | Real.sqrt μ < θ}
 
 /-- Expansion condition `‖P w‖ ≥ γ ‖w‖` for all `w` orthogonal to a subspace `A`. -/
 @[expose] def ExpandsOnOrth (P : Matrix ι ι ℝ) (A : Submodule ℝ (EuclideanSpace ℝ ι))
@@ -867,9 +762,8 @@ private theorem inner_transpose_mul_self (P : Matrix ι ι ℝ) (w : EuclideanSp
 private theorem norm_le_toEuclideanLin_of_one_le {A : Matrix ι ι ℝ} (hA : (1 : Matrix ι ι ℝ) ≤ A)
     (w : EuclideanSpace ℝ ι) : ‖w‖ ≤ ‖toEuclideanLin A w‖ := by
   have hquad : ‖w‖ ^ 2 ≤ ⟪w, toEuclideanLin A w⟫_ℝ := by
-    have hpsd := Matrix.le_iff.mp hA
     have hnonneg : 0 ≤ w.ofLp ⬝ᵥ ((A - 1) *ᵥ w.ofLp) := by
-      simpa only [star_trivial] using hpsd.dotProduct_mulVec_nonneg w.ofLp
+      simpa only [star_trivial] using (Matrix.le_iff.mp hA).dotProduct_mulVec_nonneg w.ofLp
     rw [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub] at hnonneg
     have h1 : w.ofLp ⬝ᵥ w.ofLp = ‖w‖ ^ 2 := by
       rw [← real_inner_self_eq_norm_sq, EuclideanSpace.inner_eq_star_dotProduct, star_trivial]
@@ -877,8 +771,7 @@ private theorem norm_le_toEuclideanLin_of_one_le {A : Matrix ι ι ℝ} (hA : (1
       rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm]
       rfl
     linarith
-  have hcs : ⟪w, toEuclideanLin A w⟫_ℝ ≤ ‖w‖ * ‖toEuclideanLin A w‖ :=
-    real_inner_le_norm w (toEuclideanLin A w)
+  have hcs := real_inner_le_norm w (toEuclideanLin A w)
   by_cases hw : w = 0
   · subst hw
     simp only [norm_zero, map_zero, le_refl]
@@ -888,20 +781,19 @@ private theorem norm_le_toEuclideanLin_of_one_le {A : Matrix ι ι ℝ} (hA : (1
 private theorem smallSingularValueCount_eq_card_eigenvalues₀ (θ : ℝ) (P : Matrix ι ι ℝ) :
     smallSingularValueCount θ P =
       Fintype.card {k : Fin (Fintype.card ι) //
-        (isHermitian_transpose_mul_self P).eigenvalues₀ k < θ ^ 2} := by
+        Real.sqrt ((isHermitian_transpose_mul_self P).eigenvalues₀ k) < θ} := by
   let hH := isHermitian_transpose_mul_self P
-  rw [smallSingularValueCount, hH.eigenspaceFinrank_eq_card (Set.Iio (θ ^ 2))]
+  rw [smallSingularValueCount, hH.eigenspaceFinrank_eq_card {μ : ℝ | Real.sqrt μ < θ}]
   let e : ι ≃ Fin (Fintype.card ι) := (Fintype.equivOfCardEq (Fintype.card_fin _)).symm
-  refine Fintype.card_congr ?_
-  exact Equiv.subtypeEquiv e fun i => Iff.rfl
+  exact Fintype.card_congr (Equiv.subtypeEquiv e fun _ => Iff.rfl)
 
-private theorem smallSingularValueCount_add_finrank_le {θ : ℝ} (hθ : 0 ≤ θ) (P : Matrix ι ι ℝ)
+private theorem smallSingularValueCount_add_finrank_le (θ : ℝ) (P : Matrix ι ι ℝ)
     {E : Submodule ℝ (EuclideanSpace ℝ ι)} (hE : ∀ w ∈ E, θ * ‖w‖ ≤ ‖toEuclideanLin P w‖) :
     smallSingularValueCount θ P + Module.finrank ℝ E ≤ Fintype.card ι := by
   let hH := isHermitian_transpose_mul_self P
   set s : ℕ := smallSingularValueCount θ P
-  have hs_eq : s = Fintype.card {k : Fin (Fintype.card ι) // hH.eigenvalues₀ k < θ ^ 2} :=
-    smallSingularValueCount_eq_card_eigenvalues₀ θ P
+  have hs_eq : s = Fintype.card {k : Fin (Fintype.card ι) //
+      Real.sqrt (hH.eigenvalues₀ k) < θ} := smallSingularValueCount_eq_card_eigenvalues₀ θ P
   by_cases hs0 : s = 0
   · rw [hs0, zero_add]
     exact (Submodule.finrank_le E).trans finrank_euclideanSpace.le
@@ -912,16 +804,17 @@ private theorem smallSingularValueCount_add_finrank_le {θ : ℝ} (hθ : 0 ≤ �
       exact (Fintype.card_subtype_le _).trans (by rw [Fintype.card_fin])
     let k : Fin (Fintype.card ι) := ⟨Fintype.card ι - s, by omega⟩
     have hk_val : k.val = Fintype.card ι - s := rfl
-    have hk_lt : hH.eigenvalues₀ k < θ ^ 2 := by
+    have hk_lt : Real.sqrt (hH.eigenvalues₀ k) < θ := by
       by_contra hge
       push Not at hge
-      have hsub : (Finset.univ.filter fun j : Fin (Fintype.card ι) => hH.eigenvalues₀ j < θ ^ 2) ⊆
+      have hsub : (Finset.univ.filter fun j : Fin (Fintype.card ι) =>
+            Real.sqrt (hH.eigenvalues₀ j) < θ) ⊆
           Finset.univ.filter fun j : Fin (Fintype.card ι) => k < j := by
         intro j hj
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
         by_contra hjk
         push Not at hjk
-        have hanti := hH.eigenvalues₀_antitone hjk
+        have hanti := Real.sqrt_le_sqrt (hH.eigenvalues₀_antitone hjk)
         linarith
       have hcard := Finset.card_le_card hsub
       have hgt_card : (Finset.univ.filter fun j : Fin (Fintype.card ι) => k < j).card = s - 1 := by
@@ -932,13 +825,13 @@ private theorem smallSingularValueCount_add_finrank_le {θ : ℝ} (hθ : 0 ≤ �
         omega
       rw [← Fintype.card_subtype, ← hs_eq, hgt_card] at hcard
       omega
+    have hθ_pos : 0 < θ := lt_of_le_of_lt (Real.sqrt_nonneg _) hk_lt
+    have hk_sq : hH.eigenvalues₀ k < θ ^ 2 := (Real.sqrt_lt' hθ_pos).mp hk_lt
     obtain ⟨v, hvE, hvne, hray⟩ := hH.exists_ne_zero_re_inner_le_eigenvalues₀ k (W := E) (by omega)
     simp only [RCLike.re_to_real, inner_transpose_mul_self] at hray
     have hvpos : 0 < ‖v‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hvne)
     have hlb : θ ^ 2 * ‖v‖ ^ 2 ≤ ‖toEuclideanLin P v‖ ^ 2 := by
-      have h1 := hE v hvE
-      have h2 := pow_le_pow_left₀ (by positivity) h1 2
-      simpa only [mul_pow] using h2
+      simpa only [mul_pow] using pow_le_pow_left₀ (by positivity) (hE v hvE) 2
     nlinarith
 
 private theorem toEuclideanLin_mul_apply (A B : Matrix ι ι ℝ) (w : EuclideanSpace ℝ ι) :
@@ -1016,7 +909,7 @@ private theorem exists_expanded_subspace {γ : ℝ} (hγ : 0 ≤ γ)
         exact (mul_le_mul_of_nonneg_left (hlow w hw.1) hγ).trans
           ((hl x (.head t)).2 (toEuclideanLin Q w) (hker w hw.2))
 
-/-- First assertion of Paper 4, Lemma 7.9: for a product `P = P_r ⋯ P_1` with `1 ≤ P_i`,
+/-- First assertion of Section 7.2, Lemma 7.9: for a product `P = P_r ⋯ P_1` with `1 ≤ P_i`,
 `1 ≤ Pᵀ * P`. -/
 theorem one_le_transpose_mul_prod (l : List (Matrix ι ι ℝ)) (hl : ∀ A ∈ l, 1 ≤ A) :
     (1 : Matrix ι ι ℝ) ≤ l.prodᵀ * l.prod := by
@@ -1025,64 +918,58 @@ theorem one_le_transpose_mul_prod (l : List (Matrix ι ι ℝ)) (hl : ∀ A ∈ 
     ((isHermitian_transpose_mul_self l.prod).sub isHermitian_one) fun v => ?_
   rw [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub, sub_nonneg, star_trivial]
   set w : EuclideanSpace ℝ ι := WithLp.toLp 2 v
-  have hnorm := norm_le_prod_of_one_le l hl w
-  have hsq := pow_le_pow_left₀ (norm_nonneg w) hnorm 2
+  have hsq := pow_le_pow_left₀ (norm_nonneg w) (norm_le_prod_of_one_le l hl w) 2
   rw [← inner_transpose_mul_self l.prod w, ← real_inner_self_eq_norm_sq,
     EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
     star_trivial] at hsq
   change v ⬝ᵥ v ≤ ((l.prodᵀ * l.prod) *ᵥ v) ⬝ᵥ v at hsq
   rwa [dotProduct_comm ((l.prodᵀ * l.prod) *ᵥ v) v] at hsq
 
-/-- Second assertion of Paper 4, Lemma 7.9: left multiplication by a symmetric operator `A ≥ 1`
-cannot increase the number of small singular values. -/
-theorem smallSingularValueCount_prod_le_tail (θ : ℝ) (l : List (Matrix ι ι ℝ))
-    (hl : ∀ A ∈ l, 1 ≤ A) :
-    smallSingularValueCount θ l.prod ≤ smallSingularValueCount θ l.tail.prod := by
-  cases l with
-  | nil => exact le_rfl
-  | cons A t =>
-    rw [List.tail_cons, smallSingularValueCount_eq_card_eigenvalues₀,
-      smallSingularValueCount_eq_card_eigenvalues₀]
-    have hle : t.prodᵀ * t.prod ≤ (A * t.prod)ᵀ * (A * t.prod) := by
-      rw [Matrix.le_iff]
-      refine PosSemidef.of_dotProduct_mulVec_nonneg
-        ((isHermitian_transpose_mul_self (A * t.prod)).sub (isHermitian_transpose_mul_self t.prod))
-        fun v => ?_
-      rw [Matrix.sub_mulVec, dotProduct_sub, sub_nonneg, star_trivial]
-      set w : EuclideanSpace ℝ ι := WithLp.toLp 2 v
-      have h1 := norm_le_toEuclideanLin_of_one_le (hl A (.head t)) (toEuclideanLin t.prod w)
-      have hsq := pow_le_pow_left₀ (norm_nonneg _) h1 2
-      rw [← toEuclideanLin_mul_apply, ← inner_transpose_mul_self (A * t.prod) w,
-        ← inner_transpose_mul_self t.prod w, EuclideanSpace.inner_eq_star_dotProduct,
-        EuclideanSpace.inner_eq_star_dotProduct, star_trivial] at hsq
-      change ((t.prodᵀ * t.prod) *ᵥ v) ⬝ᵥ v ≤ (((A * t.prod)ᵀ * (A * t.prod)) *ᵥ v) ⬝ᵥ v at hsq
-      rwa [dotProduct_comm _ v, dotProduct_comm _ v] at hsq
-    have hweyl := fun k => (isHermitian_transpose_mul_self t.prod).weyl_mono_of_posSemidef
-      (isHermitian_transpose_mul_self (A * t.prod)) (Matrix.le_iff.mp hle) k
-    rw [Fintype.card_subtype, Fintype.card_subtype]
-    refine Finset.card_le_card fun k hk => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-    exact lt_of_le_of_lt (hweyl k) hk
+/-- Second assertion of Section 7.2, Lemma 7.9: left multiplication by a symmetric operator
+`A ≥ 1` cannot increase the number of small singular values. -/
+theorem smallSingularValueCount_mul_le (θ : ℝ) {A : Matrix ι ι ℝ} (hA : 1 ≤ A)
+    (B : Matrix ι ι ℝ) :
+    smallSingularValueCount θ (A * B) ≤ smallSingularValueCount θ B := by
+  rw [smallSingularValueCount_eq_card_eigenvalues₀, smallSingularValueCount_eq_card_eigenvalues₀]
+  have hle : Bᵀ * B ≤ (A * B)ᵀ * (A * B) := by
+    rw [Matrix.le_iff]
+    refine PosSemidef.of_dotProduct_mulVec_nonneg
+      ((isHermitian_transpose_mul_self (A * B)).sub (isHermitian_transpose_mul_self B)) fun v => ?_
+    rw [Matrix.sub_mulVec, dotProduct_sub, sub_nonneg, star_trivial]
+    set w : EuclideanSpace ℝ ι := WithLp.toLp 2 v
+    have hsq := pow_le_pow_left₀ (norm_nonneg _)
+      (norm_le_toEuclideanLin_of_one_le hA (toEuclideanLin B w)) 2
+    rw [← toEuclideanLin_mul_apply, ← inner_transpose_mul_self (A * B) w,
+      ← inner_transpose_mul_self B w, EuclideanSpace.inner_eq_star_dotProduct,
+      EuclideanSpace.inner_eq_star_dotProduct, star_trivial] at hsq
+    change ((Bᵀ * B) *ᵥ v) ⬝ᵥ v ≤ (((A * B)ᵀ * (A * B)) *ᵥ v) ⬝ᵥ v at hsq
+    rwa [dotProduct_comm _ v, dotProduct_comm _ v] at hsq
+  have hweyl := fun k => (isHermitian_transpose_mul_self B).weyl_mono_of_posSemidef
+    (isHermitian_transpose_mul_self (A * B)) (Matrix.le_iff.mp hle) k
+  rw [Fintype.card_subtype, Fintype.card_subtype]
+  refine Finset.card_le_card fun k hk => ?_
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
+  exact lt_of_le_of_lt (Real.sqrt_le_sqrt (hweyl k)) hk
 
-/-- Generalized third assertion of Paper 4, Lemma 7.9: if the `m` most recent factors in `l`
-expand by `γ ≥ 0` off subspaces of dimension `≤ a` and `0 ≤ θ ≤ γ ^ m`, then the product has at
-most `m * a` singular values strictly below `θ`. -/
-theorem smallSingularValueCount_prod_le_of_pow {γ θ a : ℝ} (hγ : 0 ≤ γ) (hθ : 0 ≤ θ) {m : ℕ}
+/-- Generalized third assertion of Section 7.2, Lemma 7.9: if the `m` most recent factors in `l`
+expand by `γ ≥ 0` off subspaces of dimension `≤ a` and `θ ≤ γ ^ m`, then the product has at most
+`m * a` singular values strictly below `θ`. -/
+theorem smallSingularValueCount_prod_le_of_pow {γ θ a : ℝ} (hγ : 0 ≤ γ) {m : ℕ}
     (hpow : θ ≤ γ ^ m) (l : List (Matrix ι ι ℝ × Submodule ℝ (EuclideanSpace ℝ ι)))
     (hl : ∀ x ∈ l, 1 ≤ x.1 ∧ ExpandsOnOrth x.1 x.2 γ) (hm : m ≤ l.length)
     (hdim : ∀ x ∈ l.take m, (Module.finrank ℝ x.2 : ℝ) ≤ a) :
     (smallSingularValueCount θ (l.map Prod.fst).prod : ℝ) ≤ (m : ℝ) * a := by
   obtain ⟨E, hE, hlow⟩ := exists_expanded_subspace hγ l hl hm hdim
-  have hcf := smallSingularValueCount_add_finrank_le hθ (l.map Prod.fst).prod fun w hw =>
+  have hcf := smallSingularValueCount_add_finrank_le θ (l.map Prod.fst).prod fun w hw =>
     (mul_le_mul_of_nonneg_right hpow (norm_nonneg w)).trans (hlow w hw)
   have hcf' : (smallSingularValueCount θ (l.map Prod.fst).prod : ℝ) + (Module.finrank ℝ E : ℝ) ≤
       (Fintype.card ι : ℝ) := by
     exact_mod_cast hcf
   linarith
 
-/-- Third assertion of Paper 4, Lemma 7.9: for a list `[(P_r, A_r), …, (P_1, A_1)]` of
+/-- Third assertion of Section 7.2, Lemma 7.9: for a list `[(P_r, A_r), …, (P_1, A_1)]` of
 `3 / 2`-expanding symmetric operators `P_i ≥ 1` with `r ≥ 21 * h` and `dim A_i ≤ a` on the last
-`21 * h` factors, `nsmall(2^(12*h), P_r ⋯ P_1) ≤ 21 * h * a`. -/
+`21 * h` factors, `smallSingularValueCount (2^(12*h)) (P_r ⋯ P_1) ≤ 21 * h * a`. -/
 theorem smallSingularValueCount_prod_le (h : ℕ) {a : ℝ}
     (l : List (Matrix ι ι ℝ × Submodule ℝ (EuclideanSpace ℝ ι)))
     (hl : ∀ x ∈ l, 1 ≤ x.1 ∧ ExpandsOnOrth x.1 x.2 (3 / 2))
@@ -1094,11 +981,10 @@ theorem smallSingularValueCount_prod_le (h : ℕ) {a : ℝ}
     rw [pow_mul, pow_mul]
     gcongr
     norm_num
-  have hres := smallSingularValueCount_prod_le_of_pow (by norm_num) (by positivity) hpow l hl
-    hlen hdim
+  have hres := smallSingularValueCount_prod_le_of_pow (by norm_num) hpow l hl hlen hdim
   simpa only [Nat.cast_mul, Nat.cast_ofNat] using hres
 
-/-- Restart-chain product `P_k = F_{k-1} ⋯ F_0` of expanding operators. -/
+/-- Cumulative left product `P_k = F_{k-1} ⋯ F_0` of restart operators. -/
 @[expose] def restartProd (F : ℕ → Matrix ι ι ℝ) : ℕ → Matrix ι ι ℝ
   | 0 => 1
   | k + 1 => F k * restartProd F k
@@ -1111,27 +997,29 @@ private theorem restartProd_eq_list_prod (F : ℕ → Matrix ι ι ℝ) (k : ℕ
     rw [restartProd, List.range_succ, List.reverse_append, List.reverse_singleton,
       List.singleton_append, List.map_cons, List.prod_cons, ih]
 
-private theorem smallSingularValueCount_restartProd_anti (θ : ℝ) (F : ℕ → Matrix ι ι ℝ)
-    (hF : ∀ i, 1 ≤ F i) : Antitone fun k => smallSingularValueCount θ (restartProd F k) := by
-  refine antitone_nat_of_succ_le fun k => ?_
-  have hlist := smallSingularValueCount_prod_le_tail θ (F k :: ((List.range k).reverse.map F))
-    (by
-      intro A hA
-      rcases List.mem_cons.mp hA with rfl | hmem
-      · exact hF k
-      · obtain ⟨i, _, rfl⟩ := List.mem_map.mp hmem
-        exact hF i)
-  simpa only [List.prod_cons, List.tail_cons, ← restartProd_eq_list_prod, restartProd] using hlist
+private theorem smallSingularValueCount_restartProd_le (θ : ℝ) (F : ℕ → Matrix ι ι ℝ)
+    {j k : ℕ} (hjk : j ≤ k) (hF : ∀ i < k, 1 ≤ F i) :
+    smallSingularValueCount θ (restartProd F k) ≤ smallSingularValueCount θ (restartProd F j) := by
+  induction k with
+  | zero =>
+    have hj0 : j = 0 := Nat.eq_zero_of_le_zero hjk
+    subst hj0
+    exact le_rfl
+  | succ k ih =>
+    rcases Nat.eq_or_lt_of_le hjk with rfl | hlt
+    · exact le_rfl
+    · exact (smallSingularValueCount_mul_le θ (hF k (Nat.lt_succ_self k)) _).trans
+        (ih (Nat.le_of_lt_succ hlt) fun i hi => hF i (Nat.lt_succ_of_lt hi))
 
-/-- Block halving from Paper 4, Theorem 7.15(b): if each restart operator `F_i ≥ 1` expands by
-`3 / 2` off a subspace `A_i` of dimension `≤ nsmall(P_i) / (45 * h)` (with `h ≥ 1`), then every
-block of `21 * h` consecutive restarts at least halves `smallSingularValueCount`. -/
+/-- Linear-algebraic block-halving step for Section 7.4, Theorem 7.15(b): if each restart operator
+`F_i ≥ 1` (`i < k + 21 * h`) expands by `3 / 2` off a subspace `A_i` of dimension
+`≤ nsmall(P_i) / (45 * h)` (with `h ≥ 1`), then the `21 * h` restarts from `k` to `k + 21 * h`
+at least halve `smallSingularValueCount`. -/
 theorem smallSingularValueCount_halves_after_block {h : ℕ} (hh : 1 ≤ h)
-    (F : ℕ → Matrix ι ι ℝ) (A : ℕ → Submodule ℝ (EuclideanSpace ℝ ι))
-    (hF : ∀ i, 1 ≤ F i ∧ ExpandsOnOrth (F i) (A i) (3 / 2))
-    (hdim : ∀ i, (Module.finrank ℝ (A i) : ℝ) ≤
-      (smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F i) : ℝ) / (45 * (h : ℝ)))
-    (k : ℕ) :
+    (F : ℕ → Matrix ι ι ℝ) (A : ℕ → Submodule ℝ (EuclideanSpace ℝ ι)) (k : ℕ)
+    (hF : ∀ i < k + 21 * h, 1 ≤ F i ∧ ExpandsOnOrth (F i) (A i) (3 / 2))
+    (hdim : ∀ i < k + 21 * h, (Module.finrank ℝ (A i) : ℝ) ≤
+      (smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F i) : ℝ) / (45 * (h : ℝ))) :
     2 * smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F (k + 21 * h)) ≤
       smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F k) := by
   let θ : ℝ := (2 : ℝ) ^ (12 * h)
@@ -1142,12 +1030,11 @@ theorem smallSingularValueCount_halves_after_block {h : ℕ} (hh : 1 ≤ h)
     rfl
   have hl_valid : ∀ x ∈ l, 1 ≤ x.1 ∧ ExpandsOnOrth x.1 x.2 (3 / 2) := by
     intro x hx
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
-    exact hF i
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    exact hF i (List.mem_range.mp (List.mem_reverse.mp hi))
   have hl_len : 21 * h ≤ l.length := by
     simp only [l, List.length_map, List.length_reverse, List.length_range]
     omega
-  have hanti := smallSingularValueCount_restartProd_anti θ F (fun i => (hF i).1)
   have htake : ∀ x ∈ l.take (21 * h), (Module.finrank ℝ x.2 : ℝ) ≤
       (smallSingularValueCount θ (restartProd F k) : ℝ) / (45 * (h : ℝ)) := by
     intro x hx
@@ -1156,16 +1043,18 @@ theorem smallSingularValueCount_halves_after_block {h : ℕ} (hh : 1 ≤ h)
       simp only [l, List.map_take]
     rw [htake_eq] at hx
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    have hi_mem : i < k + 21 * h :=
+      List.mem_range.mp (List.mem_reverse.mp (List.mem_of_mem_take hi))
     have hi_ge : k ≤ i := by
       rw [List.mem_iff_getElem] at hi
       obtain ⟨j, hj, rfl⟩ := hi
       simp only [List.length_take, List.length_reverse, List.length_range] at hj
       have hj' : j < 21 * h := lt_of_lt_of_le hj (Nat.min_le_left ..)
-      have hj_tot : j < k + 21 * h := by omega
       simp only [List.getElem_take, List.getElem_reverse, List.length_range, List.getElem_range]
       omega
-    exact (hdim i).trans (div_le_div_of_nonneg_right (Nat.cast_le.mpr (hanti hi_ge))
-      (by positivity))
+    have hanti := smallSingularValueCount_restartProd_le θ F hi_ge
+      fun j hj => (hF j (lt_trans hj hi_mem)).1
+    exact (hdim i hi_mem).trans (div_le_div_of_nonneg_right (Nat.cast_le.mpr hanti) (by positivity))
   have hbound := smallSingularValueCount_prod_le h l hl_valid hl_len htake
   rw [hl_prod] at hbound
   have hreal : 2 * (smallSingularValueCount θ (restartProd F (k + 21 * h)) : ℝ) ≤
@@ -1182,37 +1071,43 @@ theorem smallSingularValueCount_halves_after_block {h : ℕ} (hh : 1 ≤ h)
       smallSingularValueCount θ (restartProd F k) := by exact_mod_cast hreal
   exact hnat
 
-/-- Restart termination bound from Paper 4, Theorem 7.15(b): if `h ≥ 7`, `|ι| < 2 ^ (h + 1)`, and
-every restart step satisfies `dim A_i ≤ nsmall(P_i) / (45 * h)`, then `nsmall(P_r) = 0` after
-`r = 21 * h * (h + 1)` restarts, and hence also at `r = 24 * h ^ 2`. -/
+/-- Linear-algebraic restart-termination step for Section 7.4, Theorem 7.15(b): if `h ≥ 7`,
+`|ι| < 2 ^ (h + 1)`, and every restart step `i < 24 * h ^ 2` satisfies
+`dim A_i ≤ nsmall(P_i) / (45 * h)`, then `nsmall(P_r) = 0` at `r = 21 * h * (h + 1)` and hence
+also at `r = 24 * h ^ 2`. -/
 theorem smallSingularValueCount_eq_zero_of_restarts {h : ℕ} (hh : 7 ≤ h)
     (hcard : Fintype.card ι < 2 ^ (h + 1))
     (F : ℕ → Matrix ι ι ℝ) (A : ℕ → Submodule ℝ (EuclideanSpace ℝ ι))
-    (hF : ∀ i, 1 ≤ F i ∧ ExpandsOnOrth (F i) (A i) (3 / 2))
-    (hdim : ∀ i, (Module.finrank ℝ (A i) : ℝ) ≤
+    (hF : ∀ i < 24 * h ^ 2, 1 ≤ F i ∧ ExpandsOnOrth (F i) (A i) (3 / 2))
+    (hdim : ∀ i < 24 * h ^ 2, (Module.finrank ℝ (A i) : ℝ) ≤
       (smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F i) : ℝ) / (45 * (h : ℝ))) :
     smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F (21 * h * (h + 1))) = 0 ∧
       smallSingularValueCount ((2 : ℝ) ^ (12 * h)) (restartProd F (24 * h ^ 2)) = 0 := by
   let θ : ℝ := (2 : ℝ) ^ (12 * h)
-  have hpow_le : ∀ m : ℕ,
+  have hle_steps : 21 * h * (h + 1) ≤ 24 * h ^ 2 := by nlinarith
+  have hpow_le : ∀ m ≤ h + 1,
       2 ^ m * smallSingularValueCount θ (restartProd F (m * (21 * h))) ≤ Fintype.card ι := by
-    intro m
+    intro m hm
     induction m with
     | zero =>
       rw [pow_zero, one_mul, zero_mul, smallSingularValueCount_eq_card_eigenvalues₀]
       exact (Fintype.card_subtype_le _).trans (by rw [Fintype.card_fin])
     | succ m ih =>
-      have hstep := smallSingularValueCount_halves_after_block (by omega) F A hF hdim
-        (m * (21 * h))
+      have hbd : m * (21 * h) + 21 * h ≤ 24 * h ^ 2 := by
+        have h1 : (m + 1) * (21 * h) ≤ (h + 1) * (21 * h) := Nat.mul_le_mul_right _ hm
+        rw [Nat.succ_mul] at h1
+        linarith
+      have hstep := smallSingularValueCount_halves_after_block (by omega) F A (m * (21 * h))
+        (fun i hi => hF i (lt_of_lt_of_le hi hbd)) (fun i hi => hdim i (lt_of_lt_of_le hi hbd))
       rw [Nat.succ_mul]
       calc 2 ^ (m + 1) * smallSingularValueCount θ (restartProd F (m * (21 * h) + 21 * h))
           = 2 ^ m * (2 * smallSingularValueCount θ (restartProd F (m * (21 * h) + 21 * h))) := by
             ring
         _ ≤ 2 ^ m * smallSingularValueCount θ (restartProd F (m * (21 * h))) :=
             Nat.mul_le_mul_left _ hstep
-        _ ≤ Fintype.card ι := ih
+        _ ≤ Fintype.card ι := ih (Nat.le_of_succ_le hm)
   have hzero : smallSingularValueCount θ (restartProd F (21 * h * (h + 1))) = 0 := by
-    have h1 := hpow_le (h + 1)
+    have h1 := hpow_le (h + 1) le_rfl
     rw [mul_comm (h + 1) (21 * h)] at h1
     by_contra hne
     have hge1 : 1 ≤ smallSingularValueCount θ (restartProd F (21 * h * (h + 1))) :=
@@ -1220,57 +1115,10 @@ theorem smallSingularValueCount_eq_zero_of_restarts {h : ℕ} (hh : 7 ≤ h)
     have h2 : 2 ^ (h + 1) ≤ Fintype.card ι :=
       le_trans (by simpa only [mul_one] using Nat.mul_le_mul_left (2 ^ (h + 1)) hge1) h1
     omega
-  have hle_steps : 21 * h * (h + 1) ≤ 24 * h ^ 2 := by nlinarith
   have hzero2 : smallSingularValueCount θ (restartProd F (24 * h ^ 2)) = 0 := by
-    have hanti := smallSingularValueCount_restartProd_anti θ F (fun i => (hF i).1) hle_steps
-    dsimp only at hanti
+    have hanti := smallSingularValueCount_restartProd_le θ F hle_steps fun i hi => (hF i hi).1
     omega
   exact ⟨hzero, hzero2⟩
-
-/-- Short-vector squared-norm growth bound from Paper 4, Theorem 7.15(a): for any `h : ℕ` and
-`i ≤ 24 h²`, if `u 0 ≤ 1` and each restart multiplies `u` by at most `1 + 12 / (16 * h) ^ 2`, then
-`u i < 4` throughout all `24 h² + 1` iterations. -/
-theorem shortVector_norm_sq_lt_four_of_restarts {h i : ℕ} (hi : i ≤ 24 * h ^ 2)
-    (u : ℕ → ℝ) (hu0 : u 0 ≤ 1)
-    (hstep : ∀ j < i, u (j + 1) ≤ (1 + 12 / (16 * (h : ℝ)) ^ 2) * u j) :
-    u i < 4 := by
-  rcases Nat.eq_zero_or_pos h with rfl | hh
-  · have hi0 : i = 0 := by omega
-    subst hi0
-    linarith
-  set α : ℝ := 12 / (16 * (h : ℝ)) ^ 2
-  have hh_pos : (0 : ℝ) < h := Nat.cast_pos.mpr hh
-  have hα : 0 ≤ α := by positivity
-  have hpow : ∀ k ≤ i, u k ≤ (1 + α) ^ k := by
-    intro k hk
-    induction k with
-    | zero => simpa only [pow_zero] using hu0
-    | succ k ih =>
-      rw [pow_succ']
-      exact (hstep k hk).trans
-        (mul_le_mul_of_nonneg_left (ih (Nat.le_of_succ_le hk)) (by linarith))
-  have hle_exp : (1 + α) ^ i ≤ Real.exp (9 / 8) := by
-    have h1 : (1 + α) ^ i ≤ (Real.exp α) ^ i :=
-      pow_le_pow_left₀ (by linarith) (add_comm 1 α ▸ Real.add_one_le_exp α) i
-    rw [← Real.exp_natCast_mul] at h1
-    refine h1.trans (Real.exp_le_exp.mpr ?_)
-    have hi' : (i : ℝ) ≤ 24 * (h : ℝ) ^ 2 := by exact_mod_cast hi
-    have hmul : (i : ℝ) * α ≤ (24 * (h : ℝ) ^ 2) * α := mul_le_mul_of_nonneg_right hi' hα
-    have hval : (24 * (h : ℝ) ^ 2) * α = 9 / 8 := by
-      dsimp only [α]
-      field_simp [hh_pos.ne']
-      ring
-    linarith
-  have hexp_lt : Real.exp (9 / 8) < 4 := by
-    have hpow9 : (Real.exp (9 / 8)) ^ 8 < (4 : ℝ) ^ 8 := by
-      rw [← Real.exp_natCast_mul,
-        show ((8 : ℕ) : ℝ) * (9 / 8 : ℝ) = ((9 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
-      have he : Real.exp 1 < 2.72 := lt_trans Real.exp_one_lt_d9 (by norm_num)
-      calc (Real.exp 1) ^ 9 < (2.72 : ℝ) ^ 9 :=
-            pow_lt_pow_left₀ he (Real.exp_pos 1).le (by norm_num)
-        _ < (4 : ℝ) ^ 8 := by norm_num
-    exact lt_of_pow_lt_pow_left₀ 8 (by norm_num) hpow9
-  exact lt_of_le_of_lt ((hpow i le_rfl).trans hle_exp) hexp_lt
 
 end SmallSingularValues
 
@@ -1282,7 +1130,7 @@ private example :
     invPotential 2 (CFC.sqrt N * (1 + D) * CFC.sqrt N) ≤
       invPotential 2 N - 0.49 * (D.trace - 1 / 64 * (eigenspaceFinrank N (Set.Ici 2) : ℝ)) := by
   intro N D
-  refine invPotential_sqrt_mul_one_add_le (by norm_num) le_rfl
+  refine invPotential_sqrt_mul_one_add_le (by norm_num) PosDef.one
     (PosSemidef.one.smul (by norm_num)) ?_
   have hnorm : ‖D‖ = 1 / 64 := by
     change ‖(1 / 64 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)‖ = 1 / 64
@@ -1296,7 +1144,7 @@ private example :
     ellipticalUpdate_count_le (α := Fin 1) (β := Fin 1) (η := 1) (s := 8)
       zero_lt_one le_rfl (by norm_num) (r := 1) (fun _ => 1) (fun _ => 1)
       (fun _ => by
-        simp only [vecMatrix, dotProduct, Fintype.sum_prod_type, Finset.univ_unique,
+        simp only [vec, dotProduct, Fintype.sum_prod_type, Finset.univ_unique,
           Fin.default_eq_zero, Finset.sum_singleton, Matrix.one_apply_eq]
         norm_num)
       (fun _ => by
@@ -1308,12 +1156,12 @@ private example :
           fin_cases i
           fin_cases l
           simp only [Finset.mem_Iio, lt_self_iff_false, Finset.notMem_empty]
-        simp only [rankOneSum, hi, Finset.sum_empty, smul_zero, zero_mulVec, vecMatrix, dotProduct,
+        simp only [hi, Finset.sum_empty, smul_zero, zero_mulVec, vec, dotProduct,
           Fintype.sum_prod_type, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton,
           Matrix.one_apply_eq, mul_one]
         norm_num)
       (fun _ => by
-        simp only [vecMatrix, dotProduct, Fintype.sum_prod_type, Finset.univ_unique,
+        simp only [vec, dotProduct, Fintype.sum_prod_type, Finset.univ_unique,
           Fin.default_eq_zero, Finset.sum_singleton, Matrix.one_apply_eq]
         norm_num)
 
@@ -1325,20 +1173,21 @@ private example :
     ext i j
     fin_cases i <;> fin_cases j <;> simp [P, Matrix.mul_apply, Fin.sum_univ_two, sq]
   have hspan : Submodule.span ℝ
-      {v : Fin 2 → ℝ | ∃ μ ∈ Set.Iio (((2 : ℝ) ^ (12 * 8)) ^ 2), (Pᵀ * P) *ᵥ v = μ • v} =
+      {v : Fin 2 → ℝ | ∃ μ ∈ {μ : ℝ | Real.sqrt μ < (2 : ℝ) ^ (12 * 8)},
+        (Pᵀ * P) *ᵥ v = μ • v} =
       Submodule.span ℝ {(![1, 0] : Fin 2 → ℝ)} := by
     refine le_antisymm ?_ ?_
     · rw [Submodule.span_le]
       rintro v ⟨μ, hμ, hv⟩
       have h1 : ((2 : ℝ) ^ 96) ^ 2 * v 1 = μ * v 1 := by
-        have := congrFun hv 1
         simpa only [hPtP, mulVec_diagonal, Pi.smul_apply, smul_eq_mul,
-          Matrix.cons_val_one, Matrix.cons_val_zero] using this
-      have hv1 : v 1 = 0 := by
-        have hne : ((2 : ℝ) ^ 96) ^ 2 - μ ≠ 0 := by
-          have hlt : μ < ((2 : ℝ) ^ 96) ^ 2 := by simpa only [Set.mem_Iio] using hμ
-          linarith
-        exact (mul_eq_zero.mp (by linarith : (((2 : ℝ) ^ 96) ^ 2 - μ) * v 1 = 0)).resolve_left hne
+          Matrix.cons_val_one, Matrix.cons_val_zero] using congrFun hv 1
+      have hlt : μ < ((2 : ℝ) ^ 96) ^ 2 := by
+        have h := (Real.sqrt_lt' (by positivity : (0 : ℝ) < (2 : ℝ) ^ (12 * 8))).mp hμ
+        simpa only [show 12 * 8 = 96 by norm_num] using h
+      have hv1 : v 1 = 0 :=
+        (mul_eq_zero.mp (by linarith : (((2 : ℝ) ^ 96) ^ 2 - μ) * v 1 = 0)).resolve_left
+          (by linarith)
       have hveq : v = v 0 • (![1, 0] : Fin 2 → ℝ) := by
         ext i
         fin_cases i
@@ -1349,7 +1198,8 @@ private example :
     · rw [Submodule.span_le]
       rintro _ rfl
       refine Submodule.subset_span ⟨1, ?_, ?_⟩
-      · simp only [Set.mem_Iio]
+      · change Real.sqrt 1 < (2 : ℝ) ^ (12 * 8)
+        rw [Real.sqrt_one]
         norm_num
       · ext i
         fin_cases i <;> simp [hPtP, mulVec_diagonal]
@@ -1358,10 +1208,11 @@ private example :
   have h0 := congrFun h 0
   norm_num at h0
 
-private example : (1 + 12 / (16 * (8 : ℝ)) ^ 2) ^ (24 * 8 ^ 2) < 4 := by
-  simpa only [pow_zero] using
-    shortVector_norm_sq_lt_four_of_restarts (h := 8) (i := 24 * 8 ^ 2) le_rfl
-      (fun k => (1 + 12 / (16 * (8 : ℝ)) ^ 2) ^ k) (by norm_num) (fun j _ => by
-        simp only [Nat.cast_ofNat, pow_succ', le_refl])
+private example : smallSingularValueCount (-2) (1 : Matrix (Fin 2) (Fin 2) ℝ) = 0 := by
+  rw [smallSingularValueCount_eq_card_eigenvalues₀, Fintype.card_eq_zero_iff]
+  refine ⟨fun ⟨k, hk⟩ => ?_⟩
+  have hnn := Real.sqrt_nonneg
+    ((isHermitian_transpose_mul_self (1 : Matrix (Fin 2) (Fin 2) ℝ)).eigenvalues₀ k)
+  linarith
 
 end Matrix
