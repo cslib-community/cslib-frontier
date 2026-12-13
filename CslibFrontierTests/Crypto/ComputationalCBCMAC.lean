@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
