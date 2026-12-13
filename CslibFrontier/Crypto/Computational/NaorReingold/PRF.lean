@@ -106,7 +106,8 @@ variable (F : PrimeOrderGroupFamily)
 
 /-! ### Tape Parsing and Uniform-Tape Indistinguishability -/
 
-private def parseNaorReingoldTape (count expWidth hashLen : ℕ) (tape : List Bool) :
+/-- Parse a bit-tape into Naor–Reingold exponents `(α₀, αs)` and a linear-hash seed. -/
+@[expose] def parseNaorReingoldTape (count expWidth hashLen : ℕ) (tape : List Bool) :
     ℕ × List ℕ × List Bool :=
   let rest := tape.drop expWidth
   let α₀ := Cslib.BitString.binaryValue (tape.take expWidth)
@@ -115,29 +116,30 @@ private def parseNaorReingoldTape (count expWidth hashLen : ℕ) (tape : List Bo
   let hashSeed := (rest.drop (count * expWidth)).take hashLen
   (α₀, αs, hashSeed)
 
-private theorem parseNaorReingoldTape_take {count expWidth hashLen limit : ℕ}
-    (hlim : expWidth + (count * expWidth + hashLen) ≤ limit) (tape : List Bool) :
-    parseNaorReingoldTape count expWidth hashLen (tape.take limit) =
-      parseNaorReingoldTape count expWidth hashLen tape := by
-  unfold parseNaorReingoldTape
-  simp only [List.take_take, List.drop_take, Nat.min_eq_left (show expWidth ≤ limit by omega),
-    Nat.min_eq_left (show count * expWidth ≤ limit - expWidth by omega),
-    Nat.min_eq_left (show hashLen ≤ limit - expWidth - count * expWidth by omega)]
-
-private def evalNaorReingoldTape (inLen outLen : ℕ → ℕ) (desc : ℕ → F.Desc) (bound : F.Desc → ℕ)
+/-- Evaluate the hashed Naor–Reingold PRF using exponents and hash seed parsed from `tape`. -/
+@[expose] def evalNaorReingoldTape (inLen outLen : ℕ → ℕ) (desc : ℕ → F.Desc) (bound : F.Desc → ℕ)
     (expWidth : ℕ → ℕ) (n : ℕ) (tape query : List Bool) : List Bool :=
-  let parsed :=
-    parseNaorReingoldTape (inLen n) (expWidth n) (outLen n * (2 * bound (desc n) + 1)) tape
-  F.naorReingoldHashedWordEval (outLen n) bound (desc n) parsed.2.2 parsed.1 parsed.2.1 query
+  let rest := tape.drop (expWidth n)
+  let α₀ := Cslib.BitString.binaryValue (tape.take (expWidth n))
+  let αs :=
+    (Cslib.BitString.listRows (inLen n) (expWidth n) (rest.take (inLen n * expWidth n))).map
+      Cslib.BitString.binaryValue
+  let hashSeed := (rest.drop (inLen n * expWidth n)).take (outLen n * (2 * bound (desc n) + 1))
+  F.naorReingoldHashedWordEval (outLen n) bound (desc n) hashSeed α₀ αs query
 
-private theorem evalNaorReingoldTape_take (inLen outLen : ℕ → ℕ) (desc : ℕ → F.Desc)
+/-- Truncating the tape beyond the parsed prefix preserves `evalNaorReingoldTape`. -/
+theorem evalNaorReingoldTape_take (inLen outLen : ℕ → ℕ) (desc : ℕ → F.Desc)
     (bound : F.Desc → ℕ) (expWidth : ℕ → ℕ) {n limit : ℕ}
     (hlim : expWidth n + (inLen n * expWidth n + outLen n * (2 * bound (desc n) + 1)) ≤ limit)
     (tape query : List Bool) :
     F.evalNaorReingoldTape inLen outLen desc bound expWidth n (tape.take limit) query =
       F.evalNaorReingoldTape inLen outLen desc bound expWidth n tape query := by
   unfold evalNaorReingoldTape
-  rw [parseNaorReingoldTape_take hlim]
+  simp only [List.take_take, List.drop_take, Nat.min_eq_left (show expWidth n ≤ limit by omega),
+    Nat.min_eq_left (show inLen n * expWidth n ≤ limit - expWidth n by omega),
+    Nat.min_eq_left
+      (show outLen n * (2 * bound (desc n) + 1) ≤ limit - expWidth n - inLen n * expWidth n by
+        omega)]
 
 private theorem computableInPolyTime_evalNaorReingoldTape_of {F : PrimeOrderGroupFamily}
     {α : Type} {input : α ↪ List Bool}
@@ -156,7 +158,7 @@ private theorem computableInPolyTime_evalNaorReingoldTape_of {F : PrimeOrderGrou
         (param a) (tape a) (query a))
       input encBits := by
   have _ := F.computableInPolyTime_naorReingoldHashedWordEval hbound
-  realize_ppt [evalNaorReingoldTape, parseNaorReingoldTape]
+  realize_ppt [evalNaorReingoldTape]
 
 attribute [local fun_prop] computableInPolyTime_evalNaorReingoldTape_of
 
@@ -208,7 +210,9 @@ private theorem uniformList_map_parseNaorReingoldTape (count expWidth hashLen : 
         List.take hashLen from rfl,
     ← PMF.map_comp, Cslib.BitString.uniformList_take le_rfl]
 
-private theorem advantage_evalNaorReingoldTape_uniform_le (inLen outLen : ℕ → ℕ)
+/-- Statistical distance between `evalNaorReingoldTape` under a uniform random tape and
+`naorReingoldHashedRealGame`. -/
+theorem advantage_evalNaorReingoldTape_uniform_le (inLen outLen : ℕ → ℕ)
     (desc : ℕ → F.Desc) (bound : F.Desc → ℕ) (expWidth : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ)
     (hexp : (F.order (desc n)).size + n ≤ expWidth n) :
@@ -366,7 +370,8 @@ theorem computableInPolyTime_naorReingoldSeededPRF {desc : ℕ → F.Desc} {boun
     (encProd encBits encBits) encBits
   fun_prop
 
-private noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
+/-- PRG distinguisher testing `evalNaorReingoldTape` on its challenge tape against `adversary`. -/
+@[expose] noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound : F.Desc → ℕ) (expWidth : ℕ → ℕ)
     (adversary : OracleDistinguisher) : Distinguisher :=
   fun n tape =>
@@ -378,7 +383,8 @@ private noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
           else [], ()))
       (adversary n [])).run ()
 
-private theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
+/-- Uniform strict PPT certificate for `prfTapeDistinguisher`. -/
+theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     {desc : ℕ → F.Desc} {bound : F.Desc → ℕ} {expWidth : ℕ → ℕ}
     (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
     (hbound : ComputableInPolyTime bound F.encDesc encUnary)
@@ -396,7 +402,8 @@ private theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     (initial := fun _ => ()) (by realize_ppt) (by realize_ppt) (by realize_ppt)).map
     (ComputableInPolyTime.fst encBool (encFinEnum Unit))
 
-private theorem eval_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
+/-- Distributional semantics of `prfTapeDistinguisher`. -/
+theorem eval_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound : F.Desc → ℕ) (expWidth : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) (tape : List Bool) :
     ProbComp.eval (prfTapeDistinguisher F desc bound expWidth adversary n tape) =

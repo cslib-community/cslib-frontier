@@ -402,7 +402,8 @@ private theorem isPPTOn_sampleNaorReingoldPair {F : PrimeOrderGroupFamily}
 
 attribute [local fun_prop] isPPTOn_sampleNaorReingoldPair
 
-private theorem isPPTOn_naorReingoldFrontierOracle {F : PrimeOrderGroupFamily}
+/-- Uniform strict PPT evaluation of `naorReingoldFrontierOracle`. -/
+theorem isPPTOn_naorReingoldFrontierOracle {F : PrimeOrderGroupFamily}
     {α : Type} {input : α ↪ List Bool}
     {param m k : α → ℕ} {desc : α → F.Desc} {u v w : α → List Bool}
     {αs : α → List ℕ} {query : α → List Bool} {cache : α → NaorReingoldCache}
@@ -886,7 +887,9 @@ private theorem frontierLevelWithExpLaw_uniform_eq_multi (F : PrimeOrderGroupFam
       exact congrArg PMF.pure (naorReingoldWordSuffix_eq_tableEval F d k hk T suffix hq).symm
     · simp [hq, naorReingoldFunctionOracle]
 
-private noncomputable def naorReingoldDescRealGame (F : PrimeOrderGroupFamily)
+/-- Descriptor-level real game for the Naor–Reingold group-valued PRF with exact uniform
+`ZMod (F.order d)` exponents. -/
+noncomputable def naorReingoldDescRealGame (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
     (adv : ℕ → F.Desc → FunctionOracleComp Unit Bool) (n : ℕ) : Game := do
   let d ← setup n
@@ -894,7 +897,8 @@ private noncomputable def naorReingoldDescRealGame (F : PrimeOrderGroupFamily)
   let α ← PMF.uniformOfFintype (Fin (inLen n) → ZMod (F.order d))
   naorReingoldWordRun F d (adv n d) (F.naorReingoldEval d α₀ α)
 
-private noncomputable def naorReingoldDescIdealGame (F : PrimeOrderGroupFamily)
+/-- Descriptor-level ideal random-function game for the Naor–Reingold group-valued PRF. -/
+noncomputable def naorReingoldDescIdealGame (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
     (adv : ℕ → F.Desc → FunctionOracleComp Unit Bool) (n : ℕ) : Game := do
   let d ← setup n
@@ -961,7 +965,8 @@ private theorem advantage_exactDDHRandom_le (F : PrimeOrderGroupFamily)
         (naorReingoldWordLevelTest F d i.val hk (adv d))
   · simp [hk]
 
-private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
+/-- Concrete DDH-to-descriptor-level Naor–Reingold group-PRF advantage bound. -/
+theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
     (adv : ℕ → F.Desc → FunctionOracleComp Unit Bool) (n : ℕ)
     (Q : F.Desc → ℕ) {ε : ℝ≥0}
@@ -1154,6 +1159,25 @@ theorem advantage_naorReingoldProbRealGame_wordRealGame_le (setup : ℕ → PMF 
   peel_binds d
   simpa only [id_eq] using
     advantage_probNaorReingold_le F n (inLen n) d (adversary n (F.encDesc d)) id
+
+/-- Concrete DDH-to-group-Naor–Reingold PRF advantage bound for uniform `ZMod (F.order d)`
+exponents (`naorReingoldWordRealGame` vs. `naorReingoldWordIdealGame`). -/
+theorem advantage_naorReingoldWordGame_le (setup : ℕ → PMF F.Desc)
+    (inLen : ℕ → ℕ) (adversary : OracleDistinguisher) (n : ℕ)
+    (Q : F.Desc → ℕ) {ε : ℝ≥0}
+    (hQ : ∀ d ∈ (setup n).support, (adversary n (F.encDesc d)).IsQueryBounded (Q d))
+    (hε : ∀ d ∈ (setup n).support,
+      ((inLen n + 2 * Q d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) ≤ ε) :
+    Game.advantage
+      (F.naorReingoldWordRealGame setup inLen adversary n)
+      (F.naorReingoldWordIdealGame setup inLen adversary n) ≤
+      (dyadicSize (inLen n) : ℝ≥0) *
+        (Game.advantage
+          (F.ddhRealGame setup (F.naorReingoldToDDHDistinguisher inLen adversary) n)
+          (F.ddhRandomGame setup (F.naorReingoldToDDHDistinguisher inLen adversary) n) +
+          2 * ε +
+          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) :=
+  advantage_naorReingoldDescGame_le F setup inLen (fun n d => adversary n (F.encDesc d)) n Q hQ hε
 
 private theorem DDH.negligible_naorReingoldDescGame {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {inLen : ℕ → ℕ}
@@ -1533,7 +1557,9 @@ theorem advantage_naorReingoldHashedIdeal_le (setup : ℕ → PMF F.Desc) (inLen
   exact div_le_div_of_nonneg_left (by positivity) (by exact_mod_cast hq0)
     (by exact_mod_cast hq d d_mem)
 
-private noncomputable def hashedAdvGroup (F : PrimeOrderGroupFamily) (inLen outLen : ℕ → ℕ)
+/-- Wrap a bit-string Naor–Reingold distinguisher `adversary` into a group-element-oracle
+distinguisher for `F.withSeed` by applying `F.linearHashKDF` locally to every oracle reply. -/
+@[expose] noncomputable def hashedAdvGroup (F : PrimeOrderGroupFamily) (inLen outLen : ℕ → ℕ)
     (bound : F.Desc → ℕ) (adversary : OracleDistinguisher) (n : ℕ)
     (ds : F.withSeed.Desc) : FunctionOracleComp Unit Bool :=
   OracleComp.interpret
@@ -1548,7 +1574,8 @@ private noncomputable def hashedAdvGroup (F : PrimeOrderGroupFamily) (inLen outL
         else pure [])
     (adversary n (F.withSeed.encDesc ds))
 
-private theorem isOraclePPTOn_hashedAdvGroup (F : PrimeOrderGroupFamily) {inLen outLen : ℕ → ℕ}
+/-- Uniform oracle-PPT realization of `hashedAdvGroup`. -/
+theorem isOraclePPTOn_hashedAdvGroup (F : PrimeOrderGroupFamily) {inLen outLen : ℕ → ℕ}
     {bound : F.Desc → ℕ}
     (hinLen : ComputableInPolyTime inLen encUnary encUnary)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
@@ -1597,7 +1624,9 @@ private theorem naorReingoldWordRun_hashedAdvGroup (F : PrimeOrderGroupFamily)
         List.take_of_length_le (hbound _)]
     · simp [hq, PMF.monad_pure_eq_pure]
 
-private theorem advantage_naorReingoldHashedReal_groupIdeal_eq (F : PrimeOrderGroupFamily)
+/-- Exact advantage identity equating the hashed Naor–Reingold real-vs.-group-ideal games with the
+wrapped group-oracle game on `F.withSeed`. -/
+theorem advantage_naorReingoldHashedReal_groupIdeal_eq (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ)
     (hbound : ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ bound d) :
@@ -1732,6 +1761,21 @@ theorem DDH.negligible_naorReingoldHashedGame_ideal {F : PrimeOrderGroupFamily}
       F.advantage_naorReingoldHashedIdeal_le setup inLen outLen bound adversary n (Q n)
         (qMin n) (hq0 n) (hbound n) (hq n) (hQ_supp n)
 
+/-- Replacing the dyadic rejection-sampled exponents in `naorReingoldHashedProbRealGame` with exact
+uniform `ZMod (F.order ds.1)` exponents (`naorReingoldHashedRealGame`) changes the distinguishing
+advantage by at most `(inLen n + 1) / 2 ^ n`. -/
+theorem advantage_naorReingoldHashedProbRealGame_hashedRealGame_le (setup : ℕ → PMF F.Desc)
+    (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ) (adversary : OracleDistinguisher) (n : ℕ) :
+    Game.advantage
+      (F.naorReingoldHashedProbRealGame setup inLen outLen bound adversary n)
+      (F.naorReingoldHashedRealGame setup inLen outLen bound adversary n) ≤
+      ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
+  simp only [naorReingoldHashedProbRealGame, naorReingoldHashedRealGame,
+    naorReingoldHashedWordEval, PMF.monad_bind_eq_bind]
+  peel_binds ds
+  exact advantage_probNaorReingold_le F n (inLen n) ds.1 (adversary n (F.withSeed.encDesc ds))
+    (fun w => F.linearHashKDF (fun _ => outLen n) bound (ds, w))
+
 /-- **Asymptotic DDH security of the executable universal-hash Naor–Reingold bit-string PRF
 (`naorReingoldHashedProbRealGame`)** (paraphrase of [NaorReingold2004], Section 4.1,
 Construction 4.2, Theorem 4.3, and Remark 4.2). -/
@@ -1753,21 +1797,13 @@ theorem DDH.negligible_naorReingoldHashedProbGame {F : PrimeOrderGroupFamily}
       Game.advantage
         (F.naorReingoldHashedProbRealGame setup inLen outLen bound adversary n)
         (F.naorReingoldHashedIdealGame setup inLen outLen bound adversary n) := by
-  have hprob_le (n : ℕ) :
-      Game.advantage
-        (F.naorReingoldHashedProbRealGame setup inLen outLen bound adversary n)
-        (F.naorReingoldHashedRealGame setup inLen outLen bound adversary n) ≤
-        ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-    simp only [naorReingoldHashedProbRealGame, naorReingoldHashedRealGame,
-      naorReingoldHashedWordEval, PMF.monad_bind_eq_bind]
-    peel_binds ds
-    exact advantage_probNaorReingold_le F n (inLen n) ds.1 (adversary n (F.withSeed.encDesc ds))
-      (fun w => F.linearHashKDF (fun _ => outLen n) bound (ds, w))
   refine negligible_of_le
     ((negligible_add_one_div_two_pow hinLen).add
       (hDDH.negligible_naorReingoldHashedGame_ideal hinLen houtLen hbound_poly hdesc_poly hdesc
         hbound hq0 hq hneg hadversary)) fun n => ?_
-  game_trans using [hprob_le n, le_rfl]
+  game_trans using
+    [F.advantage_naorReingoldHashedProbRealGame_hashedRealGame_le setup inLen outLen bound
+      adversary n, le_rfl]
 
 /-- Ideal-key-sampling step with constant output length, not the cited result: for any constant
 output length `c : ℕ` (including `c = 1`), under `F.DDH setup`, the only hardness assumption,
