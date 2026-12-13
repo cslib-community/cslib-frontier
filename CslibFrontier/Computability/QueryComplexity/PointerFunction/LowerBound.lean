@@ -13,8 +13,8 @@ import CslibFrontier.Tactic.FinsetCard
 /-!
 # Deterministic Query Lower Bound for the Pointer Function
 
-This module proves that any deterministic decision tree computing `pointerFn m` (`1 ≤ m`)
-has depth at least `m * (m + 3) / 2` (`Cslib.QueryComplexity.le_complexity_depth_pointerFn_of_pos`)
+This module proves that any deterministic decision tree computing `pointerFn m` has depth at
+least `m * (m + 3) / 2` (`Cslib.QueryComplexity.le_complexity_depth_pointerFn`)
 [GoosPitassiWatson2018] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017].
 
 An adversary maintains an invariant on eliminated columns and touched rows: on the first queried
@@ -24,8 +24,8 @@ column's `0`-cell while fewer than `|elim|` rows of `a` are touched, and elimina
 
 ## Main results
 
-* `Cslib.QueryComplexity.le_complexity_depth_pointerFn_of_pos`: `m * (m + 3) / 2 ≤ t.depth` for
-  any decision tree `t` computing `pointerFn m` (`1 ≤ m`).
+* `Cslib.QueryComplexity.le_complexity_depth_pointerFn`: `m * (m + 3) / 2 ≤ t.depth` for
+  any decision tree `t` computing `pointerFn m`.
 
 ## References
 
@@ -396,11 +396,13 @@ private theorem adv_depth_add_touched (hm : 1 ≤ m) :
       cases bit <;> simp [depth]
     omega
 
-/-- Any deterministic decision tree computing `pointerFn m` (`1 ≤ m`) has depth at least
+/-- Any deterministic decision tree computing `pointerFn m` has depth at least
 `m * (m + 3) / 2`. -/
-theorem le_complexity_depth_pointerFn_of_pos {m : ℕ} (hm : 1 ≤ m)
+theorem le_complexity_depth_pointerFn {m : ℕ}
     (t : DecisionTree (Fin (pointerBits m)) Bool) (ht : ∀ x, t.eval x = pointerFn m x) :
     m * (m + 3) / 2 ≤ t.depth := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp
   let st₀ : AdvState m :=
     { elim := ∅
       zeroRow := fun _ => ⟨0, hm⟩

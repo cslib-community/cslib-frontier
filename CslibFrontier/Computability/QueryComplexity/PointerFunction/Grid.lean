@@ -150,7 +150,7 @@ Out-of-range pointer bit patterns are reduced modulo `m` and `m + 1`, respective
   pointerIndexEquiv m ((i, j), ⟨0, by unfold cellBits; omega⟩)
 
 /-- The finite set of all `cellBits m` input-bit indices belonging to cell `(i, j)`. -/
-def cellBitSet (m : ℕ) (i : Fin m) (j : Fin (m + 1)) : Finset (Fin (pointerBits m)) :=
+@[expose] def cellBitSet (m : ℕ) (i : Fin m) (j : Fin (m + 1)) : Finset (Fin (pointerBits m)) :=
   Finset.univ.image fun b : Fin (cellBits m) => pointerIndexEquiv m ((i, j), b)
 
 /-- The grid cell owning input bit `idx`. -/
@@ -230,7 +230,7 @@ theorem cellColPtr_eq_of_eqOn_cellBitSet {m : ℕ} {x y : BitString (pointerBits
   exact h _ (mem_cellBitSet_iff.2 (by simp [cellOfBit]))
 
 /-- Encode a cell `(b, r, c)` into its `cellBits m` bits using `BitString.indexBits`. -/
-def encodeCell {m : ℕ} (b : Bool) (r : Fin m) (c : Fin (m + 1)) :
+@[expose] def encodeCell {m : ℕ} (b : Bool) (r : Fin m) (c : Fin (m + 1)) :
     Fin (cellBits m) → Bool := fun off =>
   if h0 : off.val = 0 then b
   else if h : off.val < 1 + Nat.clog 2 m then

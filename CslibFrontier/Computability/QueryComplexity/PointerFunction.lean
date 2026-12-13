@@ -83,11 +83,8 @@ open Finset BitString DecisionTree
 /-- **Deterministic query lower bound for `pointerFn m`**: for every `m : ℕ`,
 `m * (m + 3) / 2 ≤ D(pointerFn m)`. -/
 theorem le_complexity_pointerFn (m : ℕ) :
-    m * (m + 3) / 2 ≤ DecisionTree.complexity (pointerFn m) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
-  · rw [DecisionTree.le_complexity_iff]
-    exact fun t ht => le_complexity_depth_pointerFn_of_pos hm t ht
+    m * (m + 3) / 2 ≤ DecisionTree.complexity (pointerFn m) :=
+  DecisionTree.le_complexity_iff.2 fun t ht => le_complexity_depth_pointerFn t ht
 
 private theorem cellBits_pos (m : ℕ) : 1 ≤ cellBits m := by
   unfold cellBits; omega
