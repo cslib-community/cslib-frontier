@@ -1,0 +1,136 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
+public import CslibFrontier.Foundations.Geometry.DiagonalCoordinates
+public import CslibFrontier.Foundations.Geometry.DiagonalRate
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Analysis.Complex.ExponentialBounds
+
+/-!
+# The diagonal price of the lifted star placements
+
+On the actual finite row placement, the rate of the spectral price system is the
+diagonal rate of the occupied sites. The product ball estimate on a complete CAT(0)
+space with spare Hilbert coordinates bounds it by `5 √(log d)` from the copying and
+Euclidean patch laws [OpenAI2026HamiltonianPermanent, Lemma 2.2].
+
+`delta_mono` compares supports via binary units. `isBarycenter_zeroLift` preserves
+barycenters, and `rate_zeroLift_le` assumes `DiagonalRate.Axioms` for the lifted space.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Lemma 2.2][OpenAI2026HamiltonianPermanent]
+-/
+
+public section
+
+namespace Cslib.PartyTensor.SpectralSpace
+
+open Finset Cslib.DiagonalRate
+
+variable {K : Type*} {X : Type*} [Field K] [PseudoMetricSpace X] [DecidableEq X]
+
+/-- The rate in a spectral space increases under inclusion of supports. -/
+theorem delta_mono (S : SpectralSpace K X) {A B : Finset X} (hAB : A ⊆ B) :
+    S.delta A ≤ S.delta B := by
+  classical
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · rw [S.delta_empty]
+    exact S.delta_nonneg B
+  have : Nonempty (Fin A.card) := ⟨⟨0, card_pos.mpr hA⟩⟩
+  have : Nonempty (Fin B.card) := ⟨⟨0, card_pos.mpr (hA.mono hAB)⟩⟩
+  let ι : Fin A.card → Fin B.card := fun i =>
+    B.equivFin ⟨A.equivFin.symm i, hAB (A.equivFin.symm i).property⟩
+  let z : Fin B.card → X := fun i => B.equivFin.symm i
+  have himg (T : Finset X) : univ.image (fun i => (T.equivFin.symm i).val) = T := by
+    ext x
+    simp only [mem_image, mem_univ, true_and]
+    exact ⟨fun ⟨i, hi⟩ => hi ▸ (T.equivFin.symm i).property,
+      fun hx => ⟨T.equivFin ⟨x, hx⟩, by simp⟩⟩
+  have hA' : univ.image (z ∘ ι) = A := by simpa [z, ι, Function.comp_def] using himg A
+  have hne : (unit K (Fin A.card) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
+  have h := S.toPricedSpace.price_le_of_le z (push_unit_le_unit ι 2) (push_entry_ne_zero ι hne)
+  rw [S.toPricedSpace.price_push, S.price_unit_two, S.price_unit_two, hA', himg B] at h
+  exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
+
+variable {Y : Type*} [MetricSpace Y]
+
+/-- Place a site at zero in the spare Hilbert coordinates. -/
+@[expose] noncomputable def zeroLift (a : Y) : WithLp 2 (Y × SpareHilbert) :=
+  WithLp.toLp 2 (a, 0)
+
+@[simp] theorem dist_zeroLift (a b : Y) : dist (zeroLift a) (zeroLift b) = dist a b := by
+  rw [zeroLift, zeroLift, WithLp.prod_dist_eq_add (by norm_num)]
+  simpa [Real.sqrt_eq_rpow, one_div] using Real.sqrt_sq (@dist_nonneg Y _ a b)
+
+/-- Adding zero Hilbert coordinates preserves the variance inequality for a barycenter. -/
+theorem isBarycenter_zeroLift {ι : Type*} [Fintype ι] {w : ι → ℝ} {u : ι → Y} {o : Y}
+    (hu : CAT0.IsBarycenter w u o) : CAT0.IsBarycenter w (zeroLift ∘ u) (zeroLift o) := by
+  intro z
+  simp only [Function.comp_apply, WithLp.prod_dist_sq_eq_add, zeroLift, dist_self,
+    WithLp.toLp_fst, WithLp.toLp_snd, zero_pow (by decide : 2 ≠ 0), add_zero, mul_add,
+    sum_add_distrib, ← sum_mul]
+  linarith [hu z.fst]
+
+variable [DecidableEq (WithLp 2 (Y × SpareHilbert))]
+
+/-- On a unit star in the CAT(0)-Hilbert product, the diagonal rate is bounded in
+terms of the number of row labels, allowing sites to coincide. -/
+theorem rate_zeroLift_le [CompleteCAT0Space Y] (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
+    (hδ : DiagonalRate.Axioms S.delta)
+    {d : ℕ} (u : Fin d → Y) (o : Y) (hu : ∀ i, dist (u i) o ≤ 1) :
+    S.toPricedSpace.scale (zeroLift ∘ u) ≤ 5 * √(Real.log d) := by
+  classical
+  by_cases hd : 3 ≤ d
+  swap
+  · change S.delta (univ.image (zeroLift ∘ u)) ≤ _
+    match d with
+    | 0 => simp [S.delta_empty]
+    | 1 =>
+      have h := S.delta_pair (zeroLift (u 0)) (zeroLift (u 0))
+      simpa [Finset.univ_unique, Function.comp_def] using h.le
+    | 2 =>
+      have he : (univ : Finset (Fin 2)) = {0, 1} := by decide
+      rw [he, image_insert, image_singleton, S.delta_pair, Function.comp_apply,
+        Function.comp_apply, dist_zeroLift]
+      have hlog : (1 / 2 : ℝ) ≤ √(Real.log 2) :=
+        (Real.le_sqrt (by norm_num) (by positivity)).mpr (by linarith [Real.log_two_gt_d9])
+      push_cast
+      linarith [hu 0, hu 1, dist_triangle_right (u 0) (u 1) o]
+    | _ + 3 => omega
+  let A := univ.image u
+  have hA : A.Nonempty := ⟨u ⟨0, by omega⟩, mem_image_of_mem _ (mem_univ _)⟩
+  have hc : A.card ≤ d := by simpa [A] using card_image_le (s := (univ : Finset (Fin d))) (f := u)
+  have hr : ∀ a ∈ A, dist o a ≤ 1 := by
+    intro a ha
+    obtain ⟨i, _, rfl⟩ := mem_image.mp ha
+    simpa only [dist_comm o] using hu i
+  have h := hδ.le_of_dist_le exists_euclidean_spare exists_arclength hr (card_pos.mpr hA)
+  change S.delta (univ.image (zeroLift ∘ u)) ≤ _
+  rw [← image_image]
+  have hlog : Real.log A.card ≤ Real.log d :=
+    Real.log_le_log (by exact_mod_cast card_pos.mpr hA) (by exact_mod_cast hc)
+  have hs : 1 ≤ √(Real.log d) := Real.one_le_sqrt.mpr <| le_trans
+    (le_of_lt (by linarith [Real.log_three_gt_d9] : 1 < Real.log 3))
+    (Real.log_le_log (by norm_num) (by exact_mod_cast hd))
+  have hpi : √Real.pi ≤ 2 := by
+    apply (Real.sqrt_le_iff).mpr
+    exact ⟨by norm_num, by linarith [Real.pi_lt_four]⟩
+  simp only [one_mul] at h
+  refine h.trans ?_
+  rw [Real.sqrt_mul Real.pi_pos.le]
+  have hle := mul_le_mul hpi (Real.sqrt_le_sqrt hlog) (Real.sqrt_nonneg _)
+    (by norm_num : (0 : ℝ) ≤ 2)
+  linarith
+
+end Cslib.PartyTensor.SpectralSpace
