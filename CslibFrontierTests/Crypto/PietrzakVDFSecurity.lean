@@ -157,11 +157,11 @@ example {kTM : ℕ} {Control : Type} [Finite Control]
         (pietrzakFSForkingAdversary machine c d rounds challengeBits) :=
   exists_withinSignedLowOrderControl_pietrzakFSForkingAdversary machine c d hrounds hbudget hchal
 
-example {kTM : ℕ} {Control : Type} [Finite Control]
+example {kTM : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM kTM Bool Control Unit)
     {rounds challengeBits : ℕ → ℕ} {c d : ℕ} (n : ℕ)
     (hrun : ∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
-        ((encProd encNat (encProd encNat encVdfProof)) <$> adaptivePietrzakAdv n' N') s =
+        (encPietrzakFSOutput <$> adaptivePietrzakAdv n' N') s =
       ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
         (machine.runOracle (c * ((encProd encUnary encNat (n', N')).length + 1) ^ d)
           (encProd encUnary encNat (n', N'))) s)

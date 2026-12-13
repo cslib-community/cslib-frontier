@@ -50,8 +50,10 @@ sharpness/refutation witnesses ([Pietrzak2019], [BonehBunzFisch2018]):
 * `Cslib.Crypto.PietrzakVDF.WithinSignedLowOrderControl`: finite-control concrete predicate on
   `SignedLowOrderAdversary`.
 * `Cslib.Crypto.PietrzakVDF.pietrzakFSInputLen`,
-  `Cslib.Crypto.PietrzakVDF.pietrzakFSConcreteError`: encoded `(n, N)` length envelope and
-  explicit Fiat–Shamir soundness error `(Q : ℝ≥0) / 2 ^ w + NNReal.sqrt ((Q : ℝ≥0) * εLO)`.
+  `Cslib.Crypto.PietrzakVDF.encPietrzakFSOutput`,
+  `Cslib.Crypto.PietrzakVDF.pietrzakFSConcreteError`: encoded `(n, N)` length envelope, output
+  encoding `ℕ × ℕ × VdfProof ↪ List Bool`, and explicit Fiat–Shamir soundness error
+  `(Q : ℝ≥0) / 2 ^ w + NNReal.sqrt ((Q : ℝ≥0) * εLO)`.
 * `Cslib.Crypto.PietrzakVDF.PietrzakFSControlBudget`,
   `Cslib.Crypto.PietrzakVDF.WithinPietrzakFSControl`: saved-coin and finite-control admissibility
   predicate for adaptive word-ROM `PietrzakFSAdversary`.
@@ -167,6 +169,10 @@ private theorem length_pietrzakFSInput_le (n : ℕ) {LN N : ℕ} (hN : (encNat N
   dsimp only [pietrzakFSInputLen]
   enc_len
 
+/-- Encoded `(y, steps, proof)` output-and-proof embedding passed out of `PietrzakFSAdversary`. -/
+abbrev encPietrzakFSOutput : ℕ × ℕ × VdfProof ↪ List Bool :=
+  encProd encNat (encProd encNat encVdfProof)
+
 /-- Concrete Pietrzak Fiat–Shamir soundness error surface for query bound `Q`, challenge width
 `w`, and low-order advantage bound `εLO`: `(Q : ℝ≥0) / 2 ^ w + NNReal.sqrt ((Q : ℝ≥0) * εLO)`. -/
 @[expose] noncomputable def pietrzakFSConcreteError (Q w : ℕ) (εLO : ℝ≥0) : ℝ≥0 :=
@@ -229,7 +235,7 @@ for setup `setup`, round schedule `rounds`, and challenge bit-width `challengeBi
   ∃ (kTM : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM kTM Bool Control Unit),
     (∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
-        ((encProd encNat (encProd encNat encVdfProof)) <$> A n' N') s =
+        (encPietrzakFSOutput <$> A n' N') s =
       (BitString.uniformList (r.c * ((encProd encUnary encNat (n', N')).length + 1) ^ r.d)).bind
         fun coins =>
           ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
@@ -322,12 +328,12 @@ private theorem queryBound_pietrzakFS_le (setup : ℕ → PMF ℕ) (rounds : ℕ
 `pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)` relative to
 `pietrzakFSForkingAdversary machine`. -/
 theorem succProbability_pietrzakFSGame_le_of_runOracle
-    {kTM : ℕ} {Control : Type} [Finite Control]
+    {kTM : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM kTM Bool Control Unit)
     (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ)
     (A : PietrzakFSAdversary) (c d n : ℕ) {LN : ℕ}
     (hrun : ∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
-        ((encProd encNat (encProd encNat encVdfProof)) <$> A n' N') s =
+        (encPietrzakFSOutput <$> A n' N') s =
       ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
         (machine.runOracle (c * ((encProd encUnary encNat (n', N')).length + 1) ^ d)
           (encProd encUnary encNat (n', N'))) s)
@@ -337,7 +343,7 @@ theorem succProbability_pietrzakFSGame_le_of_runOracle
         (challengeBits n) (Game.succProbability (signedLowOrderGame setup
           (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := by
   have hrep : ∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
-      ((encProd encNat (encProd encNat encVdfProof)) <$> A n' N') s =
+      (encPietrzakFSOutput <$> A n' N') s =
       (BitString.uniformList (c * ((encProd encUnary encNat (n', N')).length + 1) ^ d)).bind
         fun coins =>
           ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
@@ -360,7 +366,7 @@ theorem withinPietrzakFSControl_of_computesOracleInTimeOn
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
     (A : PietrzakFSAdversary) {c d : ℕ}
     (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
-      (encProd encNat (encProd encNat encVdfProof))
+      encPietrzakFSOutput
       (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
       (fun p => A p.1 p.2)) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
@@ -390,7 +396,7 @@ theorem succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn
     {εLO : ℕ → ControlProfile → ℝ≥0}
     (hLO : Game.SuccWithin (signedLowOrderGame setup) WithinSignedLowOrderControl εLO)
     (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
-      (encProd encNat (encProd encNat encVdfProof))
+      encPietrzakFSOutput
       (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
       (fun p => A p.1 p.2)) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
