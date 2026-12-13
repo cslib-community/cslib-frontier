@@ -10860,6 +10860,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaConstruction
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.BlueCrossover
 public import CslibFrontier.Computability.Complexity.Classes.QMA.MA
+public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.FunctionalForm
 public import CslibFrontier.Foundations.Combinatorics.CrossDistance
 public import CslibFrontier.Computability.Complexity.Problems.ExactMatching

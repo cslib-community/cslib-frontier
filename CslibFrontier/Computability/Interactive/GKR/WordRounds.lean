@@ -35,8 +35,9 @@ public import Mathlib.Algebra.Field.ZMod
 # Word-level sumcheck rounds over prime fields
 
 Shared word-level machinery for interactive proofs built from sumcheck rounds and line reductions
-over `ZMod p` with a binary modulus `p`, such as the GKR word verifier
-(`CslibFrontier.Computability.Interactive.GKR.Verifier`).
+over `ZMod p` with a binary modulus `p`, used by the GKR word verifier
+(`CslibFrontier.Computability.Interactive.GKR.Verifier`) and the repeated-squaring word verifier
+(`CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP`).
 
 * **Residue codecs.** Prover polynomials of degree at most `D` are read as `D + 1` fixed-width
   binary residues (`decodeResidues`, `polyLimit`); field challenges are drawn with
