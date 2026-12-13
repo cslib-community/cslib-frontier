@@ -61,7 +61,7 @@ private theorem exists_mul_of_circulant_mulVec_eq_true {n : ℕ} (x y : BitStrin
       rfl
   simp [hzero] at hi
 
-/-- Binary cyclic convolution multiplies Hamming weights at most additively per coordinate:
+/-- Binary cyclic convolution is submultiplicative in Hamming weight:
 `weight (circulant x *ᵥ y) ≤ weight x * weight y`. -/
 theorem weight_circulant_mulVec_le {n : ℕ} (x y : BitString n) :
     weight (circulant x *ᵥ y) ≤ weight x * weight y := by

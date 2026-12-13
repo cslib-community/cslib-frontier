@@ -67,8 +67,6 @@ example : indCpaAdvantage toyParams encode keyDependentAdversary ≤
 
 section ConcreteChecks
 
-open Quantum Turing.MultiTapeTM
-
 /-- Positive-weight HQC parameters with `7`-bit repetition code (`n = 8, ℓ = 1, k = 1`) and
 noise budget `2 * ω * ωᵣ + ωₑ = 3 ≤ Δ`. -/
 private abbrev rep7Params : PKEParams where
