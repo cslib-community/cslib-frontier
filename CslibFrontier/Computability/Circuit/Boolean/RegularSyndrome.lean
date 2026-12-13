@@ -15,7 +15,9 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.FullCounting
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -31,7 +33,7 @@ block. The support therefore consists of sums of one choice from each of `2m` li
 Each list has `b` entries of `n` bits. In the probability statement, all entries of
 the array and matrix are independently uniform.
 
-For `m ≥ 2^16`, `m ≤ n`, `n^2 ≤ m^3` and `4096 m^2 ≤ b`, all but a `2⁻ⁿ` fraction of
+For `m ≥ 2^16`, `n^2 ≤ m^3` and `4096 m^2 ≤ b`, all but a `2⁻ⁿ` fraction of
 samples fool every full binary circuit with at most `4m^4` gates, simultaneously on all
 XOR translates. Count one test per circuit function and shift. The discrepancy bound
 for regular syndromes controls this entire family because we can extract independent
@@ -66,7 +68,7 @@ open scoped BigOperators
 
 variable {m b n r : ℕ}
 
-private theorem list_tail (hm : 1 ≤ m) (hmn : m ≤ n) (hn : n ^ 2 ≤ m ^ 3)
+private theorem list_tail (hm : 1 ≤ m) (hn : n ^ 2 ≤ m ^ 3)
     (hb : 4096 * m ^ 2 ≤ b) (hr : 2 ^ (4 * r) ≤ m) :
     (m : ℝ) * 2 ^ n * (2 * Real.exp (-(((2 : ℝ) ^ r)⁻¹ ^ 2 * b / 2))) ≤
       ((2 : ℝ) ^ (n + 1))⁻¹ := by
@@ -74,25 +76,15 @@ private theorem list_tail (hm : 1 ≤ m) (hmn : m ≤ n) (hn : n ^ 2 ≤ m ^ 3)
     apply (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp
     rw [mul_pow, ← pow_mul, ← pow_mul, show r * 2 * 2 = 4 * r by ring]
     exact (Nat.mul_le_mul hn hr).trans_eq (by ring)
-  have he : (4 * n + 4 : ℝ) ≤ ((2 : ℝ) ^ r)⁻¹ ^ 2 * b / 2 := by
-    have hc : (4 * n + 4) * 2 ^ (r * 2) * 2 ≤ b := by
-      have h := Nat.mul_le_mul_right (2 ^ (r * 2)) (show 4 * n + 4 ≤ 8 * n by omega)
-      nlinarith
+  have hr' : 2 ^ (r * 2) ≤ m := by nat_log
+  have he : ((m + 2 * n + 2 : ℕ) : ℝ) ≤ ((2 : ℝ) ^ r)⁻¹ ^ 2 * b / 2 := by
     rw [inv_pow, ← pow_mul, inv_mul_eq_div, le_div_iff₀ (by norm_num : (0 : ℝ) < 2),
-      le_div_iff₀ (by positivity), mul_right_comm]
-    exact_mod_cast hc
-  have hexp : Real.exp (-(((2 : ℝ) ^ r)⁻¹ ^ 2 * b / 2)) ≤ (2 ^ (4 * n + 4) : ℝ)⁻¹ := by
-    rw [Real.exp_neg]
-    apply inv_anti₀ (by positivity)
-    have h := pow_le_pow_left₀ (by norm_num) Real.exp_one_gt_two.le (4 * n + 4)
-    rw [← Real.exp_natCast_mul, mul_one] at h
-    exact h.trans (Real.exp_le_exp.mpr (by push_cast; exact he))
-  have hm' : (m : ℝ) ≤ 2 ^ n := by exact_mod_cast hmn.trans (Nat.lt_two_pow_self (n := n)).le
-  refine (mul_le_mul (mul_le_mul_of_nonneg_right hm' (by positivity))
-    (mul_le_mul_of_nonneg_left hexp (by norm_num)) (by positivity) (by positivity)).trans ?_
-  rw [← mul_assoc, ← pow_add, ← pow_succ, ← div_eq_mul_inv, ← one_div,
-    div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_add]
-  exact pow_le_pow_right₀ (by norm_num) (by omega)
+      le_div_iff₀ (by positivity)]
+    exact_mod_cast (show (m + 2 * n + 2) * 2 * 2 ^ (r * 2) ≤ b by
+      nlinarith [Nat.mul_le_mul_left m hr'])
+  have hexp := Real.exp_le_half_pow _ (neg_le_neg he)
+  have hm' : (m : ℝ) ≤ 2 ^ m := by exact_mod_cast Nat.lt_two_pow_self.le
+  real_log [hexp, hm']
 
 private theorem test_budget (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) :
     (4 * m ^ 4 + 1) * (2 * Nat.clog 2 (n + 4 * m ^ 4 + 1) + 5) ≤
@@ -103,11 +95,9 @@ private theorem test_budget (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) :
     (hn.trans (Nat.pow_le_pow_right (by omega) (by decide)))
   have hp : 16 ≤ m ^ 4 := (show 16 ≤ m by omega).trans (Nat.le_self_pow (by decide) _)
   have hc : Nat.clog 2 (n + 4 * m ^ 4 + 1) ≤ (l + 1) * 4 + 3 := by
-    apply Nat.clog_le_of_le_pow
-    rw [pow_add, pow_mul]
-    have : m ^ 4 ≤ (2 ^ (l + 1)) ^ 4 :=
-      Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by decide : 1 < 2) m).le 4
-    omega
+    have hsum : n + 4 * m ^ 4 + 1 ≤ 8 * m ^ 4 := by omega
+    have hu : m ≤ 2 ^ (l + 1) := by nat_log
+    nat_log
   have h := Nat.mul_le_mul (show 16 * (4 * m ^ 4 + 1) ≤ 65 * m ^ 4 by omega)
     (show 2 * Nat.clog 2 (n + 4 * m ^ 4 + 1) + 5 ≤ 8 * l + 19 by omega)
   change _ ≤ 40 * l * m ^ 4
@@ -118,21 +108,13 @@ private theorem matrix_tail (hm : 2 ≤ m) (hr : 4 ≤ r) {M : ℕ}
     (hM : M + (n + 1) ≤ r * m * (256 * m ^ 3)) :
     (2 : ℝ) ^ M * (4 * (((2 : ℝ) ^ r)⁻¹ ^ m) ^ 2 / ((2 : ℝ) ^ m)⁻¹ ^ 3) ^ (256 * m ^ 3) ≤
       ((2 : ℝ) ^ (n + 1))⁻¹ := by
+  have hex : 2 + m * 3 ≤ r * m := by nlinarith
   have ht : 4 * (((2 : ℝ) ^ r)⁻¹ ^ m) ^ 2 / ((2 : ℝ) ^ m)⁻¹ ^ 3 ≤
       ((2 : ℝ) ^ (r * m))⁻¹ := by
-    have hex : 2 + m * 3 ≤ r * m := by nlinarith
-    have hpow := pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hex
-    rw [pow_add, pow_mul (2 : ℝ) m] at hpow
-    rw [inv_pow, ← pow_mul, inv_pow, inv_pow, div_inv_eq_mul, ← one_div ((2 : ℝ) ^ (r * m)),
-      le_div_iff₀ (by positivity)]
-    field_simp
-    norm_num at hpow
-    exact hpow
+    real_log [pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hex]
   refine (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) ht _)
     (by positivity)).trans ?_
-  rw [inv_pow, ← pow_mul, ← div_eq_mul_inv, ← one_div, div_le_div_iff₀ (by positivity)
-    (by positivity), one_mul, ← pow_add]
-  exact pow_le_pow_right₀ (by norm_num) hM
+  real_log [pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hM]
 
 /-- All XOR sums of one choice per list and the syndrome of one regular word. -/
 @[expose] def regularXorSums (g : Fin m → Fin b → Fin n → Bool)
@@ -197,7 +179,7 @@ private theorem card_regular_words (m b : ℕ) :
 can use up to `40 ⌊log₂ m⌋ m⁴` bits to index tests. The same exceptional set works for all
 tests in the family and all translations, including choices made after seeing the matrix. -/
 theorem exists_small_exceptional_set_regularXor_tests
-    (hm : 2 ^ 16 ≤ m) (hmn : m ≤ n) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b)
+    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b)
     (fs : (Fin m → Fin b → Fin n → Bool) → Finset ((Fin n → Bool) → Bool))
     (hfs : ∀ g, #(fs g) ≤ 2 ^ (40 * Nat.log 2 m * m ^ 4)) :
     let A := univ.filter (fun x : Fin m × Fin b → Bool => IsRegularWord x)
@@ -215,13 +197,8 @@ theorem exists_small_exceptional_set_regularXor_tests
   have : NeZero b := ⟨hb'.ne'⟩
   -- The dyadic bias bound is between m^(-1/4) and twice that quantity.
   let r := Nat.log 2 m / 4
-  have hr : 4 ≤ r := by
-    have := Nat.le_log_of_pow_le (by decide : 1 < 2) hm
-    dsimp only [r]
-    omega
-  have hlo : 2 ^ (4 * r) ≤ m :=
-    (Nat.pow_le_pow_right (by decide : 0 < 2) (by unfold r; omega)).trans
-      (Nat.pow_log_le_self 2 (by omega))
+  have hr : 4 ≤ r := (Nat.le_div_iff_mul_le (by decide : 0 < 4)).mpr (by nat_log)
+  have hlo : 2 ^ (4 * r) ≤ m := by nat_log
   let tests := fun g => ((univ : Finset (Fin n → Bool)) ×ˢ fs g).image
     fun (z, f) => univ.filter fun u => f (u + z) = true
   let M := n + 40 * Nat.log 2 m * m ^ 4
@@ -233,9 +210,12 @@ theorem exists_small_exceptional_set_regularXor_tests
   have hM : M + (n + 1) ≤ r * m * (256 * m ^ 3) := by
     have hnm := (Nat.le_self_pow (by decide : 2 ≠ 0) n).trans
       (hn.trans (Nat.pow_le_pow_right (by omega : 0 < m) (by decide : 3 ≤ 4)))
-    have hlog : 40 * Nat.log 2 m + 3 ≤ 256 * r := by unfold r at *; omega
+    have h1 : 0 < m ^ 4 := by positivity
+    have hlog : 40 * Nat.log 2 m + 3 ≤ 256 * r := by
+      unfold r at *
+      omega
     unfold M
-    nlinarith only [Nat.mul_le_mul_right (m ^ 4) hlog, hnm, hmn, hm']
+    nlinarith only [Nat.mul_le_mul_right (m ^ 4) hlog, hnm, h1]
   have hA : #A = b ^ m := card_regular_words m b
   obtain ⟨hcap, hsize⟩ := regular_parameters hm' hb
   rw [← hA] at hsize
@@ -245,7 +225,7 @@ theorem exists_small_exceptional_set_regularXor_tests
     (τ := ((2 : ℝ) ^ r)⁻¹) tests hc
   refine ⟨_, hbound.trans ?_, ?_⟩
   · rw [Nat.cast_pow, Nat.cast_ofNat]
-    refine (add_le_add (list_tail (by omega) hmn hn hb hlo)
+    refine (add_le_add (list_tail (by omega) hn hb hlo)
       (matrix_tail hm' hr hM)).trans ?_
     rw [pow_succ]
     field_simp
@@ -265,7 +245,7 @@ pairs, every circuit over the full binary basis of size at most `4m^4` has discr
 `2⁻ᵐ` on every translate of the sum distribution. The circuit and shift can depend on the pair.
 The average is over choices, so collisions retain their multiplicities. -/
 theorem exists_small_exceptional_set_regularXor
-    (hm : 2 ^ 16 ≤ m) (hmn : m ≤ n) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b) :
+    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b) :
     let A := univ.filter (fun x : Fin m × Fin b → Bool => IsRegularWord x)
     ∃ bad : Finset ((Fin m → Fin b → Fin n → Bool) × Matrix (Fin n) (Fin m × Fin b) Bool),
       (bad.dens : ℝ) ≤ ((2 : ℝ) ^ n)⁻¹ ∧
@@ -282,7 +262,7 @@ theorem exists_small_exceptional_set_regularXor
     exact (ncard_computableFunctions_full_two_le n _).trans
       (Nat.pow_le_pow_right (by decide) (test_budget hm hn))
   obtain ⟨bad, hdens, good⟩ :=
-    exists_small_exceptional_set_regularXor_tests hm hmn hn hb (fun _ => fs.toFinset) (fun _ => hc)
+    exists_small_exceptional_set_regularXor_tests hm hn hb (fun _ => fs.toFinset) (fun _ => hc)
   refine ⟨bad, hdens, ?_⟩
   intro p hp C hC
   refine good p hp (fun u => C.eval fullInterpretation u 0) (Set.mem_toFinset.mpr ?_)
@@ -330,14 +310,14 @@ theorem not_separates_regularXor_of_discrepancy (hm : 0 < m) (hb : 0 < b)
 The basis includes every binary Boolean function and both constants. Gates may be shared.
 When `b^(4*m) < 2^n`, the disjoint-translation lemma guarantees such promises exist. -/
 theorem exists_small_exceptional_set_regularXor_separators
-    (hm : 2 ^ 16 ≤ m) (hmn : m ≤ n) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b) :
+    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b) :
     ∃ bad : Finset ((Fin m → Fin b → Fin n → Bool) × Matrix (Fin n) (Fin m × Fin b) Bool),
       (bad.dens : ℝ) ≤ ((2 : ℝ) ^ n)⁻¹ ∧
       ∀ p ∉ bad, ∀ q ∉ bad, ∀ z : Fin n → Bool, ∀ C : Circuit (fullSignature 2 Bool) n 1,
         (∀ u ∈ regularXorSums p.1 p.2, C.eval fullInterpretation u 0 = true) →
         (∀ v ∈ regularXorSums q.1 q.2, C.eval fullInterpretation (v + z) 0 = false) →
         4 * m ^ 4 < C.size := by
-  obtain ⟨bad, hdens, hgood⟩ := exists_small_exceptional_set_regularXor hm hmn hn hb
+  obtain ⟨bad, hdens, hgood⟩ := exists_small_exceptional_set_regularXor hm hn hb
   refine ⟨bad, hdens, ?_⟩
   intro p hp q hq z C hyes hno
   by_contra! hsize
@@ -363,7 +343,6 @@ theorem exists_hard_regularXor_translate (hm : 2 ^ 16 ≤ m) :
   intro b n
   let l := Nat.log 2 m
   have hl : 16 ≤ l := Nat.le_log_of_pow_le (by decide) hm
-  have hmn : m ≤ n := Nat.le_mul_of_pos_right _ (show 0 < 16 * l by omega)
   have hn : n ^ 2 ≤ m ^ 3 := by
     have hs (j : ℕ) (hj : 16 ≤ j) : (16 * j) ^ 2 ≤ 2 ^ j := by
       induction j, hj using Nat.le_induction with
@@ -375,22 +354,23 @@ theorem exists_hard_regularXor_translate (hm : 2 ^ 16 ≤ m) :
     rw [mul_pow, pow_succ m 2]
     exact Nat.mul_le_mul_left _ ((hs l hl).trans (Nat.pow_log_le_self _ (by omega)))
   have ht : b ^ (4 * m) < 2 ^ n := by
+    have hlt : m < 2 ^ (l + 1) := by nat_log
+    have he : (12 + (l + 1) * 2) * (4 * m) < m * (16 * l) := by nlinarith
     have hb : b ≤ 2 ^ (12 + (l + 1) * 2) := by
-      rw [pow_add, pow_mul]
-      exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self
-        (by decide : 1 < 2) m).le 2)
-    refine (Nat.pow_le_pow_left hb (4 * m)).trans_lt ?_
-    rw [← pow_mul]
-    apply Nat.pow_lt_pow_right (by decide)
-    change (12 + (l + 1) * 2) * (4 * m) < m * (16 * l)
-    nlinarith
+      unfold b
+      nat_log
+    exact (Nat.pow_le_pow_left hb _).trans_lt (by
+      rw [← pow_mul]
+      exact Nat.pow_lt_pow_right (by decide) he)
   obtain ⟨bad, hdens, hard⟩ :=
-    exists_small_exceptional_set_regularXor_separators hm hmn hn (b := b) le_rfl
+    exists_small_exceptional_set_regularXor_separators hm hn (b := b) le_rfl
   have good : ∃ p, p ∉ bad := by
     by_contra! h
     rw [show bad = univ from eq_univ_of_forall h, dens_univ, NNRat.cast_one] at hdens
     exact (inv_lt_one_of_one_lt₀ (one_lt_pow₀ (by norm_num : (1 : ℝ) < 2)
-      (show n ≠ 0 by omega))).not_ge hdens
+      (show n ≠ 0 by
+        unfold n
+        positivity))).not_ge hdens
   obtain ⟨⟨g, H⟩, hp⟩ := good
   obtain ⟨z, hz⟩ := exists_disjoint_regularXorSums g g H H ht
   refine ⟨g, H, z, ?_, hz, hard _ hp _ hp z⟩
