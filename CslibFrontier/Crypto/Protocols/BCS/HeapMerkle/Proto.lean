@@ -18,26 +18,21 @@ import CslibFrontier.Tactic.SuppCases
 
 Defines the BCS compilation of any `r`-round `PublicCoinIOP` with arbitrary per-round leaf counts
 `sizes : Fin r → ℕ` (no `sizes j = 2 ^ d` requirement) using the unpadded flat `2 * n` binary-heap
-Merkle tree from `CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Base`. Provides the native
-`HeapPublicCoinIOP` adapter, pure and two-channel ROM prover/verifier programs, completeness, exact
-and uniform verifier query costs, and straight-line trace extraction with consistency theorems.
-
-The adaptive two-channel ROM soundness and straight-line knowledge-soundness theorems (plus the
-closed odd-`n = 5` witness) live in `CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.ROM`, which
-re-exports this module.
+Merkle tree from `CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Base`. Provides pure and
+two-channel ROM prover/verifier programs, completeness, exact and uniform verifier query costs, and
+straight-line trace extraction with consistency theorems.
 
 ## Main definitions
 
-* `HeapBCSProof`, `HeapQueriesInRange`, `HeapPublicCoinIOP`: proof alias, query-range predicate,
-  and native unpadded IOP with `toPublicCoinIOP` / `ofPublicCoinIOP` adapters.
-* `heapOracleLeaves`, `heapBcsProveRounds`, `heapBcsProve`, `heapBcsVerify`: pure heap-BCS prover
-  and verifier.
-* `heapBcsProveRoundsProg`, `heapBcsProveROM`, `heapBcsVerifyOpeningsProg`, `heapBcsVerifyROM`,
-  `heapBcsHonestROMGame`: two-channel ROM programs and honest experiment.
+* `HeapBCSProof`, `HeapQueriesInRange`: proof alias and query-range predicate for arbitrary
+  per-round leaf counts `sizes : Fin r → ℕ`.
+* `heapBcsProve`, `heapBcsVerify`: pure heap-BCS prover and verifier.
+* `heapBcsProveROM`, `heapBcsVerifyOpeningsProg`, `heapBcsVerifyROM`, `heapBcsHonestROMGame`:
+  two-channel ROM programs and honest experiment.
 * `heapBcsQueryDepthSum`, `heapBcsMTCost`, `heapBcsFSCost`: exact depth sum, Merkle query cost, and
   Fiat–Shamir query cost.
-* `heapBcsExtractTable`, `heapBcsExtractOracles`, `heapBcsExtractWitness`,
-  `heapBcsExtractTranscript`: straight-line trace extractors for arbitrary per-round heap sizes.
+* `heapBcsExtractTable`, `heapBcsExtractOracles`: straight-line trace extractors for arbitrary
+  per-round heap sizes.
 
 ## Main results
 
@@ -67,7 +62,7 @@ namespace Cslib.Crypto.Protocols.BCS.HeapMerkle
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.Probability Cslib.OracleComp
 open Turing.MultiTapeTM
 
-/-! ### 1. Proof type, unpadded IOP adapter, pure protocol, and completeness -/
+/-! ### 1. Proof type, pure protocol, and completeness -/
 
 /-- Heap-BCS proof: `r` round roots and a list of variable-depth `MerkleOpening`s. -/
 abbrev HeapBCSProof (r : ℕ) (Sym : Type) : Type := BCSProof r Sym
@@ -77,59 +72,21 @@ abbrev HeapBCSProof (r : ℕ) (Sym : Type) : Type := BCSProof r Sym
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ) : Prop :=
   ∀ x chals j idx, (j, idx) ∈ iop.queries x chals → idx.val < sizes j
 
-/-- Native `r`-round public-coin IOP with per-round table sizes `sizes : Fin r → ℕ`. -/
-structure HeapPublicCoinIOP (r : ℕ) (sizes : Fin r → ℕ) (Stmt Wit Sym Chal : Type) where
-  /-- Round-`j` prover returning an exact-size table `Fin (sizes j) → Sym`. -/
-  proveRound : (j : Fin r) → Stmt → Wit → (Fin j.val → Chal) → (Fin (sizes j) → Sym)
-  /-- Verifier query list of dependent `(round, index)` pairs. -/
-  queries : Stmt → (Fin r → Chal) → List (Σ j : Fin r, Fin (sizes j))
-  /-- Verifier decision predicate on the queried symbols. -/
-  decide : Stmt → (Fin r → Chal) → List Sym → Bool
-
-/-- Embed a native `HeapPublicCoinIOP` into a padded `PublicCoinIOP r d` when `sizes j ≤ 2 ^ d`. -/
-@[expose] def HeapPublicCoinIOP.toPublicCoinIOP {r d : ℕ} {sizes : Fin r → ℕ}
-    {Stmt Wit Sym Chal : Type} (hiop : HeapPublicCoinIOP r sizes Stmt Wit Sym Chal)
-    (hsz : ∀ j, sizes j ≤ 2 ^ d) (defaultSym : Sym) : PublicCoinIOP r d Stmt Wit Sym Chal where
-  proveRound j x w cs i :=
-    if h : i.val < sizes j then hiop.proveRound j x w cs ⟨i.val, h⟩ else defaultSym
-  queries x cs := (hiop.queries x cs).map fun ⟨j, i⟩ => (j, ⟨i.val, i.isLt.trans_le (hsz j)⟩)
-  decide := hiop.decide
-
-/-- Queries of `HeapPublicCoinIOP.toPublicCoinIOP` always lie in `[0, sizes j)`. -/
-theorem HeapPublicCoinIOP.toPublicCoinIOP_inRange {r d : ℕ} {sizes : Fin r → ℕ}
-    {Stmt Wit Sym Chal : Type} (hiop : HeapPublicCoinIOP r sizes Stmt Wit Sym Chal)
-    (hsz : ∀ j, sizes j ≤ 2 ^ d) (defaultSym : Sym) :
-    HeapQueriesInRange (hiop.toPublicCoinIOP hsz defaultSym) sizes := by
-  intro x cs j idx hmem
-  obtain ⟨⟨j', i'⟩, -, heq⟩ := List.mem_map.mp hmem
-  cases heq
-  exact i'.isLt
-
-/-- Restrict a padded `PublicCoinIOP r d` to a `HeapPublicCoinIOP` of positive sizes `≤ 2 ^ d`. -/
-@[expose] def HeapPublicCoinIOP.ofPublicCoinIOP {r d : ℕ} {sizes : Fin r → ℕ}
-    {Stmt Wit Sym Chal : Type} (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (hpos : ∀ j, 0 < sizes j) (hsz : ∀ j, sizes j ≤ 2 ^ d) :
-    HeapPublicCoinIOP r sizes Stmt Wit Sym Chal where
-  proveRound j x w cs i := iop.proveRound j x w cs ⟨i.val, i.isLt.trans_le (hsz j)⟩
-  queries x cs := (iop.queries x cs).map fun (j, i) =>
-    ⟨j, if h : i.val < sizes j then ⟨i.val, h⟩ else ⟨0, hpos j⟩⟩
-  decide := iop.decide
-
 section PureProtocol
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
 /-- Encode an `OracleTable d Sym` as a leaf function `ℕ → List Bool` for `heapMerkleRoot`. -/
-@[expose] def heapOracleLeaves (encSym : Sym → List Bool) (π : OracleTable d Sym) (i : ℕ) :
+private def heapOracleLeaves (encSym : Sym → List Bool) (π : OracleTable d Sym) (i : ℕ) :
     List Bool := if hi : i < 2 ^ d then encSym (π ⟨i, hi⟩) else []
 
 /-- Evaluating `heapOracleLeaves` at any `idx : Fin (2 ^ d)` returns `encSym (π idx)`. -/
-@[simp] theorem heapOracleLeaves_val (encSym : Sym → List Bool) (π : OracleTable d Sym)
+private theorem heapOracleLeaves_val (encSym : Sym → List Bool) (π : OracleTable d Sym)
     (idx : Fin (2 ^ d)) : heapOracleLeaves encSym π idx.val = encSym (π idx) := by
   simp only [heapOracleLeaves, idx.isLt, ↓reduceDIte, Fin.eta]
 
 /-- Pure `m`-round commit-and-challenge loop for `heapBcsProve`. -/
-@[expose] def heapBcsProveRounds (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
+private def heapBcsProveRounds (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (H : List Bool → List Bool → List Bool) (key : List Bool) (encSym : Sym → List Bool)
     (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (w : Wit) : (m : ℕ) → m ≤ r →
       (Fin m → OracleTable d Sym) × (Fin m → List Bool) × (Fin m → Chal)
@@ -143,7 +100,7 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
     (Fin.snoc tables π, roots', Fin.snoc chals (hFS x (List.ofFn roots')))
 
 /-- Pure honest BCS prover over unpadded `2 * n` binary-heap Merkle trees. -/
-@[expose] def heapBcsProve (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
+def heapBcsProve (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (H : List Bool → List Bool → List Bool) (key : List Bool) (encSym : Sym → List Bool)
     (hFS : Stmt → List (List Bool) → Chal) (x : Stmt) (w : Wit) : HeapBCSProof r Sym :=
   let (tables, roots, chals) := heapBcsProveRounds iop sizes H key encSym hFS x w r le_rfl
@@ -263,7 +220,7 @@ section ROMProtocol
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
 /-- Two-channel ROM round loop for `heapBcsProveROM`. -/
-@[expose] def heapBcsProveRoundsProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
+private def heapBcsProveRoundsProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (encSym : Sym → List Bool) (x : Stmt) (w : Wit) : (m : ℕ) → m ≤ r →
       OracleComp (BCSROMSpec Stmt Chal)
         ((Fin m → OracleTable d Sym) × (Fin m → List Bool) × (Fin m → Chal))
@@ -280,7 +237,7 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
     return (Fin.snoc tables π, roots', Fin.snoc chals c)
 
 /-- Honest heap-BCS prover in the two-channel random-oracle model. -/
-@[expose] def heapBcsProveROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
+def heapBcsProveROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ)
     (encSym : Sym → List Bool) (x : Stmt) (w : Wit) :
     OracleComp (BCSROMSpec Stmt Chal) (HeapBCSProof r Sym) := do
   let (tables, roots, chals) ← heapBcsProveRoundsProg iop sizes encSym x w r le_rfl
@@ -543,20 +500,6 @@ in Merkle trace `trMT`, defaulting to `defaultSym` outside `[0, n)` or on unquer
     Fin r → OracleTable d Sym :=
   fun j => heapBcsExtractTable decSym defaultSym trMT d (sizes j) (roots j)
 
-/-- Straight-line heap-BCS witness extractor applying `iopExtract` to `heapBcsExtractOracles`. -/
-@[expose] def heapBcsExtractWitness (sizes : Fin r → ℕ)
-    (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
-    (decSym : List Bool → Sym) (defaultSym : Sym)
-    (trMT : List (List Bool × List Bool)) (x : Stmt) (roots : Fin r → List Bool) : Wit :=
-  iopExtract x (heapBcsExtractOracles sizes decSym defaultSym trMT d roots)
-
-/-- Extract a partial IOP transcript from root and challenge prefixes with per-round `sizes`. -/
-@[expose] def heapBcsExtractTranscript (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
-    (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool))
-    (rts : List (List Bool)) (chals : List Chal) : List (OracleTable d Sym × Chal) :=
-  (rts.zip chals).mapIdx fun i (rt, c) =>
-    (heapBcsExtractTable decSym defaultSym trMT d (if hi : i < r then sizes ⟨i, hi⟩ else 1) rt, c)
-
 /-- On a collision-free trace, `heapBcsExtractTable` agrees with every accepted queried opening. -/
 theorem heapBcsExtractTable_eq_of_heapMerkleVerify {H : List Bool → List Bool → List Bool}
     {key : List Bool} {encSym : Sym → List Bool} {decSym : List Bool → Sym}
@@ -570,76 +513,9 @@ theorem heapBcsExtractTable_eq_of_heapMerkleVerify {H : List Bool → List Bool 
   simp only [heapBcsExtractTable, hlt, ↓reduceIte,
     heapExtractLeafFromTrace_eq_some_of_heapMerkleVerify hfree hpath hver, hdec val]
 
-/-- Prepending a non-colliding, non-root digest leaves `heapBcsExtractTable` unchanged. -/
-theorem heapBcsExtractTable_cons_of_ne (decSym : List Bool → Sym) (defaultSym : Sym)
-    (trMT : List (List Bool × List Bool)) (q : List Bool) {ans rt : List Bool} (d n : ℕ)
-    (hrt : ans ≠ rt) (hch : ∀ p ∈ trMT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
-    heapBcsExtractTable decSym defaultSym ((q, ans) :: trMT) d n rt =
-      heapBcsExtractTable decSym defaultSym trMT d n rt := by
-  funext idx
-  simp only [heapBcsExtractTable,
-    heapExtractLeafFromTrace_cons_of_ne trMT q n idx.val hrt hch]
-
-/-- Prepending a fresh digest avoiding every root in `rts` preserves `heapBcsExtractTranscript`. -/
-theorem heapBcsExtractTranscript_cons_of_ne (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
-    (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool)) (q : List Bool)
-    {ans : List Bool} {rts : List (List Bool)} (chals : List Chal)
-    (hrts : ∀ rt ∈ rts, ans ≠ rt)
-    (hch : ∀ p ∈ trMT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
-    heapBcsExtractTranscript sizes decSym defaultSym d ((q, ans) :: trMT) rts chals =
-      heapBcsExtractTranscript sizes decSym defaultSym d trMT rts chals := by
-  refine List.ext_getElem (by simp only [heapBcsExtractTranscript, List.length_mapIdx])
-    fun i hi₁ _ => ?_
-  simp only [heapBcsExtractTranscript, List.getElem_mapIdx, List.getElem_zip]
-  have hmem : rts[i]'(by
-      simp only [heapBcsExtractTranscript, List.length_mapIdx, List.length_zip] at hi₁
-      omega) ∈ rts := List.getElem_mem _
-  rw [heapBcsExtractTable_cons_of_ne decSym defaultSym trMT q d _ (hrts _ hmem) hch]
-
-/-- Appending one round `(rt, c)` at index `rts.length < r` extends `heapBcsExtractTranscript`. -/
-theorem heapBcsExtractTranscript_append_singleton (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
-    (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool))
-    {rts : List (List Bool)} {chals : List Chal} (hlen : rts.length = chals.length)
-    (hlt : rts.length < r) (rt : List Bool) (c : Chal) :
-    heapBcsExtractTranscript sizes decSym defaultSym d trMT (rts ++ [rt]) (chals ++ [c]) =
-      heapBcsExtractTranscript sizes decSym defaultSym d trMT rts chals ++
-        [(heapBcsExtractTable decSym defaultSym trMT d (sizes ⟨rts.length, hlt⟩) rt, c)] := by
-  have hzlen : (rts.zip chals).length = rts.length := by
-    rw [List.length_zip, ← hlen, Nat.min_self]
-  refine List.ext_getElem ?_ fun i hi₁ _ => ?_
-  · simp only [heapBcsExtractTranscript, List.length_mapIdx, List.length_append, List.length_zip,
-      List.length_singleton, ← hlen, Nat.min_self]
-  · simp only [heapBcsExtractTranscript, List.length_mapIdx, List.length_zip, List.length_append,
-      List.length_singleton, ← hlen, Nat.min_self] at hi₁
-    by_cases hi : i < rts.length
-    · simp only [heapBcsExtractTranscript, List.getElem_mapIdx, List.getElem_zip,
-        List.getElem_append_left hi, List.getElem_append_left (hlen ▸ hi)]
-      rw [List.getElem_append_left (by
-        rw [List.length_mapIdx, hzlen]
-        exact hi)]
-      simp only [List.getElem_mapIdx, List.getElem_zip]
-    · obtain rfl : i = rts.length := by omega
-      simp only [heapBcsExtractTranscript, List.getElem_mapIdx, List.getElem_zip, hlt, ↓reduceDIte]
-      rw [List.getElem_append_right (le_refl rts.length), List.getElem_append_right hlen.ge,
-        List.getElem_append_right (by rw [List.length_mapIdx, hzlen])]
-      simp only [List.getElem_singleton]
-
-/-- Full-length `heapBcsExtractTranscript` equals `List.ofFn` of `heapBcsExtractOracles`. -/
-theorem heapBcsExtractTranscript_ofFn (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
-    (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool))
-    (roots : Fin r → List Bool) (chals : Fin r → Chal) :
-    heapBcsExtractTranscript sizes decSym defaultSym d trMT (List.ofFn roots) (List.ofFn chals) =
-      List.ofFn fun j : Fin r =>
-        (heapBcsExtractOracles sizes decSym defaultSym trMT d roots j, chals j) := by
-  refine List.ext_getElem (by simp only [heapBcsExtractTranscript, List.length_mapIdx,
-      List.length_zip, List.length_ofFn, Nat.min_self]) fun i _ hi => ?_
-  simp only [List.length_ofFn] at hi
-  simp only [heapBcsExtractTranscript, heapBcsExtractOracles, List.getElem_mapIdx,
-    List.getElem_zip, List.getElem_ofFn, hi, ↓reduceDIte]
-
 /-- If all opened paths verify and are recorded in a collision-free trace `trMT`, then `iopVerify`
 accepts `heapBcsExtractOracles`. -/
-theorem iopVerify_heapBcsExtractOracles_of_openings {H : List Bool → List Bool → List Bool}
+private theorem iopVerify_heapBcsExtractOracles_of_openings {H : List Bool → List Bool → List Bool}
     {key : List Bool} {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {sizes : Fin r → ℕ}
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
