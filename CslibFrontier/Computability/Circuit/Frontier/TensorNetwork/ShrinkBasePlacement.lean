@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTagScan
+public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTagScan
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.Nat.Log
 
@@ -90,7 +91,6 @@ theorem exists_base_placement_at {k : ℕ} (hk : 2 * d * ((d + 1) + (d + 1) ^ 2)
           ∀ v i a b, t v + localShift shift v a ≠ incidenceShift base shift (v,i) +
             t ((incidences base).neighbor v i) +
               localShift shift ((incidences base).neighbor v i) b := by
-  classical
   let G := incidences base
   have nl := incidences_loopless base h
   have hcard : Fintype.card (Fin d ⊕ Fin d) = 2 * d := by simp [two_mul]
