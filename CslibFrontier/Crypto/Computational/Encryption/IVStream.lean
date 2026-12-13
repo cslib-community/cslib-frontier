@@ -113,6 +113,7 @@ noncomputable def ivStreamEncrypt (keystream : ℕ → List Bool → List Bool �
 
 /-- Stream decryption: accept an `n`-bit initial value followed by whole blocks, and XOR the blocks
 with the keystream from that initial value. -/
+@[expose]
 def ivStreamDecrypt (keystream : ℕ → List Bool → List Bool → ℕ → List Bool) (n : ℕ)
     (k ct : List Bool) : Option (List Bool) :=
   ivModeDecrypt (fun n k iv body => List.zipWith xor (keystream n k iv (body.length / n)) body)

@@ -179,7 +179,7 @@ theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.LeakagePPT)
           adv true κ).eval := by
   let LH : ℕ → List Bool → ℕ := fun κ aux => max (LR κ aux) (LI κ aux)
   let Z' := absorbAdversary C A Z
-  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool :=
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool :=
     fun p => (Z' p.1 p.2).lowerWith pkeExecWire (LH p.1 p.2)
   have hreal : Computational.sampled (exec (pkeProtocol E) A C Z) draw κ =
       hybridWordGame E C draw clk machine 0 κ := by

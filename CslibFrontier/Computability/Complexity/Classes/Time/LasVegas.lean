@@ -107,7 +107,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
     (fun w => V (a, w)) <$> BitString.sampleList (p.eval (enc a).length)
   have hsv : IsPPTOn enc (encSilentOption encBool) sv := IsPPTOn.of_seeded
     ((ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc)) hV
-  let body (pair : α × Option Bool) : WordOracleComp Empty (List Bool) :=
+  let body (pair : α × Option Bool) : FunctionOracleComp Empty (List Bool) :=
     if decide (pair.2 = none) then
       (fun v => encode (pair.1, v)) <$> ProbOracleComp.sample (sv pair.1)
     else pure []

@@ -63,7 +63,7 @@ oracle prefix `σ`. A finite list `b` of decisions determines the subtree of the
 the subtree obtained by also forcing `e` to diverge is infinite; it records `true` if so and `false`
 otherwise, and each stage's tree stays infinite. This question is `Π⁰₁`: its failure, some length at
 which none of the listed strings (`Cslib.BitString.enumList`) is a node, is r.e.
-(`ComputablePred.rePred_exists`). So `∅'` answers it
+(`Cslib.ForMathlib.ComputablePred.rePred_exists`). So `∅'` answers it
 (`Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`), and the whole sequence of
 decisions is computable from `∅'`. The stage trees decrease, so by compactness of Cantor space some
 `x` is a path of all of them. If stage `e` recorded `true`, no prefix of `x` makes `e` converge, so
@@ -319,7 +319,7 @@ private theorem computablePred_node (hT : ComputablePred (· ∈ T)) :
   open _root_.Primrec in
   have hdiv : PrimrecPred fun x : (List Bool × List Bool) × ℕ => conv x.2 x.1.2 = false :=
     PrimrecRel.comp _root_.Primrec.eq (primrec_conv.comp snd (snd.comp fst)) (const false)
-  refine ((hT.comp Computable.snd).and <| ComputablePred.forall_lt
+  refine (Cslib.ForMathlib.ComputablePred.and (hT.comp Computable.snd) <| ComputablePred.forall_lt
     (p := fun q i => q.1[i]? = some true → conv i q.2 = false)
     (hforced.computablePred.imp hdiv.computablePred)
     (Computable.list_length.comp Computable.fst)).of_eq fun q => and_congr_right fun _ => ?_
@@ -336,7 +336,7 @@ private theorem exists_primrec_infinite_iff (hT : ComputablePred (· ∈ T)) :
       (Computable.fst.comp Computable.fst) (Computable.const [true])).pair Computable.snd
   have hre : REPred fun b : List Bool =>
       ∃ k, ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ :=
-    ComputablePred.rePred_exists (p := fun b k =>
+    Cslib.ForMathlib.ComputablePred.rePred_exists (p := fun b k =>
       ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ)
       (ComputablePred.exists_mem_list hnode
         (Cslib.BitString.primrec_enumList.to_comp.comp Computable.snd)).not

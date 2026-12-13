@@ -172,7 +172,8 @@ private theorem permanent_ports (A : Matrix (Fin d) (Fin d) R) (e f : Fin d × F
     · fin_cases i <;> simp [M, Q, P, extend, links, Function.swap]
     · fin_cases i <;> fin_cases j <;>
         simp [M, Q, P, extend, f.1.castSucc_ne_last.symm, f.2.castSucc_ne_last.symm]
-  rw [h, permanent_submatrix_equiv, permanent_extend, zero_mul, single_zero, add_zero,
+  rw [h, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv, permanent_extend, zero_mul,
+    single_zero, add_zero,
     permanent_extend, one_mul, extend_add_single, permanent_extend, one_mul]
 
 /-- The three-vertex gadget adds two unit edges and contributes an additional `2 * t` times

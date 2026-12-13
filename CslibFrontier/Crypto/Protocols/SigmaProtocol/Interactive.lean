@@ -94,8 +94,8 @@ rewinding extractor, built for indexed families in
 ## Main results
 
 * `SigmaProtocol.eval_toInteractiveReduction_run`,
-  `SigmaProtocol.map_fst_eval_toInteractiveReduction_run`: the plain-model execution and transcript
-  laws of `P.toInteractiveReduction`.
+  `SigmaProtocol.map_transcript_eval_toInteractiveReduction_run`: the plain-model execution and
+  transcript laws of `P.toInteractiveReduction`.
 * `SigmaProtocol.Complete.toInteractiveReduction`: completeness transfer.
 * `SigmaProtocol.SpecialSoundness.rbrSound`, `SigmaProtocol.SpecialSoundness.sound`,
   `SigmaProtocol.SpecialSoundness.succWithin_soundGame`: round-by-round, plain-model, and concrete
@@ -261,18 +261,18 @@ theorem eval_toInteractiveReduction_run
     (hcommit : P.CommitRealizedBy sampleCommit) (y : Y) (x : X) :
     World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x) =
       (P.conversation x y).map fun (t, c, z) =>
-        (P.transcriptOfConversation (t, c, z),
-          if P.verify y t c z then some () else none, ((), ())) := by
+        ⟨P.transcriptOfConversation (t, c, z),
+          if P.verify y t c z then some () else none, ((), ())⟩ := by
   rw [Interactive.Reduction.run, toInteractiveReduction, World.plain_eval_execute,
     P.plainLaw_toInteractiveProver_runStrategy hcommit y x, PMF.map_comp]
   rfl
 
 /-- The transcript marginal of an honest plain-model run of `P.toInteractiveReduction` is
 `(P.conversation x y).map P.transcriptOfConversation`. -/
-theorem map_fst_eval_toInteractiveReduction_run
+theorem map_transcript_eval_toInteractiveReduction_run
     {sampleCommit : X → Y → ProbComp (T × P.State)}
     (hcommit : P.CommitRealizedBy sampleCommit) (y : Y) (x : X) :
-    (World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map Prod.fst =
+    (World.plain.eval ((P.toInteractiveReduction sampleCommit).run y x)).map Execution.transcript =
       (P.conversation x y).map P.transcriptOfConversation := by
   rw [P.eval_toInteractiveReduction_run hcommit y x, PMF.map_comp]
   rfl
@@ -443,7 +443,7 @@ theorem SpecialHVZK.hvzk {R : X → Y → Prop} {simulate : Y → C → PMF (T �
     (P.toInteractiveReduction sampleCommit).HVZK (Function.swap R)
       (P.interactiveSim simComp) ε := by
   intro y x hyx
-  rw [P.map_fst_eval_toInteractiveReduction_run hcommit y x, h.conversation_eq hyx,
+  rw [P.map_transcript_eval_toInteractiveReduction_run hcommit y x, h.conversation_eq hyx,
     P.eval_interactiveSim simComp y]
   simp only [pmf_norm, transcriptOfConversation, interactiveTranscript]
   exact CloseTo.bind_right (PMF.uniformOfFintype C) fun c _ =>

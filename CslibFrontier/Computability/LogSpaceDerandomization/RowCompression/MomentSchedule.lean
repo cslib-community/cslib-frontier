@@ -7,7 +7,9 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Floors
+public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -20,54 +22,41 @@ it supplies no monotonicity of compression outputs or events.
 -/
 
 public section
-open Finset
-open scoped BigOperators
 
 namespace Cslib.RowCompression
+
 open Finset
 open scoped BigOperators
 
-open Classical in
 /-- Capacity exponent 64 absorbs the inverse floor and fourth powers of mean growth
 with slope seven, leaving at least fourth powers of 1/64 decay. -/
 lemma mean_schedule_term {η M ε : ℝ} (hη : 0 < η) (hM : 0 ≤ M) (d : ℕ) :
     ((2 + 256 * M / (η * (1 / 1024) ^ d)) / (2 : ℝ) ^ (64 * d)) * (ε * 128 ^ d) ^ 4 ≤
       (2 + 256 * M / η) * ε ^ 4 * ((1 / 64 : ℝ) ^ d) ^ 4 := by
+  have h1 : (((2 : ℝ) ^ 36)⁻¹) ^ d ≤ (((2 : ℝ) ^ 24)⁻¹) ^ d :=
+    pow_le_pow_left₀ (by positivity) (by norm_num) d
+  have h2 : (((2 : ℝ) ^ 26)⁻¹) ^ d ≤ (((2 : ℝ) ^ 24)⁻¹) ^ d :=
+    pow_le_pow_left₀ (by positivity) (by norm_num) d
   have hid : ((2 + 256 * M / (η * (1 / 1024) ^ d)) / (2 : ℝ) ^ (64 * d)) * (ε * 128 ^ d) ^ 4 =
-      ε ^ 4 * (2 * ((1 / 68719476736 : ℝ) ^ d) + (256 * M / η) * (1 / 67108864 : ℝ) ^ d) := by
-    rw [mul_pow, pow_mul, ← pow_mul 128, Nat.mul_comm d 4, pow_mul 128]
-    norm_num only [show (2 : ℝ) ^ 64 = 18446744073709551616 by norm_num,
-      show (128 : ℝ) ^ 4 = 268435456 by norm_num]
-    simp only [div_pow, one_pow]
-    field_simp
-    calc
-      _ = η * ε ^ 4 * (67108864 : ℝ) ^ d * ((268435456 : ℝ) ^ d * (68719476736 : ℝ) ^ d) * 2 +
-          M * ε ^ 4 * (68719476736 : ℝ) ^ d *
-            ((1024 : ℝ) ^ d * (67108864 : ℝ) ^ d * (268435456 : ℝ) ^ d) * 256 := by ring
-      _ = _ := by
-        norm_num [← mul_pow]
-        ring
-  rw [hid, ← pow_mul (1 / 64 : ℝ), Nat.mul_comm d 4, pow_mul (1 / 64 : ℝ)]
-  norm_num only [show (1 / 64 : ℝ) ^ 4 = 1 / 16777216 by norm_num]
-  have h1 : (1 / 68719476736 : ℝ) ^ d ≤ (1 / 16777216 : ℝ) ^ d :=
-    pow_le_pow_left₀ (by norm_num) (by norm_num) d
-  have h2 : (1 / 67108864 : ℝ) ^ d ≤ (1 / 16777216 : ℝ) ^ d :=
-    pow_le_pow_left₀ (by norm_num) (by norm_num) d
-  exact (mul_le_mul_of_nonneg_left
-    (add_le_add (mul_le_mul_of_nonneg_left h1 (by norm_num : (0 : ℝ) ≤ 2))
-      (mul_le_mul_of_nonneg_left h2 (show 0 ≤ 256 * M / η by positivity)))
-    (show 0 ≤ ε ^ 4 by positivity)).trans_eq (by ring)
-open Classical in
+      ε ^ 4 * (2 * (((2 : ℝ) ^ 36)⁻¹) ^ d + (256 * M / η) * (((2 : ℝ) ^ 26)⁻¹) ^ d) := by
+    rw [mul_pow, pow_right_comm (128 : ℝ), pow_mul (2 : ℝ),
+      show ((2 : ℝ) ^ 36)⁻¹ = (128 : ℝ) ^ 4 / (2 : ℝ) ^ 64 by norm_num,
+      show ((2 : ℝ) ^ 26)⁻¹ = (128 : ℝ) ^ 4 / ((2 : ℝ) ^ 64 * (1 / 1024)) by norm_num,
+      div_pow (128 ^ 4 : ℝ), div_pow (128 ^ 4 : ℝ), mul_pow (2 ^ 64 : ℝ)]
+    ring
+  rw [hid, pow_right_comm (1 / 64 : ℝ),
+    show ((1 / 64 : ℝ) ^ 4) = ((2 : ℝ) ^ 24)⁻¹ by norm_num]
+  calc _ ≤ ε ^ 4 * (2 * (((2 : ℝ) ^ 24)⁻¹) ^ d + (256 * M / η) * (((2 : ℝ) ^ 24)⁻¹) ^ d) := by
+        gcongr
+    _ = _ := by ring
+
 /-- A slope-one prefix mean envelope pays for the actual factor-28 tail propagation.
 This deliberately coarse estimate has no horizon or row-width factor. -/
 lemma mean_tail_growth {ε : ℝ} (hε : 0 ≤ ε) (m j : ℕ) (hj : j < m)
     (e : ℕ → ℝ) (he : ∀ i, j ≤ i → i < m → e i ≤ ε * 2 ^ dyadicSlack m i) :
     ∑ i ∈ Ico j m, (28 : ℝ) ^ (m - i) * e i ≤ ε * 128 ^ dyadicSlack m j := by
   let d := dyadicSlack m j
-  have hrem : m - j ≤ d := by
-    have hcount : m - j = m - (j + 1) + 1 := by omega
-    rw [hcount]
-    exact Nat.lt_two_pow_self
+  have hrem : m - j ≤ d := sub_le_dyadicSlack m j
   have hd : (m - j : ℕ) ≤ 2 ^ d := hrem.trans Nat.lt_two_pow_self.le
   have ht (i : ℕ) (hi : i ∈ Ico j m) : (28 : ℝ) ^ (m - i) * e i ≤ ε * 64 ^ d := by
     obtain ⟨hji, him⟩ := mem_Ico.mp hi
@@ -90,7 +79,6 @@ lemma mean_tail_growth {ε : ℝ} (hε : 0 ≤ ε) (m j : ℕ) (hj : j < m)
       rw [mul_left_comm, ← mul_pow]
       norm_num
 
-open Classical in
 /-- The concrete floor/capacity/mean schedule supplies a summable fourth-moment budget,
 with no convergence premise or configurable floor framework. -/
 lemma mean_schedule_budget {η M ε : ℝ} (hη : 0 < η) (hM : 0 ≤ M)
@@ -100,28 +88,16 @@ lemma mean_schedule_budget {η M ε : ℝ} (hη : 0 < η) (hM : 0 ≤ M)
       (2 + 256 * M / η) * ε ^ 4 * ((1 / 64 : ℝ) ^ dyadicSlack m j) ^ 4 :=
   mean_schedule_term hη hM _
 
-end Cslib.RowCompression
-namespace Cslib.RowCompression
-open Finset
-open scoped BigOperators
-open Classical in
 /-- The actual false-first-overflow charge is summable with slope-one prefix budgets. -/
 lemma false_schedule_identity (η ε : ℝ) (d : ℕ) :
     (ε * 2 ^ d) ^ 4 / ((2 : ℝ) ^ (64 * d) * (η * (1 / 1024) ^ d) ^ 4) =
       ε ^ 4 / η ^ 4 * (1 / 1048576 : ℝ) ^ d := by
-  rw [mul_pow, mul_pow, show (2 : ℝ) ^ (64 * d) = ((2 : ℝ) ^ 64) ^ d by rw [pow_mul],
-    show ((2 : ℝ) ^ d) ^ 4 = ((2 : ℝ) ^ 4) ^ d by rw [←pow_mul, Nat.mul_comm, pow_mul],
-    show (((1 / 1024 : ℝ) ^ d) ^ 4) = ((1 / 1024 : ℝ) ^ 4) ^ d by rw [←pow_mul, Nat.mul_comm,
-      pow_mul]]
-  norm_num only [show (2 : ℝ) ^ 64 = 18446744073709551616 by norm_num,
-    show (2 : ℝ) ^ 4 = 16 by norm_num, show (1 / 1024 : ℝ) ^ 4 = 1 / 1099511627776 by norm_num]
-  simp only [div_pow, one_pow]
-  field_simp
-  calc
-    _ = ε ^ 4 * η⁻¹ ^ 4 * ((16 : ℝ) ^ d * (1048576 : ℝ) ^ d * (1099511627776 : ℝ) ^ d) := by ring
-    _ = _ := by norm_num [←mul_pow]; ring
+  rw [mul_pow, mul_pow, pow_right_comm (2 : ℝ), pow_right_comm (1 / 1024 : ℝ), pow_mul (2 : ℝ),
+    mul_left_comm (((2 : ℝ) ^ 64) ^ d), ← mul_pow,
+    show (2 : ℝ) ^ 64 * (1 / 1024) ^ 4 = (2 : ℝ) ^ 24 by norm_num,
+    show (1 / 1048576 : ℝ) = (2 : ℝ) ^ 4 / (2 : ℝ) ^ 24 by norm_num, div_pow]
+  ring
 
-open Classical in
 lemma false_schedule_sum {η ε R K : ℝ} (hη : 0 < η) (hK : 0 ≤ K) (m : ℕ) :
     ∑ i ∈ range m, (64 * K * R ^ 4 / ((2 : ℝ) ^ (64 * dyadicSlack m i) * dyadicFloor η m i ^ 4)) *
       (ε * 2 ^ dyadicSlack m i) ^ 4 ≤ 64 * K * R ^ 4 / η ^ 4 * ε ^ 4 / 63 := by
@@ -145,7 +121,6 @@ lemma false_schedule_sum {η ε R K : ℝ} (hη : 0 < η) (hK : 0 ≤ K) (m : �
         pow_le_pow_left₀ (by norm_num) (by norm_num) _).trans hs) (by positivity)
     _ = _ := by ring
 
-open Classical in
 /-- The weighted preloss budget has no horizon factor. -/
 lemma pre_schedule_sum {η ε : ℝ} (hη : 0 ≤ η) (hε : 0 ≤ ε) (m : ℕ) :
     ∑ i ∈ range m, dyadicFloor η m i * (ε * 2 ^ dyadicSlack m i) ≤ η * ε / 511 := by
@@ -158,11 +133,7 @@ lemma pre_schedule_sum {η ε : ℝ} (hη : 0 ≤ η) (hε : 0 ≤ ε) (m : ℕ)
       sum_ring [dyadicFloor, show (1 / 512 : ℝ) = (1 / 1024) * 2 by norm_num, mul_pow]
     _ ≤ η * ε * (1 / 511) := mul_le_mul_of_nonneg_left hs (mul_nonneg hη hε)
     _ = _ := by ring
-end Cslib.RowCompression
-namespace Cslib.RowCompression
-open Finset
-open scoped BigOperators
-open Classical in
+
 /-- A larger actual capacity lowers the numerical false-event charge. No comparison
 between outputs of different compression schedules is used. -/
 lemma false_schedule_sum_capacity {η ε R K : ℝ} (hη : 0 < η) (hK : 0 ≤ K)
@@ -172,4 +143,5 @@ lemma false_schedule_sum_capacity {η ε R K : ℝ} (hη : 0 < η) (hK : 0 ≤ K
   refine (sum_le_sum fun i hi => ?_).trans (false_schedule_sum hη hK m)
   have hni : ((2 : ℝ) ^ (64 * dyadicSlack m i)) ≤ n i := mod_cast hn i (mem_range.mp hi)
   gcongr
+
 end Cslib.RowCompression

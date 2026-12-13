@@ -90,16 +90,16 @@ open scoped NNReal ENNReal
 
 /-- The verifier acceptance `Game` for a prover `P` interacting with `verifier n`. -/
 @[expose] noncomputable def soundnessGame {Operation : Type}
-    (verifier : ℕ → WordOracleComp Operation Bool) (P : Prover Operation) (n : ℕ) : Game :=
+    (verifier : ℕ → FunctionOracleComp Operation Bool) (P : Prover Operation) (n : ℕ) : Game :=
   (P.run (verifier n) P.init).map Prod.fst
 
 @[simp] theorem succProbability_soundnessGame {Operation : Type}
-    (verifier : ℕ → WordOracleComp Operation Bool) (P : Prover Operation) (n : ℕ) :
+    (verifier : ℕ → FunctionOracleComp Operation Bool) (P : Prover Operation) (n : ℕ) :
     Game.succProbability (soundnessGame verifier P n) = (acceptProb (verifier n) P).toNNReal := by
   simp only [Game.succProbability, soundnessGame, acceptProb]
 
 private theorem coe_le_toNNReal_acceptProb {Operation : Type}
-    {prog : WordOracleComp Operation Bool} {P : Prover Operation} {p : ℝ≥0}
+    {prog : FunctionOracleComp Operation Bool} {P : Prover Operation} {p : ℝ≥0}
     (hacc : (p : ℝ≥0∞) ≤ acceptProb prog P) :
     p ≤ (acceptProb prog P).toNNReal := by
   rw [acceptProb] at hacc ⊢
@@ -107,7 +107,7 @@ private theorem coe_le_toNNReal_acceptProb {Operation : Type}
 
 private theorem acceptProb_le_coe_of_succWithin {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
-    {verifier : ℕ → WordOracleComp Operation Bool} {c : ℕ → Resource → ℝ≥0}
+    {verifier : ℕ → FunctionOracleComp Operation Bool} {c : ℕ → Resource → ℝ≥0}
     (hsucc : Game.SuccWithin (soundnessGame verifier) Within c)
     {n : ℕ} {r : Resource} {P : Prover Operation} (hP : Within n r P) :
     acceptProb (verifier n) P ≤ (c n r : ℝ≥0∞) := by
@@ -123,7 +123,7 @@ theorem soundness_replicate_succWithin_of_initInvariant
     {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
     {WithinSingle : ℕ → Resource → Prover Operation → Prop}
-    {verifier : ℕ → WordOracleComp Operation Bool}
+    {verifier : ℕ → FunctionOracleComp Operation Bool}
     (k : ℕ → ℕ) {c : ℕ → Resource → ℝ≥0}
     (hInit : ∀ n r (P : Prover Operation) st, WithinSingle n r P →
       (true, st) ∈ (P.run (verifier n) P.init).support →
@@ -150,7 +150,7 @@ satisfies `Game.SuccWithin` with bound `(c n) ^ (k n)` over arbitrary `{Within}`
 theorem soundness_replicate_succWithin
     {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
-    {verifier : ℕ → WordOracleComp Operation Bool}
+    {verifier : ℕ → FunctionOracleComp Operation Bool}
     (k : ℕ → ℕ) {c : ℕ → ℝ≥0}
     (hSingle : ∀ n (P : Prover Operation), acceptProb (verifier n) P ≤ c n) :
     Game.SuccWithin
@@ -165,7 +165,7 @@ negligible resource schedule `fun n => ε n (r n)` yields negligible acceptance 
 any admissible prover family `P`. -/
 theorem succWithin_acceptProb_negligible {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
-    {verifier : ℕ → WordOracleComp Operation Bool} {ε : ℕ → Resource → ℝ≥0}
+    {verifier : ℕ → FunctionOracleComp Operation Bool} {ε : ℕ → Resource → ℝ≥0}
     (P : ℕ → Prover Operation) (r : ℕ → Resource) (hr : ∀ n, Within n (r n) (P n))
     (hsucc : Game.SuccWithin (soundnessGame verifier) Within ε)
     (hε : Negligible fun n => ε n (r n)) :
@@ -226,7 +226,7 @@ theorem gmwSeqView_indistinguishableWithin_of_reduction_within
     {WithinPRG : ℕ → TargetResource → (List Bool → ProbComp Bool) → Prop}
     {mapRes : ℕ → Resource → TargetResource}
     (generator : List Bool → List Bool) (length : ℕ → ℕ) (f : α → CNF ℕ) (k : ℕ → ℕ)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, x, aux) => Vstar n x aux))
     {a : ℕ → α} {w z z' : ℕ → List Bool} (hw_sat : ∀ n, ThreeSAT.verifier (f (a n), w n) = true)
     {δ : ℕ → TargetResource → ℝ≥0}
@@ -271,7 +271,7 @@ end GMW
 the acceptance probability of `k`-fold sequential repetition `(fun bs => bs.all id) <$>
 OracleComp.replicate k verifier` equals `(acceptProb verifier P) ^ k` identically. -/
 theorem acceptProb_replicate_all_eq_pow_of_reset {Operation : Type}
-    {verifier : WordOracleComp Operation Bool} (P : Prover Operation)
+    {verifier : FunctionOracleComp Operation Bool} (P : Prover Operation)
     (hreset : ∀ st', (true, st') ∈ (P.run verifier P.init).support → st' = P.init)
     (k : ℕ) :
     acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier) P =
@@ -302,7 +302,7 @@ theorem acceptProb_replicate_all_eq_pow_of_reset {Operation : Type}
 
 private theorem not_soundnessGame_succWithin_of_le {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
-    {verifier : ℕ → WordOracleComp Operation Bool} {ε : ℕ → Resource → ℝ≥0} {p : ℝ≥0}
+    {verifier : ℕ → FunctionOracleComp Operation Bool} {ε : ℕ → Resource → ℝ≥0} {p : ℝ≥0}
     {n : ℕ} {r : Resource} (P : Prover Operation)
     (hacc : (p : ℝ≥0∞) ≤ acceptProb (verifier n) P)
     (hw : Within n r P) (hlt : ε n r < p) :
@@ -318,7 +318,7 @@ resets to `P.init` on accepting outcomes and fools `verifier n` with probability
 theorem not_soundness_replicate_succWithin_of_reset_attack
     {Resource : Type*} {Operation : Type}
     {Within : ℕ → Resource → Prover Operation → Prop}
-    {verifier : ℕ → WordOracleComp Operation Bool}
+    {verifier : ℕ → FunctionOracleComp Operation Bool}
     (k : ℕ → ℕ) {ε : ℕ → Resource → ℝ≥0} {p : ℝ≥0} {n : ℕ} {r : Resource}
     (P : Prover Operation)
     (hreset : ∀ st', (true, st') ∈ (P.run (verifier n) P.init).support → st' = P.init)

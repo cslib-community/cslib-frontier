@@ -90,16 +90,8 @@ example : accessColAt ([0] : List (Fin 2)) (1, 0) = 1 := by decide
 
 /-- Visibility witnesses: on `X = [0, 2]`, adding `(0, 2)` is strictly visible. -/
 example :
-    IsStrictlyVisible ([0, 2] : List (Fin 3)) ({(0, 1), (0, 2), (2, 2)} : History 3) (0, 2) := by
-  refine ⟨1, by decide, rfl, by decide, by decide, ?_⟩
-  intro y _ hne
-  have hy : y = 1 ∨ y = 2 := by
-    have : y.val ≠ 0 := fun h => hne (Fin.ext h)
-    match y with
-    | 0 => exact (this rfl).elim
-    | 1 => exact .inl rfl
-    | 2 => exact .inr rfl
-  rcases hy with rfl | rfl <;> decide
+    IsStrictlyVisible ([0, 2] : List (Fin 3)) ({(0, 1), (0, 2), (2, 2)} : History 3) (0, 2) :=
+  ⟨1, by decide, rfl, by decide⟩
 
 /-- Negative visibility witness: an out-of-range row breaks `WeaklyVisible`. -/
 example : ¬ WeaklyVisible ([0] : List (Fin 2)) ({(0, 2)} : History 2) := by
@@ -117,14 +109,6 @@ example : ¬ WeaklyVisible ([0, 1, 2] : List (Fin 3))
   change (3 : ℤ) = ((i + 1 : ℕ) : ℤ) at hrow
   have hi2 : i = 2 := by omega
   subst hi2
-  have hle := hdom (by decide +revert) 1 (by decide +revert)
-  change colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 1 3 ≤
-    colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 0 3 at hle
-  have h1 : (2 : ℤ) ≤ colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 1 3 :=
-    le_colHeightBelow_of_mem (by decide) (by decide)
-  have h0 : colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 0 3 < 2 := by
-    rw [colHeightBelow, Finset.fold_max_lt]
-    decide
-  omega
+  exact absurd (hdom (by decide +revert)) (by decide +revert)
 
 end Cslib.DataStructure.SplayTree.Geometry.Tests

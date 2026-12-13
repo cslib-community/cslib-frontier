@@ -19,7 +19,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Retry
+public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
@@ -106,8 +106,8 @@ rejects every word that encodes no group element
   and `1 / 2 ^ n ≤ 1 / (2 * invEps n)`, the loop with `n * (2 * invEps n)` attempts errs, that
   is returns the empty word or a word that does not read as `α`, with probability at most
   `(1 / 2) ^ n` on every instance. So it errs with negligible probability when `invEps` is
-  computable in polynomial time in unary and, for all large `n`, `0 < invEps n` and the adversary
-  wins with probability at least `1 / invEps n`.
+  polynomially bounded and, for all large `n`, `0 < invEps n` and the adversary wins with
+  probability at least `1 / invEps n`.
   `discreteLogAdversary_dlSelfReduceRetryAdversary_error_le_pow` and
   `negligible_discreteLogAdversary_dlSelfReduceRetryAdversary_error` bound the probability that
   the game reads an exponent other than `α`.
@@ -140,7 +140,7 @@ variable (F : PrimeOrderGroupFamily)
 `σ` with `sampleExp`, run the adversary on `x.2 + σ • g` computed with `F.add` and `F.smul`, and
 subtract `σ` from its answer as natural numbers, `ofBits answer + (q - σ % q)`, which the game
 reads modulo `q`. -/
-noncomputable def dlSelfReduceAdversary
+@[expose] noncomputable def dlSelfReduceAdversary
     (adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)) :
     ℕ → F.Desc × List Bool → ProbComp (List Bool) := fun n x => do
   let σ ← F.sampleExp n x.1
@@ -150,7 +150,7 @@ noncomputable def dlSelfReduceAdversary
 
 /-- One checked attempt: the answer word of `dlSelfReduceAdversary`, paired with the bit of the
 test `x • g = u` computed on encodings, `F.smul (d, x, encode g) = w` for the input word `w`. -/
-private noncomputable def dlSelfReduceAttempt
+@[expose] noncomputable def dlSelfReduceAttempt
     (adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ)
     (x : F.Desc × List Bool) : ProbComp (Bool × List Bool) :=
   (fun out => (decide (F.smul (x.1, ofBits out, F.encode x.1 (F.generator x.1)) = x.2), out)) <$>
@@ -160,7 +160,7 @@ private noncomputable def dlSelfReduceAttempt
 test `x • g = u` computed on encodings, returning the first answer that passes its test, or the
 empty word when none does. With `k = fun _ => 1` this is the algorithm `B` in the proof of
 [BonehShoup2023], Theorem 10.2 (p. 412), with the empty word for its output `fail`. -/
-noncomputable def dlSelfReduceRetryAdversary
+@[expose] noncomputable def dlSelfReduceRetryAdversary
     (adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (k : ℕ → ℕ) :
     ℕ → F.Desc × List Bool → ProbComp (List Bool) := fun n x =>
   (fun o : Option (Bool × List Bool) => (o.getD (false, [])).2) <$>
@@ -170,7 +170,7 @@ noncomputable def dlSelfReduceRetryAdversary
 the adversary on `(u + ρ • g, v + τ • g)` and subtract `τ • u + ρ • v + (ρ * τ) • g`, as
 `Cslib.Crypto.cdhSelfReduce` does with uniform masks. [BonehShoup2023], Exercise 10.6 (p. 425)
 gives no construction; this one is this library's. -/
-noncomputable def cdhSelfReduceAdversary (adversary : F.CDHAdversary) : F.CDHAdversary :=
+@[expose] noncomputable def cdhSelfReduceAdversary (adversary : F.CDHAdversary) : F.CDHAdversary :=
   fun n d u v => do
     let ρ ← F.sampleExp n d
     let τ ← F.sampleExp n d
@@ -381,10 +381,25 @@ theorem discreteLog_of_worstCase {setup : ℕ → PMF F.Desc}
 
 /-! ### The checked loop -/
 
+/-- Every answer in the support of `dlSelfReduceAdversary` is nonempty, because `q - σ % q`
+is positive. -/
+theorem ne_nil_of_mem_support_dlSelfReduceAdversary
+    {adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)} {n : ℕ} {d : F.Desc}
+    {w out : List Bool}
+    (hout : out ∈ (ProbComp.eval (F.dlSelfReduceAdversary adversary n (d, w))).support) :
+    out ≠ [] := by
+  rw [ProbComp.support_eval] at hout
+  simp only [dlSelfReduceAdversary, OracleComp.mem_supportWith_bind_iff,
+    OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout
+  obtain ⟨σ, -, guess, -, rfl⟩ := hout
+  have hσ := Nat.mod_lt σ (F.prime_order d).pos
+  rw [Ne, Nat.bits_eq_nil_iff]
+  omega
+
 /-- An answer that the loop can return is nonempty and passes its test: on the input word `w`, it
 reads as an exponent `x` with `F.encode d (x • g) = w`. It is nonempty because the masked call
 answers `Nat.bits (ofBits guess + (q - σ % q))` and `q - σ % q` is positive. -/
-private theorem ne_nil_and_encode_smul_eq_of_mem_support_retry
+theorem ne_nil_and_encode_smul_eq_of_mem_support_retry
     {adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)} {k n : ℕ} {d : F.Desc}
     {w : List Bool} {b : Bool} {out : List Bool}
     (hout : some (b, out) ∈ (ProbComp.eval (OracleComp.retry (fun p : Bool × List Bool => p.1)
@@ -394,15 +409,9 @@ private theorem ne_nil_and_encode_smul_eq_of_mem_support_retry
   obtain ⟨hb, hmem⟩ := OracleComp.mem_supportWith_retry hout
   obtain ⟨out', hout', hw⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hw
-  refine ⟨?_, ?_⟩
-  · simp only [dlSelfReduceAdversary, OracleComp.mem_supportWith_bind_iff,
-      OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout'
-    obtain ⟨σ, -, guess, -, rfl⟩ := hout'
-    have hσ := Nat.mod_lt σ (F.prime_order d).pos
-    rw [Ne, Nat.bits_eq_nil_iff]
-    omega
-  · have htest : F.smul (d, ofBits out', F.encode d (F.generator d)) = w := by simpa using hb
-    rwa [F.smul_encode] at htest
+  refine ⟨F.ne_nil_of_mem_support_dlSelfReduceAdversary (by rwa [ProbComp.support_eval]), ?_⟩
+  have htest : F.smul (d, ofBits out', F.encode d (F.generator d)) = w := by simpa using hb
+  rwa [F.smul_encode] at htest
 
 /-- **Soundness of the loop on every input word**: on `(d, w)` the loop outputs the empty word
 (the book's `fail`) or a word that reads as an exponent `x` with `F.encode d (x • g) = w`. This is
@@ -653,19 +662,19 @@ theorem discreteLogAdversary_dlSelfReduceRetryAdversary_error_le_pow
     (F.toOuterMeasure_eval_discreteLogAdversary_ne_le _ n d _ α)).trans
     (F.dlSelfReduceRetryAdversary_error_le_pow adversary invEps n d α hadv hmod)
 
-/-- **Discrete logarithm on every instance with negligible error**: if `invEps` is computable in
-polynomial time in unary and, for large `n`, `0 < invEps n` and the adversary wins the
-discrete-logarithm game in the group `d n` with probability at least `1 / invEps n`, then on the
-encoding of every sequence of instances `α n • g` in `d n` the loop with `n * (2 * invEps n)`
-attempts errs, that is returns the empty word or a word that does not read as `α n`, with
-negligible probability.
-The loop is uniform strict PPT (`isPPTOn_dlSelfReduceRetryAdversary_invEps`). This is the
-conclusion of the remark after [BonehShoup2023], Theorem 10.2 (p. 412), "if `1/ε` is
-poly-bounded, we can efficiently compute the discrete logarithm of any group element with
-negligible failure probability", with `invEps` in place of `⌈1 / ε⌉`. -/
+/-- **Discrete logarithm on every instance with negligible error**: if `invEps` is polynomially
+bounded and, for large `n`, `0 < invEps n` and the adversary wins the discrete-logarithm game in the
+group `d n` with probability at least `1 / invEps n`, then on the encoding of every sequence of
+instances `α n • g` in `d n` the loop with `n * (2 * invEps n)` attempts errs, that is returns the
+empty word or a word that does not read as `α n`, with negligible probability.
+The loop is uniform strict PPT whenever `invEps` is additionally computable in polynomial time in
+unary (`isPPTOn_dlSelfReduceRetryAdversary_invEps`). This is the conclusion of the remark after
+[BonehShoup2023], Theorem 10.2 (p. 412), "if `1/ε` is poly-bounded, we can efficiently compute the
+discrete logarithm of any group element with negligible failure probability", with `invEps` in place
+of `⌈1 / ε⌉`. -/
 theorem negligible_dlSelfReduceRetryAdversary_error
     {adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)} {invEps : ℕ → ℕ}
-    (hinvEps : ComputableInPolyTime invEps encUnary encUnary)
+    (hinvEps : PolynomiallyBounded invEps)
     (d : ℕ → F.Desc) (α : ∀ n, ZMod (F.order (d n)))
     (hpos : ∀ᶠ n in Filter.atTop, 0 < invEps n)
     (hadv : ∀ᶠ n in Filter.atTop, 1 / (invEps n : ℝ) ≤
@@ -676,7 +685,7 @@ theorem negligible_dlSelfReduceRetryAdversary_error
         {out | out = [] ∨ (ofBits out : ZMod (F.order (d n))) ≠ α n}).toNNReal := by
   have hgeom : Negligible fun n => ((2⁻¹ : ℝ≥0) ^ n) := by negligible
   have hpoly : PolynomiallyBounded fun n => 2 * invEps n + 1 :=
-    ((PolynomiallyBounded.const 2).mul hinvEps.polynomiallyBounded).add (.const 1)
+    ((PolynomiallyBounded.const 2).mul hinvEps).add (.const 1)
   have hmod : ∀ᶠ n in Filter.atTop, 1 / (2 ^ n : ℝ) ≤ 1 / (2 * (invEps n : ℝ)) := by
     filter_upwards [hpos, hgeom.eventually_le_inv_polynomial hpoly (fun _ => Nat.succ_pos _)]
       with n hn hlt
@@ -694,7 +703,7 @@ discrete-logarithm game reads from the loop's answer: it reads an exponent other
 negligible probability. -/
 theorem negligible_discreteLogAdversary_dlSelfReduceRetryAdversary_error
     {adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)} {invEps : ℕ → ℕ}
-    (hinvEps : ComputableInPolyTime invEps encUnary encUnary)
+    (hinvEps : PolynomiallyBounded invEps)
     (d : ℕ → F.Desc) (α : ∀ n, ZMod (F.order (d n)))
     (hpos : ∀ᶠ n in Filter.atTop, 0 < invEps n)
     (hadv : ∀ᶠ n in Filter.atTop, 1 / (invEps n : ℝ) ≤

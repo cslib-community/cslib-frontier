@@ -117,14 +117,17 @@ theorem QuantumSigningForger.randomPrefixGame_eq_sparseDigestChallenges (C : Qua
 
 /-- A sparse challenge in an XOR response register. The first 256 bits mark its nonzero
 coefficients and the next 256 bits mark its negative coefficients, both in coefficient order. -/
+@[expose]
 def ChallengeRow.Target.responseBits {s : Level} (c : ChallengeRow.Target s) : BitString 512 :=
   Fin.append (fun i : Fin 256 => decide (c.val i ≠ 0))
     (fun i : Fin 256 => decide (c.val i = -1))
 
-private def responsePolynomial (v : BitString 512) : Poly := fun i =>
+/-- Decode 512 bits into a polynomial with coefficients in `{-1, 0, 1}`. -/
+@[expose]
+def responsePolynomial (v : BitString 512) : Poly := fun i =>
   if v (Fin.castAdd 256 i) then if v (Fin.natAdd 256 i) then -1 else 1 else 0
 
-private theorem responsePolynomial_bits {s : Level} (c : ChallengeRow.Target s) :
+theorem responsePolynomial_bits {s : Level} (c : ChallengeRow.Target s) :
     responsePolynomial c.responseBits = c.val := by
   funext i
   simp only [responsePolynomial, ChallengeRow.Target.responseBits, Fin.append_left,
@@ -133,14 +136,17 @@ private theorem responsePolynomial_bits {s : Level} (c : ChallengeRow.Target s) 
   · simp [h]
   · simpa only [h, ne_eq, not_false_eq_true, ↓reduceIte] using c.coeff_of_ne i h
 
-private def asTarget (s : Level) (p : Poly) : Option (ChallengeRow.Target s) :=
+/-- Convert a polynomial into a challenge target in the ball if valid. -/
+@[expose]
+def asTarget (s : Level) (p : Poly) : Option (ChallengeRow.Target s) :=
   if h : InBall s.params.τ p then some ⟨p, h⟩ else none
 
-private theorem asTarget_val {s : Level} (c : ChallengeRow.Target s) :
+theorem asTarget_val {s : Level} (c : ChallengeRow.Target s) :
     asTarget s c.val = some c := dite_eq_left c.property
 
 /-- Compute a native raw SHAKE reply from the value loaded from the sparse digest oracle.
 Rows, the background XOFs and the wire address determine the rest of the response. -/
+@[expose]
 def Xofs.sparseDigestResponse (H : Xofs) (s : Level)
     (rows : BitString (8 * digestBytes s) → FixedBytes 221) (a b : ℕ)
     (x : BitString (a + 2)) (v : BitString 512) : BitString (8 * b) :=

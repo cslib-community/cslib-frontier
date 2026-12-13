@@ -50,7 +50,7 @@ Exercises `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`,
 7. **Factor refinement, weighted degree, and shared-API edge cases.** Checks `weightedDegree_mul`,
    `exists_eq_pow_mul_eval_ne_zero`, `eval_radical_primPart_eq_zero_iff`,
    `exists_eq_C_mul_prod_irreducible`, `sum_weightedDegree_le_of_eq_C_mul_prod`,
-   `Sudan.add_mul_add_one_le_of_mul` (including `S = 0`),
+   `Sudan.add_mul_add_one_le_of_mul` (both `S = 0` and nonzero `S = C X + Y`),
    `IsInterpolant.rootMultiplicity_le_of_min`, zero handling of `weightedInterpolant`, and
    `card_guruswamiSudan_le` at `k = 1`.
 -/
@@ -509,12 +509,11 @@ example :
     Polynomial.Bivariate.weightedDegree_le_iff.1 ((hwd_fs R hR).trans hwQ.le)⟩
 
 /-- Least-`Y`-degree root multiplicity bound (`≤ m`) on an elimination interpolant, non-vacuous
-`k = 1` list-size bound `≤ D`, `Sudan.add_mul_add_one_le_of_mul` (retaining `S = 0`), and zero
-handling of `interpolant` when no nonzero solution exists (`D = 0`). -/
+`k = 1` list-size bound `≤ D`, and zero handling of `interpolant` when no nonzero solution exists
+(`D = 0`). -/
 example :
     (interpolant points7 word7 5 2 19).rootMultiplicity 0 ≤ 5 ∧
     #(guruswamiSudan points7 word7 2 1 5) ≤ 5 ∧
-    (∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0) ∧
     VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) ∧
     interpolant points7 word7 1 1 0 = 0 := by
   have hcard5 : Fintype.card (Fin 7) * (5 * (5 + 1) / 2) < #(Sudan.monomials 2 19) := by decide
@@ -522,9 +521,6 @@ example :
   have hmin : ∀ Q', IsInterpolant points7 word7 5 2 19 Q' →
       (interpolant points7 word7 5 2 19).natDegree ≤ Q'.natDegree :=
     fun _ hQ' => natDegree_weightedInterpolant_le points7 word7 (by omega) hQ'
-  have hS0 : ∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0 :=
-    Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp)
-      (by simp)
   have hvan0 : VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) :=
     vanishesToOrder_weightedInterpolant points7 word7 (fun _ => 1) 1 0 0
   have hzero0 : interpolant points7 word7 1 1 0 = 0 := by
@@ -551,7 +547,33 @@ example :
     · by_contra hne
       have := hwd0 a b hne
       omega
-  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hS0, hvan0, hzero0⟩
+  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hvan0, hzero0⟩
+
+/-- `Sudan.add_mul_add_one_le_of_mul` checks at both the `S = 0` boundary and the nonzero quotient
+`S = C X + Y`, verifying exact degree saturation `= 2` on tight monomials `(1, 0)` and
+`(0, 1)`. -/
+example :
+    (∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0) ∧
+    (∀ a b, ((C (X : (ZMod 5)[X]) + Y).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 2) ∧
+    (((C (X : (ZMod 5)[X]) + Y).coeff 0).coeff 1 ≠ 0 ∧ 1 + 1 * (0 + 1) = 2) ∧
+    (((C (X : (ZMod 5)[X]) + Y).coeff 1).coeff 0 ≠ 0 ∧ 0 + 1 * (1 + 1) = 2) := by
+  have hS0 : ∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0 :=
+    Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp) (by simp)
+  have hSnz :
+      ∀ a b, ((C (X : (ZMod 5)[X]) + Y).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 2 := by
+    have hwd : weightedDegree 1 ((Y - C (X : (ZMod 5)[X])) * (C X + Y)) = 2 := by
+      have heq : C (X : (ZMod 5)[X]) + Y = Y - C (-X) := by
+        rw [map_neg, sub_neg_eq_add, add_comm]
+      have h1 : (Y - C (X : (ZMod 5)[X])) ≠ 0 := X_sub_C_ne_zero X
+      have h2 : (Y - C (-X : (ZMod 5)[X])) ≠ 0 := X_sub_C_ne_zero (-X)
+      rw [heq, weightedDegree_mul h1 h2,
+        weightedDegree_X_sub_C (by simp), weightedDegree_X_sub_C (by simp)]
+    exact Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp)
+      (weightedDegree_le_iff.1 hwd.le)
+  have hnz0 : ((C (X : (ZMod 5)[X]) + Y).coeff 0).coeff 1 ≠ 0 := by simp
+  have hnz1 : ((C (X : (ZMod 5)[X]) + Y).coeff 1).coeff 0 ≠ 0 := by simp
+  exact ⟨hS0, hSnz, ⟨hnz0, le_antisymm (hSnz 1 0 hnz0) (by decide)⟩,
+    ⟨hnz1, le_antisymm (hSnz 0 1 hnz1) (by decide)⟩⟩
 
 end CslibFrontierTests.Foundations.Data.Code.GuruswamiSudan
 

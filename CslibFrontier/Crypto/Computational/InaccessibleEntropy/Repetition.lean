@@ -140,39 +140,41 @@ theorem logb_card_repAccessibleSet (t : ℕ) {α : Type*} {L₀ : α → Finset 
 
 /-! ### Hoeffding concentration bounds (Lemma 5.3(i)–(ii)) -/
 
-/-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(i) (p. 26)**: under uniform sampling on
-$\mathrm{Fin}\;t \to \alpha$, `realSampleEntropy (repHashFin t f₀)` falls below
+/-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(i) (p. 26)**: for `0 < t` and `0 < B`, under uniform
+sampling on $\mathrm{Fin}\;t \to \alpha$, `realSampleEntropy (repHashFin t f₀)` falls below
 $t \cdot H(X \mid f_0(X)) - \Delta$ with probability at most $\exp(-2 \Delta^2 / (t B^2))$. -/
-theorem repHashFin_realSampleEntropy_le_prob (t : ℕ) {α β : Type*}
+theorem repHashFin_realSampleEntropy_le_prob (t : ℕ) (ht : 0 < t) {α β : Type*}
     [Fintype α] [Nonempty α] [Finite β] [DecidableEq β] (f₀ : α → β)
-    {B Δ : ℝ} (hB_nonneg : 0 ≤ B) (hB : Real.logb 2 (Fintype.card α) ≤ B) (hΔ : 0 ≤ Δ) :
+    {B Δ : ℝ} (hB_pos : 0 < B) (hB : Real.logb 2 (Fintype.card α) ≤ B) (hΔ : 0 ≤ Δ) :
     ((PMF.uniformOfFintype (Fin t → α)).toOuterMeasure
       {z | realSampleEntropy (repHashFin t f₀) z ≤
         t * PMF.conditionalEntropy ((PMF.uniformOfFintype α).map fun x => (f₀ x, x)) - Δ}).toReal ≤
       Real.exp (-2 * Δ ^ 2 / (t * B ^ 2)) := by
+  have : Nonempty (Fin t) := Fin.pos_iff_nonempty.mp ht
   simpa only [PMF.pi_uniformOfFintype, Fintype.card_fin, realSampleEntropy_repHashFin,
     expected_realSampleEntropy_eq_conditionalEntropy f₀, sum_const, card_univ, nsmul_eq_mul] using
     PMF.pi_sum_le_mean_sub (fun _ : Fin t => PMF.uniformOfFintype α)
-      (fun _ (x : α) => realSampleEntropy f₀ x) hB_nonneg
+      (fun _ (x : α) => realSampleEntropy f₀ x) hB_pos
       (fun _ x _ => ⟨realSampleEntropy_nonneg f₀ x, (realSampleEntropy_le_log_card f₀ x).trans hB⟩)
       hΔ
 
-/-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(ii), Equation (5.1) (p. 27)**: when
-$x \in L_0(x) \subseteq \alpha$ for all $x$, $\log_2 |L_0^t(z)|$ exceeds
+/-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(ii), Equation (5.1) (p. 27)**: for `0 < t` and
+`0 < B`, when $x \in L_0(x) \subseteq \alpha$ for all $x$, $\log_2 |L_0^t(z)|$ exceeds
 $t \cdot \mathbb{E}[\log_2 |L_0(X)|] + \Delta$ with probability at most
 $\exp(-2 \Delta^2 / (t B^2))$. -/
-theorem repAccessibleSet_logb_card_ge_prob (t : ℕ) {α : Type*}
+theorem repAccessibleSet_logb_card_ge_prob (t : ℕ) (ht : 0 < t) {α : Type*}
     [Fintype α] [Nonempty α] (L₀ : α → Finset α)
     (hself : ∀ x, x ∈ L₀ x)
-    {B Δ : ℝ} (hB_nonneg : 0 ≤ B) (hB : Real.logb 2 (Fintype.card α) ≤ B) (hΔ : 0 ≤ Δ) :
+    {B Δ : ℝ} (hB_pos : 0 < B) (hB : Real.logb 2 (Fintype.card α) ≤ B) (hΔ : 0 ≤ Δ) :
     ((PMF.uniformOfFintype (Fin t → α)).toOuterMeasure
       {z | t * accessibleSetExpectation L₀ + Δ ≤ Real.logb 2 #(repAccessibleSet t L₀ z)}).toReal ≤
       Real.exp (-2 * Δ ^ 2 / (t * B ^ 2)) := by
+  have : Nonempty (Fin t) := Fin.pos_iff_nonempty.mp ht
   have hne (x : α) : (L₀ x).Nonempty := ⟨x, hself x⟩
   simpa only [PMF.pi_uniformOfFintype, Fintype.card_fin, logb_card_repAccessibleSet t hne,
     accessibleSetExpectation, sum_const, card_univ, nsmul_eq_mul] using
     PMF.pi_sum_ge_mean_add (fun _ : Fin t => PMF.uniformOfFintype α)
-      (fun _ (x : α) => Real.logb 2 #(L₀ x)) hB_nonneg
+      (fun _ (x : α) => Real.logb 2 #(L₀ x)) hB_pos
       (fun _ x _ => ⟨Real.logb_nonneg (by norm_num) (by exact_mod_cast card_pos.mpr (hne x)),
         (Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast card_pos.mpr (hne x))
           (by exact_mod_cast card_le_univ (L₀ x))).trans hB⟩) hΔ
@@ -300,9 +302,9 @@ theorem realSampleEntropy_wordToFinMap_repEvalWord {t inLen₀ outLen₀ : ℕ}
   simp only [realSampleEntropy, f₁, f₀, hfib, card_map]
 
 /-- Flat `BitString` lower-tail Hoeffding bound for `repEvalWord` (`[HHRVW2020]`, Lemma 5.3(i),
-p. 26). -/
+p. 26), for `0 < t` and `0 < inLen₀`. -/
 theorem repEvalWord_realSampleEntropy_le_prob {t inLen₀ outLen₀ : ℕ}
-    {evalWord₀ : List Bool → List Bool}
+    (ht : 0 < t) (hin : 0 < inLen₀) {evalWord₀ : List Bool → List Bool}
     (hlen : ∀ u, u.length = inLen₀ → (evalWord₀ u).length = outLen₀)
     {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     let f₀ := wordToFinMap inLen₀ outLen₀ evalWord₀
@@ -316,11 +318,12 @@ theorem repEvalWord_realSampleEntropy_le_prob {t inLen₀ outLen₀ : ℕ}
   simpa only [← PMF.uniformOfFintype_map_equiv Cslib.BitString.blocksEquiv,
     PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, f₁, f₀,
     realSampleEntropy_wordToFinMap_repEvalWord hlen] using
-    repHashFin_realSampleEntropy_le_prob t f₀ (Nat.cast_nonneg inLen₀) (by simp [Real.logb_pow]) hΔ
+    repHashFin_realSampleEntropy_le_prob t ht f₀ (Nat.cast_pos.mpr hin)
+      (by simp [Real.logb_pow]) hΔ
 
 /-- Flat `BitString` upper-tail Hoeffding bound for `repBitAccessibleSet` (`[HHRVW2020]`,
-Lemma 5.3(ii), Equation (5.1), p. 27). -/
-theorem repBitAccessibleSet_logb_card_ge_prob (t inLen₀ : ℕ)
+Lemma 5.3(ii), Equation (5.1), p. 27), for `0 < t` and `0 < inLen₀`. -/
+theorem repBitAccessibleSet_logb_card_ge_prob (t inLen₀ : ℕ) (ht : 0 < t) (hin : 0 < inLen₀)
     (L₀ : BitString inLen₀ → Finset (BitString inLen₀))
     (hself : ∀ x, x ∈ L₀ x) {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     ((PMF.uniformOfFintype (BitString (t * inLen₀))).toOuterMeasure
@@ -329,7 +332,8 @@ theorem repBitAccessibleSet_logb_card_ge_prob (t inLen₀ : ℕ)
       Real.exp (-2 * Δ ^ 2 / (t * (inLen₀ : ℝ) ^ 2)) := by
   simpa only [← PMF.uniformOfFintype_map_equiv Cslib.BitString.blocksEquiv,
     PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, card_repBitAccessibleSet] using
-    repAccessibleSet_logb_card_ge_prob t L₀ hself (Nat.cast_nonneg _) (by simp [Real.logb_pow]) hΔ
+    repAccessibleSet_logb_card_ge_prob t ht L₀ hself (Nat.cast_pos.mpr hin)
+      (by simp [Real.logb_pow]) hΔ
 
 /-! ### Planted-coordinate escape reduction (Lemma 5.3(ii)) -/
 

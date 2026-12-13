@@ -19,7 +19,7 @@ import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck -- Unfold reedSo
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 -- Evaluate the codec, reedSolomonWordProofOracle and the word-routing functions.
-import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+import all CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle
 -- Evaluate subspaceEvalWords through its private subspaceEvalStep.
 import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import CslibFrontier.Languages.Probabilistic.Basic

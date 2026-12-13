@@ -167,7 +167,7 @@ private theorem mixed_read_window (C : QuantumSigningForger) (s : Level) (H : Xo
   simp only [← len]
   apply prefixRun_mix
   · intros; rfl
-  · exact C.all_reads_sign s H keys sk A key mat next D
+  · exact fun q k d l => C.all_reads_sign s H keys sk A key mat next D q k d l rest
 
 private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (sk : PrivateKey s)
@@ -180,7 +180,7 @@ private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : X
       814 * (4 * qH * √δ + (n + 2) * δ) := by
   intro next δ
   let G := H.withDigestRegister s D
-  refine C.cut_bind_gap s G keys i t _ _ (by positivity) fun x dev l rows possible => ?_
+  refine C.cut_bind_gap s G keys i t _ _ fun x dev l rows possible => ?_
   cases x with
   | finished f =>
     simp only [resumeRetries, resumeProgram, next, simulatedAfter, sub_self, abs_zero]; positivity
@@ -195,7 +195,7 @@ private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : X
       positivity
     · simp only [scanned, preparedPrefix, registerRequest, big, ↓reduceIte, List.findSome?_nil,
         resumeRetries, installedAttempt_eq, next, simulatedAfter, done]
-      apply eraseRetries_le _ _ _ _ _ (by positivity)
+      apply eraseRetries_le
       intro T value r
       exact (C.simulated_gap s H A sk keys.publicKey _ (k r)
         (cut_cost_after (hash _) i possible r) (cut_cost_after (calls _) i possible r)
@@ -406,7 +406,7 @@ adaptive signature. The fresh-digest term uses only the generated full lattice p
 The other two terms score the raw hash collision and the constructed Hermite-MSIS solver. -/
 theorem randomPrefixGame_forgery_le_publicPairSigning (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n qH : ℕ} (ha : s.commitmentInputBits ≤ a) (hb : 894 ≤ b)
-    (calls : C.SigningCallsLe n) (size : n ≤ 2 ^ 256) (hash : C.XofCallsLe qH) :
+    (calls : C.SigningCallsLe n) (hash : C.XofCallsLe qH) :
     let R := base.uniformPrefixes a b
     let trial := R.bind (C.matrixTrial s)
     let publicGame := R.bind fun H => H.fullPairExperiment s fun rho pair =>
@@ -431,7 +431,7 @@ theorem randomPrefixGame_forgery_le_publicPairSigning (C : QuantumSigningForger)
     change |_ - (Game.succProbability publicGame : ℝ)| ≤ _ at gap
     exact sub_le_iff_le_add'.mp (abs_le.mp gap).2
   apply (C.randomPrefixGame_forgery_le_freshExpansionGame s base (width.trans ha) hb
-    calls size hash).trans
+    calls hash).trans
   dsimp only [expansion, seedLoss]
   gcongr
 

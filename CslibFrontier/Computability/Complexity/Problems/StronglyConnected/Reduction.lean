@@ -127,8 +127,8 @@ private theorem reachesOut_eq_branch {l r₁ r₂ neq eq : ℕ}
     (h₁ : writer.instr l = lt (reg r₁) (reg r₂) neq (l + 1))
     (h₂ : writer.instr (l + 1) = lt (reg r₂) (reg r₁) neq eq)
     {regs : List ℕ} (hb : ∀ z ∈ regs, z ≤ B) :
-    writer.ReachesOut I.encode (writer.Active B) (l, regs)
-      (if regs.getD r₁ 0 = regs.getD r₂ 0 then eq else neq, regs) [] := by
+    writer.ReachesOut I.encode (writer.Active B) ⟨l, regs⟩
+      ⟨if regs.getD r₁ 0 = regs.getD r₂ 0 then eq else neq, regs⟩ [] := by
   refine ReachesOut.lt h₁ hb ?_
   rcases lt_trichotomy (regs.getD r₁ 0) (regs.getD r₂ 0) with hlt | heq | hgt
   · simpa only [eval_reg, hlt, hlt.ne, ↓reduceIte] using ReachesOut.refl _
@@ -141,11 +141,11 @@ private theorem reachesOut_eq_branch {l r₁ r₂ neq eq : ℕ}
 /-- Writing the entry `(u, v)` of the matrix. -/
 private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv : v < I.n) :
     writer.ReachesOut I.encode (writer.Active B)
-      (17, [I.n, I.s, I.t, u, v]) (16, [I.n, I.s, I.t, u, v]) [entry I u v] := by
+      ⟨17, [I.n, I.s, I.t, u, v]⟩ ⟨16, [I.n, I.s, I.t, u, v]⟩ [entry I u v] := by
   have hb : ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v], z ≤ B :=
     I.regs_le hB (hu.le.trans hB) (hv.le.trans hB)
-  have hone : writer.ReachesOut I.encode (writer.Active B) (23, [I.n, I.s, I.t, u, v])
-      (16, [I.n, I.s, I.t, u, v]) [true] :=
+  have hone : writer.ReachesOut I.encode (writer.Active B) ⟨23, [I.n, I.s, I.t, u, v]⟩
+      ⟨16, [I.n, I.s, I.t, u, v]⟩ [true] :=
     ReachesOut.emit (show writer.instr 23 = _ from rfl) hb (ReachesOut.refl _)
   have h17 := reachesOut_eq_branch I (l := 17) (r₁ := 4) (r₂ := 1) (neq := 19) (eq := 23) rfl rfl hb
   have h19 := reachesOut_eq_branch I (l := 19) (r₁ := 3) (r₂ := 2) (neq := 21) (eq := 23) rfl rfl hb
@@ -170,7 +170,7 @@ private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv
 /-- **The matrix row by row**, by the nested loops at labels `11` and `14`. -/
 private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ I.n) :
     ∃ regs, writer.ReachesOut I.encode (writer.Active B)
-      (11, [I.n, I.s, I.t, i₀, 0]) (24, regs)
+      ⟨11, [I.n, I.s, I.t, i₀, 0]⟩ ⟨24, regs⟩
       ((List.range I.n).flatMap fun u => (List.range I.n).map (entry I u)) ∧
       ∀ x ∈ regs, x ≤ B := by
   simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
@@ -199,7 +199,7 @@ theorem computableInLogSpace_ofSTCON : ComputableInLogSpace ofSTCON encSTCON enc
   have hchain := (I.reachesOut_headerCode (P := writer) (codeAt_of_prefix ⟨_, rfl⟩) hB
     (rest := [0, 0]) (by simp)).trans (hones.trans (ReachesOut.emit
       (show writer.instr 10 = _ from rfl) (hreg le_rfl) hrows))
-  refine ⟨(24, regs), _, [], hchain, rfl, ?_, hregs⟩
+  refine ⟨⟨24, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   rw [encDigraph_apply, DigraphInstance.encode,
     adjacencyMatrix_eq_flatMap _ (entry I) (entry_eq I)]
   simp [ofSTCON]
