@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Subcube
 public import Mathlib.Data.Fintype.Perm
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
@@ -177,81 +176,60 @@ private theorem card_bad_cuts_le (hf : Monotone fun x => f (x + β))
     (π : Equiv.Perm (Fin n)) (i : ℕ) :
     ((range (K.card - i + 1)).filter
       (fun b => Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b))).card ≤ i := by
-  let h : BitString n → Bool := fun x => f (x + β)
-  have hm : Monotone h := hf
-  have hf : ∀ α, f α = h (α + β) := fun α => by simp only [h, BitString.add_cancel_right]
-  -- extensions agreeing with `ρ0` outside `K`
-  have herw : ∀ b α, AgreesOff (middleBlock K π b i)
-      (setBy β ρ0 K (firstIn K π b)) α → AgreesOff K ρ0 α := by
-    intro b α hα x hx
-    have hxm : x ∉ middleBlock K π b i := fun h => hx (middleBlock_subset K π b i h)
+  -- the points of the subcube are lifts of their part on `K`
+  have hlift : ∀ b α, AgreesOff (middleBlock K π b i)
+      (setBy β ρ0 K (firstIn K π b)) α → lift ρ0 K (proj K α) = α := by
+    intro b α hα
+    apply lift_proj
+    intro x hx
     have hxv : x ∉ firstIn K π b := fun h => hx (firstIn_subset K π b h)
-    rw [hα x hxm]
+    rw [hα x fun h => hx (middleBlock_subset K π b i h)]
     simp [setBy, hxv, hx]
-  -- `h'` reads only the coordinates in `K`
-  let h' : BitString n → Bool := fun z => h (fun x => if x ∈ K then z x else xor (ρ0 x) (β x))
-  have hm' : Monotone h' := fun z z' hz => hm fun x => by
-    by_cases hx : x ∈ K <;> simp [hx, hz x]
-  -- `f α = h' (α + β)` for extensions of `ρ0`
-  have hfh' : ∀ α, AgreesOff K ρ0 α → f α = h' (α + β) := by
-    intro α hα
-    rw [hf]
-    congr 1
-    funext x
-    by_cases hx : x ∈ K
-    · simp [hx]
-    · simp [hx, Pi.add_apply, Bool.add_eq_xor, hα x hx]
-  have hloc : ∀ z z', (∀ x, x ∈ K → z x = z' x) → h' z = h' z' := fun z z' hzz =>
-    congrArg h (funext fun x => by by_cases hx : x ∈ K <;> simp [hx, hzz x])
-  by_cases hk : ∃ γ γ', h' γ ≠ h' γ'
+  -- `g` is `f` on the subcube `(ρ0, K)`, with orientation `β ∘ embed K`
+  let g : BitString K.card → Bool := fun γ => f (lift ρ0 K γ)
+  by_cases hk : ∃ γ γ', g γ ≠ g γ'
   swap
   · push Not at hk
-    rw [filter_false_of_mem fun b _ hs => hs fun α α' h1 h2 => by
-      rw [hfh' α (herw b α h1), hfh' α' (herw b α' h2), hk]]
+    rw [filter_false_of_mem fun b _ hs => hs fun α α' h1 h2 =>
+      (congrArg f (hlift b α h1)).symm.trans ((hk _ _).trans (congrArg f (hlift b α' h2)))]
     simp
-  let pos : Fin n → ℕ := fun x => if x ∈ K then rankIn (K.map π.toEmbedding) (π x) else 0
-  have hpos : ∀ x, pos x < K.card + 1 := by
-    intro x
-    by_cases hx : x ∈ K
-    · have h2 : rankIn (K.map π.toEmbedding) (π x) < (K.map π.toEmbedding).card :=
-        rankIn_lt_card (mem_map_of_mem _ hx)
-      rw [card_map] at h2
-      simp only [pos, hx, ite_true]
-      omega
-    · simp [pos, hx]
-  obtain ⟨j, -, -, hA, hB⟩ := exists_cut_of_monotone hm' hk pos (K.card + 1) hpos
-  -- the cut `b` makes `f` constant `c` once every position of `K` in the region `R` that the
-  -- ordering lemma constrains is fixed, and is set by `firstIn K π b` exactly when `c = false`
+  let pos : Fin K.card → ℕ := fun t => rankIn (K.map π.toEmbedding) (π (embed K t))
+  have hpos : ∀ t, pos t < K.card := fun t => by
+    simpa [pos] using rankIn_lt_card (mem_map_of_mem π.toEmbedding (embed_mem K t))
+  obtain ⟨j, -, -, hA, hB⟩ := exists_cut (f := g) (β := fun t => β (embed K t))
+    (monotone_lift_add ρ0 K hf) hk pos K.card hpos
+  -- the cut `b` makes `f` constant `c` once every position in the region `R` that the ordering
+  -- lemma constrains is fixed, and is set by `firstIn K π b` exactly when `c = false`
   have hconst : ∀ b (c : Bool) (R : ℕ → Prop),
-      (∀ z, (∀ x, R (pos x) → z x = c) → h' z = c) →
-      (∀ x ∈ K, R (pos x) → x ∉ middleBlock K π b i ∧ (x ∈ firstIn K π b ↔ c = false)) →
+      (∀ γ, (∀ t, R (pos t) → γ t = xor c (β (embed K t))) → g γ = c) →
+      (∀ t, R (pos t) → embed K t ∉ middleBlock K π b i ∧
+        (embed K t ∈ firstIn K π b ↔ c = false)) →
       ConstOn f (setBy β ρ0 K (firstIn K π b)) (middleBlock K π b i) := by
     intro b c R hR hK
     suffices hc : ∀ α, AgreesOff (middleBlock K π b i) (setBy β ρ0 K (firstIn K π b)) α →
         f α = c from fun α α' h1 h2 => by rw [hc α h1, hc α' h2]
     intro α hα
-    let z : BitString n := fun x => if x ∈ K then (α + β) x else c
-    rw [hfh' α (herw b α hα), hloc (α + β) z (fun x hx => by simp [z, hx])]
-    refine hR z fun x hx => ?_
-    by_cases hxK : x ∈ K
-    · obtain ⟨hxm, hxB⟩ := hK x hxK hx
-      simp only [z, hxK, ite_true, Pi.add_apply, hα x hxm, setBy]
-      cases c <;> by_cases hxv : x ∈ firstIn K π b <;> simp [hxv, Bool.add_eq_xor] at hxB ⊢
-    · simp [z, hxK]
+    rw [← hlift b α hα]
+    refine hR _ fun t ht => ?_
+    obtain ⟨hxm, hxB⟩ := hK t ht
+    simp only [proj, hα _ hxm, setBy, embed_mem K t]
+    cases c <;> by_cases hxv : embed K t ∈ firstIn K π b <;> simp [hxv] at hxB ⊢
   -- a bad cut satisfies `b < j ≤ b + i`
   have key : ∀ b, Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b) → b < j ∧ j ≤ b + i := by
     intro b hs
     by_contra hc
     rcases not_and_or.1 hc with h1 | h1
     · -- `j ≤ b`: the constrained positions are set to `β`, so `f` is `false`
-      refine hs (hconst b false (· < j) hA fun x hxK hx => ?_)
-      simp only [pos, hxK, ite_true] at hx
-      have hxv : x ∈ firstIn K π b := mem_filter.2 ⟨hxK, by omega⟩
+      refine hs (hconst b false (· < j) (fun γ hγ => hA γ fun t ht => by simpa using hγ t ht)
+        fun t ht => ?_)
+      simp only [pos] at ht
+      have hxv : embed K t ∈ firstIn K π b := mem_filter.2 ⟨embed_mem K t, by omega⟩
       exact ⟨fun hm2 => (mem_sdiff.1 hm2).2 hxv, iff_of_true hxv rfl⟩
     · -- `b + i < j`: the constrained positions are set to `¬β`, so `f` is `true`
-      refine hs (hconst b true (j ≤ · + 1) hB fun x hxK hx => ?_)
-      simp only [pos, hxK, ite_true] at hx
-      have hxv : x ∉ firstIn K π (b + i) := fun hv => by
+      refine hs (hconst b true (j ≤ · + 1) (fun γ hγ => hB γ fun t ht => by simpa using hγ t ht)
+        fun t ht => ?_)
+      simp only [pos] at ht
+      have hxv : embed K t ∉ firstIn K π (b + i) := fun hv => by
         have := (mem_filter.1 hv).2
         omega
       refine ⟨fun hm2 => hxv (mem_sdiff.1 hm2).1, iff_of_false (fun hv => ?_) (by simp)⟩
