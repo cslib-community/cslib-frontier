@@ -7,14 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
-public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
-public import CslibFrontier.Crypto.Computational.Signature
-public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
+public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
+public import CslibFrontier.Crypto.Computational.UnitSampling
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -44,8 +46,8 @@ This module wraps the fixed-group algebraic scheme in
 
 * `Cslib.Crypto.PointchevalSandersSig.isPPTOn_psVectorKeyGen`, `.isPPTOn_psVectorSign`,
   `.computableInPolyTime_psVectorVerify`, `.isPPTOn_psVectorRerand`: efficiency certificates.
-* `Cslib.Crypto.PointchevalSandersSig.psVectorVerify_sign`, `.psVectorVerify_rerand`:
-  completeness and rerandomization invariance.
+* `Cslib.Crypto.PointchevalSandersSig.psVectorVerify_unpack`, `.psVectorVerify_sign`,
+  `.psVectorVerify_rerand`: signature unpacking, completeness, and rerandomization invariance.
 -/
 
 public section
@@ -75,7 +77,8 @@ signatures in `P.G₀.Carrier d` and public keys in `P.G₁.Carrier d`. -/
 @[expose] def natListDecoder : PartialDecoder (encList encNat) :=
   PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)
 
-/-- Canonical encoding for a Pointcheval–Sanders public-key payload `(XWord, YWords)`. -/
+/-- Canonical framed-pair / framed-list encoding (`encProd encBits (encList encBits)`) for a
+Pointcheval–Sanders public-key payload `(XWord, YWords)`. -/
 abbrev encPKPayload : List Bool × List (List Bool) ↪ List Bool :=
   encProd encBits (encList encBits)
 
@@ -92,7 +95,7 @@ abbrev encPKPayload : List Bool × List (List Bool) ↪ List Bool :=
 @[expose] def scalarModDecoder (q : ℕ) (w : List Bool) : Option (ZMod q) :=
   if w == encNat (ofBits w % q) then some (ofBits w : ZMod q) else none
 
-theorem scalarModDecoder_encNat {q : ℕ} [Fact q.Prime] (s : ZMod q) :
+theorem scalarModDecoder_encNat {q : ℕ} [NeZero q] (s : ZMod q) :
     scalarModDecoder q (encNat s.val) = some s := by
   have hs : s.val < q := ZMod.val_lt s
   simp only [scalarModDecoder, ofBits_encNat, Nat.mod_eq_of_lt hs, beq_self_eq_true, ↓reduceIte,
@@ -172,7 +175,7 @@ theorem list_ofFn_zmodVal_all_lt {q r : ℕ} [NeZero q] (m : Fin r → ZMod q) :
   rintro _ ⟨i, rfl⟩
   exact ZMod.val_lt (m i)
 
-theorem decodeMsgVector_encode {q r : ℕ} [Fact q.Prime] (m : Fin r → ZMod q) :
+theorem decodeMsgVector_encode {q r : ℕ} [NeZero q] (m : Fin r → ZMod q) :
     decodeMsgVector q r (encodeMsgVector m) = some m := by
   have hdec : natListDecoder.decode (encodeMsgVector m) = some (List.ofFn fun i => (m i).val) :=
     natListDecoder.decode_enc _
@@ -281,7 +284,7 @@ theorem addScaledNat_ofFn (q : ℕ) [NeZero q] :
     let term := P.G₁.smul (d, ms.headD 0, ys.headD [])
     addScaledList P d k (P.G₁.add (d, acc, term)) ms.tail ys.tail
 
-@[fun_prop] theorem computableInPolyTime_addScaledList (P : PairingGroupFamily) {α : Type}
+private theorem computableInPolyTime_addScaledList (P : PairingGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → P.G₀.Desc} {acc : α → List Bool} {ms : α → List ℕ}
     {ys : α → List (List Bool)} :
     ∀ k : ℕ,
@@ -310,7 +313,7 @@ theorem addScaledNat_ofFn (q : ℕ) [NeZero q] :
       (ComputableInPolyTime.listTail encBits).comp hys
     simpa only [addScaledList] using computableInPolyTime_addScaledList P k hd hacc' hms' hys'
 
-theorem addScaledList_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) :
+private theorem addScaledList_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ∀ (k : ℕ) (acc : P.G₁.Carrier d) (m : Fin k → ZMod (P.G₀.order d))
       (Y : Fin k → P.G₁.Carrier d),
       addScaledList P d k (P.G₁.encode d acc)
@@ -825,6 +828,47 @@ theorem psVectorVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.
       (P.GT.encode_injective d).eq_iff]
     exact ⟨fun hp => ⟨hne, hp⟩, fun hp => hp.2⟩
 
+/-- Unpack an accepted word-level signature `sigWord` on canonical message vector `mWord` (decoding
+to `m`) into canonical `G₀` group elements `(σ₁, σ₂)` satisfying algebraic `Verify`. -/
+theorem psVectorVerify_unpack (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (pk : PublicKey (P.G₁.Carrier d) r) {m : Fin r → ZMod (P.G₀.order d)}
+    {mWord sigWord : List Bool} (hm : decodeMsgVector (P.G₀.order d) r mWord = some m)
+    (hver : psVectorVerify P d r
+      (encPKPayload (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
+      mWord sigWord = true) :
+    ∃ σ₁ σ₂ : P.G₀.Carrier d,
+      sigWord = encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂) ∧
+      (toPSParams P.toPairingGroupFamily d).Verify pk m ⟨σ₁, σ₂⟩ := by
+  have hpkDec : pkPayloadDecoder.decode (encPKPayload
+      (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i))) =
+      some (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)) :=
+    pkPayloadDecoder.decode_enc _
+  have hmDec := natListDecoder_decode_of_decodeMsgVector_eq_some hm
+  dsimp only [psVectorVerify] at hver
+  rw [hpkDec, hmDec] at hver
+  rcases hsig : bitsPairDecoder.decode sigWord with _ | ⟨s1Word, s2Word⟩
+  · simp [hsig] at hver
+  · rw [hsig] at hver
+    dsimp only at hver
+    split_ifs at hver with hcond
+    have hcond' := hcond
+    simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond'
+    obtain ⟨⟨⟨⟨⟨_, _⟩, _⟩, he1⟩, he2⟩, _⟩ := hcond'
+    obtain ⟨(σ₁ : P.G₀.Carrier d), _, hs1eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he1
+    obtain ⟨(σ₂ : P.G₀.Carrier d), _, hs2eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he2
+    have hsigEq : sigWord = encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂) := by
+      rw [← hs1eq, ← hs2eq] at hsig
+      exact ((bitsPairDecoder.decode_eq_some_iff sigWord _).mp hsig).symm
+    have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    have hver' : psVectorVerify P d r (encPKPayload
+        (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
+        (encodeMsgVector m) (encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂)) =
+        true := by
+      dsimp only [psVectorVerify]
+      rw [← encodeMsgVector_eq_of_decode_eq_some hm, ← hsigEq, hpkDec, hmDec, hsig]
+      simpa only [hcond, ↓reduceIte] using hver
+    exact ⟨σ₁, σ₂, hsigEq, (psVectorVerify_encode_iff P d r pk m ⟨σ₁, σ₂⟩).mp hver'⟩
+
 theorem psVectorVerify_sign (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
     {pkWord skWord : List Bool}
     (hkeys : (pkWord, skWord) ∈ (ProbComp.eval (psVectorKeyGen P d r n)).support)
@@ -891,51 +935,28 @@ theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P
         (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
       (encodeMsgVector m) rerandWord = true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let pkWord := encPKPayload
-    (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i))
-  have hpk : pkPayloadDecoder.decode pkWord =
-      some (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)) :=
-    pkPayloadDecoder.decode_enc _
-  have hm : natListDecoder.decode (encodeMsgVector m) =
-      some (List.ofFn fun i => (m i).val) :=
-    natListDecoder.decode_enc _
-  change psVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true at hver
-  change psVectorVerify P d r pkWord (encodeMsgVector m) rerandWord = true
-  have hver_orig := hver
-  simp only [psVectorVerify, hpk, hm] at hver
-  match hsig : bitsPairDecoder.decode sigWord with
-  | none => simp [hsig] at hver
-  | some (s1Word, s2Word) =>
-    simp only [hsig] at hver
-    split_ifs at hver with hcond
-    simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond
-    obtain ⟨⟨⟨⟨⟨_, _⟩, _⟩, he1⟩, he2⟩, _⟩ := hcond
-    obtain ⟨(σ₁ : P.G₀.Carrier d), _, hs1eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he1
-    obtain ⟨(σ₂ : P.G₀.Carrier d), _, hs2eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he2
-    change P.G₀.encode d σ₁ = s1Word at hs1eq
-    change P.G₀.encode d σ₂ = s2Word at hs2eq
-    subst hs1eq hs2eq
-    have hsigEq : sigWord =
-        encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂) :=
-      ((bitsPairDecoder.decode_eq_some_iff sigWord _).mp hsig).symm
-    have hV : (toPSParams P.toPairingGroupFamily d).Verify pk m ⟨σ₁, σ₂⟩ := by
-      have hiff := psVectorVerify_encode_iff P d r pk m ⟨σ₁, σ₂⟩
-      dsimp only at hiff
-      rw [← hiff, ← hsigEq]
-      exact hver_orig
-    supp_cases hrerand [psVectorRerand, hsig] with ⟨t, _, rfl⟩
-    let tnz : ZMod (P.G₀.order d) := unitOrOne (P.G₀.order d) t
-    have htnz : tnz ≠ 0 := by
-      have : Nontrivial (ZMod (P.G₀.order d)) := ZMod.nontrivial_iff.mpr hprime.elim.ne_one
-      exact ((ZMod.isUnit_iff_coprime _ _).mpr (coprime_unitOrOne (P.G₀.order d) t)).ne_zero
-    have h1 : P.G₀.smul (d, unitOrOne (P.G₀.order d) t, P.G₀.encode d σ₁) =
-        P.G₀.encode d (tnz • σ₁) := by rw [P.G₀.smul_encode]
-    have h2 : P.G₀.smul (d, unitOrOne (P.G₀.order d) t, P.G₀.encode d σ₂) =
-        P.G₀.encode d (tnz • σ₂) := by rw [P.G₀.smul_encode]
-    rw [h1, h2]
-    refine (psVectorVerify_encode_iff P d r pk m (rerand tnz ⟨σ₁, σ₂⟩)).mpr
-      ⟨smul_ne_zero htnz hV.1, ?_⟩
-    simp only [rerand, map_smul, LinearMap.smul_apply]
-    exact congrArg (tnz • ·) hV.2
+  have hnz : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
+  have hm : decodeMsgVector (P.G₀.order d) r (encodeMsgVector m) = some m :=
+    decodeMsgVector_encode m
+  obtain ⟨σ₁, σ₂, hsigEq, hV⟩ := psVectorVerify_unpack P d r pk hm hver
+  subst hsigEq
+  have hsig : bitsPairDecoder.decode
+      (encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂)) =
+      some (P.G₀.encode d σ₁, P.G₀.encode d σ₂) :=
+    bitsPairDecoder.decode_enc _
+  supp_cases hrerand [psVectorRerand, hsig] with ⟨t, _, rfl⟩
+  let tnz : ZMod (P.G₀.order d) := unitOrOne (P.G₀.order d) t
+  have htnz : tnz ≠ 0 := by
+    have : Nontrivial (ZMod (P.G₀.order d)) := ZMod.nontrivial_iff.mpr hprime.elim.ne_one
+    exact ((ZMod.isUnit_iff_coprime _ _).mpr (coprime_unitOrOne (P.G₀.order d) t)).ne_zero
+  have h1 : P.G₀.smul (d, unitOrOne (P.G₀.order d) t, P.G₀.encode d σ₁) =
+      P.G₀.encode d (tnz • σ₁) := by rw [P.G₀.smul_encode]
+  have h2 : P.G₀.smul (d, unitOrOne (P.G₀.order d) t, P.G₀.encode d σ₂) =
+      P.G₀.encode d (tnz • σ₂) := by rw [P.G₀.smul_encode]
+  rw [h1, h2]
+  refine (psVectorVerify_encode_iff P d r pk m (rerand tnz ⟨σ₁, σ₂⟩)).mpr
+    ⟨smul_ne_zero htnz hV.1, ?_⟩
+  simp only [rerand, map_smul, LinearMap.smul_apply]
+  exact congrArg (tnz • ·) hV.2
 
 end Cslib.Crypto.PointchevalSandersSig

@@ -8,13 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
+public import CslibFrontier.Crypto.Computational.Signature
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size -- shake: keep
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
 import CslibFrontier.Crypto.Game.Order -- shake: keep
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag -- shake: keep
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -65,8 +70,10 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Interactive single-scalar PS hardness assumption -/
 
-/-- Input encoding for single-scalar PS assumption adversaries: `(n, d, XWord, YWord)`. -/
-@[expose] def encPSInput (P : PairingGroupFamily) :
+/-- Input encoding for single-scalar PS assumption adversaries as the right-nested framed product
+`encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))` over `(n, (d, (XWord, YWord)))`,
+with security parameter `n` encoded in unary (`encUnary`). -/
+abbrev encPSInput (P : PairingGroupFamily) :
     (ℕ × P.G₀.Desc × List Bool × List Bool) ↪ List Bool :=
   encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))
 
@@ -564,64 +571,48 @@ private def psHandlerBound (P : PairingGroupFamily) (c₀ d₀ r ct dt : ℕ) (e
   ct * (2 * (encPSRedEnv P r env).length + 2 * req.length + psReplyLimit P c₀ d₀ env.d + 10) ^
     dt + 1
 
-private theorem computableInPolyTime_psHandlerBound (P : PairingGroupFamily)
-    (c₀ d₀ r ct dt : ℕ) :
-    ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool => psHandlerBound P c₀ d₀ r ct dt p.1 p.2)
-      (encProd (encPSRedEnv P r) encBits) encUnary := by
-  let E := encProd (encPSRedEnv P r) encBits
-  have hd : ComputableInPolyTime (fun p : PSRedEnv P r × List Bool => p.1.d) E P.G₀.encDesc := by
-    fun_prop
-  have henv : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool => (encPSRedEnv P r p.1).length) E encUnary :=
-    (ComputableInPolyTime.encoding_length (encPSRedEnv P r)).comp (ComputableInPolyTime.fst _ _)
-  have hreq : ComputableInPolyTime (fun p : PSRedEnv P r × List Bool => p.2.length) E encUnary :=
-    (ComputableInPolyTime.encoding_length encBits).comp (ComputableInPolyTime.snd _ _)
-  have hlim := computableInPolyTime_psReplyLimit P (c₀ := c₀) (d₀ := d₀) hd
-  have h2env : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool => 2 * (encPSRedEnv P r p.1).length) E encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod henv)
-  have h2req : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool => 2 * p.2.length) E encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hreq)
-  have hs1 : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool => 2 * (encPSRedEnv P r p.1).length + 2 * p.2.length)
-      E encUnary :=
-    ComputableInPolyTime.unary_add.comp (h2env.prod h2req)
-  have hs2 : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool =>
-        2 * (encPSRedEnv P r p.1).length + 2 * p.2.length + psReplyLimit P c₀ d₀ p.1.d)
-      E encUnary :=
-    ComputableInPolyTime.unary_add.comp (hs1.prod hlim)
-  have hs3 : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool =>
-        2 * (encPSRedEnv P r p.1).length + 2 * p.2.length + psReplyLimit P c₀ d₀ p.1.d + 10)
-      E encUnary :=
-    ComputableInPolyTime.unary_add.comp (hs2.prod (ComputableInPolyTime.const 10))
-  have hpow : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool =>
-        (2 * (encPSRedEnv P r p.1).length + 2 * p.2.length + psReplyLimit P c₀ d₀ p.1.d + 10) ^ dt)
-      E encUnary :=
-    (ComputableInPolyTime.unary_pow dt).comp hs3
-  have hmul : ComputableInPolyTime
-      (fun p : PSRedEnv P r × List Bool =>
-        ct * (2 * (encPSRedEnv P r p.1).length + 2 * p.2.length +
-          psReplyLimit P c₀ d₀ p.1.d + 10) ^ dt) E encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const ct).prod hpow)
-  exact (ComputableInPolyTime.unary_add.comp (hmul.prod (ComputableInPolyTime.const 1))).of_enc_eq
-    fun _ => rfl
+private theorem psHandlerBound_polyBounded (P : PairingGroupFamily) (c₀ d₀ r ct dt : ℕ) :
+    PolyBounded
+      (fun pair : PSRedEnv P r × List Bool => (encProd (encPSRedEnv P r) encBits pair).length)
+      (fun pair => psHandlerBound P c₀ d₀ r ct dt pair.1 pair.2) := by
+  refine PolyBounded.of_forall_le (ct * (3 * c₀ + 16) ^ dt + 1) ((d₀ + 1) * dt) fun pair => ?_
+  let L := (encProd (encPSRedEnv P r) encBits pair).length
+  have hpair : 2 * (encPSRedEnv P r pair.1).length + pair.2.length ≤ L := by
+    dsimp only [L]
+    enc_len
+  have hd : (P.G₀.encDesc pair.1.d).length ≤ (encPSRedEnv P r pair.1).length := by
+    enc_len [encPSRedEnv_apply]
+  have h1L : L + 1 ≤ (L + 1) ^ (d₀ + 1) := Nat.le_self_pow (Nat.succ_ne_zero d₀) _
+  have hdL : (L + 1) ^ d₀ ≤ (L + 1) ^ (d₀ + 1) :=
+    Nat.pow_le_pow_right (Nat.succ_pos L) (Nat.le_succ d₀)
+  have hbase : 2 * (encPSRedEnv P r pair.1).length + 2 * pair.2.length +
+      psReplyLimit P c₀ d₀ pair.1.d + 10 ≤ (3 * c₀ + 16) * (L + 1) ^ (d₀ + 1) := by
+    have hdl : ((P.G₀.encDesc pair.1.d).length + 1) ^ d₀ ≤ (L + 1) ^ d₀ :=
+      Nat.pow_le_pow_left (by omega) d₀
+    unfold psReplyLimit
+    nlinarith
+  have hpow : (2 * (encPSRedEnv P r pair.1).length + 2 * pair.2.length +
+      psReplyLimit P c₀ d₀ pair.1.d + 10) ^ dt ≤
+      (3 * c₀ + 16) ^ dt * (L + 1) ^ ((d₀ + 1) * dt) := by
+    calc _ ≤ ((3 * c₀ + 16) * (L + 1) ^ (d₀ + 1)) ^ dt := Nat.pow_le_pow_left hbase dt
+      _ = (3 * c₀ + 16) ^ dt * (L + 1) ^ ((d₀ + 1) * dt) := by rw [mul_pow, ← pow_mul]
+  have hmul := Nat.mul_le_mul_left ct hpow
+  have hone : 1 ≤ (L + 1) ^ ((d₀ + 1) * dt) := Nat.one_le_pow _ _ (Nat.succ_pos L)
+  unfold psHandlerBound
+  nlinarith
 
 private theorem psReductionHandler_preserve (P : PairingGroupFamily) (c₀ d₀ r : ℕ) :
     ∃ resources : PSRedEnv P r → List Bool → ℕ,
-      ComputableInPolyTime (fun pair : PSRedEnv P r × List Bool => resources pair.1 pair.2)
-        (encProd (encPSRedEnv P r) encBits) encUnary ∧
+      PolyBounded
+        (fun pair : PSRedEnv P r × List Bool => (encProd (encPSRedEnv P r) encBits pair).length)
+        (fun pair => resources pair.1 pair.2) ∧
       ∀ (env : PSRedEnv P r) (req : Unit × List Bool) (s : Unit) res,
         res ∈ OracleComp.support
           (psReductionHandler P c₀ d₀ env.d r (List.ofFn env.αs) (List.ofFn env.βs) req s) →
           res.1.length ≤ resources env req.2 ∧
             (encUnit res.2).length ≤ (encUnit s).length + resources env req.2 := by
   obtain ⟨ct, dt, htd⟩ := (computableInPolyTime_psHandlerPost P r).polyBounded_length.exists_le
-  refine ⟨psHandlerBound P c₀ d₀ r ct dt, computableInPolyTime_psHandlerBound P c₀ d₀ r ct dt,
+  refine ⟨psHandlerBound P c₀ d₀ r ct dt, psHandlerBound_polyBounded P c₀ d₀ r ct dt,
     fun env req s res hres => ?_⟩
   dsimp only [psReductionHandler] at hres
   have hunit : (encUnit res.2).length ≤ (encUnit s).length +
@@ -717,7 +708,7 @@ private theorem isPPT_psRunBody (P : PairingGroupFamily) (c₀ d₀ r : ℕ)
         encProd P.G₀.encDesc encBits (env.d,
           encPKPayload (env.xWord, mkMaskedYWords P env.d env.yWord r env.αs env.βs)))
       (encPSRedEnv P r) encBits := (hd.prod hpk).encoding_comp
-  exact IsOraclePPT.run_interpret_preprocess_open
+  exact IsOraclePPT.run_interpret_preprocess_open_of_polyBounded
     (External := Unit) (Caller := PSRedEnv P r) (State := Unit)
     hadv (hn.prod hadvIn) (isOraclePPTOn_psReductionHandler P c₀ d₀ r)
     (ComputableInPolyTime.const ()) (fun _ _ => True) (fun _ => trivial) hresPoly
@@ -954,23 +945,6 @@ theorem isPPT_psToAssumptionAdversary (P : PairingGroupFamily) (c₀ d₀ r : �
 
 /-! ### Simulation, idealization, and EUF-CMA reduction proof -/
 
-private theorem length_encList_bits_le (B : ℕ) :
-    ∀ ws : List (List Bool), (∀ w ∈ ws, w.length ≤ B) →
-      (encList encBits ws).length ≤ ws.length * (2 * B + 2) + 1
-  | [], _ => by enc_len
-  | w :: ws, h => by
-    have hw : w.length ≤ B := h w (List.mem_cons.mpr (Or.inl rfl))
-    have ih := length_encList_bits_le B ws fun u hu => h u (List.mem_cons.mpr (Or.inr hu))
-    have hexp : (encList encBits (w :: ws)).length =
-        2 * w.length + 1 + (encList encBits ws).length := by
-      enc_len
-    have hmul : (w :: ws).length * (2 * B + 2) + 1 =
-        (2 * B + 2) + ws.length * (2 * B + 2) + 1 := by
-      simp only [List.length_cons, Nat.succ_mul]
-      omega
-    rw [hexp, hmul]
-    omega
-
 private noncomputable def psPKWord (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (x : ZMod (P.G₀.order d)) (y : Fin r → ZMod (P.G₀.order d)) : List Bool :=
   encPKPayload
@@ -997,11 +971,16 @@ private theorem psForgerInput_length_le (P : PairingGroupFamily) {c₁ d₁ : �
     (psForgerInput P d r x y).length ≤ psForgerInputLenBound P c₁ d₁ r d := by
   let B := c₁ * ((P.G₀.encDesc d).length + 1) ^ d₁
   have hx := hbound₁ d (x • P.G₁.generator d)
-  have hy := length_encList_bits_le B (List.ofFn fun i => P.G₁.encode d (y i • P.G₁.generator d))
-    fun w hw => by
+  have hy_len : (encList encBits
+      (List.ofFn fun i => P.G₁.encode d (y i • P.G₁.generator d))).length ≤
+      (List.ofFn fun i => P.G₁.encode d (y i • P.G₁.generator d)).length * (2 * B + 1) :=
+    length_encList_le encBits _ fun w hw => by
       rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
       exact hbound₁ d (y i • P.G₁.generator d)
-  simp only [List.length_ofFn] at hy
+  simp only [List.length_ofFn] at hy_len
+  have hy : (encList encBits (List.ofFn fun i => P.G₁.encode d (y i • P.G₁.generator d))).length ≤
+      r * (2 * B + 2) + 1 :=
+    hy_len.trans (by nlinarith)
   dsimp only [B] at hy
   unfold psForgerInput psPKWord psForgerInputLenBound
   enc_len
@@ -1451,46 +1430,6 @@ private theorem eval_psReductionHandler_run (P : PairingGroupFamily) {c₀ d₀ 
   rw [← hmap', ProbOracleComp.runWith_eq_run_interpret]
   simp only [pmf_norm]
 
-private theorem psVectorVerify_unpack (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
-    (pk : PublicKey (P.G₁.Carrier d) r) {mStar : Fin r → ZMod (P.G₀.order d)}
-    {mStarWord sigStarWord : List Bool}
-    (hm : decodeMsgVector (P.G₀.order d) r mStarWord = some mStar)
-    (hver : psVectorVerify P d r
-      (encPKPayload (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
-      mStarWord sigStarWord = true) :
-    ∃ σ₁ σ₂ : P.G₀.Carrier d,
-      sigStarWord = encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂) ∧
-      (toPSParams P.toPairingGroupFamily d).Verify pk mStar ⟨σ₁, σ₂⟩ := by
-  have hpkDec : pkPayloadDecoder.decode (encPKPayload
-      (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i))) =
-      some (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)) :=
-    pkPayloadDecoder.decode_enc _
-  have hmDec := natListDecoder_decode_of_decodeMsgVector_eq_some hm
-  dsimp only [psVectorVerify] at hver
-  rw [hpkDec, hmDec] at hver
-  rcases hsig : bitsPairDecoder.decode sigStarWord with _ | ⟨s1Word, s2Word⟩
-  · simp [hsig] at hver
-  · rw [hsig] at hver
-    dsimp only at hver
-    split_ifs at hver with hcond
-    have hcond' := hcond
-    simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond'
-    obtain ⟨⟨⟨⟨⟨_, _⟩, _⟩, he1⟩, he2⟩, _⟩ := hcond'
-    obtain ⟨(σ₁ : P.G₀.Carrier d), _, hs1eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he1
-    obtain ⟨(σ₂ : P.G₀.Carrier d), _, hs2eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he2
-    have hsigEq : sigStarWord = encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂) := by
-      rw [← hs1eq, ← hs2eq] at hsig
-      exact ((bitsPairDecoder.decode_eq_some_iff sigStarWord _).mp hsig).symm
-    have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    have hver' : psVectorVerify P d r (encPKPayload
-        (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
-        (encodeMsgVector mStar) (encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂)) =
-        true := by
-      dsimp only [psVectorVerify]
-      rw [← encodeMsgVector_eq_of_decode_eq_some hm, ← hsigEq, hpkDec, hmDec, hsig]
-      simpa only [hcond, ↓reduceIte] using hver
-    exact ⟨σ₁, σ₂, hsigEq, (psVectorVerify_encode_iff P d r pk mStar ⟨σ₁, σ₂⟩).mp hver'⟩
-
 private theorem psIdealVec_pair_eq (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (x y : ZMod (P.G₀.order d)) (α β : Fin r → ZMod (P.G₀.order d))
     (mStar : Fin r → ZMod (P.G₀.order d)) (σ₁ σ₂ : P.G₀.Carrier d)
@@ -1753,35 +1692,6 @@ private theorem idealVec_point_le_assumption_point (P : DecodablePairingGroupFam
     exact add_le_add le_rfl hfalse_le
   exact hle
 
-private theorem runWith_list_length_le_of_isQueryBounded {Query : Type} {spec : Query → Type}
-    {α β : Type} (oracle : (q : Query) → StateT (List α) PMF (spec q))
-    (hstep : ∀ req s a s', (a, s') ∈ (oracle req s).support → s'.length ≤ s.length + 1)
-    {Q : ℕ} {prog : ProbOracleComp spec β} (hQ : prog.IsQueryBounded Q)
-    (s : List α) {res : β} {s' : List α}
-    (hmem : (res, s') ∈ (ProbOracleComp.runWith oracle prog s).support) :
-    s'.length ≤ s.length + Q := by
-  classical
-  induction hQ generalizing s with
-  | pure a Q =>
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rw [hmem.2]
-    exact Nat.le_add_right _ _
-  | liftBind q cont Q _ ih =>
-    rcases q with k | extQ
-    · simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨r, -, hr⟩
-      rw [← ProbOracleComp.runWith_eq_run_interpret] at hr
-      simpa using ih r s hr
-    · simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨⟨a, s₁⟩, hs₁, hr⟩
-      rw [← ProbOracleComp.runWith_eq_run_interpret] at hr
-      have hlen1 := hstep extQ s a s₁ hs₁
-      have hlen2 := ih a s₁ hr
-      simp only [Sum.elim_inr]
-      omega
-
 private theorem idealVec_cond_le_assumption_cond (P : DecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) (r Q : ℕ) (adversary : Forger)
     (hQ : ∀ x : ZMod (P.G₀.order d), ∀ y' : Fin r → ZMod (P.G₀.order d),
@@ -1820,33 +1730,23 @@ private theorem idealVec_cond_le_assumption_cond (P : DecodablePairingGroupFamil
           fun i => (α i).val, fun i => (y' i - α i * y).val⟩, mW, sW⟩
       psAssumptionWin P d x y post.1 post.2 (qv.map fun m => ∑ i : Fin r, α i * m i)
   change (μ.map winVec) true ≤ (μ.bind winAsmPMF) true + bad
-  rw [PMF.map_apply, PMF.bind_apply]
-  have hpoint : ∀ out,
-      @ite ℝ≥0∞ (true = winVec out) (Classical.propDecidable _) (μ out) 0 ≤
-        μ out * (winAsmPMF out true + bad) := by
-    intro out
-    by_cases hout : out ∈ μ.support
-    · rcases out with ⟨⟨mW, sW⟩, qv⟩
-      rcases Option.eq_none_or_eq_some (decodeMsgVector (P.G₀.order d) r mW) with hm | ⟨mStar, hm⟩
-      · have hne : ¬(true = winVec ((mW, sW), qv)) := by simp [winVec, hm]
-        simp only [hne, ↓reduceIte, zero_le]
-      · by_cases hwin : (!qv.contains mStar &&
-            psVectorVerify P d r (psPKWord P.toPairingGroupFamily d r x y') mW sW) = true
-        · have hlen : qv.length ≤ Q := by
-            simpa using runWith_list_length_le_of_isQueryBounded _
-              (psIdealVecOracle_length_step P.toPairingGroupFamily d r x y') (hQ x y') [] hout
-          have h1 := idealVec_point_le_assumption_point P n d r Q x y y' mW sW qv mStar hm
-            (Bool.and_eq_true _ _ |>.mp hwin) hlen
-          have hw : winVec ((mW, sW), qv) = true := by dsimp only [winVec]; rw [hm]; exact hwin
-          simp only [hw, ↓reduceIte]
-          simpa only [mul_one] using mul_le_mul_of_nonneg_left h1 zero_le
-        · have hne : ¬(true = winVec ((mW, sW), qv)) := by
-            dsimp only [winVec]; rw [hm]; exact fun h => hwin h.symm
-          simp only [hne, ↓reduceIte, zero_le]
-    · have hzero : μ out = 0 := (PMF.mem_support_iff μ out).not.mp hout |> not_not.mp
-      split_ifs <;> simp [hzero]
-  refine (tsum_le_tsum hpoint).trans_eq ?_
-  simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  rw [← PMF.bind_pure_comp]
+  refine Probability.PMF.bind_apply_le_add_const_on_support μ true fun out hout => ?_
+  rcases out with ⟨⟨mW, sW⟩, qv⟩
+  rcases Option.eq_none_or_eq_some (decodeMsgVector (P.G₀.order d) r mW) with hm | ⟨mStar, hm⟩
+  · simp [winVec, hm]
+  · by_cases hwin : (!qv.contains mStar &&
+        psVectorVerify P d r (psPKWord P.toPairingGroupFamily d r x y') mW sW) = true
+    · have hlen : qv.length ≤ Q := by
+        simpa using ProbOracleComp.IsCostBounded.measure_runWith_le (hQ x y') _ List.length
+          (psIdealVecOracle_length_step P.toPairingGroupFamily d r x y') hout
+      have hw : winVec ((mW, sW), qv) = true := by dsimp only [winVec]; rw [hm]; exact hwin
+      simpa only [Function.comp_def, hw, PMF.pure_apply, ↓reduceIte] using
+        idealVec_point_le_assumption_point P n d r Q x y y' mW sW qv mStar hm
+          (Bool.and_eq_true _ _ |>.mp hwin) hlen
+    · have hw : winVec ((mW, sW), qv) = false := by
+        dsimp only [winVec]; rw [hm]; exact Bool.eq_false_iff.mpr hwin
+      simp [hw]
 
 private theorem idealVec_succ_le_assumption_ideal (P : DecodablePairingGroupFamily) {c₀ d₀ : ℕ}
     (hbound : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
@@ -1881,30 +1781,17 @@ private theorem idealVec_succ_le_assumption_ideal (P : DecodablePairingGroupFami
   have hinner : ∀ x y',
       Gvec x y' true ≤
         ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun y => Gasm x y' y) true +
-        (Q : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    intro x y'
-    rw [PMF.bind_apply]
-    have hpt : ∀ y : ZMod (P.G₀.order d),
-        PMF.uniformOfFintype (ZMod (P.G₀.order d)) y * Gvec x y' true ≤
-          PMF.uniformOfFintype (ZMod (P.G₀.order d)) y *
-            (Gasm x y' y true + (Q : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) :=
-      fun y => mul_le_mul_of_nonneg_left
-        (idealVec_cond_le_assumption_cond P n d r Q adversary hQ x y y') zero_le
-    have hsum1 : Gvec x y' true = ∑' y : ZMod (P.G₀.order d),
-        PMF.uniformOfFintype (ZMod (P.G₀.order d)) y * Gvec x y' true := by
-      rw [ENNReal.tsum_mul_right, (PMF.uniformOfFintype (ZMod (P.G₀.order d))).tsum_coe, one_mul]
-    rw [hsum1]
-    refine (tsum_le_tsum hpt).trans_eq ?_
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right,
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).tsum_coe, one_mul]
+        (Q : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := fun x y' => by
+    rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod (P.G₀.order d))) (Gvec x y')]
+    exact Probability.PMF.bind_apply_le_add_const_on_support _ true fun y _ =>
+      idealVec_cond_le_assumption_cond P n d r Q adversary hQ x y y'
   change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun x =>
-    (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind fun y' => Gvec x y') true ≤ _
-  simp only [PMF.bind_apply]
-  refine (tsum_le_tsum fun x => mul_le_mul_of_nonneg_left
-    (tsum_le_tsum fun y' => mul_le_mul_of_nonneg_left (hinner x y') zero_le) zero_le).trans_eq ?_
-  simp only [mul_add, tsum_add, ENNReal.tsum_mul_right,
-    (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).tsum_coe,
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).tsum_coe, one_mul, Gasm, PMF.bind_apply]
+    (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind fun y' => Gvec x y') true ≤
+    ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun x =>
+      (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind fun y' =>
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun y => Gasm x y' y) true + _
+  refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun x _ => ?_
+  exact Probability.PMF.bind_apply_le_add_const_on_support _ true fun y' _ => hinner x y'
 
 private theorem mkMaskedYWords_eq_zmod (P : PairingGroupFamily) (d : P.G₀.Desc)
     (y : ZMod (P.G₀.order d)) :
