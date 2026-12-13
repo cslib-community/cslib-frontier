@@ -434,6 +434,7 @@ import CslibFrontierResults.Entries.OmegaKleeneClosure
 import CslibFrontierResults.Entries.KernelMethods
 import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.AFAReversal
+import CslibFrontierResults.Entries.StateComplexityConcat
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.DualComposition
