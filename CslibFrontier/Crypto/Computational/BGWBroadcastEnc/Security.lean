@@ -11,16 +11,16 @@ public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Word-level static IND-CPA security of Boneh–Gentry–Waters broadcast encryption
+# Word-level asymmetric static IND-CPA security step for Boneh–Gentry–Waters broadcast encryption
 
 This module formalizes an asymmetric word-level Boneh–Gentry–Waters (BGW) broadcast encryption
 key encapsulation scheme over a pairing-group family `P : PairingGroupFamily` and proves an
@@ -58,12 +58,88 @@ namespace Cslib.Crypto.BGWBroadcastEnc
 open Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Helper lemmas for uniform reparametrization and negation -/
+/-! ### Helper lemmas for negation and BGW masked group sums -/
 
 private theorem add_sum_neg_smul {q : ℕ} [NeZero q] {G : Type*} [AddCommGroup G]
     [Module (ZMod q) G] (a b : G) :
     ((q - 1 : ℕ) : ZMod q) • (((q - 1 : ℕ) : ZMod q) • a + b) = a - b := by
   rw [ZMod.natCast_self_sub_one, neg_one_smul, neg_one_smul, neg_add, neg_neg, sub_eq_add_neg]
+
+/-- Selected encoded summands for BGW mask addition: `table.getD (ℓ + offset - j) []` for all
+`j < ℓ` with `S.getD j false = true` and `j ≠ skip`. -/
+private def bgwMaskSummands (table : List (List Bool)) (S : List Bool)
+    (ℓ offset skip : ℕ) : List (List Bool) :=
+  ((List.range ℓ).filter fun j => S.getD j false && decide (j ≠ skip)).map fun j =>
+    table.getD (ℓ + offset - j) []
+
+/-- Word-level BGW mask sum built on `PrimeOrderGroupFamily.cappedAddFold` over
+`bgwMaskSummands table S ℓ offset skip`. -/
+private def bgwMaskSum (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (table : List (List Bool)) (S : List Bool) (ℓ offset skip : ℕ)
+    (initWord : List Bool) : List Bool :=
+  F.cappedAddFold cap d initWord (bgwMaskSummands table S ℓ offset skip)
+
+private theorem bgwMaskSum_eq (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (hcap : ∀ z : F.Carrier d, (F.encode d z).length ≤ cap)
+    (table : List (List Bool)) (S : List Bool) (ℓ offset skip : ℕ)
+    (init : F.Carrier d) (elem : ℕ → F.Carrier d)
+    (htab : ∀ j < ℓ, S.getD j false = true → j ≠ skip →
+      table.getD (ℓ + offset - j) [] = F.encode d (elem j)) :
+    bgwMaskSum F cap d table S ℓ offset skip (F.encode d init) =
+      F.encode d (init + ∑ j ∈ Finset.univ.filter (fun j : Fin ℓ =>
+          S.getD j.val false = true ∧ j.val ≠ skip), elem j.val) := by
+  let idx := (List.range ℓ).filter fun j => S.getD j false && decide (j ≠ skip)
+  have hmap : bgwMaskSummands table S ℓ offset skip = (idx.map elem).map (F.encode d) := by
+    rw [bgwMaskSummands, List.map_map]
+    refine List.map_congr_left fun j hj => ?_
+    simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hj
+    exact htab j hj.1 hj.2.1 hj.2.2
+  rw [bgwMaskSum, hmap, F.cappedAddFold_eq_encode cap d hcap init (idx.map elem)]
+  congr 2
+  have hnodup : idx.Nodup := (List.nodup_range (n := ℓ)).filter _
+  rw [← List.sum_toFinset elem hnodup]
+  refine (Finset.sum_bij (fun (j : Fin ℓ) _ => j.val) ?_ ?_ ?_ (fun _ _ => rfl)).symm
+  · intro j hj
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset, idx,
+      List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hj ⊢
+    exact ⟨j.isLt, hj⟩
+  · intro a _ b _ h
+    exact Fin.ext h
+  · intro b hb
+    simp only [List.mem_toFinset, idx, List.mem_filter, List.mem_range, Bool.and_eq_true,
+      decide_eq_true_eq] at hb
+    exact ⟨⟨b, hb.1⟩, by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hb.2, rfl⟩
+
+@[local fun_prop]
+private theorem computableInPolyTime_bgwMaskSummands {γ : Type} {encIn : γ ↪ List Bool}
+    {table : γ → List (List Bool)} {S : γ → List Bool} {ℓ offset skip : γ → ℕ}
+    (htable : ComputableInPolyTime table encIn (encList encBits))
+    (hS : ComputableInPolyTime S encIn encBits)
+    (hℓ : ComputableInPolyTime ℓ encIn encUnary)
+    (hoffset : ComputableInPolyTime offset encIn encUnary)
+    (hskip : ComputableInPolyTime skip encIn encUnary) :
+    ComputableInPolyTime
+      (fun a => bgwMaskSummands (table a) (S a) (ℓ a) (offset a) (skip a))
+      encIn (encList encBits) := by
+  realize_ppt [bgwMaskSummands]
+
+@[local fun_prop]
+private theorem computableInPolyTime_bgwMaskSum (F : PrimeOrderGroupFamily) {γ : Type}
+    {encIn : γ ↪ List Bool} {cap : γ → ℕ} {d : γ → F.Desc}
+    {table : γ → List (List Bool)} {S : γ → List Bool}
+    {ℓ offset skip : γ → ℕ} {initWord : γ → List Bool}
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hd : ComputableInPolyTime d encIn F.encDesc)
+    (htable : ComputableInPolyTime table encIn (encList encBits))
+    (hS : ComputableInPolyTime S encIn encBits)
+    (hℓ : ComputableInPolyTime ℓ encIn encUnary)
+    (hoffset : ComputableInPolyTime offset encIn encUnary)
+    (hskip : ComputableInPolyTime skip encIn encUnary)
+    (hinit : ComputableInPolyTime initWord encIn encBits) :
+    ComputableInPolyTime
+      (fun a => bgwMaskSum F (cap a) (d a) (table a) (S a) (ℓ a) (offset a) (skip a) (initWord a))
+      encIn encBits := by
+  realize_ppt [bgwMaskSum]
 
 /-! ### Word-level types and encodings -/
 
@@ -126,49 +202,39 @@ enc_structure encHeaderWord : HeaderWord where
 /-! ### Word-level BGW algorithms and strict-PPT certificates -/
 
 /-- Punctured `G₀` power table `[g₀, α•g₀, …, α^ℓ•g₀, [], α^(ℓ+2)•g₀, …, α^(2ℓ)•g₀]` built via
-`bgwPowerTable` by blanking entry `ℓ + 1`. -/
+`PrimeOrderGroupFamily.powerTableWord` by blanking entry `ℓ + 1`. -/
 def bgwPk₁Table (P : PairingGroupFamily) (d : P.G₀.Desc) (α ℓ : ℕ) :
     List (List Bool) :=
-  ((bgwPowerTable P.G₀ d α (ℓ + ℓ)).zipIdx).map fun p => if p.2 = ℓ + 1 then [] else p.1
+  ((P.G₀.powerTableWord d (ℓ + ℓ) α).zipIdx).map fun p => if p.2 = ℓ + 1 then [] else p.1
 
+/-- `bgwPk₁Table` agrees with the symbolic punctured power table `bdheG₁Powers`. -/
 theorem bgwPk₁Table_eq_bdheG₁Powers (P : PairingGroupFamily) (d : P.G₀.Desc) (α ℓ : ℕ) :
     bgwPk₁Table P d α ℓ = bdheG₁Powers P d ℓ (α : ZMod (P.G₀.order d)) := by
   apply List.ext_getElem
   · simp [bgwPk₁Table, bdheG₁Powers, two_mul]
   · intro k hk₁ hk₂
-    have hk : k ≤ 2 * ℓ := by
-      simp only [bdheG₁Powers, List.length_map, List.length_range] at hk₂
-      omega
-    have hkSum : k ≤ ℓ + ℓ := by omega
     simp only [bgwPk₁Table, bdheG₁Powers, List.getElem_map, List.getElem_zipIdx,
       List.getElem_range, Nat.zero_add]
     split_ifs with heq
     · rfl
-    · have hget := getD_bgwPowerTable P.G₀ d α (ℓ + ℓ) hkSum
-      have hlen : k < (bgwPowerTable P.G₀ d α (ℓ + ℓ)).length := by
-        rw [length_bgwPowerTable]; omega
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen,
-        Option.getD_some] at hget
-      exact hget
+    · exact P.G₀.getElem_powerTableWord d (ℓ + ℓ) α _
 
 /-- Polynomial-time certificate for `bgwPk₁Table`. -/
-@[fun_prop] theorem computableInPolyTime_bgwPk₁Table (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun p : P.G₀.Desc × ℕ × ℕ => bgwPk₁Table P p.1 p.2.1 p.2.2)
-      (encProd P.G₀.encDesc (encProd encNat encUnary)) (encList encBits) := by
-  let encIn := encProd P.G₀.encDesc (encProd encNat encUnary)
-  have harg : ComputableInPolyTime
-      (fun p : P.G₀.Desc × ℕ × ℕ => ((p.1, p.2.1), p.2.2 + p.2.2))
-      encIn (encProd (encProd P.G₀.encDesc encNat) encUnary) := by
-    polytime
+@[fun_prop] theorem computableInPolyTime_bgwPk₁Table (P : PairingGroupFamily) {γ : Type}
+    {encIn : γ ↪ List Bool} {d : γ → P.G₀.Desc} {α ℓ : γ → ℕ}
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
+    (hα : ComputableInPolyTime α encIn encNat)
+    (hℓ : ComputableInPolyTime ℓ encIn encUnary) :
+    ComputableInPolyTime (fun a => bgwPk₁Table P (d a) (α a) (ℓ a))
+      encIn (encList encBits) := by
   have hzip : ComputableInPolyTime
-      (fun p : P.G₀.Desc × ℕ × ℕ => (bgwPowerTable P.G₀ p.1 p.2.1 (p.2.2 + p.2.2)).zipIdx)
+      (fun a => (P.G₀.powerTableWord (d a) (ℓ a + ℓ a) (α a)).zipIdx)
       encIn (encList (encProd encBits encUnary)) :=
-    (ComputableInPolyTime.zipIdx encBits).comp ((computableInPolyTime_bgwPowerTable P.G₀).comp harg)
+    (ComputableInPolyTime.zipIdx encBits).comp (by realize_ppt)
   have hstep : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × ℕ) × (List Bool × ℕ) =>
-        if x.2.2 = x.1.2.2 + 1 then [] else x.2.1)
+      (fun x : γ × (List Bool × ℕ) => if x.2.2 = ℓ x.1 + 1 then [] else x.2.1)
       (encProd encIn (encProd encBits encUnary)) encBits := by
-    polytime
+    realize_ppt
   exact ComputableInPolyTime.mapWith hstep .id' hzip
 
 /-- Word-level BGW key generation for security parameter `n`, group parameters `d`, and user
@@ -178,55 +244,15 @@ count `ℓ`. -/
   let α ← P.G₀.sampleExp n d
   let γ ← P.G₀.sampleExp n d
   let v := P.G₁.smul (d, γ, P.G₁.encode d (P.G₁.generator d))
-  let pk : PublicKey P := ⟨d, ℓ, bgwPk₁Table P d α ℓ, bgwPowerTable P.G₁.toFamily d α ℓ, v⟩
+  let pk : PublicKey P := ⟨d, ℓ, bgwPk₁Table P d α ℓ, P.G₁.toFamily.powerTableWord d ℓ α, v⟩
   return (pk, ⟨d, ℓ, α, γ⟩)
 
 /-- Uniform strict-PPT certificate for `bgwKeyGen`. -/
 theorem isPPTOn_bgwKeyGen (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encUnary))
       (encProd (encPublicKey P) (encSecretKey P))
-      (fun p => bgwKeyGen P p.1 p.2.1 p.2.2) := by
-  let encIn := encProd encUnary (encProd P.G₀.encDesc encUnary)
-  let encS := encProd (encProd encIn encNat) encNat
-  have hα : IsPPTOn encIn encNat
-      (fun p : ℕ × P.G₀.Desc × ℕ => P.G₀.sampleExp p.1 p.2.1) := by
-    ppt
-  have hγ : IsPPTOn (encProd encIn encNat) encNat
-      (fun q : (ℕ × P.G₀.Desc × ℕ) × ℕ => P.G₀.sampleExp q.1.1 q.1.2.1) := by
-    ppt
-  have hd : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.1.1.2.1)
-      encS P.G₀.encDesc := by
-    polytime
-  have hℓ : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.1.1.2.2)
-      encS encUnary := by
-    polytime
-  have hα' : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.1.2)
-      encS encNat := by
-    polytime
-  have hγ' : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.2)
-      encS encNat := by
-    polytime
-  have hpk1 : ComputableInPolyTime
-      (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => bgwPk₁Table P q.1.1.2.1 q.1.2 q.1.1.2.2)
-      encS (encList encBits) :=
-    (computableInPolyTime_bgwPk₁Table P).comp
-      (by polytime : ComputableInPolyTime (fun q => (q.1.1.2.1, q.1.2, q.1.1.2.2))
-        encS (encProd P.G₀.encDesc (encProd encNat encUnary)))
-  have hpk2 : ComputableInPolyTime
-      (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ =>
-        bgwPowerTable P.G₁.toFamily q.1.1.2.1 q.1.2 q.1.1.2.2)
-      encS (encList encBits) :=
-    (computableInPolyTime_bgwPowerTable P.G₁.toFamily).comp
-      (by polytime : ComputableInPolyTime (fun q => ((q.1.1.2.1, q.1.2), q.1.1.2.2))
-        encS (encProd (encProd P.G₀.encDesc encNat) encUnary))
-  have hv : ComputableInPolyTime
-      (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ =>
-        P.G₁.smul (q.1.1.2.1, q.2, P.G₁.encode q.1.1.2.1 (P.G₁.generator q.1.1.2.1)))
-      encS encBits := by
-    polytime
-  have hpk := encPublicKey_mk_polyTime P hd hℓ hpk1 hpk2 hv
-  have hsk := encSecretKey_mk_polyTime P hd hℓ hα' hγ'
-  exact hα.bind_with (hγ.bind_with (hpk.prod hsk).isPPTOn)
+      (fun ⟨n, d, ℓ⟩ => bgwKeyGen P n d ℓ) := by
+  realize_ppt [bgwKeyGen]
 
 /-- Word-level secret-key extraction for user `i` (`0`-indexed). -/
 @[expose] def bgwExtract (P : PairingGroupFamily) (sk : SecretKey P) (i : ℕ) : List Bool :=
@@ -234,28 +260,24 @@ theorem isPPTOn_bgwKeyGen (P : PairingGroupFamily) :
     P.G₀.encode sk.desc (P.G₀.generator sk.desc))
 
 /-- Polynomial-time certificate for `bgwExtract`. -/
-@[fun_prop] theorem computableInPolyTime_bgwExtract (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun p : SecretKey P × ℕ => bgwExtract P p.1 p.2)
-      (encProd (encSecretKey P) encUnary) encBits := by
+@[fun_prop] theorem computableInPolyTime_bgwExtract (P : PairingGroupFamily) {γ : Type}
+    {encIn : γ ↪ List Bool} {sk : γ → SecretKey P} {i : γ → ℕ}
+    (hsk : ComputableInPolyTime sk encIn (encSecretKey P))
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun a => bgwExtract P (sk a) (i a)) encIn encBits := by
   have hexp : ComputableInPolyTime
-      (fun p : SecretKey P × ℕ => powMod (P.G₀.order p.1.desc) p.1.αNat (p.2 + 1))
-      (encProd (encSecretKey P) encUnary) encNat :=
-    computableInPolyTime_powMod (by polytime) (by polytime)
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-  polytime [bgwExtract]
+      (fun a => powMod (P.G₀.order (sk a).desc) (sk a).αNat (i a + 1))
+      encIn encNat :=
+    computableInPolyTime_powMod (by realize_ppt) (by realize_ppt)
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
+  realize_ppt [bgwExtract]
 
-/-- List of secret keys for all uncorrupted/corrupted users outside `S` (`[]` for `i ∈ S`, and
-`bgwExtract P sk i` for `i ∉ S`). -/
+/-- List of secret keys for all users outside `S` (`[]` for `i ∈ S`, and `bgwExtract P sk i` for
+`i ∉ S`). -/
 @[expose] def bgwCorruptedKeys (P : PairingGroupFamily) (sk : SecretKey P)
     (S : List Bool) : List (List Bool) :=
   (List.range sk.numUsers).map fun i =>
     if S.getD i false then [] else bgwExtract P sk i
-
-/-- Polynomial-time certificate for `bgwCorruptedKeys`. -/
-@[fun_prop] theorem computableInPolyTime_bgwCorruptedKeys (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun p : SecretKey P × List Bool => bgwCorruptedKeys P p.1 p.2)
-      (encProd (encSecretKey P) encBits) (encList encBits) := by
-  polytime [bgwCorruptedKeys]
 
 /-- Deterministic header encapsulation for exponent `tNat : ℕ`. -/
 private noncomputable def bgwEncapHeader (P : PairingGroupFamily) (pk : PublicKey P)
@@ -272,34 +294,23 @@ private def bgwEncapKey (P : PairingGroupFamily) (pk : PublicKey P) (tNat : ℕ)
   P.GT.smul (pk.desc, tNat, base)
 
 /-- Polynomial-time certificate for `bgwEncapHeader`. -/
-@[fun_prop] private theorem computableInPolyTime_bgwEncapHeader (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : PublicKey P × List Bool × ℕ => bgwEncapHeader P p.1 p.2.1 p.2.2)
-      (encProd (encPublicKey P) (encProd encBits encNat)) encHeaderWord := by
-  let encIn := encProd (encPublicKey P) (encProd encBits encNat)
-  have hc0w : ComputableInPolyTime (fun p : PublicKey P × List Bool × ℕ => p.1.pk₂.getD 0 [])
-      encIn encBits :=
-    ComputableInPolyTime.listGetDWithInput (by polytime) (ComputableInPolyTime.const 0) []
-  have hc0 := P.G₁.toFamily.computableInPolyTime_smul_comp
-    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc)
-    (by polytime : ComputableInPolyTime (fun p => p.2.2) encIn encNat) hc0w
-  have hmaskArg : ComputableInPolyTime
-      (fun p : PublicKey P × List Bool × ℕ =>
-        (p.1.desc, P.G₁.toFamily.elemLenBound p.1.desc, p.1.pk₂, p.2.1, p.1.numUsers, 0,
-          p.1.numUsers, p.1.vWord))
-      encIn (encMaskSumArg P.G₁.toFamily) := by
-    polytime
-  have hc1 := P.G₁.toFamily.computableInPolyTime_smul_comp
-    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc)
-    (by polytime : ComputableInPolyTime (fun p => p.2.2) encIn encNat)
-    ((computableInPolyTime_bgwMaskSum P.G₁.toFamily).comp hmaskArg)
-  exact encHeaderWord_mk_polyTime hc0 hc1
+@[local fun_prop] private theorem computableInPolyTime_bgwEncapHeader (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {pk : γ → PublicKey P} {S : γ → List Bool} {tNat : γ → ℕ}
+    (hpk : ComputableInPolyTime pk encIn (encPublicKey P))
+    (hS : ComputableInPolyTime S encIn encBits)
+    (ht : ComputableInPolyTime tNat encIn encNat) :
+    ComputableInPolyTime (fun a => bgwEncapHeader P (pk a) (S a) (tNat a))
+      encIn encHeaderWord := by
+  realize_ppt [bgwEncapHeader]
 
 /-- Polynomial-time certificate for `bgwEncapKey`. -/
-@[fun_prop] private theorem computableInPolyTime_bgwEncapKey (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun p : PublicKey P × ℕ => bgwEncapKey P p.1 p.2)
-      (encProd (encPublicKey P) encNat) encBits := by
-  polytime [bgwEncapKey]
+@[local fun_prop] private theorem computableInPolyTime_bgwEncapKey (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool} {pk : γ → PublicKey P} {tNat : γ → ℕ}
+    (hpk : ComputableInPolyTime pk encIn (encPublicKey P))
+    (ht : ComputableInPolyTime tNat encIn encNat) :
+    ComputableInPolyTime (fun a => bgwEncapKey P (pk a) (tNat a)) encIn encBits := by
+  realize_ppt [bgwEncapKey]
 
 /-- Word-level BGW broadcast encapsulation `(hdr, key)` for security parameter `n`, public key `pk`,
 and receiver set `S`. -/
@@ -312,11 +323,11 @@ noncomputable def bgwEncap (P : PairingGroupFamily) (n : ℕ) (pk : PublicKey P)
 theorem isPPTOn_bgwEncap (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary (encProd (encPublicKey P) encBits))
       (encProd encHeaderWord encBits)
-      (fun p => bgwEncap P p.1 p.2.1 p.2.2) := by
-  ppt [bgwEncap]
+      (fun ⟨n, pk, S⟩ => bgwEncap P n pk S) := by
+  realize_ppt [bgwEncap]
 
 /-- Word-level BGW decapsulation for user `i` (`0`-indexed) with secret key word `d_iWord`. -/
-@[expose] noncomputable def bgwDecap (P : PairingGroupFamily) (pk : PublicKey P) (S : List Bool)
+noncomputable def bgwDecap (P : PairingGroupFamily) (pk : PublicKey P) (S : List Bool)
     (i : ℕ) (d_iWord : List Bool) (hdr : HeaderWord) : List Bool :=
   let lhs := P.pairEncoded (pk.desc, pk.pk₁.getD (i + 1) [], hdr.c₁Word)
   let mask := bgwMaskSum P.G₀ (P.G₀.elemLenBound pk.desc) pk.desc pk.pk₁ S pk.numUsers
@@ -325,44 +336,17 @@ theorem isPPTOn_bgwEncap (P : PairingGroupFamily) :
   P.GT.add (pk.desc, lhs, P.GT.smul (pk.desc, P.G₀.order pk.desc - 1, rhs))
 
 /-- Polynomial-time certificate for `bgwDecap`. -/
-@[fun_prop] theorem computableInPolyTime_bgwDecap (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord =>
-        bgwDecap P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd (encPublicKey P)
-        (encProd encBits (encProd encUnary (encProd encBits encHeaderWord)))) encBits := by
-  let encIn := encProd (encPublicKey P)
-    (encProd encBits (encProd encUnary (encProd encBits encHeaderWord)))
-  have hlhsArg : ComputableInPolyTime
-      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord =>
-        p.1.pk₁.getD (p.2.2.1 + 1) [])
-      encIn encBits :=
-    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) []
-  have hmaskArg : ComputableInPolyTime
-      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord =>
-        (p.1.desc, P.G₀.elemLenBound p.1.desc, p.1.pk₁, p.2.1,
-          p.1.numUsers, 1 + p.2.2.1, p.2.2.1, p.2.2.2.1))
-      encIn (encMaskSumArg P.G₀) := by
-    polytime
-  have hmask := (computableInPolyTime_bgwMaskSum P.G₀).comp hmaskArg
-  have hrhs := P.computableInPolyTime_pairEncoded.comp
-    ((by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc).prod
-      (hmask.prod
-        (by polytime : ComputableInPolyTime (fun p => p.2.2.2.2.c₀Word) encIn encBits)))
-  have hqSub : ComputableInPolyTime
-      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord => P.G₀.order p.1.desc - 1)
-      encIn encNat :=
-    ComputableInPolyTime.binary_sub.comp
-      ((by polytime : ComputableInPolyTime (fun p => P.G₀.order p.1.desc) encIn encNat).prod
-        (ComputableInPolyTime.const 1))
-  have hneg := P.GT.toFamily.computableInPolyTime_smul_comp
-    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc) hqSub hrhs
-  have hlhs := P.computableInPolyTime_pairEncoded.comp
-    ((by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc).prod
-      (hlhsArg.prod
-        (by polytime : ComputableInPolyTime (fun p => p.2.2.2.2.c₁Word) encIn encBits)))
-  exact P.GT.toFamily.computableInPolyTime_add_comp
-    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc) hlhs hneg
+@[fun_prop] theorem computableInPolyTime_bgwDecap (P : PairingGroupFamily) {γ : Type}
+    {encIn : γ ↪ List Bool} {pk : γ → PublicKey P} {S : γ → List Bool}
+    {i : γ → ℕ} {d_iWord : γ → List Bool} {hdr : γ → HeaderWord}
+    (hpk : ComputableInPolyTime pk encIn (encPublicKey P))
+    (hS : ComputableInPolyTime S encIn encBits)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (hdi : ComputableInPolyTime d_iWord encIn encBits)
+    (hhdr : ComputableInPolyTime hdr encIn encHeaderWord) :
+    ComputableInPolyTime (fun a => bgwDecap P (pk a) (S a) (i a) (d_iWord a) (hdr a))
+      encIn encBits := by
+  realize_ppt [bgwDecap]
 
 /-! ### Correctness of word-level BGW encapsulation and decapsulation -/
 
@@ -374,7 +358,7 @@ private theorem bgwEncapHeader_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (�
     (α γ t : ZMod (P.G₀.order d)) (S : List Bool) (tNat : ℕ)
     (ht : (tNat : ZMod (P.G₀.order d)) = t)
     (pk : PublicKey P) (hpkd : pk.desc = d) (hpkℓ : pk.numUsers = ℓ)
-    (hpk2 : pk.pk₂ = bdheG₂Powers P d ℓ α)
+    (hpk2 : pk.pk₂ = P.G₁.toFamily.powerTable d ℓ α)
     (hv : pk.vWord = P.G₁.encode d (γ • P.G₁.generator d)) :
     bgwEncapHeader P pk S tNat =
       ⟨P.G₁.encode d (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) t).c₀,
@@ -386,10 +370,12 @@ private theorem bgwEncapHeader_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (�
         ∑ j ∈ targetSet S ℓ, pkPow (P.G₁.generator pk.desc) α (ℓ - j.val)) := by
     rw [hpkℓ, hpk2, hv]
     have hsum := bgwMaskSum_eq P.G₁.toFamily (P.G₁.toFamily.elemLenBound pk.desc) pk.desc
-      (P.G₁.toFamily.length_encode_le_elemLenBound pk.desc) (bdheG₂Powers P pk.desc ℓ α) S ℓ 0 ℓ
+      (P.G₁.toFamily.length_encode_le_elemLenBound pk.desc)
+      (P.G₁.toFamily.powerTable pk.desc ℓ α) S ℓ 0 ℓ
       (γ • P.G₁.generator pk.desc) (fun j => pkPow (P.G₁.generator pk.desc) α (ℓ - j))
       (fun j hj _ _ => by
-        simpa [Nat.add_zero] using getD_bdheG₂Powers P pk.desc ℓ α (Nat.sub_le ℓ j))
+        simpa [Nat.add_zero, pkPow] using
+          P.G₁.toFamily.getD_powerTable pk.desc ℓ α (Nat.sub_le ℓ j))
     rw [hsum]
     have hfin : (Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true ∧ j.val ≠ ℓ) =
         targetSet S ℓ := by
@@ -398,14 +384,14 @@ private theorem bgwEncapHeader_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (�
     rw [hfin]
   simp only [bgwEncapHeader, encHeader, HeaderWord.mk.injEq]
   refine ⟨?_, ?_⟩
-  · rw [hpk2, getD_bdheG₂Powers P pk.desc ℓ α (Nat.zero_le _), P.G₁.smul_encode, ht]
-    simp [pkPow]
+  · rw [hpk2, P.G₁.toFamily.getD_powerTable pk.desc ℓ α (Nat.zero_le _), P.G₁.smul_encode, ht]
+    simp
   · rw [hmask, P.G₁.smul_encode, ht]
 
 private theorem bgwEncapKey_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ) (hℓ : 1 ≤ ℓ)
     (α t : ZMod (P.G₀.order d)) (tNat : ℕ) (ht : (tNat : ZMod (P.G₀.order d)) = t)
     (pk : PublicKey P) (hpkd : pk.desc = d) (hpkℓ : pk.numUsers = ℓ)
-    (hpk1 : pk.pk₁ = bdheG₁Powers P d ℓ α) (hpk2 : pk.pk₂ = bdheG₂Powers P d ℓ α) :
+    (hpk1 : pk.pk₁ = bdheG₁Powers P d ℓ α) (hpk2 : pk.pk₂ = P.G₁.toFamily.powerTable d ℓ α) :
     bgwEncapKey P pk tNat = P.GT.encode d
       (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) ℓ α t) := by
   subst hpkd
@@ -413,7 +399,8 @@ private theorem bgwEncapKey_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ :
   have h1ne : 1 ≠ ℓ + 1 := by omega
   simp only [bgwEncapKey, hpkℓ, hpk1, hpk2,
     getD_bdheG₁Powers P pk.desc ℓ α h1le h1ne,
-    getD_bdheG₂Powers P pk.desc ℓ α (le_refl ℓ), P.pairEncoded_encode, P.GT.smul_encode, ht]
+    P.G₁.toFamily.getD_powerTable pk.desc ℓ α (le_refl ℓ), P.pairEncoded_encode,
+    P.GT.smul_encode, ht]
   congr 1
   simp only [pkPow, sessionKey, P.pair_smul_generator_smul_generator, smul_smul, pow_one,
     P.pair_generator]
@@ -471,18 +458,6 @@ private theorem bgwDecap_eq_decKeyWith (P : PairingGroupFamily) (d : P.G₀.Desc
       (dite_eq_right_iff.mpr fun h => absurd h (Finset.ne_of_mem_erase hj)).symm
   rw [hsumEq]
 
-private theorem bgwPowerTable_eq_bdheG₂Powers (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
-    (αNat : ℕ) :
-    bgwPowerTable P.G₁.toFamily d αNat ℓ = bdheG₂Powers P d ℓ (αNat : ZMod (P.G₀.order d)) := by
-  apply List.ext_getElem (by simp)
-  intro k hk₁ hk₂
-  have hk : k ≤ ℓ := by simpa using hk₁
-  have h1 := getD_bgwPowerTable P.G₁.toFamily d αNat ℓ hk
-  have h2 := getD_bdheG₂Powers P d ℓ (αNat : ZMod (P.G₀.order d)) hk
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk₁,
-    List.getElem?_eq_getElem hk₂, Option.getD_some] at h1 h2
-  exact h1.trans h2.symm
-
 /-- Correctness of word-level BGW encapsulation and decapsulation: whenever `(pk, sk)` comes from
 `bgwKeyGen P n d ℓ`, `i < ℓ` belongs to `S` (`S.getD i false = true`), and `(hdr, key)` comes
 from `bgwEncap P n pk S`, `bgwDecap P pk S i (bgwExtract P sk i) hdr = key`. -/
@@ -494,24 +469,20 @@ theorem bgwDecap_bgwEncap (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) {
     (he : (hdr, key) ∈ (ProbComp.eval (bgwEncap P n pk S)).support) :
     bgwDecap P pk S i (bgwExtract P sk i) hdr = key := by
   have hℓ : 1 ≤ ℓ := by omega
-  simp only [bgwKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hk
-  rcases hk with ⟨αNat, _, γNat, _, rfl, rfl⟩
-  simp only [bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at he
-  rcases he with ⟨tNat, _, rfl, rfl⟩
+  supp_cases hk [bgwKeyGen] with ⟨αNat, _, γNat, _, rfl, rfl⟩
+  supp_cases he [bgwEncap] with ⟨tNat, _, rfl, rfl⟩
   let q := P.G₀.order d
   let α : ZMod q := (αNat : ZMod q)
   let γ : ZMod q := (γNat : ZMod q)
   let t : ZMod q := (tNat : ZMod q)
   have hpk1 : bgwPk₁Table P d αNat ℓ = bdheG₁Powers P d ℓ α :=
     bgwPk₁Table_eq_bdheG₁Powers P d αNat ℓ
-  have hpk2 : bgwPowerTable P.G₁.toFamily d αNat ℓ = bdheG₂Powers P d ℓ α :=
-    bgwPowerTable_eq_bdheG₂Powers P d ℓ αNat
+  have hpk2 : P.G₁.toFamily.powerTableWord d ℓ αNat = P.G₁.toFamily.powerTable d ℓ α :=
+    P.G₁.toFamily.powerTableWord_eq_powerTable d ℓ αNat
   have hv : P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d)) =
       P.G₁.encode d (γ • P.G₁.generator d) := P.G₁.smul_encode d γNat _
   let pk₀ : PublicKey P :=
-    ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, bgwPowerTable P.G₁.toFamily d αNat ℓ,
+    ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
       P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩
   have henc := bgwEncapHeader_eq P d ℓ α γ t S tNat rfl pk₀ rfl rfl hpk2 hv
   have hkey := bgwEncapKey_eq P d ℓ hℓ α t tNat rfl pk₀ rfl rfl hpk1 hpk2
@@ -634,116 +605,16 @@ private noncomputable def bdheSimTuple (P : PairingGroupFamily) (inp : BDHEInput
   let hdrSim : HeaderWord := ⟨inp.hWord, P.G₁.smul (d, rNat, inp.hWord)⟩
   (pkSim, keysSim, hdrSim)
 
-private theorem computableInPolyTime_bdheSimKeys (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ =>
-        (List.range p.2.2.2.2).map fun i =>
-          if p.2.2.1.getD i false then []
-          else P.G₀.smul (p.1, P.G₀.order p.1 - 1,
-            bgwMaskSum P.G₀ (P.G₀.elemLenBound p.1) p.1 p.2.1 p.2.2.1
-              p.2.2.2.2 (1 + i) i
-              (P.G₀.smul (p.1, P.G₀.order p.1 - 1,
-                P.G₀.smul (p.1, p.2.2.2.1, p.2.1.getD (i + 1) [])))))
-      (encProd P.G₀.encDesc (encProd (encList encBits) (encProd encBits (encProd encNat encUnary))))
-      (encList encBits) := by
-  let encPar := encProd P.G₀.encDesc (encProd (encList encBits) (encProd encBits
-    (encProd encNat encUnary)))
-  let encQ := encProd encPar encUnary
-  have qd : ComputableInPolyTime
-      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ => q.1.1)
-      encQ P.G₀.encDesc := by
-    polytime
-  have hqqSub : ComputableInPolyTime
-      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ => P.G₀.order q.1.1 - 1)
-      encQ encNat :=
-    ComputableInPolyTime.binary_sub.comp
-      ((by polytime : ComputableInPolyTime (fun q => P.G₀.order q.1.1) encQ encNat).prod
-        (ComputableInPolyTime.const 1))
-  have hget : ComputableInPolyTime
-      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ => q.1.2.1.getD (q.2 + 1) [])
-      encQ encBits :=
-    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) []
-  have hnegI := P.G₀.computableInPolyTime_smul_comp qd hqqSub
-    (P.G₀.computableInPolyTime_smul_comp qd
-      (by polytime : ComputableInPolyTime (fun q => q.1.2.2.2.1) encQ encNat) hget)
-  have hsumLeft : ComputableInPolyTime
-      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ =>
-        (q.1.1, P.G₀.elemLenBound q.1.1, q.1.2.1, q.1.2.2.1, q.1.2.2.2.2, 1 + q.2, q.2))
-      encQ (encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encProd encBits
-        (encProd encUnary (encProd encUnary encUnary)))))) := by
-    polytime
-  have hsum : ComputableInPolyTime
-      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ =>
-        bgwMaskSum P.G₀ (P.G₀.elemLenBound q.1.1) q.1.1 q.1.2.1 q.1.2.2.1
-          q.1.2.2.2.2 (1 + q.2) q.2
-          (P.G₀.smul (q.1.1, P.G₀.order q.1.1 - 1,
-            P.G₀.smul (q.1.1, q.1.2.2.2.1, q.1.2.1.getD (q.2 + 1) []))))
-      encQ encBits :=
-    (computableInPolyTime_bgwMaskSum P.G₀).comp
-      (hsumLeft.fst'.prod (hsumLeft.snd'.fst'.prod (hsumLeft.snd'.snd'.fst'.prod
-        (hsumLeft.snd'.snd'.snd'.fst'.prod (hsumLeft.snd'.snd'.snd'.snd'.fst'.prod
-          (hsumLeft.snd'.snd'.snd'.snd'.snd'.fst'.prod
-            (hsumLeft.snd'.snd'.snd'.snd'.snd'.snd'.prod hnegI)))))))
-  have hcond := ComputableInPolyTime.bitsGetDWithInput
-    (by polytime : ComputableInPolyTime (fun q => q.1.2.2.1) encQ encBits)
-    (by polytime : ComputableInPolyTime (fun q => q.2) encQ encUnary) false
-  have hstep := hcond.ite' (ComputableInPolyTime.const ([] : List Bool))
-    (P.G₀.computableInPolyTime_smul_comp qd hqqSub hsum)
-  have hrange : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ => List.range p.2.2.2.2)
-      encPar (encList encUnary) := by
-    polytime
-  exact (ComputableInPolyTime.mapWith hstep .id' hrange).of_enc_eq fun _ => rfl
-
 /-- Polynomial-time certificate for `bdheSimTuple`. -/
-@[fun_prop] private theorem computableInPolyTime_bdheSimTuple (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun x : BDHEInput P × List Bool × ℕ => bdheSimTuple P x.1 x.2.1 x.2.2)
-      (encProd (encBDHEInput P) (encProd encBits encNat))
-      (encProd (encPublicKey P) (encProd (encList encBits) encHeaderWord)) := by
-  let encIn := encProd (encBDHEInput P) (encProd encBits encNat)
-  have hd : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.desc)
-      encIn P.G₀.encDesc := by
-    polytime
-  have hg₂ : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.g₂Powers)
-      encIn (encList encBits) := by
-    polytime
-  have hh : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.hWord)
-      encIn encBits := by
-    polytime
-  have hℓ : ComputableInPolyTime
-      (fun x : BDHEInput P × List Bool × ℕ => (x.1.g₂Powers.drop 1).length) encIn encUnary :=
-    (ComputableInPolyTime.length encBits).comp
-      ((ComputableInPolyTime.dropUnary (encA := encBits)).comp
-        (hg₂.prod (ComputableInPolyTime.const 1)))
-  have hqSub : ComputableInPolyTime
-      (fun x : BDHEInput P × List Bool × ℕ => P.G₀.order x.1.desc - 1) encIn encNat :=
-    ComputableInPolyTime.binary_sub.comp
-      ((by polytime : ComputableInPolyTime (fun x => P.G₀.order x.1.desc) encIn encNat).prod
-        (ComputableInPolyTime.const 1))
-  have hg₂0 : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.g₂Powers.getD 0 [])
-      encIn encBits :=
-    ComputableInPolyTime.listGetDWithInput hg₂ (ComputableInPolyTime.const 0) []
-  have hnegR₁ := P.G₁.toFamily.computableInPolyTime_smul_comp hd hqSub
-    (P.G₁.toFamily.computableInPolyTime_smul_comp hd
-      (by polytime : ComputableInPolyTime (fun x => x.2.2) encIn encNat) hg₂0)
-  have hvSim := P.G₁.toFamily.computableInPolyTime_smul_comp hd hqSub
-    ((computableInPolyTime_bgwMaskSum P.G₁.toFamily).comp
-      (hd.prod ((by polytime : ComputableInPolyTime (fun x => P.G₁.toFamily.elemLenBound x.1.desc)
-        encIn encUnary).prod (hg₂.prod ((by polytime : ComputableInPolyTime (fun x => x.2.1)
-        encIn encBits).prod (hℓ.prod ((ComputableInPolyTime.const 0).prod (hℓ.prod hnegR₁))))))))
-  have hkeys := (computableInPolyTime_bdheSimKeys P).comp
-    (hd.prod
-      ((by polytime : ComputableInPolyTime (fun x => x.1.g₁Powers) encIn (encList encBits)).prod
-        ((by polytime : ComputableInPolyTime (fun x => x.2.1) encIn encBits).prod
-          ((by polytime : ComputableInPolyTime (fun x => x.2.2) encIn encNat).prod hℓ))))
-  have hpk := encPublicKey_mk_polyTime P hd hℓ
-    (by polytime : ComputableInPolyTime (fun x => x.1.g₁Powers) encIn (encList encBits))
-    hg₂ hvSim
-  have hhdr := encHeaderWord_mk_polyTime hh
-    (P.G₁.toFamily.computableInPolyTime_smul_comp hd
-      (by polytime : ComputableInPolyTime (fun x => x.2.2) encIn encNat) hh)
-  exact hpk.prod (hkeys.prod hhdr)
+@[local fun_prop] private theorem computableInPolyTime_bdheSimTuple (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {inp : γ → BDHEInput P} {S : γ → List Bool} {rNat : γ → ℕ}
+    (hinp : ComputableInPolyTime inp encIn (encBDHEInput P))
+    (hS : ComputableInPolyTime S encIn encBits)
+    (hr : ComputableInPolyTime rNat encIn encNat) :
+    ComputableInPolyTime (fun a => bdheSimTuple P (inp a) (S a) (rNat a))
+      encIn (encProd (encPublicKey P) (encProd (encList encBits) encHeaderWord)) := by
+  realize_ppt [bdheSimTuple]
 
 /-- Uniform strict-PPT Decision `ℓ`-BDHE distinguisher built from a `StaticAdversary P`. -/
 noncomputable def bdheAdversary (P : PairingGroupFamily) (A : StaticAdversary P) :
@@ -757,34 +628,33 @@ noncomputable def bdheAdversary (P : PairingGroupFamily) (A : StaticAdversary P)
 theorem isPPT_bdheAdversary (P : PairingGroupFamily) {A : StaticAdversary P} (hA : A.IsPPT) :
     (bdheAdversary P A).IsPPT := by
   rcases hA with ⟨hchoose, hdist⟩
-  ppt [BDHEAdversary.IsPPT, bdheAdversary]
+  realize_ppt [BDHEAdversary.IsPPT, bdheAdversary]
 
 private theorem bdheSim_vSim_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
     (α r : ZMod (P.G₀.order d)) (rNat : ℕ) (hr : (rNat : ZMod (P.G₀.order d)) = r)
     (S : List Bool) :
     let γ : ZMod (P.G₀.order d) := r - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
-    let g₂P := bdheG₂Powers P d ℓ α
+    let g₂P := P.G₁.toFamily.powerTable d ℓ α
     P.G₁.smul (d, P.G₀.order d - 1,
       bgwMaskSum P.G₁.toFamily (P.G₁.toFamily.elemLenBound d) d g₂P S ℓ 0 ℓ
         (P.G₁.smul (d, P.G₀.order d - 1, P.G₁.smul (d, rNat, g₂P.getD 0 [])))) =
       P.G₁.encode d (γ • P.G₁.generator d) := by
   intro γ g₂P
   have h0 : g₂P.getD 0 [] = P.G₁.encode d (P.G₁.generator d) := by
-    simpa [g₂P, pkPow] using getD_bdheG₂Powers P d ℓ α (Nat.zero_le ℓ)
+    simpa [g₂P] using P.G₁.toFamily.getD_powerTable d ℓ α (Nat.zero_le ℓ)
   rw [h0, P.G₁.smul_encode, hr, P.G₁.smul_encode]
   have hsum := bgwMaskSum_eq P.G₁.toFamily (P.G₁.toFamily.elemLenBound d) d
     (P.G₁.toFamily.length_encode_le_elemLenBound d) g₂P S ℓ 0 ℓ
     (((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) • (r • P.G₁.generator d))
     (fun j => α ^ (ℓ - j) • P.G₁.generator d)
     (fun j hj _ _ => by
-      simpa [g₂P, Nat.add_zero, pkPow] using getD_bdheG₂Powers P d ℓ α (Nat.sub_le ℓ j))
+      simpa [g₂P, Nat.add_zero] using P.G₁.toFamily.getD_powerTable d ℓ α (Nat.sub_le ℓ j))
   rw [hsum, P.G₁.smul_encode, add_sum_neg_smul]
   have hfin : (Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true ∧ j.val ≠ ℓ) =
       targetSet S ℓ := by
-    ext j; simp [targetSet, j.isLt.ne]
-  rw [hfin]
-  congr 1
-  rw [show γ • P.G₁.generator d = r • P.G₁.generator d -
+    ext j
+    simp [targetSet, j.isLt.ne]
+  rw [hfin, show γ • P.G₁.generator d = r • P.G₁.generator d -
     (∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)) • P.G₁.generator d from sub_smul _ _ _,
     Finset.sum_smul]
 
@@ -838,10 +708,10 @@ private theorem bdheSimTuple_eq_real (P : PairingGroupFamily) (d : P.G₀.Desc) 
     (hr : (rNat : ZMod (P.G₀.order d)) = r) (S : List Bool) (candWord : List Bool) :
     let γ : ZMod (P.G₀.order d) := r - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
     let inp : BDHEInput P :=
-      ⟨d, bdheG₁Powers P d ℓ α, bdheG₂Powers P d ℓ α,
+      ⟨d, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α,
         P.G₁.encode d (t • P.G₁.generator d), candWord⟩
     let pk : PublicKey P :=
-      ⟨d, ℓ, bdheG₁Powers P d ℓ α, bdheG₂Powers P d ℓ α,
+      ⟨d, ℓ, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α,
         P.G₁.encode d (γ • P.G₁.generator d)⟩
     let keys := (List.range ℓ).map fun i =>
       if S.getD i false then []
@@ -866,7 +736,8 @@ private noncomputable def bgwEvalTuple (P : PairingGroupFamily) (ℓ n : ℕ) (d
     (A : StaticAdversary P) (S : List Bool) (st : A.State)
     (α γ t : ZMod (P.G₀.order d)) (candWord : List Bool) : Game :=
   let pk : PublicKey P :=
-    ⟨d, ℓ, bdheG₁Powers P d ℓ α, bdheG₂Powers P d ℓ α, P.G₁.encode d (γ • P.G₁.generator d)⟩
+    ⟨d, ℓ, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α,
+      P.G₁.encode d (γ • P.G₁.generator d)⟩
   let keys := (List.range ℓ).map fun i =>
     if S.getD i false then []
     else P.G₀.encode d ((γ * α ^ (i + 1)) • P.G₀.generator d)
@@ -880,7 +751,7 @@ private theorem bgwEvalTuple_of_nats (P : PairingGroupFamily) (ℓ n : ℕ) (d :
     (A : StaticAdversary P) (S : List Bool) (st : A.State) (αNat γNat tNat : ℕ)
     (candWord : List Bool) :
     let pk : PublicKey P :=
-      ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, bgwPowerTable P.G₁.toFamily d αNat ℓ,
+      ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
         P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩
     let sk : SecretKey P := ⟨d, ℓ, αNat, γNat⟩
     ProbComp.eval (A.distinguish
@@ -889,9 +760,9 @@ private theorem bgwEvalTuple_of_nats (P : PairingGroupFamily) (ℓ n : ℕ) (d :
   intro pk sk
   have hpk1 : bgwPk₁Table P d αNat ℓ = bdheG₁Powers P d ℓ (αNat : ZMod (P.G₀.order d)) :=
     bgwPk₁Table_eq_bdheG₁Powers P d αNat ℓ
-  have hpk2 : bgwPowerTable P.G₁.toFamily d αNat ℓ =
-      bdheG₂Powers P d ℓ (αNat : ZMod (P.G₀.order d)) :=
-    bgwPowerTable_eq_bdheG₂Powers P d ℓ αNat
+  have hpk2 : P.G₁.toFamily.powerTableWord d ℓ αNat =
+      P.G₁.toFamily.powerTable d ℓ (αNat : ZMod (P.G₀.order d)) :=
+    P.G₁.toFamily.powerTableWord_eq_powerTable d ℓ αNat
   have hv : P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d)) =
       P.G₁.encode d ((γNat : ZMod (P.G₀.order d)) • P.G₁.generator d) :=
     P.G₁.smul_encode d γNat _
@@ -908,7 +779,7 @@ private theorem bgwEvalTuple_of_nats (P : PairingGroupFamily) (ℓ n : ℕ) (d :
 
 private theorem bdheAdversary_eval_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (A : StaticAdversary P) (α t : ZMod (P.G₀.order d)) (candWord : List Bool) :
-    ProbComp.eval (bdheAdversary P A n ⟨d, bdheG₁Powers P d ℓ α, bdheG₂Powers P d ℓ α,
+    ProbComp.eval (bdheAdversary P A n ⟨d, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α,
       P.G₁.encode d (t • P.G₁.generator d), candWord⟩) =
     (ProbComp.eval (A.choose n d)).bind fun p =>
     (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rNat =>
@@ -974,10 +845,7 @@ private theorem advantage_ideal_abstract (P : PairingGroupFamily) (n : ℕ) (d :
     simp_rw [heval]
     pmf_swap
   rw [hL, hR]
-  refine Game.advantage_bind_le_nnreal c _ _ fun p => ?_
-  refine Game.advantage_bind_le_nnreal (PMF.uniformOfFintype _) _ _ fun α => ?_
-  refine Game.advantage_bind_le_nnreal (PMF.uniformOfFintype _) _ _ fun t => ?_
-  refine Game.advantage_bind_le_nnreal (q α t) _ _ fun cand => ?_
+  peel_binds p α t cand
   rw [Game.advantage_comm]
   exact P.G₀.advantage_bind_sampleExp_le n d (fun r => k p α (r - s p α) t cand)
 
@@ -999,7 +867,7 @@ private theorem advantage_bgwIdeal_bdhe_le (P : PairingGroupFamily) (ℓ : ℕ �
         let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
         let cand ← sampleCand d α t
         let inp : BDHEInput P :=
-          ⟨d, bdheG₁Powers P d (ℓ n) α, bdheG₂Powers P d (ℓ n) α,
+          ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
             P.G₁.encode d (t • P.G₁.generator d), cand⟩
         ProbComp.eval (bdheAdversary P A n inp)) ≤ 1 / 2 ^ n := by
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
@@ -1007,7 +875,7 @@ private theorem advantage_bgwIdeal_bdhe_le (P : PairingGroupFamily) (ℓ : ℕ �
     (fun p α => ∑ j ∈ targetSet p.1 (ℓ n), α ^ (ℓ n - j.val))
     (fun p α γ t cand => bgwEvalTuple P (ℓ n) n d A p.1 p.2 α γ t cand)
     (fun α t cand => ProbComp.eval (bdheAdversary P A n ⟨d, bdheG₁Powers P d (ℓ n) α,
-      bdheG₂Powers P d (ℓ n) α, P.G₁.encode d (t • P.G₁.generator d), cand⟩))
+      P.G₁.toFamily.powerTable d (ℓ n) α, P.G₁.encode d (t • P.G₁.generator d), cand⟩))
     (bdheAdversary_eval_eq P d (ℓ n) n A)
 
 private noncomputable def bgwIdealGame (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
@@ -1033,7 +901,7 @@ private theorem advantage_via_bgwIdeal (P : PairingGroupFamily) (ℓ : ℕ → �
       let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
       let cand ← sampleCand d α t
       let inp : BDHEInput P :=
-        ⟨d, bdheG₁Powers P d (ℓ n) α, bdheG₂Powers P d (ℓ n) α,
+        ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
           P.G₁.encode d (t • P.G₁.generator d), cand⟩
       ProbComp.eval (bdheAdversary P A n inp))) :
     Game.advantage G0 bdheGame ≤ (k + 1) / 2 ^ n := by
@@ -1054,14 +922,14 @@ private theorem eval_bgwKeyGen_bgwEncap_bind (P : PairingGroupFamily) (ℓ n : �
     ((ProbComp.eval (P.G₀.sampleExp n d)).bind fun αNat =>
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun γNat =>
         (ProbComp.eval (P.G₀.sampleExp n d)).bind fun tNat =>
-          F (⟨d, ℓ, bgwPk₁Table P d αNat ℓ, bgwPowerTable P.G₁.toFamily d αNat ℓ,
+          F (⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
                 P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩,
               ⟨d, ℓ, αNat, γNat⟩)
             (bgwEncapHeader P
-                ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, bgwPowerTable P.G₁.toFamily d αNat ℓ,
+                ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
                   P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩ S tNat,
               bgwEncapKey P
-                ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, bgwPowerTable P.G₁.toFamily d αNat ℓ,
+                ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
                   P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩ tNat)) := by
   simp only [bgwKeyGen, bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure]
   simp only [PMF.bind_bind, PMF.pure_bind]
@@ -1074,27 +942,21 @@ private theorem advantage_bgwReal_bdheReal_le (P : PairingGroupFamily) (ℓ : �
     pure (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) (ℓ n) α t))
   have h1 : Game.advantage (bgwRealGame P ℓ setup A n)
       (bgwIdealGame P ℓ setup A sampleCand n) ≤ 3 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    refine Game.advantage_bind_le_nnreal (ProbComp.eval (A.choose n d)) _ _ fun ⟨S, st⟩ => ?_
-    have hsub := P.G₀.advantage_bind_sampleExp_triple_le n d (fun α γ t =>
+    unfold bgwRealGame bgwIdealGame
+    peel_binds d p
+    rcases p with ⟨S, st⟩
+    refine le_trans (le_of_eq ?_) (P.G₀.advantage_bind_sampleExp_triple_le n d fun α γ t =>
       bgwEvalTuple P (ℓ n) n d A S st α γ t
         (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) (ℓ n) α t)))
-    refine le_trans (le_of_eq ?_) hsub
     congr 1
-    · dsimp only [Bind.bind]
-      refine (eval_bgwKeyGen_bgwEncap_bind P (ℓ n) n d S _).trans ?_
-      refine congrArg (PMF.bind _) (funext fun αNat =>
-        congrArg (PMF.bind _) (funext fun γNat =>
-          congrArg (PMF.bind _) (funext fun tNat => ?_)))
+    · refine (eval_bgwKeyGen_bgwEncap_bind P (ℓ n) n d S _).trans ?_
+      refine congrArg (PMF.bind _) (funext fun αNat => congrArg (PMF.bind _) (funext fun γNat =>
+        congrArg (PMF.bind _) (funext fun tNat => ?_)))
       dsimp only
-      have hpk1 := bgwPk₁Table_eq_bdheG₁Powers P d αNat (ℓ n)
-      have hpk2 := bgwPowerTable_eq_bdheG₂Powers P d (ℓ n) αNat
-      rw [bgwEncapKey_eq P d (ℓ n) hℓ αNat tNat tNat rfl _ rfl rfl hpk1 hpk2,
-        bgwEvalTuple_of_nats]
-    · dsimp only [Bind.bind]
-      refine congrArg (PMF.bind _) (funext fun α =>
-        congrArg (PMF.bind _) (funext fun γ =>
-          congrArg (PMF.bind _) (funext fun t => by simp [sampleCand])))
+      rw [bgwEncapKey_eq P d (ℓ n) hℓ αNat tNat tNat rfl _ rfl rfl
+        (bgwPk₁Table_eq_bdheG₁Powers P d αNat (ℓ n))
+        (P.G₁.toFamily.powerTableWord_eq_powerTable d (ℓ n) αNat), bgwEvalTuple_of_nats]
+    · simp [sampleCand]
   simpa [show (3 : ℝ≥0) + 1 = 4 by norm_num] using
     advantage_via_bgwIdeal P ℓ setup A sampleCand n (bgwRealGame P ℓ setup A n)
       (bdheRealGame P ℓ setup (bdheAdversary P A) n) 3 h1
@@ -1119,53 +981,29 @@ private theorem advantage_bgwRandom_ideal_inner_le (P : PairingGroupFamily) (ℓ
         let cand ← sampleCand d α t
         bgwEvalTuple P (ℓ n) n d A S st α γ t cand) ≤ 4 / 2 ^ n := by
   intro sampleCand
-  let Gmid : Game := do
-    let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-    let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-    let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-    let zNat ← ProbComp.eval (P.G₀.sampleExp n d)
-    let key := P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d))
-    bgwEvalTuple P (ℓ n) n d A S st α γ t key
-  have ha : Game.advantage (do
-      let (pk, sk) ← ProbComp.eval (bgwKeyGen P n d (ℓ n))
-      let (hdr, _) ← ProbComp.eval (bgwEncap P n pk S)
-      let zNat ← ProbComp.eval (P.G₀.sampleExp n d)
-      let key := P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d))
-      ProbComp.eval (A.distinguish ⟨n, pk, bgwCorruptedKeys P sk S, hdr, key, st⟩)) Gmid ≤
-        3 / 2 ^ n := by
-    have hsub := P.G₀.advantage_bind_sampleExp_triple_le n d (fun α γ t => do
-      let zNat ← ProbComp.eval (P.G₀.sampleExp n d)
-      let key := P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d))
-      bgwEvalTuple P (ℓ n) n d A S st α γ t key)
-    refine le_trans (le_of_eq ?_) hsub
+  let gMid : Game := (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
+    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
+    (ProbComp.eval (P.G₀.sampleExp n d)).bind fun zNat =>
+      bgwEvalTuple P (ℓ n) n d A S st α γ t (P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d)))
+  game_trans [gMid]
+  · refine le_trans (le_of_eq ?_) (P.G₀.advantage_bind_sampleExp_triple_le n d fun α γ t =>
+      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun zNat => bgwEvalTuple P (ℓ n) n d A S st α γ t
+        (P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d))))
     congr 1
-    dsimp only [Bind.bind]
     refine (eval_bgwKeyGen_bgwEncap_bind P (ℓ n) n d S _).trans ?_
-    refine congrArg (PMF.bind _) (funext fun αNat =>
-      congrArg (PMF.bind _) (funext fun γNat =>
-        congrArg (PMF.bind _) (funext fun tNat =>
-          congrArg (PMF.bind _) (funext fun zNat => by
-            dsimp only
-            rw [bgwEvalTuple_of_nats]))))
-  have hb : Game.advantage Gmid (do
-      let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      let cand ← sampleCand d α t
-      bgwEvalTuple P (ℓ n) n d A S st α γ t cand) ≤ 1 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
-    refine Game.advantage_bind_le_nnreal _ _ _ fun γ => ?_
-    refine Game.advantage_bind_le_nnreal _ _ _ fun t => ?_
-    have hsub := P.G₀.advantage_bind_sampleExp_le n d fun z =>
-      bgwEvalTuple P (ℓ n) n d A S st α γ t (P.GT.encode d (z • P.GT.generator d))
-    refine le_trans (le_of_eq ?_) hsub
+    refine congrArg (PMF.bind _) (funext fun αNat => congrArg (PMF.bind _) (funext fun γNat =>
+      congrArg (PMF.bind _) (funext fun tNat => congrArg (PMF.bind _) (funext fun zNat =>
+        bgwEvalTuple_of_nats P (ℓ n) n d A S st αNat γNat tNat _))))
+  · dsimp only [gMid]
+    peel_binds α γ t
+    refine le_trans (le_of_eq ?_) (P.G₀.advantage_bind_sampleExp_le n d fun z =>
+      bgwEvalTuple P (ℓ n) n d A S st α γ t (P.GT.encode d (z • P.GT.generator d)))
     congr 1
-    · refine congrArg (PMF.bind _) (funext fun zNat => ?_)
-      rw [P.GT.smul_encode]
+    · exact congrArg (PMF.bind _) (funext fun zNat => by rw [P.GT.smul_encode])
     · simp [sampleCand, PMF.bind_map, Function.comp_def]
-  calc _ ≤ Game.advantage _ Gmid + Game.advantage Gmid _ := Game.advantage_triangle _ _ _
-    _ ≤ 3 / 2 ^ n + 1 / 2 ^ n := add_le_add ha hb
-    _ = 4 / 2 ^ n := by rw [← add_div]; norm_num
+  · rw [← add_div]
+    norm_num
 
 private theorem advantage_bgwRandom_bdheRandom_le (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P) (n : ℕ) :
@@ -1175,9 +1013,9 @@ private theorem advantage_bgwRandom_bdheRandom_le (P : PairingGroupFamily) (ℓ 
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun z => P.GT.encode d (z • P.GT.generator d)
   have h1 : Game.advantage (bgwRandomGame P ℓ setup A n)
       (bgwIdealGame P ℓ setup A sampleCand n) ≤ 4 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    refine Game.advantage_bind_le_nnreal (ProbComp.eval (A.choose n d)) _ _ fun ⟨S, st⟩ => ?_
-    exact advantage_bgwRandom_ideal_inner_le P ℓ n d A S st
+    unfold bgwRandomGame bgwIdealGame
+    peel_binds d p
+    exact advantage_bgwRandom_ideal_inner_le P ℓ n d A p.1 p.2
   have hR : bdheRandomGame P ℓ setup (bdheAdversary P A) n =
       (do
         let d ← setup n
@@ -1185,15 +1023,10 @@ private theorem advantage_bgwRandom_bdheRandom_le (P : PairingGroupFamily) (ℓ 
         let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
         let cand ← sampleCand d α t
         let inp : BDHEInput P :=
-          ⟨d, bdheG₁Powers P d (ℓ n) α, bdheG₂Powers P d (ℓ n) α,
+          ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
             P.G₁.encode d (t • P.G₁.generator d), cand⟩
         ProbComp.eval (bdheAdversary P A n inp)) := by
-    simp only [bdheRandomGame]
-    dsimp only [Bind.bind]
-    refine congrArg (PMF.bind _) (funext fun d =>
-      congrArg (PMF.bind _) (funext fun α =>
-        congrArg (PMF.bind _) (funext fun t => by
-          simp only [sampleCand, PMF.bind_map, Function.comp_def])))
+    simp [bdheRandomGame, sampleCand, PMF.bind_map, Function.comp_def]
   simpa [show (4 : ℝ≥0) + 1 = 5 by norm_num] using
     advantage_via_bgwIdeal P ℓ setup A sampleCand n (bgwRandomGame P ℓ setup A n)
       (bdheRandomGame P ℓ setup (bdheAdversary P A) n) 4 h1 hR
@@ -1208,24 +1041,8 @@ theorem advantage_bgwGame_le (P : PairingGroupFamily) (ℓ : ℕ → ℕ) (n : �
         (bdheRandomGame P ℓ setup (bdheAdversary P A) n) + 9 / 2 ^ n := by
   have h1 := advantage_bgwReal_bdheReal_le P ℓ n hℓ setup A
   have h2 := advantage_bgwRandom_bdheRandom_le P ℓ setup A n
-  rw [Game.advantage_comm (bgwRandomGame P ℓ setup A n)] at h2
-  calc Game.advantage (bgwRealGame P ℓ setup A n) (bgwRandomGame P ℓ setup A n)
-      ≤ Game.advantage (bgwRealGame P ℓ setup A n)
-          (bdheRealGame P ℓ setup (bdheAdversary P A) n) +
-          Game.advantage (bdheRealGame P ℓ setup (bdheAdversary P A) n)
-            (bgwRandomGame P ℓ setup A n) :=
-        Game.advantage_triangle _ _ _
-    _ ≤ 4 / 2 ^ n + (Game.advantage (bdheRealGame P ℓ setup (bdheAdversary P A) n)
-          (bdheRandomGame P ℓ setup (bdheAdversary P A) n) +
-          Game.advantage (bdheRandomGame P ℓ setup (bdheAdversary P A) n)
-            (bgwRandomGame P ℓ setup A n)) :=
-        add_le_add h1 (Game.advantage_triangle _ _ _)
-    _ ≤ 4 / 2 ^ n + (Game.advantage (bdheRealGame P ℓ setup (bdheAdversary P A) n)
-          (bdheRandomGame P ℓ setup (bdheAdversary P A) n) + 5 / 2 ^ n) :=
-        add_le_add le_rfl (add_le_add le_rfl h2)
-    _ = Game.advantage (bdheRealGame P ℓ setup (bdheAdversary P A) n)
-          (bdheRandomGame P ℓ setup (bdheAdversary P A) n) + 9 / 2 ^ n := by
-        ring_nf
+  game_trans [bdheRealGame P ℓ setup (bdheAdversary P A) n,
+    bdheRandomGame P ℓ setup (bdheAdversary P A) n] using [h1, le_rfl, h2]
 
 /-- Original asymmetric word-level selective-set real-or-random static IND-CPA step under the
 novel assumption `DecisionBDHEHard P setup` (tracking issue `#5293`, and **not** the cited
@@ -1236,11 +1053,7 @@ theorem DecisionBDHEHard.staticIndCpa {P : PairingGroupFamily} {setup : ℕ → 
     (hbdhe : DecisionBDHEHard P setup) {ℓ : ℕ → ℕ} (hpoly : PolynomiallyBounded ℓ)
     (hℓ : ∀ n, 1 ≤ ℓ n) : StaticINDCPA P ℓ setup := by
   intro A hA
-  have hsum : Negligible fun n =>
-      Game.advantage (bdheRealGame P ℓ setup (bdheAdversary P A) n)
-        (bdheRandomGame P ℓ setup (bdheAdversary P A) n) + 9 / 2 ^ n :=
-    (hbdhe ℓ hpoly hℓ (bdheAdversary P A) (isPPT_bdheAdversary P hA)).add
-      (negligible_const_div_two_pow 9)
-  exact negligible_of_le hsum fun n => advantage_bgwGame_le P ℓ n (hℓ n) setup A
+  have hbdhe' := hbdhe ℓ hpoly hℓ (bdheAdversary P A) (isPPT_bdheAdversary P hA)
+  negligible using fun n => advantage_bgwGame_le P ℓ n (hℓ n) setup A
 
 end Cslib.Crypto.BGWBroadcastEnc

@@ -185,9 +185,8 @@ theorem succProbability_blindedCDHExperiment_zero {G : Type} [AddCommGroup G] [D
     simp only [blindedCDHExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
       PMF.pure_bind, heq, PMF.bind_const]
   rw [Experiment.succProbability, hgame, Game.succProbability,
-    PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod q) (0 : ZMod q), ZMod.card,
-    ENNReal.toNNReal_div, ENNReal.toNNReal_pow, ENNReal.toNNReal_sub ENNReal.one_ne_top,
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_natCast, ENNReal.toNNReal_one]
+    PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal (0 : ZMod q) (0 : ZMod q),
+    ZMod.card]
 
 /-- Across any setup supported on groups of order at most `B`, `F.blindedZeroAdversary` succeeds
 in `F.blindedCDHGame setup` with probability at least `(2 * B - 1) / B ^ 2`. -/
@@ -269,9 +268,8 @@ theorem succProbability_blindedCDHPairExperiment_zero {G : Type} [AddCommGroup G
     simp_rw [hinner]
     rw [PMF.bind_const]
   rw [Experiment.succProbability, hgame, Game.succProbability,
-    PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod q) (0 : ZMod q), ZMod.card,
-    ENNReal.toNNReal_div, ENNReal.toNNReal_pow, ENNReal.toNNReal_sub ENNReal.one_ne_top,
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_natCast, ENNReal.toNNReal_one]
+    PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal (0 : ZMod q) (0 : ZMod q),
+    ZMod.card]
 
 /-- Across any setup supported on groups of order at most `B`, `F.blindedPairZeroAdversary`
 succeeds in `F.blindedCDHPairGame setup` with probability at least `(2 * B - 1) / B ^ 2`. -/

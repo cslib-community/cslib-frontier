@@ -5312,6 +5312,7 @@ public import CslibFrontier.Probability.MutualInformation.DataProcessing
 public import CslibFrontier.Foundations.Combinatorics.Additive.SumsetCover
 public import CslibFrontier.Crypto.Computational.BellareMicaliOT.Security
 public import CslibFrontier.Algorithms.Lean.KMP.Basic
+public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Meixner
 public import CslibFrontier.Crypto.Computational.Lattice.ShortestVector
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Contract
@@ -8152,8 +8153,6 @@ public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
-public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security
-public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 public import CslibFrontier.Crypto.Computational.ElGamal.MultiUser
@@ -12853,6 +12852,7 @@ public import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.History
 public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
+public import CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Functional
 public import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
 public import CslibFrontier.Computability.ExternalMemory.IdealCache
@@ -13388,6 +13388,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableDarts
 public import CslibFrontier.Computability.Circuit.Boolean.Spira
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual
+public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Families
 public import CslibFrontier.Computability.Complexity.Classes.MIP.NEXP
 public import CslibFrontier.Foundations.Geometry.CAT0.MetricGraphConeCAT0

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Hitting a point with a draw
@@ -36,8 +37,9 @@ adversary whose view is independent of a uniform secret guesses it with probabil
   `Cslib.Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true`: predicate,
   point-equality, and two-point acceptance probabilities.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true`,
-  `Cslib.Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true`: exact point-equality
-  acceptance probabilities for one or two independent uniform draws.
+  `Cslib.Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true`,
+  `Cslib.Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal`: exact
+  point-equality acceptance probabilities for one or two independent uniform draws.
 * `Cslib.Probability.PMF.map_fst_apply_true_eq_card_mul_uniform_guess`: the exact loss from
   guessing the index of a successful outcome.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_pure_apply_true_le`: a test accepting at most one
@@ -50,7 +52,7 @@ public section
 
 namespace Cslib.Probability.PMF
 
-open scoped ENNReal
+open scoped ENNReal NNReal
 
 /-- The probability that `decide (P x)` is `true` is the measure of `{x | P x}`. -/
 theorem bind_pure_decide_apply_true {β : Type*} (p : PMF β) (P : β → Prop) [DecidablePred P] :
@@ -169,5 +171,17 @@ theorem uniformOfFintype_bind_decide_or_eq_apply_true [DecidableEq α] (a b : α
     nsmul_eq_mul, ↓reduceIte, mul_one, add_comm]
   conv_lhs => arg 1; rw [hinv]
   rw [← add_mul, hnum, div_eq_mul_inv, sq, ENNReal.mul_inv (Or.inl hq0) (Or.inl hqtop)]
+
+/-- `NNReal` form of `uniformOfFintype_bind_decide_or_eq_apply_true`: for two independent uniform
+draws from `α`, the `.toNNReal` probability that at least one matches its target is
+`(2 * Fintype.card α - 1) / (Fintype.card α) ^ 2`. -/
+theorem uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal [DecidableEq α] (a b : α) :
+    (((uniformOfFintype α).bind fun x => (uniformOfFintype α).bind fun y =>
+      PMF.pure (decide (x = a ∨ y = b))) true).toNNReal =
+      (2 * (Fintype.card α : ℝ≥0) - 1) / (Fintype.card α : ℝ≥0) ^ 2 := by
+  rw [uniformOfFintype_bind_decide_or_eq_apply_true]
+  ennreal_to_nnreal
+  rw [ENNReal.toNNReal_sub ENNReal.one_ne_top]
+  ennreal_to_nnreal
 
 end Cslib.Probability.PMF
