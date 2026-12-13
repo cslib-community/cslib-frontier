@@ -571,19 +571,24 @@ private lemma magicEmbedState_update_ratio {n K : ℕ} (hKn : K ≤ n) (i : Fin 
 private lemma magicEmbedState_coef_eq_one (b : Bool) :
     (1 / (Real.sqrt 2 : ℂ)) * (1 + Complex.I * (signVal (!b) : ℂ)) *
       (if b then star zeta8 else zeta8) = 1 := by
-  have h2 : (Real.sqrt 2 : ℂ) ^ 2 = 2 := by
-    rw [sq, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
-    norm_num
-  have hne : (Real.sqrt 2 : ℂ) ≠ 0 := by exact_mod_cast (Real.sqrt_pos.mpr two_pos).ne'
-  cases b
-  · simp only [Bool.not_false, signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
-      Bool.false_eq_true, ↓reduceIte, zeta8]
-  · simp only [Bool.not_true, signVal_false, Complex.ofReal_one, ↓reduceIte, zeta8,
-      Complex.star_def, map_div₀, map_add, map_one, Complex.conj_I, Complex.conj_ofReal]
-  all_goals
-    field_simp [hne]
-    rw [h2]
-    linear_combination -Complex.I_sq
+  have h2 : (Real.sqrt 2 : ℂ) * (Real.sqrt 2 : ℂ) = 2 := by
+    exact_mod_cast Real.mul_self_sqrt zero_le_two
+  have hnum : (1 + Complex.I * (signVal (!b) : ℂ)) *
+      (if b then (1 - Complex.I) else (1 + Complex.I)) = 2 := by
+    cases b
+    · simp only [Bool.not_false, signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
+        Bool.false_eq_true, ↓reduceIte]
+      linear_combination -Complex.I_sq
+    · simp only [Bool.not_true, signVal_false, Complex.ofReal_one, ↓reduceIte]
+      linear_combination -Complex.I_sq
+  have hzeta : (if b then star zeta8 else zeta8) =
+      (if b then (1 - Complex.I) else (1 + Complex.I)) / (Real.sqrt 2 : ℂ) := by
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, zeta8]
+    · simp only [↓reduceIte, zeta8, Complex.star_def, map_div₀, map_add, map_one,
+        Complex.conj_I, Complex.conj_ofReal, sub_eq_add_neg]
+  rw [hzeta, one_div, ← mul_div_assoc, mul_assoc, hnum, inv_mul_eq_div, div_div, h2,
+    div_self two_ne_zero]
 
 private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K ≤ n) (i : Fin K) :
     (magicLocalHamiltonianOn n K hKn).checks i *ᵥ (magicEmbedState n K hKn).ofLp =
