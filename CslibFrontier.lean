@@ -3772,6 +3772,7 @@ public import CslibFrontier.Probability.Entropy.Sumset
 public import CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLawProfile
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyRoute
 public import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
