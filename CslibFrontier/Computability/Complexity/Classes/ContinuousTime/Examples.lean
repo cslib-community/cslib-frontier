@@ -1271,12 +1271,14 @@ theorem characteristicTime_maxRefRescaledJacobian :
     constructor
     · rintro ⟨μ, ⟨i, rfl⟩, rfl⟩
       fin_cases i
-      · simp [cRef, kRef, rescaledMaxParams, maxRefInstance]; norm_num
-      · simp [cRef, kRef, rescaledMaxParams, maxRefInstance]; norm_num
+      · simp [cRef, kRef, rescaledMaxParams, maxRefInstance]
+        norm_num
+      · simp [cRef, kRef, rescaledMaxParams, maxRefInstance]
     · rintro (rfl | rfl)
       · refine ⟨(-1 : ℝ), ⟨0, ?_⟩, by norm_num⟩
-        simp [cRef, kRef, rescaledMaxParams, maxRefInstance]; norm_num
-      · exact ⟨(-3 : ℝ), ⟨1, by simp [cRef, kRef, rescaledMaxParams, maxRefInstance]; norm_num⟩,
+        simp [cRef, kRef, rescaledMaxParams, maxRefInstance]
+        norm_num
+      · exact ⟨(-3 : ℝ), ⟨1, by simp [cRef, kRef, rescaledMaxParams, maxRefInstance]⟩,
           by norm_num⟩
   have hmin : (eigenvalueNegReals
       (jacobianMatrix (evalField (maxVectorField 2) (rescaledMaxParams maxRefInstance))
@@ -1617,7 +1619,11 @@ private noncomputable def maxSystemCore {β : Type} {encOut : β ↪ List Bool}
     (fun j hj => by simp [rescaledMaxParams, hj]; norm_num) (max_length_eq a)
   exists_spectralBound := ⟨(3 : ℝ), fun a _ hμ =>
     max_cast_spectral a (rescaledMaxParams a) 3 (fun j => zero_le_one.trans (rescaled_hc1 a j))
-      (rescaled_hcLe a) (fun j => by dsimp [rescaledMaxParams]; split_ifs <;> norm_num)
+      (rescaled_hcLe a) (fun j => by
+        by_cases h : j = a.maxIdx
+        · simp [rescaledMaxParams, h]
+        · simp [rescaledMaxParams, h]
+          norm_num)
       (max_length_eq a) hμ⟩
   decode := decode
   decode_uniform := hdec
@@ -1632,14 +1638,14 @@ private theorem maxZero_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.
   have h0 : 0 < a.entries.length := by have := a.two_le_length; omega
   rw [Metric.mem_closedBall, dist_eq_norm] at hx
   have hx0 := (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx ⟨0, h0⟩
-  simp only [Pi.sub_apply, Fin.cast_refl, Real.norm_eq_abs, abs_le] at hx0
+  simp only [Pi.sub_apply, Fin.cast_refl, id_eq, Real.norm_eq_abs, abs_le] at hx0
   have hhead : (thresholdBits x).headD false = decide (1 / 2 ≤ x ⟨0, h0⟩) := by
     rw [List.headD_eq_head?, List.head?_eq_getElem?, thresholdBits, List.getElem?_ofFn,
       dite_eq_left h0, Option.getD_some]
   rw [hhead]
   by_cases hzero : a.maxIdx.val = 0
   · have hi : (⟨0, h0⟩ : Fin a.entries.length) = a.maxIdx := Fin.ext hzero.symm
-    simp only [hi, Pi.single_eq_same] at hx0
+    rw [hi, Pi.single_eq_same, ← hi] at hx0
     simp [indicator, maxZeroLang, hzero, show 1 / 2 ≤ x ⟨0, h0⟩ by linarith]
   · have hi : (⟨0, h0⟩ : Fin a.entries.length) ≠ a.maxIdx :=
       fun h => hzero (congrArg Fin.val h).symm
@@ -1649,7 +1655,7 @@ private theorem maxZero_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.
 private theorem maxHead_uniform :
     BitComputableIn nc1Discipline.paramClass encBits encBool (fun bs => bs.headD false) :=
   (bitComputableIn_AC0_of_head encBool (fun bs => bs.headD false) fun _ _ h => by
-    simp [List.headD_eq_head?, h]).of_ac0_to_nc1
+    simp [h]).of_ac0_to_nc1
 
 private theorem max_normalizedHaltingTime_le {α β : Type} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} (S : ContinuousTimeSystem encIn encOut nc1Discipline) (a : α)
@@ -1691,7 +1697,7 @@ theorem boundedMaxZeroLang_mem_CLOG (B : ℕ) (hB : 2 ≤ B) :
   refine ⟨S, 1, Real.log 4, zero_le_one, Real.log_nonneg (by norm_num), ?_, ?_⟩
   · intro a x hx
     have hind : indicator (boundedMaxZeroLang B) a = indicator maxZeroLang a.toMaxInstance := by
-      simp [indicator, boundedMaxZeroLang, maxZeroLang]
+      by_cases h : a.maxIdx.val = 0 <;> simp [indicator, boundedMaxZeroLang, maxZeroLang, h]
     exact (maxZero_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx).trans hind.symm
   · intro a
     exact max_normalizedHaltingTime_le S a a.entries.length (by have := a.two_le_length; omega)
