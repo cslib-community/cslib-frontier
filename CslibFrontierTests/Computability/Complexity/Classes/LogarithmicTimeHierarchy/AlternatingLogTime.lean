@@ -8,12 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.WordTape
 
 /-!
 # Tests for `AlternatingLogTime`
 
 Concrete boundary and evaluation witnesses for `readIndexBits`, `RandomAccessAltCfg.indexAddr`,
-`RandomAccessAltMachine` execution and halted-state lemmas, `Turing.wordTape`, `bsVal`, `foldCmp`,
+`RandomAccessAltMachine` execution and halted-state lemmas, `Turing.wordTape`, `foldCmp`,
 `GuessRun`, and `FindMaxSpec`.
 -/
 
@@ -88,14 +89,10 @@ example :
   · exact Turing.wordTape_take_erase w (k := 1)
   · exact Turing.wordTape_take_erase w (k := 3)
 
-/-- Shared `bsVal` and `foldCmp` evaluation witnesses. -/
-example :
-    (bsVal 6 1).testBit 0 = false ∧
-    foldCmp 5 6 3 = .lt := by
-  refine ⟨?_, ?_⟩
-  · simp only [bsVal_bit, Nat.not_le_of_lt Nat.zero_lt_one, ↓reduceIte]
-  · rw [foldCmp_eq_compare]
-    decide
+/-- Shared `foldCmp` evaluation witness. -/
+example : foldCmp 5 6 3 = .lt := by
+  rw [foldCmp_eq_compare]
+  decide
 
 /-- Concrete `GuessRun.of_spec`, `GuessRun.seq_spec`, and `DetRun.single` composition witness. -/
 example :
