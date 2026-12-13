@@ -7,10 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Signed
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
-public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -48,7 +48,7 @@ open Turing MultiTapeTM MultiTapeTM.Universal
 abbrev VertexCheck := BitString 11
 
 /-- A trivalent Boolean table and the three input bits for this particular check. -/
-def VertexCheck.ofTable (table : BitString 8) (bits : BitString 3) : VertexCheck :=
+@[expose] def VertexCheck.ofTable (table : BitString 8) (bits : BitString 3) : VertexCheck :=
   Fin.append table bits
 
 /-- Consult the local truth table on the three recorded incidence bits. -/
@@ -56,7 +56,7 @@ def VertexCheck.accepts (v : VertexCheck) : Bool :=
   v ((BitString.equivFin 3 (fun i => v (Fin.natAdd 8 i))).castAdd 3)
 
 /-- Store a Boolean predicate as the eight entries of its trivalent truth table. -/
-def vertexTable (pred : BitString 3 → Bool) : BitString 8 :=
+@[expose] def vertexTable (pred : BitString 3 → Bool) : BitString 8 :=
   pred ∘ (BitString.equivFin 3).symm
 
 /-- Looking up the packed truth table evaluates the original local predicate. -/
@@ -66,7 +66,7 @@ theorem VertexCheck.accepts_of_predicate (pred : BitString 3 → Bool) (bits : B
     Fin.append_right, Function.comp_def]
 
 /-- The fixed-size checker record has one live tag and eleven payload bits. -/
-def VertexCheck.word (v : VertexCheck) : List Bool := true :: List.ofFn v
+@[expose] def VertexCheck.word (v : VertexCheck) : List Bool := true :: List.ofFn v
 
 private inductive Scan where
   | frameTag
@@ -149,7 +149,7 @@ private theorem records_length (vs : List VertexCheck) :
   exact List.length_flatMap_of_forall_length_eq fun _ _ => by simp [VertexCheck.word]
 
 /-- A fixed signed description followed by fixed-width local checks and zero padding. -/
-def vertexWord (program : Desc) (n : ℕ) (vs : List VertexCheck) : List Bool :=
+@[expose] def vertexWord (program : Desc) (n : ℕ) (vs : List VertexCheck) : List Bool :=
   let header := delimit (eDesc program) ++ vs.flatMap VertexCheck.word
   header ++ false :: List.replicate (n - (header.length + 1)) false
 
@@ -321,7 +321,7 @@ theorem vertexWord_incidence (program : Desc) (n : ℕ) (vs : List VertexCheck)
 
 open scoped Nat in
 /-- Map the incidence positions of ordered records to distinct physical processor slots. -/
-def packedIncidenceSlot (program : Desc) (n count : ℕ) (hn : 24 ≤ n)
+@[expose] def packedIncidenceSlot (program : Desc) (n count : ℕ) (hn : 24 ≤ n)
     (hfit : 2 * ((delimit (eDesc program)).length + 1) ≤ n) :
     (Fin count × Fin 3) ↪ Fin (count ⌈/⌉ (n / 24)) × Fin n where
   toFun q :=
