@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete finite-control bounds, runtime certificates, and refutations for BGW broadcast encryption
