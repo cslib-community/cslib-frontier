@@ -94,8 +94,7 @@ Avoiding DAG depth computation in logarithmic space:
 ## References
 
 * [S. Goldwasser, Y. T. Kalai, G. N. Rothblum, *Delegating computation: interactive proofs for
-  muggles*][GoldwasserKalaiRothblum2015], Theorem 1.1 and Section 3.1 (locator not re-verified
-  against primary PDF)
+  muggles*][GoldwasserKalaiRothblum2015]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Definition 6.14
 -/
 
