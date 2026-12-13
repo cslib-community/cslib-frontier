@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.RegularityConditions
+public import CslibFrontier.Init
+public import Mathlib.Computability.DFA
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Computability.Languages.RegularityConditions
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Nat.Prime.Infinite
 
@@ -17,7 +19,7 @@ import Mathlib.Data.Nat.Prime.Infinite
 
 Yu's Example 4.3 [Yu1997, §4.1, p. 85] defines, for a language `L ⊆ Σ*` and a fresh letter `$`,
 ```
-L$ = {$⁺a₁$⁺a₂ ⋯ $⁺aₘ$⁺ | a₁a₂ ⋯ aₘ ∈ L, aᵢ ∈ Σ, m ≥ 0}
+L$ = {$⁺a₁$⁺a₂$⁺ ⋯ $⁺aₘ$⁺ | a₁a₂ ⋯ aₘ ∈ L, aᵢ ∈ Σ, m ≥ 0}
    ∪ {$⁺x₁$⁺x₂ ⋯ $⁺xₙ$⁺ | xᵢ ∈ Σ*, n ≥ 0, |xᵢ| ≠ 1 for some i},
 ```
 and claims that for every nonregular `L` the language `L$` is nonregular and satisfies the
@@ -36,6 +38,7 @@ lies in `L₀$`), or has even length with `c ≥ 1` letters, and then pumping it
 ## Main definitions
 
 * `Language.dollarBlocks ns xs k`: the word `$^{n₁+1} x₁ ⋯ $^{nₘ+1} xₘ $^{k+1}`.
+* `Language.dollarSep xs`: the word `$x₁$x₂ ⋯ $xₙ$` with single dollars.
 * `Language.dollarPad L`: Yu's `L$`, over `Option α` with `none` as `$`.
 * `Language.nonPrimeLength`: the unary words whose length is not prime.
 
@@ -72,6 +75,10 @@ def dollarPad (L : Language α) : Language (Option α) :=
     ∃ ns : List ℕ, ∃ xs : List (List α), ∃ k : ℕ, ns.length = xs.length ∧
       (∃ x ∈ xs, x.length ≠ 1) ∧ w = dollarBlocks ns xs k}
 
+/-- The word `$x₁$x₂ ⋯ $xₙ$` with single dollars. -/
+def dollarSep (xs : List (List α)) : List (Option α) :=
+  none :: (xs.map fun x => x.map some ++ [none]).flatten
+
 /-- The unary words whose length is not prime. -/
 def nonPrimeLength : Language Unit :=
   {s | ¬ s.length.Prime}
@@ -86,11 +93,7 @@ namespace Language
 
 variable {α : Type*}
 
-/-- The word `$x₁$x₂ ⋯ $xₙ$` with single dollars. -/
-def dollarSep (xs : List (List α)) : List (Option α) :=
-  none :: (xs.map fun x => x.map some ++ [none]).flatten
-
-private theorem dollarSep_cons (x : List α) (xs : List (List α)) :
+theorem dollarSep_cons (x : List α) (xs : List (List α)) :
     dollarSep (x :: xs) = none :: (x.map some ++ dollarSep xs) := by
   simp [dollarSep]
 
@@ -290,7 +293,7 @@ private theorem mem_dollarPad_nonPrimeLength {w : List (Option Unit)}
     obtain ⟨s, rfl⟩ := exists_eq_map_singleton hx
     exact Or.inr ⟨s, by rwa [count_dollarSep_singletons] at hw, rfl⟩
 
-/-- A unary word starting and ending with `$` with two equal adjacent symbols lies in `L$`. -/
+/-- A word starting and ending with `$` with two equal adjacent symbols lies in `L$`. -/
 private theorem mem_dollarPad_of_not_isChain {L : Language α} {w : List (Option α)}
     (h₁ : w.head? = some none) (h₂ : w.getLast? = some none) (hw : ¬ List.IsChain (· ≠ ·) w) :
     w ∈ dollarPad L := by
