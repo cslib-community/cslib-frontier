@@ -45,8 +45,9 @@ separations (#11047, #8377, #6043).
   `fkeGroupMulti_isBounded`, `dhMultiReal_init_isQueryBounded`, and
   `dhMultiReal_handle_isQueryBounded_of_secParam` establish exact per-activation call budgets
   (supplying the `IsBounded` components used alongside
-  `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within` in `DHKeyExchange/Concrete.lean`,
-  where shared-setup `dhMultiReal` achieves session-independent `O(1)` simulator budget
+  `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within` in
+  `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/Concrete.lean`, where
+  shared-setup `dhMultiReal` achieves session-independent `O(1)` simulator budget
   `dhSimBound κ orderBits` and factor-`1` DDH loss).
 * **Runtime-aware concrete UC (`RuntimeBudget` / `ConcreteProfile.ofRuntime`):**
   1. Unconditional `0`-error corrupted-session runtime security
