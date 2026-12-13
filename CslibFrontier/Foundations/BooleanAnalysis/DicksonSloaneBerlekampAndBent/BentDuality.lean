@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Group.Even
 
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
+import CslibFrontier.Foundations.Data.Nat.DigitSum
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Nat.Choose.Factorization
@@ -163,12 +164,6 @@ private theorem digits_sum_pos_of_pos {a : ℕ} (ha : 0 < a) : 1 ≤ (Nat.digits
       omega
     · omega
 
-private theorem digits_sum_two_pow (M : ℕ) : (Nat.digits 2 (2 ^ M)).sum = 1 := by
-  have h := Nat.digits_base_pow_mul (b := 2) (k := M) (m := 1) (by omega) Nat.one_pos
-  simp only [mul_one] at h
-  rw [h, List.sum_append, List.sum_replicate, smul_zero, zero_add]
-  decide
-
 private theorem two_pow_dvd_multinomial_two_pow {ι : Type*}
     (𝒜 : Finset ι) (k : ι → ℕ) (M : ℕ) (hsum : ∑ S ∈ 𝒜, k S = 2 ^ M) :
     2 ^ ((𝒜.filter fun S => 0 < k S).card - 1) ∣ Nat.multinomial 𝒜 k := by
@@ -191,7 +186,7 @@ private theorem two_pow_dvd_multinomial_two_pow {ι : Type*}
     have hd := Nat.digit_sum_le 2 m
     omega
   have hleg_rhs := hleg (2 ^ M)
-  rw [digits_sum_two_pow M] at hleg_rhs
+  rw [Nat.sum_digits_pow (by decide : 0 < 2) M] at hleg_rhs
   have hleg_sum : (∑ S ∈ 𝒜, (Nat.factorial (k S)).factorization 2) +
       (∑ S ∈ 𝒜, (Nat.digits 2 (k S)).sum) = 2 ^ M := by
     rw [← Finset.sum_add_distrib, Finset.sum_congr rfl (fun S _ => hleg (k S)), hsum]

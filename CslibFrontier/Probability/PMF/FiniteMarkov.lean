@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.Finset.Markov
 
 /-!

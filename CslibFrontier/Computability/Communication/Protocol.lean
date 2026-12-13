@@ -66,7 +66,7 @@ Alice sends her input and Bob announces the value (`Protocol.ecomplexityFun_le_s
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -77,7 +77,7 @@ variable {X Y Z : Type*}
 /-- A function `f` of Alice's input `x : X` and Bob's input `y : Y` *solves* the relation `R` on
 `A × B` when `f x y` is related to `x` and `y` for every pair from `A × B`. A protocol solves a
 relation when its output does (`Protocol.Solves`). -/
-def Solves (f : X → Y → Z) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : Prop :=
+@[expose] def Solves (f : X → Y → Z) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : Prop :=
   ∀ x ∈ A, ∀ y ∈ B, R x y (f x y)
 
 variable {f : X → Y → Z} {R R' : X → Y → Z → Prop} {A A' : Set X} {B B' : Set Y}
@@ -108,20 +108,20 @@ namespace Protocol
 variable {X Y Z : Type*}
 
 /-- The output of a protocol when Alice holds `x` and Bob holds `y`. -/
-def run : Protocol X Y Z → X → Y → Z
+@[expose] def run : Protocol X Y Z → X → Y → Z
   | output z, _, _ => z
   | alice send p₀ p₁, x, y => cond (send x) (p₁.run x y) (p₀.run x y)
   | bob send p₀ p₁, x, y => cond (send y) (p₁.run x y) (p₀.run x y)
 
 /-- The tree depth, counting even unreachable branches. It bounds the number of bits sent
 on every input. -/
-def depth : Protocol X Y Z → ℕ
+@[expose] def depth : Protocol X Y Z → ℕ
   | output _ => 0
   | alice _ p₀ p₁ => max p₀.depth p₁.depth + 1
   | bob _ p₀ p₁ => max p₀.depth p₁.depth + 1
 
 /-- The number of leaves. -/
-def leafCount : Protocol X Y Z → ℕ
+@[expose] def leafCount : Protocol X Y Z → ℕ
   | output _ => 1
   | alice _ p₀ p₁ => p₀.leafCount + p₁.leafCount
   | bob _ p₀ p₁ => p₀.leafCount + p₁.leafCount
@@ -176,14 +176,14 @@ theorem leafCount_pos (p : Protocol X Y Z) : 0 < p.leafCount := by
 /-- A protocol solves the relation `R` on `A × B` when its output does: its output on every pair
 of inputs from `A × B` is related to them. `Communication.Solves.mono` and
 `Communication.Solves.of_imp` apply to it. -/
-def Solves (p : Protocol X Y Z) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : Prop :=
+@[expose] def Solves (p : Protocol X Y Z) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : Prop :=
   Communication.Solves p.run R A B
 
-variable {p : Protocol X Y Z} {R R' : X → Y → Z → Prop} {A A' : Set X} {B B' : Set Y}
+variable {p : Protocol X Y Z} {R : X → Y → Z → Prop} {A A' : Set X} {B B' : Set Y}
 
 /-- The communication complexity of `R` on `A × B`: the least depth of a protocol solving it, or
 `⊤` if there is none. -/
-noncomputable def ecomplexity (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
+@[expose] noncomputable def ecomplexity (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
   ⨅ p : {p : Protocol X Y Z // p.Solves R A B}, (p.val.depth : ℕ∞)
 
 theorem ecomplexity_le_depth (hp : p.Solves R A B) : ecomplexity R A B ≤ p.depth :=
@@ -221,7 +221,7 @@ section Fun
 /-- The communication complexity of computing `f` on all inputs: the least depth of a protocol
 whose output is `f x y` on every `x` and `y`, or `⊤` if there is none. It is `ecomplexity` of the
 relation `f x y = z` on all inputs. -/
-noncomputable def ecomplexityFun (f : X → Y → Z) : ℕ∞ :=
+@[expose] noncomputable def ecomplexityFun (f : X → Y → Z) : ℕ∞ :=
   ecomplexity (fun x y z => f x y = z) Set.univ Set.univ
 
 variable {f : X → Y → Z}
@@ -253,7 +253,7 @@ variable {X' Y' : Type*}
 
 /-- The protocol `p` run on `f x'` and `g y'`: Alice computes her bits from `f x'` and Bob his
 from `g y'`. -/
-def comap (f : X' → X) (g : Y' → Y) : Protocol X Y Z → Protocol X' Y' Z
+@[expose] def comap (f : X' → X) (g : Y' → Y) : Protocol X Y Z → Protocol X' Y' Z
   | output z => output z
   | alice send p₀ p₁ => alice (fun x => send (f x)) (p₀.comap f g) (p₁.comap f g)
   | bob send p₀ p₁ => bob (fun y => send (g y)) (p₀.comap f g) (p₁.comap f g)
@@ -278,7 +278,7 @@ def comap (f : X' → X) (g : Y' → Y) : Protocol X Y Z → Protocol X' Y' Z
 
 /-- The protocol with the players exchanged: Alice's messages become Bob's and Bob's become
 Alice's, so that the protocol runs with the inputs in the other order. -/
-def swap : Protocol X Y Z → Protocol Y X Z
+@[expose] def swap : Protocol X Y Z → Protocol Y X Z
   | output z => output z
   | alice send p₀ p₁ => bob send p₀.swap p₁.swap
   | bob send p₀ p₁ => alice send p₀.swap p₁.swap
@@ -293,10 +293,23 @@ def swap : Protocol X Y Z → Protocol Y X Z
   | output z => rfl
   | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swap, ih₀, ih₁]
 
+/-- Exchanging the players does not change the number of leaves. -/
+@[simp] theorem leafCount_swap (p : Protocol X Y Z) : p.swap.leafCount = p.leafCount := by
+  induction p with
+  | output z => rfl
+  | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swap, ih₀, ih₁]
+
+/-- Exchanging the players twice gives back the protocol. -/
+@[simp] theorem swap_swap (p : Protocol X Y Z) : p.swap.swap = p := by
+  induction p with
+  | output z => rfl
+  | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swap, ih₀, ih₁]
+
 /-! ### Sending a bit string -/
 
 /-- Alice sends the `n` bits of `msg x`, first bit first, after which the protocol continues with
 `cont` of the bits sent. -/
+@[expose]
 def aliceSend : (n : ℕ) → (X → BitString n) → (BitString n → Protocol X Y Z) → Protocol X Y Z
   | 0, _, cont => cont Fin.elim0
   | n + 1, msg, cont => alice (fun x => msg x 0)
@@ -327,7 +340,7 @@ theorem depth_aliceSend_le {n d : ℕ} {msg : X → BitString n} {cont : BitStri
 
 /-- Bob sends the `n` bits of `msg y`, first bit first, after which the protocol continues with
 `cont` of the bits sent: `aliceSend` with the players exchanged. -/
-def bobSend (n : ℕ) (msg : Y → BitString n) (cont : BitString n → Protocol X Y Z) :
+@[expose] def bobSend (n : ℕ) (msg : Y → BitString n) (cont : BitString n → Protocol X Y Z) :
     Protocol X Y Z :=
   (aliceSend n msg fun m => (cont m).swap).swap
 

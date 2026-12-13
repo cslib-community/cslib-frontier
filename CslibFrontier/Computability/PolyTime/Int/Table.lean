@@ -37,8 +37,9 @@ polynomial-time composition rules (`Cslib.computableInPolyTime_rowEntry`,
 
 ## Main results
 
-* `Cslib.isTableShape_tabulateTable`, `Cslib.rowEntry_tabulateTable`,
-  `Cslib.rowEntry_tabulateTable_of_lt`: shape and entry lookup of `tabulateTable`.
+* `Cslib.rowEntry_nil`, `Cslib.tabulateTable_zero_left`, `Cslib.getD_tabulateTable_of_lt`,
+  `Cslib.isTableShape_tabulateTable`, `Cslib.rowEntry_tabulateTable`,
+  `Cslib.rowEntry_tabulateTable_of_lt`: boundary, row, shape, and entry lookup of `tabulateTable`.
 * `Cslib.exists_rowEntry_eq_of_mem`, `Cslib.exists_rowEntry_eq`, `Cslib.rowEntry_rel_of_mem`:
   correspondence between stored list elements and indexed `rowEntry` values.
 * `Cslib.eq_of_isTableShape_of_rowEntry_eq`, `Cslib.tabulateTable_rowEntry`: extensionality and
@@ -47,23 +48,38 @@ polynomial-time composition rules (`Cslib.computableInPolyTime_rowEntry`,
   `@[fun_prop]` polynomial-time certificates over unary indices/dimensions and `encIntBin` entries.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
 /-! ### Shape, lookup, and rectangular tabulation -/
 
 /-- Shape predicate for a dense `r × c` integer table: `r` rows, each of length `c`. -/
-def IsTableShape (r c : ℕ) (rows : List (List ℤ)) : Prop :=
+@[expose] def IsTableShape (r c : ℕ) (rows : List (List ℤ)) : Prop :=
   rows.length = r ∧ ∀ row ∈ rows, row.length = c
 
 /-- Entry `(i, j)` of a table stored as a list of integer rows; missing entries read as `0`. -/
-def rowEntry (rows : List (List ℤ)) (i j : ℕ) : ℤ :=
+@[expose] def rowEntry (rows : List (List ℤ)) (i j : ℕ) : ℤ :=
   (rows.getD i []).getD j 0
 
 /-- Construct the `r × c` list of rows whose `(i, j)` entry is `g i j` for `i < r` and `j < c`. -/
-def tabulateTable (r c : ℕ) (g : ℕ → ℕ → ℤ) : List (List ℤ) :=
+@[expose] def tabulateTable (r c : ℕ) (g : ℕ → ℕ → ℤ) : List (List ℤ) :=
   (List.range r).map fun i => (List.range c).map fun j => g i j
+
+/-- Looking up any entry of the empty table returns `0`. -/
+@[simp]
+theorem rowEntry_nil (i j : ℕ) : rowEntry [] i j = 0 := by
+  simp [rowEntry]
+
+/-- Tabulating a table with zero rows returns the empty list. -/
+@[simp]
+theorem tabulateTable_zero_left (c : ℕ) (g : ℕ → ℕ → ℤ) : tabulateTable 0 c g = [] :=
+  rfl
+
+/-- Row `i < r` of `tabulateTable r c g` is `(List.range c).map (g i)`. -/
+theorem getD_tabulateTable_of_lt {r c : ℕ} (g : ℕ → ℕ → ℤ) {i : ℕ} (hi : i < r) :
+    (tabulateTable r c g).getD i [] = (List.range c).map (g i) := by
+  simp [tabulateTable, List.getD, hi]
 
 /-- Tabulating an `r × c` table produces `r` rows. -/
 @[simp]
@@ -151,7 +167,7 @@ structure TableIndex (α : Type) : Type where
   row : ℕ
   /-- Zero-based column index of the entry being computed. -/
   col : ℕ
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 variable {α : Type}
 

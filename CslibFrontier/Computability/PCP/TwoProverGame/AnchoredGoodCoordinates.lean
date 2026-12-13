@@ -79,24 +79,25 @@ local notation "bobVector" => fun (S : RepeatedStrategy) (j : Free)
   checkedVectorGivenBob G α C S j (omitMessage C j t) (t.halves j) y a b
 
 /-- The three mean alignment comparisons under a given remaining-transcript law. -/
-@[expose] def AnchorAlignmentOnRestAt (S : RepeatedStrategy)
-    (e : Fin m ≃ Free) (VA : Fin m → Label → Option X → Matrix ι ι ℂ)
-    (VB VAB : Fin m → Label → Option Y → Matrix κ κ ℂ) (i : Fin m)
-    (R : PMF (Rest (e i))) (τ : ℝ) : Prop :=
-  let vA := aliceVector S (e i)
-  let vB := bobVector S (e i)
-  taggedPairRestScore C G α (e i) R Prod.fst (fun _ => Sum.inr none)
-    (fun t x => localUnitaryError (VA i t x) (vA t none) (vA t x)) ≤ τ ∧
-  taggedPairRestScore C G α (e i) R Prod.snd (fun _ => Sum.inl none)
-    (fun t y => localUnitaryError (VB i t y) (vB t none) (vB t y)) ≤ τ ∧
-  taggedPairRestScore C G α (e i) R Prod.snd (Sum.inl ∘ Prod.fst)
-    (fun t y => localUnitaryError (VAB i t y) (vB t y) (vB t none)) ≤ τ
+@[expose] def AnchorAlignmentOnRestAt (S : RepeatedStrategy) (j : Free)
+    (VA : Label → Option X → Matrix ι ι ℂ)
+    (VB VAB : Label → Option Y → Matrix κ κ ℂ)
+    (R : PMF (Rest j)) (τ : ℝ) : Prop :=
+  let vA := aliceVector S j
+  let vB := bobVector S j
+  taggedPairRestScore C G α j R Prod.fst (fun _ => Sum.inr none)
+    (fun t x => localUnitaryError (VA t x) (vA t none) (vA t x)) ≤ τ ∧
+  taggedPairRestScore C G α j R Prod.snd (fun _ => Sum.inl none)
+    (fun t y => localUnitaryError (VB t y) (vB t none) (vB t y)) ≤ τ ∧
+  taggedPairRestScore C G α j R Prod.snd (Sum.inl ∘ Prod.fst)
+    (fun t y => localUnitaryError (VAB t y) (vB t y) (vB t none)) ≤ τ
 
 /-- The three mean alignment comparisons under the winning remaining-transcript law. -/
 @[expose] def AnchorAlignmentAt (S : RepeatedStrategy) (Q : PMF Transcript)
     (e : Fin m ≃ Free) (VA : Fin m → Label → Option X → Matrix ι ι ℂ)
     (VB VAB : Fin m → Label → Option Y → Matrix κ κ ℂ) (i : Fin m) (τ : ℝ) : Prop :=
-  AnchorAlignmentOnRestAt C G α S e VA VB VAB i (Q.map (restTranscript C (e i))) τ
+  AnchorAlignmentOnRestAt C G α S (e i) (VA i) (VB i) (VAB i)
+    (Q.map (restTranscript C (e i))) τ
 
 private theorem taggedPairUnitaryError_le_of_dist {D E : Type*}
     [Fintype D] [DecidableEq D] [Fintype E] [DecidableEq E]
@@ -115,25 +116,25 @@ private theorem taggedPairUnitaryError_le_of_dist {D E : Type*}
 
 /-- Changing the remaining-transcript law increases each mean alignment error by at
 most twice the statistical distance. The local unitary families are the same. -/
-theorem AnchorAlignmentOnRestAt.transfer (S : RepeatedStrategy) (e : Fin m ≃ Free)
-    (VA : Fin m → Label → Option X → Matrix ι ι ℂ)
-    (VB VAB : Fin m → Label → Option Y → Matrix κ κ ℂ) (i : Fin m)
-    (hVA : ∀ t x, VA i t x ∈ unitaryGroup ι ℂ)
-    (hVB : ∀ t y, VB i t y ∈ unitaryGroup κ ℂ)
-    (hVAB : ∀ t y, VAB i t y ∈ unitaryGroup κ ℂ)
-    {R R' : PMF (Rest (e i))} {τ ξ : ℝ} (hd : dist R R' ≤ ξ)
-    (h : AnchorAlignmentOnRestAt C G α S e VA VB VAB i R τ) :
-    AnchorAlignmentOnRestAt C G α S e VA VB VAB i R' (τ + 2 * ξ) := by
+theorem AnchorAlignmentOnRestAt.transfer (S : RepeatedStrategy) (j : Free)
+    (VA : Label → Option X → Matrix ι ι ℂ)
+    (VB VAB : Label → Option Y → Matrix κ κ ℂ)
+    (hVA : ∀ t x, VA t x ∈ unitaryGroup ι ℂ)
+    (hVB : ∀ t y, VB t y ∈ unitaryGroup κ ℂ)
+    (hVAB : ∀ t y, VAB t y ∈ unitaryGroup κ ℂ)
+    {R R' : PMF (Rest j)} {τ ξ : ℝ} (hd : dist R R' ≤ ξ)
+    (h : AnchorAlignmentOnRestAt C G α S j VA VB VAB R τ) :
+    AnchorAlignmentOnRestAt C G α S j VA VB VAB R' (τ + 2 * ξ) := by
   unfold AnchorAlignmentOnRestAt at h ⊢
-  let vA := aliceVector S (e i)
-  let vB := bobVector S (e i)
+  let vA := aliceVector S j
+  let vB := bobVector S j
   exact ⟨
-    taggedPairUnitaryError_le_of_dist C G α (e i) Prod.fst (fun _ => Sum.inr none)
-      (VA i) (fun t _ => vA t none) vA hVA hd h.1,
-    taggedPairUnitaryError_le_of_dist C G α (e i) Prod.snd (fun _ => Sum.inl none)
-      (VB i) (fun t _ => vB t none) vB hVB hd h.2.1,
-    taggedPairUnitaryError_le_of_dist C G α (e i) Prod.snd (Sum.inl ∘ Prod.fst)
-      (VAB i) vB (fun t _ => vB t none) hVAB hd h.2.2⟩
+    taggedPairUnitaryError_le_of_dist C G α j Prod.fst (fun _ => Sum.inr none)
+      VA (fun t _ => vA t none) vA hVA hd h.1,
+    taggedPairUnitaryError_le_of_dist C G α j Prod.snd (fun _ => Sum.inl none)
+      VB (fun t _ => vB t none) vB hVB hd h.2.1,
+    taggedPairUnitaryError_le_of_dist C G α j Prod.snd (Sum.inl ∘ Prod.fst)
+      VAB vB (fun t _ => vB t none) hVAB hd h.2.2⟩
 
 /-- A single set of unchecked coordinates satisfies the three mean-error bounds with
 threshold `τ`. The failure probability is explicit in the summed alignment bound.

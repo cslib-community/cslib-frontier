@@ -571,7 +571,7 @@ private theorem negContra (h : IsProof Γ ls) : Reach Γ ls 3 (-Ineq.contra ∈ 
   exact append [_, _, _] h' le_rfl List.mem_cons_self
 
 private theorem div_neg_contra_two : (-Ineq.contra : Ineq ℕ).div 2 = 0 :=
-  Ineq.div_eq_of Nat.zero_lt_two
+  Ineq.div_eq_of
     (by simp only [coeff_neg, coeff_contra, coeff_zero, smul_zero, neg_zero])
     (by
       simp only [bound_neg, bound_contra, bound_zero]
@@ -690,7 +690,7 @@ private theorem pbDiv (h : IsProof Γ ls) {c : PBConstr} (hc : c.toIneq ∈ ls) 
       (⟨u, ceilDiv d k⟩ : PBConstr).toIneq := by
     have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
     have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast mul_ceilDiv_lt d hk
-    refine Ineq.div_eq_of hk hcoeff ?_ ?_
+    refine Ineq.div_eq_of hcoeff ?_ ?_
     · rw [hbound, toIneq_eq]
       dsimp only
       simp only [mul_sub]

@@ -166,9 +166,10 @@ subgroup of the units, namely `powEqOneOrNegOne n m` for the exponent `m` of
 an odd prime `p`, the unit `1 + n / p` is outside it. Otherwise `n = p q` with `p` an odd prime
 coprime to `q > 1`, and the unit that agrees with `b` modulo `p` and is `1` modulo `q` is outside
 it. -/
-theorem exists_subgroup_ne_top_isStrongLiar {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1 < n)
+theorem exists_subgroup_ne_top_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 : 1 < n)
     (hn : ¬ n.Prime) :
     ∃ H : Subgroup (ZMod n)ˣ, H ≠ ⊤ ∧ ∀ a : (ZMod n)ˣ, IsStrongLiar n a → a ∈ H := by
+  have : NeZero n := ⟨by omega⟩
   obtain ⟨m, hm2, ⟨b, hb⟩, hliar⟩ := exists_pow_eq_neg_one_forall_isStrongLiar hodd h1
   refine ⟨powEqOneOrNegOne n m, ?_, hliar⟩
   have hm : m ∣ n - 1 := (Dvd.intro_left 2 rfl).trans hm2

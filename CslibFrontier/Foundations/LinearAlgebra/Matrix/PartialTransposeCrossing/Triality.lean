@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Hermitian
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.Ring
 
@@ -53,7 +54,7 @@ transpose decompositions and their partial-transpose, realignment, and residual-
 Entrywise identities are normalized via `@[simp]` lemmas (`partialTransposeRight_apply`,
 `realign_apply`, `swapMatrix_apply`, `vecMat_apply`), while rank factorizations reuse
 `Matrix.exists_eq_mul_rank` from `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` padded
-via `sum_fin_pad_zero` so both `Triality` and `PsdSandwich` share a single zero-padding lemma.
+via `Fin.sum_pad_zero` from `CslibFrontier/Foundations/Data/Fin/Prefix.lean`.
 -/
 
 public section
@@ -362,20 +363,6 @@ structure TransposeSplit (R : Type*) [CommRing R] (dX dY RA RB : ℕ) where
     (U V : Fin RA → Matrix (Fin dX) (Fin dY) R) (M : Matrix (Fin dY) (Fin dX) R) :
     transposeResidual U V M = Mᵀ - ∑ α : Fin RA, U α * M * V α := rfl
 
-/-- Padding a sum over `Fin m` into `Fin r` (`m ≤ r`) with zeros. -/
-theorem sum_fin_pad_zero {M : Type*} [AddCommMonoid M] {m r : ℕ} (hmr : m ≤ r)
-    (f : Fin m → M) :
-    (∑ k : Fin r, if hk : (k : ℕ) < m then f ⟨k.val, hk⟩ else 0) = ∑ k : Fin m, f k := by
-  symm
-  refine Finset.sum_of_injOn (Fin.castLE hmr) (fun _ _ _ _ h => Fin.castLE_injective hmr h)
-    (fun _ _ => Finset.mem_coe.mpr (Finset.mem_univ _)) ?_ ?_
-  · intro k _ hk
-    have hge : ¬ (k : ℕ) < m := fun hlt =>
-      hk ⟨⟨k.val, hlt⟩, Finset.mem_coe.mpr (Finset.mem_univ _), Fin.ext rfl⟩
-    simp only [hge, ↓reduceDIte]
-  · intro k _
-    simp only [Fin.val_castLE, k.isLt, ↓reduceDIte, Fin.eta]
-
 /-- Entrywise characterization of `TransposeSplit`. -/
 theorem transpose_eq_iff_entry {R : Type*} [CommRing R] {dX dY RA RB : ℕ}
     (U V : Fin RA → Matrix (Fin dX) (Fin dY) R)
@@ -500,7 +487,7 @@ private theorem exists_mul_factor_of_rank_le {m n K : Type*} [Finite n] [Field K
       if hk : (k : ℕ) < A.rank then C₀ i ⟨k.val, hk⟩ * D₀ ⟨k.val, hk⟩ j else 0 := fun k => by
     split_ifs <;> simp
   simp only [hmul]
-  exact (sum_fin_pad_zero hr fun k : Fin A.rank => C₀ i k * D₀ k j).symm
+  exact (Fin.sum_pad_zero hr fun k : Fin A.rank => C₀ i k * D₀ k j).symm
 
 section FieldTriality
 
@@ -670,7 +657,7 @@ theorem hasTransposeSplit_iff_exists_residual_finrank_le :
         · simp only [hβ, ↓reduceDIte, P, hcoeff β hβ]
         · simp only [hβ, ↓reduceDIte, P, smul_zero]
       simp only [hterm]
-      rw [sum_fin_pad_zero hr (fun k : Fin r =>
+      rw [Fin.sum_pad_zero hr (fun k : Fin r =>
         b.repr ⟨L M, LinearMap.mem_range_self L M⟩ k • (b k : Matrix (Fin dX) (Fin dY) K))]
       have hrep := congrArg Subtype.val (b.sum_repr ⟨L M, LinearMap.mem_range_self L M⟩)
       simpa only [Submodule.coe_sum, Submodule.coe_smul] using hrep

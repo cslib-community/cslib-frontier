@@ -9,14 +9,12 @@ module
 
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
-import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
-import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 -- The steering fixture computes the internal `checkedAlice` and `checkedBob` effects.
 import all CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
@@ -1425,7 +1423,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
       (∀ i t y, VAB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
       AnchorNormalizationAt C acceptingGame half S (e 0) 1 η ∧
         ∃ hwin : ∃ r ∈ W, r ∈ K.support,
-          AnchorAlignmentOnRestAt C acceptingGame half S e VA VB VAB 0
+          AnchorAlignmentOnRestAt C acceptingGame half S (e 0) (VA 0) (VB 0) (VAB 0)
             (K.filter W hwin) (τ + 2 * ξ) := by
   intro C e Label K W
   have hα : 0 < (half : ℝ) := by norm_num [half]

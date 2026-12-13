@@ -228,7 +228,7 @@ theorem exists_good_conditioned_alignment_coordinates [NeZero m]
       ∀ i ∈ good, AnchorNormalizationAt C G α S (e i) p η ∧
         ∃ hwin : ∃ r ∈ winsOnRest G α C (e i),
             r ∈ (restKernel G α C S (e i) (none, none)).support,
-          AnchorAlignmentOnRestAt C G α S e VA VB VAB i
+          AnchorAlignmentOnRestAt C G α S (e i) (VA i) (VB i) (VAB i)
             ((restKernel G α C S (e i) (none, none)).filter (winsOnRest G α C (e i)) hwin)
             (τ + 2 * ξ) := by
   classical
@@ -264,7 +264,7 @@ theorem exists_good_conditioned_alignment_coordinates [NeZero m]
     have hEq := restGivenPair_anchor_eq_filter G α C S (e i) hs hα hwin
     refine ⟨hNorm, hwin, ?_⟩
     rw [← hEq]
-    exact AnchorAlignmentOnRestAt.transfer C G α S e VA VB VAB i
+    exact AnchorAlignmentOnRestAt.transfer C G α S (e i) (VA i) (VB i) (VAB i)
       (hVA i) (hVB i) (hVAB i) hd hAlign
 
 end Cslib.PCP.AnchoredDependency

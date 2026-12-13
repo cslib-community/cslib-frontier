@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTr
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
@@ -252,11 +252,11 @@ private theorem taggedPairScore_sq_le (Q : PMF Transcript) (read : PairQ → U)
 main term and a first-moment bound on the penalty suffice, including at zero weight. -/
 theorem taggedPairScore_le_sqrt_add (Q : PMF Transcript) (read : PairQ → U)
     (tag : PairQ → Message) (e : Fin m ≃ Free) (score main penalty : Fin m → Label → U → ℝ)
-    {w B M : ℝ} (hw : 0 ≤ w)
+    {w bound M : ℝ} (hw : 0 ≤ w)
     (hpoint : ∀ i t u, score i t u ≤ main i t u + penalty i t u)
-    (hB : w * taggedPairScore C G α Q read tag e (fun i t u => (main i t u) ^ 2) ≤ B)
+    (hB : w * taggedPairScore C G α Q read tag e (fun i t u => (main i t u) ^ 2) ≤ bound)
     (hM : w * taggedPairScore C G α Q read tag e penalty ≤ M) :
-    w * taggedPairScore C G α Q read tag e score ≤ Real.sqrt (m * w * B) + M := by
+    w * taggedPairScore C G α Q read tag e score ≤ Real.sqrt (m * w * bound) + M := by
   classical
   have hsum : taggedPairScore C G α Q read tag e score ≤
       taggedPairScore C G α Q read tag e main + taggedPairScore C G α Q read tag e penalty := by
@@ -268,7 +268,7 @@ theorem taggedPairScore_le_sqrt_add (Q : PMF Transcript) (read : PairQ → U)
   have hsq := mul_le_mul_of_nonneg_left
     (taggedPairScore_sq_le C G α Q read tag e main) (sq_nonneg w)
   rw [← mul_pow] at hsq
-  have hmain : w * taggedPairScore C G α Q read tag e main ≤ Real.sqrt (m * w * B) := by
+  have hmain : w * taggedPairScore C G α Q read tag e main ≤ Real.sqrt (m * w * bound) := by
     apply Real.le_sqrt_of_sq_le
     refine hsq.trans ?_
     rw [show w ^ 2 * ((m : ℝ) *
@@ -286,7 +286,6 @@ theorem taggedPairScore_mul (Q : PMF Transcript) (read : PairQ → U)
   simp only [taggedPairScore, taggedPairCoordinateScore, taggedPairRestScore, mul_sum]
   refine sum_congr rfl fun i _ => sum_congr rfl fun q _ => sum_congr rfl fun r _ => ?_
   ring
-
 
 private theorem taggedPairScore_fixedTag_le_of_erase
     (Q : PMF Transcript) (read : PairQ → U) (tag : PairQ → Message) (msg : Message)
@@ -338,13 +337,6 @@ noisy message set to the indicated player's question. -/
   let P := Q.map (questionTranscriptProjection C read e)
   taggedPairScore C G α Q read tag e (fun i t u => conditionalTraceNormSq P ρ t i u)
 
-private theorem weighted_sum_comm {L R : Type*} [Fintype L] [Fintype R]
-    (l : L → ℝ) (r : R → ℝ) (f : L → R → ℝ) :
-    (∑ a, l a * ∑ b, r b * f a b) = ∑ b, r b * ∑ a, l a * f a b := by
-  simp only [mul_sum]
-  rw [sum_comm]
-  simp only [mul_left_comm]
-
 private theorem taggedPairScore_le_of_compare
     (Q : PMF Transcript) (read : PairQ → U) (tag : PairQ → Message)
     (e : Fin m ≃ Free) (score : Fin m → Label → U → ℝ)
@@ -369,17 +361,25 @@ private theorem taggedPairScore_le_of_compare
   simp only [sum_map_mul (Q.map (restTranscript C (e i)))]
   change _ ≤ ∑ z, (law G.questions α z).toReal *
     ∑ r, (R r).toReal * F r z.1 (read z.2)
-  rw [weighted_sum_comm (fun q => ((G.anchored α).questions q).toReal) (fun r => (R r).toReal)
-        (fun q r => F r (tag q) (read q)),
-    weighted_sum_comm (fun z => (law G.questions α z).toReal) (fun r => (R r).toReal)
-      (fun z r => F r z.1 (read z.2)), mul_sum]
-  refine sum_le_sum fun r _ => ?_
-  rw [mul_left_comm]
-  exact mul_le_mul_of_nonneg_left (compare (F r) (fun _ _ => hscore _ _ _)) ENNReal.toReal_nonneg
+  calc
+    (α : ℝ) / 4 * (∑ q, ((G.anchored α).questions q).toReal *
+        ∑ r, (R r).toReal * F r (tag q) (read q))
+      = ∑ r, (R r).toReal * ((α : ℝ) / 4 *
+          ∑ q, ((G.anchored α).questions q).toReal * F r (tag q) (read q)) := by
+        simp only [mul_sum]
+        rw [sum_comm]
+        exact sum_congr rfl fun r _ => sum_congr rfl fun q _ => by ring
+    _ ≤ ∑ r, (R r).toReal * ∑ z, (law G.questions α z).toReal * F r z.1 (read z.2) :=
+        sum_le_sum fun r _ =>
+          mul_le_mul_of_nonneg_left (compare (F r) (fun _ _ => hscore _ _ _)) ENNReal.toReal_nonneg
+    _ = ∑ z, (law G.questions α z).toReal * ∑ r, (R r).toReal * F r z.1 (read z.2) := by
+        simp only [mul_sum]
+        rw [sum_comm]
+        exact sum_congr rfl fun z _ => sum_congr rfl fun r _ => by ring
 
 /-- Setting Alice's tag to her original question bounds `α / 4` times the left tagged-pair
 score by the independently redrawn prior-trial score for any nonnegative score. -/
-theorem leftTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
+private theorem leftTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
     (score : Fin m → Label → Option Y → ℝ)
     (hscore : ∀ i t u, 0 ≤ score i t u) :
     ((α : ℝ) / 4) * taggedPairScore C G α Q Prod.snd (Sum.inl ∘ Prod.fst) e score ≤
@@ -407,7 +407,7 @@ theorem leftTaggedPairConditionalTraceNormSq_le (Q : PMF Transcript) (e : Fin m 
 
 /-- Setting Bob's tag to his original question bounds `α / 4` times the right tagged-pair
 score by the independently redrawn prior-trial score for any nonnegative score. -/
-theorem rightTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
+private theorem rightTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
     (score : Fin m → Label → Option X → ℝ)
     (hscore : ∀ i t u, 0 ≤ score i t u) :
     ((α : ℝ) / 4) * taggedPairScore C G α Q Prod.fst (Sum.inr ∘ Prod.snd) e score ≤
@@ -478,8 +478,13 @@ private theorem taggedPairComparisonScore_le_of_erase
     comparison i (restoreCheckedTranscript C (e i) r (tag q)) (read q)
   change (α : ℝ) * (∑ q, (p q).toReal * ∑ r, (R r).toReal * g r q) ≤
     (k * (α : ℝ) + k) * (∑ q, (p q).toReal * ∑ r, (R r).toReal * f r q)
-  rw [weighted_sum_comm _ _ (fun q r => g r q),
-    weighted_sum_comm _ _ (fun q r => f r q), mul_sum, mul_sum]
+  have hswap (h : Rest (e i) → PairQ → ℝ) :
+      (∑ q, (p q).toReal * ∑ r, (R r).toReal * h r q) =
+        ∑ r, (R r).toReal * ∑ q, (p q).toReal * h r q := by
+    simp only [mul_sum]
+    rw [sum_comm]
+    exact sum_congr rfl fun r _ => sum_congr rfl fun q _ => by ring
+  rw [hswap g, hswap f, mul_sum, mul_sum]
   refine sum_le_sum fun r _ => ?_
   rw [mul_left_comm (α : ℝ), mul_left_comm (k * (α : ℝ) + k)]
   apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
@@ -500,7 +505,7 @@ private theorem taggedPairComparisonScore_le_of_erase
 
 /-- Bound a comparison against the anchored question by the separate scores at the
 sampled and anchored observations, with the left tag fixed. -/
-theorem leftTaggedPairComparisonScore_le
+private theorem leftTaggedPairComparisonScore_le
     (Q : PMF Transcript) (e : Fin m ≃ Free) (score comparison : Fin m → Label → Option Y → ℝ)
     {k : ℝ} (hk : 0 ≤ k) (hscore : ∀ i t u, 0 ≤ score i t u)
     (hcompare : ∀ i t u, comparison i t u ≤ k * (score i t u + score i t none)) :
@@ -514,7 +519,7 @@ theorem leftTaggedPairComparisonScore_le
 
 /-- Bound a comparison against the anchored question by the separate scores at the
 sampled and anchored observations, with the right tag fixed. -/
-theorem rightTaggedPairComparisonScore_le
+private theorem rightTaggedPairComparisonScore_le
     (Q : PMF Transcript) (e : Fin m ≃ Free) (score comparison : Fin m → Label → Option X → ℝ)
     {k : ℝ} (hk : 0 ≤ k) (hscore : ∀ i t u, 0 ≤ score i t u)
     (hcompare : ∀ i t u, comparison i t u ≤ k * (score i t u + score i t none)) :
@@ -547,7 +552,6 @@ theorem rightTaggedPairAnchorTraceNormSq_le (Q : PMF Transcript) (e : Fin m ≃ 
   unfold taggedPairAnchorTraceNormSq taggedPairConditionalTraceNormSq
   exact rightTaggedPairComparisonScore_le C G α Q e _ _ (by norm_num : (0 : ℝ) ≤ 2)
     (fun _ _ _ => sq_nonneg _) (fun _ _ _ => traceNorm_sub_sq_le _ _ _)
-
 
 /-- The selected question and restored label occur together under the winning law. -/
 @[expose] def WinningQuestionSupported {L : Type*} (P : PMF (L × (Fin m → U)))
