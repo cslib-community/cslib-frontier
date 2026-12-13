@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction.Grid
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction.LowerBound
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics

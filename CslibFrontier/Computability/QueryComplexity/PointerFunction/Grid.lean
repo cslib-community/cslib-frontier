@@ -7,10 +7,9 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Cslib.Computability.QueryComplexity.Measures
+import Mathlib.Order.Lattice.Nat
 
 /-!
 # Unambiguous Certificate Complexity and Pointer-Function Grid Model
@@ -38,8 +37,6 @@ constructors, and valid-column uniqueness (`isValidCol_unique`) [GoosPitassiWats
 
 * `Cslib.QueryComplexity.certificateComplexityAt_le_unambiguousCertificateComplexityFor`:
   `C(f, x) ≤ UP_{f x}(f)`.
-* `Cslib.QueryComplexity.pointerFn_eq_true_iff`,
-  `Cslib.QueryComplexity.pointerFn_eq_false_iff`: Boolean evaluations of `pointerFn m`.
 * `Cslib.QueryComplexity.isValidCol_unique`: at most one column can be valid on any input.
 
 ## References
@@ -54,7 +51,7 @@ public section
 
 namespace Cslib.QueryComplexity
 
-open Finset BitString DecisionTree
+open Finset BitString
 
 /-! ### Unambiguous certificate complexity -/
 

@@ -7,6 +7,7 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction.Grid
 import CslibFrontier.Tactic.FinsetCard
 
