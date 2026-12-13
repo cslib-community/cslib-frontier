@@ -42,7 +42,7 @@ whenever `K * m ≤ p`.
 
 * Brent Waters, *Efficient Identity-Based Encryption Without Random Oracles*, Advances in
   Cryptology — EUROCRYPT 2005, LNCS 3494, pp. 114–127, Springer, 2005 (not yet verified
-  against PDF).
+  against PDF; tracking in #5293).
 -/
 
 public section

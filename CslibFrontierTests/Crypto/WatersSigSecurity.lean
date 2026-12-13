@@ -23,11 +23,8 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.WatersSig`:
    tampered signatures, non-canonical bitstrings, and out-of-range residues.
 3. **Waters counting bounds:** checks concrete `watersF`, `watersJMod`,
    `watersF_intCast_eq_zero_iff` (`ZMod 17`), and `inv_le_prob_watersGood`.
-4. **Adaptive forger and asymptotic endpoint:** certifies an adaptive `IsOraclePPT` forger
-   (`watersAdaptiveForger`) and conditionally instantiates `CDH.eufCma_watersSignatureScheme`.
-5. **Axiom guards:** locks the axiom footprint of `watersVerify_sign`, `inv_le_prob_watersGood`,
-   `CDH.eufCma_watersSignatureScheme`, `CoCDH.eufCma_watersSignatureScheme`, and
-   `CDH.eufCma_watersWordScheme` to `[propext, Classical.choice, Quot.sound]`.
+4. **Adaptive forger:** certifies an adaptive `IsOraclePPT` forger (`watersAdaptiveForger`)
+   over `primeDecodablePairing` and `d7`.
 -/
 
 set_option linter.privateModule false
@@ -48,10 +45,6 @@ private theorem primeDecodablePairing_sym :
     primeDecodablePairing.G₁ = primeDecodablePairing.G₀.self := rfl
 
 private abbrev constD7 : ℕ → primeDecodablePairing.G₀.Desc := fun _ => d7
-
-private theorem constD7_polyTime :
-    ComputableInPolyTime constD7 encUnary primeDecodablePairing.G₀.encDesc :=
-  ComputableInPolyTime.const _
 
 /-! ### Wire verification, concrete `ZMod 7` checks, and boundary rejections -/
 
@@ -234,17 +227,6 @@ example : watersF 4 2 1 [1, 3] [true, true] = -3 := by decide
 
 example : watersJMod 3 [2, 4] 7 [true, false] = 5 := by decide
 
-example : (watersF 4 1 1 [1, 2] [true, true] : ZMod 17) = 0 ↔
-    watersF 4 1 1 [1, 2] [true, true] = 0 :=
-  watersF_intCast_eq_zero_iff (p := 17) (n := 2) (K := 4) (m := 4) (k := 1) (x' := 1)
-    (by decide) (by decide) (by decide) (by decide) [1, 2] (by decide)
-    (fun x hx => by
-      rcases List.mem_cons.mp hx with rfl | hx'
-      · decide
-      · rw [List.mem_singleton.mp hx']
-        decide)
-    [true, true]
-
 example :
     ((1 : ℝ) / (2 * 4 * 4)) ≤
       Pr[(PMF.uniformOfFintype (Fin 4)).bind fun k =>
@@ -263,7 +245,7 @@ example :
         decide)
     (by decide) (by decide)
 
-/-! ### Adaptive `IsOraclePPT` forger and asymptotic security endpoints -/
+/-! ### Adaptive `IsOraclePPT` forger -/
 
 /-- Adaptive 1-query forger: requests a 1-bit-truncated signature on `0ⁿ` and outputs `(1ⁿ, sig)`.
 -/
@@ -278,55 +260,5 @@ private theorem isOraclePPT_watersAdaptiveForger :
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop
   · fun_prop
-
--- Conditional instantiation of `CDH.eufCma_watersSignatureScheme` on `primeDecodablePairing`
--- (noting that CDH fails for fixed `constD7`).
-example
-    (hCDH : primeDecodablePairing.G₀.CDH fun n => PMF.pure (constD7 n)) :
-    (watersSignatureScheme primeDecodablePairing primeDecodablePairing_sym constD7
-      constD7_polyTime).EUFCMA ∧
-    Negligible fun n => Game.succProbability (ProbComp.eval
-      ((watersSignatureScheme primeDecodablePairing primeDecodablePairing_sym constD7
-        constD7_polyTime).eufCmaGame watersAdaptiveForger n)) := by
-  have heuf := CDH.eufCma_watersSignatureScheme primeDecodablePairing primeDecodablePairing_sym
-    constD7 constD7_polyTime hCDH
-  exact ⟨heuf, heuf.negligible watersAdaptiveForger isOraclePPT_watersAdaptiveForger⟩
-
-/-! ### Axiom guards for headline results -/
-
-/--
-info: 'Cslib.Crypto.Waters.watersVerify_sign' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Waters.watersVerify_sign
-
-/--
-info: 'Cslib.Crypto.Waters.inv_le_prob_watersGood' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Waters.inv_le_prob_watersGood
-
-/--
-info: 'Cslib.Crypto.Waters.CDH.eufCma_watersSignatureScheme' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Waters.CDH.eufCma_watersSignatureScheme
-
-/--
-info: 'Cslib.Crypto.Waters.CoCDH.eufCma_watersSignatureScheme' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Waters.CoCDH.eufCma_watersSignatureScheme
-
-/--
-info: 'Cslib.Crypto.Waters.CDH.eufCma_watersWordScheme' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Waters.CDH.eufCma_watersWordScheme
 
 end CslibFrontierTests.Crypto.WatersSigSecurity

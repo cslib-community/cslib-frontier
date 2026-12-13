@@ -34,8 +34,8 @@ Groups are written additively (`ZMod q`-modules), so `a • g` denotes $g^a$:
   and publishes `pk = (n, g₁ = a • g, g₂ = b • g, u' = α' • g, u = [α_i • g])` alongside secret
   key `sk = (n, (a * b) • g, u', u)`.
 * Waters' programmable hash on an `n`-bit message `M` is `H_W(M) = u' + ∑_{M[i]=true} u_i`,
-  computed word-by-word via `watersHashWord` with `watersSanitizeElem` so that polynomial-time
-  accumulator length bounds hold unconditionally on all inputs.
+  computed word-by-word via `watersHashWord` with `DecodablePairingGroupFamily.elem₀OrZero` so that
+  polynomial-time accumulator length bounds hold unconditionally on all inputs.
 * Signing draws `r ← P.G₀.sampleExp n d` and outputs `σ = (sk + r • H_W(M), r • g)`.
 * Verification decodes canonical encodings, checks `P.isElem₀` on all key and signature group
   elements and `msg.length == pk.uWords.length`, and checks the pairing identity
@@ -45,7 +45,7 @@ Because `SignatureScheme` fixes the message length at `n` for parameter `n`, `wa
 is directly a `SignatureScheme`. Wrapping it with any collision-resistant `HashFamily H` via
 `HashAndSign.scheme` yields `watersWordScheme : WordSignatureScheme` on unrestricted `List Bool`
 messages. In `CslibFrontier/Crypto/Computational/WatersSig/Security.lean`, `SignatureScheme.EUFCMA`
-for `watersSignatureScheme` is proved under `P.G₀.CDH` (or `P.G₀.CoCDH P.G₁`) alone (no random
+for `watersSignatureScheme` is proved under `P.G₀.CDH` alone (no random
 oracle or auxiliary hardness assumptions), whereas `WordSignatureScheme.EUFCMA` for
 `watersWordScheme` additionally requires a polynomial-time collision-resistant `hH : HashFamily H`.
 
@@ -57,9 +57,10 @@ oracle or auxiliary hardness assumptions), whereas `WordSignatureScheme.EUFCMA` 
   `watersSKDecoder`, `watersSigDecoder`.
 * `Cslib.Crypto.Waters.watersHashElem`, `Cslib.Crypto.Waters.watersHashWord`: typed and
   word-level Waters programmable hash functions.
-* `Cslib.Crypto.Waters.watersKeyGen`, `Cslib.Crypto.Waters.watersSign`,
-  `Cslib.Crypto.Waters.watersVerify`: uniform strict-PPT key generation and signing and
-  polynomial-time canonical verification.
+* `Cslib.Crypto.Waters.watersKeyPairOfExps`, `Cslib.Crypto.Waters.watersKeyGen`,
+  `Cslib.Crypto.Waters.watersSign`, `Cslib.Crypto.Waters.watersVerify`: deterministic keypair
+  builder, uniform strict-PPT key generation and signing, and polynomial-time canonical
+  verification.
 * `Cslib.Crypto.Waters.watersSignatureScheme`, `Cslib.Crypto.Waters.watersWordScheme`:
   bundled `SignatureScheme` on `n`-bit messages and `HashAndSign` `WordSignatureScheme` on
   arbitrary `List Bool` messages.
@@ -80,9 +81,9 @@ oracle or auxiliary hardness assumptions), whereas `WordSignatureScheme.EUFCMA` 
 
 * Brent Waters, *Efficient Identity-Based Encryption Without Random Oracles*, Advances in
   Cryptology — EUROCRYPT 2005, LNCS 3494, pp. 114–127, Springer, 2005 (not yet verified
-  against PDF).
+  against PDF; tracking in #5293).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 13.3 (hash-and-sign composition, locator not verified).
+  Section 13.3 (hash-and-sign composition, locator not verified; tracking in #5293).
 -/
 
 public section
@@ -161,43 +162,19 @@ variable (P : DecodablePairingGroupFamily)
     (us : List (P.G₀.Carrier d)) (msg : List Bool) : P.G₀.Carrier d :=
   (msg.zip us).foldl (fun acc p => if p.1 then acc + p.2 else acc) u'
 
-/-- Sanitize an untrusted word into a canonical `P.G₀.encode d` element word with fallback `0`. -/
-@[expose] def watersSanitizeElem (d : P.G₀.Desc) (w : List Bool) : List Bool :=
-  if P.isElem₀ (d, w) then w else P.G₀.encode d 0
-
-private theorem watersSanitizeElem_mem_range (d : P.G₀.Desc) (w : List Bool) :
-    watersSanitizeElem P d w ∈ Set.range (P.G₀.encode d) := by
-  unfold watersSanitizeElem
-  split_ifs with h
-  · exact (P.toDecodableG₀.isElem_eq_true_iff d w).mp h
-  · exact ⟨0, rfl⟩
-
-@[simp] theorem watersSanitizeElem_encode (d : P.G₀.Desc) (x : P.G₀.Carrier d) :
-    watersSanitizeElem P d (P.G₀.encode d x) = P.G₀.encode d x := by
-  have h : P.isElem₀ (d, P.G₀.encode d x) = true := P.toDecodableG₀.isElem_encode d x
-  simp only [watersSanitizeElem, h, ↓reduceIte]
-
-@[fun_prop] theorem computableInPolyTime_watersSanitizeElem {α : Type} {enc : α ↪ List Bool}
-    {d : α → P.G₀.Desc} {w : α → List Bool} (hd : ComputableInPolyTime d enc P.G₀.encDesc)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => watersSanitizeElem P (d a) (w a)) enc encBits := by
-  unfold watersSanitizeElem
-  exact (P.computableInPolyTime_isElem₀_app hd hw).ite hw
-    (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
-
 /-- Word-level Waters hash using sanitized group element words so length invariants hold
 unconditionally. -/
-@[expose] def watersHashWord (d : P.G₀.Desc) (uPrimeWord : List Bool)
+def watersHashWord (d : P.G₀.Desc) (uPrimeWord : List Bool)
     (uWords : List (List Bool)) (msg : List Bool) : List Bool :=
   (msg.zip uWords).foldl
-    (fun acc bitElem => if bitElem.1 then P.G₀.add (d, acc, watersSanitizeElem P d bitElem.2)
+    (fun acc bitElem => if bitElem.1 then P.G₀.add (d, acc, P.elem₀OrZero d bitElem.2)
       else acc)
-    (watersSanitizeElem P d uPrimeWord)
+    (P.elem₀OrZero d uPrimeWord)
 
 private theorem watersHashWord_aux (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
     (us : List (P.G₀.Carrier d)) (msg : List Bool) :
     (msg.zip (us.map (P.G₀.encode d))).foldl
-      (fun acc bitElem => if bitElem.1 then P.G₀.add (d, acc, watersSanitizeElem P d bitElem.2)
+      (fun acc bitElem => if bitElem.1 then P.G₀.add (d, acc, P.elem₀OrZero d bitElem.2)
         else acc)
       (P.G₀.encode d u') =
       P.G₀.encode d (watersHashElem P d u' us msg) := by
@@ -211,7 +188,7 @@ private theorem watersHashWord_aux (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
       cases b with
       | false => exact ih u' us
       | true =>
-        simp only [↓reduceIte, watersSanitizeElem_encode, P.G₀.add_encode]
+        simp only [↓reduceIte, DecodablePairingGroupFamily.elem₀OrZero_encode, P.G₀.add_encode]
         exact ih (u' + u) us
 
 /-- On encoded group elements, `watersHashWord` agrees with `P.G₀.encode d (watersHashElem ...)`. -/
@@ -219,7 +196,8 @@ theorem watersHashWord_encode_eq (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
     (us : List (P.G₀.Carrier d)) (msg : List Bool) :
     watersHashWord P d (P.G₀.encode d u') (us.map (P.G₀.encode d)) msg =
       P.G₀.encode d (watersHashElem P d u' us msg) := by
-  simpa only [watersHashWord, watersSanitizeElem_encode] using watersHashWord_aux P d u' us msg
+  simpa only [watersHashWord, DecodablePairingGroupFamily.elem₀OrZero_encode] using
+    watersHashWord_aux P d u' us msg
 
 @[fun_prop] theorem computableInPolyTime_watersHashWord {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {uPrimeWord : α → List Bool}
@@ -233,20 +211,20 @@ theorem watersHashWord_encode_eq (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
   obtain ⟨c, k, hlen⟩ := P.G₀.exists_length_encode_le
   have _ := hd.polyBounded_length
   let step : P.G₀.Desc → List Bool → Bool × List Bool → List Bool := fun d' acc bitElem =>
-    if bitElem.1 then P.G₀.add (d', acc, watersSanitizeElem P d' bitElem.2) else acc
+    if bitElem.1 then P.G₀.add (d', acc, P.elem₀OrZero d' bitElem.2) else acc
   refine ComputableInPolyTime.foldlWith_inv (encA := encProd encBool encBits)
     (encL := encList (encProd encBool encBits)) (par := d)
     (list := fun a => (msg a).zip (uWords a))
-    (init := fun a => watersSanitizeElem P (d a) (uPrimeWord a))
+    (init := fun a => P.elem₀OrZero (d a) (uPrimeWord a))
     (step := step) hd (by realize_ppt) (by realize_ppt) (by realize_ppt [step])
     (inv := fun a acc => acc ∈ Set.range (P.G₀.encode (d a)))
-    (fun a => watersSanitizeElem_mem_range P (d a) (uPrimeWord a)) ?_
+    (fun a => P.elem₀OrZero_mem_range (d a) (uPrimeWord a)) ?_
     (size := fun a => c * ((P.G₀.encDesc (d a)).length + 1) ^ k) (by growth_poly) ?_
   · rintro a acc ⟨b, w⟩ _ ⟨x, rfl⟩
     dsimp only [step]
     cases b
     · exact ⟨x, rfl⟩
-    · obtain ⟨y, hy⟩ := watersSanitizeElem_mem_range P (d a) w
+    · obtain ⟨y, hy⟩ := P.elem₀OrZero_mem_range (d a) w
       exact ⟨x + y, by simp only [↓reduceIte, ← hy, P.G₀.add_encode]⟩
   · rintro a acc ⟨x, rfl⟩
     simpa only [encBits_apply] using hlen (d a) x
@@ -290,14 +268,14 @@ variable (P : DecodablePairingGroupFamily)
     let r ← P.G₀.sampleExp sk.secParam d
     let gWord := P.G₀.encode d (P.G₀.generator d)
     let hWord := watersHashWord P d sk.uPrimeWord sk.uWords msg
-    let σ₁Word := P.G₀.add (d, watersSanitizeElem P d sk.skElemWord, P.G₀.smul (d, r, hWord))
+    let σ₁Word := P.G₀.add (d, P.elem₀OrZero d sk.skElemWord, P.G₀.smul (d, r, hWord))
     let σ₂Word := P.G₀.smul (d, r, gWord)
     return encWatersSig ⟨σ₁Word, σ₂Word⟩
   else
     return []
 
 /-- Canonical pairing-based Waters verification on `(pkWord, msg, sigWord)`. -/
-@[expose] def watersVerify (description : ℕ → P.G₀.Desc) (pkWord msg sigWord : List Bool) : Bool :=
+def watersVerify (description : ℕ → P.G₀.Desc) (pkWord msg sigWord : List Bool) : Bool :=
   let pk := watersPKDecoder.decode pkWord
   let sig := watersSigDecoder.decode sigWord
   let d := description pk.secParam
@@ -464,13 +442,13 @@ theorem watersVerify_sign (hSym : P.G₁ = P.G₀.self) (description : ℕ → P
   let ρ : ZMod (P.G₀.order d) := (r : ZMod (P.G₀.order d))
   have hsig_eq :
       encWatersSig
-          ⟨P.G₀.add (d, watersSanitizeElem P d (P.G₀.encode d ((α * β) • g)),
+          ⟨P.G₀.add (d, P.elem₀OrZero d (P.G₀.encode d ((α * β) • g)),
             P.G₀.smul (d, r, watersHashWord P d (P.G₀.encode d u') (us.map (P.G₀.encode d)) msg)),
             P.G₀.smul (d, r, P.G₀.encode d g)⟩ =
         encWatersSig
           ⟨P.G₀.encode d ((α * β + ρ * ξ) • g), P.G₀.encode d (ρ • g)⟩ := by
-    rw [watersHashWord_encode_eq, watersSanitizeElem_encode, P.G₀.smul_encode, P.G₀.add_encode,
-      P.G₀.smul_encode, ← hξ, smul_smul, ← add_smul]
+    rw [watersHashWord_encode_eq, DecodablePairingGroupFamily.elem₀OrZero_encode, P.G₀.smul_encode,
+      P.G₀.add_encode, P.G₀.smul_encode, ← hξ, smul_smul, ← add_smul]
   rw [hpk_eq, hsig_eq]
   exact (watersVerify_eq_true_iff P hSym description n (α • g) (β • g) u' us msg
     (encWatersSig ⟨P.G₀.encode d ((α * β + ρ * ξ) • g), P.G₀.encode d (ρ • g)⟩)).mpr

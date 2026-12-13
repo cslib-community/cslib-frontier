@@ -17,7 +17,7 @@ public import CslibFrontier.Crypto.Computational.WatersSig.Security
 Barrel module exporting the Waters (2005) signature scheme
 (`CslibFrontier.Crypto.Computational.WatersSig.Scheme`), Waters hash counting bounds
 (`CslibFrontier.Crypto.Computational.WatersSig.Counting`), and adaptive standard-model
-EUF-CMA reductions (`CslibFrontier.Crypto.Computational.WatersSig.Security`) from CDH/CoCDH
+EUF-CMA reductions (`CslibFrontier.Crypto.Computational.WatersSig.Security`) from CDH
 for the fixed-length scheme `watersSignatureScheme` and from CDH plus a collision-resistant
 `HashFamily` for the arbitrary-length `watersWordScheme`.
 -/
