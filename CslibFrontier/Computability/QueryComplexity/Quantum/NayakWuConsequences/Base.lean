@@ -184,9 +184,9 @@ private theorem measureProb_le_of_sep {ι V W α : Type*} [Fintype ι] [Fintype 
     [LinearOrder α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (P : (ι → α) → α → Prop) {a₀ : α} {ε : ℝ} {X : ι → α}
-    (hgood : 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (out p)))) :
+    (T : ℕ) (out : ι × V × W → α) (P : (ι → α) → α → Prop) [∀ X, DecidablePred (P X)]
+    {a₀ : α} {ε : ℝ} {X : ι → α}
+    (hgood : 1 - ε ≤ measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (out p))) :
     ((∀ y, P X y → y ≤ a₀) →
       1 - ε ≤ measureProb (runValue step U ψ₀ X T) (univ.filter fun p => out p ≤ a₀)) ∧
     ((∀ y, P X y → a₀ < y) →
@@ -207,13 +207,14 @@ theorem measureProb_sim_sep {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintyp
     [LinearOrder α] {n : ℕ} (e : ι ≃ Fin n)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (P : (ι → α) → α → Prop) {a₀ a₁ : α} {ε : ℝ}
+    (T : ℕ) (out : ι × V × W → α) (P : (ι → α) → α → Prop) [∀ X, DecidablePred (P X)]
+    {a₀ a₁ : α} {ε : ℝ}
     (Vsim : ℕ → State n (V × W) →ₗᵢ[ℂ] State n (V × W)) (φ₀ : State n (V × W)) (T_bool : ℕ)
     (hsim : ∀ (b : BitString n) (S : Finset (ι × V × W)),
       measureProb (run Vsim φ₀ b T_bool) (S.map (embedOutcome e)) =
         measureProb (runValue step U ψ₀ (embedSeq e a₀ a₁ b) T) S)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (out p))))
+    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤
+      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (out p)))
     {t₁ t₂ : ℕ}
     (h1 : ∀ b : BitString n, weight b = t₁ → ∀ y, P (embedSeq e a₀ a₁ b) y → y ≤ a₀)
     (h2 : ∀ b : BitString n, weight b = t₂ → ∀ y, P (embedSeq e a₀ a₁ b) y → a₀ < y) :
@@ -252,30 +253,33 @@ theorem lt_of_card_lt_embedSeq {ι α : Type*} [Fintype ι] [LinearOrder α]
 /-- Lifts a two-valued `(T + 1)`-query value-returning lower bound to a `T`-query index-returning
 algorithm via `Cslib.Quantum.exists_sim_index_to_value`. -/
 theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W]
+    [Fintype ι] [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α) (a₀ a₁ : α)
-    (hread₀ : (open Classical in
-      measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀)) = 1)
-    (hread₁ : (open Classical in
-      measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁)) = 1)
+    (hread₀ : measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀) = 1)
+    (hread₁ : measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁) = 1)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop) {ε L C : ℝ}
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (X (idx p)))))
+    (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop)
+    [∀ X, DecidablePred (P X)] {ε L C : ℝ}
+    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤
+      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (X (idx p))))
     (htwo : ∀ (U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι))
       {ψ₀' : ValueState ι V (Bool × V × W × ι)}, ‖ψ₀'‖ = 1 →
       ∀ out' : ι × V × Bool × V × W × ι → α,
-        (∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
+        (∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤
           measureProb (runValue step U' ψ₀' X (T + 1))
-            (univ.filter fun q => P X (out' q)))) →
+            (univ.filter fun q => P X (out' q))) →
         L ≤ C * ((T + 1 : ℕ) : ℝ)) :
     L ≤ C * ((T : ℝ) + 1) := by
-  classical
   obtain ⟨U', ψ₀', out', hnorm, hsim⟩ := exists_sim_index_to_value step v₀ read U ψ₀ T idx
   simpa only [Nat.cast_add, Nat.cast_one] using htwo U' (hnorm.trans hψ₀) out' fun X hX =>
     (hgood X hX).trans_eq
-      (hsim X (fun i => by rcases hX i with hi | hi <;> simpa [hi] using ‹_›) (P X)).symm
+      (hsim X (fun i => by
+        rcases hX i with hi | hi
+        · rw [hi]
+          convert hread₀
+        · rw [hi]
+          convert hread₁) (P X)).symm
 
 /-- Lifts a two-valued `(T + 1)`-query permutation-oracle value-returning lower bound to a `T`-query
 index-returning algorithm via `Cslib.Quantum.exists_sim_index_to_value_perm`. -/
@@ -283,18 +287,18 @@ theorem perm_index_to_value_bound_of_twoValues {ι V W α : Type*}
     [Fintype ι] [Fintype V] [Fintype W]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop) {ε L C : ℝ}
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue (permStep π) U ψ₀ X T) (univ.filter fun p => P X (X (idx p)))))
+    (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop)
+    [∀ X, DecidablePred (P X)] {ε L C : ℝ}
+    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤
+      measureProb (runValue (permStep π) U ψ₀ X T) (univ.filter fun p => P X (X (idx p))))
     (htwo : ∀ (U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι))
       {ψ₀' : ValueState ι V (Bool × V × W × ι)}, ‖ψ₀'‖ = 1 →
       ∀ out' : ι × V × Bool × V × W × ι → α,
-        (∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
+        (∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤
           measureProb (runValue (permStep π) U' ψ₀' X (T + 1))
-            (univ.filter fun q => P X (out' q)))) →
+            (univ.filter fun q => P X (out' q))) →
         L ≤ C * ((T + 1 : ℕ) : ℝ)) :
     L ≤ C * ((T : ℝ) + 1) := by
-  classical
   obtain ⟨U', ψ₀', out', hnorm, hsim⟩ := exists_sim_index_to_value_perm π v₀ a₀ a₁ hne U ψ₀ T idx
   simpa only [Nat.cast_add, Nat.cast_one] using htwo U' (hnorm.trans hψ₀) out' fun X hX =>
     (hgood X hX).trans_eq (hsim X hX (P X)).symm

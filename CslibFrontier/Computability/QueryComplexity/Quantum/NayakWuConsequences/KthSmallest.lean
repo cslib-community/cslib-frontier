@@ -78,7 +78,7 @@ private theorem one_sub_mul_kthSmallest_le_of_sim {ι V W α : Type*}
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (out : ι × V × W → α) {a₀ a₁ : α} (ha : a₀ < a₁) {k : ℕ} {Δ ε : ℝ}
-    (_hk1 : 1 ≤ k) (hkn : k ≤ n) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
+    (hkn : k ≤ n) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
     (Vsim : ℕ → State n (V × W) →ₗᵢ[ℂ] State n (V × W)) (φ₀ : State n (V × W)) (T_bool : ℕ)
     (hφ₀ : ‖φ₀‖ = 1)
     (hsim : ∀ (b : BitString n) (S : Finset (ι × V × W)),
@@ -89,66 +89,55 @@ private theorem one_sub_mul_kthSmallest_le_of_sim {ι V W α : Type*}
         (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * (√(n / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ 16 * T_bool := by
+  classical
   set c₁ := n - k
   have hcsub : (c₁ : ℝ) = n - k := Nat.cast_sub hkn
   have hΔ_pos : 0 < Δ := zero_lt_one.trans_le hΔ_lo
   have hpair : ∀ (t₁ t₂ : ℕ), t₁ ≠ t₂ → t₁ ≤ n → t₂ ≤ n → min t₁ t₂ ≤ c₁ → c₁ ≤ max t₁ t₂ →
-      (t₁ = 0 ∨ (t₁ : ℝ) + Δ ≤ n - k) → (t₂ = n ∨ (n : ℝ) - k + Δ ≤ t₂) →
+      (t₁ = 0 ∨ (t₁ : ℝ) + Δ ≤ c₁) → (t₂ = n ∨ (c₁ : ℝ) + Δ ≤ t₂) →
       |(t₁ : ℝ) - t₂| ≤ 4 * Δ →
       (1 - 2 * √(ε * (1 - ε))) * (√(n / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ 16 * T_bool := by
     intro t₁ t₂ hne ht₁ ht₂ hmin hmax hsep₁ hsep₂ hgap
-    have hsep := measureProb_sim_sep e step U hψ₀ T out
-      (fun X y => IsApproxKthSmallestRelaxed X k Δ y) Vsim φ₀ T_bool hsim hgood
-      (fun b hb y hy => kthSmallest_le_of_weight_le e hn a₀ a₁ b (by rwa [hb]) hy)
-      (fun b hb y hy => kthSmallest_gt_of_weight_ge e hn ha b (by rwa [hb]) hy)
+    have hsep := measureProb_sim_sep e step U hψ₀ T out _ Vsim φ₀ T_bool hsim hgood
+      (fun b hb y hy => kthSmallest_le_of_weight_le e hn a₀ a₁ b
+        (hb ▸ hsep₁.imp_right fun h => by linarith only [h, hcsub]) hy)
+      (fun b hb y hy => kthSmallest_gt_of_weight_ge e hn ha b
+        (hb ▸ hsep₂.imp_right fun h => by linarith only [h, hcsub]) hy)
     have hcore := one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight Vsim hφ₀ T_bool
-      ((univ.filter fun p => out p ≤ a₀).map (embedOutcome e)) hne ht₁ ht₂
-      hsep.1 hsep.2 hε hmin hmax
-    have hd_pos : 0 < |(t₁ : ℝ) - t₂| := abs_pos.mpr (sub_ne_zero.mpr (by exact_mod_cast hne))
-    have hc₁_mul : ((c₁ : ℝ) * (n - c₁)) = (k : ℝ) * (n - k) := by
-      rw [hcsub]
-      ring
-    exact (hc₁_mul ▸ approx_scale_le (one_sub_two_mul_sqrt_nonneg ε) (Nat.cast_nonneg n) hΔ_pos
-      hd_pos hgap hcore).trans_eq (by ring)
+      _ hne ht₁ ht₂ hsep.1 hsep.2 hε hmin hmax
+    exact ((by nlinarith only [hcsub] : ((c₁ : ℝ) * (n - c₁)) = (k : ℝ) * (n - k)) ▸ approx_scale_le
+      (one_sub_two_mul_sqrt_nonneg ε) (Nat.cast_nonneg n) hΔ_pos
+      (abs_pos.mpr (sub_ne_zero.mpr (by exact_mod_cast hne))) hgap hcore).trans_eq (by ring)
   set d₁ := Nat.ceil Δ
-  have hd₁_pos : 1 ≤ d₁ := Nat.ceil_pos.mpr hΔ_pos
-  have hd₁_ge : Δ ≤ d₁ := Nat.le_ceil Δ
-  have hd₁_lt : (d₁ : ℝ) < Δ + 1 := Nat.ceil_lt_add_one hΔ_pos.le
   set d₂ := Nat.ceil (2 * Δ)
-  have hd₂_pos : 1 ≤ d₂ := Nat.ceil_pos.mpr (by linarith only [hΔ_pos])
+  have hd₁_pos := Nat.ceil_pos.mpr hΔ_pos
+  have hd₂_pos := Nat.ceil_pos.mpr (mul_pos zero_lt_two hΔ_pos)
+  have hd₁_ge : Δ ≤ d₁ := Nat.le_ceil Δ
   have hd₂_ge : 2 * Δ ≤ d₂ := Nat.le_ceil (2 * Δ)
-  have hd₂_le_4 : (d₂ : ℝ) ≤ 4 * Δ := by
-    linarith only [Nat.ceil_lt_add_one (by linarith only [hΔ_pos] : 0 ≤ 2 * Δ), hΔ_lo]
-  have hd₂_le_n : d₂ ≤ n := mod_cast (by linarith only [hd₂_le_4, hΔ_hi] : (d₂ : ℝ) ≤ n)
+  have h4 : (d₂ : ℝ) ≤ 4 * Δ := by
+    linarith only [Nat.ceil_lt_add_one (by positivity : 0 ≤ 2 * Δ), hΔ_lo]
+  have hd₂_le_n : d₂ ≤ n := mod_cast (by linarith only [h4, hΔ_hi] : (d₂ : ℝ) ≤ n)
   by_cases hhi : c₁ + d₁ ≤ n
   · by_cases hlo : d₁ ≤ c₁
     · refine hpair (c₁ - d₁) (c₁ + d₁) (by omega) (by omega) (by omega)
         (min_le_of_left_le (Nat.sub_le _ _)) (le_max_of_le_right (Nat.le_add_right _ _))
-        (Or.inr ?_) (Or.inr ?_) ?_
-      · rw [Nat.cast_sub hlo, hcsub]
-        linarith only [hd₁_ge]
-      · rw [Nat.cast_add, hcsub]
-        linarith only [hd₁_ge]
-      · rw [Nat.cast_sub hlo, Nat.cast_add,
-          abs_of_nonpos (by linarith only [Nat.cast_nonneg (α := ℝ) d₁])]
-        linarith only [hd₁_lt, hΔ_lo]
-    · have hc₁_lt_R : (c₁ : ℝ) < Δ := Nat.lt_ceil.mp (by omega)
-      have hc₁_le_d₂ : c₁ ≤ d₂ :=
-        mod_cast (by linarith only [hc₁_lt_R, hd₂_ge, hΔ_pos] : (c₁ : ℝ) ≤ d₂)
-      refine hpair 0 d₂ (by omega) (Nat.zero_le n) hd₂_le_n
-        (min_le_of_left_le (Nat.zero_le c₁)) (le_max_of_le_right hc₁_le_d₂)
-        (Or.inl rfl) (Or.inr (by linarith only [hcsub, hc₁_lt_R, hd₂_ge])) ?_
-      simpa only [Nat.cast_zero, zero_sub, abs_neg,
-        abs_of_nonneg (Nat.cast_nonneg (α := ℝ) d₂)] using hd₂_le_4
-  · have hk_lt_R : (k : ℝ) < Δ := Nat.lt_ceil.mp (by omega)
-    have hk_le_d₂ : k ≤ d₂ := mod_cast (by linarith only [hk_lt_R, hd₂_ge, hΔ_pos] : (k : ℝ) ≤ d₂)
-    refine hpair (n - d₂) n (by omega) (Nat.sub_le n d₂) le_rfl
-      (min_le_of_left_le (by omega)) (le_max_of_le_right (Nat.sub_le n k))
-      (Or.inr ?_) (Or.inl rfl) ?_
-    · rw [Nat.cast_sub hd₂_le_n]
-      linarith only [hk_lt_R, hd₂_ge]
-    · rw [Nat.cast_sub hd₂_le_n, abs_of_nonpos (by linarith only [Nat.cast_nonneg (α := ℝ) d₂])]
-      linarith only [hd₂_le_4]
+        (Or.inr (by linarith only [Nat.cast_sub (R := ℝ) hlo, hd₁_ge]))
+        (Or.inr (by linarith only [Nat.cast_add (R := ℝ) c₁ d₁, hd₁_ge])) ?_
+      rw [Nat.cast_sub hlo, Nat.cast_add,
+        abs_of_nonpos (by linarith only [Nat.cast_nonneg (α := ℝ) d₁])]
+      linarith only [Nat.ceil_lt_add_one hΔ_pos.le, hΔ_lo]
+    · have hc₁_lt : (c₁ : ℝ) < Δ := Nat.lt_ceil.mp (by omega)
+      refine hpair 0 d₂ (by omega) (Nat.zero_le n) hd₂_le_n (min_le_of_left_le (Nat.zero_le c₁))
+        (le_max_of_le_right (mod_cast (by linarith only [hc₁_lt, hd₂_ge, hΔ_pos] : (c₁ : ℝ) ≤ d₂)))
+        (Or.inl rfl) (Or.inr (by linarith only [hc₁_lt, hd₂_ge])) ?_
+      simpa only [Nat.cast_zero, zero_sub, abs_neg, Nat.abs_cast] using h4
+  · have hk_lt : (k : ℝ) < Δ := Nat.lt_ceil.mp (by omega)
+    have hk_le_d₂ : k ≤ d₂ := mod_cast (by linarith only [hk_lt, hd₂_ge, hΔ_pos] : (k : ℝ) ≤ d₂)
+    refine hpair (n - d₂) n (by omega) (Nat.sub_le n d₂) le_rfl (min_le_of_left_le (by omega))
+      (le_max_of_le_right (Nat.sub_le n k))
+      (Or.inr (by linarith only [hcsub, hk_lt, hd₂_ge, Nat.cast_sub (R := ℝ) hd₂_le_n]))
+      (Or.inl rfl) ?_
+    simpa only [Nat.cast_sub hd₂_le_n, sub_sub_cancel_left, abs_neg, Nat.abs_cast] using h4
 
 /-- **Theorem 1.5 (arbitrary unitary oracle, two-valued domain)** ([NayakWu1999]): any `T`-query
 value-query algorithm outputting an element satisfying `IsApproxKthSmallestRelaxed` on all
@@ -167,9 +156,10 @@ theorem one_sub_mul_kthSmallest_twoValues_le {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * T := by
+  let _ := hk1
   let e := Fintype.equivFin ι
   obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_value e step a₀ a₁ U ψ₀ T
-  have hbound := one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hk1 hkn hΔ_lo
+  have hbound := one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hkn hΔ_lo
     hΔ_hi Vsim φ₀ (2 * T) (hφ₀.trans hψ₀) hsim hgood hε
   push_cast at hbound
   exact hbound.trans_eq (by ring)
@@ -213,9 +203,10 @@ theorem one_sub_mul_kthSmallest_le_of_involution {ι V W α : Type*}
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       16 * T := by
+  let _ := hk1
   let e := Fintype.equivFin ι
   obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_involution e step a₀ a₁ hR U ψ₀ T
-  exact one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hk1 hkn hΔ_lo hΔ_hi Vsim φ₀ T
+  exact one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hkn hΔ_lo hΔ_hi Vsim φ₀ T
     (hφ₀.trans hψ₀) hsim hgood hε
 
 private theorem measureProb_isApproxKthSmallestRelaxed_ge {ι V W α : Type*}
@@ -297,9 +288,10 @@ theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      32 * ((T : ℝ) + 1) :=
-  index_to_value_bound_of_twoValues step v₀ read a₀ a₁
-    (by convert hread₀) (by convert hread₁) U hψ₀ T idx
+      32 * ((T : ℝ) + 1) := by
+  classical
+  exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁
+    hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
       one_sub_mul_kthSmallest_twoValues_le step U' hnorm' (T + 1) out' a₀ a₁ ha hk1 hkn
@@ -340,8 +332,9 @@ theorem one_sub_mul_kthSmallest_perm_index_le {ι V W α : Type*}
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) *
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      32 * ((T : ℝ) + 1) :=
-  perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
+      32 * ((T : ℝ) + 1) := by
+  classical
+  exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
     fun U' _ hnorm' out' hgood' =>
       one_sub_mul_kthSmallest_twoValues_le (permStep π) U' hnorm' (T + 1) out' a₀ a₁ ha hk1 hkn

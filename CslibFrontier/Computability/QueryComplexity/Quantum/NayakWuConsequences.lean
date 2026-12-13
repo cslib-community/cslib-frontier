@@ -224,6 +224,7 @@ private theorem one_sub_mul_median_le_of_sim {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T) (univ.filter fun p => IsApproxMedian X δ (out p))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) n ≤ 12 * T_bool := by
+  classical
   have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn1
   have hδn₀ : 0 < δ * n := mul_pos hδ₀ hn_pos
   have hδn₁ : δ * n < n := by simpa only [one_mul] using mul_lt_mul_of_pos_right hδ₁ hn_pos
@@ -395,9 +396,10 @@ theorem one_sub_mul_median_index_le {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T)
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) :=
-  index_to_value_bound_of_twoValues step v₀ read a₀ a₁
-    (by convert hread₀) (by convert hread₁) U hψ₀ T idx
+    (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
+  classical
+  exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁
+    hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>
       one_sub_mul_median_twoValues_le step U' hnorm' (T + 1) out' a₀ a₁ ha hn1 hδ₀ hδ₁ hgood' hε
@@ -434,8 +436,9 @@ theorem one_sub_mul_median_perm_index_le {ι V W α : Type*}
       measureProb (runValue (permStep π) U ψ₀ X T)
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) :=
-  perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
+    (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
+  classical
+  exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>
       one_sub_mul_median_twoValues_le (permStep π) U' hnorm' (T + 1) out' a₀ a₁ ha hn1 hδ₀ hδ₁
