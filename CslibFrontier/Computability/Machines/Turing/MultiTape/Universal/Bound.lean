@@ -270,7 +270,8 @@ lemma length_eTape_le {D j : ℕ} {t : Tape} (h : TapeInv D j t) :
 public abbrev cfgBound (D X j : ℕ) : ℕ :=
   2 * (D + 1) + 1 + (2 * (X + 1) + 1 + D * (2 * tapeBound D j + 1))
 
-lemma length_eCfg_le {D X j : ℕ} {c : SCfg} (h : Inv D X j c) :
+/-- The configuration invariant bounds the full encoding, including work tapes. -/
+public lemma length_eCfg_le {D X j : ℕ} {c : SCfg} (h : Inv D X j c) :
     (eCfg c).length ≤ cfgBound D X j := by
   have h₁ := length_eSym_le h.state
   have h₂ := (length_encNat_le_self c.inputPos).trans h.inputPos
