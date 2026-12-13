@@ -85,7 +85,7 @@ schedule `qf` on adversary output `a` under oracle table `H`, leaving slots `≥
     if h : s < m then Function.update prev ⟨s, h⟩ (H (qf a prev ⟨s, h⟩)) else prev
 
 /-- Slots at or beyond the current prefix index `s` remain `0` in `seqTrueAccAux`. -/
-theorem seqTrueAccAux_eq_zero_of_le [Zero Y] (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
+private theorem seqTrueAccAux_eq_zero_of_le [Zero Y] (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
     (H : ι → Y) (a : ι × Y × W) (s : ℕ) (j : Fin m) (hj : s ≤ j.val) :
     seqTrueAccAux qf H a s j = 0 := by
   induction s with
@@ -101,7 +101,7 @@ theorem seqTrueAccAux_eq_zero_of_le [Zero Y] (qf : (ι × Y × W) → (Fin m →
     · exact ih (by omega)
 
 /-- Already populated slots `j < s` remain unchanged at all later prefixes `t ≥ s`. -/
-theorem seqTrueAccAux_stable [Zero Y] (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
+private theorem seqTrueAccAux_stable [Zero Y] (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
     (H : ι → Y) (a : ι × Y × W) {s t : ℕ} (hst : s ≤ t) (j : Fin m) (hj : j.val < s) :
     seqTrueAccAux qf H a t j = seqTrueAccAux qf H a s j := by
   induction t with

@@ -30,9 +30,8 @@ measurement, no intermediate measurements, parallel queries, or quantum advice).
 * `Cslib.Crypto.QROM.IPFSQuery`, `Cslib.Crypto.QROM.msgPrefix`, `Cslib.Crypto.QROM.prevChals`,
   `Cslib.Crypto.QROM.ipFSChallenges`, `Cslib.Crypto.QROM.ipFSChallenge`,
   `Cslib.Crypto.QROM.ipFSVerify`: transcript-chained Fiat–Shamir challenge derivation and verifier.
-* `Cslib.Crypto.QROM.IPFsAugWork`, `Cslib.Crypto.QROM.ipFsAugOrig`,
-  `Cslib.Crypto.QROM.ipFsAugChals`, `Cslib.Crypto.QROM.ipFsQuerySlot`,
-  `Cslib.Crypto.QROM.ipFsAugment`: coherent `r`-query verifier augmentation.
+* `Cslib.Crypto.QROM.ipFsQuerySlot`, `Cslib.Crypto.QROM.ipFsAugment`: coherent `r`-query verifier
+  augmentation specializing `SeqAugment`.
 
 ## Main results
 
@@ -196,22 +195,9 @@ end ChainedFS
 
 /-! ### Single-channel coherent `r`-query Fiat–Shamir verifier augmentation -/
 
-/-- Extended workspace for `ipFsAugment`: original workspace `W`, saved copy of the adversary's
-output register `ι_FS × Chal × W`, and an `r`-round challenge accumulator `Fin r → Chal`. -/
-abbrev IPFsAugWork (r : ℕ) (ι_FS Chal W : Type*) := SeqAugWork r ι_FS Chal W
-
-/-- Register basis type of `ipFsAugment`. -/
-abbrev IPFsAugReg (r : ℕ) (ι_FS Chal W : Type*) := SeqAugReg r ι_FS Chal W
-
 section Augment
 
 variable {r : ℕ} {Stmt Msg Chal ι_FS W : Type*}
-
-/-- Saved original adversary output register inside `IPFsAugReg`. -/
-@[expose] def ipFsAugOrig : IPFsAugReg r ι_FS Chal W → ι_FS × Chal × W := seqAugOrig
-
-/-- Challenge accumulator register inside `IPFsAugReg`. -/
-@[expose] def ipFsAugChals : IPFsAugReg r ι_FS Chal W → Fin r → Chal := seqAugAcc
 
 /-- Round-`j` Fiat–Shamir oracle slot derived from adversary output `a` and challenges `chals`. -/
 @[expose] def ipFsQuerySlot (stmt : ι_FS × Chal × W → Stmt) (msgs : ι_FS × Chal × W → Fin r → Msg)
@@ -231,61 +217,57 @@ private theorem seqTrueAccAux_ipFsQuerySlot [Zero Chal] (stmt : ι_FS × Chal ×
       rw [prevChals_congr j h])
     (fun j => ipFSChallenge_eq (H ∘ fsEnc) (stmt a) (msgs a) j)
 
-variable [Fintype ι_FS] [DecidableEq ι_FS] [Fintype Chal] [AddCommGroup Chal] [Fintype W]
+variable [Fintype ι_FS] [DecidableEq ι_FS] [Fintype Chal] [Fintype W]
   (x₀ : ι_FS) (w₀ : W) (stmt : ι_FS × Chal × W → Stmt)
   (msgs : ι_FS × Chal × W → Fin r → Msg) (fsEnc : IPFSQuery Stmt Msg Chal → ι_FS)
 
 /-- Coherent `r`-query Fiat–Shamir verifier augmentation of a single-channel quantum adversary
 `A`: runs `A`, saves its output register, and sequentially queries the `r` chained Fiat–Shamir
 challenges into a fresh `Fin r → Chal` accumulator (`A.queries + r` total queries). -/
-noncomputable def ipFsAugment (A : QuantumOracleAlg ι_FS Chal W) :
-    QuantumOracleAlg ι_FS Chal (IPFsAugWork r ι_FS Chal W) :=
+noncomputable def ipFsAugment [Zero Chal] (A : QuantumOracleAlg ι_FS Chal W) :
+    QuantumOracleAlg ι_FS Chal (SeqAugWork r ι_FS Chal W) :=
   seqQueryAugment x₀ w₀ (ipFsQuerySlot stmt msgs fsEnc) A A.queries
 
 /-- `ipFsAugment` makes `A.queries + r` oracle queries. -/
-@[simp] theorem ipFsAugment_queries (A : QuantumOracleAlg ι_FS Chal W) :
+@[simp] theorem ipFsAugment_queries [Zero Chal] (A : QuantumOracleAlg ι_FS Chal W) :
     (ipFsAugment x₀ w₀ stmt msgs fsEnc A).queries = A.queries + r :=
   seqQueryAugment_queries x₀ w₀ (ipFsQuerySlot stmt msgs fsEnc) A A.queries
 
 /-- `ipFsAugment` preserves the norm of `A.init`. -/
-theorem norm_ipFsAugment_init (A : QuantumOracleAlg ι_FS Chal W) :
+theorem norm_ipFsAugment_init [Zero Chal] (A : QuantumOracleAlg ι_FS Chal W) :
     ‖(ipFsAugment x₀ w₀ stmt msgs fsEnc A).init‖ = ‖A.init‖ :=
   norm_seqQueryAugment_init x₀ w₀ (ipFsQuerySlot stmt msgs fsEnc) A A.queries
 
-/-- Born probability of a predicate on `(ipFsAugOrig, ipFsAugChals)` after running `ipFsAugment`
+/-- Born probability of a predicate on `(seqAugOrig, seqAugAcc)` after running `ipFsAugment`
 for `A.queries + r` queries equals the corresponding Born probability on `A.run` with the true
 chained Fiat–Shamir challenges. -/
-theorem measureProb_ipFsAugment_run_eq (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal)
-    (P : (ι_FS × Chal × W) → (Fin r → Chal) → Prop)
-    [DecidablePred fun e : IPFsAugReg r ι_FS Chal W => P (ipFsAugOrig e) (ipFsAugChals e)]
+theorem measureProb_ipFsAugment_run_eq [AddGroup Chal] (A : QuantumOracleAlg ι_FS Chal W)
+    (H : ι_FS → Chal) (P : (ι_FS × Chal × W) → (Fin r → Chal) → Prop)
+    [DecidablePred fun e : SeqAugReg r ι_FS Chal W => P (seqAugOrig e) (seqAugAcc e)]
     [DecidablePred fun a : ι_FS × Chal × W => P a (ipFSChallenge (H ∘ fsEnc) (stmt a) (msgs a))] :
     measureProb ((ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H (A.queries + r))
-        (univ.filter fun e => P (ipFsAugOrig e) (ipFsAugChals e)) =
+        (univ.filter fun e => P (seqAugOrig e) (seqAugAcc e)) =
       measureProb (A.run addStep H)
         (univ.filter fun a => P a (ipFSChallenge (H ∘ fsEnc) (stmt a) (msgs a))) := by
   classical
-  have h := measureProb_seqQueryAugment_runAt_eq x₀ w₀ (ipFsQuerySlot stmt msgs fsEnc)
-    A A.queries H P
-  refine (congrArg (measureProb _) ?_).trans (h.trans (congrArg (measureProb _) ?_))
-  · ext e
-    rw [mem_filter, mem_filter]
-    rfl
-  · ext a
-    simp only [mem_filter, mem_univ, true_and, seqTrueAccAux_ipFsQuerySlot]
+  refine (measureProb_seqQueryAugment_runAt_eq x₀ w₀ (ipFsQuerySlot stmt msgs fsEnc)
+    A A.queries H P).trans (congrArg (measureProb _) ?_)
+  ext a
+  simp only [mem_filter, mem_univ, true_and, seqTrueAccAux_ipFsQuerySlot]
 
 /-- Every non-zero output branch of `ipFsAugment` records the `r` true chained Fiat–Shamir oracle
 answers on its `ipFsQuerySlot` slots. -/
-theorem ipFsAugment_run_support (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal)
-    {e : IPFsAugReg r ι_FS Chal W}
+theorem ipFsAugment_run_support [AddGroup Chal] (A : QuantumOracleAlg ι_FS Chal W) (H : ι_FS → Chal)
+    {e : SeqAugReg r ι_FS Chal W}
     (hnz : ((ipFsAugment x₀ w₀ stmt msgs fsEnc A).runAt addStep H (A.queries + r)).ofLp e ≠ 0)
     (j : Fin r) :
-    H (ipFsQuerySlot stmt msgs fsEnc (ipFsAugOrig e) (ipFsAugChals e) j) = ipFsAugChals e j := by
-  have hacc : ipFsAugChals e = ipFSChallenge (H ∘ fsEnc) (stmt (ipFsAugOrig e))
-      (msgs (ipFsAugOrig e)) :=
+    H (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig e) (seqAugAcc e) j) = seqAugAcc e j := by
+  have hacc : seqAugAcc e = ipFSChallenge (H ∘ fsEnc) (stmt (seqAugOrig e))
+      (msgs (seqAugOrig e)) :=
     (seqQueryAugment_runAt_support x₀ w₀ (ipFsQuerySlot stmt msgs fsEnc) A A.queries H hnz).trans
-      (seqTrueAccAux_ipFsQuerySlot stmt msgs fsEnc H (ipFsAugOrig e))
+      (seqTrueAccAux_ipFsQuerySlot stmt msgs fsEnc H (seqAugOrig e))
   rw [hacc]
-  exact (ipFSChallenge_eq (H ∘ fsEnc) (stmt (ipFsAugOrig e)) (msgs (ipFsAugOrig e)) j).symm
+  exact (ipFSChallenge_eq (H ∘ fsEnc) (stmt (seqAugOrig e)) (msgs (seqAugOrig e)) j).symm
 
 end Augment
 
