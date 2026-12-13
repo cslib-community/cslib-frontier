@@ -121,16 +121,41 @@ private def bhZeroPadTail (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) :
 from the random-key hybrid `bhMidMachine ... true` (`1 / q`) with exact advantage `(q - 1) /
 q ^ 2`. Unlike `Core.bhHonestEnv`, `bhZeroPadEnv` submits plaintext `0` and terminates at `leakC`
 without calling `deliverC` or polling receiver `1`. -/
-def bhZeroPadEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+@[expose] def bhZeroPadEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     AdaptiveEnvironment 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView) :=
-  fun κ _ => bhZeroPadPrefix F (d κ) >>= fun _ => bhZeroPadTail F (d κ)
+  fun κ _ => do
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inl (.party 0 (.send (F.encode (d κ) 0))))
+    let rA ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.net .leakA))
+    let wA := match rA with | .net (.leak (some w)) => w | _ => []
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.net (.deliverA wA)))
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inl (.party 1 .recv))
+    let rB ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.net .leakB))
+    let wB := match rB with | .net (.leak (some w)) => w | _ => []
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.net (.deliverB wB)))
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inl (.party 0 .recv))
+    let rC ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.net .leakC))
+    return match rC with | .net (.leak (some wC)) => decide (wC = F.encode (d κ) 0) | _ => false
+
+private theorem bhZeroPadEnv_eq_prefix_bind_tail (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (z : List Bool) :
+    bhZeroPadEnv F d κ z = bhZeroPadPrefix F (d κ) >>= fun _ => bhZeroPadTail F (d κ) := by
+  simp only [bhZeroPadEnv, bhZeroPadPrefix, bhZeroPadTail, bind_assoc, pure_bind]
+  refine congrArg _ (funext fun _ => congrArg _ (funext fun rA => ?_))
+  rcases rA with _ | _ | (_ | (_ | _)) <;>
+    refine congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      congrArg _ (funext fun rB => ?_)))
+  all_goals rcases rB with _ | _ | (_ | (_ | _)) <;>
+    refine congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      congrArg _ (funext fun rC => ?_)))
+  all_goals rcases rC with _ | _ | (_ | (_ | _)) <;> rfl
 
 /-- `bhZeroPadEnv F d` makes at most `8` oracle queries (`6` in the prefix, `2` in the tail)
 at every `(κ, z)`. -/
 theorem bhZeroPadEnv_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded (bhZeroPadEnv F d κ z) 8 := by
+  rw [bhZeroPadEnv_eq_prefix_bind_tail]
   have hp : OracleComp.IsQueryBounded (bhZeroPadPrefix F (d κ)) 6 :=
     (OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 5 fun _ =>
       .liftBind (Sum.inr _) _ 4 fun _ =>
@@ -207,6 +232,7 @@ private theorem bhZeroPadEnv_mid_false_eval (F : DecodablePrimeOrderGroupFamily)
     (bhZeroPadEnv F (fun _ => desc) κ z)) = _
   rw [Machine.link, show (bhMidMachine F desc ∅ false).init = pure (bhMidInit ∅) from rfl]
   uc_norm
+  rw [bhZeroPadEnv_eq_prefix_bind_tail]
   refine (bhZeroPadPrefix_mid_eval F desc false (fun _ => bhZeroPadTail F desc)).trans ?_
   refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ => ?_
   uc_norm [bhZeroPadTail, bhMidMachine, bhMidHandle, StateT.run, bhMidFinishSender, bhFinishArgs,
@@ -222,6 +248,7 @@ private theorem bhZeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) 
     (bhZeroPadEnv F (fun _ => desc) κ z)) = _
   rw [Machine.link, show (bhMidMachine F desc ∅ true).init = pure (bhMidInit ∅) from rfl]
   uc_norm
+  rw [bhZeroPadEnv_eq_prefix_bind_tail]
   refine (bhZeroPadPrefix_mid_eval F desc true (fun _ => bhZeroPadTail F desc)).trans ?_
   refine (PMF.bind_congr_on_support _ _ _ fun a _ =>
     (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)).trans

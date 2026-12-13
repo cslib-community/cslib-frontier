@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
@@ -25,6 +26,7 @@ import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.IID
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -432,6 +434,114 @@ example :
     ProbOracleComp.sample_pure, pure_bind, Option.bind_some,
     schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
     Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
+
+/-! ### `ErasingPPT`: strict-PPT certification, early-corruption abort, and asymptotic DDH hop -/
+
+section ErasingPPT
+
+open Cslib.Probability Turing.MultiTapeTM
+
+-- Concrete strict-PPT certification of the exact `10 / 121`-advantage `d23` zero-padding
+-- distinguisher (`bhDDHDistinguisher` and `bhDDHDistinguisherSampled`).
+example :
+    (bhDDHDistinguisher schnorrDecodableGroups (fun _ => ∅)
+      (bhZeroPadEnv schnorrDecodableGroups constD23) []).IsPPT ∧
+    (bhDDHDistinguisherSampled schnorrDecodableGroups (fun _ => ∅)
+      (bhZeroPadEnv schnorrDecodableGroups constD23) (fun _ => pure [])).IsPPT :=
+  have hZ := isOraclePPTOn_bhZeroPadEnv schnorrDecodableGroups (.const d23)
+  ⟨isPPT_bhDDHDistinguisher schnorrDecodableGroups (.const ∅) hZ [],
+   isPPT_bhDDHDistinguisherSampled schnorrDecodableGroups (.const ∅) hZ
+     (ComputableInPolyTime.const []).isPPTOn⟩
+
+-- Auxiliary-input-reading adaptive environment exercising both sides of `bhDummyInterface`
+-- (`.inl .status` on `bhAdaptivePartyInterface` and `.inr (.corrupt 0)` on `bhAdaptiveNetPort`).
+private def bhAuxEarlyCorruptEnv : AdaptiveEnvironment 2 SmtInput (List Bool)
+    (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView) :=
+  fun _ z => do
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inl .status)
+    if z.headD false then
+      let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.corrupt 0))
+      return true
+    else
+      return false
+
+private theorem isOraclePPTOn_bhAuxEarlyCorruptEnv :
+    IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith bhDummyInterface e.replyBound
+        (bhAuxEarlyCorruptEnv e.secParam e.aux) := by
+  let chS : bhDummyInterface.Channel := .inl (.inr ())
+  let chN : bhDummyInterface.Channel := .inr ()
+  have hcor : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith bhDummyInterface e.replyBound
+        (ProbOracleComp.query (spec := BHDummySpec) (.inr (.corrupt 0)) >>= fun _ => pure true) :=
+    (IsOraclePPTOn.bind_with
+      (second := fun _ _ => pure true)
+      (bhDummyInterface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+        (query := fun _ => .inr (.corrupt 0)) (limit := EnvParam.replyBound)
+        (.const chN) (.const _) (by polytime))
+      (ComputableInPolyTime.const true).isOraclePPTOn).congr
+      fun _ _ _ _ => by
+        simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
+          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, PMF.bind_map]
+        rfl
+  have hcond : ComputableInPolyTime (fun e : EnvParam => decide (e.aux.headD false = true))
+      encEnvParam encBool := by
+    simpa only [Bool.decide_eq_true] using
+      (by polytime : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+        encEnvParam encBool)
+  have hfalse : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith bhDummyInterface e.replyBound (pure false) :=
+    (ComputableInPolyTime.const false).isOraclePPTOn.congr fun _ _ _ _ => by
+      rw [ProbOracleComp.lowerWith_pure]
+  have hbranch := IsOraclePPTOn.ite (condition := fun e : EnvParam => e.aux.headD false = true)
+    hcond hcor hfalse
+  refine (IsOraclePPTOn.bind_with
+    (second := fun e _ => if e.aux.headD false = true then
+        ProbOracleComp.lowerWith bhDummyInterface e.replyBound
+          (ProbOracleComp.query (spec := BHDummySpec) (.inr (.corrupt 0)) >>= fun _ => pure true)
+      else ProbOracleComp.lowerWith bhDummyInterface e.replyBound (pure false))
+    (bhDummyInterface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+      (query := fun _ => .inl .status) (limit := EnvParam.replyBound)
+      (.const chS) (.const _) (by polytime))
+    (hbranch.preprocess (ComputableInPolyTime.fst encEnvParam encBits))).congr
+    fun e _ _ _ => ?_
+  dsimp only [bhAuxEarlyCorruptEnv]
+  simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    PMF.bind_map]
+  cases e.aux.headD false <;> rfl
+
+-- External-`module` behavioral boundary check + asymptotic DDH hop instantiation:
+-- 1) on `z = [true]`, `bhAuxEarlyCorruptEnv` corrupts party `0` before `pubC` is sent, so
+--    `bhDDHDistinguisher` aborts and outputs `PMF.pure false` despite the environment returning
+--    `true`;
+-- 2) under `PrimeOrderGroupFamily.DDH` for any polytime `d`, `close_bhReal_bhMid_true_of_ddh`
+--    applies to both `bhZeroPadEnv F d` and the auxiliary-input-reading `bhAuxEarlyCorruptEnv`.
+example :
+    let g := schnorrDecodableGroups.generator d23
+    (bhDDHDistinguisher schnorrDecodableGroups (fun _ => ∅) bhAuxEarlyCorruptEnv [true]
+      0 d23 g g g).eval = PMF.pure false := by
+  intro g
+  change Machine.closeEval _ = PMF.pure false
+  simp only [bhDDHMachine, bhAuxEarlyCorruptEnv, List.headD_cons, ↓reduceIte,
+    Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, bhDDHHandle, StateT.run,
+    pure_bind, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, Bool.not_false,
+    Machine.closeEval_pure]
+
+example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (hd : ComputableInPolyTime d encUnary F.encDesc)
+    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n))) :
+    Computational.Close
+      (adaptiveExec .adaptive (bhOTPChannel F d) (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR)
+        (bhZeroPadEnv F d))
+      (fun κ z => (bhMidMachine F (d κ) ∅ true).run (bhZeroPadEnv F d κ z)) ∧
+    Computational.Close
+      (adaptiveExec .adaptive (bhOTPChannel F d) (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR)
+        bhAuxEarlyCorruptEnv)
+      (fun κ z => (bhMidMachine F (d κ) ∅ true).run (bhAuxEarlyCorruptEnv κ z)) :=
+  ⟨close_bhReal_bhMid_true_of_ddh F (.const ∅) hddh (isOraclePPTOn_bhZeroPadEnv F hd),
+   close_bhReal_bhMid_true_of_ddh F (.const ∅) hddh isOraclePPTOn_bhAuxEarlyCorruptEnv⟩
+
+end ErasingPPT
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
 
