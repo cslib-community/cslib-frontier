@@ -545,29 +545,47 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
             gcongr
             norm_num [dilation]
         _ = _ := by ring
+    have hcontOf {code : Code B 3} (h : ∀ y ∈ μb.support, ∃ Ty, Ty + 8 ≤ (dilation : ℝ≥0∞) * Tl y ∧
+        ExecCodeDistBounded w' L' code (EC t y) ((μl y).map (EC t)) Ty) :
+        ∀ z ∈ (PMF.map (EC t) μb).support, ExecCodeDistBounded w' L' code z
+          (Function.extend (EC t) (fun y => (μl y).map (EC t)) PMF.pure z) (Tl' z) := fun z hz => by
+      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
+      obtain ⟨Ty, hTy, hdy⟩ := h y hy
+      dsimp only [Tl', EC]
+      rw [hEC.extend_apply, hEC.extend_apply]
+      exact hdy.mono (le_trans le_self_add hTy)
+    have hstep (isU : Bool) (hinner : ExecCodeDistBounded w' L'
+        (let lb := compiledLoopBody φ off t (compileCode φ subWidth off slots b)
+          if isU then .loopUntil (condOp t) lb else .loop (condOp t) lb)
+        (EC t a) ((μb.bind μl).map (EC t))
+        ((dilation : ℝ≥0∞) * Tb + 8 + 2 + ∑' z, (PMF.map (EC t) μb) z * Tl' z)) :
+        ExecCodeDistBounded w' L'
+          (compileCode φ subWidth off slots (if isU then .loopUntil t b else .loop t b))
+          (E a) ((μb.bind μl).map E) ((dilation : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y)) ∧
+        ∀ (u : Bool) (t' : Cond r) (b' : Code B r),
+          (if isU then Code.loopUntil t b else Code.loop t b) =
+            (if u then Code.loopUntil t' b' else Code.loop t' b') →
+          ∃ T', T' + 8 ≤ (dilation : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y) ∧
+            ExecCodeDistBounded w' L'
+              (let lb := compiledLoopBody φ off t' (compileCode φ subWidth off slots b')
+                if u then .loopUntil (condOp t') lb else .loop (condOp t') lb)
+              (EC t' a) ((μb.bind μl).map (EC t')) T' := by
+      cases isU
+      · exact ⟨wrapLoopD hinner hbd, fun u _ _ hc => by
+          cases u <;> cases hc
+          exact ⟨_, hbd, hinner⟩⟩
+      · exact ⟨wrapLoopD hinner hbd, fun u _ _ hc => by
+          cases u <;> cases hc
+          exact ⟨_, hbd, hinner⟩⟩
     first
-      | (have hinner := (ExecCodeDistBounded.loop_iter (Tl := Tl')
-            ((condOp_holds base off slots door t a).mpr ht)
-            (distBounded_loopBody φ hlay t _ ihb.1) fun z hz => by
-              obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
-              obtain ⟨Ty, hTy, hdy⟩ := (ihl y hy).2 false t b rfl
-              dsimp only [Tl', EC]
-              rw [hEC.extend_apply, hEC.extend_apply]
-              exact hdy.mono (le_trans le_self_add hTy)).congr_dist hm le_rfl
-         exact ⟨wrapLoopD hinner hbd, fun isU _ _ hc => by
-           cases isU <;> cases hc
-           exact ⟨_, hbd, hinner⟩⟩)
-      | (have hinner := (ExecCodeDistBounded.loopUntil_iter (Tl := Tl')
-            (mt (condOp_holds base off slots door t a).mp ht)
-            (distBounded_loopBody φ hlay t _ ihb.1) fun z hz => by
-              obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
-              obtain ⟨Ty, hTy, hdy⟩ := (ihl y hy).2 true t b rfl
-              dsimp only [Tl', EC]
-              rw [hEC.extend_apply, hEC.extend_apply]
-              exact hdy.mono (le_trans le_self_add hTy)).congr_dist hm le_rfl
-         exact ⟨wrapLoopD hinner hbd, fun isU _ _ hc => by
-           cases isU <;> cases hc
-           exact ⟨_, hbd, hinner⟩⟩)
+      | exact hstep false ((ExecCodeDistBounded.loop_iter (Tl := Tl')
+          ((condOp_holds base off slots door t a).mpr ht)
+          (distBounded_loopBody φ hlay t _ ihb.1)
+          (hcontOf fun y hy => (ihl y hy).2 false t b rfl)).congr_dist hm le_rfl)
+      | exact hstep true ((ExecCodeDistBounded.loopUntil_iter (Tl := Tl')
+          (mt (condOp_holds base off slots door t a).mp ht)
+          (distBounded_loopBody φ hlay t _ ihb.1)
+          (hcontOf fun y hy => (ihl y hy).2 true t b rfl)).congr_dist hm le_rfl)
   | @loop_geometric t b _ _ _ _ B_body p_exit _ hp hpt _ hB hinv hpx ha ihb =>
     have hinner := ExecCodeDist.loop_geometric_map (leaf' := ExecRandBounded w' L')
       (embWith_injective hlay.off_add_le _ _) (condOp_holds base off slots door t)

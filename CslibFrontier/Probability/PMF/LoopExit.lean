@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
@@ -425,10 +426,7 @@ private theorem loopIter_map_inv {α : Type u} {β : Type v} {cond : α → Prop
     rcases hu with ⟨hcu, hIu⟩ | ⟨hcu, hQu⟩
     · rw [loopIter_succ, loopStep_of_holds ((hcond u (Or.inl ⟨hcu, hIu⟩)).mpr hcu),
         hμ u hIu hcu, loopIter_succ, loopStep_of_holds hcu, PMF.bind_map, PMF.map_bind]
-      ext z
-      simp only [PMF.bind_apply]
-      exact tsum_mul_congr_support _ fun v hv =>
-        congrFun (congrArg DFunLike.coe (ih (hinv u hIu hcu v hv))) z
+      exact bind_congr_on_support _ _ _ fun v hv => ih (hinv u hIu hcu v hv)
     · rw [loopIter_succ, loopStep_of_not_holds (mt (hcond u (Or.inr ⟨hcu, hQu⟩)).mp hcu),
         loopIter_succ, loopStep_of_not_holds hcu, PMF.pure_bind, PMF.pure_bind,
         ih (Or.inr ⟨hcu, hQu⟩)]
