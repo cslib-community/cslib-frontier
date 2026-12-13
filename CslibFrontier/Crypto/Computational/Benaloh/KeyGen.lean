@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Probabilistic.Parameter
@@ -16,33 +15,16 @@ public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.RejectionSampling
-import CslibFrontier.Probability.DDGTree.Rejection
-import CslibFrontier.Probability.Option
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.GroupTheory.SpecificGroups.Cyclic
 
 /-!
 # Benaloh key generation, word-level algorithms, and decryption correctness
@@ -356,17 +338,10 @@ noncomputable def sampleNonRthResidue (n N exp : ℕ) : ProbComp ℕ :=
 private noncomputable def nonRthResidueLaw (d : PrimeResiduosityDesc) : PMF ℕ :=
   (PMF.uniformOfFintype (nonRthResidueFinset d.modulus d.r)).map fun u => u.val.val.val
 
-private theorem two_pow_size_le_two_mul {N : ℕ} (hN : 0 < N) : 2 ^ N.size ≤ 2 * N := by
-  have hsize_pos : 0 < N.size := Nat.size_pos.mpr hN
-  have hpow : 2 ^ (N.size - 1) ≤ N := Nat.lt_size.mp (by omega)
-  have hsize_eq : N.size = (N.size - 1) + 1 := by omega
-  rw [hsize_eq, pow_succ']
-  omega
-
 private theorem four_mul_two_pow_size_le (d : PrimeResiduosityDesc) :
     4 * 2 ^ d.modulus.size ≤ 21 * (nonRthResidueFinset d.modulus d.r).card := by
   have h1 : 4 * 2 ^ d.modulus.size ≤ 8 * d.modulus := by
-    have := two_pow_size_le_two_mul d.modulus_pos
+    have : 2 ^ d.modulus.size ≤ 2 * d.modulus := by have := d.modulus_pos; nat_log
     omega
   suffices h2 : 8 * d.modulus ≤ 21 * (nonRthResidueFinset d.modulus d.r).card from le_trans h1 h2
   rw [card_nonRthResidueFinset]
@@ -397,24 +372,19 @@ private theorem singleLaw_hrRejectionSpec_some_raw (d : PrimeResiduosityDesc) (a
       else 0 := by
   let g : ℕ → Option ℕ := fun v =>
     if isNonRthResidue d.modulus d.decExp v then some v else none
-  have hmap : (hrRejectionSpec d.modulus d.decExp).singleLaw =
-      ((PMF.uniformOfFintype (Fin (2 ^ d.modulus.size))).map Fin.val).map g := by
-    calc
-      (hrRejectionSpec d.modulus d.decExp).singleLaw =
-          (BitString.uniformList d.modulus.size).map (g ∘ BitString.binaryValue) := by
-        simp only [BlockRejectionSpec.singleLaw, hrRejectionSpec, encNat_apply,
-          ← Nat.size_eq_bits_len, g, Function.comp_def]
-      _ = ((BitString.uniformList d.modulus.size).map BitString.binaryValue).map g :=
-        (PMF.map_comp _ _ _).symm
-      _ = ((PMF.uniformOfFintype (Fin (2 ^ d.modulus.size))).map Fin.val).map g := by
-        rw [BitString.uniformList_binaryValue]
-  rw [hmap, PMF.map_comp, PMF.map_apply, tsum_fintype]
+  have hwidth : (hrRejectionSpec d.modulus d.decExp).width = d.modulus.size := by
+    rw [hrRejectionSpec, encNat_apply, Nat.size_eq_bits_len]
+  have hsingle : (hrRejectionSpec d.modulus d.decExp).singleLaw =
+      (BitString.uniformList d.modulus.size).map (g ∘ BitString.binaryValue) := by
+    rw [BlockRejectionSpec.singleLaw, hwidth]
+    rfl
+  rw [hsingle, ← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp,
+    PMF.map_apply, tsum_fintype]
   split_ifs with ha
   · have ha_lt : a < d.modulus := by
       simp only [isNonRthResidue, Bool.and_eq_true, decide_eq_true_eq] at ha
       exact ha.1.1.2
-    have ha_pow : a < 2 ^ d.modulus.size := lt_trans ha_lt (Nat.lt_size_self d.modulus)
-    rw [Finset.sum_eq_single ⟨a, ha_pow⟩]
+    rw [Finset.sum_eq_single ⟨a, lt_trans ha_lt (Nat.lt_size_self d.modulus)⟩]
     · simp [g, ha, PMF.uniformOfFintype_apply]
     · intro j _ hj
       simp only [Function.comp_apply, g]
@@ -673,21 +643,19 @@ in `r` and `log N`. -/
 
 /-! ### Efficiency certificates -/
 
+attribute [local fun_prop]
+  computableInPolyTime_powMod isPPTOn_sampleModNat computableInPolyTime_unitOrOne
+
 /-- `isNonRthResidue` is computable in polynomial time on binary naturals. -/
 theorem computableInPolyTime_isNonRthResidue {α : Type} {input : α ↪ List Bool}
     {N exp a : α → ℕ} (hN : ComputableInPolyTime N input encNat)
     (hexp : ComputableInPolyTime exp input encNat)
     (ha : ComputableInPolyTime a input encNat) :
     ComputableInPolyTime (fun x => isNonRthResidue (N x) (exp x) (a x)) input encBool := by
-  have hpos := ComputableInPolyTime.binary_lt' (.const 0) ha
-  have hlt := ComputableInPolyTime.binary_lt' ha hN
-  have hgcd := (ComputableInPolyTime.binary_gcd' ha hN).beq (.const 1)
-  have hpow := ComputableInPolyTime.bool_not.comp
-    ((computableInPolyTime_powMod hN ha hexp).beq (.const 1))
-  unfold isNonRthResidue
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp (hpos.prod hlt)).prod hgcd)).prod hpow)
+  have _ : ComputableInPolyTime (fun x => Nat.gcd (a x) (N x)) input encNat := .binary_gcd' ha hN
+  realize_ppt [isNonRthResidue]
+
+attribute [local fun_prop] computableInPolyTime_isNonRthResidue
 
 /-- `sampleNonRthResidue` is uniformly strict PPT for unary `n` and binary `N, exp`. -/
 theorem isPPTOn_sampleNonRthResidue {α : Type} {input : α ↪ List Bool}
@@ -695,141 +663,82 @@ theorem isPPTOn_sampleNonRthResidue {α : Type} {input : α ↪ List Bool}
     (hN : ComputableInPolyTime N input encNat)
     (hexp : ComputableInPolyTime exp input encNat) :
     IsPPTOn input encNat (fun x => sampleNonRthResidue (n x) (N x) (exp x)) := by
-  have htrials : ComputableInPolyTime (fun x => 4 * (n x + 1)) input encUnary := by fun_prop
-  have hwidth : ComputableInPolyTime (fun x => (hrRejectionSpec (N x) (exp x)).width)
-      input encUnary :=
-    (ComputableInPolyTime.encoding_length encNat).comp hN
-  have ha : ComputableInPolyTime (fun pair : α × List Bool => BitString.binaryValue pair.2)
-      (encProd input encBits) encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (ComputableInPolyTime.snd input encBits)
-  have hf := ComputableInPolyTime.fst input encBits
-  have hcond := computableInPolyTime_isNonRthResidue (hN.comp hf) (hexp.comp hf) ha
-  have hyes : ComputableInPolyTime
-      (fun pair : α × List Bool => (some (BitString.binaryValue pair.2) : Option ℕ))
-      (encProd input encBits) (encSilentOption encNat) :=
-    (ComputableInPolyTime.optionSome encNat).comp ha
-  have hattempt : ComputableInPolyTime
-      (fun pair : α × List Bool => (hrRejectionSpec (N pair.1) (exp pair.1)).attempt pair.2)
-      (encProd input encBits) (encSilentOption encNat) :=
-    ComputableInPolyTime.ite hcond hyes (.const none)
-  exact isPPTOn_sampleBlockCapped htrials hwidth hattempt (.const 1)
+  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [hrRejectionSpec]) ?_
+    (.const 1)
+  exact ComputableInPolyTime.ite (by realize_ppt)
+    ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
+
+attribute [local fun_prop] isPPTOn_sampleNonRthResidue
 
 theorem computableInPolyTime_pkModulus {α : Type} {input : α ↪ List Bool} {pk : α → List Bool}
     (hpk : ComputableInPolyTime pk input encBits) :
-    ComputableInPolyTime (fun x => pkModulus (pk x)) input encNat :=
-  ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hpk)
+    ComputableInPolyTime (fun x => pkModulus (pk x)) input encNat := by
+  realize_ppt [pkModulus]
+
+attribute [local fun_prop] computableInPolyTime_pkModulus
 
 theorem computableInPolyTime_pkBlockSize {α : Type} {input : α ↪ List Bool}
     {pk : α → List Bool} (hpk : ComputableInPolyTime pk input encBits) :
-    ComputableInPolyTime (fun x => pkBlockSize (pk x)) input encNat :=
-  ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.undelimit.comp' (ComputableInPolyTime.dropDelimited.comp' hpk))
+    ComputableInPolyTime (fun x => pkBlockSize (pk x)) input encNat := by
+  realize_ppt [pkBlockSize]
+
+attribute [local fun_prop] computableInPolyTime_pkBlockSize
 
 theorem computableInPolyTime_pkBase {α : Type} {input : α ↪ List Bool} {pk : α → List Bool}
     (hpk : ComputableInPolyTime pk input encBits) :
-    ComputableInPolyTime (fun x => pkBase (pk x)) input encNat :=
-  ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.dropDelimited.comp' (ComputableInPolyTime.dropDelimited.comp' hpk))
+    ComputableInPolyTime (fun x => pkBase (pk x)) input encNat := by
+  realize_ppt [pkBase]
+
+attribute [local fun_prop] computableInPolyTime_pkBase
 
 theorem computableInPolyTime_publicKey {α : Type} {input : α ↪ List Bool}
     {N r y : α → ℕ} (hN : ComputableInPolyTime N input encNat)
     (hr : ComputableInPolyTime r input encNat) (hy : ComputableInPolyTime y input encNat) :
-    ComputableInPolyTime (fun x => publicKey (N x) (r x) (y x)) input encBits :=
-  (hN.prod (hr.prod hy)).encoding_comp
+    ComputableInPolyTime (fun x => publicKey (N x) (r x) (y x)) input encBits := by
+  realize_ppt [publicKey]
+
+attribute [local fun_prop] computableInPolyTime_publicKey
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp PrimeResiduosityDesc}
     (hgen : IsPPTOn encUnary PrimeResiduosityDesc.encPrimeResiduosityDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
-  let E₁ := encProd encUnary PrimeResiduosityDesc.encPrimeResiduosityDesc
-  let E₂ := encProd E₁ encNat
-  have hn₁ := ComputableInPolyTime.fst encUnary
-    PrimeResiduosityDesc.encPrimeResiduosityDesc
-  have hd₁ := (ComputableInPolyTime.of_eq (f := PrimeResiduosityDesc.toTriple)
-    (encIn := PrimeResiduosityDesc.encPrimeResiduosityDesc)
-    (encOut := encProd encNat (encProd encNat encNat)) fun _ => rfl).comp
-    (ComputableInPolyTime.snd encUnary PrimeResiduosityDesc.encPrimeResiduosityDesc)
-  have hp₁ := hd₁.fst'
-  have hqr₁ := hd₁.snd'
-  have hq₁ := hqr₁.fst'
-  have hr₁ := hqr₁.snd'
-  have hN₁ := ComputableInPolyTime.binary_mul' hp₁ hq₁
-  have hexp₁ := ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_mul' (.binary_sub' hp₁ (.const 1))
-      (.binary_sub' hq₁ (.const 1))) hr₁
-  have hy_prog : IsPPTOn E₁ encNat (fun x : ℕ × PrimeResiduosityDesc =>
-      sampleNonRthResidue x.1 x.2.modulus x.2.decExp) :=
-    isPPTOn_sampleNonRthResidue hn₁ hN₁ hexp₁
-  have hf₂ := ComputableInPolyTime.fst E₁ encNat
-  have hN₂ := hN₁.comp hf₂
-  have hr₂ := hr₁.comp hf₂
-  have hexp₂ := hexp₁.comp hf₂
-  have hy₂ := ComputableInPolyTime.snd E₁ encNat
-  have hpk₂ : ComputableInPolyTime
-      (fun w : (ℕ × PrimeResiduosityDesc) × ℕ =>
-        publicKey w.1.2.modulus w.1.2.r w.2) E₂ encBits :=
-    computableInPolyTime_publicKey hN₂ hr₂ hy₂
-  have hsk₂ : ComputableInPolyTime
-      (fun w : (ℕ × PrimeResiduosityDesc) × ℕ =>
-        secretKey w.1.2.modulus w.1.2.r w.1.2.decExp w.2) E₂ encBits :=
-    ((hN₂.prod hr₂).prod (hexp₂.prod hy₂)).encoding_comp
-  unfold keyGen
-  exact IsPPTOn.bind_with hgen (IsPPTOn.bind_with hy_prog (hpk₂.prod hsk₂).isPPTOn)
+  have hd : ComputableInPolyTime PrimeResiduosityDesc.toTriple
+      PrimeResiduosityDesc.encPrimeResiduosityDesc (encProd encNat (encProd encNat encNat)) :=
+    .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime PrimeResiduosityDesc.p
+      PrimeResiduosityDesc.encPrimeResiduosityDesc encNat := hd.fst'
+  have _ : ComputableInPolyTime PrimeResiduosityDesc.q
+      PrimeResiduosityDesc.encPrimeResiduosityDesc encNat := hd.snd'.fst'
+  have _ : ComputableInPolyTime PrimeResiduosityDesc.r
+      PrimeResiduosityDesc.encPrimeResiduosityDesc encNat := hd.snd'.snd'
+  have _ : ComputableInPolyTime PrimeResiduosityDesc.modulus
+      PrimeResiduosityDesc.encPrimeResiduosityDesc encNat := by
+    realize_ppt [PrimeResiduosityDesc.modulus]
+  have _ : ComputableInPolyTime PrimeResiduosityDesc.decExp
+      PrimeResiduosityDesc.encPrimeResiduosityDesc encNat := by
+    realize_ppt [PrimeResiduosityDesc.decExp, PrimeResiduosityDesc.totient]
+  realize_ppt [keyGen, publicKey, secretKey]
 
 /-- `encryptMsg` is uniformly strict PPT on `(1ⁿ, pk, m)`. -/
 @[program_certificate]
 theorem isPPTOn_encryptMsg :
     IsPPTOn (encKeyedInput encNat) encBits (fun ⟨n, pk, m⟩ => encryptMsg n pk m) := by
-  let E := encKeyedInput encNat
-  have hf := ComputableInPolyTime.fst encUnary (encProd encBits encNat)
-  have hs := ComputableInPolyTime.snd encUnary (encProd encBits encNat)
-  have hpk := hs.fst'
-  have hm := hs.snd'
-  have hN := computableInPolyTime_pkModulus hpk
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (pkModulus x.2.1)).length) E encUnary :=
-    hf.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hf' := ComputableInPolyTime.fst E encNat
-  have hN' := hN.comp' hf'
-  have hr' := (computableInPolyTime_pkBlockSize hpk).comp' hf'
-  have hy' := (computableInPolyTime_pkBase hpk).comp' hf'
-  have hm' := hm.comp' hf'
-  have hu := ComputableInPolyTime.snd E encNat
-  have hc := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN' hy' hm')
-      (computableInPolyTime_powMod hN' (computableInPolyTime_unitOrOne hN' hu) hr')) hN'
-  unfold encryptMsg
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with hc.encoding_comp.isPPTOn
+  realize_ppt [encryptMsg]
 
 /-- `validMessages` is computable in polynomial time. -/
 theorem computableInPolyTime_validMessages :
     ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => validMessages n pk m₀ m₁)
       (Encryption.encChallengePairInput encNat) encBool := by
-  have hpk := (ComputableInPolyTime.snd encUnary
-    (encProd encBits (encProd encNat encNat))).fst'
-  have hmsgs := (ComputableInPolyTime.snd encUnary
-    (encProd encBits (encProd encNat encNat))).snd'
-  have hr := computableInPolyTime_pkBlockSize hpk
-  simpa only [validMessages] using
-    ComputableInPolyTime.decide_and
-      (ComputableInPolyTime.binary_lt' hmsgs.fst' hr)
-      (ComputableInPolyTime.binary_lt' hmsgs.snd' hr)
+  realize_ppt [validMessages]
 
 /-- `mulCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_mulCiphertexts :
     ComputableInPolyTime
       (fun ⟨pk, ct₁, ct₂⟩ => mulCiphertexts pk ct₁ ct₂)
       (encProd encBits (encProd encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd encBits (encProd encBits encBits))
-  have hN := computableInPolyTime_pkModulus hp.fst'
-  have hc₁ := ComputableInPolyTime.bitsToNat.comp hp.snd'.fst'
-  have hc₂ := ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'
-  unfold mulCiphertexts
-  exact (ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hc₁ hc₂) hN).encoding_comp
+  realize_ppt [mulCiphertexts]
 
 /-! ### Key-law closeness, decryption correctness, and homomorphism -/
 

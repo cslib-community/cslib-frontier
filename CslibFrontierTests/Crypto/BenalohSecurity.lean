@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Benaloh.KeyGen
 public import CslibFrontier.Crypto.Computational.Benaloh.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.Tactic.NormNum.Prime
 
