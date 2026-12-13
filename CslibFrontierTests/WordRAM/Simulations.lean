@@ -945,8 +945,10 @@ example :
     WordRAMTuringOverhead.lengthProgram
   have hex : Executes (logWidth 1 2) WordRAMTuringOverhead.lengthProgram
       (.init ([true, false].map Bool.toNat)) 2 2 := by
-    simpa only [List.length_map] using
-      WordRAMTuringOverhead.lengthProgram_executes (logWidth 1 2) ([true, false].map Bool.toNat)
+    change Executes (logWidth 1 2) WordRAMTuringOverhead.lengthProgram
+      (.init ([true, false].map Bool.toNat)) ([true, false].map Bool.toNat).length 2
+    exact WordRAMTuringOverhead.lengthProgram_executes (logWidth 1 2)
+      ([true, false].map Bool.toNat)
   have hfit : InputFits (logWidth 1 2) ([true, false].map Bool.toNat) := by
     refine ⟨?_, fun v hv => ?_⟩
     · rw [List.length_map]
