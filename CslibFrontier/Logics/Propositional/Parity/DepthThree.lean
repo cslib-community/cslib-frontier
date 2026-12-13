@@ -218,27 +218,29 @@ theorem CNF.mul_two_rpow_div_le_two_pow_mul_sum_critWidth
     {μ : ℝ} (hμ : 0 < μ) (hμn : μ ≤ n * Real.log 2)
     {φ : CNF (Fin n)} {x : BitString n}
     (hcrit : ∀ i, ∃ c ∈ φ, CNF.Critical x c i)
-    (hw : ∑ i, 1 / (φ.critWidth x i : ℝ) ≤ μ) :
+    (hw : ∑ i, 1 / ((φ.critWidth x i).toNat : ℝ) ≤ μ) :
     μ * 2 ^ (n / μ) ≤
-      2 ^ n * ∑ i : Fin n, 1 / ((φ.critWidth x i : ℝ) * 2 ^ (n - φ.critWidth x i)) := by
+      2 ^ n * ∑ i : Fin n,
+        1 / (((φ.critWidth x i).toNat : ℝ) * 2 ^ (n - (φ.critWidth x i).toNat)) := by
   have hn0 : (0 : ℝ) < n :=
     (mul_pos_iff_of_pos_right (Real.log_pos one_lt_two)).1 (hμ.trans_le hμn)
-  have hpos : ∀ i, 0 < φ.critWidth x i := fun i => CNF.critWidth_pos (hcrit i)
-  have hle : ∀ i, φ.critWidth x i ≤ n := fun i => by
+  have hpos : ∀ i, 0 < (φ.critWidth x i).toNat := fun i => CNF.critWidth_toNat_pos (hcrit i)
+  have hle : ∀ i, (φ.critWidth x i).toNat ≤ n := fun i => by
     obtain ⟨c, -, -, hc⟩ := CNF.exists_critical_card_eq_critWidth (hcrit i)
-    rw [← hc]
+    rw [← hc, ENat.toNat_natCast]
     exact (card_le_univ _).trans_eq (Fintype.card_fin n)
   have htan := card_mul_mul_two_rpow_inv_le_sum (univ : Finset (Fin n))
-    (fun i => 1 / (φ.critWidth x i : ℝ)) (fun i _ => one_div_pos.2 (Nat.cast_pos.2 (hpos i)))
+    (fun i => 1 / ((φ.critWidth x i).toNat : ℝ))
+    (fun i _ => one_div_pos.2 (Nat.cast_pos.2 (hpos i)))
     (a := μ / n) (by positivity)
     (by rw [div_le_iff₀ hn0]; linarith)
     (by rw [card_univ, Fintype.card_fin, mul_div_cancel₀ _ hn0.ne']; exact hw)
   rw [card_univ, Fintype.card_fin, mul_div_cancel₀ _ hn0.ne', one_div_div] at htan
   rw [mul_sum]
   refine htan.trans_eq (sum_congr rfl fun i _ => ?_)
-  have h2 : (2 : ℝ) ^ n = 2 ^ φ.critWidth x i * 2 ^ (n - φ.critWidth x i) := by
+  have h2 : (2 : ℝ) ^ n = 2 ^ (φ.critWidth x i).toNat * 2 ^ (n - (φ.critWidth x i).toNat) := by
     rw [← pow_add, Nat.add_sub_cancel' (hle i)]
-  have hp : (0 : ℝ) < φ.critWidth x i := by exact_mod_cast hpos i
+  have hp : (0 : ℝ) < (φ.critWidth x i).toNat := by exact_mod_cast hpos i
   simp only [one_div_one_div, Real.rpow_natCast, h2]
   field_simp
 
@@ -251,11 +253,13 @@ private theorem sum_inv_critWidth_mul_two_pow_le_card_clauses
     {F : BitString n → CNF (Fin n)} (hF : ∀ p ∈ P, F p.1 ∈ Fs)
     (hcrit : ∀ p ∈ P, ∃ c ∈ F p.1, CNF.Critical p.1 c p.2) :
     (∑ p ∈ P,
-      1 / (((F p.1).critWidth p.1 p.2 : ℝ) * 2 ^ (n - (F p.1).critWidth p.1 p.2))) ≤
+      1 / ((((F p.1).critWidth p.1 p.2).toNat : ℝ) *
+        2 ^ (n - ((F p.1).critWidth p.1 p.2).toNat))) ≤
       #(Fs.flatten.map List.toFinset).toFinset := by
   have hcl : ∀ p ∈ P, ∃ c ∈ F p.1, CNF.Critical p.1 c p.2 ∧
-      (c.map Prod.fst).toFinset.card = (F p.1).critWidth p.1 p.2 := fun p hp =>
-    CNF.exists_critical_card_eq_critWidth (hcrit p hp)
+      (c.map Prod.fst).toFinset.card = ((F p.1).critWidth p.1 p.2).toNat := fun p hp => by
+    obtain ⟨c, hc, hcr, hcard⟩ := CNF.exists_critical_card_eq_critWidth (hcrit p hp)
+    exact ⟨c, hc, hcr, by rw [← hcard, ENat.toNat_natCast]⟩
   choose! cl hclF hclc hclw using hcl
   have hvars (c : Clause (Fin n)) : (c.map Prod.fst).toFinset = c.toFinset.image Prod.fst := by
     ext
@@ -269,17 +273,18 @@ private theorem sum_inv_critWidth_mul_two_pow_le_card_clauses
   obtain ⟨hp₀P, hp₀C⟩ := mem_filter.1 hp₀
   set v := ((cl p₀).map Prod.fst).toFinset.card
   have hℓ : ∀ p ∈ ({p ∈ P | (cl p).toFinset = C} : Finset _),
-      (F p.1).critWidth p.1 p.2 = v := fun p hp => by
+      ((F p.1).critWidth p.1 p.2).toNat = v := fun p hp => by
     obtain ⟨hpP, hpC⟩ := mem_filter.1 hp
     rw [← hclw p hpP, hvars, hpC, ← hp₀C, ← hvars]
-  have hv : 0 < v := hℓ p₀ hp₀ ▸ CNF.critWidth_pos (hcrit p₀ hp₀P)
+  have hv : 0 < v := hℓ p₀ hp₀ ▸ CNF.critWidth_toNat_pos (hcrit p₀ hp₀P)
   have hfib : #{p ∈ P | (cl p).toFinset = C} ≤ v * 2 ^ (n - v) := by
     refine (card_le_card fun p hp => ?_).trans (CNF.card_filter_critical_prod_le (cl p₀))
     obtain ⟨hpP, hpC⟩ := mem_filter.1 hp
     refine mem_filter.2 ⟨mem_univ _, (CNF.critical_congr fun l => ?_).1 (hclc p hpP)⟩
     rw [← List.mem_toFinset, ← List.mem_toFinset (l := cl p₀), hpC, hp₀C]
   rw [sum_congr rfl fun p hp => show
-      1 / (((F p.1).critWidth p.1 p.2 : ℝ) * 2 ^ (n - (F p.1).critWidth p.1 p.2)) =
+      1 / ((((F p.1).critWidth p.1 p.2).toNat : ℝ) *
+          2 ^ (n - ((F p.1).critWidth p.1 p.2).toNat)) =
         1 / ((v : ℝ) * 2 ^ (n - v)) by rw [hℓ p hp],
     sum_const, nsmul_eq_mul, mul_one_div,
     div_le_one (mul_pos (Nat.cast_pos.2 hv) (by positivity))]
@@ -306,7 +311,10 @@ theorem CNF.card_isolatedInputs_mul_min_le {μ : ℝ} (hμ : 0 < μ) (hμn : μ 
   have hcrit : ∀ x ∈ S, ∀ i, ∃ c ∈ F x, CNF.Critical x c i := fun x hx i =>
     CNF.exists_critical (hFx x hx) <| Bool.eq_false_iff.2 <| List.any_eq_false.1
       ((hFs _).trans ((BitString.mem_isolatedInputs.1 hx).2 i)) _ (hF x hx)
-  set w : BitString n → ℝ := fun x => ∑ i, 1 / ((F x).critWidth x i : ℝ)
+  set w : BitString n → ℝ := fun x =>
+    ∑ i ∈ univ.filter fun i => ∃ c ∈ F x, CNF.Critical x c i, 1 / (((F x).critWidth x i).toNat : ℝ)
+  have hw_eq : ∀ x ∈ S, w x = ∑ i, 1 / (((F x).critWidth x i).toNat : ℝ) := fun x hx => by
+    simp only [w, filter_true_of_mem fun i _ => hcrit x hx i]
   set S₁ := S.filter fun x => μ ≤ w x
   set S₂ := S.filter fun x => ¬ μ ≤ w x
   set Cl := (Fs.flatten.map List.toFinset).toFinset
@@ -323,7 +331,7 @@ theorem CNF.card_isolatedInputs_mul_min_le {μ : ℝ} (hμ : 0 < μ) (hμn : μ 
       (fun p hp => hcrit p.1 (mem_filter.1 (mem_product.1 hp).1).1 p.2)
     have hb := card_nsmul_le_sum S₂ _ _ fun x hx =>
       CNF.mul_two_rpow_div_le_two_pow_mul_sum_critWidth hμ hμn (hcrit x (mem_filter.1 hx).1)
-        (not_le.1 (mem_filter.1 hx).2).le
+        ((hw_eq x (mem_filter.1 hx).1).symm ▸ (not_le.1 (mem_filter.1 hx).2).le)
     rw [sum_product] at ha
     rw [nsmul_eq_mul, ← mul_sum] at hb
     rw [mul_comm (#Cl : ℝ)]

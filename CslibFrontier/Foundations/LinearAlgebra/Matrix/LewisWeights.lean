@@ -8,18 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
+public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Dimension.Finrank
+import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -205,7 +209,7 @@ theorem sum_weights_eq_card {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι �
   have hcov_pd : (gramMatrix v (lewisRowWeight v p w)).PosDef := h.inv_eq ▸ h.posDef.inv
   calc ∑ x, w x = ∑ x, weightedLeverage v (lewisRowWeight v p w) x :=
         Finset.sum_congr rfl fun x _ => h.eq_weightedLeverage hp x
-    _ = Fintype.card ι := sum_weightedLeverage_eq_card v hcov_pd
+    _ = Fintype.card ι := sum_weightedLeverage_eq_card v hcov_pd.det_pos.ne'.isUnit
 
 /-- Every `ℓ_p` Lewis weight satisfies `w x ≤ 1`. -/
 theorem weight_le_one {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X → ℝ}
@@ -240,24 +244,9 @@ theorem map_mulVec {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : 
     · rw [lewisRowWeight_of_ne_zero (fun y => T *ᵥ v y) p w (fun h => hx (hiff.mp h)),
         lewisRowWeight_of_ne_zero v p w hx]
   refine ⟨hM'pd, ?_, fun x => ?_⟩
-  · rw [hrow, gramMatrix_mulVec, ← h.inv_eq]
-    refine inv_eq_right_inv ?_
-    calc (T⁻¹ᵀ * M * T⁻¹) * (T * M⁻¹ * Tᵀ)
-        = T⁻¹ᵀ * (M * ((T⁻¹ * T) * M⁻¹)) * Tᵀ := by simp only [Matrix.mul_assoc]
-      _ = T⁻¹ᵀ * Tᵀ := by
-          rw [nonsing_inv_mul T hT, Matrix.one_mul,
-            mul_nonsing_inv M h.posDef.det_pos.ne'.isUnit, Matrix.mul_one]
-      _ = (T * T⁻¹)ᵀ := by rw [transpose_mul]
-      _ = 1 := by rw [mul_nonsing_inv T hT, transpose_one]
-  · rw [h.weight_eq x]; congr 1; symm
-    calc (T *ᵥ v x) ⬝ᵥ ((T⁻¹ᵀ * M * T⁻¹) *ᵥ (T *ᵥ v x))
-        = (T *ᵥ v x) ⬝ᵥ (((T⁻¹ᵀ * M * T⁻¹) * T) *ᵥ v x) := by rw [mulVec_mulVec]
-      _ = (T *ᵥ v x) ⬝ᵥ (T⁻¹ᵀ *ᵥ (M *ᵥ v x)) := by
-          rw [Matrix.mul_assoc (T⁻¹ᵀ * M), nonsing_inv_mul T hT, Matrix.mul_one, ← mulVec_mulVec]
-      _ = (T⁻¹ *ᵥ (T *ᵥ v x)) ⬝ᵥ (M *ᵥ v x) := by
-          rw [dotProduct_mulVec, ← mulVec_transpose, transpose_transpose]
-      _ = v x ⬝ᵥ (M *ᵥ v x) := by
-          rw [mulVec_mulVec, nonsing_inv_mul T hT, one_mulVec]
+  · rw [hrow, gramMatrix_mulVec, ← h.inv_eq, Matrix.mul_inv_rev, Matrix.mul_inv_rev,
+      ← Matrix.transpose_nonsing_inv, nonsing_inv_nonsing_inv T hT, ← Matrix.mul_assoc]
+  · rw [h.weight_eq x, dotProduct_invTranspose_mul_mul_inv_mulVec hT]
 
 /-- Uniform row-scaling invariance: scaling every vector by `c ≠ 0` scales `M` by `(c ^ 2)⁻¹`
 and leaves `w` unchanged. -/
@@ -314,61 +303,11 @@ section Existence
 
 variable {X ι : Type*} [Fintype X] [Fintype ι] [DecidableEq ι]
 
-omit [Fintype ι] [DecidableEq ι] in
-/-- The cone of real positive semidefinite matrices is closed in `Matrix ι ι ℝ`. -/
-private theorem isClosed_posSemidef [Finite ι] : IsClosed {M : Matrix ι ι ℝ | M.PosSemidef} := by
-  let _ := Fintype.ofFinite ι
-  have heq : {M : Matrix ι ι ℝ | M.PosSemidef} =
-      {M | Mᵀ = M} ∩ ⋂ u : ι → ℝ, {M | 0 ≤ u ⬝ᵥ (M *ᵥ u)} := by
-    ext M
-    simp only [Set.mem_inter_iff, Set.mem_iInter]
-    change M.PosSemidef ↔ Mᵀ = M ∧ ∀ u : ι → ℝ, 0 ≤ u ⬝ᵥ (M *ᵥ u)
-    simp only [posSemidef_iff_dotProduct_mulVec, IsHermitian,
-      conjTranspose_eq_transpose_of_trivial, star_trivial]
-  rw [heq]
-  have htr : Continuous fun M : Matrix ι ι ℝ => Mᵀ :=
-    continuous_pi fun i => continuous_pi fun j => (continuous_apply i).comp (continuous_apply j)
-  have hqf : ∀ u : ι → ℝ, Continuous fun M : Matrix ι ι ℝ => u ⬝ᵥ (M *ᵥ u) := fun u => by
-    simp only [dotProduct, mulVec]; fun_prop
-  exact (isClosed_eq htr continuous_id).inter
-    (isClosed_iInter fun u => isClosed_le continuous_const (hqf u))
-
 omit [DecidableEq ι] in
 /-- Continuity of the quadratic form `M ↦ u ⬝ᵥ (M *ᵥ u)`. -/
 private theorem continuous_quadForm (u : ι → ℝ) :
     Continuous fun M : Matrix ι ι ℝ => u ⬝ᵥ (M *ᵥ u) := by
   simp only [dotProduct, mulVec]; fun_prop
-
-omit [Fintype ι] in
-/-- Spectral lower bound: any positive definite matrix `G₀` on a nonempty finite index type
-satisfies `0 < λ_min` and `(G₀ - λ_min • 1).PosSemidef`. -/
-private theorem posSemidef_sub_minEigenvalue_smul_one [Finite ι] [Nonempty ι] {G₀ : Matrix ι ι ℝ}
-    (hG₀ : G₀.PosDef) :
-    ∃ lamMin : ℝ, 0 < lamMin ∧ (G₀ - lamMin • (1 : Matrix ι ι ℝ)).PosSemidef := by
-  have := Fintype.ofFinite ι
-  set lamMin : ℝ := univ.inf' univ_nonempty hG₀.isHermitian.eigenvalues
-  have hlamMin_pos : 0 < lamMin := (Finset.lt_inf'_iff univ_nonempty).mpr fun i _ =>
-    hG₀.eigenvalues_pos i
-  refine ⟨lamMin, hlamMin_pos, ?_⟩
-  have hspec : G₀ - lamMin • 1 =
-      Unitary.conjStarAlgAut ℝ _ hG₀.isHermitian.eigenvectorUnitary
-        (diagonal fun i => hG₀.isHermitian.eigenvalues i - lamMin) := by
-    have hGeq := hG₀.isHermitian.spectral_theorem
-    have h1 : lamMin • (1 : Matrix ι ι ℝ) =
-        Unitary.conjStarAlgAut ℝ _ hG₀.isHermitian.eigenvectorUnitary
-          (diagonal fun _ => lamMin) := by
-      rw [show (diagonal fun _ : ι => lamMin) = lamMin • (1 : Matrix ι ι ℝ) by
-        ext i j; by_cases hij : i = j <;> simp [hij], map_smul, map_one]
-    conv_lhs => rw [hGeq, h1]
-    rw [← map_sub]; congr 1
-    ext i j; by_cases hij : i = j
-    · subst hij; simp only [Matrix.sub_apply, diagonal_apply_eq, Function.comp_apply,
-        RCLike.ofReal_real_eq_id, id_eq]
-    · simp only [Matrix.sub_apply, diagonal_apply_ne _ hij, sub_zero]
-  rw [hspec, Unitary.conjStarAlgAut_apply]
-  exact (IsUnit.posSemidef_star_right_conjugate_iff
-    (Unitary.isUnit_coe (U := hG₀.isHermitian.eigenvectorUnitary))).mpr <|
-    posSemidef_diagonal_iff.mpr fun i => sub_nonneg.mpr (Finset.inf'_le _ (mem_univ i))
 
 omit [DecidableEq ι] in
 /-- Compactness of the Lewis feasible cone slice
@@ -389,10 +328,10 @@ private theorem isCompact_lewisConstraint [Nonempty ι] (v : X → ι → ℝ)
       have : ∀ x : X, Continuous fun N : Matrix ι ι ℝ => (v x ⬝ᵥ (N *ᵥ v x)) ^ (p / 2) :=
         fun x => (continuous_quadForm (v x)).rpow_const fun _ => Or.inr (by positivity)
       fun_prop
-    exact isClosed_posSemidef.inter (isClosed_le hcont continuous_const)
+    exact isClosed_setOfPred_posSemidef.inter (isClosed_le hcont continuous_const)
   set G₀ : Matrix ι ι ℝ := gramMatrix v 1
   have hG₀ : G₀.PosDef := gramMatrix_posDef_of_spanning v (fun _ => one_pos) hv
-  obtain ⟨lamMin, hlamMin_pos, hG₀_sub⟩ := posSemidef_sub_minEigenvalue_smul_one hG₀
+  obtain ⟨lamMin, hlamMin_pos, hG₀_sub⟩ := hG₀.exists_sub_smul_one_posSemidef
   set R : ℝ := (Ipos.card * d ^ (2 / p)) / lamMin
   have hR_nn : 0 ≤ R := by positivity
   have hK_sub : {N : Matrix ι ι ℝ | N.PosSemidef ∧
@@ -544,7 +483,7 @@ theorem exists_lewisPair (v : X → ι → ℝ) (hv : ∀ u : ι → ℝ, (∀ x
     (isCompact_lewisConstraint v hv hp).exists_isMaxOn ⟨c₀ • 1, ⟨hM₀_psd, hM₀_sum.le⟩⟩
       continuous_id.matrix_det.continuousOn
   have hMdet_pos : 0 < M.det := lt_of_lt_of_le hM₀_pd.det_pos (hMmax ⟨hM₀_psd, hM₀_sum.le⟩)
-  have hMpd : M.PosDef := hMpsd.posDef_of_det_pos hMdet_pos
+  have hMpd : M.PosDef := hMpsd.posDef_iff_det_ne_zero.mpr hMdet_pos.ne'
   set SM : ℝ := ∑ x, (v x ⬝ᵥ (M *ᵥ v x)) ^ (p / 2)
   have hSM_pos : 0 < SM := hS_pos M hMpd
   have hSM_eq : SM = d := le_antisymm hMsum <| by
@@ -578,7 +517,7 @@ theorem exists_lewisPair (v : X → ι → ℝ) (hv : ∀ u : ι → ℝ, (∀ x
     filter_upwards [hMpd.eventually_posDef_add_smul hRsym] with t ht
     simpa only [zero_smul, add_zero] using hΨ_max (M + t • Rmat) ht
   have hderiv_Ψ : HasDerivAt (fun t : ℝ => Ψ (M + t • Rmat)) (Rmat * Rmat).trace 0 := by
-    have h1 := hMpd.hasDerivAt_log_det_add_smul hRsym
+    have h1 := hasDerivAt_log_det_add_smul hMpd.det_pos.ne'.isUnit Rmat
     have h2 := ((hasDerivAt_lewisSum_add_smul v hp hMpd Rmat).log
       (by simpa only [zero_smul, add_zero] using hSM_pos.ne')).const_mul (2 * d / p)
     convert h1.fun_sub h2 using 1
@@ -806,10 +745,6 @@ private theorem IsLewisPair.hasDerivAt_lewisLogDualObj_line {v : X → ι → �
       fun x => (1 - 2 / p) * z x * Real.exp ((1 - 2 / p) * Real.log (w x.val))
   have hA0 : A 0 = M⁻¹ := by
     simpa only [A, zero_mul, add_zero] using (h.gramMatrix_exp_log_eq_inv hp).1
-  have hBsym : Bᵀ = B := by
-    simpa only [IsHermitian, conjTranspose_eq_transpose_of_trivial] using
-      (gramMatrix_isHermitian (fun x : {x : X // v x ≠ 0} => v x.val)
-        fun x => (1 - 2 / p) * z x * Real.exp ((1 - 2 / p) * Real.log (w x.val))).eq
   have hlin_y : ∀ x : {x : X // v x ≠ 0},
       HasDerivAt (fun t : ℝ => Real.log (w x.val) + t * z x) (z x) 0 := fun x => by
     simpa only [id_eq, zero_add, one_mul] using
@@ -826,7 +761,7 @@ private theorem IsLewisPair.hasDerivAt_lewisLogDualObj_line {v : X → ι → �
     refine HasDerivAt.fun_sum fun x _ => ?_
     have hex := ((hlin_y x).const_mul (1 - 2 / p)).exp.mul_const (v x.val i * v x.val j)
     simpa only [zero_mul, add_zero, mul_comm (Real.exp _) ((1 - 2 / p) * z x)] using hex
-  have hd1 := hasDerivAt_log_det_of_entries (hA0 ▸ h.posDef.inv) hBsym hAdiff
+  have hd1 := hasDerivAt_log_det_of_entries (hA0 ▸ h.posDef.inv.det_pos.ne'.isUnit) hAdiff
   have hd2 : HasDerivAt
       (fun t : ℝ => (2 / p - 1) * ∑ x : {x : X // v x ≠ 0}, Real.exp (Real.log (w x.val) + t * z x))
       ((2 / p - 1) * ∑ x : {x : X // v x ≠ 0}, z x * Real.exp (Real.log (w x.val))) 0 := by
@@ -958,38 +893,6 @@ section BanachMazurAndSensitivity
 
 variable {X ι : Type*} [Fintype X] [Fintype ι] [DecidableEq ι]
 
-/-- Elementary Hölder inequality via weighted AM–GM: for `a, b > 0` with `a + b = 1` and
-nonnegative sequences `f, g : X → ℝ`, `∑ x, f x ^ a * g x ^ b ≤ (∑ x, f x) ^ a * (∑ x, g x) ^ b`.
--/
-private theorem sum_rpow_mul_rpow_le {f g : X → ℝ} (hf : ∀ x, 0 ≤ f x) (hg : ∀ x, 0 ≤ g x)
-    {a b : ℝ} (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1) :
-    ∑ x, f x ^ a * g x ^ b ≤ (∑ x, f x) ^ a * (∑ x, g x) ^ b := by
-  set F := ∑ x, f x
-  set G := ∑ x, g x
-  have hF : 0 ≤ F := Finset.sum_nonneg fun x _ => hf x
-  have hG : 0 ≤ G := Finset.sum_nonneg fun x _ => hg x
-  rcases hF.eq_or_lt with hF0 | hFpos
-  · have hfz : ∀ x, f x = 0 := fun x =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun y _ => hf y).mp hF0.symm x (mem_univ x)
-    simp [hfz, ← hF0, Real.zero_rpow ha.ne']
-  rcases hG.eq_or_lt with hG0 | hGpos
-  · have hgz : ∀ x, g x = 0 := fun x =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun y _ => hg y).mp hG0.symm x (mem_univ x)
-    simp [hgz, ← hG0, Real.zero_rpow hb.ne']
-  have hFG : 0 < F ^ a * G ^ b := mul_pos (Real.rpow_pos_of_pos hFpos a)
-    (Real.rpow_pos_of_pos hGpos b)
-  rw [← div_le_one hFG, Finset.sum_div]
-  calc ∑ x, f x ^ a * g x ^ b / (F ^ a * G ^ b)
-      ≤ ∑ x, (a * (f x / F) + b * (g x / G)) := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        rw [← div_mul_div_comm, ← Real.div_rpow (hf x) hFpos.le, ← Real.div_rpow (hg x) hGpos.le]
-        exact Real.geom_mean_le_arith_mean2_weighted ha.le hb.le
-          (div_nonneg (hf x) hFpos.le) (div_nonneg (hg x) hGpos.le) hab
-    _ = a * (F / F) + b * (G / G) := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-          ← Finset.sum_div, ← Finset.sum_div]
-    _ = 1 := by rw [div_self hFpos.ne', div_self hGpos.ne', mul_one, mul_one, hab]
-
 /-- Shared pointwise approximate Lewis bound for all `p > 0`:
 `|v x ⬝ᵥ u| ^ p ≤ c * w x * (u ⬝ᵥ G *ᵥ u) ^ (p / 2)` for every nonzero row `v x ≠ 0`. -/
 private theorem approx_lewis_pointwise_bound (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p) (hc : 0 < c)
@@ -1018,13 +921,6 @@ private theorem approx_lewis_pointwise_bound (v : X → ι → ℝ) {p c : ℝ} 
     change |v x ⬝ᵥ u| ^ p ≤ c * w x * E ^ (p / 2)
     real_log [hcs, hres']
 
-omit [DecidableEq ι] in
-/-- Quadratic form of `gramMatrix v w` written with `v x ⬝ᵥ u`. -/
-private theorem dotProduct_gramMatrix_mulVec_row (v : X → ι → ℝ) (w : X → ℝ) (u : ι → ℝ) :
-    u ⬝ᵥ (gramMatrix v w *ᵥ u) = ∑ x, w x * (v x ⬝ᵥ u) ^ 2 :=
-  (dotProduct_gramMatrix_mulVec v w u).trans
-    (Finset.sum_congr rfl fun _ _ => by rw [dotProduct_comm])
-
 /-- Shared `p = 2` boundary case for `approx_lewis_bm_of_two_le` and `approx_lewis_bm_of_le_two`. -/
 private theorem approx_lewis_bm_two (v : X → ι → ℝ) {c : ℝ} (hc : 0 < c)
     {w : X → ℝ} (hw : ∀ x, 0 ≤ w x) (hG : (gramMatrix v (lewisRowWeight v 2 w)).PosDef)
@@ -1034,7 +930,7 @@ private theorem approx_lewis_bm_two (v : X → ι → ℝ) {c : ℝ} (hc : 0 < c
     (u ⬝ᵥ (gramMatrix v (lewisRowWeight v 2 w) *ᵥ u) = ∑ x, |v x ⬝ᵥ u| ^ (2 : ℝ)) ∧
     (∀ x, |v x ⬝ᵥ u| ^ (2 : ℝ) ≤ c * w x * ∑ y, |v y ⬝ᵥ u| ^ (2 : ℝ)) := by
   have hE_eq : u ⬝ᵥ (gramMatrix v (lewisRowWeight v 2 w) *ᵥ u) = ∑ x, |v x ⬝ᵥ u| ^ (2 : ℝ) := by
-    rw [dotProduct_gramMatrix_mulVec_row]
+    rw [dotProduct_gramMatrix_mulVec]
     refine Finset.sum_congr rfl fun x _ => ?_
     by_cases hx : v x = 0
     · simp [hx]
@@ -1102,17 +998,17 @@ theorem approx_lewis_bm_of_two_le (v : X → ι → ℝ) {p c : ℝ} (hp : 2 ≤
                   linarith [Real.rpow_pos_of_pos hpos p]
                 real_log [hpt]
         _ = c ^ (1 - 2 / p) * E ^ (p / 2 - 1) * E := by
-            rw [← Finset.mul_sum, ← dotProduct_gramMatrix_mulVec_row]
+            rw [← Finset.mul_sum, ← dotProduct_gramMatrix_mulVec]
         _ = c ^ (1 - 2 / p) * E ^ (p / 2) := by
             rw [mul_assoc, ← Real.rpow_add_one' hE_nn (by linarith : p / 2 - 1 + 1 ≠ 0),
               sub_add_cancel]
     have h2 : E ^ (p / 2) ≤ S ^ (p / 2 - 1) * ∑ x, |v x ⬝ᵥ u| ^ p := by
-      have hhold := sum_rpow_mul_rpow_le (f := w) (g := fun x => |v x ⬝ᵥ u| ^ p) hw
-        (fun x => Real.rpow_nonneg (abs_nonneg _) _) (a := 1 - 2 / p) (b := 2 / p)
-        (by rw [sub_pos, div_lt_one hp0]; exact hpgt) (by positivity) (by ring)
+      have hhold := Finset.sum_rpow_mul_rpow_le univ (f := w) (g := fun x => |v x ⬝ᵥ u| ^ p)
+        (fun x _ => hw x) (fun x _ => Real.rpow_nonneg (abs_nonneg _) _) (a := 1 - 2 / p)
+        (b := 2 / p) (by rw [sub_pos, div_lt_one hp0]; exact hpgt) (by positivity) (by ring)
       have hE_le : E ≤ S ^ (1 - 2 / p) * (∑ x, |v x ⬝ᵥ u| ^ p) ^ (2 / p) := by
         refine le_trans ?_ hhold
-        rw [show E = u ⬝ᵥ (G *ᵥ u) from rfl, dotProduct_gramMatrix_mulVec_row]
+        rw [show E = u ⬝ᵥ (G *ᵥ u) from rfl, dotProduct_gramMatrix_mulVec]
         refine Finset.sum_le_sum fun x _ => ?_
         by_cases hx : v x = 0
         · rw [hx, zero_dotProduct, zero_pow two_ne_zero, mul_zero]
@@ -1177,7 +1073,7 @@ theorem approx_lewis_bm_of_le_two (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p
       · rw [← hE0, Real.zero_rpow (by positivity)]
         exact mul_nonneg (Real.rpow_nonneg hc.le _) (Finset.sum_nonneg fun x _ => by positivity)
       have hE_sum : E = ∑ x, lewisRowWeight v p w x * (v x ⬝ᵥ u) ^ 2 :=
-        dotProduct_gramMatrix_mulVec_row v _ u
+        dotProduct_gramMatrix_mulVec v _ u
       have hE_le : E ≤ c ^ (2 / p - 1) * E ^ (1 - p / 2) * ∑ x, |v x ⬝ᵥ u| ^ p := by
         conv_lhs => rw [hE_sum]
         rw [Finset.mul_sum]
@@ -1195,11 +1091,11 @@ theorem approx_lewis_bm_of_le_two (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p
         pos_of_mul_pos_right (hEpos.trans_le hE_le) (by positivity)
       real_log [hE_le]
     have h2 : ∑ x, |v x ⬝ᵥ u| ^ p ≤ S ^ (1 - p / 2) * E ^ (p / 2) := by
-      have hhold := sum_rpow_mul_rpow_le (f := w)
-        (g := fun x => lewisRowWeight v p w x * (v x ⬝ᵥ u) ^ 2) hw
-        (fun x => mul_nonneg (lewisRowWeight_nonneg v p hw x) (sq_nonneg _))
+      have hhold := Finset.sum_rpow_mul_rpow_le univ (f := w)
+        (g := fun x => lewisRowWeight v p w x * (v x ⬝ᵥ u) ^ 2) (fun x _ => hw x)
+        (fun x _ => mul_nonneg (lewisRowWeight_nonneg v p hw x) (sq_nonneg _))
         (a := 1 - p / 2) (b := p / 2) (by linarith) (by positivity) (by ring)
-      rw [← dotProduct_gramMatrix_mulVec_row] at hhold
+      rw [← dotProduct_gramMatrix_mulVec] at hhold
       refine le_trans ?_ hhold
       refine Finset.sum_le_sum fun x _ => ?_
       by_cases hx : v x = 0

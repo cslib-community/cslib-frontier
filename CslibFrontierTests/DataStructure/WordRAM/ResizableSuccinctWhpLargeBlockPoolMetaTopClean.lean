@@ -138,7 +138,7 @@ public theorem realizesBounded_topCleanThenCount :
     rw [hst] at htc hrep'
     first
     | exact ⟨bp, hval, hfr, hrep, hcv, hcap⟩
-    | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', htc.1, hb_lt⟩
+    | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', htc.coreValid, hb_lt⟩
 
 private theorem native_ownerOf_hd :
     ∀ i : Fin 14, Fits 14 (WordEncoding.encode (popTestLayout, 0) i) := fun i => by

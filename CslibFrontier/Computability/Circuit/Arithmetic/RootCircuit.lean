@@ -321,7 +321,7 @@ private theorem hasCircuit_coeff_lastVariableEquiv {m s r : ℕ}
     exact (hp.aeval _ hsub).mono (by omega)
   · rw [hlag]
     total_degree
-    refine totalDegree_aeval_le (fun u => ?_) p
+    refine Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun u => ?_) p
     refine Fin.lastCases ?_ (fun v => ?_) u
     · rw [Fin.lastCases_last]
       total_degree
@@ -359,7 +359,7 @@ private theorem hasCircuit_derivLast {m s D : ℕ} {Q : MvPolynomial (Fin (m + 1
   have hq_add_circ : HasCircuit q_add (s + (m + 1)) := by
     simpa only [q_add, Nat.mul_one] using hQ.aeval addSub hsub_circ
   have hq_add_deg : q_add.totalDegree ≤ D := by
-    refine (totalDegree_aeval_le (fun u => ?_) Q).trans hdeg
+    refine (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun u => ?_) Q).trans hdeg
     refine Fin.lastCases ?_ (fun k => ?_) u
     · dsimp only [addSub]
       rw [Fin.lastCases_last]
@@ -591,7 +591,7 @@ private theorem eval_eq_of_active_root {K : Type u} [Field K] [Infinite K] {k m 
   let g_line : Polynomial K := MvPolynomial.aeval lineSub g
   have hg_line_eval (t : K) : g_line.eval t = eval (xt t) g := by
     dsimp only [g_line]
-    rw [eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact congrArg (fun f => eval f g) (funext fun i => by
       dsimp only [lineSub, xt]
       split_ifs <;> simp)
@@ -702,7 +702,7 @@ private theorem totalDegree_le_of_rename_active {K : Type u} [Field K] {k m : �
       exact iso.symm_apply_apply j
     rw [hfun, aeval_X_left_apply]
   rw [← hretr]
-  refine totalDegree_aeval_le (fun v => ?_) Q
+  refine Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun v => ?_) Q
   refine Fin.lastCases (by simp [projAll]) (fun i => ?_) v
   dsimp only [projAll]
   total_degree [Fin.lastCases_castSucc]

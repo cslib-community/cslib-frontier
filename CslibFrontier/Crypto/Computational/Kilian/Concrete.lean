@@ -101,7 +101,7 @@ theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
   have hMtail : ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits ≤
       (1 / 2 : ℝ) ^ κ := by
     have hpow := pow_le_pow_left₀ (a := (1 - θ) ^ (n * (p + 1) + 1)) (b := (1 / 2 : ℝ))
-      (by positivity) (one_sub_pow_le_half hθ0 hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
+      (by positivity) (one_sub_pow_le_half hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
       (κ + mBits)
     rw [← pow_mul] at hpow
     calc ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits
@@ -182,7 +182,7 @@ theorem succWithin_kilianExtractionFailGame {α : Type}
       _ = ((1 - ((q n + 1 : ℕ) : ℝ)⁻¹) ^ (q n + 1)) ^ r n := pow_mul _ _ _
       _ ≤ (1 / 2 : ℝ) ^ r n := pow_le_pow_left₀
           (pow_nonneg (sub_nonneg.mpr h1) _)
-          (one_sub_pow_le_half (by positivity) h1
+          (one_sub_pow_le_half h1
             (by rw [Nat.cast_add, Nat.cast_one, mul_inv_cancel₀ (by positivity)])) _
   exact_mod_cast hnot ▸ hfail ▸ hpow
 

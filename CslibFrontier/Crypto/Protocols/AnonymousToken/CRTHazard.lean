@@ -15,7 +15,6 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.CharP.Two
 
 /-!
 # FAEST v3 CRT witness-reuse hazard and witness-order repair for VOLE-ACT
@@ -48,16 +47,18 @@ bounds.
 
 ## Main definitions
 
-* `CRTMaskTable`, `honestCRTMaskTable`, `candidateLabel`: CRT garbled mask table model and
-  active/complementary Free-XOR label reconstruction from prefix guess `wStar`.
+* `CRTMaskTable`, `honestCRTMaskTable`, `candidateLabel`, `CRTMaskTable.reconstruct`,
+  `runOnHonestCRTTable`: CRT garbled mask table model, active/complementary Free-XOR label
+  reconstruction from prefix guess `wStar`, and honest-table oracle execution.
 * `crtPrefixEval`, `crtPrefixTest`: deterministic evaluation and `kGates`-query `H5` parity test.
 * `crtIssueSpendGame`, `crtIssueSpendAdversary`: Issue-to-Spend unlinkability break when `nf`
   occupies the CRT prefix.
 * `crtSpendPrefixTest`, `packBalancePrefix`, `balancePrefixGuesses`,
   `crtSpendBalancePrefixGame`: Spend-time brute-force distinguisher over trailing randomness
   when public balance `t` enters the CRT prefix.
-* `rFirstCRTMaskView`, `rFirstDecoupledView`: witness-order repair placing fresh uniform opening
-  `r` in the first `lam` prefix bits.
+* `rFirstCRTMaskView`, `rFirstDecoupledView`, `witnessKnowingRealGame`,
+  `witnessKnowingSimGame`: witness-order repair placing fresh uniform opening `r` in the first
+  `lam` prefix bits and the witness-knowing real/simulated distinguisher games.
 
 ## Main results
 
@@ -76,6 +77,18 @@ bounds.
   placing uniform `r` first makes the `H5`-unqueried CRT view equal `rFirstDecoupledView`
   and independent of semantic metadata (`Game.advantage = 0`), while a witness-knowing
   distinguisher given `r` still distinguishes real tables from uniform ones.
+
+## Implementation notes
+
+* Uniform parity rejection (`UniformParity`) decomposes
+  `(Fin m → K) ≃ ker H.mulVecLin × (Fin r → K)` via a choice section of a surjective
+  parity-check matrix `H`.
+* Honest-table oracle experiments factor through `runOnHonestCRTTable` so completeness,
+  single-guess soundness, and exhaustive Spend-prefix bounds share one interface.
+* Single-guess soundness (`crtPrefixTest_wrong_guess_prob`) and witness-knowing separation
+  (`rFirst_breaks_witnessKnowingZK`) both reduce to `crtPrefixTest_uniform_shift_prob`, which
+  pushes a uniform shifted parity-check evaluation through
+  `multiMask_parityCheck_uniform_zero_prob`.
 
 ## References
 
@@ -231,7 +244,7 @@ structure CRTMaskTable (IV : Type) (nMult lam nMask : ℕ) where
 
 /-- Construct an honest CRT mask table from zero-labels `L0`, offset `uPrefix`, witness prefix
 `wPrefix`, active gate bits `active`, CRT gate matrix `F`, mask inputs `maskInput`, and `H5`. -/
-def honestCRTMaskTable {IV : Type} {nMult lam nMask : ℕ}
+@[expose] def honestCRTMaskTable {IV : Type} {nMult lam nMask : ℕ}
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
     (uPrefix wPrefix : Fin lam → ZMod 2) (active : Fin nMult → Bool)
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
@@ -245,7 +258,7 @@ def honestCRTMaskTable {IV : Type} {nMult lam nMask : ℕ}
     h5 ⟨iv, e, L0 e⟩ mask + h5 ⟨iv, e, L0 e + uPrefix⟩ mask + (F *ᵥ maskInput mask) e
 
 /-- Candidate complementary Free-XOR label derived from `tbl` and prefix guess `wStar`. -/
-def candidateLabel {IV : Type} {nMult lam nMask : ℕ}
+@[expose] def candidateLabel {IV : Type} {nMult lam nMask : ℕ}
     (tbl : CRTMaskTable IV nMult lam nMask) (wStar : Fin lam → ZMod 2)
     (e : Fin nMult) : Fin lam → ZMod 2 :=
   tbl.activeLabel e + tbl.dPrefix + wStar
@@ -255,63 +268,74 @@ theorem zmod2_vec_add_self {lam : ℕ} (x : Fin lam → ZMod 2) : x + x = 0 := b
   funext i
   exact CharTwo.add_self_eq_zero (x i)
 
-private theorem zmod2_vec_add_cancel_right {lam : ℕ} (x y : Fin lam → ZMod 2) :
-    x + y + y = x := by
-  rw [add_assoc, zmod2_vec_add_self, add_zero]
+variable {IV : Type} {nMult lam nMask kGates rSub : ℕ}
 
-private theorem zmod2_vec_add_eq_zero_iff {lam : ℕ} (x y : Fin lam → ZMod 2) :
-    x + y = 0 ↔ x = y := by
-  constructor
-  · intro h
-    calc x = x + y + y := (zmod2_vec_add_cancel_right x y).symm
-      _ = 0 + y := by rw [h]
-      _ = y := zero_add y
-  · rintro rfl
-    exact zmod2_vec_add_self x
+/-- Reconstruct gate `(mask, e)`'s CRT mask bit from `tbl`, `h5`, and prefix guess `wStar`. -/
+@[expose] def CRTMaskTable.reconstruct (tbl : CRTMaskTable IV nMult lam nMask)
+    (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
+    (wStar : Fin lam → ZMod 2) (mask : Fin nMask) (e : Fin nMult) : ZMod 2 :=
+  tbl.cmult mask e + h5 ⟨tbl.iv, e, tbl.activeLabel e⟩ mask +
+    h5 ⟨tbl.iv, e, candidateLabel tbl wStar e⟩ mask
+
+/-- Run an `H5`-querying distinguisher `A` on an honest CRT mask table and its active-label `H5`
+hashes under oracle function `h5`. -/
+@[expose] noncomputable def runOnHonestCRTTable
+    (sub : Fin kGates ↪ Fin nMult) (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
+    (uPrefix wPrefix : Fin lam → ZMod 2) (active : Fin nMult → Bool)
+    (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
+    (maskInput : Fin nMask → (Fin lam → ZMod 2))
+    (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
+    (A : CRTMaskTable IV nMult lam nMask → (Fin kGates → Fin nMask → ZMod 2) →
+      ProbOracleComp (H5Spec IV nMult lam nMask) Bool) : Game :=
+  let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
+  ProbComp.eval
+    ((A tbl fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩).run fun q => pure (h5 q))
 
 /-- For `wStar = wPrefix`, the candidate label equals the complementary label of
 `honestCRTMaskTable`, so active and candidate `H5` values recover `F *ᵥ maskInput mask`
 exactly. -/
-theorem honestCRTMaskTable_reconstruct_true {IV : Type} {nMult lam nMask : ℕ}
+theorem honestCRTMaskTable_reconstruct_true
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
     (uPrefix wPrefix : Fin lam → ZMod 2) (active : Fin nMult → Bool)
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (maskInput : Fin nMask → (Fin lam → ZMod 2))
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) (mask : Fin nMask) (e : Fin nMult) :
-    let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-    tbl.cmult mask e + h5 ⟨iv, e, tbl.activeLabel e⟩ mask +
-        h5 ⟨iv, e, candidateLabel tbl wPrefix e⟩ mask =
+    (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5).reconstruct
+        h5 wPrefix mask e =
       (F *ᵥ maskInput mask) e := by
-  intro tbl
+  set tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
+  dsimp only [CRTMaskTable.reconstruct]
   have hcand : candidateLabel tbl wPrefix e = tbl.activeLabel e + uPrefix := by
     simp only [candidateLabel, tbl, honestCRTMaskTable]
-    rw [add_comm wPrefix uPrefix, ← add_assoc, zmod2_vec_add_cancel_right]
-  have hpair : h5 ⟨iv, e, tbl.activeLabel e⟩ mask +
-      h5 ⟨iv, e, tbl.activeLabel e + uPrefix⟩ mask =
+    rw [add_comm wPrefix uPrefix, ← add_assoc, add_assoc _ wPrefix, zmod2_vec_add_self, add_zero]
+  have hpair : h5 ⟨tbl.iv, e, tbl.activeLabel e⟩ mask +
+      h5 ⟨tbl.iv, e, tbl.activeLabel e + uPrefix⟩ mask =
       h5 ⟨iv, e, L0 e⟩ mask + h5 ⟨iv, e, L0 e + uPrefix⟩ mask := by
-    cases hact : active e
-    · simp [tbl, honestCRTMaskTable, hact]
-    · simp only [tbl, honestCRTMaskTable, hact, ↓reduceIte, zmod2_vec_add_cancel_right]
+    dsimp only [tbl, honestCRTMaskTable]
+    cases active e
+    · simp
+    · simp only [↓reduceIte, add_assoc, zmod2_vec_add_self, add_zero]
       exact add_comm _ _
   rw [hcand, add_assoc _ (h5 _ _) (h5 _ _), hpair]
   dsimp only [tbl, honestCRTMaskTable]
   rw [add_right_comm, CharTwo.add_self_eq_zero, zero_add]
 
-/-- Whenever a guess `wStar ≠ wPrefix` and `tbl.dPrefix + wStar ≠ 0`, its candidate label differs
-from both `L0 e` and `L0 e + uPrefix` at every gate `e`. -/
-theorem candidateLabel_ne_of_ne {IV : Type} {nMult lam nMask : ℕ}
+/-- Whenever a guess `wStar ≠ wPrefix` and `wPrefix + uPrefix + wStar ≠ 0`, its candidate label
+differs from both `L0 e` and `L0 e + uPrefix` at every gate `e`. -/
+theorem candidateLabel_ne_of_ne
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
     (uPrefix wPrefix wStar : Fin lam → ZMod 2) (active : Fin nMult → Bool)
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (maskInput : Fin nMask → (Fin lam → ZMod 2))
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2)
     (hne : wStar ≠ wPrefix)
-    (hnonzero :
-      (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5).dPrefix + wStar ≠ 0)
+    (hnonzero : wPrefix + uPrefix + wStar ≠ 0)
     (e : Fin nMult) :
-    let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-    candidateLabel tbl wStar e ≠ L0 e ∧ candidateLabel tbl wStar e ≠ L0 e + uPrefix := by
-  intro tbl
+    candidateLabel (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5) wStar e ≠
+        L0 e ∧
+      candidateLabel (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5) wStar e ≠
+        L0 e + uPrefix := by
+  let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
   have hact_diff : candidateLabel tbl wStar e ≠ tbl.activeLabel e := fun heq => by
     rw [candidateLabel, add_assoc] at heq
     exact hnonzero (add_left_cancel (heq.trans (add_zero _).symm))
@@ -320,15 +344,16 @@ theorem candidateLabel_ne_of_ne {IV : Type} {nMult lam nMask : ℕ}
     rw [add_assoc, add_right_comm wPrefix uPrefix wStar] at heq
     have hdiff : wPrefix + wStar = 0 :=
       add_right_cancel ((add_left_cancel heq).trans (zero_add uPrefix).symm)
-    exact hne ((zmod2_vec_add_eq_zero_iff wPrefix wStar).mp hdiff).symm
+    exact hne (funext fun i => (CharTwo.add_eq_zero.mp (congrFun hdiff i)).symm)
+  dsimp only [tbl, honestCRTMaskTable] at hact_diff hother
   cases hact : active e <;>
-    simp only [tbl, honestCRTMaskTable, hact, Bool.false_eq_true, ↓reduceIte,
-      zmod2_vec_add_cancel_right] at hact_diff hother
+    simp only [hact, Bool.false_eq_true, ↓reduceIte, add_assoc, zmod2_vec_add_self,
+      add_zero] at hact_diff hother
   exacts [⟨hact_diff, hother⟩, ⟨hother, hact_diff⟩]
 
 /-- Deterministic parity evaluation of a candidate prefix `wStar` against `kGates` subcircuit gates
 given an `H5` oracle function. -/
-def crtPrefixEval {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+def crtPrefixEval
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2)
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) (wStar : Fin lam → ZMod 2) : Bool :=
@@ -338,7 +363,7 @@ def crtPrefixEval {IV : Type} {nMult lam nMask kGates rSub : ℕ}
   decide (∀ mask, Hsub *ᵥ cand mask = 0)
 
 /-- Auxiliary recursion querying `H5` on the first `m` selected gates. -/
-private def queryH5Prefix {IV : Type} {nMult lam : ℕ} (nMask : ℕ) {kGates : ℕ}
+private def queryH5Prefix (nMask : ℕ)
     (q : Fin kGates → H5Query IV nMult lam) :
     (m : ℕ) → m ≤ kGates →
       ProbOracleComp (H5Spec IV nMult lam nMask) (Fin m → Fin nMask → ZMod 2)
@@ -348,7 +373,7 @@ private def queryH5Prefix {IV : Type} {nMult lam : ℕ} (nMask : ℕ) {kGates : 
       let cur ← ProbOracleComp.query (q ⟨m, hm⟩)
       return Fin.snoc prev cur
 
-private theorem queryH5Prefix_isQueryBounded {IV : Type} {nMult lam : ℕ} (nMask : ℕ) {kGates : ℕ}
+private theorem queryH5Prefix_isQueryBounded (nMask : ℕ)
     (q : Fin kGates → H5Query IV nMult lam) :
     ∀ (m : ℕ) (hm : m ≤ kGates), (queryH5Prefix nMask q m hm).IsQueryBounded m
   | 0, _ => by simpa [queryH5Prefix] using OracleComp.IsCostBounded.pure Fin.elim0 0
@@ -359,7 +384,7 @@ private theorem queryH5Prefix_isQueryBounded {IV : Type} {nMult lam : ℕ} (nMas
           (q ⟨m, hm⟩)).bind fun cur =>
           OracleComp.IsCostBounded.pure (Fin.snoc (α := fun _ => Fin nMask → ZMod 2) prev cur) 0
 
-private theorem queryH5Prefix_run {IV : Type} {nMult lam nMask kGates : ℕ}
+private theorem queryH5Prefix_run
     (q : Fin kGates → H5Query IV nMult lam) (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) :
     ∀ (m : ℕ) (hm : m ≤ kGates),
       (queryH5Prefix nMask q m hm).run (fun x => pure (h5 x)) =
@@ -376,7 +401,7 @@ private theorem queryH5Prefix_run {IV : Type} {nMult lam nMask kGates : ℕ}
 
 /-- The `kGates`-query `H5` prefix distinguisher: queries `H5` on each gate `sub i` with
 candidate label `candidateLabel tbl wStar (sub i)` and checks all `nMask * rSub` parities. -/
-def crtPrefixTest {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+def crtPrefixTest
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2)
     (wStar : Fin lam → ZMod 2) : ProbOracleComp (H5Spec IV nMult lam nMask) Bool := do
@@ -387,7 +412,7 @@ def crtPrefixTest {IV : Type} {nMult lam nMask kGates rSub : ℕ}
   return decide (∀ mask, Hsub *ᵥ cand mask = 0)
 
 /-- `crtPrefixTest` makes at most `kGates` queries to `H5`. -/
-theorem crtPrefixTest_isQueryBounded {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+theorem crtPrefixTest_isQueryBounded
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2)
     (wStar : Fin lam → ZMod 2) :
@@ -397,7 +422,7 @@ theorem crtPrefixTest_isQueryBounded {IV : Type} {nMult lam nMask kGates rSub : 
     OracleComp.IsCostBounded.pure _ 0
 
 /-- Deterministic execution of `crtPrefixTest` against `h5` computes `crtPrefixEval`. -/
-theorem crtPrefixTest_run {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+theorem crtPrefixTest_run
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2)
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) (wStar : Fin lam → ZMod 2) :
@@ -408,7 +433,7 @@ theorem crtPrefixTest_run {IV : Type} {nMult lam nMask kGates rSub : ℕ}
 
 /-- Completeness: on the true witness prefix `wPrefix`, `crtPrefixTest` accepts with probability
 `1` under any `H5` function provided `Hsub` annihilates `F.submatrix sub id`. -/
-theorem crtPrefixTest_honest_true {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+theorem crtPrefixTest_honest_true
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (hHF : Hsub * F.submatrix sub id = 0)
@@ -416,40 +441,113 @@ theorem crtPrefixTest_honest_true {IV : Type} {nMult lam nMask kGates rSub : ℕ
     (uPrefix wPrefix : Fin lam → ZMod 2) (active : Fin nMult → Bool)
     (maskInput : Fin nMask → (Fin lam → ZMod 2))
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) :
-    let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-    let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-      fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-    ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wPrefix).run (fun q => pure (h5 q))) =
+    runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+        (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wPrefix) =
       PMF.pure true := by
-  intro tbl hActive
+  dsimp only [runOnHonestCRTTable]
   rw [crtPrefixTest_run, ProbComp.eval_pure]
   congr 1
   simp only [crtPrefixEval, decide_eq_true_eq]
   intro mask
-  have hvec : (fun i : Fin kGates => tbl.cmult mask (sub i) + hActive i mask +
+  let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
+  have hvec : (fun i : Fin kGates => tbl.cmult mask (sub i) +
+      h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩ mask +
       h5 ⟨tbl.iv, sub i, candidateLabel tbl wPrefix (sub i)⟩ mask) =
       F.submatrix sub id *ᵥ maskInput mask := by
     funext i
-    simpa [tbl, hActive, honestCRTMaskTable, Matrix.submatrix_apply, Matrix.mulVec,
-      dotProduct] using honestCRTMaskTable_reconstruct_true iv L0 uPrefix wPrefix active F
-        maskInput h5 mask (sub i)
+    simpa [tbl, CRTMaskTable.reconstruct, honestCRTMaskTable, Matrix.submatrix_apply,
+      Matrix.mulVec, dotProduct] using honestCRTMaskTable_reconstruct_true iv L0 uPrefix wPrefix
+        active F maskInput h5 mask (sub i)
   exact hvec ▸ Matrix.parityCheck_mulVec_of_eq_zero hHF (maskInput mask)
 
 /-- Helper factoring `Fin kGates ↪ H5Query IV nMult lam` for distinct `sub` gates. -/
-private def gateQueryEmbedding {IV : Type} {nMult lam kGates : ℕ}
+private def gateQueryEmbedding
     (iv : IV) (sub : Fin kGates ↪ Fin nMult) (cand : Fin nMult → Fin lam → ZMod 2) :
     Fin kGates ↪ H5Query IV nMult lam where
   toFun i := ⟨iv, sub i, cand (sub i)⟩
-  inj' i j hij := by
-    have hsub : sub i = sub j := congrArg H5Query.gate hij
-    exact sub.injective hsub
+  inj' _ _ hij := sub.injective (congrArg H5Query.gate hij)
+
+/-- Any function `f` differing pointwise from `candFun` avoids the `gateQueryEmbedding` image. -/
+private theorem not_mem_gateQueryEmbedding_image [DecidableEq IV]
+    (iv : IV) (sub : Fin kGates ↪ Fin nMult) (candFun f : Fin nMult → Fin lam → ZMod 2)
+    (hf : ∀ e, candFun e ≠ f e) (e : Fin nMult) :
+    (⟨iv, e, f e⟩ : H5Query IV nMult lam) ∉
+      Finset.univ.image (gateQueryEmbedding iv sub candFun) := by
+  intro hmem
+  obtain ⟨i, -, hi⟩ := Finset.mem_image.mp hmem
+  exact hf (sub i) ((congrArg H5Query.label hi).trans (congrArg f (congrArg H5Query.gate hi).symm))
+
+/-- Bijection between `Fin kGates` and the finite image of `gateQueryEmbedding`. -/
+private noncomputable def gateQueryEmbeddingEquiv [DecidableEq IV]
+    (iv : IV) (sub : Fin kGates ↪ Fin nMult) (candFun : Fin nMult → Fin lam → ZMod 2) :
+    Fin kGates ≃ Finset.univ.image (gateQueryEmbedding iv sub candFun) :=
+  Equiv.ofBijective
+    (fun i => ⟨gateQueryEmbedding iv sub candFun i,
+      Finset.mem_image_of_mem _ (Finset.mem_univ i)⟩)
+    (by
+      rw [Fintype.bijective_iff_injective_and_card, Fintype.card_coe,
+        Finset.card_image_of_injective _ (gateQueryEmbedding iv sub candFun).injective,
+        Finset.card_univ]
+      exact ⟨fun _ _ h => (gateQueryEmbedding iv sub candFun).injective (congrArg Subtype.val h),
+        rfl⟩)
+
+/-- Shared parity-check acceptance bound: whenever a uniform sample `x : α` induces uniformly
+distributed evaluation vectors `extract x` shifted by a fixed `base`, `crtPrefixTest` accepts with
+probability `2⁻¹ ^ (nMask * rSub)`. -/
+private theorem crtPrefixTest_uniform_shift_prob {α : Type} [Fintype α] [Nonempty α]
+    (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
+    (hsurj : Function.Surjective Hsub.mulVecLin)
+    (tblOf : α → CRTMaskTable IV nMult lam nMask)
+    (hActiveOf : α → Fin kGates → Fin nMask → ZMod 2)
+    (h5Of : α → H5Query IV nMult lam → Fin nMask → ZMod 2)
+    (wStar : Fin lam → ZMod 2)
+    (extract : α → Fin nMask → Fin kGates → ZMod 2)
+    (hextract : (uniformOfFintype α).map extract =
+      uniformOfFintype (Fin nMask → Fin kGates → ZMod 2))
+    (base : Fin nMask → Fin kGates → ZMod 2)
+    (hcol : ∀ x mask i,
+      (tblOf x).cmult mask (sub i) + hActiveOf x i mask +
+        h5Of x ⟨(tblOf x).iv, sub i, candidateLabel (tblOf x) wStar (sub i)⟩ mask =
+        extract x mask i + base mask i) :
+    ((uniformOfFintype α).bind fun x =>
+      ProbComp.eval ((crtPrefixTest sub Hsub (tblOf x) (hActiveOf x) wStar).run
+        (fun q => pure (h5Of x q)))) true =
+      (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
+  have hrun : ∀ x,
+      ProbComp.eval ((crtPrefixTest sub Hsub (tblOf x) (hActiveOf x) wStar).run
+        (fun q => pure (h5Of x q))) =
+        PMF.pure (decide (∀ mask, Hsub *ᵥ (fun i => extract x mask i + base mask i) = 0)) := by
+    intro x
+    rw [crtPrefixTest_run, ProbComp.eval_pure]
+    simp only [crtPrefixEval, hcol x]
+  simp_rw [hrun]
+  change ((uniformOfFintype α).map
+    ((fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) ∘
+      extract)) true = _
+  rw [← _root_.PMF.map_comp, hextract]
+  have hshift :
+      ((uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
+        fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) =
+      (uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
+        fun y => decide (∀ mask, Hsub *ᵥ y mask = 0) := by
+    relabel_uniform (Equiv.addRight base)
+  rw [hshift, multiMask_parityCheck_uniform_zero_prob hsurj]
+
+private def gateQueryRowEquiv [DecidableEq IV]
+    (nMask : ℕ) {iv : IV} {sub : Fin kGates ↪ Fin nMult} {candFun : Fin nMult → Fin lam → ZMod 2}
+    (eIdx : Fin kGates ≃ Finset.univ.image (gateQueryEmbedding iv sub candFun)) :
+    (∀ _ : Finset.univ.image (gateQueryEmbedding iv sub candFun), Fin nMask → ZMod 2) ≃
+      (Fin nMask → Fin kGates → ZMod 2) :=
+  { toFun := fun hIn mask i => hIn (eIdx i) mask
+    invFun := fun y q mask => y mask (eIdx.symm q)
+    left_inv := fun hIn => funext fun q => by simp
+    right_inv := fun y => funext fun mask => funext fun i => by simp }
 
 /-- Soundness against wrong guesses: in the uniform `H5` random-oracle model, conditioned on fixed
 non-queried entries (outside the candidate labels), a wrong guess `wStar ≠ wPrefix` with
 `dPrefix + wStar ≠ 0` passes all `nMask * rSub` parity checks with probability
 `2⁻¹ ^ (nMask * rSub)`. -/
-theorem crtPrefixTest_wrong_guess_prob {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult lam nMask kGates rSub : ℕ}
+theorem crtPrefixTest_wrong_guess_prob [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (hsurj : Function.Surjective Hsub.mulVecLin)
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
@@ -459,124 +557,71 @@ theorem crtPrefixTest_wrong_guess_prob {IV : Type} [Fintype IV] [DecidableEq IV]
     (hne : wStar ≠ wPrefix)
     (hnonzero : wPrefix + uPrefix + wStar ≠ 0) :
     ((uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
-      let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-      let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-        fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-      ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))))
-        true =
+      runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+        (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)) true =
       (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
   classical
   let candFun : Fin nMult → Fin lam → ZMod 2 := fun e =>
     (if active e then L0 e + uPrefix else L0 e) + (wPrefix + uPrefix) + wStar
   let emb := gateQueryEmbedding iv sub candFun
-  -- Split `H5` along the finite image `I = range emb` vs complement `Iᶜ`. Since neither `L0 e`,
-  -- `L0 e + uPrefix`, nor `activeLabel e` lands in `I`, `tbl` and `hActive` depend only on `Iᶜ`.
-  set I : Finset (H5Query IV nMult lam) :=
-    Finset.univ.image (emb : Fin kGates → H5Query IV nMult lam)
+  set I : Finset (H5Query IV nMult lam) := Finset.univ.image emb
   let eSplit := Equiv.piEquivPiSubtypeProd (fun q => q ∈ I)
     (fun _ : H5Query IV nMult lam => Fin nMask → ZMod 2)
-  let unsplit : (∀ q : I, Fin nMask → ZMod 2) × (∀ q : {q // q ∉ I}, Fin nMask → ZMod 2) →
-      H5Query IV nMult lam → Fin nMask → ZMod 2 := eSplit.symm
+  let unsplit := eSplit.symm
+  let eIdx := gateQueryEmbeddingEquiv iv sub candFun
+  let eIn := gateQueryRowEquiv nMask eIdx
+  let test : (H5Query IV nMult lam → Fin nMask → ZMod 2) → Game := fun h5 =>
+    runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+      (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)
+  -- Phase 1: non-candidate queries (`L0 e`, `L0 e + uPrefix`, active labels) lie outside `I`.
   have hcand_ne (e : Fin nMult) := candidateLabel_ne_of_ne iv L0 uPrefix wPrefix wStar active F
     maskInput (fun _ _ => 0) hne hnonzero e
-  have hnotMem {f : Fin nMult → Fin lam → ZMod 2} (hf : ∀ e, candFun e ≠ f e) (e : Fin nMult) :
-      (⟨iv, e, f e⟩ : H5Query IV nMult lam) ∉ I := by
-    intro hmem
-    obtain ⟨i, -, hi⟩ := Finset.mem_image.mp hmem
-    exact hf (sub i)
-      ((congrArg H5Query.label hi).trans (congrArg f (congrArg H5Query.gate hi).symm))
-  have hnotMem₀ := hnotMem (f := L0) fun e => (hcand_ne e).1
-  have hnotMem₁ := hnotMem (f := fun e => L0 e + uPrefix) fun e => (hcand_ne e).2
-  have hnotMemAct (e : Fin nMult) :
+  have hnot₀ (e : Fin nMult) : (⟨iv, e, L0 e⟩ : H5Query IV nMult lam) ∉ I :=
+    not_mem_gateQueryEmbedding_image iv sub candFun L0 (fun e => (hcand_ne e).1) e
+  have hnot₁ (e : Fin nMult) : (⟨iv, e, L0 e + uPrefix⟩ : H5Query IV nMult lam) ∉ I :=
+    not_mem_gateQueryEmbedding_image iv sub candFun (fun e => L0 e + uPrefix)
+      (fun e => (hcand_ne e).2) e
+  have hnotAct (e : Fin nMult) :
       (⟨iv, e, if active e then L0 e + uPrefix else L0 e⟩ : H5Query IV nMult lam) ∉ I := by
-    cases active e <;> simp [hnotMem₀, hnotMem₁]
+    cases active e <;> simp [hnot₀, hnot₁]
+  -- Phase 2: split `H5` into independent draws outside `I` and on `I`, then apply shift soundness.
   have hbindSplit :
-      ((uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q)))) =
-      (uniformOfFintype ((∀ q : {q // q ∉ I}, Fin nMask → ZMod 2))).bind fun hOut =>
-        (uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
-          let h5 := unsplit (hIn, hOut)
-          let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-          let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-            fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-          ProbComp.eval
-            ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))) := by
+      (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind test =
+        (uniformOfFintype (∀ q : {q // q ∉ I}, Fin nMask → ZMod 2)).bind fun hOut =>
+          (uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
+            test (unsplit (hIn, hOut)) := by
     relabel_uniform ((Equiv.prodComm _ _).trans eSplit.symm)
+  change ((uniformOfFintype _).bind test) true = _
   rw [hbindSplit, PMF.bind_apply]
-  have hconst : ∀ hOut : ∀ q : {q // q ∉ I}, Fin nMask → ZMod 2,
+  have hconst (hOut : ∀ q : {q // q ∉ I}, Fin nMask → ZMod 2) :
       ((uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
-        let h5 := unsplit (hIn, hOut)
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))))
-          true =
-        (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-    intro hOut
+        test (unsplit (hIn, hOut))) true = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
     let base : Fin nMask → Fin kGates → ZMod 2 := fun mask i =>
-      hOut ⟨⟨iv, sub i, L0 (sub i)⟩, hnotMem₀ _⟩ mask +
-      hOut ⟨⟨iv, sub i, L0 (sub i) + uPrefix⟩, hnotMem₁ _⟩ mask +
+      hOut ⟨⟨iv, sub i, L0 (sub i)⟩, hnot₀ _⟩ mask +
+      hOut ⟨⟨iv, sub i, L0 (sub i) + uPrefix⟩, hnot₁ _⟩ mask +
       (F *ᵥ maskInput mask) (sub i) +
       hOut ⟨⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩,
-        hnotMemAct _⟩ mask
-    let eIdx : Fin kGates ≃ I := Equiv.ofBijective
-      (fun i => ⟨emb i, Finset.mem_image_of_mem emb (Finset.mem_univ i)⟩) (by
-        rw [Fintype.bijective_iff_injective_and_card, Fintype.card_coe,
-          Finset.card_image_of_injective _ emb.injective, Finset.card_univ]
-        exact ⟨fun _ _ h => emb.injective (congrArg Subtype.val h), rfl⟩)
-    let eFlip : (∀ q : I, Fin nMask → ZMod 2) ≃ (Fin nMask → Fin kGates → ZMod 2) :=
-      { toFun := fun hIn mask i => base mask i + hIn (eIdx i) mask
-        invFun := fun y q => fun mask => base mask (eIdx.symm q) + y mask (eIdx.symm q)
-        left_inv := fun hIn => funext fun q => funext fun mask => by
-          simp [← add_assoc, CharTwo.add_self_eq_zero]
-        right_inv := fun y => funext fun mask => funext fun i => by
-          simp [← add_assoc, CharTwo.add_self_eq_zero] }
-    have hinner : ∀ hIn : ∀ q : I, Fin nMask → ZMod 2,
-        (let h5 := unsplit (hIn, hOut)
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q)))) =
-          PMF.pure (decide (∀ mask, Hsub *ᵥ eFlip hIn mask = 0)) := by
-      intro hIn
-      dsimp only
-      rw [crtPrefixTest_run, ProbComp.eval_pure]
-      have hcol : ∀ mask i,
-          (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput (unsplit (hIn, hOut))).cmult
-              mask (sub i) +
-            unsplit (hIn, hOut) ⟨iv, sub i,
-              (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-                (unsplit (hIn, hOut))).activeLabel (sub i)⟩ mask +
-            unsplit (hIn, hOut) ⟨(honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-                (unsplit (hIn, hOut))).iv, sub i,
-              candidateLabel (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-                (unsplit (hIn, hOut))) wStar (sub i)⟩ mask =
-            eFlip hIn mask i := by
-        intro mask i
-        have hsubMem : emb i ∈ I := Finset.mem_image_of_mem emb (Finset.mem_univ i)
-        change unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i)⟩ mask +
-            unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i) + uPrefix⟩ mask +
-            (F *ᵥ maskInput mask) (sub i) +
-            unsplit (hIn, hOut) ⟨iv, sub i,
-              if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩ mask +
-            unsplit (hIn, hOut) (emb i) mask = eFlip hIn mask i
-        simp [unsplit, eSplit, eFlip, eIdx, base, hnotMem₀, hnotMem₁, hnotMemAct, hsubMem]
-      simp only [crtPrefixEval, hcol]
-    simp_rw [hinner]
-    rw [← multiMask_parityCheck_uniform_zero_prob hsurj, ← uniformOfFintype_map_equiv eFlip,
-      _root_.PMF.map_comp]
-    rfl
+        hnotAct _⟩ mask
+    refine crtPrefixTest_uniform_shift_prob sub Hsub hsurj
+      (fun hIn => honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput (unsplit (hIn, hOut)))
+      (fun hIn i => unsplit (hIn, hOut)
+        ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩)
+      (fun hIn => unsplit (hIn, hOut)) wStar (fun hIn mask i => hIn (eIdx i) mask)
+      (uniformOfFintype_map_equiv eIn) base fun hIn mask i => ?_
+    have hsubMem : emb i ∈ I := Finset.mem_image_of_mem emb (Finset.mem_univ i)
+    change unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i)⟩ mask +
+        unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i) + uPrefix⟩ mask + (F *ᵥ maskInput mask) (sub i) +
+        unsplit (hIn, hOut) ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩
+          mask + unsplit (hIn, hOut) (emb i) mask = hIn (eIdx i) mask + base mask i
+    rw [add_comm (hIn (eIdx i) mask) (base mask i)]
+    simp [unsplit, eSplit, eIdx, gateQueryEmbeddingEquiv, emb, base, hnot₀, hnot₁, hnotAct, hsubMem]
   simp_rw [hconst]
   rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- Single-guess false-accept bound in the random `uPrefix` and `H5` model: for any `wStar ≠
 wPrefix`, conditioning away the `2⁻¹ ^ lam` collision `wPrefix + uPrefix = wStar` bounds the
 `crtPrefixTest` acceptance probability by `2⁻¹ ^ (nMask * rSub) + 2⁻¹ ^ lam`. -/
-private theorem crtPrefixTest_wrong_guess_le {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult lam nMask kGates rSub : ℕ}
+private theorem crtPrefixTest_wrong_guess_le [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (hsurj : Function.Surjective Hsub.mulVecLin)
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
@@ -585,22 +630,16 @@ private theorem crtPrefixTest_wrong_guess_le {IV : Type} [Fintype IV] [Decidable
     (maskInput : Fin nMask → (Fin lam → ZMod 2)) (hne : wStar ≠ wPrefix) :
     ((uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
       (uniformOfFintype (Fin lam → ZMod 2)).bind fun uPrefix =>
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))))
-      true ≤
+        runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+          (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)) true ≤
       (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ lam := by
   rw [PMF.bind_comm, PMF.bind_apply]
   let badU : Fin lam → ZMod 2 := wPrefix + wStar
   calc (∑' uPrefix : Fin lam → ZMod 2,
         (uniformOfFintype (Fin lam → ZMod 2)) uPrefix *
         ((uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
-          let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-          let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-            fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-          ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run
-            (fun q => pure (h5 q)))) true)
+          runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+            (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)) true)
       ≤ ∑' uPrefix : Fin lam → ZMod 2,
           (uniformOfFintype (Fin lam → ZMod 2)) uPrefix *
             ((2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + if uPrefix = badU then 1 else 0) := by
@@ -608,9 +647,9 @@ private theorem crtPrefixTest_wrong_guess_le {IV : Type} [Fintype IV] [Decidable
         by_cases hu : uPrefix = badU
         · simp only [hu, ↓reduceIte]
           exact le_add_of_le_right (PMF.coe_le_one _ _)
-        · have hnz : wPrefix + uPrefix + wStar ≠ 0 := fun h0 => hu
-            ((zmod2_vec_add_eq_zero_iff uPrefix badU).mp
-              (by simpa only [badU, ← add_assoc, add_comm uPrefix wPrefix] using h0))
+        · have hnz : wPrefix + uPrefix + wStar ≠ 0 := fun h0 => hu (funext fun i =>
+            CharTwo.add_eq_zero.mp (by
+              simpa [badU, ← add_assoc, add_comm (uPrefix i) (wPrefix i)] using congrFun h0 i))
           simp [crtPrefixTest_wrong_guess_prob sub Hsub hsurj iv L0 uPrefix wPrefix wStar
             active F maskInput hne hnz, hu]
     _ = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (uniformOfFintype (Fin lam → ZMod 2)) badU := by
@@ -625,12 +664,13 @@ end CRTTables
 
 section UnlinkabilityBreaks
 
+variable {IV Meta : Type} {nMult lam wBal wRand nMask kGates rSub : ℕ}
+
 /-- The Issue-to-Spend prefix-leakage experiment when `nf` sits in the first `lam` bits of the
 issuance witness: two distinct nullifiers `nf₀ ≠ nf₁` are issued using random `u₀, u₁` and `H5`;
 then `nf_b` (`nf₀` when `b = false`, `nf₁` when `b = true`) is revealed to the adversary together
 with both issuance CRT tables and verifier active-label hashes. -/
-noncomputable def crtIssueSpendGame {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult lam nMask kGates : ℕ}
+noncomputable def crtIssueSpendGame [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (iv₀ iv₁ : IV)
     (L0₀ L0₁ : Fin nMult → (Fin lam → ZMod 2))
     (active₀ active₁ : Fin nMult → Bool)
@@ -646,16 +686,14 @@ noncomputable def crtIssueSpendGame {IV : Type} [Fintype IV] [DecidableEq IV]
       (uniformOfFintype (Fin lam → ZMod 2)).bind fun u₁ =>
         let tbl₀ := honestCRTMaskTable iv₀ L0₀ u₀ nf₀ active₀ F maskInput₀ h5
         let tbl₁ := honestCRTMaskTable iv₁ L0₁ u₁ nf₁ active₁ F maskInput₁ h5
-        let hAct₀ : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv₀, sub i, tbl₀.activeLabel (sub i)⟩
-        let hAct₁ : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv₁, sub i, tbl₁.activeLabel (sub i)⟩
         ProbComp.eval
-          ((A tbl₀ hAct₀ tbl₁ hAct₁ (if b then nf₁ else nf₀)).run fun q => pure (h5 q))
+          ((A tbl₀ (fun i => h5 ⟨iv₀, sub i, tbl₀.activeLabel (sub i)⟩)
+              tbl₁ (fun i => h5 ⟨iv₁, sub i, tbl₁.activeLabel (sub i)⟩)
+              (if b then nf₁ else nf₀)).run fun q => pure (h5 q))
 
 /-- The `kGates`-query Issue-to-Spend distinguisher testing the revealed spend nullifier `nf`
 against client `0`'s issuance CRT table `tbl₀`. -/
-def crtIssueSpendAdversary {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+def crtIssueSpendAdversary
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2)) :
     CRTMaskTable IV nMult lam nMask → (Fin kGates → Fin nMask → ZMod 2) →
     CRTMaskTable IV nMult lam nMask → (Fin kGates → Fin nMask → ZMod 2) →
@@ -663,7 +701,7 @@ def crtIssueSpendAdversary {IV : Type} {nMult lam nMask kGates rSub : ℕ}
   fun tbl₀ hAct₀ _ _ nf => crtPrefixTest sub Hsub tbl₀ hAct₀ nf
 
 /-- `crtIssueSpendAdversary` makes at most `kGates` queries to `H5`. -/
-theorem crtIssueSpendAdversary_isQueryBounded {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+theorem crtIssueSpendAdversary_isQueryBounded
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl₀ : CRTMaskTable IV nMult lam nMask) (hAct₀ : Fin kGates → Fin nMask → ZMod 2)
     (tbl₁ : CRTMaskTable IV nMult lam nMask) (hAct₁ : Fin kGates → Fin nMask → ZMod 2)
@@ -675,8 +713,7 @@ theorem crtIssueSpendAdversary_isQueryBounded {IV : Type} {nMult lam nMask kGate
 with surjective `Hsub.mulVecLin`, `crtIssueSpendAdversary` accepts `b = false` with probability `1`
 and accepts `b = true` with probability at most `(2⁻¹) ^ (nMask * rSub) + (2⁻¹) ^ lam`, achieving
 two-world advantage at least `1 - ((2⁻¹) ^ (nMask * rSub) + (2⁻¹) ^ lam)`. -/
-theorem crtIssueSpendAdversary_advantage_ge {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult lam nMask kGates rSub : ℕ}
+theorem crtIssueSpendAdversary_advantage_ge [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (hHF : Hsub * F.submatrix sub id = 0)
@@ -685,14 +722,18 @@ theorem crtIssueSpendAdversary_advantage_ge {IV : Type} [Fintype IV] [DecidableE
     (active₀ active₁ : Fin nMult → Bool)
     (maskInput₀ maskInput₁ : Fin nMask → (Fin lam → ZMod 2))
     {nf₀ nf₁ : Fin lam → ZMod 2} (hne : nf₁ ≠ nf₀) :
-    let g := crtIssueSpendGame sub iv₀ iv₁ L0₀ L0₁ active₀ active₁ F maskInput₀ maskInput₁
-      nf₀ nf₁ (crtIssueSpendAdversary sub Hsub)
     1 - ((2 : ℝ)⁻¹ ^ (nMask * rSub) + (2 : ℝ)⁻¹ ^ lam) ≤
-      (Game.advantage (g false) (g true) : ℝ) := by
-  intro g
+      (Game.advantage
+        (crtIssueSpendGame sub iv₀ iv₁ L0₀ L0₁ active₀ active₁ F maskInput₀ maskInput₁
+          nf₀ nf₁ (crtIssueSpendAdversary sub Hsub) false)
+        (crtIssueSpendGame sub iv₀ iv₁ L0₀ L0₁ active₀ active₁ F maskInput₀ maskInput₁
+          nf₀ nf₁ (crtIssueSpendAdversary sub Hsub) true) : ℝ) := by
+  let g := crtIssueSpendGame sub iv₀ iv₁ L0₀ L0₁ active₀ active₁ F maskInput₀ maskInput₁
+    nf₀ nf₁ (crtIssueSpendAdversary sub Hsub)
   have hfalse_succ : Game.succProbability (g false) = 1 := by
     have hstep (h5 u₀) :=
       crtPrefixTest_honest_true sub Hsub F hHF iv₀ L0₀ u₀ nf₀ active₀ maskInput₀ h5
+    dsimp only [runOnHonestCRTTable] at hstep
     simp [g, crtIssueSpendGame, crtIssueSpendAdversary, hstep, PMF.bind_const, Game.succProbability]
   have htrue_le : (g true true) ≤ (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ lam := by
     simp only [g, crtIssueSpendGame, crtIssueSpendAdversary, ↓reduceIte, PMF.bind_const]
@@ -706,20 +747,20 @@ theorem crtIssueSpendAdversary_advantage_ge {IV : Type} [Fintype IV] [DecidableE
 
 /-- Pack a `wBal`-bit balance prefix `tBits` and a `wRand`-bit randomness slice `rBits` into
 `(wBal + wRand)` CRT witness prefix bits. -/
-def packBalancePrefix {wBal wRand : ℕ}
+def packBalancePrefix
     (tBits : Fin wBal → ZMod 2) (rBits : Fin wRand → ZMod 2) :
     Fin (wBal + wRand) → ZMod 2 :=
   Fin.append tBits rBits
 
 /-- Left-injectivity of `packBalancePrefix`: equal encodings imply `t₀ = t₁`. -/
-theorem packBalancePrefix_inj_left {wBal wRand : ℕ}
+theorem packBalancePrefix_inj_left
     {t₀ t₁ : Fin wBal → ZMod 2} {r₀ r₁ : Fin wRand → ZMod 2}
     (h : packBalancePrefix t₀ r₀ = packBalancePrefix t₁ r₁) : t₀ = t₁ := by
   funext i
   simpa [packBalancePrefix, Fin.append_left] using congrFun h (Fin.castAdd wRand i)
 
 /-- Exhaustive Spend-prefix parity test across a list of `lam`-bit prefix guesses `guesses`. -/
-def crtSpendPrefixTest {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+def crtSpendPrefixTest
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2) :
     List (Fin lam → ZMod 2) → ProbOracleComp (H5Spec IV nMult lam nMask) Bool
@@ -729,7 +770,7 @@ def crtSpendPrefixTest {IV : Type} {nMult lam nMask kGates rSub : ℕ}
       if hit then pure true else crtSpendPrefixTest sub Hsub tbl hActive ws
 
 /-- `crtSpendPrefixTest` issues at most `guesses.length * kGates` `H5` queries. -/
-theorem crtSpendPrefixTest_isQueryBounded {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+theorem crtSpendPrefixTest_isQueryBounded
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2)
     (guesses : List (Fin lam → ZMod 2)) :
@@ -746,7 +787,7 @@ theorem crtSpendPrefixTest_isQueryBounded {IV : Type} {nMult lam nMask kGates rS
       · exact (OracleComp.IsCostBounded.pure true 0).mono (Nat.zero_le _)
 
 /-- Deterministic execution of `crtSpendPrefixTest` returns `guesses.any (crtPrefixEval ...)`. -/
-theorem crtSpendPrefixTest_run {IV : Type} {nMult lam nMask kGates rSub : ℕ}
+theorem crtSpendPrefixTest_run
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (tbl : CRTMaskTable IV nMult lam nMask) (hActive : Fin kGates → Fin nMask → ZMod 2)
     (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) (guesses : List (Fin lam → ZMod 2)) :
@@ -773,7 +814,7 @@ noncomputable def balancePrefixGuesses (wBal wRand : ℕ) (tStar : Fin wBal → 
   simp [balancePrefixGuesses]
 
 /-- Every `packBalancePrefix tStar r` is listed in `balancePrefixGuesses wBal wRand tStar`. -/
-theorem mem_balancePrefixGuesses {wBal wRand : ℕ} (tStar : Fin wBal → ZMod 2)
+theorem mem_balancePrefixGuesses (tStar : Fin wBal → ZMod 2)
     (r : Fin wRand → ZMod 2) :
     packBalancePrefix tStar r ∈ balancePrefixGuesses wBal wRand tStar := by
   simp only [balancePrefixGuesses, List.mem_map, List.mem_finRange, true_and]
@@ -781,7 +822,7 @@ theorem mem_balancePrefixGuesses {wBal wRand : ℕ} (tStar : Fin wBal → ZMod 2
 
 /-- Candidates in `balancePrefixGuesses wBal wRand tStar` are disjoint from
 `packBalancePrefix tReal rReal` whenever `tStar ≠ tReal`. -/
-theorem mem_balancePrefixGuesses_ne {wBal wRand : ℕ} {tStar tReal : Fin wBal → ZMod 2}
+theorem mem_balancePrefixGuesses_ne {tStar tReal : Fin wBal → ZMod 2}
     (hne : tStar ≠ tReal) (rReal : Fin wRand → ZMod 2) :
     ∀ w ∈ balancePrefixGuesses wBal wRand tStar, w ≠ packBalancePrefix tReal rReal := by
   intro w hw heq
@@ -791,7 +832,7 @@ theorem mem_balancePrefixGuesses_ne {wBal wRand : ℕ} {tStar tReal : Fin wBal �
 
 /-- When `tStar = tReal`, `crtSpendPrefixTest` over `balancePrefixGuesses` succeeds with probability
 `1` in at most `2 ^ wRand * kGates` queries. -/
-theorem crtSpendPrefixTest_correct {IV : Type} {nMult wBal wRand nMask kGates rSub : ℕ}
+theorem crtSpendPrefixTest_correct
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (F : Matrix (Fin nMult) (Fin (wBal + wRand)) (ZMod 2))
     (hHF : Hsub * F.submatrix sub id = 0)
@@ -800,28 +841,26 @@ theorem crtSpendPrefixTest_correct {IV : Type} {nMult wBal wRand nMask kGates rS
     (rReal : Fin wRand → ZMod 2) (active : Fin nMult → Bool)
     (maskInput : Fin nMask → (Fin (wBal + wRand) → ZMod 2))
     (h5 : H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2) :
-    let wPrefix := packBalancePrefix tReal rReal
-    let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-    let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-      fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-    ProbComp.eval ((crtSpendPrefixTest sub Hsub tbl hActive
-      (balancePrefixGuesses wBal wRand tReal)).run (fun q => pure (h5 q))) = PMF.pure true := by
-  intro wPrefix tbl hActive
+    runOnHonestCRTTable sub iv L0 uPrefix (packBalancePrefix tReal rReal) active F maskInput h5
+        (fun tbl hActive => crtSpendPrefixTest sub Hsub tbl hActive
+          (balancePrefixGuesses wBal wRand tReal)) =
+      PMF.pure true := by
+  dsimp only [runOnHonestCRTTable]
   rw [crtSpendPrefixTest_run, ProbComp.eval_pure]
   congr 1
   rw [List.any_eq_true]
-  refine ⟨wPrefix, mem_balancePrefixGuesses tReal rReal, ?_⟩
-  have h1 := crtPrefixTest_honest_true sub Hsub F hHF iv L0 uPrefix wPrefix active maskInput h5
-  dsimp only at h1
+  refine ⟨packBalancePrefix tReal rReal, mem_balancePrefixGuesses tReal rReal, ?_⟩
+  have h1 := crtPrefixTest_honest_true sub Hsub F hHF iv L0 uPrefix (packBalancePrefix tReal rReal)
+    active maskInput h5
+  dsimp only [runOnHonestCRTTable] at h1
   rw [crtPrefixTest_run, ProbComp.eval_pure] at h1
-  simpa [wPrefix, tbl, hActive] using congrArg (· true) h1
+  simpa using congrArg (· true) h1
 
 /-- When `tReal` differs from every balance candidate in `guesses`, a `crtSpendPrefixTest` scan
 false-accepts with probability at most
 `guesses.length * ((2⁻¹) ^ (nMask * rSub) + (2⁻¹) ^ (wBal + wRand))` in the random `uPrefix` +
 `H5` model. -/
-theorem crtSpendPrefixTest_wrong_t_le {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult wBal wRand nMask kGates rSub : ℕ}
+theorem crtSpendPrefixTest_wrong_t_le [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (hsurj : Function.Surjective Hsub.mulVecLin)
     (iv : IV) (L0 : Fin nMult → (Fin (wBal + wRand) → ZMod 2))
@@ -832,55 +871,40 @@ theorem crtSpendPrefixTest_wrong_t_le {IV : Type} [Fintype IV] [DecidableEq IV]
     (hguesses : ∀ w ∈ guesses, w ≠ packBalancePrefix tReal rReal) :
     ((uniformOfFintype (H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2)).bind fun h5 =>
       (uniformOfFintype (Fin (wBal + wRand) → ZMod 2)).bind fun uPrefix =>
-        let wPrefix := packBalancePrefix tReal rReal
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtSpendPrefixTest sub Hsub tbl hActive guesses).run
-          (fun q => pure (h5 q)))) true ≤
+        runOnHonestCRTTable sub iv L0 uPrefix (packBalancePrefix tReal rReal) active F maskInput h5
+          (fun tbl hActive => crtSpendPrefixTest sub Hsub tbl hActive guesses)) true ≤
       (guesses.length : ℝ≥0∞) *
         ((2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ (wBal + wRand)) := by
   let wPrefix := packBalancePrefix tReal rReal
-  let H5T := H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2
-  let UT := Fin (wBal + wRand) → ZMod 2
-  let evalProg (c : H5T → UT → ProbOracleComp (H5Spec IV nMult (wBal + wRand) nMask) Bool) :
-      Game :=
-    (uniformOfFintype H5T).bind fun h5 =>
-      (uniformOfFintype UT).bind fun uPrefix =>
-        ProbComp.eval ((c h5 uPrefix).run (fun q => pure (h5 q)))
-  let tbl (h5 : H5T) (uPrefix : UT) :=
-    honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-  let hAct (h5 : H5T) (uPrefix : UT) : Fin kGates → Fin nMask → ZMod 2 :=
-    fun i => h5 ⟨iv, sub i, (tbl h5 uPrefix).activeLabel (sub i)⟩
-  change evalProg (fun h5 u => crtSpendPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) guesses) true ≤ _
   induction guesses with
   | nil =>
-      simp [evalProg, crtSpendPrefixTest, ProbOracleComp.run_pure, ProbComp.eval_pure]
+      simp [runOnHonestCRTTable, crtSpendPrefixTest, ProbOracleComp.run_pure, ProbComp.eval_pure]
   | cons w ws ih =>
-      have hpt_le (h5 : H5T) (u : UT) :
-          (ProbComp.eval ((crtSpendPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) (w :: ws)).run
-            (fun q => pure (h5 q)))) true ≤
-          (ProbComp.eval ((crtPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) w).run
-            (fun q => pure (h5 q)))) true +
-          (ProbComp.eval ((crtSpendPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) ws).run
-            (fun q => pure (h5 q)))) true := by
-        simp only [crtSpendPrefixTest_run, crtPrefixTest_run, ProbComp.eval_pure, List.any_cons,
-          PMF.pure_apply]
-        cases crtPrefixEval sub Hsub _ _ h5 w <;> cases List.any ws _ <;> simp
+      -- Union-bound head guess `w` and tail `ws` inside the `(h5, uPrefix)` draws.
       have hterm_le :
-          evalProg (fun h5 u => crtSpendPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) (w :: ws))
-            true ≤
-          evalProg (fun h5 u => crtPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) w) true +
-          evalProg (fun h5 u => crtSpendPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) ws) true := by
-        simp only [evalProg, PMF.bind_apply]
+          ((uniformOfFintype (H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2)).bind fun h5 =>
+            (uniformOfFintype (Fin (wBal + wRand) → ZMod 2)).bind fun uPrefix =>
+              runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+                (fun tbl hAct => crtSpendPrefixTest sub Hsub tbl hAct (w :: ws))) true ≤
+          ((uniformOfFintype (H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2)).bind fun h5 =>
+            (uniformOfFintype (Fin (wBal + wRand) → ZMod 2)).bind fun uPrefix =>
+              runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+                (fun tbl hAct => crtPrefixTest sub Hsub tbl hAct w)) true +
+          ((uniformOfFintype (H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2)).bind fun h5 =>
+            (uniformOfFintype (Fin (wBal + wRand) → ZMod 2)).bind fun uPrefix =>
+              runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+                (fun tbl hAct => crtSpendPrefixTest sub Hsub tbl hAct ws)) true := by
+        simp only [PMF.bind_apply]
         rw [← tsum_add]
         refine tsum_le_tsum fun h5 => ?_
         rw [← mul_add, ← tsum_add]
         refine mul_le_mul_of_nonneg_left (tsum_le_tsum fun u => ?_) zero_le
         rw [← mul_add]
-        exact mul_le_mul_of_nonneg_left (hpt_le h5 u) zero_le
-      calc evalProg (fun h5 u => crtSpendPrefixTest sub Hsub (tbl h5 u) (hAct h5 u) (w :: ws)) true
-          ≤ ((2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ (wBal + wRand)) +
+        refine mul_le_mul_of_nonneg_left ?_ zero_le
+        simp only [runOnHonestCRTTable, crtSpendPrefixTest_run, crtPrefixTest_run,
+          ProbComp.eval_pure, List.any_cons, PMF.pure_apply]
+        cases crtPrefixEval sub Hsub _ _ h5 w <;> cases List.any ws _ <;> simp
+      calc _ ≤ ((2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ (wBal + wRand)) +
               (ws.length : ℝ≥0∞) *
                 ((2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ (wBal + wRand)) :=
             hterm_le.trans (add_le_add
@@ -895,8 +919,7 @@ theorem crtSpendPrefixTest_wrong_t_le {IV : Type} [Fintype IV] [DecidableEq IV]
 leading `wBal` bits of `(t_b, r)` (`wBal + wRand` prefix bits), and the distinguisher receives the
 resulting Spend CRT table and tests `t₀` by enumerating all `2 ^ wRand` trailing randomness
 slices. -/
-noncomputable def crtSpendBalancePrefixGame {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult wBal wRand nMask kGates rSub : ℕ}
+noncomputable def crtSpendBalancePrefixGame [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (iv : IV) (L0 : Fin nMult → (Fin (wBal + wRand) → ZMod 2))
     (active : Fin nMult → Bool) (F : Matrix (Fin nMult) (Fin (wBal + wRand)) (ZMod 2))
@@ -904,18 +927,14 @@ noncomputable def crtSpendBalancePrefixGame {IV : Type} [Fintype IV] [DecidableE
     (t₀ t₁ : Fin wBal → ZMod 2) (rReal : Fin wRand → ZMod 2) (b : Bool) : Game :=
   (uniformOfFintype (H5Query IV nMult (wBal + wRand) → Fin nMask → ZMod 2)).bind fun h5 =>
     (uniformOfFintype (Fin (wBal + wRand) → ZMod 2)).bind fun u =>
-      let wPrefix := packBalancePrefix (if b then t₁ else t₀) rReal
-      let tbl := honestCRTMaskTable iv L0 u wPrefix active F maskInput h5
-      let hAct : Fin kGates → Fin nMask → ZMod 2 :=
-        fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-      ProbComp.eval ((crtSpendPrefixTest sub Hsub tbl hAct
-        (balancePrefixGuesses wBal wRand t₀)).run (fun q => pure (h5 q)))
+      runOnHonestCRTTable sub iv L0 u (packBalancePrefix (if b then t₁ else t₀) rReal) active F
+        maskInput h5 (fun tbl hAct => crtSpendPrefixTest sub Hsub tbl hAct
+          (balancePrefixGuesses wBal wRand t₀))
 
 /-- When `t₀ ≠ t₁`, testing `balancePrefixGuesses wBal wRand t₀` (`2 ^ wRand * kGates` `H5`
 queries) accepts `b = false` with probability `1` and false-accepts `b = true` with probability at
 most `2 ^ wRand * ((2⁻¹) ^ (nMask * rSub) + (2⁻¹) ^ (wBal + wRand))`. -/
-theorem crtSpendBalancePrefix_advantage_ge {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult wBal wRand nMask kGates rSub : ℕ}
+theorem crtSpendBalancePrefix_advantage_ge [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (F : Matrix (Fin nMult) (Fin (wBal + wRand)) (ZMod 2))
     (hHF : Hsub * F.submatrix sub id = 0)
@@ -924,10 +943,11 @@ theorem crtSpendBalancePrefix_advantage_ge {IV : Type} [Fintype IV] [DecidableEq
     (active : Fin nMult → Bool)
     (maskInput : Fin nMask → (Fin (wBal + wRand) → ZMod 2))
     {t₀ t₁ : Fin wBal → ZMod 2} (hne : t₀ ≠ t₁) (rReal : Fin wRand → ZMod 2) :
-    let g := crtSpendBalancePrefixGame sub Hsub iv L0 active F maskInput t₀ t₁ rReal
     1 - (2 : ℝ) ^ wRand * ((2 : ℝ)⁻¹ ^ (nMask * rSub) + (2 : ℝ)⁻¹ ^ (wBal + wRand)) ≤
-      (Game.advantage (g false) (g true) : ℝ) := by
-  intro g
+      (Game.advantage
+        (crtSpendBalancePrefixGame sub Hsub iv L0 active F maskInput t₀ t₁ rReal false)
+        (crtSpendBalancePrefixGame sub Hsub iv L0 active F maskInput t₀ t₁ rReal true) : ℝ) := by
+  let g := crtSpendBalancePrefixGame sub Hsub iv L0 active F maskInput t₀ t₁ rReal
   have hfalse_succ : Game.succProbability (g false) = 1 := by
     have h1 (h5 u) :=
       crtSpendPrefixTest_correct sub Hsub F hHF iv L0 u t₀ rReal active maskInput h5
@@ -951,7 +971,7 @@ CRT mask offset, placing fresh uniform opening `r` at
 bytes `0..lam` and `H5` unqueried on complementary labels): given public `L0` and `active`, the
 uniform opening `r`, uniform VOLE secret `u`, and uniform `H5` mask padding `hXor` produce
 `dPrefix := r + u` and `cmult` shifted by `F *ᵥ maskInput metaData`. -/
-noncomputable def rFirstCRTMaskView {IV Meta : Type} {nMult lam nMask : ℕ}
+noncomputable def rFirstCRTMaskView
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2)) (active : Fin nMult → Bool)
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (maskInput : Meta → Fin nMask → (Fin lam → ZMod 2))
@@ -968,7 +988,7 @@ noncomputable def rFirstCRTMaskView {IV Meta : Type} {nMult lam nMask : ℕ}
 /-- Idealized decoupled CRT table distribution (`G8.5`, this library's intermediate hop between
 FAEST v3.0 Theorem 10.42's `G8` and `G9` in [BaumEtAl2026FAEST]) with uniform `dPrefix` and
 `cmult`, independent of the witness opening `r`. -/
-noncomputable def rFirstDecoupledView {IV : Type} {nMult lam nMask : ℕ}
+noncomputable def rFirstDecoupledView
     (iv : IV) (activeLabel : Fin nMult → (Fin lam → ZMod 2)) :
     PMF (CRTMaskTable IV nMult lam nMask) := do
   let d ← uniformOfFintype (Fin lam → ZMod 2)
@@ -979,7 +999,7 @@ noncomputable def rFirstDecoupledView {IV : Type} {nMult lam nMask : ℕ}
 `r` is placed first, both `r ↦ r + u` and `hXor ↦ hXor + F *ᵥ maskInput metaData` are uniform
 bijections, so `rFirstCRTMaskView` equals `(uniformOfFintype _).bind (fun u => rFirstDecoupledView
 ...)`, completely decoupling `(dPrefix, cmult)` from `u` and `metaData`. -/
-theorem rFirstCRTMaskView_eq_decoupled {IV Meta : Type} {nMult lam nMask : ℕ}
+theorem rFirstCRTMaskView_eq_decoupled
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2)) (active : Fin nMult → Bool)
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (maskInput : Meta → Fin nMask → (Fin lam → ZMod 2))
@@ -993,7 +1013,7 @@ theorem rFirstCRTMaskView_eq_decoupled {IV Meta : Type} {nMult lam nMask : ℕ}
 
 /-- Corollary: `rFirstCRTMaskView` is identically distributed across arbitrary semantic metadata
 `meta₀` and `meta₁` once `r` is placed first and `H5` answers are unqueried. -/
-theorem rFirstCRTMaskView_eq {IV Meta : Type} {nMult lam nMask : ℕ}
+theorem rFirstCRTMaskView_eq
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2)) (active : Fin nMult → Bool)
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (maskInput : Meta → Fin nMask → (Fin lam → ZMod 2))
@@ -1002,11 +1022,37 @@ theorem rFirstCRTMaskView_eq {IV Meta : Type} {nMult lam nMask : ℕ}
       rFirstCRTMaskView iv L0 active F maskInput meta₁ := by
   rw [rFirstCRTMaskView_eq_decoupled, rFirstCRTMaskView_eq_decoupled]
 
+/-- Real CRT experiment for a witness-knowing distinguisher supplied with `r`: runs
+`crtPrefixTest` on `w* = r` against an honest CRT mask table under uniform `H5`. -/
+@[expose] noncomputable def witnessKnowingRealGame [Fintype IV] [DecidableEq IV]
+    (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
+    (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
+    (uPrefix r : Fin lam → ZMod 2) (active : Fin nMult → Bool)
+    (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
+    (maskInput : Fin nMask → (Fin lam → ZMod 2)) : Game :=
+  (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
+    runOnHonestCRTTable sub iv L0 uPrefix r active F maskInput h5
+      (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive r)
+
+/-- Simulated CRT experiment for a witness-knowing distinguisher supplied with `r`: draws uniform
+`(cmultSim, dSim)` independently of `H5` and runs `crtPrefixTest` on `w* = r`. -/
+@[expose] noncomputable def witnessKnowingSimGame [Fintype IV] [DecidableEq IV]
+    (nMask : ℕ) (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
+    (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
+    (uPrefix r : Fin lam → ZMod 2) (active : Fin nMult → Bool) : Game :=
+  (uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
+    (uniformOfFintype (Fin lam → ZMod 2)).bind fun dSim =>
+      (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
+        let actL : Fin nMult → Fin lam → ZMod 2 :=
+          fun e => if active e then L0 e + uPrefix else L0 e
+        let tbl : CRTMaskTable IV nMult lam nMask := ⟨iv, actL, dSim, cmultSim⟩
+        ProbComp.eval ((crtPrefixTest sub Hsub tbl
+          (fun i => h5 ⟨iv, sub i, actL (sub i)⟩) r).run fun q => pure (h5 q))
+
 /-- Even when `r` is placed first, a **witness-knowing** ZK distinguisher (supplied with `r`) runs
 `crtPrefixTest` on `w* = r` and distinguishes real `honestCRTMaskTable` tables from uniform
 `cmult` simulations with probability `1` vs `2⁻¹ ^ (nMask * rSub)` (`advantage = 1 - ...`). -/
-theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult lam nMask kGates rSub : ℕ}
+theorem rFirst_breaks_witnessKnowingZK [Fintype IV] [DecidableEq IV]
     (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
     (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
     (hHF : Hsub * F.submatrix sub id = 0)
@@ -1014,94 +1060,55 @@ theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
     (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
     (uPrefix r : Fin lam → ZMod 2) (active : Fin nMult → Bool)
     (maskInput : Fin nMask → (Fin lam → ZMod 2)) :
-    let gReal : Game :=
-      (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
-        let tbl := honestCRTMaskTable iv L0 uPrefix r active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive r).run (fun q => pure (h5 q)))
-    let gSim : Game :=
-      (uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
-        (uniformOfFintype (Fin lam → ZMod 2)).bind fun dSim =>
-          (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
-            let actL : Fin nMult → Fin lam → ZMod 2 :=
-              fun e => if active e then L0 e + uPrefix else L0 e
-            let tbl : CRTMaskTable IV nMult lam nMask := ⟨iv, actL, dSim, cmultSim⟩
-            let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-              fun i => h5 ⟨iv, sub i, actL (sub i)⟩
-            ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive r).run (fun q => pure (h5 q)))
-    1 - (2 : ℝ)⁻¹ ^ (nMask * rSub) ≤ (Game.advantage gReal gSim : ℝ) := by
-  intro gReal gSim
-  have hreal_succ : Game.succProbability gReal = 1 := by
+    1 - (2 : ℝ)⁻¹ ^ (nMask * rSub) ≤
+      (Game.advantage
+        (witnessKnowingRealGame sub Hsub iv L0 uPrefix r active F maskInput)
+        (witnessKnowingSimGame nMask sub Hsub iv L0 uPrefix r active) : ℝ) := by
+  have hreal_succ :
+      Game.succProbability (witnessKnowingRealGame sub Hsub iv L0 uPrefix r active F maskInput) =
+        1 := by
     have h1 (h5) := crtPrefixTest_honest_true sub Hsub F hHF iv L0 uPrefix r active maskInput h5
-    simp [gReal, h1, PMF.bind_const, Game.succProbability]
-  -- Under `gSim`, `cmultSim` is uniform and independent of `(hActive, h5 at L*)`.
-  have hsim_val : gSim true ≤ (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-    have hinner : ∀ (dSim : Fin lam → ZMod 2)
-        (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2),
+    simp [witnessKnowingRealGame, h1, PMF.bind_const, Game.succProbability]
+  -- Under `witnessKnowingSimGame`, `cmultSim` is uniform and independent of `(hAct, h5 at L*)`.
+  have hsim_val :
+      witnessKnowingSimGame nMask sub Hsub iv L0 uPrefix r active true =
+        (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
+    let actL : Fin nMult → Fin lam → ZMod 2 := fun e => if active e then L0 e + uPrefix else L0 e
+    have hinner (dSim : Fin lam → ZMod 2)
+        (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) :
         ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
-          let actL : Fin nMult → Fin lam → ZMod 2 :=
-            fun e => if active e then L0 e + uPrefix else L0 e
-          let tbl : CRTMaskTable IV nMult lam nMask := ⟨iv, actL, dSim, cmultSim⟩
-          let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-            fun i => h5 ⟨iv, sub i, actL (sub i)⟩
-          ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive r).run (fun q => pure (h5 q))))
+          ProbComp.eval ((crtPrefixTest sub Hsub ⟨iv, actL, dSim, cmultSim⟩
+            (fun i => h5 ⟨iv, sub i, actL (sub i)⟩) r).run fun q => pure (h5 q)))
             true = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-      intro dSim h5
-      let actL : Fin nMult → Fin lam → ZMod 2 :=
-        fun e => if active e then L0 e + uPrefix else L0 e
-      let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-        fun i => h5 ⟨iv, sub i, actL (sub i)⟩
+      let hAct : Fin kGates → Fin nMask → ZMod 2 := fun i => h5 ⟨iv, sub i, actL (sub i)⟩
       let base : Fin nMask → Fin kGates → ZMod 2 := fun mask i =>
-        hActive i mask + h5 ⟨iv, sub i, actL (sub i) + dSim + r⟩ mask
-      have hres : ∀ cmultSim : Fin nMask → Fin nMult → ZMod 2,
-          ProbComp.eval ((crtPrefixTest sub Hsub ⟨iv, actL, dSim, cmultSim⟩ hActive r).run
-            (fun q => pure (h5 q))) =
-          PMF.pure
-            (decide (∀ mask, Hsub *ᵥ (fun i => cmultSim mask (sub i) + base mask i) = 0)) := by
-        intro cmultSim
-        rw [crtPrefixTest_run, ProbComp.eval_pure]
-        have hcol : ∀ mask i,
-            cmultSim mask (sub i) + hActive i mask +
-              h5 ⟨iv, sub i, candidateLabel ⟨iv, actL, dSim, cmultSim⟩ r (sub i)⟩ mask =
-              cmultSim mask (sub i) + base mask i := fun mask i => by
+        hAct i mask + h5 ⟨iv, sub i, actL (sub i) + dSim + r⟩ mask
+      have hperm :
+          ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
+            fun cmultSim mask i => cmultSim mask (sub i)) =
+          uniformOfFintype (Fin nMask → Fin kGates → ZMod 2) := by
+        change ((uniformOfFintype _).map
+          (Equiv.piComm _ ∘ (fun f i => f (sub i)) ∘ Equiv.piComm _)) = _
+        rw [← _root_.PMF.map_comp, ← _root_.PMF.map_comp,
+          uniformOfFintype_map_equiv (Equiv.piComm _),
+          uniformOfFintype_pi_map_comp_embedding (α := Fin nMask → ZMod 2) sub,
+          uniformOfFintype_map_equiv (Equiv.piComm _)]
+      exact crtPrefixTest_uniform_shift_prob sub Hsub hsurj
+        (fun cmultSim => ⟨iv, actL, dSim, cmultSim⟩) (fun _ => hAct) (fun _ => h5) r
+        (fun cmultSim mask i => cmultSim mask (sub i)) hperm base fun cmultSim mask i => by
           simp only [candidateLabel, actL, base, add_assoc]
-        simp only [crtPrefixEval, hcol]
-      dsimp only [actL, hActive] at hres ⊢
-      simp_rw [hres]
-      have hmap :
-          ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
-            PMF.pure
-              (decide (∀ mask, Hsub *ᵥ (fun i => cmultSim mask (sub i) + base mask i) = 0))) =
-          ((uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
-            fun y => decide (∀ mask, Hsub *ᵥ y mask = 0)) := by
-        -- Restrict each `cmultSim mask` to `sub` via `uniformOfFintype_pi_map_comp_embedding`.
-        have hperm :
-            ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
-              fun cmultSim mask i => cmultSim mask (sub i)) =
-            uniformOfFintype (Fin nMask → Fin kGates → ZMod 2) := by
-          change ((uniformOfFintype _).map
-            (Equiv.piComm _ ∘ (fun f i => f (sub i)) ∘ Equiv.piComm _)) = _
-          rw [← _root_.PMF.map_comp, ← _root_.PMF.map_comp,
-            uniformOfFintype_map_equiv (Equiv.piComm _),
-            uniformOfFintype_pi_map_comp_embedding (α := Fin nMask → ZMod 2) sub,
-            uniformOfFintype_map_equiv (Equiv.piComm _)]
-        change ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
-            ((fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) ∘
-              fun cmultSim mask i => cmultSim mask (sub i))) = _
-        rw [← _root_.PMF.map_comp, hperm]
-        relabel_uniform (Equiv.addRight base)
-      rw [hmap, multiMask_parityCheck_uniform_zero_prob hsurj]
-    dsimp only [gSim]
+    dsimp only [witnessKnowingSimGame]
+    dsimp only [actL] at hinner
     rw [PMF.bind_comm]
     simp only [PMF.bind_comm (uniformOfFintype (Fin nMask → Fin nMult → ZMod 2))]
     rw [PMF.bind_apply]
     simp_rw [PMF.bind_apply (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)),
       hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    exact le_rfl
-  have hsim_succR : (Game.succProbability gSim : ℝ) ≤ (2 : ℝ)⁻¹ ^ (nMask * rSub) := by
+  have hsim_succR :
+      (Game.succProbability (witnessKnowingSimGame nMask sub Hsub iv L0 uPrefix r active) : ℝ) ≤
+        (2 : ℝ)⁻¹ ^ (nMask * rSub) := by
     rw [Game.coe_succProbability]
-    ennreal_to_real using hsim_val
+    ennreal_to_real using hsim_val.le
   rw [Game.coe_advantage, hreal_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 

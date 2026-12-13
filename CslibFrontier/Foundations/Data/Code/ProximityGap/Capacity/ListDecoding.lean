@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.GuruswamiSudanHasseJet
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
 public import Mathlib.Analysis.Real.Sqrt
 
+import CslibFrontier.Foundations.Algebra.LargeChar
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWronskian
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
@@ -20,7 +21,6 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -401,24 +401,6 @@ private theorem eval_descPoly_natCast (j n : ℕ) :
     · rw [Nat.cast_mul, Nat.cast_sub hjn]; ring
     · simp [Nat.descFactorial_eq_zero_iff_lt.2 (by omega : n < j)]
 
-/-- Injectivity of `Nat.cast : Fin k → F` when `ringChar F = 0 ∨ k ≤ ringChar F`. -/
-private theorem natCast_fin_injective {k : ℕ} (hchar : ringChar F = 0 ∨ k ≤ ringChar F) :
-    Function.Injective fun a : Fin k => ((a : ℕ) : F) := fun a b heq => by
-  wlog hle : (a : ℕ) ≤ (b : ℕ) generalizing a b
-  · exact (this b a heq.symm (by omega)).symm
-  dsimp only at heq
-  have hsub : (((b : ℕ) - (a : ℕ) : ℕ) : F) = 0 := by
-    rw [Nat.cast_sub hle, heq, sub_self]
-  rcases hchar with hc0 | hck
-  · have : CharP F 0 := ringChar.of_eq hc0
-    have : CharZero F := CharP.charP_to_charZero F
-    exact Fin.ext (by have := Nat.cast_eq_zero.1 hsub; omega)
-  · have : CharP F (ringChar F) := ringChar.charP F
-    have hdvd := (CharP.cast_eq_zero_iff F (ringChar F) _).1 hsub
-    rcases Nat.eq_zero_or_pos ((b : ℕ) - (a : ℕ)) with hz | hpos
-    · exact Fin.ext (by omega)
-    · have := Nat.le_of_dvd hpos hdvd; have := b.isLt; omega
-
 /-- Helper: extracting the top coefficient of `∑ j, A j * v^{[j]}` for monic `v` of degree `d`. -/
 private theorem hasse_op_top_coeff {r D_X d : ℕ} (A : Fin r → degreeLT F D_X)
     {M : ℤ} (hM : ∀ j : Fin r, (A j).val ≠ 0 → ((A j).val.natDegree : ℤ) - (j : ℕ) ≤ M)
@@ -481,29 +463,6 @@ private theorem descPoly_comb_ne_zero {r : ℕ} (lam : Fin r → F)
       simp [hl0]
   · intro h; exact absurd (mem_univ _) h
 
-/-- Factorial nonvanishing in `F` for `j < k` when `ringChar F = 0 ∨ k ≤ ringChar F`. -/
-private theorem factorial_cast_ne_zero_of_char {k j : ℕ}
-    (hchar : ringChar F = 0 ∨ k ≤ ringChar F) (hjk : j < k) :
-    ((j.factorial : ℕ) : F) ≠ 0 := by
-  rcases hchar with hc0 | hck
-  · have : CharP F 0 := ringChar.of_eq hc0
-    have : CharZero F := CharP.charP_to_charZero F
-    exact Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-  · have : CharP F (ringChar F) := ringChar.charP F
-    have hp : Nat.Prime (ringChar F) := (CharP.char_is_prime_or_zero F _).resolve_right (by omega)
-    have hpP : Prime (ringChar F) := Nat.prime_iff.1 hp
-    have hdvd_le : ∀ {n : ℕ}, ringChar F ∣ n.factorial → ringChar F ≤ n := by
-      intro n; induction n with
-      | zero => intro hd; have := Nat.le_of_dvd one_pos hd; have := hp.two_le; omega
-      | succ m ih =>
-        intro hd; rw [Nat.factorial_succ] at hd
-        rcases hpP.dvd_or_dvd hd with h1 | h2
-        · exact Nat.le_of_dvd (Nat.succ_pos m) h1
-        · exact (ih h2).trans (Nat.le_succ m)
-    intro h0
-    have hle := hdvd_le ((CharP.cast_eq_zero_iff F (ringChar F) _).1 h0)
-    omega
-
 /-- Kernel dimension bound `≤ r - 1` for `multHasseOp A` when `char = 0 ∨ k ≤ char`. -/
 private theorem mult_hasse_op_finrank_ker_le {k D_X r : ℕ}
     (hchar : ringChar F = 0 ∨ k ≤ ringChar F)
@@ -514,8 +473,9 @@ private theorem mult_hasse_op_finrank_ker_le {k D_X r : ℕ}
   by_cases hkr : k ≤ r - 1
   · exact (Submodule.finrank_le _).trans <| by
       rw [(degreeLTEquiv F k).finrank_eq, Module.finrank_fin_fun]; exact hkr
+  have hchar' : CharZeroOrGt F (k - 1) := hchar.imp id fun h => by omega
   have hfac_ne : ∀ j : Fin r, (((j : ℕ).factorial : ℕ) : F) ≠ 0 :=
-    fun j => factorial_cast_ne_zero_of_char hchar (by have := j.isLt; omega)
+    fun j => hchar'.factorial_ne_zero (by have := j.isLt; omega)
   let Wp : Submodule F F[X] := (LinearMap.ker (multHasseOp (k := k) A)).map (degreeLT F k).subtype
   have hWp : Wp ≤ degreeLT F k := by rintro _ ⟨x, _, rfl⟩; exact x.property
   rw [← Submodule.finrank_map_subtype_eq (degreeLT F k) (LinearMap.ker (multHasseOp (k := k) A))]
@@ -546,8 +506,9 @@ private theorem mult_hasse_op_finrank_ker_le {k D_X r : ℕ}
     simp only [lam, ite_eq_left hMj, hto, Polynomial.coeff_natDegree]
     exact Polynomial.leadingCoeff_ne_zero.2 (mem_filter.1 hjM_mem).2⟩
   refine fin_card_le_of_forall_eval_zero (pt := fun i : Fin m => (d i : F))
-    (fun i₁ i₂ heq => hd_mono.injective (congrArg Fin.val
-      (natCast_fin_injective hchar (a₁ := ⟨d i₁, hd_lt i₁⟩) (a₂ := ⟨d i₂, hd_lt i₂⟩) heq)))
+    (fun i₁ i₂ heq => hd_mono.injective
+      (hchar'.natCast_eq_imp_eq (Nat.le_pred_of_lt (hd_lt i₁))
+        (Nat.le_pred_of_lt (hd_lt i₂)) heq))
     hR_ne hR_deg fun i => ?_
   obtain ⟨gi, hgi_ker, hgi_eq⟩ := Submodule.mem_map.1 (hvW i)
   have hkerv : ∑ j : Fin r, (A j).val * Polynomial.hasseDeriv (j : ℕ) (v i) = 0 := by

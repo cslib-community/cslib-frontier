@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSpec
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
-import CslibFrontier.Algorithms.ThreeSum.ChanHe.SelectorBounds
+import CslibFrontier.Algorithms.ThreeSum.ChanHe.Collisions
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame

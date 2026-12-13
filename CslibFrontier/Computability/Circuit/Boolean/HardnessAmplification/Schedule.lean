@@ -354,6 +354,7 @@ theorem isAverageCaseHard_encodedSlice_of {L : Language Bool} {M N σ : ℕ} (hM
   have hb0 : b ≠ 0 := by omega
   have hw0 : 4 * b ≠ 0 := by omega
   -- a circuit of high agreement
+  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos σ)]
   intro g hg
   by_contra hcon
   push Not at hcon

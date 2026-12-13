@@ -22,8 +22,8 @@ same underlying simple graph (`Cslib.RotationMap.toSimpleGraph_edgeEnds`). The e
 `S` of vertices and its complement are the darts from `S` to its complement
 (`Cslib.RotationMap.card_edgeCut_edgeEnds`), so the edge expansion `h(G)` bounds the expansion
 `e(G)` of Ben-Sasson and Wigderson: `h(G) |V| / 3 ≤ e(G)`
-(`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`), and a rotation map of
-positive edge expansion is connected
+(`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`), and a rotation map
+of positive edge expansion is connected
 (`Cslib.RotationMap.connected_toSimpleGraph_of_edgeExpansion_pos`).
 
 ## Main definitions
@@ -38,7 +38,8 @@ positive edge expansion is connected
 * `Cslib.RotationMap.card_edgeCut_edgeEnds`: the edges leaving a set are the darts leaving it.
 * `Cslib.RotationMap.card_incidence_edgeEnds_le`: a vertex has at most `|D|` edges other than
   self-loops.
-* `Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`: `h(G) |V| / 3 ≤ e(G)`.
+* `Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`:
+  if `e(G) ≤ k`, then `h(G) |V| / 3 ≤ k`.
 * `Cslib.RotationMap.connected_toSimpleGraph_of_edgeExpansion_pos`: positive edge expansion makes
   a rotation map connected.
 
@@ -125,24 +126,35 @@ theorem card_incidence_edgeEnds_le (v : V) :
   · exact mem_image.2 ⟨(G.rot p).2, mem_univ _,
       Subtype.ext (by simp only [h, Prod.mk.eta, rot_rot, Sym2.eq_swap])⟩
 
-/-- **Edge expansion bounds the expansion of Ben-Sasson and Wigderson**: `h(G) |V| / 3 ≤ e(G)`. -/
-theorem edgeExpansion_mul_card_div_three_le_minBalancedCut :
-    G.edgeExpansion * Fintype.card V / 3 ≤ Multigraph.minBalancedCut G.edgeEnds := by
+/-- **Edge expansion bounds the expansion of Ben-Sasson and Wigderson**: if `e(G) ≤ k`, then
+`h(G) |V| / 3 ≤ k`. -/
+theorem edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le {k : ℕ}
+    (hk : Multigraph.minBalancedCut G.edgeEnds ≤ k) :
+    G.edgeExpansion * Fintype.card V / 3 ≤ k := by
   rcases subsingleton_or_nontrivial V with hV | hV
   · rw [G.edgeExpansion_eq_zero_of_subsingleton]
     simp
   obtain ⟨S, h₁, h₂, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut G.edgeEnds
     Fintype.one_lt_card
-  rw [← hS, card_edgeCut_edgeEnds]
-  exact G.edgeExpansion_mul_card_div_three_le_card_interedges h₁ h₂
+  have hle : #(Multigraph.edgeCut G.edgeEnds S) ≤ k := ENat.natCast_le_natCast.mp (hS.trans_le hk)
+  refine (G.edgeExpansion_mul_card_div_three_le_card_interedges h₁ h₂).trans ?_
+  rw [← card_edgeCut_edgeEnds]
+  exact_mod_cast hle
+
+omit [DecidableEq D] in
+/-- A rotation map of positive edge expansion has at least two vertices. -/
+theorem two_le_card_of_edgeExpansion_pos (hG : 0 < G.edgeExpansion) : 2 ≤ Fintype.card V :=
+  Fintype.one_lt_card_iff_nontrivial.mpr <|
+    not_subsingleton_iff_nontrivial.mp fun _ => hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
 
 omit [DecidableEq D] in
 /-- A rotation map of positive edge expansion is connected. -/
 theorem connected_toSimpleGraph_of_edgeExpansion_pos (hG : 0 < G.edgeExpansion) :
     G.toSimpleGraph.Connected := by
   classical
-  have : Nontrivial V := not_subsingleton_iff_nontrivial.1 fun _ =>
-    hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
+  have hV : 0 < Fintype.card V :=
+    lt_of_lt_of_le (by decide) (G.two_le_card_of_edgeExpansion_pos hG)
+  have : Nonempty V := Fintype.card_pos_iff.mp hV
   rw [← toSimpleGraph_edgeEnds]
   refine (Multigraph.connected_toSimpleGraph_iff _).2 ⟨inferInstance, fun S hS hSu => ?_⟩
   rw [← card_pos, card_edgeCut_edgeEnds, ← Nat.cast_pos (α := ℝ)]

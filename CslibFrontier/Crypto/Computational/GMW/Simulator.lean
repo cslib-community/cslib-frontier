@@ -95,7 +95,7 @@ open scoped NNReal ENNReal
 /-! ### Step 1: Replacing the verifier's challenge in `runTwoRound` by a random guess -/
 
 private theorem runTwoRound_query_inl {α β : Type} (reply1 reply2 : List Bool → List Bool)
-    (n : ℕ) (k : Fin (n + 1) → WordOracleComp Unit α) (s : TwoRoundState)
+    (n : ℕ) (k : Fin (n + 1) → FunctionOracleComp Unit α) (s : TwoRoundState)
     (f : α × TwoRoundState → β) :
     f <$> runTwoRound reply1 reply2 (OracleComp.query (Sum.inl n) >>= k) s =
       (ProbComp.unifFin n >>= fun u => f <$> runTwoRound reply1 reply2 (k u) s) := by
@@ -103,7 +103,7 @@ private theorem runTwoRound_query_inl {α β : Type} (reply1 reply2 : List Bool 
     OracleComp.sumHandler, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind, map_bind]
 
 private theorem runTwoRound_query_inr {α β : Type} (reply1 reply2 : List Bool → List Bool)
-    (q : Unit × List Bool) (k : List Bool → WordOracleComp Unit α) (s : TwoRoundState)
+    (q : Unit × List Bool) (k : List Bool → FunctionOracleComp Unit α) (s : TwoRoundState)
     (f : α × TwoRoundState → β) :
     f <$> runTwoRound reply1 reply2 (OracleComp.query (Sum.inr q) >>= k) s =
       let step := twoRoundStep reply1 reply2 q.2 s
@@ -113,7 +113,7 @@ private theorem runTwoRound_query_inr {α β : Type} (reply1 reply2 : List Bool 
   rfl
 
 private theorem length_challenge_mem_support_runTwoRound {α : Type}
-    (r1 r2 : List Bool → List Bool) (prog : WordOracleComp Unit α) {s : TwoRoundState}
+    (r1 r2 : List Bool → List Bool) (prog : FunctionOracleComp Unit α) {s : TwoRoundState}
     (hs : s.challenge.length = 3) {p : α × TwoRoundState}
     (hp : p ∈ (ProbComp.eval (runTwoRound r1 r2 prog s)).support) :
     p.2.challenge.length = 3 := by
@@ -142,7 +142,7 @@ private theorem length_challenge_mem_support_runTwoRound {α : Type}
       exact ih _ hstep hp
 
 private theorem runTwoRound_congr_reply1_of_one_le {α : Type} (r1 r1' r2 : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) {s : TwoRoundState} (hs : 1 ≤ s.round) :
+    (prog : FunctionOracleComp Unit α) {s : TwoRoundState} (hs : 1 ≤ s.round) :
     runTwoRound r1 r2 prog s = runTwoRound r1' r2 prog s := by
   induction prog using PFunctor.FreeM.induction generalizing s with
   | pure x => rfl
@@ -173,7 +173,7 @@ private theorem eval_bind_runTwoRound_reply1 {α β : Type} (μ : ProbComp β)
     (f₁ f₂ : β → List Bool → List Bool) (r2 : List Bool → List Bool)
     (hf : ∀ r, ProbComp.eval ((fun b => f₁ b r) <$> μ) =
       ProbComp.eval ((fun b => f₂ b r) <$> μ))
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     ProbComp.eval (μ >>= fun b => runTwoRound (f₁ b) r2 prog .init) =
       ProbComp.eval (μ >>= fun b => runTwoRound (f₂ b) r2 prog .init) := by
   induction prog using PFunctor.FreeM.induction with
@@ -211,7 +211,7 @@ private theorem eval_bind_runTwoRound_reply1 {α β : Type} (μ : ProbComp β)
         (hf q.2)
 
 private theorem eval_runTwoRound_of_two_le {β : Type} (r1 r2 : List Bool → List Bool)
-    (ch_guess : List Bool) (prog : WordOracleComp Unit β) {s : TwoRoundState}
+    (ch_guess : List Bool) (prog : FunctionOracleComp Unit β) {s : TwoRoundState}
     (hs1 : 2 ≤ s.round) (hs2 : (s.challenge == ch_guess) = false) :
     ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 r2 prog s) = PMF.pure none := by
   induction prog using PFunctor.FreeM.induction generalizing s with
@@ -234,7 +234,7 @@ private theorem eval_runTwoRound_of_two_le {β : Type} (r1 r2 : List Bool → Li
       rw [hstep]; exact ih [] hs1 hs2
 
 private theorem eval_runTwoRound_guess {β : Type} (r1 r2 : List Bool → List Bool)
-    (ch_guess : List Bool) (prog : WordOracleComp Unit β) (s : TwoRoundState) :
+    (ch_guess : List Bool) (prog : FunctionOracleComp Unit β) (s : TwoRoundState) :
     ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 r2 prog s) =
     ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 (fun _ => r2 ch_guess) prog s) := by
   induction prog using PFunctor.FreeM.induction generalizing s with
@@ -310,7 +310,7 @@ theorem guessCoin_false_toNNReal : (guessCoin false).toNNReal = 7 / 8 := by
 `prog` against `honestReply1` and `fun _ => honestReply2 ... ch_guess`, and return the verifier's
 output when its challenge equals `ch_guess`. -/
 noncomputable def game0 {β : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (w : List Bool) (prog : WordOracleComp Unit β) : ProbComp (Option β) := do
+    (w : List Bool) (prog : FunctionOracleComp Unit β) : ProbComp (Option β) := do
   let ch_guess ← BitString.sampleList 3
   let coins ← sampleHonestCoins s φ w
   acceptGuess ch_guess <$> runTwoRound
@@ -321,7 +321,7 @@ noncomputable def game0 {β : Type} (generator : List Bool → List Bool) (s m :
 /-- An attempt of hybrid 0 returns the honest view tagged by an independent `guessCoin`: answering
 the guessed challenge instead of the verifier's leaves the accepted views unchanged. -/
 theorem eval_game0 {β : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (w : List Bool) (prog : WordOracleComp Unit β) :
+    (w : List Bool) (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (game0 generator s m φ w prog) =
       (ProbComp.eval (do
         let coins ← sampleHonestCoins s φ w
@@ -349,7 +349,7 @@ theorem eval_game0 {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
 /-- Run one attempt with pre-sampled unopened pads `pads` and active flags
 `allOpenFlags φ ch_guess bits`. -/
 noncomputable def gmwRealWithPads {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (w : List Bool) (prog : WordOracleComp Unit β) (pads : List (List Bool)) :
+    (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit β) (pads : List (List Bool)) :
     ProbComp (Option β) := do
   let ch_guess ← BitString.sampleList 3
   let m₀ ← BitString.sampleList φ.vars.length
@@ -365,19 +365,19 @@ noncomputable def gmwRealWithPads {β : Type} (generator : List Bool → List Bo
 
 /-- Single-attempt hybrid with pseudorandom unopened pads. -/
 noncomputable def gmwRealPRGPads {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (w : List Bool) (prog : WordOracleComp Unit β) : ProbComp (Option β) := do
+    (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit β) : ProbComp (Option β) := do
   let pads ← OracleComp.replicate (totalLen φ) (generator <$> BitString.sampleList s)
   gmwRealWithPads generator s m φ w prog pads
 
 /-- Single-attempt hybrid with uniform unopened pads. -/
 noncomputable def gmwRealUniformPads {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (w : List Bool) (prog : WordOracleComp Unit β) : ProbComp (Option β) := do
+    (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit β) : ProbComp (Option β) := do
   let pads ← OracleComp.replicate (totalLen φ) (BitString.sampleList m)
   gmwRealWithPads generator s m φ w prog pads
 
 private theorem eval_bind_gameWithPads {β : Type} (d_pads : ProbComp (List (List Bool)))
     (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ) (w : List Bool)
-    (prog : WordOracleComp Unit β) :
+    (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (d_pads >>= gmwRealWithPads generator s m φ w prog) =
       ProbComp.eval (do
         let ch_guess ← BitString.sampleList 3
@@ -404,7 +404,7 @@ private theorem proverReply1_eq_naorSelectPads (generator : List Bool → List B
   rw [naorCommitSplit_eq_naorSelectPads]
 
 theorem eval_game0Pads_eq_eval_game0 {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (w : List Bool) (prog : WordOracleComp Unit β) :
+    (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (gmwRealPRGPads generator s m φ w prog) =
       ProbComp.eval (game0 generator s m φ w prog) := by
   rw [gmwRealPRGPads, eval_bind_gameWithPads]
@@ -482,7 +482,7 @@ private theorem naorSelectSeeds_congr_length (s : ℕ) (openFlags bits₁ bits�
 
 private theorem eval_bind_gmwSimWithPads {β : Type} (d_pads : ProbComp (List (List Bool)))
     (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (prog : WordOracleComp Unit β) :
+    (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (d_pads >>= gmwSimWithPads generator s m φ prog) =
       ProbComp.eval (do
         let ch_guess ← BitString.sampleList 3
@@ -502,7 +502,7 @@ private theorem eval_bind_gmwSimWithPads {β : Type} (d_pads : ProbComp (List (L
 
 private theorem eval_pads_runTwoRound_mask {β : Type} (generator : List Bool → List Bool)
     (s m : ℕ) (φ : CNF ℕ) (ch_guess openFlags bits : List Bool) (seeds : List (List Bool))
-    (prog : WordOracleComp Unit β) :
+    (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (do
       let pads ← OracleComp.replicate bits.length (BitString.sampleList m)
       acceptGuess ch_guess <$> runTwoRound
@@ -530,7 +530,7 @@ private theorem eval_pads_runTwoRound_mask {β : Type} (generator : List Bool �
 
 theorem eval_game1_eq_eval_gmwSimAttempt {β : Type} (generator : List Bool → List Bool)
     {s m : ℕ} {φ : CNF ℕ} {w : List Bool} (hw : ThreeSAT.verifier (φ, w) = true)
-    (prog : WordOracleComp Unit β) :
+    (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (gmwRealUniformPads generator s m φ w prog) =
       ProbComp.eval (gmwSimAttempt generator s m φ prog) := by
   rw [gmwRealUniformPads, eval_bind_gameWithPads, gmwSimAttempt, eval_bind_gmwSimWithPads]
@@ -600,7 +600,7 @@ The simulator remains witness-free; only the reduction is given `w`. No security
 assumption is needed to define this program. Its PRG challenge has seed parameter `n + 7`. -/
 noncomputable def gmwViewReduction {α : Type} (generator : List Bool → List Bool)
     (length : ℕ → ℕ) (f : α → CNF ℕ)
-    (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
+    (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
     (adversary : ℕ → α → List Bool → List Bool → ProbComp Bool)
     (n : ℕ) (a : α) (w z challenge : List Bool) : ProbComp Bool :=
   let s := n + 7
@@ -617,7 +617,7 @@ noncomputable def gmwViewReduction {α : Type} (generator : List Bool → List B
 
 private theorem gmwViewReduction_advantage {α : Type} (generator : List Bool → List Bool)
     (length : ℕ → ℕ) (f : α → CNF ℕ)
-    (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
+    (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
     (adversary : ℕ → α → List Bool → List Bool → ProbComp Bool)
     (n : ℕ) (a : α) (w z : List Bool) :
     Game.advantage
@@ -663,7 +663,7 @@ In particular no efficient generation of `a`, `w` or `z` is assumed. The test re
 public instance and auxiliary word in both views, and the simulator receives no witness. -/
 theorem gmwView_advantage_le {α : Type} (generator : List Bool → List Bool)
     (length : ℕ → ℕ) (f : α → CNF ℕ)
-    (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
+    (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
     (adversary : ZKDistinguisher α)
     (n : ℕ) (a : α) (w z : List Bool) (hw : ThreeSAT.verifier (f a, w) = true) :
     Game.advantage
@@ -717,7 +717,7 @@ theorem gmwView_advantage_le {α : Type} (generator : List Bool → List Bool)
 theorem isPPTOn_gmwRealWithPads {α β Param : Type} {enc : α ↪ List Bool}
     {encB : β ↪ List Bool} {input : Param ↪ List Bool}
     {generator : List Bool → List Bool}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit β}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit β}
     {n s m : Param → ℕ} {a : Param → α} {z w : Param → List Bool}
     {φ : Param → CNF ℕ} {pads : Param → List (List Bool)}
     (hg : ComputableInPolyTime generator encBits encBits)
@@ -756,7 +756,7 @@ private enc_structure encViewRedInput (α : Type) (γ : Type) (enc : α ↪ List
 private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ List Bool}
     {encAux : γ ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
     {z z' : γ → List Bool}
     (hg : ComputableInPolyTime generator encBits encBits)
@@ -810,7 +810,7 @@ private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ Lis
 private theorem isPPTOn_gmwViewReduction_aux {α γ : Type} {enc : α ↪ List Bool}
     {encAux : γ ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
     {z z' : γ → List Bool}
     (hg : ComputableInPolyTime generator encBits encBits)
@@ -842,7 +842,7 @@ generated efficiently from `n`. The certificate includes both hybrid indices, al
 samples, and the verifier interaction; the verifier may retain its private coins in its output. -/
 theorem isPPTOn_gmwViewReduction {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ZKDistinguisher α}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
@@ -918,7 +918,7 @@ theorem AdvicePRG.negligible_encoded {α γ : Type} {enc : α ↪ List Bool} {en
 
 private theorem isPPTOn_gmwViewReduction_pair {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
@@ -940,7 +940,7 @@ across all polynomially bounded valid instance, witness, verifier-auxiliary, and
 distinguisher-auxiliary families. -/
 theorem AdvicePRG.gmwView_negligible {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ZKDistinguisher α}
     (hAdv : AdvicePRG enc generator length)
     (hf : ComputableInPolyTime f enc encCNF)
@@ -983,7 +983,7 @@ and common-input length. Witness-level Levin reductions and sequential amplifica
 from this single-execution masked-3SAT view theorem. -/
 theorem gmwView_negligible_of_advice_prg {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {adversary : ZKDistinguisher α}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
@@ -1025,7 +1025,7 @@ theorem gmwView_indistinguishable_gmwSimulator {α : Type} {enc : α ↪ List Bo
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hG : PseudorandomGenerator generator length)
     {f : α → CNF ℕ} (hf : ComputableInPolyTime f enc encCNF)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
     {a : ℕ → α} {w z : ℕ → List Bool}
     (ha : ComputableInPolyTime a encUnary enc)

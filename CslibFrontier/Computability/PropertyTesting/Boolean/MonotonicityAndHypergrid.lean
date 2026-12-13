@@ -659,20 +659,19 @@ private theorem acceptProb_repeatAll_le_one_third_of_reject_ge {α R Q β : Type
   have hkp : 2 ≤ (k : ℝ) * p := h2.trans (mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg k))
   linarith
 
-/-- **Sharp violated-edge fraction lower bound `2 ε / n ≤ violatedEdgeFraction f`**. -/
-theorem two_mul_div_card_le_violatedEdgeFraction {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **Sharp violated-edge fraction lower bound `2 ε / n ≤ violatedEdgeFraction f`** on a nonempty
+coordinate type `ι`. -/
+theorem two_mul_div_card_le_violatedEdgeFraction [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) : 2 * ε / Fintype.card ι ≤ violatedEdgeFraction f := by
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with h0 | hpos
-  · simp only [h0, Nat.cast_zero, div_zero, violatedEdgeFraction_nonneg]
-  · have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 hpos
-    have hd : (distMonotone f : ℝ) ≤ ∑ i : ι, (#(violatedEdges f i) : ℝ) := by
-      exact_mod_cast distMonotone_le_sum_violatedEdges f
-    have hrel : 2 * relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
-      rw [relDistMonotone_eq, violatedEdgeFraction_eq, mul_div_assoc', mul_div_assoc',
-        mul_div_mul_left _ _ hn.ne']
-      gcongr
-    rw [div_le_iff₀ hn, mul_comm]
-    linarith
+  have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
+  have hd : (distMonotone f : ℝ) ≤ ∑ i : ι, (#(violatedEdges f i) : ℝ) := by
+    exact_mod_cast distMonotone_le_sum_violatedEdges f
+  have hrel : 2 * relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
+    rw [relDistMonotone_eq, violatedEdgeFraction_eq, mul_div_assoc', mul_div_assoc',
+      mul_div_mul_left _ _ hn.ne']
+    gcongr
+  rw [div_le_iff₀ hn, mul_comm]
+  linarith
 
 /-- **Sharp `⌈n / ε⌉₊`-trial edge tester soundness** (`Fintype.card ι ≤ ε * k`). -/
 theorem acceptProb_repeatAll_edgeTest_sharp_le_one_third {f : (ι → Bool) → Bool} {ε : ℝ}

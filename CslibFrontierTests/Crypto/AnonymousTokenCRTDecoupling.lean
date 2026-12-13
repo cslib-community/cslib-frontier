@@ -106,4 +106,42 @@ private theorem correctionOnlyBatchGame_can_change_advantage :
   rw [hg8, Game.advantage_pure_true_left]
   exact NNReal.coe_pos.mp (by simpa only [Game.coe_failProbability] using hpos)
 
+/-- Concrete ordinary-import unfolding check for `@[expose]` `g85Handler` and `g8Handler` on both
+a bad complementary query (`badH5Key`) and an unrelated non-bad query. -/
+example :
+    let iv : Fin 1 → Unit := fun _ => ()
+    let d : Fin 1 → Fin 1 → ZMod 2 := fun _ _ => 0
+    let r : Fin 1 → Fin 1 → ZMod 2 := fun _ _ => 1
+    let cmult : Fin 1 → Fin 1 → Fin 1 → ZMod 2 := fun _ _ _ => 1
+    let h5 : H5Query Unit 1 1 → Fin 1 → ZMod 2 := fun _ _ => 0
+    let qBad := badH5Key knownOpeningSetup () iv d r 0 0
+    let qGood : H5Query Unit 1 1 := ⟨(), 0, fun _ => 0⟩
+    g85Handler knownOpeningSetup () iv d r h5 qBad false = pure (h5 qBad, true) ∧
+    g85Handler knownOpeningSetup () iv d r h5 qGood false = pure (h5 qGood, false) ∧
+    g8Handler knownOpeningSetup () iv d r cmult h5 qBad false = pure (fun _ => 1, true) ∧
+    g8Handler knownOpeningSetup () iv d r cmult h5 qGood false = pure (fun _ => 0, false) := by
+  intro iv d r cmult h5 qBad qGood
+  have hbad : ∃ p : Fin 1 × Fin 1, qBad = badH5Key knownOpeningSetup () iv d r p.1 p.2 :=
+    ⟨(0, 0), rfl⟩
+  have hgood : ¬ ∃ p : Fin 1 × Fin 1, qGood = badH5Key knownOpeningSetup () iv d r p.1 p.2 := by
+    rintro ⟨⟨j, e⟩, heq⟩
+    have hj : j = 0 := Subsingleton.elim j 0
+    have he : e = 0 := Subsingleton.elim e 0
+    subst hj he
+    have h0 := congrArg (fun q => q.label 0) heq
+    simp [qGood, badH5Key, knownOpeningSetup, d, r] at h0
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have hq : isBadH5Query knownOpeningSetup () iv d r qBad = true :=
+      decide_eq_true ⟨0, 0, rfl⟩
+    simp only [g85Handler, hq, Bool.false_or]
+  · have hq : isBadH5Query knownOpeningSetup () iv d r qGood = false := by
+      rw [isBadH5Query, decide_eq_false_iff_not]
+      rintro ⟨j, e, heq⟩
+      exact hgood ⟨(j, e), heq⟩
+    simp only [g85Handler, hq, Bool.false_or]
+  · simp only [g8Handler, hbad, ↓reduceDIte]
+    rfl
+  · simp only [g8Handler, hgood, ↓reduceDIte]
+    rfl
+
 end CslibFrontierTests.Crypto.AnonymousTokenCRTDecoupling

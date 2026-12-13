@@ -827,25 +827,6 @@ private theorem indexedOut_ne_base {r : ℕ} (k_in : ℕ) (outRegs : List (Fin r
   dsimp only [physRegs] at h1
   omega
 
-private theorem resultType_decode_congr {f : ResultType} {b₁ b₂ : ℕ → ℕ} {start : ℕ}
-    (h : ∀ t, start ≤ t → t < start + f.words → b₁ t = b₂ t) :
-    f.decode b₁ start = f.decode b₂ start := by
-  induction f generalizing start with
-  | nat | bool | fin _ =>
-    simp only [ResultType.decode, h start le_rfl (by simp [ResultType.words])]
-  | unit => rfl
-  | option a ih =>
-    have h0 : b₁ start = b₂ start := h start le_rfl (by simp [ResultType.words])
-    have ha := ih (start := start + 1) fun t h1 h2 =>
-      h t (by omega) (by simp only [ResultType.words]; omega)
-    simp only [ResultType.decode, h0, ha]
-  | prod a b iha ihb =>
-    have ha := iha (start := start) fun t h1 h2 =>
-      h t h1 (by simp only [ResultType.words]; omega)
-    have hb := ihb (start := start + a.words) fun t h1 h2 =>
-      h t (by omega) (by simp only [ResultType.words]; omega)
-    simp only [ResultType.decode, ha, hb]
-
 /-- Compile a standalone `DynamicProgram S r B` down to `physRegs inRegs.length outRegs.length`
 registers (`1` persistent register `physBase`). -/
 @[expose] def reduceDynamicProgram {S : PFunctor.{v, 0}} {r : ℕ} {B : Basis}
@@ -1010,7 +991,7 @@ private theorem dynamicCert_step {D : StateTransitionSpec.{u, 0, 0}} {r w L base
   · have hcongr : (P.resultType o).decode
         (z'.regs ∘ lookupOut inRegs.length outRegs ∘ P.resultBank) 0 =
         (P.resultType o).decode (y.regs ∘ P.resultBank) 0 :=
-      resultType_decode_congr fun t _ ht =>
+      ResultType.decode_congr fun t _ ht =>
         exitData_out base phys0 phys1 (indexedOut inRegs.length outRegs) (indexedOut_nodup _ _) _ y
           (mem_indexedOut_lookupOut _ _ (hout_cov o t (by omega)))
     exact congrArg (Option.map _) hcongr |>.trans hdec
@@ -1731,7 +1712,7 @@ private theorem detSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base :
 
 /-- Reduce a fixed-memory deterministic `StateTransitionImpl` onto layout `L` (`1` persistent
 register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 14`). -/
-@[expose] def reduceStateTransition {B : Basis} {r_ds k_init r_phys w L_addr base : ℕ}
+@[expose] def reduceStateTransition {B : Basis} {r_ds k_init r_phys w L_addr base spanTimePhys : ℕ}
     {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -1747,7 +1728,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
     (hfit_end : Fits w (base + (C.space + (r_ds + 1))))
     (hspan : ∀ {x : Data r_phys}, x.Bounded w → x.regs L.pFrontier = base →
       (∀ j, x.regs (L.initPhys j) = params j) →
-      ∃ x₁, ExecWithin w allocSpanPhys x x₁ C.spanTime ∧ x₁.mem = x.mem ∧
+      ∃ x₁, ExecWithin w allocSpanPhys x x₁ spanTimePhys ∧ x₁.mem = x.mem ∧
         x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + C.space ∧
         (∀ j, x₁.regs (L.initPhys j) = params j))
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w → x₁.regs P.baseReg = base →
@@ -1758,7 +1739,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
       Exec w P.code x y n → ExecBoundedExact w L_addr P.code x y n) :
     StateTransitionImpl (reduceSubroutineCode φ P L allocSpanPhys) D w base params s₀ where
   space := C.space + (r_ds + 1)
-  spanTime := C.spanTime + 2
+  spanTime := spanTimePhys + 2
   setupTime := dilation * C.setupTime + initSetupOverhead k_init
   initPotential := dilation * C.initPotential
   charge s o := dilation * C.charge s o + callOverhead L.inPairs.length L.outPairs.length
@@ -1784,7 +1765,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
 
 /-- Block-bounded corollary of `reduceStateTransition` setting `L_addr = base + C.space`, so the
 only extra word-width condition is `Fits w (base + (C.space + (r_ds + 1)))`. -/
-abbrev reduceStateTransitionBlock {B : Basis} {r_ds k_init r_phys w base : ℕ}
+abbrev reduceStateTransitionBlock {B : Basis} {r_ds k_init r_phys w base spanTimePhys : ℕ}
     {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -1799,7 +1780,7 @@ abbrev reduceStateTransitionBlock {B : Basis} {r_ds k_init r_phys w base : ℕ}
     (hfit_end : Fits w (base + (C.space + (r_ds + 1))))
     (hspan : ∀ {x : Data r_phys}, x.Bounded w → x.regs L.pFrontier = base →
       (∀ j, x.regs (L.initPhys j) = params j) →
-      ∃ x₁, ExecWithin w allocSpanPhys x x₁ C.spanTime ∧ x₁.mem = x.mem ∧
+      ∃ x₁, ExecWithin w allocSpanPhys x x₁ spanTimePhys ∧ x₁.mem = x.mem ∧
         x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + C.space ∧
         (∀ j, x₁.regs (L.initPhys j) = params j))
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w → x₁.regs P.baseReg = base →

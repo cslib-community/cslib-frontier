@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -713,35 +713,26 @@ theorem closeTo_closeEval_execMachine_ideal
       (Machine.closeEval (((execMachine F₂.toProtocol S κ C).handle q).run
         (Prod.map _root_.id rep s)))
       (max tS 1 * max εIn εBack) := by
-  rcases s with ⟨sS, sF⟩
-  have hOracle : ∀ nq sF',
-      CloseTo ((idealNetOracle F₁ C nq sF').map (Prod.map _root_.id rep))
-        (idealNetOracle F₂ C nq (rep sF')) (max εIn εBack) :=
-    closeTo_idealNetOracle F₁ F₂ C rep (fun _ x s' => hIn _ x s') hBack
-  rcases q with ⟨i, x⟩ | q
+  have hstep : ∀ pq ps, CloseTo
+      ((Machine.closeEval (((F₁.toProtocol κ C).handle pq).run ps)).map (Prod.map _root_.id rep))
+      (Machine.closeEval (((F₂.toProtocol κ C).handle pq).run (rep ps))) (max εIn εBack) := by
+    intro pq ps
+    rcases pq with ⟨i, x⟩ | b
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hIn i x ps).mono (le_max_left εIn εBack)
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hBack b ps).mono (le_max_right εIn εBack)
+  refine (closeTo_closeEval_execMachine_handle_of_protocol F₁.toProtocol F₂.toProtocol S κ C rep
+    hS hstep q s).mono ?_
+  rcases q with ⟨i, _⟩ | _
   · by_cases hi : i ∈ C
-    · erw [closeEval_execMachine_ideal_inl_of_mem F₁ S κ hi,
-        closeEval_execMachine_ideal_inl_of_mem F₂ S κ hi, PMF.pure_map]
-      exact (CloseTo.refl _).mono zero_le
-    · erw [closeEval_execMachine_ideal_inl_of_notMem F₁ S κ hi,
-        closeEval_execMachine_ideal_inl_of_notMem F₂ S κ hi, PMF.map_comp]
-      have h := (hIn i x sF).map (fun (o, sF') => (o, (sS, sF')))
-      rw [PMF.map_comp] at h
-      refine h.mono ?_
-      calc
-        εIn ≤ max εIn εBack := le_max_left εIn εBack
-        _ = (1 : ℕ) * max εIn εBack := by simp
-        _ ≤ (max tS 1 : ℕ) * max εIn εBack := by
-          gcongr
-          exact_mod_cast le_max_right tS 1
-  · erw [closeEval_execMachine_ideal_inr F₁ S κ C q sS sF,
-      closeEval_execMachine_ideal_inr F₂ S κ C q sS (rep sF), PMF.map_comp]
-    have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
-      (idealNetOracle F₁ C) (idealNetOracle F₂ C) rep (max εIn εBack)
-      hOracle (hS q sS) sF
-    have h := hrun.map (fun ((r, sS'), sF') => (r, (sS', sF')))
-    rw [PMF.map_comp] at h
-    refine h.mono ?_
+    · simp [hi]
+    · simp only [hi, ↓reduceIte]
+      calc max εIn εBack = (1 : ℕ) * max εIn εBack := by simp
+        _ ≤ (max tS 1 : ℕ) * max εIn εBack := by gcongr; exact_mod_cast le_max_right tS 1
+  · dsimp only
     gcongr
     exact_mod_cast le_max_left tS 1
 
@@ -768,27 +759,21 @@ theorem execMachine_ideal_indistinguishableWithin {Resource : Type*}
       ProbOracleComp.IsQueryBounded (test.env κ test.aux) (q κ r)) :
     Game.IndistinguishableWithin (ucGame F₁.toProtocol S) (ucGame F₂.toProtocol S)
       Within (fun κ r => δ κ + q κ r * (max (tS κ) 1 * max (εIn κ) (εBack κ))) := by
-  intro κ r test hZ
-  have hQ : ProbOracleComp.IsQueryBounded (test.env κ test.aux) (q κ r) := hWithin κ r test hZ
-  have hinitComp : CloseTo
-      (((execMachine F₁.toProtocol S κ test.corrupted).init.eval).map
-        (Prod.map _root_.id rep))
-      (execMachine F₂.toProtocol S κ test.corrupted).init.eval (δ κ) := by
-    have h := (hinit κ test.corrupted).bind_left fun sF =>
-      (S κ test.corrupted).init.eval.bind fun sS => PMF.pure (sS, sF)
-    uc_norm at h
-    uc_norm [execMachine, Machine.comp, Machine.liftRight, liftAdversary, corruptRouter,
-      IdealFunctionality.toProtocol]
-    simpa only [← PMF.bind_pure_comp] using h
-  have hrun := Machine.closeTo_eval_run_of_isQueryBounded
-    (execMachine F₁.toProtocol S κ test.corrupted)
-    (execMachine F₂.toProtocol S κ test.corrupted)
-    (Prod.map _root_.id rep) hinitComp
-    (closeTo_closeEval_execMachine_ideal F₁ F₂ S κ test.corrupted rep (hS κ test.corrupted)
-      (hInAt κ) (hBackAt κ)) hQ
-  exact Game.closeTo_iff_advantage_le.mp (by
-    simpa only [ucGame, exec, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_max, ENNReal.coe_one,
-      ENNReal.coe_natCast] using hrun)
+  have hstep : ∀ κ C pq ps, CloseTo
+      ((Machine.closeEval (((F₁.toProtocol κ C).handle pq).run ps)).map (Prod.map _root_.id rep))
+      (Machine.closeEval (((F₂.toProtocol κ C).handle pq).run (rep ps)))
+      (max (εIn κ) (εBack κ)) := by
+    intro κ C pq ps
+    rcases pq with ⟨i, x⟩ | b
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hInAt κ i x ps).mono (le_max_left _ _)
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hBackAt κ b ps).mono (le_max_right _ _)
+  simpa only [max_comm] using ucGame_indistinguishableWithin_of_protocol_closeTo
+    (π₁ := F₁.toProtocol) (π₂ := F₂.toProtocol) (A := S) (Within := Within)
+    (fun _ _ => rep) hinit hstep hS hWithin
 
 end Closeness
 

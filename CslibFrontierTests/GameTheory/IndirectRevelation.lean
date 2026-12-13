@@ -1088,31 +1088,31 @@ example :
   intro b bShaded
   have hb0 : 0 ≤ b := fun i => by fin_cases i <;> norm_num [b]
   have hbS0 : 0 ≤ bShaded := fun i => by fin_cases i <;> norm_num [bShaded]
-  have hr0 : rank b 0 = 0 := rank_eq_zero_of_gt fun j hj => by
+  have hr0 : PriorityOrder.rank b 0 = 0 := PriorityOrder.rank_eq_zero_of_gt fun j hj => by
     fin_cases j <;> first | exact absurd rfl hj | norm_num [b]
-  have hr1 : rank b 1 = 1 :=
-    rank_eq_one_of_between (top := 0) (by norm_num [b]) fun j hj1 hj0 => by
+  have hr1 : PriorityOrder.rank b 1 = 1 :=
+    PriorityOrder.rank_eq_one_of_between (top := 0) (by norm_num [b]) fun j hj1 hj0 => by
       fin_cases j <;> first | exact absurd rfl hj0 | exact absurd rfl hj1 | norm_num [b]
-  have hr2 : rank b 2 = 2 := by
-    have hset : (Finset.univ.filter fun j : Fin 3 => Beats b j 2) = {0, 1} := by
+  have hr2 : PriorityOrder.rank b 2 = 2 := by
+    have hset : (Finset.univ.filter fun j : Fin 3 => PriorityOrder.Beats b j 2) = {0, 1} := by
       ext j
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
         Finset.mem_singleton]
-      fin_cases j <;> simp only [Beats, b, Matrix.cons_val_zero, Matrix.cons_val_one,
+      fin_cases j <;> simp only [PriorityOrder.Beats, b, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;> norm_num
-    rw [rank_def, hset]
+    rw [PriorityOrder.rank, PriorityOrder.rankIn, hset]
     decide
-  have hrS0 : rank bShaded 0 = 1 :=
-    rank_eq_one_of_between (top := 1) (by norm_num [bShaded]) fun j hj0 hj1 => by
+  have hrS0 : PriorityOrder.rank bShaded 0 = 1 :=
+    PriorityOrder.rank_eq_one_of_between (top := 1) (by norm_num [bShaded]) fun j hj0 hj1 => by
       fin_cases j <;> first | exact absurd rfl hj0 | exact absurd rfl hj1 | norm_num [bShaded]
-  have hrS2 : rank bShaded 2 = 2 := by
-    have hset : (Finset.univ.filter fun j : Fin 3 => Beats bShaded j 2) = {0, 1} := by
+  have hrS2 : PriorityOrder.rank bShaded 2 = 2 := by
+    have hset : (Finset.univ.filter fun j : Fin 3 => PriorityOrder.Beats bShaded j 2) = {0, 1} := by
       ext j
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
         Finset.mem_singleton]
-      fin_cases j <;> simp only [Beats, bShaded, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;> norm_num
-    rw [rank_def, hset]
+      fin_cases j <;> simp only [PriorityOrder.Beats, bShaded, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Matrix.cons_val, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;> norm_num
+    rw [PriorityOrder.rank, PriorityOrder.rankIn, hset]
     decide
   have ha0 : allocation 2 b 0 = 1 := allocation_eq_one_iff.2 (by rw [Wins, hr0]; omega)
   have ha1 : allocation 2 b 1 = 1 := allocation_eq_one_iff.2 (by rw [Wins, hr1]; omega)
@@ -1147,7 +1147,8 @@ example :
       (mechanism 3).payment b 0 = 0 ∧ (mechanism 3).payment b 1 = 0 := by
   intro b
   have ha : ∀ i : Fin 2, allocation 3 b i = 1 := fun i =>
-    allocation_eq_one_iff.2 ((rank_lt_card b i).trans_le (by rw [Fintype.card_fin]; omega))
+    allocation_eq_one_iff.2
+      ((PriorityOrder.rank_lt_card b i).trans_le (by rw [Fintype.card_fin]; omega))
   have hp : bidAtRank 3 b = 0 := bidAtRank_of_card_le b (by rw [Fintype.card_fin]; omega)
   exact ⟨ha 0, ha 1, by simp only [mechanism_payment, hp, zero_mul],
     by simp only [mechanism_payment, hp, zero_mul]⟩

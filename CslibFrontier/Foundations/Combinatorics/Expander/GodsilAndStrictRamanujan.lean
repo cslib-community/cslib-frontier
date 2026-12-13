@@ -2244,7 +2244,7 @@ theorem exists_signing_charpoly_roots_lt {V : Type*} [Fintype V] [DecidableEq V]
       (Cslib.Ramanujan.signedAdjMatrix G (extSign σ)).charpoly
     have hfam := signedAdj_charpoly_isInterlacingFamily G eEquiv
     have hn1 : 1 ≤ Fintype.card V := Nat.pos_of_ne_zero hV0
-    obtain ⟨⟨σ, hσ_max⟩, _⟩ := hfam.exists_leaf_maxRoot_le_and_minRoot_ge
+    obtain ⟨⟨σ, hσ_max⟩, _⟩ := hfam.exists_leaf_maxRoot_le_and_minRoot_ge hn1
     -- Identify `expectedPoly` with `matchingPoly G` via Godsil–Gutman.
     have hexp_eq : expectedPoly (fun _ : Fin m => Bool) (fun _ _ => (1 / 2 : ℝ)) f =
         Cslib.Ramanujan.matchingPoly G := by

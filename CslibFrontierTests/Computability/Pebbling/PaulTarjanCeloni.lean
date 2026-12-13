@@ -52,8 +52,8 @@ example : 1 ≤ blackPebblingPrice (ptcSinkDAG 8) (ptcSink 8) ∧
 
 example {k : ℕ} (hk : 8 ≤ k) :
     (ptcSize k : ℝ) / (124928 * Real.logb 2 (ptcSize k)) <
-      (blackPebblingPrice (ptcSinkDAG k) (ptcSink k) : ℝ) ∧
-    (blackPebblingPrice (ptcSinkDAG k) (ptcSink k) : ℝ) ≤
+      ((blackPebblingPrice (ptcSinkDAG k) (ptcSink k)).toNat : ℝ) ∧
+    ((blackPebblingPrice (ptcSinkDAG k) (ptcSink k)).toNat : ℝ) ≤
       28 * (ptcSize k : ℝ) / Real.logb 2 (ptcSize k) := by
   have hlo := ptcSink_blackPebblingPrice_gt hk
   have hpow := two_pow_add_eight_le_ptcSize hk
@@ -63,14 +63,14 @@ example {k : ℕ} (hk : 8 ≤ k) :
       calc 2 ≤ 2 ^ 16 := by decide
         _ ≤ 2 ^ (k + 8) := Nat.pow_le_pow_right (by decide) (by omega)
     omega
-  have hhi := blackPebblingPrice_hopcroftPaulValiant_fanInTwo
-    (wellFounded_ptcSinkDAG k) (ncard_pred_ptcSinkDAG_le_two k) hcard (ptcSink k)
+  have hhi := (blackPebblingPrice_hopcroftPaulValiant_fanInTwo
+    (wellFounded_ptcSinkDAG k) (ncard_pred_ptcSinkDAG_le_two k) hcard (ptcSink k)).2
   rw [Fintype.card_fin] at hhi
   exact ⟨hlo, hhi⟩
 
 example : ∃ (N : ℕ) (G : Digraph (Fin N)) (w : Fin N),
     100000 ≤ N ∧ WellFounded G.Adj ∧ (∀ v, {u | G.Adj u v}.ncard ≤ 2) ∧
-      (0 : ℝ) < blackPebblingPrice G w := by
+      (0 : ℝ) < ((blackPebblingPrice G w).toNat : ℝ) := by
   obtain ⟨N, G, w, hN, _, hwf, hindeg, hgt⟩ := exists_ptcSink_blackPebblingPrice_gt 100000
   have hN1 : (1 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 1 < N)
   have hlog : (0 : ℝ) < Real.logb 2 (N : ℝ) := Real.logb_pos (by norm_num) hN1

@@ -213,8 +213,10 @@ example :
 /-- **End-to-end Hermite jet recovery**: `targetSum = 1` is recovered from the canonical order-`2`
 Taylor jets (`jetOrder (2 * 1) 2 = 2`) at `nodes = ![1, 2]`. -/
 example :
-    ((Polynomial.hermiteMatrix twoGroupDesign.nodes (jetOrder (2 * 1) 2)).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix twoGroupDesign.nodes (jetOrder (2 * 1) 2)).map
+    ((Cslib.ForMathlib.Polynomial.hermiteMatrix twoGroupDesign.nodes
+        (jetOrder (2 * 1) 2)).det : ℚ)⁻¹ •
+      (((Cslib.ForMathlib.Polynomial.hermiteMatrix twoGroupDesign.nodes
+          (jetOrder (2 * 1) 2)).map
           (Int.cast : ℤ → ℚ)).updateCol
         (⟨0, twoGroupDesign.Q_pos⟩, ⟨0, jetOrder_pos _ _⟩)
         (Polynomial.taylorJet (fun i => (twoGroupDesign.nodes i : ℚ)) (jetOrder (2 * 1) 2)
@@ -378,15 +380,15 @@ theorem exists_countingDesign_singletonScope {n : ℕ} (hn : n = 16384) (s : Fin
           (fun _ v => v.val) 2 3 2 (2 ^ (2 * 3)) ((1 / 2 : ℚ) : ℝ)) ∧
       D.h * 2 ^ (2 * 3) ≤ 2 * ∑ f : Fin n, #(singletonScope n f) ∧
       (∀ (f : Fin n) (v : {v : Fin n // v ∈ singletonScope n f}) (i : Fin n),
-        (varReplacementRowScaledInt 3 2 0 2 D.place (scopeVarOf (singletonScope n)) ⟨f, v⟩ i).map
-            (Int.castRingHom ℚ) =
+        (varReplacementRowScaledInt 3 2 0 2 D.place ScopeIncidence.var
+            ⟨f, v.val, v.property⟩ i).map (Int.castRingHom ℚ) =
           (commonDenom 3 2 : ℚ) •
             (D.toCountingDesign s (by decide) (by decide) (by decide)
               (by norm_num) (by norm_num)).row f v i) ∧
       (∀ (f : Fin n) (v : {v : Fin n // v ∈ singletonScope n f}),
         (∑ i : Fin n,
           ((varReplacementRowScaledInt 3 2 0 2 D.place
-            (scopeVarOf (singletonScope n)) ⟨f, v⟩ i).coeffNorm1 : ℤ)) ≤
+            ScopeIncidence.var ⟨f, v.val, v.property⟩ i).coeffNorm1 : ℤ)) ≤
           (commonDenom 3 2 : ℤ) * (1 + (1 + 2 ^ 3) * (2 : ℤ) * (4 * (3 : ℤ)) ^ (2 - 1))) := by
   have hcard : #(measurementIndices 3 2 0 2) = 10 := by
     rw [card_measurementIndices_eq]
@@ -394,12 +396,11 @@ theorem exists_countingDesign_singletonScope {n : ℕ} (hn : n = 16384) (s : Fin
   obtain ⟨D, hM, hhD, _, hmap, hnorm⟩ :=
     exists_countingDesign_of_scopes (singletonScope n) s
       (Q := 3) (r := 2) (A₀ := 0) (R := 2) (b := 1) (w := 1) (τ := 1 / 2)
-      (by omega) (by decide) (by decide)
+      (by decide)
       (by decide) (by decide) (by decide) (by norm_num) (by norm_num)
       (by omega)
       (var_deg_singletonScope n)
       (fun f => by simp [singletonScope])
-      (by rw [sum_card_singletonScope, one_mul])
       (by rw [sum_card_singletonScope]; omega)
       (by omega)
       (by rw [binomTailProb_eq_div 3 2 0 2 (by decide), hcard]; norm_num)

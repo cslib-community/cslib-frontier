@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.RadixConstruction
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Tactic.RealLog
 
 /-!
@@ -131,7 +132,7 @@ theorem buildRadixCircuit_evalDigit (n d R t : ℕ) (hn : 2 ≤ n) (hd : 2 ≤ d
     funext b
     exact buildRadixCircuit_evalM_selWire n d R t hn hd a s r hr b
   rw [hfn]
-  exact val_equivFin_testBit_eq (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hRt)
+  exact BitString.val_equivFin_testBit (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hRt)
 
 /-- Stage-`r` invariant on one-hot shift `Pi.single s true`: internal gate `(r, k)` computes
 the `a`-vector shifted by the partial residue `s % R ^ (r + 1)`. -/
