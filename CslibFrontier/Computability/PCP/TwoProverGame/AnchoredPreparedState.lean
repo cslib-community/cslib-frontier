@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
-import CslibFrontier.Probability.PMF.AnchorPair
 import CslibFrontier.Probability.PMF.Event
 
 /-!

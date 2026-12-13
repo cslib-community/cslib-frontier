@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDi
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Trace deviation under an independent selected trial
