@@ -25,9 +25,10 @@ Links `Cslib.WordRAM.Resizable.ExecRCodeDist` and `ExecRProgramDist` to
 and `codeExecPeak_to_rDemonicExec` from `CslibFrontier.Computability.WordRAM.AddressSpace.Bridge`.
 
 Both forward structured bridges (`rDemonicExec_to_codeExecDist` and `execRCodeDist_to_codeExecDist`)
-and the compiled flat bridge (`execRCodeDist_to_execProgramDist`), flat bridge
-(`execRProgramDist_to_execProgramDist`), and reverse bridge (`codeExecDist_to_execRCodeDist`) hold
-unconditionally.
+and the flat bridge (`execRProgramDist_to_execProgramDist`) apply to arbitrary `Resizable` programs
+(including mixed `grow` and `rand` programs) assuming only `(ofRData w x).Bounded w`; the reverse
+bridge (`codeExecDist_to_execRCodeDist`) applies to arbitrary `CodeExecDist` derivations assuming
+cell width `w` and zeroed cells at or above the initial frontier.
 
 This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
 `Cslib.WordRAM.AddressSpace` and retires with `Cslib.WordRAM.Resizable` under tracking issue
@@ -42,14 +43,16 @@ This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
 
 * `Cslib.WordRAM.AddressSpace.liftRProgram_assemble`, `.liftRProgram_program`: assembly commutation.
 * `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecDist`, `.execRCodeDist_to_codeExecDist`:
-  unconditional forward structured bridges preserving `(ofRData w ·).Bounded w` on the support.
+  forward structured bridges for arbitrary `RCode` assuming `(ofRData w x).Bounded w` and preserving
+  boundedness on the support (compose with `CodeExecDist.toExecProgramDist` for compiled flat
+  `ExecProgramDist`).
 * `Cslib.WordRAM.AddressSpace.codeExecDist_seq_of_extractSeed`: sequence a lifted randomized
   resizable step whose intermediate distribution projects onto `μ_θ` via `ext` with a deterministic
   continuation indexed by `ext y`.
-* `Cslib.WordRAM.AddressSpace.execRProgramDist_to_execProgramDist`,
-  `.execRCodeDist_to_execProgramDist`: unconditional forward flat and compiled bridges.
-* `Cslib.WordRAM.AddressSpace.codeExecDist_to_execRCodeDist`: unconditional reverse bridge
-  preserving cell width `w` and zeroed cells at or above the frontier on the support.
+* `Cslib.WordRAM.AddressSpace.execRProgramDist_to_execProgramDist`: forward flat-program bridge
+  assuming `(ofRData w x).Bounded w`.
+* `Cslib.WordRAM.AddressSpace.codeExecDist_to_execRCodeDist`: reverse structured bridge assuming
+  cell width `w` and zeroed cells at or above the frontier, and preserving both on the support.
 -/
 
 public section
@@ -218,10 +221,10 @@ private theorem loop_geometric_ofRData {w L_peak : ℕ} {cond : Cond r} {body : 
     loopIter_support_of_preserves hinv (fun z hIz hcz hbz => (ih_body z hIz hcz hbz).2)
       K hx_inv hx y hK⟩
 
-/-- Unconditionally transport any `Resizable.ExecRCodeDist` derivation into `CodeExecDist` on
-`singleResizableSig` with identical peak frontier bound `L_peak` and expected step bound `T`,
-assuming `(ofRData w x).Bounded w` (without `Fits w x.frontier`) and preserving boundedness on
-`μ.support`. -/
+/-- Transport any `Resizable.ExecRCodeDist` derivation into `CodeExecDist` on `singleResizableSig`
+with identical peak frontier bound `L_peak` and expected step bound `T`, assuming
+`(ofRData w x).Bounded w` (without `Fits w x.frontier`) and preserving boundedness on `μ.support`.
+Compose with `CodeExecDist.toExecProgramDist` for compiled flat `ExecProgramDist`. -/
 theorem execRCodeDist_to_codeExecDist {w L_peak : ℕ} {c : Resizable.RCode B r}
     {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
     (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRCodeDist w c x μ T L_peak) :
@@ -286,7 +289,7 @@ theorem codeExecDist_seq_of_extractSeed {α : Type*} {w peakF : ℕ}
   · rw [tsum_map_mul]
     exact congrArg (T₁ + ·) ((tsum_map_mul μ_mid ext T₂).symm.trans (by rw [hmap]))
 
-/-! ## Unconditional forward flat-program bridge -/
+/-! ## Forward flat-program bridge -/
 
 private def ofRCfg (w : ℕ) : Resizable.RCfg r → Outcome Unit r
   | .running s => .next ⟨s.pc, ofRData w s.data⟩
@@ -372,8 +375,8 @@ private theorem runRand_liftRProgram {w : ℕ} (adv : Adv Unit r) (p : Resizable
       exact (PMF.mem_support_map_iff ..).mpr ⟨c', hc', rfl⟩
     exact stepRand_bounded hcfg hmem
 
-/-- Unconditionally transport a flat `Resizable.ExecRProgramDist` to `ExecProgramDist` on
-`liftRProgram p`, projecting to `AddressSpaceStore` given `(ofRData w x).Bounded w`. -/
+/-- Transport a flat `Resizable.ExecRProgramDist` to `ExecProgramDist` on `liftRProgram p`,
+projecting to `AddressSpaceStore` given `(ofRData w x).Bounded w`. -/
 theorem execRProgramDist_to_execProgramDist {w L_peak : ℕ} {p : Resizable.RProgram B r}
     {out : Fin r} {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
     (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRProgramDist w p out x μ T L_peak) :
@@ -416,18 +419,7 @@ theorem execRProgramDist_to_execProgramDist {w L_peak : ℕ} {p : Resizable.RPro
     rw [hev adv t, PMF.map_apply]
     exact tsum_comp_le_tsum_of_injective (fun _ _ heq => by injection heq) (g t)
 
-/-- Unconditionally compile any `Resizable.ExecRCodeDist` derivation into `ExecProgramDist` for
-`(liftRCode c).program`, charging `1` extra step for the trailing `Instr.halt` and assuming only
-`(ofRData w x).Bounded w`. -/
-theorem execRCodeDist_to_execProgramDist {w L_peak : ℕ} {c : Resizable.RCode B r}
-    {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
-    (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRCodeDist w c x μ T L_peak) :
-    ExecProgramDist w (liftRCode c).program ⟨0, ofRData w x⟩ (fun _ => L_peak) (T + 1)
-      (μ.map fun y => (ofRData w y).addressSpaces) := by
-  simpa only [PMF.map_comp, Function.comp_def] using
-    (execRCodeDist_to_codeExecDist hx h).1.toExecProgramDist
-
-/-! ## Unconditional reverse structured randomized bridge -/
+/-! ## Reverse structured randomized bridge -/
 
 private theorem loop_geometric_toRData {w : ℕ} {cond : Cond r} {body : Resizable.RCode B r}
     {peakBound : Unit → ℕ} {I Q : Data Unit r → Prop} {μ_body : Data Unit r → PMF (Data Unit r)}

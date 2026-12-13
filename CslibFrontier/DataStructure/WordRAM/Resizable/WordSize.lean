@@ -34,7 +34,7 @@ and preserving caller memory `[0, base)`.
    the companion register-reduction and randomized modules.
 2. **Fixed-parameter deterministic `SubroutineCode` and `StateTransitionImpl` (`rInitCode`,
    `wrapRBidirBody`, `adjustRSubroutineCode`, `rDetInit_exec`, `rDetStep_exec`,
-   `adjustRStateTransition`):** Wraps rand-free `Resizable.SubroutineCode (wordBasis isExact) r_ds`
+   `adjustRStateTransition`):** Wraps `Resizable.SubroutineCode (wordBasis isExact) r_ds`
    and `Resizable.StateTransitionImpl` (starting at `srcBase = 0`) using `compileRCode` over
    `Basis.exact` (compose with `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`),
    zeroing non-kept registers after unpacking `outRegs` so demonic `.grow` residue never violates

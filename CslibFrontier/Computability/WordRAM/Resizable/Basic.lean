@@ -45,9 +45,7 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
   relation and bounds-checked data instruction evaluation.
 * `Cslib.WordRAM.Resizable.RInstr`, `Cslib.WordRAM.Resizable.RProgram`,
   `Cslib.WordRAM.Resizable.RState`, `Cslib.WordRAM.Resizable.RCfg`,
-  `Cslib.WordRAM.Resizable.RCode`, `Cslib.WordRAM.Resizable.RCode.IsRandFree`,
-  `Cslib.WordRAM.Resizable.RCode.IsGrowFree`: flat and structured Resizable Word RAM programs,
-  states, and syntactic `rand`-freedom and `grow`-freedom predicates.
+  `Cslib.WordRAM.Resizable.RCode`: flat and structured Resizable Word RAM programs and states.
 * `Cslib.WordRAM.Resizable.RDemonicExec`: big-step demonic execution tracking steps `T` and peak
   hardware word frontier `L_peak`.
 * `Cslib.WordRAM.Resizable.growDirtyCode`, `Cslib.WordRAM.Resizable.growZeroCode`,
@@ -449,43 +447,6 @@ def ReadsWidth : RCode B r → Prop
 
 @[simp] theorem readsWidth_ofCode (c : Code B r) : (ofCode c).ReadsWidth ↔ c.ReadsWidth := by
   induction c <;> simp_all [ofCode, ReadsWidth, Code.ReadsWidth]
-
-/-- Whether a structured `RCode` contains no `rand` instruction. -/
-def IsRandFree : RCode B r → Prop
-  | .rand _ _ => False
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => c₁.IsRandFree ∧ c₂.IsRandFree
-  | .loop _ body | .loopUntil _ body => body.IsRandFree
-  | .skip | .op _ | .grow _ | .shrink => True
-
-/-- Decidability of `RCode.IsRandFree`. -/
-instance (c : RCode B r) : Decidable c.IsRandFree :=
-  go c
-where
-  go : (x : RCode B r) → Decidable x.IsRandFree
-    | .rand _ _ => isFalse id
-    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
-    | .loop _ body | .loopUntil _ body => go body
-    | .skip | .op _ | .grow _ | .shrink => isTrue trivial
-
-@[simp] theorem isRandFree_ofCode (c : Code B r) : (ofCode c).IsRandFree ↔ c.IsRandFree := by
-  induction c <;> simp_all [ofCode, IsRandFree, Code.IsRandFree]
-
-/-- Whether a structured `RCode` contains no `grow` instruction. -/
-def IsGrowFree : RCode B r → Prop
-  | .grow _ => False
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => c₁.IsGrowFree ∧ c₂.IsGrowFree
-  | .loop _ body | .loopUntil _ body => body.IsGrowFree
-  | .skip | .op _ | .shrink | .rand _ _ => True
-
-/-- Decidability of `RCode.IsGrowFree`. -/
-instance (c : RCode B r) : Decidable c.IsGrowFree :=
-  go c
-where
-  go : (x : RCode B r) → Decidable x.IsGrowFree
-    | .grow _ => isFalse id
-    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
-    | .loop _ body | .loopUntil _ body => go body
-    | .skip | .op _ | .shrink | .rand _ _ => isTrue trivial
 
 /-- Map a basis simulation across `RCode B r`. -/
 def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r
@@ -1063,10 +1024,6 @@ theorem growZeroCode_not_readsWidth (count result cur idx zero one : Fin r) :
     ¬(growZeroCode count result cur idx zero one).ReadsWidth := by
   simp [growZeroCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
 
-theorem growZeroCode_isRandFree (count result cur idx zero one : Fin r) :
-    (growZeroCode count result cur idx zero one).IsRandFree := by
-  simp [growZeroCode, RCode.IsRandFree]
-
 /-- **Derived `Θ(k + 1)` zero-initialized growth (`growZeroCode_exec`).** -/
 theorem growZeroCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin r} {x : RData r}
     (hx : x.Bounded w) (hd : [count, result, cur, idx, zero, one].Nodup) (h1 : Fits w 1)
@@ -1141,10 +1098,6 @@ def shrinkCode (count idx zero one : Fin r) : RCode .exact r :=
 theorem shrinkCode_not_readsWidth (count idx zero one : Fin r) :
     ¬(shrinkCode count idx zero one).ReadsWidth := by
   simp [shrinkCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
-
-theorem shrinkCode_isRandFree (count idx zero one : Fin r) :
-    (shrinkCode count idx zero one).IsRandFree := by
-  simp [shrinkCode, RCode.IsRandFree]
 
 /-- **Derived `Θ(k + 1)` multi-word shrink (`shrinkCode_exec`).** -/
 theorem shrinkCode_exec {w L_peak : ℕ} {count idx zero one : Fin r} {x : RData r}

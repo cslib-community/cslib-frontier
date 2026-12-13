@@ -172,10 +172,6 @@ private theorem growClearZero_exec (x : Resizable.RData 2) (hfr : x.frontier = 0
     · simp [Function.update_of_ne hi, hm.2.2 i (Nat.pos_of_ne_zero hi)]
   simp [Resizable.evalResizable, Resizable.RData.write, Resizable.RData.set, hm0]
 
-example :
-    (Resizable.RCode.rand (B := .exact) (r := 2) 1 1).IsGrowFree ∧ ¬growClearZero.IsGrowFree := by
-  decide
-
 private theorem randThenGrow_codeExecDist :
     CodeExecDist 1 (liftRCode randThenGrow) (ofRData 1 xInit) (fun _ => 1) 4
         (randThenGrowPMF.map (ofRData 1)) ∧
@@ -260,8 +256,9 @@ example :
     .rand le_rfl Nat.one_lt_two
   have hmixed : Resizable.ExecRCodeDist 1 (.seq growClearZero (.rand 1 1)) xInit μ 4 1 :=
     (hsetup.seq_pure hrand).congr_dist rfl (by norm_num)
-  exact ⟨(execRCodeDist_to_codeExecDist xInit_bounded hmixed).1,
-    (execRCodeDist_to_execProgramDist xInit_bounded hmixed).mono (by norm_num)⟩
+  exact ⟨(execRCodeDist_to_codeExecDist xInit_bounded hmixed).1, by
+    simpa only [liftRProgram_program, show (4 : ℝ≥0∞) + 1 = 5 by norm_num] using
+      execRProgramDist_to_execProgramDist xInit_bounded (hmixed.toExecRProgramDist 0)⟩
 
 end BridgeRand
 

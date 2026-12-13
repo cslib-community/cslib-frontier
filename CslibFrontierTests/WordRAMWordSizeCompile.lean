@@ -21,13 +21,12 @@ compilation; `load`/`store` on both single-register and multi-limb paths; `Op.wi
 instead of `w₂`; `Basis.standard` truncating subtraction underflow and division by zero; flat
 `Program` compilation with a jump at tight `1 + packedWords 4 5 3 = 8 = 2 ^ 3`,
 `programMapSimulates` transport, and output saturation (`v = 20 ≥ 8`); resizable `compileRCode`
-growing and shrinking; `compileRCodeSingle` native `RCode.rand` with a nonzero bound (`regs 0 = 5`);
-`standalonePackedCode` and `compileBakeWidthCode` decode; `extractOutputCode`; `packInputCode`;
-flat randomized `compileCodeRand_program` (including shrinking `Code.loopUntil` where
-`¬IsLoopUntilFree`, `a = 0` exact halting-fiber equality, and growing `compileCodeRandExpected`);
-adaptive-adversary resizable `compileRCodeRand_program` / `compileRCodeRandExpected` on a
-`grow`–`rand`–`shrink` program in shrinking (`a = 0`) and growing (`a = 1`) regimes;
-and negative `NextBounded`, `ExecutesBounded`, and `RCode.IsRandFree` boundaries.
+growing and shrinking; `standalonePackedCode` and `compileBakeWidthCode` decode;
+`extractOutputCode`; `packInputCode`; flat randomized `compileCodeRand_program` (including shrinking
+`Code.loopUntil` where `¬IsLoopUntilFree`, `a = 0` exact halting-fiber equality, and growing
+`compileCodeRandExpected`); adaptive-adversary resizable `compileRCodeRand_program` /
+`compileRCodeRandExpected` on a `grow`–`rand`–`shrink` program in shrinking (`a = 0`) and growing
+(`a = 1`) regimes; and negative `NextBounded` and `ExecutesBounded` boundaries.
 -/
 
 set_option linter.privateModule false
@@ -430,9 +429,8 @@ example :
 
 example :
     ¬NextBounded (B := wordBasis true) 3 0 [.op (.load 0 0)] ⟨0, zeroData 1⟩ ⟨1, zeroData 1⟩ ∧
-    ¬ExecutesBounded (B := wordBasis true) 3 0 [.op (.load 0 0), .halt 0] ⟨0, zeroData 1⟩ 0 2 ∧
-    ¬(RCode.rand (B := wordBasis true) (r := 1) 0 0).IsRandFree := by
-  refine ⟨fun ⟨_, hb⟩ => by simpa [Op.BoundedAccess, zeroData] using hb _ rfl, ?_, id⟩
+    ¬ExecutesBounded (B := wordBasis true) 3 0 [.op (.load 0 0), .halt 0] ⟨0, zeroData 1⟩ 0 2 := by
+  refine ⟨fun ⟨_, hb⟩ => by simpa [Op.BoundedAccess, zeroData] using hb _ rfl, ?_⟩
   rintro ⟨t, m, hr, _, hm⟩
   cases hr with
   | refl => omega

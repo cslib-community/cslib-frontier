@@ -816,8 +816,7 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
 `Cslib.WordRAM.Resizable.RDemonicExec` with identical step bound and peak frontier bound `L_peak`,
 preserving zeroed cells at or above the final frontier. Requires address space cell width `w`,
 zeroed cells at or above the initial frontier, and the peak bound `hpeak` (which may assume width
-`w` and zeroed cells at or above the post-state frontier), with no `Fits` or
-`Resizable.RCode.IsRandFree` hypothesis. -/
+`w` and zeroed cells at or above the post-state frontier), with no `Fits` hypothesis. -/
 theorem codeExecPeak_to_rDemonicExec {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Data Unit r} {post : Data Unit r → (Unit → ℕ) → Prop}
     (hw : (x.addressSpaces ()).width = w)

@@ -41,10 +41,9 @@ and startup/IO wrappers built on `CslibFrontier.Computability.WordRAM.WordSize.C
   `flatOutReg r C` (collapsing to `v` whenever `v < 2 ^ w₂`). Also exports generic simulation-map
   transport (`programMapSimulates`, `RunsBounded.mapSimulates`, `ExecutesBounded.mapSimulates`).
 * **Resizable `RCode` compilation** (`compileRCodeSingleWithRand`, `compileRCodeMultiWithRand`,
-  `compileRCodeWithRand`, plus deterministic specializations `compileRCodeSingle`,
-  `compileRCodeMulti`, `compileRCode`): lifts `RDemonicExec` with exact live frontier
-  `base + packedWords src.frontier w₁ w₂` and peak frontier `base + packedWords S_peak w₁ w₂`,
-  reusing `growWordCode` and `shrinkWordCode`. The
+  `compileRCodeWithRand`, plus deterministic specialization `compileRCode`): lifts `RDemonicExec`
+  with exact live frontier `base + packedWords src.frontier w₁ w₂` and peak frontier
+  `base + packedWords S_peak w₁ w₂`, reusing `growWordCode` and `shrinkWordCode`. The
   `WithRand` hooks, their constructor `@[simp]` equations, `compileRCodeWithRand_def`,
   `rSingle_set_reg`, `rBidir_exactWidth_exec`, `rBidir_unpackAllRegs_exec`, and
   `rBidir_packAllRegs_exec` remain public for randomized clients that inject custom `RCode.rand`
@@ -81,7 +80,7 @@ the source program (and `0` when none appear).
 * `Cslib.WordRAM.WordSize.compileRCodeSingleWithRand` (with `@[simp]` constructor equations
   `compileRCodeSingleWithRand_*`), `compileRCodeMultiWithRand` (with `@[simp]` constructor equations
   `compileRCodeMultiWithRand_*`), `compileRCodeWithRand` (with `compileRCodeWithRand_def`),
-  `compileRCodeSingle`, `compileRCodeMulti`, `compileRCode`
+  `compileRCode`
 * `Cslib.WordRAM.WordSize.compileWithWidthRule`, `compileBakeWidthCode`, `compileDoubleCode`,
   `compileHalveCode`, `standalonePackedCode`, `packInputCode`, `extractOutputCode`
 
@@ -99,9 +98,8 @@ the source program (and `0` when none appear).
   `Cslib.WordRAM.WordSize.rBidir_unpackAllRegs_exec`,
   `Cslib.WordRAM.WordSize.rBidir_packAllRegs_exec`
 * `Cslib.WordRAM.WordSize.compileRCodeSingleWithRand_exec`,
-  `Cslib.WordRAM.WordSize.compileRCodeSingle_exec`,
   `Cslib.WordRAM.WordSize.compileRCodeMultiWithRand_exec`,
-  `Cslib.WordRAM.WordSize.compileRCodeMulti_exec`,
+  `Cslib.WordRAM.WordSize.compileRCodeMultiWithRand_exec_loop`,
   `Cslib.WordRAM.WordSize.compileRCodeWithRand_exec`, `Cslib.WordRAM.WordSize.compileRCode_exec`
 * `Cslib.WordRAM.WordSize.compileWithWidthRule_execBounded`,
   `Cslib.WordRAM.WordSize.compileBakeWidthCode_execBounded`,
@@ -766,45 +764,11 @@ def compileRCodeSingleWithRand (isExact : Bool) {r : ℕ}
     .loopUntil (t.rename (Fin.castAdd 3 ∘ singleReg r))
       (compileRCodeSingleWithRand isExact compileRand body)
 
-/-- `@[simp]` equation for `compileRCodeSingleWithRand` on `.skip`. -/
-@[simp] theorem compileRCodeSingleWithRand_skip (isExact : Bool) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rSingleRegs r)) :
-    compileRCodeSingleWithRand isExact f .skip = .skip := by
-  unfold compileRCodeSingleWithRand; rfl
-
 /-- `@[simp]` equation for `compileRCodeSingleWithRand` on `.rand`. -/
 @[simp] theorem compileRCodeSingleWithRand_rand (isExact : Bool) {r : ℕ}
     (f : Fin r → Fin r → RCode .exact (rSingleRegs r)) (d s : Fin r) :
     compileRCodeSingleWithRand isExact f (.rand d s) = f d s := by
   unfold compileRCodeSingleWithRand; rfl
-
-/-- Compile a structured resizable program onto the growing single-register layout (`w₁ ≤ w₂`),
-forwarding `RCode.rand` directly to a single native hardware draw. -/
-def compileRCodeSingle (isExact : Bool) {r : ℕ} :
-    RCode (wordBasis isExact) r → RCode .exact (rSingleRegs r) :=
-  compileRCodeSingleWithRand isExact fun d s =>
-    .rand (Fin.castAdd 3 (singleReg r d)) (Fin.castAdd 3 (singleReg r s))
-
-/-- `@[simp]` equation for `compileRCodeSingleWithRand` on `.op`. -/
-@[simp] theorem compileRCodeSingleWithRand_op (isExact : Bool) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rSingleRegs r)) (o : Op (wordBasis isExact) r) :
-    compileRCodeSingleWithRand isExact f (.op o) = compileRCodeSingle isExact (.op o) := by
-  unfold compileRCodeSingle compileRCodeSingleWithRand
-  rfl
-
-/-- `@[simp]` equation for `compileRCodeSingleWithRand` on `.grow`. -/
-@[simp] theorem compileRCodeSingleWithRand_grow (isExact : Bool) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rSingleRegs r)) (dst : Fin r) :
-    compileRCodeSingleWithRand isExact f (.grow dst) = compileRCodeSingle isExact (.grow dst) := by
-  unfold compileRCodeSingle compileRCodeSingleWithRand
-  rfl
-
-/-- `@[simp]` equation for `compileRCodeSingleWithRand` on `.shrink`. -/
-@[simp] theorem compileRCodeSingleWithRand_shrink (isExact : Bool) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rSingleRegs r)) :
-    compileRCodeSingleWithRand isExact f .shrink = compileRCodeSingle isExact .shrink := by
-  unfold compileRCodeSingle compileRCodeSingleWithRand
-  rfl
 
 /-- `@[simp]` equation for `compileRCodeSingleWithRand` on `.seq`. -/
 @[simp] theorem compileRCodeSingleWithRand_seq (isExact : Bool) {r : ℕ}
@@ -1119,18 +1083,6 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
     exact (ih hrel).mono (Nat.mul_le_mul_left _ hT) fun _ ⟨x', hq, hr, hm⟩ =>
       ⟨x', hPQ x' hq, hr, hm⟩
 
-/-- Deterministic specialization of `compileRCodeSingleWithRand_exec` for `w₁ ≤ w₂` and `0 < w₂`. -/
-theorem compileRCodeSingle_exec {isExact : Bool} {r base S_peak w₁ w₂ T : ℕ}
-    (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
-    {c : RCode (wordBasis isExact) r} {src : RData r} {tgt : RData (rSingleRegs r)}
-    {P : RData r → Prop} (hrel : RSingleRel r base w₁ w₂ src tgt)
-    (h : RDemonicExec w₁ S_peak c src T P) :
-    RDemonicExec w₂ (base + packedWords S_peak w₁ w₂) (compileRCodeSingle isExact c) tgt
-      (rSingleStepFactor * T)
-      fun y => ∃ src', P src' ∧ RSingleRel r base w₁ w₂ src' y ∧
-        ∀ addr < base, y.mem addr = tgt.mem addr :=
-  compileRCodeSingleWithRand_exec _ hw₂ hle hfitEnd hrel h
-
 /-- Register count of the resizable multi-limb compiler (`multiRegs r d` plus the logical frontier
 slot `S`). -/
 abbrev rMultiRegs (r d : ℕ) : ℕ := multiRegs r d + 1
@@ -1207,40 +1159,6 @@ def compileRCodeMultiWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
           (Fin.castAdd 1 (multiOneReg r (3 * C))))
         (.seq (compileRCodeMultiWithRand isExact C compileRand body)
           ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))
-
-/-- Deterministic specialization of `compileRCodeMultiWithRand` (placeholder on `RCode.rand`). -/
-def compileRCodeMulti (isExact : Bool) (C : ℕ) {r : ℕ} :
-    RCode (wordBasis isExact) r → RCode .exact (rMultiRegs r (3 * C)) :=
-  compileRCodeMultiWithRand isExact C fun _ _ =>
-    .rand (rMultiSizeReg r (3 * C)) (rMultiSizeReg r (3 * C))
-
-/-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.skip`. -/
-@[simp] theorem compileRCodeMultiWithRand_skip (isExact : Bool) (C : ℕ) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) :
-    compileRCodeMultiWithRand isExact C f .skip = .skip := by
-  conv_lhs => unfold compileRCodeMultiWithRand
-
-/-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.op`. -/
-@[simp] theorem compileRCodeMultiWithRand_op (isExact : Bool) (C : ℕ) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (o : Op (wordBasis isExact) r) :
-    compileRCodeMultiWithRand isExact C f (.op o) = compileRCodeMulti isExact C (.op o) := by
-  unfold compileRCodeMulti compileRCodeMultiWithRand
-  rfl
-
-/-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.grow`. -/
-@[simp] theorem compileRCodeMultiWithRand_grow (isExact : Bool) (C : ℕ) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (dst : Fin r) :
-    compileRCodeMultiWithRand isExact C f (.grow dst) =
-      compileRCodeMulti isExact C (.grow dst) := by
-  unfold compileRCodeMulti compileRCodeMultiWithRand
-  rfl
-
-/-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.shrink`. -/
-@[simp] theorem compileRCodeMultiWithRand_shrink (isExact : Bool) (C : ℕ) {r : ℕ}
-    (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) :
-    compileRCodeMultiWithRand isExact C f .shrink = compileRCodeMulti isExact C .shrink := by
-  unfold compileRCodeMulti compileRCodeMultiWithRand
-  rfl
 
 /-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.rand`. -/
 @[simp] theorem compileRCodeMultiWithRand_rand (isExact : Bool) (C : ℕ) {r : ℕ}
@@ -1850,17 +1768,31 @@ theorem compileRCodeMultiWithRand_exec {isExact : Bool} {C r base S_peak w₁ w�
         ∀ addr < base, y.mem addr = tgt.mem addr :=
   (compileRCodeMulti_exec_aux compileRand hw₂ hC hfitEnd le_rfl h).1 tgt hrel
 
-/-- Deterministic specialization of `compileRCodeMultiWithRand_exec`. -/
-theorem compileRCodeMulti_exec {isExact : Bool} {C r base S_peak w₁ w₂ T : ℕ}
+/-- Synced-loop demonic simulation of `compileRCodeMultiWithRand` when the loop-header condition
+flag is already loaded in `multiCondReg` / `multiOneReg`, saving the initial `6 * (3 * C) + 5`
+condition-evaluation steps. -/
+theorem compileRCodeMultiWithRand_exec_loop {isExact : Bool} {C r base S_peak w₁ w₂ T : ℕ}
+    (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C)))
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
-    {c : RCode (wordBasis isExact) r} {src : RData r}
-    {tgt : RData (rMultiRegs r (3 * C))} {P : RData r → Prop}
-    (hrel : RMultiRel r (3 * C) base w₁ w₂ src tgt) (h : RDemonicExec w₁ S_peak c src T P) :
-    RDemonicExec w₂ (base + packedWords S_peak w₁ w₂) (compileRCodeMulti isExact C c) tgt
-      (multiStepFactor C (rMaxConstBits c) * T)
-      fun y => ∃ src', P src' ∧ RMultiRel r (3 * C) base w₁ w₂ src' y ∧
-        ∀ addr < base, y.mem addr = tgt.mem addr :=
-  compileRCodeMultiWithRand_exec _ hw₂ hC hfitEnd hrel h
+    (isUntil : Bool) (t : Cond r) (body : RCode (wordBasis isExact) r)
+    {src : RData r} {tgt : RData (rMultiRegs r (3 * C))} {P : RData r → Prop}
+    (hrel : RMultiRel r (3 * C) base w₁ w₂ src tgt)
+    (h1 : tgt.regs (Fin.castAdd 1 (multiOneReg r (3 * C))) = 1)
+    (hiff : tgt.regs (Fin.castAdd 1 (multiCondReg r (3 * C))) = 1 ↔ t.Holds src.toData)
+    (h : RDemonicExec w₁ S_peak (if isUntil then .loopUntil t body else .loop t body) src T P) :
+    let d := 3 * C
+    let flag : Cond (rMultiRegs r d) :=
+      .eq (Fin.castAdd 1 (multiCondReg r d)) (Fin.castAdd 1 (multiOneReg r d))
+    let step := RCode.seq (compileRCodeMultiWithRand isExact C compileRand body)
+      ((RCode.ofCode (compileCondMulti r d t)).rename (Fin.castAdd 1))
+    ∃ m, m + (6 * d + 5) ≤ multiStepFactor C (rMaxConstBits body) * T ∧
+      RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
+        (if isUntil then .loopUntil flag step else .loop flag step) tgt m
+        fun y => ∃ src', P src' ∧ RMultiRel r d base w₁ w₂ src' y ∧
+          ∀ addr < base, y.mem addr = tgt.mem addr :=
+  (compileRCodeMulti_exec_aux compileRand hw₂ hC hfitEnd
+    (by cases isUntil <;> exact le_rfl) h).2 isUntil t body (by cases isUntil <;> rfl) tgt hrel h1
+    hiff
 
 /-- Runtime-dispatched bidirectional resizable compiler accepting custom `RCode.rand` handlers.
 Register layout appends one frontier register `S` and two single-path resize scratch lanes after

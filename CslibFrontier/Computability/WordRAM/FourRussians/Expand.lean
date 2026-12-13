@@ -961,7 +961,7 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     {liftReg : Fin r → Fin r'} (embR : RData r → RData r') (Inv : RData r → Prop)
     (OpOk : Op B r → Prop) (AllowShrink : Prop) (hK : 1 ≤ K)
     (hfr : ∀ x, x.frontier ≤ L_peak → (embR x).frontier ≤ L_peak')
-    (hset : ∀ x (i : Fin r) v, embR (x.set i v) = (embR x).set (liftReg i) v)
+    (hcond : ∀ (t : Cond r) x, (t.rename liftReg).Holds (embR x).toData ↔ t.Holds x.toData)
     (hOp : ∀ o x y, OpOk o → x.frontier ≤ L_peak → Inv x → evalResizable w o x = some y →
       Inv y ∧ RDemonicExec w L_peak' (compileOp o) (embR x) K (· = embR y))
     (hGrow : ∀ dst x, x.frontier + 1 ≤ L_peak → Fits w (x.frontier + 1) → Inv x →
@@ -978,8 +978,6 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     (h : RDemonicExec w L_peak c x T P) (hinv : Inv x) : RDemonicExec w L_peak'
       (expandRCodeWithGrow compileOp compileGrow liftReg c) (embR x) (K * T)
       (fun y' => ∃ y, y' = embR y ∧ P y ∧ Inv y) := by
-  have hreg := rreg_of_set_eq hset
-  have hcond := rcond_of_reg_eq hreg
   induction h with
   | skip hf hp => exact .skip (hfr _ hf) ⟨_, rfl, hp, hinv⟩
   | op hf ho hp =>
@@ -1083,7 +1081,7 @@ theorem expandRCodeWithGrow_execRCodeDist_if {B B' : Basis} {r r' w L_peak L_pea
   clear h hinv
   induction h₀ with
   | @of_demonicExec L_p n c₀ x₀ y₀ hd =>
-    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hset
+    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hcond
       hOp hGrow hShrink hCode hShrinkOk (hd.mono_peak hL_bound) hinv₀
     obtain ⟨_, ⟨z, _, hz_eq, hinvz⟩, _⟩ := hd'.exists_post_frontier_le
     refine ⟨(ExecRCodeDist.of_demonicExec (hd'.mono le_rfl fun _ ⟨_, hy1, hy2, _⟩ =>
