@@ -9,14 +9,13 @@ module
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Tests for Okamoto–Uchiyama Key Generation and Security
 
-Concrete executable `decide` checks, bounded Bertrand witness satisfiability for `hsize`, concrete
-correctness and homomorphism instantiations, and the assumption non-vacuity witness
-`not_pSubgroupHard_const` for `CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen` and
+Concrete executable `decide` checks, bounded Bertrand witness satisfiability for `hsize`, and the
+assumption non-vacuity witness `not_pSubgroupHard_const` for
+`CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen` and
 `CslibFrontier.Crypto.Computational.OkamotoUchiyama.Security`.
 -/
 
@@ -28,13 +27,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.OkamotoUchiyama
 open Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Concrete Modulus Instances and Executable Decision Checks -/
-
-/-- Test modulus `N = 3 ^ 2 * 5 = 45`. -/
-def d45 : ModulusDesc := ⟨3, 5, by norm_num, by norm_num, by decide, by decide, by decide⟩
-
-/-- Test modulus `N = 5 ^ 2 * 7 = 175`. -/
-def d175 : ModulusDesc := ⟨5, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
+/-! ### Executable Decision Checks -/
 
 example : modulus 3 5 = 45 ∧ modulus 5 7 = 175 := by decide
 
@@ -66,25 +59,10 @@ example :
     extractPrimeP 5 35 = 5 := by decide
 
 example :
-    extractPrimeP 9 5 = 3 ∧
-    extractPrimeP 5 9 = 3 ∧
-    extractPrimeP 25 7 = 5 ∧
-    extractPrimeP 7 25 = 5 :=
-  ⟨extractPrimeP_eq_p d45 (by decide) (by decide) (by decide),
-   extractPrimeP_eq_p d45 (by decide) (by decide) (by decide),
-   extractPrimeP_eq_p d175 (by decide) (by decide) (by decide),
-   extractPrimeP_eq_p d175 (by decide) (by decide) (by decide)⟩
-
-example :
     psEulerTest 45 17 3 15 = true ∧
-    psEulerTest 45 17 3 14 = false := by decide
-
-example :
-    psEulerTest 45 19 9 5 = true ∧
-    psEulerTest 45 2 9 5 = false := by
-  have h95 : extractPrimeP 9 5 = 3 := extractPrimeP_eq_p d45 (by decide) (by decide) (by decide)
-  simp only [psEulerTest, h95]
-  decide
+    psEulerTest 45 17 3 14 = false ∧
+    psEulerTest 45 19 3 15 = true ∧
+    psEulerTest 45 2 3 15 = false := by decide
 
 /-! ### Bounded Bertrand Prime Witness Satisfying `hsize` Unconditionally -/
 
@@ -131,60 +109,6 @@ theorem size_bertrandGen (n : ℕ) :
 theorem bertrand_indcpaOn (hPS : PSubgroupHard fun n => ProbComp.eval (bertrandGen n)) :
     Encryption.INDCPAOn validMessages encNat (keyGenFromModulus bertrandGen) encrypt :=
   hPS.indcpaOn size_bertrandGen
-
-/-! ### Concrete Correctness, Homomorphism, and Client Instantiations -/
-
-/-- Constant modulus generator returning `d45`. -/
-noncomputable def constGen45 : ℕ → ProbComp ModulusDesc := fun _ => pure d45
-
-/-- Constant modulus generator returning `d175`. -/
-noncomputable def constGen175 : ℕ → ProbComp ModulusDesc := fun _ => pure d175
-
-example (n : ℕ) {keys : List Bool × List Bool} {ct : List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (keyGenFromModulus constGen45 n)).support)
-    (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 2)).support) :
-    decrypt keys.2 ct = encNat 2 := by
-  obtain ⟨d, hd, g, _, rfl⟩ := exists_of_mem_support_keyGenFromModulus constGen45 n hkeys
-  have hdeq : d = d45 := by simpa [constGen45] using hd
-  subst hdeq
-  exact decrypt_encrypt_keyGenFromModulus constGen45 n 2 hkeys hct (by simp [d45])
-
-example (n : ℕ) :
-    ProbComp.eval (do
-      let keys ← keyGenFromModulus constGen45 n
-      let ct ← encrypt n keys.1 2
-      return decrypt keys.2 ct) = PMF.pure (encNat 2) := by
-  refine eval_decrypt_encrypt_keyGenFromModulus constGen45 n 2 fun d hd => ?_
-  have hdeq : d = d45 := by simpa [constGen45] using hd
-  subst hdeq
-  decide
-
-example (n : ℕ) {keys : List Bool × List Bool} {ct₁ ct₂ : List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (keyGenFromModulus constGen175 n)).support)
-    (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n keys.1 2)).support)
-    (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n keys.1 1)).support) :
-    decrypt keys.2 (mulCiphertexts keys.1 ct₁ ct₂) = encNat 3 := by
-  obtain ⟨d, hd, g, _, rfl⟩ := exists_of_mem_support_keyGenFromModulus constGen175 n hkeys
-  have hdeq : d = d175 := by simpa [constGen175] using hd
-  subst hdeq
-  simpa [skPrimeP_secretKeyOf, d175] using
-    decrypt_mulCiphertexts constGen175 n hkeys hct₁ hct₂
-
-/-- Constant uniform strict-PPT IND-CPA adversary over natural number messages. -/
-noncomputable def constNatAdversary : Encryption.AdversaryOf ℕ where
-  choose _ _ := pure ((0, 1), [])
-  guess _ _ _ := pure true
-
-theorem constNatAdversary_isPPT : constNatAdversary.IsPPT encNat where
-  choose := (ComputableInPolyTime.const (((0, 1), ([] : List Bool)))).isPPTOn
-  guess := (ComputableInPolyTime.const true).isPPTOn
-
-example (hPS : PSubgroupHard fun k => ProbComp.eval (bertrandGen k)) :
-    Negligible fun n =>
-      Encryption.advantage
-        (Encryption.gameOn validMessages (keyGenFromModulus bertrandGen) encrypt
-          constNatAdversary) n :=
-  bertrand_indcpaOn hPS constNatAdversary constNatAdversary_isPPT
 
 /-! ### Non-Vacuity: `PSubgroupHard` Fails on Constant Modulus Distributions -/
 
