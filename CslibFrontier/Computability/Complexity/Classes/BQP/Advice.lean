@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.NonUniform
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Universal
-import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.BQP.Time
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
-import CslibFrontier.Foundations.Data.BitString.Block
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -533,16 +531,6 @@ open Quantum Quantum.GateCode Quantum.UniversalSim Quantum.UniversalQAdv Turing.
 
 variable {α : Type}
 
-/-! ### 3. Polynomial-time extractors for unary computations -/
-
-private theorem polynomiallyBounded_of_unary {f : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encUnary encUnary) : PolynomiallyBounded f := by
-  obtain ⟨c, d, hc⟩ := hf.polyBounded_length.exists_le
-  refine polynomiallyBounded_iff_le.mpr ⟨c, d, fun n => ?_⟩
-  have h1 := hc n
-  simp only [encUnary_apply, List.length_replicate] at h1
-  omega
-
 /-! ### 4. Classical and quantum advice complexity classes -/
 
 /-- **`BQP/poly` (uniform verifier with classical advice)**: problems decided with bounded error
@@ -713,7 +701,7 @@ theorem BQPWithClassicalAdvice_encBits_eq_BQPPoly :
   rintro L ⟨V, adv, hV⟩
   obtain ⟨d, c₁, c₂, hbound⟩ := V.exists_polynomial_gate_bound
   have hwit_pb : PolynomiallyBounded V.witnessLength :=
-    polynomiallyBounded_of_unary V.computableInPolyTime_witnessLength
+    V.computableInPolyTime_witnessLength.polynomiallyBounded
   refine ⟨fun n => V.witnessLength n + (c₁ * n ^ d + c₂),
     hwit_pb.add (by fun_prop), fun n => ?_⟩
   refine ⟨V.width n, advicePrepCodes n (adv n) ++ V.gates n, max_le (V.le_width n) (V.width_pos n),
@@ -834,8 +822,8 @@ theorem BQPQCircuitPoly_eq_BQPQPoly (enc : α ↪ List Bool) :
   · rintro A ⟨V, ψ, hψ, hV⟩
     obtain ⟨d, c₁, c₂, hbound⟩ := V.exists_polynomial_gate_bound
     refine ⟨fun n => c₁ * n ^ d + c₂, V.width, V.witnessLength, by fun_prop,
-      polynomiallyBounded_of_unary V.computableInPolyTime_width,
-      polynomiallyBounded_of_unary V.computableInPolyTime_witnessLength, fun n => ?_⟩
+      V.computableInPolyTime_width.polynomiallyBounded,
+      V.computableInPolyTime_witnessLength.polynomiallyBounded, fun n => ?_⟩
     exact ⟨V.gates n, ψ n, V.add_witnessLength_le n, V.width_pos n, hbound n, V.wellFormed n,
       hψ n, fun a ha => ha ▸ hV a⟩
 

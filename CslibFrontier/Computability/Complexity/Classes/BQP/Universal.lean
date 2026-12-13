@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.Verifier
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import Mathlib.Tactic.Linarith
