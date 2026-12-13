@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Trace
 public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
 public import CslibFrontier.Computability.Circuit.Parallel
 public import CslibFrontier.Computability.Circuit.Replication
-public import CslibFrontier.Computability.Circuit.Wiring
 import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
@@ -50,6 +49,10 @@ The circuit constructor is executable; the gate-count theorems do not certify it
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.halves`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.collect`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.chain`: sort and retain the comparison controls.
+* `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.layerScatter`,
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.collectWiring` and
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.chainWiring` map each traced output wire to its
+  source in a comparison layer, two parallel stages or two sequential stages.
 * `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.flatten`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.controls`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.records`,
@@ -211,21 +214,20 @@ def layout (t n r : ℕ) : (Fin t × Fin 2) ⊕ (Fin n × Fin r) ≃
 /-- The output wiring of `bitonicSortTraceCircuit.collect`: both controls, then both record
 arrays. -/
 def collectWiring (a b n m r : ℕ) :
-    Circuit signature (a * 2 + n * r + (b * 2 + m * r)) ((a + b) * 2 + (n + m) * r) :=
-  Circuit.wiringOn signature
-    (((layout a n r).sumCongr (layout b m r)).trans finSumFinEquiv)
-    (((finSumFinEquiv.prodCongr (Equiv.refl _)).sumCongr
-      (finSumFinEquiv.prodCongr (Equiv.refl _))).trans (layout (a + b) (n + m) r))
-    (((Equiv.sumProdDistrib (Fin a) (Fin b) (Fin 2)).sumCongr
-      (Equiv.sumProdDistrib (Fin n) (Fin m) (Fin r))).trans
-        (Equiv.sumSumSumComm _ _ _ _))
+    Fin ((a + b) * 2 + (n + m) * r) → Fin (a * 2 + n * r + (b * 2 + m * r)) :=
+  let src := ((layout a n r).sumCongr (layout b m r)).trans finSumFinEquiv
+  let dst := ((finSumFinEquiv.prodCongr (Equiv.refl _)).sumCongr
+    (finSumFinEquiv.prodCongr (Equiv.refl _))).trans (layout (a + b) (n + m) r)
+  let perm := ((Equiv.sumProdDistrib (Fin a) (Fin b) (Fin 2)).sumCongr
+    (Equiv.sumProdDistrib (Fin n) (Fin m) (Fin r))).trans (Equiv.sumSumSumComm _ _ _ _)
+  src ∘ perm ∘ dst.symm
 
 /-- Collect two circuits' controls before their concatenated record outputs. -/
 def collect {input a b n m r : ℕ}
     (left : Circuit signature input (a * 2 + n * r))
     (right : Circuit signature input (b * 2 + m * r)) :
     Circuit signature input ((a + b) * 2 + (n + m) * r) :=
-  (collectWiring a b n m r).comp (left.append right)
+  (Circuit.wiring signature (collectWiring a b n m r)).comp (left.append right)
 
 private theorem controls_collect {input a b n m r : ℕ}
     (left : Circuit signature input (a * 2 + n * r))
@@ -253,25 +255,25 @@ private theorem cost_collect {input a b n m r : ℕ}
     (left : Circuit signature input (a * 2 + n * r))
     (right : Circuit signature input (b * 2 + m * r)) (cost : signature.Op → ℕ) :
     (collect left right).program.cost cost = left.program.cost cost + right.program.cost cost := by
-  simp only [circuit_simps, collect, collectWiring, Nat.add_zero]
+  simp only [circuit_simps, collect, Nat.add_zero]
 
 /-- The output wiring of `bitonicSortTraceCircuit.chain`: retained controls, new controls, then
 the records. -/
-def chainWiring (a b m r : ℕ) :
-    Circuit signature (a * 2 + (b * 2 + m * r)) ((a + b) * 2 + m * r) :=
-  Circuit.wiringOn signature
-    ((finProdFinEquiv.sumCongr (layout b m r)).trans finSumFinEquiv)
-    (((finSumFinEquiv.prodCongr (Equiv.refl _)).sumCongr (Equiv.refl _)).trans
-      (layout (a + b) m r))
-    (((Equiv.sumProdDistrib (Fin a) (Fin b) (Fin 2)).sumCongr (Equiv.refl _)).trans
-      (Equiv.sumAssoc _ _ _))
+def chainWiring (a b m r : ℕ) : Fin ((a + b) * 2 + m * r) → Fin (a * 2 + (b * 2 + m * r)) :=
+  let src := (finProdFinEquiv.sumCongr (layout b m r)).trans finSumFinEquiv
+  let dst := ((finSumFinEquiv.prodCongr (Equiv.refl _)).sumCongr (Equiv.refl _)).trans
+    (layout (a + b) m r)
+  let perm := ((Equiv.sumProdDistrib (Fin a) (Fin b) (Fin 2)).sumCongr (Equiv.refl _)).trans
+    (Equiv.sumAssoc _ _ _)
+  src ∘ perm ∘ dst.symm
 
 /-- Preserve the first controls while executing the second circuit on its payload. -/
 def chain {input a b n m r : ℕ}
     (first : Circuit signature input (a * 2 + n * r))
     (second : Circuit signature (n * r) (b * 2 + m * r)) :
     Circuit signature input ((a + b) * 2 + m * r) :=
-  (chainWiring a b m r).comp (((Circuit.id signature (a * 2)).parallel second).comp first)
+  (Circuit.wiring signature (chainWiring a b m r)).comp
+    (((Circuit.id signature (a * 2)).parallel second).comp first)
 
 private theorem controls_chain {input a b n m r : ℕ}
     (first : Circuit signature input (a * 2 + n * r))
@@ -299,8 +301,7 @@ private theorem cost_chain {input a b n m r : ℕ}
     (second : Circuit signature (n * r) (b * 2 + m * r)) (cost : signature.Op → ℕ) :
     (chain first second).program.cost cost =
       first.program.cost cost + second.program.cost cost := by
-  simp only [circuit_simps, chain,
-    chainWiring, Circuit.cost_program_parallel, Nat.zero_add, Nat.add_zero]
+  simp only [circuit_simps, chain, Circuit.cost_program_parallel, Nat.zero_add, Nat.add_zero]
 
 private theorem eval_collect {input a b n m r : ℕ}
     (left : Circuit signature input (a * 2 + n * r))
@@ -367,8 +368,8 @@ private theorem cost_pair {r : ℕ} (flag : Circuit signature (r + r) 1) (ascend
   · rfl
 
 /-- The output wiring of `bitonicSortTraceCircuit.layer`: controls, then scattered records. -/
-def layerScatter (n r : ℕ) : Circuit signature (n * (2 + (r + r))) (n * 2 + (n + n) * r) :=
-  Circuit.wiring signature (Fin.addCases
+def layerScatter (n r : ℕ) : Fin (n * 2 + (n + n) * r) → Fin (n * (2 + (r + r))) :=
+  Fin.addCases
     (fun i =>
       let jb := finProdFinEquiv.symm i
       finProdFinEquiv (jb.1, Fin.castAdd (r + r) jb.2))
@@ -376,18 +377,15 @@ def layerScatter (n r : ℕ) : Circuit signature (n * (2 + (r + r))) (n * 2 + (n
       let jb := finProdFinEquiv.symm i
       Fin.addCases
         (fun j => finProdFinEquiv (j, Fin.natAdd 2 (Fin.castAdd r jb.2)))
-        (fun j => finProdFinEquiv (j, Fin.natAdd 2 (Fin.natAdd r jb.2))) jb.1))
-
-/-- The comparator of a traced comparison layer. -/
-def comparator {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) :
-    Circuit signature (r + r) (2 + (r + r)) :=
-  pair (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit ascending
+        (fun j => finProdFinEquiv (j, Fin.natAdd 2 (Fin.natAdd r jb.2))) jb.1)
 
 /-- Compare a layer and retain all of its controls before the payload. -/
 def layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascending : Bool) :
     Circuit signature ((n + n) * r) (n * 2 + (n + n) * r) :=
-  (layerScatter n r).comp (((comparator key ascending).replicate n).comp
-    (Circuit.wiring signature (bitonicLayerCircuit.gather n r)))
+  let comparator := pair
+    (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit ascending
+  (Circuit.wiring signature (layerScatter n r)).comp
+    ((comparator.replicate n).comp (Circuit.wiring signature (bitonicLayerCircuit.gather n r)))
 
 open Classical in
 private theorem flag_eq_decide {k r : ℕ} (key : Fin k → Fin r) (x y : BitString r) :
@@ -408,8 +406,7 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
   apply ext
   · rw [controls_pack]
     funext j bit
-    simp only [circuit_simps, controls, layer,
-      layerScatter, comparator, BitString.block, Fin.addCases_left,
+    simp only [circuit_simps, controls, layer, layerScatter, BitString.block, Fin.addCases_left,
       Equiv.symm_apply_apply, Circuit.eval_replicate_apply, bitonicLayerCircuit.gather_pair,
       eval_pair, flag_eq_decide, pairs, BitonicSort.layerFlags]
     cases ascending <;>
@@ -420,9 +417,8 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
   · rw [records_pack]
     funext j bit
     cases j using Fin.addCases <;>
-      simp only [circuit_simps, records, layer,
-        layerScatter, comparator, BitString.block, Fin.addCases_right,
-        Fin.addCases_left, Equiv.symm_apply_apply, Circuit.eval_replicate_apply,
+      simp only [circuit_simps, records, layer, layerScatter, BitString.block,
+        Fin.addCases_right, Fin.addCases_left, Equiv.symm_apply_apply, Circuit.eval_replicate_apply,
         bitonicLayerCircuit.gather_pair, eval_pair, flag_eq_decide, BitonicSort.compareLayer,
         BitonicSort.compareLayer.source]
     all_goals
@@ -439,8 +435,7 @@ private theorem cost_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
       (compareSwapCircuit.record
         (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit).program.cost
           cost := by
-  simp only [circuit_simps, layer,
-    layerScatter, comparator, Circuit.cost_program_replicate, cost_pair, Nat.zero_add,
+  simp only [circuit_simps, layer, Circuit.cost_program_replicate, cost_pair, Nat.zero_add,
     Nat.add_zero]
 
 /-- Run one traced circuit on each half of a record array. -/
