@@ -1646,11 +1646,13 @@ private theorem maxZero_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.
   by_cases hzero : a.maxIdx.val = 0
   · have hi : (⟨0, h0⟩ : Fin a.entries.length) = a.maxIdx := Fin.ext hzero.symm
     rw [hi, Pi.single_eq_same, ← hi] at hx0
-    simp [indicator, maxZeroLang, hzero, show 1 / 2 ≤ x ⟨0, h0⟩ by linarith]
+    simp [indicator, maxZeroLang, hzero]
+    linarith
   · have hi : (⟨0, h0⟩ : Fin a.entries.length) ≠ a.maxIdx :=
       fun h => hzero (congrArg Fin.val h).symm
     simp only [Pi.single_eq_of_ne hi] at hx0
-    simp [indicator, maxZeroLang, hzero, show ¬ 1 / 2 ≤ x ⟨0, h0⟩ by linarith]
+    simp [indicator, maxZeroLang, hzero]
+    linarith
 
 private theorem maxHead_uniform :
     BitComputableIn nc1Discipline.paramClass encBits encBool (fun bs => bs.headD false) :=
