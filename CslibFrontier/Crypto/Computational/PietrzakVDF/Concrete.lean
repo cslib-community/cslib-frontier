@@ -169,7 +169,7 @@ private theorem length_pietrzakFSInput_le (n : ℕ) {LN N : ℕ} (hN : (encNat N
   dsimp only [pietrzakFSInputLen]
   enc_len
 
-/-- Encoded `(y, steps, proof)` output-and-proof embedding passed out of `PietrzakFSAdversary`. -/
+/-- Encoded `(x, y, proof)` input-claim-and-proof embedding output by `PietrzakFSAdversary`. -/
 abbrev encPietrzakFSOutput : ℕ × ℕ × VdfProof ↪ List Bool :=
   encProd encNat (encProd encNat encVdfProof)
 
