@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
@@ -21,10 +20,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Adaptive ROM Soundness and Knowledge Soundness for Unpadded Heap-BCS
 
-Proves explicit non-asymptotic adaptive two-channel random-oracle soundness and straight-line
-(zero-rewinding) round-by-round knowledge soundness for the unpadded `2 * n` binary-heap BCS
-transform (`CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto`) over arbitrary per-round leaf
-counts `sizes : Fin r → ℕ` (with no `n = 2 ^ d` power-of-two requirement).
+Proves original explicit non-asymptotic adaptive two-channel random-oracle soundness and
+straight-line (zero-rewinding) deterministic round-by-round knowledge-soundness bounds for the
+unpadded `2 * n` binary-heap BCS transform (`CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto`)
+over arbitrary per-round leaf counts `sizes : Fin r → ℕ` (with no `n = 2 ^ d` power-of-two
+requirement; compare fixed-depth `2 ^ d` BCS in [BenSassonChiesaSpooner2016] and
+[ChiesaYogev2024], Theorems 25.2.1, 26.1.1 / Construction 26.1.3, and Chapter 31).
 
 Augmenting `bcsMemoize σ` with a monotone bad flag (`OracleComp.withBadFlag`) that latches whenever
 a fresh Merkle query collides with `bcsForbiddenDigests` or a fresh Fiat–Shamir query escapes
@@ -32,8 +33,9 @@ a fresh Merkle query collides with `bcsForbiddenDigests` or a fresh Fiat–Shami
 `(t_FS + r) * ε_rbr + Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))` (without an extra
 `(t_FS + r) ^ 2 / |Chal|` out-of-order state-restoration penalty). The knowledge-soundness bound
 uses the deterministic-extraction predicate `IOPDeterministicRoundByRoundKnowledgeSoundness`
-(matching `CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness`, strictly stronger than
-[ChiesaYogev2024], Definition 31.1.6).
+(matching `CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness`, strictly stronger hypothesis
+than [ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1, which remains
+open in #6042 and #5293).
 
 ## Main definitions
 
@@ -46,19 +48,22 @@ uses the deterministic-extraction predicate `IOPDeterministicRoundByRoundKnowled
 ## Main results
 
 * `heapBcsSoundnessGame_eq_run_bcsMemoize`: equivalence with `bcsMemoize σ`.
-* `heapBcs_rom_soundness_bound`, `heapBcs_rom_soundness_bound_of_prover_verifier`: adaptive ROM
-  soundness bounds under combined or separate prover/verifier Merkle budgets.
+* `heapBcs_rom_soundness_bound`, `heapBcs_rom_soundness_bound_of_prover_verifier`: original
+  adaptive ROM soundness bounds for unpadded heap-BCS under combined or separate prover/verifier
+  Merkle budgets.
 * `heapBcs_rom_knowledgeSoundness_bound`,
-  `heapBcs_rom_knowledgeSoundness_bound_of_prover_verifier`: adaptive straight-line ROM knowledge
-  soundness bounds under deterministic round-by-round extraction.
+  `heapBcs_rom_knowledgeSoundness_bound_of_prover_verifier`: original deterministic-extraction
+  round-by-round specialization of straight-line ROM knowledge soundness for unpadded heap-BCS.
 
 ## References
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
-  (unpadded heap-Merkle extension; locator not verified).
+  (fixed-depth `2 ^ d` BCS background/comparator; unpadded `2 * n` heap-BCS bounds here are
+  original).
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapters 25, 26, and 31 (compare Theorem 25.2.1, Theorem 26.1.1, and Definition 31.1.6;
-  unpadded heap extension locator not verified).
+  Chapters 25, 26, and 31 (fixed-depth `2 ^ d` comparators: Theorem 25.2.1, pp. 276–278; Theorem
+  26.1.1 and Construction 26.1.3, pp. 288–291; Definitions 31.1.1–31.1.2, Definition 31.1.6, and
+  Theorem 31.2.1, pp. 382–388; unpadded `2 * n` heap-BCS bounds here are original).
 -/
 
 public section
@@ -377,25 +382,6 @@ private theorem mem_support_bcsMemoize_of_flagged [BEq Stmt] [BEq Chal] [Fintype
     st b, PMF.mem_support_map_iff]
   exact ⟨(a, (st', b')), h, rfl⟩
 
-/-- If `withBadFlag` finishes with flag `false`, it must have started with flag `false`. -/
-private theorem flag_eq_false_of_mem_support_withBadFlag {ι S α : Type} {spec : ι → Type}
-    (step : (q : ι) → S → PMF (spec q × (S × Bool))) {prog : OracleComp spec α}
-    {s s' : S} {a : α} {b : Bool}
-    (h : (a, (s', false)) ∈ ((OracleComp.interpret (withBadFlag step) prog).run (s, b)).support) :
-    b = false := by
-  cases b with
-  | false => rfl
-  | true =>
-    induction prog using OracleComp.induction generalizing s with
-    | pure _ =>
-      supp_cases h [run_interpret_pure] with ⟨_, _, hb⟩
-      cases hb
-    | query_bind q cont ih =>
-      supp_cases h [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query] with
-        ⟨⟨v, s₁, b₁⟩, h₁, h₂⟩
-      have hb₁ : b₁ = true := isFlagMonotone_withBadFlag step q s (v, s₁, b₁) h₁
-      exact ih v (hb₁ ▸ h₂)
-
 /-- Every unflagged execution of `withBadFlag (heapBcsStep ...)` preserves `heapGoodState`. -/
 private theorem heapGoodState_of_mem_support_flagged [BEq Stmt] [BEq Chal] [Fintype Chal]
     [Nonempty Chal] {α : Type} {sizes : Fin r → ℕ} {decSym : List Bool → Sym} {defaultSym : Sym}
@@ -407,47 +393,46 @@ private theorem heapGoodState_of_mem_support_flagged [BEq Stmt] [BEq Chal] [Fint
     (h : (a, (st', false)) ∈ ((OracleComp.interpret
       (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ)) prog).run
       (st, false)).support) :
-    heapGoodState sizes decSym defaultSym guard doomed goodStep snap st' := by
-  induction prog using OracleComp.induction generalizing st with
-  | pure _ =>
-    supp_cases h [run_interpret_pure] with ⟨rfl, rfl⟩
-    exact hg
-  | query_bind q cont ih =>
-    supp_cases h [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query] with
-      ⟨⟨v, st₁, b₁⟩, h₁, h₂⟩
-    obtain rfl := flag_eq_false_of_mem_support_withBadFlag _ h₂
-    rw [withBadFlag_false] at h₁
-    refine ih v ?_ h₂
-    rcases st with ⟨trMT, trFS⟩
-    cases q with
-    | inl qMT =>
-      supp_cases h₁ [heapBcsStep] with ⟨⟨a', trMT'⟩, hm, rfl, ⟨rfl, rfl⟩, hdec⟩
-      cases hlk : trMT.lookup qMT with
-      | some _ =>
-        rw [memoize_of_some _ _ _ _ hlk] at hm
-        supp_cases hm with ⟨rfl, rfl⟩
-        exact hg
-      | none =>
-        rw [memoize_of_none _ _ _ hlk] at hm
-        supp_cases hm with ⟨_, _, rfl, rfl⟩
-        simp only [hlk, true_and, decide_eq_false_iff_not] at hdec
-        exact heapGoodState_cons_mt qMT hg hdec
-    | inr qFS =>
-      supp_cases h₁ [heapBcsStep] with ⟨⟨c', trFS'⟩, hm, rfl, ⟨rfl, rfl⟩, hdec⟩
-      cases hlk : trFS.lookup qFS with
-      | some _ =>
-        rw [memoize_of_some _ _ _ _ hlk] at hm
-        supp_cases hm with ⟨rfl, rfl⟩
-        exact hg
-      | none =>
-        rw [memoize_of_none _ _ _ hlk] at hm
-        simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨_, _, rfl, rfl⟩
-        simp only [hlk, true_and, decide_eq_false_iff_not, not_not] at hdec
-        rcases hg with ⟨hfree, hfs, hsub, hstab⟩
-        exact ⟨hfree, fun e he => (List.mem_cons.mp he).elim (fun h => h.symm ▸ hdec) (hfs e),
-          fun e he => List.mem_cons_of_mem _ (hsub e he), hstab⟩
+    heapGoodState sizes decSym defaultSym guard doomed goodStep snap st' :=
+  OracleComp.run_interpret_invariant
+    (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ))
+    (fun p => p.2 = false → heapGoodState sizes decSym defaultSym guard doomed goodStep snap p.1)
+    (fun q ⟨⟨trMT, trFS⟩, b₀⟩ hinv _ ⟨_, b₁⟩ h₁ hb₁ => by
+      subst hb₁
+      obtain rfl : b₀ = false := Bool.eq_false_iff.mpr fun hb =>
+        Bool.false_ne_true (isFlagMonotone_withBadFlag _ q (trMT, trFS) _ (hb ▸ h₁))
+      have hg₀ := hinv rfl
+      rw [withBadFlag_false] at h₁
+      cases q with
+      | inl qMT =>
+        supp_cases h₁ [heapBcsStep] with ⟨⟨a', trMT'⟩, hm, rfl, ⟨rfl, rfl⟩, hdec⟩
+        cases hlk : trMT.lookup qMT with
+        | some _ =>
+          rw [memoize_of_some _ _ _ _ hlk, Probability.PMF.monad_pure_eq_pure,
+            PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+          exact hm.2 ▸ hg₀
+        | none =>
+          rw [memoize_of_none _ _ _ hlk] at hm
+          supp_cases hm with ⟨_, _, rfl, rfl⟩
+          simp only [hlk, true_and, decide_eq_false_iff_not] at hdec
+          exact heapGoodState_cons_mt qMT hg₀ hdec
+      | inr qFS =>
+        supp_cases h₁ [heapBcsStep] with ⟨⟨c', trFS'⟩, hm, rfl, ⟨rfl, rfl⟩, hdec⟩
+        cases hlk : trFS.lookup qFS with
+        | some _ =>
+          rw [memoize_of_some _ _ _ _ hlk, Probability.PMF.monad_pure_eq_pure,
+            PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+          exact hm.2 ▸ hg₀
+        | none =>
+          rw [memoize_of_none _ _ _ hlk] at hm
+          simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+            Prod.mk.injEq] at hm
+          rcases hm with ⟨_, _, rfl, rfl⟩
+          simp only [hlk, true_and, decide_eq_false_iff_not, not_not] at hdec
+          rcases hg₀ with ⟨hfree, hfs, hsub, hstab⟩
+          exact ⟨hfree, fun e he => (List.mem_cons.mp he).elim (fun h => h.symm ▸ hdec) (hfs e),
+            fun e he => List.mem_cons_of_mem _ (hsub e he), hstab⟩)
+    prog (st, false) (fun _ => hg) a (st', false) h rfl
 
 /-- Single-step bad-flag probability bound for `withBadFlag (heapBcsStep ...)`. -/
 private theorem heapBcsFlagged_step_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
@@ -647,9 +632,13 @@ theorem heapBcs_rom_soundness_bound_of_prover_verifier [DecidableEq Stmt] [Decid
   heapBcs_rom_soundness_bound sizes hrbr hescape hdec defaultSym σ hFS
     (hMT.bind_on_support fun (x, prf) hm => (hV x prf hm).bind fun _ => .pure _ 0)
 
-/-- **Adaptive straight-line ROM knowledge soundness** of `heapBcsVerifyROM` for arbitrary
-per-round heap sizes `sizes : Fin r → ℕ` (extracts from `trP` before the verifier runs;
-deterministic-extraction specialization via `IOPDeterministicRoundByRoundKnowledgeSoundness`). -/
+/-- Deterministic-extraction round-by-round specialization of straight-line ROM knowledge soundness
+for the unpadded `2 * n` binary-heap BCS transform over arbitrary per-round heap sizes
+`sizes : Fin r → ℕ` (original unpadded-heap extension; strictly stronger hypothesis than
+[ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1, which remains open in
+#6042 and #5293; compare fixed-depth `2 ^ d` BCS in [BenSassonChiesaSpooner2016] and
+[ChiesaYogev2024], Theorem 26.1.1 and Construction 26.1.3, printed pp. 288–291): extracts from
+`trP` before the verifier runs under `IOPDeterministicRoundByRoundKnowledgeSoundness`. -/
 theorem heapBcs_rom_knowledgeSoundness_bound [BEq Stmt] [LawfulBEq Stmt] [BEq Chal] [LawfulBEq Chal]
     [Fintype Chal] [Nonempty Chal] {iop : PublicCoinIOP r d Stmt Wit Sym Chal} (sizes : Fin r → ℕ)
     {rel : Stmt → Wit → Prop} {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
@@ -671,14 +660,13 @@ theorem heapBcs_rom_knowledgeSoundness_bound [BEq Stmt] [LawfulBEq Stmt] [BEq Ch
   let step := heapBcsStep sizes decSym defaultSym (fun _ => True) doomed goodStep σ
   let ksFlagged : PMF (Bool × Bool) :=
     ((OracleComp.interpret (withBadFlag step) P).run (([], []), false)).bind fun ((x, prf), stP,
-      bP) => ((OracleComp.interpret (withBadFlag step)
-        (heapBcsVerifyROM iop sizes encSym x prf)).run (stP, bP)).map fun (ok, _, b₃) =>
-        (ok && decide (¬ rel x
+      bP) => ((OracleComp.interpret (withBadFlag step) (heapBcsVerifyROM iop sizes encSym x
+        prf)).run (stP, bP)).map fun (ok, _, b₃) => (ok && decide (¬ rel x
           (heapBcsExtractWitness sizes iopExtract decSym defaultSym stP.1 x prf.roots)), b₃)
   have hFst : ksFlagged.map Prod.fst =
       heapBcsKnowledgeSoundnessGame iop sizes rel iopExtract encSym decSym defaultSym P σ := by
-    simp only [ksFlagged, heapBcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_bind,
-      StateT.run_get, StateT.run_pure, pmf_norm, PMF.monad_map_eq_map,
+    simp only [ksFlagged, heapBcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_get,
+      interp_norm, pmf_norm, PMF.monad_map_eq_map,
       ← run_interpret_heapBcsFlagged_map_fst sizes decSym defaultSym (fun _ => True) doomed
         goodStep σ P ([], []) false, PMF.bind_map, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun ⟨⟨x, prf⟩, ⟨stP, bP⟩⟩ => ?_)
@@ -691,16 +679,17 @@ theorem heapBcs_rom_knowledgeSoundness_bound [BEq Stmt] [LawfulBEq Stmt] [BEq Ch
   · rintro ⟨_, _ | _⟩ ⟨rfl, hsupp⟩
     · supp_cases hsupp [ksFlagged] with
         ⟨⟨⟨x, prf⟩, ⟨trP, trFS₁⟩, bP⟩, hP, ⟨ok, ⟨trMT₃, trFS₃⟩, _⟩, hver, hret, rfl⟩
-      obtain ⟨rfl, hnrel⟩ : ok = true ∧ ¬ rel x
-          (heapBcsExtractWitness sizes iopExtract decSym defaultSym trP x prf.roots) := by
+      obtain ⟨rfl, hnrel⟩ : ok = true ∧ ¬ rel x _ := by
         simpa only [Bool.and_eq_true, decide_eq_true_eq] using hret
       supp_cases hver [heapBcsVerifyROM, run_interpret_bind] with
         ⟨⟨chals, ⟨trMT₂, trFS₂⟩, b₂⟩, hch, hmt⟩
-      obtain rfl := flag_eq_false_of_mem_support_withBadFlag step hmt
-      obtain rfl := flag_eq_false_of_mem_support_withBadFlag step hch
-      have hg₁ := heapGoodState_of_mem_support_flagged σ ([], [])
-        ⟨traceCollisionFree_nil, (fun _ h => by cases h), (fun _ h => h), (fun _ _ _ _ => rfl)⟩ hP
-      obtain ⟨hfree₂, hfs₂, -, -⟩ := heapGoodState_of_mem_support_flagged σ ([], []) hg₁ hch
+      obtain rfl : b₂ = false := Bool.eq_false_iff.mpr fun hb => Bool.false_ne_true
+        (OracleComp.bad_of_mem_support_run (isFlagMonotone_withBadFlag step).absorb _ hb _ hmt)
+      obtain rfl : bP = false := Bool.eq_false_iff.mpr fun hb => Bool.false_ne_true
+        (OracleComp.bad_of_mem_support_run (isFlagMonotone_withBadFlag step).absorb _ hb _ hch)
+      obtain ⟨hfree₂, hfs₂, -, -⟩ := heapGoodState_of_mem_support_flagged σ ([], [])
+        (heapGoodState_of_mem_support_flagged σ ([], []) ⟨traceCollisionFree_nil,
+          (fun _ h => by cases h), (fun _ h => h), (fun _ _ _ _ => rfl)⟩ hP) hch
       obtain ⟨hfree₃, hfs₃, -, hstab⟩ := heapGoodState_of_mem_support_flagged σ (trMT₂, trFS₂)
         ⟨hfree₂, hfs₂, fun _ h => h, fun _ _ _ _ => rfl⟩ hmt
       have hch' := mem_support_bcsMemoize_of_flagged hch
@@ -722,8 +711,8 @@ theorem heapBcs_rom_knowledgeSoundness_bound [BEq Stmt] [LawfulBEq Stmt] [BEq Ch
     · rfl
   · rw [← PMF.toOuterMeasure_map_apply, show ksFlagged.map Prod.snd = ((OracleComp.interpret
       (withBadFlag step) (heapBcsExecROM iop sizes encSym P)).run (([], []), false)).map (·.2.2) by
-      simp only [ksFlagged, heapBcsExecROM, run_interpret_bind, run_interpret_pure, pmf_norm,
-        PMF.map, Function.comp_def], PMF.toOuterMeasure_map_apply]
+      simp only [ksFlagged, heapBcsExecROM, interp_norm, pmf_norm, PMF.map, Function.comp_def],
+      PMF.toOuterMeasure_map_apply]
     exact toOuterMeasure_heapBcsFlagged_bad_le (fun x _ => hescape x) σ hMT
       (hFS.bind fun (x, prf) =>
         (isCostBounded_bcsFSCost_heapBcsVerifyROM iop sizes encSym x prf).bind fun _ => .pure _ 0)
@@ -778,38 +767,23 @@ private theorem heapWitness5_escape (x : Bool) (pref : List (OracleTable 3 Bool 
     (π : OracleTable 3 Bool) (_ : heapWitness5Doomed x pref) :
     (PMF.uniformOfFintype (Fin 5)).toOuterMeasure {c | ¬ heapWitness5Good x pref π c} ≤ 4 / 5 := by
   classical
-  have hcard_le (s : Finset (Fin 5)) (hs : s.card ≤ 4) :
-      (PMF.uniformOfFintype (Fin 5)).toOuterMeasure (s : Set (Fin 5)) ≤ 4 / 5 := by
-    rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fin,
-      show (Finset.univ.filter (· ∈ (s : Set (Fin 5)))).card = s.card by
-        congr 1; ext c; simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_coe, true_and],
-      ← div_eq_mul_inv]
-    exact ENNReal.div_le_div_right (by exact_mod_cast hs) 5
-  cases x with
-  | false =>
-    refine ((PMF.uniformOfFintype (Fin 5)).toOuterMeasure.mono (s₂ := ({0} : Finset (Fin 5)))
-      fun c hc => ?_).trans (hcard_le {0} (by decide))
-    simp only [Set.mem_ofPred_eq, heapWitness5Good, Bool.false_eq_true, ↓reduceIte, not_not] at hc
-    simp only [Finset.coe_singleton, Set.mem_singleton_iff, hc]
-  | true =>
-    by_cases hall : ∀ i : Fin 5, π ⟨i.val, by omega⟩ = true
-    · refine ((PMF.uniformOfFintype (Fin 5)).toOuterMeasure.mono (s₂ := (∅ : Finset (Fin 5)))
-        fun c hc => ?_).trans (hcard_le ∅ (by decide))
-      exact (hc (by
-        simp only [heapWitness5Good, ↓reduceIte]
-        exact fun _ => hall)).elim
-    · push Not at hall
-      obtain ⟨i₀, hi₀⟩ := hall
-      refine ((PMF.uniformOfFintype (Fin 5)).toOuterMeasure.mono
-        (s₂ := (Finset.univ.erase i₀ : Finset (Fin 5))) fun c hc => ?_).trans
-        (hcard_le (Finset.univ.erase i₀) (by
-          rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]))
-      simp only [Finset.mem_coe, Finset.mem_erase, Finset.mem_univ, and_true]
-      rintro rfl
-      exact hc (by
-        simp only [heapWitness5Good, ↓reduceIte]
-        intro h
-        exact (hi₀ h).elim)
+  obtain ⟨c₀, hc₀⟩ : ∃ c₀ : Fin 5, heapWitness5Good x pref π c₀ := by
+    cases x with
+    | false => exact ⟨1, by simp only [heapWitness5Good, Bool.false_eq_true, ↓reduceIte, ne_eq,
+        one_ne_zero, not_false_eq_true]⟩
+    | true =>
+      by_cases hall : ∀ i : Fin 5, π ⟨i.val, by omega⟩ = true
+      · exact ⟨0, fun _ => hall⟩
+      · obtain ⟨i₀, hi₀⟩ := not_forall.mp hall
+        exact ⟨i₀, fun h => (hi₀ h).elim⟩
+  refine (PMF.toOuterMeasure_mono _ (t := (Finset.univ.erase c₀ : Finset (Fin 5))) fun c hc => by
+    simp only [Finset.mem_coe, Finset.mem_erase, Finset.mem_univ, and_true]
+    rintro rfl
+    exact hc.1 hc₀).trans ?_
+  rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fin, ← div_eq_mul_inv]
+  simp only [Finset.mem_coe, Finset.filter_mem_eq_inter, Finset.univ_inter,
+    Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin, Nat.reduceSub, Nat.cast_ofNat,
+    le_refl]
 
 private theorem heapWitness5_rbr :
     IOPDeterministicRoundByRoundKnowledgeSoundness heapWitness5IOP heapWitness5Rel
@@ -829,27 +803,23 @@ private theorem heapWitness5_rbr :
       simp only [heapWitness5Good, ↓reduceIte] at hg
       exact ⟨rfl, hg hv.2⟩
 
-/-- False-statement prover on `n = 5` that computes a depth-2 opening at leaf `0` via 3 Merkle
-queries (`0` FS queries), winning whenever the verifier's uniform challenge lands on `c 0 = 0`. -/
-private def heapWitness5Prover : OracleComp (BCSROMSpec Bool (Fin 5)) (Bool × BCSProof 1 Bool) := do
+/-- Zero-query false-statement prover on `n = 5` outputting an all-zero root and depth-2 opening at
+leaf `0`, accepted whenever the random oracles sample `0 : Fin 5` and all-zero digests. -/
+private def heapWitness5Prover : OracleComp (BCSROMSpec Bool (Fin 5)) (Bool × BCSProof 1 Bool) :=
   let sib : List Bool := List.replicate 16 false
-  let rt ← OracleComp.liftLeft (spec₂ := BCSFSSpec Bool (Fin 5))
-    (merkleRootOfPathProg [true] (heapPos 5 0) [sib, sib])
-  return (false, { roots := fun _ => rt, openings := [⟨true, [sib, sib]⟩] })
+  pure (false, { roots := fun _ => sib, openings := [⟨true, [sib, sib]⟩] })
 
-/-- Concrete execution trace showing `heapWitness5Prover` passes `heapBcsVerifyROM` with positive
-probability (so `0 < LHS` holds for both soundness and knowledge soundness). -/
-private theorem heapWitness5Prover_mem_support :
+/-- Concrete execution trace showing `heapBcsVerifyROM` accepts `heapWitness5Prover`'s output with
+positive probability (so `0 < LHS` holds for both soundness and knowledge soundness). -/
+private theorem heapWitness5Verify_mem_support :
     let sib : List Bool := List.replicate 16 false
     let q₂ : List Bool := encProd encBits encBits (sib, sib)
     let trMT : List (List Bool × List Bool) := [(q₂, sib), ([true], sib)]
     let prf : BCSProof 1 Bool := { roots := fun _ => sib, openings := [⟨true, [sib, sib]⟩] }
-    ((false, prf), (trMT, [])) ∈
-        ((OracleComp.interpret (bcsMemoize 16) heapWitness5Prover).run ([], [])).support ∧
-      (true, (trMT, [((false, [sib], []), (0 : Fin 5))])) ∈
-        ((OracleComp.interpret (bcsMemoize 16)
-          (heapBcsVerifyROM heapWitness5IOP (fun _ => 5) (fun b => [b]) false prf)).run
-          (trMT, [])).support := by
+    (true, (trMT, [((false, [sib], []), (0 : Fin 5))])) ∈
+      ((OracleComp.interpret (bcsMemoize 16)
+        (heapBcsVerifyROM heapWitness5IOP (fun _ => 5) (fun b => [b]) false prf)).run
+        ([], [])).support := by
   intro sib q₂ trMT prf
   have hunif {α : Type} [Fintype α] [Nonempty α] (a : α) : a ∈ (PMF.uniformOfFintype α).support :=
     by simp only [PMF.mem_support_iff, PMF.uniformOfFintype_apply, ne_eq, ENNReal.inv_eq_zero,
@@ -859,74 +829,46 @@ private theorem heapWitness5Prover_mem_support :
     exact ⟨fun _ => false, hunif _, by decide⟩
   have hnone {q : List Bool} {tr : List (List Bool × List Bool)} (h : tr.lookup q = none) :
       (sib, (q, sib) :: tr) ∈ (memoize (fun _ => BitString.uniformList 16) q tr).support := by
-    rw [memoize_of_none _ _ _ h, Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff]
-    exact ⟨sib, hsib, by rw [Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff]⟩
-  have hsome {q : List Bool} {tr : List (List Bool × List Bool)} (h : tr.lookup q = some sib) :
-      (sib, tr) ∈ (memoize (fun _ => BitString.uniformList 16) q tr).support := by
-    rw [memoize_of_some _ _ _ sib h, Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff]
-  have hroot {s s₁ : List (List Bool × List Bool)}
-      (h₁ : (sib, s₁) ∈ (memoize (fun _ => BitString.uniformList 16) [true] s).support)
-      (h₂ : (sib, trMT) ∈ (memoize (fun _ => BitString.uniformList 16) q₂ s₁).support) :
-      (sib, trMT) ∈ ((OracleComp.interpret (memoize fun _ => BitString.uniformList 16)
-        (merkleRootOfPathProg [true] (heapPos 5 0) [sib, sib])).run s).support := by
-    simp only [merkleRootOfPathProg, merkleInputsProg, merkleInputsStepProg, List.foldlM,
-      show heapPos 5 0 = 1 from by decide, run_interpret_bind, run_interpret_query,
-      run_interpret_pure, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.headD_cons]
-    exact ⟨([q₂, q₂, [true]], trMT), ⟨(([q₂, q₂, [true]], 0), trMT), ⟨(([q₂, [true]], 0), s₁),
-      ⟨(sib, s₁), h₁, rfl⟩, ⟨(([q₂, q₂, [true]], 0), trMT), ⟨(sib, trMT),
-        by simpa only [List.headD_cons] using h₂,
-        by simp only [Nat.zero_mod, ↓reduceIte, Nat.zero_div, q₂]⟩, rfl⟩⟩, rfl⟩,
-      by simpa only [List.headD_cons] using hsome (q := q₂) (tr := trMT) (by decide)⟩
-  constructor
-  · simp only [heapWitness5Prover, run_interpret_bind, run_interpret_pure, bcsMemoize,
-      RandomOracle.run_interpret_memoizeSum_liftLeft, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+    rw [memoize_of_none _ _ _ h]
+    simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨sib, hsib, rfl⟩
+  simp only [heapBcsVerifyROM, bcsMemoize, interp_norm,
+    RandomOracle.run_interpret_memoizeSum_liftRight, pmf_norm, PMF.mem_support_bind_iff]
+  refine ⟨(fun _ => 0, [((false, [sib], []), 0)]), ?_, ?_⟩
+  · simp only [bcsChallengesProg_succ, bcsChallengesProg_zero, interp_norm, pmf_norm,
+      List.ofFn_zero, List.ofFn_succ, Fin.snoc_zero, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff]
-    exact ⟨(sib, (trMT, [])), ⟨(sib, trMT), hroot (hnone rfl) (hnone (by decide)), rfl⟩, rfl⟩
-  · simp only [heapBcsVerifyROM, run_interpret_bind, bcsMemoize,
-      RandomOracle.run_interpret_memoizeSum_liftRight, Probability.PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
-    refine ⟨(fun _ => 0, (trMT, [((false, [sib], []), 0)])),
-      ⟨(fun _ => 0, [((false, [sib], []), 0)]), ?_, rfl⟩, ?_⟩
-    · simp only [bcsChallengesProg_succ, bcsChallengesProg_zero, run_interpret_bind,
-        run_interpret_query, run_interpret_pure, Probability.PMF.monad_bind_eq_bind,
-        Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-        List.ofFn_zero, List.ofFn_succ, Fin.snoc_zero]
-      refine ⟨(Fin.elim0, []), rfl, (0, [((false, [sib], []), 0)]), ?_,
-        Prod.ext (funext fun i => Fin.eq_zero i ▸ rfl) rfl⟩
-      rw [memoize_of_none _ _ _ rfl, Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff]
-      exact ⟨0, hunif 0, by rw [Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff]⟩
-    · rw [RandomOracle.run_interpret_memoizeSum_liftLeft, PMF.mem_support_map_iff]
-      refine ⟨(true, trMT), ?_, rfl⟩
-      simp only [heapBcsVerifyOpeningsProg, prf, heapWitness5IOP, heapMerkleVerifyProg,
-        merkleVerifyProg, List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil,
-        Fin.val_zero, show heapDepth 5 0 = 2 from by decide, run_interpret_bind, run_interpret_pure,
-        Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.length_cons, List.length_nil,
-        show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide, and_self, ↓reduceIte]
-      exact ⟨([true], trMT), ⟨(true, trMT), ⟨(sib, trMT),
-        hroot (hsome (by decide)) (hsome (by decide)), by decide⟩, ([], trMT), rfl, rfl⟩,
-        by decide⟩
+    dsimp only [StateT.run]
+    refine ⟨(0, [((false, [sib], []), 0)]), ?_,
+      Prod.ext (funext fun i => Fin.eq_zero i ▸ rfl) rfl⟩
+    rw [memoize_of_none _ _ _ rfl]
+    simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨0, hunif 0, rfl⟩
+  · simp only [RandomOracle.run_interpret_memoizeSum_liftLeft, heapBcsVerifyOpeningsProg, prf,
+      heapWitness5IOP, heapMerkleVerifyProg, merkleVerifyProg, merkleRootOfPathProg,
+      merkleInputsProg, merkleInputsStepProg, List.zip_cons_cons, List.zip_nil_right,
+      List.mapM_cons, List.mapM_nil, List.foldlM, Fin.val_zero,
+      show heapDepth 5 0 = 2 from by decide, show heapPos 5 0 = 1 from by decide, interp_norm,
+      pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.length_cons,
+      List.length_nil, List.headD_cons, show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide, and_self,
+      ↓reduceIte]
+    dsimp only [StateT.run]
+    exact ⟨(sib, [([true], sib)]), hnone rfl, (sib, trMT), hnone (q := q₂) (by decide),
+      (sib, trMT), by rw [memoize_of_some _ _ _ sib (by decide),
+        Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff], Prod.ext (by decide) rfl⟩
 
 /-- Closed, non-vacuous odd-`n = 5` witness (not a power of two, mixed leaf depths `2` and `3`):
-honest `heapBcsVerify` accepts at both depth-2 (`c = 0`) and depth-3 (`c = 3`) leaves, and both
-`heapBcs_rom_soundness_bound` and `heapBcs_rom_knowledgeSoundness_bound` hold at `σ = 16` with
-strict `0 < LHS ≤ rhs < 1` for `heapWitness5Prover`. -/
+both `heapBcs_rom_soundness_bound` and `heapBcs_rom_knowledgeSoundness_bound` hold at `σ = 16`
+with strict `0 < LHS ≤ rhs < 1` for `heapWitness5Prover`. -/
 private example :
     let sizes : Fin 1 → ℕ := fun _ => 5
     let enc : Bool → List Bool := fun b => [b]
     let dec : List Bool → Bool := fun l => l.headD false
-    let H : List Bool → List Bool → List Bool := fun _ _ => List.replicate 16 false
     let ext : Bool → (Fin 1 → OracleTable 3 Bool) → (Fin 5 → Bool) :=
       fun _ o i => o 0 ⟨i.val, by omega⟩
     let rhs : ℝ≥0∞ := ((0 + 1 : ℕ) : ℝ≥0∞) * (4 / 5) +
-      ((3 + 4 : ℕ) : ℝ≥0∞) * (((3 * (3 + 4) + 1 * (0 + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ 16))
+      ((0 + 4 : ℕ) : ℝ≥0∞) * (((3 * (0 + 4) + 1 * (0 + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ 16))
     (¬ ∃ m : ℕ, 5 = 2 ^ m) ∧ heapDepth 5 0 = 2 ∧ heapDepth 5 3 = 3 ∧
-    heapBcsVerify heapWitness5IOP sizes H [] enc (fun _ _ => 0) true
-      (heapBcsProve heapWitness5IOP sizes H [] enc (fun _ _ => 0) true (fun _ => true)) = true ∧
-    heapBcsVerify heapWitness5IOP sizes H [] enc (fun _ _ => 3) true
-      (heapBcsProve heapWitness5IOP sizes H [] enc (fun _ _ => 3) true (fun _ => true)) = true ∧
     0 < heapBcsSoundnessGame heapWitness5IOP sizes enc {x | ∃ w, heapWitness5Rel x w}
       heapWitness5Prover 16 true ∧
     heapBcsSoundnessGame heapWitness5IOP sizes enc {x | ∃ w, heapWitness5Rel x w}
@@ -936,63 +878,37 @@ private example :
     heapBcsKnowledgeSoundnessGame heapWitness5IOP sizes heapWitness5Rel ext enc dec false
       heapWitness5Prover 16 true ≤ rhs ∧
     rhs < 1 := by
-  dsimp only
-  have hnotpow : ¬ ∃ m : ℕ, 5 = 2 ^ m := by
-    rintro ⟨m, hm⟩
-    match m with
-    | 0 | 1 | 2 => norm_num at hm
-    | m + 3 => have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.le_add_left 3 m); omega
-  have hcomp : IOPCompleteness heapWitness5IOP heapWitness5Rel := fun _ _ ⟨h, hw⟩ cs => by
-    subst h; simp only [iopVerify, iopAnswers, iopProverOracles, heapWitness5IOP, List.map_cons,
-      List.map_nil, (cs 0).isLt, ↓reduceDIte, hw, Bool.true_or, beq_self_eq_true, Bool.and_self]
-  have hrng : HeapQueriesInRange heapWitness5IOP (fun _ => 5) := fun _ cs _ _ hm => by
-    cases List.mem_singleton.mp hm; exact (cs 0).isLt
-  have hP_MT : IsCostBounded bcsMTCost heapWitness5Prover 3 := by
-    have hq1 (x : List Bool) : IsQueryBounded (OracleComp.query (spec := MerkleHashSpec) x) 1 :=
-      IsCostBounded.liftBind x pure 0 fun a => .pure a 0
-    have hstep (st : List (List Bool) × ℕ) (s : List Bool) :
-        IsQueryBounded (merkleInputsStepProg st s) 1 := (hq1 _).bind fun _ => .pure _ 0
-    have hq : IsQueryBounded (merkleRootOfPathProg [true] (heapPos 5 0)
-        [List.replicate 16 false, List.replicate 16 false]) 3 :=
-      (((hstep ([[true]], heapPos 5 0) _).bind fun s' => (hstep s' _).bind fun s'' =>
-        .pure s'' 0).bind fun x => .pure x.1 0).bind fun inputs => hq1 (inputs.headD [])
-    exact (hq.liftLeft fun _ => le_rfl).bind fun _ => .pure _ 0
-  have hP_FS : IsCostBounded bcsFSCost heapWitness5Prover 0 :=
-    (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _).bind fun _ => .pure _ 0
   have hV : ∀ x prf, (x, prf) ∈ heapWitness5Prover.support → IsCostBounded bcsMTCost
       (heapBcsVerifyROM heapWitness5IOP (fun _ => 5) (fun b => [b]) x prf) 4 := fun x prf _ => by
     simpa only [show Nat.clog 2 5 = 3 by decide, Nat.one_mul] using
       isCostBounded_bcsMTCost_heapBcsVerifyROM_of_queries_le heapWitness5IOP (fun _ => 5)
         (fun b => [b]) x prf (K := 1) (nMax := 5) (fun _ => le_rfl) (fun _ => le_rfl)
-  obtain ⟨hPsupp, hVsupp⟩ := heapWitness5Prover_mem_support
-  have hposS : 0 < heapBcsSoundnessGame heapWitness5IOP (fun _ => 5) (fun b => [b])
-      {x | ∃ w, heapWitness5Rel x w} heapWitness5Prover 16 true := by
-    rw [heapBcsSoundnessGame_eq_run_bcsMemoize, pos_iff_ne_zero, ← PMF.mem_support_iff]
-    simp only [heapBcsSoundnessProg, run_interpret_bind, run_interpret_pure, pmf_norm,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-    exact ⟨_, hPsupp, _, hVsupp, by simp only [Set.mem_ofPred_eq, heapWitness5Rel,
-      Bool.false_eq_true, false_and, exists_false, not_false_eq_true, decide_true, Bool.and_self]⟩
-  have hposK : 0 < heapBcsKnowledgeSoundnessGame heapWitness5IOP (fun _ => 5) heapWitness5Rel
-      (fun _ o i => o 0 ⟨i.val, by omega⟩) (fun b => [b]) (fun l => l.headD false) false
-      heapWitness5Prover 16 true := by
-    rw [pos_iff_ne_zero, ← PMF.mem_support_iff]
-    simp only [heapBcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_bind, StateT.run_get,
-      StateT.run_pure, pmf_norm, PMF.monad_map_eq_map, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff]
-    exact ⟨_, hPsupp, _, hVsupp, by simp only [heapWitness5Rel, Bool.false_eq_true, false_and,
-      not_false_eq_true, decide_true, Bool.and_self]⟩
-  refine ⟨hnotpow, by decide, by decide,
-    heapBcsVerify_heapBcsProve_eq_true hcomp hrng _ [] (fun _ => List.length_replicate) _ _
-      ⟨rfl, fun _ => rfl⟩,
-    heapBcsVerify_heapBcsProve_eq_true hcomp hrng _ [] (fun _ => List.length_replicate) _ _
-      ⟨rfl, fun _ => rfl⟩, hposS,
+  have hnotpow : ¬ ∃ m : ℕ, 5 = 2 ^ m := fun ⟨m, hm⟩ => by
+    match m with
+    | 0 | 1 | 2 => norm_num at hm
+    | m + 3 =>
+      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.le_add_left 3 m)
+      omega
+  refine ⟨hnotpow, by decide, by decide, ?_,
     heapBcs_rom_soundness_bound_of_prover_verifier (fun _ => 5)
       heapWitness5_rbr.toRoundByRoundSoundness (fun x _ pref π hd => heapWitness5_escape x pref π
-        hd.2) (decSym := fun l => l.headD false) (fun _ => rfl) false 16 hP_MT hP_FS hV, hposK,
+        hd.2) (decSym := fun l => l.headD false) (fun _ => rfl) false 16 (.pure _ 0) (.pure _ 0) hV,
+    ?_,
     heapBcs_rom_knowledgeSoundness_bound_of_prover_verifier (fun _ => 5) heapWitness5_rbr
-      heapWitness5_escape (fun _ => rfl) false 16 hP_MT hP_FS hV, ?_⟩
-  ennreal_to_real
-  norm_num
+      heapWitness5_escape (fun _ => rfl) false 16 (.pure _ 0) (.pure _ 0) hV, by
+      ennreal_to_real
+      norm_num⟩
+  · rw [heapBcsSoundnessGame_eq_run_bcsMemoize, pos_iff_ne_zero, ← PMF.mem_support_iff]
+    simp only [heapBcsSoundnessProg, heapWitness5Prover, interp_norm, pmf_norm,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨_, heapWitness5Verify_mem_support, by simp only [Set.mem_ofPred_eq, heapWitness5Rel,
+      Bool.false_eq_true, false_and, exists_false, not_false_eq_true, decide_true, Bool.and_self]⟩
+  · rw [pos_iff_ne_zero, ← PMF.mem_support_iff]
+    simp only [heapBcsKnowledgeSoundnessGame, heapWitness5Prover, StateT.run'_eq, StateT.run_get,
+      interp_norm, pmf_norm, PMF.monad_map_eq_map, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨_, heapWitness5Verify_mem_support, by simp only [heapWitness5Rel, Bool.false_eq_true,
+      false_and, not_false_eq_true, decide_true, Bool.and_self]⟩
 
 end OddWitness
 
