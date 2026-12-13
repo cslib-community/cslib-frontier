@@ -30,13 +30,14 @@ register_result "chordal-chromatic-eq-clique" where
     Cslib.Algorithms.Lean.GreedyColoring.lt_cliqueNum
   ]
   review := .agentReviewed
-  reviewNote := "Independent source check on PR #13304 at 6dd7887388e9 (2026-12-09): \
+  reviewNote := "Independent source check on PR #13304 at 6dd7887388e9 (2026-12-09) with \
+    independent delta source check at 807cce0c832c (2026-12-13): \
     https://github.com/cslib-community/cslib-frontier/pull/13304. Read Irena Penev, \
     Combinatorics and Graph Theory 1 & 2 (https://iuuk.mff.cuni.cz/~ipenev/KGLectureNotes.pdf, \
-    September 2022), §13.3.3, Lemma 13.3.6 (printed p. 216, PDF p. 224) and Lemma 13.3.9 with \
-    its proof (printed p. 218, PDF p. 226). Dropping redundant Nodup and membership hypotheses \
-    from GreedyColoring.lt_cliqueNum and ChordalColoring.lt_of_coloring awaits delta source \
-    re-check on the revised head."
+    September 2022), §12.1.2 (pp. 196-197) and §13.3.3, Lemma 13.3.6 (printed p. 216, PDF p. 224) \
+    and Lemma 13.3.9 with its proof (printed p. 218, PDF p. 226). Verified all six source-mapping \
+    points after dropping the redundant Nodup and membership hypotheses from \
+    GreedyColoring.lt_cliqueNum and ChordalColoring.lt_of_coloring."
   scope := "For a finite simple graph G satisfying walk-based \
     Cslib.ForMathlib.SimpleGraph.IsChordal, \
     G.chromaticNumber = G.cliqueNum (including the empty graph Fin 0, where 0 = 0). The \

@@ -75,29 +75,6 @@ theorem greedy_eq_zero_of_notMem {adj : V → V → Bool} {order : List V} {v : 
     rw [List.mem_cons, not_or] at hv
     simpa only [greedy, Function.update_of_ne hv.1] using ih hv.2
 
-private theorem firstMissing_eq_of_notMem {bound c : ℕ} {used : Finset ℕ}
-    (hc : c ≤ bound) (hnot : c ∉ used) (hmin : ∀ m < c, m ∈ used) :
-    Finset.firstMissing bound used = c := by
-  unfold Finset.firstMissing
-  cases h : (List.range (bound + 1)).find? (fun k => decide (k ∉ used)) with
-  | none =>
-    exact absurd (by simpa using List.find?_eq_none.1 h c (List.mem_range.2 (by omega))) hnot
-  | some k =>
-    simp only [Option.getD_some]
-    obtain ⟨hpred, i, hi, heq, hbefore⟩ := List.find?_eq_some_iff_getElem.mp h
-    simp only [List.getElem_range] at heq
-    subst k
-    have hk_not : i ∉ used := by simpa using hpred
-    have hci : c ≤ i := by
-      by_contra hlt
-      exact hk_not (hmin i (Nat.lt_of_not_ge hlt))
-    have hic : i ≤ c := by
-      by_contra hlt
-      have hc_mem := hbefore c (Nat.lt_of_not_ge hlt)
-      simp only [List.getElem_range, Bool.not_eq_true', decide_eq_false_iff_not, not_not] at hc_mem
-      exact hnot hc_mem
-    omega
-
 variable {G : SimpleGraph V} {adj : V → V → Bool}
 
 private theorem greedy_spec :
@@ -114,8 +91,8 @@ private theorem greedy_spec :
     obtain ⟨ih_valid, ih_min, ih_dedup⟩ := greedy_spec hadj'
     let used := (order.toFinset.filter fun w => adj x w).image (greedy adj order)
     by_cases hx : x ∈ order
-    · have hnot : greedy adj order x ∉ used := by
-        intro hmem; obtain ⟨w, hw, heq⟩ := Finset.mem_image.mp hmem
+    · have hnot : greedy adj order x ∉ used := fun hmem => by
+        obtain ⟨w, hw, heq⟩ := Finset.mem_image.mp hmem
         obtain ⟨hwo, haw⟩ := Finset.mem_filter.mp hw
         exact ih_valid (List.mem_toFinset.mp hwo) hx
           ((hadj' x hx w (List.mem_toFinset.mp hwo)).mp haw).symm heq
@@ -123,48 +100,47 @@ private theorem greedy_spec :
         obtain ⟨w, hwo, hxw, heq⟩ := ih_min hx hm
         exact Finset.mem_image.mpr ⟨w, Finset.mem_filter.mpr
           ⟨List.mem_toFinset.mpr hwo, (hadj' x hx w hwo).mpr hxw⟩, heq⟩
-      have hle : greedy adj order x ≤ used.card := by
-        simpa using Finset.card_le_card (fun m hm => hmin m (Finset.mem_range.mp hm))
+      have hfirst : Finset.firstMissing used.card used = greedy adj order x := by
+        by_contra hne
+        rcases lt_or_gt_of_ne hne with hlt | hlt
+        · exact Finset.firstMissing_notMem le_rfl (hmin _ hlt)
+        · exact hnot (Finset.mem_of_lt_firstMissing hlt)
       have hstep : greedy adj (x :: order) = greedy adj order := by
         change Function.update (greedy adj order) x (Finset.firstMissing used.card used) = _
-        rw [firstMissing_eq_of_notMem hle hnot hmin, Function.update_eq_self]
-      have hmem' {u} (hu : u ∈ x :: order) : u ∈ order := by
-        rcases List.mem_cons.mp hu with rfl | hu <;> assumption
-      refine ⟨fun hu hv huv => by rw [hstep]; exact ih_valid (hmem' hu) (hmem' hv) huv,
+        rw [hfirst, Function.update_eq_self]
+      have hmem' {u} (hu : u ∈ x :: order) : u ∈ order :=
+        (List.mem_cons.mp hu).elim (· ▸ hx) id
+      refine ⟨fun hu hv huv => hstep ▸ ih_valid (hmem' hu) (hmem' hv) huv,
         fun hu hm => by
-          rw [hstep] at hm ⊢
-          obtain ⟨w, hwo, hxw, heq⟩ := ih_min (hmem' hu) hm
-          exact ⟨w, List.mem_cons_of_mem _ hwo, hxw, heq⟩,
+          obtain ⟨w, hwo, hxw, heq⟩ := ih_min (hmem' hu) (hstep ▸ hm)
+          exact ⟨w, List.mem_cons_of_mem _ hwo, hxw, hstep.symm ▸ heq⟩,
         by rw [hstep, ih_dedup, List.dedup_cons_of_mem hx]⟩
-    · have hnew := Finset.firstMissing_notMem (le_refl used.card)
-      have hne {v} (hv : v ∈ order) : v ≠ x := fun h => hx (h ▸ hv)
-      have hself : greedy adj (x :: order) x = Finset.firstMissing used.card used :=
+    · have hself : greedy adj (x :: order) x = Finset.firstMissing used.card used :=
         Function.update_self x _ _
-      have hupd {v} (hv : v ∈ order) : greedy adj (x :: order) v = greedy adj order v := by
-        simp only [greedy, Function.update_of_ne (hne hv)]
+      have hupd {v} (hv : v ∈ order) : greedy adj (x :: order) v = greedy adj order v :=
+        Function.update_of_ne (show v ≠ x from fun h => hx (h ▸ hv)) _ _
       have hnew_ne {v} (hv : v ∈ order) (hxv : G.Adj x v) :
           Finset.firstMissing used.card used ≠ greedy adj order v := fun heq =>
-        hnew (heq ▸ Finset.mem_image.mpr ⟨v, Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hv,
-          (hadj x List.mem_cons_self v (List.mem_cons_of_mem _ hv)).mpr hxv⟩, rfl⟩)
+        Finset.firstMissing_notMem (used := used) le_rfl (heq ▸ Finset.mem_image.mpr
+          ⟨v, Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hv,
+            (hadj x List.mem_cons_self v (List.mem_cons_of_mem _ hv)).mpr hxv⟩, rfl⟩)
       refine ⟨?_, ?_, ?_⟩
       · intro u v hu hv huv
-        simp only [List.mem_cons] at hu hv
-        rcases hu with rfl | hu <;> rcases hv with rfl | hv
+        rcases List.mem_cons.mp hu with rfl | hu' <;> rcases List.mem_cons.mp hv with rfl | hv'
         · exact (G.ne_of_adj huv rfl).elim
-        · rw [hself, hupd hv]; exact hnew_ne hv huv
-        · rw [hupd hu, hself]; exact (hnew_ne hu huv.symm).symm
-        · rw [hupd hu, hupd hv]; exact ih_valid hu hv huv
+        · exact hself ▸ hupd hv' ▸ hnew_ne hv' huv
+        · exact hupd hu' ▸ hself ▸ (hnew_ne hu' huv.symm).symm
+        · exact hupd hu' ▸ hupd hv' ▸ ih_valid hu' hv' huv
       · intro u m hu hm
         rcases List.mem_cons.mp hu with rfl | hu
-        · rw [hself] at hm
-          obtain ⟨w, hw, heq⟩ := Finset.mem_image.mp (Finset.mem_of_lt_firstMissing hm)
+        · obtain ⟨w, hw, heq⟩ := Finset.mem_image.mp (Finset.mem_of_lt_firstMissing (hself ▸ hm))
           obtain ⟨hwo, haw⟩ := Finset.mem_filter.mp hw
           have hwm := List.mem_toFinset.mp hwo
           exact ⟨w, List.mem_cons_of_mem _ hwm,
             (hadj u List.mem_cons_self w (List.mem_cons_of_mem _ hwm)).mp haw,
-            by rw [hupd hwm, heq]⟩
+            (hupd hwm).trans heq⟩
         · obtain ⟨w, hwo, huw, heq⟩ := ih_min hu (hupd hu ▸ hm)
-          exact ⟨w, List.mem_cons_of_mem _ hwo, huw, by rw [hupd hwo, heq]⟩
+          exact ⟨w, List.mem_cons_of_mem _ hwo, huw, (hupd hwo).trans heq⟩
       · rw [List.dedup_cons_of_notMem hx]
         simp only [greedy, ← ih_dedup, List.toFinset_dedup]
 

@@ -55,16 +55,10 @@ variable {V : Type*} [DecidableEq V]
 
 variable {G : SimpleGraph V} {adj : V → V → Bool}
 
-private theorem idxOf_getElem_le : ∀ {l : List V} {m : ℕ} (hm : m < l.length),
-    l.idxOf l[m] ≤ m
-  | _ :: _, 0, _ => by simp
-  | a :: t, m + 1, hm => by
-    have hm' : m < t.length := Nat.lt_of_succ_lt_succ hm
-    by_cases h : a = t[m]'hm'
-    · rw [List.getElem_cons_succ, ← h, List.idxOf_cons_self]
-      exact Nat.zero_le _
-    · rw [List.getElem_cons_succ, List.idxOf_cons_ne _ h]
-      exact Nat.succ_le_succ (idxOf_getElem_le hm')
+private theorem idxOf_getElem_le {l : List V} {m : ℕ} (hm : m < l.length) :
+    l.idxOf l[m] ≤ m := by
+  by_contra hlt
+  simpa using List.not_of_lt_findIdx (p := (· == l[m])) (Nat.lt_of_not_le hlt)
 
 private theorem idxOf_strictMono_dedup_reverse :
     ∀ {l : List V} {i j : ℕ} (hij : i < j) (hj : j < l.dedup.reverse.length),
@@ -113,7 +107,7 @@ private theorem isLexBFSOrder_dedup_reverse {σ : List V} (hσ : IsLexBFSOrder G
     by_contra hge
     have hle : σ.idxOf τ[i] ≤ σ.idxOf (σ[l']'(hl'i.trans hi')) := by
       rcases Nat.eq_or_lt_of_le (Nat.le_of_not_lt hge) with heq | hlt
-      · rw [← hget_τ]; simp only [heq, le_refl]
+      · simp only [← hget_τ, heq, le_refl]
       · exact le_of_lt (by simpa [hget_τ] using hmono hlt hl)
     exact absurd (hle.trans (idxOf_getElem_le (hl'i.trans hi'))) (not_le_of_gt hl'i)
   exact ⟨l, hli, by simpa [hget_τ, List.getElem_idxOf] using hl'j,
