@@ -18,63 +18,56 @@ public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Simple
 public import CslibFrontier.Computability.Complexity.Problems.Partition
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Fine-grained SH and rSH lower bounds for numeric, partitioning, and cut problems
 
 Under the deterministic Satisfiability Hypothesis (`Cslib.Complexity.SH`) and its bounded-error
-randomized counterpart (`Cslib.Complexity.rSH`), polynomial-time reductions from width-three SAT
-rule out fixed power savings in the exponent of the running time, up to polynomial overhead in the
-native binary encoded input length [MITHardnessGroup2026SH, v2, §3, Theorem 3.1]
-[MITHardnessGroup2026SH, v2, §7, Theorem 7.1(b)].
+randomized counterpart (`Cslib.Complexity.rSH`), linear-size polynomial-time reductions from
+width-three SAT rule out fixed power savings below one in the exponent of the running time, up to
+polynomial overhead in the native binary encoded input length
+[MITHardnessGroup2026SH, v2, §3, Theorem 3.1] [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(b)].
 
 ## Scope
 
-This module transfers `SH` and `rSH` across existing certified polynomial-time reductions for
-seven classic numeric, partitioning, scheduling, and cut problems:
+This module transfers `SH` and `rSH` via
+`Cslib.Complexity.SH.not_decidableInPowerExpTime_of_linear_reduction` and
+`Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_of_linear_reduction` across linear-size
+polynomial-time reductions for seven classic numeric, partitioning, scheduling, and cut problems
+(every lower bound holds on the sharp range `0 < p < 1` for the joint measure, implying any
+single-coordinate specialization via `DecidableInPowerExpTime.mono_measure` and
+`SolvesWithErrorInPowerExpTime.mono_measure`):
 
-* `SubsetSum` (`Cslib.Complexity.ThreeSAT.toSubsetSum`): linear in item count plus target
-  bit-length (`0 < p < 1`), ruling out fixed power savings in item count and in target bit-length.
-* `Partition` (`Cslib.Complexity.SubsetSum.toPartition`): linear in list length plus total-sum
-  bit-length (`0 < p < 1`).
-* `Knapsack` (`Cslib.Complexity.SubsetSum.toKnapsack`): linear in item count plus capacity and
-  goal bit-lengths (`0 < p < 1`).
-* `ZeroOneIP` (`Cslib.Complexity.SubsetSum.toZeroOneIP`): linear in equation count plus total
-  coefficient entries (`0 < p < 1`).
-* `JobSequencing` (`Cslib.Complexity.SubsetSum.toJobSequencing`): linear in job count plus
-  penalty-bound bit-length (`0 < p < 1`).
-* Weighted `MaxCut` (`Cslib.Complexity.Partition.toMaxCut`): linear in distinct endpoint count
-  (`0 < p < 1`) and quadratic in weighted edge count (`0 < p < 1 / 2`) via the complete weighted
-  graph construction.
+* `SubsetSum` (`Cslib.Complexity.ThreeSAT.toSubsetSum`): item count plus target bit-length.
+* `Partition` (`Cslib.Complexity.SubsetSum.toPartition`): list length plus total-sum bit-length.
+* `Knapsack` (`Cslib.Complexity.SubsetSum.toKnapsack`): item count plus capacity and goal
+  bit-lengths.
+* `ZeroOneIP` (`Cslib.Complexity.SubsetSum.toZeroOneIP`): equation count plus total coefficient
+  entries.
+* `JobSequencing` (`Cslib.Complexity.SubsetSum.toJobSequencing`): job count plus penalty-bound
+  bit-length.
 * Unweighted `SimpleMaxCut` (`Cslib.Complexity.toSimpleMaxCut` composed with
   `Cslib.Complexity.toNAEEUThreeSAT` and `Cslib.Complexity.toPositiveOneInExactThreeSATThree`):
-  linear in edge count (`0 < p < 1`), contrasting with the quadratic edge blowup of the weighted
-  complete-graph reduction from `Partition`.
+  declared vertices plus edges.
+* Weighted `MaxCut` (assigning unit weight `1` to each edge of `Cslib.Complexity.toSimpleMaxCut`):
+  distinct endpoint vertices plus weighted edges.
 
 ## Main results
 
 * `Cslib.Complexity.SH.not_decidableInPowerExpTime_SubsetSum` and
-  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_SubsetSum` (with item-count and
-  target bit-length corollaries).
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_SubsetSum`.
 * `Cslib.Complexity.SH.not_decidableInPowerExpTime_Partition` and
-  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_Partition` (with length and sum
-  bit-length corollaries).
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_Partition`.
 * `Cslib.Complexity.SH.not_decidableInPowerExpTime_Knapsack` and
-  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_Knapsack` (with item-count and
-  capacity bit-length corollaries).
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_Knapsack`.
 * `Cslib.Complexity.SH.not_decidableInPowerExpTime_ZeroOneIP` and
-  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_ZeroOneIP` (with coefficient-count
-  corollaries).
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_ZeroOneIP`.
 * `Cslib.Complexity.SH.not_decidableInPowerExpTime_JobSequencing` and
-  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_JobSequencing` (with job-count
-  corollaries).
-* `Cslib.Complexity.SH.not_decidableInPowerExpTime_MaxCut_vertices`,
-  `Cslib.Complexity.SH.not_decidableInPowerExpTime_MaxCut_edges`, and their `rSH` counterparts.
-* `Cslib.Complexity.SH.not_decidableInPowerExpTime_SimpleMaxCut_edges` and
-  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_SimpleMaxCut_edges`.
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_JobSequencing`.
+* `Cslib.Complexity.SH.not_decidableInPowerExpTime_SimpleMaxCut` and
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_SimpleMaxCut`.
+* `Cslib.Complexity.SH.not_decidableInPowerExpTime_MaxCut` and
+  `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_MaxCut`.
 
 ## References
 
@@ -92,100 +85,14 @@ namespace Cslib.Complexity
 
 open Cslib.Logic.PL PromiseProblem Turing.MultiTapeTM
 
-/-! ### Private transfer helpers -/
-
-private theorem solvesWithErrorInPowerExpTime_mono_measure
-    {α : Type} {enc : α ↪ List Bool} {Q : PromiseProblem α} {E : ErrorModel}
-    {μ ν : α → ℕ} {p : ℝ} (h : SolvesWithErrorInPowerExpTime Q enc E μ p)
-    (hμ : ∀ a, μ a ≤ ν a) (hp : 0 ≤ p) :
-    SolvesWithErrorInPowerExpTime Q enc E ν p := by
-  simpa only [one_mul] using h.of_polyTime_promiseReduction (r := id)
-    ComputableInPolyTime.id' (fun _ ha => ha) (fun _ ha => ha) (b := 1) (K := 0)
-    (fun a => by
-      rw [Nat.cast_zero, zero_add, one_mul, Real.rpow_one]
-      exact_mod_cast Nat.add_le_add_right (hμ a) 1) zero_le_one hp
-
-private theorem sh_of_polyTime_threeSAT (hSH : SH)
-    {β : Type} {enc : β ↪ List Bool} {B : Set β} {μ : β → ℕ} {f : CNF ℕ → β} {b p : ℝ}
-    (hb : 0 < b) (hp : 0 < p) (hbp : b * p < 1)
-    (hf : ComputableInPolyTime f encCNF enc)
-    (hmem : ∀ φ, φ ∈ ThreeSAT ↔ f φ ∈ B) {K : ℕ}
-    (hsize : ∀ φ, (μ (f φ) + 1 : ℝ) ≤ (K + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ b) :
-    ¬DecidableInPowerExpTime B enc μ p := by
-  intro hsolver
-  apply (SH_iff_KSAT (k := 3) le_rfl).mp hSH (b * p) (mul_pos hb hp) hbp
-  rw [KSAT_three]
-  exact hsolver.of_polyTime_reduction hf hmem (K := K) hsize hb.le hp.le
-
-private theorem rSH_of_polyTime_threeSAT (hSH : rSH)
-    {β : Type} {enc : β ↪ List Bool} {B : Set β} {μ : β → ℕ} {f : CNF ℕ → β} {b p : ℝ}
-    (hb : 0 < b) (hp : 0 < p) (hbp : b * p < 1)
-    (hf : ComputableInPolyTime f encCNF enc)
-    (hmem : ∀ φ, φ ∈ ThreeSAT ↔ f φ ∈ B) {K : ℕ}
-    (hsize : ∀ φ, (μ (f φ) + 1 : ℝ) ≤ (K + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ b) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet B) enc ErrorModel.bounded μ p := by
-  intro hsolver
-  apply (rSH_iff_KSAT (k := 3) le_rfl).mp hSH (b * p) (mul_pos hb hp) hbp
-  rw [KSAT_three]
-  exact hsolver.of_polyTime_promiseReduction (A := ofSet ThreeSAT) hf
-    (fun φ hφ => (hmem φ).mp hφ) (fun φ hφ => mt (hmem φ).mpr hφ)
-    (K := K) hsize hb.le hp.le
-
-private theorem linear_real_bound {μ : CNF ℕ → ℕ} {K : ℕ}
-    (h : ∀ φ, μ φ ≤ K * (φ.numVars + φ.length + 1)) (φ : CNF ℕ) :
-    (μ φ + 1 : ℝ) ≤ (K + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
-  rw [Real.rpow_one]
-  have hnat : μ φ + 1 ≤ (K + 1) * (φ.numVars + φ.length + 1) := by
-    have := h φ
-    nlinarith
-  exact_mod_cast hnat
-
-private theorem quad_real_bound {μ : CNF ℕ → ℕ} {K : ℕ}
-    (h : ∀ φ, μ φ ≤ K * (φ.numVars + φ.length + 1) ^ 2) (φ : CNF ℕ) :
-    (μ φ + 1 : ℝ) ≤ (K + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (2 : ℝ) := by
-  rw [Real.rpow_two]
-  have hone : 1 ≤ (φ.numVars + φ.length + 1) ^ 2 := Nat.one_le_pow 2 _ (by omega)
-  have hnat : μ φ + 1 ≤ (K + 1) * (φ.numVars + φ.length + 1) ^ 2 := by
-    have := h φ
-    nlinarith
-  exact_mod_cast hnat
-
-private theorem sh_of_linear_threeSAT (hSH : SH)
-    {β : Type} {enc : β ↪ List Bool} {B : Set β} {μ : β → ℕ} {f : CNF ℕ → β} {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) (hf : ComputableInPolyTime f encCNF enc)
-    (hmem : ∀ φ, φ ∈ ThreeSAT ↔ f φ ∈ B) {K : ℕ}
-    (hsize : ∀ φ, μ (f φ) ≤ K * (φ.numVars + φ.length + 1)) :
-    ¬DecidableInPowerExpTime B enc μ p :=
-  sh_of_polyTime_threeSAT hSH zero_lt_one hp (by simpa using hp1) hf hmem (K := K)
-    (linear_real_bound hsize)
-
-private theorem rSH_of_linear_threeSAT (hSH : rSH)
-    {β : Type} {enc : β ↪ List Bool} {B : Set β} {μ : β → ℕ} {f : CNF ℕ → β} {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) (hf : ComputableInPolyTime f encCNF enc)
-    (hmem : ∀ φ, φ ∈ ThreeSAT ↔ f φ ∈ B) {K : ℕ}
-    (hsize : ∀ φ, μ (f φ) ≤ K * (φ.numVars + φ.length + 1)) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet B) enc ErrorModel.bounded μ p :=
-  rSH_of_polyTime_threeSAT hSH zero_lt_one hp (by simpa using hp1) hf hmem (K := K)
-    (linear_real_bound hsize)
-
 /-! ### Quantitative bounds on Sipser's digit construction -/
-
-private theorem list_sum_le_mul {l : List ℕ} {M : ℕ} (h : ∀ a ∈ l, a ≤ M) :
-    l.sum ≤ l.length * M := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.sum_cons, List.length_cons, Nat.add_mul, one_mul]
-    have ha := h a (List.mem_cons_self)
-    have ht := ih fun b hb => h b (List.mem_cons_of_mem a hb)
-    omega
 
 private theorem length_digitNumbers (φ : CNF ℕ) :
     (ThreeSAT.digitNumbers φ).length = 2 * (φ.numVars + φ.length) := by
   unfold ThreeSAT.digitNumbers
   simp only [List.length_append, List.length_flatMap, List.length_cons, List.length_nil,
     List.map_const', List.sum_replicate, List.length_range, smul_eq_mul, CNF.length_distinctVars]
-  ring
+  omega
 
 private theorem eight_pow_eq (k : ℕ) : 8 ^ k = 2 ^ (3 * k) := by
   rw [show (8 : ℕ) = 2 ^ 3 by decide, ← pow_mul]
@@ -199,17 +106,17 @@ private theorem sum_digitNumbers_lt (φ : CNF ℕ) :
     (ThreeSAT.digitNumbers φ).sum < 2 ^ (4 * (φ.numVars + φ.length) + 1) := by
   let s := φ.numVars + φ.length
   have hle : (ThreeSAT.digitNumbers φ).sum ≤ (ThreeSAT.digitNumbers φ).length * 2 ^ (3 * s) :=
-    list_sum_le_mul fun a ha => by
+    (List.sum_le_length_nsmul _ _ fun a ha => by
       have hlt : a < 8 ^ (φ.distinctVars.length + φ.length) := ThreeSAT.lt_of_mem_digitNumbers ha
       rw [CNF.length_distinctVars, eight_pow_eq] at hlt
-      exact hlt.le
+      exact hlt.le).trans_eq (smul_eq_mul ..)
   have hlen : 2 * s < 2 ^ (s + 1) := by
     rw [pow_succ']
     exact Nat.mul_lt_mul_of_pos_left Nat.lt_two_pow_self (by decide)
   calc
     (ThreeSAT.digitNumbers φ).sum ≤ 2 * s * 2 ^ (3 * s) := by
       simpa [length_digitNumbers, s] using hle
-    _ < 2 ^ (s + 1) * 2 ^ (3 * s) := Nat.mul_lt_mul_of_pos_right hlen (by positivity)
+    _ < 2 ^ (s + 1) * 2 ^ (3 * s) := Nat.mul_lt_mul_of_pos_right hlen (Nat.two_pow_pos _)
     _ = 2 ^ (4 * s + 1) := by
       rw [← pow_add]
       congr 1
@@ -227,16 +134,22 @@ private theorem toSubsetSum_bounds (φ : CNF ℕ) :
     · simp only [Nat.size_one]
       omega
     · simp only [List.sum_nil]
-      positivity
+      exact Nat.two_pow_pos _
 
 private theorem toSubsetSum_target_lt (φ : CNF ℕ) :
     (ThreeSAT.toSubsetSum φ).target < 2 ^ (3 * (φ.numVars + φ.length) + 1) :=
   Nat.size_le.mp (toSubsetSum_bounds φ).2.1
 
-private theorem toSubsetSum_size_le (φ : CNF ℕ) :
+private theorem toSubsetSum_mem_iff_sat {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
+    φ ∈ SAT ↔ ThreeSAT.toSubsetSum φ ∈ SubsetSum :=
+  ⟨fun h => (ThreeSAT.toSubsetSum_mem_iff φ).mpr ⟨hφ, h⟩,
+    fun h => ((ThreeSAT.toSubsetSum_mem_iff φ).mp h).2⟩
+
+private theorem toSubsetSum_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
     (ThreeSAT.toSubsetSum φ).numbers.length + (ThreeSAT.toSubsetSum φ).target.size ≤
-      5 * (φ.numVars + φ.length + 1) := by
+      20 * φ.length + 20 := by
   have ⟨h1, h2, _⟩ := toSubsetSum_bounds φ
+  have hn := CNF.numVars_le_mul_length hφ
   omega
 
 /-! ### SubsetSum -/
@@ -247,24 +160,9 @@ theorem SH.not_decidableInPowerExpTime_SubsetSum (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime SubsetSum encSubsetSum
       (fun x => x.numbers.length + x.target.size) p :=
-  sh_of_linear_threeSAT h hp hp1 ThreeSAT.computableInPolyTime_toSubsetSum
-    (fun φ => (ThreeSAT.toSubsetSum_mem_iff φ).symm) (K := 5) toSubsetSum_size_le
-
-/-- Under SH, `SubsetSum` has no fixed power saving below one in the exponent measured in the
-number of candidate numbers. -/
-theorem SH.not_decidableInPowerExpTime_SubsetSum_length (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime SubsetSum encSubsetSum (fun x => x.numbers.length) p :=
-  fun hFast => h.not_decidableInPowerExpTime_SubsetSum hp hp1
-    (hFast.mono_measure (fun _ => Nat.le_add_right _ _) hp.le)
-
-/-- Under SH, `SubsetSum` has no fixed power saving below one in the exponent measured in the
-binary bit-length of the target. -/
-theorem SH.not_decidableInPowerExpTime_SubsetSum_targetSize (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime SubsetSum encSubsetSum (fun x => x.target.size) p :=
-  fun hFast => h.not_decidableInPowerExpTime_SubsetSum hp hp1
-    (hFast.mono_measure (fun _ => Nat.le_add_left _ _) hp.le)
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
+    ThreeSAT.computableInPolyTime_toSubsetSum
+    (fun _ hφ => toSubsetSum_mem_iff_sat hφ) (K := 20) fun _ hφ => toSubsetSum_size_le hφ
 
 /-- Under rSH, `SubsetSum` has no bounded-error solver with a fixed power saving below one in
 the exponent measured in the number of candidate numbers plus the target bit-length. -/
@@ -272,26 +170,9 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_SubsetSum (h : rSH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬SolvesWithErrorInPowerExpTime (ofSet SubsetSum) encSubsetSum ErrorModel.bounded
       (fun x => x.numbers.length + x.target.size) p :=
-  rSH_of_linear_threeSAT h hp hp1 ThreeSAT.computableInPolyTime_toSubsetSum
-    (fun φ => (ThreeSAT.toSubsetSum_mem_iff φ).symm) (K := 5) toSubsetSum_size_le
-
-/-- Under rSH, `SubsetSum` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the number of candidate numbers. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_SubsetSum_length (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet SubsetSum) encSubsetSum ErrorModel.bounded
-      (fun x => x.numbers.length) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_SubsetSum hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => Nat.le_add_right _ _) hp.le)
-
-/-- Under rSH, `SubsetSum` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the binary bit-length of the target. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_SubsetSum_targetSize (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet SubsetSum) encSubsetSum ErrorModel.bounded
-      (fun x => x.target.size) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_SubsetSum hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => Nat.le_add_left _ _) hp.le)
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
+    ThreeSAT.computableInPolyTime_toSubsetSum
+    (fun _ hφ => toSubsetSum_mem_iff_sat hφ) (K := 20) fun _ hφ => toSubsetSum_size_le hφ
 
 /-! ### Partition -/
 
@@ -308,14 +189,15 @@ private theorem toPartition_sum_lt (φ : CNF ℕ) :
     omega
   have hexp : 2 ^ (4 * (φ.numVars + φ.length) + 3) = 4 * 2 ^ (4 * (φ.numVars + φ.length) + 1) := by
     rw [show 4 * (φ.numVars + φ.length) + 3 = (4 * (φ.numVars + φ.length) + 1) + 2 by omega,
-      pow_add]
-    ring
+      pow_add, Nat.mul_comm]
+    rfl
   omega
 
-private theorem toPartition_size_le (φ : CNF ℕ) :
+private theorem toPartition_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
     let l := SubsetSum.toPartition (ThreeSAT.toSubsetSum φ)
-    l.length + l.sum.size ≤ 6 * (φ.numVars + φ.length + 1) := by
+    l.length + l.sum.size ≤ 24 * φ.length + 24 := by
   have ⟨h1, _, _⟩ := toSubsetSum_bounds φ
+  have hn := CNF.numVars_le_mul_length hφ
   have hlen : (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ)).length =
       (ThreeSAT.toSubsetSum φ).numbers.length + 2 := by
     simp [SubsetSum.toPartition]
@@ -330,26 +212,10 @@ list length plus the binary bit-length of the total sum. -/
 theorem SH.not_decidableInPowerExpTime_Partition (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime Partition (encList encNat) (fun l => l.length + l.sum.size) p :=
-  sh_of_linear_threeSAT h hp hp1
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toPartition.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toPartition_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 6) toPartition_size_le
-
-/-- Under SH, `Partition` has no fixed power saving below one in the exponent measured in the
-number of elements. -/
-theorem SH.not_decidableInPowerExpTime_Partition_length (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime Partition (encList encNat) List.length p :=
-  fun hFast => h.not_decidableInPowerExpTime_Partition hp hp1
-    (hFast.mono_measure (fun _ => Nat.le_add_right _ _) hp.le)
-
-/-- Under SH, `Partition` has no fixed power saving below one in the exponent measured in the
-binary bit-length of the total sum. -/
-theorem SH.not_decidableInPowerExpTime_Partition_sumSize (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime Partition (encList encNat) (fun l => l.sum.size) p :=
-  fun hFast => h.not_decidableInPowerExpTime_Partition hp hp1
-    (hFast.mono_measure (fun _ => Nat.le_add_left _ _) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toPartition_mem_iff _).symm)
+    (K := 24) fun _ hφ => toPartition_size_le hφ
 
 /-- Under rSH, `Partition` has no bounded-error solver with a fixed power saving below one in
 the exponent measured in the list length plus the total-sum bit-length. -/
@@ -357,35 +223,18 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_Partition (h : rSH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬SolvesWithErrorInPowerExpTime (ofSet Partition) (encList encNat) ErrorModel.bounded
       (fun l => l.length + l.sum.size) p :=
-  rSH_of_linear_threeSAT h hp hp1
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toPartition.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toPartition_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 6) toPartition_size_le
-
-/-- Under rSH, `Partition` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the number of elements. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_Partition_length (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet Partition) (encList encNat) ErrorModel.bounded
-      List.length p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_Partition hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => Nat.le_add_right _ _) hp.le)
-
-/-- Under rSH, `Partition` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the binary bit-length of the total sum. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_Partition_sumSize (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet Partition) (encList encNat) ErrorModel.bounded
-      (fun l => l.sum.size) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_Partition hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => Nat.le_add_left _ _) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toPartition_mem_iff _).symm)
+    (K := 24) fun _ hφ => toPartition_size_le hφ
 
 /-! ### Knapsack -/
 
-private theorem toKnapsack_size_le (φ : CNF ℕ) :
+private theorem toKnapsack_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
     let x := SubsetSum.toKnapsack (ThreeSAT.toSubsetSum φ)
-    x.items.length + x.capacity.size + x.goal.size ≤ 8 * (φ.numVars + φ.length + 1) := by
+    x.items.length + x.capacity.size + x.goal.size ≤ 32 * φ.length + 32 := by
   have ⟨h1, h2, _⟩ := toSubsetSum_bounds φ
+  have hn := CNF.numVars_le_mul_length hφ
   simp only [SubsetSum.toKnapsack, List.length_map]
   omega
 
@@ -395,26 +244,10 @@ theorem SH.not_decidableInPowerExpTime_Knapsack (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime Knapsack encKnapsack
       (fun x => x.items.length + x.capacity.size + x.goal.size) p :=
-  sh_of_linear_threeSAT h hp hp1
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toKnapsack.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toKnapsack_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 8) toKnapsack_size_le
-
-/-- Under SH, `Knapsack` has no fixed power saving below one in the exponent measured in the
-number of items. -/
-theorem SH.not_decidableInPowerExpTime_Knapsack_items (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime Knapsack encKnapsack (fun x => x.items.length) p :=
-  fun hFast => h.not_decidableInPowerExpTime_Knapsack hp hp1
-    (hFast.mono_measure (fun _ => by omega) hp.le)
-
-/-- Under SH, `Knapsack` has no fixed power saving below one in the exponent measured in the
-binary bit-length of the capacity. -/
-theorem SH.not_decidableInPowerExpTime_Knapsack_capacitySize (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime Knapsack encKnapsack (fun x => x.capacity.size) p :=
-  fun hFast => h.not_decidableInPowerExpTime_Knapsack hp hp1
-    (hFast.mono_measure (fun _ => by omega) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toKnapsack_mem_iff _).symm)
+    (K := 32) fun _ hφ => toKnapsack_size_le hφ
 
 /-- Under rSH, `Knapsack` has no bounded-error solver with a fixed power saving below one in
 the exponent measured in the item count plus the capacity and goal bit-lengths. -/
@@ -422,35 +255,18 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_Knapsack (h : rSH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬SolvesWithErrorInPowerExpTime (ofSet Knapsack) encKnapsack ErrorModel.bounded
       (fun x => x.items.length + x.capacity.size + x.goal.size) p :=
-  rSH_of_linear_threeSAT h hp hp1
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toKnapsack.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toKnapsack_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 8) toKnapsack_size_le
-
-/-- Under rSH, `Knapsack` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the number of items. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_Knapsack_items (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet Knapsack) encKnapsack ErrorModel.bounded
-      (fun x => x.items.length) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_Knapsack hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => by omega) hp.le)
-
-/-- Under rSH, `Knapsack` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the binary bit-length of the capacity. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_Knapsack_capacitySize (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet Knapsack) encKnapsack ErrorModel.bounded
-      (fun x => x.capacity.size) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_Knapsack hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => by omega) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toKnapsack_mem_iff _).symm)
+    (K := 32) fun _ hφ => toKnapsack_size_le hφ
 
 /-! ### ZeroOneIP -/
 
-private theorem toZeroOneIP_size_le (φ : CNF ℕ) :
+private theorem toZeroOneIP_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
     let C := SubsetSum.toZeroOneIP (ThreeSAT.toSubsetSum φ)
-    C.length + (C.map fun c => c.coeffs.length).sum ≤ 2 * (φ.numVars + φ.length + 1) := by
+    C.length + (C.map fun c => c.coeffs.length).sum ≤ 8 * φ.length + 8 := by
   have ⟨h1, _, _⟩ := toSubsetSum_bounds φ
+  have hn := CNF.numVars_le_mul_length hφ
   simp only [SubsetSum.toZeroOneIP, List.length_singleton, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, add_zero]
   omega
@@ -461,19 +277,10 @@ theorem SH.not_decidableInPowerExpTime_ZeroOneIP (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime ZeroOneIP encZeroOneIP
       (fun C => C.length + (C.map fun c => c.coeffs.length).sum) p :=
-  sh_of_linear_threeSAT h hp hp1
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toZeroOneIP.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toZeroOneIP_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 2) toZeroOneIP_size_le
-
-/-- Under SH, `ZeroOneIP` has no fixed power saving below one in the exponent measured in the
-total number of variable-coefficient entries. -/
-theorem SH.not_decidableInPowerExpTime_ZeroOneIP_coeffs (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime ZeroOneIP encZeroOneIP
-      (fun C => (C.map fun c => c.coeffs.length).sum) p :=
-  fun hFast => h.not_decidableInPowerExpTime_ZeroOneIP hp hp1
-    (hFast.mono_measure (fun _ => Nat.le_add_left _ _) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toZeroOneIP_mem_iff _).symm)
+    (K := 8) fun _ hφ => toZeroOneIP_size_le hφ
 
 /-- Under rSH, `ZeroOneIP` has no bounded-error solver with a fixed power saving below one in
 the exponent measured in the number of equations plus total coefficient entries. -/
@@ -481,26 +288,18 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_ZeroOneIP (h : rSH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬SolvesWithErrorInPowerExpTime (ofSet ZeroOneIP) encZeroOneIP ErrorModel.bounded
       (fun C => C.length + (C.map fun c => c.coeffs.length).sum) p :=
-  rSH_of_linear_threeSAT h hp hp1
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toZeroOneIP.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toZeroOneIP_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 2) toZeroOneIP_size_le
-
-/-- Under rSH, `ZeroOneIP` has no bounded-error solver with a fixed power saving below one in
-the exponent measured in the total number of variable-coefficient entries. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_ZeroOneIP_coeffs (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet ZeroOneIP) encZeroOneIP ErrorModel.bounded
-      (fun C => (C.map fun c => c.coeffs.length).sum) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_ZeroOneIP hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => Nat.le_add_left _ _) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toZeroOneIP_mem_iff _).symm)
+    (K := 8) fun _ hφ => toZeroOneIP_size_le hφ
 
 /-! ### JobSequencing -/
 
-private theorem toJobSequencing_size_le (φ : CNF ℕ) :
+private theorem toJobSequencing_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
     let x := SubsetSum.toJobSequencing (ThreeSAT.toSubsetSum φ)
-    x.jobs.length + x.bound.size ≤ 6 * (φ.numVars + φ.length + 1) := by
+    x.jobs.length + x.bound.size ≤ 24 * φ.length + 24 := by
   have ⟨h1, _, hsum⟩ := toSubsetSum_bounds φ
+  have hn := CNF.numVars_le_mul_length hφ
   dsimp only [SubsetSum.toJobSequencing]
   split_ifs with ht
   · have hbound : ((ThreeSAT.toSubsetSum φ).numbers.sum - (ThreeSAT.toSubsetSum φ).target).size ≤
@@ -517,18 +316,10 @@ theorem SH.not_decidableInPowerExpTime_JobSequencing (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime JobSequencing encJobSequencing
       (fun x => x.jobs.length + x.bound.size) p :=
-  sh_of_linear_threeSAT h hp hp1
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toJobSequencing.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toJobSequencing_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 6) toJobSequencing_size_le
-
-/-- Under SH, `JobSequencing` has no fixed power saving below one in the exponent measured in
-the number of jobs. -/
-theorem SH.not_decidableInPowerExpTime_JobSequencing_jobs (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime JobSequencing encJobSequencing (fun x => x.jobs.length) p :=
-  fun hFast => h.not_decidableInPowerExpTime_JobSequencing hp hp1
-    (hFast.mono_measure (fun _ => Nat.le_add_right _ _) hp.le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toJobSequencing_mem_iff _).symm)
+    (K := 24) fun _ hφ => toJobSequencing_size_le hφ
 
 /-- Under rSH, `JobSequencing` has no bounded-error solver with a fixed power saving below one
 in the exponent measured in the number of jobs plus the penalty-bound bit-length. -/
@@ -536,123 +327,10 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_JobSequencing (h : rSH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬SolvesWithErrorInPowerExpTime (ofSet JobSequencing) encJobSequencing ErrorModel.bounded
       (fun x => x.jobs.length + x.bound.size) p :=
-  rSH_of_linear_threeSAT h hp hp1
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
     (SubsetSum.computableInPolyTime_toJobSequencing.comp ThreeSAT.computableInPolyTime_toSubsetSum)
-    (fun φ => ((SubsetSum.toJobSequencing_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ)).symm)
-    (K := 6) toJobSequencing_size_le
-
-/-- Under rSH, `JobSequencing` has no bounded-error solver with a fixed power saving below one
-in the exponent measured in the number of jobs. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_JobSequencing_jobs (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet JobSequencing) encJobSequencing ErrorModel.bounded
-      (fun x => x.jobs.length) p :=
-  fun hFast => h.not_solvesWithErrorInPowerExpTime_JobSequencing hp hp1
-    (solvesWithErrorInPowerExpTime_mono_measure hFast (fun _ => Nat.le_add_right _ _) hp.le)
-
-/-! ### Weighted MaxCut -/
-
-private theorem card_endpoints_productEdges_le (a : List ℕ) (n : ℕ) :
-    (MaxCut.endpoints (Partition.productEdges a n)).toFinset.card ≤ n := by
-  have hsub : (MaxCut.endpoints (Partition.productEdges a n)).toFinset ⊆ Finset.range n := by
-    intro v hv
-    rw [List.mem_toFinset] at hv
-    simp only [MaxCut.endpoints, Partition.productEdges, List.mem_flatMap, List.mem_map,
-      List.mem_range, List.mem_cons, List.not_mem_nil, or_false] at hv
-    obtain ⟨e, ⟨j, hj, i, hi, rfl⟩, rfl | rfl⟩ := hv
-    · exact Finset.mem_range.mpr (hi.trans hj)
-    · exact Finset.mem_range.mpr hj
-  exact (Finset.card_le_card hsub).trans_eq (Finset.card_range n)
-
-private theorem length_productEdges_le (a : List ℕ) (n : ℕ) :
-    (Partition.productEdges a n).length ≤ n ^ 2 := by
-  induction n with
-  | zero => simp [Partition.productEdges]
-  | succ n ih =>
-    have hstep : Partition.productEdges a (n + 1) = Partition.productEdges a n ++
-        (List.range n).map fun i => ⟨i, n, a.getD i 0 * a.getD n 0⟩ := by
-      simp only [Partition.productEdges, List.range_succ, List.flatMap_append, List.flatMap_cons,
-        List.flatMap_nil, List.append_nil]
-    rw [hstep, List.length_append, List.length_map, List.length_range]
-    nlinarith
-
-private theorem toMaxCut_vertices_le (φ : CNF ℕ) :
-    let x := Partition.toMaxCut (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ))
-    (MaxCut.endpoints x.edges).toFinset.card ≤ 2 * (φ.numVars + φ.length + 1) := by
-  have ⟨h1, _, _⟩ := toSubsetSum_bounds φ
-  have hcard := card_endpoints_productEdges_le
-    (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ))
-    (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ)).length
-  have hlen : (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ)).length =
-      (ThreeSAT.toSubsetSum φ).numbers.length + 2 := by
-    simp [SubsetSum.toPartition]
-  dsimp only [Partition.toMaxCut]
-  omega
-
-private theorem toMaxCut_edges_le (φ : CNF ℕ) :
-    (Partition.toMaxCut (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ))).edges.length ≤
-      4 * (φ.numVars + φ.length + 1) ^ 2 := by
-  have ⟨h1, _, _⟩ := toSubsetSum_bounds φ
-  have hedge := length_productEdges_le
-    (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ))
-    (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ)).length
-  have hlen : (SubsetSum.toPartition (ThreeSAT.toSubsetSum φ)).length ≤
-      2 * (φ.numVars + φ.length + 1) := by
-    simp only [SubsetSum.toPartition, List.length_append, List.length_cons, List.length_nil]
-    omega
-  dsimp only [Partition.toMaxCut]
-  nlinarith
-
-/-- Under SH, weighted `MaxCut` has no fixed power saving below one in the exponent measured
-in the number of distinct endpoint vertices. -/
-theorem SH.not_decidableInPowerExpTime_MaxCut_vertices (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime MaxCut encMaxCut
-      (fun x => (MaxCut.endpoints x.edges).toFinset.card) p :=
-  sh_of_linear_threeSAT h hp hp1
-    (Partition.computableInPolyTime_toMaxCut.comp
-      (SubsetSum.computableInPolyTime_toPartition.comp ThreeSAT.computableInPolyTime_toSubsetSum))
-    (fun φ => ((Partition.toMaxCut_mem_iff _).trans
-      ((SubsetSum.toPartition_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ))).symm)
-    (K := 2) toMaxCut_vertices_le
-
-/-- Under SH, weighted `MaxCut` has no fixed power saving below one half in the exponent
-measured in the number of weighted edges. -/
-theorem SH.not_decidableInPowerExpTime_MaxCut_edges (h : SH) {p : ℝ}
-    (hp : 0 < p) (hp2 : p < 1 / 2) :
-    ¬DecidableInPowerExpTime MaxCut encMaxCut (fun x => x.edges.length) p :=
-  sh_of_polyTime_threeSAT h (b := 2) (by norm_num) hp (by linarith)
-    (Partition.computableInPolyTime_toMaxCut.comp
-      (SubsetSum.computableInPolyTime_toPartition.comp ThreeSAT.computableInPolyTime_toSubsetSum))
-    (fun φ => ((Partition.toMaxCut_mem_iff _).trans
-      ((SubsetSum.toPartition_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ))).symm)
-    (K := 4) (quad_real_bound toMaxCut_edges_le)
-
-/-- Under rSH, weighted `MaxCut` has no bounded-error solver with a fixed power saving below
-one in the exponent measured in the number of distinct endpoint vertices. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_MaxCut_vertices (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp1 : p < 1) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet MaxCut) encMaxCut ErrorModel.bounded
-      (fun x => (MaxCut.endpoints x.edges).toFinset.card) p :=
-  rSH_of_linear_threeSAT h hp hp1
-    (Partition.computableInPolyTime_toMaxCut.comp
-      (SubsetSum.computableInPolyTime_toPartition.comp ThreeSAT.computableInPolyTime_toSubsetSum))
-    (fun φ => ((Partition.toMaxCut_mem_iff _).trans
-      ((SubsetSum.toPartition_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ))).symm)
-    (K := 2) toMaxCut_vertices_le
-
-/-- Under rSH, weighted `MaxCut` has no bounded-error solver with a fixed power saving below
-one half in the exponent measured in the number of weighted edges. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_MaxCut_edges (h : rSH) {p : ℝ}
-    (hp : 0 < p) (hp2 : p < 1 / 2) :
-    ¬SolvesWithErrorInPowerExpTime (ofSet MaxCut) encMaxCut ErrorModel.bounded
-      (fun x => x.edges.length) p :=
-  rSH_of_polyTime_threeSAT h (b := 2) (by norm_num) hp (by linarith)
-    (Partition.computableInPolyTime_toMaxCut.comp
-      (SubsetSum.computableInPolyTime_toPartition.comp ThreeSAT.computableInPolyTime_toSubsetSum))
-    (fun φ => ((Partition.toMaxCut_mem_iff _).trans
-      ((SubsetSum.toPartition_mem_iff _).trans (ThreeSAT.toSubsetSum_mem_iff φ))).symm)
-    (K := 4) (quad_real_bound toMaxCut_edges_le)
+    (fun _ hφ => (toSubsetSum_mem_iff_sat hφ).trans (SubsetSum.toJobSequencing_mem_iff _).symm)
+    (K := 24) fun _ hφ => toJobSequencing_size_le hφ
 
 /-! ### Unweighted SimpleMaxCut -/
 
@@ -666,9 +344,16 @@ private theorem toNAEEUThreeSAT_of_positive (φ : CNF ℕ) :
         positive_toPositiveOneInExactThreeSATThree φ⟩
   simp [toNAEEUThreeSAT, hcheck]
 
-private theorem toSimpleMaxCut_of_threeSAT_mem_iff (φ : CNF ℕ) :
-    φ ∈ ThreeSAT ↔
-      toSimpleMaxCut (toNAEEUThreeSAT (toPositiveOneInExactThreeSATThree φ)) ∈ SimpleMaxCut := by
+private def threeSATToSimpleMaxCut (φ : CNF ℕ) : SimpleMaxCutInstance :=
+  toSimpleMaxCut (toNAEEUThreeSAT (toPositiveOneInExactThreeSATThree φ))
+
+private theorem computableInPolyTime_threeSATToSimpleMaxCut :
+    ComputableInPolyTime threeSATToSimpleMaxCut encCNF encSimpleMaxCut := by
+  unfold threeSATToSimpleMaxCut
+  fun_prop
+
+private theorem toSimpleMaxCut_of_width_mem_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
+    φ ∈ SAT ↔ threeSATToSimpleMaxCut φ ∈ SimpleMaxCut := by
   set ψ₁ := toPositiveOneInExactThreeSATThree φ
   set ψ₂ := toNAEEUThreeSAT ψ₁
   have hexact : ψ₂.IsExactThreeDistinct := by
@@ -676,50 +361,122 @@ private theorem toSimpleMaxCut_of_threeSAT_mem_iff (φ : CNF ℕ) :
     intro c hc
     obtain ⟨d, hd, hcd⟩ := List.mem_flatMap.mp hc
     exact NAEEUThreeSAT.exact_clause d (exactClauses_toPositiveOneInExactThreeSATThree φ d hd) c hcd
-  rw [toSimpleMaxCut_mem_iff fun c hc => (hexact c hc).1]
+  rw [threeSATToSimpleMaxCut, toSimpleMaxCut_mem_iff fun c hc => (hexact c hc).1]
   have hnae : ψ₂.NAESatisfiable ↔ ψ₂ ∈ NAEEUThreeSAT :=
     ⟨fun h => ⟨hexact, h⟩, fun h => h.2⟩
   rw [hnae, mem_NAEEUThreeSAT_toNAEEUThreeSAT_iff,
     mem_PositiveOneInExactThreeSAT_toPositiveOneInExactThreeSATThree_iff]
+  exact ⟨fun h => ⟨hφ, h⟩, fun h => h.2⟩
 
-private theorem length_edges_toSimpleMaxCut_of_threeSAT (φ : CNF ℕ) :
-    (toSimpleMaxCut (toNAEEUThreeSAT (toPositiveOneInExactThreeSATThree φ))).graph.edges.length ≤
-      48672 * (φ.numVars + φ.length + 1) := by
+private theorem length_edges_toSimpleMaxCut_of_width {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
+    (threeSATToSimpleMaxCut φ).graph.edges.length ≤ 48672 * φ.length + 12168 := by
   have hcl : ∀ c : Clause ℕ, (NAEEUThreeSAT.clause c).length = 4 := fun _ => rfl
-  rw [length_edges_toSimpleMaxCut, toNAEEUThreeSAT_of_positive, List.length_flatMap]
+  rw [threeSATToSimpleMaxCut, length_edges_toSimpleMaxCut, toNAEEUThreeSAT_of_positive,
+    List.length_flatMap]
   simp only [hcl, List.map_const', List.sum_replicate, smul_eq_mul]
   have hpos : (toPositiveOneInExactThreeSATThree φ).length ≤ 169 * (toThreeSATThree φ).length :=
     CNF.PositiveExactOneCompile.length_formula_le (toThreeSATThree φ)
-  have hsplit : (toThreeSATThree φ).length ≤ 4 * φ.length + 1 := by
-    by_cases hw : ∀ c ∈ φ, c.length ≤ 3
-    · have hvars := CNF.length_vars_le_mul_length hw
-      rw [length_toThreeSATThree φ hw]
-      omega
-    · have hg : φ.all (fun c => decide (c.length ≤ 3)) = false := by simpa using hw
-      simp [toThreeSATThree, hg]
+  have hvars := CNF.length_vars_le_mul_length hφ
+  have hsplit := length_toThreeSATThree φ hφ
+  omega
+
+private theorem toSimpleMaxCut_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
+    (threeSATToSimpleMaxCut φ).graph.vertices.length +
+      (threeSATToSimpleMaxCut φ).graph.edges.length ≤ 146016 * φ.length + 146016 := by
+  have hv := SimpleMaxCut.length_vertices_subdivide
+    (SimpleMaxCut.formulaEdges (toNAEEUThreeSAT (toPositiveOneInExactThreeSATThree φ)))
+  have he := length_edges_toSimpleMaxCut_of_width hφ
+  dsimp only [threeSATToSimpleMaxCut, toSimpleMaxCut] at hv he ⊢
   omega
 
 /-- Under SH, unweighted `SimpleMaxCut` has no fixed power saving below one in the exponent
-measured in the number of edges. -/
-theorem SH.not_decidableInPowerExpTime_SimpleMaxCut_edges (h : SH) {p : ℝ}
+measured in the number of declared vertices plus edges. -/
+theorem SH.not_decidableInPowerExpTime_SimpleMaxCut (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
-    ¬DecidableInPowerExpTime SimpleMaxCut encSimpleMaxCut (fun x => x.graph.edges.length) p :=
-  sh_of_linear_threeSAT h hp hp1
-    (computableInPolyTime_toSimpleMaxCut.comp
-      (computableInPolyTime_toNAEEUThreeSAT.comp
-        computableInPolyTime_toPositiveOneInExactThreeSATThree))
-    toSimpleMaxCut_of_threeSAT_mem_iff (K := 48672) length_edges_toSimpleMaxCut_of_threeSAT
+    ¬DecidableInPowerExpTime SimpleMaxCut encSimpleMaxCut
+      (fun x => x.graph.vertices.length + x.graph.edges.length) p :=
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
+    computableInPolyTime_threeSATToSimpleMaxCut
+    (fun _ hφ => toSimpleMaxCut_of_width_mem_iff hφ) (K := 146016)
+    fun _ hφ => toSimpleMaxCut_size_le hφ
 
 /-- Under rSH, unweighted `SimpleMaxCut` has no bounded-error solver with a fixed power saving
-below one in the exponent measured in the number of edges. -/
-theorem rSH.not_solvesWithErrorInPowerExpTime_SimpleMaxCut_edges (h : rSH) {p : ℝ}
+below one in the exponent measured in the number of declared vertices plus edges. -/
+theorem rSH.not_solvesWithErrorInPowerExpTime_SimpleMaxCut (h : rSH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬SolvesWithErrorInPowerExpTime (ofSet SimpleMaxCut) encSimpleMaxCut ErrorModel.bounded
-      (fun x => x.graph.edges.length) p :=
-  rSH_of_linear_threeSAT h hp hp1
-    (computableInPolyTime_toSimpleMaxCut.comp
-      (computableInPolyTime_toNAEEUThreeSAT.comp
-        computableInPolyTime_toPositiveOneInExactThreeSATThree))
-    toSimpleMaxCut_of_threeSAT_mem_iff (K := 48672) length_edges_toSimpleMaxCut_of_threeSAT
+      (fun x => x.graph.vertices.length + x.graph.edges.length) p :=
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
+    computableInPolyTime_threeSATToSimpleMaxCut
+    (fun _ hφ => toSimpleMaxCut_of_width_mem_iff hφ) (K := 146016)
+    fun _ hφ => toSimpleMaxCut_size_le hφ
+
+/-! ### Weighted MaxCut -/
+
+private def unitWeightMaxCut (x : SimpleMaxCutInstance) : MaxCutInstance :=
+  ⟨x.graph.edges.map fun e => ⟨e.1, e.2, 1⟩, x.bound⟩
+
+private theorem computableInPolyTime_unitWeightMaxCut :
+    ComputableInPolyTime unitWeightMaxCut encSimpleMaxCut encMaxCut := by
+  unfold unitWeightMaxCut
+  fun_prop
+
+private theorem cutWeight_unitWeight (E : List (ℕ × ℕ)) (side : ℕ → Bool) :
+    MaxCut.cutWeight (E.map fun e => ⟨e.1, e.2, 1⟩) side = SimpleMaxCut.crossCount E side := by
+  simp only [MaxCut.cutWeight, MaxCut.crosses, SimpleMaxCut.crossCount, List.filter_map,
+    List.map_map, Function.comp_def, List.map_const', List.sum_replicate, smul_eq_mul, mul_one,
+    List.countP_eq_length_filter]
+
+private theorem unitWeightMaxCut_mem_iff (ψ : CNF ℕ) :
+    unitWeightMaxCut (toSimpleMaxCut ψ) ∈ MaxCut ↔ toSimpleMaxCut ψ ∈ SimpleMaxCut := by
+  have hnd : (SimpleMaxCut.orientations (toSimpleMaxCut ψ).graph.edges).Nodup :=
+    SimpleMaxCut.nodup_orientations_subdivide _
+  have hV : ∀ e ∈ (toSimpleMaxCut ψ).graph.edges,
+      e.1 ∈ (toSimpleMaxCut ψ).graph.vertices ∧ e.2 ∈ (toSimpleMaxCut ψ).graph.vertices :=
+    SimpleMaxCut.endpoints_mem_subdivide _
+  rw [SimpleMaxCut.mem_SimpleMaxCut_iff]
+  simp only [SimpleMaxCut.card_interedges_eq_crossCount _ _ hnd hV, MaxCut, Set.mem_ofPred_eq,
+    unitWeightMaxCut, cutWeight_unitWeight]
+  constructor
+  · rintro ⟨S, hS⟩
+    refine ⟨S.filter (· ∈ (toSimpleMaxCut ψ).graph.vertices),
+      fun _ hv => (Finset.mem_filter.1 hv).2, ?_⟩
+    rwa [SimpleMaxCut.crossCount_congr (side' := fun v => decide (v ∈ S)) fun e he => by
+      simp [Finset.mem_filter, (hV e he).1, (hV e he).2]]
+  · rintro ⟨S, -, hS⟩
+    exact ⟨S, hS⟩
+
+private theorem toMaxCut_size_le {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ 3) :
+    let x := unitWeightMaxCut (threeSATToSimpleMaxCut φ)
+    (MaxCut.endpoints x.edges).toFinset.card + x.edges.length ≤ 146016 * φ.length + 146016 := by
+  set x := unitWeightMaxCut (threeSATToSimpleMaxCut φ)
+  have hcard : (MaxCut.endpoints x.edges).toFinset.card ≤ 2 * x.edges.length :=
+    (List.toFinset_card_le _).trans_eq (MaxCut.length_endpoints x.edges)
+  have he : x.edges.length ≤ 48672 * φ.length + 12168 := by
+    simpa only [x, unitWeightMaxCut, List.length_map] using
+      length_edges_toSimpleMaxCut_of_width hφ
+  omega
+
+/-- Under SH, weighted `MaxCut` has no fixed power saving below one in the exponent measured
+in the number of distinct endpoint vertices plus weighted edges. -/
+theorem SH.not_decidableInPowerExpTime_MaxCut (h : SH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) :
+    ¬DecidableInPowerExpTime MaxCut encMaxCut
+      (fun x => (MaxCut.endpoints x.edges).toFinset.card + x.edges.length) p :=
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
+    (computableInPolyTime_unitWeightMaxCut.comp computableInPolyTime_threeSATToSimpleMaxCut)
+    (fun _ hφ => (toSimpleMaxCut_of_width_mem_iff hφ).trans (unitWeightMaxCut_mem_iff _).symm)
+    (K := 146016) fun _ hφ => toMaxCut_size_le hφ
+
+/-- Under rSH, weighted `MaxCut` has no bounded-error solver with a fixed power saving below
+one in the exponent measured in the number of distinct endpoint vertices plus weighted edges. -/
+theorem rSH.not_solvesWithErrorInPowerExpTime_MaxCut (h : rSH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) :
+    ¬SolvesWithErrorInPowerExpTime (ofSet MaxCut) encMaxCut ErrorModel.bounded
+      (fun x => (MaxCut.endpoints x.edges).toFinset.card + x.edges.length) p :=
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
+    (computableInPolyTime_unitWeightMaxCut.comp computableInPolyTime_threeSATToSimpleMaxCut)
+    (fun _ hφ => (toSimpleMaxCut_of_width_mem_iff hφ).trans (unitWeightMaxCut_mem_iff _).symm)
+    (K := 146016) fun _ hφ => toMaxCut_size_le hφ
 
 end Cslib.Complexity
