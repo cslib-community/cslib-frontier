@@ -170,6 +170,14 @@ theorem code_eq_ofFn_lines (p : Program σ n k) :
     rw [code_gate, ih, List.ofFn_succ' fun j => ((q.gate line).lines j).code]
     simp [Line.code_mapWires_castSucc, List.concat_eq_append]
 
+/-- Every argument in the encoded program names one of its input or gate wires. -/
+theorem code_argument_lt (p : Program σ n k) {gate : σ.Op × List ℕ}
+    (hg : gate ∈ p.code) {i : ℕ} (hi : i ∈ gate.2) : i < n + p.code.length := by
+  rw [p.code_eq_ofFn_lines] at hg
+  obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hg
+  obtain ⟨a, rfl⟩ := List.mem_ofFn.mp hi
+  simpa only [length_code] using ((p.lines j).wires a).toNat_lt
+
 /-- Reading an existing encoded gate returns the code of its widened program line. -/
 theorem getD_code (p : Program σ n k) (j : Fin k) (d : σ.Op × List ℕ) :
     p.code.getD j d = (p.lines j).code := by
