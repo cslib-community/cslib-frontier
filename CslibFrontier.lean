@@ -12907,6 +12907,7 @@ public import CslibFrontier.Probability.SmallBias.Random
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Basic
 public import CslibFrontier.Logics.SecondOrder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Sup
+public import CslibFrontier.Crypto.Protocols.FAEST.FaestV3Kos
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
 public import CslibFrontier.Computability.Languages.PhraseStructure.Rewriting
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.IdealStar

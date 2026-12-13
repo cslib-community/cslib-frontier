@@ -62,6 +62,8 @@ compose `IsUniversalHash` directly with
   `Cslib.Crypto.FAEST.voleHashCore_isDeltaUniversalHash_spec`,
   `Cslib.Crypto.FAEST.voleHashCore_isDeltaUniversalHash_scaled`: exact, single-block, tight
   `2 ^ (-(λ + B)) + 2 ^ (-(λ + 51))`, and block-scaled `⌈lHat / λ⌉ * 2 ^ (-(λ + B))` AXU bounds.
+* `Cslib.Crypto.FAEST.isUniversalHash_add_tail`: lifting any `ε`-Δ-universal hash core to an
+  `ε`-universal hash via an additive blinding tail.
 * `Cslib.Crypto.FAEST.voleHash_isUniversalHash_of_axu`,
   `Cslib.Crypto.FAEST.voleHash_isUniversalHash_spec`,
   `Cslib.Crypto.FAEST.voleHash_isUniversalHash_scaled`: full-input universality bounds for
@@ -565,7 +567,9 @@ private theorem toOuterMeasure_le_of_twoBranch_fibers
       mul_left_comm,
       ENNReal.mul_inv_cancel (Nat.cast_pos.mpr hgood).ne' (ENNReal.natCast_ne_top _), mul_one]
 
-private theorem isUniversalHash_add_tail {ι X Y : Type} [AddCommGroup Y] {μ : PMF ι}
+/-- Adding an unhashed blinding tail `p.2` lifts any `ε`-Δ-universal core `core` into an
+`ε`-universal hash `(x, tail) ↦ core k x + tail` over `[AddCommGroup Y]`. -/
+theorem isUniversalHash_add_tail {ι X Y : Type*} [AddCommGroup Y] {μ : PMF ι}
     {core : ι → X → Y} {ε : ℝ≥0∞} (haxu : IsDeltaUniversalHash μ core ε) :
     IsUniversalHash μ (fun k (p : X × Y) => core k p.1 + p.2) ε := by
   intro x y hxy
