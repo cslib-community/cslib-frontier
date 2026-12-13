@@ -10,16 +10,19 @@ module
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
+import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.Content
-import Mathlib.RingTheory.Polynomial.GaussLemma
-import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 /-!
 # Proximity gaps for Reed–Solomon codes in the unique-decoding regime
@@ -104,29 +107,12 @@ variable {F ι : Type*} [Field F]
 
 section Helpers
 
-private lemma natDegree_det_le_sum {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (M : Matrix κ κ F[X]) (d : κ → ℕ) (hM : ∀ i j, (M i j).natDegree ≤ d j) :
-    M.det.natDegree ≤ ∑ j, d j := by
-  rw [Matrix.det_apply]
-  refine (natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le _, fun σ _ => ?_⟩
-  rw [Function.comp_apply, Units.smul_def, zsmul_eq_mul]
-  refine natDegree_mul_le.trans ?_
-  have hunit : ((Equiv.Perm.sign σ : ℤ) : F[X]).natDegree = 0 := by
-    rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [h]
-  rw [hunit, zero_add]
-  exact (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun i _ => hM (σ i) i)
-
 private lemma card_filter_eval_ne_zero_ge {R : Type*} [CommRing R] [IsDomain R]
     [Fintype ι] [DecidableEq R] {β : ι → R} (hβ : Function.Injective β)
     {p : R[X]} (hp : p ≠ 0) :
     Fintype.card ι - p.natDegree ≤ (Finset.univ.filter fun i => p.eval (β i) ≠ 0).card := by
-  have hcompl : (Finset.univ.filter fun i => p.eval (β i) = 0).card ≤ p.natDegree := by
-    rw [← card_image_of_injective _ hβ]
-    refine card_le_degree_of_subset_roots fun y hy => ?_
-    obtain ⟨i, hi, rfl⟩ := mem_image.1 hy
-    exact (mem_roots hp).2 (mem_filter.1 hi).2
+  have hcompl : (Finset.univ.filter fun i => p.eval (β i) = 0).card ≤ p.natDegree :=
+    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hp hβ.injOn fun _ hi => (mem_filter.1 hi).2
   have htot := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset ι))
     (fun i => p.eval (β i) = 0)
   rw [card_univ] at htot
@@ -152,140 +138,12 @@ private lemma coeff_curveCoordPoly [DecidableEq F] {d : ℕ} (u : Fin (d + 1) �
     (j : Fin (d + 1)) : (curveCoordPoly u i).coeff (j : ℕ) = u j i :=
   ofFn_coeff_eq_val_of_lt _ j.isLt
 
-private lemma natDegree_swap_mul {p q : F[X][Y]} (hp : p ≠ 0) (hq : q ≠ 0) :
-    (Bivariate.swap (p * q)).natDegree =
-      (Bivariate.swap p).natDegree + (Bivariate.swap q).natDegree := by
-  rw [map_mul, natDegree_mul ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hp)
-    ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hq)]
-
 private lemma degree_coeff_swap_lt {p : F[X][Y]} {k : ℕ} (hp : p.degree < k) (d : ℕ) :
     ((Bivariate.swap p).coeff d).degree < k := by
   rw [degree_lt_iff_coeff_zero]
   intro t ht
   rw [Bivariate.coeff_coeff_swap,
     coeff_eq_zero_of_degree_lt (hp.trans_le (Nat.cast_le.2 ht)), coeff_zero]
-
-private lemma isCoprime_map_fractionRing_of_isRelPrime {f g : F[X][Y]} (hfg : IsRelPrime f g) :
-    IsCoprime (f.map (algebraMap F[X] (FractionRing F[X])))
-      (g.map (algebraMap F[X] (FractionRing F[X]))) := by
-  classical
-  let K := FractionRing F[X]
-  let i : F[X] →+* K := algebraMap F[X] K
-  set d : K[X] := EuclideanDomain.gcd (f.map i) (g.map i)
-  have hd_left : d ∣ f.map i := EuclideanDomain.gcd_dvd_left _ _
-  have hd_right : d ∣ g.map i := EuclideanDomain.gcd_dvd_right _ _
-  have hd_unit : IsUnit d := by
-    by_cases hd0 : d = 0
-    · have h0 : ∀ {p : F[X][Y]}, d ∣ p.map i → p = 0 := fun hp =>
-        map_injective i (IsFractionRing.injective F[X] K) <| by
-          simpa only [Polynomial.map_zero] using zero_dvd_iff.1 (hd0 ▸ hp)
-      exact absurd (hfg (by rw [h0 hd_left]) (by rw [h0 hd_right])) not_isUnit_zero
-    · let d₁ : F[X][Y] := IsLocalization.integerNormalization (nonZeroDivisors F[X]) d
-      obtain ⟨c, hc0, hc⟩ := IsLocalization.integerNormalization_spec (nonZeroDivisors F[X]) d
-      have hc_ne : i c ≠ 0 :=
-        ((injective_iff_map_eq_zero i).1 (IsFractionRing.injective F[X] K) c).mt
-          (nonZeroDivisors.ne_zero hc0)
-      have hd_dvd : d₁.primPart.map i ∣ d := ⟨C ((i c)⁻¹ * i d₁.content), by
-        have hmap : C (i c) * d = C (i d₁.content) * d₁.primPart.map i := by
-          have h1 : d₁.map i = C (i c) * d := by
-            simpa only [Algebra.smul_def, algebraMap_apply] using hc
-          rw [← h1]; conv_lhs => rw [d₁.eq_C_content_mul_primPart]
-          rw [Polynomial.map_mul, Polynomial.map_C]
-        calc d = C (i c)⁻¹ * (C (i c) * d) := by
-              rw [← mul_assoc, ← C_mul, inv_mul_cancel₀ hc_ne, C_1, one_mul]
-          _ = d₁.primPart.map i * C ((i c)⁻¹ * i d₁.content) := by
-              rw [hmap, C_mul]; ring⟩
-      exact isUnit_or_eq_zero_of_isUnit_integerNormalization_primPart hd0
-        (hfg (d₁.isPrimitive_primPart.dvd_of_fraction_map_dvd_fraction_map (hd_dvd.trans hd_left))
-          (d₁.isPrimitive_primPart.dvd_of_fraction_map_dvd_fraction_map (hd_dvd.trans hd_right)))
-  obtain ⟨u, hu⟩ := hd_unit
-  refine ⟨↑u⁻¹ * EuclideanDomain.gcdA (f.map i) (g.map i),
-    ↑u⁻¹ * EuclideanDomain.gcdB (f.map i) (g.map i), ?_⟩
-  have hbez := EuclideanDomain.gcd_eq_gcd_ab (f.map i) (g.map i)
-  calc _ = (↑u⁻¹ : K[X]) * (f.map i * EuclideanDomain.gcdA (f.map i) (g.map i) +
-            g.map i * EuclideanDomain.gcdB (f.map i) (g.map i)) := by ring
-    _ = ↑u⁻¹ * (u : K[X]) := by rw [← hbez, hu]
-    _ = 1 := Units.inv_mul u
-
-private lemma resultant_ne_zero_of_isRelPrime {f g : F[X][Y]} {M : ℕ}
-    (hfg : IsRelPrime f g) (hg0 : g ≠ 0) (hfM : f.natDegree ≤ M) :
-    Polynomial.resultant f g M g.natDegree ≠ 0 := by
-  let i : F[X] →+* FractionRing F[X] := algebraMap F[X] _
-  have hinj : Function.Injective i := IsFractionRing.injective F[X] _
-  have hbase : Polynomial.resultant f g f.natDegree g.natDegree ≠ 0 := fun h0 => by
-    have h1 := congrArg i h0
-    rw [map_zero, ← Polynomial.resultant_map_map,
-      ← natDegree_map_eq_of_injective hinj f, ← natDegree_map_eq_of_injective hinj g] at h1
-    exact Polynomial.resultant_ne_zero _ _ (isCoprime_map_fractionRing_of_isRelPrime hfg) h1
-  rw [← Nat.add_sub_of_le hfM, Polynomial.resultant_add_left_deg _ _ _ _ _ le_rfl]
-  exact mul_ne_zero (mul_ne_zero (pow_ne_zero _ (neg_ne_zero.2 one_ne_zero))
-    (pow_ne_zero _ (leadingCoeff_ne_zero.2 hg0))) hbase
-
-private lemma C_X_sub_C_dvd_of_map_evalRingHom_eq_zero {H : F[X][Y]} {w : F}
-    (hH : H.map (evalRingHom w) = 0) : C (X - C w) ∣ H := by
-  rw [C_dvd_iff_dvd_coeff]
-  intro t
-  rw [dvd_iff_isRoot, IsRoot.def]
-  simpa only [coeff_map, coeff_zero, coe_evalRingHom] using congrArg (fun p : F[X] => p.coeff t) hH
-
-private lemma X_sub_C_pow_dvd_resultant_of_map_eq_mul {f g : F[X][Y]} {M : ℕ} {w : F} {p : F[X]}
-    (hpM : p.natDegree + g.natDegree ≤ M)
-    (hmap : f.map (evalRingHom w) = g.map (evalRingHom w) * p) :
-    (X - C w) ^ g.natDegree ∣ Polynomial.resultant f g M g.natDegree := by
-  let pC : F[X][Y] := p.map C
-  have hneg_deg : (-pC).natDegree + g.natDegree ≤ M := by
-    rw [natDegree_neg]; exact (Nat.add_le_add_right natDegree_map_le _).trans hpM
-  let H : F[X][Y] := f + g * (-pC)
-  have hH_map : H.map (evalRingHom w) = 0 := by
-    have hcomp : (evalRingHom w).comp C = RingHom.id F := by
-      ext x; simp only [RingHom.comp_apply, coe_evalRingHom, eval_C, RingHom.id_apply]
-    have hpC_map : pC.map (evalRingHom w) = p := by
-      rw [Polynomial.map_map, hcomp, Polynomial.map_id]
-    simp only [H, Polynomial.map_add, Polynomial.map_mul, Polynomial.map_neg, hpC_map, hmap,
-      mul_neg, add_neg_cancel]
-  obtain ⟨H', hH'⟩ := C_X_sub_C_dvd_of_map_evalRingHom_eq_zero hH_map
-  refine ⟨Polynomial.resultant H' g M g.natDegree, ?_⟩
-  calc Polynomial.resultant f g M g.natDegree
-      = Polynomial.resultant H g M g.natDegree :=
-        (Polynomial.resultant_add_mul_left f g (-pC) M g.natDegree hneg_deg le_rfl).symm
-    _ = Polynomial.resultant (C (X - C w) * H') g M g.natDegree := by rw [hH']
-    _ = (X - C w) ^ g.natDegree * Polynomial.resultant H' g M g.natDegree :=
-        Polynomial.resultant_C_mul_left H' g M g.natDegree (X - C w)
-
-private lemma natDegree_resultant_le {f g : F[X][Y]} {M n a_T b_T : ℕ}
-    (hf : ∀ t, (f.coeff t).natDegree ≤ a_T) (hg : ∀ t, (g.coeff t).natDegree ≤ b_T) :
-    (Polynomial.resultant f g M n).natDegree ≤ M * b_T + n * a_T := by
-  classical
-  let d : Fin (M + n) → ℕ := Fin.addCases (fun _ => b_T) (fun _ => a_T)
-  refine (natDegree_det_le_sum (f.sylvester g M n) d fun i j => ?_).trans_eq ?_
-  · induction j using Fin.addCases with
-    | left j =>
-      simp only [d, Polynomial.sylvester, Matrix.of_apply, Fin.addCases_left]
-      split_ifs <;> [exact hg _; exact Nat.zero_le _]
-    | right j =>
-      simp only [d, Polynomial.sylvester, Matrix.of_apply, Fin.addCases_right]
-      split_ifs <;> [exact hf _; exact Nat.zero_le _]
-  · simp [d, Fin.sum_univ_add]
-
-private lemma card_mul_natDegree_le_of_isRelPrime_resultant {f g : F[X][Y]} {M a_T b_T : ℕ}
-    {W : Finset F} (hfg : IsRelPrime f g) (hg0 : g ≠ 0) (hfM : f.natDegree ≤ M)
-    (hfT : ∀ t, (f.coeff t).natDegree ≤ a_T) (hgT : ∀ t, (g.coeff t).natDegree ≤ b_T)
-    (hW : ∀ w ∈ W, ∃ p : F[X], p.natDegree + g.natDegree ≤ M ∧
-      f.map (evalRingHom w) = g.map (evalRingHom w) * p) :
-    g.natDegree * W.card ≤ g.natDegree * a_T + M * b_T := by
-  let R : F[X] := Polynomial.resultant f g M g.natDegree
-  have hprod_dvd : (∏ w ∈ W, (X - C w) ^ g.natDegree) ∣ R :=
-    Finset.prod_dvd_of_coprime
-      (fun _ _ _ _ hne => (isCoprime_X_sub_C_of_isUnit_sub (sub_ne_zero.2 hne).isUnit).pow)
-      fun w hw => let ⟨_, hpM, hmap⟩ := hW w hw; X_sub_C_pow_dvd_resultant_of_map_eq_mul hpM hmap
-  have hprod_deg : (∏ w ∈ W, (X - C w) ^ g.natDegree).natDegree = g.natDegree * W.card := by
-    rw [natDegree_prod_of_monic _ _ fun w _ => (monic_X_sub_C w).pow _]
-    simp only [(monic_X_sub_C _).natDegree_pow, natDegree_X_sub_C, one_mul,
-      Finset.sum_const, smul_eq_mul, mul_comm]
-  have hle1 : g.natDegree * W.card ≤ R.natDegree :=
-    hprod_deg ▸ natDegree_le_of_dvd hprod_dvd (resultant_ne_zero_of_isRelPrime hfg hg0 hfM)
-  have hle2 : R.natDegree ≤ M * b_T + g.natDegree * a_T := natDegree_resultant_le hfT hgT
-  omega
 
 /-! ### Linear algebra helper: invertible submatrix and Cramer kernel extraction -/
 
@@ -335,7 +193,7 @@ private lemma natDegree_cramer_le {κ : Type*} [Fintype κ] [DecidableEq κ]
     by_cases hbc : b = c
     · simp only [d', hbc, ↓reduceIte, Matrix.updateCol_self]; exact hv a
     · simp only [d', hbc, ↓reduceIte, Matrix.updateCol_ne hbc]; exact hN a b
-  refine (natDegree_det_le_sum (N.updateCol c v) d' hM').trans ?_
+  refine (Matrix.natDegree_det_le_sum (N.updateCol c v) d' hM').trans ?_
   rw [← Finset.add_sum_erase _ _ (mem_univ c)]
   have h1 : d' c = colDeg j₀ := by simp only [d', ↓reduceIte]
   have hrest : ∑ b ∈ Finset.univ.erase c, d' b = ∑ t ∈ C.erase c.val, colDeg t := by
@@ -447,8 +305,8 @@ private lemma exists_cramer_kernel_vec {κ ι' : Type*} [Fintype κ] [DecidableE
     hMx, fun j => ?_⟩
   by_cases hj : j = j₀
   · subst hj; simp only [x, ↓reduceIte]
-    exact ((natDegree_det_le_sum N (fun c => colDeg c.val) fun a b => hM (ρ a) b.val).trans_eq
-      (Finset.sum_attach C colDeg)).trans (Finset.sum_le_sum_of_subset
+    have hdet := Matrix.natDegree_det_le_sum N (fun c => colDeg c.val) fun a b => hM (ρ a) b.val
+    exact (hdet.trans_eq (Finset.sum_attach C colDeg)).trans (Finset.sum_le_sum_of_subset
         fun c hc => mem_erase.2 ⟨fun h => hj₀ (h ▸ hc), mem_univ c⟩)
   · by_cases hm : j ∈ C
     · simp only [x, hj, ↓reduceIte, hm, ↓reduceDIte, natDegree_neg]
@@ -481,14 +339,13 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
     rw [heq, hmap, h0, map_zero]
   have hN_deg : N.det.natDegree ≤ d * (e + 1) := by
     let colDeg : Col → ℕ := Sum.elim (fun _ => 0) (fun _ => d)
-    refine (natDegree_det_le_sum N colDeg fun a b => ?_).trans_eq ?_
+    refine (Matrix.natDegree_det_le_sum N colDeg fun a b => ?_).trans_eq ?_
     · cases b with
       | inl t => exact (natDegree_C _).le
       | inr t =>
         change (-(curveCoordPoly u (ρ a) * C (α (ρ a) ^ (t : ℕ)))).natDegree ≤ d
-        rw [natDegree_neg]
-        exact natDegree_mul_le.trans (by
-          rw [natDegree_C, add_zero]; exact natDegree_curveCoordPoly_le u (ρ a))
+        have := natDegree_curveCoordPoly_le u (ρ a)
+        nat_degree
     · rw [Fintype.sum_sum_type]
       simp [colDeg, mul_comm]
   have hN_eval_zero : ∀ z ∈ S, N.det.eval z = 0 := fun z hz => by
@@ -506,9 +363,8 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
     have hNy : (N.map (evalRingHom z)).mulVec y = 0 := funext fun a => by
       rw [Pi.zero_apply, Matrix.mulVec, dotProduct, Fintype.sum_sum_type]
       have hdegQ : Q.natDegree < k + e := by
-        by_cases hQ0 : Q = 0
-        · rw [hQ0, natDegree_zero]; omega
-        · exact (natDegree_lt_iff_degree_lt hQ0).2 (add_comm e k ▸ hsol.degree_lt)
+        have := hsol.degree_lt
+        nat_degree
       have hQsum : ∑ t : Fin (k + e), (N.map (evalRingHom z)) a (.inl t) * y (.inl t) =
           Q.eval (α (ρ a)) := by
         rw [eval_eq_sum_range' hdegQ, ← Fin.sum_univ_eq_sum_range]
@@ -531,8 +387,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
       rw [Matrix.mulVec_mulVec, ← hU, Units.inv_mul, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
       exact hy_ne h1
     simpa only [coe_evalRingHom] using (RingHom.map_det (evalRingHom z) N).trans hdet0
-  exact hN_det (eq_zero_of_degree_lt_of_eval_finset_eq_zero S
-    (by rw [degree_eq_natDegree hN_det, Nat.cast_lt]; exact hN_deg.trans_lt hde_lt_S) hN_eval_zero)
+  exact hN_det (eq_zero_of_degree_lt_of_eval_finset_eq_zero S (by nat_degree) hN_eval_zero)
 
 private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective α)
     {J : Finset ι} (hJ_ne : 0 < J.card) {Araw : F[X][Y]} {h : F[X]}
@@ -542,19 +397,13 @@ private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective
   let qJ : ι → F[X] := fun i => if hi : i ∈ J then (hdvd i hi).choose else 0
   let A : F[X][Y] := ∑ j ∈ J, C (qJ j) * (Lagrange.basis J α j).map C
   have hA_deg : A.degree < (J.card : ℕ) := by
-    refine (degree_sum_le _ _).trans_lt ?_
-    rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
-    intro j hj
-    refine (degree_mul_le _ _).trans_lt ?_
-    refine (add_le_add degree_C_le degree_map_le).trans_lt ?_
-    rw [zero_add, Lagrange.degree_basis hα.injOn hj]
-    exact Nat.cast_lt.2 (by omega)
+    have _ (j : ι) (hj : j ∈ J) := Lagrange.natDegree_basis hα.injOn hj
+    nat_degree
   refine ⟨A, hA_deg, sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero
     (J.image fun i => C (α i)) ?_ ?_)⟩
   · have hinjC : Function.Injective (fun i : ι => (C (α i) : F[X])) := C_injective.comp hα
     rw [card_image_of_injective _ hinjC]
-    exact (degree_sub_le _ _).trans_lt (max_lt hdeg ((degree_mul_le _ _).trans_lt
-      ((add_le_add degree_C_le le_rfl).trans_lt (by rwa [zero_add]))))
+    nat_degree
   · intro y hy
     obtain ⟨i, hi, rfl⟩ := mem_image.1 hy
     have hAeval : A.eval (C (α i)) = qJ i := by
@@ -586,9 +435,9 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
     cases j with
     | inl t => exact (natDegree_C _).le
     | inr t =>
-      simp only [M, Sum.elim_inr, natDegree_neg, colDeg]
-      exact natDegree_mul_le.trans
-        (by rw [natDegree_C, add_zero]; exact natDegree_curveCoordPoly_le u i)
+      simp only [M, Sum.elim_inr, colDeg]
+      have := natDegree_curveCoordPoly_le u i
+      nat_degree
   have hdep := berlekampWelch_cols_not_linearIndependent (α := α) (e := e) (k := k) (d := d)
     u S hde_lt_S hclose hk1
   obtain ⟨x, hx_ne, hMx, hx_deg⟩ := exists_cramer_kernel_vec M colDeg hM_deg hdep
@@ -600,21 +449,10 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
   have hraw_eval : ∀ i : ι, Araw.eval (C (α i)) = curveCoordPoly u i * Braw.eval (C (α i)) := by
     intro i
     have hi := congrFun hMx i
-    simp only [Matrix.mulVec, dotProduct, Pi.zero_apply] at hi
-    rw [Fintype.sum_sum_type] at hi
-    simp only [M, Sum.elim_inl, Sum.elim_inr] at hi
-    have hneg : ∑ t : Fin (e + 1), -(curveCoordPoly u i * C (α i ^ (t : ℕ))) * x (.inr t) =
-        -(∑ t : Fin (e + 1), curveCoordPoly u i * C (α i ^ (t : ℕ)) * x (.inr t)) := by
-      rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun _ _ => neg_mul _ _
-    have hAeval : Araw.eval (C (α i)) = ∑ t : Fin (k + e), C (α i ^ (t : ℕ)) * x (.inl t) := by
-      simp only [Araw, ofFn_eq_sum_monomial, eval_finsetSum, eval_monomial, ← C_pow]
-      exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-    have hBeval : curveCoordPoly u i * Braw.eval (C (α i)) =
-        ∑ t : Fin (e + 1), curveCoordPoly u i * C (α i ^ (t : ℕ)) * x (.inr t) := by
-      simp only [Braw, ofFn_eq_sum_monomial, eval_finsetSum, eval_monomial, ← C_pow,
-        Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    rw [hAeval, hBeval]; exact eq_of_sub_eq_zero (by rwa [sub_eq_add_neg, ← hneg])
+    simp only [Matrix.mulVec, dotProduct, Pi.zero_apply, Col, Fintype.sum_sum_type, M,
+      Sum.elim_inl, Sum.elim_inr] at hi
+    rw [← sub_eq_zero, ← hi]
+    sum_ring [Araw, Braw, ofFn_eq_sum_monomial, eval_finsetSum, eval_monomial, ← C_pow]
   have hAraw_deg : Araw.degree < (k + e : ℕ) := ofFn_degree_lt _
   have hBraw_deg : Braw.natDegree ≤ e := Nat.lt_succ_iff.1 (ofFn_natDegree_lt (Nat.succ_pos e) _)
   have hdegZ_ofFn : ∀ {m : ℕ} (f : Fin m → F[X]) {bd : ℕ},
@@ -658,8 +496,10 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
     (natDegree_primPart Braw).symm ▸ hBraw_deg, ?_, ?_, fun i => ?_⟩
   · by_cases hA0 : A = 0
     · simp only [hA0, map_zero, natDegree_zero, Nat.zero_le]
-    · have := natDegree_swap_mul (C_ne_zero.2 hh0) hA0; rw [← hAraw_eq] at this; omega
-  · have h1 := natDegree_swap_mul (C_ne_zero.2 hh0) Braw.isPrimitive_primPart.ne_zero
+    · have := Bivariate.natDegree_swap_mul (C_ne_zero.2 hh0) hA0
+      rw [← hAraw_eq] at this
+      omega
+  · have h1 := Bivariate.natDegree_swap_mul (C_ne_zero.2 hh0) Braw.isPrimitive_primPart.ne_zero
     rw [← hBraw_eq] at h1
     change (Bivariate.swap Braw).natDegree = (Bivariate.swap (C h)).natDegree +
       (Bivariate.swap B).natDegree at h1
@@ -705,31 +545,6 @@ private lemma resultant_degree_collapse {n k e d aX bX cX aZ bZ sCard iCard : �
   rw [hbX_zero, mul_zero] at hbZ_le
   exact ⟨hbX_zero, Nat.eq_zero_of_le_zero hbZ_le⟩
 
-/-- Symmetric `natDegree` bound on `f : F[X][Y]` from specializations `f(w) = g(w) * p` on a set
-`W` exceeding `deg_Z(f)`. -/
-private lemma natDegree_le_of_map_eval_eq_mul {f g : F[X][Y]} {m : ℕ} {W : Finset F}
-    (hW_deg : (Bivariate.swap f).natDegree < W.card)
-    (hmap : ∀ w ∈ W, ∃ p : F[X], p.natDegree ≤ m ∧
-      f.map (evalRingHom w) = g.map (evalRingHom w) * p) :
-    f.natDegree ≤ m + g.natDegree :=
-  natDegree_le_iff_coeff_eq_zero.2 fun t ht =>
-    eq_zero_of_degree_lt_of_eval_finset_eq_zero W (by
-      by_cases h0 : f.coeff t = 0
-      · rw [h0, degree_zero]; exact WithBot.bot_lt_coe _
-      · rw [degree_eq_natDegree h0, Nat.cast_lt]
-        exact (Bivariate.natDegree_coeff_le_natDegree_swap f t).trans_lt hW_deg) fun w hw => by
-      obtain ⟨p, hp, hfw⟩ := hmap w hw
-      have hc : (f.coeff t).eval w = (g.map (evalRingHom w) * p).coeff t := by
-        simpa only [coeff_map, coe_evalRingHom] using congrArg (fun q : F[X] => q.coeff t) hfw
-      exact hc ▸ coeff_eq_zero_of_natDegree_lt
-        ((natDegree_mul_le.trans (Nat.add_le_add natDegree_map_le hp)).trans_lt (by omega))
-
-private lemma isRelPrime_swap {f g : F[X][Y]} (h : IsRelPrime f g) :
-    IsRelPrime (Bivariate.swap f) (Bivariate.swap g) := fun r hrA hrB => by
-  have h1 : Bivariate.swap r ∣ f := Bivariate.swap_swap_apply f ▸ map_dvd Bivariate.swap hrA
-  have h2 : Bivariate.swap r ∣ g := Bivariate.swap_swap_apply g ▸ map_dvd Bivariate.swap hrB
-  exact Bivariate.swap_swap_apply r ▸ (h h1 h2).map Bivariate.swap
-
 private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     {α : ι → F} {e k d : ℕ} (hα : Function.Injective α)
     (he : 2 * e + k ≤ Fintype.card ι) (hd : 1 ≤ d) (he1 : 1 ≤ e) (hk1 : 1 ≤ k)
@@ -746,8 +561,8 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
   have hde_lt_S : d * (e + 1) < S.card :=
     (Nat.mul_lt_mul_of_pos_left (by omega : e + 1 < Fintype.card ι) (by omega)).trans hS
   have hB_map_ne : ∀ z : F, B.map (evalRingHom z) ≠ 0 := fun z h0 => by
-    have hdeg0 := natDegree_eq_zero_of_isUnit
-      ((isPrimitive_iff_isUnit_of_C_dvd.1 hB_prim) _ (C_X_sub_C_dvd_of_map_evalRingHom_eq_zero h0))
+    have hdvd := Bivariate.C_X_sub_C_dvd_of_map_evalRingHom_eq_zero h0
+    have hdeg0 := natDegree_eq_zero_of_isUnit ((isPrimitive_iff_isUnit_of_C_dvd.1 hB_prim) _ hdvd)
     rw [natDegree_X_sub_C] at hdeg0
     exact one_ne_zero hdeg0
   set g : F[X][Y] := gcd A B with hg_def
@@ -762,21 +577,20 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
   have hbcX : B₀.natDegree + g.natDegree ≤ e := by
     have := natDegree_mul hg_ne hB₀_ne; rw [← hB_eq] at this; omega
   have haZ_raw : (Bivariate.swap A₀).natDegree ≤ d * (e + 1) := by
-    have := natDegree_swap_mul hg_ne hA₀_ne; rw [← hA_eq] at this; omega
+    have := Bivariate.natDegree_swap_mul hg_ne hA₀_ne
+    rw [← hA_eq] at this
+    omega
   have hslice₀ : ∀ z ∈ S, ∃ Pz : F[X], Pz.natDegree ≤ k - 1 ∧
       A₀.map (evalRingHom z) = B₀.map (evalRingHom z) * Pz := fun z hz => by
     obtain ⟨Pz, hPz_deg, hABz⟩ := hslice z hz
     have hgz_ne : g.map (evalRingHom z) ≠ 0 := fun h0 =>
       hB_map_ne z (by rw [hB_eq, Polynomial.map_mul, h0, zero_mul])
     rw [hA_eq, hB_eq, Polynomial.map_mul, Polynomial.map_mul] at hABz
-    have hPz_le : Pz.natDegree ≤ k - 1 := by
-      by_cases h0 : Pz = 0
-      · rw [h0, natDegree_zero]; exact Nat.zero_le _
-      · have := (natDegree_lt_iff_degree_lt h0).2 hPz_deg; omega
+    have hPz_le : Pz.natDegree ≤ k - 1 := by nat_degree
     exact ⟨Pz, hPz_le, (mul_left_cancel₀ hgz_ne (by simpa only [mul_left_comm] using hABz)).trans
       (mul_comm _ _)⟩
   have haX_le : A₀.natDegree ≤ k - 1 + B₀.natDegree :=
-    natDegree_le_of_map_eval_eq_mul (haZ_raw.trans_lt hde_lt_S) hslice₀
+    Bivariate.natDegree_le_of_map_eval_eq_mul (haZ_raw.trans_lt hde_lt_S) hslice₀
   let I : Finset ι := Finset.univ.filter fun i => g.eval (C (α i)) ≠ 0
   have hI_card : Fintype.card ι - g.natDegree ≤ I.card :=
     card_filter_eval_ne_zero_ge (C_injective.comp hα) hg_ne
@@ -789,14 +603,16 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     exact (mul_left_cancel₀ (mem_filter.1 hi).2 (by simpa only [mul_left_comm] using h1)).trans
       (mul_comm _ _)
   have haZ_le : (Bivariate.swap A₀).natDegree ≤ d + (Bivariate.swap B₀).natDegree :=
-    natDegree_le_of_map_eval_eq_mul (by
+    Bivariate.natDegree_le_of_map_eval_eq_mul (by
       rw [Bivariate.swap_swap_apply, card_image_of_injective _ hα]; omega) hI_map
-  have hres_X := card_mul_natDegree_le_of_isRelPrime_resultant hrel hB₀_ne haX_le
+  have hres_X := Bivariate.card_mul_natDegree_le_of_isRelPrime_resultant hrel hB₀_ne haX_le
     (Bivariate.natDegree_coeff_le_natDegree_swap A₀)
     (Bivariate.natDegree_coeff_le_natDegree_swap B₀)
     fun z hz => let ⟨Pz, hP, hm⟩ := hslice₀ z hz; ⟨Pz, Nat.add_le_add_right hP _, hm⟩
-  have hres_Z := card_mul_natDegree_le_of_isRelPrime_resultant (W := I.image α)
-    (isRelPrime_swap hrel) ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hB₀_ne)
+  have hrelSwap : IsRelPrime (Bivariate.swap A₀) (Bivariate.swap B₀) :=
+    IsRelPrime.of_map Bivariate.swap (by simpa only [Bivariate.swap_swap_apply] using hrel)
+  have hres_Z := Bivariate.card_mul_natDegree_le_of_isRelPrime_resultant (W := I.image α)
+    hrelSwap ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hB₀_ne)
     haZ_le (fun t => Bivariate.swap_swap_apply A₀ ▸ Bivariate.natDegree_coeff_le_natDegree_swap _ t)
     (fun t => Bivariate.swap_swap_apply B₀ ▸ Bivariate.natDegree_coeff_le_natDegree_swap _ t)
     fun x hx => let ⟨p, hp, hm⟩ := hI_map x hx; ⟨p, Nat.add_le_add_right hp _, hm⟩
@@ -810,13 +626,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     conv_lhs => rw [eq_C_of_natDegree_eq_zero hbX_zero, eq_C_of_natDegree_eq_zero h2]
   set c₀ : F := (B₀.coeff 0).coeff 0
   have hc₀_ne : c₀ ≠ 0 := fun h0 => hB₀_ne (by rw [hB₀_eq_CC, h0, C_0, C_0])
-  refine ⟨C (C c₀⁻¹) * A₀, ?_, ?_⟩
-  · by_cases hP0 : C (C c₀⁻¹) * A₀ = 0
-    · rw [hP0, degree_zero]; exact WithBot.bot_lt_coe _
-    · rw [degree_eq_natDegree hP0, Nat.cast_lt]
-      have : (C (C c₀⁻¹) * A₀).natDegree ≤ k - 1 :=
-        (natDegree_C_mul_le _ _).trans (by rwa [hbX_zero, add_zero] at haX_le)
-      omega
+  refine ⟨C (C c₀⁻¹) * A₀, by nat_degree, ?_⟩
   · calc A = g * A₀ := hA_eq
       _ = g * (C (C c₀⁻¹) * C (C c₀) * A₀) := by
           rw [← C_mul, ← C_mul, inv_mul_cancel₀ hc₀_ne, C_1, C_1, one_mul]
@@ -958,8 +768,7 @@ theorem exists_correlatedAgreement_curve_unique {α : ι → F} {e k d : ℕ}
       S.card ≤ (bad.biUnion fun i => (curveCoordPoly u i).roots.toFinset).card :=
         card_le_card hS_sub
       _ ≤ bad.card * d := card_biUnion_le_card_mul _ _ _ fun i _ =>
-          (Multiset.toFinset_card_le _).trans
-            ((card_roots' _).trans (natDegree_curveCoordPoly_le u i))
+          (Polynomial.card_roots_toFinset_le _).trans (natDegree_curveCoordPoly_le u i)
       _ ≤ Fintype.card ι * d := Nat.mul_le_mul_right d (Finset.card_le_univ bad)
       _ = d * Fintype.card ι := mul_comm _ _
     omega

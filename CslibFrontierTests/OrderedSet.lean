@@ -54,7 +54,7 @@ theorem firstTwo_run (s : Finset α) :
     (spec α).runClient s firstTwo =
       match least s with
       | none => ((none, none), s, [.minimum])
-      | some x => ((some x, least (s.filter (x < ·))), s, [.minimum, .successor x]) := by
+      | some x => ((some x, successor s x), s, [.minimum, .successor x]) := by
   simp only [firstTwo, StateTransitionSpec.runClient_liftBind, spec]
   cases least s <;> rfl
 
@@ -81,6 +81,11 @@ example : predecessor ({0, 2} : Finset (Fin 3)) 2 = some 0 := by decide
 example : predecessor ({0, 2} : Finset (Fin 3)) 0 = none := by decide
 example : predecessor ({0, 2} : Finset (Fin 3)) 1 = some 0 :=
   predecessor_eq_some_iff.mpr ⟨by decide, by decide, by decide⟩
+example : successor ({0, 2} : Finset (Fin 3)) 0 = some 2 := by decide
+example : successor ({0, 2} : Finset (Fin 3)) 2 = none :=
+  successor_eq_none_iff.mpr (by decide)
+example : successor ({0, 2} : Finset (Fin 3)) 1 = some 2 :=
+  successor_eq_some_iff.mpr ⟨by decide, by decide, by decide⟩
 example : (spec (Fin 3)).stepFn {0, 2} (.successor 1) = ({0, 2}, some 2) := by decide
 example : (spec (Fin 3)).stepFn {0, 2} (.successor 2) = ({0, 2}, none) := by decide
 

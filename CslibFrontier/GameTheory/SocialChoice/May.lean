@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.SocialChoice.Condorcet
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 
 /-!
 # May's theorem characterizing majority rule
@@ -39,8 +40,7 @@ neutrality relate to `P`, contradicting positive responsiveness along those reve
 
 ## Main definitions
 
-* `Ranking.relabel`, `WeakRanking.reverse`, `WeakRanking.relabel`: relabelling and reversal on
-  rankings and weak rankings.
+* `WeakRanking.reverse`, `WeakRanking.relabel`: relabelling and reversal on weak rankings.
 * `WeakProfile V A`, `WeakSocialWelfareFunction V A`, `weakSupport`: profiles of weak individual
   rankings, social welfare functions on them, and strict pairwise support.
 * `SocialWelfareFunction.IsAnonymous`, `SocialWelfareFunction.IsNeutral`,
@@ -68,17 +68,7 @@ namespace Cslib.GameTheory.SocialChoice
 
 variable {V A B : Type*}
 
-/-! ### Relabelling and reversal of rankings and weak rankings -/
-
-/-- Transport a strict ranking along an equivalence of alternatives. -/
-def Ranking.relabel (r : Ranking A) (e : A ≃ B) : Ranking B where
-  Prefers x y := r.Prefers (e.symm x) (e.symm y)
-  irrefl _ := r.irrefl _
-  trans _ _ _ := r.trans _ _ _
-  total _ _ hxy := r.total _ _ fun h => hxy (e.symm.injective h)
-
-@[simp] theorem Ranking.relabel_prefers (r : Ranking A) (e : A ≃ B) {x y : B} :
-    (r.relabel e).Prefers x y ↔ r.Prefers (e.symm x) (e.symm y) := Iff.rfl
+/-! ### Relabelling and reversal of weak rankings -/
 
 /-- Reverse a weak ranking. -/
 def WeakRanking.reverse (R : WeakRanking A) : WeakRanking A where
@@ -156,63 +146,6 @@ private theorem not_or_le_of_single_improve [Fintype V] {a b : A} (hab : a ≠ b
       have h2 := card_filter_le_of_off hoff₁ hnp₁
       omega
 
-/-- Given two pairs of disjoint voter sets `(s₁, t₁)` and `(s₂, t₂)` with swapped cardinalities
-(`|s₁| = |t₂|` and `|t₁| = |s₂|`), there is a permutation of `V` sending `s₂` onto `t₁` and `t₂`
-onto `s₁`. -/
-private theorem exists_perm_swap_disjoint [Finite V] {s₁ t₁ s₂ t₂ : Finset V}
-    (hd₁ : Disjoint s₁ t₁) (hd₂ : Disjoint s₂ t₂)
-    (hc₁ : s₁.card = t₂.card) (hc₂ : t₁.card = s₂.card) :
-    ∃ σ : Equiv.Perm V, (∀ i, i ∈ s₂ ↔ σ i ∈ t₁) ∧ (∀ i, i ∈ t₂ ↔ σ i ∈ s₁) := by
-  classical
-  have := Fintype.ofFinite V
-  let c₁ : Finset V := Finset.univ \ (s₁ ∪ t₁)
-  let c₂ : Finset V := Finset.univ \ (s₂ ∪ t₂)
-  have e₂ : s₂ ≃ t₁ := Fintype.equivOfCardEq (by simp [hc₂])
-  have e₁ : t₂ ≃ s₁ := Fintype.equivOfCardEq (by simp [hc₁])
-  have hc₃ : c₂.card = c₁.card := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _),
-      Finset.card_sdiff_of_subset (Finset.subset_univ _),
-      Finset.card_union_of_disjoint hd₁, Finset.card_union_of_disjoint hd₂, hc₁, hc₂]
-    omega
-  have e₃ : c₂ ≃ c₁ := Fintype.equivOfCardEq (by simp [hc₃])
-  have hmem_c₂ {i : V} (hs : i ∉ s₂) (ht : i ∉ t₂) : i ∈ c₂ :=
-    Finset.mem_sdiff.2 ⟨Finset.mem_univ _, fun hu => (Finset.mem_union.1 hu).elim hs ht⟩
-  let f : V → V := fun i =>
-    if hs : i ∈ s₂ then (e₂ ⟨i, hs⟩ : V)
-    else if ht : i ∈ t₂ then (e₁ ⟨i, ht⟩ : V)
-    else (e₃ ⟨i, hmem_c₂ hs ht⟩ : V)
-  have hmem_t₁ (i : V) : f i ∈ t₁ ↔ i ∈ s₂ := by
-    dsimp only [f]
-    split_ifs with hs ht
-    · exact iff_of_true (e₂ ⟨i, hs⟩).property hs
-    · exact iff_of_false (Finset.disjoint_left.1 hd₁ (e₁ ⟨i, ht⟩).property) hs
-    · exact iff_of_false (fun h => (Finset.mem_sdiff.1 (e₃ ⟨i, hmem_c₂ hs ht⟩).property).2
-        (Finset.mem_union_right _ h)) hs
-  have hmem_s₁ (i : V) : f i ∈ s₁ ↔ i ∈ t₂ := by
-    dsimp only [f]
-    split_ifs with hs ht
-    · exact iff_of_false (Finset.disjoint_right.1 hd₁ (e₂ ⟨i, hs⟩).property)
-        (Finset.disjoint_left.1 hd₂ hs)
-    · exact iff_of_true (e₁ ⟨i, ht⟩).property ht
-    · exact iff_of_false (fun h => (Finset.mem_sdiff.1 (e₃ ⟨i, hmem_c₂ hs ht⟩).property).2
-        (Finset.mem_union_left _ h)) ht
-  have hinj : Function.Injective f := fun i j hij => by
-    by_cases hsi : i ∈ s₂
-    · have hsj : j ∈ s₂ := (hmem_t₁ j).1 (hij ▸ (hmem_t₁ i).2 hsi)
-      simp only [f, hsi, hsj, dite_true] at hij
-      exact congrArg Subtype.val (e₂.injective (Subtype.ext hij))
-    · by_cases hti : i ∈ t₂
-      · have htj : j ∈ t₂ := (hmem_s₁ j).1 (hij ▸ (hmem_s₁ i).2 hti)
-        have hsj : j ∉ s₂ := Finset.disjoint_right.1 hd₂ htj
-        simp only [f, hsi, hsj, hti, htj, dite_false, dite_true] at hij
-        exact congrArg Subtype.val (e₁.injective (Subtype.ext hij))
-      · have hsj : j ∉ s₂ := fun hsj => hsi ((hmem_t₁ i).1 (hij.symm ▸ (hmem_t₁ j).2 hsj))
-        have htj : j ∉ t₂ := fun htj => hti ((hmem_s₁ i).1 (hij.symm ▸ (hmem_s₁ j).2 htj))
-        simp only [f, hsi, hsj, hti, htj, dite_false] at hij
-        exact congrArg Subtype.val (e₃.injective (Subtype.ext hij))
-  exact ⟨Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).2 ⟨hinj, rfl⟩),
-    fun i => (hmem_t₁ i).symm, fun i => (hmem_s₁ i).symm⟩
-
 open Classical in
 /-- Ballot-agnostic core of May's theorem on a distinct pair `(a, b)` covering `A`. -/
 private theorem may_atLeast_iff_card_le [Fintype V] {B : Type*}
@@ -264,11 +197,15 @@ private theorem may_atLeast_iff_card_le [Fintype V] {B : Type*}
         (Finset.univ.filter fun i => pref (Q i) b a) :=
       Finset.disjoint_left.2 fun i hi₁ hi₂ =>
         hasymm (Q i) (Finset.mem_filter.1 hi₁).2 (Finset.mem_filter.1 hi₂).2
-    obtain ⟨σ, hσ₁, hσ₂⟩ := exists_perm_swap_disjoint (hd Q₁) (hd Q₂) hc₁ hc₂
+    obtain ⟨σ, hσ₁, hσ₂⟩ := Equiv.Perm.exists_map_disjoint_eq hc₂.symm hc₁.symm (hd Q₂) (hd Q₁).symm
+    have hm₁ (i : V) : σ i ∈ Finset.univ.filter (fun j => pref (Q₁ j) b a) ↔
+        i ∈ Finset.univ.filter (fun j => pref (Q₂ j) a b) := hσ₁ ▸ Finset.mem_map' σ.toEmbedding
+    have hm₂ (i : V) : σ i ∈ Finset.univ.filter (fun j => pref (Q₁ j) a b) ↔
+        i ∈ Finset.univ.filter (fun j => pref (Q₂ j) b a) := hσ₂ ▸ Finset.mem_map' σ.toEmbedding
     have hrel : (fun i => relab (Equiv.swap a b) (Q₁ (σ i))) = Q₂ := funext fun i =>
       (hswap _).trans <| hext _ _
-        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using (hσ₁ i).symm)
-        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using (hσ₂ i).symm)
+        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using hm₁ i)
+        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using hm₂ i)
     have hFQ : F Q₂ = (F Q₁).relabel (Equiv.swap a b) :=
       (congrArg F hrel.symm).trans ((hneut (Equiv.swap a b) (Q₁ ∘ σ)).trans (by rw [hanon σ Q₁]))
     simp only [hFQ, WeakRanking.relabel_atLeast, Equiv.symm_swap, Equiv.swap_apply_left,
@@ -316,16 +253,48 @@ private theorem may_atLeast_iff_card_le [Fintype V] {B : Type*}
       (((F P).total a b).elim id (hswap_counts (Q₁ := P) (Q₂ := P) heq.symm heq).1.2) heq.le
   · exact iff_of_false (hstrict (Or.inr ⟨rfl, rfl⟩) hgt) (not_le_of_gt hgt)
 
-/-- On a two-element set `{x, y}` (`x ≠ y`), swapping `x` and `y` in any symmetric binary relation
-is equivalent to reversing its arguments. -/
-private theorem swap_rel_iff_of_cover [DecidableEq A] {x y : A} (hxy : x ≠ y)
-    (hcover : ∀ z : A, z = x ∨ z = y) {rel : A → A → Prop}
-    {u v : A} (hdiag : u = v → (rel (Equiv.swap x y u) (Equiv.swap x y v) ↔ rel v u)) :
-    rel (Equiv.swap x y u) (Equiv.swap x y v) ↔ rel v u := by
-  by_cases huv : u = v
-  · exact hdiag huv
-  rcases hcover u with rfl | rfl <;> rcases hcover v with rfl | rfl <;>
-    first | exact absurd rfl huv | simp only [Equiv.swap_apply_left, Equiv.swap_apply_right]
+open Classical in
+/-- Ballot-agnostic uniqueness of two-alternative majority rule (`Fintype.card A = 2`), shared by
+strict (`Ranking`) and weak (`WeakRanking`) individual preference profiles. -/
+private theorem may_eq_twoAltMajority [Fintype V] [Fintype A] {B : Type*}
+    (rel pref : B → A → A → Prop) (rev : B → B) (relab : Equiv.Perm A → B → B)
+    (F G : (V → B) → WeakRanking A) (h2 : Fintype.card A = 2)
+    (hG : ∀ P a b, (G P).AtLeast a b ↔
+      a = b ∨ (Finset.univ.filter fun i => pref (P i) b a).card ≤
+        (Finset.univ.filter fun i => pref (P i) a b).card)
+    (hext_rel : ∀ {r s : B}, (∀ u v, rel r u v ↔ rel s u v) → r = s)
+    (hdiag : ∀ (r s : B) (u v : A), rel r u u ↔ rel s v v)
+    (hrel_relab : ∀ (e : Equiv.Perm A) (r : B) (u v : A),
+      rel (relab e r) u v ↔ rel r (e.symm u) (e.symm v))
+    (hrel_rev : ∀ (r : B) (u v : A), rel (rev r) u v ↔ rel r v u)
+    (hpref_rel : ∀ {r s : B} {u v : A},
+      (pref r u v ↔ pref s u v) → (pref r v u ↔ pref s v u) → (rel r u v ↔ rel s u v))
+    (hasymm : ∀ (x : B) {u v : A}, pref x u v → ¬ pref x v u)
+    (hpref_rev : ∀ (x : B) (u v : A), pref (rev x) u v ↔ pref x v u)
+    (hanon : ∀ (σ : Equiv.Perm V) (P : V → B), F (P ∘ σ) = F P)
+    (hneut : ∀ (e : Equiv.Perm A) (P : V → B), F (fun i => relab e (P i)) = (F P).relabel e)
+    (hpr : ∀ (P Q : V → B) (u v : A) (i : V), (∀ j, j ≠ i → P j = Q j) →
+      ¬ pref (P i) u v → pref (Q i) u v → (F P).AtLeast u v → (F Q).Prefers u v) :
+    F = G := by
+  ext P x y
+  rw [hG P x y]
+  rcases eq_or_ne x y with rfl | hxy
+  · exact iff_of_true ((F P).refl x) (Or.inl rfl)
+  have hcover (z : A) : z = x ∨ z = y :=
+    (eq_or_eq_of_card_le_two h2.le z x y).elim Or.inl
+      fun h => h.elim (fun h' => absurd h' hxy) Or.inr
+  have hswap (r : B) : relab (Equiv.swap x y) r = rev r := hext_rel fun u v => by
+    rw [hrel_relab, hrel_rev, Equiv.symm_swap]
+    rcases hcover u with rfl | rfl <;> rcases hcover v with rfl | rfl
+    exacts [by simpa only [Equiv.swap_apply_left] using hdiag r r _ _, by simp, by simp,
+      by simpa only [Equiv.swap_apply_right] using hdiag r r _ _]
+  have hext (r s : B)
+      (h1 : pref r x y ↔ pref s x y) (h2 : pref r y x ↔ pref s y x) : r = s :=
+    hext_rel fun u v => by
+      rcases hcover u with rfl | rfl <;> rcases hcover v with rfl | rfl
+      exacts [hdiag r s _ _, hpref_rel h1 h2, hpref_rel h2 h1, hdiag r s _ _]
+  exact (may_atLeast_iff_card_le pref rev relab F hasymm hpref_rev hswap hext
+    hanon hneut hpr P).trans ⟨Or.inr, fun h => h.resolve_left hxy⟩
 
 end SharedCore
 
@@ -385,6 +354,12 @@ theorem isAnonymous_twoAltMajority [Fintype V] (hA : ∀ x y z : A, x = y ∨ y 
 theorem isNeutral_twoAltMajority [Fintype V] (hA : ∀ x y z : A, x = y ∨ y = z ∨ x = z) :
     (twoAltMajority (V := V) hA).IsNeutral := fun e P => by
   ext a b
+  have hsup (x y : A) :
+      support (fun i => (P i).relabel e) x y = support P (e.symm x) (e.symm y) := by
+    classical
+    unfold support
+    exact congrArg Finset.card (Finset.filter_congr fun i _ => (P i).relabel_prefers e)
+  simp only [twoAltMajority, WeakRanking.relabel_atLeast, hsup]
   exact or_congr e.symm.injective.eq_iff.symm Iff.rfl
 
 theorem isPositivelyResponsive_twoAltMajority [Fintype V]
@@ -402,28 +377,12 @@ with finitely many voters and two alternatives, every anonymous, neutral, positi
 social welfare function is `twoAltMajority`. -/
 theorem eq_twoAltMajority [Fintype V] [Fintype A] (h2 : Fintype.card A = 2)
     (hanon : F.IsAnonymous) (hneut : F.IsNeutral) (hpr : F.IsPositivelyResponsive) :
-    F = twoAltMajority (eq_or_eq_of_card_le_two h2.le) := by
-  classical
-  have hA := eq_or_eq_of_card_le_two h2.le
-  ext P x y
-  change (F P).AtLeast x y ↔ x = y ∨ support P y x ≤ support P x y
-  rcases eq_or_ne x y with rfl | hxy
-  · exact iff_of_true ((F P).refl x) (Or.inl rfl)
-  have hcover (z : A) : z = x ∨ z = y :=
-    (hA z x y).elim Or.inl fun h => h.elim (fun h' => absurd h' hxy) Or.inr
-  have hswap : ∀ r : Ranking A, r.relabel (Equiv.swap x y) = r.reverse := fun r => by
-    ext u v
-    rw [Ranking.relabel_prefers, Ranking.reverse_prefers, Equiv.symm_swap]
-    exact swap_rel_iff_of_cover hxy hcover fun huv => by
-      subst huv; exact iff_of_false (r.irrefl _) (r.irrefl _)
-  have hext (r s : Ranking A)
-      (h1 : r.Prefers x y ↔ s.Prefers x y) (h2 : r.Prefers y x ↔ s.Prefers y x) : r = s := by
-    ext u v
-    rcases hcover u with rfl | rfl <;> rcases hcover v with rfl | rfl
-    exacts [iff_of_false (r.irrefl _) (s.irrefl _), h1, h2, iff_of_false (r.irrefl _) (s.irrefl _)]
-  exact (may_atLeast_iff_card_le Ranking.Prefers Ranking.reverse (fun e r => r.relabel e) F
-    (fun r _ _ => r.asymm) (fun r _ _ => r.reverse_prefers) hswap hext hanon hneut hpr P).trans
-    ⟨Or.inr, fun h => h.resolve_left hxy⟩
+    F = twoAltMajority (eq_or_eq_of_card_le_two h2.le) :=
+  may_eq_twoAltMajority Ranking.Prefers Ranking.Prefers Ranking.reverse (fun e r => r.relabel e) F _
+    h2 (fun _ _ _ => Iff.rfl) (fun h => Ranking.ext (funext₂ fun u v => propext (h u v)))
+    (fun r s u v => iff_of_false (r.irrefl u) (s.irrefl v))
+    (fun e r _ _ => r.relabel_prefers e) (fun r _ _ => r.reverse_prefers) (fun h _ => h)
+    (fun r _ _ => r.asymm) (fun r _ _ => r.reverse_prefers) hanon hneut hpr
 
 /-- **May's theorem** on strict profiles ([May1952]; [Fey2004], §1, p. 1): on two alternatives with
 finitely many voters, simple majority rule is the unique anonymous, neutral, positively responsive
@@ -530,30 +489,14 @@ finitely many voters and two alternatives, every anonymous, neutral, positively 
 weak profiles is `twoAltMajority`. -/
 theorem eq_twoAltMajority [Fintype V] [Fintype A] (h2 : Fintype.card A = 2)
     (hanon : G.IsAnonymous) (hneut : G.IsNeutral) (hpr : G.IsPositivelyResponsive) :
-    G = twoAltMajority (eq_or_eq_of_card_le_two h2.le) := by
-  classical
-  have hA := eq_or_eq_of_card_le_two h2.le
-  ext P x y
-  change (G P).AtLeast x y ↔ x = y ∨ weakSupport P y x ≤ weakSupport P x y
-  rcases eq_or_ne x y with rfl | hxy
-  · exact iff_of_true ((G P).refl x) (Or.inl rfl)
-  have hcover (z : A) : z = x ∨ z = y :=
-    (hA z x y).elim Or.inl fun h => h.elim (fun h' => absurd h' hxy) Or.inr
-  have hswap : ∀ R : WeakRanking A, R.relabel (Equiv.swap x y) = R.reverse := fun R => by
-    ext u v
-    rw [WeakRanking.relabel_atLeast, WeakRanking.reverse_atLeast, Equiv.symm_swap]
-    exact swap_rel_iff_of_cover hxy hcover fun huv => by
-      subst huv; exact iff_of_true (R.refl _) (R.refl _)
-  have hext (R S : WeakRanking A)
-      (h1 : R.Prefers x y ↔ S.Prefers x y) (h2 : R.Prefers y x ↔ S.Prefers y x) : R = S := by
-    ext u v
-    rcases hcover u with rfl | rfl <;> rcases hcover v with rfl | rfl
-    exacts [iff_of_true (R.refl _) (S.refl _), not_iff_not.1 h2, not_iff_not.1 h1,
-      iff_of_true (R.refl _) (S.refl _)]
-  exact (may_atLeast_iff_card_le WeakRanking.Prefers WeakRanking.reverse (fun e R => R.relabel e) G
-    (fun R _ _ => R.prefers_asymm) (fun R _ _ => R.reverse_prefers) hswap hext hanon hneut
-    (fun P₁ P₂ u v i h12 hn1 h2 => hpr P₁ P₂ u v i h12 (Or.inl ⟨hn1, h2⟩)) P).trans
-    ⟨Or.inr, fun h => h.resolve_left hxy⟩
+    G = twoAltMajority (eq_or_eq_of_card_le_two h2.le) :=
+  may_eq_twoAltMajority WeakRanking.AtLeast WeakRanking.Prefers WeakRanking.reverse
+    (fun e R => R.relabel e) G _ h2 (fun _ _ _ => Iff.rfl)
+    (fun h => WeakRanking.ext (funext₂ fun u v => propext (h u v)))
+    (fun R S u v => iff_of_true (R.refl u) (S.refl v))
+    (fun e R _ _ => R.relabel_atLeast e) (fun R _ _ => R.reverse_atLeast)
+    (fun _ h => not_iff_not.1 h) (fun R _ _ => R.prefers_asymm) (fun R _ _ => R.reverse_prefers)
+    hanon hneut (fun P₁ P₂ u v i h12 hn1 h2 => hpr P₁ P₂ u v i h12 (Or.inl ⟨hn1, h2⟩))
 
 /-- **May's theorem** allowing individual indifference ([May1952]): on two alternatives with
 finitely many voters, simple majority rule is the unique anonymous, neutral, positively responsive

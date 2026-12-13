@@ -62,22 +62,22 @@ theorem coModP_subset_PSPACE (k : ℕ) : coModP k enc ⊆ PSPACE enc := by
   obtain ⟨f, hf, hA⟩ := mem_coModP_iff_exists_SharpP.mp hA
   obtain ⟨p, hp⟩ := SharpP.exists_le_two_pow hf
   have hleft : ComputableInPolySpace (fun x : α × List Bool => f x.1)
-      (encPair enc encBits) encNat :=
+      (encProd enc encBits) encNat :=
     (SharpP.computableInPolySpace hf).comp
       (.of_polyTime (ComputableInPolyTime.fst _ _))
   have hright : ComputableInPolyTime (fun x : α × List Bool => k * ofBits x.2)
-      (encPair enc encBits) encNat := by
+      (encProd enc encBits) encNat := by
     have hread := ComputableInPolyTime.bitsToNat
     fun_prop
   have htest : ComputableInPolySpace (fun x : α × List Bool =>
       decide (f x.1 ≤ k * ofBits x.2) && decide (k * ofBits x.2 ≤ f x.1))
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
     have hle := ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_le
     exact (ComputableInPolySpace.of_polyTime ComputableInPolyTime.bool_and).comp
       ((hle.comp (hleft.prod (.of_polyTime hright))).prod
         (hle.comp ((ComputableInPolySpace.of_polyTime hright).prod hleft)))
   have hB : {x : α × List Bool | f x.1 = k * ofBits x.2} ∈
-      PSPACE (encPair enc encBits) :=
+      PSPACE (encProd enc encBits) :=
     ⟨_, htest, fun x => by
       simp only [Set.mem_ofPred_eq, Bool.and_eq_true, decide_eq_true_eq]
       exact le_antisymm_iff⟩

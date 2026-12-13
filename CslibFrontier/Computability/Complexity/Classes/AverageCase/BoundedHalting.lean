@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -264,7 +265,7 @@ theorem input_polyTime : ComputableInPolyTime input encBits encBits := by
 
 /-- Forming headers is computable in polynomial time. -/
 theorem header_polyTime : ComputableInPolyTime (fun p : List Bool × List Bool => header p.1 p.2)
-    (encPair encBits encBits) encBits := by
+    (encProd encBits encBits) encBits := by
   have hl := lenWord_polyTime.comp
     (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encBits encBits))
   unfold header
@@ -307,7 +308,7 @@ def verifier (yw : List Bool × List Bool) : Bool :=
       (steps yw.1) = some [true])
 
 /-- The verifier for `BH` is computable in polynomial time. -/
-theorem verifier_polyTime : ComputableInPolyTime verifier (encPair encBits encBits) encBool := by
+theorem verifier_polyTime : ComputableInPolyTime verifier (encProd encBits encBits) encBool := by
   have hp := parseHeader_polyTime
   have hi := input_polyTime
   have hs : ComputableInPolyTime steps encBits encUnary := by
@@ -323,7 +324,7 @@ theorem verifier_polyTime : ComputableInPolyTime verifier (encPair encBits encBi
   have hheader : ComputableInPolyTime
       (fun yw : List Bool × List Bool =>
         parseHeader yw.1 ++ List.replicate (steps yw.1) true)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     ComputableInPolyTime.bitsAppend (hp.comp hy)
       ((ComputableInPolyTime.bitsReplicate true).comp hsteps)
   unfold verifier
@@ -340,7 +341,8 @@ theorem steps_encode (c z : List Bool) (t : ℕ) : steps (encode c z t) = t := b
 
 /-- **`BH ∈ NP`**, with certificates of length `2|y| + 1` (framed witnesses). -/
 theorem BH_mem_NP : BH ∈ NP encBits := by
-  refine ⟨2 * Polynomial.X + 1, verifier, verifier_polyTime, IsVerifier.of_padding ?_ ?_⟩
+  refine mem_NP.2 ⟨2 * Polynomial.X + 1, verifier, verifier_polyTime,
+    mem_iff_exists_certificate_of_padding ?_ ?_⟩
   · intro y w _ hV
     simp only [verifier, Bool.and_eq_true, decide_eq_true_eq] at hV
     obtain ⟨⟨hy, hlen⟩, hrun⟩ := hV
@@ -349,10 +351,8 @@ theorem BH_mem_NP : BH ∈ NP encBits := by
     exact hy
   · rintro y ⟨c, z, t, rfl, v, hv, hrun⟩
     refine ⟨delimit v, ?_, fun k => ?_⟩
-    · simp only [length_delimit, encBits, Function.Embedding.coe_refl, id_eq, length_encode,
-        Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X,
-        Polynomial.eval_one]
-      omega
+    · enc_len [length_encode, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+        Polynomial.eval_X, Polynomial.eval_one]
     · simp only [verifier, Bool.and_eq_true, decide_eq_true_eq, steps_encode,
         undelimit_delimit_append, undelimit_encode, input_encode, parseHeader_encode]
       exact ⟨⟨rfl, hv⟩, hrun⟩

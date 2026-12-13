@@ -80,7 +80,7 @@ theorem isRight_deg (left : α ↪ List Bool) (right : β ↪ List Bool) :
 @[fun_prop]
 theorem getLeft?_deg (left : α ↪ List Bool) (right : β ↪ List Bool) :
     ComputableInDegree (Sum.getLeft? (α := α) (β := β))
-      (encSum left right) (encOption left) 1 1 := by
+      (encSum left right) (encSilentOption left) 1 1 := by
   have hraw := encSum_bits_deg left right
   have htail := (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).comp hraw
   have hsome : ComputableInDegree (fun s : α ⊕ β => true :: (encSum left right s).tail)
@@ -95,7 +95,7 @@ theorem getLeft?_deg (left : α ↪ List Bool) (right : β ↪ List Bool) :
 @[fun_prop]
 theorem getRight?_deg (left : α ↪ List Bool) (right : β ↪ List Bool) :
     ComputableInDegree (Sum.getRight? (α := α) (β := β))
-      (encSum left right) (encOption right) 1 1 := by
+      (encSum left right) (encSilentOption right) 1 1 := by
   have hraw := encSum_bits_deg left right
   have hnone := nil_bits_deg (γ := α ⊕ β) (encSum left right)
   exact (((isRight_deg left right).ite (hraw.restrict _) (hnone.restrict _)).mono
@@ -105,7 +105,7 @@ theorem getRight?_deg (left : α ↪ List Bool) (right : β ↪ List Bool) :
 @[fun_prop]
 theorem getLeft? (left : α ↪ List Bool) (right : β ↪ List Bool) :
     ComputableInO (Sum.getLeft? (α := α) (β := β))
-      (encSum left right) (encOption left)
+      (encSum left right) (encSilentOption left)
       (fun s => (encSum left right s).length) (fun s => (encSum left right s).length) :=
   (getLeft?_deg left right).inO_one
 
@@ -113,7 +113,7 @@ theorem getLeft? (left : α ↪ List Bool) (right : β ↪ List Bool) :
 @[fun_prop]
 theorem getRight? (left : α ↪ List Bool) (right : β ↪ List Bool) :
     ComputableInO (Sum.getRight? (α := α) (β := β))
-      (encSum left right) (encOption right)
+      (encSum left right) (encSilentOption right)
       (fun s => (encSum left right s).length) (fun s => (encSum left right s).length) :=
   (getRight?_deg left right).inO_one
 

@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Interactive proofs with perfect soundness are in `NP`
@@ -168,7 +166,7 @@ variable {k : ℕ} {Control : Type} (M : _root_.Turing.MultiTapePTM k Bool Contr
 realized by the fair-coin oracle machine `M` under the clock `t` on the input `x`. If the `t` coins
 `r` and the history `e` make the program of `r` accept, then the prover replaying `e` is accepted
 with positive probability (at least `2⁻ᵗ`). -/
-theorem pos_acceptProb_historyProver {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+theorem pos_acceptProb_historyProver {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
         ProbOracleComp.runWith oracle (M.runOracle t x) s)
@@ -189,7 +187,7 @@ theorem pos_acceptProb_historyProver {V : WordOracleComp Unit Bool} {t : ℕ} {x
 the fair-coin oracle machine `M` under the clock `t` on the input `x`. Some prover is accepted
 with positive probability exactly when some `t` coins and some history of at most `t` messages and
 replies, each of at most `t` bits, make the program of the coins accept. -/
-theorem exists_pos_acceptProb_iff {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+theorem exists_pos_acceptProb_iff {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
         ProbOracleComp.runWith oracle (M.runOracle t x) s) :
@@ -225,13 +223,13 @@ variable {α : Type} {enc : α ↪ List Bool}
 each of at most `t` bits. -/
 private theorem length_encTranscript_le {t : ℕ} {r : List Bool} {e : History}
     (hr : r.length = t) (he : e.length ≤ t) (hshort : ∀ y ∈ e, y.1.length ≤ t ∧ y.2.length ≤ t) :
-    (encPair encBits encHistory (r, e)).length ≤ 2 * t + 1 + t * (6 * t + 3) := by
-  rw [length_encPair, encBits_apply, hr, length_encList]
+    (encProd encBits encHistory (r, e)).length ≤ 2 * t + 1 + t * (6 * t + 3) := by
+  rw [length_encProd, encBits_apply, hr, length_encList]
   have hsum := List.sum_le_length_nsmul
-    (e.map fun y => 2 * (encPair encBits encBits y).length + 1) (6 * t + 3) fun z hz => by
+    (e.map fun y => 2 * (encProd encBits encBits y).length + 1) (6 * t + 3) fun z hz => by
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hz
       obtain ⟨h1, h2⟩ := hshort y hy
-      rw [length_encPair, encBits_apply, encBits_apply]
+      rw [length_encProd, encBits_apply, encBits_apply]
       lia
   rw [List.length_map, smul_eq_mul] at hsum
   have := Nat.mul_le_mul_right (6 * t + 3) he
@@ -242,7 +240,7 @@ oracle PPT. If every member of `A` has a prover accepted with positive probabili
 is accepted with positive probability on a non-member, then `A ∈ NP`. The certificate is a
 transcript of at most `t` messages and replies of at most `t` bits each, together with the `t`
 coins that produced it, where `t = c * (n + 1) ^ d` is the clock of `V`. -/
-theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A : Set α}
+theorem mem_NP_of_exists_pos_acceptProb {V : α → FunctionOracleComp Unit Bool} {A : Set α}
     (hV : IsOraclePPTOn enc encBool V)
     (complete : ∀ a ∈ A, ∃ P : Prover Unit, 0 < acceptProb (V a) P)
     (sound : ∀ a ∉ A, ∀ P : Prover Unit, acceptProb (V a) P = 0) : A ∈ NP enc := by
@@ -253,15 +251,13 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A
       (by fun_prop : ComputableInPolyTime (fun a => (enc a).length) enc encUnary)).of_enc_eq
       fun a => by simp [fuel]
   have hacc := computableInPolyTime_accepts (fun _ _ => true) id M
-    (encEntry := encPair encBits encBits) (fun _ => ComputableInPolyTime.const true)
+    (encEntry := encProd encBits encBits) (fun _ => ComputableInPolyTime.const true)
     ComputableInPolyTime.id'
   let check : α × (List Bool × History) → Bool := fun q =>
     decide (q.2.1.length = fuel q.1) && accepts (fun _ _ => true) id M (enc q.1) q.2.1 q.2.2
-  have hcheck : ComputableInPolyTime check (encPair enc (encPair encBits encHistory)) encBool :=
-    ComputableInPolyTime.bool_and'
-      ((by fun_prop : ComputableInPolyTime (fun q : α × (List Bool × History) => q.2.1.length)
-        (encPair enc (encPair encBits encHistory)) encUnary).decide_eq' (hfuel.comp (.fst _ _)))
-      (by fun_prop)
+  have hcheck : ComputableInPolyTime check (encProd enc (encProd encBits encHistory)) encBool := by
+    have _ := hfuel.comp (ComputableInPolyTime.fst enc (encProd encBits encHistory))
+    polytime [check]
   have hiff (a : α) (r : List Bool) (e : History) : check (a, (r, e)) = true ↔
       r.length = fuel a ∧ outcome (coinProgram M (fuel a) (enc a) r) e = .done true := by
     simp only [check, Bool.and_eq_true, decide_eq_true_eq]
@@ -281,7 +277,7 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A
 with an interactive proof whose verifier is strict oracle PPT, with any positive completeness `c`
 and soundness error `0` against all randomized stateful provers, is in `NP`. Perfect completeness
 is not needed. -/
-theorem IsInteractiveProof.mem_NP {V : α → WordOracleComp Unit Bool} {A : Set α} {c : ENNReal}
+theorem IsInteractiveProof.mem_NP {V : α → FunctionOracleComp Unit Bool} {A : Set α} {c : ENNReal}
     (hV : IsOraclePPTOn enc encBool V) (h : IsInteractiveProof V A c 0) (hc : 0 < c) :
     A ∈ NP enc :=
   mem_NP_of_exists_pos_acceptProb hV (fun a ha => (h.complete a ha).imp fun _ hP => hc.trans_le hP)

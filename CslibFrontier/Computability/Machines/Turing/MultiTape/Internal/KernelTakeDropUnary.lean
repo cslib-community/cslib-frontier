@@ -137,8 +137,6 @@ public instance State.instFintype : Fintype State :=
 inner frames of `u` while the count `n` lasts (`keep = true`) or after it is used up
 (`keep = false`). -/
 @[expose] public def toMachine (keep : Bool) : MultiTapeMachine 1 Bool State Empty Id :=
-  let haltAction : Action 1 Bool State :=
-    { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
   let moveTo (direction : SignType) (state : State) : Action 1 Bool State :=
     { inputTape := direction, workTapes := fun _ => (none, 0), output := none,
       state := some state }
@@ -146,27 +144,27 @@ inner frames of `u` while the count `n` lasts (`keep = true`) or after it is use
     match state, input, work 0 with
     | .skip, some true, _ => moveTo 1 .skipBit
     | .skip, some false, _ => moveTo 1 .copy
-    | .skip, none, _ => haltAction
+    | .skip, none, _ => Action.idle none
     | .skipBit, some _, _ => moveTo 1 .skip
-    | .skipBit, none, _ => haltAction
+    | .skipBit, none, _ => Action.idle none
     | .copy, some true, _ =>
       { inputTape := 1, workTapes := fun _ => (some (some true), 1), output := none,
         state := some .copy }
-    | .copy, some false, _ => haltAction
+    | .copy, some false, _ => Action.idle none
     | .copy, none, _ =>
       { inputTape := -1, workTapes := fun _ => (none, -1), output := none,
         state := some .rewind }
     | .rewind, some _, _ => moveTo (-1) .rewind
     | .rewind, none, _ => moveTo 1 (.marker false)
     | .marker bit, some true, _ => moveTo 1 (.symbol bit)
-    | .marker _, some false, _ => haltAction
-    | .marker _, none, _ => haltAction
+    | .marker _, some false, _ => Action.idle none
+    | .marker _, none, _ => Action.idle none
     | .symbol inBit, some bit, workSymbol =>
       { inputTape := 1,
         workTapes := fun _ => (none, if !inBit && !bit && workSymbol.isSome then -1 else 0),
         output := if workSymbol.isSome == keep then some bit else none,
         state := some (.marker (nextKind inBit bit)) }
-    | .symbol _, none, _ => haltAction
+    | .symbol _, none, _ => Action.idle none
 
 /-- Deterministic semantics of the explicit take/drop table. -/
 @[expose] public def toTM (keep : Bool) : MultiTapeTM 1 Bool State :=
@@ -384,7 +382,7 @@ private lemma seg_stream (v : List Bool) (inBit : Bool) {r : ℕ} (hr : r ≤ u.
       (cfgAt_mem_cells (by omega) (by omega))).mono (by omega)
     rw [step_cfgAt tr_toTM, min_eq_left (by omega), inputAt_delimit_append_length]
     simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
-      MultiTapeMachine.Action.emptyOracleEquiv_step,
+      MultiTapeMachine.Action.emptyOracleEquiv_step, Action.idle,
       moveInputPosNat_zero (by omega : 2 * u.length + 1 ≤
       (delimit u ++ v).length + 1), SignType.coe_zero, add_zero, Option.toList_none, stream]
   | succ d ih =>
@@ -494,14 +492,14 @@ public theorem stream_encList (keep : Bool) (enc : α ↪ List Bool) (l : List �
     rcases c with _ | c <;> cases keep <;> simp [emits]
 
 /-- **Taking (`keep = true`) or dropping (`keep = false`) a unary number of elements** of an
-encoded list, by `toTM keep`, within `3 * (encPair (encList enc) encUnary p).length + 2` steps and
+encoded list, by `toTM keep`, within `3 * (encProd (encList enc) encUnary p).length + 2` steps and
 `p.2 + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace (keep : Bool) (enc : α ↪ List Bool) :
     ComputableInTimeAndSpace (fun p : List α × ℕ => if keep then p.1.take p.2 else p.1.drop p.2)
-      (encPair (encList enc) encUnary) (encList enc)
-      (fun p => 3 * (encPair (encList enc) encUnary p).length + 2) (fun p => p.2 + 2) :=
+      (encProd (encList enc) encUnary) (encList enc)
+      (fun p => 3 * (encProd (encList enc) encUnary p).length + 2) (fun p => p.2 + 2) :=
   ⟨1, State, inferInstance, toTM keep, fun p => by
-    simpa only [encPair_apply, encUnary_apply, stream_encList] using
+    simpa only [encProd_apply, encUnary_apply, stream_encList] using
       computesInTimeAndSpace_toTM keep (encList enc p.1) p.2⟩
 
 end TakeDropUnary

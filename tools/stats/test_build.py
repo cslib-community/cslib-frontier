@@ -82,6 +82,42 @@ class HistoryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'New fingerprint'):
                 build.build(self.repo,'HEAD',dt.date(2026,1,3),tokei,changed,cache,output)
 
+    def test_epoch_zero_clamping_and_atomic_csv_write(self):
+        # A skewed 1970-01-01 commit alongside 2026 commits must not emit 20,796 duplicate rows.
+        ts_2026 = int(dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.timezone.utc).timestamp())
+        raw = f"0 {'0' * 40}\n{ts_2026} {'1' * 40}\n".encode()
+        with patch.object(build, 'git', return_value=raw):
+            rows = build.daily_snapshots(self.repo, 'HEAD', dt.date(2026, 12, 8))
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(rows[0], ('2026-12-01', '1' * 40))
+        self.assertEqual(rows[-1], ('2026-12-08', '1' * 40))
+
+        # Epoch-0-only history emits a single snapshot at `until` rather than 20,796 duplicates.
+        with patch.object(build, 'git', return_value=f"0 {'0' * 40}\n".encode()):
+            only_epoch = build.daily_snapshots(self.repo, 'HEAD', dt.date(2026, 12, 8))
+        self.assertEqual(only_epoch, [('2026-12-08', '0' * 40)])
+
+        # Atomic data.csv write preserves existing file and cleans temp files if os.replace fails.
+        output = self.root / 'atomic_site'
+        output.mkdir()
+        (output / 'data.csv').write_text('sentinel\n')
+        config = json.loads((build.HERE / 'config.json').read_text())
+        real_replace = os.replace
+
+        def fail_on_csv(src, dst):
+            if Path(dst).name == 'data.csv':
+                raise OSError('simulated csv replace failure')
+            return real_replace(src, dst)
+
+        with patch.object(build.subprocess, 'check_output', return_value='tokei 12.1.2\n'), \
+             patch.object(build, 'git', side_effect=[b'false\n', f"{ts_2026} {'1' * 40}\n".encode(), b'1' * 40 + b'\n']), \
+             patch.object(build, 'count_snapshot', return_value={c['id']: dict.fromkeys(build.METRICS, 1) for c in config['categories']}), \
+             patch.object(build.os, 'replace', side_effect=fail_on_csv):
+            with self.assertRaises(OSError):
+                build.build(self.repo, 'HEAD', dt.date(2026, 12, 1), 'tokei', config, self.root / 'c2', output)
+        self.assertEqual((output / 'data.csv').read_text(), 'sentinel\n')
+        self.assertFalse([p for p in output.iterdir() if p.suffix == '.tmp'])
+
 
 if __name__ == '__main__':
     unittest.main()

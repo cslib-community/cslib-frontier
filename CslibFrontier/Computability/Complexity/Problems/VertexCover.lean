@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Vertex covers
@@ -202,29 +197,9 @@ the binary target is compared with it by saturating decoding. -/
 theorem computableInPolyTime_toVertexCover :
     ComputableInPolyTime toVertexCover encIndependentSetInstance
       encVertexCoverInstance := by
-  have hn : ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.vertices.toFinset.card)
-      encIndependentSetInstance encUnary := by
-    simp_rw [← Graph.length_distinctVertices]
-    fun_prop
-  -- `min n m`, decoded from the binary target under the unary cap `n`.
-  have hmin : ComputableInPolyTime
-      (fun x : IndependentSetInstance => Cslib.BitString.boundedBinaryValue
-        x.graph.vertices.toFinset.card (encNat x.m).reverse) encIndependentSetInstance encUnary :=
-    bitsBoundedBinaryValueWithInput hn (bitsReverse.comp (encoding_comp (by fun_prop)))
-  have hfn : toVertexCover = fun x : IndependentSetInstance =>
-      ⟨x.graph, if decide (Cslib.BitString.boundedBinaryValue x.graph.vertices.toFinset.card
-          (encNat x.m).reverse = x.m)
-        then x.graph.vertices.toFinset.card -
-          Cslib.BitString.boundedBinaryValue x.graph.vertices.toFinset.card (encNat x.m).reverse
-        else x.graph.vertices.toFinset.card + 1⟩ := funext fun x => by
-    simp only [toVertexCover, Bool.decide_iff, encNat_apply, Cslib.BitString.boundedBinaryValue_eq,
-      Cslib.BitString.binaryValue_reverse_bits, min_eq_right_iff]
-    split_ifs with h <;> simp [h]
-  rw [hfn]
-  exact encVertexCoverInstance_mk_polyTime (by fun_prop)
-    (ite ((unary_to_binary.comp hmin).decide_eq' (by fun_prop))
-      (unary_to_binary.comp (unary_sub.comp (hn.prod hmin)))
-      (unary_to_binary.comp (unary_add.comp (hn.prod (const 1)))))
+  unfold toVertexCover
+  simp_rw [← Graph.length_distinctVertices]
+  polytime
 
 end IndependentSet
 
@@ -247,7 +222,7 @@ theorem mem_declaredEdges {G : Graph} {e : ℕ × ℕ} :
 @[local fun_prop]
 private theorem computableInPolyTime_isDeclaredEdge :
     ComputableInPolyTime (fun p : Graph × (ℕ × ℕ) => isDeclaredEdge p.1 p.2)
-      (encPair encGraph (encPair encNat encNat)) encBool := by
+      (encProd encGraph (encProd encNat encNat)) encBool := by
   unfold isDeclaredEdge encGraph
   fun_prop
 
@@ -324,7 +299,7 @@ theorem isCover_eq_true_iff {G : Graph} {C : List ℕ} :
 private theorem computableInPolyTime_isUncoveredEdge :
     ComputableInPolyTime
       (fun p : (Graph × List ℕ) × (ℕ × ℕ) => isUncoveredEdge p.1.1 p.1.2 p.2)
-      (encPair (encPair encGraph (encList encNat)) (encPair encNat encNat)) encBool := by
+      (encProd (encProd encGraph (encList encNat)) (encProd encNat encNat)) encBool := by
   unfold isUncoveredEdge
   fun_prop
 
@@ -332,14 +307,14 @@ private theorem computableInPolyTime_isUncoveredEdge :
 @[fun_prop]
 theorem computableInPolyTime_uncoveredEdges :
     ComputableInPolyTime (fun p : Graph × List ℕ => uncoveredEdges p.1 p.2)
-      (encPair encGraph (encList encNat)) encEdgeList := by
+      (encProd encGraph (encList encNat)) encEdgeList := by
   fun_prop [uncoveredEdges]
 
 /-- Testing whether `C` is a cover of `G` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_isCover :
     ComputableInPolyTime (fun p : Graph × List ℕ => isCover p.1 p.2)
-      (encPair encGraph (encList encNat)) encBool := by
+      (encProd encGraph (encList encNat)) encBool := by
   unfold isCover
   fun_prop
 
@@ -353,7 +328,9 @@ def verifier : VertexCoverInstance × List Bool → Bool :=
 /-- `VertexCover.verifier` verifies `VertexCover` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encVertexCoverInstance Polynomial.X verifier VertexCover := by
+    ∀ a, a ∈ VertexCover ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encVertexCoverInstance a).length ∧
+      verifier (a, w) = true := by
   have hset : VertexCover = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ x.graph.vertices) ∧
       (∀ u ∈ x.graph.vertices, ∀ v ∈ x.graph.vertices,
         x.graph.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) ∧ S.card = x.k} :=
@@ -369,12 +346,12 @@ theorem isVerifier :
 /-- The `VertexCover` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encVertexCoverInstance encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encVertexCoverInstance encBits) encBool := by
   fun_prop [verifier]
 
 /-- `VertexCover` belongs to `NP`. -/
 theorem mem_NP : VertexCover ∈ NP encVertexCoverInstance :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end VertexCover
 

@@ -179,7 +179,7 @@ polynomial time for the encoding `delimit u ++ x` of `(u, x)`, such that `x ∈ 
 `(α |x|, x) ∈ A`. -/
 def PAdvice : Set (Language Bool) :=
   {L | ∃ α : ℕ → List Bool, PolynomiallyBounded (fun n => (α n).length) ∧
-    ∃ A ∈ Complexity.P (encPair encBits encBits), ∀ x, x ∈ L ↔ (α x.length, x) ∈ A}
+    ∃ A ∈ Complexity.P (encProd encBits encBits), ∀ x, x ∈ L ↔ (α x.length, x) ∈ A}
 
 /-- **P/advice ⊆ P/poly** [Arora and Barak, Theorem 6.18][AroraBarak09]: a language decided in
 polynomial time with polynomial advice has circuits of polynomial size. -/

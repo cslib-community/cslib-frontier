@@ -128,7 +128,7 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
     (ComputableInO.snd encBits encBits)
   have hV' := ((computableInO_polynomialPaddingGuard (k + 1)).comp
     (ComputableInO.fst encBits encBits)).ite (hV.comp hpair)
-      (ComputableInO.const (encIn := encPair encBits encBits) (encMid := encBool) false)
+      (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBool) false)
   refine setOf_exists_mem_NTIME (ℓ := ℓ) (V := V') hℓ hV'
     (C := 40 + 8 * 2 ^ (b * k + (c + 1))) fun x w hw => ?_
   -- the bound
@@ -140,7 +140,7 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
     (Nat.pow_le_pow_left (by omega) 2).trans hsq
   have hlin : n + 1 ≤ (n + 1) ^ b :=
     (Nat.le_self_pow (by omega) _).trans hsq
-  simp only [Function.comp_apply, encBits_apply, length_encPair, ← hn, ← hm] at hw ⊢
+  simp only [Function.comp_apply, encBits_apply, length_encProd, ← hn, ← hm] at hw ⊢
   by_cases hg : (m + 1) ^ (k + 1) ≤ n
   · simp only [ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte] at hw ⊢
     -- the padding pays for the certificate and for writing its length
@@ -232,7 +232,7 @@ theorem mem_NTIME_of_polynomialPadded_mem {A : Set (List Bool)} {a k : ℕ} (ha 
   have h1 : m + 1 ≤ X := by simpa only [pow_one] using hX 1 (by omega)
   have h2 := hX 2 (by omega)
   have hk2 := hX (k + 1 + 1) hka
-  simp only [encBits_apply, length_encPair, ← hm] at hw ⊢
+  simp only [encBits_apply, length_encProd, ← hm] at hw ⊢
   rw [hpadlen, ← hm]
   calc
     _ ≤ 20 * X + 4 * (2 ^ (k + 1) * X) + 4 * (2 ^ (a * (k + 1) + s) * X) := by omega

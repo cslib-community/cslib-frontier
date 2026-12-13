@@ -159,12 +159,12 @@ variable {P : CounterProgram} {w : List Bool} {B : ℕ}
 private theorem reachesOut_literalCode_loop {b r exit : ℕ} {sign : Bool}
     (hcode : P.CodeAt b (literalCode b r sign exit)) :
     ∀ q (regs' : List ℕ), regs'.getD 5 0 = q → 5 < regs'.length → (∀ x ∈ regs', x ≤ B) →
-      P.ReachesOut w (P.Active B) (b + 1, regs') (b + 13, regs'.set 5 0)
+      P.ReachesOut w (P.Active B) ⟨b + 1, regs'⟩ ⟨b + 13, regs'.set 5 0⟩
         (q.bits.flatMap fun y => List.replicate 7 true ++ [y]) := by
   have hi (i : ℕ) (h : i < 23) := hcode i (length_literalCode b r sign exit ▸ h)
   -- the seven markers before a digit
   have hmarks : ∀ (regs' : List ℕ), (∀ x ∈ regs', x ≤ B) →
-      P.ReachesOut w (P.Active B) (b + 2, regs') (b + 9, regs') (List.replicate 7 true) :=
+      P.ReachesOut w (P.Active B) ⟨b + 2, regs'⟩ ⟨b + 9, regs'⟩ (List.replicate 7 true) :=
     fun _ hB' => ReachesOut.emit (hi 2 (by omega)) hB' <| ReachesOut.emit (hi 3 (by omega)) hB' <|
       ReachesOut.emit (hi 4 (by omega)) hB' <| ReachesOut.emit (hi 5 (by omega)) hB' <|
       ReachesOut.emit (hi 6 (by omega)) hB' <| ReachesOut.emit (hi 7 (by omega)) hB' <|
@@ -199,7 +199,7 @@ private theorem reachesOut_literalCode_loop {b r exit : ℕ} {sign : Bool}
 theorem reachesOut_literalCode {b r exit : ℕ} {sign : Bool}
     (hcode : P.CodeAt b (literalCode b r sign exit)) {regs : List ℕ} (h5 : 5 < regs.length)
     (hB : ∀ x ∈ regs, x ≤ B) :
-    P.ReachesOut w (P.Active B) (b, regs) (exit, regs.set 5 0)
+    P.ReachesOut w (P.Active B) ⟨b, regs⟩ ⟨exit, regs.set 5 0⟩
       (literalBits (regs.getD r 0) sign) := by
   have hi (i : ℕ) (h : i < 23) := hcode i (length_literalCode b r sign exit ▸ h)
   have hrB : regs.getD r 0 ≤ B :=
@@ -207,7 +207,7 @@ theorem reachesOut_literalCode {b r exit : ℕ} {sign : Bool}
   have hB0 : ∀ x ∈ regs.set 5 0, x ≤ B :=
     List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)
   -- the register, then the end of the literal
-  have htail : P.ReachesOut w (P.Active B) (b + 13, regs.set 5 0) (exit, regs.set 5 0)
+  have htail : P.ReachesOut w (P.Active B) ⟨b + 13, regs.set 5 0⟩ ⟨exit, regs.set 5 0⟩
       [true, true, true, false, true, true, true, sign, true, false] :=
     ReachesOut.emit (hi 13 (by omega)) hB0 <| ReachesOut.emit (hi 14 (by omega)) hB0 <|
       ReachesOut.emit (hi 15 (by omega)) hB0 <| ReachesOut.emit (hi 16 (by omega)) hB0 <|
@@ -265,7 +265,7 @@ private theorem bounded6 {a₀ a₁ a₂ a₃ a₄ a₅ : ℕ} (h₀ : a₀ ≤ 
 /-- Writing the clause for entry `(u, v)` of the adjacency matrix when `arc I u v` holds. -/
 private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv : v < I.n) :
     writer.ReachesOut I.encode (writer.Active B)
-      (60, [I.n, I.s, I.t, u, v, 0]) (59, [I.n, I.s, I.t, u, v, 0])
+      ⟨60, [I.n, I.s, I.t, u, v, 0]⟩ ⟨59, [I.n, I.s, I.t, u, v, 0]⟩
       (if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) := by
   -- an entry of the matrix
   have hb : ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v, 0], z ≤ B :=
@@ -293,42 +293,20 @@ private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv
 /-- **The matrix row by row**: from the loop over the rows, the clauses of all arcs. -/
 private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ I.n) :
     ∃ regs, writer.ReachesOut I.encode (writer.Active B)
-      (54, [I.n, I.s, I.t, i₀, 0, 0]) (108, regs)
+      ⟨54, [I.n, I.s, I.t, i₀, 0, 0]⟩ ⟨108, regs⟩
       ((List.range I.n).flatMap fun u => (List.range I.n).flatMap fun v =>
         if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) ∧
-      ∀ x ∈ regs, x ≤ B := by
-  have hreg : ∀ {u v y : ℕ}, u ≤ I.n → v ≤ I.n → y ≤ I.n →
-      ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v, y], z ≤ B := fun hu hv hy =>
-    bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB) (hu.trans hB) (hv.trans hB)
-      (hy.trans hB)
-  have hcode₁ : writer.CodeAt 54 (forCode 54 3 (reg 0) 57 108) := codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : writer.CodeAt 57 (forCode 57 4 (reg 0) 60 56) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-    (o := fun u => (List.range I.n).flatMap fun v =>
-      if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) hcode₁
-    (fun u regs => ∃ x, regs = [I.n, I.s, I.t, u, x, 0] ∧ u ≤ I.n ∧ x ≤ I.n) hB
-    (by
-      rintro u regs ⟨x, rfl, hu, hx⟩
-      exact ⟨rfl, rfl, by simp, hreg hu hx (Nat.zero_le _)⟩)
-    (by
-      rintro u hu regs ⟨x, rfl, -, hx⟩
-      obtain ⟨regs', hreach, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-        (o := fun v => if arc I u v then literalBits u false ++ literalBits v true ++ [false]
-          else []) hcode₂
-        (fun v regs => regs = [I.n, I.s, I.t, u, v, 0] ∧ v ≤ I.n) hB
-        (by
-          rintro v regs ⟨rfl, hv⟩
-          exact ⟨rfl, rfl, by simp, hreg hu.le hv (Nat.zero_le _)⟩)
-        (by
-          rintro v hv regs ⟨rfl, -⟩
-          exact ⟨_, reachesOut_entry I hB hu hv, rfl, hreg hu.le hv.le (Nat.zero_le _), by simp,
-            by omega⟩)
-        [I.n, I.s, I.t, u, x, 0]
-        (hreg hu.le hx (Nat.zero_le _)) ⟨by simp, by omega⟩
-      exact ⟨_, hreach, rfl, hreg hu.le le_rfl (Nat.zero_le _), I.n, by simp, by omega, le_rfl⟩)
-    [I.n, I.s, I.t, i₀, 0, 0]
-    (hreg hi₀ (Nat.zero_le _) (Nat.zero_le _)) ⟨0, by simp, by omega, by omega⟩
-  exact ⟨_, hreach, hreg le_rfl hx (Nat.zero_le _)⟩
+      ∀ x ∈ regs, x ≤ B :=
+  reachesOut_nestedForCode
+    (fun u v => [I.n, I.s, I.t, u, v, 0])
+    (fun u v => if arc I u v then literalBits u false ++ literalBits v true ++ [false] else [])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun hu hv => bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB)
+      (hu.trans hB) (hv.trans hB) (Nat.zero_le _))
+    (fun _ hu _ hv => reachesOut_entry I hB hu hv)
+    (bounded6 hB (I.s.isLt.le.trans hB) (I.t.isLt.le.trans hB)
+      (hi₀.trans hB) (Nat.zero_le _) (Nat.zero_le _))
 
 /-- **The formula is computed in logarithmic space** from the encoded instance. -/
 theorem computableInLogSpace_reachabilityFormula :
@@ -351,7 +329,7 @@ theorem computableInLogSpace_reachabilityFormula :
     (rest := [0, 0, 0]) (by simp)).trans (h₁.trans (ReachesOut.emit
     (show writer.instr 29 = _ from rfl) hb (h₂.trans (ReachesOut.emit
       (show writer.instr 53 = _ from rfl) hb hrows))))
-  exact ⟨(108, regs), _, [], hchain, rfl, by simp [encCNF_reachabilityFormula], hregs⟩
+  exact ⟨⟨108, regs⟩, _, [], hchain, rfl, by simp [encCNF_reachabilityFormula], hregs⟩
 
 end Writer
 

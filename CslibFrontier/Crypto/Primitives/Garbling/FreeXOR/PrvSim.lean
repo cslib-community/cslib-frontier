@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Free-XOR garbling is simulation private
@@ -66,7 +63,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Garbling Garbling.FreeXOR Turing.MultiTapeTM Probability Filter
+open Garbling Garbling.FreeXOR Turing.MultiTapeTM Probability
 
 variable {hash : List Bool → List Bool → List Bool}
 
@@ -77,40 +74,18 @@ with the side information `phiXor` is negligible. -/
 theorem CircularCorrelationRobust.negligible_prvSimAdvantage_freeXOR
     (h : CircularCorrelationRobust hash) {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary ValidCircuit σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
+    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
+      (encSilentOption encPrvView)
       encBool encσ B) :
     Negligible fun k => prvSimAdvantage (FreeXOR.scheme hash) FreeXOR.phiXor k
-      (simWord hash k) (B k) := by
-  obtain ⟨c, d, hlen⟩ := hB.choose.length_le
-  let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
-  have hP : ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.fn.val.q ≤ P k := by
-    intro k query state hmem
-    have h₁ : (encProd (encQuery ValidCircuit encValidCircuit) encσ (query, state)).length ≤
-        c * ((encProd encUnary encUnit (k, ())).length + 1) ^ d :=
-      hlen (k, ()) (query, state) hmem
-    have h₂ := n_add_q_le_length_encValidCircuit query.fn
-    have h₃ : (encValidCircuit query.fn).length ≤
-        (encProd (encQuery ValidCircuit encValidCircuit) encσ (query, state)).length := by
-      simp only [length_encProd, encQuery_apply]; omega
-    have h₄ : (encProd encUnary encUnit (k, ())).length + 1 ≤ 4 * (k + 1) := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate,
-        show (encUnit ()).length = 0 from rfl]
-      omega
-    calc query.fn.val.q
-        ≤ c * ((encProd encUnary encUnit (k, ())).length + 1) ^ d := by omega
-      _ ≤ P k := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h₄ _)
-  have hsmall : PolynomiallyBounded fun k => 8 * P k :=
-    polynomiallyBounded_iff_le.mpr ⟨8 * c * 4 ^ d, d, fun k =>
-      le_of_eq (by simp only [P, mul_pow]; ring)⟩
-  have hev : ∀ᶠ k in atTop, 8 * P k ≤ 2 ^ k :=
-    hsmall.eventually_lt_two_pow.mono fun _ hk => hk.le
-  have hneg := h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
-    (isTweakUnique_prvSimReduction hash B)
-  refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hev] with k hk
-  rw [prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
-    (Nat.mul_le_mul_left 8 (hP k query state hmem)).trans hk]
+      (simWord hash k) (B k) :=
+  Scheme.negligible_prvSimAdvantage_of_poly_length_bound hB 8 fun P _ hlen =>
+    ⟨_, h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
+        (isTweakUnique_prvSimReduction hash B),
+      fun k hk => (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
+        have h₁ := n_add_q_le_length_encValidCircuit query.fn
+        have h₂ := hlen k query state hmem
+        by omega).le⟩
 
 /-- This is this library's own theorem under [ZahurRosulekEvans2015] Definition 1, in the form
 `CircularCorrelationRobust` states; it is not [ChoiKatzKumaresanZhou2012] Theorem 3 (dual-key

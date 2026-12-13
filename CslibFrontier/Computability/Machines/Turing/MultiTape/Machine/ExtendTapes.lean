@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Adapter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halting
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 
@@ -58,26 +59,13 @@ def extendAction (action : Turing.Action k Symbol State) (e : Fin k ↪ Fin k') 
   output := action.output
   state := action.state
 
-/-- Reindex ordinary tapes while retaining communication instructions verbatim. -/
-def Action.extendTapes (e : Fin k ↪ Fin k') :
-    Action k Symbol State Oracle → Action k' Symbol State Oracle
-  | .step action symbol move => .step (extendAction action e) symbol move
-  | .query oracle next => .query oracle next
-
 /-- Run on the tapes selected by `e`, preserving all other tapes and every oracle interaction. -/
 @[simps! initial] def extendTapes [Functor Choose]
     (machine : MultiTapeMachine k Symbol State Oracle Choose) (e : Fin k ↪ Fin k') :
-    MultiTapeMachine k' Symbol State Oracle Choose where
-  initial := machine.initial
-  tr state symbol work answer :=
-    Action.extendTapes e <$> machine.tr state symbol (fun i => work (e i)) answer
-
-/-- Unfold a reindexed transition without unfolding its machine in a recursive continuation. -/
-theorem extendTapes_tr [Functor Choose] (machine : MultiTapeMachine k Symbol State Oracle Choose)
-    (e : Fin k ↪ Fin k') (state : State) (symbol : Option Symbol)
-    (work : Fin k' → Option Symbol) (answer : Oracle → Option Symbol) :
-    (machine.extendTapes e).tr state symbol work answer =
-      Action.extendTapes e <$> machine.tr state symbol (fun i => work (e i)) answer := rfl
+    MultiTapeMachine k' Symbol State Oracle Choose :=
+  machine.adapt
+    { read := fun heads => ⟨heads.inputSymbol, fun i => heads.workTapeSymbols (e i)⟩
+      action := fun _ action => extendAction action e }
 
 /-- A source configuration with arbitrary contents and head positions on additional tapes. -/
 def Config.embed (cfg : Config k Symbol State Oracle input) (e : Fin k ↪ Fin k')
@@ -148,10 +136,10 @@ theorem runConfigFrom_embed (cfg : Config k Symbol State Oracle input)
   | none => simp [runConfigFrom, hs]
   | some state =>
     simp only [runConfigFrom, Config.embed_state, hs, Config.embed_inputSymbol,
-      Config.embed_workTapeSymbols, Config.embed_answerSymbols, extendTapes_tr, hchoose,
+      Config.embed_workTapeSymbols, Config.embed_answerSymbols, extendTapes, adapt, hchoose,
       bind_map_left, map_bind]
     congr 1 with action : 1
-    cases action <;> simp [Action.extendTapes, Config.step_embed, Config.receive_embed]
+    cases action <;> simp [Action.mapStep, Config.step_embed, Config.receive_embed]
 
 /-- The additional work tapes do not affect the observable output program. -/
 theorem runFrom_embed (cfg : Config k Symbol State Oracle input)
@@ -187,12 +175,7 @@ theorem HaltsWithin.extendTapes {fuel : ℕ} {input : List Symbol}
 omit hchoose in
 /-- In the effect-free deterministic case, tape extension is exactly upstream's compiler. -/
 theorem toTM_extendTapes (machine : MultiTapeMachine k Symbol State Empty Id) :
-    (machine.extendTapes e).toTM = machine.toTM.extendTapes e := by
-  simp only [toTM, MultiTapeTM.extendTapes, MultiTapeTM.adapt, extendTapes]
-  congr 1 with state symbol work : 3
-  simp only [MultiTapeTM.adaptedTr, MultiTapeTM.tr_ofTr, Function.comp_def]
-  cases machine.tr state symbol (fun i => work (e i)) Empty.elim with
-  | step action symbol move => rfl
-  | query oracle next => exact oracle.elim
+    (machine.extendTapes e).toTM = machine.toTM.extendTapes e :=
+  toTM_adapt machine _
 
 end Turing.MultiTapeMachine

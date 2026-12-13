@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Tally
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Hausdorff decompositions of bounded truth-table reductions
@@ -196,14 +196,9 @@ theorem eq_true_iff_exists_hausdorff {D : ℕ} (hb : b.length < 2 * D) :
   refine ⟨fun hf => ?_, fun ⟨d, _, hd, hd'⟩ => by simpa using eq_decide_even_of_hausdorff hd hd'⟩
   have h0 : Hausdorff f b 0 :=
     ⟨b, [], by simp [List.zip_nil_right], rfl, by simpa using hf, List.forall₂_refl b⟩
-  obtain ⟨j, hj, hj'⟩ : ∃ j, Hausdorff f b j ∧ ¬Hausdorff f b (j + 1) := by
-    by_contra hall
-    push Not at hall
-    have hall' : ∀ j, Hausdorff f b j := fun j => by
-      induction j with
-      | zero => exact h0
-      | succ j ih => exact hall j ih
-    exact absurd (le_length_of_hausdorff (hall' (b.length + 1))) (by omega)
+  obtain ⟨j, -, -, hj, hj'⟩ :=
+    Nat.exists_and_not_succ (P := Hausdorff f b) (Nat.zero_le (b.length + 1)) h0
+      fun h => absurd (le_length_of_hausdorff h) (by omega)
   have heven : Even j := by simpa [hf] using (eq_decide_even_of_hausdorff hj hj').symm
   obtain ⟨d, rfl⟩ := heven
   have := le_length_of_hausdorff hj
@@ -270,8 +265,8 @@ theorem exists_polyTimeCTTReducible_hausdorff {α β : Type} {encA : α ↪ List
     {encB : β ↪ List Bool} {B : Set β} {k : ℕ} {r : α → ℕ} {q : α × ℕ → β}
     {d : α × List Bool → Bool} (hB : ∃ A : Set ℕ, PolyTimeCTTReducible encB encUnary B A)
     (hr : ComputableInPolyTime r encA encUnary)
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB)
-    (hd : ComputableInPolyTime d (encPair encA encBits) encBool) (hk : ∀ a, r a ≤ k) (j : ℕ) :
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB)
+    (hd : ComputableInPolyTime d (encProd encA encBits) encBool) (hk : ∀ a, r a ≤ k) (j : ℕ) :
     ∃ A : Set ℕ, PolyTimeCTTReducible encA encUnary
       {a | Hausdorff (fun v => d (a, v)) (truthTableAnswers (q ⁻¹' B) r a) j} A := by
   classical

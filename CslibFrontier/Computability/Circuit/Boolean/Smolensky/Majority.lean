@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.PrimePower
 import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
 
@@ -31,6 +32,10 @@ prime `p`, and since majority is in TC⁰, `TC⁰` is not contained in `AC⁰[p]
   prime `p`; odd `p` through parity [Smolensky1987], `p = 2` through `exactlyCircuitOfMajority` and
   Razborov's middle slice [Razborov1987].
 * `Cslib.Circuits.Boolean.Smolensky.AC0Mod_ssubset_TC0`: `AC⁰[p] ⊊ TC⁰`.
+* `Cslib.Circuits.Boolean.Smolensky.modGate_notMem_AC0Mod_primePow`,
+  `Cslib.Circuits.Boolean.Smolensky.majority_notMem_AC0Mod_primePow`,
+  `Cslib.Circuits.Boolean.Smolensky.AC0Mod_primePow_ssubset_mul`: prime-power extensions via
+  `AC0Mod_prime_power_subset`.
 
 ## References
 
@@ -77,5 +82,35 @@ theorem majority_notMem_AC0Mod : Language.ofSlices majority ∉ AC0Mod p := by
 /-- **AC⁰[p] is strictly contained in TC⁰** for every prime `p`. -/
 theorem AC0Mod_ssubset_TC0 : AC0Mod p ⊂ TC0 :=
   ⟨AC0Mod_subset_TC0 p, fun h => majority_notMem_AC0Mod (h majority_mem_TC0)⟩
+
+/-- **Unconditional prime-power & composite lower bound**: if `q` is a prime divisor of a positive
+modulus `r` distinct from a prime `p`, then `MOD_r ∉ AC⁰[p^k]` for every `k : ℕ` (covering both
+distinct primes `MOD_q ∉ AC⁰[p^k]` and composite moduli such as `MOD_6 ∉ AC⁰[2^k]`)
+[Smolensky1987]. -/
+theorem modGate_notMem_AC0Mod_primePow {q r : ℕ} (hq : q.Prime) (hr : 0 < r)
+    (hqr : q ∣ r) (hne : p ≠ q) (k : ℕ) :
+    Language.ofSlices (modGate r) ∉ AC0Mod (p ^ k) := by
+  have : Fact q.Prime := ⟨hq⟩
+  intro hmem
+  exact modGate_notMem_AC0Mod hne.symm
+    (modGate_mem_AC0Mod_of_dvd hr hqr (AC0Mod_prime_power_subset p k hmem))
+
+/-- **Majority cannot be computed in `AC⁰[p^k]`** for any prime `p` and exponent `k : ℕ`
+[Razborov1987], [Smolensky1987]. -/
+theorem majority_notMem_AC0Mod_primePow (k : ℕ) :
+    Language.ofSlices majority ∉ AC0Mod (p ^ k) :=
+  fun hmem => majority_notMem_AC0Mod (AC0Mod_prime_power_subset p k hmem)
+
+/-- **Strict inclusion `AC⁰[p^k] ⊂ AC⁰[p * q]`** for distinct primes `p ≠ q` and every `k : ℕ`
+(even when `k ≥ 2`, where `p ^ k ∤ p * q`): `AC⁰[p^k] ⊆ AC⁰[p] ⊆ AC⁰[p * q]`, while
+`MOD_q ∈ AC⁰[p * q] \ AC⁰[p^k]` [Smolensky1987]. -/
+theorem AC0Mod_primePow_ssubset_mul {q : ℕ} (hq : q.Prime) (hne : p ≠ q) (k : ℕ) :
+    AC0Mod (p ^ k) ⊂ AC0Mod (p * q) := by
+  have hp : p.Prime := Fact.out
+  have hsub : AC0Mod (p ^ k) ⊆ AC0Mod (p * q) :=
+    (AC0Mod_prime_power_subset p k).trans (AC0Mod_subset_AC0Mod_mul_right p hq.pos)
+  refine (Set.ssubset_iff_of_subset hsub).2 ⟨Language.ofSlices (modGate q), ?_, ?_⟩
+  · exact AC0Mod_subset_AC0Mod_mul_left hp.pos q (modGate_mem_AC0Mod q)
+  · exact modGate_notMem_AC0Mod_primePow hq hq.pos dvd_rfl hne k
 
 end Cslib.Circuits.Boolean.Smolensky

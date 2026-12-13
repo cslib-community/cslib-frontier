@@ -13,11 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Combinatorics.Sperner
 public import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.FinEnum
 
 /-!
@@ -268,7 +266,7 @@ theorem eq_endOfLineRel :
 /-- Grid triangles encoded as triples, for the polynomial-time proofs below. (`enc_structure` would
 add public `ComputableInO` rules that these proofs do not use.) -/
 private def encTri : GridTriangle ↪ List Bool :=
-  equivProd.toEmbedding.trans (encPair encBool (encPair encNat encNat))
+  equivProd.toEmbedding.trans (encProd encBool (encProd encNat encNat))
 
 private theorem mk_tri {α : Type} {enc : α ↪ List Bool} {l : α → Bool} {x y : α → ℕ}
     (hl : ComputableInPolyTime l enc encBool) (hx : ComputableInPolyTime x enc encNat)
@@ -279,7 +277,7 @@ private theorem mk_tri {α : Type} {enc : α ↪ List Bool} {l : α → Bool} {x
 private theorem toTriple {α : Type} {enc : α ↪ List Bool} {t : α → GridTriangle}
     (ht : ComputableInPolyTime t enc encTri) :
     ComputableInPolyTime (fun a => ((t a).lower, (t a).x, (t a).y)) enc
-      (encPair encBool (encPair encNat encNat)) :=
+      (encProd encBool (encProd encNat encNat)) :=
   ht.of_enc_eq fun _ => rfl
 
 private theorem lower_tri {α : Type} {enc : α ↪ List Bool} {t : α → GridTriangle}
@@ -307,7 +305,7 @@ private theorem corner_eq (t : GridTriangle) (k : Fin 3) :
 
 private theorem corner_tri {α : Type} {enc : α ↪ List Bool} {t : α → GridTriangle} (k : Fin 3)
     (ht : ComputableInPolyTime t enc encTri) :
-    ComputableInPolyTime (fun a => (t a).corner k) enc (encPair encNat encNat) := by
+    ComputableInPolyTime (fun a => (t a).corner k) enc (encProd encNat encNat) := by
   simp only [corner_eq]
   fun_prop
 
@@ -315,29 +313,9 @@ attribute [local fun_prop] corner_tri
 
 private theorem color_poly {α : Type} {enc : α ↪ List Bool} {a : α → Sperner2DInstance}
     {p : α → ℕ × ℕ} (ha : ComputableInPolyTime a enc encSperner2D)
-    (hp : ComputableInPolyTime p enc (encPair encNat encNat)) :
+    (hp : ComputableInPolyTime p enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun b => color (a b) (p b)) enc (encFinEnum (Fin 3)) := by
-  have hx := hp.fst'
-  have hy := hp.snd'
-  have hm := encSperner2D_gridExp_polyTime ha
-  have hcode := encSperner2D_circuit_polyTime ha
-  have hside := ComputableInPolyTime.binary_two_pow.comp hm
-  have hboundary : ComputableInPolyTime (fun b => boundaryColor (p b))
-      enc (encFinEnum (Fin 3)) := by
-    unfold boundaryColor
-    exact ite_decide (hy.decide_eq' (const 0)) (const 2)
-      (ite_decide (hx.decide_eq' (const 0)) (const 1) (const 0))
-  have hwordx := bitsLow hm hx
-  have hwordy := bitsLow hm hy
-  have hout := computableInPolyTime_evalCircuitOutputs hcode (bitsAppend hwordx hwordy)
-  have hzero := bitsGetDWithInput hout (const 0) false
-  have htwo := bitsGetDWithInput hout (const 2) false
-  unfold color outputColor
-  exact ite_decide
-    (decide_or (hx.decide_eq' (const 0))
-      (decide_or (hy.decide_eq' (const 0))
-        (decide_or (hx.decide_eq' hside) (hy.decide_eq' hside))))
-    hboundary (hzero.ite (const 1) (htwo.ite (const 2) (const 0)))
+  polytime [color, outputColor, boundaryColor]
 
 attribute [local fun_prop] color_poly
 
@@ -426,13 +404,13 @@ attribute [local fun_prop] decodeTriangle_tri encodeTriangle_tri
 
 /-- The successor function of the door graph is computable in polynomial time. -/
 theorem computableInPolyTime_succ :
-    ComputableInPolyTime succ (encPair encSperner2D encBits) encBits := by
+    ComputableInPolyTime succ (encProd encSperner2D encBits) encBits := by
   unfold succ
   fun_prop
 
 /-- The predecessor function of the door graph is computable in polynomial time. -/
 theorem computableInPolyTime_pred :
-    ComputableInPolyTime pred (encPair encSperner2D encBits) encBits := by
+    ComputableInPolyTime pred (encProd encSperner2D encBits) encBits := by
   unfold pred
   fun_prop
 

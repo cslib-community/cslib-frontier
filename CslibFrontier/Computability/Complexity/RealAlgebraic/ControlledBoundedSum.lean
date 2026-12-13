@@ -34,7 +34,7 @@ variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
 /-- Sum the polynomials with indices below a binary bound at one extra counting level.
 The degree, coefficient norm and prime cutoff need only be bounded on those indices. -/
 noncomputable def boundedSum
-    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encPair enc encNat) a) (E : Decoder enc)
+    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encProd enc encNat) a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (N D b cutoff : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hcut : ComputableInPolyTime cutoff enc encNat)
@@ -61,13 +61,13 @@ noncomputable def boundedSum
   evaluate := fun (w, p, z) => (∑ i ∈ Finset.range (N w), C.evaluate ((w, i), p, z)) % p
   evaluate_mem := by
     have hterms : (fun ((w, p, z), i) => C.evaluate ((w, i), p, z)) ∈
-        CountingFunction a (encPair (encEvaluation enc) encNat) encNat :=
+        CountingFunction a (encProd (encEvaluation enc) encNat) encNat :=
       CountingFunction.preprocess C.evaluate_mem (by fun_prop)
-    have hN' := hN.comp (fst enc (encPair encNat (encList encNat)))
+    have hN' := hN.comp (fst enc (encProd encNat (encList encNat)))
     have hsum := CountingFunction.sum_range
       (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat))) hterms hN'
     have hp : ComputableInPolyTime (fun (_, p, _) => p) (encEvaluation enc) encNat :=
-      (fst encNat (encList encNat)).comp (snd enc (encPair encNat (encList encNat)))
+      (fst encNat (encList encNat)).comp (snd enc (encProd encNat (encList encNat)))
     exact CountingFunction.nat_mod hsum (CountingFunction.of_polyTime hp)
   evaluate_eq w p z hp hc := by
     let : NeZero p := ⟨hp.ne_zero⟩
@@ -83,26 +83,26 @@ noncomputable def boundedSum
 
 /-- Aggregate squared equations with the same one-level cost as a bounded sum. -/
 noncomputable def sumSquares
-    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encPair enc encNat) a) (E : Decoder enc)
+    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encProd enc encNat) a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (N D b cutoff : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hcut : ComputableInPolyTime cutoff enc encNat)
     (hdeg : ∀ w i, i < N w → (P w i).totalDegree ≤ D w)
     (hmass : ∀ w i, i < N w → (P w i).coeffNorm1 ≤ 2 ^ b w)
     (hcutoff : ∀ w i, i < N w → C.cutoff (w, i) ≤ cutoff w) :
-    Controlled (fun w => ∑ i ∈ Finset.range (N w), P w i ^ 2) enc (a + 1) := by
-  refine (C.pow (fun _ => 2) (.const 2)).boundedSum E hn N
+    Controlled (fun w => ∑ i ∈ Finset.range (N w), P w i ^ 2) enc (a + 1) :=
+  (C.pow (fun _ => 2) (.const 2)).boundedSum E hn N
     (fun w => 2 * D w) (fun w => b w * 2) cutoff hN
-    (binary_mul' (.const 2) hD) (binary_mul' hb (.const 2)) hcut ?_ ?_ hcutoff
-  · intro w i hi
-    exact (totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 (hdeg w i hi))
-  · intro w i hi
-    rw [pow_mul]
-    exact (MvPolynomial.coeffNorm1_pow_le _ _).trans (Nat.pow_le_pow_left (hmass w i hi) 2)
+    (binary_mul' (.const 2) hD) (binary_mul' hb (.const 2)) hcut
+    (fun w i hi => (totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 (hdeg w i hi)))
+    (fun w i hi => by
+      rw [pow_mul]
+      exact (MvPolynomial.coeffNorm1_pow_le _ _).trans (Nat.pow_le_pow_left (hmass w i hi) 2))
+    hcutoff
 
 /-- Squaring the summands uses the supplied prime cutoff. -/
 @[simp] theorem cutoff_sumSquares
-    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encPair enc encNat) a) (E : Decoder enc)
+    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encProd enc encNat) a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (N D b cutoff : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hcut : ComputableInPolyTime cutoff enc encNat)

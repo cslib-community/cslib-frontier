@@ -57,7 +57,7 @@ theorem homogeneousComponent_indicatorPoly {ι R : Type*} [Fintype ι] [CommRing
     cases a i
     · exact isHomogeneous_one ι R
     · exact isHomogeneous_X R i
-  rw [hsplit, mul_comm, homogeneousComponent_mul fun j hj => by
+  rw [hsplit, mul_comm, Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul fun j hj => by
       rw [homogeneousComponent_of_mem hp, ite_eq_right_iff]; exact fun _ => by omega,
     homogeneousComponent_of_mem hp, ite_eq_left rfl, ← constantCoeff_eq, map_prod]
   have : ∏ i, constantCoeff (if a i then 1 else 1 - X i : MvPolynomial ι R) = 1 :=

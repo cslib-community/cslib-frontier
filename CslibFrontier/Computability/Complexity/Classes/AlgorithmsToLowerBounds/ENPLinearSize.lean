@@ -45,8 +45,8 @@ slice (by counting) is in `P ⊆ E ⊆ E ^ NP` and already lies outside `SIZE (C
 * Its clause addresses have linearly many bits. This suffices because the satisfiability algorithm
   is available with saving `2 ^ (δ * size)` for every `δ > 0` (the ETH-false form), so `δ` is chosen
   after the circuit-size constant.
-* Corollary 1.4 (a bound of `n √(log n)` gates) needs the fixed-density bound of Appendix D and is
-  not covered.
+* The stronger Corollary 1.4 is proved separately in `AlgorithmsToLowerBounds.Quantitative`,
+  using the fixed-density counting bound of Appendix D.
 
 ## Main results
 

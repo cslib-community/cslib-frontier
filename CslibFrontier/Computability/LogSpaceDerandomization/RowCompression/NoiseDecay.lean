@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowBudget
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowNoise
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Floors
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowBudget
 import Mathlib.Algebra.Order.Field.GeomSum
 
 /-!
@@ -58,10 +59,8 @@ theorem sum_propagation_mul_dyadic_decay_le {C q : ℝ}
     ∑ i ∈ range m, C ^ (m - i) * q ^ dyadicSlack m i ≤ C * q / (1 - C * q) := by
   calc
     _ ≤ ∑ i ∈ range m, (C * q) ^ (m - i) := by
-      refine sum_le_sum fun i hi => ?_
-      have hi' := mem_range.mp hi
-      have hrem : m - i ≤ dyadicSlack m i :=
-        (by omega : m - i ≤ m - (i + 1) + 1).trans Nat.lt_two_pow_self
+      refine sum_le_sum fun i _ => ?_
+      have hrem : m - i ≤ dyadicSlack m i := sub_le_dyadicSlack m i
       rw [mul_pow]
       exact mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one hq hq1 hrem)
         (pow_nonneg hC _)

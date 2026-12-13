@@ -42,7 +42,7 @@ scheme's own experiment, which draws the public input and then runs `lrExperimen
 * `Cslib.Crypto.MessagePair`, `Cslib.Crypto.MessagePair.select`,
   `Cslib.Crypto.MessagePair.equivProd`: a pair of challenge messages, the message selected by a
   bit, and the equivalence with `M × M`.
-* `Cslib.Crypto.encMessagePair`: the encoding of a message pair, laid out as `encPair encM encM`.
+* `Cslib.Crypto.encMessagePair`: the encoding of a message pair, laid out as `encProd encM encM`.
 * `Cslib.Crypto.lrExperiment`: the left-or-right experiment on a drawn public input.
 
 ## Main results
@@ -83,10 +83,10 @@ structure TwoStage.IsPPT {I₁ O₁ I₂ O σ : Type} (encI₁ : I₁ ↪ List B
     (encI₂ : I₂ ↪ List Bool) (encO : O ↪ List Bool) (encσ : σ ↪ List Bool)
     (A : ℕ → TwoStage I₁ O₁ I₂ O σ) : Prop where
   /-- The choice stage is uniform strict PPT on the parameter and the first input. -/
-  choose : IsPPTOn (encPair encUnary encI₁) (encPair encO₁ encσ) fun x => (A x.1).choose x.2
+  choose : IsPPTOn (encProd encUnary encI₁) (encProd encO₁ encσ) fun x => (A x.1).choose x.2
   /-- The guessing stage is uniform strict PPT on the parameter, the state and the second
   input. -/
-  guess : IsPPTOn (encPair encUnary (encPair encσ encI₂)) encO
+  guess : IsPPTOn (encProd encUnary (encProd encσ encI₂)) encO
     fun ⟨n, state, input⟩ => (A n).guess state input
 
 /-- A pair of challenge messages. -/
@@ -116,22 +116,22 @@ def equivProd : MessagePair M ≃ M × M where
 
 end MessagePair
 
-/-- The encoding of a message pair: the encoding `encPair encM encM` of `(msg₀, msg₁)`, that is
+/-- The encoding of a message pair: the encoding `encProd encM encM` of `(msg₀, msg₁)`, that is
 `msg₀` framed, then `msg₁`. The encoded words are those of the former tuple encoding. -/
 def encMessagePair {M : Type} (encM : M ↪ List Bool) : MessagePair M ↪ List Bool :=
-  encOfEquiv MessagePair.equivProd (encPair encM encM)
+  encOfEquiv MessagePair.equivProd (encProd encM encM)
 
 section Encoding
 
 variable {M γ : Type} {encM : M ↪ List Bool} {encIn : γ ↪ List Bool}
 
 @[simp] theorem encMessagePair_apply (pair : MessagePair M) :
-    encMessagePair encM pair = encPair encM encM (pair.msg₀, pair.msg₁) := rfl
+    encMessagePair encM pair = encProd encM encM (pair.msg₀, pair.msg₁) := rfl
 
 /-- The pair of components of a message pair is computed in polynomial time. -/
 private theorem encMessagePair_toProd_polyTime :
     ComputableInPolyTime (fun pair : MessagePair M => (pair.msg₀, pair.msg₁))
-      (encMessagePair encM) (encPair encM encM) :=
+      (encMessagePair encM) (encProd encM encM) :=
   .of_eq fun _ => rfl
 
 /-- The first message of a computed message pair is computed in polynomial time. -/

@@ -8,15 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -211,14 +206,14 @@ theorem rpReducibleWithError_compl_iff {s : α → ℝ} :
 open Classical in
 /-- **Seeded-function characterization of `RPReducible`** [Ilango, Section 2, p. 34:11][Ilango2020]:
 `X` is `RPReducible` to `Y` if and only if there are a polynomial `p` and a function
-`f : α × List Bool → β`, computable in polynomial time with respect to `encPair encA encBits` and
+`f : α × List Bool → β`, computable in polynomial time with respect to `encProd encA encBits` and
 `encB`, such that for every `a ∈ X.yes` and every random string `r` of length `p(|a|)` we have
 `f(a, r) ∈ Y.yes`, and for every `a ∈ X.no` at least two thirds of the random strings `r` of length
 `p(|a|)` satisfy `f(a, r) ∈ Y.no`. -/
 theorem rpReducible_iff_exists_seeded :
     RPReducible encA encB X Y ↔
       ∃ (p : Polynomial ℕ) (f : α × List Bool → β),
-        ComputableInPolyTime f (encPair encA encBits) encB ∧
+        ComputableInPolyTime f (encProd encA encBits) encB ∧
         (∀ a ∈ X.yes, ∀ r : Fin (p.eval (encA a).length) → Bool, f (a, List.ofFn r) ∈ Y.yes) ∧
         ∀ a ∈ X.no, 2 * 2 ^ p.eval (encA a).length ≤
           3 * (Finset.univ.filter fun r : Fin (p.eval (encA a).length) → Bool =>
@@ -371,8 +366,7 @@ theorem RPReducibleWithError.trans_polyTimeReducible {s : α → ℝ}
     RPReducibleWithError encA encC s X Z := by
   obtain ⟨R, hR, hyes, hno⟩ := hXY
   obtain ⟨g, hg, gyes, gno⟩ := hYZ
-  refine ⟨fun a => g <$> R a, hR.map_with (hg.comp (.snd encA encB)),
-    fun a ha c hc => ?_, fun a ha => ?_⟩
+  refine ⟨fun a => g <$> R a, by realize_ppt, fun a ha c hc => ?_, fun a ha => ?_⟩
   · supp_cases hc with ⟨b, hb, rfl⟩
     exact gyes (hyes a ha b hb)
   · simp only [ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
@@ -399,9 +393,8 @@ private def and2 (M : α → ProbComp Bool) (a : α) : ProbComp Bool :=
   M a >>= fun b₁ => (fun b₂ => b₁ && b₂) <$> M a
 
 private theorem isPPTOn_and2 {M : α → ProbComp Bool} (hM : IsPPTOn encA encBool M) :
-    IsPPTOn encA encBool (and2 M) :=
-  hM.bind_with ((hM.preprocess (.fst encA encBool)).map_with
-    (f := fun p b₂ => p.2 && b₂) (by fun_prop))
+    IsPPTOn encA encBool (and2 M) := by
+  realize_ppt [and2]
 
 private theorem probability_and2 (M : α → ProbComp Bool) (a : α) :
     Pr[and2 M a] = Pr[M a] * Pr[M a] := by

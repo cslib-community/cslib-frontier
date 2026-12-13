@@ -70,8 +70,8 @@ theorem Node.code_injective : Function.Injective Node.code := by
 
 /-- Encode nodes with two operation bits and binary wire indices, including invalid indices. -/
 def encNode : Node ↪ List Bool :=
-  ⟨fun node => encPair (encPair encBool encBool) (encPair encNat encNat) node.code,
-    (encPair (encPair encBool encBool) (encPair encNat encNat)).injective.comp
+  ⟨fun node => encProd (encProd encBool encBool) (encProd encNat encNat) node.code,
+    (encProd (encProd encBool encBool) (encProd encNat encNat)).injective.comp
       Node.code_injective⟩
 
 /-- A node is valid when each of its references exists in the preceding layer. -/

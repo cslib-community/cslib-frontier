@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Data.Finset.Basic
+public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.Forall2
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Data.List.GetD
 
 /-!
@@ -92,6 +94,21 @@ theorem exists_other_index_of_two_le_filter_contains {α : Type*} [DecidableEq �
   · exact ⟨k, hk, by omega, hpk⟩
   · exact ⟨j, hj, hji, hpj⟩
 
+/-- Partitioning a duplicate-free list by a finite subset gives the subset's cardinality
+on the inside and the difference of the cardinalities on the outside. -/
+theorem Nodup.length_filter_mem_finset {α : Type*} [DecidableEq α] {l : List α}
+    (hl : l.Nodup) {s : Finset α} (hs : s ⊆ l.toFinset) :
+    (l.filter (· ∈ s)).length = s.card ∧ (l.filter (· ∉ s)).length = l.length - s.card := by
+  have hin : (l.filter (· ∈ s)).length = s.card := by
+    rw [← toFinset_card_of_nodup (hl.filter _), toFinset_filter]
+    congr 1
+    ext x
+    simpa using fun h => mem_toFinset.mp (hs h)
+  refine ⟨hin, ?_⟩
+  have := length_eq_length_filter_add (l := l) fun x => decide (x ∈ s)
+  rw [show l.filter (· ∉ s) = l.filter fun x => !decide (x ∈ s) by congr 1]
+  omega
+
 /-- Filtering `C` by non-membership in `H` takes the set difference `C.toFinset \ H.toFinset`. -/
 theorem toFinset_filter_not_mem {α : Type*} [DecidableEq α] (C H : List α) :
     (C.filter fun l => !H.any (· == l)).toFinset = C.toFinset \ H.toFinset := by
@@ -121,6 +138,11 @@ theorem sum_map_filter {α M : Type*} [AddMonoid M] (l : List α) (p : α → Bo
   induction l with
   | nil => rfl
   | cons a l ih => cases hp : p a <;> simp [hp, ih]
+
+/-- Summing zero-or-one weights that indicate a predicate counts its occurrences. -/
+theorem sum_map_eq_countP {α : Type*} {l : List α} {f : α → ℕ} {p : α → Bool}
+    (h : ∀ x ∈ l, f x = if p x then 1 else 0) : (l.map f).sum = l.countP p := by
+  rw [countP_eq_length_filter, length_filter_eq_sum, map_congr_left h]
 
 /-- `List.any id` is monotone with respect to `List.Forall₂ (· ≤ ·)`. -/
 theorem any_id_le_of_forall₂ {u v : List Bool} (h : List.Forall₂ (· ≤ ·) u v) :

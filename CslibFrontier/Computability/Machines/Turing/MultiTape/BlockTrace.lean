@@ -6,8 +6,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # Native time-block traces
@@ -104,21 +103,6 @@ theorem runFrom_blockDuration (cfg : Cfg k Symbol State input) (horizon width in
 theorem blockDuration_eq_zero_of_le (horizon width index : ℕ)
     (h : horizon ≤ index * width) : blockDuration horizon width index = 0 := by
   simp [blockDuration, Nat.sub_eq_zero_of_le h]
-
-/-- The final configuration is included: in `duration` steps a head is within `duration`
-cells of its starting position. This holds for negative tape positions and halted prefixes. -/
-theorem workTapePos_runFrom_abs_sub_le (cfg : Cfg k Symbol State input)
-    (duration : ℕ) (tape : Fin k) :
-    |(tm.runFrom cfg duration).workTapePos tape - cfg.workTapePos tape| ≤ (duration : ℤ) := by
-  induction duration with
-  | zero => simp [runFrom]
-  | succ duration ih =>
-    rw [runFrom_succ]
-    have hs := abs_le.mp (MultiTapeNTM.Step.workTapePos_le
-      (step_iff.mpr rfl : tm.Step (tm.runFrom cfg duration) _) tape)
-    have hi := abs_le.mp ih
-    apply abs_le.mpr
-    constructor <;> push_cast <;> omega
 
 /-- A cell outside the closed radius-duration locality envelope is never visited and therefore
 retains its contents. In particular, blank cells do not silently become written zeroes. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Approximation.LaviSwamy
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
+import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
@@ -36,7 +37,7 @@ Concrete non-vacuous witnesses exercising:
 namespace CslibFrontierTests.MechanismApproximationNRTV
 
 open Finset Matrix
-open Cslib.GameTheory.Mechanism
+open Cslib.GameTheory.Mechanism Cslib.Probability
 
 private theorem fin2_cases (i : Fin 2) : i = 0 ∨ i = 1 := by
   fin_cases i
@@ -73,7 +74,7 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
     xStar ∈ trianglePolytope ∧
       ∃ p : PMF (Option (Fin 3)),
         (∑ ω, (p ω).toReal • triangleEmbed ω) = (1 / (3 / 2 : ℝ)) • xStar ∧
-        expectedVal p (fun ω => v ⬝ᵥ triangleEmbed ω) = (1 / (3 / 2 : ℝ)) * (v ⬝ᵥ xStar) := by
+        PMF.expect p (fun ω => v ⬝ᵥ triangleEmbed ω) = (1 / (3 / 2 : ℝ)) * (v ⬝ᵥ xStar) := by
   intro xStar
   have hx : xStar ∈ trianglePolytope := by
     refine ⟨fun _ => by norm_num [xStar], ?_, ?_, ?_⟩ <;> norm_num [xStar]
@@ -84,16 +85,16 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
   have hμ_sum : ∑ ω : Option (Fin 3), μ ω = 1 := by
     rw [Fintype.sum_option, Fin.sum_univ_three]
     norm_num [μ]
-  let p := pmfOfRealWeights μ hμ_nonneg hμ_sum
+  let p := Cslib.Probability.PMF.ofRealWeights (w := μ) ⟨hμ_nonneg, hμ_sum⟩
   have hdecomp : ∑ ω : Option (Fin 3), (p ω).toReal • triangleEmbed ω =
       (1 / (3 / 2 : ℝ)) • xStar := by
     funext k
-    simp only [p, pmfOfRealWeights_toReal, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-      Fintype.sum_option, Fin.sum_univ_three]
+    simp only [p, Cslib.Probability.PMF.ofRealWeights_toReal, Finset.sum_apply, Pi.smul_apply,
+      smul_eq_mul, Fintype.sum_option, Fin.sum_univ_three]
     rcases fin3_cases k with rfl | rfl | rfl <;>
       simp [μ, triangleEmbed, xStar] <;> norm_num
   refine ⟨hx, p, hdecomp, ?_⟩
-  rw [expectedVal_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
+  rw [expect_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
 
 /-- The triangle polytope satisfies `VerifiesIntegralityGap trianglePolytope triangleEmbed (3/2)`
 and yields a non-vacuous instance of `exists_laviSwamyExPost_of_isCompact`. -/

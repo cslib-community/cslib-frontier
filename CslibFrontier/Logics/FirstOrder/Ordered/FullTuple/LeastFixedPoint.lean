@@ -53,17 +53,17 @@ variable {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
 
 /-- The sentence pullback preserves truth on the canonical lexicographically ranked universe. -/
 theorem realize_onLFPSentence (hk : 0 < k) (φ : LFP.Formula (language L') [] Empty) :
-    (I.onLFPSentence φ).Realize (M := Fin n) Operator.RelEnv.empty Empty.elim ↔
+    (I.onLFPSentence φ).Realize (M := Fin n) ScopedEnv.empty Empty.elim ↔
       letI := I.inputStructure (n := n)
       letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-      φ.Realize (M := Fin (n ^ k)) Operator.RelEnv.empty Empty.elim := by
+      φ.Realize (M := Fin (n ^ k)) ScopedEnv.empty Empty.elim := by
   let := I.inputStructure (n := n)
   let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
   simp only [onLFPSentence, LFP.Formula.Realize, onLFPFormula,
     Operator.Formula.realize_relabel]
   convert LFP.Tuple.realize_onFormula I.onFormula lexEquiv
     (fun ψ v => I.realize_onFormula hk ψ (fun a i => v (a, i))) φ.val
-    Operator.RelEnv.empty Operator.RelEnv.empty (fun {_} r => nomatch r)
+    ScopedEnv.empty ScopedEnv.empty (fun {_} r => nomatch r)
     (Empty.elim ∘ Prod.fst) using 2
 
 end Cslib.Logic.FO.Ordered.FullTupleInterpretation

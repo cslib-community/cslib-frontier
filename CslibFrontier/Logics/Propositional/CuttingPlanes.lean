@@ -223,6 +223,15 @@ theorem Holds.nsmul {σ : V → Bool} {I : Ineq V} (c : ℕ) (h : I.Holds σ) : 
 @[simp] theorem coeff_leOne (v : V) : (leOne v).coeff = Finsupp.single v (-1) := rfl
 @[simp] theorem bound_leOne (v : V) : (leOne v).bound = -1 := rfl
 
+@[simp] theorem lhs_contra (σ : V → Bool) : (contra : Ineq V).lhs σ = 0 := by
+  simp [contra, lhs]
+
+@[simp] theorem lhs_nonneg (σ : V → Bool) (v : V) : (nonneg v).lhs σ = (σ v).toInt := by
+  simp [nonneg, lhs]
+
+@[simp] theorem lhs_leOne (σ : V → Bool) (v : V) : (leOne v).lhs σ = -(σ v).toInt := by
+  simp [leOne, lhs]
+
 /-- No assignment satisfies `0 ≥ 1`. -/
 theorem not_holds_contra (σ : V → Bool) : ¬ (contra : Ineq V).Holds σ := by
   simp [Holds, lhs]
@@ -271,8 +280,11 @@ theorem Holds.div {σ : V → Bool} {I : Ineq V} {c : ℕ}
 
 /-- Recognizing a rounded division: `I.div c = J` when the coefficients of `I` are `c` times those
 of `J` and `⌈b_I / c⌉ = b_J`. -/
-theorem div_eq_of {I J : Ineq V} {c : ℕ} (hc : 0 < c) (hcoeff : I.coeff = (c : ℤ) • J.coeff)
+theorem div_eq_of {I J : Ineq V} {c : ℕ} (hcoeff : I.coeff = (c : ℤ) • J.coeff)
     (hlo : c * (J.bound - 1) < I.bound) (hhi : I.bound ≤ c * J.bound) : I.div c = J := by
+  have hc : 0 < c := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.cast_zero, zero_mul] at hlo hhi
+    omega
   have hc' : (0 : ℤ) < c := by exact_mod_cast hc
   ext v
   · rw [coeff_div, hcoeff, Finsupp.smul_apply, smul_eq_mul, Int.mul_ediv_cancel_left _ hc'.ne']

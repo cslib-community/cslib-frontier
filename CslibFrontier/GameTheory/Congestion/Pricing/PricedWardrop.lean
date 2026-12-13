@@ -11,10 +11,13 @@ public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Analysis.Calculus.Deriv.Add
+import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Order.Compact
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -197,8 +200,11 @@ theorem isFeasiblePricedFlow_update_add [DecidableEq Link] {d : ℝ} {x : Link �
     IsFeasiblePricedFlow d (Function.update x j (x j + t)) := by
   refine ⟨fun k => ?_, (sum_update_add_eq x j t).trans_le htd⟩
   by_cases hkj : k = j
-  · subst hkj; simp only [Function.update_self]; linarith [hx.1 k]
-  · simp only [Function.update_of_ne hkj]; exact hx.1 k
+  · subst hkj
+    simp only [Function.update_self]
+    linarith [hx.1 k]
+  · simp only [Function.update_of_ne hkj]
+    exact hx.1 k
 
 /-- Splitting a filtered sum at `i` when `f` and `g` agree on all other elements satisfying
 `own`. -/
@@ -224,7 +230,9 @@ theorem sum_flowShift_eq [DecidableEq Link] {i : Link} {S : Finset Link} (hi : i
   have h1 : ∀ k, flowShift i S step x k =
       x k + (if k = i then -∑ q ∈ S, step q else if k ∈ S then step k else 0) := fun k => by
     by_cases hki : k = i
-    · subst hki; simp only [flowShift, ↓reduceIte]; ring
+    · subst hki
+      simp only [flowShift, ↓reduceIte]
+      ring
     · by_cases hkS : k ∈ S <;> simp [flowShift, hki, hkS]
   have hzero : ∑ k : Link, (if k = i then -∑ q ∈ S, step q else if k ∈ S then step k else 0) =
       0 := by
@@ -396,6 +404,20 @@ theorem IsPricedWardrop.eq_of_strictMonoOn {d R : ℝ} {latency : Link → ℝ �
   have h4 : latency j (y j) < latency j (x j) := hmono j (hy.1.1 j) (hx.1.1 j) hj
   linarith
 
+/-- If link `i₀` has zero latency at unit flow and all link latencies are nonnegative on `[0, ∞)`,
+then routing the entire unit demand on `i₀` is a social optimum for `d = 1`, `R = 1` with social
+surplus `1`. -/
+theorem isSocialOptimum_unit_zero [DecidableEq Link] {latency : Link → ℝ → ℝ} (i₀ : Link)
+    (hzero : latency i₀ 1 = 0) (hnn : ∀ i u, 0 ≤ u → 0 ≤ latency i u) :
+    IsSocialOptimum 1 1 latency (fun i => if i = i₀ then 1 else 0) ∧
+      socialSurplus 1 latency (fun i => if i = i₀ then 1 else 0) = 1 := by
+  have hval : socialSurplus 1 latency (fun i => if i = i₀ then 1 else 0) = 1 := by
+    simp [socialSurplus, hzero]
+  refine ⟨⟨⟨fun i => by by_cases hi : i = i₀ <;> simp [hi], by simp⟩, fun y hy => ?_⟩, hval⟩
+  rw [hval]
+  exact (Finset.sum_le_sum fun i _ => by
+    nlinarith [hnn i (y i) (hy.1 i), hy.1 i]).trans hy.2
+
 end BasicProperties
 
 namespace SmoothConvexLatencies
@@ -469,6 +491,18 @@ theorem term_surplus_le_add_marginal (h : SmoothConvexLatencies latency latencyD
   have hsq : 0 ≤ latencyDeriv i x * (y - x) ^ 2 := mul_nonneg hd (sq_nonneg _)
   nlinarith
 
+/-- Nonnegative linear latencies `fun i u => a i * u` satisfy `SmoothConvexLatencies` with
+constant derivatives `fun i _ => a i`. -/
+theorem linear {a : Link → ℝ} (ha : ∀ i, 0 ≤ a i) :
+    SmoothConvexLatencies (fun i u => a i * u) (fun i _ => a i) where
+  zero_at_zero i := mul_zero (a i)
+  monotoneOn i _ _ _ _ hab := mul_le_mul_of_nonneg_left hab (ha i)
+  convexOn i :=
+    ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ _ => by
+      simp only [smul_eq_mul]
+      linarith⟩
+  hasDerivAt i x _ := by simpa only [mul_one] using (hasDerivAt_id' x).const_mul (a i)
+
 end SmoothConvexLatencies
 
 section ExistenceAndPigou
@@ -477,20 +511,8 @@ variable {Link : Type*} [Fintype Link]
 
 /-- The set `{x : Link → ℝ | IsFeasiblePricedFlow d x}` of feasible priced flows is compact. -/
 theorem isCompact_feasiblePricedFlows {d : ℝ} :
-    IsCompact {x : Link → ℝ | IsFeasiblePricedFlow d x} := by
-  classical
-  by_cases hd : 0 ≤ d
-  · have hsub : {x : Link → ℝ | IsFeasiblePricedFlow d x} ⊆
-        Set.pi Set.univ fun _ => Set.Icc 0 d := fun x hx i _ =>
-      ⟨hx.1 i, (Finset.single_le_sum (fun j _ => hx.1 j) (Finset.mem_univ i)).trans hx.2⟩
-    have hclosed : IsClosed {x : Link → ℝ | IsFeasiblePricedFlow d x} :=
-      (isClosed_Ici (a := (0 : Link → ℝ))).inter
-        (isClosed_le (continuous_finsetSum Finset.univ fun i _ => continuous_apply i)
-          continuous_const)
-    exact (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hclosed hsub
-  · rw [Set.eq_empty_of_forall_notMem (s := {x : Link → ℝ | IsFeasiblePricedFlow d x})
-      fun x hx => hd ((Finset.sum_nonneg fun i _ => hx.1 i).trans hx.2)]
-    exact isCompact_empty
+    IsCompact {x : Link → ℝ | IsFeasiblePricedFlow d x} :=
+  isCompact_nonneg_sum_le d
 
 /-- A one-sided derivative inequality along `t ∈ (0, δ)` implies `0 ≤ g'`. -/
 theorem nonneg_of_hasDerivAt_of_forall_pos {g : ℝ → ℝ} {g' δ : ℝ} (hδ : 0 < δ)
@@ -506,82 +528,81 @@ theorem nonneg_of_hasDerivAt_of_forall_pos {g : ℝ → ℝ} {g' δ : ℝ} (hδ 
   rw [slope_def_field, sub_zero]
   exact div_nonneg (sub_nonneg.mpr (hle t ht2 ht1)) ht2.le
 
+/-- First-order necessary conditions for minimizing a differentiable objective `F : (Link → ℝ) → ℝ`
+with directional derivative `∑ k, g k * v k` over elastic feasible priced flows
+`IsFeasiblePricedFlow d`. -/
+theorem firstOrder_of_isMinOn_feasiblePricedFlow_of_hasDerivAt {d : ℝ} {F : (Link → ℝ) → ℝ}
+    {g x : Link → ℝ} (hx : IsFeasiblePricedFlow d x)
+    (hmin : ∀ y, IsFeasiblePricedFlow d y → F x ≤ F y)
+    (hd : ∀ v : Link → ℝ, HasDerivAt (fun t : ℝ => F (x + t • v)) (∑ k, g k * v k) 0) :
+    (∀ i j, 0 < x i → g i ≤ g j) ∧
+      (∀ i, 0 < x i → g i ≤ 0) ∧
+      (∑ k, x k < d → ∀ j, 0 ≤ g j) := by
+  classical
+  have hpert {i j : Link} {a b δ : ℝ} (hδ : 0 < δ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hi : δ * b ≤ x i)
+      (hsum : (∑ k, x k) + δ * (a - b) ≤ d) : 0 ≤ a * g j - b * g i := by
+    let v : Link → ℝ := a • Pi.single j 1 - b • Pi.single i 1
+    have h0 := nonneg_of_hasDerivAt_of_forall_pos hδ (hd v) fun t ht0 htδ => by
+      simpa only [zero_smul, add_zero] using hmin (x + t • v)
+        ⟨fun k => by
+          have hxk := hx.1 k
+          simp only [v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
+          split_ifs <;> subst_vars <;> nlinarith,
+        by
+          simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+          rw [Finset.sum_add_distrib, ← Finset.mul_sum,
+            show ∑ k, v k = a - b by simp [v, Finset.sum_sub_distrib, ← Finset.mul_sum]]
+          nlinarith [hx.2]⟩
+    have hdot : ∑ k, g k * v k = a * g j - b * g i := by
+      simp [v, mul_sub, Finset.sum_sub_distrib, Pi.single_apply, mul_comm]
+    linarith
+  refine ⟨fun i j hi => ?_, fun i hi => ?_, fun hlt j => ?_⟩
+  · linarith [hpert (i := i) (j := j) (a := 1) (b := 1) hi zero_le_one zero_le_one (by linarith)
+      (by linarith [hx.2])]
+  · linarith [hpert (i := i) (j := i) (a := 0) (b := 1) hi le_rfl zero_le_one (by linarith)
+      (by linarith [hx.2])]
+  · linarith [hpert (i := j) (j := j) (a := 1) (b := 0) (sub_pos.mpr hlt) zero_le_one le_rfl
+      (by linarith [hx.1 j]) (by linarith)]
+
+/-- First-order necessary conditions for minimizing a separable differentiable objective
+`∑ k, f k (y k)` over elastic feasible priced flows `IsFeasiblePricedFlow d`. -/
+private theorem firstOrder_of_isMinOn_feasiblePricedFlow {d : ℝ} {f : Link → ℝ → ℝ}
+    {f' x : Link → ℝ} (hx : IsFeasiblePricedFlow d x)
+    (hmin : ∀ y, IsFeasiblePricedFlow d y → ∑ k, f k (x k) ≤ ∑ k, f k (y k))
+    (hd : ∀ k, HasDerivAt (f k) (f' k) (x k)) :
+    (∀ i j, 0 < x i → f' i ≤ f' j) ∧
+      (∀ i, 0 < x i → f' i ≤ 0) ∧
+      (∑ k, x k < d → ∀ j, 0 ≤ f' j) :=
+  firstOrder_of_isMinOn_feasiblePricedFlow_of_hasDerivAt (F := fun y => ∑ k, f k (y k)) hx hmin
+    fun v => HasDerivAt.fun_sum fun k _ => by
+      simpa only [zero_mul, add_zero, one_mul, Function.comp_def, Pi.add_apply, Pi.smul_apply,
+        smul_eq_mul] using
+        (by simpa using hd k : HasDerivAt (f k) (f' k) (x k + 0 * v k)).comp 0
+          (((hasDerivAt_id' (0 : ℝ)).mul_const (v k)).const_add (x k))
+
 /-- **Existence of a priced Wardrop equilibrium** via Beckmann's convex potential: for any `0 ≤ d`,
 reservation utility `R`, price vector `p`, and latencies continuous on `[0, ∞)`, there exists a
 priced Wardrop equilibrium `x`. -/
 theorem exists_isPricedWardrop {d R : ℝ} {latency : Link → ℝ → ℝ}
     (hl : ∀ i, ContinuousOn (latency i) (Set.Ici 0)) (hd : 0 ≤ d) (p : Link → ℝ) :
     ∃ x, IsPricedWardrop d R latency p x := by
-  classical
-  let extLat : Link → ℝ → ℝ := fun i u => latency i (max 0 u)
-  have hextCont : ∀ i, Continuous (extLat i) := fun i =>
-    (hl i).comp_continuous (continuous_const.max continuous_id) fun u => le_max_left 0 u
   let potTerm : Link → ℝ → ℝ := fun i u =>
-    (∫ t in (0 : ℝ)..u, extLat i t) + (p i - R) * u
-  have hpotDeriv : ∀ i u, HasDerivAt (potTerm i) (extLat i u + (p i - R)) u := fun i u => by
-    have hint : HasDerivAt (fun w => ∫ t in (0 : ℝ)..w, extLat i t) (extLat i u) u :=
-      intervalIntegral.integral_hasDerivAt_right ((hextCont i).intervalIntegrable _ _)
-        (hextCont i).aestronglyMeasurable.stronglyMeasurableAtFilter (hextCont i).continuousAt
-    have hlin : HasDerivAt (fun w => (p i - R) * w) (p i - R) u := by
-      simpa only [mul_one] using (hasDerivAt_id' u).const_mul (p i - R)
-    exact hint.add hlin
-  have hpotTermCont : ∀ i, Continuous (potTerm i) := fun i =>
-    continuous_iff_continuousAt.mpr fun u => (hpotDeriv i u).continuousAt
-  let pot : (Link → ℝ) → ℝ := fun x => ∑ i, potTerm i (x i)
-  have hpotCont : Continuous pot :=
-    continuous_finsetSum Finset.univ fun i _ => (hpotTermCont i).comp (continuous_apply i)
-  have hne : ({x : Link → ℝ | IsFeasiblePricedFlow d x}).Nonempty :=
-    ⟨0, fun _ => le_rfl, by simp [hd]⟩
+    (∫ t in (0 : ℝ)..u, latency i (max 0 t)) + (p i - R) * u
+  have hpotDeriv : ∀ i u, HasDerivAt (potTerm i) (latency i (max 0 u) + (p i - R)) u :=
+    fun i u => (MeasureTheory.hasDerivAt_integral_comp_max_zero (hl i) u).add
+      (by simpa only [mul_one] using (hasDerivAt_id' u).const_mul (p i - R))
+  have hpotCont : Continuous (fun x : Link → ℝ => ∑ i, potTerm i (x i)) :=
+    continuous_finsetSum Finset.univ fun i _ =>
+      (continuous_iff_continuousAt.mpr fun u => (hpotDeriv i u).continuousAt).comp
+        (continuous_apply i)
   obtain ⟨x, hxFeas, hxMin⟩ :=
-    isCompact_feasiblePricedFlows.exists_isMinOn hne hpotCont.continuousOn
-  have hext : ∀ k, extLat k (x k) = latency k (x k) := fun k => by
-    simp only [extLat, max_eq_right (hxFeas.1 k)]
-  have hsub : ∀ k, HasDerivAt (fun t => potTerm k (x k - t)) (-(latency k (x k) + (p k - R))) 0 :=
-    fun k => by simpa only [sub_zero, hext, mul_neg, mul_one, Function.comp_def] using
-      (hpotDeriv k (x k - 0)).comp 0 ((hasDerivAt_id' (0 : ℝ)).const_sub (x k))
-  have hadd : ∀ k, HasDerivAt (fun t => potTerm k (x k + t)) (latency k (x k) + (p k - R)) 0 :=
-    fun k => by simpa only [add_zero, hext, mul_one, Function.comp_def] using
-      (hpotDeriv k (x k + 0)).comp 0 ((hasDerivAt_id' (0 : ℝ)).const_add (x k))
-  refine ⟨x, hxFeas, ?_, ?_, ?_⟩
-  · intro i j hi
-    by_cases hij : i = j
-    · subst hij; exact le_rfl
-    have hcurve : HasDerivAt (fun t => pot (Function.update (Function.update x i (x i - t)) j
-        (x j + t))) ((latency j (x j) + p j) - (latency i (x i) + p i)) 0 := by
-      simp only [pot, Finset.sum_apply_update_of_mem (Finset.mem_univ j) potTerm,
-        Finset.sum_apply_update_of_mem (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) potTerm x]
-      convert (hadd j).add ((hsub i).add_const
-        (∑ k ∈ (Finset.univ.erase j).erase i, potTerm k (x k))) using 1
-      ring
-    have hnonneg := nonneg_of_hasDerivAt_of_forall_pos hi hcurve fun t ht0 hti => by
-      simp only [sub_zero, add_zero, Function.update_eq_self]
-      exact hxMin ⟨fun k => nonneg_update_sub_add hxFeas.1 ht0.le hti.le k,
-        (Fintype.sum_update_sub_add_eq x hij t).trans_le hxFeas.2⟩
-    linarith
-  · intro i hi
-    have hcurve : HasDerivAt (fun t => pot (Function.update x i (x i - t)))
-        (-(latency i (x i) + (p i - R))) 0 := by
-      simp only [pot, Finset.sum_apply_update_of_mem (Finset.mem_univ i) potTerm x]
-      exact (hsub i).add_const _
-    have hnonneg := nonneg_of_hasDerivAt_of_forall_pos hi hcurve fun t ht0 hti => by
-      simp only [sub_zero, Function.update_eq_self]
-      have hsum := sum_update_add_eq x i (-t)
-      simp only [← sub_eq_add_neg] at hsum
-      exact hxMin ⟨fun k => by
-        simp only [Function.update_apply]; split_ifs <;> linarith [hxFeas.1 k],
-        by linarith [hxFeas.2]⟩
-    linarith
-  · rintro ⟨j, hj⟩
-    by_contra hne_d
-    have hcurve : HasDerivAt (fun t => pot (Function.update x j (x j + t)))
-        (latency j (x j) + (p j - R)) 0 := by
-      simp only [pot, Finset.sum_apply_update_of_mem (Finset.mem_univ j) potTerm x]
-      exact (hadd j).add_const _
-    have hnonneg := nonneg_of_hasDerivAt_of_forall_pos
-      (sub_pos.mpr (lt_of_le_of_ne hxFeas.2 hne_d)) hcurve fun t ht0 htd => by
-        simp only [add_zero, Function.update_eq_self]
-        exact hxMin (isFeasiblePricedFlow_update_add hxFeas ht0.le (by linarith))
-    linarith
+    (isCompact_feasiblePricedFlows (d := d)).exists_isMinOn ⟨0, fun _ => le_rfl, by simp [hd]⟩
+      hpotCont.continuousOn
+  obtain ⟨h1, h2, h3⟩ := firstOrder_of_isMinOn_feasiblePricedFlow hxFeas (fun y hy => hxMin hy)
+    (f' := fun k => latency k (x k) + (p k - R))
+    fun k => by simpa only [max_eq_right (hxFeas.1 k)] using hpotDeriv k (x k)
+  exact ⟨x, hxFeas, fun i j hi => by linarith [h1 i j hi], fun i hi => by linarith [h2 i hi],
+    fun ⟨j, hj⟩ => hxFeas.2.eq_of_not_lt fun hlt => by linarith [h3 hlt j]⟩
 
 /-- **Existence of a social optimum** for continuous latency functions on `[0, ∞)` and `0 ≤ d`. -/
 theorem exists_isSocialOptimum {d R : ℝ} {latency : Link → ℝ → ℝ}
@@ -624,82 +645,26 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
         ∃ μ : ℝ, 0 ≤ μ ∧ μ * (d - ∑ i, xS i) = 0 ∧
           (∀ i, R - latency i (xS i) - xS i * latencyDeriv i (xS i) ≤ μ) ∧
           (∀ i, 0 < xS i → R - latency i (xS i) - xS i * latencyDeriv i (xS i) = μ) := by
-  classical
   constructor
   · intro hopt
     refine ⟨hopt.1, ?_⟩
-    have hS {s : Finset Link} {k : Link} (hk : k ∈ s) (y : Link → ℝ) (v : ℝ) :=
-      Finset.sum_apply_update_of_mem hk (fun m u => (R - latency m u) * u) y v
-    have hsub : ∀ k, HasDerivAt (fun t => (R - latency k (xS k - t)) * (xS k - t))
-        (-(R - latency k (xS k) - xS k * latencyDeriv k (xS k))) 0 := fun k => by
-      simpa only [sub_zero, mul_neg, mul_one, Function.comp_def] using
-        (hasDerivAt_surplusTerm h R k (u := xS k - 0) (by simpa using hopt.1.1 k)).comp 0
-          ((hasDerivAt_id' (0 : ℝ)).const_sub (xS k))
-    have hadd : ∀ k, HasDerivAt (fun t => (R - latency k (xS k + t)) * (xS k + t))
-        (R - latency k (xS k) - xS k * latencyDeriv k (xS k)) 0 := fun k => by
-      simpa only [add_zero, mul_one, Function.comp_def] using
-        (hasDerivAt_surplusTerm h R k (u := xS k + 0) (by simpa using hopt.1.1 k)).comp 0
-          ((hasDerivAt_id' (0 : ℝ)).const_add (xS k))
-    have hswap : ∀ i j, 0 < xS i →
-        R - latency j (xS j) - xS j * latencyDeriv j (xS j) ≤
-          R - latency i (xS i) - xS i * latencyDeriv i (xS i) := by
-      intro i j hi
-      by_cases hij : i = j
-      · subst hij; exact le_rfl
-      let g : ℝ → ℝ := fun t =>
-        -socialSurplus R latency (Function.update (Function.update xS i (xS i - t)) j (xS j + t))
-      have hg_deriv : HasDerivAt g
-          ((R - latency i (xS i) - xS i * latencyDeriv i (xS i)) -
-            (R - latency j (xS j) - xS j * latencyDeriv j (xS j))) 0 := by
-        simp only [g, socialSurplus, hS (Finset.mem_univ j),
-          hS (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) xS]
-        convert ((hadd j).add ((hsub i).add_const
-          (∑ k ∈ (Finset.univ.erase j).erase i, (R - latency k (xS k)) * xS k))).neg using 1
-        ring
-      have h0 := nonneg_of_hasDerivAt_of_forall_pos hi hg_deriv fun t ht0 hti => by
-        simp only [g, sub_zero, add_zero, Function.update_eq_self, neg_le_neg_iff]
-        exact hopt.2 _ ⟨fun k => nonneg_update_sub_add hopt.1.1 ht0.le hti.le k,
-          (Fintype.sum_update_sub_add_eq xS hij t).trans_le hopt.1.2⟩
-      linarith
-    have hdec : ∀ i, 0 < xS i → 0 ≤ R - latency i (xS i) - xS i * latencyDeriv i (xS i) := by
-      intro i hi
-      let g : ℝ → ℝ := fun t => -socialSurplus R latency (Function.update xS i (xS i - t))
-      have hg_deriv : HasDerivAt g (R - latency i (xS i) - xS i * latencyDeriv i (xS i)) 0 := by
-        simp only [g, socialSurplus, hS (Finset.mem_univ i) xS]
-        convert ((hsub i).add_const
-          (∑ k ∈ Finset.univ.erase i, (R - latency k (xS k)) * xS k)).neg using 1
-        ring
-      refine nonneg_of_hasDerivAt_of_forall_pos hi hg_deriv fun t ht0 hti => ?_
-      simp only [g, sub_zero, Function.update_eq_self, neg_le_neg_iff]
-      have hsum := sum_update_add_eq xS i (-t)
-      simp only [← sub_eq_add_neg] at hsum
-      exact hopt.2 _ ⟨fun k => by
-        simp only [Function.update_apply]; split_ifs <;> linarith [hopt.1.1 k],
-        by linarith [hopt.1.2]⟩
-    have hinc : ∑ k, xS k < d → ∀ j,
-        R - latency j (xS j) - xS j * latencyDeriv j (xS j) ≤ 0 := by
-      intro hlt j
-      let g : ℝ → ℝ := fun t => -socialSurplus R latency (Function.update xS j (xS j + t))
-      have hg_deriv : HasDerivAt g
-          (-(R - latency j (xS j) - xS j * latencyDeriv j (xS j))) 0 := by
-        simp only [g, socialSurplus, hS (Finset.mem_univ j) xS]
-        exact ((hadd j).add_const (∑ k ∈ Finset.univ.erase j, (R - latency k (xS k)) * xS k)).neg
-      have h0 := nonneg_of_hasDerivAt_of_forall_pos (sub_pos.mpr hlt) hg_deriv fun t ht0 htd => by
-        simp only [g, add_zero, Function.update_eq_self, neg_le_neg_iff]
-        exact hopt.2 _ (isFeasiblePricedFlow_update_add hopt.1 ht0.le (by linarith))
-      linarith
+    obtain ⟨hswap, hdec, hinc⟩ := firstOrder_of_isMinOn_feasiblePricedFlow hopt.1
+      (f := fun k u => -((R - latency k u) * u))
+      (fun y hy => by simpa [socialSurplus] using neg_le_neg (hopt.2 y hy))
+      fun k => (hasDerivAt_surplusTerm h R k (hopt.1.1 k)).neg
     rcases hopt.1.2.lt_or_eq with hlt | hsum_eq
-    · refine ⟨0, le_rfl, by ring, hinc hlt, fun i hi => le_antisymm (hinc hlt i) (hdec i hi)⟩
-    · by_cases hpos : ∃ i₀, 0 < xS i₀
-      · obtain ⟨i₀, hi₀⟩ := hpos
-        refine ⟨R - latency i₀ (xS i₀) - xS i₀ * latencyDeriv i₀ (xS i₀), hdec i₀ hi₀,
-          by simp [hsum_eq], fun j => hswap i₀ j hi₀, fun i hi =>
-          le_antisymm (hswap i₀ i hi₀) (hswap i i₀ hi)⟩
-      · push Not at hpos
-        have hx0 : ∀ i, xS i = 0 := fun i => le_antisymm (hpos i) (hopt.1.1 i)
-        refine ⟨max 0 R, le_max_left 0 R, by simp [hsum_eq], fun i => ?_, fun i hi => ?_⟩
-        · simp [hx0 i, h.zero_at_zero i, le_max_right 0 R]
-        · linarith [hx0 i]
+    · refine ⟨0, le_rfl, by ring, fun j => by linarith [hinc hlt j],
+        fun i hi => by linarith [hinc hlt i, hdec i hi]⟩
+    · rcases em (∃ i₀, 0 < xS i₀) with ⟨i₀, hi₀⟩ | hpos
+      · refine ⟨R - latency i₀ (xS i₀) - xS i₀ * latencyDeriv i₀ (xS i₀),
+          by linarith [hdec i₀ hi₀], by simp [hsum_eq],
+          fun j => by linarith [hswap i₀ j hi₀],
+          fun i hi => by linarith [hswap i₀ i hi₀, hswap i i₀ hi]⟩
+      · have hx0 (i : Link) : xS i = 0 :=
+          le_antisymm (not_lt.mp fun hi => hpos ⟨i, hi⟩) (hopt.1.1 i)
+        refine ⟨max 0 R, le_max_left _ _, by simp [hsum_eq],
+          fun i => by simp [hx0 i, h.zero_at_zero i],
+          fun i hi => absurd hi (by linarith [hx0 i])⟩
   · rintro ⟨hfeas, μ, hμ0, hcomp, hle, heq⟩
     refine ⟨hfeas, fun y hy => ?_⟩
     have hsum_term : socialSurplus R latency y ≤
@@ -709,16 +674,11 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
       exact Finset.sum_le_sum fun i _ => h.term_surplus_le_add_marginal R i (hfeas.1 i) (hy.1 i)
     have hsum_μ : ∑ i, (R - latency i (xS i) - xS i * latencyDeriv i (xS i)) * (y i - xS i) ≤
         μ * ((∑ i, y i) - ∑ i, xS i) := by
-      have hrhs : μ * ((∑ i, y i) - ∑ i, xS i) = ∑ i, μ * (y i - xS i) := by
-        rw [← Finset.mul_sum]
-        simp [Finset.sum_sub_distrib]
-      rw [hrhs]
+      rw [← Finset.sum_sub_distrib, Finset.mul_sum]
       refine Finset.sum_le_sum fun i _ => ?_
       rcases (hfeas.1 i).eq_or_lt with hxi | hxi
-      · have hxi0 : xS i = 0 := hxi.symm
-        have hle_i : R - latency i 0 - 0 * latencyDeriv i 0 ≤ μ := hxi0 ▸ hle i
-        rw [hxi0, sub_zero]
-        exact mul_le_mul_of_nonneg_right hle_i (hy.1 i)
+      · rw [← hxi, sub_zero]
+        exact mul_le_mul_of_nonneg_right (hxi ▸ hle i) (hy.1 i)
       · rw [heq i hxi]
     linarith [mul_nonpos_of_nonneg_of_nonpos hμ0 (sub_nonpos.mpr hy.2)]
 
@@ -732,8 +692,10 @@ theorem SmoothConvexLatencies.isPricedWardrop_pigovianPrice {d R : ℝ}
     IsPricedWardrop d R latency (pigovianPrice latencyDeriv xS) xS := by
   obtain ⟨hfeas, μ, hμ0, hcomp, hle, heq⟩ := h.isSocialOptimum_iff_kkt.mp hopt
   refine ⟨hfeas, fun i j hi => ?_, fun i hi => ?_, fun ⟨j, hj⟩ => ?_⟩
-  · simp only [pigovianPrice]; linarith [heq i hi, hle j]
-  · simp only [pigovianPrice]; linarith [heq i hi]
+  · simp only [pigovianPrice]
+    linarith [heq i hi, hle j]
+  · simp only [pigovianPrice]
+    linarith [heq i hi]
   · simp only [pigovianPrice] at hj
     have hμ_pos : 0 < μ := by linarith [hle j]
     linarith [(mul_eq_zero.mp hcomp).resolve_left hμ_pos.ne']
@@ -756,8 +718,7 @@ theorem IsMonopolyEquilibrium.price_eq_sub_latency {d R : ℝ} {latency : Link �
   obtain ⟨hp, hw, hmax⟩ := hme
   have hle : latency i (x i) + p i ≤ R := hw.2.2.1 i hi
   by_contra hne
-  have hlt : latency i (x i) + p i < R := lt_of_le_of_ne hle (by
-    intro heq; apply hne; linarith)
+  have hlt : latency i (x i) + p i < R := lt_of_le_of_ne hle fun heq => hne (by linarith)
   let p' : Link → ℝ := fun k => if 0 < x k then R - latency k (x k) else max (p k) R
   have hp'0 : ∀ k, 0 ≤ p' k := by
     intro k
@@ -872,18 +833,23 @@ theorem exists_isMonopolyEquilibrium_iff_isSocialOptimum {d R : ℝ} {latency : 
       have hyFeas : IsFeasiblePricedFlow d y := by
         refine ⟨fun k => ?_, ?_⟩
         · by_cases hki : k = i
-          · subst hki; simp [y]
+          · subst hki
+            simp [y]
           · simp [y, hki, hopt.1.1 k]
         · refine (Finset.sum_le_sum fun k _ => ?_).trans hopt.1.2
           by_cases hki : k = i
-          · subst hki; simp [y, hi.le]
+          · subst hki
+            simp [y, hi.le]
           · simp [y, hki]
       have hstrict : socialSurplus R latency x < socialSurplus R latency y := by
         refine Finset.sum_lt_sum (fun k _ => ?_) ⟨i, Finset.mem_univ i, ?_⟩
         · by_cases hki : k = i
-          · subst hki; simp [y]; nlinarith
+          · subst hki
+            simp [y]
+            nlinarith
           · simp [y, hki]
-        · simp [y]; nlinarith
+        · simp [y]
+          nlinarith
       linarith [hopt.2 y hyFeas]
     let p : Link → ℝ := fun i => R - latency i (x i)
     have hp0 : ∀ i, 0 ≤ p i := by
@@ -905,34 +871,44 @@ end MonopolyEfficiency
 
 section MarkupPerturbation
 
+open Filter Topology
+
+/-- Inverse-step lemma on `[0, r]`: if `g` is monotone and continuous on `[0, r]` with `g 0 = 0`,
+`0 < r`, and `0 < μ ≤ g r`, then there exists `t ∈ (0, r]` with `g t = μ`; moreover `t < ε`
+whenever `0 < ε ≤ r` and `μ < g ε`. -/
+theorem exists_pos_step_eq_of_monotoneOn {g : ℝ → ℝ} {r μ : ℝ}
+    (hr : 0 < r) (hμ0 : 0 < μ) (hmono : MonotoneOn g (Set.Icc 0 r))
+    (hcont : ContinuousOn g (Set.Icc 0 r)) (hg0 : g 0 = 0) (hgr : μ ≤ g r) :
+    ∃ t, 0 < t ∧ t ≤ r ∧ g t = μ ∧ ∀ ε, 0 < ε → ε ≤ r → μ < g ε → t < ε := by
+  obtain ⟨t, htIcc, hteq⟩ := isPreconnected_Icc.intermediate_value₂ (g := fun _ => μ)
+    ⟨le_rfl, hr.le⟩ ⟨hr.le, le_rfl⟩ hcont continuousOn_const (by linarith) hgr
+  have ht0 : 0 < t := lt_of_le_of_ne htIcc.1 fun h0 => by
+    subst h0
+    linarith
+  refine ⟨t, ht0, htIcc.2, hteq, fun ε hε hεr hμε => lt_of_not_ge fun hge =>
+    hμε.not_ge (hteq ▸ hmono ⟨hε.le, hεr⟩ htIcc hge)⟩
+
 /-- Rightward inverse-step lemma on `[0, ∞)`: if `f` is monotone and continuous on `[0, ∞)`, then
 for `x ≥ 0` and `0 < μ ≤ f (x + 1) - f x` there exists `t ∈ (0, 1]` with `f (x + t) - f x = μ`;
 moreover `t < ε` whenever `μ < f (x + ε) - f x`. -/
-theorem exists_pos_step_add_eq {f : ℝ → ℝ} (hmono : MonotoneOn f (Set.Ici 0))
+private theorem exists_pos_step_add_eq {f : ℝ → ℝ} (hmono : MonotoneOn f (Set.Ici 0))
     (hcont : ContinuousOn f (Set.Ici 0)) {x μ : ℝ} (hx : 0 ≤ x) (hμ0 : 0 < μ)
     (hμ1 : μ ≤ f (x + 1) - f x) :
     ∃ t, 0 < t ∧ t ≤ 1 ∧ f (x + t) - f x = μ ∧
       ∀ ε, 0 < ε → μ < f (x + ε) - f x → t < ε := by
-  have hg_cont : ContinuousOn (fun t => f (x + t) - f x) (Set.Icc 0 1) := by
-    have hf_comp : ContinuousOn (fun t => f (x + t)) (Set.Icc 0 1) :=
-      hcont.comp (continuous_const.add continuous_id).continuousOn fun t ht => by
-        rw [Set.mem_Icc] at ht
-        exact Set.mem_Ici.mpr (by linarith [ht.1])
-    exact hf_comp.sub continuousOn_const
-  obtain ⟨t, htIcc, hteq⟩ := isPreconnected_Icc.intermediate_value₂ (g := fun _ => μ)
-    ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩ hg_cont continuousOn_const
-    (by rw [add_zero, sub_self]; exact hμ0.le) hμ1
-  have ht0 : 0 < t := by
-    refine lt_of_le_of_ne htIcc.1 fun h0 => ?_
-    subst h0
-    simp at hteq
-    linarith
-  refine ⟨t, ht0, htIcc.2, hteq, fun ε hε hμε => ?_⟩
-  by_contra hge
-  push Not at hge
-  have hle := hmono (Set.mem_Ici.mpr (show 0 ≤ x + ε by linarith))
-    (Set.mem_Ici.mpr (show 0 ≤ x + t by linarith)) (show x + ε ≤ x + t by linarith)
-  linarith
+  have hg_mono : MonotoneOn (fun t => f (x + t) - f x) (Set.Icc 0 1) := fun a ha b hb hab =>
+    sub_le_sub_right
+      (hmono (Set.mem_Ici.mpr (by linarith [ha.1])) (Set.mem_Ici.mpr (by linarith [hb.1]))
+        (by linarith)) _
+  have hg_cont : ContinuousOn (fun t => f (x + t) - f x) (Set.Icc 0 1) :=
+    (hcont.comp (continuous_const.add continuous_id).continuousOn fun t ht =>
+      Set.mem_Ici.mpr (by
+        dsimp
+        linarith [ht.1])).sub continuousOn_const
+  obtain ⟨t, ht0, ht1, hteq, hsmall⟩ :=
+    exists_pos_step_eq_of_monotoneOn one_pos hμ0 hg_mono hg_cont (by simp) hμ1
+  exact ⟨t, ht0, ht1, hteq, fun ε hε hμε =>
+    (le_or_gt ε 1).elim (fun hle => hsmall ε hε hle hμε) fun hgt => ht1.trans_lt hgt⟩
 
 /-- Leftward inverse-step lemma on `[0, x]`: if `f` is monotone and continuous on `[0, ∞)` with
 `f 0 = 0 < f x`, then for `0 < μ < f x` there exists `t ∈ (0, x)` with `f x - f (x - t) = μ`;
@@ -942,31 +918,35 @@ theorem exists_pos_step_sub_eq {f : ℝ → ℝ} (hzero : f 0 = 0) (hmono : Mono
     (hμx : μ < f x) :
     ∃ t, 0 < t ∧ t < x ∧ f x - f (x - t) = μ ∧
       ∀ ε, 0 < ε → ε ≤ x → μ < f x - f (x - ε) → t < ε := by
-  have hg_cont : ContinuousOn (fun t => f x - f (x - t)) (Set.Icc 0 x) := by
-    have hf_comp : ContinuousOn (fun t => f (x - t)) (Set.Icc 0 x) :=
-      hcont.comp (continuous_const.sub continuous_id).continuousOn fun t ht => by
-        rw [Set.mem_Icc] at ht
-        exact Set.mem_Ici.mpr (by linarith [ht.2])
-    exact continuousOn_const.sub hf_comp
-  obtain ⟨t, htIcc, hteq⟩ := isPreconnected_Icc.intermediate_value₂ (g := fun _ => μ)
-    ⟨le_rfl, hx.le⟩ ⟨hx.le, le_rfl⟩ hg_cont continuousOn_const
-    (by rw [sub_zero, sub_self]; exact hμ0.le) (by rw [sub_self, hzero, sub_zero]; exact hμx.le)
-  have ht0 : 0 < t := by
-    refine lt_of_le_of_ne htIcc.1 fun h0 => ?_
-    subst h0
-    simp at hteq
-    linarith
-  have htx : t < x := by
-    refine lt_of_le_of_ne htIcc.2 fun htx_eq => ?_
+  have hg_mono : MonotoneOn (fun t => f x - f (x - t)) (Set.Icc 0 x) := fun a ha b hb hab =>
+    sub_le_sub_left
+      (hmono (Set.mem_Ici.mpr (by linarith [hb.2])) (Set.mem_Ici.mpr (by linarith [ha.2]))
+        (by linarith)) _
+  have hg_cont : ContinuousOn (fun t => f x - f (x - t)) (Set.Icc 0 x) :=
+    continuousOn_const.sub (hcont.comp (continuous_const.sub continuous_id).continuousOn fun t ht =>
+      Set.mem_Ici.mpr (by linarith [ht.2]))
+  obtain ⟨t, ht0, htx_le, hteq, hsmall⟩ := exists_pos_step_eq_of_monotoneOn hx hμ0 hg_mono hg_cont
+    (by simp) (by simpa [hzero] using hμx.le)
+  have htx : t < x := lt_of_le_of_ne htx_le fun htx_eq => by
     subst htx_eq
     simp [hzero] at hteq
     linarith
-  refine ⟨t, ht0, htx, hteq, fun ε hε hεx hμε => ?_⟩
-  by_contra hge
-  push Not at hge
-  have hle := hmono (Set.mem_Ici.mpr (show 0 ≤ x - t by linarith [htx]))
-    (Set.mem_Ici.mpr (show 0 ≤ x - ε by linarith)) (show x - t ≤ x - ε by linarith)
-  linarith
+  exact ⟨t, ht0, htx, hteq, hsmall⟩
+
+/-- Left-difference quotient inequality: if `g` has derivative `g'` at `x` and
+`((g x - g (x - δ)) / δ) * (x - δ) ≤ B` holds for arbitrarily small `δ > 0`, then
+`x * g' ≤ B`. -/
+theorem mul_deriv_le_of_frequently {g : ℝ → ℝ} {x g' B : ℝ} (hd : HasDerivAt g g' x)
+    (hstep : ∃ᶠ δ in 𝓝[>] 0, ((g x - g (x - δ)) / δ) * (x - δ) ≤ B) :
+    x * g' ≤ B := by
+  have hslope : Tendsto (fun δ => (g x - g (x - δ)) / δ) (𝓝[>] 0) (𝓝 g') :=
+    (hd.tendsto_slope_zero_left.comp (by simpa using tendsto_neg_nhdsGT (a := (0 : ℝ)))).congr
+      fun δ => by
+        simp only [Function.comp_apply, smul_eq_mul, ← sub_eq_add_neg, inv_mul_eq_div, div_neg,
+          ← neg_div, neg_sub]
+  rw [mul_comm]
+  exact le_of_tendsto_of_frequently (hslope.mul
+    (((continuous_sub_left x).tendsto' 0 x (sub_zero x)).mono_left nhdsWithin_le_nhds)) hstep
 
 /-- Left-difference quotient inequality: if `g` has derivative `g'` at `x > 0` and along every
 tolerance `η > 0` there is a positive step `0 < δ < η` with `δ < x` satisfying
@@ -975,18 +955,49 @@ theorem mul_deriv_le_of_forall_pos_sub {g : ℝ → ℝ} {x g' B : ℝ} (_hx : 0
     (hd : HasDerivAt g g' x)
     (hstep : ∀ η, 0 < η → ∃ δ, 0 < δ ∧ δ < η ∧ δ < x ∧
       ((g x - g (x - δ)) / δ) * (x - δ) ≤ B) :
-    x * g' ≤ B := by
-  by_contra hgt
-  push Not at hgt
-  have hlim := (hd.tendsto_slope_zero_left.comp
-    (by simpa using tendsto_neg_nhdsGT (a := (0 : ℝ)))).mul
-    (((continuous_sub_left x).tendsto' 0 x (sub_zero x)).mono_left nhdsWithin_le_nhds)
-  obtain ⟨η, hη, hsub⟩ := mem_nhdsGT_iff_exists_Ioo_subset.mp
-    (hlim.eventually (eventually_gt_nhds (by linarith : B < g' * x)))
-  obtain ⟨δ, hδ0, hδη, _, hle⟩ := hstep η hη
-  have hlt : B < (-δ)⁻¹ • (g (x + -δ) - g x) * (x - δ) := hsub ⟨hδ0, hδη⟩
-  rw [smul_eq_mul, ← sub_eq_add_neg, inv_neg, neg_mul, ← mul_neg, neg_sub, inv_mul_eq_div] at hlt
-  linarith
+    x * g' ≤ B :=
+  mul_deriv_le_of_frequently hd <| (nhdsGT_basis 0).frequently_iff.2 fun η hη =>
+    let ⟨δ, hδ0, hδη, _, hle⟩ := hstep η hη
+    ⟨δ, ⟨hδ0, hδη⟩, hle⟩
+
+/-- For a smooth convex latency with `latency i 0 = 0` and `0 < x`, `latency i x = 0` if and only
+if `latencyDeriv i x = 0`. -/
+theorem SmoothConvexLatencies.latency_eq_zero_iff_deriv_eq_zero {Link : Type*}
+    {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
+    (i : Link) {x : ℝ} (hx : 0 < x) :
+    latency i x = 0 ↔ latencyDeriv i x = 0 := by
+  constructor
+  · intro hz
+    have hmul : x * latencyDeriv i x ≤ 0 := by
+      refine mul_deriv_le_of_forall_pos_sub hx (h.hasDerivAt i x hx.le) fun η hη => ?_
+      let δ : ℝ := min η x / 2
+      have hδ0 : 0 < δ := half_pos (lt_min hη hx)
+      have hδlt : δ < min η x := half_lt_self (lt_min hη hx)
+      have hδx : δ < x := hδlt.trans_le (min_le_right _ _)
+      have h0 : latency i (x - δ) = 0 := le_antisymm
+        ((h.monotoneOn i (Set.mem_Ici.mpr (by linarith)) hx.le (by linarith)).trans hz.le)
+        (h.latency_nonneg i (by linarith))
+      exact ⟨δ, hδ0, hδlt.trans_le (min_le_left _ _), hδx, by simp [hz, h0]⟩
+    exact le_antisymm (nonpos_of_mul_nonpos_right hmul hx) (h.latencyDeriv_nonneg i hx.le)
+  · intro hd0
+    have hle := h.latency_le_mul_deriv i hx.le
+    rw [hd0, mul_zero] at hle
+    exact le_antisymm hle (h.latency_nonneg i hx.le)
+
+/-- Strict decrease on `(0, x)` when `latency i x > 0`: by convexity and `latency i 0 = 0`,
+`latency i (x - r) < latency i x` for every `0 < r < x`. -/
+theorem SmoothConvexLatencies.latency_sub_lt_of_pos {Link : Type*}
+    {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
+    (i : Link) {x r : ℝ} (hr0 : 0 < r) (hrx : r < x) (hpos : 0 < latency i x) :
+    latency i (x - r) < latency i x := by
+  have hx : 0 < x := hr0.trans hrx
+  have hsum : r / x + (x - r) / x = 1 := by rw [← add_div, add_sub_cancel, div_self hx.ne']
+  have hconv := (h.convexOn i).2 (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hx.le)
+    (div_nonneg hr0.le hx.le) (show 0 ≤ (x - r) / x from div_nonneg (by linarith) hx.le) hsum
+  have hcomb : (r / x) • (0 : ℝ) + ((x - r) / x) • x = x - r := by
+    simp only [smul_eq_mul, mul_zero, zero_add, div_mul_cancel₀ _ hx.ne']
+  rw [hcomb, h.zero_at_zero i, smul_eq_mul, mul_zero, zero_add, smul_eq_mul] at hconv
+  linarith [mul_lt_mul_of_pos_right ((div_lt_one hx).mpr (show x - r < x by linarith)) hpos]
 
 /-- Right-difference quotient inequality: if `g` has derivative `g'` at `x ≥ 0` and for every
 `ε > 0` and `η > 0` there is `0 < δ < η` satisfying
@@ -1008,24 +1019,127 @@ theorem le_mul_deriv_add_of_forall_pos_add {g : ℝ → ℝ} {x g' B C : ℝ}
   rw [smul_eq_mul, inv_mul_eq_div] at hlt_δ
   linarith
 
+/-- A positive function on a finite set admits a strictly positive strict lower bound. -/
+theorem exists_pos_lt_finset {ι : Type*} (S : Finset ι) {f : ι → ℝ}
+    (hf : ∀ q ∈ S, 0 < f q) : ∃ b > 0, ∀ q ∈ S, b < f q := by
+  rcases S.eq_empty_or_nonempty with rfl | hne
+  · exact ⟨1, one_pos, by simp⟩
+  · have hm : 0 < S.inf' hne f := (Finset.lt_inf'_iff hne).2 hf
+    exact ⟨S.inf' hne f / 2, half_pos hm, fun q hq =>
+      (half_lt_self hm).trans_le (Finset.inf'_le f hq)⟩
+
+/-- For a finite set `S` of nonnegative-flow links whose monotone continuous latencies strictly
+increase above `x q`, and any total-step budget `B > 0`, there is a margin `b > 0` such that every
+latency rise `μ ∈ (0, b)` is realized by positive steps `step q > 0` with
+`latency q (x q + step q) - latency q (x q) = μ` and total step `∑ q ∈ S, step q < B`. -/
+theorem exists_add_steps_of_monotoneOn {Link : Type*} (S : Finset Link)
+    {latency : Link → ℝ → ℝ} {x : Link → ℝ} (hx : ∀ q ∈ S, 0 ≤ x q)
+    (hmono : ∀ q ∈ S, MonotoneOn (latency q) (Set.Ici 0))
+    (hcont : ∀ q ∈ S, ContinuousOn (latency q) (Set.Ici 0))
+    (hinc : ∀ q ∈ S, ∀ t > 0, latency q (x q) < latency q (x q + t)) {B : ℝ} (hB : 0 < B) :
+    ∃ b > 0, ∀ μ, 0 < μ → μ < b →
+      ∃ step : Link → ℝ,
+        (∀ q ∈ S, 0 < step q ∧ latency q (x q + step q) - latency q (x q) = μ) ∧
+        ∑ q ∈ S, step q < B := by
+  classical
+  rcases S.eq_empty_or_nonempty with rfl | hne
+  · exact ⟨1, one_pos, fun _ _ _ => ⟨0, by simp, by simpa using hB⟩⟩
+  have hcard : 0 < (S.card : ℝ) := Nat.cast_pos.2 hne.card_pos
+  let rStep : ℝ := min 1 (B / S.card)
+  have hr_pos : 0 < rStep := lt_min one_pos (div_pos hB hcard)
+  obtain ⟨b, hb, hb_lt⟩ := exists_pos_lt_finset S
+    (f := fun q => latency q (x q + rStep) - latency q (x q)) fun q hq =>
+      sub_pos.2 (hinc q hq rStep hr_pos)
+  refine ⟨b, hb, fun μ hμ0 hμb => ?_⟩
+  have hex : ∀ q ∈ S, ∃ t, 0 < t ∧ t < rStep ∧ latency q (x q + t) - latency q (x q) = μ := by
+    intro q hq
+    have hμr : μ < latency q (x q + rStep) - latency q (x q) := hμb.trans (hb_lt q hq)
+    have hle1 := hmono q hq (Set.mem_Ici.mpr (by linarith [hx q hq]))
+      (Set.mem_Ici.mpr (by linarith [hx q hq]))
+      (show x q + rStep ≤ x q + 1 by linarith [min_le_left 1 (B / S.card)])
+    obtain ⟨t, ht0, _, hteq, htsmall⟩ := exists_pos_step_add_eq
+      (hmono q hq) (hcont q hq) (hx q hq) hμ0 (by linarith)
+    exact ⟨t, ht0, htsmall rStep hr_pos hμr, hteq⟩
+  choose! step hstep_pos hstep_lt hstep_eq using hex
+  refine ⟨step, fun q hq => ⟨hstep_pos q hq, hstep_eq q hq⟩, ?_⟩
+  exact (Finset.sum_lt_card_mul hne fun q hq =>
+    (hstep_lt q hq).trans_le (min_le_right _ _)).trans_eq
+    (mul_div_cancel₀ _ (Nat.cast_ne_zero.2 hne.card_pos.ne'))
+
 /-- Finitely many strict lower bounds `c < a q` (for `q` with `P q`), together with `c < R`, leave
 a common positive margin `ε`. -/
 private theorem exists_pos_margin {ι : Type*} [Finite ι] {P : ι → Prop} {a : ι → ℝ} {c R : ℝ}
     (hR : c < R) (ha : ∀ q, P q → c < a q) :
-    ∃ ε > 0, c + ε < R ∧ ∀ q, P q → c + ε ≤ a q := by
+    ∃ ε > 0, c + ε < R ∧ ∀ q, P q → c + ε < a q := by
   classical
   have := Fintype.ofFinite ι
-  let s : Finset ℝ := insert R ((Finset.univ.filter P).image a)
-  have hs : s.Nonempty := Finset.insert_nonempty _ _
-  have hc : c < s.min' hs := (Finset.lt_min'_iff s hs).2 fun y hy => by
-    rcases Finset.mem_insert.1 hy with rfl | hy
-    · exact hR
-    · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.1 hy
-      exact ha q (Finset.mem_filter.1 hq).2
-  refine ⟨(s.min' hs - c) / 2, by linarith, ?_, fun q hq => ?_⟩
-  · linarith [s.min'_le R (Finset.mem_insert_self _ _)]
-  · linarith [s.min'_le (a q) (Finset.mem_insert_of_mem
-      (Finset.mem_image_of_mem a (Finset.mem_filter.2 ⟨Finset.mem_univ q, hq⟩)))]
+  obtain ⟨ε, hε, hlt⟩ := exists_pos_lt_finset (insert R ((Finset.univ.filter P).image a))
+    (f := (· - c)) fun y hy => by
+      rcases Finset.mem_insert.1 hy with rfl | hy
+      · linarith
+      · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.1 hy
+        linarith [ha q (Finset.mem_filter.1 hq).2]
+  exact ⟨ε, hε, by linarith [hlt R (Finset.mem_insert_self _ _)], fun q hq => by
+    linarith [hlt (a q) (Finset.mem_insert_of_mem
+      (Finset.mem_image_of_mem a (Finset.mem_filter.2 ⟨Finset.mem_univ q, hq⟩)))]⟩
+
+/-- **One perturbation of an owned link.** Let owned link `i` be active at the priced Wardrop flow
+`x`, with effective cost `cStar`. Suppose `x'` lowers link `i` to `x i - Δ`, keeps the other owned
+links, and leaves each competitor at a nonnegative flow whose effective cost is at least a new level
+`c ∈ [cStar, R]`, with equality where the competitor is active. Pricing `i` at
+`c - latency i (x i - Δ)` and raising every other owned price by `c - cStar` makes `x'` a priced
+Wardrop flow, so a best response bounds the new revenue from `i` by its old revenue `p i * x i`. -/
+private theorem revenue_le_of_shift {Link : Type*} [Fintype Link] {d R : ℝ}
+    {latency : Link → ℝ → ℝ} {p x : Link → ℝ} (own : Link → Prop) [DecidablePred own] {i : Link}
+    (hown_i : own i) (hp : ∀ k, 0 ≤ p k) (hw : IsPricedWardrop d R latency p x) (hxi : 0 < x i)
+    (hmono_i : MonotoneOn (latency i) (Set.Ici 0))
+    (hbest : ∀ p' x', (∀ k, 0 ≤ p' k) → (∀ q, ¬ own q → p' q = p q) →
+      ((∃ m, own m ∧ p' m ≠ p m) ∨ x' i ≤ x i) →
+      IsPricedWardrop d R latency p' x' →
+      (∑ m with own m, p' m * x' m) ≤ ∑ m with own m, p m * x m)
+    (c Δ : ℝ) (x' : Link → ℝ) (hc : latency i (x i) + p i ≤ c) (hcR : c ≤ R)
+    (hΔ0 : 0 ≤ Δ) (hΔx : Δ ≤ x i) (hx'i : x' i = x i - Δ)
+    (hx'own : ∀ k, own k → k ≠ i → x' k = x k)
+    (hcomp : ∀ q, ¬ own q → 0 ≤ x' q ∧ c ≤ latency q (x' q) + p q ∧
+      (0 < x' q → latency q (x' q) + p q = c))
+    (hsum : ∑ k, x' k ≤ d) (hsumR : c < R → ∑ k, x' k = d) :
+    (c - latency i (x i - Δ)) * (x i - Δ) ≤ p i * x i := by
+  classical
+  have hlat : latency i (x i - Δ) ≤ latency i (x i) :=
+    hmono_i (Set.mem_Ici.2 (sub_nonneg.2 hΔx)) (Set.mem_Ici.2 hxi.le) (sub_le_self _ hΔ0)
+  let p' : Link → ℝ := fun k => if k = i then c - latency i (x i - Δ)
+    else if own k then p k + (c - (latency i (x i) + p i)) else p k
+  have hcost : ∀ k, 0 ≤ x' k ∧ c ≤ latency k (x' k) + p' k ∧
+      (0 < x' k → latency k (x' k) + p' k = c) := fun k => by
+    by_cases hki : k = i
+    · subst hki
+      simp [p', hx'i, hΔx]
+    by_cases hk : own k
+    · simp only [p', hki, hk, hx'own k hk hki, ↓reduceIte]
+      exact ⟨hw.1.1 k, by linarith [hw.2.1 i k hxi],
+        fun hxk => by linarith [hw.effectiveCost_eq_of_pos hxk hxi]⟩
+    · simpa only [p', hki, hk, ↓reduceIte] using hcomp k hk
+  have hw' : IsPricedWardrop d R latency p' x' :=
+    ⟨⟨fun k => (hcost k).1, hsum⟩, fun a b ha => ((hcost a).2.2 ha).trans_le (hcost b).2.1,
+      fun a ha => ((hcost a).2.2 ha).trans_le hcR,
+      fun ⟨j, hj⟩ => hsumR ((hcost j).2.1.trans_lt hj)⟩
+  have hprof := hbest p' x'
+    (fun k => by
+      simp only [p']
+      split_ifs <;> linarith [hp k, hp i])
+    (fun q hq => by simp [p', hq, show q ≠ i from fun h => hq (h ▸ hown_i)])
+    (Or.inr (by linarith)) hw'
+  have hmem : i ∈ Finset.univ.filter own := Finset.mem_filter.2 ⟨Finset.mem_univ i, hown_i⟩
+  rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ _ hmem] at hprof
+  have hrest : ∑ m ∈ (Finset.univ.filter own).erase i, p m * x m ≤
+      ∑ m ∈ (Finset.univ.filter own).erase i, p' m * x' m :=
+    Finset.sum_le_sum fun m hm => by
+      obtain ⟨hmi, hm⟩ := Finset.mem_erase.1 hm
+      have hmo := (Finset.mem_filter.1 hm).2
+      simp only [p', hmi, hmo, hx'own m hmo hmi, ↓reduceIte]
+      nlinarith [mul_nonneg (sub_nonneg.2 hc) (hw.1.1 m)]
+  have hi : p' i * x' i = (c - latency i (x i - Δ)) * (x i - Δ) := by simp [p', hx'i]
+  linarith
 
 /-- **General downward-flow markup bound** shared across parallel and parallel-serial oligopolies:
 if a portfolio `own : Link → Prop` owns link `i` (`own i`) and cannot increase its portfolio profit
@@ -1038,7 +1152,6 @@ theorem markup_ge_mul_deriv_of_wardrop_bestResponse {Link : Type*} [Fintype Link
     (hderiv_i : HasDerivAt (latency i) di (x i))
     (hcomp_mono : ∀ q, ¬ own q → MonotoneOn (latency q) (Set.Ici 0))
     (hcomp_cont : ∀ q, ¬ own q → ContinuousOn (latency q) (Set.Ici 0))
-    (hlat0 : ∀ m, own m → 0 ≤ latency m 0)
     (hbest : ∀ p' x', (∀ k, 0 ≤ p' k) → (∀ q, ¬ own q → p' q = p q) →
       ((∃ m, own m ∧ p' m ≠ p m) ∨ x' i ≤ x i) →
       IsPricedWardrop d R latency p' x' →
@@ -1048,251 +1161,110 @@ theorem markup_ge_mul_deriv_of_wardrop_bestResponse {Link : Type*} [Fintype Link
   rcases (hw.1.1 i).eq_or_lt with hxi0 | hxi
   · rw [← hxi0, zero_mul]
     exact hp i
-  let cStar : ℝ := latency i (x i) + p i
-  have hcR : cStar ≤ R := hw.2.2.1 i hxi
-  have hupd_comp : ∀ v q, ¬ own q → Function.update p i v q = p q := fun _ q hq =>
-    Function.update_of_ne (fun h : q = i => hq (h ▸ hown_i)) _ _
-  rcases hcR.eq_or_lt with hc_eq_R | hc_lt_R
-  · -- Case 1: cStar = R. Reduce x_i directly against the reservation ceiling R.
+  set cStar : ℝ := latency i (x i) + p i with hcStar
+  have shift := revenue_le_of_shift own hown_i hp hw hxi hmono_i hbest
+  -- A shift lowering `i` by `Δ ∈ (0, x i)` at a level `c ≥ cStar` bounds the left slope at `Δ`.
+  have hslope : ∀ {c Δ : ℝ}, 0 < Δ → Δ < x i → cStar ≤ c →
+      (c - latency i (x i - Δ)) * (x i - Δ) ≤ p i * x i →
+      ((latency i (x i) - latency i (x i - Δ)) / Δ) * (x i - Δ) ≤ p i :=
+    fun hΔ0 hΔx hc h => by
+      rw [div_mul_eq_mul_div, div_le_iff₀ hΔ0]
+      nlinarith [mul_nonneg (sub_nonneg.2 hc) (sub_nonneg.2 hΔx.le)]
+  -- Competitors whose flow is unchanged keep their equilibrium position relative to `cStar`.
+  have hstay : ∀ q, 0 ≤ x q ∧ cStar ≤ latency q (x q) + p q ∧
+      (0 < x q → latency q (x q) + p q = cStar) :=
+    fun q => ⟨hw.1.1 q, hw.2.1 i q hxi, fun hxq => hw.effectiveCost_eq_of_pos hxq hxi⟩
+  have hne_i : ∀ q, ¬ own q → q ≠ i := fun q hq h => hq (h ▸ hown_i)
+  rcases (hw.2.2.1 i hxi).eq_or_lt with hc_eq_R | hc_lt_R
+  · -- Case 1: `cStar = R`. Shed flow from `i` out of the network at level `R`.
+    refine mul_deriv_le_of_frequently hderiv_i (Eventually.frequently ?_)
+    filter_upwards [Ioo_mem_nhdsGT hxi] with δ ⟨hδ0, hδx⟩
+    refine hslope hδ0 hδx le_rfl (shift cStar δ (Function.update x i (x i - δ)) le_rfl
+      hc_eq_R.le hδ0.le hδx.le (by simp) (fun k _ hki => by simp [hki])
+      (fun q hq => by simpa [hne_i q hq] using hstay q) ?_ fun h => absurd hc_eq_R h.ne)
+    have hsum := sum_update_add_eq x i (-δ)
+    rw [← sub_eq_add_neg] at hsum
+    linarith [hw.1.2]
+  -- Case 2: `cStar < R`, so all demand is routed.
+  have hsum_d : ∑ k, x k = d := hw.2.2.2 ⟨i, hc_lt_R⟩
+  let Q0 : Finset Link := Finset.univ.filter fun q => ¬ own q ∧ latency q (x q) + p q = cStar
+  have hmem_Q0 : ∀ q, q ∈ Q0 ↔ ¬ own q ∧ latency q (x q) + p q = cStar := by simp [Q0]
+  -- Some competitor ties with `cStar`; otherwise raising every owned price would pay off.
+  have hQ0_nonempty : Q0.Nonempty := by
+    by_contra hemp
+    have hcomp_gt : ∀ q, ¬ own q → cStar < latency q (x q) + p q := fun q hq =>
+      (hw.2.1 i q hxi).lt_of_ne fun h => hemp ⟨q, (hmem_Q0 q).2 ⟨hq, h.symm⟩⟩
+    obtain ⟨ε, hε0, hcεR, hcomp_ge⟩ := exists_pos_margin hc_lt_R hcomp_gt
+    have h := shift (cStar + ε) 0 x (by linarith) hcεR.le le_rfl hxi.le (sub_zero _).symm
+      (fun _ _ _ => rfl) (fun q hq => ⟨hw.1.1 q, (hcomp_ge q hq).le,
+        fun hxq => absurd ((hstay q).2.2 hxq) (hcomp_gt q hq).ne'⟩) hw.1.2 fun _ => hsum_d
+    simp only [sub_zero] at h
+    nlinarith [mul_pos hε0 hxi]
+  by_cases hflat : ∃ q ∈ Q0, ∃ δ₀ > 0, latency q (x q + δ₀) = latency q (x q)
+  · -- Subcase 2a: a tied competitor `q` is flat just above `x q`; move flow from `i` to `q`.
+    obtain ⟨q, hqQ0, δ₀, hδ₀, hlat_flat⟩ := hflat
+    obtain ⟨hq_not_own, hq_cost⟩ := (hmem_Q0 q).1 hqQ0
+    have hqi := hne_i q hq_not_own
+    refine mul_deriv_le_of_frequently hderiv_i (Eventually.frequently ?_)
+    filter_upwards [Ioo_mem_nhdsGT (lt_min hxi hδ₀)] with δ ⟨hδ0, hδ⟩
+    have hδx : δ < x i := hδ.trans_le (min_le_left _ _)
+    have hxq := hw.1.1 q
+    have hlat_q : latency q (x q + δ) = latency q (x q) := le_antisymm
+      ((hcomp_mono q hq_not_own (Set.mem_Ici.2 (by linarith)) (Set.mem_Ici.2 (by linarith))
+        (by linarith [min_le_right (x i) δ₀])).trans_eq hlat_flat)
+      (hcomp_mono q hq_not_own (Set.mem_Ici.2 hxq) (Set.mem_Ici.2 (by linarith)) (by linarith))
+    have hx'sum := (Fintype.sum_update_sub_add_eq x hqi.symm δ).trans hsum_d
+    refine hslope hδ0 hδx le_rfl (shift cStar δ
+      (Function.update (Function.update x i (x i - δ)) q (x q + δ)) le_rfl hc_lt_R.le hδ0.le
+      hδx.le (by simp [hqi.symm]) (fun k hk hki => by simp [hki,
+        show k ≠ q from fun h => hq_not_own (h ▸ hk)]) (fun r hr => ?_) ?_ fun _ => ?_)
+    · by_cases hrq : r = q
+      · subst hrq
+        simp only [Function.update_self, hlat_q]
+        exact ⟨by linarith, hq_cost.ge, fun _ => hq_cost⟩
+      · simpa [hrq, hne_i r hr] using hstay r
+    · exact hx'sum.le
+    · exact hx'sum
+  · -- Subcase 2b: every tied competitor strictly increases above its flow. Raise the common
+    -- level by a small `μ > 0` and move to each tied competitor the flow that absorbs it.
+    push Not at hflat
     refine mul_deriv_le_of_forall_pos_sub hxi hderiv_i fun η hη => ?_
-    let δ : ℝ := min (η / 2) (x i / 2)
-    have hδ0 : 0 < δ := lt_min (half_pos hη) (half_pos hxi)
-    have hδx : δ < x i := (min_le_right _ _).trans_lt (half_lt_self hxi)
-    let x' : Link → ℝ := Function.update x i (x i - δ)
-    let p' : Link → ℝ := Function.update p i (R - latency i (x i - δ))
-    have hlat_le : latency i (x i - δ) ≤ latency i (x i) :=
-      hmono_i (Set.mem_Ici.mpr (by linarith)) (Set.mem_Ici.mpr hxi.le) (by linarith)
-    have hp'0 : ∀ k, 0 ≤ p' k := fun k => by
-      simp only [p', Function.update_apply]; split_ifs <;> linarith [hp k, hp i]
-    have hx'sum : ∑ k, x' k = ∑ k, x k - δ := by
-      simpa only [← sub_eq_add_neg] using sum_update_add_eq x i (-δ)
-    have hcost : ∀ k, R ≤ latency k (x' k) + p' k ∧
-        (0 < x' k → latency k (x' k) + p' k = R) := fun k => by
-      by_cases hki : k = i
-      · subst hki; simp [x', p']
-      · simp only [x', p', Function.update_of_ne hki]
-        have hge := hw.2.1 i k hxi
-        exact ⟨by linarith, fun hk => le_antisymm (hw.2.2.1 k hk) (by linarith)⟩
-    have hw' : IsPricedWardrop d R latency p' x' :=
-      ⟨⟨fun k => by simp only [x', Function.update_apply]; split_ifs <;> linarith [hw.1.1 k],
-          by linarith [hw.1.2]⟩,
-        fun a b ha => ((hcost a).2 ha).trans_le (hcost b).1, fun a ha => ((hcost a).2 ha).le,
-        fun ⟨j, hj⟩ => absurd hj (not_lt.mpr (hcost j).1)⟩
-    have hprof := hbest p' x' hp'0 (hupd_comp _) (Or.inr (by simp [x', hδ0.le])) hw'
-    rw [sum_filter_eq_add_erase own hown_i (fun m => p' m * x' m) (fun m => p m * x m)
-        (fun m _ hmi => by simp [p', x', hmi]),
-      sum_filter_eq_add_erase own hown_i (fun m => p m * x m) (fun m => p m * x m)
-        (fun _ _ _ => rfl)] at hprof
-    simp only [p', x', Function.update_self] at hprof
-    have hpi_eq : R = latency i (x i) + p i := hc_eq_R.symm
-    exact ⟨δ, hδ0, (min_le_left _ _).trans_lt (half_lt_self hη), hδx,
-      by rw [div_mul_eq_mul_div, div_le_iff₀ hδ0]; nlinarith⟩
-  · -- Case 2: cStar < R, so ∑ k, x k = d.
-    have hsum_d : ∑ k, x k = d := hw.2.2.2 ⟨i, hc_lt_R⟩
-    let Q0 : Finset Link :=
-      Finset.univ.filter fun q => ¬ own q ∧ latency q (x q) + p q = cStar
-    have hQ0_nonempty : Q0.Nonempty := by
-      by_contra hemp
-      have hcomp_gt : ∀ q, ¬ own q → cStar < latency q (x q) + p q := fun q hq =>
-        lt_of_le_of_ne (hw.2.1 i q hxi) fun heq =>
-          hemp ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_univ q, hq, heq.symm⟩⟩
-      obtain ⟨ε, hε0, hcεR, hcomp_ge⟩ := exists_pos_margin hc_lt_R hcomp_gt
-      let p' : Link → ℝ := fun k =>
-        if own k then (if 0 < x k then p k + ε else max (p k) (cStar + ε)) else p k
-      have hp'0 : ∀ k, 0 ≤ p' k := fun k => by
-        simp only [p']
-        split_ifs
-        · linarith [hp k]
-        · exact (hp k).trans (le_max_left _ _)
-        · exact hp k
-      have hcost_a : ∀ a, 0 < x a → latency a (x a) + p' a = cStar + ε := fun a ha => by
-        have ha_own : own a := by by_contra hna; linarith [hw.2.1 a i ha, hcomp_gt a hna]
-        simp only [p', ha_own, ha, ↓reduceIte]
-        linarith [hw.effectiveCost_eq_of_pos ha hxi]
-      have hw' : IsPricedWardrop d R latency p' x := by
-        refine ⟨hw.1, fun a b ha => ?_, fun a ha => (hcost_a a ha).trans_le hcεR.le,
-          fun _ => hsum_d⟩
-        rw [hcost_a a ha]
-        by_cases hb_own : own b
-        · simp only [p', hb_own, ↓reduceIte]
-          split_ifs with hxb
-          · linarith [hw.effectiveCost_eq_of_pos hxb hxi]
-          · rw [le_antisymm (not_lt.mp hxb) (hw.1.1 b)]
-            linarith [hlat0 b hb_own, le_max_right (p b) (cStar + ε)]
-        · simp only [p', hb_own, ↓reduceIte]
-          exact hcomp_ge b hb_own
-      have hstrict : (∑ m with own m, p m * x m) < ∑ m with own m, p' m * x m := by
-        refine Finset.sum_lt_sum (fun m hm => ?_)
-          ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hown_i⟩, ?_⟩
-        · rcases (hw.1.1 m).eq_or_lt with hxm | hxm
-          · simp [← hxm]
-          · simp only [p', (Finset.mem_filter.mp hm).2, hxm, ↓reduceIte]
-            nlinarith
-        · simp only [p', hown_i, hxi, ↓reduceIte]
-          nlinarith
-      linarith [hbest p' x hp'0 (fun q hq => by simp [p', hq])
-        (Or.inl ⟨i, hown_i, by simp [p', hown_i, hxi, hε0.ne']⟩) hw']
-    by_cases hflat : ∃ q ∈ Q0, ∃ δ₀ > 0, latency q (x q + δ₀) = latency q (x q)
-    · -- Subcase 2a: some competitor q ∈ Q0 is locally flat above x q.
-      obtain ⟨q, hqQ0, δ₀, hδ₀, hlat_flat⟩ := hflat
-      obtain ⟨-, hq_not_own, hq_cost⟩ := Finset.mem_filter.mp hqQ0
-      have hqi : i ≠ q := fun h => hq_not_own (h ▸ hown_i)
-      refine mul_deriv_le_of_forall_pos_sub hxi hderiv_i fun η hη => ?_
-      let δ : ℝ := min (min (η / 2) (x i / 2)) (δ₀ / 2)
-      have hδ0 : 0 < δ := lt_min (lt_min (half_pos hη) (half_pos hxi)) (half_pos hδ₀)
-      have hδx : δ < x i :=
-        ((min_le_left _ _).trans (min_le_right _ _)).trans_lt (half_lt_self hxi)
-      have hδ_le_δ₀ : δ ≤ δ₀ := (min_le_right _ _).trans (half_le_self hδ₀.le)
-      have hxq := hw.1.1 q
-      have hlat_q_eq : latency q (x q + δ) = latency q (x q) := le_antisymm
-        ((hcomp_mono q hq_not_own (Set.mem_Ici.mpr (show 0 ≤ x q + δ by linarith))
-          (Set.mem_Ici.mpr (show 0 ≤ x q + δ₀ by linarith)) (by linarith)).trans_eq hlat_flat)
-        (hcomp_mono q hq_not_own (Set.mem_Ici.mpr hxq) (Set.mem_Ici.mpr (by linarith))
-          (by linarith))
-      let x' : Link → ℝ := Function.update (Function.update x i (x i - δ)) q (x q + δ)
-      let p' : Link → ℝ := Function.update p i (cStar - latency i (x i - δ))
-      have hlat_i_le : latency i (x i - δ) ≤ latency i (x i) :=
-        hmono_i (Set.mem_Ici.mpr (by linarith)) (Set.mem_Ici.mpr hxi.le) (by linarith)
-      have hp'0 : ∀ k, 0 ≤ p' k := fun k => by
-        simp only [p', cStar, Function.update_apply]; split_ifs <;> linarith [hp k, hp i]
-      have hx'sum : ∑ k, x' k = d := (Fintype.sum_update_sub_add_eq x hqi δ).trans hsum_d
-      have hcost : ∀ k, cStar ≤ latency k (x' k) + p' k ∧
-          (0 < x' k → latency k (x' k) + p' k = cStar) := fun k => by
-        by_cases hkq : k = q
-        · subst hkq
-          simp only [x', p', Function.update_self, Function.update_of_ne hqi.symm, hlat_q_eq]
-          exact ⟨hq_cost.ge, fun _ => hq_cost⟩
-        by_cases hki : k = i
-        · subst hki
-          simp [x', p', hkq]
-        simp only [x', p', Function.update_of_ne hkq, Function.update_of_ne hki]
-        exact ⟨hw.2.1 i k hxi, fun hxk => hw.effectiveCost_eq_of_pos hxk hxi⟩
-      have hw' : IsPricedWardrop d R latency p' x' :=
-        ⟨⟨fun k => nonneg_update_sub_add hw.1.1 hδ0.le hδx.le k, hx'sum.le⟩,
-          fun a b ha => ((hcost a).2 ha).trans_le (hcost b).1,
-          fun a ha => ((hcost a).2 ha).trans_le hc_lt_R.le, fun _ => hx'sum⟩
-      have hprof := hbest p' x' hp'0 (hupd_comp _) (Or.inr (by simp [x', hqi, hδ0.le])) hw'
-      rw [sum_filter_eq_add_erase own hown_i (fun m => p' m * x' m) (fun m => p m * x m)
-          (fun m hm_own hmi => by
-            have hmq : m ≠ q := fun h => hq_not_own (h ▸ hm_own)
-            simp [p', x', hmi, hmq]),
-        sum_filter_eq_add_erase own hown_i (fun m => p m * x m) (fun m => p m * x m)
-          (fun _ _ _ => rfl)] at hprof
-      simp only [p', x', Function.update_of_ne hqi, Function.update_self, cStar] at hprof
-      exact ⟨δ, hδ0, ((min_le_left _ _).trans (min_le_left _ _)).trans_lt (half_lt_self hη),
-        hδx, by rw [div_mul_eq_mul_div, div_le_iff₀ hδ0]; nlinarith⟩
-    · -- Subcase 2b: every q ∈ Q0 strictly increases above x q.
-      push Not at hflat
-      refine mul_deriv_le_of_forall_pos_sub hxi hderiv_i fun η hη => ?_
-      have hcard_pos : 0 < (Q0.card : ℝ) := Nat.cast_pos.mpr hQ0_nonempty.card_pos
-      let εStep : ℝ := min 1 (min η (x i) / Q0.card)
-      have hεStep_pos : 0 < εStep := lt_min zero_lt_one (div_pos (lt_min hη hxi) hcard_pos)
-      have hε_le_1 : εStep ≤ 1 := min_le_left _ _
-      have hrem_gt : ∀ r, ¬ own r ∧ r ∉ Q0 → cStar < latency r (x r) + p r := fun r hr =>
-        lt_of_le_of_ne (hw.2.1 i r hxi) fun heq =>
-          hr.2 (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hr.1, heq.symm⟩)
-      let boundQ : ℝ := Q0.inf' hQ0_nonempty fun q => latency q (x q + εStep) - latency q (x q)
-      have hboundQ_pos : 0 < boundQ := by
-        rw [Finset.lt_inf'_iff]
-        intro q hq
-        have hle := hcomp_mono q (Finset.mem_filter.mp hq).2.1 (Set.mem_Ici.mpr (hw.1.1 q))
-          (Set.mem_Ici.mpr (show 0 ≤ x q + εStep by linarith [hw.1.1 q]))
-          (show x q ≤ x q + εStep by linarith)
-        exact sub_pos.2 (hle.lt_of_ne (hflat q hq εStep hεStep_pos).symm)
-      obtain ⟨μ, hμ0, hcμ, hrem_ge⟩ :=
-        exists_pos_margin (lt_min hc_lt_R (lt_add_of_pos_right cStar hboundQ_pos)) hrem_gt
-      have hcμR : cStar + μ < R := hcμ.trans_le (min_le_left _ _)
-      have hμ_lt_boundQ : μ < boundQ := by
-        linarith [hcμ.trans_le (min_le_right R (cStar + boundQ))]
-      have hex_dq :
-          ∀ q ∈ Q0, ∃ t, 0 < t ∧ t < εStep ∧ latency q (x q + t) - latency q (x q) = μ := by
-        intro q hq
-        have hq_not_own : ¬ own q := (Finset.mem_filter.mp hq).2.1
-        have hμ_lt_ε : μ < latency q (x q + εStep) - latency q (x q) :=
-          hμ_lt_boundQ.trans_le (Finset.inf'_le _ hq)
-        have hle_1 : latency q (x q + εStep) ≤ latency q (x q + 1) :=
-          hcomp_mono q hq_not_own (Set.mem_Ici.mpr (by linarith [hw.1.1 q]))
-            (Set.mem_Ici.mpr (by linarith [hw.1.1 q])) (by linarith)
-        obtain ⟨t, ht0, _, hteq, htsmall⟩ := exists_pos_step_add_eq
-          (hcomp_mono q hq_not_own) (hcomp_cont q hq_not_own) (hw.1.1 q) hμ0 (by linarith)
-        exact ⟨t, ht0, htsmall εStep hεStep_pos hμ_lt_ε, hteq⟩
-      choose! step hstep_pos hstep_lt hdq using hex_dq
-      let Δ : ℝ := ∑ q ∈ Q0, step q
-      have hΔ0 : 0 < Δ := Finset.sum_pos hstep_pos hQ0_nonempty
-      have hΔ_lt : Δ < min η (x i) := by
-        have h1 : Δ < ∑ _q ∈ Q0, εStep := Finset.sum_lt_sum_of_nonempty hQ0_nonempty hstep_lt
-        have h2 : εStep * Q0.card ≤ min η (x i) := (le_div_iff₀ hcard_pos).mp (min_le_right _ _)
-        rw [Finset.sum_const, nsmul_eq_mul] at h1
-        linarith
-      have hΔη : Δ < η := hΔ_lt.trans_le (min_le_left _ _)
-      have hΔx : Δ < x i := hΔ_lt.trans_le (min_le_right _ _)
-      let x' : Link → ℝ := flowShift i Q0 step x
-      let p' : Link → ℝ := fun k =>
-        if k = i then cStar + μ - latency i (x i - Δ)
-        else if own k then (if 0 < x k then p k + μ else max (p k) (cStar + μ))
-        else p k
-      have hi_not_Q0 : i ∉ Q0 := fun hiQ => (Finset.mem_filter.mp hiQ).2.1 hown_i
-      have hlat_i_le : latency i (x i - Δ) ≤ latency i (x i) :=
-        hmono_i (Set.mem_Ici.mpr (by linarith)) (Set.mem_Ici.mpr hxi.le) (by linarith)
-      have hp'0 : ∀ k, 0 ≤ p' k := fun k => by
-        simp only [p']
-        split_ifs with hk1 hk2 hk3
-        · simp only [cStar]; linarith [hp i]
-        · linarith [hp k]
-        · exact (hp k).trans (le_max_left _ _)
-        · exact hp k
-      have hp'comp : ∀ r, ¬ own r → p' r = p r := fun r hr => by
-        have hri : r ≠ i := fun h => hr (h ▸ hown_i)
-        simp [p', hri, hr]
-      have hx'sum : ∑ k, x' k = d := (sum_flowShift_eq hi_not_Q0 step x).trans hsum_d
-      have hcost : ∀ k, cStar + μ ≤ latency k (x' k) + p' k ∧
-          (0 < x' k → latency k (x' k) + p' k = cStar + μ) := fun k => by
-        by_cases hki : k = i
-        · subst hki; simp [x', flowShift, Δ, p']
-        by_cases hkQ : k ∈ Q0
-        · obtain ⟨-, hk_not_own, hk_cost⟩ := Finset.mem_filter.mp hkQ
-          have hdq_eq := hdq k hkQ
-          simp only [x', flowShift, p', hki, hkQ, hk_not_own, ↓reduceIte]
-          exact ⟨by linarith, fun _ => by linarith⟩
-        by_cases hk_own : own k
-        · simp only [x', flowShift, p', hki, hkQ, hk_own, ↓reduceIte]
-          split_ifs with hxk
-          · have heq := hw.effectiveCost_eq_of_pos hxk hxi
-            exact ⟨by linarith, fun _ => by linarith⟩
-          · rw [le_antisymm (not_lt.mp hxk) (hw.1.1 k)]
-            exact ⟨by linarith [hlat0 k hk_own, le_max_right (p k) (cStar + μ)],
-              fun h => absurd h (lt_irrefl 0)⟩
-        · simp only [x', flowShift, p', hki, hkQ, hk_own, ↓reduceIte]
-          exact ⟨hrem_ge k ⟨hk_own, hkQ⟩, fun hxk => absurd (Finset.mem_filter.mpr
-            ⟨Finset.mem_univ k, hk_own, hw.effectiveCost_eq_of_pos hxk hxi⟩) hkQ⟩
-      have hw' : IsPricedWardrop d R latency p' x' :=
-        ⟨⟨nonneg_flowShift hw.1.1 hΔx.le (fun q hq => by linarith [hw.1.1 q, hstep_pos q hq]),
-            hx'sum.le⟩,
-          fun a b ha => ((hcost a).2 ha).trans_le (hcost b).1,
-          fun a ha => ((hcost a).2 ha).trans_le hcμR.le, fun _ => hx'sum⟩
-      have hprof := hbest p' x' hp'0 hp'comp
-        (Or.inr (by simp [x', flowShift, Δ, hΔ0.le])) hw'
-      have hmem_i : i ∈ Finset.univ.filter own := Finset.mem_filter.mpr ⟨Finset.mem_univ i, hown_i⟩
-      rw [← Finset.add_sum_erase _ _ hmem_i] at hprof
-      conv_rhs at hprof => rw [← Finset.add_sum_erase _ _ hmem_i]
-      have hrest_ge : ∑ m ∈ (Finset.univ.filter own).erase i, p m * x m ≤
-          ∑ m ∈ (Finset.univ.filter own).erase i, p' m * x' m := by
-        refine Finset.sum_le_sum fun m hm => ?_
-        have hmi : m ≠ i := (Finset.mem_erase.mp hm).1
-        have hm_own : own m := (Finset.mem_filter.mp (Finset.mem_erase.mp hm).2).2
-        have hm_not_Q0 : m ∉ Q0 := fun h => (Finset.mem_filter.mp h).2.1 hm_own
-        rcases (hw.1.1 m).eq_or_lt with hxm | hxm
-        · simp [x', flowShift, hmi, hm_not_Q0, ← hxm]
-        · simp only [p', x', flowShift, hmi, hm_own, hm_not_Q0, hxm, ↓reduceIte]
-          nlinarith
-      have hi_term : p' i * x' i =
-          (p i + μ + (latency i (x i) - latency i (x i - Δ))) * (x i - Δ) := by
-        simp only [p', x', flowShift, Δ, ↓reduceIte, cStar]
-        ring
-      rw [hi_term] at hprof
-      exact ⟨Δ, hΔ0, hΔη, hΔx, by
-        rw [div_mul_eq_mul_div, div_le_iff₀ hΔ0]
-        nlinarith [mul_nonneg hμ0.le (sub_nonneg.2 hΔx.le)]⟩
+    obtain ⟨b_Q, hb_Q, hadd⟩ := exists_add_steps_of_monotoneOn Q0 (fun q _ => hw.1.1 q)
+      (fun q hq => hcomp_mono q ((hmem_Q0 q).1 hq).1)
+      (fun q hq => hcomp_cont q ((hmem_Q0 q).1 hq).1)
+      (fun q hq t ht => (hcomp_mono q ((hmem_Q0 q).1 hq).1 (Set.mem_Ici.mpr (hw.1.1 q))
+        (Set.mem_Ici.mpr (by linarith [hw.1.1 q]))
+        (by linarith)).lt_of_ne (hflat q hq t ht).symm)
+      (lt_min hη hxi)
+    have hgap : ∀ q, ¬ own q → cStar < if q ∈ Q0 then cStar + b_Q else latency q (x q) + p q :=
+      fun q hq => by
+        split_ifs with hqQ
+        · linarith
+        · exact (hw.2.1 i q hxi).lt_of_ne fun h => hqQ ((hmem_Q0 q).2 ⟨hq, h.symm⟩)
+    obtain ⟨μ, hμ0, hcμR, hμ⟩ := exists_pos_margin hc_lt_R hgap
+    have hμ_bQ : μ < b_Q := by
+      obtain ⟨q₀, hq₀Q⟩ := hQ0_nonempty
+      have h := hμ q₀ ((hmem_Q0 q₀).1 hq₀Q).1
+      simp only [hq₀Q, ↓reduceIte] at h
+      linarith
+    obtain ⟨step, hstep, hΔ_lt⟩ := hadd μ hμ0 hμ_bQ
+    have hΔ0 : 0 < ∑ q ∈ Q0, step q := Finset.sum_pos (fun q hq => (hstep q hq).1) hQ0_nonempty
+    have hΔx := hΔ_lt.trans_le (min_le_right _ _)
+    have hx'sum : ∑ k, flowShift i Q0 step x k = d :=
+      (sum_flowShift_eq (fun hiQ => ((hmem_Q0 i).1 hiQ).1 hown_i) step x).trans hsum_d
+    refine ⟨_, hΔ0, hΔ_lt.trans_le (min_le_left _ _), hΔx, hslope hΔ0 hΔx (by linarith)
+      (shift (cStar + μ) _ (flowShift i Q0 step x) (by linarith) hcμR.le hΔ0.le hΔx.le
+        (by simp [flowShift]) (fun k hk hki => ?_) (fun r hr => ?_) hx'sum.le fun _ => hx'sum)⟩
+    · simp [flowShift, hki, show k ∉ Q0 from fun h => ((hmem_Q0 k).1 h).1 hk]
+    · by_cases hrQ : r ∈ Q0
+      · have hr_cost := ((hmem_Q0 r).1 hrQ).2
+        simp only [flowShift, hne_i r hr, hrQ, ↓reduceIte]
+        exact ⟨by linarith [hw.1.1 r, (hstep r hrQ).1], by linarith [(hstep r hrQ).2],
+          fun _ => by linarith [(hstep r hrQ).2]⟩
+      · have hgap_r := hμ r hr
+        simp only [hrQ, ↓reduceIte] at hgap_r
+        simp only [flowShift, hne_i r hr, hrQ, ↓reduceIte]
+        exact ⟨hw.1.1 r, hgap_r.le, fun hxr => by linarith [(hstay r).2.2 hxr]⟩
 
 end MarkupPerturbation
 

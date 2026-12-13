@@ -16,9 +16,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 import CslibFrontier.Computability.Complexity.Classes.Space.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 import CslibFrontier.Computability.Complexity.Reduction.Word
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Inclusions between complexity classes
@@ -76,7 +76,7 @@ inclusions of the chains are elsewhere: `P ⊆ PSPACE` (`Cslib.Complexity.P_subs
 * [L. Stockmeyer, *The polynomial-time hierarchy*][Stockmeyer1976]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -91,8 +91,7 @@ most polynomially many work-tape cells. -/
 theorem NP_subset_NPSPACE : NP enc ⊆ NPSPACE enc := by
   intro A hA
   obtain ⟨t, ht, k, State, hfinite, ntm, hdec⟩ := decidableInPolyTime_of_mem_NP hA
-  exact ⟨k, State, hfinite, ntm, fun a => k * (t a + 1), (PolyBounded.const k).mul
-    (ht.add (.const 1)), hdec.decidesInSpace⟩
+  exact ⟨k, State, hfinite, ntm, fun a => k * (t a + 1), by growth_poly, hdec.decidesInSpace⟩
 
 /-- **`NP ⊆ PSPACE`** [Arora and Barak, Theorem 4.2][AroraBarak09]: `NP ⊆ NPSPACE`, and
 `NPSPACE = PSPACE` by Savitch's theorem. -/
@@ -132,24 +131,21 @@ quantifier at a time: an existential block by `Cslib.Complexity.setOf_exists_mem
 universal block as the complement of an existential block for the negated verifier. -/
 private theorem alternationSet_mem_PSPACE (ps : List (Polynomial ℕ)) :
     ∀ (q : Bool) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool →
-        alternationSet enc q ps V ∈ PSPACE (encPair enc encBits) := by
+      ComputableInPolyTime V (encProd enc encBits) encBool →
+        alternationSet enc q ps V ∈ PSPACE (encProd enc encBits) := by
   induction ps with
   | nil =>
     intro q V hV
     exact P_subset_PSPACE ⟨V, hV, fun x => by simp [alternationSet]⟩
   | cons p ps ih =>
     have hex (V : α × List Bool → Bool)
-        (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-        alternationSet enc true (p :: ps) V ∈ PSPACE (encPair enc encBits) := by
+        (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+        alternationSet enc true (p :: ps) V ∈ PSPACE (encProd enc encBits) := by
       -- the remaining quantifiers, after the first block of certificates
       have hB := (polyTimeReducible_append (alternationSet enc false ps V)).mem_PSPACE
         (ih false V hV)
-      have hℓ : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-          (encPair enc encBits) encUnary :=
-        ((ComputableInPolyTime.unary_eval p).comp
-          (ComputableInPolyTime.encoding_length enc)).comp (.fst _ _)
-      convert setOf_exists_mem_PSPACE hB (hℓ) using 1
+      convert setOf_exists_mem_PSPACE hB
+        (ℓ := fun x : α × List Bool => p.eval (enc x.1).length) (by polytime) using 1
       ext x
       simp only [alternationSet, List.map_cons, alternation_true_cons, Set.mem_ofPred_eq,
         List.append_assoc]

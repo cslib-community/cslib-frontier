@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Agreement
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingAgreement
-import Mathlib.Tactic.SplitIfs
 
 /-!
 # Exact agreement of the finite improvement stack

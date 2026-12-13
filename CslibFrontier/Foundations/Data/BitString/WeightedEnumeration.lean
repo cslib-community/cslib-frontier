@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Pi
 
@@ -45,5 +46,15 @@ theorem sum_binaryValue_lt {M : Type*} [AddCommMonoid M] {n k : ℕ} (hk : k ≤
     exact ⟨w, by simpa [hw] using hj, hw⟩
   · intro _ _
     rfl
+
+/-- The padded words at all positions of a complete binary table enumerate the Boolean cube. -/
+theorem sum_binaryWord {M : Type*} [AddCommMonoid M] (n : ℕ) (f : List Bool → M) :
+    (∑ i ∈ Finset.range (2 ^ n), f (binaryWord n i)) = ∑ w : Fin n → Bool, f (List.ofFn w) := by
+  rw [← sum_binaryValue_lt le_rfl (fun i => f (binaryWord n i))]
+  refine Finset.sum_congr rfl fun w _ => ?_
+  have hw := binaryValue_lt_two_pow (List.ofFn w)
+  have hword := binaryWord_binaryValue (List.ofFn w)
+  simp only [List.length_ofFn] at hw hword
+  rw [ite_eq_left hw, hword]
 
 end Cslib.BitString

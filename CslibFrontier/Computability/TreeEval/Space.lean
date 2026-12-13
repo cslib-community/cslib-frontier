@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.TreeEval.Instance
 public import CslibFrontier.Computability.TreeEval.Reader.Size
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Tree Evaluation in small space
@@ -93,11 +94,9 @@ theorem computableInSpace_eval : ∃ t, ComputableInBigO
       stateBudget_le (bounds_of_inv (inv_run (T := I.tree) j))
     have hs : (encState (machine.run (encInstance I) j).state).length ≤
         stateBudget (machine.run (encInstance I) j).state := by
-      simp only [stateBudget, stepBudget, encStepInT, length_encProd, encState_apply]; omega
+      enc_len [stateBudget, stepBudget, encStepInT, encState_apply]
     have hp := length_encNat_mono hpos
-    simp only [ReadMachine.stateS, length_encProd]
-    change _ + 2 * (2 * (encState (machine.run (encInstance I) j).state).length + 1 + _) + 4 ≤ _
-    omega
+    enc_len [ReadMachine.stateS]
 
 /-- On a nontrivial instance (`1 ≤ ℓ` and `1 ≤ H`), the parameter space bound plus the head-counter
 length is at most `6 · |n| · ||n||`, where `n = (encInstance I).length` and

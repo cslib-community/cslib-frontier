@@ -9,17 +9,18 @@ module
 
 public import CslibFrontier.Logics.Propositional.Frege
 public import CslibFrontier.Logics.Propositional.TseitinCNF
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Tactic.Linarith
+public import CslibFrontier.Tactic.CircuitBound.Init
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # Symbol-size bounds and Kalmár completeness for Frege proofs
 
-This module extends `CslibFrontier.Logics.Propositional.Frege` with three ingredients needed for
+This module extends `CslibFrontier.Logics.Propositional.Frege` with four ingredients needed for
 proof-complexity upper bounds such as Buss's polynomial-size Frege proofs of the pigeonhole
-principle:
+principle and carry-save binary arithmetic:
 
 1. **Formula and proof symbol size** (`Cslib.Logic.PL.Frege.proofSize`,
+   `Cslib.Logic.PL.Frege.Formula.one_le_size`, `Cslib.Logic.PL.Frege.size_subst_le`,
    `Cslib.Logic.PL.Frege.DerivableInSizeAndWidth`). Reusing `Cslib.Logic.PL.Proposition.size`, the
    symbol size of a Frege proof `L` is the sum of the node counts of its lines. Tracking both the
    line count `n` and the maximum line size `w` yields an explicit total symbol-size bound
@@ -38,6 +39,13 @@ principle:
    `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_iff_subst`): reflexivity, symmetry, transitivity,
    connective congruences, and structural replacement inside substituted templates with explicit
    additive line and linear width bounds.
+4. **Symbol-size-tracked derivability and tautology compilation**
+   (`Cslib.Logic.PL.Frege.DerivesIn`, `Cslib.Logic.PL.Frege.GrowsSize`,
+   `Cslib.Logic.PL.Frege.derivesIn_tautSubst`, `Cslib.Logic.PL.Frege.GrowsSize.addTaut`,
+   `Cslib.Logic.PL.Frege.DerivesIn.of_taut`, `Cslib.Logic.PL.Frege.GrowsSize.cut`,
+   `Cslib.Logic.PL.Frege.allBool`): additive total
+   symbol-size tracking and linear-in-`M` compilation of fixed-atom propositional tautologies
+   directly from `derivableInSizeAndWidth_of_valid`.
 
 ## Main definitions
 
@@ -45,8 +53,12 @@ principle:
   over its lines).
 * `Cslib.Logic.PL.Frege.DerivableInSizeAndWidth`: derivability tracking both line count and
   maximum formula symbol size.
-* `Cslib.Logic.PL.Frege.Formula.iff`, `Cslib.Logic.PL.Frege.Formula.signed`: biconditional and
-  Boolean-signed formulas.
+* `Cslib.Logic.PL.Frege.DerivesIn`, `Cslib.Logic.PL.Frege.GrowsSize`: total-symbol-size-tracked
+  Frege derivability and proof extension.
+* `Cslib.Logic.PL.Frege.Formula.iff`, `Cslib.Logic.PL.Frege.Formula.signed`,
+  `Cslib.Logic.PL.Frege.boolConst`: biconditional, Boolean-signed, and constant formulas.
+* `Cslib.Logic.PL.Frege.tautBound`, `Cslib.Logic.PL.Frege.allBool`: explicit tautology
+  compilation multiplier and kernel-decidable Boolean quantifier over `Fin k → Bool`.
 
 ## Main results
 
@@ -59,6 +71,10 @@ principle:
 * `Cslib.Logic.PL.Frege.exists_isProof_iff_forall_eval`: soundness and implicational completeness
   of `Cslib.Logic.PL.Frege`.
 * `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_iff_subst`: structural biconditional replacement.
+* `Cslib.Logic.PL.Frege.derivesIn_tautSubst`, `Cslib.Logic.PL.Frege.GrowsSize.addTaut`,
+  `Cslib.Logic.PL.Frege.DerivesIn.of_taut`, `Cslib.Logic.PL.Frege.GrowsSize.cut`: linear-in-`M`
+  compilation of substituted tautologies, `k`-ary tautology detachment, and size-preserving proof
+  replay.
 
 ## References
 
@@ -80,32 +96,55 @@ variable {V : Type*}
 @[expose] def proofSize (L : List (Formula V)) : ℕ :=
   (L.map Proposition.size).sum
 
-@[simp] theorem proofSize_nil : proofSize ([] : List (Formula V)) = 0 := rfl
+@[simp, circuit_simps] theorem proofSize_nil : proofSize ([] : List (Formula V)) = 0 := rfl
 
-@[simp] theorem proofSize_cons (φ : Formula V) (L : List (Formula V)) :
+@[simp, circuit_simps] theorem proofSize_cons (φ : Formula V) (L : List (Formula V)) :
     proofSize (φ :: L) = φ.size + proofSize L := rfl
 
-@[simp] theorem proofSize_append (L M : List (Formula V)) :
+@[simp, circuit_simps] theorem proofSize_append (L M : List (Formula V)) :
     proofSize (L ++ M) = proofSize L + proofSize M := by
   simp [proofSize]
 
 /-- The total symbol size of a proof of at most `n` lines of width at most `w` is at most
 `n * w`. -/
-theorem proofSize_le_mul {L : List (Formula V)} {w : ℕ} (hw : ∀ φ ∈ L, φ.size ≤ w) :
+@[circuit_bound] theorem proofSize_le_mul {L : List (Formula V)} {w : ℕ}
+    (hw : ∀ φ ∈ L, φ.size ≤ w) :
     proofSize L ≤ L.length * w := by
-  simpa [proofSize] using
-    List.sum_le_length_nsmul (L.map Proposition.size) w fun x hx => by
-      rcases List.mem_map.mp hx with ⟨φ, hφ, rfl⟩
-      exact hw φ hφ
+  circuit_bound [proofSize]
 
 /-- The symbol size of `Δ ⇒ φ` is `proofSize Δ + Δ.length + φ.size`. -/
-@[simp] theorem Formula.size_imps (Δ : List (Formula V)) (φ : Formula V) :
+@[simp, circuit_simps] theorem Formula.size_imps (Δ : List (Formula V)) (φ : Formula V) :
     (imps Δ φ).size = proofSize Δ + Δ.length + φ.size := by
   induction Δ with
   | nil => simp
   | cons a Δ ih =>
     simp only [imps_cons, Proposition.size, ih, proofSize_cons, List.length_cons]
     omega
+
+/-- The symbol size of an atomic formula `var v` is `1`. -/
+theorem Formula.size_var (v : V) : (var v).size = 1 := rfl
+
+/-- The symbol size of `⊥` is `1`. -/
+theorem Formula.size_bot : (⊥ : Formula V).size = 1 := rfl
+
+/-- The symbol size of `¬φ` (`φ → ⊥`) is `φ.size + 2`. -/
+theorem Formula.size_neg (φ : Formula V) : (Proposition.neg φ).size = φ.size + 2 := rfl
+
+/-- Every formula has symbol size at least `1`. -/
+theorem Formula.one_le_size (φ : Formula V) : 1 ≤ φ.size := by
+  cases φ <;> simp [Proposition.size]
+
+/-- Substitution on an atomic variable returns the substituted formula. -/
+theorem subst_atom {α : Type*} (σ : α → Formula V) (a : α) :
+    (var a).subst σ = σ a := rfl
+
+/-- Substitution fixes `⊥`. -/
+theorem subst_falsum {α : Type*} (σ : α → Formula V) :
+    (⊥ : Formula α).subst σ = ⊥ := rfl
+
+/-- Substitution commutes with negation. -/
+theorem subst_neg {α : Type*} (σ : α → Formula V) (A : Formula α) :
+    (Proposition.neg A).subst σ = Proposition.neg (A.subst σ) := rfl
 
 /-- Substitution commutes with conjunction. -/
 theorem subst_and {α : Type*} (σ : α → Formula V) (A B : Formula α) :
@@ -119,11 +158,31 @@ theorem subst_or {α : Type*} (σ : α → Formula V) (A B : Formula α) :
 theorem subst_imp {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Proposition.imp A B).subst σ = .imp (A.subst σ) (B.subst σ) := rfl
 
+/-- Symbol size of a substituted formula: if every atom occurring in `φ` is substituted by a
+formula of size at most `M`, then `(φ.subst f).size ≤ φ.size * max 1 M`. -/
+theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ} {φ : Formula α}
+    (hf : ∀ a ∈ φ.atoms, (f a).size ≤ M) :
+    (φ.subst f).size ≤ φ.size * max 1 M := by
+  induction φ with
+  | atom a =>
+    have := hf a (by simp [Proposition.atoms])
+    simp only [Proposition.subst, Proposition.size, one_mul]
+    omega
+  | falsum =>
+    simp only [Proposition.subst, Proposition.size, one_mul]
+    omega
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    have hA := ihA fun a ha => hf a (List.mem_append_left _ ha)
+    have hB := ihB fun a ha => hf a (List.mem_append_right _ ha)
+    have h1 : 1 ≤ max 1 M := le_max_left 1 M
+    simp only [subst_and, subst_or, subst_imp, Proposition.size, Nat.add_mul, one_mul]
+    omega
+
 /-- Biconditional `φ ↔ ψ`, encoded as `(φ → ψ) ∧ (ψ → φ)`. -/
 @[expose] def Formula.iff (φ ψ : Formula V) : Formula V :=
   Proposition.and (imp φ ψ) (imp ψ φ)
 
-@[simp] theorem Formula.size_iff (φ ψ : Formula V) :
+@[simp, circuit_simps] theorem Formula.size_iff (φ ψ : Formula V) :
     (Formula.iff φ ψ).size = 2 * φ.size + 2 * ψ.size + 3 := by
   simp only [Formula.iff, Proposition.size]
   omega
@@ -133,6 +192,11 @@ theorem subst_imp {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Formula.iff φ ψ).eval v = decide (φ.eval v = ψ.eval v) := by
   simp only [Formula.iff, Proposition.eval_and_bool, Proposition.eval_imp_bool]
   cases φ.eval v <;> cases ψ.eval v <;> rfl
+
+/-- Substitution commutes with `Formula.iff`. -/
+@[simp] theorem subst_iff {α : Type*} (σ : α → Formula V) (A B : Formula α) :
+    Proposition.subst σ (Formula.iff A B) =
+      Formula.iff (Proposition.subst σ A) (Proposition.subst σ B) := rfl
 
 /-- Boolean-signed formula: `φ` when `b = true`, and `¬φ` when `b = false`. -/
 @[expose] def Formula.signed (b : Bool) (φ : Formula V) : Formula V :=
@@ -144,7 +208,7 @@ theorem subst_imp {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     Formula.signed false φ = Proposition.neg φ := rfl
 
 /-- The symbol size of `Formula.signed b φ` is at most `φ.size + 2`. -/
-theorem Formula.size_signed_le (b : Bool) (φ : Formula V) :
+@[circuit_bound] theorem Formula.size_signed_le (b : Bool) (φ : Formula V) :
     (Formula.signed b φ).size ≤ φ.size + 2 := by
   cases b <;> simp [Formula.signed, Proposition.size]
 
@@ -154,13 +218,143 @@ theorem Formula.size_signed_le (b : Bool) (φ : Formula V) :
   cases b <;> cases h : φ.eval v <;> simp [Formula.signed, Proposition.neg, h]
 
 /-- Substituting the identity `Formula.var` leaves every proposition unchanged. -/
-private theorem subst_var (T : Formula V) : T.subst Formula.var = T := by
+theorem subst_var (T : Formula V) : T.subst Formula.var = T := by
   induction T with
   | atom _ | falsum => rfl
-  | and A B ihA ihB => simp only [subst_and, ihA, ihB]
-  | or A B ihA ihB => simp only [subst_or, ihA, ihB]
-  | imp A B ihA ihB => simp only [subst_imp, ihA, ihB]
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, ihA, ihB]
 
+/-- An atom occurs in `Formula.iff φ ψ` iff it occurs in `φ` or in `ψ`. -/
+theorem Formula.mem_atoms_iff {φ ψ : Formula V} {v : V} :
+    v ∈ (Formula.iff φ ψ).atoms ↔ v ∈ φ.atoms ∨ v ∈ ψ.atoms := by
+  simp only [Formula.iff, Proposition.atoms, List.mem_append]
+  tauto
+
+/-- Substitution distributes over iterated implication `imps`. -/
+theorem subst_imps {α : Type*} (σ : α → Formula V) (Δ : List (Formula α)) (φ : Formula α) :
+    (imps Δ φ).subst σ = imps (Δ.map (Proposition.subst σ)) (φ.subst σ) := by
+  induction Δ with
+  | nil => rfl
+  | cons a Δ ih => exact congrArg (Proposition.imp (a.subst σ)) ih
+
+/-- Two substitutions agreeing on every atom occurring in `φ` produce the same formula. -/
+theorem subst_congr {α : Type*} {ρ₁ ρ₂ : α → Formula V} {φ : Formula α}
+    (h : ∀ a ∈ φ.atoms, ρ₁ a = ρ₂ a) : φ.subst ρ₁ = φ.subst ρ₂ := by
+  induction φ with
+  | atom a => exact h a List.mem_cons_self
+  | falsum => rfl
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp,
+      ihA fun a ha => h a (List.mem_append_left _ ha),
+      ihB fun a ha => h a (List.mem_append_right _ ha)]
+
+/-- An atom occurs in `φ.subst σ` iff it occurs in `σ a` for some atom `a` of `φ`. -/
+theorem mem_atoms_subst_iff {α : Type*} (σ : α → Formula V) (φ : Formula α) (v : V) :
+    v ∈ (φ.subst σ).atoms ↔ ∃ a ∈ φ.atoms, v ∈ (σ a).atoms := by
+  induction φ with
+  | atom a => simp [Proposition.subst, Proposition.atoms]
+  | falsum => simp [Proposition.subst, Proposition.atoms]
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, Proposition.atoms, List.mem_append, ihA, ihB]
+    exact ⟨by rintro (⟨a, ha, hv⟩ | ⟨a, ha, hv⟩) <;> exact ⟨a, by tauto, hv⟩,
+      fun ⟨a, hab, hv⟩ => hab.elim (fun ha => .inl ⟨a, ha, hv⟩) (fun hb => .inr ⟨a, hb, hv⟩)⟩
+
+/-- Variable renaming preserves formula symbol size. -/
+theorem size_subst_var_eq {α : Type*} (f : α → V) (φ : Formula α) :
+    (φ.subst (var ∘ f)).size = φ.size := by
+  induction φ with
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, Proposition.size, ihA, ihB]
+
+/-- Variable renaming preserves total proof symbol size (`proofSize`). -/
+theorem proofSize_map_var {α : Type*} (f : α → V) (L : List (Formula α)) :
+    proofSize (L.map (Proposition.subst (var ∘ f))) = proofSize L := by
+  induction L with
+  | nil => rfl
+  | cons φ L ih => simp only [List.map_cons, proofSize_cons, size_subst_var_eq, ih]
+
+/-- Substituting into any canonical Frege axiom instance yields a Frege axiom instance. -/
+theorem IsAxiom.subst {α : Type*} (σ : α → Formula V) {φ : Formula α} (h : IsAxiom φ) :
+    IsAxiom (φ.subst σ) := by
+  cases h with
+  | k A B => exact .k (A.subst σ) (B.subst σ)
+  | s A B C => exact .s (A.subst σ) (B.subst σ) (C.subst σ)
+  | dne A => exact .dne (A.subst σ)
+  | andElimL A B => exact .andElimL (A.subst σ) (B.subst σ)
+  | andElimR A B => exact .andElimR (A.subst σ) (B.subst σ)
+  | andIntro A B => exact .andIntro (A.subst σ) (B.subst σ)
+  | orIntroL A B => exact .orIntroL (A.subst σ) (B.subst σ)
+  | orIntroR A B => exact .orIntroR (A.subst σ) (B.subst σ)
+  | orElim A B C => exact .orElim (A.subst σ) (B.subst σ) (C.subst σ)
+
+/-- Applying any substitution `σ` across hypotheses and lines preserves `Frege.IsProof`. -/
+theorem IsProof.subst {α : Type*} (σ : α → Formula V) {Γ L : List (Formula α)}
+    (h : IsProof Γ L) : IsProof (Γ.map (Proposition.subst σ)) (L.map (Proposition.subst σ)) := by
+  induction h with
+  | nil => exact .nil
+  | hyp _ hψ ih => exact ih.hyp (List.mem_map_of_mem hψ)
+  | ax _ hax ih => exact ih.ax (hax.subst σ)
+  | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
+
+/-- Propositional Boolean constant (`⊤` for `true`, `⊥` for `false`). -/
+@[expose] def boolConst (b : Bool) : Formula V :=
+  if b then ⊤ else ⊥
+
+/-- Boolean evaluation of `boolConst b` equals `b`. -/
+@[simp] theorem eval_boolConst (σ : V → Bool) (b : Bool) :
+    (boolConst b : Formula V).eval σ = b := by
+  cases b <;> rfl
+
+/-- Exact symbol size of `boolConst b`: `3` for `true` (`⊤`), `1` for `false` (`⊥`). -/
+theorem size_boolConst (b : Bool) :
+    (boolConst b : Formula V).size = if b then 3 else 1 := by
+  cases b <;> rfl
+
+/-- Upper bound on the formula size of `boolConst b`. -/
+theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := by
+  rw [size_boolConst]
+  cases b <;> decide
+
+/-- Substitution fixes `boolConst b`. -/
+@[simp] theorem subst_boolConst {α : Type*} (f : α → Formula V) (b : Bool) :
+    (boolConst b : Formula α).subst f = boolConst b := by
+  cases b <;> rfl
+
+/-- `boolConst b` contains no propositional atoms. -/
+@[simp] theorem atoms_boolConst (b : Bool) :
+    (boolConst b : Formula V).atoms = [] := by
+  cases b <;> simp [boolConst, Top.top, Proposition.verum, Proposition.atoms]
+
+/-- Composing two substitutions distributes over a formula. -/
+theorem subst_subst {α β : Type*} (f : α → Formula β) (g : β → Formula V) (φ : Formula α) :
+    (φ.subst f).subst g = φ.subst (fun a => (f a).subst g) := by
+  induction φ with
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, ihA, ihB]
+
+/-- Boolean evaluation commutes with formula substitution. -/
+theorem eval_subst_bool {α : Type*} (σ : α → Formula V) (τ : V → Bool) (φ : Formula α) :
+    (φ.subst σ).eval τ = φ.eval (fun a => (σ a).eval τ) := by
+  induction φ with
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [subst_and, subst_or, subst_imp, Proposition.eval_and_bool,
+      Proposition.eval_or_bool, Proposition.eval_imp_bool, ihA, ihB]
+
+/-- Substituting formulas of symbol size at most `M` multiplies `proofSize L` by at most
+`max 1 M`. -/
+theorem proofSize_map_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {L : List (Formula α)}
+    (hM : ∀ φ ∈ L, ∀ a ∈ φ.atoms, (σ a).size ≤ M) :
+    proofSize (L.map (Proposition.subst σ)) ≤ proofSize L * max 1 M := by
+  induction L with
+  | nil => simp
+  | cons φ L ih =>
+    have hφ := size_subst_le (hM φ List.mem_cons_self)
+    have hL := ih fun ψ hψ => hM ψ (List.mem_cons_of_mem _ hψ)
+    simp only [List.map_cons, proofSize_cons, Nat.add_mul]
+    omega
 /-- Evaluation of `imps Δ φ` in `Bool`. -/
 private theorem eval_imps (v : V → Bool) (Δ : List (Formula V)) (φ : Formula V) :
     (imps Δ φ).eval v = true ↔ (∀ δ ∈ Δ, δ.eval v = true) → φ.eval v = true := by
@@ -173,16 +367,13 @@ private theorem eval_imps (v : V → Bool) (Δ : List (Formula V)) (φ : Formula
 
 /-- Total symbol size of a list of signed substituted formulas is bounded by the original
 substitutions plus `2` per entry. -/
-private theorem proofSize_map_signed_le {α : Type*} (A : List α) (σ : α → Formula V)
-    (v : α → Bool) :
+@[circuit_bound] private theorem proofSize_map_signed_le {α : Type*} (A : List α)
+    (σ : α → Formula V) (v : α → Bool) :
     proofSize (A.map fun a => Formula.signed (v a) (σ a)) ≤
       proofSize (A.map σ) + 2 * A.length := by
   induction A with
   | nil => simp
-  | cons a A ih =>
-    have hsz := Formula.size_signed_le (v a) (σ a)
-    simp only [List.map_cons, proofSize_cons, List.length_cons]
-    omega
+  | cons a A ih => circuit_bound [List.map_cons, List.length_cons]
 
 /-! ### Line- and width-bounded derivability -/
 
@@ -191,8 +382,8 @@ private theorem proofSize_map_signed_le {α : Type*} (A : List α) (σ : α → 
   ∃ L, IsProof Γ L ∧ φ ∈ L ∧ L.length ≤ n ∧ ∀ ψ ∈ L, ψ.size ≤ w
 
 /-- `L'` extends the proof `L` by prepending at most `n` lines, each of symbol size at most `w`. -/
-private def GrowsWithWidth (Γ L L' : List (Formula V)) (n w : ℕ) : Prop :=
-  ∃ M, L' = M ++ L ∧ IsProof Γ L' ∧ M.length ≤ n ∧ ∀ ψ ∈ M, ψ.size ≤ w
+private abbrev GrowsWithWidth (Γ L L' : List (Formula V)) (n w : ℕ) : Prop :=
+  LineProof.GrowsWith (rules V) {φ | φ ∈ Γ} (fun ψ => ψ.size ≤ w) L L' n
 
 namespace DerivableInSizeAndWidth
 
@@ -292,13 +483,11 @@ private theorem imps_mem {a : Formula V} {Δ : List (Formula V)} (h : a ∈ Δ) 
   induction Δ with
   | nil => simp at h
   | cons b Δ ih =>
-    by_cases hab : a = b
-    · subst hab
-      refine (imp_imps_self a Δ).mono (by simp; omega) ?_
+    rcases List.mem_cons.1 h with rfl | ha'
+    · refine (imp_imps_self a Δ).mono (by simp; omega) ?_
       simp only [proofSize_cons, List.length_cons]
       omega
-    · have ha' : a ∈ Δ := (List.mem_cons.1 h).resolve_left hab
-      have hsz : a.size ≤ proofSize Δ := List.le_sum_of_mem (List.mem_map_of_mem ha')
+    · have hsz : a.size ≤ proofSize Δ := List.le_sum_of_mem (List.mem_map_of_mem ha')
       refine ((ih ha').lift b).mono (by simp; omega) ?_
       simp only [size_imps, proofSize_cons, List.length_cons]
       omega
@@ -326,56 +515,48 @@ variable {Γ : List (Formula V)} {L₁ L₂ L₃ : List (Formula V)}
 
 /-- Zero prepended lines. -/
 private theorem refl (h : IsProof Γ L₁) : GrowsWithWidth Γ L₁ L₁ 0 0 :=
-  ⟨[], rfl, h, le_rfl, fun _ hψ => nomatch hψ⟩
+  LineProof.GrowsWith.refl (isProof_iff_lineProof.1 h)
 
 /-- Growth composes, adding line counts and taking maximum width. -/
 private theorem trans {m n w₁ w₂ : ℕ} (h₁ : GrowsWithWidth Γ L₁ L₂ m w₁)
     (h₂ : GrowsWithWidth Γ L₂ L₃ n w₂) :
-    GrowsWithWidth Γ L₁ L₃ (m + n) (max w₁ w₂) := by
-  obtain ⟨M₁, rfl, -, hm₁, hw₁⟩ := h₁
-  obtain ⟨M₂, rfl, hp, hm₂, hw₂⟩ := h₂
-  refine ⟨M₂ ++ M₁, by simp, hp, by simp; omega, fun ψ hψ => ?_⟩
-  rcases List.mem_append.mp hψ with hψ | hψ
-  · exact le_trans (hw₂ ψ hψ) (le_max_right _ _)
-  · exact le_trans (hw₁ ψ hψ) (le_max_left _ _)
+    GrowsWithWidth Γ L₁ L₃ (m + n) (max w₁ w₂) :=
+  (h₁.mono_pred fun _ h => h.trans (le_max_left _ _)).trans
+    (h₂.mono_pred fun _ h => h.trans (le_max_right _ _))
 
 /-- The extended list is a valid Frege proof. -/
 private theorem proof {n w : ℕ} (h : GrowsWithWidth Γ L₁ L₂ n w) : IsProof Γ L₂ :=
-  let ⟨_, _, hp, _, _⟩ := h
-  hp
-
-/-- Growth preserves all earlier lines. -/
-private theorem subset {n w : ℕ} (h : GrowsWithWidth Γ L₁ L₂ n w) : L₁ ⊆ L₂ :=
-  let ⟨_, e, _, _, _⟩ := h
-  e ▸ List.subset_append_right _ _
+  isProof_iff_lineProof.2 h.lineProof
 
 /-- Monotonicity in line count and width. -/
 private theorem mono {m n w₁ w₂ : ℕ} (h : GrowsWithWidth Γ L₁ L₂ m w₁)
     (hmn : m ≤ n) (hw : w₁ ≤ w₂) : GrowsWithWidth Γ L₁ L₂ n w₂ :=
-  let ⟨M, e, hp, hm, hMw⟩ := h
-  ⟨M, e, hp, hm.trans hmn, fun ψ hψ => (hMw ψ hψ).trans hw⟩
+  (LineProof.GrowsWith.mono h hmn).mono_pred fun _ hψ => hψ.trans hw
 
 /-- Adding an axiom instance. -/
 private theorem ax (h : IsProof Γ L₁) {φ : Formula V} (hφ : IsAxiom φ) :
     GrowsWithWidth Γ L₁ (φ :: L₁) 1 φ.size :=
-  ⟨[φ], rfl, h.ax hφ, le_rfl, fun _ hψ => by rw [List.mem_singleton.mp hψ]⟩
+  LineProof.GrowsWith.step (r := ⟨[], φ⟩) (isProof_iff_lineProof.1 h) (Or.inl ⟨rfl, hφ⟩)
+    (by simp) le_rfl
 
 /-- Adding a hypothesis. -/
 private theorem hyp (h : IsProof Γ L₁) {φ : Formula V} (hφ : φ ∈ Γ) :
     GrowsWithWidth Γ L₁ (φ :: L₁) 1 φ.size :=
-  ⟨[φ], rfl, h.hyp hφ, le_rfl, fun _ hψ => by rw [List.mem_singleton.mp hψ]⟩
+  LineProof.GrowsWith.hyp (isProof_iff_lineProof.1 h) hφ le_rfl
 
 /-- Adding a modus ponens line. -/
 private theorem mp (h : IsProof Γ L₁) {φ ψ : Formula V} (h₁ : φ ∈ L₁) (h₂ : imp φ ψ ∈ L₁) :
     GrowsWithWidth Γ L₁ (ψ :: L₁) 1 ψ.size :=
-  ⟨[ψ], rfl, h.mp h₁ h₂, le_rfl, fun _ hχ => by rw [List.mem_singleton.mp hχ]⟩
+  LineProof.GrowsWith.step (r := ⟨[φ, imp φ ψ], ψ⟩) (isProof_iff_lineProof.1 h)
+    (Or.inr ⟨φ, ψ, rfl⟩) (by simp [h₁, h₂]) le_rfl
 
 /-- Appending a line- and width-bounded derivation onto an existing proof. -/
 private theorem of_derivableInSizeAndWidth (h : IsProof Γ L₁) {n w : ℕ} {φ : Formula V}
     (hd : DerivableInSizeAndWidth Γ φ n w) :
     ∃ L₂, GrowsWithWidth Γ L₁ L₂ n w ∧ φ ∈ L₂ :=
   let ⟨M, hM, hφ, hlen, hw⟩ := hd
-  ⟨M ++ L₁, ⟨M, rfl, h.append hM, hlen, hw⟩, List.mem_append_left _ hφ⟩
+  ⟨M ++ L₁, LineProof.GrowsWith.of_append (isProof_iff_lineProof.1 (h.append hM)) hlen hw,
+    List.mem_append_left _ hφ⟩
 
 /-- Weakening an available line under antecedents `Δ`, tracking line count and formula width. -/
 private theorem imps_of_mem (hL : IsProof Γ L₁) {φ : Formula V} (hφ : φ ∈ L₁)
@@ -401,44 +582,34 @@ of a proof `M` from `Γ ++ Δ` whose formulas have size at most `w` becomes `Δ 
 private theorem IsProof.deduction_withWidth {Γ Δ M : List (Formula V)} (hM : IsProof (Γ ++ Δ) M)
     {w : ℕ} (hMw : ∀ φ ∈ M, φ.size ≤ w) {L : List (Formula V)} (hL : IsProof Γ L) :
     ∃ L', GrowsWithWidth Γ L L' (10 * (Δ.length + 1) * M.length)
-      (12 * (proofSize Δ + Δ.length + 2 * w) + 24) ∧ ∀ φ ∈ M, imps Δ φ ∈ L' := by
-  induction hM with
-  | nil =>
-    exact ⟨L, (GrowsWithWidth.refl hL).mono (by simp) (by omega), by simp⟩
-  | @hyp M' φ _ hφ ih =>
-    have hφw : φ.size ≤ w := hMw φ List.mem_cons_self
-    obtain ⟨L₁, g₁, h₁⟩ := ih fun ψ hψ => hMw ψ (List.mem_cons_of_mem _ hψ)
-    rcases List.mem_append.mp hφ with hφΓ | hφΔ
-    · obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem
-        (GrowsWithWidth.hyp g₁.proof hφΓ).proof List.mem_cons_self Δ
-      refine ⟨L₃, ((g₁.trans (GrowsWithWidth.hyp g₁.proof hφΓ)).trans g₃).mono
-        (by simp; nlinarith) (by omega), ?_⟩
-      exact List.forall_mem_cons.2 ⟨h₃, fun ψ hψ => g₃.subset (List.mem_cons_of_mem _ (h₁ ψ hψ))⟩
-    · obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth g₁.proof
-        (DerivableInSizeAndWidth.imps_mem (Γ := Γ) hφΔ)
-      refine ⟨L₂, (g₁.trans g₂).mono (by simp; nlinarith) (by omega), ?_⟩
-      exact List.forall_mem_cons.2 ⟨h₂, fun ψ hψ => g₂.subset (h₁ ψ hψ)⟩
-  | @ax M' φ _ hax ih =>
-    have hφw : φ.size ≤ w := hMw φ List.mem_cons_self
-    obtain ⟨L₁, g₁, h₁⟩ := ih fun ψ hψ => hMw ψ (List.mem_cons_of_mem _ hψ)
-    let g₂ := GrowsWithWidth.ax g₁.proof hax
-    obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem g₂.proof List.mem_cons_self Δ
-    exact ⟨L₃, ((g₁.trans g₂).trans g₃).mono (by simp; nlinarith) (by omega),
-      List.forall_mem_cons.2 ⟨h₃, fun ψ hψ => g₃.subset (g₂.subset (h₁ ψ hψ))⟩⟩
-  | @mp M' φ ψ _ hφ hφψ ih =>
-    have hφw : φ.size ≤ w := hMw φ (List.mem_cons_of_mem _ hφ)
-    have hψw : ψ.size ≤ w := hMw ψ List.mem_cons_self
-    obtain ⟨L₁, g₁, h₁⟩ := ih fun χ hχ => hMw χ (List.mem_cons_of_mem _ hχ)
-    obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth g₁.proof
-      (DerivableInSizeAndWidth.imps_dist (Γ := Γ) Δ φ ψ)
-    have g₃ := GrowsWithWidth.mp g₂.proof (g₂.subset (h₁ _ hφψ)) h₂
-    have g₄ := GrowsWithWidth.mp g₃.proof
-      (List.mem_cons_of_mem _ (g₂.subset (h₁ _ hφ))) List.mem_cons_self
-    refine ⟨_, (((g₁.trans g₂).trans g₃).trans g₄).mono (by simp; nlinarith) ?_, ?_⟩
-    · simp only [Proposition.size, size_imps]
-      omega
-    · exact List.forall_mem_cons.2
-        ⟨List.mem_cons_self, fun χ hχ => g₄.subset (g₃.subset (g₂.subset (h₁ χ hχ)))⟩
+      (12 * (proofSize Δ + Δ.length + 2 * w) + 24) ∧ ∀ φ ∈ M, imps Δ φ ∈ L' :=
+  LineProof.GrowsWith.simulate (imps Δ) (10 * (Δ.length + 1))
+    (isProof_iff_lineProof.1 hM) (isProof_iff_lineProof.1 hL)
+    (fun h' φ hφ hφM => by
+      have hφw : φ.size ≤ w := hMw φ hφM
+      rcases List.mem_append.mp hφ with hφΓ | hφΔ
+      · have g₂ := GrowsWithWidth.hyp (isProof_iff_lineProof.2 h') hφΓ
+        obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem g₂.proof List.mem_cons_self Δ
+        exact ⟨L₃, (g₂.trans g₃).mono (by omega) (by omega), h₃⟩
+      · obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth
+          (isProof_iff_lineProof.2 h') (DerivableInSizeAndWidth.imps_mem (Γ := Γ) hφΔ)
+        exact ⟨L₂, g₂.mono (by omega) (by omega), h₂⟩)
+    fun h' r hr hrc hp => by
+      rcases hr with ⟨-, hax⟩ | ⟨φ, ψ, rfl⟩
+      · have hφw : r.concl.size ≤ w := hMw r.concl hrc
+        have g₂ := GrowsWithWidth.ax (isProof_iff_lineProof.2 h') hax
+        obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem g₂.proof List.mem_cons_self Δ
+        exact ⟨L₃, (g₂.trans g₃).mono (by omega) (by omega), h₃⟩
+      · have hφw : φ.size ≤ w := hMw φ (hp φ (by simp)).1
+        have hψw : ψ.size ≤ w := hMw ψ hrc
+        obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth
+          (isProof_iff_lineProof.2 h') (DerivableInSizeAndWidth.imps_dist (Γ := Γ) Δ φ ψ)
+        have g₃ := GrowsWithWidth.mp g₂.proof (g₂.subset (hp (imp φ ψ) (by simp)).2) h₂
+        have g₄ := GrowsWithWidth.mp g₃.proof
+          (List.mem_cons_of_mem _ (g₂.subset (hp φ (by simp)).2)) List.mem_cons_self
+        refine ⟨_, ((g₂.trans g₃).trans g₄).mono (by omega) ?_, List.mem_cons_self⟩
+        simp only [Proposition.size, size_imps]
+        omega
 
 /-- Deduction theorem on `DerivableInSizeAndWidth`: discharge all hypotheses `Δ` simultaneously. -/
 theorem DerivableInSizeAndWidth.deduction {Γ Δ : List (Formula V)} {φ : Formula V} {n w : ℕ}
@@ -447,9 +618,8 @@ theorem DerivableInSizeAndWidth.deduction {Γ Δ : List (Formula V)} {φ : Formu
       (12 * (proofSize Δ + Δ.length + 2 * w) + 24) := by
   obtain ⟨M, hM, hφ, hlen, hMw⟩ := h
   obtain ⟨L', g, hmem⟩ := hM.deduction_withWidth hMw (L := []) IsProof.nil
-  obtain ⟨M', rfl, hp, hM'len, hM'w⟩ := g
-  simp only [List.append_nil] at hp hmem ⊢
-  exact ⟨M', hp, hmem φ hφ, hM'len.trans (Nat.mul_le_mul_left _ hlen), hM'w⟩
+  exact ⟨L', g.proof, hmem φ hφ, g.length_of_nil.trans (Nat.mul_le_mul_left _ hlen),
+    g.forall_mem (by simp)⟩
 
 /-- Single-hypothesis deduction theorem on `DerivableInSizeAndWidth`. -/
 private theorem DerivableInSizeAndWidth.deduction_single {Γ : List (Formula V)} {α φ : Formula V}
@@ -468,11 +638,8 @@ variable {Γ : List (Formula V)}
 
 /-- Ex falso quodlibet: `⊥ → φ`. -/
 theorem DerivableInSizeAndWidth.exFalso (φ : Formula V) :
-    DerivableInSizeAndWidth Γ (imp ⊥ φ) 8 (5 * φ.size + 18) := by
-  have hk : DerivableInSizeAndWidth Γ (imp ⊥ (Proposition.neg (Proposition.neg φ))) 1
-      (Proposition.size (imp ⊥ (Proposition.neg (Proposition.neg φ)))) :=
-    ax (IsAxiom.k ⊥ (Proposition.neg φ))
-  exact (hk.trans (ax (IsAxiom.dne φ))).mono (by omega)
+    DerivableInSizeAndWidth Γ (imp ⊥ φ) 8 (5 * φ.size + 18) :=
+  ((ax (IsAxiom.k ⊥ (Proposition.neg φ))).trans (ax (IsAxiom.dne φ))).mono (by omega)
     (by simp only [Proposition.size]; omega)
 
 /-- Classical case split: `(α → φ) → ((¬α → φ) → φ)`. -/
@@ -520,62 +687,24 @@ private theorem and_tt {n₁ n₂ w₁ w₂ : ℕ} {φ ψ : Formula V}
   (((ax (IsAxiom.andIntro φ ψ)).mp h₁).mp h₂).mono (by omega)
     (by simp only [Proposition.size]; omega)
 
-/-- From `¬φ`, derive `¬(φ ∧ ψ)`. -/
-private theorem and_fl {n w : ℕ} {φ ψ : Formula V}
-    (h : DerivableInSizeAndWidth Γ (Proposition.neg φ) n w) :
-    DerivableInSizeAndWidth Γ (Proposition.neg (.and φ ψ)) (n + 6)
-      (max w (5 * φ.size + 3 * ψ.size + 11)) :=
-  ((ax (IsAxiom.andElimL φ ψ)).trans h).mono (by omega)
-    (by simp only [Proposition.size]; omega)
-
-/-- From `¬ψ`, derive `¬(φ ∧ ψ)`. -/
-private theorem and_fr {n w : ℕ} {φ ψ : Formula V}
-    (h : DerivableInSizeAndWidth Γ (Proposition.neg ψ) n w) :
-    DerivableInSizeAndWidth Γ (Proposition.neg (.and φ ψ)) (n + 6)
-      (max w (3 * φ.size + 5 * ψ.size + 11)) :=
-  ((ax (IsAxiom.andElimR φ ψ)).trans h).mono (by omega)
-    (by simp only [Proposition.size]; omega)
-
-/-- From `φ`, derive `φ ∨ ψ`. -/
-private theorem or_tl {n w : ℕ} {φ ψ : Formula V}
-    (h : DerivableInSizeAndWidth Γ φ n w) :
-    DerivableInSizeAndWidth Γ (.or φ ψ) (n + 2) (max w (2 * φ.size + ψ.size + 2)) :=
-  ((ax (IsAxiom.orIntroL φ ψ)).mp h).mono (by omega) (by simp only [Proposition.size]; omega)
-
-/-- From `ψ`, derive `φ ∨ ψ`. -/
-private theorem or_tr {n w : ℕ} {φ ψ : Formula V}
-    (h : DerivableInSizeAndWidth Γ ψ n w) :
-    DerivableInSizeAndWidth Γ (.or φ ψ) (n + 2) (max w (φ.size + 2 * ψ.size + 2)) :=
-  ((ax (IsAxiom.orIntroR φ ψ)).mp h).mono (by omega) (by simp only [Proposition.size]; omega)
-
-/-- From `¬φ` and `¬ψ`, derive `¬(φ ∨ ψ)`. -/
-private theorem or_ff {n₁ n₂ w₁ w₂ : ℕ} {φ ψ : Formula V}
-    (h₁ : DerivableInSizeAndWidth Γ (Proposition.neg φ) n₁ w₁)
-    (h₂ : DerivableInSizeAndWidth Γ (Proposition.neg ψ) n₂ w₂) :
-    DerivableInSizeAndWidth Γ (Proposition.neg (.or φ ψ)) (n₁ + n₂ + 3)
-      (max (max w₁ w₂) (2 * φ.size + 2 * ψ.size + 10)) :=
-  (((ax (IsAxiom.orElim φ ψ ⊥)).mp h₁).mp h₂).mono (by omega)
-    (by simp only [Proposition.size]; omega)
-
-/-- From `¬φ`, derive `φ → ψ`. -/
-private theorem imp_fl {n w : ℕ} {φ ψ : Formula V}
-    (h : DerivableInSizeAndWidth Γ (Proposition.neg φ) n w) :
-    DerivableInSizeAndWidth Γ (imp φ ψ) (n + 13) (max w (5 * φ.size + 5 * ψ.size + 18)) :=
-  (h.trans (exFalso ψ)).mono (by omega) (by simp only [Proposition.size]; omega)
-
-/-- From `ψ`, derive `φ → ψ`. -/
-private theorem imp_tr {n w : ℕ} {φ ψ : Formula V}
-    (h : DerivableInSizeAndWidth Γ ψ n w) :
-    DerivableInSizeAndWidth Γ (imp φ ψ) (n + 2) (max w (φ.size + 2 * ψ.size + 2)) :=
-  (h.lift φ).mono (by omega) (by omega)
-
-/-- From `φ` and `¬ψ`, derive `¬(φ → ψ)` with constant additive line overhead. -/
-private theorem imp_tf {n₁ n₂ w₁ w₂ : ℕ} {φ ψ : Formula V}
-    (h₁ : DerivableInSizeAndWidth Γ φ n₁ w₁)
-    (h₂ : DerivableInSizeAndWidth Γ (Proposition.neg ψ) n₂ w₂) :
-    DerivableInSizeAndWidth Γ (Proposition.neg (imp φ ψ)) (n₁ + n₂ + 202)
-      (max (max w₁ w₂) (80 * (φ.size + ψ.size) + 200)) :=
-  (((imp_tf_taut φ ψ).mp h₁).mp h₂).mono (by omega) (by omega)
+/-- Combine signed derivations of `φ` and `ψ` into a signed derivation of `χ` for a binary
+connective whose truth value is `out` whenever `b₁ = d₁` or `b₂ = d₂`, and `!out` otherwise. -/
+private theorem kalmar_binary {Γ : List (Formula V)} {φ ψ χ : Formula V}
+    {n₁ n₂ w₁ w₂ n w : ℕ} {b₁ b₂ b : Bool} (d₁ d₂ out : Bool)
+    (hb : b = if b₁ == d₁ || b₂ == d₂ then out else !out)
+    (hP : DerivableInSizeAndWidth Γ (Formula.signed b₁ φ) n₁ w₁)
+    (hQ : DerivableInSizeAndWidth Γ (Formula.signed b₂ ψ) n₂ w₂)
+    (hL : DerivableInSizeAndWidth Γ (Formula.signed d₁ φ) n₁ w₁ →
+      DerivableInSizeAndWidth Γ (Formula.signed out χ) n w)
+    (hR : DerivableInSizeAndWidth Γ (Formula.signed d₂ ψ) n₂ w₂ →
+      DerivableInSizeAndWidth Γ (Formula.signed out χ) n w)
+    (hB : DerivableInSizeAndWidth Γ (Formula.signed (!d₁) φ) n₁ w₁ →
+      DerivableInSizeAndWidth Γ (Formula.signed (!d₂) ψ) n₂ w₂ →
+      DerivableInSizeAndWidth Γ (Formula.signed (!out) χ) n w) :
+    DerivableInSizeAndWidth Γ (Formula.signed b χ) n w := by
+  subst hb
+  cases b₁ <;> cases b₂ <;> cases d₁ <;> cases d₂
+  all_goals first | exact hL hP | exact hR hQ | exact hB hP hQ
 
 end Combinators
 
@@ -589,79 +718,35 @@ theorem kalmar_eval {α : Type*} (A : List α) (σ : α → Formula V) (v : α �
     DerivableInSizeAndWidth (A.map fun a => Formula.signed (v a) (σ a))
       (Formula.signed (T.eval v) (T.subst σ))
       (202 * T.size) (80 * (T.subst σ).size + 200) := by
+  open DerivableInSizeAndWidth in
   induction T with
   | atom a =>
     have hmem : Formula.signed (v a) (σ a) ∈ A.map fun x => Formula.signed (v x) (σ x) :=
       List.mem_map.2 ⟨a, hA a List.mem_cons_self, rfl⟩
-    have hsz := Formula.size_signed_le (v a) (σ a)
-    exact (DerivableInSizeAndWidth.hyp hmem).mono (by simp [Proposition.size])
-      (by simp only [Proposition.subst]; omega)
+    exact (hyp hmem).mono (by simp [Proposition.size]) (by circuit_bound [Proposition.subst])
   | falsum =>
-    exact (DerivableInSizeAndWidth.id ⊥).mono (by simp [Proposition.size])
-      (by simp [Proposition.subst, Proposition.size])
-  | and P Q ihP ihQ =>
+    exact (id ⊥).mono (by simp [Proposition.size]) (by simp [Proposition.subst, Proposition.size])
+  | and P Q ihP ihQ | or P Q ihP ihQ | imp P Q ihP ihQ =>
     have hP := ihP fun a ha => hA a (List.mem_append_left _ ha)
     have hQ := ihQ fun a ha => hA a (List.mem_append_right _ ha)
-    have hS : (Proposition.and P Q).size = P.size + Q.size + 1 := rfl
-    have hsub : ((P.subst σ).and (Q.subst σ)).size = (P.subst σ).size + (Q.subst σ).size + 1 := rfl
-    cases hPv : P.eval v with
-    | false =>
-      rw [hPv, Formula.signed_false] at hP
-      simpa only [subst_and, Proposition.eval_and_bool, hPv, Bool.false_and,
-        Formula.signed_false] using (and_fl hP).mono (by omega) (by omega)
-    | true =>
-      rw [hPv, Formula.signed_true] at hP
-      cases hQv : Q.eval v with
-      | false =>
-        rw [hQv, Formula.signed_false] at hQ
-        simpa only [subst_and, Proposition.eval_and_bool, hPv, hQv, Bool.true_and,
-          Formula.signed_false] using (and_fr hQ).mono (by omega) (by omega)
-      | true =>
-        rw [hQv, Formula.signed_true] at hQ
-        simpa only [subst_and, Proposition.eval_and_bool, hPv, hQv, Bool.true_and,
-          Formula.signed_true] using (and_tt hP hQ).mono (by omega) (by omega)
-  | or P Q ihP ihQ =>
-    have hP := ihP fun a ha => hA a (List.mem_append_left _ ha)
-    have hQ := ihQ fun a ha => hA a (List.mem_append_right _ ha)
-    have hS : (Proposition.or P Q).size = P.size + Q.size + 1 := rfl
-    have hsub : ((P.subst σ).or (Q.subst σ)).size = (P.subst σ).size + (Q.subst σ).size + 1 := rfl
-    cases hPv : P.eval v with
-    | true =>
-      rw [hPv, Formula.signed_true] at hP
-      simpa only [subst_or, Proposition.eval_or_bool, hPv, Bool.true_or, Formula.signed_true] using
-        (or_tl hP).mono (by omega) (by omega)
-    | false =>
-      rw [hPv, Formula.signed_false] at hP
-      cases hQv : Q.eval v with
-      | true =>
-        rw [hQv, Formula.signed_true] at hQ
-        simpa only [subst_or, Proposition.eval_or_bool, hPv, hQv, Bool.false_or,
-          Formula.signed_true] using (or_tr hQ).mono (by omega) (by omega)
-      | false =>
-        rw [hQv, Formula.signed_false] at hQ
-        simpa only [subst_or, Proposition.eval_or_bool, hPv, hQv, Bool.false_or,
-          Formula.signed_false] using (or_ff hP hQ).mono (by omega) (by omega)
-  | imp P Q ihP ihQ =>
-    have hP := ihP fun a ha => hA a (List.mem_append_left _ ha)
-    have hQ := ihQ fun a ha => hA a (List.mem_append_right _ ha)
-    have hS : (Proposition.imp P Q).size = P.size + Q.size + 1 := rfl
-    have hsub : ((P.subst σ).imp (Q.subst σ)).size = (P.subst σ).size + (Q.subst σ).size + 1 := rfl
-    cases hPv : P.eval v with
-    | false =>
-      rw [hPv, Formula.signed_false] at hP
-      simpa only [subst_imp, Proposition.eval_imp_bool, hPv, Bool.not_false, Bool.true_or,
-        Formula.signed_true] using (imp_fl hP).mono (by omega) (by omega)
-    | true =>
-      rw [hPv, Formula.signed_true] at hP
-      cases hQv : Q.eval v with
-      | true =>
-        rw [hQv, Formula.signed_true] at hQ
-        simpa only [subst_imp, Proposition.eval_imp_bool, hPv, hQv, Bool.not_true, Bool.false_or,
-          Formula.signed_true] using (imp_tr hQ).mono (by omega) (by omega)
-      | false =>
-        rw [hQv, Formula.signed_false] at hQ
-        simpa only [subst_imp, Proposition.eval_imp_bool, hPv, hQv, Bool.not_true, Bool.false_or,
-          Formula.signed_false] using (imp_tf hP hQ).mono (by omega) (by omega)
+    first
+      | refine kalmar_binary false false false ?_ hP hQ
+          (fun h => ((ax (.andElimL _ _)).trans h).mono ?_ ?_)
+          (fun h => ((ax (.andElimR _ _)).trans h).mono ?_ ?_)
+          (fun h₁ h₂ => (and_tt h₁ h₂).mono ?_ ?_)
+      | refine kalmar_binary true true true ?_ hP hQ
+          (fun h => ((ax (.orIntroL _ _)).mp h).mono ?_ ?_)
+          (fun h => ((ax (.orIntroR _ _)).mp h).mono ?_ ?_)
+          (fun h₁ h₂ => (((ax (.orElim _ _ ⊥)).mp h₁).mp h₂).mono ?_ ?_)
+      | refine kalmar_binary false true true ?_ hP hQ
+          (fun h => (h.trans (exFalso _)).mono ?_ ?_)
+          (fun h => (h.lift _).mono ?_ ?_)
+          (fun h₁ h₂ => (((imp_tf_taut _ _).mp h₁).mp h₂).mono ?_ ?_)
+    · cases hP : P.eval v <;> cases hQ : Q.eval v <;> simp [hP, hQ]
+    all_goals
+      simp only [Formula.signed, Bool.not_false, ↓reduceIte,
+        subst_and, subst_or, subst_imp, Proposition.size]
+      omega
 
 /-- Eliminating all `A.length` signed antecedents by classical case splitting over a duplicate-free
 atom list `A`. -/
@@ -678,8 +763,7 @@ private theorem caseSplit_elim {α : Type*} {Γ : List (Formula V)}
     simpa only [List.map_nil, imps_nil, List.length_nil, pow_zero, one_mul] using
       h0.mono (by omega) (le_max_left _ _)
   | cons a A ih =>
-    rw [List.nodup_cons] at hnd
-    obtain ⟨ha_not, hnd'⟩ := hnd
+    obtain ⟨ha_not, hnd'⟩ := List.nodup_cons.mp hnd
     have hstep (v : α → Bool) :
         DerivableInSizeAndWidth Γ (imps (A.map fun x => Formula.signed (v x) (σ x)) φ)
           (2 * L₀ + 6702)
@@ -696,16 +780,10 @@ private theorem caseSplit_elim {α : Type*} {Γ : List (Formula V)}
             have hne : x ≠ a := fun h => ha_not (h ▸ hx)
             simp [vb, hne]
         simpa only [List.map_cons, imps_cons, vb, ↓reduceIte, hmb] using hleaf vb
-      have ht := hbranch true
-      rw [Formula.signed_true] at ht
-      have hf := hbranch false
-      rw [Formula.signed_false] at hf
-      have hsz := proofSize_map_signed_le A σ v
-      refine (ht.byCases hf).mono (by omega) ?_
-      simp only [size_imps, List.length_map]
-      omega
-    have hrec := ih hnd' hstep
-    refine hrec.mono ?_ ?_
+      exact ((Formula.signed_true (σ a) ▸ hbranch true).byCases
+        (Formula.signed_false (σ a) ▸ hbranch false)).mono (by omega)
+        (by circuit_bound [List.length_map])
+    refine (ih hnd' hstep).mono ?_ ?_
     · rw [List.length_cons, pow_succ, Nat.mul_assoc]
       exact Nat.mul_le_mul_left _ (by omega)
     · simp only [List.map_cons, proofSize_cons, List.length_cons]
@@ -732,13 +810,8 @@ theorem derivableInSizeAndWidth_of_valid {α : Type*} {Γ : List (Formula V)}
     have hk' : DerivableInSizeAndWidth (Γ ++ A.map fun a => Formula.signed (v a) (σ a))
         (T.subst σ) (202 * T.size) (80 * (T.subst σ).size + 200) :=
       hk.mono_hyp (List.subset_append_right _ _)
-    have hd := hk'.deduction
-    have hsz := proofSize_map_signed_le A σ v
-    refine hd.mono ?_ ?_
-    · rw [List.length_map]
-      nlinarith
-    · rw [List.length_map]
-      omega
+    exact hk'.deduction.mono (by circuit_bound [List.length_map])
+      (by circuit_bound [List.length_map])
   refine (caseSplit_elim A hnd σ (T.subst σ) hleaf).mono le_rfl ?_
   omega
 
@@ -847,11 +920,7 @@ private theorem iff_congr_binary
     | 3 => B'
   have hvalid : ∀ v : Fin 4 → Bool, T.eval v = true := fun v => by
     simp only [T, Proposition.eval_imp_bool, Formula.eval_iff, heval, Proposition.eval_atom_bool]
-    rcases Bool.eq_false_or_eq_true (v 0) with h0 | h0 <;>
-      rcases Bool.eq_false_or_eq_true (v 1) with h1 | h1 <;>
-      rcases Bool.eq_false_or_eq_true (v 2) with h2 | h2 <;>
-      rcases Bool.eq_false_or_eq_true (v 3) with h3 | h3 <;>
-      simp [h0, h1, h2, h3]
+    by_cases h0 : v 0 = v 2 <;> by_cases h1 : v 1 = v 3 <;> simp [h0, h1]
   have hT_subst : T.subst σ =
       imp (Formula.iff A A') (imp (Formula.iff B B') (Formula.iff (op' A B) (op' A' B'))) := by
     simp only [T, Formula.iff, subst_imp, subst_and, hop]
@@ -859,26 +928,9 @@ private theorem iff_congr_binary
   have hd := derivableInSizeAndWidth_of_valid (Γ := Γ) (List.finRange 4) (List.nodup_finRange 4)
     σ T (fun a _ => List.mem_finRange a) hvalid
   rw [hT_subst] at hd
-  have ht : DerivableInSizeAndWidth Γ
-      (imp (Formula.iff A A') (imp (Formula.iff B B') (Formula.iff (op' A B) (op' A' B'))))
-      6000000 (16000 * (A.size + B.size + A'.size + B'.size) + 100000) := by
-    refine hd.mono ?_ ?_
-    · have hTsz : T.size ≤ 35 := hTsize
-      simp only [List.length_finRange]
-      omega
-    · have hfr : List.finRange 4 = [0, 1, 2, 3] := rfl
-      have hps : proofSize ((List.finRange 4).map σ) = A.size + B.size + A'.size + B'.size := by
-        rw [hfr]
-        simp only [List.map_cons, List.map_nil, proofSize_cons, proofSize_nil, σ]
-        omega
-      have hsz : (imp (Formula.iff A A')
-          (imp (Formula.iff B B') (Formula.iff (op' A B) (op' A' B')))).size =
-          4 * A.size + 4 * B.size + 4 * A'.size + 4 * B'.size + 15 := by
-        simp only [Proposition.size, Formula.size_iff, hsub]
-        omega
-      rw [hps, hsz, List.length_finRange]
-      omega
-  exact ((ht.mp hA).mp hB).mono (by omega) (by omega)
+  have hfr : List.finRange 4 = [0, 1, 2, 3] := rfl
+  refine ((hd.mp hA).mp hB).mono (by circuit_bound [List.length_finRange]) ?_
+  circuit_bound [hfr, List.map_cons, List.map_nil, List.length_finRange, Proposition.size, hsub, σ]
 
 /-- Biconditional congruence for conjunction: from `A ↔ A'` and `B ↔ B'`, derive
 `A ∧ B ↔ A' ∧ B'`. -/
@@ -934,31 +986,310 @@ theorem derivableInSizeAndWidth_iff_subst {α : Type*} {Γ : List (Formula V)}
   | falsum =>
     exact (DerivableInSizeAndWidth.iff_refl ⊥).mono (by simp [Proposition.size])
       (by simp [Proposition.subst, Proposition.size])
-  | and A B ihA ihB =>
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
     have hA := ihA fun a ha => h a (List.mem_append_left _ ha)
     have hB := ihB fun a ha => h a (List.mem_append_right _ ha)
-    refine (hA.iff_congr_and hB).mono ?_ ?_
-    · simp only [Proposition.size]
-      nlinarith
-    · simp only [subst_and, Proposition.size]
-      omega
-  | or A B ihA ihB =>
-    have hA := ihA fun a ha => h a (List.mem_append_left _ ha)
-    have hB := ihB fun a ha => h a (List.mem_append_right _ ha)
-    refine (hA.iff_congr_or hB).mono ?_ ?_
-    · simp only [Proposition.size]
-      nlinarith
-    · simp only [subst_or, Proposition.size]
-      omega
-  | imp A B ihA ihB =>
-    have hA := ihA fun a ha => h a (List.mem_append_left _ ha)
-    have hB := ihB fun a ha => h a (List.mem_append_right _ ha)
-    refine (hA.iff_congr_imp hB).mono ?_ ?_
-    · simp only [Proposition.size]
-      nlinarith
-    · simp only [subst_imp, Proposition.size]
-      omega
+    first
+      | refine (hA.iff_congr_and hB).mono ?_ ?_
+      | refine (hA.iff_congr_or hB).mono ?_ ?_
+      | refine (hA.iff_congr_imp hB).mono ?_ ?_
+    · circuit_bound [Proposition.size]
+    · circuit_bound [subst_and, subst_or, subst_imp, Proposition.size]
 
 end Biconditional
+
+/-! ### Symbol-size-tracked Frege derivability and tautology compilation -/
+
+section SizedFrege
+
+/-- `φ` has a pure Frege proof from `Γ` of total symbol size (`Frege.proofSize`) at most `s`. -/
+@[expose] def DerivesIn (Γ : List (Formula V)) (φ : Formula V) (s : ℕ) : Prop :=
+  ∃ M, IsProof Γ M ∧ φ ∈ M ∧ proofSize M ≤ s
+
+/-- `L'` extends a Frege proof `L` from `Γ` by prepending lines of total symbol size at most `s`. -/
+@[expose] def GrowsSize (Γ L L' : List (Formula V)) (s : ℕ) : Prop :=
+  ∃ M, L' = M ++ L ∧ IsProof Γ L' ∧ proofSize M ≤ s
+
+/-- Every line- and width-bounded derivation gives a `DerivesIn` bound of `n * w`. -/
+theorem DerivableInSizeAndWidth.derivesIn {Γ : List (Formula V)} {φ : Formula V} {n w : ℕ}
+    (h : DerivableInSizeAndWidth Γ φ n w) : DerivesIn Γ φ (n * w) :=
+  let ⟨L, hL, hφ, _, hps⟩ := h.exists_proofSize_le
+  ⟨L, hL, hφ, hps⟩
+
+theorem DerivesIn.mono {Γ : List (Formula V)} {φ : Formula V} {s t : ℕ}
+    (h : DerivesIn Γ φ s) (hst : s ≤ t) : DerivesIn Γ φ t :=
+  let ⟨M, hM, hφ, hs⟩ := h
+  ⟨M, hM, hφ, hs.trans hst⟩
+
+theorem DerivesIn.dAx {Γ : List (Formula V)} {φ : Formula V} (h : IsAxiom φ) :
+    DerivesIn Γ φ φ.size :=
+  ⟨[φ], IsProof.nil.ax h, List.mem_cons_self, by simp⟩
+
+theorem DerivesIn.dHyp {Γ : List (Formula V)} {φ : Formula V} (h : φ ∈ Γ) :
+    DerivesIn Γ φ φ.size :=
+  ⟨[φ], IsProof.nil.hyp h, List.mem_cons_self, by simp⟩
+
+theorem DerivesIn.dMp {Γ : List (Formula V)} {φ ψ : Formula V} {s₁ s₂ : ℕ}
+    (h₁ : DerivesIn Γ (imp φ ψ) s₁) (h₂ : DerivesIn Γ φ s₂) :
+    DerivesIn Γ ψ (ψ.size + s₁ + s₂) := by
+  obtain ⟨M₁, hM₁, h1, hs₁⟩ := h₁
+  obtain ⟨M₂, hM₂, h2, hs₂⟩ := h₂
+  refine ⟨ψ :: (M₂ ++ M₁), (hM₁.append hM₂).mp (List.mem_append_left _ h2)
+    (List.mem_append_right _ h1), List.mem_cons_self, ?_⟩
+  simp only [proofSize_cons, proofSize_append]
+  omega
+
+/-- Apply modus ponens twice to a curried implication `φ → ψ → χ`. -/
+theorem DerivesIn.dMp2 {Γ : List (Formula V)} {φ ψ χ : Formula V} {s₁ s₂ s₃ : ℕ}
+    (h₁ : DerivesIn Γ (imp φ (imp ψ χ)) s₁) (h₂ : DerivesIn Γ φ s₂) (h₃ : DerivesIn Γ ψ s₃) :
+    DerivesIn Γ χ (ψ.size + 2 * χ.size + 1 + s₁ + s₂ + s₃) :=
+  ((h₁.dMp h₂).dMp h₃).mono (by simp only [Proposition.size]; omega)
+
+/-- Hypothetical syllogism in `DerivesIn`: chain proofs of `A → B` and `B → C` into a proof of
+`A → C` via `K` and `S` with explicit linear symbol-size overhead. -/
+theorem DerivesIn.trans {Γ : List (Formula V)} {A B C : Formula V} {s₁ s₂ : ℕ}
+    (h₁ : DerivesIn Γ (imp A B) s₁) (h₂ : DerivesIn Γ (imp B C) s₂) :
+    DerivesIn Γ (imp A C) (s₁ + s₂ + 8 * A.size + 6 * B.size + 7 * C.size + 16) :=
+  (((DerivesIn.dAx (.s A B C)).dMp ((DerivesIn.dAx (.k (imp B C) A)).dMp h₂)).dMp h₁).mono
+    (by simp only [Proposition.size]; omega)
+
+/-- **Closed atom-free evaluation in `Frege`**: every atom-free formula `φ` (`φ.atoms = []`) has
+a `Frege` proof of `Formula.signed (φ.eval (fun _ => false)) φ` of total symbol size at most
+`202 * φ.size * (80 * φ.size + 200)`, proved via `kalmar_eval`. -/
+theorem DerivesIn.eval_closed {Γ : List (Formula V)} {φ : Formula V} (hφ : φ.atoms = []) :
+    DerivesIn Γ (Formula.signed (φ.eval (fun _ => false)) φ)
+      (202 * φ.size * (80 * φ.size + 200)) := by
+  simpa only [subst_var] using
+    ((kalmar_eval ([] : List V) var (fun _ => false) φ (by simp [hφ])).mono_hyp
+      (List.nil_subset Γ)).derivesIn
+
+theorem GrowsSize.refl {Γ L : List (Formula V)} (hL : IsProof Γ L) : GrowsSize Γ L L 0 :=
+  ⟨[], rfl, hL, le_rfl⟩
+
+theorem GrowsSize.proof {Γ L L' : List (Formula V)} {s : ℕ} (h : GrowsSize Γ L L' s) :
+    IsProof Γ L' :=
+  let ⟨_, _, hL', _⟩ := h
+  hL'
+
+theorem GrowsSize.subset {Γ L L' : List (Formula V)} {s : ℕ} (h : GrowsSize Γ L L' s) :
+    ∀ φ ∈ L, φ ∈ L' := by
+  obtain ⟨M, rfl, -, -⟩ := h
+  exact fun _ hφ => List.mem_append_right M hφ
+
+theorem GrowsSize.mono {Γ L L' : List (Formula V)} {s t : ℕ} (h : GrowsSize Γ L L' s)
+    (hst : s ≤ t) : GrowsSize Γ L L' t :=
+  let ⟨M, hEq, hL', hs⟩ := h
+  ⟨M, hEq, hL', hs.trans hst⟩
+
+theorem GrowsSize.trans {Γ L L₁ L₂ : List (Formula V)} {s₁ s₂ : ℕ}
+    (h₁ : GrowsSize Γ L L₁ s₁) (h₂ : GrowsSize Γ L₁ L₂ s₂) :
+    GrowsSize Γ L L₂ (s₁ + s₂) := by
+  obtain ⟨M₁, rfl, -, hs₁⟩ := h₁
+  obtain ⟨M₂, rfl, hL₂, hs₂⟩ := h₂
+  refine ⟨M₂ ++ M₁, by simp [List.append_assoc], by simpa [List.append_assoc] using hL₂, ?_⟩
+  rw [proofSize_append]
+  omega
+
+/-- Replay a `DerivesIn (Γ ++ Δ)` proof on top of a `Frege.IsProof Γ L` containing `Δ`, keeping
+the exact symbol-size budget `s`. -/
+theorem GrowsSize.cut {Γ Δ L : List (Formula V)} {φ : Formula V} {s : ℕ}
+    (hL : IsProof Γ L) (hΔ : ∀ δ ∈ Δ, δ ∈ L) (hφ : DerivesIn (Γ ++ Δ) φ s) :
+    ∃ L', GrowsSize Γ L L' s ∧ φ ∈ L' := by
+  obtain ⟨M, hM, hφM, hsM⟩ := hφ
+  obtain ⟨M', hM', hmem, hsub, -, -⟩ := (isProof_iff_lineProof.1 hM).comp
+    (isProof_iff_lineProof.1 hL) fun x hx => (List.mem_append.1 hx).imp_right (hΔ x)
+  exact ⟨M' ++ L, ⟨M', rfl, isProof_iff_lineProof.2 hM',
+    ((hsub.map Proposition.size).sum_le_sum fun _ _ => Nat.zero_le _).trans hsM⟩, hmem φ hφM⟩
+
+/-- Append a `DerivesIn Γ φ s` proof onto `L`. -/
+theorem GrowsSize.of_derivesIn {Γ L : List (Formula V)} (hL : IsProof Γ L)
+    {φ : Formula V} {s : ℕ} (hφ : DerivesIn Γ φ s) :
+    ∃ L', GrowsSize Γ L L' s ∧ φ ∈ L' := by
+  obtain ⟨M, hM, hφM, hsM⟩ := hφ
+  exact ⟨M ++ L, ⟨M, rfl, hL.append hM, hsM⟩, List.mem_append_left L hφM⟩
+
+/-- Append a single modus ponens step onto `L`. -/
+theorem GrowsSize.mp {Γ L : List (Formula V)} (hL : IsProof Γ L) {φ ψ : Formula V}
+    (h₁ : imp φ ψ ∈ L) (h₂ : φ ∈ L) : GrowsSize Γ L (ψ :: L) ψ.size :=
+  ⟨[ψ], rfl, hL.mp h₂ h₁, by simp⟩
+
+/-- Explicit constant multiplier for compiling a `k`-atom tautology of template size `t`
+via `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_of_valid`. -/
+@[expose] def tautBound (k t : ℕ) : ℕ :=
+  2 ^ k * (2020 * (k + 1) * t + 6702) * (3000 * (3 * k + t) + 8000)
+
+/-- **Sized Frege tautology compilation**: every propositional tautology `ψ : Formula (Fin k)`,
+instantiated with arbitrary formulas `A : Fin k → Formula V` of size at most `M`, has a pure Frege
+proof of total symbol size at most `tautBound k ψ.size * (M + 1)`. -/
+theorem derivesIn_tautSubst {Γ : List (Formula V)} {k : ℕ} (ψ : Formula (Fin k))
+    (hψ : ∀ σ : Fin k → Bool, ψ.eval σ = true)
+    (A : Fin k → Formula V) {M : ℕ} (hA : ∀ i, (A i).size ≤ M) :
+    DerivesIn Γ (Proposition.subst A ψ) (tautBound k ψ.size * (M + 1)) := by
+  have hd := derivableInSizeAndWidth_of_valid (Γ := Γ) (List.finRange k) (List.nodup_finRange k)
+    A ψ (fun a _ => List.mem_finRange a) hψ
+  obtain ⟨L, hL, hmem, -, hsz⟩ := hd.exists_proofSize_le
+  refine ⟨L, hL, hmem, hsz.trans ?_⟩
+  have hmap : proofSize ((List.finRange k).map A) ≤ k * M := by
+    refine (proofSize_le_mul (w := M) fun φ hφ => ?_).trans (by simp)
+    obtain ⟨i, -, rfl⟩ := List.mem_map.1 hφ
+    exact hA i
+  have hsub : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) :=
+    (size_subst_le fun a _ => hA a).trans (Nat.mul_le_mul_left _ (by omega))
+  have h1 : proofSize ((List.finRange k).map A) + 3 * k + (Proposition.subst A ψ).size ≤
+      (3 * k + ψ.size) * (M + 1) := by
+    have hk : k * M ≤ 3 * k * M := Nat.mul_le_mul_right M (by omega)
+    simp only [Nat.add_mul, Nat.mul_add, mul_one] at hsub ⊢
+    omega
+  have hw : 3000 * (proofSize ((List.finRange k).map A) + 3 * (List.finRange k).length +
+      (Proposition.subst A ψ).size) + 8000 ≤ (3000 * (3 * k + ψ.size) + 8000) * (M + 1) := by
+    rw [List.length_finRange, Nat.add_mul, Nat.mul_assoc]
+    have := Nat.mul_le_mul_left 3000 h1
+    have h8 : 8000 ≤ 8000 * (M + 1) := Nat.le_mul_of_pos_right 8000 (Nat.succ_pos M)
+    omega
+  calc _ ≤ (2 ^ k * (2020 * (k + 1) * ψ.size + 6702)) *
+        ((3000 * (3 * k + ψ.size) + 8000) * (M + 1)) := by
+          simpa only [List.length_finRange] using Nat.mul_le_mul_left _ hw
+    _ = tautBound k ψ.size * (M + 1) := by simp only [tautBound, Nat.mul_assoc]
+
+/-- Apply a propositional tautology `imps prems concl` to premises already present in a Frege proof
+`L`, extending `L` by total symbol size at most
+`(tautBound k (imps prems concl).size + (imps prems concl).size * prems.length) * (M + 1)`. -/
+theorem GrowsSize.addTaut {Γ L : List (Formula V)} (hL : IsProof Γ L)
+    {k : ℕ} (prems : List (Formula (Fin k))) (concl : Formula (Fin k))
+    (htaut : ∀ σ : Fin k → Bool, (imps prems concl).eval σ = true)
+    (A : Fin k → Formula V) {M : ℕ} (hA : ∀ i, (A i).size ≤ M)
+    (hprems : ∀ p ∈ prems, Proposition.subst A p ∈ L) :
+    ∃ L', GrowsSize Γ L L'
+      ((tautBound k (imps prems concl).size + (imps prems concl).size * prems.length) * (M + 1)) ∧
+      Proposition.subst A concl ∈ L' := by
+  have hsubst_imps : ∀ (ps : List (Formula (Fin k))) (c : Formula (Fin k)),
+      Proposition.subst A (imps ps c) =
+        imps (ps.map (Proposition.subst A)) (Proposition.subst A c) := by
+    intro ps c
+    induction ps with
+    | nil => rfl
+    | cons p ps ih => simp [imps_cons, subst_imp, ih]
+  obtain ⟨L₁, g₁, h₁⟩ :=
+    GrowsSize.of_derivesIn hL (derivesIn_tautSubst (imps prems concl) htaut A hA)
+  rw [hsubst_imps] at h₁
+  have hdet : ∀ (ps : List (Formula (Fin k))) (L₀ : List (Formula V)) (hL₀ : IsProof Γ L₀),
+      imps (ps.map (Proposition.subst A)) (Proposition.subst A concl) ∈ L₀ →
+      (∀ p ∈ ps, Proposition.subst A p ∈ L₀) →
+      (imps ps concl).size ≤ (imps prems concl).size →
+      ∃ L₂, GrowsSize Γ L₀ L₂ ((imps prems concl).size * ps.length * (M + 1)) ∧
+        Proposition.subst A concl ∈ L₂ := by
+    intro ps
+    induction ps with
+    | nil =>
+      intro L₀ hL₀ hmem _ _
+      exact ⟨L₀, (GrowsSize.refl hL₀).mono (Nat.zero_le _), hmem⟩
+    | cons p ps ih =>
+      intro L₀ hL₀ hmem hp hsz
+      simp only [List.map_cons, imps_cons] at hmem
+      have gstep := GrowsSize.mp hL₀ hmem (hp p List.mem_cons_self)
+      have hsz_tail : (imps ps concl).size ≤ (imps prems concl).size := by
+        simp only [imps_cons, Proposition.size] at hsz; omega
+      obtain ⟨L₂, g₂, h₂⟩ := ih _ gstep.proof List.mem_cons_self
+        (fun q hq => List.mem_cons_of_mem _ (hp q (List.mem_cons_of_mem _ hq))) hsz_tail
+      have hsz_head : (imps (ps.map (Proposition.subst A)) (Proposition.subst A concl)).size ≤
+          (imps prems concl).size * (M + 1) := by
+        rw [← hsubst_imps]
+        exact (size_subst_le fun a _ => hA a).trans (Nat.mul_le_mul hsz_tail (by omega))
+      refine ⟨L₂, (gstep.trans g₂).mono ?_, h₂⟩
+      rw [List.length_cons, Nat.mul_add (imps prems concl).size, mul_one, Nat.add_mul, Nat.add_comm]
+      exact Nat.add_le_add_left hsz_head _
+  obtain ⟨L₂, g₂, h₂⟩ := hdet prems L₁ g₁.proof h₁
+    (fun p hp => g₁.subset _ (hprems p hp)) le_rfl
+  exact ⟨L₂, (g₁.trans g₂).mono (by rw [Nat.add_mul]), h₂⟩
+
+/-- Derive `concl.subst A` in `Frege` from a `k`-atom tautology `imps (hyps ++ prems) concl`,
+direct hypothesis memberships `hhyps` in `Γ`, and `DerivesIn` proofs of the remaining premises
+`prems`, summing the derived premise budgets with the tautology, hypothesis, and detachment
+overhead `(tautBound k t + t * ((hyps ++ prems).length + 1)) * (M + 1)` where
+`t = (imps (hyps ++ prems) concl).size`. -/
+theorem DerivesIn.of_taut {Γ : List (Formula V)}
+    {k : ℕ} (hyps prems : List (Formula (Fin k))) (concl : Formula (Fin k))
+    (htaut : ∀ σ : Fin k → Bool, (imps (hyps ++ prems) concl).eval σ = true)
+    (A : Fin k → Formula V) {M : ℕ} (hA : ∀ i, (A i).size ≤ M)
+    (hhyps : ∀ h ∈ hyps, Proposition.subst A h ∈ Γ)
+    {budgets : List ℕ}
+    (hprems : List.Forall₂ (fun p s => DerivesIn Γ (Proposition.subst A p) s) prems budgets) :
+    DerivesIn Γ (Proposition.subst A concl)
+      (budgets.sum +
+        (tautBound k (imps (hyps ++ prems) concl).size +
+          (imps (hyps ++ prems) concl).size * ((hyps ++ prems).length + 1)) * (M + 1)) := by
+  have hbase : ∀ (ps : List (Formula (Fin k))) (bs : List ℕ),
+      List.Forall₂ (fun p s => DerivesIn Γ (Proposition.subst A p) s) ps bs →
+      ∃ L₁, IsProof Γ L₁ ∧ (∀ p ∈ ps, Proposition.subst A p ∈ L₁) ∧ proofSize L₁ ≤ bs.sum := by
+    intro ps bs h
+    induction h with
+    | nil => exact ⟨[], .nil, by simp, le_rfl⟩
+    | cons hp _ ih =>
+      obtain ⟨L₁, hL₁, hmem₁, hs₁⟩ := hp
+      obtain ⟨L₂, hL₂, hmem₂, hs₂⟩ := ih
+      refine ⟨L₁ ++ L₂, hL₂.append hL₁, fun q hq => ?_, ?_⟩
+      · rcases List.mem_cons.1 hq with rfl | hq'
+        · exact List.mem_append_left _ hmem₁
+        · exact List.mem_append_right _ (hmem₂ q hq')
+      · rw [proofSize_append, List.sum_cons]
+        omega
+  obtain ⟨L₁, hL₁, hmem₁, hsz₁⟩ := hbase prems budgets hprems
+  have haddHyps : ∀ (hs : List (Formula (Fin k))), (∀ h ∈ hs, Proposition.subst A h ∈ Γ) →
+      ∃ L₂, IsProof Γ L₂ ∧ (∀ h ∈ hs, Proposition.subst A h ∈ L₂) ∧ (∀ φ ∈ L₁, φ ∈ L₂) ∧
+        proofSize L₂ ≤ proofSize L₁ + (hs.map Proposition.size).sum * (M + 1) := by
+    intro hs
+    induction hs with
+    | nil => exact fun _ => ⟨L₁, hL₁, by simp, fun _ h => h, by simp⟩
+    | cons h hs ih =>
+      intro hhs
+      obtain ⟨L₂, hL₂, hmem₂, hsub₂, hsz₂⟩ := ih fun q hq => hhs q (List.mem_cons_of_mem _ hq)
+      refine ⟨Proposition.subst A h :: L₂, hL₂.hyp (hhs h List.mem_cons_self), fun q hq => ?_,
+        fun φ hφ => List.mem_cons_of_mem _ (hsub₂ φ hφ), ?_⟩
+      · rcases List.mem_cons.1 hq with rfl | hq'
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (hmem₂ q hq')
+      · have hsub_sz : (Proposition.subst A h).size ≤ h.size * (M + 1) :=
+          (size_subst_le fun a _ => hA a).trans (Nat.mul_le_mul_left _ (by omega))
+        rw [proofSize_cons, List.map_cons, List.sum_cons, Nat.add_mul]
+        omega
+  obtain ⟨L₂, hL₂, hmemH, hsub₁, hsz₂⟩ := haddHyps hyps hhyps
+  have hsum_hyps : ∀ (hs : List (Formula (Fin k))),
+      (hs.map Proposition.size).sum ≤ (imps (hs ++ prems) concl).size := by
+    intro hs
+    induction hs with
+    | nil => exact Nat.zero_le _
+    | cons h hs ih => simp only [List.cons_append, imps_cons, Proposition.size, List.map_cons,
+        List.sum_cons]; omega
+  obtain ⟨L', ⟨M', rfl, hL', hszM⟩, hconcl⟩ := GrowsSize.addTaut hL₂ (hyps ++ prems) concl htaut A
+    hA fun p hp => (List.mem_append.1 hp).elim (hmemH p) (fun hp' => hsub₁ _ (hmem₁ p hp'))
+  refine ⟨M' ++ L₂, hL', hconcl, ?_⟩
+  have hhyps_le := Nat.mul_le_mul_right (M + 1) (hsum_hyps hyps)
+  rw [proofSize_append, Nat.mul_add (imps (hyps ++ prems) concl).size, mul_one,
+    ← Nat.add_assoc, Nat.add_mul]
+  omega
+
+/-- Fast kernel-decidable universal quantifier over `Fin k → Bool` for compiling fixed-atom
+tautology templates. -/
+@[expose] def allBool : (k : ℕ) → ((Fin k → Bool) → Bool) → Bool
+  | 0, f => f Fin.elim0
+  | k + 1, f =>
+    allBool k (fun σ => f (Fin.cons false σ)) && allBool k (fun σ => f (Fin.cons true σ))
+
+theorem allBool_eq_true_iff : ∀ {k : ℕ} {f : (Fin k → Bool) → Bool},
+    allBool k f = true ↔ ∀ σ, f σ = true
+  | 0, f => ⟨fun h σ => by rw [Subsingleton.elim σ Fin.elim0]; exact h, fun h => h Fin.elim0⟩
+  | k + 1, f => by
+    simp only [allBool, Bool.and_eq_true, allBool_eq_true_iff]
+    constructor
+    · rintro ⟨hF, hT⟩ σ
+      have heq : σ = Fin.cons (σ 0) (fun i => σ i.succ) := (Fin.cons_self_tail σ).symm
+      rw [heq]
+      cases σ 0
+      · exact hF _
+      · exact hT _
+    · intro h
+      exact ⟨fun σ => h _, fun σ => h _⟩
+
+end SizedFrege
 
 end Cslib.Logic.PL.Frege

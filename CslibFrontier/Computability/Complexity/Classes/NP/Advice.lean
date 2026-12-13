@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Circuit.Boolean.Advice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
 
@@ -80,7 +79,7 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool} {A : 
 `(u, a)`, such that `a ∈ A` exactly when `(adv (enc a).length, a) ∈ B`. -/
 def NPPoly (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ adv : ℕ → List Bool, PolynomiallyBounded (fun n => (adv n).length) ∧
-    ∃ B ∈ NP (encPair encBits enc), ∀ a, a ∈ A ↔ (adv (enc a).length, a) ∈ B}
+    ∃ B ∈ NP (encProd encBits enc), ∀ a, a ∈ A ↔ (adv (enc a).length, a) ∈ B}
 
 /-- The problems whose complements are in `NP/poly`. -/
 def coNPPoly (enc : α ↪ List Bool) : Set (Set α) := {A | Aᶜ ∈ NPPoly enc}
@@ -137,10 +136,7 @@ theorem PolyTimeReducible.mem_NPPoly (h : PolyTimeReducible enc encB A B)
   let D := Decoder.list Decoder.bits
   let g : List Bool × α → List Bool × β :=
     fun x => ((D.decode x.1).getD (encB (f x.2)).length [], f x.2)
-  have hg : ComputableInPolyTime g (encPair encBits enc) (encPair encBits encB) := by
-    refine ComputableInPolyTime.prod ?_ (hf.comp (snd encBits enc))
-    exact listGetDWithInput (D.computableInPolyTime.comp (fst encBits enc))
-      ((encoding_length encB).comp (hf.comp (snd encBits enc))) []
+  have hg : ComputableInPolyTime g (encProd encBits enc) (encProd encBits encB) := by polytime [g]
   refine ⟨adv', ?_, g ⁻¹' B', PolyTimeReducible.mem_NP ⟨g, hg, fun _ => Iff.rfl⟩ hB',
     fun a => ?_⟩
   · refine PolynomiallyBounded.mono_of_le (g := fun n =>

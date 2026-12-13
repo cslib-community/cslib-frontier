@@ -300,6 +300,22 @@ example :
      ({ S₀ with store := st, red }).reduceIds) = [3, 4] := by
   decide +kernel
 
+/-- **Ties in `WExec.reduceIds`** keep the order of `List.sortBy`, which is not stable. Four
+4-literal learned clauses `3` to `6` of equal activity `2 ^ 40` (above `inc / 4`, so none of the
+upper half is purged) compare as equal in both directions, so the comparison is true on every
+pair. `List.sortBy` sends them, read from the store in the order `3, 4, 5, 6`, to `3, 5, 4, 6`
+(its split takes alternate positions, and a tie takes the left run first), and the prefix of half
+the length forgets `3` and `5`. A stable sort would forget `3` and `4`. -/
+example :
+    (let S₀ := CDCL.WExec.init two {}
+     let st := (((S₀.store.addClause 3 [(0, true), (1, true), (2, true), (3, true)]).addClause 4
+       [(0, false), (1, true), (2, true), (3, true)]).addClause 5
+       [(0, true), (1, false), (2, true), (3, true)]).addClause 6
+       [(0, true), (1, true), (2, false), (3, true)]
+     let red := { S₀.red with act := ⟨#[0, 0, 0, 2 ^ 40, 2 ^ 40, 2 ^ 40, 2 ^ 40], 2 ^ 40⟩ }
+     ({ S₀ with store := st, red }).reduceIds) = [3, 5] := by
+  decide +kernel
+
 /-- With reduction on, a conflict learning a clause of two or more literals numbered `2` in a
 formula of two clauses, at the newest decision at position `p` of the trail, leaves the counter
 of learned clauses as it is, and one numbered `3` adds one. -/

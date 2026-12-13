@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Shannon Entropy Lemmas for BitString Distributions
@@ -107,17 +105,18 @@ theorem entropy_ge_of_dist_uniform {n : ℕ} (hn : 1 ≤ n) (p : PMF (BitString 
 
 /-- **[Liu and Pass, Lemma 2.2, §2.5, p. 9 of arXiv:2009.11514v1][LiuPass2020]: Statistical
 distance to uniform bounds Shannon entropy from below.**
-If $\mathsf{SD}(p, U_n) \le 1 / n^2$, then $H(p) \ge n - 2$. -/
-theorem entropy_ge_of_dist_uniform_le {n : ℕ} (p : PMF (BitString n))
+For `1 ≤ n`, if $\mathsf{SD}(p, U_n) \le 1 / n^2$, then $H(p) \ge n - 2$. -/
+theorem entropy_ge_of_dist_uniform_le {n : ℕ} (hn : 1 ≤ n) (p : PMF (BitString n))
     (hdist : dist p (PMF.uniformOfFintype (BitString n)) ≤ 1 / (n : ℝ) ^ 2) :
     (n : ℝ) - 2 ≤ entropy p := by
-  rcases le_or_gt n 1 with hn1 | hn1
-  · linarith [entropy_nonneg p, (by exact_mod_cast hn1 : (n : ℝ) ≤ 1)]
+  rcases eq_or_lt_of_le hn with rfl | hn1
+  · simp only [Nat.cast_one]
+    linarith [entropy_nonneg p]
   have hn2 : (2 : ℝ) ≤ n := by exact_mod_cast hn1
   have hdiv : 2 * ((n : ℝ) - 1) * (1 / (n : ℝ) ^ 2) ≤ 1 := by
     rw [mul_one_div, div_le_one (pow_pos (by linarith) 2)]
     nlinarith [sq_nonneg ((n : ℝ) - 1)]
-  linarith [entropy_ge_of_dist_uniform hn1.le p,
+  linarith [entropy_ge_of_dist_uniform hn p,
     mul_le_mul_of_nonneg_left hdist (by linarith : (0 : ℝ) ≤ 2 * ((n : ℝ) - 1))]
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Claim 2, §5.2, p. 12 of arXiv:2009.11514v1][LiuPass2020]:
@@ -185,10 +184,12 @@ theorem entropy_ofList_take_ge {m k : ℕ} (hk : k ≤ m) (p : PMF (BitString m)
     (BitString.ofList k ((List.ofFn x).take k),
       BitString.ofList (m - k) ((List.ofFn x).drop k))
   have hinj : Function.Injective split := fun x y hxy => List.ofFn_inj.mp <| by
-    have h1 := congrArg (List.ofFn ∘ Prod.fst) hxy
-    have h2 := congrArg (List.ofFn ∘ Prod.snd) hxy
-    simp only [Function.comp_apply, split, BitString.ofFn_ofList, List.length_take,
-      List.length_ofFn, min_eq_left hk, List.length_drop] at h1 h2
+    have takeLen (z : BitString m) : ((List.ofFn z).take k).length = k := by
+      rw [List.length_take, List.length_ofFn, min_eq_left hk]
+    have dropLen (z : BitString m) : ((List.ofFn z).drop k).length = m - k := by
+      rw [List.length_drop, List.length_ofFn]
+    have h1 := BitString.ofList_injOn k (takeLen x) (takeLen y) (congrArg Prod.fst hxy)
+    have h2 := BitString.ofList_injOn (m - k) (dropLen x) (dropLen y) (congrArg Prod.snd hxy)
     rw [← List.take_append_drop k (List.ofFn x), ← List.take_append_drop k (List.ofFn y), h1, h2]
   have hcond := conditionalEntropy_le_log_card (p.map split)
   rw [conditionalEntropy, entropy_map_of_injective p hinj, PMF.map_comp,
@@ -206,8 +207,10 @@ theorem entropy_append_uniform {m k : ℕ} (p : PMF (BitString m)) :
     BitString.ofList (m + k) (List.ofFn xz.1 ++ List.ofFn xz.2)
   have hinj : Function.Injective join := by
     rintro ⟨x₁, z₁⟩ ⟨x₂, z₂⟩ hxy
-    have h : List.ofFn x₁ ++ List.ofFn z₁ = List.ofFn x₂ ++ List.ofFn z₂ := by
-      simpa [join, BitString.ofFn_ofList] using congrArg List.ofFn hxy
+    have appendLen (x : BitString m) (z : BitString k) :
+        (List.ofFn x ++ List.ofFn z).length = m + k := by
+      simp
+    have h := BitString.ofList_injOn (m + k) (appendLen x₁ z₁) (appendLen x₂ z₂) hxy
     obtain ⟨hx, hz⟩ := List.append_inj h (by simp)
     exact Prod.ext (List.ofFn_inj.mp hx) (List.ofFn_inj.mp hz)
   have hmap : (p.bind fun x => (PMF.uniformOfFintype (BitString k)).map (x, ·)).map join =

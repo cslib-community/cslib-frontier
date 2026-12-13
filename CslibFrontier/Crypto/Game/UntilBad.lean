@@ -26,7 +26,7 @@ the same final step, have advantage at most the probability of reaching a bad st
 two-sided difference lemma `OracleComp.IdenticalUntilBad.abs_sub_le` in the form that composes
 with `Game.advantage_triangle`.
 
-When a `WordOracleComp Unit` program interacts with a secret-dependent stateless deterministic
+When a `FunctionOracleComp Unit` program interacts with a secret-dependent stateless deterministic
 oracle `o₁ τ` whose replies agree with a secret-independent clean oracle `o₂` unless a per-query
 bad predicate `isBad τ req` holds (with secret-dependent continuation `next τ`),
 `Game.runStatelessOracle_bind_le` and `Game.advantage_runStatelessOracle_bind_le` bound the
@@ -35,8 +35,9 @@ resulting `μ.bind` acceptance-probability difference and `Game.advantage` by `Q
 
 ## Main definitions
 
-* `Cslib.Crypto.Game.runStatelessOracle`: run a `WordOracleComp Unit α` against a stateless
-  deterministic word oracle `o : List Bool → List Bool` and feed its output to `next : α → Game`.
+* `Cslib.Crypto.Game.runStatelessOracle`: run a `FunctionOracleComp Unit α` against a stateless
+  deterministic function oracle `o : List Bool → List Bool` and feed its output to
+  `next : α → Game`.
 * `Cslib.Crypto.Game.finderPhase2Oracle`, `Cslib.Crypto.Game.runFinderOracle`: stateful witness
   finder oracle handler that answers with `o₂` while recording `some (extract req)` whenever
   `isBad req` holds.
@@ -57,7 +58,7 @@ resulting `μ.bind` acceptance-probability difference and `Game.advantage` by `Q
   `Cslib.Crypto.Game.runStatelessOracle_bind_le`,
   `Cslib.Crypto.Game.advantage_runStatelessOracle_bind_le`: stateless-oracle until-bad bounds with a
   secret-dependent continuation and a secret-independent clean oracle (for arbitrary
-  `ProbOracleComp` and specialized to `WordOracleComp Unit`).
+  `ProbOracleComp` and specialized to `FunctionOracleComp Unit`).
 * `Cslib.Crypto.Game.runStatelessOracle_le_runFinderOracle`: stateless-oracle until-bad bound into
   a witness-finding game (`runFinderOracle`).
 * `Cslib.Crypto.Game.advantage_uniform_bind_of_eq_of_ne`: single-exceptional-point advantage bound
@@ -117,10 +118,10 @@ namespace Cslib.Crypto.Game
 open Probability
 open scoped ENNReal NNReal
 
-/-- Run a `WordOracleComp Unit α` against a stateless deterministic oracle
+/-- Run a `FunctionOracleComp Unit α` against a stateless deterministic oracle
 `o : List Bool → List Bool` and feed its output to `next : α → Game`. -/
 noncomputable def runStatelessOracle {α : Type} (o : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) (next : α → Game) : Game :=
+    (prog : FunctionOracleComp Unit α) (next : α → Game) : Game :=
   (ProbComp.eval ((prog.runState fun req (s : Unit) => pure (o req.2, s)).run ())).bind
     fun out => next out.1
 
@@ -253,7 +254,7 @@ theorem advantage_run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
   exact NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_div, NNReal.coe_natCast] using hadv)
 
 private theorem runStatelessOracle_eq_run {α : Type} (o : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) (next : α → Game) :
+    (prog : FunctionOracleComp Unit α) (next : α → Game) :
     runStatelessOracle o prog next =
       (ProbComp.eval (prog.run fun req => pure (o req.2))).bind next := by
   induction prog using OracleComp.induction with
@@ -286,7 +287,7 @@ theorem runStatelessOracle_bind_le {T α : Type} (μ : PMF T)
     (o₁ : T → List Bool → List Bool) (o₂ : List Bool → List Bool)
     (isBad : T → List Bool → Bool) (next : T → α → Game)
     {Q : ℕ} {δ : ℝ≥0∞}
-    {prog : WordOracleComp Unit α} (hq : prog.IsQueryBounded Q)
+    {prog : FunctionOracleComp Unit α} (hq : prog.IsQueryBounded Q)
     (hagree : ∀ τ req, isBad τ req = false → o₁ τ req = o₂ req)
     (hbad : ∀ req, (∑' τ, μ τ * if isBad τ req then (1 : ℝ≥0∞) else 0) ≤ δ)
     (b : Bool) :
@@ -304,7 +305,7 @@ theorem advantage_runStatelessOracle_bind_le {T α : Type} (μ : PMF T)
     (o₁ : T → List Bool → List Bool) (o₂ : List Bool → List Bool)
     (isBad : T → List Bool → Bool) (next : T → α → Game)
     {Q q : ℕ} [NeZero q]
-    {prog : WordOracleComp Unit α} (hq : prog.IsQueryBounded Q)
+    {prog : FunctionOracleComp Unit α} (hq : prog.IsQueryBounded Q)
     (hagree : ∀ τ req, isBad τ req = false → o₁ τ req = o₂ req)
     (hbad : ∀ req, (∑' τ, μ τ * if isBad τ req then (1 : ℝ≥0∞) else 0) ≤ (q : ℝ≥0∞)⁻¹) :
     Game.advantage
@@ -318,14 +319,14 @@ theorem advantage_runStatelessOracle_bind_le {T α : Type} (μ : PMF T)
 
 /-- An independent outer `PMF.bind` commutes with `runStatelessOracle`. -/
 theorem bind_runStatelessOracle_comm {α β : Type} (μ : PMF β)
-    (o : List Bool → List Bool) (prog : WordOracleComp Unit α) (next : β → α → Game) :
+    (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α) (next : β → α → Game) :
     (μ.bind fun b => runStatelessOracle o prog (next b)) =
       runStatelessOracle o prog (fun a => μ.bind fun b => next b a) := by
   unfold runStatelessOracle; exact PMF.bind_comm μ _ _
 
 /-- Support-restricted continuation bound for `runStatelessOracle`. -/
 theorem advantage_runStatelessOracle_le_of_support {α : Type}
-    (o : List Bool → List Bool) (prog : WordOracleComp Unit α)
+    (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α)
     (next₁ next₂ : α → Game) {ε : ℝ≥0}
     (h : ∀ out ∈ (ProbComp.eval
       ((prog.runState fun req (s : Unit) => pure (o req.2, s)).run ())).support,
@@ -364,7 +365,7 @@ def finderPhase2Oracle (o₂ : List Bool → List Bool) (isBad : List Bool → B
 the final state satisfies `isGood`. -/
 noncomputable def runFinderOracle {α : Type} (o₂ : List Bool → List Bool)
     (isBad : List Bool → Bool) (extract : List Bool → List Bool)
-    (prog : WordOracleComp Unit α) (s : Option (List Bool))
+    (prog : FunctionOracleComp Unit α) (s : Option (List Bool))
     (isGood : List Bool → Bool) : Game :=
   (ProbComp.eval ((prog.runState (finderPhase2Oracle o₂ isBad extract)).run s)).bind
     fun out => PMF.pure (out.2.elim false isGood)
@@ -408,7 +409,7 @@ theorem runFinderOracle_true_of_good {α : Type} (o₂ : List Bool → List Bool
     (isBad : List Bool → Bool) (extract : List Bool → List Bool)
     (isGood : List Bool → Bool)
     (hbad_good : ∀ req, isBad req = true → isGood (extract req) = true)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     ∀ (s : Option (List Bool)), s.elim false isGood = true →
       runFinderOracle o₂ isBad extract prog s isGood true = 1 := by
   induction prog using OracleComp.induction with
@@ -433,7 +434,7 @@ theorem runStatelessOracle_le_runFinderOracle {α : Type}
     (extract : List Bool → List Bool) (isGood : List Bool → Bool)
     (hagree : ∀ req, isBad req = false → o₁ req = o₂ req)
     (hbad_good : ∀ req, isBad req = true → isGood (extract req) = true)
-    (prog : WordOracleComp Unit α) (next : α → Game) (b : Bool) :
+    (prog : FunctionOracleComp Unit α) (next : α → Game) (b : Bool) :
     (runStatelessOracle o₁ prog next b ≤
       runStatelessOracle o₂ prog next b +
         runFinderOracle o₂ isBad extract prog none isGood true) ∧

@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StepMachineComp
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StepMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-! # A direct resource-certified streaming emitter
 
@@ -18,22 +19,19 @@ contract is uncharged, and the charged analogue is refuted explicitly.
 @[expose] public section
 open Turing Turing.MultiTapeTM
 
-run_elab do
-  for name in #[`Turing.MultiTapeTM.ComputableTidilyInPolyTime,
-      `Turing.MultiTapeTM.ComputableTidilyInO, `Turing.MultiTapeTM.ComputableTidilyInDegree,
-      `Turing.StepMachine.Tidy] do
-    if (← Lean.getEnv).contains name then
-      throwError "unexpected higher tidy calculus or old bundle: {name}"
-
 namespace CslibFrontierTests.Internal.StepMachineResourceCertificate
+
+example {σ : Type} (encS : σ ↪ List Bool) (a : StepMachine.Action σ Bool) :
+    StepMachine.encAction encS a =
+      encProd encS (encProd encSign encBits) (a.state, a.move, a.emit) := rfl
 
 /-- Copy the input in one rightward pass and stop on its final blank. -/
 def emitter : StepMachine Bool Bool Bool where
   init := false
   halt := id
   step _ a := match a with
-    | none => (true, 0, [])
-    | some b => (false, 1, [b])
+    | none => ⟨true, 0, []⟩
+    | some b => ⟨false, 1, [b]⟩
 
 -- This helper is used only at the fixed Bool and Bool×Option Bool domains of this machine.
 -- It does not quantify an unencoded runtime width or a family of finite lookup machines.
@@ -62,7 +60,7 @@ theorem prefix_run (word : List Bool) (i : ℕ) (hi : i ≤ word.length) :
     have hsym : inputSymbolAt word (emitter.run word i).pos = some word[i] := by
       simp [inputSymbolAt, hp, List.getElem?_eq_getElem hi']
     rw [emitter.run_succ_of_not_halt (by simpa [emitter] using hs)]
-    simp only [StepMachine.stepAt]
+    simp only [StepMachine.Action.apply, StepMachine.stepAt]
     rw [hsym]
     change false = false ∧
       (moveInputPos (emitter.run word i).pos (1 : SignType)).val = i + 1 + 1 ∧
@@ -78,7 +76,7 @@ theorem finish (word : List Bool) :
   have hsym : inputSymbolAt word (emitter.run word word.length).pos = none := by
     simp [inputSymbolAt, hp]
   rw [emitter.run_succ_of_not_halt (by simpa [emitter] using hs)]
-  simp only [StepMachine.stepAt]
+  simp only [StepMachine.Action.apply, StepMachine.stepAt]
   rw [hsym]
   change true = true ∧ (emitter.run word word.length).out ++ [] = word
   simp [ho]
@@ -87,18 +85,14 @@ theorem halts (word : List Bool) : emitter.HaltsAt word (word.length + 1) := by
   refine ⟨(finish word).1, fun i hi => ?_⟩
   simpa [emitter] using (prefix_run word i (by omega)).1
 
--- Whole-run uncharged BigO contract, refutation of the charged O analogue, zero-round halted
--- initializer path, and full composition telescope.
-example {σf σg : Type} {f : StepMachine σf Bool Bool} {g : StepMachine σg Bool Bool}
-    {encF : σf ↪ List Bool} {encG : σg ↪ List Bool}
-    {Tf Sf : σf → ℕ} {Tg Sg : σg → ℕ}
-    (hf : f.ResourceCertificate encF Tf Sf) (hg : g.ResourceCertificate encG Tg Sg) :
+-- Whole-run uncharged BigO contract, refutation of the charged O analogue, and zero-round halted
+-- initializer path.
+example :
     ComputableInBigO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1) ∧
     (¬ ComputableInO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1)) ∧
-    (∃ t, ComputableInBigO (fun _ : List Bool => ([] : List Bool)) encBits encBits t (fun _ => 1)) ∧
-    (g.comp f).ResourceCertificate (StepMachine.encCompState encF encG)
-      (StepMachine.compTime encF encG Tf Sf Tg) (StepMachine.compSpace encF encG Sf Sg) := by
-  refine ⟨?_, ?_, ?_, hf.comp hg⟩
+    (∃ t, ComputableInBigO (fun _ : List Bool => ([] : List Bool))
+      encBits encBits t (fun _ => 1)) := by
+  refine ⟨?_, ?_, ?_⟩
   · have h := certificate.computableInBigO (encIn := encBits) (encOut := encBits)
       (id : List Bool → List Bool) (fun w => w.length + 1) halts
       (fun w => (finish w).2.symm)

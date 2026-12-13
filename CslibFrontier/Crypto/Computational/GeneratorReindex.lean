@@ -13,11 +13,9 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import Mathlib.Data.Nat.Find
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.UniformChoice
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Extending an expanding family to every seed length
@@ -121,18 +119,10 @@ def generate (length : ℕ → ℕ) (generator : ℕ → List Bool → List Bool
 theorem isPolyTime_generate {length : ℕ → ℕ} {generator : ℕ → List Bool → List Bool}
     (hlength : ComputableInPolyTime length encUnary encUnary)
     (hgenerator : ComputableInPolyTime (fun a => generator a.1 a.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (generate length generator) encBits encBits := by
-  have hparameter := isPolyTime_parameter hlength .length_bits
-  have hgen := ((hparameter.comp (.fst encBits encBits)).prod (.snd encBits encBits)).trans
-    hgenerator
-  have hpadded := GeneratorPadding.isPolyTime_generate (α := List Bool) (input := encBits)
-    (generator := fun seed => generator (parameter length seed.length))
-    (hlength.comp hparameter) .length_bits hgen .id'
-  unfold generate
-  simpa only [decide_eq_true_eq, Function.comp_def] using
-    ((ComputableInPolyTime.const (length 0)).unary_le' .length_bits).ite hpadded
-      (ComputableInPolyTime.bitsAppend .id' (.const [false]))
+  have _ := isPolyTime_parameter hlength .length_bits
+  realize_ppt [generate, GeneratorPadding.generate]
 
 /-- Every input is expanded by exactly one bit, including the finite initial range. -/
 theorem length_generate {length : ℕ → ℕ} {generator : ℕ → List Bool → List Bool}
@@ -162,7 +152,7 @@ theorem indistinguishable {length : ℕ → ℕ} {generator : ℕ → List Bool 
     (hlength : ComputableInPolyTime length encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ length n)
     (hgenerator : ComputableInPolyTime (fun a => generator a.1 a.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hsecure : ComputationallyIndistinguishable
       (fun n => (uniformList (length n)).map (generator n))
       (fun n => uniformList (length n + 1))) :
@@ -175,16 +165,13 @@ theorem indistinguishable {length : ℕ → ℕ} {generator : ℕ → List Bool 
       (fun n => ProbComp.eval (real n)) (fun n => ProbComp.eval (ideal n)) := by
     simpa only [real, ideal, ProbComp.eval_map, BitString.eval_sampleList] using hsecure
   let test := fun n size => GeneratorPadding.test (length n) size (adversary size)
-  let eIn := encPair (encPair encUnary encUnary) encBits
-  have htest : IsPPTOn eIn encBool (fun a => test a.1.1 a.1.2 a.2) :=
-    GeneratorPadding.isPPTOn_test (hlength.comp (ComputableInPolyTime.fst _ _).fst')
-      (ComputableInPolyTime.fst _ _).snd'
-      (hadversary.on.preprocess
-        ((ComputableInPolyTime.fst eIn encBits).fst'.snd'.prod (.snd eIn encBits)))
-      (.snd _ encBits)
-  obtain ⟨ε, hε, hbound⟩ := hfamily.uniform_bound (hlength.sampleList.map_with hgenerator)
-    ((hlength.unary_add' (.const 1)).sampleList) (bound := fun n => length (n + 1))
-    (hlength.comp .unary_succ) test htest
+  have htest : IsPPTOn (encProd (encProd encUnary encUnary) encBits) encBool
+      (fun a => test a.1.1 a.1.2 a.2) := by
+    have _ := hadversary.on
+    realize_ppt [test, GeneratorPadding.test]
+  obtain ⟨ε, hε, hbound⟩ := hfamily.uniform_bound (by realize_ppt [real])
+    (by realize_ppt [ideal]) (bound := fun n => length (n + 1))
+    (by realize_ppt) test htest
   refine negligible_of_eventually_le (hε.comp_of_polynomial_bound (parameter_tendsto length)
     (hlength.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1)))
     (Eventually.of_forall fun size => (lt_length_succ_parameter hge size).le)) ?_
@@ -202,7 +189,7 @@ theorem pseudorandomGenerator {length : ℕ → ℕ} {generator : ℕ → List B
     (hlength : ComputableInPolyTime length encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ length n)
     (hgenerator : ComputableInPolyTime (fun a => generator a.1 a.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (houtput : ∀ n seed, seed.length = length n → (generator n seed).length = length n + 1)
     (hsecure : ComputationallyIndistinguishable
       (fun n => (uniformList (length n)).map (generator n))
@@ -221,7 +208,7 @@ theorem nonuniformIndistinguishable {length : ℕ → ℕ} {generator : ℕ → 
     (hlength : ComputableInPolyTime length encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ length n)
     (_hgenerator : ComputableInPolyTime (fun a => generator a.1 a.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hsecure : NonuniformlyIndistinguishable
       (fun n => (uniformList (length n)).map (generator n))
       (fun n => uniformList (length n + 1))) :
@@ -231,14 +218,9 @@ theorem nonuniformIndistinguishable {length : ℕ → ℕ} {generator : ℕ → 
   intro advice hadvice adversary hadversary
   let test (n size : ℕ) (adv : List Bool) (word : List Bool) : ProbComp Bool :=
     GeneratorPadding.test (length n) size (fun w => adversary ((size, adv), w)) word
-  let eIn := encPair (encPair encUnary (encPair encUnary encBits)) encBits
-  have htest : IsPPTOn eIn encBool
-      (fun input => test input.1.1 input.1.2.1 input.1.2.2 input.2) :=
-    GeneratorPadding.isPPTOn_test (hlength.comp (ComputableInPolyTime.fst _ _).fst')
-      (ComputableInPolyTime.fst _ _).snd'.fst'
-      (hadversary.preprocess
-        ((ComputableInPolyTime.fst eIn encBits).fst'.snd'.prod (.snd eIn encBits)))
-      (.snd _ encBits)
+  have htest : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBits)) encBits) encBool
+      (fun input => test input.1.1 input.1.2.1 input.1.2.2 input.2) := by
+    realize_ppt [test, GeneratorPadding.test]
   let advAt (n size : ℕ) : ℝ≥0 :=
     Game.advantage
       (((uniformList (length n)).map (generator n)).bind
@@ -253,13 +235,13 @@ theorem nonuniformIndistinguishable {length : ℕ → ℕ} {generator : ℕ → 
   have hworstPoly : PolynomiallyBounded worstSize :=
     (hlengthPoly.comp (PolynomiallyBounded.id.add (.const 1))).mono_of_le hworst_le
   have hadvicePair : PolynomiallyBounded
-      (fun n => (encPair encUnary encBits (worstSize n, advice (worstSize n))).length) := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+      (fun n => (encProd encUnary encBits (worstSize n, advice (worstSize n))).length) := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
     exact (((PolynomiallyBounded.const 2).mul hworstPoly).add (.const 1)).add
       (hadvice.comp hworstPoly)
   have hε : Negligible (fun n => advAt n (worstSize n)) := by
     simpa only [advAt, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
-      (hsecure (fun n => encPair encUnary encBits (worstSize n, advice (worstSize n)))
+      (hsecure (fun n => encProd encUnary encBits (worstSize n, advice (worstSize n)))
         hadvicePair).negligible_encoded htest
   refine negligible_of_eventually_le (hε.comp_of_polynomial_bound (parameter_tendsto length)
     (hlengthPoly.comp (PolynomiallyBounded.id.add (.const 1)))
@@ -276,7 +258,7 @@ theorem nonuniformPRG {length : ℕ → ℕ} {generator : ℕ → List Bool → 
     (hlength : ComputableInPolyTime length encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ length n)
     (hgenerator : ComputableInPolyTime (fun a => generator a.1 a.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (houtput : ∀ n seed, seed.length = length n → (generator n seed).length = length n + 1)
     (hsecure : NonuniformlyIndistinguishable
       (fun n => (uniformList (length n)).map (generator n))

@@ -13,11 +13,9 @@ public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Complexity.Classes.FunctionTime.Decide
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting classes from exact counting in time `2 ^ O(T / √log T)`
@@ -115,7 +113,7 @@ problem in `⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`. -/
 theorem setOf_mem_iUnion_DTIME_of_mem_SharpTIME (hT : TimeConstructible T)
     (hTn : ∀ n, max n 2 ≤ T n) {f g : α → ℕ} (hf : f ∈ SharpTIME enc T)
     (hg : g ∈ SharpTIME enc T) {rule : ℕ × ℕ → Bool}
-    (hrule : ComputableInPolyTime rule (encPair encNat encNat) encBool) :
+    (hrule : ComputableInPolyTime rule (encProd encNat encNat) encBool) :
     {a | rule (f a, g a) = true} ∈
       ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) := by
   obtain ⟨C₁, hf'⟩ :=
@@ -147,7 +145,7 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME {𝒞 : Set (Set (List Boo
     (htn : ∀ n, max n 2 ≤ t n)
     (hTt : ∀ C, ∀ᶠ n in atTop, C * t n ≤ T n * Nat.sqrt (Nat.log 2 (t n)))
     (h : ∀ A ∈ 𝒞, ∃ f ∈ SharpTIME encBits t, ∃ g ∈ SharpTIME encBits t, ∃ rule : ℕ × ℕ → Bool,
-      ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+      ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
         ∀ x, x ∈ A ↔ rule (f x, g x) = true) :
     𝒞 ⊂ DTIME encBits fun n => 2 ^ T n :=
   ssubset_DTIME_two_pow_of_subset_iUnion hT hTn hTt fun A hA => by
@@ -162,7 +160,7 @@ two counts in `SharpTIME encBits T`, is strictly contained in `DTIME[2 ^ T]`. -/
 theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_self {𝒞 : Set (Set (List Bool))}
     (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n)
     (h : ∀ A ∈ 𝒞, ∃ f ∈ SharpTIME encBits T, ∃ g ∈ SharpTIME encBits T, ∃ rule : ℕ × ℕ → Bool,
-      ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+      ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
         ∀ x, x ∈ A ↔ rule (f x, g x) = true) :
     𝒞 ⊂ DTIME encBits fun n => 2 ^ T n :=
   have hTn' : ∀ n, n ≤ T n := fun n => (le_max_left _ _).trans (hTn n)
@@ -181,7 +179,7 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_mul {𝒞 : Set (Set (List
     (hh : ∀ C, ∀ᶠ n in atTop, C * h n ≤ Nat.sqrt (Nat.log 2 (T n)))
     (h𝒞 : ∀ A ∈ 𝒞, ∃ f ∈ SharpTIME encBits (fun n => T n * h n),
       ∃ g ∈ SharpTIME encBits (fun n => T n * h n), ∃ rule : ℕ × ℕ → Bool,
-        ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+        ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
           ∀ x, x ∈ A ↔ rule (f x, g x) = true) :
     𝒞 ⊂ DTIME encBits fun n => 2 ^ T n :=
   ssubset_DTIME_two_pow_of_forall_mem_SharpTIME hT (fun n => (le_max_left _ _).trans (hTn n)) hTh
@@ -192,21 +190,13 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_mul {𝒞 : Set (Set (List
 
 private theorem computableInPolyTime_mod_ne_zero (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 % k ≠ 0))
-      (encPair encNat encNat) encBool :=
-  ComputableInPolyTime.decide_not (p := fun p : ℕ × ℕ => p.1 % k = 0)
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_mod.comp
-      ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.const k)))
-      (ComputableInPolyTime.const 0))
-
-private theorem computableInPolyTime_eq :
-    ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encPair encNat encNat) encBool :=
-  ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst encNat encNat)
-    (ComputableInPolyTime.snd encNat encNat)
+      (encProd encNat encNat) encBool :=
+  ComputableInPolyTime.decide_not (p := fun p : ℕ × ℕ => p.1 % k = 0) (by polytime)
 
 /-- `Mod_kTIME[T]` problems are decided by tests of counts in `SharpTIME enc T`. -/
 private theorem ModTIME_forall_mem_SharpTIME {k : ℕ} {A : Set α} (hA : A ∈ ModTIME k enc T) :
     ∃ f ∈ SharpTIME enc T, ∃ g ∈ SharpTIME enc T, ∃ rule : ℕ × ℕ → Bool,
-      ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+      ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
         ∀ x, x ∈ A ↔ rule (f x, g x) = true :=
   let ⟨f, hf, hA⟩ := hA
   ⟨f, hf, f, hf, _, computableInPolyTime_mod_ne_zero k, fun x => by simp [hA x]⟩
@@ -214,10 +204,10 @@ private theorem ModTIME_forall_mem_SharpTIME {k : ℕ} {A : Set α} (hA : A ∈ 
 /-- `C₌TIME[T]` problems are decided by tests of counts in `SharpTIME enc T`. -/
 private theorem CeqTIME_forall_mem_SharpTIME {A : Set α} (hA : A ∈ CeqTIME enc T) :
     ∃ f ∈ SharpTIME enc T, ∃ g ∈ SharpTIME enc T, ∃ rule : ℕ × ℕ → Bool,
-      ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+      ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
         ∀ x, x ∈ A ↔ rule (f x, g x) = true :=
   let ⟨f, hf, g, hg, hA⟩ := hA
-  ⟨f, hf, g, hg, _, computableInPolyTime_eq, fun x => by simp [hA x]⟩
+  ⟨f, hf, g, hg, fun p => decide (p.1 = p.2), by polytime, fun x => by simp [hA x]⟩
 
 /-- **`Mod_kTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for every fixed `k` and
 time-constructible `T` with `max n 2 ≤ T n`. -/
@@ -264,35 +254,23 @@ theorem CeqTIME_ssubset_DTIME_two_pow (hT : TimeConstructible T) (hTn : ∀ n, m
 
 /-! ### Nondeterministic, bounded-error and majority time -/
 
-private theorem computableInPolyTime_pos :
-    ComputableInPolyTime (fun p : ℕ × ℕ => decide (0 < p.1)) (encPair encNat encNat) encBool :=
-  ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0)
-    (ComputableInPolyTime.fst encNat encNat)
-
-private theorem computableInPolyTime_lt_two_mul :
-    ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 < 2 * p.1)) (encPair encNat encNat)
-      encBool :=
-  ComputableInPolyTime.binary_lt' (ComputableInPolyTime.snd encNat encNat)
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2)
-      (ComputableInPolyTime.fst encNat encNat))
-
 /-- `NTIME[T]` problems are decided by tests of counts in `SharpTIME enc T`. -/
 private theorem NTIME_forall_mem_SharpTIME (hT : TimeConstructible T) {A : Set α}
     (hA : A ∈ NTIME enc T) :
     ∃ f ∈ SharpTIME enc T, ∃ g ∈ SharpTIME enc T, ∃ rule : ℕ × ℕ → Bool,
-      ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+      ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
         ∀ x, x ∈ A ↔ rule (f x, g x) = true := by
   obtain ⟨f, hf, hA⟩ := exists_mem_SharpTIME_of_mem_NTIME hT hA
-  exact ⟨f, hf, f, hf, _, computableInPolyTime_pos, fun x => by simp [hA x]⟩
+  exact ⟨f, hf, f, hf, fun p => decide (0 < p.1), by polytime, fun x => by simp [hA x]⟩
 
 /-- `PPTIME[T]` problems are decided by tests of counts in `SharpTIME enc T`. -/
 private theorem PPTIME_forall_mem_SharpTIME (hT : TimeConstructible T) {A : Set α}
     (hA : A ∈ PPTIME enc T) :
     ∃ f ∈ SharpTIME enc T, ∃ g ∈ SharpTIME enc T, ∃ rule : ℕ × ℕ → Bool,
-      ComputableInPolyTime rule (encPair encNat encNat) encBool ∧
+      ComputableInPolyTime rule (encProd encNat encNat) encBool ∧
         ∀ x, x ∈ A ↔ rule (f x, g x) = true := by
   obtain ⟨f, hf, g, hg, hA⟩ := exists_mem_SharpTIME_of_mem_PPTIME hT hA
-  exact ⟨f, hf, g, hg, _, computableInPolyTime_lt_two_mul, fun x => by simp [hA x]⟩
+  exact ⟨f, hf, g, hg, fun p => decide (p.2 < 2 * p.1), by polytime, fun x => by simp [hA x]⟩
 
 /-- **`NTIME[T] ⊊ DTIME[2 ^ T]`** for time-constructible `T` with `max n 2 ≤ T n`. -/
 theorem NTIME_ssubset_DTIME_two_pow (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) :

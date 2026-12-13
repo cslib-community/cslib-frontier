@@ -77,9 +77,9 @@ theorem realCircuitTwoBlock_mem_CountingLevel {r s : α → ℕ}
       (Program.realGateGuard_word_polyTime program hgate) hmatrix
   refine (show PolyTimeReducible input encBits _ ExistsForallTheory from ?_).mem_CountingLevel
     existsForallTheory_mem_CountingLevel
-  refine ⟨fun a => encPair encUnary encBits (r a, word a), (hr.prod hword).encoding_comp, ?_⟩
+  refine ⟨fun a => encProd encUnary encBits (r a, word a), (hr.prod hword).encoding_comp, ?_⟩
   intro a
-  change _ ↔ encPair encUnary encBits (r a, word a) ∈ ExistsForallTheory
+  change _ ↔ encProd encUnary encBits (r a, word a) ∈ ExistsForallTheory
   dsimp only [word]
   rw [encFormula_mem_ExistsForallTheory]
   exact exists_congr fun x => ((program a).mem_realUniversalMatrix_iff (matrix a) x).symm

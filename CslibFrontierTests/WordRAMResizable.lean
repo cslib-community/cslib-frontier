@@ -44,6 +44,25 @@ namespace CslibFrontierTests.WordRAMResizable
 open scoped ENNReal
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 
+/-- The generic interpreter rejects loads and stores whose address equals the frontier. -/
+example (w L : ℕ) (x : WordRAM.Data 2) (ha : x.regs 0 = L) :
+    Cslib.Program.Code.eval (boundedInstructionSet w L .standard 2) 0 (Code.op (.load 1 0)) x =
+        none ∧
+      Cslib.Program.Code.eval (boundedInstructionSet w L .standard 2) 0 (Code.op (.store 0 1)) x =
+        none := by
+  simp [Cslib.Program.Code.eval, boundedInstructionSet, WordRAM.Op.BoundedAccess, ha]
+
+/-- A register-only until-loop can execute at frontier zero. Copying the second register into the
+first makes the loop exit on its next test, after four flat instructions. -/
+example (w : ℕ) (x : WordRAM.Data 2) (hne : x.regs 0 ≠ x.regs 1) :
+    ExecBoundedExact w 0 (.loopUntil (.eq 0 1) (.op (.copy 0 1)) : Code .standard 2)
+      x (x.set 0 (x.regs 1)) 4 := by
+  refine ExecBoundedExact.loopUntil_iter (y := x.set 0 (x.regs 1)) (m := 1) (n := 1) ?_ ?_ ?_
+  · exact hne
+  · exact .op trivial rfl
+  · apply ExecBoundedExact.loopUntil_exit
+    simp [Cond.holds_eq, WordRAM.Data.set_regs]
+
 /-! ## 1. `by realize` → `RealizesBounded` → `RDemonicExec` → `ExecRProgramDist` -/
 
 /-- Single-word encoding. -/
@@ -139,10 +158,11 @@ def countdownWhileProg (b : ℕ) : Memory.Prog ℕ := do
 theorem countdownWhileProg_realizesBounded :
     RealizesBounded .exact countdownWhileProg singleWord singleWord
       (fun w b _ => Fits w (b + 1)) (fun _ _ => 0) := by
-  realize
+  set_option realize.stageLoopEnv true in realize
+  · exact h
   intro hv
   refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
-    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨⟨h, hg⟩, trivial, ?_⟩) trivial le_rfl hv
+    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨hg, trivial, ?_⟩) trivial le_rfl hv
   change r - 1 < r
   omega
 
@@ -429,12 +449,13 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
     rw [ProbComp.support_eval]
     exact ProbComp.mem_support_unifFin 1 0
   have hp_top : p_exit ≠ ⊤ := PMF.apply_ne_top (ProbComp.unifFin 1).eval 0
-  have hinv_all : ∀ z : RData 3, I z → RLoopStateInv (.lt 2 0) I Q z := fun z hz => by
+  let g : RData 3 → Prop := fun z => (Cond.lt 2 0).Holds z.toData
+  have hinv_all : ∀ z : RData 3, I z → Probability.PMF.LoopStateInv g I Q z := fun z hz => by
     by_cases hc : (Cond.lt 2 0).Holds z.toData
     · exact Or.inl ⟨hc, hz⟩
     · exact Or.inr ⟨hc, hz.2.1, hz.2.2⟩
   have hinv_step : ∀ z, I z → (Cond.lt 2 0).Holds z.toData →
-      ∀ y ∈ (μ_body z).support, RLoopStateInv (.lt 2 0) I Q y := by
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv g I Q y := by
     intro z hz _ y hy
     rw [PMF.mem_support_map_iff] at hy
     obtain ⟨k, _, rfl⟩ := hy
@@ -458,7 +479,7 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
     refine le_trans ?_
       (le_tsum (f := Set.indicator {y : RData 3 | ¬(Cond.lt 2 0).Holds y.toData} (μ_body z)) y₀)
     rw [Set.indicator_of_mem hy₀_mem]
-  have hx_inv : RLoopStateInv (.lt 2 0) I Q x := hinv_all x ⟨hr1, hr2, hL⟩
+  have hx_inv : Probability.PMF.LoopStateInv g I Q x := hinv_all x ⟨hr1, hr2, hL⟩
   have hexec := ExecRCodeDist.loop_geometric (B := .exact) (w := w) (L_peak := L_peak)
     (cond := .lt 2 0) (body := .rand 0 1) I Q
     (μ_body := μ_body) (T_body := fun _ => 1) (B_body := 1) (p_exit := p_exit) (x := x)
@@ -469,12 +490,25 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
     hp_exit_le
     (fun _ _ hQz => hQz.2)
     hx_inv
-  refine ⟨loopExitRPMF (.lt 2 0) μ_body x, fun y hy => ?_, hexec⟩
-  obtain ⟨⟨hnc, hQy⟩, _⟩ := mem_support_loopExitRPMF hp_pos hp_top hinv_step hp_exit_le hx_inv hy
+  refine ⟨Probability.PMF.loopExit g μ_body x, fun y hy => ?_, hexec⟩
+  obtain ⟨⟨hnc, hQy⟩, _⟩ :=
+    Probability.PMF.mem_support_loopExit hp_pos hinv_step hp_exit_le hx_inv hy
   simp only [Cond.Holds, RData.toData, hQy.1, not_lt, Nat.le_zero] at hnc
   exact ⟨hnc, hQy.2⟩
 
 /-! ## 4. Soundness checks (`not_execRProgramDist_halt`) -/
+
+/-- The resizable embedding retains a zero-length prefix, a single exit branch, and the draw. -/
+example {r : ℕ} (pc : ℕ) (c : Cond r) (dst src : Fin r) :
+    (RCode.ofCode (B := .exact) (.seq .skip (.loopUntil c (.rand dst src)))).assemble pc =
+      [.branch c (pc + 3), .rand dst src, .jump pc] := rfl
+
+/-- A satisfied until guard reaches the halt in one step and preserves the frontier. -/
+example {r w : ℕ} (i : Fin r) (x : RData r) (body : RCode .exact r) :
+    ExecRProgramDist w ((RCode.loopUntil (.eq i i) body).program i) i x (PMF.pure x) (1 + 1)
+      x.frontier :=
+  (ExecRCodeDist.loopUntil_exit (body := body) le_rfl (show (Cond.eq i i).Holds x.toData from rfl))
+    |>.toExecRProgramDist i
 
 /-- A 1-instruction `[.halt out]` stub cannot satisfy `ExecRProgramDist` for a transition that grows
 `frontier` by `4` words. -/

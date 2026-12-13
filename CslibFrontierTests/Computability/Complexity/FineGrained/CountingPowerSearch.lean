@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 import CslibFrontier.Computability.Complexity.FineGrained.WeakExponentialTimeHypothesis
 import CslibFrontier.Computability.Complexity.Problems.TwoSAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.EncLen
 
@@ -169,7 +170,6 @@ example :
           exact_mod_cast hbound
         dsimp only [encInput, Prod.fst, Nat.succ_eq_add_one] at hfull hwidth hpow
         dsimp only [allowance, encInput, Prod.fst]
-        simp only [length_encProd] at hfull hwidth hpow ⊢
         constructor <;> omega)
   have hempty (n : ℕ) : verify (⟨n, []⟩, []) = 2 ^ n := by
     have hvalid : CNF.validDeclaredInput 2 n [] = true :=

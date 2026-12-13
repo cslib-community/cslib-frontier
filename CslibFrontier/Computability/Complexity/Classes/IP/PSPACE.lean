@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP.GameTree
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.Space
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -85,8 +86,10 @@ The converse inclusion `PSPACE ⊆ IP` (`Cslib.Complexity.PSPACE_subset_IP`), an
 
 ## Main results
 
-* `Cslib.Complexity.Interaction.image_decodeWord_iterate_firstCode`: the codes enumerate the short
-  words.
+* `Cslib.Complexity.Interaction.image_decodeWord_iterate_firstCode`,
+  `Cslib.Complexity.Interaction.injOn_decodeWord_iterate_firstCode`: the codes bijectively
+  enumerate the short words (`Set.InjOn` on `range (codeCount L)` with image
+  `BitString.shortWords L`).
 * `Cslib.Complexity.Interaction.gameTree_value_eq`: the value is the value of the game tree.
 * `Cslib.Complexity.Interaction.evaluateWith_eq`: the evaluation computes the value of the game
   tree.
@@ -201,8 +204,9 @@ private theorem true_mem_iterate_firstCode {i : ℕ} (hi : i < codeCount L) :
   have := (lsbValue_iterate_firstCode hi).1
   simp [BitString.lsbValue_eq_zero_of_true_not_mem h] at this
 
-/-- **The codes enumerate the short words**: decoding the first `codeCount L` codes gives every word
-of length at most `L` exactly once. -/
+/-- **The codes enumerate the short words**: the image of the first `codeCount L` codes under
+`decodeWord` is `BitString.shortWords L` (paired with `injOn_decodeWord_iterate_firstCode`, every
+short word appears once). -/
 theorem image_decodeWord_iterate_firstCode :
     (range (codeCount L)).image (fun i => decodeWord (increment^[i] (firstCode L))) =
       BitString.shortWords L := by
@@ -217,7 +221,9 @@ theorem image_decodeWord_iterate_firstCode :
     Nat.sub_add_cancel (BitString.lsbValue_pos_of_true_mem (true_mem_encodeWord L w)),
     ← hlen, BitString.iterate_increment_lsbValue, decodeWord_encodeWord]
 
-private theorem injOn_decodeWord_iterate_firstCode :
+/-- **Distinctness of the short-word enumeration**: decoding the first `codeCount L` codes is
+injective on `range (codeCount L)`. -/
+theorem injOn_decodeWord_iterate_firstCode :
     Set.InjOn (fun i => decodeWord (increment^[i] (firstCode L))) (range (codeCount L)) := by
   intro i hi j hj h
   simp only [coe_range, Set.mem_Iio] at hi hj
@@ -326,7 +332,7 @@ theorem computableInPolyTime_decodeWord :
 
 /-- Decoding a history is polynomial-time. -/
 private theorem computableInPolyTime_decodeHistory :
-    ComputableInPolyTime decodeHistory (encList (encPair encBits encBits)) encHistory := by
+    ComputableInPolyTime decodeHistory (encList (encProd encBits encBits)) encHistory := by
   have hd := computableInPolyTime_decodeWord
   fun_prop [decodeHistory]
 
@@ -339,27 +345,37 @@ section Evaluation
 variable {α : Type} (fuel : α → ℕ) (leaf : α → List (List Bool × List Bool) → ℕ)
 
 /-- The states of the evaluation: the instance, the stack and the value being returned. -/
-abbrev EvalState (α : Type) := α × List (GameTree.Frame (List Bool)) × Option ℕ
+structure EvalState (α : Type) where
+  /-- The input instance being evaluated. -/
+  input : α
+  /-- Explicit game-tree traversal stack. -/
+  stack : List (GameTree.Frame (List Bool))
+  /-- Value currently being returned upward, if any. -/
+  ret : Option ℕ
+  deriving DecidableEq, Inhabited
 
 /-- One step of the evaluation of a game tree whose leaf values are `leaf a`, with `fuel a` coins,
 rounds and message lengths. -/
 def evalStepWith (s : EvalState α) : EvalState α :=
-  (s.1, GameTree.step (fuel s.1) (2 ^ fuel s.1) (firstCode (fuel s.1)) BitString.increment
-    (lastCode (fuel s.1)) (leaf s.1) s.2)
+  let next := GameTree.step (fuel s.input) (2 ^ fuel s.input) (firstCode (fuel s.input))
+    BitString.increment (lastCode (fuel s.input)) (leaf s.input) (s.stack, s.ret)
+  ⟨s.input, next.1, next.2⟩
 
 /-- The number of steps of the evaluation, a bound on `GameTree.time`. -/
 def evalTime (a : α) : ℕ := 2 ^ ((fuel a + 1) * (2 * fuel a + 1))
 
 /-- The value computed by the evaluation of the game tree with leaf values `leaf a`. -/
 def evaluateWith (a : α) : ℕ :=
-  ((evalStepWith fuel leaf)^[evalTime fuel a] (a, [], none)).2.2.getD 0
+  ((evalStepWith fuel leaf)^[evalTime fuel a] ⟨a, [], none⟩).ret.getD 0
 
 /-- The evaluation keeps its instance and runs the game-tree evaluator. -/
 private theorem iterate_evalStepWith (a : α)
     (st : List (GameTree.Frame (List Bool)) × Option ℕ) (j : ℕ) :
-    (evalStepWith fuel leaf)^[j] (a, st) = (a, (GameTree.step (fuel a) (2 ^ fuel a)
-      (firstCode (fuel a)) increment (lastCode (fuel a)) (leaf a))^[j] st) := by
-  have h : Function.Semiconj (Prod.mk a)
+    (evalStepWith fuel leaf)^[j] ⟨a, st.1, st.2⟩ =
+      let next := (GameTree.step (fuel a) (2 ^ fuel a) (firstCode (fuel a)) increment
+        (lastCode (fuel a)) (leaf a))^[j] st
+      ⟨a, next.1, next.2⟩ := by
+  have h : Function.Semiconj (fun p => (⟨a, p.1, p.2⟩ : EvalState α))
       (GameTree.step (fuel a) (2 ^ fuel a) (firstCode (fuel a)) increment (lastCode (fuel a))
         (leaf a)) (evalStepWith fuel leaf) := fun _ => rfl
   exact (h.iterate_right j st).symm
@@ -371,31 +387,21 @@ theorem evaluateWith_eq (a : α) : evaluateWith fuel leaf a =
   have htime : GameTree.time (codeCount (fuel a)) (fuel a) ≤ evalTime fuel a := by
     refine (GameTree.time_le _).trans (le_of_eq ?_)
     rw [evalTime, codeCount, Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_mul]
-  rw [evaluateWith, iterate_evalStepWith, GameTree.iterate_step_eval (codeCount_pos _)
-    (fun i hi => lastCode_iterate_firstCode hi) htime, Option.getD_some]
-
-/-- The current reply of a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.reply {X : Type} (f : GameTree.Frame X) : X :=
-  f.2.1
-
-/-- The capped sum over the earlier messages, in a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.total {X : Type} (f : GameTree.Frame X) : ℕ :=
-  f.2.2.1
-
-/-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
-private abbrev _root_.Cslib.Complexity.GameTree.Frame.best {X : Type} (f : GameTree.Frame X) : ℕ :=
-  f.2.2.2
+  rw [evaluateWith, iterate_evalStepWith (st := ([], none)), GameTree.iterate_step_eval
+    (codeCount_pos _) (fun i hi => lastCode_iterate_firstCode hi) htime]
+  rfl
 
 /-- Returning a value into the stack, with its explicit cases. -/
 private def returnStep (L cap : ℕ) (st : List (GameTree.Frame (List Bool))) (v : ℕ) :
     List (GameTree.Frame (List Bool)) × Option ℕ :=
   if st.isEmpty then (st, some v)
   else
-    let f : GameTree.Frame (List Bool) := st.headD ([], [], 0, 0)
+    let f : GameTree.Frame (List Bool) := st.headD ⟨[], [], 0, 0⟩
     if lastCode L f.reply then
-      if lastCode L f.1 then (st.tail, some (min cap (f.total + max f.best v)))
-      else ((increment f.1, firstCode L, min cap (f.total + max f.best v), 0) :: st.tail, none)
-    else ((f.1, increment f.reply, f.total, max f.best v) :: st.tail, none)
+      if lastCode L f.message then (st.tail, some (min cap (f.total + max f.best v)))
+      else (⟨increment f.message, firstCode L, min cap (f.total + max f.best v), 0⟩ :: st.tail,
+        none)
+    else (⟨f.message, increment f.reply, f.total, max f.best v⟩ :: st.tail, none)
 
 /-- A value returned into the stack, by `returnStep`. -/
 private theorem step_some_eq (L cap : ℕ) (leaf : List (List Bool × List Bool) → ℕ)
@@ -407,7 +413,7 @@ private theorem step_some_eq (L cap : ℕ) (leaf : List (List Bool × List Bool)
 /-- Pushing a frame, or returning the leaf value at the maximal depth. -/
 def pushStep (L : ℕ) (st : List (GameTree.Frame (List Bool))) (v : ℕ) :
     List (GameTree.Frame (List Bool)) × Option ℕ :=
-  if st.length = L then (st, some v) else ((firstCode L, firstCode L, v, 0) :: st, none)
+  if st.length = L then (st, some v) else (⟨firstCode L, firstCode L, v, 0⟩ :: st, none)
 
 /-- A node without a returned value, by `pushStep`. -/
 theorem step_none_eq (L cap : ℕ) (leaf : List (List Bool × List Bool) → ℕ)
@@ -417,12 +423,14 @@ theorem step_none_eq (L cap : ℕ) (leaf : List (List Bool × List Bool) → ℕ
 
 /-- One step of the evaluation, as a case distinction calling the leaf value once. -/
 private theorem evalStepWith_eq (s : EvalState α) : evalStepWith fuel leaf s =
-    if s.2.2.isSome then (s.1, returnStep (fuel s.1) (2 ^ fuel s.1) s.2.1 (s.2.2.getD 0))
-    else (s.1, pushStep (fuel s.1) s.2.1 (min (2 ^ fuel s.1)
-      (leaf s.1 (GameTree.history s.2.1)))) :=
-  match s with
-  | ⟨_, _, none⟩ => rfl
-  | ⟨_, st, some v⟩ => congrArg _ (step_some_eq _ _ _ st v)
+    if s.ret.isSome then
+      let next := returnStep (fuel s.input) (2 ^ fuel s.input) s.stack (s.ret.getD 0)
+      ⟨s.input, next.1, next.2⟩
+    else
+      let next := pushStep (fuel s.input) s.stack
+        (min (2 ^ fuel s.input) (leaf s.input (GameTree.history s.stack)))
+      ⟨s.input, next.1, next.2⟩ := by
+  rcases s with ⟨_, _, _ | _⟩ <;> simp [evalStepWith, step_some_eq, step_none_eq]
 
 end Evaluation
 
@@ -486,16 +494,21 @@ attribute [local fun_prop] binary_max' binary_min' computableInPolyTime_firstCod
     ComputableInPolyTime (fun x => lastCode (count x) (word x)) input encBool :=
   decide_eq' hword ((bitsReplicate true).comp (unary_succ.comp h))
 
-variable {α : Type} (enc : α ↪ List Bool) {k : ℕ} {Control : Type}
+/-- Encoding of `GameTree.Frame (List Bool)` as `(message, (reply, (total, best)))`: framed
+`message` (`encBits`), framed `reply` (`encBits`), framed binary `total` (`encNat`), and binary
+`best` (`encNat`). -/
+enc_structure encFrame : GameTree.Frame (List Bool) where
+  message : encBits, reply : encBits, total : encNat, best : encNat
+
+variable {α : Type}
+
+/-- Encoding of `EvalState α` as `(input, (stack, ret))`: framed instance (`enc`), framed frame
+stack (`encList encFrame`), and silent-optional binary return value (`encSilentOption encNat`). -/
+enc_structure encEvalState (enc : α ↪ List Bool) : EvalState α where
+  input : enc, stack : (encList encFrame), ret : (encSilentOption encNat)
+
+variable (enc : α ↪ List Bool) {k : ℕ} {Control : Type}
   (M : _root_.Turing.MultiTapePTM k Bool Control Unit) (fuel : α → ℕ)
-
-/-- Frames, encoded by their fields. -/
-abbrev encFrame : GameTree.Frame (List Bool) ↪ List Bool :=
-  encPair encBits (encPair encBits (encPair encNat encNat))
-
-/-- States of the evaluation, encoded by their fields. -/
-abbrev encEvalState : EvalState α ↪ List Bool :=
-  encPair enc (encPair (encList encFrame) (encOption encNat))
 
 variable {enc fuel} (hfuel : ComputableInPolyTime fuel enc encUnary)
 include hfuel
@@ -503,7 +516,8 @@ include hfuel
 /-- Returning a value into the stack is polynomial-time. -/
 private theorem computableInPolyTime_returnStep :
     ComputableInPolyTime (fun s : EvalState α =>
-      (s.1, returnStep (fuel s.1) (2 ^ fuel s.1) s.2.1 (s.2.2.getD 0)))
+      let next := returnStep (fuel s.input) (2 ^ fuel s.input) s.stack (s.ret.getD 0)
+      (⟨s.input, next.1, next.2⟩ : EvalState α))
       (encEvalState enc) (encEvalState enc) := by
   have hinc := ComputableInPolyTime.increment
   fun_prop [returnStep]
@@ -511,10 +525,11 @@ private theorem computableInPolyTime_returnStep :
 /-- Pushing a frame is polynomial-time. -/
 private theorem computableInPolyTime_pushStep :
     ComputableInPolyTime (fun p : EvalState α × ℕ =>
-      (p.1.1, pushStep (fuel p.1.1) p.1.2.1 p.2))
-      (encPair (encEvalState enc) encNat) (encEvalState enc) := by
-  have hfuel' : ComputableInPolyTime (fun p : EvalState α × ℕ => fuel p.1.1)
-      (encPair (encEvalState enc) encNat) encUnary := hfuel.comp (by fun_prop)
+      let next := pushStep (fuel p.1.input) p.1.stack p.2
+      (⟨p.1.input, next.1, next.2⟩ : EvalState α))
+      (encProd (encEvalState enc) encNat) (encEvalState enc) := by
+  have hfuel' : ComputableInPolyTime (fun p : EvalState α × ℕ => fuel p.1.input)
+      (encProd (encEvalState enc) encNat) encUnary := hfuel.comp (by fun_prop)
   fun_prop [pushStep]
 
 variable {leaf : α → List (List Bool × List Bool) → ℕ}
@@ -523,9 +538,9 @@ variable {leaf : α → List (List Bool × List Bool) → ℕ}
 space. -/
 private theorem computableInPolySpace_evalStepWith
     (hleaf : ComputableInPolySpace (fun s : EvalState α =>
-      min (2 ^ fuel s.1) (leaf s.1 (GameTree.history s.2.1))) (encEvalState enc) encNat) :
+      min (2 ^ fuel s.input) (leaf s.input (GameTree.history s.stack))) (encEvalState enc) encNat) :
     ComputableInPolySpace (evalStepWith fuel leaf) (encEvalState enc) (encEvalState enc) := by
-  have hcond : ComputableInPolyTime (fun s : EvalState α => s.2.2.isSome)
+  have hcond : ComputableInPolyTime (fun s : EvalState α => s.ret.isSome)
       (encEvalState enc) encBool := by fun_prop
   exact (ComputableInPolySpace.ite (.of_polyTime hcond)
     (.of_polyTime (computableInPolyTime_returnStep hfuel))
@@ -536,9 +551,9 @@ private theorem computableInPolySpace_evalStepWith
 omit hfuel in
 /-- The states of the evaluation are of polynomial size. -/
 private theorem length_encEvalState_iterate_with_le (a : α) (j : ℕ) :
-    (encEvalState enc ((evalStepWith fuel leaf)^[j] (a, [], none))).length ≤
+    (encEvalState enc ((evalStepWith fuel leaf)^[j] ⟨a, [], none⟩)).length ≤
       2 * (enc a).length + 2 * fuel a * (14 * fuel a + 21) + fuel a + 4 := by
-  rw [iterate_evalStepWith]
+  rw [iterate_evalStepWith (st := ([], none))]
   have hgood := GameTree.good_iterate_step (D := fuel a) (cap := 2 ^ fuel a)
     (first := firstCode (fuel a)) (next := BitString.increment) (last := lastCode (fuel a))
     (leaf := leaf a)
@@ -550,25 +565,24 @@ private theorem length_encEvalState_iterate_with_le (a : α) (j : ℕ) :
     obtain ⟨hu, hw, hs, ha⟩ := hgood.frames f hf
     have hs' := length_encNat_le_of_le_two_pow hs
     have ha' := length_encNat_le_of_le_two_pow ha
-    enc_len [encFrame, hu, hw] at hs' ha' ⊢
-  have hret : (encOption encNat st.2).length ≤ fuel a + 2 := by
+    enc_len [encFrame_apply, encFrameFields, hu, hw] at hs' ha' ⊢
+  have hret : (encSilentOption encNat st.2).length ≤ fuel a + 2 := by
     rcases hst : st.2 with _ | v
     · simp
     · have := length_encNat_le_of_le_two_pow (hgood.value v hst)
       enc_len
-  simp only [encEvalState, length_encPair]
   have hlist2 : 2 * (encList encFrame st.1).length ≤ 2 * fuel a * (14 * fuel a + 21) := by
     calc 2 * (encList encFrame st.1).length
         ≤ 2 * (fuel a * (2 * (7 * fuel a + 10) + 1)) := Nat.mul_le_mul_left 2
           ((length_encList_le encFrame st.1 hframe).trans (Nat.mul_le_mul_right _ hgood.length))
       _ = 2 * fuel a * (14 * fuel a + 21) := by ring
-  omega
+  enc_len [encEvalState_apply, encEvalStateFields]
 
 /-- **The evaluation of a game tree within polynomial space**, given the leaf values within
 polynomial space and the number of coins in polynomial time. -/
 theorem computableInPolySpace_evaluateWith [Inhabited α]
     (hleaf : ComputableInPolySpace (fun s : EvalState α =>
-      min (2 ^ fuel s.1) (leaf s.1 (GameTree.history s.2.1))) (encEvalState enc) encNat) :
+      min (2 ^ fuel s.input) (leaf s.input (GameTree.history s.stack))) (encEvalState enc) encNat) :
     ComputableInPolySpace (evaluateWith fuel leaf) enc encNat := by
   have hn : ComputableInPolyTime (evalTime fuel) enc encNat :=
     binary_two_pow.comp <| unary_mul.comp
@@ -576,30 +590,30 @@ theorem computableInPolySpace_evaluateWith [Inhabited α]
         (unary_add.comp ((unary_mul.comp ((const (encOut := encUnary) 2).prod hfuel)).prod
           (const (encOut := encUnary) 1))))
   have hit := ComputableInPolySpace.iterate hn
-    (.of_polyTime (f := fun a : α => ((a, [], none) : EvalState α))
+    (.of_polyTime (f := fun a : α => (⟨a, [], none⟩ : EvalState α))
       (encIn := enc) (encOut := encEvalState enc) (by fun_prop))
     (computableInPolySpace_evalStepWith hfuel hleaf)
     (B := fun a => 2 * (enc a).length + 2 * fuel a * (14 * fuel a + 21) + fuel a + 4)
     (by growth_poly) (fun a j _ => length_encEvalState_iterate_with_le a j)
-  exact (ComputableInPolySpace.of_polyTime (f := fun s : EvalState α => s.2.2.getD 0)
+  exact (ComputableInPolySpace.of_polyTime (f := fun s : EvalState α => s.ret.getD 0)
     (encIn := encEvalState enc) (encOut := encNat) (by fun_prop)).comp hit
 
 /-- **The value of a history within polynomial space**: the evaluation from a history. -/
 theorem computableInPolySpace_evalFrom [Finite Control] [Inhabited α] :
-    ComputableInPolySpace (evalFrom enc M fuel) (encPair enc encHistory) encNat := by
+    ComputableInPolySpace (evalFrom enc M fuel) (encProd enc encHistory) encNat := by
   have hfuel' : ComputableInPolyTime (fun b : α × History => fuel b.1)
-      (encPair enc encHistory) encUnary := hfuel.comp (fst _ _)
+      (encProd enc encHistory) encUnary := hfuel.comp (fst _ _)
   have hcount := computableInPolySpace_countAccepts M enc fuel hfuel
   have hdec := computableInPolyTime_decodeHistory
   have harg : ComputableInPolyTime (fun s : EvalState (α × History) =>
-      (s.1.1, s.1.2 ++ decodeHistory (GameTree.history s.2.1)))
-      (encEvalState (encPair enc encHistory)) (encPair enc encHistory) := by
+      (s.input.1, s.input.2 ++ decodeHistory (GameTree.history s.stack)))
+      (encEvalState (encProd enc encHistory)) (encProd enc encHistory) := by
     unfold GameTree.history
     fun_prop
-  have hcap : ComputableInPolyTime (fun s : EvalState (α × History) => 2 ^ fuel s.1.1)
-      (encEvalState (encPair enc encHistory)) encNat :=
-    binary_two_pow.comp (hfuel'.comp (fst _ _))
-  have hmin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encPair encNat encNat)
+  have hcap : ComputableInPolyTime (fun s : EvalState (α × History) => 2 ^ fuel s.input.1)
+      (encEvalState (encProd enc encHistory)) encNat :=
+    binary_two_pow.comp (hfuel'.comp (encEvalState_input_polyTime _ id'))
+  have hmin : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encProd encNat encNat)
       encNat := by fun_prop
   have hleaf := ((ComputableInPolySpace.of_polyTime hmin).comp
     ((ComputableInPolySpace.of_polyTime hcap).prod (hcount.comp
@@ -627,7 +641,7 @@ stateful prover, by the run of the oracle machine `M` under the clock `fuel a`, 
 problem is exactly an instance on which the value of the programs of `fuel a` coins exceeds half the
 number of coin values: completeness `2 / 3` and the optimal prover give more than half, soundness
 `1 / 3` and the bound on all provers give less. -/
-theorem mem_iff_two_pow_lt_value {V : α → WordOracleComp Unit Bool} {A : Set α}
+theorem mem_iff_two_pow_lt_value {V : α → FunctionOracleComp Unit Bool} {A : Set α}
     {M : MultiTapePTM k Bool Control Unit} {fuel : α → ℕ}
     (hV : ∀ a (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V a) s =
@@ -680,7 +694,7 @@ theorem IP_subset_PSPACE (enc : α ↪ List Bool) : IP enc ⊆ PSPACE enc := by
     ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
       (ComputableInPolyTime.encoding_length enc)).of_enc_eq fun a => by simp [fuel]
   refine ⟨fun a => decide (2 ^ fuel a < 2 * evaluate enc M fuel a),
-    (ComputableInPolySpace.of_polyTime (encIn := encPair encNat encNat) (encOut := encBool)
+    (ComputableInPolySpace.of_polyTime (encIn := encProd encNat encNat) (encOut := encBool)
       (f := fun p : ℕ × ℕ => decide (p.1 < 2 * p.2)) (by fun_prop)).comp
       ((ComputableInPolySpace.of_polyTime (ComputableInPolyTime.binary_two_pow.comp hfuel)).prod
         (computableInPolySpace_evaluate M hfuel)), fun a => ?_⟩

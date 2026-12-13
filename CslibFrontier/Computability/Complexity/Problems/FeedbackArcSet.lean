@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.FeedbackVertexSet
 public import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Feedback arc sets
@@ -133,15 +128,14 @@ private def check (x : FeedbackArcSetInstance × List ℕ) : Bool :=
 
 private theorem computableInPolyTime_backArcs :
     ComputableInPolyTime (fun x : FeedbackArcSetInstance × List ℕ => backArcs x.1.graph x.2)
-      (encPair encFeedbackArcSet (encList encNat)) (encList (encPair encNat encNat)) := by
+      (encProd encFeedbackArcSet (encList encNat)) (encList (encProd encNat encNat)) := by
   fun_prop [backArcs]
 
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encFeedbackArcSet (encList encNat)) encBool := by
-  have hb := computableInPolyTime_backArcs
-  exact binary_le' (unary_to_binary.comp ((length_list _).comp
-    ((computableInPolyTime_selectDistinct _).comp
-      (hb.prod ((bitsReplicate true).comp ((length_list _).comp hb)))))) (by fun_prop)
+    ComputableInPolyTime check (encProd encFeedbackArcSet (encList encNat)) encBool := by
+  have _ := computableInPolyTime_backArcs
+  have _ := computableInPolyTime_selectDistinct (encProd encNat encNat)
+  polytime [check]
 
 private theorem check_iff (x : FeedbackArcSetInstance × List ℕ) :
     check x = true ↔ (backArcs x.1.graph x.2).toFinset.card ≤ x.1.bound := by
@@ -182,7 +176,7 @@ theorem mem_NP : FeedbackArcSet ∈ NP encFeedbackArcSet := by
   refine mem_NP_of_colorOf FeedbackArcSetInstance.graph computableInPolyTime_check
     (fun ⟨G, k⟩ => by
       rw [encFeedbackArcSet_apply]
-      exact G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
+      exact G.length_vertices_le_encGraph.trans (length_le_encProd_left _ _ (G, k)))
     (fun ⟨G, k⟩ ρ h => mem_of_certifies ((check_iff (⟨G, k⟩, ρ)).1 h)) fun ⟨G, k⟩ h => ?_
   obtain ⟨g, hgle, hg⟩ := exists_certifies h
   exact ⟨g, fun v hv => (hgle v hv).trans G.vertices.toFinset_card_le,

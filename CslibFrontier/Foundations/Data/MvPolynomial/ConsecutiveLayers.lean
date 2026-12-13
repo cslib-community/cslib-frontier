@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Interpolation on consecutive Hamming layers
@@ -21,6 +21,9 @@ primitive shifts the binomial basis by one via Pascal’s recurrence.
 
 ## Main results
 
+* `MvPolynomial.totalDegree_esymm_le`: the `j`-th elementary symmetric polynomial has total degree
+  at most `j`.
+* `MvPolynomial.eval_esymm_indicator`: at the indicator of `x`, it evaluates to `x.card.choose j`.
 * `Cslib.exists_multilinear_of_consecutive_weights` prescribes an integer at each weight in a
   band of width `t` with a multilinear polynomial of total degree at most `t - 1`.
 
@@ -30,6 +33,37 @@ primitive shifts the binomial basis by one via Pascal’s recurrence.
 -/
 
 public section
+
+namespace MvPolynomial
+
+open Finset
+
+/-- The `j`-th elementary symmetric polynomial has total degree at most `j`. -/
+theorem totalDegree_esymm_le (σ R : Type*) [Fintype σ] [CommSemiring R] (j : ℕ) :
+    (esymm σ R j).totalDegree ≤ j := by
+  rw [esymm]
+  refine totalDegree_finsetSum_le fun T hT => ?_
+  have := (mem_powersetCard.mp hT).2
+  total_degree
+
+/-- A squarefree monomial survives at a Boolean point precisely when its variables
+belong to the support of the point. -/
+theorem eval_prod_X_indicator {σ R : Type*} [DecidableEq σ] [CommSemiring R] (x T : Finset σ) :
+    eval (fun i => if i ∈ x then (1 : R) else 0) (∏ i ∈ T, X i) = if T ⊆ x then 1 else 0 := by
+  simp only [map_prod, eval_X, prod_boole, ← subset_iff]
+
+/-- At a Boolean point, the `j`-th elementary symmetric value counts the `j`-subsets of the
+support. -/
+theorem eval_esymm_indicator {σ R : Type*} [Fintype σ] [DecidableEq σ] [CommSemiring R]
+    (x : Finset σ) (j : ℕ) :
+    eval (fun i => if i ∈ x then (1 : R) else 0) (esymm σ R j) = x.card.choose j := by
+  have filter_eq : ((univ : Finset σ).powersetCard j).filter (· ⊆ x) = x.powersetCard j := by
+    ext s
+    simp [and_comm]
+  simp only [esymm, map_sum, eval_prod_X_indicator, ← sum_filter, filter_eq, sum_const,
+    card_powersetCard, nsmul_eq_mul, mul_one]
+
+end MvPolynomial
 
 namespace Cslib
 
@@ -59,18 +93,6 @@ theorem exists_choose_interpolant (k t : ℕ) (value : ℕ → ℤ) :
       have := prev (by omega)
       omega
 
-/-- A squarefree monomial survives at a Boolean point precisely when its variables
-belong to the support of the point. Thus the j-th elementary symmetric value counts j-subsets. -/
-private theorem eval_esymm_on_support {n : ℕ} (x : Finset (Fin n)) (j : ℕ) :
-    eval (fun i => if i ∈ x then (1 : ℤ) else 0) (esymm (Fin n) ℤ j) = x.card.choose j := by
-  classical
-  rw [esymm, map_sum]
-  simp only [map_prod, eval_X, Finset.prod_boole, ← Finset.subset_iff, ← Finset.sum_filter]
-  have filter_eq : ((univ : Finset (Fin n)).powersetCard j).filter (· ⊆ x) = x.powersetCard j := by
-    ext s
-    simp [and_comm]
-  simp [filter_eq]
-
 /-- Integer multilinear interpolation on consecutive layers of a Boolean cube.
 The value function prescribes one integer per weight in the half-open band.
 See [Alman and Williams, Lemma 3.2][AlmanWilliams2017]. -/
@@ -80,19 +102,17 @@ theorem exists_multilinear_of_consecutive_weights (n k t : ℕ) (value : ℕ →
         eval (fun i => if i ∈ x then (1 : ℤ) else 0) p = value x.card := by
   classical
   obtain ⟨a, ha⟩ := exists_choose_interpolant k t value
-  refine ⟨∑ j : Fin t, C (a j) * esymm (Fin n) ℤ j,
-    totalDegree_finsetSum_le fun j _ => (totalDegree_mul _ _).trans <| by
-      rw [totalDegree_C, zero_add, esymm]
-      refine totalDegree_finsetSum_le fun s hs => (totalDegree_finsetProd _ _).trans ?_
-      have := (mem_powersetCard.mp hs).2
+  refine ⟨∑ j : Fin t, C (a j) * esymm (Fin n) ℤ j, (by
+      refine totalDegree_finsetSum_le fun j _ => ?_
+      have := totalDegree_esymm_le (Fin n) ℤ j
       have := j.isLt
-      simp; omega,
+      total_degree),
     fun i => (degreeOf_sum_le ..).trans <| Finset.sup_le fun _ _ =>
       (degreeOf_C_mul_le ..).trans <| by
         unfold esymm
         refine (degreeOf_sum_le ..).trans <| Finset.sup_le fun s _ => (degreeOf_prod_le ..).trans ?_
         by_cases hi : i ∈ s <;> simp [degreeOf_X, hi],
     fun x hx hxt => by
-      simpa only [map_sum, map_mul, eval_C, eval_esymm_on_support] using ha x.card hx hxt⟩
+      simpa only [map_sum, map_mul, eval_C, eval_esymm_indicator] using ha x.card hx hxt⟩
 
 end Cslib

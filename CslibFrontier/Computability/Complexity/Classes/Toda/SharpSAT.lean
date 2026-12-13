@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Toda
 public import CslibFrontier.Computability.Complexity.CookLevin.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Toda's theorem with a `#SAT` oracle
@@ -62,11 +61,10 @@ theorem SharpPHard.mem_PWithOracle_bitGraph_of_testBit (hg : SharpPHard encβ g)
     L ∈ PWithOracle (bitGraph encβ g) enc := by
   classical
   obtain ⟨r, hr, hfr⟩ := hg enc f hf
-  have hq : ComputableInPolyTime (fun a => encPair encβ encNat (r a, p.eval (enc a).length))
+  have hq : ComputableInPolyTime (fun a => encProd encβ encNat (r a, p.eval (enc a).length))
       enc encBits :=
     ComputableInPolyTime.encoding_comp (f := fun a => (r a, p.eval (enc a).length))
-      (hr.prod (ComputableInPolyTime.unary_to_binary.comp (f := fun n : ℕ => n)
-        (g := fun a => p.eval (enc a).length) (by fun_prop)))
+      (hr.prod (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
   exact (PolyTimeOracleProgram.of_query (Admissible := (· = bitGraph encβ g))
     (Spec := fun d => ∀ a, a ∈ L ↔ d a = true) hq fun A hA a => by
       subst hA

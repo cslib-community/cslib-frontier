@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
@@ -55,20 +54,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
-private theorem CostBoundedStep.of_readOnly {α : Type} {w F C : ℕ} {s : Memory.State}
+/-- A read-only run with memory cost at most `C` is a cost-bounded step. -/
+theorem CostBoundedStep.of_readOnly {α : Type} {w F C : ℕ} {s : Memory.State}
     {p : Memory.Prog α} {r : α}
     (h : (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
       memoryCost p s ≤ C ∧ ValidProg w F s p) : CostBoundedStep w F s p s r C :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
-
-private theorem CostBoundedStep.weaken {α : Type} {w F C C' : ℕ} {s s' : Memory.State}
-    {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C)
-    (hr : r = r') (hC : C ≤ C') : CostBoundedStep w F s p s' r' C' :=
-  hr ▸ h.mono hC
-
-private theorem mkWhpParams_fst (c U V w n_max : ℕ) :
-    (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-  unfold mkWhpParams; split <;> rfl
 
 /-! ## Section 1: Key Verification and Candidate Probe Helpers -/
 
@@ -156,10 +147,10 @@ private theorem matchesKeyGenProg_spec {c U V w n_max base b q_val b_cand loc : 
       have hq := CostBoundedStep.of (readQuotGenProg_spec henv hp_lt hrep)
       exact .weaken (.if_pos hbb (hc.bind (.if_pos hlt (hp.bind (hq.bind
         (.ite (.pure s 1) (.pure s 0)))))))
-        (by simp [FastState.matchesKey, hbb, hlt]) (by omega)
+        (by simp [FastState.matchesKey, hbb, hlt])
     · exact .weaken (.if_pos hbb (hc.bind (.if_neg hlt (.pure s 0))))
-        (by simp [FastState.matchesKey, hlt]) (by omega)
-  · exact .weaken (.if_neg hbb (.pure s 0)) (by simp [FastState.matchesKey, hbb]) (by omega)
+        (by simp [FastState.matchesKey, hlt])
+  · exact .weaken (.if_neg hbb (.pure s 0)) (by simp [FastState.matchesKey, hbb])
 
 private def encodeCandidate : Option ℕ → ℕ × ℕ
   | some loc => (1, loc)
@@ -248,11 +239,10 @@ private theorem probeBufCandGenProg_spec {c U V w n_max base ep b q_val rKey : �
   simp only [pure_bind]
   generalize bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf ep) rKey = bl at hl ⊢
   rcases bl with _ | ⟨b', loc⟩ <;> dsimp only at hl
-  · exact .mono (hl.bind (.if_neg (by decide) (.pure s _))) (by omega)
+  · exact .mono (hl.bind (.if_neg (by decide) (.pure s _)))
   · exact .weaken (hl.bind (.if_pos rfl ((matchesKeyGenProg_spec henv hrep hb hcnt_le hbp_v).bind
       (.ite (.pure s _) (.pure s _)))))
       (by simp only [evalBufCand]; cases fs.matchesKey n_max b q_val b' loc <;> rfl)
-      (by omega)
 
 /-- Lookup `fpOfSalt` in `liveSlice[b]` (`d = ((wp, base), (b, u_val))`). -/
 @[irreducible] private def probeLiveLookupGenProg :
@@ -299,7 +289,7 @@ private theorem realizes_probeLiveLookupGen :
       fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u_val) henv hseed (s := s)
     have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
       dsimp [FastState.liveSliceIdx]; omega
-    have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.2
+    have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.fp
     simp only [mkWhpParams_fst, hrs_st, hrs_res, hmh_st, hmh_res, hfp_st, hfp_res] at *
     first
     | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hlr⟩
@@ -317,7 +307,7 @@ private theorem probeLiveLookupGenProg_spec {c U V w n_max base b u_val fp : ℕ
     (hins : fs.liveInsCount b ≤ 8 * (slabScale n_max) ^ 12)
     (hv_sl : ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) mapFn)
     (hfp : (if hs : fs.bktSalt b < sMaxWhp c n_max then
-      if hu : u_val < U then fpHash c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ ⟨u_val, hu⟩ else 0
+      if hu : u_val < U then fpHash c U n_max θ.fp ⟨fs.bktSalt b, hs⟩ ⟨u_val, hu⟩ else 0
      else 0) = fp) :
     CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (probeLiveLookupGenProg ((mkWhpParams c U V w n_max, base), (b, u_val))) s
@@ -328,7 +318,7 @@ private theorem probeLiveLookupGenProg_spec {c U V w n_max base b u_val fp : ℕ
       (hashEvalCostWhp c + 266) := by
   subst hfp
   have hth := henv.2.2.2.1
-  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.2
+  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.fp
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
     dsimp [FastState.liveSliceIdx]; omega
   have hbt := CostBoundedStep.of_readOnly
@@ -338,7 +328,7 @@ private theorem probeLiveLookupGenProg_spec {c U V w n_max base b u_val fp : ℕ
   simp only [mkWhpParams_fst]
   exact .mono ((CostBoundedStep.of (readLiveSaltIdxGenProg_spec henv hb hrep)).bind
     ((CostBoundedStep.of (mkHashRtGenProg_spec hth s)).bind
-      ((CostBoundedStep.of_readOnly (fpOfSaltOptRtProg_spec henv hseed)).bind hbt))) (by omega)
+      ((CostBoundedStep.of_readOnly (fpOfSaltOptRtProg_spec henv hseed)).bind hbt)))
 
 /-- Probe `liveSlice[b]` for key `u_val` and verify `matchesKey`
 (`d = (((wp, base), (b, q_val)), u_val)`). -/
@@ -410,24 +400,23 @@ private theorem probeLiveCandGenProg_spec {c U V w n_max base b q_val : ℕ}
     CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (probeLiveCandGenProg (((mkWhpParams c U V w n_max, base), (b, q_val)), u.val)) s
       (match (match btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) with
+          (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u) with
         | some loc => if fs.matchesKey n_max b q_val b loc then some loc else none
         | none => none) with
        | some loc => (1, loc) | none => (0, 0))
       (hashEvalCostWhp c + 272) := by
   have hlk := probeLiveLookupGenProg_spec henv hseed hrep hb hlr hins hv_sl
-    (u_val := u.val) (fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+    (u_val := u.val) (fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
     (by simp only [fpOfSalt, u.isLt, ↓reduceDIte, Fin.eta]) (s := s)
   unfold probeLiveCandGenProg
   simp only [pure_bind, mkWhpParams_fst]
   generalize btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-    (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) = bl at hlk ⊢
+    (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u) = bl at hlk ⊢
   rcases bl with _ | loc <;> dsimp only at hlk
-  · exact .mono (hlk.bind (.if_neg (by decide) (.pure s _))) (by omega)
+  · exact .mono (hlk.bind (.if_neg (by decide) (.pure s _)))
   · exact .weaken (hlk.bind (.if_pos rfl ((matchesKeyGenProg_spec henv hrep hb hcnt_le hbp_v).bind
       (.ite (.pure s _) (.pure s _)))))
       (by dsimp only; cases fs.matchesKey n_max b q_val b loc <;> rfl)
-      (by omega)
 
 /-! ## Section 2: `ValidFastMemPre`, `fastFindLocBqGenProg`, and `fastQueryGenProg` -/
 
@@ -531,8 +520,8 @@ private theorem probeOldBufCandGenProg_spec {c U V w n_max base b q_val rKey : �
         ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
       hce_or hrep.2.2.2.1 (s := s))
     exact .weaken (hst.bind (.if_pos hle3 (hro.bind (probeBufCandGenProg_spec henv
-      (fs.oldEp_or hce_or) hrep hv_old hb hcnt_le hbp_v)))) (by rw [ite_eq_left hle3]) (by omega)
-  · exact .weaken (hst.bind (.if_neg hle3 (.pure s _))) (by rw [ite_eq_right hle3]) (by omega)
+      (fs.oldEp_or hce_or) hrep hv_old hb hcnt_le hbp_v)))) (by rw [ite_eq_left hle3])
+  · exact .weaken (hst.bind (.if_neg hle3 (.pure s _))) (by rw [ite_eq_right hle3])
 
 /-- Inner lookup helper given precomputed `(b, q_val)` (`d = (((wp, base), (b, q_val)), u_val)`). -/
 @[irreducible] def fastFindLocBqGenProg :
@@ -614,7 +603,7 @@ theorem fastFindLocBqGenProg_spec {c U V w n_max base : ℕ}
     (hrep : FastMemRep base c U V w n_max fs s.mem)
     (hv : ValidFastState c U V n_max θ fs dict)
     (u : Fin U) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let q_val := keyQuotient (bWhp n_max) u.val
     let prog := fastFindLocBqGenProg (((mkWhpParams c U V w n_max, base), (b, q_val)), u.val)
     (Memory.spec 0).clientState s prog = s ∧
@@ -648,11 +637,11 @@ theorem fastFindLocBqGenProg_spec {c U V w n_max base : ℕ}
   refine CostBoundedStep.toSpec
     ((CostBoundedStep.of (mkHashRtGenProg_spec hth s)).bind <| hrk.bind <| hce.bind <|
     (probeBufCandGenProg_spec henv hv.curEp_or hrep hv_cur hb hcnt_le hbp_v).bind <|
-    .ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _)) <|
+    .ite (.mono (.pure s _)) <|
     (probeOldBufCandGenProg_spec henv hrep hv.curEp_or hbo_fn hb hcnt_le hbp_v).bind <|
-    .ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _)) <|
+    .ite (.mono (.pure s _)) <|
     probeLiveCandGenProg_spec henv hseed hrep hb (hv.roles_valid b hb).1 hins hv_live hcnt_le
-      hbp_v u) ?_ (by omega)
+      hbp_v u) ?_
   change (if (encodeCandidate _).1 = 1 then encodeCandidate _ else
     if (encodeCandidate _).1 = 1 then encodeCandidate _ else encodeCandidate _) =
     encodeCandidate (fastFindLoc c U n_max θ fs u)
@@ -698,7 +687,7 @@ theorem realizes_fastQueryGen :
     have hth := henv.2.2.2.1
     have hu : u_val < U := by rwa [mkWhpParams_fst, wp_large_U hth] at hu_wp
     set u : Fin U := ⟨u_val, hu⟩
-    have hb := feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u_val
+    have hb := feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
     obtain ⟨hmh_st, hmh_res, _, _⟩ :=
       mkHashRtGenProg_spec (U := U) (V := V) (w := w) (base := base) hth s
     obtain ⟨hfs_st, hfs_res, _, _⟩ := feistelSplitRtProg_spec (u_val := u_val) henv hseed (s := s)
@@ -743,7 +732,7 @@ theorem fastQueryGenProg_spec {c U V w n_max base : ℕ}
        | none => (0, 0)) ∧
     memoryCost prog s ≤ 4 * cTabWhp c + 2 * hashEvalCostWhp c + 308 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hb := feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  have hb := feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   have hmh := CostBoundedStep.of
     (mkHashRtGenProg_spec (U := U) (V := V) (w := w) (base := base) henv.2.2.2.1 s)
   have hfs := CostBoundedStep.of_readOnly
@@ -757,7 +746,6 @@ theorem fastQueryGenProg_spec {c U V w n_max base : ℕ}
   | none =>
     rw [hfind] at hfl
     exact .mono (hmh.bind <| hfs.bind <| hfl.bind <| .if_neg (by decide) (.pure s _))
-      (by omega)
   | some loc =>
     rw [hfind] at hfl hspec
     have hloc := hspec.1.trans_le (hv.bktCount_le _ hb)
@@ -765,7 +753,7 @@ theorem fastQueryGenProg_spec {c U V w n_max base : ℕ}
       (fun hcf => (hv.backPtr_valid _ hb _ (by omega)).1) hrep (s := s)
     exact .mono (hmh.bind <| hfs.bind <| hfl.bind <| .if_pos rfl <|
       CostBoundedStep.bind ⟨hps_st, hps_res, hps_mc, hps_vp⟩ <|
-      (CostBoundedStep.of (readValGenProg_spec henv hps_lt hrep)).bind (.pure s _)) (by omega)
+      (CostBoundedStep.of (readValGenProg_spec henv hps_lt hrep)).bind (.pure s _))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

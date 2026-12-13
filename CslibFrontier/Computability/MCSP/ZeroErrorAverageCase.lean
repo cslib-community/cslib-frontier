@@ -54,12 +54,16 @@ namespace Cslib.MCSP
 open Filter
 
 /-- `D` is a zero-error device for `MCSP[s]` on truth tables of `n`-input functions that answers
-"?" (`none`) on at most a `1 / k` fraction of its `2 ^ (2 ^ n)` inputs. An answer `some b` is
-always correct: `b = true` exactly when the truth table lies in `GapMCSP.yesSet s`, that is, when
-its function has circuit complexity at most `s n`. This is the per-length condition of
-[OliveiraSanthanam2018, Section 1.2, p. 8; Appendix A, Definition 43, p. 34]. -/
+"?" (`none`) on at most a `1 / k` fraction of its `2 ^ (2 ^ n)` inputs, with `2 ≤ k` (so the
+unknown fraction is bounded strictly below `1`, excluding the trivial always-"?" device). An
+answer `some b` is always correct: `b = true` exactly when the truth table lies in
+`GapMCSP.yesSet s`, that is, when its function has circuit complexity at most `s n`. This is the
+per-length condition of [OliveiraSanthanam2018, Section 1.2, p. 8; Appendix A, Definition 43,
+p. 34]. -/
 structure IsZeroErrorDecider (s : ℕ → ℕ) (n k : ℕ) (D : BitString (2 ^ n) → Option Bool) :
     Prop where
+  /-- The reciprocal unknown-fraction parameter satisfies `2 ≤ k`, so `1 / k ≤ 1 / 2 < 1`. -/
+  two_le : 2 ≤ k
   /-- The device is never incorrect. -/
   correct : ∀ (T : BitString (2 ^ n)) (b : Bool), D T = some b →
     (b = true ↔ List.ofFn T ∈ GapMCSP.yesSet s)
@@ -68,8 +72,8 @@ structure IsZeroErrorDecider (s : ℕ → ℕ) (n k : ℕ) (D : BitString (2 ^ n
     2 ^ 2 ^ n
 
 /-- The family `D` solves `MCSP[s]` on average with zero error and unknown fraction `1 / k n`:
-for every large enough `n`, the device `D n` is never incorrect on `n`-input truth tables and
-answers "?" on at most a `1 / k n` fraction of them. With `k n = n` this is
+for every large enough `n`, `2 ≤ k n`, the device `D n` is never incorrect on `n`-input truth
+tables, and `D n` answers "?" on at most a `1 / k n` fraction of them. With `k n = n` this is
 [OliveiraSanthanam2018, Appendix A, Definition 43, p. 34], for an arbitrary nonuniform device
 family. -/
 def SolvesOnAverage (s k : ℕ → ℕ) (D : ∀ n, BitString (2 ^ n) → Option Bool) : Prop :=
@@ -81,24 +85,29 @@ theorem solvesOnAverage_iff {k : ℕ → ℕ} {D : ∀ n, BitString (2 ^ n) → 
     SolvesOnAverage s k D ↔ ∀ᶠ n in atTop, IsZeroErrorDecider s n (k n) (D n) :=
   Iff.rfl
 
-/-- A zero-error decider at unknown fraction `1 / k` is one at every larger fraction `1 / k'`. -/
+/-- A zero-error decider at unknown fraction `1 / k₂` is one at every larger nontrivial fraction
+`1 / k₁` (`2 ≤ k₁ ≤ k₂`). -/
 theorem IsZeroErrorDecider.mono {k₁ k₂ : ℕ} {D : BitString (2 ^ n) → Option Bool}
-    (hD : IsZeroErrorDecider s n k₂ D) (hk : k₁ ≤ k₂) : IsZeroErrorDecider s n k₁ D where
+    (hD : IsZeroErrorDecider s n k₂ D) (hk₁ : 2 ≤ k₁) (hk : k₁ ≤ k₂) :
+    IsZeroErrorDecider s n k₁ D where
+  two_le := hk₁
   correct := hD.correct
   card_unknown_le := (Nat.mul_le_mul_right _ hk).trans hD.card_unknown_le
 
 /-- Solving on average at unknown fractions `1 / k n` implies solving on average at eventually
-larger fractions `1 / k' n`. -/
+larger nontrivial fractions `1 / k' n` (`2 ≤ k' n ≤ k n`). -/
 theorem SolvesOnAverage.mono {k k' : ℕ → ℕ} {D : ∀ n, BitString (2 ^ n) → Option Bool}
-    (hD : SolvesOnAverage s k D) (hk : ∀ᶠ n in atTop, k' n ≤ k n) : SolvesOnAverage s k' D := by
-  filter_upwards [hD, hk] with n hn hkn
-  exact hn.mono hkn
+    (hD : SolvesOnAverage s k D) (hk' : ∀ᶠ n in atTop, 2 ≤ k' n)
+    (hk : ∀ᶠ n in atTop, k' n ≤ k n) : SolvesOnAverage s k' D := by
+  filter_upwards [hD, hk', hk] with n hn hkn' hkn
+  exact hn.mono hkn' hkn
 
 open Classical in
 /-- The exact decider for `MCSP[s]` never answers "?", so it is a zero-error decider for every
-unknown fraction. -/
-theorem isZeroErrorDecider_decide (k : ℕ) :
+nontrivial unknown fraction `2 ≤ k`. -/
+theorem isZeroErrorDecider_decide {k : ℕ} (hk : 2 ≤ k) :
     IsZeroErrorDecider s n k fun T => some (decide (List.ofFn T ∈ GapMCSP.yesSet s)) where
+  two_le := hk
   correct T b h := by
     cases Option.some.inj h
     exact decide_eq_true_iff

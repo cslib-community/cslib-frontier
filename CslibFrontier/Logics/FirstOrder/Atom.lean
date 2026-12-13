@@ -81,7 +81,7 @@ variable {M : Type*} [L.Structure M]
 open Classical in
 /-- The atomic facts of a structure on `M`, read through an enumeration `e` of `M` by `Fin n`. -/
 noncomputable def atomsOf (e : M ≃ Fin n) : Atom L n → Bool :=
-  fun a => decide (Structure.RelMap a.1.2 (e.symm ∘ a.2))
+  fun ⟨⟨_, R⟩, t⟩ => decide (Structure.RelMap R (e.symm ∘ t))
 
 /-- An enumeration of `M` is an isomorphism onto the structure with the atomic facts of `M`. -/
 def equivModel (e : M ≃ Fin n) : M ≃[L] Model (atomsOf (L := L) e) where

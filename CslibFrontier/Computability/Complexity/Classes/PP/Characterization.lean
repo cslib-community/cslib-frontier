@@ -97,7 +97,7 @@ verifier accepts the members of the problem, and only them, on at least half of 
 strings. -/
 theorem mem_PP_iff_decidesByNonstrictMajority {A : Set α} :
     A ∈ PP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         DecidesByNonstrictMajority enc p V A := by
   refine ⟨fun hA => ?_, fun ⟨p, V, hV, h⟩ => ?_⟩
   · obtain ⟨p, V, hV, h⟩ := mem_PP.mp (compl_mem_PP hA)

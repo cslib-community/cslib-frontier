@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
+import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Data.Finset.Max
 
@@ -79,6 +79,17 @@ At a leaf the sector consists of every direction other than the outgoing ray. -/
     (θ : Real.Angle) : Prop :=
   if r.rotate d = d then θ ≠ cuts.direction d
   else sbtw (cuts.direction (r.rotate d)) θ (cuts.direction d)
+
+/-- A path from the vertex of a dart enters a component of the complement through the
+dart's sector at its last contact with the vertex circle. -/
+@[expose] def AccessesFace (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
+    (face : Set ℂ) : Prop :=
+  ∃ (x : ℂ) (p : Path (D.vertex d.vertex) x),
+    (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) ∧
+    (∃ t : unitInterval, p t ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) ∧
+      (∀ u : unitInterval, t < u → cuts.radius d.vertex < dist (p u) (D.vertex d.vertex)) ∧
+      cuts.InVertexSector r d ((p t - D.vertex d.vertex).arg : Real.Angle)) ∧
+    face = connectedComponentIn D.supportᶜ x
 
 /-- Every direction away from the incident rays belongs to exactly one
 open sector at a vertex with an outgoing dart. -/
