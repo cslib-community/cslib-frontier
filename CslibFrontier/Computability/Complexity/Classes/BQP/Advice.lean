@@ -877,10 +877,10 @@ private theorem cast_qubits_eq {m n : ℕ} (h : m = n) (u : Qubits m) (v : Qubit
   ext z
   exact happly z
 
-private theorem tensorQubits_zero_right {k : ℕ} (ψ : Qubits k) (φ : Qubits 0) :
-    ((Nat.add_zero k).symm.symm ▸ tensorQubits ψ φ) = φ.ofLp default • ψ := by
-  refine cast_qubits_eq (Nat.add_zero k).symm.symm _ _ fun z => ?_
-  have hz : (z ∘ Fin.cast (Nat.add_zero k)) ∘ Fin.natAdd k = default := Subsingleton.elim _ _
+private theorem tensorQubits_zero_right {k : ℕ} (h : k + 0 = k) (ψ : Qubits k) (φ : Qubits 0) :
+    (h ▸ tensorQubits ψ φ) = φ.ofLp default • ψ := by
+  refine cast_qubits_eq h _ _ fun z => ?_
+  have hz : (z ∘ Fin.cast h) ∘ Fin.natAdd k = default := Subsingleton.elim _ _
   simp only [tensorQubits_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
   rw [mul_comm _ (φ.ofLp default)]
   exact congrArg (fun f => φ.ofLp default * ψ.ofLp f) (funext fun j => congrArg z (Fin.ext rfl))
@@ -890,7 +890,7 @@ private theorem norm_qubits_zero_default {φ : Qubits 0} (hφ : ‖φ‖ = 1) : 
     ext z
     have hz : z = default := Subsingleton.elim z default
     subst hz
-    simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply, if_pos rfl, mul_one]
+    rw [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply, ite_eq_left rfl, mul_one]
   rwa [hφ_eq, norm_smul, norm_ket, mul_one] at hφ
 
 /-- **`BQP/poly ⊆ QMA/poly`**: a `BQP/poly` verifier uses zero quantum witness qubits. -/
@@ -899,11 +899,12 @@ theorem BQPWithClassicalAdvice_subset_QMAWithClassicalAdvice (enc : α ↪ List 
   rintro A ⟨V, adv, hV⟩
   refine ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, adv, fun a => ?_⟩
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
-  · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by
-      simp only [ket_apply, if_pos rfl]
+  · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
+    dsimp only
     rw [tensorQubits_zero_right, h1, one_smul]
     exact (hV a).1 ha
-  · rw [tensorQubits_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
+  · dsimp only
+    rw [tensorQubits_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
     exact (hV a).2 ha
 
 /-- **`BQP/qpoly ⊆ QMA/qpoly`**: a `BQP/qpoly` verifier uses zero quantum witness qubits. -/
@@ -912,11 +913,12 @@ theorem BQPQPoly_subset_QMAQPoly (enc : α ↪ List Bool) :
   rintro A ⟨V, ψ, hψ, hV⟩
   refine ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, ψ, hψ, fun a => ?_⟩
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
-  · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by
-      simp only [ket_apply, if_pos rfl]
+  · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
+    dsimp only
     rw [tensorQubits_zero_right, h1, one_smul]
     exact (hV a).1 ha
-  · rw [tensorQubits_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
+  · dsimp only
+    rw [tensorQubits_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
     exact (hV a).2 ha
 
 /-- **`QMA ⊆ QMA/poly`**: ignoring zero-qubit classical advice embeds `QMA` into `QMA/poly`. -/
