@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.DiagonalCoordinates
+public import Mathlib.Analysis.InnerProductSpace.Basic
+import CslibFrontier.Foundations.Geometry.DiagonalCoordinates
 public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 
 /-!
@@ -34,7 +35,7 @@ variable {I H Z : Type*} [Finite I] [NormedAddCommGroup H] [InnerProductSpace �
 
 /-- Every finite Hilbert configuration is represented, up to one positive rescaling,
 by coordinates in copies of any given nontrivial constant-speed segment. -/
-theorem exists_finite_hilbert_segment_coordinates [PseudoMetricSpace Z] (p : I → H)
+theorem exists_finite_hilbert_segment_coordinates [Dist Z] (p : I → H)
     (γ : ℝ → Z) {D : ℝ} (hD : 0 < D)
     (hγ : ∀ a ∈ Set.Icc (0 : ℝ) 1, ∀ b ∈ Set.Icc (0 : ℝ) 1, dist (γ a) (γ b) = |a - b| * D) :
     ∃ (n : ℕ) (c : ℝ), 0 < c ∧ ∃ f : I → Fin n → Z, ∀ i j,
