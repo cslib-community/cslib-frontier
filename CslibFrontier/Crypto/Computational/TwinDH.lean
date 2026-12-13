@@ -13,10 +13,9 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Twin Diffie–Hellman Trapdoor Test (Finite-Group Step)
@@ -63,8 +62,8 @@ over any prime-order cyclic group written as an additive `ZMod q`-module `G` (`[
    - **Uniform false-accept bound:** for every `¬ isTwinDH q g (x₁ • g) (x₂ • g) qry`, acceptance
      probability is at most `(q : ℝ≥0∞)⁻¹`.
 
-4. **Adaptive `Q`-query oracle simulation (`abs_adaptive_real_sub_trapdoor_le`,
-   `abs_adaptive_fullKey_sub_le`):**
+4. **Adaptive `Q`-query oracle simulation (`advantage_adaptive_real_trapdoor_le`,
+   `advantage_adaptive_fullKey_le`):**
    - Any randomized adaptive `Q`-query adversary
      `adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool` with `adv.IsQueryBounded Q`,
      executed via `ProbComp.eval (adv.run fun qry => pure (O qry))`, satisfies distinguishing
@@ -100,8 +99,8 @@ over any prime-order cyclic group written as an additive `ZMod q`-module `G` (`[
   `Cslib.Crypto.TwinDH.eval_trapdoorTest_eq_inv_q`,
   `Cslib.Crypto.TwinDH.eval_trapdoorTest_le_inv_q`: exact Trapdoor Test false-accept law (`0` in
   case 1, `q⁻¹` in case 2, `≤ q⁻¹` uniformly).
-* `Cslib.Crypto.TwinDH.abs_adaptive_real_sub_trapdoor_le`,
-  `Cslib.Crypto.TwinDH.abs_adaptive_fullKey_sub_le`: adaptive `Q`-query `ProbOracleComp`
+* `Cslib.Crypto.TwinDH.advantage_adaptive_real_trapdoor_le`,
+  `Cslib.Crypto.TwinDH.advantage_adaptive_fullKey_le`: adaptive `Q`-query `ProbOracleComp`
   oracle-simulation bounds (`≤ Q / q`) for fixed `(x₁, x₂)` and averaged over trapdoor key
   generation with fixed `x₁`.
 
@@ -254,12 +253,8 @@ theorem eval_trapdoor_reparam (g : G) (x₁ : ZMod q) :
           (⟨x₁ • g, trapdoorSecond g (x₁ • g) r s, r, s⟩ : TrapdoorKey q G)) =
         ((PMF.uniformOfFintype (ZMod q)).map fun x₂ =>
           (⟨x₁ • g, x₂ • g, r, trapdoorShift x₁ x₂ r⟩ : TrapdoorKey q G)) := fun r => by
-    conv_lhs =>
-      rw [← PMF.uniformOfFintype_map_equiv (Equiv.addRight (r * x₁)), PMF.map_comp]
-    refine congrArg (fun f => (PMF.uniformOfFintype (ZMod q)).map f) (funext fun x₂ => ?_)
-    change (⟨x₁ • g, trapdoorSecond g (x₁ • g) r (x₂ + r * x₁), r, x₂ + r * x₁⟩ :
-        TrapdoorKey q G) =
-      ⟨x₁ • g, x₂ • g, r, trapdoorShift x₁ x₂ r⟩
+    relabel_uniform ← Equiv.addRight (r * x₁) with x₂
+    simp only [Equiv.coe_addRight]
     rw [← trapdoorShift, trapdoorSecond_trapdoorShift]
   simp_rw [hinner]
   simp only [PMF.map, Function.comp_def]
@@ -453,7 +448,7 @@ private theorem tsum_disagree_le_inv_q [Fintype G] [DecidableEq G] (hcard : Fint
 the distinguishing advantage between `realTwinDHOracle` and
 `trapdoorTestBool r (trapdoorShift x₁ x₂ r)` (with uniform `r : ZMod q`) is at most
 `(Q : ℝ≥0) / (q : ℝ≥0)`. -/
-theorem abs_adaptive_real_sub_trapdoor_le [Fintype G] [DecidableEq G]
+theorem advantage_adaptive_real_trapdoor_le [Fintype G] [DecidableEq G]
     (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) (x₁ x₂ : ZMod q) {Q : ℕ}
     {adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool} (hq : adv.IsQueryBounded Q) :
     Game.advantage
@@ -477,7 +472,7 @@ adversaries `adv : G → G → ProbOracleComp (fun _ : TwinQuery G => Bool) Bool
 `(x₁ • g, x₂ • g)` for uniform `x₂` against the trapdoor oracle on
 `(x₁ • g, trapdoorSecond g (x₁ • g) r s)` for uniform `(r, s)` gives distinguishing advantage at
 most `(Q : ℝ≥0) / (q : ℝ≥0)`. -/
-theorem abs_adaptive_fullKey_sub_le [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q)
+theorem advantage_adaptive_fullKey_le [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q)
     {g : G} (hg : g ≠ 0) (x₁ : ZMod q) {Q : ℕ}
     (adv : G → G → ProbOracleComp (fun _ : TwinQuery G => Bool) Bool)
     (hq : ∀ X₂ : G, (adv (x₁ • g) X₂).IsQueryBounded Q) :
@@ -509,7 +504,7 @@ theorem abs_adaptive_fullKey_sub_le [Fintype G] [DecidableEq G] (hcard : Fintype
     simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def] using hbind
   rw [hreparam]
   exact Game.advantage_bind_le_of_support (PMF.uniformOfFintype (ZMod q)) _ _ fun x₂ _ =>
-    abs_adaptive_real_sub_trapdoor_le hcard hg x₁ x₂ (hq (x₂ • g))
+    advantage_adaptive_real_trapdoor_le hcard hg x₁ x₂ (hq (x₂ • g))
 
 end AdaptiveBounds
 

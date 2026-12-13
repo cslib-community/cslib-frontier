@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -257,27 +256,15 @@ private theorem runStatelessOracle_eq_run {α : Type} (o : List Bool → List Bo
     (prog : FunctionOracleComp Unit α) (next : α → Game) :
     runStatelessOracle o prog next =
       (ProbComp.eval (prog.run fun req => pure (o req.2))).bind next := by
-  induction prog using OracleComp.induction with
-  | pure a => simp [runStatelessOracle]
-  | query_bind q k ih =>
-    rcases q with m | req
-    · have h1 := runStatelessOracle_query_inl o m k next
-      rw [← PFunctor.FreeM.bind_eq_bind] at h1
-      rw [h1]
-      have h2 :
-          (ProbComp.eval (ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) k)
-            fun req => pure (o req.2))).bind next =
-          (PMF.uniformOfFintype (Fin (m + 1))).bind
-            (fun x => (ProbComp.eval (ProbOracleComp.run (k x)
-              fun req => pure (o req.2))).bind next) := by
-        rw [PFunctor.FreeM.bind_eq_bind]
-        simp [ProbOracleComp.run, OracleComp.sumHandler, ProbComp.eval_bind, PMF.bind_bind]
-      rw [h2]
-      exact congrArg (PMF.bind _) (funext ih)
-    · have h1 := runStatelessOracle_query_inr o req k next
-      rw [← PFunctor.FreeM.bind_eq_bind] at h1
-      rw [h1, ih (o req.2), PFunctor.FreeM.bind_eq_bind]
-      simp [ProbOracleComp.run, OracleComp.sumHandler]
+  unfold runStatelessOracle
+  have hhandler :
+      (fun (req : Unit × List Bool) (s : Unit) =>
+        (pure (o req.2, s) : ProbComp (List Bool × Unit))) =
+      fun req => StateT.lift (pure (o req.2)) := by
+    funext req s
+    simp [StateT.lift]
+  rw [hhandler, ProbOracleComp.runState_lift, ProbComp.eval_map, PMF.bind_map]
+  rfl
 
 /-- **Stateless oracle until-bad bound**: if `prog` makes at most `Q` oracle queries, `o₁ τ req`
 agrees with `o₂ req` whenever `isBad τ req = false`, and for every `req` the `μ`-probability of
