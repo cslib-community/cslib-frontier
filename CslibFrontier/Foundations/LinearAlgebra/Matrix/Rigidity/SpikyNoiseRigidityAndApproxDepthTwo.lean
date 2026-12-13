@@ -23,10 +23,9 @@ import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
-import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.InnerProductSpace.Projection.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Families
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -185,28 +184,12 @@ private theorem exists_fin_subset_card_and_mul_sum_le {N a : ℕ} (c : Fin N →
     _ ≤ a * (∑ x ∈ S, g x + ∑ y ∈ Sc, g y) := by
         rw [mul_add]; exact Nat.add_le_add_left hcross _
 
-private theorem re_star_dotProduct_self {m K : Type*} [Fintype m] [RCLike K] (v : m → K) :
-    RCLike.re (star v ⬝ᵥ v) = ∑ i : m, ‖v i‖ ^ 2 := by
-  change RCLike.re (∑ i : m, star (v i) * v i) = ∑ i : m, ‖v i‖ ^ 2
-  rw [map_sum]
-  refine sum_congr rfl fun i _ => ?_
-  simp only [RCLike.star_def]
-  rw [RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
-
 private theorem sum_norm_mulVec_sq_of_conjTranspose_mul {K : Type*} [RCLike K] {N : ℕ}
     {H : Matrix (Fin N) (Fin N) K} (hunit : H.conjTranspose * H = (N : K) • 1)
     (w : Fin N → K) :
     ∑ i : Fin N, ‖(H *ᵥ w) i‖ ^ 2 = (N : ℝ) * ∑ j : Fin N, ‖w j‖ ^ 2 := by
-  rw [← re_star_dotProduct_self (H *ᵥ w), ← re_star_dotProduct_self w]
-  have hvec : star (H *ᵥ w) = star w ᵥ* H.conjTranspose := by
-    ext j
-    simp only [Pi.star_apply, mulVec, vecMul, dotProduct, conjTranspose_apply, star_sum, star_mul,
-      mul_comm]
-  have hdot : star (H *ᵥ w) ⬝ᵥ (H *ᵥ w) = (N : K) * (star w ⬝ᵥ w) := by
-    rw [hvec, dotProduct_mulVec, vecMul_vecMul, hunit, vecMul_smul, vecMul_one, smul_dotProduct,
-      smul_eq_mul]
-  rw [hdot, show (N : K) = ((N : ℝ) : K) from (RCLike.ofReal_natCast N).symm,
-    RCLike.mul_re, RCLike.ofReal_re, RCLike.ofReal_im, zero_mul, sub_zero]
+  rw [sum_norm_sq_mulVec_eq_re_dotProduct, hunit, smul_mulVec, one_mulVec, dotProduct_smul,
+    smul_eq_mul, ← RCLike.ofReal_natCast N, RCLike.re_ofReal_mul, re_star_dotProduct_self]
 
 /-- Orthogonal-projection Frobenius energy bound on any `θ`-clean rectangle `U × W` of a flat
 scaled-unitary matrix `H`. -/
@@ -659,147 +642,6 @@ private theorem vandermonde_abs_prod_ge_factorials :
     exact mul_le_mul hfac ih (by positivity)
       (prod_nonneg fun _ _ => abs_nonneg _)
 
-/-- Cauchy determinant formula for `A i j = (x i + y j)⁻¹`. -/
-private theorem det_cauchy {F : Type*} [Field F] :
-    ∀ {n : ℕ} (x y : Fin n → F), (∀ i j, x i + y j ≠ 0) →
-      (Matrix.of fun i j => (x i + y j)⁻¹).det =
-        ((∏ i : Fin n, ∏ j ∈ univ.filter (i < ·), (x j - x i)) *
-          (∏ i : Fin n, ∏ j ∈ univ.filter (i < ·), (y j - y i))) /
-          (∏ i : Fin n, ∏ j : Fin n, (x i + y j))
-  | 0, _, _, _ => by
-    simp only [det_fin_zero, univ_eq_empty, prod_empty, mul_one, div_one]
-  | n + 1, x, y, hxy => by
-    let A : Matrix (Fin (n + 1)) (Fin (n + 1)) F := Matrix.of fun i j => (x i + y j)⁻¹
-    let U : Matrix (Fin (n + 1)) (Fin (n + 1)) F := Matrix.of fun i j =>
-      if i = j then 1
-      else if i = 0 then -((x 0 + y 0) / (x 0 + y j))
-      else 0
-    have hUdet : U.det = 1 := by
-      rw [det_succ_column_zero, Fin.sum_univ_succ]
-      have htail : ∑ i : Fin n, (-1 : F) ^ (i.succ : ℕ) * U i.succ 0 *
-          (U.submatrix i.succ.succAbove Fin.succ).det = 0 :=
-        sum_eq_zero fun i _ => by
-          have h0 : U i.succ 0 = 0 := by simp [U, Fin.succ_ne_zero]
-          rw [h0, mul_zero, zero_mul]
-      have hsub : U.submatrix (0 : Fin (n + 1)).succAbove Fin.succ = 1 := by
-        ext k l
-        simp only [U, submatrix_apply, Fin.succAbove_zero, of_apply, Matrix.one_apply,
-          Fin.succ_inj, Fin.succ_ne_zero, ↓reduceIte]
-      have hU00 : U 0 0 = 1 := by simp [U]
-      rw [htail, add_zero, Fin.val_zero, pow_zero, hU00, one_mul, hsub, det_one, mul_one]
-    have hAU_row0 : ∀ l : Fin n, (A * U) 0 l.succ = 0 := by
-      intro l
-      simp only [Matrix.mul_apply, Fin.sum_univ_succ]
-      have hsum : ∑ k : Fin n, A 0 k.succ * U k.succ l.succ = (x 0 + y l.succ)⁻¹ := by
-        have hterm (k : Fin n) : A 0 k.succ * U k.succ l.succ =
-            if k = l then (x 0 + y l.succ)⁻¹ else 0 := by
-          by_cases hkl : k = l
-          · subst hkl; simp [A, U]
-          · simp [U, hkl, Fin.succ_ne_zero]
-        simp_rw [hterm]
-        simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-      rw [hsum]
-      have h0 : A 0 0 * U 0 l.succ = (x 0 + y 0)⁻¹ * -((x 0 + y 0) / (x 0 + y l.succ)) := by
-        simp [A, U, (Fin.succ_ne_zero l).symm]
-      rw [h0]
-      have h00 := hxy 0 0
-      have h0l := hxy 0 l.succ
-      field_simp [h00, h0l]
-      ring
-    have hAU_00 : (A * U) 0 0 = (x 0 + y 0)⁻¹ := by
-      simp only [Matrix.mul_apply, Fin.sum_univ_succ]
-      have htail : ∑ k : Fin n, A 0 k.succ * U k.succ 0 = 0 :=
-        sum_eq_zero fun k _ => by simp [U, Fin.succ_ne_zero]
-      rw [htail, add_zero]
-      simp [A, U]
-    let r : Fin n → F := fun k => (x k.succ - x 0) / (x k.succ + y 0)
-    let c : Fin n → F := fun l => (y l.succ - y 0) / (x 0 + y l.succ)
-    let C' : Matrix (Fin n) (Fin n) F := Matrix.of fun k l => (x k.succ + y l.succ)⁻¹
-    have hAU_sub : (A * U).submatrix Fin.succ Fin.succ = diagonal r * C' * diagonal c := by
-      ext k l
-      rw [mul_diagonal, diagonal_mul]
-      simp only [submatrix_apply, Matrix.mul_apply, Fin.sum_univ_succ, r, c, C', of_apply]
-      have hsum : ∑ m : Fin n, A k.succ m.succ * U m.succ l.succ = (x k.succ + y l.succ)⁻¹ := by
-        have hterm (m : Fin n) : A k.succ m.succ * U m.succ l.succ =
-            if m = l then (x k.succ + y l.succ)⁻¹ else 0 := by
-          by_cases hml : m = l
-          · subst hml; simp [A, U]
-          · simp [U, hml, Fin.succ_ne_zero]
-        simp_rw [hterm]
-        simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-      rw [hsum]
-      have h0 : A k.succ 0 * U 0 l.succ =
-          (x k.succ + y 0)⁻¹ * -((x 0 + y 0) / (x 0 + y l.succ)) := by
-        simp [A, U, (Fin.succ_ne_zero l).symm]
-      rw [h0]
-      have hkl := hxy k.succ l.succ
-      have hk0 := hxy k.succ 0
-      have h0l := hxy 0 l.succ
-      field_simp [hkl, hk0, h0l]
-      ring
-    have hAdet : A.det = (x 0 + y 0)⁻¹ * ((∏ k : Fin n, r k) * C'.det * ∏ l : Fin n, c l) := by
-      have h1 : A.det = (A * U).det := by rw [det_mul, hUdet, mul_one]
-      rw [h1, det_succ_row_zero, Fin.sum_univ_succ]
-      have htail : ∑ l : Fin n, (-1 : F) ^ (l.succ : ℕ) * (A * U) 0 l.succ *
-          ((A * U).submatrix Fin.succ l.succ.succAbove).det = 0 :=
-        sum_eq_zero fun l _ => by rw [hAU_row0 l, mul_zero, zero_mul]
-      rw [htail, add_zero, Fin.val_zero, pow_zero, one_mul, hAU_00, Fin.succAbove_zero, hAU_sub,
-        det_mul, det_mul, det_diagonal, det_diagonal]
-    have ih := det_cauchy (x ∘ Fin.succ) (y ∘ Fin.succ) (fun k l => hxy k.succ l.succ)
-    have hC'det : C'.det =
-        ((∏ k : Fin n, ∏ k' ∈ univ.filter (k < ·), (x k'.succ - x k.succ)) *
-          (∏ l : Fin n, ∏ l' ∈ univ.filter (l < ·), (y l'.succ - y l.succ))) /
-          (∏ k : Fin n, ∏ l : Fin n, (x k.succ + y l.succ)) := ih
-    have hprod_lt (z : Fin (n + 1) → F) :
-        (∏ i : Fin (n + 1), ∏ j ∈ univ.filter (i < ·), (z j - z i)) =
-          (∏ k : Fin n, (z k.succ - z 0)) *
-            ∏ k : Fin n, ∏ k' ∈ univ.filter (k < ·), (z k'.succ - z k.succ) := by
-      rw [Fin.prod_univ_succ]
-      congr 1
-      · refine prod_bij (fun j hj => j.pred (ne_of_gt (mem_filter.mp hj).2))
-          (fun _ _ => mem_univ _)
-          (fun j₁ hj₁ j₂ hj₂ h => by
-            have := congrArg Fin.succ h
-            rwa [Fin.succ_pred, Fin.succ_pred] at this)
-          (fun k _ => ⟨k.succ, mem_filter.mpr ⟨mem_univ _, Fin.succ_pos k⟩, Fin.pred_succ k⟩)
-          (fun j hj => by rw [Fin.succ_pred])
-      · refine prod_congr rfl fun k _ => ?_
-        refine prod_bij (fun j hj => j.pred (ne_of_gt ((Fin.zero_le k.succ).trans_lt
-            (mem_filter.mp hj).2)))
-          (fun j hj => mem_filter.mpr ⟨mem_univ _, by
-            have hlt := (mem_filter.mp hj).2
-            rw [← Fin.succ_lt_succ_iff, Fin.succ_pred]
-            exact hlt⟩)
-          (fun j₁ hj₁ j₂ hj₂ h => by
-            have := congrArg Fin.succ h
-            rwa [Fin.succ_pred, Fin.succ_pred] at this)
-          (fun k' hk' => ⟨k'.succ, mem_filter.mpr ⟨mem_univ _,
-            Fin.succ_lt_succ_iff.mpr (mem_filter.mp hk').2⟩, Fin.pred_succ k'⟩)
-          (fun j hj => by rw [Fin.succ_pred])
-    have hden_split :
-        (∏ i : Fin (n + 1), ∏ j : Fin (n + 1), (x i + y j)) =
-          (x 0 + y 0) * (∏ l : Fin n, (x 0 + y l.succ)) *
-            ((∏ k : Fin n, (x k.succ + y 0)) *
-              ∏ k : Fin n, ∏ l : Fin n, (x k.succ + y l.succ)) := by
-      rw [Fin.prod_univ_succ, Fin.prod_univ_succ]
-      simp_rw [Fin.prod_univ_succ, prod_mul_distrib]
-    have hr_prod : ∏ k : Fin n, r k =
-        (∏ k : Fin n, (x k.succ - x 0)) / ∏ k : Fin n, (x k.succ + y 0) :=
-      prod_div_distrib _ _
-    have hc_prod : ∏ l : Fin n, c l =
-        (∏ l : Fin n, (y l.succ - y 0)) / ∏ l : Fin n, (x 0 + y l.succ) :=
-      prod_div_distrib _ _
-    have hne00 : x 0 + y 0 ≠ 0 := hxy 0 0
-    have hne_row : (∏ l : Fin n, (x 0 + y l.succ)) ≠ 0 :=
-      prod_ne_zero_iff.mpr fun l _ => hxy 0 l.succ
-    have hne_col : (∏ k : Fin n, (x k.succ + y 0)) ≠ 0 :=
-      prod_ne_zero_iff.mpr fun k _ => hxy k.succ 0
-    have hne_sub : (∏ k : Fin n, ∏ l : Fin n, (x k.succ + y l.succ)) ≠ 0 :=
-      prod_ne_zero_iff.mpr fun k _ => prod_ne_zero_iff.mpr fun l _ => hxy k.succ l.succ
-    change A.det = _
-    rw [hAdet, hC'det, hr_prod, hc_prod, hprod_lt x, hprod_lt y, hden_split]
-    field_simp [hne00, hne_row, hne_col, hne_sub]
-
 private theorem cauchyAddOne_no_clean_submatrix {K : Type*} [RCLike K] {N r : ℕ}
     (hN : 1 ≤ N) {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ : θ < cauchyNoiseMargin N r)
     {L : Matrix (Fin N) (Fin N) K} (hL : L.rank ≤ r)
@@ -811,7 +653,8 @@ private theorem cauchyAddOne_no_clean_submatrix {K : Type*} [RCLike K] {N r : �
   let M : Matrix (Fin (r + 1)) (Fin (r + 1)) K := C.submatrix f g
   let B : Matrix (Fin (r + 1)) (Fin (r + 1)) K := L.submatrix f g
   have hBrank : B.rank ≤ r := (rank_submatrix_le L f g).trans hL
-  -- 1. Lower bound `‖M.det‖` via `Matrix.det_cauchy` and `vandermonde_abs_prod_ge_factorials`.
+  -- 1. Lower bound `‖M.det‖` via `Cslib.LinearAlgebra.TotalPositivity.det_ordCauchyMatrix_div`
+  -- and `vandermonde_abs_prod_ge_factorials`.
   let x : Fin (r + 1) → ℝ := fun a => (((f a).val + 1 : ℕ) : ℝ)
   let y : Fin (r + 1) → ℝ := fun b => ((g b).val : ℝ)
   have hxy_pos (a b : Fin (r + 1)) : 0 < x a + y b := by
@@ -822,11 +665,11 @@ private theorem cauchyAddOne_no_clean_submatrix {K : Type*} [RCLike K] {N r : �
     have hnat : ((f a).val + 1) + (g b).val ≤ 2 * N := by omega
     dsimp only [x, y]
     exact_mod_cast hnat
-  let MR : Matrix (Fin (r + 1)) (Fin (r + 1)) ℝ := Matrix.of fun a b => (x a + y b)⁻¹
+  let MR := Cslib.LinearAlgebra.TotalPositivity.ordCauchyMatrix x y
   have hM_map : M = MR.map (algebraMap ℝ K) := by
     ext a b
-    simp only [M, C, cauchyAddOne_apply, one_div, MR, submatrix_apply, of_apply, map_apply,
-      map_inv₀]
+    dsimp only [M, C, MR, Cslib.LinearAlgebra.TotalPositivity.ordCauchyMatrix]
+    rw [Matrix.map_apply, Matrix.submatrix_apply, cauchyAddOne_apply, one_div, of_apply, map_inv₀]
     congr 1
     dsimp only [x, y]
     push_cast
@@ -839,9 +682,9 @@ private theorem cauchyAddOne_no_clean_submatrix {K : Type*} [RCLike K] {N r : �
       ((∏ k ∈ range r, ((k + 1).factorial : ℝ)) ^ 2) / ((2 * N : ℕ) : ℝ) ^ ((r + 1) ^ 2) ≤
         ‖M.det‖ := by
     rw [hMdet_norm]
-    have hcau := Matrix.det_cauchy x y (fun a b => (hxy_pos a b).ne')
     dsimp only [MR]
-    rw [hcau, abs_div, abs_mul, abs_prod, abs_prod]
+    rw [Cslib.LinearAlgebra.TotalPositivity.det_ordCauchyMatrix_div x y
+      (fun a b => (hxy_pos a b).ne'), abs_div, abs_mul, abs_prod, abs_prod]
     have hden_pos : 0 < ∏ a : Fin (r + 1), ∏ b : Fin (r + 1), (x a + y b) :=
       prod_pos fun a _ => prod_pos fun b _ => hxy_pos a b
     rw [abs_of_pos hden_pos]
@@ -1142,7 +985,7 @@ theorem cauchyAddOne_spikyApproxRigidity_ge {K : Type*} [RCLike K] {N r : ℕ} (
           (Sbad.card : ℝ) := by
       by_contra hlt
       obtain ⟨I, J, hI, hJ, hdisj⟩ :=
-        Cslib.exists_disjoint_product_of_card_lt Sbad hn_bound (not_le.mp hlt)
+        Cslib.exists_disjoint_product_of_card_lt Sbad hr1 hn_bound (not_le.mp hlt)
       exact hno_disj I J hI hJ hdisj
     simp only [Fintype.card_fin, Real.logb] at hge
     refine le_trans ?_ hge
@@ -1439,33 +1282,22 @@ private theorem antitone_tail_sq_sum_log_le_sum {M r₀ r₁ : ℕ} (hr₀ : 1 �
   linarith
 
 /-- Unbounded-weight `θ`-approximate depth-`2` factorization `A * B` wire lower bound from inverse-
-rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)`. -/
+rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)` (`1 ≤ r₀ ≤ r₁`, `0 ≤ C₀`). -/
 theorem approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike K]
-    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) {C₀ θ : ℝ} (H : Matrix (Fin N) (Fin N) K)
+    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) (hr : r₀ ≤ r₁) {C₀ θ : ℝ} (hC₀ : 0 ≤ C₀)
+    (H : Matrix (Fin N) (Fin N) K)
     (A : Matrix (Fin N) (Fin M) K) (B : Matrix (Fin M) (Fin N) K)
     (happrox : ∀ i j, ‖H i j - (A * B) i j‖ ≤ θ)
     (hrig : ∀ r ∈ Ico r₀ r₁, C₀ / (r : ℝ) ≤ (spikyApproxRigidity H r θ : ℝ)) :
     2 * Real.sqrt C₀ * Real.log ((r₁ : ℝ) / (r₀ : ℝ)) ≤
       ((diffCount A 0 + diffCount B 0 : ℕ) : ℝ) := by
   classical
-  by_cases hC₀ : C₀ ≤ 0
-  · rw [Real.sqrt_eq_zero_of_nonpos hC₀, mul_zero, zero_mul]
+  rcases hC₀.eq_or_lt with rfl | hC₀
+  · rw [Real.sqrt_zero, mul_zero, zero_mul]
     positivity
-  push Not at hC₀
-  rcases le_or_gt r₁ r₀ with hr₁₀ | hr₀₁
-  · rcases Nat.eq_zero_or_pos r₁ with rfl | hr₁_pos
-    · simp only [Nat.cast_zero, zero_div, Real.log_zero, mul_zero]
-      positivity
-    · have hlog_le0 : Real.log ((r₁ : ℝ) / (r₀ : ℝ)) ≤ 0 := by
-        have hpos : 0 < (r₁ : ℝ) / (r₀ : ℝ) := by
-          have : 0 < r₀ := by omega
-          positivity
-        have hle1 : (r₁ : ℝ) / (r₀ : ℝ) ≤ 1 :=
-          (div_le_one (by exact_mod_cast (by omega : 0 < r₀))).mpr (by exact_mod_cast hr₁₀)
-        exact Real.log_nonpos hpos.le hle1
-      have hmul_le0 : 2 * Real.sqrt C₀ * Real.log ((r₁ : ℝ) / (r₀ : ℝ)) ≤ 0 :=
-        mul_nonpos_of_nonneg_of_nonpos (by positivity) hlog_le0
-      exact hmul_le0.trans (Nat.cast_nonneg _)
+  rcases hr.eq_or_lt with rfl | hr₀₁
+  · rw [div_self (Nat.cast_ne_zero.mpr (by omega)), Real.log_one, mul_zero]
+    positivity
   let u (m : Fin M) : ℕ := #(univ.filter fun i : Fin N => A i m ≠ 0)
   let v (m : Fin M) : ℕ := #(univ.filter fun j : Fin N => B m j ≠ 0)
   let area (m : Fin M) : ℕ := u m * v m
@@ -1591,9 +1423,10 @@ theorem approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLi
   linarith
 
 /-- Unbounded-weight `θ`-approximate depth-`2` factorization `A * B + S` (with direct skip wires
-`S`) wire lower bound from inverse-rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)`. -/
+`S`) wire lower bound from inverse-rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)`
+(`1 ≤ r₀ ≤ r₁`, `0 ≤ C₀`). -/
 theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike K]
-    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) (hr : r₀ ≤ r₁) {C₀ θ ε : ℝ}
+    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) (hr : r₀ ≤ r₁) {C₀ θ ε : ℝ} (hC₀ : 0 ≤ C₀)
     (hε0 : 0 < ε) (hε1 : ε < 1) (H S : Matrix (Fin N) (Fin N) K)
     (A : Matrix (Fin N) (Fin M) K) (B : Matrix (Fin M) (Fin N) K)
     (happrox : ∀ i j, ‖H i j - (A * B + S) i j‖ ≤ θ)
@@ -1606,11 +1439,6 @@ theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike
   · have hle_nat : diffCount S 0 ≤ diffCount S 0 + diffCount A 0 + diffCount B 0 := by omega
     exact (min_le_left _ _).trans (hskip.trans (by exact_mod_cast hle_nat))
   · push Not at hskip
-    have hr₁_pos : (0 : ℝ) < (r₁ : ℝ) := by exact_mod_cast (hr₀.trans hr)
-    have hC₀_pos : 0 < C₀ := by
-      have hpos : 0 < ε * C₀ / (r₁ : ℝ) := (Nat.cast_nonneg (diffCount S 0)).trans_lt hskip
-      have hmul_pos : 0 < ε * C₀ := (div_pos_iff_of_pos_right hr₁_pos).mp hpos
-      exact pos_of_mul_pos_right hmul_pos hε0.le
     let H' : Matrix (Fin N) (Fin N) K := H - S
     have happrox' (i j : Fin N) : ‖H' i j - (A * B) i j‖ ≤ θ := by
       have heq : H' i j - (A * B) i j = H i j - (A * B + S) i j := by
@@ -1648,7 +1476,8 @@ theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike
       have hH_lb := hrig r hr_mem
       have hdiff_div : (1 - ε) * C₀ / (r : ℝ) = C₀ / (r : ℝ) - ε * C₀ / (r : ℝ) := by ring
       linarith
-    have hfac := approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity hr₀ H' A B happrox' hrig'
+    have hfac := approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity hr₀ hr
+      (mul_nonneg (by linarith) hC₀) H' A B happrox' hrig'
     rw [Real.sqrt_mul (by linarith : 0 ≤ 1 - ε) C₀, ← mul_assoc] at hfac
     refine (min_le_right _ _).trans (hfac.trans ?_)
     have hle_nat :
@@ -1657,9 +1486,11 @@ theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike
     exact_mod_cast hle_nat
 
 /-- Unconditional `Ω(√(1 - θ²) N log N)` wire lower bound for unbounded-weight `θ`-approximate
-depth-`2` decompositions `A * B + S` of any flat scaled-unitary `N × N` matrix over `[RCLike K]`. -/
+depth-`2` decompositions `A * B + S` of any flat scaled-unitary `N × N` matrix over `[RCLike K]`
+in the nondegenerate regime `8 * max 1 (Real.log N) ≤ (1 - θ²) * N`. -/
 theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
-    {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1) {H S : Matrix (Fin N) (Fin N) K}
+    {θ : ℝ} (hN : 8 * max 1 (Real.log (N : ℝ)) ≤ (1 - θ ^ 2) * (N : ℝ))
+    {H S : Matrix (Fin N) (Fin N) K}
     (hunit : H.conjTranspose * H = (N : K) • 1) (hflat : ∀ i j, ‖H i j‖ = 1)
     (A : Matrix (Fin N) (Fin M) K) (B : Matrix (Fin M) (Fin N) K)
     (happrox : ∀ i j, ‖H i j - (A * B + S) i j‖ ≤ θ) :
@@ -1667,25 +1498,25 @@ theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
       Real.log ((⌊(1 - θ ^ 2) * (N : ℝ) / (8 * max 1 (Real.log (N : ℝ)))⌋₊ : ℕ) : ℝ) ≤
       ((diffCount S 0 + diffCount A 0 + diffCount B 0 : ℕ) : ℝ) := by
   set δ : ℝ := 1 - θ ^ 2
-  have hθsq : θ ^ 2 < 1 := by nlinarith
-  have hδ_pos : 0 < δ := by linarith
+  have hmax_ge1 : 1 ≤ max 1 (Real.log (N : ℝ)) := le_max_left 1 _
+  have hδ_pos : 0 < δ := by nlinarith [Nat.cast_nonneg (α := ℝ) N]
+  have hN_pos : 0 < N :=
+    Nat.cast_pos.mp (pos_of_mul_pos_right (by linarith : 0 < δ * (N : ℝ)) hδ_pos.le)
+  have hθ0 : 0 ≤ θ := (norm_nonneg _).trans (happrox ⟨0, hN_pos⟩ ⟨0, hN_pos⟩)
+  have hθ1 : θ < 1 := by nlinarith
   have hδ_le1 : δ ≤ 1 := by dsimp only [δ]; nlinarith [sq_nonneg θ]
   set r₁ : ℕ := ⌊δ * (N : ℝ) / (8 * max 1 (Real.log (N : ℝ)))⌋₊
-  by_cases hr₁_lt2 : r₁ < 2
-  · have hr₁_cases : r₁ = 0 ∨ r₁ = 1 := by omega
-    rcases hr₁_cases with h0 | h1
-    · rw [h0, Nat.cast_zero, Real.log_zero, mul_zero]; positivity
-    · rw [h1, Nat.cast_one, Real.log_one, mul_zero]; positivity
-  push Not at hr₁_lt2
-  have hmax_ge1 : 1 ≤ max 1 (Real.log (N : ℝ)) := le_max_left 1 _
+  have hr₁_ge1 : 1 ≤ r₁ :=
+    Nat.le_floor (by simpa only [Nat.cast_one] using (one_le_div (by positivity)).mpr hN)
+  rcases Nat.eq_or_lt_of_le hr₁_ge1 with h1 | hr₁_ge2
+  · rw [← h1, Nat.cast_one, Real.log_one, mul_zero]
+    positivity
   have hr₁_le_frac : (r₁ : ℝ) ≤ δ * (N : ℝ) / (8 * max 1 (Real.log (N : ℝ))) :=
     Nat.floor_le (by positivity)
-  have hr₁_le_δN8 : (r₁ : ℝ) ≤ δ * (N : ℝ) / 8 := by
-    refine hr₁_le_frac.trans ?_
-    exact div_le_div_of_nonneg_left (by positivity) (by norm_num) (by linarith)
+  have hr₁_le_δN8 : (r₁ : ℝ) ≤ δ * (N : ℝ) / 8 :=
+    hr₁_le_frac.trans (div_le_div_of_nonneg_left (by positivity) (by norm_num) (by linarith))
   have hδN_ge16 : 16 ≤ δ * (N : ℝ) := by
-    have hr₁_ge2 : (2 : ℝ) ≤ (r₁ : ℝ) := by exact_mod_cast hr₁_lt2
-    linarith
+    linarith [(Nat.ofNat_le_cast (α := ℝ)).mpr hr₁_ge2]
   let C₀ : ℝ := (N : ℝ) ^ 2 * δ / 8
   have hrig_Ico : ∀ r ∈ Ico 1 r₁, C₀ / (r : ℝ) ≤ (spikyApproxRigidity H r θ : ℝ) := by
     intro r hr_mem
@@ -1703,7 +1534,7 @@ theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
       _ ≤ (N : ℝ) ^ 2 * δ / (4 * ((r : ℝ) + δ)) :=
           div_le_div_of_nonneg_left (by positivity) (by positivity) hden
   have hskip := approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity le_rfl (by omega : 1 ≤ r₁)
-    (ε := 1 / 2) (by norm_num) (by norm_num) H S A B happrox hrig_Ico
+    (by positivity) (ε := 1 / 2) (by norm_num) (by norm_num) H S A B happrox hrig_Ico
   refine le_trans ?_ hskip
   refine le_min ?_ ?_
   · -- First branch: `(1 / 2) * C₀ / r₁ ≥ (1 / 2) * N * max 1 (log N) ≥ target`.

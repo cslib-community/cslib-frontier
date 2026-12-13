@@ -68,7 +68,9 @@ class RestackMechanicalTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
-        environment = mock.patch.dict(os.environ, GIT_ENV)
+        # Inherited Git overrides could redirect config writes outside the fixture.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        environment = mock.patch.dict(os.environ, {**env, **GIT_ENV}, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         self.origin = self.tmp / "origin.git"
@@ -76,6 +78,10 @@ class RestackMechanicalTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
         self.root.mkdir()
         self.git("init", "-q", "-b", "main")
+        # Keep auto-maintenance in both repositories from racing fixture cleanup.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
+        self.git("config", "receive.autogc", "false", root=self.origin)
         self.git("remote", "add", "origin", str(self.origin))
         scripts = {f"scripts/{name}": (ROOT / "scripts" / name).read_text() for name in SCRIPTS}
         self.commit("base", {"lakefile.toml": LAKEFILE, ".gitattributes": ATTRIBUTES,

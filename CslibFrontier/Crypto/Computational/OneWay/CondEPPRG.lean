@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -21,6 +21,7 @@ import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic
@@ -572,23 +573,6 @@ private theorem computableInPolyTime_fullGen {g : List Bool → List Bool} {imgL
 
 /-! ### Seed packing and conditioning events $E_n$ -/
 
-/-- Mapping a nonempty finset along an embedding commutes with `PMF.uniformOfFinset`. -/
-private theorem uniformOfFinset_map {α β : Type*} [Finite α]
-    (s : Finset α) (hs : s.Nonempty) (e : α ↪ β) :
-    PMF.uniformOfFinset (s.map e) (Finset.map_nonempty.mpr hs) =
-      (PMF.uniformOfFinset s hs).map e := by
-  classical
-  let := Fintype.ofFinite α
-  ext b
-  rw [PMF.uniformOfFinset_apply, Finset.card_map]
-  by_cases hb : b ∈ s.map e
-  · obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hb
-    rw [ite_eq_left (Finset.mem_map_of_mem e ha), map_apply_of_injective _ e.injective,
-      PMF.uniformOfFinset_apply, ite_eq_left ha]
-  · rw [ite_eq_right hb]
-    exact (PMF.map_apply_eq_zero_of_forall_ne (f := e) _ fun a ha h =>
-      hb (Finset.mem_map.mpr ⟨a, (PMF.mem_support_uniformOfFinset_iff _ _).mp ha, h⟩)).symm
-
 /-- Product of a nonempty finset with `Finset.univ` under `PMF.uniformOfFinset` factors into
 independent sampling from `PMF.uniformOfFinset` and `PMF.uniformOfFintype`. -/
 private theorem uniformOfFinset_product_univ {α β : Type*} [Fintype β] [Nonempty β]
@@ -743,8 +727,9 @@ private theorem uniformOfFinset_condSeedSet_map_ofFn (imgLen : ℕ → ℕ) (d �
       (PMF.uniformOfFinset (S k0 ×ˢ (Finset.univ : Finset (RestTuple imgLen d γ_core k0 n)))
         ((hS k0).product Finset.univ_nonempty)).map
           (packSeedEmb (Nat.le_of_lt_succ (r k0).isLt) hfits) := by
-    rw [← uniformOfFinset_map]
+    rw [PMF.map_uniformOfFinset_of_injOn _ _ (Function.Injective.injOn (packSeedEmb _ _).injective)]
     congr 1
+    rw [← Finset.map_eq_image]
     unfold condSeedSet
     exact dite_eq_left hfits
   rw [hpmf, PMF.map_comp, uniformOfFinset_product_univ (hs := hS k0)]

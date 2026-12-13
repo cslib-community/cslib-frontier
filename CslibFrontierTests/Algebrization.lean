@@ -158,7 +158,7 @@ example (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) :
   have : i < 3 := by simpa using hi
   interval_cases i <;> simp [ZMod.val_one]
 
-/-- When the word function answers one bit of an oracle language, polynomial time with that word
+/-- When the word function answers one bit of an oracle language, polynomial time with that function
 oracle is polynomial time relative to the language. -/
 example (A : Set (List Bool)) :
     PWithFunctionOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =

@@ -158,7 +158,7 @@ against `OracleDistinguisher`. -/
   let d ← setup n
   let k ← PMF.uniformOfFintype (NRUnitKey (F.order d) (inLen n))
   OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-      PMF.pure (F.naorReingoldWordOracle d (nrUnitEval (F.generator d) k) request.2))
+      PMF.pure (F.naorReingoldFunctionOracle d (nrUnitEval (F.generator d) k) request.2))
     (adversary n (F.encDesc d))
 
 /-- Pointwise-averaged statistical bridge between `nrUnitWordRealGame` and
@@ -170,7 +170,7 @@ theorem advantage_nrUnitWordRealGame_le (setup : ℕ → PMF F.Desc) (inLen : �
       (inLen n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   let run (d : F.Desc) (fn : BitString (inLen n) → F.Carrier d) : PMF Bool :=
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-        PMF.pure (F.naorReingoldWordOracle d fn request.2)) (adversary n (F.encDesc d))
+        PMF.pure (F.naorReingoldFunctionOracle d fn request.2)) (adversary n (F.encDesc d))
   exact F.advantage_bind_le_mul_expected_inv_order (setup n) (inLen n : ℝ≥0)
     (fun d => nrUnitFnRealGame F d (inLen n) (run d))
     (fun d => nrFnRealGame F d (inLen n) (run d))

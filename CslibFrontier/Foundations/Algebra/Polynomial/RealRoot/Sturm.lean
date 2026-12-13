@@ -47,8 +47,8 @@ constant, yielding Sturm's root-counting identity on `(a, b]` both for general n
 
 ## Main results
 
-* `Polynomial.sturmSeq_map`: `Polynomial.sturmSeq` commutes with `Polynomial.map` along any ring
-  homomorphism between fields.
+* `Cslib.ForMathlib.Polynomial.sturmSeq_map`: `Polynomial.sturmSeq` commutes with `Polynomial.map`
+  along any ring homomorphism between fields.
 * `Polynomial.sturmVariations_eq_sturmReducedVariations`,
   `Polynomial.sturmVariations_eq_zero_of_gcd_eval_eq_zero`: relation between `sturmVariations` and
   `sturmReducedVariations` on general nonzero polynomials.
@@ -77,7 +77,9 @@ public section
 open Filter Set SignType
 open scoped Topology
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 /-- `Polynomial.sturmSeq` commutes with `Polynomial.map` along any ring homomorphism between
 fields. -/
@@ -90,6 +92,10 @@ theorem sturmSeq_map {K L : Type*} [Field K] [DecidableEq K] [Field L] [Decidabl
     rw [Polynomial.sturmSeq_cons hp,
       Polynomial.sturmSeq_cons ((Polynomial.map_ne_zero_iff f.injective).mpr hp),
       List.map_cons, ← ih, ← Polynomial.map_neg, ← Polynomial.map_mod]
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
 
 /-- The number of sign variations of the canonical Sturm sequence `sturmSeq p (derivative p)`
 evaluated at `x : ℝ`. -/

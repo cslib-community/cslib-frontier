@@ -28,12 +28,12 @@ import Mathlib.Tactic.GCongr
 /-!
 # `E ^ NP ⊄ ACC⁰` at polynomial size
 
-A step toward Williams's lower bound for `E ^ NP` ([Williams2014], Theorem 1.2, Section 5), and
-not that theorem: `E ^ NP` is not contained in `ACC⁰`, the class of polynomial size. Williams's
-Theorem 1.2 is stronger in size: for every depth `d` and modulus `m` there are an `ε > 0` and a
-language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε` with `MOD_m` gates (open under
-#889). Here the size is polynomial, and a single language has no such circuits of any depth or
-modulus. The proof is assembled from:
+The polynomial-size single-language separation `E ^ NP ⊄ ACC⁰`: some language in `E ^ NP` has no
+polynomial-size constant-depth `AC⁰[m]` circuits for any depth `d` and modulus `m ≥ 2`. The
+stronger exponential size-depth tradeoff for `E ^ NP` ([Williams2014], Theorem 1.2), ruling out
+depth-`d`, size-`2 ^ (n ^ ε)` `AC⁰[m]` circuits for each `(d, m)`, is proved in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff`. The proof here is assembled
+from:
 
 * the quasilinear succinct reduction of `NTIME (2 ^ n)` to 3-SAT with a polynomial-time clause
   function (`Cslib.Complexity.CookLevin.Quasilinear.exists_polySuccinctReduction`,
@@ -125,43 +125,6 @@ private theorem exists_hard_formula {d m : ℕ} (hm : 0 < m)
   rw [← Bool.not_eq_true]
   exact fun hsat => hnoW ⟨e, he, hunsat, W, hWd, hWl, (hiff x e hunsat _).2 hsat⟩
 
-/-- **The code length of a witness fits below `2 ^ Nat.nthRoot r n`**: for `0 < r`, if a variable
-count is at most a polynomial in `n` and a size is at most `c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`,
-then a quasi-polynomial of degree `k₀` in their sum is eventually at most `2 ^ Nat.nthRoot r n`. -/
-private theorem eventually_two_pow_log_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
-    (c₀ k₀ a c k : ℕ) :
-    ∀ᶠ n : ℕ in atTop, ∀ V S : ℕ, V ≤ a * (n + 1) ^ k →
-      S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n →
-      2 ^ (c₀ * (Nat.log 2 (V + S) + 1) ^ k₀) ≤ 2 ^ Nat.nthRoot r n := by
-  have hR : 0 < (k₀ + 1) * r := Nat.mul_pos (Nat.succ_pos _) hr
-  filter_upwards [Nat.eventually_mul_pow_le_two_pow_nthRoot hR 1 k,
-    eventually_ge_atTop ((a + c + 1 + c₀ * 2 ^ k₀) ^ ((k₀ + 1) * r))] with n hpoly hn V S hV hS
-  have htn : Nat.nthRoot ((k₀ + 1) * r) n ^ ((k₀ + 1) * r) ≤ n :=
-    Nat.pow_nthRoot_le_iff.2 (Or.inl hR.ne')
-  have hMt : a + c + 1 + c₀ * 2 ^ k₀ ≤ Nat.nthRoot ((k₀ + 1) * r) n :=
-    (Nat.le_nthRoot_iff hR.ne').2 hn
-  generalize Nat.nthRoot ((k₀ + 1) * r) n = t at hpoly hS htn hMt
-  have hsum : V + S ≤ 2 ^ (a + c + t) := by
-    rw [pow_add]
-    calc V + S ≤ a * 2 ^ t + c * 2 ^ t :=
-          Nat.add_le_add (hV.trans (Nat.mul_le_mul_left _ (by simpa using hpoly))) hS
-      _ = (a + c) * 2 ^ t := (Nat.add_mul _ _ _).symm
-      _ ≤ 2 ^ (a + c) * 2 ^ t := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-  have hlog : Nat.log 2 (V + S) + 1 ≤ 2 * t := by
-    have := (Nat.log_mono_right (b := 2) hsum).trans (Nat.log_pow (by norm_num) _).le
-    omega
-  have hexp : c₀ * (Nat.log 2 (V + S) + 1) ^ k₀ ≤ t ^ (k₀ + 1) :=
-    calc c₀ * (Nat.log 2 (V + S) + 1) ^ k₀ ≤ c₀ * (2 * t) ^ k₀ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _)
-      _ = c₀ * 2 ^ k₀ * t ^ k₀ := by rw [mul_pow, mul_assoc]
-      _ ≤ t * t ^ k₀ := Nat.mul_le_mul_right _ (by omega)
-      _ = t ^ (k₀ + 1) := (pow_succ' _ _).symm
-  refine Nat.pow_le_pow_right (by norm_num) ((Nat.le_nthRoot_iff hr.ne').2 ?_)
-  calc (c₀ * (Nat.log 2 (V + S) + 1) ^ k₀) ^ r
-      ≤ (t ^ (k₀ + 1)) ^ r := Nat.pow_le_pow_left hexp r
-    _ = t ^ ((k₀ + 1) * r) := (pow_mul _ _ _).symm
-    _ ≤ n := htn
-
 /-- **A hard language with hard formulas for De Morgan witnesses** ([Williams2014], proof of
 Theorems 1.1 and 1.2): if `circuitEvalLanguage` has `AC⁰[m]` circuits of depth `d` and
 quasi-polynomial size, then for some `r > 0` there is a language `H` in `NTIME (2 ^ n)` with a
@@ -207,7 +170,7 @@ public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 0 < m) {s : ℕ �
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨(k₀ + 1) * r_w, H, R, Nat.mul_pos (Nat.succ_pos _) hrw, hH, fun c N₀ => ?_⟩
   obtain ⟨N₁, hN₁⟩ := eventually_atTop.1
-    (eventually_two_pow_log_pow_le_two_pow_nthRoot hrw c₀ k₀ cr c kr)
+    (Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot hrw c₀ k₀ cr c kr)
   obtain ⟨x, hxH, hx, hno⟩ := hhard (max N₀ N₁)
   refine ⟨x, hxH, (le_max_left _ _).trans hx, fun C hCs => ?_⟩
   obtain ⟨W, hWc, hWd, hWl⟩ := hW C
@@ -220,15 +183,15 @@ public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 0 < m) {s : ℕ �
     congrFun (hWc y) 0
   simpa only [hWC] using hno W (hWd.trans (Nat.le_succ _)) hlen
 
-/-- A step toward [Williams2014], Theorem 1.2, at polynomial size, and not that theorem: some
-language in `E ^ NP` has no polynomial-size circuits of any constant depth over negation,
-unbounded fan-in conjunction and disjunction, and `MOD_m` gates, for any modulus `m ≥ 2`.
-Williams's Theorem 1.2 is an exponential size-depth tradeoff: for every depth `d` and modulus `m`
-there are an `ε > 0` and a language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε`
-with `MOD_m` gates (open under #889). This theorem has polynomial size instead, and one language
-for every depth and modulus. If `E ^ NP ⊆ ACC⁰`, the witness language
-of the reduction of `exists_hard_formula`, which is in `E ^ NP`, has small `AC⁰[m]` circuits, and
-with the instance hardwired they compute a satisfying assignment of its formula. -/
+/-- **Polynomial-size single-language separation `E ^ NP ⊄ ACC⁰`**: some language in `E ^ NP` has
+no polynomial-size circuits of any constant depth over negation, unbounded fan-in conjunction and
+disjunction, and `MOD_m` gates, for any modulus `m ≥ 2`. For Williams's exponential size-depth
+tradeoff ([Williams2014], Theorem 1.2), which rules out depth-`d`, size-`2 ^ (n ^ ε)` `AC⁰[m]`
+circuits for each `(d, m)`, see `exists_mem_ENP_exp_size_depth_lower_bound` in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff`. If `E ^ NP ⊆ ACC⁰`, the
+witness language of the reduction of `exists_hard_formula`, which is in `E ^ NP`, has small
+`AC⁰[m]` circuits, and with the instance hardwired they compute a satisfying assignment of its
+formula. -/
 public theorem not_forall_ENP_mem_ACC0 :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits → L ∈ ACC0 := by
   intro hall
@@ -267,21 +230,9 @@ public theorem not_forall_ENP_mem_ACC0 :
           omega
       _ ≤ cB * (x.length + 1) ^ kB := hB_le _
       _ ≤ 2 ^ Nat.nthRoot r_w x.length := hN₀ _ hx
-  have hfalse := hno W hWd hlen
-  have hsat := SAT.eval_witnessBit (show R.formula x ∈ SAT from (R.mem_iff x).1 hxH)
-  have hEq : (R.formula x).eval (fun v => W.eval (Unbounded.extInterpretation (modGate m))
-      (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) =
-      (R.formula x).eval (fun v => SAT.witnessBit (R.formula x, v)) := by
-    refine CNF.eval_congr fun v hv => ?_
-    obtain ⟨c, hc, b, hvb⟩ := CNF.mem_vars.1 hv
-    rw [CookLevin.Quasilinear.PolySuccinctReduction.formula, List.mem_map] at hc
-    obtain ⟨i, -, rfl⟩ := hc
-    have hlt := R.clause_lt x i _ hvb
-    refine Bool.eq_iff_iff.2
-      ((hWe _).trans ((R.delimit_append_mem_witnessLanguage_iff x _).trans ?_))
-    rw [BitString.ofFn_ofList (Cslib.BitString.length_binaryWord hlt),
-      Cslib.BitString.binaryValue_binaryWord]
-  rw [hEq, hsat] at hfalse
-  exact Bool.noConfusion hfalse
+  have htrue := R.eval_formula_of_agree_witnessBit hxH
+    (f := fun v => W.eval (Unbounded.extInterpretation (modGate m)) v 0) fun v =>
+      (hWe v).trans (R.delimit_append_mem_witnessLanguage_iff x v)
+  exact Bool.noConfusion (htrue.symm.trans (hno W hWd hlen))
 
 end Cslib.Circuits.Boolean.SymAnd

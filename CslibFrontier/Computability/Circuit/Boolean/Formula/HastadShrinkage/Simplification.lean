@@ -31,6 +31,7 @@ by left-biased union (`simplifyRestrict_simplifyRestrict`), duality
 ## Main definitions
 
 * `Cslib.Circuits.Formula.Hastad.DMFormula`: De Morgan formulas with negations at the leaves.
+* `Cslib.Circuits.Formula.Hastad.DMContext`: one-hole monotone contexts over `DMFormula`.
 * `Cslib.Circuits.Formula.Hastad.Compatible`, `Cslib.Circuits.Formula.Hastad.union`,
   `Cslib.Circuits.Formula.Hastad.single`: compatibility and combination of partial assignments.
 * `Cslib.Circuits.Formula.Hastad.simplifyRestrict`: Håstad's bottom-up simplification with
@@ -56,6 +57,7 @@ public section
 namespace Cslib.Circuits.Formula.Hastad
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Finset Function
+open scoped BigOperators
 
 variable {n : ℕ}
 
@@ -103,6 +105,32 @@ namespace DMFormula
     (and φ₁ φ₂).leafSize = φ₁.leafSize + φ₂.leafSize := rfl
 @[simp] theorem leafSize_or (φ₁ φ₂ : DMFormula n) :
     (or φ₁ φ₂).leafSize = φ₁.leafSize + φ₂.leafSize := rfl
+
+/-- Number of literal leaves of `φ` labelled by variable `v`. -/
+@[expose] def occ (v : Fin n) : DMFormula n → ℕ
+  | const _ => 0
+  | lit i _ => if i = v then 1 else 0
+  | and φ₁ φ₂ => occ v φ₁ + occ v φ₂
+  | or φ₁ φ₂ => occ v φ₁ + occ v φ₂
+
+@[simp] theorem occ_const (v : Fin n) (c : Bool) : (const c : DMFormula n).occ v = 0 := rfl
+
+@[simp] theorem occ_lit (v i : Fin n) (pos : Bool) :
+    (lit i pos).occ v = if i = v then 1 else 0 := rfl
+
+@[simp] theorem occ_and (v : Fin n) (φ₁ φ₂ : DMFormula n) :
+    (and φ₁ φ₂).occ v = φ₁.occ v + φ₂.occ v := rfl
+
+@[simp] theorem occ_or (v : Fin n) (φ₁ φ₂ : DMFormula n) :
+    (or φ₁ φ₂).occ v = φ₁.occ v + φ₂.occ v := rfl
+
+/-- The sum of variable occurrence counts across all variables equals `leafSize`. -/
+theorem sum_occ_eq_leafSize (φ : DMFormula n) : ∑ v : Fin n, φ.occ v = φ.leafSize := by
+  induction φ with
+  | const _ => simp
+  | lit i pos => simp [occ_lit]
+  | and _ _ ih₁ ih₂ => simp [sum_add_distrib, ih₁, ih₂]
+  | or _ _ ih₁ ih₂ => simp [sum_add_distrib, ih₁, ih₂]
 
 /-- Total tree node count, strictly positive and strictly decreasing on proper subformulas. -/
 private def nodeSize : DMFormula n → ℕ
@@ -311,14 +339,14 @@ private theorem IsReduced.dual {φ : DMFormula n} (hφ : φ.IsReduced) : φ.dual
 /-! ### Bridge to native `Formula Boolean.signature n` -/
 
 /-- Translate a `DMFormula` to a native `Formula Boolean.signature n`. -/
-private def toFormula : DMFormula n → Formula signature n
+@[expose] def toFormula : DMFormula n → Formula signature n
   | const b => Formula.const b
   | lit i false => Formula.input i
   | lit i true => (Formula.input i).not
   | and φ₁ φ₂ => φ₁.toFormula.and φ₂.toFormula
   | or φ₁ φ₂ => φ₁.toFormula.or φ₂.toFormula
 
-private theorem eval_toFormula (φ : DMFormula n) (x : BitString n) :
+theorem eval_toFormula (φ : DMFormula n) (x : BitString n) :
     φ.toFormula.eval interpretation x = φ.eval x := by
   induction φ with
   | const b => simp [toFormula]
@@ -326,7 +354,7 @@ private theorem eval_toFormula (φ : DMFormula n) (x : BitString n) :
   | and _ _ ih₁ ih₂ => simp [toFormula, ih₁, ih₂]
   | or _ _ ih₁ ih₂ => simp [toFormula, ih₁, ih₂]
 
-private theorem leafSize_toFormula (φ : DMFormula n) : φ.toFormula.leafSize = φ.leafSize := by
+theorem leafSize_toFormula (φ : DMFormula n) : φ.toFormula.leafSize = φ.leafSize := by
   induction φ with
   | const _ => simp [toFormula]
   | lit _ neg => cases neg <;> simp [toFormula]
@@ -334,7 +362,7 @@ private theorem leafSize_toFormula (φ : DMFormula n) : φ.toFormula.leafSize = 
   | or _ _ ih₁ ih₂ => simp [toFormula, ih₁, ih₂]
 
 /-- Constant-propagating conjunction helper. -/
-private def mkAndConst (φ ψ : DMFormula n) : DMFormula n :=
+@[expose] def mkAndConst (φ ψ : DMFormula n) : DMFormula n :=
   match φ with
   | const false => const false
   | const true => ψ
@@ -345,7 +373,7 @@ private def mkAndConst (φ ψ : DMFormula n) : DMFormula n :=
     | _ => and φ ψ
 
 /-- Constant-propagating disjunction helper. -/
-private def mkOrConst (φ ψ : DMFormula n) : DMFormula n :=
+@[expose] def mkOrConst (φ ψ : DMFormula n) : DMFormula n :=
   match φ with
   | const true => const true
   | const false => ψ
@@ -355,7 +383,7 @@ private def mkOrConst (φ ψ : DMFormula n) : DMFormula n :=
     | const false => φ
     | _ => or φ ψ
 
-private theorem eval_mkAndConst (φ ψ : DMFormula n) (x : BitString n) :
+theorem eval_mkAndConst (φ ψ : DMFormula n) (x : BitString n) :
     (mkAndConst φ ψ).eval x = (φ.eval x && ψ.eval x) := by
   cases φ with
   | const b => cases b <;> simp [mkAndConst]
@@ -364,7 +392,7 @@ private theorem eval_mkAndConst (φ ψ : DMFormula n) (x : BitString n) :
     | const b₂ => cases b₂ <;> simp [mkAndConst]
     | lit _ _ | and _ _ | or _ _ => rfl
 
-private theorem eval_mkOrConst (φ ψ : DMFormula n) (x : BitString n) :
+theorem eval_mkOrConst (φ ψ : DMFormula n) (x : BitString n) :
     (mkOrConst φ ψ).eval x = (φ.eval x || ψ.eval x) := by
   cases φ with
   | const b => cases b <;> simp [mkOrConst]
@@ -373,7 +401,7 @@ private theorem eval_mkOrConst (φ ψ : DMFormula n) (x : BitString n) :
     | const b₂ => cases b₂ <;> simp [mkOrConst]
     | lit _ _ | and _ _ | or _ _ => rfl
 
-private theorem leafSize_mkAndConst_le (φ ψ : DMFormula n) :
+theorem leafSize_mkAndConst_le (φ ψ : DMFormula n) :
     (mkAndConst φ ψ).leafSize ≤ φ.leafSize + ψ.leafSize := by
   cases φ with
   | const b => cases b <;> simp [mkAndConst]
@@ -382,7 +410,7 @@ private theorem leafSize_mkAndConst_le (φ ψ : DMFormula n) :
     | const b₂ => cases b₂ <;> simp [mkAndConst]
     | lit _ _ | and _ _ | or _ _ => simp [mkAndConst]
 
-private theorem leafSize_mkOrConst_le (φ ψ : DMFormula n) :
+theorem leafSize_mkOrConst_le (φ ψ : DMFormula n) :
     (mkOrConst φ ψ).leafSize ≤ φ.leafSize + ψ.leafSize := by
   cases φ with
   | const b => cases b <;> simp [mkOrConst]
@@ -391,7 +419,25 @@ private theorem leafSize_mkOrConst_le (φ ψ : DMFormula n) :
     | const b₂ => cases b₂ <;> simp [mkOrConst]
     | lit _ _ | and _ _ | or _ _ => simp [mkOrConst]
 
-private theorem IsConstOrNoConst.mkAndConst {φ ψ : DMFormula n}
+theorem occ_mkAndConst_le (v : Fin n) (φ ψ : DMFormula n) :
+    (mkAndConst φ ψ).occ v ≤ φ.occ v + ψ.occ v := by
+  cases φ with
+  | const b => cases b <;> simp [mkAndConst]
+  | lit _ _ | and _ _ | or _ _ =>
+    cases ψ with
+    | const b₂ => cases b₂ <;> simp [mkAndConst]
+    | lit _ _ | and _ _ | or _ _ => simp [mkAndConst]
+
+theorem occ_mkOrConst_le (v : Fin n) (φ ψ : DMFormula n) :
+    (mkOrConst φ ψ).occ v ≤ φ.occ v + ψ.occ v := by
+  cases φ with
+  | const b => cases b <;> simp [mkOrConst]
+  | lit _ _ | and _ _ | or _ _ =>
+    cases ψ with
+    | const b₂ => cases b₂ <;> simp [mkOrConst]
+    | lit _ _ | and _ _ | or _ _ => simp [mkOrConst]
+
+theorem IsConstOrNoConst.mkAndConst {φ ψ : DMFormula n}
     (hφ : φ.IsConstOrNoConst) (hψ : ψ.IsConstOrNoConst) :
     (DMFormula.mkAndConst φ ψ).IsConstOrNoConst := by
   rcases hφ with ⟨b, rfl⟩ | hφ
@@ -410,7 +456,7 @@ private theorem IsConstOrNoConst.mkAndConst {φ ψ : DMFormula n}
         | lit _ _ | and _ _ | or _ _ =>
           exact Or.inr (by simp [DMFormula.mkAndConst, hφ, hψ])
 
-private theorem IsConstOrNoConst.mkOrConst {φ ψ : DMFormula n}
+theorem IsConstOrNoConst.mkOrConst {φ ψ : DMFormula n}
     (hφ : φ.IsConstOrNoConst) (hψ : ψ.IsConstOrNoConst) :
     (DMFormula.mkOrConst φ ψ).IsConstOrNoConst := by
   rcases hφ with ⟨b, rfl⟩ | hφ
@@ -1427,5 +1473,104 @@ theorem simplifyRestrict_update_of_not_mem_vars (ρ : PartialAssignment (Fin n))
     simplifyRestrict (update ρ i x) φ = simplifyRestrict ρ φ :=
   simplifyRestrict_eq_of_vars_eq fun k hk => by
     simp [Function.update, show k ≠ i from fun hki => hi (hki ▸ hk)]
+
+/-! ### One-hole `DMFormula` contexts -/
+
+/-- A one-hole context over `DMFormula n`. Since every internal gate of `DMFormula` is monotone
+(`and` or `or`), every context is monotone in its hole. -/
+inductive DMContext (n : ℕ) : Type where
+  | hole : DMContext n
+  | andLeft (C : DMContext n) (G : DMFormula n) : DMContext n
+  | andRight (F : DMFormula n) (C : DMContext n) : DMContext n
+  | orLeft (C : DMContext n) (G : DMFormula n) : DMContext n
+  | orRight (F : DMFormula n) (C : DMContext n) : DMContext n
+
+namespace DMContext
+
+/-- Fill the hole of a `DMContext` with a `DMFormula`. -/
+@[expose] def plug : DMContext n → DMFormula n → DMFormula n
+  | .hole, H => H
+  | .andLeft C G, H => .and (C.plug H) G
+  | .andRight F C, H => .and F (C.plug H)
+  | .orLeft C G, H => .or (C.plug H) G
+  | .orRight F C, H => .or F (C.plug H)
+
+/-- Compose two one-hole contexts so `(C₁.comp C₂).plug H = C₁.plug (C₂.plug H)`. -/
+@[expose] def comp : DMContext n → DMContext n → DMContext n
+  | .hole, C₂ => C₂
+  | .andLeft C₁ G, C₂ => .andLeft (C₁.comp C₂) G
+  | .andRight F C₁, C₂ => .andRight F (C₁.comp C₂)
+  | .orLeft C₁ G, C₂ => .orLeft (C₁.comp C₂) G
+  | .orRight F C₁, C₂ => .orRight F (C₁.comp C₂)
+
+/-- Number of literal leaves in a one-hole context outside its hole. -/
+@[expose] def leafSize : DMContext n → ℕ
+  | .hole => 0
+  | .andLeft C G => C.leafSize + G.leafSize
+  | .andRight F C => F.leafSize + C.leafSize
+  | .orLeft C G => C.leafSize + G.leafSize
+  | .orRight F C => F.leafSize + C.leafSize
+
+@[simp] theorem plug_hole (H : DMFormula n) : (hole : DMContext n).plug H = H := rfl
+
+@[simp] theorem leafSize_hole : (hole : DMContext n).leafSize = 0 := rfl
+
+@[simp] theorem plug_comp (C₁ C₂ : DMContext n) (H : DMFormula n) :
+    (C₁.comp C₂).plug H = C₁.plug (C₂.plug H) := by
+  induction C₁ with
+  | hole => rfl
+  | andLeft C G ih | andRight G C ih | orLeft C G ih | orRight G C ih =>
+    simp [comp, plug, ih]
+
+@[simp] theorem leafSize_comp (C₁ C₂ : DMContext n) :
+    (C₁.comp C₂).leafSize = C₁.leafSize + C₂.leafSize := by
+  induction C₁ with
+  | hole => simp [comp]
+  | andLeft C G ih | andRight G C ih | orLeft C G ih | orRight G C ih =>
+    simp only [comp, leafSize, ih]; omega
+
+@[simp] theorem leafSize_plug (C : DMContext n) (H : DMFormula n) :
+    (C.plug H).leafSize = C.leafSize + H.leafSize := by
+  induction C with
+  | hole => simp [plug]
+  | andLeft C G ih | andRight G C ih | orLeft C G ih | orRight G C ih =>
+    simp only [plug, leafSize, DMFormula.leafSize_and, DMFormula.leafSize_or, ih]; omega
+
+theorem eval_plug_congr (C : DMContext n) {H₁ H₂ : DMFormula n}
+    {x : BitString n} (h : H₁.eval x = H₂.eval x) :
+    (C.plug H₁).eval x = (C.plug H₂).eval x := by
+  induction C with
+  | hole => exact h
+  | andLeft C G ih | andRight G C ih | orLeft C G ih | orRight G C ih =>
+    simp [plug, ih]
+
+theorem eval_plug_mono (C : DMContext n) (x : BitString n) :
+    (C.plug (.const false)).eval x = true → (C.plug (.const true)).eval x = true := by
+  induction C with
+  | hole => simp [plug]
+  | andLeft C G ih =>
+    simp only [plug, DMFormula.eval_and, Bool.and_eq_true]
+    exact fun ⟨h1, h2⟩ => ⟨ih h1, h2⟩
+  | andRight F C ih =>
+    simp only [plug, DMFormula.eval_and, Bool.and_eq_true]
+    exact fun ⟨h1, h2⟩ => ⟨h1, ih h2⟩
+  | orLeft C G ih =>
+    simp only [plug, DMFormula.eval_or, Bool.or_eq_true]
+    exact fun h => h.imp ih id
+  | orRight F C ih =>
+    simp only [plug, DMFormula.eval_or, Bool.or_eq_true]
+    exact fun h => h.imp id ih
+
+theorem eval_plug_eq_or_and (C : DMContext n) (H : DMFormula n) (x : BitString n) :
+    (C.plug H).eval x =
+      ((H.eval x && (C.plug (.const true)).eval x) || (C.plug (.const false)).eval x) := by
+  cases hH : H.eval x
+  · rw [C.eval_plug_congr (H₂ := .const false) hH]; simp
+  · rw [C.eval_plug_congr (H₂ := .const true) hH]
+    cases h0 : (C.plug (.const false)).eval x
+    · simp
+    · simp [C.eval_plug_mono x h0]
+
+end DMContext
 
 end Cslib.Circuits.Formula.Hastad

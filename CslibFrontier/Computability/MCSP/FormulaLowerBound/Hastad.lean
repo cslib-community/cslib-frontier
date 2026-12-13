@@ -77,7 +77,7 @@ theorem formulaSize_slice_lower_bound_hastad
         formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
       (computableFunctionsLogBound m (s m) : ℚ≥0) + 4 := by
   simpa only [show (2 : ℚ≥0) * 2 = 4 by norm_num] using
-    formulaSize_slice_lower_bound_of_hash_round s (d := 2 ^ (2 * k)) (by omega)
+    formulaSize_slice_lower_bound_of_hash_round s (d := 2 ^ (2 * k))
       (Nat.one_le_pow _ 2 (by decide)) ⟨k, hm⟩
       (by exact_mod_cast hshrink : 2 * (24010 * k ^ 2 : ℚ≥0) ≤ (2 : ℚ≥0) ^ (2 * k)) 2
       (fun _ hfree hfixed hhash f =>
