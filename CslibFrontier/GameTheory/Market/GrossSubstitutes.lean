@@ -1083,6 +1083,8 @@ private theorem cesUtility_cesDemand [Nonempty G] {α p : G → ℝ} {ρ m : ℝ
 private theorem cesUtility_le_cesDemand_of_pos_bundle [Nonempty G] {α p b : G → ℝ} {ρ m : ℝ}
     (hα : ∀ g, 0 < α g) (hρ_lt : ρ < 1) (hρ_ne : ρ ≠ 0) (hp : ∀ g, 0 < p g)
     (hb : IsBudgetFeasible p m b)
+    (hf_nn : ∀ g, 0 ≤ (α g) ^ (1 / ρ) * b g)
+    (hk_pos : ∀ g, 0 < p g * (α g) ^ (-(1 / ρ)))
     (hrh : Cslib.lpNorm ρ (fun g => (α g) ^ (1 / ρ) * b g) *
         Cslib.lpNorm (ρ / (ρ - 1)) (fun g => p g * (α g) ^ (-(1 / ρ))) ≤
       𝔼 g, ((α g) ^ (1 / ρ) * b g) * (p g * (α g) ^ (-(1 / ρ)))) :
@@ -1092,10 +1094,6 @@ private theorem cesUtility_le_cesDemand_of_pos_bundle [Nonempty G] {α p b : G �
   have hN : (0 : ℝ) < Fintype.card G := Nat.cast_pos.2 Fintype.card_pos
   have hρ1_ne : ρ - 1 ≠ 0 := by linarith
   have h1ρ_ne : 1 - ρ ≠ 0 := by linarith
-  have hf_nn : ∀ g, 0 ≤ (α g) ^ (1 / ρ) * b g := fun g =>
-    mul_nonneg (Real.rpow_nonneg (hα g).le _) (hb.1 g)
-  have hk_nn : ∀ g, 0 ≤ p g * (α g) ^ (-(1 / ρ)) := fun g =>
-    mul_nonneg (hp g).le (Real.rpow_nonneg (hα g).le _)
   have hfk : ∀ g, ((α g) ^ (1 / ρ) * b g) * (p g * (α g) ^ (-(1 / ρ))) = p g * b g := fun g => by
     rw [Real.rpow_neg (hα g).le, mul_comm (p g), ← mul_assoc, mul_right_comm _ (b g),
       mul_inv_cancel₀ (Real.rpow_pos_of_pos (hα g) _).ne', one_mul, mul_comm]
@@ -1107,7 +1105,8 @@ private theorem cesUtility_le_cesDemand_of_pos_bundle [Nonempty G] {α p b : G �
     rw [Real.mul_rpow (hp g).le (Real.rpow_nonneg (hα g).le _),
       ← Real.rpow_mul (hα g).le, mul_comm ((p g) ^ _)]
     congr 1 <;> congr 1 <;> field_simp [hρ_ne, hρ1_ne, h1ρ_ne] <;> ring
-  rw [Cslib.lpNorm_of_nonneg ρ hf_nn, Cslib.lpNorm_of_nonneg (ρ / (ρ - 1)) hk_nn] at hrh
+  rw [Cslib.lpNorm_of_nonneg ρ hf_nn,
+    Cslib.lpNorm_of_nonneg (ρ / (ρ - 1)) (fun g => (hk_pos g).le)] at hrh
   simp only [expect_eq_sum_div_card, card_univ, hf_pow, hk_pow, hfk] at hrh
   set A := ∑ g : G, α g * (b g) ^ ρ
   change (A / (Fintype.card G : ℝ)) ^ ρ⁻¹ * (D / (Fintype.card G : ℝ)) ^ (ρ / (ρ - 1))⁻¹ ≤
@@ -1160,10 +1159,10 @@ theorem cesDemand_mem_demandSet [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
         have hf_pos : ∀ g, 0 < f g := fun g =>
           mul_pos (Real.rpow_pos_of_pos (hα g) _) (hex_le0 g)
         rw [cesUtility_of_bundle_pos α ρ hex_le0, hux]
-        exact cesUtility_le_cesDemand_of_pos_bundle hα hρ_lt hρ_ne hp hb
+        exact cesUtility_le_cesDemand_of_pos_bundle hα hρ_lt hρ_ne hp hb hf_nn hk_pos
           (Cslib.lpNorm_mul_lpNorm_le_expect_mul_of_neg hρ_neg hf_pos fun g => (hk_pos g).le)
     · rw [cesUtility_of_pos_exp hρ_pos b, hux]
-      exact cesUtility_le_cesDemand_of_pos_bundle hα hρ_lt hρ_ne hp hb
+      exact cesUtility_le_cesDemand_of_pos_bundle hα hρ_lt hρ_ne hp hb hf_nn hk_pos
         (Cslib.lpNorm_mul_lpNorm_le_expect_mul_of_pos hρ_pos hρ_lt hf_nn hk_pos)
 
 /-- In the **substitutes CES regime `0 < ρ < 1`** ([CodenottiVaradarajan2007], Section 6.1.5,

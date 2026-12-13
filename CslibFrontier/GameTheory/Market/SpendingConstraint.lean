@@ -571,8 +571,7 @@ inductive SpendingFlowVertex (I G : Type*) where
   | sink
   deriving DecidableEq
 
-/-- Canonical equivalence between `SpendingFlowVertex I G` and `(Unit ⊕ G) ⊕ (I ⊕ Unit)`. -/
-@[expose] def spendingFlowVertexEquiv (I G : Type*) :
+private def spendingFlowVertexEquiv (I G : Type*) :
     SpendingFlowVertex I G ≃ (Unit ⊕ G) ⊕ (I ⊕ Unit) where
   toFun
     | .source => .inl (.inl ())
@@ -595,7 +594,7 @@ inductive SpendingFlowVertex (I G : Type*) where
     | .inr (.inl _) => rfl
     | .inr (.inr ()) => rfl
 
-instance instFintypeSpendingFlowVertex [Fintype I] :
+@[no_expose] instance instFintypeSpendingFlowVertex [Fintype I] :
     Fintype (SpendingFlowVertex I G) :=
   Fintype.ofEquiv _ (spendingFlowVertexEquiv I G).symm
 
@@ -1114,10 +1113,8 @@ theorem isEquilibriumPrice_iff_spendingFixedPoint [Fintype I] {p : G → ℝ} (h
       ∑ seg' : (M.toSpendingConstraint p).Seg i, toSpend i x seg' =
         ∑ seg : M.Seg i, p seg.fst * x seg := fun i x =>
     Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun _ => rfl
-  have hcancel : ∀ i s, toSpend i (fun seg => s (M.segEquiv p i seg) / p seg.fst) = s := by
-    intro i s
-    funext seg'
-    simp [toSpend, segEquiv, mul_div_cancel₀ _ (hp seg'.fst).ne']
+  have hcancel : ∀ i s, toSpend i (fun seg => s (M.segEquiv p i seg) / p seg.fst) = s := fun i s =>
+    funext fun seg' => by simp [toSpend, segEquiv, mul_div_cancel₀ _ (hp seg'.fst).ne']
   have hgood : ∀ i x g,
       (M.toSpendingConstraint p).goodSpend i (toSpend i x) g = p g * M.goodQty i x g := by
     intro i x g
@@ -1135,16 +1132,14 @@ theorem isEquilibriumPrice_iff_spendingFixedPoint [Fintype I] {p : G → ℝ} (h
         rw [hcap']
         exact ⟨mul_nonneg (hp seg.fst).le (hbnd seg).1,
           mul_le_mul_of_nonneg_left (hbnd seg).2 (hp seg.fst).le⟩
-      · rw [hsum_spend, toSpendingConstraint_budget]
-        exact hsum
+      · simpa only [hsum_spend, toSpendingConstraint_budget] using hsum
     · rintro ⟨hbnd, hsum⟩
       refine ⟨fun seg => ?_, ?_⟩
       · have h := hbnd (M.segEquiv p i seg)
         rw [M.toSpendingConstraint_segCap (fun g => (hp g).le) i seg] at h
         simp only [toSpend, segEquiv, Equiv.symm_apply_apply] at h
         exact ⟨nonneg_of_mul_nonneg_right h.1 (hp seg.fst), le_of_mul_le_mul_left h.2 (hp seg.fst)⟩
-      · rw [← hsum_spend]
-        simpa only [toSpendingConstraint_budget] using hsum
+      · simpa only [← hsum_spend, toSpendingConstraint_budget] using hsum
   have hutil_eq : ∀ (i : I) (x : M.Seg i → ℝ),
       (M.toSpendingConstraint p).spendingUtility p i (toSpend i x) = M.bundleUtility i x := by
     intro i x
@@ -1154,9 +1149,7 @@ theorem isEquilibriumPrice_iff_spendingFixedPoint [Fintype I] {p : G → ℝ} (h
     have hr := M.toSpendingConstraint_segRate p i seg
     rw [Equiv.apply_symm_apply] at hr
     simp only [SpendingConstraintMarket.segBpb, hr, toSpend, seg]
-    change (M.segRate i seg / p seg'.fst) * (p seg'.fst * x seg) = M.segRate i seg * x seg
-    have h1 : seg'.fst = seg.fst := rfl
-    rw [h1]
+    change (M.segRate i seg / p seg.fst) * (p seg.fst * x seg) = M.segRate i seg * x seg
     field_simp [(hp seg.fst).ne']
   have hopt_iff : ∀ (i : I) (x : M.Seg i → ℝ),
       M.IsOptimalBundle p i x ↔

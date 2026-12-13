@@ -380,15 +380,6 @@ private theorem sum_mul_update_two_sub [DecidableEq G] (w b : G → ℝ) {g g' :
   simp only [hsplit, Finset.sum_add_distrib, sum_mul_update_sub, u, Function.update_of_ne hgg']
   ring
 
-private theorem linearUtility_eq_bangPerBuck_mul {v p b : G → ℝ} {α : ℝ}
-    (hb : ∀ g, 0 ≤ b g) (hp : ∀ g, p g ≠ 0) (h : ∀ g, 0 < b g → v g / p g = α) :
-    linearUtility v b = α * expenditure p b := by
-  rw [linearUtility, expenditure, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun g _ => ?_
-  rcases (hb g).eq_or_lt with hbg0 | hbg
-  · simp [← hbg0]
-  · rw [← h g hbg, ← mul_assoc, div_mul_cancel₀ _ (hp g)]
-
 /-- **Bang-per-buck characterization of linear demand** ([Vazirani2007], Section 5.2, pp. 105–106):
 at strictly positive prices `p > 0`, a locally nonsatiated linear consumer (`∃ g, 0 < v g`) with
 nonnegative marginal utilities `v ≥ 0` and budget `m ≥ 0` demands a bundle `b` if and only if `b`
@@ -406,12 +397,9 @@ theorem mem_demandSet_linearUtility_iff {v p : G → ℝ} {m : ℝ} {b : G → �
   · obtain rfl | hgg' := eq_or_ne g' g
     · exact le_rfl
     · let b' : G → ℝ := Function.update (Function.update b g 0) g' (b g' + p g * b g / p g')
-      have hb'_nn (k : G) : 0 ≤ b' k := by
-        rcases eq_or_ne k g' with rfl | hkg'
-        · simpa [b'] using
-            add_nonneg (hb.1.1 _) (div_nonneg (mul_nonneg (hp g).le hbg.le) (hp _).le)
-        · exact (eq_or_ne k g).elim (fun hk => by simp [b', hk, hgg'.symm])
-            (fun hkg => by simp [b', hkg', hkg, hb.1.1])
+      have hb'_nn : ∀ k, 0 ≤ b' k := le_update_iff.2
+        ⟨add_nonneg (hb.1.1 g') (div_nonneg (mul_nonneg (hp g).le hbg.le) (hp g').le),
+          fun j _ => le_update_iff.2 ⟨le_rfl, fun k _ => hb.1.1 k⟩ j⟩
       have hb'_exp : expenditure p b' = expenditure p b := by
         simp [← sub_eq_zero, b', expenditure, ← Finset.sum_sub_distrib, ← mul_sub,
           sum_mul_update_two_sub p b hgg', mul_div_cancel₀ _ (hp g').ne']
@@ -439,9 +427,13 @@ theorem mem_demandSet_linearUtility_iff {v p : G → ℝ} {m : ℝ} {b : G → �
       have hα_nn : 0 ≤ α := div_nonneg (hv g₀) (hp g₀).le
       have hv_le : ∀ g', v g' ≤ α * p g' := fun g' =>
         (div_le_iff₀ (hp g')).1 (hmax g₀ hg₀ g')
-      have hub_eq : linearUtility v b = α * m := hb_exp ▸
-        linearUtility_eq_bangPerBuck_mul hb_nn (fun g => (hp g).ne')
-          fun g hbg => le_antisymm (hmax g₀ hg₀ g) (hmax g hbg g₀)
+      have hub_eq : linearUtility v b = α * m := by
+        rw [← hb_exp, expenditure, Finset.mul_sum]
+        refine Finset.sum_congr rfl fun g _ => ?_
+        rcases (hb_nn g).eq_or_lt with hbg0 | hbg
+        · simp [← hbg0]
+        · rw [← (le_antisymm (hmax g₀ hg₀ g) (hmax g hbg g₀) : v g / p g = α), ← mul_assoc,
+            div_mul_cancel₀ _ (hp g).ne']
       calc
         linearUtility v b' ≤ ∑ g : G, (α * p g) * b' g :=
           Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hv_le g) (hb'.1 g)

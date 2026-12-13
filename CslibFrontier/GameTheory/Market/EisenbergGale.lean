@@ -272,16 +272,6 @@ theorem le_eisenbergGaleDualPrice [Fintype I] [Fintype G]
   exact Finset.le_sup' (fun k => M.budget k * M.utility k g / M.buyerUtility x k)
     (Finset.mem_univ i)
 
-private theorem eisenbergGaleDualPrice_nonneg [Fintype I] [Fintype G]
-    {M : LinearFisherMarket I G} {x : I → G → ℝ} (hx : ∀ i, 0 < M.buyerUtility x i)
-    (g : G) : 0 ≤ M.eisenbergGaleDualPrice x g := by
-  classical
-  by_cases hI : Nonempty I
-  · obtain ⟨i⟩ := hI
-    exact (div_nonneg (mul_nonneg (M.budget_nonneg i) (M.utility_nonneg i g))
-      (hx i).le).trans (M.le_eisenbergGaleDualPrice x i g)
-  · simp [eisenbergGaleDualPrice, not_nonempty_iff.mp hI]
-
 end Definitions
 
 /-! ### Logarithm helper inequalities -/
@@ -315,17 +305,13 @@ private theorem directional_log_increase {m₁ m₂ U₁ U₂ u₁ u₂ c : ℝ}
   have hε_lt_c : ε < c := lt_of_le_of_lt (min_le_left _ _) (half_lt_self hc)
   have hε_D₁ : ε ≤ 1 / D₁ := (min_le_right _ _).trans (min_le_left _ _)
   have hε_D₂ : ε ≤ (m₂ * b - m₁ * a) / D₂ := (min_le_right _ _).trans (min_le_right _ _)
-  have haε_lt : a * ε < 1 := by
-    have hle : ε * D₁ ≤ 1 := (le_div_iff₀ hD₁).1 hε_D₁
-    nlinarith
+  have haε_lt : a * ε < 1 := by nlinarith [(le_div_iff₀ hD₁).1 hε_D₁]
   have hx₁ : 0 < 1 - a * ε := sub_pos.2 haε_lt
   have hx₂ : 0 < 1 + b * ε := by nlinarith
   have hU₁_sub : U₁ - u₁ * ε = U₁ * (1 - a * ε) := by
-    rw [← div_mul_cancel₀ u₁ hU₁.ne']
-    ring
+    rw [show a = u₁ / U₁ from rfl, mul_sub, mul_one, ← mul_assoc, mul_div_cancel₀ _ hU₁.ne']
   have hU₂_add : U₂ + u₂ * ε = U₂ * (1 + b * ε) := by
-    rw [← div_mul_cancel₀ u₂ hU₂.ne']
-    ring
+    rw [show b = u₂ / U₂ from rfl, mul_add, mul_one, ← mul_assoc, mul_div_cancel₀ _ hU₂.ne']
   refine ⟨ε, hε_pos, hε_lt_c, hU₁_sub.symm ▸ mul_pos hU₁ hx₁, hU₂_add.symm ▸ mul_pos hU₂ hx₂, ?_⟩
   have hlog₁ : -(a * ε) / (1 - a * ε) ≤ Real.log (1 - a * ε) := by
     simpa [sub_eq_add_neg] using div_one_add_le_log (x := -(a * ε)) (by linarith)
@@ -678,8 +664,13 @@ theorem isEisenbergGaleKKT_eisenbergGaleDualPrice_of_isMaxOn {M : LinearFisherMa
   set p : G → ℝ := M.eisenbergGaleDualPrice x
   have hstat (i : I) (g : G) : M.budget i * M.utility i g / M.buyerUtility x i ≤ p g :=
     M.le_eisenbergGaleDualPrice x i g
-  refine ⟨eisenbergGaleDualPrice_nonneg hx.2, hx, hstat,
-    fun i₁ g hxi₁ => (hstat i₁ g).antisymm ?_, fun g => ?_⟩
+  have hp_nonneg (g : G) : 0 ≤ p g := by
+    by_cases hI : Nonempty I
+    · obtain ⟨i⟩ := hI
+      exact (div_nonneg (mul_nonneg (M.budget_nonneg i) (M.utility_nonneg i g))
+        (hx.2 i).le).trans (hstat i g)
+    · simp [p, eisenbergGaleDualPrice, not_nonempty_iff.mp hI]
+  refine ⟨hp_nonneg, hx, hstat, fun i₁ g hxi₁ => (hstat i₁ g).antisymm ?_, fun g => ?_⟩
   · by_contra! hlt
     have hI : (Finset.univ : Finset I).Nonempty := ⟨i₁, Finset.mem_univ i₁⟩
     obtain ⟨i₂, -, hi₂_eq⟩ :=
@@ -695,23 +686,22 @@ theorem isEisenbergGaleKKT_eisenbergGaleDualPrice_of_isMaxOn {M : LinearFisherMa
     have hd0 : ∀ i, i ≠ i₁ ∧ i ≠ i₂ → d i = 0 := fun i hi => by simp [hd, hi.1, hi.2]
     have h := eisenbergGaleObjective_perturb_le_zero M hx hmax g d
       (fun i => by
-        simp only [hd]
-        split_ifs with h1 h2
+        by_cases h1 : i = i₁
         · subst h1
-          linarith
-        · linarith [hx.1.1 i g, hε_pos]
-        · simpa using hx.1.1 i g)
+          simpa [hd] using hε_lt.le
+        · simp only [hd, h1, ↓reduceIte]
+          split_ifs <;> linarith [hx.1.1 i g, hε_pos])
       (by
         rw [Fintype.sum_eq_add (f := d) i₁ i₂ hne hd0]
         simpa [hd, hne.symm] using hx.1.2 g)
       (fun i => by
-        simp only [hd]
-        split_ifs with h1 h2
+        by_cases h1 : i = i₁
         · subst h1
-          linarith
-        · subst h2
-          linarith
-        · simpa using hx.2 i)
+          simpa [hd] using hU₁'
+        · by_cases h2 : i = i₂
+          · subst h2
+            simpa [hd, h1] using hU₂'
+          · simp [hd, h1, h2, hx.2 i])
     rw [Fintype.sum_eq_add i₁ i₂ hne fun i hi => by simp [hd0 i hi]] at h
     simp only [hd, ↓reduceIte, hne.symm, mul_neg, ← sub_eq_add_neg] at h
     linarith

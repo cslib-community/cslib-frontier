@@ -253,36 +253,12 @@ noncomputable def wgsEllipsoidOracle (Z' : (G → ℝ) → G → ℝ) (η : ℝ)
   else
     some (-phantomExcessDemand Z' η p)
 
-private theorem wgsEllipsoidOracle_eq_none_iff (Z' : (G → ℝ) → G → ℝ) (η : ℝ) (p : G → ℝ) :
-    wgsEllipsoidOracle Z' η p = none ↔
-      p ∈ tatonnementOuterBox G η ∧ phantomExcessDemand Z' η p = 0 := by
-  classical
-  dsimp only [wgsEllipsoidOracle]
-  split_ifs with hlow hhigh hZ0
-  · simp only [false_iff, not_and]
-    intro hp _
-    obtain ⟨g, hg⟩ := hlow
-    exact absurd hg (not_lt.2 (mem_tatonnementOuterBox.1 hp g).1)
-  · simp only [false_iff, not_and]
-    intro hp _
-    obtain ⟨g, hg⟩ := hhigh
-    exact absurd hg (not_lt.2 (mem_tatonnementOuterBox.1 hp g).2)
-  · exact ⟨fun _ => ⟨mem_tatonnementOuterBox.2 fun g =>
-      ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩, hZ0⟩, fun _ => rfl⟩
-  · simp [hZ0]
-
 omit [DecidableEq G] in
 /-- Cauchy–Schwarz inequality on `G → ℝ` in dot-product form:
 `(u ⬝ᵥ v) ^ 2 ≤ (u ⬝ᵥ u) * (v ⬝ᵥ v)`. -/
 private theorem sq_dotProduct_le (u v : G → ℝ) :
     (u ⬝ᵥ v) ^ 2 ≤ (u ⬝ᵥ u) * (v ⬝ᵥ v) := by
   simpa only [dotProduct, sq] using Finset.sum_mul_sq_le_sq_mul_sq univ u v
-
-private theorem dotProduct_single_one (g₀ : G) (v : G → ℝ) :
-    Pi.single (M := fun _ => ℝ) g₀ (1 : ℝ) ⬝ᵥ v = v g₀ := by
-  rw [dotProduct, Finset.sum_eq_single g₀ (fun g _ hg => by simp [Pi.single_eq_of_ne hg])
-    (fun h => (h (mem_univ g₀)).elim)]
-  simp
 
 omit [DecidableEq G] in
 private theorem coord_dist_le_of_dotProduct_le {pStar x : G → ℝ} {r : ℝ}
@@ -294,65 +270,6 @@ private theorem coord_dist_le_of_dotProduct_le {pStar x : G → ℝ} {r : ℝ}
       single_le_sum (f := fun k => (x k - pStar k) ^ 2) (fun _ _ => sq_nonneg _) (mem_univ g)
   nlinarith [hsq.trans hx, sq_abs (x g - pStar g), abs_nonneg (x g - pStar g)]
 
-omit [DecidableEq G] in
-/-- Excess-demand separating hyperplane when `wgsEllipsoidOracle` takes the `PhantomExcessDemand`
-branch inside `tatonnementOuterBox`. -/
-private theorem wgsEllipsoidOracle_excess_cut_lt [Nonempty G]
-    {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
-    (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
-    {d : I → (G → ℝ) → G → ℝ}
-    (hd : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d i q ∈ E.demandSet q i)
-    {Z' : (G → ℝ) → G → ℝ}
-    (hZ'_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g,
-      Z' q g = (∑ i : I, d i q g) - E.totalSupply g)
-    (hsup : ∀ g, E.totalSupply g = 1)
-    (hH' : IsHomogeneousDegZero Z') (hW' : SatisfiesWalrasLaw Z')
-    (hWGS' : IsWeakGrossSubstitutes Z')
-    {η ε : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
-    {pStar z x : G → ℝ} (hpStar_box : pStar ∈ tatonnementBox G η)
-    (hpStar_eq : IsWalrasianEquilibrium (phantomExcessDemand Z' η) pStar)
-    (hz_box : z ∈ tatonnementOuterBox G η)
-    (hwk : ¬ (E.withPhantomTrader η hη0.le).IsWeakApproxEquilibrium (1 + ε) z)
-    (hx : (x - pStar) ⬝ᵥ (x - pStar) ≤ (wgsEllipsoidRadius (Fintype.card G) ε η) ^ 2) :
-    (-phantomExcessDemand Z' η z) ⬝ᵥ x < (-phantomExcessDemand Z' η z) ⬝ᵥ z := by
-  set n : ℕ := Fintype.card G
-  set r : ℝ := wgsEllipsoidRadius n ε η
-  set Z := phantomExcessDemand Z' η
-  have hr_pos : 0 < r := wgsEllipsoidRadius_pos Fintype.card_pos hε0 hη0
-  have hL_pos : 0 < tatonnementBoundL n η := by rw [tatonnementBoundL_eq]; positivity
-  have hsep : tatonnementDelta n ε η ≤ expenditure pStar (Z z) :=
-    expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
-      hη0 hε0 hε1 hpStar_box hpStar_eq hz_box hwk
-  have hZdot : Z z ⬝ᵥ Z z ≤ (tatonnementBoundL n η) ^ 2 := by
-    simpa only [dotProduct, sq] using
-      sum_sq_phantomExcessDemand_le hη0 hη1 hW'
-        (neg_one_le_of_totalSupply_eq_one hd hZ'_eq hsup) hz_box
-  have hprod_le : ((x - pStar) ⬝ᵥ Z z) ^ 2 ≤ (r * tatonnementBoundL n η) ^ 2 := by
-    calc ((x - pStar) ⬝ᵥ Z z) ^ 2 ≤ ((x - pStar) ⬝ᵥ (x - pStar)) * (Z z ⬝ᵥ Z z) :=
-          sq_dotProduct_le (x - pStar) (Z z)
-      _ ≤ r ^ 2 * (tatonnementBoundL n η) ^ 2 :=
-          mul_le_mul hx hZdot (sum_nonneg fun _ _ => mul_self_nonneg _) (sq_nonneg r)
-      _ = (r * tatonnementBoundL n η) ^ 2 := by ring
-  have habs_le : |(x - pStar) ⬝ᵥ Z z| ≤ r * tatonnementBoundL n η := by
-    nlinarith [sq_abs ((x - pStar) ⬝ᵥ Z z), abs_nonneg ((x - pStar) ⬝ᵥ Z z),
-      mul_pos hr_pos hL_pos]
-  have hrL_le : r * tatonnementBoundL n η ≤ tatonnementDelta n ε η / 2 := by
-    have hr_le : r ≤ tatonnementDelta n ε η / (2 * tatonnementBoundL n η) := min_le_left _ _
-    have h1 := mul_le_mul_of_nonneg_right hr_le hL_pos.le
-    have h2 : tatonnementDelta n ε η / (2 * tatonnementBoundL n η) * tatonnementBoundL n η =
-        tatonnementDelta n ε η / 2 := by field_simp [hL_pos.ne']
-    linarith
-  have hδ_pos : 0 < tatonnementDelta n ε η := by rw [tatonnementDelta_eq]; positivity
-  have hxz : (-Z z) ⬝ᵥ z = 0 := by
-    rw [← neg_zero, ← satisfiesWalrasLaw_phantomExcessDemand hW' η
-      (pos_of_mem_tatonnementOuterBox hη0 hz_box)]
-    sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply]
-  have hxx : (-Z z) ⬝ᵥ x = -expenditure pStar (Z z) - (x - pStar) ⬝ᵥ Z z := by
-    sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply, Pi.sub_apply]
-  have hdiff_ge := (abs_le.1 habs_le).1
-  rw [hxx, hxz]
-  linarith
-
 private theorem wgsEllipsoidRadius_lt_quarter {n : ℕ} (hn : 0 < n) {ε η : ℝ}
     (hη0 : 0 < η) (hε1 : ε ≤ 1) :
     wgsEllipsoidRadius n ε η < η / (4 * (n : ℝ)) := by
@@ -363,56 +280,28 @@ private theorem wgsEllipsoidRadius_lt_quarter {n : ℕ} (hn : 0 < n) {ε η : �
     div_lt_div_of_pos_left hη0 (by positivity) (by linarith)
   exact (min_le_right _ _ : wgsEllipsoidRadius n ε η ≤ _).trans_lt (h1.trans_lt h2)
 
-/-- Whenever `wgsEllipsoidOracle` emits a cutting vector `a` at `z`,
-`a ⬝ᵥ x < a ⬝ᵥ z` strictly separates the inner ball around `pStar` from `z`. -/
-private theorem wgsEllipsoidOracle_separates_ball [Nonempty G]
-    {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
-    (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
-    {d : I → (G → ℝ) → G → ℝ}
-    (hd : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d i q ∈ E.demandSet q i)
-    {Z' : (G → ℝ) → G → ℝ}
-    (hZ'_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g,
-      Z' q g = (∑ i : I, d i q g) - E.totalSupply g)
-    (hsup : ∀ g, E.totalSupply g = 1)
-    (hH' : IsHomogeneousDegZero Z') (hW' : SatisfiesWalrasLaw Z')
-    (hWGS' : IsWeakGrossSubstitutes Z')
-    {η ε : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
-    {pStar z x a : G → ℝ} (hpStar_box : pStar ∈ tatonnementBox G η)
-    (hpStar_eq : IsWalrasianEquilibrium (phantomExcessDemand Z' η) pStar)
-    (hz_not : ¬ (z ∈ tatonnementOuterBox G η ∧
-      (E.withPhantomTrader η hη0.le).IsWeakApproxEquilibrium (1 + ε) z))
-    (hz : wgsEllipsoidOracle Z' η z = some a)
-    (hx : (x - pStar) ⬝ᵥ (x - pStar) ≤ (wgsEllipsoidRadius (Fintype.card G) ε η) ^ 2) :
-    a ⬝ᵥ x < a ⬝ᵥ z := by
-  set n : ℕ := Fintype.card G
-  set r : ℝ := wgsEllipsoidRadius n ε η
-  have hr_pos : 0 < r := wgsEllipsoidRadius_pos Fintype.card_pos hε0 hη0
-  have hcoord : ∀ g, |x g - pStar g| ≤ r := coord_dist_le_of_dotProduct_le hx hr_pos.le
-  have hr_lt_quarter : r < η / (4 * (n : ℝ)) :=
-    wgsEllipsoidRadius_lt_quarter Fintype.card_pos hη0 hε1
-  dsimp only [wgsEllipsoidOracle] at hz
-  split_ifs at hz with hlow hhigh hZ0
-  · cases hz
-    set g₀ := Classical.choose hlow
-    have hzg₀ := Classical.choose_spec hlow
-    have hd_abs := (abs_le.1 (hcoord g₀)).1
-    have hps := (mem_tatonnementBox.1 hpStar_box g₀).1
-    have hhalf : η / (2 * (n : ℝ)) - η / (4 * (n : ℝ)) = η / (4 * (n : ℝ)) := by ring
-    simp only [neg_dotProduct, dotProduct_single_one]
-    linarith
-  · cases hz
-    set g₀ := Classical.choose hhigh
-    have hzg₀ := Classical.choose_spec hhigh
-    have hd_abs := (abs_le.1 (hcoord g₀)).2
-    have hps := (mem_tatonnementBox.1 hpStar_box g₀).2
-    simp only [dotProduct_single_one]
-    linarith
-  · cases hz
-    have hz_box : z ∈ tatonnementOuterBox G η :=
-      mem_tatonnementOuterBox.2 fun g =>
-        ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩
-    exact wgsEllipsoidOracle_excess_cut_lt hray hu_nn hd hZ'_eq hsup hH' hW' hWGS'
-      hη0 hη1 hε0 hε1 hpStar_box hpStar_eq hz_box (fun h => hz_not ⟨hz_box, h⟩) hx
+omit [DecidableEq G] in
+/-- Separating-hyperplane check for an excess-demand vector `v` using only Walras's law,
+norm bound `v ⬝ᵥ v ≤ L^2`, and expenditure separation `δ ≤ expenditure pStar v`. -/
+private theorem excess_cut_lt {δ r L : ℝ} {pStar z x v : G → ℝ}
+    (hv_sep : δ ≤ expenditure pStar v) (hv_norm : v ⬝ᵥ v ≤ L ^ 2) (hv_wal : expenditure z v = 0)
+    (hr : 0 < r) (hL : 0 < L) (hrL : r * L ≤ δ / 2) (hδ : 0 < δ)
+    (hx : (x - pStar) ⬝ᵥ (x - pStar) ≤ r ^ 2) :
+    (-v) ⬝ᵥ x < (-v) ⬝ᵥ z := by
+  have hprod : ((x - pStar) ⬝ᵥ v) ^ 2 ≤ (r * L) ^ 2 := by
+    calc ((x - pStar) ⬝ᵥ v) ^ 2 ≤ ((x - pStar) ⬝ᵥ (x - pStar)) * (v ⬝ᵥ v) :=
+          sq_dotProduct_le (x - pStar) v
+      _ ≤ r ^ 2 * L ^ 2 :=
+          mul_le_mul hx hv_norm (sum_nonneg fun _ _ => mul_self_nonneg _) (sq_nonneg r)
+      _ = (r * L) ^ 2 := by ring
+  have habs : |(x - pStar) ⬝ᵥ v| ≤ r * L := by
+    nlinarith [sq_abs ((x - pStar) ⬝ᵥ v), abs_nonneg ((x - pStar) ⬝ᵥ v), mul_pos hr hL]
+  have hxz : (-v) ⬝ᵥ z = 0 := by
+    rw [← neg_zero, ← hv_wal]
+    sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply]
+  have hxx : (-v) ⬝ᵥ x = -expenditure pStar v - (x - pStar) ⬝ᵥ v := by
+    sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply, Pi.sub_apply]
+  linarith [(abs_le.1 habs).1]
 
 /-- **Ellipsoid method on the regularized WGS market `M̂`** ([CodenottiVaradarajan2007],
 Section 6.7, p. 156): for a unit-supply WGS exchange economy `E` with continuous Marshallian
@@ -460,31 +349,71 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
   let Target : Set (G → ℝ) :=
     {p : G → ℝ | p ∈ tatonnementOuterBox G η ∧
       (E.withPhantomTrader η hη0.le).IsWeakApproxEquilibrium (1 + ε) p}
+  have hBall_outer : ∀ {x : G → ℝ}, x ∈ Ball → x ∈ tatonnementOuterBox G η := fun hx =>
+    mem_tatonnementOuterBox.2 fun g => by
+      have hd_abs := abs_le.1 (coord_dist_le_of_dotProduct_le hx hr_pos.le g)
+      have hps := mem_tatonnementBox.1 hpStar_box g
+      have hr_lt := wgsEllipsoidRadius_lt_quarter hn_pos hη0 hε1
+      have hhalf : η / (2 * (n : ℝ)) - η / (4 * (n : ℝ)) = η / (4 * (n : ℝ)) := by ring
+      exact ⟨by linarith, by linarith⟩
   have hBall_in_R : Ball ⊆ {x : G → ℝ | (x - c₀) ⬝ᵥ (x - c₀) ≤ R ^ 2} := by
     intro x hx
+    have hbox := mem_tatonnementOuterBox.1 (hBall_outer hx)
     rw [Set.mem_ofPred_eq, dotProduct, Real.sq_sqrt hnr_pos.le]
     refine (sum_le_sum (g := fun _ => (1 : ℝ)) fun g _ => ?_).trans_eq (by simp [n])
-    have hd_abs := abs_le.1 (coord_dist_le_of_dotProduct_le hx hr_pos.le g)
-    have hps := mem_tatonnementBox.1 hpStar_box g
+    have ⟨hlo, hhi⟩ := hbox g
     have h1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn_pos
     have hq : η / (4 * (n : ℝ)) ≤ 1 / 4 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num)]; linarith
-    have hhalf_eq : η / (2 * (n : ℝ)) - η / (4 * (n : ℝ)) = η / (4 * (n : ℝ)) := by ring
-    have hr_lt : r < η / (4 * (n : ℝ)) := wgsEllipsoidRadius_lt_quarter hn_pos hη0 hε1
+      rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+      linarith
     simp only [Pi.sub_apply, c₀]
     nlinarith [div_nonneg hη0.le (by positivity : (0 : ℝ) ≤ 4 * n)]
   refine Ellipsoid.exists_center_mem_of_inner_ball_subset (Target := Target) (Inner := Ball)
     (sep := wgsEllipsoidOracle Z' η) (fun {z} hz => ?_) (fun {z a} hz_not hz x hx => ?_)
     hr_pos hR_pos Subset.rfl hBall_in_R hN
-  · obtain ⟨hz_box, hZ0⟩ := (wgsEllipsoidOracle_eq_none_iff Z' η z).1 hz
+  · dsimp only [wgsEllipsoidOracle] at hz
+    split_ifs at hz with hlow hhigh hZ0
+    have hz_box : z ∈ tatonnementOuterBox G η := mem_tatonnementOuterBox.2 fun g =>
+      ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩
     refine ⟨hz_box, ?_⟩
     by_contra hnot
     have hsep := expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
       hη0 hε0 hε1 hpStar_box hpStar_eq hz_box hnot
     rw [hZ0, expenditure_zero_right] at hsep
     linarith [show 0 < tatonnementDelta n ε η by rw [tatonnementDelta_eq]; positivity]
-  · exact wgsEllipsoidOracle_separates_ball hray hu_nn hd hZ'_eq hsup hH' hW' hWGS'
-      hη0 hη1 hε0 hε1 hpStar_box hpStar_eq hz_not hz hx
+  · dsimp only [wgsEllipsoidOracle] at hz
+    split_ifs at hz with hlow hhigh hZ0
+    · cases hz
+      have hzg₀ := Classical.choose_spec hlow
+      have hxg₀ := (mem_tatonnementOuterBox.1 (hBall_outer hx) (Classical.choose hlow)).1
+      simp only [neg_dotProduct, single_one_dotProduct]
+      linarith
+    · cases hz
+      have hzg₀ := Classical.choose_spec hhigh
+      have hxg₀ := (mem_tatonnementOuterBox.1 (hBall_outer hx) (Classical.choose hhigh)).2
+      simp only [single_one_dotProduct]
+      linarith
+    · cases hz
+      have hz_box : z ∈ tatonnementOuterBox G η := mem_tatonnementOuterBox.2 fun g =>
+        ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩
+      set δ : ℝ := tatonnementDelta n ε η
+      set L : ℝ := tatonnementBoundL n η
+      have hδ_pos : 0 < δ := by
+        rw [show δ = tatonnementDelta n ε η from rfl, tatonnementDelta_eq]
+        positivity
+      have hL_pos : 0 < L := by
+        rw [show L = tatonnementBoundL n η from rfl, tatonnementBoundL_eq]
+        positivity
+      have hrL : r * L ≤ δ / 2 := by
+        calc r * L ≤ (δ / (2 * L)) * L := mul_le_mul_of_nonneg_right (min_le_left _ _) hL_pos.le
+          _ = δ / 2 := by field_simp [hL_pos.ne']
+      have hsep := expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
+        hη0 hε0 hε1 hpStar_box hpStar_eq hz_box fun h => hz_not ⟨hz_box, h⟩
+      have hZdot : phantomExcessDemand Z' η z ⬝ᵥ phantomExcessDemand Z' η z ≤ L ^ 2 := by
+        simpa only [dotProduct, sq] using sum_sq_phantomExcessDemand_le hη0 hη1 hW' hX_nn hz_box
+      exact excess_cut_lt hsep hZdot
+        (satisfiesWalrasLaw_phantomExcessDemand hW' η (pos_of_mem_tatonnementOuterBox hη0 hz_box))
+        hr_pos hL_pos hrL hδ_pos hx
 
 /-- **End-to-end `O(|G|^2 log(|G| / ε))` ellipsoid computation of weak `(1 + ε)`-approximate
 equilibria for WGS exchange markets** ([CodenottiVaradarajan2007], Section 6.7, p. 156):
