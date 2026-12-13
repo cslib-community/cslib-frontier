@@ -227,7 +227,7 @@ private theorem visit_exec {A : Arrays} {w : ℕ} (space : Space A n (Fintype.ca
   obtain ⟨c, rc, ⟨hm, hv⟩, external⟩ := ExecWithin.rename_post (Fin.castAdd_injective 7 10)
     (NativeFreeLabel.visit_exec (OrderIso.refl (Fin (d + 1))) (fun _ => 0)
       (colorForbidden G) (colorForbidden_card G) v (b.comap bank) address room
-      (room.of_le (by omega)) source)
+      (by fits) source)
   change c.mem = b.mem at hm
   change c.regs color = (greedyColor G v).val at hv
   have restored (i : Fin 17) : (∀ j, bank j ≠ i) ∧ i ≠ addr ∧ i ≠ word ∧ i ≠ row →
