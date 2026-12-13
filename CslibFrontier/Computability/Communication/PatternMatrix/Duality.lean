@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -51,7 +52,7 @@ public section
 namespace Cslib.Communication
 
 open Finset Matrix BitString Probability
-open scoped BigOperators Pointwise
+open scoped BigOperators
 
 /-! ### Generalized discrepancy method -/
 
@@ -226,70 +227,29 @@ strictly greater than `ε` (hence `IsDualPoly d ε f ψ`). -/
 theorem exists_isDualPoly_of_not_isApproxByDegree {n d : ℕ} {ε : ℝ} {f : (Fin n → Bool) → Bool}
     (hε : 0 ≤ ε) (hnot : ¬ IsApproxByDegree d ε f) :
     ∃ ψ : (Fin n → Bool) → ℝ, IsDualPoly d ε f ψ ∧ ε < ∑ z, ψ z * signVal (f z) := by
-  classical
-  let E := (Fin n → Bool) → ℝ
-  let V : Set E := (lowDegree ℝ (Fin n) d : Set E)
-  let B : Set E := Set.pi Set.univ fun _ : Fin n → Bool => Set.Icc (-ε) ε
-  have hK_conv : Convex ℝ (V + B) :=
-    (lowDegree ℝ (Fin n) d).convex.add (convex_pi fun _ _ => convex_Icc (-ε) ε)
-  have hK_closed : IsClosed (V + B) :=
-    (Submodule.isClosed_of_finiteDimensional (lowDegree ℝ (Fin n) d)).add_right_of_isCompact
-      (isCompact_univ_pi fun _ => isCompact_Icc)
-  have hF_notMem : (fun z => signVal (f z)) ∉ V + B := by
-    rintro ⟨p, hpV, e, heB, hpe⟩
-    refine hnot ⟨p, hpV, fun z => ?_⟩
-    have hz := heB z (Set.mem_univ z)
-    have hpz : p z + e z = signVal (f z) := congrFun hpe z
-    exact abs_le.mpr ⟨by linarith [hz.1], by linarith [hz.2]⟩
-  obtain ⟨L, u, hL_lt, hu_lt⟩ := geometric_hahn_banach_closed_point hK_conv hK_closed hF_notMem
-  let w : E := fun z => L (Pi.single z 1)
-  have hLeval (g : E) : L g = ∑ z : Fin n → Bool, w z * g z := by
-    have hg : g = ∑ z : Fin n → Bool, g z • Pi.single z (1 : ℝ) := by
-      funext x
-      simp [Finset.sum_apply, Pi.single_apply]
-    conv_lhs => rw [hg]
-    simp [w, map_sum, map_smul, smul_eq_mul, mul_comm]
-  have h0B : (0 : E) ∈ B := fun _ _ => Set.mem_Icc.mpr ⟨neg_nonpos.mpr hε, hε⟩
-  let e : E := fun z => if 0 ≤ w z then ε else -ε
-  have heB : e ∈ B := fun z _ => by dsimp only [e]; split_ifs <;> exact ⟨by linarith, by linarith⟩
-  have hLe : L e = ε * ∑ z, |w z| := by
-    rw [hLeval e, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    dsimp only [e]
-    split_ifs with hz <;> [rw [abs_of_nonneg hz]; rw [abs_of_neg (not_le.mp hz)]] <;> ring
-  have hcorr_w : ε * ∑ z, |w z| < ∑ z, w z * signVal (f z) := by
-    have h1 := hL_lt e ⟨0, Submodule.zero_mem _, e, heB, zero_add e⟩
-    rw [hLe] at h1
-    rw [hLeval (fun z => signVal (f z))] at hu_lt
-    exact h1.trans hu_lt
-  have hnorm_pos : 0 < ∑ z, |w z| := by
-    have hsum_pos : 0 < ∑ z, w z * signVal (f z) := by
-      simpa [← hLeval] using (by simpa using hL_lt 0 ⟨0, Submodule.zero_mem _, 0, h0B, add_zero 0⟩ :
-        0 < u).trans hu_lt
-    by_contra hle
-    push Not at hle
-    have h0 : ∀ z, w z = 0 := fun z => abs_eq_zero.mp ((Finset.sum_eq_zero_iff_of_nonneg
-      fun _ _ => abs_nonneg _).mp (le_antisymm hle (Finset.sum_nonneg fun _ _ => abs_nonneg _))
-      z (mem_univ z))
-    simp [h0] at hsum_pos
-  set Z := ∑ z, |w z|
-  let ψ : E := fun z => w z / Z
-  have hψ_mul (g : E) : ∑ z, ψ z * g z = (∑ z, w z * g z) / Z := by
-    simp_rw [ψ, div_mul_eq_mul_div, ← Finset.sum_div]
-  have hψ_orth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0 := fun S hS => by
-    have hvan : L (chi ℝ S) = 0 := by
-      by_contra hne
-      have hlt := hL_lt (((|u| + 1) / L (chi ℝ S)) • chi ℝ S)
-        ⟨_, Submodule.smul_mem _ _ (lowDegree_mono hS (chi_mem_lowDegree S)), 0, h0B, add_zero _⟩
-      rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hne] at hlt
-      linarith [le_abs_self u]
-    rw [fourierCoeff, Fintype.expect_eq_sum_div_card, hψ_mul, ← hLeval, hvan, zero_div, zero_div]
-  have hψ_corr : ε < ∑ z, ψ z * signVal (f z) := by
-    rw [hψ_mul, lt_div_iff₀ hnorm_pos]
-    exact hcorr_w
-  refine ⟨ψ, ⟨hψ_orth, ?_, hψ_corr.le⟩, hψ_corr⟩
-  simp_rw [ψ, abs_div, abs_of_pos hnorm_pos, ← Finset.sum_div]
-  exact div_self hnorm_pos.ne'
+  have hnot_bit : ¬ ∃ q ∈ lowDegree ℝ (Fin n) d, ∀ z, |q z - bitVal ℝ (f z)| ≤ ε / 2 := by
+    rintro ⟨q, hq, hq_err⟩
+    refine hnot ⟨1 - (2 : ℝ) • q,
+      one_sub_mem_lowDegree (Submodule.smul_mem _ (2 : ℝ) hq), fun z => ?_⟩
+    rw [Pi.sub_apply, Pi.one_apply, Pi.smul_apply, smul_eq_mul, signVal_eq_one_sub_two_mul_bitVal]
+    have hqz := hq_err z
+    rw [show 1 - 2 * bitVal ℝ (f z) - (1 - 2 * q z) = 2 * (q z - bitVal ℝ (f z)) by ring,
+      abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+    linarith
+  obtain ⟨w, hw⟩ := Cslib.BooleanAnalysis.exists_hasApproxDual_of_not_exists_approx
+    (by linarith : 0 ≤ ε / 2) hnot_bit
+  obtain ⟨ψ, hψ, hl1⟩ := hw.exists_norm_one
+  have hdeg := hψ.pureHighDegree.neg
+  have hcorr : ε < ∑ z, (-ψ z) * signVal (f z) := by
+    have hs := hψ.pureHighDegree.sum_signVal_mul_eq_neg_two_mul_bitVal (f := f)
+    have hgt := hψ.corr_gt
+    rw [hl1, mul_one] at hgt
+    have h1 : (∑ z, (-ψ z) * signVal (f z)) = 2 * ∑ z, bitVal ℝ (f z) * ψ z := by
+      simp_rw [neg_mul, Finset.sum_neg_distrib, mul_comm (ψ _)]
+      linarith
+    linarith
+  refine ⟨fun z => -ψ z, ⟨Cslib.BooleanAnalysis.hasPureHighDegree_iff.1 hdeg, ?_, hcorr.le⟩, hcorr⟩
+  simpa only [abs_neg] using hl1
 
 
 end Cslib.Communication

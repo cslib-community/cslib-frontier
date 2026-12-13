@@ -370,65 +370,50 @@ theorem abs_sum_mul_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n →
         (mem_univ S)
     have hsq := pow_le_pow_left₀ (by positivity) hle 2
     rwa [div_pow, sq_abs, Real.sq_sqrt (by positivity)] at hsq
-  have hcol := sum_sq_patternMatrix_mul_le hk φ p hB
-  have hcs := Real.sum_mul_le_sqrt_mul_sqrt
-    (Finset.univ : Finset ((Fin n → Fin k) × (Fin n → Bool)))
-    (fun y => |∑ x, patternMatrix n k φ x y * p x|) (fun y => |q y|)
+  have hsqrt := Real.sqrt_le_sqrt (sum_sq_patternMatrix_mul_le hk φ p hB)
+  rw [Real.sqrt_mul (by positivity), Real.sqrt_mul (by positivity),
+    Real.sqrt_sq (patternSpectralMax_nonneg n k φ)] at hsqrt
+  have hcs := Matrix.abs_sum_mul_le_sqrt_mul_sqrt (patternMatrix n k φ)ᵀ q p
   have hrew : ∑ x, ∑ y, p x * patternMatrix n k φ x y * q y =
-      ∑ y, (∑ x, patternMatrix n k φ x y * p x) * q y := by
-    sum_ring
-  have hstep1 : |∑ x, ∑ y, p x * patternMatrix n k φ x y * q y| ≤
-      √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) * √(∑ y, q y ^ 2) := by
-    rw [hrew]
-    calc |∑ y, (∑ x, patternMatrix n k φ x y * p x) * q y|
-        ≤ ∑ y, |(∑ x, patternMatrix n k φ x y * p x) * q y| := Finset.abs_sum_le_sum_abs _ _
-      _ = ∑ y, |∑ x, patternMatrix n k φ x y * p x| * |q y| :=
-          Finset.sum_congr rfl fun y _ => abs_mul _ _
-      _ ≤ √(∑ y, |∑ x, patternMatrix n k φ x y * p x| ^ 2) * √(∑ y, |q y| ^ 2) := hcs
-      _ = √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) * √(∑ y, q y ^ 2) := by
-          simp only [sq_abs]
-  have hstep2 : √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) ≤
-      (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k φ) *
-        √(∑ x, p x ^ 2) := by
-    have hsqrt := Real.sqrt_le_sqrt hcol
-    rw [Real.sqrt_mul (by positivity), Real.sqrt_mul (by positivity),
-      Real.sqrt_sq (patternSpectralMax_nonneg n k φ)] at hsqrt
-    exact hsqrt
-  exact hstep1.trans (mul_le_mul_of_nonneg_right hstep2 (Real.sqrt_nonneg _))
+      ∑ y, ∑ x, q y * (patternMatrix n k φ)ᵀ y x * p x := by
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun x _ => ?_
+    simp only [Matrix.transpose_apply]
+    ring
+  rw [hrew]
+  refine hcs.trans ?_
+  calc √(∑ y, q y ^ 2) * √(∑ y, ((patternMatrix n k φ)ᵀ *ᵥ p) y ^ 2)
+      = √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) * √(∑ y, q y ^ 2) := by
+          rw [mul_comm]; rfl
+    _ ≤ _ := mul_le_mul_of_nonneg_right hsqrt (Real.sqrt_nonneg _)
 
 private theorem l2_opNorm_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ) :
     ‖patternMatrix n k φ‖ ≤
       √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k φ := by
   classical
-  set M := patternMatrix n k φ
   set lam := √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k φ
   have hlam_nn : 0 ≤ lam := mul_nonneg (Real.sqrt_nonneg _) (patternSpectralMax_nonneg n k φ)
   rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ hlam_nn fun v => ?_
-  have hv_norm : ‖v‖ = √(∑ y, v.ofLp y ^ 2) := by
-    simp [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs]
-  have hMv_norm :
-      ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap M) v‖ =
-        √(∑ x, (M *ᵥ v.ofLp) x ^ 2) := by
-    change ‖WithLp.toLp 2 (M *ᵥ v.ofLp)‖ = _
-    simp [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs]
-  rw [hv_norm, hMv_norm]
-  set s := √(∑ x, (M *ᵥ v.ofLp) x ^ 2)
-  have hbil := abs_sum_mul_patternMatrix_le hk φ (M *ᵥ v.ofLp) v.ofLp
-  change |∑ x, ∑ y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y| ≤
-    lam * s * √(∑ y, v.ofLp y ^ 2) at hbil
-  have heq : ∑ x, ∑ y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y = ∑ x, (M *ᵥ v.ofLp) x ^ 2 := by
-    sum_ring [mulVec, dotProduct]
-  rw [heq, abs_of_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _)] at hbil
-  rcases (Real.sqrt_nonneg (∑ x, (M *ᵥ v.ofLp) x ^ 2)).eq_or_lt with h0 | hpos
-  · change 0 = s at h0
-    rw [← h0]
-    positivity
-  · refine le_of_mul_le_mul_left ?_ hpos
-    calc s * s = ∑ x, (M *ᵥ v.ofLp) x ^ 2 :=
-          Real.mul_self_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)
-      _ ≤ lam * s * √(∑ y, v.ofLp y ^ 2) := hbil
-      _ = s * (lam * √(∑ y, v.ofLp y ^ 2)) := by ring
+  refine ContinuousLinearMap.opNorm_le_of_re_inner_le hlam_nn fun v u hv hu => ?_
+  rw [RCLike.re_to_real]
+  have hinner :
+      inner ℝ ((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap
+        (patternMatrix n k φ) v) u =
+        ∑ x, ∑ y, u.ofLp x * patternMatrix n k φ x y * v.ofLp y := by
+    change inner ℝ (WithLp.toLp 2 (patternMatrix n k φ *ᵥ v.ofLp)) (WithLp.toLp 2 u.ofLp) = _
+    simp only [EuclideanSpace.inner_toLp_toLp, star_trivial, dotProduct, mulVec, mul_sum, mul_assoc]
+  rw [hinner]
+  have hu' : √(∑ x, u.ofLp x ^ 2) ≤ 1 :=
+    Real.sqrt_le_one.mpr ((EuclideanSpace.norm_le_one_iff_sum_sq_le_one u).1 hu.le)
+  have hv' : √(∑ y, v.ofLp y ^ 2) ≤ 1 :=
+    Real.sqrt_le_one.mpr ((EuclideanSpace.norm_le_one_iff_sum_sq_le_one v).1 hv.le)
+  calc ∑ x, ∑ y, u.ofLp x * patternMatrix n k φ x y * v.ofLp y
+      ≤ |∑ x, ∑ y, u.ofLp x * patternMatrix n k φ x y * v.ofLp y| := le_abs_self _
+    _ ≤ lam * √(∑ x, u.ofLp x ^ 2) * √(∑ y, v.ofLp y ^ 2) :=
+        abs_sum_mul_patternMatrix_le hk φ u.ofLp v.ofLp
+    _ ≤ lam * 1 * 1 := mul_le_mul (mul_le_mul_of_nonneg_left hu' hlam_nn) hv' (Real.sqrt_nonneg _)
+        (mul_nonneg hlam_nn zero_le_one)
+    _ = lam := by ring
 
 private theorem patternMatrix_chi_norm_sq {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n)) (V₀ : Fin n → Fin k) :
