@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Market.Core
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -192,9 +192,7 @@ theorem sum_income (p : G → ℝ) (y : J → G → ℝ) :
       expenditure p (totalProduction y) := by
     calc
       ∑ i : I, ∑ j : J, E.share i j * expenditure p (y j)
-        = ∑ j : J, (∑ i : I, E.share i j) * expenditure p (y j) := by
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul _ _ _).symm
+        = ∑ j : J, (∑ i : I, E.share i j) * expenditure p (y j) := by sum_ring
       _ = ∑ j : J, expenditure p (y j) := by simp only [E.share_sum, one_mul]
       _ = expenditure p (totalProduction y) := (expenditure_sum p Finset.univ y).symm
   calc
@@ -384,11 +382,7 @@ private theorem sum_expenditure_le_sum_income_of_supplySet {E : ProductionEconom
         gcongr with j _
         · exact Finset.sum_nonneg fun i _ => E.share_nonneg i j
         · exact (hsup j).2 (y' j) (hy'_mem j)
-    _ = ∑ i ∈ S, E.income p yj i := by
-        simp only [income_eq, Finset.sum_add_distrib]
-        congr 1
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun j _ => Finset.sum_mul S (fun i => E.share i j) _
+    _ = ∑ i ∈ S, E.income p yj i := by sum_ring [income_eq]
 
 private theorem sum_expenditure_le_sum_income_univ {E : ProductionEconomy I J G}
     {p : G → ℝ} {x' : I → G → ℝ} {y y' : J → G → ℝ}

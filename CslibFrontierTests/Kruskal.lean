@@ -63,11 +63,18 @@ example :
     inputFits_encode [⟨0, 0, 5⟩] (by decide)
       (by intro e he; rw [List.mem_singleton] at he; subst he; decide)⟩
 
-#guard (evalKruskal 8 ([] : List (WeightedEdge 0 ℕ))) == some ([], 34)
+#guard (evalKruskal 8 ([] : List (WeightedEdge 0 ℕ))) == some ([], 38)
 #guard
   match evalKruskal 8 ([⟨0, 0, 5⟩] : List (WeightedEdge 1 ℕ)) with
   | some (out, steps) =>
-    out == [] && steps ≤ 52 * 1 * Nat.clog 2 1 + 16 * 1 * Nat.log 2 1 + 69 + 7 + 34
+    out == [] &&
+      steps ≤ 52 * 1 * Nat.clog 2 1 + 75 * 1 * Nat.inverseAckermannTwo 1 1 + 90 + 5 + 38
+  | none => false
+#guard
+  match evalKruskal 8 ([⟨0, 1, 5⟩] : List (WeightedEdge 4 ℕ)) with
+  | some (out, steps) =>
+    out == [0, 1, 5] &&
+      steps ≤ 52 * 1 * Nat.clog 2 1 + 75 * 1 * Nat.inverseAckermannTwo 1 4 + 90 + 5 * 4 + 38
   | none => false
 
 /-! ### 2. Disconnected multigraph with negative & duplicate weights (`Fin 6`) -/
@@ -131,7 +138,7 @@ def disconnectedMultiNat : List (WeightedEdge 6 ℕ) :=
   | some (out, steps) =>
     out == encodeEdges (kruskalEdges disconnectedMultiNat) &&
       out == [1, 2, 6, 3, 4, 9, 0, 2, 12] &&
-      steps ≤ 52 * 7 * Nat.clog 2 7 + 16 * 7 * Nat.log 2 6 + 69 * 7 + 7 * 6 + 34
+      steps ≤ 52 * 7 * Nat.clog 2 7 + 75 * 7 * Nat.inverseAckermannTwo 7 6 + 90 * 7 + 5 * 6 + 38
   | none => false
 
 /-- Alternate minimum spanning forest choosing `(0, 1, 2)` instead of the tied edge `(0, 2, 2)`. -/
@@ -195,7 +202,7 @@ def diamondEdges : List (WeightedEdge 4 ℕ) :=
   match evalKruskal 8 diamondEdges with
   | some (out, steps) =>
     out == [0, 1, 1, 2, 3, 2, 0, 2, 3] &&
-      steps ≤ 52 * 5 * Nat.clog 2 5 + 16 * 5 * Nat.log 2 4 + 69 * 5 + 7 * 4 + 34
+      steps ≤ 52 * 5 * Nat.clog 2 5 + 75 * 5 * Nat.inverseAckermannTwo 5 4 + 90 * 5 + 5 * 4 + 38
   | none => false
 
 example :
@@ -207,7 +214,8 @@ example :
         ExecutesList 8 kruskalProgram (.init (encode diamondEdges))
           [0, 1, 1, 2, 3, 2, 0, 2, 3] steps ∧
         steps ≤ 52 * diamondEdges.length * Nat.clog 2 diamondEdges.length +
-          16 * diamondEdges.length * Nat.log 2 4 + 69 * diamondEdges.length + 7 * 4 + 34 := by
+          75 * diamondEdges.length * Nat.inverseAckermannTwo diamondEdges.length 4 +
+          90 * diamondEdges.length + 5 * 4 + 38 := by
   have hconn : (edgePartition diamondEdges).numComponents = 1 := by decide
   have hnodup : (diamondEdges.map WeightedEdge.weight).Nodup := by decide
   have hsort : sortEdges diamondEdges =
@@ -257,7 +265,7 @@ theorem k4Weight_injOn : Set.InjOn k4Weight k4Graph.edgeSet := by
   match evalKruskal 8 (graphEdges k4Graph k4Weight) with
   | some (out, steps) =>
     out == [0, 1, 3, 0, 2, 5, 0, 3, 9] &&
-      steps ≤ 52 * 6 * Nat.clog 2 6 + 16 * 6 * Nat.log 2 4 + 69 * 6 + 7 * 4 + 34
+      steps ≤ 52 * 6 * Nat.clog 2 6 + 75 * 6 * Nat.inverseAckermannTwo 6 4 + 90 * 6 + 5 * 4 + 38
   | none => false
 
 -- On `K₄`, Kruskal selects the star `{0, 1}` (weight 3), `{0, 2}` (weight 5), `{0, 3}` (weight 9)
@@ -284,7 +292,8 @@ example :
       ∃ steps : ℕ,
         ExecutesList 8 kruskalProgram (.init (encode (graphEdges k4Graph k4Weight)))
           [0, 1, 3, 0, 2, 5, 0, 3, 9] steps ∧
-        steps ≤ 52 * 6 * Nat.clog 2 6 + 16 * 6 * Nat.log 2 4 + 69 * 6 + 7 * 4 + 34 := by
+        steps ≤ 52 * 6 * Nat.clog 2 6 + 75 * 6 * Nat.inverseAckermannTwo 6 4 +
+          90 * 6 + 5 * 4 + 38 := by
   have hconn : k4Graph.Connected := by
     rw [k4Graph_eq_top]
     exact SimpleGraph.connected_top

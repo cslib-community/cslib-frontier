@@ -7,25 +7,26 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Randomized prefix-free precomposition for word PRFs
@@ -35,7 +36,8 @@ program's query budget. An independent encoding key therefore makes a pair of ca
 prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the ideal-game
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
 The asymptotic word-model composition theorem applies this bound and two certified prefix-free
-reductions. The comparison with the textbook domains and the CMAC instance are tracked in #5801.
+reductions. `randomizedBlockPrecomposition_indistinguishable` specializes it to encodings into
+nonempty bounded lists of bit blocks, as used in the independent-key CMAC construction.
 
 ## Main definitions
 
@@ -45,8 +47,12 @@ reductions. The comparison with the textbook domains and the CMAC instance are t
 
 * `toOuterMeasure_prefixCompatible_cachedIdealQueries_le`: bound the probability of an encoding
   conflict among the valid messages cached by an ideal PRF.
+* `exists_prefixFreeReductions_randomizedPrecomposition`: the concrete advantage bound with
+  certified prefix-free reductions.
 * `randomizedPrecomposition_indistinguishable`: asymptotic PRF security for randomized
   precomposition in the strict oracle-PPT word model.
+* `randomizedBlockPrecomposition_indistinguishable`: the specialization for encoders whose
+  outputs are nonempty bounded lists of bit blocks at levels admitting source queries.
 -/
 
 public section
@@ -69,11 +75,10 @@ private theorem prefixConflict_eq_true (a b : List Bool) :
 
 private theorem computableInPolyTime_prefixConflict :
     ComputableInPolyTime prefixConflict (encProd encBits encBits) encBool := by
-  unfold prefixConflict
-  fun_prop
+  polytime [prefixConflict]
 
 private noncomputable def guardedOracleReply (encode : List Bool → List Bool) (outLen : ℕ)
-    (cache : ReplyCache) (msg : List Bool) : WordOracleComp Unit (List Bool) :=
+    (cache : ReplyCache) (msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if cache.any (fun prior => prefixConflict (encode msg, encode prior.1)) then
     ProbOracleComp.sample (BitString.sampleList outLen)
   else
@@ -84,7 +89,7 @@ encodings, and otherwise return a private uniform reply. Cache the reply by the 
 so a repeated message performs neither a sample nor an external call. -/
 private noncomputable def guardedOracleStep (valid : List Bool → Bool)
     (encode : List Bool → List Bool) (outLen : ℕ) (query : List Bool) (cache : ReplyCache) :
-    WordOracleComp Unit (List Bool × ReplyCache) :=
+    FunctionOracleComp Unit (List Bool × ReplyCache) :=
   if valid query then
     memoize (guardedOracleReply encode outLen cache) query cache
   else pure ([], cache)
@@ -103,20 +108,15 @@ private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : Lis
   split at hresult
   · rw [memoize] at hresult
     split at hresult
-    · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
-      subst result
+    · supp_cases hresult [wordQueryRunDist_pure]
       simp
     · simp only [guardedOracleReply] at hresult
       split at hresult
-      · simp only [wordQueryRunDist_sample_bind, wordQueryRunDist_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-        obtain ⟨reply, _, rfl⟩ := hresult
+      · supp_cases hresult [wordQueryRunDist_sample_bind, wordQueryRunDist_pure]
         exact ⟨List.subset_cons_self _ _, by simp⟩
       · rename_i hconflict
-        simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
-          wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map,
-          PMF.mem_support_pure_iff] at hresult
-        subst result
+        supp_cases hresult [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
+          wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map]
         refine ⟨List.subset_cons_self _ _, List.pairwise_singleton _ _, ?_⟩
         intro word hword
         rw [List.mem_singleton] at hword
@@ -125,19 +125,18 @@ private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : Lis
         intro entry hentry hprefix
         exact hconflict (List.any_eq_true.mpr ⟨entry, hentry, (prefixConflict_eq_true _ _).mpr
           ((prefixCompatible_comm _ _).mp hprefix)⟩)
-  · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
+  · supp_cases hresult [wordQueryRunDist_pure]
     simp
 
 /-- Sequential execution appends the two chronological external query logs. -/
 private theorem wordQueryRunDist_bind {α β : Type} (oracle : List Bool → List Bool)
-    (first : WordOracleComp Unit α) (next : α → WordOracleComp Unit β) :
+    (first : FunctionOracleComp Unit α) (next : α → FunctionOracleComp Unit β) :
     wordQueryRunDist oracle (first >>= next) =
       (wordQueryRunDist oracle first).bind fun (a, earlier) =>
         (wordQueryRunDist oracle (next a)).map fun (b, later) => (b, earlier ++ later) := by
   induction first with
   | pure a =>
-    change wordQueryRunDist oracle ((pure a : WordOracleComp Unit α) >>= next) = _
+    change wordQueryRunDist oracle ((pure a : FunctionOracleComp Unit α) >>= next) = _
     rw [pure_bind]
     change _ = (PMF.pure (a, [])).bind _
     rw [PMF.pure_bind]
@@ -158,8 +157,8 @@ private theorem wordQueryRunDist_bind {α β : Type} (oracle : List Bool → Lis
         List.cons_append]
 
 private noncomputable def guardedOracleRun {α : Type} (valid : List Bool → Bool)
-    (encode : List Bool → List Bool) (outLen : ℕ) (program : WordOracleComp Unit α) :
-    StateT ReplyCache (WordOracleComp Unit) α :=
+    (encode : List Bool → List Bool) (outLen : ℕ) (program : FunctionOracleComp Unit α) :
+    StateT ReplyCache (FunctionOracleComp Unit) α :=
   OracleComp.interpret (OracleComp.sumHandler
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
     (fun request => guardedOracleStep valid encode outLen request.2)) program
@@ -168,7 +167,7 @@ private noncomputable def guardedOracleRun {α : Type} (valid : List Bool → Bo
 encodings of messages already in the initial cache. -/
 private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
     (encode : List Bool → List Bool) (outLen : ℕ) (oracle : List Bool → List Bool)
-    (program : WordOracleComp Unit α) (cache : ReplyCache)
+    (program : FunctionOracleComp Unit α) (cache : ReplyCache)
     {result : (α × ReplyCache) × List (List Bool)}
     (hresult : result ∈ (wordQueryRunDist oracle
       ((guardedOracleRun valid encode outLen program).run cache)).support) :
@@ -177,8 +176,7 @@ private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
   induction program generalizing cache result with
   | pure a =>
     change result ∈ (wordQueryRunDist oracle (pure (a, cache))).support at hresult
-    simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
+    supp_cases hresult [wordQueryRunDist_pure]
     simp
   | liftBind op cont ih =>
     cases op with
@@ -186,17 +184,15 @@ private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
       change result ∈ (wordQueryRunDist oracle (do
         let (coin, state) ← (StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run cache
         (guardedOracleRun valid encode outLen (cont coin)).run state)).support at hresult
-      simp only [StateT.run_lift, bind_assoc, pure_bind, wordQueryRunDist_sample_bind,
-        PMF.mem_support_bind_iff] at hresult
-      obtain ⟨coin, _, hrest⟩ := hresult
+      supp_cases hresult [StateT.run_lift, bind_assoc, pure_bind, wordQueryRunDist_sample_bind] with
+        ⟨coin, hrest⟩
       exact ih coin cache hrest
     | inr request =>
       change result ∈ (wordQueryRunDist oracle (do
         let (reply, state) ← guardedOracleStep valid encode outLen request.2 cache
         (guardedOracleRun valid encode outLen (cont reply)).run state)).support at hresult
-      simp only [wordQueryRunDist_bind, PMF.mem_support_bind_iff,
-        PMF.mem_support_map_iff] at hresult
-      obtain ⟨⟨⟨reply, middle⟩, earlier⟩, hfirst, ⟨later, hrest, rfl⟩⟩ := hresult
+      supp_cases hresult [wordQueryRunDist_bind] with
+        ⟨⟨⟨reply, middle⟩, earlier⟩, hfirst, ⟨later, hrest, rfl⟩⟩
       obtain ⟨hsub, hearlier, hentries⟩ :=
         guardedOracleStep_log valid encode outLen request.2 cache oracle hfirst
       obtain ⟨hlater, hnew⟩ := ih reply middle hrest
@@ -212,14 +208,12 @@ private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
 /-- Starting with an empty cache, the guarded reduction is admissible for the prefix-free game. -/
 private theorem isPrefixFreeOn_guardedOracleRun {α β : Type} (valid targetValid : List Bool → Bool)
     (encode : List Bool → List Bool) (outLen targetOutLen : ℕ)
-    (program : WordOracleComp Unit α) (finish : α × ReplyCache → β) :
+    (program : FunctionOracleComp Unit α) (finish : α × ReplyCache → β) :
     IsPrefixFreeOn targetValid targetOutLen
       (finish <$> (guardedOracleRun valid encode outLen program).run []) := by
   intro oracle _ _ result hresult
-  simp only [map_eq_bind_pure_comp, wordQueryRunDist_bind, wordQueryRunDist_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
-    Function.comp_def] at hresult
-  obtain ⟨first, hfirst, _, rfl, rfl⟩ := hresult
+  supp_cases hresult [map_eq_bind_pure_comp, wordQueryRunDist_bind, wordQueryRunDist_pure,
+    Function.comp_def] with ⟨first, hfirst, -, rfl⟩
   have hpair := (guardedOracleRun_log valid encode outLen oracle program [] hfirst).1
   let : Std.Symm (fun a b : List Bool => ¬ PrefixCompatible a b) :=
     ⟨fun a b h hprefix => h ((prefixCompatible_comm _ _).mp hprefix)⟩
@@ -239,25 +233,8 @@ private theorem isOraclePPTOn_guardedOracleStep {Input : Type} {input : Input �
     (hcache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
     IsOraclePPTOn input (encProd encBits (encMemoCache encBits encBits))
       (fun a => guardedOracleStep (valid a) (encode a) (outLen a) (query a) (cache a)) := by
-  have hword : ComputableInPolyTime (fun a => encode a (query a)) input encBits :=
-    hencode.comp (ComputableInPolyTime.id'.prod hquery)
-  have hguard : ComputableInPolyTime
-      (fun a => (cache a).any (fun prior => prefixConflict (encode a (query a), encode a prior.1)))
-      input encBool := by
-    apply ComputableInPolyTime.anyWithInput hcache
-    let entryEncoding := encProd encBits encBits
-    have hin := ComputableInPolyTime.fst input entryEncoding
-    have hprior := (ComputableInPolyTime.snd input entryEncoding).fst'
-    exact computableInPolyTime_prefixConflict.comp
-      ((hword.comp hin).prod (hencode.comp (hin.prod hprior)))
-  have hreply : IsOraclePPTOn input encBits
-      (fun a => guardedOracleReply (encode a) (outLen a) (cache a) (query a)) := by
-    unfold guardedOracleReply
-    exact IsOraclePPTOn.ite hguard (houtLen.sampleList.isOraclePPTOn (Operation := Unit))
-      (IsOraclePPTOn.query_take () hword houtLen)
-  unfold guardedOracleStep
-  exact IsOraclePPTOn.ite hvalid (IsOraclePPTOn.memoize hreply hquery hcache)
-    (((ComputableInPolyTime.const ([] : List Bool)).prod hcache).isPPTOn.isOraclePPTOn)
+  have _ := computableInPolyTime_prefixConflict
+  realize_ppt [guardedOracleStep, guardedOracleReply]
 
 /-- Guarded calls keep replies within the declared width, even for arbitrarily long external
 replies, and charge the full encoding of any added cache entry. -/
@@ -278,7 +255,7 @@ private theorem guardedOracleStep_size_le {valid : List Bool → Bool}
       split at hvalue
       · rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hvalue
         exact (BitString.length_of_mem_support_uniformList hvalue).le
-      · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
+      · supp_cases hvalue with ⟨raw, -, rfl⟩
         exact List.length_take_le _ raw
     obtain ⟨hwidth, hentries, hgrowth⟩ := ProbOracleComp.memoize_call_size_le encBits encBits
       (guardedOracleReply encode outLen cache) query cache outLen
@@ -286,8 +263,7 @@ private theorem guardedOracleStep_size_le {valid : List Bool → Bool}
     exact ⟨by simpa only [encBits_apply] using hentries,
       by simpa only [encBits_apply] using hwidth,
       by simpa only [encBits_apply, Nat.add_assoc] using hgrowth⟩
-  · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hresult
-    subst result
+  · supp_cases hresult
     exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
 
 private noncomputable def guardedReductionWith (seed : ℕ → ProbComp (List Bool))
@@ -297,10 +273,49 @@ private noncomputable def guardedReductionWith (seed : ℕ → ProbComp (List Bo
   let key ← ProbOracleComp.sample (seed n)
   finish n key <$> (guardedOracleRun (valid n) (encode n key) (outLen n) (A n aux)).run []
 
+private theorem isQueryBounded_guardedReductionWith (seed : ℕ → ProbComp (List Bool))
+    (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
+    (outLen : ℕ → ℕ) (A : OracleDistinguisher)
+    (finish : ℕ → List Bool → Bool × ReplyCache → Bool) {n Q : ℕ} {aux : List Bool}
+    (hQ : (A n aux).IsQueryBounded Q) :
+    (guardedReductionWith seed valid encode outLen A finish n aux).IsQueryBounded Q := by
+  unfold guardedReductionWith
+  refine ProbOracleComp.isCostBounded_sample_bind fun key => ?_
+  apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
+  unfold guardedOracleRun
+  refine ProbOracleComp.IsCostBounded.run_interpret (fun request cache => ?_) hQ []
+  change (guardedOracleStep (valid n) (encode n key) (outLen n) request.2 cache).IsQueryBounded 1
+  unfold guardedOracleStep memoize
+  split
+  · split
+    · exact .pure _ 1
+    · unfold guardedOracleReply
+      split
+      · exact (ProbOracleComp.IsQueryBounded.sample _).bind_pure.mono (Nat.zero_le 1)
+      · exact (ProbOracleComp.IsQueryBounded.query ((), encode n key request.2)).bind_pure
+  · exact .pure _ 1
+
 private noncomputable def guardedReduction (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher :=
   guardedReductionWith seed valid encode outLen A (fun _ _ => Prod.fst)
+
+/-- Private caller context for `guardedReductionWith`: security parameter, auxiliary input, and
+sampled encoding key. -/
+private structure GuardedCaller where
+  /-- Security parameter `n` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Distinguisher auxiliary input word (`encBits`). -/
+  aux : List Bool
+  /-- Sampled randomized-encoding key (`encBits`). -/
+  key : List Bool
+
+/-- Private flat encoding of `GuardedCaller`: framed unary `secParam`, framed `encBits` `aux`,
+then `encBits` `key`. -/
+private enc_structure encGuardedCaller : GuardedCaller where
+  secParam : encUnary,
+  aux : encBits,
+  key : encBits
 
 /-- The entire guarded reduction is strict oracle PPT, including the encoding key sampler and the
 state carried across adaptive queries. -/
@@ -313,43 +328,42 @@ private theorem isOraclePPT_guardedReductionWith {seed : ℕ → ProbComp (List 
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hfinish : ComputableInPolyTime (fun p => finish p.1.1.1 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd encBool (encMemoCache encBits encBits))) encBool)
+    (hfinish : ComputableInPolyTime (fun p : GuardedCaller × (Bool × ReplyCache) =>
+      finish p.1.secParam p.1.key p.2)
+      (encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits))) encBool)
     (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (guardedReductionWith seed valid encode outLen A finish) := by
-  let input := encProd encUnary encBits
-  let callerEncoding := encProd input encBits
   let cacheEncoding := encMemoCache encBits encBits
-  let callEncoding := encHandlerCall callerEncoding (encFinEnum Unit) cacheEncoding
-  let requestStateEncoding := encProd (encProd (encFinEnum Unit) encBits) cacheEncoding
-  have hCaller := ComputableInPolyTime.fst callerEncoding requestStateEncoding
-  have hRequestState := ComputableInPolyTime.snd callerEncoding requestStateEncoding
-  have hN := hCaller.fst'.fst'
-  have hKey := hCaller.snd'
-  have hQuery := hRequestState.fst'.snd'
-  have hCache := hRequestState.snd'
+  let callEncoding := encHandlerCall encGuardedCaller (encFinEnum Unit) cacheEncoding
   have hStep : IsOraclePPTOn callEncoding (encProd encBits cacheEncoding)
-      (fun p => guardedOracleStep (valid p.1.1.1) (encode p.1.1.1 p.1.2) (outLen p.1.1.1)
-        p.2.1.2 p.2.2) := by
-    refine isOraclePPTOn_guardedOracleStep (input := callEncoding)
-      (valid := fun p => valid p.1.1.1) (encode := fun p => encode p.1.1.1 p.1.2)
-      (hvalid.comp (hN.prod hQuery)) ?_ (houtLen.comp hN) hQuery hCache
-    exact hencode.comp ((hN.comp (ComputableInPolyTime.fst _ _)).prod
-      ((hKey.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
-  have hRun : IsOraclePPTOn callerEncoding (encProd encBool cacheEncoding)
-      (fun p => (guardedOracleRun (valid p.1.1) (encode p.1.1 p.2) (outLen p.1.1)
-        (A p.1.1 p.1.2)).run []) := by
+      (fun p : GuardedCaller × (Unit × List Bool) × ReplyCache =>
+        guardedOracleStep (valid p.1.secParam) (encode p.1.secParam p.1.key)
+          (outLen p.1.secParam) p.2.1.2 p.2.2) :=
+    isOraclePPTOn_guardedOracleStep (input := callEncoding)
+      (valid := fun p => valid p.1.secParam) (encode := fun p => encode p.1.secParam p.1.key)
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+  have hRun : IsOraclePPTOn encGuardedCaller (encProd encBool cacheEncoding)
+      (fun p : GuardedCaller =>
+        (guardedOracleRun (valid p.secParam) (encode p.secParam p.key) (outLen p.secParam)
+          (A p.secParam p.aux)).run []) := by
     unfold guardedOracleRun
     refine hA.run_interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-      (prepare := Prod.fst) (resources := fun p query => 4 * query.length + 2 * outLen p.1.1 + 3)
-      (ComputableInPolyTime.fst _ _) hStep (.const [])
-      (fun p cache => ∀ entry ∈ cache, entry.2.length ≤ outLen p.1.1) (by simp) (by fun_prop) ?_
+      (prepare := fun p : GuardedCaller => (p.secParam, p.aux))
+      (resources := fun p query => 4 * query.length + 2 * outLen p.secParam + 3)
+      (by polytime) hStep (.const [])
+      (fun p cache => ∀ entry ∈ cache, entry.2.length ≤ outLen p.secParam)
+      (by simp) (by polytime) ?_
     intro p request cache hc result hresult
     obtain ⟨hentries, hreply, hsize⟩ := guardedOracleStep_size_le hc hresult
     exact ⟨hentries, by omega, hsize⟩
-  have hSample := hseed.preprocess (ComputableInPolyTime.fst encUnary encBits)
-  exact (hSample.isOraclePPTOn.bind_with (hRun.map_with hfinish)).isOraclePPT
+  have hRes : IsOraclePPTOn encGuardedCaller encBool
+      (fun p : GuardedCaller => finish p.secParam p.key <$>
+        (guardedOracleRun (valid p.secParam) (encode p.secParam p.key) (outLen p.secParam)
+          (A p.secParam p.aux)).run []) := by
+    realize_ppt
+  have _ := hRes.preprocess (input := encProd (encProd encUnary encBits) encBits)
+    (prepare := fun ((n, aux), key) => (⟨n, aux, key⟩ : GuardedCaller)) (by realize_ppt)
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [guardedReductionWith])
 
 /-- The randomized reduction is admissible against a prefix-free secure PRF. The initial
 encoding-key sample contributes no query, and every possible key gives a prefix-free guarded run. -/
@@ -362,17 +376,16 @@ private theorem isPrefixFreeOraclePPT_guardedReductionWith {seed : ℕ → ProbC
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hfinish : ComputableInPolyTime (fun p => finish p.1.1.1 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd encBool (encMemoCache encBits encBits))) encBool)
+    (hfinish : ComputableInPolyTime (fun p : GuardedCaller × (Bool × ReplyCache) =>
+      finish p.1.secParam p.1.key p.2)
+      (encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits))) encBool)
     (hA : IsOraclePPT encBool A)
     (targetValid : ℕ → List Bool → Bool) (targetOutLen : ℕ → ℕ) :
     IsPrefixFreeOraclePPT targetValid targetOutLen
       (guardedReductionWith seed valid encode outLen A finish) := by
   refine ⟨isOraclePPT_guardedReductionWith hseed hvalid hencode houtLen hfinish hA, ?_⟩
   intro n oracle hinvalid hwidth result hresult
-  rw [guardedReductionWith, wordQueryRunDist_sample_bind, PMF.mem_support_bind_iff] at hresult
-  obtain ⟨key, _, hrun⟩ := hresult
+  supp_cases hresult [guardedReductionWith, wordQueryRunDist_sample_bind] with ⟨key, -, hrun⟩
   exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
     (outLen n) (targetOutLen n) (A n []) (finish n key) oracle hinvalid hwidth result hrun
 
@@ -408,17 +421,14 @@ private theorem runWith_guardedRealCall (valid : List Bool → Bool)
 
 /-- Fixing the target PRF key turns the open guarded run into a closed cached run. -/
 private theorem runWith_guardedReal {α : Type} (valid : List Bool → Bool)
-    (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
+    (encode oracle : List Bool → List Bool) (width : ℕ) (program : FunctionOracleComp Unit α) :
     (ProbOracleComp.runWith (fun req s => PMF.pure (oracle req.2, s))
       ((guardedOracleRun valid encode width program).run []) ()).map Prod.fst =
     ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
-      program [] := by
-  rw [guardedOracleRun, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
-  apply ProbOracleComp.runWith_map_state _ _ (Prod.fst : ReplyCache × Unit → ReplyCache)
-    ?_ program ([], ())
-  intro req state
-  rw [PMF.map_comp]
-  exact runWith_guardedRealCall valid encode oracle width req.2 state.1 state.2
+      program [] :=
+  ProbOracleComp.runWith_run_interpret_map_state _ _ _ (fun cache (_ : Unit) => cache)
+    (fun req cache u => by exact runWith_guardedRealCall valid encode oracle width req.2 cache u)
+    program [] ()
 
 /-- The target real game on the guarded reduction is the closed guarded experiment with a
 uniform target PRF key and an independent encoding key. -/
@@ -472,18 +482,8 @@ private theorem computableInPolyTime_hasPrefixConflict {Input : Type} {input : I
       (encProd input encBits) encBits)
     (hcache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
     ComputableInPolyTime (fun a => hasPrefixConflict (encode a) (cache a)) input encBool := by
-  unfold hasPrefixConflict
-  let entryEncoding := encProd encBits encBits
-  let outerEncoding := encProd input entryEncoding
-  have hInput := ComputableInPolyTime.fst outerEncoding entryEncoding
-  have hOriginal := hInput.fst'
-  have hLeft := hInput.snd'.fst'
-  have hRight := (ComputableInPolyTime.snd outerEncoding entryEncoding).fst'
-  refine ComputableInPolyTime.anyWithInput hcache
-    (ComputableInPolyTime.anyWithInput (hcache.comp (ComputableInPolyTime.fst _ _)) ?_)
-  exact (hLeft.bne hRight).bool_and'
-    (computableInPolyTime_prefixConflict.comp ((hencode.comp (hOriginal.prod hLeft)).prod
-      (hencode.comp (hOriginal.prod hRight))))
+  have _ := computableInPolyTime_prefixConflict
+  polytime [hasPrefixConflict]
 
 private noncomputable def guardedConflictDistinguisher (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
@@ -508,18 +508,9 @@ private theorem isPrefixFreeOraclePPT_guardedConflictDistinguisher
       (guardedConflictDistinguisher seed valid encode outLen A) := by
   refine isPrefixFreeOraclePPT_guardedReductionWith hseed hvalid hencode houtLen ?_ hA
     targetValid targetOutLen
-  let callerEncoding := encProd (encProd encUnary encBits) encBits
-  let resultEncoding := encProd encBool (encMemoCache encBits encBits)
-  let finishEncoding := encProd callerEncoding resultEncoding
-  have hCaller := ComputableInPolyTime.fst callerEncoding resultEncoding
-  have hN := hCaller.fst'.fst'
-  have hKey := hCaller.snd'
-  have hCache := (ComputableInPolyTime.snd callerEncoding resultEncoding).snd'
   exact computableInPolyTime_hasPrefixConflict
-    (input := finishEncoding) (encode := fun p => encode p.1.1.1 p.1.2)
-    (hencode.comp ((hN.comp (ComputableInPolyTime.fst _ _)).prod
-      ((hKey.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))))
-    hCache
+    (input := encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits)))
+    (encode := fun p => encode p.1.secParam p.1.key) (by polytime) (by polytime)
 
 private theorem GuardedBad.mono {encode : List Bool → List Bool} {cache next : ReplyCache}
     (h : GuardedBad encode cache) (hsub : cache ⊆ next) : GuardedBad encode next := by
@@ -544,7 +535,7 @@ private noncomputable def unguardedRealCall (valid : List Bool → Bool)
 /-- The guarded and unguarded real experiments agree up to the first compatible pair. Bound the
 output distance by the probability that the guarded cache ends with such a pair. -/
 private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool → Bool)
-    (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
+    (encode oracle : List Bool → List Bool) (width : ℕ) (program : FunctionOracleComp Unit α) :
     CloseTo
       ((ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
         program []).map Prod.fst)
@@ -565,8 +556,8 @@ private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool
     · rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hresult with hhit | hmiss
       · exact hhit.2 ▸ hbad
       · exact hmiss.2.2 ▸ hbad.mono (List.subset_cons_self _ _)
-    · rw [PMF.mem_support_pure_iff] at hresult
-      simpa only [hresult]
+    · supp_cases hresult
+      exact hbad
   · intro req cache _ _ reply next hnext
     by_cases hvalid : valid req.2 = true
     · cases hlookup : cache.lookup req.2 with
@@ -578,10 +569,8 @@ private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool
               (distribution.map (fun r => (r, (req.2, r) :: cache))) (reply, next) = 0 := by
             apply (PMF.apply_eq_zero_iff _ _).mpr
             intro hmem
-            rw [PMF.mem_support_map_iff] at hmem
-            obtain ⟨r, _, heq⟩ := hmem
-            have heq' : (req.2, r) :: cache = next := congrArg Prod.snd heq
-            exact hnext (heq' ▸ guardedBad_cons_of_conflict encode cache req.2 r hlookup hconflict)
+            supp_cases hmem with ⟨r, -, -, rfl⟩
+            exact hnext (guardedBad_cons_of_conflict encode cache req.2 r hlookup hconflict)
           simp only [guardedRealCall, unguardedRealCall, hvalid, ite_true, memoize, hlookup,
             hconflict, bind_pure_comp, PMF.monad_map_eq_map, hzero]
         · simp [guardedRealCall, unguardedRealCall, hvalid, memoize, hlookup, hconflict]
@@ -590,7 +579,7 @@ private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool
 
 /-- Memoizing a deterministic oracle leaves its output distribution unchanged. -/
 private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
-    (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
+    (encode oracle : List Bool → List Bool) (width : ℕ) (program : FunctionOracleComp Unit α) :
     (ProbOracleComp.runWith (fun req => unguardedRealCall valid encode oracle width req.2)
       program []).map Prod.fst =
     ProbComp.eval (program.run fun req =>
@@ -609,13 +598,11 @@ private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
         · have heq : next = cache := hhit.2
           exact heq ▸ hc
         · obtain ⟨_, hvalue, hcache⟩ := hmiss
-          have heq : next = (req.2, value) :: cache := hcache
-          have hreply : value = reply req.2 := (PMF.mem_support_pure_iff _ _).mp hvalue
-          rw [heq, hreply]
+          supp_cases hvalue
+          rw [show next = (req.2, reply req.2) :: cache from hcache]
           exact fun _ he => (List.mem_cons.mp he).elim (· ▸ rfl) (hc _)
-      · simp only [unguardedRealCall, ite_eq_right hvalid, PMF.mem_support_pure_iff] at hnext
-        have heq : next = cache := congrArg Prod.snd hnext
-        exact heq ▸ hc)
+      · supp_cases hnext [unguardedRealCall, ite_eq_right hvalid]
+        exact hc)
     (by
       intro req cache hc
       by_cases hvalid : valid req.2 = true
@@ -706,16 +693,15 @@ private theorem advantage_real_guardedReduction_le (seed : ℕ → ProbComp (Lis
 
 /-- Every query recorded by the outer oracle came from a message in the inner cache. -/
 private def GuardedIdealInvariant (encode : List Bool → List Bool)
-    (state : ReplyCache × ReplyCache) : Prop :=
-  ∀ entry ∈ state.2, ∃ prior ∈ state.1, encode prior.1 = entry.1
+    (inner outer : ReplyCache) : Prop :=
+  ∀ entry ∈ outer, ∃ prior ∈ inner, encode prior.1 = entry.1
 
 private noncomputable def guardedIdealCall (valid targetValid : List Bool → Bool)
     (encode : List Bool → List Bool) (width : ℕ) (q : List Bool)
-    (state : ReplyCache × ReplyCache) : PMF (List Bool × ReplyCache × ReplyCache) :=
-  (ProbOracleComp.runWith (fun req : Unit × List Bool =>
+    (inner outer : ReplyCache) : PMF ((List Bool × ReplyCache) × ReplyCache) :=
+  ProbOracleComp.runWith (fun req : Unit × List Bool =>
       cachedDistOracle targetValid (BitString.uniformList width) req.2)
-    (guardedOracleStep valid encode width q state.1) state.2).map
-      (fun ⟨⟨reply, inner⟩, outer⟩ => (reply, inner, outer))
+    (guardedOracleStep valid encode width q inner) outer
 
 /-- Forgetting the external cache gives one call of the cached ideal PRF. In the forwarding
 case the prefix test implies freshness in that external cache. Both fresh-reply cases have
@@ -723,39 +709,39 @@ the same uniform reply law. -/
 private theorem guardedIdealCall_projection {valid targetValid : List Bool → Bool}
     {encode : List Bool → List Bool} {width : ℕ}
     (htarget : ∀ q, valid q = true → targetValid (encode q) = true)
-    (q : List Bool) (state : ReplyCache × ReplyCache)
-    (hinv : GuardedIdealInvariant encode state) :
-    ((guardedIdealCall valid targetValid encode width q state).map
-        (fun ⟨reply, inner, _⟩ => (reply, inner)) =
-      cachedDistOracle valid (BitString.uniformList width) q state.1) ∧
-    ∀ result ∈ (guardedIdealCall valid targetValid encode width q state).support,
-      GuardedIdealInvariant encode result.2 := by
+    (q : List Bool) (inner outer : ReplyCache) (hinv : GuardedIdealInvariant encode inner outer) :
+    ((guardedIdealCall valid targetValid encode width q inner outer).map Prod.fst =
+      cachedDistOracle valid (BitString.uniformList width) q inner) ∧
+    ∀ reply inner' outer',
+      ((reply, inner'), outer') ∈
+        (guardedIdealCall valid targetValid encode width q inner outer).support →
+        GuardedIdealInvariant encode inner' outer' := by
   by_cases hvalid : valid q = true
-  · cases hlookup : state.1.lookup q with
+  · cases hlookup : inner.lookup q with
     | some reply =>
-      have hcall : guardedIdealCall valid targetValid encode width q state =
-          PMF.pure (reply, state) := by
+      have hcall : guardedIdealCall valid targetValid encode width q inner outer =
+          PMF.pure ((reply, inner), outer) := by
         simp [guardedIdealCall, guardedOracleStep, hvalid, memoize, hlookup]
-      simp only [hcall, PMF.pure_map, PMF.mem_support_pure_iff]
-      exact ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup], fun _ h => h ▸ hinv⟩
+      simp only [hcall, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq]
+      exact ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup],
+        fun _ _ _ ⟨⟨_, rfl⟩, rfl⟩ => hinv⟩
     | none =>
       by_cases hconflict :
-          state.1.any (fun prior => prefixConflict (encode q, encode prior.1)) = true
-      · have hcall : guardedIdealCall valid targetValid encode width q state =
+          inner.any (fun prior => prefixConflict (encode q, encode prior.1)) = true
+      · have hcall : guardedIdealCall valid targetValid encode width q inner outer =
             (BitString.uniformList width).map
-              (fun reply => (reply, (q, reply) :: state.1, state.2)) := by
+              (fun reply => ((reply, (q, reply) :: inner), outer)) := by
           simp [guardedIdealCall, guardedOracleStep, hvalid, memoize, hlookup, guardedOracleReply,
             hconflict, BitString.eval_sampleList, PMF.map_comp, Function.comp_def]
         rw [hcall]
         refine ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup,
           Function.comp_def, PMF.map], ?_⟩
-        intro result hresult
-        rw [PMF.mem_support_map_iff] at hresult
-        obtain ⟨reply, _, rfl⟩ := hresult
+        intro _ _ _ hresult
+        supp_cases hresult with ⟨reply, -, ⟨rfl, rfl⟩, rfl⟩
         intro entry he
         obtain ⟨prior, hp, heq⟩ := hinv entry he
         exact ⟨prior, List.mem_cons_of_mem _ hp, heq⟩
-      · have hfresh : state.2.lookup (encode q) = none := by
+      · have hfresh : outer.lookup (encode q) = none := by
           apply List.lookup_eq_none_iff.mpr
           intro entry hentry
           apply bne_iff_ne.mpr
@@ -763,52 +749,50 @@ private theorem guardedIdealCall_projection {valid targetValid : List Bool → B
           obtain ⟨prior, hprior, hpriorEq⟩ := hinv entry hentry
           apply hconflict
           exact List.any_eq_true.mpr ⟨prior, hprior, (prefixConflict_eq_true _ _).mpr
-            (Or.inl (List.prefix_iff_eq_take.mpr (by rw [hpriorEq, heq]; simp)))⟩
-        have hcall : guardedIdealCall valid targetValid encode width q state =
+            (Or.inl (List.prefix_iff_eq_take.mpr (by simp [hpriorEq, heq])))⟩
+        have hcall : guardedIdealCall valid targetValid encode width q inner outer =
             (BitString.uniformList width).map
-              (fun reply => (reply, (q, reply) :: state.1, (encode q, reply) :: state.2)) := by
+              (fun reply => ((reply, (q, reply) :: inner), (encode q, reply) :: outer)) := by
           simp only [guardedIdealCall, guardedOracleStep, hvalid, ite_true, memoize, hlookup,
             guardedOracleReply, ite_eq_right hconflict, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_query, cachedDistOracle, htarget q hvalid,
             bind_pure_comp, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def, hfresh]
           refine PMF.map_congr_on_support _ _ _ fun reply hreply => ?_
-          change (reply.take width, (q, reply.take width) :: state.1,
-            (encode q, reply) :: state.2) = _
+          change ((reply.take width, (q, reply.take width) :: inner),
+            (encode q, reply) :: outer) = _
           rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList hreply).le]
         rw [hcall]
         refine ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup,
           Function.comp_def, PMF.map], ?_⟩
-        intro result hresult
-        rw [PMF.mem_support_map_iff] at hresult
-        obtain ⟨reply, _, rfl⟩ := hresult
+        intro _ _ _ hresult
+        supp_cases hresult with ⟨reply, -, ⟨rfl, rfl⟩, rfl⟩
         intro entry hentry
         rcases List.mem_cons.mp hentry with rfl | hentry
         · exact ⟨(q, reply), List.mem_cons_self, rfl⟩
         · obtain ⟨prior, hprior, heq⟩ := hinv entry hentry
           exact ⟨prior, List.mem_cons_of_mem _ hprior, heq⟩
-  · have hcall : guardedIdealCall valid targetValid encode width q state =
-        PMF.pure ([], state) := by
+  · have hcall : guardedIdealCall valid targetValid encode width q inner outer =
+        PMF.pure (([], inner), outer) := by
       simp [guardedIdealCall, guardedOracleStep, hvalid]
-    simp only [hcall, PMF.pure_map, PMF.mem_support_pure_iff]
-    exact ⟨by simp [cachedDistOracle, hvalid], fun _ h => h ▸ hinv⟩
+    simp only [hcall, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq]
+    exact ⟨by simp [cachedDistOracle, hvalid], fun _ _ _ ⟨⟨_, rfl⟩, rfl⟩ => hinv⟩
 
 /-- Against a cached ideal target, the guarded run reproduces the source ideal joint law of
 output and inner cache, for every encoding that maps valid words to valid words. -/
 private theorem runWith_guardedIdeal {α : Type} {valid targetValid : List Bool → Bool}
     {encode : List Bool → List Bool} {width : ℕ}
     (htarget : ∀ q, valid q = true → targetValid (encode q) = true)
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     (ProbOracleComp.runWith (fun req : Unit × List Bool =>
         cachedDistOracle targetValid (BitString.uniformList width) req.2)
       ((guardedOracleRun valid encode width program).run []) []).map Prod.fst =
     ProbOracleComp.runWith (fun req : Unit × List Bool =>
-        cachedDistOracle valid (BitString.uniformList width) req.2) program [] := by
-  rw [guardedOracleRun, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
-  exact ProbOracleComp.runWith_map_state_of_invariant _ _ Prod.fst (GuardedIdealInvariant encode)
-    (fun req state hstate reply next hres =>
-      (guardedIdealCall_projection htarget req.2 state hstate).2 (reply, next) hres)
-    (fun req state hstate => (guardedIdealCall_projection htarget req.2 state hstate).1)
-    program ([], []) (by simp [GuardedIdealInvariant])
+        cachedDistOracle valid (BitString.uniformList width) req.2) program [] :=
+  ProbOracleComp.runWith_run_interpret_map_state_of_invariant _ _ _
+    (fun inner _ => inner) (GuardedIdealInvariant encode)
+    (fun req s e h => by exact (guardedIdealCall_projection htarget req.2 s e h).2)
+    (fun req s e h => by exact (guardedIdealCall_projection htarget req.2 s e h).1)
+    program [] [] (by simp [GuardedIdealInvariant])
 
 /-- In the ideal game the guarded wrapper evaluates its final Boolean on the same joint state as
 the ordinary source ideal run, independently of the encoding key. -/
@@ -857,7 +841,7 @@ theorem toOuterMeasure_prefixCompatible_cachedIdealQueries_le {K X : Type*} {α 
     {seed : PMF K} {ε : ℝ≥0∞} (valid : List Bool → Bool)
     {rpf : K → {w : List Bool // valid w = true} → List X}
     (h : IsRandPrefixFreeEncoding seed rpf ε) (outLen : ℕ)
-    {program : WordOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q) :
+    {program : FunctionOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q) :
     let queries := (ProbComp.eval ((program.runState fun req =>
       cachedRandomFunctionOracle valid outLen req.2).run [])).map
       (fun result => (result.2.map Prod.fst).toFinset.subtype (fun w => valid w = true))
@@ -866,8 +850,7 @@ theorem toOuterMeasure_prefixCompatible_cachedIdealQueries_le {K X : Type*} {α 
         PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
   apply h.prob_prefixCompatible_of_independent_messages_le
   intro s hs
-  rw [PMF.mem_support_map_iff] at hs
-  obtain ⟨result, hresult, rfl⟩ := hs
+  supp_cases hs with ⟨result, hresult, rfl⟩
   have hlen := length_le_of_mem_runState_cachedSamplerOracle hQ hresult
   have hvalid := valid_of_mem_runState_cachedSamplerOracle valid
     (BitString.sampleList outLen) program hresult
@@ -926,51 +909,61 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     exact ⟨a, ha, b, hb, fun h => hne (Subtype.ext (hea.symm.trans (h.trans heb))),
       by simpa only [hea, heb] using hprefix⟩
 
-/-- Concrete advantage bound for the independently keyed word composition. The two terms
-from the target PRF are the guarded output advantage and the conflict monitor advantage. -/
-private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (List Bool))
-    (valid targetValid : ℕ → List Bool → Bool)
-    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
-    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n Q : ℕ) (ε : ℝ≥0)
-    (hencode : IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
-      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε : ℝ≥0∞))
-    (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
+/-- Concrete bound for equation (6.22) of [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
+in the word model, with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
+output and conflict distinguishers are strict oracle-PPT and prefix-free. The same programs
+work at every level and query cap, and each preserves the source's external query budget.
+The seed and the uniform PRF key are sampled independently. -/
+theorem exists_prefixFreeReductions_randomizedPrecomposition
+    {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
+    {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
+    {F : List Bool → List Bool → List Bool} {ε : ℕ → ℝ≥0}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2) (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hencode : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε n : ℝ≥0∞))
+    (htarget : ∀ n key, key ∈ (ProbComp.eval (seed n)).support →
       ∀ q, valid n q = true → targetValid n (encode n key q) = true)
     (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length = outLen k.length)
-    (hQ : (A n []).IsQueryBounded Q) :
-    let B := guardedReduction seed valid encode outLen A
-    let C := guardedConflictDistinguisher seed valid encode outLen A
-    Game.advantage
-      (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
-      (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
-    Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen B n)) +
-      Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε := by
-  intro B C
+    {A : OracleDistinguisher} (hA : IsOraclePPT (Operation := Unit) encBool A) :
+    ∃ B C : OracleDistinguisher, IsPrefixFreeOraclePPT targetValid outLen B ∧
+      IsPrefixFreeOraclePPT targetValid outLen C ∧
+      ∀ n Q, (A n []).IsQueryBounded Q →
+        (B n []).IsQueryBounded Q ∧ (C n []).IsQueryBounded Q ∧
+        Game.advantage
+          (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
+          (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
+          Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
+              (ProbComp.eval (prfIdealGameOn targetValid outLen B n)) +
+            Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
+              (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) +
+            (Q.choose 2 : ℝ≥0) * ε n := by
+  let B := guardedReduction seed valid encode outLen A
+  let C := guardedConflictDistinguisher seed valid encode outLen A
+  refine ⟨B, C, isPrefixFreeOraclePPT_guardedReductionWith (finish := fun _ _ => Prod.fst)
+    hseed hvalid heval houtLen (by fun_prop) hA targetValid outLen,
+    isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval houtLen hA
+      targetValid outLen, ?_⟩
+  intro n Q hQ
+  refine ⟨isQueryBounded_guardedReductionWith seed valid encode outLen A _ hQ,
+    isQueryBounded_guardedReductionWith seed valid encode outLen A _ hQ, ?_⟩
   have hreal := advantage_real_guardedReduction_le seed valid targetValid encode outLen F A n
-    htarget hwidth
+    (htarget n) hwidth
   have hideal :
       Game.succProbability (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) ≤
-        (Q.choose 2 : ℝ≥0) * ε := by
+        (Q.choose 2 : ℝ≥0) * ε n := by
     apply ENNReal.coe_le_coe.mp
     rw [Game.coe_succProbability_ennreal, ENNReal.coe_mul, ENNReal.coe_natCast]
-    exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q ε
-      hencode htarget hQ
-  have hconflict := Game.advantage_triangle
-    (ProbComp.eval (prfRealGameOn targetValid F C n))
-    (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) (PMF.pure false)
-  simp only [Game.advantage_pure_false] at hconflict
-  rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n htarget]
-  have htriangle := Game.advantage_triangle
-    (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
-    (ProbComp.eval (prfRealGameOn targetValid F B n))
-    (ProbComp.eval (prfIdealGameOn targetValid outLen B n))
-  exact htriangle.trans (by
-    have h := add_le_add (hreal.trans (hconflict.trans (add_le_add le_rfl hideal)))
-      (le_refl (Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen B n))))
-    simpa only [add_assoc, add_left_comm, add_comm] using h)
+    exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q (ε n)
+      (hencode n) (htarget n) hQ
+  have hconflict : Game.succProbability (ProbComp.eval (prfRealGameOn targetValid F C n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
+        (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε n := by
+    game_trans using [le_rfl, hideal]
+  rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n (htarget n)]
+  game_trans using [hreal.trans hconflict, le_rfl]
 
 /-- Asymptotic randomized precomposition in the strict oracle-PPT word model, toward
 [BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The real game implements (6.21) with a
@@ -978,8 +971,9 @@ uniform `n`-bit PRF key and an independent efficiently samplable encoding key. V
 predicates describe the source and target word domains, with malformed queries getting empty
 replies. Valid encodings must lie in the target query domain, and randomized prefix-freeness
 is required only on the source domain. The two certified reductions give the concrete pair
-factor `Q.choose 2 * ε` in place of the coarser factor in (6.22). The textbook's bounded
-block-domain specialization and the CMAC instance are tracked in #5801. -/
+factor `Q.choose 2 * ε` in place of the coarser factor in (6.22).
+See `randomizedBlockPrecomposition_indistinguishable` for the bounded-block target
+specialization. -/
 theorem randomizedPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -999,22 +993,61 @@ theorem randomizedPrecomposition_indistinguishable
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
   intro A hA
-  have hB : IsPrefixFreeOraclePPT targetValid outLen
-      (guardedReduction seed valid encode outLen A) :=
-    isPrefixFreeOraclePPT_guardedReductionWith (finish := fun _ _ => Prod.fst)
-      hseed hvalid heval houtLen (by fun_prop) hA targetValid outLen
-  have hC := isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval houtLen hA
-    targetValid outLen
+  obtain ⟨B, C, hB, hC, hbound⟩ := exists_prefixFreeReductions_randomizedPrecomposition
+    hseed hvalid heval houtLen hencode htarget hF.length_eq hA
   obtain ⟨c, d, hbudget⟩ := hA.query_bounds
   let Q (n : ℕ) := c * (n + 2) ^ d
-  have hQpoly : PolynomiallyBounded Q := by
-    unfold Q
-    fun_prop
-  have herror : Negligible (fun n => (Q n).choose 2 * ε n) := by
-    simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
-  refine negligible_of_le (((hF.secure _ hB).add (hF.secure _ hC)).add herror) fun n => ?_
-  exact advantage_randomizedPrecomposition_le seed valid targetValid encode outLen F A n (Q n)
-    (ε n) (hencode n) (htarget n) hF.length_eq (by simpa only [Q, List.length_nil, Nat.add_zero]
-      using (hbudget n []).1)
+  have _ := hF.secure B hB
+  have _ := hF.secure C hC
+  negligible using fun n => (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
+    using (hbudget n []).1)).2.2
+
+/-- Theorem 6.9 of [BonehShoup2023], v0.6, pp. 237–238, in the strict oracle-PPT
+bounded-block word model. The evaluator concatenates at most
+`maxBlocks n` bit blocks on valid source queries, and randomized prefix-freeness ensures
+the output is nonempty. The target PRF accepts nonempty aligned words within the cap.
+Width zero is allowed at levels where the source domain is empty. -/
+theorem randomizedBlockPrecomposition_indistinguishable
+    {seed : ℕ → ProbComp (List Bool)} {valid : ℕ → List Bool → Bool}
+    {blockWidth maxBlocks outLen : ℕ → ℕ}
+    (hwidth : ∀ n q, valid n q = true → 0 < blockWidth n)
+    {rpf : ∀ n, List Bool → {w : List Bool // valid n w = true} →
+      {blocks : List (BitString (blockWidth n)) // blocks.length ≤ maxBlocks n}}
+    {encode : ℕ → List Bool → List Bool → List Bool}
+    {F : List Bool → List Bool → List Bool} {ε : ℕ → ℝ≥0}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hrpf : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key msg => (rpf n key msg).val) (ε n : ℝ≥0∞))
+    (hencode : ∀ n key msg, encode n key msg.val =
+      (rpf n key msg).val.flatMap List.ofFn)
+    (hε : Negligible ε)
+    (hF : PrefixFreePseudorandomFunctionOn
+      (nonemptyBlockWordValid blockWidth maxBlocks) outLen F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
+      (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
+      (IsOraclePPT (Operation := Unit) encBool) := by
+  have hflat (n : ℕ) : IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (msg : {w : List Bool // valid n w = true}) => encode n key msg.val)
+      (ε n : ℝ≥0∞) := by
+    by_cases hn : 0 < blockWidth n
+    · simpa only [hencode] using (hrpf n).flatMap_ofFn hn
+    · exact ⟨fun _ msg => (hn (hwidth n msg.val msg.property)).elim,
+        fun {msg _} _ => (hn (hwidth n msg.val msg.property)).elim⟩
+  refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen hflat ?_ hε hF
+  intro n key _ msg hmsg
+  have hlen := List.length_pos_iff.mpr ((hflat n).ne_nil key ⟨msg, hmsg⟩)
+  refine nonemptyBlockWordValid_spec.mpr ⟨hlen, ?_⟩
+  have hlength :
+      (encode n key msg).length = (rpf n key ⟨msg, hmsg⟩).val.length * blockWidth n := by
+    rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
+    simp [List.length_flatMap]
+  rw [hlength]
+  exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property⟩
 
 end Cslib.Crypto.PRF

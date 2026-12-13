@@ -38,7 +38,7 @@ These encodings are extracted unchanged from the deterministic universal-machine
 namespace Turing.MultiTapeTM.Universal
 
 /-- Symbols and blanks. -/
-public abbrev eSym : Option ℕ ↪ List Bool := encOption encUnary
+public abbrev eSym : Option ℕ ↪ List Bool := encSilentOption encUnary
 
 /-- Keys of transitions, as their fields. -/
 enc_structure eKey : Key where state : encUnary, input : eSym, work : (encList eSym)
@@ -47,7 +47,8 @@ enc_structure eKey : Key where state : encUnary, input : eSym, work : (encList e
 public abbrev TapeAct := Option (Option ℕ) × SignType
 
 /-- Actions on a work tape. -/
-public abbrev eTA : Option (Option ℕ) × SignType ↪ List Bool := encProd (encOption eSym) encSign
+public abbrev eTA : Option (Option ℕ) × SignType ↪ List Bool :=
+  encProd (encSilentOption eSym) encSign
 
 /-- Actions, as their fields. -/
 enc_structure eAct : Act where

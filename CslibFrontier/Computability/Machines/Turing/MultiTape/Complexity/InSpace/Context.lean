@@ -157,7 +157,7 @@ there (`Turing.MultiTapeTM.ComputableInSpace.inputBit`). -/
 theorem budget_inputBit {i : ρ × α → ℕ} (hi : ComputableInSpace i (encProd encR encA) encNat Bs)
     (h : CoversContext encR encA Bs) :
     ComputableInSpace (fun p : ρ × α => (encA p.2)[i p]?) (encProd encR encA)
-      (encOption encBool) Bs :=
+      (encSilentOption encBool) Bs :=
   budget_let (S := fun a => Nat.log2 (encA a).length) hi (inputBit encA) h
     (BigOLe.trans (.of_le fun _ => Nat.le_add_left _ _) h)
 

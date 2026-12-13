@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 Breadth-first search through the views of a nondeterministic machine
 (`Cslib.Reachability.search`, along `Turing.MultiTapeNTM.viewSucc`) finds every reachable view once
 it has run for as many rounds as there are reachable views (`Turing.MultiTapeNTM.mem_search_iff`).
-Under a space bound `s` there are at most `2 ^ (2 * coreLengthBound k State n s + 1)` of them. For a
+Under a space bound `s` there are at most `viewCountBound k State n s` of them. For a
 polynomial `s` that is exponential, and a polynomial-time analysis must then be relative to the
 number of rounds. The truncated search `Turing.MultiTapeNTM.boundedSearch` keeps at most `cap` views
 after each round, so its lists have at most `cap + 1` views of size polynomial in the instance and
@@ -99,9 +99,9 @@ theorem reflTransGen_of_mem_boundedSearch {input : List Bool} {cap rounds : ℕ}
 
 open scoped Classical in
 /-- **Truncation changes nothing** once `cap` bounds the number of reachable views: under a space
-bound `s`, `2 ^ (2 * coreLengthBound k State n s + 1)` of them. -/
+bound `s`, there are at most `viewCountBound k State n s` of them. -/
 theorem boundedSearch_eq_search {input : List Bool} {s cap : ℕ} (hs : ntm.RunsInSpace input s)
-    (hcap : 2 ^ (2 * coreLengthBound k State input.length s + 1) ≤ cap) (rounds : ℕ) :
+    (hcap : viewCountBound k State input.length s ≤ cap) (rounds : ℕ) :
     ntm.boundedSearch input cap rounds =
       Cslib.Reachability.search ntm.viewSucc rounds (ntm.initView input) := by
   induction rounds with
@@ -116,7 +116,7 @@ theorem boundedSearch_eq_search {input : List Bool} {s cap : ℕ} (hs : ntm.Runs
 /-- **The truncated search finds the reachable views** once `N`, as both the cap and the number of
 rounds, bounds their number. -/
 theorem mem_boundedSearch_iff {input : List Bool} {s N : ℕ} (hs : ntm.RunsInSpace input s)
-    (hN : 2 ^ (2 * coreLengthBound k State input.length s + 1) ≤ N)
+    (hN : viewCountBound k State input.length s ≤ N)
     {finite : FiniteCfg k Bool State} :
     finite ∈ ntm.boundedSearch input N N ↔
       Relation.ReflTransGen ntm.ViewStep (ntm.initView input) finite := by

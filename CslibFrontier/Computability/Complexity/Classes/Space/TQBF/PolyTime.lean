@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The reduction to `TQBF` in polynomial time
@@ -194,11 +193,7 @@ theorem computableInPolyTime_blockVar {kind i j : γ → ℕ}
     (hj : Turing.MultiTapeTM.ComputableInPolyTime j encIn encUnary) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => blockVar (kind x) (i x) (j x)) encIn encNat :=
       by
-  have h : Turing.MultiTapeTM.ComputableInPolyTime (fun x => blockVar (kind x) (i x) (j x)) encIn
-      encUnary := by
-    unfold blockVar
-    fun_prop
-  exact unary_to_binary.comp h
+  polytime [blockVar]
 
 /-- The variables of a block, from the width, kind and level in unary. -/
 @[fun_prop]
@@ -300,12 +295,8 @@ private theorem computableInPolyTime_index_unary :
 theorem computableInPolyTime_tabVar :
     Turing.MultiTapeTM.ComputableInPolyTime (tabVar (k := k) (State := State)) CookLevin.encVar
       encNat := by
-  have := computableInPolyTime_index_unary (k := k) (State := State)
-  have h : Turing.MultiTapeTM.ComputableInPolyTime (fun v => tabVar (k := k) (State := State) v)
-      CookLevin.encVar encUnary := by
-    unfold tabVar
-    fun_prop
-  exact unary_to_binary.comp h
+  have _ := computableInPolyTime_index_unary (k := k) (State := State)
+  polytime [tabVar]
 
 /-- The block variable holding a certificate bit, from the width and the index in unary. -/
 @[fun_prop]
@@ -394,18 +385,9 @@ theorem computableInPolyTime_prenexMatrix {k : ℕ} {State : Type} [Fintype Stat
     (htab : ComputableInPolyTime tab encIn (encCNFOver CookLevin.encVar))
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun a => prenexMatrix (tab a) (w a)) encIn (encCNFOver encNat) := by
-  have hlink : ComputableInPolyTime (fun p : ℕ × ℕ => linkCNF p.1 p.2)
-      (encProd encNat encNat) (encCNFOver encNat) := by
-    unfold linkCNF
-    fun_prop
-  have hleft := (computableInPolyTime_tabVar (k := k) (State := State)).comp
-    ((CookLevin.computableInPolyTime_cert (k := k) (State := State)).comp (snd encIn encUnary))
-  have hright := computableInPolyTime_certVar (hw.comp (fst encIn encUnary)) (snd encIn encUnary)
   have hlinks : ComputableInPolyTime (fun a => certLinkCNF k State (w a))
       encIn (encCNFOver encNat) :=
-    flatMapWithInput (unary_range' (unary_mul' (const 2) hw)) (hlink.comp (hleft.prod hright))
-  have hrelabel := (CNF.computableInPolyTime_relabel
-    (computableInPolyTime_tabVar (k := k) (State := State))).comp htab
-  exact (listAppend (encClause encNat)).comp (hlinks.prod hrelabel)
+    flatMapWithInput (by polytime) (by polytime [linkCNF])
+  polytime [prenexMatrix]
 
 end Cslib.Complexity.TQBF

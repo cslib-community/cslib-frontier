@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Data.Nat.Log
-import Batteries.Data.Nat.Lemmas
 
 /-!
 # Packing bounds for native multiplication
@@ -35,14 +35,8 @@ namespace Cslib.Logic.FO.Ordered.Multiplication
 private theorem sixteen_mul_le_pow {h : ℕ} (hh : 8 ≤ h) : 16 * h ≤ 2 ^ h := by
   induction h, hh using Nat.le_induction with
   | base => decide
-  | succ h hh ih => rw [Nat.pow_succ]; omega
-
-private theorem sq_le_pow {d : ℕ} (hd : 4 ≤ d) : d * d ≤ 2 ^ d := by
-  induction d, hd using Nat.le_induction with
-  | base => decide
-  | succ d hd ih =>
-    have h4d : 4 * d ≤ d * d := Nat.mul_le_mul_right d hd
-    rw [Nat.pow_succ, Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]
+  | succ h hh ih =>
+    rw [Nat.pow_succ]
     omega
 
 /-- Powers of two give a block size and terminal column whose packed carries fit in a fixed
@@ -63,18 +57,27 @@ theorem exists_parameters {n : ℕ} (hn : 257 ≤ n) :
   have hpowlo : 2 ^ (d - 1) ≤ h := Nat.log2_self_le (by omega)
   have hpowhi : h < 2 ^ d := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have hpow : 2 ^ d = 2 ^ (d - 1) * 2 := Nat.pow_succ 2 h.log2
-  have hd2 : d * d ≤ 2 * h := by have := sq_le_pow hd4; omega
+  have hd2 : d * d ≤ 2 * h := by
+    have := (Nat.pow_two d).symm.trans_le (Nat.sq_le_two_pow hd4)
+    omega
   let e := d.log2 + 1
   have hds : d < 2 ^ e := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have hsd : 2 ^ e ≤ 2 * d := by
     have := Nat.log2_self_le (by omega : d ≠ 0)
     rw [show e = d.log2 + 1 from rfl, Nat.pow_succ]
     omega
-  have hdh : 2 * d ≤ h := by have := Nat.mul_le_mul_right d hd4; omega
+  have hdh : 2 * d ≤ h := by
+    have := Nat.mul_le_mul_right d hd4
+    omega
   have he : e ≤ d + 1 := Nat.succ_le_succ ((Nat.log2_lt (by omega)).mpr Nat.lt_two_pow_self).le
   refine ⟨h, e, d + 1, hlo, hhi, hh, hspace, he, by omega,
     lt_of_le_of_lt (by omega : h + 1 ≤ 2 ^ d) (Nat.pow_lt_pow_right Nat.one_lt_two hds),
-    by rw [Nat.pow_succ]; omega, by rw [Nat.pow_succ]; omega, ?_⟩
+    by
+      rw [Nat.pow_succ]
+      omega,
+    by
+      rw [Nat.pow_succ]
+      omega, ?_⟩
   calc (2 ^ e + 1) * 2 ^ e ≤ (2 * d + 1) * (2 * d) :=
         Nat.mul_le_mul (Nat.add_le_add_right hsd 1) hsd
     _ = 4 * (d * d) + 2 * d := by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
+import CslibFrontier.Probability.Uniform.ZModSMul
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -179,10 +180,7 @@ commitment `P.commit k` uniformly distributed on `GT`. -/
 theorem map_commit_uniform [Fact q.Prime] [Fintype GT] (P : Params q G₁ G₂ GT)
     (hcard : Fintype.card GT = q) (hgen : P.pair P.p₁ P.g₂ ≠ 0) :
     (uniformOfFintype (ZMod q)).map P.commit = uniformOfFintype GT :=
-  uniformOfFintype_map_equiv
-    (Equiv.ofBijective P.commit
-      ((Fintype.bijective_iff_injective_and_card P.commit).mpr
-        ⟨smul_left_injective (ZMod q) hgen, by rw [ZMod.card, hcard]⟩))
+  uniformOfFintype_map_smul_of_card_eq hcard hgen
 
 end Params
 

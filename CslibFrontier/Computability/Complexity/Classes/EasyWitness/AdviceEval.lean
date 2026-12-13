@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # One polynomial-time evaluator for all polynomial-space functions, given advice
@@ -90,61 +89,28 @@ private def adviceEval (E : List Bool → Bool) (p : List Bool × List Bool) : L
     fun j => E (((decAdvice.decode p.1).getD (queryWord j p.2).length ([], [])).1 ++
       queryWord j p.2)
 
-open ComputableInPolyTime in
 /-- The evaluator is computable in polynomial time, whatever the polynomial-time evaluator `E`
 of circuit-code words. -/
 private theorem adviceEval_computable {E : List Bool → Bool}
     (hE : ComputableInPolyTime E encBits encBool) :
     ComputableInPolyTime (adviceEval E) (encProd encBits encBits) encBits := by
-  have hA : ComputableInPolyTime (fun p : List Bool × List Bool => decAdvice.decode p.1)
-      (encProd encBits encBits) (encList (encProd encBits encBits)) :=
-    decAdvice.computableInPolyTime.comp (fst encBits encBits)
-  have hlenA : ComputableInPolyTime
-      (fun p : List Bool × List Bool => (decAdvice.decode p.1).length)
-      (encProd encBits encBits) encUnary := (length_list (encProd encBits encBits)).comp hA
-  have hrange := range.comp hlenA
-  have hj : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.2)
-      (encProd (encProd encBits encBits) encUnary) encUnary := snd _ _
+  have _ := decAdvice.computableInPolyTime
   have hrep : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × ℕ => List.replicate q.2 true)
       (encProd (encProd encBits encBits) encUnary) encBits :=
-    hj.of_enc_eq (encD := encBits) fun q => rfl
-  have hx : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.2)
-      (encProd (encProd encBits encBits) encUnary) encBits := (snd _ _).comp (fst _ _)
-  have hq : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => queryWord q.2 q.1.2)
-      (encProd (encProd encBits encBits) encUnary) encBits :=
-    bitsAppend (ComputableInPolyTime.delimit.comp hrep) hx
-  have hA' : ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × ℕ => decAdvice.decode q.1.1)
-      (encProd (encProd encBits encBits) encUnary) (encList (encProd encBits encBits)) :=
-    hA.comp (fst _ _)
-  have hentry : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
+    (ComputableInPolyTime.snd _ _).of_enc_eq (encD := encBits) fun _ => rfl
+  have _ : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × ℕ => queryWord q.2 q.1.2)
+      (encProd (encProd encBits encBits) encUnary) encBits := by
+    have _ : ComputableInPolyTime delimit encBits encBits := ComputableInPolyTime.delimit
+    polytime [queryWord]
+  have _ : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
       (decAdvice.decode q.1.1).getD (queryWord q.2 q.1.2).length ([], []))
       (encProd (encProd encBits encBits) encUnary) (encProd encBits encBits) :=
-    listGetDWithInput hA' (length_bits_comp hq) ([], [])
-  have hvalid : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
-      decide ((decAdvice.decode q.1.1).drop (queryWord q.2 q.1.2).length ≠ []))
-      (encProd (encProd encBits encBits) encUnary) encBool :=
-    decide_ne (listDropWithInput hA' (length_bits_comp hq)) (const [])
-  have hbit : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
-      E (((decAdvice.decode q.1.1).getD (queryWord q.2 q.1.2).length ([], [])).1 ++
-        queryWord q.2 q.1.2))
-      (encProd (encProd encBits encBits) encUnary) encBool :=
-    hE.comp (bitsAppend ((fst _ _).comp hentry) hq)
-  have hlen : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
-      decide ((decAdvice.decode q.1.1).drop (queryWord q.2 q.1.2).length ≠ []) &&
-      E (((decAdvice.decode q.1.1).getD (queryWord q.2 q.1.2).length ([], [])).2 ++
-        queryWord q.2 q.1.2))
-      (encProd (encProd encBits encBits) encUnary) encBool :=
-    bool_and' hvalid (hE.comp (bitsAppend ((snd _ _).comp hentry) hq))
-  have hfil := filterWithInput (test := fun (p : List Bool × List Bool) (j : ℕ) =>
-      decide ((decAdvice.decode p.1).drop (queryWord j p.2).length ≠ []) &&
-      E (((decAdvice.decode p.1).getD (queryWord j p.2).length ([], [])).2 ++
-        queryWord j p.2)) hrange hlen
-  have hmap := mapWith (f := fun q : (List Bool × List Bool) × ℕ =>
-      E (((decAdvice.decode q.1.1).getD (queryWord q.2 q.1.2).length ([], [])).1 ++
-        queryWord q.2 q.1.2)) hbit id' hfil
-  exact (bits_encList_polyTime encBool).2.comp hmap
+    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) ([], [])
+  exact (bits_encList_polyTime encBool).2.comp
+    (by polytime [adviceEval] : ComputableInPolyTime (adviceEval E)
+      (encProd encBits encBits) (encList encBool))
 
 /-- **Correctness of the evaluator on well-formed advice.** If the entries of `A` at the indices
 `2 j + 1 + |x|` decide, through `E`, the membership `j < |g|` and the bits of `g`, and `A` is long
@@ -223,9 +189,7 @@ private theorem outputBit_computable {f : List Bool → List Bool}
   have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropDelimited)).prod
     (ComputableInPolySpace.of_polyTime ComputableInPolyTime.undelimit)
   have h3 : ComputableInPolySpace (fun p : List Bool × List Bool => p.1.getD p.2.length false)
-      (encProd encBits encBits) encBool :=
-    .of_polyTime (ComputableInPolyTime.bitsGetDWithInput (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd _ _)) false)
+      (encProd encBits encBits) encBool := .of_polyTime (by polytime)
   exact h3.comp h2
 
 private theorem outputLong_computable {f : List Bool → List Bool}
@@ -235,25 +199,10 @@ private theorem outputLong_computable {f : List Bool → List Bool}
     (ComputableInPolySpace.of_polyTime ComputableInPolyTime.undelimit)
   have h3 : ComputableInPolySpace
       (fun p : List Bool × List Bool => decide (p.1.drop p.2.length ≠ []))
-      (encProd encBits encBits) encBool :=
-    .of_polyTime (ComputableInPolyTime.decide_ne
-      (ComputableInPolyTime.bitsDropWithInput (ComputableInPolyTime.fst _ _)
-        (ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd _ _)))
-      (ComputableInPolyTime.const []))
+      (encProd encBits encBits) encBool := .of_polyTime (by polytime)
   exact h3.comp h2
 
 /-! ### Circuits for the query languages -/
-
-/-- A circuit code followed by an input word of the circuit's width is accepted by the evaluator
-exactly when the circuit accepts that word. -/
-private theorem eval_evalPrefix_iff {E : List Bool → Bool}
-    (hE : ∀ w, w ∈ circuitEvalLanguage ↔ E w = true) {L : Language Bool} {m : ℕ}
-    (C : Circuit signature m 1) (hC : C.Computes interpretation (single (L.slice m)))
-    {y : List Bool} (hy : y.length = m) : E (evalPrefix C ++ y) = true ↔ y ∈ L := by
-  rw [← hE]
-  have h := mem_circuitEvalLanguage_evalPrefix C (Cslib.BitString.ofList m y)
-  rw [Cslib.BitString.ofFn_ofList hy] at h
-  rw [h, hC, single_apply, Language.slice_eq_true_iff, Cslib.BitString.ofFn_ofList hy]
 
 /-! ### The main result -/
 
@@ -267,8 +216,8 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
       ∀ f : List Bool → List Bool, ComputableInPolySpace f encBits encBits →
         ∃ ℓ : Polynomial ℕ, ∀ N : ℕ, ∃ w : List Bool, w.length ≤ ℓ.eval N ∧
           ∀ x : List Bool, x.length ≤ N → G (w, x) = f x := by
-  obtain ⟨E, hE, hEmem⟩ := circuitEvalLanguage_mem_P
-  refine ⟨adviceEval E, adviceEval_computable hE, fun f hf => ?_⟩
+  refine ⟨adviceEval evalCircuitWord, adviceEval_computable computableInPolyTime_evalCircuitWord,
+    fun f hf => ?_⟩
   let Lb : Language Bool := {y | outputBit f y = true}
   let Ll : Language Bool := {y | outputLong f y = true}
   obtain ⟨Cb, pb, hpb, hCb⟩ := mem_PPoly_iff_exists_circuits.1
@@ -315,29 +264,27 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
         length_evalPrefix_le_of_le hm.le (Cb m) hrb
       have hl : (evalPrefix (Cl m)).length ≤ bb N :=
         length_evalPrefix_le_of_le hm.le (Cl m) hrl
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit]
-      omega
+      enc_len
   · -- the advice computes `f x`
     have hg : (f x).length ≤ q.eval N := by
       have h1 := hb₀le x
       have h2 := (hq x.length).2
       have h3 : q.eval x.length ≤ q.eval N := _root_.Polynomial.eval_mono q hx
-      simp only [encBits_apply] at h1
-      omega
+      enc_len at h1
     have hM : 2 * (f x).length + x.length ≤ A.length := by
       rw [hAlen]
       simp only [M]
       omega
-    refine adviceEval_encList E A x (f x) (fun j hj => ?_) (fun j hj => ?_) hM
+    refine adviceEval_encList evalCircuitWord A x (f x) (fun j hj => ?_) (fun j hj => ?_) hM
     · have hm : 2 * j + 1 + x.length < M N := by omega
-      rw [length_queryWord, hget _ hm, eval_evalPrefix_iff hEmem (L := Ll) (Cl _) (hCl _).2
+      rw [length_queryWord, hget _ hm, eval_evalPrefix_iff (L := Ll) (Cl _) (hCl _).2
         (by rw [length_queryWord])]
       exact outputLong_queryWord f j x
     · have hm : 2 * j + 1 + x.length < M N := by
         simp only [M]
         omega
       rw [length_queryWord, hget _ hm]
-      rw [Bool.eq_iff_iff, eval_evalPrefix_iff hEmem (L := Lb) (Cb _) (hCb _).2
+      rw [Bool.eq_iff_iff, eval_evalPrefix_iff (L := Lb) (Cb _) (hCb _).2
         (by rw [length_queryWord])]
       change outputBit f (queryWord j x) = true ↔ _
       rw [outputBit_queryWord]

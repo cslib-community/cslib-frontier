@@ -11,8 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.UnaryModularList
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoefficientEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Indexed coordinate evaluation at Kronecker points
@@ -64,6 +65,9 @@ uses modulus one, which gives a list of zeros. -/
   unaryModularList word.length modulus fun k =>
     value ⟨context, modulus, z % modulus, powMod modulus z radix, k⟩
 
+attribute [local fun_prop] binary_max' binary_mod' computableInPolyTime_powMod
+  formulaWordGateKroneckerRadix_polyTime
+
 /-- Collecting coordinate values at a Kronecker point preserves their counting-function
 level. The query is a context paired with a binary modulus, then paired with a binary
 field representative. -/
@@ -74,20 +78,15 @@ theorem formulaWordGateKroneckerCoordinates_mem {enc : α ↪ List Bool} {a : �
     (hvalue : value ∈ CountingFunction a (encFormulaGateCoordinateQuery enc) encNat) :
     (fun ((w, p), z) => formulaWordGateKroneckerCoordinates (word w) w p z (inner w) value) ∈
       CountingFunction a (encProd (encProd enc encNat) encNat) (encList encNat) := by
-  let packedQuery := encProd (encProd enc encNat) encNat
-  have hcontext := (fst enc encNat).comp (fst (encProd enc encNat) encNat)
-  have hp := (snd enc encNat).comp (fst (encProd enc encNat) encNat)
-  have hz := snd (encProd enc encNat) encNat
-  have hmod := binary_max' hp (.const 1)
-  have hradix := formulaWordGateKroneckerRadix_polyTime (hword.comp hcontext)
-    (hinner.comp hcontext)
-  have hx := binary_mod.comp (hz.prod hmod)
-  have hy := computableInPolyTime_powMod hmod hz hradix
-  have hq := fst packedQuery encNat
-  have hscalar := CountingFunction.preprocess hvalue (encFormulaGateCoordinateQuery_mk_polyTime enc
-    (hcontext.comp hq) (hmod.comp hq) (hx.comp hq) (hy.comp hq) (snd packedQuery encNat))
-  have hn := length_bits.comp (hword.comp hcontext)
-  exact unaryModularList_mem hn hmod (fun _ => (le_max_right _ _ : 1 ≤ _)) hscalar
+  unfold formulaWordGateKroneckerCoordinates
+  refine unaryModularList_mem (count := fun q : (α × ℕ) × ℕ => (word q.1.1).length)
+    (modulus := fun q => max q.1.2 1) ?_ ?_ (fun _ => (le_max_right _ _ : 1 ≤ _))
+    (CountingFunction.preprocess hvalue
+      (g := fun q : ((α × ℕ) × ℕ) × ℕ =>
+        ⟨q.1.1.1, max q.1.1.2 1, q.1.2 % max q.1.1.2 1,
+          powMod (max q.1.1.2 1) q.1.2
+            (formulaWordGateKroneckerRadix (word q.1.1.1) (inner q.1.1.1)), q.2⟩) ?_)
+  all_goals polytime
 
 /-- If a scalar query agrees with bivariate evaluation on canonical field representatives,
 the collected list gives the specialized coordinate at each variable of the formula word. -/

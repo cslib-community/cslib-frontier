@@ -15,11 +15,12 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Hellinger distance and the Bhattacharyya coefficient
@@ -104,22 +105,6 @@ private lemma abs_toReal_sub_eq (p q : PMF α) (a : α) :
     nlinarith [Real.mul_self_sqrt (ENNReal.toReal_nonneg (a := p a)),
       Real.mul_self_sqrt (ENNReal.toReal_nonneg (a := q a))]
   rw [hdiff, abs_mul, abs_of_nonneg (add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))]
-
-private lemma one_sub_prod_le_sum_one_sub {κ : Type*} (s : Finset κ) (c : κ → ℝ)
-    (hc0 : ∀ i ∈ s, 0 ≤ c i) (hc1 : ∀ i ∈ s, c i ≤ 1) :
-    0 ≤ ∏ i ∈ s, c i ∧ ∏ i ∈ s, c i ≤ 1 ∧ 1 - ∏ i ∈ s, c i ≤ ∑ i ∈ s, (1 - c i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    have hc0i : 0 ≤ c i := hc0 i (Finset.mem_insert_self i s)
-    have hc1i : c i ≤ 1 := hc1 i (Finset.mem_insert_self i s)
-    obtain ⟨hp0, hp1, hih⟩ := ih
-      (fun j hj => hc0 j (Finset.mem_insert_of_mem hj))
-      (fun j hj => hc1 j (Finset.mem_insert_of_mem hj))
-    rw [Finset.prod_insert hi, Finset.sum_insert hi]
-    refine ⟨mul_nonneg hc0i hp0, (mul_le_mul hc1i hp1 hp0 zero_le_one).trans_eq (mul_one 1), ?_⟩
-    nlinarith
 
 /-- The Bhattacharyya coefficient `∑' a, √((p a).toReal * (q a).toReal)` between two discrete
 distributions. It lies in `[0, 1]`, equals `1` iff `p = q`, and equals `0` iff the supports are
@@ -285,26 +270,52 @@ theorem hellingerDist_eq_zero_iff (p q : PMF α) : hellingerDist p q = 0 ↔ p =
   rw [hellingerDist_eq_sqrt_hellingerSq, Real.sqrt_eq_zero (hellingerSq_nonneg p q),
     hellingerSq_eq_zero_iff]
 
-/-- The Hellinger distance satisfies the triangle inequality on finite types. -/
-theorem hellingerDist_triangle [Finite α] (p q r : PMF α) :
+private lemma tsum_mul_sq_le_tsum_sq_mul_tsum_sq {ι : Type*} (u v : ι → ℝ)
+    (hu : Summable fun i => u i ^ 2) (hv : Summable fun i => v i ^ 2)
+    (huv : Summable fun i => u i * v i) :
+    (∑' i, u i * v i) ^ 2 ≤ (∑' i, u i ^ 2) * (∑' i, v i ^ 2) := by
+  have hquad (t : ℝ) :
+      0 ≤ (∑' i, v i ^ 2) * (t * t) + (2 * ∑' i, u i * v i) * t + ∑' i, u i ^ 2 := by
+    have hnonneg : 0 ≤ ∑' i, (u i + t * v i) ^ 2 := tsum_nonneg fun _ => sq_nonneg _
+    have hsplit : (fun i => (u i + t * v i) ^ 2) =
+        fun i => (t * t) * (v i ^ 2) + (2 * t) * (u i * v i) + u i ^ 2 := by
+      funext i
+      ring
+    rw [hsplit, ((hv.mul_left _).add (huv.mul_left _)).tsum_add hu,
+      (hv.mul_left _).tsum_add (huv.mul_left _), tsum_mul_left, tsum_mul_left] at hnonneg
+    linarith
+  have hdisc := discrim_le_zero hquad
+  unfold discrim at hdisc
+  linarith
+
+/-- The Hellinger distance satisfies the triangle inequality. -/
+theorem hellingerDist_triangle (p q r : PMF α) :
     hellingerDist p r ≤ hellingerDist p q + hellingerDist q r := by
-  let := Fintype.ofFinite α
   let u : α → ℝ := fun a => Real.sqrt (p a).toReal - Real.sqrt (q a).toReal
   let v : α → ℝ := fun a => Real.sqrt (q a).toReal - Real.sqrt (r a).toReal
-  have huv_pr : ∑ a, (u a + v a) ^ 2 = 2 * hellingerSq p r := by
-    simp only [u, v, sub_add_sub_cancel, hellingerSq_eq_sum]
+  have hu : Summable fun a => u a ^ 2 := summable_sqrt_toReal_sub_sq p q
+  have hv : Summable fun a => v a ^ 2 := summable_sqrt_toReal_sub_sq q r
+  have huv : Summable fun a => u a * v a :=
+    Summable.of_norm_bounded ((hu.add hv).div_const 2) fun a => by
+      rw [Real.norm_eq_abs, abs_mul]
+      nlinarith [sq_nonneg (|u a| - |v a|), sq_abs (u a), sq_abs (v a)]
+  have huv_pr : ∑' a, (u a + v a) ^ 2 = 2 * hellingerSq p r := by
+    simp only [u, v, sub_add_sub_cancel, hellingerSq_eq_tsum]
     ring
-  have hu2 : ∑ a, u a ^ 2 = 2 * hellingerSq p q := by rw [hellingerSq_eq_sum]; ring
-  have hv2 : ∑ a, v a ^ 2 = 2 * hellingerSq q r := by rw [hellingerSq_eq_sum]; ring
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset α) u v
+  have hu2 : ∑' a, u a ^ 2 = 2 * hellingerSq p q := by rw [hellingerSq_eq_tsum]; ring
+  have hv2 : ∑' a, v a ^ 2 = 2 * hellingerSq q r := by rw [hellingerSq_eq_tsum]; ring
+  have hcs := tsum_mul_sq_le_tsum_sq_mul_tsum_sq u v hu hv huv
   rw [hu2, hv2] at hcs
-  have hdot : ∑ a, u a * v a ≤ 2 * (hellingerDist p q * hellingerDist q r) := by
+  have hdot : ∑' a, u a * v a ≤ 2 * (hellingerDist p q * hellingerDist q r) := by
     refine le_of_sq_le_sq (hcs.trans_eq ?_) (mul_nonneg (by positivity)
       (mul_nonneg (hellingerDist_nonneg _ _) (hellingerDist_nonneg _ _)))
     rw [mul_pow, mul_pow, hellingerDist_sq, hellingerDist_sq]
     ring
-  have hexp : ∑ a, (u a + v a) ^ 2 = ∑ a, u a ^ 2 + 2 * ∑ a, u a * v a + ∑ a, v a ^ 2 := by
-    simp only [add_sq, Finset.sum_add_distrib, Finset.mul_sum, mul_assoc]
+  have hexp : ∑' a, (u a + v a) ^ 2 = ∑' a, u a ^ 2 + 2 * ∑' a, u a * v a + ∑' a, v a ^ 2 := by
+    have hsplit : (fun a => (u a + v a) ^ 2) = fun a => u a ^ 2 + 2 * (u a * v a) + v a ^ 2 := by
+      funext a
+      ring
+    rw [hsplit, (hu.add (huv.mul_left 2)).tsum_add hv, hu.tsum_add (huv.mul_left 2), tsum_mul_left]
   have hsq_le : hellingerSq p r ≤ (hellingerDist p q + hellingerDist q r) ^ 2 := by
     linarith [hellingerDist_sq p q, hellingerDist_sq q r]
   exact Real.sqrt_le_iff.mpr ⟨add_nonneg (hellingerDist_nonneg _ _) (hellingerDist_nonneg _ _),
@@ -344,7 +355,7 @@ theorem hellingerSq_le_dist [Fintype α] (p q : PMF α) :
   have h := efDiv_mono_gen (recF := 1 / 2) (recG := 1 / 2) zero_le_one
     (fun _ ht => (hellingerSqGen_le_tvGen ht).trans_eq (one_mul _).symm) (by simp) p q
   rw [← ofReal_hellingerSq_eq_efDiv, efDiv_tvGen_eq_ofReal_dist, ENNReal.ofReal_one, one_mul] at h
-  exact (ENNReal.ofReal_le_ofReal_iff dist_nonneg).mp h
+  ennreal_to_real using h
 
 /-- Le Cam's sharp upper bound relating statistical distance and Hellinger distance:
 `dist p q ^ 2 ≤ hellingerSq p q * (2 - hellingerSq p q)`. -/
@@ -444,9 +455,8 @@ theorem hellingerSq_pi_le_sum [Fintype ι] {α : ι → Type*} [∀ i, Finite (�
     (p q : ∀ i, PMF (α i)) :
     hellingerSq (pi p) (pi q) ≤ ∑ i, hellingerSq (p i) (q i) := by
   rw [hellingerSq_eq_one_sub_bhattacharyya, bhattacharyya_pi]
-  refine (one_sub_prod_le_sum_one_sub Finset.univ (fun i => bhattacharyya (p i) (q i))
-    (fun i _ => bhattacharyya_nonneg _ _) (fun i _ => bhattacharyya_le_one _ _)).2.2.trans_eq ?_
-  rfl
+  exact Finset.univ.one_sub_prod_le_sum_one_sub (fun i _ => bhattacharyya_nonneg (p i) (q i))
+    fun i _ => bhattacharyya_le_one (p i) (q i)
 
 /-- Exact formula for the squared Hellinger distance between `n`-fold i.i.d. distributions. -/
 theorem hellingerSq_iid [Finite α] (p q : PMF α) (n : ℕ) :
@@ -487,7 +497,7 @@ theorem dist_iid_le_sqrt_two_mul_nat_mul_hellingerDist [Fintype α] (p q : PMF �
 
 /-- Square roots of outcome weights, with each coordinate weighted by the square root of
 its sampling probability. -/
-noncomputable def weightedSqrt {α : Type*} (p : PMF α) (f : α → ℝ) :
+@[expose] noncomputable def weightedSqrt {α : Type*} (p : PMF α) (f : α → ℝ) :
     EuclideanSpace ℝ α := WithLp.toLp 2 fun i => √((p i).toReal) * √(f i)
 
 /-- The squared norm of the weighted square roots is the mean of the outcome weights. -/
@@ -516,26 +526,113 @@ theorem sq_sqrt_mean_sub_le {α : Type*} [Fintype α] (p : PMF α) (a b : α →
     Real.sqrt_sq (norm_nonneg _), ← norm_sub_weightedSqrt_sq, ← sq_abs]
   exact pow_le_pow_left₀ (abs_nonneg _) (abs_norm_sub_norm_le ..) 2
 
+/-- Squared difference of square-root probabilities at a single outcome `b`. -/
+@[expose] noncomputable def sqSqrtDiffAt {β : Type*} (b : β) (p q : PMF β) : ℝ :=
+  (√((p b).toReal) - √((q b).toReal)) ^ 2
+
+private lemma abs_sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
+    |sqSqrtDiffAt b p q| ≤ 1 := by
+  rw [abs_of_nonneg (sq_nonneg _)]
+  have hp0 : 0 ≤ √((p b).toReal) := Real.sqrt_nonneg _
+  have hq0 : 0 ≤ √((q b).toReal) := Real.sqrt_nonneg _
+  have hp1 : √((p b).toReal) ≤ 1 := Real.sqrt_le_one.mpr (toReal_apply_le_one p b)
+  have hq1 : √((q b).toReal) ≤ 1 := Real.sqrt_le_one.mpr (toReal_apply_le_one q b)
+  rw [sqSqrtDiffAt, sq_le_one_iff_abs_le_one, abs_le]
+  constructor <;> linarith
+
+/-- Mixing contracts `sqSqrtDiffAt`: single-outcome joint convexity under a common first stage. -/
+theorem sqSqrtDiffAt_bind_le_tsum {α β : Type*} (p : PMF α) (b : β) (x y : α → PMF β) :
+    sqSqrtDiffAt b (p.bind x) (p.bind y) ≤
+      ∑' a, (p a).toReal * sqSqrtDiffAt b (x a) (y a) := by
+  have hk (z : α → PMF β) : Summable fun a => (p a).toReal * (z a b).toReal :=
+    summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (z a) b)
+  have hx := hk x
+  have hy := hk y
+  have hxy := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ => by
+    rw [abs_of_nonneg (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))]
+    exact (mul_le_of_le_one_right (Real.sqrt_nonneg _)
+      (Real.sqrt_le_one.mpr (toReal_apply_le_one (y a) b))).trans
+      (Real.sqrt_le_one.mpr (toReal_apply_le_one (x a) b))
+  set A := ∑' a, (p a).toReal * (x a b).toReal
+  set B := ∑' a, (p a).toReal * (y a b).toReal
+  set C := ∑' a, (p a).toReal * (√((x a b).toReal) * √((y a b).toReal))
+  have hA0 : 0 ≤ A := tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+  have hB0 : 0 ≤ B := tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+  have hu_eq : (fun a => (√((p a).toReal) * √((x a b).toReal)) ^ 2) =
+      fun a => (p a).toReal * (x a b).toReal := funext fun a => by
+    rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt ENNReal.toReal_nonneg]
+  have hv_eq : (fun a => (√((p a).toReal) * √((y a b).toReal)) ^ 2) =
+      fun a => (p a).toReal * (y a b).toReal := funext fun a => by
+    rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt ENNReal.toReal_nonneg]
+  have huv_eq :
+      (fun a => (√((p a).toReal) * √((x a b).toReal)) * (√((p a).toReal) * √((y a b).toReal))) =
+      fun a => (p a).toReal * (√((x a b).toReal) * √((y a b).toReal)) := funext fun a => by
+    rw [mul_mul_mul_comm, Real.mul_self_sqrt ENNReal.toReal_nonneg]
+  have hcs := tsum_mul_sq_le_tsum_sq_mul_tsum_sq _ _ (hu_eq ▸ hx) (hv_eq ▸ hy) (huv_eq ▸ hxy)
+  rw [hu_eq, hv_eq, huv_eq] at hcs
+  have hC : C ≤ √A * √B :=
+    le_of_sq_le_sq (by rwa [mul_pow, Real.sq_sqrt hA0, Real.sq_sqrt hB0])
+      (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
+  have hrhs : ∑' a, (p a).toReal * sqSqrtDiffAt b (x a) (y a) = A + B - 2 * C := by
+    have hsplit : (fun a => (p a).toReal * sqSqrtDiffAt b (x a) (y a)) =
+        fun a => ((p a).toReal * (x a b).toReal + (p a).toReal * (y a b).toReal) -
+          2 * ((p a).toReal * (√((x a b).toReal) * √((y a b).toReal))) := by
+      funext a
+      rw [sqSqrtDiffAt, sub_sq, Real.sq_sqrt ENNReal.toReal_nonneg,
+        Real.sq_sqrt ENNReal.toReal_nonneg]
+      ring
+    rw [hsplit, (hx.add hy).tsum_sub (hxy.mul_left 2), hx.tsum_add hy, tsum_mul_left]
+  rw [hrhs, sqSqrtDiffAt, bind_apply_toReal_tsum, bind_apply_toReal_tsum, sub_sq,
+    Real.sq_sqrt hA0, Real.sq_sqrt hB0]
+  linarith
+
+/-- A uniform upper bound on `sqSqrtDiffAt` survives mixing over a common first stage. -/
+theorem sqSqrtDiffAt_bind_le {α β : Type*} (p : PMF α) (b : β) (x y : α → PMF β)
+    {B : ℝ} (h : ∀ a, sqSqrtDiffAt b (x a) (y a) ≤ B) :
+    sqSqrtDiffAt b (p.bind x) (p.bind y) ≤ B := by
+  refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
+  have h1 := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+    abs_sqSqrtDiffAt_le_one b (x a) (y a)
+  have h2 : Summable fun a => (p a).toReal * B := (summable_toReal p).mul_right B
+  exact (h1.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg)
+    h2).trans_eq (by rw [tsum_mul_right, tsum_toReal, one_mul])
+
+/-- A finite-sum probability bound on `sqSqrtDiffAt` survives mixing over a common first stage. -/
+theorem sqSqrtDiffAt_bind_le_mul_sum {α β γ ι : Type*} (p : PMF α) (b : β)
+    (x y : α → PMF β) (s : Finset ι) (d : γ) (hits : α → ι → PMF γ) {c : ℝ}
+    (h : ∀ a, sqSqrtDiffAt b (x a) (y a) ≤ c * ∑ j ∈ s, (hits a j d).toReal) :
+    sqSqrtDiffAt b (p.bind x) (p.bind y) ≤
+      c * ∑ j ∈ s, ((p.bind fun a => hits a j) d).toReal := by
+  refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
+  have h1 := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+    abs_sqSqrtDiffAt_le_one b (x a) (y a)
+  have hhits (j : ι) : Summable fun a => (p a).toReal * (hits a j d).toReal :=
+    summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (hits a j) d)
+  have h2 : Summable fun a => c * ∑ j ∈ s, (p a).toReal * (hits a j d).toReal :=
+    (summable_sum fun j _ => hhits j).mul_left c
+  have hrw (a : α) : (p a).toReal * (c * ∑ j ∈ s, (hits a j d).toReal) =
+      c * ∑ j ∈ s, (p a).toReal * (hits a j d).toReal := by
+    rw [mul_left_comm, Finset.mul_sum]
+  refine (h1.tsum_le_tsum (fun a => ?_) h2).trans_eq ?_
+  · rw [← hrw a]
+    exact mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg
+  · rw [tsum_mul_left, Summable.tsum_finsetSum (fun j _ => hhits j)]
+    exact congrArg (c * ·) (Finset.sum_congr rfl fun j _ => (bind_apply_toReal_tsum p _ d).symm)
+
 /-- Joint convexity of squared Hellinger distance under mixing with weights `μ`, derived from
 `efDiv_bind_mixture_le`. -/
 theorem hellingerSq_bind_le_sum (μ : PMF α) (p q : α → PMF β) :
     hellingerSq (μ.bind p) (μ.bind q) ≤ ∑' a, (μ a).toReal * hellingerSq (p a) (q a) := by
-  have hsum : Summable (fun a => (μ a).toReal * hellingerSq (p a) (q a)) :=
-    Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hellingerSq_nonneg _ _))
-      (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hellingerSq_le_one _ _))
-      (summable_toReal μ)
   have hle := efDiv_bind_mixture_le isFDivGen_hellingerSqGen μ p q
-  rw [← ofReal_hellingerSq_eq_efDiv] at hle
-  have hrhs : ∑' a, μ a * efDiv hellingerSqGen (1 / 2) (p a) (q a) =
-      ENNReal.ofReal (∑' a, (μ a).toReal * hellingerSq (p a) (q a)) := by
-    rw [ENNReal.ofReal_tsum_of_nonneg
-      (fun a => mul_nonneg ENNReal.toReal_nonneg (hellingerSq_nonneg _ _)) hsum]
-    refine tsum_congr fun a => ?_
-    rw [← ofReal_hellingerSq_eq_efDiv, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-      ENNReal.ofReal_toReal (μ.apply_ne_top a)]
-  rw [hrhs] at hle
-  exact (ENNReal.ofReal_le_ofReal_iff (tsum_nonneg fun a =>
-    mul_nonneg ENNReal.toReal_nonneg (hellingerSq_nonneg _ _))).mp hle
+  simp only [← ofReal_hellingerSq_eq_efDiv] at hle
+  have : ∀ a, 0 ≤ hellingerSq (p a) (q a) := fun a => hellingerSq_nonneg _ _
+  have : (∑' a, μ a * ENNReal.ofReal (hellingerSq (p a) (q a))) ≠ ∞ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <|
+      (tsum_le_tsum fun a => mul_le_of_le_one_right'
+        (ENNReal.ofReal_le_one.mpr (hellingerSq_le_one _ _))).trans_eq μ.tsum_coe
+  ennreal_to_real using hle
 
 /-- Joint concavity of the Bhattacharyya coefficient under mixing with weights `μ`. -/
 theorem sum_mul_bhattacharyya_le_bhattacharyya_bind (μ : PMF α) (p q : α → PMF β) :

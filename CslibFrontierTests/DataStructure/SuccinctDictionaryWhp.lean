@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhp
+import CslibFrontier.Computability.WordRAM.FlatEndpoint
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -40,6 +41,10 @@ across both parameter regimes (`< whpThreshold c` and `≥ whpThreshold c`):
      `evalRand` correctness postcondition across empty-dictionary `.query` (`none`) and post-insert
      `.query` (`some 100`) from states agreeing outside `input`, and the compiled operation program
      is distinct from `[.halt outReg]`.
+5. **`SeedWhp` structure behavioral checks**:
+   - Distinguishes concrete `SeedWhp` values varying `bkt` and `fp` independently, evaluates
+     `fpReducedKey` via `decide`, and checks `Fintype.card` via `SeedWhp.equivProd` across the
+     strict `module` boundary.
 -/
 
 @[expose] public section
@@ -231,13 +236,58 @@ noncomputable abbrev smallWhpImplStandard :
 example :
     smallWhpImpl.space = 51 ∧
     smallWhpImpl.initTime = 4 ∧
-    smallWhpImpl.initTime ≤ initTimeLinearFactor * 16 + initTimeLinearConst := by
+    smallWhpImpl.initTime ≤ initTimeLinearFactor * 16 + initTimeLinearConst ∧
+    smallWhpImplStandard.space = 51 ∧
+    smallWhpImplStandard.initTime = 4 ∧
+    smallWhpImplStandard.worstCaseTime = worstCaseTimeWhp 1 ∧
+    smallWhpImplStandard.failureProb = (16 : ℝ≥0∞)⁻¹ := by
   obtain ⟨heq, hle⟩ :=
     initTime_impl_le (by decide) (by decide) (by decide) (by decide) (by decide) (hfit_small_whp 1)
-  refine ⟨small_whpSpace_eq 1, ?_, heq.trans_le hle⟩
-  rw [heq]
-  unfold initSetupSteps
-  rw [ite_eq_left (sixteen_lt_whpThreshold 1)]
+  have hinit : smallWhpImpl.initTime = 4 := by
+    rw [heq]
+    unfold initSetupSteps
+    rw [ite_eq_left (sixteen_lt_whpThreshold 1)]
+  refine ⟨small_whpSpace_eq 1, hinit, heq.trans_le hle, small_whpSpace_eq 1, hinit, rfl, ?_⟩
+  change (max ((16 : ℕ) : ℝ≥0∞) 1)⁻¹ ^ 1 = (16 : ℝ≥0∞)⁻¹
+  rw [max_eq_left (by norm_num), pow_one, Nat.cast_ofNat]
+
+/-- End-to-end `seq_whp_ofFn` exercise directly on the `Basis.standard` certificate
+`smallWhpImplStandard` across the `module` boundary. -/
+example :
+    let h16 : 16 ≤ 2 ^ 32 := by decide
+    let ops := sampleOpsOf (2 ^ 32) h16
+    let x₀ : Data rWhp := ⟨fun _ => 100, sampleInitData.mem⟩
+    ∃ (ν₀ : PMF (SeedWhp 1 (2 ^ 32) 16 × Data rWhp))
+      (τ_final : PMF (WhpSeqOutcome (SeedWhp 1 (2 ^ 32) 16)
+        (Dynamic.spec (2 ^ 32) (2 ^ 16) 16) rWhp)),
+      smallWhpImplStandard.InitRun outReg x₀ ν₀ ∧
+      smallWhpImplStandard.ExecWhpSteps outReg ops
+        (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, Dictionary.empty (2 ^ 32), p.2⟩) τ_final ∧
+      1 - (7 : ℝ≥0∞) * (16 : ℝ≥0∞)⁻¹ ≤
+        τ_final.toOuterMeasure
+          {tr | tr.maxSteps ≤ worstCaseTimeWhp 1 ∧
+            tr.transcript = sampleTranscriptOf (2 ^ 32) h16} := by
+  intro h16 ops x₀
+  have hx₀ : x₀.Bounded 64 :=
+    ⟨fun _ => (by decide : Fits 64 100), (bounded_sampleInitData (by decide)).2⟩
+  have hv := validHistory_sampleOpsOf (U := 2 ^ 32) (V := 2 ^ 16) (n_max := 16)
+    h16 (by decide) (by decide)
+  obtain ⟨ν₀, τ_final, hinit, hex, _, _, hprob⟩ :=
+    smallWhpImplStandard.seq_whp_ofFn outReg ops hx₀ rfl (fun j => Fin.elim0 j)
+      (zero_footprint_sampleInitData _) hv
+  obtain ⟨_, _, htr_eq⟩ := run_sampleOpsOf (U := 2 ^ 32) (V := 2 ^ 16) (n_max := 16) h16
+  have htr' : ((Dynamic.spec (2 ^ 32) (2 ^ 16) 16).run (Dictionary.empty (2 ^ 32)) ops).2 =
+      sampleTranscriptOf (2 ^ 32) h16 := htr_eq
+  have hlen : (ops.length : ℝ≥0∞) = 7 := by dsimp only [ops]; rw [length_sampleOpsOf]; norm_num
+  have hfp : smallWhpImplStandard.failureProb = (16 : ℝ≥0∞)⁻¹ := by
+    change (max ((16 : ℕ) : ℝ≥0∞) 1)⁻¹ ^ 1 = (16 : ℝ≥0∞)⁻¹
+    rw [max_eq_left (by norm_num), pow_one, Nat.cast_ofNat]
+  have hbound : 1 - (7 : ℝ≥0∞) * (16 : ℝ≥0∞)⁻¹ ≤
+      1 - (ops.length : ℝ≥0∞) * smallWhpImplStandard.failureProb := by
+    rw [hfp, hlen]
+  refine ⟨ν₀, τ_final, hinit, hex, hbound.trans ?_⟩
+  rw [htr'] at hprob
+  exact hprob
 
 /-- Concrete `Basis.exact` certificate in the small regime (`c = 2`, for `poly_seq_whp` at
 `c = 1, c₀ = 1`). -/
@@ -483,13 +533,25 @@ noncomputable abbrev largeWhpImplStandard :
 
 example :
     largeWhpImpl.space = largeSpaceWhp 1 nLarge (2 ^ 16) wLarge nLarge ∧
-    largeWhpImpl.initTime ≤ initTimeLinearFactor * nLarge + initTimeLinearConst := by
+    largeWhpImpl.initTime ≤ initTimeLinearFactor * nLarge + initTimeLinearConst ∧
+    largeWhpImplStandard.space = largeSpaceWhp 1 nLarge (2 ^ 16) wLarge nLarge ∧
+    largeWhpImplStandard.initTime = largeWhpImpl.initTime ∧
+    largeWhpImplStandard.worstCaseTime = worstCaseTimeWhp 1 ∧
+    largeWhpImplStandard.failureProb = (nLarge : ℝ≥0∞)⁻¹ := by
   obtain ⟨heq, hle⟩ :=
     initTime_impl_le (by decide) (by unfold wLarge; omega) le_rfl
       hU_large_whp hV_large_whp hfit_large_whp
-  refine ⟨?_, heq.trans_le hle⟩
-  change whpSpace 1 nLarge (2 ^ 16) wLarge nLarge = _
-  simp [whpSpace, nLarge]
+  have hsp : largeWhpImpl.space = largeSpaceWhp 1 nLarge (2 ^ 16) wLarge nLarge := by
+    change whpSpace 1 nLarge (2 ^ 16) wLarge nLarge = _
+    simp [whpSpace, nLarge]
+  refine ⟨hsp, heq.trans_le hle, hsp, rfl, rfl, ?_⟩
+  change (max (nLarge : ℝ≥0∞) 1)⁻¹ ^ 1 = (nLarge : ℝ≥0∞)⁻¹
+  have h1 : (1 : ℝ≥0∞) ≤ (nLarge : ℝ≥0∞) := by
+    have hlt := sixteen_lt_whpThreshold 1
+    dsimp only [nLarge]
+    norm_cast
+    omega
+  rw [max_eq_left h1, pow_one]
 
 /-- End-to-end `seq_whp` and `reachable_step_whp` verification on the 7-operation lifecycle in the
 large (`BitPackedDoubleTabulation` + SWAR B+-tree + `BufTrie`) regime at `n_max = whpThreshold 1`,
@@ -685,19 +747,38 @@ trivial 1-instruction `[.halt outReg]` stub. -/
 theorem subroutineCode_program_ne_halt (c U V w n_max : ℕ) :
     (subroutineCode c U V w n_max).code.program outReg ≠ [.halt outReg] ∧
     (subroutineCode c U V w n_max).initFresh.program outReg ≠ [.halt outReg] := by
-  have hpos : ∀ t : Code .exact rWhp, 1 ≤ t.size := by
-    intro t
-    induction t with
-    | seq _ _ ih _ => simp only [Code.size]; omega
-    | _ => simp only [Code.size]; omega
-  have h_ne : ∀ s : Code .exact rWhp, s.program outReg ≠ [.halt outReg] := by
-    intro s heq
+  obtain ⟨hop, hinit⟩ := subroutineCode_size_pos c U V w n_max
+  have ne_halt (s : Code .exact rWhp) (hs : 0 < s.size) : s.program outReg ≠ [.halt outReg] := by
+    intro heq
     have hlen := congrArg List.length heq
-    have hs := hpos s
-    simp only [Code.program, List.length_append, Code.length_assemble, List.length_singleton]
-      at hlen
+    simp only [Code.length_program, List.length_singleton] at hlen
     omega
-  exact ⟨h_ne _, h_ne _⟩
+  exact ⟨ne_halt _ hop, ne_halt _ hinit⟩
+
+/-! ## 6. `SeedWhp` Structure Behavioral Checks -/
+
+/-- Concrete `SeedWhp 1 (2 ^ 32) 16` values varying `bkt` and `fp` independently, checking pairwise
+distinctness and executable `fpReducedKey` evaluation across the strict `module` boundary. -/
+example :
+    let bkt0 : BktSeed 1 (2 ^ 32) 16 := ⟨0, fun _ _ _ => 0, fun _ _ => 0⟩
+    let bkt1 : BktSeed 1 (2 ^ 32) 16 := ⟨1, fun _ _ _ => 0, fun _ _ => 0⟩
+    let fp0 : FpSeed 1 (2 ^ 32) 16 := ⟨0, fun _ _ _ => 0, fun _ _ => 0⟩
+    let fp1 : FpSeed 1 (2 ^ 32) 16 := ⟨1, fun _ _ _ => 0, fun _ _ => 0⟩
+    let s0 : SeedWhp 1 (2 ^ 32) 16 := ⟨bkt0, fp0⟩
+    let sBkt : SeedWhp 1 (2 ^ 32) 16 := ⟨bkt1, fp0⟩
+    let sFp : SeedWhp 1 (2 ^ 32) 16 := ⟨bkt0, fp1⟩
+    s0 ≠ sBkt ∧ s0 ≠ sFp ∧ sBkt ≠ sFp ∧
+      fpReducedKey 1 (2 ^ 32) 16 s0.fp ⟨1, by decide⟩ = 1 ∧
+      fpReducedKey 1 (2 ^ 32) 16 sFp.fp ⟨1, by decide⟩ = 3 :=
+  ⟨fun h => absurd (congrArg (fun s => s.bkt.alpha) h) (by decide),
+   fun h => absurd (congrArg (fun s => s.fp.alpha) h) (by decide),
+   fun h => absurd (congrArg (fun s => s.bkt.alpha) h) (by decide),
+   by decide, by decide⟩
+
+example (c U n_max : ℕ) :
+    Fintype.card (SeedWhp c U n_max) =
+      Fintype.card (BktSeed c U n_max) * Fintype.card (FpSeed c U n_max) :=
+  (Fintype.card_congr SeedWhp.equivProd).trans (Fintype.card_prod _ _)
 
 end CslibFrontierTests.DataStructure.SuccinctDictionaryWhp
 

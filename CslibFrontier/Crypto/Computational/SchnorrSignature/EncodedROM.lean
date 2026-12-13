@@ -112,7 +112,7 @@ theorem callBounded_schnorrDecodedForger (d : F.Desc) {Digest : Type}
     (isCostBounded_map_iff _ _ _).mpr
       (IsCostBounded.interpret (hroute hashCost) (hA (F.encode d u) coins).2)⟩
 
-variable (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
+variable (d : F.Desc) {m : ℕ}
   (keyLaw : PMF (List Bool × List Bool)) (nonceLaw : PMF (ZMod (F.order d)))
 
 /-- Canonical scalar keys make encoded signing exactly the encoding of word-pair signing. -/
@@ -120,18 +120,17 @@ theorem schnorrEncodedROMScheme_sign_encScalar (x r : ZMod (F.order d)) (u : F.C
     (msg : List Bool) :
     (F.schnorrEncodedROMScheme d m keyLaw nonceLaw).sign (F.encScalar d x) msg r =
       encProd encBits encBits <$>
-        (F.schnorrWordROMScheme d hm).sign (x, u) msg
+        (F.schnorrWordROMScheme d m).sign (x, u) msg
           (F.encode d (r • F.generator d), r) := by
-  rw [F.schnorrWordROMScheme_sign d hm]
+  rw [F.schnorrWordROMScheme_sign d m]
   simp only [schnorrEncodedROMScheme, F.schnorrCommitBits_encScalar, Functor.map_map]
 
 /-- Total signature decoding agrees with the word-pair verifier for every outer word. -/
 theorem schnorrEncodedROMScheme_verify_encode (u : F.Carrier d) (msg sig : List Bool) :
     (F.schnorrEncodedROMScheme d m keyLaw nonceLaw).verify (F.encode d u) msg sig =
-      (F.schnorrWordROMScheme d hm).verify u msg
+      (F.schnorrWordROMScheme d m).verify u msg
         ((Decoder.bits.pair Decoder.bits).decode sig) := rfl
 
-include hm in
 /-- The native signer realizes the encoded scheme with the actual scalar-nonce law, retaining
 arbitrary external state. This is an exact actual-sampling law, not a uniform-sampling claim. -/
 theorem runWith_schnorrROMSign_encoded (n : ℕ) (x : ZMod (F.order d))
@@ -146,12 +145,11 @@ theorem runWith_schnorrROMSign_encoded (n : ℕ) (x : ZMod (F.order d))
             ((F.schnorrEncodedROMScheme d m keyLaw
               ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)).sign (F.encScalar d x) msg r)
             state := by
-  rw [F.runWith_schnorrROMSign d hm reply n x 0 msg state]
+  rw [F.runWith_schnorrROMSign d reply n x 0 msg state]
   apply PMF.bind_congr_on_support
   intro r _
-  rw [F.schnorrEncodedROMScheme_sign_encScalar d hm keyLaw _ x r 0 msg, runWith_map]
+  rw [F.schnorrEncodedROMScheme_sign_encScalar d keyLaw _ x r 0 msg, runWith_map]
 
-include hm in
 /-- The native verifier realizes the encoded scheme for every outer signature word and every
 starting state, under canonical public keys and typed-width hash replies. -/
 theorem runWith_schnorrROMVerify_encoded (u : F.Carrier d) {Store : Type}
@@ -161,14 +159,14 @@ theorem runWith_schnorrROMVerify_encoded (u : F.Carrier d) {Store : Type}
       (F.schnorrROMVerify d m (F.encode d u) msg sig) state =
       OracleComp.runWith reply
         ((F.schnorrEncodedROMScheme d m keyLaw nonceLaw).verify (F.encode d u) msg sig) state := by
-  rw [F.runWith_schnorrROMVerify d hm reply u msg sig state,
-    F.schnorrEncodedROMScheme_verify_encode d hm]
+  rw [F.runWith_schnorrROMVerify d reply u msg sig state,
+    F.schnorrEncodedROMScheme_verify_encode d]
 
 /-- Ideal key generation is exactly the encoding of the canonical word-ROM key law. The actual
 native key law remains separate and is compared by `closeTo_schnorrSigKeyGen`. -/
 theorem schnorrEncodedROMScheme_keyGen_ideal :
     (F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d) nonceLaw).keyGen =
-      ((F.schnorrWordROMScheme d hm).keyGen).map
+      ((F.schnorrWordROMScheme d m).keyGen).map
         (fun (pk, sk, _) => (F.encode d pk, F.encScalar d sk)) := by
   simp only [schnorrEncodedROMScheme, schnorrIdealKeyGen, schnorrWordROMScheme, fiatShamir,
     schnorrKeyGen, PMF.map_comp]
@@ -183,15 +181,14 @@ theorem runWith_schnorrEncodedROMScheme_sign_ideal (x : ZMod (F.order d)) (u : F
       (F.encScalar d x) msg).bind (fun r => runWith reply
         ((F.schnorrEncodedROMScheme d m keyLaw (PMF.uniformOfFintype (ZMod (F.order d)))).sign
           (F.encScalar d x) msg r) state) =
-      (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
-        runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins) state).map
+      (((F.schnorrWordROMScheme d m).signCoins (x, u) msg).bind fun coins =>
+        runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg coins) state).map
           (Prod.map (encProd encBits encBits) id) := by
   change (PMF.uniformOfFintype (ZMod (F.order d))).bind _ = _
-  simp only [pmf_norm, schnorrWordROMScheme, fiatShamir, schnorrWordSigma, schnorrBitSigma, schnorr,
-    linear]
+  simp only [pmf_norm, schnorrWordROMScheme, fiatShamir, schnorrWordSigma]
   apply PMF.bind_congr_on_support
   intro r _
-  rw [F.schnorrEncodedROMScheme_sign_encScalar d hm keyLaw _ x r u msg, runWith_map]; rfl
+  rw [F.schnorrEncodedROMScheme_sign_encScalar d keyLaw _ x r u msg, runWith_map]; rfl
 
 /-- In the ideal specialization the adapted forger preserves the complete shared cache and
 message log. Every final signature word is decoded, with no image or canonicality premise. -/
@@ -199,7 +196,7 @@ theorem runWith_schnorrDecodedForger
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
     (x : ZMod (F.order d)) (u pk : F.Carrier d) (coins : A.Coins)
     (state : List (List Bool × BitString m) × List (List Bool)) :
-    runWith (handler (F.schnorrWordROMScheme d hm) (x, u))
+    runWith (handler (F.schnorrWordROMScheme d m) (x, u))
       ((F.schnorrDecodedForger d A).forge pk coins) state =
       (runWith (handler (F.schnorrEncodedROMScheme d m keyLaw
         (PMF.uniformOfFintype (ZMod (F.order d)))) (F.encScalar d x))
@@ -214,12 +211,12 @@ theorem runWith_schnorrDecodedForger
   | inl msg =>
     funext st
     change ((encProd encBits encBits <$>
-      handler (F.schnorrWordROMScheme d hm) (x, u) (Sum.inl msg)).run st) = _
+      handler (F.schnorrWordROMScheme d m) (x, u) (Sum.inl msg)).run st) = _
     rw [StateT.run_map]
     simpa only [pmf_norm, StateT.run, handler, PMF.map, Prod.map, id_eq,
       OracleComp.runWith_eq_run_interpret] using
       congrArg (PMF.map fun out => (out.1, (out.2, msg :: st.2)))
-        (F.runWith_schnorrEncodedROMScheme_sign_ideal d hm keyLaw x u
+        (F.runWith_schnorrEncodedROMScheme_sign_ideal d keyLaw x u
           (oracle (BitString m)) msg st.1).symm
   | inr word => simp [sumHandler, handler]
 
@@ -231,9 +228,9 @@ theorem eufCmaGame_schnorrEncodedROMScheme_eq
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m)) :
     eufCmaGame (F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d)
       (PMF.uniformOfFintype (ZMod (F.order d)))) A =
-      eufCmaGame (F.schnorrWordROMScheme d hm) (F.schnorrDecodedForger d A) := by
+      eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A) := by
   unfold eufCmaGame
-  rw [F.schnorrEncodedROMScheme_keyGen_ideal d hm]
+  rw [F.schnorrEncodedROMScheme_keyGen_ideal d]
   simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
   apply PMF.bind_congr_on_support
   intro keys _
@@ -244,13 +241,13 @@ theorem eufCmaGame_schnorrEncodedROMScheme_eq
       (PMF.uniformOfFintype (ZMod (F.order d)))) (F.encScalar d keys.2.1))
     (A.forge (F.encode d keys.1) coins) ([], [])]
   rw [← OracleComp.runWith_eq_run_interpret
-    (handler (F.schnorrWordROMScheme d hm) keys.2)
+    (handler (F.schnorrWordROMScheme d m) keys.2)
     ((F.schnorrDecodedForger d A).forge keys.1 coins) ([], [])]
-  rw [F.runWith_schnorrDecodedForger d hm (F.schnorrIdealKeyGen d) A
+  rw [F.runWith_schnorrDecodedForger d (F.schnorrIdealKeyGen d) A
     keys.2.1 keys.2.2 keys.1 coins ([], []), PMF.bind_map]
   apply PMF.bind_congr_on_support
   intro out _
   simp only [Function.comp_def, Prod.map, id_eq,
-    F.schnorrEncodedROMScheme_verify_encode d hm]
+    F.schnorrEncodedROMScheme_verify_encode d]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

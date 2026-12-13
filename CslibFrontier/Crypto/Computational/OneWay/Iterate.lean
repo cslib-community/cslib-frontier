@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Iterates of a one-way permutation
@@ -97,18 +95,16 @@ theorem computableInPolyTime_iterateByLength (hf : ComputableInPolyTime f encBit
     ComputableInPolyTime (iterateByLength f k) encBits encBits :=
   ComputableInPolyTime.iterate_of_bounded_growth (growth := 0)
     (hk.comp ComputableInPolyTime.length_bits) ComputableInPolyTime.id' hf
-    fun _ => by simp [encBits_apply, hlen]
+    fun _ => by simp [hlen]
 
 /-- The derived inverter is uniform strict PPT when the iterate's inverter is. -/
 theorem isPPT_iterateInverter (hf : ComputableInPolyTime f encBits encBits)
     (hlen : ∀ word, (f word).length = word.length)
     (hk : ComputableInPolyTime k encUnary encUnary) {adversary : Inverter}
-    (hadversary : IsPPT encBits adversary) : IsPPT encBits (iterateInverter f k adversary) := by
-  have hcount : ComputableInPolyTime (fun p : ℕ × List Bool => k p.1 - 1)
-      (encProd encUnary encBits) encUnary := by fun_prop
-  exact hadversary.preprocess (ComputableInPolyTime.fst encUnary encBits)
-    (ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) hcount
-      (ComputableInPolyTime.snd encUnary encBits) hf fun _ => by simp [encBits_apply, hlen])
+    (hadversary : IsPPT encBits adversary) : IsPPT encBits (iterateInverter f k adversary) :=
+  hadversary.preprocess (by realize_ppt)
+    (ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt)
+      (by realize_ppt) hf fun _ => by simp [hlen])
 
 /-- **The reduction is exact.** At every length `n` with `k n ≠ 0`, the derived inverter inverts
 `f` exactly as often as the given inverter inverts the iterate. -/

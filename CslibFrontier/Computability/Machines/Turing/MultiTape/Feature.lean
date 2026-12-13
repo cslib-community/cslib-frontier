@@ -83,14 +83,47 @@ namespace MultiTapeTM
 
 variable {k : ℕ} {State : Type}
 
-/-- The situation of a step: the state, the symbol under the input head, and the symbols under the
-work heads. The transition function maps a situation to an action. -/
-abbrev Situation (k : ℕ) (State : Type) : Type := State × Option Bool × (Fin k → Option Bool)
+/-- The situation of a step: the control state, the symbol under the input head, and the symbols
+under the work heads. The transition function maps a situation to an action. -/
+@[ext]
+structure Situation (k : ℕ) (State : Type) : Type where
+  /-- The control state of a situation. -/
+  state : State
+  /-- The symbol under the input head in a situation. -/
+  inputSymbol : Option Bool
+  /-- The symbols under the work heads in a situation. -/
+  workTapeSymbols : Fin k → Option Bool
+
+namespace Situation
+
+/-- Decidable equality on situations. -/
+instance [DecidableEq State] : DecidableEq (Situation k State) := fun a b =>
+  decidable_of_iff
+    (a.state = b.state ∧ a.inputSymbol = b.inputSymbol ∧ a.workTapeSymbols = b.workTapeSymbols)
+    ⟨fun ⟨h₁, h₂, h₃⟩ => Situation.ext h₁ h₂ h₃, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
+
+/-- Finite enumeration of situations. -/
+instance [Fintype State] : Fintype (Situation k State) :=
+  Fintype.ofEquiv (State × Option Bool × (Fin k → Option Bool))
+    { toFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      invFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+
+/-- Situations are finite when the state type is finite. -/
+instance [Finite State] : Finite (Situation k State) :=
+  Finite.of_equiv (State × Option Bool × (Fin k → Option Bool))
+    { toFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      invFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+
+end Situation
 
 /-- The action that `tm` takes in situation `y`. -/
 noncomputable def actionOf (tm : MultiTapeTM k Bool State) (y : Situation k State) :
     Action k Bool State :=
-  tm.tr y.1 y.2.1 y.2.2
+  tm.tr y.state y.inputSymbol y.workTapeSymbols
 
 /-- The features describing configurations of a machine over `Bool`. -/
 inductive Feature (k : ℕ) (State : Type) where
@@ -117,7 +150,7 @@ end MultiTapeTM
 /-- The situation of a configuration running in state `q`. -/
 def Cfg.situation {k : ℕ} {State : Type} {input : List Bool} (cfg : Cfg k Bool State input)
     (q : State) : MultiTapeTM.Situation k State :=
-  (q, cfg.inputSymbol, cfg.workTapeSymbols)
+  ⟨q, cfg.inputSymbol, cfg.workTapeSymbols⟩
 
 namespace MultiTapeTM
 
@@ -134,7 +167,8 @@ def Holds (cfg : Cfg k Bool State input) : Feature k State → Prop
   | .out o => OutView.ofList cfg.output = o
   | .read i s => cfg.workTapeSymbols i = s
   | .inRead s => cfg.inputSymbol = s
-  | .sit y => cfg.state = some y.1 ∧ cfg.inputSymbol = y.2.1 ∧ cfg.workTapeSymbols = y.2.2
+  | .sit y => cfg.state = some y.state ∧ cfg.inputSymbol = y.inputSymbol ∧
+      cfg.workTapeSymbols = y.workTapeSymbols
 
 instance [DecidableEq State] (cfg : Cfg k Bool State input) :
     ∀ φ : Feature k State, Decidable (φ.Holds cfg)
@@ -175,8 +209,8 @@ theorem holds_inRead_iff (s : Option Bool) :
 
 /-- The situation holds when the state and the symbols read are those of the situation. -/
 theorem holds_sit_iff (y : Situation k State) :
-    (sit y).Holds cfg ↔ (state (some y.1)).Holds cfg ∧ (inRead y.2.1).Holds cfg ∧
-      ∀ i, (read i (y.2.2 i)).Holds cfg := by
+    (sit y).Holds cfg ↔ (state (some y.state)).Holds cfg ∧ (inRead y.inputSymbol).Holds cfg ∧
+      ∀ i, (read i (y.workTapeSymbols i)).Holds cfg := by
   simp only [Holds, funext_iff]
 
 /-- In a configuration running in state `q`, exactly its own situation holds. -/

@@ -7,9 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
-public import Std.Data.HashMap
 
 /-!
 # The augmented VeriPB proof format: syntax and parser
@@ -30,6 +28,10 @@ documentation, 22 June 2026 edition), the syntax has the conveniences of the aug
 * the debugging rules `e`, `eobj`, `eord_def`, `eord_loaded`, `epreserved` and `is_deleted`
   (§5.11), VeriPB 2's `ea` (`e`, then add the constraint found), and the conclusion `UNSAT`
   without a constraint.
+
+Proofs of version 2.0, which RoundingSat writes, are first rewritten to version 3.0 by
+`Cslib.Logic.PL.VeriPB.Elab.toVersion3`, whose documentation lists the rules of version 2.0 it
+reads; this parser then reads them as proofs of version 3.0.
 
 The parser is untrusted: the elaborator's output is checked by the kernel checker, so no property
 of the parser is needed. It reads the bytes of the proof with a lexer modelled on that of
@@ -482,13 +484,6 @@ private def refsTo (L : Lexer) (fuel : ℕ := fuelOf L) : PM (List Ref) := do
     let r ← ref L
     return r :: (← refsTo L fuel)
 
-/-- Add `c x_v` to the linear form `lin`, whose entry for each variable `idx` gives. -/
-@[inline] private def addEntry (lin : Array (ℕ × ℤ)) (idx : Std.HashMap ℕ ℕ) (v : ℕ) (c : ℤ) :
-    Array (ℕ × ℤ) × Std.HashMap ℕ ℕ :=
-  match idx[v]? with
-  | some i => (lin.modify i fun e => (e.1, e.2 + c), idx)
-  | none => (lin.push (v, c), idx.insert v lin.size)
-
 /-- The literal whose `~` or name starts at `q`, read from the bytes: the variable, its sign and
 the end of the literal; `none` if it is not a `~` followed by a name, or a name (the slow path
 then reads it, or fails). A standard name below the base is read without making a string. -/
@@ -507,49 +502,49 @@ private def litAt (L : Lexer) (q : ℕ) : PM (Option (ℕ × Bool × ℕ)) := do
 /-- The fast path of `terms`: read terms straight from the bytes from `p` on, while no token has
 been read ahead, a coefficient being a plain integer followed by a literal. It stops before the
 first token it does not read this way, which the slow path then reads. -/
-private def termsFast (L : Lexer) (p : ℕ) (lin : Array (ℕ × ℤ)) (idx : Std.HashMap ℕ ℕ)
-    (k : ℤ) (fuel : ℕ := fuelOf L) : PM (ℕ × Array (ℕ × ℤ) × Std.HashMap ℕ ℕ × ℤ) := do
+private def termsFast (L : Lexer) (p : ℕ) (acc : PBConstr.LinAcc)
+    (k : ℤ) (fuel : ℕ := fuelOf L) : PM (ℕ × PBConstr.LinAcc × ℤ) := do
   match fuel with
-  | 0 => return (p, lin, idx, k)
+  | 0 => return (p, acc, k)
   | fuel + 1 =>
   let b := L.bytes
   let p := Lexer.skipWs b p
-  if p ≥ b.size then return (p, lin, idx, k)
+  if p ≥ b.size then return (p, acc, k)
   let c := b.get! p
   let signed := (c == 43 || c == 45) && p + 1 < b.size && Lexer.isDigit (b.get! (p + 1))
   if Lexer.isDigit c || signed then
     let d := if signed then p + 1 else p
     let e := Lexer.runEnd b Lexer.isDigit d
     -- A number with a `.`, or followed by `;` or `:`, is left to the slow path.
-    if e < b.size && b.get! e == 46 then return (p, lin, idx, k)
+    if e < b.size && b.get! e == 46 then return (p, acc, k)
     let q := Lexer.skipWs b e
-    if q < b.size && (b.get! q == 59 || b.get! q == 58) then return (p, lin, idx, k)
+    if q < b.size && (b.get! q == 59 || b.get! q == 58) then return (p, acc, k)
     let a : ℤ := if c == 45 then -(Lexer.digitsVal b d e 0 : ℤ) else Lexer.digitsVal b d e 0
     match ← litAt L q with
     | some (v, pos, e) =>
-      let (lin, idx) := addEntry lin idx v (if pos then a else -a)
-      termsFast L e lin idx (if pos then k else k + a) fuel
-    | none => return (p, lin, idx, k)
+      let acc := acc.insert v (if pos then a else -a)
+      termsFast L e acc (if pos then k else k + a) fuel
+    | none => return (p, acc, k)
   else if c == 126 || (c ≥ 65 && c ≤ 90) || (c ≥ 97 && c ≤ 122) || c == 95 || c == 36 then
     match ← litAt L p with
     | some (v, pos, e) =>
-      let (lin, idx) := addEntry lin idx v (if pos then 1 else -1)
-      termsFast L e lin idx (if pos then k else k + 1) fuel
-    | none => return (p, lin, idx, k)
-  else return (p, lin, idx, k)
+      let acc := acc.insert v (if pos then 1 else -1)
+      termsFast L e acc (if pos then k else k + 1) fuel
+    | none => return (p, acc, k)
+  else return (p, acc, k)
 
 /-- The terms `a ℓ` of a constraint or objective up to a non-term token: the linear form, merged
 by variable, and the constant moved out of negative literals. -/
 private def terms (L : Lexer) : PM (Array (ℕ × ℤ) × ℤ) := do
-  let (lin₀, idx₀, k₀) ← if (← Lexer.getAhead).isEmpty then do
-      let (p, r) ← termsFast L (← Lexer.getPos) #[] {} 0
+  let (acc₀, k₀) ← if (← Lexer.getAhead).isEmpty then do
+      let (p, r) ← termsFast L (← Lexer.getPos) ⟨{}, #[]⟩ 0
       Lexer.setPos p
       pure r
-    else pure (#[], {}, 0)
-  slow lin₀ idx₀ k₀ (fuelOf L)
+    else pure (⟨{}, #[]⟩, 0)
+  slow acc₀ k₀ (fuelOf L)
 where
   /-- The slow path, token by token. -/
-  slow (lin : Array (ℕ × ℤ)) (idx : Std.HashMap ℕ ℕ) (k : ℤ) :
+  slow (acc : PBConstr.LinAcc) (k : ℤ) :
       ℕ → PM (Array (ℕ × ℤ) × ℤ)
     | 0 => noFuel L
     | fuel + 1 => do
@@ -557,17 +552,17 @@ where
       let isLit := t == "~" || (!t.isEmpty && (t.front.isAlpha || t.front == '_' ||
         t.front == '$'))
       let a? := int? t
-      if a?.isNone && !isLit then return (lin, k)
+      if a?.isNone && !isLit then return (acc.entries, k)
       -- An integer followed by `;` or `:` is the constant of an objective.
       if a?.isSome then
         let u ← L.peek2
-        if u == ";" || u == ":" then return (lin, k)
+        if u == ";" || u == ":" then return (acc.entries, k)
         let _ ← L.next
       let a := a?.getD 1
       let l ← lit L
       let c : ℤ := if l.2 then a else -a
-      let (lin, idx) := addEntry lin idx l.1 c
-      slow lin idx (if !l.2 then k + a else k) fuel
+      let acc := acc.insert l.1 c
+      slow acc (if !l.2 then k + a else k) fuel
 
 /-- A constraint `∑ aᵢ ℓᵢ ⋈ A` with `⋈` one of `>=`, `<=`: as `fromLinear` does in the kernel text
 front end. -/
@@ -1222,6 +1217,26 @@ def header (L : Lexer) : PM (Option ℕ) := do
     expect L ";"
     return n
   return none
+
+/-! #### The entry point for the front end of version 2.0 -/
+
+/-- The tokens of the text `s`, as the lexer reads them (`Lexer.scan`), or an error: the token
+boundaries with which the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`)
+checks a line. The tokens do not depend on the names of variables. -/
+def tokens (s : String) : Except String (List String) :=
+  let N : Text.Names := ⟨[], 0⟩
+  let L := Lexer.new s N
+  match (go L (fuelOf L) #[]).run (Lexer.init N) with
+  | .ok ts _ => .ok ts
+  | .error e _ => .error e
+where
+  /-- The tokens of `L` after the tokens `acc`, with fuel above their number. -/
+  go (L : Lexer) : ℕ → Array String → PM (List String)
+    | 0, _ => throw "internal error: out of fuel"
+    | fuel + 1, acc => do
+      let t ← L.scan
+      if t == "" then return acc.toList
+      go L fuel (acc.push t)
 
 end Parse
 

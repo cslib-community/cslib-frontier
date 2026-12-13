@@ -81,10 +81,10 @@ def unit : Decoder encUnit where
 private theorem option_decode_degree {decode : List Bool → α} {d e : ℕ}
     (h : ComputableInDegree decode encBits enc d e) :
     ComputableInDegree (fun w => if w.isEmpty then none else some (decode w.tail))
-      encBits (encOption enc) (max 1 (max d e)) e := by
+      encBits (encSilentOption enc) (max 1 (max d e)) e := by
   have hsome : ComputableInDegree (fun w => some (decode w.tail))
-      encBits (encOption enc) (max 1 (max d e)) e :=
-    ((ComputableInDegree.optionSome (enc₁ := enc) (enc := encOption enc)).comp
+      encBits (encSilentOption enc) (max 1 (max d e)) e :=
+    ((ComputableInDegree.optionSome (enc₁ := enc) (enc := encSilentOption enc)).comp
       (h.comp Internal.DecoderWords.tail_degree)).mono (by omega) (by omega)
   exact (ComputableInDegree.ite (f := fun _ => none)
     (g := fun w => some (decode w.tail)) Internal.DecoderWords.empty_degree
@@ -93,9 +93,9 @@ private theorem option_decode_degree {decode : List Bool → α} {d e : ℕ}
       (d' := max 1 (max d e)) (e' := e) (by omega) (by omega)
 
 /-- Options are decoded as `none` from the empty word, and otherwise from the tail. -/
-def option (D : Decoder enc) : Decoder (encOption enc) where
+def option (D : Decoder enc) : Decoder (encSilentOption enc) where
   decode w := if w.isEmpty then none else some (D.decode w.tail)
-  decode_enc o := by cases o <;> simp [encOption, D.decode_enc]
+  decode_enc o := by cases o <;> simp [encSilentOption, D.decode_enc]
   computable := by
     obtain ⟨d, e, hD⟩ := D.computable
     exact ⟨max 1 (max d e), e, option_decode_degree hD⟩
@@ -104,7 +104,7 @@ def option (D : Decoder enc) : Decoder (encOption enc) where
 accounts for reading the input, running the decoder, and emitting the tagged decoded output. -/
 theorem option_computableInDegree (D : Decoder enc) {d e : ℕ}
     (hD : ComputableInDegree D.decode encBits enc d e) :
-    ComputableInDegree (option D).decode encBits (encOption enc) (max 1 (max d e)) e :=
+    ComputableInDegree (option D).decode encBits (encSilentOption enc) (max 1 (max d e)) e :=
   option_decode_degree hD
 
 /-- Pairs are decoded from the framed first component and what follows it. -/

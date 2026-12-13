@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Equivalent monotone span programs
@@ -96,17 +97,10 @@ theorem shareDist_linearUniformAccessScheme_mulRight (P : MonotoneSpanProgram F 
     funext k i
     change (P.matrix i * R) *ᵥ Fin.cons secret k = P.matrix i *ᵥ Fin.cons secret (T k)
     rw [← Matrix.mulVec_mulVec, hcons]
-  have h₁ : (linearUniformAccessScheme (P.mulRight R)).shareDist
-      (uniformOfFintype (LinearKey P)) secret =
-        (uniformOfFintype (LinearKey P)).map ((fun k => linearShare P k secret) ∘ T) :=
-    congrArg (fun f => (uniformOfFintype (LinearKey P)).map f) hshare
-  have h₂ : (uniformOfFintype (LinearKey P)).map ((fun k => linearShare P k secret) ∘ T) =
-      (linearUniformAccessScheme P).shareDist (uniformOfFintype (LinearKey P)) secret := by
-    rw [← PMF.map_comp, show (uniformOfFintype (LinearKey P)).map T =
-      uniformOfFintype (LinearKey P) from
-        uniformOfFintype_map_equiv (Equiv.ofBijective T (Finite.injective_iff_bijective.1 hT))]
-    rfl
-  exact h₁.trans h₂
+  change (uniformOfFintype (LinearKey P)).map _ = (uniformOfFintype (LinearKey P)).map _
+  relabel_uniform T with k
+  · exact hT
+  · exact congrFun hshare k
 
 omit [Fintype F] in
 /-- A share whose matrix has left-most column zero does not depend on the secret

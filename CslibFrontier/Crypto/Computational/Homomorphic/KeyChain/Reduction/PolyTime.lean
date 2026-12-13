@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.PolyTime
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native runtime of the encrypted-link reduction
@@ -39,6 +38,7 @@ public section
 namespace Cslib.Crypto.Homomorphic.Scheme
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 variable {E : Scheme}
   (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
@@ -60,10 +60,10 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
     (hafter : ComputableInPolyTime afterCount input encUnary)
     (hindex : ComputableInPolyTime bitIndex input encUnary)
     (hpk : ComputableInPolyTime challengePk input encBits) :
-    IsPPTOn input (encProd (encProd encBool encBool) encBits)
+    IsPPTOn input (Encryption.encChoiceOut encBool)
       (fun a => E.chooseLinkAt (n a) (beforeCount a) (afterCount a) (bitIndex a)
         (challengePk a)) := by
-  ppt [chooseLinkAt, activeLinkState, encLinkState]
+  realize_ppt [chooseLinkAt, activeLinkState, rejectLinkChoice]
 
 include hencrypt htest in
 /-- The guessing stage is native strict PPT on every saved string, including malformed ones. -/
@@ -74,9 +74,7 @@ theorem isPPTOn_guessLink {n : α → ℕ} {state challengeCiphertext : α → L
     (hchallenge : ComputableInPolyTime challengeCiphertext input encBits) :
     IsPPTOn input encBool
       (fun a => E.guessLink test (n a) (state a) (challengeCiphertext a)) := by
-  have hctx := linkStateDecoder.computableInPolyTime.comp hstate
-  dsimp only [encLinkState] at hctx
-  ppt [guessLink]
+  realize_ppt [guessLink]
 
 include hkeyGen hencrypt htest
 
@@ -86,13 +84,13 @@ theorem isPPT_linkAdversaryAt {beforeCount afterCount bitIndex : ℕ → ℕ}
     (hafter : ComputableInPolyTime afterCount encUnary encUnary)
     (hindex : ComputableInPolyTime bitIndex encUnary encUnary) :
     (E.linkAdversaryAt beforeCount afterCount bitIndex test).IsPPT := by
-  constructor <;> ppt [linkAdversaryAt]
+  constructor <;> realize_ppt [linkAdversaryAt]
 
 /-- Uniform dyadic link and bit selection remains strict PPT, including rejected padding. -/
 theorem isPPT_linkAdversary {depth capacity : ℕ → ℕ}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (E.linkAdversary depth capacity test).IsPPT := by
-  constructor <;> ppt [linkAdversary]
+  constructor <;> realize_ppt [linkAdversary]
 
 end Cslib.Crypto.Homomorphic.Scheme

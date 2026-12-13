@@ -9,20 +9,19 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Uniform
-public import Cslib.Probability.PMF
 
 /-!
 # Low-agreement `P/poly`-natural properties from accurate small-seed learners
 
 This module formalizes an intermediate `P/poly`-natural property step for accurate or
 confidence-amplified membership-query learners with `2 ^ O(n)` uniform seeds and circuit tests,
-after [OliveiraSanthanam2017, Theorem 8] (locator unverified). It does **not** prove
-[OliveiraSanthanam2017, Theorem 8, (1) ⇒ (5)], and it does not close the loop with
-`CslibFrontier.MachineLearning.UniformLearning.CIKK`.
+after [OliveiraSanthanam2017, Theorem 8] (locator unverified). It is **not**
+[OliveiraSanthanam2017, Theorem 8, (1) ⇒ (5)], whose conclusion is a complexity distinguisher
+rather than a natural property
+(`CslibFrontier.MachineLearning.UniformLearning.ComplexityDistinguisher`), and it does not close
+the loop with `CslibFrontier.MachineLearning.UniformLearning.CIKK`.
 
 A membership-query learner for a class `C` of Boolean functions, with uniform seeds from a finite
 set, separates `C` from most functions. On a member of `C`, its hypothesis agrees with the target at
@@ -41,8 +40,9 @@ size `2 ^ O(n)`, uniform seed sets of size `2 ^ O(n)`, and an accuracy gap `θ -
 yield a `P/poly`-natural property useful against `SIZE s`
 (`UniformLearning.isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap`).
 
-The cited Theorem 8 `(1) ⇒ (5)` objective remains open on
-[#9175](https://github.com/cslib-community/cslib-frontier/issues/9175) (related to
+Natural properties from the non-trivial learners of [OliveiraSanthanam2017, Theorem 8, item (1)],
+which that theorem does not state, are not obtained here
+([#9175](https://github.com/cslib-community/cslib-frontier/issues/9175), related to
 [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927)):
 * **Accurate learners only (`hgap`).** The step requires `(1 - δ) (1 - ε)` to exceed
   `1 / 2 + q / 2 ^ (n + 1)` by `2 ^ (-c n)`. The non-trivial learners of
@@ -143,12 +143,9 @@ theorem sub_le_dens_lowAgreement {A : QueryLearner ι Ω} {q : ℕ} (hA : A.Quer
     exact le_expect univ_nonempty fun g _ => hpt g
   linarith
 
-end Cslib.MachineLearning.UniformLearning.QueryLearner
+section TruthTable
 
-namespace Cslib.MachineLearning.UniformLearning.QueryLearner
-
-open Cslib.Circuits Cslib.Circuits.Boolean Cslib.MCSP Cslib.Crypto.PRG Finset
-open scoped BigOperators
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.MCSP Cslib.Crypto.PRG
 
 variable {n : ℕ} {Ω : Type*} [Fintype Ω] [Nonempty Ω]
 
@@ -200,6 +197,8 @@ theorem complexity_truthTableTest_lowAgreement_le {A : QueryLearner (Fin n) Ω} 
   exact (complexity_not_le _).trans (Nat.add_le_add_right
     (complexity_threshold_pi_le_of_le f fun i => htst _ _) 1)
 
+end TruthTable
+
 end Cslib.MachineLearning.UniformLearning.QueryLearner
 
 namespace Cslib.MachineLearning.UniformLearning
@@ -228,9 +227,10 @@ theorem isUseful_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)}
 [OliveiraSanthanam2017, Theorem 8] (locator unverified) and not the cited theorem. Learners with
 circuit tests of size `2 ^ O(n)`, uniform seed sets of size `2 ^ O(n)` (`hΩ`) and an accuracy gap
 of `2 ^ (-O(n))` above `1 / 2 + q / 2 ^ (n + 1)` (`hgap`) make the low-agreement property
-`P/poly`-natural. The `hgap`, `O(n)`-bit seed and nonuniform `P/poly` restrictions leave the
-faithful Theorem 8 `(1) ⇒ (5)` objective open on
-[#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
+`P/poly`-natural. The `hgap`, `O(n)`-bit seed and nonuniform `P/poly` restrictions keep it from
+the non-trivial learners of Theorem 8, whose complexity distinguisher is
+`UniformLearning.HasNontrivialLearner.exists_isComplexityDistinguisher`; natural properties from
+them are open on [#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
 theorem isNatural_PPoly_lowAgreement_of_card_le_of_gap {A : ∀ n, QueryLearner (Fin n) (Ω n)}
     {q t : ℕ → ℕ} {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))
     (ht : ∀ n, t n ≤ 2 ^ (c * (n + 1))) (hA : ∀ n, (A n).HasCircuitTests (q n) (t n))
@@ -284,8 +284,8 @@ low-agreement property is `P/poly`-natural and useful against `SIZE s`.
 
 Weak `(1 / 2 - 1 / n ^ k, 1 / n)` learners strictly violate `hgap` for all `k ≥ 2, n ≥ 2`, `hΩ`
 excludes `ω(n)`-bit randomized learners, `QueryLearner.bestOf` amplification and `cikkLearner`, and
-constructivity is nonuniform `P/poly` rather than uniform `BPP`- or `P`-natural. The faithful
-Theorem 8 `(1) ⇒ (5)` objective remains open on
+constructivity is nonuniform `P/poly` rather than uniform `BPP`- or `P`-natural. Natural properties
+from weak learners are open on
 [#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
 theorem isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap
     {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q t s : ℕ → ℕ}

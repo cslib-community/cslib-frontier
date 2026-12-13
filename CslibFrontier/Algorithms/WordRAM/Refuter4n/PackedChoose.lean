@@ -70,6 +70,8 @@ then its equation).
   `Rep.pFindMovable_eq`, `Rep.pFindDegeneratePair_eq`, `Rep.pFindPartnersShareChild_eq`,
   `Rep.pFindPairInSystem_eq`, `Rep.pFindAndOnPair_eq`: on a valid represented state, each packed
   search is the search of the refuter.
+* `Cslib.Algorithms.WordRAM.Refuter4n.Rep.andOnPair_body`: the Case 5a test of the refuter at one
+  gate is the row test `rowAndOnPair` on its row.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.pChooseStep?_eq`: on a valid represented state,
   `pChooseStep?` is `chooseStep?`.
 -/
@@ -862,6 +864,38 @@ theorem pFindPairInSystem_eq (h : Rep N E P S) :
   rw [pInSystemMask, Nat.testBit_and, Nat.testBit_and, h.testBit_paired,
     h.testBit_inEqn (List.mem_range.1 hp), h.params, Bool.and_assoc, ← Bool.decide_and]
 
+/-- The body of `findAndOnPair` at the gate `G` is the row test `rowAndOnPair` of the step choice
+on its row, with the left argument if that is paired and the right one otherwise. -/
+theorem andOnPair_body (h : Rep N E P S) (G : ℕ) :
+    (if ¬ IsAffineOp (S.gate G).op then
+      match (S.gate G).left, (S.gate G).right with
+      | .node p, .node w =>
+        if p ≠ w ∧ p ∈ S.params ∧ w ∈ S.params then
+          if S.Paired p then some (G, p)
+          else if S.Paired w then some (G, w)
+          else none
+        else none
+      | _, _ => none
+    else none) =
+      if rowAndOnPair P (pPairMasks N E P).1 (rowOf (S.gate G)) = true then
+        some (G, if (pPairMasks N E P).1.testBit ((rowOf (S.gate G)).left - 2) = true then
+          (rowOf (S.gate G)).left - 2 else (rowOf (S.gate G)).right - 2)
+      else none := by
+  have hpar : ∀ a : Arg, codeIn P.params (argCode a) = decide (∃ i ∈ S.params, a = .node i) :=
+    fun a => by rw [h.params, codeIn_maskOf_argCode]
+  generalize S.gate G = g
+  obtain ⟨op, l, r⟩ := g
+  have haffr : ∀ a b, rowAffine ⟨ttOf op, a, b⟩ = decide (IsAffineOp op) := fun _ _ =>
+    rowAffine_rowOf ⟨op, .const false, .const false⟩
+  simp only [rowAndOnPair, rowOf, haffr, hpar, h.testBit_paired]
+  rcases l with b | p <;> rcases r with c | w
+  · simp
+  · simp
+  · simp
+  · by_cases haff : IsAffineOp op <;> by_cases hpw : p = w <;> by_cases hp : p ∈ S.params <;>
+      by_cases hw : w ∈ S.params <;> by_cases hPp : S.Paired p <;>
+      by_cases hPw : S.Paired w <;> simp [argCode, haff, hpw, hp, hw, hPp, hPw]
+
 /-- Case 5a on the packed state is `findAndOnPair`. -/
 theorem pFindAndOnPair_eq (h : Rep N E P S) :
     pFindAndOnPair N P (pPairMasks N E P).1 = findAndOnPair S := by
@@ -871,20 +905,7 @@ theorem pFindAndOnPair_eq (h : Rep N E P S) :
   rw [← h.gates]
   by_cases hG : G ∈ S.gates
   · rw [h.testBit_gates, decide_eq_true hG, Bool.true_and, ite_eq_left rfl, h.gateRow G hG]
-    generalize S.gate G = g
-    obtain ⟨op, l, r⟩ := g
-    have hpar : ∀ a : Arg, codeIn P.params (argCode a) = decide (∃ i ∈ S.params, a = .node i) :=
-      fun a => by rw [h.params, codeIn_maskOf_argCode]
-    have haffr : ∀ a b, rowAffine ⟨ttOf op, a, b⟩ = decide (IsAffineOp op) := fun _ _ =>
-      rowAffine_rowOf ⟨op, .const false, .const false⟩
-    simp only [rowAndOnPair, rowOf, haffr, hpar, h.testBit_paired]
-    rcases l with b | p <;> rcases r with c | w
-    · simp
-    · simp
-    · simp
-    · by_cases haff : IsAffineOp op <;> by_cases hpw : p = w <;> by_cases hp : p ∈ S.params <;>
-        by_cases hw : w ∈ S.params <;> by_cases hPp : S.Paired p <;>
-        by_cases hPw : S.Paired w <;> simp [argCode, haff, hpw, hp, hw, hPp, hPw]
+    exact (h.andOnPair_body G).symm
   · rw [h.testBit_gates, decide_eq_false hG, Bool.false_and]
     rfl
 

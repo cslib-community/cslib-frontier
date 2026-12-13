@@ -141,8 +141,8 @@ lemma zipFold_applyOne (ts : List Tape) (as : List TapeAct) :
   | cons t ts ih => cases as <;> simp [zipFold, applyOne, applyTapes, ih, applyTapes_nil_right]
 
 lemma applyOne_deg : ComputableInDegree (fun q : Unit × Tape × Option TapeAct =>
-    applyOne q.1 q.2.1 q.2.2) (encProd encUnit (encProd eTape (encOption eTA)))
-    (encOption eTape) 1 1 := by
+    applyOne q.1 q.2.1 q.2.2) (encProd encUnit (encProd eTape (encSilentOption eTA)))
+    (encSilentOption eTape) 1 1 := by
   degree [applyOne]
 
 end Tape
@@ -168,9 +168,8 @@ lemma length_eTape_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
   have := length_encIntUnary_add_one_le h
   have := length_encIntUnary_sub_one_le h
   rcases w with _ | o <;> rcases m with _ | _ | _ <;>
-    simp only [Tape.apply, Tape.move, Tape.write, Tape.read, Option.elim, eTape_apply,
-      length_encProd, encList_cons, List.length_append, length_delimit, encOption_some,
-      List.length_cons, List.headD_cons, List.tail_cons] <;> omega
+    enc_len [Tape.apply, Tape.move, Tape.write, Tape.read, Option.elim, eTape_apply,
+      List.headD_cons, List.tail_cons]
 
 /-- An integer's unary encoding is nonempty. Its natural home is the `Primitives` module, next to
 `length_encIntUnary`; it is stated here, in that namespace, because `Primitives` has about 2,400
@@ -181,8 +180,7 @@ public lemma _root_.Turing.MultiTapeTM.one_le_length_encIntUnary (z : ℤ) :
 
 lemma four_le_length_eTape (t : Tape) : 4 ≤ (eTape t).length := by
   have := one_le_length_encIntUnary t.head
-  simp only [eTape_apply, length_encProd]
-  omega
+  enc_len [eTape_apply]
 
 lemma length_applyTapes (ts : List Tape) (as : List TapeAct) :
     (encList eTape (applyTapes ts as)).length ≤
@@ -196,14 +194,12 @@ lemma length_applyTapes (ts : List Tape) (as : List TapeAct) :
       have := ih as
       have := length_eTape_apply t a
       have := four_le_length_eTape t
-      simp only [applyTapes, encList_cons, List.length_append, length_delimit] at *
-      omega
+      enc_len [applyTapes] at *
 
 /-- The symbol under the head is no longer than the work tape. -/
 public lemma length_eSym_read_le (t : Tape) : (eSym t.read).length ≤ (eTape t).length := by
   have := length_eSym_headD_le t.right
-  simp only [Tape.read, eTape_apply, length_encProd] at *
-  omega
+  enc_len [Tape.read, eTape_apply] at *
 
 /-- The symbols under the heads are no longer than the work tapes. -/
 lemma length_encList_map_read_le (ts : List Tape) :
@@ -212,8 +208,7 @@ lemma length_encList_map_read_le (ts : List Tape) :
   | nil => simp
   | cons t ts ih =>
     have := length_eSym_read_le t
-    simp only [List.map_cons, encList_cons, List.length_append, length_delimit] at *
-    omega
+    enc_len [List.map_cons] at *
 
 /-! ### All work tapes -/
 
@@ -226,13 +221,11 @@ public theorem applyTapes_inO :
       (encProd (encList eTape) (encList eTA)) (encList eTape)
       (fun p => (p.1.length + 1) * ((encProd (encList eTape) (encList eTA) p).length + 1))
       fun p => (encProd (encList eTape) (encList eTA) p).length := by
-  have hzip := ComputableInO.zipFold applyOne_deg.inO_one 4 fun q i => by
-    have h₁ := length_applyTapes (q.2.1.take i) q.2.2
-    have h₂ := length_encList_take_le eTape q.2.1 i
-    obtain ⟨⟨⟩, ts, as⟩ := q
+  have hzip := ComputableInO.zipFold applyOne_deg.inO_one 4 fun _ ts as i => by
+    have h₁ := length_applyTapes (ts.take i) as
+    have h₂ := length_encList_take_le eTape ts i
     rw [zipFold_applyOne]
-    simp only [length_encProd] at *
-    omega
+    enc_len at *
   refine ((hzip.comp (g := fun p : List Tape × List TapeAct => ((), p))
     ((const ()).prod id')).mono 16 (fun p => ?_) fun p => ?_).of_enc_eq
     fun p => congrArg _ (zipFold_applyOne p.1 p.2).symm
@@ -255,8 +248,7 @@ public theorem reads_inO :
         (encList eTape ts).length + 1 :=
       listMax_le fun t ht => by
         have := length_le_encList_of_mem eTape ht
-        simp only [length_encProd, encUnit_apply, List.length_nil]
-        omega
+        enc_len [encUnit_apply]
     simp only [encUnit_apply, List.length_nil] at h₁ h₂ ⊢
   · nlinarith
   · omega
@@ -285,7 +277,7 @@ public theorem moveInput_inO :
   on_goal 3 => rcases m with _ | _ | _ <;> simp [moveInput]
   all_goals
     have h₁ : (encNat q.1).length ≤ (encProd encNat (encProd eSym encSign) q).length := by
-      rw [length_encProd]; omega
+      enc_len
     have h₂ : (encNat q.1).length + 1 ≤ ((encNat q.1).length + 1) ^ 2 :=
       Nat.le_self_pow two_ne_zero _
     simp only [Function.comp_apply]
@@ -364,9 +356,10 @@ attribute [local fun_prop] reads_inO moveInput_inO applyTapes_inO
 /-- Looking up a key in a table: the key is compared with each entry. A comparison costs the entry
 length times the combined length of the entry and the key. -/
 @[local fun_prop]
-lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableInO k encIn eKey T₁ S₁)
+public lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)}
+    (hk : ComputableInO k encIn eKey T₁ S₁)
     (ht : ComputableInO t encIn (encList (encProd eKey eAct)) T₂ S₂) :
-    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encOption (encProd eKey eAct))
+    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encSilentOption (encProd eKey eAct))
       (fun x => (encIn x).length + T₁ x + T₂ x + ((t x).length + 1) *
         ((encList (encProd eKey eAct) (t x)).length + 1) *
           ((encList (encProd eKey eAct) (t x)).length + (eKey (k x)).length + 1))
@@ -383,8 +376,7 @@ lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableI
         (eKey e.1).length ≤ (encList (encProd eKey eAct) (t x)).length := by
       have h₁ := length_le_encList_of_mem (encProd eKey eAct) he
       have h₂ := length_le_encProd_left eKey eAct e
-      simp only [length_encProd] at *
-      omega
+      enc_len at *
     generalize hE : (encList (encProd eKey eAct) (t x)).length = E at *
     generalize hK : (eKey (k x)).length = K at *
   · have h₁ : listMax (fun e => (encProd eKey (encProd eKey eAct) (k x, e)).length +
@@ -407,8 +399,7 @@ lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableI
         (encProd eKey eKey (e.1, k x)).length) (t x) ≤ 16 * (E + K + 1) :=
       listMax_le fun e he => by
         have h₂ := (hentry he).1
-        simp only [length_encProd, hK] at *
-        omega
+        enc_len [hK] at *
     omega
 
 /-- Close an inequality between context lengths with `enc_len`, expanding the context projections

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
+import CslibFrontier.Probability.Uniform.ZModSMul
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -163,9 +164,7 @@ theorem map_encrypt_u_uniform [Fact q.Prime] [Fintype G₁] (hcard : Fintype.car
     (hg₁ : P.g₁ ≠ 0) {M : Type*} [Add M] (H : GT → M) (pk : G₁) (qid : G₂) (m : M) :
     (PMF.uniformOfFintype (ZMod q)).map (fun r => (P.encrypt H pk qid r m).u) =
       PMF.uniformOfFintype G₁ :=
-  PMF.uniformOfFintype_map_equiv <| Equiv.ofBijective _ <|
-    (Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨smul_left_injective (ZMod q) hg₁, by rw [ZMod.card, hcard]⟩
+  PMF.uniformOfFintype_map_smul_of_card_eq hcard hg₁
 
 end Params
 

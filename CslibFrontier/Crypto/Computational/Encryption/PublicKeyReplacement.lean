@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Replacing the public-key distribution in chosen-message security
@@ -63,10 +62,10 @@ noncomputable def publicKeyGameOn (valid : ℕ → List Bool → Msg → Msg →
     (adversary : AdversaryOf Msg) (bit : Bool) (security : ℕ) : Game := do
   let pk ← keys
   let choice ← ProbComp.eval (adversary.choose security pk)
-  if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid security pk choice.msg₀ choice.msg₁ then
     let ciphertext ← ProbComp.eval
-      (encrypt security pk (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
-    ProbComp.eval (adversary.guess security (ChoiceOut.state choice) ciphertext)
+      (encrypt security pk (if bit then choice.msg₁ else choice.msg₀))
+    ProbComp.eval (adversary.guess security choice.state ciphertext)
   else
     pure false
 
@@ -105,10 +104,10 @@ noncomputable def keyDistinguisherOn (valid : ℕ → List Bool → Msg → Msg 
     (adversary : AdversaryOf Msg) : Distinguisher := fun security pk => do
   let choice ← adversary.choose security pk
   let bit ← ProbComp.uniform Bool
-  if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid security pk choice.msg₀ choice.msg₁ then
     let ciphertext ← encrypt security pk
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    let guess ← adversary.guess security (ChoiceOut.state choice) ciphertext
+      (if bit then choice.msg₁ else choice.msg₀)
+    let guess ← adversary.guess security choice.state ciphertext
     return guess ^^ bit
   else
     return false ^^ bit
@@ -131,10 +130,7 @@ theorem isPPT_keyDistinguisherOn {encMsg : Msg ↪ List Bool}
       (fun ⟨security, pk, msg⟩ => encrypt security pk msg))
     (hadversary : adversary.IsPPT encMsg) :
     IsPPT encBool (keyDistinguisherOn valid encrypt adversary) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  unfold Probability.IsPPT keyDistinguisherOn
-  ppt
+  realize_ppt [keyDistinguisherOn]
 
 /-- The unrestricted reduction is one uniform strict PPT program when encryption and both
 adversary stages are certified on their complete inputs. -/
@@ -159,7 +155,7 @@ theorem distinguishingGame_keyDistinguisherOn (valid : ℕ → List Bool → Msg
     ProbComp.eval_uniform, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.map_bind,
     apply_ite ProbComp.eval]
   pmf_swap with bit pk choice
-  cases valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) with
+  cases valid security pk choice.msg₀ choice.msg₁ with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, PMF.monad_pure_eq_pure, PMF.pure_map]
   | true =>

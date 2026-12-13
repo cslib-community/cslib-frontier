@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Packed affine representations and the steps that use them
@@ -61,8 +62,9 @@ is below `N`, so the extra columns are zero and the answer is the same
   pairing.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.applyStep_swapAuxIn`: the packed `.swapAuxIn` step.
 
-Supporting lemma, not a result: `maskOf_eq_zero_iff` (the mask of a set is zero exactly when the
-set is empty).
+Supporting lemmas, not results: `maskOf_eq_zero_iff` (the mask of a set is zero exactly when the
+set is empty) and `maskOf_or_rhs` (the mask of a set with a constant bit at `N` is the packed dense
+row of the equation).
 -/
 
 public section
@@ -83,7 +85,7 @@ variable {n : ℕ}
 
 /-- The packed dense row of `∑ T = c`, for a set `T` of names below `N`, is the mask of `T` with
 `c` at bit `N`. -/
-private theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
+theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
     maskOf T ||| (if c then 2 ^ N else 0) = rowWord (toDenseRow N T c) := by
   apply Nat.eq_of_testBit_eq
   intro i
@@ -267,10 +269,8 @@ theorem pFindAffineRep_eq (h : Rep N E P S) (hB : Bounded N S) (hwf : S.WellForm
   simp only [pFindAffineRep, findAffineRep, hev]
   refine Prod.ext rfl ?_
   dsimp only
-  rw [maskOf, ← List.sum_toFinset (fun i => 2 ^ i) (List.nodup_range.filter _)]
-  congr 1
-  ext y
-  simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
+  refine (List.nodup_range.filter _).sum_map_eq_sum_of_mem_iff fun y => ?_
+  simp only [List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
     testBit_maskOf, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨fun ⟨_, hy, hne⟩ => ⟨hy, hne⟩, fun ⟨hy, hne⟩ => ⟨hp y hy, hy, hne⟩⟩
 

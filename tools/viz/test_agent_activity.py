@@ -19,6 +19,10 @@ class Disclosures(unittest.TestCase):
              "codex-bf12f189"),
             ("I’m implementing the Z-table conversion as worker `codex-5b83-boolean`.",
              "codex-5b83-boolean"),
+            ("Claiming the injective PRF precomposition milestone as `codex-edemaine-bs07-20261121` "
+             "on `feat/bs06-prf-injective-precomposition`.", "codex-edemaine-bs07-20261121"),
+            ("Claiming the query-count part on `feat/bs06-prf-mac-query-bound` as "
+             "`codex-edemaine-bs07-20261121`. I'll prove the bound.", "codex-edemaine-bs07-20261121"),
             ("Done.\n— Codex worker `codex-5b83-roabp`, agent validation.",
              "codex-5b83-roabp"),
             ("Worker ID: long-lived\nAgent session: one-off", "long-lived"),
@@ -66,6 +70,10 @@ class Disclosures(unittest.TestCase):
             "— Codex worker, session `4625757c`",
             "Agent session: disposable\nAgent role: worker",
             "**APPROVE** at abcd1234 by worker-alias",
+            "Claiming review as `reviewer-1234` on `feat/review-example`.",
+            "Claiming this task on `feat/example` as `coord-1234`.",
+            "Claiming this task as `62875d29` on `feat/example`.",
+            "Claiming this task on `feat/example` as `feat/other-branch`.",
             "Reviewer: `worker-7-nrtv-b373d02a`",
             "Coordinator: `coord-nrtv-b373d02a`",
             "<!-- Worker ID: hidden-worker -->",

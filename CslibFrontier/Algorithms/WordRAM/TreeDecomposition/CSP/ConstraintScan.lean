@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM constraint-table scans for `leaf` and `introduce` nodes
@@ -263,23 +264,12 @@ theorem checkLeafConstraintsProg_realizes :
   realize
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, q, cs, hq, hcs_len, hcs_h, hfit_end⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
     refine scanConstraints_iterationSafe _ _ _
       (fun ct st t hfd_le hct hfit => ?_) hcs_h hcs_len hfit_end
     obtain ⟨hm_sl, hm_tl, -, -⟩ := holdsIn_encode hct
-    have hfit_cur1 : Fits w (st.cur + 1) := hfit.of_le (by omega)
-    have hfit_cur2 : Fits w (st.cur + 2) := hfit.of_le (by omega)
-    have hfit_t0 : Fits w (st.cur + 2 + t.mem st.cur) := hfit.of_le (by rw [hm_sl]; omega)
-    have hfit_next : Fits w (st.cur + 2 + t.mem st.cur + t.mem (st.cur + 1)) := by
-      rwa [hm_sl, hm_tl]
-    have hfit_fd : Fits w st.found := h1.of_le hfd_le
     refine ⟨?_, rfl, ?_, ?_⟩
     · dsimp only [checkLeafStep]
-      repeat (
-        first
-        | split
-        | assumption
-        | refine And.intro ?_ ?_)
+      repeat (first | split | wram_omega)
     · change st.cur + 2 + t.mem st.cur + t.mem (st.cur + 1) = _
       rw [hm_sl, hm_tl]
     · change (if _ then (if _ then st.found else 0) else st.found) ≤ 1
@@ -501,54 +491,22 @@ theorem checkIntroConstraintsProg_realizes :
   realize [subsetBagProg_realizes, bagMemProg_realizes, radixProjProg_realizes]
   · exact h.2.1.of_le (by decide)
   · obtain ⟨hq_pos, h2, hfit_q, hfit_m, hfit_bag, cs, hcs_len, hcs_h, hfit_end⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
     refine scanConstraints_iterationSafe _ _ _
       (fun ct st t hfd_le hct hfit => ?_) hcs_h hcs_len hfit_end
     obtain ⟨hm_sl, hm_tl, -, -⟩ := holdsIn_encode hct
-    have hfit_cur1 : Fits w (st.cur + 1) := hfit.of_le (by omega)
-    have hfit_cur2 : Fits w (st.cur + 2) := hfit.of_le (by omega)
-    have hfit_sc_end : Fits w (st.cur + 2 + t.mem st.cur) := hfit.of_le (by rw [hm_sl]; omega)
-    have hpow_eq : d.q ^ t.mem st.cur = ct.table.length := by
-      rw [hm_sl, ct.table_len]
-    have hfit_pow : Fits w (d.q ^ t.mem st.cur) := hfit.of_le (by rw [hpow_eq]; omega)
+    have hpow_eq : d.q ^ t.mem st.cur = ct.table.length := by rw [hm_sl, ct.table_len]
     let rpArgs : RadixProjArgs :=
       ⟨d.q, d.bagPtr, d.bagLen, d.m, 0, 0, 0, st.cur + 2, t.mem st.cur⟩
     have hfit_sat (m' : Memory.State) :
         Fits w (st.cur + 2 + t.mem st.cur +
           (Memory.spec 0).clientResult m' (radixProjProg rpArgs)) := by
-      have hlt : (Memory.spec 0).clientResult m' (radixProjProg rpArgs) < ct.table.length := by
-        have h := radixProjProg_result_lt (args := rpArgs) hq_pos m'
-        dsimp only [rpArgs] at h
-        rwa [hpow_eq] at h
-      exact hfit.of_le (by rw [hm_sl]; omega)
-    have hfit_next : Fits w (st.cur + 2 + t.mem st.cur + t.mem (st.cur + 1)) := by
-      rwa [hm_sl, hm_tl]
-    have hfit_fd : Fits w st.found := h1.of_le hfd_le
-    have hsub_safe : Fits w 1 ∧ Fits w (st.cur + 2 + t.mem st.cur) ∧
-        Fits w (d.bagPtr + d.bagLen) := ⟨h1, hfit_sc_end, hfit_bag⟩
-    have hbm_safe : Fits w 1 ∧ Fits w (st.cur + 2 + t.mem st.cur) := ⟨h1, hfit_sc_end⟩
-    have hrp_safe :
-        0 < d.q ∧ Fits w 1 ∧ Fits w d.q ∧ Fits w d.m ∧
-          Fits w (d.bagPtr + d.bagLen) ∧ Fits w (st.cur + 2 + t.mem st.cur) ∧
-          Fits w (d.q ^ t.mem st.cur) :=
-      ⟨hq_pos, h1, hfit_q, hfit_m, hfit_bag, hfit_sc_end, hfit_pow⟩
-    obtain ⟨hst_ev, hres_ev⟩ :=
-      checkIntroStep_eval ⟨d.q, d.v, d.bagPtr, d.bagLen, d.m⟩ st t
-    refine ⟨?_, hst_ev, ?_, ?_⟩
-    · dsimp only [checkIntroStep]
-      refine ⟨hfit_cur1, ⟨hfit_cur2, hsub_safe⟩, ⟨hfit_cur2, hbm_safe⟩, ⟨hfit_cur2, hrp_safe⟩,
-        hfit_sat _, h1, ?_⟩
-      repeat (
-        first
-        | split
-        | exact h1
-        | exact hfit_next
-        | refine And.intro ?_ ?_)
-    · rw [hres_ev]
-      dsimp only
-      rw [hm_sl, hm_tl]
-    · rw [hres_ev]
-      dsimp only
-      split_ifs <;> omega
+      have hlt : (Memory.spec 0).clientResult m' (radixProjProg rpArgs) < ct.table.length :=
+        hpow_eq ▸ radixProjProg_result_lt (args := rpArgs) hq_pos m'
+      wram_omega
+    obtain ⟨hst_ev, hres_ev⟩ := checkIntroStep_eval ⟨d.q, d.v, d.bagPtr, d.bagLen, d.m⟩ st t
+    refine ⟨?_, hst_ev, by rw [hres_ev]; dsimp only; rw [hm_sl, hm_tl],
+      by rw [hres_ev]; dsimp only; split_ifs <;> omega⟩
+    dsimp only [checkIntroStep]
+    repeat (first | split | exact hfit_sat _ | wram_omega | refine And.intro ?_ ?_)
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

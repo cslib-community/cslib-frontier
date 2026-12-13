@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Polynomial compilation of CNF parity tests over `𝔽₂`
@@ -322,13 +323,8 @@ theorem CNF.parityRowMonomials_add (φ : CNF V) (r₁ r₂ : Fin φ.length → B
   rw [hs]
   change #(symmDiff s₁ s₂) % 2 = 1 ↔
     (#s₁ % 2 = 1 ∧ ¬#s₂ % 2 = 1 ∨ #s₂ % 2 = 1 ∧ ¬#s₁ % 2 = 1)
-  have h1 := Finset.card_sdiff_add_card_inter s₁ s₂
-  have h2 := Finset.card_sdiff_add_card_inter s₂ s₁
-  rw [Finset.inter_comm] at h2
-  have hsd : #(symmDiff s₁ s₂) = #(s₁ \ s₂) + #(s₂ \ s₁) := by
-    rw [Finset.symmDiff_def]
-    exact Finset.card_union_of_disjoint disjoint_sdiff_sdiff
-  omega
+  rw [Finset.symmDiff_def]
+  finset_card
 
 /-- Every monomial in `φ.parityRowMonomials r` is supported on the variables of `φ`. -/
 theorem CNF.subset_vars_of_mem_parityRowMonomials {φ : CNF V} {r : Fin φ.length → Bool}

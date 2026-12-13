@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -378,12 +378,6 @@ variable (P : Params G₁ G₂ GT q)
 @[expose] noncomputable def reRandDist [NeZero q] (pkA₁ : G₁) (ves : VES G₁) : PMF (VES G₁) :=
   (PMF.uniformOfFintype (ZMod q)).map (fun r' => P.reRand pkA₁ r' ves)
 
-private theorem smul_g₁_surjective [Fact q.Prime] [Fintype G₁]
-    (hcard : Fintype.card G₁ = q) (hg₁ : P.g₁ ≠ 0) :
-    Function.Surjective (fun α : ZMod q => α • P.g₁) :=
-  ((Fintype.bijective_iff_injective_and_card (fun α : ZMod q => α • P.g₁)).mpr
-    ⟨smul_left_injective (ZMod q) hg₁, by rw [ZMod.card, hcard]⟩).surjective
-
 /-- In a prime-order cyclic group `G₁` of cardinality `q`, pairing non-degeneracy `pair g₁ g₂ ≠ 0`
 implies `LeftNondegenerate`. -/
 theorem leftNondegenerate_of_pair_ne_zero [Fact q.Prime] [Fintype G₁]
@@ -391,7 +385,7 @@ theorem leftNondegenerate_of_pair_ne_zero [Fact q.Prime] [Fintype G₁]
     P.LeftNondegenerate := by
   have hg₁ : P.g₁ ≠ 0 := fun h => hpair (by rw [h, map_zero, LinearMap.zero_apply])
   intro x hx
-  obtain ⟨α, rfl⟩ := P.smul_g₁_surjective hcard hg₁ x
+  obtain ⟨α, rfl⟩ := (ZMod.smul_left_bijective_of_card_eq hcard hg₁).surjective x
   rw [LinearMap.map_smul₂] at hx
   rcases smul_eq_zero.mp hx with rfl | h0
   · exact zero_smul (ZMod q) P.g₁
@@ -407,11 +401,9 @@ theorem reRandDist_eq_createVESDist_of_eq_smul [NeZero q] (skS skA : ZMod q) (h 
   obtain ⟨r₀, hmu⟩ := hmu
   have hω : ves.omega = skS • h + r₀ • (skA • P.g₁) := by
     rw [eq_add_of_sub_eq hadj, hmu, smul_comm]
-  have hfun : (fun r' => P.reRand (skA • P.g₁) r' ves) =
-      (P.createVES skS (skA • P.g₁) h) ∘ (r₀ + ·) := by
-    funext r'
-    simp only [reRand, createVES, Function.comp_apply, hω, hmu, add_assoc, ← add_smul]
-  rw [reRandDist, hfun, ← PMF.map_comp, PMF.uniformOfFintype_map_add_left, createVESDist]
+  rw [reRandDist, createVESDist]
+  relabel_uniform (fun r' => r₀ + r') with r'
+  simp only [reRand, createVES, hω, hmu, add_assoc, ← add_smul]
 
 /-- Exact `PMF` rerandomization hiding in a prime-order cyclic group: rerandomizing any valid
 ciphertext `ves` produces the exact same distribution as fresh `createVESDist`. -/
@@ -422,7 +414,7 @@ theorem reRandDist_eq_createVESDist [Fact q.Prime] [Fintype G₁]
     P.reRandDist (skA • P.g₁) ves = P.createVESDist skS (skA • P.g₁) h :=
   P.reRandDist_eq_createVESDist_of_eq_smul skS skA h
     (P.adjudicate_eq_sign_of_verifyVES hnd hver)
-    ((P.smul_g₁_surjective hcard hg₁ ves.mu).imp fun _ => Eq.symm)
+    (((ZMod.smul_left_bijective_of_card_eq hcard hg₁).surjective ves.mu).imp fun _ => Eq.symm)
 
 private theorem createVES_injective [Fact q.Prime] (hg₁ : P.g₁ ≠ 0)
     (skS : ZMod q) (pkA₁ h : G₁) :
@@ -441,7 +433,7 @@ private theorem image_createVES_eq_validVESFinset [Fact q.Prime] [Fintype G₁] 
   · rintro ⟨r, rfl⟩
     exact P.verifyVES_createVES (P.adjudicatorKeyValid_of_sk skA)
   · intro hver
-    obtain ⟨r, hr⟩ := P.smul_g₁_surjective hcard hg₁ v.mu
+    obtain ⟨r, hr⟩ := (ZMod.smul_left_bijective_of_card_eq hcard hg₁).surjective v.mu
     refine ⟨r, ?_⟩
     have hadj := P.adjudicate_eq_sign_of_verifyVES hnd hver
     have hω : skS • h + r • (skA • P.g₁) = v.omega := by
@@ -483,13 +475,11 @@ theorem createVESDist_eq_uniform_valid [Fact q.Prime] [Fintype G₁] [DecidableE
   let f : ZMod q → P.validVESFinset (skS • P.g₂) (skA • P.g₂) h := fun r =>
     ⟨P.createVES skS (skA • P.g₁) h r,
       by rw [← himg]; exact Finset.mem_image_of_mem _ (Finset.mem_univ r)⟩
-  have hbij : Function.Bijective f := (Fintype.bijective_iff_injective_and_card f).mpr
-    ⟨fun _ _ heq => hinj (congrArg Subtype.val heq), by
-      rw [Fintype.card_coe, P.card_validVESFinset hnd skS skA h, hcard, ZMod.card]⟩
   have : Nonempty (P.validVESFinset (skS • P.g₂) (skA • P.g₂) h) := ⟨f 0⟩
-  let e : ZMod q ≃ P.validVESFinset (skS • P.g₂) (skA • P.g₂) h := Equiv.ofBijective f hbij
-  rw [createVESDist, show P.createVES skS (skA • P.g₁) h = Subtype.val ∘ e from rfl,
-    ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_finset_map_val]
+  rw [createVESDist, ← PMF.uniformOfFintype_finset_map_val]
+  relabel_uniform f
+  · exact fun _ _ heq => hinj (congrArg Subtype.val heq)
+  · rw [Fintype.card_coe, P.card_validVESFinset hnd skS skA h, hcard, ZMod.card]
 
 /-- Necessity of subgroup membership: if `ves.mu` is not a scalar multiple of `g₁`, rerandomizing
 `ves` cannot match `createVESDist`, since `createVES skS pkA₁ h 0` lies in the support of

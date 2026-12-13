@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.Reduction.Word
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Reduction and bounded-quantifier closure of the polynomial hierarchy
@@ -75,12 +74,8 @@ theorem PolyTimeReducible.mem_SigmaP (h : PolyTimeReducible enc encB A B) (hB : 
   refine ⟨ps.map (·.comp q),
     fun x => V (f x.1, truncateBlocks ps (encB (f x.1)).length (q.eval (enc x.1).length) x.2),
     by simp [hps], ?_, fun a => ?_⟩
-  · have hfst : ComputableInPolyTime (fun x : α × List Bool => f x.1) (encProd enc encBits) encB :=
-      hf.comp (fst enc encBits)
-    exact hV.comp (hfst.prod (computableInPolyTime_truncateBlocks ps
-      ((encoding_length encB).comp hfst)
-      ((unary_eval q).comp ((encoding_length enc).comp (fst enc encBits)))
-      (snd enc encBits)))
+  · have _ := @computableInPolyTime_truncateBlocks
+    polytime
   · rw [hAB a, hBV (f a)]
     simp only [List.map_map, Function.comp_def, Polynomial.eval_comp]
     exact (alternation_truncateBlocks (hq a) (P := fun w => V (f a, w) = true)).symm
@@ -184,21 +179,6 @@ abbrev PHHard {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
 [Arora and Barak, Claim 5.7][AroraBarak07]. -/
 abbrev PHComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
   PolyTimeComplete @PH encB B
-
-theorem phComplete_iff {β : Type} {encB : β ↪ List Bool} {B : Set β} :
-    PHComplete encB B ↔
-      B ∈ PH encB ∧
-        ∀ {α : Type} (enc : α ↪ List Bool) (A : Set α),
-          A ∈ PH enc → PolyTimeReducible enc encB A B :=
-  Iff.rfl
-
-/-- The complement of a `Σₖ`-complete problem is `Πₖ`-complete. -/
-theorem SigmaPComplete.compl {k : ℕ} (h : SigmaPComplete k encB B) : PiPComplete k encB Bᶜ :=
-  PolyTimeComplete.compl (fun _ _ => compl_mem_SigmaP_iff.symm) h
-
-/-- The complement of a `Πₖ`-complete problem is `Σₖ`-complete. -/
-theorem PiPComplete.compl {k : ℕ} (h : PiPComplete k encB B) : SigmaPComplete k encB Bᶜ :=
-  PolyTimeComplete.compl (fun _ _ => compl_mem_PiP_iff.symm) h
 
 /-- `Σ₁`-hardness coincides with `NP`-hardness. -/
 @[simp]

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 public import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
 public import Cslib.Algorithms.Lean.Query.Bounds
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Cost of Karatsuba multiplication
@@ -256,9 +257,7 @@ theorem mulCount_add_addCount_le_rpow (n : ℕ) :
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [mulCount_zero, addCount_zero, Nat.add_zero, Nat.cast_zero]; positivity
   · have h := Nat.pow_clog_two_le_mul_rpow_logb (a := 3) (by norm_num) hn.ne'
-    have h' : ((mulCount n + addCount n : ℕ) : ℝ) ≤ ((9 * 3 ^ Nat.clog 2 n : ℕ) : ℝ) :=
-      mod_cast mulCount_add_addCount_le n
-    push_cast at h h' ⊢; linarith
+    cast_linarith only [h, mulCount_add_addCount_le n]
 
 /-- At least `n ^ log₂ 3 / 3` multiplications. -/
 theorem rpow_le_three_mul_mulCount (n : ℕ) :

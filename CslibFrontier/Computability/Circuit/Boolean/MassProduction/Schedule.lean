@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.LineCode.Basic
-public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
 public import Cslib.Computability.Circuit.Boolean.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
+public import CslibFrontier.Foundations.Combinatorics.LineCode.Basic
 
 /-!
 # Recovery schedules

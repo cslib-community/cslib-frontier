@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
@@ -55,7 +56,7 @@ theorem sumInr (left : α ↪ List Bool) (right : β ↪ List Bool) :
 theorem sumGetLeft? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
-    ComputableInPolyTime (fun p => (value p).getLeft?) eg (encOption ea) :=
+    ComputableInPolyTime (fun p => (value p).getLeft?) eg (encSilentOption ea) :=
   (ComputableInO.getLeft?_deg ea eb).computableInPolyTime.comp hv
 
 /-- Extract the optional right payload of a computed sum. -/
@@ -63,7 +64,7 @@ theorem sumGetLeft? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
 theorem sumGetRight? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
-    ComputableInPolyTime (fun p => (value p).getRight?) eg (encOption eb) :=
+    ComputableInPolyTime (fun p => (value p).getRight?) eg (encSilentOption eb) :=
   (ComputableInO.getRight?_deg ea eb).computableInPolyTime.comp hv
 
 /-- Eliminate the right component of a pair `γ × (α ⊕ β)` while retaining the captured input `γ`,
@@ -97,7 +98,7 @@ theorem sumElimSnd {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool
 
 /-- Eliminate a computed tagged sum while retaining the captured input `γ`, without requiring
 `Inhabited`, `Finite`, or `Decoder` on any type. -/
-@[fun_prop]
+@[fun_prop, program_certificate hv]
 theorem sumElimWithInput {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
     {value : γ → α ⊕ β} {left : γ → α → δ} {right : γ → β → δ}

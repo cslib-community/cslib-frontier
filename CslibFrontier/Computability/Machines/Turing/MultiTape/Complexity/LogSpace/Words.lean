@@ -240,12 +240,12 @@ theorem pair {f₁ : α → β₁} {f₂ : α → β₂} (h₁ : ComputableInLog
 
 /-- Wrapping a value in `some` in logarithmic space. -/
 theorem optionSome :
-    ComputableInLogSpace (some : β → Option β) encOut (encOption encOut) :=
+    ComputableInLogSpace (some : β → Option β) encOut (encSilentOption encOut) :=
   of_cons_true fun _ => rfl
 
 /-- Unwrapping an option with a default value `d` in logarithmic space. -/
 theorem optionGetD (d : β) :
-    ComputableInLogSpace (fun o : Option β => o.getD d) (encOption encOut) encOut :=
+    ComputableInLogSpace (fun o : Option β => o.getD d) (encSilentOption encOut) encOut :=
   of_isEmpty_ite d (fun o ho => by cases o <;> simp_all)
     (of_tail fun ⟨o, ho⟩ => by cases o <;> simp at ho ⊢)
 

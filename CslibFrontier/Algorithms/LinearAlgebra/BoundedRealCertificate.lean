@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
-public import Mathlib.Algebra.QuadraticAlgebra.Basic
+public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
+import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -110,8 +112,9 @@ namespace Cslib.LinearAlgebra
 /-! ### Block layout -/
 
 /-- Laying out a matrix indexed by `Fin k ⊕ Fin l` as `k + l` rows through `finSumFinEquiv`, and
-reading them back with `ofLists`, gives the matrix. -/
-private theorem submatrix_ofLists_ofFn {α : Type*} [Zero α] {k l : ℕ}
+reading them back with `ofLists`, gives the matrix. The bounded-real and positive-real rows
+(`RatLTI.boundedRealRows`, `RatLTI.positiveRealRows`) are laid out this way. -/
+theorem submatrix_ofLists_ofFn {α : Type*} [Zero α] {k l : ℕ}
     (M : Matrix (Fin k ⊕ Fin l) (Fin k ⊕ Fin l) α) :
     (ofLists (k + l) (k + l) (List.ofFn fun i => List.ofFn fun j =>
         M (finSumFinEquiv.symm i) (finSumFinEquiv.symm j))).submatrix
@@ -277,25 +280,8 @@ end BoundedRealCert
 @[expose] def evalImag (cs : List ℚ) (ω : ℚ) : QuadraticAlgebra ℚ (-1) 0 :=
   ⟨Cslib.RealRoot.evalAt (evenOdd cs).1 (ω * ω), ω * Cslib.RealRoot.evalAt (evenOdd cs).2 (ω * ω)⟩
 
-private theorem I_mul_I_eq : (I : ℂ) * I = (-1 : ℚ) • (1 : ℂ) + (0 : ℚ) • I := by simp
-
-/-- `ℚ(i) → ℂ`, sending the generator to `I`. -/
-private noncomputable def toComplex : QuadraticAlgebra ℚ (-1) 0 →ₐ[ℚ] ℂ :=
-  QuadraticAlgebra.lift ⟨I, I_mul_I_eq⟩
-
-private theorem toComplex_apply (z : QuadraticAlgebra ℚ (-1) 0) :
-    toComplex z = ((z.re : ℝ) : ℂ) + ((z.im : ℝ) : ℂ) * I := by
-  simp [toComplex, Rat.smul_def]
-
-/-- The norm of `ℚ(i)` is the squared modulus. -/
-private theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
-    normSq (toComplex z) = ((QuadraticAlgebra.norm z : ℚ) : ℝ) := by
-  rw [toComplex_apply, normSq_add_mul_I, QuadraticAlgebra.norm_def]
-  push_cast
-  ring
-
 /-- `evalImag` is the value of the polynomial at `i ω`. -/
-private theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :
+theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :
     aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList cs) = toComplex (evalImag cs ω) := by
   rw [toComplex_apply, aeval_evenOdd, RatLTI.aeval_sq_ratCast, RatLTI.aeval_sq_ratCast]
   simp only [evalImag]
@@ -338,10 +324,10 @@ Here `‖v‖²` is the sum of the norms in `ℚ(i)` of the entries of `v`. -/
       w.outNormSq G)
 
 /-- Entry `j` of the phasor, in `ℚ(i)`. -/
-private def entry (j : ℕ) : QuadraticAlgebra ℚ (-1) 0 := ⟨w.re.getD j 0, w.im.getD j 0⟩
+@[expose] def entry (j : ℕ) : QuadraticAlgebra ℚ (-1) 0 := ⟨w.re.getD j 0, w.im.getD j 0⟩
 
 /-- Entry `i` of `χ(i ω) H(i ω) v = Σⱼ num_ij(i ω) vⱼ`, in `ℚ(i)`. -/
-private def response (i : Fin p) : QuadraticAlgebra ℚ (-1) 0 :=
+@[expose] def response (i : Fin p) : QuadraticAlgebra ℚ (-1) 0 :=
   ∑ j : Fin m, evalImag (G.numCoeffs i j) w.ω * w.entry j
 
 private theorem outNormSq_eq : w.outNormSq G = ∑ i, QuadraticAlgebra.norm (w.response G i) := by
@@ -357,7 +343,8 @@ private theorem check_eq (γsq : ℚ) :
 
 variable {w G}
 
-private theorem vec_eq (j : Fin m) : w.vec m j = toComplex (w.entry j) := by
+/-- Entry `j` of the phasor `v` is the image of `entry j`. -/
+theorem vec_eq (j : Fin m) : w.vec m j = toComplex (w.entry j) := by
   simp [vec, entry, toComplex_apply]
 
 private theorem sq_norm_vec :
@@ -370,14 +357,12 @@ private theorem sq_norm_vec :
 
 /-- The response at a witness point, exactly over `ℚ(i)`: entry `i` of `H(i ω) v` is the image in
 `ℂ` of `Σⱼ num_ij(i ω) vⱼ`, divided by `χ(i ω)`. -/
-private theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) (i : Fin p) :
+theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) (i : Fin p) :
     (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) i =
       toComplex (w.response G i) / aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) := by
   obtain ⟨hc, -, hχ, -, -⟩ := G.pointOk_sound h
-  simp only [mulVec, dotProduct, response, map_sum, Finset.sum_div]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [G.transferFunction_apply_eq hc hχ, map_mul, ← aeval_evalImag, vec_eq]
-  ring
+  sum_ring [mulVec, dotProduct, response, map_sum, div_eq_mul_inv,
+    G.transferFunction_apply_eq hc hχ, map_mul, ← aeval_evalImag, vec_eq]
 
 /-- **Exact gain at a witness point.** If `i ω I - A` passes `pointOk`, then it is invertible and
 `‖H(i ω) v‖² = ‖χ(i ω) H(i ω) v‖² / Q(ω²)`, computed exactly over `ℚ(i)`. -/
@@ -402,14 +387,8 @@ theorem lt_sq_norm_transferFunction_mulVec {γsq : ℚ} (h : w.check G γsq = tr
   simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨hU, he⟩ := sq_norm_transferFunction_mulVec h.1
   refine ⟨hU, ?_⟩
-  have hQ : (0 : ℝ) < (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℚ) := by
-    exact_mod_cast (G.pointOk_sound h.1).2.2.2.1
-  have h2 : ((γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) *
-      ∑ j : Fin m, QuadraticAlgebra.norm (w.entry j)) : ℚ) : ℝ) < (w.outNormSq G : ℝ) := by
-    exact_mod_cast h.2
-  rw [he, sq_norm_vec, lt_div_iff₀ hQ]
-  push_cast at h2 ⊢
-  linarith
+  rw [he, sq_norm_vec, lt_div_iff₀ (by cast_linarith only [(G.pointOk_sound h.1).2.2.2.1])]
+  cast_linarith only [h.2]
 
 open scoped Matrix.Norms.L2Operator in
 /-- **An accepted witness refutes the operator-norm bound**: `γ² < ‖H(i ω)‖²` in the `ℓ²`

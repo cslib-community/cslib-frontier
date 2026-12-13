@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -21,8 +22,9 @@ This module formalizes the compact four-scalar Fiat–Shamir Schnorr OR-proof fo
 **designated-verifier signature (DVS)** over an additive `ZMod q`-module `G` with generator
 `g : G` and explicit challenge function `H : G → G → G → G → M → ZMod q`. It contains the
 definitions, completeness, unconditional perfect non-transferability
-(`signDist_eq_simSignDist`) and algebraic two-fork extraction. It does not prove unforgeability
-(EUF-CMA) or any other computational security property.
+(`signDist_eq_simSignDist`) and algebraic two-fork extraction (game-level non-transferability
+lives in `CslibFrontier/Crypto/Protocols/DesignatedVerifierSig/Concrete.lean`). It does not prove
+unforgeability (EUF-CMA) or any other computational security property (tracked under #5293).
 
 Designated-verifier proofs were introduced by Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996),
 who build them from the OR-proofs of [CramerDamgardSchoenmakers1994] and give a non-interactive
@@ -66,7 +68,7 @@ construction with commitment recovery and direct `H`-binding.
 * No section or theorem numbers of Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996) are cited.
 * Strong designated-verifier signatures (SDVS, hiding signatures from third parties via
   verifier-keyed verification), computational EUF-CMA unforgeability, random-oracle rewinding /
-  forking lemmas, and PPT word-level encodings are outside the scope of this module.
+  forking lemmas, and PPT word-level encodings are outside the scope of this module (#5293).
 
 ## Main definitions
 
@@ -97,6 +99,8 @@ construction with commitment recovery and direct `H`-binding.
   non-transferability (`signDist = simSignDist` for every fixed `H` and `m`).
 * `Cslib.Crypto.Protocols.DesignatedVerifierSig.signDist_apply_sign`: every honest (hence also
   every simulated) signature occurs with exact probability `(q ^ 3)⁻¹`.
+* `Cslib.Crypto.Protocols.DesignatedVerifierSig.verify_of_mem_support_signDist`: every signature in
+  the support of `signDist` satisfies `verify`.
 * `Cslib.Crypto.Protocols.DesignatedVerifierSig.extract_sk_of_fork`,
   `Cslib.Crypto.Protocols.DesignatedVerifierSig.extract_eq_sk_of_fork`: two-fork extraction of a
   discrete logarithm witness for either `pkS` or `pkV` (and exact equality with `skS` or `skV`
@@ -349,10 +353,7 @@ theorem signDist_eq_simSignDist (g : G) (H : G → G → G → G → M → ZMod 
     (skS skV : ZMod q) (m : M) :
     signDist g H skS (skV • g) m = simSignDist g H (skS • g) skV m := by
   rw [signDist, simSignDist]
-  conv_rhs =>
-    rw [← Probability.PMF.uniformOfFintype_map_equiv (swapBranchEquiv g H skS skV m), PMF.map_comp]
-  congr 1
-  funext rand
+  relabel_uniform (swapBranchEquiv g H skS skV m) with rand
   exact (simSign_toSimRand g H skS skV m rand).symm
 
 /-- Exact point mass of any produced signature under `signDist`: `((q : ℝ≥0∞) ^ 3)⁻¹`. -/
@@ -365,6 +366,14 @@ theorem signDist_apply_sign (g : G) (H : G → G → G → G → M → ZMod q)
   rw [signDist, Probability.PMF.map_apply_of_injective _ (sign_injective g H skS pkV m),
     PMF.uniformOfFintype_apply, hcard, Nat.cast_pow]
 
+/-- Every signature in the support of `signDist` satisfies `verify`. -/
+theorem verify_of_mem_support_signDist (g : G) (H : G → G → G → G → M → ZMod q)
+    (skS : ZMod q) (pkV : G) (m : M) {sig : DVSSig q}
+    (hsig : sig ∈ (signDist g H skS pkV m).support) :
+    verify g H (skS • g) pkV m sig := by
+  obtain ⟨rand, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hsig
+  exact verify_sign g H skS pkV m rand
+
 end NonTransferability
 
 /-! ### 4. Two-fork algebraic witness extraction -/
@@ -376,15 +385,8 @@ variable {q : ℕ} [Fact q.Prime] {G : Type*} [AddCommGroup G] [Module (ZMod q) 
 private theorem extract_branch {g pk : G} {c c' s s' : ZMod q}
     (hR : s • g - c • pk = s' • g - c' • pk) (hc : c ≠ c') :
     ((s - s') * (c - c')⁻¹) • g = pk := by
-  have hlin : (s - s') • g = (c - c') • pk := by
-    rw [sub_smul, sub_smul]
-    exact sub_eq_sub_iff_sub_eq_sub.mp hR
-  have hne : c - c' ≠ 0 := sub_ne_zero.mpr hc
-  calc
-    ((s - s') * (c - c')⁻¹) • g = (c - c')⁻¹ • (s - s') • g := by rw [mul_comm, mul_smul]
-    _ = (c - c')⁻¹ • (c - c') • pk := by rw [hlin]
-    _ = ((c - c')⁻¹ * (c - c')) • pk := by rw [← mul_smul]
-    _ = pk := by rw [inv_mul_cancel₀ hne, one_smul]
+  rw [mul_comm]
+  exact inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq (sub_eq_sub_iff_add_eq_add.mp hR).symm hc
 
 /-- **Two-fork witness extraction**: given two signatures `sig` and `sig'` recovering the same
 commitment pair `commitOfSig g pkS pkV` with distinct total challenges

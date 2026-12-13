@@ -47,6 +47,10 @@ experts, the expected mistakes exceed those of every expert by at most `2 √(T 
 
 ## Main results
 
+* `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nil`,
+  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nonneg`,
+  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_append`: empty-sequence,
+  nonnegativity, and concatenation properties of `expectedMistakes`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_toRandomized`: deterministic
   learners have `expectedMistakes = mistakes`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_hedgeLearner_le`: the regret
@@ -79,6 +83,61 @@ fixed in advance: the sum over the rounds of the probability of predicting the w
 noncomputable def expectedMistakes (A : RandomizedLearner α) (S : List (α × Bool)) : ℝ :=
   ∑ t : Fin S.length, (A (S.take t) S[t].1 (!S[t].2)).toReal
 
+/-- Unfolding `expectedMistakes` as the round-by-round sum of error probabilities. -/
+theorem expectedMistakes_eq (A : RandomizedLearner α) (S : List (α × Bool)) :
+    expectedMistakes A S = ∑ t : Fin S.length, (A (S.take t) S[t].1 (!S[t].2)).toReal := by
+  rw [expectedMistakes]
+
+/-- Expected mistakes on the empty sequence are zero. -/
+@[simp]
+theorem expectedMistakes_nil (A : RandomizedLearner α) : expectedMistakes A [] = 0 := by
+  rw [expectedMistakes]
+  exact Finset.sum_eq_zero fun t _ => Fin.elim0 t
+
+/-- Expected mistakes of a randomized learner are nonnegative. -/
+theorem expectedMistakes_nonneg (A : RandomizedLearner α) (S : List (α × Bool)) :
+    0 ≤ expectedMistakes A S :=
+  sum_nonneg fun _ _ => ENNReal.toReal_nonneg
+
+/-- Expected mistakes on a concatenated sequence `S₁ ++ S₂` split into those on `S₁` plus those on
+`S₂` after prefixing the learner's history with `S₁`. -/
+theorem expectedMistakes_append (A : RandomizedLearner α) (S₁ S₂ : List (α × Bool)) :
+    expectedMistakes A (S₁ ++ S₂) =
+      expectedMistakes A S₁ + expectedMistakes (fun h x => A (S₁ ++ h) x) S₂ := by
+  unfold expectedMistakes
+  have hlen : (S₁ ++ S₂).length = S₁.length + S₂.length := List.length_append
+  rw [Fintype.sum_equiv (finCongr hlen)
+    (fun t : Fin (S₁ ++ S₂).length =>
+      (A ((S₁ ++ S₂).take t) (S₁ ++ S₂)[t].1 (!(S₁ ++ S₂)[t].2)).toReal)
+    (fun t : Fin (S₁.length + S₂.length) =>
+      (A ((S₁ ++ S₂).take t)
+        ((S₁ ++ S₂)[t.val]'(t.isLt.trans_eq hlen.symm)).1
+        (!((S₁ ++ S₂)[t.val]'(t.isLt.trans_eq hlen.symm)).2)).toReal)
+    fun _ => rfl, Fin.sum_univ_add]
+  congr 1
+  · refine sum_congr rfl fun t _ => ?_
+    simp only [Fin.val_castAdd, List.take_append_of_le_length t.isLt.le,
+      List.getElem_append_left t.isLt]
+    rfl
+  · refine sum_congr rfl fun t _ => ?_
+    have htake : (S₁ ++ S₂).take (S₁.length + t.val) = S₁ ++ S₂.take t.val := by
+      rw [List.take_append, List.take_of_length_le (Nat.le_add_right _ _),
+        Nat.add_sub_cancel_left]
+    have hget : (S₁ ++ S₂)[S₁.length + t.val]'(
+        (Fin.natAdd S₁.length t).isLt.trans_eq hlen.symm) = S₂[t.val] := by
+      rw [List.getElem_append_right (Nat.le_add_right _ _)]
+      simp
+    simp only [Fin.val_natAdd, htake, hget]
+    rfl
+
+/-- Appending a single labelled example adds the probability of erring on it to
+`expectedMistakes`. -/
+theorem expectedMistakes_append_singleton (A : RandomizedLearner α)
+    (S : List (α × Bool)) (x : α) (y : Bool) :
+    expectedMistakes A (S ++ [(x, y)]) = expectedMistakes A S + (A S x (!y)).toReal := by
+  rw [expectedMistakes_append]
+  simp [expectedMistakes_eq]
+
 /-- A deterministic learner as a randomized learner. -/
 noncomputable def OnlineLearner.toRandomized (A : OnlineLearner α Bool) : RandomizedLearner α :=
   fun h x => PMF.pure (A h x)
@@ -100,6 +159,18 @@ noncomputable def expertLoss (E : ι → OnlineLearner α Bool) (S : List (α ×
     ℝ :=
   if h : t < S.length then (if E i (S.take t) S[t].1 = S[t].2 then 0 else 1) else 0
 
+/-- The 0-1 loss of an expert vanishes at and after the end of `S`. -/
+theorem expertLoss_eq_zero_of_le (E : ι → OnlineLearner α Bool) (S : List (α × Bool)) {t : ℕ}
+    (ht : S.length ≤ t) (i : ι) :
+    expertLoss E S t i = 0 := by
+  simp [expertLoss, not_lt.mpr ht]
+
+/-- Every expert's 0-1 loss lies in `[0, 1]`. -/
+theorem expertLoss_mem_Icc (E : ι → OnlineLearner α Bool) (S : List (α × Bool)) (t : ℕ) (i : ι) :
+    expertLoss E S t i ∈ Set.Icc (0 : ℝ) 1 := by
+  unfold expertLoss
+  split_ifs <;> simp
+
 /-- The loss of round `s` depends only on the first `t > s` rounds. -/
 theorem expertLoss_take {E : ι → OnlineLearner α Bool} {S : List (α × Bool)} {t s : ℕ}
     (hs : s < t) :
@@ -118,6 +189,15 @@ theorem mistakes_eq_sum_expertLoss (E : ι → OnlineLearner α Bool) (S : List 
   refine Finset.sum_congr rfl fun t _ => ?_
   simp only [expertLoss, dite_eq_left t.isLt]
   split_ifs <;> simp_all
+
+/-- On a sequence `S` of length at most `T`, an expert's mistakes equal the `T`-round sum of
+`expertLoss E S`. -/
+theorem mistakes_eq_sum_expertLoss_of_le (E : ι → OnlineLearner α Bool) {T : ℕ}
+    (S : List (α × Bool)) (hS : S.length ≤ T) (i : ι) :
+    (mistakes (E i) S : ℝ) = ∑ t ∈ range T, expertLoss E S t i := by
+  rw [mistakes_eq_sum_expertLoss]
+  exact Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht =>
+    expertLoss_eq_zero_of_le E S (by simpa using ht) i
 
 variable [Fintype ι]
 
@@ -172,6 +252,29 @@ theorem expectedMistakes_hedgeLearner [Nonempty ι] (η : ℝ) (E : ι → Onlin
   simp only [expertLoss, dite_eq_left t.isLt]
   cases E i (S.take t) S[t].1 <;> cases S[t].2 <;> simp
 
+/-- On a sequence `S` of length at most `T`, `expectedMistakes` of `hedgeLearner` equals the
+`T`-round padded experts loss (since `expertLoss E S` vanishes for `t ≥ S.length`). -/
+theorem expectedMistakes_hedgeLearner_of_le [Nonempty ι] (η : ℝ) (E : ι → OnlineLearner α Bool)
+    {T : ℕ} (S : List (α × Bool)) (hS : S.length ≤ T) :
+    expectedMistakes (hedgeLearner η E) S =
+      ∑ t ∈ range T, ∑ i, Experts.prob (Experts.hedgeFactor η) (expertLoss E S) t i *
+        expertLoss E S t i := by
+  rw [expectedMistakes_hedgeLearner]
+  exact Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht => by
+    simp [expertLoss_eq_zero_of_le E S (by simpa using ht)]
+
+/-- With a single expert (`Subsingleton ι`), `hedgeLearner` follows it with zero regret. -/
+theorem expectedMistakes_hedgeLearner_subsingleton [Nonempty ι] [Subsingleton ι] (η : ℝ)
+    (E : ι → OnlineLearner α Bool) (S : List (α × Bool)) (i : ι) :
+    expectedMistakes (hedgeLearner η E) S = mistakes (E i) S := by
+  rw [expectedMistakes_hedgeLearner, mistakes_eq_sum_expertLoss]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  have hpos : ∀ s < t, ∀ k, 0 < Experts.hedgeFactor η (expertLoss E S s k) :=
+    fun _ _ _ => hedgeFactor_pos _ _
+  have hp := Experts.sum_prob (ι := ι) (φ := Experts.hedgeFactor η) (ℓ := expertLoss E S) hpos
+  rw [Fintype.sum_subsingleton _ i] at hp ⊢
+  rw [hp, one_mul]
+
 /-- **Regret of Hedge over deterministic experts.** For `N` experts and a horizon `T` with
 `log N ≤ T`, on every labelled sequence of at most `T` rounds, Hedge with learning rate
 `√(log N / T)` makes at most `mistakes (E i) S + 2 √(T log N)` expected mistakes, for every expert
@@ -180,30 +283,15 @@ theorem expectedMistakes_hedgeLearner_le [Nonempty ι] (E : ι → OnlineLearner
     (hT : Real.log (Fintype.card ι) ≤ T) (S : List (α × Bool)) (hS : S.length ≤ T) (i : ι) :
     expectedMistakes (hedgeLearner (√(Real.log (Fintype.card ι) / T)) E) S ≤
       mistakes (E i) S + 2 * √(T * Real.log (Fintype.card ι)) := by
-  have hpad : ∀ f : ℕ → ℝ, (∀ t, S.length ≤ t → f t = 0) →
-      ∑ t ∈ range S.length, f t = ∑ t ∈ range T, f t := fun f hf =>
-    Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht =>
-      hf t (by simpa using ht)
-  have hzero : ∀ t, S.length ≤ t → ∀ j, expertLoss E S t j = 0 := fun t ht j => by
-    simp [expertLoss, not_lt.mpr ht]
-  rw [expectedMistakes_hedgeLearner, mistakes_eq_sum_expertLoss,
-    hpad _ fun t ht => by simp [hzero t ht], hpad _ fun t ht => hzero t ht i]
-  have hloss : ∀ s < T, ∀ j, |expertLoss E S s j| ≤ 1 := fun s _ j => by
-    unfold expertLoss
-    split_ifs <;> simp
   rcases Nat.lt_or_eq_of_le (Fintype.card_pos (α := ι)) with h2 | h1
-  · exact Experts.hedge_regret_le_sqrt (by omega) hT hloss i
-  · -- A single expert: Hedge follows it.
-    have hsub : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp h1.symm.le
-    have hp : ∀ η t j, Experts.prob (Experts.hedgeFactor η) (expertLoss E S) t j = 1 :=
-      fun η t j => by
-      have := Experts.sum_prob (ι := ι) (φ := Experts.hedgeFactor η) (ℓ := expertLoss E S)
-        (t := t) fun _ _ _ => hedgeFactor_pos _ _
-      rwa [Fintype.sum_subsingleton _ j] at this
-    have hlog : Real.log (Fintype.card ι) = 0 := by
-      rw [← h1, Nat.cast_one, Real.log_one]
-    rw [hlog, mul_zero, Real.sqrt_zero, mul_zero, add_zero]
-    exact le_of_eq (Finset.sum_congr rfl fun t _ => by
-      rw [Fintype.sum_subsingleton _ i, hp, one_mul])
+  · rw [expectedMistakes_hedgeLearner_of_le _ E S hS, mistakes_eq_sum_expertLoss_of_le E S hS i]
+    have hloss : ∀ s < T, ∀ j, |expertLoss E S s j| ≤ 1 := fun s _ j => by
+      have h := expertLoss_mem_Icc E S s j
+      exact abs_le.mpr ⟨by linarith [h.1], h.2⟩
+    exact Experts.hedge_regret_le_sqrt (by omega) hT hloss i
+  · have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp h1.symm.le
+    have hlog : Real.log (Fintype.card ι) = 0 := by rw [← h1, Nat.cast_one, Real.log_one]
+    rw [expectedMistakes_hedgeLearner_subsingleton, hlog, mul_zero, Real.sqrt_zero, mul_zero,
+      add_zero]
 
 end Cslib.MachineLearning.OnlineLearning.MistakeBound

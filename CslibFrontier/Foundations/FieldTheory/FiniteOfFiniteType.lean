@@ -24,6 +24,8 @@ import Mathlib.RingTheory.RegularLocalRing.Defs
 
 * `Cslib.instIsJacobsonRingInt`: `IsJacobsonRing ℤ`.
 * `Cslib.finite_of_finiteType_int`: a field of finite type over `ℤ` is finite.
+* `Cslib.finite_quotient_of_finiteType_int`: maximal ideals of finite-type `ℤ`-algebras
+  have finite residue fields.
 -/
 
 public section
@@ -67,5 +69,12 @@ theorem finite_of_finiteType_int (E : Type*)
       exact Int.cast_injective
     have hint : Algebra.IsIntegral ℤ E := inferInstance
     exact Int.not_isField (isField_of_isIntegral_of_isField hinj (Field.toIsField E))
+
+/-- Every maximal ideal of a finitely generated commutative `ℤ`-algebra has finite residue field. -/
+theorem finite_quotient_of_finiteType_int {A : Type*} [CommRing A] [Algebra.FiniteType ℤ A]
+    (I : Ideal A) [I.IsMaximal] : Finite (A ⧸ I) := by
+  let _ : Field (A ⧸ I) := Ideal.Quotient.field I
+  have hf := RingHom.finiteType_algebraMap.mpr (Algebra.FiniteType.quotient ℤ I)
+  exact finite_of_finiteType_int _ (Subsingleton.elim _ (Int.castRingHom (A ⧸ I)) ▸ hf)
 
 end Cslib

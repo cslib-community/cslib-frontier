@@ -9,22 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Definitions and Helpers for UC Symmetric Authenticated Encryption
 
 This module defines the pre-shared-key two-party symmetric authenticated encryption protocol
-`aeProtocol E`, its designated ideal simulator `aeSimOf E` / `aeSim E` with canonical key-length
-guard `keyLenBound E`, and the polynomial-time certificate `computable_decryptChecked` shared by
-`UCSymmetricAE.ProtocolPPT` and the simulator strict-PPT proof.
+`aeProtocol E` and its designated ideal simulator `aeSimOf E` / `aeSim E` with canonical
+key-length guard `keyLenBound E`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.decryptChecked`: length-checked decryption accepting only `κ`-bit
-  plaintexts.
 * `Cslib.Crypto.Protocols.UC.RealAEState`, `Cslib.Crypto.Protocols.UC.RealAEState.partyStep`,
   `Cslib.Crypto.Protocols.UC.RealAEState.netStep`, `Cslib.Crypto.Protocols.UC.aeProtocol`: real
   pre-shared-key symmetric authenticated encryption protocol and its typed transitions.
@@ -39,10 +33,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Turing.MultiTapeTM
 
 /-! ### Protocol and simulator definitions -/
-
-/-- Decrypt `c` under `(κ, k)` and accept only plaintexts of exact bit length `κ`. -/
-def decryptChecked (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) : Option (List Bool) :=
-  (E.decrypt κ k c).filter (fun m => m.length == κ)
 
 /-- Private state of `aeProtocol E`. -/
 structure RealAEState : Type where
@@ -65,7 +55,7 @@ def RealAEState.partyStep (E : SymmetricCipher) (κ : ℕ) (i : Fin 2) (inp : AE
   else match inp with
     | .poll => match s.ready1 with
       | none => (none, s)
-      | some c => (some (.received (decryptChecked E κ s.key c)), { s with ready1 := none })
+      | some c => (some (.received (E.decryptChecked κ s.key c)), { s with ready1 := none })
     | .send _ => (none, s)
 
 /-- Typed network-port transition of `aeProtocol E` at `(κ, C)`. -/
@@ -94,7 +84,7 @@ def aeProtocol (E : SymmetricCipher) : Protocol 2 AEInput AEOutput AENetQ AENetR
 
 /-- Ideal simulator parameterized by an explicit key-length guard `keyBound` so that the simulator
 stays reply-bounded even on unreachable state words. When `C.Nonempty`, `deliverRecv` filters the
-injected plaintext via `decryptChecked`. -/
+injected plaintext via `SymmetricCipher.decryptChecked`. -/
 def aeSimOf (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
     ExecAdversary 2 AEInput AEOutput AEBackQ AEBackR
       (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
@@ -121,7 +111,7 @@ def aeSimOf (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
           | none => pure (.inr none, k)
         | _ => pure (.inr none, k)
       | .inr (.deliverRecv c) => fun k => do
-        let m? := if C.Nonempty then decryptChecked E κ k c else none
+        let m? := if C.Nonempty then E.decryptChecked κ k c else none
         let _ ← ProbOracleComp.query (spec := netSpec _ _) (.inr (.deliverRecv c m?))
         pure (.inr none, k)
       | .inr .getKey => fun k =>
@@ -144,25 +134,5 @@ noncomputable def aeSim (E : SymmetricCipher) :
     ExecAdversary 2 AEInput AEOutput AEBackQ AEBackR
       (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
   aeSimOf E (keyLenBound E)
-
-/-! ### Shared polytime helper -/
-
-/-- Length-checked decryption `decryptChecked E` is computable in polynomial time. -/
-theorem computable_decryptChecked (E : SymmetricCipher) :
-    ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => decryptChecked E x.1 x.2.1 x.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
-  have hbody : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × List Bool) × List Bool =>
-        if p.2.length == p.1.1 then some p.2 else none)
-      (encProd (encProd encUnary (encProd encBits encBits)) encBits) (encOption encBits) :=
-    ComputableInPolyTime.ite (by polytime)
-      ((ComputableInPolyTime.optionSome encBits).comp (by fun_prop))
-      (ComputableInPolyTime.const none)
-  exact (ComputableInPolyTime.optionElimWithInput
-    (body := fun (x : ℕ × List Bool × List Bool) (m : List Bool) =>
-      if m.length == x.1 then some m else none)
-    E.decrypt_polyTime (ComputableInPolyTime.const (none : Option (List Bool))) hbody).of_enc_eq
-    fun ⟨κ, k, c⟩ => by
-      unfold decryptChecked; cases h : E.decrypt κ k c <;> simp [h, Option.filter_some]
 
 end Cslib.Crypto.Protocols.UC

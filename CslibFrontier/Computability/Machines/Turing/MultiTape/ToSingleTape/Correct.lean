@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Passes
 import CslibFrontier.Computability.Machines.Turing.SingleTape.Sweep
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -171,17 +172,13 @@ private lemma run_sweep_occupied {n : ℕ} {td td' : Track k → TrackTape Symbo
   · cases dir <;> simp only [startPos, exitPos, moveShift] <;> omega
   · funext z
     by_cases hz : L ≤ z ∧ z ≤ R
-    · cases dir
-      · have hcell := h₃ (R - z).toNat (by omega)
-        rw [show startPos .left L R + moveShift (some .left) * ((R - z).toNat : ℤ) = z by
-          simp only [startPos, moveShift]; omega] at hcell
-        rw [hcell, List.getElem_of_eq hout, getElem_region, tapeOf_of_mem hz.1 hz.2]
-        congr 3; simp only [startPos, moveShift]; omega
-      · have hcell := h₃ (z - L).toNat (by omega)
-        rw [show startPos .right L R + moveShift (some .right) * ((z - L).toNat : ℤ) = z by
-          simp only [startPos, moveShift]; omega] at hcell
-        rw [hcell, List.getElem_of_eq hout, getElem_region, tapeOf_of_mem hz.1 hz.2]
-        congr 3; simp only [startPos, moveShift]; omega
+    · obtain ⟨i, hi, rfl⟩ : ∃ i < (R - L + 1).toNat,
+          z = startPos dir L R + moveShift (some dir) * i := by
+        cases dir
+        · exact ⟨(R - z).toNat, by omega, by simp only [startPos, moveShift]; omega⟩
+        · exact ⟨(z - L).toNat, by omega, by simp only [startPos, moveShift]; omega⟩
+      rw [h₃ i hi, List.getElem_of_eq hout]
+      exact (tapeOf_eq_region dir hLR i (by simpa using hi)).symm
     · rw [h₄ z fun j hj => by cases dir <;> simp only [startPos, moveShift] <;> omega,
         tapeOf_of_lt (by omega), tapeOf_of_lt (by omega)]
 
@@ -276,15 +273,13 @@ private lemma Good.step {n : ℕ} {td : Track k → TrackTape Symbol} {L R L' R'
       simp only [Function.update_self, TrackTape.step]
       have hne : z ≠ (td j').head := by have := G.head j'; omega
       cases act.1 <;> simp [Function.update_of_ne hne, G.blank j' z (by omega)]
-    · simp only [Function.update_of_ne hj]
-      exact G.blank j' z (by omega)
+    · update_simp using G.blank j' z (by omega)
   input := by
     by_cases hj : (.input : Track k) = j
     · subst hj
       rw [Function.update_self]
       exact step_input_head G.input act
-    · rw [Function.update_of_ne hj]
-      exact G.input
+    · update_simp using G.input
 
 omit [Fintype Symbol] [Fintype State] in
 /-- A cell added beyond the occupied ones by a pass is the encoding of the new tracks there. -/

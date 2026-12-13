@@ -15,22 +15,19 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Sigma
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Computational Hardness and Inapproximability of Network Influence Maximization
@@ -128,25 +125,12 @@ private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
 
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
-  have heq : (Finset.univ.filter fun v : Fin n => a ≤ v.val) =
-      Finset.univ.filter fun v : Fin n => a ≤ v.val ∧ v.val < a + b := by
-    ext v
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun hv => ⟨hv, h ▸ v.isLt⟩, fun hv => hv.1⟩
-  rw [heq]
-  exact card_filter_Ico_fin n a b h.ge
+  simpa only [h, Nat.add_sub_cancel_left] using (Cslib.ForMathlib.Fin.card_filter_le_val (n := n) a)
 
 private theorem mem_zipIdx_getElem {α : Type*} (l : List α) {j : ℕ} (hj : j < l.length) :
     (l[j], j) ∈ l.zipIdx := by
   refine List.mem_iff_getElem.2 ⟨j, by simp [hj], ?_⟩
   simp
-
-private theorem nodup_zipIdx_list {α : Type*} (l : List α) : l.zipIdx.Nodup :=
-  List.Nodup.of_map Prod.snd (by
-    have hmap : l.zipIdx.map Prod.snd = List.range l.length := by
-      refine List.ext_getElem (by simp) fun i hi _ => by simp
-    rw [hmap]
-    exact List.nodup_range)
 
 /-! ## Part 1: Independent Cascade Influence Maximization (Exercise 24.3(a)) -/
 
@@ -580,7 +564,7 @@ private theorem vertexCoverToIC_isValidIC (x : VertexCoverInstance) :
           rw [← h1, ← h2]
           simp [h])
       simp [hne]
-    · refine List.Pairwise.imp_of_mem ?_ (nodup_zipIdx_list es)
+    · refine List.Pairwise.imp_of_mem ?_ (List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd es))
       intro p₁ p₂ hp₁ hp₂ hne
       have hdisj : p₁.2 ≠ p₂.2 := by
         obtain ⟨h1, hg1⟩ := List.mem_zipIdx' hp₁
@@ -595,16 +579,12 @@ private theorem vertexCoverToIC_isValidIC (x : VertexCoverInstance) :
 
 private theorem vertexCoverToIC_adj_iff (x : VertexCoverInstance)
     (u v : Fin (vertexCoverToIC x).network.numVertices) :
-    (vertexCoverToIC x).network.toDigraph.Adj u v ↔
-      ∃ j : Fin (VertexCover.properEdges x.graph).length,
-        v.val = x.graph.distinctVertices.length + j.val ∧
-        (u.val = x.graph.distinctVertices.idxOf (VertexCover.properEdges x.graph)[j].1 ∨
-          u.val = x.graph.distinctVertices.idxOf (VertexCover.properEdges x.graph)[j].2) := by
-  rw [ICNetwork.toDigraph_adj_iff, vertexCoverToIC_edges_eq, ← mem_bipartiteEdgesUW_iff]
+    (vertexCoverToIC x).network.toDigraph.Adj u v ↔ (u.val, v.val) ∈ bipartiteEdgesUW x.graph := by
+  rw [ICNetwork.toDigraph_adj_iff, vertexCoverToIC_edges_eq]
   constructor
   · rintro ⟨_, he, hu, hv⟩
     obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 he
-    exact (by simpa [← hu, ← hv] using hab)
+    simpa [← hu, ← hv] using hab
   · intro huv
     exact ⟨⟨u.val, v.val, 1⟩, List.mem_map.2 ⟨(u.val, v.val), huv, rfl⟩, rfl, rfl⟩
 
@@ -620,45 +600,32 @@ theorem vertexCoverToIC_mem_iff (x : VertexCoverInstance) :
   set N := (vertexCoverToIC x).network
   have hvalid : N.IsValidIC := vertexCoverToIC_isValidIC x
   have hunit : ∀ u v, N.toDigraph.Adj u v → N.toIndependentCascadeModel.edgeProb u v = 1 := by
-    intro u v huv
-    obtain ⟨e, he, hu, hv⟩ := (N.toDigraph_adj_iff u v).1 huv
-    have hw : e.weight = 1 := by
-      have he' := he
-      rw [show N.edges = (vertexCoverToIC x).network.edges from rfl,
-        vertexCoverToIC_edges_eq] at he'
-      obtain ⟨_, _, rfl⟩ := List.mem_map.1 he'
-      rfl
-    have hprob := N.toIndependentCascadeModel_edgeProb_of_mem hvalid he
-      (hu ▸ u.isLt) (hv ▸ v.isLt)
-    have hu' : (⟨e.src, hu ▸ u.isLt⟩ : Fin N.numVertices) = u := Fin.ext hu
-    have hv' : (⟨e.dst, hv ▸ v.isLt⟩ : Fin N.numVertices) = v := Fin.ext hv
-    rw [hu', hv', hw, Rat.cast_one] at hprob
-    exact hprob
-  have hno_in_U : ∀ u v : Fin N.numVertices, N.toDigraph.Adj u v → mV ≤ v.val := by
-    intro u v huv
-    obtain ⟨j, hv, _⟩ := (vertexCoverToIC_adj_iff x u v).1 huv
-    dsimp [mV, vs, G] at *
-    omega
-  have hno_out_W : ∀ u v : Fin N.numVertices, N.toDigraph.Adj u v → u.val < mV := by
-    intro u v huv
-    obtain ⟨j, _, hu | hu⟩ := (vertexCoverToIC_adj_iff x u v).1 huv
-    · rw [hu]; exact idxOf_properEdge_fst_lt j.isLt
-    · rw [hu]; exact idxOf_properEdge_snd_lt j.isLt
-  have hreach_U : ∀ (S : Finset (Fin N.numVertices)) (v : Fin N.numVertices),
-      v.val < mV → (v ∈ liveReachable N.toDigraph S ↔ v ∈ S) := by
-    intro S v hv
-    refine ⟨fun hr => ?_, fun hvS => subset_liveReachable _ S hvS⟩
-    obtain ⟨s, hs, hp⟩ := mem_liveReachable.1 hr
+    intro ⟨u, hu⟩ ⟨v, hv⟩ huv
+    obtain ⟨e, he, rfl, rfl⟩ := (N.toDigraph_adj_iff _ _).1 huv
+    rw [N.toIndependentCascadeModel_edgeProb_of_mem hvalid he hu hv]
+    change e ∈ (vertexCoverToIC x).network.edges at he
+    rw [vertexCoverToIC_edges_eq] at he
+    obtain ⟨_, _, rfl⟩ := List.mem_map.1 he
+    exact Rat.cast_one
+  have hbounds {u v : Fin N.numVertices} (h : N.toDigraph.Adj u v) :=
+    bipartiteEdgesUW_bounds ((vertexCoverToIC_adj_iff x u v).1 h)
+  have hedge (u v : Fin N.numVertices) :=
+    (vertexCoverToIC_adj_iff x u v).trans (mem_bipartiteEdgesUW_iff G u v)
+  have hseed {S : Finset (Fin N.numVertices)} {v : Fin N.numVertices}
+      (hv : v ∈ liveReachable N.toDigraph S) (hlt : v.val < mV) : v ∈ S := by
+    obtain ⟨s, hs, hp⟩ := mem_liveReachable.1 hv
     cases hp with
     | refl => exact hs
-    | @tail b _ _ hab => exact absurd (hno_in_U b v hab) (by omega)
+    | tail _ h => exact absurd (hbounds h).2.1 (Nat.not_le_of_lt hlt)
   rw [mem_ICInfluence_iff, and_iff_right hvalid]
   change _ ↔ ∃ S : Finset (Fin N.numVertices),
     S.card ≤ (vertexCoverToIC x).budget ∧
       ((vertexCoverToIC x).target : ℝ) ≤ N.toIndependentCascadeModel.influence S
   simp_rw [influence_eq_card_liveReachable_of_unit N.toIndependentCascadeModel hunit]
   have hNnum : N.numVertices = mV + mE := rfl
-  have hW_card : (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val).card = mE :=
+  let W := Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val
+  have hW (v : Fin N.numVertices) : v ∈ W ↔ mV ≤ v.val := by simp [W]
+  have hW_card : W.card = mE :=
     card_filter_ge_fin N.numVertices mV mE hNnum
   constructor
   · intro hx
@@ -668,122 +635,65 @@ theorem vertexCoverToIC_mem_iff (x : VertexCoverInstance) :
     have hScard : S.card = x.k :=
       (card_coverSeedFinset (by omega : mV ≤ N.numVertices) hCV).trans hcard
     refine ⟨S, hScard.le, ?_⟩
-    have hdisj : Disjoint S (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val) := by
-      refine Finset.disjoint_left.2 fun v hvS hvW => ?_
-      have h1 : v.val < mV := val_lt_of_mem_coverSeedFinset hvS
-      have h2 := (Finset.mem_filter.1 hvW).2
-      omega
-    have hW_sub : (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val) ⊆
-        liveReachable N.toDigraph S := by
+    have hdisj : Disjoint S W := Finset.disjoint_left.2 fun v hvS hvW =>
+      (Nat.not_le_of_lt (val_lt_of_mem_coverSeedFinset hvS)) ((hW v).1 hvW)
+    have hW_sub : W ⊆ liveReachable N.toDigraph S := by
       intro v hvW
-      have hvge : mV ≤ v.val := (Finset.mem_filter.1 hvW).2
+      have hvge := (hW v).1 hvW
       have hvlt : v.val < mV + mE := hNnum ▸ v.isLt
       let j : Fin mE := ⟨v.val - mV, by omega⟩
       obtain ⟨u, huS, hu_eq⟩ := exists_mem_coverSeedFinset_of_covers (n := N.numVertices)
         (Nat.le_add_right _ _) hcov' j
       have hadj : N.toDigraph.Adj u v :=
-        (vertexCoverToIC_adj_iff x u v).2 ⟨j, (Nat.add_sub_cancel' hvge).symm, hu_eq⟩
+        (hedge u v).2 ⟨j, (Nat.add_sub_cancel' hvge).symm, hu_eq⟩
       exact mem_liveReachable.2 ⟨u, huS, Relation.ReflTransGen.single hadj⟩
-    have hcard_ge : x.k + mE ≤ (liveReachable N.toDigraph S).card := by
-      calc x.k + mE
-          = S.card + (Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val).card := by
-            rw [hScard, hW_card]
-        _ = (S ∪ Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val).card :=
-            (Finset.card_union_of_disjoint hdisj).symm
-        _ ≤ (liveReachable N.toDigraph S).card :=
-            Finset.card_le_card (Finset.union_subset (subset_liveReachable _ S) hW_sub)
-    exact_mod_cast hcard_ge
+    have hcard := Finset.card_le_card (Finset.union_subset (subset_liveReachable _ S) hW_sub)
+    rw [Finset.card_union_of_disjoint hdisj, hScard, hW_card] at hcard
+    exact_mod_cast hcard
   · rintro ⟨S, hScard, hinf⟩
-    have hbud : (vertexCoverToIC x).budget = x.k := rfl
-    have htgt : (vertexCoverToIC x).target = x.k + mE := rfl
-    rw [hbud] at hScard
-    rw [htgt] at hinf
-    have hinf_nat : x.k + mE ≤ (liveReachable N.toDigraph S).card := by
-      exact_mod_cast hinf
+    change S.card ≤ x.k at hScard
     let R := liveReachable N.toDigraph S
-    let RU := R.filter fun v : Fin N.numVertices => v.val < mV
-    let RW := R.filter fun v : Fin N.numVertices => ¬ v.val < mV
-    have hRsplit : R.card = RU.card + RW.card := by
-      have hdisj : Disjoint RU RW := Finset.disjoint_filter.2 fun _ _ h1 h2 => h2 h1
-      have hunion : RU ∪ RW = R := by
-        ext v
-        simp only [RU, RW, Finset.mem_union, Finset.mem_filter]
-        tauto
-      rw [← Finset.card_union_of_disjoint hdisj, hunion]
-    have hRU_eq : RU = S.filter fun v : Fin N.numVertices => v.val < mV := by
-      ext v
-      simp only [RU, R, Finset.mem_filter]
-      exact ⟨fun ⟨h1, h2⟩ => ⟨(hreach_U S v h2).1 h1, h2⟩,
-        fun ⟨h1, h2⟩ => ⟨(hreach_U S v h2).2 h1, h2⟩⟩
-    have hRU_le_S : RU.card ≤ S.card := hRU_eq ▸ Finset.card_filter_le _ _
-    have hRW_le : RW.card ≤ mE := by
-      have hsub : RW ⊆ Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val := by
-        intro v hv
-        exact Finset.mem_filter.2 ⟨Finset.mem_univ _, Nat.le_of_not_lt (Finset.mem_filter.1 hv).2⟩
-      exact (Finset.card_le_card hsub).trans_eq hW_card
-    have hinf_split : x.k + mE ≤ RU.card + RW.card := hRsplit ▸ hinf_nat
-    have hRU_card : RU.card = x.k := by
-      have h1 : RU.card ≤ x.k := hRU_le_S.trans hScard
-      omega
-    have hRW_card : RW.card = mE := by omega
-    have hS_sub_U : ∀ v ∈ S, v.val < mV := by
-      have heq : S.filter (fun v : Fin N.numVertices => v.val < mV) = S :=
-        Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
-          (by rw [← hRU_eq, hRU_card]; omega)
+    have htgt : x.k + mE ≤ R.card := by exact_mod_cast hinf
+    -- A reachable original vertex must be a seed. Hitting the target saturates the union bound.
+    have hsub : R ⊆ S ∪ W := by
       intro v hv
-      have hv' : v ∈ S.filter (fun v : Fin N.numVertices => v.val < mV) := heq.symm ▸ hv
-      exact (Finset.mem_filter.1 hv').2
-    have hW_all : ∀ j : Fin mE,
-        (⟨mV + j.val, by omega⟩ : Fin N.numVertices) ∈ R := by
-      have hEq : RW = Finset.univ.filter fun v : Fin N.numVertices => mV ≤ v.val :=
-        Finset.eq_of_subset_of_card_le
-          (fun v hv => Finset.mem_filter.2
-            ⟨Finset.mem_univ _, Nat.le_of_not_lt (Finset.mem_filter.1 hv).2⟩)
-          (by rw [hRW_card, hW_card])
-      intro j
-      have hmem : (⟨mV + j.val, by omega⟩ : Fin N.numVertices) ∈ RW :=
-        hEq ▸ Finset.mem_filter.2 ⟨Finset.mem_univ _, by dsimp; omega⟩
-      exact (Finset.mem_filter.1 hmem).1
+      by_cases h : v.val < mV
+      · exact Finset.mem_union_left _ (hseed hv h)
+      · exact Finset.mem_union_right _ ((hW v).2 (Nat.le_of_not_lt h))
+    have hRle := Finset.card_le_card hsub
+    have hUle := Finset.card_union_le S W
+    have hReq := Finset.eq_of_subset_of_card_le hsub (by omega)
+    have hdisj : Disjoint S W := Finset.card_union_eq_card_add_card.1 (by omega)
+    have hS_sub_U {v : Fin N.numVertices} (hv : v ∈ S) : v.val < mV :=
+      Nat.lt_of_not_ge fun h => Finset.disjoint_left.1 hdisj hv ((hW v).2 h)
+    have hW_sub : W ⊆ R := hReq ▸ Finset.subset_union_right
     let C : Finset ℕ := S.image fun i => vs.getD i.val 0
-    have hC_card : C.card = x.k := by
-      have hS_eq_k : S.card = x.k := by omega
-      rw [← hS_eq_k]
-      refine Finset.card_image_of_injOn fun i₁ hi₁ i₂ hi₂ heq => ?_
-      have h1 : i₁.val < mV := hS_sub_U i₁ hi₁
-      have h2 : i₂.val < mV := hS_sub_U i₂ hi₂
-      rw [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2] at heq
-      exact Fin.ext ((List.Nodup.getElem_inj_iff (Graph.nodup_distinctVertices G)).1 heq)
-    refine mem_VertexCover_iff.2 ⟨C, ?_, VertexCover.covers_properEdges_iff.1 ?_, hC_card⟩
+    have hkV : x.k ≤ mV := by
+      have hcard := Finset.card_le_univ R
+      simp only [Fintype.card_fin] at hcard
+      omega
+    refine mem_VertexCover_iff_exists_card_le.2 ⟨(Graph.length_distinctVertices G).symm ▸ hkV,
+      C, ?_, VertexCover.covers_properEdges_iff.1 ?_, Finset.card_image_le.trans hScard⟩
     · intro v hvC
       obtain ⟨i, hiS, rfl⟩ := Finset.mem_image.1 hvC
-      have hi : i.val < mV := hS_sub_U i hiS
-      rw [List.getD_eq_getElem _ _ hi]
-      exact Graph.mem_distinctVertices.1 (List.getElem_mem hi)
+      rw [List.getD_eq_getElem _ _ (hS_sub_U hiS)]
+      exact Graph.mem_distinctVertices.1 (List.getElem_mem (hS_sub_U hiS))
     · intro e he
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 he
-      have hr := hW_all ⟨j, hj⟩
+      have hjN : mV + j < N.numVertices := hNnum ▸ Nat.add_lt_add_left (show j < mE from hj) _
+      have hr : (⟨mV + j, hjN⟩ : Fin N.numVertices) ∈ R :=
+        hW_sub ((hW _).2 (Nat.le_add_right _ _))
       obtain ⟨s, hs, hp⟩ := mem_liveReachable.1 hr
       cases hp with
-      | refl => exact absurd (hS_sub_U _ hs) (by dsimp; omega)
+      | refl => exact absurd (hS_sub_U hs) (by dsimp; omega)
       | @tail b _ hpb hbv =>
-        have hbS : b ∈ S := (hreach_U S b (hno_out_W b _ hbv)).1
-          (mem_liveReachable.2 ⟨s, hs, hpb⟩)
-        obtain ⟨j', hj'eq, hb_eq⟩ := (vertexCoverToIC_adj_iff x b _).1 hbv
-        have hj'val : x.graph.distinctVertices.length + j =
-            x.graph.distinctVertices.length + j'.val := hj'eq
-        have hjj' : j' = ⟨j, hj⟩ := Fin.ext (Nat.add_left_cancel hj'val).symm
-        subst hjj'
-        rcases hb_eq with h1 | h2
-        · left
-          refine Finset.mem_image.2 ⟨b, hbS, ?_⟩
-          have hlt : vs.idxOf es[j].1 < mV := idxOf_properEdge_fst_lt hj
-          change b.val = vs.idxOf es[j].1 at h1
-          rw [h1, List.getD_eq_getElem _ _ hlt, List.getElem_idxOf hlt]
-        · right
-          refine Finset.mem_image.2 ⟨b, hbS, ?_⟩
-          have hlt : vs.idxOf es[j].2 < mV := idxOf_properEdge_snd_lt hj
-          change b.val = vs.idxOf es[j].2 at h2
-          rw [h2, List.getD_eq_getElem _ _ hlt, List.getElem_idxOf hlt]
+        have hbS : b ∈ S := hseed (mem_liveReachable.2 ⟨s, hs, hpb⟩) (hbounds hbv).1
+        obtain ⟨j', hj'eq, hb_eq⟩ := (hedge b _).1 hbv
+        obtain rfl : j' = ⟨j, hj⟩ :=
+          Fin.ext (Nat.add_left_cancel (show mV + j = mV + j'.val from hj'eq)).symm
+        have hmem {v : ℕ} (hv : v ∈ vs) (hb : b.val = vs.idxOf v) : v ∈ C :=
+          Finset.mem_image.2 ⟨b, hbS, hb ▸ List.getD_idxOf hv 0⟩
+        exact hb_eq.imp (hmem (properEdge_fst_mem hj)) (hmem (properEdge_snd_mem hj))
 
 /-- `vertexCoverToIC` is computable in polynomial time. -/
 @[fun_prop]
@@ -937,7 +847,7 @@ theorem thresholdAt_eq_of_isValid {N : SharpThresholdNetwork} (hN : N.IsValid)
 neighbors of `v` lie in `X`, and `0` otherwise. -/
 @[expose] def toGeneralThresholdModel (N : SharpThresholdNetwork) :
     GeneralThresholdModel N.toDigraph where
-  thresholdFn v X := if N.thresholdAt v ≤ (X ∩ inNeighbors N.toDigraph v).card then 1 else 0
+  thresholdFn v X := if N.thresholdAt v ≤ (X ∩ N.toDigraph.inNeighbors v).card then 1 else 0
   thresholdFn_empty v := by
     have h1 := N.one_le_thresholdAt v
     simp [show ¬ N.thresholdAt v ≤ 0 by omega]
@@ -960,23 +870,23 @@ neighbors of `v` lie in `X`, and `0` otherwise. -/
   N.toGeneralThresholdModel.toCascadeModel
 
 /-- **Exact match with [Kleinberg2007], Section 24.3 case (i) (p. 621):** for an untried incoming
-neighbor `u` of `v`, `N.toCascadeModel.prob v u X = 1` iff `(X ∩ inNeighbors v).card + 1 = τ_v`,
-and `0` otherwise. -/
+neighbor `u` of `v`, `N.toCascadeModel.prob v u X = 1` iff
+`(X ∩ N.toDigraph.inNeighbors v).card + 1 = τ_v`, and `0` otherwise. -/
 theorem toCascadeModel_prob_eq (N : SharpThresholdNetwork) {v u : Fin N.numVertices}
-    {X : Finset (Fin N.numVertices)} (hu_in : u ∈ inNeighbors N.toDigraph v) (huX : u ∉ X) :
+    {X : Finset (Fin N.numVertices)} (hu_in : u ∈ N.toDigraph.inNeighbors v) (huX : u ∉ X) :
     N.toCascadeModel.prob v u X =
-      if (X ∩ inNeighbors N.toDigraph v).card + 1 = N.thresholdAt v then 1 else 0 := by
-  have hins : insert u X ∩ inNeighbors N.toDigraph v =
-      insert u (X ∩ inNeighbors N.toDigraph v) :=
+      if (X ∩ N.toDigraph.inNeighbors v).card + 1 = N.thresholdAt v then 1 else 0 := by
+  have hins : insert u X ∩ N.toDigraph.inNeighbors v =
+      insert u (X ∩ N.toDigraph.inNeighbors v) :=
     Finset.insert_inter_of_mem hu_in
-  have hu_not : u ∉ X ∩ inNeighbors N.toDigraph v := fun h => huX (Finset.mem_inter.1 h).1
-  have hcard : (insert u X ∩ inNeighbors N.toDigraph v).card =
-      (X ∩ inNeighbors N.toDigraph v).card + 1 := by
+  have hu_not : u ∉ X ∩ N.toDigraph.inNeighbors v := fun h => huX (Finset.mem_inter.1 h).1
+  have hcard : (insert u X ∩ N.toDigraph.inNeighbors v).card =
+      (X ∩ N.toDigraph.inNeighbors v).card + 1 := by
     rw [hins, Finset.card_insert_of_notMem hu_not]
   rw [toCascadeModel, GeneralThresholdModel.toCascadeModel_prob]
   dsimp only [toGeneralThresholdModel]
   rw [hcard]
-  set c := (X ∩ inNeighbors N.toDigraph v).card
+  set c := (X ∩ N.toDigraph.inNeighbors v).card
   set τ := N.thresholdAt v
   by_cases h1 : τ ≤ c
   · have h2 : τ ≤ c + 1 := by omega
@@ -991,12 +901,12 @@ theorem toCascadeModel_prob_eq (N : SharpThresholdNetwork) {v u : Fin N.numVerti
 /-- One deterministic sharp-threshold activation step on `Fin N.numVertices`. -/
 @[expose] def detStep (N : SharpThresholdNetwork) (A : Finset (Fin N.numVertices)) :
     Finset (Fin N.numVertices) :=
-  A ∪ Finset.univ.filter fun v => N.thresholdAt v ≤ (A ∩ inNeighbors N.toDigraph v).card
+  A ∪ Finset.univ.filter fun v => N.thresholdAt v ≤ (A ∩ N.toDigraph.inNeighbors v).card
 
 @[simp]
 theorem mem_detStep (N : SharpThresholdNetwork) {A : Finset (Fin N.numVertices)}
     {v : Fin N.numVertices} :
-    v ∈ N.detStep A ↔ v ∈ A ∨ N.thresholdAt v ≤ (A ∩ inNeighbors N.toDigraph v).card := by
+    v ∈ N.detStep A ↔ v ∈ A ∨ N.thresholdAt v ≤ (A ∩ N.toDigraph.inNeighbors v).card := by
   simp [detStep]
 
 theorem subset_detStep (N : SharpThresholdNetwork) (A : Finset (Fin N.numVertices)) :
@@ -1032,7 +942,7 @@ private theorem detStep_iterate_mono (N : SharpThresholdNetwork)
 
 theorem detFinal_subset_of_closed (N : SharpThresholdNetwork)
     {S B : Finset (Fin N.numVertices)} (hSB : S ⊆ B)
-    (hclosed : ∀ v ∉ B, (B ∩ inNeighbors N.toDigraph v).card < N.thresholdAt v) :
+    (hclosed : ∀ v ∉ B, (B ∩ N.toDigraph.inNeighbors v).card < N.thresholdAt v) :
     N.detFinal S ⊆ B := by
   have hfix : N.detStep B = B := Finset.Subset.antisymm (fun v hv =>
     (N.mem_detStep.1 hv).elim id fun hle =>
@@ -1170,7 +1080,7 @@ private theorem detStepBits_corresponds (N : SharpThresholdNetwork)
   have hcount :
       ((List.range N.numVertices).countP fun u =>
           state.getD u false && N.edges.any fun e => e.1 == u && e.2 == v.val) =
-        (A ∩ inNeighbors N.toDigraph v).card := by
+        (A ∩ N.toDigraph.inNeighbors v).card := by
     rw [List.countP_eq_length_filter]
     have hnd : ((List.range N.numVertices).filter fun u =>
         state.getD u false && N.edges.any fun e => e.1 == u && e.2 == v.val).Nodup :=
@@ -1183,10 +1093,11 @@ private theorem detStepBits_corresponds (N : SharpThresholdNetwork)
       fun u hu => ?_
     · rcases List.mem_filter.1 (List.mem_toFinset.1 hu) with ⟨hru, hpred⟩
       rcases Bool.and_eq_true_iff.1 hpred with ⟨hsu, hadj⟩
-      exact Finset.mem_inter.2 ⟨(h ⟨u, List.mem_range.1 hru⟩).1 hsu, mem_inNeighbors.2 hadj⟩
+      exact Finset.mem_inter.2
+        ⟨(h ⟨u, List.mem_range.1 hru⟩).1 hsu, Digraph.mem_inNeighbors.2 hadj⟩
     · rcases Finset.mem_inter.1 hu with ⟨huA, huin⟩
       refine ⟨u.val, List.mem_toFinset.2 (List.mem_filter.2 ⟨List.mem_range.2 u.isLt, ?_⟩), rfl⟩
-      exact Bool.and_eq_true_iff.2 ⟨(h u).2 huA, mem_inNeighbors.1 huin⟩
+      exact Bool.and_eq_true_iff.2 ⟨(h u).2 huA, Digraph.mem_inNeighbors.1 huin⟩
   rw [hcount, thresholdAt]
 
 /-- Counting `true` bits in `N.detFinalBits (seedMask N.numVertices l)` equals
@@ -1556,7 +1467,7 @@ private theorem yesGapInstance_mem_yes {d : ℕ} (hd : 2 ≤ d) (ε : ℝ) :
         simp [SharpThresholdNetwork.thresholdAt, N, yesGapInstance]
       rw [hthr]
       refine Finset.one_le_card.2 ⟨v0, Finset.mem_inter.2 ⟨Finset.mem_singleton_self _, ?_⟩⟩
-      rw [mem_inNeighbors, N.toDigraph_adj_iff]
+      rw [Digraph.mem_inNeighbors, N.toDigraph_adj_iff]
       refine ⟨(0, v.val), ?_, rfl, rfl⟩
       simp only [N, yesGapInstance, List.mem_map, List.mem_range]
       exact ⟨v.val - 4, by have := v.isLt; omega, Prod.ext rfl (by omega)⟩
@@ -1584,10 +1495,10 @@ private theorem noGapInstance_mem_no {d : ℕ} {ε : ℝ}
   rw [(noGapInstance d).network.influence_eq_card_detFinal]
   have hsub : (noGapInstance d).network.detFinal S ⊆ S :=
     (noGapInstance d).network.detFinal_subset_of_closed Finset.Subset.rfl fun v _ => by
-      have hempty : inNeighbors (noGapInstance d).network.toDigraph v = ∅ := by
+      have hempty : (noGapInstance d).network.toDigraph.inNeighbors v = ∅ := by
         ext u
-        simp only [mem_inNeighbors, SharpThresholdNetwork.toDigraph_adj_iff, Finset.notMem_empty,
-          iff_false]
+        simp only [Digraph.mem_inNeighbors, SharpThresholdNetwork.toDigraph_adj_iff,
+          Finset.notMem_empty, iff_false]
         rintro ⟨_, h, _⟩
         simp [noGapInstance] at h
       rw [hempty, Finset.inter_empty, Finset.card_empty]
@@ -1705,7 +1616,7 @@ private theorem sharpThresholdMain_mem_yes {d : ℕ} {ε : ℝ} {x : VertexCover
     obtain ⟨u, huS, hu_eq⟩ := exists_mem_coverSeedFinset_of_covers (n := N.numVertices)
       (by dsimp [N, sharpThresholdMain, mV, mE, M, G]; omega) hcov' j
     exact Finset.one_le_card.2 ⟨u, Finset.mem_inter.2 ⟨huS,
-      mem_inNeighbors.2 ((sharpThresholdMain_adj_iff u w).2
+      Digraph.mem_inNeighbors.2 ((sharpThresholdMain_adj_iff u w).2
         (Or.inl ⟨j, (Nat.add_sub_cancel' hw1).symm, hu_eq⟩))⟩⟩
   have hZ_sub : (Finset.univ.filter fun z : Fin N.numVertices => mV + mE ≤ z.val) ⊆
       N.detFinal S := by
@@ -1717,15 +1628,16 @@ private theorem sharpThresholdMain_mem_yes {d : ℕ} {ε : ℝ} {x : VertexCover
       rw [sharpThresholdMain_thresholdAt_Z hmE_pos z hz_ge]
       have hW_sub_in :
           (Finset.univ.filter fun w : Fin N.numVertices => mV ≤ w.val ∧ w.val < mV + mE) ⊆
-            N.detStep S ∩ inNeighbors N.toDigraph z := by
+            N.detStep S ∩ N.toDigraph.inNeighbors z := by
         intro w hw
         rcases (Finset.mem_filter.1 hw).2 with ⟨hw1, hw2⟩
         exact Finset.mem_inter.2 ⟨hW_step1 w hw1 hw2,
-          mem_inNeighbors.2 ((sharpThresholdMain_adj_iff w z).2 (Or.inr ⟨hw1, hw2, hz_ge⟩))⟩
+          Digraph.mem_inNeighbors.2 ((sharpThresholdMain_adj_iff w z).2
+            (Or.inr ⟨hw1, hw2, hz_ge⟩))⟩
       calc mE
           = (Finset.univ.filter fun w : Fin N.numVertices => mV ≤ w.val ∧ w.val < mV + mE).card :=
             hW_card.symm
-        _ ≤ (N.detStep S ∩ inNeighbors N.toDigraph z).card := Finset.card_le_card hW_sub_in
+        _ ≤ (N.detStep S ∩ N.toDigraph.inNeighbors z).card := Finset.card_le_card hW_sub_in
     exact N.detStep_iterate_mono S (by omega : 2 ≤ N.numVertices) hz_step2
   exact_mod_cast (hZ_card ▸ Finset.card_le_card hZ_sub : M ≤ (N.detFinal S).card)
 
@@ -1837,9 +1749,9 @@ private theorem sharpThresholdMain_mem_no {d : ℕ} {ε : ℝ} {x : VertexCoverI
   have hfinal_sub : N.detFinal S ⊆ B := by
     refine N.detFinal_subset_of_closed Finset.subset_union_right fun v hvB => ?_
     by_cases hvU : v.val < mV
-    · have hempty : inNeighbors N.toDigraph v = ∅ := by
+    · have hempty : N.toDigraph.inNeighbors v = ∅ := by
         ext u
-        simp only [mem_inNeighbors, Finset.notMem_empty, iff_false]
+        simp only [Digraph.mem_inNeighbors, Finset.notMem_empty, iff_false]
         intro hadj
         rcases (sharpThresholdMain_adj_iff u v).1 hadj with ⟨j, hvj, _⟩ | ⟨_, _, hvz⟩ <;>
           · dsimp only [mV, mE, vs, es] at *; omega
@@ -1850,9 +1762,10 @@ private theorem sharpThresholdMain_mem_no {d : ℕ} {ε : ℝ} {x : VertexCoverI
           by_contra hne
           exact hvB (Finset.mem_union_left _
             (Finset.mem_filter.2 ⟨Finset.mem_univ _, by omega, hvW, hne⟩))
-        have hempty : B ∩ inNeighbors N.toDigraph v = ∅ := by
+        have hempty : B ∩ N.toDigraph.inNeighbors v = ∅ := by
           ext u
-          simp only [Finset.mem_inter, mem_inNeighbors, Finset.notMem_empty, iff_false, not_and]
+          simp only [Finset.mem_inter, Digraph.mem_inNeighbors, Finset.notMem_empty,
+            iff_false, not_and]
           intro huB hadj
           rcases (sharpThresholdMain_adj_iff u v).1 hadj with ⟨j, hvj, hu_eq⟩ | ⟨_, _, hvz⟩
           · have hjj : j = j₀ := Fin.ext (by dsimp only [mV, vs] at *; omega)
@@ -1885,8 +1798,8 @@ private theorem sharpThresholdMain_mem_no {d : ℕ} {ε : ℝ} {x : VertexCoverI
         rw [sharpThresholdMain_thresholdAt_Z hmE_pos v hvZ]
         let w₀ : Fin N.numVertices := ⟨mV + j₀.val, by
           have := j₀.isLt; dsimp only [mV, mE, vs, es] at *; omega⟩
-        have hw0_in : w₀ ∈ inNeighbors N.toDigraph v :=
-          mem_inNeighbors.2 ((sharpThresholdMain_adj_iff w₀ v).2
+        have hw0_in : w₀ ∈ N.toDigraph.inNeighbors v :=
+          Digraph.mem_inNeighbors.2 ((sharpThresholdMain_adj_iff w₀ v).2
             (Or.inr ⟨by dsimp [w₀, mV, vs]; omega,
               by dsimp [w₀, mV, mE, vs, es]; have := j₀.isLt; omega,
               by dsimp only [mV, mE, vs, es] at hvZ ⊢; exact hvZ⟩))
@@ -1894,14 +1807,14 @@ private theorem sharpThresholdMain_mem_no {d : ℕ} {ε : ℝ} {x : VertexCoverI
           (Finset.mem_union.1 hmem).elim
             (fun hF => (Finset.mem_filter.1 hF).2.2.2 rfl)
             (fun hS => hw0_not hS)
-        have hssub : B ∩ inNeighbors N.toDigraph v ⊂ inNeighbors N.toDigraph v :=
+        have hssub : B ∩ N.toDigraph.inNeighbors v ⊂ N.toDigraph.inNeighbors v :=
           Finset.ssubset_iff_subset_ne.2 ⟨Finset.inter_subset_right, fun heq =>
             hw0_notB (Finset.mem_inter.1 (heq.symm ▸ hw0_in)).1⟩
-        have hin_card : (inNeighbors N.toDigraph v).card = mE := by
-          have hEq : inNeighbors N.toDigraph v =
+        have hin_card : (N.toDigraph.inNeighbors v).card = mE := by
+          have hEq : N.toDigraph.inNeighbors v =
               Finset.univ.filter fun u : Fin N.numVertices => mV ≤ u.val ∧ u.val < mV + mE := by
             ext u
-            simp only [mem_inNeighbors, Finset.mem_filter, Finset.mem_univ, true_and]
+            simp only [Digraph.mem_inNeighbors, Finset.mem_filter, Finset.mem_univ, true_and]
             rw [sharpThresholdMain_adj_iff]
             exact ⟨fun h => h.elim (fun ⟨j, hvj, _⟩ => by
                 have := j.isLt; dsimp only [mV, mE, vs, es] at *; omega)
@@ -2098,18 +2011,6 @@ theorem SharpThresholdInfluence_npComplete :
 
 /-! ### Algorithmic `n ^ (1 - ε)`-inapproximability corollaries (`P = NP`) -/
 
-private theorem exists_nat_rat_between_unit {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) :
-    ∃ p q : ℕ, 0 < q ∧ a < (p : ℝ) / (q : ℝ) ∧ (p : ℝ) / (q : ℝ) < b := by
-  obtain ⟨r, hr1, hr2⟩ := exists_rat_btwn hab
-  rw [Rat.cast_def] at hr1 hr2
-  have hden_pos : 0 < r.den := Nat.pos_of_ne_zero r.den_nz
-  have hden_real : (0 : ℝ) < (r.den : ℝ) := by exact_mod_cast hden_pos
-  have hnum_nn : 0 ≤ r.num := by
-    by_contra! h
-    linarith [ha0, hr1, div_neg_of_neg_of_pos (Int.cast_lt_zero.2 h) hden_real]
-  have hcast : (r.num.toNat : ℝ) = (r.num : ℝ) := by exact_mod_cast Int.toNat_of_nonneg hnum_nn
-  exact ⟨r.num.toNat, r.den, hden_pos, hcast ▸ hr1, hcast ▸ hr2⟩
-
 /-- **Inapproximability within `n ^ (1 - ε)` for value-approximating algorithms**
 ([Kleinberg2007], Section 24.4, p. 623, and Exercise 24.3(b), p. 632; [KempeKleinbergTardos2003]):
 for every `ε > 0`, if a polynomial-time algorithm computes a rational estimate `V x` satisfying
@@ -2130,7 +2031,7 @@ theorem P_eq_NP_of_sharpThreshold_valueApprox {ε : ℝ} (hε : 0 < ε)
   have hε₂_pos : 0 < ε₂ := by rw [hε₂_def]; linarith
   have hε₂_lt1 : ε₂ < 1 := by rw [hε₂_def]; linarith
   obtain ⟨p, q, hq, hp_low, hp_high⟩ :=
-    exists_nat_rat_between_unit (a := 1 - ε₁) (b := 1 - ε₂) (by linarith)
+    exists_nat_div_nat_btwn (a := 1 - ε₁) (b := 1 - ε₂) (by linarith)
       (by rw [hε₂_def]; linarith)
   have hq_real : (0 : ℝ) < (q : ℝ) := by exact_mod_cast hq
   -- Decider: `0 ≤ (V x).num ∧ (x.target * (V x).den) ^ q ≤ ((V x).num.natAbs) ^ q * n ^ p`.

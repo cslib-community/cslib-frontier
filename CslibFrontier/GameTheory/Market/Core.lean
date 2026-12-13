@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Market.Welfare
+import CslibFrontier.Foundations.Geometry.NegativeOrthant
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -88,6 +89,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset
+open Cslib.Geometry (negOrthant mem_negOrthant)
 open scoped BigOperators
 
 namespace ExchangeMarket
@@ -368,27 +370,15 @@ theorem exists_priceQuasiEquilibrium_of_forall_replica_isInCore [Nonempty I] [No
           exact sum_congr rfl fun i _ => by ring
       _ ≤ 0 := by
           linarith [mul_le_mul_of_nonneg_left (hD_le g) M.cast_nonneg, (div_lt_iff₀ hδ).1 hM]
-  have hzero : ∀ ε : ℝ, 0 < ε → ∃ z ∈ K, ∀ g : G, |z g| < ε := fun ε hε => by
-    obtain ⟨b, hb_nn, hb_gt, hb_le⟩ :=
-      hx_feas.exists_forall_utility_lt_sum_sub_totalSupply_le hlns (half_pos hε)
-    set m : ℝ := (Fintype.card I : ℝ)
-    have hm_ge_1 : 1 ≤ m := Nat.one_le_cast.2 Fintype.card_pos
-    let y : G → ℝ := ∑ i, (1 / m) • (b i - E.endowment i)
-    refine ⟨fun g => max (y g) 0, ⟨fun _ => 1 / m, b, fun _ => by positivity, by simp [m],
-      fun i => ⟨hb_nn i, hb_gt i⟩, fun g => le_max_left _ _⟩, fun g => ?_⟩
-    have hy_le : y g ≤ ε / 2 := by
-      simp only [y, ← smul_sum, sum_sub_distrib, Pi.smul_apply, Pi.sub_apply, Finset.sum_apply,
-        ← E.totalSupply_eq_sum, smul_eq_mul]
-      exact (mul_le_mul_of_nonneg_left (hb_le g) (by positivity)).trans
-        (mul_le_of_le_one_left (half_pos hε).le (div_le_one_of_le₀ hm_ge_1 (by positivity)))
-    rw [abs_of_nonneg (le_max_right _ _)]
-    exact max_lt (hy_le.trans_lt (half_lt_self hε)) hε
+  choose b₀ hb₀_nn _ hb₀_gt using fun i => hlns i (x i) (hx_feas.1 i) 1 one_pos
+  have hK : K.Nonempty := by
+    let w : I → ℝ := fun _ => 1 / Fintype.card I
+    exact ⟨∑ i, w i • (b₀ i - E.endowment i), w, b₀, fun _ => by positivity,
+      by simp [w], fun i => ⟨hb₀_nn i, hb₀_gt i⟩, le_rfl⟩
   obtain ⟨p, hp_nn, hp_pos, hsep⟩ :=
-    exists_price_of_convex_disjoint_negOrthant hK_conv
-      (let ⟨z, hz, _⟩ := hzero 1 one_pos; ⟨z, hz⟩) hdisj hzero
+    Geometry.exists_weights_of_disjoint_negOrthant hK_conv hdisj hK
+  simp only [← expenditure_eq_sum] at hsep
   -- Weight `Pi.single i 1` gives `E.income p i ≤ expenditure p b` whenever `u_i(x_i) < u_i(b)`.
-  obtain ⟨b₀, hb₀_nn, hb₀_gt, -⟩ :=
-    hx_feas.exists_forall_utility_lt_sum_sub_totalSupply_le hlns one_pos
   have hsupp_i : ∀ (i : I) (b : G → ℝ), (∀ g, 0 ≤ b g) → E.utility i (x i) < E.utility i b →
       E.income p i ≤ expenditure p b := fun i b hb_nn hub => by
     have hge0 := hsep (b - E.endowment i) ⟨Pi.single i 1, Function.update b₀ i b,

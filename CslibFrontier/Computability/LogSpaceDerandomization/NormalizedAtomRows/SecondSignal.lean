@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstSignal
 public import CslibFrontier.Foundations.Probability.SpectralPayment
 public import CslibFrontier.Computability.LogSpaceDerandomization.GridRowMoment
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 
 /-!
 # Preparatory second signals on the actual usage slice

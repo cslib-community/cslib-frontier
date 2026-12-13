@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Bin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 
 /-!
 # `fun_prop` rules for list, option, number and test operations
@@ -39,8 +40,8 @@ encoding.
 * `Turing.MultiTapeTM.ComputableInO.take'`, `.drop'`: prefixes and suffixes of a list, with a unary
   count.
 * `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.delimit'`, `.undelimit'`, `.dropDelimited'`,
-  `.bitsAppend'`: list concatenation, framing and bit-string concatenation preserving producer
-  bounds.
+  `.bitsAppend'`, `.bitsTake'`, `.bitsDrop'`: list concatenation, framing and bit-string
+  concatenation and cuts preserving producer bounds.
 * `Turing.MultiTapeTM.ComputableInO.optionToList`, `.optionToList'`: option-to-list conversion
   without assuming an inhabited payload type.
 * `Turing.MultiTapeTM.ComputableInO.bitsLengthUnary'`: unary length of a computed bit string.
@@ -84,9 +85,9 @@ theorem headD' (d : α) : ComputableInO (fun l : List α => l.headD d) (encList 
   (ComputableInDegree.listHeadD enc d).inO_one
 
 @[fun_prop]
-theorem some' : ComputableInO (fun a : α => some a) enc (encOption enc)
+theorem some' : ComputableInO (fun a : α => some a) enc (encSilentOption enc)
     (fun a => (enc a).length) fun a => (enc a).length :=
-  (ComputableInDegree.optionSome (enc₁ := enc) (enc := encOption enc)).inO_one
+  (ComputableInDegree.optionSome (enc₁ := enc) (enc := encSilentOption enc)).inO_one
 
 @[fun_prop]
 theorem unarySucc' : ComputableInO (fun n : ℕ => n + 1) encUnary encUnary
@@ -156,14 +157,14 @@ theorem eq' [DecidableEq α] {a b : γ → α} (ha : ComputableInO a encIn enc T
 
 /-- Whether a computed option is empty, within the bounds of the option. -/
 @[fun_prop]
-theorem optionIsNone {o : γ → Option α} (h : ComputableInO o encIn (encOption enc) T S) :
+theorem optionIsNone {o : γ → Option α} (h : ComputableInO o encIn (encSilentOption enc) T S) :
     ComputableInO (fun x => (o x).isNone) encIn encBool T S :=
   (not' h.optionIsSome).of_enc_eq fun x => by cases o x <;> rfl
 
 /-- Convert an option to a zero- or one-element list in linear time and space, without assuming `α`
 is inhabited. -/
-theorem optionToList : ComputableInO (Option.toList (α := α)) (encOption enc) (encList enc)
-    (fun o => (encOption enc o).length) fun o => (encOption enc o).length := by
+theorem optionToList : ComputableInO (Option.toList (α := α)) (encSilentOption enc) (encList enc)
+    (fun o => (encSilentOption enc o).length) fun o => (encSilentOption enc o).length := by
   rcases isEmpty_or_nonempty α with h | h
   · exact (const []).of_enc_eq fun | none => rfl | some a => isEmptyElim a
   · obtain ⟨d⟩ := h
@@ -176,7 +177,7 @@ theorem optionToList : ComputableInO (Option.toList (α := α)) (encOption enc) 
 
 /-- Convert a computed option to a zero- or one-element list, within the bounds of the option. -/
 @[fun_prop]
-theorem optionToList' {o : γ → Option α} (h : ComputableInO o encIn (encOption enc) T S) :
+theorem optionToList' {o : γ → Option α} (h : ComputableInO o encIn (encSilentOption enc) T S) :
     ComputableInO (fun x => (o x).toList) encIn (encList enc) T S :=
   optionToList.comp_linear h
 
@@ -216,6 +217,22 @@ theorem bitsAppend' {u v : γ → List Bool} (hu : ComputableInO u encIn encBits
     ComputableInO (fun x => u x ++ v x) encIn encBits (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
   hu.append hv fun _ => rfl
+
+/-- Take a unary number of bits from a computed bit string, adding the bounds. -/
+@[fun_prop]
+theorem bitsTake' {w : γ → List Bool} {n : γ → ℕ} (hw : ComputableInO w encIn encBits T₁ S₁)
+    (hn : ComputableInO n encIn encUnary T₂ S₂) :
+    ComputableInO (fun x => (w x).take (n x)) encIn encBits
+      (fun x => T₁ x + T₂ x) fun x => S₁ x + S₂ x :=
+  ComputableInDegree.bitsTake.inO_one.comp_linear (hw.prod hn)
+
+/-- Drop a unary number of bits from a computed bit string, adding the bounds. -/
+@[fun_prop]
+theorem bitsDrop' {w : γ → List Bool} {n : γ → ℕ} (hw : ComputableInO w encIn encBits T₁ S₁)
+    (hn : ComputableInO n encIn encUnary T₂ S₂) :
+    ComputableInO (fun x => (w x).drop (n x)) encIn encBits
+      (fun x => T₁ x + T₂ x) fun x => S₁ x + S₂ x :=
+  ComputableInDegree.bitsDrop.inO_one.comp_linear (hw.prod hn)
 
 /-- The unary length of a computed bit string, within its bounds. -/
 @[fun_prop]

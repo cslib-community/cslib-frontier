@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -209,7 +211,7 @@ theorem unaryToNat : ComputableInO (fun n : ℕ => n) encUnary encNat (fun n => 
       computableTidilyInTimeAndSpace_halfBit) 12
       (fun n => by rw [hlen]; omega) (fun _ => Nat.zero_le _) fun n => by
         unfold Nat.halfBit
-        split_ifs <;> simp only [encBits_apply, List.length_nil, List.length_singleton] <;> omega
+        split_ifs <;> enc_len
   have hnil : ComputableInO (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
     (constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ => Nat.zero_le _
@@ -258,9 +260,7 @@ theorem unaryLe : ComputableInO (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
   all_goals
     intro p i hi
     rw [List.take_replicate, hrep]
-    simp only [length_encProd, encUnary_apply, List.length_replicate,
-      encBool_apply, List.length_singleton]
-    omega
+    enc_len
 
 end ComputableInO
 
@@ -339,7 +339,7 @@ theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUn
       (∑ j ∈ Finset.range (encNat n).length, D * (2 ^ j + 1)) +
         (2 ^ (encNat n).length + 1) + 1 ≤ (2 * ci + 2 * ce + 5 * D + 20) * (n + 1) := by
     have h₁ := two_pow_length_encNat_le n
-    have h₂ := Universal.length_encNat_le n
+    have h₂ := length_encNat_le_self n
     have h₃ := hgeom (encNat n).length
     nlinarith
   refine (ComputableInO.of_bounds hK

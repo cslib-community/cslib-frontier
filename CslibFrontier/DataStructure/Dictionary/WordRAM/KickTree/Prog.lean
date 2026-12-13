@@ -92,12 +92,15 @@ and proves exact pure array-level specifications:
 
 ## Main results
 
+* `fits_one_of_env`, `slot_lt_occLen`, `readPacked_quot_safe`, `readPacked_val_safe`,
+  `readPacked_occ_safe`, `array_ends_le_frontier`: shared `KickEnvGen` / frontier safety helpers
+  for bit-packed slot subroutines.
 * `allocKickTableProg_spec`, `validHistory_allocKickTableProg`, `memoryCost_allocKickTableProg`,
   `realizes_allocKickTableGen`: zero-initialized array and frame specification, admissibility,
   memory charge, and `Realizes .exact` certificate for `allocKickTableGenProg`.
 * `querySlotProg_spec`, `validHistory_querySlotProg`, `memoryCost_querySlotProg_le`,
-  `realizes_querySlotGen`: `Option ℕ` lookup specification, admissibility, memory-charge bound, and
-  `Realizes .exact` certificate for `querySlotGenProg`.
+  `one_le_memoryCost_querySlotGenProg`, `realizes_querySlotGen`: `Option ℕ` lookup specification,
+  admissibility, memory-charge bounds, and `Realizes .exact` certificate for `querySlotGenProg`.
 * `readMetaProg_spec`, `validHistory_readMetaProg`, `memoryCost_readMetaProg`,
   `realizes_readMetaGen`, `writeMetaProg_spec`, `validHistory_writeMetaProg`,
   `memoryCost_writeMetaProg`, `realizes_writeMetaGen`: `SlotMeta` accessor specifications,
@@ -219,15 +222,18 @@ theorem fits_encode_mkKickRuntimeParams {w base : ℕ} (p : KickTreeParams)
 private theorem fits_one_of_pos {w : ℕ} (hw : 0 < w) : Fits w 1 :=
   Nat.one_lt_two_pow (by omega)
 
-private theorem fits_one_of_env {w' base : ℕ} {rp : KickRuntimeParams}
+/-- Under `KickEnvGen w' rp base`, the scalar `1` fits in `w'` bits. -/
+theorem fits_one_of_env {w' base : ℕ} {rp : KickRuntimeParams}
     (henv : KickEnvGen w' rp base) : Fits w' 1 := by
   obtain ⟨_, _, rfl, hw, _⟩ := henv
   exact fits_one_of_pos hw
 
-private theorem slot_lt_occLen {p : KickTreeParams} {slot : ℕ} (hs : slot < p.nMax) :
+/-- Every primary slot `< p.nMax` lies within `occLen p = 4 * p.nMax`. -/
+theorem slot_lt_occLen {p : KickTreeParams} {slot : ℕ} (hs : slot < p.nMax) :
     slot < occLen p := by wram_omega
 
-private theorem readPacked_quot_safe {w' base slot : ℕ} {rp : KickRuntimeParams}
+/-- Safety precondition for bit-packed `Quotients` access at `slot < rp.nMax` under `KickEnvGen`. -/
+theorem readPacked_quot_safe {w' base slot : ℕ} {rp : KickRuntimeParams}
     (henv : KickEnvGen w' rp base) (hslot : slot < rp.nMax) :
     ∃ N, w' = rp.w ∧ 0 < w' ∧ rp.quotBits ≤ w' ∧ slot < N ∧
       Fits w' (base + rp.offQuot + packedWords N rp.quotBits w') := by
@@ -237,7 +243,8 @@ private theorem readPacked_quot_safe {w' base slot : ℕ} {rp : KickRuntimeParam
   dsimp [mkKickRuntimeParams, quotWords] at this ⊢
   omega
 
-private theorem readPacked_val_safe {w' base slot : ℕ} {rp : KickRuntimeParams}
+/-- Safety precondition for bit-packed `Values` access at `slot < rp.nMax` under `KickEnvGen`. -/
+theorem readPacked_val_safe {w' base slot : ℕ} {rp : KickRuntimeParams}
     (henv : KickEnvGen w' rp base) (hslot : slot < rp.nMax) :
     ∃ N, w' = rp.w ∧ 0 < w' ∧ rp.valBits ≤ w' ∧ slot < N ∧
       Fits w' (base + rp.offVal + packedWords N rp.valBits w') := by
@@ -247,7 +254,9 @@ private theorem readPacked_val_safe {w' base slot : ℕ} {rp : KickRuntimeParams
   dsimp [mkKickRuntimeParams, valWords] at this ⊢
   omega
 
-private theorem readPacked_occ_safe {w' base slot : ℕ} {rp : KickRuntimeParams}
+/-- Safety precondition for bit-packed `Occupancy` access at `slot < rp.nMax` under
+`KickEnvGen`. -/
+theorem readPacked_occ_safe {w' base slot : ℕ} {rp : KickRuntimeParams}
     (henv : KickEnvGen w' rp base) (hslot : slot < rp.nMax) :
     ∃ N, w' = rp.w ∧ 0 < w' ∧ 1 ≤ w' ∧ slot < N ∧
       Fits w' (base + rp.offOcc + packedWords N 1 w') := by
@@ -377,9 +386,14 @@ structure KickQueryInput where
   /-- Target quotient `q`. -/
   q : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 15-word encoding of `KickQueryInput`. -/
 word_enc_structure encKickQueryInput : KickQueryInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords, q : wordWords
+
+end
 
 instance : WordEncoding KickQueryInput := ⟨15, encKickQueryInput⟩
 
@@ -416,17 +430,19 @@ theorem realizes_querySlotGen :
   · exact readPacked_val_safe h.1 h.2
   · exact fits_one_of_env h.1
 
-private theorem array_ends_le_frontier {base frontier : ℕ} (p : KickTreeParams)
+/-- Allocation of `[base, base + totalSpace p)` implies each of the four primary bit-packed
+arrays (`Quotients`, `Values`, `Elevated`, `Occupancy`) ends at or below `frontier`. -/
+theorem array_ends_le_frontier {base frontier : ℕ} (p : KickTreeParams)
     (ha : base + totalSpace p ≤ frontier) :
     base + offQuot p + packedWords p.nMax (quotBits p) p.w ≤ frontier ∧
       base + offVal p + packedWords p.nMax (valBits p.V) p.w ≤ frontier ∧
       base + offElev p + packedWords p.nMax 1 p.w ≤ frontier ∧
       base + offOcc p + packedWords (occLen p) 1 p.w ≤ frontier := by
-  have hq := quot_end_le_totalSpace p; dsimp [quotWords] at hq
-  have hv := val_end_le_totalSpace p; dsimp [valWords] at hv
-  have he := elev_end_le_totalSpace p; dsimp [elevWords] at he
-  have ho := occ_end_le_totalSpace p; dsimp [occWords] at ho
-  omega
+  have hq := quot_end_le_totalSpace p
+  have hv := val_end_le_totalSpace p
+  have he := elev_end_le_totalSpace p
+  have ho := occ_end_le_totalSpace p
+  wram_omega
 
 /-- Admissible memory history for `querySlotProg` when `[base, base + totalSpace p)` lies below
 `s.frontier`. -/
@@ -449,6 +465,13 @@ theorem memoryCost_querySlotProg_le (p : KickTreeParams) (base slot q : ℕ) (s 
   unfold querySlotProg querySlotGenProg readPackedGenProg
   dsimp only [mkKickRuntimeParams]
   prog_cost [memoryCost_readPackedProg]
+
+/-- `querySlotGenProg` always issues at least one memory read (`Occupancy[slot]`). -/
+theorem one_le_memoryCost_querySlotGenProg (d : KickQueryInput) (s : Memory.State) :
+    1 ≤ memoryCost (querySlotGenProg d) s := by
+  unfold querySlotGenProg readPackedGenProg
+  rw [memoryCost_bind', memoryCost_readPackedProg]
+  omega
 
 /-- Pure array-level specification for `querySlotProg`: preserves memory state and returns
 `some (valAt base p s.mem slot)` iff `occAt base p s.mem slot ≠ 0` and
@@ -494,9 +517,14 @@ structure KickMetaReadInput where
   /-- Metadata index `idx < rp.metaLen`. -/
   idx : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 14-word encoding of `KickMetaReadInput`. -/
 word_enc_structure encKickMetaReadInput : KickMetaReadInput where
   rp : encKickRuntimeParams, base : wordWords, idx : wordWords
+
+end
 
 instance : WordEncoding KickMetaReadInput := ⟨14, encKickMetaReadInput⟩
 
@@ -558,9 +586,14 @@ structure KickMetaWriteInput where
   /-- Metadata entry value `val < 2 ^ rp.metaBits`. -/
   val : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 15-word encoding of `KickMetaWriteInput`. -/
 word_enc_structure encKickMetaWriteInput : KickMetaWriteInput where
   rp : encKickRuntimeParams, base : wordWords, idx : wordWords, val : wordWords
+
+end
 
 instance : WordEncoding KickMetaWriteInput := ⟨15, encKickMetaWriteInput⟩
 
@@ -636,9 +669,14 @@ structure KickStepEnv where
   /-- Base word address of the switching-path buffer `[pathBase, pathBase + fuel)`. -/
   pathBase : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 14-word encoding of `KickStepEnv`. -/
 word_enc_structure encKickStepEnv : KickStepEnv where
   rp : encKickRuntimeParams, base : wordWords, pathBase : wordWords
+
+end
 
 instance : WordEncoding KickStepEnv := ⟨14, encKickStepEnv⟩
 
@@ -1124,9 +1162,14 @@ structure KickClearInput where
   /-- Primary slot index `slot < rp.nMax` being vacated. -/
   slot : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 14-word encoding of `KickClearInput`. -/
 word_enc_structure encKickClearInput : KickClearInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords
+
+end
 
 instance : WordEncoding KickClearInput := ⟨14, encKickClearInput⟩
 
@@ -1231,9 +1274,14 @@ structure KickPopInput where
   /-- Last active index `lastSlot < rp.nMax` compacted into `slot`. -/
   lastSlot : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 15-word encoding of `KickPopInput`. -/
 word_enc_structure encKickPopInput : KickPopInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords, lastSlot : wordWords
+
+end
 
 instance : WordEncoding KickPopInput := ⟨15, encKickPopInput⟩
 
@@ -1304,7 +1352,8 @@ theorem validHistory_popUnindexedSlotProg {w base slot lastSlot : ℕ} (p : Kick
   valid_prog [validHistory_readPackedProg hw hslot, validHistory_readPackedProg hw hlast,
     validHistory_readPackedProg hw hocc_l, validHistory_writePackedProg hw hq hslot,
     validHistory_writePackedProg hw hv hslot, validHistory_writePackedProg hw h1w hslot,
-    validHistory_writePackedProg hw h1w hocc_s] with [clientState_readPackedProg]
+    validHistory_writePackedProg hw h1w hocc_s] with [clientState_readPackedProg,
+    clientState_writePackedProg]
   exact validHistory_clearSlotProg p henv' hlast ‹_› ‹_›
 
 /-- Exact memory charge of `popUnindexedSlotProg` (`7` bit-packed reads + `8` bit-packed writes =
@@ -1373,7 +1422,7 @@ theorem popUnindexedSlotProg_spec (p : KickTreeParams) (hw : 0 < p.w)
       clientState_readPackedProg, clientResult_readPackedProg]
     dsimp only [mkKickRuntimeParams]
     iterate 4 rw [StateTransitionSpec.clientState_bind, clientState_writePackedProg]
-    rw [StateTransitionSpec.clientState_bind]
+    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
     simp only [m4, quotAt, valAt, elevAt, occAt, hlast, hlO, ↓reduceIte]
     rfl
   obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ := writeFourSlotFields_effects p hw s.mem hslot

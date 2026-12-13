@@ -9,10 +9,10 @@ module
 
 import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.QueryLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
+import CslibFrontier.Tactic.Space
 
 /-!
 # Loops whose body is any function of stored registers and the input
@@ -107,17 +107,10 @@ def next (d : Desc) (p : State × Option Bool) : State :=
     p.1.acc ++ (VirtualWord.Native.machine d).emit (p.1.cfg, symbol p.1 p.2),
     (VirtualWord.Native.machine d).next (p.1.cfg, symbol p.1 p.2), false⟩
 
-/-- The length of a bit word, in binary, within linear space. -/
-private theorem bitsLength_inSpace : ComputableInSpace (fun l : List Bool => l.length) encBits
-    encNat fun l => (encBits l).length :=
-  of_inO ComputableInO.lengthNat
-
 /-- The position read in the input, within space linear in the state. -/
 theorem query_inSpace :
     ComputableInSpace query encState encNat fun s => (encState s).length := by
-  have hid := budget_id (enc := encState) (.refl _)
-  exact budget_natSub (budget_natPred (eCfg_inputPos_budget (encState_cfg_budget hid)))
-    (budget_comp_linear bitsLength_inSpace (encState_pre_budget hid))
+  space [query, vpos]
 
 /-- The stopping test, within space linear in the state. -/
 theorem stop_inSpace :
@@ -130,40 +123,18 @@ theorem next_inSpace (d : Desc) :
     ComputableInSpace (next d) (QueryMachine.encStateRead encState) encState
       fun p => (QueryMachine.encStateRead encState p).length := by
   obtain ⟨-, hn, he, hh, -⟩ := VirtualWord.Native.components_inSpace d
-  have hp := fst encState (encOption encBool)
-  have hb := snd encState (encOption encBool)
-  have hreg := encState_reg_budget hp
-  have hpre := encState_pre_budget hp
-  have hacc := encState_acc_budget hp
-  have hcfg := encState_cfg_budget hp
-  have hvpos := budget_natPred (eCfg_inputPos_budget hcfg)
-  have hlt := budget_natLt hvpos (budget_comp_linear bitsLength_inSpace hpre)
-  have hsym : ComputableInSpace (fun p : State × Option Bool => symbol p.1 p.2)
-      (QueryMachine.encStateRead encState) (encOption encBool)
-      fun p => (QueryMachine.encStateRead encState p).length :=
-    (budget_ite hlt (budget_optionSome (budget_comp_linear (bitsGetD false)
-      (budget_prod hpre hvpos))) hb).of_enc_eq fun p => by
-        unfold symbol vpos
-        by_cases h : p.1.cfg.inputPos - 1 < p.1.pre.length <;> simp [h]
-  have hin := budget_prod hcfg hsym
-  have happ : ComputableInSpace (fun p : State × Option Bool =>
-      p.1.acc ++ (VirtualWord.Native.machine d).emit (p.1.cfg, symbol p.1 p.2))
+  have hacc : ComputableInSpace (fun p : State × Option Bool => p.1.acc)
       (QueryMachine.encStateRead encState) encBits
-      fun p => (QueryMachine.encStateRead encState p).length :=
-    (hacc.append (budget_comp_linear he hin) fun _ => rfl).weaken (.add (.refl _) (.refl _))
-  have hrun := encState_mk_budget hreg hpre happ (budget_comp_linear hn hin)
-    (budget_const false)
-  have hstop := encState_mk_budget hreg hpre hacc hcfg (budget_const true)
-  have htail := budget_comp_linear
-    (of_inO (.of_linear (ListEncoding.tail encBool)) :
-      ComputableInSpace List.tail encBits encBits fun w => (encBits w).length) hacc
-  have hrestart := encState_mk_budget htail
-    (budget_comp_linear (ComputableInSpace.delimit encBits) htail) (budget_const [])
-    (budget_const (init d)) (budget_const false)
-  have hempty := budget_comp_linear
+      fun p => (QueryMachine.encStateRead encState p).length := by space
+  have := budget_comp_linear (of_inO (.of_linear (ListEncoding.tail encBool)) :
+    ComputableInSpace List.tail encBits encBits fun w => (encBits w).length) hacc
+  have := (ComputableInSpace.delimit encBits).of_enc_eq (g := delimit) fun _ => rfl
+  have := budget_comp_linear
     (of_inO (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one) hacc
-  exact (budget_ite (budget_comp_linear hh hcfg) (budget_ite hempty hstop hrestart) hrun).of_enc_eq
-    fun _ => rfl
+  have : ComputableInSpace (fun p : State × Option Bool => symbol p.1 p.2)
+      (QueryMachine.encStateRead encState) (encSilentOption encBool)
+      fun p => (QueryMachine.encStateRead encState p).length := by space [symbol, vpos]
+  space [next]
 
 /-! ### The rounds of the loop -/
 
@@ -384,7 +355,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init : α → ρ} {S B : α → ℕ}
     {T : ρ × α → ℕ} (r : α → ℕ → ρ) (n : α → ℕ)
     (hinit : ComputableInSpace init encA encR S)
-    (hstep : ComputableInSpace step (encProd encR encA) (encOption encR) T)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, r a 0 = init a)
     (hsucc : ∀ a, ∀ j < n a, step (r a j, a) = some (r a (j + 1)))
     (hstop : ∀ a, step (r a (n a), a) = none)
@@ -403,7 +374,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     · rw [h0]
       exact (hc₀ a).trans (Nat.le_add_right _ _)
     · have h := hout (r a j, a)
-      rw [hsucc a j (by omega), encOption_some, List.length_cons] at h
+      rw [hsucc a j (by omega), encSilentOption_some, List.length_cons] at h
       have : c * (T (r a j, a) + 1) ≤ c * (B a + 1) :=
         Nat.mul_le_mul_left c (Nat.succ_le_succ (hT a j (by omega)))
       omega
@@ -421,7 +392,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       (Option.isNone_iff_eq_none.mpr (hτ a j).halted)
   have hfinal (a : α) (j : ℕ) :
       (VirtualWord.Native.machine (desc eS eBit tm)).output (vinput (encR (r a j)) (encA a))
-        (τ a j) = encOption encR (step (r a j, a)) := by
+        (τ a j) = encSilentOption encR (step (r a j, a)) := by
     rw [VirtualWord.Native.output_native]
     exact output_haltsAt (htm (r a j, a)).1 (hτ a j)
   obtain ⟨C, hC⟩ := VirtualWord.Native.budget_le eS tm
@@ -443,8 +414,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       have h := inv_start (desc eS eBit tm) (encA a) (n a) (fun j => encR (r a j)) (τ a)
       rwa [h0 a] at h)
     (fun a m s h hs => inv_round (fun j _ t ht => hrun a j t ht) (fun j _ => hhalt a j)
-      (fun j hj => by rw [hfinal, hsucc a j hj, encOption_some])
-      (by rw [hfinal, hstop a, encOption_none]) h hs)
+      (fun j hj => by rw [hfinal, hsucc a j hj, encSilentOption_some])
+      (by rw [hfinal, hstop a, encSilentOption_none]) h hs)
     (fun a m s h hs => eq_stopped_of_inv h hs)
     ⟨7 + 6 * (c₀ + c) + 2 * c + 2 * (C * (c + 2 * (c₀ + c) + 3)), fun a m s h => ?_⟩
   · exact (encState_reg_budget hloop).of_enc_eq fun _ => rfl
@@ -484,22 +455,19 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     rw [h₃]
     omega
 
-/-- **A loop over stored registers and the input, from an invariant with a variant.** As
-`Turing.MultiTapeTM.ComputableInSpace.loopWith`, with the registers of every round replaced by an
-invariant `Inv a m r` of the registers `r` on the input `a`, indexed by a variant `m`: it holds
-at the start, a round keeps it with a smaller variant, it bounds the budget of the body, and
-where the body stops it determines the registers as `f a`. Then `f` is computable within space
-`O(S + B + log n)`. -/
-theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ : Type}
-    {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init f : α → ρ}
+/-- **Existential form of `loopWith_of_invariant`**: returns the halting register state `f : α → ρ`
+satisfying the invariant and stopping condition, computable within space `O(S + B + log n)`. -/
+theorem _root_.Turing.MultiTapeTM.ComputableInSpace.exists_loopWith_of_invariant {α ρ : Type}
+    {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init : α → ρ}
     {S B : α → ℕ} {T : ρ × α → ℕ} (Inv : α → ℕ → ρ → Prop)
     (hinit : ComputableInSpace init encA encR S)
-    (hstep : ComputableInSpace step (encProd encR encA) (encOption encR) T)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, ∃ m, Inv a m (init a))
     (hround : ∀ a m r r', Inv a m r → step (r, a) = some r' → ∃ m' < m, Inv a m' r')
-    (hstop : ∀ a m r, Inv a m r → step (r, a) = none → r = f a)
     (hT : ∀ a m r, Inv a m r → T (r, a) ≤ B a) :
-    ComputableInSpace f encA encR fun a => S a + B a + Nat.log2 (encA a).length := by
+    ∃ f : α → ρ,
+      ComputableInSpace f encA encR (fun a => S a + B a + Nat.log2 (encA a).length) ∧
+      (∀ a, ∃ m, Inv a m (f a)) ∧ ∀ a, step (f a, a) = none := by
   classical
   -- a round that stays at the registers where the body stops
   let G (a : α) (r : ρ) : ρ := (step (r, a)).getD r
@@ -528,14 +496,35 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ
             exact hinv j (by omega)
   choose m₀ hm₀ using h0
   choose N hN hlt hinv using fun a => hex a (m₀ a) (init a) (hm₀ a)
-  refine (ComputableInSpace.loopWith (fun a j => (G a)^[j] (init a)) N hinit hstep
-    (fun _ => rfl) (fun a j hj => ?_) hN fun a j hj => ?_).of_enc_eq fun a => ?_
+  refine ⟨fun a => (G a)^[N a] (init a),
+    ComputableInSpace.loopWith (fun a j => (G a)^[j] (init a)) N hinit hstep
+      (fun _ => rfl) (fun a j hj => ?_) hN fun a j hj => ?_,
+    fun a => hinv a (N a) le_rfl, hN⟩
   · obtain ⟨r', hr'⟩ := Option.isSome_iff_exists.mp (hlt a j hj)
     rw [Function.iterate_succ_apply', hr']
     simp only [G, hr', Option.getD_some]
   · obtain ⟨m', hm'⟩ := hinv a j hj
     exact hT a m' _ hm'
-  · obtain ⟨m', hm'⟩ := hinv a (N a) le_rfl
-    rw [hstop a m' _ hm' (hN a)]
+
+/-- **A loop over stored registers and the input, from an invariant with a variant.** As
+`Turing.MultiTapeTM.ComputableInSpace.loopWith`, with the registers of every round replaced by an
+invariant `Inv a m r` of the registers `r` on the input `a`, indexed by a variant `m`: it holds
+at the start, a round keeps it with a smaller variant, it bounds the budget of the body, and
+where the body stops it determines the registers as `f a`. Then `f` is computable within space
+`O(S + B + log n)`. -/
+theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ : Type}
+    {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init f : α → ρ}
+    {S B : α → ℕ} {T : ρ × α → ℕ} (Inv : α → ℕ → ρ → Prop)
+    (hinit : ComputableInSpace init encA encR S)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
+    (h0 : ∀ a, ∃ m, Inv a m (init a))
+    (hround : ∀ a m r r', Inv a m r → step (r, a) = some r' → ∃ m' < m, Inv a m' r')
+    (hstop : ∀ a m r, Inv a m r → step (r, a) = none → r = f a)
+    (hT : ∀ a m r, Inv a m r → T (r, a) ≤ B a) :
+    ComputableInSpace f encA encR fun a => S a + B a + Nat.log2 (encA a).length := by
+  obtain ⟨g, hg, hinv, hst⟩ := exists_loopWith_of_invariant Inv hinit hstep h0 hround hT
+  exact hg.of_enc_eq fun a => by
+    obtain ⟨m, hm⟩ := hinv a
+    rw [hstop a m _ hm (hst a)]
 
 end Turing.MultiTapeTM.StoredLoop

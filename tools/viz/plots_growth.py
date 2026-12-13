@@ -145,9 +145,10 @@ def declarations(H: h.History, out):
 
 def churn(H: h.History, out):
     """Is a given day growth, or rework?"""
+    ref = getattr(H, "ref", "HEAD")
     log = subprocess.run(
         ["git", "-C", str(H.repo), "log", "--first-parent", "--diff-merges=first-parent",
-         "--no-renames", "--numstat", "--format=C %ct", "--", "*.lean"],
+         "--no-renames", "--numstat", "--format=C %ct", "--end-of-options", ref, "--", "*.lean"],
         check=True, capture_output=True, text=True).stdout
     add, rem = defaultdict(int), defaultdict(int)
     import datetime as dt
@@ -189,16 +190,23 @@ def churn(H: h.History, out):
     ax.set_ylabel("Lines changed per day (library)")
     big = np.argsort(R)[-3:]
     for i in big:
-        ax.annotate(f"−{s.human(R[i])}", (days[i], -R[i]), xytext=(0, -12),
-                    textcoords="offset points", ha="center", fontsize=9, color=T.ink2)
+        if R[i] > 0:
+            ax.annotate(f"−{s.human(R[i])}", (days[i], -R[i]), xytext=(0, -12),
+                        textcoords="offset points", ha="center", fontsize=9, color=T.ink2)
     ax.legend(loc="upper left")
     _date_axis(ax)
     s.clean_axes(ax)
-    rework = R.sum() / A.sum()
+    total_add = int(A.sum()) if len(A) else 0
+    total_rem = int(R.sum()) if len(R) else 0
+    if total_add > 0:
+        rework_note = f"{total_rem / total_add * 100:.0f} lines removed for every 100 added"
+    elif total_rem > 0:
+        rework_note = f"{s.human(total_rem)} lines removed, 0 added"
+    else:
+        rework_note = "0 lines changed"
     s.titles(fig, ax, "Daily churn",
-             f"Lines added and removed in CslibFrontier/ per UTC day · {rework * 100:.0f} lines "
-             "removed for every 100 added · files moved by the rename of Complexity to CslibFrontier "
-             "count only their edits")
+             f"Lines added and removed in CslibFrontier/ per UTC day · {rework_note} · "
+             "files moved by the rename of Complexity to CslibFrontier count only their edits")
     csv = s.write_csv(out, "churn", ["date", "lines_added", "lines_removed"],
                       [[d.isoformat(), int(a), int(r)] for d, a, r in zip(days, A, R)])
     return s.save(fig, out, "churn") + [csv]

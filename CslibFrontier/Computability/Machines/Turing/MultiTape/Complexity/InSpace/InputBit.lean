@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
@@ -40,10 +41,6 @@ theorem ComputableInSpace.log2BitsLength :
     ⟨1, fun w => by
       simpa only [one_mul, encBits_apply] using
         length_encNat_le_log2 (Nat.log2_le_self w.length)⟩
-
-private theorem length_encOption_bool_le (o : Option Bool) : (encOption encBool o).length ≤ 2 := by
-  cases o <;> simp
-
 /-- **Reading the input at a stored position.** The bit of the encoded input `a` at the position
 `i`, `none` past its end, as a function of the stored binary index and the input, within the
 binary length of the index plus the logarithm of the length of the input. The index is the first
@@ -51,11 +48,11 @@ component, so this is a part of a body of `Turing.MultiTapeTM.ComputableInSpace.
 reads the input where its registers point. -/
 theorem ComputableInSpace.inputBit {α : Type} (encA : α ↪ List Bool) :
     ComputableInSpace (fun p : ℕ × α => (encA p.2)[p.1]?) (encProd encNat encA)
-      (encOption encBool) fun p => (encNat p.1).length + Nat.log2 (encA p.2).length :=
+      (encSilentOption encBool) fun p => (encNat p.1).length + Nat.log2 (encA p.2).length :=
   (computableInLogSpace_bitsGetElem?.comp' (ComputableInLogSpace.pair
     ((ComputableInLogSpace.of_eq (encMid := encBits) fun _ => rfl).comp'
       (ComputableInLogSpace.snd encNat encA))
     (ComputableInLogSpace.fst encNat encA))).inSpace_context
-    ⟨2, fun _ => (length_encOption_bool_le _).trans (by omega)⟩
+    ⟨2, fun _ => (length_encOption_encBool_le _).trans (by omega)⟩
 
 end Turing.MultiTapeTM

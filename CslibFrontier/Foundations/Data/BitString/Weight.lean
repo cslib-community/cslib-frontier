@@ -139,6 +139,11 @@ theorem weight_cons_succ {q : ℕ} (z : Fin (q + 1) → Bool) :
     weight z = (z 0).toNat + weight (fun i : Fin q => z i.succ) := by
   simp only [weight_eq_sum_toNat, Fin.sum_univ_succ]
 
+/-- Appending a bit at the end of a word adds it to the Hamming weight. -/
+theorem weight_snoc {q : ℕ} (x : Fin q → Bool) (b : Bool) :
+    weight (Fin.snoc x b : Fin (q + 1) → Bool) = weight x + b.toNat := by
+  simp only [weight_eq_sum_toNat, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last]
+
 /-- The number of `true` entries in `List.ofFn x` is the weight of `x`. Use this for explicit
 rewrites; Mathlib's `List.count_ofFn` is the `simp` lemma for counts over `List.ofFn`. -/
 theorem count_true_ofFn {n : ℕ} (x : BitString n) :

@@ -40,15 +40,8 @@ private def splitChildPre1 : Code .standard 20 := ram[
   rDst ← rNumK;
   rLim ← rNumK - rSlot ]
 
-private def splitChildPre2 : Code .standard 20 := ram[
-  rSrc ← rSrc + rDeg;
-  rSrc ← rSrc + rDeg;
-  rSrc ← rSrc - rOne ]
-
 private def splitChildPre3 : Code .standard 20 := ram[
-  rSrc ← rSrc + rDeg;
-  rSrc ← rSrc + rDeg;
-  rSrc ← rSrc - rOne;
+  ⟪advanceSrc⟫;
   rDst ← rNumK + rOne ]
 
 private def splitChildPost : Code .standard 20 := ram[
@@ -96,7 +89,7 @@ private def splitChildPost : Code .standard 20 := ram[
 private def splitChildShifts : Code .standard 20 := ram[
   ⟪splitChildPre1⟫;
   ⟪shiftLoop⟫;
-  ⟪splitChildPre2⟫;
+  ⟪advanceSrc⟫;
   ⟪shiftLoop⟫;
   ⟪splitChildPre3⟫;
   ⟪shiftLoop⟫ ]
@@ -153,12 +146,12 @@ theorem splitChildCode_spec {w base capNodes t u m slot c cnt : ℕ} {x : Data 2
     with x₃ ⟨hb₃, hmem₃, hreg₃⟩
   case hbdd => wram_bounded <;> fits
   simp only [Data.set_mem] at hmem₃
-  wram_exec * [splitChildPre2, (by omega : au + 2 + t + t - 1 = au + (2 * t + 1))]
+  wram_exec * [advanceSrc, (by omega : au + 2 + t + t - 1 = au + (2 * t + 1))]
   wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot))
     with x₅ ⟨hb₅, hmem₅, hreg₅⟩
   case hbdd => wram_bounded <;> fits
   simp only [Data.set_mem] at hmem₅
-  wram_exec * [splitChildPre3, (by omega : au + (2 * t + 1) + t + t - 1 = au + 4 * t)]
+  wram_exec * [splitChildPre3, advanceSrc, (by omega : au + (2 * t + 1) + t + t - 1 = au + 4 * t)]
   wram_call (shiftLoop_spec (arrBase := au + 4 * t) (upper := m + 1) (count := m - slot))
     with x₇ ⟨-, hmem₇, hreg₇⟩
   case hbdd => wram_bounded <;> fits
@@ -227,12 +220,12 @@ theorem keyAt_memSplitChild_gt {base t u m slot c cnt i : ℕ} {mem : ℕ → �
     (by simp only [nodeStride] at hsz ⊢; omega)
 
 theorem not_readsWidth_splitChildCode : ¬splitChildCode.ReadsWidth := by
-  simp [splitChildCode, splitChildShifts, splitChildPre1, splitChildPre2, splitChildPre3,
+  simp [splitChildCode, splitChildShifts, splitChildPre1, advanceSrc, splitChildPre3,
     splitChildPost, Code.ReadsWidth, Op.ReadsWidth, Op.bin, not_readsWidth_copyUpperCode,
     not_readsWidth_shiftLoop]
 
 theorem isRandFree_splitChildCode : splitChildCode.IsRandFree := by
-  simp [splitChildCode, splitChildShifts, splitChildPre1, splitChildPre2, splitChildPre3,
+  simp [splitChildCode, splitChildShifts, splitChildPre1, advanceSrc, splitChildPre3,
     splitChildPost, Code.IsRandFree, isRandFree_copyUpperCode, isRandFree_shiftLoop]
 
 end Cslib.DataStructure.BTree.WordRAM

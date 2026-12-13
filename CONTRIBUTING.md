@@ -102,7 +102,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`, run a read-only triage
    pass to separate substantial incidental length from essential or API-blocked length, and
    refactor only those long for bad reasons
-   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)). Do not copy a proof block into another proof. When a proof you add or change needs an
+   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)); after a batch of
+   improvement PRs lands, review recurring findings and repeated helpers to upstream shared
+   combinators and harden front-door checks
+   ([closing the loop](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)).
+   Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
    use it in both, `private` if it is plumbing ([Placement and reuse](AGENTS.md#placement-and-reuse)
@@ -114,18 +118,31 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    fragile `simpa` or a similar opaque step. A shared lemma pays when each call site can supply
    its hypotheses directly; one whose hypotheses restate most of what the copied block derives
    saves nothing.
-6. **Placement.** No duplicates; small topic modules; clients import what they use.
+6. **Placement.** No duplicates (check `scripts/parallel_defs.py --theorems` and neighbouring topic
+   modules even for `private` helpers); put general helpers in small shared topic modules rather
+   than application leaves ([Placement and reuse](policy/workflow.md#placement-and-reuse)); remove
+   `private` helpers and imports left unused by the change
+   ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
-8. **Tests.** Tests that another rule requires stay required, such as
-   [boundary witnesses](policy/statements.md#new-statements-and-definitions), the layout equality
-   of an [encoding migration](policy/statements.md#encodings-in-statements) and the nonvacuity test
-   of an assumption. A structure that bundles bounds needs an instance, in a test only if the library
-   has none. Any other test is optional and has to earn its place: it checks a specific risk that
-   neither the proof nor a library caller covers, such as what an executable program, tactic or
-   instance does. Merely restating a signature adds no behavioral coverage. Delete an optional test
-   that a proof, a library caller or another test makes redundant, rather than rewriting it. A test
-   that stays must not be weakened.
+8. **Tests.** Do not create a new 1-to-1 per-module test file under `CslibFrontierTests/` for
+   ordinary mathematical or CS formalizations; see
+   [What belongs in CslibFrontierTests](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
+   Required checks stay required, such as
+   [boundary witnesses](policy/statements.md#new-statements-and-definitions) (including a
+   model-appropriate non-trivial witness for a new or changed admitted class bounding runtime,
+   space or input length—input-reading when the class's intended model includes reading
+   inputs—when the library has none), the layout equality of an
+   [encoding migration](policy/statements.md#encodings-in-statements), and
+   the nonvacuity/falsifiability test of an assumption—supplied via a library theorem or instance, an
+   inline `private example`, or an existing subsystem test file. A structure that bundles bounds
+   needs an instance, in a subsystem test only if the library has none. Keep permanent
+   regression, metaprogramming, executable `decide`, encoding, `Axioms.lean`/reduced-axiom,
+   `assumptions.md`-linked, and Operator's Manual client tests in `CslibFrontierTests/`; any other
+   test is optional and has to earn its place. Delete a standalone witness-only example once
+   downstream library theorems establish the *specific property* it checks (without removing
+   uncovered negative, boundary-guard, or assumption falsification checks, or files linked by
+   `assumptions.md` or the Operator's Manual). A test that stays must not be weakened.
 
 For changed APIs and reuse refactors, authors and reviewers
 [check the API through its callers](AGENTS.md#check-the-api-through-its-callers): inspect named
@@ -179,18 +196,19 @@ Two places keep projections, as standing exceptions:
   ([#1764](https://github.com/cslib-community/cslib-frontier/issues/1764)). Use projections there,
   or bind the hypothesis in the theorem's own signature.
 
-`scripts/check_projection_chains.py` counts the chains of depth 2 or more in each module's public
-statements and public definition bodies — dotted chains (`c.1.2`), nested or mixed
-`Prod.fst`/`Prod.snd` applications (`Prod.fst (Prod.snd p)`), and projections chained through a
-`let`-bound projection alias (`let rest := p.2; rest.1`) — leaving out proofs, these two
-exceptions, point-free composition (`Prod.fst ∘ Prod.snd`), and named accessors. CI fails a pull
-request when a module it changes has more chains than its entry in
-`scripts/projection_chains_baseline.json`, or than it had at the merge base unless the pull request
-raises the entry; a new module starts at 0. Removing chains needs no baseline edit, which keeps
-pull requests from colliding on neighbouring lines of the baseline in the merge queue; a periodic
-`--update-baseline --all` prunes stale entries. Edit the baseline only to raise an entry on
-purpose, as for a moved module (`--update-baseline --allow-increase`). `--list PREFIX` shows the
-remaining chains of an area.
+`scripts/frontier_lint.py projections` checks chains of depth 2 or more in each module's public
+statements and public definition bodies against compiled `.olean` outputs — dotted chains (`c.1.2`),
+nested or mixed `Prod`/`PProd`/`Sigma`/`PSigma` `.fst`/`.snd` applications (`Prod.fst (Prod.snd p)`),
+and projections chained through a `let`-bound projection alias (`let rest := p.2; rest.1`) — leaving
+out proofs (including term-mode proof fields via `Meta.isProof`), these two exceptions, point-free
+composition (`Prod.fst ∘ Prod.snd`), and named accessors. `scripts/projection_chains_baseline.json`
+records each baselined `(declaration, chain)` entry; CI fails a pull request when a module it
+changes introduces an unbaselined chain or re-introduces one over a stale baseline entry (checked
+against `$BASE`), or when the baseline increases relative to `$BASE` (honoring renames); a new
+module starts at 0. Removing chains needs no baseline edit, which keeps pull requests from
+colliding on neighbouring lines of the baseline in the merge queue; a periodic
+`--update-baseline --all` prunes stale entries. `--list PREFIX` shows the remaining chains of an
+area.
 
 **Readable encodings** ([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)).
 An encoding is part of what a statement claims, so statements show it; they should not make the
@@ -506,7 +524,8 @@ On pull requests CI also runs a third advisory notice, `python3 scripts/proof_co
 reads only the sources. It lists tactic blocks of four or more lines, on lines a change adds or
 modifies, that repeat a block of another proof, or of the same proof, across the library
 (`--scope repo` by default; pass `--scope dir` to restrict to the same file or directory) up to
-local names and at most two renamed constants
+local names and at most two renamed constants across directories, or up to six within the same file
+or directory (`--local-max-renamed 0` disables this local twin pass)
 ([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)). If both blocks make the
 same argument and a lemma would make both proofs clearer, prove it once and use it in both;
 otherwise leave them. Its candidates, and those that `--all` lists for the whole library, are not

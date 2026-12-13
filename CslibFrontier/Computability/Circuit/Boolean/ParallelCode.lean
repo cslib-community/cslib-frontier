@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native code for circuit families on disjoint inputs
@@ -24,10 +24,12 @@ table.
 
 ## Main definitions
 
+* `Cslib.Circuits.Boolean.parallelCode` combines two codes on disjoint inputs.
 * `Cslib.Circuits.Boolean.parallelFamilyCode`: raw code for a list of disjoint-input circuits.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.parallelCode_code` identifies the code of a binary parallel circuit.
 * `Cslib.Circuits.Boolean.parallelFamilyCode_code`: exact agreement with
   `Circuit.parallelFamily` for every finite family.
 * `Cslib.Circuits.Boolean.computableInPolyTime_parallelFamilyCodeStep`: polynomial-time
@@ -44,15 +46,25 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 local notation "Code" => List (Op × List ℕ) × List ℕ
 
-/-- Run two raw circuit codes on consecutive disjoint input blocks.  This binary constructor is
-kept private as the implementation step of the list-level family compiler. -/
-private def parallelCode (leftInputs rightInputs : ℕ) (left right : Code) : Code :=
+/-- Run two raw circuit codes on consecutive disjoint input blocks. -/
+@[expose] def parallelCode (leftInputs rightInputs : ℕ) (left right : Code) : Code :=
   appendCode (leftInputs + rightInputs)
     (compCode (leftInputs + rightInputs) left ([], List.range leftInputs))
     (compCode (leftInputs + rightInputs) right
       ([], (List.range rightInputs).map (leftInputs + ·)))
 
-private theorem parallelCode_code {n m p q : ℕ}
+/-- The parallel code has the gates of both codes. -/
+@[simp] theorem length_parallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
+    (parallelCode n p a b).1.length = a.1.length + b.1.length := by
+  simp [parallelCode]
+
+/-- The parallel code has the outputs of both codes. -/
+@[simp] theorem length_parallelCode_outputs (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
+    (parallelCode n p a b).2.length = a.2.length + b.2.length := by
+  simp [parallelCode]
+
+/-- Binary composition agrees with the encoding of the typed parallel circuit. -/
+theorem parallelCode_code {n m p q : ℕ}
     (left : Circuit signature n m) (right : Circuit signature p q) :
     parallelCode n p left.code right.code = (left.parallel right).code := by
   rw [parallelCode, Circuit.parallel]
@@ -82,14 +94,6 @@ the common input and output width. -/
     compCode inputCount ([], List.range outputCount)
       (compCode inputCount combined ([], List.range inputCount)))
 
-/-- The empty-gate code `([], List.range (f a))` is polynomial-time computable from a unary `f`. -/
-private theorem computableInPolyTime_rangeCode {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInPolyTime f enc encUnary) :
-    ComputableInPolyTime (fun a => (([] : List (Op × List ℕ)), List.range (f a))) enc encCode :=
-  (const (encOut := encList encGate) []).prod (by
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      unary_to_binary.map.comp (range.comp hf))
-
 /-- The compiler's single extension step is polynomial-time computable under the fold encoding. -/
 @[fun_prop] theorem computableInPolyTime_parallelFamilyCodeStep :
     ComputableInPolyTime
@@ -98,22 +102,18 @@ private theorem computableInPolyTime_rangeCode {α : Type} {enc : α ↪ List Bo
       (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode)
       (encProd encUnary encCode) := by
   let stepEnc := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode
+  have := range_binary
   have hblock : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
-      p.1.2.1 * p.1.1.1 + p.1.1.1) stepEnc encNat := unary_to_binary.comp (by fun_prop)
+      p.1.2.1 * p.1.1.1 + p.1.1.1) stepEnc encNat := by polytime
   have hin : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
-      (p.1.2.1 + 1) * p.1.1.1) stepEnc encUnary := by fun_prop
+      (p.1.2.1 + 1) * p.1.1.1) stepEnc encNat := by polytime
   dsimp only [parallelFamilyCodeStep]
-  refine ComputableInPolyTime.prod (by fun_prop)
-    (computableInPolyTime_compCode (unary_to_binary.comp hin)
-      (computableInPolyTime_rangeCode (by fun_prop))
-      (computableInPolyTime_compCode (unary_to_binary.comp hin) ?_
-        (computableInPolyTime_rangeCode hin)))
-  refine computableInPolyTime_appendCode hblock
-    (computableInPolyTime_compCode hblock (by fun_prop)
-      (computableInPolyTime_rangeCode (by fun_prop)))
-    (computableInPolyTime_compCode hblock (by fun_prop) ?_)
-  exact (const (encOut := encList encGate) []).prod
-    (mapWithInput (range.comp (by fun_prop)) (unary_to_binary.comp (by fun_prop)))
+  refine ComputableInPolyTime.prod (by polytime)
+    (computableInPolyTime_compCode hin (by polytime)
+      (computableInPolyTime_compCode hin ?_ (by polytime)))
+  exact computableInPolyTime_appendCode hblock
+    (computableInPolyTime_compCode hblock (by polytime) (by polytime))
+    (computableInPolyTime_compCode hblock (by polytime) (by polytime))
 
 /-- Run a list of raw `n`-input, `m`-output circuit codes on consecutive disjoint input blocks,
 preserving the list order in the output blocks. -/

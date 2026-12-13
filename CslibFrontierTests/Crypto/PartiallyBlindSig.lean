@@ -133,11 +133,11 @@ theorem pmf_partial_blindness_tests :
     sessionDist (toyHash 7) (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 1
         (signerCommit 2 3 (sampleSignerCoins 7)) (signerRespond 4 (sampleSignerCoins 7))
         ⟨5, tamperedSig7⟩ = 0 ∧
-    twoSessionDist (toyHash 7) (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 1 6
+    twoSessionDist (toyHash 7) (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 3 1 6
         (signerCommit 2 3 (sampleSignerCoins 7)) (signerRespond 4 (sampleSignerCoins 7))
         (fun e₀ => signerCommit 2 3 (altSignerCoins 7 e₀))
         (fun e₀ => signerRespond 4 (altSignerCoins 7 e₀)) =
-      twoSessionDistSwapped (toyHash 7) (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 1 6
+      twoSessionDistSwapped (toyHash 7) (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 3 1 6
         (signerCommit 2 3 (sampleSignerCoins 7)) (signerRespond 4 (sampleSignerCoins 7))
         (fun e₀ => signerCommit 2 3 (altSignerCoins 7 e₀))
         (fun e₀ => signerRespond 4 (altSignerCoins 7 e₀)) := by

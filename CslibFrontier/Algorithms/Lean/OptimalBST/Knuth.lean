@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Yao
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
 
 /-!

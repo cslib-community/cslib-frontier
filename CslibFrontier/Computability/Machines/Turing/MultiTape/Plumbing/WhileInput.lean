@@ -11,6 +11,7 @@ module
 -- `repeatUntilBlank`
 
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RepeatUntilBlank
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
@@ -25,7 +26,6 @@ what it read (`Turing.MultiTapeTM.TransformsTapesAt`), is thus run until the inp
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.inputSymbolAt`: the symbol at a position of the input.
 * `Turing.MultiTapeTM.WhileInput.inputTest`: the test of the input head.
 * `Turing.MultiTapeTM.whileInput`: the loop, `tm` combined with the test.
 * `Turing.MultiTapeMachine.whileInput`: the corresponding choice-free explicit transition table.
@@ -44,17 +44,6 @@ namespace Turing.MultiTapeTM
 
 variable {k : ℕ} {Symbol State : Type*} {input : List Symbol}
 
-/-- The symbol at position `p` of the input tape holding `input`: blank at both ends. -/
-@[expose] public def inputSymbolAt (input : List Symbol) (p : Fin (input.length + 2)) :
-    Option Symbol :=
-  if p.val = 0 then none else input[p.val - 1]?
-
-public lemma inputSymbol_eq_inputSymbolAt (c : Cfg k Symbol State input) :
-    c.inputSymbol = inputSymbolAt input c.inputPos := by
-  unfold Cfg.inputSymbol inputSymbolAt
-  have := c.inputPos.isLt
-  split_ifs <;> grind
-
 /-- The test of the input head: it halts if the input head reads a blank and otherwise stays in
 its only state, moving no head. -/
 public def WhileInput.inputTest : MultiTapeTM k Symbol Unit :=
@@ -67,23 +56,6 @@ a blank and otherwise starts `tm`, and halting of `tm` returns to the test. -/
 public noncomputable abbrev whileInput (tm : MultiTapeTM k Symbol State) :
     MultiTapeTM k Symbol (State ⊕ Unit) :=
   combine tm WhileInput.inputTest (handOver ()) (Option.map fun _ => .inl tm.q₀) (.inr ())
-
--- upstream: vendored crei:crei/tidy-universal @9cce4cc7 (unsubmitted)
--- vendored: the two input-head lemmas below, from that revision's `Plumbing/WhileInput`
-
-/-- A move to the left stops at the blank before the input. -/
-@[simp] public lemma val_moveInputPos_neg {n : ℕ} (p : Fin (n + 2)) :
-    (moveInputPos p (-1)).val = p.val - 1 := by
-  have := val_moveInputPos_eq p (-1)
-  simp only [SignType.coe_neg, SignType.coe_one] at this
-  omega
-
-/-- A move to the right stops at the blank after the input. -/
-@[simp] public lemma val_moveInputPos_pos {n : ℕ} (p : Fin (n + 2)) :
-    (moveInputPos p 1).val = min (p.val + 1) (n + 1) := by
-  have := val_moveInputPos_eq p 1
-  simp only [SignType.coe_one] at this
-  omega
 
 /-- One round of `combine tm test (handOver ()) f q₀`: once the test step hands over to `tm.q₀`,
 running `tm` to a halted `wordsCfgAt` configuration within space `σ` returns to `.inr ()` in
@@ -112,9 +84,7 @@ public theorem ConfinedRun.exists_combine_round {test : MultiTapeTM k Symbol Uni
     rw [runFrom_succ_eq_step, hstart, hhalt.runFrom_combine_left (handOver_some ()) le_rfl,
       ← hhalt.runFrom_eq hu, hrun]
     rfl
-  refine ⟨u, hu, by rw [runFrom_add, hd.reaches, hround], fun l => ?_⟩
-  rw [visitedByTapeHead_add, hd.reaches]
-  refine Finset.union_subset (hd.confined l) (visitedByTapeHead_subset _ fun m hm => ?_)
+  refine ⟨u, hu, hd.trans ⟨hround, fun l => visitedByTapeHead_subset _ fun m hm => ?_⟩⟩
   rcases m with _ | m
   · simp [runFrom]
   · rw [runFrom_succ_eq_step, hstart]

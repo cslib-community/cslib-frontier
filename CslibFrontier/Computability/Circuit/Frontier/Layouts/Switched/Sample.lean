@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Swit
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Scores
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # One sample controls every frontier of the median-switched layout
@@ -62,6 +63,8 @@ expectations are bounded by `kappa ρ` via `starFrontier` (for `t ≠ 0`) and `s
 
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
+
+open SimpleGraph (closedBall)
 
 namespace Cslib.Circuits.Frontier.Switched
 
@@ -179,19 +182,6 @@ theorem outerFrontier_subset_grid {n : ℕ} (H : SimpleGraph (Fin n)) (y : Fin n
 /-! ### Locality and expectation bounds -/
 
 open Classical in
-private theorem card_not_disjoint_closedBall_simple {n : ℕ} (H : SimpleGraph (Fin n))
-    (hdeg : ∀ v, H.degree v ≤ 3) (R : ℕ) (v : Fin n) :
-    (Finset.univ.filter fun w => ¬Disjoint (closedBall H v (R + 1)) (closedBall H w (R + 1))).card
-      ≤ 4 ^ (2 * R + 2) := by
-  refine (Finset.card_le_card fun w hw => ?_).trans
-    (SimpleGraph.card_edist_le_le (fun u => hdeg u) v (2 * (R + 1)))
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
-  obtain ⟨z, hvz, hwz⟩ := not_disjoint_iff.mp hw
-  calc H.edist v w ≤ H.edist v z + H.edist z w := SimpleGraph.edist_triangle
-    _ = H.edist v z + H.edist w z := by rw [SimpleGraph.edist_comm (u := z)]
-    _ ≤ (R + 1 : ℕ) + (R + 1 : ℕ) := add_le_add hvz hwz
-    _ = ((2 * (R + 1) : ℕ) : ℕ∞) := by push_cast; ring
-
 private theorem vertexScore_congr {n : ℕ} {H : SimpleGraph (Fin n)} {q : ℝ} {R : ℕ}
     {v w : Fin n} (hvw : H.edist v w ≤ 1) {ω ω' : Fin n → ℝ}
     (hω : ∀ z ∈ closedBall H v (R + 1), ω z = ω' z) :
@@ -228,7 +218,9 @@ private theorem measureReal_deviation_scoreEvent_le {n : ℕ} (H : SimpleGraph (
     fun ω ω' hω => propext <| hloc v _ _ (vertexScore_congr (by simp) hω) fun w hw =>
       vertexScore_congr (SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl hw)) hω
   refine (measureReal_deviation_le (fun v => hscore (hm v)) _ hdep
-    (card_not_disjoint_closedBall_simple H hdeg R) (by positivity)).trans_eq ?_
+    (fun v => by
+      simpa [Nat.mul_add] using SimpleGraph.card_not_disjoint_closedBall_le_of_fiber
+        (k := 1) hdeg id (fun _ => by simp) (R + 1) v) (by positivity)).trans_eq ?_
   rw [Fintype.card_fin]
   field_simp
 
@@ -479,8 +471,7 @@ theorem exists_good_labeling {n : ℕ} (H : SimpleGraph (Fin n)) (hdeg : ∀ v, 
     have hc := card_lt_of_notMem_deviation hdevS
     have hm := hmean fun v => (measureReal_mono (habs v) (measure_ne_top _ _)).trans
       (measureReal_le_abs_le (norm_unitKernelRow q R v) hT)
-    have : (s.card : ℝ) ≤ (S y).card := by exact_mod_cast Finset.card_le_card hsS
-    linarith
+    cast_linarith [Finset.card_le_card hsS]
   have grid_le {s : Finset (Fin n)} {a : ℝ} {S : (Fin n → ℝ) → Finset (Fin n)}
       (hdevS : ω ∉ dev S) (hdevC : ω ∉ dev (cellSet · a (a + δ)))
       (hS : ∀ v, P.real (ev S v) ≤ kappa ρ) (hsub : s ⊆ S y ∪ cellSet y a (a + δ)) :
@@ -489,9 +480,7 @@ theorem exists_good_labeling {n : ℕ} (H : SimpleGraph (Fin n)) (hdeg : ∀ v, 
     have h2 := card_lt_of_notMem_deviation hdevC
     have := hmean hS
     have := hmean fun v => measureReal_cell_le H q R v a hδpos.le
-    have : (s.card : ℝ) ≤ (S y).card + (cellSet y a (a + δ)).card := by
-      exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-    linarith
+    cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le _ _)]
   have zero_le {S₁ S₂ : (Fin n → ℝ) → Finset (Fin n)} (hd₁ : ω ∉ dev S₁) (hd₂ : ω ∉ dev S₂)
       (hpt : ∀ v, P.real (ev S₁ v) + P.real (ev S₂ v) ≤ kappa ρ) :
       (((S₁ y).card + (S₂ y).card : ℕ) : ℝ) < switchedBound ρ T ε M * n := by
@@ -500,8 +489,7 @@ theorem exists_good_labeling {n : ℕ} (H : SimpleGraph (Fin n)) (hdeg : ∀ v, 
     have hsum : ∑ v, P.real (ev S₁ v) + ∑ v, P.real (ev S₂ v) ≤ n * kappa ρ := by
       rw [← Finset.sum_add_distrib]; exact hmean hpt
     have : 0 ≤ δ / √(2 * π) * n := by positivity
-    push_cast
-    linarith
+    cast_linarith
   refine ⟨y, hinj, fun t ht => ?_, fun t ht => ?_,
     (zero_le hin0 hcrHi (measureReal_lowerZero_vertex_le hρ0 hρs hadj hdeg) :),
     (zero_le hout0 hcrLo (measureReal_upperZero_vertex_le hρ0 hρs hadj hdeg) :)⟩
@@ -513,9 +501,8 @@ theorem exists_good_labeling {n : ℕ} (H : SimpleGraph (Fin n)) (hdeg : ∀ v, 
           mem_ofPred_eq] at h ⊢
         rw [abs_of_neg (by linarith)]; linarith
     obtain ⟨i, hi, hlo, hhi⟩ := exists_grid_index (M := M) hδpos (not_le.mp htT).le (by linarith)
-    have hi' := mul_le_mul_of_nonneg_right (show (i : ℝ) + 1 ≤ M by exact_mod_cast hi) hδpos.le
     exact grid_le (hgrid i hi).1.1 (hgrid i hi).1.2
-      (fun v => measureReal_innerFrontier_le hρ0 hρs hadj hdeg v (by linarith))
+      (fun v => measureReal_innerFrontier_le hρ0 hρs hadj hdeg v (by cast_nlinarith))
       (innerFrontier_subset_grid H y hlo (by linarith))
   · by_cases htT : T ≤ t
     · refine tail_le htHi (fun v hv => ?_) fun v ω' h => ?_

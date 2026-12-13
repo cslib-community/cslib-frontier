@@ -6,58 +6,28 @@ Authors: Samuel Schlesinger
 
 module
 
-public import CslibFrontier.Crypto.Computational.OneWay.Repeated
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Computational.OneWay.Repeated
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Tests for `Cslib.Crypto.OneWay.Repeated`
 
-Client instantiations of `OneWayOn.repeatedInversion_negligible` under polynomial-time repetition
-schedules, on Definition 8.6's domain `{0,1}ⁿ` and from a `OneWay` hypothesis on the domain that
-accepts every answer. Boundary checks on `repeatedInversionGameOn`: no instances, a winning
-answer of the wrong length that the `{0,1}ⁿ` game rejects, and a concrete evaluation comparison
-against `repeatedInverter` at `dyadicSize 2 = 4`.
+Boundary checks on `repeatedInversionGameOn`: no instances, a winning answer of the wrong length
+that the `{0,1}ⁿ` game rejects, and a concrete evaluation comparison against `repeatedInverter` at
+`dyadicSize 2 = 4`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.OneWayRepeated
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Probability
 open scoped NNReal
-
-/-! ### Asymptotic clients -/
-
-/-- Lemma 13.5 on Definition 8.6's domain `X = {0,1}ⁿ`, with `2n` instances. -/
-theorem repeatedInversion_negligible_two_mul {f : List Bool → List Bool}
-    (hf : OneWayOn f fun n w => decide (w.length = n)) (adversary : RevealInverter)
-    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    Negligible fun n =>
-      Game.succProbability (ProbComp.eval
-        (repeatedInversionGameOn f (fun n w => decide (w.length = n)) (fun n => 2 * n)
-          adversary n)) :=
-  hf.repeatedInversion_negligible (fun _ _ => decide_eq_true)
-    (ComputableInPolyTime.unary_mul' (.const 2) (by fun_prop)) adversary hadversary
-
-/-- From `OneWay`, the game that accepts answers of any length, with `n² + 1` instances. -/
-theorem repeatedInversion_negligible_sq_add_one {f : List Bool → List Bool} (hf : OneWay f)
-    (adversary : RevealInverter)
-    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    Negligible fun n =>
-      Game.succProbability (ProbComp.eval
-        (repeatedInversionGameOn f (fun _ _ => true) (fun n => n * n + 1) adversary n)) :=
-  hf.oneWayOn.repeatedInversion_negligible (fun _ _ _ => rfl)
-    (ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (by fun_prop) (by fun_prop)) (.const 1))
-    adversary hadversary
 
 /-! ### Zero-instance, domain and concrete evaluation checks -/
 
-theorem succProbability_repeatedInversionGameOn_zero (f : List Bool → List Bool)
+example (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (adversary : RevealInverter) (n : ℕ) :
     Game.succProbability
         (ProbComp.eval (repeatedInversionGameOn f valid (fun _ => 0) adversary n)) = 0 := by

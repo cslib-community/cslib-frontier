@@ -26,7 +26,7 @@ def stage (n t : ℕ) : Option ℕ :=
 
 theorem stage_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => stage p.1 p.2) (encProd encUnary encUnary)
-      (encOption encUnary) := by
+      (encSilentOption encUnary) := by
   have hc : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 == 1 || p.2 == 2)
       (encProd encUnary encUnary) encBool := by fun_prop
   have hadd : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)

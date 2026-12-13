@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Computability.RecursiveInCode
-import CslibFrontier.Foundations.Computability.RecursiveInEvalnPrimrec
 import CslibFrontier.Foundations.Computability.RecursiveInJoin
 import CslibFrontier.Foundations.Computability.RecursiveInSmn
 import CslibFrontier.Foundations.Computability.RecursiveInUniversal
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.Data.PFun
 
 /-!
@@ -318,12 +318,9 @@ private theorem evalAsk_complete_aux : ∀ (c : Code) {n x : ℕ}, x ∈ eval g 
       have hle : Nj j ≤ N := Finset.le_sup (Finset.mem_range.2 (Nat.lt_succ_of_le hj))
       exact ⟨v, hv, hv0, fun h hh => (H h hh).imp fun _ ⟨hr, R⟩ => ⟨hr, R.mono hle⟩⟩
     refine ⟨N, fun h hh => ?_⟩
-    classical
-    have hQ : ∃ j, j ≤ k₀ ∧ (j = k₀ ∨ ∃ q, Sum.inl q ∈ evalAsk h cf (Nat.pair a (j + m))) :=
-      ⟨k₀, le_rfl, .inl rfl⟩
-    obtain ⟨hk₁, hk₁'⟩ := Nat.find_spec hQ
-    have hmin := fun j => Nat.find_min (m := j) hQ
-    set k₁ := Nat.find hQ
+    obtain ⟨k₁, hk₁, hk₁', hmin⟩ := Nat.exists_least_le
+      (P := fun j => j = k₀ ∨ ∃ q, Sum.inl q ∈ evalAsk h cf (Nat.pair a (j + m)))
+      (b := k₀) (.inl rfl)
     obtain ⟨v₁, hv₁, hv₁0, H₁⟩ := hN k₁ hk₁
     obtain ⟨r₁, hr₁, R₁⟩ := H₁ h hh
     have hstop : Sum.elim (fun _ => true) (fun v => decide (v = 0)) r₁ = true := by
@@ -340,9 +337,9 @@ private theorem evalAsk_complete_aux : ∀ (c : Code) {n x : ℕ}, x ∈ eval g 
       obtain ⟨r, hr, R⟩ := H h hh
       rcases R with rfl | ⟨q, -, rfl, -⟩
       · refine (Part.mem_map_iff _).2 ⟨_, hr, ?_⟩
-        have : j ≠ k₀ := fun e => hmin j hj ⟨hjk, .inl e⟩
+        have : j ≠ k₀ := fun e => hmin j hj (.inl e)
         simpa [hv0] using this
-      · exact absurd ⟨hjk, .inr ⟨q, hr⟩⟩ (hmin j hj)
+      · exact absurd (.inr ⟨q, hr⟩) (hmin j hj)
     rcases R₁ with rfl | ⟨q, hq, rfl, hqh, hqg⟩
     · have hk : k₁ = k₀ := by
         rcases hk₁' with hk | ⟨q, hq⟩

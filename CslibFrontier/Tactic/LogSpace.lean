@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.CertificatePreparation
 public import CslibFrontier.Tactic.LogSpace.Init
-public import CslibFrontier.Tactic.PolyTime.Init
+public import CslibFrontier.Tactic.PolyTime.CertificateRules
 
 /-!
 # Synthesizing bounded logspace computations
@@ -31,8 +31,11 @@ local facts.
 
 Named `program_certificate` proofs are tried before their implementations unfold. Local routine
 certificates use recomputing logspace composition, including calls
-on prepared tuple arguments. Search stays in `ComputableInLogSpace`: it never converts a goal
-to polynomial time or to a tidy predicate. Importing this module adds no `fun_prop` transition.
+on prepared tuple arguments. During search, primitive encodings stay
+irreducible in the local environment copy, and `logspace` tries bounded `fun_prop` directly before
+booting Aesop without duplicating an unchanged root search on fallback. Search stays in
+`ComputableInLogSpace`: it never converts a goal to polynomial time or to a tidy predicate.
+Importing this module adds no `fun_prop` transition.
 When the search fails, its error ends with a note naming the certificates and bounds to supply.
 
 ## Main definitions
@@ -115,7 +118,12 @@ attribute [aesop unsafe 85% apply (rule_sets := [LogSpace])] ComputableInLogSpac
 /-- Reuse local routines before unfolding their implementation. -/
 @[aesop unsafe 100% tactic (rule_sets := [LogSpace])]
 private meta def knownCall : Aesop.RuleTac :=
-  Cslib.Tactic.applyKnownCall ``ComputableInLogSpace 2 ``ComputableInLogSpace.comp `f `hg
+  Cslib.Tactic.applyKnownCall {
+    predicate := ``ComputableInLogSpace
+    compositionRule := ``ComputableInLogSpace.comp
+    argumentBinder := `f
+    certificateBinder := `hg
+  }
 
 /-- Try named logspace certificates without unfolding their implementations. -/
 @[aesop unsafe 99% tactic (rule_sets := [LogSpace])]
@@ -124,9 +132,12 @@ private meta def namedCertificate : Aesop.RuleTac :=
 
 /-- Composition closes ordinary leaves; bounded construction is a separate alternative. -/
 @[aesop unsafe 95% tactic (rule_sets := [LogSpace])]
-private meta def compositional : TacticM Unit := withMainContext do
+private meta def compositional : TacticM Unit := withMainContext <|
+    Cslib.Tactic.withEncodingGuard do
   unless (← getMainTarget).isAppOf ``ComputableInLogSpace do
     throwError "expected a logspace goal"
+  if ← Cslib.Tactic.isFailedFastPath then
+    throwError "root goal already failed compositional fast path"
   Term.withoutErrToSorry <| withoutRecover do
     evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
 
@@ -143,7 +154,7 @@ syntax (name := logspaceTactic) "logspace" (" [" ident,* "]")? : tactic
 open Lean Meta Elab Tactic in
 elab_rules : tactic
   | `(tactic| logspace $[[$defs,*]]?) => withMainContext do
-    let target := (← instantiateMVars (← getMainTarget)).consumeMData
+    let target := Cslib.Tactic.stripLets (← instantiateMVars (← getMainTarget))
     unless target.isAppOf ``Turing.MultiTapeTM.ComputableInLogSpace do
       throwError "logspace expects a goal `ComputableInLogSpace f encIn encOut`, \
         got{indentExpr target}"
@@ -153,8 +164,14 @@ elab_rules : tactic
         routine, with the goal's encodings, or unfold a definition with `logspace [f]`. \
         An answer vector `(List.range (r a)).map (f a)` also needs a hypothesis \
         `∀ a, r a ≤ k`." do
-      evalTactic (← `(tactic| solve |
-        aesop (config := { terminal := true, enableSimp := false })
-          (rule_sets := [LogSpace])))
+      Cslib.Tactic.withEncodingGuard <|
+        Cslib.Tactic.withFunPropFastPath
+            (fun _ => pure true)
+            (fun ranRoot => do
+              ranRoot.set true
+              evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))) do
+          evalTactic (← `(tactic| solve |
+            aesop (config := { terminal := true, enableSimp := false })
+              (rule_sets := [LogSpace])))
 
 end

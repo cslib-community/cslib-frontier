@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
-import CslibFrontier.Probability.MutualInformation
+import CslibFrontier.Probability.Conditioning.Observation
 
 /-!
 # Marginalizing classical–quantum states
@@ -37,7 +37,8 @@ public section
 namespace Cslib.Quantum
 
 open Matrix Finset
-open Cslib.Probability.PMF (map_equiv_apply map_fst_map_prodMk)
+open Cslib.Probability.PMF
+  (conditionalSnd map_equiv_apply map_fst_map_prodMk)
 
 variable {ι κ X Y Z : Type*}
 variable [Fintype X] [DecidableEq Y]
@@ -107,6 +108,14 @@ theorem classicalQuantumMarginal_comp_of_eq [Fintype Y] [DecidableEq Z]
   funext z
   simp only [hblock, sum_fiberwise_eq_sum_filter, Function.comp_apply, mem_filter_univ]
 
+omit [DecidableEq Y] in
+/-- The conditional marginal is the prior average of the blocks at the observed value. -/
+theorem quantumMarginalGivenMap_eq_sum [DecidableEq X] (p : PMF X) (ρ : X → Matrix ι ι ℂ)
+    (f : X → Y) (y : Y) :
+    quantumMarginalGivenMap p ρ f y =
+      ∑ x, (conditionalSnd (p.map fun x => (f x, x)) y x).toReal • ρ x := by
+  rw [quantumMarginalGivenMap, quantumMarginalGiven, partialTraceRight_classicalQuantumState]
+
 variable [Fintype ι]
 
 omit [DecidableEq Y] in
@@ -116,6 +125,18 @@ theorem isDensityMatrix_quantumMarginalGivenMap [DecidableEq X]
     IsDensityMatrix (quantumMarginalGivenMap p ρ f y) := by
   rw [quantumMarginalGivenMap]
   exact isDensityMatrix_quantumMarginalGiven _ (fun z => h z.2) y
+
+omit [Fintype ι] in
+/-- Forgetting the remaining classical label gives the same quantum state as forgetting
+the original classical label. -/
+theorem partialTraceRight_classicalQuantumMarginal [Fintype Y] [DecidableEq X]
+    (p : PMF X) (ρ : X → Matrix ι ι ℂ) (f : X → Y) :
+    partialTraceRight (classicalQuantumMarginal p ρ f) =
+      partialTraceRight (classicalQuantumState p ρ) := by
+  ext i j
+  simp only [classicalQuantumState, classicalQuantumMarginal, partialTraceRight_apply,
+    blockDiagonal_apply_eq, Matrix.sum_apply]
+  simp [sum_fiberwise_eq_sum_filter]
 
 variable [Fintype Y] [Fintype κ] [DecidableEq ι] [DecidableEq κ]
 

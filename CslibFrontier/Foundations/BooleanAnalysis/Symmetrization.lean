@@ -29,9 +29,10 @@ degree `s` in `k`. Conversely, a univariate polynomial of degree `D` evaluated a
 degree at most `D` on the cube (`BitString.eval_weight_mem_lowDegree`).
 
 Substituting into a function of degree at most `D` a map whose output bits each have degree at most
-`1` keeps the degree at most `D` (`BitString.comp_mem_lowDegree`), so restricting a function to
-the cube spanned by disjoint blocks of coordinates, as in block sensitivity, and then symmetrizing
-reduces questions about the degree of a Boolean function to univariate polynomials.
+`a` gives degree at most `D * a` (`BitString.comp_mem_lowDegree_mul`). For `a = 1` the degree stays
+at most `D` (`BitString.comp_mem_lowDegree`), so restricting a function to the cube spanned by
+disjoint blocks of coordinates, as in block sensitivity, and then symmetrizing reduces questions
+about the degree of a Boolean function to univariate polynomials.
 
 ## Main definitions
 
@@ -42,8 +43,8 @@ reduces questions about the degree of a Boolean function to univariate polynomia
 * `Cslib.BitString.exists_natDegree_le_eval_eq_layerAverage`: **Minsky–Papert symmetrization**.
 * `Cslib.BitString.eval_weight_mem_lowDegree`: a polynomial in the weight has degree at most its
   degree.
-* `Cslib.BitString.comp_mem_lowDegree`: substituting functions of degree at most `1` preserves
-  degree.
+* `Cslib.BitString.comp_mem_lowDegree_mul`, `Cslib.BitString.comp_mem_lowDegree`: substitution
+  multiplies degrees, and substituting functions of degree at most `1` preserves them.
 
 ## References
 
@@ -64,19 +65,27 @@ section Substitution
 
 variable {R : Type*} [CommRing R] {ι κ : Type*}
 
+/-- **Substitution multiplies degrees**: if every output bit of `φ`, read in `R`, is a function of
+degree at most `a`, then `f ∘ φ` has degree at most that of `f` times `a`. -/
+theorem comp_mem_lowDegree_mul {φ : (κ → Bool) → ι → Bool} {a : ℕ}
+    (hφ : ∀ i, (fun y => bitVal R (φ y i)) ∈ lowDegree R κ a) {D : ℕ} {f : (ι → Bool) → R}
+    (hf : f ∈ lowDegree R ι D) : (fun y => f (φ y)) ∈ lowDegree R κ (D * a) := by
+  suffices h : lowDegree R ι D ≤ (lowDegree R κ (D * a)).comap (LinearMap.funLeft R R φ) from h hf
+  refine Submodule.span_le.2 ?_
+  rintro _ ⟨S, hS, rfl⟩
+  have h : (fun y => monomial R S (φ y)) = ∏ i ∈ S, fun y => bitVal R (φ y i) :=
+    funext fun y => by simp [monomial, Finset.prod_apply]
+  change (fun y => monomial R S (φ y)) ∈ lowDegree R κ (D * a)
+  rw [h]
+  exact lowDegree_mono (Nat.mul_le_mul_right a (show #S ≤ D from hS))
+    (prod_mem_lowDegree S fun i _ => hφ i)
+
 /-- **Substitution preserves degree**: if every output bit of `φ`, read in `R`, is a function of
 degree at most `1`, then `f ∘ φ` has degree at most that of `f`. -/
 theorem comp_mem_lowDegree {φ : (κ → Bool) → ι → Bool}
     (hφ : ∀ i, (fun y => bitVal R (φ y i)) ∈ lowDegree R κ 1) {D : ℕ} {f : (ι → Bool) → R}
     (hf : f ∈ lowDegree R ι D) : (fun y => f (φ y)) ∈ lowDegree R κ D := by
-  suffices h : lowDegree R ι D ≤ (lowDegree R κ D).comap (LinearMap.funLeft R R φ) from h hf
-  refine Submodule.span_le.2 ?_
-  rintro _ ⟨S, hS, rfl⟩
-  have h : (fun y => monomial R S (φ y)) = ∏ i ∈ S, fun y => bitVal R (φ y i) :=
-    funext fun y => by simp [monomial, Finset.prod_apply]
-  change (fun y => monomial R S (φ y)) ∈ lowDegree R κ D
-  rw [h]
-  exact lowDegree_mono (by simpa using hS) (prod_mem_lowDegree S fun i _ => hφ i)
+  simpa only [mul_one] using comp_mem_lowDegree_mul hφ hf
 
 /-- The weight, read in `R`, has degree at most `1`. -/
 theorem weight_mem_lowDegree [Fintype ι] :

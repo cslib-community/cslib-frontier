@@ -14,10 +14,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Un
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -97,7 +96,7 @@ universe u v
 /-- The gate-sweep denominator `r + 2 ^ k₀ - k₀ - 1` is positive for `1 ≤ r`. -/
 private theorem gateSweep_denom_pos {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ) :
     (0 : ℝ) < (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1 := by
-  linarith [quadFormGateSweep_denom_ge r k₀, (by exact_mod_cast hr : (1 : ℝ) ≤ r)]
+  cast_linarith [quadFormGateSweep_denom_ge r k₀]
 
 theorem gateSweepCoefficient_pos {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ) :
     0 < gateSweepCoefficient r k₀ :=
@@ -111,26 +110,17 @@ theorem exists_log_sub_log_log_le_mul_gateSweepCoefficient {r : ℕ} (hr : 2 ≤
         (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
   rcases lt_or_ge r 4 with hsmall | hr4
   · refine ⟨1, ?_⟩
-    obtain rfl | rfl : r = 2 ∨ r = 3 := by omega
-    · rw [Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two, Real.logb_one]
-      norm_num [gateSweepCoefficient]
-    · have hlog3_ge : 1 ≤ Real.logb 2 (3 : ℝ) := by
-        rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-        exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-      have hlog3_le : Real.logb 2 (3 : ℝ) ≤ 2 := by
-        calc Real.logb 2 (3 : ℝ)
-            ≤ Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) :=
-              Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-          _ = 2 := by rw [Real.logb_two_pow]; norm_num
-      norm_num [gateSweepCoefficient]
-      linarith [Real.logb_nonneg (by norm_num : (1 : ℝ) < 2) hlog3_ge]
+    have hlog := logb_sub_logb_logb_le_two hr hsmall.le
+    have h1 : (1 : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r 1 := by
+      rw [gateSweepCoefficient, mul_div_assoc', one_le_div (gateSweep_denom_pos (by omega) 1)]
+      norm_num
+      cast_linarith
+    linarith
   · obtain ⟨k₀, _, hk₀_pow, hlog⟩ := exists_mul_two_pow_le_and_logb_sub_logb_le hr4
     refine ⟨k₀, ?_⟩
     have hk₀_alg : (k₀ : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
       rw [gateSweepCoefficient, mul_div_assoc', le_div_iff₀ (gateSweep_denom_pos (by omega) k₀)]
-      have hk₀_pow_r : (k₀ : ℝ) * (2 : ℝ) ^ k₀ ≤ r := by exact_mod_cast hk₀_pow
-      have hr4_r : (4 : ℝ) ≤ r := by exact_mod_cast hr4
-      nlinarith [sq_nonneg (k₀ : ℝ), Nat.cast_nonneg (α := ℝ) k₀]
+      cast_nlinarith [sq_nonneg (k₀ : ℝ)]
     linarith
 
 /-! ### Tangent upper bounds on expected straddle counts -/
@@ -163,18 +153,8 @@ private theorem sum_straddle_le_of_tangent_on {σ : Signature.{v}} {n m : ℕ} (
     exact_mod_cast (ncard_add_ncard_compl {i : Fin n | Compiler.Reach c (.input i)}).trans
       (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])
   have hd_nn : (0 : ℝ) ≤ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard := Nat.cast_nonneg _
-  have htan :
-      (∑ w ∈ S, (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1))) ≤
-        (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (S.card : ℝ) +
-          (∑ w ∈ S, ((Compiler.support c w).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
-    calc (∑ w ∈ S, (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1)))
-        ≤ ∑ w ∈ S, ((1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) +
-            ((Compiler.support c w).ncard : ℝ) / (2 : ℝ) ^ k₀) :=
-          Finset.sum_le_sum fun w _ => Compiler.one_sub_two_pow_le_tangent k₀
-            ((ncard_pos (toFinite _)).mpr (Compiler.support_nonempty w))
-      _ = (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (S.card : ℝ) +
-            (∑ w ∈ S, ((Compiler.support c w).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, mul_comm, ← Finset.sum_div]
+  have htan := Compiler.sum_straddle_le_tangent (c := c) k₀ S id
+  simp only [id_eq] at htan
   linear_combination htan + div_le_div_of_nonneg_right hsupp hpos2.le + hgs + hd_nn +
     (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (hcard + hcompl)
 
@@ -361,12 +341,8 @@ private theorem logb_residual_nat {q K V m : ℕ} (hq : 1 < q) (hK : 0 < K) :
     Real.logb q ((K ^ 3 * (V + 1) * q ^ m : ℕ) : ℝ) =
       (m : ℝ) + 3 * Real.logb q K + Real.logb q ((V : ℝ) + 1) := by
   have hq_r : (1 : ℝ) < q := by exact_mod_cast hq
-  push_cast
-  rw [Real.logb_mul (by positivity) (by positivity),
-    Real.logb_mul (by positivity) (by positivity),
-    Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hq_r]
-  push_cast
-  ring
+  have hK_r : (0 : ℝ) < K := by exact_mod_cast hK
+  real_log [Real.logb, Real.log_pos hq_r]
 
 private theorem ncard_not_reach_le_logb {U : Type u} [Finite U] [Nontrivial U]
     {σ : Signature.{v}} {n m K : ℕ} {c : Circuit σ n m}
@@ -375,11 +351,7 @@ private theorem ncard_not_reach_le_logb {U : Type u} [Finite U] [Nontrivial U]
   have hq : (1 : ℝ) < Nat.card U := by exact_mod_cast Finite.one_lt_card
   have hpow : (Nat.card U : ℝ) ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard ≤ K := by
     exact_mod_cast hunread.le
-  calc ({i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard : ℝ)
-      = Real.logb (Nat.card U)
-          ((Nat.card U : ℝ) ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard) :=
-        (Real.logb_self_pow (by linarith) hq.ne' _).symm
-    _ ≤ Real.logb (Nat.card U) K := Real.logb_le_logb_of_le hq (by positivity) hpow
+  real_log [Real.logb, hpow]
 
 /-- Unified asymptotic discretization engine bounding bucket, Efron–Stein concentration,
 `log_q K`, `log_q (|Node c| + 1)`, and additive degree/output constants by `η * n`. -/
@@ -401,25 +373,25 @@ private theorem eventually_signalWidth_err_le {U : Type u} [Finite U] [Nontrivia
     ((eventually_ge_atTop 1).and (eventually_const_le_mul ((r + 1 : ℝ) * (L₀ + 1)) hη)).exists
   have hlogV := isLittleO_log_affine (α := L₀) (β := 2) hL₀ (by norm_num)
   refine ⟨M, hM1, ?_⟩
-  filter_upwards [(hlogK.const_mul_left (3 + a)).eventually_le_mul hη,
-    (hlogV.const_mul_left (4 + 1 / Real.log 2)).eventually_le_mul hη,
-    (isLittleO_sqrt_natCast.const_mul_left
-      ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)))).eventually_le_mul hη,
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul (hlogK.const_mul_left (3 + a)) hη,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (hlogV.const_mul_left (4 + 1 / Real.log 2)) hη,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (isLittleO_sqrt_natCast.const_mul_left
+        ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)))) hη,
     eventually_ge_atTop 1, eventually_const_le_mul C_const hη] with n hnK hnlogV hn_sqrt hn1 hnC
   refine ⟨hn1, hnK, hnC, fun c hs_L₀ => ?_⟩
   have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  have hn1' : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   let V := Nat.card (Compiler.Node c)
-  have hnode_le : (V : ℝ) ≤ L₀ * n + 1 :=
-    le_trans (b := (c.innerSize : ℝ) + 1) (by exact_mod_cast Compiler.card_node_le c) (by linarith)
-  have hnode_mul : (V : ℝ) ≤ (L₀ + 1) * n := by linarith
+  have hnode_le : (V : ℝ) ≤ L₀ * n + 1 := by cast_linarith [Compiler.card_node_le c]
+  have hnode_mul : (V : ℝ) ≤ (L₀ + 1) * n := by cast_linarith
   refine ⟨?_, ?_, ?_⟩
   · rw [div_le_iff₀ (by positivity : (0 : ℝ) < M)]
     nlinarith [mul_le_mul_of_nonneg_left hnode_mul (by positivity : (0 : ℝ) ≤ r + 1),
       mul_le_mul_of_nonneg_right hM_lb hn0]
   · have hMRV : (M * R * V : ℝ) ≤ (((M * R : ℕ) : ℝ) * (L₀ + 1)) * n := by
-      push_cast
-      nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) M) (Nat.cast_nonneg (α := ℝ) R)]
+      cast_nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) M) (Nat.cast_nonneg (α := ℝ) R)]
     calc (r + 1 : ℝ) * √((M * R * V : ℝ))
         ≤ (r + 1 : ℝ) * √((((M * R : ℕ) : ℝ) * (L₀ + 1)) * n) := by gcongr
       _ = (r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)) * √n := by
@@ -476,7 +448,9 @@ private theorem eventually_not_decides_of_signalWidth_supply {U : Type u}
   have hb0 : 0 < b := one_pos.trans hb
   have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hsupply, hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    hdef.eventually_le_mul (show 0 < δ / (2 * b) by positivity), eventually_ge_atTop 1] with
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hdef
+      (show 0 < δ / (2 * b) by positivity),
+    eventually_ge_atTop 1] with
     n hsup hfree hbig hndef hn1 σ I Acc c hfan hdec hPc
   obtain ⟨_, hunread⟩ :=
     logb_ncard_le_signalWidth I Acc c hr hfan hdec hfree hbig (Finite.equivFin (Compiler.Node c))
@@ -674,7 +648,8 @@ private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
   let K' : ℕ → ℕ := fun n => max (K n) 2
   have hlogK' := isLittleO_logb_max_two hK q
   have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
-    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogK'.const_mul_left 2)).eventually_le_mul
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogK'.const_mul_left 2))
       (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [hbias, hsmall, hsupply] with n hbiasn hsmalln hsup σ I Acc c hfan hPc
   have hK2 : 2 ≤ K' n := le_max_right _ _
@@ -785,21 +760,17 @@ private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Typ
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
   obtain ⟨π, hπ⟩ := Compiler.exists_layout_signalWidth_reuse_le c hfan B hM1
   refine ⟨π, ?_⟩
-  have hn1' : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   have hn0 : (0 : ℝ) ≤ n := by positivity
   have hs_le : (c.innerSize : ℝ) ≤ (k₀ + 2 : ℝ) * n := by
-    have hr : (k₀ + 1 : ℝ) ≤ (2 : ℝ) ^ k₀ := by
-      exact_mod_cast Nat.succ_le_of_lt k₀.lt_two_pow_self
-    have hr0 : (0 : ℝ) ≤ (2 : ℝ) ^ k₀ - k₀ := by linarith
+    have hr0 : (0 : ℝ) ≤ (2 : ℝ) ^ k₀ - k₀ := by
+      cast_linarith [Nat.succ_le_of_lt k₀.lt_two_pow_self]
     linarith [mul_nonneg hr0 (Nat.cast_nonneg (Compiler.multiFanoutSize c)), mul_nonneg hε.le hn0]
   obtain ⟨hM_term, hsqrt_term, hlogV_err⟩ := hcerr c hs_le
   simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
     at hM_term hsqrt_term
   have hB_term : (Nat.card (Compiler.Node c) : ℝ) / (2 * (B + 1)) ≤ η * n := by
-    have hnat : (Nat.card (Compiler.Node c) : ℝ) ≤ c.innerSize + 1 := by
-      exact_mod_cast Compiler.card_node_le c
     rw [div_le_iff₀ (by positivity)]
-    nlinarith [mul_le_mul_of_nonneg_right hB_lb hn0]
+    cast_nlinarith [Compiler.card_node_le c, mul_le_mul_of_nonneg_right hB_lb hn0]
   have hstr := sum_nonUnit_straddle_le_of_tangent k₀ c hfan
   rw [Nat.cast_one] at hstr
   have hs_term :
@@ -916,7 +887,9 @@ theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (h
     (by positivity) hη (hSK.isLittleO_log.logb (Nat.card U))
   have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    hdef.eventually_le_mul (show 0 < δ / (2 * 4) by positivity), herr] with
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hdef
+      (show 0 < δ / (2 * 4) by positivity),
+    herr] with
     n hfree hbig hndef ⟨hn1, hK_err, hconst_err, hcerr⟩ k σ I Acc c hfan hndec
   by_contra! hsize
   classical
@@ -946,14 +919,10 @@ theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (h
       rw [Finset.mul_sum]
       exact Finset.sum_le_sum fun w _ =>
         Compiler.four_mul_one_sub_two_pow_le (Compiler.support c w).ncard
-    have hsupp :
-        (∑ w : Compiler.ActiveSignal c, ((Compiler.support c w).ncard : ℝ)) ≤
-          (r + 1 : ℝ) * c.innerSize + 1 := by
-      exact_mod_cast Compiler.sum_ncard_support_le hfan
     have hs_mul : (r + 1 : ℝ) * c.innerSize ≤ (4 - 4 * δ) * n :=
       (mul_le_mul_of_nonneg_left hsize (by positivity)).trans_eq
         (by dsimp only [L₀, δ]; field_simp)
-    linarith
+    cast_linarith [Compiler.sum_ncard_support_le hfan]
   have hη_nn : 0 ≤ η * n := by positivity
   have hB := supply_base_le (b := 4) (L_K := Real.logb (Nat.card U) (K n)) (by norm_num)
     (hπ.trans_eq (add_assoc _ _ _)) hstr (by linarith) (by simp)

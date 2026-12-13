@@ -14,7 +14,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 # Dispatching a physical input move from the cached direction
 
 The command is the first cell of a restored work word. Its blank, false and true symbols select
-stay, left and right. During a moving command only the physical read-only head moves.
+stay, left and right. During a moving command only the physical read-only head moves. On each
+reachable source transition, the mover takes at most four times the description length plus four
+steps, independently of the source input.
 -/
 
 @[expose] public section
@@ -63,13 +65,13 @@ private theorem run_liftCursor {input : List Bool} (b : Bool)
 private theorem support_move (d : Desc) (x : List ℕ) (j : ℕ) (hj : j ≤ x.length + 1)
     (b : Bool) :
     let m : SignType := if b then 1 else -1
-    ∃ t, TransformsWordsAt directedUnaryCursor.toTM (eCursorInput (d, x))
+    TransformsWordsAt directedUnaryCursor.toTM (eCursorInput (d, x))
       (physicalInputPos d x j) (physicalInputPos d x (moveInput j (inputSymbol x j) m))
-      (fun _ => [b]) (fun _ => [b]) [] t 1 := by
-  let m : SignType := if b then 1 else -1
+      (fun _ => [b]) (fun _ => [b]) [] (unaryCursorTime d x j m) 1 := by
+  intro m
   have hm : m ≠ 0 := by cases b <;> decide
-  obtain ⟨t, ht⟩ := exists_time_unaryCursor_moveInput d x j hj m
-  refine ⟨t, ?_⟩
+  let t := unaryCursorTime d x j m
+  have ht := transformsTapesAt_unaryCursor_moveInput d x j hj m
   rintro input p ws out ⟨rfl, hp, rfl⟩
   let c := wordsCfgAt (k := 0) (eCursorInput (d, x)) p (some (unaryCursor m).toTM.q₀) Fin.elim0 out
   obtain ⟨p', ws', e, hr, ⟨hpos, _, he⟩, _⟩ := ht _ p Fin.elim0 out ⟨rfl, hp⟩
@@ -90,16 +92,16 @@ private theorem support_move (d : Desc) (x : List ℕ) (j : ℕ) (hj : j ≤ x.l
 /-- The same native table executes all three commands on a description-first input. It leaves
 the direction word at its original head, emits nothing, and visits one work cell independent of
 the number of physical input cells traversed. -/
-theorem exists_time_directedUnaryCursor (d : Desc) (x : List ℕ) (j : ℕ)
+theorem transformsWordsAt_directedUnaryCursor (d : Desc) (x : List ℕ) (j : ℕ)
     (hj : j ≤ x.length + 1) (m : SignType) :
-    ∃ t, TransformsWordsAt directedUnaryCursor.toTM (eCursorInput (d, x))
+    TransformsWordsAt directedUnaryCursor.toTM (eCursorInput (d, x))
       (physicalInputPos d x j) (physicalInputPos d x (moveInput j (inputSymbol x j) m))
-      (fun _ => encSign m) (fun _ => encSign m) [] t 1 := by
+      (fun _ => encSign m) (fun _ => encSign m) []
+      (if m = 0 then 1 else unaryCursorTime d x j m) 1 := by
   cases m with
   | neg => exact support_move d x j hj false
   | pos => exact support_move d x j hj true
   | zero =>
-    refine ⟨1, ?_⟩
     rintro input p ws out ⟨rfl, hp, rfl⟩
     let word : Fin 1 → List Bool := fun _ => []
     let c := wordsCfgAt (eCursorInput (d, x)) p (some directedUnaryCursor.toTM.q₀) word out
@@ -114,10 +116,49 @@ theorem exists_time_directedUnaryCursor (d : Desc) (x : List ℕ) (j : ℕ)
     · simpa [moveInput] using hp
     · apply space_le_of_workTapePos_const
       intro v hv
+      change v ≤ 1 at hv
       obtain rfl | rfl : v = 0 ∨ v = 1 := by omega
       · rfl
       · change (directedUnaryCursor.toTM.runFrom c 1).workTapePos = _
         rw [runFrom_one, hs]
         rfl
+
+/-- The runtime command reaches its target separator while preserving its direction word. -/
+theorem exists_time_directedUnaryCursor (d : Desc) (x : List ℕ) (j : ℕ)
+    (hj : j ≤ x.length + 1) (m : SignType) :
+    ∃ t, TransformsWordsAt directedUnaryCursor.toTM (eCursorInput (d, x))
+      (physicalInputPos d x j) (physicalInputPos d x (moveInput j (inputSymbol x j) m))
+      (fun _ => encSign m) (fun _ => encSign m) [] t 1 :=
+  ⟨_, transformsWordsAt_directedUnaryCursor d x j hj m⟩
+
+/-- On every reachable source transition, the physical input mover runs in at most
+`4 * (descLen d + 1)` steps and visits one work cell, for arbitrary input words. -/
+theorem transformsWordsAt_directedUnaryCursor_run (d : Desc) (x : List ℕ) (j : ℕ) :
+    let p := (run d x j).inputPos
+    let m := motion d x (run d x j)
+    TransformsWordsAt directedUnaryCursor.toTM (eCursorInput (d, x)) (physicalInputPos d x p)
+      (physicalInputPos d x (run d x (j + 1)).inputPos) (fun _ => encSign m)
+      (fun _ => encSign m) [] (4 * (descLen d + 1)) 1 := by
+  intro p m
+  have hnext : moveInput p (inputSymbol x p) m = (run d x (j + 1)).inputPos := by
+    rw [run_succ]; exact moveInput_markerMove d x _
+  have ht := transformsWordsAt_directedUnaryCursor d x p (inv_iterate d x j).1.inputPos m
+  rw [hnext] at ht
+  apply ht.mono _ le_rfl
+  by_cases h₀ : m = 0
+  · simp [h₀]; omega
+  by_cases hr : m = 1
+  · have hs : (inputSymbol x p).getD 0 ≤ descLen d := by
+      cases ha : inputSymbol x p with
+      | none => simp
+      | some v =>
+        have hlt : p < (run d x (j + 1)).inputPos := by
+          rw [← hnext, hr]; simp [moveInput, ha]
+        simpa [ha] using inputSymbol_le_of_lt_run_inputPos d x (j + 1) hlt
+    simp [unaryCursorTime, hr]; omega
+  · by_cases hp : p = 0
+    · simp [h₀, unaryCursorTime, hr, hp]
+    · have := inputSymbol_le_of_lt_run_inputPos d x j (p := p - 1) (show p - 1 < p by omega)
+      simp [h₀, unaryCursorTime, hr, hp]; omega
 
 end Turing.MultiTapeTM.Universal.InputCursor

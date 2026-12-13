@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
+public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.SetTheory.Cardinal.Finite
 import Mathlib.Algebra.BigOperators.Fin
@@ -118,6 +119,55 @@ end Expansion
 /-! ### Parity is not first-order definable -/
 
 open Classical in
+/-- Substituting input wires for the unary relation `P` and constants for the other relations `N`
+into a formula `G` over atomic facts deciding even cardinality of `P`, then negating, gives a
+formula computing `parity n`. -/
+theorem exists_formula_computes_parity_of_atoms {N' d s : ℕ} (e : Atom L n ≃ Fin N')
+    (P : L.Relations 1) (N : L.Structure (Fin n)) (G : Circuits.Formula Unbounded.signature N')
+    (hd : G.depth ≤ d) (hs : G.size ≤ s * (n + 2) ^ s) (hl : G.leafSize ≤ (n + 2) ^ s)
+    (h : ∀ S : Finset (Fin n),
+      G.eval Unbounded.interpretation
+        (atomsOf (L := L) (M := Expansion P N S) (Equiv.refl _) ∘ e.symm) = true ↔ Even #S) :
+    ∃ F : Circuits.Formula Unbounded.signature n,
+      F.Computes Unbounded.interpretation (parity n) ∧ F.depth ≤ d + 2 ∧
+        F.size ≤ (s + 2) * (n + 2) ^ s := by
+  let sub : Fin N' → Circuits.Formula Unbounded.signature n := fun j =>
+    let ⟨⟨l, R⟩, t⟩ := e.symm j
+    if (⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩ then .gate (.and _) fun i => .input (t i)
+    else constUnbounded (decide (N.RelMap R t))
+  have hsubd : ∀ j, (sub j).depth ≤ 1 := fun j => by
+    dsimp only [sub]; rcases e.symm j with ⟨⟨l, R⟩, t⟩; circuit_bound [constUnbounded]
+  have hsubs : ∀ j, (sub j).size ≤ 1 := fun j => by
+    dsimp only [sub]; rcases e.symm j with ⟨⟨l, R⟩, t⟩; circuit_bound [constUnbounded]
+  have : 1 ≤ (n + 2) ^ s := Nat.one_le_pow _ _ (by omega)
+  refine ⟨.gate .not ![G.bind sub], fun y => ?_, by circuit_bound, by circuit_bound⟩
+  set S : Finset (Fin n) := {i | y i = true}
+  have hatoms : (fun j => (sub j).eval Unbounded.interpretation y) =
+      atomsOf (L := L) (M := Expansion P N S) (Equiv.refl _) ∘ e.symm := by
+    funext j
+    simp only [sub, Function.comp_apply, atomsOf]
+    obtain ⟨⟨l, R⟩, t⟩ := e.symm j
+    dsimp only
+    by_cases hR : (⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩
+    · rcases hR with ⟨rfl, rfl⟩
+      rw [ite_eq_left rfl, Bool.eq_iff_iff]
+      simp only [Circuits.Formula.eval_gate, Circuits.Formula.eval_input,
+        Unbounded.interpretation_and, decide_eq_true_iff, Fin.forall_fin_one,
+        Expansion.relMap_self]
+      exact (by simp [S] : t 0 ∈ S ↔ y (t 0) = true).symm
+    · rw [ite_eq_right hR, Bool.eq_iff_iff]
+      simp only [eval_constUnbounded, decide_eq_true_iff]
+      exact (Expansion.relMap_of_ne hR _).symm
+  have hreal : (G.bind sub).eval Unbounded.interpretation y = true ↔ Even #S := by
+    rw [Circuits.Formula.eval_bind, hatoms]
+    exact h S
+  simp only [Circuits.Formula.eval_gate, Unbounded.interpretation_not, Matrix.cons_val_zero]
+  change _ = decide (#S % 2 = 1)
+  refine Bool.eq_iff_iff.2 ?_
+  simp only [Bool.not_eq_true', ← Bool.not_eq_true, hreal, Nat.even_iff, decide_eq_true_iff]
+  omega
+
+open Classical in
 /-- A sentence defining even cardinality of `P` over the numerical relations `N` on `Fin n` gives a
 formula on `n` inputs computing parity, of depth at most `foDepth φ + 2` and polynomial size: the
 translation of the sentence, reading the facts `P(a)` from the input bits and the other facts from
@@ -130,50 +180,10 @@ private theorem exists_formula_computes_parity [Finite (Σ l, L.Relations l)] (P
         F.size ≤ (foSize φ + 2) * (n + 2) ^ foSize φ := by
   have := Fintype.ofFinite (Σ l, L.Relations l)
   let e : Atom L n ≃ Fin (Fintype.card (Atom L n)) := Fintype.equivFin _
-  let G := toUnbounded e φ Fin.elim0
-  -- the facts `P(a)` are read from the input bits, the other facts from `N`
-  let sub : Fin (Fintype.card (Atom L n)) → Circuits.Formula Unbounded.signature n := fun j =>
-    if (e.symm j).1 = ⟨1, P⟩ then .gate (.and _) fun i => .input ((e.symm j).2 i)
-    else constUnbounded (decide (N.RelMap (e.symm j).1.2 (e.symm j).2))
-  have hsubd : ∀ j, (sub j).depth ≤ 1 := fun j => by circuit_bound [sub, constUnbounded]
-  have hsubs : ∀ j, (sub j).size ≤ 1 := fun j => by circuit_bound [sub, constUnbounded]
-  refine ⟨.gate .not ![G.bind sub], fun y => ?_, ?_, ?_⟩
-  · -- the formula computes parity
-    set S : Finset (Fin n) := {i | y i = true}
-    have hatoms : (fun j => (sub j).eval Unbounded.interpretation y) =
-        atomsOf (L := L) (M := Expansion P N S) (Equiv.refl _) ∘ e.symm := by
-      funext j
-      simp only [sub, Function.comp_apply, atomsOf]
-      obtain ⟨⟨l, R⟩, t⟩ := e.symm j
-      by_cases hR : (⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩
-      · rcases hR with ⟨rfl, rfl⟩
-        rw [ite_eq_left rfl, Bool.eq_iff_iff]
-        simp only [Circuits.Formula.eval_gate, Circuits.Formula.eval_input,
-          Unbounded.interpretation_and, decide_eq_true_iff, Fin.forall_fin_one,
-          Expansion.relMap_self]
-        exact (by simp [S] : t 0 ∈ S ↔ y (t 0) = true).symm
-      · rw [ite_eq_right hR]
-        refine Bool.eq_iff_iff.2 ?_
-        simp only [eval_constUnbounded, decide_eq_true_iff]
-        exact (Expansion.relMap_of_ne hR _).symm
-    have hreal : (G.bind sub).eval Unbounded.interpretation y = true ↔ Even #S := by
-      rw [Circuits.Formula.eval_bind, hatoms]
-      exact (eval_toUnbounded_atomsOf e (M := Expansion P N S) (Equiv.refl _) φ).trans (h S)
-    simp only [Circuits.Formula.eval_gate, Unbounded.interpretation_not, Matrix.cons_val_zero]
-    change _ = decide (#S % 2 = 1)
-    rw [Nat.even_iff] at hreal
-    cases hv : (G.bind sub).eval Unbounded.interpretation y
-    · have : #S % 2 = 1 := by simp only [hv, Bool.false_eq_true, false_iff] at hreal; omega
-      simp [this]
-    · simp [hreal.1 hv]
-  · -- depth
-    have := depth_toUnbounded_le e φ Fin.elim0
-    circuit_bound
-  · -- size
-    have := size_toUnbounded_le e φ Fin.elim0
-    have := leafSize_toUnbounded_le e φ Fin.elim0
-    have : 1 ≤ (n + 2) ^ foSize φ := Nat.one_le_pow _ _ (by omega)
-    circuit_bound
+  exact exists_formula_computes_parity_of_atoms e P N (toUnbounded e φ Fin.elim0)
+    (depth_toUnbounded_le e φ Fin.elim0) (size_toUnbounded_le e φ Fin.elim0)
+    (leafSize_toUnbounded_le e φ Fin.elim0) fun S =>
+      (eval_toUnbounded_atomsOf e (M := Expansion P N S) (Equiv.refl _) φ).trans (h S)
 
 /-- **Parity is not first-order definable, with arbitrary numerical relations**
 [FurstSaxeSipser1984], [Ajtai1983], [Immerman1999]. Let `L` be a relational

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Prod
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Tactic.Ring
 
 /-!
@@ -81,15 +82,13 @@ theorem le_card_gridBorder (m : ℕ) : 4 * (m - 1) ≤ #(gridBorder m) := by
   rcases lt_or_ge m 2 with hm | hm
   · simp [show m - 1 = 0 by omega]
   obtain ⟨k, rfl⟩ : ∃ k, m = k + 2 := ⟨m - 2, by omega⟩
-  have hsplit := card_filter_add_card_filter_not (s := range (k + 2) ×ˢ range (k + 2))
-    fun p : ℕ × ℕ => p.1 = 0 ∨ p.2 = 0 ∨ p.1 + 1 = k + 2 ∨ p.2 + 1 = k + 2
   have hint : #((range (k + 2) ×ˢ range (k + 2)).filter fun p : ℕ × ℕ =>
       ¬(p.1 = 0 ∨ p.2 = 0 ∨ p.1 + 1 = k + 2 ∨ p.2 + 1 = k + 2)) ≤ k * k :=
     (card_le_card (t := Ioo 0 (k + 1) ×ˢ Ioo 0 (k + 1)) fun p hp => by
       simp only [mem_filter, mem_product, mem_range, mem_Ioo] at hp ⊢
       omega).trans_eq (by simp)
-  rw [card_product, card_range, show (k + 2) * (k + 2) = k * k + 4 * k + 4 by ring] at hsplit
-  simp only [gridBorder]
+  rw [gridBorder, card_filter_eq_sub, card_product, card_range,
+    show (k + 2) * (k + 2) = k * k + 4 * k + 4 by ring]
   omega
 
 variable {g : ℕ → ℕ → Bool}

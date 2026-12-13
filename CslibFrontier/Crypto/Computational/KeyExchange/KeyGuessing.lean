@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -28,8 +28,7 @@ which Alice and Bob sample their exponents with `PrimeOrderGroupFamily.sampleExp
 uniform strict PPT in `isPPTOn_dhExecutionProb` and correct in `dhKeyExchangeProb_correct`, within
 statistical distance `1 / 2 ^ n` of uniform on `ZMod q` per party). Its `anonKEGame` is within
 `2 / 2 ^ n` of `cdhGame` (`advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le`), yielding the
-faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` from the exact-uniform step
-`dhKeyExchange_anonKESecure_iff_cdh_ideal`.
+faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` via an internal exact-uniform step.
 
 ## Main definitions
 
@@ -58,12 +57,6 @@ faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` from the exact-uni
 * `Cslib.Crypto.PrimeOrderGroupFamily.dhKeyExchangeProb_anonKESecure_iff_cdh`: the fair-coin
   Diffie–Hellman protocol `dhKeyExchangeProb` satisfies `AnonKESecure` if and only if `CDH` holds
   ([BonehShoup2023], Section 10.4.2, p. 408).
-
-## Ideal-sampling steps
-
-* `Cslib.Crypto.PrimeOrderGroupFamily.dhKeyExchange_anonKESecure_iff_cdh_ideal`: the
-  ideal-sampling protocol `dhKeyExchange` satisfies `AnonKESecure` if and only if `CDH` holds,
-  consumed by `dhKeyExchangeProb_anonKESecure_iff_cdh`.
 
 ## Implementation notes
 
@@ -200,28 +193,20 @@ open scoped PrimeOrderGroupFamily in
 /-- `dhToCDHAdversary` preserves polynomial-time efficiency. -/
 theorem isPPT_dhToCDHAdversary {adversary : KeyGuesser F.DHTranscript F.DHKey}
     (hA : adversary.IsPPT F.encDHTranscript F.encDHKey) :
-    (F.dhToCDHAdversary adversary).IsPPT := by
-  have hprep : ComputableInPolyTime
-      (fun x : F.CDHInput =>
-        (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
-      F.encCDHInput (encProd encUnary F.encDHTranscript) := by
-    fun_prop
-  refine (IsPPTOn.preprocess hA hprep).congr fun x => ?_
-  simp only [dhToCDHAdversary, ProbComp.eval_map]
-  rfl
+    (F.dhToCDHAdversary adversary).IsPPT :=
+  IsPPTOn.preprocess hA (by realize_ppt : ComputableInPolyTime
+    (fun x : F.CDHInput =>
+      (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
+    F.encCDHInput (encProd encUnary F.encDHTranscript))
 
 open scoped PrimeOrderGroupFamily in
 /-- `cdhToDHKeyGuesser` preserves polynomial-time efficiency. -/
 theorem isPPT_cdhToDHKeyGuesser {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
-    (F.cdhToDHKeyGuesser adversary).IsPPT F.encDHTranscript F.encDHKey := by
-  have hprep : ComputableInPolyTime
-      (fun input : ℕ × F.DHTranscript =>
-        (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
-      (encProd encUnary F.encDHTranscript) F.encCDHInput := by
-    fun_prop
-  refine (IsPPTOn.preprocess hA hprep).congr fun input => ?_
-  simp only [cdhToDHKeyGuesser, ProbComp.eval_map]
-  rfl
+    (F.cdhToDHKeyGuesser adversary).IsPPT F.encDHTranscript F.encDHKey :=
+  IsPPTOn.preprocess hA (by realize_ppt : ComputableInPolyTime
+    (fun input : ℕ × F.DHTranscript =>
+      (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
+    (encProd encUnary F.encDHTranscript) F.encCDHInput)
 
 /-- Ideal-sampling step toward [BonehShoup2023], Section 10.4.2, p. 408, not the cited result:
 `dhKeyExchange setup`, whose parties draw their exponents exactly uniformly on `ZMod q` at the
@@ -229,7 +214,7 @@ theorem isPPT_cdhToDHKeyGuesser {adversary : F.CDHAdversary} (hA : adversary.IsP
 key-guessing secure (`AnonKESecure`, Definition 10.1) if and only if `CDH` holds for `setup`.
 Consumed by `dhKeyExchangeProb_anonKESecure_iff_cdh`, which proves the equivalence for the
 fair-coin protocol `dhKeyExchangeProb`. -/
-theorem dhKeyExchange_anonKESecure_iff_cdh_ideal (setup : ℕ → PMF F.Desc) :
+private theorem dhKeyExchange_anonKESecure_iff_cdh_ideal (setup : ℕ → PMF F.Desc) :
     (F.dhKeyExchange setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
   constructor
   · intro h anonA hA
@@ -258,18 +243,18 @@ theorem advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le (setup : ℕ → PMF F
 p. 400, and Attack Game 10.5 and Definition 10.7, Section 10.5, pp. 409–410): the fair-coin
 protocol `dhKeyExchangeProb setup`, whose parties sample their exponents with `sampleExp`
 (`isPPTOn_dhExecutionProb`, `dhKeyExchangeProb_correct`), satisfies `AnonKESecure` against uniform
-strict PPT key guessers if and only if `F.CDH setup` holds. Derived from
-`dhKeyExchange_anonKESecure_iff_cdh_ideal` and `advantage_bind_dhKeyExchangeProb_le` with sampling
-loss at most `2 / 2 ^ n`. -/
+strict PPT key guessers if and only if `F.CDH setup` holds. Derived from the internal
+exact-uniform equivalence and `advantage_bind_dhKeyExchangeProb_le` with sampling loss at most
+`2 / 2 ^ n`. -/
 theorem dhKeyExchangeProb_anonKESecure_iff_cdh (setup : ℕ → PMF F.Desc) :
     (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
   refine Iff.trans ⟨fun h A hA => ?_, fun h A hA => ?_⟩
     (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup)
-  · refine negligible_of_le ((h A hA).add (negligible_const_div_two_pow 2)) fun n => ?_
-    exact Game.succProbability_le_add_of_advantage_le
+  · have _ := h A hA
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
       ((Game.advantage_comm _ _).trans_le (F.advantage_bind_dhKeyExchangeProb_le setup n _))
-  · refine negligible_of_le ((h A hA).add (negligible_const_div_two_pow 2)) fun n => ?_
-    exact Game.succProbability_le_add_of_advantage_le
+  · have _ := h A hA
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
       (F.advantage_bind_dhKeyExchangeProb_le setup n _)
 
 end PrimeOrderGroupFamily

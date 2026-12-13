@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Analysis.Convex.Jensen
 
 /-!
 # Finite Shannon entropy
@@ -52,7 +51,7 @@ Adapted from Probability/Entropy.lean on the cslib `crypto` branch at
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the shared PMF and conditioning APIs.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -61,7 +60,7 @@ variable {α β γ : Type*}
 /-- Information content of an outcome, in bits. For finite entropy sums we assign zero at null
 outcomes, which are never sampled. Identities requiring positive mass explicitly require support
 membership. -/
-noncomputable def surprisal (p : PMF α) (a : α) : ℝ := -Real.logb 2 (p a).toReal
+@[expose] noncomputable def surprisal (p : PMF α) (a : α) : ℝ := -Real.logb 2 (p a).toReal
 
 /-- Information content is nonnegative, including the chosen value at null outcomes. -/
 theorem surprisal_nonneg (p : PMF α) (a : α) : 0 ≤ surprisal p a :=
@@ -78,6 +77,15 @@ theorem surprisal_le_iff_mass_ge (p : PMF α) (a : α) (ha : a ∈ p.support) {b
     surprisal p a ≤ bound ↔ (2 : ℝ) ^ (-bound) ≤ (p a).toReal := by
   rw [surprisal, neg_le, Real.le_logb_iff_rpow_le (by norm_num : (1 : ℝ) < 2)
     (ENNReal.toReal_pos ha (PMF.apply_ne_top _ _))]
+
+/-- A supported outcome with zero surprisal carries probability `1`. -/
+theorem apply_eq_one_of_surprisal_eq_zero (p : PMF α) {a : α}
+    (ha : a ∈ p.support) (h0 : surprisal p a = 0) : p a = 1 := by
+  have hge : (1 : ℝ) ≤ (p a).toReal := by
+    have h := (surprisal_le_iff_mass_ge p a ha (bound := 0)).mp h0.le
+    simpa using h
+  have htoReal : (p a).toReal = 1 := le_antisymm (toReal_apply_le_one p a) hge
+  exact (ENNReal.toReal_eq_one_iff (p a)).mp htoReal
 
 /-- Shannon entropy of a finite distribution, in bits. Zero masses contribute zero. -/
 noncomputable def entropy [Finite α] (p : PMF α) : ℝ :=
@@ -216,7 +224,7 @@ theorem entropy_prod [Finite α] [Finite β] (p : PMF α) (q : PMF β) :
   rw [entropy_bind_pair, ← Finset.sum_mul, sum_toReal, one_mul]
 
 /-- Entropy of the second component given the first, in bits. -/
-noncomputable def conditionalEntropy [Finite α] [Finite β] (joint : PMF (α × β)) : ℝ :=
+@[expose] noncomputable def conditionalEntropy [Finite α] [Finite β] (joint : PMF (α × β)) : ℝ :=
   entropy joint - entropy (joint.map Prod.fst)
 
 /-- Conditioning leaves nonnegative entropy. -/
@@ -302,6 +310,30 @@ theorem conditionalEntropy_eq_sum_surprisal [Fintype α] [Fintype β]
   simp only [entropy_eq_sum_surprisal, Finset.mul_sum, ← mul_assoc,
     ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
 
+/-- When `H(Y | X) = 0`, every supported pair `(a, b)` has the same mass as its first marginal. -/
+theorem conditionalEntropy_eq_zero_apply_eq_fst [Finite α] [Finite β]
+    (joint : PMF (α × β)) (h0 : conditionalEntropy joint = 0)
+    {a : α} {b : β} (hmem : (a, b) ∈ joint.support) :
+    joint (a, b) = (joint.map Prod.fst) a := by
+  let := Fintype.ofFinite α
+  let := Fintype.ofFinite β
+  rw [conditionalEntropy_eq_sum_surprisal] at h0
+  have hterm : (joint (a, b)).toReal * surprisal (conditionalSnd joint a) b = 0 :=
+    (Finset.sum_eq_zero_iff_of_nonneg fun p _ =>
+      mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg _ _)).mp h0 (a, b) (Finset.mem_univ _)
+  have hpos : 0 < (joint (a, b)).toReal := ENNReal.toReal_pos hmem (PMF.apply_ne_top _ _)
+  have hsurp : surprisal (conditionalSnd joint a) b = 0 :=
+    (mul_eq_zero.mp hterm).resolve_left hpos.ne'
+  have ha : a ∈ (joint.map Prod.fst).support :=
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨(a, b), hmem, rfl⟩
+  have hb : b ∈ (conditionalSnd joint a).support :=
+    (mem_support_conditionalSnd_iff joint a ha b).mpr hmem
+  have hcond1 : conditionalSnd joint a b = 1 :=
+    apply_eq_one_of_surprisal_eq_zero (conditionalSnd joint a) hb hsurp
+  have hmul := marginal_mul_conditionalSnd joint a b
+  rw [hcond1, mul_one] at hmul
+  exact hmul.symm
+
 /-- Side information leaves at most the logarithm of the unobserved alphabet's size. -/
 theorem conditionalEntropy_le_log_card [Finite α] [Fintype β] (joint : PMF (α × β)) :
     conditionalEntropy joint ≤ Real.logb 2 (Fintype.card β) := by
@@ -370,6 +402,34 @@ theorem conditionalEntropy_le_add_conditionalEntropy {Ω Obs Mid Tgt : Type*}
       conditionalEntropy (p.map fun ω => (obs ω, mid ω)) +
         conditionalEntropy (p.map fun ω => ((obs ω, mid ω), tgt ω)) := by
   have hle := entropy_map_le (p.map fun ω => ((obs ω, mid ω), tgt ω)) fun x => (x.1.1, x.2)
-  simp only [conditionalEntropy, _root_.PMF.map_comp, Function.comp_def] at hle ⊢; linarith
+  simp only [conditionalEntropy, _root_.PMF.map_comp, Function.comp_def] at hle ⊢
+  linarith
+
+/-- Two deterministic maps with identical fibers induce distributions of equal Shannon entropy. -/
+theorem entropy_map_eq_of_eq_iff {Ω : Type*} [Finite α] [Finite β]
+    (ν : PMF Ω) (f : Ω → α) (g : Ω → β)
+    (h : ∀ ω₁ ω₂, f ω₁ = f ω₂ ↔ g ω₁ = g ω₂) :
+    entropy (ν.map f) = entropy (ν.map g) := by
+  classical
+  let rf : Ω → Set.range f := fun ω => ⟨f ω, ω, rfl⟩
+  let rg : Ω → Set.range g := fun ω => ⟨g ω, ω, rfl⟩
+  let e : Set.range f → Set.range g := fun a => ⟨g a.property.choose, a.property.choose, rfl⟩
+  have he : Function.Injective e := by
+    intro ⟨a₁, ha₁⟩ ⟨a₂, ha₂⟩ heq
+    have hg : g ha₁.choose = g ha₂.choose := congrArg Subtype.val heq
+    have hf : f ha₁.choose = f ha₂.choose := (h _ _).mpr hg
+    exact Subtype.ext (ha₁.choose_spec.symm.trans (hf.trans ha₂.choose_spec))
+  have h1 : ν.map f = (ν.map rf).map Subtype.val := by
+    rw [PMF.map_comp]
+    rfl
+  have h2 : ν.map g = (ν.map rg).map Subtype.val := by
+    rw [PMF.map_comp]
+    rfl
+  have h3 : ν.map rg = (ν.map rf).map e := by
+    rw [PMF.map_comp]
+    refine congrArg (ν.map ·) (funext fun ω => Subtype.ext ?_)
+    exact (h ω _).mp (Exists.choose_spec (⟨ω, rfl⟩ : ∃ ω', f ω' = f ω)).symm
+  rw [h1, h2, entropy_map_of_injective _ Subtype.val_injective,
+    entropy_map_of_injective _ Subtype.val_injective, h3, entropy_map_of_injective _ he]
 
 end Cslib.Probability.PMF

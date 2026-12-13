@@ -8,15 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -371,8 +366,7 @@ theorem RPReducibleWithError.trans_polyTimeReducible {s : α → ℝ}
     RPReducibleWithError encA encC s X Z := by
   obtain ⟨R, hR, hyes, hno⟩ := hXY
   obtain ⟨g, hg, gyes, gno⟩ := hYZ
-  refine ⟨fun a => g <$> R a, hR.map_with (hg.comp (.snd encA encB)),
-    fun a ha c hc => ?_, fun a ha => ?_⟩
+  refine ⟨fun a => g <$> R a, by realize_ppt, fun a ha c hc => ?_, fun a ha => ?_⟩
   · supp_cases hc with ⟨b, hb, rfl⟩
     exact gyes (hyes a ha b hb)
   · simp only [ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
@@ -399,9 +393,8 @@ private def and2 (M : α → ProbComp Bool) (a : α) : ProbComp Bool :=
   M a >>= fun b₁ => (fun b₂ => b₁ && b₂) <$> M a
 
 private theorem isPPTOn_and2 {M : α → ProbComp Bool} (hM : IsPPTOn encA encBool M) :
-    IsPPTOn encA encBool (and2 M) :=
-  hM.bind_with ((hM.preprocess (.fst encA encBool)).map_with
-    (f := fun p b₂ => p.2 && b₂) (by fun_prop))
+    IsPPTOn encA encBool (and2 M) := by
+  realize_ppt [and2]
 
 private theorem probability_and2 (M : α → ProbComp Bool) (a : α) :
     Pr[and2 M a] = Pr[M a] * Pr[M a] := by

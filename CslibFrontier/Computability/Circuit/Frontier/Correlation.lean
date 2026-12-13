@@ -247,15 +247,11 @@ theorem half_le_cutRank_hardMatrix (n : ℕ) {U : Set (Fin n)} (hU : U.ncard = n
 
 /-- The deficiency `2 (2 ⌊√⌊n/2⌋⌋ + 1) + 1` of the chosen family is sublinear. -/
 theorem isLittleO_hardDeficiency :
-    (fun n : ℕ => ((2 * (2 * Nat.sqrt (n / 2) + 1) + 1 : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) :=
-  ((isLittleO_sqrt_natCast.const_mul_left 4).add
-    (isLittleO_const_id_atTop 3).natCast_atTop).of_eventually_le
-    (Eventually.of_forall fun _ => Nat.cast_nonneg _)
-    (Eventually.of_forall fun n => by
-      have hsqrt : (Nat.sqrt (n / 2) : ℝ) ≤ √n :=
-        Real.nat_sqrt_le_real_sqrt.trans
-          (Real.sqrt_le_sqrt (by exact_mod_cast Nat.div_le_self n 2))
-      push_cast; linarith)
+    (fun n : ℕ => ((2 * (2 * Nat.sqrt (n / 2) + 1) + 1 : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) := by
+  have hs := isLittleO_nat_sqrt_of_eventually_le
+    (Eventually.of_forall fun n ↦ Nat.div_le_self n 2)
+  exact ((hs.const_mul_left 4).add (isLittleO_const_id_atTop 3).natCast_atTop).congr_left
+    fun n ↦ by push_cast; ring
 
 /-- The bisection hypothesis for the chosen family, in the form used by the asymptotic bounds. -/
 theorem half_le_cutRank_hardMatrix_add (n : ℕ) (U : Set (Fin n)) (hU : U.ncard = n / 2) :

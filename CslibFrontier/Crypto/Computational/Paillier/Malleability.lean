@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Paillier encryption is not CCA secure
@@ -76,15 +74,14 @@ returns `decrypt sk ct`. -/
 @[expose] def incrementCiphertext (pk ct : List Bool) : List Bool :=
   addCiphertexts pk ct (encNat (1 + ofBits pk))
 
+attribute [local fun_prop] ComputableInPolyTime.bitsToNat
+
 /-- `incrementCiphertext` is computable in polynomial time. -/
 theorem computableInPolyTime_incrementCiphertext :
     ComputableInPolyTime (fun ⟨pk, ct⟩ => incrementCiphertext pk ct) (encProd encBits encBits)
       encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBits)
-  have hN := ComputableInPolyTime.bitsToNat.comp hp.fst'
-  have hinc := (ComputableInPolyTime.binary_add' (.const 1) hN).encoding_comp
-  simpa only [incrementCiphertext, Function.comp_def] using
-    computableInPolyTime_addCiphertexts.comp (hp.fst'.prod (hp.snd'.prod hinc))
+  have _ := computableInPolyTime_addCiphertexts
+  realize_ppt [incrementCiphertext]
 
 /-- **Incrementing adds one to the plaintext**: for a valid description `d`, every ciphertext in
 the support of `encrypt n (encNat N) m` increments to a ciphertext that decrypts to
@@ -111,15 +108,14 @@ oracle on `incrementCiphertext pk ct`, and output whether the reply is `some (2 
 happens exactly when the challenge encrypts `1`. -/
 def incrementAdversary : CCA2AdversaryOf ℕ :=
   maulAdversary (fun _ _ => 0) (fun _ _ => 1) (fun _ pk ct => incrementCiphertext pk ct)
-    (fun _ pk => encOption encBits (some (encNat (2 % ofBits pk))))
+    (fun _ pk => encSilentOption encBits (some (encNat (2 % ofBits pk))))
 
 /-- The target reply `some (2 mod N)` of `incrementAdversary` is polynomial-time. -/
 private theorem computableInPolyTime_incrementTarget :
-    ComputableInPolyTime (fun ⟨_, pk⟩ => encOption encBits (some (encNat (2 % ofBits pk))))
+    ComputableInPolyTime (fun ⟨_, pk⟩ => encSilentOption encBits (some (encNat (2 % ofBits pk))))
       (encProd encUnary encBits) encBits := by
-  have hN := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd encUnary encBits)
-  have h2 := (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 2) hN).encoding_comp
-  fun_prop
+  simp only [encSilentOption_some, encBits_apply]
+  realize_ppt
 
 /-- `incrementAdversary` is strict oracle PPT. -/
 theorem isPPT_incrementAdversary : incrementAdversary.IsPPT encNat :=
@@ -142,8 +138,8 @@ private theorem increment_conditions {gen : ℕ → ProbComp Desc} {n : ℕ} (bi
     {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 (if bit then 1 else 0))).support) :
     decryptOpt n keys.2 (incrementCiphertext keys.1 ct) ≠ decryptOpt n keys.2 ct ∧
-      (encOption encBits (decryptOpt n keys.2 (incrementCiphertext keys.1 ct)) =
-        encOption encBits (some (encNat (2 % ofBits keys.1))) ↔ bit = true) := by
+      (encSilentOption encBits (decryptOpt n keys.2 (incrementCiphertext keys.1 ct)) =
+        encSilentOption encBits (some (encNat (2 % ofBits keys.1))) ↔ bit = true) := by
   obtain ⟨d, rfl⟩ := exists_of_mem_support_keyGen hkeys
   dsimp only at hct ⊢
   have hN := d.one_lt_modulus
@@ -180,7 +176,7 @@ theorem not_indcca2On_paillier (gen : ℕ → ProbComp Desc) :
     ¬ INDCCA2On validMessages encNat encBits (keyGen gen) encrypt decryptOpt :=
   not_indcca2On_of_maulAdversary (msg₀ := fun _ _ => 0) (msg₁ := fun _ _ => 1)
     (maul := fun _ pk ct => incrementCiphertext pk ct)
-    (target := fun _ pk => encOption encBits (some (encNat (2 % ofBits pk))))
+    (target := fun _ pk => encSilentOption encBits (some (encNat (2 % ofBits pk))))
     (.const 0) (.const 1) (computableInPolyTime_incrementCiphertext.comp (by fun_prop))
     computableInPolyTime_incrementTarget (fun _ _ hkeys => validMessages_keyGen hkeys)
     fun _ bit _ hkeys _ hct =>

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Foundations.Data.Nat.WeightedIndex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Space for scanning a row of integer weights
@@ -47,14 +47,9 @@ private def consume (p : RowCursor × ℕ) : Option RowCursor :=
   else some ⟨p.1.width, p.1.column + 1, p.1.remaining - p.2⟩
 
 private theorem consume_inSpace :
-    ComputableInSpace consume (encProd encRowCursor encNat) (encOption encRowCursor)
+    ComputableInSpace consume (encProd encRowCursor encNat) (encSilentOption encRowCursor)
       (fun p => (encProd encRowCursor encNat p).length) := by
-  have hc := fst encRowCursor encNat
-  have hw := snd encRowCursor encNat
-  have hr := encRowCursor_remaining_budget hc
-  exact budget_ite (budget_natLt hr hw) (budget_const none)
-    (budget_optionSome (encRowCursor_mk_budget (encRowCursor_width_budget hc)
-      (budget_natSucc (encRowCursor_column_budget hc)) (budget_natSub hr hw)))
+  space [consume]
 
 /-- Selecting a column from binary weights computed on demand fits the common workspace
 of the row width, the label, and the column-weight reader. The reader receives a binary column
@@ -79,7 +74,7 @@ theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
     hw.comp_logSpace_context (f := fun q : RowCursor × α => (q.1.column, q.2))
     (by fun_prop) (.of_le fun q => by
       simp only [encRowCursor_apply, encRowCursorFields, length_encProd]; omega) hlog
-  have hstep : ComputableInSpace step (encProd encRowCursor enc) (encOption encRowCursor) T :=
+  have hstep : ComputableInSpace step (encProd encRowCursor enc) (encSilentOption encRowCursor) T :=
     budget_ite (budget_natLt (encRowCursor_column_budget hreg) (encRowCursor_width_budget hreg))
       (budget_comp_linear consume_inSpace (budget_prod hreg hweight)) (budget_const none)
   let before (a : α) (j : ℕ) := ∑ i ∈ range j, weight (i, a)

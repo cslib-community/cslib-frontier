@@ -346,7 +346,7 @@ theorem retainedMachine_halted_inSpace (ctx : Context) :
 
 /-- Decode the optional membership reply without changing the passing negative value. -/
 theorem retainedReply_inSpace :
-    ComputableInSpace retainedReply E (encOption encBool) (fun s => (E s).length) := by
+    ComputableInSpace retainedReply E (encSilentOption encBool) (fun s => (E s).length) := by
   have := reply_inSpace (Runtime.encState encK encCallee)
   space [retainedReply]
 
