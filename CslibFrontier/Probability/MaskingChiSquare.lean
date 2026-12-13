@@ -9,21 +9,22 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
-public import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 public import CslibFrontier.Probability.ShiftMixture
 public import Mathlib.MeasureTheory.Integral.Prod
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
+import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
 # Two-share masking over a finite group: a Rényi order-2 bound
 
 Over a finite additive group `G` (a bit: `ZMod 2`; a byte: `Fin 8 → ZMod 2`), a secret `x` is
-split into the shares `(r, x - r)` with a mask `r` that is uniform and drawn afresh for every trace.
+split into the shares `(r, x - r)` (reconstructing `(x - r) + r = x`) with a mask `r` that is
+uniform and drawn afresh for every trace.
 Share 1 with value `b` leaks with density `f b`, share 2 with density `g b`, independently given
 the shares, so a trace has the density `p_x = |G|⁻¹ ∑ r, f r ⊗ g (x - r)`
 (`Cslib.Probability.maskDensity`). This file bounds the Rényi divergence of order 2 between the
@@ -35,9 +36,10 @@ the guessing bounds built on it consume, through the order-2 conversion
 **No field-size factor.** Since `r ↦ x - r` is a bijection, the mean density `f̄` drops out of
 `p_x - p_{x'} = |G|⁻¹ ∑ r, (f r - f̄)(g (x - r) - g (x' - r))`, and the Cauchy–Schwarz inequality
 over the mask gives `(p_x - p_{x'})² ≤ 4 V_f V_g` with the share variances
-`V_f = |G|⁻¹ ∑ r, (f r - f̄)²` (`Cslib.Probability.sq_maskDensity_sub_le`). By Parseval's identity
-`V_f` is the sum of the squared nonconstant Walsh–Fourier coefficients of `r ↦ f r`, so this is the
-Fourier bound written without characters; `|G|` never appears. Given a positive lower bound
+`V_f = |G|⁻¹ ∑ r, (f r - f̄)²` (`Cslib.Probability.sq_maskDensity_sub_le`). Over `(ZMod 2)^n`
+(and finite abelian groups via character theory), Parseval's identity identifies `V_f` with the sum
+of the squared nonconstant Walsh–Fourier coefficients of `r ↦ f r`, so this is the Fourier bound
+written without characters or commutativity; `|G|` never appears. Given a positive lower bound
 `F ⊗ H ≤ p_{x'}`, the second moment of the density of `x` with respect to that of `x'` is then at
 most `1 + 4 (∫ V_f / F)(∫ V_g / H)` (`Cslib.Probability.integral_sq_div_maskDensity_le`).
 
@@ -98,22 +100,23 @@ section Abstract
 variable {X Y : Type*}
 
 /-- **The leakage density of a masked secret.** Over a finite additive group `G`, the secret `x`
-is split into the shares `(r, x - r)` with `r` uniform. Share 1 with value `b` leaks with density
-`f b`, share 2 with value `b` with density `g b`, independently, so the leakage pair `(y, z)` has
-density `|G|⁻¹ ∑ r, f r y · g (x - r) z`. -/
+is split into the shares `(r, x - r)` (reconstructing `(x - r) + r = x`) with `r` uniform. Share 1
+with value `b` leaks with density `f b`, share 2 with value `b` with density `g b`, independently,
+so the leakage pair `(y, z)` has density `|G|⁻¹ ∑ r, f r y · g (x - r) z`. -/
 @[expose] noncomputable def maskDensity (f : G → X → ℝ) (g : G → Y → ℝ) (x : G) (z : X × Y) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, f r z.1 * g (x - r) z.2
 
 omit [AddGroup G] in
 /-- **The share variance** `|G|⁻¹ ∑ r, (f r y - f̄ y)²` of the leakage densities over a uniform
-share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. By Parseval's identity it is the sum of the
-squares of the nonconstant Walsh–Fourier coefficients of `r ↦ f r y`. -/
-@[expose] noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
+share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. Over `(ZMod 2)^n` (and finite abelian groups),
+Parseval's identity identifies this with the sum of the squares of the nonconstant Walsh–Fourier
+coefficients of `r ↦ f r y`. -/
+@[expose] noncomputable def shareVariance [Nonempty G] (f : G → X → ℝ) (y : X) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, (f r y - (Fintype.card G : ℝ)⁻¹ * ∑ s, f s y) ^ 2
 
 omit [AddGroup G] in
 /-- The share variance is nonnegative. -/
-theorem shareVariance_nonneg (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
+theorem shareVariance_nonneg [Nonempty G] (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
   mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
 
 /-- **The difference of two masked densities** is bounded by the share variances:
@@ -170,6 +173,7 @@ theorem integral_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, I
   exact inv_mul_cancel₀ (by simp)
 
 omit [MeasurableSpace X] [MeasurableSpace Y] in
+/-- The masked density is nonnegative when the share densities are. -/
 theorem maskDensity_nonneg (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 ≤ g r) (x : G) :
     0 ≤ maskDensity f g x := fun z =>
   mul_nonneg (by positivity) (Finset.sum_nonneg fun r _ => mul_nonneg (hf0 r _) (hg0 _ _))
@@ -584,12 +588,13 @@ private theorem lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ ℓ₂ : G → Fi
   nlinarith [mul_le_mul hb₁ hb₂ h0₂ (h0₁.trans hb₁)]
 
 /-- **Masked Gaussian traces are pairwise close (Rényi order 2).** Over a finite additive group
-`G`, the secret `x` is split into the shares `(r, x - r)` with a fresh uniform mask `r` (law `μ`)
-in every trace. In trace `j` of `N`, sample `k` is `ℓ₁ j r k + ℓ₂ j (x - r) k` plus Gaussian noise
-of variance `v ≥ σsq > 0`, independent across samples and traces. If every leakage vector of share
-`i` is within `Aᵢ` (in Euclidean norm) of its mean over a uniform share, then for every `0 < δ`
-the record laws of all secrets are `(N c + log (1 / δ), δ)`-pairwise close, with
-`c = 4 β₁ β₂` and `βᵢ = exp (Aᵢ² / σsq) (exp (2 Aᵢ² / σsq) - 1)`. For small `Aᵢ² / σsq`,
+`G`, the secret `x` is split into the shares `(r, x - r)` (reconstructing `(x - r) + r = x`) with a
+fresh uniform mask `r` (law `μ`) in every trace. In trace `j` of `N`, sample `k` is
+`ℓ₁ j r k + ℓ₂ j (x - r) k` plus Gaussian noise of variance `v ≥ σsq > 0`, independent across
+samples and traces. If every leakage vector of share `i` is within `Aᵢ` (in Euclidean norm) of its
+mean over a uniform share, then for every `0 < δ` the record laws of all secrets are
+`(N c + log (1 / δ), δ)`-pairwise close, with `c = 4 β₁ β₂` and
+`βᵢ = exp (Aᵢ² / σsq) (exp (2 Aᵢ² / σsq) - 1)`. For small `Aᵢ² / σsq`,
 `c ≈ 16 A₁² A₂² / σsq²`; a bit with leakages `ℓ 0`, `ℓ 1` at distance `a` has `A = a / 2`, so
 `c ≈ a₁² a₂² / σsq²`, where the unmasked trace of `pairwiseClose_pi_gaussianReal` costs `a² / σsq`.
 No factor depends on the size of `G`. -/
@@ -665,13 +670,10 @@ private noncomputable def bitMaskLaw : Measure (ZMod 2) :=
 private instance : IsProbabilityMeasure bitMaskLaw :=
   ⟨by simp [bitMaskLaw, ← two_mul, ENNReal.mul_inv_cancel]⟩
 
-private theorem zmod_two_cases (r : ZMod 2) : r = 0 ∨ r = 1 := by
-  revert r; decide
-
 private theorem bitMaskLaw_real (r : ZMod 2) :
     bitMaskLaw.real {r} = (Fintype.card (ZMod 2) : ℝ)⁻¹ := by
   have h01 : (0 : ZMod 2) ≠ 1 := by decide
-  rcases zmod_two_cases r with rfl | rfl <;>
+  rcases ZMod.eq_zero_or_one r with rfl | rfl <;>
     simp [bitMaskLaw, measureReal_def, Set.indicator, h01, h01.symm]
 
 /-- The leakage of a share in a one-sample trace: its value. -/
@@ -683,11 +685,12 @@ private theorem bitLeak_dev {N : ℕ} (j : Fin N) (r : ZMod 2) :
       (1 / 2) ^ 2 := by
   rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
   have h10 : (1 : ZMod 2) ≠ 0 := by decide
-  rcases zmod_two_cases r with rfl | rfl <;> norm_num [bitLeak, h10]
+  rcases ZMod.eq_zero_or_one r with rfl | rfl <;> norm_num [bitLeak, h10]
 
-/-- Both shares of a bit leak their values into one sample with noise of variance `100`: the
-hypotheses are satisfiable, with `A = 1/2` for each share (cost per trace below `1/9000`, against
-`1/100` unmasked). -/
+/-- Both shares of a bit leak their values into one sample with noise of variance `100`: this
+witnesses satisfiability of the hypotheses of `pairwiseClose_pi_gaussianMixture_mask` with `A = 1/2`
+for each share (informally, the resulting per-trace cost is below `1/9000`, against `1/100`
+unmasked; only the instantiation is checked in Lean here). -/
 private example {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {δ : ℝ} (hδ : 0 < δ) :
     Cslib.Privacy.PairwiseClose (fun x : ZMod 2 => Measure.pi fun j : Fin N =>
         gaussianMixture bitMaskLaw (fun r => bitLeak j r + bitLeak j (x - r)) v)
