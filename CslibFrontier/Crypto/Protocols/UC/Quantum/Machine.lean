@@ -569,6 +569,36 @@ theorem run_of_init_map (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empt
 
 end QMachine
 
+namespace QMachine
+
+open Cslib.Quantum
+
+variable {O O' WZ Ref ι α β : Type} [Wires O] [Wires O'] [Wires WZ] [Fintype Ref]
+  [DecidableEq Ref] {LE E : ι → Type}
+  (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+
+/-- Running a program that maps its output gives the image of its output distribution. -/
+theorem run_map (f : α → β) (Z : ProbOracleComp (QPorts WZ LE E) α)
+    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    M.run (f <$> Z) ρ = (M.run Z ρ).map f := by
+  rw [run_eq_bind, run_eq_bind, PMF.map_bind]
+  refine congrArg M.init.eval.bind (funext fun s => ?_)
+  simp only [Machine.runFrom_map, Functor.map_map, ProbOracleComp.runWith_map, PMF.map_comp]
+  rfl
+
+/-- Boolean observations determine the full output law at the same initial state. -/
+theorem run_eq_of_bool (N : QMachine O' (fun _ : Empty => Empty) OracleSpec.empty LE E)
+    (ρ : DeviceState (Wires.card WZ) Ref Unit)
+    (h : ∀ B : ProbOracleComp (QPorts WZ LE E) Bool, M.run B ρ = N.run B ρ)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) : M.run Z ρ = N.run Z ρ := by
+  classical
+  ext b
+  have hb := h ((fun z => decide (z = b)) <$> Z)
+  rw [run_map, run_map] at hb
+  simpa [PMF.map_apply] using congrArg (fun p : PMF Bool => p true) hb
+
+end QMachine
+
 /-! ### Moving the wires of the closed register
 
 A state of a register `V` is a state of any register `V'` in bijection with it, the wire at
@@ -998,20 +1028,6 @@ private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V
     OracleComp.IsQueryBounded (wireMap (L := L) (Q := Q) f q) 1 := by
   rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _
 
-/-- A substitution whose handlers make at most one call each keeps a program's call budget, private
-samples included (`OracleComp.IsQueryBounded`, the count of `Machine.IsBounded`): a private sample
-stays one call. -/
-theorem isQueryBounded_simulate_withSamples {ι ι' β : Type} {spec : ι → Type}
-    {spec' : ι' → Type} {h : (q : ι) → ProbOracleComp spec' (spec q)}
-    (hh : ∀ q, OracleComp.IsQueryBounded (h q) 1) {p : ProbOracleComp spec β} {m : ℕ}
-    (hp : OracleComp.IsQueryBounded p m) :
-    OracleComp.IsQueryBounded (ProbOracleComp.simulate h p) m := by
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
-  rcases q with k | q
-  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query (spec := unifSpec) k)
-  · exact hh q
-
 /-- A classical program, its calls made by `liftC`, makes as many calls as the program, private
 samples included. -/
 theorem isQueryBounded_simulate_liftC_iff {ι V β : Type} {L Q : ι → Type} [∀ i, IsEmpty (L i)]
@@ -1059,7 +1075,8 @@ theorem IsBounded.host {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [host_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
       (Nat.le_succ t)
 
 /-- A program with at most `m` calls, run against a hosted machine with budget `t`, makes at most
@@ -1087,7 +1104,8 @@ theorem IsBounded.below {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded 
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [below_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
       (Nat.le_succ t)
 
 /-- **The budget of a composition**, as `Machine.IsBounded.comp`: a machine with at most `u` calls
