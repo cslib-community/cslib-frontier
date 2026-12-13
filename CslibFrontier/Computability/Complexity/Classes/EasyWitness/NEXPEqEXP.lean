@@ -246,12 +246,12 @@ theorem NEXP_eq_EXP_of_NEXP_subset_PPoly
   exact setOf_mem_EXP_of_computableInPolyTime_pad hΨp hLp
 
 /-- **`NEXP ⊆ P/poly` implies `NEXP = MA`** [ImpagliazzoKabanetsWigderson2002]: if every language
-of bit strings in `NEXP` has polynomial-size circuits, then the languages of bit strings in `NEXP`
-are those in `MA`, since `NEXP = EXP` and `EXP ⊆ P/poly` gives `EXP = MA`. -/
+of bit strings in `NEXP` has polynomial-size circuits, then `NEXP` and `MA` agree on every
+instance encoding, since `NEXP = EXP` and `EXP ⊆ P/poly` gives `EXP = MA`. -/
 theorem NEXP_eq_MA_of_NEXP_subset_PPoly
-    (hN : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly) :
-    NEXP encBits = MA encBits := by
-  rw [NEXP_eq_EXP_of_NEXP_subset_PPoly hN encBits]
-  exact EXP_eq_MA_of_EXP_subset_PPoly fun L hL => hN L (EXP_subset_NEXP hL)
+    (hN : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly)
+    {α : Type} (enc : α ↪ List Bool) : NEXP enc = MA enc := by
+  rw [NEXP_eq_EXP_of_NEXP_subset_PPoly hN enc]
+  exact EXP_eq_MA_of_EXP_subset_PPoly (fun L hL => hN L (EXP_subset_NEXP hL)) enc
 
 end Cslib.Complexity

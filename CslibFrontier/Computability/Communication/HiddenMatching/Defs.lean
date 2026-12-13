@@ -62,8 +62,10 @@ complexity:
   every one-way `Communication.Protocol` compiles to a `OneWayProtocol` of bit cost at most
   its depth.
 * `Cslib.Communication.PublicCoin.toOneWay_solves`,
+  `Cslib.Communication.PublicCoin.toOneWay_cost`,
   `Cslib.Communication.PublicCoin.toOneWay_cost_le`: every one-way `Communication.PublicCoin`
-  protocol induces a `OneWayPublicCoin` protocol with the same error and cost at most its depth.
+  protocol induces a `OneWayPublicCoin` protocol with the same error, exact worst-case cost
+  `PMF.maxCost Protocol.aliceBits μ`, and cost at most its depth.
 
 ## References
 
@@ -173,7 +175,7 @@ theorem card_edgeVertices (M : PartialMatching n m) (T : Finset (Fin m)) :
     Fintype.card_bool, mul_comm]
 
 /-- A full `n`-edge `PartialMatching n n` covers all `2 * n` vertices bijectively. -/
-noncomputable def equivFull (M : PartialMatching n n) : Fin n × Bool ≃ Fin (2 * n) :=
+@[expose] noncomputable def equivFull (M : PartialMatching n n) : Fin n × Bool ≃ Fin (2 * n) :=
   Equiv.ofBijective M.embed
     ((Fintype.bijective_iff_injective_and_card M.embed).mpr
       ⟨M.embed.injective, by simp [mul_comm]⟩)
@@ -183,7 +185,7 @@ noncomputable def equivFull (M : PartialMatching n n) : Fin n × Bool ≃ Fin (2
   rfl
 
 /-- Forget edge ordering of a full `PartialMatching n n` to obtain a `PerfectMatching n`. -/
-noncomputable def toPerfectMatching (M : PartialMatching n n) : PerfectMatching n where
+@[expose] noncomputable def toPerfectMatching (M : PartialMatching n n) : PerfectMatching n where
   partner i :=
     let p := M.equivFull.symm i
     M.equivFull (p.fst, !p.snd)
@@ -217,10 +219,11 @@ namespace PerfectMatching
 variable {n : ℕ}
 
 /-- The set of smaller endpoints of edges of `M : PerfectMatching n`. -/
-private def leftVertices (M : PerfectMatching n) : Finset (Fin (2 * n)) :=
+@[expose] def leftVertices (M : PerfectMatching n) : Finset (Fin (2 * n)) :=
   Finset.univ.filter fun i => i < M.partner i
 
-private theorem card_leftVertices (M : PerfectMatching n) : #(M.leftVertices) = n := by
+/-- A perfect matching on `2 * n` vertices has exactly `n` smaller endpoints. -/
+theorem card_leftVertices (M : PerfectMatching n) : #(M.leftVertices) = n := by
   have hcompl : (M.leftVertices)ᶜ = M.leftVertices.image M.partner := by
     ext i
     simp only [leftVertices, mem_compl, mem_filter, mem_univ, true_and, mem_image, not_lt]
@@ -239,7 +242,7 @@ private theorem card_leftVertices (M : PerfectMatching n) : #(M.leftVertices) = 
   omega
 
 /-- Deterministically order the `n` edges of a `PerfectMatching n` into a `PartialMatching n n`. -/
-noncomputable def toPartialMatching (M : PerfectMatching n) : PartialMatching n n :=
+@[expose] noncomputable def toPartialMatching (M : PerfectMatching n) : PartialMatching n n :=
   let e : Fin n ≃ M.leftVertices := (M.leftVertices.equivFinOfCardEq M.card_leftVertices).symm
   { embed :=
       ⟨fun p => if p.snd then M.partner (e p.fst).val else (e p.fst).val, by
@@ -338,9 +341,10 @@ theorem disjoint_bhmYes_bhmNo {n m : ℕ} (hm : 0 < m) :
     congrFun hno ⟨0, hm⟩
   exact Bool.not_ne_self (q.snd.target ⟨0, hm⟩) (h1.symm.trans h0)
 
-/-- The relation of the partial Boolean Hidden Matching problem `BHM_{n, m}`: on `bhmYes n m` the
-unique valid output is `false`, on `bhmNo n m` it is `true`, and off the promise any output is
-accepted. -/
+/-- The relation of the partial Boolean Hidden Matching problem `BHM_{n, m}` (assuming `0 < m`):
+on `bhmYes n m` the unique valid output is `false`, on `bhmNo n m` it is `true`, and off the promise
+any output is accepted. When `m = 0`, `bhmYes n 0 = bhmNo n 0 = Set.univ`, so
+`bhmRel n 0 x y b ↔ False`. -/
 @[expose] def bhmRel (n m : ℕ) (x : BitString (2 * n)) (y : BHMInputB n m) (b : Bool) : Prop :=
   ((x, y) ∈ bhmYes n m → b = false) ∧ ((x, y) ∈ bhmNo n m → b = true)
 
@@ -466,7 +470,7 @@ theorem aliceDepth_le_depth : ∀ p : Protocol X Y Z, p.aliceDepth ≤ p.depth
   | .bob _ _ _ => Nat.zero_le _
 
 /-- In a `NoAlice` protocol, the output does not depend on Alice's input `x`. -/
-private def runNoAlice : (p : Protocol X Y Z) → p.NoAlice → Y → Z
+@[expose] def runNoAlice : (p : Protocol X Y Z) → p.NoAlice → Y → Z
   | .output z, _, _ => z
   | .alice _ _ _, h, _ => False.elim h
   | .bob send p₀ p₁, h, y => cond (send y) (runNoAlice p₁ h.2 y) (runNoAlice p₀ h.1 y)
@@ -482,7 +486,7 @@ private theorem runNoAlice_eq_run :
     · exact runNoAlice_eq_run p₁ h.2 x y
 
 /-- Pad a one-way protocol to `d'` bits (`P.bits ≤ d'`) without changing its behavior. -/
-private def padOneWay (P : OneWayProtocol X Y Z) (d' : ℕ) (hd : P.bits ≤ d') :
+@[expose] def padOneWay (P : OneWayProtocol X Y Z) (d' : ℕ) (hd : P.bits ≤ d') :
     OneWayProtocol X Y Z where
   bits := d'
   send x i := if hi : i.val < P.bits then P.send x ⟨i.val, hi⟩ else false
@@ -496,7 +500,7 @@ private theorem padOneWay_run (P : OneWayProtocol X Y Z) (d' : ℕ) (hd : P.bits
   exact dite_eq_left i.isLt
 
 /-- Compile any one-way deterministic `Protocol` into a `OneWayProtocol` of cost `p.aliceDepth`. -/
-def toOneWay : (p : Protocol X Y Z) → p.IsOneWay → OneWayProtocol X Y Z
+@[expose] def toOneWay : (p : Protocol X Y Z) → p.IsOneWay → OneWayProtocol X Y Z
   | .output z, _ => ⟨0, fun _ => Fin.elim0, fun _ _ => z⟩
   | .bob send p₀ p₁, h =>
     ⟨0, fun _ => Fin.elim0, fun _ y => cond (send y) (runNoAlice p₁ h.2 y) (runNoAlice p₀ h.1 y)⟩
@@ -539,14 +543,14 @@ theorem bits_toOneWay_le (p : Protocol X Y Z) (h : p.IsOneWay) :
       exact (padOneWay_run (p₁.toOneWay h.2) _ _ x y).trans (run_toOneWay p₁ h.2 x y)
 
 /-- Every deterministic protocol has at least one leaf output. -/
-private def defaultOutput : Protocol X Y Z → Z
+@[expose] def defaultOutput : Protocol X Y Z → Z
   | .output z => z
   | .alice _ p₀ _ => p₀.defaultOutput
   | .bob _ p₀ _ => p₀.defaultOutput
 
 /-- Totalized compilation of a protocol to `OneWayProtocol`, agreeing with `toOneWay` whenever
 `p.IsOneWay`. -/
-private noncomputable def toOneWayTotal (p : Protocol X Y Z) : OneWayProtocol X Y Z :=
+@[expose] noncomputable def toOneWayTotal (p : Protocol X Y Z) : OneWayProtocol X Y Z :=
   open Classical in
   if hp : p.IsOneWay then p.toOneWay hp
   else ⟨0, fun _ => Fin.elim0, fun _ _ => p.defaultOutput⟩
@@ -563,7 +567,7 @@ protocol in its support is `Protocol.IsOneWay`. -/
   ∀ p ∈ μ.support, p.IsOneWay
 
 /-- Compile a one-way `Communication.PublicCoin` protocol into a `OneWayPublicCoin` protocol. -/
-noncomputable def toOneWay (μ : PublicCoin X Y Z) : OneWayPublicCoin X Y Z :=
+@[expose] noncomputable def toOneWay (μ : PublicCoin X Y Z) : OneWayPublicCoin X Y Z :=
   μ.map Protocol.toOneWayTotal
 
 /-- A one-way `Communication.PublicCoin` protocol has the same error probability after compiling to
@@ -600,19 +604,35 @@ theorem toOneWay_solves {μ : PublicCoin X Y Z} {ε : ℝ} {R : X → Y → Z �
   rw [toOneWay_errorProb h R q.fst q.snd]
   exact hsol q.fst hx q.snd hy
 
+/-- Compiling a one-way `Communication.PublicCoin` protocol preserves its exact worst-case
+Alice-to-Bob bit cost (`PMF.maxCost Protocol.aliceBits μ`). -/
+theorem toOneWay_cost {μ : PublicCoin X Y Z} (h : μ.IsOneWay) :
+    μ.toOneWay.cost = PMF.maxCost Protocol.aliceBits μ := by
+  classical
+  refine le_antisymm ?_ ?_
+  · refine PMF.maxCost_map_le OneWayProtocol.bits Protocol.aliceBits Protocol.toOneWayTotal μ
+      fun p hp => ?_
+    have h1 : p.toOneWayTotal = p.toOneWay (h p hp) := by
+      simp only [Protocol.toOneWayTotal, dite_eq_left (h p hp)]
+    rw [h1, Protocol.bits_toOneWay, Protocol.aliceDepth_eq_aliceBits (h p hp)]
+  · rw [PMF.maxCost_le_iff]
+    intro p hp
+    have hP : p.toOneWayTotal ∈ μ.toOneWay.support :=
+      (PMF.mem_support_map_iff Protocol.toOneWayTotal μ p.toOneWayTotal).2 ⟨p, hp, rfl⟩
+    have h1 : p.toOneWayTotal = p.toOneWay (h p hp) := by
+      simp only [Protocol.toOneWayTotal, dite_eq_left (h p hp)]
+    have hbits : p.aliceBits = p.toOneWayTotal.bits := by
+      rw [h1, Protocol.bits_toOneWay, Protocol.aliceDepth_eq_aliceBits (h p hp)]
+    rw [hbits]
+    exact PMF.le_maxCost hP
+
 /-- Compiling a one-way `Communication.PublicCoin` protocol does not increase its worst-case cost
 beyond `μ.depth`. -/
 theorem toOneWay_cost_le {μ : PublicCoin X Y Z} (h : μ.IsOneWay) :
     μ.toOneWay.cost ≤ μ.depth := by
-  classical
-  rw [OneWayPublicCoin.cost, PMF.maxCost_le_iff]
-  intro P hP
-  rw [toOneWay, PMF.mem_support_map_iff] at hP
-  rcases hP with ⟨p, hp, rfl⟩
-  have h1 : p.toOneWayTotal = p.toOneWay (h p hp) := by
-    simp only [Protocol.toOneWayTotal, dite_eq_left (h p hp)]
-  rw [h1]
-  exact (Nat.cast_le.mpr (p.bits_toOneWay_le (h p hp))).trans (PMF.le_maxCost hp)
+  rw [toOneWay_cost h]
+  exact PMF.maxCost_le_iff.mpr fun p hp =>
+    (Nat.cast_le.mpr p.aliceBits_le_depth).trans (PMF.le_maxCost hp)
 
 end PublicCoin
 

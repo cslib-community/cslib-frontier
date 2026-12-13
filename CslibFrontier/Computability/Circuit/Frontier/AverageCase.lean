@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Average-case frontier lower bounds
@@ -50,6 +49,7 @@ with both sides of size at least `K_n` and `log K_n = o(n)`.
 * `Cslib.Circuits.Frontier.correlation_eq_two_mul_agreement_sub_one`: on finite inputs over a
   nonempty alphabet, correlation is twice agreement minus one.
 * `Cslib.Circuits.Frontier.correlation_mul_card_eq_sum`: correlation as a signed sum.
+* `Cslib.Circuits.Frontier.correlation_mul_card_slice`: correlation across uniform slices.
 * `Cslib.Circuits.Frontier.agreement_le`: agreement from the bias on a set and its complement.
 * `Cslib.Circuits.Frontier.agreement_le_of_layout`,
   `Cslib.Circuits.Frontier.agreement_le_of_unread`: the agreement of one circuit.
@@ -146,7 +146,54 @@ theorem correlation_mul_card_eq_sum [Fintype ι] [Fintype U] [DecidableEq ι] [N
   cast_linarith [(Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
     Finset.card_univ]
 
+/-- Under any product parametrization of the input cube, correlation is the uniform
+average of the correlations on the fibers of the first coordinate. -/
+theorem correlation_mul_card_slice {α κ : Type*} [Finite ι] [Finite U] [Nonempty U]
+    [Finite α] [Fintype κ] (S T : Set (ι → U)) (e : κ × (α → U) ≃ (ι → U)) :
+    correlation S T * Fintype.card κ =
+      ∑ z : κ, correlation {x | e (z, x) ∈ S} {x | e (z, x) ∈ T} := by
+  classical
+  let _ := Fintype.ofFinite ι
+  let _ := Fintype.ofFinite U
+  let _ := Fintype.ofFinite α
+  apply mul_right_cancel₀ (by positivity : (Fintype.card (α → U) : ℝ) ≠ 0)
+  have hc := Fintype.card_congr e
+  rw [Fintype.card_prod] at hc
+  rw [mul_assoc, ← Nat.cast_mul, hc, correlation_mul_card_eq_sum, Finset.sum_mul,
+    ← Equiv.sum_comp e, Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun z _ => ?_
+  rw [correlation_mul_card_eq_sum]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  split
+  · rename_i h
+    exact (ite_eq_left h).symm
+  · rename_i h
+    exact (ite_eq_right h).symm
+
 end Correlation
+
+/-- Express `agreement` of two Boolean functions as the fraction of inputs on which they agree. -/
+theorem agreement_eq_card_div {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | g x = true} =
+      (#{x : ι → Bool | g x = f x} : ℝ) / (2 : ℝ) ^ Fintype.card ι := by
+  unfold agreement
+  have hset : {x : ι → Bool | x ∈ {x | f x = true} ↔ x ∈ {x | g x = true}} =
+      {x : ι → Bool | g x = f x} := by
+    ext x
+    simp only [mem_ofPred_eq]
+    cases f x <;> cases g x <;> simp
+  rw [hset, ncard_eq_toFinset_card', Set.toFinset_ofPred, Nat.card_eq_fintype_card,
+    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- Negating the right Boolean function complements its `agreement` with `f`. -/
+theorem agreement_not_right {ι : Type*} [Finite ι] (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | (!g x) = true} =
+      1 - agreement {x | f x = true} {x | g x = true} := by
+  have hcompl : {x : ι → Bool | (!g x) = true} = {x : ι → Bool | g x = true}ᶜ := by
+    ext x; simp
+  rw [hcompl]
+  linarith [agreement_add_agreement_compl {x | f x = true} {x | g x = true}]
 
 /-- **Agreement from bias.** If `S` has bias at most `β` on `T` and on its complement, up to the
 residuals `R₁` and `R₂`, then membership in `S` and in `T` agree on at most a
@@ -383,7 +430,8 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   obtain ⟨η, hη, H⟩ := eventually_add_lt_of_le hA (by positivity : 0 ≤ κ) hε
   obtain ⟨C, hC⟩ := hlayout η hη
   have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
-    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogb.const_mul_left 2)).eventually_le_mul
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogb.const_mul_left 2))
       (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H C e he, hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨c', heval, hfan_c', hmult, hsize_c'⟩ := c.exists_eval_eq_multiarySize_size_le I

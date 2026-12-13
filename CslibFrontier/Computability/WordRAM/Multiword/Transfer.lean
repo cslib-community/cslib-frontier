@@ -38,7 +38,7 @@ little endian in the half-word radix. Registers zero through three are reserved 
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Transfer
 
@@ -112,7 +112,9 @@ theorem size_constants (ds : List (Fin (r + 4))) (cs : List ℕ)
     (hlen : ds.length = cs.length) : (constants ds cs).size = ds.length + 1 := by
   induction ds generalizing cs with
   | nil => cases cs <;> simp_all [constants]
-  | cons d ds ih => cases cs <;> simp_all [constants, Code.size]; omega
+  | cons d ds ih =>
+    cases cs <;> simp_all [constants, Code.size]
+    omega
 
 /-- Constants are checked against the physical width. No initial destination contents matter. -/
 theorem exec_constants {w : ℕ} (ds : List (Fin (r + 4))) (cs : List ℕ)
@@ -155,7 +157,7 @@ theorem exec_digits {w : ℕ} (hw : 2 ≤ w) (ds : List (Fin (r + 4))) (cs : Lis
     by rw [value, hm], hf, hp⟩
 
 /-- Reconstruct by Horner evaluation, high digits first, into workspace register zero. -/
-def accumulate : List (Fin (r + 4)) → Code .standard (r + 4)
+@[expose] def accumulate : List (Fin (r + 4)) → Code .standard (r + 4)
   | [] => .op (.const total 0)
   | a :: as => .seq (accumulate as)
       (ram[ total ← total * base; total ← total + a ])
@@ -165,7 +167,9 @@ theorem size_accumulate (as : List (Fin (r + 4))) :
     (accumulate as).size = 2 * as.length + 1 := by
   induction as with
   | nil => rfl
-  | cons a as ih => simp only [accumulate, Program.Code.size, ih, List.length_cons]; omega
+  | cons a as ih =>
+    simp only [accumulate, Program.Code.size, ih, List.length_cons]
+    omega
 
 private theorem exec_accumulate {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)))
     (hin : ∀ i ∈ as, IsDigit i) (x : Data (r + 4)) (hbase : x.regs base = radix w)
@@ -200,13 +204,14 @@ private theorem exec_accumulate {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)
     ring
 
 /-- Initialize the radix, reconstruct, and copy to the physical destination register. -/
-def assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) : Code .standard (r + 4) :=
+@[expose] def assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) : Code .standard (r + 4) :=
   .seq Workspace.setup (.seq (accumulate as) (.op (.copy d total)))
 
 /-- Assembly has a linear instruction count independent of the physical width. -/
 theorem size_assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) :
     (assemble as d).size = 2 * as.length + 8 := by
-  simp only [assemble, Program.Code.size, Workspace.setup, size_accumulate]; omega
+  simp only [assemble, Program.Code.size, Workspace.size_setup, size_accumulate]
+  omega
 
 /-- Reconstruction is checked at the original physical width. All intermediate Horner values
 fit because the nonnegative final scalar fits. Inputs are preserved when disjoint from `d`.
@@ -225,15 +230,15 @@ theorem exec_assemble {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)))
   wram_call (exec_accumulate hw as hin _ (by simp [Workspace.setupResult, base, zero])
     (hval ▸ hfit)) with u ⟨huv, hum, hup⟩
   wram_exec [huv, hval]
-  refine ⟨by wram_simp, ⟨hum, fun i hi ht hc => ?_⟩,
-    fun i hi hid => by wram_simp [hup i (digit_ne hi).1, Workspace.setup_digit w x hi]⟩
-  obtain ⟨hb, hz, hd⟩ : i ≠ base ∧ i ≠ zero ∧ i ≠ d := by simpa using hi
-  wram_simp [hup i ht]
-  unfold Workspace.setupResult
-  wram_simp
+  have hf : Frame x (u.set d (value (radix w) x as)) [base, zero, d] :=
+    frame_trans (frame_mono (frame_setupResult w x) (by simp))
+      ⟨hum, fun i hi ht _ => by
+        obtain ⟨_, _, hd⟩ : i ≠ base ∧ i ≠ zero ∧ i ≠ d := by simpa using hi
+        wram_simp [hup i ht]⟩
+  exact ⟨by wram_simp, hf, fun i hi hid => hf.digit_regs_of_base_zero hi (by simpa using hid)⟩
 
 /-- Extract low digits by remainder and division, retaining the final quotient in `total`. -/
-def extract : List (Fin (r + 4)) → Code .standard (r + 4)
+@[expose] def extract : List (Fin (r + 4)) → Code .standard (r + 4)
   | [] => .op (.copy carry carry)
   | d :: ds => .seq (ram[ d ← total % base; total ← total / base ]) (extract ds)
 
@@ -242,7 +247,9 @@ theorem size_extract (ds : List (Fin (r + 4))) :
     (extract ds).size = 2 * ds.length + 1 := by
   induction ds with
   | nil => rfl
-  | cons d ds ih => simp only [extract, Program.Code.size, ih, List.length_cons]; omega
+  | cons d ds ih =>
+    simp only [extract, Program.Code.size, ih, List.length_cons]
+    omega
 
 private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
     (hout : ∀ i ∈ ds, IsDigit i) (hnd : ds.Nodup) (x : Data (r + 4))
@@ -267,7 +274,8 @@ private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
       with y ⟨hyb, hyv, hyfit, hym, hyp⟩
     wram_simp at hyv
     have hyd : y.regs d = x.regs total % radix w := by
-      rw [hyp d (List.nodup_cons.mp hnd).1 hdt]; wram_simp
+      rw [hyp d (List.nodup_cons.mp hnd).1 hdt]
+      wram_simp
     refine ⟨by simp only [List.length_cons]; omega, fun i hi => ?_, ?_, hyfit, hym,
       fun i hi ht => by
         rw [hyp i (fun hm => hi (List.mem_cons_of_mem d hm)) ht]
@@ -285,13 +293,14 @@ private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
         _ = x.regs total := Nat.mod_add_div _ _
 
 /-- Initialize the half-word radix and extract a scalar into fixed output registers. -/
-def split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
+@[expose] def split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
   .seq Workspace.setup (.seq (.op (.copy total a)) (extract ds))
 
 /-- Conversion has a linear width-independent instruction count, including radix setup. -/
 theorem size_split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) :
     (split a ds).size = 2 * ds.length + 8 := by
-  simp only [split, Program.Code.size, Workspace.setup, size_extract]; omega
+  simp only [split, Program.Code.size, Workspace.size_setup, size_extract]
+  omega
 
 /-- Exact conversion when the supplied digit list has enough capacity. The input may occur
 among the outputs: its value is copied into workspace before any digit is written. -/
@@ -316,13 +325,13 @@ theorem exec_split {w : ℕ} (hw : 2 ≤ w) (a : Fin (r + 4))
     by_contra hn
     have hm := Nat.le_mul_of_pos_right (radix w ^ ds.length) (Nat.pos_of_ne_zero hn)
     omega
-  refine ⟨trivial, hyb, by simpa only [hyzero, mul_zero, add_zero] using hyv,
-    ⟨hym, fun i hi ht hc => ?_⟩, fun i hi hid => by
-      rw [hyp i hid (digit_ne hi).1]; wram_simp [Workspace.setup_digit w x hi]⟩
-  obtain ⟨hb, hz, hd⟩ : i ≠ base ∧ i ≠ zero ∧ i ∉ ds := by simpa using hi
-  wram_simp [hyp i hd ht]
-  unfold Workspace.setupResult
-  wram_simp
+  have hf : Frame x y (base :: zero :: ds) :=
+    frame_trans (frame_mono (frame_setupResult w x) (by simp))
+      ⟨hym, fun i hi ht _ => by
+        obtain ⟨_, _, hd⟩ : i ≠ base ∧ i ≠ zero ∧ i ∉ ds := by simpa using hi
+        wram_simp [hyp i hd ht]⟩
+  exact ⟨trivial, hyb, by simpa only [hyzero, mul_zero, add_zero] using hyv, hf,
+    fun _ hi hid => hf.digit_regs_of_base_zero hi hid⟩
 
 /-- Eighteen half-word digits suffice for every physical scalar at widths at least two,
 including odd widths. This conversion always executes exactly 44 instructions. -/

@@ -354,7 +354,7 @@ theorem exists_lowDegree_approx_of_probPoly_sparsity
   simpa only [totalErr, mul_comm] using hle
 
 open Classical in
-/-- **Generic degree-to-sparsity lower bound (`Ω(2 ^ d)`):** over any prime-characteristic ring `R`
+/-- **Generic degree-to-sparsity lower bound (`Ω(2 ^ ℓ)`):** over any prime-characteristic ring `R`
 (`CharP R p`, `p` prime), if every degree-`≤ ℓ * (p - 1)` polynomial agrees with `f` on at most
 a `γ`-fraction of inputs, then every `ε`-error `{0, 1}`-basis probabilistic polynomial for `f` of
 sparsity `≤ S` satisfies `(1 - γ - ε) * 2 ^ ℓ ≤ S`. Over `ZMod 2`, `p - 1 = 1`, yielding

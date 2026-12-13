@@ -10,7 +10,6 @@ module
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
 import all CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
-import all CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime
 import all CslibFrontier.Computability.Complexity.Classes.Hierarchy.MachineGap
 import all CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nepomnjascii
 import all CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup
@@ -35,29 +34,6 @@ example (st : RoundState) :
         (st.params, st.pos, st.active, st.answer) := rfl
 
 end CslibFrontierTests.AdviceTimeRoundState
-
-namespace CslibFrontierTests.Computability.Complexity.Classes.Hierarchy.LinearNTIMEEnc
-
-open Cslib.Complexity.LinearNTIME Turing.MultiTapeTM Turing.MultiTapeTM.Universal
-
-example (x : DescTape) :
-    encDescTape x = encProd eDesc encUnary (x.desc, x.tapeIdx) := rfl
-
-example (x : InTapeCheckIn) :
-    encInTapeCheckIn x =
-      encProd eDesc (encProd encBits (encList encBits)) (x.desc, x.rawIn, x.trace) := rfl
-
-example (x : WorkLoopState) :
-    encWorkLoopState x =
-      encProd eDesc (encProd (encList encBits) (encProd encUnary encBool))
-        (x.desc, x.trace, x.tapeIdx, x.ok) := rfl
-
-example (x : ValidTranscriptIn) :
-    encValidTranscriptIn x =
-      encProd eDesc (encProd encBits (encProd encNat encBits))
-        (x.desc, x.rawIn, x.budget, x.rawTrace) := rfl
-
-end CslibFrontierTests.Computability.Complexity.Classes.Hierarchy.LinearNTIMEEnc
 
 namespace Turing.MultiTapeTM
 

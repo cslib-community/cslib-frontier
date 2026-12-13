@@ -31,13 +31,16 @@ from encoded generator power tables (`evalPowers`).
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_polyMulLinear`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_foldl_polyMulLinear`: algebraic evaluation
-  modulo `q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.ofCoeffList_polyMulLinear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ofCoeffList_foldl_polyMulLinear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_polyMulLinear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_foldl_polyMulLinear`: algebraic polynomial and
+  evaluation identities modulo `q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_polyMulLinear`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear`: uniform
   polynomial-time certificates for `polyMulLinear` and iterated products.
-* `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_eq_encode`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.length_evalPowers_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_eq_encode`,
   `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_ofFn`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_evalPowers`: algebraic correctness and
   clamped polynomial-time evaluation in `F`.
@@ -51,6 +54,7 @@ open Turing.MultiTapeTM
 
 /-- Multiply a little-endian modulo-`q` coefficient list `p` by `(X + c)`, returning `[]` when
 `q = 0`. -/
+@[expose]
 def polyMulLinear (q c : ℕ) (p : List ℕ) : List ℕ :=
   if q = 0 then []
   else ((0 :: p).zip ((p.map fun a => c * a % q) ++ [0])).map fun ab => (ab.1 + ab.2) % q
@@ -72,29 +76,56 @@ theorem mem_polyMulLinear_lt {q c : ℕ} {p : List ℕ} {a : ℕ}
   · obtain ⟨ab, _, rfl⟩ := List.mem_map.mp ha
     exact Nat.mod_lt _ (Nat.pos_of_ne_zero hq)
 
-private lemma evalCoeffList_zip_add_mod {q : ℕ} [NeZero q] (α : ZMod q) :
+private lemma ofCoeffList_zip_add_mod {q : ℕ} [NeZero q] :
     ∀ {l₁ l₂ : List ℕ}, l₁.length = l₂.length →
-      Polynomial.evalCoeffList α
-        (((l₁.zip l₂).map fun ab => (ab.1 + ab.2) % q).map Nat.cast) =
-      Polynomial.evalCoeffList α (l₁.map Nat.cast) +
-        Polynomial.evalCoeffList α (l₂.map Nat.cast)
+      Polynomial.ofCoeffList
+          (((l₁.zip l₂).map fun ab => (ab.1 + ab.2) % q).map (Nat.cast : ℕ → ZMod q)) =
+      Polynomial.ofCoeffList (l₁.map (Nat.cast : ℕ → ZMod q)) +
+        Polynomial.ofCoeffList (l₂.map (Nat.cast : ℕ → ZMod q))
   | [], [], _ => by simp
   | a :: l₁, b :: l₂, hlen => by
     simp only [List.length_cons, Nat.succ.injEq] at hlen
-    simp only [List.zip_cons_cons, List.map_cons, Polynomial.evalCoeffList_cons,
-      ZMod.natCast_mod, Nat.cast_add]
-    rw [evalCoeffList_zip_add_mod α hlen]
+    simp only [List.zip_cons_cons, List.map_cons, Polynomial.ofCoeffList_cons,
+      ZMod.natCast_mod, Nat.cast_add, map_add]
+    rw [ofCoeffList_zip_add_mod hlen]
     ring
 
-private lemma evalCoeffList_map_mul_append_zero {q : ℕ} [NeZero q] (c : ℕ) (α : ZMod q) :
+private lemma ofCoeffList_map_mul_append_zero {q : ℕ} [NeZero q] (c : ℕ) :
     ∀ (p : List ℕ),
-      Polynomial.evalCoeffList α (((p.map fun a => c * a % q) ++ [0]).map Nat.cast) =
-        (c : ZMod q) * Polynomial.evalCoeffList α (p.map Nat.cast)
+      Polynomial.ofCoeffList
+          (((p.map fun a => c * a % q) ++ [0]).map (Nat.cast : ℕ → ZMod q)) =
+        Polynomial.C (c : ZMod q) * Polynomial.ofCoeffList (p.map (Nat.cast : ℕ → ZMod q))
   | [] => by simp
   | a :: p => by
-    simp only [List.map_cons, List.cons_append, Polynomial.evalCoeffList_cons,
-      ZMod.natCast_mod, Nat.cast_mul]
-    rw [evalCoeffList_map_mul_append_zero c α p]
+    simp only [List.map_cons, List.cons_append, Polynomial.ofCoeffList_cons,
+      ZMod.natCast_mod, Nat.cast_mul, map_mul]
+    rw [ofCoeffList_map_mul_append_zero c p]
+    ring
+
+/-- Multiplying `p` by `(X + c)` via `polyMulLinear` multiplies its `ZMod q` polynomial by
+`X + C c`. -/
+theorem ofCoeffList_polyMulLinear {q : ℕ} [NeZero q] (c : ℕ) (p : List ℕ) :
+    Polynomial.ofCoeffList ((polyMulLinear q c p).map (Nat.cast : ℕ → ZMod q)) =
+      (Polynomial.X + Polynomial.C (c : ZMod q)) *
+        Polynomial.ofCoeffList (p.map (Nat.cast : ℕ → ZMod q)) := by
+  unfold polyMulLinear
+  simp only [NeZero.ne q, ↓reduceIte]
+  rw [ofCoeffList_zip_add_mod (by simp), ofCoeffList_map_mul_append_zero]
+  simp only [List.map_cons, Nat.cast_zero, Polynomial.ofCoeffList_cons, map_zero, zero_add]
+  ring
+
+/-- Folding `polyMulLinear` over a list of constants `cs` multiplies the `ZMod q` polynomial of
+`init` by `∏ c ∈ cs, (X + C c)`. -/
+theorem ofCoeffList_foldl_polyMulLinear {q : ℕ} [NeZero q] :
+    ∀ (cs init : List ℕ),
+      Polynomial.ofCoeffList
+          ((cs.foldl (fun acc c => polyMulLinear q c acc) init).map (Nat.cast : ℕ → ZMod q)) =
+        (cs.map fun c : ℕ => Polynomial.X + Polynomial.C (c : ZMod q)).prod *
+          Polynomial.ofCoeffList (init.map (Nat.cast : ℕ → ZMod q))
+  | [], init => by simp
+  | c :: cs, init => by
+    simp only [List.foldl_cons, List.map_cons, List.prod_cons]
+    rw [ofCoeffList_foldl_polyMulLinear cs (polyMulLinear q c init), ofCoeffList_polyMulLinear]
     ring
 
 /-- Multiplying `p` by `(X + c)` via `polyMulLinear` multiplies its `ZMod q` evaluation at `α`
@@ -102,26 +133,19 @@ by `α + c`. -/
 theorem evalCoeffList_polyMulLinear {q : ℕ} [NeZero q] (c : ℕ) (p : List ℕ) (α : ZMod q) :
     Polynomial.evalCoeffList α ((polyMulLinear q c p).map Nat.cast) =
       (α + (c : ZMod q)) * Polynomial.evalCoeffList α (p.map Nat.cast) := by
-  unfold polyMulLinear
-  simp only [NeZero.ne q, ↓reduceIte]
-  rw [evalCoeffList_zip_add_mod α (by simp), evalCoeffList_map_mul_append_zero]
-  simp only [List.map_cons, Nat.cast_zero, Polynomial.evalCoeffList_cons, zero_add]
-  ring
+  simpa [Polynomial.eval_ofCoeffList] using
+    congrArg (Polynomial.eval α) (ofCoeffList_polyMulLinear (q := q) c p)
 
 /-- Folding `polyMulLinear` over a list of constants `cs` multiplies the `ZMod q` evaluation of
 `init` by `∏ c ∈ cs, (α + c)`. -/
-theorem evalCoeffList_foldl_polyMulLinear {q : ℕ} [NeZero q] (α : ZMod q) :
-    ∀ (cs init : List ℕ),
-      Polynomial.evalCoeffList α
+theorem evalCoeffList_foldl_polyMulLinear {q : ℕ} [NeZero q] (α : ZMod q) (cs init : List ℕ) :
+    Polynomial.evalCoeffList α
         ((cs.foldl (fun acc c => polyMulLinear q c acc) init).map Nat.cast) =
       (cs.map fun c : ℕ => α + (c : ZMod q)).prod *
-        Polynomial.evalCoeffList α (init.map Nat.cast)
-  | [], init => by simp
-  | c :: cs, init => by
-    simp only [List.foldl_cons, List.map_cons, List.prod_cons]
-    rw [evalCoeffList_foldl_polyMulLinear α cs (polyMulLinear q c init),
-      evalCoeffList_polyMulLinear]
-    ring
+        Polynomial.evalCoeffList α (init.map Nat.cast) := by
+  simpa [Polynomial.eval_ofCoeffList, Polynomial.eval_list_prod, List.map_map,
+    Function.comp_def] using
+    congrArg (Polynomial.eval α) (ofCoeffList_foldl_polyMulLinear (q := q) cs init)
 
 /-- Folding `polyMulLinear` increases length by at most `cs.length`. -/
 theorem length_foldl_polyMulLinear_le (q : ℕ) :
@@ -183,6 +207,7 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
 
 /-- Evaluate a little-endian polynomial `coeffs` in `F.Carrier d` from a table `powersWords` of
 encoded generator powers `[g₀, x • g₀, …]`, clamping intermediate lengths above `cap`. -/
+@[expose]
 def evalPowers (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
     (coeffs : List ℕ) (powersWords : List (List Bool)) : List Bool :=
   (coeffs.zip powersWords).foldl
@@ -246,6 +271,32 @@ theorem evalPowers_ofFn (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
   refine F.evalPowers_eq_encode cap d hcap coeffs _ x g (by simpa using hlen) fun i hi => ?_
   simp [List.getElem_ofFn]
 
+/-- Evaluating `F.evalPowers cap d [] powersWords` returns `F.encode d 0` without requiring an
+encoding cap hypothesis `hcap`. -/
+@[simp]
+theorem evalPowers_nil (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (powersWords : List (List Bool)) :
+    F.evalPowers cap d [] powersWords = F.encode d 0 := rfl
+
+private lemma length_evalPowersStep_le (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (acc : List Bool) (cw : ℕ × List Bool) :
+    (let next := F.add (d, acc, F.smul (d, cw.1, cw.2))
+     if next.length ≤ cap then next else []).length ≤ max (F.encode d 0).length cap := by
+  dsimp only
+  split_ifs with h
+  · exact h.trans (le_max_right _ _)
+  · simp
+
+/-- Output word length of `F.evalPowers cap d coeffs powersWords` is clamped to at most
+`max (F.encode d 0).length cap`. -/
+theorem length_evalPowers_le (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (coeffs : List ℕ) (powersWords : List (List Bool)) :
+    (F.evalPowers cap d coeffs powersWords).length ≤ max (F.encode d 0).length cap := by
+  unfold evalPowers
+  exact (coeffs.zip powersWords).foldlRecOn
+    (motive := fun acc => acc.length ≤ max (F.encode d 0).length cap)
+    _ (le_max_left _ _) fun acc _ cw _ => length_evalPowersStep_le F cap d acc cw
+
 /-- Clamped `F.evalPowers` is computable in polynomial time on arbitrary encoded inputs. -/
 @[fun_prop]
 theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
@@ -272,11 +323,7 @@ theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
     (by realize_ppt) (by realize_ppt) hzero (by realize_ppt)
     (fun a acc => acc.length ≤ max (F.encode (d a) 0).length (cap a))
     (fun _ => le_max_left _ _)
-    (fun _ _ _ _ _ => by
-      dsimp only
-      split_ifs with h
-      · exact h.trans (le_max_right _ _)
-      · simp)
+    (fun a acc cw _ _ => length_evalPowersStep_le F (cap a) (d a) acc cw)
     (size := fun a => max (F.encode (d a) 0).length (cap a)) (by growth_poly)
     (fun _ acc h => h)
 

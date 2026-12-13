@@ -75,7 +75,7 @@ open scoped BigOperators ENNReal NNReal
 /-! ### Discrete logarithm and observable-state equivalence for the exact simulator -/
 
 /-- Discrete logarithm of `h : P.G₀.Carrier desc` with respect to `P.G₀.generator desc`. -/
-@[expose] noncomputable def lhsDlog (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+noncomputable def lhsDlog (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (h : P.G₀.Carrier desc) : ZMod (P.G₀.order desc) :=
   (P.G₀.smul_generator_surjective desc h).choose
 
@@ -258,6 +258,10 @@ private theorem lhsSimSignEntries_key_spec (P : DecodablePairingGroupFamily) (c 
       min_self] at hk hje
     exact ⟨rfl, by simpa [← hje] using hk⟩
 
+private theorem perm_if_reverse {α : Type*} (rev : Bool) (l : List α) :
+    (if rev then l.reverse else l).Perm l := by
+  cases rev <;> simp [List.reverse_perm]
+
 private theorem lhsSimGenStep_sign_preserves_inv (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
     (c : LHSSimCaller P) (rev : Bool) (payload : List Bool)
     (st : LHSSimState) (hc : st.collided = false) (r1 r2 : ℕ) (fid : List Bool) (μs : List ℕ)
@@ -285,12 +289,11 @@ private theorem lhsSimGenStep_sign_preserves_inv (P : DecodablePairingGroupFamil
           simpa [List.any_eq_true, beq_iff_eq] using hseen
         let blk := if rev then (lhsSimSignEntries P c fid basis μs).1.reverse
           else (lhsSimSignEntries P c fid basis μs).1
-        have hmemBlk : ∀ e ∈ blk, e ∈ (lhsSimSignEntries P c fid basis μs).1 := fun e he => by
-          dsimp only [blk] at he
-          split_ifs at he <;> simpa using he
-        have hpermND : (blk.map fun e => (e.fid, e.idx)).Nodup := by
-          dsimp only [blk]
-          split_ifs <;> simpa [List.map_reverse] using hkeysND
+        have hperm : blk.Perm (lhsSimSignEntries P c fid basis μs).1 := perm_if_reverse rev _
+        have hmemBlk : ∀ e ∈ blk, e ∈ (lhsSimSignEntries P c fid basis μs).1 :=
+          fun _ he => hperm.subset he
+        have hpermND : (blk.map fun e => (e.fid, e.idx)).Nodup :=
+          (hperm.map _).nodup_iff.mpr hkeysND
         refine ⟨?_, fun e he => ?_, fun e he => ?_⟩
         · rw [List.map_append, List.nodup_append]
           refine ⟨hpermND, hinv.nodup, fun x hx y hy hxy => ?_⟩
@@ -360,16 +363,12 @@ private theorem lhsSimObsUpdate_sign_spec (P : DecodablePairingGroupFamily) (c :
   obtain ⟨hkeysND, hkeySpec⟩ := lhsSimSignEntries_key_spec P c fid basis μs m hbas hμ
   let blk := if rev then (lhsSimSignEntries P c fid basis μs).1.reverse
     else (lhsSimSignEntries P c fid basis μs).1
+  have hperm : blk.Perm (lhsSimSignEntries P c fid basis μs).1 := perm_if_reverse rev _
   by_cases hf : fid' = fid ∧ j' < m
   · -- Matching `(fid, j' < m)`: lookup hits the new block regardless of reversal.
     simp only [hf]
     rcases hf with ⟨rfl, hj'⟩
-    have hperm : blk.Perm (lhsSimSignEntries P c fid' basis μs).1 := by
-      dsimp only [blk]
-      split_ifs <;> simp [List.reverse_perm]
-    have hnd : (blk.map fun e => (e.fid, e.idx)).Nodup := by
-      dsimp only [blk]
-      split_ifs <;> simpa [List.map_reverse] using hkeysND
+    have hnd : (blk.map fun e => (e.fid, e.idx)).Nodup := (hperm.map _).nodup_iff.mpr hkeysND
     rw [find?_perm_of_nodup (fun e : LHSHashWordEntry => (e.fid, e.idx))
       (fun e => decide (e.fid = fid') && decide (e.idx = j'))
       (fun a b ha hb => by simp_all) hperm hnd]
@@ -394,9 +393,7 @@ private theorem lhsSimObsUpdate_sign_spec (P : DecodablePairingGroupFamily) (c :
     have hnone1 : (blk.find? fun e => decide (e.fid = fid') && decide (e.idx = j')) = none := by
       rw [List.find?_eq_none]
       intro e he hmatch
-      have he' : e ∈ (lhsSimSignEntries P c fid basis μs).1 := by
-        dsimp only [blk] at he
-        split_ifs at he <;> simpa using he
+      have he' : e ∈ (lhsSimSignEntries P c fid basis μs).1 := hperm.subset he
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
       exact hf ⟨hmatch.1 ▸ (hkeySpec e he').1, hmatch.2 ▸ (hkeySpec e he').2⟩
     simp [blk, hnone1]
@@ -915,22 +912,19 @@ private theorem lhsHashStep_relate_miss (P : DecodablePairingGroupFamily) (tagDi
   rw [hr1, hr2, lhsHashWordOfExps_caller P c.desc hcSpec.hv₀ r1 r2, hcons,
     ← smul_eq_lhsDlog P c.desc rfl, add_sub_cancel_left]
 
-private theorem lhsNoColl_simRev_hash_noop (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
+private theorem lhsRealRelate_bind_const (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
     (d m : ℕ) (c : LHSSimCaller P) (α β : ZMod (P.G₀.order c.desc))
     (gs : Fin d → P.G₀.Carrier c.desc) (st : LHSRealState P c.desc)
-    (payload : List Bool)
-    (hconst : ∀ rest (r1 r2 : ZMod (P.G₀.order c.desc)),
-      lhsSimGenStep tagDim P c true (true, payload)
-        (lhsSimStateOfReal P c.desc d m gs α st rest) r1.val r2.val [] [] =
-      ([], lhsSimStateOfReal P c.desc d m gs α st rest)) :
-    (lhsRealRelate P c.desc d m gs α β st).map ([], ·) =
-      (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order c.desc))).bind fun r1 =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order c.desc))).map fun r2 =>
-            lhsSimGenStep tagDim P c true (true, payload) simSt r1.val r2.val [] [] := by
+    (req : Bool × List Bool) (out : List Bool)
+    (hconst : ∀ rest ∈ (lhsRealHTToSim P c.desc β st.hashTable).support, ∀ r : LHSSimSample,
+      lhsSimGenStep tagDim P c true req (lhsSimStateOfReal P c.desc d m gs α st rest)
+        r.r1 r.r2 r.fid r.mus = (out, lhsSimStateOfReal P c.desc d m gs α st rest)) :
+    (lhsRealRelate P c.desc d m gs α β st).map (out, ·) =
+      (lhsRealRelate P c.desc d m gs α β st).bind (lhsSimRevExactOracle P tagDim idLen c req) := by
   simp only [lhsRealRelate, pmf_norm]
   peel_binds rest
-  simp only [hconst rest, PMF.map, Function.comp_def, PMF.bind_const]
+  dsimp only [lhsSimRevExactOracle]
+  simp only [hconst rest rest_mem, PMF.map, Function.comp_def, PMF.bind_const]
 
 private theorem lhsNoColl_simRev_hash (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
     (d m : ℕ) (c : LHSSimCaller P) (α β : ZMod (P.G₀.order c.desc))
@@ -941,49 +935,42 @@ private theorem lhsNoColl_simRev_hash (P : DecodablePairingGroupFamily) (tagDim 
         (lhsRealRelate P c.desc d m gs α β st').map (a, ·)) =
       (lhsRealRelate P c.desc d m gs α β st).bind
         (lhsSimRevExactOracle P tagDim idLen c (true, payload)) := by
-  change _ = (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
-    lhsSimRevExactOracle P tagDim idLen c (true, payload) simSt
-  simp_rw [lhsSimRevExactOracle_hash]
-  dsimp only [lhsNoCollOracle]
-  simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  dsimp only [lhsNoCollOracle, lhsRealOracleStep]
+  simp only [Bool.true_and, hc, Bool.false_eq_true, ↓reduceIte]
   cases hdec : lhsHashReqDecoder.decode payload with
   | none =>
     simp only [PMF.pure_bind]
-    exact lhsNoColl_simRev_hash_noop P tagDim d m c α β gs st payload fun rest _ _ => by
-      simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec]
+    exact lhsRealRelate_bind_const P tagDim idLen d m c α β gs st (true, payload) []
+      fun _ _ _ => by simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec]
   | some p =>
     dsimp only
     by_cases hj : p.2 < m
     · simp only [hj, ↓reduceIte, PMF.bind_map]
       cases hlu : lhsLookupRealHash st.hashTable p.1 p.2 with
       | none =>
+        change _ = (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
+          lhsSimRevExactOracle P tagDim idLen c (true, payload) simSt
+        simp_rw [lhsSimRevExactOracle_hash]
         exact lhsHashStep_relate_miss P tagDim d m c α β gs hcSpec st hinv hc payload p.1 p.2
           hdec hj hlu
       | some e =>
         -- Cache hit: both sides return `encode e.elem` without modifying state.
         dsimp only [lhsRealHashStep]
-        rw [hlu]
-        simp only [lhsRealRelate, pmf_norm]
-        peel_binds rest
+        rw [hlu, PMF.pure_bind]
+        refine lhsRealRelate_bind_const P tagDim idLen d m c α β gs st (true, payload)
+          (P.G₀.encode c.desc e.elem) fun rest rest_mem r => ?_
         have hlu' := lhsLookupSimHash_htToSim P c.desc p.1 p.2
           (lhsRealHTToSim_spec P c.desc β st.hashTable rest_mem)
         have his : (lhsLookupSimHash rest p.1 p.2).isEmpty = false := by
           rw [hlu'.1, hlu]
           rfl
-        have hhd := hlu'.2 e hlu
-        have hconst : ∀ r1 r2 : ZMod (P.G₀.order c.desc),
-            lhsSimGenStep tagDim P c true (true, payload)
-              (lhsSimStateOfReal P c.desc d m gs α st rest) r1.val r2.val [] [] =
-            (P.G₀.encode c.desc e.elem, lhsSimStateOfReal P c.desc d m gs α st rest) := by
-          intro r1 r2
-          dsimp only [lhsSimGenStep, lhsSimStateOfReal]
-          rw [hc]
-          simp only [Bool.false_eq_true, ↓reduceIte, hdec, Option.elim, hcSpec.hm, hj, his]
-          rw [hhd]
-        simp only [hconst, PMF.map, Function.comp_def, PMF.bind_const]
+        dsimp only [lhsSimGenStep, lhsSimStateOfReal]
+        rw [hc]
+        simp only [Bool.false_eq_true, ↓reduceIte, hdec, Option.elim, hcSpec.hm, hj, his]
+        rw [hlu'.2 e hlu]
     · simp only [hj, ↓reduceIte, PMF.pure_bind]
-      exact lhsNoColl_simRev_hash_noop P tagDim d m c α β gs st payload fun rest _ _ => by
-        simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec, hcSpec.hm, hj]
+      exact lhsRealRelate_bind_const P tagDim idLen d m c α β gs st (true, payload) []
+        fun _ _ _ => by simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec, hcSpec.hm, hj]
 
 private noncomputable def lhsSignRelateTarget (P : DecodablePairingGroupFamily) (d m : ℕ)
     (c : LHSSimCaller P)
@@ -1120,25 +1107,6 @@ private theorem lhsSign_relate_ok (P : DecodablePairingGroupFamily) (tagDim : �
   rw [hSim]
   rfl
 
-private theorem lhsNoColl_simRev_sign_noop (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
-    (d m : ℕ) (c : LHSSimCaller P)
-    (α β : ZMod (P.G₀.order c.desc)) (gs : Fin d → P.G₀.Carrier c.desc)
-    (st : LHSRealState P c.desc) (payload : List Bool)
-    (hconst : ∀ rest (fid : List Bool)
-        (μs : Fin (tagDim c.secParam) → ZMod (P.G₀.order c.desc)),
-      lhsSimGenStep tagDim P c true (false, payload)
-        (lhsSimStateOfReal P c.desc d m gs α st rest) 0 0 fid (List.ofFn fun j => (μs j).val) =
-      ([], lhsSimStateOfReal P c.desc d m gs α st rest)) :
-    (lhsRealRelate P c.desc d m gs α β st).map ([], ·) =
-      (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
-        (lhsSampleId (idLen c.secParam)).bind fun fid =>
-          (PMF.uniformOfFintype (Fin (tagDim c.secParam) → ZMod (P.G₀.order c.desc))).map
-            fun μs => lhsSimGenStep tagDim P c true (false, payload) simSt 0 0 fid
-              (List.ofFn fun j => (μs j).val) := by
-  simp only [lhsRealRelate, pmf_norm]
-  peel_binds rest
-  simp only [hconst rest, PMF.map, Function.comp_def, PMF.bind_const]
-
 private theorem lhsNoColl_simRev_sign (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
     (d m : ℕ) (c : LHSSimCaller P) (α β : ZMod (P.G₀.order c.desc))
     (gs : Fin d → P.G₀.Carrier c.desc) (hcSpec : LHSCallerSpec P d m tagDim c α β gs)
@@ -1148,20 +1116,20 @@ private theorem lhsNoColl_simRev_sign (P : DecodablePairingGroupFamily) (tagDim 
         fun (a, st') => (lhsRealRelate P c.desc d m gs α β st').map (a, ·)) =
       (lhsRealRelate P c.desc d m gs α β st).bind
         (lhsSimRevExactOracle P tagDim idLen c (false, payload)) := by
-  change _ = (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
-    lhsSimRevExactOracle P tagDim idLen c (false, payload) simSt
-  simp_rw [lhsSimRevExactOracle_sign]
-  dsimp only [lhsNoCollOracle]
-  simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  dsimp only [lhsNoCollOracle, lhsRealOracleStep]
+  simp only [Bool.true_and, hc, Bool.false_eq_true, ↓reduceIte]
   cases hdec : lhsSignReqDecoder.decode payload with
   | none =>
     simp only [PMF.pure_bind]
-    exact lhsNoColl_simRev_sign_noop P tagDim idLen d m c α β gs st payload
-      fun rest _ _ => by simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec]
+    exact lhsRealRelate_bind_const P tagDim idLen d m c α β gs st (false, payload) []
+      fun _ _ _ => by simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec]
   | some basis =>
     dsimp only
     by_cases hval : isValidBasis d m basis = true
-    · simp only [hval, ↓reduceIte]
+    · change _ = (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
+        lhsSimRevExactOracle P tagDim idLen c (false, payload) simSt
+      simp_rw [lhsSimRevExactOracle_sign]
+      simp only [hval, ↓reduceIte]
       peel_binds fid
       by_cases hseen : st.seenIds.any (· == fid) = true
       · -- Collision case: both sides set `collided := true` and output `[]`.
@@ -1182,8 +1150,8 @@ private theorem lhsNoColl_simRev_sign (P : DecodablePairingGroupFamily) (tagDim 
         exact lhsSign_relate_ok P tagDim d m c α β gs hcSpec st hinv hc payload basis hdec hval
           fid hsf
     · simp only [hval, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-      exact lhsNoColl_simRev_sign_noop P tagDim idLen d m c α β gs st payload
-        fun rest _ _ => by
+      exact lhsRealRelate_bind_const P tagDim idLen d m c α β gs st (false, payload) []
+        fun _ _ _ => by
           simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec, hcSpec.hgensLen, hcSpec.hm, hval]
 
 private theorem lhsNoColl_simRev_step (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
@@ -1199,15 +1167,9 @@ private theorem lhsNoColl_simRev_step (P : DecodablePairingGroupFamily) (tagDim 
   · rcases req with ⟨_ | _, payload⟩
     · exact lhsNoColl_simRev_sign P tagDim idLen d m c α β gs hcSpec st hinv hc payload
     · exact lhsNoColl_simRev_hash P tagDim idLen d m c α β gs hcSpec st hinv hc payload
-  · simp only [lhsNoCollOracle, hc, ↓reduceIte, lhsRealRelate, pmf_norm]
-    peel_binds rest
-    have hconst : ∀ r : LHSSimSample, lhsSimGenStep tagDim P c true req
-        (lhsSimStateOfReal P c.desc d m gs α st rest) r.r1 r.r2 r.fid r.mus =
-        ([], lhsSimStateOfReal P c.desc d m gs α st rest) := by
-      intro r
+  · simp only [lhsNoCollOracle, lhsRealOracleStep, Bool.true_and, hc, ↓reduceIte, PMF.pure_bind]
+    exact lhsRealRelate_bind_const P tagDim idLen d m c α β gs st req [] fun _ _ _ => by
       simp [lhsSimGenStep, lhsSimStateOfReal, hc]
-    dsimp only [lhsSimRevExactOracle]
-    simp only [hconst, PMF.map, Function.comp_def, PMF.bind_const]
 
 /-- **Exact simulation coupling:** Running `prog` against `lhsNoCollOracle` and then translating
 the final state via `lhsRealRelate` produces the exact same joint distribution as running `prog`
