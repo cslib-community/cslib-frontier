@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
-import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Resample
 import Mathlib.Tactic.FieldSimp

@@ -279,7 +279,7 @@ theorem predictor_auxFormula {g : BitString n → Bool} {X : Set (Fin m → BitS
 
 /-- `φ` with row `i` of the matrix read from the input, the other rows fixed to those of `Z`, and
 the auxiliary variables fixed to `q`. -/
-@[expose] noncomputable def specializeRow (φ : Formula signature (m * n + 2 ^ m))
+@[expose] def specializeRow (φ : Formula signature (m * n + 2 ^ m))
     (Z : Fin m → BitString n) (i : Fin m) (q : BitString m → Bool) : Formula signature n :=
   φ.bind fun v => Fin.addCases
     (fun a => if (finProdFinEquiv.symm a).1 = i then .input (finProdFinEquiv.symm a).2

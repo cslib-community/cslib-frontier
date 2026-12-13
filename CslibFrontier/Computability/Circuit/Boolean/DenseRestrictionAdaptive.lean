@@ -39,7 +39,8 @@ These results extend `CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormu
 `CslibFrontier.Computability.Communication.DenseRestriction`.
 
 1. **Monotone auxiliary selector-to-protocol converse (`exists_protocol_of_auxPositive`).**
-   Any De Morgan formula `φ(Z, p)` whose auxiliary variables `p_c` occur positively (`AuxSigned`)
+   Converse to Lemma 6.1 (`exists_auxFormula`) of [ChukhinKulikovMihajlinSmal2026]: any
+   De Morgan formula `φ(Z, p)` whose auxiliary variables `p_c` occur positively (`AuxSigned`)
    and which computes `p_{gᵐ(Z)}` on `X` converts back to a protocol solving `composeKW g` on
    `X × X` of depth at most `φ.depthWith binaryCost`.
 2. **Two-label codeword slice reductions.** Comparable complete label fibers `c₀ < c₁` embed
@@ -54,7 +55,7 @@ These results extend `CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormu
    `binaryCost` depth at most `d`, and any protocol of depth at most `d` under
    `HardSet g S (d + 1) α`, the union `adaptiveHighCells` of leaf cells `(R, c)` with conditional
    `X`-density at least `3/5` covers at most `(1/2 + 16 m α 2^b)^m` of `S^m`.
-5. **Communication lower bound for unions of adaptive cells
+5. **Communication lower bound for adaptive cell unions
    (`le_ecomplexity_of_adaptive_summary`).** When `X_fin ⊆ S^m` is a union of `(T, gᵐ)`-cells with
    `|X_fin| / |S|^m ≥ 2 / 2^m` and `16 m^2 α 2^b ≤ 1/8`, every protocol for `R_g(X_fin)` has
    depth at least `d + 1` (distinct from full Question 7.3, which quantifies over arbitrary dense
@@ -81,8 +82,7 @@ These results extend `CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormu
   depth bound on leaf row conjunctions.
 * `Cslib.Circuits.Boolean.density_highCells_adaptive_le`: adaptive-tree heavy-cell density bound.
 * `Cslib.Circuits.Boolean.le_ecomplexity_of_adaptive_summary`: protocol depth lower bound on
-  adaptive
-  cell unions.
+  adaptive cell unions.
 
 ## References
 
@@ -104,18 +104,18 @@ variable {m n : ℕ}
 /-- Auxiliary variables `v ≥ m * n` appear with sign `sign` along a path from the root
 (`sign = true` means positive / even number of negations). Matrix variables `v < m * n` may
 appear with either sign. -/
-@[expose] def AuxSigned : Formula signature (m * n + 2 ^ m) → Bool → Prop
+@[expose] def AuxSigned (m n : ℕ) : Formula signature (m * n + 2 ^ m) → Bool → Prop
   | .input v, sign => sign = true ∨ (v : ℕ) < m * n
   | .gate op args, sign =>
     match op, args with
     | .const _, _ => True
-    | .not, args => AuxSigned (args 0) (!sign)
-    | .and, args => AuxSigned (args 0) sign ∧ AuxSigned (args 1) sign
-    | .or, args => AuxSigned (args 0) sign ∧ AuxSigned (args 1) sign
+    | .not, args => AuxSigned m n (args 0) (!sign)
+    | .and, args => AuxSigned m n (args 0) sign ∧ AuxSigned m n (args 1) sign
+    | .or, args => AuxSigned m n (args 0) sign ∧ AuxSigned m n (args 1) sign
 
 private theorem run_kwProtocol_auxSigned [NeZero (m * n + 2 ^ m)]
     (φ : Formula signature (m * n + 2 ^ m)) (onAlice : Bool)
-    {x y : BitString (m * n + 2 ^ m)} (hs : AuxSigned φ (!onAlice))
+    {x y : BitString (m * n + 2 ^ m)} (hs : AuxSigned m n φ (!onAlice))
     (hx : φ.eval interpretation x = onAlice) (hy : φ.eval interpretation y = !onAlice) :
     x ((φ.kwProtocol onAlice).run x y) ≠ y ((φ.kwProtocol onAlice).run x y) ∧
       ((((φ.kwProtocol onAlice).run x y : ℕ) < m * n) ∨
@@ -164,12 +164,13 @@ private theorem run_kwProtocol_auxSigned [NeZero (m * n + 2 ^ m)]
         · simpa [Formula.kwProtocol, h] using ih 1 true hs1 (hx.resolve_left (by simp [h])) hy.2
         · simpa [Formula.kwProtocol, h] using ih 0 true hs0 h hy.1
 
-/-- **Converse to Lemma 6.1.** Any formula `φ(Z, p)` whose auxiliary variables occur positively
-and which evaluates to `p_{gᵐ(Z)}` on every `Z ∈ X` gives a protocol solving `composeKW g` on
-`X × X` of depth at most `φ.depthWith binaryCost`. -/
+/-- **Converse to Lemma 6.1 (`exists_auxFormula` in [ChukhinKulikovMihajlinSmal2026]).** Any
+formula `φ(Z, p)` whose auxiliary variables occur positively and which evaluates to `p_{gᵐ(Z)}` on
+every `Z ∈ X` gives a protocol solving `composeKW g` on `X × X` of depth at most
+`φ.depthWith binaryCost`. -/
 theorem exists_protocol_of_auxPositive {g : BitString n → Bool}
     {X : Set (Fin m → BitString n)} {φ : Formula signature (m * n + 2 ^ m)}
-    (hpos : AuxSigned (m := m) (n := n) φ true)
+    (hpos : AuxSigned m n φ true)
     (hφ : ∀ Z ∈ X, ∀ q : BitString m → Bool,
       φ.eval interpretation (auxInput Z q) = q (rowValues g Z)) :
     ∃ p : Protocol (Fin m → BitString n) (Fin m → BitString n) (Option (Fin m × Fin n)),
@@ -479,26 +480,25 @@ theorem formulaDepth_le_ecomplexity_incomparable_slice {g : BitString n → Bool
   S.Nonempty ∧ ∀ h : Formula signature n, h.depthWith binaryCost ≤ t →
     ((S.filter fun x => h.eval interpretation x = g x).card : ℝ) ≤ (1 / 2 + α) * S.card
 
+private theorem card_filter_g_not (S : Finset (BitString n)) (g : BitString n → Bool) (b : Bool) :
+    ((S.filter fun x => g x = b).card : ℝ) +
+      ((S.filter fun x => g x = !b).card : ℝ) = S.card := by
+  have hc := Finset.card_filter_add_card_filter_not (s := S) (p := fun x => g x = b)
+  have hsub : S.filter (fun x => ¬(g x = b)) = S.filter fun x => g x = !b := by
+    ext x; cases g x <;> cases b <;> simp
+  rw [hsub] at hc; exact_mod_cast hc
+
 private theorem HardSet.nonneg {g : BitString n → Bool} {S : Finset (BitString n)}
     {t : ℕ} {α : ℝ} (hhard : HardSet g S t α) : 0 ≤ α := by
   have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.2 hhard.1.card_pos
-  have hsplit := Finset.card_filter_add_card_filter_not (s := S) (p := fun x => g x = false)
-  have hsum : ((S.filter fun x => g x = false).card : ℝ) +
-      ((S.filter fun x => g x = true).card : ℝ) = S.card := by
-    have hnot : (S.filter fun x => ¬(g x = false)) = S.filter fun x => g x = true := by
-      ext x; cases g x <;> simp
-    rw [hnot] at hsplit
-    exact_mod_cast hsplit
   have h0 := hhard.2 (.const false) (by simp)
   have h1 := hhard.2 (.const true) (by simp)
-  have heq0 : (S.filter fun x =>
-      (Formula.const false : Formula signature n).eval interpretation x = g x) =
-      S.filter fun x => g x = false := by ext x; cases g x <;> simp
-  have heq1 : (S.filter fun x =>
-      (Formula.const true : Formula signature n).eval interpretation x = g x) =
-      S.filter fun x => g x = true := by ext x; cases g x <;> simp
-  rw [heq0] at h0
-  rw [heq1] at h1
+  have heq (b : Bool) : (S.filter fun x =>
+      (Formula.const b : Formula signature n).eval interpretation x = g x) =
+      S.filter fun x => g x = b := by ext x; cases g x <;> cases b <;> simp
+  rw [heq false] at h0; rw [heq true] at h1
+  have hsum := card_filter_g_not S g false
+  simp only [Bool.not_false] at hsum
   nlinarith
 
 /-- **Pointwise row-fiber bound.** Under `(d, α)`-hardness on `S`, if `R_g(X)` has a protocol of
@@ -526,28 +526,12 @@ theorem card_rowFiber_le_of_hard {g : BitString n → Bool} {S : Finset (BitStri
     simp [q, rowValues]
   exact (Nat.cast_le.2 (Finset.card_le_card hsub)).trans (hhard.2 h hhd)
 
-private theorem filter_and_eq {α : Type*} (s : Finset α) (p q : α → Prop)
-    [DecidablePred p] [DecidablePred q] :
-    (s.filter fun x => p x ∧ q x) = (s.filter p).filter q := by
-  ext x
-  simp [Finset.mem_filter, and_assoc]
-
-private theorem card_filter_g_not (S : Finset (BitString n)) (g : BitString n → Bool) (b : Bool) :
-    ((S.filter fun x => g x = b).card : ℝ) +
-      ((S.filter fun x => g x = !b).card : ℝ) = S.card := by
-  have hc := Finset.card_filter_add_card_filter_not (s := S) (p := fun x => g x = b)
-  have hsub : S.filter (fun x => ¬(g x = b)) = S.filter fun x => g x = !b := by
-    ext x
-    cases g x <;> cases b <;> simp
-  rw [hsub] at hc
-  exact_mod_cast hc
-
 private theorem card_filter_g_bounds {g : BitString n → Bool} {S : Finset (BitString n)}
     {t : ℕ} {α : ℝ} (hhard : HardSet g S t α) {A : Formula signature n}
     (hAd : A.depthWith binaryCost ≤ t) (b : Bool) :
     ((S.filter fun x => A.eval interpretation x = true).card : ℝ) / 2 - α * S.card ≤
-      ((S.filter fun x => A.eval interpretation x = true ∧ g x = b).card : ℝ) ∧
-    ((S.filter fun x => A.eval interpretation x = true ∧ g x = b).card : ℝ) ≤
+      (((S.filter fun x => A.eval interpretation x = true).filter fun x => g x = b).card : ℝ) ∧
+    (((S.filter fun x => A.eval interpretation x = true).filter fun x => g x = b).card : ℝ) ≤
       ((S.filter fun x => A.eval interpretation x = true).card : ℝ) / 2 + α * S.card := by
   let SA := S.filter fun x => A.eval interpretation x = true
   let SC := S.filter fun x => ¬(A.eval interpretation x = true)
@@ -563,88 +547,55 @@ private theorem card_filter_g_bounds {g : BitString n → Bool} {S : Finset (Bit
       have hc := Finset.card_filter_add_card_filter_not
         (s := S.filter fun x => H.eval interpretation x = g x)
         (p := fun x => A.eval interpretation x = true)
-      have h1 : (S.filter fun x => H.eval interpretation x = g x).filter
-          (fun x => A.eval interpretation x = true) =
-          SA.filter fun x => H.eval interpretation x = g x := by
-        ext x
-        simp only [SA, Finset.mem_filter]
-        tauto
-      have h2 : (S.filter fun x => H.eval interpretation x = g x).filter
-          (fun x => ¬(A.eval interpretation x = true)) =
-          SC.filter fun x => H.eval interpretation x = g x := by
-        ext x
-        simp only [SC, Finset.mem_filter]
-        tauto
-      rw [h1, h2] at hc
+      rw [Finset.filter_comm (p := fun x => H.eval interpretation x = g x)
+            (q := fun x => A.eval interpretation x = true),
+          Finset.filter_comm (p := fun x => H.eval interpretation x = g x)
+            (q := fun x => ¬(A.eval interpretation x = true))] at hc
       rw [← Nat.cast_add]
       exact (Nat.cast_le (α := ℝ).2 hc.le).trans (hhard.2 H hH)
     have h1 := hsplit F (by cases b' <;> simp [F, hAd])
     have h2 := hsplit (.const b') (by simp)
     have heqA : (SA.filter fun x => F.eval interpretation x = g x) =
         SA.filter fun x => g x = b' := by
-      ext x
-      cases hAx : A.eval interpretation x <;> cases hgx : g x <;> cases b' <;>
-        simp [SA, F, hAx, hgx]
+      ext x; cases hAx : A.eval interpretation x <;> cases g x <;> cases b' <;> simp [SA, F, hAx]
     have heqC : (SC.filter fun x => F.eval interpretation x = g x) =
         SC.filter fun x => g x = !b' := by
-      ext x
-      cases hAx : A.eval interpretation x <;> cases hgx : g x <;> cases b' <;>
-        simp [SC, F, hAx, hgx]
-    have heqcA : (SA.filter fun x =>
+      ext x; cases hAx : A.eval interpretation x <;> cases g x <;> cases b' <;> simp [SC, F, hAx]
+    have heqc (U : Finset (BitString n)) : (U.filter fun x =>
         (Formula.const b' : Formula signature n).eval interpretation x = g x) =
-        SA.filter fun x => g x = b' := by
-      ext x
-      cases g x <;> cases b' <;> simp
-    have heqcC : (SC.filter fun x =>
-        (Formula.const b' : Formula signature n).eval interpretation x = g x) =
-        SC.filter fun x => g x = b' := by
-      ext x
-      cases g x <;> cases b' <;> simp
-    rw [heqA, heqC] at h1
-    rw [heqcA, heqcC] at h2
+        U.filter fun x => g x = b' := by ext x; cases g x <;> cases b' <;> simp
+    rw [heqA, heqC] at h1; rw [heqc SA, heqc SC] at h2
     linarith [card_filter_g_not SC g b']
-  rw [filter_and_eq]
   exact ⟨by linarith [card_filter_g_not SA g b, h_upper (!b)], h_upper b⟩
 
+private theorem two_mul_alpha_lt {m : ℕ} (hm : 1 ≤ m) {α β : ℝ}
+    (hα : 0 ≤ α) (hβ_pos : 0 < β) (hβ_lb : 32 * m * α ≤ β) : 2 * α < β := by
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
+  by_cases hα0 : α = 0
+  · simpa [hα0] using hβ_pos
+  · nlinarith [lt_of_le_of_ne hα (Ne.symm hα0)]
+
 private theorem abs_cond_sub_le {g : BitString n → Bool} {S : Finset (BitString n)}
-    {d : ℕ} {α : ℝ} (hhard : HardSet g S (d + 1) α)
+    {d : ℕ} (hm : 1 ≤ m) {α : ℝ} (hhard : HardSet g S (d + 1) α)
     {B H : Formula signature n} (hBd : B.depthWith binaryCost ≤ d)
     (hHd : H.depthWith binaryCost ≤ d)
-    (hβ : 2 * α < ((S.filter fun x => B.eval interpretation x = true).card : ℝ) / S.card)
-    (b : Bool) :
+    (hβ_pos : 0 < ((S.filter fun x => B.eval interpretation x = true).card : ℝ) / S.card)
+    (hβ_lb : 32 * m * α ≤ ((S.filter fun x => B.eval interpretation x = true).card : ℝ) / S.card)
+    (b₀ b₁ : Bool) :
     let SB := S.filter fun x => B.eval interpretation x = true
-    let SBg := SB.filter fun x => g x = b
-    let SE := SB.filter fun x => H.eval interpretation x = true
-    let SEg := SE.filter fun x => g x = b
-    let β := (SB.card : ℝ) / S.card
-    |((SEg.card : ℝ) / SBg.card) - ((SE.card : ℝ) / SB.card)| ≤ α / (β / 2 - α) := by
-  intro SB SBg SE SEg β
+    (((SB.filter fun x => g x = b₀).filter fun x => H.eval interpretation x = true).card : ℝ) /
+        ((SB.filter fun x => g x = b₀).card : ℝ) -
+      (((SB.filter fun x => g x = b₁).filter fun x => H.eval interpretation x = true).card : ℝ) /
+        ((SB.filter fun x => g x = b₁).card : ℝ) ≤ 2 / (16 * m - 1 : ℝ) := by
+  intro SB
   have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.2 hhard.1.card_pos
   have hα_nonneg : 0 ≤ α := hhard.nonneg
-  have hBpos : (0 : ℝ) < SB.card := by
-    by_contra hle
-    have h0 : (SB.card : ℝ) = 0 := le_antisymm (not_lt.1 hle) (Nat.cast_nonneg _)
-    have hβ0 : β = 0 := by
-      dsimp [β]
-      rw [h0, zero_div]
-    change 2 * α < β at hβ
-    linarith
-  have hB_b := card_filter_g_bounds hhard (hBd.trans (Nat.le_succ d)) b
-  have hE_b := card_filter_g_bounds hhard (A := B.and H) (by
-    simp only [depthWith_and, binaryCost_and]
-    exact Nat.add_le_add_right (max_le hBd hHd) 1) b
-  have hBE_b := card_filter_g_bounds hhard (A := B.and H.not) (by
-    simp only [depthWith_and, depthWith_not, binaryCost_and, binaryCost_not, add_zero]
-    exact Nat.add_le_add_right (max_le hBd hHd) 1) b
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
+  set β : ℝ := (SB.card : ℝ) / S.card
+  have h2α : 2 * α < β := two_mul_alpha_lt hm hα_nonneg hβ_pos hβ_lb
+  have hBpos : (0 : ℝ) < SB.card := (div_pos_iff_of_pos_right hSpos).1 hβ_pos
+  set SE := SB.filter fun x => H.eval interpretation x = true
   set SBE := SB.filter fun x => ¬(H.eval interpretation x = true)
-  set SBEg := SBE.filter fun x => g x = b
-  rw [filter_and_eq] at hB_b hE_b hBE_b
-  rw [show (S.filter fun x => (B.and H).eval interpretation x = true) = SE by
-    ext x
-    simp [SE, SB, Finset.mem_filter, and_assoc]] at hE_b
-  rw [show (S.filter fun x => (B.and H.not).eval interpretation x = true) = SBE by
-    ext x
-    simp [SBE, SB, Finset.mem_filter, and_assoc]] at hBE_b
   set p : ℝ := (SE.card : ℝ) / SB.card
   have hp0 : 0 ≤ p := div_nonneg (Nat.cast_nonneg _) hBpos.le
   have hp1 : p ≤ 1 :=
@@ -652,36 +603,57 @@ private theorem abs_cond_sub_le {g : BitString n → Bool} {S : Finset (BitStrin
   have hsplitE : (SE.card : ℝ) + SBE.card = SB.card := by
     exact_mod_cast Finset.card_filter_add_card_filter_not (s := SB)
       (p := fun x => H.eval interpretation x = true)
-  have hsplitEg : (SEg.card : ℝ) + SBEg.card = SBg.card := by
-    have hc := Finset.card_filter_add_card_filter_not (s := SBg)
-      (p := fun x => H.eval interpretation x = true)
-    have hL : SBg.filter (fun x => H.eval interpretation x = true) = SEg := by
-      ext x
-      simp only [SBg, SEg, SE, Finset.mem_filter]
-      tauto
-    have hR : SBg.filter (fun x => ¬(H.eval interpretation x = true)) = SBEg := by
-      ext x
-      simp only [SBg, SBEg, SBE, Finset.mem_filter]
-      tauto
-    rw [hL, hR] at hc
-    exact_mod_cast hc
   have hpSE : p * SB.card = SE.card := div_mul_cancel₀ _ hBpos.ne'
   have hpSBE : (1 - p) * SB.card = SBE.card := by linarith
-  have hnum_abs : |(SEg.card : ℝ) - p * SBg.card| ≤ α * S.card := by
-    rw [abs_le]
-    constructor <;> nlinarith [hE_b.1, hE_b.2, hBE_b.1, hBE_b.2, hB_b.1, hB_b.2]
-  have hBg_lb : (β / 2 - α) * S.card ≤ SBg.card := by
-    have : β * S.card = SB.card := div_mul_cancel₀ _ hSpos.ne'
-    linarith [hB_b.1]
-  have hden_pos : 0 < (β / 2 - α) * S.card := mul_pos (by change 2 * α < β at hβ; linarith) hSpos
-  have hBg_pos : (0 : ℝ) < SBg.card := lt_of_lt_of_le hden_pos hBg_lb
-  have hrew : (SEg.card : ℝ) / SBg.card - p = ((SEg.card : ℝ) - p * SBg.card) / SBg.card := by
-    field_simp
-  rw [hrew, abs_div, abs_of_pos hBg_pos]
-  calc |(SEg.card : ℝ) - p * SBg.card| / (SBg.card : ℝ)
-      ≤ (α * S.card) / ((β / 2 - α) * S.card) :=
-        div_le_div₀ (by positivity) hnum_abs hden_pos hBg_lb
-    _ = α / (β / 2 - α) := mul_div_mul_right _ _ hSpos.ne'
+  have hpt (b : Bool) :
+      |((SE.filter fun x => g x = b).card : ℝ) /
+          ((SB.filter fun x => g x = b).card : ℝ) - p| ≤ α / (β / 2 - α) := by
+    have hB_b := card_filter_g_bounds hhard (hBd.trans (Nat.le_succ d)) b
+    have hE_b := card_filter_g_bounds hhard (A := B.and H) (by
+      simp only [depthWith_and, binaryCost_and]; exact Nat.add_le_add_right (max_le hBd hHd) 1) b
+    have hBE_b := card_filter_g_bounds hhard (A := B.and H.not) (by
+      simp only [depthWith_and, depthWith_not, binaryCost_and, binaryCost_not, add_zero]
+      exact Nat.add_le_add_right (max_le hBd hHd) 1) b
+    rw [show (S.filter fun x => (B.and H).eval interpretation x = true) = SE by
+      ext x; simp [SE, SB, Finset.mem_filter, and_assoc]] at hE_b
+    rw [show (S.filter fun x => (B.and H.not).eval interpretation x = true) = SBE by
+      ext x; simp [SBE, SB, Finset.mem_filter, and_assoc]] at hBE_b
+    have hsplitEg :
+        ((SE.filter fun x => g x = b).card : ℝ) + ((SBE.filter fun x => g x = b).card : ℝ) =
+          ((SB.filter fun x => g x = b).card : ℝ) := by
+      have hc := Finset.card_filter_add_card_filter_not (s := SB.filter fun x => g x = b)
+        (p := fun x => H.eval interpretation x = true)
+      rw [Finset.filter_comm (p := fun x => g x = b) (q := fun x => H.eval interpretation x = true),
+        Finset.filter_comm (p := fun x => g x = b)
+          (q := fun x => ¬(H.eval interpretation x = true))] at hc
+      exact_mod_cast hc
+    have hnum_abs :
+        |((SE.filter fun x => g x = b).card : ℝ) -
+          p * (SB.filter fun x => g x = b).card| ≤ α * S.card := by
+      rw [abs_le]
+      constructor <;> nlinarith [hE_b.1, hE_b.2, hBE_b.1, hBE_b.2, hB_b.1, hB_b.2]
+    have hBg_lb : (β / 2 - α) * S.card ≤ (SB.filter fun x => g x = b).card := by
+      have : β * S.card = SB.card := div_mul_cancel₀ _ hSpos.ne'
+      linarith [hB_b.1]
+    have hden_pos : 0 < (β / 2 - α) * S.card := mul_pos (by linarith) hSpos
+    have hBg_pos : (0 : ℝ) < (SB.filter fun x => g x = b).card := lt_of_lt_of_le hden_pos hBg_lb
+    rw [show ((SE.filter fun x => g x = b).card : ℝ) / (SB.filter fun x => g x = b).card - p =
+        (((SE.filter fun x => g x = b).card : ℝ) - p * (SB.filter fun x => g x = b).card) /
+          (SB.filter fun x => g x = b).card by field_simp, abs_div, abs_of_pos hBg_pos]
+    calc _ ≤ (α * S.card) / ((β / 2 - α) * S.card) :=
+          div_le_div₀ (by positivity) hnum_abs hden_pos hBg_lb
+      _ = α / (β / 2 - α) := mul_div_mul_right _ _ hSpos.ne'
+  have hb0 := (abs_le.1 (hpt b₀)).2
+  have hb1 := (abs_le.1 (hpt b₁)).1
+  rw [Finset.filter_comm (s := SB) (p := fun x => g x = b₀)
+      (q := fun x => H.eval interpretation x = true),
+    Finset.filter_comm (s := SB) (p := fun x => g x = b₁)
+      (q := fun x => H.eval interpretation x = true)]
+  have hden : (0 : ℝ) < β / 2 - α := by linarith
+  have hbound : 2 * α / (β / 2 - α) ≤ 2 / (16 * m - 1 : ℝ) := by
+    rw [div_le_div_iff₀ hden (by linarith : (0 : ℝ) < 16 * m - 1)]
+    nlinarith
+  linarith [show 2 * α / (β / 2 - α) = α / (β / 2 - α) + α / (β / 2 - α) by ring]
 
 /-! ### 4. Axis-aligned cells and hybrid uniqueness -/
 
@@ -698,59 +670,53 @@ private theorem card_boxSet (S : Finset (BitString n)) (B : Fin m → Formula si
         g x = c i).card :=
   Fintype.card_piFinset _
 
-private def splitCoordEquiv (i : Fin m) :
-    (Fin m → BitString n) ≃ BitString n × ({j : Fin m // j ≠ i} → BitString n) where
-  toFun Z := (Z i, fun j => Z j.val)
-  invFun p j := if h : j = i then p.1 else p.2 ⟨j, h⟩
-  left_inv Z := funext fun j => by dsimp only; split_ifs with h <;> simp [h]
-  right_inv p := by
-    ext1
-    · simp
-    · funext j
-      simp [j.property]
-
-private theorem card_boxSet_filter_split (S : Finset (BitString n))
+private theorem prob_boxSet_eq_avg_row (S : Finset (BitString n))
     (B : Fin m → Formula signature n) (g : BitString n → Bool) (c : BitString m) (i : Fin m)
     (P : (Fin m → BitString n) → Bool) :
     let RowPart := (S.filter fun x => (B i).eval interpretation x = true).filter fun x =>
       g x = c i
     let BoxRest := Fintype.piFinset fun j : {j : Fin m // j ≠ i} =>
       (S.filter fun x => (B j.val).eval interpretation x = true).filter fun x => g x = c j.val
-    ((boxSet S B g c).filter fun Z => P Z = true).card =
-      ∑ y ∈ BoxRest, (RowPart.filter fun x =>
-        P ((splitCoordEquiv (n := n) i).symm (x, y)) = true).card := by
+    (((boxSet S B g c).filter fun Z => P Z = true).card : ℝ) / (boxSet S B g c).card =
+      (∑ y ∈ BoxRest, ((RowPart.filter fun x =>
+        P ((Equiv.piSplitAt i fun _ : Fin m => BitString n).symm (x, y)) = true).card : ℝ) /
+        RowPart.card) / BoxRest.card := by
   intro RowPart BoxRest
-  let e := splitCoordEquiv (m := m) (n := n) i
-  have hmem_rest : ∀ Z ∈ (boxSet S B g c).filter fun Z => P Z = true, (e Z).2 ∈ BoxRest :=
-    fun Z hZ => Fintype.mem_piFinset.2 fun j =>
-      Fintype.mem_piFinset.1 (Finset.mem_filter.1 hZ).1 j.val
-  rw [Finset.card_eq_sum_card_fiberwise (f := fun Z => (e Z).2) (t := BoxRest) hmem_rest]
-  refine Finset.sum_congr rfl fun y hy => Finset.card_bij (fun Z _ => Z i) ?_ ?_ ?_
-  · intro Z hZ
-    rcases Finset.mem_filter.1 hZ with ⟨hZf, hZy⟩
-    rcases Finset.mem_filter.1 hZf with ⟨hZb, hP⟩
-    have hZeq : e.symm (Z i, y) = Z := by
-      rw [← hZy]
-      exact e.symm_apply_apply Z
-    refine Finset.mem_filter.2 ⟨Fintype.mem_piFinset.1 hZb i, ?_⟩
-    rw [hZeq]
-    exact hP
-  · intro Z₁ hZ₁ Z₂ hZ₂ hZi
-    have hy1 := (Finset.mem_filter.1 hZ₁).2
-    have hy2 := (Finset.mem_filter.1 hZ₂).2
-    apply e.injective
-    exact Prod.ext hZi (hy1.trans hy2.symm)
-  · intro x hx
-    rcases Finset.mem_filter.1 hx with ⟨hxR, hP⟩
-    refine ⟨e.symm (x, y), Finset.mem_filter.2 ⟨Finset.mem_filter.2 ⟨?_, hP⟩, ?_⟩, ?_⟩
-    · refine Fintype.mem_piFinset.2 fun j => ?_
-      change (if h : j = i then x else y ⟨j, h⟩) ∈ _
-      split_ifs with hj
-      · exact hj ▸ hxR
-      · exact Fintype.mem_piFinset.1 hy ⟨j, hj⟩
-    · funext j
-      simp [e, splitCoordEquiv, j.property]
-    · simp [e, splitCoordEquiv]
+  let e := Equiv.piSplitAt i fun _ : Fin m => BitString n
+  have hcount (Q : (Fin m → BitString n) → Bool) :
+      ((boxSet S B g c).filter fun Z => Q Z = true).card =
+        ∑ y ∈ BoxRest, (RowPart.filter fun x => Q (e.symm (x, y)) = true).card := by
+    have hmem_rest : ∀ Z ∈ (boxSet S B g c).filter fun Z => Q Z = true, (e Z).2 ∈ BoxRest :=
+      fun Z hZ => Fintype.mem_piFinset.2 fun j =>
+        Fintype.mem_piFinset.1 (Finset.mem_filter.1 hZ).1 j.val
+    rw [Finset.card_eq_sum_card_fiberwise (f := fun Z => (e Z).2) (t := BoxRest) hmem_rest]
+    refine Finset.sum_congr rfl fun y hy => Finset.card_bij (fun Z _ => Z i) ?_ ?_ ?_
+    · intro Z hZ
+      rcases Finset.mem_filter.1 hZ with ⟨hZf, hZy⟩
+      rcases Finset.mem_filter.1 hZf with ⟨hZb, hQ⟩
+      exact Finset.mem_filter.2 ⟨Fintype.mem_piFinset.1 hZb i, by
+        rwa [show e.symm (Z i, y) = Z by rw [← hZy]; exact e.symm_apply_apply Z]⟩
+    · intro Z₁ hZ₁ Z₂ hZ₂ hZi
+      exact e.injective (Prod.ext hZi ((Finset.mem_filter.1 hZ₁).2.trans
+        (Finset.mem_filter.1 hZ₂).2.symm))
+    · intro x hx
+      rcases Finset.mem_filter.1 hx with ⟨hxR, hQ⟩
+      refine ⟨e.symm (x, y), Finset.mem_filter.2 ⟨Finset.mem_filter.2 ⟨?_, hQ⟩, ?_⟩, ?_⟩
+      · refine Fintype.mem_piFinset.2 fun j => ?_
+        rw [Equiv.piSplitAt_symm_apply]
+        split_ifs with hj
+        · subst hj
+          exact hxR
+        · exact Fintype.mem_piFinset.1 hy ⟨j, hj⟩
+      · funext j
+        simp [e]
+      · simp [e]
+  have hfilt := hcount P
+  have htot := hcount (fun _ => true)
+  simp only [Finset.filter_true, Finset.sum_const, smul_eq_mul] at htot
+  rw [hfilt, htot, Nat.cast_mul, Nat.cast_sum]
+  simp only [div_eq_mul_inv, Finset.sum_mul]
+  exact Finset.sum_congr rfl fun y _ => by rw [mul_inv_rev, mul_assoc]
 
 private theorem hybrid_boxSet_uniqueness {g : BitString n → Bool} {S : Finset (BitString n)}
     {d : ℕ} (hm : 1 ≤ m) {α : ℝ} (hhard : HardSet g S (d + 1) α)
@@ -758,8 +724,7 @@ private theorem hybrid_boxSet_uniqueness {g : BitString n → Bool} {S : Finset 
     {X : Set (Fin m → BitString n)} [DecidablePred (· ∈ X)]
     {p : Protocol (Fin m → BitString n) (Fin m → BitString n) (Option (Fin m × Fin n))}
     (hp : p.Solves (composeKW g) X X) (hpd : p.depth ≤ d)
-    {c₀ c₁ : BitString m}
-    (hc₀_ne : (boxSet S B g c₀).Nonempty)
+    {c₀ c₁ : BitString m} (hc₀_ne : (boxSet S B g c₀).Nonempty)
     (hc₀_heavy : (3 / 5 : ℝ) * (boxSet S B g c₀).card ≤ ((boxSet S B g c₀).filter fun Z =>
       Z ∈ X).card)
     (hc₁_heavy : (3 / 5 : ℝ) * (boxSet S B g c₁).card ≤ ((boxSet S B g c₁).filter fun Z =>
@@ -770,9 +735,8 @@ private theorem hybrid_boxSet_uniqueness {g : BitString n → Bool} {S : Finset 
     c₀ = c₁ := by
   by_contra hne
   obtain ⟨φ, hφd, -, hφ⟩ := exists_auxFormula hp
+  obtain ⟨Z₀, hZ₀⟩ := hc₀_ne
   have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.2 hhard.1.card_pos
-  have hα_nonneg : 0 ≤ α := hhard.nonneg
-  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
   let q : BitString m → Bool := fun c => decide (c = c₀)
   let ψ : (Fin m → BitString n) → Bool := fun Z => φ.eval interpretation (auxInput Z q)
   let hyb : ℕ → BitString m := fun r i => if (i : ℕ) < r then c₁ i else c₀ i
@@ -780,174 +744,92 @@ private theorem hybrid_boxSet_uniqueness {g : BitString n → Bool} {S : Finset 
   have hhybm : hyb m = c₁ := funext fun i => by simp [hyb, i.isLt]
   let RowSet (i : Fin m) := S.filter fun x => (B i).eval interpretation x = true
   let RowPart (i : Fin m) (b : Bool) := (RowSet i).filter fun x => g x = b
-  have hrow_β_gt (i : Fin m) (hci : c₀ i ≠ c₁ i) :
-      32 * m * α ≤ ((RowSet i).card : ℝ) / S.card ∧
-      0 < ((RowSet i).card : ℝ) / S.card := by
-    have hβ : 32 * m * α ≤ ((RowSet i).card : ℝ) / S.card :=
-      not_lt.1 fun hlt => hci (hsmall i hlt)
-    obtain ⟨Z, hZ⟩ := hc₀_ne
-    have hZi : Z i ∈ RowSet i := (Finset.mem_filter.1 (Fintype.mem_piFinset.1 hZ i)).1
-    exact ⟨hβ, div_pos (Nat.cast_pos.2 (Finset.card_pos.2 ⟨Z i, hZi⟩)) hSpos⟩
+  have hrow_pos (i : Fin m) : 0 < ((RowSet i).card : ℝ) / S.card := div_pos (Nat.cast_pos.2
+    (Finset.card_pos.2 ⟨Z₀ i, (Finset.mem_filter.1 (Fintype.mem_piFinset.1 hZ₀ i)).1⟩)) hSpos
   have hrow_ne (r : ℕ) (i : Fin m) : (RowPart i (hyb r i)).Nonempty := by
     by_cases hci : c₀ i = c₁ i
-    · have hmem : hyb r i = c₀ i := by dsimp [hyb]; split_ifs <;> [exact hci.symm; rfl]
-      rw [hmem]
-      obtain ⟨Z, hZ⟩ := hc₀_ne
-      exact ⟨Z i, Fintype.mem_piFinset.1 hZ i⟩
-    · obtain ⟨hβ, hβ_pos⟩ := hrow_β_gt i hci
-      have hb := card_filter_g_bounds hhard ((hBd i).trans (Nat.le_succ d)) (hyb r i)
-      have heq : (S.filter fun x => (B i).eval interpretation x = true ∧ g x = hyb r i) =
-          RowPart i (hyb r i) := by ext x; simp [RowPart, RowSet, Finset.mem_filter, and_assoc]
-      rw [heq] at hb
-      have hpos : (0 : ℝ) < (RowPart i (hyb r i)).card := by
-        have hβS : 32 * m * α * S.card ≤ (RowSet i).card := (le_div_iff₀ hSpos).1 hβ
-        have hm_mul : α * S.card ≤ m * α * S.card := by
-          simpa [one_mul, mul_assoc] using
-            mul_le_mul_of_nonneg_right hm1 (mul_nonneg hα_nonneg hSpos.le)
-        have hposS : (0 : ℝ) < (RowSet i).card := (div_pos_iff_of_pos_right hSpos).1 hβ_pos
-        linarith [hb.1, hm_mul, hβS]
-      exact Finset.card_pos.1 (Nat.cast_pos.1 hpos)
-  have hbox_pos (r : ℕ) : (0 : ℝ) < (boxSet S B g (hyb r)).card := by
-    rw [card_boxSet, Nat.cast_prod]
-    exact Finset.prod_pos fun i _ => Nat.cast_pos.2 (hrow_ne r i).card_pos
+    · exact ⟨Z₀ i, (by simp [hyb, hci] : hyb r i = c₀ i) ▸ Fintype.mem_piFinset.1 hZ₀ i⟩
+    · have h2α : 2 * α * S.card < (S.filter fun x => (B i).eval interpretation x = true).card :=
+        (lt_div_iff₀ hSpos).1
+          (two_mul_alpha_lt hm hhard.nonneg (hrow_pos i) (not_lt.1 fun h => hci (hsmall i h)))
+      have hb := (card_filter_g_bounds hhard ((hBd i).trans (Nat.le_succ d)) (hyb r i)).1
+      exact Finset.card_pos.1 ((Nat.cast_pos (α := ℝ)).1 (lt_of_lt_of_le (by linarith) hb))
+  have hbox_pos (r : ℕ) : (0 : ℝ) < (boxSet S B g (hyb r)).card :=
+    (card_boxSet S B g (hyb r)).symm ▸ Nat.cast_pos.2
+      (Finset.prod_pos fun i _ => (hrow_ne r i).card_pos)
   let prob (r : ℕ) : ℝ :=
     (((boxSet S B g (hyb r)).filter fun Z => ψ Z = true).card : ℝ) / (boxSet S B g (hyb r)).card
+  have hrv {c : BitString m} {Z : Fin m → BitString n} (hZ : Z ∈ boxSet S B g c) :
+      rowValues g Z = c := funext fun i => (Finset.mem_filter.1 (Fintype.mem_piFinset.1 hZ i)).2
   have hprob0 : (3 / 5 : ℝ) ≤ prob 0 := by
-    have hsub : (boxSet S B g c₀).filter (fun Z => Z ∈ X) ⊆
-        (boxSet S B g (hyb 0)).filter (fun Z => ψ Z = true) := fun Z hZ => by
-      rcases Finset.mem_filter.1 hZ with ⟨hZb, hZX⟩
-      have hrv : rowValues g Z = c₀ := funext fun i =>
-        (Finset.mem_filter.1 (Fintype.mem_piFinset.1 hZb i)).2
-      exact Finset.mem_filter.2 ⟨hhyb0 ▸ hZb, by simp [ψ, hφ Z hZX, q, hrv]⟩
-    have hle : (((boxSet S B g c₀).filter fun Z => Z ∈ X).card : ℝ) ≤
-        ((boxSet S B g (hyb 0)).filter fun Z => ψ Z = true).card :=
-      Nat.cast_le.2 (Finset.card_le_card hsub)
     dsimp [prob]
-    rw [hhyb0] at hle ⊢
-    rw [le_div_iff₀ (hhyb0 ▸ hbox_pos 0)]
-    linarith [hc₀_heavy, hle]
+    rw [hhyb0, le_div_iff₀ (hhyb0 ▸ hbox_pos 0)]
+    exact hc₀_heavy.trans (Nat.cast_le.2 (Finset.card_le_card fun Z hZ =>
+      Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hZ).1, by
+        simp [ψ, hφ Z (Finset.mem_filter.1 hZ).2, q, hrv (Finset.mem_filter.1 hZ).1]⟩))
   have hprobm : prob m ≤ 2 / 5 := by
-    have hdisj : Disjoint ((boxSet S B g (hyb m)).filter fun Z => ψ Z = true)
-        ((boxSet S B g c₁).filter fun Z => Z ∈ X) := Finset.disjoint_left.2 fun Z hZ1 hZ2 => by
-      rcases Finset.mem_filter.1 hZ2 with ⟨hZb, hZX⟩
-      have hrv : rowValues g Z = c₁ := funext fun i =>
-        (Finset.mem_filter.1 (Fintype.mem_piFinset.1 hZb i)).2
-      have hψ := (Finset.mem_filter.1 hZ1).2
-      simp [ψ, hφ Z hZX, q, hrv, Ne.symm hne] at hψ
-    have hunion : ((boxSet S B g (hyb m)).filter fun Z => ψ Z = true) ∪
-        ((boxSet S B g c₁).filter fun Z => Z ∈ X) ⊆ boxSet S B g c₁ :=
-      Finset.union_subset (fun Z hZ => hhybm ▸ (Finset.mem_filter.1 hZ).1)
-        (Finset.filter_subset _ _)
-    have hsum : (((boxSet S B g (hyb m)).filter fun Z => ψ Z = true).card : ℝ) +
-        ((boxSet S B g c₁).filter fun Z => Z ∈ X).card ≤ (boxSet S B g c₁).card := by
-      exact_mod_cast (Finset.card_union_of_disjoint hdisj).symm.trans_le
-        (Finset.card_le_card hunion)
+    have hsub : ((boxSet S B g c₁).filter fun Z => Z ∈ X).card ≤
+        ((boxSet S B g c₁).filter fun Z => ¬(ψ Z = true)).card := Finset.card_le_card fun Z hZ =>
+      Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hZ).1, by
+        simp [ψ, hφ Z (Finset.mem_filter.1 hZ).2, q, Ne.symm hne,
+          hrv (Finset.mem_filter.1 hZ).1]⟩
+    have hsplit : (((boxSet S B g c₁).filter fun Z => ψ Z = true).card : ℝ) +
+        ((boxSet S B g c₁).filter fun Z => ¬(ψ Z = true)).card = (boxSet S B g c₁).card := by
+      exact_mod_cast Finset.card_filter_add_card_filter_not (s := boxSet S B g c₁)
+        (p := fun Z => ψ Z = true)
     dsimp [prob]
-    rw [hhybm] at hsum ⊢
-    rw [div_le_iff₀ (hhybm ▸ hbox_pos m)]
-    linarith [hc₁_heavy, hsum]
+    rw [hhybm, div_le_iff₀ (hhybm ▸ hbox_pos m)]
+    linarith [hc₁_heavy, hsplit, (Nat.cast_le (α := ℝ).2 hsub)]
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
   have hstep : ∀ r < m, prob r - prob (r + 1) ≤ 2 / (16 * m - 1 : ℝ) := by
     intro r hr
     let i : Fin m := ⟨r, hr⟩
     by_cases hci : c₀ i = c₁ i
-    · have heq_hyb : hyb r = hyb (r + 1) := funext fun j => by
+    · have heq : hyb r = hyb (r + 1) := funext fun j => by
+        by_cases hj : (j : ℕ) = r
+        · exact (Fin.ext hj : j = i) ▸ by simp [hyb, i, hci]
+        · simp [hyb, show (j : ℕ) < r ↔ (j : ℕ) < r + 1 by omega]
+      simp only [prob, heq, sub_self]
+      exact div_nonneg (by norm_num) (by linarith)
+    · have hβ : 32 * m * α ≤ ((RowSet i).card : ℝ) / S.card := not_lt.1 fun h => hci (hsmall i h)
+      let e := Equiv.piSplitAt i fun _ : Fin m => BitString n
+      let BoxRest := Fintype.piFinset fun j : {j : Fin m // j ≠ i} => RowPart j.val (hyb r j.val)
+      have hBox_eq : (Fintype.piFinset fun j : {j : Fin m // j ≠ i} =>
+          RowPart j.val (hyb (r + 1) j.val)) = BoxRest :=
+        congrArg Fintype.piFinset (funext fun j => by
+          have : (j.val : ℕ) ≠ r := fun h => j.property (Fin.ext h)
+          simp only [hyb, show (j.val : ℕ) < r + 1 ↔ (j.val : ℕ) < r by omega])
+      have hp0 := prob_boxSet_eq_avg_row S B g (hyb r) i ψ
+      have hp1 := prob_boxSet_eq_avg_row S B g (hyb (r + 1)) i ψ
+      rw [show hyb r i = c₀ i by simp [hyb, i]] at hp0
+      rw [show hyb (r + 1) i = c₁ i by simp [hyb, i], hBox_eq] at hp1
+      dsimp [prob]
+      rw [hp0, hp1, ← sub_div,
+        div_le_iff₀ (by
+          rw [Fintype.card_piFinset, Nat.cast_prod]
+          exact Finset.prod_pos fun j _ => Nat.cast_pos.2 (hrow_ne r j.val).card_pos),
+        ← Finset.sum_sub_distrib]
+      refine (Finset.sum_le_sum fun y _ => ?_).trans_eq
+        (by rw [Finset.sum_const, nsmul_eq_mul, mul_comm])
+      let Z' := e.symm (hhard.1.choose, y)
+      have hHy_eval (x : BitString n) :
+          (specializeRow φ Z' i q).eval interpretation x = ψ (e.symm (x, y)) := by
+        rw [eval_specializeRow]
+        congr 2
+        funext j
         by_cases hj : j = i
         · subst hj
-          simp [hyb, i, hci]
-        · have : (j : ℕ) ≠ r := fun h => hj (Fin.ext h)
-          simp [hyb, show (j : ℕ) < r ↔ (j : ℕ) < r + 1 by omega]
-      simp only [prob, heq_hyb, sub_self]
-      exact div_nonneg (by norm_num) (by linarith)
-    · obtain ⟨hβ, hβ_pos⟩ := hrow_β_gt i hci
-      have h2α : 2 * α < ((RowSet i).card : ℝ) / S.card := by
-        have hm_mul : α ≤ m * α := by
-          simpa [one_mul] using mul_le_mul_of_nonneg_right hm1 hα_nonneg
-        by_cases hα0 : α = 0
-        · simpa [hα0] using hβ_pos
-        · have : 32 * α ≤ 32 * m * α := by nlinarith [hm_mul]
-          linarith [lt_of_le_of_ne hα_nonneg (Ne.symm hα0)]
-      let BoxRest := Fintype.piFinset fun j : {j : Fin m // j ≠ i} => RowPart j.val (hyb r j.val)
-      have hBoxRest_pos : (0 : ℝ) < BoxRest.card := by
-        rw [Fintype.card_piFinset, Nat.cast_prod]
-        exact Finset.prod_pos fun j _ => Nat.cast_pos.2 (hrow_ne r j.val).card_pos
-      have hyb_other (j : {j : Fin m // j ≠ i}) : hyb (r + 1) j.val = hyb r j.val := by
-        have : (j.val : ℕ) ≠ r := fun h => j.property (Fin.ext h)
-        simp [hyb, show (j.val : ℕ) < r + 1 ↔ (j.val : ℕ) < r by omega]
-      have hpr (s : Bool) : prob (if s then r + 1 else r) =
-          (∑ y ∈ BoxRest,
-            (((RowPart i (if s then c₁ i else c₀ i)).filter fun x =>
-              ψ ((splitCoordEquiv i).symm (x, y)) = true).card : ℝ) /
-              (RowPart i (if s then c₁ i else c₀ i)).card) / BoxRest.card := by
-        have hfilt := card_boxSet_filter_split S B g (hyb (if s then r + 1 else r)) i ψ
-        have htot := card_boxSet_filter_split S B g (hyb (if s then r + 1 else r)) i (fun _ => true)
-        simp only [Finset.filter_true, Finset.sum_const, smul_eq_mul] at htot
-        have hBox_eq : (Fintype.piFinset fun j : {j : Fin m // j ≠ i} =>
-            (S.filter fun x => (B j.val).eval interpretation x = true).filter fun x =>
-              g x = hyb (if s then r + 1 else r) j.val) = BoxRest := by
-          cases s <;> [rfl; exact by simp only [↓reduceIte]; congr 1; funext j; rw [hyb_other j]]
-        have hhi : hyb (if s then r + 1 else r) i = if s then c₁ i else c₀ i := by
-          cases s <;> simp [hyb, i]
-        rw [hhi, hBox_eq] at hfilt htot
-        dsimp [prob]
-        rw [hfilt, htot, Nat.cast_mul, Nat.cast_sum]
-        simp only [div_eq_mul_inv, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun y _ => by rw [mul_inv_rev, mul_assoc]
-      have hdiff_y (y : {j : Fin m // j ≠ i} → BitString n) :
-          (((RowPart i (c₀ i)).filter fun x =>
-              ψ ((splitCoordEquiv i).symm (x, y)) = true).card : ℝ) / (RowPart i (c₀ i)).card -
-            (((RowPart i (c₁ i)).filter fun x =>
-              ψ ((splitCoordEquiv i).symm (x, y)) = true).card : ℝ) / (RowPart i (c₁ i)).card ≤
-            2 / (16 * m - 1 : ℝ) := by
-        let Z₀ : Fin m → BitString n := (splitCoordEquiv i).symm (hhard.1.choose, y)
-        let Hy := specializeRow φ Z₀ i q
-        have hHy_eval (x : BitString n) :
-            Hy.eval interpretation x = ψ ((splitCoordEquiv i).symm (x, y)) := by
-          rw [eval_specializeRow]
-          have hupd : Function.update Z₀ i x = (splitCoordEquiv i).symm (x, y) := funext fun j => by
-            by_cases hj : j = i
-            · subst hj
-              simp [splitCoordEquiv]
-            · simp [Z₀, splitCoordEquiv, hj]
-          rw [hupd]
-        have hsub (b : Bool) := abs_cond_sub_le hhard (hBd i)
-          ((depthWith_specializeRow_le φ Z₀ i q).trans (hφd.trans hpd)) h2α b
-        have hrw (b : Bool) : ((RowSet i).filter fun x => Hy.eval interpretation x = true).filter
-            (fun x => g x = b) = (RowPart i b).filter fun x =>
-              ψ ((splitCoordEquiv i).symm (x, y)) = true := by
-          ext x
-          simp only [RowPart, RowSet, Finset.mem_filter, hHy_eval x]
-          tauto
-        dsimp only at hsub
-        have hb0 := (abs_le.1 (hrw (c₀ i) ▸ hsub (c₀ i))).2
-        have hb1 := (abs_le.1 (hrw (c₁ i) ▸ hsub (c₁ i))).1
-        have hden1 : (0 : ℝ) < 16 * m - 1 := by linarith
-        have hden2 : (0 : ℝ) < (RowSet i).card / S.card / 2 - α := by linarith
-        have hbound : 2 * α / (((RowSet i).card : ℝ) / S.card / 2 - α) ≤ 2 / (16 * m - 1 : ℝ) := by
-          rw [div_le_div_iff₀ hden2 hden1]
-          nlinarith
-        have hdiv : 2 * α / (((RowSet i).card : ℝ) / S.card / 2 - α) =
-            α / (((RowSet i).card : ℝ) / S.card / 2 - α) +
-              α / (((RowSet i).card : ℝ) / S.card / 2 - α) := by ring
-        linarith
-      have hp0' := hpr false
-      have hp1' := hpr true
-      simp only [Bool.false_eq_true, ↓reduceIte] at hp0' hp1'
-      rw [hp0', hp1', ← sub_div, div_le_iff₀ hBoxRest_pos, ← Finset.sum_sub_distrib]
-      calc ∑ y ∈ BoxRest, _
-          ≤ ∑ _y ∈ BoxRest, (2 / (16 * m - 1 : ℝ)) :=
-            Finset.sum_le_sum fun y _ => hdiff_y y
-        _ = (2 / (16 * m - 1 : ℝ)) * BoxRest.card := by
-            rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
-  have htele : prob 0 - prob m ≤ m * (2 / (16 * m - 1 : ℝ)) := by
-    have hsum : ∑ r ∈ Finset.range m, (prob r - prob (r + 1)) = prob 0 - prob m := by
-      simpa using Finset.sum_range_sub' prob m
-    calc prob 0 - prob m = ∑ r ∈ Finset.range m, (prob r - prob (r + 1)) := hsum.symm
-      _ ≤ ∑ _r ∈ Finset.range m, (2 / (16 * m - 1 : ℝ)) :=
-          Finset.sum_le_sum fun r hr => hstep r (Finset.mem_range.1 hr)
-      _ = m * (2 / (16 * m - 1 : ℝ)) := by rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  have hlt : m * (2 / (16 * m - 1 : ℝ)) ≤ 2 / 15 := by
-    rw [mul_div_assoc', div_le_div_iff₀ (by linarith : (0 : ℝ) < 16 * m - 1) (by norm_num)]
-    linarith
+          simp [e, Equiv.piSplitAt_symm_apply]
+        · simp [Z', e, Equiv.piSplitAt_symm_apply, hj]
+      have hsub := abs_cond_sub_le hm hhard (hBd i)
+        ((depthWith_specializeRow_le φ Z' i q).trans (hφd.trans hpd)) (hrow_pos i) hβ (c₀ i) (c₁ i)
+      simpa only [hHy_eval] using hsub
+  have htele : prob 0 - prob m ≤ 2 / 15 :=
+    (by simpa using (Finset.sum_range_sub' prob m).symm :
+        prob 0 - prob m = ∑ r ∈ Finset.range m, (prob r - prob (r + 1))).trans_le
+      (((Finset.sum_le_sum fun r hr => hstep r (Finset.mem_range.1 hr)).trans_eq (by simp)).trans
+        ((mul_div_assoc' (m : ℝ) 2 (16 * (m : ℝ) - 1)).trans_le
+          ((div_le_div_iff₀ (by linarith) (by norm_num)).2 (by linarith))))
   linarith
 
 private theorem leaf_highCells_mass_le {g : BitString n → Bool} {S : Finset (BitString n)}
@@ -972,14 +854,9 @@ private theorem leaf_highCells_mass_le {g : BitString n → Bool} {S : Finset (B
   let W (i : Fin m) (b : Bool) : ℝ := ((RowSet i).filter fun x => g x = b).card / S.card
   have hW_nonneg (i : Fin m) (b : Bool) : 0 ≤ W i b := by positivity
   have hW_sum (i : Fin m) : W i true + W i false = β i := by
-    have hsub : (RowSet i).filter (fun x => ¬(g x = false)) =
-        (RowSet i).filter fun x => g x = true := by ext x; cases g x <;> simp
-    have hnat : ((RowSet i).filter fun x => g x = false).card +
-        ((RowSet i).filter fun x => g x = true).card = (RowSet i).card := by
-      rw [← hsub]
-      exact Finset.card_filter_add_card_filter_not (s := RowSet i) (p := fun x => g x = false)
-    dsimp [W, β]
-    rw [← add_div, ← Nat.cast_add, add_comm, hnat]
+    have hs := card_filter_g_not (RowSet i) g true
+    simp only [Bool.not_true] at hs
+    dsimp [W, β]; rw [← add_div, hs]
   let Ismall : Finset (Fin m) := Finset.univ.filter fun i => β i < 32 * m * α
   have hbox_eq (c : BitString m) :
       ((boxSet S B g c).card : ℝ) / (S.card : ℝ) ^ m = ∏ i : Fin m, W i (c i) := by
@@ -988,33 +865,18 @@ private theorem leaf_highCells_mass_le {g : BitString n → Bool} {S : Finset (B
   have hlarge_le (i : Fin m) (b : Bool) : W i b ≤ β i / 2 + 16 * m * α := by
     have hb := (card_filter_g_bounds hhard ((hBd i).trans (Nat.le_succ d)) b).2
     have hSdiv := div_le_div_of_nonneg_right hb hSpos.le
-    have heq : ((RowSet i).filter fun x => g x = b) =
-        S.filter fun x => (B i).eval interpretation x = true ∧ g x = b := by
-      ext x; simp [RowSet, Finset.mem_filter, and_assoc]
-    dsimp [W, β]
-    rw [heq]
     have hdiv : ((RowSet i).card / 2 + α * S.card) / S.card = (RowSet i).card / S.card / 2 + α := by
       field_simp
-    have hα_mul : α ≤ 16 * m * α := by
-      have h1m : α ≤ m * α := by simpa [one_mul] using mul_le_mul_of_nonneg_right hm1 hα_nonneg
-      linarith
-    linarith [hSdiv, hdiv]
+    have h1m : α ≤ m * α := by simpa [one_mul] using mul_le_mul_of_nonneg_right hm1 hα_nonneg
+    dsimp [W, β]; linarith
   let restrictSmall (c : BitString m) : {i : Fin m // i ∈ Ismall} → Bool := fun i => c i.val
   have hinj : Set.InjOn restrictSmall (heavy : Set (BitString m)) := by
     intro c₀ hc₀ c₁ hc₁ hEq
     rcases Finset.mem_filter.1 hc₀ with ⟨-, hc₀_ne, hc₀_heavy⟩
     rcases Finset.mem_filter.1 hc₁ with ⟨-, hc₁_ne, hc₁_heavy⟩
-    refine hybrid_boxSet_uniqueness hm hhard hBd hp hpd hc₀_ne hc₀_heavy hc₁_heavy ?_
-    intro i hi
-    exact congrFun hEq ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, hi⟩⟩
-  have hterm_le (c : BitString m) :
-      ∏ i : Fin m, W i (c i) ≤
-        (∏ i ∈ Ismallᶜ, (β i / 2 + 16 * m * α)) * (∏ i ∈ Ismall, W i (c i)) := by
-    rw [← Finset.prod_compl_mul_prod Ismall (f := fun i => W i (c i))]
-    exact mul_le_mul (Finset.prod_le_prod₀ (fun i _ => hW_nonneg i (c i)) fun i _ =>
-      hlarge_le i (c i)) le_rfl (Finset.prod_nonneg fun i _ => hW_nonneg i (c i)) (by positivity)
-  have hsum_small_le :
-      ∑ c ∈ heavy, ∏ i ∈ Ismall, W i (c i) ≤ ∏ i ∈ Ismall, β i := by
+    exact hybrid_boxSet_uniqueness hm hhard hBd hp hpd hc₀_ne hc₀_heavy hc₁_heavy
+      fun i hi => congrFun hEq ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, hi⟩⟩
+  have hsum_small_le : ∑ c ∈ heavy, ∏ i ∈ Ismall, W i (c i) ≤ ∏ i ∈ Ismall, β i := by
     have hsub : ∀ c ∈ heavy, ∏ i ∈ Ismall, W i (c i) =
         ∏ i : {i : Fin m // i ∈ Ismall}, W i.val (restrictSmall c i) := fun c _ =>
       Finset.prod_subtype Ismall (fun _ => Iff.rfl) (fun i => W i (c i))
@@ -1025,25 +887,26 @@ private theorem leaf_highCells_mass_le {g : BitString n → Bool} {S : Finset (B
     calc ∑ c ∈ heavy, ∏ i ∈ Ismall, W i (c i)
         = ∑ c ∈ heavy, ∏ i : {i : Fin m // i ∈ Ismall}, W i.val (restrictSmall c i) :=
           Finset.sum_congr rfl hsub
-      _ = ∑ f ∈ heavy.image restrictSmall,
-          ∏ i : {i : Fin m // i ∈ Ismall}, W i.val (f i) := himg.symm
+      _ = ∑ f ∈ heavy.image restrictSmall, ∏ i : {i : Fin m // i ∈ Ismall}, W i.val (f i) :=
+          himg.symm
       _ ≤ ∑ f : {i : Fin m // i ∈ Ismall} → Bool,
-          ∏ i : {i : Fin m // i ∈ Ismall}, W i.val (f i) :=
+            ∏ i : {i : Fin m // i ∈ Ismall}, W i.val (f i) :=
           Finset.sum_le_univ_sum_of_nonneg fun f =>
             Finset.prod_nonneg fun i _ => hW_nonneg i.val (f i)
-      _ = ∏ i : {i : Fin m // i ∈ Ismall}, ∑ b : Bool, W i.val b :=
-          (Fintype.prod_sum fun (i : {i : Fin m // i ∈ Ismall}) b => W i.val b).symm
       _ = ∏ i ∈ Ismall, β i := by
-          simp_rw [Fintype.sum_bool, hW_sum]
+          rw [← Fintype.prod_sum]; simp_rw [Fintype.sum_bool, hW_sum]
           exact (Finset.prod_subtype Ismall (fun _ => Iff.rfl) β).symm
   calc ∑ c ∈ heavy, ((boxSet S B g c).card : ℝ) / (S.card : ℝ) ^ m
       = ∑ c ∈ heavy, ∏ i : Fin m, W i (c i) := Finset.sum_congr rfl fun c _ => hbox_eq c
     _ ≤ ∑ c ∈ heavy, (∏ i ∈ Ismallᶜ, (β i / 2 + 16 * m * α)) * (∏ i ∈ Ismall, W i (c i)) :=
-        Finset.sum_le_sum fun c _ => hterm_le c
-    _ = (∏ i ∈ Ismallᶜ, (β i / 2 + 16 * m * α)) * ∑ c ∈ heavy, ∏ i ∈ Ismall, W i (c i) := by
-        rw [Finset.mul_sum]
-    _ ≤ (∏ i ∈ Ismallᶜ, (β i / 2 + 16 * m * α)) * ∏ i ∈ Ismall, β i :=
-        mul_le_mul_of_nonneg_left hsum_small_le (Finset.prod_nonneg fun i _ => by positivity)
+        Finset.sum_le_sum fun c _ => by
+          rw [← Finset.prod_compl_mul_prod Ismall (f := fun i => W i (c i))]
+          exact mul_le_mul (Finset.prod_le_prod₀ (fun i _ => hW_nonneg i (c i)) fun i _ =>
+            hlarge_le i (c i)) le_rfl (Finset.prod_nonneg fun i _ => hW_nonneg i (c i))
+            (by positivity)
+    _ ≤ (∏ i ∈ Ismallᶜ, (β i / 2 + 16 * m * α)) * ∏ i ∈ Ismall, β i := by
+        rw [← Finset.mul_sum]
+        exact mul_le_mul_of_nonneg_left hsum_small_le (Finset.prod_nonneg fun i _ => by positivity)
     _ ≤ (∏ i ∈ Ismallᶜ, (β i / 2 + 16 * m * α)) * ∏ i ∈ Ismall, (β i / 2 + 16 * m * α) :=
         mul_le_mul_of_nonneg_left
           (Finset.prod_le_prod₀ (fun i _ => by positivity) fun i hi => by
@@ -1208,20 +1071,14 @@ private theorem sum_leaves_prod_outside_le (T : RowQueryTree m n) (S : Finset (B
         have hsplit := Finset.card_filter_add_card_filter_not
           (s := S.filter fun x => (rowFormula acc row).eval interpretation x = true)
           (p := fun x => pred.eval interpretation x = true)
-        have hf0 :
-            S.filter (fun x => (rowFormula (acc' false) row).eval interpretation x = true) =
+        have hf (s : Bool) :
+            S.filter (fun x => (rowFormula (acc' s) row).eval interpretation x = true) =
             (S.filter fun x => (rowFormula acc row).eval interpretation x = true).filter
-              fun x => ¬(pred.eval interpretation x = true) := by
-          ext x
-          cases hpx : pred.eval interpretation x <;> simp [rowFormula, acc', eval_andList, hpx]
-        have hf1 :
-            S.filter (fun x => (rowFormula (acc' true) row).eval interpretation x = true) =
-            (S.filter fun x => (rowFormula acc row).eval interpretation x = true).filter
-              fun x => pred.eval interpretation x = true := by
-          ext x
-          cases hpx : pred.eval interpretation x <;> simp [rowFormula, acc', eval_andList, hpx]
-        rw [hf0, hf1, add_comm]
-        exact_mod_cast hsplit
+              fun x => pred.eval interpretation x = s := by
+          ext x; cases hpx : pred.eval interpretation x <;> cases s <;>
+            simp [rowFormula, acc', eval_andList, hpx]
+        rw [hf false, hf true, add_comm]
+        exact_mod_cast (by simpa [Bool.not_eq_true] using hsplit)
       have hprod' (s : Bool) :
           ∏ i ∈ Jᶜ, β (acc' s) i = β (acc' s) row * ∏ i ∈ Jᶜ.erase row, β acc i := by
         rw [← Finset.mul_prod_erase Jᶜ (fun i => β (acc' s) i) hrow',
@@ -1329,36 +1186,23 @@ theorem density_highCells_adaptive_le {g : BitString n → Bool} {S : Finset (Bi
         ∏ i : Fin (m' + 1), (β R i / 2 + ε₀) =
           ∑ J ∈ (Finset.univ : Finset (Fin (m' + 1))).powerset,
             ε₀ ^ J.card * (1 / 2) ^ Jᶜ.card * ∏ i ∈ Jᶜ, β R i := by
-      rw [Finset.prod_add (s := Finset.univ) (f := fun i => β R i / 2) (g := fun _ => ε₀)]
-      refine Finset.sum_bij (fun J _ => Jᶜ)
-        (fun J _ => Finset.mem_powerset.2 (Finset.subset_univ _))
-        (fun J₁ _ J₂ _ h => by simpa using congrArg Compl.compl h)
-        (fun J _ => ⟨Jᶜ, Finset.mem_powerset.2 (Finset.subset_univ _), compl_compl J⟩)
-        (fun J _ => ?_)
-      have hsplit : Finset.univ \ J = Jᶜ := by ext i; simp
-      rw [hsplit, compl_compl]
-      calc (∏ i ∈ J, β R i / 2) * ∏ _i ∈ Jᶜ, ε₀
-          = (∏ i ∈ J, ((1 / 2 : ℝ) * β R i)) * ε₀ ^ Jᶜ.card := by
-              rw [Finset.prod_const]
-              congr 1
-              exact Finset.prod_congr rfl fun i _ => by ring
-        _ = ε₀ ^ Jᶜ.card * (1 / 2) ^ J.card * ∏ i ∈ J, β R i := by
-              rw [Finset.prod_mul_distrib, Finset.prod_const]
-              ring
+      simp_rw [add_comm (β R _ / 2) ε₀]
+      rw [Finset.prod_add (s := Finset.univ) (f := fun _ => ε₀) (g := fun i => β R i / 2)]
+      refine Finset.sum_congr rfl fun J _ => ?_
+      rw [← Finset.compl_eq_univ_sdiff, Finset.prod_const, show (∏ i ∈ Jᶜ, β R i / 2) =
+        (1 / 2 : ℝ) ^ Jᶜ.card * ∏ i ∈ Jᶜ, β R i by
+        simp_rw [div_eq_mul_inv]; rw [Finset.prod_mul_distrib, Finset.prod_const]; ring]
+      ring
     have hJ (J : Finset (Fin (m' + 1))) :
         ((T.leafPreds (fun _ => [])).map fun R => ∏ i ∈ Jᶜ, β R i).sum ≤
           (2 : ℝ) ^ (J.card * b) := by
       have hs := RowQueryTree.sum_leaves_prod_outside_le T S J (fun _ => b) (fun _ => []) hb
       have hinit : ∏ i ∈ Jᶜ, ((S.filter fun x =>
           (RowQueryTree.rowFormula (fun _ => []) i).eval interpretation x = true).card : ℝ) /
-          S.card ≤ 1 :=
-        Finset.prod_le_one₀ (fun i _ => by positivity) fun i _ => by
-          rw [div_le_one (Nat.cast_pos.2 hhard.1.card_pos)]
-          exact Nat.cast_le.2 (Finset.card_filter_le _ _)
-      have hpow : (2 : ℝ) ^ (∑ _i ∈ J, b) = (2 : ℝ) ^ (J.card * b) := by
-        rw [Finset.sum_const, smul_eq_mul]
+          S.card ≤ 1 := Finset.prod_le_one₀ (fun i _ => by positivity) fun i _ =>
+        (div_le_one (Nat.cast_pos.2 hhard.1.card_pos)).2 (Nat.cast_le.2 (Finset.card_filter_le _ _))
       refine hs.trans ?_
-      rw [hpow]
+      rw [show (∑ _i ∈ J, b) = J.card * b by rw [Finset.sum_const, smul_eq_mul]]
       exact mul_le_of_le_one_right (by positivity) hinit
     calc ((adaptiveHighCells T g S X).card : ℝ) / (S.card : ℝ) ^ (m' + 1)
         ≤ ((T.leafPreds (fun _ => [])).map fun R => ∏ i : Fin (m' + 1), (β R i / 2 + ε₀)).sum :=
@@ -1370,19 +1214,14 @@ theorem density_highCells_adaptive_le {g : BitString n → Bool} {S : Finset (Bi
       _ ≤ ∑ J ∈ (Finset.univ : Finset (Fin (m' + 1))).powerset,
             ε₀ ^ J.card * (1 / 2) ^ Jᶜ.card * (2 : ℝ) ^ (J.card * b) :=
           Finset.sum_le_sum fun J _ => mul_le_mul_of_nonneg_left (hJ J) (by positivity)
-      _ = ∏ _i : Fin (m' + 1), ((1 / 2 : ℝ) + ε₀ * (2 : ℝ) ^ b) := by
-          rw [Finset.prod_add (s := Finset.univ) (f := fun _ => (1 / 2 : ℝ))
-            (g := fun _ => ε₀ * (2 : ℝ) ^ b)]
-          refine Finset.sum_bij (fun J _ => Jᶜ)
-            (fun J _ => Finset.mem_powerset.2 (Finset.subset_univ _))
-            (fun J₁ _ J₂ _ h => by simpa using congrArg Compl.compl h)
-            (fun J _ => ⟨Jᶜ, Finset.mem_powerset.2 (Finset.subset_univ _), compl_compl J⟩)
-            (fun J _ => ?_)
-          have hsplit : Finset.univ \ Jᶜ = J := by ext i; simp
-          rw [hsplit, Finset.prod_const, Finset.prod_const, mul_pow, pow_mul]
+      _ = ∏ _i : Fin (m' + 1), (ε₀ * (2 : ℝ) ^ b + (1 / 2 : ℝ)) := by
+          rw [Finset.prod_add (s := Finset.univ) (f := fun _ => ε₀ * (2 : ℝ) ^ b)
+            (g := fun _ => (1 / 2 : ℝ))]
+          refine Finset.sum_congr rfl fun J _ => ?_
+          rw [← Finset.compl_eq_univ_sdiff, Finset.prod_const, Finset.prod_const, mul_pow, pow_mul]
           ring
       _ = (1 / 2 + 16 * (m' + 1 : ℕ) * α * (2 : ℝ) ^ b) ^ (m' + 1) := by
-          rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+          rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, add_comm]
 
 /-- **Lower bound for unions of adaptive row-summary cells.** If `X_fin ⊆ S^m` is a union of
 `(T, gᵐ)`-cells for an adaptive tree making at most `b` queries per row whose leaf row formulas
@@ -1406,7 +1245,8 @@ theorem le_ecomplexity_of_adaptive_summary {g : BitString n → Bool} {S : Finse
   have hα_nonneg : 0 ≤ α := hhard.nonneg
   cases m with
   | zero =>
-    have h1 : (X_fin.card : ℝ) ≤ 1 := by exact_mod_cast (Finset.card_le_univ X_fin).trans (by simp)
+    have h1 : (X_fin.card : ℝ) ≤ 1 :=
+      Nat.cast_le_one.2 ((Finset.card_le_univ X_fin).trans (by simp))
     simp only [pow_zero, div_one] at hdens
     linarith
   | succ m' =>
@@ -1515,12 +1355,9 @@ private theorem hardSet_parity_three :
   refine ⟨Finset.univ_nonempty, fun h hd => ?_⟩
   have hcard : (formulaVars h).card ≤ 2 :=
     (card_formulaVars_le h).trans (Nat.pow_le_pow_right (by norm_num) hd)
-  obtain ⟨k, hk⟩ : ∃ k : Fin 3, k ∉ formulaVars h := by
-    have hlt : (formulaVars h).card < (Finset.univ : Finset (Fin 3)).card := by
-      rw [Finset.card_univ, Fintype.card_fin]
-      omega
-    obtain ⟨k, -, hk⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-    exact ⟨k, hk⟩
+  obtain ⟨k, -, hk⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (show (formulaVars h).card < (Finset.univ : Finset (Fin 3)).card by
+      rw [Finset.card_univ, Fintype.card_fin]; omega)
   let g : BitString 3 → Bool := fun x => xor (xor (x 0) (x 1)) (x 2)
   let flip : BitString 3 → BitString 3 := fun x => Function.update x k (!x k)
   have hflip_invol (x : BitString 3) : flip (flip x) = x := by
@@ -1564,7 +1401,7 @@ private example :
   let p1 : Formula signature (1 * 1 + 2 ^ 1) := .input (auxVar (n := 1) fun _ => true)
   let φ : Formula signature (1 * 1 + 2 ^ 1) :=
     .gate .or ![.gate .and ![.gate .not ![z0], p0], .gate .and ![z0, p1]]
-  have hpos : AuxSigned φ true := by simp [φ, AuxSigned, z0, p0, p1, matrixVar, auxVar]
+  have hpos : AuxSigned 1 1 φ true := by simp [φ, AuxSigned, z0, p0, p1, matrixVar, auxVar]
   have hφ : ∀ Z ∈ (Set.univ : Set (Fin 1 → BitString 1)), ∀ q : BitString 1 → Bool,
       φ.eval interpretation (auxInput Z q) = q (rowValues g Z) := fun Z _ q => by
     have hrv : rowValues g Z = fun _ => Z 0 0 := funext fun i => by fin_cases i; rfl
@@ -1576,39 +1413,89 @@ private example :
     simp [φ, z0, p0, p1, depthWith_gate, binaryCost]
   exact ⟨p, hp, hpd.trans hφd⟩
 
-/-- Non-vacuity witness for both codeword slice reductions on 2-bit parity (`1 ≤ formulaDepth g`):
+private def evalZeroFin2 (c : Fin 6) (x : BitString 2) : Bool :=
+  match c with
+  | 0 => false | 1 => true | 2 => x 0 | 3 => !(x 0) | 4 => x 1 | _ => !(x 1)
+
+private theorem eval_depthZero_fin2 (F : Formula signature 2) (hFd : F.depthWith binaryCost = 0) :
+    ∃ c : Fin 6, ∀ x, F.eval interpretation x = evalZeroFin2 c x := by
+  induction F with
+  | input i =>
+    fin_cases i
+    · exact ⟨2, fun _ => rfl⟩
+    · exact ⟨4, fun _ => rfl⟩
+  | gate op args ih =>
+    cases op with
+    | const b => cases b <;> [exact ⟨0, fun _ => rfl⟩; exact ⟨1, fun _ => rfl⟩]
+    | not =>
+      obtain ⟨c, hc⟩ := ih 0 (by simpa [binaryCost] using hFd)
+      fin_cases c
+      · exact ⟨1, fun x => by simp [eval_gate, interpretation, hc x, evalZeroFin2]⟩
+      · exact ⟨0, fun x => by simp [eval_gate, interpretation, hc x, evalZeroFin2]⟩
+      · exact ⟨3, fun x => by simp [eval_gate, interpretation, hc x, evalZeroFin2]⟩
+      · exact ⟨2, fun x => by simp [eval_gate, interpretation, hc x, evalZeroFin2]⟩
+      · exact ⟨5, fun x => by simp [eval_gate, interpretation, hc x, evalZeroFin2]⟩
+      · exact ⟨4, fun x => by simp [eval_gate, interpretation, hc x, evalZeroFin2]⟩
+    | and =>
+      simp only [depthWith_gate, binaryCost] at hFd; omega
+    | or =>
+      simp only [depthWith_gate, binaryCost] at hFd; omega
+
+private theorem eval_depthLeOne_fin2 (F : Formula signature 2) (hFd : F.depthWith binaryCost ≤ 1) :
+    ∃ (neg isOr : Bool) (c₀ c₁ : Fin 6), ∀ x : BitString 2,
+      F.eval interpretation x =
+        let v := if isOr then evalZeroFin2 c₀ x || evalZeroFin2 c₁ x
+          else evalZeroFin2 c₀ x && evalZeroFin2 c₁ x
+        if neg then !v else v := by
+  induction F with
+  | input i =>
+    obtain ⟨c, hc⟩ := eval_depthZero_fin2 (.input i) (by simp)
+    exact ⟨false, false, c, c, fun x => by simp [hc x]⟩
+  | gate op args ih =>
+    cases op with
+    | const b =>
+      obtain ⟨c, hc⟩ := eval_depthZero_fin2 (.gate (.const b) args) (by simp)
+      exact ⟨false, false, c, c, fun x => by simp [hc x]⟩
+    | not =>
+      obtain ⟨neg, isOr, c₀, c₁, hc⟩ := ih 0 (by simpa [binaryCost] using hFd)
+      exact ⟨!neg, isOr, c₀, c₁, fun x => by cases neg <;> simp [eval_gate, interpretation, hc x]⟩
+    | and =>
+      have h01 : (args 0).depthWith binaryCost = 0 ∧ (args 1).depthWith binaryCost = 0 := by
+        simpa [depthWith_gate, binaryCost] using hFd
+      obtain ⟨c₀, hc₀⟩ := eval_depthZero_fin2 (args 0) h01.1
+      obtain ⟨c₁, hc₁⟩ := eval_depthZero_fin2 (args 1) h01.2
+      exact ⟨false, false, c₀, c₁, fun x => by simp [eval_gate, interpretation, hc₀ x, hc₁ x]⟩
+    | or =>
+      have h01 : (args 0).depthWith binaryCost = 0 ∧ (args 1).depthWith binaryCost = 0 := by
+        simpa [depthWith_gate, binaryCost] using hFd
+      obtain ⟨c₀, hc₀⟩ := eval_depthZero_fin2 (args 0) h01.1
+      obtain ⟨c₁, hc₁⟩ := eval_depthZero_fin2 (args 1) h01.2
+      exact ⟨false, true, c₀, c₁, fun x => by simp [eval_gate, interpretation, hc₀ x, hc₁ x]⟩
+
+/-- Non-vacuity witness for both codeword slice reductions on 2-bit parity (`2 ≤ formulaDepth g`):
 comparable fibers (`00`, `01`) and incomparable fibers (`01`, `10`) both lower-bound `R_g`. -/
 private example :
     let g : BitString 2 → Bool := fun x => xor (x 0) (x 1)
     let c₀ : BitString 2 := fun _ => false
     let c₁ : BitString 2 := fun i => i = 1
     let c₂ : BitString 2 := fun i => i = 0
-    1 ≤ Protocol.ecomplexity (composeKW g)
+    2 ≤ Protocol.ecomplexity (composeKW g)
         {Z | rowValues g Z = c₀ ∨ rowValues g Z = c₁}
         {Z | rowValues g Z = c₀ ∨ rowValues g Z = c₁} ∧
-      1 ≤ Protocol.ecomplexity (composeKW g)
+      2 ≤ Protocol.ecomplexity (composeKW g)
         {Z | rowValues g Z = c₁ ∨ rowValues g Z = c₂}
         {Z | rowValues g Z = c₁ ∨ rowValues g Z = c₂} + Nat.clog 2 2 := by
   intro g c₀ c₁ c₂
-  have hgd : 1 ≤ formulaDepth g := by
+  have hgd : 2 ≤ formulaDepth g := by
     by_contra hlt
-    have h0 : formulaDepth g = 0 := by omega
     obtain ⟨F, hFc, hFd⟩ := exists_computes_depthWith_eq_formulaDepth g
-    rw [h0] at hFd
-    have hle : (formulaVars F).card ≤ 1 :=
-      (card_formulaVars_le F).trans (Nat.pow_le_pow_right (by norm_num) (le_of_eq hFd))
-    obtain ⟨k, hk⟩ : ∃ k : Fin 2, k ∉ formulaVars F := by
-      have hlt' : (formulaVars F).card < (Finset.univ : Finset (Fin 2)).card := by
-        rw [Finset.card_univ, Fintype.card_fin]
-        omega
-      obtain ⟨k, -, hk⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt'
-      exact ⟨k, hk⟩
-    let x0 : BitString 2 := fun _ => false
-    let x1 := Function.update x0 k true
-    have heq := eval_eq_of_eqOn_formulaVars F (x := x0) (y := x1) fun i hi => by
-      fin_cases i <;> fin_cases k <;> simp_all [x0, x1]
-    rw [hFc x0, hFc x1] at heq
-    fin_cases k <;> simp [g, x0, x1] at heq
+    obtain ⟨neg, isOr, a, b, hF⟩ := eval_depthLeOne_fin2 F (hFd.le.trans (by omega))
+    have hbot : ∀ (neg isOr : Bool) (a b : Fin 6), ¬∀ x : BitString 2,
+        (if neg then !(if isOr then evalZeroFin2 a x || evalZeroFin2 b x
+          else evalZeroFin2 a x && evalZeroFin2 b x)
+         else (if isOr then evalZeroFin2 a x || evalZeroFin2 b x
+          else evalZeroFin2 a x && evalZeroFin2 b x)) = xor (x 0) (x 1) := by decide
+    exact hbot neg isOr a b fun x => by simpa [← hFc x, g] using (hF x).symm
   have h1 := formulaDepth_le_ecomplexity_comparable_slice (m := 2) (g := g)
     (X := {Z : Fin 2 → BitString 2 | rowValues g Z = c₀ ∨ rowValues g Z = c₁})
     (c₀ := c₀) (c₁ := c₁)
@@ -1618,16 +1505,16 @@ private example :
     (X := {Z : Fin 2 → BitString 2 | rowValues g Z = c₁ ∨ rowValues g Z = c₂})
     (c₀ := c₁) (c₁ := c₂)
     (fun h => by have := congrFun h 0; simp [c₁, c₂] at this) Set.Subset.rfl
-  have hgd' : (1 : ℕ∞) ≤ formulaDepth g := by exact_mod_cast hgd
+  have hgd' : (2 : ℕ∞) ≤ formulaDepth g := by exact_mod_cast hgd
   exact ⟨hgd'.trans h1, hgd'.trans h2⟩
 
 /-- Non-vacuity witness for `density_highCells_adaptive_le` and
 `le_ecomplexity_of_adaptive_summary` on 3-bit parity (`S = Finset.univ`, `m = 2`, `b = 1`, `d = 0`,
-`α = 1 / 1024`), where the density RHS is `(9 / 16)^2 < 1/2 < 1` and `CC(R_g(X_fin)) ≥ 1`. -/
+`α = 1 / 1024`), checking the exact density RHS `(9 / 16)^2 < 1 / 2` and `CC(R_g(X_fin)) ≥ 1`. -/
 private example :
     let g : BitString 3 → Bool := fun x => xor (xor (x 0) (x 1)) (x 2)
     let X_fin : Finset (Fin 2 → BitString 3) := Finset.univ.filter fun Z => g (Z 0) = g (Z 1)
-    (1 / 2 + 16 * (2 : ℝ) * (1 / 1024 : ℝ) * (2 : ℝ) ^ 1 : ℝ) ^ 2 < 1 ∧
+    (1 / 2 + 16 * (2 : ℝ) * (1 / 1024 : ℝ) * (2 : ℝ) ^ 1 : ℝ) ^ 2 < 1 / 2 ∧
       (1 : ℕ∞) ≤ Protocol.ecomplexity (composeKW g)
         (X_fin : Set (Fin 2 → BitString 3)) (X_fin : Set (Fin 2 → BitString 3)) := by
   intro g X_fin
