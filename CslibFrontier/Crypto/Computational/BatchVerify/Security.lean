@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
-import CslibFrontier.Computability.Probabilistic.BoundedUniform
+public import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Game.Linear
@@ -171,31 +171,19 @@ private theorem runWith_wordLogged_mapM_hash {SK Digest : Type}
       StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
     rfl
 
-private noncomputable def sampleAndPickEntry {Entry : Type} (default : Entry)
-    (msg sig : Entry → List Bool) (entries : List Entry) :
+/-- Resolve all batch hash keys against the random oracle (discarding replies) and sample a
+uniformly random candidate entry `(msg, sig)`. -/
+@[expose] noncomputable def queryAndPickEntry {Entry : Type} (default : Entry)
+    (msg sig key : Entry → List Bool) (entries : List Entry) :
     FunctionOracleComp Bool (List Bool × List Bool) := do
+  let _ ← entries.mapM fun e => List.take 0 <$> ProbOracleComp.query (true, key e)
   let idxOpt ← ProbOracleComp.sample (Cslib.ProbComp.sampleUniformInterval entries.length 1)
   let chosen := entries.getD (idxOpt.getD 0) default
   return (msg chosen, sig chosen)
 
-private theorem isOraclePPTOn_sampleAndPickEntry {Entry : Type} (encEntry : Entry ↪ List Bool)
-    (default : Entry) (msg sig : Entry → List Bool)
-    (hmsg : ComputableInPolyTime msg encEntry encBits)
-    (hsig : ComputableInPolyTime sig encEntry encBits) :
-    IsOraclePPTOn (encList encEntry) (encProd encBits encBits)
-      (sampleAndPickEntry default msg sig) := by
-  have _ : IsPPTOn (encList encEntry) (encOption encUnary)
-      (fun l => Cslib.ProbComp.sampleUniformInterval l.length 1) :=
-    Cslib.Probability.isPPTOn_sampleUniformInterval (by realize_ppt) (.const 1)
-  realize_ppt [sampleAndPickEntry]
-
-private noncomputable def queryAndPickEntry {Entry : Type} (default : Entry)
-    (msg sig key : Entry → List Bool) (entries : List Entry) :
-    FunctionOracleComp Bool (List Bool × List Bool) := do
-  let _ ← entries.mapM fun e => List.take 0 <$> ProbOracleComp.query (true, key e)
-  sampleAndPickEntry default msg sig entries
-
-private theorem isOraclePPTOn_queryAndPickEntry {Entry : Type} (encEntry : Entry ↪ List Bool)
+/-- `queryAndPickEntry` is strict oracle-PPT whenever `msg`, `sig`, and `key` are computable in
+polynomial time on `encEntry`. -/
+theorem isOraclePPTOn_queryAndPickEntry {Entry : Type} (encEntry : Entry ↪ List Bool)
     (default : Entry) (msg sig key : Entry → List Bool)
     (hmsg : ComputableInPolyTime msg encEntry encBits)
     (hsig : ComputableInPolyTime sig encEntry encBits)
@@ -204,12 +192,14 @@ private theorem isOraclePPTOn_queryAndPickEntry {Entry : Type} (encEntry : Entry
       (queryAndPickEntry default msg sig key) := by
   have hkeys : ComputableInPolyTime (fun entries : List Entry => entries.map key)
       (encList encEntry) (encList encBits) := by realize_ppt
-  have hq : IsOraclePPTOn (encList encEntry) (encList encBits)
+  have _ : IsOraclePPTOn (encList encEntry) (encList encBits)
       (fun entries : List Entry => entries.mapM fun e =>
         List.take 0 <$> ProbOracleComp.query (true, key e)) :=
     (IsOraclePPTOn.mapM_query_take true hkeys (.const 0)).congr fun _ _ _ _ => by
       simp only [List.mapM_map, Function.comp_def]
-  have _ := isOraclePPTOn_sampleAndPickEntry encEntry default msg sig hmsg hsig
+  have _ : IsPPTOn (encList encEntry) (encOption encUnary)
+      (fun l => Cslib.ProbComp.sampleUniformInterval l.length 1) :=
+    Cslib.Probability.isPPTOn_sampleUniformInterval (by realize_ppt) (.const 1)
   realize_ppt [queryAndPickEntry]
 
 private theorem wordEufCmaGame_batchToSingle {Entry SK Digest : Type}
@@ -236,7 +226,7 @@ private theorem wordEufCmaGame_batchToSingle {Entry SK Digest : Type}
     PMF.monad_pure_eq_pure]
   refine PMF.bind_congr_on_support _ _ _ fun k _ => ?_
   rw [runWith_runLogged_routeWordProgram]
-  simp only [queryAndPickEntry, sampleAndPickEntry, runWith_norm, pmf_norm]
+  simp only [queryAndPickEntry, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨entries, pairs, cache⟩ _ => ?_
   rw [show (fun e : Entry =>
         List.take 0 <$> ProbOracleComp.query
@@ -327,7 +317,7 @@ private theorem forger_entries_length_le {Entry : Type} (encEntry : Entry ↪ Li
 
 /-- Shared game-flattening helper: rewrites any logged-forger + batch-verifier game into explicit
 `wordLoggedHandler`, random-oracle batch query resolution, and `PMF.map` over weight sampling. -/
-private theorem batchGame_eq_core {Entry SK Digest W : Type} [Fintype Digest] [Nonempty Digest]
+theorem batchGame_eq_core {Entry SK Digest W : Type} [Fintype Digest] [Nonempty Digest]
     (digestEnc : Digest ↪ List Bool)
     (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
     (limit : ℕ) (hlim : ∀ d : Digest, (digestEnc d).length ≤ limit)
@@ -373,7 +363,7 @@ private theorem batchGame_eq_core {Entry SK Digest W : Type} [Fintype Digest] [N
 
 /-- Shared Case 1 (all-valid batch extraction to `wordEufCmaGame`) / Case 2 (invalid-entry soundness
 bound) reduction covering both Schnorr and BLS batch verification games. -/
-private theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
+theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
     [Fintype Digest] [Nonempty Digest]
     (digestEnc : Digest ↪ List Bool)
     (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
@@ -411,8 +401,25 @@ private theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
               entries.any (fun e => !(pairs.map Prod.fst).contains (msg e))) true ≤
       ((2 * bound : ℕ) : ℝ≥0∞) *
         (wordEufCmaGame digestEnc scheme
-          (fun pk => forger pk >>= queryAndPickEntry default msg sig key)) true + ε := by
-  rw [wordEufCmaGame_batchToSingle]
+          (fun pk => do
+            let entries ← forger pk
+            let _ ← entries.mapM fun e => List.take 0 <$> ProbOracleComp.query (true, key e)
+            let idxOpt ← ProbOracleComp.sample
+              (Cslib.ProbComp.sampleUniformInterval entries.length 1)
+            let chosen := entries.getD (idxOpt.getD 0) default
+            return (msg chosen, sig chosen))) true + ε := by
+  rw [show (fun pk => do
+        let entries ← forger pk
+        let _ ← entries.mapM fun e => List.take 0 <$> ProbOracleComp.query (true, key e)
+        let idxOpt ← ProbOracleComp.sample
+          (Cslib.ProbComp.sampleUniformInterval entries.length 1)
+        let chosen := entries.getD (idxOpt.getD 0) default
+        return (msg chosen, sig chosen)) =
+    fun pk => forger pk >>= queryAndPickEntry default msg sig key from by
+      funext pk
+      refine congrArg (forger pk >>= ·) (funext fun entries => ?_)
+      dsimp only [queryAndPickEntry],
+    wordEufCmaGame_batchToSingle]
   refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun keys hkeys => ?_
   refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨entries, pairs, cache⟩ hent => ?_
   have hlenBound := hbound keys hkeys entries (pairs, cache) hent
@@ -497,7 +504,7 @@ end DecodablePrimeOrderGroupFamily
 forger: executes `forger n pk`, resolves every `(e.msg, R)` batch hash point into the shared
 random-oracle cache, samples an index with one dyadic attempt of
 `sampleUniformInterval entries.length 1`, and outputs that entry. -/
-noncomputable def batchToSingleSchnorrForger
+@[expose] noncomputable def batchToSingleSchnorrForger
     (forger : ℕ → List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry))
     (n : ℕ) (pk : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let entries ← forger n pk
@@ -516,7 +523,7 @@ theorem isOraclePPT_batchToSingleSchnorrForger
     WordSchnorrBatchEntry.msg WordSchnorrBatchEntry.sig WordSchnorrBatchEntry.hashKey
     (by realize_ppt) (by realize_ppt) (by realize_ppt [WordSchnorrBatchEntry.hashKey])
   refine (hforger.on.bind hqp).congr fun _ _ _ _ => ?_
-  dsimp only [batchToSingleSchnorrForger, queryAndPickEntry, sampleAndPickEntry]
+  dsimp only [batchToSingleSchnorrForger, queryAndPickEntry]
 
 private theorem schnorr_keyGen_length_poly (F : DecodablePrimeOrderGroupFamily)
     {description : ℕ → F.Desc}
@@ -597,10 +604,7 @@ private theorem batchVerifySchnorr_secure_of_weights {α : Type}
       (fun _ entries cs w => F.batchSchnorrCheck (description n) entries cs (toWeights w))
       (fun pk entries pairs verified => verified && entries.all (fun e => e.pk == pk) &&
         entries.any (fun e => !(pairs.map Prod.fst).contains e.msg)) (forger n)
-    rw [show game n = _ from (hgame n).trans hflat,
-      show batchToSingleSchnorrForger forger n =
-        fun pk => forger n pk >>= queryAndPickEntry ⟨[], [], []⟩ WordSchnorrBatchEntry.msg
-          WordSchnorrBatchEntry.sig WordSchnorrBatchEntry.hashKey from rfl]
+    rw [show game n = _ from (hgame n).trans hflat]
     have hcore := batchCore_le_wordEufCma (encBitString (width n))
       (F.schnorrNativeROMScheme n (description n) (width n)) ⟨[], [], []⟩
       WordSchnorrBatchEntry.msg WordSchnorrBatchEntry.sig WordSchnorrBatchEntry.hashKey (forger n)
@@ -626,7 +630,16 @@ private theorem batchVerifySchnorr_secure_of_weights {α : Type}
         hbad n (bound n) entries (ds.map (encBitString (width n))) hlen (by simpa using hdsLen)
           ⟨i, by simpa only [not_and_or, Bool.not_eq_true, Fin.getElem_fin, List.getElem_map,
             Fin.val_cast, encBitString_apply] using hi⟩)
-    exact hcore.trans_eq (by simp only [ENNReal.coe_natCast])
+    exact hcore.trans_eq (by
+      rw [show batchToSingleSchnorrForger forger n = fun pk => do
+          let entries ← forger n pk
+          let _ ← entries.mapM fun e =>
+            List.take 0 <$> ProbOracleComp.query (true, e.hashKey)
+          let idxOpt ← ProbOracleComp.sample
+            (Cslib.ProbComp.sampleUniformInterval entries.length 1)
+          let chosen := entries.getD (idxOpt.getD 0) ⟨[], [], []⟩
+          return (chosen.msg, chosen.sig) from rfl]
+      simp only [ENNReal.coe_natCast])
   negligible using hle
 
 /-- **Asymptotic adaptive EUF-CMA security of small-exponent word-level Schnorr batch
@@ -727,7 +740,7 @@ end DecodablePairingGroupFamily
 
 /-- Uniform oracle-PPT reduction turning any shared-PK BLS batch forger into a single-signature
 EUF-CMA forger. -/
-noncomputable def batchToSingleBLSForger
+@[expose] noncomputable def batchToSingleBLSForger
     (forger : ℕ → List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry))
     (n : ℕ) (pk : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let entries ← forger n pk
@@ -745,9 +758,11 @@ theorem isOraclePPT_batchToSingleBLSForger
     WordBLSBatchEntry.msg WordBLSBatchEntry.sig WordBLSBatchEntry.msg
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
   refine (hforger.on.bind hqp).congr fun _ _ _ _ => ?_
-  dsimp only [batchToSingleBLSForger, queryAndPickEntry, sampleAndPickEntry]
+  dsimp only [batchToSingleBLSForger, queryAndPickEntry]
 
-private theorem bls_keyGen_mem_support (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+/-- Every key pair in the support of `(P.blsNativeROMScheme n d).keyGen` has a public key equal
+to `P.G₁.encode d u` for some group element `u : P.G₁.Carrier d`. -/
+theorem bls_keyGen_mem_support (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     {keys : List Bool × List Bool} (hk : keys ∈ (P.blsNativeROMScheme n d).keyGen.support) :
     ∃ u : P.G₁.Carrier d, P.G₁.encode d u = keys.1 := by
   dsimp only [DecodablePairingGroupFamily.blsNativeROMScheme] at hk
@@ -823,9 +838,8 @@ theorem PrimeOrderGroupFamily.CoCDH.batchVerifyBLSWordSharedSecure
             exact_mod_cast div_le_div_of_nonneg_right (Nat.cast_le.mpr hlen) (by positivity))))
     simp only [Bool.and_true] at hcore
     exact hcore.trans_eq (by
-      rw [show batchToSingleBLSForger forger n =
-        fun pk => forger n pk >>= queryAndPickEntry ⟨[], []⟩ WordBLSBatchEntry.msg
-          WordBLSBatchEntry.sig WordBLSBatchEntry.msg from rfl]
-      simp [ENNReal.coe_add, d, digestEnc])
+      simp only [ENNReal.coe_add, ENNReal.coe_natCast,
+        ENNReal.coe_inv (Nat.cast_ne_zero.mpr (P.G₀.prime_order (description n)).ne_zero)]
+      rfl)
 
 end Cslib.Crypto
