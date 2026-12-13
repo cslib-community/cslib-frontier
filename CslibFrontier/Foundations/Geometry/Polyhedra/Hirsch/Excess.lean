@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Padding
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 
@@ -22,8 +23,8 @@ dimension and facet excess without decreasing face-graph distance) and the condi
 ## Main results
 
 * `Cslib.Polyhedra.Hirsch.pad_excess`: taking the product with a simplex and a polygon raises a
-  regular rational H-polytope to any prescribed dimension `d ≥ dim + 3` and excess
-  `excess ≥ facetCount + 2` without shrinking vertex distances.
+  regular rational H-polytope to any prescribed dimension `d ≥ dim + 3` and excess satisfying
+  `facetCount + 2 ≤ excess + dim` without shrinking vertex distances.
 * `Cslib.Polyhedra.Hirsch.excess_of_cap`: `CapLemma` implies `ExcessTheorem`
   ([OpenAI2026Hirsch, Theorem 1.2]).
 
@@ -45,10 +46,12 @@ open Filter
 namespace Cslib.Polyhedra.Hirsch
 
 /-- Any regular rational H-polytope can be padded (via a product with a simplex and a polygon) to
-prescribed dimension `d ≥ poly.dimension + 3` and facet excess `excess ≥ poly.facetCount + 2`
-while preserving regularity and not decreasing `moves`-move distance (`1 ≤ moves`). -/
+prescribed dimension `d ≥ poly.dimension + 3` and facet excess satisfying
+`poly.facetCount + 2 ≤ excess + poly.dimension` while preserving regularity and not decreasing
+`moves`-move distance (`1 ≤ moves`). -/
 theorem pad_excess (poly : RationalHPolytope) (reg : poly.sys.IsRegular)
-    {d excess moves : ℕ} (hd : poly.dimension + 3 ≤ d) (hf : poly.facetCount + 2 ≤ excess)
+    {d excess moves : ℕ} (hd : poly.dimension + 3 ≤ d)
+    (hf : poly.facetCount + 2 ≤ excess + poly.dimension)
     (hm : 1 ≤ moves) (first last : poly.V) :
     ∃ padded : RationalHPolytope, padded.sys.IsRegular ∧ padded.dimension = d ∧
       padded.facetCount = d + excess ∧ ∃ src dst : padded.V,
@@ -58,7 +61,7 @@ theorem pad_excess (poly : RationalHPolytope) (reg : poly.sys.IsRegular)
   let pad := sim.product gon
   have hp := sim.product_isRegular gon hs hg
   refine ⟨poly.product pad, poly.product_isRegular pad reg hp, ?_, ?_, ?_⟩
-  · rw [poly.product_dimension pad reg hp, sim.product_dimension gon hs hg, hsd, hgd]
+  · rw [poly.product_dimension pad, sim.product_dimension gon, hsd, hgd]
     omega
   · rw [poly.product_facetCount pad reg hp, sim.product_facetCount gon hs hg, hsf, hgf]
     omega
@@ -95,7 +98,7 @@ theorem excess_of_cap (cap : CapLemma) : ExcessTheorem := by
   obtain ⟨start, hseed⟩ := eventually_atTop.mp hseed
   obtain ⟨threshold, hth⟩ := eventually_atTop.mp ((eventually_ge_atTop 8).and
     ((eventually_scale hbase start (lo := 1 / 4) (hi := 1 / 3) (by norm_num) (by norm_num)).and
-      (eventually_dominate (lo := (1 / 3) * 2) (hi := 1) (by norm_num) 8)))
+      (eventually_mul_rpow_le_rpow (a := (1 / 3) * 2) (b := 1) (by norm_num) 8)))
   refine ⟨1 / 4, (1 / 4) * gamma, by norm_num, by positivity, threshold, fun d excess hlarge => ?_⟩
   let size := min d excess
   obtain ⟨hsize, ⟨height, hh, lower, upper⟩, hbudget⟩ := hth size hlarge
@@ -134,7 +137,7 @@ theorem excess_of_cap (cap : CapLemma) : ExcessTheorem := by
     rw [Real.rpow_mul (by positivity)]
     exact Real.rpow_le_rpow (by positivity) lower hg.le
   obtain ⟨padded, hp, hpd, hpf, src, dst, hdist⟩ :=
-    pad_excess poly reg hdim' hfac' hm obj.high obj.low
+    pad_excess poly reg hdim' (hfac'.trans (Nat.le_add_right _ _)) hm obj.high obj.low
   refine ⟨padded, hp.isSimple, padded.connected hp le_rfl, hpd, hpf, src, dst, ?_⟩
   calc
     _ ≤ ((mult : ℝ) * (scale : ℝ) ^ 2) * (scale : ℝ) ^ (4 * power) :=

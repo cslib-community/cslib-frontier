@@ -13,9 +13,10 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.RationalHPolytope
 # Products of bounded rational H-polytopes
 
 The Cartesian product `left.product right` of two `Cslib.Polyhedra.RationalHPolytope`s is again a
-bounded rational H-polytope. When both factors have regular presentations, the product presentation
-is regular, its dimension and facet count are the sums of those of the factors, and projecting a
-face-graph walk onto the first factor never increases vertex distances at any move level `≥ 1`.
+bounded rational H-polytope whose affine dimension is the sum of the factor dimensions. When both
+factors have regular presentations, the product presentation is regular, its facet count is the sum
+of those of the factors, and projecting a face-graph walk onto the first factor never increases
+vertex distances at any move level `≥ 1`.
 
 ## Main definitions
 
@@ -28,8 +29,7 @@ face-graph walk onto the first factor never increases vertex distances at any mo
 ## Main results
 
 * `Cslib.Polyhedra.RationalHPolytope.product_isRegular`: regularity is preserved by products.
-* `Cslib.Polyhedra.RationalHPolytope.product_dimension`: dimension adds under products of regular
-  presentations.
+* `Cslib.Polyhedra.RationalHPolytope.product_dimension`: dimension adds under products.
 * `Cslib.Polyhedra.RationalHPolytope.product_facetCount`: facet count adds under products of
   regular presentations.
 * `Cslib.Polyhedra.RationalHPolytope.product_dist`: face-graph distance in the product is at least
@@ -128,13 +128,14 @@ theorem product_isRegular (hl : left.sys.IsRegular) (hr : right.sys.IsRegular) :
   · exact hdl row hh
   · exact hdr row hh
 
-/-- The dimension of a product of regular rational H-polytopes is the sum of their dimensions. -/
-theorem product_dimension (hl : left.sys.IsRegular) (hr : right.sys.IsRegular) :
+/-- The dimension of a product of rational H-polytopes is the sum of their dimensions. -/
+theorem product_dimension :
     (left.product right).dimension = left.dimension + right.dimension := by
-  unfold dimension
-  rw [(left.product_isRegular right hl hr).dim_body (left.product right).nonempty,
-    hl.dim_body left.nonempty, hr.dim_body right.nonempty]
-  exact finrank_prod
+  change finrank ℝ (vectorSpan ℝ (left.productSystem right).body) =
+    finrank ℝ (vectorSpan ℝ left.body) + finrank ℝ (vectorSpan ℝ right.body)
+  rw [productBody, vectorSpan_prod_eq left.nonempty right.nonempty,
+    (Submodule.prodEquiv (p := vectorSpan ℝ left.body) (q := vectorSpan ℝ right.body)).finrank_eq,
+    finrank_prod]
 
 private theorem sum_count {α β : Type} [Finite α] [Finite β] (rows : Set (α ⊕ β)) :
     rows.ncard = (Sum.inl ⁻¹' rows).ncard + (Sum.inr ⁻¹' rows).ncard := by

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Perturbation
 public import CslibFrontier.Foundations.Geometry.Polyhedra.RationalHPolytope
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Padding
 
 /-!
 # Stability of chain lower bounds and rationalization to H-polytopes

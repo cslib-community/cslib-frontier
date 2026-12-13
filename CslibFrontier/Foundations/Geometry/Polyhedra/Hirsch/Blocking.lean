@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stability
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Padding
 
 /-!
 # Blocking systems, time slices, thin loci, and roof-capped polytopes
