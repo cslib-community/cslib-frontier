@@ -9,27 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.VectorField
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Circuit.Boolean.UniformTC
 import CslibFrontier.Computability.Circuit.CastLE
-import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
-import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Computability.Circuit.WireNumber
-import CslibFrontier.Computability.Complexity.Classes.LogSpace
-import CslibFrontier.Computability.Complexity.Classes.LogSpace.Circuit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Foundations.Data.BitString.Threshold
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
 
@@ -380,21 +367,9 @@ private theorem findIdx_id_eq_iff (bs : List Bool) (k : ℕ) :
 private theorem findIdx_le_length (bs : List Bool) : bs.findIdx id ≤ bs.length :=
   ((findIdx_id_eq_iff bs (bs.findIdx id)).mp rfl).1
 
-private theorem bits_getD_eq_testBit (n j : ℕ) : n.bits.getD j false = n.testBit j := by
-  induction n using Nat.binaryRec' generalizing j with
-  | zero => simp
-  | bit b m h ih =>
-    rw [Nat.bits_append_bit m b h]
-    cases j with
-    | zero =>
-      rw [List.getD_cons_zero, Nat.testBit_zero, Nat.bit_val]
-      cases b <;> simp [Nat.add_mod]
-    | succ j =>
-      rw [List.getD_cons_succ, Nat.testBit_succ, Nat.bit_div_two, ih]
-
 private theorem getElem?_bits_eq_some_true_iff (n j : ℕ) :
     n.bits[j]? = some true ↔ n.testBit j = true := by
-  rw [← bits_getD_eq_testBit, List.getD_eq_getElem?_getD]
+  rw [← BinarySub.bits_getD, List.getD_eq_getElem?_getD]
   cases n.bits[j]? with
   | none => simp
   | some b => cases b <;> simp
@@ -612,7 +587,7 @@ theorem maxDecode_uniform :
             (ComputableInLogSpace.snd encUnary encUnary)).encoding_comp
           (ComputableInLogSpace.fst encUnary encUnary))).congr_fun fun p => by
         simp only [encNat_apply, List.headD_eq_head?, List.head?_drop,
-          ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
+          ← List.getD_eq_getElem?_getD, BinarySub.bits_getD]
     have hlang : outputBitLanguage encBits encNat (fun bs => bs.findIdx id) =
         {w | ∃ (bs : List Bool) (j : ℕ),
           w = encProd encUnary encBits (j, bs) ∧ (bs.findIdx id).testBit j = true} := by
@@ -5924,7 +5899,7 @@ private theorem xBit_of_encProd_encIntList {N k : ℕ} (x : BitString N) (entrie
         entries[t.val].natAbs.size false =
         entries[t.val].natAbs.bits.getD (entries[t.val].natAbs.size - 1) false := by
       cases hs' : entries[t.val].natAbs.size with | zero => omega | succ m => simp
-    rw [hcons, bits_getD_eq_testBit, nat_testBit_size_sub_one hnat]
+    rw [hcons, BinarySub.bits_getD, nat_testBit_size_sub_one hnat]
   · intro i hi
     have hb := xBit_encProd_slice x entries hx t (3 + 2 * i) (by omega)
     simp only [delimit_eq_ofFn_bits, List.getElem_ofFn, Fin.val_cast, length_encIntBin,
@@ -5934,7 +5909,7 @@ private theorem xBit_of_encProd_encIntList {N k : ℕ} (x : BitString N) (entrie
     have hcons : (encIntBin entries[t.val]).getD (i + 1) false =
         entries[t.val].natAbs.testBit i := by
       simp only [encIntBin_apply, List.getD_cons_succ]
-      exact bits_getD_eq_testBit _ _
+      exact BinarySub.bits_getD _ _
     rw [hcons] at hb
     simpa [Nat.add_assoc] using hb
 
@@ -7288,7 +7263,7 @@ private theorem delimit_encRat_inv_getElem (m : ℕ) (hm : 0 < m) (r : ℕ)
   · rw [show u + 1 + 1 + 1 + 1 + 1 = 5 + u by omega, List.getD_eq_getElem?_getD,
       List.getElem?_append_right (by simp),
       show ([true, false, true, true, false] : List Bool).length = 5 from rfl,
-      Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
+      Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD, BinarySub.bits_getD]
     simp only [show ¬ (5 + u = 0) by omega, show ¬ (5 + u = 1) by omega,
       show ¬ (5 + u = 2) by omega, show ¬ (5 + u = 3) by omega, show ¬ (5 + u = 4) by omega,
       ↓reduceIte]

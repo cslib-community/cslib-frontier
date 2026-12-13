@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Examples
 
 register_result "continuous-time-max-fclog" where
   title := "Unconditional MAX ∈ FCLOG and MAX ∈ CLOG via simplex replicator dynamics"
-  topic := "continuous-time complexity"
+  topic := "complexity classes"
   sources := [
     { paper := BenHurSiegelmannFishman2002, theorem := unverified, locator := unverified }
   ]
