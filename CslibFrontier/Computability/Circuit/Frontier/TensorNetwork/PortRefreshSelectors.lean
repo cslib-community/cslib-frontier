@@ -22,6 +22,11 @@ This rotation-map version of selector grouping uses the incident darts at each
 vertex, including separate slots for parallel edges. Only the optional numbering
 by two copies of the port labels needs a loopless vertex.
 
+## Main definitions
+
+`PortArcs` indexes the incident darts. `readPortSelectors` decodes the local data and
+`portMap` evaluates a base table when the decoded selectors agree.
+
 ## Main results
 
 * `portArcNumbers` identifies the two local banks with the incident directed arcs.
@@ -41,7 +46,7 @@ abbrev PortArcs (v : V) := {e : V × D // e.1 = v ∨ (G.rot e).1 = v}
 
 /-- Read an incident refresh field from either an outgoing or an incoming local slot.
 Looplessness keeps the two records distinct even when several arcs share endpoints. -/
-def portArcNumbers [DecidableEq V] (v : V) (loopless : ∀ i, G.neighbor v i ≠ v) :
+@[expose] def portArcNumbers [DecidableEq V] (v : V) (loopless : ∀ i, G.neighbor v i ≠ v) :
     D ⊕ D ≃ G.PortArcs v where
   toFun
     | .inl i => ⟨(v, i), Or.inl rfl⟩
