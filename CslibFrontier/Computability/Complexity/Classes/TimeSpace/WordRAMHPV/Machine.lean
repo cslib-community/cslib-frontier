@@ -793,7 +793,7 @@ private lemma baseAdvRank_lt_phase0 {B : Basis} {r : ℕ} (p : Program B r) {st 
       rw [hph0]
       omega
     · simp only [hsq, Bool.false_eq_true, ↓reduceIte]
-      exact baseAdvRank_lt_nextD hs (by omega) hsi hdD hph0
+      exact baseAdvRank_lt_nextD hs (by omega) hsi hdD rfl
 
 private lemma baseAdvRank_lt_phase1 {B : Basis} {r : ℕ} (p : Program B r) {st : BaseLocalSt}
     (hs : st.status = 0) (hph1 : st.phase = 1)
@@ -3027,7 +3027,6 @@ theorem hpvBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pro
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
   have hcov := hpvBodyRegCov
   have hregs := budget_registers hcov
   have _ := hregs
@@ -3042,7 +3041,8 @@ theorem hpvBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pro
         else if q.1.1.1.1.kind = 2 then tryC1Body p q.1.1.1 q.1.2
         else if q.1.1.1.1.kind = 3 then oracleBody q.1.1.1 q.1.1.2 q.1.2 q.2.1
         else (.inr HPVRet.fail, q.1.2))
-      encIn encOut hpvBodyBudget := by
+      encIn (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
+      hpvBodyBudget := by
     space [HPVRet.fail]
   exact hmain.of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => by simp only [hpvBody]
 
@@ -3220,10 +3220,12 @@ private lemma baseRun_step_nextI {B : Basis} {r : ℕ} (p : Program B r) (f0 f :
         curWrote := false, curVal := 0, chkAddr := f.targetA }) :
     baseFinish f0 s (baseAdvRun p (s, f)) =
       if f.i + 1 < f.R - f.L then
-        baseRun p f0 { f with subPhase := nextPhase, i := f.i + 1, j := 0, auxCPU := f.σL,
+        baseRun p f0 { f with
+          subPhase := nextPhase, i := f.i + 1, j := 0, auxCPU := f.σL,
           auxBool := false, auxVal := 0 } s
       else
-        baseRun p f0 { f with subPhase := 2, j := 0, auxCPU := f.σL, auxBool := false,
+        baseRun p f0 { f with
+          subPhase := 2, j := 0, auxCPU := f.σL, auxBool := false,
           auxVal := 0, q := f.targetA } s := by
   subst hst0
   by_cases hi1 : f.i + 1 < f.R - f.L
