@@ -1041,7 +1041,7 @@ def readWordSingleCode : Code .exact 10 :=
   .seq wideOffsetCode readSliceCode
 
 /-- `readWordSingleCode` contains no `store` instruction and thus lifts onto read-only ports. -/
-theorem readWordSingleCode_storeFree : IsStoreFreeCode readWordSingleCode := by decide
+theorem readWordSingleCode_storeFree : readWordSingleCode.StoreFree := by decide
 
 /-- Runtime-width single-register `w₁`-bit word store (`w₁ ≤ w₂`) on `Data 10`. Inputs:
 `reg 0 = base`, `reg 1 = idx`, `reg 2 = val`, `reg 9 = w₁`. -/

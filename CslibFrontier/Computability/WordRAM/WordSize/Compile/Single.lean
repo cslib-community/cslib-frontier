@@ -125,7 +125,7 @@ def compileOpSingle (isExact : Bool) {r : ℕ} :
 
 /-- Compiling a store-free source data instruction yields store-free target code. -/
 theorem compileOpSingle_storeFree {isExact : Bool} {r : ℕ} {o : Op (wordBasis isExact) r}
-    (ho : IsStoreFreeOp o) : IsStoreFreeCode (compileOpSingle isExact o) := by
+    (ho : o.StoreFree) : (compileOpSingle isExact o).StoreFree := by
   cases o with
   | const | copy => trivial
   | alu f d args =>
@@ -133,10 +133,10 @@ theorem compileOpSingle_storeFree {isExact : Bool} {r : ℕ} {o : Op (wordBasis 
     | width => trivial
     | bin b =>
       cases b <;>
-        simp [compileOpSingle, compileStandardOpSingle, compileBinSingle, IsStoreFreeCode,
-          IsStoreFreeOp, Op.exactBin]
+        simp [compileOpSingle, compileStandardOpSingle, compileBinSingle, Code.StoreFree,
+          Op.StoreFree, Op.exactBin]
   | load =>
-    exact ⟨trivial, trivial, trivial, readWordSingleCode_storeFree.rename _, trivial⟩
+    exact ⟨trivial, trivial, trivial, readWordSingleCode_storeFree.rename, trivial⟩
   | store => exact ho.elim
 
 /-- Writing a `w₁`-fitting value to register `d` preserves `SingleRel` when `w₁ ≤ w₂`. -/

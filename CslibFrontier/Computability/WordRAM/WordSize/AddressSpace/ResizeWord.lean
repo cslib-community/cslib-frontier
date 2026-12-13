@@ -60,9 +60,7 @@ private def liftEnd (t : ι) (ht : (σ t).canWrite = true) (c : WordRAM.Code .ex
 
 private def resizeCode (t : ι) (ht : (σ t).canWrite = true) (stepOp : BinOp)
     (diffA diffB : Fin 12) (mid : AddressSpace.Code σ .exact 12) : AddressSpace.Code σ .exact 12 :=
-  .seq (.op (.copy 1 10)) <|
-  .seq (liftEnd t ht packedEndCode) <|
-  .seq (.op (.copy 11 6)) <|
+  .seq (.op (.addressSpaceLen 11 t)) <|
   .seq (.op (.const 4 1)) <|
   .seq (.op (.exactBin stepOp 1 10 4)) <|
   .seq (liftEnd t ht packedEndCode) <|
@@ -156,18 +154,13 @@ private theorem liftMaskTail_exec [DecidableEq ι] {base N w₁ w₂ : ℕ} {t :
       rfl,
     hyo, (hin 0).trans hz0, (hin 9).trans hz9, hout 10 (by decide)⟩
 
-private theorem copy_eq [DecidableEq ι] {w r v : ℕ} {x : AddressSpace.Data ι r} (d s : Fin r)
-    (hs : x.regs s = v) :
-    CodeExecPeak (σ := σ) (B := .exact) w (.op (.copy d s)) x
-      (fun y peak => y = x.set d v ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 1 :=
-  .op (by simp [AddressSpace.Op.eval, hs]) ⟨rfl, fun _ => rfl⟩
-
 private theorem resizeCode_exec [DecidableEq ι] {t : ι} {ht : (σ t).canWrite = true}
     {stepOp : BinOp} {diffA diffB : Fin 12} {mid : AddressSpace.Code σ .exact 12}
     {base n₀ n₁ w₁ w₂ Tmid delta : ℕ} {x : AddressSpace.Data ι 12}
     {P : AddressSpace.Data ι 12 → (ι → ℕ) → Prop}
     (hw₂ : 0 < w₂) (hx : x.Bounded w₂) (hwt : (x.addressSpaces t).width = w₂)
     (hr0 : x.regs 0 = base) (hr9 : x.regs 9 = w₁) (hr10 : x.regs 10 = n₀)
+    (hfr : (x.addressSpaces t).frontier = base + packedWords n₀ w₁ w₂)
     (hfit0 : Fits w₂ (base + packedWords n₀ w₁ w₂))
     (hfit1 : Fits w₂ (base + packedWords n₁ w₁ w₂))
     (hstep : stepOp.evalExact n₀ 1 = some n₁) (hfitn₁ : Fits w₂ n₁)
@@ -188,29 +181,25 @@ private theorem resizeCode_exec [DecidableEq ι] {t : ι} {ht : (σ t).canWrite 
             clearTailMem base n₁ w₁ w₂ (x₈.addressSpaces t).mem⟩ →
           (∀ t', t' ≠ t → y.addressSpaces t' = x₈.addressSpaces t') →
           y.regs 0 = base → y.regs 9 = w₁ → y.regs 10 = n₀ → P y pk) Tmid) :
-    CodeExecPeak w₂ (resizeCode t ht stepOp diffA diffB mid) x P (Tmid + 50) := by
+    CodeExecPeak w₂ (resizeCode t ht stepOp diffA diffB mid) x P (Tmid + 31) := by
   have h1 : Fits w₂ 1 := Nat.one_lt_two_pow hw₂.ne'
-  obtain ⟨x₂, e2, hx2, has2, h20, h29, h210, _, _, _, h26⟩ := liftPackedEnd_exec ht
-    (x := x.set 1 n₀) hw₂ (hx.set (hr10 ▸ hx.1 10)) hwt
-    (by simp [AddressSpace.Data.set, hr0]) (by simp [AddressSpace.Data.set])
-    (by simp [AddressSpace.Data.set, hr9]) hfit0
-  let x₄ := (x₂.set 11 (base + packedWords n₀ w₁ w₂)).set 4 1
+  have hfitF : Fits w₂ (x.addressSpaces t).frontier := hfr ▸ hfit0
+  let x₄ := (x.set 11 (x.addressSpaces t).frontier).set 4 1
   have e5 : CodeExecPeak (σ := σ) w₂ (.op (.exactBin stepOp 1 10 4)) x₄
       (fun u pk => u = x₄.set 1 n₁ ∧ ∀ p, pk p = (x₄.addressSpaces p).frontier) 1 :=
-    CodeExecPeak.exactBin (by simpa [x₄, AddressSpace.Data.set, h210, hr10] using hstep) hfitn₁
+    CodeExecPeak.exactBin (by simpa [x₄, AddressSpace.Data.set, hr10] using hstep) hfitn₁
   obtain ⟨x₆, e6, hx6, has6, h60, h69, h610, h611, h63, h65, h66⟩ := liftPackedEnd_exec ht
-    (x := x₄.set 1 n₁) hw₂ (((hx2.set hfit0).set h1).set hfitn₁)
-    (show (x₂.addressSpaces t).width = w₂ from has2 ▸ hwt)
-    (by simp [x₄, AddressSpace.Data.set, h20]) (by simp [AddressSpace.Data.set])
-    (by simp [x₄, AddressSpace.Data.set, h29]) hfit1
+    (x := x₄.set 1 n₁) hw₂ (((hx.set hfitF).set h1).set hfitn₁) hwt
+    (by simp [x₄, AddressSpace.Data.set, hr0]) (by simp [AddressSpace.Data.set])
+    (by simp [x₄, AddressSpace.Data.set, hr9]) hfit1
   have e7 : CodeExecPeak (σ := σ) w₂ (.op (.exactBin .sub 11 diffA diffB)) x₆
       (fun u pk => u = x₆.set 11 delta ∧ ∀ p, pk p = (x₆.addressSpaces p).frontier) 1 :=
-    CodeExecPeak.exactBin (hdiff x₆.regs h66 (by simpa [x₄, AddressSpace.Data.set] using h611))
-      hfitd
-  have hm := hmid (x₆.set 11 delta) (hx6.set hfitd) (has6.trans has2)
+    CodeExecPeak.exactBin
+      (hdiff x₆.regs h66 (by simpa [x₄, AddressSpace.Data.set, hfr] using h611)) hfitd
+  have hm := hmid (x₆.set 11 delta) (hx6.set hfitd) has6
     (by simp [AddressSpace.Data.set, h60]) (by simp [AddressSpace.Data.set, h63])
     (by simp [AddressSpace.Data.set, h65]) (by simp [AddressSpace.Data.set, h69])
-    (by simp [x₄, AddressSpace.Data.set, h610, h210, hr10]) (by simp [AddressSpace.Data.set])
+    (by simp [x₄, AddressSpace.Data.set, h610, hr10]) (by simp [AddressSpace.Data.set])
   have htail : CodeExecPeak w₂ (.seq mid (liftEnd t ht maskTailCode)) (x₆.set 11 delta) P
       (Tmid + 9) :=
     hm.frontier_le.seq fun x₈ pk₁ ⟨⟨hx8, hwt8, hf8, h80, h83, h85, h89, h810, hp⟩, hle8⟩ => by
@@ -220,9 +209,7 @@ private theorem resizeCode_exec [DecidableEq ι] {t : ι} {ht : (σ t).canWrite 
       rw [show (fun p => max (pk₁ p) (pk₂ p)) = pk₁ from
         funext fun p => Nat.max_eq_left ((hpk₂ p).le.trans (hle8 p))]
       exact hu ▸ hp y hyb hyt hyo (hy0.trans h80) (hy9.trans h89) (hy10.trans h810)
-  exact (CodeExecPeak.seq_eq_same (copy_eq 1 10 hr10) (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same e2 (fun p => by rw [has2]) <|
-    CodeExecPeak.seq_eq_same (copy_eq 11 6 h26) (fun _ => le_rfl) <|
+  exact (CodeExecPeak.seq_eq_same (CodeExecPeak.addressSpaceLen hfitF) (fun _ => le_rfl) <|
     CodeExecPeak.seq_eq_same (CodeExecPeak.const h1) (fun _ => le_rfl) <|
     CodeExecPeak.seq_eq_same e5 (fun _ => le_rfl) <|
     CodeExecPeak.seq_eq_same e6 (fun p => by rw [has6]) <|
@@ -230,7 +217,7 @@ private theorem resizeCode_exec [DecidableEq ι] {t : ι} {ht : (σ t).canWrite 
 
 /-- `growWordCode t hg` advances port `t`'s frontier from `base + packedWords S w₁ w₂` to
 `base + packedWords (S + 1) w₁ w₂` in at most
-`4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 55` steps, with exact peak
+`4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 36` steps, with exact peak
 `base + packedWords (S + 1) w₁ w₂` on `t` and initial frontiers on all other ports. For every
 demonic fill of newly grown physical words, some `newVal < 2 ^ w₁` extends `PackedMem` while
 preserving `t`'s width, cells below `base`, and every disjoint port. -/
@@ -251,13 +238,13 @@ theorem growWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ �
       (∀ addr < base, (y.addressSpaces t).mem addr = (x.addressSpaces t).mem addr) ∧
       peak t = base + packedWords (S + 1) w₁ w₂ ∧
       ∀ t', t' ≠ t → peak t' = (x.addressSpaces t').frontier)
-      (4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 55) := by
+      (4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 36) := by
   have hw₂ : 0 < w₂ := Nat.pos_of_ne_zero fun h => by simp [Fits, h] at hfitS
   have hle : packedWords S w₁ w₂ ≤ packedWords (S + 1) w₁ w₂ :=
     packedWords_mono (Nat.le_succ S) le_rfl
   set delta := packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂
   refine (resizeCode_exec (n₀ := S) (n₁ := S + 1) (Tmid := 4 * delta + 5) (delta := delta)
-    hw₂ hx hwt hr0 hr9 hr10 (by fits) hfitEnd rfl hfitS
+    hw₂ hx hwt hr0 hr9 hr10 hfr (by fits) hfitEnd rfl hfitS
     (fun rg h6 h11 => by
       simp only [BinOp.evalExact, h6, h11,
         show base + packedWords S w₁ w₂ ≤ base + packedWords (S + 1) w₁ w₂ by omega,
@@ -298,7 +285,7 @@ theorem growWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ �
 
 /-- `shrinkWordCode t hs` retreats port `t`'s frontier from `base + packedWords (S + 1) w₁ w₂` to
 `base + packedWords S w₁ w₂` in at most
-`4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 54` steps, with exact initial frontier
+`4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 35` steps, with exact initial frontier
 peaks, preserving `PackedMem` on `[0, S)`, `t`'s width, cells below `base`, and every disjoint
 port. -/
 theorem shrinkWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ → ℕ} {t : ι}
@@ -316,7 +303,7 @@ theorem shrinkWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ
       PackedMem base S w₁ w₂ src (y.addressSpaces t).mem ∧
       (∀ addr < base, (y.addressSpaces t).mem addr = (x.addressSpaces t).mem addr) ∧
       ∀ p, peak p = (x.addressSpaces p).frontier)
-      (4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 54) := by
+      (4 * (packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂) + 35) := by
   have hfitSucc : Fits w₂ (S + 1) := hr10 ▸ hx.1 10
   have hw₂ : 0 < w₂ := Nat.pos_of_ne_zero fun h => by simp [Fits, h] at hfitSucc
   have hle : packedWords S w₁ w₂ ≤ packedWords (S + 1) w₁ w₂ :=
@@ -324,7 +311,7 @@ theorem shrinkWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ
   have h1 : Fits w₂ 1 := Nat.one_lt_two_pow hw₂.ne'
   set delta := packedWords (S + 1) w₁ w₂ - packedWords S w₁ w₂
   refine (resizeCode_exec (n₀ := S + 1) (n₁ := S) (Tmid := 4 * delta + 4) (delta := delta)
-    hw₂ hx hwt hr0 hr9 hr10 hfitEnd (by fits) (by simp [BinOp.evalExact])
+    hw₂ hx hwt hr0 hr9 hr10 hfr hfitEnd (by fits) (by simp [BinOp.evalExact])
     (hfitSucc.of_le (Nat.le_succ S))
     (fun rg h6 h11 => by
       simp only [BinOp.evalExact, h6, h11,
@@ -382,10 +369,9 @@ private theorem exGrowInit_bounded : exGrowInit.Bounded 4 :=
 -- Boundary: `w₁ = 5 > w₂ = 4` growing from `S = 0` allocates `delta = 2` physical words.
 private example : CodeExecPeak (σ := singleResizableSig) 4 (growWordCode () rfl) exGrowInit
     (fun y pk => y.Bounded 4 ∧ (y.addressSpaces ()).frontier = 2 ∧
-      TrailingZero 0 1 5 4 (y.addressSpaces ()).mem ∧ pk () = 2) 63 := by
+      TrailingZero 0 1 5 4 (y.addressSpaces ()).mem ∧ pk () = 2) 44 := by
   have hp : PackedMem 0 0 5 4 (fun _ => 0) (exGrowInit.addressSpaces ()).mem :=
-    ⟨fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ _ hi => by simp at hi,
-      fun _ _ hi => by simp at hi⟩
+    packedMem_zero (by decide) fun _ _ hi => by simp at hi
   exact (growWordCode_exec (σ := singleResizableSig) (hg := rfl) exGrowInit_bounded rfl rfl rfl rfl
     (by decide) hp (by decide) (by decide)).mono
     (fun _ _ ⟨hb, _, hf, _, _, _, _, ⟨_, _, hpk'⟩, _, hpkt, _⟩ =>
@@ -401,7 +387,7 @@ private theorem exShrinkInit_bounded : exShrinkInit.Bounded 4 :=
 -- Boundary: shrinking `S + 1 = 2` to `S = 1` at `w₁ = 2 < w₂ = 4` has `delta = 0`.
 private example : CodeExecPeak (σ := singleResizableSig) 4 (shrinkWordCode () rfl) exShrinkInit
     (fun y pk => y.Bounded 4 ∧ (y.addressSpaces ()).frontier = 1 ∧
-      PackedMem 0 1 2 4 (fun _ => 0) (y.addressSpaces ()).mem ∧ pk () = 1) 54 := by
+      PackedMem 0 1 2 4 (fun _ => 0) (y.addressSpaces ()).mem ∧ pk () = 1) 35 := by
   have hp : PackedMem 0 2 2 4 (fun _ => 0) (exShrinkInit.addressSpaces ()).mem :=
     packedMem_zero (by decide) fun a _ ha => by
       change a < 1 at ha
