@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.WordSize.BitStream
 import CslibFrontier.Computability.WordRAM.MapOp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Boundary and non-vacuity witnesses for `CslibFrontier.Computability.WordRAM.WordSize.BitStream`
