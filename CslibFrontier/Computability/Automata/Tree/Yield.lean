@@ -426,7 +426,7 @@ private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype
       rw [isDerivationTree_leaf_iff, derivationTreesTopDownDFTA_delta_inr]
       split_ifs with h
       · exact ⟨fun _ => h, fun _ => ⟨Fin.elim0, rfl, fun i => i.elim0⟩⟩
-      · exact ⟨fun ⟨_, hsome, _⟩ => by cases hsome, fun h' => absurd h' h⟩
+      · exact ⟨fun ⟨_, hsome, _⟩ => Option.noConfusion hsome, fun h' => absurd h' h⟩
     | inl r =>
       rw [isDerivationTree_rule_iff, derivationTreesTopDownDFTA_delta_inl]
       split_ifs with h
@@ -441,7 +441,7 @@ private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype
           refine ⟨_, rfl, fun i => (ih i _).mpr ?_⟩
           rw [Equiv.symm_apply_apply]
           exact hch i
-      · exact ⟨fun ⟨_, hsome, _⟩ => by cases hsome, fun ⟨h', _⟩ => absurd h' h⟩
+      · exact ⟨fun ⟨_, hsome, _⟩ => Option.noConfusion hsome, fun ⟨h', _⟩ => absurd h' h⟩
 
 /-- The deterministic top-down finite tree automaton `derivationTreesTopDownDFTA g` recognizes
 `derivationTrees g` [GecsegSteinby1997]. -/
@@ -619,7 +619,8 @@ theorem isContextFree_iff_exists_topDownDFTA_yield {T : Type u} [Fintype T] [Dec
       ∃ (A : RankedAlphabet.{u}) (M : TopDownDFTA (A.withLeaves T)),
         yieldLanguage M.language = L := by
   constructor
-  · rintro ⟨g, rfl⟩
+  · classical
+    rintro ⟨g, rfl⟩
     exact ⟨ruleAlphabet g, derivationTreesTopDownDFTA g,
       by rw [language_derivationTreesTopDownDFTA, yieldLanguage_derivationTrees]⟩
   · rintro ⟨_, M, rfl⟩
@@ -850,8 +851,8 @@ private example :
     | ⟨2, _⟩ => exact .terminal false Fin.elim0
   have htBad : ¬ IsDerivationTree g (.nonterminal ()) tBad := by
     intro h
-    rcases isDerivationTree_rule_iff.mp h with ⟨_, hch⟩
-    have h0 := isDerivationTree_leaf_iff.mp (hch ⟨0, by decide⟩)
+    rcases (isDerivationTree_rule_iff (g := g)).mp h with ⟨_, hch⟩
+    have h0 := (isDerivationTree_leaf_iff (g := g)).mp (hch ⟨0, by decide⟩)
     cases h0
   rw [language_derivationTreesTopDownDFTA]
   exact ⟨htε, htPair, htBad, rfl, rfl, yieldLanguage_derivationTrees g⟩

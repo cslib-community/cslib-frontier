@@ -85,8 +85,8 @@ theorem topDownDFTA_abGrammar_witness :
     | ⟨2, _⟩ => exact .terminal false Fin.elim0
   have hswap : ¬ IsDerivationTree abGrammar (.nonterminal ()) swappedTree := by
     intro h
-    rcases isDerivationTree_rule_iff.mp h with ⟨_, hch⟩
-    have h0 := isDerivationTree_leaf_iff.mp (hch ⟨0, by decide⟩)
+    rcases (isDerivationTree_rule_iff (g := abGrammar)).mp h with ⟨_, hch⟩
+    have h0 := (isDerivationTree_leaf_iff (g := abGrammar)).mp (hch ⟨0, by decide⟩)
     cases h0
   have hbadWord : [false, true] ∉ yieldLanguage (derivationTrees abGrammar) := by
     rintro ⟨t, ht, hy⟩
