@@ -11,14 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Data.Int.Interval
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Finset.Prod
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Algebra.Order.Ring.Int
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -32,10 +26,12 @@ Partial fractions give a bounded representation of 1 modulo `q^k` on each such s
 The same representation furnishes carry rules that keep the progression lengths within
 an additive constant of `q`.
 
-## Main result
+## Main results
 
 * `Cslib.CyclicBasis.lift_labels` preserves the ratio of modulus to the `k`th power of
   the number of labels in the leading term, with no restriction on the number of labels.
+* `Cslib.CyclicBasis.lift_symmetric_labels` also preserves inversion symmetry by
+  centering the progressions and allowing multiple labels per direction.
 -/
 
 open Finset
@@ -233,35 +229,62 @@ private theorem simultaneous_box (r k : ℕ) :
   simp only [Int.cast_mul, Int.cast_natCast, ZMod.natCast_zmod_val, mul_assoc, ← mul_sum, h1,
     mul_one]
 
-/-- Lift the labels through the Chinese remainder equivalence. The second coordinate of
-the selected summands can be adjusted without changing their labels. -/
+/-- A direction can carry several labels. Center the interval so negating a label
+and its coefficient implements inversion without using another direction. -/
 private theorem lift_box {m r k q B : ℕ} (hcop : Nat.Coprime m q)
-    (a : Fin r → ZMod m)
-    (ha : ∀ z : ZMod m, ∃ s : Finset (Fin r), s.card = k ∧ ∑ i ∈ s, a i = z)
+    (L : Finset (Fin r × ZMod m))
+    (ha : ∀ z : ZMod m, ∃ s : Finset (Fin r), ∃ b : Fin r → ZMod m,
+      s.card = k ∧ (∀ i ∈ s, (i, b i) ∈ L) ∧ ∑ i ∈ s, b i = z)
     (c : Fin r → ZMod (q ^ k))
     (hc : ∀ s : Finset (Fin r), s.card = k → ∀ z : ZMod (q ^ k), ∃ y : Fin r → ℤ,
       (∀ i ∈ s, -(B : ℤ) ≤ y i ∧ y i < (q : ℤ) + B) ∧
       ∑ i ∈ s, (y i : ZMod (q ^ k)) * c i = z) :
-    ∃ A : Finset (ZMod (m * q ^ k)), A.card ≤ r * (q + 2 * B) ∧ ∀ z, z ∈ k • A := by
+    ∃ A : Finset (ZMod (m * q ^ k)), A.card ≤ L.card * (q + 2 * (B + 1)) ∧
+      (∀ z, z ∈ k • A) ∧ ((∀ p ∈ L, (p.1, -p.2) ∈ L ∧ p.2 ≠ -p.2) →
+        ∀ x ∈ A, -x ∈ A ∧ x ≠ -x) := by
   let e := ZMod.chineseRemainder (hcop.pow_right k)
-  let f := fun p : Fin r × ℤ => e.symm (a p.1, p.2 * c p.1)
-  let box := (univ : Finset (Fin r)) ×ˢ Ico (-(B : ℤ)) (q + (B : ℤ))
-  refine ⟨box.image f, card_image_le.trans ?_, ?_⟩
+  let f := fun p : (Fin r × ZMod m) × ℤ => e.symm (p.1.2, p.2 * c p.1.1)
+  let t := (q : ℤ) / 2
+  let box := L ×ˢ Icc (-(t + B)) (t + B)
+  refine ⟨box.image f, card_image_le.trans ?_, ?_, ?_⟩
   · dsimp only [box]
-    rw [card_product, card_univ, Fintype.card_fin, Int.card_Ico]
+    rw [card_product, Int.card_Icc]
+    unfold t
     exact Nat.mul_le_mul_left _ (by omega)
-  intro z
-  obtain ⟨s, hs, h₁⟩ := ha (e z).1
-  obtain ⟨y, hy, h₂⟩ := hc s hs (e z).2
-  have he : ∑ i ∈ s, f (i, y i) = z := by
-    apply e.injective
-    rw [map_sum]
-    apply Prod.ext
-    · simpa only [Prod.fst_sum, f, RingEquiv.apply_symm_apply] using h₁
-    · simpa only [Prod.snd_sum, f, RingEquiv.apply_symm_apply] using h₂
-  have hmem := Set.finsetSum_mem_finsetSum s (fun _ => ↑(box.image f)) (fun i => f (i, y i))
-    (fun i hi => mem_image_of_mem f (mem_product.mpr ⟨mem_univ i, mem_Ico.mpr (hy i hi)⟩))
-  simpa only [sum_const, ← coe_nsmul, mem_coe, hs, he] using hmem
+  · intro z
+    obtain ⟨s, b, hs, hb, h₁⟩ := ha (e z).1
+    obtain ⟨y, hy, h₂⟩ := hc s hs ((e z).2 + ∑ i ∈ s, (t : ZMod (q ^ k)) * c i)
+    have he : ∑ i ∈ s, f ((i, b i), y i - t) = z := by
+      apply e.injective
+      rw [map_sum]
+      apply Prod.ext
+      · simpa only [Prod.fst_sum, f, RingEquiv.apply_symm_apply] using h₁
+      · simp only [Prod.snd_sum, f, RingEquiv.apply_symm_apply, Int.cast_sub, sub_mul,
+          sum_sub_distrib, h₂, add_sub_cancel_right]
+    have hbox (i) (hi : i ∈ s) : ((i, b i), y i - t) ∈ box := by
+      refine mem_product.mpr ⟨hb i hi, mem_Icc.mpr ?_⟩
+      have := hy i hi
+      change -(t + B) ≤ y i - t ∧ y i - t ≤ t + B
+      unfold t
+      omega
+    have hmem := Set.finsetSum_mem_finsetSum s (fun _ => ↑(box.image f))
+      (fun i => f ((i, b i), y i - t)) (fun i hi => mem_image_of_mem f (hbox i hi))
+    simpa only [sum_const, ← coe_nsmul, mem_coe, hs, he] using hmem
+  · intro hL x hx
+    obtain ⟨⟨⟨i, u⟩, y⟩, hp, rfl⟩ := mem_image.mp hx
+    obtain ⟨hu, hy⟩ := mem_product.mp hp
+    have hy' : -(t + B) ≤ y ∧ y ≤ t + B := mem_Icc.mp hy
+    obtain ⟨hu', hne⟩ := hL (i, u) hu
+    constructor
+    · refine mem_image.mpr ⟨((i, -u), -y), mem_product.mpr
+        ⟨hu', mem_Icc.mpr (by
+          change -(t + B) ≤ -y ∧ -y ≤ t + B
+          omega)⟩, ?_⟩
+      apply e.injective
+      simp [f]
+    · intro he
+      apply hne
+      simpa [f] using congrArg (fun x => (e x).1) he
 
 /-- Choose the cyclic modulus parameter in a fixed arithmetic progression. The gap in
 the degree budget is independent of `d`. -/
@@ -288,6 +311,51 @@ private theorem tune_degree {r T B : ℕ} (hr : 0 < r) (hT : 2 * B < T) :
     exact (Nat.add_le_add_right (Nat.mul_div_le (d - C) (r * T)) C).trans
       (Nat.sub_add_cancel hd).le
 
+private theorem lift_family {r k m : ℕ}
+    (L : Finset (Fin r × ZMod m))
+    (ha : ∀ z : ZMod m, ∃ s : Finset (Fin r), ∃ b : Fin r → ZMod m,
+      s.card = k ∧ (∀ i ∈ s, (i, b i) ∈ L) ∧ ∑ i ∈ s, b i = z) :
+    ∃ C : ℕ, ∀ d ≥ C, ∃ n : ℕ, 0 < n ∧ m ∣ n ∧ m * (d - C) ^ k ≤ L.card ^ k * n ∧
+      ∃ A : Finset (ZMod n), A.card ≤ d ∧ (∀ z, z ∈ k • A) ∧
+        ((∀ p ∈ L, (p.1, -p.2) ∈ L ∧ p.2 ≠ -p.2) →
+          ∀ x ∈ A, -x ∈ A ∧ x ≠ -x) := by
+  have hm : 0 < m := by
+    apply Nat.pos_of_ne_zero
+    rintro rfl
+    let A := L.image Prod.snd
+    have h : (Set.univ : Set (ZMod 0)).Finite := by
+      apply (k • A : Finset (ZMod 0)).finite_toSet.subset
+      intro z _
+      obtain ⟨s, b, hs, hb, he⟩ := ha z
+      have hmem := Set.finsetSum_mem_finsetSum s (fun _ => ↑A) b
+        (fun i hi => show b i ∈ A from mem_image_of_mem Prod.snd (hb i hi))
+      simpa only [sum_const, ← coe_nsmul, hs, he] using hmem
+    change (Set.univ : Set ℤ).Finite at h
+    exact Set.infinite_univ h
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · refine ⟨0, fun d _ => ⟨m, hm, dvd_refl _, by simp, ∅, by simp, fun z => ?_, by simp⟩⟩
+    obtain ⟨s, b, hs, _, hz⟩ := ha z
+    rw [card_eq_zero.mp hs, sum_empty] at hz
+    simp [← hz]
+  have hr : 0 < L.card := by
+    obtain ⟨s, b, hs, hb, _⟩ := ha 0
+    obtain ⟨i, hi⟩ := card_pos.mp (hs.symm ▸ hk : 0 < s.card)
+    exact card_pos.mpr ⟨_, hb i hi⟩
+  obtain ⟨B, hB⟩ := simultaneous_box r k
+  let T := (2 * (B + 1) + 1) * (m * r.factorial)
+  have hT : 2 * (B + 1) < T :=
+    Nat.lt_of_succ_le (Nat.le_mul_of_pos_right _ (Nat.mul_pos hm (Nat.factorial_pos _)))
+  obtain ⟨C, hC⟩ := tune_degree hr hT
+  refine ⟨C, fun d hd => ?_⟩
+  obtain ⟨q, hq, hcop, hlo, hhi⟩ := hC d hd
+  have hp : Nat.Coprime (m * r.factorial) q := hcop.of_dvd_left (dvd_mul_left ..)
+  obtain ⟨c, hc⟩ := hB q (by omega) (hp.of_dvd_left (dvd_mul_left ..))
+  obtain ⟨A, hA, hcover⟩ := lift_box (hp.of_dvd_left (dvd_mul_right ..)) L ha c hc
+  refine ⟨m * q ^ k, Nat.mul_pos hm (pow_pos (by omega) _), dvd_mul_right .., ?_,
+    A, hA.trans hhi, hcover⟩
+  rw [mul_left_comm (L.card ^ k), ← mul_pow]
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlo _)
+
 /-- Lift a cover by sums at `k` distinct indices to ordinary cyclic `k`-bases for every
 sufficiently large size budget `d`. The label values may repeat. The leading coefficient
 in the guaranteed group order is `m / r^k`. In particular the number of indices `r`
@@ -296,37 +364,28 @@ public theorem lift_labels {r k m : ℕ} (a : Fin r → ZMod m)
     (ha : ∀ z : ZMod m, ∃ s : Finset (Fin r), s.card = k ∧ ∑ i ∈ s, a i = z) :
     ∃ C : ℕ, ∀ d ≥ C, ∃ n : ℕ, 0 < n ∧ m * (d - C) ^ k ≤ r ^ k * n ∧
       ∃ A : Finset (ZMod n), A.card ≤ d ∧ ∀ z, z ∈ k • A := by
-  have hm : 0 < m := by
-    apply Nat.pos_of_ne_zero
-    rintro rfl
-    have h : Finite (ZMod 0) := Finite.of_surjective
-      (fun s : Finset (Fin r) => ∑ i ∈ s, a i) fun z => by
-        obtain ⟨s, _, hs⟩ := ha z
-        exact ⟨s, hs⟩
-    change Finite ℤ at h
-    exact not_finite ℤ
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · refine ⟨0, fun d _ => ⟨m, hm, by simp, ∅, by simp, fun z => ?_⟩⟩
-    obtain ⟨s, hs, hz⟩ := ha z
-    rw [card_eq_zero.mp hs, sum_empty] at hz
-    simp [← hz]
-  have hr : 0 < r := by
-    obtain ⟨s, hs, _⟩ := ha 0
-    have h := card_le_univ s
-    rw [Fintype.card_fin] at h
-    omega
-  obtain ⟨B, hB⟩ := simultaneous_box r k
-  let T := (2 * B + 1) * (m * r.factorial)
-  have hT : 2 * B < T :=
-    Nat.lt_of_succ_le (Nat.le_mul_of_pos_right _ (Nat.mul_pos hm (Nat.factorial_pos _)))
-  obtain ⟨C, hC⟩ := tune_degree hr hT
+  let L := univ.image (fun i : Fin r => (i, a i))
+  have hL : L.card ≤ r := card_image_le.trans (by simp)
+  obtain ⟨C, hC⟩ := lift_family L (fun z => by
+    obtain ⟨s, hs, he⟩ := ha z
+    exact ⟨s, a, hs, fun i _ => mem_image_of_mem _ (mem_univ i), he⟩)
   refine ⟨C, fun d hd => ?_⟩
-  obtain ⟨q, hq, hcop, hlo, hhi⟩ := hC d hd
-  have hp : Nat.Coprime (m * r.factorial) q := hcop.of_dvd_left (dvd_mul_left ..)
-  obtain ⟨c, hc⟩ := hB q hq (hp.of_dvd_left (dvd_mul_left ..))
-  obtain ⟨A, hA, hcover⟩ := lift_box (hp.of_dvd_left (dvd_mul_right ..)) a ha c hc
-  refine ⟨m * q ^ k, Nat.mul_pos hm (pow_pos (by omega) _), ?_, A, hA.trans hhi, hcover⟩
-  rw [mul_left_comm (r ^ k), ← mul_pow]
-  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlo _)
+  obtain ⟨n, hn, _, he, A, hA, hc, _⟩ := hC d hd
+  exact ⟨n, hn, he.trans (Nat.mul_le_mul_right n (Nat.pow_le_pow_left hL _)), A, hA, hc⟩
+
+/-- Lift a family of labels closed under negation within each direction, with no
+self-inverse labels. Every residue must be represented using `k` distinct directions.
+The new modulus is a multiple of the label modulus, so an even order can be preserved. -/
+public theorem lift_symmetric_labels {r k m : ℕ}
+    (L : Finset (Fin r × ZMod m)) (hL : ∀ p ∈ L, (p.1, -p.2) ∈ L ∧ p.2 ≠ -p.2)
+    (ha : ∀ z : ZMod m, ∃ s : Finset (Fin r), ∃ b : Fin r → ZMod m,
+      s.card = k ∧ (∀ i ∈ s, (i, b i) ∈ L) ∧ ∑ i ∈ s, b i = z) :
+    ∃ C : ℕ, ∀ d ≥ C, ∃ n : ℕ, 0 < n ∧ m ∣ n ∧ m * (d - C) ^ k ≤ L.card ^ k * n ∧
+      ∃ A : Finset (ZMod n), A.card ≤ d ∧ (∀ x ∈ A, -x ∈ A ∧ x ≠ -x) ∧
+        ∀ z, z ∈ k • A := by
+  obtain ⟨C, hC⟩ := lift_family L ha
+  refine ⟨C, fun d hd => ?_⟩
+  obtain ⟨n, hn, hdvd, he, A, hA, hc, hneg⟩ := hC d hd
+  exact ⟨n, hn, hdvd, he, A, hA, hneg hL, hc⟩
 
 end Cslib.CyclicBasis

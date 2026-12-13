@@ -9,21 +9,22 @@ module
 
 public import CslibFrontier.Computability.Distributed.Byzantine.Basic
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
+public import CslibFrontier.Computability.Distributed.PartialSynchrony.Termination -- shake: keep
 public import CslibFrontier.Computability.Distributed.RoundRobin
 import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
-import Mathlib.Data.Fintype.EquivFin
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Post-GST deterministic liveness and tight resiliency bounds under partial synchrony
 
-Post-stabilization termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`) and
-`omissionQuorumProtocol` (`2 * t < Fintype.card P`) under the shared round-robin
-`Cslib.Distributed.rotatingCoordinator`, together
-with the matching impossibility results (`2 ≤ Fintype.card P ≤ 3 * t` for unauthenticated Byzantine
-faults and `2 ≤ Fintype.card P ≤ 2 * t` for crash/omission faults) and exact characterizations of
-when deterministic partial-synchrony consensus is solvable
-([Dwork, Lynch and Stockmeyer, §§3.2, 4.3][DworkLynchStockmeyer1988]).
+Lifts single-honest-view termination
+(`CslibFrontier.Computability.Distributed.PartialSynchrony.Termination`) via the shared round-robin
+coordinator `Cslib.Distributed.rotatingCoordinator` to post-`GST` bounded termination, proves the
+matching resiliency lower bounds (`2t < n` for crash/omission faults and `3t < n` for
+unauthenticated Byzantine faults), and establishes the exact solvability characterizations of
+deterministic consensus under partial synchrony
+([Dwork, Lynch and Stockmeyer, Table I, p. 291][DworkLynchStockmeyer1988]).
 
 ## Main definitions
 
@@ -33,43 +34,23 @@ when deterministic partial-synchrony consensus is solvable
 
 ## Main results
 
-* `Cslib.Distributed.PartialSynchrony.byzQuorum_terminates_in_honest_view`,
-  `Cslib.Distributed.PartialSynchrony.byzQuorum_terminates_after_gst`: once `GST` holds, an
-  honest-leader view decides for all correct processes at `6 * (v* + 1)`, yielding uniform bounded
-  termination by round `gst + 6 * (t + 2)` (`O(t)` rounds after `GST`, cf.
-  [Dwork, Lynch and Stockmeyer, §3.2.3, Remark 1, p. 302][DworkLynchStockmeyer1988]).
-* `Cslib.Distributed.PartialSynchrony.solvesByzantinePartialSync_byzQuorumProtocol`:
-  `byzQuorumProtocol` solves unauthenticated Byzantine partial-synchrony consensus whenever
-  `3 * t < Fintype.card P` (witnessing the existence half of
-  [Theorem 3.3, p. 302][DworkLynchStockmeyer1988] via a six-subround rotating-coordinator
-  view-locking protocol).
-* `Cslib.Distributed.PartialSynchrony.omission_terminates_in_honest_view`,
-  `Cslib.Distributed.PartialSynchrony.omission_terminates_after_gst`,
-  `Cslib.Distributed.PartialSynchrony.solvesOmissionPartialSync_omissionQuorumProtocol`:
-  `omissionQuorumProtocol` terminates by round `gst + 3 * (t + 2)` and solves crash/omission
-  partial-synchrony consensus whenever `2 * t < Fintype.card P` (witnessing the existence half of
-  [Theorem 3.1, p. 297][DworkLynchStockmeyer1988] via a three-subround rotating-coordinator
-  view-locking protocol).
-* `Cslib.Distributed.PartialSynchrony.not_partialSync_of_le_three_t`: synchronous `GST = 0`
-  reduction from `Cslib.Distributed.Byzantine.SyncProtocol.not_solvesByzantineAgreement` refuting
-  fixed-round `R` agreement, validity, and termination at `deliver = fun _ _ _ => true` for
-  `2 ≤ Fintype.card P ≤ 3 * t`.
+* `Cslib.Distributed.PartialSynchrony.byzQuorum_terminates_after_gst`,
+  `Cslib.Distributed.PartialSynchrony.solvesByzantinePartialSync_byzQuorumProtocol`: post-`GST`
+  bounded termination (`gst + 6 * (t + 2)`) and full consensus correctness of `byzQuorumProtocol`
+  for `3 * t < |P|`.
+* `Cslib.Distributed.PartialSynchrony.omission_terminates_after_gst`,
+  `Cslib.Distributed.PartialSynchrony.solvesOmissionPartialSync_omissionQuorumProtocol`: post-`GST`
+  bounded termination (`gst + 3 * (t + 2)`) and full consensus correctness of
+  `omissionQuorumProtocol` for `2 * t < |P|`.
+* `Cslib.Distributed.PartialSynchrony.not_partialSync_of_le_three_t`,
+  `Cslib.Distributed.PartialSynchrony.not_solvesByzantinePartialSync`: fixed-round and unbounded
+  unauthenticated Byzantine impossibility for `2 ≤ Fintype.card P ≤ 3 * t`.
 * `Cslib.Distributed.PartialSynchrony.not_omissionPartialSync_weakUnanimity`,
   `Cslib.Distributed.PartialSynchrony.not_solvesOmissionPartialSync`: crash/omission impossibility
-  for `2 ≤ Fintype.card P ≤ 2 * t` over any `[Nontrivial V]`, proved under weak unanimity (`F = ∅`,
-  `∃ gst, IsGST deliver ∅ gst`) by healing the pre-`GST` two-group partition after `R₀`, `R₁`, and
-  `max R₀ R₁` ([Theorem 4.3, pp. 305–306][DworkLynchStockmeyer1988] in the §3.1 basic round model).
-* `Cslib.Distributed.PartialSynchrony.not_solvesByzantinePartialSync`: unauthenticated Byzantine
-  impossibility for `2 ≤ Fintype.card P ≤ 3 * t` over any `[Nontrivial V]`, reducing correct-input
-  validity at `GST = 0` to synchronous covering
-  ([Pease, Shostak and Lamport][PeaseShostakLamport1980];
-  [Fischer, Lynch and Merritt][FischerLynchMerritt1985]), matching the unauthenticated "only if"
-  reduction noted in [Dwork, Lynch and Stockmeyer, §1.2, p. 291][DworkLynchStockmeyer1988].
+  for `2 ≤ Fintype.card P ≤ 2 * t` over `[Nontrivial V]`.
 * `Cslib.Distributed.PartialSynchrony.exists_solvesByzantinePartialSync_iff`,
   `Cslib.Distributed.PartialSynchrony.exists_solvesOmissionPartialSync_iff`: sharp characterizations
-  `Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P` and `Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P`
-  ([Table I, p. 291][DworkLynchStockmeyer1988], circumventing asynchronous FLP impossibility via
-  eventual `GST` without randomness).
+  `Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P` and `Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P`.
 
 ## References
 
@@ -87,306 +68,43 @@ namespace Cslib.Distributed.PartialSynchrony
 
 open Finset
 
-/-! ### Post-GST bounded termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`) -/
+/-! ### Post-GST bounded termination under `rotatingCoordinator` -/
 
-private theorem card_sub_le_filter_of_compl {P : Type*} [Fintype P]
-    {F : Finset P} {t : ℕ} (hF : F.card ≤ t) {p : P → Prop} [DecidablePred p]
-    (h : ∀ j ∉ F, p j) : Fintype.card P - t ≤ (Finset.univ.filter p).card := by
-  classical
-  have : Finset.univ \ F ⊆ Finset.univ.filter p := fun j hj =>
-    Finset.mem_filter.2 ⟨Finset.mem_univ j, h j (Finset.mem_sdiff.1 hj).2⟩
-  finset_card
+/-- Lift single-honest-view termination of a `k`-subround irrevocable protocol under
+`rotatingCoordinator` to uniform post-`GST` termination by round `gst + k * (t + 2)`. -/
+private theorem terminates_after_gst_of_honest_view {P V : Type*} [Fintype P] [DecidableEq P]
+    {procs : List P} (hprocs : ∀ p : P, p ∈ procs) (fallback : P)
+    {F : Finset P} {t k : ℕ} (hk : 0 < k) (hF : F.card ≤ t) (ht : t < Fintype.card P)
+    {deliver : ℕ → P → P → Bool} {gst : ℕ} (hgst : IsGST deliver F gst)
+    {dec : ℕ → P → Option V}
+    (hirrev : ∀ {r₁ r₂ : ℕ}, r₁ ≤ r₂ → ∀ i val, dec r₁ i = some val → dec r₂ i = some val)
+    (hview : ∀ vStar, rotatingCoordinator procs fallback vStar ∉ F →
+      (∀ r, k * vStar ≤ r → r < k * (vStar + 1) → ∀ j ∉ F, ∀ i ∉ F, deliver r j i = true) →
+      ∀ i ∉ F, (dec (k * (vStar + 1)) i).isSome = true) :
+    ∀ i ∉ F, (dec (gst + k * (t + 2)) i).isSome = true := by
+  let v₀ := (gst + (k - 1)) / k
+  obtain ⟨vStar, hv₀_le, hvStar_le, hl⟩ :=
+    exists_rotatingCoordinator_notMem hprocs fallback hF ht v₀
+  have hgst_le_kv₀ : gst ≤ k * v₀ := by
+    have hlt : gst + (k - 1) < k * (v₀ + 1) := Nat.lt_mul_div_succ (gst + (k - 1)) hk
+    have hmul : k * (v₀ + 1) = k * v₀ + k := Nat.mul_succ k v₀
+    omega
+  have hkv₀_le : k * v₀ ≤ gst + (k - 1) := Nat.mul_div_le (gst + (k - 1)) k
+  have hkvStar_ge : gst ≤ k * vStar := hgst_le_kv₀.trans (Nat.mul_le_mul_left k hv₀_le)
+  have hkvStar_le : k * (vStar + 1) ≤ gst + k * (t + 2) := by
+    have h1 : k * (vStar + 1) ≤ k * (v₀ + (t + 1)) := Nat.mul_le_mul_left k (by omega)
+    rw [Nat.mul_add k v₀] at h1
+    have h2 : k * (t + 2) = k * (t + 1) + k := Nat.mul_succ k (t + 1)
+    omega
+  have hdec := hview vStar hl fun r hr_ge _ j hj i hi => hgst r (hkvStar_ge.trans hr_ge) j hj i hi
+  intro i hi
+  obtain ⟨val, hval⟩ := Option.isSome_iff_exists.1 (hdec i hi)
+  exact Option.isSome_iff_exists.2 ⟨val, hirrev hkvStar_le i val hval⟩
 
-private theorem findQuorumVal_of_compl {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {procs : List P} (hprocs : ∀ p : P, p ∈ procs) {F : Finset P} {t : ℕ} (hF : F.card ≤ t)
-    (hn : 2 * t < Fintype.card P) {f : P → Option V} {v : V} (h : ∀ j ∉ F, f j = some v) :
-    findQuorumVal procs (Fintype.card P - t) f = some v :=
-  (findQuorumVal_eq_some_iff hprocs (by omega) f v).2 (card_sub_le_filter_of_compl hF h)
-
-section ByzLiveness
+section PostGST
 
 variable {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-variable {procs : List P} (leader : ℕ → P) {t : ℕ}
-
-/-- Subround 0 lock-witness completeness: if view `v*` has reliable correct-to-correct delivery in
-round `6 * v*` and some correct process `p ∉ F` holds `locked = some lk` at round `6 * v*`, then
-every correct process `i ∉ F` records `lk ∈ certPairs` at round `6 * v* + 1` and `lk.view < v*`. -/
-private theorem subround0_lock_in_certPairs {F : Finset P}
-    (hprocs : ∀ p : P, p ∈ procs) (hn : 3 * t < Fintype.card P) (hF : F.card ≤ t)
-    {deliver : ℕ → P → P → Bool} {adv : ℕ → P → P → Option (ByzViewMsg V)} {x : P → V}
-    {vStar : ℕ} (hdel0 : ∀ j ∉ F, ∀ i ∉ F, deliver (6 * vStar) j i = true)
-    {p : P} (_hp : p ∉ F) {lk : ViewLock V}
-    (hlk : ((byzQuorumProtocol P V procs leader t).byzantineState
-      F deliver adv x (6 * vStar) p).locked = some lk) :
-    lk.view < vStar ∧ ∀ i ∉ F,
-      lk ∈ ((byzQuorumProtocol P V procs leader t).byzantineState
-        F deliver adv x (6 * vStar + 1) i).certPairs := by
-  obtain ⟨hlt_r, hwit⟩ := byzState_locked_witness leader hprocs hn hF (6 * vStar) p hlk
-  have hlt : lk.view < vStar := by omega
-  refine ⟨hlt, fun i hi => ?_⟩
-  rw [byzQuorum_state_succ]
-  simp only [byzUpdate, Nat.mul_mod_right, Nat.mul_div_cancel_left _ (Nat.succ_pos 5),
-    computeCertPairs, List.mem_filter, List.mem_dedup,
-    List.mem_flatMap, decide_eq_true_eq, rawVoteCount, hlt, ↓reduceIte]
-  have hW_mem : ∀ h ∈ (Finset.univ \ F).filter (fun h =>
-      lk ∈ ((byzQuorumProtocol P V procs leader t).byzantineState
-        F deliver adv x (6 * vStar) h).votedViews),
-      lk ∈ extractRawVotes
-        (byzIncoming procs leader t F deliver adv x (6 * vStar) i h) := fun h hh => by
-    simp only [Finset.mem_filter, Finset.mem_sdiff, Finset.mem_univ, true_and] at hh
-    simpa only [byzIncoming, hh.1, ↓reduceIte, hdel0 h hh.1 i hi, byzSend, Nat.mul_mod_right,
-      extractRawVotes] using hh.2
-  obtain ⟨h₀, hh₀⟩ := Finset.card_pos.1 (lt_of_lt_of_le (by omega) hwit)
-  refine ⟨⟨h₀, hprocs h₀, hW_mem h₀ hh₀⟩, ?_⟩
-  rw [length_filter_dedup_eq_card hprocs]
-  refine le_trans (by omega) (hwit.trans (Finset.card_le_card fun h hh => ?_))
-  simpa only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] using hW_mem h hh
-
-/-- Subround 0 input-properness completeness: when round `6 * v*` delivers between all correct
-processes, either some value `w₀` appears in `properReport.freqVals` at every correct process, or
-`properReport.allProper = true` at every correct process. -/
-private theorem subround0_proper_complete {F : Finset P}
-    (hprocs : ∀ p : P, p ∈ procs) (hn : 3 * t < Fintype.card P) (hF : F.card ≤ t)
-    {deliver : ℕ → P → P → Bool} {adv : ℕ → P → P → Option (ByzViewMsg V)} {x : P → V}
-    {vStar : ℕ} (hdel0 : ∀ j ∉ F, ∀ i ∉ F, deliver (6 * vStar) j i = true) :
-    (∃ w₀, ∀ i ∉ F, w₀ ∈ ((byzQuorumProtocol P V procs leader t).byzantineState
-      F deliver adv x (6 * vStar + 1) i).properReport.freqVals) ∨
-    (∀ i ∉ F, ((byzQuorumProtocol P V procs leader t).byzantineState
-      F deliver adv x (6 * vStar + 1) i).properReport.allProper = true) := by
-  have hH_init : ∀ i ∉ F, ∀ h ∉ F,
-      extractRawInit (byzIncoming procs leader t F deliver adv x (6 * vStar) i h) = some (x h) :=
-    fun i hi h hhF => by
-      simp only [byzIncoming, hhF, ↓reduceIte, hdel0 h hhF i hi, byzSend,
-        Nat.mul_mod_right, extractRawInit, byzState_input_eq]
-  by_cases hex : ∃ w₀ : V, t + 1 ≤ ((Finset.univ \ F).filter fun h => x h = w₀).card
-  · obtain ⟨w₀, hw₀⟩ := hex
-    refine Or.inl ⟨w₀, fun i hi => ?_⟩
-    rw [byzQuorum_state_succ]
-    simp only [byzUpdate, Nat.mul_mod_right, computeProperReport,
-      List.mem_filter, List.mem_dedup, List.mem_filterMap, decide_eq_true_eq]
-    obtain ⟨h₀, hh₀⟩ := Finset.card_pos.1 (lt_of_lt_of_le (by omega) hw₀)
-    simp only [Finset.mem_filter, Finset.mem_sdiff, Finset.mem_univ, true_and] at hh₀
-    refine ⟨⟨h₀, hprocs h₀, ?_⟩, ?_⟩
-    · rw [hH_init i hi h₀ hh₀.1, hh₀.2]
-    · rw [countVal_eq_card hprocs]
-      refine le_trans hw₀ (Finset.card_le_card fun h hh => ?_)
-      simp only [Finset.mem_filter, Finset.mem_sdiff, Finset.mem_univ, true_and] at hh ⊢
-      rw [hH_init i hi h hh.1, hh.2]
-  · refine Or.inr fun i hi => ?_
-    rw [byzQuorum_state_succ]
-    simp only [byzUpdate, Nat.mul_mod_right, computeProperReport, decide_eq_true_eq]
-    constructor
-    · rw [length_filter_dedup_eq_card hprocs]
-      refine le_trans (by omega) (card_sub_le_filter_of_compl hF fun h hhF => ?_)
-      rw [hH_init i hi h hhF, Option.isSome_some]
-    · intro j hj
-      simp only [List.mem_filter, List.mem_dedup] at hj
-      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hj.2
-      rw [List.filter_filter, length_filter_dedup_eq_card hprocs]
-      have hlt := Nat.lt_of_not_ge fun hge => hex ⟨w, hge⟩
-      refine le_trans (by finset_card) (Finset.card_le_card (s := (Finset.univ \ F) \
-        (Finset.univ \ F).filter fun h => x h = w) fun h hh => ?_)
-      obtain ⟨hhH, hhnot⟩ := Finset.mem_sdiff.1 hh
-      simp only [Finset.mem_sdiff, Finset.mem_univ, true_and] at hhH
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true,
-        decide_eq_true_eq, hH_init i hi h hhH, Option.isSome_some, hw, ne_eq, Option.some.injEq,
-        and_true]
-      exact fun hx => hhnot (Finset.mem_filter.2 ⟨Finset.mem_sdiff.2 ⟨Finset.mem_univ h, hhH⟩, hx⟩)
-
-/-- **Single-honest-view termination (`byzQuorum_terminates_in_honest_view`):** when
-`3 * t < Fintype.card P`, `F.card ≤ t`, the view coordinator `leader v*` is correct (`∉ F`), and
-all 6 subrounds `6 * v* .. 6 * v* + 5` of view `v*` deliver every message between correct
-processes, every correct process `i ∉ F` has decided (`isSome = true`) at `6 * (v* + 1)`. -/
-theorem byzQuorum_terminates_in_honest_view {F : Finset P}
-    (hprocs : ∀ p : P, p ∈ procs) (hn : 3 * t < Fintype.card P) (hF : F.card ≤ t)
-    {deliver : ℕ → P → P → Bool} {adv : ℕ → P → P → Option (ByzViewMsg V)} (x : P → V)
-    {vStar : ℕ} (hl : leader vStar ∉ F)
-    (hsync : ∀ r, 6 * vStar ≤ r → r < 6 * (vStar + 1) → ∀ j ∉ F, ∀ i ∉ F, deliver r j i = true) :
-    ∀ i ∉ F, ((byzQuorumProtocol P V procs leader t).byzantineDecision
-      F deliver adv x (6 * (vStar + 1)) i).isSome = true := by
-  have hlen : procs.dedup.length = Fintype.card P := dedup_length_eq_card hprocs
-  have hmod : ∀ k < 6, (6 * vStar + k) % 6 = k := fun k hk => by omega
-  have hdiv : ∀ k < 6, (6 * vStar + k) / 6 = vStar := fun k hk => by omega
-  have hdel : ∀ k < 6, ∀ j ∉ F, ∀ i ∉ F, deliver (6 * vStar + k) j i = true :=
-    fun k hk => hsync _ (by omega) (by omega)
-  have hdel0 : ∀ j ∉ F, ∀ i ∉ F, deliver (6 * vStar) j i = true := hdel 0 (by omega)
-  let st := (byzQuorumProtocol P V procs leader t).byzantineState F deliver adv x
-  -- Locked state of every process is unchanged from `6 * vStar` to `6 * vStar + 2`.
-  have hlk_2_eq_0 (i : P) : (st (6 * vStar + 2) i).locked = (st (6 * vStar) i).locked :=
-    (byzState_locked_unchanged_of_ne_four leader F deliver adv x (6 * vStar + 1) (by omega) i).trans
-      (byzState_locked_unchanged_of_ne_four leader F deliver adv x (6 * vStar) (by omega) i)
-  -- Step 1 (end of Subround 1): honest leader `leader vStar` prepares `some prop` accepted by
-  -- every correct voter `i ∉ F`.
-  have hprop_ok : ∃ prop : Proposal V,
-      (st (6 * vStar + 2) (leader vStar)).leaderProposal = some prop ∧
-      ∀ i ∉ F, acceptsProposal t (st (6 * vStar + 2) i) prop = true := by
-    let m1 := byzIncoming procs leader t F deliver adv x (6 * vStar + 1)
-    have hm1_mod := hmod 1 (by omega)
-    have hm1_div := hdiv 1 (by omega)
-    have hm1_honest : ∀ i ∉ F, ∀ j ∉ F,
-        extractCertStatus (m1 i j) =
-          some ((st (6 * vStar + 1) j).properReport, (st (6 * vStar + 1) j).certPairs) :=
-      fun i hi j hj => by
-        simp only [m1, byzIncoming, hj, ↓reduceIte, hdel 1 (by omega) j hj i hi, byzSend, hm1_mod,
-          extractCertStatus, st]
-    let allCandsL := (procs.dedup.flatMap fun j =>
-      ((extractCertStatus (m1 (leader vStar) j)).map Prod.snd).getD []).dedup
-    let lCerts := allCandsL.filter fun lk =>
-      decide (procs.dedup.length - t ≤ certSupportCount procs vStar (m1 (leader vStar)) lk)
-    -- Every correct lock at `6 * vStar` lands in `lCerts` at `leader vStar`.
-    have hlock_in_lCerts : ∀ p ∉ F, ∀ lk, (st (6 * vStar) p).locked = some lk → lk ∈ lCerts :=
-      fun p hp lk hplk => by
-        obtain ⟨hlt, hcp⟩ := subround0_lock_in_certPairs leader hprocs hn hF hdel0 hp hplk
-        simp only [lCerts, allCandsL, List.mem_filter, List.mem_dedup, List.mem_flatMap,
-          decide_eq_true_eq]
-        refine ⟨⟨leader vStar, hprocs (leader vStar), ?_⟩, ?_⟩
-        · simpa only [hm1_honest (leader vStar) hl (leader vStar) hl, Option.map_some,
-            Option.getD_some] using hcp (leader vStar) hl
-        · simp only [certSupportCount, hlt, ↓reduceIte, hlen, length_filter_dedup_eq_card hprocs]
-          refine card_sub_le_filter_of_compl hF fun j hjF => ?_
-          simpa only [hm1_honest (leader vStar) hl j hjF, decide_eq_true_eq] using hcp j hjF
-    cases hpm : pickMaxLock lCerts with
-    | some best =>
-      refine ⟨⟨best.val, some best.view⟩, ?_, fun i hi => ?_⟩
-      · dsimp only [st, lCerts, allCandsL, m1] at hpm ⊢
-        rw [byzQuorum_state_succ]
-        simp only [byzUpdate, hm1_mod, hm1_div, hpm]
-      · -- `best ∈ lCerts` gives `≥ n - 2t ≥ t + 1` correct relays to every `i ∉ F`.
-        have hbest_mem : best ∈ lCerts := pickMaxLock_mem hpm
-        simp only [lCerts, List.mem_filter, decide_eq_true_eq] at hbest_mem
-        have hcntL := hbest_mem.2
-        simp only [certSupportCount] at hcntL
-        split_ifs at hcntL with hbv_lt
-        · rw [hlen, length_filter_dedup_eq_card hprocs] at hcntL
-          let predL : P → Prop := fun j =>
-            (match extractCertStatus (m1 (leader vStar) j) with
-              | some (_, cp) => decide (best ∈ cp)
-              | none => false) = true
-          have hSL_card : t + 1 ≤ ((Finset.univ.filter predL) \ F).card := by
-            change _ ≤ (Finset.univ.filter predL).card at hcntL; finset_card
-          have hSL_cp : ∀ j ∈ (Finset.univ.filter predL) \ F,
-              best ∈ (st (6 * vStar + 1) j).certPairs := fun j hj => by
-            simp only [predL, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and] at hj
-            simpa only [hm1_honest (leader vStar) hl j hj.2, decide_eq_true_eq] using hj.1
-          have hbest_vc : best ∈ (st (6 * vStar + 2) i).voterCerts := by
-            dsimp only [st]
-            rw [byzQuorum_state_succ]
-            simp only [byzUpdate, hm1_mod, hm1_div, List.mem_filter, List.mem_dedup,
-              List.mem_flatMap, decide_eq_true_eq, certSupportCount, hbv_lt, ↓reduceIte]
-            obtain ⟨j₀, hj₀⟩ := Finset.card_pos.1 (lt_of_lt_of_le (by omega) hSL_card)
-            have hj₀F : j₀ ∉ F := (Finset.mem_sdiff.1 hj₀).2
-            refine ⟨⟨j₀, hprocs j₀, ?_⟩, ?_⟩
-            · change best ∈ ((extractCertStatus (m1 i j₀)).map Prod.snd).getD []
-              simpa only [hm1_honest i hi j₀ hj₀F, Option.map_some, Option.getD_some] using
-                hSL_cp j₀ hj₀
-            · rw [length_filter_dedup_eq_card hprocs]
-              refine le_trans hSL_card (Finset.card_le_card fun j hj => ?_)
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-              change (match extractCertStatus (m1 i j) with
-                | some (_, cp) => decide (best ∈ cp) | none => false) = true
-              simpa only [hm1_honest i hi j (Finset.mem_sdiff.1 hj).2, decide_eq_true_eq] using
-                hSL_cp j hj
-          cases hilk : (st (6 * vStar) i).locked with
-          | none => simp [acceptsProposal, hlk_2_eq_0 i, hilk, hbest_vc]
-          | some lk =>
-            simp [acceptsProposal, hlk_2_eq_0 i, hilk, hbest_vc,
-              pickMaxLock_le hpm lk (hlock_in_lCerts i hi lk hilk)]
-        · omega
-    | none =>
-      have hlCerts_empty : lCerts = [] := pickMaxLock_eq_none_iff.1 hpm
-      have hunlocked : ∀ i ∉ F, (st (6 * vStar) i).locked = none := fun i hi =>
-        Option.eq_none_iff_forall_ne_some.2 fun lk hilk => by
-          simpa only [hlCerts_empty, List.not_mem_nil] using hlock_in_lCerts i hi lk hilk
-      let snapsL := procs.dedup.filterMap fun j =>
-        (extractCertStatus (m1 (leader vStar) j)).map Prod.fst
-      let valCands := ((st (6 * vStar + 1) (leader vStar)).input ::
-        snapsL.flatMap ProperReport.freqVals).dedup
-      -- `valCands.find?` succeeds at `leader vStar`.
-      have hfind_ne : (valCands.find? fun w =>
-          decide (procs.dedup.length - t ≤ properSupportCount snapsL w)) ≠ none := by
-        intro hfn
-        rw [List.find?_eq_none] at hfn
-        have hcnt : ∀ w, (∀ j ∉ F, (st (6 * vStar + 1) j).properReport.allProper = true ∨
-            w ∈ (st (6 * vStar + 1) j).properReport.freqVals) →
-            decide (procs.dedup.length - t ≤ properSupportCount snapsL w) = true := by
-          intro w hw
-          simp only [snapsL, properSupportCount, filterMap_fst_filter_length, hlen,
-            length_filter_dedup_eq_card hprocs, decide_eq_true_eq]
-          refine card_sub_le_filter_of_compl hF fun j hjF => ?_
-          simp only [hm1_honest (leader vStar) hl j hjF, Bool.or_eq_true, decide_eq_true_eq]
-          exact hw j hjF
-        rcases subround0_proper_complete leader hprocs hn hF
-          (adv := adv) (x := x) hdel0 with ⟨w₀, hw₀⟩ | hall
-        · refine hfn w₀ ?_ (hcnt w₀ fun j hj => Or.inr (hw₀ j hj))
-          simp only [valCands, List.mem_dedup, List.mem_cons, List.mem_flatMap]
-          refine Or.inr ⟨(st (6 * vStar + 1) (leader vStar)).properReport, ?_,
-            hw₀ (leader vStar) hl⟩
-          simp only [snapsL, List.mem_filterMap]
-          exact ⟨leader vStar, List.mem_dedup.2 (hprocs (leader vStar)),
-            by rw [hm1_honest (leader vStar) hl (leader vStar) hl]; rfl⟩
-        · exact hfn _ (List.mem_dedup.2 List.mem_cons_self) (hcnt _ fun j hj => Or.inl (hall j hj))
-      obtain ⟨wStar, hwStar⟩ := Option.ne_none_iff_exists'.1 hfind_ne
-      have hwStar_cnt : procs.dedup.length - t ≤ properSupportCount snapsL wStar := by
-        simpa using List.find?_some hwStar
-      refine ⟨⟨wStar, none⟩, ?_, fun i hi => ?_⟩
-      · dsimp only [st, lCerts, allCandsL, valCands, snapsL, m1] at hpm hwStar ⊢
-        rw [byzQuorum_state_succ]
-        simp only [byzUpdate, hm1_mod, hm1_div, hpm, hwStar, Option.map_some]
-      · simp only [acceptsProposal, hlk_2_eq_0 i, hunlocked i hi, Option.isNone_none,
-          Bool.true_and, decide_eq_true_eq]
-        simp only [snapsL, properSupportCount, filterMap_fst_filter_length, hlen,
-          length_filter_dedup_eq_card hprocs] at hwStar_cnt
-        let predP : P → Prop := fun j =>
-          (match extractCertStatus (m1 (leader vStar) j) with
-            | some (rep, _) => rep.allProper || decide (wStar ∈ rep.freqVals)
-            | none => false) = true
-        have hSP_card : t + 1 ≤ ((Finset.univ.filter predP) \ F).card := by
-          change _ ≤ (Finset.univ.filter predP).card at hwStar_cnt; finset_card
-        dsimp only [st]
-        rw [byzQuorum_state_succ]
-        simp only [byzUpdate, hm1_mod, hm1_div, properSupportCount, filterMap_fst_filter_length,
-          length_filter_dedup_eq_card hprocs]
-        refine le_trans hSP_card (Finset.card_le_card fun j hj => ?_)
-        simp only [predP, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-        obtain ⟨hjL, hjF⟩ := hj
-        dsimp only [m1] at hm1_honest hjL
-        rwa [hm1_honest i hi j hjF, ← hm1_honest (leader vStar) hl j hjF]
-  obtain ⟨prop, hpropL, hpropV⟩ := hprop_ok
-  -- Step 2 (Subround 2 → 3): every correct `i ∉ F` sets `myEcho = some prop.val`.
-  have hecho3 : ∀ i ∉ F, (st (6 * vStar + 3) i).myEcho = some prop.val := by
-    intro i hi
-    have hacc := hpropV i hi
-    dsimp only [st] at hpropL hacc ⊢
-    rw [byzQuorum_state_succ]
-    simp only [byzUpdate, hmod 2 (by omega), hdiv 2 (by omega), byzIncoming, hl, ↓reduceIte,
-      hdel 2 (by omega) (leader vStar) hl i hi, byzSend, hpropL, true_and, hacc]
-  -- Steps 3–5 (Subrounds 3 → 4 → 5 → `6 * (vStar + 1)`): every correct `i ∉ F` observes `≥ n - t`
-  -- echoes, votes and commits, setting `myVote`, `myCommit` and finally `decided`.
-  have hvote4 : ∀ i ∉ F, (st (6 * vStar + 4) i).myVote = some prop.val := fun i hi => by
-    dsimp only [st] at hecho3 ⊢
-    rw [byzQuorum_state_succ]
-    simp only [byzUpdate, hmod 3 (by omega), hdiv 3 (by omega), hlen]
-    rw [findQuorumVal_of_compl hprocs hF (by omega) (v := prop.val) fun j hjF => by
-      simp only [byzIncoming, hjF, ↓reduceIte, hdel 3 (by omega) j hjF i hi, byzSend,
-        hmod 3 (by omega), hdiv 3 (by omega), hecho3 j hjF, extractEcho]]
-  have hcommit5 : ∀ i ∉ F, (st (6 * vStar + 5) i).myCommit = some prop.val := fun i hi => by
-    dsimp only [st] at hvote4 ⊢
-    rw [byzQuorum_state_succ]
-    simp only [byzUpdate, hmod 4 (by omega), hdiv 4 (by omega), hlen]
-    rw [findQuorumVal_of_compl hprocs hF (by omega) (v := prop.val) fun j hjF => by
-      simp only [byzIncoming, hjF, ↓reduceIte, hdel 4 (by omega) j hjF i hi, byzSend,
-        hmod 4 (by omega), hdiv 4 (by omega), hvote4 j hjF, extractVote]]
-  intro i hi
-  dsimp only [st] at hcommit5
-  change ((byzQuorumProtocol P V procs leader t).byzantineState
-    F deliver adv x ((6 * vStar + 5) + 1) i).decided.isSome = true
-  rw [byzQuorum_state_succ]
-  simp only [byzUpdate, hmod 5 (by omega), hdiv 5 (by omega), hlen]
-  rw [findQuorumVal_of_compl hprocs hF (by omega) (v := prop.val) fun j hjF => by
-    simp only [byzIncoming, hjF, ↓reduceIte, hdel 5 (by omega) j hjF i hi, byzSend,
-      hmod 5 (by omega), hdiv 5 (by omega), hcommit5 j hjF, extractCommit]]
-  cases ((byzQuorumProtocol P V procs leader t).byzantineState
-    F deliver adv x (6 * vStar + 5) i).decided <;> rfl
+variable {procs : List P} {t : ℕ}
 
 /-- **Post-GST bounded termination (`byzQuorum_terminates_after_gst`):** under
 `rotatingCoordinator`, once `IsGST deliver F gst` holds with `3 * t < Fintype.card P` and
@@ -400,16 +118,10 @@ theorem byzQuorum_terminates_after_gst {F : Finset P}
     (adv : ℕ → P → P → Option (ByzViewMsg V)) (x : P → V) :
     ∀ i ∉ F,
       ((byzQuorumProtocol P V procs (rotatingCoordinator procs fallback) t).byzantineDecision
-        F deliver adv x (gst + 6 * (t + 2)) i).isSome = true := by
-  let v₀ := (gst + 5) / 6
-  obtain ⟨vStar, hv₀_le, hvStar_le, hl⟩ :=
-    exists_rotatingCoordinator_notMem hprocs fallback hF (by omega) v₀
-  have hdec := byzQuorum_terminates_in_honest_view (rotatingCoordinator procs fallback) hprocs hn hF
-    (adv := adv) x hl (fun r hr_ge _ j hj i hi => hgst r (by omega) j hj i hi)
-  intro i hi
-  obtain ⟨val, hval⟩ := Option.isSome_iff_exists.1 (hdec i hi)
-  exact Option.isSome_iff_exists.2 ⟨val, byzQuorum_irrevocable
-    (rotatingCoordinator procs fallback) F deliver adv x (by omega) i val hval⟩
+        F deliver adv x (gst + 6 * (t + 2)) i).isSome = true :=
+  terminates_after_gst_of_honest_view hprocs fallback (k := 6) (by omega) hF (by omega) hgst
+    (fun hr i val h => byzQuorum_irrevocable _ F deliver adv x hr i val h)
+    fun _ hl hsync => byzQuorum_terminates_in_honest_view _ hprocs hn hF (adv := adv) x hl hsync
 
 /-- `byzQuorumProtocol` with `rotatingCoordinator` solves unauthenticated Byzantine
 partial-synchrony consensus whenever `3 * t < Fintype.card P` (witnessing the existence half of
@@ -428,92 +140,6 @@ theorem solvesByzantinePartialSync_byzQuorumProtocol
   termination _ hF _ gst adv x hgst i hi :=
     ⟨gst + 6 * (t + 2), byzQuorum_terminates_after_gst hprocs fallback hn hF hgst adv x i hi⟩
 
-end ByzLiveness
-
-/-! ### Post-GST bounded termination of `omissionQuorumProtocol` (`2 * t < Fintype.card P`) -/
-
-section OmissionLiveness
-
-variable {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-variable {procs : List P} (leader : ℕ → P) {t : ℕ}
-
-/-- **Single-honest-view omission termination (`omission_terminates_in_honest_view`):** if
-`2 * t < Fintype.card P`, `F.card ≤ t`, `leader v* ∉ F`, and all 3 subrounds `3 * v* .. 3 * v* + 2`
-deliver every message between correct processes, then every correct process `i ∉ F` has decided at
-round `3 * (v* + 1)`. -/
-theorem omission_terminates_in_honest_view {F : Finset P}
-    (hprocs : ∀ p : P, p ∈ procs) (hn : 2 * t < Fintype.card P) (hF : F.card ≤ t)
-    {deliver : ℕ → P → P → Bool} (x : P → V) {vStar : ℕ} (hl : leader vStar ∉ F)
-    (hsync : ∀ r, 3 * vStar ≤ r → r < 3 * (vStar + 1) → ∀ j ∉ F, ∀ i ∉ F, deliver r j i = true) :
-    ∀ i ∉ F, ((omissionQuorumProtocol P V procs leader t).omissionDecision
-      deliver x (3 * (vStar + 1)) i).isSome = true := by
-  have hlen : procs.dedup.length = Fintype.card P := dedup_length_eq_card hprocs
-  have hmod (k : ℕ) (hk : k < 3 := by decide) : (3 * vStar + k) % 3 = k := by omega
-  have hdiv (k : ℕ) (hk : k < 3 := by decide) : (3 * vStar + k) / 3 = vStar := by omega
-  have hdel (k : ℕ) {j i : P} (hj : j ∉ F) (hi : i ∉ F) (hk : k < 3 := by decide) :
-      deliver (3 * vStar + k) j i = true := hsync _ (by omega) (by omega) j hj i hi
-  have hdel0 {j i : P} (hj : j ∉ F) (hi : i ∉ F) : deliver (3 * vStar) j i = true := hdel 0 hj hi
-  let st := (omissionQuorumProtocol P V procs leader t).omissionState deliver x
-  -- Subround 0 → 1: `leader vStar` receives ≥ `n - t` `.status` messages and prepares `some prop`
-  -- compatible with every correct voter's lock.
-  have hprop : ∃ prop : Proposal V,
-      (st (3 * vStar + 1) (leader vStar)).leaderProposal = some prop ∧
-      ∀ i ∉ F, acceptsOmissionProposal vStar vStar (st (3 * vStar + 1) i) prop = true := by
-    let m0 := omissionIncoming procs leader t deliver x (3 * vStar) (leader vStar)
-    have hcnt : procs.dedup.length - t ≤
-        (procs.dedup.filter fun j => isOmissionStatus (m0 j)).length := by
-      rw [hlen, length_filter_dedup_eq_card hprocs]
-      refine card_sub_le_filter_of_compl hF fun j hjF => ?_
-      simp only [m0, omissionIncoming, hdel0 hjF hl, ↓reduceIte, omissionSend,
-        Nat.mul_mod_right, isOmissionStatus]
-    have hlk1_eq_0 (i : P) : (st (3 * vStar + 1) i).locked = (st (3 * vStar) i).locked :=
-      omission_locked_unchanged_of_ne_one leader deliver x (3 * vStar) (by omega) i
-    let locks := procs.dedup.filterMap fun j => extractStatusLock (m0 j)
-    have hlock_in (i : P) (hi : i ∉ F) (lk : ViewLock V)
-        (hilk : (st (3 * vStar) i).locked = some lk) : lk ∈ locks :=
-      List.mem_filterMap.2 ⟨i, List.mem_dedup.2 (hprocs i), by
-        simp only [m0, omissionIncoming, hdel0 hi hl, ↓reduceIte, omissionSend, Nat.mul_mod_right]
-        change extractStatusLock (some (.status (st (3 * vStar) i).input
-          (st (3 * vStar) i).locked)) = some lk
-        rw [hilk, extractStatusLock]⟩
-    have hlProp_eq : (st (3 * vStar + 1) (leader vStar)).leaderProposal =
-        some (match pickMaxLock locks with
-          | some best => ⟨best.val, some best.view⟩
-          | none => ⟨(st (3 * vStar) (leader vStar)).input, none⟩) := by
-      dsimp only [st, locks, m0] at hcnt ⊢
-      rw [omissionQuorum_state_succ]
-      simp only [omissionUpdate, Nat.mul_mod_right, hcnt, ↓reduceIte]
-      cases pickMaxLock _ <;> rfl
-    refine ⟨_, hlProp_eq, fun i hi => ?_⟩
-    simp only [acceptsOmissionProposal, decide_true, Bool.true_and, hlk1_eq_0 i]
-    cases hilk : (st (3 * vStar) i).locked with
-    | none => rfl
-    | some lk =>
-      have hmem := hlock_in i hi lk hilk
-      cases hpm : pickMaxLock locks with
-      | some best => simp [pickMaxLock_le hpm lk hmem]
-      | none => simp only [pickMaxLock_eq_none_iff.1 hpm, List.not_mem_nil] at hmem
-  obtain ⟨prop, hpropL, hpropV⟩ := hprop
-  -- Subround 1 → 2: every correct `i ∉ F` sets `myAck = some prop.val`.
-  have hack2 (i : P) (hi : i ∉ F) : (st (3 * vStar + 2) i).myAck = some prop.val := by
-    have hacc := hpropV i hi
-    dsimp only [st] at hpropL hacc ⊢
-    rw [omissionQuorum_state_succ]
-    simp only [omissionUpdate, hmod 1, hdiv 1, omissionIncoming, hdel 1 hl hi,
-      ↓reduceIte, omissionSend, hpropL, hacc]
-  -- Subround 2 → `3 * (vStar + 1)`: every correct `i ∉ F` observes `≥ n - t` acks and decides.
-  intro i hi
-  dsimp only [st] at hack2
-  change ((omissionQuorumProtocol P V procs leader t).omissionState
-    deliver x ((3 * vStar + 2) + 1) i).decided.isSome = true
-  rw [omissionQuorum_state_succ]
-  simp only [omissionUpdate, hmod 2, hdiv 2, hlen]
-  rw [findQuorumVal_of_compl hprocs hF hn (v := prop.val) fun j hjF => by
-    simp only [omissionIncoming, hdel 2 hjF hi, ↓reduceIte, omissionSend, hmod 2, hdiv 2,
-      hack2 j hjF, extractAck]]
-  cases ((omissionQuorumProtocol P V procs leader t).omissionState
-    deliver x (3 * vStar + 2) i).decided <;> rfl
-
 /-- **Post-GST bounded omission termination (`omission_terminates_after_gst`):** under
 `rotatingCoordinator`, once `IsGST deliver F gst` holds with `2 * t < Fintype.card P` and
 `F.card ≤ t`, every correct process `i ∉ F` has decided by round `gst + 3 * (t + 2)`. -/
@@ -523,16 +149,10 @@ theorem omission_terminates_after_gst {F : Finset P}
     {deliver : ℕ → P → P → Bool} {gst : ℕ} (hgst : IsGST deliver F gst) (x : P → V) :
     ∀ i ∉ F,
       ((omissionQuorumProtocol P V procs (rotatingCoordinator procs fallback) t).omissionDecision
-        deliver x (gst + 3 * (t + 2)) i).isSome = true := by
-  let v₀ := (gst + 2) / 3
-  obtain ⟨vStar, hv₀_le, hvStar_le, hl⟩ :=
-    exists_rotatingCoordinator_notMem hprocs fallback hF (by omega) v₀
-  have hdec := omission_terminates_in_honest_view (rotatingCoordinator procs fallback) hprocs hn hF
-    x hl (fun r hr_ge _ j hj i hi => hgst r (by omega) j hj i hi)
-  intro i hi
-  obtain ⟨val, hval⟩ := Option.isSome_iff_exists.1 (hdec i hi)
-  exact Option.isSome_iff_exists.2 ⟨val,
-    omission_irrevocable (rotatingCoordinator procs fallback) deliver x (by omega) i val hval⟩
+        deliver x (gst + 3 * (t + 2)) i).isSome = true :=
+  terminates_after_gst_of_honest_view hprocs fallback (k := 3) (by omega) hF (by omega) hgst
+    (fun hr i val h => omission_irrevocable _ deliver x hr i val h)
+    fun _ hl hsync => omission_terminates_in_honest_view _ hprocs hn hF x hl hsync
 
 /-- `omissionQuorumProtocol` with `rotatingCoordinator` solves crash/omission partial-synchrony
 consensus whenever `2 * t < Fintype.card P` (witnessing the existence half of
@@ -551,7 +171,7 @@ theorem solvesOmissionPartialSync_omissionQuorumProtocol
   termination _ hF _ gst x hgst i hi :=
     ⟨gst + 3 * (t + 2), omission_terminates_after_gst hprocs fallback hn hF hgst x i hi⟩
 
-end OmissionLiveness
+end PostGST
 
 /-! ### Synchronous `GST = 0` reduction and tight lower bounds (`2t < n` and `3t < n`) -/
 

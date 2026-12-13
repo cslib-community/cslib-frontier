@@ -59,18 +59,6 @@ open Turing.MultiTapeTM Cslib.Complexity
 
 /-! ### Unpadding -/
 
-/-- The projection feeding the padded word `delimit x ++ 1 ^ L` from `x`: the markers and the
-terminator of the frame and the padding are constants, and the odd positions below `2 * n` read the
-bits of `x`. It is `frameWiring n L` followed by fixing the last `L` inputs to `true`. -/
-private def paddingSubstitution (n L : ℕ) : Fin (2 * n + 1 + L) → Fin n ⊕ Bool := fun j =>
-  (frameWiring n L j).elim (appendInputs fun _ => true) .inr
-
-private theorem ofFn_substitute_paddingSubstitution (n L : ℕ) (x : Fin n → Bool) :
-    List.ofFn (substitute (paddingSubstitution n L) x) =
-      delimit (List.ofFn x) ++ List.replicate L true := by
-  unfold paddingSubstitution
-  rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
-
 /-- **Any `ConstDepth I` extending unbounded `AC⁰` is closed under polynomial unpadding.** If the
 polynomially padded language of `A` lies in `ConstDepth I`, then so does `A`: the slice of `A` at
 length `n` is obtained from the padded slice at length `2 * n + 1 + (n + 1) ^ k` via
