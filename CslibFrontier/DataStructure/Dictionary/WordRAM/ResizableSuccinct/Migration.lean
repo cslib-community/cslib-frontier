@@ -1724,7 +1724,6 @@ def EpochSeqInv {U : ℕ} (V w : ℕ) (st : EpochState U)
     (ν : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U))
       (AddressSpaceStore ThreeAddressSpacePort))) : Prop :=
   (∀ t ∈ ν.support,
-    (t.data .state).width = w ∧
     EpochRep U V w 0 st t.latent (AddressSpace.Data.init (r := rResize) (fun () => t.data .state)) ∧
     t.transcript = out_pref) ∧
   (0 < (Dictionary.dom st.dict).card →
@@ -1777,7 +1776,6 @@ private theorem resizableAddressSpaceOpCode_step_pointwise {U V w : ℕ}
         (threeAddressSpacePeak (stepExactPeakWords V w st.cap st.dict o) inp.frontier 2)
         T_step (μ_step.map StepOutcome.data) ∧
       (∀ q ∈ μ_step.support,
-        (q.data .state).width = w ∧
         EpochRep U V w 0 st' q.latent (.init (fun () => q.data .state)) ∧
         q.result = ((Dynamic.spec U V U).stepFn st.dict o).2 ∧
         addressSpaceDecode o (q.data .output) = some q.result) ∧
@@ -1819,8 +1817,7 @@ private theorem resizableAddressSpaceOpCode_step_pointwise {U V w : ℕ}
     fun q hq => ?_, fun hn'_pos => ?_, ?_⟩
   · obtain ⟨qr, hqr, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
     obtain ⟨hrep_q, hres_q, hdec_q, _⟩ := hout_all qr hqr
-    exact ⟨hrep_q.compacted_rep.bounded.width_eq,
-      hrep_q.withRegs (fun _ => fits_zero w) rfl, hres_q,
+    exact ⟨hrep_q.withRegs (fun _ => fits_zero w) rfl, hres_q,
       (addressSpaceDecode_outBankOf w o qr.data).trans hdec_q⟩
   · simpa only [PMF.map_comp, Function.comp_def, toStore] using hseed hn'_pos
   · rw [Cslib.Probability.PMF.tsum_map_mul, add_right_comm]
@@ -1878,26 +1875,25 @@ theorem resizableAddressSpaceOpCode_step_expected_amortized {U V w : ℕ}
   classical
   intro n st' n' a inp
   obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
-  obtain ⟨hw2, _, hU, hV⟩ := epochRep_bounds (hinv.1 t₀ ht₀).2.1
+  obtain ⟨hw2, _, hU, hV⟩ := epochRep_bounds (hinv.1 t₀ ht₀).1
   have hinp_bdd : inp.Bounded :=
     WordRAM.AddressSpace.bounded_ofList_iff.mpr (addressSpaceEncodeWords_fits hw2 hU hV hval)
   have : Nonempty (PMF (StepOutcome (LatentSeed U) o.Result
       (AddressSpaceStore ThreeAddressSpacePort))) :=
     ⟨PMF.pure ⟨LatentSeed.empty U, fun _ => WordRAM.AddressSpace.empty w, a⟩⟩
   choose! μ_step T_step hspec using fun t (ht : t ∈ ν.support) =>
-    resizableAddressSpaceOpCode_step_pointwise o (hinv.1 t ht).2.1 hanc hval
-      hfit_peak
+    resizableAddressSpaceOpCode_step_pointwise o (hinv.1 t ht).1 hanc hval hfit_peak
   refine ⟨μ_step, T_step, fun t ht => ?_, ⟨fun q_seq hq_seq => ?_, fun hn'_pos => ?_⟩, ?_⟩
-  · obtain ⟨⟨hw_t, hrep_t, _⟩, ⟨hex_st, hout_all, _, _⟩⟩ := And.intro (hinv.1 t ht) (hspec t ht)
-    refine ⟨hrep_t.compacted_rep.bounded.bdd.2 (), hw_t, hinp_bdd, hex_st,
-      fun q hq => let ⟨hw_q, hrep_q, _, hdec_q⟩ := hout_all q hq
-        ⟨hrep_q.compacted_rep.bounded.bdd.2 (), hw_q,
+  · obtain ⟨⟨hrep_t, _⟩, ⟨hex_st, hout_all, _, _⟩⟩ := And.intro (hinv.1 t ht) (hspec t ht)
+    refine ⟨hrep_t.compacted_rep.bounded.bdd.2 (), hrep_t.compacted_rep.bounded.width_eq,
+      hinp_bdd, hex_st, fun q hq => let ⟨hrep_q, _, hdec_q⟩ := hout_all q hq
+        ⟨hrep_q.compacted_rep.bounded.bdd.2 (), hrep_q.compacted_rep.bounded.width_eq,
           by simpa only [Nat.zero_add, SData.frontier, AddressSpace.Data.init] using
             hrep_q.compacted_rep.frontier_eq,
           hdec_q⟩⟩
   · supp_cases hq_seq with ⟨t, ht, q, hq, rfl⟩
-    obtain ⟨hw_q, hrep_q, hres_q, _⟩ := (hspec t ht).2.1 q hq
-    exact ⟨hw_q, hrep_q, by simp only [SeqOutcome.appendStep, (hinv.1 t ht).2.2, hres_q, a]⟩
+    obtain ⟨hrep_q, hres_q, _⟩ := (hspec t ht).2.1 q hq
+    exact ⟨hrep_q, by simp only [SeqOutcome.appendStep, (hinv.1 t ht).2, hres_q, a]⟩
   · rw [PMF.map_bind]
     simp_rw [PMF.map_comp]
     have hseed t (ht : t ∈ ν.support) := (hspec t ht).2.2.1 hn'_pos
@@ -1980,7 +1976,7 @@ theorem resizableAddressSpaceOpCode_steps_expected_amortized {U V w : ℕ}
   | cons o os ih =>
     set st := EpochState.run V (EpochState.empty U) prefOps
     obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
-    obtain ⟨_, hU_pos, _, _⟩ := epochRep_bounds (hinv.1 t₀ ht₀).2.1
+    obtain ⟨_, hU_pos, _, _⟩ := epochRep_bounds (hinv.1 t₀ ht₀).1
     obtain ⟨μ_step, T_step, hstep_exec, hinv_next, hcost_step⟩ :=
       resizableAddressSpaceOpCode_step_expected_amortized o hanc hvh.1
         (by simpa only [Nat.zero_add] using hfit.1) hinv

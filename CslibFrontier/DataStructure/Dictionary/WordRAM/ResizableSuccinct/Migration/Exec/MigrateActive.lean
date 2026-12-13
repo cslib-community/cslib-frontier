@@ -205,12 +205,12 @@ theorem migrateActiveCode_codeExecDist {U V w N_old n n_init base : ℕ}
         (∀ addr < base, z.mem addr = x.mem addr))
       hw hU hNU_new
       hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
-      (fun θ_new y_rs hfr_y hwd_y hseed_y hmem_y hreg_y => by
+      (fun θ_new y_rs hfr_y hy_rs_b hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=
           migrateFinishCode_exec hn hev hsplit.card_eq hsplit.vals_lt hfit_peak
             hy_set_b hy_set_fr habi_set hbelow_set hhdr_set hpar_set hrep_old hcpl_old
             hr_base hr_cnt hr_fr hr_nm hr_off hr_iwn hr_ar hr_pf hr_oid hr_ohp hr_ocp hr_nhp hr_ncp
-            hfr_y hwd_y hseed_y hmem_y hreg_y
+            hfr_y hy_rs_b hseed_y hmem_y hreg_y
         exact ⟨z, stepsClean, hex_cl,
           ⟨hzb, hzf, hsp, habi.1.trans hbase, habi.2.1, habi.2.2.1, habi.2.2.2, hbel⟩, hbd⟩)
   refine ⟨zOf, T_mig, hex_full, hpost, hcost.trans ((Nat.cast_le (α := ℝ≥0∞)).mpr ?_)⟩

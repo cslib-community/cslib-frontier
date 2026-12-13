@@ -105,7 +105,7 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
       mkHashParams w (epochQBits U (targetCap U 1)) (epochHashB (targetCap U 1))
         (totalMicroBits (targetCap U 1)) 3 i)
     (hr_ncp : ∀ i : Fin 36, y_set.regs (mNewCp i) = mkCompParams U V w (targetCap U 1) i)
-    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_wd : y_rs.width = y_set.width)
+    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_b : SingleBounded w y_rs)
     (hrs_seed : ReducedKWise.SeedRep (base + epochHdrWords) (qBits U (targetCap U 1))
       (hashB (targetCap U 1)) (totalMicroBits (targetCap U 1)) 3 θ y_rs.mem)
     (hrs_mem : ∀ a,
@@ -140,8 +140,8 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, _, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
       hrep_im, htot_im, hpot_im, ⟨s_fix₀, hinv₀, hcpl₀⟩, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mBase (by simp)
-      hw hU hN₁_pos hN₁U hhdr_set.fits_U hV hy_set_b hy_set_fr hnm_le_fr₁ hfit_off
-      hr_base hr_fr hr_nhp hr_ncp hrs_fr hrs_wd hrs_seed hrs_mem hrs_reg
+      hw hU hN₁_pos hN₁U hhdr_set.fits_U hV hy_set_fr hnm_le_fr₁ hfit_off
+      hr_base hr_fr hr_nhp hr_ncp hrs_fr hrs_b hrs_seed hrs_mem hrs_reg
   let d_si := (((mkHashParams w (qBits U N₁) (hashB N₁) (totalMicroBits N₁) 3,
     mkCompParams U V w N₁), (base, base + off₁)), (u.val, v))
   have hin_si : z₂.regs ∘ srcStreamIns = WordEncoding.encode d_si :=
@@ -265,11 +265,11 @@ theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ)
         (∀ addr < base, z.mem addr = x.mem addr))
       hw hU hN₁U
       hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
-      (fun θ y_rs hfr_y hwd_y hseed_y hmem_y hreg_y => by
+      (fun θ y_rs hfr_y hy_rs_b hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=
           initFirstFinishCode_exec u v hv_lt hfit_peak hy_set_b hy_set_fr habi_set hbelow_set
             hhdr_set hpar_set hr_base hr_fr hr_ib hu_reg hv_reg hr_nhp hr_ncp
-            hfr_y hwd_y hseed_y hmem_y hreg_y
+            hfr_y hy_rs_b hseed_y hmem_y hreg_y
         exact ⟨z, stepsClean, hex_cl, ⟨hzb, hzf, hsp, habi.1.trans hbase, hbel⟩, hbd⟩)
   refine ⟨zOf, T_init, hex_full, hpost, hcost.trans ((Nat.cast_le (α := ℝ≥0∞)).mpr ?_)⟩
   unfold initFirstCharge

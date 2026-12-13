@@ -449,13 +449,13 @@ theorem obliviousPeakFits_of_succinctWords {U V w : ℕ}
 private abbrev ObliviousInitInv (U V w : ℕ)
     (ν₀ : PMF (LatentState (LatentSeed U) WordRAM.AddressSpace)) : Prop :=
   ∀ t ∈ ν₀.support,
-    t.data.width = w ∧ EpochRep U V w 0 (EpochState.empty U) t.latent (.init (fun () => t.data))
+    EpochRep U V w 0 (EpochState.empty U) t.latent (.init (fun () => t.data))
 
 private theorem obliviousImpl_frontier_le {U V w : ℕ}
     {ν : PMF (LatentState (LatentSeed U) WordRAM.AddressSpace)} (hinv : ObliviousInitInv U V w ν)
     {t : LatentState (LatentSeed U) WordRAM.AddressSpace} (ht : t ∈ ν.support) :
     t.data.frontier ≤ epochSpaceBound U V w [] := by
-  have hfr := (hinv t ht).2.compacted_rep.frontier_eq
+  have hfr := (hinv t ht).compacted_rep.frontier_eq
   dsimp only [EpochState.empty, SData.frontier, AddressSpace.Data.init] at hfr
   rw [Dictionary.dom_empty, Finset.card_empty, Nat.zero_add] at hfr
   rw [hfr, epochSpaceBound_nil]
@@ -491,7 +491,6 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
   supp_cases ht
   have hst : yEmb.addressSpaces .state = y.addressSpaces () :=
     (Function.injective_of_subsingleton _).extend_apply _ initSt ()
-  refine ⟨(congrArg AddressSpace.width hst).trans hrep_y.compacted_rep.bounded.width_eq, ?_⟩
   simpa only [latentStatePort, hst, AddressSpace.Data.init] using
     hrep_y.withRegs (fun _ => fits_zero w) rfl
 
@@ -521,9 +520,7 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
   have hseq_inv₀ : EpochSeqInv V w (EpochState.run V (EpochState.empty U) []) [] ν_seq₀ := by
     refine ⟨fun t ht => ?_, fun hpos => ?_⟩
     · supp_cases ht [ν_seq₀] with ⟨u, hu, rfl⟩
-      obtain ⟨hw_u, hrep_u⟩ := hinv₀ (latentStatePort u)
-        ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)
-      exact ⟨hw_u, hrep_u, rfl⟩
+      exact ⟨hinv₀ (latentStatePort u) ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩), rfl⟩
     · dsimp only [EpochState.run, EpochState.empty] at hpos
       rw [Dictionary.dom_empty, Finset.card_empty] at hpos
       exact absurd hpos (Nat.not_lt_zero 0)
@@ -544,7 +541,7 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
       (Dictionary.empty U) hvh]
     intro out hout
     obtain ⟨t, ht, rfl⟩ := (PMF.mem_support_map_iff ..).mp hout
-    simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using (hinv_fin.1 t ht).2.2
+    simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using (hinv_fin.1 t ht).2
   refine ⟨ν_final, T_ops, hex_steps, hcontract, ?_⟩
   rw [hpot₀, zero_add] at hcost_fin
   simp only [Nat.cast_zero, zero_add, List.map_const', List.sum_replicate, smul_eq_mul]
@@ -567,7 +564,7 @@ noncomputable def obliviousImpl {U V w : ℕ}
   initPotential := 0
   charge := fun _ => resizableCharge + 9
   initInv ν₀ := ∀ t ∈ ν₀.support,
-    t.data.width = w ∧ EpochRep U V w 0 (EpochState.empty U) t.latent (.init (fun () => t.data))
+    EpochRep U V w 0 (EpochState.empty U) t.latent (.init (fun () => t.data))
   outWidth := w
   initInput := WordRAM.AddressSpace.empty w
   initOutLen := 0
@@ -576,8 +573,8 @@ noncomputable def obliviousImpl {U V w : ℕ}
   decodeOp := addressSpaceDecode
   initInput_bounded := bounded_zeroAddressSpace w 0
   bounded hinv _ ht := by
-    obtain ⟨hw_t, hrep_t⟩ := hinv _ ht
-    exact ⟨hrep_t.compacted_rep.bounded.bdd.2 (), hw_t⟩
+    have hb := (hinv _ ht).compacted_rep.bounded
+    exact ⟨hb.bdd.2 (), hb.width_eq⟩
   frontier_le hinv _ ht := by exact obliviousImpl_frontier_le hinv ht
   init_exec hfit₀ := by exact obliviousImpl_init_exec hU_pos hU hV_pos hV hfit₀
   steps_exec ops ν₀ hv_seq hfit_ops hinv₀ := by

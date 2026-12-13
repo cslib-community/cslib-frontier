@@ -72,52 +72,17 @@ private theorem zeroResampleRegs_regs (y : SData rResize) (j : Fin rResize) :
     List.not_mem_nil, or_false]
   grind
 
-theorem zeroResampleRegsCode_exec {w L_peak w₀ b b' hashBase : ℕ}
-    {θ : ReducedPolySeed w₀ b b' 3} {x y : SData rResize}
-    (hx : SingleBounded w x) (hy_fr : y.frontier = x.frontier) (hy_wd : y.width = x.width)
-    (hL : x.frontier ≤ L_peak)
-    (hw₀ : w₀ ≤ w)
-    (hc_lt : 2 * reducedChunkBits (reducedTrinomialStep w₀ b b') < w)
-    (hfr_h : hashBase + ReducedKWise.seedWords w₀ b b' 3 ≤ x.frontier)
-    (hseed : ReducedKWise.SeedRep hashBase w₀ b b' 3 θ y.mem)
-    (hframe_mem : ∀ a, (a < hashBase ∨ hashBase + ReducedKWise.seedWords w₀ b b' 3 ≤ a) →
-      y.mem a = x.mem a)
-    (hframe_reg : ∀ j, j ∉ ([mCur, mIdx, mK, mOne, mRes] : List (Fin rResize)) →
-      y.regs j = x.regs j) :
-    ∃ z : SData rResize,
-      z = (((((y.set mCur 0).set mIdx 0).set mK 0).set mOne 0).set mRes 0) ∧
-      SingleExec w L_peak zeroResampleRegsCode y 5 (· = z) ∧
-      SingleBounded w z ∧ z.mem = y.mem ∧ z.frontier = x.frontier ∧
-      ∀ j, j ∉ ([mCur, mIdx, mK, mOne, mRes] : List (Fin rResize)) → z.regs j = x.regs j := by
-  have hyL : y.frontier ≤ L_peak := hy_fr.le.trans hL
-  have hfz : Fits w 0 := fits_zero w
-  set z : SData _ := (((((y.set mCur 0).set mIdx 0).set mK 0).set mOne 0).set mRes 0)
+theorem zeroResampleRegsCode_exec {w L_peak : ℕ} {y : SData rResize}
+    (hyL : y.frontier ≤ L_peak) :
+    SingleExec w L_peak zeroResampleRegsCode y 5
+      (· = (((((y.set mCur 0).set mIdx 0).set mK 0).set mOne 0).set mRes 0)) := by
   have cst (d : Fin rResize) (u : SData rResize) (hu : u.frontier ≤ L_peak) :=
-    SingleExec.const (d := d) (v := 0) (x := u) hu hfz
-  have hz_fr : z.frontier = x.frontier := hy_fr
-  have hz_wd : z.width = w := hy_wd.trans hx.width_eq
-  refine ⟨z, rfl, ((cst mCur y hyL).seq_eq ((cst mIdx (y.set mCur 0) hyL).seq_eq
+    SingleExec.const (d := d) (v := 0) (x := u) hu (fits_zero w)
+  exact ((cst mCur y hyL).seq_eq ((cst mIdx (y.set mCur 0) hyL).seq_eq
     ((cst mK ((y.set mCur 0).set mIdx 0) hyL).seq_eq
       ((cst mOne (((y.set mCur 0).set mIdx 0).set mK 0) hyL).seq_eq
         (cst mRes ((((y.set mCur 0).set mIdx 0).set mK 0).set mOne 0) hyL))))).mono
-          (by omega) (fun _ h => h),
-    ⟨⟨fun j => ?_, fun () => ⟨fun a _ => (show Fits w (y.mem a) from ?_).mono hz_wd.ge,
-      fun a ha => (hframe_mem a (Or.inr (hfr_h.trans (hz_fr.symm.le.trans ha)))).trans
-        (hx.zero_above (hz_fr.symm.le.trans ha))⟩⟩,
-      hz_wd, hy_fr ▸ hx.frontier_fits⟩,
-    rfl, hz_fr, fun j hj => by rw [zeroResampleRegs_regs, ite_eq_right hj, hframe_reg j hj]⟩
-  · dsimp only [z]
-    rw [zeroResampleRegs_regs]
-    split_ifs with hj
-    exacts [hfz, hframe_reg j hj ▸ hx.regs_fits j]
-  · by_cases ha_out : a < hashBase ∨ hashBase + ReducedKWise.seedWords w₀ b b' 3 ≤ a
-    · rw [hframe_mem a ha_out]; exact hx.mem_fits a
-    rw [not_or, not_lt, not_le] at ha_out
-    rcases seedWindow_cases ha_out.1 ha_out.2 with rfl | ⟨j, m, rfl⟩
-    · rw [hseed.1]; exact θ.top.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    · rw [hseed.2 j m]
-      exact (getLimb_lt _ _ _).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-
+          (by omega) (fun _ h => h)
 
 /-- Shared post-resample step executing `.op (.copy mTmpA rMeta)` followed by `wInitNewMeta.code`
 from the scratch-zeroed state after `resampleHashCode`, used by both `migrateFinishCode_exec`
@@ -127,7 +92,7 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
     (hr_not : rMeta ∉ ([mCur, mIdx, mK, mOne, mRes] : List (Fin rResize)))
     (hw : 0 < w) (hU : U < 2 ^ w) (hN_pos : 1 ≤ N) (hNU : N ≤ U)
     (hfits_U : Fits w U) (hV : V ≤ 2 ^ w)
-    (hy_set_b : SingleBounded w y_set) (hy_set_fr : y_set.frontier = peakF)
+    (hy_set_fr : y_set.frontier = peakF)
     (hnm_le_peak : metaBase + offCompItems U w N ≤ peakF)
     (hfit_nm : Fits w (metaBase + offCompItems U w N))
     (hr_meta : y_set.regs rMeta = metaBase)
@@ -135,7 +100,7 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
     (hr_nhp : ∀ i : Fin 19, y_set.regs (mNewHp i) =
       mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i)
     (hr_ncp : ∀ i : Fin 36, y_set.regs (mNewCp i) = mkCompParams U V w N i)
-    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_wd : y_rs.width = y_set.width)
+    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_b : SingleBounded w y_rs)
     (hrs_seed : ReducedKWise.SeedRep (metaBase + epochHdrWords) (qBits U N) (hashB N)
       (totalMicroBits N) 3 θ y_rs.mem)
     (hrs_mem : ∀ a,
@@ -171,15 +136,16 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
       (∀ a, ¬(metaBase + epochHdrWords ≤ a ∧ a < metaBase + offCompItems U w N) →
         z₂.mem a = y_set.mem a) := by
   intro z₀ d_im
-  obtain ⟨hsp_le, hsw_le_sp, _, hc_lt⟩ :=
+  obtain ⟨hsp_le, hsw_le_sp, _, _⟩ :=
     hashSpace_bounds_of_fits_offCompItems hU hNU hfit_nm
   have heh_val : epochHdrWords = 225 := rfl
-  obtain ⟨_, rfl, _hex_zr, hz₀b, _hz₀m, hz₀f_set, hz₀_reg⟩ :=
-    zeroResampleRegsCode_exec hy_set_b hrs_fr hrs_wd hy_set_fr.le
-      (qBits_le_of_le_pow hw hU.le) hc_lt
-      (by rw [hy_set_fr]; omega)
-      hrs_seed hrs_mem hrs_reg
-  have hz₀f : z₀.frontier = peakF := hz₀f_set.trans hy_set_fr
+  have hfz : Fits w 0 := fits_zero w
+  have hz₀b : SingleBounded w z₀ := ((((hrs_b.set hfz).set hfz).set hfz).set hfz).set hfz
+  have hz₀f : z₀.frontier = peakF := hrs_fr.trans hy_set_fr
+  have hz₀_reg (j : Fin rResize)
+      (hj : j ∉ ([mCur, mIdx, mK, mOne, mRes] : List (Fin rResize))) :
+      z₀.regs j = y_set.regs j :=
+    (zeroResampleRegs_regs y_rs j).trans ((ite_eq_right hj).trans (hrs_reg j hj))
   obtain ⟨hex_c1, hz₁b⟩ := SingleExec.copy_bdd mTmpA rMeta metaBase hz₀b hz₀f.le
     ((hz₀_reg rMeta hr_not).trans hr_meta)
   set z₁ := z₀.set mTmpA metaBase
@@ -232,7 +198,7 @@ theorem exec_setup_resample_finish
       mkHashParams w (qBits U N_new) (hashB N_new) (totalMicroBits N_new) 3 j)
     (hfin_spec : ∀ (θ : QuotHashSeed U N_new) (y_rs : SData rResize),
       y_rs.frontier = y_set.frontier →
-      y_rs.width = y_set.width →
+      SingleBounded w y_rs →
       ReducedKWise.SeedRep (metaBase + epochHdrWords) (qBits U N_new) (hashB N_new)
         (totalMicroBits N_new) 3 θ y_rs.mem →
       (∀ a, a < metaBase + epochHdrWords ∨
@@ -307,21 +273,21 @@ theorem exec_setup_resample_finish
     (PMF.mem_support_map_iff _ _ _).mp (hmap_unif.symm ▸
       Cslib.Probability.PMF.mem_support_uniformOfFintype θ)
   choose yRep hyRep_supp hyRep_seed using hex_rep
+  have hrs_bdd := hex_rs.post_bounded hy_set_b.bdd
   choose zOf stepsClean hfin_res using fun θ =>
     let ⟨hfr_r, hwd_r, _, hseed_r, hmem_r, hreg_r⟩ := hrs_supp _ (hyRep_supp θ)
-    hfin_spec θ (yRep θ) (hfr_r ()) (hwd_r ())
+    hfin_spec θ (yRep θ) (hfr_r ())
+      ⟨hrs_bdd _ (hyRep_supp θ), (hwd_r ()).trans hy_set_b.width_eq,
+        hy_set_b.frontier_fits.of_le (hfr_r ()).le⟩
       ((hyRep_seed θ).subst (motive := fun s =>
         ReducedKWise.SeedRep _ _ _ _ _ s (SData.mem (yRep θ))) hseed_r) hmem_r hreg_r
   set μ_u := PMF.uniformOfFintype (QuotHashSeed U N_new)
   have hex_tail := CodeExecDist.seq_of_extractSeed (c₂ := .seq zeroResampleRegsCode finishCleanCode)
-    extSeed zOf (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)) hex_rs hmap_unif fun y_rs hy_rs => by
-      obtain ⟨hfr_y, hwd_y, _, hseed_y, hmem_y, hreg_y⟩ := hrs_supp y_rs hy_rs
-      obtain ⟨z₀, hz₀_def, hex_zr, _, _, _, _⟩ :=
-        zeroResampleRegsCode_exec hy_set_b (hfr_y ()) (hwd_y ()) hy_set_fr.le
-          (qBits_le_of_le_pow hw hU.le) hc_lt hsw_le_fr hseed_y hmem_y hreg_y
-      exact CodeExecDist.of_codeExecPeak (hex_zr.seq_eq
-        ((hz₀_def.trans (hcanon_z₀ hy_rs (hyRep_supp _) (hyRep_seed _).symm)).symm ▸
-          (hfin_res (extSeed y_rs)).1))
+    extSeed zOf (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)) hex_rs hmap_unif fun y_rs hy_rs =>
+      CodeExecDist.of_codeExecPeak
+        ((zeroResampleRegsCode_exec (((hrs_supp y_rs hy_rs).1 ()).le.trans hy_set_fr.le)).seq_eq
+          ((hcanon_z₀ hy_rs (hyRep_supp _) (hyRep_seed _).symm).symm ▸
+            (hfin_res (extSeed y_rs)).1))
   have hex_full := (CodeExecDist.of_codeExecPeak hex_set).seq_pure hex_tail
   have hsw_le_163 :
       ReducedKWise.seedWords (qBits U N_new) (hashB N_new) (totalMicroBits N_new) 3 ≤ 163 :=

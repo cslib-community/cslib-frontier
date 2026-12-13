@@ -99,7 +99,7 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
       mkHashParams w (epochQBits U (targetCap U n)) (epochHashB (targetCap U n))
         (totalMicroBits (targetCap U n)) 3 i)
     (hr_ncp : ∀ i : Fin 36, y_set.regs (mNewCp i) = mkCompParams U V w (targetCap U n) i)
-    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_wd : y_rs.width = y_set.width)
+    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_b : SingleBounded w y_rs)
     (hrs_seed : ReducedKWise.SeedRep (base + offCompItems U w N_old + epochHdrWords)
       (qBits U (targetCap U n)) (hashB (targetCap U n)) (totalMicroBits (targetCap U n)) 3
       θ_new y_rs.mem)
@@ -144,9 +144,9 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, hfr_im, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
       hrep_new_im, _, hpot_im, h_empty_im, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mNewMeta (by simp)
-      hw hU hN_new_pos hNU_new hhdr_set.fits_U hV hy_set_b hy_set_fr
+      hw hU hN_new_pos hNU_new hhdr_set.fits_U hV hy_set_fr
       ((Nat.le_add_right _ _).trans hpeak_raw.symm.le) hfit_nm
-      hr_nm hr_fr hr_nhp hr_ncp hrs_fr hrs_wd hrs_seed hrs_mem hrs_reg
+      hr_nm hr_fr hr_nhp hr_ncp hrs_fr hrs_b hrs_seed hrs_mem hrs_reg
   obtain ⟨hex_z3, hz₃b⟩ := SingleExec.const_bdd mZero 0 hz₂b hz₂f_eq.le (fits_zero w)
   set z₃ := z₂.set mZero 0
   have hf_3 : MigFrame _ y_set z₃ := hf_2.set_right
