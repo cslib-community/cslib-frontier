@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyBaseEquations
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyBaseEquations
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrid
 public import Mathlib.Algebra.MvPolynomial.Eval
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
@@ -52,9 +53,10 @@ structure BaseShape where
 namespace BaseShape
 
 /-- A uniform coordinate bound for the public rectangular payload index. -/
-def bound (S : BaseShape) : ℕ := univ.sup fun k => univ.sup (S.width k)
+@[expose] def bound (S : BaseShape) : ℕ := univ.sup fun k => univ.sup (S.width k)
 
-private theorem width_le (S : BaseShape) (k : Fin S.count) (e : Supply) :
+/-- The rectangular payload index accommodates each supply width. -/
+theorem width_le (S : BaseShape) (k : Fin S.count) (e : Supply) :
     S.width k e ≤ S.bound :=
   (le_sup (s := univ) (f := S.width k) (mem_univ e)).trans
     (le_sup (f := fun j => univ.sup (S.width j)) (mem_univ k))
