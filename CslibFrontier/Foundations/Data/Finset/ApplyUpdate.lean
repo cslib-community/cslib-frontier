@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Algebra.Ring.Defs
-public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Defs
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Products and sums over an updated function
@@ -32,9 +29,6 @@ untouched factors are collected over `s.erase i`, the form produced by `Finset.m
   the product or sum is unchanged.
 * `Fintype.sum_update_sub_add_eq`: subtracting and adding the same amount at distinct
   coordinates preserves the total sum.
-* `Fintype.sum_prod_weight_apply_update_eq`: reindex a product-weighted coordinate sum by
-  updating coordinate `i`.
-* `Function.fun_apply_update`: function equality form of `Function.apply_update`.
 -/
 
 public section
@@ -76,41 +70,4 @@ theorem sum_update_sub_add_eq {ι M : Type*} [Fintype ι] [DecidableEq ι] [AddC
     ← add_assoc (f j + a), add_assoc (f j) a, add_comm a (f i - a),
     sub_add_cancel, add_assoc]
 
-/-- Reindex a product-weighted coordinate sum by updating coordinate `i` to a fresh variable. -/
-theorem sum_prod_weight_apply_update_eq {ι M : Type*} {α : ι → Type*}
-    [Fintype ι] [DecidableEq ι] [∀ j, Fintype (α j)] [CommSemiring M]
-    (w : ∀ j, α j → M) (hw : ∀ i, ∑ r : α i, w i r = 1)
-    (F : ∀ i, (∀ j, α j) → α i → M) :
-    (∑ k : ∀ j, α j, (∏ j, w j (k j)) * ∑ i, F i k (k i)) =
-      ∑ i, ∑ k : ∀ j, α j, (∏ j, w j (k j)) *
-        ∑ r : α i, w i r * F i (Function.update k i r) r := by
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  have hinv : Function.Involutive fun p : (∀ j, α j) × α i =>
-      (Function.update p.1 i p.2, p.1 i) := fun p => by simp
-  calc ∑ k : ∀ j, α j, (∏ j, w j (k j)) * F i k (k i)
-      = ∑ p : (∀ j, α j) × α i, (∏ j, w j (p.1 j)) * w i p.2 * F i p.1 (p.1 i) := by
-        simp only [Fintype.sum_prod_type, ← Finset.sum_mul, ← Finset.mul_sum, hw i, mul_one]
-    _ = ∑ p : (∀ j, α j) × α i,
-          (∏ j, w j (p.1 j)) * (w i p.2 * F i (Function.update p.1 i p.2) p.2) := by
-        refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun p => ?_).symm
-        simp only [Function.Involutive.coe_toPerm, Function.update_self,
-          Finset.prod_apply_update_of_mem (Finset.mem_univ i) w]
-        rw [← Finset.mul_prod_erase _ (fun j => w j (p.1 j)) (Finset.mem_univ i)]
-        ac_rfl
-    _ = _ := by simp only [Fintype.sum_prod_type]
-
 end Fintype
-
-namespace Function
-
-/-- Applying a coordinate-wise family of maps after `Function.update` equals updating the
-pointwise application. -/
-theorem fun_apply_update {ι : Type*} [DecidableEq ι] {α β : ι → Type*}
-    (f : ∀ j, α j → β j) (x : ∀ j, α j) (i : ι) (a : α i) :
-    (fun j => f j (Function.update x i a j)) =
-      Function.update (fun j => f j (x j)) i (f i a) :=
-  funext (Function.apply_update f x i a)
-
-end Function

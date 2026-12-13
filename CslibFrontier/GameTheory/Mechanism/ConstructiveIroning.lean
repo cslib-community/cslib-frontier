@@ -1080,6 +1080,30 @@ end ContinuousIroning
 
 section DiscreteIroning
 
+private theorem sum_prod_weight_apply_update_eq {ι M : Type*} {α : ι → Type*}
+    [Fintype ι] [DecidableEq ι] [∀ j, Fintype (α j)] [CommSemiring M]
+    (w : ∀ j, α j → M) (hw : ∀ i, ∑ r : α i, w i r = 1)
+    (F : ∀ i, (∀ j, α j) → α i → M) :
+    (∑ k : ∀ j, α j, (∏ j, w j (k j)) * ∑ i, F i k (k i)) =
+      ∑ i, ∑ k : ∀ j, α j, (∏ j, w j (k j)) *
+        ∑ r : α i, w i r * F i (Function.update k i r) r := by
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have hinv : Function.Involutive fun p : (∀ j, α j) × α i =>
+      (Function.update p.1 i p.2, p.1 i) := fun p => by simp
+  calc ∑ k : ∀ j, α j, (∏ j, w j (k j)) * F i k (k i)
+      = ∑ p : (∀ j, α j) × α i, (∏ j, w j (p.1 j)) * w i p.2 * F i p.1 (p.1 i) := by
+        simp only [Fintype.sum_prod_type, ← Finset.sum_mul, ← Finset.mul_sum, hw i, mul_one]
+    _ = ∑ p : (∀ j, α j) × α i,
+          (∏ j, w j (p.1 j)) * (w i p.2 * F i (Function.update p.1 i p.2) p.2) := by
+        refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun p => ?_).symm
+        simp only [Function.Involutive.coe_toPerm, Function.update_self,
+          Finset.prod_apply_update_of_mem (Finset.mem_univ i) w]
+        rw [← Finset.mul_prod_erase _ (fun j => w j (p.1 j)) (Finset.mem_univ i)]
+        ac_rfl
+    _ = _ := by simp only [Fintype.sum_prod_type]
+
 /-- **Unconditional discrete Myerson optimal auction theorem** ([Myerson1981];
 [HartlineKarlin2007], Exercise 13.3, p. 360).
 
@@ -1113,9 +1137,9 @@ theorem expectedDiscreteSumPayment_le_ironed {ι : Type*} [Fintype ι] [Decidabl
   have hLHS_le : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
       ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
         ∑ i, (D i).ironedVirtualValue (k i) * x' k i := by
-    rw [Fintype.sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+    rw [sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
         (fun i k _ => p' k i),
-      Fintype.sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+      sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
         (fun i k r => (D i).ironedVirtualValue r * x' k i)]
     refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun k _ =>
       mul_le_mul_of_nonneg_left ?_ (hprob_nn k)
@@ -1126,9 +1150,9 @@ theorem expectedDiscreteSumPayment_le_ironed {ι : Type*} [Fintype ι] [Decidabl
         ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i)) =
       ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
         ∑ i, (D i).ironedVirtualValue (k i) * x k i := by
-    rw [Fintype.sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+    rw [sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
         (fun i k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r),
-      Fintype.sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+      sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
         (fun i k r => (D i).ironedVirtualValue r * x k i)]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ =>
       congrArg ((∏ j, (D j).prob (k j)) * ·) ?_
@@ -1190,11 +1214,10 @@ private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (
     Integrable (fun w => x (Function.update w i z) i) (Measure.pi μ) ∧
       Integrable (fun w => myersonPayment x (Function.update w i z) i) (Measure.pi μ) := by
   have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w := ae_nonneg hμ
-  refine ⟨Integrable.of_bound
-      ((hxm i).comp (measurable_update_const (X := fun _ => ℝ) i z)).aestronglyMeasurable 1 ?_,
+  have hupd : Measurable fun w : ι → ℝ => Function.update w i z := measurable_update_left
+  refine ⟨Integrable.of_bound ((hxm i).comp hupd).aestronglyMeasurable 1 ?_,
     Integrable.of_bound
-      ((measurable_myersonPayment i (hxm i)).comp
-        (measurable_update_const (X := fun _ => ℝ) i z)).aestronglyMeasurable z ?_⟩
+      ((measurable_myersonPayment i (hxm i)).comp hupd).aestronglyMeasurable z ?_⟩
   · filter_upwards [hae] with w hw
     have h01 := hx01 _ (update_nonneg hw i hz) i
     change ‖x (Function.update w i z) i‖ ≤ 1
@@ -1294,7 +1317,7 @@ theorem Mechanism.IsBayesNash.integral_sum_payment_le_ironed {M : Mechanism ι} 
     rw [h1, ← integral_integral_update_swap μ
       (integrable_ironed_mul_comp hμ hM i (hx i) fun b hb => hB b hb i) i]
     refine integral_congr_ae (Eventually.of_forall fun z => ?_)
-    simp only [Function.update_self, Function.fun_apply_update, Mechanism.interimAllocation,
+    simp only [Function.update_self, fun_apply_update, Mechanism.interimAllocation,
       integral_const_mul]
   linarith
 
