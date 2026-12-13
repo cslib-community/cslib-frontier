@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageTable
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Per-Level Runtime Descriptors (`LevelDesc`) and `sub3` Bitstream Layout
@@ -20,16 +20,15 @@ import CslibFrontier.Tactic.StrideOmega
 Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Sections 5.1, 5.3,
 and 5.6, `arXiv:2310.20536v1`). Builds the `24`-field runtime level descriptor (`LevelDesc`),
 bitstream descriptor-table I/O (`readLevelDescGenProg`, `writeLevelDescGenProg`), parameterless
-`StepCoordParams` synthesis (`buildStepCoordGenProg`), the `O(1)` SWAR inner-table membership
-bridge (`swarFindEq_inner_iff_mem_dom`), and level-3 subtree slice geometry (`sub3NodeBits`,
-`sub3RelOff`, `sub3TotalBits`, `LayoutOffsets`, `mkCanonicalLevelDesc`, `LevelDescTableRep`). Full
-level-3 DFS table initialization and `O(1)` subtree probing stay deferred to follow-up modules
-under `#5349`.
+`StepCoordParams` synthesis (`buildStepCoordGenProg`), and level-3 subtree slice geometry
+(`sub3NodeBits`, `sub3RelOff`, `sub3TotalBits`, `LayoutOffsets`, `mkCanonicalLevelDesc`,
+`LevelDescTableRep`). Full level-3 DFS table initialization and `O(1)` subtree probing stay deferred
+to follow-up modules under `#5349`.
 
 `LevelDesc`, `LevelDescLoc`, `LevelDescAccessPre`, `SharedEvalScalars`, `StepParentDesc`,
 `StepChildDesc`, `BuildStepCoordArgs`, `LayoutOffsets`, `LevelDescTableRep`, and the canonical
 `WordEncoding` / `Memory.FramedTriple` / `Realizes .exact` infrastructure are original
-formalization infrastructure over `DfsCoordSpec` and `InnerStorageTable`.
+formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 ## Main definitions
 
@@ -57,12 +56,7 @@ formalization infrastructure over `DfsCoordSpec` and `InnerStorageTable`.
 * `writeLevelDesc_framedTriple`, `realizes_writeLevelDescGen`: `Memory.FramedTriple` (including
   read-back, frontier preservation, and disjoint-slice preservation) and `Realizes .exact` specs
   for `writeLevelDescGenProg`.
-* `clientResult_buildStepCoordGenProg`, `buildStepCoord_framedTriple`,
-  `realizes_buildStepCoordGen`: pure result equation, zero-cost `Memory.FramedTriple`, and
-  `Realizes .exact` specs for `buildStepCoordGenProg`.
-* `InnerTableMetaRep.swarFindEqPre`, `swarFindEq_inner_eq_some`, `swarFindEq_inner_iff_mem_dom`,
-  `swarFindEq_inner_eq_zero_iff`: `O(1)` SWAR lane-lookup bridge over `InnerTableMetaRep` matching
-  `StorageTableMeta.locateSlot` and `k ∈ tm.dom`.
+* `realizes_buildStepCoordGen`: uniform `Realizes .exact` certificate for `buildStepCoordGenProg`.
 * `sub3RelOff_add_level_le_total`, `sub3TotalBits_pos`: `sub3` slice containment and positivity.
 * `LevelDescTableRep.congr`, `buildStepCoord_canonical_eq`: bitstream slice congruence for
   `LevelDescTableRep` and canonical agreement between `buildStepCoordGenProg` and
@@ -79,15 +73,12 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageTable
 open Cslib.Probability Finset
 
 /-! ## Section 1: Runtime `LevelDesc` records and bitstream table I/O -/
@@ -103,7 +94,7 @@ structure LevelDesc where
   nLow : ℕ
   /-- Upper size parameter `nHigh ℓ`. -/
   nHigh : ℕ
-  /-- Active ID width `idBits ℓ` (`0` at root). -/
+  /-- Active ID width `idBits ℓ` (`0` at top router level `0`). -/
   idBits : ℕ
   /-- Quotient remainder bits `remBits ℓ`. -/
   remBits : ℕ
@@ -133,7 +124,7 @@ structure LevelDesc where
   seedBaseOff : ℕ
   /-- Level waiting-list base bit offset. -/
   waitBaseOff : ℕ
-  /-- Inner storage table slot capacity (`0` at root). -/
+  /-- Inner storage table slot capacity (`0` at top router level `0`). -/
   tableCap : ℕ
   /-- Inner metadata base bit offset. -/
   metaBaseOff : ℕ
@@ -321,10 +312,10 @@ private theorem realizes_readFieldOctetGen :
     have hw_pos : 0 < w := lt_of_lt_of_le hfb_pos hfb_w
     subst hw_eq
     repeat rw [clientState_readBitsAtGenProg] at *
-    dsimp only [BitAccessPre, Fits] at *
+    try dsimp only [BitAccessPre] at *
     first
     | exact ⟨totalBits, rfl, hw_pos, hfb_w, by omega, hfr⟩
-    | omega
+    | wram_omega
 
 private theorem realizes_writeFieldOctetGen :
     Realizes .exact writeFieldOctetGenProg WordEncoding.encode WordEncoding.encode
@@ -335,13 +326,12 @@ private theorem realizes_writeFieldOctetGen :
     obtain ⟨⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩,
       ho0, ho1, ho2, ho3, ho4, ho5, ho6, ho7⟩ := h
     have hw_pos : 0 < w := lt_of_lt_of_le hfb_pos hfb_w
-    have hpow_w : 2 ^ a.width ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hfb_w
     subst hw_eq
     repeat rw [clientState_writeBitsAtGenProg] at *
-    dsimp only [BitAccessPre, Fits] at *
+    dsimp only [BitAccessPre] at *
     first
     | exact ⟨totalBits, rfl, hw_pos, hfb_w, by omega, hfr⟩
-    | omega
+    | wram_omega
 
 private theorem readFieldOctet_framedTriple {w totalBits : ℕ} {a : BitAccess} {s : Memory.State}
     (hw_eq : a.wordBits = w) (hfb_pos : 0 < a.width) (hbd : a.bitPos + 8 * a.width ≤ totalBits)
@@ -519,21 +509,9 @@ private theorem readLevelDescPure_eq_octets (loc : LevelDescLoc) (mem : ℕ → 
         (readFieldOctetPure loc.streamBase (off0 + 16 * loc.fieldBits) loc.fieldBits
           loc.wordBits mem) := by
   dsimp only [readLevelDescPure, readFieldOctetPure, LevelDesc.ofOctets]
-  simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul, Nat.add_assoc, show
-    ∀ a : ℕ, 8 * a + a = 9 * a from fun a => by omega,
-    show ∀ a : ℕ, 8 * a + 2 * a = 10 * a from fun a => by omega,
-    show ∀ a : ℕ, 8 * a + 3 * a = 11 * a from fun a => by omega,
-    show ∀ a : ℕ, 8 * a + 4 * a = 12 * a from fun a => by omega,
-    show ∀ a : ℕ, 8 * a + 5 * a = 13 * a from fun a => by omega,
-    show ∀ a : ℕ, 8 * a + 6 * a = 14 * a from fun a => by omega,
-    show ∀ a : ℕ, 8 * a + 7 * a = 15 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + a = 17 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + 2 * a = 18 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + 3 * a = 19 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + 4 * a = 20 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + 5 * a = 21 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + 6 * a = 22 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + 7 * a = 23 * a from fun a => by omega]
+  simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul, Nat.add_assoc, ← Nat.add_mul,
+    show ∀ a : ℕ, 8 * a + a = 9 * a from fun a => by omega,
+    show ∀ a : ℕ, 16 * a + a = 17 * a from fun a => by omega]
 
 /-- Parameter-free `Memory.Prog` reading the `LevelDesc` record at `loc`. -/
 def readLevelDescGenProg (loc : LevelDescLoc) : Memory.Prog LevelDesc := do
@@ -575,10 +553,8 @@ theorem readLevelDesc_state_and_cost (loc : LevelDescLoc) (s : Memory.State) :
       StateTransitionSpec.clientState_bind, hs1, hr1,
       StateTransitionSpec.clientState_bind, hs2, hr2,
       StateTransitionSpec.clientState_pure]
-  · rw [memoryCost_bind', hs0, hc0, hr0,
-      memoryCost_bind', hs1, hc1, hr1,
-      memoryCost_bind', hs2, hc2, hr2,
-      memoryCost_pure]
+  · dsimp only [off0] at hs0 hc0 hr0 hs1 hc1 hr1 hs2 hc2 hr2
+    prog_cost [hs0, hc0, hr0, hs1, hc1, hr1, hs2, hc2, hr2]
   · rw [StateTransitionSpec.clientResult_bind, hs0, hr0,
       StateTransitionSpec.clientResult_bind, hs1, hr1,
       StateTransitionSpec.clientResult_bind, hr2,
@@ -608,16 +584,7 @@ theorem readLevelDesc_framedTriple {w totalBits : ℕ} {loc : LevelDescLoc} {s :
     loc.fieldBits, loc.wordBits⟩) rfl hfb_pos (by
       dsimp only [off0]
       omega) hw_pos hfr
-  change Memory.FramedTriple loc.wordBits s _ (16 + (16 + (16 + 0))) ∅ _
-  refine FramedTriple.bind_same (h0.mono le_rfl fun _ _ ⟨e0, ht0⟩ => by
-    subst ht0
-    refine FramedTriple.bind_same (h1.mono le_rfl fun _ _ ⟨e1, ht1⟩ => by
-      subst ht1
-      refine FramedTriple.bind_same (h2.mono le_rfl fun _ _ ⟨e2, ht2⟩ => by
-        subst ht2
-        exact FramedTriple.pure ⟨(by
-          subst e0 e1 e2
-          rfl), rfl⟩)))
+  framed_triple
 
 private theorem writeFieldOctet_frontier (x : BitAccess × FieldOctet) (s : Memory.State) :
     ((Memory.spec 0).clientState s (writeFieldOctetGenProg x)).frontier = s.frontier := by
@@ -637,10 +604,10 @@ theorem realizes_readLevelDescGen :
     rw [Nat.succ_mul] at hbd hfit_bd
     have h24 : 24 ≤ 24 * d.fieldBits := Nat.le_mul_of_pos_right 24 hfb_pos
     repeat rw [(readFieldOctet_spec _ _).1] at *
-    dsimp only [OctetAccessPre, Fits] at *
+    try dsimp only [OctetAccessPre] at *
     first
-    | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by omega, hfr⟩
-    | omega
+    | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by wram_omega, hfr⟩
+    | wram_omega
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writeLevelDescGenProg`. -/
 theorem realizes_writeLevelDescGen :
@@ -657,14 +624,12 @@ theorem realizes_writeLevelDescGen :
     subst hw_eq
     rw [Nat.succ_mul] at hbd hfit_bd
     have h24 : 24 ≤ 24 * loc.fieldBits := Nat.le_mul_of_pos_right 24 hfb_pos
-    have hpow : 2 ^ loc.fieldBits ≤ 2 ^ loc.wordBits :=
-      Nat.pow_le_pow_right Nat.two_pos hfb_w
     dsimp only [OctetAccessPre, LevelDesc.toOctet0, LevelDesc.toOctet1,
-      LevelDesc.toOctet2, FieldOctet.FieldsLt, Fits] at *
+      LevelDesc.toOctet2, FieldOctet.FieldsLt] at *
     repeat rw [writeFieldOctet_frontier] at *
     first
-    | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by omega, hfr⟩
-    | omega
+    | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by wram_omega, hfr⟩
+    | wram_omega
 
 /-- `Memory.FramedTriple` specification for `writeLevelDescGenProg` (`cost ≤ 96`), establishing
 frontier preservation, well-formedness, `readLevelDescPure` read-back, and preservation of every
@@ -894,11 +859,10 @@ theorem realizes_buildStepCoordGen :
     obtain ⟨hw1, _hdt⟩ := h
     have h2 : 2 < 2 ^ w :=
       lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right Nat.two_pos hw1)
-    dsimp only [Fits] at *
-    omega
+    wram_omega
 
 /-- Pure result equation for `buildStepCoordGenProg`. -/
-theorem clientResult_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
+@[simp] theorem clientResult_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
     (Memory.spec 0).clientResult s (buildStepCoordGenProg a) =
       { branchBitsM := a.parent.branchBits
         remBitsM := a.parent.remBits
@@ -930,13 +894,13 @@ theorem clientResult_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.
   split_ifs with h <;> simp only [StateTransitionSpec.clientResult_pure]
 
 /-- `buildStepCoordGenProg` leaves the memory state unchanged. -/
-theorem clientState_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
+@[simp] theorem clientState_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (buildStepCoordGenProg a) = s := by
   dsimp only [buildStepCoordGenProg]
   split_ifs <;> rfl
 
 /-- `buildStepCoordGenProg` issues `0` memory operations. -/
-theorem memoryCost_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
+@[simp] theorem memoryCost_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
     memoryCost (buildStepCoordGenProg a) s = 0 := by
   dsimp only [buildStepCoordGenProg]
   split_ifs <;> rfl
@@ -950,125 +914,7 @@ theorem buildStepCoord_framedTriple (w : ℕ) (a : BuildStepCoordArgs) (s : Memo
   split_ifs with h <;> refine Memory.FramedTriple.pure ⟨?_, rfl⟩ <;>
     simp only [StateTransitionSpec.clientResult_pure]
 
-/-! ## Section 3: `O(1)` SWAR inner-table membership bridge over `InnerTableMetaRep` -/
-
-private theorem inner_meta_lanes_lt {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ} (hm : InnerTableMetaRep e tm mem) :
-    ∀ j < e.cap,
-      laneGet (e.idBits + 4) (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) j <
-        2 ^ (e.idBits + 2) := fun j hj => by
-  rw [hm.lane_eq ⟨j, hj⟩]
-  have hpow : 4 * 2 ^ e.idBits = 2 ^ (e.idBits + 2) := by
-    rw [Nat.pow_add]
-    omega
-  rcases tm.slots ⟨j, hj⟩ with _ | k
-  · exact Nat.two_pow_pos _
-  · dsimp only [Option.elim]
-    have := k.isLt
-    omega
-
-private theorem inner_meta_lanes_uniq {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ} (hm : InnerTableMetaRep e tm mem)
-    (k : Fin (2 ^ e.idBits)) :
-    ∀ i < e.cap, ∀ j < e.cap,
-      laneGet (e.idBits + 4)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) i = k.val + 1 →
-      laneGet (e.idBits + 4)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) j = k.val + 1 →
-      i = j := by
-  intro i hi j hj hli hlj
-  rw [hm.lane_eq ⟨i, hi⟩] at hli
-  rw [hm.lane_eq ⟨j, hj⟩] at hlj
-  rcases hsi : tm.slots ⟨i, hi⟩ with _ | ki
-  · rw [hsi] at hli
-    dsimp only [Option.elim] at hli
-    omega
-  · rw [hsi] at hli
-    dsimp only [Option.elim] at hli
-    rcases hsj : tm.slots ⟨j, hj⟩ with _ | kj
-    · rw [hsj] at hlj
-      dsimp only [Option.elim] at hlj
-      omega
-    · rw [hsj] at hlj
-      dsimp only [Option.elim] at hlj
-      have hki : ki = k := Fin.ext (by omega)
-      have hkj : kj = k := Fin.ext (by omega)
-      exact congrArg Fin.val (tm.inj_slots ⟨i, hi⟩ ⟨j, hj⟩ k (hki ▸ hsi) (hkj ▸ hsj))
-
-/-- Derive `SwarFindEqPre` directly from `InnerTableMetaRep` for `O(1)` (`cost = 0`) inner
-membership lookup via `swarFindEqGenProg`. -/
-theorem InnerTableMetaRep.swarFindEqPre {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State} (hm : InnerTableMetaRep e tm s.mem)
-    (k : Fin (2 ^ e.idBits)) :
-    SwarFindEqPre e.w
-      ⟨e.idBits + 2, e.cap, k.val + 1,
-        readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem⟩ s := by
-  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
-    have := k.isLt
-    rw [Nat.pow_add]
-    omega
-  exact ⟨hm.two_cap_le_w, hk_lt, readBitsAt_lt _ _ _ _ _, inner_meta_lanes_lt hm⟩
-
-/-- Exact correspondence between `swarFindEq` over `InnerTableMetaRep` and
-`StorageTableMeta.locateSlot`. -/
-theorem swarFindEq_inner_eq_some {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
-    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
-    swarFindEq (e.idBits + 2) e.cap (k.val + 1)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) =
-      match tm.locateSlot k with
-      | none => (0, 0)
-      | some i => (1, i.val) := by
-  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
-    have := k.isLt
-    rw [Nat.pow_add]
-    omega
-  have hfe := swarFindEq_spec hm.cap_le_pow hk_lt (readBitsAt_lt _ _ _ _ _)
-    (inner_meta_lanes_lt hm) (inner_meta_lanes_uniq hm k)
-  rw [show e.idBits + 2 + 2 = e.idBits + 4 from rfl,
-    show e.cap * (e.idBits + 4) = innerMetaBits e from rfl] at hfe
-  cases hloc : tm.locateSlot k with
-  | none =>
-    refine hfe.2 fun j hj hlane => ?_
-    rw [hm.lane_eq ⟨j, hj⟩] at hlane
-    rcases hsj : tm.slots ⟨j, hj⟩ with _ | kj
-    · rw [hsj] at hlane
-      dsimp only [Option.elim] at hlane
-      omega
-    · rw [hsj] at hlane
-      dsimp only [Option.elim] at hlane
-      have hkj : kj = k := Fin.ext (by omega)
-      have hsome := (tm.locateSlot_eq_some_iff k ⟨j, hj⟩).mpr (hkj ▸ hsj)
-      rw [hloc] at hsome
-      cases hsome
-  | some i₀ =>
-    refine hfe.1 i₀.val i₀.isLt ?_
-    rw [hm.lane_eq i₀, (tm.locateSlot_eq_some_iff k i₀).mp hloc]
-    rfl
-
-/-- Exact SWAR membership iff: `(swarFindEq ...).1 = 1 ↔ k ∈ tm.dom`. -/
-theorem swarFindEq_inner_iff_mem_dom {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
-    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
-    (swarFindEq (e.idBits + 2) e.cap (k.val + 1)
-      (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)).1 = 1 ↔
-      k ∈ tm.dom := by
-  rw [swarFindEq_inner_eq_some hm k, ← tm.isSome_locateSlot_iff k]
-  cases tm.locateSlot k <;> simp only [Option.isSome_none, Option.isSome_some, zero_ne_one,
-    Bool.false_eq_true]
-
-/-- Exact SWAR non-membership iff: `(swarFindEq ...).1 = 0 ↔ k ∉ tm.dom`. -/
-theorem swarFindEq_inner_eq_zero_iff {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
-    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
-    (swarFindEq (e.idBits + 2) e.cap (k.val + 1)
-      (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)).1 = 0 ↔
-      k ∉ tm.dom := by
-  rw [swarFindEq_inner_eq_some hm k, ← tm.isSome_locateSlot_iff k]
-  cases tm.locateSlot k <;> simp only [Option.isSome_none, Option.isSome_some, one_ne_zero,
-    Bool.false_eq_true, not_false_eq_true, not_true_eq_false]
-
-/-! ## Section 4: `sub3` layout geometry, canonical `LevelDesc` tables, and non-vacuity -/
+/-! ## Section 3: `sub3` layout geometry, canonical `LevelDesc` tables, and non-vacuity -/
 
 /-- Per-node `sub3` slice bit width at level `3 ≤ j ≤ depth`: `nodeHashSeedBits j` plus either the
 inner SWAR metadata word (`tableCap j * (idBits j + 4)` bits) or `leafSubBits`. -/
@@ -1252,9 +1098,9 @@ theorem buildStepCoord_canonical_eq (P : TreeSchedule) (lo : LayoutOffsets)
           2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv *
             FeistelPerm.childRouterChars P.epsInv :=
         Nat.le_mul_of_pos_right _ hc_pos
-      dsimp only [arg, sc, mkCanonicalScalars, Fits] at hfit_all ⊢
+      dsimp only [arg, sc, mkCanonicalScalars] at hfit_all ⊢
       simp only [hany, ↓reduceIte]
-      exact ⟨by omega, hfit_all⟩
+      exact ⟨by wram_omega, hfit_all⟩
     · have huse : ¬(m < P.depth ∧ P.usesDoubleTabRouter m) := fun h => hdt h.2
       rw [decide_eq_false huse] at hu1
       simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one] at hu1
@@ -1299,16 +1145,7 @@ private example :
       ⟨fun _ => 0, 32⟩ ∧
     (∃ (t : Memory.State),
       readLevelDescPure ⟨0, 0, 16, 64, 0⟩ t.mem = sampleDesc ∧
-      t.frontier = 32 ∧ Memory.WellFormed 64 t) ∧
-    (let ie : InnerTableEnv := ⟨64, 0, 0, 0, 4, 2, 0, 0⟩
-     let tm : StorageTableMeta 2 4 :=
-       { slots := fun i => if i.val = 0 then some ⟨2, by decide⟩ else none
-         inj_slots := fun i j k hi hj => by
-           fin_cases i <;> fin_cases j <;>
-             simp_all only [↓reduceIte, Option.some.injEq, reduceCtorEq] }
-     let mem : ℕ → ℕ := writeBitsAt 0 0 (innerMetaBits ie) 64 (fun _ => 0) 3
-     InnerTableMetaRep ie tm mem ∧
-     (swarFindEq 4 4 3 (readBitsAt 0 0 (innerMetaBits ie) 64 mem)).1 = 1) := by
+      t.frontier = 32 ∧ Memory.WellFormed 64 t) := by
   have hwf0 : Memory.WellFormed 64 ⟨fun _ => 0, 32⟩ := ⟨by decide, fun _ => Nat.two_pow_pos 64⟩
   have hlt : sampleDesc.FieldsLt 16 := by
     dsimp only [LevelDesc.FieldsLt, sampleDesc]
@@ -1316,25 +1153,9 @@ private example :
   obtain ⟨hfr, hwf1, hrd, _⟩ := (writeLevelDesc_framedTriple (w := 64) (totalBits := 384)
     (loc := ⟨0, 0, 16, 64, 0⟩) (desc := sampleDesc) rfl (by decide) (by decide) hlt (by decide)
     hwf0 (by decide)).post
-  let ie : InnerTableEnv := ⟨64, 0, 0, 0, 4, 2, 0, 0⟩
-  let tm : StorageTableMeta 2 4 :=
-    { slots := fun i => if i.val = 0 then some ⟨2, by decide⟩ else none
-      inj_slots := fun i j k hi hj => by
-        fin_cases i <;> fin_cases j <;>
-          simp_all only [↓reduceIte, Option.some.injEq, reduceCtorEq] }
-  let mem : ℕ → ℕ := writeBitsAt 0 0 (innerMetaBits ie) 64 (fun _ => 0) 3
-  have hm : InnerTableMetaRep ie tm mem :=
-    { cap_le_pow := by decide
-      id_le_w := by decide
-      two_cap_le_w := by decide
-      lane_eq := fun i => by
-        dsimp only [mem, ie, innerMetaBits]
-        rw [readBitsAt_writeBitsAt_self _ _ _ _ _ (by decide)]
-        fin_cases i <;> decide }
-  refine ⟨sub3TotalBits_pos sampleSched 8 le_rfl,
+  exact ⟨sub3TotalBits_pos sampleSched 8 le_rfl,
     ⟨384, rfl, by decide, by decide, by decide, by decide, by decide⟩,
-    ⟨by decide, fun h => absurd h (by decide)⟩, ⟨_, hrd, hfr, hwf1⟩, hm, ?_⟩
-  exact (swarFindEq_inner_iff_mem_dom hm ⟨2, by decide⟩).mpr ((tm.mem_dom_iff _).mpr ⟨0, rfl⟩)
+    ⟨by decide, fun h => absurd h (by decide)⟩, _, hrd, hfr, hwf1⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 end
