@@ -9388,6 +9388,7 @@ public import CslibFrontier.Computability.Kolmogorov.MINKTStar
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity.BlockUnification
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.PermSpec
+public import CslibFrontier.Probability.StatisticalDistance.UniformBijOn
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Fixed
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Split
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam

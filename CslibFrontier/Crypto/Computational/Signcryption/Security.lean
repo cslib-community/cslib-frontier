@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
-public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.Signcryption.Scheme
-public import CslibFrontier.Foundations.Control.Monad.Memoize
-public import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -20,11 +20,16 @@ import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.UniformBijOn
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -86,7 +91,7 @@ signcryption and unsigncryption oracles), and ROM EUF-CMA unforgeability are lef
   `DecodablePrimeOrderGroupFamily`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Signcryption
 
@@ -105,7 +110,8 @@ structure SigncryptChoice where
   state : List Bool
   deriving DecidableEq
 
-/-- Framed wire encoding of `SigncryptChoice`. -/
+/-- Framed wire encoding of `SigncryptChoice`: `leftMessage` (`encBits`, raw bitstring),
+`rightMessage` (`encBits`, raw bitstring), followed by `state` (`encBits`, raw bitstring). -/
 enc_structure encSigncryptChoice : SigncryptChoice where
   leftMessage : encBits, rightMessage : encBits, state : encBits
 
@@ -121,7 +127,9 @@ structure SigncryptGuessInput (F : PrimeOrderGroupFamily) where
   /-- State returned by `choose`. -/
   state : List Bool
 
-/-- Framed wire encoding of `SigncryptGuessInput`. -/
+/-- Framed wire encoding of `SigncryptGuessInput`: `secParam` (`encUnary`, unary natural),
+`publicKeys` (`encSigncryptPublicKeys F`), `ciphertext` (`encSigncryptCiphertext`), followed by
+`state` (`encBits`, raw bitstring). -/
 enc_structure encSigncryptGuessInput (F : PrimeOrderGroupFamily) : SigncryptGuessInput F where
   secParam : encUnary,
   publicKeys : (encSigncryptPublicKeys F),
@@ -138,7 +146,7 @@ structure WordSigncryptAdversary (F : PrimeOrderGroupFamily) where
   guess : SigncryptGuessInput F → FunctionOracleComp SigncryptOp Bool
 
 /-- Both stages of `WordSigncryptAdversary` are uniform strict oracle PPT. -/
-def WordSigncryptAdversary.IsPPT {F : PrimeOrderGroupFamily}
+@[expose] def WordSigncryptAdversary.IsPPT {F : PrimeOrderGroupFamily}
     (A : WordSigncryptAdversary F) : Prop :=
   IsOraclePPTOn (encProd encUnary (encSigncryptPublicKeys F)) encSigncryptChoice
     (fun x => A.choose x.1 x.2) ∧
@@ -146,7 +154,7 @@ def WordSigncryptAdversary.IsPPT {F : PrimeOrderGroupFamily}
 
 /-- Mathematical random-oracle distribution for `.kdf` (`msgLen n`-bit masks) and `.hash`
 (uniform residues in `ZMod (F.order d)` encoded with `encNat`). -/
-noncomputable def romDist (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
+@[expose] noncomputable def romDist (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
     (n : ℕ) (d : F.Desc) : SigncryptOp × List Bool → PMF (List Bool)
   | (.kdf, _) => ProbComp.eval (BitString.sampleList (msgLen n))
   | (.hash, _) => (PMF.uniformOfFintype (ZMod (F.order d))).map fun r => encNat r.val
@@ -155,7 +163,7 @@ noncomputable def romDist (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
 `SDSS2`): honest sender and receiver keypairs are generated with `signcryptKeyGenProb`, and the
 single challenge ciphertext is encrypted via `signcryptOracleProb` under a shared lazy random
 oracle (`RandomOracle.answer`), with no signcryption or unsigncryption oracle exposed to `A`. -/
-noncomputable def signcryptROMGame (F : PrimeOrderGroupFamily) (v : Variant)
+@[expose] noncomputable def signcryptROMGame (F : PrimeOrderGroupFamily) (v : Variant)
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F)
     (bit : Bool) (n : ℕ) : Game :=
   (setup n).bind fun d => do
@@ -179,7 +187,7 @@ noncomputable def signcryptROMGame (F : PrimeOrderGroupFamily) (v : Variant)
 
 /-- Outsider one-time (single-challenge, no signcryption/unsigncryption oracle) IND-CPA security of
 Zheng signcryption in the random oracle model. -/
-def SigncryptROMOneTimeINDCPA (F : PrimeOrderGroupFamily) (v : Variant)
+@[expose] def SigncryptROMOneTimeINDCPA (F : PrimeOrderGroupFamily) (v : Variant)
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :=
   ∀ A : WordSigncryptAdversary F, A.IsPPT →
     Negligible fun n =>
@@ -190,7 +198,7 @@ def SigncryptROMOneTimeINDCPA (F : PrimeOrderGroupFamily) (v : Variant)
 
 /-- Fair-coin oracle reply sampler used inside the PPT reduction: `.kdf` returns `msgLen n`
 fair bits, and `.hash` returns `encNat <$> F.sampleExp n d`. -/
-noncomputable def simWordReply (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
+private noncomputable def simWordReply (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
     (n : ℕ) (d : F.Desc) (req : SigncryptOp × List Bool) : ProbComp (List Bool) :=
   match req.1 with
   | .kdf => BitString.sampleList (msgLen n)
@@ -198,7 +206,7 @@ noncomputable def simWordReply (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ
 
 /-- Word-level simulated sender public key `yA` from CDH left element word `uWord` and scalars
 `(s*, r*)`: `s*⁻¹ • u - r* • g` for `SDSS1` and `r*⁻¹ • (s*⁻¹ • u - g)` for `SDSS2`. -/
-def simPubKeyWord (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
+private def simPubKeyWord (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
     (uWord : List Bool) (sStar rStar : ℕ) : List Bool :=
   let q := F.order d
   let gWord := F.encode d (F.generator d)
@@ -221,7 +229,7 @@ def simPubKeyWord (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
 /-- Candidate shared group-element bit-string extracted directly from a recorded `.kdf` or `.hash`
 cache entry (falling back to `F.encode d 0` on malformed words) without requiring a polynomial-time
 decoder. -/
-def candidateWordOfEntry (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+private def candidateWordOfEntry (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     (SigncryptOp × List Bool) × List Bool → List Bool
   | ((.kdf, w), _) => if F.isElem (d, w) then w else F.encode d 0
   | ((.hash, w), _) => if isHashQuery F d w then undelimit w else F.encode d 0
@@ -255,7 +263,7 @@ def candidateWordOfEntry (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
 
 /-- Run both stages of `A` against lazy fair-coin `memoize (simWordReply F msgLen n d)` on a
 simulated public key and challenge ciphertext `(ct*, r*, s*)`, returning the final query cache. -/
-noncomputable def signcryptTwoStageSim (F : PrimeOrderGroupFamily) (v : Variant)
+private noncomputable def signcryptTwoStageSim (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
     (uWord yBWord : List Bool) (sStar rStar : ℕ) (ctStar : List Bool) :
     ProbComp (List ((SigncryptOp × List Bool) × List Bool)) := do
@@ -271,8 +279,8 @@ noncomputable def signcryptTwoStageSim (F : PrimeOrderGroupFamily) (v : Variant)
 
 /-- Explicit word-level CDH adversary reducing from outsider one-time ROM IND-CPA of Zheng
 signcryption (`SDSS1` or `SDSS2`) over a `DecodablePrimeOrderGroupFamily`. -/
-noncomputable def signcryptToWordCDHAdversary (F : DecodablePrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
+private noncomputable def signcryptToWordCDHAdversary (F : DecodablePrimeOrderGroupFamily)
+    (v : Variant) (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (n : ℕ) : F.Desc × List Bool × List Bool → ProbComp (List Bool)
   | (d, uWord, yBWord) => do
     let sStar ← F.toPrimeOrderGroupFamily.sampleExp n d
@@ -595,37 +603,26 @@ private def simZModSecret (v : Variant) {q : ℕ} (a s r : ZMod q) : ZMod q :=
   | .sdss1 => s⁻¹ * a - r
   | .sdss2 => r⁻¹ * (s⁻¹ * a - 1)
 
-private theorem modInv_zmod_cast_eq_inv {q : ℕ} [Fact q.Prime] (x : ℕ)
-    (hx : (x : ZMod q) ≠ 0) :
-    ((BinaryGcd.modInv (x % q) q : ℕ) : ZMod q) = (x : ZMod q)⁻¹ := by
-  have hq : 0 < q := (Fact.out : q.Prime).pos
-  have hcast : ((x % q : ℕ) : ZMod q) ≠ 0 := by
-    simpa only [ZMod.natCast_mod] using hx
-  have hndvd : ¬ q ∣ (x % q) := by
-    intro hdvd
-    exact hcast ((ZMod.natCast_eq_zero_iff (x % q) q).mpr hdvd)
-  have hcop : Nat.Coprime (x % q) q :=
-    (Nat.Prime.coprime_iff_not_dvd (Fact.out : q.Prime)).mpr hndvd |>.symm
-  rw [BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val, ZMod.natCast_mod]
-
 private theorem simPubKeyWord_encode (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
     (a s r : ZMod (F.order d)) (hs : s ≠ 0) (hr : v = .sdss1 ∨ r ≠ 0) :
     simPubKeyWord F v d (F.encode d (a • F.generator d)) s.val r.val =
       F.encode d (simZModSecret v a s r • F.generator d) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have hsVal : ((s.val : ℕ) : ZMod (F.order d)) ≠ 0 := by
-    simpa only [ZMod.natCast_zmod_val] using hs
-  have hsInv := modInv_zmod_cast_eq_inv s.val hsVal
-  simp only [ZMod.natCast_zmod_val] at hsInv
+  have hPrime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let invOf : ∀ x : ZMod (F.order d), x ≠ 0 →
+      ((BinaryGcd.modInv x.val (F.order d) : ℕ) : ZMod (F.order d)) = x⁻¹ := fun x hx => by
+    have hxPos : 1 ≤ x.val := Nat.pos_of_ne_zero fun h =>
+      hx (by rw [← ZMod.natCast_zmod_val x, h, Nat.cast_zero])
+    simpa [ZMod.natCast_zmod_val] using
+      BinaryGcd.natCast_modInv_eq_inv_of_prime hPrime.out hxPos (ZMod.val_lt x)
+  have hsInv := invOf s hs
   cases v
-  · simp only [simPubKeyWord, F.smul_encode, ZMod.natCast_mod, ZMod.natCast_zmod_val, hsInv,
+  · simp only [simPubKeyWord, Nat.mod_eq_of_lt (ZMod.val_lt s),
+      Nat.mod_eq_of_lt (ZMod.val_lt r), F.smul_encode, hsInv, ZMod.natCast_zmod_val,
       F.wordSub_encode, simZModSecret, smul_smul, sub_smul]
-  · have hrNe : r ≠ 0 := hr.resolve_left (by decide)
-    have hrVal : ((r.val : ℕ) : ZMod (F.order d)) ≠ 0 := by
-      simpa only [ZMod.natCast_zmod_val] using hrNe
-    have hrInv := modInv_zmod_cast_eq_inv r.val hrVal
-    simp only [ZMod.natCast_zmod_val] at hrInv
-    simp only [simPubKeyWord, F.smul_encode, hsInv, hrInv, F.wordSub_encode, simZModSecret]
+  · have hrInv := invOf r (hr.resolve_left (by decide))
+    simp only [simPubKeyWord, Nat.mod_eq_of_lt (ZMod.val_lt s),
+      Nat.mod_eq_of_lt (ZMod.val_lt r), F.smul_encode, hsInv, hrInv, F.wordSub_encode,
+      simZModSecret]
     rw [smul_smul]
     congr 1
     calc r⁻¹ • ((s⁻¹ * a) • F.generator d - F.generator d)
@@ -633,6 +630,13 @@ private theorem simPubKeyWord_encode (F : PrimeOrderGroupFamily) (v : Variant) (
             rw [one_smul]
       _ = r⁻¹ • ((s⁻¹ * a - 1) • F.generator d) := by rw [← sub_smul]
       _ = (r⁻¹ * (s⁻¹ * a - 1)) • F.generator d := by rw [smul_smul]
+
+private theorem exists_simPubKeyWord_encode (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
+    (u : F.Carrier d) (sStar rStar : ℕ) :
+    ∃ yA : F.Carrier d, simPubKeyWord F v d (F.encode d u) sStar rStar = F.encode d yA := by
+  cases v
+  · exact ⟨_, by simp only [simPubKeyWord, F.smul_encode, F.wordSub_encode]; rfl⟩
+  · exact ⟨_, by simp only [simPubKeyWord, F.smul_encode, F.wordSub_encode]; rfl⟩
 
 private def RealGood (v : Variant) {q : ℕ} (t : ZMod q × ZMod q × ZMod q) : Prop :=
   t.2.1 ≠ 0 ∧ match v with
@@ -665,62 +669,23 @@ private theorem simToReal_realToSim (v : Variant) {q : ℕ} [Fact q.Prime]
       _ = (r⁻¹ * r) * α := by rw [← mul_assoc]
       _ = α := by rw [inv_mul_cancel₀ hr', one_mul]
 
-private theorem card_realGood_sdss1_bad_le (q : ℕ) [Fact q.Prime] :
-    (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => t.2.2 + t.1 = 0).card ≤ q ^ 2 := by
-  have hinj : (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => t.2.2 + t.1 = 0) ⊆
-      Finset.image (fun p : ZMod q × ZMod q => (p.1, p.2, -p.1)) Finset.univ := by
-    intro t ht
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ht
-    have hr : t.2.2 = -t.1 := eq_neg_of_add_eq_zero_left ht
-    exact Finset.mem_image.mpr ⟨(t.1, t.2.1), Finset.mem_univ _, by ext <;> simp [hr]⟩
+private theorem card_filter_triple_le_sq (q : ℕ) [NeZero q] (P : ZMod q × ZMod q × ZMod q → Prop)
+    [DecidablePred P] (f : ZMod q × ZMod q → ZMod q × ZMod q × ZMod q)
+    (hsub : ∀ t, P t → ∃ p, f p = t) :
+    (Finset.univ.filter P).card ≤ q ^ 2 := by
+  have hinj : Finset.univ.filter P ⊆ Finset.image f Finset.univ := fun t ht => by
+    obtain ⟨p, hp⟩ := hsub t (Finset.mem_filter.mp ht).2
+    exact Finset.mem_image.mpr ⟨p, Finset.mem_univ _, hp⟩
   exact (Finset.card_le_card hinj).trans (Finset.card_image_le.trans (by
-    simp only [Finset.card_univ, Fintype.card_prod, ZMod.card]
-    nlinarith))
+    simp only [Finset.card_univ, Fintype.card_prod, ZMod.card]; nlinarith))
 
 private instance instDecidablePredRealGood (v : Variant) (q : ℕ) :
     DecidablePred (RealGood v (q := q)) := fun t => by
   cases v <;> unfold RealGood <;> infer_instance
 
-private theorem card_realGood_sdss2_bad_le (q : ℕ) [Fact q.Prime] :
-    (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q =>
-      1 + t.1 * t.2.2 = 0 ∨ t.2.2 = 0).card ≤ 2 * q ^ 2 := by
-  let S2a := Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => 1 + t.1 * t.2.2 = 0
-  let S2b := Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => t.2.2 = 0
-  have hS2a : S2a.card ≤ q ^ 2 := by
-    have hinj : S2a ⊆ Finset.image
-        (fun p : ZMod q × ZMod q => (-p.2⁻¹, p.1, p.2)) Finset.univ := by
-      intro t ht
-      simp only [S2a, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-      have hmul : t.1 * t.2.2 = -1 := eq_neg_of_add_eq_zero_right ht
-      have ht2 : t.2.2 ≠ 0 := by
-        intro h0
-        rw [h0, mul_zero] at hmul
-        simp at hmul
-      have ht1 : t.1 = -t.2.2⁻¹ := by
-        calc t.1 = t.1 * (t.2.2 * t.2.2⁻¹) := by rw [mul_inv_cancel₀ ht2, mul_one]
-          _ = (t.1 * t.2.2) * t.2.2⁻¹ := by rw [← mul_assoc]
-          _ = (-1) * t.2.2⁻¹ := by rw [hmul]
-          _ = -t.2.2⁻¹ := by ring
-      exact Finset.mem_image.mpr ⟨(t.2.1, t.2.2), Finset.mem_univ _, by ext <;> simp [ht1]⟩
-    exact (Finset.card_le_card hinj).trans (Finset.card_image_le.trans (by simp [sq]))
-  have hS2b : S2b.card ≤ q ^ 2 := by
-    have hinj : S2b ⊆ Finset.image (fun p : ZMod q × ZMod q => (p.1, p.2, 0)) Finset.univ := by
-      intro t ht
-      simp only [S2b, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-      exact Finset.mem_image.mpr ⟨(t.1, t.2.1), Finset.mem_univ _, by ext <;> simp [ht]⟩
-    exact (Finset.card_le_card hinj).trans (Finset.card_image_le.trans (by simp [sq]))
-  have hsub : (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q =>
-      1 + t.1 * t.2.2 = 0 ∨ t.2.2 = 0) ⊆ S2a ∪ S2b := by
-    intro t ht
-    simp only [S2a, S2b, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at ht ⊢
-    exact ht
-  calc _ ≤ (S2a ∪ S2b).card := Finset.card_le_card hsub
-    _ ≤ S2a.card + S2b.card := Finset.card_union_le _ _
-    _ ≤ q ^ 2 + q ^ 2 := Nat.add_le_add hS2a hS2b
-    _ = 2 * q ^ 2 := by ring
-
 private theorem card_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
     (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => ¬ RealGood v t).card ≤ 3 * q ^ 2 := by
+  classical
   let S1 : Finset (ZMod q × ZMod q × ZMod q) := Finset.univ.filter fun t => t.2.1 = 0
   let S2 : Finset (ZMod q × ZMod q × ZMod q) := match v with
     | .sdss1 => Finset.univ.filter fun t => t.2.2 + t.1 = 0
@@ -736,17 +701,33 @@ private theorem card_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
       · by_cases h1 : 1 + t.1 * t.2.2 = 0
         · exact Or.inr (Or.inl h1)
         · exact Or.inr (Or.inr (ht hκ h1))
-  have hS1 : S1.card ≤ q ^ 2 := by
-    have hinj : S1 ⊆ Finset.image (fun p : ZMod q × ZMod q => (p.1, (0 : ZMod q), p.2))
-        Finset.univ := by
-      intro t ht
-      simp only [S1, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-      exact Finset.mem_image.mpr ⟨(t.1, t.2.2), Finset.mem_univ _, by ext <;> simp [ht]⟩
-    exact (Finset.card_le_card hinj).trans (Finset.card_image_le.trans (by simp [sq]))
+  have hS1 : S1.card ≤ q ^ 2 :=
+    card_filter_triple_le_sq q _ (fun p => (p.1, 0, p.2)) fun t ht =>
+      ⟨(t.1, t.2.2), by ext <;> simp [ht.symm]⟩
   have hS2 : S2.card ≤ 2 * q ^ 2 := by
-    cases v <;> simp only [S2]
-    · exact (card_realGood_sdss1_bad_le q).trans (Nat.le_mul_of_pos_left (q ^ 2) (by norm_num))
-    · exact card_realGood_sdss2_bad_le q
+    cases v
+    · refine (card_filter_triple_le_sq q _ (fun p => (p.1, p.2, -p.1)) fun t ht =>
+        ⟨(t.1, t.2.1), by ext <;> simp [eq_neg_of_add_eq_zero_left ht]⟩).trans ?_
+      omega
+    · refine (Finset.card_le_card (show S2 ⊆
+          (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => 1 + t.1 * t.2.2 = 0) ∪
+          (Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => t.2.2 = 0) from fun t ht => by
+        simpa only [S2, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] using
+          ht)).trans ((Finset.card_union_le _ _).trans (Nat.add_le_add
+        (card_filter_triple_le_sq q _ (fun p => (-p.2⁻¹, p.1, p.2)) fun t ht => by
+          have hmul : t.1 * t.2.2 = -1 := eq_neg_of_add_eq_zero_right ht
+          have ht2 : t.2.2 ≠ 0 := fun h0 => by
+            rw [h0, mul_zero] at hmul
+            simp at hmul
+          have ht1 : t.1 = -t.2.2⁻¹ := by
+            calc t.1 = t.1 * (t.2.2 * t.2.2⁻¹) := by rw [mul_inv_cancel₀ ht2, mul_one]
+              _ = (t.1 * t.2.2) * t.2.2⁻¹ := by rw [← mul_assoc]
+              _ = -t.2.2⁻¹ := by
+                rw [hmul]
+                ring
+          exact ⟨(t.2.1, t.2.2), by ext <;> simp [ht1]⟩)
+        (card_filter_triple_le_sq q _ (fun p => (p.1, p.2, 0)) fun t ht =>
+          ⟨(t.1, t.2.1), by ext <;> simp [ht]⟩))) |>.trans (by omega)
   calc _ ≤ (S1 ∪ S2).card := Finset.card_le_card hsub
     _ ≤ S1.card + S2.card := Finset.card_union_le _ _
     _ ≤ q ^ 2 + 2 * q ^ 2 := Nat.add_le_add hS1 hS2
@@ -778,82 +759,18 @@ private theorem uniform_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
         rw [show (q : ℝ≥0∞) ^ 3 = q * q ^ 2 by ring,
           ENNReal.mul_div_mul_right _ _ (pow_ne_zero 2 hq0) (ENNReal.pow_ne_top hqTop)]
 
-private theorem map_uniform_sub_le_good {T γ : Type} [Fintype T] [Nonempty T]
-    (Good₁ : T → Prop) (φ ψ : T → T) (f g : T → γ)
-    (hψ_left : ∀ t, Good₁ t → ψ (φ t) = t) (hfg : ∀ t, Good₁ t → g (φ t) = f t) (y : γ) :
-    (PMF.uniformOfFintype T).map f y - (PMF.uniformOfFintype T).map g y ≤
-      ∑' t : T, (by
-        classical exact if ¬ Good₁ t ∧ y = f t then PMF.uniformOfFintype T t else 0) := by
-  classical
-  let μ := PMF.uniformOfFintype T
-  rw [PMF.map_apply, PMF.map_apply]
-  have hsplit : (∑' t : T, if y = f t then μ t else 0) =
-      (∑' t : T, if Good₁ t ∧ y = f t then μ t else 0) +
-      (∑' t : T, if ¬ Good₁ t ∧ y = f t then μ t else 0) := by
-    rw [← Summable.tsum_add CompleteLattice.summable CompleteLattice.summable]
-    refine tsum_congr fun t => ?_
-    by_cases hg : Good₁ t <;> by_cases hf : y = f t <;> simp [hg, hf]
-  have hinjSum : (∑' t : T, if Good₁ t ∧ y = f t then μ t else 0) ≤
-      (∑' u : T, if y = g u then μ u else 0) := by
-    let S := Finset.univ.filter fun t : T => Good₁ t ∧ y = f t
-    let U := Finset.univ.filter fun u : T => y = g u
-    have hSU : S.image φ ⊆ U := by
-      intro u hu
-      rcases Finset.mem_image.mp hu with ⟨t, ht, rfl⟩
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-      simp only [U, Finset.mem_filter, Finset.mem_univ, true_and, hfg t ht.1, ht.2]
-    have hinjOn : Set.InjOn φ S := fun t₁ ht₁ t₂ ht₂ heq => by
-      simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at ht₁ ht₂
-      have h := congrArg ψ heq
-      simpa [hψ_left t₁ ht₁.1, hψ_left t₂ ht₂.1] using h
-    have hcardLe : S.card ≤ U.card := by
-      calc S.card = (S.image φ).card := (Finset.card_image_of_injOn hinjOn).symm
-        _ ≤ U.card := Finset.card_le_card hSU
-    rw [tsum_fintype, tsum_fintype, ← Finset.sum_filter, ← Finset.sum_filter]
-    simp only [Finset.sum_const, nsmul_eq_mul, μ, PMF.uniformOfFintype_apply]
-    change S.card * ((Fintype.card T : ℝ≥0∞)⁻¹) ≤ U.card * ((Fintype.card T : ℝ≥0∞)⁻¹)
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcardLe) (zero_le)
-  rw [hsplit]
-  exact tsub_le_iff_left.mpr (by gcongr)
-
-private theorem closeTo_map_uniform_of_bijOn_good {T γ : Type} [Fintype T] [Nonempty T]
-    (Good₁ : T → Prop) (φ ψ : T → T) (f g : T → γ)
-    (hψ_left : ∀ t, Good₁ t → ψ (φ t) = t) (hfg : ∀ t, Good₁ t → g (φ t) = f t) :
-    CloseTo ((PMF.uniformOfFintype T).map f) ((PMF.uniformOfFintype T).map g)
-      ((PMF.uniformOfFintype T).toOuterMeasure {t | ¬ Good₁ t}) := by
-  classical
-  let μ := PMF.uniformOfFintype T
-  refine Probability.closeTo_iff_tsum_tsub_le.mpr ?_
-  calc (∑' y : γ, (μ.map f y - μ.map g y))
-      ≤ ∑' y : γ, ∑' t : T, (if ¬ Good₁ t ∧ y = f t then μ t else 0) :=
-        tsum_le_tsum (map_uniform_sub_le_good Good₁ φ ψ f g hψ_left hfg)
-    _ = ∑' t : T, ∑' y : γ, (if ¬ Good₁ t ∧ y = f t then μ t else 0) := tsum_comm
-    _ = ∑' t : T, (if ¬ Good₁ t then μ t else 0) := by
-        refine tsum_congr fun t => ?_
-        by_cases hg : Good₁ t
-        · simp [hg]
-        · simp only [hg, not_false_eq_true, true_and]
-          rw [tsum_eq_single (f t)]
-          · simp
-          · intro y hy
-            simp [hy]
-    _ = μ.toOuterMeasure {t | ¬ Good₁ t} := by
-        rw [PMF.toOuterMeasure_apply]
-        refine tsum_congr fun t => ?_
-        by_cases hg : Good₁ t <;> simp [Set.indicator, hg]
-
 private def realTupleOfZMod (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
     (t : ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))
     (β : ZMod (F.order d)) :
-    F.Carrier d × F.Carrier d × F.Carrier d × F.Carrier d × ℕ × ℕ :=
-  (t.1 • F.generator d, β • F.generator d, t.2.1 • F.generator d, (t.2.1 * β) • F.generator d,
+    F.Carrier d × F.Carrier d × F.Carrier d × ℕ × ℕ :=
+  (t.1 • F.generator d, β • F.generator d, (t.2.1 * β) • F.generator d,
     (signcryptScalarZMod v t.2.1 t.2.2 t.1).val, t.2.2.val)
 
 private def simTupleOfZMod (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
     (t : ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))
     (β : ZMod (F.order d)) :
-    F.Carrier d × F.Carrier d × F.Carrier d × F.Carrier d × ℕ × ℕ :=
-  (simZModSecret v t.1 t.2.1 t.2.2 • F.generator d, β • F.generator d, t.1 • F.generator d,
+    F.Carrier d × F.Carrier d × F.Carrier d × ℕ × ℕ :=
+  (simZModSecret v t.1 t.2.1 t.2.2 • F.generator d, β • F.generator d,
     (t.1 * β) • F.generator d, t.2.1.val, t.2.2.val)
 
 private theorem closeTo_realTuple_simTuple (F : PrimeOrderGroupFamily) (v : Variant)
@@ -961,35 +878,6 @@ private theorem closeTo_answer_simWordReply_romDist (F : PrimeOrderGroupFamily) 
     rw [RandomOracle.answer_of_none _ _ _ hc, RandomOracle.answer_of_none _ _ _ hc]
     exact (closeTo_simWordReply_romDist F msgLen n d req).map _
 
-private theorem closeTo_runWith_answer_simWordReply_romDist (F : PrimeOrderGroupFamily)
-    (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) {α : Type}
-    (prog : FunctionOracleComp SigncryptOp α) {Q : ℕ} (hQ : prog.IsQueryBounded Q) (s : ROCache) :
-    CloseTo
-      (ProbOracleComp.runWith
-        (RandomOracle.answer fun r => ProbComp.eval (simWordReply F msgLen n d r)) prog s)
-      (ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d)) prog s)
-      ((Q : ℝ≥0∞) / 2 ^ n) := by
-  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-  have hsim := OracleComp.closeTo_run_interpret_simulation
-    (Sum.elim (fun _ : ℕ => 0) (fun _ : SigncryptOp × List Bool => 1))
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-      (RandomOracle.answer fun r => ProbComp.eval (simWordReply F msgLen n d r)))
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-      (RandomOracle.answer (romDist F msgLen n d)))
-    PMF.pure ((1 : ℝ≥0∞) / 2 ^ n) (fun q s => by
-      cases q with
-      | inl m =>
-        simp only [OracleComp.sumHandler, Sum.elim_inl, Nat.cast_zero, zero_mul, PMF.map,
-          Function.comp_def, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind]
-        exact (CloseTo.refl _).mono zero_le
-      | inr req =>
-        simp only [OracleComp.sumHandler, Sum.elim_inr, Nat.cast_one, one_mul, PMF.map,
-          Function.comp_def, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind]
-        exact closeTo_answer_simWordReply_romDist F msgLen n d req s)
-    prog hQ s
-  simpa [PMF.map, Function.comp_def, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind,
-    div_eq_mul_inv] using hsim
-
 private noncomputable def seedCache (kKey hKey : SigncryptOp × List Bool)
     (pad rEnc : List Bool) (c : ROCache) : ROCache :=
   Function.update (Function.update c kKey (some pad)) hKey (some rEnc)
@@ -1008,109 +896,99 @@ private noncomputable def seededAnswer (kKey hKey : SigncryptOp × List Bool)
   else
     RandomOracle.answer dist req c
 
-private theorem seedCache_update_other {kKey hKey req : SigncryptOp × List Bool}
-    (pad rEnc val : List Bool) (c : ROCache) (hk : req ≠ kKey) (hh : req ≠ hKey) :
-    seedCache kKey hKey pad rEnc (Function.update c req (some val)) =
-      Function.update (seedCache kKey hKey pad rEnc c) req (some val) := by
-  funext q
-  simp only [seedCache, Function.update]
-  split_ifs <;> subst_vars <;> simp_all
+private def seedCacheInv (kKey hKey : SigncryptOp × List Bool)
+    (pad rEnc : List Bool) (s : ROCache) : Prop :=
+  (s kKey = none ∨ s kKey = some pad) ∧ (s hKey = none ∨ s hKey = some rEnc)
 
-private theorem seedCache_update_self_k {kKey hKey : SigncryptOp × List Bool}
-    (pad rEnc : List Bool) (c : ROCache) (_hne : kKey ≠ hKey) :
-    seedCache kKey hKey pad rEnc (Function.update c kKey (some pad)) =
-      seedCache kKey hKey pad rEnc c := by
-  funext q
-  simp only [seedCache, Function.update]
-  split_ifs with h1 h2 <;> simp_all
+private theorem seededAnswer_preserve (kKey hKey : SigncryptOp × List Bool)
+    (hne : kKey ≠ hKey) (pad rEnc : List Bool)
+    (dist : SigncryptOp × List Bool → PMF (List Bool)) (req : SigncryptOp × List Bool)
+    (s : ROCache) (hs : seedCacheInv kKey hKey pad rEnc s) (a : List Bool) (s' : ROCache)
+    (hres : (a, s') ∈ (seededAnswer kKey hKey pad rEnc dist req s).support) :
+    seedCacheInv kKey hKey pad rEnc s' := by
+  rcases hs with ⟨hsK, hsH⟩
+  dsimp only [seededAnswer] at hres
+  split_ifs at hres with hqk hqh
+  · cases hsk : s req with
+    | none =>
+      rw [hqk] at hsk
+      rw [hqk, hsk] at hres
+      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
+      rw [hres.2]
+      exact ⟨Or.inr (by simp), by simpa [Function.update, hqk, hne.symm] using hsH⟩
+    | some v =>
+      rw [hsk] at hres
+      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
+      rw [hres.2]
+      exact ⟨hsK, hsH⟩
+  · cases hsh : s req with
+    | none =>
+      rw [hqh] at hsh
+      rw [hqh, hsh] at hres
+      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
+      rw [hres.2]
+      exact ⟨by simpa [Function.update, hqh, hne] using hsK, Or.inr (by simp)⟩
+    | some v =>
+      rw [hsh] at hres
+      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
+      rw [hres.2]
+      exact ⟨hsK, hsH⟩
+  · cases hcur : s req
+    · rw [RandomOracle.answer_of_none _ _ _ hcur, PMF.mem_support_map_iff] at hres
+      rcases hres with ⟨_, _, h⟩
+      rw [← (Prod.mk.injEq _ _ _ _).mp h |>.2]
+      exact ⟨by simpa [Function.update, Ne.symm hqk] using hsK,
+        by simpa [Function.update, Ne.symm hqh] using hsH⟩
+    · rw [RandomOracle.answer_of_some _ _ _ _ hcur, PMF.mem_support_pure_iff,
+        Prod.mk.injEq] at hres
+      rw [hres.2]
+      exact ⟨hsK, hsH⟩
 
-private theorem seedCache_update_self_h {kKey hKey : SigncryptOp × List Bool}
-    (pad rEnc : List Bool) (c : ROCache) :
-    seedCache kKey hKey pad rEnc (Function.update c hKey (some rEnc)) =
-      seedCache kKey hKey pad rEnc c := by
-  funext q
-  simp only [seedCache, Function.update]
-  split_ifs with h1 <;> simp_all
-
-private theorem run_interpret_seedCache_hit (kKey hKey key : SigncryptOp × List Bool)
-    (pad rEnc val : List Bool) (dist : SigncryptOp × List Bool → PMF (List Bool)) {α : Type}
-    (cont : List Bool → FunctionOracleComp SigncryptOp α) (c : ROCache)
-    (hseed : seedCache kKey hKey pad rEnc c key = some val)
-    (hcVal : c key = none ∨ c key = some val)
-    (hsans_some : c key = some val →
-      seededAnswer kKey hKey pad rEnc dist key c = PMF.pure (val, c))
-    (hsans_none : c key = none →
-      seededAnswer kKey hKey pad rEnc dist key c =
-        PMF.pure (val, Function.update c key (some val)) ∧
-      seedCache kKey hKey pad rEnc (Function.update c key (some val)) =
-        seedCache kKey hKey pad rEnc c)
-    (ih_some : c key = some val →
-      ((ProbOracleComp.runWith (RandomOracle.answer dist) (cont val)
-          (seedCache kKey hKey pad rEnc c)).bind fun x => PMF.pure x.1) =
-        ((ProbOracleComp.runWith (seededAnswer kKey hKey pad rEnc dist) (cont val) c).bind
-          fun x => PMF.pure x.1))
-    (ih_none : c key = none →
-      ((ProbOracleComp.runWith (RandomOracle.answer dist) (cont val)
-          (seedCache kKey hKey pad rEnc (Function.update c key (some val)))).bind fun x =>
-            PMF.pure x.1) =
-        ((ProbOracleComp.runWith (seededAnswer kKey hKey pad rEnc dist) (cont val)
-            (Function.update c key (some val))).bind
-          fun x => PMF.pure x.1)) :
-    ((RandomOracle.answer dist key (seedCache kKey hKey pad rEnc c)).bind fun x =>
-        (ProbOracleComp.runWith (RandomOracle.answer dist) (cont x.1) x.2).bind fun y =>
-          PMF.pure y.1) =
-      ((seededAnswer kKey hKey pad rEnc dist key c).bind fun x =>
-        (ProbOracleComp.runWith (seededAnswer kKey hKey pad rEnc dist) (cont x.1) x.2).bind
-          fun y => PMF.pure y.1) := by
-  rw [RandomOracle.answer_of_some _ _ _ _ hseed, PMF.pure_bind]
-  cases hck : c key with
-  | some v =>
-    have hv : v = val := by simpa [hck] using hcVal
-    subst hv
-    rw [hsans_some hck, PMF.pure_bind]
-    exact ih_some hck
-  | none =>
-    obtain ⟨hs, hupd⟩ := hsans_none hck
-    rw [hs, PMF.pure_bind, ← hupd]
-    exact ih_none hck
-
-private theorem run_interpret_seedCache_other (kKey hKey : SigncryptOp × List Bool)
-    (pad rEnc : List Bool) (dist : SigncryptOp × List Bool → PMF (List Bool)) {α : Type}
-    (req : SigncryptOp × List Bool) (hqk : req ≠ kKey) (hqh : req ≠ hKey)
-    (cont : List Bool → FunctionOracleComp SigncryptOp α) (c : ROCache)
-    (hcK : c kKey = none ∨ c kKey = some pad) (hcH : c hKey = none ∨ c hKey = some rEnc)
-    (ih : ∀ u c', c' kKey = none ∨ c' kKey = some pad → c' hKey = none ∨ c' hKey = some rEnc →
-      ((ProbOracleComp.runWith (RandomOracle.answer dist) (cont u)
-          (seedCache kKey hKey pad rEnc c')).bind fun x => PMF.pure x.1) =
-        ((ProbOracleComp.runWith (seededAnswer kKey hKey pad rEnc dist) (cont u) c').bind
-          fun x => PMF.pure x.1)) :
-    ((RandomOracle.answer dist req (seedCache kKey hKey pad rEnc c)).bind fun x =>
-        (ProbOracleComp.runWith (RandomOracle.answer dist) (cont x.1) x.2).bind fun y =>
-          PMF.pure y.1) =
-      ((seededAnswer kKey hKey pad rEnc dist req c).bind fun x =>
-        (ProbOracleComp.runWith (seededAnswer kKey hKey pad rEnc dist) (cont x.1) x.2).bind
-          fun y => PMF.pure y.1) := by
-  have hsc : seedCache kKey hKey pad rEnc c req = c req := by
-    simp [seedCache, Function.update, hqk, hqh]
-  have hstep : seededAnswer kKey hKey pad rEnc dist req c = RandomOracle.answer dist req c := by
-    simp [seededAnswer, hqk, hqh]
-  rw [hstep]
-  cases hcr : c req with
-  | some v =>
-    have hsc' : seedCache kKey hKey pad rEnc c req = some v := hsc.trans hcr
-    rw [RandomOracle.answer_of_some _ _ _ _ hcr,
-      RandomOracle.answer_of_some _ _ _ _ hsc', PMF.pure_bind, PMF.pure_bind]
-    exact ih v c hcK hcH
-  | none =>
-    have hsc' : seedCache kKey hKey pad rEnc c req = none := hsc.trans hcr
-    rw [RandomOracle.answer_of_none _ _ _ hcr,
-      RandomOracle.answer_of_none _ _ _ hsc', PMF.bind_map, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun v _ => ?_
-    simp only [Function.comp_def]
-    rw [← seedCache_update_other pad rEnc v c hqk hqh]
-    exact ih v (Function.update c req (some v))
-      (by simpa [Function.update, Ne.symm hqk] using hcK)
-      (by simpa [Function.update, Ne.symm hqh] using hcH)
+private theorem seededAnswer_step (kKey hKey : SigncryptOp × List Bool)
+    (hne : kKey ≠ hKey) (pad rEnc : List Bool)
+    (dist : SigncryptOp × List Bool → PMF (List Bool)) (req : SigncryptOp × List Bool)
+    (s : ROCache) (hs : seedCacheInv kKey hKey pad rEnc s) :
+    (seededAnswer kKey hKey pad rEnc dist req s).map
+        (fun x => (x.1, seedCache kKey hKey pad rEnc x.2)) =
+      RandomOracle.answer dist req (seedCache kKey hKey pad rEnc s) := by
+  rcases hs with ⟨hsK, hsH⟩
+  dsimp only [seededAnswer]
+  split_ifs with hqk hqh
+  · have hseed : seedCache kKey hKey pad rEnc s req = some pad := by
+      simp [seedCache, Function.update, hqk, hne]
+    rw [RandomOracle.answer_of_some _ _ _ _ hseed]
+    cases hsk : s req with
+    | some v =>
+      rw [hqk] at hsk
+      have hv : v = pad := by simpa [hsk] using hsK
+      subst hv
+      simp
+    | none =>
+      have hupd : seedCache kKey hKey pad rEnc (Function.update s req (some pad)) =
+          seedCache kKey hKey pad rEnc s := by
+        funext q
+        simp only [seedCache, Function.update]
+        split_ifs <;> simp_all
+      simp [hupd]
+  · have hseed : seedCache kKey hKey pad rEnc s req = some rEnc := by
+      simp [seedCache, Function.update, hqh]
+    rw [RandomOracle.answer_of_some _ _ _ _ hseed]
+    cases hsh : s req with
+    | some v =>
+      rw [hqh] at hsh
+      have hv : v = rEnc := by simpa [hsh] using hsH
+      subst hv
+      simp
+    | none =>
+      have hupd : seedCache kKey hKey pad rEnc (Function.update s req (some rEnc)) =
+          seedCache kKey hKey pad rEnc s := by
+        funext q
+        simp only [seedCache, Function.update]
+        split_ifs <;> simp_all
+      simp [hupd]
+  · rw [seedCache, RandomOracle.answer_update_of_ne dist hqh,
+      RandomOracle.answer_update_of_ne dist hqk, PMF.map_comp]
+    rfl
 
 private theorem run_interpret_seedCache_eq_seededAnswer (kKey hKey : SigncryptOp × List Bool)
     (hne : kKey ≠ hKey) (pad rEnc : List Bool)
@@ -1121,140 +999,34 @@ private theorem run_interpret_seedCache_eq_seededAnswer (kKey hKey : SigncryptOp
         (seedCache kKey hKey pad rEnc c)).bind fun x => PMF.pure x.1) =
       ((ProbOracleComp.runWith (seededAnswer kKey hKey pad rEnc dist) prog c).bind
         fun x => PMF.pure x.1) := by
-  induction prog using OracleComp.induction generalizing c with
-  | pure a => simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    rcases q with m | req
-    · rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret,
-        OracleComp.run_interpret_bind, OracleComp.run_interpret_bind,
-        OracleComp.run_interpret_query, OracleComp.run_interpret_query]
-      simp only [OracleComp.sumHandler, StateT.lift, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun u _ => ?_
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      exact ih u c hcK hcH
-    · rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret,
-        OracleComp.run_interpret_bind, OracleComp.run_interpret_bind,
-        OracleComp.run_interpret_query, OracleComp.run_interpret_query]
-      simp only [OracleComp.sumHandler, PMF.monad_bind_eq_bind, PMF.bind_bind,
-        ← ProbOracleComp.runWith_eq_run_interpret]
-      by_cases hqk : req = kKey
-      · subst hqk
-        exact run_interpret_seedCache_hit req hKey req pad rEnc pad dist cont c
-          (by simp [seedCache, Function.update, hne]) hcK
-          (fun hsome => by simp [seededAnswer, hsome])
-          (fun hnone => ⟨by simp [seededAnswer, hnone], seedCache_update_self_k pad rEnc c hne⟩)
-          (fun _ => ih pad c hcK hcH)
-          (fun _ => ih pad (Function.update c req (some pad)) (by simp)
-            (by simpa [Function.update, hne.symm] using hcH))
-      · by_cases hqh : req = hKey
-        · subst hqh
-          exact run_interpret_seedCache_hit kKey req req pad rEnc rEnc dist cont c
-            (by simp [seedCache, Function.update]) hcH
-            (fun hsome => by simp [seededAnswer, hne.symm, hsome])
-            (fun hnone => ⟨by simp [seededAnswer, hne.symm, hnone],
-              seedCache_update_self_h pad rEnc c⟩)
-            (fun _ => ih rEnc c hcK hcH)
-            (fun _ => ih rEnc (Function.update c req (some rEnc))
-              (by simpa [Function.update, hne] using hcK) (by simp))
-        · exact run_interpret_seedCache_other kKey hKey pad rEnc dist req hqk hqh cont c hcK hcH ih
+  have hmap := (ProbOracleComp.runWith_map_state_of_invariant
+    (seededAnswer kKey hKey pad rEnc dist) (RandomOracle.answer dist)
+    (seedCache kKey hKey pad rEnc) (seedCacheInv kKey hKey pad rEnc)
+    (seededAnswer_preserve kKey hKey hne pad rEnc dist)
+    (seededAnswer_step kKey hKey hne pad rEnc dist) prog c ⟨hcK, hcH⟩).symm
+  have hbind := congrArg (·.bind fun x : α × ROCache => PMF.pure x.1) hmap
+  simpa [PMF.bind_map, Function.comp_def] using hbind
 
-private theorem identicalUntilBad_seededAnswer_step (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (K : F.Carrier d) (mBit pad rEnc : List Bool)
-    (dist : SigncryptOp × List Bool → PMF (List Bool))
-    (q : ℕ ⊕ SigncryptOp × List Bool) (s : ROCache) (hs : ¬ CacheHitK F d K s)
-    (a : probOracleSpec (fun _ : SigncryptOp × List Bool => List Bool) q)
-    (s' : ROCache) (hs' : ¬ CacheHitK F d K s') :
-    OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-        (seededAnswer (.kdf, F.encode d K)
-          (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) pad rEnc dist) q s (a, s') =
-      OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-        (RandomOracle.answer dist) q s (a, s') := by
-  rcases q with m | req
-  · rfl
-  · dsimp only [OracleComp.sumHandler]
-    rw [seededAnswer]
-    split_ifs with hqk hqh
-    · subst hqk
-      have hnone : s (.kdf, F.encode d K) = none :=
-        Option.isNone_iff_eq_none.mp (Option.isSome_eq_false_iff.mp
-          (Bool.eq_false_iff.mpr fun hsome => hs (Or.inl hsome)))
-      rw [hnone, RandomOracle.answer_of_none _ _ _ hnone]
-      have hL : (PMF.pure (pad, Function.update s (.kdf, F.encode d K) (some pad)))
-          (a, s') = 0 := by
-        rw [PMF.apply_eq_zero_iff]
-        intro hmem
-        rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        exact hs' (Or.inl (by simp [hmem.2]))
-      have hR : (PMF.map (fun val => (val, Function.update s (.kdf, F.encode d K) (some val)))
-          (dist (.kdf, F.encode d K))) (a, s') = 0 := by
-        rw [PMF.apply_eq_zero_iff]
-        intro hmem
-        rw [PMF.mem_support_map_iff] at hmem
-        rcases hmem with ⟨val, _, h⟩; cases h
-        exact hs' (Or.inl (by simp [Function.update]))
-      exact hL.trans hR.symm
-    · subst hqh
-      have hnone : s (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) = none :=
-        Option.isNone_iff_eq_none.mp (Option.isSome_eq_false_iff.mp
-          (Bool.eq_false_iff.mpr fun hsome => hs (Or.inr ⟨mBit, hsome⟩)))
-      rw [hnone, RandomOracle.answer_of_none _ _ _ hnone]
-      have hL : (PMF.pure (rEnc, Function.update s
-          (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) (some rEnc))) (a, s') = 0 := by
-        rw [PMF.apply_eq_zero_iff]
-        intro hmem
-        rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        exact hs' (Or.inr ⟨mBit, by simp [hmem.2]⟩)
-      have hR : (PMF.map (fun val => (val, Function.update s
-          (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) (some val)))
-          (dist (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩))) (a, s') = 0 := by
-        rw [PMF.apply_eq_zero_iff]
-        intro hmem
-        rw [PMF.mem_support_map_iff] at hmem
-        rcases hmem with ⟨val, _, h⟩; cases h
-        exact hs' (Or.inr ⟨mBit, by simp [Function.update]⟩)
-      exact hL.trans hR.symm
-    · rfl
-
-private theorem identicalUntilBad_seededAnswer_badL (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (K : F.Carrier d) (mBit pad rEnc : List Bool)
-    (dist : SigncryptOp × List Bool → PMF (List Bool))
-    (q : ℕ ⊕ SigncryptOp × List Bool) (s : ROCache) (hs : CacheHitK F d K s)
-    (x : probOracleSpec (fun _ : SigncryptOp × List Bool => List Bool) q × ROCache)
-    (hx : x ∈ (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-      (seededAnswer (.kdf, F.encode d K)
-        (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) pad rEnc dist) q s).support) :
-    CacheHitK F d K x.2 := by
-  rcases q with m | req
-  · dsimp only [OracleComp.sumHandler, StateT.lift] at hx
-    supp_cases hx
-    exact hs
-  · dsimp only [OracleComp.sumHandler] at hx
-    rw [seededAnswer] at hx
-    split_ifs at hx with hqk hqh
-    · subst hqk
-      cases hsr : s (.kdf, F.encode d K) with
-      | some v =>
-        rw [hsr, PMF.mem_support_pure_iff] at hx
-        cases hx
-        exact hs
-      | none =>
-        rw [hsr, PMF.mem_support_pure_iff] at hx
-        cases hx
-        exact cacheHitK_update_mono F d K s (.kdf, F.encode d K) pad hs
-    · subst hqh
-      cases hsr : s (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) with
-      | some v =>
-        rw [hsr, PMF.mem_support_pure_iff] at hx
-        cases hx
-        exact hs
-      | none =>
-        rw [hsr, PMF.mem_support_pure_iff] at hx
-        cases hx
-        exact cacheHitK_update_mono F d K s
-          (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩) rEnc hs
-    · exact cacheHitK_of_mem_support_answer F d K dist req s x.2 x.1 hx hs
+private theorem answer_eq_zero_of_hit_update {F : PrimeOrderGroupFamily} {d : F.Desc}
+    {K : F.Carrier d} {s s' : ROCache} (hs' : ¬ CacheHitK F d K s')
+    {key : SigncryptOp × List Bool} {val : List Bool}
+    (dist : SigncryptOp × List Bool → PMF (List Bool)) (hsnone : s key = none)
+    (hhit : ∀ v, CacheHitK F d K (Function.update s key (some v)))
+    (a : List Bool) :
+    (PMF.pure (val, Function.update s key (some val))) (a, s') =
+      RandomOracle.answer dist key s (a, s') := by
+  rw [RandomOracle.answer_of_none _ _ _ hsnone]
+  have hL : (PMF.pure (val, Function.update s key (some val))) (a, s') = 0 := by
+    rw [PMF.apply_eq_zero_iff]; intro hmem
+    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    exact hs' (hmem.2 ▸ hhit val)
+  have hR : (PMF.map (fun v => (v, Function.update s key (some v))) (dist key)) (a, s') = 0 := by
+    rw [PMF.apply_eq_zero_iff]; intro hmem
+    rw [PMF.mem_support_map_iff] at hmem
+    rcases hmem with ⟨v, _, h⟩
+    have h2 : Function.update s key (some v) = s' := (Prod.mk.injEq _ _ _ _).mp h |>.2
+    exact hs' (h2 ▸ hhit v)
+  exact hL.trans hR.symm
 
 private theorem identicalUntilBad_seededAnswer (F : PrimeOrderGroupFamily) (d : F.Desc)
     (K : F.Carrier d) (mBit pad rEnc : List Bool)
@@ -1266,26 +1038,53 @@ private theorem identicalUntilBad_seededAnswer (F : PrimeOrderGroupFamily) (d : 
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
         (RandomOracle.answer dist))
       (CacheHitK F d K) := by
-  refine ⟨identicalUntilBad_seededAnswer_step F d K mBit pad rEnc dist,
-    identicalUntilBad_seededAnswer_badL F d K mBit pad rEnc dist,
-    fun q s hs x hx => ?_⟩
-  rcases q with m | req
-  · dsimp only [OracleComp.sumHandler, StateT.lift] at hx
-    supp_cases hx
-    exact hs
-  · exact cacheHitK_of_mem_support_answer F d K dist req s x.2 x.1 hx hs
+  let kKey : SigncryptOp × List Bool := (.kdf, F.encode d K)
+  let hKey : SigncryptOp × List Bool := (.hash, encSigncryptHashQuery ⟨F.encode d K, mBit⟩)
+  refine ⟨fun q s hs a s' hs' => ?_, fun q s hs x hx => ?_, fun q s hs x hx => ?_⟩
+  · rcases q with m | req
+    · rfl
+    · dsimp only [OracleComp.sumHandler]
+      rw [seededAnswer]
+      split_ifs with hqk hqh
+      · obtain rfl : req = kKey := hqk
+        have hnone : s kKey = none := Option.isNone_iff_eq_none.mp
+          (Option.isSome_eq_false_iff.mp (Bool.eq_false_iff.mpr fun h => hs (Or.inl h)))
+        rw [hnone]
+        exact answer_eq_zero_of_hit_update hs' dist hnone (fun v => Or.inl (by simp [kKey])) a
+      · obtain rfl : req = hKey := hqh
+        have hnone : s hKey = none := Option.isNone_iff_eq_none.mp
+          (Option.isSome_eq_false_iff.mp (Bool.eq_false_iff.mpr fun h => hs (Or.inr ⟨mBit, h⟩)))
+        rw [hnone]
+        exact answer_eq_zero_of_hit_update hs' dist hnone
+          (fun v => Or.inr ⟨mBit, by simp [hKey]⟩) a
+      · rfl
+  · rcases q with m | req
+    · dsimp only [OracleComp.sumHandler, StateT.lift] at hx
+      supp_cases hx
+      exact hs
+    · dsimp only [OracleComp.sumHandler] at hx
+      rw [seededAnswer] at hx
+      split_ifs at hx with hqk hqh
+      · subst hqk
+        cases hsr : s kKey <;> rw [hsr, PMF.mem_support_pure_iff] at hx <;> cases hx
+        · exact cacheHitK_update_mono F d K s kKey pad hs
+        · exact hs
+      · subst hqh
+        cases hsr : s hKey <;> rw [hsr, PMF.mem_support_pure_iff] at hx <;> cases hx
+        · exact cacheHitK_update_mono F d K s hKey rEnc hs
+        · exact hs
+      · exact cacheHitK_of_mem_support_answer F d K dist req s x.2 x.1 hx hs
+  · rcases q with m | req
+    · dsimp only [OracleComp.sumHandler, StateT.lift] at hx
+      supp_cases hx
+      exact hs
+    · exact cacheHitK_of_mem_support_answer F d K dist req s x.2 x.1 hx hs
 
 /-! #### Challenge oracle evaluation, game hops, and CDH extraction -/
 
-private theorem signcryptOracleProb_eq_sample_bind (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) (yBWord : List Bool) (xA : ℕ) (m : List Bool) :
-    signcryptOracleProb F v msgLen n d yBWord xA m =
-      ProbOracleComp.sample (F.sampleExp n d) >>=
-        signcryptOracleWithNonce F v msgLen n d yBWord xA m := rfl
-
 private theorem runWith_signcryptOracleWithNonce_eq (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) (α β κ : ZMod (F.order d))
-    (mBit : List Bool) (_hm : mBit.length = msgLen n) (cache₁ : ROCache)
+    (mBit : List Bool) (cache₁ : ROCache)
     (hmiss : ¬ CacheHitK F d ((κ * β) • F.generator d) cache₁) :
     ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
         (signcryptOracleWithNonce F v msgLen n d (F.encode d (β • F.generator d)) α.val mBit κ.val)
@@ -1387,7 +1186,7 @@ private noncomputable def realZModD (F : PrimeOrderGroupFamily) (v : Variant)
 
 private noncomputable def unmaskedRunAfterChoice (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
-    (α _β κ r : ZMod (F.order d)) (ctStar : List Bool) (pks : SigncryptPublicKeys F)
+    (α κ r : ZMod (F.order d)) (ctStar : List Bool) (pks : SigncryptPublicKeys F)
     (choice : SigncryptChoice) (cache₁ : ROCache) : PMF (Bool × ROCache) :=
   let cStar : SigncryptCiphertext :=
     ⟨ctStar, r.val, (signcryptScalarZMod v κ r α).val⟩
@@ -1408,7 +1207,7 @@ private noncomputable def unmaskedRunWithPost (F : PrimeOrderGroupFamily) (v : V
     ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
       (A.choose n pks) (fun _ => none)
   if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n then
-    let res ← unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁
+    let res ← unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks choice cache₁
     return post β κ res
   else
     PMF.pure false
@@ -1423,215 +1222,54 @@ private noncomputable def unmaskedCacheHitD (F : PrimeOrderGroupFamily) (v : Var
   unmaskedRunWithPost F v msgLen A n d fun β κ res =>
     decide (@CacheHitK F d ((κ * β) • F.generator d) res.2)
 
-private noncomputable def realZModKeyD (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc) : Game := do
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let β ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pks : SigncryptPublicKeys F :=
-    ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
-  let dist := romDist F msgLen n d
-  let (choice, cache₁) ←
-    ProbOracleComp.runWith (RandomOracle.answer dist) (A.choose n pks) (fun _ => none)
-  if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n then
-    let mBit := if bit then choice.rightMessage else choice.leftMessage
-    let (cStar, cache₂) ←
-      ProbOracleComp.runWith (RandomOracle.answer dist)
-        (signcryptOracleProb F v msgLen n d (F.encode d (β • F.generator d)) α.val mBit) cache₁
-    let (guessBit, _) ←
-      ProbOracleComp.runWith (RandomOracle.answer dist)
-        (A.guess ⟨n, pks, cStar, choice.state⟩) cache₂
-    return guessBit
-  else
-    PMF.pure false
-
-private theorem closeTo_keyGen_zmod (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    CloseTo
-      ((ProbComp.eval (signcryptKeyGenProb F n d)).map fun kp =>
-        ((kp.secretKey : ZMod (F.order d)), kp.publicKey))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).map fun α =>
-        (α, F.encode d (α • F.generator d)))
-      (1 / 2 ^ n) := by
-  have heq1 : ((ProbComp.eval (signcryptKeyGenProb F n d)).map fun kp =>
-      ((kp.secretKey : ZMod (F.order d)), kp.publicKey)) =
-      ((ProbComp.eval (F.sampleExp n d)).map (fun k : ℕ => (k : ZMod (F.order d)))).map
-        fun α => (α, F.encode d (α • F.generator d)) := by
-    rw [signcryptKeyGenProb.eq_1, ProbComp.eval_bind, PMF.map_bind]
-    simp only [ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.pure_bind, F.smul_encode,
-      PMF.bind_bind]
-  rw [heq1]
-  exact ((F.closeTo_uniform_sampleExp n d).symm.map _).mono (by simp)
-
-private theorem closeTo_realExpD_realZModKeyD (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc) :
-    CloseTo (signcryptROMGameD F v msgLen A bit n d) (realZModKeyD F v msgLen A bit n d)
-      ((2 : ℝ≥0∞) / 2 ^ n) := by
-  let rest := fun (pA : ZMod (F.order d) × List Bool) (pB : ZMod (F.order d) × List Bool) =>
-    let pks : SigncryptPublicKeys F := ⟨d, pA.2, pB.2⟩
-    let dist := romDist F msgLen n d
-    (ProbOracleComp.runWith (RandomOracle.answer dist) (A.choose n pks) (fun _ => none)).bind
-      fun ⟨choice, cache₁⟩ =>
-        if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n then
-          let mBit := if bit then choice.rightMessage else choice.leftMessage
-          (ProbOracleComp.runWith (RandomOracle.answer dist)
-            (signcryptOracleProb F v msgLen n d pB.2 pA.1.val mBit) cache₁).bind
-              fun ⟨cStar, cache₂⟩ =>
-            (ProbOracleComp.runWith (RandomOracle.answer dist)
-              (A.guess ⟨n, pks, cStar, choice.state⟩) cache₂).bind fun ⟨gb, _⟩ => PMF.pure gb
-        else PMF.pure false
-  have hA := (closeTo_keyGen_zmod F n d).bind_left fun pA =>
-    (ProbComp.eval (signcryptKeyGenProb F n d)).bind fun kpB =>
-      rest pA ((kpB.secretKey : ZMod (F.order d)), kpB.publicKey)
-  have hB := CloseTo.bind_right (PMF.uniformOfFintype (ZMod (F.order d))) fun α _ =>
-    (closeTo_keyGen_zmod F n d).bind_left fun pB => rest (α, F.encode d (α • F.generator d)) pB
-  simp only [PMF.bind_map, Function.comp_def] at hA hB
-  have hL : signcryptROMGameD F v msgLen A bit n d =
-      (ProbComp.eval (signcryptKeyGenProb F n d)).bind fun kpA =>
-        (ProbComp.eval (signcryptKeyGenProb F n d)).bind fun kpB =>
-          rest ((kpA.secretKey : ZMod (F.order d)), kpA.publicKey)
-            ((kpB.secretKey : ZMod (F.order d)), kpB.publicKey) := by
-    simp only [signcryptROMGameD, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine PMF.bind_congr_on_support _ _ _ fun kpA hkpA =>
-      PMF.bind_congr_on_support _ _ _ fun kpB _ => ?_
-    have hlt : kpA.secretKey < F.order d := by
-      rw [signcryptKeyGenProb.eq_1, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hkpA
-      rcases hkpA with ⟨x, hx, h⟩
-      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h; cases h
-      exact F.lt_order_of_mem_support_sampleExp hx
-    simp [rest, ZMod.val_natCast_of_lt hlt]
-  have hR : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-        rest (α, F.encode d (α • F.generator d)) (β, F.encode d (β • F.generator d))) =
-      realZModKeyD F v msgLen A bit n d := by
-    simp [realZModKeyD, rest]
-  rw [hL]; rw [hR] at hB
-  refine (hA.trans hB).mono (le_of_eq ?_)
-  rw [← ENNReal.add_div]; norm_num
-
-private theorem closeTo_realZModKeyD_realZModD_inner (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc)
-    (α β : ZMod (F.order d)) (choice : SigncryptChoice) (cache₁ : ROCache) :
-    CloseTo
-      (let mBit := if bit then choice.rightMessage else choice.leftMessage
-       let pks : SigncryptPublicKeys F :=
-         ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
-       let dist := romDist F msgLen n d
-       (ProbOracleComp.runWith (RandomOracle.answer dist)
-         (signcryptOracleProb F v msgLen n d (F.encode d (β • F.generator d)) α.val mBit)
-         cache₁).bind fun ⟨cStar, cache₂⟩ =>
-         (ProbOracleComp.runWith (RandomOracle.answer dist)
-           (A.guess ⟨n, pks, cStar, choice.state⟩) cache₂).bind fun ⟨gb, _⟩ => PMF.pure gb)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun κ =>
-        let mBit := if bit then choice.rightMessage else choice.leftMessage
-        let pks : SigncryptPublicKeys F :=
-          ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
-        let dist := romDist F msgLen n d
-        (ProbOracleComp.runWith (RandomOracle.answer dist)
-          (signcryptOracleWithNonce F v msgLen n d (F.encode d (β • F.generator d))
-            α.val mBit κ.val)
-          cache₁).bind fun ⟨cStar, cache₂⟩ =>
-          (ProbOracleComp.runWith (RandomOracle.answer dist)
-            (A.guess ⟨n, pks, cStar, choice.state⟩) cache₂).bind fun ⟨gb, _⟩ =>
-              PMF.pure gb)
-      (1 / 2 ^ n) := by
-  have hEq : ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
-      (signcryptOracleProb F v msgLen n d (F.encode d (β • F.generator d)) α.val
-        (if bit then choice.rightMessage else choice.leftMessage)) cache₁ =
-      ((ProbComp.eval (F.sampleExp n d)).map (fun k : ℕ => (k : ZMod (F.order d)))).bind
-        fun κ => ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
-          (signcryptOracleWithNonce F v msgLen n d (F.encode d (β • F.generator d)) α.val
-            (if bit then choice.rightMessage else choice.leftMessage) κ.val) cache₁ := by
-    rw [signcryptOracleProb_eq_sample_bind, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.run_interpret_sample,
-      PMF.bind_map, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-    dsimp only [Function.comp_def]
-    rw [ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hk)]
-  dsimp only
-  rw [hEq, PMF.bind_bind]
-  exact (((F.closeTo_uniform_sampleExp n d).symm).bind_left _).mono (by simp)
-
-private theorem closeTo_realZModKeyD_realZModD (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc) :
-    CloseTo (realZModKeyD F v msgLen A bit n d) (realZModD F v msgLen A bit n d)
-      (1 / 2 ^ n) := by
-  have : Nonempty (ZMod (F.order d)) := ⟨0⟩
-  have hinner : ∀ α β : ZMod (F.order d), ∀ choice : SigncryptChoice, ∀ cache₁,
-      choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n → _ :=
-    fun α β choice cache₁ _ => closeTo_realZModKeyD_realZModD_inner F v msgLen A bit n d α β
-      choice cache₁
-  have h1 : CloseTo (realZModKeyD F v msgLen A bit n d)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          let pks : SigncryptPublicKeys F :=
-            ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
-          let dist := romDist F msgLen n d
-          (ProbOracleComp.runWith (RandomOracle.answer dist) (A.choose n pks) (fun _ => none)).bind
-            fun ⟨choice, cache₁⟩ =>
-              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun κ =>
-                if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n
-                then
-                  let mBit := if bit then choice.rightMessage else choice.leftMessage
-                  (ProbOracleComp.runWith (RandomOracle.answer dist)
-                    (signcryptOracleWithNonce F v msgLen n d pks.receiverPublicKey α.val mBit κ.val)
-                    cache₁).bind fun ⟨cStar, cache₂⟩ =>
-                    (ProbOracleComp.runWith (RandomOracle.answer dist)
-                      (A.guess ⟨n, pks, cStar, choice.state⟩) cache₂).bind fun ⟨gb, _⟩ =>
-                        PMF.pure gb
-                else PMF.pure false)
-      (1 / 2 ^ n) := by
-    dsimp only [realZModKeyD]
-    peel_binds α β res
-    rcases res with ⟨choice, cache₁⟩
+private theorem advantage_signcryptROMGameD_realZModD_le (F : PrimeOrderGroupFamily)
+    (v : Variant) (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (bit : Bool)
+    (n : ℕ) (d : F.Desc) :
+    Game.advantage (signcryptROMGameD F v msgLen A bit n d)
+      (realZModD F v msgLen A bit n d) ≤ (3 : ℝ≥0) / 2 ^ n := by
+  let body : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game :=
+    fun α β κ => realZModAfterK F v msgLen A bit n d α β κ
+  have hreal : signcryptROMGameD F v msgLen A bit n d =
+      (ProbComp.eval (F.sampleExp n d)).bind fun xA =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun xB =>
+          (ProbComp.eval (F.sampleExp n d)).bind fun k =>
+            body (xA : ZMod (F.order d)) (xB : ZMod (F.order d)) (k : ZMod (F.order d)) := by
+    simp only [signcryptROMGameD, signcryptKeyGenProb, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun xA hxA =>
+      PMF.bind_congr_on_support _ _ _ fun xB hxB => ?_
+    have hltA := F.lt_order_of_mem_support_sampleExp hxA
+    have hltB := F.lt_order_of_mem_support_sampleExp hxB
+    simp only [F.smul_encode]
+    dsimp only [body, realZModAfterK]
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    conv_rhs => rw [PMF.bind_comm]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨choice, cache₁⟩ _ => ?_
     by_cases hval : choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n
-    · simp only [hval, and_self, ↓reduceIte]
-      exact hinner α β choice cache₁ hval
+    · simp only [hval, and_self, ↓reduceIte, signcryptOracleProb]
+      rw [ProbOracleComp.runWith_bind]
+      simp only [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.run_interpret_sample,
+        pmf_norm]
+      refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+      simp [ZMod.val_natCast_of_lt hltA,
+        ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hk)]
     · simp_rw [ite_eq_right_iff.mpr fun h => absurd h hval]
-      simp only [PMF.bind_const]
-      exact (CloseTo.refl _).mono zero_le
-  have hEqR : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          let pks : SigncryptPublicKeys F :=
-            ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
-          let dist := romDist F msgLen n d
-          (ProbOracleComp.runWith (RandomOracle.answer dist) (A.choose n pks) (fun _ => none)).bind
-            fun ⟨choice, cache₁⟩ =>
-              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun κ =>
-                if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n
-                then
-                  let mBit := if bit then choice.rightMessage else choice.leftMessage
-                  (ProbOracleComp.runWith (RandomOracle.answer dist)
-                    (signcryptOracleWithNonce F v msgLen n d pks.receiverPublicKey α.val mBit κ.val)
-                    cache₁).bind fun ⟨cStar, cache₂⟩ =>
-                    (ProbOracleComp.runWith (RandomOracle.answer dist)
-                      (A.guess ⟨n, pks, cStar, choice.state⟩) cache₂).bind fun ⟨gb, _⟩ =>
-                        PMF.pure gb
-                else PMF.pure false) = realZModD F v msgLen A bit n d := by
-    simp only [realZModD, realZModAfterK]
-    refine PMF.bind_congr_on_support _ _ _ fun α _ =>
-      PMF.bind_congr_on_support _ _ _ fun β _ => ?_
-    rw [PMF.bind_comm]
-    rfl
-  rwa [← hEqR]
-
-private theorem closeTo_realExpD_realZModD (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (bit : Bool) (n : ℕ) (d : F.Desc) :
-    CloseTo (signcryptROMGameD F v msgLen A bit n d) (realZModD F v msgLen A bit n d)
-      ((3 : ℝ≥0∞) / 2 ^ n) := by
-  refine ((closeTo_realExpD_realZModKeyD F v msgLen A bit n d).trans
-    (closeTo_realZModKeyD_realZModD F v msgLen A bit n d)).mono (le_of_eq ?_)
-  rw [← ENNReal.add_div]; norm_num
+      simp [PMF.bind_const]
+  rw [hreal]
+  simpa only [realZModD, body, PMF.monad_bind_eq_bind] using
+    F.advantage_bind_sampleExp_triple_le n d body
 
 private theorem unmaskedRun_eq_pad_xor (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
-    (α β κ : ZMod (F.order d)) (mBit : List Bool)
+    (α κ : ZMod (F.order d)) (mBit : List Bool)
     (pks : SigncryptPublicKeys F) (choice : SigncryptChoice) (cache₁ : ROCache) :
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
         (BitString.uniformList (msgLen n)).bind fun pad =>
-          unmaskedRunAfterChoice F v msgLen A n d α β κ r
+          unmaskedRunAfterChoice F v msgLen A n d α κ r
             (BitString.listXor (msgLen n) [mBit, pad]) pks choice cache₁) =
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
         (BitString.uniformList (msgLen n)).bind fun ctStar =>
-          unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁) := by
+          unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks choice cache₁) := by
   refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
   have hxor : PMF.map (fun pad => BitString.listXor (msgLen n) [mBit, pad])
       (BitString.uniformList (msgLen n)) = BitString.uniformList (msgLen n) := by
@@ -1679,7 +1317,7 @@ private theorem realGuessHitBound_pt (F : PrimeOrderGroupFamily) (d : F.Desc)
 open Classical in
 private theorem realGuessHitBound_of_miss (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
-    (α β κ : ZMod (F.order d)) (mBit : List Bool) (hm : mBit.length = msgLen n)
+    (α β κ : ZMod (F.order d)) (mBit : List Bool)
     (pks : SigncryptPublicKeys F) (hpks : pks = ⟨d, F.encode d (α • F.generator d),
       F.encode d (β • F.generator d)⟩)
     (choice : SigncryptChoice) (cache₁ : ROCache)
@@ -1694,12 +1332,12 @@ private theorem realGuessHitBound_of_miss (F : PrimeOrderGroupFamily) (v : Varia
     let unmaskedG : Game :=
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
         (BitString.uniformList (msgLen n)).bind fun ctStar =>
-          (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁).bind
+          (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks choice cache₁).bind
             fun ⟨gb, _⟩ => PMF.pure gb
     let hitG : Game :=
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
         (BitString.uniformList (msgLen n)).bind fun ctStar =>
-          (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁).bind
+          (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks choice cache₁).bind
             fun ⟨_, cache₂⟩ => PMF.pure (decide (@CacheHitK F d ((κ * β) • F.generator d) cache₂))
     realG true ≤ unmaskedG true + hitG true ∧ unmaskedG true ≤ realG true + hitG true := by
   classical
@@ -1719,7 +1357,7 @@ private theorem realGuessHitBound_of_miss (F : PrimeOrderGroupFamily) (v : Varia
             (signcryptScalarZMod v κ r α).val⟩, choice.state⟩) cache₁).bind
           fun ⟨gb, _⟩ => PMF.pure gb := by
     dsimp [realG]
-    rw [hpks, runWith_signcryptOracleWithNonce_eq F v msgLen n d α β κ mBit hm cache₁ hmiss]
+    rw [hpks, runWith_signcryptOracleWithNonce_eq F v msgLen n d α β κ mBit cache₁ hmiss]
     simp only [PMF.map, Function.comp_def, PMF.pure_bind, PMF.bind_bind]
     rw [PMF.bind_comm (BitString.uniformList (msgLen n))]
     refine PMF.bind_congr_on_support _ _ _ fun r _ =>
@@ -1728,22 +1366,22 @@ private theorem realGuessHitBound_of_miss (F : PrimeOrderGroupFamily) (v : Varia
       (A.guess _) cache₁ (Or.inl hcK) (Or.inl hcH)
   have hunm : unmaskedG = (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
       (BitString.uniformList (msgLen n)).bind fun pad =>
-        (unmaskedRunAfterChoice F v msgLen A n d α β κ r
+        (unmaskedRunAfterChoice F v msgLen A n d α κ r
           (BitString.listXor (msgLen n) [mBit, pad]) pks choice cache₁).bind
           fun ⟨gb, _⟩ => PMF.pure gb := by
     dsimp [unmaskedG]
     have h := congrArg (·.bind fun x : Bool × ROCache => PMF.pure x.1)
-      (unmaskedRun_eq_pad_xor F v msgLen A n d α β κ mBit pks choice cache₁)
+      (unmaskedRun_eq_pad_xor F v msgLen A n d α κ mBit pks choice cache₁)
     simpa [PMF.bind_bind] using h.symm
   have hhit : hitG = (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
       (BitString.uniformList (msgLen n)).bind fun pad =>
-        (unmaskedRunAfterChoice F v msgLen A n d α β κ r
+        (unmaskedRunAfterChoice F v msgLen A n d α κ r
           (BitString.listXor (msgLen n) [mBit, pad]) pks choice cache₁).bind
           fun ⟨_, cache₂⟩ => PMF.pure (decide (CacheHitK F d K cache₂)) := by
     dsimp [hitG]
     have h := congrArg
       (·.bind fun x : Bool × ROCache => PMF.pure (decide (CacheHitK F d K x.2)))
-      (unmaskedRun_eq_pad_xor F v msgLen A n d α β κ mBit pks choice cache₁)
+      (unmaskedRun_eq_pad_xor F v msgLen A n d α κ mBit pks choice cache₁)
     simpa [PMF.bind_bind] using h.symm
   rw [hreal, hunm, hhit]
   simp only [PMF.bind_apply]
@@ -1780,7 +1418,7 @@ private theorem unmaskedRunWithPost_eq_bind_choose (F : PrimeOrderGroupFamily) (
         if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n then
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
             (BitString.uniformList (msgLen n)).bind fun ctStar =>
-              (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar
+              (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar
                 ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
                 choice cache₁).bind fun res => PMF.pure (post β κ res)
         else PMF.pure false := by
@@ -1795,7 +1433,7 @@ private theorem unmaskedRunWithPost_eq_bind_choose (F : PrimeOrderGroupFamily) (
         (A.choose n pks) (fun _ => none)).bind fun x =>
           (BitString.uniformList (msgLen n)).bind fun ctStar =>
             if x.1.leftMessage.length = msgLen n ∧ x.1.rightMessage.length = msgLen n then
-              (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks x.1 x.2).bind
+              (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks x.1 x.2).bind
                 fun y => PMF.pure (post β κ y)
             else PMF.pure false)
   · exact PMF.bind_congr_on_support _ _ _ fun r _ => PMF.bind_comm _ _ _
@@ -1815,7 +1453,7 @@ private theorem unmaskedZModD_eq_bind_choose (F : PrimeOrderGroupFamily) (v : Va
         if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n then
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
             (BitString.uniformList (msgLen n)).bind fun ctStar =>
-              (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar
+              (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar
                 ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
                 choice cache₁).bind fun ⟨gb, _⟩ => PMF.pure gb
         else PMF.pure false :=
@@ -1829,7 +1467,7 @@ private theorem unmaskedCacheHitD_eq_bind_choose (F : PrimeOrderGroupFamily) (v 
         if choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n then
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
             (BitString.uniformList (msgLen n)).bind fun ctStar =>
-              (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar
+              (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar
                 ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
                 choice cache₁).bind fun ⟨_, cache₂⟩ =>
                   PMF.pure (decide (@CacheHitK F d ((κ * β) • F.generator d) cache₂))
@@ -1844,40 +1482,24 @@ private theorem unmaskedHitAfterChoice_eq_one (F : PrimeOrderGroupFamily) (v : V
     (hhit : CacheHitK F d ((κ * β) • F.generator d) cache₁) :
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
       (BitString.uniformList (msgLen n)).bind fun ctStar =>
-        (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar
+        (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar
           ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
           choice cache₁).bind fun ⟨_, cache₂⟩ =>
             PMF.pure (decide (@CacheHitK F d ((κ * β) • F.generator d) cache₂))) true = 1 := by
-  have : Nonempty (ZMod (F.order d)) := ⟨0⟩
   let pks : SigncryptPublicKeys F :=
     ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
-  simp only [PMF.bind_apply]
-  calc ∑' r : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) r *
-          ∑' ctStar : List Bool, BitString.uniformList (msgLen n) ctStar *
-            ∑' x : Bool × ROCache,
-              unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁ x *
-                (PMF.pure (decide (@CacheHitK F d ((κ * β) • F.generator d) x.2))) true
-      = ∑' r : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) r *
-          ∑' ctStar : List Bool, BitString.uniformList (msgLen n) ctStar * 1 := by
-          refine tsum_congr fun r => congrArg _ (tsum_congr fun ctStar => congrArg _ ?_)
-          calc ∑' x : Bool × ROCache,
-                unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁ x *
-                  (PMF.pure (decide (@CacheHitK F d ((κ * β) • F.generator d) x.2))) true
-              = ∑' x : Bool × ROCache,
-                  unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks choice cache₁ x := by
-                refine tsum_congr fun ⟨gb, cache₂⟩ => ?_
-                by_cases hz : unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar pks
-                    choice cache₁ (gb, cache₂) = 0
-                · simp [hz]
-                · have hc2 := cacheHitK_runWith_answer_mono F d ((κ * β) • F.generator d)
-                    (romDist F msgLen n d) (A.guess _) cache₁ cache₂ gb hz hhit
-                  simp [hc2, PMF.pure_apply]
-            _ = 1 := PMF.tsum_coe _
-    _ = 1 := by
-      simp only [mul_one, PMF.tsum_coe, tsum_fintype, Finset.sum_const, Finset.card_univ,
-        ZMod.card, PMF.uniformOfFintype_apply, nsmul_eq_mul]
-      exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)
-        (ENNReal.natCast_ne_top _)
+  have hinner : ∀ (r : ZMod (F.order d)) (ctStar : List Bool),
+      (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks choice cache₁).bind
+        (fun x => PMF.pure (decide (@CacheHitK F d ((κ * β) • F.generator d) x.2))) =
+        PMF.pure true := fun r ctStar => by
+    rw [← PMF.bind_const (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar pks choice cache₁)
+      (PMF.pure true)]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨gb, cache₂⟩ hmem => ?_
+    simp [cacheHitK_runWith_answer_mono F d ((κ * β) • F.generator d)
+      (romDist F msgLen n d) (A.guess _) cache₁ cache₂ gb
+      ((PMF.mem_support_iff _ _).mp hmem) hhit]
+  dsimp only [pks] at hinner
+  simp only [hinner, PMF.bind_const, PMF.pure_apply, ↓reduceIte]
 
 open Classical in
 private theorem advantage_realZModD_unmaskedZModD_le (F : PrimeOrderGroupFamily) (v : Variant)
@@ -1912,7 +1534,7 @@ private theorem advantage_realZModD_unmaskedZModD_le (F : PrimeOrderGroupFamily)
         le_trans (PMF.coe_le_one _ _) (le_add_self)⟩
     · refine realGuessHitBound_of_miss F v msgLen A n d α β κ
         (if bit then choice.rightMessage else choice.leftMessage)
-        (by cases bit <;> simp [hval]) _ rfl choice cache₁ hhit
+        _ rfl choice cache₁ hhit
   · simp [hval]
 
 open Classical in
@@ -1980,7 +1602,7 @@ private theorem unmaskedChoice_le_hitGameOfTuple (F : PrimeOrderGroupFamily) (v 
         (A.choose n ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩)
         fun _ => none).bind fun x =>
           if x.1.leftMessage.length = msgLen n ∧ x.1.rightMessage.length = msgLen n then
-            (unmaskedRunAfterChoice F v msgLen A n d α β κ r ctStar
+            (unmaskedRunAfterChoice F v msgLen A n d α κ r ctStar
               ⟨d, F.encode d (α • F.generator d), F.encode d (β • F.generator d)⟩
               x.1 x.2).bind fun x' =>
                 PMF.pure (decide (CacheHitK F d ((κ * β) • F.generator d) x'.2))
@@ -2005,15 +1627,15 @@ private theorem unmaskedCacheHitD_noGuard_le (F : PrimeOrderGroupFamily) (v : Va
         (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).bind
           fun t =>
             let tup := realTupleOfZMod F v d t β
-            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.2.1
-              tup.2.2.2.2.1 tup.2.2.2.2.2) true := by
+            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.1
+              tup.2.2.2.1 tup.2.2.2.2) true := by
   have hR :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
         (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).bind
           fun t =>
             let tup := realTupleOfZMod F v d t β
-            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.2.1
-              tup.2.2.2.2.1 tup.2.2.2.2.2) =
+            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.1
+              tup.2.2.2.1 tup.2.2.2.2) =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun κ =>
@@ -2049,20 +1671,20 @@ private theorem unmaskedCacheHitD_le_simIdealHitD (F : PrimeOrderGroupFamily) (v
         (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).bind
           fun t =>
             let tup := realTupleOfZMod F v d t β
-            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.2.1
-              tup.2.2.2.2.1 tup.2.2.2.2.2)
+            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.1
+              tup.2.2.2.1 tup.2.2.2.2)
       (simIdealCacheHitD F v msgLen A n d) ((3 : ℝ≥0∞) / F.order d) := by
     have hstep := CloseTo.bind_right (PMF.uniformOfFintype (ZMod (F.order d))) fun β _ =>
       (closeTo_realTuple_simTuple F v d β).bind_left fun tup =>
-        hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.2.1
-          tup.2.2.2.2.1 tup.2.2.2.2.2
+        hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.1
+          tup.2.2.2.1 tup.2.2.2.2
     simp only [PMF.bind_map, Function.comp_def] at hstep
     have hEqR : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
         (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).bind
           fun t =>
             let tup := simTupleOfZMod F v d t β
-            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.2.1
-              tup.2.2.2.2.1 tup.2.2.2.2.2) = simIdealCacheHitD F v msgLen A n d := by
+            hitGameOfTuple F msgLen A n d (F.encode d tup.1) (F.encode d tup.2.1) tup.2.2.1
+              tup.2.2.2.1 tup.2.2.2.2) = simIdealCacheHitD F v msgLen A n d := by
       simp only [simIdealCacheHitD, simTupleOfZMod, PMF.monad_bind_eq_bind]
       refine PMF.bind_congr_on_support _ _ _ fun β _ => ?_
       rw [← PMF.uniformOfFintype_prod]
@@ -2074,163 +1696,127 @@ private theorem unmaskedCacheHitD_le_simIdealHitD (F : PrimeOrderGroupFamily) (v
   exact le_trans (unmaskedCacheHitD_noGuard_le F v msgLen A n d) (closeTo_apply_true_le h2)
 
 open Classical in
-private theorem hitGameOfTuple_zmod_swap_inner_le (F : PrimeOrderGroupFamily) (v : Variant)
-    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
-    (a β sStar : ZMod (F.order d)) :
-    ∑' rStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-        hitGameOfTuple F msgLen A n d
-          (F.encode d (simZModSecret v a sStar rStar • F.generator d))
-          (F.encode d (β • F.generator d)) ((a * β) • F.generator d) sStar.val rStar.val true ≤
-      (∑' rStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-          hitGameOfTuple F msgLen A n d
-            (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar.val rStar.val)
-            (F.encode d (β • F.generator d)) ((a * β) • F.generator d)
-            sStar.val rStar.val true) +
-        (if sStar = 0 then (1 : ℝ≥0∞) else if v = .sdss2 then 1 / F.order d else 0) := by
-  by_cases hs : sStar = 0
-  · simp only [hs, ↓reduceIte]
-    refine le_trans ?_ le_add_self
-    calc ∑' rStar, _ ≤ ∑' rStar : ZMod (F.order d),
-          PMF.uniformOfFintype (ZMod (F.order d)) rStar * 1 :=
-            tsum_le_tsum fun rStar => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-      _ = 1 := by
-        simp [PMF.uniformOfFintype_apply, ZMod.card, mul_one,
-          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)
-            (ENNReal.natCast_ne_top _)]
-  · simp only [hs, ↓reduceIte]
-    by_cases hv : v = .sdss2
-    · subst hv
-      simp only [↓reduceIte]
-      calc _ ≤ ∑' rStar : ZMod (F.order d),
-            (PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-              hitGameOfTuple F msgLen A n d
-                (simPubKeyWord F .sdss2 d (F.encode d (a • F.generator d)) sStar.val rStar.val)
-                (F.encode d (β • F.generator d)) ((a * β) • F.generator d)
-                sStar.val rStar.val true +
-              (if rStar = 0 then (1 : ℝ≥0∞) / F.order d else 0)) := by
-            refine tsum_le_tsum fun rStar => ?_
-            by_cases hr : rStar = 0
-            · simp only [hr, ↓reduceIte]
-              refine le_trans ?_ le_add_self
-              calc PMF.uniformOfFintype (ZMod (F.order d)) 0 * _
-                  ≤ PMF.uniformOfFintype (ZMod (F.order d)) 0 * 1 :=
-                    mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-                _ = 1 / F.order d := by simp [PMF.uniformOfFintype_apply, ZMod.card, one_div]
-            · rw [simPubKeyWord_encode F .sdss2 d a sStar rStar hs (Or.inr hr)]
-              simp [hr]
-        _ = _ := by
-          simp only [tsum_fintype, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ,
-            ↓reduceIte]
-    · have hv1 : v = .sdss1 := by cases v <;> simp_all
-      subst hv1
-      have hne : (Variant.sdss1 = Variant.sdss2) ↔ False := by decide
-      simp only [hne, ↓reduceIte, add_zero]
-      refine tsum_le_tsum fun rStar => ?_
-      rw [simPubKeyWord_encode F .sdss1 d a sStar rStar hs (Or.inl rfl)]
+private theorem card_bad_simPubKey_le (v : Variant) (q : ℕ) [NeZero q] :
+    (Finset.univ.filter fun p : ZMod q × ZMod q => p.1 = 0 ∨ (v = .sdss2 ∧ p.2 = 0)).card ≤
+      2 * q := by
+  have h1 : (Finset.univ.filter fun p : ZMod q × ZMod q => p.1 = 0).card ≤ q := by
+    refine (Finset.card_le_card (show
+        (Finset.univ.filter fun p : ZMod q × ZMod q => p.1 = 0) ⊆
+        Finset.univ.image (fun y : ZMod q => (0, y)) from fun p hp =>
+          Finset.mem_image.mpr
+            ⟨p.2, Finset.mem_univ _, Prod.ext (Finset.mem_filter.mp hp).2.symm rfl⟩)).trans
+      (Finset.card_image_le.trans (by simp))
+  have h2 : (Finset.univ.filter fun p : ZMod q × ZMod q => p.2 = 0).card ≤ q := by
+    refine (Finset.card_le_card (show
+        (Finset.univ.filter fun p : ZMod q × ZMod q => p.2 = 0) ⊆
+        Finset.univ.image (fun x : ZMod q => (x, 0)) from fun p hp =>
+          Finset.mem_image.mpr
+            ⟨p.1, Finset.mem_univ _, Prod.ext rfl (Finset.mem_filter.mp hp).2.symm⟩)).trans
+      (Finset.card_image_le.trans (by simp))
+  have hsub : (Finset.univ.filter fun p : ZMod q × ZMod q =>
+      p.1 = 0 ∨ (v = .sdss2 ∧ p.2 = 0)) ⊆
+      (Finset.univ.filter fun p : ZMod q × ZMod q => p.1 = 0) ∪
+      (Finset.univ.filter fun p : ZMod q × ZMod q => p.2 = 0) := by
+    intro p hp
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp
+    simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
+    rcases hp with h | ⟨_, h⟩ <;> tauto
+  exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans (by omega))
 
 open Classical in
-private theorem hitGameOfTuple_zmod_swap_le (F : PrimeOrderGroupFamily) (v : Variant)
+private theorem hitGameOfTuple_sim_closeTo_word (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
     (a β : ZMod (F.order d)) :
-    ∑' sStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) sStar *
-        ∑' rStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-          hitGameOfTuple F msgLen A n d
-            (F.encode d (simZModSecret v a sStar rStar • F.generator d))
-            (F.encode d (β • F.generator d)) ((a * β) • F.generator d) sStar.val rStar.val true ≤
-      (∑' sStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) sStar *
-        ∑' rStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-          hitGameOfTuple F msgLen A n d
-            (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar.val rStar.val)
-            (F.encode d (β • F.generator d)) ((a * β) • F.generator d)
-            sStar.val rStar.val true) +
-        ((1 : ℝ≥0∞) / F.order d + 1 / F.order d) := by
-  calc _ ≤ ∑' sStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) sStar *
-        ((∑' rStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-            hitGameOfTuple F msgLen A n d
-              (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar.val rStar.val)
-              (F.encode d (β • F.generator d)) ((a * β) • F.generator d)
-              sStar.val rStar.val true) +
-          (if sStar = 0 then (1 : ℝ≥0∞) else if v = .sdss2 then 1 / F.order d else 0)) :=
-      tsum_le_tsum fun sStar =>
-        mul_le_mul_of_nonneg_left (hitGameOfTuple_zmod_swap_inner_le F v msgLen A n d a β sStar)
-          zero_le
-    _ ≤ _ := by
-      have hrem :
-          (∑ sStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) sStar *
-            (if sStar = 0 then 1 else if v = .sdss2 then (1 : ℝ≥0∞) / F.order d else 0)) ≤
-            (1 : ℝ≥0∞) / F.order d + 1 / F.order d := by
-        have hsum :
-            (∑ sStar : ZMod (F.order d),
-              (PMF.uniformOfFintype (ZMod (F.order d)) sStar * (if sStar = 0 then 1 else 0) +
-                PMF.uniformOfFintype (ZMod (F.order d)) sStar * ((1 : ℝ≥0∞) / F.order d))) =
-              (1 : ℝ≥0∞) / F.order d + 1 / F.order d := by
-          simp only [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ,
-            ZMod.card, nsmul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
-            Finset.mem_univ, ↓reduceIte, PMF.uniformOfFintype_apply, one_div]
-          rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)
-            (ENNReal.natCast_ne_top _), one_mul]
-        refine le_trans (Finset.sum_le_sum fun sStar _ => ?_) (le_of_eq hsum)
-        by_cases hs : sStar = 0
-        · simp only [hs, ↓reduceIte]; exact le_self_add
-        · simp only [hs, ↓reduceIte, mul_zero, zero_add]; split_ifs <;> simp
-      simp only [tsum_fintype, mul_add, Finset.sum_add_distrib]
-      gcongr
+    CloseTo
+      ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun p =>
+        hitGameOfTuple F msgLen A n d
+          (F.encode d (simZModSecret v a p.1 p.2 • F.generator d))
+          (F.encode d (β • F.generator d)) ((a * β) • F.generator d) p.1.val p.2.val)
+      ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun p =>
+        hitGameOfTuple F msgLen A n d
+          (simPubKeyWord F v d (F.encode d (a • F.generator d)) p.1.val p.2.val)
+          (F.encode d (β • F.generator d)) ((a * β) • F.generator d) p.1.val p.2.val)
+      ((2 : ℝ≥0∞) / F.order d) := by
+  have : Nonempty (ZMod (F.order d)) := ⟨0⟩
+  have hPrime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let q := F.order d
+  let bad : Finset (ZMod q × ZMod q) :=
+    Finset.univ.filter fun p => p.1 = 0 ∨ (v = .sdss2 ∧ p.2 = 0)
+  have hadv := Game.advantage_bind_uniformOfFintype_of_notMem_le bad
+    (fun p => hitGameOfTuple F msgLen A n d
+      (F.encode d (simZModSecret v a p.1 p.2 • F.generator d))
+      (F.encode d (β • F.generator d)) ((a * β) • F.generator d) p.1.val p.2.val)
+    (fun p => hitGameOfTuple F msgLen A n d
+      (simPubKeyWord F v d (F.encode d (a • F.generator d)) p.1.val p.2.val)
+      (F.encode d (β • F.generator d)) ((a * β) • F.generator d) p.1.val p.2.val)
+    fun p hp => by
+      simp only [bad, Finset.mem_filter, Finset.mem_univ, true_and, not_or, not_and] at hp
+      have hvr : v = .sdss1 ∨ p.2 ≠ 0 := by
+        cases v
+        · exact Or.inl rfl
+        · exact Or.inr (hp.2 rfl)
+      simp only [simPubKeyWord_encode F v d a p.1 p.2 hp.1 hvr]
+  refine (Game.closeTo_iff_advantage_le.mpr hadv).mono ?_
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
+  have hqTop : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
+  rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
+    ENNReal.coe_natCast, Fintype.card_prod, ZMod.card]
+  calc ((bad.card : ℝ≥0∞) / ((q * q : ℕ) : ℝ≥0∞))
+      ≤ ((2 * q : ℕ) : ℝ≥0∞) / ((q * q : ℕ) : ℝ≥0∞) :=
+        ENNReal.div_le_div_right (by exact_mod_cast card_bad_simPubKey_le v q) _
+    _ = ((2 : ℝ≥0∞) * q) / (q * q) := by
+      push_cast
+      rfl
+    _ = (2 : ℝ≥0∞) / q := ENNReal.mul_div_mul_right 2 q hq0 hqTop
 
 open Classical in
 private theorem simIdealCacheHitD_le_simWordZModHitD (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc) :
     simIdealCacheHitD F v msgLen A n d true ≤
       simWordZModHitD F v msgLen A n d true + (2 : ℝ≥0∞) / F.order d := by
-  have : Nonempty (ZMod (F.order d)) := ⟨0⟩
-  let hitOf : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game :=
+  let q := F.order d
+  let hitOf : ZMod q → ZMod q → ZMod q → ZMod q → Game :=
     fun β sStar a rStar => hitGameOfTuple F msgLen A n d
       (F.encode d (simZModSecret v a sStar rStar • F.generator d))
       (F.encode d (β • F.generator d)) ((a * β) • F.generator d) sStar.val rStar.val
   have h1 : simIdealCacheHitD F v msgLen A n d =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar => hitOf β sStar a rStar := by
+      (PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun β =>
+          (PMF.uniformOfFintype (ZMod q × ZMod q)).bind fun p =>
+            hitOf β p.1 a p.2 := by
+    conv_rhs =>
+      enter [2, a, 2, β]
+      rw [← PMF.uniformOfFintype_prod]
+      simp only [pmf_norm]
     simp only [simIdealCacheHitD, PMF.monad_bind_eq_bind]
-    have hswap : ∀ β : ZMod (F.order d),
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar => hitOf β sStar a rStar) =
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
-              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar =>
-                hitOf β sStar a rStar :=
-      fun β => PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-    change (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun β =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar => hitOf β sStar a rStar) = _
-    simp_rw [hswap]
-    exact PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-  rw [h1]
-  simp only [simWordZModHitD, PMF.monad_bind_eq_bind, PMF.bind_apply]
-  have h2 : (2 : ℝ≥0∞) / F.order d = (1 : ℝ≥0∞) / F.order d + 1 / F.order d := by
-    rw [← one_add_one_eq_two, ENNReal.add_div]
-  rw [h2]
-  calc _ ≤ ∑' a : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) a *
-        ∑' β : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) β *
-          ((∑' sStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) sStar *
-              ∑' rStar : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) rStar *
-                hitGameOfTuple F msgLen A n d
-                  (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar.val rStar.val)
-                  (F.encode d (β • F.generator d)) ((a * β) • F.generator d)
-                  sStar.val rStar.val true) +
-            ((1 : ℝ≥0∞) / F.order d + 1 / F.order d)) :=
-      tsum_le_tsum fun a => mul_le_mul_of_nonneg_left
-        (tsum_le_tsum fun β => mul_le_mul_of_nonneg_left
-          (hitGameOfTuple_zmod_swap_le F v msgLen A n d a β) zero_le) zero_le
-    _ = _ := by
-      have hsum : ∑ _ : ZMod (F.order d), ((F.order d : ℝ≥0∞))⁻¹ = 1 := by
-        simp [Finset.sum_const, ZMod.card, nsmul_eq_mul,
-          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)
-            (ENNReal.natCast_ne_top _)]
-      simp only [tsum_fintype, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum,
-        PMF.uniformOfFintype_apply, ZMod.card, one_div, hsum, mul_one]
+    have hswap : ∀ β : ZMod q,
+        ((PMF.uniformOfFintype (ZMod q)).bind fun sStar =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun a =>
+            (PMF.uniformOfFintype (ZMod q)).bind fun rStar => hitOf β sStar a rStar) =
+          (PMF.uniformOfFintype (ZMod q)).bind fun a =>
+            (PMF.uniformOfFintype (ZMod q)).bind fun sStar =>
+              (PMF.uniformOfFintype (ZMod q)).bind fun rStar => hitOf β sStar a rStar :=
+      fun β => PMF.bind_comm (PMF.uniformOfFintype (ZMod q)) _ _
+    exact (PMF.bind_congr_on_support _ _ _ fun β _ => hswap β).trans
+      (PMF.bind_comm (PMF.uniformOfFintype (ZMod q)) _ _)
+  have h2 : simWordZModHitD F v msgLen A n d =
+      (PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun β =>
+          (PMF.uniformOfFintype (ZMod q × ZMod q)).bind fun p =>
+            hitGameOfTuple F msgLen A n d
+              (simPubKeyWord F v d (F.encode d (a • F.generator d)) p.1.val p.2.val)
+              (F.encode d (β • F.generator d)) ((a * β) • F.generator d) p.1.val p.2.val := by
+    conv_rhs =>
+      enter [2, a, 2, β]
+      rw [← PMF.uniformOfFintype_prod]
+      simp only [pmf_norm]
+    rfl
+  have hclose : CloseTo (simIdealCacheHitD F v msgLen A n d)
+      (simWordZModHitD F v msgLen A n d) ((2 : ℝ≥0∞) / F.order d) := by
+    rw [h1, h2]
+    exact CloseTo.bind_right _ fun a _ => CloseTo.bind_right _ fun β _ =>
+      hitGameOfTuple_sim_closeTo_word F v msgLen A n d a β
+  exact closeTo_apply_true_le hclose
 
 private theorem simTwoStage_eq_runWith (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
@@ -2312,10 +1898,17 @@ private theorem simTwoStage_closeTo_rom (F : PrimeOrderGroupFamily) (v : Variant
   intro pks
   let simDist := fun r => ProbComp.eval (simWordReply F msgLen n d r)
   rw [simTwoStage_eq_runWith]
-  have hc1 := (closeTo_runWith_answer_simWordReply_romDist F msgLen n d (A.choose n pks) hQ₁
-    (fun _ => none)).bind_left fun ⟨choice, cache₁⟩ =>
-      (ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
-        (A.guess ⟨n, pks, ⟨ctStar, rStar, sStar⟩, choice.state⟩) cache₁).map Prod.snd
+  have hc1 : CloseTo
+      (ProbOracleComp.runWith (RandomOracle.answer simDist) (A.choose n pks) (fun _ => none))
+      (ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d)) (A.choose n pks)
+        (fun _ => none))
+      ((Q₁ : ℝ≥0∞) / 2 ^ n) :=
+    (ProbOracleComp.closeTo_runWith_of_isQueryBounded
+      (closeTo_answer_simWordReply_romDist F msgLen n d) hQ₁ (fun _ => none)).mono
+      (by simp [div_eq_mul_inv])
+  have hc1' := hc1.bind_left fun ⟨choice, cache₁⟩ =>
+    (ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
+      (A.guess ⟨n, pks, ⟨ctStar, rStar, sStar⟩, choice.state⟩) cache₁).map Prod.snd
   have hc2 : CloseTo
       ((ProbOracleComp.runWith (RandomOracle.answer simDist) (A.choose n pks) (fun _ => none)).bind
         fun ⟨choice, cache₁⟩ =>
@@ -2327,9 +1920,18 @@ private theorem simTwoStage_closeTo_rom (F : PrimeOrderGroupFamily) (v : Variant
             (A.guess ⟨n, pks, ⟨ctStar, rStar, sStar⟩, choice.state⟩) cache₁).map Prod.snd)
       ((Q₂ : ℝ≥0∞) / 2 ^ n) := by
     refine CloseTo.bind_right _ fun ⟨choice, cache₁⟩ hsup => ?_
-    exact (closeTo_runWith_answer_simWordReply_romDist F msgLen n d _
-      (hQ₂ (RandomOracle.answer simDist) choice cache₁ hsup) cache₁).map Prod.snd
-  refine (hc2.trans hc1).mono (le_of_eq ?_)
+    have hq2 : CloseTo
+        (ProbOracleComp.runWith (RandomOracle.answer simDist)
+          (A.guess ⟨n, pks, ⟨ctStar, rStar, sStar⟩, choice.state⟩) cache₁)
+        (ProbOracleComp.runWith (RandomOracle.answer (romDist F msgLen n d))
+          (A.guess ⟨n, pks, ⟨ctStar, rStar, sStar⟩, choice.state⟩) cache₁)
+        ((Q₂ : ℝ≥0∞) / 2 ^ n) :=
+      (ProbOracleComp.closeTo_runWith_of_isQueryBounded
+        (closeTo_answer_simWordReply_romDist F msgLen n d)
+        (hQ₂ (RandomOracle.answer simDist) choice cache₁ hsup) cache₁).mono
+        (by simp [div_eq_mul_inv])
+    exact hq2.map Prod.snd
+  refine (hc2.trans hc1').mono (le_of_eq ?_)
   rw [add_comm ((Q₂ : ℝ≥0∞) / _), ← ENNReal.add_div, Nat.cast_add]
 
 open Classical in
@@ -2346,8 +1948,20 @@ private noncomputable def hitRomFunD (F : PrimeOrderGroupFamily) (v : Variant)
           (A.guess ⟨n, pks, ⟨ctStar, rStar, sStar⟩, choice.state⟩) cache₁).map Prod.snd).map
       fun cache₂ => decide (@CacheHitK F d ((a * b) • F.generator d) cache₂)
 
+private structure SimQueryBounds (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
+    (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ) : Prop where
+  choose_bound : ∀ yA yB : F.Carrier d,
+    (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩).IsQueryBounded Q₁
+  guess_bound : ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ) (ctStar : List Bool)
+    (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
+    sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
+    (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
+      (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩) (fun _ => none)).support →
+    (A.guess ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
+      ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂
+
 open Classical in
-private theorem simWordZModHitD_romFun_closeTo_exp (F : PrimeOrderGroupFamily) (v : Variant)
+private theorem hitGameOfTuple_zmod_closeTo_hitRomFun (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc)
     (a b : ZMod (F.order d)) :
     CloseTo
@@ -2360,54 +1974,75 @@ private theorem simWordZModHitD_romFun_closeTo_exp (F : PrimeOrderGroupFamily) (
         (ProbComp.eval (F.sampleExp n d)).bind fun rStar =>
           hitRomFunD F v msgLen A n d a b sStar rStar)
       ((2 : ℝ≥0∞) / 2 ^ n) := by
-  have ha := (F.closeTo_uniform_sampleExp n d).bind_left fun sStar =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar =>
-      hitRomFunD F v msgLen A n d a b sStar.val rStar.val
-  have hb := CloseTo.bind_right ((ProbComp.eval (F.sampleExp n d)).map
-    (fun k : ℕ => (k : ZMod (F.order d)))) fun sStar _ =>
-      (F.closeTo_uniform_sampleExp n d).bind_left fun rStar =>
-        hitRomFunD F v msgLen A n d a b sStar.val rStar.val
-  simp only [PMF.bind_map, Function.comp_def] at ha hb
-  have heq : ((ProbComp.eval (F.sampleExp n d)).bind fun s =>
+  let k : ZMod (F.order d) → ZMod (F.order d) → Game :=
+    fun sStar rStar => hitRomFunD F v msgLen A n d a b sStar.val rStar.val
+  have hadv := F.advantage_bind_sampleExp_pair_le n d k
+  have hL : ((ProbComp.eval (F.sampleExp n d)).bind fun s =>
       (ProbComp.eval (F.sampleExp n d)).bind fun r =>
-        hitRomFunD F v msgLen A n d a b (s : ZMod (F.order d)).val (r : ZMod (F.order d)).val) =
+        k (s : ZMod (F.order d)) (r : ZMod (F.order d))) =
       ((ProbComp.eval (F.sampleExp n d)).bind fun sStar =>
         (ProbComp.eval (F.sampleExp n d)).bind fun rStar =>
-          hitRomFunD F v msgLen A n d a b sStar rStar) := by
-    refine PMF.bind_congr_on_support _ _ _ fun s hs =>
-      PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-    rw [ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hs),
-      ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hr)]
-  have hL : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar =>
-        hitRomFunD F v msgLen A n d a b sStar.val rStar.val) =
+          hitRomFunD F v msgLen A n d a b sStar rStar) :=
+    PMF.bind_congr_on_support _ _ _ fun s hs =>
+      PMF.bind_congr_on_support _ _ _ fun r hr => by
+        simp only [k, ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hs),
+          ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hr)]
+  have hR : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar => k sStar rStar) =
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun sStar =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun rStar =>
           hitGameOfTuple F msgLen A n d
             (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar.val rStar.val)
-            (F.encode d (b • F.generator d)) ((a * b) • F.generator d) sStar.val rStar.val) := by
-    refine PMF.bind_congr_on_support _ _ _ fun sStar _ =>
-      PMF.bind_congr_on_support _ _ _ fun rStar _ => ?_
-    simp [hitRomFunD, hitGameOfTuple, PMF.map, Function.comp_def]
-  rw [hL] at ha
-  rw [heq] at hb
-  refine (ha.trans hb).mono (le_of_eq ?_)
-  push_cast; rw [← ENNReal.add_div, one_add_one_eq_two]
+            (F.encode d (b • F.generator d)) ((a * b) • F.generator d)
+            sStar.val rStar.val) :=
+    PMF.bind_congr_on_support _ _ _ fun sStar _ =>
+      PMF.bind_congr_on_support _ _ _ fun rStar _ => by
+        simp [k, hitRomFunD, hitGameOfTuple, PMF.map, Function.comp_def]
+  rw [hL, hR] at hadv
+  refine (Game.closeTo_iff_advantage_le.mpr hadv).symm.mono (le_of_eq ?_)
+  simp
 
 open Classical in
-private theorem simWordZModHitD_le_simWordExpHitD (F : PrimeOrderGroupFamily) (v : Variant)
+private theorem hitRomFun_closeTo_simWordExpCache (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ, sStar < F.order d → rStar < F.order d →
-      (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ) (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
+    (hQ : SimQueryBounds F msgLen A n d Q₁ Q₂) (a b : ZMod (F.order d)) :
+    CloseTo
+      ((ProbComp.eval (F.sampleExp n d)).bind fun sStar =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun rStar =>
+          hitRomFunD F v msgLen A n d a b sStar rStar)
+      ((simWordExpCacheD F v msgLen A n d a b).bind fun cache₂ =>
+        PMF.pure (decide (@CacheHitK F d ((a * b) • F.generator d)
+          (RandomOracle.ofList cache₂))))
+      (((Q₁ + Q₂ : ℕ) : ℝ≥0∞) / 2 ^ n) := by
+  dsimp only [simWordExpCacheD, hitRomFunD]
+  simp only [PMF.monad_bind_eq_bind, PMF.bind_bind]
+  peel_binds sStar rStar ctStar
+  have hsl : sStar < F.order d := F.lt_order_of_mem_support_sampleExp sStar_mem
+  have hrl : rStar < F.order d := F.lt_order_of_mem_support_sampleExp rStar_mem
+  have hctlen : ctStar.length = msgLen n :=
+    BitString.length_of_mem_support_uniformList ctStar_mem
+  obtain ⟨yA, hyA⟩ := exists_simPubKeyWord_encode F v d (a • F.generator d) sStar rStar
+  have hq1 := hQ.choose_bound yA (b • F.generator d)
+  rw [← hyA] at hq1
+  have hq2 : ∀ (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool))
+      choice cache₁,
       (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
         (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
           F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
       (A.guess ⟨n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
+        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩,
+        choice.state⟩).IsQueryBounded Q₂ := fun o ch c₁ hsup => by
+    rw [hyA] at hsup ⊢
+    exact hQ.guess_bound yA (b • F.generator d) sStar rStar ctStar o ch c₁ hsl hrl hctlen hsup
+  have hc := (simTwoStage_closeTo_rom F v msgLen A n d a b sStar rStar ctStar Q₁ Q₂
+    hq1 hq2).symm.map
+      (fun cache₂ => decide (@CacheHitK F d ((a * b) • F.generator d) cache₂))
+  simpa [hitRomFunD, PMF.map, Function.comp_def, PMF.pure_bind, PMF.bind_bind] using hc
+
+open Classical in
+private theorem simWordZModHitD_le_simWordExpHitD (F : PrimeOrderGroupFamily) (v : Variant)
+    (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
+    (hQ : SimQueryBounds F msgLen A n d Q₁ Q₂) :
     simWordZModHitD F v msgLen A n d true ≤
       simWordExpHitD F v msgLen A n d true + ((Q₁ + Q₂ + 2 : ℕ) : ℝ≥0∞) / 2 ^ n := by
   have hSR : ∀ a b : ZMod (F.order d),
@@ -2422,30 +2057,12 @@ private theorem simWordZModHitD_le_simWordExpHitD (F : PrimeOrderGroupFamily) (v
             (RandomOracle.ofList cache₂))))
         (((Q₁ + Q₂ + 2 : ℕ) : ℝ≥0∞) / 2 ^ n) := by
     intro a b
-    have h1 := simWordZModHitD_romFun_closeTo_exp F v msgLen A n d a b
-    have h2 : CloseTo
-        ((ProbComp.eval (F.sampleExp n d)).bind fun sStar =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun rStar =>
-            hitRomFunD F v msgLen A n d a b sStar rStar)
-        ((simWordExpCacheD F v msgLen A n d a b).bind fun cache₂ =>
-          PMF.pure (decide (@CacheHitK F d ((a * b) • F.generator d)
-            (RandomOracle.ofList cache₂))))
-        (((Q₁ + Q₂ : ℕ) : ℝ≥0∞) / 2 ^ n) := by
-      dsimp only [simWordExpCacheD, hitRomFunD]
-      simp only [PMF.monad_bind_eq_bind, PMF.bind_bind]
-      peel_binds sStar rStar ctStar
-      have hsl : sStar < F.order d := F.lt_order_of_mem_support_sampleExp sStar_mem
-      have hrl : rStar < F.order d := F.lt_order_of_mem_support_sampleExp rStar_mem
-      have hctlen : ctStar.length = msgLen n :=
-        BitString.length_of_mem_support_uniformList ctStar_mem
-      have hc := (simTwoStage_closeTo_rom F v msgLen A n d a b sStar rStar ctStar Q₁ Q₂
-        (hQ₁ a b sStar rStar hsl hrl)
-        (fun o ch c₁ => hQ₂ a b sStar rStar ctStar o ch c₁ hsl hrl hctlen)).symm.map
-          (fun cache₂ => decide (@CacheHitK F d ((a * b) • F.generator d) cache₂))
-      simpa [hitRomFunD, PMF.map, Function.comp_def, PMF.pure_bind, PMF.bind_bind] using hc
+    have h1 := hitGameOfTuple_zmod_closeTo_hitRomFun F v msgLen A n d a b
+    have h2 := hitRomFun_closeTo_simWordExpCache F v msgLen A n d Q₁ Q₂ hQ a b
     refine (h1.trans h2).mono (le_of_eq ?_)
     rw [add_comm ((2 : ℝ≥0∞) / _), ← ENNReal.add_div]
-    push_cast; rfl
+    push_cast
+    rfl
   have hAll := CloseTo.bind_right (PMF.uniformOfFintype (ZMod (F.order d))) fun a _ =>
     CloseTo.bind_right (PMF.uniformOfFintype (ZMod (F.order d))) fun b _ => hSR a b
   simpa [simWordZModHitD, simWordExpHitD, PMF.monad_bind_eq_bind] using closeTo_apply_true_le hAll
@@ -2484,17 +2101,7 @@ private theorem cacheHitK_ofList_implies_exists_idx (F : DecodablePrimeOrderGrou
 
 private theorem simWordExpCacheD_length_le (F : PrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ, sStar < F.order d → rStar < F.order d →
-      (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ) (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
-      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂)
+    (hQ : SimQueryBounds F msgLen A n d Q₁ Q₂)
     (a b : ZMod (F.order d)) {c₂ : SimCache}
     (hc₂ : c₂ ∈ (simWordExpCacheD F v msgLen A n d a b).support) :
     c₂.length ≤ Q₁ + Q₂ := by
@@ -2503,15 +2110,19 @@ private theorem simWordExpCacheD_length_le (F : PrimeOrderGroupFamily) (v : Vari
   have hsl : sStar < F.order d := F.lt_order_of_mem_support_sampleExp hs
   have hrl : rStar < F.order d := F.lt_order_of_mem_support_sampleExp hr
   have hctlen : ctStar.length = msgLen n := BitString.length_of_mem_support_uniformList hct
+  obtain ⟨yA, hyA⟩ := exists_simPubKeyWord_encode F v d (a • F.generator d) sStar rStar
   have hbc' : (choice, c₁) ∈ (ProbOracleComp.runWith (memoize fun q =>
       ProbComp.eval (simWordReply F msgLen n d q))
       (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
         F.encode d (b • F.generator d)⟩) []).support := by
     simpa only [ProbOracleComp.eval_run_interpret_eq_runWith, ProbComp.eval_memoize] using hbc
+  have hq1 : (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
+      F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁ := by
+    rw [hyA]
+    exact hQ.choose_bound yA (b • F.generator d)
   have hc1Len : c₁.length ≤ Q₁ := by
-    simpa using (RandomOracle.memoize_cache_bounds_prob _ _ (fun _ => 0) Q₁ 0
-      (hQ₁ a b sStar rStar hsl hrl) (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => le_rfl) _)
-      [] c₁ choice hbc').1
+    simpa using (RandomOracle.memoize_cache_bounds_prob _ _ (fun _ => 0) Q₁ 0 hq1
+      (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => le_rfl) _) [] c₁ choice hbc').1
   have hsup : (choice, RandomOracle.ofList c₁) ∈ (ProbOracleComp.runWith
       (RandomOracle.answer fun q => ProbComp.eval (simWordReply F msgLen n d q))
       (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
@@ -2522,7 +2133,12 @@ private theorem simWordExpCacheD_length_le (F : PrimeOrderGroupFamily) (v : Vari
     rw [show (RandomOracle.ofList ([] : SimCache)) = (fun _ => none) from rfl] at hEv
     rw [← hEv, PMF.mem_support_map_iff]
     exact ⟨(choice, c₁), hbc, rfl⟩
-  have hq2 := hQ₂ a b sStar rStar ctStar _ choice (RandomOracle.ofList c₁) hsl hrl hctlen hsup
+  have hq2 : (A.guess ⟨n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
+      F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded
+      Q₂ := by
+    rw [hyA] at hsup ⊢
+    exact hQ.guess_bound yA (b • F.generator d) sStar rStar ctStar _ choice (RandomOracle.ofList c₁)
+      hsl hrl hctlen hsup
   have hc2' : gRes ∈ (ProbOracleComp.runWith (memoize fun q =>
       ProbComp.eval (simWordReply F msgLen n d q))
       (A.guess ⟨n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
@@ -2537,20 +2153,7 @@ open Classical in
 private theorem simWordExpHitD_pointwise_le (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ, sStar < F.order d → rStar < F.order d →
-      (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ) (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
-      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂)
+    (hQ : SimQueryBounds F.toPrimeOrderGroupFamily msgLen A n d Q₁ Q₂)
     (a b : ZMod (F.order d)) {c₂ : SimCache}
     (hc₂ : c₂ ∈ (simWordExpCacheD F.toPrimeOrderGroupFamily v msgLen A n d a b).support) :
     PMF.pure (decide (@CacheHitK F.toPrimeOrderGroupFamily d ((a * b) • F.generator d)
@@ -2563,7 +2166,7 @@ private theorem simWordExpHitD_pointwise_le (F : DecodablePrimeOrderGroupFamily)
       (RandomOracle.ofList c₂)
   · obtain ⟨hpos, idx, hidx, hcand⟩ := cacheHitK_ofList_implies_exists_idx F d _ c₂ hhit
     have hlen := simWordExpCacheD_length_le F.toPrimeOrderGroupFamily v msgLen A n d Q₁ Q₂
-      hQ₁ hQ₂ a b hc₂
+      hQ a b hc₂
     have h1 : (1 : ℝ≥0∞) ≤ ((Q₁ + Q₂ : ℕ) : ℝ≥0∞) *
         ProbComp.eval (ProbComp.sampleModIndex (n + c₂.length) c₂.length) idx +
         ((Q₁ + Q₂ : ℕ) : ℝ≥0∞) / 2 ^ n := by
@@ -2596,20 +2199,7 @@ open Classical in
 private theorem simWordExpHitD_le_cdhWord (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ, sStar < F.order d → rStar < F.order d →
-      (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ) (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
-      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
+    (hQ : SimQueryBounds F.toPrimeOrderGroupFamily msgLen A n d Q₁ Q₂) :
     simWordExpHitD F.toPrimeOrderGroupFamily v msgLen A n d true ≤
       ((Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
         (signcryptToWordCDHAdversary F v msgLen A) n true +
@@ -2644,7 +2234,7 @@ private theorem simWordExpHitD_le_cdhWord (F : DecodablePrimeOrderGroupFamily) (
     refine tsum_le_tsum fun c₂ => ?_
     by_cases hs : simWordExpCacheD F.toPrimeOrderGroupFamily v msgLen A n d a b c₂ = 0
     · simp [hs]
-    · exact mul_le_mul_of_nonneg_left (simWordExpHitD_pointwise_le F v msgLen A n d Q₁ Q₂ hQ₁ hQ₂
+    · exact mul_le_mul_of_nonneg_left (simWordExpHitD_pointwise_le F v msgLen A n d Q₁ Q₂ hQ
         a b ((PMF.mem_support_iff _ _).mpr hs)) zero_le
   refine hle.trans (le_of_eq ?_)
   simp_rw [Cslib.Probability.PMF.tsum_mul_affine]
@@ -2653,20 +2243,7 @@ private theorem simWordExpHitD_le_cdhWord (F : DecodablePrimeOrderGroupFamily) (
 private theorem advantage_signcryptROMGameD_bit_le (F : DecodablePrimeOrderGroupFamily)
     (v : Variant) (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (bit : Bool) (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ, sStar < F.order d → rStar < F.order d →
-      (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ) (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
-      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
+    (hQ : SimQueryBounds F.toPrimeOrderGroupFamily msgLen A n d Q₁ Q₂) :
     ((signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A bit n d).advantage
       (unmaskedZModD F.toPrimeOrderGroupFamily v msgLen A n d) : ℝ≥0∞) ≤
       ((Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
@@ -2680,22 +2257,19 @@ private theorem advantage_signcryptROMGameD_bit_le (F : DecodablePrimeOrderGroup
           (unmaskedZModD F.toPrimeOrderGroupFamily v msgLen A n d)) :=
     (ENNReal.coe_le_coe.mpr (Game.advantage_triangle _ _ _)).trans (le_of_eq (ENNReal.coe_add _ _))
   have h1 : ↑((signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A bit n d).advantage
-      (realZModD F.toPrimeOrderGroupFamily v msgLen A bit n d)) ≤ (3 : ℝ≥0∞) / 2 ^ n :=
-    Game.closeTo_iff_coe_advantage_le.mp
-      (closeTo_realExpD_realZModD F.toPrimeOrderGroupFamily v msgLen A bit n d)
+      (realZModD F.toPrimeOrderGroupFamily v msgLen A bit n d)) ≤ (3 : ℝ≥0∞) / 2 ^ n := by
+    have hadv := ENNReal.coe_le_coe.mpr
+      (advantage_signcryptROMGameD_realZModD_le F.toPrimeOrderGroupFamily v msgLen A bit n d)
+    simpa [ENNReal.coe_div (pow_ne_zero n two_ne_zero)] using hadv
   have h2 : ↑((realZModD F.toPrimeOrderGroupFamily v msgLen A bit n d).advantage
       (unmaskedZModD F.toPrimeOrderGroupFamily v msgLen A n d)) ≤
       unmaskedCacheHitD F.toPrimeOrderGroupFamily v msgLen A n d true := by
     have hadv := advantage_realZModD_unmaskedZModD_le F.toPrimeOrderGroupFamily v msgLen A bit n d
-    have hcoe : (↑((unmaskedCacheHitD F.toPrimeOrderGroupFamily v msgLen A n d).succProbability) :
-        ℝ≥0∞) = unmaskedCacheHitD F.toPrimeOrderGroupFamily v msgLen A n d true :=
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)
-    simpa [hcoe] using (ENNReal.coe_le_coe.mpr hadv)
+    simpa [Game.coe_succProbability_ennreal] using (ENNReal.coe_le_coe.mpr hadv)
   have h3 := unmaskedCacheHitD_le_simIdealHitD F.toPrimeOrderGroupFamily v msgLen A n d
   have h4 := simIdealCacheHitD_le_simWordZModHitD F.toPrimeOrderGroupFamily v msgLen A n d
-  have h5 := simWordZModHitD_le_simWordExpHitD F.toPrimeOrderGroupFamily v msgLen A n d Q₁ Q₂
-    hQ₁ hQ₂
-  have h6 := simWordExpHitD_le_cdhWord F v msgLen A n d Q₁ Q₂ hQ₁ hQ₂
+  have h5 := simWordZModHitD_le_simWordExpHitD F.toPrimeOrderGroupFamily v msgLen A n d Q₁ Q₂ hQ
+  have h6 := simWordExpHitD_le_cdhWord F v msgLen A n d Q₁ Q₂ hQ
   have hmain : ((signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A bit n d).advantage
       (unmaskedZModD F.toPrimeOrderGroupFamily v msgLen A n d) : ℝ≥0∞) ≤
       (3 : ℝ≥0∞) / 2 ^ n + (((((Q₁ + Q₂ : ℕ) : ℝ≥0∞) *
@@ -2719,20 +2293,7 @@ private theorem advantage_signcryptROMGameD_bit_le (F : DecodablePrimeOrderGroup
 private theorem advantage_signcryptROMGameD_le (F : DecodablePrimeOrderGroupFamily)
     (v : Variant) (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ, sStar < F.order d → rStar < F.order d →
-      (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ) (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool → StateT ROCache PMF (List Bool)) choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
-      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
+    (hQ : SimQueryBounds F.toPrimeOrderGroupFamily msgLen A n d Q₁ Q₂) :
     ((signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A false n d).advantage
       (signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A true n d) : ℝ≥0∞) ≤
       (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
@@ -2752,39 +2313,35 @@ private theorem advantage_signcryptROMGameD_le (F : DecodablePrimeOrderGroupFami
         ↑((signcryptROMGameD F.toPrimeOrderGroupFamily v msgLen A true n d).advantage
           (unmaskedZModD F.toPrimeOrderGroupFamily v msgLen A n d)) := by
     exact_mod_cast htri
-  have hF := advantage_signcryptROMGameD_bit_le F v msgLen A false n d Q₁ Q₂ hQ₁ hQ₂
-  have hT := advantage_signcryptROMGameD_bit_le F v msgLen A true n d Q₁ Q₂ hQ₁ hQ₂
+  have hF := advantage_signcryptROMGameD_bit_le F v msgLen A false n d Q₁ Q₂ hQ
+  have hT := advantage_signcryptROMGameD_bit_le F v msgLen A true n d Q₁ Q₂ hQ
   calc _ ≤ _ := htriE.trans (add_le_add hF hT)
     _ = _ := by
       push_cast
       simp only [div_eq_mul_inv]
       ring
 
-/-- Concrete security bound for Zheng signcryption (`SDSS1` and `SDSS2`): the outsider one-time
-ROM IND-CPA distinguishing advantage is bounded by `2 * (Q₁ + Q₂)` times the CDH success
-probability of `signcryptToCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and the
-expected inverse group order `∑' d, setup n d * (F.order d)⁻¹`. -/
+/-- **Step toward signcryption confidentiality (`#5293`, concrete outsider one-time ROM IND-CPA
+bound):** for Zheng signcryption (`SDSS1` and `SDSS2`), the distinguishing advantage against
+`signcryptROMGame` (single-challenge outsider setting with no signcryption or unsigncryption oracle
+exposed) is bounded by `2 * (Q₁ + Q₂)` times the CDH success probability of
+`signcryptToCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and the expected inverse
+group order `∑' d, setup n d * (F.order d)⁻¹`. -/
 theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily) (n : ℕ) (Q₁ Q₂ : ℕ)
-    (hQ₁ : ∀ d ∈ (setup n).support, ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ,
-      sStar < F.order d → rStar < F.order d →
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩).IsQueryBounded Q₁)
-    (hQ₂ : ∀ d ∈ (setup n).support, ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ)
+    (hQ₁ : ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
+      (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩).IsQueryBounded Q₁)
+    (hQ₂ : ∀ d ∈ (setup n).support, ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ)
       (ctStar : List Bool)
       (oracle : SigncryptOp × List Bool →
         StateT (RandomOracle.Cache fun _ : SigncryptOp × List Bool => List Bool) PMF (List Bool))
       choice cache₁,
       sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
       (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
+        (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩) (fun _ => none)).support →
+      (A.guess ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
+        ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
     ((signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n).advantage
       (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) : ℝ≥0∞) ≤
       (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) *
@@ -2808,7 +2365,7 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
     (b := ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n)
     (c := 1)
     fun d hd => by
-      have hD := advantage_signcryptROMGameD_le F v msgLen A n d Q₁ Q₂ (hQ₁ d hd) (hQ₂ d hd)
+      have hD := advantage_signcryptROMGameD_le F v msgLen A n d Q₁ Q₂ ⟨hQ₁ d hd, hQ₂ d hd⟩
       refine hD.trans_eq ?_
       simp only [one_mul]
       rw [add_right_comm, add_comm]
@@ -2824,16 +2381,11 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
   rw [htsum] at hbnd
   have hcdh := DecodablePrimeOrderGroupFamily.succProbability_cdhWordGame_le_cdhGame F setup
     (signcryptToWordCDHAdversary F v msgLen A) n
-  have hcoe : (↑((F.toPrimeOrderGroupFamily.cdhWordGame setup
-      (signcryptToWordCDHAdversary F v msgLen A) n).succProbability) : ℝ≥0∞) =
-      F.toPrimeOrderGroupFamily.cdhWordGame setup
-        (signcryptToWordCDHAdversary F v msgLen A) n true :=
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)
   have hword_le : F.toPrimeOrderGroupFamily.cdhWordGame setup
       (signcryptToWordCDHAdversary F v msgLen A) n true ≤
       (F.toPrimeOrderGroupFamily.cdhGame setup
         (signcryptToCDHAdversary F v msgLen A) n).succProbability := by
-    rw [← hcoe]
+    rw [← Game.coe_succProbability_ennreal]
     exact ENNReal.coe_le_coe.mpr hcdh
   calc _ ≤ _ := hbnd
     _ = (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame setup
@@ -2847,40 +2399,23 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
 
 /-! ### 4. Asymptotic one-time ROM IND-CPA security under CDH and DDH -/
 
-private theorem length_encBits_eq (xs : List Bool) : (encBits xs).length = xs.length := rfl
-
-private theorem exists_signcryptChoose_input_bound (F : PrimeOrderGroupFamily) (v : Variant)
+private theorem exists_signcryptChoose_input_bound (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B)
     (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
-    ∃ E O Pk L₁ : ℕ → ℕ,
-      PolynomiallyBounded E ∧ PolynomiallyBounded O ∧
-        PolynomiallyBounded Pk ∧ PolynomiallyBounded L₁ ∧
+    ∃ E O L₁ : ℕ → ℕ,
+      PolynomiallyBounded E ∧ PolynomiallyBounded O ∧ PolynomiallyBounded L₁ ∧
       (∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ E n) ∧
       (∀ n, ∀ d ∈ (setup n).support, (encNat (F.order d)).length ≤ O n) ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ a : ZMod (F.order d), ∀ sStar rStar : ℕ,
-        sStar < F.order d → rStar < F.order d →
-          (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar).length ≤ Pk n) ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ,
-        sStar < F.order d → rStar < F.order d →
-          ((encProd encUnary (encSigncryptPublicKeys F))
-            (n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-              F.encode d (b • F.generator d)⟩)).length ≤ L₁ n) := by
+      (∀ n, ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
+        ((encProd encUnary (encSigncryptPublicKeys F))
+          (n, ⟨d, F.encode d yA, F.encode d yB⟩)).length ≤ L₁ n) := by
   obtain ⟨cE, kE, hE⟩ := F.exists_length_encode_le
   obtain ⟨cO, kO, hO⟩ := F.computableInPolyTime_order.polyBounded_length.exists_le
-  have hSimPoly : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × ℕ × ℕ => simPubKeyWord F v p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd F.encDesc (encProd encBits (encProd encNat encNat))) encBits := by
-    realize_ppt
-  obtain ⟨cP, kP, hP⟩ := hSimPoly.polyBounded_length.exists_le
   let E : ℕ → ℕ := fun n => cE * (B n + 1) ^ kE
   let O : ℕ → ℕ := fun n => cO * (B n + 1) ^ kO
-  let PIn : ℕ → ℕ := fun n => 2 * B n + 1 + (2 * E n + 1 + (2 * O n + 1 + O n))
-  let Pk : ℕ → ℕ := fun n => cP * (PIn n + 1) ^ kP
-  let L₁ : ℕ → ℕ := fun n => 2 * n + 1 + (2 * B n + 1 + (2 * Pk n + 1 + E n))
+  let L₁ : ℕ → ℕ := fun n => 2 * n + 1 + (2 * B n + 1 + (2 * E n + 1 + E n))
   have hEPoly : PolynomiallyBounded E := by fun_prop
   have hOPoly : PolynomiallyBounded O := by fun_prop
-  have hPInPoly : PolynomiallyBounded PIn := by fun_prop
-  have hPkPoly : PolynomiallyBounded Pk := by fun_prop
   have hL₁Poly : PolynomiallyBounded L₁ := by fun_prop
   have hEBnd : ∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ E n :=
     fun n d hd x => (hE d x).trans (Nat.mul_le_mul_left cE
@@ -2888,62 +2423,37 @@ private theorem exists_signcryptChoose_input_bound (F : PrimeOrderGroupFamily) (
   have hOBnd : ∀ n, ∀ d ∈ (setup n).support, (encNat (F.order d)).length ≤ O n :=
     fun n d hd => (hO d).trans (Nat.mul_le_mul_left cO
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hB n d hd) 1) kO))
-  have hPkBnd : ∀ n, ∀ d ∈ (setup n).support, ∀ a : ZMod (F.order d), ∀ sStar rStar : ℕ,
-      sStar < F.order d → rStar < F.order d →
-        (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar).length ≤ Pk n := by
-    intro n d hd a sStar rStar hs hr
-    have hbD := hB n d hd
-    have hbE := hEBnd n d hd (a • F.generator d)
-    have hbS := (length_encNat_mono hs.le).trans (hOBnd n d hd)
-    have hbR := (length_encNat_mono hr.le).trans (hOBnd n d hd)
-    have hin : ((encProd F.encDesc (encProd encBits (encProd encNat encNat)))
-        (d, F.encode d (a • F.generator d), sStar, rStar)).length ≤ PIn n := by
-      enc_len [PIn]
-    have hpk := hP (d, F.encode d (a • F.generator d), sStar, rStar)
-    simp only [length_encBits_eq] at hpk
-    exact hpk.trans (Nat.mul_le_mul_left cP (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) kP))
-  refine ⟨E, O, Pk, L₁, hEPoly, hOPoly, hPkPoly, hL₁Poly, hEBnd, hOBnd, hPkBnd, ?_⟩
-  intro n d hd a b sStar rStar hs hr
+  refine ⟨E, O, L₁, hEPoly, hOPoly, hL₁Poly, hEBnd, hOBnd, ?_⟩
+  intro n d hd yA yB
   have hbD := hB n d hd
-  have hbPk := hPkBnd n d hd a sStar rStar hs hr
-  have hbE := hEBnd n d hd (b • F.generator d)
-  simp only [Cslib.Encoding.length_encProd, encSigncryptPublicKeys_apply,
-    _root_.Turing.MultiTapeTM.encUnary_apply, List.length_replicate,
-    length_encBits_eq, L₁]
-  omega
+  have hbA := hEBnd n d hd yA
+  have hbB := hEBnd n d hd yB
+  enc_len [encSigncryptPublicKeys_apply, L₁]
 
-private theorem exists_signcryptGuess_input_bound (F : PrimeOrderGroupFamily) (v : Variant)
+private theorem exists_signcryptGuess_input_bound (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (A : WordSigncryptAdversary F)
     (hA1 : IsOraclePPTOn (encProd encUnary (encSigncryptPublicKeys F)) encSigncryptChoice
       (fun x => A.choose x.1 x.2))
-    {B E O Pk L₁ : ℕ → ℕ} (hBPoly : PolynomiallyBounded B) (hEPoly : PolynomiallyBounded E)
-    (hOPoly : PolynomiallyBounded O) (hPkPoly : PolynomiallyBounded Pk)
-    (hL₁Poly : PolynomiallyBounded L₁)
+    {B E O L₁ : ℕ → ℕ} (hBPoly : PolynomiallyBounded B) (hEPoly : PolynomiallyBounded E)
+    (hOPoly : PolynomiallyBounded O) (hL₁Poly : PolynomiallyBounded L₁)
     (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n)
     (hE : ∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ E n)
     (hO : ∀ n, ∀ d ∈ (setup n).support, (encNat (F.order d)).length ≤ O n)
-    (hPk : ∀ n, ∀ d ∈ (setup n).support, ∀ a : ZMod (F.order d), ∀ sStar rStar : ℕ,
-      sStar < F.order d → rStar < F.order d →
-        (simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar).length ≤ Pk n)
-    (hL₁ : ∀ n, ∀ d ∈ (setup n).support, ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ,
-      sStar < F.order d → rStar < F.order d →
-        ((encProd encUnary (encSigncryptPublicKeys F))
-          (n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-            F.encode d (b • F.generator d)⟩)).length ≤ L₁ n) :
+    (hL₁ : ∀ n, ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
+      ((encProd encUnary (encSigncryptPublicKeys F))
+        (n, ⟨d, F.encode d yA, F.encode d yB⟩)).length ≤ L₁ n) :
     ∃ L₂ : ℕ → ℕ, PolynomiallyBounded L₂ ∧
-      ∀ n, ∀ d ∈ (setup n).support, ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ)
+      ∀ n, ∀ d ∈ (setup n).support, ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ)
         (ctStar : List Bool)
         (oracle : SigncryptOp × List Bool →
           StateT (RandomOracle.Cache fun _ : SigncryptOp × List Bool => List Bool) PMF (List Bool))
         choice cache₁,
         sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
         (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-          (A.choose n ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-            F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-        (encSigncryptGuessInput F ⟨n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d))
-          sStar rStar, F.encode d (b • F.generator d)⟩,
+          (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩) (fun _ => none)).support →
+        (encSigncryptGuessInput F ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
           ⟨ctStar, rStar, sStar⟩, choice.state⟩).length ≤ L₂ n := by
   obtain ⟨cM, kM, hM⟩ := hmsgLen.polyBounded_length.exists_le
   obtain ⟨cS, kS, hS⟩ := hA1.length_le
@@ -2951,34 +2461,33 @@ private theorem exists_signcryptGuess_input_bound (F : PrimeOrderGroupFamily) (v
   let S_len : ℕ → ℕ := fun n => cS * (L₁ n + 1) ^ kS
   let Ct_len : ℕ → ℕ := fun n => 2 * M_len n + 1 + (2 * O n + 1 + O n)
   let L₂ : ℕ → ℕ := fun n =>
-    2 * n + 1 + (2 * (2 * B n + 1 + (2 * Pk n + 1 + E n)) + 1 + (2 * Ct_len n + 1 + S_len n))
+    2 * n + 1 + (2 * (2 * B n + 1 + (2 * E n + 1 + E n)) + 1 + (2 * Ct_len n + 1 + S_len n))
   have hMPoly : PolynomiallyBounded M_len := by fun_prop
   have hSPoly : PolynomiallyBounded S_len := by fun_prop
   have hCtPoly : PolynomiallyBounded Ct_len := by fun_prop
   have hL₂Poly : PolynomiallyBounded L₂ := by fun_prop
   refine ⟨L₂, hL₂Poly, ?_⟩
-  intro n d hd a b sStar rStar ctStar oracle choice cache₁ hs hr hct hsup
+  intro n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct hsup
   have hmsg : msgLen n ≤ M_len n := by
     simpa [_root_.Turing.MultiTapeTM.encUnary_apply, List.length_replicate, M_len] using hM n
-  have hch := hS (n, ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
-    F.encode d (b • F.generator d)⟩) _ oracle (fun _ => none) cache₁ choice hsup
+  have hch := hS (n, ⟨d, F.encode d yA, F.encode d yB⟩) _ oracle (fun _ => none) cache₁ choice hsup
   have hch' : (encSigncryptChoice choice).length ≤ S_len n :=
     hch.trans (Nat.mul_le_mul_left cS
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd a b sStar rStar hs hr) 1) kS))
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd yA yB) 1) kS))
   have hstate : choice.state.length ≤ S_len n := by
-    simp only [encSigncryptChoice_apply, Cslib.Encoding.length_encProd,
-      length_encBits_eq] at hch'
+    have hch'' : (encBits choice.leftMessage).length * 2 + 1 +
+        ((encBits choice.rightMessage).length * 2 + 1 +
+          (encBits choice.state).length) ≤ S_len n := by
+      simpa [encSigncryptChoice_apply, Cslib.Encoding.length_encProd, Nat.mul_comm] using hch'
+    change _ + (_ + choice.state.length) ≤ S_len n at hch''
     omega
   have hbD := hB n d hd
-  have hbPk := hPk n d hd a sStar rStar hs hr
-  have hbE := hE n d hd (b • F.generator d)
+  have hbA := hE n d hd yA
+  have hbB := hE n d hd yB
   have hbR := (length_encNat_mono hr.le).trans (hO n d hd)
   have hbS := (length_encNat_mono hs.le).trans (hO n d hd)
-  simp only [encSigncryptGuessInput_apply, encSigncryptPublicKeys_apply,
-    encSigncryptCiphertext_apply, Cslib.Encoding.length_encProd,
-    _root_.Turing.MultiTapeTM.encUnary_apply, List.length_replicate,
-    length_encBits_eq, L₂, Ct_len]
-  omega
+  enc_len [encSigncryptGuessInput_apply, encSigncryptPublicKeys_apply,
+    encSigncryptCiphertext_apply, L₂, Ct_len]
 
 private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderGroupFamily)
     (v : Variant) (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
@@ -2987,25 +2496,8 @@ private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderG
       (F.toPrimeOrderGroupFamily.cdhGame setup (signcryptToCDHAdversary F v msgLen A) n))
     (Q₁ Q₂ : ℕ → ℕ) (hQ₁Poly : PolynomiallyBounded Q₁) (hQ₂Poly : PolynomiallyBounded Q₂)
     (hInv : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
-    (hQ₁ : ∀ n, ∀ d ∈ (setup n).support, ∀ a b : ZMod (F.order d), ∀ sStar rStar : ℕ,
-      sStar < F.order d → rStar < F.order d →
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩).IsQueryBounded (Q₁ n))
-    (hQ₂ : ∀ n, ∀ d ∈ (setup n).support, ∀ (a b : ZMod (F.order d)) (sStar rStar : ℕ)
-      (ctStar : List Bool)
-      (oracle : SigncryptOp × List Bool →
-        StateT (RandomOracle.Cache fun _ : SigncryptOp × List Bool => List Bool) PMF (List Bool))
-      choice cache₁,
-      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
-      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
-        (A.choose n ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-          (F.encode d (a • F.generator d)) sStar rStar,
-          F.encode d (b • F.generator d)⟩) (fun _ => none)).support →
-      (A.guess ⟨n, ⟨d, simPubKeyWord F.toPrimeOrderGroupFamily v d
-        (F.encode d (a • F.generator d)) sStar rStar,
-        F.encode d (b • F.generator d)⟩, ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded
-          (Q₂ n)) :
+    (hQ : ∀ n, ∀ d ∈ (setup n).support,
+      SimQueryBounds F.toPrimeOrderGroupFamily msgLen A n d (Q₁ n) (Q₂ n)) :
     Negligible fun n =>
       Game.advantage (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n)
         (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) := by
@@ -3019,7 +2511,7 @@ private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderG
       (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) ≤ rhs n := by
     intro n
     have hconc := advantage_signcryptROMGame_le F v setup msgLen A n (Q₁ n) (Q₂ n)
-      (hQ₁ n) (hQ₂ n)
+      (fun d hd => (hQ n d hd).choose_bound) (fun d hd => (hQ n d hd).guess_bound)
     have hinvNe : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
       ne_top_of_le_ne_top (by simp)
         (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
@@ -3045,11 +2537,12 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM Signcryption
 open scoped ENNReal NNReal
 
-/-- **Asymptotic CDH security of Zheng signcryption (`SDSS1` and `SDSS2`):**
-over any `DecodablePrimeOrderGroupFamily`, if `CDH` is hard relative to `setup`, `msgLen` is
-computable in polynomial time in unary, and group descriptions supported by `setup n` have
-bit-length bounded by a polynomial `B n`, then `signcryptROMGame` is outsider one-time ROM IND-CPA
-secure (`SigncryptROMOneTimeINDCPA`; no signcryption or unsigncryption oracle is exposed). -/
+/-- **Step toward signcryption confidentiality (`#5293`, asymptotic CDH outsider one-time ROM
+IND-CPA security):** over any `DecodablePrimeOrderGroupFamily`, if `CDH` is hard relative to
+`setup`, `msgLen` is computable in polynomial time in unary, and group descriptions supported by
+`setup n` have bit-length bounded by a polynomial `B n`, then `signcryptROMGame` is outsider
+one-time ROM IND-CPA secure (`SigncryptROMOneTimeINDCPA`; single-challenge setting with no
+signcryption or unsigncryption oracle exposed). -/
 theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
     {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {v : Variant}
     {msgLen : ℕ → ℕ} (hCDH : F.toPrimeOrderGroupFamily.CDH setup)
@@ -3058,10 +2551,10 @@ theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
     (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
     SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen := by
   intro A hA
-  obtain ⟨E, O, Pk, L₁, hEPoly, hOPoly, hPkPoly, hL₁Poly, hE, hO, hPk, hL₁⟩ :=
-    exists_signcryptChoose_input_bound F.toPrimeOrderGroupFamily v setup hBPoly hB
-  obtain ⟨L₂, hL₂Poly, hL₂⟩ := exists_signcryptGuess_input_bound F.toPrimeOrderGroupFamily v setup
-    hmsgLen A hA.1 hBPoly hEPoly hOPoly hPkPoly hL₁Poly hB hE hO hPk hL₁
+  obtain ⟨E, O, L₁, hEPoly, hOPoly, hL₁Poly, hE, hO, hL₁⟩ :=
+    exists_signcryptChoose_input_bound F.toPrimeOrderGroupFamily setup hBPoly hB
+  obtain ⟨L₂, hL₂Poly, hL₂⟩ := exists_signcryptGuess_input_bound F.toPrimeOrderGroupFamily setup
+    hmsgLen A hA.1 hBPoly hEPoly hOPoly hL₁Poly hB hE hO hL₁
   obtain ⟨c₁, d₁, hq₁⟩ := hA.1.query_bounds
   obtain ⟨c₂, d₂, hq₂⟩ := hA.2.query_bounds
   let Q₁ : ℕ → ℕ := fun n => c₁ * (L₁ n + 1) ^ d₁
@@ -3071,52 +2564,27 @@ theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
   have hCDHAdv := hCDH (signcryptToCDHAdversary F v msgLen A)
     (isPPT_signcryptToCDHAdversary F v hmsgLen hA)
   refine signcryptROMOneTimeINDCPA_of_cdh_bound F v setup msgLen A hCDHAdv Q₁ Q₂
-    hQ₁Poly hQ₂Poly hCDH.negligible_expected_inv_order ?_ ?_
-  · intro n d hd a b sStar rStar hs hr
+    hQ₁Poly hQ₂Poly hCDH.negligible_expected_inv_order fun n d hd => ⟨?_, ?_⟩
+  · intro yA yB
     exact (hq₁ _).1.mono (Nat.mul_le_mul_left c₁
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd a b sStar rStar hs hr) 1) d₁))
-  · intro n d hd a b sStar rStar ctStar oracle choice cache₁ hs hr hct hsup
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd yA yB) 1) d₁))
+  · intro yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct hsup
     exact (hq₂ _).1.mono (Nat.mul_le_mul_left c₂
       (Nat.pow_le_pow_left
-        (Nat.add_le_add_right (hL₂ n d hd a b sStar rStar ctStar oracle choice cache₁ hs hr hct
+        (Nat.add_le_add_right (hL₂ n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct
           hsup) 1) d₂))
 
-/-- **Asymptotic DDH security of Zheng signcryption (`SDSS1` and `SDSS2`):**
-since `DDH` implies `CDH` via expected inverse group order
-(`PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`), `DDH` implies
-`SigncryptROMOneTimeINDCPA` under the same setup hypotheses. -/
+/-- **Step toward signcryption confidentiality (`#5293`, asymptotic DDH outsider one-time ROM
+IND-CPA security):** since `DDH` implies `CDH` (`PrimeOrderGroupFamily.DDH.toCDH`), `DDH`
+implies `SigncryptROMOneTimeINDCPA` (single-challenge outsider setting with no signcryption or
+unsigncryption oracle exposed) under the same setup hypotheses. -/
 theorem DecodablePrimeOrderGroupFamily.DDH.signcryptROMOneTimeINDCPA
     {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {v : Variant}
     {msgLen : ℕ → ℕ} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B)
     (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
-    SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen := by
-  have hCDH : F.toPrimeOrderGroupFamily.CDH setup := by
-    intro A hA
-    have hddh := hDDH _ (F.toPrimeOrderGroupFamily.isPPT_cdhToDDHDistinguisher hA)
-    have hord := hDDH.negligible_expected_inv_order
-    have hle : ∀ n, Game.succProbability (F.toPrimeOrderGroupFamily.cdhGame setup A n) ≤
-        Game.advantage
-          (F.toPrimeOrderGroupFamily.ddhRealGame setup
-            (F.toPrimeOrderGroupFamily.cdhToDDHDistinguisher A) n)
-          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-            (F.toPrimeOrderGroupFamily.cdhToDDHDistinguisher A) n) +
-          1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-      intro n
-      have hrand : Game.succProbability
-          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-            (F.toPrimeOrderGroupFamily.cdhToDDHDistinguisher A) n) ≤
-          1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-        refine F.toPrimeOrderGroupFamily.succProbability_bind_le_mul_expected_inv_order
-          (setup n) 1 _ fun d _ => ?_
-        rw [← NNReal.coe_le_coe]
-        push_cast
-        exact probability_ddhRandomExperiment_cdhToDDH_le _ _
-          (F.toPrimeOrderGroupFamily.smul_generator_injective d) _
-      game_trans using [F.toPrimeOrderGroupFamily.ddhRealGame_cdhToDDHDistinguisher setup A n,
-        le_rfl, hrand]
-    negligible using hle
-  exact DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA hCDH hmsgLen hBPoly hB
+    SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen :=
+  DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA hDDH.toCDH hmsgLen hBPoly hB
 
 end Cslib.Crypto
