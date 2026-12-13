@@ -14,9 +14,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

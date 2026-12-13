@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlest
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Sequential Shattering and Sequential Covering Bounds

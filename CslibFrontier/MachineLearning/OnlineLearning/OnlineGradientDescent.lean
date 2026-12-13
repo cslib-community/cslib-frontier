@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr

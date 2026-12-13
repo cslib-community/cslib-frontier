@@ -10,8 +10,6 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
 /-!

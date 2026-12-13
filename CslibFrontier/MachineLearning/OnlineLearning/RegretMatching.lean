@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

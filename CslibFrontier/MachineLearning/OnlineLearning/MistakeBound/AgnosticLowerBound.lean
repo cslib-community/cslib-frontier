@@ -10,13 +10,10 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Randomized
 import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
-import CslibFrontier.Foundations.Data.BitString.Sign
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

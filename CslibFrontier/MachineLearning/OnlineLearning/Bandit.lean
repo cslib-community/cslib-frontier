@@ -12,8 +12,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -115,7 +113,8 @@ theorem mabPlay_nonneg [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype Ω]
   · exact zero_le_one
   · exact le_rfl
   · exact hH.nonneg
-      (exploredLoss_mem_Icc_of_obs sched ω fun _ hσ i => hℓ _ (blockIdx_lt_of_lt_div hσ _) i) j
+      (exploredLoss_mem_Icc_of_obs sched ω fun _ hσ i =>
+        hℓ _ ((blockIdx_lt hσ _).trans_le (Nat.div_mul_le_self _ _)) i) j
   · positivity
 
 theorem sum_mabPlay_eq_one [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type*} [Fintype Ω]
@@ -127,7 +126,8 @@ theorem sum_mabPlay_eq_one [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type
   split_ifs with hτ h
   · simp only [sum_ite_eq', mem_univ, ↓reduceIte]
   · exact hH.sum_eq_one
-      (exploredLoss_mem_Icc_of_obs sched ω fun _ hσ i => hℓ _ (blockIdx_lt_of_lt_div hσ _) i)
+      (exploredLoss_mem_Icc_of_obs sched ω fun _ hσ i =>
+        hℓ _ ((blockIdx_lt hσ _).trans_le (Nat.div_mul_le_self _ _)) i)
   · have hN : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     simp only [sum_const, card_univ, nsmul_eq_mul, mul_one_div, div_self hN]
 
@@ -162,8 +162,8 @@ theorem isOnlineAlgorithm_mabPlay [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω
   nonneg hℓ := mabPlay_nonneg hm sched hH ω hℓ
   sum_eq_one hℓ := sum_mabPlay_eq_one hm sched hH ω hℓ
   congr {_ _ _} hℓ h := mabPlay_bandit_congr hm sched hH ω
-    (fun _ hσ i => hℓ _ (blockIdx_lt_of_lt_div hσ _) i)
-    (fun _ hσ i => congrFun (h _ (blockIdx_lt_of_lt_div hσ _)) i)
+    (fun _ hσ i => hℓ _ ((blockIdx_lt hσ _).trans_le (Nat.div_mul_le_self _ _)) i)
+    (fun _ hσ i => congrFun (h _ ((blockIdx_lt hσ _).trans_le (Nat.div_mul_le_self _ _))) i)
 
 /-- At the unique exploration offset assigned to action `i` in block `τ`, `mabPlay` puts mass `1`
 on `i` and `0` on every other action. -/
@@ -173,7 +173,9 @@ theorem mabPlay_apply_explore [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype
     (τ : Fin K) (i j : ι) :
     mabPlay hm sched H ω ℓ (τ.val * m + (sched.time (ω τ) i).val) j =
       if j = i then 1 else 0 := by
-  simp only [mabPlay, blockIdx_div hm, Nat.mul_add_mod_of_lt (sched.time (ω τ) i).isLt, τ.isLt,
+  have hdiv : (τ.val * m + (sched.time (ω τ) i).val) / m = τ.val := by
+    rw [mul_comm, Nat.mul_add_div hm, Nat.div_eq_of_lt (sched.time (ω τ) i).isLt, add_zero]
+  simp only [mabPlay, hdiv, Nat.mul_add_mod_of_lt (sched.time (ω τ) i).isLt, τ.isLt,
     ↓reduceDIte, Fin.eta]
   have hex : ∃ i' : ι, sched.time (ω τ) i' = sched.time (ω τ) i := ⟨i, rfl⟩
   simp only [hex, ↓reduceDIte, (sched.time (ω τ)).injective hex.choose_spec]
@@ -185,7 +187,9 @@ theorem mabPlay_apply_exploit [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype
     (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) (ω : Fin K → Ω) (ℓ : ℕ → ι → ℝ)
     (τ : Fin K) {r : Fin m} (hr : ∀ i : ι, sched.time (ω τ) i ≠ r) (j : ι) :
     mabPlay hm sched H ω ℓ (τ.val * m + r.val) j = H (exploredLoss sched ω ℓ) τ.val j := by
-  simp only [mabPlay, blockIdx_div hm, Nat.mul_add_mod_of_lt r.isLt, τ.isLt, ↓reduceDIte,
+  have hdiv : (τ.val * m + r.val) / m = τ.val := by
+    rw [mul_comm, Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt, add_zero]
+  simp only [mabPlay, hdiv, Nat.mul_add_mod_of_lt r.isLt, τ.isLt, ↓reduceDIte,
     Fin.eta, hr, exists_false]
 
 private theorem mabPlay_round_loss_le_one [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type*}

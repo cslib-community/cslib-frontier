@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Algebra.Order.Floor.Semiring
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 
 /-!
 # Winnow and monotone disjunctions

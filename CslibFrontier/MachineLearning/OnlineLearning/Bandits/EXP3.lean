@@ -12,8 +12,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.ImportanceWei
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF.Simplex
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

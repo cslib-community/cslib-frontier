@@ -11,10 +11,7 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProject
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Compactness.Compact
 
 /-!
 # Blackwell's approachability theorem

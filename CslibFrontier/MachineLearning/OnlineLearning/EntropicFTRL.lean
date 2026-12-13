@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

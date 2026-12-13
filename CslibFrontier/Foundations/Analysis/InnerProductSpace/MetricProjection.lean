@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.InnerProductSpace.Projection.Minimal
 import Mathlib.Tactic.Linarith
-import Mathlib.Topology.Compactness.Compact
 
 /-!
 # Metric projection onto a complete convex set

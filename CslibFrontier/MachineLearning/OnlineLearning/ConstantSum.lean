@@ -12,11 +12,7 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
-import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Order.Lattice
 
 /-!
 # External regret in constant-sum games and the online-learning minimax proof

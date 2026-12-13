@@ -12,8 +12,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -78,14 +76,9 @@ theorem blockIdx_lt {σ B m : ℕ} (hσ : σ < B) (r : Fin m) : σ * m + r.val <
         exact Nat.add_lt_add_left r.isLt _
     _ ≤ B * m := Nat.mul_le_mul_right m hσ
 
-theorem blockIdx_lt_of_lt_div {σ t m : ℕ} (hσ : σ < t / m) (r : Fin m) :
+private theorem blockIdx_lt_of_lt_div {σ t m : ℕ} (hσ : σ < t / m) (r : Fin m) :
     σ * m + r.val < t :=
   (blockIdx_lt hσ r).trans_le (Nat.div_mul_le_self t m)
-
-theorem blockIdx_div {m : ℕ} (hm : 0 < m) (τ : ℕ) (r : Fin m) :
-    (τ * m + r.val) / m = τ := by
-  rw [Nat.add_div_of_dvd_right (Nat.dvd_mul_left m τ),
-    Nat.mul_div_cancel _ hm, Nat.div_eq_of_lt r.isLt, add_zero]
 
 /-! ### Block averages and the full-information block learner (`FIB`) -/
 
@@ -188,7 +181,10 @@ theorem blockFullInfo_loss_eq (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) 
   calc ∑ r : Fin m, ∑ i, blockFullInfo H m ℓ (τ * m + r.val) i * ℓ (τ * m + r.val) i
       = ∑ i, H (blockAvgLoss m ℓ) τ i * ∑ r : Fin m, ℓ (τ * m + r.val) i := by
         rw [sum_comm]
-        exact sum_congr rfl fun i _ => by simp [blockFullInfo, blockIdx_div hm, mul_sum]
+        exact sum_congr rfl fun i _ => by
+          rw [mul_sum]
+          exact sum_congr rfl fun r _ => by
+            rw [blockFullInfo, mul_comm τ m, Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt, add_zero]
     _ = (m : ℝ) * ∑ i, H (blockAvgLoss m ℓ) τ i * blockAvgLoss m ℓ τ i := by
         rw [mul_sum]
         refine sum_congr rfl fun i _ => ?_

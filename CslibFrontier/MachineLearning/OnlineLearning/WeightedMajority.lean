@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
 /-!

@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Winnow
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.VCDimension
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Optimal mistake bounds for monotone disjunctions
