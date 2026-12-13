@@ -26,6 +26,8 @@ linear in `t`. We choose a concrete weight that makes the gain strictly larger.
 
 * `Cslib.BitString.IsKLocal.support_subset` rules out new atoms for all laws
   matching the prescribed marginals.
+* `MarginalHom.DecodedBy.symm_of_isKLocal` uses this containment to recover
+  the reverse round trip for maps into a local law.
 
 ## References
 
@@ -112,5 +114,30 @@ theorem IsKLocal.support_subset {ι : Type*} [Finite ι] {μ : ι → Type*} [�
   simp only [map_apply_toReal, ← Finset.sum_filter] at hm ⊢
   simp only [hr, Finset.sum_add_distrib, ← Finset.mul_sum, ← hm]
   ring
+
+/-- If both maps preserve the observations and the target is local, it suffices
+to check the source round trip. On the target support the backward map is
+injective, and every target competitor is supported there. -/
+theorem MarginalHom.DecodedBy.symm_of_isKLocal {ι κ : Type*}
+    {μ : ι → Type*} {ν : κ → Type*} [Finite κ] [∀ j, Finite (ν j)]
+    {k l : ℕ} {p : PMF (∀ i, μ i)} {r : PMF (∀ j, ν j)}
+    {f : p ⟶ₘ[k, l] r} {g : r ⟶ₘ[l, k] p}
+    (h : f.DecodedBy g.toFun) (hr : IsKLocal l r) : g.DecodedBy f.toFun := by
+  classical
+  have hi : Set.InjOn g.toFun r.support := by
+    apply r.support.toFinite.injOn_of_encard_image_eq
+    refine le_antisymm (Set.encard_image_le _ _) ?_
+    rw [← PMF.support_map, g.map_eq]
+    simpa only [← PMF.support_map, f.map_eq] using Set.encard_image_le f.toFun p.support
+  let : Nonempty (∀ j, ν j) := ⟨r.support_nonempty.some⟩
+  let d := Function.invFunOn g.toFun r.support
+  have cancel {s} (hs : SameMarginals l r s) : (s.map g.toFun).map d = s := by
+    rw [PMF.map_comp]
+    refine (map_congr_on_support s _ _root_.id ?_).trans (PMF.map_id s)
+    exact fun _ hx => hi.leftInvOn_invFunOn (hr.support_subset hs hx)
+  intro s hs
+  have he := g.preserves hs
+  exact (cancel (f.preserves he)).symm.trans
+    ((congrArg (PMF.map d) (h he)).trans (cancel hs))
 
 end Cslib.BitString
