@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import Mathlib.Algebra.MvPolynomial.Equiv
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CoefficientEvaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.MvPolynomial.FirstVariable
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Controlled first-variable coefficients
@@ -34,27 +34,17 @@ open Turing.MultiTapeTM MvPolynomial ComputableInPolyTime
 variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
   {P : (w : α) → MvPolynomial (Fin (n w + 1)) ℤ}
 
-private theorem coefficientSample_polyTime (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun q : (α × (ℕ × List ℕ)) × ℕ =>
-      (q.1.1, q.1.2.1, q.2 :: q.1.2.2))
-      (encProd (encEvaluation enc) encNat) (encEvaluation enc) := by
-  have hq := fst (encEvaluation enc) encNat
-  have ht := snd (encEvaluation enc) encNat
-  exact hq.fst'.prod (hq.snd'.fst'.prod (ht.cons' hq.snd'.snd'))
-
 private theorem firstVariableCoefficient_mem (C : Controlled P enc a) (E : Decoder enc)
     (k : α → ℕ) (hk : ComputableInPolyTime k enc encNat) :
     (fun q : α × (ℕ × List ℕ) => coefficientResidue q.2.1 (k q.1)
       (fun t => C.evaluate (q.1, q.2.1, t :: q.2.2))) ∈
-      CountingFunction (a + 1) (encEvaluation enc) encNat := by
-  have hw := fst enc (encProd encNat (encList encNat))
-  have hp := (snd enc (encProd encNat (encList encNat))).fst'
-  have hvalue := CountingFunction.preprocess C.evaluate_mem (coefficientSample_polyTime enc)
-  exact coefficientResidue_mem (enc := encEvaluation enc) (a := a)
+      CountingFunction (a + 1) (encEvaluation enc) encNat :=
+  coefficientResidue_mem (enc := encEvaluation enc) (a := a)
     (p := fun q => q.2.1) (k := fun q => k q.1)
     (value := fun q => C.evaluate (q.1.1, q.1.2.1, q.2 :: q.1.2.2))
     (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
-    hp (hk.comp hw) hvalue
+    (by polytime) (by polytime)
+    (CountingFunction.preprocess C.evaluate_mem (by polytime))
 
 /-- Extract the coefficient in coordinate zero, retaining the other coordinates.
 The binary prime cutoff exceeds the source cutoff, degree bound, and queried index. -/

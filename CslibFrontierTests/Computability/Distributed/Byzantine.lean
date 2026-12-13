@@ -28,7 +28,7 @@ def leader (n : ℕ) : Protocol (Fin (n + 1)) Bool Bool where
 /-- Without faults, everyone decides the leader's input after one round. -/
 theorem leader_decision_empty (n : ℕ) (adv : ℕ → Fin (n + 1) → Fin (n + 1) → Bool)
     (x : Fin (n + 1) → Bool) (i : Fin (n + 1)) : (leader n).decision ∅ adv x 1 i = x 0 := by
-  simp [Protocol.decision, Protocol.state, leader]
+  simp [SyncProtocol.decision, SyncProtocol.state, leader]
 
 /-- The definition is not vacuous: the leader protocol solves the fault-free problem. -/
 theorem leader_solves (n : ℕ) : (leader n).SolvesByzantineAgreement 0 1 where
@@ -55,12 +55,12 @@ example : ¬ (leader 2).SolvesByzantineAgreement 1 1 := fun h => by
 
 /-! ### Deciding the own input -/
 
-example : (Protocol.ownInput (Fin 1)).SolvesByzantineAgreement 5 3 :=
-  Protocol.solvesByzantineAgreement_ownInput 5 3
+example : (SyncProtocol.ownInput (Fin 1) Bool).SolvesByzantineAgreement 5 3 :=
+  SyncProtocol.solvesByzantineAgreement_ownInput 5 3
 
 -- On two processes, even without faults, different inputs give different decisions.
-example : (Protocol.ownInput (Fin 2)).decision ∅ (fun _ _ _ => ()) ![false, true] 3 0 ≠
-    (Protocol.ownInput (Fin 2)).decision ∅ (fun _ _ _ => ()) ![false, true] 3 1 := by
+example : (SyncProtocol.ownInput (Fin 2) Bool).decision ∅ (fun _ _ _ => ()) ![false, true] 3 0 ≠
+    (SyncProtocol.ownInput (Fin 2) Bool).decision ∅ (fun _ _ _ => ()) ![false, true] 3 1 := by
   decide
 
 /-! ### The covering lemma for the trivial cover -/
@@ -128,7 +128,7 @@ example {S M : Type} (π : Protocol (Fin 6) S M) (R : ℕ) : ¬ π.SolvesByzanti
   π.not_solvesByzantineAgreement (by simp) (by simp)
 
 example : ¬ (om1 (Fin 3)).SolvesByzantineAgreement 1 2 :=
-  Protocol.not_solvesByzantineAgreement_three _ 2
+  SyncProtocol.not_solvesByzantineAgreement_three _ 2
 
 /-! ### The single-fault characterization -/
 

@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -97,9 +96,10 @@ differences:
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otMul2`: full-coalition perfect
   semi-honest privacy of `otMul2BitsProtocol` and `otMul2Protocol` in `batchOTWorld`.
 * `Cslib.Crypto.Protocols.MPC.shareMulFromOT_correct`,
-  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_shareMulFromOT`: algebraic correctness and
-  full-coalition perfect semi-honest privacy of `shareMulFromOTProtocol` for
-  `sharedMulFunctionality 2`.
+  `Cslib.Crypto.Protocols.MPC.mem_support_shareMulFromOTProtocol`,
+  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_shareMulFromOT`: algebraic correctness,
+  support membership, and full-coalition perfect semi-honest privacy of `shareMulFromOTProtocol`
+  for `sharedMulFunctionality 2`.
 * `Cslib.Crypto.Protocols.MPC.mem_support_tripleFromOTMulProtocol`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_tripleFromOTMul`,
   `Cslib.Crypto.Protocols.MPC.eval_restrict_output_tripleFromOTMul`: support membership,
@@ -205,9 +205,9 @@ private theorem bind_uniform_sampleAdditiveShares_sub_bind {k q : ℕ} [NeZero q
     ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
       (ProbComp.eval (ProbComp.sampleAdditiveShares k (u - shift))).bind fun v => G v u) =
       (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun v => G v (shift + ∑ i : Fin k, v i) := by
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft shift), PMF.bind_map]
-  simp only [Function.comp_def, Equiv.coe_addLeft, add_sub_cancel_left]
-  exact bind_uniform_sampleAdditiveShares_bind (k := k) (q := q) fun v u => G v (shift + u)
+  rw [← bind_uniform_sampleAdditiveShares_bind (k := k) (q := q) fun v u => G v (shift + u)]
+  relabel_uniform (· - shift) with u
+  simp only [add_sub_cancel]
 
 /-! ### 2. `otMul2BitsProtocol` and `otMul2Protocol` in `batchOTWorld` -/
 
@@ -228,7 +228,7 @@ inputs `bits : BitString k`. -/
 
 /-- Ideal 2-party functionality for bit-vector multiplication over `ZMod q`: samples uniform
 additive shares of `a * (BitString.equivFin k bits : ℕ)`. -/
-noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
     Functionality 2 (OTMultBitsIn k q) (fun _ => ZMod q) :=
   fun x =>
     let a : ZMod q := x 0
@@ -237,11 +237,11 @@ noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
 
 /-- Package Party `0`'s mask vector `r : Fin k → ZMod q` and Party `1`'s coin `()` into the
 2-party coin tuple. -/
-private def otMul2Coins {k q : ℕ} (r : Fin k → ZMod q) (i : Fin 2) : OTMultCoins k q i :=
+@[expose] def otMul2Coins {k q : ℕ} (r : Fin k → ZMod q) (i : Fin 2) : OTMultCoins k q i :=
   Fin.cases r (fun _ => ()) i
 
 /-- Oracle query function for `otMul2BitsProtocol`. -/
-private def otMul2BitsQuery {k q : ℕ}
+@[expose] def otMul2BitsQuery {k q : ℕ}
     (s : Fin ((batchOTSpec k (ZMod q)).arity ()))
     (st : OTMultBitsIn k q (Function.Embedding.refl (Fin 2) s) ×
       OTMultCoins k q (Function.Embedding.refl (Fin 2) s)) :
@@ -261,7 +261,7 @@ private def otMul2BitsQuery {k q : ℕ}
     s st
 
 /-- Output extraction function for `otMul2BitsProtocol`. -/
-private def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
+@[expose] def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
     (st : (OTMultBitsIn k q i × OTMultCoins k q i) ×
       (Round.oracle (spec := batchOTSpec k (ZMod q)) ()
         (Function.Embedding.refl (Fin 2))).Received i) : ZMod q :=
@@ -279,7 +279,7 @@ private def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
 
 /-- Gilboa-style 2-party bit-vector multiplication protocol in the `batchOTSpec k (ZMod q)`-hybrid
 model. -/
-noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec k (ZMod q)) (otMul2Schedule k q)
       (OTMultBitsIn k q) (OTMultCoins k q) (fun _ => ZMod q) where
   sampleCoins i :=
@@ -289,7 +289,7 @@ noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
 
 /-- Construct Party `i`'s `PartyView` in `otMul2BitsProtocol` from its input `xi`, Party `0`'s
 coins `r`, and Party `1`'s received OT answer vector `t`. -/
-private def otMul2BitsView {k q : ℕ} (i : Fin 2) (xi : OTMultBitsIn k q i)
+@[expose] def otMul2BitsView {k q : ℕ} (i : Fin 2) (xi : OTMultBitsIn k q i)
     (r t : Fin k → ZMod q) :
     PartyView (OTMultBitsIn k q) (OTMultCoins k q) (otMul2Schedule k q) i where
   input := xi
@@ -314,7 +314,7 @@ private theorem otMul2BitsView_zero_congr {k q : ℕ} (x₀ : ZMod q)
 
 /-- Coalition simulator for `otMul2BitsProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (otMul2Schedule k q) (OTMultBitsIn k q) (OTMultCoins k q)
       (fun _ => ZMod q) I :=
   fun xI yI =>
@@ -434,13 +434,13 @@ theorem perfectSemiHonestPrivate_otMul2Bits (k q : ℕ) [NeZero q] [NeZero k] :
 
 /-- Ideal 2-party multiplication functionality over `ZMod q`: given `(a, b) : ZMod q × ZMod q`,
 samples uniform additive shares of `a * b`. -/
-noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
     Functionality 2 (fun _ => ZMod q) (fun _ => ZMod q) :=
   fun x => ProbComp.sampleAdditiveShares 2 (x 0 * x 1)
 
 /-- Embed `fun _ => ZMod q` into `OTMultBitsIn (otBitWidth q) q` by decomposing Party `1`'s input
 with `zmodToBits`. -/
-private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
+@[expose] def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
     OTMultBitsIn (otBitWidth q) q i :=
   Fin.cases (motive := fun i => ZMod q → OTMultBitsIn (otBitWidth q) q i)
     (fun a => a)
@@ -452,13 +452,13 @@ private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
 /-- Gilboa-style 2-party multiplication protocol over `ZMod q` in
 `batchOTWorld (otBitWidth q) (ZMod q)`: Party `1` decomposes its input `b : ZMod q` via
 `zmodToBits b` and executes `otMul2BitsProtocol`. -/
-noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (otMul2Schedule (otBitWidth q) q)
       (fun _ => ZMod q) (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) :=
   (otMul2BitsProtocol (otBitWidth q) q).mapInput otMul2EmbedIn
 
 /-- Coalition simulator for `otMul2Protocol`. -/
-noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
     (I : Finset (Fin 2)) →
       CoalitionSimulator (otMul2Schedule (otBitWidth q) q) (fun _ => ZMod q)
         (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) I :=
@@ -519,7 +519,7 @@ roles `(0, 1)` and `(1, 0)`. -/
   [.oracle () (Function.Embedding.refl (Fin 2)), .oracle () ⟨Fin.rev, Fin.rev_injective⟩]
 
 /-- Round-0 oracle query for `shareMulFromOTProtocol` (`a₀ * b₁`). -/
-private def shareMulFromOTQuery0 {q : ℕ}
+@[expose] def shareMulFromOTQuery0 {q : ℕ}
     (s : Fin ((batchOTSpec (otBitWidth q) (ZMod q)).arity ()))
     (st : (ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) :
     (batchOTSpec (otBitWidth q) (ZMod q)).Query () s :=
@@ -536,7 +536,7 @@ private def shareMulFromOTQuery0 {q : ℕ}
     s st
 
 /-- Round-1 oracle query for `shareMulFromOTProtocol` (`a₁ * b₀`). -/
-private def shareMulFromOTQuery1 {q : ℕ}
+@[expose] def shareMulFromOTQuery1 {q : ℕ}
     (s : Fin ((batchOTSpec (otBitWidth q) (ZMod q)).arity ()))
     (st : ((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
       (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
@@ -562,7 +562,7 @@ private def shareMulFromOTQuery1 {q : ℕ}
     s st
 
 /-- Output extraction for `shareMulFromOTProtocol`. -/
-private def shareMulFromOTOutput {q : ℕ} (i : Fin 2)
+@[expose] def shareMulFromOTOutput {q : ℕ} (i : Fin 2)
     (st : (((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
       (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
         (Function.Embedding.refl (Fin 2))).Received i) ×
@@ -587,17 +587,24 @@ private def shareMulFromOTOutput {q : ℕ} (i : Fin 2)
       (fun l => l.elim0) j)
     i st
 
+/-- Two-round protocol steps for symmetric 2-party shared multiplication (`shareMulFromOTProtocol`)
+over `batchOTSpec (otBitWidth q) (ZMod q)`. -/
+@[expose] def shareMulFromOTSteps (q : ℕ) :
+    Steps (fun _ : Fin 2 => (ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q))
+      (fun _ => ZMod q) (shareMulFromOTSchedule q) :=
+  .oracle shareMulFromOTQuery0 (.oracle shareMulFromOTQuery1 (.done shareMulFromOTOutput))
+
 /-- Symmetric 2-party shared multiplication protocol over `ZMod q` in
 `batchOTWorld (otBitWidth q) (ZMod q)`, realizing `sharedMulFunctionality 2`. -/
-noncomputable def shareMulFromOTProtocol (q : ℕ) [NeZero q] :
+@[expose] noncomputable def shareMulFromOTProtocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (shareMulFromOTSchedule q)
       (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q) (fun _ => ZMod q) where
   sampleCoins _ := ProbComp.uniform (Fin (otBitWidth q) → ZMod q)
-  steps := .oracle shareMulFromOTQuery0 (.oracle shareMulFromOTQuery1 (.done shareMulFromOTOutput))
+  steps := shareMulFromOTSteps q
 
 /-- Construct Party `i`'s `PartyView` in `shareMulFromOTProtocol` from its input `xyi`, its own
 coins `ri`, and its received OT answer vector `ti`. -/
-private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
+@[expose] def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
     (ri ti : Fin (otBitWidth q) → ZMod q) :
     PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
       (shareMulFromOTSchedule q) i where
@@ -623,7 +630,7 @@ private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
 
 /-- Coalition simulator for `shareMulFromOTProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => ZMod q × ZMod q)
       (fun _ => Fin (otBitWidth q) → ZMod q) (fun _ => ZMod q) I :=
   fun xI yI =>
@@ -667,16 +674,10 @@ private theorem eval_pi_shareMulFromOTCoins (q : ℕ) [NeZero q] :
     ProbComp.eval (OracleComp.pi (shareMulFromOTProtocol q).sampleCoins) =
       (PMF.uniformOfFintype ((Fin (otBitWidth q) → ZMod q) × (Fin (otBitWidth q) → ZMod q))).map
         (fun p i => Fin.cases p.1 (fun _ => p.2) i) := by
-  let e :
-      ((Fin (otBitWidth q) → ZMod q) × (Fin (otBitWidth q) → ZMod q)) ≃
-        (Fin 2 → Fin (otBitWidth q) → ZMod q) :=
-    { toFun := fun p i => Fin.cases p.1 (fun _ => p.2) i
-      invFun := fun c => (c 0, c 1)
-      left_inv := fun _ => rfl
-      right_inv := fun c => funext fun i => by fin_cases i <;> rfl }
   simp only [shareMulFromOTProtocol, ProbComp.eval_pi, ProbComp.eval_uniform]
   rw [PMF.pi_uniformOfFintype (α := fun _ : Fin 2 => Fin (otBitWidth q) → ZMod q)]
-  exact (PMF.uniformOfFintype_map_equiv e).symm
+  relabel_uniform (finTwoArrowEquiv (Fin (otBitWidth q) → ZMod q)).symm with p
+  exact funext fun i => by fin_cases i <;> rfl
 
 private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
     (x : Fin 2 → ZMod q × ZMod q) :
@@ -697,8 +698,8 @@ private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
             (fun _ => shareMulFromOTOut (x 1) p.2 t₁)
         (views, y) := by
   rw [Protocol.evalWith_eq, eval_pi_shareMulFromOTCoins]
-  simp only [pmf_norm, Protocol.outputOfView, shareMulFromOTProtocol, batchOTWorld,
-    Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
+  simp only [shareMulFromOTProtocol, shareMulFromOTSteps, pmf_norm, Protocol.outputOfView,
+    batchOTWorld, Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
   refine congrArg (PMF.map · _) (funext fun p => Prod.ext (funext fun i => ?_) (funext fun i => ?_))
   · fin_cases i <;>
       refine PartyView.ext rfl rfl (Prod.ext
@@ -707,6 +708,20 @@ private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
           (Round.received_oracle_ext fun s hs => by fin_cases s <;> first | rfl | simp at hs)
           rfl))
   · fin_cases i <;> rfl
+
+/-- Every supported execution of `shareMulFromOTProtocol q` outputs additive shares summing to
+`(∑ i, (x i).1) * (∑ i, (x i).2)` in the support of `sharedMulFunctionality 2 x`. -/
+theorem mem_support_shareMulFromOTProtocol (q : ℕ) [NeZero q] (x : Fin 2 → ZMod q × ZMod q)
+    {res : ((i : Fin 2) → PartyView (fun _ => ZMod q × ZMod q)
+      (fun _ => Fin (otBitWidth q) → ZMod q) (shareMulFromOTSchedule q) i) × (Fin 2 → ZMod q)}
+    (hres : res ∈ ((shareMulFromOTProtocol q).evalWith
+      (batchOTWorld (otBitWidth q) (ZMod q)) x).support) :
+    res.2 ∈ (ProbComp.eval (sharedMulFunctionality 2 x)).support := by
+  rw [evalWith_shareMulFromOTProtocol, PMF.mem_support_map_iff] at hres
+  obtain ⟨p, _, rfl⟩ := hres
+  rw [sharedMulFunctionality, ProbComp.mem_support_sampleAdditiveShares_iff, Fin.sum_univ_two,
+    Fin.sum_univ_two, Fin.sum_univ_two]
+  exact shareMulFromOT_correct (x 0) (x 1) p.1 p.2
 
 /-- **Perfect semi-honest security of `shareMulFromOTProtocol`:** for every `q > 1`
 (`0 < otBitWidth q`) and every static coalition `I : Finset (Fin 2)`,
@@ -802,8 +817,7 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
           rfl
     · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm]
       conv_rhs => rw [PMF.bind_comm]
-      refine (PMF.bind_const (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)) _).symm.trans ?_
-      peel_binds r₁
+      drop_uniform ← with r₁
       rw [← PMF.uniformOfFintype_map_add_left (shift₀Of r₁),
         ← PMF.uniformOfFintype_map_sum (ι := Fin (otBitWidth q)) (G := ZMod q)
           Finset.univ Finset.univ_nonempty,
@@ -834,25 +848,31 @@ instance instFintypeTripleFromOTMulCoins (q : ℕ) [NeZero q] :
       left_inv := fun ((_, _), _) => rfl
       right_inv := fun _ => rfl }
 
+/-- Two-round protocol steps for 2-party Beaver triple generation (`tripleFromOTMulProtocol`)
+over `batchOTSpec (otBitWidth q) (ZMod q)`. -/
+@[expose] def tripleFromOTMulSteps (q : ℕ) :
+    Steps (fun _ : Fin 2 => Unit × TripleFromOTMulCoins q)
+      (fun _ => Beaver.TripleShare (ZMod q)) (shareMulFromOTSchedule q) :=
+  .oracle
+    (fun s (_, c) => shareMulFromOTQuery0 s ((c.a, c.b), c.otMask))
+    (.oracle
+      (fun s ((_, c), rec0) => shareMulFromOTQuery1 s (((c.a, c.b), c.otMask), rec0))
+      (.done fun i (((_, c), rec0), rec1) =>
+        let cShare := shareMulFromOTOutput i ((((c.a, c.b), c.otMask), rec0), rec1)
+        ⟨c.a, c.b, cShare⟩))
+
 /-- 2-party Beaver multiplication triple generation protocol over `ZMod q` in
 `batchOTWorld (otBitWidth q) (ZMod q)`: each party samples uniform `TripleFromOTMulCoins q`
 (`a`, `b`, `otMask`), runs `shareMulFromOTProtocol q` to obtain `c`, and outputs `⟨a, b, c⟩`. -/
-noncomputable def tripleFromOTMulProtocol (q : ℕ) [NeZero q] :
+@[expose] noncomputable def tripleFromOTMulProtocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (shareMulFromOTSchedule q)
       (fun _ => Unit) (fun _ => TripleFromOTMulCoins q) (fun _ => Beaver.TripleShare (ZMod q)) where
   sampleCoins _ := ProbComp.uniform (TripleFromOTMulCoins q)
-  steps :=
-    .oracle
-      (fun s (_, c) => shareMulFromOTQuery0 s ((c.a, c.b), c.otMask))
-      (.oracle
-        (fun s ((_, c), rec0) => shareMulFromOTQuery1 s (((c.a, c.b), c.otMask), rec0))
-        (.done fun i (((_, c), rec0), rec1) =>
-          let cShare := shareMulFromOTOutput i ((((c.a, c.b), c.otMask), rec0), rec1)
-          ⟨c.a, c.b, cShare⟩))
+  steps := tripleFromOTMulSteps q
 
 /-- Coalition simulator for `tripleFromOTMulProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def tripleFromOTMulSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def tripleFromOTMulSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => Unit) (fun _ => TripleFromOTMulCoins q)
       (fun _ => Beaver.TripleShare (ZMod q)) I :=
   fun _ tI => do
@@ -873,7 +893,8 @@ private theorem evalWith_tripleFromOTMulProtocol (q : ℕ) [NeZero q] :
       invFun := fun (ab, r) i => ⟨(ab i).1, (ab i).2, r i⟩
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl }
-  simp only [Protocol.evalWith_eq, tripleFromOTMulProtocol, shareMulFromOTProtocol,
+  simp only [Protocol.evalWith_eq, tripleFromOTMulProtocol, tripleFromOTMulSteps,
+    shareMulFromOTProtocol, shareMulFromOTSteps,
     ProbComp.eval_pi, ProbComp.eval_uniform, PMF.pi_uniformOfFintype, pmf_norm,
     Protocol.outputOfView, Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
   relabel_uniform eCoins

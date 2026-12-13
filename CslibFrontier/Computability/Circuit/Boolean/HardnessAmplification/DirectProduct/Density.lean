@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Decode
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Probability.TwoStage
@@ -166,7 +167,9 @@ theorem sum_sum_card_heavy_le (C' : (Fin k → U) → Fin k → V) (f : U → V)
       _ ≤ ∑ _y ∈ heavy, (k.choose s * Real.exp (-(α * s)) : ℝ) := by
           refine sum_le_sum fun y hy => ?_
           have hD : α * k ≤ #(disagreements C' f y) := (mem_filter.1 hy).2
-          have h := card_filter_disjoint_powersetCard_le (subset_univ (disagreements C' f y)) s
+          have h := card_filter_disjoint_powersetCard_le
+            (Finset.card_pos.mp (by rw [card_univ, Fintype.card_fin]; exact hk))
+            (subset_univ (disagreements C' f y)) s
           rw [card_powersetCard, card_univ, Fintype.card_fin] at h
           refine h.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by positivity))
           rw [neg_le_neg_iff, le_div_iff₀ (by exact_mod_cast hk)]
@@ -208,10 +211,7 @@ theorem sum_card_filter_good_ge (C' : (Fin k → U) → Fin k → V) (f : U → 
       calc Real.log (512 / (ε * δ ^ 2)) = ε / 64 * (64 / ε * Real.log (512 / (ε * δ ^ 2))) := by
             field_simp
         _ ≤ ε / 64 * s := mul_le_mul_of_nonneg_left hs (by positivity)
-    calc Real.exp (-(ε / 64 * s)) ≤ Real.exp (-Real.log (512 / (ε * δ ^ 2))) :=
-          Real.exp_le_exp.2 (by linarith)
-      _ = ε * δ ^ 2 / 512 := by
-          rw [Real.exp_neg, Real.exp_log (by positivity), inv_div]
+    exact Real.exp_neg_le_div_of_log (by norm_num) (by positivity) h1
   -- each agreeing seed is good, sparse, or dense with a heavy tail
   have hsplit : ∀ P : Finset (Fin k), (#(agreeing C' f) : ℝ) ≤
       #{b₀ ∈ agreeing C' f |

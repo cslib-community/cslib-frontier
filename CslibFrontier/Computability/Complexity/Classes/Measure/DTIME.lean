@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Conservation
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -174,29 +172,9 @@ theorem isMartingale (k : ℕ) : IsMartingale (martingale k) where
 /-- The approximation is polynomial-time. -/
 theorem computableInPolyTime_approx (k : ℕ) :
     ComputableInPolyTime (approx k) (encProd encUnary encBits) encNat := by
-  have hpredicts : ComputableInPolyTime (fun q : ℕ × ℕ => predicts k q.1 q.2)
-      (encProd encUnary encUnary) encBool := by fun_prop [predicts]
-  have htest : ComputableInPolyTime
-      (fun q : (List Bool × ℕ) × ℕ =>
-        decide (q.2 < q.1.2) || (q.1.1.getD q.2 false == predicts k q.1.2 q.2))
-      (encProd (encProd encBits encUnary) encUnary) encBool := by
-    let hi : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.2)
-        (encProd (encProd encBits encUnary) encUnary) encUnary :=
-      (ComputableInPolyTime.snd encBits encUnary).comp (.fst _ _)
-    let hj : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.2)
-        (encProd (encProd encBits encUnary) encUnary) encUnary := .snd _ _
-    exact .bool_or' (.comp .unary_lt (hj.prod hi))
-      ((ComputableInPolyTime.of_finite (fun p : Bool × Bool => p.1 == p.2)).comp
-        ((ComputableInPolyTime.bitsGetDWithInput
-          ((ComputableInPolyTime.fst encBits encUnary).comp (.fst _ _)) hj false).prod
-          (hpredicts.comp (hi.prod hj))))
-  have hagrees : ComputableInPolyTime (fun q : List Bool × ℕ => agrees k q.1 q.2)
-      (encProd encBits encUnary) encBool :=
-    .allWithInput (.comp .range (.comp .length_bits (.fst encBits encUnary))) htest
-  have hterm : ComputableInPolyTime (fun q : List Bool × ℕ => term k q.1 q.2)
-      (encProd encBits encUnary) encNat := by fun_prop [term]
-  have hnum : ComputableInPolyTime (num k) encBits encNat := by fun_prop [num]
-  fun_prop [approx]
+  have _ : ComputableInPolyTime (fun q : List Bool × ℕ => agrees k q.1 q.2)
+      (encProd encBits encUnary) encBool := by polytime [agrees, predicts]
+  polytime [approx, num, term]
 
 /-- The approximation is within `2 ^ (-r)`. -/
 theorem abs_approx_sub_le (k r : ℕ) (w : List Bool) :

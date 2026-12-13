@@ -7,24 +7,16 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Arithmetic.SemanticSetMultilinear
+import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
 import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjection
 import Mathlib.Algebra.Field.ZMod
-
-set_option linter.privateModule false
+import Mathlib.Data.ZMod.Basic
 
 /-!
-# Tests for `CslibFrontier.Computability.Circuit.Arithmetic.SemanticSetMultilinear`
-
-Concrete witnesses over `ZMod 2` and `ZMod 3` exercising:
-* strict separation between `SPFormula.IsSemSetMultilinear` and `SPFormula.IsSetMultilinear`;
-* characteristic-free normalization (`SPFormula.IsSemSetMultilinear.exists_isSetMultilinear`);
-* nonzero product block splitting (`MvPolynomial.IsSetMultilinear.blockSplits_of_prod`);
-* sum flattening (`SPFormula.IsSemSetMultilinear.flatten`) and simple-circuit unfolding
-  (`SPCircuit.IsSemSetMultilinear.toSPFormula`);
-* non-vacuous instantiation of `SPFormula.IsSemSetMultilinear.two_rpow_le_nodeCount_of_imm` on
-  `immFormula` over `ZMod 2`.
+# Tests for `SemanticSetMultilinear` and Non-Simple `SPCircuit` Witnesses
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SemanticSetMultilinear
 
@@ -133,3 +125,40 @@ example :
         (by omega) (productDepth_immFormula_le 1) (rename_polynomial_immFormula 1)
 
 end CslibFrontierTests.SemanticSetMultilinear
+
+namespace CslibFrontierTests.Computability.Circuit.Arithmetic.ConstantDepthAllFields
+
+open Cslib.Circuits Cslib.Circuits.Arithmetic
+
+/-- A non-simple `SPCircuit` over `ZMod 3` computing `x₀ ^ 2` via parallel input wires. -/
+private def sqZ3 : SPCircuit (ZMod 3) 1 :=
+  ⟨(Program.empty.gate ⟨SigmaPiOp.mul 2, ![Wire.input 0, Wire.input 0]⟩ :
+    Program (sigmaPiSignature (ZMod 3)) 1 1), fun _ => Wire.gate 0⟩
+
+example : ¬ sqZ3.IsSimple := fun h => by
+  have h01 := h ⟨0, Nat.one_pos⟩ 2 rfl (a₁ := ⟨0, Nat.two_pos⟩) (a₂ := ⟨1, Nat.one_lt_two⟩) rfl
+  exact absurd (Fin.val_eq_of_eq h01) (by decide)
+
+private theorem wireCount_sqZ3 : sqZ3.wireCount = 2 := by
+  rw [SPCircuit.wireCount]
+  change ∑ k : Fin 1, SigmaPiOp.arity (sqZ3.program.lines k).op = 2
+  rw [Fin.sum_univ_one]
+  rfl
+
+example : sqZ3.toSPFormula.nodeCount ≤ (2 + 1 + 1 + 1) ^ (2 * sqZ3.productDepth + 1) := by
+  have hs : sqZ3.size = 1 := rfl
+  simpa only [wireCount_sqZ3, hs] using SPCircuit.nodeCount_toSPFormula_le_wireCount sqZ3
+
+end CslibFrontierTests.Computability.Circuit.Arithmetic.ConstantDepthAllFields
+
+namespace CslibFrontierTests.Computability.Circuit.Arithmetic.SqrtDepthLowerBound
+
+open Cslib.Circuits.Arithmetic
+
+/-- Concrete `sqrtStepWord 8 4` entries equal `![6, -8, 6, -8]`. -/
+example : sqrtStepWord 8 4 = ![6, -8, 6, -8] := by
+  have h4 : Nat.sqrt 4 = 2 := by rw [show (4 : ℕ) = 2 ^ 2 by decide, Nat.sqrt_eq']
+  rw [sqrtStepWord, h4]
+  decide
+
+end CslibFrontierTests.Computability.Circuit.Arithmetic.SqrtDepthLowerBound

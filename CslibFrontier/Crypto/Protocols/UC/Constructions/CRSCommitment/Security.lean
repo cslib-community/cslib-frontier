@@ -13,7 +13,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # CRS-Hybrid Dual-Mode DDH Commitment: Honest-Committer DDH Advantage Bound
@@ -130,13 +131,13 @@ private structure HonestInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
 private theorem HonestInv.sanitize_eq {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : CRSSimState} {fSt : CommitmentState}
     (h : HonestInv F desc x s C stS fSt) :
-    sanitizeSimState (elemLenBound F desc) (F.order desc) stS = stS := by
+    sanitizeSimState (F.elemLenBound desc) (F.order desc) stS = stS := by
   rcases stS with ⟨sx, ss, swh, swu, swv, swD, ssc, srec, sext⟩
   rcases h with ⟨hx, hs, hwh, hwu, hwv, hwD, _, hsc, hrec⟩
   dsimp only at hx hs hwh hwu hwv hwD hsc hrec
   subst hx hs hwh hwu hwv hwD
-  have hcl : ∀ y : F.Carrier desc, clampWord (elemLenBound F desc) (F.encode desc y) =
-      F.encode desc y := fun y => clampWord_of_le (length_encode_le_elemLenBound F desc y)
+  have hcl : ∀ y : F.Carrier desc, clampWord (F.elemLenBound desc) (F.encode desc y) =
+      F.encode desc y := fun y => clampWord_of_le (F.length_encode_le_elemLenBound desc y)
   have hrec_cases : srec = .waiting ∨ srec = .committed none ∨ srec = .opened := by
     cases fSt with
     | idle => exact Or.inl hrec
@@ -144,8 +145,8 @@ private theorem HonestInv.sanitize_eq {F : PrimeOrderGroupFamily} {desc : F.Desc
       rw [hrec.2.2]
       cases ph.openDelivered <;> cases ph.recDelivered <;> simp
   have hsc' : (ssc.map fun sc =>
-      ({ msg := { c₁ := clampWord (elemLenBound F desc) sc.msg.c₁,
-                  c₂ := clampWord (elemLenBound F desc) sc.msg.c₂ },
+      ({ msg := { c₁ := clampWord (F.elemLenBound desc) sc.msg.c₁,
+                  c₂ := clampWord (F.elemLenBound desc) sc.msg.c₂ },
          rand := sc.rand % F.order desc } : CRSSimCommit)) = ssc := by
     cases ssc with
     | none => rfl
@@ -157,7 +158,7 @@ private theorem HonestInv.sanitize_eq {F : PrimeOrderGroupFamily} {desc : F.Desc
   rcases hrec_cases with rfl | rfl | rfl <;>
     simp only [sanitizeSimState, crsOfExponents, Nat.mod_eq_of_lt x.val_lt,
       Nat.mod_eq_of_lt s.val_lt, hcl,
-      clampWord_of_le (w := []) (Nat.zero_le (elemLenBound F desc)), hsc']
+      clampWord_of_le (w := []) (Nat.zero_le (F.elemLenBound desc)), hsc']
 
 private theorem HonestInv.withSimCommit {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : CRSSimState} {b : Bool}
@@ -299,7 +300,7 @@ private theorem honestStep_lazyDraw {F : PrimeOrderGroupFamily} {desc : F.Desc}
       g (realStateOf F desc x s b ph r₀) = PMF.pure (reply r₀, realStateOf F desc x s b ph r₀)) :
     let out := (PMF.uniformOfFintype (ZMod (F.order desc))).map fun r₀ =>
       (reply r₀,
-        (sanitizeSimState (elemLenBound F desc) (F.order desc)
+        (sanitizeSimState (F.elemLenBound desc) (F.order desc)
           { stS with simCommit := some { msg := simCommitPair F desc stS.x r₀, rand := r₀.val } },
           (.active b ph : CommitmentState)))
     (∀ a' s', (a', s') ∈ out.support → HonestInv F desc x s C s'.1 s'.2) ∧
@@ -372,12 +373,10 @@ private theorem eval_H4_step_party (F : PrimeOrderGroupFamily) (desc : F.Desc)
             ↓reduceIte, PMF.pure_bind, clampCRS_crsOfExponents, PMF.map_comp, Function.comp_def]
           let e : ZMod (F.order desc) ≃ ZMod (F.order desc) :=
             if b then Equiv.subRight s else Equiv.refl _
-          rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-          conv_rhs => rw [← PMF.uniformOfFintype_bind_equiv e]
-          refine congrArg _ (funext fun r₀ => ?_)
+          relabel_uniform e with r₀
           have heq := dualModeCommit_equivocate F desc x s r₀ b
-          cases b <;> simp only [e, Equiv.subRight_apply, Equiv.refl_apply, Function.comp_def,
-            realStateOf, Bool.false_eq_true, ↓reduceIte] at heq ⊢
+          cases b <;> simp only [e, Equiv.subRight_apply, Equiv.refl_apply, realStateOf,
+            Bool.false_eq_true, ↓reduceIte] at heq ⊢
           rw [heq.1, heq.2]
         | active _ ph =>
           exact honestStep_noop_active hp fun _ => by
@@ -728,8 +727,7 @@ private theorem eval_exec_crsCommit_real_bind_draw (F : PrimeOrderGroupFamily) (
       rw [exec_dummyAdversary]
       exact eval_exec_crsCommitProtocol_eq_bind_exponents F d κ C (Z κ z)
   simp only [hstep]
-  rw [PMF.bind_comm]; refine congrArg _ (funext fun _ => ?_)
-  rw [PMF.bind_comm]; refine congrArg _ (funext fun _ => ?_); exact PMF.bind_comm _ _ _
+  peel_binds x s t z; rfl
 
 private theorem eval_exec_crsCommit_ideal_honest_bind_draw (F : PrimeOrderGroupFamily)
     (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
@@ -762,7 +760,7 @@ private theorem eval_exec_crsCommit_ideal_honest_bind_draw (F : PrimeOrderGroupF
         (Z κ z) st).map Prod.fst) (execIdeal_init_honest F d κ h0)).trans ?_
     simp only [PMF.bind_bind, PMF.pure_bind]; rfl
   simp only [hstep]
-  rw [PMF.bind_comm]; refine congrArg _ (funext fun _ => ?_); exact PMF.bind_comm _ _ _
+  peel_binds x s z; rfl
 
 private theorem advantage_fixedCRS_sampleExp_uniform_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (κ : ℕ) (C : Finset (Fin 2)) (prog : ProbOracleComp CRSExecSpec Bool) :
@@ -810,7 +808,7 @@ private theorem advantage_idealSim_uniform_sampleExp_le (F : PrimeOrderGroupFami
       1 / (2 : ℝ≥0) ^ κ := by
   let sExp := (F.sampleExp κ (d κ)).eval
   let uQ := PMF.uniformOfFintype (ZMod (F.order (d κ)))
-  have hsan0 : (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ))
+  have hsan0 : (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ))
       (simInitHonest F (d κ) x s)).simCommit = none := by
     simp only [sanitizeSimState, simInitHonest, Option.map_none]
   have hfun : (fun (q : CRSExecQ) (st : CRSSimState × CommitmentState) =>
@@ -893,17 +891,6 @@ theorem advantage_crsCommit_honestCommitter_le (F : PrimeOrderGroupFamily) (d : 
     rw [show gReal = _ from eval_exec_crsCommit_real_bind_draw F d C Z draw κ]
     exact F.advantage_bind_sampleExp_triple_le κ desc fun x s t =>
       (draw κ).eval.bind fun z => runFixed (crsOfExponents F desc x s t) z
-  have hop3 : Game.advantage gH2 gH3 ≤ 1 / (2 : ℝ≥0) ^ κ :=
-    Game.advantage_bind_le_nnreal uQ _ _ fun x => Game.advantage_bind_le_nnreal uQ _ _ fun s =>
-      Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
-        advantage_fixedCRS_sampleExp_uniform_le F desc _ κ C (Z κ z)
-  have hop4 : gH3 = gH4 :=
-    congrArg uQ.bind (funext fun x => congrArg uQ.bind (funext fun s =>
-      congrArg (draw κ).eval.bind (funext fun z => (eval_H4_eq_H3 F desc h0 x s (Z κ z)).symm)))
-  have hop5 : Game.advantage gH4 gH5 ≤ 1 / (2 : ℝ≥0) ^ κ :=
-    Game.advantage_bind_le_nnreal uQ _ _ fun x => Game.advantage_bind_le_nnreal uQ _ _ fun s =>
-      Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
-        advantage_idealSim_uniform_sampleExp_le F d κ h0 x s (Z κ z)
   have hop6 : Game.advantage gH5 gIdeal ≤ 2 / (2 : ℝ≥0) ^ κ := by
     rw [show gIdeal = _ from eval_exec_crsCommit_ideal_honest_bind_draw F d h0 Z draw κ,
       Game.advantage_comm]
@@ -913,18 +900,14 @@ theorem advantage_crsCommit_honestCommitter_le (F : PrimeOrderGroupFamily) (d : 
             (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st))
           (Z κ z) (simInitHonest F desc x s, (ValComState.idle : CommitmentState))).map Prod.fst
   rw [hH1_ddh, hH2_ddh]
-  calc Game.advantage gReal gIdeal
-      ≤ Game.advantage gReal gH1 + (Game.advantage gH1 gH2 +
-          (Game.advantage gH2 gH3 + (Game.advantage gH4 gH5 + Game.advantage gH5 gIdeal))) :=
-        (Game.advantage_triangle gReal gH1 gIdeal).trans (add_le_add le_rfl <|
-          (Game.advantage_triangle gH1 gH2 gIdeal).trans (add_le_add le_rfl <|
-            (Game.advantage_triangle gH2 gH3 gIdeal).trans (add_le_add le_rfl <|
-              hop4 ▸ Game.advantage_triangle gH4 gH5 gIdeal)))
-    _ ≤ 3 / (2 : ℝ≥0) ^ κ + (Game.advantage gH2 gH1 +
-          (1 / (2 : ℝ≥0) ^ κ + (1 / (2 : ℝ≥0) ^ κ + 2 / (2 : ℝ≥0) ^ κ))) := by
-        rw [Game.advantage_comm gH1 gH2]
-        exact add_le_add hop1 (add_le_add le_rfl (add_le_add hop3 (add_le_add hop5 hop6)))
-    _ = Game.advantage gH2 gH1 + 7 / (2 : ℝ≥0) ^ κ := by ring
+  game_trans [gH1, gH2, gH3, gH4, gH5] using [hop1, le_rfl,
+    by dsimp only [gH2, gH3, runFixed]; peel_binds x s z
+       exact advantage_fixedCRS_sampleExp_uniform_le F desc _ κ C (Z κ z),
+    by dsimp only [gH3, gH4]; peel_binds x s z
+       exact (eval_H4_eq_H3 F desc h0 x s (Z κ z)).symm,
+    by dsimp only [gH4, gH5]; peel_binds x s z
+       exact advantage_idealSim_uniform_sampleExp_le F d κ h0 x s (Z κ z),
+    hop6]
 
 /-- Unified concrete static-corruption distinguishing advantage reduction across all four
 corruption sets `C ⊆ Fin 2` (`∅`, `{0}`, `{1}`, `{0, 1}`) under any auxiliary-input sampler `draw`,
@@ -957,19 +940,15 @@ theorem advantage_crsCommit_dummy_le (F : PrimeOrderGroupFamily) (d : ℕ → F.
   · have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
     have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
     simp only [h0, h1, ↓reduceIte]
-    exact Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
-      advantage_crsCommit_corruptCommitter_le F d h0 h1 Z κ z
+    peel_binds z
+    exact advantage_crsCommit_corruptCommitter_le F d h0 h1 Z κ z
   · have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
     simp only [h0, ↓reduceIte]
     exact advantage_crsCommit_honestCommitter_le F d h0 Z draw κ
   · have h0 : (0 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) := by decide
     have h1 : (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) := by decide
     simp only [h0, h1, ↓reduceIte]
-    have heq : ((draw κ).eval.bind fun z =>
-          (exec (crsCommitProtocol F d) (dummyAdversary 2 _ _) {0, 1} Z κ z).eval) =
-        ((draw κ).eval.bind fun z =>
-          (exec fcom.toProtocol (crsCommitSim F d) {0, 1} Z κ z).eval) :=
-      congrArg _ (funext fun z => eval_exec_crsCommit_corruptBoth F d h0 h1 Z κ z)
-    rw [heq, Game.advantage_self]
+    peel_binds z
+    rw [eval_exec_crsCommit_corruptBoth F d h0 h1 Z κ z, Game.advantage_self]
 
 end Cslib.Crypto.Protocols.UC

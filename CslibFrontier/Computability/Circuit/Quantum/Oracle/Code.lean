@@ -122,10 +122,10 @@ theorem toCircuit_map_gate (codes : List PhaseGateCode) :
 /-- Mapping ordinary gate codes to phase-free oracle instructions recovers their ordinary
 finite-circuit interpretation directly. -/
 theorem toCircuit_map_gateCode (codes : List GateCode) :
-    toCircuit m H (codes.map fun g => OracleGateCode.gate (false, g)) =
+    toCircuit m H (codes.map fun g => OracleGateCode.gate ⟨false, g⟩) =
       Circuit.ofCodes m codes := by
-  rw [show codes.map (fun g => OracleGateCode.gate (false, g)) =
-      (codes.map fun g => (false, g)).map OracleGateCode.gate by
+  rw [show codes.map (fun g => OracleGateCode.gate ⟨false, g⟩) =
+      (codes.map fun g => ⟨false, g⟩).map OracleGateCode.gate by
     rw [List.map_map]
     rfl]
   rw [toCircuit_map_gate, Circuit.ofPhaseCodes_map]

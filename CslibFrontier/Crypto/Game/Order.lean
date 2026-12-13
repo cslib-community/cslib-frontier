@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -37,8 +38,9 @@ the distinguishing advantage of two experiments bounds one success probability b
 * `Cslib.Crypto.Game.sq_sub_mul_le_bind`: pointwise quadratic bounds
   `ε(a) ^ 2 - κ * ε(a) ≤ ε'(a)` survive averaging over `a ← ν` by Jensen's inequality.
 * `Cslib.Crypto.Game.succProbability_bind_le_of_imp`,
-  `Cslib.Crypto.Game.succProbability_bind_eq_one_of_forall`: pointwise implication and exact
-  probability-`1` lifting across dependent `PMF.bind` experiments.
+  `Cslib.Crypto.Game.succProbability_bind_eq_one_of_forall`,
+  `Cslib.Crypto.Game.succProbability_bind_ite_pure_true_le`: pointwise implication, exact
+  probability-`1` lifting, and two-branch hit-or-tail union bounds across `PMF.bind`.
 -/
 
 public section
@@ -115,16 +117,14 @@ theorem sq_sub_mul_le_bind {α : Type*} (ν : PMF α) (G H : α → Game) {κ : 
   set f : α → ℝ := fun a => (H a true).toReal
   have hg0 (a : α) : 0 ≤ g a := ENNReal.toReal_nonneg
   have hg1 (a : α) : g a ≤ 1 := Probability.PMF.toReal_apply_le_one (G a) true
-  have hf0 (a : α) : 0 ≤ f a := ENNReal.toReal_nonneg
-  have hf1 (a : α) : f a ≤ 1 := Probability.PMF.toReal_apply_le_one (H a) true
-  have hm : Summable fun a => (ν a).toReal := Probability.PMF.summable_toReal ν
-  have hsum {k : α → ℝ} (k0 : ∀ a, 0 ≤ k a) (k1 : ∀ a, k a ≤ 1) :
+  have hbounded {k : α → ℝ} (k0 : ∀ a, 0 ≤ k a) (k1 : ∀ a, k a ≤ 1) :
       Summable fun a => (ν a).toReal * k a :=
-    hm.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (k0 a))
-      fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (k1 a)
-  have hsumg := hsum hg0 hg1
-  have hsumg2 := hsum (fun a => sq_nonneg (g a)) fun a => pow_le_one₀ (hg0 a) (hg1 a)
-  have hsumf := hsum hf0 hf1
+    Probability.PMF.summable_toReal_mul_of_abs_le ν k (C := 1) fun a _ =>
+      (abs_of_nonneg (k0 a)).trans_le (k1 a)
+  have hsumg := hbounded hg0 hg1
+  have hsumg2 := hbounded (fun a => sq_nonneg (g a)) fun a => pow_le_one₀ (hg0 a) (hg1 a)
+  have hsumf := hbounded (fun _ => ENNReal.toReal_nonneg) fun a =>
+    Probability.PMF.toReal_apply_le_one (H a) true
   have hpoint (a : α) :
       (ν a).toReal * g a ^ 2 - κ * ((ν a).toReal * g a) ≤ (ν a).toReal * f a := by
     by_cases ha : a ∈ ν.support
@@ -169,5 +169,27 @@ theorem succProbability_bind_eq_one_of_forall {α : Type*} {β : α → Type*}
       Probability.PMF.map_eq_pure_iff.mpr fun b hb =>
         @decide_eq_true _ (Classical.propDecidable _) (hp a ha b hb)
   simp [h1, succProbability]
+
+/-- **Two-branch union bound**: if a first-stage check `hit` causes immediate acceptance and
+otherwise execution falls back to `tail`, the combined success probability is at most the hitting
+probability plus the uniform support tail bound `c₂` over missed samples. -/
+theorem succProbability_bind_ite_pure_true_le {α : Type*} (p : PMF α) (hit : α → Bool)
+    (tail : α → Game) {c₂ : ℝ≥0}
+    (h2 : ∀ x ∈ p.support, hit x = false → succProbability (tail x) ≤ c₂) :
+    succProbability (p.bind fun x => if hit x then PMF.pure true else tail x) ≤
+      succProbability (p.bind fun x => PMF.pure (hit x)) + c₂ := by
+  have hle :
+      (p.bind fun x => if hit x then PMF.pure true else tail x) true ≤
+        (p.bind fun x => PMF.pure (hit x)) true + (c₂ : ℝ≥0∞) := by
+    refine Probability.PMF.bind_apply_le_add_const_on_support p true fun x hx => ?_
+    cases hhit : hit x
+    · have ht : (tail x) true ≤ (c₂ : ℝ≥0∞) := by
+        simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using
+          (ENNReal.coe_le_coe.mpr (h2 x hx hhit))
+      simp [PMF.pure_apply, ht]
+    · simp
+  exact ENNReal.coe_le_coe.mp <| by
+    simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_add]
+      using hle
 
 end Cslib.Crypto.Game

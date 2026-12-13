@@ -28,7 +28,6 @@ open scoped BigOperators
 variable {A α β X : Type*} [Fintype α] [Fintype β] [DecidableEq β] [Fintype X]
   [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A] [Algebra ℂ A]
   [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 /-- On average, relabeling both measurements raises agreement by at most the
 largest collision probability for distinct original outcomes. -/

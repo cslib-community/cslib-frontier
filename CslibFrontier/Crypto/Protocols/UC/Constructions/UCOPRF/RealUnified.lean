@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Unified
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Real-Side Unified Flagged Coupling and Until-Bad Bound for Hashed-DH (`2HashDH`) UC OPRF
@@ -155,49 +155,44 @@ private theorem unifiedUnflagged_true_drop_used (F : DecodablePrimeOrderGroupFam
     (ProbOracleComp.runWith (unifiedUnflagged F outBits κ C d k true) P {}).map Prod.fst =
       (ProbOracleComp.runWith (unifiedNoUsed F outBits κ C d k) P {}).map Prod.fst := by
   let zeroUsed : UnifiedState F d → UnifiedState F d := fun s => { s with used := 0 }
-  have hst : (ProbOracleComp.runWith (unifiedUnflagged F outBits κ C d k true) P {}).map
-      (fun (a, s) => (a, zeroUsed s)) =
-      ProbOracleComp.runWith (unifiedNoUsed F outBits κ C d k) P {} := by
-    refine ProbOracleComp.runWith_map_state _ _ zeroUsed (fun q s => ?_) P {}
-    rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-    · by_cases hi : i ∈ C
-      · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
-      · by_cases h0 : i = 0
-        · subst h0
-          cases x <;> simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed, pmf_norm]
-        · cases x with
-          | eval inp =>
-            cases hp : s.pending <;>
-              simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, hp, zeroUsed, pmf_norm]
-          | params | poll | serverEval _ | allow =>
-            simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, zeroUsed]
-    · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
-    · cases netQ with
-      | readParams | readBlinded | readResponse =>
-        simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
-      | deliverToServer a =>
-        simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
-        split_ifs <;> simp
-      | deliverToClient b =>
-        cases hp : s.pending with
-        | none => simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
-        | some p =>
-          simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
-          split_ifs <;> simp [hp, PMF.map_comp, Function.comp_def]
-    · by_cases hi : i ∈ C
-      · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, ↓reduceIte, PMF.map_comp]
-        have := congrArg (PMF.map fun p => ((.inr (.inr (.inl (some p.1))) :
-          RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), p.2))
-          (unifiedROStep_true_drop_used F outBits κ C d k roQ s)
-        simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using this
-      · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
-    · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, PMF.map_comp]
-      have := congrArg (PMF.map fun p => ((.inr (.inr (.inr p.1)) :
+  refine ProbOracleComp.runWith_map_fst_of_represent _ _ zeroUsed (fun q s => ?_) P {}
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
+  · by_cases hi : i ∈ C
+    · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
+    · by_cases h0 : i = 0
+      · subst h0
+        cases x <;> simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed, pmf_norm]
+      · cases x with
+        | eval inp =>
+          cases hp : s.pending <;>
+            simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, hp, zeroUsed, pmf_norm]
+        | params | poll | serverEval _ | allow =>
+          simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, zeroUsed]
+  · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
+  · cases netQ with
+    | readParams | readBlinded | readResponse =>
+      simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
+    | deliverToServer a =>
+      simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
+      split_ifs <;> simp
+    | deliverToClient b =>
+      cases hp : s.pending with
+      | none => simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
+      | some p =>
+        simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
+        split_ifs <;> simp [hp, PMF.map_comp, Function.comp_def]
+  · by_cases hi : i ∈ C
+    · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, ↓reduceIte, PMF.map_comp]
+      have := congrArg (PMF.map fun p => ((.inr (.inr (.inl (some p.1))) :
         RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), p.2))
         (unifiedROStep_true_drop_used F outBits κ C d k roQ s)
       simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using this
-  have hfst := congrArg (PMF.map Prod.fst) hst
-  simpa only [PMF.map_comp, Function.comp_def] using hfst
+    · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
+  · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, PMF.map_comp]
+    have := congrArg (PMF.map fun p => ((.inr (.inr (.inr p.1)) :
+      RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), p.2))
+      (unifiedROStep_true_drop_used F outBits κ C d k roQ s)
+    simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using this
 
 /-! ### Ghost state, `RealUInv`, kernel `realUKernel`, and `realFnHandler` unfoldings -/
 
@@ -426,10 +421,7 @@ private theorem stepROFn_hashGroup_mem (F : DecodablePrimeOrderGroupFamily) (out
     exact ⟨t, ht, realH1Of_encode F d _ x t (by simpa [ht] using hro)⟩
   | none =>
     rw [stepROFn, RandomOracle.answer_of_none _ ro (.hashGroup d x) hro] at hmem
-    simp only [oprfROSample, sampleUnitElem, ProbComp.eval_uniform, pmf_norm] at hmem
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.ext_iff] at hmem
-    obtain ⟨t, -, hv, hro'⟩ := hmem
-    rw [hv, hro']
+    supp_cases hmem [oprfROSample, sampleUnitElem] with ⟨_, ⟨_, ⟨t, rfl⟩, rfl⟩, rfl, rfl⟩
     exact ⟨t, rfl, realH1Of_encode F d _ x t (by simp)⟩
 
 -- Explicit `dec` parameter bridges the classical and structural `DecidableEq` instances used in
@@ -498,8 +490,7 @@ private theorem stepH1Fn_support (F : DecodablePrimeOrderGroupFamily) (d : F.Des
     exact hx
   | none =>
     rw [stepH1Fn, RandomOracle.answer_of_none _ h1 x hx] at hm
-    simp only [PMF.mem_support_map_iff, Prod.ext_iff] at hm
-    obtain ⟨t', -, rfl, rfl⟩ := hm
+    supp_cases hm
     simp
 
 private theorem stepH1Fn_realToUnified (F : DecodablePrimeOrderGroupFamily)
@@ -848,9 +839,8 @@ private theorem realU_step_ro_hashGroup_eq (F : DecodablePrimeOrderGroupFamily) 
     have ht0 : realH1Of F d g.st.2 x = some t := realH1Of_encode F d g.st.2 x t hro
     rw [RandomOracle.answer_of_some _ g.st.2 (.hashGroup d x) _ hro]
     simp only [PMF.pure_bind, realUKernel, PMF.map_comp, Function.comp_def]
-    rw [← PMF.bind_pure_comp]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
-    have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ hm).1 x t ht0
+    peel_binds h1'
+    have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 x t ht0
     simp [stepH1Fn, RandomOracle.answer_of_some _ h1' x t ht', realToUnified]
   | none =>
     have ht0 : realH1Of F d g.st.2 x = none := by simp [realH1Of, hro]
@@ -884,9 +874,9 @@ private theorem realU_step_ro_hashGroup_eq (F : DecodablePrimeOrderGroupFamily) 
         stepH1Fn F d x h1').map fun (t, h1'') =>
           (.groupElem (F.encode d (t • F.generator d)), realToUnified F C d k g h1'')
     · rw [PMF.map_bind]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
+      peel_binds h1'
       rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-      have htr := stepH1Fn_realToUnified F C d k g hinv hm x fun t s =>
+      have htr := stepH1Fn_realToUnified F C d k g hinv h1'_mem x fun t s =>
         PMF.pure (OPRFROValue.groupElem (F.encode d (t • F.generator d)), s)
       refine (congrArg (PMF.bind (stepH1Fn F d x (realToUnified F C d k g h1').h1))
         (funext fun ⟨_, _⟩ => rfl)).trans (htr.trans ?_)
@@ -1016,32 +1006,32 @@ private theorem realU_step_ro_hashOut_none_need (F : DecodablePrimeOrderGroupFam
           st := (g.st.1, Function.update g.st.2 (.hashOut x u) (some (.digest y))),
           h2Xs := x :: g.h2Xs, directH2 := Function.update g.directH2 (x, u) (some y) } h1'')
   · rw [PMF.bind_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
+    peel_binds h1'
     have hh2 : (realToUnified F C d k g h1').h2 (x, u) = none := hd2
     rcases hneed with h0 | ⟨h0, h1, hu⟩
     · have h01 : ¬ ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) := fun h => h0 h.1
       simp only [unifiedNoUsedRO, hh2, h0, false_and, not_false_eq_true, ↓reduceIte]
-      have htr := stepH1Fn_realToUnified F C d k g hinv hm x fun t s =>
+      refine (stepH1Fn_realToUnified F C d k g hinv h1'_mem x fun t s =>
         if u == F.encode d ((k * t) • F.generator d) then
           (stepTableFn outBits κ (none, x) s.table).map fun (y, tab') =>
             (OPRFROValue.digest y,
               { s with table := tab', h2 := Function.update g.directH2 (x, u) (some y) })
         else
           (dyadicSample outBits κ).eval.map fun y =>
-            (OPRFROValue.digest y, { s with h2 := Function.update g.directH2 (x, u) (some y) })
-      refine htr.trans (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨t, h1''⟩ hm'' => ?_)
+            (.digest y, { s with h2 := Function.update g.directH2 (x, u) (some y) })).trans ?_
+      peel_binds p
       simpa only [h01, ↓reduceIte] using realU_step_ro_hashOut_none_body F outBits κ C d k x u g hro
-        (Or.inl h0) h1'' t (stepH1Fn_support F d x h1' hm'')
+        (Or.inl h0) p.2 p.1 (stepH1Fn_support F d x h1' p_mem)
     · simp only [unifiedNoUsedRO, hh2, h0, h1, hu, not_false_eq_true, and_self, ↓reduceIte]
-      have htr := stepH1Fn_realToUnified F C d k g hinv hm x fun t s =>
+      refine (stepH1Fn_realToUnified F C d k g hinv h1'_mem x fun t s =>
         (stepTableFn outBits κ (some (unblindWord F d (.ofUnit t) u), x) s.table).map
           fun (y, tab') =>
             (OPRFROValue.digest y,
-              { s with table := tab', h2 := Function.update g.directH2 (x, u) (some y) })
-      refine htr.trans (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨t, h1''⟩ hm'' => ?_)
+              { s with table := tab', h2 := Function.update g.directH2 (x, u) (some y) })).trans ?_
+      peel_binds p
       simpa only [h0, h1, not_false_eq_true, and_self, ↓reduceIte] using
-        realU_step_ro_hashOut_none_body F outBits κ C d k x u g hro (Or.inr ⟨h0, h1, hu⟩) h1'' t
-          (stepH1Fn_support F d x h1' hm'')
+        realU_step_ro_hashOut_none_body F outBits κ C d k x u g hro (Or.inr ⟨h0, h1, hu⟩) p.2 p.1
+          (stepH1Fn_support F d x h1' p_mem)
   · dsimp only [preH1, stepH1Fn]
     rw [RandomOracle.answerList_bind_answer]
     simp only [pmf_norm, realGhostUpdate, realUKernel, hneed, ↓reduceIte,
@@ -1151,9 +1141,8 @@ private theorem realU_step_ro_hashOut (F : DecodablePrimeOrderGroupFamily) (outB
         simp only [Function.comp_def, stepROFn,
           RandomOracle.answer_of_some _ g.st.2 (.hashOut x u) _ hro, PMF.pure_bind,
           realGhostUpdate, realUKernel, hres, PMF.map_comp]
-        rw [← PMF.bind_pure_comp]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
-        exact hbranch h1' ((RandomOracle.mem_support_answerList _ g.h2Xs _ hm).1 x t₀ ht₀)
+        peel_binds h1'
+        exact hbranch h1' ((RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 x t₀ ht₀)
 
 private theorem realU_step_internal_hashOut (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
@@ -1176,9 +1165,8 @@ private theorem realU_step_internal_hashOut (F : DecodablePrimeOrderGroupFamily)
     simp only [Function.comp_def, stepROFn,
       RandomOracle.answer_of_some _ g.st.2 (.hashOut x u) _ hro, PMF.pure_bind,
       realUKernel, PMF.map_comp]
-    rw [← PMF.bind_pure_comp]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
-    have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ hm).1 x t ht0
+    peel_binds h1'
+    have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 x t ht0
     rcases htag with ⟨h0, rfl, rfl⟩ | ⟨h0, h1, hu, rfl⟩
     · simp [stepTableFn, RandomOracle.answer_of_some, realToUnified, h0, ht', hro]
     · simp [stepTableFn, RandomOracle.answer_of_some, realToUnified, h0, h1,
@@ -1193,21 +1181,17 @@ private theorem realU_step_internal_hashOut (F : DecodablePrimeOrderGroupFamily)
         (dyadicSample outBits κ).eval.bind fun y =>
           PMF.pure (y, realToUnified F C d k { g with st := (g.st.1,
             Function.update g.st.2 (.hashOut x u) (some (.digest y))) } h1')
-    · refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
-      have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ hm).1 x t ht0
+    · peel_binds h1'
+      have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 x t ht0
       have htn : (realToUnified F C d k g h1').table (tag, x) = none := by
         rcases htag with ⟨h0, rfl, rfl⟩ | ⟨h0, h1, hu, rfl⟩
         · simp [realToUnified, h0, ht', hro]
         · simp [realToUnified, h0, h1, isElem_unblindWord F d (.ofUnit t) hu, ht',
             blindWord_unblindWord F d t hu, hro]
-      simp only [stepTableFn, RandomOracle.answer_of_none _ _ _ htn, PMF.map_comp,
-        Function.comp_def]
-      rw [← PMF.bind_pure_comp]
-      congr 1
-      funext y
-      dsimp only [Function.comp_def]
-      congr 1
-      exact Prod.ext rfl (realToUnified_update_ro_table F C d k g h1' x u t ht' y tag htag _)
+      simp only [stepTableFn, RandomOracle.answer_of_none _ _ _ htn, PMF.map_comp]
+      peel_binds y
+      exact congrArg PMF.pure
+        (Prod.ext rfl (realToUnified_update_ro_table F C d k g h1' x u t ht' y tag htag _))
     · pmf_swap
 
 private theorem realU_step_inl_serverEval (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -1229,14 +1213,14 @@ private theorem realU_step_inl_serverEval (F : DecodablePrimeOrderGroupFamily) (
   · simp only [realUKernel, unifiedNoUsedRO, beq_self_eq_true, ↓reduceIte, pmf_norm]
     congr 1
   · rw [hh1, PMF.bind_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨v, ro₁⟩ hmem => ?_
-    obtain ⟨t, rfl, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp hmem
+    peel_binds p
+    obtain ⟨t, hpeq, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp p_mem
     have heval : F.smul (d, k.val, F.encode d (t • F.generator d)) =
         F.encode d ((k * t) • F.generator d) := by
       rw [F.smul_encode, ZMod.natCast_zmod_val, Units.smul_def, smul_smul]
     dsimp only [extractGroupElem]
-    rw [heval]
-    have hinv₁ := realU_keep_ro_hashGroup F outBits κ C d d k inp g hinv hmem
+    rw [hpeq, heval]
+    have hinv₁ := realU_keep_ro_hashGroup F outBits κ C d d k inp g hinv p_mem
     have hint := realU_step_internal_hashOut F outBits κ C d k _ hinv₁ inp _ t ht0 none
       (Or.inl ⟨hi, rfl, rfl⟩)
     have hdig : ∀ w : OPRFROValue,
@@ -1275,17 +1259,14 @@ private theorem realU_step_inl_eval (F : DecodablePrimeOrderGroupFamily) (outBit
         beq_self_eq_true, ↓reduceIte, pmf_norm]
       congr 1
     · rw [hh1, PMF.bind_bind]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨v, ro'⟩ hmem => ?_
-      obtain ⟨t, rfl, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp hmem
+      peel_binds p
+      obtain ⟨t, _, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp p_mem
       dsimp only [realUKernel]
       simp only [← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      conv_lhs =>
-        arg 2
-        ext h1'
-        rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulRight t)]
-      pmf_swap with r
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm1 => ?_
-      have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ hm1).1 inp t ht0
+      rw [PMF.bind_comm]
+      relabel_uniform ← (· * t) with r
+      peel_binds h1'
+      have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 inp t ht0
       simp [realToUnified, hp, ht', decodeUnit_ofUnit]
 
 private theorem realU_step_inl (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -1377,13 +1358,13 @@ private theorem realU_step_net_deliverClient (F : DecodablePrimeOrderGroupFamily
           { e' with
             pending := none, resp := if (0 : Fin 2) ∈ C then e'.resp else none,
             ready := some y })) hint
-      have hdig : ∀ w : OPRFROValue,
-          extractDigest (some w) = match w with | .digest y => y | _ => 0 := fun w => by
-        cases w <;> rfl
+      have hdig (w : OPRFROValue) :
+          extractDigest (some w) = match w with | .digest y => y | _ => 0 := by cases w <;> rfl
       simp only [PMF.map_bind, PMF.map_comp, realUKernel, PMF.bind_map, Function.comp_def,
         hdig] at hwrap ⊢
-      refine (Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_).trans hwrap
-      have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ hm).1 sess.input t ht0
+      refine Eq.trans ?_ hwrap
+      peel_binds h1'
+      have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 sess.input t ht0
       simp [realToUnified, hp, hr, decodeUnit_ofUnit, ht', hallow, PMF.map_comp, Function.comp_def]
     · simp only [realFnHandler, oprfHybridHandle, hp, Option.map_some, hinv.desc_eq, hallow,
         Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map, realUKernel,
@@ -1422,10 +1403,8 @@ private theorem realU_step_net (F : DecodablePrimeOrderGroupFamily) (outBits : �
     simp only [unifiedNoUsed, unifiedUnflagged, unifiedStep, realGhostHandler, realFnHandler,
       oprfHybridHandle, realGhostNext, ProbOracleComp.runWith_pure,
       realUKernel, PMF.bind_map, PMF.pure_bind, PMF.map_comp, Function.comp_def]
-    rw [← PMF.bind_pure_comp]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => ?_
-    dsimp only [Function.comp_def]
-    rw [hmsgEq h1' hm]
+    peel_binds h1'
+    rw [hmsgEq h1' h1'_mem]
     simp only [realToUnified, PMF.pure_map, Prod.map, id_eq]
   | deliverToServer a =>
     simp only [unifiedNoUsed, unifiedUnflagged, unifiedStep, realGhostHandler, realFnHandler,
@@ -1435,12 +1414,10 @@ private theorem realU_step_net (F : DecodablePrimeOrderGroupFamily) (outBits : �
         (g.st.1.clientPending.map (·.blindedMsg)) a = true <;>
       · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
           PMF.pure_bind, PMF.map_comp, Function.comp_def]
-        conv_rhs => rw [← PMF.bind_pure_comp]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun h1' hm => by
-          dsimp only [Function.comp_def]
-          rw [hmsgEq h1' hm]
-          simp only [realToUnified, hallow, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
-            Prod.map, id_eq]
+        peel_binds h1'
+        rw [hmsgEq h1' h1'_mem]
+        simp only [realToUnified, hallow, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
+          Prod.map, id_eq]
 
 private theorem realU_step (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
@@ -1492,10 +1469,7 @@ private theorem realU_keep_inl_eval_none (F : DecodablePrimeOrderGroupFamily) (o
   have hfn := realFnHandler_inl_eval_none F outBits κ h1 inp hp g.st.2
   rw [hinv.desc_eq] at hfn
   rw [hfn] at hm
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hm
-  obtain ⟨⟨v₁, ro₁⟩, hro₁, r₀, -, heq⟩ := hm
-  obtain ⟨_, hst⟩ := Prod.mk.inj heq
-  rw [← hst]
+  supp_cases hm with ⟨⟨v₁, ro₁⟩, hro₁, r₀, -, -, rfl⟩
   have hinv₁ := realU_keep_ro_hashGroup F outBits κ C d d k inp g hinv hro₁
   obtain ⟨t, rfl, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp hro₁
   refine { hinv₁ with

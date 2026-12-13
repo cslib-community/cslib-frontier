@@ -33,4 +33,13 @@ Barrel module re-exporting the submodules under
   equalities, and extracted+ROM credit conservation steps
   (`negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable`,
   `negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable`).
+
+## Scope
+
+This module promotes the finite typed classical-ROM reductions of `HashAndSign.lean`
+specifically to the concrete word-level schemes `wordDetScheme` and `wordSaltedScheme`
+in the classical no-retry ROM under novel `WordPreimageSimulatable` (`PS`) alongside
+`WordPreimageResistant` (after `[KosugeXagawa2022]`, Figs. 3–4, Defs. 4 & 7, Thm. 1).
+The typed query-bounded theorems and idealized inversion-table schemes (`detScheme`,
+`saltedScheme`) in `HashAndSign.lean` keep their existing scope.
 -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Trace
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
@@ -40,10 +41,6 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Uni
 
 open Finset List.RadixSort
-
-private theorem sum_const_map {ι : Type*} (l : List ι) (f : ι → ℕ) (c : ℕ)
-    (h : ∀ i ∈ l, f i = c) : (l.map f).sum = l.length * c := by
-  rw [List.map_congr_left h, List.map_const', List.sum_replicate, smul_eq_mul]
 
 private theorem sum_Tp {K : Type} [Fintype K] (f : Tp K → ℕ) :
     ∑ s, f s =
@@ -135,9 +132,10 @@ theorem imu_length {M K : Type} [Fintype K] [DecidableEq K] {n : ℕ}
   obtain ⟨h1, h2, h3, h4⟩ := h
   obtain ⟨c1, c2⟩ := canon_length (M := M) l n 0 (by omega)
   have hfin : (finL l).length = l.length := by simp [finL, length_srt mem_bsl bsl_nodup]
-  have hsum := sum_const_map (canon l n 0 : List (Ps M K))
-    (List.length ∘ fun p : Ps M K => (encW (dIn p.1) : List (Sy M K)))
-    (l.length * (n + 3)) (fun p hp => (c2 p hp).1)
+  have hsum : ((canon l n 0 : List (Ps M K)).map
+      (List.length ∘ fun p : Ps M K => (encW (dIn p.1) : List (Sy M K)))).sum =
+      (canon l n 0 : List (Ps M K)).length * (l.length * (n + 3)) :=
+    List.sum_map_eq_length_mul fun p hp => (c2 p hp).1
   have e1 : (emU x lsT).length = (n + 1) * (l.length * (n + 3) + 1) := by
     rw [emU_lsT, length_blocks, h1, h2, ← recs_last, List.map_append, List.sum_append,
       List.map_map, hsum, c1, List.length_append, List.length_map, c1]
@@ -151,8 +149,8 @@ theorem imu_length {M K : Type} [Fintype K] [DecidableEq K] {n : ℕ}
     rw [Finset.sum_congr rfl fun b _ => h5 b, Finset.sum_add_distrib, Finset.sum_const,
       Finset.card_univ, smul_eq_mul]
     congr 1
-    rw [Finset.sum_list_sum_comm, h1,
-      sum_const_map _ _ (l.length * (n + 3)) (fun p hp => (c2 p hp).2), c1]
+    rw [Finset.sum_list_sum_comm, h1, List.sum_map_eq_length_mul fun p hp => (c2 p hp).2,
+      Nat.cast_id, c1]
   have e3 (k) : (emU x (.tp (.cm k) true)).length = l.length * (n + 2) := by
     have h7 : (if k then QlG x.cmp else PlG x.cmp) = finL l := by cases k <;> simp [h3, h4]
     rw [emU_cm_true, h7, length_encW (n := n), fOut, List.length_map, hfin]

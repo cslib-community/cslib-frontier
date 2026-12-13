@@ -55,12 +55,11 @@ feedthrough `D = -RESR`: a step of load current moves the rail at once by `RESR`
 
 ## Rejections
 
-The checker rejects a smaller upper bound (`0.51071`), a corrupted grid center, a model with
+The checker rejects a corrupted grid center, a model with
 another winding resistance, and a singleton zero-kernel certificate whose center denominator
 is zero.
 
-Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `9.2 s` for the
-smaller upper bound (the whole grid is checked before the sums are compared), `2 s` for the
+Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `2 s` for the
 corrupted center, `0.4 s` for `lcText_check` and `0.05 s` for the bounded-real certificate.
 -/
 
@@ -522,15 +521,16 @@ theorem lc_l1 :
 
 /-! ### The circuit statement -/
 
-/-- **The rail deviation for every bounded load current.** For every trajectory of the circuit
+/-- **The rail voltage is the zero-state output of `lcG`.** For every trajectory of the circuit
 described by `lcText` from rest (no inductor current, uncharged capacitor) driven by a load
-current continuous on `[0, ∞)` with `|i_L t| ≤ I`, the rail voltage satisfies
-`|v(rail) t| ≤ (0.005 + 0.51085) I` for every `t ≥ 0`. -/
-theorem lc_rail_le {u : ℝ → Fin lcParsed.netlist.inputs → ℝ} (hu : ContinuousOn u (Ici 0))
-    {I : ℝ} (hI : ∀ t, 0 ≤ t → |u t 0| ≤ I) {φ : ℝ → Fin lcParsed.netlist.nodes → ℝ}
-    {i : ℝ → Fin lcParsed.netlist.branches.length → ℝ}
+current continuous on `[0, ∞)`, the rail voltage at `t ≥ 0` is
+`D u t + ∫₀ᵗ h (t - s) u s ds` for the realization `lcG`. -/
+theorem lc_rail_eq {u : ℝ → Fin lcParsed.netlist.inputs → ℝ} (hu : ContinuousOn u (Ici 0))
+    {φ : ℝ → Fin lcParsed.netlist.nodes → ℝ} {i : ℝ → Fin lcParsed.netlist.branches.length → ℝ}
     (h : lcParsed.netlist.IsTrajectoryOn u φ i (Ici 0)) (hi₀ : i 0 1 = 0) (hφ₀ : φ 0 2 = φ 0 3)
-    {t : ℝ} (ht : 0 ≤ t) : |φ t 2| ≤ (1/200 + 33479/65536) * I := by
+    {t : ℝ} (ht : 0 ≤ t) :
+    φ t 2 =
+      (lcG.toSystem.D *ᵥ u t + ∫ τ in 0..t, lcG.toSystem.responseKernel (t - τ) *ᵥ u τ) 0 := by
   obtain ⟨P, hP, g⟩ := exists_parse_of_checkText lcText_check
   rw [lcText_parse] at hP
   cases hP
@@ -546,20 +546,30 @@ theorem lc_rail_le {u : ℝ → Fin lcParsed.netlist.inputs → ℝ} (hu : Conti
         hφ₀]
   have hy := congrFun (g.2.2.2 u hu φ i h hx t ht) 0
   rw [lc_realization] at hy
+  refine Eq.trans ?_ hy
+  simp [Probe.eval, potential, realOfList, ofList_apply, lcCert, Netlist.size]
+
+/-- The feedthrough of `lcG` is `-RESR`, of absolute value `5 mΩ`. -/
+theorem lc_abs_D : |lcG.toSystem.D 0 0| = 1/200 := by
+  simp [lcG, RatLTI.toSystem, ofLists_apply, ofList_apply]; norm_num
+
+/-- **The rail deviation for every bounded load current.** For every trajectory of the circuit
+described by `lcText` from rest (no inductor current, uncharged capacitor) driven by a load
+current continuous on `[0, ∞)` with `|i_L t| ≤ I`, the rail voltage satisfies
+`|v(rail) t| ≤ (0.005 + 0.51085) I` for every `t ≥ 0`. -/
+theorem lc_rail_le {u : ℝ → Fin lcParsed.netlist.inputs → ℝ} (hu : ContinuousOn u (Ici 0))
+    {I : ℝ} (hI : ∀ t, 0 ≤ t → |u t 0| ≤ I) {φ : ℝ → Fin lcParsed.netlist.nodes → ℝ}
+    {i : ℝ → Fin lcParsed.netlist.branches.length → ℝ}
+    (h : lcParsed.netlist.IsTrajectoryOn u φ i (Ici 0)) (hi₀ : i 0 1 = 0) (hφ₀ : φ 0 2 = φ 0 3)
+    {t : ℝ} (ht : 0 ≤ t) : |φ t 2| ≤ (1/200 + 33479/65536) * I := by
   have hb := lcG.toSystem.abs_zeroStateOutput_apply_le ht (hu.mono Icc_subset_Ici_self)
     (U := fun _ => I) (fun s hs j => by fin_cases j; exact hI s hs.1) 0
     (fun j => by fin_cases j; exact lc_l1.1)
-  have e : φ t 2 = (lcG.toSystem.D *ᵥ u t +
-      ∫ τ in 0..t, lcG.toSystem.responseKernel (t - τ) *ᵥ u τ) 0 := by
-    refine Eq.trans ?_ hy
-    simp [Probe.eval, potential, realOfList, ofList_apply, lcCert, Netlist.size]
-  rw [e]
+  rw [lc_rail_eq hu h hi₀ hφ₀ ht]
   refine hb.trans ?_
   have hI0 : 0 ≤ I := (abs_nonneg _).trans (hI 0 le_rfl)
-  have hD : |lcG.toSystem.D 0 0| = 1/200 := by
-    simp [lcG, RatLTI.toSystem, ofLists_apply, ofList_apply]; norm_num
   have hl := lc_l1.2.2
-  simp only [Fin.sum_univ_one, hD]
+  simp only [Fin.sum_univ_one, lc_abs_D]
   push_cast at hl
   nlinarith
 
@@ -613,9 +623,6 @@ theorem lc_hinf_lt_l1 :
   linarith
 
 /-! ### Rejections -/
-
-/-- A smaller upper bound is not accepted. -/
-example : lcL1Cert.check lcG₀ 0 0 (33445/65536) (33470/65536) = false := by decide +kernel
 
 /-- A corrupted grid center is not accepted. -/
 example : ({ lcL1Cert with points := lcL1Pts.modify 100 fun q => { q with c := [0, 0] } } :

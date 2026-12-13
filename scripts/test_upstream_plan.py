@@ -359,7 +359,7 @@ class ReadinessAndBatchBudgetTests(RepoFixtureTestCase):
     def test_baselines_docstring_issues_and_submitted_stacking(self) -> None:
         self.write(
             "scripts/projection_chains_baseline.json",
-            json.dumps({"CslibFrontier/Algo/Proj.lean": 3}),
+            json.dumps({"CslibFrontier/Algo/Proj.lean": ["Proj.a:.1.2", "Proj.b:.1.2", "Proj.c:.2.1"]}),
         )
         self.write(
             "scripts/security_premises_baseline.json",

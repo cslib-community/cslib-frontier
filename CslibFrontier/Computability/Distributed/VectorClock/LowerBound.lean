@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.VectorClock.Clocks
+public import CslibFrontier.Computability.Distributed.VectorClock.Basic
+import CslibFrontier.Computability.Distributed.VectorClock.Clocks
 import Cslib.Foundations.Relation.Preserves
 
 /-!
@@ -94,23 +95,25 @@ the crown execution `crownFin`. -/
 @[expose] def crownShift {n : ℕ} (hn : 2 ≤ n) (p : Fin n) : Fin n :=
   ⟨(p.val + 1) % n, Nat.mod_lt _ (by omega)⟩
 
+private theorem crownShift_val {n : ℕ} (hn : 2 ≤ n) (p : Fin n) :
+    (crownShift hn p).val = if p.val + 1 < n then p.val + 1 else 0 := by
+  change (p.val + 1) % n = _
+  split_ifs with h
+  · exact Nat.mod_eq_of_lt h
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
+
 /-- `crownShift hn` has no fixed points when `2 ≤ n`. -/
 theorem crownShift_ne_self {n : ℕ} (hn : 2 ≤ n) (p : Fin n) : crownShift hn p ≠ p := by
   intro heq
-  have hval : (p.val + 1) % n = p.val := congrArg Fin.val heq
-  by_cases hlt : p.val + 1 < n
-  · rw [Nat.mod_eq_of_lt hlt] at hval; omega
-  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at hval; omega
+  have hval := congrArg Fin.val heq
+  rw [crownShift_val] at hval
+  split_ifs at hval <;> omega
 
 /-- `crownShift hn` is injective on `Fin n`. -/
 theorem crownShift_injective {n : ℕ} (hn : 2 ≤ n) : Function.Injective (crownShift hn) := by
   intro p₁ p₂ heq
-  have hm (p : Fin n) : (p.val + 1) % n = if p.val + 1 < n then p.val + 1 else 0 := by
-    split_ifs with h
-    · exact Nat.mod_eq_of_lt h
-    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
-  have hval : (p₁.val + 1) % n = (p₂.val + 1) % n := congrArg Fin.val heq
-  rw [hm p₁, hm p₂] at hval
+  have hval := congrArg Fin.val heq
+  rw [crownShift_val, crownShift_val] at hval
   split_ifs at hval <;> exact Fin.ext (by omega)
 
 /-- Step `i` (`0 ≤ i < 2 * n + 2 * (n * n)`) of the 4-block crown execution `crownFin` on `Fin n`:
@@ -121,19 +124,20 @@ theorem crownShift_injective {n : ℕ} (hn : 2 ≤ n) : Function.Injective (crow
   else internal step on `q`,
 * `[n + 2n², 2n + 2n²)`: Phase-2 terminal internal step `b_q` on each `q`. -/
 @[expose] def crownStep (n : ℕ) (hn : 2 ≤ n) (i : Fin (2 * n + 2 * (n * n))) : Step (Fin n) :=
-  have hn_pos : 0 < n := by omega
   if hi₀ : i.val < n then
     .internal ⟨i.val, hi₀⟩
   else if hi₁ : i.val < n + n * n then
-    let m := i.val - n
-    let p : Fin n := ⟨m / n, (Nat.div_lt_iff_lt_mul hn_pos).mpr (by omega)⟩
-    let q : Fin n := ⟨m % n, Nat.mod_lt m hn_pos⟩
-    if q ≠ p ∧ q ≠ crownShift hn p then .send p q else .internal p
+    let m : Fin (n * n) := ⟨i.val - n, by omega⟩
+    if m.modNat ≠ m.divNat ∧ m.modNat ≠ crownShift hn m.divNat then
+      .send m.divNat m.modNat
+    else
+      .internal m.divNat
   else if hi₂ : i.val < n + 2 * (n * n) then
-    let m := i.val - (n + n * n)
-    let p : Fin n := ⟨m / n, (Nat.div_lt_iff_lt_mul hn_pos).mpr (by omega)⟩
-    let q : Fin n := ⟨m % n, Nat.mod_lt m hn_pos⟩
-    if q ≠ p ∧ q ≠ crownShift hn p then .recv q (n + m) else .internal q
+    let m : Fin (n * n) := ⟨i.val - (n + n * n), by omega⟩
+    if m.modNat ≠ m.divNat ∧ m.modNat ≠ crownShift hn m.divNat then
+      .recv m.modNat (n + m.val)
+    else
+      .internal m.modNat
   else
     .internal ⟨i.val - (n + 2 * (n * n)), by have := i.isLt; omega⟩
 
@@ -142,27 +146,18 @@ private theorem crownStep_eq_recv {n : ℕ} {hn : 2 ≤ n} {i : ℕ}
     (h : crownStep n hn ⟨i, hi⟩ = .recv r sIdx) :
     ∃ (hge : n + n * n ≤ i) (hlt : i < n + 2 * (n * n)),
       sIdx = n + (i - (n + n * n)) ∧
-      have hn_pos : 0 < n := by omega
-      have hm_lt : i - (n + n * n) < n * n := by omega
-      let m := i - (n + n * n)
-      let p : Fin n := ⟨m / n, (Nat.div_lt_iff_lt_mul hn_pos).mpr hm_lt⟩
-      let q : Fin n := ⟨m % n, Nat.mod_lt m hn_pos⟩
-      (q ≠ p ∧ q ≠ crownShift hn p) ∧ r = q := by
+      let m : Fin (n * n) := ⟨i - (n + n * n), by omega⟩
+      (m.modNat ≠ m.divNat ∧ m.modNat ≠ crownShift hn m.divNat) ∧ r = m.modNat := by
   dsimp only [crownStep] at h
   split_ifs at h
   cases h
   exact ⟨by omega, by omega, rfl, ‹_›, rfl⟩
 
-private theorem crownStep_send_at {n : ℕ} (hn : 2 ≤ n) {m : ℕ} (hm : m < n * n)
-    (hcond :
-      let p : Fin n := ⟨m / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr hm⟩
-      let q : Fin n := ⟨m % n, Nat.mod_lt m (by omega)⟩
-      q ≠ p ∧ q ≠ crownShift hn p) :
-    crownStep n hn ⟨n + m, by omega⟩ =
-      .send ⟨m / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr hm⟩
-        ⟨m % n, Nat.mod_lt m (by omega)⟩ := by
-  simp only [crownStep, Nat.not_lt.mpr (Nat.le_add_right n m), Nat.add_lt_add_left hm, ↓reduceDIte,
-    Nat.add_sub_cancel_left, eq_true hcond, ↓reduceIte]
+private theorem crownStep_send_at {n : ℕ} (hn : 2 ≤ n) (m : Fin (n * n))
+    (hcond : m.modNat ≠ m.divNat ∧ m.modNat ≠ crownShift hn m.divNat) :
+    crownStep n hn ⟨n + m.val, by have := m.isLt; omega⟩ = .send m.divNat m.modNat := by
+  simp only [crownStep, Nat.not_lt.mpr (Nat.le_add_right n m.val), Nat.add_lt_add_left m.isLt,
+    ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta, eq_true hcond, ↓reduceIte]
 
 /-- Explicit 4-block unicast crown execution on `Fin n` (`2 ≤ n`), containing
 `2 * n + 2 * (n * n)` events (a crown-poset step after [CharronBost1991] toward #7203). -/
@@ -174,14 +169,14 @@ private theorem crownStep_send_at {n : ℕ} (hn : 2 ≤ n) {m : ℕ} (hm : m < n
     change (List.ofFn (crownStep n hn))[i] = .recv r sIdx at hstep
     rw [List.getElem_ofFn] at hstep
     obtain ⟨hge, hlt, hsIdx, hcond, hr⟩ := crownStep_eq_recv hstep
-    have hm_lt : i - (n + n * n) < n * n := by omega
+    let m : Fin (n * n) := ⟨i - (n + n * n), by omega⟩
     have hs_lt : sIdx < i := by omega
-    refine ⟨hs_lt, ⟨(i - (n + n * n)) / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr hm_lt⟩, ?_⟩
+    refine ⟨hs_lt, m.divNat, ?_⟩
     rw [List.getElem_ofFn, hr]
     have hidx_eq : (⟨sIdx, hs_lt.trans hi'⟩ : Fin (2 * n + 2 * (n * n))) =
-        ⟨n + (i - (n + n * n)), by omega⟩ := Fin.ext hsIdx
+        ⟨n + m.val, by omega⟩ := Fin.ext hsIdx
     rw [hidx_eq]
-    exact crownStep_send_at hn hm_lt hcond
+    exact crownStep_send_at hn m hcond
   recv_injective := by
     intro ⟨i, hi⟩ ⟨j, hj⟩ r₁ r₂ sIdx hi_eq hj_eq
     change (List.ofFn (crownStep n hn))[i] = .recv r₁ sIdx at hi_eq
@@ -192,18 +187,22 @@ private theorem crownStep_send_at {n : ℕ} (hn : 2 ≤ n) {m : ℕ} (hm : m < n
     have hij : i = j := by omega
     exact Fin.ext hij
 
+/-- Length of the 4-block crown execution `crownFin n hn`. -/
+@[simp] theorem crownFin_steps_length {n : ℕ} (hn : 2 ≤ n) :
+    (crownFin n hn).steps.length = 2 * n + 2 * (n * n) :=
+  List.length_ofFn
+
 private theorem crownEvent_step_eq {n : ℕ} (hn : 2 ≤ n) (e : (crownFin n hn).Event) :
-    e.step = crownStep n hn ⟨e.idx.val,
-      by simpa only [crownFin, List.length_ofFn] using e.idx.isLt⟩ :=
+    e.step = crownStep n hn ⟨e.idx.val, crownFin_steps_length hn ▸ e.idx.isLt⟩ :=
   List.getElem_ofFn _
 
 /-- Phase-1 event `a_p` on process `p` in `crownFin n hn` (at trace index `p.val`). -/
 @[expose] def crownPhase1 {n : ℕ} (hn : 2 ≤ n) (p : Fin n) : (crownFin n hn).Event :=
-  ⟨⟨p.val, by simp only [crownFin, List.length_ofFn]; have := p.isLt; omega⟩⟩
+  ⟨⟨p.val, by rw [crownFin_steps_length]; have := p.isLt; omega⟩⟩
 
 /-- Phase-2 event `b_q` on process `q` in `crownFin n hn` (at trace index `n + 2n² + q.val`). -/
 @[expose] def crownPhase2 {n : ℕ} (hn : 2 ≤ n) (q : Fin n) : (crownFin n hn).Event :=
-  ⟨⟨n + 2 * (n * n) + q.val, by simp only [crownFin, List.length_ofFn]; have := q.isLt; omega⟩⟩
+  ⟨⟨n + 2 * (n * n) + q.val, by rw [crownFin_steps_length]; have := q.isLt; omega⟩⟩
 
 private theorem crownStep_actor_phase1 {n : ℕ} (hn : 2 ≤ n) (p : Fin n) :
     (crownPhase1 hn p).actor = p := by
@@ -234,18 +233,14 @@ private theorem crownAllowed_preserved {n : ℕ} {hn : 2 ≤ n} {p : Fin n}
     · exact hact ▸ hx
   · obtain ⟨hge, hlt, hx_idx, hcond, hy_act⟩ :=
       crownStep_eq_recv ((crownEvent_step_eq hn y).symm.trans hmsg)
-    have hm_lt : y.idx.val - (n + n * n) < n * n := by omega
+    let m : Fin (n * n) := ⟨y.idx.val - (n + n * n), by omega⟩
     have hx_ph : x.idx.val < n + n * n := by omega
     have hy_not_ph : ¬ y.idx.val < n + n * n := by omega
     simp only [hx_ph, hy_not_ph, ↓reduceIte] at hx ⊢
-    have hx_step : x.step =
-        .send ⟨(y.idx.val - (n + n * n)) / n,
-          (Nat.div_lt_iff_lt_mul (by omega)).mpr hm_lt⟩
-          ⟨(y.idx.val - (n + n * n)) % n, Nat.mod_lt _ (by omega)⟩ :=
+    have hx_step : x.step = .send m.divNat m.modNat :=
       (crownEvent_step_eq hn x).trans
-        ((congrArg (crownStep n hn) (Fin.ext hx_idx)).trans (crownStep_send_at hn hm_lt hcond))
-    have hp_eq : (⟨(y.idx.val - (n + n * n)) / n,
-        (Nat.div_lt_iff_lt_mul (by omega)).mpr hm_lt⟩ : Fin n) = p := by
+        ((congrArg (crownStep n hn) (Fin.ext hx_idx)).trans (crownStep_send_at hn m hcond))
+    have hp_eq : m.divNat = p := by
       rw [← hx, Execution.Event.actor, hx_step, Step.actor_send]
     exact hp_eq ▸ hy_act ▸ hcond.2
 
@@ -270,34 +265,22 @@ theorem crownFin_happensBeforeLe_iff {n : ℕ} (hn : 2 ≤ n) (p q : Fin n) :
     · exact (crownFin n hn).programOrder_happensBeforeLe
         (by rw [crownStep_actor_phase1, crownStep_actor_phase2])
         (by simp only [crownPhase1, crownPhase2, Fin.le_def]; omega)
-    · let m := p.val * n + q.val
-      have hm_lt : m < n * n := by
-        calc p.val * n + q.val
-          _ < p.val * n + n := Nat.add_lt_add_left q.isLt _
-          _ = (p.val + 1) * n := (Nat.succ_mul p.val n).symm
-          _ ≤ n * n := Nat.mul_le_mul_right n p.isLt
-      have hp_fin : (⟨m / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr hm_lt⟩ : Fin n) = p :=
-        Fin.ext (by simp [m, Nat.add_comm (p.val * n),
-          Nat.add_mul_div_right _ _ (Nat.zero_lt_of_lt hn), Nat.div_eq_of_lt q.isLt])
-      have hq_fin : (⟨m % n, Nat.mod_lt m (by omega)⟩ : Fin n) = q :=
-        Fin.ext (by simp [m, Nat.add_comm (p.val * n), Nat.mod_eq_of_lt q.isLt])
-      have hcond_m :
-          let p' : Fin n := ⟨m / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr hm_lt⟩
-          let q' : Fin n := ⟨m % n, Nat.mod_lt m (by omega)⟩
-          q' ≠ p' ∧ q' ≠ crownShift hn p' := by
-        simpa only [hp_fin, hq_fin] using ⟨hqp, hq_ne⟩
-      have hlen_eq : (crownFin n hn).steps.length = 2 * n + 2 * (n * n) := by
-        simp only [crownFin, List.length_ofFn]
-      let eSend : (crownFin n hn).Event := ⟨⟨n + m, by rw [hlen_eq]; omega⟩⟩
-      let eRecv : (crownFin n hn).Event := ⟨⟨n + n * n + m, by rw [hlen_eq]; omega⟩⟩
+    · let m : Fin (n * n) := Fin.mkDivMod p q
+      have hm_lt : m.val < n * n := m.isLt
+      have hcond_m : m.modNat ≠ m.divNat ∧ m.modNat ≠ crownShift hn m.divNat := by
+        simpa only [m, Fin.divNat_mkDivMod, Fin.modNat_mkDivMod] using ⟨hqp, hq_ne⟩
+      let eSend : (crownFin n hn).Event := ⟨⟨n + m.val, by rw [crownFin_steps_length]; omega⟩⟩
+      let eRecv : (crownFin n hn).Event :=
+        ⟨⟨n + n * n + m.val, by rw [crownFin_steps_length]; omega⟩⟩
       have hsend_step : eSend.step = .send p q := by
         rw [crownEvent_step_eq]
-        simpa only [eSend, hp_fin, hq_fin] using crownStep_send_at hn hm_lt hcond_m
+        simpa only [eSend, m, Fin.divNat_mkDivMod, Fin.modNat_mkDivMod] using
+          crownStep_send_at hn m hcond_m
       have hrecv_step : eRecv.step = .recv q eSend.idx.val := by
         rw [crownEvent_step_eq]
         dsimp only [eRecv, eSend, crownStep]
         rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega)]
-        simp only [Nat.add_sub_cancel_left, hp_fin, hq_fin,
+        simp only [Nat.add_sub_cancel_left, Fin.eta, m, Fin.divNat_mkDivMod, Fin.modNat_mkDivMod,
           eq_true (⟨hqp, hq_ne⟩ : q ≠ p ∧ q ≠ crownShift hn p), ↓reduceIte]
       have h1 : (crownFin n hn).HappensBefore (crownPhase1 hn p) eSend :=
         (crownFin n hn).programOrder_happensBefore

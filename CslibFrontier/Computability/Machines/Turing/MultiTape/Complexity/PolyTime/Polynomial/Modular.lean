@@ -19,23 +19,32 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
-# Modular Horner evaluation on binary and unary inputs
+# Modular polynomial arithmetic on binary and unary inputs
 
-Reducing each intermediate value modulo the input modulus bounds the accumulator throughout the
-fold. The binary machine certificate also handles unary input and output by changing encodings
-and using the unary modulus as a bound for the returned value.
+Reducing each intermediate value modulo the input modulus bounds the accumulator throughout each
+fold. The binary machine certificate for Horner evaluation also handles unary input and output by
+changing encodings and using the unary modulus as a bound for the returned value.
 
 ## Main definitions
 
 * `Polynomial.evalCoeffListMod` evaluates a list of natural coefficients modulo a given modulus.
+* `Polynomial.ofNatCoeffList` interprets a list of natural coefficients as a polynomial over
+  `ZMod q`.
+* `Polynomial.scaleCoeffListMod` and `Polynomial.addCoeffListMod` perform modular scalar
+  multiplication and componentwise addition on natural coefficient lists.
 
 ## Main results
 
 * `Polynomial.natCast_evalCoeffListMod` interprets the returned residue as a polynomial value.
-* `Turing.MultiTapeTM.ComputableInPolyTime.evalCoeffListMod` and
-  `Turing.MultiTapeTM.ComputableInPolyTime.evalCoeffListMod_unary` give the machine certificates.
+* `Polynomial.ofNatCoeffList_scaleCoeffListMod` and `Polynomial.ofNatCoeffList_addCoeffListMod`
+  bridge modular list scaling and addition to `Polynomial (ZMod q)`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.evalCoeffListMod`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.evalCoeffListMod_unary`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.scaleCoeffListMod`, and
+  `Turing.MultiTapeTM.ComputableInPolyTime.addCoeffListMod` give the machine certificates.
 -/
 
 public section
@@ -116,20 +125,15 @@ theorem addCoeffListMod_lt (q : ℕ) (xs ys : List ℕ) {a : ℕ} (ha : a ∈ ad
   obtain ⟨i, _, rfl⟩ := ha
   exact Nat.mod_lt _ (lt_of_lt_of_le Nat.zero_lt_one (le_max_right q 1))
 
-private theorem map_natCast_getD (q : ℕ) (xs : List ℕ) (i : ℕ) :
-    (xs.map (Nat.cast : ℕ → ZMod q)).getD i 0 = (xs.getD i 0 : ZMod q) := by
-  induction xs generalizing i with
-  | nil => cases i <;> simp
-  | cons a as ih =>
-    cases i with
-    | zero => simp
-    | succ i => simp only [List.map_cons, List.getD_cons_succ, ih]
-
 theorem ofNatCoeffList_addCoeffListMod (q : ℕ) [NeZero q] (xs ys : List ℕ) :
     ofNatCoeffList q (addCoeffListMod q xs ys) = ofNatCoeffList q xs + ofNatCoeffList q ys := by
   have hmax : max q 1 = q := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne q))
+  have hgetD (l : List ℕ) (i : ℕ) :
+      (l.map (Nat.cast : ℕ → ZMod q)).getD i 0 = (l.getD i 0 : ZMod q) := by
+    simpa only [Nat.cast_zero] using
+      List.getD_map (l := l) (n := i) (d := 0) (Nat.cast : ℕ → ZMod q)
   ext i
-  simp only [ofNatCoeffList, addCoeffListMod, hmax, coeff_add, coeff_ofCoeffList, map_natCast_getD]
+  simp only [ofNatCoeffList, addCoeffListMod, hmax, coeff_add, coeff_ofCoeffList, hgetD]
   rw [List.getD_eq_getElem?_getD]
   by_cases hi : i < max xs.length ys.length
   · rw [List.getElem?_eq_getElem (by simp [hi])]

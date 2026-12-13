@@ -120,7 +120,7 @@ private theorem mFourier_dualIndex (n : ι → ℤ) (x : E) :
     UnitAddTorus.mFourier n (fun i ↦ ((b.ofZLatticeBasis ℝ).equivFun x i : UnitAddCircle)) =
       (Real.fourierChar ⟪x, (dualIndex L b n : E)⟫ : ℂ) := by
   rw [inner_dualIndex, Real.fourierChar_apply]
-  simp only [UnitAddTorus.mFourier, ContinuousMap.coe_mk, fourier_coe_apply,
+  simp only [UnitAddTorus.mFourier, ContinuousMap.coe_mk, AddCircle.fourier_coe_apply,
     Complex.ofReal_mul, Complex.ofReal_sum, Complex.ofReal_intCast,
     Finset.mul_sum, Finset.sum_mul, Complex.exp_sum]
   exact Finset.prod_congr rfl fun _ _ ↦ congrArg Complex.exp (by push_cast; ring)
@@ -257,6 +257,6 @@ theorem tsum_eq_tsum_fourier_lattice (f : 𝓢(E, ℂ)) (L : Submodule ℤ E)
   simpa only [ContinuousMap.comp_apply, ContinuousMap.coe_addRight, zero_add,
     SchwartzMap.toContinuousMap, BoundedContinuousFunction.coe_toContinuousMap,
     SchwartzMap.toBoundedContinuousFunction_apply, SchwartzMap.fourier_coe] using
-    ContinuousMap.summable_apply hs (0 : E)
+    summable_apply hs (0 : E)
 
 end SchwartzMap

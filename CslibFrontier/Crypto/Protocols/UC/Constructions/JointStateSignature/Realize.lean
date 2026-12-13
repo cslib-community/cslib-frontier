@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Joint-state signatures emulate multi-session signatures computationally
@@ -135,21 +133,9 @@ theorem isPPT_compSim_jucSigSim (m : ℕ) [NeZero m] {Q R : Type} {control : Wor
     (compSim (jucSigSim m) A).IsPPT (jucIdealNetPort m) control := by
   obtain ⟨⟨a, hsteady⟩, c, k, hsends⟩ := hA
   obtain ⟨K, hK, hstep⟩ := jucSigSim_activation_le m
-  have hsec : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam)
-      (encProd (encPPTParam 2) encBits) encUnary := by
-    fun_prop
-  have hlen : ComputableInPolyTime
-      (fun x : PPTParam 2 × List Bool =>
-        (control.query (control.queryDecoder.decode x.2)).length)
-      (encProd (encPPTParam 2) encBits) encUnary :=
-    (ComputableInPolyTime.length_bits).comp
-      (control.queryDecoder.computableInPolyTime.encoding_comp.comp
-        (ComputableInPolyTime.snd (encPPTParam 2) encBits))
-  have clock : ComputableInPolyTime (fun l : ℕ => c * (l + 1) ^ k) encUnary encUnary := by
-    fun_prop
   exact a.isPPT_comp_of_steady (jucSigSimCertificate m) hsteady
     (fun p w => c * (p.secParam + (control.query (control.queryDecoder.decode w)).length + 1) ^ k)
-    (clock.comp (hsec.unary_add' hlen))
+    (by realize_ppt)
     (fun p req s => hsends p.secParam p.corrupted (control.queryDecoder.decode req.2) s)
     K hK hstep
 

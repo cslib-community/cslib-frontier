@@ -60,9 +60,9 @@ variable {State Input Output : Type*}
 /-- Sample a state, run the solver on its observation, and score its answer.
 The classical success test is semantic and is not part of the solver's computation. -/
 @[expose] noncomputable def experiment (P : DistributionalSearchProblem State Input Output)
-    (solver : Input → PMF Output) : PMF Bool := by
-  classical
-  exact P.distribution.bind fun state =>
+    (solver : Input → PMF Output) : PMF Bool :=
+  open scoped Classical in
+  P.distribution.bind fun state =>
     (solver (P.observe state)).map fun output => decide (P.accepts state output)
 
 /-- Ordinary distributional relation search, with the full input revealed to the solver.

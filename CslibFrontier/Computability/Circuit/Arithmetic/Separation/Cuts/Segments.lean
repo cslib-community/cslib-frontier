@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Blo
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Foundations.Data.List.Append
-import CslibFrontier.Foundations.Data.List.SelfDelimiting
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Option

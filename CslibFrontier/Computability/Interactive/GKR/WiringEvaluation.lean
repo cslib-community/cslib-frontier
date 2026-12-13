@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -209,12 +210,8 @@ theorem computableInO_evalWiringByEnumeration (hu : LayeredCircuit.IsLogSpaceUni
       split <;> first | exact Nat.mod_lt _ (by omega) | omega)
     bound bound (fun q i hi => (hstep (q, i)).1.trans (hmono (hlen q i hi)))
     (fun q i hi => (hstep (q, i)).2.trans (hmono (hlen q i hi)))
-  have hcountLen := hcount.polyBounded_length
-  have hsize : PolyBounded (fun q => (encQ q).length) (fun q =>
-      2 * (encQ q).length + 1 + (encNat (count q)).length) :=
-    ((((PolyBounded.const 2).mul PolyBounded.self).add (.const 1)).add hcountLen)
-  have hb := (PolyBounded.of_polynomiallyBounded id hp).comp hsize
-  obtain ⟨b, e, hbe⟩ := hb.exists_le
+  obtain ⟨b, e, hbe⟩ :=
+    (show PolyBounded (fun q => (encQ q).length) bound by growth_poly).exists_le
   refine ⟨fun n => a * (n + 1) ^ d + b * (n + 1) ^ e, by fun_prop,
     heval.mono_le (fun q => Nat.mul_le_mul_left _ (Nat.add_le_add_left (hbe q) _))
       (fun q => Nat.add_le_add_left (hbe q) _)⟩

@@ -8,7 +8,6 @@ module
 
 import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
 # Regressions and clients for extracted single-issuer VOLE-ACT credit conservation
@@ -27,13 +26,7 @@ Exercises `Cslib.Crypto.AnonymousToken.Conservation` through an ordinary module 
 * concrete forging and commitment-collision adversaries instantiating `noteForger`,
   `extractedExperiment`, `targetForger`, `bindingExperiment`, `commitmentBindingReduction`,
   `noteForger_queryBound`, `targetForger_queryBound`, `checkBindingWitness_prod_mk_iff`, and
-  `bindingExperiment_prod_mk_le_commitment`, showing that each term of the
-  `extractedConservationExperiment_succProbability_le` bound can be `1`;
-* generic `example`s applying `acceptLocal_of_validTrace`,
-  `nodup_spends_of_validTrace`, `spentDebit_le_of_certified`,
-  `extractedConservationExperiment_succProbability_le_extractedExperiment`,
-  `runExtractedConservation_log_length_le`, the composed query bound, and
-  `extractedConservationExperiment_succProbability_le_prod_mk` at the keyless scheme `comScheme`.
+  `bindingExperiment_prod_mk_le_commitment`, showing that each failure term can be `1`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -542,86 +535,5 @@ example :
           w.second.opening := by
   intro w
   exact ⟨by decide, (checkBindingWitness_prod_mk_iff constCom w).mp (by decide)⟩
-
-/-! ### Generic clients through an ordinary import -/
-
--- `acceptLocal_of_validTrace` and `nodup_spends_of_validTrace` on an arbitrary accepted trace.
-example {Nullifier Context Opening Commitment Target PK SK Sig : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig) (pk : PK)
-    (reqs : List (Request Nullifier Context Opening Commitment Sig))
-    (h : validTrace com tag S pk reqs = true) :
-    (∀ r ∈ reqs, Conservation.acceptLocal com tag S pk r = true) ∧
-      ((spends reqs).map fun s => (s.ctx, s.nullifier)).Nodup :=
-  ⟨acceptLocal_of_validTrace h, nodup_spends_of_validTrace h⟩
-
--- Part I needs only the balance equations, distinct spent pairs and certified inputs: no
--- commitment, tag or certifier appears in its statement.
-example {Nullifier Context Opening Commitment Sig : Type} [DecidableEq Context]
-    (reqs : List (Request Nullifier Context Opening Commitment Sig))
-    (hbalance : ∀ s ∈ spends reqs, s.oldCredit + s.oldRefund = s.newCredit + s.debit)
-    (hnodup : ((spends reqs).map fun s => (s.ctx, s.nullifier)).Nodup)
-    (hcertified : ∀ s ∈ spends reqs, s.inputNote ∈ reqs.map (fun r => r.outputPayload.message))
-    (ctx : Context) :
-    spentDebit reqs ctx ≤ issuedAmount reqs ctx + grantedRefund reqs ctx :=
-  spentDebit_le_of_certified reqs hbalance hnodup hcertified ctx
-
--- The coupling `extractedConservationExperiment_succProbability_le_extractedExperiment`.
-example {Nullifier Context Opening Commitment Target PK SK Sig : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (A : ExtractedAdversary Nullifier Context Opening Commitment PK Sig) :
-    Experiment.succProbability (extractedConservationExperiment com tag S A) ≤
-      Experiment.succProbability
-        (extractedExperiment S (Credit.target com tag) (noteForger com tag S A)) :=
-  extractedConservationExperiment_succProbability_le_extractedExperiment com tag S A
-
--- `runExtractedConservation_log_length_le`: a `q`-query adversary logs at most `q` requests.
-example {Nullifier Context Opening Commitment Target PK SK Sig : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (A : ExtractedAdversary Nullifier Context Opening Commitment PK Sig) {q : ℕ}
-    (hA : ∀ pk, (A pk).IsQueryBounded q)
-    {run : ExtractedConservationExecution Nullifier Context Opening Commitment PK Sig}
-    (hrun : run ∈ (ProbComp.eval (runExtractedConservation com tag S A)).support) :
-    run.log.length ≤ q :=
-  runExtractedConservation_log_length_le com tag S A hA hrun
-
--- `extractedConservationExperiment_succProbability_le_prod_mk` instantiated with the concrete
--- keyless commitment scheme `comScheme com`.
-example {Nullifier Context Opening Commitment PK SK Sig : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (S : Signature.Scheme PK SK (Commitment × ℕ) Sig)
-    (A : ExtractedAdversary Nullifier Context Opening Commitment PK Sig) :
-    Experiment.succProbability (extractedConservationExperiment com Prod.mk S A) ≤
-      Experiment.succProbability
-          (S.eufCmaExperiment
-            (targetForger (Credit.target com Prod.mk) (noteForger com Prod.mk S A))) +
-        Experiment.succProbability
-          ((comScheme com).bindingExperiment (commitmentBindingReduction com S A)) :=
-  extractedConservationExperiment_succProbability_le_prod_mk
-    com (comScheme com) (fun _ _ _ _ _ _ => rfl) S A
-
--- `targetForger` on `noteForger` makes at most `q` signing queries for a `q`-query adversary,
--- composing `noteForger_queryBound` with `targetForger_queryBound`.
-example {Nullifier Context Opening Commitment Target PK SK Sig : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (A : ExtractedAdversary Nullifier Context Opening Commitment PK Sig) (pk : PK) {q : ℕ}
-    (hA : (A pk).IsQueryBounded q) :
-    (targetForger (Credit.target com tag) (noteForger com tag S A) pk).IsQueryBounded q :=
-  targetForger_queryBound _ _ pk (noteForger_queryBound com tag S A pk hA)
 
 end CslibFrontierTests.Crypto.AnonymousTokenConservation

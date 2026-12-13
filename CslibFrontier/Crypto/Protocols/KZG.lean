@@ -116,6 +116,15 @@ theorem kzgCommit_smul (srs : KZGSRS P desc d) (c : ZMod (P.G₀.order desc))
     kzgCommit srs (c • f) = c • kzgCommit srs f := by
   simp only [kzgCommit, smul_eq_C_mul, coeff_C_mul, ← smul_smul, Finset.smul_sum]
 
+theorem kzgCommit_sum_smul {ι : Type*} (s : Finset ι) (srs : KZGSRS P desc d)
+    (r : ι → ZMod (P.G₀.order desc)) (p : ι → Polynomial (ZMod (P.G₀.order desc))) :
+    kzgCommit srs (∑ i ∈ s, r i • p i) = ∑ i ∈ s, r i • kzgCommit srs (p i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [kzgCommit_zero]
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, kzgCommit_add, kzgCommit_smul, ih, Finset.sum_insert ha]
+
 theorem kzgCommit_C (srs : KZGSRS P desc d) (c : ZMod (P.G₀.order desc)) :
     kzgCommit srs (C c) = c • srs.g0Pow 0 := by
   simp only [kzgCommit]
@@ -275,6 +284,18 @@ theorem kzgOpenSingle_smul_proof (srs : KZGSRS P desc d) (c : ZMod (P.G₀.order
     (f : Polynomial (ZMod (P.G₀.order desc))) (z : ZMod (P.G₀.order desc)) :
     (kzgOpenSingle srs (c • f) z).proof = c • (kzgOpenSingle srs f z).proof := by
   simp only [kzgOpenSingle, kzgQuotient_smul, kzgCommit_smul]
+
+theorem kzgOpenSingle_sum_smul_proof {ι : Type*} (s : Finset ι) (srs : KZGSRS P desc d)
+    (r : ι → ZMod (P.G₀.order desc)) (p : ι → Polynomial (ZMod (P.G₀.order desc)))
+    (z : ZMod (P.G₀.order desc)) :
+    (kzgOpenSingle srs (∑ i ∈ s, r i • p i) z).proof =
+      ∑ i ∈ s, r i • (kzgOpenSingle srs (p i) z).proof := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [kzgOpenSingle, kzgQuotient, kzgCommit_zero]
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, kzgOpenSingle_add_proof, kzgOpenSingle_smul_proof, ih,
+      Finset.sum_insert ha]
 
 /-- Single-point KZG pairing verification:
 `e(C - y • g₀, g₁) = e(π, [τ]₁ - z • g₁)`. -/

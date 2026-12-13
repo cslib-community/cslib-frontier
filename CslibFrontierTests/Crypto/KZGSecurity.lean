@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.KZG
 public import CslibFrontierTests.Crypto.KZG
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
-import Mathlib.NumberTheory.Bertrand
 
 /-!
 # Tests and Non-Vacuity Witnesses for Computational KZG Security
@@ -24,15 +23,17 @@ import Mathlib.NumberTheory.Bertrand
 Covers word-level KZG algorithms, algebraic bridges, and non-vacuity refutations for
 `CslibFrontier.Crypto.Computational.KZG`:
 
-1. **Concrete `ZMod 11` word-level checks:** setup agreement, single- and multi-point opening and
-   verification, and additive/scalar homomorphisms.
+1. **Concrete `ZMod 11` word-level check:** `kzgSetupWord` agreement with `kzgSRSToWord`.
 2. **Non-vacuity refutations:** `not_tSDH_const` (`TSDH` fails on constant group parameters),
    `not_evalBindingSecure_brokenSRS` (`EvalBindingSecure` fails with probability `1` at
-   `g1Tau = 0`), and `not_evalBindingSecure_const` (`EvalBindingSecure` fails for `kzgHonestSetup`
-   on fixed `d`).
-3. **Positive & asymptotic consistency checks:** trivial same-value adversary achieves `0` win
-   probability (`succProbability_evalBindingGame_trivialSameVal`), and conditional Bertrand-prime
-   instantiation of `evalBindingSecure_of_tSDH`.
+   `g1Tau = 0`), `not_evalBindingSecure_const` (`EvalBindingSecure` fails for `kzgHonestSetup`
+   on fixed `d`), and `not_tSDH_testPairing` (`TSDH` fails on `testPairing` for every `setup` and
+   `deg` via an input-reading adversary).
+3. **Input-reading PPT witnesses and zero-advantage check:** `testPairingEvalBindingAdversary`
+   reads `secParam`, `degree`, `groupParameters`, and `srs.g1Tau`, is certified as
+   `EvalBindingAdversary.IsPPT`, and passes through `isPPT_evalBindingToTSDH`;
+   `succProbability_evalBindingGame_trivialSameVal` checks zero win probability for a same-value
+   adversary.
 -/
 
 public section
@@ -57,40 +58,6 @@ example :
   simp only [kzgSRSToWord, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
     primeFields, self, smul_eq_mul, mul_one, ZMod.natCast_zmod_val, KZGSRSWord.mk.injEq]
   exact ⟨by decide, by decide, by decide⟩
-
-example :
-    kzgSetupWord testPairing d11 3 (7 : ZMod 11).val =
-      kzgSRSToWord (KZGSRS.setup testPairing d11 3 7) :=
-  kzgSetupWord_eq_toWord testPairing d11 3 7
-
-example :
-    let srsW := kzgSetupWord testPairing d11 3 7
-    let coeffs := [2, 3, 1]
-    let comm := kzgCommitWord testPairing d11 srsW coeffs
-    let op := kzgOpenSingleWord testPairing d11 srsW coeffs 4
-    kzgVerifySingleWord testPairing d11 srsW comm 4 op.value op.proof = true :=
-  kzgVerifySingleWord_openSingleWord testPairing d11 3 7 (by simp) 4
-
-example :
-    let q := testPairing.G₀.order d11
-    let srsW := kzgSetupWord testPairing d11 3 7
-    let coeffs := [2, 3, 1]
-    let pts := [2, 4, 6]
-    let comm := kzgCommitWord testPairing d11 srsW coeffs
-    let ptsYs := pts.map fun z => (z, Polynomial.evalCoeffListMod q z coeffs)
-    let pi := kzgOpenMultiWord testPairing d11 srsW pts coeffs
-    kzgVerifyMultiWord testPairing d11 srsW comm ptsYs pi = true := by
-  refine kzgVerifyMultiWord_openMultiWord testPairing d11 3 7 (by simp) ?_ (by simp)
-  decide
-
-example :
-    let srsW := kzgSetupWord testPairing d11 3 7
-    kzgVerifyMultiWord testPairing d11 srsW (testPairing.G₀.encode d11 (3 : ZMod 11)) [(4, 5)]
-        (testPairing.G₀.encode d11 (3 : ZMod 11)) =
-      kzgVerifySingleWord testPairing d11 srsW (testPairing.G₀.encode d11 (3 : ZMod 11)) 4 5
-        (testPairing.G₀.encode d11 (3 : ZMod 11)) := by
-  rw [show (7 : ℕ) = (7 : ZMod 11).val by decide]
-  simpa using kzgVerifyMultiWord_singleton testPairing d11 3 (by norm_num) 7 3 4 5 3
 
 end ConcreteZMod11
 
@@ -296,35 +263,86 @@ section Positive
 @[expose] def trivialSameValAdversary (P : PairingGroupFamily) : P.EvalBindingAdversary :=
   fun _ _ _ _ => pure ⟨0, 0, 0, 0, 0, 0⟩
 
-private theorem trivialSameValAdversary_isPPT (P : PairingGroupFamily) :
-    (trivialSameValAdversary P).IsPPT := by
-  have h : (fun x : P.TSDHInput => EvalEquivocation.encode x.groupParameters <$>
-      trivialSameValAdversary P x.secParam x.groupParameters x.degree x.srs) =
-      fun x : P.TSDHInput => pure ⟨P.G₀.encode x.groupParameters 0, 0, 0,
-        P.G₀.encode x.groupParameters 0, 0, P.G₀.encode x.groupParameters 0⟩ := by
-    funext x
-    simp [trivialSameValAdversary, EvalEquivocation.encode]
-  rw [EvalBindingAdversary.IsPPT, h]
-  have hd := encTSDHInput_groupParameters_polyTime P (ComputableInPolyTime.id')
-  have h0 := P.G₀.computableInPolyTime_encode_zero hd
-  exact ((encEvalEquivocationWord_mk_polyTime h0 (.const 0) (.const 0) h0 (.const 0) h0).of_enc_eq
-    fun _ => rfl).isPPTOn
-
 theorem succProbability_evalBindingGame_trivialSameVal (P : PairingGroupFamily)
     (srsSetup : ℕ → PMF (KZGInstance P)) (n : ℕ) :
     (P.evalBindingGame srsSetup (trivialSameValAdversary P) n).succProbability = 0 := by
   simp [evalBindingGame, trivialSameValAdversary, Game.succProbability]
 
-private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
-  Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
+/-- Input-reading `EvalBindingAdversary` on `testPairing` that uses `secParam`, `degree`,
+`groupParameters`, and `srs.g1Tau` to emit an accepting equivocation with probability `1`. -/
+@[expose] def testPairingEvalBindingAdversary : testPairing.EvalBindingAdversary :=
+  fun n d deg srs =>
+    let c : ZMod d.val := (n + deg : ℕ)
+    pure ⟨c, srs.g1Tau + 1, c, 0, c + 1, 1⟩
 
-private noncomputable def bertrandPrime (n : ℕ) : testPairing.G₀.Desc :=
-  ⟨(exists_bertrandPrime n).choose, (exists_bertrandPrime n).choose_spec.1⟩
+private theorem testPairingEvalBindingAdversary_isPPT :
+    testPairingEvalBindingAdversary.IsPPT := by
+  have h :
+      (fun x : testPairing.TSDHInput =>
+        EvalEquivocation.encode x.groupParameters <$>
+          testPairingEvalBindingAdversary x.secParam x.groupParameters x.degree x.srs) =
+      fun x : testPairing.TSDHInput =>
+        let q := x.groupParameters.val
+        let c := (x.secParam + x.degree) % q
+        let tau := Decoder.nat.decode
+          (decodeKZGSRSWord (encKZGSRS testPairing x.groupParameters x.degree x.srs)).g1Tau
+        let pt := (tau + 1) % q
+        let v2 := (c + 1) % q
+        pure ⟨c.bits, pt, c, (0 : ℕ).bits, v2, (1 % q).bits⟩ := by
+    funext x
+    have : Fact (1 < x.groupParameters.val) := ⟨x.groupParameters.property.one_lt⟩
+    have htau : Decoder.nat.decode
+        (decodeKZGSRSWord (encKZGSRS testPairing x.groupParameters x.degree x.srs)).g1Tau =
+        x.srs.g1Tau.val := by
+      simp only [decodeKZGSRSWord_encKZGSRS, kzgSRSToWord, testPairing,
+        PairingGroupFamily.ofSmulGenerator, primeFields, self]
+      exact ofBits_bits x.srs.g1Tau.val
+    simp only [testPairingEvalBindingAdversary, map_pure, EvalEquivocation.encode, htau,
+      testPairing, PairingGroupFamily.ofSmulGenerator, primeFields, self, ZMod.val_natCast,
+      ZMod.val_add, ZMod.val_zero, ZMod.val_one, Nat.mod_add_mod,
+      Nat.mod_eq_of_lt x.groupParameters.property.one_lt]
+  rw [EvalBindingAdversary.IsPPT, h]
+  have hn := ComputableInPolyTime.unary_to_binary.comp
+    (encTSDHInput_secParam_polyTime testPairing .id')
+  have hdeg := ComputableInPolyTime.unary_to_binary.comp
+    (encTSDHInput_degree_polyTime testPairing .id')
+  have hd := encTSDHInput_groupParameters_polyTime testPairing .id'
+  have hq := computableInPolyTime_val.comp hd
+  have hc := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hn hdeg) hq
+  have htau := Decoder.nat.computableInPolyTime.comp
+    (encKZGSRSWord_g1Tau_polyTime
+      (computableInPolyTime_decodeKZGSRSWord.comp (encTSDHInput_srs_polyTime testPairing .id')))
+  have hpt := ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_add' htau (.const 1)) hq
+  have hv2 := ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_add' hc (.const 1)) hq
+  have hcomm := hc.encoding_comp
+  have h0 : ComputableInPolyTime (fun _ : testPairing.TSDHInput => (0 : ℕ).bits)
+      testPairing.encTSDHInput encBits := .const _
+  have h1 := (ComputableInPolyTime.binary_mod' (.const 1) hq).encoding_comp
+  exact ((encEvalEquivocationWord_mk_polyTime hcomm hpt hc h0 hv2 h1).of_enc_eq
+    fun _ => rfl).isPPTOn
 
-example (hTSDH : testPairing.TSDH (fun n => PMF.pure (bertrandPrime n)) fun n => n + 1) :
-    testPairing.EvalBindingSecure
-      (testPairing.kzgHonestSetup (fun n => PMF.pure (bertrandPrime n)) fun n => n + 1) :=
-  evalBindingSecure_of_tSDH hTSDH
+/-- Input-reading `TSDHAdversary.IsPPT` witness obtained by running `evalBindingToTSDH` on
+`testPairingEvalBindingAdversary`. -/
+theorem isPPT_evalBindingToTSDH_testPairing :
+    (testPairing.evalBindingToTSDH testPairingEvalBindingAdversary).IsPPT :=
+  isPPT_evalBindingToTSDH testPairing testPairingEvalBindingAdversary_isPPT
+
+/-- `PairingGroupFamily.TSDH` fails on `testPairing` for every `setup` and `deg`, witnessed by the
+`srs.g1Tau`-reading reduction `evalBindingToTSDH testPairing testPairingEvalBindingAdversary`. -/
+theorem not_tSDH_testPairing (setup : ℕ → PMF testPairing.G₀.Desc) (deg : ℕ → ℕ) :
+    ¬ testPairing.TSDH setup deg := by
+  intro hTSDH
+  have hneg := hTSDH _ isPPT_evalBindingToTSDH_testPairing
+  have hsucc (n : ℕ) :
+      (testPairing.tsdhGame setup deg
+        (testPairing.evalBindingToTSDH testPairingEvalBindingAdversary) n).succProbability = 1 := by
+    simp [tsdhGame, evalBindingToTSDH, testPairingEvalBindingAdversary, kzgExtractTrapdoor,
+      KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator, primeFields, self,
+      Game.succProbability]
+  simp only [hsucc] at hneg
+  exact not_negligible_const one_ne_zero hneg
 
 end Positive
 

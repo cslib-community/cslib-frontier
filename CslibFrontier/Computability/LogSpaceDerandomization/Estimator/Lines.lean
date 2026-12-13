@@ -135,6 +135,62 @@ theorem tailMatrix_mem (x y : ZMod P) :
       · exact ⟨le_rfl, hn.trans hrate⟩
   all_goals exact hown (by rw [hk]; simp)
 
+omit hg in
+open Classical in
+/-- Common range and support bounds for the four shaped line constructors. -/
+private theorem line_mem_of_shaped
+    {R : RowTask P HP → Environment P 3 → ZMod P → ZMod P → ℝ} (hR : ∀ τ, Shape τ (R τ))
+    {w : ℕ → Fin (HP.m + 1) → Fin (HP.m + 1) → Environment P 3 → ZMod P → ℝ}
+    (hw : ∀ k i j σ x, w k i j σ x ∈ Set.Icc 0 1)
+    (T : LineIx (Fin (HP.m + 1)) → Environment P 3 → ZMod P → ZMod P → ℝ)
+    (K : LineIx (Fin (HP.m + 1)) → ℕ)
+    (ix : LineIx (Fin (HP.m + 1))) (σ : Environment P 3) (x y : ZMod P)
+    (hdirect : ∀ k, K (.direct k) = k ∧ T (.direct k) = R (τ.direct k))
+    (hproduct_none : ∀ k, τ.leftKind = none → K (.product k) = k ∧ T (.product k) = fun _ _ _ => 0)
+    (hproduct_some : ∀ k κ, τ.leftKind = some κ → K (.product k) = k ∧
+      T (.product k) = productTable τ.stage (τ.leftFrame.Y (copyBase P HP) τ.stage)
+        (R (τ.left κ)) (R (τ.right k)))
+    (hcopy : ∀ k i j, K (.copy k i j) = k ∧
+      T (.copy k i j) = copyTable HP i j (w k i j) (R (τ.copy k i j)))
+    (hneg : K .neg = τ.stage ∧ T .neg = R τ.negative)
+    (hexact : ∀ k, T (.exact k) σ x y ∈ Set.Icc 0 (lineCap HP) ∧
+      (¬τ.frame.Y (copyBase P HP) (max τ.frame.a (K (.exact k))) σ y → T (.exact k) σ x y = 0))
+    (htail : T .tail σ x y ∈ Set.Icc 0 (lineCap HP) ∧
+      (¬τ.frame.Y (copyBase P HP) (max τ.frame.a (K .tail)) σ y → T .tail σ x y = 0)) :
+    T ix σ x y ∈ Set.Icc 0 (lineCap HP) ∧
+      (¬τ.frame.Y (copyBase P HP) (max τ.frame.a (K ix)) σ y → T ix σ x y = 0) := by
+  have hmem (τ' : RowTask P HP) (σ x y) : R τ' σ x y ∈ Set.Icc 0 (lineCap HP) :=
+    ⟨((hR τ').mem σ x y).1, ((hR τ').mem σ x y).2.trans tableCap_le_lineCap⟩
+  cases ix with
+  | direct k =>
+    obtain ⟨hK, hT⟩ := hdirect k
+    rw [hK, hT]
+    exact ⟨hmem (τ.direct k) σ x y, fun hy => (hR (τ.direct k)).off σ x y rfl hy⟩
+  | product k =>
+    rcases hκ : τ.leftKind with _ | κ
+    · obtain ⟨hK, hT⟩ := hproduct_none k hκ
+      rw [hK, hT]
+      exact ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
+    · obtain ⟨hK, hT⟩ := hproduct_some k κ hκ
+      rw [hK, hT]
+      exact ⟨productTable_mem (fun σ x z => (hR (τ.left κ)).mem σ x z)
+          (fun σ z y => (hR (τ.right k)).mem σ z y)
+          (fun σ x => (hR (τ.left κ)).row σ x) σ x y,
+        fun hy => productTable_zero_off
+          (fun σ z y hy => (hR (τ.right k)).off σ z y rfl hy) σ x y hy⟩
+  | copy k i j =>
+    obtain ⟨hK, hT⟩ := hcopy k i j
+    rw [hK, hT]
+    exact ⟨copyTable_mem (HP := HP) (i := i) (j := j) (hw k i j) (hmem (τ.copy k i j)) σ x y,
+      fun hy => copyTable_zero_off
+        (fun σ x y hy => (hR (τ.copy k i j)).off σ x y rfl hy) σ x y hy⟩
+  | neg =>
+    obtain ⟨hK, hT⟩ := hneg
+    rw [hK, hT]
+    exact ⟨hmem τ.negative σ x y, fun hy => (hR τ.negative).off σ x y rfl hy⟩
+  | exact k => exact hexact k
+  | tail => exact htail
+
 open Classical in
 /-- **The true tables of the lines** are bounded and vanish off their masks. -/
 theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)))
@@ -142,30 +198,13 @@ theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)
     (lineOf B n E τ ix).truth σ x y ∈ Set.Icc 0 (lineCap HP) ∧
       (¬τ.frame.Y (copyBase P HP) (max τ.frame.a (lineOf B n E τ ix).k) σ y →
         (lineOf B n E τ ix).truth σ x y = 0) := by
-  have hshape (τ : RowTask P HP) : Shape τ (τ.truth B) := shape_truth B τ
-  have hmem (τ : RowTask P HP) (σ x y) : τ.truth B σ x y ∈ Set.Icc 0 (lineCap HP) :=
-    ⟨((hshape τ).mem σ x y).1, ((hshape τ).mem σ x y).2.trans tableCap_le_lineCap⟩
-  cases ix with
-  | direct k => exact ⟨hmem (τ.direct k) σ x y, fun hy => (hshape (τ.direct k)).off σ x y rfl hy⟩
-  | product k =>
-    simp only [lineOf]
-    rcases hκ : τ.leftKind with _ | κ
-    · exact ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
-    · refine ⟨productTable_mem (fun σ x z => (hshape (τ.left κ)).mem σ x z)
-        (fun σ z y => (hshape (τ.right k)).mem σ z y)
-        (fun σ x => (hshape (τ.left κ)).row σ x) σ x y, fun hy => ?_⟩
-      exact productTable_zero_off (fun σ z y hy => (hshape (τ.right k)).off σ z y rfl hy) σ x y hy
-  | copy k i j =>
-    refine ⟨?_, fun hy => copyTable_zero_off (i := i) (j := j)
-      (w := fun _ => detectorWeight HP.κ (B.detMax P (τ.stage - 1) HP.k) i)
-      (T := (τ.copy k i j).truth B) (fun σ x y hy =>
-        (hshape (τ.copy k i j)).off σ x y rfl hy) σ x y hy⟩
-    have h := copyTable_mem (HP := HP) (i := i) (j := j)
-      (w := fun _ => detectorWeight HP.κ (B.detMax P (τ.stage - 1) HP.k) i)
-      (fun σ x => detectorWeight_mem _ i x) (hmem (τ.copy k i j)) σ x y
-    exact h
-  | neg => exact ⟨hmem τ.negative σ x y, fun hy => (hshape τ.negative).off σ x y rfl hy⟩
-  | exact k =>
+  refine line_mem_of_shaped (τ := τ) (shape_truth B)
+    (w := fun _ i _ _ => detectorWeight HP.κ (B.detMax P (τ.stage - 1) HP.k) i)
+    (fun _ i _ _ x => detectorWeight_mem _ i x)
+    (fun ix => (lineOf B n E τ ix).truth) (fun ix => (lineOf B n E τ ix).k) ix σ x y
+    (fun _ => ⟨rfl, rfl⟩) (fun k hκ => by simp [lineOf, hκ])
+    (fun k κ hκ => by simp [lineOf, hκ]) (fun _ _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩ ?_ ?_
+  · intro k
     refine ⟨?_, fun hy => by
       change exactTable B τ k σ x y = 0
       exact ite_eq_right hy⟩
@@ -175,16 +214,14 @@ theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)
     · obtain ⟨h1, h2⟩ := binFn_mem HP k one_mem (B.stage P τ.stage x y / rate k)
       exact ⟨h1, h2.trans (max_le_tableCap.trans tableCap_le_lineCap)⟩
     · exact ⟨le_rfl, lineCap_nonneg⟩
-  | tail =>
-    have hcap : entryCap HP ≤ lineCap HP :=
+  · have hcap : entryCap HP ≤ lineCap HP :=
       (le_max_left _ _).trans (max_le_tableCap.trans tableCap_le_lineCap)
     have h := tailLine_mem τ.frame (copyBase P HP) n (T := tailMatrix B n τ) (C := entryCap HP)
       (by linarith [one_le_entryCap HP]) (tailMatrix_mem hg) σ x y
     refine ⟨⟨h.1, h.2.trans hcap⟩, fun hy => ?_⟩
     change (if _ then _ else _) = (0 : ℝ)
     rw [ite_eq_right]
-    rw [show max τ.frame.a (lineOf B n E τ .tail).k = n from max_eq_right hg.a_le] at hy
-    exact hy
+    rwa [show max τ.frame.a (lineOf B n E τ .tail).k = n from max_eq_right hg.a_le] at hy
 
 /-- **The estimates of the lines** are bounded and vanish off their masks. -/
 theorem line_est_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped)
@@ -192,43 +229,24 @@ theorem line_est_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped)
     (lineOf B n E τ ix).est m σ x y ∈ Set.Icc 0 (lineCap HP) ∧
       (¬τ.frame.Y (copyBase P HP) (max τ.frame.a (lineOf B n E τ ix).k) σ y →
         (lineOf B n E τ ix).est m σ x y = 0) := by
-  have hshape := hE.row
-  have hmem (τ : RowTask P HP) (σ x y) : (E m).row τ σ x y ∈ Set.Icc 0 (lineCap HP) :=
-    ⟨((hshape τ).mem σ x y).1, ((hshape τ).mem σ x y).2.trans tableCap_le_lineCap⟩
-  cases ix with
-  | direct k =>
-    exact ⟨hmem (τ.direct k) σ x y, fun hy => (hshape (τ.direct k)).off σ x y rfl hy⟩
-  | product k =>
-    simp only [lineOf]
-    rcases hκ : τ.leftKind with _ | κ
-    · exact ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
-    · refine ⟨productTable_mem (fun σ x z => (hshape (τ.left κ)).mem σ x z)
-        (fun σ z y => (hshape (τ.right k)).mem σ z y)
-        (fun σ x => (hshape (τ.left κ)).row σ x) σ x y, fun hy => ?_⟩
-      exact productTable_zero_off (fun σ z y hy => (hshape (τ.right k)).off σ z y rfl hy) σ x y hy
-  | copy k i j =>
-    let w (σ : Environment P 3) : ZMod P → ℝ := detectorWeight HP.κ (maxVec (fun i' =>
-      (E m).vec (sourceDetector (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ) i
-    refine ⟨?_, fun hy => copyTable_zero_off (i := i) (j := j) (w := w)
-      (T := (E m).row (τ.copy k i j)) (fun σ x y hy =>
-        (hshape (τ.copy k i j)).off σ x y rfl hy) σ x y hy⟩
-    have h := copyTable_mem (HP := HP) (i := i) (j := j) (w := w)
-      (fun σ x => detectorWeight_mem _ i x) (hmem (τ.copy k i j)) σ x y
-    exact h
-  | neg => exact ⟨hmem τ.negative σ x y, fun hy => (hshape τ.negative).off σ x y rfl hy⟩
-  | exact k =>
-    have ht := line_truth_mem hg E (.exact k) σ x y
-    by_cases h0 : m = 0
-    · have hest : (lineOf B n E τ (.exact k)).est m σ x y = 0 := by
-        simp only [lineOf, h0, ↓reduceIte, Pi.zero_apply]
-      rw [hest]
-      exact ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
-    · have hest : (lineOf B n E τ (.exact k)).est m σ x y =
-          (lineOf B n E τ (.exact k)).truth σ x y := by
-        simp only [lineOf, h0, ↓reduceIte]
-      rw [hest]
-      exact ht
-  | tail => exact ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
+  refine line_mem_of_shaped (τ := τ) hE.row
+    (w := fun k i j σ => detectorWeight HP.κ (maxVec (fun i' =>
+      (E m).vec (sourceDetector (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ) i)
+    (fun _ i _ _ x => detectorWeight_mem _ i x)
+    (fun ix => (lineOf B n E τ ix).est m) (fun ix => (lineOf B n E τ ix).k) ix σ x y
+    (fun _ => ⟨rfl, rfl⟩) (fun k hκ => by simp [lineOf, hκ])
+    (fun k κ hκ => by simp [lineOf, hκ]) (fun _ _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩
+    (fun k => ?_) ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
+  by_cases h0 : m = 0
+  · have hest : (lineOf B n E τ (.exact k)).est m σ x y = 0 := by
+      simp only [lineOf, h0, ↓reduceIte, Pi.zero_apply]
+    rw [hest]
+    exact ⟨⟨le_rfl, lineCap_nonneg⟩, fun _ => rfl⟩
+  · have hest : (lineOf B n E τ (.exact k)).est m σ x y =
+        (lineOf B n E τ (.exact k)).truth σ x y := by
+      simp only [lineOf, h0, ↓reduceIte]
+    rw [hest]
+    exact line_truth_mem hg E (.exact k) σ x y
 
 omit hg in
 /-- The lines are zero at budget zero. -/
@@ -287,13 +305,7 @@ theorem abs_account_le (hd : 2 * entryCap HP ≤ 16 ^ d) (E : ℕ → Estimates 
   have hsum := sum_account hg E hd x y
   by_cases hneg : LineIx.neg ∈ lineSet n d τ
   · -- a residual
-    obtain ⟨j, hj⟩ : ∃ j, τ.kind = .copyBin j := by
-      rcases hk : τ.kind with _ | j | i | i | i
-      · rcases hs : τ.stage with _ | l <;> simp [lineSet, hk, hs] at hneg
-      · exact ⟨j, rfl⟩
-      all_goals
-        simp only [lineSet, hk] at hneg
-        split_ifs at hneg <;> simp at hneg
+    obtain ⟨j, hj⟩ := exists_copyBin_of_neg_mem_lineSet hneg
     have hmat : τ.matrix B x y = B.resid P τ.stage x y := by simp only [RowTask.matrix, hj]
     have hdom := resid_dominates (B := B) hg.fits x y
     obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds hg.fits.size_le

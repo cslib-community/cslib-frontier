@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.Minimax.Value
 public import Mathlib.Data.Matrix.Block
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -162,12 +162,10 @@ theorem exists_isSymmetricGameSolution [Nonempty ι] {P : Matrix ι ι K} (hP : 
   have hv : IsMinimaxValue (fun i j => P i j) (-v) := by
     refine ⟨⟨q, fun j => ?_⟩, p, fun i => ?_⟩
     · have hsum : ∑ i, q.weights i * P i j = -∑ i, q.weights i * P j i := by
-        rw [← sum_neg_distrib]
-        exact sum_congr rfl fun i _ => by rw [hskew j i, mul_neg]
+        sum_ring [hskew j]
       linarith [hq j]
     · have hsum : ∑ j, p.weights j * P j i = -∑ j, p.weights j * P i j := by
-        rw [← sum_neg_distrib]
-        exact sum_congr rfl fun j _ => by rw [hskew i j, mul_neg]
+        sum_ring [hskew i]
       linarith [hp i]
   have hv0 : v = 0 := by
     have := hv.unique ⟨⟨p, hp⟩, q, hq⟩
@@ -386,10 +384,7 @@ private theorem feasibilityBlock_mulVec (A : Matrix m n K) (x : n → K) (u : K)
   rw [fromBlocks_mulVec, Sum.elim_comp_inl, Sum.elim_comp_inr, one_mulVec]
   ext (i | _)
   · simp [mulVec, dotProduct]
-  · have hAx : ∑ j, (∑ i, A i j) * x j = ∑ i, (A *ᵥ x) i := by
-      simp only [mulVec, dotProduct, sum_mul]
-      exact sum_comm
-    simp [mulVec, dotProduct, sum_neg_distrib, hAx]
+  · sum_ring [Sum.elim_inr, Pi.add_apply, of_apply, mulVec, dotProduct]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] [Fintype n] in
 /-- Left-multiplication of the block constraint matrix in `feasibilityGame` against `(y, v)`. -/

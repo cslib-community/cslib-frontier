@@ -195,6 +195,28 @@ theorem separatingBlock_prefix_incomparable {X : Type*} [BEq X] [LawfulBEq X]
     blockAt (Fin.castLE (min_le_left _ _) i)
   candidates.find? fun block => !used.contains block
 
+/-- A bounded search of distinct alphabet entries succeeds when there are fewer used entries
+than alphabet elements. Repetitions in the used list are allowed. -/
+theorem findFreshBlock_isSome_of_length_lt {α : Type*} [BEq α] [LawfulBEq α]
+    {size : ℕ} {blockAt : Fin size → α} (hinj : Function.Injective blockAt)
+    {used : List α} (hsize : used.length < size) :
+    (findFreshBlock blockAt used).isSome := by
+  classical
+  let candidate := blockAt ∘ Fin.castLE (min_le_left size (used.length + 1))
+  let candidates := (List.finRange (min size (used.length + 1))).map candidate
+  change (candidates.find? fun block => !used.contains block).isSome
+  rw [List.find?_isSome]
+  by_contra! hnone
+  have hsubset : candidates.toFinset ⊆ used.toFinset := by
+    intro block hb
+    simpa using hnone block (List.mem_toFinset.mp hb)
+  have hnodup : candidates.Nodup := (List.nodup_finRange _).map (hinj.comp (Fin.castLE_injective _))
+  have hle := (Finset.card_le_card hsubset).trans (List.toFinset_card_le used)
+  rw [List.toFinset_card_of_nodup hnodup] at hle
+  simp only [candidates, List.length_map, List.length_finRange,
+    min_eq_right (Nat.succ_le_of_lt hsize)] at hle
+  omega
+
 /-- Search the first `min (2 ^ n) (b + 1)` bit strings for a block absent from `messages`, where
 `b` counts all block occurrences. This is the block-selection step of [BonehShoup2023], v0.6,
 Theorem 7.4 (printed pp. 259–260). It returns `none` when the batch uses the whole alphabet. -/
@@ -228,24 +250,7 @@ theorem isPrefixFree_append_freshBatchBlock {n : ℕ} {messages : List (List (Bi
     (hsize : messages.flatten.length < 2 ^ n) :
     ∃ block, freshBatchBlock messages = some block ∧
       InformationTheory.IsPrefixFree ((fun msg => msg ++ [block]) '' {msg | msg ∈ messages}) := by
-  let used := messages.flatten
-  let candidate := (BitString.equivFin n).symm ∘ Fin.castLE (min_le_left (2 ^ n) (used.length + 1))
-  let candidates := (List.finRange (min (2 ^ n) (used.length + 1))).map candidate
-  have hfind : (freshBatchBlock messages).isSome := by
-    change (candidates.find? fun block => !used.contains block).isSome
-    rw [List.find?_isSome]
-    by_contra! hnone
-    have hsubset : candidates.toFinset ⊆ used.toFinset := by
-      intro block hb
-      simpa using hnone block (List.mem_toFinset.mp hb)
-    have hinj : Function.Injective candidate :=
-      (BitString.equivFin n).symm.injective.comp (Fin.castLE_injective _)
-    have hnodup : candidates.Nodup := (List.nodup_finRange _).map hinj
-    have hle := (Finset.card_le_card hsubset).trans (List.toFinset_card_le used)
-    rw [List.toFinset_card_of_nodup hnodup] at hle
-    simp only [candidates, List.length_map, List.length_finRange,
-      min_eq_right (Nat.succ_le_of_lt (show used.length < 2 ^ n from hsize))] at hle
-    omega
+  have hfind := findFreshBlock_isSome_of_length_lt (BitString.equivFin n).symm.injective hsize
   obtain ⟨block, hblock⟩ := Option.isSome_iff_exists.mp hfind
   exact ⟨block, hblock, isPrefixFree_append_of_freshBatchBlock_eq_some hblock⟩
 

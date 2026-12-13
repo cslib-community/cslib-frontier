@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.GroupTheory.Perm.Fin
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Naor–Shamir Visual Cryptography
@@ -172,19 +173,11 @@ theorem visualSecurity_of_colPerm {n m : ℕ} {C : VisualScheme n m} {U : Finset
     (σ : Equiv.Perm (Fin m)) (hσ : ∀ (u : U) (j : Fin m), C.S0 u.val (σ j) = C.S1 u.val j) :
     (C.shareDist false).map (fun M (u : U) => M u.val) =
       (C.shareDist true).map (fun M (u : U) => M u.val) := by
-  calc (C.shareDist false).map (fun M (u : U) => M u.val)
-      = (PMF.uniformOfFintype (Equiv.Perm (Fin m))).map
-          (fun π (u : U) => permuteCols C.S0 π u.val) := by
-            rw [VisualScheme.shareDist, PMF.map_comp]
-            rfl
-    _ = ((PMF.uniformOfFintype (Equiv.Perm (Fin m))).map (Equiv.mulLeft σ)).map
-          (fun π (u : U) => permuteCols C.S0 π u.val) := by
-            rw [PMF.uniformOfFintype_map_equiv]
-    _ = (C.shareDist true).map (fun M (u : U) => M u.val) := by
-            rw [VisualScheme.shareDist, PMF.map_comp, PMF.map_comp]
-            congr 1
-            funext π u j
-            exact hσ u (π j)
+  rw [VisualScheme.shareDist, VisualScheme.shareDist,
+    PMF.map_map_eq_map _ (k := fun π (u : U) => permuteCols C.S0 π u.val) fun _ => rfl]
+  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulLeft σ)]
+  exact (PMF.map_map_eq_map _ fun π => funext fun u => funext fun j => hσ u (π j)).trans
+    (PMF.map_map_eq_map _ fun _ => rfl).symm
 
 section TwoOfN
 

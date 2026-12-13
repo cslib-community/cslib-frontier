@@ -394,7 +394,8 @@ private theorem exists_permanent_fin {R C : Type*} [CommRing R] [Fintype C] [Dec
   let e : Fin (Fintype.card C + k) ≃ C ⊕ Fin k :=
     finSumFinEquiv.symm.trans (Equiv.sumCongr (Fintype.equivFin C).symm (Equiv.refl _))
   refine ⟨(fromBlocks M 0 0 (1 : Matrix (Fin k) (Fin k) R)).submatrix e e, ?_, fun i j => ?_⟩
-  · rw [permanent_submatrix_equiv, permanent_fromBlocks_zero₂₁, permanent_one, mul_one]
+  · rw [Cslib.ForMathlib.Matrix.permanent_submatrix_equiv, permanent_fromBlocks_zero₂₁,
+      permanent_one, mul_one]
   · rw [submatrix_apply]
     rcases e i with c | a <;> rcases e j with d | b
     · exact Or.inr ⟨c, d, rfl⟩

@@ -21,7 +21,6 @@ _QUALIFIED_ONLY_SHORTS = frozenset({
     "Scheme", "Instance", "Oracle", "Program", "State",
 })
 
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
 
 # Flagship cryptographic constructions and the path substrings + keywords identifying their modules.
@@ -73,15 +72,48 @@ _SECURITY_NAME_RE = re.compile(
     r"prvSim|prvInd|obvSim|obvInd|autSecure|privac|extract|simulat)",
     re.IGNORECASE,
 )
-_CRYPTO_THM_RE = re.compile(
-    r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?theorem\s+([A-Za-z_][A-Za-z0-9_.']*)"
-    r"([^:=]*?:\s*.*?)(?::=\s*by\b|:=)",
-    re.MULTILINE | re.DOTALL,
+_CRYPTO_THM_HEAD_RE = re.compile(
+    r"^(?:@\[[^\]\n]+\][ \t]*)*(?:public[ \t]+)?theorem[ \t]+([A-Za-z_][A-Za-z0-9_.']*)",
+    re.MULTILINE,
 )
+_ASSIGN_BY_RE = re.compile(r"\s*by\b")
+
+
+def _iter_crypto_theorems(text: str) -> list[tuple[int, int, str, str]]:
+    """Return `(start, name_start, name, signature)` for top-level theorems in O(n) time."""
+    out: list[tuple[int, int, str, str]] = []
+    n = len(text)
+    pos = 0
+    cached_colon = -2
+    cached_eq = -2
+    cached_assign = -2
+    while pos < n:
+        m = _CRYPTO_THM_HEAD_RE.search(text, pos)
+        if m is None:
+            break
+        p = m.end()
+        if cached_colon != -1 and cached_colon < p:
+            cached_colon = text.find(":", p)
+        if cached_colon < 0:
+            break
+        if cached_eq != -1 and cached_eq < p:
+            cached_eq = text.find("=", p)
+        if cached_eq != -1 and cached_eq < cached_colon:
+            pos = p
+            continue
+        if cached_assign != -1 and cached_assign < cached_colon + 1:
+            cached_assign = text.find(":=", cached_colon + 1)
+        if cached_assign < 0:
+            break
+        out.append((m.start(), m.start(1), m.group(1), text[p:cached_assign]))
+        end_pos = cached_assign + 2
+        by_m = _ASSIGN_BY_RE.match(text, end_pos)
+        pos = by_m.end() if by_m else end_pos
+    return out
 
 
 def _strip_md(cell: str) -> str:
-    s = _MD_LINK_RE.sub(r"\1", cell)
+    s = common.strip_md_links(cell)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -90,7 +122,7 @@ def _parse_nonvacuity(cell: str) -> list[dict]:
         return []
     out: list[dict] = []
     # Extract test file link(s) + quoted theorem identifiers.
-    links = [(m.group(1), m.group(2)) for m in _MD_LINK_RE.finditer(cell)]
+    links = [(label, target) for _, _, label, target in common.iter_md_links(cell)]
     decls = [c for c in _CODE_SPAN_RE.findall(cell) if not c.endswith(".lean")]
     for idx, (label, target) in enumerate(links):
         rel = re.sub(r"^(?:\.\./)+", "", target)
@@ -363,7 +395,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
     }
 
     def_re = re.compile(
-        r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?(?:noncomputable\s+)?(?:def|abbrev|structure)\s+"
+        r"^(?:@\[[^\]\n]+\][ \t]*)*(?:public[ \t]+)?(?:noncomputable[ \t]+)?(?:def|abbrev|structure)[ \t]+"
         r"([A-Za-z_][A-Za-z0-9_.']*)",
         re.MULTILINE,
     )
@@ -412,23 +444,21 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                         by_id[target_id]["_fallback"] = (qname != target_id)
 
             # Scan public security theorems referencing inventory assumptions.
-            thm_matches = list(_CRYPTO_THM_RE.finditer(text))
+            thm_matches = _iter_crypto_theorems(text)
             file_qnames: set[str] = set()
             if rel in premise_by_mod:
-                for tm in thm_matches:
-                    t_ns = lidx.namespace_at(tm.start())
-                    t_nm = tm.group(1)
+                for tm_start, _, t_nm, _ in thm_matches:
+                    t_ns = lidx.namespace_at(tm_start)
                     file_qnames.add(f"{t_ns}.{t_nm}" if t_ns else t_nm)
-            for tm in thm_matches:
-                line_start = text.rfind("\n", 0, tm.start()) + 1
-                if "private " in text[line_start:tm.start() + 20]:
+            for tm_start, tm_name_start, tname, tsig in thm_matches:
+                line_start = text.rfind("\n", 0, tm_start) + 1
+                if "private " in text[line_start:tm_start + 20]:
                     continue
-                tname, tsig = tm.group(1), tm.group(2)
                 short = tname.rsplit(".", 1)[-1]
                 # Keep headline security theorems (avoid trivial `_iff` / `_mono` / `_rfl` plumbing).
                 if short.endswith(("_iff", "_rfl", "_eq", "_def", "_apply", "_mono")):
                     continue
-                ns = lidx.namespace_at(tm.start())
+                ns = lidx.namespace_at(tm_start)
                 prem_flag = _match_premise_flag(rel, ns, tname, file_qnames)
                 if not _SECURITY_NAME_RE.search(tname) and not prem_flag:
                     continue
@@ -442,7 +472,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                 if not refs and not prem_flag and not is_flagship_sound:
                     continue
                 is_step = ("_of_reduction" in short or "Ideal" in short or "ideal" in short)
-                lno = lidx.line_at(tm.start(1))
+                lno = lidx.line_at(tm_name_start)
                 full_t, api_href = doc_index.resolve(rel, tname)
                 red_notes = red_by_headline.get(short, [])
                 has_red_gap = any(r["kind"] == "gap" for r in red_notes)

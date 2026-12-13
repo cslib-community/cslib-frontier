@@ -31,11 +31,13 @@ the submission 1234 row in [#2527](https://github.com/cslib-community/cslib-fron
 ## Main definitions
 
 * `choiceOffset`, `chosenMasks`, and `chosenOutput` implement the conversion messages and output.
-* `chosenAliceView` and `chosenBobView` record the complete views.
+* `chosenAliceView`, `chosenBobView`, and `recoverChosenOutput` record complete views and
+  view-only chosen-bit recovery.
 
 ## Main results
 
-* `chosen_correctness` proves pointwise selected-bit recovery.
+* `chosen_correctness` and `recoverChosenOutput_chosenBobView` prove pointwise selected-bit
+  recovery.
 * `chosen_alice_privacy` and `chosen_bob_privacy` prove equality of finite view counts.
 
 ## References
@@ -47,7 +49,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.OT.Tetrahedral
 
-open Cslib.Crypto.Protocols.OT (otSelect)
+open Cslib.Crypto.Protocols.OT (otSelect pair_eq_of_otSelect_eq)
 
 /-- Bob's one-bit announcement aligns his random selection with his chosen input. -/
 @[expose] def choiceOffset (k : Fin 24) (choice : Bool) : Bool :=
@@ -93,13 +95,6 @@ private theorem select_masks (pads bits : Bool × Bool) (offset choice : Bool) :
     otSelect (chosenMasks pads bits offset) choice =
       (otSelect bits choice ^^ otSelect pads (offset ^^ choice)) := by
   cases offset <;> cases choice <;> rfl
-
-private theorem pair_eq_of_select (a b : Bool × Bool) (c : Bool)
-    (h : otSelect a c = otSelect b c) (h' : otSelect a (!c) = otSelect b (!c)) :
-    a = b := by
-  cases c
-  · exact Prod.ext h h'
-  · exact Prod.ext h' h
 
 /-- Correctness for every input pair, desired selection and actual shuffle. -/
 theorem chosen_correctness : ∀ (bits : Bool × Bool) (choice : Bool) (k : Fin 24),
@@ -177,7 +172,7 @@ private theorem bob_fiber (bits : Bool × Bool) (choice : Bool) (v : ChosenView 
     have hs : (receiverOutput k).1 = v.forward.selection := congrArg BobView.selection hf
     have hr : (receiverOutput k).2 = v.forward.received := congrArg BobView.received hf
     have ho : choiceOffset k choice = v.offset := by rw [choiceOffset, hs, ← hOffset]
-    have hm := pair_eq_of_select _ _ choice (selected.trans (by rw [hr, ← hSelected]))
+    have hm := pair_eq_of_otSelect_eq choice (selected.trans (by rw [hr, ← hSelected]))
       (other.trans ((xor_eq_right _ _ _).mpr hOther))
     cases v
     exact (ChosenView.mk.injEq ..).mpr ⟨hf, ho, hm⟩
@@ -196,5 +191,19 @@ theorem chosen_bob_privacy (bits bits' : Bool × Bool) (choice : Bool)
       ((bob_privacy v.forward (otSelect bits (!choice) ^^ otSelect v.masks (!choice))).trans
         (bob_privacy v.forward (otSelect bits' (!choice) ^^ otSelect v.masks (!choice))).symm)
   · simp [hv]
+
+/-- Bob's local chosen-output recovery solely from `ChosenView BobView`. -/
+@[expose] def recoverChosenOutput (v : ChosenView BobView) : Bool :=
+  otSelect v.masks (v.forward.selection ^^ v.offset) ^^ v.forward.received
+
+/-- Recovering from `chosenBobView k bits choice` yields `otSelect bits choice` for every deal. -/
+@[simp]
+theorem recoverChosenOutput_chosenBobView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
+    recoverChosenOutput (chosenBobView k bits choice) = otSelect bits choice := by
+  have hchoice : ((bobView k).selection ^^ choiceOffset k choice) = choice := by
+    change ((receiverOutput k).1 ^^ ((receiverOutput k).1 ^^ choice)) = choice
+    cases (receiverOutput k).1 <;> cases choice <;> rfl
+  rw [recoverChosenOutput, chosenBobView, hchoice, ← chosen_correctness bits choice k]
+  rfl
 
 end Cslib.Crypto.Protocols.OT.Tetrahedral

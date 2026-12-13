@@ -12,8 +12,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Tactic.Ring
 
 /-!
 # Affine Taylor substitutions and restricted-subset jet coefficients
@@ -171,12 +172,9 @@ in the formal variables `X`. -/
 theorem totalDegree_coeff_affineInput_le [Fintype ι]
     (row : ι → Polynomial A) (t : A) (x : ι → Bool) (j : ℕ) :
     ((affineInput row t x).coeff j).totalDegree ≤ j := by
-  rw [affineInput, Polynomial.coeff_add, Polynomial.finsetSum_coeff]
-  refine MvPolynomial.totalDegree_add_le
-    (by rw [Polynomial.coeff_C]; split_ifs <;>
-      simp only [MvPolynomial.totalDegree_C, MvPolynomial.totalDegree_zero, Nat.zero_le]) ?_
-  exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
-    MvPolynomial.totalDegree_coeff_X_mul_map_le i _ (coeff_zero_taylor_sub_C_eval t (row i)) j
+  total_degree [affineInput, Polynomial.coeff_add, Polynomial.finsetSum_coeff, Polynomial.coeff_C,
+    fun i => MvPolynomial.totalDegree_coeff_X_mul_map_le i _
+      (coeff_zero_taylor_sub_C_eval t (row i)) j]
 
 /-- Every outer Taylor coefficient `j` of `affineFactor` has multivariate total degree at most `j`
 in the formal variables `X`. -/
@@ -235,11 +233,8 @@ theorem map_eval_self_affineInput [Fintype ι]
     (row : ι → Polynomial A) (t : A) (x : ι → Bool) :
     (affineInput row t x).map (MvPolynomial.eval fun i => bitVal A (x i)) =
       Polynomial.taylor t (∑ i : ι, row i * Polynomial.C (bitVal A (x i))) := by
-  rw [map_eval_affineInput, map_sum (Polynomial.taylor t), map_sum Polynomial.C,
-    ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Polynomial.taylor_mul, Polynomial.taylor_C, map_mul]
-  ring
+  sum_ring [map_eval_affineInput, map_sum (Polynomial.taylor t), map_sum Polynomial.C,
+    Polynomial.taylor_mul, Polynomial.taylor_C, map_mul]
 
 /-- Evaluating the formal variables `X` of `affineFactor` at `y : ι → A` pushes inside the factor
 evaluation. -/

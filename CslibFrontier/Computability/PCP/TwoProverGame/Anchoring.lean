@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Probability.PMF.AnchorPair
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -60,6 +61,15 @@ theorem anchored_questions (α : I) :
   unfold anchored
   rfl
 
+/-- On two ordinary questions the anchored verifier uses the original predicate.
+If either question is an anchor, it accepts every answer. -/
+theorem anchored_accepts (α : I) (x : Option X) (y : Option Y) (a : A) (b : B) :
+    (G.anchored α).accepts x y a b ↔
+      match x, y with
+      | some x, some y => G.accepts x y a b
+      | _, _ => True := by
+  cases x <;> cases y <;> rfl
+
 /-- If only one question is retained, its law is the corresponding original marginal.
 The two anchor flags contribute their independent masses in each case. -/
 theorem anchored_questions_apply (α : I) (x : Option X) (y : Option Y) :
@@ -104,15 +114,14 @@ theorem answersWinProb_anchored (ans : Option X → Option Y → PMF (A × B)) :
       let e := fun z : (X × Y) × A × B => ((some z.1.1, some z.1.2), z.2)
       have hr : R false false =
           (G.questions.bind fun q => (ans (some q.1) (some q.2)).map (q, ·)).map e := by
-        simp only [R, Bool.false_eq_true, ite_false, PMF.map_bind, PMF.map_comp]
+        simp only [R, Bool.false_eq_true, ite_false, pmf_norm]
         rfl
       rw [hr, PMF.toOuterMeasure_map_apply]
       rfl
   change ((H.questions.bind fun q => (ans q.1 q.2).map (q, ·)).toOuterMeasure event).toReal = _
   have hr : (H.questions.bind fun q => (ans q.1 q.2).map (q, ·)) =
       coin.bind fun i => coin.bind fun j => R i j := by
-    simp only [H, anchored, Probability.PMF.anchorPair, PMF.bind_bind, PMF.bind_map,
-      Function.comp_def, R, coin]
+    simp only [H, anchored, Probability.PMF.anchorPair, pmf_norm, R, coin]
   rw [hr, Probability.PMF.toOuterMeasure_bind_toReal, Fintype.sum_bool]
   simp_rw [Probability.PMF.toOuterMeasure_bind_toReal, Fintype.sum_bool, he]
   simp only [Bool.or_false, Bool.or_true, Bool.false_eq_true, ite_false, ite_true,

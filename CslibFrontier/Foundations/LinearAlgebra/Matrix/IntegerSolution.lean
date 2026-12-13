@@ -106,7 +106,7 @@ private lemma exists_nonneg_int_solution_independent_large {m n : ℕ}
     have hsum : ∑ j ∈ Finset.range n, a j * (K + 1 : ℤ) ^ j = 0 := by
       rw [← Fin.sum_univ_eq_sum_range]
       simpa [a, cost] using hc0
-    have h := Int.eq_zero_of_sum_mul_pow_eq_zero (a := a)
+    have h := Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero (a := a)
       (fun j hj => by simpa [a, hj] using Int.lt_add_one_iff.mpr (hcB ⟨j, hj⟩).2) hsum
     funext j
     simpa [a, j.isLt] using h j j.isLt

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.KZG
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
@@ -25,9 +25,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -39,7 +40,7 @@ algebraic operations of `CslibFrontier/Crypto/Protocols/KZG.lean`:
 
 1. **SRS encodings, setup, and instance bundling (`KZGSRSWord`, `kzgSRSToWord`, `encKZGSRS`,
    `KZGInstance`, `KZGOpeningWord`, `kzgSetupWord`, `kzgSampleInstance`):** bit-string encodings
-   via `enc_structure`, canonical decoders, deterministic polynomial-time SRS generation
+   via `enc_structure`, `decodeKZGSRSWord`, deterministic polynomial-time SRS generation
    (`computableInPolyTime_kzgSetupWord`), and approximate uniform `sampleExp`-based PPT setup
    within statistical distance `1 / 2 ^ n` (`closeTo_kzgSampleInstance`).
 2. **Word-level commitments (`kzgCommitWord`, `kzgCommitG1Word`):**
@@ -336,14 +337,6 @@ private theorem groupMsmWord_fold_pairs {F : PrimeOrderGroupFamily} (C : F.Compa
   | cons p ps ih =>
     rw [List.foldl_cons, C.smul_encode, C.add_encode, ih, List.map_cons, List.sum_cons, add_assoc]
 
-private theorem list_sum_eq_sum_range_getD {M : Type*} [AddCommMonoid M] (l : List M) :
-    l.sum = ∑ i ∈ Finset.range l.length, l.getD i 0 := by
-  induction l with
-  | nil => simp
-  | cons a as ih =>
-    simp only [List.sum_cons, List.length_cons, Finset.sum_range_succ', ih, List.getD_cons_zero,
-      List.getD_cons_succ, add_comm]
-
 private theorem groupMsmWord_ofFn_eq {F : PrimeOrderGroupFamily} (C : F.Companion) (d : F.Desc)
     (k : ℕ) (coeffs : List ℕ) (G : Fin (k + 1) → C.Carrier d) :
     groupMsmWord C d coeffs (List.ofFn fun i => C.encode d (G i)) =
@@ -364,7 +357,9 @@ private theorem groupMsmWord_ofFn_eq {F : PrimeOrderGroupFamily} (C : F.Companio
   rw [groupMsmWord_fold_pairs, zero_add]
   congr 1
   let terms := (coeffs.zip gs).map fun p => (p.1 : ZMod (F.order d)) • p.2
-  rw [list_sum_eq_sum_range_getD terms]
+  have hterms : terms.sum = ∑ i ∈ Finset.range terms.length, terms.getD i 0 := by
+    simpa only [List.map_id, id_eq] using (List.sum_range_getD_eq_sum_map terms 0 id).symm
+  rw [hterms]
   have hlen : terms.length = min coeffs.length (k + 1) := by simp [terms, gs]
   let termFn : ℕ → C.Carrier d := fun i =>
     if hi : i < k + 1 then (ofNatCoeffList (F.order d) coeffs).coeff i • G ⟨i, hi⟩ else 0
@@ -508,15 +503,18 @@ end SharedMSM
 
 section ModularPoly
 
-private def invModPrime (q x : ℕ) : ℕ :=
+/-- Totalized modular inverse modulo `max q 1`, returning `0` when `x % max q 1 = 0`. Shared
+helper for `KZG.Scheme` and `KZG.Security`. -/
+def kzgInvModPrime (q x : ℕ) : ℕ :=
   let q' := max q 1
   if x % q' = 0 then 0 else BinaryGcd.modInv x q'
 
-private theorem invModPrime_eq_inv {q : ℕ} [Fact (Nat.Prime q)] (x : ℕ) :
-    ((invModPrime q x : ℕ) : ZMod q) = (x : ZMod q)⁻¹ := by
+/-- For prime `q`, `kzgInvModPrime q x` casts to `(x : ZMod q)⁻¹` (including `0⁻¹ = 0`). -/
+theorem kzgInvModPrime_eq_inv {q : ℕ} [Fact (Nat.Prime q)] (x : ℕ) :
+    ((kzgInvModPrime q x : ℕ) : ZMod q) = (x : ZMod q)⁻¹ := by
   have hq : Nat.Prime q := Fact.out
   have hmax : max q 1 = q := max_eq_left hq.one_lt.le
-  unfold invModPrime
+  unfold kzgInvModPrime
   rw [hmax]
   by_cases hx : x % q = 0
   · have hzx : (x : ZMod q) = 0 := (ZMod.natCast_eq_zero_iff x q).mpr (Nat.dvd_of_mod_eq_zero hx)
@@ -525,11 +523,12 @@ private theorem invModPrime_eq_inv {q : ℕ} [Fact (Nat.Prime q)] (x : ℕ) :
       hx (Nat.mod_eq_zero_of_dvd hdvd)).symm
     simp only [hx, ↓reduceIte, BinaryGcd.modInv_eq_zmod_inv_val hq.pos hcop, ZMod.natCast_zmod_val]
 
-private theorem computableInPolyTime_invModPrime {α : Type} {enc : α ↪ List Bool}
+/-- `kzgInvModPrime` is computable in polynomial time on binary natural numbers. -/
+@[fun_prop] theorem computableInPolyTime_kzgInvModPrime {α : Type} {enc : α ↪ List Bool}
     {q x : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
     (hx : ComputableInPolyTime x enc encNat) :
-    ComputableInPolyTime (fun a => invModPrime (q a) (x a)) enc encNat := by
-  unfold invModPrime
+    ComputableInPolyTime (fun a => kzgInvModPrime (q a) (x a)) enc encNat := by
+  unfold kzgInvModPrime
   have hq' := ComputableInPolyTime.binary_max' hq (.const 1)
   have hmod := ComputableInPolyTime.binary_mod' hx hq'
   refine ComputableInPolyTime.ite_decide (condition := fun a => x a % max (q a) 1 = 0)
@@ -558,13 +557,10 @@ private theorem ofNatCoeffList_cons_zero (q : ℕ) (xs : List ℕ) :
 
 private theorem ofNatCoeffList_polyMulLinearMod (q : ℕ) [NeZero q] (z : ℕ) (xs : List ℕ) :
     ofNatCoeffList q (polyMulLinearMod q z xs) = ofNatCoeffList q xs * (X - C (z : ZMod q)) := by
-  have hq : 0 < q := Nat.pos_of_ne_zero (NeZero.ne q)
-  have hmax : max q 1 = q := max_eq_left hq
-  have hneg : ((q - z % q : ℕ) : ZMod q) = -(z : ZMod q) := by
-    rw [Nat.cast_sub (Nat.mod_lt z hq).le, ZMod.natCast_self, ZMod.natCast_mod, zero_sub]
+  have hmax : max q 1 = q := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne q))
   unfold polyMulLinearMod
   rw [hmax, ofNatCoeffList_addCoeffListMod, ofNatCoeffList_cons_zero,
-    ofNatCoeffList_scaleCoeffListMod, hneg, smul_eq_C_mul, map_neg]
+    ofNatCoeffList_scaleCoeffListMod, ZMod.natCast_sub_mod_eq_neg q z, smul_eq_C_mul, map_neg]
   ring
 
 private theorem computableInPolyTime_polyMulLinearMod {α : Type} {enc : α ↪ List Bool}
@@ -770,42 +766,17 @@ private theorem computableInPolyTime_polyDivSubMod {α : Type} {enc : α ↪ Lis
     (hcoeffs : ComputableInPolyTime coeffs enc (encList encNat)) :
     ComputableInPolyTime (fun a => polyDivSubMod (q a) (z a) (coeffs a)) enc
       (encProd (encList encNat) encNat) := by
-  have heq : (fun a => polyDivSubMod (q a) (z a) (coeffs a)) = fun a =>
-      (coeffs a).reverse.foldl (fun acc x => polyDivSubStep (max (q a) 1) (z a) x acc) ([], 0) :=
-    funext fun a => by
-      have hfun : (fun acc x => polyDivSubStep (max (q a) 1) (z a) x acc) =
-          fun acc x => polyDivSubStep (q a) (z a) x acc := by
-        funext acc x
-        simp [polyDivSubStep]
-      rw [hfun, polyDivSubMod, List.foldl_reverse]
-  rw [heq]
   have hq' := ComputableInPolyTime.binary_max' hq (.const 1)
-  have hpar := hq'.prod hz
-  have hrev := ComputableInPolyTime.listReverseWithInput hcoeffs
-  have hinit : ComputableInPolyTime (fun _ : α => (([] : List ℕ), 0)) enc
-      (encProd (encList encNat) encNat) :=
-    (ComputableInPolyTime.const []).prod (.const 0)
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => polyDivSubStep p.1.1.1 p.1.1.2 p.2 p.1.2)
       (encProd (encProd (encProd encNat encNat) (encProd (encList encNat) encNat)) encNat)
       (encProd (encList encNat) encNat) := by
     unfold polyDivSubStep
-    let Q := encProd (encProd (encProd encNat encNat) (encProd (encList encNat) encNat)) encNat
-    have hqfst : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ =>
-        p.1.2.2 :: p.1.2.1) Q (encList encNat) :=
-      ComputableInPolyTime.cons' (by fun_prop) (by fun_prop)
-    have hqrem : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => p.1.2.2) Q
-        encNat := by fun_prop
-    have hqmod : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => p.1.1.1) Q
-        encNat := by fun_prop
-    have hqz : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => p.1.1.2) Q
-        encNat := by fun_prop
-    have hqa : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => p.2) Q encNat := by
-      fun_prop
-    have hqsnd := ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add' hqa (ComputableInPolyTime.binary_mul' hqz hqrem))
-      (ComputableInPolyTime.binary_max' hqmod (.const 1))
-    exact hqfst.prod hqsnd
+    exact (ComputableInPolyTime.cons' (by fun_prop) (by fun_prop)).prod <|
+      ComputableInPolyTime.binary_mod'
+        (ComputableInPolyTime.binary_add' (by fun_prop)
+          (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop)))
+        (ComputableInPolyTime.binary_max' (by fun_prop) (.const 1))
   have hlen := ComputableInPolyTime.length_list' hcoeffs
   have hbound : PolyBounded (fun a => (enc a).length) (fun a =>
       2 * ((coeffs a).length * (2 * (encNat (max (q a) 1)).length + 1)) + 1 +
@@ -813,30 +784,23 @@ private theorem computableInPolyTime_polyDivSubMod {α : Type} {enc : α ↪ Lis
     (((PolyBounded.const 2).mul (hlen.polyBounded.mul
       (((PolyBounded.const 2).mul hq'.polyBounded_length).add (PolyBounded.const 1)))).add
         (PolyBounded.const 1)).add hq'.polyBounded_length
-  refine ComputableInPolyTime.foldlWith (encP := encProd encNat encNat) (encA := encNat)
+  have hfold := ComputableInPolyTime.foldlWith (encP := encProd encNat encNat) (encA := encNat)
     (encB := encProd (encList encNat) encNat) (encL := encList encNat)
-    (par := fun a => (max (q a) 1, z a)) (step := fun par acc x => polyDivSubStep par.1 par.2 x acc)
-    hpar hrev hinit hstep hbound ?_
-  intro a i hi
-  have hinv := polyDivSubMod_fold_inv (max (q a) 1) (z a) ((coeffs a).reverse.take i)
-  have hlenTake : ((coeffs a).reverse.take i).length ≤ (coeffs a).length := by
-    rw [List.length_take, List.length_reverse]
-    exact Nat.min_le_right _ _
-  have hm : max (max (q a) 1) 1 = max (q a) 1 := max_eq_left (le_max_right _ _)
-  have hinv1 : (((coeffs a).reverse.take i).foldl
-      (fun acc x => polyDivSubStep (max (q a) 1) (z a) x acc) ([], 0)).1.length ≤
-      (coeffs a).length := hinv.1.le.trans hlenTake
-  have hinv2 : ∀ x ∈ (((coeffs a).reverse.take i).foldl
-      (fun acc x => polyDivSubStep (max (q a) 1) (z a) x acc) ([], 0)).1, x < max (q a) 1 := by
-    intro x hx
-    exact hm ▸ hinv.2.1 x hx
-  have hinvRem : (((coeffs a).reverse.take i).foldl
-      (fun acc x => polyDivSubStep (max (q a) 1) (z a) x acc) ([], 0)).2 < max (q a) 1 :=
-    lt_of_lt_of_eq hinv.2.2 hm
-  simp only [length_encProd]
-  have hL := length_encList_le_mul encNat hinv1 fun x hx => length_encNat_mono (hinv2 x hx).le
-  have hR := length_encNat_mono hinvRem.le
-  omega
+    (par := fun a => (q a, z a)) (list := fun a => (coeffs a).reverse)
+    (init := fun _ => (([] : List ℕ), 0))
+    (step := fun par acc x => polyDivSubStep par.1 par.2 x acc)
+    (hq.prod hz) (ComputableInPolyTime.listReverseWithInput hcoeffs)
+    ((ComputableInPolyTime.const []).prod (.const 0)) hstep hbound fun a i _ => by
+      have hinv := polyDivSubMod_fold_inv (q a) (z a) ((coeffs a).reverse.take i)
+      have hlenTake : ((coeffs a).reverse.take i).length ≤ (coeffs a).length := by
+        rw [List.length_take, List.length_reverse]
+        exact Nat.min_le_right _ _
+      simp only [length_encProd]
+      have hL := length_encList_le_mul encNat (hinv.1.le.trans hlenTake) fun x hx =>
+        length_encNat_mono (hinv.2.1 x hx).le
+      have hR := length_encNat_mono hinv.2.2.le
+      omega
+  simpa only [polyDivSubMod, List.foldl_reverse] using hfold
 
 /-- Encoding of a list of `(point, value)` pairs for modular Lagrange interpolation and multi-point
 KZG verification. -/
@@ -850,7 +814,7 @@ private def lagrangeTermMod (q : ℕ) (ptsYs : List (ℕ × ℕ)) (entry : (ℕ 
   let numPoly := nodalPolyMod q others
   let denom := others.foldl
     (fun acc w => (acc * ((z + q' - w % q') % q')) % q') (1 % q')
-  let coeff := (y * invModPrime q denom) % q'
+  let coeff := (y * kzgInvModPrime q denom) % q'
   scaleCoeffListMod q coeff numPoly
 
 private theorem lagrangeTermMod_eq_proj (q : ℕ) (ptsYs : List (ℕ × ℕ)) (entry : (ℕ × ℕ) × ℕ) :
@@ -860,7 +824,7 @@ private theorem lagrangeTermMod_eq_proj (q : ℕ) (ptsYs : List (ℕ × ℕ)) (e
       let numPoly := nodalPolyMod q others
       let denom := others.foldl
         (fun acc w => (acc * ((entry.1.1 + q' - w % q') % q')) % q') (1 % q')
-      let coeff := (entry.1.2 * invModPrime q denom) % q'
+      let coeff := (entry.1.2 * kzgInvModPrime q denom) % q'
       scaleCoeffListMod q coeff numPoly := by
   have hmap : (fun ((x, _), _) => x) = (fun e : (ℕ × ℕ) × ℕ => e.1.1) := by
     funext ⟨⟨x, _⟩, _⟩; rfl
@@ -939,14 +903,9 @@ private theorem lagrangeTermMod_denom_eq {q : ℕ} [Fact (Nat.Prime q)]
     induction ws generalizing init with
     | nil => simp
     | cons w ws ih =>
-      have hwlt : w % q < ptsYs[j].1 + q :=
-        lt_of_lt_of_le (Nat.mod_lt w hq.pos) (Nat.le_add_left q _)
-      have hsub : (((ptsYs[j].1 + q - w % q) % q : ℕ) : ZMod q) =
-          (ptsYs[j].1 : ZMod q) - (w : ZMod q) := by
-        rw [ZMod.natCast_mod, Nat.cast_sub hwlt.le, Nat.cast_add, ZMod.natCast_self, add_zero,
-          ZMod.natCast_mod]
       rw [List.foldl_cons, ih ((init * ((ptsYs[j].1 + q - w % q) % q)) % q)]
-      simp only [ZMod.natCast_mod, Nat.cast_mul, hsub, List.map_cons, List.prod_cons, mul_assoc]
+      simp only [ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_add_sub_mod_eq_sub q ptsYs[j].1 w,
+        List.map_cons, List.prod_cons, mul_assoc]
   have hdenom : (denom : ZMod q) =
       ((others.map fun w : ℕ => (ptsYs[j].1 : ZMod q) - (w : ZMod q))).prod := by
     simpa [denom] using hfold (1 % q) others
@@ -988,7 +947,7 @@ private theorem ofNatCoeffList_lagrangeTermMod_eval {q : ℕ} [Fact (Nat.Prime q
   rw [lagrangeTermMod_eq_proj]
   dsimp only
   rw [hmax, ofNatCoeffList_scaleCoeffListMod, eval_smul, smul_eq_mul, ZMod.natCast_mod,
-    Nat.cast_mul, invModPrime_eq_inv, hevalNodal]
+    Nat.cast_mul, kzgInvModPrime_eq_inv, hevalNodal]
   by_cases hij : i = j
   · subst hij
     simp only [↓reduceIte]
@@ -1055,11 +1014,15 @@ private theorem ofNatCoeffList_interpPolyMod {q : ℕ} [Fact (Nat.Prime q)] {pts
       apply List.ext_getElem (by simp)
       intro j hj₁ hj₂
       simp [List.getElem_zipIdx]
-    have hevalList (ls : List (Polynomial (ZMod q))) (a : ZMod q) :
-        ls.sum.eval a = (ls.map (Polynomial.eval a)).sum := by
-      induction ls with
-      | nil => simp
-      | cons p ps ih => simp [ih]
+    have hevalList :
+        (List.ofFn fun j : Fin ptsYs.length =>
+          ofNatCoeffList q (lagrangeTermMod q ptsYs (ptsYs[j], j.val))).sum.eval
+            (ptsYs[i].1 : ZMod q) =
+        ((List.ofFn fun j : Fin ptsYs.length =>
+          ofNatCoeffList q (lagrangeTermMod q ptsYs (ptsYs[j], j.val))).map
+            (Polynomial.eval (ptsYs[i].1 : ZMod q))).sum := by
+      simpa only [Polynomial.coe_evalRingHom, List.map_map, Function.comp_def] using
+        map_list_sum (Polynomial.evalRingHom (ptsYs[i].1 : ZMod q)) _
     rw [hsum, hevalList, List.map_ofFn, List.sum_ofFn]
     dsimp only [Function.comp_apply]
     have hterm :
@@ -1089,69 +1052,42 @@ private theorem computableInPolyTime_lagrangeTermMod {α : Type} {enc : α ↪ L
       (encList encNat) := by
   simp_rw [lagrangeTermMod_eq_proj]
   have hq' := ComputableInPolyTime.binary_max' hq (.const 1)
-  have hzip : ComputableInPolyTime (fun a => (ptsYs a).zipIdx) enc
-      (encList (encProd (encProd encNat encNat) encUnary)) :=
-    (ComputableInPolyTime.zipIdx (encProd encNat encNat)).comp hptsYs
-  have hnot : ComputableInPolyTime Bool.not encBool encBool := ComputableInPolyTime.of_finite _
-  have hfilt : ComputableInPolyTime
-      (fun a => (ptsYs a).zipIdx.filter fun e => !(e.2 == (entry a).2)) enc
-      (encList (encProd (encProd encNat encNat) encUnary)) := by
-    let P := encProd (encProd encNat encNat) encUnary
-    let F := encProd P P
-    have he1 : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ) => p.2.2) F
-        encUnary := by fun_prop
-    have he2 : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ) => p.1.2) F
-        encUnary := by fun_prop
-    refine ComputableInPolyTime.filterWith (encP := P) (encA := P)
-      (test := fun q : ((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ) => !(q.2.2 == q.1.2))
-      ?_ hentry hzip
-    exact hnot.comp (ComputableInPolyTime.unary_beq he1 he2)
-  have hothers : ComputableInPolyTime
-      (fun a => ((ptsYs a).zipIdx.filter fun e => !(e.2 == (entry a).2)).map fun e => e.1.1) enc
-      (encList encNat) :=
-    ComputableInPolyTime.mapWith
-      (encP := encBool) (encA := encProd (encProd encNat encNat) encUnary) (encB := encNat)
-      (f := fun p => p.2.1.1) (by fun_prop) (.const true) hfilt
+  have hzip := (ComputableInPolyTime.zipIdx (encProd encNat encNat)).comp hptsYs
+  have hfilt := ComputableInPolyTime.filterWith
+    (encP := encProd (encProd encNat encNat) encUnary)
+    (encA := encProd (encProd encNat encNat) encUnary)
+    (test := fun q : ((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ) => !(q.2.2 == q.1.2))
+    (ComputableInPolyTime.bool_not.comp
+      (ComputableInPolyTime.unary_beq (by fun_prop) (by fun_prop)))
+    hentry hzip
+  have hothers := ComputableInPolyTime.mapWith
+    (encP := encBool) (encA := encProd (encProd encNat encNat) encUnary) (encB := encNat)
+    (f := fun p => p.2.1.1) (by fun_prop) (.const true) hfilt
   have hnumPoly := computableInPolyTime_nodalPolyMod hq hothers
-  have hdenom : ComputableInPolyTime
-      (fun a =>
-        (((ptsYs a).zipIdx.filter fun e => !(e.2 == (entry a).2)).map fun e => e.1.1).foldl
-          (fun acc w => (acc * (((entry a).1.1 + max (q a) 1 - w % max (q a) 1) % max (q a) 1)) %
-            max (q a) 1) (1 % max (q a) 1))
-      enc encNat := by
-    let P := encProd encNat encNat
-    let Q := encProd (encProd P encNat) encNat
-    have hpar : ComputableInPolyTime (fun a => ((entry a).1.1, max (q a) 1)) enc P :=
-      (by fun_prop : ComputableInPolyTime (fun a => (entry a).1.1) enc encNat).prod hq'
-    have hinit := ComputableInPolyTime.binary_mod' (.const 1) hq'
-    have hstep : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
-          (p.1.2 * ((p.1.1.1 + p.1.1.2 - p.2 % p.1.1.2) % p.1.1.2)) % p.1.1.2) Q encNat := by
-      have hz : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.1) Q encNat := by
-        fun_prop
-      have hm' : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.2) Q encNat := by
-        fun_prop
-      have hacc : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.2) Q encNat := by
-        fun_prop
-      have hw : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.2) Q encNat := by fun_prop
-      have hm := ComputableInPolyTime.binary_mod' hw hm'
-      have hdiff := ComputableInPolyTime.binary_sub'
-        (ComputableInPolyTime.binary_add' hz hm') hm
-      have hdiffMod := ComputableInPolyTime.binary_mod' hdiff hm'
-      exact ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul' hacc hdiffMod) hm'
-    refine ComputableInPolyTime.foldlWith_inv (encP := P) (encA := encNat) (encB := encNat)
-      (encL := encList encNat)
-      (step := fun p acc w => (acc * ((p.1 + p.2 - w % p.2) % p.2)) % p.2)
-      hpar hothers hinit hstep
-      (fun a acc => acc ≤ max (q a) 1) (fun a => (Nat.mod_lt 1 (by omega)).le) ?_
-      hq'.polyBounded_length fun a acc hacc => length_encNat_mono hacc
-    intro a acc w _ _
-    exact (Nat.mod_lt _ (lt_of_lt_of_le Nat.zero_lt_one (le_max_right (q a) 1))).le
+  have hstep : ComputableInPolyTime
+      (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
+        (p.1.2 * ((p.1.1.1 + p.1.1.2 - p.2 % p.1.1.2) % p.1.1.2)) % p.1.1.2)
+      (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat :=
+    ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.binary_mul' (by fun_prop)
+        (ComputableInPolyTime.binary_mod'
+          (ComputableInPolyTime.binary_sub'
+            (ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop))
+            (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)))
+          (by fun_prop)))
+      (by fun_prop)
+  have hdenom := ComputableInPolyTime.foldlWith_inv (encP := encProd encNat encNat)
+    (encA := encNat) (encB := encNat) (encL := encList encNat)
+    (step := fun p acc w => (acc * ((p.1 + p.2 - w % p.2) % p.2)) % p.2)
+    ((by fun_prop : ComputableInPolyTime (fun a => (entry a).1.1) enc encNat).prod hq')
+    hothers (ComputableInPolyTime.binary_mod' (.const 1) hq') hstep
+    (fun a acc => acc ≤ max (q a) 1) (fun a => (Nat.mod_lt 1 (by omega)).le)
+    (fun a _ _ _ _ => (Nat.mod_lt _ (lt_of_lt_of_le Nat.zero_lt_one (le_max_right (q a) 1))).le)
+    hq'.polyBounded_length fun _ _ hacc => length_encNat_mono hacc
   have hy : ComputableInPolyTime (fun a => (entry a).1.2) enc encNat := by fun_prop
   have hcoeff := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_mul' hy
-      (computableInPolyTime_invModPrime hq hdenom)) hq'
+      (computableInPolyTime_kzgInvModPrime hq hdenom)) hq'
   exact ComputableInPolyTime.scaleCoeffListMod hq hcoeff hnumPoly
 
 private theorem computableInPolyTime_interpPolyMod {α : Type} {enc : α ↪ List Bool}
@@ -1248,8 +1184,7 @@ private theorem kzgMultiQuotient_kzgQuotient {F : Type*} [Field F] [DecidableEq 
         by_cases hS : S = ∅
         · subst hS
           simp
-        · have hpos : 0 < S.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hS)
-          by_cases h0 : _root_.Lagrange.interpolate S id (fun w => Q₁.eval w) = 0
+        · by_cases h0 : _root_.Lagrange.interpolate S id (fun w => Q₁.eval w) = 0
           · simp [h0]
           · exact _root_.Lagrange.degree_interpolate_lt (fun w => Q₁.eval w)
               Function.injective_id.injOn
@@ -1276,11 +1211,8 @@ private theorem kzgMultiQuotient_kzgQuotient {F : Type*} [Field F] [DecidableEq 
   have hR : R = _root_.Lagrange.interpolate (insert z S) id (fun w => f.eval w) := by
     rw [_root_.Lagrange.eq_interpolate (s := insert z S) (v := id)
       Function.injective_id.injOn hdeg]
-    rw [_root_.Lagrange.interpolate]
-    exact Finset.sum_congr rfl fun w hw => by
-      have h := heval w hw
-      dsimp only [id_eq] at h ⊢
-      rw [h]
+    exact _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun w hw => by
+      simpa only [id_eq] using heval w hw
   refine mul_right_cancel₀ (_root_.Lagrange.nodal_ne_zero (s := insert z S) (v := id)) ?_
   rw [hmul, hR, kzgMultiQuotient_mul_nodal]
 
@@ -1405,15 +1337,13 @@ theorem kzgVerifySingleWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg :
     (srs : KZGSRS P d deg) (comm : P.G₀.Carrier d) (z y : ℕ) (pi : P.G₀.Carrier d) :
     kzgVerifySingleWord P d (kzgSRSToWord srs) (P.G₀.encode d comm) z y (P.G₀.encode d pi) =
       kzgVerifySingle srs comm (z : ZMod (P.G₀.order d)) (y : ZMod (P.G₀.order d)) pi := by
-  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-  have hneg (x : ℕ) :
-      ((P.G₀.order d - x % P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) =
-        -(x : ZMod (P.G₀.order d)) := by
-    rw [Nat.cast_sub (Nat.mod_lt x hq).le, ZMod.natCast_self, ZMod.natCast_mod, zero_sub]
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   unfold kzgVerifySingleWord kzgVerifySingle
   dsimp only [kzgSRSToWord]
-  rw [P.G₀.smul_encode, hneg y, neg_smul, P.G₀.add_encode, ← sub_eq_add_neg, P.pairEncoded_encode]
-  rw [P.G₁.smul_encode, hneg z, neg_smul, P.G₁.add_encode, ← sub_eq_add_neg, P.pairEncoded_encode]
+  rw [P.G₀.smul_encode, ZMod.natCast_sub_mod_eq_neg _ y, neg_smul, P.G₀.add_encode,
+    ← sub_eq_add_neg, P.pairEncoded_encode]
+  rw [P.G₁.smul_encode, ZMod.natCast_sub_mod_eq_neg _ z, neg_smul, P.G₁.add_encode,
+    ← sub_eq_add_neg, P.pairEncoded_encode]
   rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq, (P.GT.encode_injective d).eq_iff]
 
 theorem kzgOpenMultiWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
@@ -1437,9 +1367,6 @@ theorem kzgVerifyMultiWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : 
       kzgVerifyMulti srs comm
         (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).toFinset y pi := by
   have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-  have hneg1 : ((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) = -1 := by
-    rw [Nat.cast_sub hq, ZMod.natCast_self, Nat.cast_one, zero_sub]
   have hI := ofNatCoeffList_interpPolyMod hnodup y hy
   have hZ : ofNatCoeffList (P.G₀.order d) (nodalPolyMod (P.G₀.order d) (ptsYs.map Prod.fst)) =
       _root_.Lagrange.nodal
@@ -1452,8 +1379,8 @@ theorem kzgVerifyMultiWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : 
   rw [Bool.eq_iff_iff, kzgVerifyMulti_eq_true_iff]
   unfold kzgVerifyMultiWord
   dsimp only
-  rw [kzgCommitWord_eq, hI, P.G₀.smul_encode, hneg1, neg_one_smul, P.G₀.add_encode,
-    ← sub_eq_add_neg, P.pairEncoded_encode]
+  rw [kzgCommitWord_eq, hI, P.G₀.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul,
+    P.G₀.add_encode, ← sub_eq_add_neg, P.pairEncoded_encode]
   rw [kzgCommitG1Word_eq, hZ, P.pairEncoded_encode]
   rw [decide_eq_true_eq, (P.GT.encode_injective d).eq_iff]
 

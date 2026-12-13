@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
@@ -263,16 +264,13 @@ private theorem exists_mem_MATIME_of_ma_pullback {β : Type} {encB : β ↪ List
     have h2 : (v.take (p₀.eval m)).length ≤ p₀.eval m := List.length_take_le _ _
     have hW_len :
         (encMATriple encB (f a, (u.take (q₀.eval m), v.take (p₀.eval m)))).length ≤ M := by
-      simp only [encMATriple, length_encProd, encBits_apply]
-      omega
+      enc_len [encMATriple]
     have hTW_le : TW (f a, (u.take (q₀.eval m), v.take (p₀.eval m))) ≤ cW * (M + 1) ^ dW :=
       (hcW _).trans (Nat.mul_le_mul_left cW (Nat.pow_le_pow_left (by omega) dW))
     dsimp only [Function.comp_apply]
     change _ ≤ 64 * (encMATriple enc (a, (u, v))).length + 64
-    simp only [encMATriple, length_encProd, encBits_apply, encUnary_apply, List.length_replicate,
-      huL, hvL]
     dsimp only [m, M] at hta h1 h2 hTW_le ⊢
-    omega
+    enc_len [encMATriple, huL, hvL]
   · intro a L hL
     have hta := ht a
     have hqL : q₀.eval (encB (f a)).length ≤ L := by dsimp only at hta; omega
@@ -532,8 +530,8 @@ theorem padLangWith_mem_PSPACE {ν : List Bool → ℕ} {f : ℕ → ℕ} {A : S
       (fun x => c₁ * 2 ^ f x.length + c₂ + 1) :=
     ⟨fun x => t x.length, 1,
       ComputableInTimeAndSpace.mono ⟨kM, State, hfin, tm, htm⟩ (fun _ => le_rfl)
-        (fun _ => by simp only [encBits_apply]; omega),
-      fun x => by rw [encBool_apply, List.length_singleton]; dsimp only; omega⟩
+        (fun _ => by enc_len),
+      fun x => by enc_len⟩
   obtain ⟨Sv, hSv, hvS⟩ := (ComputableInPolySpace.of_polyTime
     (ArthurMerlin.computableInPolyTime_isValidPadWith hν)).exists_inSpace
   have hdec := ArthurMerlin.expPadDec.computableInPolyTime
@@ -562,8 +560,7 @@ theorem padLangWith_mem_PSPACE {ν : List Bool → ℕ} {f : ℕ → ℕ} {A : S
         (show 2 ^ ν x ≤ (ArthurMerlin.padWordWith ν x).length by omega)
       rw [Nat.add_mul, one_mul]
       omega
-    · rw [encBits_apply, Nat.add_mul, one_mul]
-      omega
+    · enc_len [Nat.add_mul, one_mul]
   · change (w ∈ ArthurMerlin.padWordWith ν '' A) ↔
       (if ArthurMerlin.isValidPadWith ν w then indicator A (ArthurMerlin.expPadDec.decode w).1
         else false) = true

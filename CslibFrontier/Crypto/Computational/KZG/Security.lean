@@ -12,41 +12,41 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Asymptotic t-SDH and KZG Evaluation-Binding Security
 
-This module formalizes the asymptotic `t`-Strong Diffie–Hellman (`TSDH`) assumption and
-single-point evaluation-binding security (`EvalBindingSecure`) for word-level KZG polynomial
-commitments ([KateZaveruchaGoldberg2010]) over any `P : Cslib.Crypto.PairingGroupFamily`:
+This module formalizes the novel bilateral asymptotic `t`-Strong Diffie–Hellman (`TSDH`)
+assumption and single-point evaluation-binding security (`EvalBindingSecure`) for word-level KZG
+polynomial commitments over any `P : Cslib.Crypto.PairingGroupFamily`:
 
-* **`PairingGroupFamily.TSDH`**: asymptotic `t`-SDH assumption parameterized by a group setup law
-  `setup : ℕ → PMF P.G₀.Desc` and degree schedule `deg : ℕ → ℕ`. Given `[τ ^ i]₀, [τ ^ i]₁` for
-  `0 ≤ i ≤ deg n`, a uniform strict PPT adversary outputs `(z, w)` with `e(w, [τ]₁ - z • g₁) = g_T`,
-  equivalent under `c = -z` to the Boneh–Boyen (EUROCRYPT 2004 / J. Cryptology 2008) /
-  [KateZaveruchaGoldberg2010] §2.1 formulation `(c, (τ + c)⁻¹ • g₀)`.
-* **`PairingGroupFamily.EvalBindingSecure`**: asymptotic evaluation-binding security for any SRS
-  distribution `srsSetup : ℕ → PMF (KZGInstance P)`, requiring negligible probability of outputting
-  a commitment `comm`, point `z`, and two verifying openings `(y₁, π₁), (y₂, π₂)` with `y₁ ≠ y₂`.
+* **`PairingGroupFamily.TSDH`**: novel to this library; asymptotic bilateral `t`-SDH assumption
+  parameterized by an arbitrary group setup law `setup : ℕ → PMF P.G₀.Desc` and arbitrary degree
+  schedule `deg : ℕ → ℕ`. Given `[τ ^ i]₀, [τ ^ i]₁` for `0 ≤ i ≤ deg n` and `g1Tau = τ • g₁`
+  (even at `deg n = 0`) for uniform `τ : ZMod q` (including `0`), a uniform strict PPT adversary
+  outputs `(z, w)` with `e(w, [τ]₁ - z • g₁) = g_T` (matching `(τ + c)⁻¹ • g₀` under `c = -z`).
+* **`PairingGroupFamily.EvalBindingSecure`**: novel to this library; asymptotic single-point
+  evaluation-binding security for any SRS distribution `srsSetup : ℕ → PMF (KZGInstance P)`,
+  requiring negligible probability that a uniform strict PPT adversary outputs a typed
+  `EvalEquivocation` `(comm, z, y₁, π₁, y₂, π₂)` with `y₁ ≠ y₂` where both openings pass
+  `kzgVerifySingle`.
 * **`PairingGroupFamily.evalBindingToTSDH` & `evalBindingSecure_of_tSDH`**: explicit certified PPT
-  reduction via `extractTrapdoor_of_equivocation` and statistical closeness of `kzgSampleInstance`
-  to uniform `τ : ZMod q` within `1 / 2 ^ n`.
+  reduction step via `extractTrapdoor_of_equivocation` and statistical closeness of
+  `kzgSampleInstance` to uniform `τ : ZMod q` within `1 / 2 ^ n`.
 
 ## References
 
 * [A. Kate, G. M. Zaverucha, I. Goldberg, *Constant-Size Commitments to Polynomials and Their
-  Applications*][KateZaveruchaGoldberg2010], Sections 2.1 and 3.2 (Theorem 1).
+  Applications*][KateZaveruchaGoldberg2010].
 -/
 
 public section
@@ -125,12 +125,29 @@ samples uniform trapdoor `τ`, gives `KZGSRS.setup P d (deg n) τ`, and accepts 
   let out ← ProbComp.eval (adversary n d (deg n) srs)
   return decide (P.pair d out.witness (srs.g1Tau - out.point • P.G₁.generator d) = P.GT.generator d)
 
-/-- The asymptotic `t`-Strong Diffie–Hellman assumption (`t`-SDH) over a pairing group family
-`P` for setup law `setup` and degree schedule `deg`: novel to this library, formalizing the
-polynomial-degree trapdoor inversion hardness assumption used by [KateZaveruchaGoldberg2010]
-(Sections 2.1 and 3.2; cf. Boneh–Boyen, EUROCRYPT 2004 / J. Cryptology 2008) in shifted form
-`e(w, [τ]₁ - z • g₁) = g_T` (matching `(τ + c)⁻¹ • g₀` under `c = -z`). Every uniform strict PPT
-adversary succeeds with negligible probability. This is a hypothesis, not a theorem. -/
+/-- The asymptotic bilateral `t`-Strong Diffie–Hellman assumption (`t`-SDH) over a pairing group
+family `P` for setup law `setup` and degree schedule `deg`: novel to this library, asking every
+uniform strict PPT adversary given `(1^n, d, 1^(deg n), KZGSRS.setup P d (deg n) τ)` for uniform
+`τ : ZMod (P.G₀.order d)` to find `(z, w)` with `e(w, [τ]₁ - z • g₁) = g_T` (matching
+`(τ + c)⁻¹ • g₀` under `c = -z`, cf. [KateZaveruchaGoldberg2010] and Boneh–Boyen 2004/2008) with
+only negligible probability.
+
+Differs from asymmetric Boneh–Boyen `q`-SDH (and `BonehBoyenSig.QSDHHard`) in three respects:
+1. `KZGSRS.setup` exposes `[τ ^ i]₁` for all `0 ≤ i ≤ deg n` in `G₁` (bilateral `t`-SDH, strictly
+   stronger than asymmetric `q`-SDH which only gives `[τ]₁`) and still exposes `g1Tau = τ • g₁`
+   when `deg n = 0`;
+2. `τ` is sampled from `ZMod q` including `0` (where recognizing `g1Tau = 0` lets a PPT adversary
+   win via `(1, -g₀)` with probability `1 / q`) rather than `(ZMod q)ˣ`;
+3. `setup` and `deg` are arbitrary (superpolynomial `deg n` grants PPT adversaries superpolynomial
+   time via unary `degree`/`srs`, and `setup` need not be efficiently samplable) against uniform
+   strict PPT adversaries.
+
+Computing `τ` solves `TSDH` for any `z ≠ τ`, so `TSDH` is stronger than
+`PrimeOrderGroupFamily.DiscreteLog`; no formal implication to or from `DiscreteLog`, `CDH`,
+`CoCDH`, `DecisionBDH`, or `BonehBoyenSig.QSDHHard` is proved here. Plausible in the generic
+bilinear group model on cryptographic pairing families for polynomially bounded `deg`, efficiently
+samplable nondegenerate `setup`, and superpolynomially growing `q`. This is a hypothesis, not a
+theorem. -/
 @[expose] def TSDH (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (deg : ℕ → ℕ) : Prop :=
   ∀ adversary : P.TSDHAdversary, adversary.IsPPT →
     Negligible fun n => (P.tsdhGame setup deg adversary n).succProbability
@@ -229,8 +246,15 @@ distinct values `e.value₁ ≠ e.value₂` both verify against the same commitm
 
 /-- Asymptotic single-point evaluation-binding security for KZG polynomial commitments over `P`
 under SRS setup distribution `srsSetup`: novel to this library, requiring that every uniform strict
-PPT adversary produces a valid evaluation equivocation with negligible probability. This is a
-security definition (hypothesis/target property), not a theorem. -/
+PPT adversary produces a valid typed `EvalEquivocation` with negligible probability.
+
+Differs from standard KZG evaluation binding (cf. [KateZaveruchaGoldberg2010]) by covering
+single-point evaluation binding only (leaving polynomial binding, multi-point binding, and hiding
+outside its scope), quantifying over typed `EvalEquivocation` outputs (valid group encodings)
+rather than arbitrary words passed to `kzgVerifySingleWord`, allowing arbitrary `srsSetup`, and
+clocking adversaries in `|(1^n, d, 1^deg, srs)|`. Plausible under `kzgHonestSetup setup deg`
+whenever `TSDH setup deg` holds (`evalBindingSecure_of_tSDH`). This is a security definition
+(hypothesis/target property), not a theorem. -/
 @[expose] def EvalBindingSecure (P : PairingGroupFamily)
     (srsSetup : ℕ → PMF (KZGInstance P)) : Prop :=
   ∀ adversary : P.EvalBindingAdversary, adversary.IsPPT →
@@ -252,7 +276,7 @@ private def evalEquivocationWordExtract (P : PairingGroupFamily) (d : P.G₀.Des
     (w : EvalEquivocationWord) : TSDHOutputWord :=
   let q := P.G₀.order d
   let diff := (w.value₂ + q - w.value₁ % q) % q
-  let invDiff := if diff % q = 0 then 0 else BinaryGcd.modInv diff q
+  let invDiff := kzgInvModPrime q diff
   let negProof₂ := P.G₀.smul (d, q - 1, w.proof₂)
   let diffProof := P.G₀.add (d, w.proof₁, negProof₂)
   ⟨w.point, P.G₀.smul (d, invDiff, diffProof)⟩
@@ -261,33 +285,18 @@ private theorem evalEquivocationWordExtract_encode (P : PairingGroupFamily) (d :
     (e : EvalEquivocation P d) :
     evalEquivocationWordExtract P d (EvalEquivocation.encode d e) =
       TSDHOutput.encode d ⟨e.point, kzgExtractTrapdoor e.value₁ e.proof₁ e.value₂ e.proof₂⟩ := by
-  have hprime : Nat.Prime (P.G₀.order d) := P.G₀.prime_order d
-  have : Fact (Nat.Prime (P.G₀.order d)) := ⟨hprime⟩
-  have hq : 0 < P.G₀.order d := hprime.pos
-  have hlt1 : e.value₁.val % P.G₀.order d ≤ e.value₂.val + P.G₀.order d :=
-    (Nat.mod_lt _ hq).le.trans (Nat.le_add_left _ _)
+  have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
   let diff := (e.value₂.val + P.G₀.order d - e.value₁.val % P.G₀.order d) % P.G₀.order d
   have hdiff : (diff : ZMod (P.G₀.order d)) = e.value₂ - e.value₁ := by
-    dsimp only [diff]
-    rw [ZMod.natCast_mod, Nat.cast_sub hlt1, Nat.cast_add, ZMod.natCast_self, add_zero,
-      ZMod.natCast_mod, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
-  have hinv :
-      ((if diff % P.G₀.order d = 0 then 0 else BinaryGcd.modInv diff (P.G₀.order d) : ℕ) :
-        ZMod (P.G₀.order d)) = (e.value₂ - e.value₁)⁻¹ := by
-    rw [← hdiff]
-    by_cases hx : diff % P.G₀.order d = 0
-    · have hzx : (diff : ZMod (P.G₀.order d)) = 0 :=
-        (ZMod.natCast_eq_zero_iff diff (P.G₀.order d)).mpr (Nat.dvd_of_mod_eq_zero hx)
-      simp [hx, hzx]
-    · have hcop : Nat.Coprime diff (P.G₀.order d) := (hprime.coprime_iff_not_dvd.mpr fun hdvd =>
-        hx (Nat.mod_eq_zero_of_dvd hdvd)).symm
-      simp only [hx, ↓reduceIte, BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val]
-  have hneg1 : ((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) = -1 := by
-    rw [Nat.cast_sub hq, ZMod.natCast_self, Nat.cast_one, zero_sub]
+    simpa only [diff, ZMod.natCast_zmod_val] using
+      ZMod.natCast_add_sub_mod_eq_sub (P.G₀.order d) e.value₂.val e.value₁.val
+  have hinv : ((kzgInvModPrime (P.G₀.order d) diff : ℕ) : ZMod (P.G₀.order d)) =
+      (e.value₂ - e.value₁)⁻¹ := by
+    rw [kzgInvModPrime_eq_inv, hdiff]
   unfold evalEquivocationWordExtract
   dsimp only [EvalEquivocation.encode, TSDHOutput.encode, kzgExtractTrapdoor]
-  rw [P.G₀.smul_encode, hneg1, neg_one_smul, P.G₀.add_encode, ← sub_eq_add_neg, P.G₀.smul_encode,
-    hinv]
+  rw [P.G₀.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, P.G₀.add_encode, ← sub_eq_add_neg,
+    P.G₀.smul_encode, hinv]
 
 private theorem computableInPolyTime_evalEquivocationWordExtract (P : PairingGroupFamily) :
     ComputableInPolyTime
@@ -307,9 +316,7 @@ private theorem computableInPolyTime_evalEquivocationWordExtract (P : PairingGro
   have hdiff := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_add' hv₂ hq)
       (ComputableInPolyTime.binary_mod' hv₁ hq)) hq
-  have hinv := ComputableInPolyTime.ite_decide
-    (.decide_eq' (ComputableInPolyTime.binary_mod' hdiff hq) (.const 0)) (.const 0)
-    (ComputableInPolyTime.binary_modInv' hdiff hq)
+  have hinv := computableInPolyTime_kzgInvModPrime hq hdiff
   have hp₁ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.proof₁)
       Q encBits := by fun_prop
   have hp₂ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.proof₂)
@@ -380,21 +387,18 @@ theorem succProbability_evalBindingGame_ideal_le_tsdhGame (P : PairingGroupFamil
       P.pair x.1 (kzgExtractTrapdoor e.value₁ e.proof₁ e.value₂ e.proof₂)
         ((KZGSRS.setup P x.1 (deg n) x.2).g1Tau - e.point • P.G₁.generator x.1) =
         P.GT.generator x.1
+  have hdecide {P : Prop} {inst₁ inst₂ : Decidable P} :
+      @decide P inst₁ = @decide P inst₂ := decide_eq_decide.mpr Iff.rfl
   have h1 : P.evalBindingGame (P.kzgIdealSetup setup deg) adversary n =
       μ.bind fun x => (run x).map fun e => @decide (p x e) (Classical.propDecidable _) := by
-    simp only [evalBindingGame, kzgIdealSetup, μ, run, p, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-    simp only [← PMF.bind_pure_comp]
+    simp only [evalBindingGame, kzgIdealSetup, μ, run, p, pmf_norm, ← PMF.bind_pure_comp]
     exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
-      congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl))))
+      congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure hdecide)))
   have h2 : P.tsdhGame setup deg (P.evalBindingToTSDH adversary) n =
       μ.bind fun x => (run x).map fun e => @decide (q x e) (Classical.propDecidable _) := by
-    simp only [tsdhGame, evalBindingToTSDH, μ, run, q, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map,
-      Function.comp_def, PMF.pure_bind]
-    simp only [← PMF.bind_pure_comp]
+    simp only [tsdhGame, evalBindingToTSDH, μ, run, q, pmf_norm, ← PMF.bind_pure_comp]
     exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
-      congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl))))
+      congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure hdecide)))
   rw [h1, h2]
   refine Game.succProbability_bind_le_of_imp μ run p q fun ⟨d, τ⟩ _ e _ h => ?_
   exact (extractTrapdoor_of_equivocation (P := P) (desc := d) (d := deg n) τ e.commitment e.point
@@ -417,11 +421,10 @@ theorem succProbability_evalBindingGame_le_tsdhGame (P : PairingGroupFamily)
   exact hdist.trans (add_le_add (P.succProbability_evalBindingGame_ideal_le_tsdhGame setup deg
     adversary n) hadv)
 
-/-- Asymptotic evaluation-binding security step for word-level KZG polynomial commitments under
-`TSDH` ([KateZaveruchaGoldberg2010], Theorem 1, Section 3.2): for any group setup `setup` and
-degree schedule `deg`, `P.TSDH setup deg` implies
-`P.EvalBindingSecure (P.kzgHonestSetup setup deg)`.
--/
+/-- Single-point evaluation-binding reduction step under the novel bilateral `TSDH` assumption
+(leaving polynomial binding, multi-point binding, hiding, and arbitrary-word verification outside
+its scope; `#5293`): for any group setup `setup` and degree schedule `deg`, `P.TSDH setup deg`
+implies `P.EvalBindingSecure (P.kzgHonestSetup setup deg)`. -/
 theorem evalBindingSecure_of_tSDH {P : PairingGroupFamily} {setup : ℕ → PMF P.G₀.Desc}
     {deg : ℕ → ℕ} (hTSDH : P.TSDH setup deg) :
     P.EvalBindingSecure (P.kzgHonestSetup setup deg) := by

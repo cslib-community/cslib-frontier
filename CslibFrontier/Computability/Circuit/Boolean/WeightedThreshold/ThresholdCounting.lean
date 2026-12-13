@@ -463,21 +463,19 @@ theorem card_isDepthTwoOverWeights_le {κ : Type*} [Fintype κ] [DecidableEq κ]
 
 /-! ### Embedded subcube completions and collapse of depth-two threshold circuits -/
 
-/-- Lift an assignment `u : κ → Bool` along `emb : κ → ι` (`false` outside `univ.image emb`). -/
-noncomputable def liftAssign {κ ι : Type*} [Fintype κ] [DecidableEq ι]
-    (emb : κ → ι) (u : κ → Bool) (i : ι) : Bool :=
-  if h : ∃ j : κ, emb j = i then u h.choose else false
+/-- Lift an assignment `u : κ → Bool` along `emb : κ → ι` (`false` outside `Set.range emb`). -/
+noncomputable def liftAssign {κ ι : Type*} (emb : κ → ι) (u : κ → Bool) (i : ι) : Bool :=
+  Function.extend emb u (fun _ => false) i
 
 /-- Replace the coordinates of `w : ι → Bool` inside `univ.image emb` by `u : κ → Bool`. -/
 noncomputable def embedUpdate {κ ι : Type*} [Fintype κ] [DecidableEq ι]
     (emb : κ → ι) (w : ι → Bool) (u : κ → Bool) : ι → Bool :=
   restrictUpdate (univ.image emb) w (liftAssign emb u)
 
-@[simp] theorem liftAssign_emb {κ ι : Type*} [Fintype κ] [DecidableEq ι]
+@[simp] theorem liftAssign_emb {κ ι : Type*}
     {emb : κ → ι} (hinj : Function.Injective emb) (u : κ → Bool) (j : κ) :
     liftAssign emb u (emb j) = u j := by
-  have hex : ∃ j' : κ, emb j' = emb j := ⟨j, rfl⟩
-  simp only [liftAssign, hex, ↓reduceDIte]; rw [hinj hex.choose_spec]
+  simp only [liftAssign, hinj.extend_apply]
 
 @[simp] theorem embedUpdate_emb {κ ι : Type*} [Fintype κ] [DecidableEq ι]
     {emb : κ → ι} (hinj : Function.Injective emb) (w : ι → Bool) (u : κ → Bool) (j : κ) :
@@ -775,7 +773,7 @@ private theorem sum_sum_card_filter_comm {α β γ : Type*} [Fintype β] [Fintyp
 `w : Fin n → Bool`, gives at most `|κ → τ| * 2 ^ n * (4 * (1 / |τ|) * c.size * √n)`, for any set
 `G` of gates of `c`. -/
 theorem sum_card_filter_not_forcedToConst_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n t : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n t : ℕ}
     (c : Circuit signature n t) (G : Finset (Fin c.size)) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool, (#{k ∈ G | ¬ ForcedToConst
@@ -805,7 +803,7 @@ theorem sum_card_filter_not_forcedToConst_blockLiveSet_le {κ τ : Type*}
 `w : Fin n → Bool`, gives at most `|κ → τ| * 2 ^ n * (4 * c.wireCount * (1 / |τ|) * √(1 / |τ|))`,
 for any set `G` of gates of `c`. -/
 theorem sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n t : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n t : ℕ}
     (c : Circuit signature n t) (G : Finset (Fin c.size)) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool, (#{k ∈ G | ¬ ForcedToAtMostOne
@@ -836,7 +834,7 @@ theorem sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le {κ τ : Type*}
 `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
 `|κ → τ| * 2 ^ n * (4 * (1 / |τ|) * c.size * √n)`. -/
 theorem sum_circuitUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n : ℕ}
     (c : Circuit signature n 1) (o : Fin 1) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool,
@@ -852,7 +850,7 @@ theorem sum_circuitUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
 selections `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
 `|κ → τ| * 2 ^ n * (4 * c.wireCount * (1 / |τ|) * √(1 / |τ|))`. -/
 theorem sum_circuitUnforcedAtMostOneCount_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n : ℕ}
     (c : Circuit signature n 1) (o : Fin 1) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool,

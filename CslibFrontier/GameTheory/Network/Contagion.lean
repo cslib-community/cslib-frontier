@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Lattice.Fold
@@ -680,14 +681,7 @@ theorem not_isContagious_progressiveStep_of_half_lt [Infinite V]
       have hmaj : G.degree u < 2 * (G.neighborFinset u ∩ X).card := by
         have := mul_lt_mul_of_pos_right hq hdu
         exact_mod_cast (by linarith : (G.degree u : ℝ) < 2 * ((G.neighborFinset u ∩ X).card : ℝ))
-      have hdisj_nb : Disjoint (G.neighborFinset u ∩ X) (G.neighborFinset u \ (X ∪ D)) :=
-        Finset.disjoint_left.2 fun w hw1 hw2 =>
-          (Finset.mem_sdiff.1 hw2).2 (Finset.mem_union_left _ (Finset.mem_inter.1 hw1).2)
-      have hcard_le :
-          (G.neighborFinset u ∩ X).card + (G.neighborFinset u \ (X ∪ D)).card ≤ G.degree u := by
-        rw [← Finset.card_union_of_disjoint hdisj_nb, ← G.card_neighborFinset_eq_degree]
-        exact Finset.card_le_card (Finset.union_subset Finset.inter_subset_left Finset.sdiff_subset)
-      omega
+      finset_card [G.card_neighborFinset_eq_degree u]
     have hsum_lt :
         ∑ u ∈ D, (G.neighborFinset u \ (X ∪ D)).card < ∑ u ∈ D, (G.neighborFinset u ∩ X).card :=
       Finset.sum_lt_sum_of_nonempty hDne hlt_each

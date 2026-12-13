@@ -14,7 +14,9 @@ public import Mathlib.Basic.Sign.Defs
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Prover-estimator debate: the game
@@ -574,16 +576,13 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     have hstep : |(P.map F true).toReal - (if F zs then 1 else 0)| ≤ G.stability * ε := by
       have hclose : QueryComplexity.IsMarginallyClose zs (ENNReal.ofReal ε) P := by
         intro i
-        rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top P _)]
-        refine ENNReal.ofReal_le_ofReal ?_
+        ennreal_to_real
         rw [Probability.PMF.toReal_toOuterMeasure_setOf_ne P (fun z => z i) zs]
         exact hj i
       have hs := hstab k v hv (ENNReal.ofReal ε) P hclose
-      have hs' := ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.coe_ne_top
-        ENNReal.ofReal_ne_top) hs
-      rw [ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.toReal_ofReal hε0] at hs'
-      have hs'' : (P.toOuterMeasure {a | F a ≠ F zs}).toReal ≤ G.stability * ε := hs'
-      rwa [Probability.PMF.toReal_toOuterMeasure_setOf_ne P F zs] at hs''
+      ennreal_to_real at hs
+      rw [← Probability.PMF.toReal_toOuterMeasure_setOf_ne P F zs]
+      exact hs
     have hC : F zs = g (k + 1) x v := hprov.node k v hv
     rw [hC] at hstep
     -- the rounds below the selected subquery pay at least `r ^ k ε`
@@ -683,11 +682,8 @@ theorem le_toOuterMeasure_le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤
     rw [Set.compl_inter, two_mul]
     exact (MeasureTheory.measure_union_le _ _).trans
       (add_le_add (hcompl A hprov) (hcompl S hstab))
-  have h1 := Probability.PMF.toOuterMeasure_add_compl_ennreal μ (A ∩ S)
-  have hle : 1 - 2 * γ ≤ μ.toOuterMeasure (A ∩ S) := by
-    rw [tsub_le_iff_right, ← h1]
-    exact add_le_add le_rfl hAS
-  exact hle.trans (MeasureTheory.measure_mono hsub)
+  exact (Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le μ (A ∩ S) hAS).trans
+    (MeasureTheory.measure_mono hsub)
 
 end Game
 

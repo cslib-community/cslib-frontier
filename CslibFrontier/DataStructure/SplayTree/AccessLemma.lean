@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.SplayTree.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Sleator–Tarjan's Access Lemma, Static Optimality, and Update Bounds
@@ -32,8 +33,6 @@ this is a structural BST rotation cost, not a Word-RAM or Turing-machine running
 
 * `subtreeWeight`, `nodeRank`, `potential`: parameterized subtree weight, base-2 logarithmic node
   rank, and rank-sum potential ([SleatorTarjan1985b], Section 2, p. 658).
-* `splayCost`, `splaySeq`, `splaySeqCost`, `splaySeqRotations`: single-splay and multi-access
-  sequence rotation-cost measures.
 * `unitWeight`, `unitPotential`: unit-weight specialization (`w = fun _ => 1`) used for the
   Balance Theorem and dynamic dictionary updates ([SleatorTarjan1985b], Section 2, Theorem 1,
   p. 659; Section 3, Lemma 2 and Theorem 6, pp. 663–665).
@@ -128,30 +127,28 @@ theorem subtreeWeight_pos {w : α → ℝ} (hw : ∀ x, 0 < w x) {t : BinaryTree
 theorem subtreeWeight_plug_congr (w : α → ℝ) {t₁ t₂ : BinaryTree α} (ctx : List (Frame α))
     (h : subtreeWeight w t₁ = subtreeWeight w t₂) :
     subtreeWeight w (plug t₁ ctx) = subtreeWeight w (plug t₂ ctx) := by
-  induction ctx generalizing t₁ t₂ with
-  | nil => exact h
-  | cons f _ ih => cases f <;> exact ih (by simp only [subtreeWeight_node, h])
+  fun_induction plug t₁ ctx generalizing t₂ with
+  | case1 => exact h
+  | case2 _ _ _ _ ih | case3 _ _ _ _ ih => exact ih (by simp only [subtreeWeight_node, h])
 
 theorem le_subtreeWeight_plug {w : α → ℝ} (hw : ∀ x, 0 ≤ w x) (t : BinaryTree α)
     (ctx : List (Frame α)) :
     subtreeWeight w t ≤ subtreeWeight w (plug t ctx) := by
-  induction ctx generalizing t with
-  | nil => exact le_rfl
-  | cons f _ ih =>
-    cases f with
-    | left p r => exact (subtreeWeight_node_bounds hw p t r).2.1.trans (ih _)
-    | right l p => exact (subtreeWeight_node_bounds hw p l t).2.2.trans (ih _)
+  fun_induction plug t ctx with
+  | case1 => exact le_rfl
+  | case2 _ p r _ ih => exact (subtreeWeight_node_bounds hw p _ r).2.1.trans ih
+  | case3 _ l p _ ih => exact (subtreeWeight_node_bounds hw p l _).2.2.trans ih
 
 theorem subtreeWeight_splayUp (w : α → ℝ) (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
     subtreeWeight w (splayUp x l r ctx).tree = subtreeWeight w (plug (.node x l r) ctx) := by
-  induction l, r, ctx using splayUp.induct x with
+  fun_induction splayUp x l r ctx with
   | case1 => rfl
   | case2 | case3 =>
-    simp only [splayUp, plug_left, plug_right, plug_nil, subtreeWeight_node]
+    simp only [plug_left, plug_right, plug_nil, subtreeWeight_node]
     ac_rfl
-  | case4 _ _ _ _ _ _ _ ih | case5 _ _ _ _ _ _ _ ih | case6 _ _ _ _ _ _ _ ih
-    | case7 _ _ _ _ _ _ _ ih =>
-    simp only [splayUp, plug_left, plug_right]
+  | case4 _ _ _ _ _ _ _ _ ih | case5 _ _ _ _ _ _ _ _ ih | case6 _ _ _ _ _ _ _ _ ih
+    | case7 _ _ _ _ _ _ _ _ ih =>
+    simp only [plug_left, plug_right]
     exact ih.trans (subtreeWeight_plug_congr w _ (by simp only [subtreeWeight_node]; ac_rfl))
 
 @[simp] theorem subtreeWeight_splayMin (w : α → ℝ) (t : BinaryTree α) :
@@ -217,23 +214,10 @@ theorem potential_plug_sub_eq (w : α → ℝ) {t₁ t₂ : BinaryTree α} (ctx 
       simp only [plug_left, plug_right, plug_nil] at hr ⊢ <;>
       simp only [potential_node, hr, add_sub_add_left_eq_sub, add_sub_add_right_eq_sub]
 
-/-- Sleator–Tarjan rotation-plus-one access cost for a single splay ([SleatorTarjan1985b],
-Section 2, p. 658): the number of edge rotations performed, or `1` when zero rotations are
-performed. Counts BST rotations (plus `1` at `0`), not machine instructions. -/
-@[expose] def splayCost (res : SplayResult α) : ℕ :=
-  max res.rotations 1
-
-theorem rotations_le_splayCost (res : SplayResult α) : res.rotations ≤ splayCost res :=
-  le_max_left _ _
-
-theorem one_le_splayCost (res : SplayResult α) : 1 ≤ splayCost res :=
-  le_max_right _ _
-
 /-- An amortized `splayCost` bound gives the same amortized bound on rotations. -/
 private theorem rotations_amortized_le {res : SplayResult α} {a c b : ℝ}
     (h : (splayCost res : ℝ) + a - c ≤ b) : (res.rotations : ℝ) + a - c ≤ b := by
-  have : (res.rotations : ℝ) ≤ splayCost res := by exact_mod_cast rotations_le_splayCost res
-  linarith
+  cast_linarith [rotations_le_splayCost res]
 
 /-! ### Elementary AM-GM Binary-Logarithm Inequality and Bottom-Up Access Lemma -/
 
@@ -292,7 +276,7 @@ private theorem splayUp_double_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w 
   have hr_root := nodeRank_congr (subtreeWeight_plug_congr w ctx hsw)
   have hpot_plug := potential_plug_sub_eq w ctx hsw
   have hite : (if ctx.isEmpty then (0 : ℝ) else 1) ≤ 1 := by split <;> norm_num
-  push_cast; linarith
+  cast_linarith
 
 /-- **Bottom-Up Access Lemma** ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658):
 for any positive weights `w`, bottom-up splaying of `(x, l, r)` through `ctx` has amortized
@@ -305,44 +289,44 @@ theorem splayUp_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
       3 * (nodeRank w (plug (.node x l r) ctx) - nodeRank w (.node x l r)) +
         if ctx.isEmpty then 0 else 1 := by
   have hw0 : ∀ y, 0 ≤ w y := fun y => (hw y).le
-  induction l, r, ctx using splayUp.induct x with
-  | case1 => simp [splayUp]
+  fun_induction splayUp x l r ctx with
+  | case1 => simp
   | case2 l r p c =>
-    simp only [splayUp, plug_left, plug_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+    simp only [plug_left, plug_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
       Nat.cast_one]
     exact splayUp_zig_amortized_le hw (p₁ := .node p r c)
       (by simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw0 c])
       (by simp only [subtreeWeight_node]; linarith [hw x, subtreeWeight_nonneg hw0 l])
   | case3 l r c p =>
-    simp only [splayUp, plug_right, plug_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+    simp only [plug_right, plug_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
       Nat.cast_one]
     exact splayUp_zig_amortized_le hw (p₁ := .node p c l)
       (by simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw0 c])
       (by simp only [subtreeWeight_node]; linarith [hw x, subtreeWeight_nonneg hw0 r])
-  | case4 l r p c g d ctx ih =>
-    simp only [splayUp, plug_left, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+  | case4 l r p c g d ctx _ ih =>
+    simp only [plug_left, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
     exact splayUp_double_amortized_le hw ih (p₀ := .node p (.node x l r) c) (c₁ := .node x l r)
       (c₂ := .node g c d) (m₁ := .node p r (.node g c d))
       (by simp only [subtreeWeight_node]; linarith [hw p])
       (by simp only [subtreeWeight_node]; linarith [hw x, subtreeWeight_nonneg hw0 l])
       (by simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw0 c])
-  | case5 l r c p d g ctx ih =>
-    simp only [splayUp, plug_right, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+  | case5 l r c p d g ctx _ ih =>
+    simp only [plug_right, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
     exact splayUp_double_amortized_le hw ih (p₀ := .node p c (.node x l r)) (c₁ := .node x l r)
       (c₂ := .node g d c) (m₁ := .node p (.node g d c) l)
       (by simp only [subtreeWeight_node]; linarith [hw p])
       (by simp only [subtreeWeight_node]; linarith [hw x, subtreeWeight_nonneg hw0 r])
       (by simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw0 c])
-  | case6 l r a p g d ctx ih =>
-    simp only [splayUp, plug_right, plug_left, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+  | case6 l r a p g d ctx _ ih =>
+    simp only [plug_right, plug_left, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
     exact splayUp_double_amortized_le hw ih (p₀ := .node p a (.node x l r)) (c₁ := .node p a l)
       (c₂ := .node g r d) (m₁ := .node x l r)
       (by simp only [subtreeWeight_node]; linarith [hw x])
       (by simp only [subtreeWeight_node]
           linarith [hw p, hw g, subtreeWeight_nonneg hw0 a, subtreeWeight_nonneg hw0 d])
       (by simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw0 a])
-  | case7 l r p c d g ctx ih =>
-    simp only [splayUp, plug_left, plug_right, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+  | case7 l r p c d g ctx _ ih =>
+    simp only [plug_left, plug_right, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
     exact splayUp_double_amortized_le hw ih (p₀ := .node p (.node x l r) c) (c₁ := .node g d l)
       (c₂ := .node p r c) (m₁ := .node x l r)
       (by simp only [subtreeWeight_node]; linarith [hw x])
@@ -595,55 +579,11 @@ theorem potential_sub_potential_le_sum_logb {w : α → ℝ} (hw : ∀ y, 0 < w 
     exact Finset.sum_congr rfl fun y _ => (Real.logb_div hWpos.ne' (hw y).ne').symm
   linarith
 
-/-- Execute a sequence of `splay` operations `xs` starting from `t`, returning the final tree
-and the list of per-operation `SplayResult`s. -/
-@[expose] def splaySeq : List α → BinaryTree α → BinaryTree α × List (SplayResult α)
-  | [], t => (t, [])
-  | x :: xs, t =>
-      let res := splay x t
-      let rest := splaySeq xs res.tree
-      (rest.1, res :: rest.2)
-
-/-- Total Sleator–Tarjan rotation-plus-one access cost (`∑ max rotations 1`) across an access
-sequence `xs` ([SleatorTarjan1985b], Section 2, p. 658). -/
-@[expose] def splaySeqCost (xs : List α) (t : BinaryTree α) : ℕ :=
-  ((splaySeq xs t).2.map splayCost).sum
-
-/-- Total edge rotations across an access sequence `xs`. -/
-@[expose] def splaySeqRotations (xs : List α) (t : BinaryTree α) : ℕ :=
-  ((splaySeq xs t).2.map SplayResult.rotations).sum
-
-@[simp] theorem splaySeq_nil (t : BinaryTree α) : splaySeq [] t = (t, []) := rfl
-
-@[simp] theorem splaySeqCost_nil (t : BinaryTree α) : splaySeqCost [] t = 0 := rfl
-
-@[simp] theorem splaySeqCost_cons (x : α) (xs : List α) (t : BinaryTree α) :
-    splaySeqCost (x :: xs) t = splayCost (splay x t) + splaySeqCost xs (splay x t).tree := rfl
-
-theorem splaySeqRotations_le_splaySeqCost (xs : List α) (t : BinaryTree α) :
-    splaySeqRotations xs t ≤ splaySeqCost xs t := by
-  induction xs generalizing t with
-  | nil => exact le_rfl
-  | cons x xs ih =>
-    simp only [splaySeqRotations, splaySeqCost, splaySeq, List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (rotations_le_splayCost _) (ih _)
-
-theorem splaySeq_ordered_and_elements (xs : List α) {t : BinaryTree α} (ht : Ordered t) :
-    Ordered (splaySeq xs t).1 ∧ elements (splaySeq xs t).1 = elements t := by
-  induction xs generalizing t with
-  | nil => exact ⟨ht, rfl⟩
-  | cons x xs ih =>
-    simp only [splaySeq]
-    obtain ⟨ho, he⟩ := ih (ordered_splay ht x)
-    exact ⟨ho, he.trans (elements_splay x t)⟩
-
 @[simp] theorem subtreeWeight_splaySeq (w : α → ℝ) (xs : List α) (t : BinaryTree α) :
     subtreeWeight w (splaySeq xs t).1 = subtreeWeight w t := by
-  induction xs generalizing t with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [splaySeq]
-    exact (ih (splay x t).tree).trans (subtreeWeight_splay w x t)
+  fun_induction splaySeq xs t with
+  | case1 => rfl
+  | case2 x xs t _ _ ih => exact ih.trans (subtreeWeight_splay w x t)
 
 theorem subtreeWeight_unitWeight_eq_card {t : BinaryTree α} (ht : Ordered t) :
     subtreeWeight (unitWeight (α := α)) t = (elements t).card := by
@@ -653,16 +593,16 @@ private theorem splaySeqCost_unit_telescoping (xs : List α) {t : BinaryTree α}
     (ht : Ordered t) (hne : t ≠ .nil) :
     (splaySeqCost xs t : ℝ) + unitPotential (splaySeq xs t).1 - unitPotential t ≤
       xs.length * (3 * Real.logb 2 (elements t).card + 1) := by
-  induction xs generalizing t with
-  | nil => simp
-  | cons x xs ih =>
+  fun_induction splaySeq xs t with
+  | case1 => simp
+  | case2 x xs t _ _ ih =>
     have hne' : (splay x t).tree ≠ .nil := fun h => hne ((tree_splay_eq_nil_iff x t).mp h)
     obtain ⟨_, _, _, hstep⟩ := exists_mem_splay_splayCost_amortized_le
       (w := unitWeight) (fun _ => zero_lt_one) ht hne x
     rw [subtreeWeight_unitWeight_eq_card ht, unitWeight, div_one] at hstep
     have hrest := ih (ordered_splay ht x) hne'
     rw [elements_splay x t] at hrest
-    simp only [splaySeqCost_cons, splaySeq, List.length_cons, Nat.cast_add, Nat.cast_one]
+    simp only [splaySeqCost_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
     change (splayCost (splay x t) : ℝ) + (splaySeqCost xs (splay x t).tree : ℝ) +
         unitPotential (splaySeq xs (splay x t).tree).1 - unitPotential t ≤ _
     change (splayCost (splay x t) : ℝ) + unitPotential (splay x t).tree - unitPotential t ≤ _
@@ -691,14 +631,14 @@ private theorem splaySeqCost_present_telescoping {w : α → ℝ} (hw : ∀ y, 0
     (xs : List α) {t : BinaryTree α} (ht : Ordered t) (hxs : ∀ x ∈ xs, x ∈ elements t) :
     (splaySeqCost xs t : ℝ) + potential w (splaySeq xs t).1 - potential w t ≤
       (xs.map fun x => 3 * Real.logb 2 (subtreeWeight w t / w x) + 1).sum := by
-  induction xs generalizing t with
-  | nil => simp
-  | cons x xs ih =>
+  fun_induction splaySeq xs t with
+  | case1 => simp
+  | case2 x xs t _ _ ih =>
     have hstep := splay_splayCost_amortized_le_of_mem hw ht (hxs x List.mem_cons_self)
     have hrest := ih (ordered_splay ht x)
       (fun y hy => (elements_splay x t).symm ▸ hxs y (List.mem_cons_of_mem x hy))
     rw [subtreeWeight_splay w x t] at hrest
-    simp only [splaySeqCost_cons, splaySeq, List.map_cons, List.sum_cons, Nat.cast_add]
+    simp only [splaySeqCost_cons, List.map_cons, List.sum_cons, Nat.cast_add]
     linarith
 
 private theorem list_sum_map_eq_sum_count {s : Finset α} (xs : List α)
@@ -867,7 +807,7 @@ theorem unitPotential_le_card_mul_logb {t : BinaryTree α} (ht : Ordered t) :
   simpa only [unitPotential, Finset.sum_const, nsmul_eq_mul] using h
 
 private theorem logb_two_card_add_one_nonneg (n : ℕ) : 0 ≤ Real.logb 2 ((n : ℝ) + 1) :=
-  Real.logb_nonneg (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) n])
+  Real.logb_nonneg (by norm_num) (by cast_linarith)
 
 private theorem unitPotential_splay_node {t : BinaryTree α} (ht : Ordered t) (hne : t ≠ .nil)
     (x : α) :
@@ -960,10 +900,8 @@ theorem join_unitPotential_amortized_le {t₁ t₂ : BinaryTree α}
     ((join t₁ t₂).rotations : ℝ) +
         unitPotential (join t₁ t₂).tree - (unitPotential t₁ + unitPotential t₂) ≤
       3 * Real.logb 2 ((elements t₁).card + (elements t₂).card + 1) + 1 := by
-  have hn₁_nn : (0 : ℝ) ≤ (elements t₁).card := Nat.cast_nonneg _
-  have hn₂_nn : (0 : ℝ) ≤ (elements t₂).card := Nat.cast_nonneg _
   have hL : 0 ≤ Real.logb 2 (((elements t₁).card : ℝ) + (elements t₂).card + 1) :=
-    Real.logb_nonneg (by norm_num) (by linarith)
+    Real.logb_nonneg (by norm_num) (by cast_linarith)
   cases t₁ with
   | nil => simp only [join, unitPotential_nil, Nat.cast_zero]; linarith
   | node a l r =>

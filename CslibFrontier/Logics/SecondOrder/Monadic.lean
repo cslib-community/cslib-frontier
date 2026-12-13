@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.SecondOrder.Existential
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Logics.SecondOrder.Coloring
 import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Combinatorics.SimpleGraph.Metric
@@ -231,13 +232,7 @@ theorem realize_disconnected_structure_iff {V : Type w} (G : SimpleGraph V) :
   constructor
   · rintro ⟨R, hemp | ⟨⟨⟨x, hx⟩, ⟨y, hy⟩⟩, hcut⟩⟩ hconn
     · exact hconn.nonempty.elim hemp
-    · obtain ⟨p⟩ := hconn x y
-      have hstay : ∀ {u v : V}, G.Walk u v → ![u] ∈ R () → ![v] ∈ R () := by
-        intro u v p hu
-        induction p with
-        | nil => exact hu
-        | cons huv _ ih => exact ih ((hcut _ _ huv).mp hu)
-      exact hy (hstay p hx)
+    · exact hy (((hconn x y).iff_of_adj fun u v huv => hcut u v huv).mp hx)
   · intro hnot
     by_cases hne : Nonempty V
     · have hnotpre : ¬ G.Preconnected := fun hpre => hnot ⟨hpre⟩
