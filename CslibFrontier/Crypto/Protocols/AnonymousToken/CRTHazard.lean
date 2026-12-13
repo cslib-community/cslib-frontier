@@ -149,8 +149,6 @@ private theorem crtPrefixTest_wrong_guess_le [Fintype IV] [DecidableEq IV]
     _ = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) + (2 : ℝ≥0∞)⁻¹ ^ lam := by
         simp [uniformOfFintype_apply, ZMod.card, ENNReal.inv_pow]
 
-variable {IV Meta : Type} {nMult lam wBal wRand nMask kGates rSub : ℕ}
-
 /-- The Issue-to-Spend prefix-leakage experiment when `nf` sits in the first `lam` bits of the
 issuance witness: two distinct nullifiers `nf₀ ≠ nf₁` are issued using random `u₀, u₁` and `H5`;
 then `nf_b` (`nf₀` when `b = false`, `nf₁` when `b = true`) is revealed to the adversary together
