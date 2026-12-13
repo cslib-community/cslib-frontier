@@ -329,6 +329,7 @@ import CslibFrontierResults.Entries.SpreadFamilies
 import CslibFrontierResults.Entries.HornSATCompleteness
 import CslibFrontierResults.Entries.AaronsonKuperbergUnitaryOracle
 import CslibFrontierResults.Entries.OptimalProofSystems
+import CslibFrontierResults.Entries.NFAMatrix
 import CslibFrontierResults.Entries.SplitZetaPartialMatch
 import CslibFrontierResults.Entries.MuchnikOnlineMatcher
 import CslibFrontierResults.Entries.RegularSubstitution
@@ -415,6 +416,7 @@ import CslibFrontierResults.Entries.EhrenfeuchtTestSet
 import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
+import CslibFrontierResults.Entries.MarkovMixingLowerBounds
 import CslibFrontierResults.Entries.FredmanMinPlus
 import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
 import CslibFrontierResults.Entries.SamplableNotComputable
