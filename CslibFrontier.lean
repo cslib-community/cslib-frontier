@@ -10412,6 +10412,7 @@ public import CslibFrontier.Foundations.Algebra.HurwitzRadon.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SelectorFibers
 public import CslibFrontier.Crypto.Protocols.HessIBS.Security
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
@@ -16420,6 +16421,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Sourc
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
 public import CslibFrontier.Computability.Machines.Memory.MultiTape
 public import CslibFrontier.Foundations.Quantum.ClassicalShadows
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Restriction
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.SoundnessBatch
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Complexity
