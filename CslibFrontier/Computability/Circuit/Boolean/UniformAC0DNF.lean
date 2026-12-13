@@ -505,67 +505,6 @@ theorem mem_LogspaceUniformAC_zero_prefixBits (M : ℕ) (P : Fin M → Option Bo
           simp [prefixBitsSign, hr1, hr2, ob, h1.1,
             show (⟨r.val, by omega⟩ : Fin N) = ⟨2 * j.val + 1, h1.1⟩ from Fin.ext h1.2]
 
-/-- Any language of pairs `encProd encUnary encUnary (j, k)` constrained by a bounded index `j < M`
-belongs to `LogspaceUniformAC 0`. -/
-theorem mem_LogspaceUniformAC_zero_prefixUnary (M : ℕ) (P : Fin M → Bool) :
-    ({w : List Bool | ∃ (j : Fin M) (k : ℕ),
-      w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) ∈
-      LogspaceUniformAC 0 := by
-  let active (j : Fin M) (N : ℕ) : Bool := P j && decide (2 * j.val < N)
-  let lits (j : Fin M) (N : ℕ) : List (Fin N × Bool) :=
-    List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j.val))
-  refine mem_LogspaceUniformAC_zero_of_dnf (ι := Fin M) _ active lits (fun j => ?_) (fun N x => ?_)
-  · have hcond : ComputableInLogSpace (active j) encUnary encBool :=
-      (ComputableInLogSpace.bool_and (ComputableInLogSpace.const (P j)) (by logspace)).congr_fun
-        fun _ => rfl
-    have hop : ComputableInLogSpace (fun N : ℕ => Unbounded.Op.and N) encUnary Unbounded.encOp :=
-      (show ComputableInLogSpace (fun n : ℕ => 2 * n + 1) encUnary encUnary by logspace).congr
-        fun _ => rfl
-    have hbody : ComputableInLogSpace
-        (fun p : ℕ × ℕ => if decide (p.2 = 2 * j.val) then p.1 + p.2 else p.2)
-        (encProd encUnary encUnary) encNat :=
-      ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.ite (by logspace)
-        (by logspace) (by logspace))
-    have hwires := ComputableInLogSpace.map_range .unary
-      (ComputableInLogSpace.id (encIn := encUnary)) hbody
-    refine (ComputableInLogSpace.ite hcond (ComputableInLogSpace.pair hop hwires)
-      (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun N => ?_
-    cases hc : active j N with
-    | false => simp [Unbounded.dnfClauseRow]
-    | true =>
-      simp only [Unbounded.dnfClauseRow, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq,
-        true_and]
-      refine List.ext_getElem (by simp) fun r hr₁ hr₂ => ?_
-      simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
-      by_cases hr : r = 2 * j.val <;> simp [hr]
-  · constructor
-    · rintro ⟨j, hc, hall⟩
-      simp only [active, Bool.and_eq_true, decide_eq_true_eq] at hc
-      simp only [lits, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff] at hall
-      refine ⟨j, N - (2 * j.val + 1), (ofFn_eq_encProd_encUnary_encBits_iff x j.val _).mpr
-        ⟨hc.2, fun r hr => by simpa [show r.val ≠ 2 * j.val by omega] using hall r,
-         by simpa using hall ⟨2 * j.val, hc.2⟩, ?_⟩, hc.1⟩
-      refine List.ext_getElem (by simp) fun r _ hr₂ => ?_
-      simpa [encUnary_apply, show 2 * j.val + 1 + r ≠ 2 * j.val by omega] using
-        (hall ⟨2 * j.val + 1 + r, by simp at hr₂; omega⟩).symm
-    · rintro ⟨j, k, hxeq, hP⟩
-      obtain ⟨hlen, hones, hzero, hdrop⟩ :=
-        (ofFn_eq_encProd_encUnary_encBits_iff x j.val (encUnary k)).mp hxeq
-      refine ⟨j, by simp [active, hP, hlen], ?_⟩
-      simp only [lits, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
-      intro r
-      by_cases hlt : r.val < 2 * j.val
-      · simp [show r.val ≠ 2 * j.val by omega, hones r hlt]
-      · by_cases heq : r.val = 2 * j.val
-        · simp [show r = ⟨2 * j.val, hlen⟩ from Fin.ext heq, hzero]
-        · have hrk : r.val - (2 * j.val + 1) < k := by
-            have := congrArg List.length hdrop; simp at this; omega
-          have hg := congrArg (fun l : List Bool => l[r.val - (2 * j.val + 1)]?) hdrop
-          rw [encUnary_apply, List.getElem?_replicate, ite_eq_left hrk, List.getElem?_drop,
-            show 2 * j.val + 1 + (r.val - (2 * j.val + 1)) = r.val by omega,
-            List.getElem?_ofFn, dite_eq_left r.isLt, Option.some.injEq] at hg
-          simp [heq, hg.symm]
-
 private theorem unaryQuery_dnf_iff (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N) :
     (∃ j < N, (P j (N - (2 * j + 1)) && decide (2 * j < N)) = true ∧
       ∀ p ∈ List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j)), x p.1 = p.2) ↔
@@ -644,5 +583,50 @@ theorem mem_LogspaceUniformAC_zero_unaryQuery (P : ℕ → ℕ → Bool)
     refine List.ext_getElem (by simp) fun r hr₁ hr₂ => ?_
     simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
     by_cases hr : r = 2 * p.2 <;> simp [hr]
+
+private theorem computableInLogSpace_finLookup (M : ℕ) (P : Fin M → Bool) :
+    ComputableInLogSpace (fun j : ℕ => if h : j < M then P ⟨j, h⟩ else false)
+      encUnary encBool := by
+  induction M with
+  | zero =>
+    exact (ComputableInLogSpace.const false :
+      ComputableInLogSpace (fun _ : ℕ => false) encUnary encBool).congr_fun fun j =>
+        (dif_neg (Nat.not_lt_zero j)).symm
+  | succ M ih =>
+    have hstep := ComputableInLogSpace.ite
+      (by logspace : ComputableInLogSpace (fun j : ℕ => decide (j = M)) encUnary encBool)
+      (ComputableInLogSpace.const (P (Fin.last M)))
+      (ih fun i => P i.castSucc)
+    refine hstep.congr_fun fun j => ?_
+    by_cases hjm : j = M
+    · subst hjm
+      simp [Fin.last]
+    · by_cases hjlt : j < M
+      · simp [hjm, hjlt, Nat.lt_succ_of_lt hjlt]
+      · simp [hjm, hjlt, show ¬ j < M + 1 by omega]
+
+/-- Any language of pairs `encProd encUnary encUnary (j, k)` constrained by a bounded index `j < M`
+belongs to `LogspaceUniformAC 0`. -/
+theorem mem_LogspaceUniformAC_zero_prefixUnary (M : ℕ) (P : Fin M → Bool) :
+    ({w : List Bool | ∃ (j : Fin M) (k : ℕ),
+      w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) ∈
+      LogspaceUniformAC 0 := by
+  let Q : ℕ → ℕ → Bool := fun j _ => if h : j < M then P ⟨j, h⟩ else false
+  have hQ : ComputableInLogSpace (fun p : ℕ × ℕ => Q p.1 p.2)
+      (encProd encUnary encUnary) encBool :=
+    (computableInLogSpace_finLookup M P).comp (ComputableInLogSpace.fst encUnary encUnary)
+  have hlang : ({w : List Bool | ∃ (j : Fin M) (k : ℕ),
+      w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) =
+      {w : List Bool | ∃ (j m : ℕ), w = encProd encUnary encUnary (j, m) ∧ Q j m = true} := by
+    ext w
+    constructor
+    · rintro ⟨j, k, hw, hP⟩
+      exact ⟨j.val, k, hw, by simp [Q, j.isLt, hP]⟩
+    · rintro ⟨j, m, hw, hQ'⟩
+      by_cases hj : j < M
+      · exact ⟨⟨j, hj⟩, m, hw, by simpa [Q, hj] using hQ'⟩
+      · simp [Q, hj] at hQ'
+  rw [hlang]
+  exact mem_LogspaceUniformAC_zero_unaryQuery Q hQ
 
 end Cslib.Circuits.Boolean

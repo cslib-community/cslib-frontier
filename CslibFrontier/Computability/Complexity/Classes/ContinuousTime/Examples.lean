@@ -1651,7 +1651,20 @@ private theorem maxHead_uniform :
   (bitComputableIn_AC0_of_head encBool (fun bs => bs.headD false) fun _ _ h => by
     simp [List.headD_eq_head?, h]).of_ac0_to_nc1
 
-/-- **Unconditional bounded-entry `MAX ∈ FCLOG`** ([BenHurSiegelmannFishman2002], §§4 and 7):
+private theorem max_normalizedHaltingTime_le {α β : Type} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} (S : ContinuousTimeSystem encIn encOut nc1Discipline) (a : α)
+    (m : ℕ) (hm : 0 < m) (htau : S.refCharacteristicTime = 1)
+    (hhalt : S.haltingTimeAt a ≤ Real.log (4 * (m : ℝ))) (hlen : m ≤ (encIn a).length) :
+    S.normalizedHaltingTime a ≤ 1 * Real.log (((encIn a).length : ℝ) + 2) + Real.log 4 := by
+  rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
+  have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
+  have hlog_le : Real.log (m : ℝ) ≤ Real.log (((encIn a).length : ℝ) + 2) :=
+    Real.log_le_log hm_pos (by cast_linarith [hlen])
+  have hmul : Real.log (4 * (m : ℝ)) = Real.log 4 + Real.log (m : ℝ) :=
+    Real.log_mul (by norm_num) hm_pos.ne'
+  linarith
+
+/-- **Unconditional bounded-entry `MAX ∈ FCLOG`** ([BenHurSiegelmannFishman2002]):
 for every integer bound `B ≥ 2`, `boundedMaxIndexFun B` lies in
 `FCLOG (encBoundedMaxInstance B) encNat`, with all dynamical, attraction, spectral, readout,
 `Θ(log m)` halting-time, and `LogspaceUniformNC 1` / `NC` circuit obligations proved
@@ -1664,21 +1677,10 @@ theorem boundedMaxIndex_mem_FCLOG (B : ℕ) (hB : 2 ≤ B) :
   · intro a x hx
     exact max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx
   · intro a
-    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
-    have hhalt : S.haltingTimeAt a ≤ Real.log (4 * (a.entries.length : ℝ)) :=
-      max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
-        (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance)
-    have hm_pos : (0 : ℝ) < (a.entries.length : ℝ) := by
-      have := a.two_le_length; exact_mod_cast (by omega : 0 < a.entries.length)
-    have hlen : a.entries.length ≤ (encBoundedMaxInstance B a).length :=
-      Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries
-    have hlog_le : Real.log (a.entries.length : ℝ) ≤
-        Real.log (((encBoundedMaxInstance B a).length : ℝ) + 2) :=
-      Real.log_le_log hm_pos (by cast_linarith [hlen])
-    have hmul : Real.log (4 * (a.entries.length : ℝ)) =
-        Real.log 4 + Real.log (a.entries.length : ℝ) :=
-      Real.log_mul (by norm_num) hm_pos.ne'
-    linarith
+    exact max_normalizedHaltingTime_le S a a.entries.length (by have := a.two_le_length; omega)
+      htau (max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
+        (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance))
+      (Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
 
 /-- **Unconditional bounded-entry decision `MAX ∈ CLOG`**: testing whether the unique maximum of
 a `BoundedMaxInstance B` (`B ≥ 2`) sits at index `0` lies in `CLOG (encBoundedMaxInstance B)`. -/
@@ -1692,23 +1694,12 @@ theorem boundedMaxZeroLang_mem_CLOG (B : ℕ) (hB : 2 ≤ B) :
       simp [indicator, boundedMaxZeroLang, maxZeroLang]
     exact (maxZero_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx).trans hind.symm
   · intro a
-    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
-    have hhalt : S.haltingTimeAt a ≤ Real.log (4 * (a.entries.length : ℝ)) :=
-      max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
-        (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance)
-    have hm_pos : (0 : ℝ) < (a.entries.length : ℝ) := by
-      have := a.two_le_length; exact_mod_cast (by omega : 0 < a.entries.length)
-    have hlen : a.entries.length ≤ (encBoundedMaxInstance B a).length :=
-      Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries
-    have hlog_le : Real.log (a.entries.length : ℝ) ≤
-        Real.log (((encBoundedMaxInstance B a).length : ℝ) + 2) :=
-      Real.log_le_log hm_pos (by cast_linarith [hlen])
-    have hmul : Real.log (4 * (a.entries.length : ℝ)) =
-        Real.log 4 + Real.log (a.entries.length : ℝ) :=
-      Real.log_mul (by norm_num) hm_pos.ne'
-    linarith
+    exact max_normalizedHaltingTime_le S a a.entries.length (by have := a.two_le_length; omega)
+      htau (max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
+        (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance))
+      (Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
 
-/-- **Unconditional general `MAX ∈ FCLOG`** ([BenHurSiegelmannFishman2002], §§4 and 7):
+/-- **Unconditional general `MAX ∈ FCLOG`** ([BenHurSiegelmannFishman2002]):
 for arbitrary-bit-width positive integer lists `MaxInstance`, gap-preserving rescaling into
 `{2, 3}` (`rescaledMaxParams`) keeps parameter, speed, and spectral bounds `≤ 3` (`τ_ref = 1`,
 halting time `O(log (L + 2))`) and places `maxIndexFun` unconditionally in
@@ -1720,22 +1711,11 @@ theorem maxIndex_mem_FCLOG : maxIndexFun ∈ FCLOG encMaxInstance encNat := by
   · intro a x hx
     exact max_cast_readout a (max_length_eq a) x hx
   · intro a
-    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
-    have hhalt : S.haltingTimeAt a ≤ Real.log (4 * (a.entries.length : ℝ)) :=
-      max_cast_haltingTime a (rescaledMaxParams a) (rescaled_hcGap a) (max_length_eq a)
-    have hm_pos : (0 : ℝ) < (a.entries.length : ℝ) := by
-      have := a.two_le_length; exact_mod_cast (by omega : 0 < a.entries.length)
-    have hlen : a.entries.length ≤ (encMaxInstance a).length :=
-      Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries
-    have hlog_le : Real.log (a.entries.length : ℝ) ≤
-        Real.log (((encMaxInstance a).length : ℝ) + 2) :=
-      Real.log_le_log hm_pos (by cast_linarith [hlen])
-    have hmul : Real.log (4 * (a.entries.length : ℝ)) =
-        Real.log 4 + Real.log (a.entries.length : ℝ) :=
-      Real.log_mul (by norm_num) hm_pos.ne'
-    linarith
+    exact max_normalizedHaltingTime_le S a a.entries.length (by have := a.two_le_length; omega)
+      htau (max_cast_haltingTime a (rescaledMaxParams a) (rescaled_hcGap a) (max_length_eq a))
+      (Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
 
-/-- **Unconditional general decision `MAX ∈ CLOG`** ([BenHurSiegelmannFishman2002], §§4 and 7):
+/-- **Unconditional general decision `MAX ∈ CLOG`** ([BenHurSiegelmannFishman2002]):
 deciding whether the unique maximum of an arbitrary-bit-width `MaxInstance` sits at index `0`
 (`maxZeroLang`) lies unconditionally in `CLOG encMaxInstance`. -/
 theorem maxZeroLang_mem_CLOG : maxZeroLang ∈ CLOG encMaxInstance := by
@@ -1745,19 +1725,8 @@ theorem maxZeroLang_mem_CLOG : maxZeroLang ∈ CLOG encMaxInstance := by
   · intro a x hx
     exact maxZero_readout a (max_length_eq a) x hx
   · intro a
-    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
-    have hhalt : S.haltingTimeAt a ≤ Real.log (4 * (a.entries.length : ℝ)) :=
-      max_cast_haltingTime a (rescaledMaxParams a) (rescaled_hcGap a) (max_length_eq a)
-    have hm_pos : (0 : ℝ) < (a.entries.length : ℝ) := by
-      have := a.two_le_length; exact_mod_cast (by omega : 0 < a.entries.length)
-    have hlen : a.entries.length ≤ (encMaxInstance a).length :=
-      Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries
-    have hlog_le : Real.log (a.entries.length : ℝ) ≤
-        Real.log (((encMaxInstance a).length : ℝ) + 2) :=
-      Real.log_le_log hm_pos (by cast_linarith [hlen])
-    have hmul : Real.log (4 * (a.entries.length : ℝ)) =
-        Real.log 4 + Real.log (a.entries.length : ℝ) :=
-      Real.log_mul (by norm_num) hm_pos.ne'
-    linarith
+    exact max_normalizedHaltingTime_le S a a.entries.length (by have := a.two_le_length; omega)
+      htau (max_cast_haltingTime a (rescaledMaxParams a) (rescaled_hcGap a) (max_length_eq a))
+      (Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
 
 end Cslib.Complexity.ContinuousTime
