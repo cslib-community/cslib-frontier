@@ -55,6 +55,8 @@ counts on connected blocks, this bounds the number of degree-three quotient bloc
   number of degree-`1` and degree-`2` blocks is `O((∑ v, w v) / M)`.
 * `Cslib.Circuits.Frontier.Multigraph.CappedCompression.card_deg_three_le_of_connected`: in a
   connected subcubic multigraph, `#Q₃ ≤ 2 β₁ + #Q₁`.
+* `Cslib.Circuits.Frontier.Multigraph.CappedCompression.exists_unit_quotient` bounds the order
+  of a connected quotient by the cycle rank and the number of marked vertices.
 * `Cslib.Circuits.Frontier.Multigraph.CappedCompression.card_deg_three_add_le_of_two_le_deg`: in a
   loopless multigraph of minimum degree at least `2` with `2 |E| + b = 3 |V|`,
   `#Q₃ + b ≤ |V| + #Q₁`.
@@ -475,6 +477,18 @@ private theorem degree_partition_identities [Finite V] [Finite E] :
       ← Finset.card_filter, ← Finset.card_filter, ← Finset.card_filter] at h
     omega
 
+private theorem external_bound [Finite V] [Finite E] (hloop : G.Loopless)
+    (hconn : G.toSimpleGraph.Connected) (two : 1 < Nat.card c.blocks) :
+    Nat.card c.external + Nat.card V ≤ Nat.card E + Nat.card c.blocks := by
+  classical
+  have hint := c.sum_internal_edges_ge hloop
+  have hpos : ∀ B : c.blocks, 0 < (c.quotient.incidenceSet B).ncard :=
+    fun B => (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos
+  simp only [hpos, Finset.filter_true, Finset.card_univ, ← Nat.card_eq_fintype_card,
+    (hpos _).ne', false_and, Finset.filter_false, Finset.card_empty] at hint
+  have hle_ext : Nat.card c.external ≤ Nat.card E := Finite.card_subtype_le _
+  omega
+
 /-- **Degree-three count for connected subcubic multigraphs.** When `G` is loopless, connected, and
 compressed into at least two blocks, `#Q₃ ≤ 2 * G.cycleRank + #Q₁`. -/
 theorem card_deg_three_le_of_connected [Finite V] [Finite E] (hloop : G.Loopless)
@@ -483,18 +497,73 @@ theorem card_deg_three_le_of_connected [Finite V] [Finite E] (hloop : G.Loopless
       2 * G.cycleRank +
         (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 1).card := by
   classical
-  have hq0 : (Finset.univ.filter fun B : c.blocks =>
-      (c.quotient.incidenceSet B).ncard = 0 ∧
-        ∃ v ∈ B.val, (G.incidenceSet v).ncard < 2).card = 0 := by
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro B _ ⟨h0, _⟩
-    exact absurd h0 (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos.ne'
-  have hint := c.sum_internal_edges_ge hloop
-  rw [hq0, add_zero] at hint
-  obtain ⟨hpos, _, hdeg⟩ := c.degree_partition_identities
-  have hle_ext : Nat.card c.external ≤ Nat.card E := Finite.card_subtype_le _
-  have hconnE := G.card_le_card_add_one_of_connected hconn
+  have hint := external_bound hloop hconn two
+  have hpos : ∀ B : c.blocks, 0 < (c.quotient.incidenceSet B).ncard :=
+    fun B => (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos
+  obtain ⟨hcard, _, hdeg⟩ := c.degree_partition_identities
+  simp only [hpos, Finset.filter_true, Finset.card_univ, ← Nat.card_eq_fintype_card] at hcard
   rw [cycleRank]
+  omega
+
+private theorem quotient_connected (c : CappedCompression G w 3 M)
+    (hconn : G.toSimpleGraph.Connected) : c.quotient.toSimpleGraph.Connected := by
+  obtain ⟨v⟩ := hconn.nonempty
+  have : Nonempty c.blocks := ⟨c.blockOf v⟩
+  constructor
+  intro A B
+  apply SimpleGraph.ConnectedComponent.exact
+  change A ∈ c.quotient.component B
+  by_contra ha
+  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ A.property)
+  obtain ⟨z, hz⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ B.property)
+  have h := Multigraph.edgeCut_nonempty hconn
+    (S := c.blockOf ⁻¹' c.quotient.component B) (u := z) (v := u)
+    (by rw [mem_preimage, c.mem_iff_blockOf_eq.mp hz]; exact c.quotient.mem_component_self B)
+    (by rwa [mem_preimage, c.mem_iff_blockOf_eq.mp hu])
+  rw [c.edgeCut_preimage, c.quotient.edgeCut_component, image_empty] at h
+  exact not_nonempty_empty h
+
+/-- **Compression preserving individual marks.** A connected loopless subcubic graph with
+at least two marked vertices admits a connected quotient of order at most twice the cycle
+rank plus eight times the number of marks. The cycle rank does not increase and each block
+contains at most one mark, so a layout of the quotient can separate any exact number of
+marks without expanding a block. -/
+theorem exists_unit_quotient [Fintype V] [Finite E] (hconn : G.toSimpleGraph.Connected)
+    (hloop : G.Loopless) (hdeg : G.MaxDegreeLE 3) (hw : ∀ v, w v ≤ 1)
+    (ht : 2 ≤ ∑ v, w v) :
+    ∃ c : CappedCompression G w 3 1, c.quotient.toSimpleGraph.Connected ∧
+      c.quotient.cycleRank ≤ G.cycleRank ∧
+      Nat.card c.blocks ≤ 2 * G.cycleRank + 8 * ∑ v, w v := by
+  classical
+  obtain ⟨c, hc⟩ := exists_saturated hdeg hw
+  have two : 1 < Nat.card c.blocks := by
+    rw [← c.sum_blockWeight_univ] at ht
+    have h := Finset.sum_le_card_nsmul Finset.univ c.blockWeight 1 (fun B _ => c.blockWeight_le B)
+    change 2 ≤ Nat.card c.blocks
+    simpa [Nat.card_eq_fintype_card] using ht.trans h
+  refine ⟨c, quotient_connected c hconn, ?_, ?_⟩
+  · have := external_bound hloop hconn two
+    unfold cycleRank
+    omega
+  let low := Finset.univ.filter fun B : c.blocks =>
+    1 ≤ (c.quotient.incidenceSet B).ncard ∧ (c.quotient.incidenceSet B).ncard ≤ 2
+  let high := Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 3
+  have hcover : Finset.univ ⊆ low ∪ high := by
+    intro B _
+    have hp := (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos
+    have hd := c.quotient_maxDegreeLE B
+    simp only [low, high, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
+    omega
+  have hlow : low.card ≤ 4 * ∑ v, w v := by
+    simpa [low] using hc.card_deg_one_two_mul_le
+  have hhigh : high.card ≤ 2 * G.cycleRank + low.card := by
+    refine (card_deg_three_le_of_connected hloop hconn two).trans
+      (Nat.add_le_add_left (Finset.card_le_card ?_) _)
+    intro B hB
+    simp only [low, Finset.mem_filter, Finset.mem_univ, true_and] at hB ⊢
+    omega
+  have h := (Finset.card_le_card hcover).trans (Finset.card_union_le low high)
+  rw [Finset.card_univ, ← Nat.card_eq_fintype_card] at h
   omega
 
 /-- **Degree-three count under minimum degree two.** When `G` is loopless with minimum degree at
