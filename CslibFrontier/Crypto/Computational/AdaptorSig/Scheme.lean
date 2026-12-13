@@ -187,16 +187,6 @@ theorem schnorrAdapt_encScalar (d : F.Desc)
   rw [← ZMod.val_natCast (F.order d), Nat.cast_add, ZMod.natCast_zmod_val,
     ZMod.natCast_zmod_val]
 
-/-- On any encoded pair words `(rWord, sHatWord)` and `(rSigWord, zWord)`, `schnorrExtractWit`
-evaluates modulo `F.order d` to `zWord - sHatWord`, even when response words are non-canonical. -/
-theorem ofBits_schnorrExtractWit (d : F.Desc)
-    (rWord sHatWord rSigWord zWord : List Bool) :
-    (ofBits (F.schnorrExtractWit d (encProd encBits encBits (rWord, sHatWord))
-      (encProd encBits encBits (rSigWord, zWord))) : ZMod (F.order d)) =
-      (ofBits zWord : ZMod (F.order d)) - (ofBits sHatWord : ZMod (F.order d)) := by
-  simp only [schnorrExtractWit, Decoder.decode_enc, ofBits_bits, ZMod.natCast_mod,
-    Nat.cast_add, ZMod.natCast_sub_mod_eq_neg, ← sub_eq_add_neg]
-
 /-- On arbitrary word-decoded pre-signatures, `schnorrAdapt` places `F.add (d, rs.1, commit wit)`
 in the first component and `(sHat + wit) mod q` in the second component. -/
 @[simp] theorem decode_schnorrAdapt (d : F.Desc) (preSig wit : List Bool) :
@@ -301,6 +291,31 @@ theorem preVerify_schnorrPreSign_roOracle (n : ℕ) (d : F.Desc) (m : ℕ)
   simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     ZMod.natCast_zmod_val, add_smul, mul_smul, decide_true]
 
+/-- Algebraic verification transfer on words: if a pre-signature word `ps` verifies against
+canonical public key `F.encode d u` under challenge word `c`, then adapting `ps` by scalar
+`F.encScalar d t` yields a signature word that verifies under the same `(u, msg, c)`. -/
+theorem schnorrSigVerifyBits_schnorrAdapt_of_preVerify (d : F.Desc) (u : F.Carrier d)
+    (t : ZMod (F.order d)) (msg ps c : List Bool)
+    (hpre : F.schnorrSigVerifyBits (d, F.encode d u, msg,
+      (Decoder.bits.pair Decoder.bits).decode ps, c) = true) :
+    F.schnorrSigVerifyBits (d, F.encode d u, msg,
+      (Decoder.bits.pair Decoder.bits).decode (F.schnorrAdapt d ps (F.encScalar d t)), c) =
+      true := by
+  obtain ⟨R, hR⟩ := F.schnorrSigVerifyBits_commitment_mem_range d u msg
+    ((Decoder.bits.pair Decoder.bits).decode ps).1
+    ((Decoder.bits.pair Decoder.bits).decode ps).2 c hpre
+  set rs := (Decoder.bits.pair Decoder.bits).decode ps
+  have hpair : rs = (F.encode d R, rs.2) := Prod.ext hR.symm rfl
+  rw [hpair, schnorrSigVerifyBits_encode, decide_eq_true_iff] at hpre
+  have hsig := verify_adapt_of_preVerify
+    (H := fun _ _ _ => (ofBits c : ZMod (F.order d))) (m := msg) (t := t)
+    (ps := ⟨R, (ofBits rs.2 : ZMod (F.order d))⟩) hpre
+  simp only [verify, AdaptorSig.adapt] at hsig
+  rw [decode_schnorrAdapt, ← hR, schnorrCommitBits_encScalar, F.add_encode,
+    schnorrSigVerifyBits_encode]
+  simpa only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
+    ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val, decide_eq_true_iff] using hsig
+
 /-- **Adaptor completeness under `ROMSignature.oracle`**: whenever `schnorrPreVerify` accepts an
 arbitrary pre-signature word `ps` under canonical `pk = F.encode d u` and
 `stmt = F.encode d (t • g)` and leaves cache `cache'`, `schnorrROMVerify` accepts
@@ -321,35 +336,20 @@ theorem schnorrROMVerify_schnorrAdapt_of_preVerify (d : F.Desc) (m : ℕ) (u : F
   dsimp only [oracle] at hc
   have hc_lookup :=
     (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
-  obtain ⟨R, hR⟩ := F.schnorrSigVerifyBits_commitment_mem_range d u msg
-    ((Decoder.bits.pair Decoder.bits).decode ps).1
-    ((Decoder.bits.pair Decoder.bits).decode ps).2 (List.ofFn c) htrue
-  have hpreAlg : preVerify (F.generator d)
-      (fun _ _ _ => (ofBits (List.ofFn c) : ZMod (F.order d))) u msg
-      (t • F.generator d)
-      ⟨R, (ofBits ((Decoder.bits.pair Decoder.bits).decode ps).2 : ZMod (F.order d))⟩ := by
-    have hpair : (Decoder.bits.pair Decoder.bits).decode ps =
-        (F.encode d R, ((Decoder.bits.pair Decoder.bits).decode ps).2) := Prod.ext hR.symm rfl
-    rw [hpair, schnorrSigVerifyBits_encode, decide_eq_true_iff] at htrue
-    exact htrue
-  have hsigAlg := verify_adapt_of_preVerify hpreAlg (t := t)
-  simp only [verify, AdaptorSig.adapt] at hsigAlg
-  rw [schnorrROMVerify, ProbOracleComp.runWith_bind]
-  rw [decode_schnorrAdapt, ← hR, schnorrCommitBits_encScalar, F.add_encode]
-  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    roWordReply, PMF.map_comp, PMF.bind_map]
-  have hq : encProd encBits encBits (msg, F.encode d (R + t • F.generator d)) =
-      encProd encBits encBits
-        (msg, F.add (d, ((Decoder.bits.pair Decoder.bits).decode ps).1,
-          F.encode d (t • F.generator d))) := by
-    rw [← hR, F.add_encode]
+  rw [schnorrROMVerify]
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, roWordReply, PMF.map_comp, PMF.bind_map]
+  have hq : ((Decoder.bits.pair Decoder.bits).decode
+      (F.schnorrAdapt d ps (F.encScalar d t))).1 =
+      F.add (d, ((Decoder.bits.pair Decoder.bits).decode ps).1,
+        F.encode d (t • F.generator d)) := by
+    rw [decode_schnorrAdapt, schnorrCommitBits_encScalar]
   rw [hq]
   change ((oracle (BitString m) _).run cSt).bind _ = _
   rw [run_oracle_of_lookup_eq_some hc_lookup, PMF.pure_bind]
   have hc_take : (List.ofFn c).take m = List.ofFn c := List.take_of_length_le (by simp)
-  simp only [Function.comp_def, hc_take, schnorrSigVerifyBits_encode, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, ZMod.natCast_mod, Nat.cast_add,
-    ZMod.natCast_zmod_val, hsigAlg, decide_true, Prod.map_apply, id_eq]
+  simp only [Function.comp_def, hc_take, Prod.map_apply, id_eq,
+    F.schnorrSigVerifyBits_schnorrAdapt_of_preVerify d u t msg ps (List.ofFn c) htrue]
 
 /-- **Witness extraction soundness under `ROMSignature.oracle`**: for any canonical public key
 `F.encode d u` and challenge statement `F.encode d (t • g)`, any valid pre-signature `ps` and valid
@@ -489,29 +489,6 @@ private theorem runWith_schnorrAdapt_preSign (n : ℕ) (d : F.Desc) {m : ℕ}
     ⟨r • F.generator d, r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x⟩ t]
   simp only [AdaptorSig.adapt, hs]
 
-private theorem runWith_schnorrROMSign_law (n : ℕ) (d : F.Desc) {m : ℕ}
-    {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))
-    (x : ZMod (F.order d)) (msg : List Bool) (state : Store) :
-    ProbOracleComp.runWith
-      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-      (F.schnorrROMSign n d m (F.encScalar d x) msg) state =
-      ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
-        (reply (encProd encBits encBits (msg, F.encode d (r • F.generator d))) state).map
-          fun (c, st') =>
-            (encProd encBits encBits (F.encode d (r • F.generator d),
-              F.encScalar d (r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x)), st') := by
-  unfold schnorrROMSign
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_map]
-  congr 1 with r : 1
-  have hnonce : (r % F.order d).bits = F.encScalar d (r : ZMod (F.order d)) := by
-    simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
-  simp only [Function.comp_def, hnonce, schnorrCommitBits_encScalar, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    PMF.bind_map, PMF.map_comp]
-  refine congrArg (PMF.bind _) (funext fun ⟨c, st'⟩ => ?_)
-  have hc : (List.ofFn c).take m = List.ofFn c := List.take_of_length_le (by simp)
-  simp only [Function.comp_apply, hc, schnorrRespondBits_encScalar, Prod.map_apply, id_eq]
-
 /-- **Marginal unlinkability**: for every secret key `x`, witness `t`, message `msg`, and stateful
 `m`-bit hash oracle `reply`, adapting an honest pre-signature is within statistical distance
 `2 / 2 ^ n` of generating a fresh standard Schnorr signature (jointly with the final oracle state).
@@ -575,8 +552,10 @@ theorem closeTo_schnorrAdapt_schnorrROMSign (n : ℕ) (d : F.Desc) {m : ℕ}
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
         (F.schnorrROMSign n d m (F.encScalar d x) msg) state)
       (1 / 2 ^ n : ℝ≥0) := by
-    rw [runWith_schnorrROMSign_law]
-    exact (F.closeTo_uniform_sampleExp n d).bind_left _
+    simpa only [schnorrWordROMScheme, SigmaProtocol.fiatShamir, schnorrWordSigma, PMF.bind_map,
+      OracleComp.runWith_map, OracleComp.runWith_query, PMF.map_comp, Function.comp_def,
+      Prod.map, id_eq, encScalar, Function.Embedding.coeFn_mk, encNat_apply] using
+      F.closeTo_runWith_schnorrROMSign d reply n x (x • F.generator d) msg state
   rw [hideal] at hstep1
   have hsum : ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
       ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by

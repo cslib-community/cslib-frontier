@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.AdaptorSig.Scheme
-public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
+public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
+public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -119,11 +122,6 @@ pre-signature payloads `(stmt, wit, preSig)` and committed-adaptation outputs `(
 abbrev encAdaptorTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encProd encBits (encProd encBits encBits)
 
-/-- Framing-aware encoding of `(n, d, word)` security-parameter, group-description, and
-element-word inputs. -/
-abbrev encSecDescBits : (ℕ × F.Desc × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc encBits)
-
 /-! ### 1. Known-witness signing-only pre-signature unforgeability -/
 
 /-- Known-witness signing-only ROM pre-signature forgery game for word-level Schnorr adaptor
@@ -166,7 +164,7 @@ theorem isOraclePPT_knownWitnessPreSigToSigForger {description : ℕ → F.Desc}
     (hdesc : ComputableInPolyTime description encUnary F.encDesc)
     {forger : ℕ → F.Desc × List Bool →
       FunctionOracleComp Bool (List Bool × List Bool × List Bool × List Bool)}
-    (hforger : IsOraclePPTOn F.encSecDescBits
+    (hforger : IsOraclePPTOn F.encDiscreteLogInput
       (encProd encBits encAdaptorTriple)
       (fun input => forger input.1 input.2)) :
     IsOraclePPT (encProd encBits encBits)
@@ -215,46 +213,21 @@ private theorem schnorrNativeVerify_adapt_of_preVerify (n : ℕ) (d : F.Desc) (m
   have hstmt : stmt = F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d) :=
     hwit.symm.trans (F.schnorrCommitBits_eq_encode d wit)
   subst hstmt
-  rw [show roWordReply m = fun q st => (oracle (BitString m) q.2 st).map (Prod.map List.ofFn id)
-    from rfl, F.runWith_schnorrPreVerify d (oracle (BitString m)) (F.encode d u)
-    (F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d)) msg preSig cache]
+  unfold roWordReply
+  rw [F.runWith_schnorrPreVerify, F.schnorrAdapt_eq_encScalar_ofBits d preSig wit]
   simp only [schnorrNativeROMScheme, schnorrEncodedROMScheme]
   rw [OracleComp.interpret_map, StateT.run_map]
   simp only [OracleComp.interpret_query, Functor.map, PMF.map, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_def, F.schnorrAdapt_eq_encScalar_ofBits d preSig wit, F.decode_schnorrAdapt]
-  have hq : encProd encBits encBits
-      (msg, F.add (d, ((Decoder.bits.pair Decoder.bits).decode preSig).1,
-        F.schnorrCommitBits (d, F.encScalar d (ofBits wit : ZMod (F.order d))))) =
-      encProd encBits encBits
-        (msg, F.add (d, ((Decoder.bits.pair Decoder.bits).decode preSig).1,
-          F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d))) := by
-    rw [schnorrCommitBits_encScalar]
-  rw [hq]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun ans _ => ?_
-  rcases ans with ⟨c, _⟩
+    Function.comp_def]
+  rw [show ((Decoder.bits.pair Decoder.bits).decode
+      (F.schnorrAdapt d preSig (F.encScalar d (ofBits wit : ZMod (F.order d))))).1 =
+      F.add (d, ((Decoder.bits.pair Decoder.bits).decode preSig).1,
+        F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d)) by
+    rw [decode_schnorrAdapt, schnorrCommitBits_encScalar]]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨c, _⟩ _ => ?_
   by_cases hpre : F.schnorrSigVerifyBits (d, F.encode d u, msg,
       (Decoder.bits.pair Decoder.bits).decode preSig, List.ofFn c) = true
-  · set tz := (Decoder.bits.pair Decoder.bits).decode preSig
-    obtain ⟨R, hR⟩ := F.schnorrSigVerifyBits_commitment_mem_range d u msg tz.1 tz.2
-      (List.ofFn c) hpre
-    have hpreAlg : preVerify (F.generator d)
-        (fun _ _ _ => (ofBits (List.ofFn c) : ZMod (F.order d))) u msg
-        ((ofBits wit : ZMod (F.order d)) • F.generator d)
-        ⟨R, (ofBits tz.2 : ZMod (F.order d))⟩ := by
-      have hpre' : F.schnorrSigVerifyBits (d, F.encode d u, msg, (tz.1, tz.2), List.ofFn c) =
-          true := hpre
-      rw [← hR, schnorrSigVerifyBits_encode, decide_eq_true_iff] at hpre'
-      exact hpre'
-    have hsig := verify_adapt_of_preVerify hpreAlg (t := (ofBits wit : ZMod (F.order d)))
-    simp only [verify, AdaptorSig.adapt] at hsig
-    have hdec :
-        F.add (d, tz.1, F.schnorrCommitBits (d, F.encScalar d (ofBits wit : ZMod (F.order d)))) =
-        F.encode d (R + (ofBits wit : ZMod (F.order d)) • F.generator d) := by
-      rw [← hR, schnorrCommitBits_encScalar, F.add_encode]
-    rw [hpre, hdec]
-    simp only [schnorrSigVerifyBits, encScalar, Function.Embedding.coeFn_mk, encNat_apply,
-      encodeSchnorrVerify_encode, ofBits_bits, ZMod.natCast_mod, Nat.cast_add,
-      ZMod.natCast_zmod_val, hsig, add_sub_cancel_right, decide_true, le_rfl]
+  · rw [hpre, F.schnorrSigVerifyBits_schnorrAdapt_of_preVerify d u _ msg preSig _ hpre]
   · simp [hpre]
 
 /-- Pointwise win-probability domination: `knownWitnessPreSigEufCmaGame` wins at most as often as
@@ -319,7 +292,7 @@ theorem DiscreteLog.knownWitnessPreSigEufCma_schnorrAdaptor {description : ℕ �
     (hchallenge : Negligible fun n => (1 / 2 ^ width n : ℝ≥0))
     {forger : ℕ → F.Desc × List Bool →
       FunctionOracleComp Bool (List Bool × List Bool × List Bool × List Bool)}
-    (hforger : IsOraclePPTOn F.encSecDescBits
+    (hforger : IsOraclePPTOn F.encDiscreteLogInput
       (encProd encBits encAdaptorTriple)
       (fun input => forger input.1 input.2)) :
     Negligible fun n =>
@@ -411,12 +384,13 @@ private noncomputable def witnessFreeAdaptClosedHandler (width : ℕ → ℕ)
   let n := caller.1.1
   let d := caller.1.2.1
   let sk := caller.2.2
-  match req.1 with
-  | .sign => F.schnorrROMSignCached n d (width n) sk req.2 cache
-  | .preSign =>
+  if req.1 == .sign then
+    F.schnorrROMSignCached n d (width n) sk req.2 cache
+  else if req.1 == .preSign then
     let sm := (Decoder.bits.pair Decoder.bits).decode req.2
     F.schnorrPreSignCached n d (width n) sk sm.1 sm.2 cache
-  | .hash => memoize (fun _ => BitString.sampleList (width n)) req.2 cache
+  else
+    memoize (fun _ => BitString.sampleList (width n)) req.2 cache
 
 /-- Direct zero-rewinding reduction from `witnessFreeAdaptGame` to `F.discreteLogGame`: generate
 `(pk, sk) ← schnorrSigKeyGen`, simulate `forger` honestly using `sk` and a memoized random oracle
@@ -453,137 +427,8 @@ private theorem isPPTOn_witnessFreeAdaptClosedHandler (width : ℕ → ℕ)
         memoize (fun _ => BitString.sampleList (width p.1)) p.2.1 p.2.2) :=
     IsPPTOn.memoize (keyEncoding := encBits) (valueEncoding := encBits)
       (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  refine IsPPTOn.congr (program := fun p : WitnessFreeAdaptCaller F × (AdaptorOp × List Bool) ×
-      List (List Bool × List Bool) =>
-    if p.2.1.1 == AdaptorOp.sign then
-      F.schnorrROMSignCached p.1.1.1 p.1.1.2.1 (width p.1.1.1) p.1.2.2 p.2.1.2 p.2.2
-    else if p.2.1.1 == AdaptorOp.preSign then
-      let sm := (Decoder.bits.pair Decoder.bits).decode p.2.1.2
-      F.schnorrPreSignCached p.1.1.1 p.1.1.2.1 (width p.1.1.1) p.1.2.2 sm.1 sm.2 p.2.2
-    else
-      memoize (fun _ => BitString.sampleList (width p.1.1.1)) p.2.1.2 p.2.2) ?_ ?_
-  · realize_ppt [encHandlerCall, encWitnessFreeAdaptCaller, schnorrROMSignCached,
-      schnorrPreSignCached]
-  · rintro ⟨⟨n, d, stmtStar⟩, ⟨op, w⟩, cache⟩
-    cases op <;> rfl
-
-private theorem schnorrCommitBits_sampleExp_length_le :
-    ∃ c e : ℕ, ∀ n (d : F.Desc) r,
-      r ∈ (ProbComp.eval (F.sampleExp n d)).support →
-      (F.schnorrCommitBits (d, (r % F.order d).bits)).length ≤
-        c * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ e := by
-  obtain ⟨c, e, hlen⟩ := F.isPPTOn_schnorrSigKeyGen.length_le
-  refine ⟨c, e, fun n d r hr => ?_⟩
-  have hsupp : (F.smul (d, r, F.encode d (F.generator d)), (r % F.order d).bits) ∈
-      (ProbComp.eval (F.schnorrSigKeyGen n d)).support := by
-    simp only [schnorrSigKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff]
-    exact ⟨r, hr, rfl⟩
-  have hbound := hlen (n, d) _ hsupp
-  have hleft : (F.smul (d, r, F.encode d (F.generator d))).length ≤
-      (encProd encBits encBits
-        (F.smul (d, r, F.encode d (F.generator d)), (r % F.order d).bits)).length := by
-    enc_len
-  have heq : F.schnorrCommitBits (d, (r % F.order d).bits) =
-      F.smul (d, r, F.encode d (F.generator d)) := by
-    simp only [schnorrCommitBits, ofBits_bits, F.smul_encode, ZMod.natCast_mod]
-  rw [heq]
-  exact hleft.trans hbound
-
-private theorem add_schnorrCommitBits_length_le :
-    ∃ c e : ℕ, ∀ n (d : F.Desc) stmt r,
-      r ∈ (ProbComp.eval (F.sampleExp n d)).support →
-      (F.add (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)).length ≤
-        c * (2 * ((encProd encUnary F.encDesc (n, d)).length + stmt.length) + 1) ^ e := by
-  obtain ⟨c₁, e₁, hcom⟩ := F.schnorrCommitBits_sampleExp_length_le
-  obtain ⟨c₂, e₂, hadd⟩ := F.computableInPolyTime_add.polyBounded_length.exists_le
-  refine ⟨c₂ * (2 * c₁ + 3) ^ e₂, (e₁ + 1) * e₂ + e₂, fun n d stmt r hr => ?_⟩
-  have h1 := hadd (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)
-  have h2' : (F.schnorrCommitBits (d, (r % F.order d).bits)).length ≤
-      c₁ * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1) :=
-    (hcom n d r hr).trans
-      (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right e₁ 1)))
-  have hd : (F.encDesc d).length ≤ (encProd encUnary F.encDesc (n, d)).length := by enc_len
-  have hdesc1 : (F.encDesc d).length + 1 ≤
-      ((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1) :=
-    (Nat.add_le_add_right hd 1).trans (Nat.le_self_pow (Nat.succ_ne_zero e₁) _)
-  have hin : (encProd F.encDesc (encProd encBits encBits)
-      (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)).length + 1 ≤
-      (2 * c₁ + 3) * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1) *
-        (stmt.length + 1) := by
-    have hpow1 : 1 ≤ ((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1) :=
-      Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hlen : (encProd F.encDesc (encProd encBits encBits)
-        (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)).length =
-        2 * (F.encDesc d).length + 2 * (F.schnorrCommitBits (d, (r % F.order d).bits)).length +
-          stmt.length + 2 := by enc_len
-    nlinarith
-  have hstep1 : ((encProd F.encDesc (encProd encBits encBits)
-      (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)).length + 1) ^ e₂ ≤
-      ((2 * c₁ + 3) * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1) *
-        (stmt.length + 1)) ^ e₂ := Nat.pow_le_pow_left hin e₂
-  have hstep2 : ((2 * c₁ + 3) * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1) *
-        (stmt.length + 1)) ^ e₂ =
-      (2 * c₁ + 3) ^ e₂ *
-        ((((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1)) ^ e₂ *
-          (stmt.length + 1) ^ e₂) := by
-    simp only [mul_pow, mul_assoc]
-  have ha : (encProd encUnary F.encDesc (n, d)).length + 1 ≤
-      2 * ((encProd encUnary F.encDesc (n, d)).length + stmt.length) + 1 := by omega
-  have hb : stmt.length + 1 ≤
-      2 * ((encProd encUnary F.encDesc (n, d)).length + stmt.length) + 1 := by omega
-  have hstep3 : (((encProd encUnary F.encDesc (n, d)).length + 1) ^ (e₁ + 1)) ^ e₂ *
-        (stmt.length + 1) ^ e₂ ≤
-      (2 * ((encProd encUnary F.encDesc (n, d)).length + stmt.length) + 1) ^
-        ((e₁ + 1) * e₂ + e₂) := by
-    rw [← pow_mul, pow_add]
-    exact Nat.mul_le_mul (Nat.pow_le_pow_left ha _) (Nat.pow_le_pow_left hb _)
-  calc (F.add (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)).length
-      ≤ c₂ * ((encProd F.encDesc (encProd encBits encBits)
-          (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt)).length + 1) ^ e₂ := h1
-    _ ≤ c₂ * ((2 * c₁ + 3) ^ e₂ *
-          (2 * ((encProd encUnary F.encDesc (n, d)).length + stmt.length) + 1) ^
-            ((e₁ + 1) * e₂ + e₂)) := by
-        gcongr
-        exact hstep1.trans (hstep2 ▸ Nat.mul_le_mul_left _ hstep3)
-    _ = c₂ * (2 * c₁ + 3) ^ e₂ *
-          (2 * ((encProd encUnary F.encDesc (n, d)).length + stmt.length) + 1) ^
-            ((e₁ + 1) * e₂ + e₂) := by ring
-
-private theorem decode_pair_length_le :
-    ∃ c e : ℕ, ∀ w : List Bool,
-      ((Decoder.bits.pair Decoder.bits).decode w).1.length ≤ c * (w.length + 1) ^ e ∧
-      ((Decoder.bits.pair Decoder.bits).decode w).2.length ≤ c * (w.length + 1) ^ e := by
-  obtain ⟨c, e, hlen⟩ :=
-    (Decoder.bits.pair Decoder.bits).computableInPolyTime.polyBounded_length.exists_le
-  refine ⟨c, e, fun w => ?_⟩
-  have h1 : ((Decoder.bits.pair Decoder.bits).decode w).1.length ≤
-      (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode w)).length := by enc_len
-  have h2 : ((Decoder.bits.pair Decoder.bits).decode w).2.length ≤
-      (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode w)).length := by enc_len
-  exact ⟨h1.trans (hlen w), h2.trans (hlen w)⟩
-
-private theorem memoize_sampleList_preserve {m : ℕ} {q : List Bool}
-    {cache : List (List Bool × List Bool)} (hinv : ∀ e ∈ cache, e.2.length = m)
-    {result : List Bool × List (List Bool × List Bool)}
-    (hres : result ∈ (ProbComp.eval (memoize (fun _ => BitString.sampleList m) q cache)).support) :
-    (∀ e ∈ result.2, e.2.length = m) ∧
-      (encMemoCache encBits encBits result.2).length ≤
-        (encMemoCache encBits encBits cache).length + 4 * q.length + 2 * m + 3 := by
-  rw [ProbComp.eval_memoize] at hres
-  have hval : ∀ v ∈ (ProbComp.eval (BitString.sampleList m)).support, (encBits v).length ≤ m :=
-    fun v hv => by
-      rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hv; exact hv.le
-  have h3 := memoize_cache_growth_le encBits encBits
-    (fun _ => ProbComp.eval (BitString.sampleList m)) q cache m hval result hres
-  simp only [encBits_apply] at h3
-  refine ⟨fun e he => ?_, h3⟩
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hres with ⟨_, hEq⟩ | ⟨_, hv, hEq⟩
-  · rw [hEq] at he; exact hinv e he
-  · rw [hEq] at he
-    rcases List.mem_cons.mp he with rfl | he'
-    · rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hv; exact hv
-    · exact hinv e he'
+  realize_ppt [witnessFreeAdaptClosedHandler, encHandlerCall, encWitnessFreeAdaptCaller,
+    schnorrROMSignCached, schnorrPreSignCached]
 
 private theorem preserve_witnessFreeAdaptClosedHandler (width : ℕ → ℕ)
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
@@ -593,64 +438,56 @@ private theorem preserve_witnessFreeAdaptClosedHandler (width : ℕ → ℕ)
           (encProd (encWitnessFreeAdaptCaller F) encBits pair).length)
         (fun pair => g pair.1 pair.2) ∧
       ∀ caller req cache,
-        (∀ e ∈ cache, e.2.length = width caller.1.1) →
         ∀ result ∈
           (ProbComp.eval (witnessFreeAdaptClosedHandler F width caller req cache)).support,
-          (∀ e ∈ result.2, e.2.length = width caller.1.1) ∧
           (encMemoCache encBits encBits result.2).length ≤
             (encMemoCache encBits encBits cache).length + g caller req.2 := by
-  obtain ⟨cₐ, eₐ, hadd⟩ := F.add_schnorrCommitBits_length_le
-  obtain ⟨cₛ, eₛ, hcom⟩ := F.schnorrCommitBits_sampleExp_length_le
-  obtain ⟨c_dec, e_dec, hdec⟩ := decode_pair_length_le
+  let queries (p : (ℕ × F.Desc) × List Bool) : ProbComp (List Bool × List Bool) := do
+    let r ← F.sampleExp p.1.1 p.1.2
+    let t := F.schnorrCommitBits (p.1.2, (r % F.order p.1.2).bits)
+    let sm := (Decoder.bits.pair Decoder.bits).decode p.2
+    return (encProd encBits encBits (p.2, t),
+      encProd encBits encBits (sm.2, F.add (p.1.2, t, sm.1)))
+  have hq : IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) (encProd encBits encBits)
+      queries := by
+    have := (Decoder.bits.pair Decoder.bits).computableInPolyTime; realize_ppt [queries]
+  obtain ⟨c, e, hqlen⟩ := hq.length_le
   let g (caller : WitnessFreeAdaptCaller F) (w : List Bool) : ℕ :=
-    4 * (2 * (c_dec * (w.length + 1) ^ e_dec) + 2 * w.length +
-      2 * (cₐ * (2 * ((encProd encUnary F.encDesc (caller.1.1, caller.1.2.1)).length +
-          c_dec * (w.length + 1) ^ e_dec) + 1) ^ eₐ +
-        cₛ * ((encProd encUnary F.encDesc (caller.1.1, caller.1.2.1)).length + 1) ^ eₛ) + 1) +
-      2 * width caller.1.1 + 3
-  refine ⟨g, ?_, fun caller req cache hinv result hres => ?_⟩
-  · dsimp only [g]
-    have hwb : PolyBounded (fun p : WitnessFreeAdaptCaller F × List Bool =>
-        (encProd (encWitnessFreeAdaptCaller F) encBits p).length)
-        (fun p => width p.1.1.1) := by
-      have hp := hwidth.polyBounded_length
-      have hlen : ∀ n, width n ≤ (encUnary (width n)).length := fun n => by
-        simp [encUnary_apply]
-      have hin : PolyBounded (fun p : WitnessFreeAdaptCaller F × List Bool =>
-          (encProd (encWitnessFreeAdaptCaller F) encBits p).length)
-          (fun p => (encUnary p.1.1.1).length) := by
-        dsimp only [encWitnessFreeAdaptCaller]; growth_poly
-      exact (hp.comp hin).mono fun _ => hlen _
-    dsimp only [encWitnessFreeAdaptCaller]; growth_poly
-  · rcases caller with ⟨⟨n, d, stmtStar⟩, ⟨pk, sk⟩⟩
-    rcases req with ⟨op, w⟩
+    4 * (c * ((encProd (encProd encUnary F.encDesc) encBits
+      ((caller.1.1, caller.1.2.1), w)).length + 1) ^ e + w.length) + 2 * width caller.1.1 + 3
+  refine ⟨g, ?_, fun ⟨⟨n, d, stmtStar⟩, ⟨pk, sk⟩⟩ ⟨op, w⟩ cache result hres => ?_⟩
+  · have hwb : PolyBounded (fun p : WitnessFreeAdaptCaller F × List Bool =>
+        (encProd (encWitnessFreeAdaptCaller F) encBits p).length) (fun p => width p.1.1.1) :=
+      (hwidth.polyBounded_length.comp (g := fun p : WitnessFreeAdaptCaller F × List Bool => p.1.1.1)
+        (by dsimp only [encWitnessFreeAdaptCaller]; growth_poly)).mono fun _ => by
+          simp [encUnary_apply]
+    dsimp only [g, encWitnessFreeAdaptCaller]; growth_poly
+  · suffices ∃ q v, q.length ≤ c * ((encProd (encProd encUnary F.encDesc) encBits
+        ((n, d), w)).length + 1) ^ e + w.length ∧
+        (v, result.2) ∈
+          (ProbComp.eval (memoize (fun _ => BitString.sampleList (width n)) q cache)).support by
+      obtain ⟨q, v, hql, hmc⟩ := this
+      rw [ProbComp.eval_memoize] at hmc
+      have h3 := memoize_cache_growth_le encBits encBits
+        (fun _ => ProbComp.eval (BitString.sampleList (width n))) q cache (width n)
+        (fun u hu => by
+          rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hu; exact hu.le)
+        (v, result.2) hmc
+      simp only [encBits_apply] at h3; dsimp only [g]; omega
+    have hqSupp {r} (hr : r ∈ (ProbComp.eval (F.sampleExp n d)).support) :=
+      hqlen ((n, d), w) _ <| by
+        simp only [queries, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+        exact ⟨r, hr, rfl⟩
     cases op with
-    | hash =>
-      obtain ⟨h1, h2⟩ := memoize_sampleList_preserve hinv hres
-      exact ⟨h1, h2.trans (by dsimp only [g]; omega)⟩
+    | hash => exact ⟨w, result.1, Nat.le_add_left _ _, hres⟩
     | sign =>
-      supp_cases hres [witnessFreeAdaptClosedHandler, schnorrROMSignCached] with
-        ⟨r, hr, ⟨c, cache'⟩, hc, rfl⟩
-      obtain ⟨h1, h2⟩ := memoize_sampleList_preserve hinv hc
-      rw [length_encProd encBits encBits] at h2
-      simp only [encBits_apply] at h2
-      have hlen := hcom n d r hr
-      exact ⟨h1, h2.trans (by dsimp only [g]; omega)⟩
+      supp_cases hres [witnessFreeAdaptClosedHandler, schnorrROMSignCached,
+        beq_iff_eq, ↓reduceIte] with ⟨r, hr, ⟨cc, cache'⟩, hc, rfl⟩
+      exact ⟨_, cc, Nat.le_trans (by enc_len) ((hqSupp hr).trans (Nat.le_add_right _ _)), hc⟩
     | preSign =>
-      supp_cases hres [witnessFreeAdaptClosedHandler, schnorrPreSignCached] with
-        ⟨r, hr, ⟨c, cache'⟩, hc, rfl⟩
-      obtain ⟨h1, h2⟩ := memoize_sampleList_preserve hinv hc
-      rw [length_encProd encBits encBits] at h2
-      simp only [encBits_apply] at h2
-      obtain ⟨hsm1, hsm2⟩ := hdec w
-      have hapow : (2 * ((encProd encUnary F.encDesc (n, d)).length +
-          ((Decoder.bits.pair Decoder.bits).decode w).1.length) + 1) ^ eₐ ≤
-          (2 * ((encProd encUnary F.encDesc (n, d)).length +
-            c_dec * (w.length + 1) ^ e_dec) + 1) ^ eₐ :=
-        Nat.pow_le_pow_left (by omega) eₐ
-      have ha := (hadd n d ((Decoder.bits.pair Decoder.bits).decode w).1 r hr).trans
-        (Nat.mul_le_mul_left cₐ hapow)
-      exact ⟨h1, h2.trans (by dsimp only [g]; omega)⟩
+      supp_cases hres [witnessFreeAdaptClosedHandler, schnorrPreSignCached,
+        beq_iff_eq, reduceCtorEq, ↓reduceIte] with ⟨r, hr, ⟨cc, cache'⟩, hc, rfl⟩
+      exact ⟨_, cc, Nat.le_trans (by enc_len) ((hqSupp hr).trans (Nat.le_add_right _ _)), hc⟩
 
 /-- The committed-adaptation reduction `witnessFreeAdaptToDLAdversary` is uniformly strict PPT in
 the discrete-logarithm input `(n, (d, stmtStar))`. -/
@@ -661,72 +498,40 @@ theorem isPPTOn_witnessFreeAdaptToDLAdversary (width : ℕ → ℕ)
     (hforger : IsOraclePPTOn (encProd encUnary (encDescBitsPair F.encDesc))
       encAdaptorTriple
       (fun input => forger input.1 input.2)) :
-    IsPPTOn F.encSecDescBits encBits
+    IsPPTOn F.encDiscreteLogInput encBits
       (fun input => F.witnessFreeAdaptToDLAdversary width forger input.1 input.2) := by
   obtain ⟨g, hg, hpres⟩ := preserve_witnessFreeAdaptClosedHandler F width hwidth
-  have hprep : ComputableInPolyTime
-      (fun c : WitnessFreeAdaptCaller F => (c.1.1, (c.1.2.1, c.2.1, c.1.2.2)))
-      (encWitnessFreeAdaptCaller F)
-      (encProd encUnary (encProd F.encDesc (encProd encBits encBits))) := by
-    dsimp only [encWitnessFreeAdaptCaller]
-    fun_prop
   have hsub := hforger.run_interpret_preprocess_of_bounded_growth
     (input := encWitnessFreeAdaptCaller F) (operationEncoding := encFinEnum AdaptorOp)
     (stateEncoding := encMemoCache encBits encBits)
-    (handler := witnessFreeAdaptClosedHandler F width) hprep
+    (handler := witnessFreeAdaptClosedHandler F width)
+    (prepare := fun c => (c.1.1, (c.1.2.1, c.2.1, c.1.2.2)))
+    (by dsimp only [encWitnessFreeAdaptCaller, encDescBitsPair]; fun_prop)
     (isPPTOn_witnessFreeAdaptClosedHandler F width hwidth)
-    (ComputableInPolyTime.const []) (fun c cache => ∀ e ∈ cache, e.2.length = width c.1.1)
-    (fun _ _ he => by simp at he) hg hpres
-  have hkeyArg : ComputableInPolyTime (fun input : ℕ × F.Desc × List Bool => (input.1, input.2.1))
-      (encProd encUnary (encProd F.encDesc encBits)) (encProd encUnary F.encDesc) := by
-    fun_prop
-  have hkey : IsPPTOn (encProd encUnary (encProd F.encDesc encBits))
-      (encProd encBits encBits) (fun input => F.schnorrSigKeyGen input.1 input.2.1) := by
-    have h0 := F.isPPTOn_schnorrSigKeyGen.preprocess hkeyArg
-    dsimp only [Function.comp_def] at h0
-    exact h0
+    (.const []) (fun _ _ => True) (fun _ => trivial) hg
+    fun a req cache _ res hres => ⟨trivial, hpres a req cache res hres⟩
+  have hkey : IsPPTOn F.encDiscreteLogInput (encProd encBits encBits)
+      (fun a => F.schnorrSigKeyGen a.1 a.2.1) := by
+    simpa only [Function.comp_def] using F.isPPTOn_schnorrSigKeyGen.preprocess
+      (prepare := fun a : ℕ × F.Desc × List Bool => (a.1, a.2.1))
+      (by dsimp only [encDiscreteLogInput]; fun_prop)
   have hfext : ComputableInPolyTime
-      (fun pair : WitnessFreeAdaptCaller F ×
+      (fun p : WitnessFreeAdaptCaller F ×
         ((List Bool × List Bool × List Bool) × List (List Bool × List Bool)) =>
-        F.schnorrExtractWit pair.1.1.2.1 pair.2.1.2.1 pair.2.1.2.2)
+        F.schnorrExtractWit p.1.1.2.1 p.2.1.2.1 p.2.1.2.2)
       (encProd (encWitnessFreeAdaptCaller F)
-        (encProd (encProd encBits (encProd encBits encBits)) (encMemoCache encBits encBits)))
-      encBits := by
-    have hproj : ComputableInPolyTime
-        (fun pair : WitnessFreeAdaptCaller F ×
-          ((List Bool × List Bool × List Bool) × List (List Bool × List Bool)) =>
-          (pair.1.1.2.1, pair.2.1.2.1, pair.2.1.2.2))
-        (encProd (encWitnessFreeAdaptCaller F)
-          (encProd (encProd encBits (encProd encBits encBits)) (encMemoCache encBits encBits)))
-        (encProd F.encDesc (encProd encBits encBits)) := by
-      dsimp only [encWitnessFreeAdaptCaller]
-      fun_prop
-    have h0 := F.computableInPolyTime_schnorrExtractWit.comp hproj
-    dsimp only [Function.comp_def] at h0
-    exact h0
-  have hcont := hsub.map_with
-    (f := fun p out => F.schnorrExtractWit p.1.2.1 out.1.2.1 out.1.2.2) hfext
-  refine (hkey.keep_input.bind hcont).congr fun ⟨n, input⟩ => ?_
+        (encProd encAdaptorTriple (encMemoCache encBits encBits))) encBits := by
+    dsimp only [encWitnessFreeAdaptCaller, encAdaptorTriple]; fun_prop
+  refine (hkey.keep_input.bind (hsub.map_with
+      (f := fun p out => F.schnorrExtractWit p.1.2.1 out.1.2.1 out.1.2.2) hfext)).congr
+    fun ⟨n, d, stmtStar⟩ => ?_
   simp only [witnessFreeAdaptToDLAdversary, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
     Function.comp_def]
 
 /-- Encode a typed `BitString m` hash cache into a bit-word hash cache. -/
 private def encodeROCache {m : ℕ} (c : List (List Bool × BitString m)) :
     List (List Bool × List Bool) :=
-  c.map (Prod.map id List.ofFn)
-
-private theorem lookup_encodeROCache {m : ℕ} (c : List (List Bool × BitString m)) (q : List Bool) :
-    @List.lookup _ _ List.instBEq q (encodeROCache c) =
-      (@List.lookup _ _ instBEqOfDecidableEq q c).map List.ofFn := by
-  rw [List.lookup_beq_congr List.instBEq instBEqOfDecidableEq]
-  induction c with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    simp only [encodeROCache, List.map_cons, List.lookup, Prod.map_apply, id_eq]
-    cases @BEq.beq (List Bool) instBEqOfDecidableEq q k with
-    | true => rfl
-    | false => simpa only [encodeROCache] using ih
+  c.map fun e => (e.1, List.ofFn e.2)
 
 private theorem memoize_sampleList_encodeROCache {m : ℕ} (q : List Bool)
     (c : List (List Bool × BitString m)) :
@@ -734,10 +539,11 @@ private theorem memoize_sampleList_encodeROCache {m : ℕ} (q : List Bool)
       ProbComp.eval (memoize (fun _ => BitString.sampleList m) q (encodeROCache c)) := by
   rw [oracle]
   dsimp only [Cslib.memoize]
-  rw [@lookup_encodeROCache m c q]
+  rw [encodeROCache, List.lookup_beq_congr List.instBEq instBEqOfDecidableEq,
+    @List.lookup_map_snd _ _ _ instBEqOfDecidableEq]
   cases hl : @List.lookup _ _ instBEqOfDecidableEq q c with
   | some ans =>
-    simp [ProbComp.eval_pure, PMF.map, PMF.pure_bind]
+    simp [ProbComp.eval_pure, PMF.map, PMF.pure_bind, encodeROCache]
   | none =>
     simp only [Option.map_none, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, BitString.uniformList, PMF.map, PMF.bind_bind, PMF.pure_bind,
@@ -759,20 +565,16 @@ private theorem adaptorHandler_encodeROCache (width : ℕ → ℕ) (n : ℕ) (d 
       Prod.map_apply, Function.comp_def] using memoize_sampleList_encodeROCache w c
   | sign =>
     simp only [witnessFreeAdaptHandler, witnessFreeAdaptClosedHandler, schnorrROMSignCached,
-      schnorrROMSign, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map]
+      schnorrROMSign, beq_iff_eq, ↓reduceIte, runWith_norm, pmf_norm]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
     rw [← memoize_sampleList_encodeROCache]
-    simp [roWordReply, PMF.map_bind, Function.comp_def]
+    simp [roWordReply, pmf_norm, Function.comp_def]
   | preSign =>
     simp only [witnessFreeAdaptHandler, witnessFreeAdaptClosedHandler, schnorrPreSignCached,
-      schnorrPreSign, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map]
+      schnorrPreSign, beq_iff_eq, reduceCtorEq, ↓reduceIte, runWith_norm, pmf_norm]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
     rw [← memoize_sampleList_encodeROCache]
-    simp [roWordReply, PMF.map_bind, Function.comp_def]
+    simp [roWordReply, pmf_norm, Function.comp_def]
 
 private theorem witnessFreeAdapt_verify_le_extract_eq (d : F.Desc) (m : ℕ)
     (u : F.Carrier d) (tStar : ZMod (F.order d))
@@ -830,48 +632,23 @@ theorem succProbability_witnessFreeAdaptGame_le_discreteLogGame
   let m := width n
   let pk := F.encode d (α • F.generator d)
   let stmt := F.encode d (tStar • F.generator d)
-  have hsim : (ProbOracleComp.runWith (F.witnessFreeAdaptHandler n d m (F.encScalar d α))
-      (forger n (d, pk, stmt)) []).map (fun (out, c') => (out, encodeROCache c')) =
-      ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (witnessFreeAdaptClosedHandler F width ((n, d, stmt), (pk, F.encScalar d α))))
-        (forger n (d, pk, stmt))).run []) := by
-    rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-    exact ProbOracleComp.runWith_map_state _ _ encodeROCache
-      (fun q c => F.adaptorHandler_encodeROCache width n d (F.encScalar d α) pk stmt q c) _ []
-  have hmrg : (ProbOracleComp.runWith (F.witnessFreeAdaptHandler n d m (F.encScalar d α))
-      (forger n (d, pk, stmt)) []).map
-      (fun p => decide ((ofBits (F.schnorrExtractWit d p.1.2.1 p.1.2.2) : ZMod (F.order d)) =
-        tStar)) =
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (witnessFreeAdaptClosedHandler F width ((n, d, stmt), (pk, F.encScalar d α))))
-        (forger n (d, pk, stmt))).run [])).bind
-      (fun p => PMF.pure (decide ((ofBits (F.schnorrExtractWit d p.1.2.1 p.1.2.2) :
-        ZMod (F.order d)) = tStar))) := by
-    have := congrArg (PMF.map fun p : (List Bool × List Bool × List Bool) ×
-        List (List Bool × List Bool) =>
-      decide ((ofBits (F.schnorrExtractWit d p.1.2.1 p.1.2.2) : ZMod (F.order d)) = tStar)) hsim
-    simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using this
-  have hle : (ProbOracleComp.runWith (F.witnessFreeAdaptHandler n d m (F.encScalar d α))
-      (forger n (d, pk, stmt)) []).bind (fun ⟨out, cache⟩ =>
-        (ProbOracleComp.runWith (roWordReply m)
-          (F.schnorrPreVerify d m pk stmt out.1 out.2.1) cache).bind fun preRes =>
-          (ProbOracleComp.runWith (roWordReply m)
-            (F.schnorrROMVerify d m pk out.1 out.2.2) preRes.2).bind fun sigRes =>
-            PMF.pure (preRes.1 && sigRes.1 &&
-              decide (((Decoder.bits.pair Decoder.bits).decode out.2.2).1 =
-                F.add (d, ((Decoder.bits.pair Decoder.bits).decode out.2.1).1, stmt)))) true ≤
-      ((ProbOracleComp.runWith (F.witnessFreeAdaptHandler n d m (F.encScalar d α))
-        (forger n (d, pk, stmt)) []).map (fun p =>
-          decide ((ofBits (F.schnorrExtractWit d p.1.2.1 p.1.2.2) : ZMod (F.order d)) =
-            tStar))) true := by
-    rw [← PMF.bind_pure_comp]
-    refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨msg, ps, sig⟩, cache⟩ _ => ?_
-    exact F.witnessFreeAdapt_verify_le_extract_eq d m (α • F.generator d) tStar msg ps sig cache
-  rw [hmrg] at hle
-  dsimp only [d, m, pk, stmt] at hle
-  exact hle
+  have hsim := ProbOracleComp.runWith_map_state
+    (F.witnessFreeAdaptHandler n d m (F.encScalar d α))
+    (fun q c => ProbComp.eval
+      (witnessFreeAdaptClosedHandler F width ((n, d, stmt), (pk, F.encScalar d α)) q c))
+    encodeROCache
+    (fun q c => F.adaptorHandler_encodeROCache width n d (F.encScalar d α) pk stmt q c)
+    (forger n (d, pk, stmt)) []
+  rw [← ProbOracleComp.eval_run_interpret_eq_runWith] at hsim
+  have hmrg := congrArg (PMF.map fun p : (List Bool × List Bool × List Bool) ×
+      List (List Bool × List Bool) =>
+    decide ((ofBits (F.schnorrExtractWit d p.1.2.1 p.1.2.2) : ZMod (F.order d)) = tStar)) hsim
+  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, encodeROCache,
+    List.map_nil] at hmrg
+  dsimp only [d, m, pk, stmt] at hmrg
+  rw [← hmrg]
+  exact PMF.bind_apply_mono_on_support _ true fun ⟨⟨msg, ps, sig⟩, cache⟩ _ =>
+    F.witnessFreeAdapt_verify_le_extract_eq d m (α • F.generator d) tStar msg ps sig cache
 
 /-- **Hardness of witness-free committed adaptation under `PrimeOrderGroupFamily.DiscreteLog`**:
 given a random challenge statement `stmtStar = F.encode d (tStar • g)`, every uniform oracle-PPT

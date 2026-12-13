@@ -10,8 +10,9 @@ module
 import CslibFrontier.Crypto.Computational.AdaptorSig.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Computational Schnorr adaptor signature tests
@@ -36,7 +37,6 @@ namespace CslibFrontierTests.Crypto.AdaptorSigSecurity
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.AdaptorSig Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 private def d23 : schnorrGroups.Desc :=
   ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
@@ -108,35 +108,11 @@ private def sampleKnownWitnessPreSigForger (_ : ℕ) (input : schnorrGroups.Desc
   return (digest, stmt, wit, sig)
 
 private theorem sampleKnownWitnessPreSigForger_ppt :
-    IsOraclePPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits))
-      (encProd encBits (encProd encBits (encProd encBits encBits)))
+    IsOraclePPTOn schnorrGroups.encDiscreteLogInput
+      (encProd encBits encAdaptorTriple)
       (fun p => sampleKnownWitnessPreSigForger p.1 p.2) := by
-  unfold sampleKnownWitnessPreSigForger
-  refine (IsOraclePPTOn.query_take false (.const []) (.const 1)).bind_with ?_
-  refine (IsOraclePPTOn.query_take true (by fun_prop) (.const 3)).bind_with ?_
-  apply ComputableInPolyTime.isOraclePPTOn
-  have h1 : ComputableInPolyTime
-      (fun _ : ((ℕ × schnorrGroups.Desc × List Bool) × List Bool) × List Bool =>
-        ([true] : List Bool))
-      (encProd (encProd (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits) encBits)
-      encBits := .const _
-  have hd : ComputableInPolyTime
-      (fun p : ((ℕ × schnorrGroups.Desc × List Bool) × List Bool) × List Bool => p.1.1.2.1)
-      (encProd (encProd (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits) encBits)
-      schnorrGroups.encDesc := by
-    fun_prop
-  have hstmt := schnorrGroups.computableInPolyTime_schnorrCommitBits.comp (hd.prod h1)
-  have hdig : ComputableInPolyTime
-      (fun p : ((ℕ × schnorrGroups.Desc × List Bool) × List Bool) × List Bool => p.2)
-      (encProd (encProd (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits) encBits)
-      encBits := by
-    fun_prop
-  have hsig : ComputableInPolyTime
-      (fun p : ((ℕ × schnorrGroups.Desc × List Bool) × List Bool) × List Bool => p.1.2)
-      (encProd (encProd (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits) encBits)
-      encBits := by
-    fun_prop
-  exact hdig.prod (hstmt.prod (h1.prod hsig))
+  realize_ppt [sampleKnownWitnessPreSigForger, PrimeOrderGroupFamily.encDiscreteLogInput,
+    encAdaptorTriple]
 
 example (description : ℕ → schnorrGroups.Desc)
     (hdesc : ComputableInPolyTime description encUnary schnorrGroups.encDesc)
@@ -158,47 +134,10 @@ private def sampleWitnessFreeAdaptForger (_ : ℕ)
   return (msg, ps, h)
 
 private theorem sampleWitnessFreeAdaptForger_ppt :
-    IsOraclePPTOn (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
-      (encProd encBits (encProd encBits encBits))
+    IsOraclePPTOn (encProd encUnary (encDescBitsPair schnorrGroups.encDesc))
+      encAdaptorTriple
       (fun p => sampleWitnessFreeAdaptForger p.1 p.2) := by
-  unfold sampleWitnessFreeAdaptForger
-  have hmsg0 : ComputableInPolyTime
-      (fun _ : ℕ × schnorrGroups.Desc × List Bool × List Bool => ([true, false] : List Bool))
-      (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
-      encBits := .const _
-  have hstmt : ComputableInPolyTime
-      (fun p : ℕ × schnorrGroups.Desc × List Bool × List Bool => p.2.2.2)
-      (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
-      encBits := by
-    fun_prop
-  refine (IsOraclePPTOn.query_take AdaptorOp.preSign
-    ((ComputableInPolyTime.of_eq (fun _ : List Bool × List Bool => rfl) :
-      ComputableInPolyTime (encProd encBits encBits) (encProd encBits encBits) encBits).comp
-      (hstmt.prod hmsg0))
-    (.const 32)).bind_with ?_
-  refine (IsOraclePPTOn.query_take AdaptorOp.hash (.const [true, false]) (.const 3)).bind_with ?_
-  apply ComputableInPolyTime.isOraclePPTOn
-  have hmsg : ComputableInPolyTime
-      (fun _ : ((ℕ × schnorrGroups.Desc × List Bool × List Bool) × List Bool) × List Bool =>
-        ([true, false] : List Bool))
-      (encProd (encProd (encProd encUnary
-        (encProd schnorrGroups.encDesc (encProd encBits encBits))) encBits) encBits)
-      encBits := .const _
-  have hps : ComputableInPolyTime
-      (fun p : ((ℕ × schnorrGroups.Desc × List Bool × List Bool) × List Bool) × List Bool =>
-        p.1.2)
-      (encProd (encProd (encProd encUnary
-        (encProd schnorrGroups.encDesc (encProd encBits encBits))) encBits) encBits)
-      encBits := by
-    fun_prop
-  have hh : ComputableInPolyTime
-      (fun p : ((ℕ × schnorrGroups.Desc × List Bool × List Bool) × List Bool) × List Bool =>
-        p.2)
-      (encProd (encProd (encProd encUnary
-        (encProd schnorrGroups.encDesc (encProd encBits encBits))) encBits) encBits)
-      encBits := by
-    fun_prop
-  exact hmsg.prod (hps.prod hh)
+  realize_ppt [sampleWitnessFreeAdaptForger, encAdaptorTriple]
 
 example (description : ℕ → schnorrGroups.Desc)
     (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n)) :
@@ -234,39 +173,11 @@ private def d23PreSignBreaker (_ : ℕ) (input : schnorrGroups.Desc × List Bool
   return (msg, ps, schnorrGroups.schnorrAdapt d23 ps wit)
 
 private theorem d23PreSignBreaker_ppt :
-    IsOraclePPTOn (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
-      (encProd encBits (encProd encBits encBits))
+    IsOraclePPTOn (encProd encUnary (encDescBitsPair schnorrGroups.encDesc))
+      encAdaptorTriple
       (fun p => d23PreSignBreaker p.1 p.2) := by
-  unfold d23PreSignBreaker
-  have hstmt0 : ComputableInPolyTime
-      (fun p : ℕ × schnorrGroups.Desc × List Bool × List Bool => p.2.2.2)
-      (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
-      encBits := by
-    fun_prop
-  refine (IsOraclePPTOn.query_take AdaptorOp.preSign
-    ((ComputableInPolyTime.of_eq (fun _ : List Bool × List Bool => rfl) :
-      ComputableInPolyTime (encProd encBits encBits) (encProd encBits encBits) encBits).comp
-      (hstmt0.prod (.const [true])))
-    (.const 128)).bind_with ?_
-  apply ComputableInPolyTime.isOraclePPTOn
-  have hmsg : ComputableInPolyTime
-      (fun _ : (ℕ × schnorrGroups.Desc × List Bool × List Bool) × List Bool => ([true] : List Bool))
-      (encProd (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits))) encBits)
-      encBits := .const _
-  have hstmt : ComputableInPolyTime
-      (fun p : (ℕ × schnorrGroups.Desc × List Bool × List Bool) × List Bool => p.1.2.2.2)
-      (encProd (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits))) encBits)
-      encBits := by
-    fun_prop
-  have hps : ComputableInPolyTime
-      (fun p : (ℕ × schnorrGroups.Desc × List Bool × List Bool) × List Bool => p.2)
-      (encProd (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits))) encBits)
-      encBits := by
-    fun_prop
-  have hwit := computableInPolyTime_findExp23.comp hstmt
-  have hsig := schnorrGroups.computableInPolyTime_schnorrAdapt.comp
-    ((ComputableInPolyTime.const d23).prod (hps.prod hwit))
-  exact hmsg.prod (hps.prod hsig)
+  have _ := computableInPolyTime_findExp23
+  realize_ppt [d23PreSignBreaker, encAdaptorTriple]
 
 private theorem enc_d23_sig_length_le (R s : ℕ) (hR : R < 23) (hs : s < 11) :
     (encProd encBits encBits (R.bits, s.bits)).length ≤ 128 := by
@@ -298,31 +209,24 @@ private theorem preSignBreaker_wins_d23 (n : ℕ) :
   obtain ⟨tStar, -, ⟨_, ⟨α, -, rfl⟩, ⟨⟨msg, ps, sig⟩, cache⟩, hforger, ⟨preOk, cache₁⟩,
     hpre, ⟨sigOk, cache₂⟩, hsig, rfl⟩⟩ := hb
   dsimp only at hpre hsig ⊢
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+  supp_cases hforger [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, witnessFreeAdaptHandler,
-    Decoder.decode_enc, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
-    PMF.mem_support_pure_iff] at hforger
-  obtain ⟨⟨ps0, c0⟩, hps0, hEq⟩ := hforger
-  obtain ⟨⟨psRaw, cRaw⟩, hpsRaw, hTakeEq⟩ := hps0
+    Decoder.decode_enc] with
+    ⟨⟨ps0, c0⟩, ⟨⟨psRaw, cRaw⟩, hpsRaw, hTakeEq⟩, ⟨⟨hMsg, hPs, hSig⟩, hCache⟩⟩
   dsimp only [Prod.map_apply, id_eq] at hTakeEq
   rcases Prod.mk.inj hTakeEq with ⟨hTakePs, hTakeC⟩
   have htake : psRaw.take 128 = psRaw := by
-    simp only [schnorrPreSign, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hpsRaw
-    obtain ⟨r, -, ⟨⟨c, c'⟩, -, hpsEq⟩⟩ := hpsRaw
-    rcases Prod.mk.inj hpsEq with ⟨hPsEq, _⟩
+    supp_cases hpsRaw [schnorrPreSign, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] with
+      ⟨r, -, ⟨c, c'⟩, -, hPsEq, -⟩
     rw [hPsEq, schnorrGroups.schnorrCommitBits_eq_encode]
     simp only [PrimeOrderGroupFamily.schnorrRespondBits]
     have : NeZero (SchnorrGroup.Desc.modulus d23) := ⟨by decide⟩
     exact List.take_of_length_le
       (enc_d23_sig_length_le _ _ (ZMod.val_lt _) (Nat.mod_lt _ (by decide)))
-  have hPs0Eq : psRaw = ps0 := htake.symm.trans hTakePs
-  rw [← hPs0Eq, ← hTakeC] at hEq
-  dsimp only [Prod.map_apply, id_eq] at hEq
-  rcases Prod.mk.inj hEq with ⟨hOut, hCache⟩
-  rcases Prod.mk.inj hOut with ⟨hMsg, hOut'⟩
-  rcases Prod.mk.inj hOut' with ⟨hPs, hSig⟩
+  rw [htake] at hTakePs
+  rw [← hTakePs] at hPs hSig
+  rw [← hTakeC] at hCache
   rw [hMsg, hPs, hCache] at hpre
   rw [hMsg, hSig, findExp23_correct] at hsig
   rw [hPs, hSig, findExp23_correct]
@@ -350,12 +254,20 @@ private theorem preSignBreaker_wins_d23 (n : ℕ) :
     schnorrGroups.schnorrCommitBits_encScalar]
   simp only [Bool.true_and, decide_true]
 
-/-- Unconditional nonvacuity: `DiscreteLog.witnessFreeAdapt_schnorrAdaptor` cannot hold over
-fixed `d23`. -/
+/-- Unconditional nonvacuity: `d23PreSignBreaker` wins `witnessFreeAdaptGame` with probability `1`
+over fixed `d23`. -/
 theorem not_witnessFreeAdapt_const_d23 :
     ¬ Negligible fun n => Game.succProbability
       (schnorrGroups.witnessFreeAdaptGame n d23 4 (d23PreSignBreaker n)) := by
   simp only [preSignBreaker_wins_d23]
   exact not_negligible_const one_ne_zero
+
+/-- End-to-end nonvacuity: applying `DiscreteLog.witnessFreeAdapt_schnorrAdaptor` to the uniform
+strict oracle-PPT adversary `d23PreSignBreaker` refutes `DiscreteLog` on fixed `d23`. -/
+theorem not_discreteLog_const_d23 :
+    ¬ schnorrGroups.DiscreteLog (fun _ => PMF.pure d23) := fun hDL =>
+  not_witnessFreeAdapt_const_d23 <|
+    DiscreteLog.witnessFreeAdapt_schnorrAdaptor schnorrGroups hDL (width := fun _ => 4)
+      (.const 4) d23PreSignBreaker_ppt
 
 end CslibFrontierTests.Crypto.AdaptorSigSecurity
