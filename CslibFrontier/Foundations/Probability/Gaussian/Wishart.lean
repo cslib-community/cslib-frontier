@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurPosDef
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Measurable
 
@@ -253,7 +254,7 @@ theorem gaussianVec_fromBlocks {A : Matrix ι ι ℝ} {D : Matrix κ κ ℝ}
       rcases i with i | j
       · exact measurable_fst.eval
       · exact measurable_snd.eval
-  refine eq_gaussianVec (posSemidef_fromBlocks_diag hA hD) fun t => ?_
+  refine eq_gaussianVec (fromBlocks_posSemidef_diagonal _ _ hA hD) fun t => ?_
   rw [integral_map hm.aemeasurable (Continuous.aestronglyMeasurable (by fun_prop))]
   have hsplit (x : ι → ℝ) (y : κ → ℝ) :
       Complex.exp ((t ⬝ᵥ Sum.elim x y : ℝ) * Complex.I) =
@@ -292,21 +293,23 @@ theorem gaussianVec_add {S₁ S₂ : Matrix ι ι ℝ} (h₁ : S₁.PosSemidef) 
   push_cast
   ring
 
-/-- Block Gaussian regression (Paper 4, §2.3): for `y = (y₁, y₂) ∼ gaussianVec S` with `S.PosDef`,
-`y₂ = (blockRegr S)ᵀ *ᵥ y₁ + z` with independent `y₁ ∼ gaussianVec S₁₁` and
-`z ∼ gaussianVec (schurComplement S)`. -/
-theorem gaussianVec_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : S.PosDef) :
+/-- Block Gaussian regression (Paper 4, §2.3): for `y = (y₁, y₂) ∼ gaussianVec S` with
+`S.PosSemidef` and `S.toBlocks₁₁.PosDef`, `y₂ = (blockRegr S)ᵀ *ᵥ y₁ + z` with independent
+`y₁ ∼ gaussianVec S₁₁` and `z ∼ gaussianVec (schurComplement S)`. -/
+theorem gaussianVec_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : S.PosSemidef)
+    (h11 : S.toBlocks₁₁.PosDef) :
     ((gaussianVec S.toBlocks₁₁).prod (gaussianVec (schurComplement S))).map
       (fun y => Sum.elim y.1 ((blockRegr S)ᵀ *ᵥ y.1 + y.2)) = gaussianVec S := by
-  have h₁ : S.toBlocks₁₁.PosSemidef := (hS.submatrix Sum.inl_injective).posSemidef
-  have h₂ := (posDef_schurComplement hS).posSemidef
-  have himg := gaussianVec_map (posSemidef_fromBlocks_diag h₁ h₂) (blockShear (blockRegr S))
+  have h₁ : S.toBlocks₁₁.PosSemidef := h11.posSemidef
+  have h₂ : (schurComplement S).PosSemidef := posSemidef_schurComplement hS h11
+  have himg := gaussianVec_map (fromBlocks_posSemidef_diagonal _ _ h₁ h₂) (blockShear (blockRegr S))
   have hm : Measurable fun p : (ι → ℝ) × (κ → ℝ) => Sum.elim p.1 p.2 :=
     .of_eval fun i => by
       rcases i with i | j
       · exact measurable_fst.eval
       · exact measurable_snd.eval
-  rw [← blockLDL_eq hS, ← gaussianVec_fromBlocks h₁ h₂, Measure.map_map (by fun_prop) hm] at himg
+  rw [← eq_blockShear_conj hS.isHermitian.isSymm h11.det_pos.ne'.isUnit,
+    ← gaussianVec_fromBlocks h₁ h₂, Measure.map_map (by fun_prop) hm] at himg
   refine Eq.trans (congrArg (Measure.map · _) (funext fun y => ?_)) himg
   ext (i | j) <;> simp [blockShear, fromBlocks_mulVec, add_comm]
 
@@ -452,7 +455,8 @@ private theorem gaussianRows_join {ι' : Type*} [Fintype ι'] [DecidableEq ι']
 /-- Row-wise block Gaussian regression: `Z = fromCols Z₁ (Z₁ * blockRegr S + Y)` with independent
 `Z₁ ∼ gaussianRows ρ S₁₁` and `Y ∼ gaussianRows ρ (schurComplement S)` has law
 `gaussianRows ρ S`. -/
-theorem gaussianRows_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : S.PosDef) :
+theorem gaussianRows_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : S.PosSemidef)
+    (h11 : S.toBlocks₁₁.PosDef) :
     ((gaussianRows ρ S.toBlocks₁₁).prod (gaussianRows ρ (schurComplement S))).map
       (fun p => fromCols p.1 (p.1 * blockRegr S + p.2)) = gaussianRows ρ S := by
   have hmul : Measurable ((blockRegr S)ᵀ *ᵥ ·) := by fun_prop
@@ -463,7 +467,7 @@ theorem gaussianRows_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS :
       · exact measurable_fst.eval
       · exact (measurable_pi_apply j).comp ((hmul.comp measurable_fst).add measurable_snd)
   refine Eq.trans (congrArg (Measure.map · _) (funext fun p => ?_))
-    (gaussianRows_join hf (gaussianVec_blockRegress hS))
+    (gaussianRows_join hf (gaussianVec_blockRegress hS h11))
   ext r (i | j)
   · rfl
   · simp [mulVec_transpose, Matrix.mul_apply, vecMul, dotProduct]
@@ -636,10 +640,15 @@ private theorem exists_orthonormal_complement {ρ : Type*} [Fintype ρ] [Decidab
 /-- Orthogonal splitting of Gaussian rows (Cochran-type step of Paper 4, Lemma 2.8(b)): for `Q`
 with orthonormal columns (`Qᵀ * Q = 1`), `Qᵀ * Y` and `Yᵀ * (1 - Q * Qᵀ) * Y` are independent
 with laws `gaussianRows ι D` and `wishartLaw (R - card ι) D`. -/
-theorem gaussianRows_ortho_split {R : ℕ} (hR : Fintype.card ι ≤ R)
-    {Q : Matrix (Fin R) ι ℝ} (hQ : Qᵀ * Q = 1) {D : Matrix κ κ ℝ} (hD : D.PosSemidef) :
+theorem gaussianRows_ortho_split {R : ℕ} {Q : Matrix (Fin R) ι ℝ} (hQ : Qᵀ * Q = 1)
+    {D : Matrix κ κ ℝ} (hD : D.PosSemidef) :
     (gaussianRows (Fin R) D).map (fun Y => (Qᵀ * Y, Yᵀ * (1 - Q * Qᵀ) * Y)) =
       (gaussianRows ι D).prod (wishartLaw (R - Fintype.card ι) D) := by
+  have hR : Fintype.card ι ≤ R := by
+    have hinj : Function.Injective Q.mulVecLin :=
+      Function.LeftInverse.injective (g := Qᵀ.mulVecLin) fun v => by
+        rw [mulVecLin_apply, mulVecLin_apply, mulVec_mulVec, hQ, one_mulVec]
+    simpa [Module.finrank_pi] using LinearMap.finrank_le_finrank_of_injective hinj
   obtain ⟨Q', horth, hproj⟩ := exists_orthonormal_complement (κ := Fin (R - Fintype.card ι))
     (by simp [hR]) hQ
   have h1 : Measurable fun Z : Matrix (ι ⊕ Fin (R - Fintype.card ι)) κ ℝ => Z.toRows₁ :=
@@ -741,18 +750,17 @@ private theorem measurable_blockLDL_map (β : Matrix ι κ ℝ) :
 /-- Joint distribution of the block `LDLᵀ` components of a Wishart matrix
 (Paper 4, §2.3, Lemma 2.8(b)): `Ω₁₁ ∼ 𝒲_R(S₁₁)`, `Ω₁₁^(1/2) (X - β) ∼ gaussianRows ι S♭`,
 and `Ω♭ ∼ 𝒲_{R - r₁}(S♭)` are mutually independent. -/
-theorem wishartLaw_blockLDL {R : ℕ} (hR : Fintype.card ι + Fintype.card κ ≤ R)
-    {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : S.PosDef) :
+theorem wishartLaw_blockLDL {R : ℕ} (hR : Fintype.card ι ≤ R)
+    {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : S.PosSemidef) (h11 : S.toBlocks₁₁.PosDef) :
     (wishartLaw R S).map
         (fun Ω => (Ω.toBlocks₁₁, CFC.sqrt Ω.toBlocks₁₁ * (blockRegr Ω - blockRegr S),
           schurComplement Ω)) =
       (wishartLaw R S.toBlocks₁₁).prod
         ((gaussianRows ι (schurComplement S)).prod
           (wishartLaw (R - Fintype.card ι) (schurComplement S))) := by
-  have h₁ := hS.submatrix Sum.inl_injective
-  have h₂ := posDef_schurComplement hS
+  have h₂ := posSemidef_schurComplement hS h11
   let Q (Z₁ : Matrix (Fin R) ι ℝ) : Matrix (Fin R) ι ℝ := Z₁ * (CFC.sqrt (Z₁ᵀ * Z₁))⁻¹
-  have hinv := ae_posDef_rows (ρ := Fin R) (by simpa using le_of_add_le_left hR) h₁
+  have hinv := ae_posDef_rows (ρ := Fin R) (by simpa using hR) h11
   have horth {Z₁ : Matrix (Fin R) ι ℝ} (hA : (Z₁ᵀ * Z₁).PosDef) : (Q Z₁)ᵀ * Q Z₁ = 1 := by
     have hsymm : (CFC.sqrt (Z₁ᵀ * Z₁))ᵀ = CFC.sqrt (Z₁ᵀ * Z₁) :=
       (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).isHermitian.isSymm.eq
@@ -772,7 +780,7 @@ theorem wishartLaw_blockLDL {R : ℕ} (hR : Fintype.card ι + Fintype.card κ �
             (measurable_matrix_mul hQfst (measurable_matrix_transpose hQfst))))
         measurable_snd)
   have hskew := map_prod_skew measurable_gram hg (hinv.mono fun Z₁ hA =>
-    gaussianRows_ortho_split (le_of_add_le_left hR) (horth hA) h₂.posSemidef)
+    gaussianRows_ortho_split (horth hA) h₂)
   have hfc : Measurable fun p : Matrix (Fin R) ι ℝ × Matrix (Fin R) κ ℝ =>
       fromCols p.1 (p.1 * blockRegr S + p.2) := by
     have hr : Measurable fun p : Matrix (Fin R) ι ℝ × Matrix (Fin R) κ ℝ =>
@@ -783,7 +791,7 @@ theorem wishartLaw_blockLDL {R : ℕ} (hR : Fintype.card ι + Fintype.card κ �
       cases j with
       | inl _ => exact measurable_fst.eval_matrix
       | inr _ => exact hr.eval_matrix
-  rw [wishartLaw, wishartLaw, ← gaussianRows_blockRegress hS,
+  rw [wishartLaw, wishartLaw, ← gaussianRows_blockRegress hS h11,
     Measure.map_map (measurable_blockLDL_map (blockRegr S)) measurable_gram,
     Measure.map_map ((measurable_blockLDL_map (blockRegr S)).comp measurable_gram) hfc]
   refine Eq.trans (Measure.map_congr ?_) hskew
@@ -799,26 +807,18 @@ theorem wishartLaw_blockSchur {R : ℕ} (hR : Fintype.card ι ≤ R) {S : Matrix
     (wishartLaw R S).map (blockSchur e) =
       wishartLaw (R - (Fintype.card ι - Fintype.card κ)) (blockSchur e S) := by
   let σ : {i : ι // i ∉ Set.range e} ⊕ κ ≃ ι :=
-    Equiv.ofBijective (Sum.elim Subtype.val e)
-      ⟨fun x y hxy => by
-        rcases x with ⟨a, ha⟩ | b <;> rcases y with ⟨a', ha'⟩ | b'
-        · exact congrArg Sum.inl (Subtype.ext hxy)
-        · exact absurd ⟨b', hxy.symm⟩ ha
-        · exact absurd ⟨b, hxy⟩ ha'
-        · exact congrArg Sum.inr (he hxy),
-      fun i => by
-        by_cases hi : i ∈ Set.range e
-        · obtain ⟨b, rfl⟩ := hi
-          exact ⟨Sum.inr b, rfl⟩
-        · exact ⟨Sum.inl ⟨i, hi⟩, rfl⟩⟩
+    ((Equiv.refl _).sumCongr (Equiv.ofInjective e he)).trans
+      ((Equiv.sumComm _ _).trans (Equiv.Set.sumCompl (Set.range e)))
   have hσr : σ ∘ Sum.inr = e := rfl
   have hσ {Ω : Matrix ι ι ℝ} (h : Ω.PosDef) :
       schurComplement (Ω.submatrix σ σ) = blockSchur e Ω := by
     rw [← blockSchur_eq_schurComplement h σ, hσr]
   have hcard : Fintype.card {i : ι // i ∉ Set.range e} + Fintype.card κ = Fintype.card ι := by
     simpa [Fintype.card_sum] using Fintype.card_congr σ
+  have hSσ := hS.submatrix σ.injective
   have h := congrArg (Measure.map (Prod.snd ∘ Prod.snd))
-    (wishartLaw_blockLDL (hcard.trans_le hR) (hS.submatrix σ.injective))
+    (wishartLaw_blockLDL (R := R) (Nat.le_trans (Nat.le_add_right _ _) (hcard.trans_le hR))
+      hSσ.posSemidef (hSσ.submatrix Sum.inl_injective))
   have hsubM : Measurable fun Ω : Matrix ι ι ℝ => Ω.submatrix σ σ :=
     .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
   have hcomp : ((Prod.snd ∘ Prod.snd) ∘ fun Ω : Matrix ({i : ι // i ∉ Set.range e} ⊕ κ)

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
@@ -40,9 +41,8 @@ Adapted natively to Mathlib's `Matrix.PosDef` and `MatrixOrder` from `anthropics
 
 * `Matrix.blockLDL_eq`, `Matrix.blockLDL_unique`: existence and uniqueness of the block `LDLᵀ`
   factorization.
-* `Matrix.posDef_fromBlocks_diag`, `Matrix.posSemidef_fromBlocks_diag`: block-diagonal positivity.
-* `Matrix.posDef_schurComplement`, `Matrix.posDef_blockSchur`: positive definiteness of Schur
-  complements.
+* `Matrix.posSemidef_schurComplement`, `Matrix.posDef_schurComplement`, `Matrix.posDef_blockSchur`:
+  positive (semi)definiteness of Schur complements.
 * `Matrix.blockSchur_inr_eq_schurComplement`, `Matrix.blockSchur_eq_schurComplement`: agreement
   of `blockSchur` with `schurComplement`.
 * `Matrix.isLeast_quad_blockSchur`, `Matrix.le_blockSchur_iff`: variational characterization of
@@ -87,7 +87,7 @@ theorem blockShear_neg_mul (X : Matrix ι κ R) :
   rw [blockShear_mul, neg_add_cancel, blockShear_zero]
 
 theorem isUnit_blockShear (X : Matrix ι κ R) : IsUnit (blockShear X) :=
-  isUnit_iff_exists.mpr ⟨blockShear (-X), blockShear_mul_neg X, blockShear_neg_mul X⟩
+  isUnit_fromBlocks_zero₁₂.mpr ⟨isUnit_one, isUnit_one⟩
 
 theorem blockShear_conj (X : Matrix ι κ R) (A : Matrix ι ι R) (D : Matrix κ κ R) :
     blockShear X * fromBlocks A 0 0 D * (blockShear X)ᵀ =
@@ -96,8 +96,8 @@ theorem blockShear_conj (X : Matrix ι κ R) (A : Matrix ι ι R) (D : Matrix κ
     fromBlocks_multiply, Matrix.mul_one, Matrix.one_mul, Matrix.mul_zero, Matrix.zero_mul,
     add_zero, zero_add]
 
-theorem inv_blockShear_conj {K : Type*} [Field K] (X : Matrix ι κ K)
-    {A : Matrix ι ι K} {D : Matrix κ κ K} (hA : IsUnit A.det) (hD : IsUnit D.det) :
+theorem inv_blockShear_conj (X : Matrix ι κ R)
+    {A : Matrix ι ι R} {D : Matrix κ κ R} (hA : IsUnit A.det) (hD : IsUnit D.det) :
     (blockShear X * fromBlocks A 0 0 D * (blockShear X)ᵀ)⁻¹ =
       (blockShear (-X))ᵀ * fromBlocks A⁻¹ 0 0 D⁻¹ * blockShear (-X) := by
   have h1 : (blockShear X * fromBlocks A 0 0 D * (blockShear X)ᵀ) *
@@ -119,53 +119,53 @@ theorem inv_blockShear_conj {K : Type*} [Field K] (X : Matrix ι κ K)
 
 end BlockShear
 
-section SchurField
+section SchurRing
 
-variable {ι κ ρ K : Type*} [Fintype ι] [Fintype κ] [Fintype ρ] [Field K]
+variable {ι κ ρ R : Type*} [Fintype ι] [Fintype κ] [Fintype ρ] [CommRing R]
 
 /-- The block regression matrix `Ω₁₁⁻¹ Ω₁₂`. -/
-@[expose] noncomputable def blockRegr [DecidableEq ι] (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K) :
-    Matrix ι κ K :=
+@[expose] noncomputable def blockRegr [DecidableEq ι] (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R) :
+    Matrix ι κ R :=
   Ω.toBlocks₁₁⁻¹ * Ω.toBlocks₁₂
 
 /-- The Schur complement `Ω₂₂ - Ω₂₁ Ω₁₁⁻¹ Ω₁₂` of the top-left block. -/
-@[expose] noncomputable def schurComplement [DecidableEq ι] (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K) :
-    Matrix κ κ K :=
+@[expose] noncomputable def schurComplement [DecidableEq ι] (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R) :
+    Matrix κ κ R :=
   Ω.toBlocks₂₂ - Ω.toBlocks₂₁ * Ω.toBlocks₁₁⁻¹ * Ω.toBlocks₁₂
 
 /-- The Schur complement `(Ω⁻¹.submatrix e e)⁻¹` onto the block selected by `e : κ → ι`. -/
 @[expose] noncomputable def blockSchur [DecidableEq ι] [DecidableEq κ] (e : κ → ι)
-    (Ω : Matrix ι ι K) : Matrix κ κ K :=
+    (Ω : Matrix ι ι R) : Matrix κ κ R :=
   (Ω⁻¹.submatrix e e)⁻¹
 
 theorem blockSchur_submatrix [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ]
-    (Ω : Matrix ι ι K) (σ : ρ ≃ ι) (e : κ → ρ) :
+    (Ω : Matrix ι ι R) (σ : ρ ≃ ι) (e : κ → ρ) :
     blockSchur e (Ω.submatrix σ σ) = blockSchur (σ ∘ e) Ω := by
   simp only [blockSchur, inv_submatrix_equiv, submatrix_submatrix]
 
 theorem blockSchur_comp_equiv [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ]
-    (e : κ → ι) (Ω : Matrix ι ι K) (σ : ρ ≃ κ) :
+    (e : κ → ι) (Ω : Matrix ι ι R) (σ : ρ ≃ κ) :
     blockSchur (e ∘ σ) Ω = (blockSchur e Ω).submatrix σ σ := by
   simp only [blockSchur, ← inv_submatrix_equiv, submatrix_submatrix]
 
 omit [Fintype κ] in
-theorem blockRegr_smul [DecidableEq ι] {c : K} (hc : c ≠ 0) (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K) :
+theorem blockRegr_smul [DecidableEq ι] {c : R} (hc : IsUnit c) (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R) :
     blockRegr (c • Ω) = blockRegr Ω := by
-  have hi : (c • Ω.toBlocks₁₁)⁻¹ = c⁻¹ • Ω.toBlocks₁₁⁻¹ := by
-    let _ : Invertible c := invertibleOfNonzero hc
+  let _ : Invertible c := hc.invertible
+  have hi : (c • Ω.toBlocks₁₁)⁻¹ = ⅟c • Ω.toBlocks₁₁⁻¹ := by
     by_cases hdet : IsUnit Ω.toBlocks₁₁.det
-    · simpa [invOf_eq_inv] using Matrix.inv_smul (A := Ω.toBlocks₁₁) c hdet
+    · exact Matrix.inv_smul (A := Ω.toBlocks₁₁) c hdet
     · have hcdet : ¬IsUnit (c • Ω.toBlocks₁₁).det := by
         rw [det_smul, IsUnit.mul_iff]
         exact fun h => hdet h.2
       rw [nonsing_inv_apply_not_isUnit _ hdet, nonsing_inv_apply_not_isUnit _ hcdet, smul_zero]
   change (c • Ω.toBlocks₁₁)⁻¹ * (c • Ω.toBlocks₁₂) = _
-  rw [hi, Matrix.smul_mul, Matrix.mul_smul, smul_smul, inv_mul_cancel₀ hc, one_smul]
+  rw [hi, Matrix.smul_mul, Matrix.mul_smul, smul_smul, invOf_mul_self, one_smul]
   rfl
 
 omit [Fintype κ] in
-theorem schurComplement_smul [DecidableEq ι] {c : K} (hc : c ≠ 0)
-    (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K) :
+theorem schurComplement_smul [DecidableEq ι] {c : R} (hc : IsUnit c)
+    (Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R) :
     schurComplement (c • Ω) = c • schurComplement Ω := by
   change c • Ω.toBlocks₂₂ - (c • Ω.toBlocks₂₁) * (c • Ω.toBlocks₁₁)⁻¹ * (c • Ω.toBlocks₁₂) = _
   rw [Matrix.mul_assoc (c • Ω.toBlocks₂₁), show (c • Ω.toBlocks₁₁)⁻¹ * (c • Ω.toBlocks₁₂) =
@@ -173,7 +173,7 @@ theorem schurComplement_smul [DecidableEq ι] {c : K} (hc : c ≠ 0)
     Matrix.smul_mul, Matrix.smul_mul, ← smul_sub]
   rfl
 
-theorem eq_blockShear_conj [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K}
+theorem eq_blockShear_conj [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R}
     (hSymm : Ω.IsSymm) (h11 : IsUnit Ω.toBlocks₁₁.det) :
     Ω = blockShear (blockRegr Ω) * fromBlocks Ω.toBlocks₁₁ 0 0 (schurComplement Ω) *
       (blockShear (blockRegr Ω))ᵀ := by
@@ -185,8 +185,8 @@ theorem eq_blockShear_conj [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι �
     mul_nonsing_inv_cancel_left _ _ h11, nonsing_inv_mul_cancel_right _ _ h11, ← Matrix.mul_assoc,
     add_sub_cancel, fromBlocks_toBlocks]
 
-theorem eq_of_blockShear_conj [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K}
-    {X : Matrix ι κ K} {A : Matrix ι ι K} {D : Matrix κ κ K} (h11 : IsUnit Ω.toBlocks₁₁.det)
+theorem eq_of_blockShear_conj [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R}
+    {X : Matrix ι κ R} {A : Matrix ι ι R} {D : Matrix κ κ R} (h11 : IsUnit Ω.toBlocks₁₁.det)
     (h : Ω = blockShear X * fromBlocks A 0 0 D * (blockShear X)ᵀ) :
     A = Ω.toBlocks₁₁ ∧ X = blockRegr Ω ∧ D = schurComplement Ω := by
   rw [blockShear_conj] at h
@@ -195,94 +195,55 @@ theorem eq_of_blockShear_conj [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι
   simp [blockRegr, schurComplement, nonsing_inv_mul_cancel_left _ _ h11, Matrix.mul_assoc]
 
 theorem det_eq_mul_det_schurComplement [DecidableEq ι] [DecidableEq κ]
-    {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K} (h11 : IsUnit Ω.toBlocks₁₁.det) :
+    {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R} (h11 : IsUnit Ω.toBlocks₁₁.det) :
     Ω.det = Ω.toBlocks₁₁.det * (schurComplement Ω).det := by
   let _ := Ω.toBlocks₁₁.invertibleOfIsUnitDet h11
   rw [schurComplement, ← invOf_eq_nonsing_inv, ← det_fromBlocks₁₁, fromBlocks_toBlocks]
 
-theorem inv_schurComplement [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K}
-    (hSymm : Ω.IsSymm) (h11 : IsUnit Ω.toBlocks₁₁.det) (hS : IsUnit (schurComplement Ω).det) :
+theorem inv_schurComplement [DecidableEq ι] [DecidableEq κ] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R}
+    (h11 : IsUnit Ω.toBlocks₁₁.det) (hS : IsUnit (schurComplement Ω).det) :
     (schurComplement Ω)⁻¹ = Ω⁻¹.submatrix Sum.inr Sum.inr := by
-  rw [congrArg (·⁻¹) (eq_blockShear_conj hSymm h11), inv_blockShear_conj _ h11 hS]
+  let _ := Ω.toBlocks₁₁.invertibleOfIsUnitDet h11
+  have hΩ : IsUnit (fromBlocks Ω.toBlocks₁₁ Ω.toBlocks₁₂ Ω.toBlocks₂₁ Ω.toBlocks₂₂).det := by
+    rw [fromBlocks_toBlocks, det_eq_mul_det_schurComplement h11]
+    exact h11.mul hS
+  let _ := (fromBlocks Ω.toBlocks₁₁ Ω.toBlocks₁₂ Ω.toBlocks₂₁ Ω.toBlocks₂₂).invertibleOfIsUnitDet hΩ
+  have hS' : IsUnit (Ω.toBlocks₂₂ - Ω.toBlocks₂₁ * ⅟Ω.toBlocks₁₁ * Ω.toBlocks₁₂).det := by
+    rwa [invOf_eq_nonsing_inv]
+  let _ := (Ω.toBlocks₂₂ - Ω.toBlocks₂₁ * ⅟Ω.toBlocks₁₁ * Ω.toBlocks₁₂).invertibleOfIsUnitDet hS'
+  have hinv := invOf_fromBlocks₁₁_eq Ω.toBlocks₁₁ Ω.toBlocks₁₂ Ω.toBlocks₂₁ Ω.toBlocks₂₂
+  rw [invOf_eq_nonsing_inv, fromBlocks_toBlocks] at hinv
   ext i j
-  simp [blockShear, fromBlocks_transpose, fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul]
+  simp [schurComplement, hinv, invOf_eq_nonsing_inv]
 
 theorem blockSchur_inr_eq_schurComplement [DecidableEq ι] [DecidableEq κ]
-    {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K} (hSymm : Ω.IsSymm)
-    (h11 : IsUnit Ω.toBlocks₁₁.det) (hΩ : IsUnit Ω.det) :
+    {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R} (h11 : IsUnit Ω.toBlocks₁₁.det) (hΩ : IsUnit Ω.det) :
     blockSchur Sum.inr Ω = schurComplement Ω := by
   have hS : IsUnit (schurComplement Ω).det :=
     isUnit_of_mul_isUnit_right (det_eq_mul_det_schurComplement h11 ▸ hΩ)
-  rw [blockSchur, ← inv_schurComplement hSymm h11 hS, nonsing_inv_nonsing_inv _ hS]
+  rw [blockSchur, ← inv_schurComplement h11 hS, nonsing_inv_nonsing_inv _ hS]
 
-theorem quad_eq_add_quad_schurComplement [DecidableEq ι] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) K}
-    (hSymm : Ω.IsSymm) (h11 : IsUnit Ω.toBlocks₁₁.det) (v : ι ⊕ κ → K) :
+theorem quad_eq_add_quad_schurComplement [DecidableEq ι] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) R}
+    (hSymm : Ω.IsSymm) (h11 : IsUnit Ω.toBlocks₁₁.det) (v : ι ⊕ κ → R) :
     v ⬝ᵥ Ω *ᵥ v =
       (v ∘ Sum.inl + blockRegr Ω *ᵥ (v ∘ Sum.inr)) ⬝ᵥ
         Ω.toBlocks₁₁ *ᵥ (v ∘ Sum.inl + blockRegr Ω *ᵥ (v ∘ Sum.inr)) +
       (v ∘ Sum.inr) ⬝ᵥ schurComplement Ω *ᵥ (v ∘ Sum.inr) := by
-  classical
-  conv_lhs => rw [eq_blockShear_conj hSymm h11]
-  have hv : v ᵥ* blockShear (blockRegr Ω) =
-      Sum.elim (v ∘ Sum.inl + blockRegr Ω *ᵥ (v ∘ Sum.inr)) (v ∘ Sum.inr) := by
-    ext (i | j)
-    · simp only [blockShear, vecMul_fromBlocks, vecMul_one, vecMul_zero, Sum.elim_inl,
-        Pi.add_apply, Function.comp_apply, vecMul_transpose]
-    · simp only [blockShear, vecMul_fromBlocks, vecMul_one, vecMul_zero, zero_add, Sum.elim_inr,
-        Function.comp_apply]
-  have hmv : (blockShear (blockRegr Ω))ᵀ *ᵥ v =
-      Sum.elim (v ∘ Sum.inl + blockRegr Ω *ᵥ (v ∘ Sum.inr)) (v ∘ Sum.inr) := by
-    rw [← vecMul_transpose, transpose_transpose, hv]
-  rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, hv, hmv]
-  simp only [fromBlocks_mulVec, zero_mulVec, add_zero, zero_add, dotProduct, Fintype.sum_sum_type,
-    Sum.elim_inl, Sum.elim_inr]
-  rfl
+  let _ : StarRing R := starRingOfComm
+  let _ : TrivialStar R := ⟨fun _ => rfl⟩
+  let _ := Ω.toBlocks₁₁.invertibleOfIsUnitDet h11
+  have h21 : Ω.toBlocks₁₂ᴴ = Ω.toBlocks₂₁ := Matrix.ext fun i j => hSymm.apply _ _
+  have h11H : Ω.toBlocks₁₁.IsHermitian := hSymm.submatrix Sum.inl
+  have h := schur_complement_eq₁₁ (A := Ω.toBlocks₁₁) Ω.toBlocks₁₂ Ω.toBlocks₂₂
+    (v ∘ Sum.inl) (v ∘ Sum.inr) h11H
+  simpa only [blockRegr, schurComplement, h21, fromBlocks_toBlocks, Sum.elim_comp_inl_inr,
+    dotProduct_mulVec, star_trivial] using h
 
-end SchurField
+end SchurRing
 
 section PosDefSchur
 
 variable {ι κ ι' κ' ρ : Type*} [Fintype ι] [Fintype κ] [Fintype ι'] [Fintype κ'] [Fintype ρ]
-
-/-- A real block-diagonal matrix with positive semidefinite blocks is positive semidefinite. -/
-theorem posSemidef_fromBlocks_diag {ι κ : Type*} [Finite ι] [Finite κ]
-    {A : Matrix ι ι ℝ} {D : Matrix κ κ ℝ}
-    (hA : A.PosSemidef) (hD : D.PosSemidef) : (fromBlocks A 0 0 D).PosSemidef := by
-  let _ := Fintype.ofFinite ι
-  let _ := Fintype.ofFinite κ
-  refine PosSemidef.of_dotProduct_mulVec_nonneg ?_ fun v => ?_
-  · rw [IsHermitian, conjTranspose_eq_transpose_of_trivial, fromBlocks_transpose, transpose_zero,
-      transpose_zero, hA.isHermitian.isSymm.eq, hD.isHermitian.isSymm.eq]
-  · have h1 := hA.dotProduct_mulVec_nonneg (v ∘ Sum.inl)
-    have h2 := hD.dotProduct_mulVec_nonneg (v ∘ Sum.inr)
-    simp only [star_trivial, fromBlocks_mulVec, zero_mulVec, add_zero, zero_add, dotProduct,
-      Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr]
-    simpa only [star_trivial, dotProduct, Function.comp_apply] using add_nonneg h1 h2
-
-/-- A real block-diagonal matrix with positive definite blocks is positive definite. -/
-theorem posDef_fromBlocks_diag {ι κ : Type*} [Finite ι] [Finite κ]
-    {A : Matrix ι ι ℝ} {D : Matrix κ κ ℝ}
-    (hA : A.PosDef) (hD : D.PosDef) : (fromBlocks A 0 0 D).PosDef := by
-  let _ := Fintype.ofFinite ι
-  let _ := Fintype.ofFinite κ
-  refine PosDef.of_dotProduct_mulVec_pos ?_ fun v hv => ?_
-  · rw [IsHermitian, conjTranspose_eq_transpose_of_trivial, fromBlocks_transpose, transpose_zero,
-      transpose_zero, hA.isHermitian.isSymm.eq, hD.isHermitian.isSymm.eq]
-  · simp only [star_trivial, fromBlocks_mulVec, zero_mulVec, add_zero, zero_add, dotProduct,
-      Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr]
-    have h1nn := hA.posSemidef.dotProduct_mulVec_nonneg (v ∘ Sum.inl)
-    have h2nn := hD.posSemidef.dotProduct_mulVec_nonneg (v ∘ Sum.inr)
-    by_cases hl : v ∘ Sum.inl = 0
-    · have hr : v ∘ Sum.inr ≠ 0 := fun hr => hv (funext fun i => by
-        cases i with
-        | inl a => exact congrFun hl a
-        | inr b => exact congrFun hr b)
-      have h2pos := hD.dotProduct_mulVec_pos hr
-      simpa only [star_trivial, dotProduct, Function.comp_apply] using
-        add_pos_of_nonneg_of_pos h1nn h2pos
-    · have h1pos := hA.dotProduct_mulVec_pos hl
-      simpa only [star_trivial, dotProduct, Function.comp_apply] using
-        add_pos_of_pos_of_nonneg h1pos h2nn
 
 /-- Existence of the block `LDLᵀ` factorization for a real positive-definite block matrix
 (Paper 4, §2.3, equation (2.2)). -/
@@ -305,13 +266,26 @@ theorem posDef_blockSchur [DecidableEq ι] [DecidableEq κ] {e : κ → ι} (he 
     (blockSchur e Ω).PosDef :=
   (hΩ.inv.submatrix he).inv
 
+/-- Positive semidefiniteness is preserved by `schurComplement` when the top-left block is
+positive definite. -/
+theorem posSemidef_schurComplement {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+    {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hΩ : Ω.PosSemidef) (h11 : Ω.toBlocks₁₁.PosDef) :
+    (schurComplement Ω).PosSemidef := by
+  let _ := Ω.toBlocks₁₁.invertibleOfIsUnitDet h11.det_pos.ne'.isUnit
+  have h21 : Ω.toBlocks₁₂ᴴ = Ω.toBlocks₂₁ := by
+    ext i j
+    exact hΩ.isHermitian.isSymm.apply _ _
+  rw [schurComplement, ← h21]
+  refine (PosDef.fromBlocks₁₁ Ω.toBlocks₁₂ Ω.toBlocks₂₂ h11).mp ?_
+  rwa [h21, fromBlocks_toBlocks]
+
 /-- Positive definiteness is preserved by `schurComplement`. -/
 theorem posDef_schurComplement {ι κ : Type*} [Fintype ι] [Finite κ] [DecidableEq ι]
     {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hΩ : Ω.PosDef) :
     (schurComplement Ω).PosDef := by
   let _ := Fintype.ofFinite κ
   classical
-  rw [← blockSchur_inr_eq_schurComplement hΩ.isHermitian.isSymm
+  rw [← blockSchur_inr_eq_schurComplement
     (hΩ.submatrix Sum.inl_injective).det_pos.ne'.isUnit hΩ.det_pos.ne'.isUnit]
   exact posDef_blockSchur Sum.inr_injective hΩ
 
@@ -330,7 +304,7 @@ theorem blockSchur_eq_schurComplement [DecidableEq ι] [DecidableEq κ] [Decidab
     blockSchur (σ ∘ Sum.inr) Ω = schurComplement (Ω.submatrix σ σ) := by
   have h := hΩ.submatrix σ.injective
   rw [← blockSchur_submatrix Ω σ Sum.inr,
-    blockSchur_inr_eq_schurComplement h.isHermitian.isSymm
+    blockSchur_inr_eq_schurComplement
       (h.submatrix Sum.inl_injective).det_pos.ne'.isUnit h.det_pos.ne'.isUnit]
 
 private theorem isLeast_quad_schurComplement [DecidableEq ι] {Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ}
@@ -348,27 +322,14 @@ private theorem isLeast_quad_schurComplement [DecidableEq ι] {Ω : Matrix (ι �
     simp only [star_trivial] at hnn
     exact le_add_of_nonneg_left hnn
 
-private noncomputable def complementEquiv {e : κ → ι} (he : e.Injective) :
-    {i : ι // i ∉ Set.range e} ⊕ κ ≃ ι :=
-  Equiv.ofBijective (Sum.elim Subtype.val e)
-    ⟨fun x y hxy => by
-      rcases x with ⟨a, ha⟩ | b <;> rcases y with ⟨a', ha'⟩ | b'
-      · exact congrArg Sum.inl (Subtype.ext hxy)
-      · exact absurd ⟨b', hxy.symm⟩ ha
-      · exact absurd ⟨b, hxy⟩ ha'
-      · exact congrArg Sum.inr (he hxy),
-    fun i => by
-      by_cases hi : i ∈ Set.range e
-      · obtain ⟨b, rfl⟩ := hi
-        exact ⟨Sum.inr b, rfl⟩
-      · exact ⟨Sum.inl ⟨i, hi⟩, rfl⟩⟩
-
 /-- Variational characterization of the block Schur complement (Paper 4, §2.3, equation (2.3)):
 `wᵀ Sch_e(Ω) w` is the minimum of `vᵀ Ω v` over all `v` agreeing with `w` on the block `e`. -/
 theorem isLeast_quad_blockSchur [DecidableEq ι] [DecidableEq κ] {e : κ → ι} (he : e.Injective)
     {Ω : Matrix ι ι ℝ} (hΩ : Ω.PosDef) (w : κ → ℝ) :
     IsLeast {x | ∃ v : ι → ℝ, v ∘ e = w ∧ x = v ⬝ᵥ Ω *ᵥ v} (w ⬝ᵥ blockSchur e Ω *ᵥ w) := by
-  let σ := complementEquiv he
+  let σ : {i : ι // i ∉ Set.range e} ⊕ κ ≃ ι :=
+    ((Equiv.refl _).sumCongr (Equiv.ofInjective e he)).trans
+      ((Equiv.sumComm _ _).trans (Equiv.Set.sumCompl (Set.range e)))
   have hσr : σ ∘ Sum.inr = e := rfl
   have h := isLeast_quad_schurComplement (hΩ.submatrix σ.injective) w
   rw [← blockSchur_eq_schurComplement hΩ σ, hσr] at h
@@ -483,7 +444,7 @@ is supported on the second block, the compression to `κ ⊕ ρ` is `Ω₀ + e ^
 every Schur complement inside `κ ⊕ ρ` agrees with `Ω₀`, and the Schur complement onto `ι` is
 `((e ^ 2)⁻¹ • 1 + x * (blockSchur Sum.inl Ω₀)⁻¹ * xᵀ)⁻¹`. -/
 theorem blockSchur_shear_extension [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ]
-    {Ω₀ : Matrix (κ ⊕ ρ) (κ ⊕ ρ) ℝ} (hΩ₀ : Ω₀.PosDef) {e : ℝ} (he : 0 < e) (x : Matrix ι κ ℝ) :
+    {Ω₀ : Matrix (κ ⊕ ρ) (κ ⊕ ρ) ℝ} (hΩ₀ : Ω₀.PosDef) {e : ℝ} (he : e ≠ 0) (x : Matrix ι κ ℝ) :
     let X : Matrix ι (κ ⊕ ρ) ℝ := fromCols x 0
     let Ω : Matrix (ι ⊕ (κ ⊕ ρ)) (ι ⊕ (κ ⊕ ρ)) ℝ :=
       blockShear X * fromBlocks (e ^ 2 • 1) 0 0 Ω₀ * (blockShear X)ᵀ
@@ -493,10 +454,10 @@ theorem blockSchur_shear_extension [DecidableEq ι] [DecidableEq κ] [DecidableE
         blockSchur (Sum.inr ∘ f) Ω = blockSchur f Ω₀) ∧
       blockSchur Sum.inl Ω = ((e ^ 2)⁻¹ • 1 + x * (blockSchur Sum.inl Ω₀)⁻¹ * xᵀ)⁻¹ := by
   intro X Ω
-  have he2 : 0 < e ^ 2 := sq_pos_of_pos he
+  have he2 : 0 < e ^ 2 := sq_pos_of_ne_zero he
   have h1 : (e ^ 2 • (1 : Matrix ι ι ℝ)).PosDef := PosDef.one.smul he2
   have hdiag : (fromBlocks (e ^ 2 • (1 : Matrix ι ι ℝ)) 0 0 Ω₀).PosDef :=
-    posDef_fromBlocks_diag h1 hΩ₀
+    fromBlocks_posDef_diagonal _ _ h1 hΩ₀
   have hΩ : Ω.PosDef := by
     have hinj : Function.Injective (· ᵥ* blockShear X) :=
       vecMul_injective_iff_isUnit.mpr (isUnit_blockShear X)
@@ -547,7 +508,7 @@ private example :
     have hinj : Function.Injective (· ᵥ* blockShear X) :=
       vecMul_injective_iff_isUnit.mpr (isUnit_blockShear X)
     simpa [Ω, conjTranspose_eq_transpose_of_trivial] using
-      (posDef_fromBlocks_diag hA hD).mul_mul_conjTranspose_same hinj
+      (fromBlocks_posDef_diagonal _ _ hA hD).mul_mul_conjTranspose_same hinj
   obtain ⟨-, hX, hD'⟩ := blockLDL_unique hΩ rfl
   refine ⟨hΩ, ?_, hX.symm, hD'.symm, (blockSchur_eq_schurComplement hΩ (.refl _)).trans hD'.symm⟩
   simp only [Ω, A, X, D, blockShear_conj, fromBlocks_apply₂₂, Matrix.add_apply, Matrix.mul_smul,
