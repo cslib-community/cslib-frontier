@@ -2145,7 +2145,7 @@ private lemma combineRet_ok_calls {B : Basis} {r : ℕ} {p : Program B r} {w : �
           omega)
       refine ⟨⟨true, rt.wrote, rt.val, r2.endCPU⟩,
         hpvCalls_call hw (by omega)
-          (by rw [hbody]; simp [combineRet, hr2_ok, hr2wf, hmw])
+          (by rw [hbody]; simp [combineRet, hr2_ok, hr2wf, hmw]; rfl)
           hc01 hc02 hrt_calls (hpvCalls_ret hw (by omega) (hResume rt hrt_bd) hsav_bd hrt_bd)
           le_rfl,
         ⟨hrt_bd.1, hr2_bd.2.1, hr2_bd.2.2.1, hr2_bd.2.2.2⟩, hr2_vr, ?_⟩
@@ -2911,7 +2911,6 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
       rw [hbody3]
       simp only [combineRet, hr2f, Bool.not_false, ↓reduceIte]
       dsimp only [tryC2Next, tryC1Start, tryC1Init, sav3, f, tryC2Frame]
-      rfl
     obtain ⟨res, hnxt_calls, hnxt_bd, hnxt_vr, hnxt_eq⟩ := hOnFail (sav3, some r2)
       hsav3_bd hr2_bd hcomb_fail hfail_item
     exact ⟨res, hpvCalls_call hw (by omega) hbf' hc'1 hc'2 hr2_calls hnxt_calls le_rfl,
@@ -4182,8 +4181,12 @@ private lemma tryC1_inner_onOk_post {B : Basis} {r : ℕ} {p : Program B r} {w :
       (σL.toCPU r) j = res.toEval r := by
     simp only [tryC1Item, hsm_eq, Option.elim_some]
     exact hceq
-  rw [firstOkFrom, ite_eq_left hjLt, ite_eq_left (by rw [hitem, hfeq]; exact hcok),
-    hitem, ite_eq_left (by rw [hfeq]; exact hcok)]
+  have hrJ : firstOkFrom (R - L) (tryC1Item p w x (oracleEnv r (2 ^ w) l) L R targetA
+      (budget - 2 - M_c1) M_c1 (σL.toCPU r)) j = res.toEval r := by
+    rw [firstOkFrom, ite_eq_left hjLt, hitem, ite_eq_left (by rw [hfeq]; exact hcok)]
+  rw [hrJ]
+  dsimp only
+  rw [ite_eq_left (by rw [hfeq]; exact hcok)]
 
 private lemma tryC1_item_ok_false_of_allFail {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ}
     {x : List Bool} {env : List (OracleLayer r)} {L R targetA Bchild M_c1 j : ℕ}
