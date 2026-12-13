@@ -990,7 +990,9 @@ private lemma baseAdvStep_preserves_bounded {B : Basis} {r : ℕ} (p : Program B
         have hq := (stepQueryTM_bound p st.curCPU).trans (h.hcreg.trans hval)
         obtain ⟨a1, a2, a3, _, a5⟩ := stepAdvanceTMMin_bound (r := r) p st.w st.twoPowW st.curCPU
         have hpc' : (stepAdvanceTMMin p ((st.w, st.twoPowW), st.curCPU, 0)).1.pc ≤ pcM := by
-          have := h.hcpc; have := h.hcreg; omega
+          have := h.hcpc
+          have := h.hcreg
+          omega
         have hreg' :
             maxRegList (stepAdvanceTMMin p ((st.w, st.twoPowW), st.curCPU, 0)).1.regs ≤ regM := by
           have hcreg := h.hcreg
@@ -1423,55 +1425,35 @@ private lemma oracleScan_cons_spec {rem0 : List HPVFrame}
     rw [ite_eq_right hd, ite_eq_right (by simp [hrem]), hrem]
     rfl
   rw [hstep]
+  have hrfl : ¬ (st.done = true) := hd
   by_cases h3 : g.kind = 3
-  · rw [ite_eq_left h3]
-    dsimp only
-    rw [ite_eq_right hd]
+  · simp only [h3, ↓reduceIte, hrfl]
     exact Or.inl ⟨rfl, rfl, rfl⟩
-  · rw [ite_eq_right h3]
-    by_cases hact : (!g.layerActive) = true
-    · rw [ite_eq_left hact]
-      dsimp only
-      rw [ite_eq_right hd]
+  · by_cases hact : (!g.layerActive) = true
+    · simp only [h3, ↓reduceIte, hact, hrfl]
       exact Or.inr ⟨rfl, rfl, rfl⟩
-    · rw [ite_eq_right hact]
-      by_cases h2 : g.kind = 2
-      · rw [ite_eq_left h2]
+    · by_cases h2 : g.kind = 2
+      · simp only [h3, ↓reduceIte, hact, h2]
         cases hlk : codeLookup g.R st.twoPowW g.i g.code st.tau with
         | some v =>
-          dsimp only
-          rw [Option.isSome_some, ite_eq_left rfl]
-          dsimp only
-          rw [ite_eq_left rfl]
+          simp only [Option.isSome_some, ↓reduceIte]
           exact ⟨((length_encNat_mono (codeLookup_le_code _ _ _ _ _ _ hlk)).trans
             (length_encNat_le_encHPVFrame_code g).1).trans hmem_g, rfl, rfl⟩
         | none =>
-          dsimp only
-          rw [Option.isSome_none, ite_eq_right Bool.false_ne_true]
+          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
           by_cases hmw2 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
-          · rw [ite_eq_left hmw2]
-            dsimp only
-            rw [ite_eq_left rfl]
+          · simp only [hmw2, ↓reduceIte]
             exact ⟨(length_encNat_le_encHPVFrame_code g).2.trans hmem_g, rfl, rfl⟩
-          · rw [ite_eq_right hmw2]
-            dsimp only
-            rw [ite_eq_right hd]
+          · simp only [hmw2, ↓reduceIte, hrfl]
             exact Or.inr ⟨rfl, rfl, rfl⟩
-      · rw [ite_eq_right h2]
-        by_cases h1 : g.kind = 1
-        · rw [ite_eq_left h1]
+      · by_cases h1 : g.kind = 1
+        · simp only [h3, ↓reduceIte, hact, h2, h1]
           by_cases hmw1 : (g.mw.hasWrite && decide (st.addr = g.mw.addr)) = true
-          · rw [ite_eq_left hmw1]
-            dsimp only
-            rw [ite_eq_left rfl]
+          · simp only [hmw1, ↓reduceIte]
             exact ⟨(length_encNat_le_encHPVFrame_code g).2.trans hmem_g, rfl, rfl⟩
-          · rw [ite_eq_right hmw1]
-            dsimp only
-            rw [ite_eq_left rfl]
+          · simp only [hmw1, ↓reduceIte]
             exact ⟨Nat.zero_le _, rfl, rfl⟩
-        · rw [ite_eq_right h1]
-          dsimp only
-          rw [ite_eq_right hd]
+        · simp only [h3, ↓reduceIte, hact, h2, h1, hrfl]
           exact Or.inr ⟨rfl, rfl, rfl⟩
 
 private lemma oracleScan_cons_step {idx0 : ℕ} {rem0 : List HPVFrame}
@@ -2399,6 +2381,126 @@ private lemma tryC1NextQ_inSpace :
   have _ := hregs
   space [tryC1NextQ, evalFrame]
 
+private lemma tryC1Verify_lk_inSpace :
+    ComputableInSpace
+      (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
+        codeLookup q.1.1.1.1.R q.1.2.2 q.1.1.1.1.i q.1.1.1.1.code
+          (q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q))
+      (encProd (encProd (encProd
+          (encProd encHPVFrame (encSilentOption encHPVRet)) (encList encHPVFrame))
+        (encProd encNat encNat)) (encProd encBits encNat))
+      (encSilentOption encNat) hpvBodyBudget := by
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
+  exact budget_comp_linear codeLookup_inSpace (f := fun q : (((HPVFrame × Option HPVRet) ×
+      List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) => ((q.1.1.1.1.R, q.1.2.2),
+    (q.1.1.1.1.i, q.1.1.1.1.code, q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q))) <| by
+    have _ := hregs
+    space
+
+private lemma tryC1StartCode_c1_inSpace :
+    ComputableInSpace
+      (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
+        tryC1StartCode q.1.1.1.1 q.1.2 q.1.1.1.1.auxCPU q.1.1.1.1.mw (q.1.1.1.1.code + 1))
+      (encProd (encProd (encProd
+          (encProd encHPVFrame (encSilentOption encHPVRet)) (encList encHPVFrame))
+        (encProd encNat encNat)) (encProd encBits encNat))
+      (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
+      hpvBodyBudget := by
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
+  have hnc := nextCodeRunGuarded_inSpace (fun q => q.1.1.1.1.code + 1) <| by
+    have _ := hregs
+    space
+  have _ := hregs
+  have _ := hnc
+  have _ := tryC1Next_inSpace
+  space [tryC1StartCode, evalFrame]
+
+private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
+    ComputableInSpace
+      (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
+        let f := q.1.1.1.1
+        let ret := q.1.1.1.2.getD HPVRet.fail
+        let tau2 := f.L + f.j + 1 + f.q
+        let lk := codeLookup f.R q.1.2.2 f.i f.code tau2
+        if f.subPhase = 3 then
+          if !ret.ok || ret.endCPU.faulted then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+          else if (stepQueryTM p ret.endCPU).isSome then
+            (.inl ({ f with layerActive := true, subPhase := 4,
+                auxVal := (stepQueryTM p ret.endCPU).getD 0 },
+              evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
+                (f.budget - 2 - f.i) f.auxCPU), q.1.2)
+          else if lk.isNone then tryC1NextQ f q.1.2
+          else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+        else
+          if !ret.ok then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+          else if ret.wrote || (f.mw.hasWrite && decide (f.auxVal = f.mw.addr)) then
+            if lk.isNone then tryC1NextQ f q.1.2
+            else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+          else
+            (.inl ({ f with layerActive := false, subPhase := 5 },
+              evalFrame f.L (f.L + f.j) f.auxVal (f.budget - 2 - f.i) f.σL), q.1.2))
+      (encProd (encProd (encProd
+          (encProd encHPVFrame (encSilentOption encHPVRet)) (encList encHPVFrame))
+        (encProd encNat encNat)) (encProd encBits encNat))
+      (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
+      hpvBodyBudget := by
+  let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
+    (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
+  let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
+  have hsq : ComputableInSpace (fun q => stepQueryTM p (q.1.1.1.2.getD HPVRet.fail).endCPU)
+      encIn (encSilentOption encNat) hpvBodyBudget := by
+    refine budget_comp_linear (stepQueryTM_inSpace p) ?_
+    have _ := hregs
+    space [HPVRet.fail]
+  have hlk := tryC1Verify_lk_inSpace
+  have hsc := tryC1StartCode_c1_inSpace
+  have htnq := tryC1NextQ_inSpace
+  have h3 : ComputableInSpace (fun q =>
+      let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
+      let tau2 := f.L + f.j + 1 + f.q
+      if !ret.ok || ret.endCPU.faulted then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+      else if (stepQueryTM p ret.endCPU).isSome then
+        (.inl ({ f with
+            layerActive := true, subPhase := 4,
+            auxVal := (stepQueryTM p ret.endCPU).getD 0 },
+          evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
+            (f.budget - 2 - f.i) f.auxCPU), q.1.2)
+      else if (codeLookup f.R q.1.2.2 f.i f.code tau2).isNone then tryC1NextQ f q.1.2
+      else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)) encIn encOut hpvBodyBudget := by
+    have _ := hregs
+    have _ := hsq
+    have _ := hlk
+    have _ := hsc
+    have _ := htnq
+    space [evalFrame, HPVRet.fail]
+  have h4 : ComputableInSpace (fun q =>
+      let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
+      let lk := codeLookup f.R q.1.2.2 f.i f.code (f.L + f.j + 1 + f.q)
+      if !ret.ok then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+      else if ret.wrote || (f.mw.hasWrite && decide (f.auxVal = f.mw.addr)) then
+        if lk.isNone then tryC1NextQ f q.1.2 else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
+      else
+        (.inl ({ f with layerActive := false, subPhase := 5 },
+          evalFrame f.L (f.L + f.j) f.auxVal (f.budget - 2 - f.i) f.σL), q.1.2))
+      encIn encOut hpvBodyBudget := by
+    have _ := hregs
+    have _ := hlk
+    have _ := hsc
+    have _ := htnq
+    space [evalFrame, HPVRet.fail]
+  have hc3 : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase = 3))
+      encIn encBool hpvBodyBudget := by
+    have _ := hregs
+    space
+  refine ((budget_ite hc3 h3 h4).of_enc_eq fun q => ?_)
+  by_cases hs3 : q.1.1.1.1.subPhase = 3
+  · simp [hs3]
+  · simp [hs3]
+
 private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
     ComputableInSpace
       (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
@@ -2415,79 +2517,39 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
   let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
   have hcov := hpvBodyRegCov
   have hregs := budget_registers hcov
-  have hsq : ComputableInSpace (fun q => stepQueryTM p (q.1.1.1.2.getD HPVRet.fail).endCPU)
-      encIn (encSilentOption encNat) hpvBodyBudget := by
-    refine budget_comp_linear (stepQueryTM_inSpace p) ?_
-    have _ := hregs; space [HPVRet.fail]
-  have hlk : ComputableInSpace (fun q => codeLookup q.1.1.1.1.R q.1.2.2 q.1.1.1.1.i q.1.1.1.1.code
-      (q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q)) encIn (encSilentOption encNat)
-      hpvBodyBudget :=
-    budget_comp_linear codeLookup_inSpace (f := fun q : (((HPVFrame × Option HPVRet) ×
-        List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) => ((q.1.1.1.1.R, q.1.2.2),
-      (q.1.1.1.1.i, q.1.1.1.1.code, q.1.1.1.1.L + q.1.1.1.1.j + 1 + q.1.1.1.1.q))) <| by
-      have _ := hregs
-      space
-  have hsc : ComputableInSpace
-      (fun q => tryC1StartCode q.1.1.1.1 q.1.2 q.1.1.1.1.auxCPU q.1.1.1.1.mw
-        (q.1.1.1.1.code + 1)) encIn encOut hpvBodyBudget := by
-    have hnc := nextCodeRunGuarded_inSpace (fun q => q.1.1.1.1.code + 1) <| by
-      have _ := hregs
-      space
-    have _ := hregs
-    have _ := hnc
-    have _ := tryC1Next_inSpace
-    space [tryC1StartCode, evalFrame]
+  have hlk := tryC1Verify_lk_inSpace
+  have hsc := tryC1StartCode_c1_inSpace
   have htnq := tryC1NextQ_inSpace
-  have h3 : ComputableInSpace (fun q =>
-      let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
-      let tau2 := f.L + f.j + 1 + f.q
-      if !ret.ok || ret.endCPU.faulted then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
-      else if (stepQueryTM p ret.endCPU).isSome then
-        (.inl ({ f with
-            layerActive := true, subPhase := 4,
-            auxVal := (stepQueryTM p ret.endCPU).getD 0 },
-          evalFrame (f.L + f.j + 1) tau2 ((stepQueryTM p ret.endCPU).getD 0)
-            (f.budget - 2 - f.i) f.auxCPU), q.1.2)
-      else if (codeLookup f.R q.1.2.2 f.i f.code tau2).isNone then tryC1NextQ f q.1.2
-      else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)) encIn encOut hpvBodyBudget := by
-    have _ := hregs; have _ := hsq; have _ := hlk; have _ := hsc; have _ := htnq
-    space [evalFrame, HPVRet.fail]
-  have h4 : ComputableInSpace (fun q =>
-      let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
-      let lk := codeLookup f.R q.1.2.2 f.i f.code (f.L + f.j + 1 + f.q)
-      if !ret.ok then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
-      else if ret.wrote || (f.mw.hasWrite && decide (f.auxVal = f.mw.addr)) then
-        if lk.isNone then tryC1NextQ f q.1.2 else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
-      else
-        (.inl ({ f with layerActive := false, subPhase := 5 },
-          evalFrame f.L (f.L + f.j) f.auxVal (f.budget - 2 - f.i) f.σL), q.1.2))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs; have _ := hlk; have _ := hsc; have _ := htnq
-    space [evalFrame, HPVRet.fail]
+  have h34 := tryC1Verify_sub34_inSpace p
   have h5 : ComputableInSpace (fun q =>
       let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
       let lk := codeLookup f.R q.1.2.2 f.i f.code (f.L + f.j + 1 + f.q)
       if !ret.ok then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
       else if decide (lk = if ret.wrote then some ret.val else none) then tryC1NextQ f q.1.2
       else tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)) encIn encOut hpvBodyBudget := by
-    have _ := hregs; have _ := hlk; have _ := hsc; have _ := htnq
+    have _ := hregs
+    have _ := hlk
+    have _ := hsc
+    have _ := htnq
     space [HPVRet.fail]
-  have h6 : ComputableInSpace (fun q =>
-      let f := q.1.1.1.1
-      combineRet f q.1.2 (fun f' s' => tryC1StartCode f' s' f'.auxCPU f'.mw (f'.code + 1))
-        7 (f.budget - 2 - f.i) (q.1.1.1.2.getD HPVRet.fail)) encIn encOut hpvBodyBudget := by
-    have _ := hregs; have _ := hsc
+  have h6e : ComputableInSpace (fun q =>
+      let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
+      if f.subPhase = 6 then
+        combineRet f q.1.2 (fun f' s' => tryC1StartCode f' s' f'.auxCPU f'.mw (f'.code + 1))
+          7 (f.budget - 2 - f.i) ret
+      else (.inr ⟨true, ret.wrote, ret.val, f.auxCPU⟩, q.1.2)) encIn encOut hpvBodyBudget := by
+    have _ := hregs
+    have _ := hsc
     space [combineRet, evalFrame, HPVRet.fail]
-  have helse : ComputableInSpace (fun q =>
-      (.inr ⟨true, (q.1.1.1.2.getD HPVRet.fail).wrote,
-        (q.1.1.1.2.getD HPVRet.fail).val, q.1.1.1.1.auxCPU⟩, q.1.2))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs; space [HPVRet.fail]
   have hck : ComputableInSpace (fun q => decide (q.1.1.1.1.kind = 2))
       encIn encBool hpvBodyBudget := by
     have _ := hregs
     space
-  have hc (sp : ℕ) : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase = sp))
+  have h34c : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase = 3) ||
+      decide (q.1.1.1.1.subPhase = 4)) encIn encBool hpvBodyBudget := by
+    have _ := hregs
+    space
+  have hc5 : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase = 5))
       encIn encBool hpvBodyBudget := by
     have _ := hregs
     space
@@ -2495,8 +2557,7 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
       encIn encOut hpvBodyBudget := by
     have _ := hregs
     space [HPVRet.fail]
-  refine (budget_ite hck (budget_ite (hc 3) h3 (budget_ite (hc 4) h4
-    (budget_ite (hc 5) h5 (budget_ite (hc 6) h6 helse)))) hnone).of_enc_eq fun q => ?_
+  refine (budget_ite hck (budget_ite h34c h34 (budget_ite hc5 h5 h6e)) hnone).of_enc_eq fun q => ?_
   by_cases hk : q.1.1.1.1.kind = 2
   · by_cases hs3 : q.1.1.1.1.subPhase = 3
     · simp [hk, hs3, tryC1Verify]
@@ -2504,7 +2565,9 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
       · simp [hk, hs3, hs4, tryC1Verify]
       · by_cases hs5 : q.1.1.1.1.subPhase = 5
         · simp [hk, hs3, hs4, hs5, tryC1Verify]
-        · by_cases hs6 : q.1.1.1.1.subPhase = 6 <;> simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
+        · by_cases hs6 : q.1.1.1.1.subPhase = 6
+          · simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
+          · simp [hk, hs3, hs4, hs5, hs6, tryC1Verify]
   · simp [hk]
 
 private lemma tryC1Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Program B r) :
