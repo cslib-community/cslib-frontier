@@ -3896,6 +3896,7 @@ public import CslibFrontier.Computability.WordRAM.RegisterReduce.Code
 public import CslibFrontier.Crypto.Computational.SIS.Ell2
 public import CslibFrontier.Computability.Complexity.Reduction.BitHard
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Primitives
+public import CslibFrontier.Crypto.Computational.ThresholdRSA.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCountRarity
 public import CslibFrontier.Probability.HashFamily.Polynomial
 public import CslibFrontier.Probability.KWiseIndependent.Minwise
