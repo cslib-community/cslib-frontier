@@ -59,9 +59,10 @@ makespan-minimization mechanism (`lexOptMechanism_isDSIC`, `lexOptMechanism_isIR
   cost mechanisms have antitone work rules ([ArcherTardos2001];
   [NisanRoughgardenTardosVazirani2007], Chapter 12, Theorem 12.2, locator not verified against
   primary PDF).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.archerTardosMechanism_isDSIC`,
-  `archerTardosMechanism_isIR`, `archerTardosPayment_nonneg`: antitone work rules with integrable
-  tails are DSIC and individually rational under Archer–Tardos payments.
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.hasIntegrableTail_of_antitone_of_eventually_zero`,
+  `archerTardosMechanism_isDSIC`, `archerTardosMechanism_isIR`, `archerTardosPayment_nonneg`:
+  antitone work rules with integrable (e.g., eventually vanishing) tails are DSIC and individually
+  rational under Archer–Tardos payments.
 * `CostMechanism.IsDSIC.payment_eq_archerTardosPayment`:
   uniqueness of Archer–Tardos payments under `lim_{x → ∞} pᵢ(x, c₋ᵢ) = 0`.
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.lexOptWork_isAntitoneWork`,
@@ -136,6 +137,24 @@ the work function is integrable on `(a, ∞)` for every `a > 0`. -/
 @[expose] def HasIntegrableTail [DecidableEq ι] (q : (ι → ℝ) → ι → ℝ) : Prop :=
   ∀ (c : ι → ℝ), c ∈ posCosts → ∀ (i : ι) (a : ℝ), 0 < a →
     IntegrableOn (fun x => q (Function.update c i x) i) (Set.Ioi a) volume
+
+/-- An antitone work rule that assigns zero work to each agent above a finite cost threshold
+has an integrable tail on every `(a, ∞)` (`a > 0`). -/
+theorem hasIntegrableTail_of_antitone_of_eventually_zero [DecidableEq ι]
+    {q : (ι → ℝ) → ι → ℝ} (hanti : IsAntitoneWork q)
+    (hzero : ∀ c ∈ posCosts, ∀ i : ι,
+      ∃ C : ℝ, ∀ x : ℝ, C < x → q (Function.update c i x) i = 0) :
+    HasIntegrableTail q := by
+  intro c hc i a ha
+  obtain ⟨C, hC⟩ := hzero c hc i
+  have haB : a ≤ max a C := le_max_left a C
+  have hIoc : IntegrableOn (fun x => q (Function.update c i x) i)
+      (Set.Ioc a (max a C)) volume :=
+    ((hanti c hc i).mono fun _ ht =>
+      ha.trans_le (Set.uIcc_of_le haB ▸ ht).1).intervalIntegrable.1
+  exact Set.Ioc_union_Ioi_eq_Ioi haB ▸ hIoc.union
+    ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a C))).congr_fun
+      (fun x hx => (hC x ((le_max_right a C).trans_lt hx)).symm) measurableSet_Ioi)
 
 /-- **Archer–Tardos payment formula** ([ArcherTardos2001];
 [NisanRoughgardenTardosVazirani2007], Chapter 12, Theorem 12.2, locator not verified against
@@ -303,6 +322,8 @@ theorem work_nonneg {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) (a : J → M) (i : M
     0 ≤ work w a i :=
   Finset.sum_nonneg fun j _ => hw j
 
+section NonemptyMachines
+
 variable [Fintype M] [Nonempty M]
 
 /-- Makespan `max_i cᵢ * work w a i` of schedule `a` on related machines with unit costs `c`
@@ -437,9 +458,22 @@ theorem lexOptWork_isAntitoneWork [LinearOrder (J → M)] {w : J → ℝ} (hw : 
   exact lt_irrefl _ (le_antisymm (lexOptAlloc_le_of_optimal w cx hay_opt_cx)
     (lexOptAlloc_le_of_optimal w cy hax_opt_cy) ▸ hwork_lt)
 
+/-- The **Archer–Tardos exact related-machine scheduling mechanism** combining `lexOptAlloc`
+with `archerTardosPayment` ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
+Exercise 12.1, locator not verified against primary PDF). -/
+@[expose] noncomputable def lexOptMechanism [LinearOrder (J → M)] (w : J → ℝ) :
+    CostMechanism M :=
+  archerTardosMechanism fun c => work w (lexOptAlloc w c)
+
+end NonemptyMachines
+
+section NontrivialMachines
+
+variable [Fintype M] [DecidableEq J] [LinearOrder (J → M)] [Nontrivial M]
+
 /-- When there are at least two machines (`[Nontrivial M]`), any machine whose unit cost exceeds a
 finite threshold receives zero total work under `lexOptAlloc`. -/
-theorem lexOptWork_eq_zero_of_large_cost [LinearOrder (J → M)] [Nontrivial M] {w : J → ℝ}
+theorem lexOptWork_eq_zero_of_large_cost {w : J → ℝ}
     (hw : ∀ j, 0 ≤ w j) {c : M → ℝ} (hc : c ∈ posCosts) (i : M) :
     ∃ C : ℝ, ∀ x : ℝ, C < x → work w (lexOptAlloc w (Function.update c i x)) i = 0 := by
   obtain ⟨k, hki⟩ := exists_ne i
@@ -475,42 +509,26 @@ theorem lexOptWork_eq_zero_of_large_cost [LinearOrder (J → M)] [Nontrivial M] 
     exact not_lt.1 fun hpos => hne ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, hpos⟩⟩
 
 /-- With at least two machines, the work tail of `lexOptAlloc` is integrable on every `(a, ∞)`. -/
-theorem lexOptWork_hasIntegrableTail [LinearOrder (J → M)] [Nontrivial M] {w : J → ℝ}
-    (hw : ∀ j, 0 ≤ w j) :
-    HasIntegrableTail (fun c : M → ℝ => work w (lexOptAlloc w c)) := by
-  intro c hc i a ha
-  obtain ⟨C, hC⟩ := lexOptWork_eq_zero_of_large_cost hw hc i
-  have haB : a ≤ max a C := le_max_left a C
-  have hIoc : IntegrableOn (fun x => work w (lexOptAlloc w (Function.update c i x)) i)
-      (Set.Ioc a (max a C)) volume :=
-    ((lexOptWork_isAntitoneWork hw c hc i).mono fun _ ht =>
-      ha.trans_le (Set.uIcc_of_le haB ▸ ht).1).intervalIntegrable.1
-  exact Set.Ioc_union_Ioi_eq_Ioi haB ▸ hIoc.union
-    ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a C))).congr_fun
-      (fun x hx => (hC x ((le_max_right a C).trans_lt hx)).symm) measurableSet_Ioi)
-
-/-- The **Archer–Tardos exact related-machine scheduling mechanism** combining `lexOptAlloc`
-with `archerTardosPayment` ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
-Exercise 12.1, locator not verified against primary PDF). -/
-@[expose] noncomputable def lexOptMechanism [LinearOrder (J → M)] (w : J → ℝ) :
-    CostMechanism M :=
-  archerTardosMechanism fun c => work w (lexOptAlloc w c)
+theorem lexOptWork_hasIntegrableTail {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
+    HasIntegrableTail (fun c : M → ℝ => work w (lexOptAlloc w c)) :=
+  hasIntegrableTail_of_antitone_of_eventually_zero (lexOptWork_isAntitoneWork hw)
+    fun _ hc i => lexOptWork_eq_zero_of_large_cost hw hc i
 
 /-- **Truthfulness of `lexOptMechanism`**: for `m ≥ 2` related machines and nonnegative job
 weights, exact makespan minimization with fixed tie-breaking and Archer–Tardos payments is DSIC. -/
-theorem lexOptMechanism_isDSIC [LinearOrder (J → M)] [Nontrivial M] {w : J → ℝ}
-    (hw : ∀ j, 0 ≤ w j) :
+theorem lexOptMechanism_isDSIC {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     (lexOptMechanism (M := M) (J := J) w).IsDSIC :=
   archerTardosMechanism_isDSIC (lexOptWork_isAntitoneWork hw) (lexOptWork_hasIntegrableTail hw)
 
 /-- **Individual rationality of `lexOptMechanism`**: for `m ≥ 2` related machines and nonnegative
 job weights, exact makespan minimization with fixed tie-breaking and Archer–Tardos payments is
 individually rational. -/
-theorem lexOptMechanism_isIR [LinearOrder (J → M)] [Nontrivial M] {w : J → ℝ}
-    (hw : ∀ j, 0 ≤ w j) :
+theorem lexOptMechanism_isIR {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     (lexOptMechanism (M := M) (J := J) w).IsIR :=
   archerTardosMechanism_isIR (fun c _ i => work_nonneg hw (lexOptAlloc w c) i)
     (lexOptWork_hasIntegrableTail hw)
+
+end NontrivialMachines
 
 end RelatedMachines
 

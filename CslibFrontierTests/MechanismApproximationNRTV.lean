@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Mechanism.Approximation.LaviSwamy
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
 import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
 /-!
 # Checked Witnesses for Truthful Approximation Mechanisms (NRTV Ch. 12)
@@ -300,17 +299,9 @@ public theorem thresholdWork_archerTardos_dsic_ir :
   have hanti : IsAntitoneWork thresholdWork := fun c _ _ x _ y _ hxy => by
     change (if y ≤ 2 then (1 : ℝ) else 0) ≤ if x ≤ 2 then 1 else 0
     split_ifs <;> linarith
-  have hint : HasIntegrableTail thresholdWork := fun c hc _ a ha => by
-    have haB : a ≤ max a 2 := le_max_left a 2
-    have hIoc : IntegrableOn (fun x => thresholdWork (Function.update c () x) ())
-        (Set.Ioc a (max a 2)) volume :=
-      ((hanti c hc ()).mono fun _ ht =>
-        ha.trans_le (Set.uIcc_of_le haB ▸ ht).1).intervalIntegrable.1
-    exact Set.Ioc_union_Ioi_eq_Ioi haB ▸ hIoc.union
-      ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a 2))).congr_fun
-        (fun x hx => by
-          have hgt : ¬ x ≤ 2 := not_le.2 ((le_max_right a 2).trans_lt hx)
-          simp [thresholdWork, hgt]) measurableSet_Ioi)
+  have hint : HasIntegrableTail thresholdWork :=
+    hasIntegrableTail_of_antitone_of_eventually_zero hanti fun _ _ _ =>
+      ⟨2, fun x hx => by simp [thresholdWork, not_le.2 hx]⟩
   have hc1 : (fun _ : Unit => (1 : ℝ)) ∈ posCosts := fun _ => zero_lt_one
   exact ⟨archerTardosMechanism_isDSIC hanti hint,
     archerTardosMechanism_isIR hq0 hint,
