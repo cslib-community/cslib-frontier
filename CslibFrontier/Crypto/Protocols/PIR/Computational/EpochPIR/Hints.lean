@@ -17,7 +17,6 @@ public import Mathlib.Data.ZMod.Basic
 
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -34,9 +33,9 @@ Formalizes the key-rotation algebra and bivariate negacyclic hint-product layer 
    `(A * rotMatrix s.coeffs) r k = (Negacyclic.ofCoeffs (A r) * negacyclicRev s.coeffs).coeffs k`,
    reducing `d` rotated SimplePIR secrets to one rank-`1` Module-LWE instance.
 2. **Bivariate negacyclic hint products & windowing** (`hintProduct`, `hintBivariatePoly`,
-   `hintProduct_eq_bivariateNegacyclicMul`, `hintWindowProduct`,
-   `sum_hintWindowProduct_eq_hintProduct`, `hintProductNoiseBound`,
-   `hintProduct_phase_and_noise_le`):
+   `coeffs_hintBivariatePoly`, `hintProduct_eq_bivariateNegacyclicMul`, `hintWindowProduct`,
+   `hintWindowProduct_eq_hintProduct_masked`, `sum_hintWindowProduct_eq_hintProduct`,
+   `hintProductNoiseBound`, `hintProduct_phase_and_noise_le`):
    expresses all `d` hint products simultaneously as a single bivariate negacyclic product in
    `Negacyclic (Negacyclic (ZMod Q) d') d`, proves exact width-`w` windowed slicing (`w ∣ d`),
    and bounds BFV hint-product noise by `(Q % q_hint) * d * B_s + d * d' * (q_hint / 2) * B_ϵ`.
@@ -66,10 +65,13 @@ Formalizes the key-rotation algebra and bivariate negacyclic hint-product layer 
   `Cslib.Crypto.Protocols.PIR.Computational.mulVec_epochSecret_eq_negacyclicRev`: rotated-secret
   transpose identities linking `A * rotMatrix s.coeffs` and `A *ᵥ epochSecret s k` to
   `negacyclicRev s.coeffs`.
-* `Cslib.Crypto.Protocols.PIR.Computational.hintProduct_eq_bivariateNegacyclicMul`,
+* `Cslib.Crypto.Protocols.PIR.Computational.coeffs_hintBivariatePoly`,
+  `Cslib.Crypto.Protocols.PIR.Computational.hintProduct_eq_bivariateNegacyclicMul`,
+  `Cslib.Crypto.Protocols.PIR.Computational.hintWindowProduct_eq_hintProduct_masked`,
   `Cslib.Crypto.Protocols.PIR.Computational.sum_hintWindowProduct_eq_hintProduct`,
   `Cslib.Crypto.Protocols.PIR.Computational.hintProduct_phase_and_noise_le`: bivariate hint
-  product equivalence, windowed sum recovery, and BFV phase/noise bound.
+  polynomial coefficients, bivariate hint-product equivalence, per-window masking characterization,
+  windowed sum recovery, and BFV phase/noise bound.
 
 ## References
 
@@ -187,13 +189,6 @@ private theorem hintKernel_add_d {B d' d q_hint : ℕ} (hd : 0 < d)
     Nat.add_div_right t hd, Nat.add_mod_right, pow_succ]
   ring
 
-private theorem abs_hintKernel_le {B d' d q_hint : ℕ} [NeZero q_hint] (hd : 0 < d)
-    (H : Fin B → Fin d' → Fin d → ZMod q_hint) (b : Fin B) (t : ℕ) (i : Fin d') :
-    |(hintKernel hd H b t).coeffs i| ≤ (q_hint / 2 : ℕ) := by
-  rw [coeffs_hintKernel, abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul,
-    ← Int.natCast_natAbs]
-  exact Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _)
-
 /-- Bivariate-ready hint product `W_{b, k} := ∑ j : Fin d, hintKernel H b (j + k) * K j` over
 `Ciphertext d' Q`. -/
 def hintProduct {B d' d q_hint Q : ℕ} (K : Fin d → Ciphertext d' Q)
@@ -208,6 +203,14 @@ def hintBivariatePoly {B d' d q_hint Q : ℕ}
     Negacyclic (Negacyclic (ZMod Q) d') d :=
   Negacyclic.ofCoeffs fun t : Fin d =>
     castPoly (Negacyclic.ofCoeffs fun i : Fin d' => (H b i t).valMinAbs)
+
+/-- The `t`-th outer coefficient of `hintBivariatePoly H b` is the lifted centered-residue
+polynomial `i ↦ (H b i t).valMinAbs`. -/
+@[simp] theorem coeffs_hintBivariatePoly {B d' d q_hint Q : ℕ}
+    (H : Fin B → Fin d' → Fin d → ZMod q_hint) (b : Fin B) (t : Fin d) :
+    (hintBivariatePoly (Q := Q) H b).coeffs t =
+      castPoly (q := Q) (Negacyclic.ofCoeffs fun i : Fin d' => (H b i t).valMinAbs) := by
+  rfl
 
 private theorem hintKernel_of_lt {B d' d q_hint : ℕ} (hd : 0 < d)
     (H : Fin B → Fin d' → Fin d → ZMod q_hint) (b : Fin B) (t : Fin d) :
@@ -268,6 +271,25 @@ def hintWindowProduct {B d' d q_hint Q : ℕ} (w : ℕ)
   body := ∑ j : Fin d, if j.val / w = u.val then
     castPoly (hintKernel k.pos H b (j.val + k.val)) * (K j).body else 0
 
+/-- Per-window characterization: window `u` of `hintWindowProduct` equals `hintProduct` applied
+to the ciphertext vector masked to indices `j` with `j.val / w = u.val` (and `⟨0, 0⟩` outside
+window `u`). -/
+theorem hintWindowProduct_eq_hintProduct_masked {B d' d q_hint Q : ℕ} (w : ℕ)
+    (K : Fin d → Ciphertext d' Q) (H : Fin B → Fin d' → Fin d → ZMod q_hint)
+    (b : Fin B) (u : Fin (d / w)) (k : Fin d) :
+    hintWindowProduct w K H b u k =
+      hintProduct (fun j => if j.val / w = u.val then K j else ⟨0, 0⟩) H b k := by
+  have hcomp : ∀ (g : Ciphertext d' Q → Negacyclic (ZMod Q) d'), g ⟨0, 0⟩ = 0 →
+      (∑ j : Fin d, if j.val / w = u.val then
+          castPoly (q := Q) (hintKernel k.pos H b (j.val + k.val)) * g (K j) else 0) =
+        ∑ j : Fin d, castPoly (q := Q) (hintKernel k.pos H b (j.val + k.val)) *
+          g (if j.val / w = u.val then K j else ⟨0, 0⟩) := fun g hg =>
+    Finset.sum_congr rfl fun j _ => by
+      by_cases h : j.val / w = u.val
+      · simp [h]
+      · simp [h, hg]
+  exact congrArg₂ Ciphertext.mk (hcomp Ciphertext.mask rfl) (hcomp Ciphertext.body rfl)
+
 /-- Summing all `d / w` windowed slices recovers the full `hintProduct` componentwise when
 `w ∣ d`. -/
 theorem sum_hintWindowProduct_eq_hintProduct {B d' d q_hint Q : ℕ} {w : ℕ}
@@ -304,30 +326,24 @@ private theorem sum_hintKernel_mul_eq_dot_epochSecret {B d' d q_hint : ℕ}
   let : NeZero d := ⟨k.pos.ne'⟩
   conv_rhs => rw [← Equiv.sum_comp (Equiv.addRight k)]
   refine Finset.sum_congr rfl fun j _ => ?_
-  have hj := j.isLt
-  have hk := k.isLt
   change (hintKernel k.pos H b (j.val + k.val)).coeffs i * s_int.coeffs j =
     (H b i (j + k)).valMinAbs * epochSecret s_int k (j + k)
-  have hjk : (⟨(j.val + k.val) % d, Nat.mod_lt _ k.pos⟩ : Fin d) = j + k :=
-    Fin.ext (Fin.val_add j k).symm
-  simp only [coeffs_hintKernel, hjk, epochSecret_eq_rotMatrix_col, rotMatrix, Matrix.of_apply,
-    Fin.val_add]
+  rw [epochSecret_eq_rotMatrix_col, rotMatrix, Matrix.of_apply]
+  have hj := j.isLt
+  have hk := k.isLt
   by_cases hlt : j.val + k.val < d
-  · have hmod : (j.val + k.val) % d = j.val + k.val := Nat.mod_eq_of_lt hlt
-    have hs_idx : (⟨(j.val + k.val) % d - k.val, by omega⟩ : Fin d) = j := Fin.ext (by
-      dsimp
-      omega)
-    rw [Nat.div_eq_of_lt hlt, pow_zero, one_mul, dite_eq_left (by omega), hs_idx, mul_comm]
-  · have hsub_lt : j.val + k.val - d < d := by omega
-    have hdiv : (j.val + k.val) / d = 1 := by
-      have hdecomp : j.val + k.val = d * 1 + (j.val + k.val - d) := by omega
-      rw [hdecomp, Nat.mul_add_div k.pos, Nat.div_eq_of_lt hsub_lt, add_zero]
-    have hmod : (j.val + k.val) % d = j.val + k.val - d := by
-      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt hsub_lt]
-    have hs_idx : (⟨d + (j.val + k.val) % d - k.val, by omega⟩ : Fin d) = j := Fin.ext (by
-      dsimp
-      omega)
-    rw [hdiv, pow_one, dite_eq_right (by omega), neg_one_mul, neg_mul, mul_neg, hs_idx, mul_comm]
+  · have hval : (j + k).val = j.val + k.val := by rw [Fin.val_add, Nat.mod_eq_of_lt hlt]
+    rw [← hval, hintKernel_of_lt k.pos H b (j + k), dite_eq_left (by omega)]
+    simp only [show (⟨(j + k).val - k.val, by omega⟩ : Fin d) = j from Fin.ext (by simp [hval])]
+  · have hval : (j + k).val = j.val + k.val - d := by
+      rw [Fin.val_add, Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    rw [show j.val + k.val = (j + k).val + d by omega, hintKernel_add_d k.pos H b,
+      hintKernel_of_lt k.pos H b (j + k), dite_eq_right (by omega)]
+    simp only [Negacyclic.coeffs_neg, Pi.neg_apply,
+      show (⟨d + (j + k).val - k.val, by omega⟩ : Fin d) = j from Fin.ext (by
+        simp only [hval]
+        omega),
+      neg_mul, mul_neg]
 
 private theorem hintProduct_wrapQuot_bound {B d' d q_hint B_s : ℕ} [NeZero q_hint]
     (s_int : Negacyclic ℤ d) (hs : ∀ j : Fin d, |s_int.coeffs j| ≤ B_s)
@@ -336,9 +352,7 @@ private theorem hintProduct_wrapQuot_bound {B d' d q_hint B_s : ℕ} [NeZero q_h
     let M_int : ℤ := ∑ t : Fin d, (H b i t).valMinAbs * epochSecret s_int k t
     (q_hint : ℤ) ∣ M_int - (msg_i.val : ℤ) ∧
       |(M_int - (msg_i.val : ℤ)) / (q_hint : ℤ)| ≤ (d * B_s : ℕ) := by
-  dsimp only
-  set msg_i : ZMod q_hint := H b i ⬝ᵥ epochSecret (castPoly (q := q_hint) s_int) k
-  set M_int : ℤ := ∑ t : Fin d, (H b i t).valMinAbs * epochSecret s_int k t
+  intro msg_i M_int
   have hM_dvd : (q_hint : ℤ) ∣ M_int - (msg_i.val : ℤ) := by
     rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_sub, Int.cast_natCast, ZMod.natCast_zmod_val,
       sub_eq_zero]
@@ -346,37 +360,24 @@ private theorem hintProduct_wrapQuot_bound {B d' d q_hint B_s : ℕ} [NeZero q_h
     exact Finset.sum_congr rfl fun t _ =>
       congrArg (H b i t * ·) (epochSecret_mapPoly (Int.castRingHom (ZMod q_hint)) s_int k t)
   refine ⟨hM_dvd, ?_⟩
-  have hM_bd : |M_int| ≤ ((d * B_s : ℕ) : ℤ) * (q_hint : ℤ) := by
-    have hsum : |M_int| ≤ (d * (q_hint / 2) * B_s : ℕ) :=
-      calc |M_int|
-          ≤ ∑ t : Fin d, |(H b i t).valMinAbs * epochSecret s_int k t| :=
-            Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ _t : Fin d, ((q_hint / 2 : ℕ) : ℤ) * (B_s : ℤ) :=
-            Finset.sum_le_sum fun t _ => by
-              rw [abs_mul, ← Int.natCast_natAbs]
-              exact mul_le_mul (Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _))
-                (abs_epochSecret_le hs k t) (abs_nonneg _) (by positivity)
-        _ = (d * (q_hint / 2) * B_s : ℕ) := by
-            simp [Finset.sum_const]
-            ring
-    exact hsum.trans (Int.ofNat_le.mpr (by
-      calc d * (q_hint / 2) * B_s ≤ d * q_hint * B_s :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.div_le_self _ _))
-        _ = d * B_s * q_hint := by ring))
-  have hqK : (q_hint : ℤ) * |(M_int - (msg_i.val : ℤ)) / (q_hint : ℤ)| =
-      |M_int - (msg_i.val : ℤ)| := by
-    conv_rhs => rw [← Int.mul_ediv_cancel' hM_dvd]
-    rw [abs_mul, abs_of_pos (Int.natCast_pos.mpr (NeZero.pos q_hint))]
-  have hlt_nat : q_hint * ((M_int - (msg_i.val : ℤ)) / (q_hint : ℤ)).natAbs <
-      q_hint * (d * B_s + 1) := Int.ofNat_lt.mp (by
-    have htri := abs_sub M_int (msg_i.val : ℤ)
-    rw [abs_of_nonneg (Int.natCast_nonneg _)] at htri
+  obtain ⟨K, hK⟩ := hM_dvd
+  have hq_pos : (0 : ℤ) < q_hint := Int.natCast_pos.mpr (NeZero.pos q_hint)
+  rw [hK, Int.mul_ediv_cancel_left _ hq_pos.ne']
+  have hM_bd : |M_int| ≤ (q_hint : ℤ) * (d * B_s : ℕ) := by
+    refine (Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun _ => (q_hint : ℤ) * B_s) fun t _ => ?_).trans (le_of_eq (by
+        simp [Finset.sum_const]
+        ring))
+    rw [abs_mul, ← Int.natCast_natAbs]
+    exact mul_le_mul (Int.ofNat_le.mpr ((ZMod.natAbs_valMinAbs_le _).trans (Nat.div_le_self _ _)))
+      (abs_epochSecret_le hs k t) (abs_nonneg _) (Int.natCast_nonneg _)
+  have hlt : (q_hint : ℤ) * |K| < (q_hint : ℤ) * ((d * B_s : ℕ) + 1) := by
     have hq_lt : (msg_i.val : ℤ) < q_hint := Int.ofNat_lt.mpr (ZMod.val_lt _)
-    rw [Nat.cast_mul, Int.natCast_natAbs, hqK]
-    push_cast at hM_bd ⊢
-    linarith)
-  rw [← Int.natCast_natAbs]
-  exact Int.ofNat_le.mpr (Nat.lt_succ_iff.mp (Nat.lt_of_mul_lt_mul_left hlt_nat))
+    have htri := abs_sub M_int (msg_i.val : ℤ)
+    rw [hK, abs_mul, abs_of_pos hq_pos, abs_of_nonneg (Int.natCast_nonneg _)] at htri
+    linarith
+  have := lt_of_mul_lt_mul_left hlt hq_pos.le
+  omega
 
 /-- Hint-product correctness and `ℓ_∞` noise bound: evaluating `hintProduct K H b k` on expanded
 BFV key ciphertexts `K` encrypting `s_int` (with `‖s_int‖_∞ ≤ B_s` and `‖ϵ_j‖_∞ ≤ B_ϵ`) produces a
@@ -401,33 +402,24 @@ theorem hintProduct_phase_and_noise_le {B d' d q_hint Q B_s B_ϵ : ℕ}
       (hintProduct K H b k).phase z =
         (BFV.delta Q q_hint : ZMod Q) • castPoly (q := Q) (BFV.plainLift msg) + castPoly ϵ_W ∧
       ∀ i : Fin d', |ϵ_W.coeffs i| ≤ hintProductNoiseBound d d' q_hint Q B_s B_ϵ := by
-  dsimp only
-  let msg : Negacyclic (ZMod q_hint) d' :=
-    Negacyclic.ofCoeffs fun i : Fin d' => H b i ⬝ᵥ epochSecret (castPoly (q := q_hint) s_int) k
+  intro s_mod msg
   let M_int : Fin d' → ℤ := fun i => ∑ t : Fin d, (H b i t).valMinAbs * epochSecret s_int k t
   let K_wrap : Fin d' → ℤ := fun i => (M_int i - ((msg.coeffs i).val : ℤ)) / (q_hint : ℤ)
   let e_wrap : Negacyclic ℤ d' := Negacyclic.ofCoeffs fun i => -((Q % q_hint : ℕ) : ℤ) * K_wrap i
-  let e_noise : Negacyclic ℤ d' := ∑ j : Fin d, hintKernel k.pos H b (j.val + k.val) * ϵ j
+  let e_noise : Negacyclic ℤ d' := (fun j : Fin d => hintKernel k.pos H b (j.val + k.val)) ⬝ᵥ ϵ
+  have hwrap (i : Fin d') := hintProduct_wrapQuot_bound s_int hs H b k i
   refine ⟨e_wrap + e_noise, ?_, fun i => ?_⟩
-  · have hphase : (hintProduct K H b k).phase z =
-        (BFV.delta Q q_hint : ZMod Q) •
-          (∑ j : Fin d, (s_int.coeffs j : ZMod Q) •
-            castPoly (q := Q) (hintKernel k.pos H b (j.val + k.val))) +
-          castPoly (q := Q) e_noise := by
-      have hterm : (hintProduct K H b k).phase z = ∑ j : Fin d,
-          castPoly (q := Q) (hintKernel k.pos H b (j.val + k.val)) * (K j).phase z := by
-        simp only [hintProduct, Ciphertext.phase, Finset.sum_mul, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun j _ => by ring
-      rw [hterm]
-      simp only [hK, mul_add, Finset.sum_add_distrib, e_noise, map_sum, map_mul,
-        Finset.smul_sum, Algebra.algebraMap_eq_smul_one, mul_smul_comm, mul_one]
-    rw [hphase, map_add, ← add_assoc]
+  · have hphase : (hintProduct K H b k).phase z = ∑ j : Fin d,
+        castPoly (q := Q) (hintKernel k.pos H b (j.val + k.val)) * (K j).phase z := by
+      simp only [hintProduct, Ciphertext.phase, Finset.sum_mul, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun j _ => by ring
+    rw [hphase]
+    simp only [hK, mul_add, Finset.sum_add_distrib, e_noise, dotProduct, map_sum, map_mul,
+      Algebra.algebraMap_eq_smul_one, mul_smul_comm, mul_one, map_add, ← add_assoc]
     congr 1
     ext i
-    have hM_eq : M_int i = ((msg.coeffs i).val : ℤ) + (q_hint : ℤ) * K_wrap i := by
-      have h := Int.mul_ediv_cancel' (hintProduct_wrapQuot_bound s_int hs H b k i).1
-      dsimp only [K_wrap, M_int, msg] at h ⊢
-      linarith
+    have hM_eq : M_int i = ((msg.coeffs i).val : ℤ) + (q_hint : ℤ) * K_wrap i :=
+      eq_add_of_sub_eq' (Int.mul_ediv_cancel' (hwrap i).1).symm
     have hsum_cast : (∑ j : Fin d, (s_int.coeffs j : ZMod Q) *
         ((hintKernel k.pos H b (j.val + k.val)).coeffs i : ZMod Q)) = (M_int i : ZMod Q) := by
       dsimp only [M_int]
@@ -436,25 +428,19 @@ theorem hintProduct_phase_and_noise_le {B d' d q_hint Q B_s B_ϵ : ℕ}
     simp only [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
       Negacyclic.coeffs_sum, Finset.sum_apply, coeffs_mapPoly, Int.coe_castRingHom, smul_eq_mul,
       e_wrap]
-    rw [hsum_cast, hM_eq]
+    rw [← Finset.mul_sum, hsum_cast, hM_eq]
     simp only [Int.cast_add, Int.cast_mul, Int.cast_neg, Int.cast_natCast, mul_add, ← mul_assoc,
       BFV.delta_mul_mod_eq_neg_rem Q q_hint, BFV.coeffs_plainLift]
-    ring
   · rw [Negacyclic.coeffs_add, Pi.add_apply]
     have hw_bd : |e_wrap.coeffs i| ≤ ((Q % q_hint) * d * B_s : ℕ) := by
       simp only [e_wrap, neg_mul, abs_neg, abs_mul, abs_of_nonneg (Int.natCast_nonneg _)]
-      simpa only [Nat.cast_mul, mul_assoc] using mul_le_mul_of_nonneg_left
-        (hintProduct_wrapQuot_bound s_int hs H b k i).2 (Int.natCast_nonneg (Q % q_hint))
+      simpa only [Nat.cast_mul, mul_assoc] using
+        mul_le_mul_of_nonneg_left (hwrap i).2 (Int.natCast_nonneg (Q % q_hint))
     have hn_bd : |e_noise.coeffs i| ≤ (d * d' * (q_hint / 2) * B_ϵ : ℕ) :=
-      calc |e_noise.coeffs i|
-          ≤ ∑ j : Fin d, |(hintKernel k.pos H b (j.val + k.val) * ϵ j).coeffs i| := by
-            simp only [e_noise, Negacyclic.coeffs_sum, Finset.sum_apply]
-            exact Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ _j : Fin d, ((d' * (q_hint / 2) * B_ϵ : ℕ) : ℤ) :=
-            Finset.sum_le_sum fun j _ => by
-              rw [Negacyclic.coeffs_mul]
-              exact abs_negacyclicMul_le (abs_hintKernel_le k.pos H b (j.val + k.val)) (hϵ j) i
-        _ = (d * d' * (q_hint / 2) * B_ϵ : ℕ) := by simp [Finset.sum_const, mul_assoc]
+      abs_dotProduct_le (fun j i' => by
+        rw [coeffs_hintKernel, abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul,
+          ← Int.natCast_natAbs]
+        exact Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _)) hϵ i
     simpa only [hintProductNoiseBound, Nat.cast_add] using
       (abs_add_le _ _).trans (add_le_add hw_bd hn_bd)
 
