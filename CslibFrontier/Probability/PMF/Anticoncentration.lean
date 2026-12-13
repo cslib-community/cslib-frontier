@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -21,11 +21,19 @@ import Mathlib.Tactic.Ring
 /-!
 # Finite-PMF $L^p$ Moment Inequalities and Paley–Zygmund Anticoncentration
 
-Provides finite-domain $L^p$ norms (`PMF.l1Norm`, `PMF.l4Norm`, `PMF.l8Norm`) alongside
+Provides finite-domain $L^p$ norms (`PMF.l1Norm`, `PMF.l4Norm`, `PMF.l8Norm`) complementing
 `PMF.expect`, `PMF.inner`, and `PMF.l2Norm` from `CslibFrontier.Probability.PMF.RealExpect`,
-$L^p$ log-convexity inequalities between $(L^1, L^2, L^4)$ and $(L^2, L^4, L^8)$ norms,
-cleared-denominator Markov's inequality, and Paley–Zygmund anticoncentration bounds for real-valued
-functions on finite probability spaces (`PMF Ω`).
+together with finite Jensen (`sq_expect_le_expect_sq`), $L^p$ log-convexity between
+$(L^1, L^2, L^4)$ and $(L^2, L^4, L^8)$ norms, and weighted Paley–Zygmund anticoncentration
+bounds for real-valued functions on finite probability spaces (`PMF Ω`).
+
+The weighted Paley–Zygmund inequality (`paley_zygmund_nonneg`) and fourth-moment
+anticoncentration bound (`paley_zygmund_anticoncentrated_sharp`) adapt the classical
+Paley–Zygmund second-moment inequality ([PaleyZygmund1932]; [ODonnell2014], Section 9.1 and
+Proposition 9.4 for the uniform finite case, formalized separately in
+`CslibFrontier.Foundations.Data.Finset.PaleyZygmund`) to arbitrary finite `PMF`s. The finite-`PMF`
+$L^1$/$L^4$/$L^8$ norm wrappers, log-convexity inequalities, and `IsAnticoncentrated` predicate
+are library-native derivations.
 
 ## Main definitions
 
@@ -37,13 +45,20 @@ functions on finite probability spaces (`PMF Ω`).
 
 ## Main results
 
-* `Cslib.Probability.PMF.log_convexity_L1_L2_L4`,
-  `Cslib.Probability.PMF.log_convexity_L2_L4_L8`: log-convexity of finite $L^p$ norms.
-* `Cslib.Probability.PMF.markov_pmf`: cleared-denominator Markov's inequality on finite probability
-  mass functions.
+* `Cslib.Probability.PMF.l2Norm_cube_le_l1_mul_l4_sq`,
+  `Cslib.Probability.PMF.log_convexity_L1_L2_L4`,
+  `Cslib.Probability.PMF.l4Norm_cube_le_l2_mul_l8_sq`,
+  `Cslib.Probability.PMF.log_convexity_L2_L4_L8`: cleared-denominator and ratio log-convexity of
+  finite $L^p$ norms.
 * `Cslib.Probability.PMF.paley_zygmund_nonneg`,
-  `Cslib.Probability.PMF.paley_zygmund_anticoncentrated_sharp`,
-  `Cslib.Probability.PMF.paley_zygmund_anticoncentrated`: Paley–Zygmund anticoncentration bounds.
+  `Cslib.Probability.PMF.paley_zygmund_anticoncentrated_sharp`: weighted Paley–Zygmund
+  anticoncentration bounds on finite probability mass functions.
+
+## References
+
+* [R. E. A. C. Paley, A. Zygmund,
+  *A Note on Analytic Functions in the Unit Circle*][PaleyZygmund1932]
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Section 9.1, Proposition 9.4
 -/
 
 public section
@@ -117,22 +132,9 @@ theorem l2Norm_le_l4Norm (μ : PMF Ω) (f : Ω → ℝ) :
     exact hsq
   exact le_of_pow_le_pow_left₀ (by decide) (l4Norm_nonneg μ f) h4
 
-/-- Markov's inequality for nonnegative real functions on a finite `PMF` (cleared-denominator form,
-holding for all `t : ℝ`): $t \cdot \Pr_\mu[f(x) \ge t] \le \mathbb{E}_\mu[f]$. -/
-theorem markov_pmf (μ : PMF Ω) {f : Ω → ℝ} (hf : ∀ x, 0 ≤ f x) (t : ℝ) :
-    t * (μ.toOuterMeasure {x | t ≤ f x}).toReal ≤ expect μ f := by
-  classical
-  rw [toOuterMeasure_toReal_eq_sum_ite, mul_sum]
-  refine sum_le_sum fun x _ ↦ ?_
-  rw [mul_left_comm]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  by_cases hx : t ≤ f x
-  · simp [hx]
-  · simp [hx, hf x]
-
-/-- Core Cauchy–Schwarz moment inequality: for nonnegative `u`,
+/-- Core Cauchy–Schwarz moment inequality: for `u` nonnegative on `μ.support`,
 $(\mathbb{E}_\mu[u^2])^3 \le (\mathbb{E}_\mu[u])^2 \cdot \mathbb{E}_\mu[u^4]$. -/
-theorem expect_sq_cube_le (μ : PMF Ω) {u : Ω → ℝ} (hu : ∀ x, 0 ≤ u x) :
+theorem expect_sq_cube_le (μ : PMF Ω) {u : Ω → ℝ} (hu : ∀ x ∈ μ.support, 0 ≤ u x) :
     expect μ (fun x ↦ u x ^ 2) ^ 3 ≤
       expect μ u ^ 2 * expect μ (fun x ↦ u x ^ 4) := by
   have h1 : expect μ (fun x ↦ u x ^ 2) ^ 2 ≤
@@ -140,17 +142,16 @@ theorem expect_sq_cube_le (μ : PMF Ω) {u : Ω → ℝ} (hu : ∀ x, 0 ≤ u x)
     have hcs := inner_sq_le μ (fun x ↦ Real.sqrt (u x)) (fun x ↦ Real.sqrt (u x) * u x)
     have hL : PMF.inner μ (fun x ↦ Real.sqrt (u x)) (fun x ↦ Real.sqrt (u x) * u x) =
         expect μ (fun x ↦ u x ^ 2) :=
-      sum_congr rfl fun x _ ↦ by
-        dsimp only
-        rw [← mul_assoc (Real.sqrt (u x)), Real.mul_self_sqrt (hu x), sq]
+      sum_toReal_mul_congr_support μ fun x hx ↦ by
+        rw [← mul_assoc (Real.sqrt (u x)), Real.mul_self_sqrt (hu x hx), sq]
     have hR1 : PMF.inner μ (fun x ↦ Real.sqrt (u x)) (fun x ↦ Real.sqrt (u x)) = expect μ u :=
-      sum_congr rfl fun x _ ↦ by rw [Real.mul_self_sqrt (hu x)]
+      sum_toReal_mul_congr_support μ fun x hx ↦ Real.mul_self_sqrt (hu x hx)
     have hR2 : PMF.inner μ (fun x ↦ Real.sqrt (u x) * u x) (fun x ↦ Real.sqrt (u x) * u x) =
         expect μ (fun x ↦ u x ^ 3) :=
-      sum_congr rfl fun x _ ↦ by
+      sum_toReal_mul_congr_support μ fun x hx ↦ by
         have h : (Real.sqrt (u x) * u x) * (Real.sqrt (u x) * u x) =
             (Real.sqrt (u x) * Real.sqrt (u x)) * u x ^ 2 := by ring
-        rw [h, Real.mul_self_sqrt (hu x)]
+        rw [h, Real.mul_self_sqrt (hu x hx)]
         ring
     rwa [hL, hR1, hR2] at hcs
   have h2 : expect μ (fun x ↦ u x ^ 3) ^ 2 ≤
@@ -183,7 +184,7 @@ theorem expect_sq_cube_le (μ : PMF Ω) {u : Ω → ℝ} (hu : ∀ x, 0 ≤ u x)
 $\|f\|_{2,\mu}^3 \le \|f\|_{1,\mu} \cdot \|f\|_{4,\mu}^2$. -/
 theorem l2Norm_cube_le_l1_mul_l4_sq (μ : PMF Ω) (f : Ω → ℝ) :
     PMF.l2Norm μ f ^ 3 ≤ PMF.l1Norm μ f * PMF.l4Norm μ f ^ 2 := by
-  have hcore := expect_sq_cube_le μ (u := fun x ↦ |f x|) (fun _ ↦ abs_nonneg _)
+  have hcore := expect_sq_cube_le μ (u := fun x ↦ |f x|) (fun _ _ ↦ abs_nonneg _)
   have h2 : expect μ (fun x ↦ |f x| ^ 2) = PMF.l2Norm μ f ^ 2 := by
     rw [l2Norm_sq]
     exact sum_congr rfl fun x _ ↦ by dsimp only; rw [sq_abs]
@@ -201,22 +202,17 @@ theorem l2Norm_cube_le_l1_mul_l4_sq (μ : PMF Ω) (f : Ω → ℝ) :
   exact le_of_pow_le_pow_left₀ two_ne_zero
     (mul_nonneg (l1Norm_nonneg μ f) (sq_nonneg _)) hsq
 
-/-- Log-convexity of finite $L^p$ norms ($p = 1, 2, 4$):
+/-- Log-convexity of finite $L^p$ norms ($p = 1, 2, 4$): for $\|f\|_{4,\mu} > 0$,
 $\|f\|_{2,\mu}^3 / \|f\|_{4,\mu}^2 \le \|f\|_{1,\mu}$. -/
-theorem log_convexity_L1_L2_L4 (μ : PMF Ω) (f : Ω → ℝ) :
-    PMF.l2Norm μ f ^ 3 / PMF.l4Norm μ f ^ 2 ≤ PMF.l1Norm μ f := by
-  by_cases h4 : PMF.l4Norm μ f = 0
-  · rw [h4, zero_pow two_ne_zero, div_zero]
-    exact l1Norm_nonneg μ f
-  · have hpos : 0 < PMF.l4Norm μ f ^ 2 :=
-      sq_pos_of_pos (lt_of_le_of_ne (l4Norm_nonneg μ f) (Ne.symm h4))
-    exact (div_le_iff₀ hpos).mpr (l2Norm_cube_le_l1_mul_l4_sq μ f)
+theorem log_convexity_L1_L2_L4 (μ : PMF Ω) (f : Ω → ℝ) (hf : 0 < PMF.l4Norm μ f) :
+    PMF.l2Norm μ f ^ 3 / PMF.l4Norm μ f ^ 2 ≤ PMF.l1Norm μ f :=
+  (div_le_iff₀ (sq_pos_of_pos hf)).mpr (l2Norm_cube_le_l1_mul_l4_sq μ f)
 
 /-- Cleared-denominator $L^2$-$L^4$-$L^8$ log-convexity inequality:
 $\|f\|_{4,\mu}^3 \le \|f\|_{2,\mu} \cdot \|f\|_{8,\mu}^2$. -/
 theorem l4Norm_cube_le_l2_mul_l8_sq (μ : PMF Ω) (f : Ω → ℝ) :
     PMF.l4Norm μ f ^ 3 ≤ PMF.l2Norm μ f * PMF.l8Norm μ f ^ 2 := by
-  have hcore := expect_sq_cube_le μ (u := fun x ↦ f x ^ 2) (fun _ ↦ sq_nonneg _)
+  have hcore := expect_sq_cube_le μ (u := fun x ↦ f x ^ 2) (fun _ _ ↦ sq_nonneg _)
   have h2 : expect μ (fun x ↦ f x ^ 2) = PMF.l2Norm μ f ^ 2 := (l2Norm_sq μ f).symm
   have h4 : expect μ (fun x ↦ (f x ^ 2) ^ 2) = PMF.l4Norm μ f ^ 4 := by
     rw [l4Norm_pow_four]
@@ -232,31 +228,28 @@ theorem l4Norm_cube_le_l2_mul_l8_sq (μ : PMF Ω) (f : Ω → ℝ) :
   exact le_of_pow_le_pow_left₀ (by decide)
     (mul_nonneg (l2Norm_nonneg μ f) (sq_nonneg _)) hpow4
 
-/-- Log-convexity of finite $L^p$ norms ($p = 2, 4, 8$):
+/-- Log-convexity of finite $L^p$ norms ($p = 2, 4, 8$): for $\|f\|_{2,\mu} > 0$,
 $\|f\|_{4,\mu} / \|f\|_{2,\mu} \le \|f\|_{8,\mu}^2 / \|f\|_{4,\mu}^2$. -/
-theorem log_convexity_L2_L4_L8 (μ : PMF Ω) (f : Ω → ℝ) :
+theorem log_convexity_L2_L4_L8 (μ : PMF Ω) (f : Ω → ℝ) (hf : 0 < PMF.l2Norm μ f) :
     PMF.l4Norm μ f / PMF.l2Norm μ f ≤ PMF.l8Norm μ f ^ 2 / PMF.l4Norm μ f ^ 2 := by
-  by_cases h2 : PMF.l2Norm μ f = 0
-  · rw [h2, div_zero]
-    exact div_nonneg (sq_nonneg _) (sq_nonneg _)
-  · have h2pos : 0 < PMF.l2Norm μ f := lt_of_le_of_ne (l2Norm_nonneg μ f) (Ne.symm h2)
-    have h4pos : 0 < PMF.l4Norm μ f := lt_of_lt_of_le h2pos (l2Norm_le_l4Norm μ f)
-    rw [div_le_div_iff₀ h2pos (sq_pos_of_pos h4pos)]
-    calc PMF.l4Norm μ f * PMF.l4Norm μ f ^ 2 = PMF.l4Norm μ f ^ 3 := by ring
-      _ ≤ PMF.l2Norm μ f * PMF.l8Norm μ f ^ 2 := l4Norm_cube_le_l2_mul_l8_sq μ f
-      _ = PMF.l8Norm μ f ^ 2 * PMF.l2Norm μ f := by ring
+  have h4pos : 0 < PMF.l4Norm μ f := lt_of_lt_of_le hf (l2Norm_le_l4Norm μ f)
+  rw [div_le_div_iff₀ hf (sq_pos_of_pos h4pos)]
+  calc PMF.l4Norm μ f * PMF.l4Norm μ f ^ 2 = PMF.l4Norm μ f ^ 3 := by ring
+    _ ≤ PMF.l2Norm μ f * PMF.l8Norm μ f ^ 2 := l4Norm_cube_le_l2_mul_l8_sq μ f
+    _ = PMF.l8Norm μ f ^ 2 * PMF.l2Norm μ f := by ring
 
-/-- Weighted Paley–Zygmund inequality for a nonnegative random variable `Z` under `μ`:
+/-- Weighted Paley–Zygmund inequality ([PaleyZygmund1932]; [ODonnell2014], Section 9.1) for a
+random variable `Z` nonnegative on `μ.support`:
 $((1 - \tau) \mathbb{E}_\mu[Z])^2 \le \Pr_\mu[Z \ge \tau \mathbb{E}_\mu[Z]] \cdot
 \mathbb{E}_\mu[Z^2]$. -/
-theorem paley_zygmund_nonneg (μ : PMF Ω) {Z : Ω → ℝ} (hZ : ∀ x, 0 ≤ Z x)
+theorem paley_zygmund_nonneg (μ : PMF Ω) {Z : Ω → ℝ} (hZ : ∀ x ∈ μ.support, 0 ≤ Z x)
     {τ : ℝ} (hτ0 : 0 ≤ τ) (hτ1 : τ ≤ 1) :
     ((1 - τ) * expect μ Z) ^ 2 ≤
       (μ.toOuterMeasure {x | τ * expect μ Z ≤ Z x}).toReal *
         expect μ (fun x ↦ Z x ^ 2) := by
   classical
   set m := expect μ Z
-  have hm0 : 0 ≤ m := sum_toReal_mul_nonneg μ fun x _ ↦ hZ x
+  have hm0 : 0 ≤ m := sum_toReal_mul_nonneg μ hZ
   let E : Ω → ℝ := fun x ↦ if τ * m ≤ Z x then 1 else 0
   have hpt (x : Ω) : Z x ≤ τ * m + E x * Z x := by
     dsimp only [E]
@@ -278,68 +271,58 @@ theorem paley_zygmund_nonneg (μ : PMF Ω) {Z : Ω → ℝ} (hZ : ∀ x, 0 ≤ Z
     _ ≤ PMF.inner μ E E * PMF.inner μ Z Z := inner_sq_le μ E Z
     _ = _ := by rw [hEsq, inner_self_eq_expect_sq]
 
-/-- Sharp Paley–Zygmund anticoncentration: any real-valued random variable `f` is
+/-- Sharp Paley–Zygmund anticoncentration ([PaleyZygmund1932]; [ODonnell2014], Proposition 9.4):
+any real-valued random variable `f` with positive fourth moment $\mathbb{E}_\mu[f^4] > 0$ is
 $((1 - \theta^2)^2 \mathbb{E}[f^2]^2 / \mathbb{E}[f^4], \theta)$-anticoncentrated for
 $\theta \in [0, 1]$. -/
 theorem paley_zygmund_anticoncentrated_sharp (μ : PMF Ω) (f : Ω → ℝ)
-    {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) :
+    (hf : 0 < expect μ (fun x ↦ f x ^ 4)) {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) :
     IsAnticoncentrated μ f
       ((1 - θ ^ 2) ^ 2 * expect μ (fun x ↦ f x ^ 2) ^ 2 / expect μ (fun x ↦ f x ^ 4)) θ := by
   unfold IsAnticoncentrated
-  have hE4_nn : 0 ≤ expect μ (fun x ↦ f x ^ 4) := sum_toReal_mul_nonneg μ fun _ _ ↦ by positivity
-  by_cases hE4 : expect μ (fun x ↦ f x ^ 4) = 0
-  · rw [hE4, div_zero]
-    exact ENNReal.toReal_nonneg
-  · have hE4_pos : 0 < expect μ (fun x ↦ f x ^ 4) := lt_of_le_of_ne hE4_nn (Ne.symm hE4)
-    rw [div_le_iff₀ hE4_pos]
-    have hset : {x : Ω | θ ^ 2 * expect μ (fun y ↦ f y ^ 2) ≤ f x ^ 2} =
-        {x : Ω | θ * PMF.l2Norm μ f ≤ |f x|} := by
-      ext x
-      simp only [Set.mem_ofPred_eq]
-      rw [← sq_le_sq₀ (mul_nonneg hθ0 (l2Norm_nonneg μ f)) (abs_nonneg _), mul_pow,
-        l2Norm_sq, sq_abs]
-    have hpz := paley_zygmund_nonneg μ (Z := fun x ↦ f x ^ 2) (fun _ ↦ sq_nonneg _)
-      (sq_nonneg θ) (by nlinarith)
-    have h4eq : expect μ (fun x ↦ (f x ^ 2) ^ 2) = expect μ (fun x ↦ f x ^ 4) :=
-      sum_congr rfl fun _ _ ↦ by ring
-    rw [hset, h4eq] at hpz
-    simpa only [mul_pow] using hpz
-
-/-- Paley–Zygmund anticoncentration with $(1 - \sqrt{\theta})^2$ factor for $\theta \in [0, 1]$. -/
-theorem paley_zygmund_anticoncentrated (μ : PMF Ω) (f : Ω → ℝ)
-    {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) :
-    IsAnticoncentrated μ f
-      ((1 - Real.sqrt θ) ^ 2 * expect μ (fun x ↦ f x ^ 2) ^ 2 /
-        expect μ (fun x ↦ f x ^ 4)) θ := by
-  have hsharp := paley_zygmund_anticoncentrated_sharp μ f hθ0 hθ1
-  have hsq_le_sqrt : θ ^ 2 ≤ Real.sqrt θ := by
-    have h1 : θ ^ 2 ≤ θ := by nlinarith
-    have h2 : θ ≤ Real.sqrt θ := by
-      conv_lhs => rw [← Real.sqrt_sq hθ0]
-      exact Real.sqrt_le_sqrt h1
-    exact h1.trans h2
-  have hsqrt1 : Real.sqrt θ ≤ 1 := by
-    simpa using Real.sqrt_le_sqrt hθ1
-  have hcoef : (1 - Real.sqrt θ) ^ 2 ≤ (1 - θ ^ 2) ^ 2 :=
-    pow_le_pow_left₀ (by linarith) (by linarith) 2
-  have hfrac : (1 - Real.sqrt θ) ^ 2 * expect μ (fun x ↦ f x ^ 2) ^ 2 /
-      expect μ (fun x ↦ f x ^ 4) ≤
-      (1 - θ ^ 2) ^ 2 * expect μ (fun x ↦ f x ^ 2) ^ 2 /
-      expect μ (fun x ↦ f x ^ 4) :=
-    div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hcoef (sq_nonneg _))
-      (sum_toReal_mul_nonneg μ fun _ _ ↦ by positivity)
-  exact hfrac.trans hsharp
+  rw [div_le_iff₀ hf]
+  have hset : {x : Ω | θ ^ 2 * expect μ (fun y ↦ f y ^ 2) ≤ f x ^ 2} =
+      {x : Ω | θ * PMF.l2Norm μ f ≤ |f x|} := by
+    ext x
+    simp only [Set.mem_ofPred_eq]
+    rw [← sq_le_sq₀ (mul_nonneg hθ0 (l2Norm_nonneg μ f)) (abs_nonneg _), mul_pow,
+      l2Norm_sq, sq_abs]
+  have hpz := paley_zygmund_nonneg μ (Z := fun x ↦ f x ^ 2) (fun _ _ ↦ sq_nonneg _)
+    (sq_nonneg θ) (by nlinarith)
+  have h4eq : expect μ (fun x ↦ (f x ^ 2) ^ 2) = expect μ (fun x ↦ f x ^ 4) :=
+    sum_congr rfl fun _ _ ↦ by ring
+  rw [hset, h4eq] at hpz
+  simpa only [mul_pow] using hpz
 
 private example :
-    IsAnticoncentrated (PMF.pure true) (fun b : Bool ↦ if b then (1 : ℝ) else 0)
-      (9 / 16) (1 / 2) := by
-  have h := paley_zygmund_anticoncentrated_sharp (PMF.pure true)
-    (fun b : Bool ↦ if b then (1 : ℝ) else 0) (θ := 1 / 2) (by norm_num) (by norm_num)
-  have hval : (1 - (1 / 2 : ℝ) ^ 2) ^ 2 *
-      expect (PMF.pure true) (fun b : Bool ↦ (if b then (1 : ℝ) else 0) ^ 2) ^ 2 /
-      expect (PMF.pure true) (fun b : Bool ↦ (if b then (1 : ℝ) else 0) ^ 4) = 9 / 16 := by
-    simp [expect, PMF.pure_apply]
-    norm_num
-  rwa [hval] at h
+    IsAnticoncentrated (uniformOfFintype Bool) (fun b : Bool ↦ if b then (1 : ℝ) else 0)
+      (9 / 32) (1 / 2) ∧
+      ((uniformOfFintype Bool).toOuterMeasure
+        {b | (1 / 2 : ℝ) * PMF.l2Norm (uniformOfFintype Bool)
+          (fun b : Bool ↦ if b then (1 : ℝ) else 0) ≤
+            |if b then (1 : ℝ) else 0|}).toReal < 1 := by
+  set μ := uniformOfFintype Bool
+  set f : Bool → ℝ := fun b ↦ if b then 1 else 0
+  have h2 : expect μ (fun b ↦ f b ^ 2) = 1 / 2 := by
+    simp [μ, f, expect, uniformOfFintype_apply]
+  have h4 : expect μ (fun b ↦ f b ^ 4) = 1 / 2 := by
+    simp [μ, f, expect, uniformOfFintype_apply]
+  have hanti := paley_zygmund_anticoncentrated_sharp μ f (by rw [h4]; norm_num)
+    (θ := 1 / 2) (by norm_num) (by norm_num)
+  rw [h2, h4] at hanti
+  refine ⟨by norm_num at hanti; exact hanti, ?_⟩
+  have hfalse : ¬ ((1 / 2 : ℝ) * PMF.l2Norm μ f ≤ |f false|) := by
+    have hpos : 0 < PMF.l2Norm μ f := Real.sqrt_pos.mpr (by rw [h2]; norm_num)
+    simp only [f, Bool.false_eq_true, ↓reduceIte, abs_zero]
+    linarith
+  have hle : (μ.toOuterMeasure {b | (1 / 2 : ℝ) * PMF.l2Norm μ f ≤ |f b|}).toReal ≤
+      (μ.toOuterMeasure {true}).toReal := by
+    refine toOuterMeasure_toReal_mono μ fun b hb ↦ ?_
+    cases b
+    · exact absurd hb hfalse
+    · rfl
+  have htrue : (μ.toOuterMeasure {true}).toReal = 1 / 2 := by
+    simp [μ, uniformOfFintype_apply]
+  linarith
 
 end Cslib.Probability.PMF
