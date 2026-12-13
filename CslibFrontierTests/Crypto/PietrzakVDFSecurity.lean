@@ -157,22 +157,44 @@ example {kTM : ℕ} {Control : Type} [Finite Control]
         (pietrzakFSForkingAdversary machine c d rounds challengeBits) :=
   exists_withinSignedLowOrderControl_pietrzakFSForkingAdversary machine c d hrounds hbudget hchal
 
-example (n : ℕ) {rounds challengeBits : ℕ → ℕ} {c d : ℕ}
-    (hGroup : ∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ (encNat 15).length)
+example {kTM : ℕ} {Control : Type} [Finite Control]
+    (machine : Turing.MultiTapePTM kTM Bool Control Unit)
+    {rounds challengeBits : ℕ → ℕ} {c d : ℕ} (n : ℕ)
+    (hrun : ∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
+        ((encProd encNat (encProd encNat encVdfProof)) <$> adaptivePietrzakAdv n' N') s =
+      ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
+        (machine.runOracle (c * ((encProd encUnary encNat (n', N')).length + 1) ^ d)
+          (encProd encUnary encNat (n', N'))) s)
+    (hGroup : ∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ (encNat 15).length) :
+    Game.succProbability (pietrzakFSGame (fun _ => PMF.pure 15) rounds challengeBits
+      adaptivePietrzakAdv n) ≤
+      pietrzakFSConcreteError (c * (pietrzakFSInputLen n (encNat 15).length + 1) ^ d +
+          rounds n + 1)
+        (challengeBits n) (Game.succProbability (signedLowOrderGame (fun _ => PMF.pure 15)
+          (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) :=
+  succProbability_pietrzakFSGame_le_of_runOracle machine (fun _ => PMF.pure 15) rounds
+    challengeBits adaptivePietrzakAdv c d n hrun hGroup
+
+example {rounds challengeBits : ℕ → ℕ}
+    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
+    (hbudget : PolyBounded id (fun m => 2 ^ rounds m))
+    (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
+    {εLO : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hLO : Game.SuccWithin (signedLowOrderGame (fun _ => PMF.pure 15))
+      WithinSignedLowOrderControl εLO)
+    {c d : ℕ}
     (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
       (encProd encNat (encProd encNat encVdfProof))
       (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
       (fun p => adaptivePietrzakAdv p.1 p.2)) :
-    ∃ (kTM : ℕ) (Control : Type) (_ : Finite Control)
-      (machine : Turing.MultiTapePTM kTM Bool Control Unit),
-      Game.succProbability (pietrzakFSGame (fun _ => PMF.pure 15) rounds challengeBits
-        adaptivePietrzakAdv n) ≤
-        pietrzakFSConcreteError (c * (pietrzakFSInputLen n (encNat 15).length + 1) ^ d +
-            rounds n + 1)
-          (challengeBits n) (Game.succProbability (signedLowOrderGame (fun _ => PMF.pure 15)
-            (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) :=
-  succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn (fun _ => PMF.pure 15) rounds
-    challengeBits adaptivePietrzakAdv n hGroup hTime
+    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n LN : ℕ, (∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ LN) →
+        Game.succProbability (pietrzakFSGame (fun _ => PMF.pure 15) rounds challengeBits
+          adaptivePietrzakAdv n) ≤
+          pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)
+            (challengeBits n) (εLO n B) :=
+  succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn (fun _ => PMF.pure 15)
+    hrounds hbudget hchal adaptivePietrzakAdv hLO hTime
 
 example (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ)
     {εLO : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
@@ -183,22 +205,22 @@ example (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ)
         (εLO n r.lowOrderProfile)) :=
   pietrzakFS_succWithin_of_control setup rounds challengeBits hLO
 
-example {n : ℕ} {rounds challengeBits : ℕ → ℕ}
+example {rounds challengeBits : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
     (hbudget : PolyBounded id (fun m => 2 ^ rounds m))
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
-    (hGroup : ∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ (encNat 15).length)
     {c d : ℕ}
     (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
       (encProd encNat (encProd encNat encVdfProof))
       (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
       (fun p => adaptivePietrzakAdv p.1 p.2)) :
     ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      WithinPietrzakFSControl (fun _ => PMF.pure 15) rounds challengeBits n
-        ⟨c, d, c * (pietrzakFSInputLen n (encNat 15).length + 1) ^ d + rounds n + 1, B⟩
-        adaptivePietrzakAdv :=
+      ∀ n LN : ℕ, (∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ LN) →
+        WithinPietrzakFSControl (fun _ => PMF.pure 15) rounds challengeBits n
+          ⟨c, d, c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1, B⟩
+          adaptivePietrzakAdv :=
   withinPietrzakFSControl_of_computesOracleInTimeOn (fun _ => PMF.pure 15) hrounds hbudget hchal
-    adaptivePietrzakAdv n hGroup hTime
+    adaptivePietrzakAdv hTime
 
 example (setup : ℕ → PMF ℕ) {rounds challengeBits : ℕ → ℕ}
     {εLO : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}

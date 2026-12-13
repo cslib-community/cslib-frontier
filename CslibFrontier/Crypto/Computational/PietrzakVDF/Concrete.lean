@@ -36,8 +36,10 @@ sharpness/refutation witnesses ([Pietrzak2019], [BonehBunzFisch2018]):
 * **Saved-coin / finite-control Fiat–Shamir transfers and asymptotic recovery**:
   `PietrzakFSControlBudget`, `WithinPietrzakFSControl`, `pietrzakFS_succWithin_of_control`,
   `exists_withinSignedLowOrderControl_pietrzakFSForkingAdversary`,
-  `succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn`,
-  `withinPietrzakFSControl_of_computesOracleInTimeOn`, and `pietrzakFSSoundness_of_controlWithin`.
+  `succProbability_pietrzakFSGame_le_of_runOracle`,
+  `withinPietrzakFSControl_of_computesOracleInTimeOn`,
+  `succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn`, and
+  `pietrzakFSSoundness_of_controlWithin`.
 * **`0`-query modulus-`15` sharpness witness**: `pietrzakZeroQueryMod15Forger`,
   `isQueryBounded_pietrzakZeroQueryMod15Forger`, `isPPT_pietrzakZeroQueryMod15Forger`,
   `succProbability_pietrzakFSGame_zeroQueryMod15_ge`, `not_pietrzakFS_succWithin_const_15`, and
@@ -66,9 +68,10 @@ sharpness/refutation witnesses ([Pietrzak2019], [BonehBunzFisch2018]):
 * `Cslib.Crypto.PietrzakVDF.pietrzakFS_succWithin_of_control`,
   `Cslib.Crypto.PietrzakVDF.pietrzakFSSoundness_of_controlWithin`: concrete Fiat–Shamir soundness
   transfer (`Game.SuccWithin`) and asymptotic `PietrzakFSSoundness` recovery.
-* `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn`,
-  `Cslib.Crypto.PietrzakVDF.withinPietrzakFSControl_of_computesOracleInTimeOn`: native halting
-  `ComputesOracleInTimeOn` saved-coin concrete bound and resource-predicate extraction.
+* `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_le_of_runOracle`,
+  `Cslib.Crypto.PietrzakVDF.withinPietrzakFSControl_of_computesOracleInTimeOn`,
+  `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn`: native
+  halting-clock saved-coin concrete bounds and uniform resource-predicate extraction.
 * `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_zeroQueryMod15_ge`,
   `Cslib.Crypto.PietrzakVDF.not_pietrzakFS_succWithin_const_15`,
   `Cslib.Crypto.PietrzakVDF.not_pietrzakFSSoundness_const_15`: exact `≥ 1 / 2` `0`-query
@@ -305,27 +308,34 @@ private theorem runOracle_eq_bind_runCoins {kTM : ℕ} {Control Operation Oracle
   simp only [ProbOracleComp.runWith_eq_run_interpret]
   exact hout
 
-/-- **Native halting-clock concrete Fiat–Shamir bound**: any `PietrzakFSAdversary` realized by
-`ComputesOracleInTimeOn` within polynomial step schedule `c * (|x| + 1) ^ d` achieves concrete
-error `pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)` against
-`pietrzakFSForkingAdversary` without existential `IsOraclePPT` unpacking. -/
-theorem succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn
-    (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ) (A : PietrzakFSAdversary)
-    (n : ℕ) {LN c d : ℕ}
-    (hGroup : ∀ N ∈ (setup n).support, (encNat N).length ≤ LN)
-    (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
-      (encProd encNat (encProd encNat encVdfProof))
-      (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
-      (fun p => A p.1 p.2)) :
-    ∃ (kTM : ℕ) (Control : Type) (_ : Finite Control)
-      (machine : Turing.MultiTapePTM kTM Bool Control Unit),
-      Game.succProbability (pietrzakFSGame setup rounds challengeBits A n) ≤
-        pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)
-          (challengeBits n) (Game.succProbability (signedLowOrderGame setup
-            (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := by
-  obtain ⟨_, kTM, Control, hfin, machine, hmach⟩ := hTime
-  let := hfin
-  refine ⟨kTM, Control, inferInstance, machine, ?_⟩
+private theorem queryBound_pietrzakFS_le (setup : ℕ → PMF ℕ) (rounds : ℕ → ℕ)
+    (c d n LN : ℕ) (hGroup : ∀ N ∈ (setup n).support, (encNat N).length ≤ LN) :
+    ∀ N ∈ (setup n).support,
+      c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤
+        c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1 := fun N hN => by
+  have hlen := length_pietrzakFSInput_le n (hGroup N hN)
+  have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d)
+  omega
+
+/-- **Explicit oracle-machine concrete Fiat–Shamir bound**: any `PietrzakFSAdversary` realized via
+`machine.runOracle` at step schedule `c * (|x| + 1) ^ d` satisfies the concrete error
+`pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)` relative to
+`pietrzakFSForkingAdversary machine`. -/
+theorem succProbability_pietrzakFSGame_le_of_runOracle
+    {kTM : ℕ} {Control : Type} [Finite Control]
+    (machine : Turing.MultiTapePTM kTM Bool Control Unit)
+    (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ)
+    (A : PietrzakFSAdversary) (c d n : ℕ) {LN : ℕ}
+    (hrun : ∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
+        ((encProd encNat (encProd encNat encVdfProof)) <$> A n' N') s =
+      ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
+        (machine.runOracle (c * ((encProd encUnary encNat (n', N')).length + 1) ^ d)
+          (encProd encUnary encNat (n', N'))) s)
+    (hGroup : ∀ N ∈ (setup n).support, (encNat N).length ≤ LN) :
+    Game.succProbability (pietrzakFSGame setup rounds challengeBits A n) ≤
+      pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)
+        (challengeBits n) (Game.succProbability (signedLowOrderGame setup
+          (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := by
   have hrep : ∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
       ((encProd encNat (encProd encNat encVdfProof)) <$> A n' N') s =
       (BitString.uniformList (c * ((encProd encUnary encNat (n', N')).length + 1) ^ d)).bind
@@ -333,49 +343,66 @@ theorem succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn
           ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
             (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
               (encProd encUnary encNat (n', N'))) s := fun n' N' s => by
-    rw [(hmach (n', N') _ (wordHashHandler (challengeBits n')) s).1]
+    rw [hrun n' N' s]
     exact runOracle_eq_bind_runCoins machine (wordHashHandler (challengeBits n')) _ _ s
-  have hQ : ∀ N ∈ (setup n).support,
-      c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤
-        c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1 := fun N hN => by
-    have hlen := length_pietrzakFSInput_le n (hGroup N hN)
-    have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d)
-    omega
   have hle := pietrzakFSGame_succProbability_le machine setup rounds challengeBits A c d hrep
-    (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1) n hQ
+    (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1) n
+    (queryBound_pietrzakFS_le setup rounds c d n LN hGroup)
   simpa only [pietrzakFSConcreteError, one_div, ← div_eq_mul_inv] using hle
 
-/-- **Resource extraction from `ComputesOracleInTimeOn`**: derives explicit
-`WithinPietrzakFSControl` admissibility and a polynomially bounded `ControlProfile` directly from
+/-- **Resource extraction from `ComputesOracleInTimeOn`**: derives a single uniform polynomially
+bounded `ControlProfile` and `WithinPietrzakFSControl` certificate directly from
 `ComputesOracleInTimeOn` at polynomial clock `c * (|x| + 1) ^ d`. -/
 theorem withinPietrzakFSControl_of_computesOracleInTimeOn
     (setup : ℕ → PMF ℕ) {rounds challengeBits : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
     (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
-    (A : PietrzakFSAdversary) (n : ℕ) {LN c d : ℕ}
-    (hGroup : ∀ N ∈ (setup n).support, (encNat N).length ≤ LN)
+    (A : PietrzakFSAdversary) {c d : ℕ}
     (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
       (encProd encNat (encProd encNat encVdfProof))
       (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
       (fun p => A p.1 p.2)) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      WithinPietrzakFSControl setup rounds challengeBits n
-        ⟨c, d, c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1, B⟩ A := by
+      ∀ n LN : ℕ, (∀ N ∈ (setup n).support, (encNat N).length ≤ LN) →
+        WithinPietrzakFSControl setup rounds challengeBits n
+          ⟨c, d, c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1, B⟩ A := by
   obtain ⟨_, kTM, Control, hfin, machine, hmach⟩ := hTime
   let := hfin
   obtain ⟨B, hBpoly, hB⟩ := exists_withinSignedLowOrderControl_pietrzakFSForkingAdversary
     machine c d hrounds hbudget hchal
-  refine ⟨B, hBpoly, kTM, Control, inferInstance, machine, ?_, ?_, hB n⟩
-  · intro n' N' s
-    rw [(hmach (n', N') _ (wordHashHandler (challengeBits n')) s).1]
-    exact runOracle_eq_bind_runCoins machine (wordHashHandler (challengeBits n')) _ _ s
-  · intro N hN
-    have hlen := length_pietrzakFSInput_le n (hGroup N hN)
-    have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d)
-    change c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤
-      c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1
-    omega
+  refine ⟨B, hBpoly, fun n LN hGroup =>
+    ⟨kTM, Control, inferInstance, machine, fun n' N' s => ?_,
+      queryBound_pietrzakFS_le setup rounds c d n LN hGroup, hB n⟩⟩
+  rw [(hmach (n', N') _ (wordHashHandler (challengeBits n')) s).1]
+  exact runOracle_eq_bind_runCoins machine (wordHashHandler (challengeBits n')) _ _ s
+
+/-- **Native halting-clock concrete Fiat–Shamir bound**: combines
+`withinPietrzakFSControl_of_computesOracleInTimeOn` and `pietrzakFS_succWithin_of_control` to bound
+`pietrzakFSGame` for any `ComputesOracleInTimeOn` adversary given `Game.SuccWithin` on
+`signedLowOrderGame`. -/
+theorem succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn
+    (setup : ℕ → PMF ℕ) {rounds challengeBits : ℕ → ℕ}
+    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
+    (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
+    (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
+    (A : PietrzakFSAdversary) {c d : ℕ}
+    {εLO : ℕ → ControlProfile → ℝ≥0}
+    (hLO : Game.SuccWithin (signedLowOrderGame setup) WithinSignedLowOrderControl εLO)
+    (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
+      (encProd encNat (encProd encNat encVdfProof))
+      (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
+      (fun p => A p.1 p.2)) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n LN : ℕ, (∀ N ∈ (setup n).support, (encNat N).length ≤ LN) →
+        Game.succProbability (pietrzakFSGame setup rounds challengeBits A n) ≤
+          pietrzakFSConcreteError (c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1)
+            (challengeBits n) (εLO n B) := by
+  obtain ⟨B, hBpoly, hctrl⟩ :=
+    withinPietrzakFSControl_of_computesOracleInTimeOn setup hrounds hbudget hchal A hTime
+  have hsucc := pietrzakFS_succWithin_of_control setup rounds challengeBits hLO
+  exact ⟨B, hBpoly, fun n LN hGroup =>
+    hsucc n ⟨c, d, c * (pietrzakFSInputLen n LN + 1) ^ d + rounds n + 1, B⟩ A (hctrl n LN hGroup)⟩
 
 /-- **Asymptotic Fiat–Shamir soundness recovery from concrete finite-control
 `SignedLowOrderHard`**: whenever concrete `signedLowOrderGame` advantage against
