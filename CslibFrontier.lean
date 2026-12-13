@@ -7694,6 +7694,7 @@ public import CslibFrontier.Computability.DecisionTree.Symmetric
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoad
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.PrescribedOrder
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic.Formula
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Pad
 public import CslibFrontier.Logics.BoundedArithmetic.VPV
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
@@ -8130,6 +8131,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingInsertions
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protocol
 public import CslibFrontier.Foundations.Combinatorics.CubeRectangles
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic.PHPTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 public import CslibFrontier.Probability.ShiftMixtureHellinger
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
@@ -15444,6 +15446,7 @@ public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificat
 public import CslibFrontier.Probability.PMF.Option
 public import CslibFrontier.Computability.DecisionTree.Evasive
 public import CslibFrontier.Computability.PolyTime.CSP.Boolean
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic.DepthProof
 public import CslibFrontier.Foundations.Combinatorics.VanDerWaerden
 public import CslibFrontier.Probability.PlantedClique.RandomMatrix
 public import CslibFrontier.DataStructure.BTree.WordRAM.SplitChild
@@ -15978,6 +15981,7 @@ public import CslibFrontier.Computability.Machines.Memory.MultiTape
 public import CslibFrontier.Foundations.Quantum.ClassicalShadows
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.SoundnessBatch
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic.Calculus
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Complexity
 public import CslibFrontier.Computability.Complexity.Classes.PCP.ProofLocations
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Planarized.Bits
