@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
 public import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Composite-order pairing groups and the Subgroup Decision assumption
@@ -130,8 +131,9 @@ variable {F} in
 @[fun_prop] theorem computableInPolyTime_addT_comp {α : Type} {enc : α ↪ List Bool}
     {d : α → F.G.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.G.encDesc)
     (hx : ComputableInPolyTime x enc encBits) (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.addT (d a, x a, y a)) enc encBits :=
-  F.computableInPolyTime_addT.comp (hd.prod (hx.prod hy))
+    ComputableInPolyTime (fun a => F.addT (d a, x a, y a)) enc encBits := by
+  have := F.computableInPolyTime_addT
+  polytime
 
 variable {F} in
 /-- Word-level target scalar multiplication of computed elements is computable in polynomial time.
@@ -140,16 +142,18 @@ variable {F} in
     {d : α → F.G.Desc} {k : α → ℕ} {x : α → List Bool}
     (hd : ComputableInPolyTime d enc F.G.encDesc) (hk : ComputableInPolyTime k enc encNat)
     (hx : ComputableInPolyTime x enc encBits) :
-    ComputableInPolyTime (fun a => F.smulT (d a, k a, x a)) enc encBits :=
-  F.computableInPolyTime_smulT.comp (hd.prod (hk.prod hx))
+    ComputableInPolyTime (fun a => F.smulT (d a, k a, x a)) enc encBits := by
+  have := F.computableInPolyTime_smulT
+  polytime
 
 variable {F} in
 /-- Word-level pairing of computed source words is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_pairEncoded_comp {α : Type} {enc : α ↪ List Bool}
     {d : α → F.G.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.G.encDesc)
     (hx : ComputableInPolyTime x enc encBits) (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.pairEncoded (d a, x a, y a)) enc encBits :=
-  F.computableInPolyTime_pairEncoded.comp (hd.prod (hx.prod hy))
+    ComputableInPolyTime (fun a => F.pairEncoded (d a, x a, y a)) enc encBits := by
+  have := F.computableInPolyTime_pairEncoded
+  polytime
 
 end GroupFamily
 
@@ -215,23 +219,30 @@ private theorem computableInPolyTime_toTriple (F : GroupFamily) :
 
 /-- Projecting `pub` from `KeyDesc F` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_keyDesc_pub (F : GroupFamily) :
-    ComputableInPolyTime (fun kd : KeyDesc F => kd.pub) (encKeyDesc F) F.G.encDesc :=
-  (ComputableInPolyTime.fst F.G.encDesc (encProd encNat encNat)).comp
-    (computableInPolyTime_toTriple F)
+    ComputableInPolyTime (fun kd : KeyDesc F => kd.pub) (encKeyDesc F) F.G.encDesc := by
+  have : ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple)
+      (encKeyDesc F) (encProd F.G.encDesc (encProd encNat encNat)) :=
+    computableInPolyTime_toTriple F
+  change ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple.1) (encKeyDesc F) F.G.encDesc
+  polytime
 
 /-- Projecting `q₁` from `KeyDesc F` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_keyDesc_q₁ (F : GroupFamily) :
-    ComputableInPolyTime (fun kd : KeyDesc F => kd.q₁) (encKeyDesc F) encNat :=
-  (ComputableInPolyTime.fst encNat encNat).comp
-    ((ComputableInPolyTime.snd F.G.encDesc (encProd encNat encNat)).comp
-      (computableInPolyTime_toTriple F))
+    ComputableInPolyTime (fun kd : KeyDesc F => kd.q₁) (encKeyDesc F) encNat := by
+  have : ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple)
+      (encKeyDesc F) (encProd F.G.encDesc (encProd encNat encNat)) :=
+    computableInPolyTime_toTriple F
+  change ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple.2.1) (encKeyDesc F) encNat
+  polytime
 
 /-- Projecting `q₂` from `KeyDesc F` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_keyDesc_q₂ (F : GroupFamily) :
-    ComputableInPolyTime (fun kd : KeyDesc F => kd.q₂) (encKeyDesc F) encNat :=
-  (ComputableInPolyTime.snd encNat encNat).comp
-    ((ComputableInPolyTime.snd F.G.encDesc (encProd encNat encNat)).comp
-      (computableInPolyTime_toTriple F))
+    ComputableInPolyTime (fun kd : KeyDesc F => kd.q₂) (encKeyDesc F) encNat := by
+  have : ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple)
+      (encKeyDesc F) (encProd F.G.encDesc (encProd encNat encNat)) :=
+    computableInPolyTime_toTriple F
+  change ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple.2.2) (encKeyDesc F) encNat
+  polytime
 
 /-- Reconstructing `(pub, q₁, q₂)` from a word `w` encoding a `KeyDesc F` (falling back to the
 default triple on malformed words). -/

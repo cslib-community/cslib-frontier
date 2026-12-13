@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Cyclic group families of arbitrary order
@@ -175,8 +175,9 @@ variable {F} in
     {d : α → F.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.encDesc)
     (hx : ComputableInPolyTime x enc encBits)
     (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.add (d a, x a, y a)) enc encBits :=
-  F.computableInPolyTime_add.comp (hd.prod (hx.prod hy))
+    ComputableInPolyTime (fun a => F.add (d a, x a, y a)) enc encBits := by
+  have := F.computableInPolyTime_add
+  polytime
 
 variable {F} in
 /-- Word-level scalar multiplication of a computed group-element word by a computed natural
@@ -185,8 +186,9 @@ number is computable in polynomial time. -/
     {d : α → F.Desc} {k : α → ℕ} {x : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat)
     (hx : ComputableInPolyTime x enc encBits) :
-    ComputableInPolyTime (fun a => F.smul (d a, k a, x a)) enc encBits :=
-  F.computableInPolyTime_smul.comp (hd.prod (hk.prod hx))
+    ComputableInPolyTime (fun a => F.smul (d a, k a, x a)) enc encBits := by
+  have := F.computableInPolyTime_smul
+  polytime
 
 variable {F} in
 /-- The encoded multiple of a computed element by a computed natural number. -/

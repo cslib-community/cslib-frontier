@@ -12,13 +12,12 @@ public import CslibFrontier.Crypto.Computational.BGN.SubgroupDecision
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Boneh–Goh–Nissim encryption on binary words and IND-CPA privacy step
@@ -197,88 +196,31 @@ fresh `r • hT` in the target group. -/
 
 /-! ### Efficiency certificates -/
 
+attribute [local fun_prop] isPPTOn_sampleModNat
+
 /-- `keyGen F gen` is uniformly strict PPT whenever `gen` is uniformly strict PPT. -/
 theorem isPPTOn_keyGen {F : GroupFamily} {gen : ℕ → ProbComp (KeyDesc F)}
     (hgen : IsPPTOn encUnary (encKeyDesc F) gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen F gen) := by
-  unfold keyGen
-  let B := encProd encUnary (encKeyDesc F)
-  have hkd := ComputableInPolyTime.snd encUnary (encKeyDesc F)
-  have hpub : ComputableInPolyTime (fun x : ℕ × KeyDesc F => x.2.pub) B F.G.encDesc :=
-    (computableInPolyTime_keyDesc_pub F).comp hkd
-  have hq₂ : ComputableInPolyTime (fun x : ℕ × KeyDesc F => x.2.q₂) B encNat :=
-    (computableInPolyTime_keyDesc_q₂ F).comp hkd
-  have hord := F.G.computableInPolyTime_order_comp hpub
-  have hwidth : ComputableInPolyTime
-      (fun x : ℕ × KeyDesc F => x.1 + (encNat (F.G.order x.2.pub)).length) B encUnary :=
-    (ComputableInPolyTime.fst encUnary (encKeyDesc F)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hord)
-  refine hgen.bind_with ((isPPTOn_sampleModNat hwidth hord).bind_with ?_)
-  have hf := ComputableInPolyTime.fst (encProd encUnary (encKeyDesc F)) encNat
-  have ha := ComputableInPolyTime.snd (encProd encUnary (encKeyDesc F)) encNat
-  have hpub' := hpub.comp hf
-  have hq₂' := hq₂.comp hf
-  have hgenW := F.G.computableInPolyTime_encode_generator hpub'
-  have hh := F.G.computableInPolyTime_smul_comp hpub' (ComputableInPolyTime.binary_mul' ha hq₂')
-    hgenW
-  have hpk := (hpub'.prod hh).encoding_comp
-  have hsk := (hkd.comp hf).encoding_comp
-  exact (hpk.prod hsk).isPPTOn
-
-private theorem isPPTOn_bind_pkMod (F : GroupFamily) {α : Type} {encα : α ↪ List Bool}
-    {post : (ℕ × List Bool × α) → ℕ → List Bool}
-    (hpost : ComputableInPolyTime (fun p => post p.1 p.2)
-      (encProd (encProd encUnary (encProd encBits encα)) encNat) encBits) :
-    IsPPTOn (encProd encUnary (encProd encBits encα)) encBits (fun x => do
-      let d := pkDesc F x.2.1
-      let r ← ProbComp.sampleModNat (x.1 + (encNat (F.G.order d)).length) (F.G.order d)
-      return post x r) := by
-  have hn := ComputableInPolyTime.fst encUnary (encProd encBits encα)
-  have hpk := (ComputableInPolyTime.snd encUnary (encProd encBits encα)).fst'
-  have hord := F.G.computableInPolyTime_order_comp (computableInPolyTime_pkDesc F hpk)
-  have hwidth := hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord)
-  exact (isPPTOn_sampleModNat hwidth hord).bind_with hpost.isPPTOn
+  have _ := hgen
+  realize_ppt [keyGen, encPK]
 
 /-- `encrypt F` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt (F : GroupFamily) :
     IsPPTOn (encKeyedInput encNat) encBits (fun ⟨n, pk, m⟩ => encrypt F n pk m) := by
-  refine isPPTOn_bind_pkMod F (encα := encNat) (post := fun x r =>
-    let d := pkDesc F x.2.1
-    F.G.add (d, F.G.smul (d, x.2.2, F.G.encode d (F.G.generator d)),
-      F.G.smul (d, r, pkH x.2.1))) ?_
-  have hf := ComputableInPolyTime.fst (encKeyedInput encNat) encNat
-  have hr := ComputableInPolyTime.snd (encKeyedInput encNat) encNat
-  have hpk := hf.snd'.fst'
-  have hd' := computableInPolyTime_pkDesc F hpk
-  exact F.G.computableInPolyTime_add_comp hd'
-    (F.G.computableInPolyTime_smul_comp hd' hf.snd'.snd'
-      (F.G.computableInPolyTime_encode_generator hd'))
-    (F.G.computableInPolyTime_smul_comp hd' hr (computableInPolyTime_pkH hpk))
+  realize_ppt [encrypt]
 
 /-- `addCiphertexts F` is computable in polynomial time. -/
 theorem computableInPolyTime_addCiphertexts (F : GroupFamily) :
     ComputableInPolyTime (fun ⟨pk, ct₁, ct₂⟩ => addCiphertexts F pk ct₁ ct₂)
       encAddCiphertextsInput encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encAddCiphertextsInput)
-  exact F.G.computableInPolyTime_add_comp (computableInPolyTime_pkDesc F hp.fst')
-    hp.snd'.fst' hp.snd'.snd'
+  realize_ppt [addCiphertexts]
 
 /-- `mulCiphertexts F` is uniformly strict PPT. -/
 theorem isPPTOn_mulCiphertexts (F : GroupFamily) :
     IsPPTOn encMulCiphertextsInput encBits
       (fun ⟨n, pk, ct₁, ct₂⟩ => mulCiphertexts F n pk ct₁ ct₂) := by
-  refine isPPTOn_bind_pkMod F (encα := encProd encBits encBits) (post := fun x r =>
-    let d := pkDesc F x.2.1
-    F.addT (d, F.pairEncoded (d, x.2.2.1, x.2.2.2),
-      F.smulT (d, r, F.pairEncoded (d, F.G.encode d (F.G.generator d), pkH x.2.1)))) ?_
-  have hf := ComputableInPolyTime.fst encMulCiphertextsInput encNat
-  have hr := ComputableInPolyTime.snd encMulCiphertextsInput encNat
-  have hpk := hf.snd'.fst'
-  have hd' := computableInPolyTime_pkDesc F hpk
-  have hhT := F.computableInPolyTime_pairEncoded_comp hd'
-    (F.G.computableInPolyTime_encode_generator hd') (computableInPolyTime_pkH hpk)
-  have hpair := F.computableInPolyTime_pairEncoded_comp hd' hf.snd'.snd'.fst' hf.snd'.snd'.snd'
-  exact F.computableInPolyTime_addT_comp hd' hpair (F.computableInPolyTime_smulT_comp hd' hr hhT)
+  realize_ppt [mulCiphertexts]
 
 /-! ### Correctness and homomorphisms -/
 
@@ -419,35 +361,13 @@ adversary `adversary` and challenge bit `bit`. -/
 theorem isPPT_sdDistinguisher {F : GroupFamily}
     {adversary : Encryption.AdversaryOf ℕ} (hA : adversary.IsPPT encNat) (bit : Bool) :
     (sdDistinguisher F adversary bit).IsPPT := by
+  have _ := hA.choose.on
+  have _ := hA.guess
+  have _ := isPPTOn_encrypt F
   unfold SubgroupDecisionDistinguisher.IsPPT sdDistinguisher
-  have hid : ComputableInPolyTime id (encSubgroupDecisionInput F) (encSubgroupDecisionInput F) :=
-    ComputableInPolyTime.id'
-  have hn := encSubgroupDecisionInput_secParam_polyTime F hid
-  have hd := encSubgroupDecisionInput_groupParameters_polyTime F hid
-  have hx := encSubgroupDecisionInput_challenge_polyTime F hid
-  have hpk : ComputableInPolyTime
-      (fun a : SubgroupDecisionInput F => encPK F (a.groupParameters, F.G.encode _ a.challenge))
-      (encSubgroupDecisionInput F) encBits :=
-    (hd.prod hx).encoding_comp
-  have hchoose := IsPPTOn.preprocess hA.choose.on (hn.prod hpk)
-  refine hchoose.bind_with ?_
-  let B := encProd (encSubgroupDecisionInput F) (Encryption.encChoiceOut encNat)
-  have hf := ComputableInPolyTime.fst (encSubgroupDecisionInput F) (Encryption.encChoiceOut encNat)
-  have hc := ComputableInPolyTime.snd (encSubgroupDecisionInput F) (Encryption.encChoiceOut encNat)
-  have hn' := hn.comp hf
-  have hpk' := hpk.comp hf
-  have hm₀ := hc.fst'.fst'
-  have hm₁ := hc.fst'.snd'
-  have hm : ComputableInPolyTime
-      (fun p : SubgroupDecisionInput F × Encryption.ChoiceOut ℕ =>
-        if bit then p.2.1.2 else p.2.1.1) B encNat := by
-    cases bit
-    · exact hm₀
-    · exact hm₁
-  have henc := (isPPTOn_encrypt F).preprocess (hn'.prod (hpk'.prod hm))
-  exact henc.bind_with (hA.guess.preprocess ((hn'.comp (ComputableInPolyTime.fst B encBits)).prod
-    ((hc.snd'.comp (ComputableInPolyTime.fst B encBits)).prod
-      (ComputableInPolyTime.snd B encBits))))
+  cases bit <;>
+    realize_ppt [encPK, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
+      Encryption.ChoiceOut.state]
 
 private theorem advantage_game_sdSubgroupExperiment_le (F : GroupFamily)
     (kd : KeyDesc F) (adversary : Encryption.AdversaryOf ℕ) (bit : Bool) (n : ℕ) :
@@ -544,11 +464,8 @@ private theorem advantage_unitFullGame_idealFullGame_le (F : GroupFamily)
     Game.advantage
       (unitFullGame F gen adversary bit n)
       (idealFullGame F gen adversary n) ≤ 1 / 2 ^ n := by
-  simp only [unitFullGame, idealFullGame]
-  refine Game.advantage_bind_le_of_support _ _ _ fun kd _ => ?_
-  refine Game.advantage_bind_le_nnreal _ _ _ fun u => ?_
-  simp only [sdDistinguisher, ProbComp.eval_bind]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+  simp only [unitFullGame, idealFullGame, sdDistinguisher]
+  peel_binds kd u choice
   simp only [encrypt, pkDesc_encPK, pkH_encPK, encode_generator_pkDesc_encPK, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   let m : ZMod (F.G.order kd.pub) :=
@@ -588,18 +505,15 @@ private theorem advantage_sdFullGame_false_true_le (F : GroupFamily)
       (sdFullGame F (fun k => ProbComp.eval (gen k)) (sdDistinguisher F adversary false) n)
       (sdFullGame F (fun k => ProbComp.eval (gen k)) (sdDistinguisher F adversary true) n) ≤
       10 / 2 ^ n := by
-  have hbit (b : Bool) : Game.advantage
-      (sdFullGame F (fun k => ProbComp.eval (gen k)) (sdDistinguisher F adversary b) n)
-      (idealFullGame F gen adversary n) ≤ 5 / 2 ^ n := by
-    refine (Game.advantage_triangle _ (unitFullGame F gen adversary b n) _).trans ?_
-    have h1 := advantage_sdFullGame_unitFullGame_le F gen adversary b n hsize
-    have h2 := advantage_unitFullGame_idealFullGame_le F gen adversary b n
-    calc _ ≤ (4 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n := add_le_add h1 h2
-      _ = 5 / 2 ^ n := by ring
-  refine (Game.advantage_triangle _ (idealFullGame F gen adversary n) _).trans ?_
-  calc _ ≤ (5 : ℝ≥0) / 2 ^ n + 5 / 2 ^ n :=
-        add_le_add (hbit false) ((Game.advantage_comm _ _).trans_le (hbit true))
-    _ = 10 / 2 ^ n := by ring
+  have h1 := advantage_sdFullGame_unitFullGame_le F gen adversary false n hsize
+  have h2 := advantage_unitFullGame_idealFullGame_le F gen adversary false n
+  have h3 := advantage_unitFullGame_idealFullGame_le F gen adversary true n
+  have h4 := advantage_sdFullGame_unitFullGame_le F gen adversary true n hsize
+  game_trans
+    [unitFullGame F gen adversary false n,
+     idealFullGame F gen adversary n,
+     unitFullGame F gen adversary true n]
+    using [h1, h2, h3, h4]
 
 /-- **Quantitative IND-CPA bound for BGN encryption**: when every descriptor in `(gen n).support`
 has primes of at least `n` bits, the IND-CPA advantage of `adversary` in `Encryption.game` is at
