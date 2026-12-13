@@ -31,11 +31,15 @@ Proves the `Ω(n^{1/3})` quantum query lower bound (`n ≤ 76800 * T ^ 3`) for d
 witness (`0` vs. `3 / 4`, `Cslib.Quantum.collision_tv_dist_oneToOne`,
 `Cslib.Quantum.collision_tv_dist_twoToOne`) [SahaiVadhan2003].
 
-1. **Indicator polynomiality** (`CollisionLowerBound.IndPoly`): `measureProb` expands as a
-   degree-`2 T` indicator-product map (`BealsBuhrmanCleveMoscaDeWolf2001`).
-2. **Orbit symmetrization & bivariate polynomiality** (`CollisionLowerBound.OrbitAvg`,
-   `CollisionLowerBound.BivariatePoly`): `(π, σ)`-averaging on two-block functions yields bivariate
-   polynomials `Q^{(r₂)}` (`r₂ ∈ {1, 2}`) of total degree at most `d`.
+1. **Indicator polynomiality**
+   (`CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.IndPoly`):
+   `measureProb` expands as a degree-`2 T` indicator-product map
+   [BealsBuhrmanCleveMoscaDeWolf2001].
+2. **Orbit symmetrization & bivariate polynomiality**
+   (`CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.OrbitAvg`,
+   `CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.BivariatePoly`):
+   `(π, σ)`-averaging on two-block functions yields bivariate polynomials `Q^{(r₂)}`
+   (`r₂ ∈ {1, 2}`) of total degree at most `d`.
 3. **Univariate slices & Markov bound**: bridging `Q^{(1)}(2 ⌊n / 4⌋, 2)` and
    `Q^{(2)}(n - 2 ⌊n / 4⌋, 1)` with Ehlich–Zeller
    (`Polynomial.abs_eval_le_two_mul_of_forall_nat_interior`) and Nisan–Szegedy
