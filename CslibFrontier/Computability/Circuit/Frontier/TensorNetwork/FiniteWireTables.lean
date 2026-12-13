@@ -24,7 +24,6 @@ public section
 
 namespace Cslib.PartyTensor
 
-open Finset
 open Circuits.Arithmetic.Separation.Prices (binaryWireProduct)
 
 private theorem exists_scalar_field {p : ℕ} [Fact p.Prime] {ι : Type*} [Finite ι]
@@ -101,16 +100,16 @@ variable {I E S J : Type} [Fintype I] [DecidableEq I] [Fintype E] [DecidableEq E
 family of wire covers. The extension degree may depend on that family. -/
 theorem exists_finite_wire_tables {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
     (src dst : E → I) (a z : S → I) (b : J → E → ℕ)
-    (m : J → ℕ) (w : (j : J) → Fin (m j) → S → ℕ)
+    {κ : J → Type} [∀ j, Fintype (κ j)] (w : (j : J) → κ j → S → ℕ)
     (h : ∀ j, (binaryWireProduct 𝕜 src dst (b j)).CoveredBy
       (fun k => binaryWireProduct _ a z (w j k))) :
-    ∃ d : ℕ, 0 < d ∧ ∃ L : (j : J) → (k : Fin (m j)) → (v : I) → WireEnds src dst (b j) v →
+    ∃ d : ℕ, 0 < d ∧ ∃ L : (j : J) → (k : κ j) → (v : I) → WireEnds src dst (b j) v →
         ((e : {e // a e = v ∨ z e = v}) → BitString (w j k e.val)) → 𝒯.carrier d,
       ∀ j x, wireKernel src dst (b j) x =
         ∑ k, ∑ y : (e : S) → BitString (w j k e), ∏ v, L j k v (x v) (fun e => y e.val) := by
   classical
   choose tables ht using fun j => exists_entries_of_width_cover src dst a z (b j) (w j) (h j)
-  let Entries := Σ j, Σ k : Fin (m j), Σ v : I, WireEnds src dst (b j) v ×
+  let Entries := Σ j, Σ k : κ j, Σ v : I, WireEnds src dst (b j) v ×
     ((e : {e // a e = v ∨ z e = v}) → BitString (w j k e.val))
   let raw := fun (⟨j, k, v, x, y⟩ : Entries) => tables j k v x y
   obtain ⟨d, hd, _, φ, coeff, hφ⟩ := 𝒯.extend 1 raw
