@@ -614,7 +614,7 @@ open Matrix
 open scoped Kronecker ComplexOrder
 
 /-- Supported continuations of equal laws agree when they agree pointwise. -/
-theorem bindOnSupport_congr {α β : Type*} {p q : PMF α} (h : p = q)
+private theorem bindOnSupport_congr {α β : Type*} {p q : PMF α} (h : p = q)
     {f : ∀ a ∈ p.support, PMF β} {g : ∀ a ∈ q.support, PMF β}
     (hfg : ∀ a (ha : a ∈ p.support) (hb : a ∈ q.support), f a ha = g a hb) :
     p.bindOnSupport f = q.bindOnSupport g := by
@@ -657,7 +657,7 @@ variable {σ : Type}
 
 /-- A map of device states acting on densities by `Φ` commutes with a unitary, if `Φ` intertwines
 the two conjugations. -/
-private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
+theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
     [Fintype R'] [DecidableEq R']
     (V : unitaryGroup (Fin m → Bool) ℂ) (V' : unitaryGroup (Fin m' → Bool) ℂ)
     (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
@@ -673,7 +673,7 @@ private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [De
 
 /-- A map of device states acting on densities by a trace-preserving, real-homogeneous `Φ` that
 carries each readout branch of `read` to the branch of `read'` commutes with the readout. -/
-private theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
+theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
     [Fintype R'] [DecidableEq R'] [DecidableEq O]
     (read : (Fin m → Bool) → O) (read' : (Fin m' → Bool) → O)
     (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →

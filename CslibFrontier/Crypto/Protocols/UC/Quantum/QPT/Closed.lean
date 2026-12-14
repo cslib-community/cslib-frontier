@@ -30,8 +30,7 @@ parallel of `hfit`).
 ## Modelling decisions
 
 * **The device.** `deviceOracle m Ref` is `deviceWordHandler` with no oracle query (`a = b = 0`)
-  and no classical service, on `m` wires and a reference `Ref`. `qWordOracle` pairs it with a word
-  port handler.
+  and no classical service, on `m` wires and a reference `Ref`.
 * **Padding.** The positions of a device of `m` wires that `pos` does not use are the idle wires
   `PadWire pos m`. `padState` appends them to the register in `|0⟩` (`zeroExtend`) and moves every
   wire to its device position (`relabelState` along `padEquiv`). It takes the proof `hm` that every
@@ -41,7 +40,7 @@ parallel of `hfit`).
 
 ## Main definitions
 
-* `deviceOracle`, `qWordOracle`: the native device word handler, alone and with a port.
+* `deviceOracle`: the closed device word handler.
 * `posFin`, `PadWire`, `padWires`, `padEquiv`, `padState`: the register placed among idle wires.
 
 ## Main results
@@ -72,15 +71,6 @@ handler with no oracle query and no classical service. -/
 noncomputable def deviceOracle (m : ℕ) (Ref : Type) [Fintype Ref] [DecidableEq Ref] :
     (DeviceOperation ⊕ Empty) × List Bool → StateT (DeviceState m Ref Unit) PMF (List Bool) :=
   deviceWordHandler (a := 0) (b := 0) (r := 0) (fun _ i => i.elim0) (fun x => x.1.elim)
-
-/-- The native device paired with a word port handler on the channels `Ch`: device requests act on
-the device state, port requests on the port state. -/
-@[expose]
-noncomputable def qWordOracle (m : ℕ) (Ref : Type) [Fintype Ref] [DecidableEq Ref] {Ch σ : Type}
-    (port : Ch × List Bool → StateT σ PMF (List Bool)) :
-    (DeviceOperation ⊕ Ch) × List Bool → StateT (DeviceState m Ref Unit × σ) PMF (List Bool)
-  | (.inl d, w) => fun s => (deviceOracle m Ref (.inl d, w) s.1).map fun r => (r.1, (r.2, s.2))
-  | (.inr c, w) => fun s => (port (c, w) s.2).map fun r => (r.1, (s.1, r.2))
 
 /-! ### Sequential readouts -/
 
@@ -121,7 +111,7 @@ private theorem measure_eq_map {A : Type} [DecidableEq A] (s : DeviceState m κ 
   have hR' : (s.measure read).bind (fun p => PMF.pure (p.1, p.2)) = s.measure read :=
     PMF.bind_pure _
   refine hR'.symm.trans (hR.trans ?_)
-  refine (bindOnSupport_congr rfl fun y hy _ => ?_).trans
+  refine (congrArg (readLaw s read).bindOnSupport (funext fun y => funext fun hy => ?_)).trans
     (PMF.bindOnSupport_eq_bind (readLaw s read) fun y => PMF.pure (y, condState s read y))
   have hpos := trace_classicalDensityBranch_pos_of_mem_support _ _ s.isDensityMatrix y hy
   exact congrArg (fun t => PMF.pure (y, t))
@@ -314,7 +304,7 @@ variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- The `0/1` matrix of an injective map intertwines two matrices that agree on its image and
 vanish off it. -/
-theorem mul_embedMatrix_of_image {X Y : Type} [Fintype X] [Fintype Y] [DecidableEq Y]
+private theorem mul_embedMatrix_of_image {X Y : Type} [Fintype X] [Fintype Y] [DecidableEq Y]
     {f : X → Y} (hf : Function.Injective f) (A : Matrix X X ℂ)
     (A' : Matrix Y Y ℂ) (h₁ : ∀ a b, A' (f a) (f b) = A a b)
     (h₂ : ∀ i, (∀ a, i ≠ f a) → ∀ b, A' i (f b) = 0) :
@@ -401,13 +391,10 @@ theorem zeroExtend_evolve_place {a k : ℕ} (b : ℕ) (w : Fin k ↪ Fin a) (U :
       have hy' : ∀ x, y ≠ zeroIndex b x := fun x e => hy (x, r) (by rw [e]; rfl)
       simp only [padIndex, Prod.map_apply, id, kroneckerMap_apply,
         place_castAdd_of_not_zeroIndex w U y hy' x', zero_mul]
-  apply DeviceState.ext
-  · change densityConj (embedMatrix (padIndex a b Ref)) (t.evolve (place w U)).density =
-      ((zeroExtend t b).evolve (place (w.trans (Fin.castAddEmb b)) U)).density
-    rw [DeviceState.evolve_density, DeviceState.evolve_density]
-    change _ = densityConj _ (densityConj (embedMatrix (padIndex a b Ref)) t.density)
-    rw [← densityConj_mul, ← densityConj_mul, hcomm]
-  · rfl
+  exact evolve_map_of_density (place w U) (place (w.trans (Fin.castAddEmb b)) U)
+    (fun M => densityConj (embedMatrix (padIndex a b Ref)) M)
+    (fun M => by rw [← densityConj_mul, ← densityConj_mul, hcomm])
+    (fun s => zeroExtend s b) (fun _ => rfl) (fun _ => rfl) t
 
 /-- **A readout of the register keeps idle wires idle**, and reads the same law. -/
 theorem measure_zeroExtend {a k : ℕ} (b : ℕ) (w : Fin k ↪ Fin a)
@@ -430,41 +417,19 @@ theorem measure_zeroExtend {a k : ℕ} (b : ℕ) (w : Fin k ↪ Fin a)
         Prod.mk.injEq, (zeroIndex_injective b).eq_iff]
     · rintro i hi ⟨x', r'⟩
       exact diagonal_apply_ne _ fun e => hi (x', r') e
-  have hbranch : ∀ (y : Fin k → Bool) M,
-      densityConj (embedMatrix (padIndex a b Ref))
-          (classicalDensityBranch ((fun x => x ∘ w) ∘ Prod.fst) y M) =
-        classicalDensityBranch ((fun y => y ∘ (w.trans (Fin.castAddEmb b))) ∘ Prod.fst) y
-          (densityConj (embedMatrix (padIndex a b Ref)) M) := by
-    intro y M
-    rw [classicalDensityBranch_eq_densityConj, classicalDensityBranch_eq_densityConj,
-      ← densityConj_mul, ← densityConj_mul, hcomm y]
-  have hl := DeviceState.measure_bind (fun x => x ∘ w) t
-    (fun y t' => PMF.pure (y, zeroExtend t' b))
-  have hr := DeviceState.measure_bind (fun y => y ∘ (w.trans (Fin.castAddEmb b)))
-    (zeroExtend t b) (fun y t' => PMF.pure (y, t'))
-  have hr' : ((zeroExtend t b).measure (fun y => y ∘ (w.trans (Fin.castAddEmb b)))).bind
-      (fun p => PMF.pure (p.1, p.2)) =
-      (zeroExtend t b).measure (fun y => y ∘ (w.trans (Fin.castAddEmb b))) := PMF.bind_pure _
-  have hd : (zeroExtend t b).density = densityConj (embedMatrix (padIndex a b Ref)) t.density :=
-    rfl
-  refine (hl.trans ?_).trans (hr.symm.trans hr')
-  refine bindOnSupport_congr ?_ ?_
-  · ext y
-    rw [map_measureDensity_basis_apply, map_measureDensity_basis_apply, hd, ← hbranch,
-      trace_densityConj_padIndex]
-  · intro y _ _
-    refine congrArg (fun t' => PMF.pure (y, t')) (DeviceState.ext ?_ rfl)
-    change densityConj (embedMatrix (padIndex a b Ref)) (normalizeDensity
-        (classicalDensityBranch ((fun x => x ∘ w) ∘ Prod.fst) y t.density)) =
-      normalizeDensity (classicalDensityBranch
-        ((fun y => y ∘ (w.trans (Fin.castAddEmb b))) ∘ Prod.fst) y (zeroExtend t b).density)
-    rw [hd, ← hbranch, normalizeDensity_apply, normalizeDensity_apply,
-      LinearMap.map_smul_of_tower, trace_densityConj_padIndex]
+  refine measure_map_of_density (fun x => x ∘ w) (fun y => y ∘ (w.trans (Fin.castAddEmb b)))
+    (fun M => densityConj (embedMatrix (padIndex a b Ref)) M)
+    (fun _ _ => by rw [LinearMap.map_smul_of_tower])
+    (trace_densityConj_padIndex (b := b)) ?_
+    (fun s => zeroExtend s b) (fun _ => rfl) (fun _ => rfl) t
+  intro y M
+  rw [classicalDensityBranch_eq_densityConj, classicalDensityBranch_eq_densityConj,
+    ← densityConj_mul, ← densityConj_mul, hcomm y]
 
 variable {V P : Type} [Wires V] [Wires P]
 
 /-- The wires of `V`, inside `V ⊕ P`, are at the first positions. -/
-theorem trans_inl_wiresEquiv {k : ℕ} (w : Fin k ↪ V) :
+private theorem trans_inl_wiresEquiv {k : ℕ} (w : Fin k ↪ V) :
     (w.trans (Function.Embedding.inl (β := P))).trans (Wires.equiv (W := V ⊕ P)).toEmbedding =
       (w.trans (Wires.equiv (W := V)).toEmbedding).trans (Fin.castAddEmb (Wires.card P)) := by
   ext i
@@ -570,8 +535,8 @@ noncomputable def padState (pos : WirePos V) (m : ℕ) (hm : ∀ v, pos v < m)
 /-- **Appending idle wires and moving every wire, along a run**: running a program on `V`, then
 appending idle wires `P` in `|0⟩` and moving the wires along `F`, is running the renamed program
 from the appended and moved state. -/
-theorem runWith_closedHandler_relabelState_zeroExtend {α P : Type} [hP : Wires P] {m : ℕ}
-    (F : V ⊕ P ≃ Fin m)
+private theorem runWith_closedHandler_relabelState_zeroExtend {α P : Type} [hP : Wires P]
+    {m : ℕ} (F : V ⊕ P ≃ Fin m)
     (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (ρ : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V) p ρ).map
