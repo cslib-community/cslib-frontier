@@ -26,12 +26,15 @@ open SlotGraph
 
 variable {n : ℕ}
 
-private theorem relayId_injective (F : Formula n) (j : Fin (columns F)) :
-    Function.Injective (relayId F j) := by
-  intro a b eq
-  have h := congrArg (fun k : Fin (relayNames F).length => (relayNames F)[k.val]) eq
+private theorem relayId_eq {F : Formula n} {j k : Fin (columns F)} {a b : Occurrence F}
+    (eq : relayId F j a = relayId F k b) : j = k ∧ a = b := by
+  have h := congrArg (fun i : Fin (relayNames F).length => (relayNames F)[i.val]) eq
   rw [relay_lookup, relay_lookup] at h
-  exact congrArg Prod.snd h
+  exact Prod.mk.inj h
+
+private theorem relayId_injective (F : Formula n) (j : Fin (columns F)) :
+    Function.Injective (relayId F j) :=
+  fun _ _ eq => (relayId_eq eq).2
 
 private theorem prior_injective (F : Formula n) (j : Fin (columns F)) :
     Function.Injective (prior F j) := by
@@ -121,57 +124,71 @@ private theorem slabPorts_nodup (F : Formula n) (j : Fin (columns F)) :
     · exact distinct (relayId_injective F j (Base.Branch.relay.inj
         (congrArg Prod.fst (left.symm.trans right))))
 
+private theorem routedProgram_column_port_count_le_one (F : Formula n) (tag : Tag (Name F))
+    (owner : ℕ)
+    (columnUse : ∀ j : Fin (columns F), j.val ≠ owner →
+      tag ∉ (slabOps (j.val % 2 == 0) (spanLink F j)
+        ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)).flatMap Patch.ports)
+    (fanUse : tag ∉ ((grouped F).reverse.map (fun o => Patch.single (fanLink F o))).flatMap
+      Patch.ports)
+    (variableUse : tag ∉ ((List.finRange n).map (fun x => Patch.single
+      (Base.variableLink x))).flatMap Patch.ports)
+    (spareUse : tag ∉ (Patch.single Base.spareLink).ports) :
+    ((routedProgram F).flatMap Patch.ports).count tag ≤ 1 := by
+  let ports (j : Fin (columns F)) := (slabOps (j.val % 2 == 0) (spanLink F j)
+    ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)).flatMap Patch.ports
+  have count (js : List (Fin (columns F))) (nd : js.Nodup) :
+      (js.flatMap ports).count tag ≤ 1 := by
+    induction js with
+    | nil => simp
+    | cons j rest ih =>
+      obtain ⟨fresh, tailNodup⟩ := List.nodup_cons.mp nd
+      rw [List.flatMap_cons, List.count_append]
+      by_cases owns : j.val = owner
+      · have avoid : tag ∉ rest.flatMap ports := by
+          intro mem
+          obtain ⟨k, hk, uses⟩ := List.mem_flatMap.mp mem
+          refine columnUse k (fun same => fresh ?_) uses
+          rwa [show j = k from Fin.ext (owns.trans same.symm)]
+        rw [List.count_eq_zero.mpr avoid, Nat.add_zero]
+        exact List.nodup_iff_count_le_one.mp (slabPorts_nodup F j) tag
+      · rw [List.count_eq_zero.mpr (columnUse j owns), Nat.zero_add]
+        exact ih tailNodup
+  simp only [routedProgram, List.flatMap_append, List.count_append, List.flatMap_cons,
+    List.flatMap_nil, List.append_nil, List.count_eq_zero.mpr fanUse,
+    List.count_eq_zero.mpr variableUse, List.count_eq_zero.mpr spareUse, Nat.add_zero,
+    List.flatMap_assoc]
+  exact count _ (List.nodup_finRange _)
+
 /-- Across the complete compiler program, a literal's bypass slot is used by
 at most one patch port. Only the first relay slab can use a literal slot. -/
 theorem routedProgram_literal_port_count_le_one (F : Formula n) (c : Fin F.length) (i : Fin 3) :
     ((routedProgram F).flatMap Patch.ports).count (.literal c i, false) ≤ 1 := by
-  let tag : Tag (Name F) := (.literal c i, false)
-  let slab (j : Fin (columns F)) := slabOps (j.val % 2 == 0) (spanLink F j)
-    ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)
-  let js := List.finRange (columns F)
-  let first : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
-  have avoid (j : Fin (columns F)) (later : j.val ≠ 0) :
-      tag ∉ (slab j).flatMap Patch.ports := by
+  apply routedProgram_column_port_count_le_one F _ 0
+  · intro j later
     rw [(slabOps_ports_perm _ _ _ _).mem_iff]
-    simp [tag, spanLink, prior, later]
-  have atFirst : js.head? = some first := by
-    have h : 0 < js.length := by
-      change 0 < (List.finRange (columns F)).length
-      rw [List.length_finRange]
-      exact first.isLt
-    rw [List.head?_eq_getElem?, List.getElem?_eq_getElem h]
-    change some ((List.finRange (columns F))[0]'h) = some first
-    rw [List.getElem_finRange]
-    exact congrArg some (Fin.ext rfl)
-  have columnsSplit : js = first :: js.tail := List.eq_cons_of_mem_head? (by rw [atFirst]; simp)
-  have noFirst : first ∉ js.tail := by
-    have nd : js.Nodup := List.nodup_finRange _
-    rw [columnsSplit] at nd
-    exact (List.nodup_cons.mp nd).1
-  have rest : (js.tail.flatMap fun j => (slab j).flatMap Patch.ports).count tag = 0 := by
-    apply List.count_eq_zero.mpr
-    intro h
-    obtain ⟨j, hj, htag⟩ := List.mem_flatMap.mp h
-    refine avoid j (fun eq => noFirst ?_) htag
-    rwa [show first = j from Fin.ext eq.symm]
-  have fan : (((grouped F).reverse.map (fun o => Patch.single (fanLink F o))).flatMap
-      Patch.ports).count tag = 0 := by
-    apply List.count_eq_zero.mpr
-    simp [tag, fanLink, Patch.ports]
-  have endTiles : (((List.finRange n).map (fun x => Patch.single (Base.variableLink x))).flatMap
-      Patch.ports).count tag = 0 := by
-    apply List.count_eq_zero.mpr
-    simp [tag, Base.variableLink, Patch.ports]
-  have spare : (Patch.single (Base.spareLink (m := F.length) (r := (relayNames F).length)
-      (n := n))).ports.count tag = 0 := by
-    apply List.count_eq_zero.mpr
-    simp [tag, Base.spareLink, Patch.ports]
-  change (((js.flatMap slab) ++ _ ++ _ ++ [Patch.single Base.spareLink]).flatMap
-    Patch.ports).count tag ≤ 1
-  simp only [List.flatMap_append, List.count_append, List.flatMap_cons, List.flatMap_nil,
-    List.append_nil, fan, endTiles, spare, Nat.add_zero, List.flatMap_assoc]
-  rw [columnsSplit, List.flatMap_cons, List.count_append, rest, Nat.add_zero]
-  exact List.nodup_iff_count_le_one.mp (slabPorts_nodup F first) tag
+    simp [spanLink, prior, later]
+  · simp [fanLink, Patch.ports]
+  · simp [Base.variableLink, Patch.ports]
+  · simp [Base.spareLink, Patch.ports]
+
+/-- Each relay's alternate slot is used only in its own column, at most once. -/
+theorem routedProgram_relay_alternate_port_count_le_one (F : Formula n) (k : Fin (columns F))
+    (o : Occurrence F) :
+    ((routedProgram F).flatMap Patch.ports).count (.relay (relayId F k o), true) ≤ 1 := by
+  apply routedProgram_column_port_count_le_one F _ k.val
+  · intro j different
+    rw [(slabOps_ports_perm _ _ _ _).mem_iff]
+    intro mem
+    obtain ⟨a, _, matchPort⟩ := List.mem_flatMap.mp mem
+    simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at matchPort
+    rcases matchPort with h | h
+    · exact Bool.false_ne_true (congrArg Prod.snd h.symm)
+    · have same := (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1
+      exact different (congrArg Fin.val same.symm)
+  · simp [fanLink, Patch.ports]
+  · simp [Base.variableLink, Patch.ports]
+  · simp [Base.spareLink, Patch.ports]
 
 -- Repeating a literal does not identify the original sources of its two positions.
 private example :
