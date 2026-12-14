@@ -74,9 +74,9 @@ theorem are separate steps (#2568).
   step-wise invariant preservation and length growth bounds.
 * `forkIndexCode_validIndex`, `take_append_drop_forkRunWords`: native-tag characterization of
   `OracleComp.validIndex` and bank-splicing identity for `forkRunWords`.
-* `find?_forkNativeTable`, `schnorrForkStep_hash_nativeState`, `run_forkNativeHandler`,
-  `forkResolve_nativeState`, `eval_forkPass_of_raw`: generic `SchnorrForkState` native-to-typed
-  agreement lemmas parameterized by signing step, check, and output decoder.
+* `schnorrForkStep_hash_nativeState`, `forkResolve_nativeState`, `eval_forkPass_of_raw`: generic
+  `SchnorrForkState` native-to-typed agreement lemmas parameterized by signing step, check, and
+  output decoder.
 * `eval_schnorrForkPass`: the pass agrees exactly with the typed forking program.
 * `eval_schnorrForkPass_of_raw`: generic native-to-typed agreement for any raw query-bounded
   forger program.
@@ -522,7 +522,8 @@ theorem isPPTOn_schnorrForkPass {k : ℕ} {Control : Type} [Finite Control]
   ⟨st.table.map forkNativeEntry, st.log, st.count, used⟩
 
 /-- A native `SchnorrForkState` table lookup agrees with the typed `List.lookup`. -/
-theorem find?_forkNativeTable {m : ℕ} (table : List (List Bool × BitString m × Option ℕ))
+private theorem find?_forkNativeTable {m : ℕ}
+    (table : List (List Bool × BitString m × Option ℕ))
     (word : List Bool) :
     (table.map forkNativeEntry).find? (fun entry => entry.point == word) =
       (@List.lookup _ _ instBEqOfDecidableEq word table).map
@@ -591,7 +592,7 @@ abbrev forkNativeHandler
 
 /-- Shared `IsQueryBounded` induction lifting one-step native-to-typed `SchnorrForkState` agreement
 to an entire raw oracle program. -/
-theorem run_forkNativeHandler {m : ℕ} {S α : Type}
+private theorem run_forkNativeHandler {m : ℕ} {S α : Type}
     (nativeStep : Bool × List Bool → SchnorrForkState → List Bool × SchnorrForkState)
     (typedRawStep : Bool × List Bool →
       StateT (ForkingReduction.State (List Bool) (BitString m) (List Bool) S)

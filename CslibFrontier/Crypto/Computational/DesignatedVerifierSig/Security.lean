@@ -175,9 +175,9 @@ private theorem eval_replicate_dvsSimulatedTranscript (n : ℕ) (d : F.Desc)
           F.encScalar d ((ofBits (List.ofFn c) : ZMod (F.order d)) - (c1 : ZMod (F.order d))) := by
       rw [← ZMod.val_natCast (F.order d) c1, subModNat_natCast]; simp [encScalar]
     simp only [dvsSimulatedTranscript, dvsSimulatedTranscriptFinish, simulateConversation,
-      dvsSampledSimulate, dvsSampledRand, dvsTranscriptToWord, BitString.eval_sampleList,
-      BitString.uniformList, hbits, hc2, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm,
-      Function.comp_def]
+      dvsSampledSimulate, dvsSimulateWords, dvsSampledRand, dvsTranscriptToWord,
+      BitString.eval_sampleList, BitString.uniformList, hbits, hc2, ProbComp.eval_bind,
+      ProbComp.eval_pure, pmf_norm, Function.comp_def]
   rw [ProbComp.eval_replicate_iid, h1, PMF.iid_map, PMF.map_comp]
   congr 1 with v : 1
   simp only [Function.comp_def, List.map_ofFn]
@@ -230,9 +230,11 @@ theorem closeTo_eufCmaGame_dvsNative_ideal (F : PrimeOrderGroupFamily) (d : F.De
     rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add]; congr 1; ring
   exact hEq ▸ hMain
 
-/-- Finite-query Fiat–Shamir forking bound for `dvsWordROMScheme` targeting `dvsSampledSimulate`,
-placing the `3 * (Qs + Qro) / 2 ^ n` transcript sampling error outside the square root and imposing
-no `2 ^ w ≤ F.order d` restriction on the challenge width. -/
+/-- Finite-query Fiat–Shamir forking bound for `dvsWordROMScheme` targeting `dvsSampledSimulate`:
+given any finite upper bound `succ` (`hsucc : succ ≠ ⊤`) on the `Forking.fork` success probability
+(`hfork`), bounds the EUF-CMA success probability with the `3 * (Qs + Qro) / 2 ^ n` transcript
+sampling error outside the square root and no `2 ^ w ≤ F.order d` restriction on the challenge
+width. -/
 theorem succProbability_eufCmaGame_dvsWordROMScheme_sampled_le (n : ℕ) (d : F.Desc) (w : ℕ)
     (A : Forger (F.Carrier d × F.Carrier d) (List Bool) (DVSCommitWord × List Bool)
       (List Bool) (BitString w))
@@ -471,13 +473,13 @@ private theorem closeTo_dvsForkingAdversary_branch (F : PrimeOrderGroupFamily) (
     refine PMF.bind_congr_on_support _ _ _ fun coins _ =>
       PMF.bind_congr_on_support _ _ _ fun trs htrs =>
       PMF.bind_congr_on_support _ _ _ fun h₁ _ => PMF.bind_congr_on_support _ _ _ fun h₂ _ => ?_
-    have hpk : ∀ tPkS tPkV r1 r2 ch sig, ((tPkS, tPkV, r1, r2), ch, sig) ∈ List.ofFn trs →
-        tPkS = pkS ∧ tPkV = pkV := fun tPkS tPkV r1 r2 ch sig htr => by
+    have hpk : ∀ t ch sig, (t, ch, sig) ∈ List.ofFn trs →
+        t.pkSWord = pkS ∧ t.pkVWord = pkV := fun t ch sig htr => by
       obtain ⟨i, hiEq⟩ := List.mem_ofFn.1 htr
       have hi := ((PMF.mem_support_iid_iff _ _).1 htrs) i
       rw [hiEq] at hi
-      dsimp only [simulateConversation, dvsSampledSimulate, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure] at hi
+      dsimp only [simulateConversation, dvsSampledSimulate, dvsSimulateWords,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hi
       supp_cases hi
       exact ⟨rfl, rfl⟩
     rw [F.eval_dvsForkPass machine c e keyC keyD n d y coins (List.ofFn trs) hpk (by simp [B]) h₁
@@ -798,9 +800,9 @@ theorem advantage_dvsROMSign_simSign_le (n : ℕ) (d : F.Desc) (w Q : ℕ)
     let skWord := encDVSSecretKey ⟨F.encScalar d skS, pkSWord, pkVWord⟩
     let realOracle := dvsSignOrROOracle w reply (F.dvsROMSign n d w skWord)
     let simOracle := dvsSignOrROOracle w reply (F.dvsROMSimSign n d w (F.encScalar d skV) pkWord)
-    |((ProbOracleComp.runWith realOracle D st₀).map Prod.fst true).toReal -
-      ((ProbOracleComp.runWith simOracle D st₀).map Prod.fst true).toReal| ≤
-      6 * (Q : ℝ) / 2 ^ n := by
+    Game.advantage ((ProbOracleComp.runWith realOracle D st₀).map Prod.fst)
+        ((ProbOracleComp.runWith simOracle D st₀).map Prod.fst) ≤
+      6 * (Q : ℝ≥0) / 2 ^ n := by
   intro pkSWord pkVWord pkWord skWord realOracle simOracle
   have hrun : CloseTo (ProbOracleComp.runWith realOracle D st₀)
       (ProbOracleComp.runWith simOracle D st₀) (↑Q * ↑(6 / 2 ^ n : ℝ≥0)) := by
@@ -816,15 +818,10 @@ theorem advantage_dvsROMSign_simSign_le (n : ℕ) (d : F.Desc) (w Q : ℕ)
     · simp only [Sum.elim_inr, OracleComp.sumHandler, signingCost,
         realOracle, simOracle, dvsSignOrROOracle, Nat.cast_zero, zero_mul]
       exact CloseTo.refl _
-  have hfst := hrun.map Prod.fst
-  have hbound : (↑Q : ℝ≥0∞) * ↑(6 / 2 ^ n : ℝ≥0) = ENNReal.ofReal (6 * (Q : ℝ) / 2 ^ n) := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.ofReal_coe_nnreal]
-    congr 1; push_cast; ring
-  rw [hbound] at hfst
-  have h1 := hfst {true}
-  have h2 := hfst.symm {true}
-  simp only [PMF.toOuterMeasure_apply_singleton] at h1 h2
-  ennreal_to_real at h1 h2
-  exact abs_sub_le_iff.2 ⟨by linarith, by linarith⟩
+  refine Game.closeTo_iff_advantage_le.mp ?_
+  have hbound : (↑Q : ℝ≥0∞) * ↑(6 / 2 ^ n : ℝ≥0) = ↑(6 * (Q : ℝ≥0) / 2 ^ n) := by
+    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
+    congr 1; ring
+  exact hbound ▸ hrun.map Prod.fst
 
 end Cslib.Crypto.PrimeOrderGroupFamily

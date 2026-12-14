@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Scheme
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.EncLen
@@ -106,7 +105,7 @@ enc_structure encDVSForkPassInput : DVSForkPassInput where
 /-- Project a typed `dvsWordSigma` conversation `(t, c, sigWord)` to `DVSWordTranscript`. -/
 @[expose] def dvsTranscriptToWord {m : ℕ} :
     DVSCommitWord × BitString m × List Bool → DVSWordTranscript
-  | ((_, _, r1, r2), c, sigWord) => ⟨r1, r2, List.ofFn c, sigWord⟩
+  | (t, c, sigWord) => ⟨t.r1Word, t.r2Word, List.ofFn c, sigWord⟩
 
 /-! ### 2. Native step and strict-PPT run certificate -/
 
@@ -236,7 +235,7 @@ private theorem computableInPolyTime_dvsForkFinish :
     ComputableInPolyTime (fun ((d, pk, answers), out) => F.dvsForkFinish d pk answers out)
       (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
         (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encProd encUnary (encProd encBits encBits)) := by
+      encSchnorrForkPassOutput := by
   unfold dvsForkFinish forkResolve
   realize_ppt
 
@@ -250,7 +249,7 @@ noncomputable def dvsForkPass {k : ℕ} {Control : Type}
 /-- **One native DVS forking pass is uniform strict PPT**. -/
 theorem isPPTOn_dvsForkPass {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn (encProd F.encDesc encDVSForkPassInput) (encProd encUnary (encProd encBits encBits))
+    IsPPTOn (encProd F.encDesc encDVSForkPassInput) encSchnorrForkPassOutput
       (fun (d, input) => F.dvsForkPass machine c e keyC keyD d input) := by
   have hrun := isPPTOn_dvsForkRun machine c e keyC keyD
   have hfin := F.computableInPolyTime_dvsForkFinish
@@ -280,8 +279,7 @@ private noncomputable def dvsTypedRawStep {m : ℕ} (request : Bool × List Bool
 
 private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
     (trs : List (DVSCommitWord × BitString m × List Bool))
-    (htrsPk : ∀ tPkS tPkV r1 r2 c sig, ((tPkS, tPkV, r1, r2), c, sig) ∈ trs →
-      tPkS = pkS ∧ tPkV = pkV)
+    (htrsPk : ∀ t c sig, (t, c, sig) ∈ trs → t.pkSWord = pkS ∧ t.pkVWord = pkV)
     (answers : List (BitString m)) (default : BitString m) (st : DVSTypedState m) (used : ℕ)
     (hsamples : st.samples = trs.drop used) (hused : used < trs.length)
     (hcount : st.count < answers.length) (request : Bool × List Bool) :
@@ -301,14 +299,14 @@ private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
     exact schnorrForkStep_hash_nativeState _ [] trs answers default st used hsamples hcount word
   | false =>
     obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
-    obtain ⟨⟨tPkS, tPkV, r1, r2⟩, c, sig⟩ := tr
-    obtain ⟨hpkS, hpkV⟩ := htrsPk tPkS tPkV r1 r2 c sig (List.mem_of_getElem? htr)
+    obtain ⟨t, c, sig⟩ := tr
+    obtain ⟨hpkS, hpkV⟩ := htrsPk t c sig (List.mem_of_getElem? htr)
     have hhead : st.samples.headD (Classical.arbitrary (DVSCommitWord × BitString m × List Bool)) =
-        ((tPkS, tPkV, r1, r2), c, sig) := by
+        (t, c, sig) := by
       rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
     have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
     have hget : (trs.map dvsTranscriptToWord).getD used ⟨[], [], [], []⟩ =
-        ⟨r1, r2, List.ofFn c, sig⟩ := by
+        ⟨t.r1Word, t.r2Word, List.ofFn c, sig⟩ := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]; rfl
     have hraw : dvsTypedRawStep (m := m) (false, word) =
         Prod.snd <$> ForkingReduction.handler (FiatShamir.signer dvsHashPoint) (Sum.inl word) := by
@@ -320,7 +318,7 @@ private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
       ForkingReduction.State.record]
     refine ⟨?_, htail, by simp, by simp⟩
     simp only [dvsForkStep, Bool.false_eq_true, ite_false, forkNativeState, hget, hhead,
-      hpkS, hpkV, List.map_cons, forkNativeEntry, forkPositionTag]
+      dvsHashPoint, List.map_cons, forkNativeEntry, forkPositionTag, ← hpkS, ← hpkV]
     rfl
 
 /-- **One native DVS pass agrees with `OracleComp.forkingAlgorithm` over
@@ -329,8 +327,8 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
     (d : F.Desc) (y : F.Carrier d × F.Carrier d) (coins : List Bool)
     (trs : List (DVSCommitWord × BitString m × List Bool))
-    (htrsPk : ∀ tPkS tPkV r1 r2 c sig, ((tPkS, tPkV, r1, r2), c, sig) ∈ trs →
-      tPkS = F.encode d y.1 ∧ tPkV = F.encode d y.2)
+    (htrsPk : ∀ t c sig, (t, c, sig) ∈ trs →
+      t.pkSWord = F.encode d y.1 ∧ t.pkVWord = F.encode d y.2)
     (htrsLen : savedCoinBudget c e keyC keyD n ≤ trs.length)
     (answers : Fin (savedCoinBudget c e keyC keyD n + 1) → BitString m) (default : BitString m) :
     let pkS := F.encode d y.1
@@ -356,7 +354,7 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
     (FiatShamir.check dvsHashPoint (F.dvsWordSigma d m) y)
     (fun sigWord =>
       let r := F.dvsCommitWords d pkS pkV (dvsSigWordDecoder.decode sigWord)
-      ((pkS, pkV, r.1, r.2), sigWord))
+      (⟨pkS, pkV, r.1, r.2⟩, sigWord))
     (dvsForkStep ⟨pkS, pkV, trs.map dvsTranscriptToWord, (List.ofFn answers).map List.ofFn⟩)
     dvsTypedRawStep
     (F.dvsForkFinish d pkWord ((List.ofFn answers).map List.ofFn))
@@ -377,14 +375,15 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
       let r := F.dvsCommitWords d pkS pkV (dvsSigWordDecoder.decode sig)
       have hfin := forkResolve_nativeState
         (FiatShamir.check dvsHashPoint (F.dvsWordSigma d m) y)
-        (List.ofFn answers) default msg (pkS, pkV, r.1, r.2) sig
+        (List.ofFn answers) default msg ⟨pkS, pkV, r.1, r.2⟩ sig
         (F.dvsVerifyBits d sig) (!st.log.contains msg) st used
         (fun c => by
           simp only [FiatShamir.check, dvsWordSigma, pkS, pkV, r, beq_self_eq_true, Bool.true_and])
         (by apply Bool.eq_iff_iff.mpr; simp [FiatShamir.check])
         queries hcount hlt
       have hdvs (m : List Bool) (t : DVSCommitWord) :
-          dvsHashPoint (m, t) = encDVSHashQuery ⟨t.1, t.2.1, t.2.2.1, t.2.2.2, m⟩ := rfl
+          dvsHashPoint (m, t) =
+            encDVSHashQuery ⟨t.pkSWord, t.pkVWord, t.r1Word, t.r2Word, m⟩ := rfl
       rw [List.length_ofFn] at hfin
       dsimp only [dvsForkFinish, pkWord, r]
       rw [dvsPKDecoder.decode_enc]
