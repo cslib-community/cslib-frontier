@@ -31,7 +31,7 @@ Word-RAM realization of the Section 5.6 level-3 DFS lookup table builder toward 
 * **Top-level table builder (`initDfsLookupTabGenProg`, `initDfsLookupTab_spec`)**: runs the entry
   loop when `3 ≤ depth` (no-op for `depth = 2`) and proves `InitDfsLookupTabPre`, worst-case cost
   `initDfsTabCostBound`, `Memory.FramedTriple`, `DfsLookupTabRep`, `InitDfsTabValid` /
-  `SeedEvalReady` preservation, and intra-stream slice preservation outside `dfsScratchOff` and
+  `WellFormed` preservation, and intra-stream slice preservation outside `dfsScratchOff` and
   `dfsTabOff`.
 
 ## Main definitions
@@ -47,17 +47,19 @@ Word-RAM realization of the Section 5.6 level-3 DFS lookup table builder toward 
 * `realizes_initDfsLookupTabGen`: uniform parameter-free `Realizes .exact` certificate for
   `initDfsLookupTabGenProg`.
 * `initDfsLookupTab_spec`: paired `InitDfsLookupTabPre` and `Memory.FramedTriple` specification
-  establishing `DfsLookupTabRep`, preserved `SeedEvalReady`/`InitDfsTabValid`/`WellFormed`, and
-  intra-stream non-interference for `initDfsLookupTabGenProg`.
+  establishing `DfsLookupTabRep`, preserved `InitDfsTabValid`/`WellFormed`, and intra-stream
+  non-interference for `initDfsLookupTabGenProg`.
 
 ## Implementation notes
 
 * `InitDfsTabValid.congr_ready`, `DfsLevelState` (`6`-word `WordEncoding` instance),
   `dfsLevelStepGenProg`, `dfsLevelLoopProg`, `initDfsTabEntryStepProg`, `initDfsTabEntryLoopProg`,
   and their `realizes_*` certificates remain module-private behind `initDfsLookupTabGenProg`.
-* Derivable bounds (`0 < tagBits`, `0 < descFieldBits`, `0 < leafSubEntryBits`,
-  `Fits w (leafChooseUn * leafU)`, `0 < tableCap j`) are omitted from `InitDfsTabValid` and
-  derived internally (`dfsInnerProbeProg` already handles `tableCap = 0` cleanly).
+* Derivable bounds (`0 < tagBits`, `0 < dfsEntryBits`, `0 < descFieldBits`, `0 < leafSubEntryBits`,
+  `Fits w (leafChooseUn * leafU)`, `e.sub3TotalBits + P.idBits 3 < w`,
+  `2 * P.tableCap j * (P.idBits j + 4) ≤ w` for `4 ≤ j < P.depth`, and `0 < tableCap j`) are
+  omitted from `InitDfsTabValid` and derived internally (`dfsInnerProbeProg` already handles
+  `tableCap = 0` cleanly).
 
 ## References
 
@@ -300,8 +302,9 @@ theorem realizes_initDfsLookupTabGen :
 
 /-- Extended validity, word-width, and pairwise slice disjointness bundle for initializing the
 Section 5.6 level-3 DFS lookup table when `3 ≤ P.depth`. Drops derivable `0 < w`,
-`0 < e.tagBits`, `0 < e.descFieldBits`, `0 < e.leafSubEntryBits`, `0 < P.tableCap j`, and
-`Fits w (e.leafChooseUn * e.leafU)`. -/
+`0 < e.tagBits`, `0 < e.dfsEntryBits`, `0 < e.descFieldBits`, `0 < e.leafSubEntryBits`,
+`e.sub3TotalBits + P.idBits 3 < w`, `2 * P.tableCap j * (P.idBits j + 4) ≤ w` for `4 ≤ j`,
+`0 < P.tableCap j`, and `Fits w (e.leafChooseUn * e.leafU)`. -/
 structure InitDfsTabValid (P : TreeSchedule) (lo : LayoutOffsets)
     (w totalBits n_clmul : ℕ) (e : DfsEnv) (s : Memory.State) : Prop where
   /-- Level-3 descriptor and leaf subset validity bundle from `DfsTabStep`. -/
@@ -318,14 +321,12 @@ structure InitDfsTabValid (P : TreeSchedule) (lo : LayoutOffsets)
   htag_lt_w : e.tagBits < w
   /-- DFS entry width fits in a machine word. -/
   hent_w : e.dfsEntryBits ≤ w
-  /-- Combined index width `sub3TotalBits + idBits 3 < w`. -/
-  hidx_b_lt : e.sub3TotalBits + P.idBits 3 < w
   /-- Leaf subset index width is positive. -/
   hlsb_pos : 0 < e.leafSubBits
   /-- Leaf subset entry width fits in a machine word. -/
   hlse_w : e.leafSubEntryBits ≤ w
-  /-- Inner-level SWAR metadata fits doubled inside `w` bits (`2 * tableCap * (idBits + 4) ≤ w`). -/
-  h2_meta_w : ∀ j, 3 ≤ j → j < P.depth → 2 * P.tableCap j * (P.idBits j + 4) ≤ w
+  /-- Level-3 SWAR metadata fits doubled inside `w` bits when `3 < P.depth`. -/
+  h2_meta_w : 3 < P.depth → 2 * P.tableCap 3 * (P.idBits 3 + 4) ≤ w
   /-- DFS lookup table slice lies inside `[0, totalBits)`. -/
   htab_bd : e.dfsTabOff + 2 ^ (e.sub3TotalBits + P.idBits 3) * e.dfsEntryBits ≤ totalBits
   /-- `clmul` lookup table words are disjoint from `[streamBase, streamBase + packedWords)`. -/
@@ -359,6 +360,51 @@ private theorem InitDfsTabValid.tagBits_pos {P : TreeSchedule} {lo : LayoutOffse
     {w totalBits n_clmul : ℕ} {e : DfsEnv} {s : Memory.State}
     (hv : InitDfsTabValid P lo w totalBits n_clmul e s) (h3 : 3 ≤ P.depth) : 0 < e.tagBits :=
   Nat.pos_of_ne_zero fun h0 => absurd (h0 ▸ hv.hd_lt_tag) (by omega)
+
+private theorem InitDfsTabValid.dfsEntryBits_pos {P : TreeSchedule} {lo : LayoutOffsets}
+    {w totalBits n_clmul : ℕ} {e : DfsEnv} {s : Memory.State}
+    (hv : InitDfsTabValid P lo w totalBits n_clmul e s) (h3 : 3 ≤ P.depth) :
+    0 < e.dfsEntryBits :=
+  hv.he_ent ▸ Nat.lt_of_lt_of_le (hv.tagBits_pos h3) (Nat.le_add_right _ _)
+
+private theorem InitDfsTabValid.idxBits_lt_w {P : TreeSchedule} {lo : LayoutOffsets}
+    {w totalBits n_clmul : ℕ} {e : DfsEnv} {s : Memory.State}
+    (hv : InitDfsTabValid P lo w totalBits n_clmul e s) (h3 : 3 ≤ P.depth) :
+    e.sub3TotalBits + P.idBits 3 < w := by
+  have hpow : 2 ^ (e.sub3TotalBits + P.idBits 3) < 2 ^ w :=
+    (Nat.le_mul_of_pos_right _ (hv.dfsEntryBits_pos h3)).trans_lt
+      ((Nat.le_add_left _ _).trans_lt (hv.htab_bd.trans_lt hv.hvalid3.hready.hfit_tb))
+  exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hpow
+
+private theorem InitDfsTabValid.two_meta_le_w {P : TreeSchedule} {lo : LayoutOffsets}
+    {w totalBits n_clmul : ℕ} {e : DfsEnv} {s : Memory.State}
+    (hv : InitDfsTabValid P lo w totalBits n_clmul e s) (h3 : 3 ≤ P.depth)
+    (j : ℕ) (hj3 : 3 ≤ j) (hjd : j < P.depth) :
+    2 * P.tableCap j * (P.idBits j + 4) ≤ w := by
+  by_cases hj3_eq : j = 3
+  · exact hj3_eq ▸ hv.h2_meta_w (hj3_eq ▸ hjd)
+  · have hcb1 : 1 ≤ cumBranchFrom P 3 j := by
+      have h4 : P.cumBranchBits 4 ≤ P.cumBranchBits j := cumBranchBits_mono P (by omega)
+      have hb3 : 1 ≤ P.branchBits 3 := P.branchBits_pos 3 (by omega)
+      have h4eq : P.cumBranchBits 4 = P.cumBranchBits 3 + P.branchBits 3 := rfl
+      dsimp only [cumBranchFrom]
+      omega
+    have h2le : 2 ≤ P.numNodes j / P.numNodes 3 := by
+      rw [numNodes_div_eq_two_pow_cumBranchFrom P hj3]
+      exact Nat.le_self_pow (by omega : cumBranchFrom P 3 j ≠ 0) 2
+    have hst : 2 * sub3NodeBits P lo.leafSubBits j ≤ e.sub3TotalBits := by
+      have := Nat.mul_le_mul_right (sub3NodeBits P lo.leafSubBits j) h2le
+      have := sub3RelOff_add_level_le_total P lo.leafSubBits hj3 hjd.le
+      rw [hv.hvalid3.he_sub3]
+      omega
+    have hsub_j : sub3NodeBits P lo.leafSubBits j =
+        P.nodeHashSeedBits j + P.tableCap j * (P.idBits j + 4) := by
+      dsimp only [sub3NodeBits]
+      rw [ite_eq_left hjd]
+    have hidx_w := hv.idxBits_lt_w h3
+    rw [hsub_j] at hst
+    rw [Nat.mul_assoc]
+    omega
 
 private theorem valid3_leafSubEntryBits_pos {P : TreeSchedule} {lo : LayoutOffsets}
     {w totalBits n_clmul : ℕ} {e : DfsEnv} {s : Memory.State}
@@ -483,7 +529,7 @@ private theorem dfsLevelStep_active_bounds {P : TreeSchedule} {lo : LayoutOffset
     ite_eq_left (by omega)
   have htele := telescoping_coord_bits P (by decide : 1 ≤ 3) hj_ge hj_le
   have hid3_lt_w : P.idBits 3 < w := by
-    have := hv.hidx_b_lt
+    have := hv.idxBits_lt_w (hj_ge.trans hj_le)
     omega
   have hid3_pow : 2 ^ P.idBits 3 < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two hid3_lt_w
   have hpack_lt : packRelCoord (cumBranchFrom P 3 (3 + k)) (P.idBits (3 + k))
@@ -558,7 +604,7 @@ private theorem dfsLeafProbe_pre_of_valid {P : TreeSchedule} {lo : LayoutOffsets
     rw [ite_eq_right hj_lt] at hsb
     exact hsb
   have hlsb_w : e.leafSubBits ≤ w := by
-    have := hv_s.hidx_b_lt
+    have := hv_s.idxBits_lt_w (hj_ge.trans hj_le)
     have := hv_s.hvalid3.he_sub3
     have hsb0 := (Nat.add_le_add_left (Nat.mul_le_mul_right _
       ((numNodes_div_eq_two_pow_cumBranchFrom P hj_ge).symm ▸ Nat.two_pow_pos _)) _).trans
@@ -724,7 +770,8 @@ private theorem dfsLevelLoop_step_inner_pre {P : TreeSchedule} {lo : LayoutOffse
   rw [← mkCanonicalLevelDesc_sub3RelOff P lo n_clmul _ hj_ge,
     ← mkCanonicalLevelDesc_stride_inner P lo n_clmul _ (by omega) hj_lt] at hp_bd
   have hfit_tb := hv_s.hvalid3.hready.hfit_tb
-  exact ⟨totalBits, hid_dj ▸ hidJ_lt, hcap_dj ▸ hid_dj ▸ hv_s.h2_meta_w (3 + k) hj_ge hj_lt,
+  exact ⟨totalBits, hid_dj ▸ hidJ_lt,
+    hcap_dj ▸ hid_dj ▸ hv_s.two_meta_le_w (hj_ge.trans hj_lt.le) (3 + k) hj_ge hj_lt,
     hp_bd, Nat.lt_of_le_of_lt hp_bd hfit_tb, hv_s.hvalid3.hready.hfr_st⟩
 
 private theorem dfsLevelLoop_step_inner {P : TreeSchedule} {lo : LayoutOffsets}
@@ -872,11 +919,8 @@ private theorem dfsLevelLoop_spec {P : TreeSchedule} {lo : LayoutOffsets}
         have hM_s : readBitsAt e.sc.streamBase e.dfsScratchOff (sub3TotalBits P lo.leafSubBits)
             w s.mem = M := by
           rw [← hM_mem]
-          exact readBitsAt_congr hv_s.hvalid3.w_pos (by
-            have := sub3TotalBits_pos P lo.leafSubBits h3
-            have := hv_s.hvalid3.hscratch_bd
-            rw [hv_s.hvalid3.he_sub3] at this
-            omega) hst_mem
+          exact readBitsAt_congr_of_add_le hv_s.hvalid3.w_pos
+            (hv_s.hvalid3.he_sub3 ▸ hv_s.hvalid3.hscratch_bd) hst_mem
         by_cases hj_lt : 3 + k < P.depth
         · exact dfsLevelLoop_step_inner hk hj_lt hj1_fit hwf_s hfr_s hv_s hst_mem hlow_mem hM_s
             hv_lt hid_lt hrq_lt hsem
@@ -976,43 +1020,19 @@ private theorem initDfsTabEntry_pack_spec {P : TreeSchedule} {lo : LayoutOffsets
   have htag_lt : hitTag < 2 ^ e.tagBits := Nat.lt_of_le_of_lt htag_le hv.hd_lt_tag
   have hent_lt : entry < 2 ^ e.dfsEntryBits := by
     dsimp only [entry]
-    rw [hv.he_ent, Nat.shiftLeft_eq]
-    calc hitTag + hitPacked * 2 ^ e.tagBits
-        < 2 ^ e.tagBits + hitPacked * 2 ^ e.tagBits := Nat.add_lt_add_right htag_lt _
-      _ = (hitPacked + 1) * 2 ^ e.tagBits := by ring
-      _ ≤ 2 ^ P.idBits 3 * 2 ^ e.tagBits := Nat.mul_le_mul_right _ hp_lt
-      _ = 2 ^ (e.tagBits + P.idBits 3) := by rw [← Nat.pow_add, Nat.add_comm]
-  have htag_eq : entry &&& (2 ^ e.tagBits - 1) = hitTag := by
+    rw [hv.he_ent, Nat.shiftLeft_eq, Nat.add_comm e.tagBits, Nat.pow_add]
+    stride_omega
+  obtain ⟨htag_eq, hpay_eq⟩ :
+      entry &&& (2 ^ e.tagBits - 1) = hitTag ∧ entry >>> e.tagBits = hitPacked := by
     dsimp only [entry]
-    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.add_mul_mod_self_right,
-      Nat.mod_eq_of_lt htag_lt]
-  have hpay_eq : entry >>> e.tagBits = hitPacked := by
-    dsimp only [entry]
-    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq,
-      Nat.add_mul_div_right _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt htag_lt, Nat.zero_add]
+    rw [Nat.add_comm]
+    exact pack_unpack_roundtrip htag_lt
   refine ⟨hent_lt, hent_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hv.hent_w), ?_⟩
-  have hgoal : ∀ tag pay, tag = hitTag → pay = hitPacked →
-      tag ≤ P.depth - 2 ∧
-      ∀ (st : P.TreeState) (u₃ : Fin (P.numNodes 3)) (q₃ : Fin (P.quotUniv 3)),
-        Sub3SubtreeMatches P n_clmul e.sc.w e.sc.streamBase e.leafSubBits st u₃ M →
-        let x := (st.seeds.levelCoordEquiv 3 (Nat.le_add_left 1 2) h3).symm ⟨u₃, id3, q₃⟩
-        (tag = 0 ∧ ∀ (m : ℕ) (h3m : 3 ≤ m) (hmd : m ≤ P.depth),
-          st.seeds.idAt m (Nat.le_trans (Nat.le_add_left 1 2) h3m) hmd x ∉
-            st.nodeDom m (Nat.le_trans (Nat.le_add_left 1 2) h3m) hmd (st.seeds.nodeAt m hmd x)) ∨
-        (1 ≤ tag ∧ let j₀ := tag + 2
-          ∃ (hj3 : 3 ≤ j₀) (hjd : j₀ ≤ P.depth),
-            let c := unpackRelCoord (cumBranchFrom P 3 j₀) (P.idBits j₀) pay
-            (st.seeds.nodeAt j₀ hjd x).val = (u₃.val <<< cumBranchFrom P 3 j₀) + c.node ∧
-            (st.seeds.idAt j₀ (Nat.le_trans (Nat.le_add_left 1 2) hj3) hjd x).val = c.id ∧
-            (st.seeds.quotAt j₀ (Nat.le_trans (Nat.le_add_left 1 2) hj3) hjd x).val =
-              (q₃.val <<< cumRemFrom P 3 j₀) + c.quot ∧
-            st.seeds.idAt j₀ (Nat.le_trans (Nat.le_add_left 1 2) hj3) hjd x ∈
-              st.nodeDom j₀ (Nat.le_trans (Nat.le_add_left 1 2) hj3) hjd
-                (st.seeds.nodeAt j₀ hjd x)) := by
-    rintro _ _ rfl rfl
-    rw [hv.hvalid3.w_eq, hv.hvalid3.he_lsb]
-    exact ⟨htag_le, hsem⟩
-  exact hgoal _ _ htag_eq hpay_eq
+  clear_value entry
+  subst htag_eq hpay_eq
+  dsimp only [DfsLookupEntrySpec]
+  rw [hv.hvalid3.w_eq, hv.hvalid3.he_lsb]
+  exact ⟨htag_le, hsem⟩
 
 private theorem initDfsTabEntry_step_pre {P : TreeSchedule} {lo : LayoutOffsets}
     {w totalBits n_clmul k : ℕ} {e : DfsEnv} {h3 : 3 ≤ P.depth} {s s1 s2 : Memory.State}
@@ -1031,21 +1051,18 @@ private theorem initDfsTabEntry_step_pre {P : TreeSchedule} {lo : LayoutOffsets}
     InitDfsTabEntryStepPre w (e, k) s := by
   have hw_pos := hv_s.hvalid3.w_pos
   have hid3_w : P.idBits 3 < w := by
-    have := hv_s.hidx_b_lt
+    have := hv_s.idxBits_lt_w h3
     omega
   have hsub3_w : e.sub3TotalBits ≤ w := by
-    have := hv_s.hidx_b_lt
+    have := hv_s.idxBits_lt_w h3
     omega
   have hN_lt_w : 2 ^ (e.sub3TotalBits + P.idBits 3) < 2 ^ w :=
-    Nat.pow_lt_pow_right Nat.one_lt_two hv_s.hidx_b_lt
+    Nat.pow_lt_pow_right Nat.one_lt_two (hv_s.idxBits_lt_w h3)
   have htag_lt_w : e.tagBits < w := hv_s.htag_lt_w
   have htb_k : e.dfsTabOff + (k + 1) * e.dfsEntryBits ≤ totalBits := by
     have := hv_s.htab_bd
     stride_omega
-  have hent_pos : 0 < e.dfsEntryBits := by
-    have := hv_s.tagBits_pos h3
-    rw [hv_s.he_ent]
-    omega
+  have hent_pos := hv_s.dfsEntryBits_pos h3
   have hfit_tb := hv_s.hvalid3.hready.hfit_tb
   have hsc_bd := hv_s.hvalid3.hscratch_bd
   have hsub3_pos : 0 < e.sub3TotalBits :=
@@ -1105,11 +1122,8 @@ private theorem initDfsTabEntry_step_preserves {P : TreeSchedule} {lo : LayoutOf
         off + width ≤ e.dfsTabOff + k * e.dfsEntryBits :=
       hdis_tb.elim (fun _ => Or.inr (by omega)) (fun _ => Or.inl (by omega))
     have hs2_rd : readBitsAt e.sc.streamBase off width w s2.mem =
-        readBitsAt e.sc.streamBase off width w s1.mem := by
-      rcases Nat.eq_zero_or_pos width with rfl | hw'
-      · exact (Nat.lt_one_iff.mp (readBitsAt_lt _ _ 0 _ _)).trans
-          (Nat.lt_one_iff.mp (readBitsAt_lt _ _ 0 _ _)).symm
-      · exact readBitsAt_congr hw_pos (by omega) hl_st
+        readBitsAt e.sc.streamBase off width w s1.mem :=
+      readBitsAt_congr_of_add_le hw_pos hbd hl_st
     rw [readBitsAt_writeBitsAt_of_disjoint hw_pos hdis_k _ _, hs2_rd, hs1,
       readBitsAt_writeBitsAt_of_disjoint hw_pos
         (hdis_sc.elim (fun _ => Or.inr (by omega)) (fun _ => Or.inl (by omega))) _ _,
@@ -1126,10 +1140,7 @@ private theorem initDfsTabEntry_step_preserves {P : TreeSchedule} {lo : LayoutOf
         Fin.ext (by simp only [Nat.shiftLeft_eq, one_mul])
       rw [hid_fin]
       exact hspec_entry
-    · have hent_pos : 0 < e.dfsEntryBits := by
-        have := hv_s.tagBits_pos h3
-        rw [hv_s.he_ent]
-        omega
+    · have hent_pos := hv_s.dfsEntryBits_pos h3
       have hi_lt_tb : e.dfsTabOff + i * e.dfsEntryBits < totalBits := by stride_omega
       have hk_le : e.dfsTabOff + i * e.dfsEntryBits + e.dfsEntryBits ≤
           e.dfsTabOff + k * e.dfsEntryBits := by stride_omega
@@ -1163,7 +1174,8 @@ private theorem initDfsTabEntry_step_spec {P : TreeSchedule} {lo : LayoutOffsets
   have hw_eq := hv_s.hvalid3.w_eq
   have hsub3_pos : 0 < e.sub3TotalBits :=
     hv_s.hvalid3.he_sub3 ▸ sub3TotalBits_pos P lo.leafSubBits h3
-  have hsub3_w : e.sub3TotalBits ≤ w := Nat.le_trans (Nat.le_add_right _ _) hv_s.hidx_b_lt.le
+  have hsub3_w : e.sub3TotalBits ≤ w :=
+    Nat.le_trans (Nat.le_add_right _ _) (hv_s.idxBits_lt_w h3).le
   set id3_val := idx &&& ((1 <<< P.idBits 3) - 1)
   set M := idx >>> P.idBits 3
   have hid3_lt : id3_val < 2 ^ P.idBits 3 := by
@@ -1193,8 +1205,7 @@ private theorem initDfsTabEntry_step_spec {P : TreeSchedule} {lo : LayoutOffsets
   obtain ⟨hent_lt, hent_fit, hspec_entry⟩ :=
     initDfsTabEntry_pack_spec hv_s M ⟨id3_val, hid3_lt⟩ res.hitTag res.hitPacked
       htag_le hp_lt hl_sem
-  have hent_pos : 0 < e.dfsEntryBits :=
-    hv_s.he_ent ▸ Nat.lt_of_lt_of_le (hv_s.tagBits_pos h3) (Nat.le_add_right _ _)
+  have hent_pos := hv_s.dfsEntryBits_pos h3
   have htb_k : e.dfsTabOff + (idx + 1) * e.dfsEntryBits ≤ totalBits := by
     have := hv_s.htab_bd
     stride_omega
@@ -1228,20 +1239,10 @@ private theorem dfsLookupTabRep_of_entries {P : TreeSchedule} {e : DfsEnv} {n_cl
   set i := (M <<< P.idBits 3) + id3.val
   have hi_lt : i < 2 ^ (e.sub3TotalBits + P.idBits 3) := by
     dsimp only [i]
-    rw [Nat.shiftLeft_eq]
-    calc M * 2 ^ P.idBits 3 + id3.val
-        < M * 2 ^ P.idBits 3 + 2 ^ P.idBits 3 := Nat.add_lt_add_left id3.isLt _
-      _ = (M + 1) * 2 ^ P.idBits 3 := by rw [Nat.succ_mul]
-      _ ≤ 2 ^ e.sub3TotalBits * 2 ^ P.idBits 3 := Nat.mul_le_mul_right _ hM
-      _ = 2 ^ (e.sub3TotalBits + P.idBits 3) := (Nat.pow_add 2 _ _).symm
-  have hi_shr : i >>> P.idBits 3 = M := by
-    dsimp only [i]
-    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, Nat.mul_comm M,
-      Nat.mul_add_div (Nat.two_pow_pos _), Nat.div_eq_of_lt id3.isLt, Nat.add_zero]
-  have hi_and : i &&& (2 ^ P.idBits 3 - 1) = id3.val := by
-    dsimp only [i]
-    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq,
-      Nat.mul_add_mod', Nat.mod_eq_of_lt id3.isLt]
+    rw [Nat.shiftLeft_eq, Nat.pow_add]
+    stride_omega
+  obtain ⟨hi_and, hi_shr⟩ := (pack_unpack_roundtrip id3.isLt :
+    i &&& (2 ^ P.idBits 3 - 1) = id3.val ∧ i >>> P.idBits 3 = M)
   have h_i := hall i hi_lt
   dsimp only [DfsEntryAtRep] at h_i
   have hid_fin : (⟨i &&& (2 ^ P.idBits 3 - 1), by
@@ -1262,9 +1263,7 @@ theorem initDfsLookupTab_spec {P : TreeSchedule} {lo : LayoutOffsets}
     InitDfsLookupTabPre w e s₀ ∧
     Memory.FramedTriple w s₀ prog (initDfsTabCostBound P lo.leafSubBits n_clmul) S fun _ s' =>
       s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' ∧
-      (3 ≤ P.depth →
-        SeedEvalReady P w totalBits e.sc.streamBase e.sc.clmulBase e.sc.scratchBase n_clmul s' ∧
-        InitDfsTabValid P lo w totalBits n_clmul e s') ∧
+      (3 ≤ P.depth → InitDfsTabValid P lo w totalBits n_clmul e s') ∧
       DfsLookupTabRep P e n_clmul s'.mem ∧
       (∀ off width, off + width ≤ totalBits →
         (3 ≤ P.depth →
@@ -1287,12 +1286,12 @@ theorem initDfsLookupTab_spec {P : TreeSchedule} {lo : LayoutOffsets}
       fun _ _ hend _ => hend
     refine ⟨⟨hw2, fun _ => ?_⟩, ?_⟩
     · rw [hv0.he_id3]
-      exact ⟨hv0.hidx_b_lt, hsafe⟩
+      exact ⟨hv0.idxBits_lt_w h3, hsafe⟩
     · unfold prog initDfsLookupTabGenProg initDfsTabEntryLoopProg
       rw [ite_eq_left h3_e, hN_eq]
       refine (FramedTriple.call hiter_ft Set.Subset.rfl fun _ s'
           ⟨_, _, hwf', hfr', hv', hkeep', hall⟩ _ =>
-        FramedTriple.pure ⟨hfr', hwf', fun _ => ⟨hv'.hvalid3.hready, hv'⟩,
+        FramedTriple.pure ⟨hfr', hwf', fun _ => hv',
           dfsLookupTabRep_of_entries h3 hall, fun off width hbd hcond =>
           hkeep' off width hbd (hcond h3).1 (hcond h3).2⟩).mono (by
         dsimp only [initDfsTabCostBound]
@@ -1339,10 +1338,8 @@ private example :
       hd_lt_tag := (hd4 ▸ (by decide : 4 - 2 < 2 ^ 6) : P.depth - 2 < 2 ^ 6).trans_eq
         (congrArg (2 ^ ·) htag_eq.symm),
       htag_lt_w := htag_eq.trans_lt (by omega), hent_w := hent_eq.trans_le (by omega),
-      hidx_b_lt := hs3_eq ▸ hid3 ▸
-        ((Nat.lt_two_pow_self (n := sub3TotalBits P 1 + 2)).trans (by omega : 2 ^ _ < B)).trans hBW,
       hlsb_pos := Nat.one_pos, hlse_w := le_rfl,
-      h2_meta_w := fun j _ _ => (show j = 3 by omega) ▸ hmeta3,
+      h2_meta_w := fun _ => hmeta3,
       htab_bd := htab_bd, hdisj_cl_st := Or.inr (le_of_eq_of_le (Nat.zero_add _) hpk_st),
       hdisj_st_tab := Or.inl (hs3_eq.symm ▸ (by omega : 120 * W + sub3TotalBits P 1 ≤ 123 * W)),
       hdisj_st_desc := Or.inr (hd4.symm ▸ (by omega : 0 + (4 + 1) * (24 * W) ≤ 120 * W)),

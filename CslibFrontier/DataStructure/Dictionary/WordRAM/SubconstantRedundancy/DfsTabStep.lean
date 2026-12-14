@@ -49,12 +49,12 @@ advance subroutines over `DfsProbe` and `DfsLevelDesc`:
   (`cost ≤ 4`, frame `∅`), `Realizes .exact`, and `nodeDom` iff over `Sub3SubtreeMatches`.
 * `realizes_dfsAdvanceCoord`, `dfsAdvanceCoord_step_spec`: `Realizes .exact` certificate and
   framed semantic step spec for `dfsAdvanceCoordProg`.
-* `InitDfsTabValid3.congr_ready`, `InitDfsTabValid3.exists_witness`,
-  `dfsLevelHitSem_of_active`: state-congruence transport, depth-4 witness, and active-to-hit
-  invariant bridge.
+* `InitDfsTabValid3.congr_ready`, `dfsLevelHitSem_of_active`: state-congruence transport and
+  active-to-hit invariant bridge.
 
 ## Implementation notes
 
+* `InitDfsTabValid3.exists_witness`: depth-4 non-vacuity witness for `InitDfsTabValid3`.
 * `InitDfsTabValid3.w_eq`, `InitDfsTabValid3.three_le_w`, `InitDfsTabValid3.w_pos`,
   `mkCanonicalLevelDesc_sub3RelOff`, `mkCanonicalLevelDesc_stride_inner`, `sub3_node_bd`: width,
   canonical descriptor, and global `totalBits` slice bounds from `InitDfsTabValid3`.
@@ -1357,9 +1357,8 @@ private theorem step_pk_cl {W : ℕ} (h248 : 248 ≤ W) :
 
 private theorem step_pk_st {B W : ℕ} (h248 : 248 ≤ W) : packedWords (B * W) 1 W ≤ B + 2 := by
   unfold packedWords
-  refine Nat.add_le_add_right (Nat.lt_succ_iff.mp (Nat.div_lt_of_lt_mul ?_)) 2
-  rw [Nat.mul_one, Nat.mul_succ, Nat.mul_comm W B]
-  omega
+  rw [Nat.mul_one, Nat.add_sub_assoc (by omega : 1 ≤ W)]
+  stride_omega
 
 private theorem step_safe {B W U M : ℕ} (h248 : 248 ≤ W) (hU : U ≤ 32) (hM : M ≤ 4)
     (s : Memory.State) (hfr : s.frontier = B + 16) :
