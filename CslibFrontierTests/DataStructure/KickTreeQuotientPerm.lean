@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Tests for universal key-quotienting bijection (`KickTree.QuotientPerm`)
@@ -152,59 +153,14 @@ theorem fullQuotBits_superexponential_bound (n V : ℕ) :
 /-! ## 3. Non-vacuity across `U = n`, `U = 2n`, and `U = 2 ^ (2 ^ n)` -/
 
 private def zeroQuotientPermSeed (a m b_aux c n : ℕ) : QuotientPermSeed a m b_aux c n where
-  top := fun _ _ _ => 0
+  top := 0
   α₀ := 0
-  botA₀ := fun _ _ => 0
+  botA₀ := 0
   α₁ := 0
-  botA₁₂ := fun _ _ => 0
-  botShard := fun _ _ => 0
-  botNR := ⟨fun _ => ⟨fun _ _ => 0, fun _ _ => 0, fun _ _ => 0⟩⟩
-  botAuxB := fun _ _ => 0
-
-private theorem simpleTabEval_zero_table {β : Type*} {d M : ℕ} (y : Fin d → β) :
-    simpleTabEval (fun (_ : Fin d) (_ : β) => (0 : Fin (2 ^ M))) y = 0 := by
-  apply Fin.ext
-  dsimp only [simpleTabEval]
-  have h0 : (Cslib.BitString.equivFin M).symm (0 : Fin (2 ^ M)) = 0 :=
-    (Cslib.BitString.equivFin M).symm_apply_eq.mpr
-      (Fin.ext (Cslib.BitString.val_equivFin_false M).symm)
-  simp only [h0, Finset.sum_const_zero]
-  exact Cslib.BitString.val_equivFin_false M
-
-private theorem doubleTabHash_zero_bot {c d b U M : ℕ}
-    (T₁ : DoubleTabTopSeed c d b) (u : Fin U) :
-    doubleTabHash c d b U M T₁ (fun _ _ => 0) u = 0 :=
-  simpleTabEval_zero_table _
-
-private theorem nrComposedEquiv_zero_blocks (a' : ℕ) :
-    ∀ (t : ℕ) (blks : Fin t → NRBlockFuncs a'),
-      (∀ r x, (blks r).f₀ x = 0) → (∀ r x, (blks r).f₁ x = 0) → (∀ r x, (blks r).f₂ x = 0) →
-      ∀ u : Fin (2 ^ a'), nrComposedEquiv a' t blks u = u
-  | 0, _, _, _, _, _ => by simp [nrComposedEquiv_zero]
-  | t + 1, blks, hf₀, hf₁, hf₂, u => by
-      rw [nrComposedEquiv_succ, Equiv.trans_apply,
-        nrComposedEquiv_zero_blocks a' t (fun i => blks i.castSucc)
-          (fun i => hf₀ i.castSucc) (fun i => hf₁ i.castSucc) (fun i => hf₂ i.castSucc) u]
-      dsimp only [nrBlockEquiv, Equiv.permCongr_apply, nrPairBlock, Equiv.trans_apply,
-        Equiv.symm_symm, FeistelPerm.feistelRightEquiv_apply, FeistelPerm.feistelPairEquiv_apply,
-        FeistelPerm.feistelPair, FeistelPerm.feistelHead]
-      rw [hf₀, hf₁, hf₂]
-      simp
-
-private theorem toOuterMeasure_toReal_pos_of_mem {α : Type*} [Fintype α] [Nonempty α]
-    {E : Set α} {x : α} (hx : x ∈ E) :
-    0 < ((PMF.uniformOfFintype α).toOuterMeasure E).toReal := by
-  have hpos : 0 < (PMF.uniformOfFintype α).toOuterMeasure E := by
-    have h1 : (PMF.uniformOfFintype α) x ≤ (PMF.uniformOfFintype α).toOuterMeasure E := by
-      rw [← PMF.toOuterMeasure_apply_singleton]
-      exact (PMF.uniformOfFintype α).toOuterMeasure.mono (Set.singleton_subset_iff.mpr hx)
-    refine lt_of_lt_of_le ?_ h1
-    simp [PMF.uniformOfFintype_apply]
-  have hle1 : (PMF.uniformOfFintype α).toOuterMeasure E ≤ 1 := by
-    rw [PMF.toOuterMeasure_apply]
-    exact (tsum_le_tsum (Set.indicator_le_self E _)).trans_eq
-      (PMF.uniformOfFintype α).tsum_coe
-  exact ENNReal.toReal_pos hpos.ne' (ne_top_of_le_ne_top ENNReal.one_ne_top hle1)
+  botA₁₂ := 0
+  botShard := 0
+  botNR := ⟨fun _ => ⟨0, 0, 0⟩⟩
+  botAuxB := 0
 
 private theorem not_caseA_self {n : ℕ} (h4n : 4 ≤ n) :
     ¬ (bucketIndexBits n + caseAGap 0 n ≤ FeistelQuotient.keyBits n) := by
@@ -220,52 +176,25 @@ private theorem fullBucket_zeroSeed_val {n : ℕ} (h4n : 4 ≤ n) (u : Fin n)
     (fullBucket (le_rfl : n ≤ n)
       (zeroQuotientPermSeed (FeistelQuotient.keyBits n) (bucketIndexBits n) 2 0 n) u).val =
       u.val := by
-  have hnr : ∀ y : Fin (2 ^ suffixBits (FeistelQuotient.keyBits n) (bucketIndexBits n)),
-      nrComposedEquiv (suffixBits (FeistelQuotient.keyBits n) (bucketIndexBits n)) (nrRounds 0)
-        (concreteRounds (zeroQuotientPermSeed (FeistelQuotient.keyBits n)
-          (bucketIndexBits n) 2 0 n)).caseB.nrBlocks y = y :=
-    nrComposedEquiv_zero_blocks _ _ _
-      (fun _ x => by
-        dsimp only [concreteRounds, zeroQuotientPermSeed]
-        exact doubleTabHash_zero_bot _ x)
-      (fun _ x => by
-        dsimp only [concreteRounds, zeroQuotientPermSeed]
-        exact doubleTabHash_zero_bot _ x)
-      (fun _ x => by
-        dsimp only [concreteRounds, zeroQuotientPermSeed]
-        exact doubleTabHash_zero_bot _ x)
-  have hfsh : ∀ y : Fin (2 ^ suffixBits (FeistelQuotient.keyBits n) (bucketIndexBits n)),
-      (concreteRounds (zeroQuotientPermSeed (FeistelQuotient.keyBits n)
-        (bucketIndexBits n) 2 0 n)).caseB.fShard y = 0 := fun x => by
-    dsimp only [concreteRounds, zeroQuotientPermSeed]
-    exact doubleTabHash_zero_bot _ x
+  set a := FeistelQuotient.keyBits n
+  set m := bucketIndexBits n
+  set θ₀ := zeroQuotientPermSeed a m 2 0 n
+  have hnr : nrComposedEquiv (suffixBits a m) (nrRounds 0) (concreteRounds θ₀).caseB.nrBlocks =
+      Equiv.refl _ :=
+    nrComposedEquiv_zero_blocks _ _ _ (fun _ _ => simpleTabEval_zero _)
+      (fun _ _ => simpleTabEval_zero _) (fun _ _ => simpleTabEval_zero _)
+  have hfsh : (concreteRounds θ₀).caseB.fShard = 0 := funext fun _ => simpleTabEval_zero _
   have hxor : ∀ {k : ℕ} (x : Fin (2 ^ k)), x ^^^ 0 = x := fun x => by simp
-  have hcb : (caseBEquiv (bucketIndexBits_le_keyBits (le_rfl : n ≤ n))
-      (concreteRounds (zeroQuotientPermSeed (FeistelQuotient.keyBits n)
-        (bucketIndexBits n) 2 0 n)).caseB (embedKey u)).1 =
-      (FeistelPerm.bitDomainEquiv (shardBits_le_bucketBits (bucketIndexBits n))).symm
-        ((FeistelPerm.bitDomainEquiv (shardBits_le_of_le
-            (bucketIndexBits_le_keyBits (le_rfl : n ≤ n))) (embedKey u)).1 ^^^
-          (concreteRounds (zeroQuotientPermSeed (FeistelQuotient.keyBits n)
-            (bucketIndexBits n) 2 0 n)).caseB.fShard
-            (FeistelPerm.bitDomainEquiv (shardBits_le_of_le
-              (bucketIndexBits_le_keyBits (le_rfl : n ≤ n))) (embedKey u)).2,
-         (suffixSplitEquiv (bucketIndexBits_le_keyBits (le_rfl : n ≤ n))
-           (nrComposedEquiv (suffixBits (FeistelQuotient.keyBits n) (bucketIndexBits n))
-             (nrRounds 0)
-             (concreteRounds (zeroQuotientPermSeed (FeistelQuotient.keyBits n)
-               (bucketIndexBits n) 2 0 n)).caseB.nrBlocks
-             (FeistelPerm.bitDomainEquiv (shardBits_le_of_le
-               (bucketIndexBits_le_keyBits (le_rfl : n ≤ n))) (embedKey u)).2)).1) := rfl
   dsimp only [fullBucket, concreteBucket, quotientPermEquiv]
   simp only [not_caseA_self h4n, ↓reduceIte]
-  rw [hcb, hfsh, hnr, hxor]
-  change u.val % 2 ^ shardBits (bucketIndexBits n) +
-      2 ^ shardBits (bucketIndexBits n) *
-        ((u.val / 2 ^ shardBits (bucketIndexBits n)) %
-          2 ^ localBucketBits (bucketIndexBits n)) = u.val
-  have hloc_div : u.val / 2 ^ shardBits (bucketIndexBits n) <
-      2 ^ localBucketBits (bucketIndexBits n) := by
+  dsimp only [caseBEquiv, shardLocalMergeEquiv, Equiv.trans_apply, Equiv.prodCongr_apply,
+    Prod.map_apply, Equiv.coe_refl, id_eq, Equiv.prodAssoc_symm_apply,
+    FeistelPerm.feistelPairEquiv_apply, FeistelPerm.feistelPair, FeistelPerm.feistelHead]
+  rw [hnr, hfsh]
+  simp only [Pi.zero_apply, hxor]
+  change u.val % 2 ^ shardBits m +
+      2 ^ shardBits m * ((u.val / 2 ^ shardBits m) % 2 ^ localBucketBits m) = u.val
+  have hloc_div : u.val / 2 ^ shardBits m < 2 ^ localBucketBits m := by
     rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add,
       Nat.sub_add_cancel (shardBits_le_bucketBits _)]
     exact hu
@@ -275,13 +204,12 @@ private theorem fullAux_zeroSeed_eq_zero {n : ℕ} (h4n : 4 ≤ n) (u : Fin n) :
     fullAux (le_rfl : n ≤ n)
       (zeroQuotientPermSeed (FeistelQuotient.keyBits n) (bucketIndexBits n) 2 0 n) u = 0 := by
   dsimp only [fullAux, concreteAux]
-  simp only [not_caseA_self h4n, ↓reduceIte]
-  dsimp only [zeroQuotientPermSeed]
-  exact doubleTabHash_zero_bot _ _
+  simp only [not_caseA_self h4n, ↓reduceIte, zeroQuotientPermSeed, doubleTabHash,
+    simpleTabEval_zero]
 
 /-- Tight `U = n` (`0`-bit quotients, Case B) non-vacuity of `prob_fullQuotientPerm_forall_mem_le`
 and `fullDecode` round-trip key recovery, using a 2-bucket target set `{0, 2 ^ shardBits m}`
-inside shard `0` with an explicit positive-measure witness (`0 < p_hit`). -/
+inside shard `0` with an explicit positive-measure witness (`0 < p_hit`) and `< 1` upper bound. -/
 theorem fullQuotientPerm_tight_universe_nonvacuous :
     let n := quotientPermThreshold 0
     let m := bucketIndexBits n
@@ -309,47 +237,57 @@ theorem fullQuotientPerm_tight_universe_nonvacuous :
         {θ | ∀ u ∈ T,
           fullBucket hnU θ u ∈ B ∧
           fullAux hnU θ u ∈ ({0} : Finset (Fin (2 ^ 2)))}).toReal
-      0 < p_hit ∧
-      p_hit ≤ (((2 : ℝ) / (2 ^ m : ℝ)) * ((1 : ℝ) / (2 ^ 2 : ℝ))) ^ 2 + 1 / (n : ℝ) := by
+      let rhs := (((2 : ℝ) / (2 ^ m : ℝ)) * ((1 : ℝ) / (2 ^ 2 : ℝ))) ^ 2 + 1 / (n : ℝ)
+      0 < p_hit ∧ p_hit ≤ rhs ∧ rhs < 1 := by
   intro n m hpow_lt_m hpow_lt_n u₀ u₁ b₀ b₁ T B
   have h4n : 4 ≤ n := four_le_quotientPermThreshold 0
-  refine ⟨le_rfl, fun θ u => fullDecode_fullBucket_fullQuot le_rfl θ u, ?_, ?_⟩
-  · refine toOuterMeasure_toReal_pos_of_mem
-      (x := zeroQuotientPermSeed (FeistelQuotient.keyBits n) m 2 0 n) ?_
+  refine ⟨le_rfl, fun θ u => fullDecode_fullBucket_fullQuot le_rfl θ u, ?_, ?_, ?_⟩
+  · refine (PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
+      ⟨zeroQuotientPermSeed (FeistelQuotient.keyBits n) m 2 0 n, ?_,
+        PMF.mem_support_uniformOfFintype _⟩
     intro u hu
     refine ⟨?_, mem_singleton.mpr (fullAux_zeroSeed_eq_zero h4n u)⟩
     rcases mem_insert.mp hu with rfl | hu₁
-    · have hfb : fullBucket (le_rfl : n ≤ n)
-          (zeroQuotientPermSeed (FeistelQuotient.keyBits n) m 2 0 n) u₀ = b₀ :=
-        Fin.ext (fullBucket_zeroSeed_val h4n u₀ (Nat.two_pow_pos m))
-      rw [hfb]
+    · rw [show fullBucket (le_rfl : n ≤ n)
+        (zeroQuotientPermSeed (FeistelQuotient.keyBits n) m 2 0 n) u₀ = b₀ from
+        Fin.ext (fullBucket_zeroSeed_val h4n u₀ (Nat.two_pow_pos m))]
       exact mem_insert_self _ _
-    · rw [mem_singleton.mp hu₁]
-      have hfb : fullBucket (le_rfl : n ≤ n)
-          (zeroQuotientPermSeed (FeistelQuotient.keyBits n) m 2 0 n) u₁ = b₁ :=
-        Fin.ext (fullBucket_zeroSeed_val h4n u₁ hpow_lt_m)
-      rw [hfb]
+    · rw [mem_singleton.mp hu₁, show fullBucket (le_rfl : n ≤ n)
+        (zeroQuotientPermSeed (FeistelQuotient.keyBits n) m 2 0 n) u₁ = b₁ from
+        Fin.ext (fullBucket_zeroSeed_val h4n u₁ hpow_lt_m)]
       exact mem_insert_of_mem (mem_singleton_self _)
   · have h2κ : 2 ≤ quotientPermInd 0 n := (quotientPermInd_le_self_of_threshold le_rfl).2.1
-    have hne_u : u₀ ≠ u₁ := fun h =>
-      (Nat.two_pow_pos (shardBits m)).ne' (congrArg Fin.val h).symm
-    have hne_b : b₀ ≠ b₁ := fun h =>
-      (Nat.two_pow_pos (shardBits m)).ne' (congrArg Fin.val h).symm
-    have hT_card : #T = 2 := card_pair hne_u
-    have hB_card : #B = 2 := card_pair hne_b
+    have hT_card : #T = 2 :=
+      card_pair fun h => (Nat.two_pow_pos (shardBits m)).ne' (congrArg Fin.val h).symm
+    have hB_card : #B = 2 :=
+      card_pair fun h => (Nat.two_pow_pos (shardBits m)).ne' (congrArg Fin.val h).symm
     have hB_shard : ∀ b ∈ B, bucketShard m b = 0 := by
       intro b hb
       rcases mem_insert.mp hb with rfl | hb₁
-      · apply Fin.ext
-        simp [b₀, bucketShard, FeistelPerm.bitDomainEquiv, FeistelQuotient.keyLow]
+      · exact Fin.ext (by
+          simp [b₀, bucketShard, FeistelPerm.bitDomainEquiv, FeistelQuotient.keyLow])
       · rw [mem_singleton.mp hb₁]
-        apply Fin.ext
-        simp [b₁, bucketShard, FeistelPerm.bitDomainEquiv, FeistelQuotient.keyLow]
+        exact Fin.ext (by
+          simp [b₁, bucketShard, FeistelPerm.bitDomainEquiv, FeistelQuotient.keyLow])
     have hbound := prob_fullQuotientPerm_forall_mem_le (U := n) (b_aux := 2) (c := 0) (n := n)
       le_rfl le_rfl (S := T) (T := T) (by omega) Subset.rfl (by omega)
       0 B hB_shard ({0} : Finset (Fin (2 ^ 2)))
     simpa only [hT_card, hB_card, card_singleton, Nat.cast_ofNat, Nat.cast_one, zero_add,
       pow_one] using hbound
+  · have h4m_nat : 4 ≤ 2 ^ m :=
+      (by decide : 4 ≤ 2 ^ 2).trans
+        (Nat.pow_le_pow_right two_pos (Nat.le_log_of_pow_le Nat.one_lt_two h4n))
+    have h4m : (4 : ℝ) ≤ (2 ^ m : ℝ) := by exact_mod_cast h4m_nat
+    have h4r : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast h4n
+    have hterm : ((2 : ℝ) / (2 ^ m : ℝ)) * ((1 : ℝ) / (2 ^ 2 : ℝ)) ≤ 1 / 8 := by
+      have hdiv : (2 : ℝ) / (2 ^ m : ℝ) ≤ 1 / 2 := by
+        rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+        linarith
+      linarith
+    have hsq : (((2 : ℝ) / (2 ^ m : ℝ)) * ((1 : ℝ) / (2 ^ 2 : ℝ))) ^ 2 ≤ (1 / 8 : ℝ) ^ 2 :=
+      pow_le_pow_left₀ (by positivity) hterm 2
+    have hinv : 1 / (n : ℝ) ≤ 1 / 4 := one_div_le_one_div_of_le (by norm_num) h4r
+    linarith
 
 /-- Per-key multiplicative bound `prob_fullQuotientPerm_forall_mem_perKey_le` across both
 `U = 2 * n` (Case B) and super-exponential `U = 2 ^ (2 ^ n)` (Case A, strictly violating
@@ -378,30 +316,6 @@ theorem fullQuotientPerm_perKey_small_and_huge_nonvacuous :
     hnU le_rfl (S := T) (T := T) (hT.trans hκ_n) Subset.rfl hT 0 B (fun u _ => hB u) A
   simpa only [zero_add, pow_one] using hbound
 
-private theorem card_halfDomain128 :
-    #(univ.filter fun u : Fin 128 =>
-        (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7) u).1 = 0) = 64 := by
-  let emb : Fin (2 ^ (7 - shardBits 2)) ↪ Fin 128 :=
-    ⟨fun y => (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7)).symm (0, y),
-     fun _ _ h =>
-       (Prod.mk.inj ((FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7)).symm.injective
-         h)).2⟩
-  have heq : (univ.filter fun u : Fin 128 =>
-      (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7) u).1 = 0) = univ.map emb := by
-    ext u
-    simp only [mem_filter, mem_univ, true_and, mem_map]
-    constructor
-    · intro h
-      refine ⟨(FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7) u).2, ?_⟩
-      change (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7)).symm (0, _) = u
-      rw [← h, Prod.mk.eta, Equiv.symm_apply_apply]
-    · rintro ⟨y, rfl⟩
-      change ((FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7))
-        ((FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7)).symm (0, y))).1 = 0
-      rw [Equiv.apply_symm_apply]
-  rw [heq, card_map, card_univ, Fintype.card_fin]
-  decide
-
 /-- Non-vacuity of `prob_concreteCaseB_shardLoad_outside_le` at `n = quotientPermThreshold 0`,
 `a = 7, m = 2` (`2` shards, 64-key half-domain `S = {u : Fin 128 | (bitDomainEquiv _ u).1 = 0}`,
 mean load `32`), `k_mom = 3`, and `a_dev = 24`, proving both positive failure probability
@@ -420,36 +334,43 @@ theorem shardLoad_concentration_nonvacuous :
     0 < p_bad ∧ p_bad ≤ rhs ∧ rhs ≤ 65 / 128 := by
   intro n S p_bad rhs
   have h4n : 4 ≤ n := four_le_quotientPermThreshold 0
-  have hb_pos : 1 ≤ quotientPermCharBits n := by rw [quotientPermCharBits_eq]; omega
-  have hm_hi : 2 ≤ 8 * quotientPermCharBits n := by omega
-  have hclog2 : 2 ≤ Nat.clog 2 (max n 2) := by
-    calc 2 = Nat.clog 2 4 := by decide
-      _ ≤ Nat.clog 2 (max n 2) := Nat.clog_mono_right 2 (by omega)
-  have hcaseB : 7 < 2 + caseAGap 0 n := by unfold caseAGap; omega
-  have hnotA : ¬ (2 + caseAGap 0 n ≤ 7) := not_le.mpr hcaseB
-  have hk_ind : 2 * 3 ≤ quotientPermInd 0 n := by rw [quotientPermInd_eq]; omega
-  have hS_card : #S = 64 := card_halfDomain128
+  have hclog2 : 2 ≤ Nat.clog 2 (max n 2) :=
+    (by decide : 2 = Nat.clog 2 4).trans_le (Nat.clog_mono_right 2 (by omega))
+  have hcaseB : 7 < 2 + caseAGap 0 n := by
+    unfold caseAGap
+    omega
+  have hS_card : #S = 64 :=
+    (Finset.card_bij (t := (univ : Finset (Fin 64)))
+      (fun u _ => (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7) u).2)
+      (fun _ _ => mem_univ _)
+      (fun u₁ hu₁ u₂ hu₂ h => (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7)).injective
+        (Prod.ext ((mem_filter.mp hu₁).2.trans (mem_filter.mp hu₂).2.symm) h))
+      (fun y _ => ⟨(FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7)).symm (0, y),
+        mem_filter.mpr ⟨mem_univ _, by simp⟩, by simp⟩)).trans (by simp)
   have hp_pos : 0 < p_bad := by
-    let θ₀ : QuotientPermSeed 7 2 1 0 n := zeroQuotientPermSeed 7 2 1 0 n
-    refine toOuterMeasure_toReal_pos_of_mem (x := θ₀) ⟨0, ?_⟩
+    let θ₀ := zeroQuotientPermSeed 7 2 1 0 n
+    refine (PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
+      ⟨θ₀, ⟨0, ?_⟩, PMF.mem_support_uniformOfFintype _⟩
     have hfilt : S.filter
-        (fun u => bucketShard 2 (concreteBucket (by decide : 2 ≤ 7) θ₀ u) = 0) = S := by
-      refine filter_true_of_mem fun u hu => ?_
-      have hu0 : (FeistelPerm.bitDomainEquiv (by decide : shardBits 2 ≤ 7) u).1 = 0 :=
-        (mem_filter.mp hu).2
-      have hsh : bucketShard 2 (concreteBucket (by decide : 2 ≤ 7) θ₀ u) =
-          caseBShard (by decide : 2 ≤ 7) (concreteRounds θ₀).caseB u := by
-        simp [concreteBucket, quotientPermEquiv, hnotA, caseBShard]
-      rw [hsh, caseBShard_eq_feistelHead]
-      dsimp only [FeistelPerm.feistelHead, concreteRounds, θ₀, zeroQuotientPermSeed]
-      rw [hu0, doubleTabHash_zero_bot]
-      simp
+        (fun u => bucketShard 2 (concreteBucket (by decide : 2 ≤ 7) θ₀ u) = 0) = S :=
+      filter_true_of_mem fun u hu => by
+        have hsh : bucketShard 2 (concreteBucket (by decide : 2 ≤ 7) θ₀ u) =
+            caseBShard (by decide : 2 ≤ 7) (concreteRounds θ₀).caseB u := by
+          simp [concreteBucket, quotientPermEquiv, not_le.mpr hcaseB, caseBShard]
+        rw [hsh, caseBShard_eq_feistelHead]
+        dsimp only [FeistelPerm.feistelHead, concreteRounds, θ₀, zeroQuotientPermSeed,
+          doubleTabHash]
+        rw [(mem_filter.mp hu).2, simpleTabEval_zero]
+        simp
     rw [hfilt, hS_card]
     norm_num
-  have h := prob_concreteCaseB_shardLoad_outside_le (b_aux := 1) (c := 0) (k_mom := 3)
-    (a := 7) (m := 2) (n := n) (by decide) hcaseB le_rfl hm_hi (by decide) hk_ind
-    S (a_dev := 24) (by rw [hS_card]; simp [shardBits]; norm_num) (by norm_num)
   have hp_le : p_bad ≤ rhs := by
+    have hcb := quotientPermCharBits_eq n
+    have hind := quotientPermInd_eq 0 n
+    have h := prob_concreteCaseB_shardLoad_outside_le (b_aux := 1) (c := 0) (k_mom := 3)
+      (a := 7) (m := 2) (n := n) (by decide) hcaseB le_rfl (by omega) (by decide) (by omega)
+      S (a_dev := 24) (by norm_num [hS_card, shardBits]) (by norm_num)
+    have hmean : (#S : ℝ) / (2 ^ shardBits 2 : ℝ) = 32 := by norm_num [hS_card, shardBits]
     have hset :
         {θ : QuotientPermSeed 7 2 1 0 n | ∃ σ : Fin 2,
           (24 : ℝ) ≤ |(#(S.filter
@@ -457,24 +378,16 @@ theorem shardLoad_concentration_nonvacuous :
         {θ | ∃ σ : Fin (2 ^ shardBits 2),
           (24 : ℝ) ≤ |(#(S.filter
               fun u => bucketShard 2 (concreteBucket (by decide : 2 ≤ 7) θ u) = σ) : ℝ) -
-            (#S : ℝ) / (2 ^ shardBits 2 : ℝ)|} := by
-      ext θ
-      exact exists_congr fun σ => by rw [hS_card]; norm_num [shardBits]
-    have hrhs :
-        1 / (8 * (n : ℝ) ^ 2) +
-          (2 : ℝ) ^ 2 *
-            ((3 : ℝ) * 3 * ((#S : ℝ) / (2 ^ shardBits 2 : ℝ)) / 24 ^ 2) ^ 3 = rhs := by
-      rw [hS_card]
-      norm_num [rhs, shardBits]
+            (#S : ℝ) / (2 ^ shardBits 2 : ℝ)|} :=
+      Set.ext fun θ => exists_congr fun σ => by rw [hmean]
     dsimp only [p_bad]
-    rw [hset, ← hrhs]
-    exact h
+    rw [hset]
+    simpa only [rhs, hmean, zero_add, Nat.cast_ofNat,
+      show (2 : ℝ) ^ 2 = 4 by norm_num] using h
   refine ⟨hp_pos, hp_le, ?_⟩
-  have hn_sq : (128 : ℝ) ≤ 8 * (n : ℝ) ^ 2 := by
-    have h4r : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast h4n
-    nlinarith
+  have h4r : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast h4n
   have hinv : 1 / (8 * (n : ℝ) ^ 2) ≤ 1 / 128 :=
-    one_div_le_one_div_of_le (by norm_num) hn_sq
+    one_div_le_one_div_of_le (by norm_num) (by nlinarith)
   have htail : (4 : ℝ) * ((3 : ℝ) * 3 * 32 / 24 ^ 2) ^ 3 = 1 / 2 := by norm_num
   dsimp only [rhs]
   linarith
