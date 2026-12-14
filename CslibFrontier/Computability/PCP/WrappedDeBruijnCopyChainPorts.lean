@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
+public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.PermutationTable
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.PolyTime
@@ -37,6 +39,8 @@ width to compile the normalized rows of a raw circuit to a routing table.
   occupied pin to its supplying port.
 * `Cslib.PCP.mem_wrappedDeBruijnCopyChainSources`: the routing sources are
   exactly the input words of occupied pins.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainSources`: native emission of the
+  little-endian source words consumed by routing queries.
 * `Cslib.PCP.wrappedDeBruijnCopyChainWidth_spec`: the chosen width fits every label
   and gives a linear bound on the number of routing words.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable`: native
@@ -255,6 +259,32 @@ def wrappedDeBruijnCopyChainSources (width inputs : ℕ) (rows : List CopyChainG
     List (Fin (width + 2) → ZMod 2) :=
   (wrappedDeBruijnCopyChainPairs width inputs rows).map fun p =>
     (BitString.zmodEquivFin (width + 2)).symm (Fin.ofNat _ p.1)
+
+/-- Write the selected source words as fixed-width little-endian bit lists in native polynomial
+time. The label width is unary, the input count is binary, and the gate rows are framed. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainSources :
+    ComputableInPolyTime
+      (fun x => (wrappedDeBruijnCopyChainSources x.1 x.2.1 x.2.2).map BitString.zmodToBits)
+      (encProd encUnary (encProd encNat (encList encCopyChainGateRow))) (encList encBits) := by
+  let encIn := encProd encUnary (encProd encNat (encList encCopyChainGateRow))
+  have hwidth : ComputableInPolyTime (fun x => x.1 + 2) encIn encUnary := by polytime [encIn]
+  have hbits : ComputableInPolyTime
+      (fun q : ℕ × (ℕ × ℕ) => BitString.lowBits q.1 q.2.1)
+      (encProd encUnary (encProd encNat encNat)) encBits := by polytime
+  refine (mapWith hbits hwidth computableInPolyTime_wrappedDeBruijnCopyChainPairs).of_enc_eq ?_
+  intro x
+  congr 1
+  simp only [wrappedDeBruijnCopyChainSources, List.map_map]
+  apply List.map_congr_left
+  intro p _
+  let i := Fin.ofNat (2 ^ (x.1 + 2)) p.1
+  symm
+  change BitString.lowBits (x.1 + 2) p.1 =
+    BitString.zmodToBits ((BitString.zmodEquivFin (x.1 + 2)).symm i)
+  rw [← BitString.lowBits_mod_two_pow (x.1 + 2) p.1]
+  change BitString.lowBits (x.1 + 2) i.val = _
+  rw [BitString.lowBits_eq_ofFn_equivFin_symm]
+  exact congrArg List.ofFn (funext fun _ => (BitString.bitEquiv.apply_symm_apply _).symm)
 
 /-- The selected source words are exactly the input ports of occupied gates. -/
 theorem mem_wrappedDeBruijnCopyChainSources {width : ℕ} (inputs : ℕ)
