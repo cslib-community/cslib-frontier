@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 public import CslibFrontier.Computability.PolyTime.BitGateSchedule
+public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.OfFnPositions
@@ -350,18 +351,19 @@ theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ)
     (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
     (hsteps : steps ≤ m + 1) (v : WrappedDeBruijnVertex k m) (b : Bool) :
     let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
-    let encode (w : Fin (k + 1) → ZMod 2) := List.ofFn fun i => BitString.bitEquiv (w i)
-    wrappedDeBruijnTableWire ⟨rows, sources.map encode, steps, (v.layer - ℓ₀).val, encode v.word⟩ =
-      some b ↔
+    wrappedDeBruijnTableWire
+      ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val,
+        BitString.zmodToBits v.word⟩ = some b ↔
       (∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v) ∧
       b = BitString.bitEquiv (dir v) := by
-  intro dir encode
+  intro dir
   let stage := (v.layer - ℓ₀).val
-  have hinj : Function.Injective encode := fun _ _ h => funext fun i =>
-    BitString.bitEquiv.injective (congrFun (List.ofFn_inj.mp h) i)
+  have hinj : Function.Injective (BitString.zmodToBits (k := k + 1)) :=
+    Function.LeftInverse.injective BitString.bitsToZMod_zmodToBits
   have hguard : (decide (stage < steps) &&
-      (sources.map encode).any (fun w => decide (wrappedDeBruijnTableRouteWord rows stage w =
-        encode v.word))) = true ↔
+      (sources.map BitString.zmodToBits).any
+        (fun w => decide (wrappedDeBruijnTableRouteWord rows stage w =
+          BitString.zmodToBits v.word))) = true ↔
       ∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true]
     constructor
@@ -377,11 +379,12 @@ theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ)
       have hstage : stage = s := by
         change (v.layer - ℓ₀).val = s
         rw [← he, val_wrappedDeBruijnRoute_sub_start, Nat.mod_eq_of_lt (hs.trans_le hsteps)]
-      refine ⟨hstage ▸ hs, encode u, List.mem_map_of_mem hu, ?_⟩
+      refine ⟨hstage ▸ hs, BitString.zmodToBits u, List.mem_map_of_mem hu, ?_⟩
       rw [hstage]
       exact (wrappedDeBruijnTableRouteWord_eq rows ℓ₀ u s (hs.le.trans hsteps)).trans
-        (congrArg (encode ∘ WrappedDeBruijnVertex.word) he)
-  have hbit : BitString.bitEquiv (dir v) = wrappedDeBruijnTableBit rows stage (encode v.word) :=
+        (congrArg (BitString.zmodToBits ∘ WrappedDeBruijnVertex.word) he)
+  have hbit : BitString.bitEquiv (dir v) =
+      wrappedDeBruijnTableBit rows stage (BitString.zmodToBits v.word) :=
     bitEquiv_wrappedDeBruijnTableSwitch rows ℓ₀ v
   unfold wrappedDeBruijnTableWire
   split_ifs with h
@@ -417,9 +420,8 @@ theorem computableInPolyTime_wrappedDeBruijnTableWire :
 def wrappedDeBruijnSelectedWire {k m : ℕ} (rows : List (List ℕ))
     (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
     (v : WrappedDeBruijnVertex k m) : Option (ZMod 2) :=
-  let encode (w : Fin (k + 1) → ZMod 2) := List.ofFn fun i => BitString.bitEquiv (w i)
   let query : WrappedDeBruijnTableWireQuery :=
-    ⟨rows, sources.map encode, steps, (v.layer - ℓ₀).val, encode v.word⟩
+    ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val, BitString.zmodToBits v.word⟩
   (wrappedDeBruijnTableWire query).map BitString.bitEquiv.symm
 
 /-- A typed wire is present precisely at an occupied route step and points in
