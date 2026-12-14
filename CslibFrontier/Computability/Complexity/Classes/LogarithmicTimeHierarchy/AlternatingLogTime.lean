@@ -3057,22 +3057,6 @@ section SharedAltInfra
 @[expose] def tapeBits (L v : ℕ) (z : ℤ) : Option Bool :=
   if 0 ≤ z ∧ z < L then some (v.testBit z.toNat) else none
 
-/-- Reading `tapeBits L v` with fuel `hf : L < fuel` yields its `L` little-endian bits. -/
-theorem readIndexBits_tapeBits (L v fuel : ℕ) (hf : L < fuel) :
-    readIndexBits (tapeBits L v) fuel 0 = List.ofFn (fun i : Fin L => v.testBit i.val) := by
-  have hspec := readIndexBits_spec_unique (tapeBits L v) fuel L hf
-    (by simp only [tapeBits, show ¬ (0 ≤ (L : ℤ) ∧ (L : ℤ) < L) by omega, ↓reduceIte])
-    (fun c hc => by simp only [tapeBits, Nat.cast_nonneg, Nat.cast_lt.mpr hc, and_self,
-      ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true])
-  refine List.ext_getElem (by rw [hspec.1, List.length_ofFn]) fun i hi _ => ?_
-  have hiL : i < L := hspec.1 ▸ hi
-  have hg := hspec.2 i hiL
-  simp only [tapeBits, Nat.cast_nonneg, Nat.cast_lt.mpr hiL, and_self, ↓reduceIte,
-    Int.toNat_natCast, Option.some.injEq] at hg
-  rw [List.getD_eq_getElem _ _ hi] at hg
-  rw [List.getElem_ofFn]
-  exact hg.symm
-
 /-- Zero-width `tapeBits` is blank everywhere. -/
 theorem tapeBits_zero (v : ℕ) : tapeBits 0 v = fun _ => none := by
   funext z
@@ -3092,8 +3076,34 @@ theorem tapeBits_none {L v : ℕ} {z : ℤ} (hz : ¬ (0 ≤ z ∧ z < L)) :
     tapeBits L v z = none :=
   ite_eq_right_iff.mpr fun h => absurd h hz
 
+/-- Reading `tapeBits L v` with fuel `hf : L ≤ fuel` yields its `L` little-endian bits. -/
+theorem readIndexBits_tapeBits (L v fuel : ℕ) (hf : L ≤ fuel) :
+    readIndexBits (tapeBits L v) fuel 0 = List.ofFn (fun i : Fin L => v.testBit i.val) := by
+  have aux (m : ℕ) : ∀ i k : ℕ, k ≤ m →
+      readIndexBits (tapeBits (i + k) v) m i =
+        List.ofFn (fun j : Fin k => v.testBit (i + j.val)) := by
+    induction m with
+    | zero =>
+      intro i k hk
+      obtain rfl : k = 0 := Nat.le_zero.mp hk
+      simp only [readIndexBits, List.ofFn_zero]
+    | succ m ih =>
+      intro i k hk
+      cases k with
+      | zero =>
+        have hnone : tapeBits (i + 0) v (i : ℤ) = none := tapeBits_none (by omega)
+        simp only [readIndexBits, hnone, List.ofFn_zero]
+      | succ k =>
+        have hat : tapeBits (i + (k + 1)) v (i : ℤ) = some (v.testBit i) :=
+          tapeBits_at (by omega)
+        simp only [readIndexBits, hat, List.ofFn_succ, Fin.val_zero, Nat.add_zero, Fin.val_succ]
+        rw [show i + (k + 1) = (i + 1) + k by omega, ih (i + 1) k (by omega)]
+        exact congrArg (fun l => v.testBit i :: l)
+          (congrArg List.ofFn (funext fun j => congrArg v.testBit (by omega)))
+  simpa only [Nat.zero_add] using aux fuel 0 L hf
+
 /-- `lsbValue` of `readIndexBits` over `tapeBits L v` recovers `v` when `v < 2 ^ L`. -/
-theorem lsbValue_readIndexBits_tapeBits {L v fuel : ℕ} (hf : L < fuel) (hv : v < 2 ^ L) :
+theorem lsbValue_readIndexBits_tapeBits {L v fuel : ℕ} (hf : L ≤ fuel) (hv : v < 2 ^ L) :
     lsbValue (readIndexBits (tapeBits L v) fuel 0) = v := by
   rw [readIndexBits_tapeBits L v fuel hf, ← lowBits_eq_ofFn, lsbValue_lowBits hv]
 

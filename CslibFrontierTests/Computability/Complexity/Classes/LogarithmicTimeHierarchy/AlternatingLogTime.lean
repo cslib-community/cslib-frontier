@@ -22,8 +22,9 @@ namespace CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHie
 
 open Cslib Cslib.BitString Cslib.Complexity Turing.MultiTapeTM
 
-/-- `readIndexBits` stops at the first blank (`none`) cell and `indexAddr` decodes the
-little-endian prefix (ignoring non-blank symbols after a blank gap or at negative indices). -/
+/-- `readIndexBits` stops at the first blank (`none`) cell (and at `L = fuel` on `tapeBits`),
+while `indexAddr` decodes the little-endian prefix (ignoring non-blank symbols after a blank gap
+or at negative indices). -/
 example :
     let tape : ℤ → Option Bool := fun z =>
       if z = 0 then some true
@@ -34,7 +35,10 @@ example :
     let cfg : RandomAccessAltCfg 0 Unit :=
       { state := (), indexTape := tape, indexPos := 0,
         workTapes := Fin.elim0, workTapePos := Fin.elim0, steps := 5 }
-    readIndexBits tape 6 0 = [true, false, true] ∧ cfg.indexAddr = 5 := by
+    readIndexBits tape 6 0 = [true, false, true] ∧ cfg.indexAddr = 5 ∧
+    readIndexBits (tapeBits 3 5) 3 0 = [true, false, true] ∧
+    lsbValue (readIndexBits (tapeBits 3 5) 3 0) = 5 ∧
+    readIndexBits (tapeBits 1 1) 0 0 = [] := by
   decide
 
 /-- Concrete 1-alternation `RandomAccessAltMachine` boundary witness: an existential initial state
