@@ -394,7 +394,6 @@ import CslibFrontierResults.Entries.EarleyParsing
 import CslibFrontierResults.Entries.NoncommutativeABP
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ExplicitPolynomialNWDesign
-import CslibFrontierResults.Entries.SparseDepthTwoThresholdSharpSAT
 import CslibFrontierResults.Entries.ExpansionPseudoReduction
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn

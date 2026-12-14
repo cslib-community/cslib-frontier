@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -10,18 +10,19 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.DominanceEval
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.Partition
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.DominanceEval
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -29,11 +30,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Sparse Depth-Two Threshold Circuit `#SAT` and SAT (`Impagliazzo–Paturi–Schneider 2013`)
 
-Formalizes the deterministic `2 ^ ((1 - ε(c)) * n) * poly(L)`-time and -space `#SAT` and SAT
-algorithm for sparse (`c * n`-wire) depth-two integer-weight threshold circuits
-(`Circuit IntThreshold.signature n 1`) of [ImpagliazzoPaturiSchneider2013] on native multi-tape
-Turing machines (`Turing.MultiTapeTM.ComputableInO`, `Cslib.Complexity.DecidableInTimeO`,
-`Cslib.Complexity.DecidableInExpTime`), reusing `Cslib.Algorithms.BentleyDominance`.
+Formalizes an unregistered step toward the deterministic `2 ^ ((1 - ε(c)) * n) * poly(L)`-time
+and -space `#SAT` and SAT algorithm for sparse (`c * n`-wire) depth-two integer-weight threshold
+circuits (`Circuit IntThreshold.signature n 1`) after [ImpagliazzoPaturiSchneider2013] on native
+multi-tape Turing machines (`Turing.MultiTapeTM.ComputableInO`,
+`Cslib.Complexity.DecidableInExpTime`), reusing `Cslib.Algorithms.BentleyDominance` (pending
+primary-source verification and registry entry).
 
 ## Main definitions
 
@@ -47,13 +49,16 @@ Turing machines (`Turing.MultiTapeTM.ComputableInO`, `Cslib.Complexity.Decidable
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_sparseDepthTwo_sharpSAT_native`: exact
-  deterministic `#SAT` in `Turing.MultiTapeTM.ComputableInO` time and space
+* `Cslib.Circuits.Boolean.WeightedThreshold.sparseDepthTwoSharpSAT_eq`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.sparseDepthTwoSharpSAT_eq_zero_of_not_guard`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.computableInO_sparseDepthTwoSharpSAT`: exact `#SAT`
+  correctness, off-guard zero output, and native `ComputableInO` time and space bound for
+  `sparseDepthTwoSharpSAT`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.exists_sparseDepthTwo_sharpSAT_native`: existential
+  exact deterministic `#SAT` counter in `Turing.MultiTapeTM.ComputableInO` time and space
   `O(⌈2 ^ ((1 - ε(c)) * n)⌉₊ * (L + 1) ^ e)`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.decidableInExpTime_sparseDepthTwoThresholdSAT`:
   `DecidableInExpTime (SparseDepthTwoThresholdSAT c) (encIntThresholdCircuit 1) Sigma.fst (1 - ε)`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.decidableInTimeO_sparseDepthTwoThresholdSAT`:
-  explicit `DecidableInTimeO` running time `O(2 ^ ((1 - ε) * n) * (L + 1) ^ e)`.
 
 ## References
 
@@ -76,7 +81,7 @@ open Turing.MultiTapeTM Cslib.Circuits Cslib.Complexity Cslib.BitString
 
 /-- Positive exponential savings `ε(c) = 1 / (2 * Q (M - 1))` achieved for `c * n`-wire depth-2
 threshold circuits. -/
-@[expose] noncomputable def sparseDepthTwoSavings (c : ℕ) : ℝ :=
+noncomputable def sparseDepthTwoSavings (c : ℕ) : ℝ :=
   1 / (2 * (SparseDepthTwo.scaleQ c (SparseDepthTwo.scaleCount c - 1) : ℝ))
 
 /-- `0 < sparseDepthTwoSavings c < 1` for every `c : ℕ`. -/
@@ -101,19 +106,18 @@ theorem sparseDepthTwoSavings_bounds (c : ℕ) :
 /-! ### 1. Exhaustive Base-Case Counter (`n < N₀`) -/
 
 /-- Evaluate one raw `IntThreshold` gate on the accumulated wire trace `acc`. -/
-@[expose] def evalIntThresholdStep (acc : List Bool) : (List ℤ × ℤ) × List ℕ → List Bool
-  | ((weights, bias), inputs) =>
-    let s := ((weights.zip inputs).map fun p => if acc.getD p.2 false then p.1 else 0).sum
-    acc ++ [decide (bias < s)]
+private def evalIntThresholdStep (acc : List Bool) (g : (List ℤ × ℤ) × List ℕ) : List Bool :=
+  let s := ((g.1.1.zip g.2).map fun p => if acc.getD p.2 false then p.1 else 0).sum
+  acc ++ [decide (g.1.2 < s)]
 
 /-- Evaluate a raw `IntThreshold` gate list on input bits `x` and read output wire `out`. -/
-@[expose] def evalIntThresholdRaw (x : List Bool) (gates : List ((List ℤ × ℤ) × List ℕ))
+private def evalIntThresholdRaw (x : List Bool) (gates : List ((List ℤ × ℤ) × List ℕ))
     (out : ℕ) : Bool :=
   (gates.foldl evalIntThresholdStep x).getD out false
 
 /-- Bounded exhaustive `#SAT` counter used for `n < sparseThresholdN0 c` (clamped at `0`
 otherwise so runtime is always `O(poly(|enc|))`). -/
-@[expose] def bruteForceSafe (c : ℕ) (x : Σ n, Circuit IntThreshold.signature n 1) : ℕ :=
+private def bruteForceSafe (c : ℕ) (x : Σ n, Circuit IntThreshold.signature n 1) : ℕ :=
   let n' := if x.1 < SparseDepthTwo.sparseThresholdN0 c then x.1 else 0
   let rawGates := x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)
   let outWire := x.2.code.2.getD 0 0
@@ -238,34 +242,18 @@ private theorem computableInPolyTime_evalIntThresholdRaw :
       (encProd (encProd (encList (encProd (encProd (encList encIntBin) encIntBin)
         (encList encNat))) encNat) encBits) encBool := by
   open ComputableInPolyTime in
+  let encRawG := encProd (encProd (encList encIntBin) encIntBin) (encList encNat)
+  let encRawList := encList encRawG
+  have _ : ComputableInPolyTime
+      (fun q : (List Bool × ((List ℤ × ℤ) × List ℕ)) × (ℤ × ℕ) => q.1.1.getD q.2.2 false)
+      (encProd (encProd (encList encBool) encRawG) (encProd encIntBin encNat)) encBool :=
+    listGetD_binary (encA := encBool) false (by polytime) (by polytime)
   have hstep : ComputableInPolyTime
       (fun q : List Bool × ((List ℤ × ℤ) × List ℕ) => evalIntThresholdStep q.1 q.2)
-      (encProd (encList encBool)
-        (encProd (encProd (encList encIntBin) encIntBin) (encList encNat)))
-      (encList encBool) := by
-    have hacc := fst (encList encBool)
-      (encProd (encProd (encList encIntBin) encIntBin) (encList encNat))
-    have hg := snd (encList encBool)
-      (encProd (encProd (encList encIntBin) encIntBin) (encList encNat))
-    have hzip := (zip encIntBin encNat).comp (hg.fst'.fst'.prod hg.snd')
-    let encRawG := encProd (encProd (encList encIntBin) encIntBin) (encList encNat)
-    let encPair := encProd encIntBin encNat
-    have hterms := mapWithInput
-      (f := fun (q : List Bool × ((List ℤ × ℤ) × List ℕ)) (p : ℤ × ℕ) =>
-        if q.1.getD p.2 false then p.1 else 0) hzip
-      (ComputableInPolyTime.ite
-        (listGetD_binary (encA := encBool) false
-          (fst (encProd (encList encBool) encRawG) encPair).fst'
-          (snd (encProd (encList encBool) encRawG) encPair).snd')
-        (snd (encProd (encList encBool) encRawG) encPair).fst' (const (0 : ℤ)))
-    have hsum := intBin_sum.comp hterms
-    have hbit := intBin_lt' hg.fst'.snd' hsum
-    exact (listAppend' hacc (hbit.cons' (const []))).of_enc_eq fun q => by
-      rcases q with ⟨acc, ⟨weights, bias⟩, inputs⟩; rfl
-  let encRawList := encList (encProd (encProd (encList encIntBin) encIntBin) (encList encNat))
+      (encProd (encList encBool) encRawG) (encList encBool) := by
+    polytime [evalIntThresholdStep]
   have hfold := foldl_of_bounded_growth
-    (encA := encProd (encProd (encList encIntBin) encIntBin) (encList encNat))
-    (encB := encList encBool)
+    (encA := encRawG) (encB := encList encBool)
     (fst (encProd encRawList encNat) encBits).fst'
     (bitsToList.comp (snd (encProd encRawList encNat) encBits))
     hstep (growth := 5) fun acc g => by
@@ -295,14 +283,26 @@ private theorem computableInPolyTime_allMasks_bound (M : ℕ) :
       · have hlt : (n < M + 1) ↔ (n < M) := by omega
         simp [hM, hlt]
     rw [heq]
-    exact ComputableInPolyTime.ite (ComputableInPolyTime.id'.beq (.const M))
-      (.const (allMasks M)) ih
+    have _ := ih
+    polytime
 
 private theorem computableInPolyTime_bruteForceSafe (c : ℕ) :
     ComputableInPolyTime (bruteForceSafe c) (encIntThresholdCircuit 1) encNat := by
   open ComputableInPolyTime in
   have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
     encIntThresholdOp 1
+  have hop : ComputableInPolyTime
+      (fun op : IntThreshold.Op => (List.ofFn op.weight, op.bias))
+      encIntThresholdOp (encProd (encList encIntBin) encIntBin) :=
+    of_eq fun op => (encIntThresholdOp_apply op).symm
+  have hraw : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
+        x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2))
+      (encIntThresholdCircuit 1)
+      (encList (encProd (encProd (encList encIntBin) encIntBin) (encList encNat))) := by
+    have _ := hac.snd'.fst'
+    have _ := hop
+    polytime
   have hout := listGetD_binary (encA := encNat) (0 : ℕ) hac.snd'.snd' (const (0 : ℕ))
   have hmasks : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
@@ -314,14 +314,13 @@ private theorem computableInPolyTime_bruteForceSafe (c : ℕ) :
   exact unary_to_binary.comp
     (countPWith (test := fun p : (List ((List ℤ × ℤ) × List ℕ) × ℕ) × List Bool =>
         evalIntThresholdRaw p.2 p.1.1 p.1.2)
-      computableInPolyTime_evalIntThresholdRaw
-      (SparseDepthTwo.computableInPolyTime_rawGateList.prod hout) hmasks)
+      computableInPolyTime_evalIntThresholdRaw (hraw.prod hout) hmasks)
 
 /-! ### 2. Full Sparse Depth-Two `#SAT` and SAT Algorithms -/
 
 /-- Exact deterministic `#SAT` counter for `c * n`-wire depth-`≤ 2` integer-weight threshold
 circuits (`0` outside `SparseDepthTwo.sparseDepthTwoGuard c`). -/
-@[expose] def sparseDepthTwoSharpSAT (c : ℕ)
+def sparseDepthTwoSharpSAT (c : ℕ)
     (x : Σ n, Circuit IntThreshold.signature n 1) : ℕ :=
   if SparseDepthTwo.sparseDepthTwoGuardBool c x then
     if x.1 < SparseDepthTwo.sparseThresholdN0 c then
@@ -330,6 +329,18 @@ circuits (`0` outside `SparseDepthTwo.sparseDepthTwoGuard c`). -/
       SparseDepthTwo.countPartitionSharpSAT (SparseDepthTwo.safePartition c x)
   else
     0
+
+/-- `sparseDepthTwoSharpSAT c x` outputs `0` whenever `SparseDepthTwo.sparseDepthTwoGuard c x`
+fails. -/
+theorem sparseDepthTwoSharpSAT_eq_zero_of_not_guard (c : ℕ)
+    (x : Σ n, Circuit IntThreshold.signature n 1)
+    (hng : ¬ SparseDepthTwo.sparseDepthTwoGuard c x) :
+    sparseDepthTwoSharpSAT c x = 0 := by
+  have hgb : SparseDepthTwo.sparseDepthTwoGuardBool c x = false := by
+    cases hb : SparseDepthTwo.sparseDepthTwoGuardBool c x
+    · rfl
+    · exact False.elim (hng ((SparseDepthTwo.sparseDepthTwoGuardBool_eq c x).mp hb))
+  simp only [sparseDepthTwoSharpSAT, hgb, Bool.false_eq_true, ↓reduceIte]
 
 /-- Exact `#SAT` correctness of `sparseDepthTwoSharpSAT c x` on every guarded circuit `x`. -/
 theorem sparseDepthTwoSharpSAT_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.signature n 1)
@@ -346,9 +357,8 @@ theorem sparseDepthTwoSharpSAT_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.sign
   · rw [ite_eq_right hn]
     have hn0 : SparseDepthTwo.sparseThresholdN0 c ≤ x.1 := by omega
     have hsp : SparseDepthTwo.safePartition c x =
-        SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x) := by
-      simp only [SparseDepthTwo.safePartition, hgb, decide_eq_true_eq.mpr hn0, Bool.and_self,
-        ↓reduceIte]
+        SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x) :=
+      SparseDepthTwo.safePartition_of_pos hgb hn0
     rw [hsp]
     obtain ⟨hn_eq, _, hw_len, htot⟩ := SparseDepthTwo.extractSparseForm_invariants x hg
     obtain ⟨hform, _, _, _, hL, hR, _, hpermV, _, _, _, hpermG, hLonly, hRonly, _⟩ :=
@@ -395,12 +405,7 @@ private theorem sparseDepthTwoSharpSAT_le_two_pow (c : ℕ)
         ≤ Finset.card (Finset.univ : Finset (BitString x.1)) :=
           Finset.card_le_univ _
       _ = 2 ^ x.1 := by rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  · have hgb : SparseDepthTwo.sparseDepthTwoGuardBool c x = false := by
-      cases hb : SparseDepthTwo.sparseDepthTwoGuardBool c x
-      · rfl
-      · exact False.elim (hg ((SparseDepthTwo.sparseDepthTwoGuardBool_eq c x).mp hb))
-    simp only [sparseDepthTwoSharpSAT, hgb, Bool.false_eq_true, ↓reduceIte]
-    exact Nat.zero_le _
+  · exact sparseDepthTwoSharpSAT_eq_zero_of_not_guard c x hg ▸ Nat.zero_le _
 
 private theorem partition_exponent_le_savings_pos (c : ℕ)
     (x : Σ n, Circuit IntThreshold.signature n 1)
@@ -419,8 +424,8 @@ private theorem partition_exponent_le_savings_pos (c : ℕ)
     SparseDepthTwo.partition_spec c (SparseDepthTwo.extractSparseForm x)
       (hn_eq.symm ▸ htot) (hn_eq.symm ▸ hn0) (fun g hg' => hn_eq.symm ▸ hw_len g hg')
   have hsp : SparseDepthTwo.safePartition c x =
-      SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x) := by
-    dsimp only [SparseDepthTwo.safePartition]; rw [ite_eq_left h]
+      SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x) :=
+    SparseDepthTwo.safePartition_of_pos ((Bool.and_eq_true _ _).mp h).1 hn0
   set P := SparseDepthTwo.safePartition c x
   set s := P.scaleS
   set Q := SparseDepthTwo.scaleQ c (SparseDepthTwo.scaleCount c - 1)
@@ -469,8 +474,8 @@ private theorem partition_exponent_le_savings (c : ℕ)
   by_cases h : SparseDepthTwo.sparseDepthTwoGuardBool c x &&
       decide (SparseDepthTwo.sparseThresholdN0 c ≤ x.1)
   · exact partition_exponent_le_savings_pos c x h
-  · have hsp : SparseDepthTwo.safePartition c x = default := by
-      dsimp only [SparseDepthTwo.safePartition]; rw [ite_eq_right h]
+  · have hsp : SparseDepthTwo.safePartition c x = default :=
+      SparseDepthTwo.safePartition_of_neg (Bool.eq_false_iff.mpr h)
     rw [hsp]
     simp only [show (default : SparseDepthTwo.SparsePartition).freeVars = [] from rfl,
       show (default : SparseDepthTwo.SparsePartition).scaleS = 0 from rfl,
@@ -514,9 +519,37 @@ private theorem sparseDepthTwo_sharpSAT_branch_bound (c : ℕ)
       (Nat.le_mul_of_pos_left _ hM)
   split_ifs <;> omega
 
-/-- **Main `#SAT` theorem (`Impagliazzo–Paturi–Schneider 2013`)**: exact deterministic counting of
-satisfying assignments of `c * n`-wire depth-`≤ 2` integer-weight threshold circuits in native
-`Turing.MultiTapeTM.ComputableInO` time and space `O(⌈2 ^ ((1 - ε(c)) * n)⌉₊ * (L + 1) ^ e)`. -/
+/-- Native `ComputableInO` time and space bound for `sparseDepthTwoSharpSAT c`. -/
+theorem computableInO_sparseDepthTwoSharpSAT (c : ℕ) :
+    ∃ e : ℕ, ComputableInO (sparseDepthTwoSharpSAT c) (encIntThresholdCircuit 1) encNat
+      (fun x => Nat.ceil ((2 : ℝ) ^ ((1 - sparseDepthTwoSavings c) * (x.1 : ℝ))) *
+        ((encIntThresholdCircuit 1 x).length + 1) ^ e)
+      (fun x => Nat.ceil ((2 : ℝ) ^ ((1 - sparseDepthTwoSavings c) * (x.1 : ℝ))) *
+        ((encIntThresholdCircuit 1 x).length + 1) ^ e) := by
+  open ComputableInO in
+  have hltPT : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
+        decide (x.1 < SparseDepthTwo.sparseThresholdN0 c))
+      (encIntThresholdCircuit 1) encBool := by
+    have _ := (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
+      encIntThresholdOp 1).fst'
+    polytime
+  obtain ⟨dg, io_g⟩ :=
+    (SparseDepthTwo.computableInPolyTime_sparseDepthTwoGuardBool c).exists_computableInO_pow
+  obtain ⟨dlt, io_lt⟩ := hltPT.exists_computableInO_pow
+  obtain ⟨dbf, io_bf⟩ := (computableInPolyTime_bruteForceSafe c).exists_computableInO_pow
+  obtain ⟨dp, io_p⟩ := SparseDepthTwo.computableInO_countSafePartition c
+  let io_inner := iteDecide io_lt io_bf io_p
+  let io_all := io_g.ite io_inner (ComputableInO.const (0 : ℕ))
+  let e := max (max dg dlt) (max (max dbf dp) 1)
+  exact ⟨e, io_all.mono 3
+    (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)
+    (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)⟩
+
+/-- Unregistered deterministic `#SAT` theorem (after [ImpagliazzoPaturiSchneider2013], pending
+primary-source verification): exact counting of satisfying assignments of `c * n`-wire depth-`≤ 2`
+integer-weight threshold circuits in native `Turing.MultiTapeTM.ComputableInO` time and space
+`O(⌈2 ^ ((1 - ε(c)) * n)⌉₊ * (L + 1) ^ e)`. -/
 theorem exists_sparseDepthTwo_sharpSAT_native (c : ℕ) :
     ∃ (e : ℕ) (count : (Σ n, Circuit IntThreshold.signature n 1) → ℕ),
       (∀ x, SparseDepthTwo.sparseDepthTwoGuard c x →
@@ -529,34 +562,9 @@ theorem exists_sparseDepthTwo_sharpSAT_native (c : ℕ) :
           ((encIntThresholdCircuit 1 x).length + 1) ^ e)
         (fun x => Nat.ceil ((2 : ℝ) ^ ((1 - sparseDepthTwoSavings c) * (x.1 : ℝ))) *
           ((encIntThresholdCircuit 1 x).length + 1) ^ e) := by
-  open ComputableInO in
-  have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-    encIntThresholdOp 1
-  have hltPT : ComputableInPolyTime
-      (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
-        decide (x.1 < SparseDepthTwo.sparseThresholdN0 c))
-      (encIntThresholdCircuit 1) encBool :=
-    ComputableInPolyTime.binary_lt'
-      (ComputableInPolyTime.unary_to_binary.comp hac.fst')
-      (.const (SparseDepthTwo.sparseThresholdN0 c))
-  obtain ⟨dg, io_g⟩ :=
-    (SparseDepthTwo.computableInPolyTime_sparseDepthTwoGuardBool c).exists_computableInO_pow
-  obtain ⟨dlt, io_lt⟩ := hltPT.exists_computableInO_pow
-  obtain ⟨dbf, io_bf⟩ := (computableInPolyTime_bruteForceSafe c).exists_computableInO_pow
-  obtain ⟨dp, io_p⟩ := SparseDepthTwo.computableInO_countSafePartition c
-  let io_inner := iteDecide io_lt io_bf io_p
-  let io_all := io_g.ite io_inner (ComputableInO.const (0 : ℕ))
-  let e := max (max dg dlt) (max (max dbf dp) 1)
-  refine ⟨e, sparseDepthTwoSharpSAT c, sparseDepthTwoSharpSAT_eq c, ?_,
-    sparseDepthTwoSharpSAT_le_two_pow c, io_all.mono 3
-      (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)
-      (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)⟩
-  intro x hng
-  have hgb : SparseDepthTwo.sparseDepthTwoGuardBool c x = false := by
-    cases hb : SparseDepthTwo.sparseDepthTwoGuardBool c x
-    · rfl
-    · exact False.elim (hng ((SparseDepthTwo.sparseDepthTwoGuardBool_eq c x).mp hb))
-  simp only [sparseDepthTwoSharpSAT, hgb, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨e, io_cnt⟩ := computableInO_sparseDepthTwoSharpSAT c
+  exact ⟨e, sparseDepthTwoSharpSAT c, sparseDepthTwoSharpSAT_eq c,
+    sparseDepthTwoSharpSAT_eq_zero_of_not_guard c, sparseDepthTwoSharpSAT_le_two_pow c, io_cnt⟩
 
 private theorem sparseDepthTwo_decider_time_bound (c e dp : ℕ)
     (count : (Σ n, Circuit IntThreshold.signature n 1) → ℕ)
@@ -629,24 +637,7 @@ theorem decidableInExpTime_sparseDepthTwoThresholdSAT (c : ℕ) :
   exact DecidableInExpTime.of_computableInO (io_pos.comp io_cnt) hdec (2 + 2 ^ dp) (max e dp)
     (sparseDepthTwo_decider_time_bound c e dp count hle)
 
-/-- Explicit `DecidableInTimeO` exponential-time bound for sparse depth-`≤ 2` threshold SAT. -/
-theorem decidableInTimeO_sparseDepthTwoThresholdSAT (c : ℕ) :
-    ∃ e : ℕ, DecidableInTimeO (SparseDepthTwoThresholdSAT c) (encIntThresholdCircuit 1)
-      fun x => 2 ^ ((1 - sparseDepthTwoSavings c) * x.1) *
-        ((encIntThresholdCircuit 1 x).length + 1) ^ e :=
-  decidableInExpTime_sparseDepthTwoThresholdSAT c
-
-/-! ### 3. Boundary and Non-Vacuity Witnesses -/
-
-private def sampleWireOneOp : IntThreshold.Op := ⟨1, ![1], 0⟩
-
-private def sampleWireOneCircuit : Σ n, Circuit IntThreshold.signature n 1 :=
-  ⟨1, ⟨Program.empty.gate ⟨sampleWireOneOp, ![Wire.input 0]⟩, fun _ => Wire.gate 0⟩⟩
-
-private def sampleUnsatZeroOp : IntThreshold.Op := ⟨0, ![], 1⟩
-
-private def sampleUnsatZeroCircuit : Σ n, Circuit IntThreshold.signature n 1 :=
-  ⟨0, ⟨Program.empty.gate ⟨sampleUnsatZeroOp, ![]⟩, fun _ => Wire.gate 0⟩⟩
+/-! ### 3. Boundary Guard Witness -/
 
 private def sampleDenseTwoOp : IntThreshold.Op := ⟨2, ![1, 1], 0⟩
 
@@ -654,48 +645,11 @@ private def sampleDenseRejectCircuit : Σ n, Circuit IntThreshold.signature n 1 
   ⟨1, ⟨Program.empty.gate ⟨sampleDenseTwoOp, ![Wire.input 0, Wire.input 0]⟩, fun _ => Wire.gate 0⟩⟩
 
 private example :
-    SparseDepthTwo.sparseDepthTwoGuard 1 sampleWireOneCircuit ∧
-      sampleWireOneCircuit ∈ SparseDepthTwoThresholdSAT 1 ∧
-      sparseDepthTwoSharpSAT 1 sampleWireOneCircuit = 1 := by
-  have hg : SparseDepthTwo.sparseDepthTwoGuard 1 sampleWireOneCircuit := by
-    rw [← SparseDepthTwo.sparseDepthTwoGuardBool_eq]; decide
-  refine ⟨hg, ⟨hg, fun _ => true, by decide⟩, ?_⟩
-  rw [sparseDepthTwoSharpSAT_eq 1 sampleWireOneCircuit hg, Finset.card_eq_one]
-  refine ⟨fun _ => true, ?_⟩
-  ext a
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-  have ha : a = fun _ => a ⟨0, Nat.zero_lt_one⟩ := funext fun ⟨i, hi⟩ => by
-    change i < 1 at hi
-    have : i = 0 := by omega
-    subst this; rfl
-  rw [ha]; cases a ⟨0, Nat.zero_lt_one⟩ <;> decide
-
-private example :
-    SparseDepthTwo.sparseDepthTwoGuard 1 sampleUnsatZeroCircuit ∧
-      sampleUnsatZeroCircuit ∉ SparseDepthTwoThresholdSAT 1 ∧
-      sparseDepthTwoSharpSAT 1 sampleUnsatZeroCircuit = 0 := by
-  have hg : SparseDepthTwo.sparseDepthTwoGuard 1 sampleUnsatZeroCircuit := by
-    rw [← SparseDepthTwo.sparseDepthTwoGuardBool_eq]; decide
-  have hunsat : ∀ a : BitString 0,
-      sampleUnsatZeroCircuit.2.eval IntThreshold.interpretation a 0 = false := fun a => by
-    have ha : a = Fin.elim0 := funext fun i => Fin.elim0 i
-    rw [ha]
-    decide
-  refine ⟨hg, ?_, ?_⟩
-  · rintro ⟨_, a, ha⟩; exact Bool.false_ne_true ((hunsat a).symm.trans ha)
-  · rw [sparseDepthTwoSharpSAT_eq 1 sampleUnsatZeroCircuit hg, Finset.card_eq_zero,
-      Finset.filter_eq_empty_iff]
-    intro a _; rw [hunsat a]; decide
-
-private example :
     ¬ SparseDepthTwo.sparseDepthTwoGuard 1 sampleDenseRejectCircuit ∧
       sampleDenseRejectCircuit ∉ SparseDepthTwoThresholdSAT 1 ∧
       sparseDepthTwoSharpSAT 1 sampleDenseRejectCircuit = 0 := by
-  have hng : ¬ SparseDepthTwo.sparseDepthTwoGuard 1 sampleDenseRejectCircuit := by
-    rw [← SparseDepthTwo.sparseDepthTwoGuardBool_eq]; decide
-  refine ⟨hng, fun h => hng h.1, ?_⟩
-  have hgb : SparseDepthTwo.sparseDepthTwoGuardBool 1 sampleDenseRejectCircuit = false := by
-    decide
-  simp only [sparseDepthTwoSharpSAT, hgb, Bool.false_eq_true, ↓reduceIte]
+  have hng : ¬ SparseDepthTwo.sparseDepthTwoGuard 1 sampleDenseRejectCircuit :=
+    fun ⟨_, h⟩ => by revert h; decide
+  exact ⟨hng, fun h => hng h.1, sparseDepthTwoSharpSAT_eq_zero_of_not_guard 1 _ hng⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold

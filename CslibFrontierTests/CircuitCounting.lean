@@ -228,6 +228,12 @@ private def thrIdCircuit : Σ n, Circuit Boolean.IntThreshold.signature n 1 :=
 private def thrZeroUnsat : Σ n, Circuit Boolean.IntThreshold.signature n 1 :=
   ⟨0, ⟨Program.empty.gate ⟨⟨0, ![], 1⟩, ![]⟩, fun _ => Wire.gate 0⟩⟩
 
+private theorem thrZeroUnsat_eval (a : Fin 0 → Bool) :
+    thrZeroUnsat.2.eval Boolean.IntThreshold.interpretation a 0 = false := by
+  have ha : a = Fin.elim0 := funext fun i => Fin.elim0 i
+  rw [ha]
+  decide
+
 example :
     ∃ (e : ℕ) (count : (Σ n, Circuit Boolean.IntThreshold.signature n 1) → ℕ),
       count thrIdCircuit = 1 ∧
@@ -242,8 +248,8 @@ example :
   obtain ⟨e, count, hcnt, _, _, hinO⟩ :=
     Boolean.WeightedThreshold.exists_sparseDepthTwo_sharpSAT_native 1
   refine ⟨e, count, ?_, ?_, hinO⟩
-  · have hg : Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuard 1 thrIdCircuit := by
-      rw [← Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuardBool_eq]; decide
+  · have hg : Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuard 1 thrIdCircuit :=
+      ⟨by decide, by decide⟩
     rw [hcnt thrIdCircuit hg, Finset.card_eq_one]
     refine ⟨fun _ => true, ?_⟩
     ext a
@@ -253,15 +259,12 @@ example :
       have : i = 0 := by omega
       subst this; rfl
     rw [ha]; cases a ⟨0, Nat.zero_lt_one⟩ <;> decide
-  · have hg : Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuard 1 thrZeroUnsat := by
-      rw [← Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuardBool_eq]; decide
-    have hunsat : ∀ a : Fin 0 → Bool,
-        thrZeroUnsat.2.eval Boolean.IntThreshold.interpretation a 0 = false := fun a => by
-      have ha : a = Fin.elim0 := funext fun i => Fin.elim0 i
-      rw [ha]
-      decide
+  · have hg : Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuard 1 thrZeroUnsat :=
+      ⟨by decide, by decide⟩
     rw [hcnt thrZeroUnsat hg, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro a _; rw [hunsat a]; decide
+    intro a _
+    rw [thrZeroUnsat_eval a]
+    decide
 
 example :
     0 < Boolean.WeightedThreshold.sparseDepthTwoSavings 1 ∧
@@ -271,18 +274,13 @@ example :
       DecidableInExpTime (Boolean.WeightedThreshold.SparseDepthTwoThresholdSAT 1)
         (Boolean.WeightedThreshold.encIntThresholdCircuit 1) Sigma.fst
         (1 - Boolean.WeightedThreshold.sparseDepthTwoSavings 1) := by
-  have hg1 : Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuard 1 thrIdCircuit := by
-    rw [← Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuardBool_eq]; decide
-  have hunsat : ∀ a : Fin 0 → Bool,
-      thrZeroUnsat.2.eval Boolean.IntThreshold.interpretation a 0 = false := fun a => by
-    have ha : a = Fin.elim0 := funext fun i => Fin.elim0 i
-    rw [ha]
-    decide
+  have hg1 : Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuard 1 thrIdCircuit :=
+    ⟨by decide, by decide⟩
   refine ⟨(Boolean.WeightedThreshold.sparseDepthTwoSavings_bounds 1).1,
     (Boolean.WeightedThreshold.sparseDepthTwoSavings_bounds 1).2,
     ⟨hg1, fun _ => true, by decide⟩, ?_,
     Boolean.WeightedThreshold.decidableInExpTime_sparseDepthTwoThresholdSAT 1⟩
   rintro ⟨_, a, ha⟩
-  exact Bool.false_ne_true ((hunsat a).symm.trans ha)
+  exact Bool.false_ne_true ((thrZeroUnsat_eval a).symm.trans ha)
 
 end CslibFrontierTests.CircuitCounting

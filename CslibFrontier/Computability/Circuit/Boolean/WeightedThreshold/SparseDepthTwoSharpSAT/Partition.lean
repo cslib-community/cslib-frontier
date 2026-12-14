@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -17,15 +17,13 @@ import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -33,10 +31,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Depth-Two Sparse Threshold Normal Form and Deterministic Variable Partition
 
-Implements the deterministic depth-two variable-partition reduction of
-[ImpagliazzoPaturiSchneider2013] for sparse (`c * n`-wire) depth-two integer-weight threshold
-circuits (`Circuit IntThreshold.signature n 1`), together with polynomial-time
-`Turing.MultiTapeTM.ComputableInPolyTime` certificates for extraction and partitioning.
+Implements an unregistered step toward the deterministic depth-two variable-partition reduction
+after [ImpagliazzoPaturiSchneider2013] for sparse (`c * n`-wire) depth-two integer-weight
+threshold circuits (`Circuit IntThreshold.signature n 1`), together with polynomial-time
+`Turing.MultiTapeTM.ComputableInPolyTime` certificates for extraction and partitioning (pending
+primary-source verification and registry entry).
 
 ## Main definitions
 
@@ -143,7 +142,7 @@ and total gate arity (wire count) at most `c * n`. -/
   x.2.depth ≤ 2 ∧ x.2.program.cost IntThreshold.Op.arity ≤ c * x.1
 
 /-- Decidable Boolean checker for `sparseDepthTwoGuard c x`. -/
-@[expose] def sparseDepthTwoGuardBool (c : ℕ)
+def sparseDepthTwoGuardBool (c : ℕ)
     (x : Σ n, Circuit IntThreshold.signature n 1) : Bool :=
   decide (x.2.depth ≤ 2) && decide ((x.2.code.1.map fun g => g.2.length).sum ≤ c * x.1)
 
@@ -163,61 +162,44 @@ theorem sparseDepthTwoGuardBool_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.sig
 /-- Polynomial-time computability of `sparseDepthTwoGuardBool c`. -/
 theorem computableInPolyTime_sparseDepthTwoGuardBool (c : ℕ) :
     ComputableInPolyTime (sparseDepthTwoGuardBool c) (encIntThresholdCircuit 1) encBool := by
-  open ComputableInPolyTime in
-  have hdepth := Circuit.computableInPolyTime_circuitDepth (σ := IntThreshold.signature)
+  have _ := Circuit.computableInPolyTime_circuitDepth (σ := IntThreshold.signature)
     encIntThresholdOp 1
-  have hdepthLe : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
-      decide (x.2.depth ≤ 2)) (encIntThresholdCircuit 1) encBool := by
-    have hsub := unary_beq (unary_sub' hdepth (const 2)) (const 0)
-    refine hsub.of_enc_eq fun x => ?_
-    congr 1; rw [Bool.eq_iff_iff]
-    simp only [beq_iff_eq, decide_eq_true_eq, Nat.sub_eq_zero_iff_le]
   have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
     encIntThresholdOp 1
-  have hwireLen : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
-      (x.2.code.1.map fun g => g.2.length).sum) (encIntThresholdCircuit 1) encNat :=
-    binary_sum.comp (map (length_list_binary encNat |>.comp (snd _ _)) |>.comp hac.snd'.fst')
-  have hbound : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
-      c * x.1) (encIntThresholdCircuit 1) encNat :=
-    binary_mul' (const c) (unary_to_binary.comp hac.fst')
-  have hwireLe : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
-      decide ((x.2.code.1.map fun g => g.2.length).sum ≤ c * x.1))
-      (encIntThresholdCircuit 1) encBool := by
-    have hlt := binary_lt' hwireLen (binary_add' hbound (const 1))
-    refine hlt.of_enc_eq fun x => congrArg encBool (Bool.eq_iff_iff.mpr
-      (by rw [decide_eq_true_eq, decide_eq_true_eq, Nat.lt_succ_iff]))
-  exact bool_and' hdepthLe hwireLe
+  have _ := hac.fst'
+  have _ := hac.snd'.fst'
+  polytime [sparseDepthTwoGuardBool]
 
 /-! ### 1. Depth-Two Normal Form Extraction -/
 
 /-- Raw intermediate representation of a threshold gate before wire aggregation. -/
-abbrev RawGate := (List ℤ × ℤ) × List ℕ
+private abbrev RawGate := (List ℤ × ℤ) × List ℕ
 
 /-- Aggregate edge weights targeting each input wire `0 .. n - 1` into a dense length-`n` list. -/
-@[expose] def aggWeightsForWire (n : ℕ) (pairs : List (ℤ × ℕ)) : List ℤ :=
+private def aggWeightsForWire (n : ℕ) (pairs : List (ℤ × ℕ)) : List ℤ :=
   (List.range n).map fun v => ((pairs.filter fun p => p.2 == v).map Prod.fst).sum
 
 /-- Convert a `RawGate` with top-gate weight `tw` into a `BottomGate`. -/
-@[expose] def rawGateToBottom (n : ℕ) (tw : ℤ) : RawGate → BottomGate
-  | ((weights, bias), inputs) => ⟨tw, aggWeightsForWire n (weights.zip inputs), bias⟩
+private def rawGateToBottom (n : ℕ) (tw : ℤ) (rg : RawGate) : BottomGate :=
+  ⟨tw, aggWeightsForWire n (rg.1.1.zip rg.2), rg.1.2⟩
 
 /-- Normal-form extraction on raw decoded gates and output wire list. -/
-@[expose] def extractSparseFormRaw (n : ℕ) (rawGates : List RawGate) (outputs : List ℕ) :
+private def extractSparseFormRaw (n : ℕ) (rawGates : List RawGate) (outputs : List ℕ) :
     SparseCircuitForm :=
   let outWire := outputs.getD 0 0
-  let ((topWeights, topBias), topInputs) := rawGates.getD (outWire - n) default
-  let topPairs := topWeights.zip topInputs
-  let cands := rawGates.zipIdx.map fun (bg, idx) =>
-    let tw := ((topPairs.filter fun q => q.2 == n + idx).map Prod.fst).sum
-    rawGateToBottom n tw bg
+  let topGate := rawGates.getD (outWire - n) default
+  let topPairs := topGate.1.1.zip topGate.2
+  let cands := rawGates.zipIdx.map fun p =>
+    let tw := ((topPairs.filter fun q => q.2 == n + p.2).map Prod.fst).sum
+    rawGateToBottom n tw p.1
   ⟨n,
     if outWire < n then (List.range n).map fun v => if v == outWire then (1 : ℤ) else 0
     else aggWeightsForWire n topPairs,
-    if outWire < n then 0 else topBias,
+    if outWire < n then 0 else topGate.1.2,
     if outWire < n then [] else cands.filter fun g => decide (g.topW ≠ 0)⟩
 
 /-- Extract `SparseCircuitForm` from any `Circuit IntThreshold.signature n 1`. -/
-@[expose] def extractSparseForm (x : Σ n, Circuit IntThreshold.signature n 1) :
+def extractSparseForm (x : Σ n, Circuit IntThreshold.signature n 1) :
     SparseCircuitForm :=
   let rawGates : List RawGate := x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)
   extractSparseFormRaw x.1 rawGates x.2.code.2
@@ -231,6 +213,9 @@ abbrev RawGate := (List ℤ × ℤ) × List ℕ
   decide (F.topBias <
     (∑ i : Fin F.n, F.topDirect.getD i.val 0 * ((x i).toNat : ℤ)) +
     (F.bottomGates.map fun g => if evalBottomGate g x then g.topW else 0).sum)
+
+/-- Number of nonzero input weights in a bottom gate. -/
+def gateDeg (g : BottomGate) : ℕ := g.weights.countP (· != 0)
 
 private theorem length_aggWeightsForWire (n : ℕ) (pairs : List (ℤ × ℕ)) :
     (aggWeightsForWire n pairs).length = n := by
@@ -396,22 +381,13 @@ private theorem eval_gate_code_eq {n : ℕ} (C : Circuit IntThreshold.signature 
     List.getElem?_ofFn, k.isLt, ↓reduceDIte, Option.getD_some,
     List.getElem?_eq_getElem hk2, Option.elim_some]
 
-/-- Sum of a mapped function over a sublist is at most the sum over the ambient list. -/
-theorem sum_sublist_le_sum {α : Type*} (l₁ l₂ : List α) (h : l₁.Sublist l₂) (f : α → ℕ) :
-    (l₁.map f).sum ≤ (l₂.map f).sum := by
-  induction h with
-  | slnil => simp
-  | cons _ _ ih => simp only [List.map_cons, List.sum_cons]; omega
-  | cons_cons _ _ ih => simp only [List.map_cons, List.sum_cons]; omega
-
 /-- Structural invariants of `extractSparseForm x` when `sparseDepthTwoGuard c x` holds. -/
 theorem extractSparseForm_invariants {c : ℕ} (x : Σ n, Circuit IntThreshold.signature n 1)
     (hg : sparseDepthTwoGuard c x) :
     (extractSparseForm x).n = x.1 ∧
     (extractSparseForm x).topDirect.length = x.1 ∧
     (∀ g ∈ (extractSparseForm x).bottomGates, g.weights.length = x.1) ∧
-    ((extractSparseForm x).bottomGates.map fun g => g.weights.countP (· != 0)).sum ≤
-      c * x.1 := by
+    ((extractSparseForm x).bottomGates.map gateDeg).sum ≤ c * x.1 := by
   dsimp only [extractSparseForm, extractSparseFormRaw]
   set rawGates : List RawGate := x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)
   set outWire := x.2.code.2.getD 0 0
@@ -423,8 +399,8 @@ theorem extractSparseForm_invariants {c : ℕ} (x : Σ n, Circuit IntThreshold.s
     · intro g hg'
       obtain ⟨⟨⟨⟨w, b⟩, ins⟩, idx⟩, _, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hg').1
       exact length_aggWeightsForWire _ _
-    · refine (sum_sublist_le_sum _ _ List.filter_sublist
-          fun g : BottomGate => g.weights.countP (· != 0)).trans ?_
+    · refine (List.Sublist.sum_le_sum (List.filter_sublist.map gateDeg)
+          fun _ _ => Nat.zero_le _).trans ?_
       have hfst := congrArg (List.map fun bg : RawGate => bg.2.length)
         (List.zipIdx_map_fst 0 rawGates)
       rw [List.map_map] at hfst
@@ -436,7 +412,7 @@ theorem extractSparseForm_invariants {c : ℕ} (x : Σ n, Circuit IntThreshold.s
       rw [← congrArg List.sum hfst, List.map_map]
       refine List.sum_le_sum fun p _ => ?_
       rcases p with ⟨⟨⟨w, b⟩, ins⟩, idx⟩
-      simp only [Function.comp_apply, rawGateToBottom]
+      simp only [Function.comp_apply, rawGateToBottom, gateDeg]
       exact countP_aggWeights_le _ _
 
 private theorem eval_extractSparseForm_input (n : ℕ) (outWire : ℕ) (hlt : outWire < n)
@@ -726,142 +702,46 @@ theorem eval_extractSparseForm (x : Σ n, Circuit IntThreshold.signature n 1)
 private theorem computableInPolyTime_aggWeightsForWire :
     ComputableInPolyTime (fun p : ℕ × List (ℤ × ℕ) => aggWeightsForWire p.1 p.2)
       (encProd encUnary (encList (encProd encIntBin encNat))) (encList encIntBin) := by
-  open ComputableInPolyTime in
-  let encIn := encProd encUnary (encList (encProd encIntBin encNat))
-  let encPair := encProd encIntBin encNat
-  have hrange : ComputableInPolyTime (fun p : ℕ × List (ℤ × ℕ) => List.range p.1)
-      encIn (encList encNat) :=
-    range_binary' (fst encUnary (encList encPair))
-  have hfilt : ComputableInPolyTime
-      (fun q : (ℕ × List (ℤ × ℕ)) × ℕ => q.1.2.filter fun r => r.2 == q.2)
-      (encProd encIn encNat) (encList encPair) :=
-    filterWithInput (test := fun (q : (ℕ × List (ℤ × ℕ)) × ℕ) (r : ℤ × ℕ) => r.2 == q.2)
-      ((fst encIn encNat).snd')
-      ((snd (encProd encIn encNat) encPair).snd'.beq
-        (snd encIn encNat |>.comp (fst (encProd encIn encNat) encPair)))
-  have hsum : ComputableInPolyTime
-      (fun q : (ℕ × List (ℤ × ℕ)) × ℕ =>
-        ((q.1.2.filter fun r => r.2 == q.2).map Prod.fst).sum)
-      (encProd encIn encNat) encIntBin :=
-    intBin_sum.comp ((map (fst encIntBin encNat)).comp hfilt)
-  exact mapWithInput hrange hsum
+  have _ := ComputableInPolyTime.range_binary'
+    (ComputableInPolyTime.fst encUnary (encList (encProd encIntBin encNat)))
+  polytime [aggWeightsForWire]
 
-/-- Polynomial-time extraction of raw gate tuples from a threshold circuit. -/
-theorem computableInPolyTime_rawGateList :
+private theorem computableInPolyTime_rawGateList :
     ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
         x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2))
       (encIntThresholdCircuit 1)
       (encList (encProd (encProd (encList encIntBin) encIntBin) (encList encNat))) := by
-  open ComputableInPolyTime in
-  have hop : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun op : IntThreshold.Op => (List.ofFn op.weight, op.bias))
       encIntThresholdOp (encProd (encList encIntBin) encIntBin) :=
-    of_eq fun op => (encIntThresholdOp_apply op).symm
-  have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-    encIntThresholdOp 1
-  exact (map ((hop.comp (fst _ _)).prod (snd _ _))).comp hac.snd'.fst'
-
-private theorem computableInPolyTime_extractTopW :
-    let encRaw := encProd (encProd (encList encIntBin) encIntBin) (encList encNat)
-    let encState := encProd (encIntThresholdCircuit 1) (encProd encRaw encUnary)
-    ComputableInPolyTime
-      (fun q : (Σ n, Circuit IntThreshold.signature n 1) × (RawGate × ℕ) =>
-        ((((q.1.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)).getD
-              (q.1.2.code.2.getD 0 0 - q.1.1) default).1.1.zip
-            ((q.1.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)).getD
-              (q.1.2.code.2.getD 0 0 - q.1.1) default).2 |>.filter
-            fun r => r.2 == q.1.1 + q.2.2).map Prod.fst).sum)
-      encState encIntBin := by
-  open ComputableInPolyTime in
-  let encRaw := encProd (encProd (encList encIntBin) encIntBin) (encList encNat)
-  let encState := encProd (encIntThresholdCircuit 1) (encProd encRaw encUnary)
-  let encPair := encProd encIntBin encNat
-  have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-    encIntThresholdOp 1
-  have hout := listGetD_binary (encA := encNat) (0 : ℕ) hac.snd'.snd' (const (0 : ℕ))
-  have hnNat := unary_to_binary.comp hac.fst'
-  have htopGate := listGetD_binary (encA := encRaw) (default : RawGate)
-    computableInPolyTime_rawGateList (binary_sub' hout hnNat)
-  have htopPairs := (zip encIntBin encNat).comp (htopGate.fst'.fst'.prod htopGate.snd')
-  have hidx := binary_add' (hnNat.comp (fst (encIntThresholdCircuit 1) (encProd encRaw encUnary)))
-    (unary_to_binary.comp (snd (encIntThresholdCircuit 1) (encProd encRaw encUnary)).snd')
-  have htwFilt := filterWithInput
-    (test := fun q (r : ℤ × ℕ) => r.2 == q.1.1 + q.2.2)
-    (htopPairs.comp (fst (encIntThresholdCircuit 1) (encProd encRaw encUnary)))
-    ((snd encState encPair).snd'.beq (hidx.comp (fst encState encPair)))
-  exact (intBin_sum.comp ((map (fst encIntBin encNat)).comp htwFilt)).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_extractGateBranch :
-    ComputableInPolyTime
-      (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
-        let rawGates : List RawGate :=
-          x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)
-        let topGate := rawGates.getD (x.2.code.2.getD 0 0 - x.1) default
-        let topPairs := topGate.1.1.zip topGate.2
-        let cands := rawGates.zipIdx.map fun p =>
-          rawGateToBottom x.1 ((topPairs.filter fun q => q.2 == x.1 + p.2).map Prod.fst).sum p.1
-        SparseCircuitForm.mk x.1 (aggWeightsForWire x.1 topPairs) topGate.1.2
-          (cands.filter fun g => decide (g.topW ≠ 0)))
-      (encIntThresholdCircuit 1) encSparseCircuitForm := by
-  open ComputableInPolyTime in
-  let encRaw := encProd (encProd (encList encIntBin) encIntBin) (encList encNat)
-  let encState := encProd (encIntThresholdCircuit 1) (encProd encRaw encUnary)
-  have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-    encIntThresholdOp 1
-  have hraw := computableInPolyTime_rawGateList
-  have hout := listGetD_binary (encA := encNat) (0 : ℕ) hac.snd'.snd' (const (0 : ℕ))
-  have htopGate := listGetD_binary (encA := encRaw) (default : RawGate) hraw
-    (binary_sub' hout (unary_to_binary.comp hac.fst'))
-  have htopPairs := (zip encIntBin encNat).comp (htopGate.fst'.fst'.prod htopGate.snd')
-  have htopDir := computableInPolyTime_aggWeightsForWire.comp (hac.fst'.prod htopPairs)
-  have hbg := (snd (encIntThresholdCircuit 1) (encProd encRaw encUnary)).fst'
-  have hw_bg : ComputableInPolyTime
-      (fun q : (Σ n, Circuit IntThreshold.signature n 1) × (RawGate × ℕ) =>
-        aggWeightsForWire q.1.1 (q.2.1.1.1.zip q.2.1.2))
-      encState (encList encIntBin) :=
-    computableInPolyTime_aggWeightsForWire.comp
-      ((hac.fst'.comp (fst (encIntThresholdCircuit 1) (encProd encRaw encUnary))).prod
-        ((zip encIntBin encNat).comp (hbg.fst'.fst'.prod hbg.snd')))
-  have hcands := mapWithInput
-    (f := fun (x : Σ n, Circuit IntThreshold.signature n 1) (p : RawGate × ℕ) =>
-      let topPairs := ((x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)).getD
-        (x.2.code.2.getD 0 0 - x.1) default).1.1.zip
-        ((x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)).getD
-          (x.2.code.2.getD 0 0 - x.1) default).2
-      rawGateToBottom x.1 ((topPairs.filter fun q => q.2 == x.1 + p.2).map Prod.fst).sum p.1)
-    ((zipIdx encRaw).comp hraw)
-    (encBottomGate_mk_polyTime computableInPolyTime_extractTopW hw_bg hbg.fst'.snd')
-  have hfiltCands := filterWithInput
-    (test := fun _ (g : BottomGate) => decide (g.topW ≠ 0)) hcands
-    (decide_ne (encBottomGate_topW_polyTime (snd (encIntThresholdCircuit 1) encBottomGate))
-      (const (0 : ℤ)))
-  exact encSparseCircuitForm_mk_polyTime hac.fst' htopDir htopGate.fst'.snd' hfiltCands
+    ComputableInPolyTime.of_eq fun op => (encIntThresholdOp_apply op).symm
+  have _ := (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
+    encIntThresholdOp 1).snd'.fst'
+  polytime
 
 /-- Polynomial-time computability of `extractSparseForm`. -/
 theorem computableInPolyTime_extractSparseForm :
     ComputableInPolyTime extractSparseForm (encIntThresholdCircuit 1) encSparseCircuitForm := by
   open ComputableInPolyTime in
+  let encRaw := encProd (encProd (encList encIntBin) encIntBin) (encList encNat)
   have hac := Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
     encIntThresholdOp 1
-  have hout := listGetD_binary (encA := encNat) (0 : ℕ) hac.snd'.snd' (const (0 : ℕ))
-  have hnNat := unary_to_binary.comp hac.fst'
-  have hcond := binary_lt' hout hnNat
-  have hrangeNat := range_binary' hac.fst'
-  have hdir1 := mapWithInput
-    (f := fun (x : Σ n, Circuit IntThreshold.signature n 1) (v : ℕ) =>
-      if v == x.2.code.2.getD 0 0 then (1 : ℤ) else 0)
-    hrangeNat
-    (ComputableInPolyTime.ite ((snd _ _).beq (hout.comp (fst _ _)))
-      (const (encOut := encIntBin) (1 : ℤ)) (const (encOut := encIntBin) (0 : ℤ)))
-  have hbranch1 := encSparseCircuitForm_mk_polyTime hac.fst' hdir1 (const (0 : ℤ))
-    (const ([] : List BottomGate))
-  exact (ComputableInPolyTime.ite hcond hbranch1 computableInPolyTime_extractGateBranch).of_enc_eq
-    fun x => by
-      dsimp only [extractSparseForm, extractSparseFormRaw, Function.comp_apply]
-      by_cases h : x.2.code.2.getD 0 0 < x.1
-      · rw [ite_eq_left (decide_eq_true h), ite_eq_left h, ite_eq_left h, ite_eq_left h]
-      · rw [ite_eq_right (mt of_decide_eq_true h), ite_eq_right h, ite_eq_right h, ite_eq_right h]
+  have hraw := computableInPolyTime_rawGateList
+  have hout : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.2.code.2.getD 0 0)
+      (encIntThresholdCircuit 1) encNat :=
+    listGetD_binary (encA := encNat) (0 : ℕ) hac.snd'.snd' (const (0 : ℕ))
+  have _ := hac.fst'
+  have _ : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 =>
+        (x.2.code.1.map fun g => ((List.ofFn g.1.weight, g.1.bias), g.2)).getD
+          (x.2.code.2.getD 0 0 - x.1) default)
+      (encIntThresholdCircuit 1) encRaw :=
+    listGetD_binary (encA := encRaw) (default : RawGate) hraw (by polytime)
+  have _ := range_binary' hac.fst'
+  have _ := computableInPolyTime_aggWeightsForWire
+  polytime [extractSparseForm, extractSparseFormRaw, rawGateToBottom]
 
 /-! ### 2. Multi-Scale Pigeonhole and Two-Sort Variable Partition -/
 
@@ -878,33 +758,30 @@ theorem computableInPolyTime_extractSparseForm :
 -/
 @[expose] def sparseThresholdN0 (c : ℕ) : ℕ := 64 * scaleQ c (scaleCount c - 1)
 
-/-- Number of nonzero input weights in a bottom gate. -/
-@[expose] def gateDeg (g : BottomGate) : ℕ := g.weights.countP (· != 0)
-
 /-- Medium-degree gates at scale `j`: `Q j ≤ B * deg g` and `deg g < B * Q j`. -/
-@[expose] def mediumGates (c j : ℕ) (gs : List BottomGate) : List BottomGate :=
+private def mediumGates (c j : ℕ) (gs : List BottomGate) : List BottomGate :=
   gs.filter fun g => decide (scaleQ c j ≤ scaleBase c * gateDeg g ∧
     gateDeg g < scaleBase c * scaleQ c j)
 
 /-- Heavy-degree gates at scale `j`: `B * Q j ≤ deg g`. -/
-@[expose] def heavyGates (c j : ℕ) (gs : List BottomGate) : List BottomGate :=
+private def heavyGates (c j : ℕ) (gs : List BottomGate) : List BottomGate :=
   gs.filter fun g => decide (scaleBase c * scaleQ c j ≤ gateDeg g)
 
 /-- Light-degree gates at scale `j`: `B * deg g < Q j`. -/
-@[expose] def lightGates (c j : ℕ) (gs : List BottomGate) : List BottomGate :=
+private def lightGates (c j : ℕ) (gs : List BottomGate) : List BottomGate :=
   gs.filter fun g => decide (scaleBase c * gateDeg g < scaleQ c j)
 
 /-- Total nonzero degree of medium gates at scale `j`. -/
-@[expose] def mediumWeight (c j : ℕ) (gs : List BottomGate) : ℕ :=
+private def mediumWeight (c j : ℕ) (gs : List BottomGate) : ℕ :=
   ((mediumGates c j gs).map gateDeg).sum
 
 /-- Scale index `j < scaleCount c` minimizing `mediumWeight c j gs`. -/
-@[expose] def bestScale (c : ℕ) (gs : List BottomGate) : ℕ :=
+private def bestScale (c : ℕ) (gs : List BottomGate) : ℕ :=
   let weights := (List.range (scaleCount c)).map fun j => (j, mediumWeight c j gs)
   (weights.foldl (fun best p => if p.2 < best.2 then p else best) (0, mediumWeight c 0 gs)).1
 
 /-- Deterministic IPS13 `(L, R, F)` variable partition and crossing-gate split. -/
-@[expose] def computePartition (c : ℕ) (F : SparseCircuitForm) : SparsePartition :=
+def computePartition (c : ℕ) (F : SparseCircuitForm) : SparsePartition :=
   let j := bestScale c F.bottomGates
   let s := F.n / scaleQ c j
   let light := lightGates c j F.bottomGates
@@ -1153,8 +1030,8 @@ private theorem heavy_gates_bound (c : ℕ) (F : SparseCircuitForm)
       simp [mul_comm]
     rw [this]
     exact List.sum_le_sum fun g hg => of_decide_eq_true (List.mem_filter.mp hg).2
-  have hsub := sum_sublist_le_sum (heavyGates c j F.bottomGates) F.bottomGates
-    List.filter_sublist gateDeg
+  have hsub : ((heavyGates c j F.bottomGates).map gateDeg).sum ≤ (F.bottomGates.map gateDeg).sum :=
+    List.Sublist.sum_le_sum (List.filter_sublist.map gateDeg) fun _ _ => Nat.zero_le _
   have h1 : max c 1 * (192 * scaleQ c j * (heavyGates c j F.bottomGates).length) ≤
       max c 1 * F.n := by
     have := hmul.trans (hsub.trans htot')
@@ -1204,15 +1081,6 @@ private theorem medium_gates_bound (c : ℕ) (F : SparseCircuitForm)
     nlinarith
   exact (Nat.lt_of_mul_lt_mul_right h96).le
 
-private theorem heavy_and_medium_bounds (c : ℕ) (F : SparseCircuitForm)
-    (htot : (F.bottomGates.map gateDeg).sum ≤ c * F.n)
-    (hn0 : sparseThresholdN0 c ≤ F.n) :
-    let j := bestScale c F.bottomGates
-    let s := F.n / scaleQ c j
-    96 * (heavyGates c j F.bottomGates).length ≤ s ∧
-    96 * (mediumGates c j F.bottomGates).length ≤ s :=
-  ⟨heavy_gates_bound c F htot hn0, medium_gates_bound c F htot hn0⟩
-
 private theorem filter_any_sum_le (vars : List ℕ) (gs : List BottomGate) (w : BottomGate → ℕ) :
     ((gs.filter fun g => vars.any fun v => g.weights.getD v 0 != 0).map w).sum ≤
       (gs.map fun g => w g * vars.countP fun v => g.weights.getD v 0 != 0).sum := by
@@ -1249,7 +1117,7 @@ private theorem light_costL_all (c : ℕ) (F : SparseCircuitForm)
     rw [← mul_assoc]
     exact Nat.mul_le_mul_right (gateDeg g) hlt.le
   have hsub : (light.map gateDeg).sum ≤ (F.bottomGates.map gateDeg).sum :=
-    sum_sublist_le_sum _ _ List.filter_sublist gateDeg
+    List.Sublist.sum_le_sum (List.filter_sublist.map gateDeg) fun _ _ => Nat.zero_le _
   have htot' : (F.bottomGates.map gateDeg).sum ≤ max c 1 * F.n :=
     htot.trans (Nat.mul_le_mul_right F.n (le_max_left c 1))
   have hmax : max c 1 * (192 * (light.map fun g => gateDeg g * gateDeg g).sum) ≤
@@ -1517,7 +1385,8 @@ private theorem partition_gates_spec (c : ℕ) (F : SparseCircuitForm)
     36 * P.crossing.length ≤ P.scaleS := by
   intro P
   set j := bestScale c F.bottomGates
-  have ⟨hheavy, hmed⟩ := heavy_and_medium_bounds c F htot hn0
+  have hheavy := heavy_gates_bound c F htot hn0
+  have hmed := medium_gates_bound c F htot hn0
   have hlight := light_crossing_bound c F hw htot hn0
   let tL (g : BottomGate) := P.leftVars.any fun v => g.weights.getD v 0 != 0
   let tR (g : BottomGate) := P.rightVars.any fun v => g.weights.getD v 0 != 0
@@ -1582,37 +1451,14 @@ theorem partition_spec (c : ℕ) (F : SparseCircuitForm)
   exact ⟨rfl, hvp.1, hvp.2.1, hvp.2.2.1, hvp.2.2.2.1, hvp.2.2.2.2.1, hvp.2.2.2.2.2.1,
     hvp.2.2.2.2.2.2, hs64, h4s, hbound_n, hgp.1, hgp.2.1, hgp.2.2.1, hgp.2.2.2⟩
 
+@[local fun_prop]
 private theorem computableInPolyTime_gateDeg :
     ComputableInPolyTime gateDeg encBottomGate encNat := by
-  open ComputableInPolyTime in
-  exact unary_to_binary.comp
-    (countPWithInput (test := fun _ (z : ℤ) => z != 0)
-      (encBottomGate_weights_polyTime id')
-      (bne (snd encBottomGate encIntBin) (const (0 : ℤ))))
+  polytime [gateDeg]
 
 private theorem computableInPolyTime_mediumWeight (c j : ℕ) :
     ComputableInPolyTime (mediumWeight c j) (encList encBottomGate) encNat := by
-  open ComputableInPolyTime in
-  have hdeg := computableInPolyTime_gateDeg
-  have htest : ComputableInPolyTime
-      (fun p : List BottomGate × BottomGate =>
-        decide (scaleQ c j ≤ scaleBase c * gateDeg p.2 ∧
-          gateDeg p.2 < scaleBase c * scaleQ c j))
-      (encProd (encList encBottomGate) encBottomGate) encBool := by
-    have hd := hdeg.comp (snd (encList encBottomGate) encBottomGate)
-    have hmul := binary_mul' (const (scaleBase c)) hd
-    have h1 := binary_lt' (const (scaleQ c j)) (binary_add' hmul (const 1))
-    have h1' : ComputableInPolyTime
-        (fun p : List BottomGate × BottomGate => decide (scaleQ c j ≤ scaleBase c * gateDeg p.2))
-        (encProd (encList encBottomGate) encBottomGate) encBool :=
-      h1.of_enc_eq fun _ => congrArg encBool (Bool.eq_iff_iff.mpr
-        (by simp only [Function.comp_apply, decide_eq_true_eq, Nat.lt_succ_iff]))
-    have h2 := binary_lt' hd (const (scaleBase c * scaleQ c j))
-    exact bool_and' h1' h2
-  exact binary_sum.comp ((map hdeg).comp
-    (filterWithInput (test := fun _ (g : BottomGate) =>
-      decide (scaleQ c j ≤ scaleBase c * gateDeg g ∧ gateDeg g < scaleBase c * scaleQ c j))
-      (id' (encIn := encList encBottomGate)) htest))
+  polytime [mediumWeight, mediumGates]
 
 private theorem computableInPolyTime_bestScale (c : ℕ) :
     ComputableInPolyTime (bestScale c) (encList encBottomGate) encNat := by
@@ -1622,25 +1468,27 @@ private theorem computableInPolyTime_bestScale (c : ℕ) :
       (fun gs : List BottomGate =>
         (List.range (scaleCount c)).map fun j => (j, mediumWeight c j gs))
       (encList encBottomGate) (encList (encProd encNat encNat)) :=
-    mapConst (List.range (scaleCount c)) fun j _ =>
-      (const j).prod (computableInPolyTime_mediumWeight c j)
-  have hinit := (const (encIn := encList encBottomGate) (encOut := encNat) (0 : ℕ)).prod
-    (computableInPolyTime_mediumWeight c 0)
+    mapConst (List.range (scaleCount c)) fun j _ => by
+      have _ := computableInPolyTime_mediumWeight c j
+      polytime
+  have hinit : ComputableInPolyTime (fun gs : List BottomGate => (0, mediumWeight c 0 gs))
+      (encList encBottomGate) (encProd encNat encNat) := by
+    have _ := computableInPolyTime_mediumWeight c 0
+    polytime
   let encNN := encProd encNat encNat
   have hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × (ℕ × ℕ) => step q.1 q.2)
-      (encProd encNN encNN) encNN :=
-    (ComputableInPolyTime.ite (binary_lt' (snd encNN encNN).snd' (fst encNN encNN).snd')
-      (snd encNN encNN) (fst encNN encNN)).of_enc_eq fun _ => by
-      simp only [step, decide_eq_true_eq]
+      (encProd encNN encNN) encNN := by
+    polytime [step]
   have hbound : ComputableInPolyTime
       (fun gs : List BottomGate => scaleCount c + (gs.map gateDeg).sum)
-      (encList encBottomGate) encNat :=
-    binary_add' (const (scaleCount c)) (binary_sum.comp (map computableInPolyTime_gateDeg))
+      (encList encBottomGate) encNat := by
+    polytime
   have hinv_init : ∀ gs : List BottomGate,
       (0 ≤ scaleCount c + (gs.map gateDeg).sum ∧
         mediumWeight c 0 gs ≤ scaleCount c + (gs.map gateDeg).sum) := fun gs =>
-    ⟨Nat.zero_le _, (sum_sublist_le_sum _ _ List.filter_sublist gateDeg).trans
-      (Nat.le_add_left _ _)⟩
+    ⟨Nat.zero_le _,
+      (List.Sublist.sum_le_sum (List.filter_sublist.map gateDeg) fun _ _ => Nat.zero_le _ :
+        mediumWeight c 0 gs ≤ (gs.map gateDeg).sum).trans (Nat.le_add_left _ _)⟩
   have hinv_step : ∀ gs acc a,
       a ∈ (List.range (scaleCount c)).map (fun j => (j, mediumWeight c j gs)) →
       (acc.1 ≤ scaleCount c + (gs.map gateDeg).sum ∧
@@ -1648,17 +1496,15 @@ private theorem computableInPolyTime_bestScale (c : ℕ) :
       (step acc a).1 ≤ scaleCount c + (gs.map gateDeg).sum ∧
         (step acc a).2 ≤ scaleCount c + (gs.map gateDeg).sum := by
     intro gs acc a ha hacc
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ha
-    have hj_lt : j < scaleCount c := List.mem_range.mp hj
+    obtain ⟨j, _, rfl⟩ := List.mem_map.mp ha
     have hw : mediumWeight c j gs ≤ (gs.map gateDeg).sum :=
-      sum_sublist_le_sum _ _ List.filter_sublist gateDeg
+      List.Sublist.sum_le_sum (List.filter_sublist.map gateDeg) fun _ _ => Nat.zero_le _
     dsimp only [step]
     split_ifs <;> omega
   have hfold := foldl_inv hweights hinit hstep
     (fun gs acc => acc.1 ≤ scaleCount c + (gs.map gateDeg).sum ∧
       acc.2 ≤ scaleCount c + (gs.map gateDeg).sum)
-    hinv_init hinv_step
-    (hsize := ((PolyBounded.const 3).mul hbound.polyBounded_length).add (.const 10))
+    hinv_init hinv_step (hsize := by growth_poly)
     fun gs acc hacc => by
       have h1 : (encNat acc.1).length ≤ (encNat (scaleCount c + (gs.map gateDeg).sum)).length := by
         rw [length_encNat_eq_size, length_encNat_eq_size]
@@ -1673,107 +1519,74 @@ private theorem scaleQ_eq_getD (c j : ℕ) (hj : j < scaleCount c) :
     scaleQ c j = ((List.range (scaleCount c)).map (scaleQ c)).getD j 0 := by
   simp [List.getD_eq_getElem?_getD, hj]
 
-private theorem computableInPolyTime_scaleS (c : ℕ) :
-    ComputableInPolyTime (fun F : SparseCircuitForm => F.n / scaleQ c (bestScale c F.bottomGates))
+private theorem computableInPolyTime_bestScaleQ_unary (c : ℕ) :
+    ComputableInPolyTime (fun F : SparseCircuitForm => scaleQ c (bestScale c F.bottomGates))
       encSparseCircuitForm encUnary := by
   open ComputableInPolyTime in
   have hbest :=
     (computableInPolyTime_bestScale c).comp (encSparseCircuitForm_bottomGates_polyTime id')
   have htable := const (encIn := encSparseCircuitForm) (encOut := encList encUnary)
     ((List.range (scaleCount c)).map (scaleQ c))
-  have hq : ComputableInPolyTime (fun F : SparseCircuitForm => scaleQ c (bestScale c F.bottomGates))
+  exact (listGetD_binary (encA := encUnary) (0 : ℕ) htable hbest).of_enc_eq fun F =>
+    congrArg encUnary (scaleQ_eq_getD c _ (bestScale_spec c F.bottomGates).1)
+
+private theorem computableInPolyTime_scaleS (c : ℕ) :
+    ComputableInPolyTime (fun F : SparseCircuitForm => F.n / scaleQ c (bestScale c F.bottomGates))
       encSparseCircuitForm encUnary :=
-    (listGetD_binary (encA := encUnary) (0 : ℕ) htable hbest).of_enc_eq fun F =>
-      congrArg encUnary (scaleQ_eq_getD c _ (bestScale_spec c F.bottomGates).1)
-  exact unary_div' (encSparseCircuitForm_n_polyTime id') hq
+  ComputableInPolyTime.unary_div' (encSparseCircuitForm_n_polyTime .id')
+    (computableInPolyTime_bestScaleQ_unary c)
 
 private theorem computableInPolyTime_lightGates (c : ℕ) :
     ComputableInPolyTime (fun F : SparseCircuitForm =>
         lightGates c (bestScale c F.bottomGates) F.bottomGates)
       encSparseCircuitForm (encList encBottomGate) := by
-  open ComputableInPolyTime in
-  have hbest :=
-    (computableInPolyTime_bestScale c).comp (encSparseCircuitForm_bottomGates_polyTime id')
-  have htable := const (encIn := encSparseCircuitForm) (encOut := encList encNat)
-    ((List.range (scaleCount c)).map (scaleQ c))
-  have hq : ComputableInPolyTime (fun F : SparseCircuitForm => scaleQ c (bestScale c F.bottomGates))
+  have _ : ComputableInPolyTime
+      (fun F : SparseCircuitForm => scaleQ c (bestScale c F.bottomGates))
       encSparseCircuitForm encNat :=
-    (listGetD_binary (encA := encNat) (0 : ℕ) htable hbest).of_enc_eq fun F =>
-      congrArg encNat (scaleQ_eq_getD c _ (bestScale_spec c F.bottomGates).1)
-  have htest : ComputableInPolyTime
-      (fun p : SparseCircuitForm × BottomGate =>
-        decide (scaleBase c * gateDeg p.2 < scaleQ c (bestScale c p.1.bottomGates)))
-      (encProd encSparseCircuitForm encBottomGate) encBool :=
-    (binary_lt'
-      (binary_mul' (const (scaleBase c))
-        (computableInPolyTime_gateDeg.comp (snd encSparseCircuitForm encBottomGate)))
-      (hq.comp (fst encSparseCircuitForm encBottomGate))).of_enc_eq fun _ => by
-        simp only [Function.comp_apply]
-  have hbg : ComputableInPolyTime (fun F : SparseCircuitForm => F.bottomGates)
-      encSparseCircuitForm (encList encBottomGate) :=
-    (encSparseCircuitForm_bottomGates_polyTime (id' (encIn := encSparseCircuitForm))).of_enc_eq
-      fun _ => rfl
-  have hfilt : ComputableInPolyTime
-      (fun F : SparseCircuitForm => F.bottomGates.filter fun g =>
-        decide (scaleBase c * gateDeg g < scaleQ c (bestScale c F.bottomGates)))
-      encSparseCircuitForm (encList encBottomGate) :=
-    filterWithInput (γ := SparseCircuitForm) (α := BottomGate)
-      (encIn := encSparseCircuitForm) (encA := encBottomGate)
-      (test := fun F g => decide (scaleBase c * gateDeg g < scaleQ c (bestScale c F.bottomGates)))
-      (list := fun F => F.bottomGates) hbg htest
-  exact hfilt.of_enc_eq fun _ => congrArg (encList encBottomGate) (by
-    dsimp only [lightGates])
+    ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_bestScaleQ_unary c)
+  polytime [lightGates]
+
+private theorem computableInPolyTime_mergeSortCost
+    {listFn : SparseCircuitForm → List ℕ} {costFn : SparseCircuitForm → ℕ → ℕ}
+    (hlist : ComputableInPolyTime listFn encSparseCircuitForm (encList encNat))
+    (hcost : ComputableInPolyTime (fun p : SparseCircuitForm × ℕ => costFn p.1 p.2)
+      (encProd encSparseCircuitForm encNat) encNat) :
+    ComputableInPolyTime
+      (fun F : SparseCircuitForm =>
+        (listFn F).mergeSort fun a b => decide (costFn F a ≤ costFn F b))
+      encSparseCircuitForm (encList encNat) := by
+  have _ := hcost
+  exact ComputableInPolyTime.mergeSortWithInput (r := fun F a b => costFn F a ≤ costFn F b) hlist
+    (by polytime) (fun _ _ _ _ => Nat.le_trans) (fun _ _ _ => Nat.le_total _ _)
 
 private theorem computableInPolyTime_leftVars (c : ℕ) :
     ComputableInPolyTime (fun F : SparseCircuitForm => (computePartition c F).leftVars)
       encSparseCircuitForm (encList encNat) := by
-  open ComputableInPolyTime in
-  have hrange := range_binary' (encSparseCircuitForm_n_polyTime id')
-  have hlight := computableInPolyTime_lightGates c
+  have hrange := ComputableInPolyTime.range_binary' (encSparseCircuitForm_n_polyTime .id')
+  have _ := computableInPolyTime_lightGates c
+  have _ : ComputableInPolyTime
+      (fun q : (SparseCircuitForm × ℕ) × BottomGate => q.2.weights.getD q.1.2 0)
+      (encProd (encProd encSparseCircuitForm encNat) encBottomGate) encIntBin :=
+    ComputableInPolyTime.listGetD_binary (encA := encIntBin) 0 (by polytime) (by polytime)
   have hcostL : ComputableInPolyTime
       (fun p : SparseCircuitForm × ℕ =>
         ((lightGates c (bestScale c p.1.bottomGates) p.1.bottomGates |>.filter
           fun g => g.weights.getD p.2 0 != 0).map gateDeg).sum)
-      (encProd encSparseCircuitForm encNat) encNat :=
-    binary_sum.comp ((map computableInPolyTime_gateDeg).comp (filterWithInput
-      (test := fun p (g : BottomGate) => g.weights.getD p.2 0 != 0)
-      (hlight.comp (fst encSparseCircuitForm encNat))
-      (bne (listGetD_binary (encA := encIntBin) (0 : ℤ)
-        (encBottomGate_weights_polyTime (snd (encProd encSparseCircuitForm encNat) encBottomGate))
-        ((snd encSparseCircuitForm encNat).comp
-          (fst (encProd encSparseCircuitForm encNat) encBottomGate)))
-        (const (0 : ℤ)))))
-  let rL : SparseCircuitForm → ℕ → ℕ → Prop := fun F a b =>
-    ((lightGates c (bestScale c F.bottomGates) F.bottomGates |>.filter
-      fun g => g.weights.getD a 0 != 0).map gateDeg).sum ≤
-    ((lightGates c (bestScale c F.bottomGates) F.bottomGates |>.filter
-      fun g => g.weights.getD b 0 != 0).map gateDeg).sum
-  have hcmp : ComputableInPolyTime
-      (fun p : (SparseCircuitForm × ℕ) × ℕ => decide (rL p.1.1 p.1.2 p.2))
-      (encCapturedComparison encSparseCircuitForm encNat) encBool :=
-    (binary_lt' (hcostL.comp (fst (encProd encSparseCircuitForm encNat) encNat))
-      (binary_add' (hcostL.comp
-        ((fst (encProd encSparseCircuitForm encNat) encNat).fst'.prod
-          (snd (encProd encSparseCircuitForm encNat) encNat))) (const 1))).of_enc_eq
-      fun _ => congrArg encBool (Bool.eq_iff_iff.mpr
-        (by simp only [rL, Function.comp_apply, decide_eq_true_eq, Nat.lt_succ_iff]))
-  have hsort := mergeSortWithInput (r := rL) hrange hcmp
-    (fun _ _ _ _ => Nat.le_trans) (fun _ _ _ => Nat.le_total _ _)
-  exact (listTakeWithInput hsort (computableInPolyTime_scaleS c)).of_enc_eq fun _ =>
-    congrArg (encList encNat) (by dsimp only [computePartition, rL])
+      (encProd encSparseCircuitForm encNat) encNat := by
+    polytime
+  exact (ComputableInPolyTime.listTakeWithInput
+    (computableInPolyTime_mergeSortCost hrange hcostL) (computableInPolyTime_scaleS c)).of_enc_eq
+    fun _ => rfl
 
 private theorem computableInPolyTime_gateWeightNeZero :
     ComputableInPolyTime
       (fun q : (SparseCircuitForm × BottomGate) × ℕ => q.1.2.weights.getD q.2 0 != 0)
       (encProd (encProd encSparseCircuitForm encBottomGate) encNat) encBool := by
-  open ComputableInPolyTime in
-  have hw : ComputableInPolyTime
-      (fun q : (SparseCircuitForm × BottomGate) × ℕ => q.1.2.weights)
-      (encProd (encProd encSparseCircuitForm encBottomGate) encNat) (encList encIntBin) :=
-    encBottomGate_weights_polyTime ((snd encSparseCircuitForm encBottomGate).comp
-      (fst (encProd encSparseCircuitForm encBottomGate) encNat))
-  exact bne (listGetD_binary (encA := encIntBin) (0 : ℤ) hw
-    (snd (encProd encSparseCircuitForm encBottomGate) encNat)) (const (0 : ℤ))
+  have _ : ComputableInPolyTime
+      (fun q : (SparseCircuitForm × BottomGate) × ℕ => q.1.2.weights.getD q.2 0)
+      (encProd (encProd encSparseCircuitForm encBottomGate) encNat) encIntBin :=
+    ComputableInPolyTime.listGetD_binary (encA := encIntBin) 0 (by polytime) (by polytime)
+  polytime
 
 private theorem computableInPolyTime_touchedL (c : ℕ) :
     ComputableInPolyTime
@@ -1781,121 +1594,76 @@ private theorem computableInPolyTime_touchedL (c : ℕ) :
         (lightGates c (bestScale c F.bottomGates) F.bottomGates).filter fun g =>
           (computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0)
       encSparseCircuitForm (encList encBottomGate) := by
-  open ComputableInPolyTime in
-  have hL' : ComputableInPolyTime
-      (fun p : SparseCircuitForm × BottomGate => (computePartition c p.1).leftVars)
-      (encProd encSparseCircuitForm encBottomGate) (encList encNat) :=
-    (computableInPolyTime_leftVars c).comp (fst encSparseCircuitForm encBottomGate)
-  exact filterWithInput
-    (test := fun F (g : BottomGate) =>
-      (computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0)
-    (computableInPolyTime_lightGates c)
-    (anyWithInput hL' computableInPolyTime_gateWeightNeZero)
+  have _ := computableInPolyTime_lightGates c
+  have _ := computableInPolyTime_leftVars c
+  have _ := computableInPolyTime_gateWeightNeZero
+  polytime
 
 private theorem computableInPolyTime_rightVars (c : ℕ) :
     ComputableInPolyTime (fun F : SparseCircuitForm => (computePartition c F).rightVars)
       encSparseCircuitForm (encList encNat) := by
-  open ComputableInPolyTime in
-  have hrange := range_binary' (encSparseCircuitForm_n_polyTime id')
-  have hL := computableInPolyTime_leftVars c
-  have hrest := filterWithInput
-    (test := fun F (v : ℕ) => !((computePartition c F).leftVars.contains v))
-    hrange
-    (bool_not.comp (contains (hL.comp (fst encSparseCircuitForm encNat))
-      (snd encSparseCircuitForm encNat)))
+  have _ := ComputableInPolyTime.range_binary' (encSparseCircuitForm_n_polyTime .id')
+  have _ := computableInPolyTime_leftVars c
+  have hrest : ComputableInPolyTime
+      (fun F : SparseCircuitForm =>
+        (List.range F.n).filter fun v => !((computePartition c F).leftVars.contains v))
+      encSparseCircuitForm (encList encNat) := by
+    polytime
+  have _ := computableInPolyTime_touchedL c
+  have _ : ComputableInPolyTime
+      (fun q : (SparseCircuitForm × ℕ) × BottomGate => q.2.weights.getD q.1.2 0)
+      (encProd (encProd encSparseCircuitForm encNat) encBottomGate) encIntBin :=
+    ComputableInPolyTime.listGetD_binary (encA := encIntBin) 0 (by polytime) (by polytime)
   have hcostR : ComputableInPolyTime
       (fun p : SparseCircuitForm × ℕ =>
         ((lightGates c (bestScale c p.1.bottomGates) p.1.bottomGates |>.filter fun g =>
           (computePartition c p.1).leftVars.any fun v => g.weights.getD v 0 != 0) |>.filter
           fun g => g.weights.getD p.2 0 != 0).length)
-      (encProd encSparseCircuitForm encNat) encNat :=
-    (length_list_binary encBottomGate).comp (filterWithInput
-      (test := fun p (g : BottomGate) => g.weights.getD p.2 0 != 0)
-      ((computableInPolyTime_touchedL c).comp (fst encSparseCircuitForm encNat))
-      (bne (listGetD_binary (encA := encIntBin) (0 : ℤ)
-        (encBottomGate_weights_polyTime
-          (snd (encProd encSparseCircuitForm encNat) encBottomGate))
-        ((snd encSparseCircuitForm encNat).comp
-          (fst (encProd encSparseCircuitForm encNat) encBottomGate)))
-        (const (0 : ℤ))))
-  let rR : SparseCircuitForm → ℕ → ℕ → Prop := fun F a b =>
-    ((lightGates c (bestScale c F.bottomGates) F.bottomGates |>.filter fun g =>
-      (computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0) |>.filter
-      fun g => g.weights.getD a 0 != 0).length ≤
-    ((lightGates c (bestScale c F.bottomGates) F.bottomGates |>.filter fun g =>
-      (computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0) |>.filter
-      fun g => g.weights.getD b 0 != 0).length
-  have hcmp : ComputableInPolyTime
-      (fun p : (SparseCircuitForm × ℕ) × ℕ => decide (rR p.1.1 p.1.2 p.2))
-      (encCapturedComparison encSparseCircuitForm encNat) encBool :=
-    (binary_lt' (hcostR.comp (fst (encProd encSparseCircuitForm encNat) encNat))
-      (binary_add' (hcostR.comp
-        ((fst (encProd encSparseCircuitForm encNat) encNat).fst'.prod
-          (snd (encProd encSparseCircuitForm encNat) encNat))) (const 1))).of_enc_eq
-      fun _ => congrArg encBool (Bool.eq_iff_iff.mpr
-        (by simp only [rR, Function.comp_apply, decide_eq_true_eq, Nat.lt_succ_iff]))
-  have hsort := mergeSortWithInput (r := rR) hrest hcmp
-    (fun _ _ _ _ => Nat.le_trans) (fun _ _ _ => Nat.le_total _ _)
-  exact (listTakeWithInput hsort (computableInPolyTime_scaleS c)).of_enc_eq fun _ =>
-    congrArg (encList encNat) (by dsimp only [computePartition, rR]; rfl)
+      (encProd encSparseCircuitForm encNat) encNat := by
+    polytime
+  exact (ComputableInPolyTime.listTakeWithInput
+    (computableInPolyTime_mergeSortCost hrest hcostR) (computableInPolyTime_scaleS c)).of_enc_eq
+    fun _ => rfl
 
 /-- Polynomial-time computability of `computePartition c`. -/
 theorem computableInPolyTime_computePartition (c : ℕ) :
     ComputableInPolyTime (computePartition c) encSparseCircuitForm encSparsePartition := by
-  open ComputableInPolyTime in
-  have hL := computableInPolyTime_leftVars c
-  have hR := computableInPolyTime_rightVars c
-  have hrange := range_binary' (encSparseCircuitForm_n_polyTime id')
-  have hF := filterWithInput
-    (test := fun F (v : ℕ) =>
-      !((computePartition c F).leftVars.contains v) &&
-      !((computePartition c F).rightVars.contains v))
-    hrange (bool_and'
-      (bool_not.comp (contains (hL.comp (fst encSparseCircuitForm encNat))
-        (snd encSparseCircuitForm encNat)))
-      (bool_not.comp (contains (hR.comp (fst encSparseCircuitForm encNat))
-        (snd encSparseCircuitForm encNat))))
-  have hL' : ComputableInPolyTime
-      (fun p : SparseCircuitForm × BottomGate => (computePartition c p.1).leftVars)
-      (encProd encSparseCircuitForm encBottomGate) (encList encNat) :=
-    hL.comp (fst encSparseCircuitForm encBottomGate)
-  have hR' : ComputableInPolyTime
-      (fun p : SparseCircuitForm × BottomGate => (computePartition c p.1).rightVars)
-      (encProd encSparseCircuitForm encBottomGate) (encList encNat) :=
-    hR.comp (fst encSparseCircuitForm encBottomGate)
-  have htL : ComputableInPolyTime
-      (fun p : SparseCircuitForm × BottomGate =>
-        (computePartition c p.1).leftVars.any fun v => p.2.weights.getD v 0 != 0)
-      (encProd encSparseCircuitForm encBottomGate) encBool :=
-    anyWithInput hL' computableInPolyTime_gateWeightNeZero
-  have htR : ComputableInPolyTime
-      (fun p : SparseCircuitForm × BottomGate =>
-        (computePartition c p.1).rightVars.any fun v => p.2.weights.getD v 0 != 0)
-      (encProd encSparseCircuitForm encBottomGate) encBool :=
-    anyWithInput hR' computableInPolyTime_gateWeightNeZero
-  have hbg := encSparseCircuitForm_bottomGates_polyTime id'
-  have hcross := filterWithInput
-    (test := fun F (g : BottomGate) =>
-      ((computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0) &&
-      ((computePartition c F).rightVars.any fun v => g.weights.getD v 0 != 0))
-    hbg (bool_and' htL htR)
-  have hleft := filterWithInput
-    (test := fun F (g : BottomGate) =>
-      ((computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0) &&
-      !((computePartition c F).rightVars.any fun v => g.weights.getD v 0 != 0))
-    hbg (bool_and' htL (bool_not.comp htR))
-  have hright := filterWithInput
-    (test := fun F (g : BottomGate) =>
-      !((computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0))
-    hbg (bool_not.comp htL)
-  have hsUnary := computableInPolyTime_scaleS c
+  have _ := computableInPolyTime_leftVars c
+  have _ := computableInPolyTime_rightVars c
+  have _ := computableInPolyTime_scaleS c
+  have _ := ComputableInPolyTime.range_binary' (encSparseCircuitForm_n_polyTime .id')
+  have _ := computableInPolyTime_gateWeightNeZero
+  have hF : ComputableInPolyTime (fun F : SparseCircuitForm =>
+      (List.range F.n).filter fun v =>
+        !((computePartition c F).leftVars.contains v) &&
+        !((computePartition c F).rightVars.contains v))
+      encSparseCircuitForm (encList encNat) := by
+    polytime
+  have hcross : ComputableInPolyTime (fun F : SparseCircuitForm =>
+      F.bottomGates.filter fun g =>
+        ((computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0) &&
+        ((computePartition c F).rightVars.any fun v => g.weights.getD v 0 != 0))
+      encSparseCircuitForm (encList encBottomGate) := by
+    polytime
+  have hleft : ComputableInPolyTime (fun F : SparseCircuitForm =>
+      F.bottomGates.filter fun g =>
+        ((computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0) &&
+        !((computePartition c F).rightVars.any fun v => g.weights.getD v 0 != 0))
+      encSparseCircuitForm (encList encBottomGate) := by
+    polytime
+  have hright : ComputableInPolyTime (fun F : SparseCircuitForm =>
+      F.bottomGates.filter fun g =>
+        !((computePartition c F).leftVars.any fun v => g.weights.getD v 0 != 0))
+      encSparseCircuitForm (encList encBottomGate) := by
+    polytime
   let P := computePartition c
   have hform : ∀ F : SparseCircuitForm, (P F).form = F := fun _ => rfl
   have heta : ∀ q : SparsePartition,
       SparsePartition.mk q.form q.leftVars q.rightVars q.freeVars q.crossing q.leftOnly
         q.rightOnly q.scaleS = q := fun ⟨_, _, _, _, _, _, _, _⟩ => rfl
-  exact (encSparsePartition_mk_polyTime (id' (encIn := encSparseCircuitForm))
-    hL hR hF hcross hleft hright hsUnary).of_enc_eq fun F => congrArg encSparsePartition
+  exact (encSparsePartition_mk_polyTime (.id' (encIn := encSparseCircuitForm))
+    (computableInPolyTime_leftVars c) (computableInPolyTime_rightVars c) hF hcross hleft hright
+    (computableInPolyTime_scaleS c)).of_enc_eq fun F => congrArg encSparsePartition
       ((congrArg (fun x => SparsePartition.mk x (P F).leftVars (P F).rightVars (P F).freeVars
         (P F).crossing (P F).leftOnly (P F).rightOnly (P F).scaleS) (hform F).symm).trans
         (heta (P F)))
