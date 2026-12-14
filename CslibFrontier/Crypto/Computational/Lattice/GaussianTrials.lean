@@ -55,10 +55,11 @@ Under the additional `(Differences)` hypothesis `IsSpread` (Definition 6.2), rep
 `J ≥ 200 (r ‖f‖ + l) / κ` trials also produces two returned vectors with `⟪f, u⟫ - ⟪f, u'⟫ = 1`
 (`StepGood`, Lemma 8.2) with total failure probability at most `2 exp (-l)`.
 
-Finally, `PassStep` models the four-branch decision of Algorithm 6.4 (IterateTrials),
-`passStep_correct` proves Proposition 6.5's correctness invariant (`CorrectAnswer`), and
-`trialL`, `trialJ`, `trialL_spec`, `trialJ_le`, `theorem6_6_union_bound` establish the quantitative
-parameter schedule and `2⁻¹ ^ (n + 2)` failure union bound of Theorem 6.6.
+Finally, `PassStep` models the four-branch single-phase transition of Algorithm 6.4
+(IterateTrials), `passStep_correct` and `startIdx_bound` give single-step deterministic lemmas
+toward Proposition 6.5 (branch correctness `CorrectAnswer` and the starting-index bound `i₀ < n`),
+and `trialL`, `trialJ`, `trialL_le`, `trialJ_le`, `trialL_spec` provide the quantitative parameter
+schedule and core numeric inequality underlying Theorem 6.6.
 
 The module is parameterized over an arbitrary target subspace `W` and vector carrier `V`, keeping
 it decoupled from concrete smoothing-filtration definitions and concrete oracle encodings.
@@ -89,10 +90,10 @@ it decoupled from concrete smoothing-filtration definitions and concrete oracle 
   `adaptive_not_phaseGood_le`: Proposition 6.3 and Remark 8.6 concentration bounds.
 * `Cslib.Crypto.GaussianTrials.rare_not_stepGood`, `measure_pi_not_stepGood_le`: Lemma 8.2
   differences concentration bounds.
-* `Cslib.Crypto.GaussianTrials.passStep_correct`, `startIdx_bound`: Proposition 6.5 phase
-  correctness and phase-count bound for Algorithm 6.4.
-* `Cslib.Crypto.GaussianTrials.trialL_spec`, `trialL_le`, `trialJ_le`, `theorem6_6_union_bound`:
-  Theorem 6.6 query-count and `2⁻¹ ^ (n + 2)` failure union bound.
+* `Cslib.Crypto.GaussianTrials.passStep_correct`, `startIdx_bound`: single-step deterministic
+  lemmas toward Proposition 6.5 (branch correctness and starting-index bound for Algorithm 6.4).
+* `Cslib.Crypto.GaussianTrials.trialL_spec`, `trialL_le`, `trialJ_le`: quantitative parameter
+  schedule and core numeric inequality (`9 n⁵ exp (-trialL n) ≤ 2⁻¹ ^ (n + 2)`) toward Theorem 6.6.
 
 ## References
 
@@ -187,8 +188,8 @@ theorem Rare.or (h : Rare L J A c) (h' : Rare L J B c') :
     (c := fun b : Bool => cond b c c') (Bool.rec h' h)
   simpa [or_comm] using hunion
 
-/-- Adaptive probability bound: for any adaptive step kernel choosing conditional laws in `L`,
-the iterated probability of a `Rare` event is at most `c`. -/
+/-- Adaptive expectation bound: for any adaptive step kernel choosing conditional laws in `L`,
+the iterated Lebesgue expectation of the indicator of a `Rare` event is at most `c`. -/
 theorem Rare.adaptive_le (h : Rare L J A c) (step : ∀ k, (Fin k → Ω) → Measure Ω)
     (hstep : ∀ k ω, step k ω ∈ L) :
     adaptiveLIntegral step J (fun ω =>
@@ -261,7 +262,7 @@ theorem Rare.of_exp {g : Measure Ω → Ω → ℝ} (hg : ∀ ν, Measurable (g 
   exact mul_le_of_le_one_left' (h ν hν)
 
 /-- Azuma–Hoeffding upper tail for adaptive/independent bounded observations `|Y a| ≤ K`. -/
-theorem Rare.azuma_upper {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 0 < K) (ht : 0 < t)
+theorem Rare.azuma_upper {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 0 < K) (ht : 0 ≤ t)
     (h : ∀ ν ∈ L, IsProbabilityMeasure ν ∧ ∀ᵐ a ∂ν, |Y a| ≤ K) :
     Rare L J (fun μ ω => J * t ≤ ∑ j, (Y (ω j) - ∫ a, Y a ∂μ j))
       (ENNReal.ofReal (exp (-(J * t ^ 2 / (2 * K ^ 2))))) := by
@@ -296,7 +297,7 @@ theorem Rare.azuma_upper {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 
       _ = 1 := by rw [← exp_add, add_neg_cancel, exp_zero]
   · rw [Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
       Fintype.card_fin, nsmul_eq_mul]
-    have hc : 0 < c := by positivity
+    have hc : 0 ≤ c := by positivity
     calc (J : ℝ) * t ^ 2 / (2 * K ^ 2)
         = c * (J * t) - J * (c ^ 2 * K ^ 2 / 2) := by
           simp only [c]
@@ -305,16 +306,16 @@ theorem Rare.azuma_upper {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 
       _ ≤ c * ∑ j, (Y (ω j) - ∫ a, Y a ∂μ j) - J * (c ^ 2 * K ^ 2 / 2) := by gcongr
 
 /-- Two-sided Azuma–Hoeffding inequality for adaptive/independent bounded observations. -/
-theorem Rare.azuma {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 0 < K) (ht : 0 < t)
+theorem Rare.azuma {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 0 < K) (ht : 0 ≤ t)
     (h : ∀ ν ∈ L, IsProbabilityMeasure ν ∧ ∀ᵐ a ∂ν, |Y a| ≤ K) :
-    Rare L J (fun μ ω => J * t < |∑ j, (Y (ω j) - ∫ a, Y a ∂μ j)|)
+    Rare L J (fun μ ω => J * t ≤ |∑ j, (Y (ω j) - ∫ a, Y a ∂μ j)|)
       (ENNReal.ofReal (2 * exp (-(J * t ^ 2 / (2 * K ^ 2))))) := by
   have hlower := Rare.azuma_upper (J := J) (Y := fun a => -Y a) hY.neg hK ht fun ν hν => by
     simpa using h ν hν
   refine ((Rare.azuma_upper hY hK ht h).or hlower).mono
-    (fun μ ω hlt => (lt_abs.1 hlt).imp le_of_lt fun h => ?_)
+    (fun μ ω hle => (le_abs.1 hle).imp id fun h => ?_)
     (by rw [two_mul (exp _), ENNReal.ofReal_add (exp_pos _).le (exp_pos _).le])
-  simpa only [← Finset.sum_neg_distrib, integral_neg, neg_sub, neg_sub_neg] using h.le
+  simpa only [← Finset.sum_neg_distrib, integral_neg, neg_sub, neg_sub_neg] using h
 
 end Rare
 
@@ -659,15 +660,15 @@ private theorem tol_pos (hp : TrialParams n κ K) : 0 < tol n κ := by
   have := hp.kappa_pos
   positivity
 
-/-- Deterministic matrix perturbation (Paper 2 Section 6): if `R` approximates `E` entrywise
-within `κ / (60 n² √n)`, `‖Eᵀ w‖ ≤ κ ‖w‖ / (100 n²)` on `W`, and `tr R ≥ κ / 4`, then any
-column of `R` with maximal diagonal entry is nonzero and `NearOrth` to `W`. -/
-theorem nearOrth_col_of_close (hn : 0 < n) (hκ : 0 < κ) {E R : Matrix (Fin n) (Fin n) ℝ}
-    (hclose : ∀ i j, |R i j - E i j| ≤ κ / (60 * (n : ℝ) ^ 2 * √n))
+/-- Deterministic matrix perturbation (Paper 2 Section 6): if `R` approximates `E` along column `j`
+within `κ / (60 n² √n)`, `‖Eᵀ w‖ ≤ κ ‖w‖ / (100 n²)` on `W`, and `tr R ≥ κ / 4`, then column `j`
+of `R` (when `R j j` is maximal on the diagonal) is nonzero and `NearOrth` to `W`. -/
+theorem nearOrth_col_of_close (hκ : 0 < κ) {E R : Matrix (Fin n) (Fin n) ℝ} {j : Fin n}
+    (hclose : ∀ i, |R i j - E i j| ≤ κ / (60 * (n : ℝ) ^ 2 * √n))
     (hblind : ∀ w ∈ W, ‖Matrix.toEuclideanLin Eᵀ w‖ ≤ κ * ‖w‖ / (100 * (n : ℝ) ^ 2))
-    (hlarge : κ / 4 ≤ R.trace) {j : Fin n} (htop : ∀ i, R i i ≤ R j j) :
+    (hlarge : κ / 4 ≤ R.trace) (htop : ∀ i, R i i ≤ R j j) :
     WithLp.toLp 2 (R.col j) ≠ 0 ∧ NearOrth (WithLp.toLp 2 (R.col j)) W := by
-  have hn' : (0 : ℝ) < n := mod_cast hn
+  have hn' : (0 : ℝ) < n := mod_cast Fin.pos j
   set a : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (R.col j)
   have hdiag : κ / (4 * n) ≤ R j j := by
     rw [← div_div, div_le_iff₀' hn']
@@ -689,7 +690,7 @@ theorem nearOrth_col_of_close (hn : 0 < n) (hκ : 0 < κ) {E R : Matrix (Fin n) 
     have hle : ∑ i : Fin n, ‖d.ofLp i‖ ^ 2 ≤ ∑ _i : Fin n, (κ / (60 * (n : ℝ) ^ 2 * √n)) ^ 2 :=
       Finset.sum_le_sum fun i _ => by
         rw [Real.norm_eq_abs]
-        exact pow_le_pow_left₀ (abs_nonneg _) (hclose i j) 2
+        exact pow_le_pow_left₀ (abs_nonneg _) (hclose i) 2
     simpa [Finset.sum_const, Finset.card_fin, nsmul_eq_mul] using hle
   have hmean : |Matrix.toEuclideanLin Eᵀ w j| ≤ κ * ‖w‖ / (100 * (n : ℝ) ^ 2) :=
     (PiLp.norm_apply_le (Matrix.toEuclideanLin Eᵀ w) j).trans (hblind w hw)
@@ -742,14 +743,13 @@ private theorem sum_le_exp_neg (hp : TrialParams n κ K) (hl : 1 ≤ l)
   have hq : 2 * (n : ℝ) ≤ exp (n / 2) ^ 2 := by
     nlinarith [add_one_le_exp (n / 2 : ℝ), sq_nonneg ((n : ℝ) / 2 - 1), Nat.cast_nonneg (α := ℝ) n]
   have hhoeff := (mul_le_mul (by
-    simpa [← pow_mul, ← Real.exp_natCast_mul] using
-      show 4 * (n : ℝ) ^ 2 ≤ (exp (n / 2) ^ 2) ^ 2 by nlinarith)
-    (exp_le_exp.2 (show -(J * tol n κ ^ 2 / (2 * K ^ 2)) ≤ -(2 * (n : ℝ)) + -l by linarith))
-    (exp_pos _).le (exp_pos _).le).trans_eq
+    simpa [← pow_mul, ← Real.exp_natCast_mul] using show 4 * (n : ℝ) ^ 2 ≤ (exp (n / 2) ^ 2) ^ 2
+      by nlinarith) (exp_le_exp.2 (show -(J * tol n κ ^ 2 / (2 * K ^ 2)) ≤ -(2 * (n : ℝ)) + -l
+        by linarith)) (exp_pos _).le (exp_pos _).le).trans_eq
     (by rw [← exp_add, show 2 * (2 * ((n : ℝ) / 2)) + (-(2 * (n : ℝ)) + -l) = -l by ring])
   have hJk : 100 * ((n : ℝ) + l) ≤ J * κ := by
     nlinarith [one_le_mul_of_one_le_of_one_le (one_le_pow₀ (n := 5)
-        (Nat.one_le_cast.2 (by omega : 1 ≤ n) : (1 : ℝ) ≤ n)) (one_le_pow₀ (n := 2) hK1),
+      (Nat.one_le_cast.2 (Nat.le_of_succ_le hn))) (one_le_pow₀ (n := 2) hK1),
       mul_nonneg (Nat.cast_nonneg J) hκ0.le]
   rw [Finset.sum_const, nsmul_eq_mul, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
     ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by positivity),
@@ -800,8 +800,7 @@ private theorem cover (hp : TrialParams n κ K) (hpos : (0 : ℝ) < J)
       using trace_le_of_close hp hentries htr
   refine hbad ⟨⟨fun hlarge j htop => ?_, fun t => by_contra fun hm => hgood.1.2 (hsmall t) hm⟩,
     fun t => by_contra fun hG => hgood.2 (hsmall t) hG fun _ ⟨j, u, hu, e⟩ => e ▸ (hok j).2.2 u hu⟩
-  have hdir := nearOrth_col_of_close (Nat.zero_lt_two.trans_le hp.two_le)
-    hp.kappa_pos hentries hblind hlarge htop
+  have hdir := nearOrth_col_of_close hp.kappa_pos (fun i => hentries i j) hblind hlarge htop
   exact ⟨hdir.1, (PiLp.ext fun k => by simp [meanOut, Matrix.sum_apply] :
       WithLp.toLp 2 ((meanOut ω).col j) = (J : ℝ)⁻¹ • ∑ i, WithLp.toLp 2 ((ω i).1.col j)) ▸
     smul_mem _ _ (sum_mem fun i _ => (hok i).2.1 j), hdir.2⟩
@@ -818,16 +817,43 @@ private theorem rare_of_further [Countable V] (hp : TrialParams n κ K) (hl : 1 
       (ENNReal.ofReal (exp (-l)) + e) :=
   (((Rare.exists_fintype fun p : Fin n × Fin n =>
     Rare.azuma (J := J) (measurable_outEntry p.1 p.2) (zero_lt_one.trans_le hp.one_le_K)
-      (tol_pos hp) fun μ hμ => ⟨(h μ hμ).prob, (h μ hμ).mom.mono fun _ h => h p.1 p.2⟩).or
+      (tol_pos hp).le fun μ hμ => ⟨(h μ hμ).prob, (h μ hμ).mom.mono fun _ h => h p.1 p.2⟩).or
     (rare_escapes (toVec := toVec) (J := J) (fun S => (Submodule.span ℝ S : Set _))
       (J * (κ / 14)) n fun μ hμ => (h μ hμ).prob)).or hG).mono (fun _ ω ⟨hok, hbad⟩ =>
-    (cover hp (pos_runs hp hl hJ) h hok hbad).imp (Or.imp_right fun ⟨hsmall, hmiss⟩ =>
-      let hesc := (grows_span W).escapes (toVec := toVec) hp.kappa_pos
-        (fun j S hS => (h _ (hok j).1).dich (Submodule.span ℝ S) hS) hsmall hmiss
-      ⟨hesc.1, Nat.cast_le.2 (hesc.2.trans_lt ((Submodule.finrank_lt_finrank_of_lt
-        (lt_top_iff_ne_top.2 fun (ht : Submodule.span ℝ (setOut toVec ω) = ⊤) =>
-          hmiss (ht ▸ le_top))).trans_eq ((finrank_top ℝ _).trans finrank_euclideanSpace_fin))).le⟩)
+    (cover hp (pos_runs hp hl hJ) h hok hbad).imp (Or.imp (fun ⟨p, hlt⟩ => ⟨p, hlt.le⟩)
+      fun ⟨hsmall, hmiss⟩ =>
+        let hesc := (grows_span W).escapes (toVec := toVec) hp.kappa_pos
+          (fun j S hS => (h _ (hok j).1).dich (Submodule.span ℝ S) hS) hsmall hmiss
+        ⟨hesc.1, Nat.cast_le.2 (hesc.2.trans_lt ((Submodule.finrank_lt_finrank_of_lt
+          (lt_top_iff_ne_top.2 fun (ht : Submodule.span ℝ (setOut toVec ω) = ⊤) =>
+            hmiss (ht ▸ le_top))).trans_eq
+              ((finrank_top ℝ _).trans finrank_euclideanSpace_fin))).le⟩)
       fun hrest => ⟨fun j => (hok j).1, hrest⟩) (add_le_add (sum_le_exp_neg hp hl hJ) le_rfl)
+
+private theorem ae_regular_pi {μ : Fin J → Measure (TrialOut n V)}
+    (h : ∀ j, IsTrialLaw toVec M W r κ K (μ j)) :
+    ∀ᵐ ω ∂Measure.pi μ, Regular toVec (Set.range μ) M r μ ω := by
+  have : ∀ j, IsProbabilityMeasure (μ j) := fun j => (h j).prob
+  refine ae_all_iff.2 fun j => ?_
+  filter_upwards [(measurePreserving_eval μ j).quasiMeasurePreserving.ae
+    ((h j).cols.and (h j).vec)] with ω hok
+  exact ⟨⟨j, rfl⟩, hok⟩
+
+private theorem adaptiveLIntegral_congr_regular
+    (h : ∀ μ ∈ L, IsTrialLaw toVec M W r κ K μ)
+    (step : ∀ k, (Fin k → TrialOut n V) → Measure (TrialOut n V))
+    (hstep : ∀ k ω, step k ω ∈ L) :
+    ∀ {k} {f g : (Fin k → TrialOut n V) → ℝ≥0∞},
+      (∀ ω, Regular toVec L M r (historyLaws step ω) ω → f ω = g ω) →
+      adaptiveLIntegral step k f = adaptiveLIntegral step k g
+  | 0, _, _, hfg => hfg Fin.elim0 fun j => Fin.elim0 j
+  | k + 1, _, _, hfg => by
+    refine adaptiveLIntegral_congr_regular h step hstep (k := k) fun ω hok =>
+      lintegral_congr_ae ?_
+    filter_upwards [(h _ (hstep k ω)).cols.and (h _ (hstep k ω)).vec] with a ha
+    refine hfg (Fin.cons a ω) (Fin.cases ?_ fun j => ?_)
+    · simpa only [historyLaws, Fin.tail_cons, Fin.cons_zero] using ⟨hstep k ω, ha⟩
+    · simpa only [historyLaws, Fin.tail_cons, Fin.cons_succ] using hok j
 
 /-- Paper 2 Proposition 6.3 in the adaptive supermartingale form of Remark 8.6. -/
 theorem rare_not_phaseGood [Countable V] (hp : TrialParams n κ K) (hl : 1 ≤ l)
@@ -846,32 +872,25 @@ theorem measure_pi_not_phaseGood_le [Countable V] (hp : TrialParams n κ K) (hl 
     Measure.pi μ {ω | ¬ PhaseGood M W κ (meanOut ω) (setOut toVec ω)} ≤
       ENNReal.ofReal (exp (-l)) := by
   have : ∀ j, IsProbabilityMeasure (μ j) := fun j => (h j).prob
-  set L₀ := Set.range μ
-  have hL₀ : ∀ ν ∈ L₀, IsTrialLaw toVec M W r κ K ν := by
-    rintro _ ⟨j, rfl⟩
-    exact h j
-  have hae : ∀ᵐ ω ∂Measure.pi μ, Regular toVec L₀ M r μ ω := by
-    refine ae_all_iff.2 fun j => ?_
-    filter_upwards [(measurePreserving_eval μ j).quasiMeasurePreserving.ae
-      ((h j).cols.and (h j).vec)] with ω hok
-    exact ⟨⟨j, rfl⟩, hok⟩
-  refine (measure_mono_ae ?_).trans
-    ((rare_not_phaseGood hp hl hJ hL₀).measure_pi_le μ fun j => ⟨j, rfl⟩)
-  filter_upwards [hae] with ω hok hbad
+  refine (measure_mono_ae ?_).trans ((rare_not_phaseGood hp hl hJ (L := Set.range μ)
+    (fun _ ⟨j, hj⟩ => hj ▸ h j)).measure_pi_le μ fun j => ⟨j, rfl⟩)
+  filter_upwards [ae_regular_pi h] with ω hok hbad
   exact ⟨hok, hbad⟩
 
 /-- Paper 2 Proposition 6.3 / Remark 8.6 for an arbitrary adaptive step kernel choosing conditional
-trial laws in `L`. -/
+trial laws in `L`: the iterated Lebesgue expectation of failing `PhaseGood` is at most
+`exp (-l)`. -/
 theorem adaptive_not_phaseGood_le [Countable V] (hp : TrialParams n κ K) (hl : 1 ≤ l)
     (hJ : (phaseC : ℝ) * n ^ 5 * (n + l) * K ^ 2 / κ ^ 2 ≤ J)
     (h : ∀ μ ∈ L, IsTrialLaw toVec M W r κ K μ)
     (step : ∀ k, (Fin k → TrialOut n V) → Measure (TrialOut n V))
     (hstep : ∀ k ω, step k ω ∈ L) :
     adaptiveLIntegral step J (fun ω =>
-      @ite ℝ≥0∞ (Regular toVec L M r (historyLaws step ω) ω ∧
-        ¬ PhaseGood M W κ (meanOut ω) (setOut toVec ω))
+      @ite ℝ≥0∞ (¬ PhaseGood M W κ (meanOut ω) (setOut toVec ω))
         (Classical.propDecidable _) 1 0) ≤ ENNReal.ofReal (exp (-l)) :=
-  (rare_not_phaseGood hp hl hJ h).adaptive_le step hstep
+  (adaptiveLIntegral_congr_regular h step hstep fun ω hok => by
+    by_cases hP : PhaseGood M W κ (meanOut ω) (setOut toVec ω) <;> simp [hok, hP]).trans_le
+    ((rare_not_phaseGood hp hl hJ h).adaptive_le step hstep)
 
 private theorem ncard_le_of_not_consecutive {V₀ : Set ℝ} {x : ℝ} (hx : 0 ≤ x)
     (h : ∀ v ∈ V₀, (∃ z : ℤ, (z : ℝ) = v) ∧ |v| ≤ x)
@@ -972,23 +991,14 @@ theorem measure_pi_not_stepGood_le [Countable V] (hp : TrialParams n κ K) (hl :
     Measure.pi μ {ω | ¬ (PhaseGood M W κ (meanOut ω) (setOut toVec ω) ∧
       StepGood κ f (meanOut ω) (setOut toVec ω))} ≤ ENNReal.ofReal (2 * exp (-l)) := by
   have : ∀ j, IsProbabilityMeasure (μ j) := fun j => (h j).1.prob
-  set L₀ := Set.range μ
-  have hL₀ : ∀ ν ∈ L₀, IsTrialLaw toVec M W r κ K ν ∧ IsSpread toVec M v κ ν := by
-    rintro _ ⟨j, rfl⟩
-    exact h j
-  have hae : ∀ᵐ ω ∂Measure.pi μ, Regular toVec L₀ M r μ ω := by
-    refine ae_all_iff.2 fun j => ?_
-    filter_upwards [(measurePreserving_eval μ j).quasiMeasurePreserving.ae
-      ((h j).1.cols.and (h j).1.vec)] with ω hok
-    exact ⟨⟨j, rfl⟩, hok⟩
-  refine (measure_mono_ae ?_).trans
-    ((rare_not_stepGood hp hl hr hJ hf he hJ' hL₀).measure_pi_le μ fun j => ⟨j, rfl⟩)
-  filter_upwards [hae] with ω hok hbad
+  refine (measure_mono_ae ?_).trans ((rare_not_stepGood hp hl hr hJ hf he hJ' (L := Set.range μ)
+    (fun _ ⟨j, hj⟩ => hj ▸ h j)).measure_pi_le μ fun j => ⟨j, rfl⟩)
+  filter_upwards [ae_regular_pi fun j => (h j).1] with ω hok hbad
   exact ⟨hok, hbad⟩
 
 end Concentration
 
-/-! ### Section 4: Algorithm 6.4 (IterateTrials), Proposition 6.5, and Theorem 6.6 -/
+/-! ### Section 4: Single-Step Algorithm 6.4 Lemmas and Theorem 6.6 Parameter Schedule -/
 
 section IterateTrials
 
@@ -1022,10 +1032,10 @@ inductive PassStep (M : Submodule ℤ (EuclideanSpace ℝ (Fin n))) (κ : ℝ) (
   | next : R.trace < κ / 4 → Submodule.span ℝ (M : Set _) ≤ Submodule.span ℝ S → i ≠ 0 →
       PassStep M κ i R S none
 
-/-- Paper 2 Proposition 6.5 (correctness): whenever phase `i` at scale `2^i * s₀` (with monotone
-target subspace `W₀ ≤ Wᵢ`) satisfies `PhaseGood` and all vectors of `S` lie in `M` with norm at
-most `b * (2^i * s₀)`, any terminating branch of `PassStep` returns a `CorrectAnswer` at norm
-bound `b * s₀`. -/
+/-- Single-step deterministic correctness lemma toward Paper 2 Proposition 6.5: whenever phase `i`
+at scale `2^i * s₀` (with monotone target subspace `W₀ ≤ Wᵢ`) satisfies `PhaseGood` and all vectors
+of `S` lie in `M` with norm at most `b * (2^i * s₀)`, any terminating branch of `PassStep` returns
+a `CorrectAnswer` at norm bound `b * s₀`. -/
 theorem passStep_correct {M : Submodule ℤ (EuclideanSpace ℝ (Fin n))}
     {W₀ Wᵢ : Submodule ℝ (EuclideanSpace ℝ (Fin n))} {b s₀ κ : ℝ} {i : ℕ}
     {R : Matrix (Fin n) (Fin n) ℝ} {S : Set (EuclideanSpace ℝ (Fin n))}
@@ -1065,37 +1075,28 @@ theorem passStep_correct {M : Submodule ℤ (EuclideanSpace ℝ (Fin n))}
     refine ⟨fun u hu => ?_, le_antisymm hle hspan⟩
     simpa only [pow_zero, one_mul] using hS u hu
 
-/-- Paper 2 Proposition 6.5 (phase count): for a basis with maximum Gram–Schmidt norm
-`g ≤ √2 ^ (n - 1) * d` and `d ≤ r₀`, the starting index `i₀ = (n - 1) / 2` satisfies
-`g ≤ 2 ^ (i₀ + 1) * r₀` and `i₀ < n`, so Algorithm 6.4 runs at most `n` phases. -/
-theorem startIdx_bound {g d r₀ : ℝ} (hn : 1 ≤ n) (hd : 0 ≤ d) (hr : d ≤ r₀)
+/-- Single-step deterministic phase-count bound toward Paper 2 Proposition 6.5: for a basis with
+maximum Gram–Schmidt norm `g ≤ √2 ^ (n - 1) * d` and `d ≤ r₀` with `0 ≤ r₀`, the starting index
+`i₀ = (n - 1) / 2` satisfies `g ≤ 2 ^ (i₀ + 1) * r₀` and `i₀ < n`. -/
+theorem startIdx_bound {g d r₀ : ℝ} (hn : 1 ≤ n) (hr₀ : 0 ≤ r₀) (hr : d ≤ r₀)
     (hg : g ≤ √2 ^ (n - 1) * d) :
     g ≤ (2 : ℝ) ^ ((n - 1) / 2 + 1) * r₀ ∧ (n - 1) / 2 < n := by
   refine ⟨?_, by omega⟩
   calc g ≤ √2 ^ (n - 1) * d := hg
+    _ ≤ √2 ^ (n - 1) * r₀ := mul_le_mul_of_nonneg_left hr (by positivity)
     _ ≤ √2 ^ (2 * ((n - 1) / 2 + 1)) * r₀ := by
         gcongr
         · exact Real.one_le_sqrt.2 one_le_two
         · omega
     _ = (2 : ℝ) ^ ((n - 1) / 2 + 1) * r₀ := by rw [pow_mul, Real.sq_sqrt zero_le_two]
 
-/-- Theorem 6.6 error exponent `l(n) = n + 2 + ⌈log₂(9 n⁵)⌉`. -/
+/-- Error exponent `l(n) = n + 2 + ⌈log₂(9 n⁵)⌉` for the Paper 2 Theorem 6.6 parameter schedule. -/
 @[expose] def trialL (n : ℕ) : ℕ := n + 2 + Nat.clog 2 (9 * n ^ 5)
 
-/-- Theorem 6.6 per-phase trial count `J(n, κ, K) = ⌈14400 n⁵ (n + l(n)) K² / κ²⌉`. -/
+/-- Per-phase trial count `J(n, κ, K) = ⌈14400 n⁵ (n + l(n)) K² / κ²⌉` for the Paper 2 Theorem 6.6
+parameter schedule. -/
 @[expose] noncomputable def trialJ (n : ℕ) (κ K : ℝ) : ℕ :=
   ⌈(phaseC : ℝ) * n ^ 5 * (n + trialL n) * K ^ 2 / κ ^ 2⌉₊
-
-/-- `1 ≤ trialL n` for all `n`. -/
-theorem one_le_trialL (n : ℕ) : (1 : ℝ) ≤ trialL n := by
-  exact_mod_cast (show 1 ≤ trialL n by
-    unfold trialL
-    omega)
-
-/-- `trialJ n κ K` satisfies the Proposition 6.3 sample-count threshold at `l = trialL n`. -/
-theorem le_trialJ (n : ℕ) (κ K : ℝ) :
-    (phaseC : ℝ) * n ^ 5 * (n + (trialL n : ℝ)) * K ^ 2 / κ ^ 2 ≤ trialJ n κ K :=
-  Nat.le_ceil _
 
 /-- Linear upper bound `trialL n ≤ 13 * n` for all `n ≥ 1`. -/
 theorem trialL_le (hn : 1 ≤ n) : trialL n ≤ 13 * n := by
@@ -1110,8 +1111,10 @@ theorem trialL_le (hn : 1 ≤ n) : trialL n ≤ 13 * n := by
   omega
 
 /-- Polynomial bound on the per-phase trial count `trialJ n κ K`. -/
-theorem trialJ_le {κ K : ℝ} (hn : 1 ≤ n) (hκ : 0 < κ) (hK : 0 ≤ K) :
+theorem trialJ_le {κ K : ℝ} (hκ : 0 < κ) (hK : 0 ≤ K) :
     trialJ n κ K ≤ 14 * phaseC * n ^ 6 * ⌈K⌉₊ ^ 2 * ⌈κ⁻¹⌉₊ ^ 2 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [trialJ]
   have hl : (trialL n : ℝ) ≤ 13 * n := by exact_mod_cast trialL_le hn
   refine Nat.ceil_le.2 ?_
   have hdiv : (phaseC : ℝ) * n ^ 5 * (n + trialL n) * K ^ 2 / κ ^ 2 =
@@ -1127,7 +1130,8 @@ theorem trialJ_le {κ K : ℝ} (hn : 1 ≤ n) (hκ : 0 < κ) (hK : 0 ≤ K) :
   push_cast
   ring
 
-/-- Core union-bound inequality of Paper 2 Theorem 6.6: `9 n⁵ exp (-trialL n) ≤ 2⁻¹ ^ (n + 2)`. -/
+/-- Core numeric inequality underlying Paper 2 Theorem 6.6:
+`9 n⁵ exp (-trialL n) ≤ 2⁻¹ ^ (n + 2)`. -/
 theorem trialL_spec (n : ℕ) :
     9 * (n : ℝ) ^ 5 * exp (-(trialL n : ℝ)) ≤ (2⁻¹ : ℝ) ^ (n + 2) := by
   have hpow : (9 * n ^ 5 : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (9 * n ^ 5) := by
@@ -1144,22 +1148,6 @@ theorem trialL_spec (n : ℕ) :
         ring
     _ ≤ 1 * (2⁻¹ : ℝ) ^ (n + 2) := by gcongr
     _ = (2⁻¹ : ℝ) ^ (n + 2) := one_mul _
-
-/-- Paper 2 Theorem 6.6 `ℝ≥0∞` union bound: `9 n⁴` subroutine calls, each executing at most `n`
-phases of failure probability at most `exp (-trialL n)`, fail overall with probability at most
-`2⁻¹ ^ (n + 2)`. -/
-theorem theorem6_6_union_bound (n : ℕ) :
-    (9 * n ^ 4 : ℕ) * ((n : ℝ≥0∞) * ENNReal.ofReal (exp (-(trialL n : ℝ)))) ≤
-      ENNReal.ofReal ((2⁻¹ : ℝ) ^ (n + 2)) := by
-  calc (9 * n ^ 4 : ℕ) * ((n : ℝ≥0∞) * ENNReal.ofReal (exp (-(trialL n : ℝ))))
-      = ENNReal.ofReal (9 * (n : ℝ) ^ 5 * exp (-(trialL n : ℝ))) := by
-        rw [← ENNReal.ofReal_natCast (9 * n ^ 4), ← ENNReal.ofReal_natCast n,
-          ← ENNReal.ofReal_mul (Nat.cast_nonneg n),
-          ← ENNReal.ofReal_mul (Nat.cast_nonneg (9 * n ^ 4))]
-        congr 1
-        push_cast
-        ring
-    _ ≤ ENNReal.ofReal ((2⁻¹ : ℝ) ^ (n + 2)) := ENNReal.ofReal_le_ofReal (trialL_spec n)
 
 end IterateTrials
 
@@ -1223,7 +1211,11 @@ private example :
       rw [ae_dirac_iff hm]
       intro i j
       fin_cases i <;> fin_cases j <;> simp [R₀]
-  exact ⟨hp, htrial, measure_pi_not_phaseGood_le hp (one_le_trialL 2) (le_trialJ 2 (1 / 2) 1)
+  have hl : (1 : ℝ) ≤ trialL 2 := by
+    exact_mod_cast (show 1 ≤ trialL 2 by
+      unfold trialL
+      omega)
+  exact ⟨hp, htrial, measure_pi_not_phaseGood_le hp hl (Nat.le_ceil _)
     (fun _ : Fin (trialJ 2 (1 / 2) 1) => htrial)⟩
 
 private example :
@@ -1278,5 +1270,78 @@ private example :
         obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.1 hmem
         simpa [e₀, e₁] using congrArg (fun v : EuclideanSpace ℝ (Fin 2) => v.ofLp 1) hc)
   exact ⟨hcol, hout⟩
+
+private example :
+    let toVec : (Fin 2 → ℚ) → EuclideanSpace ℝ (Fin 2) := fun u =>
+      WithLp.toLp 2 (fun i => (u i : ℝ))
+    let q₀ : Fin 2 → ℚ := ![1, 0]
+    let e₀ : EuclideanSpace ℝ (Fin 2) := toVec q₀
+    let e₁ : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 ![0, 1]
+    let M : Submodule ℤ (EuclideanSpace ℝ (Fin 2)) := Submodule.span ℤ {e₀, e₁}
+    let W : Submodule ℝ (EuclideanSpace ℝ (Fin 2)) := Submodule.span ℝ {e₀}
+    let p₀ : TrialOut 2 (Fin 2 → ℚ) := (0, ⟨some 0⟩)
+    let p₁ : TrialOut 2 (Fin 2 → ℚ) := (0, ⟨some q₀⟩)
+    let μ : Measure (TrialOut 2 (Fin 2 → ℚ)) :=
+      (1 / 2 : ℝ≥0∞) • Measure.dirac p₀ + (1 / 2 : ℝ≥0∞) • Measure.dirac p₁
+    IsTrialLaw toVec M W 1 (1 / 2) 1 μ ∧ IsSpread toVec M e₀ (1 / 2) μ ∧
+      (Measure.pi fun _ : Fin (trialJ 2 (1 / 2) 1) => μ)
+        {ω | ¬ (PhaseGood M W (1 / 2) (meanOut ω) (setOut toVec ω) ∧
+          StepGood (1 / 2) e₀ (meanOut ω) (setOut toVec ω))} ≤
+        ENNReal.ofReal (2 * exp (-(trialL 2 : ℝ))) := by
+  intro toVec q₀ e₀ e₁ M W p₀ p₁ μ
+  have hprob : IsProbabilityMeasure μ := ⟨by simp [μ, ENNReal.inv_two_add_inv_two]⟩
+  have he₀_norm : ‖e₀‖ = 1 := by
+    rw [EuclideanSpace.norm_eq]
+    simp [e₀, toVec, q₀, Fin.sum_univ_two]
+  have hae : ∀ᵐ o ∂μ, o = p₀ ∨ o = p₁ := by simp [ae_iff, μ]
+  have hmean : meanMat μ = 0 := Matrix.ext fun i j =>
+    integral_eq_zero_of_ae (hae.mono fun o ho => by rcases ho with rfl | rfl <;> rfl)
+  have hhalf (p) (s : Set (TrialOut 2 (Fin 2 → ℚ))) (hp : p ∈ s)
+      (hle : (1 / 2 : ℝ≥0∞) • Measure.dirac p ≤ μ) : (1 / 2 : ℝ) ≤ μ.real s :=
+    (by rw [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] :
+      (1 / 2 : ℝ) = (2⁻¹ : ℝ≥0∞).toReal) ▸ ENNReal.toReal_mono (measure_ne_top μ s)
+        (by simpa [Measure.dirac_apply_of_mem hp] using hle s)
+  have hto0 : toVec 0 = 0 := PiLp.ext fun _ => by simp [toVec]
+  have hcol0 (j : Fin 2) : WithLp.toLp 2 ((0 : Matrix (Fin 2) (Fin 2) ℝ).col j) = 0 :=
+    PiLp.ext fun _ => rfl
+  have htrial : IsTrialLaw toVec M W 1 (1 / 2) 1 μ := by
+    refine ⟨hprob, hae.mono fun o ho j => by
+        rcases ho with rfl | rfl <;> exact hcol0 j ▸ zero_mem _,
+      hae.mono fun o ho u hu => ?_,
+      fun w _ => (by simp [hmean] : ‖Matrix.toEuclideanLin (meanMat μ)ᵀ w‖ = 0) ▸ by positivity,
+      fun S hW => ?_, hae.mono fun o ho i j => by rcases ho with rfl | rfl <;> simp [p₀, p₁]⟩
+    · rcases ho with rfl | rfl
+      · obtain rfl := Option.some.inj hu
+        exact ⟨hto0 ▸ zero_mem _, by simp [hto0]⟩
+      · obtain rfl := Option.some.inj hu
+        exact ⟨Submodule.subset_span (Or.inl rfl), he₀_norm.le⟩
+    · have hout : p₁ ∈ Outside toVec (S : Set _) :=
+        ⟨q₀, rfl, fun hm => hW (Submodule.span_le.2 (Set.singleton_subset_iff.2 hm))⟩
+      linarith [hhalf p₁ _ hout (Measure.le_add_left le_rfl),
+        show (meanMat μ).trace = 0 by simp [hmean]]
+  have hspread : IsSpread toVec M e₀ (1 / 2) μ := fun S _ hfree => by
+    have hge : (1 / 2 : ℝ) ≤ μ.real (Outside toVec S) := by
+      by_cases h0 : (0 : EuclideanSpace ℝ (Fin 2)) ∈ S
+      · exact hhalf p₁ _ ⟨q₀, rfl, by simpa [e₀] using hfree 0 h0⟩ (Measure.le_add_left le_rfl)
+      · exact hhalf p₀ _ ⟨0, rfl, hto0.symm ▸ h0⟩ (Measure.le_add_right le_rfl)
+    linarith [show (meanMat μ).trace = 0 by simp [hmean]]
+  have hf : ∀ u ∈ M, ∃ z : ℤ, (z : ℝ) = ⟪e₀, u⟫ := fun u hu => Submodule.span_induction
+    (fun _ hx => hx.elim
+      (fun h => ⟨1, by rw [h, real_inner_self_eq_norm_sq, he₀_norm, one_pow, Int.cast_one]⟩)
+      (fun h => ⟨0, by
+        simp [Set.mem_singleton_iff.1 h, e₀, e₁, toVec, q₀, PiLp.inner_apply, Fin.sum_univ_two]⟩))
+    ⟨0, by simp⟩
+    (fun _ _ _ _ ⟨zx, hzx⟩ ⟨zy, hzy⟩ => ⟨zx + zy, by simp [inner_add_right, ← hzx, ← hzy]⟩)
+    (fun c _ _ ⟨zx, hzx⟩ => ⟨c * zx, by simp [inner_smul_right_eq_smul, zsmul_eq_mul, ← hzx]⟩) hu
+  have hp : TrialParams 2 (1 / 2) 1 := ⟨le_rfl, by norm_num, by norm_num, le_rfl⟩
+  have hl : (1 : ℝ) ≤ trialL 2 := Nat.one_le_cast.2 (Nat.le_add_right_of_le (by omega))
+  have hJ' : (stepC : ℝ) * (1 * ‖e₀‖ + trialL 2) / (1 / 2) ≤ trialJ 2 (1 / 2) 1 := by
+    refine le_trans ?_ (Nat.le_ceil _)
+    rw [he₀_norm, stepC, phaseC]
+    norm_num
+    linarith
+  exact ⟨htrial, hspread, measure_pi_not_stepGood_le hp hl zero_le_one (Nat.le_ceil _) hf
+    (by rw [real_inner_self_eq_norm_sq, he₀_norm, one_pow]) hJ'
+    (fun _ => ⟨htrial, hspread⟩)⟩
 
 end Cslib.Crypto.GaussianTrials
