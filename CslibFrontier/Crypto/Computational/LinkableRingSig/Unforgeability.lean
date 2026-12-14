@@ -5528,6 +5528,9 @@ noncomputable def lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFamily)
       keys.beta keys.iTarget (maxVerify n) banks.kStarGuess banks.qNextGuess keys.sks)
     keys.tape banks.simBanks banks.answers banks.answers'
 
+/-- `lsagGenericDLAdversary` is uniform strict PPT (`IsPPTOn`) on `F.encDiscreteLogInput`
+whenever all ring, challenge, query, verification, and coin-budget schedules are polynomial-time
+computable. -/
 theorem isPPTOn_lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFamily)
     (isLink : Bool) {ringSize chalBits Q_adv ringMax maxVerify Q_fork coinBudget : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
