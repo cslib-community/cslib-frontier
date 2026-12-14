@@ -810,6 +810,9 @@ section GGMPRF
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (seed : List Bool) : List Bool :=
   lwrPackModPow2Vec (wp seed.length) (lwrPRGVec m q wp A seed)
 
+/-- Binary encoding of nested natural-number matrix rows `List (List ℕ)` used by `lwrPRG`. -/
+abbrev encLWRMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
+
 /-- Output distribution of the algebraic LWR PRG on a uniform binary seed in `{0, 1}^κ`. -/
 @[expose] noncomputable def lwrPRGOutputDist (m q wp : ℕ → ℕ)
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (κ : ℕ) :
@@ -889,7 +892,7 @@ private theorem lwrPRG_eq_lwrPRGWord {m q wp : ℕ → ℕ} [∀ κ, NeZero (q �
 
 private theorem computableInPolyTime_lwrPRGWord {q wp : ℕ → ℕ} {rows : ℕ → List (List ℕ)}
     (hq : ComputableInPolyTime q encUnary encNat) (hwp : ComputableInPolyTime wp encUnary encUnary)
-    (hrows : ComputableInPolyTime rows encUnary (encList (encList encNat))) :
+    (hrows : ComputableInPolyTime rows encUnary encLWRMatrix) :
     ComputableInPolyTime (lwrPRGWord q wp rows) encBits encBits := by
   let E := encProd encBits (encList encNat)
   have hmask : ComputableInPolyTime (fun p : ℕ × Bool => if p.2 then p.1 else 0)
@@ -916,7 +919,7 @@ theorem computableInPolyTime_lwrPRG {m q wp : ℕ → ℕ} [∀ κ, NeZero (q κ
     (hq : ComputableInPolyTime q encUnary encNat) (hwp : ComputableInPolyTime wp encUnary encUnary)
     (hA : ComputableInPolyTime
       (fun κ => List.ofFn fun i : Fin (m κ) => List.ofFn fun j : Fin κ => (A κ i j).val)
-      encUnary (encList (encList encNat))) :
+      encUnary encLWRMatrix) :
     ComputableInPolyTime (lwrPRG m q wp A) encBits encBits :=
   (computableInPolyTime_lwrPRGWord hq hwp hA).of_enc_eq fun seed =>
     congrArg encBits (lwrPRG_eq_lwrPRGWord A seed)
@@ -973,7 +976,7 @@ theorem lwrGGM_pseudorandomFunction_of_fixedMatrixBinaryLWR
     (hmwp : ∀ κ, m κ * wp κ = 2 * κ)
     (hA : ComputableInPolyTime
       (fun κ => List.ofFn fun i : Fin (m κ) => List.ofFn fun j : Fin κ => (A κ i j).val)
-      encUnary (encList (encList encNat)))
+      encUnary encLWRMatrix)
     (hprg : FixedMatrixBinaryLWR m q wp A) :
     PseudorandomFunction (GGM.eval (lwrPRG m q wp A)) := by
   have hind := hprg.map (f := lwrPackWord wp) (computableInPolyTime_lwrPackWord hwp)

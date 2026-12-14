@@ -9,19 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.GGM.Concrete
+public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.LWR.PRF
 public import CslibFrontier.Crypto.Computational.LWR.Reduction
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -31,46 +29,37 @@ import Mathlib.Tactic.Ring
 Packages the secret-agnostic Module-LWE → Module-LWR reduction
 (`CslibFrontier/Crypto/Computational/LWR/Reduction.lean`) and the LWR-based PRF constructions
 (`CslibFrontier/Crypto/Computational/LWR/PRF.lean`) into concrete resource-indexed security bounds,
-explicit finite-control transfers (`#5285`, `#11120`), `< 1` parameter regimes, and concrete break
-and sharpness witnesses:
+explicit finite-control transfers (`#5285`, `#11120`) via
+`Probability.ControlTime.prepareControlProfile` and `WithinModuleLWEControl` (`LWE/Module/Concrete`,
+`Depends-on: #17022`), and concrete break and sharpness witnesses:
 
-* **Concrete rounding slack and `< 1` regimes (`ModuleLWR.roundingSlack`,
-  `ModuleLWR.reductionBound`):** packages `Cslib.Crypto.ModuleLWR.advantage_le_moduleLWE` with
-  explicit `< 1` regime conditions (`ModuleLWR.roundingSlack_lt_one`,
-  `ModuleLWR.roundingSlack_lt_one_of_dvd`, `ModuleLWR.reductionBound_lt_one`) and an explicit
-  everywhere-`< 1` dyadic modulus schedule `ModuleLWR.roundingSlack_dyadicSchedule_lt_one`
+* **Concrete rounding slack (`ModuleLWR.roundingSlack`):** captures the concrete border and
+  non-divisibility uniformity slack for `Cslib.Crypto.ModuleLWR.advantage_le_moduleLWE`
   ([BanerjeePeikertRosen2012], Section 3.1, Theorem 3.2, printed pp. 12–13 / PDF pp. 12–13).
-* **Finite-control concrete LWE → LWR transfer and asymptotic recovery (`ModuleLWE.WithinControl`,
-  `ModuleLWR.WithinControl`, `ModuleLWR.roundControlProfile`):** tracks fixed work-tape counts,
-  control-state cardinalities, and halting step schedules via `ControlTime.WithinControlProfile`
-  (`#5285`, `#11120`) for both `ModuleLWR.roundedDistinguisher` and the parameter-only
-  `ModuleLWR.borderDistinguisher`, yielding `decisionModuleLWRWith_controlWithin_of_moduleLWEWith`
-  without table-lookup collapse and recovering `DecisionModuleLWRWith` and `DecisionModuleLWR`.
-* **Concrete `(t, q, ε)` LWR-ROM-PRF and GGM-PRF bounds:**
+* **Finite-control concrete LWE → LWR transfer and asymptotic recovery (`WithinModuleLWEControl`,
+  `ModuleLWR.WithinControl`):** tracks fixed work-tape counts, control-state cardinalities, and
+  halting step schedules via `ControlTime.WithinControlProfile` (`#5285`, `#11120`) and
+  `ControlTime.exists_withinControlProfile_prepare` for both `ModuleLWR.roundedDistinguisher` and
+  the parameter-only `ModuleLWR.borderDistinguisher`, yielding
+  `decisionModuleLWRWith_controlWithin_of_moduleLWEWith` without table-lookup collapse and
+  recovering `DecisionModuleLWRWith` via `decisionModuleLWRWith_of_controlWithin` and
+  `decisionModuleLWRWith_of_moduleLWEWith_controlWithin`.
+* **Concrete `(q, ε)` LWR-ROM-PRF and GGM-PRF bounds:**
   - For the random-oracle word PRF `lwrRomWordRealGame` / `lwrRomWordIdealGame` (unregistered
     intermediate steps after `[BonehLewiMontgomeryRaghunathan2013]` whose primary PDF was not
-    inspected locally): finite `(q, ε)` LWE → LWR → ROM-PRF advantage bounds
-    (`lwrRomWordPRF_advantage_le_moduleLWE`), `Game.WithinTimeAndQueries` `(t, q)` specializations
-    (`lwrRomWordPRF_advantage_le_of_withinTimeAndQueries`), exact `0`-query identities
-    (`lwrRomWordPRF_zeroQueries_indistinguishableWithin`), and conditional
-    `Game.IndistinguishableWithin` steps (`#5285` scope caveat noted on time-only/query-only
-    classes).
+    inspected locally): finite `(q, ε)` LWE → LWR → ROM-PRF advantage bound
+    (`lwrRomWordPRF_advantage_le_moduleLWE`).
   - For the fixed-matrix binary-secret LWR generator `lwrPRG` and GGM adaptive PRF
     `GGM.eval (lwrPRG m q wp A)` ([BanerjeePeikertRosen2012], Eq. (1.6), printed p. 7 / PDF p. 7;
     [GGM1986], Sections 3.2–3.3, Theorem 3): finite-control `WithinDistinguisherControl` packing
-    transfer (`exists_withinDistinguisherControl_lwrPRGPack`,
-    `lwrPRG_controlWithin_of_fixedMatrixControlWithin`), asymptotic recovery of
-    `FixedMatrixBinaryLWR` and `PseudorandomFunction (GGM.eval (lwrPRG m q wp A))`, and finite
-    `(q, ε)` / `(t, q, ε)` single-challenge and `κ * Q` double-hybrid bounds
-    (`lwrGGM_advantage_eq`, `lwrGGM_advantage_le_doubleHybrid`,
-    `lwrGGM_advantage_le_of_withinTimeAndQueries`, `lwrGGM_zeroQueries_indistinguishableWithin`).
-* **Concrete break and sharpness witnesses:** sharp uniformity distance `1 / 6` at `q = 3, p = 2`
-  (`dist_modulusSwitch_uniform_q3_p2`); generalized finite-control LWR distinguisher
+    transfer (`lwrPRG_controlWithin_of_fixedMatrixControlWithin` via
+    `ControlTime.prepareControlProfile`), finite `(q, ε)` single-challenge identity
+    (`lwrGGM_advantage_eq`), and `κ * q` double-hybrid bound (`lwrGGM_advantage_le_doubleHybrid`).
+* **Concrete break and sharpness witnesses:** generalized finite-control LWR distinguisher
   `ModuleLWR.firstCoordZeroDistinguisher` achieving `1 - 1 / p κ` when `d κ = 0 ∨ q κ = 1` and
-  `1 / 18` at `q = 3, p = 2`; `1`-query oracle-PPT break `lwrRomFirstZeroDistinguisher` contrasting
-  `Q = 0` (`ε = 0`) vs `Q = 1` (`1 - 1 / p κ`); and finite-control `WithinDistinguisherControl`
-  break `firstZeroPRGDistinguisher` achieving `1 - 1 / 2 ^ wp κ` against `A = 0`
-  (`FixedMatrixBinaryLWR`).
+  `1 / 18` at `q = 3, p = 2`; `1`-query oracle-PPT break `lwrRomFirstZeroDistinguisher` achieving
+  `1 - 1 / p κ`; and finite-control `WithinDistinguisherControl` break `firstZeroPRGDistinguisher`
+  achieving `1 - 1 / 2 ^ wp κ` against `A = 0` (`FixedMatrixBinaryLWR`).
 
 ## References
 
@@ -94,11 +83,9 @@ namespace Cslib.Crypto
 open Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped _root_.Matrix NNReal ENNReal Cslib.Probability.PMF
 
-/-! ### 1. Concrete Module-LWE → Module-LWR Statistical Slack & `< 1` Regimes -/
+/-! ### 1. Concrete Module-LWE → Module-LWR Statistical Slack -/
 
 namespace ModuleLWR
-
-section ConcreteBounds
 
 /-- Concrete statistical rounding-border and modulus-switching uniformity slack for a single
 `m × d` degree-`n` Module-LWE (`q`, `B`-bounded noise) to Module-LWR (`p`) reduction instance
@@ -106,117 +93,6 @@ section ConcreteBounds
 @[expose] noncomputable def roundingSlack (m n q p B : ℕ) : ℝ≥0 :=
   ((m * n : ℕ) : ℝ≥0) * ((2 * B * p : ℕ) : ℝ≥0) / q +
     ((m * n : ℕ) : ℝ≥0) * (if p ∣ q then 0 else (p : ℝ≥0) / q)
-
-/-- Combined concrete Module-LWE → Module-LWR advantage upper bound aggregating the rounded and
-border distinguishing advantages with `roundingSlack m n q p B`
-([BanerjeePeikertRosen2012], Section 3.1, Theorem 3.2, printed pp. 12–13 / PDF pp. 12–13). -/
-@[expose] noncomputable def reductionBound (εRound εBorder : ℝ≥0) (m n q p B : ℕ) : ℝ≥0 :=
-  εRound + εBorder + roundingSlack m n q p B
-
-/-- Combine the border and non-divisibility terms of `roundingSlack` over the common denominator
-`q`. -/
-theorem roundingSlack_eq_unified (m n q p B : ℕ) :
-    roundingSlack m n q p B =
-      ((m * n * (2 * B * p + if p ∣ q then 0 else p) : ℕ) : ℝ≥0) / q := by
-  unfold roundingSlack
-  split_ifs <;> push_cast <;> ring
-
-/-- When `p ∣ q`, the uniformity error drops out and `roundingSlack` equals
-`(2 * m * n * B * p) / q`. -/
-theorem roundingSlack_of_dvd {m n q p B : ℕ} (hdvd : p ∣ q) :
-    roundingSlack m n q p B = ((m * n : ℕ) : ℝ≥0) * ((2 * B * p : ℕ) : ℝ≥0) / q := by
-  simp [roundingSlack, hdvd]
-
-/-- Dropping the divisibility indicator yields a monotone upper bound
-`((m * n * (2 * B * p + p) : ℕ) : ℝ≥0) / q` on `roundingSlack`. -/
-theorem roundingSlack_le_noDvd (m n q p B : ℕ) :
-    roundingSlack m n q p B ≤ ((m * n * (2 * B * p + p) : ℕ) : ℝ≥0) / q := by
-  rw [roundingSlack_eq_unified]
-  gcongr
-  split_ifs <;> omega
-
-/-- When `p ∣ q`, `roundingSlack` is monotone in `(m, n, B, p)` and antitone in `q`
-(for `0 < q₂ ≤ q₁`). -/
-theorem roundingSlack_mono_of_dvd {m₁ m₂ n₁ n₂ q₁ q₂ p₁ p₂ B₁ B₂ : ℕ}
-    (hm : m₁ ≤ m₂) (hn : n₁ ≤ n₂) (hq : q₂ ≤ q₁) (hq2 : 0 < q₂) (hp : p₁ ≤ p₂) (hB : B₁ ≤ B₂)
-    (hd1 : p₁ ∣ q₁) (hd2 : p₂ ∣ q₂) :
-    roundingSlack m₁ n₁ q₁ p₁ B₁ ≤ roundingSlack m₂ n₂ q₂ p₂ B₂ := by
-  rw [roundingSlack_of_dvd hd1, roundingSlack_of_dvd hd2]
-  have hnum : ((m₁ * n₁ : ℕ) : ℝ≥0) * ((2 * B₁ * p₁ : ℕ) : ℝ≥0) ≤
-      ((m₂ * n₂ : ℕ) : ℝ≥0) * ((2 * B₂ * p₂ : ℕ) : ℝ≥0) := by
-    exact_mod_cast Nat.mul_le_mul (Nat.mul_le_mul hm hn)
-      (Nat.mul_le_mul (Nat.mul_le_mul_left 2 hB) hp)
-  have hq2R : (0 : ℝ≥0) < q₂ := by exact_mod_cast hq2
-  have hqR : (q₂ : ℝ≥0) ≤ q₁ := by exact_mod_cast hq
-  exact (div_le_div_of_nonneg_right hnum (by positivity)).trans
-    (div_le_div_of_nonneg_left (by positivity) hq2R hqR)
-
-/-- Wrapper of `ModuleLWR.advantage_le_moduleLWE` in terms of `ModuleLWR.reductionBound`. -/
-theorem advantage_le_reductionBound {m d n q p B : ℕ} [NeZero q] [NeZero p] (hpq : p ≤ q)
-    (secretLaw : PMF (Fin d → Fin n → ZMod q)) (errorLaw : PMF (Fin m → Fin n → ZMod q))
-    (hB : ∀ e ∈ errorLaw.support, ModuleSIS.inInfNormBound B e)
-    (D : Matrix (Fin m) (Fin d) (Fin n → ZMod q) → (Fin m → Fin n → ZMod p) → ProbComp Bool) :
-    advantage p secretLaw D ≤
-      reductionBound (ModuleLWE.advantage secretLaw errorLaw (roundedDistinguisher p D))
-        (ModuleLWE.advantage secretLaw errorLaw (borderDistinguisher p B)) m n q p B :=
-  (advantage_le_moduleLWE hpq secretLaw errorLaw hB D).trans_eq
-    (by simp [reductionBound, roundingSlack, add_assoc])
-
-/-- **`< 1` statistical slack regime**: `roundingSlack m n q p B < 1` whenever `0 < q` and
-`m * n * (2 * B * p + (if p ∣ q then 0 else p)) < q`. -/
-theorem roundingSlack_lt_one {m n q p B : ℕ} (hq : 0 < q)
-    (hstrict : m * n * (2 * B * p + if p ∣ q then 0 else p) < q) :
-    roundingSlack m n q p B < 1 := by
-  rw [roundingSlack_eq_unified, div_lt_one (by exact_mod_cast hq)]
-  exact_mod_cast hstrict
-
-/-- **`< 1` statistical slack regime (`p ∣ q`)**: `roundingSlack m n q p B < 1` whenever `0 < q`,
-`p ∣ q`, and `2 * m * n * B * p < q`. -/
-theorem roundingSlack_lt_one_of_dvd {m n q p B : ℕ} (hq : 0 < q) (hdvd : p ∣ q)
-    (hstrict : 2 * m * n * B * p < q) :
-    roundingSlack m n q p B < 1 :=
-  roundingSlack_lt_one hq (by simp only [hdvd, ↓reduceIte, add_zero]; linarith)
-
-/-- Combined **`< 1` concrete bound regime**: `reductionBound εRound εBorder m n q p B < 1` when
-the LWE advantages sum below `1 - roundingSlack m n q p B` (equivalently their total lies below
-`1`). -/
-theorem reductionBound_lt_one {εRound εBorder : ℝ≥0} {m n q p B : ℕ}
-    (hlt : εRound + εBorder + roundingSlack m n q p B < 1) :
-    reductionBound εRound εBorder m n q p B < 1 :=
-  hlt
-
-/-- Explicit everywhere-`< 1` parameter family: for `m κ = κ + 1`, `n κ = 1`, `p κ = 4`, `B κ = 1`,
-and `q κ = 2 ^ (κ + 4)`, we have `p κ ∣ q κ` and `roundingSlack = (κ + 1) / 2 ^ (κ + 1) < 1` at
-every `κ : ℕ`. -/
-theorem roundingSlack_dyadicSchedule_lt_one (κ : ℕ) :
-    4 ∣ 2 ^ (κ + 4) ∧
-      roundingSlack (κ + 1) 1 (2 ^ (κ + 4)) 4 1 = ((κ + 1 : ℕ) : ℝ≥0) / 2 ^ (κ + 1) ∧
-      roundingSlack (κ + 1) 1 (2 ^ (κ + 4)) 4 1 < 1 := by
-  have hdvd : 4 ∣ 2 ^ (κ + 4) := by
-    rw [show κ + 4 = 2 + (κ + 2) by omega, pow_add, show (2 ^ 2 : ℕ) = 4 by decide]
-    exact dvd_mul_right 4 _
-  have heq : roundingSlack (κ + 1) 1 (2 ^ (κ + 4)) 4 1 =
-      ((κ + 1 : ℕ) : ℝ≥0) / 2 ^ (κ + 1) := by
-    rw [roundingSlack_of_dvd hdvd, show 2 ^ (κ + 4) = 2 ^ (κ + 1) * 8 by ring]
-    push_cast
-    field_simp
-  have hlt : ∀ n : ℕ, 2 * (n + 1) * 1 * 1 * 4 < 2 ^ (n + 4) := fun n => by
-    induction n with
-    | zero => decide
-    | succ k ih =>
-      have h16 : 16 ≤ 2 ^ (k + 4) := Nat.le_trans (by decide : 16 ≤ 2 ^ 4)
-        (Nat.pow_le_pow_right two_pos (by omega : 4 ≤ k + 4))
-      rw [show k + 1 + 4 = k + 4 + 1 by omega, pow_succ]
-      omega
-  exact ⟨hdvd, heq, roundingSlack_lt_one_of_dvd (by positivity) hdvd (hlt κ)⟩
-
-/-- Sharp concrete rounding slack value `1 / 2` at `m = 1, n = 1, q = 16, p = 4, B = 1`. -/
-theorem roundingSlack_q16_p4_B1_eq_half :
-    roundingSlack 1 1 16 4 1 = (1 / 2 : ℝ≥0) := by
-  rw [roundingSlack_of_dvd (by decide : 4 ∣ 16)]
-  norm_num
-
-end ConcreteBounds
 
 end ModuleLWR
 
@@ -233,46 +109,9 @@ private theorem modulusSwitch_q3_p2 :
    modulusSwitch_q3_p2_eq (x := 1) (r := 1) (by norm_num [ZMod.modulusSwitchResidue]; decide),
    modulusSwitch_q3_p2_eq (x := 2) (r := 1) (by norm_num [ZMod.modulusSwitchResidue]; decide)⟩
 
-/-- **Sharp concrete uniformity distance (`1 / 6`)** for non-dividing modulus switching from
-`ZMod 3` to `ZMod 2`: `dist_modulusSwitch_uniform_le` bounds this by `2 / 3`, while the actual
-total variation distance is `1 / 6 > 0` (`ZMod.modulusSwitch 2` maps `0 ↦ 0` and `{1, 2} ↦ 1`). -/
-theorem dist_modulusSwitch_uniform_q3_p2 :
-    dist ((PMF.uniformOfFintype (ZMod 3)).map (ZMod.modulusSwitch 2))
-      (PMF.uniformOfFintype (ZMod 2)) = 1 / 6 := by
-  rw [Cslib.Probability.PMF.dist_eq,
-    show (Finset.univ : Finset (ZMod 2)) = {0, 1} by decide, Finset.sum_pair (by decide)]
-  rcases modulusSwitch_q3_p2 with ⟨h0, h1, h2⟩
-  have hmap (b : ZMod 2) :
-      ((PMF.uniformOfFintype (ZMod 3)).map (ZMod.modulusSwitch 2)) b =
-        if b = 0 then (1 / 3 : ℝ≥0∞) else 2 / 3 := by
-    rw [PMF.map_apply, tsum_fintype,
-      show (Finset.univ : Finset (ZMod 3)) = {0, 1, 2} by decide,
-      Finset.sum_insert (by decide), Finset.sum_pair (by decide)]
-    rcases (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) b with rfl | rfl
-    · simp [PMF.uniformOfFintype_apply, h0, h1, h2, ZMod.card, one_div]
-    · simp only [PMF.uniformOfFintype_apply, h0, h1, h2, ZMod.card, Nat.cast_ofNat,
-        show ((1 : ZMod 2) = 0) = False by decide, ↓reduceIte, zero_add]
-      rw [← two_mul, div_eq_mul_inv]
-  change (|((PMF.uniformOfFintype (ZMod 3)).map (ZMod.modulusSwitch 2) (0 : ZMod 2)).toReal -
-      (PMF.uniformOfFintype (ZMod 2) (0 : ZMod 2)).toReal| +
-    |((PMF.uniformOfFintype (ZMod 3)).map (ZMod.modulusSwitch 2) (1 : ZMod 2)).toReal -
-      (PMF.uniformOfFintype (ZMod 2) (1 : ZMod 2)).toReal|) / 2 = 1 / 6
-  rw [hmap 0, hmap 1]
-  simp only [↓reduceIte, show ((1 : ZMod 2) = 0) = False by decide, PMF.uniformOfFintype_apply,
-    ZMod.card]
-  ennreal_to_real
-  norm_num
-
 /-! ### 2. Finite-Control Concrete Module-LWE → Module-LWR Transfers & Recovery -/
 
 section FiniteControl
-
-/-- A decision Module-LWE distinguisher runs within finite-control profile `B` (`B.tapes`,
-`B.states`, `B.profile`) on encoded inputs `ModuleLWE.encInput m d n q`. -/
-abbrev ModuleLWE.WithinControl (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ)
-    (B : ControlProfile) (D : ModuleLWE.Distinguisher m d n q) : Prop :=
-  WithinControlProfile (ModuleLWE.encInput m d n q) encBool κ B fun x =>
-    D x.secParam x.matrix x.target
 
 /-- A decision Module-LWR distinguisher runs within finite-control profile `B` (`B.tapes`,
 `B.states`, `B.profile`) on encoded inputs `ModuleLWR.encInput m d n q p`. -/
@@ -283,39 +122,6 @@ abbrev ModuleLWR.WithinControl (m d n q p : ℕ → ℕ) [∀ κ, NeZero (q κ)]
 
 namespace ModuleLWR
 
-/-- Finite-control profile lifted across `ModuleLWR.roundedDistinguisher` input-rounding
-preprocessing with reduction constants `(kGlue, sGlue, c, d)` matching
-`ControlTime.exists_prepare_controlTime`. -/
-@[expose] noncomputable def roundControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue + 2
-  states := sGlue + B.states + compOverheadStates
-  profile := fun len => 2 * gluePoly c d len + stepEnvelope B.profile (gluePoly c d len) + 4
-
-/-- Polynomial closure of `ModuleLWR.roundControlProfile`'s step schedule. -/
-theorem polynomiallyBounded_roundControlProfile {kGlue sGlue c d : ℕ} {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (roundControlProfile kGlue sGlue c d B).profile :=
-  (((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d)).add
-    ((polynomiallyBounded_stepEnvelope hB).comp (polynomiallyBounded_gluePoly c d))).add (.const 4)
-
-/-- **Explicit finite-control lifting for `roundedDistinguisher`**: whenever `q` and `p` are
-binary polynomial-time computable, fixed overheads `(kGlue, sGlue, c, dGlue)` independent of `D`,
-`B`, and `κ` lift any `ModuleLWR.WithinControl` distinguisher `D` to `ModuleLWE.WithinControl`
-at profile `roundControlProfile kGlue sGlue c dGlue B`. -/
-theorem exists_withinControl_roundedDistinguisher {m d n q p : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat) :
-    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      ∀ (κ : ℕ) (B : ControlProfile) (D : Distinguisher m d n q p),
-        WithinControl m d n q p κ B D →
-        ModuleLWE.WithinControl m d n q κ (roundControlProfile kGlue sGlue c dGlue B)
-          fun κ => roundedDistinguisher (p κ) (D κ) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hprep⟩ :=
-    exists_prepare_controlTime (computableInPolyTime_roundInput (m := m) (d := d) (n := n) hq hp)
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B D hD => ?_⟩
-  exact hprep (T := B.profile) (tapesp := B.tapes) (statesp := B.states) hD
-
 /-- **Explicit finite-control certificate for `borderDistinguisher`**: whenever `q, p, B` are
 binary polynomial-time computable, there exists a single fixed finite-control profile `bBorder`
 with polynomially bounded step schedule realizing `borderDistinguisher` across all `κ`. -/
@@ -323,7 +129,7 @@ theorem exists_withinControl_borderDistinguisher {m d n q p B : ℕ → ℕ} [�
     (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
     (hB : ComputableInPolyTime B encUnary encNat) :
     ∃ bBorder : ControlProfile, PolynomiallyBounded bBorder.profile ∧
-      ∀ κ, ModuleLWE.WithinControl m d n q κ bBorder fun κ => borderDistinguisher (p κ) (B κ) :=
+      ∀ κ, WithinModuleLWEControl m d n q κ bBorder fun κ => borderDistinguisher (p κ) (B κ) :=
   exists_withinControlProfile_of_isPPTOn
     (isPPT_borderDistinguisher (m := m) (d := d) (n := n) hq hp hB)
 
@@ -331,9 +137,10 @@ end ModuleLWR
 
 /-- **Finite-control concrete Module-LWE → Module-LWR transfer** ([BanerjeePeikertRosen2012],
 Section 3.1, Theorem 3.2, printed pp. 12–13 / PDF pp. 12–13): finite-control concrete Module-LWE
-indistinguishability `hLWE` against `ModuleLWE.WithinControl` yields concrete Module-LWR
+indistinguishability `hLWE` against `WithinModuleLWEControl` yields concrete Module-LWR
 indistinguishability against `ModuleLWR.WithinControl` with explicit fixed reduction profile
-overheads `(kGlue, sGlue, c, dGlue)` and a fixed border profile `bBorder`. -/
+overheads `(kGlue, sGlue, c, dGlue)` (`ControlTime.prepareControlProfile`) and a fixed border
+profile `bBorder`. -/
 theorem decisionModuleLWRWith_controlWithin_of_moduleLWEWith {m d n q p B : ℕ → ℕ}
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
     {secret : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ))}
@@ -341,7 +148,7 @@ theorem decisionModuleLWRWith_controlWithin_of_moduleLWEWith {m d n q p B : ℕ 
     {εLWE : ℕ → ControlProfile → ℝ≥0}
     (hLWE : Game.IndistinguishableWithin
       (fun (D : ModuleLWE.Distinguisher m d n q) κ => ModuleLWE.realGame (secret κ) (error κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ)) (ModuleLWE.WithinControl m d n q) εLWE)
+      (fun D κ => ModuleLWE.randomGame (D κ)) (WithinModuleLWEControl m d n q) εLWE)
     (hpq : ∀ κ, p κ ≤ q κ)
     (hbound : ∀ κ, ∀ e ∈ (error κ).support, ModuleSIS.inInfNormBound (B κ) e)
     (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
@@ -353,68 +160,26 @@ theorem decisionModuleLWRWith_controlWithin_of_moduleLWEWith {m d n q p B : ℕ 
           ModuleLWR.realGame (p κ) (secret κ) (D κ))
         (fun D κ => ModuleLWR.randomGame (p κ) (D κ))
         (ModuleLWR.WithinControl m d n q p)
-        fun κ prof => ModuleLWR.reductionBound
-          (εLWE κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue prof))
-          (εLWE κ bBorder) (m κ) (n κ) (q κ) (p κ) (B κ) := by
+        fun κ prof =>
+          εLWE κ (prepareControlProfile kGlue sGlue c dGlue prof) + εLWE κ bBorder +
+            ModuleLWR.roundingSlack (m κ) (n κ) (q κ) (p κ) (B κ) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hround⟩ :=
-    ModuleLWR.exists_withinControl_roundedDistinguisher (m := m) (d := d) (n := n) hq hp
+    exists_withinControlProfile_prepare
+      (ModuleLWR.computableInPolyTime_roundInput (m := m) (d := d) (n := n) hq hp)
   obtain ⟨bBorder, hbBorder, hbd⟩ :=
     ModuleLWR.exists_withinControl_borderDistinguisher (m := m) (d := d) (n := n) hq hp hB
   refine ⟨bBorder, kGlue, sGlue, c, dGlue, hbBorder, hc, hd, fun κ prof D hD => ?_⟩
   dsimp only
   have h1 : ModuleLWE.advantage (secret κ) (error κ)
       (ModuleLWR.roundedDistinguisher (p κ) (D κ)) ≤
-      εLWE κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue prof) :=
-    hLWE κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue prof)
-      (fun κ' => ModuleLWR.roundedDistinguisher (p κ') (D κ')) (hround κ prof D hD)
+      εLWE κ (prepareControlProfile kGlue sGlue c dGlue prof) :=
+    hLWE κ (prepareControlProfile kGlue sGlue c dGlue prof)
+      (fun κ' => ModuleLWR.roundedDistinguisher (p κ') (D κ')) (hround κ prof _ hD)
   have h2 : ModuleLWE.advantage (secret κ) (error κ) (ModuleLWR.borderDistinguisher (p κ) (B κ)) ≤
       εLWE κ bBorder :=
     hLWE κ bBorder (fun κ' => ModuleLWR.borderDistinguisher (p κ') (B κ')) (hbd κ)
-  exact (ModuleLWR.advantage_le_reductionBound (hpq κ) (secret κ) (error κ) (hbound κ) (D κ)).trans
-    (add_le_add (add_le_add h1 h2) le_rfl)
-
-/-- **Finite-control uniform-secret concrete Module-LWE → Module-LWR transfer**: specialization of
-`decisionModuleLWRWith_controlWithin_of_moduleLWEWith` to uniform secrets and independent
-`B`-bounded polynomial errors. -/
-theorem decisionModuleLWR_controlWithin_of_moduleLWE {m d n q p B : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    {noise : (κ : ℕ) → PMF (Fin (n κ) → ZMod (q κ))} {εLWE : ℕ → ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher m d n q) κ =>
-        ModuleLWE.realGame (PMF.uniformOfFintype _) (PMF.pi fun _ => noise κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ)) (ModuleLWE.WithinControl m d n q) εLWE)
-    (hpq : ∀ κ, p κ ≤ q κ)
-    (hbound : ∀ κ, ∀ e ∈ (noise κ).support, ∀ j, |(e j).valMinAbs| ≤ B κ)
-    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
-    (hB : ComputableInPolyTime B encUnary encNat) :
-    ∃ (bBorder : ControlProfile) (kGlue sGlue c dGlue : ℕ),
-      PolynomiallyBounded bBorder.profile ∧ 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun (D : ModuleLWR.Distinguisher m d n q p) κ =>
-          ModuleLWR.realGame (p κ) (PMF.uniformOfFintype _) (D κ))
-        (fun D κ => ModuleLWR.randomGame (p κ) (D κ))
-        (ModuleLWR.WithinControl m d n q p)
-        fun κ prof => ModuleLWR.reductionBound
-          (εLWE κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue prof))
-          (εLWE κ bBorder) (m κ) (n κ) (q κ) (p κ) (B κ) :=
-  decisionModuleLWRWith_controlWithin_of_moduleLWEWith hLWE hpq
-    (fun κ _ he i j => hbound κ _ ((PMF.mem_support_pi_iff _ _).mp he i) j) hq hp hB
-
-/-- Recover uniform strict-PPT `DecisionModuleLWEWith` from negligible finite-control
-`ModuleLWE.WithinControl` bounds (`#11120`). -/
-theorem decisionModuleLWEWith_of_controlWithin {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {secret : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ))}
-    {error : (κ : ℕ) → PMF (Fin (m κ) → Fin (n κ) → ZMod (q κ))}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hconc : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher m d n q) κ => ModuleLWE.realGame (secret κ) (error κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ)) (ModuleLWE.WithinControl m d n q) ε)
-    (hneg : ∀ prof : ControlProfile, PolynomiallyBounded prof.profile →
-      Negligible fun κ => ε κ prof) :
-    DecisionModuleLWEWith m d n q secret error := by
-  intro D hD
-  obtain ⟨prof, hp, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg prof hp) fun κ => hconc κ prof D (hw κ)
+  exact (ModuleLWR.advantage_le_moduleLWE (hpq κ) (secret κ) (error κ) (hbound κ) (D κ)).trans
+    (by simpa only [ModuleLWR.roundingSlack, add_assoc] using add_le_add (add_le_add h1 h2) le_rfl)
 
 /-- Recover uniform strict-PPT `DecisionModuleLWRWith` from negligible finite-control
 `ModuleLWR.WithinControl` bounds (`#11120`). -/
@@ -432,19 +197,6 @@ theorem decisionModuleLWRWith_of_controlWithin {m d n q p : ℕ → ℕ}
   obtain ⟨prof, hp, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
   exact negligible_of_le (hneg prof hp) fun κ => hconc κ prof D (hw κ)
 
-/-- Recover uniform strict-PPT `DecisionModuleLWR` from negligible finite-control
-`ModuleLWR.WithinControl` bounds (`#11120`). -/
-theorem decisionModuleLWR_of_controlWithin {m d n q p : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)] {ε : ℕ → ControlProfile → ℝ≥0}
-    (hconc : Game.IndistinguishableWithin
-      (fun (D : ModuleLWR.Distinguisher m d n q p) κ =>
-        ModuleLWR.realGame (p κ) (PMF.uniformOfFintype _) (D κ))
-      (fun D κ => ModuleLWR.randomGame (p κ) (D κ)) (ModuleLWR.WithinControl m d n q p) ε)
-    (hneg : ∀ prof : ControlProfile, PolynomiallyBounded prof.profile →
-      Negligible fun κ => ε κ prof) :
-    DecisionModuleLWR m d n q p :=
-  decisionModuleLWRWith_of_controlWithin hconc hneg
-
 private theorem negligible_roundingSlack_of_parts {m n q p B : ℕ → ℕ}
     (hborder : Negligible fun κ => ((m κ * n κ : ℕ) : ℝ≥0) * ((B κ * p κ : ℕ) : ℝ≥0) / q κ)
     (hunif : Negligible fun κ =>
@@ -458,7 +210,7 @@ private theorem negligible_roundingSlack_of_parts {m n q p B : ℕ → ℕ}
   negligible using hle
 
 /-- Recover asymptotic `DecisionModuleLWRWith` end-to-end from finite-control concrete
-`ModuleLWE.WithinControl` security whose error surface is negligible along polynomial step
+`WithinModuleLWEControl` security whose error surface is negligible along polynomial step
 profiles, plus negligible border and uniformity slacks. -/
 theorem decisionModuleLWRWith_of_moduleLWEWith_controlWithin {m d n q p B : ℕ → ℕ}
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
@@ -467,7 +219,7 @@ theorem decisionModuleLWRWith_of_moduleLWEWith_controlWithin {m d n q p B : ℕ 
     {εLWE : ℕ → ControlProfile → ℝ≥0}
     (hLWE : Game.IndistinguishableWithin
       (fun (D : ModuleLWE.Distinguisher m d n q) κ => ModuleLWE.realGame (secret κ) (error κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ)) (ModuleLWE.WithinControl m d n q) εLWE)
+      (fun D κ => ModuleLWE.randomGame (D κ)) (WithinModuleLWEControl m d n q) εLWE)
     (hneg : ∀ prof : ControlProfile, PolynomiallyBounded prof.profile →
       Negligible fun κ => εLWE κ prof)
     (hpq : ∀ κ, p κ ≤ q κ)
@@ -481,38 +233,15 @@ theorem decisionModuleLWRWith_of_moduleLWEWith_controlWithin {m d n q p B : ℕ 
   obtain ⟨bBorder, kGlue, sGlue, c, dGlue, hbBorder, -, -, hconc⟩ :=
     decisionModuleLWRWith_controlWithin_of_moduleLWEWith hLWE hpq hbound hq hp hB
   refine decisionModuleLWRWith_of_controlWithin hconc fun prof hprof => ?_
-  have h1 := hneg _ (ModuleLWR.polynomiallyBounded_roundControlProfile (kGlue := kGlue)
-    (sGlue := sGlue) (c := c) (d := dGlue) hprof)
+  have h1 := hneg (prepareControlProfile kGlue sGlue c dGlue prof)
+    (polynomiallyBounded_prepareSteps hprof)
   have h2 := hneg _ hbBorder
   have h3 := negligible_roundingSlack_of_parts hborder hunif
-  negligible [ModuleLWR.reductionBound]
-
-/-- Recover asymptotic uniform-secret `DecisionModuleLWR` end-to-end from finite-control concrete
-`ModuleLWE.WithinControl` security. -/
-theorem decisionModuleLWR_of_moduleLWE_controlWithin {m d n q p B : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    {noise : (κ : ℕ) → PMF (Fin (n κ) → ZMod (q κ))} {εLWE : ℕ → ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher m d n q) κ =>
-        ModuleLWE.realGame (PMF.uniformOfFintype _) (PMF.pi fun _ => noise κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ)) (ModuleLWE.WithinControl m d n q) εLWE)
-    (hneg : ∀ prof : ControlProfile, PolynomiallyBounded prof.profile →
-      Negligible fun κ => εLWE κ prof)
-    (hpq : ∀ κ, p κ ≤ q κ)
-    (hbound : ∀ κ, ∀ e ∈ (noise κ).support, ∀ j, |(e j).valMinAbs| ≤ B κ)
-    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
-    (hB : ComputableInPolyTime B encUnary encNat)
-    (hborder : Negligible fun κ => ((m κ * n κ : ℕ) : ℝ≥0) * ((B κ * p κ : ℕ) : ℝ≥0) / q κ)
-    (hunif : Negligible fun κ =>
-      ((m κ * n κ : ℕ) : ℝ≥0) * (if p κ ∣ q κ then 0 else (p κ : ℝ≥0) / q κ)) :
-    DecisionModuleLWR m d n q p :=
-  decisionModuleLWRWith_of_moduleLWEWith_controlWithin hLWE hneg hpq
-    (fun κ _ he i j => hbound κ _ ((PMF.mem_support_pi_iff _ _).mp he i) j)
-    hq hp hB hborder hunif
+  negligible
 
 end FiniteControl
 
-/-! ### 3. Concrete `(t, q, ε)` LWR-ROM-PRF & LWR-GGM-PRF Bounds -/
+/-! ### 3. Concrete `(q, ε)` LWR-ROM-PRF & LWR-GGM-PRF Bounds -/
 
 section ConcretePRF
 
@@ -533,126 +262,16 @@ theorem lwrRomWordPRF_advantage_le_moduleLWE (Q d q p inLen B : ℕ → ℕ)
     (A : LWRRomAdversary) (hQ : (A κ []).IsQueryBounded (Q κ)) :
     Game.advantage (lwrRomWordRealGame d q p inLen secretLaw A κ)
         (lwrRomWordIdealGame d q p inLen A κ) ≤
-      ModuleLWR.reductionBound
-        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
-          (ModuleLWR.roundedDistinguisher (p κ) (lwrRomWordDistinguisher Q d q p inLen A κ)))
-        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
-          (ModuleLWR.borderDistinguisher (p κ) (B κ)))
-        (Q κ) 1 (q κ) (p κ) (B κ) :=
+      ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
+          (ModuleLWR.roundedDistinguisher (p κ) (lwrRomWordDistinguisher Q d q p inLen A κ)) +
+        ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
+          (ModuleLWR.borderDistinguisher (p κ) (B κ)) +
+        ModuleLWR.roundingSlack (Q κ) 1 (q κ) (p κ) (B κ) :=
   (lwrRomWordPRF_advantage_le Q d q p inLen secretLaw A κ hQ).trans
-    (ModuleLWR.advantage_le_reductionBound hpq _ errorLaw hB _)
-
-/-- **Unregistered concrete `(t, q, ε)` ROM-PRF inequality under `Game.WithinTimeAndQueries`**:
-extracts the `q`-query bound from `Game.WithinTimeAndQueries encBool κ (t, q) A` to specialize
-`lwrRomWordPRF_advantage_le_moduleLWE` to constant `q` samples and slack
-`roundingSlack q 1 (q_mod κ) (p κ) (B κ)`.
-
-Scope caveat (`#5285`): `Game.WithinTimeAndQueries` leaves finite control `(tapes, states)` and
-description size unbounded, so this states an unconditional per-adversary advantage inequality
-rather than quantifying computational `IndistinguishableWithin` over `WithinTimeAndQueries`. -/
-theorem lwrRomWordPRF_advantage_le_of_withinTimeAndQueries (d q_mod p inLen B : ℕ → ℕ)
-    [∀ κ, NeZero (q_mod κ)] [∀ κ, NeZero (p κ)]
-    (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q_mod κ)))
-    {κ t q : ℕ} (errorLaw : PMF (Fin q → Fin 1 → ZMod (q_mod κ)))
-    (hpq : p κ ≤ q_mod κ) (hB : ∀ e ∈ errorLaw.support, ModuleSIS.inInfNormBound (B κ) e)
-    {A : LWRRomAdversary} (hA : Game.WithinTimeAndQueries encBool κ (t, q) A) :
-    Game.advantage (lwrRomWordRealGame d q_mod p inLen secretLaw A κ)
-        (lwrRomWordIdealGame d q_mod p inLen A κ) ≤
-      ModuleLWR.reductionBound
-        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
-          (ModuleLWR.roundedDistinguisher (p κ)
-            (lwrRomWordDistinguisher (fun _ => q) d q_mod p inLen A κ)))
-        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
-          (ModuleLWR.borderDistinguisher (p κ) (B κ)))
-        q 1 (q_mod κ) (p κ) (B κ) :=
-  (lwrRomWordPRF_advantage_le (fun _ => q) d q_mod p inLen secretLaw A κ hA.2).trans
-    (ModuleLWR.advantage_le_reductionBound hpq _ errorLaw hB _)
-
-/-- A `0`-query execution `(A κ []).IsQueryBounded 0` renders `lwrRomWordRealGame` and
-`lwrRomWordIdealGame` identical to running `A κ []` against a dummy empty-word handler. -/
-theorem eval_lwrRomWordRealGame_zeroQueries (d q p inLen : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ))) (A : LWRRomAdversary) (κ : ℕ)
-    (h0 : (A κ []).IsQueryBounded 0) :
-    lwrRomWordRealGame d q p inLen secretLaw A κ =
-      ProbComp.eval ((A κ []).run fun _ => pure []) := by
-  simp only [lwrRomWordRealGame]
-  refine (congrArg (PMF.bind (secretLaw κ)) (funext fun s =>
-    (congrArg (PMF.bind _) (funext fun H => h0.eval_run_eq_of_zero _ _)).trans
-      (PMF.bind_const _ _))).trans (PMF.bind_const _ _)
-
-/-- A `0`-query execution `(A κ []).IsQueryBounded 0` renders `lwrRomWordIdealGame` identical to
-running `A κ []` against a dummy empty-word handler. -/
-theorem eval_lwrRomWordIdealGame_zeroQueries (d q p inLen : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    [∀ κ, NeZero (p κ)] (A : LWRRomAdversary) (κ : ℕ) (h0 : (A κ []).IsQueryBounded 0) :
-    lwrRomWordIdealGame d q p inLen A κ = ProbComp.eval ((A κ []).run fun _ => pure []) := by
-  simp only [lwrRomWordIdealGame]
-  refine (congrArg (PMF.bind _) (funext fun H =>
-    (congrArg (PMF.bind _) (funext fun F => h0.eval_run_eq_of_zero _ _)).trans
-      (PMF.bind_const _ _))).trans (PMF.bind_const _ _)
-
-/-- **Exact `0`-query ROM-PRF identity** (unregistered helper after
-`[BonehLewiMontgomeryRaghunathan2013]`): whenever `Within` enforces `(A κ []).IsQueryBounded 0`
-(including `Game.WithinQueries · 0` and `Game.WithinTimeAndQueries · · (_, 0)`), the ROM-PRF
-advantage is unconditionally `0`. -/
-theorem lwrRomWordPRF_zeroQueries_indistinguishableWithin {Resource : Type*}
-    (d q p inLen : ℕ → ℕ) [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ)))
-    (Within : ℕ → Resource → LWRRomAdversary → Prop)
-    (h0 : ∀ κ r A, Within κ r A → (A κ []).IsQueryBounded 0) :
-    Game.IndistinguishableWithin (lwrRomWordRealGame d q p inLen secretLaw)
-      (lwrRomWordIdealGame d q p inLen) Within (fun _ _ => 0) := by
-  intro κ r A hW
-  have hQ := h0 κ r A hW
-  dsimp only
-  rw [eval_lwrRomWordRealGame_zeroQueries d q p inLen secretLaw A κ hQ,
-    eval_lwrRomWordIdealGame_zeroQueries d q p inLen A κ hQ, Game.advantage_self]
-
-/-- **Unregistered conditional concrete LWR → ROM-PRF transfer step** (after
-`[BonehLewiMontgomeryRaghunathan2013]`, primary PDF not inspected locally; `#4088`, `#5285`).
-
-Takes caller-supplied admissibility transfer `hwithin` sending `(WithinROM κ r)` adversaries `A`
-to `WithinLWR κ (mapRes κ r) (lwrRomWordDistinguisher Q d q p inLen A)`; under `#5285`, meaningful
-computational instantiations must bound finite-control size as well as runtime (`ControlProfile`).
-For uniform asymptotic security, see `lwrRomWordPRF_secure_of_decisionModuleLWRWith`. -/
-theorem lwrRomWordPRF_indistinguishableWithin_of_lwr_of_reduction_within
-    {ROMResource LWRResource : Type*} (Q d q p inLen : ℕ → ℕ)
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    {secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ))}
-    {WithinROM : ℕ → ROMResource → LWRRomAdversary → Prop}
-    {WithinLWR : ℕ → LWRResource → ModuleLWR.Distinguisher Q d (fun _ => 1) q p → Prop}
-    {εLWR : ℕ → LWRResource → ℝ≥0} (mapRes : ℕ → ROMResource → LWRResource)
-    (hq : ∀ κ r A, WithinROM κ r A → (A κ []).IsQueryBounded (Q κ))
-    (hwithin : ∀ κ r A, WithinROM κ r A →
-      WithinLWR κ (mapRes κ r) (lwrRomWordDistinguisher Q d q p inLen A))
-    (hlwr : Game.IndistinguishableWithin
-      (fun D κ => ModuleLWR.realGame (p κ) ((secretLaw κ).map fun s j _ => s j) (D κ))
-      (fun D κ => ModuleLWR.randomGame (p κ) (D κ)) WithinLWR εLWR) :
-    Game.IndistinguishableWithin (lwrRomWordRealGame d q p inLen secretLaw)
-      (lwrRomWordIdealGame d q p inLen) WithinROM (fun κ r => εLWR κ (mapRes κ r)) :=
-  (Game.IndistinguishableWithin.of_reduction hlwr (lwrRomWordDistinguisher Q d q p inLen)
-    mapRes (fun _ _ => 1) (fun _ _ => 0) hwithin fun κ r A hw => by
-      simpa only [ModuleLWR.advantage, one_mul, add_zero] using
-        lwrRomWordPRF_advantage_le Q d q p inLen secretLaw A κ (hq κ r A hw)).mono
-    fun _ _ => by simp
+    ((ModuleLWR.advantage_le_moduleLWE hpq _ errorLaw hB _).trans_eq
+      (by simp [ModuleLWR.roundingSlack, add_assoc]))
 
 /-! #### 3b. Fixed-Matrix Binary-Secret LWR PRG & GGM Adaptive PRF (`lwrPRG`) -/
-
-/-- **Explicit finite-control lifting for `lwrPackWord`**: fixed overheads `(kGlue, sGlue, c,
-dGlue)` independent of `D`, `B`, and `κ` lift any `WithinDistinguisherControl` distinguisher `D` on
-bit-packed strings across `lwrPackWord wp`. -/
-theorem exists_withinDistinguisherControl_lwrPRGPack {wp : ℕ → ℕ}
-    (hwp : ComputableInPolyTime wp encUnary encUnary) :
-    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      ∀ (κ : ℕ) (B : ControlProfile) (D : Distinguisher),
-        WithinDistinguisherControl κ B D →
-        WithinDistinguisherControl κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue B)
-          fun n w => D n (lwrPackWord wp n w) := by
-  have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (x.1, lwrPackWord wp x.1 x.2))
-      (encProd encUnary encBits) (encProd encUnary encBits) :=
-    (ComputableInPolyTime.fst encUnary encBits).prod (computableInPolyTime_lwrPackWord hwp)
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ := exists_prepare_controlTime hprep
-  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B D hD =>
-    hmap (T := B.profile) (tapesp := B.tapes) (statesp := B.states) hD⟩
 
 private theorem eval_lwrPRG_sampleList_eq {m q wp : ℕ → ℕ}
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (κ : ℕ)
@@ -684,7 +303,8 @@ private theorem eval_uniform_two_mul_eq {κ m wp : ℕ} (hmwp : m * wp = 2 * κ)
 /-- **Finite-control concrete LWR-PRG bit-packing transfer**: concrete
 `WithinDistinguisherControl` indistinguishability on `lwrPRGOutputDist m q wp A` (under
 `encList encNat` encoding) transfers cleanly to `generatorEnsemble (lwrPRG m q wp A)` vs
-`BitString.uniformList (2 * κ)` with explicit overheads `(kGlue, sGlue, c, dGlue)`. -/
+`BitString.uniformList (2 * κ)` with explicit `ControlTime.prepareControlProfile` overheads
+`(kGlue, sGlue, c, dGlue)`. -/
 theorem lwrPRG_controlWithin_of_fixedMatrixControlWithin {m q wp : ℕ → ℕ}
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ)))
     (hwp : ComputableInPolyTime wp encUnary encUnary) (hmwp : ∀ κ, m κ * wp κ = 2 * κ)
@@ -703,17 +323,20 @@ theorem lwrPRG_controlWithin_of_fixedMatrixControlWithin {m q wp : ℕ → ℕ}
         (fun D κ => distinguishingGame (generatorEnsemble (lwrPRG m q wp A) κ) (D κ))
         (fun D κ => distinguishingGame (BitString.uniformList (2 * κ)) (D κ))
         WithinDistinguisherControl
-        fun κ B => ε κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue B) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ := exists_withinDistinguisherControl_lwrPRGPack hwp
+        fun κ B => ε κ (prepareControlProfile kGlue sGlue c dGlue B) := by
+  have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (x.1, lwrPackWord wp x.1 x.2))
+      (encProd encUnary encBits) (encProd encUnary encBits) :=
+    (ComputableInPolyTime.fst encUnary encBits).prod (computableInPolyTime_lwrPackWord hwp)
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ := exists_withinControlProfile_prepare hprep
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B D hD => ?_⟩
   dsimp only
   have hreal : distinguishingGame (generatorEnsemble (lwrPRG m q wp A) κ) (D κ) =
       distinguishingGame
         ((lwrPRGOutputDist m q wp A κ).map fun v => encList encNat (List.ofFn fun i => (v i).val))
         fun w => D κ (lwrPackWord wp κ w) := by
-    rw [distinguishingGame_eq_bind, generatorEnsemble_lwrPRG, ← map_lwrPackWord_encodeVec wp κ,
-      distinguishingGame_eq_bind]
-    simp only [PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+    rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, generatorEnsemble,
+      ← BitString.eval_sampleList, ← ProbComp.eval_map, ← ProbComp.eval_bind]
+    exact eval_lwrPRG_sampleList_eq A κ D
   have hideal : distinguishingGame (BitString.uniformList (2 * κ)) (D κ) =
       distinguishingGame
         ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
@@ -723,56 +346,8 @@ theorem lwrPRG_controlWithin_of_fixedMatrixControlWithin {m q wp : ℕ → ℕ}
       ← ProbComp.eval_bind]
     exact eval_uniform_two_mul_eq (hmwp κ) wp rfl (D κ)
   rw [hreal, hideal]
-  exact hprg κ (ModuleLWR.roundControlProfile kGlue sGlue c dGlue B)
-    (fun n w => D n (lwrPackWord wp n w)) (hmap κ B D hD)
-
-/-- Recover asymptotic `FixedMatrixBinaryLWR` from negligible finite-control
-`WithinDistinguisherControl` bounds (`#11120`). -/
-theorem fixedMatrixBinaryLWR_of_controlWithin {m q wp : ℕ → ℕ}
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) {ε : ℕ → ControlProfile → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun D κ => distinguishingGame
-        ((lwrPRGOutputDist m q wp A κ).map fun v => encList encNat (List.ofFn fun i => (v i).val))
-        (D κ))
-      (fun D κ => distinguishingGame
-        ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
-          encList encNat (List.ofFn fun i => (v i).val))
-        (D κ))
-      WithinDistinguisherControl ε)
-    (hneg : ∀ prof : ControlProfile, PolynomiallyBounded prof.profile →
-      Negligible fun κ => ε κ prof) :
-    FixedMatrixBinaryLWR m q wp A :=
-  indistinguishable_of_controlWithin hprg hneg
-
-/-- Binary encoding of nested natural-number matrix rows `List (List ℕ)` used by `lwrPRG`. -/
-abbrev encLWRMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
-
-/-- Asymptotic step recovering `PseudorandomFunction (GGM.eval (lwrPRG m q wp A))` end-to-end
-from finite-control `WithinDistinguisherControl` security of `lwrPRGOutputDist`
-(`#11120`; [BanerjeePeikertRosen2012], Eq. (1.6), printed p. 7 / PDF p. 7; [GGM1986], Sections
-3.2–3.3, Theorem 3). -/
-theorem lwrGGM_pseudorandomFunction_of_controlWithin {m q wp : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ)))
-    (hq : ComputableInPolyTime q encUnary encNat) (hwp : ComputableInPolyTime wp encUnary encUnary)
-    (hmwp : ∀ κ, m κ * wp κ = 2 * κ)
-    (hA : ComputableInPolyTime
-      (fun κ => List.ofFn fun i : Fin (m κ) => List.ofFn fun j : Fin κ => (A κ i j).val)
-      encUnary encLWRMatrix)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun D κ => distinguishingGame
-        ((lwrPRGOutputDist m q wp A κ).map fun v => encList encNat (List.ofFn fun i => (v i).val))
-        (D κ))
-      (fun D κ => distinguishingGame
-        ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
-          encList encNat (List.ofFn fun i => (v i).val))
-        (D κ))
-      WithinDistinguisherControl ε)
-    (hneg : ∀ prof : ControlProfile, PolynomiallyBounded prof.profile →
-      Negligible fun κ => ε κ prof) :
-    PseudorandomFunction (GGM.eval (lwrPRG m q wp A)) :=
-  lwrGGM_pseudorandomFunction_of_fixedMatrixBinaryLWR A hq hwp hmwp hA
-    (fixedMatrixBinaryLWR_of_controlWithin A hprg hneg)
+  exact hprg κ (prepareControlProfile kGlue sGlue c dGlue B)
+    (fun n w => D n (lwrPackWord wp n w)) (hmap κ B _ hD)
 
 /-- Single-challenge `GGM.reduction` wrapped around `lwrPackWord wp` so it acts directly on the
 encoded vector space of `FixedMatrixBinaryLWR`. -/
@@ -903,52 +478,6 @@ theorem lwrGGM_advantage_le_doubleHybrid {m q wp : ℕ → ℕ}
     eval_uniform_two_mul_eq hmwp wp rfl
       (GGM.spliceDistinguisher (lwrPRG m q wp A) adversary depth split qQueries κ)
   rw [h1, h2]
-
-/-- **Concrete `(t, q, ε)` LWR-GGM-PRF bound under `Game.WithinTimeAndQueries`**: specializes
-`lwrGGM_advantage_eq` to an adversary running in `(t, qQueries)` at security parameter `κ`. -/
-theorem lwrGGM_advantage_le_of_withinTimeAndQueries {m q wp : ℕ → ℕ}
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) {κ t qQueries : ℕ}
-    (hmwp : m κ * wp κ = 2 * κ) {adversary : OracleDistinguisher}
-    (hA : Game.WithinTimeAndQueries encBool κ (t, qQueries) adversary) :
-    Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval (lwrPRG m q wp A)) adversary κ))
-        (ProbComp.eval (prfIdealGame id id adversary κ)) ≤
-      dyadicSize κ * dyadicSize qQueries *
-        Game.advantage
-          (distinguishingGame
-            ((lwrPRGOutputDist m q wp A κ).map fun v =>
-              encList encNat (List.ofFn fun i => (v i).val))
-            (lwrGGMDistinguisher m q wp A adversary (fun _ => qQueries) κ))
-          (distinguishingGame
-            ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
-              encList encNat (List.ofFn fun i => (v i).val))
-            (lwrGGMDistinguisher m q wp A adversary (fun _ => qQueries) κ)) :=
-  (lwrGGM_advantage_eq A κ hmwp adversary (fun _ => qQueries) hA.2).le
-
-/-- **Exact `0`-query LWR-GGM-PRF identity**: whenever `Within` enforces
-`(A κ []).IsQueryBounded 0`, `GGM.eval (lwrPRG m q wp A)` has advantage `0` against
-`prfIdealGame`. -/
-theorem lwrGGM_zeroQueries_indistinguishableWithin {Resource : Type*} (m q wp : ℕ → ℕ)
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ)))
-    (Within : ℕ → Resource → OracleDistinguisher → Prop)
-    (h0 : ∀ κ r adv, Within κ r adv → (adv κ []).IsQueryBounded 0) :
-    Game.IndistinguishableWithin
-      (fun adv κ => ProbComp.eval (prfRealGame id (GGM.eval (lwrPRG m q wp A)) adv κ))
-      (fun adv κ => ProbComp.eval (prfIdealGame id id adv κ))
-      Within (fun _ _ => 0) := by
-  intro κ r adv hW
-  have hq := h0 κ r adv hW
-  dsimp only
-  have hreal : ProbComp.eval (prfRealGame id (GGM.eval (lwrPRG m q wp A)) adv κ) =
-      ProbComp.eval ((adv κ []).run fun _ => pure []) := by
-    simp only [prfRealGame, ProbComp.eval_bind]
-    exact (congrArg (PMF.bind _) (funext fun _ => hq.eval_run_eq_of_zero _ _)).trans
-      (PMF.bind_const _ _)
-  have hideal : ProbComp.eval (prfIdealGame id id adv κ) =
-      ProbComp.eval ((adv κ []).run fun _ => pure []) := by
-    simp only [prfIdealGame, ProbComp.eval_bind]
-    exact (congrArg (PMF.bind _) (funext fun _ => hq.eval_run_eq_of_zero _ _)).trans
-      (PMF.bind_const _ _)
-  rw [hreal, hideal, Game.advantage_self]
 
 end ConcretePRF
 
@@ -1303,7 +832,9 @@ private theorem encNat_val_take_one_isEmpty_iff {p : ℕ} (z : ZMod p) :
   have he : ((Nat.bits z.val).take 1).isEmpty = true ↔ Nat.bits z.val = [] := by
     cases h : Nat.bits z.val <;> simp
   change ((Nat.bits z.val).take 1).isEmpty = true ↔ z = 0
-  rw [he, Nat.bits_eq_nil_iff, ZMod.val_eq_zero]
+  rw [he, ← ZMod.val_eq_zero]
+  exact ⟨fun hnil => by simpa [Nat.foldr_bit_bits] using congrArg (List.foldr Nat.bit 0) hnil,
+    fun h0 => by simp [h0]⟩
 
 private theorem lwrRomIdealGame_firstZero_true (d q p inLen : ℕ → ℕ)
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)] (κ : ℕ) :
@@ -1332,8 +863,7 @@ private theorem lwrRomIdealGame_firstZero_true (d q p inLen : ℕ → ℕ)
   simp [PMF.uniformOfFintype_apply, ZMod.card]
 
 /-- **Sharp `1`-query LWR ROM-PRF break (`d κ = 0 ∨ q κ = 1`)**: `lwrRomFirstZeroDistinguisher`
-achieves exact advantage `1 - (1 : ℝ≥0) / (p κ)` whenever `d κ = 0` or `q κ = 1`, contrasting with
-`0` advantage at `0` queries (`lwrRomWordPRF_zeroQueries_indistinguishableWithin`). -/
+achieves exact advantage `1 - (1 : ℝ≥0) / (p κ)` whenever `d κ = 0` or `q κ = 1`. -/
 theorem advantage_lwrRomFirstZeroDistinguisher_of_zeroSample (d q p inLen : ℕ → ℕ)
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
     (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ))) {κ : ℕ}
