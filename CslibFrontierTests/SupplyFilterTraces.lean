@@ -14,6 +14,7 @@ module
 import all CslibFrontierTests.L1GainCertificate
 import all CslibFrontierTests.DualRail
 import CslibFrontier.Languages.Digital.DualRailCurrent
+import CslibFrontier.Languages.Digital.DualRailDeclared
 import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Distinguishing.LinearSystem
@@ -356,5 +357,50 @@ theorem adder_trace_count {N : ℕ} (R : AdderRuns N) {τ : Fin N → Fin 1 → 
   have h := lc_trace_count R.toLoadPairs hτ (by norm_num) hv hA (by norm_num) hadv
   have hN : (652427 : ℝ) < N := by norm_num at h; linarith
   exact_mod_cast hN
+
+/-- The WDDL half adder as a declared dual-rail implementation, at `100 MHz` on a `1 V` rail with
+the triangular pulse of width `10 ns`. -/
+private noncomputable def adderDecl (C : ℕ → ℝ) (K : ℕ) :
+    DeclaredDualRail DualRail.halfAdder.ValidRun :=
+  DualRail.halfAdder.toDeclared DualRail.halfAdder_isWDDL C zero_le_one (trianglePulse (1 / 10 ^ 8))
+    (1 / 10 ^ 8) K (sum_abs_trianglePulse_le (by norm_num) K)
+
+/-- Through `toDeclared`, the half adder's data-dependent current is at most `0.24 µA`, as in
+`adderCurrent_sub_le`. -/
+private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16) (K : ℕ)
+    (r r' : DualRail.halfAdder.ValidRun) (t : ℝ) :
+    |(adderDecl C K).current r t - (adderDecl C K).current r' t| ≤ 3 / 12500000 := by
+  refine ((adderDecl C K).abs_current_sub_le (Cmin := 9 / 10 ^ 16)
+    (Cmax := 11 / 10 ^ 16) (fun j b => ?_) r r' t).trans_eq ?_
+  · cases b
+    · exact hC _
+    · exact hC _
+  · simp only [adderDecl, DualRailNetlist.toDeclared,
+      show DualRail.halfAdder.pairs.length = 6 from rfl]
+    norm_num
+
+/-- Through `toDeclared`, the half adder's supply current as the load current of the LC filter:
+on two runs, from the same filter state, `d` samples of the rail voltage differ by at most
+`d (ε · 0.24 µA)²` in squared Euclidean norm, with the certified gain `ε = 0.005 + 0.51085 Ω`. -/
+private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16) (K : ℕ)
+    {r₀ r₁ : DualRail.halfAdder.ValidRun} {u₀ u₁ : ℝ → Fin 1 → ℝ} {x₀ x₁ : ℝ → Fin 2 → ℝ}
+    (hx₀ : lcG.toSystem.IsSolutionOn u₀ x₀ (Ici 0))
+    (hx₁ : lcG.toSystem.IsSolutionOn u₁ x₁ (Ici 0)) (hu₀ : ContinuousOn u₀ (Ici 0))
+    (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
+    (hR₀ : ∀ s, 0 ≤ s → u₀ s 0 = (adderDecl C K).current r₀ s)
+    (hR₁ : ∀ s, 0 ≤ s → u₁ s 0 = (adderDecl C K).current r₁ s) {d : ℕ} {τ : Fin d → ℝ}
+    (hτ : ∀ k, 0 ≤ τ k) :
+    ∑ k, ((lcG.toSystem.C *ᵥ x₀ (τ k) + lcG.toSystem.D *ᵥ u₀ (τ k)) 0 -
+        (lcG.toSystem.C *ᵥ x₁ (τ k) + lcG.toSystem.D *ᵥ u₁ (τ k)) 0) ^ 2 ≤
+      d * ((1 / 200 + 33479 / 65536) * (3 / 12500000)) ^ 2 := by
+  refine ((adderDecl C K).sum_sq_output_sub_le (Cmin := 9 / 10 ^ 16) (Cmax := 11 / 10 ^ 16)
+    hx₀ hx₁ hu₀ hu₁ h₀ (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hR₀ hR₁
+    (fun j b => ?_) 0 lc_l1.1 lc_gain_le hτ).trans_eq ?_
+  · cases b
+    · exact hC _
+    · exact hC _
+  · simp only [adderDecl, DualRailNetlist.toDeclared,
+      show DualRail.halfAdder.pairs.length = 6 from rfl]
+    norm_num
 
 end CslibFrontierTests.SupplyFilterTraces
