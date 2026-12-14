@@ -41,6 +41,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
+open scoped PartLayout
 
 /-! ## Public Step, Round-Initialization, and DJP-Loop Specifications -/
 
@@ -68,10 +69,8 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     ∃ W' : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a' s',
       (memoryCost prog s : ℚ) + djpPot W' ≤ djpPot W ∧ djpRank W' < djpRank W := by
   let m := L.es.length
-  have hfuel_fit : Fits w (500 * (2 * m + 1)) := by
-    simpa [partSHFuel, shFuelBound, partRankThreshold] using L.hfit_fuel
-  have hbuf_lt : L.bufBase < s.frontier :=
-    W.hfr.symm ▸ Nat.lt_add_of_pos_right (Nat.add_pos_left (Nat.mul_pos (by decide) L.hn_pos) _)
+  have hfuel_fit := L.fit_fuel
+  have hbuf_lt : L.bufBase < s.frontier := by grind [W.hfr]
   rcases shExtractMin_spec W.hsh (W.hrt.symm ▸ le_rfl) hfuel_fit with
     ⟨hv_ext, hsafe_ext, h_ib, h_nb, h_ic, _, h_rt, hs1_fr, hs1_mod, hempty, hnonempty⟩
   set ext := (Memory.spec 0).clientResult s (shExtractMin (a.sh, 500 * (2 * m + 1)))
@@ -126,9 +125,8 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
     refine ⟨(partDjpStepSafe_def w _ s).mpr ⟨L.h16, hfuel_fit, hbuf_lt, hsafe_ext,
         fun _ => hit0_val ▸ hdisp_safe⟩, hvh, hst.symm ▸ hdisp_fr,
-      fun x hx => hst.symm ▸ (hdisp_mod x hx).trans (not_ne_iff.mp fun hne =>
-        hx (.inl (by simpa only [InSHPool, PartLayout.emptySH, W.hib, W.hnb] using hs1_mod x hne))),
-      ?_⟩
+      fun x hx => hst.symm ▸ (hdisp_mod x hx).trans (by
+        grind [W.hib, W.hnb, hs1_mod x]), ?_⟩
     rw [hres, hst]
     rw [W.hrt] at hphi_ext
     exact ⟨W', by cast_linarith, hrank'⟩
@@ -175,10 +173,7 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     (s₁.mem (L.offBase + u.val + 1) - s₁.mem (L.offBase + u.val)) = _ at hrem_ins
   have hfit_e := L.hfit_end
   have hsafe : (¬L.maxsize ≤ 1 → partExpandVertexSafe w d s₁) → partRoundInitSafe w d s₀ :=
-    fun h => by
-      rw [partRoundInitSafe_def]
-      dsimp only [d, PartLayout.toEnv]
-      exact ⟨L.h16, by omega, by omega, by omega, h⟩
+    fun h => by rw [partRoundInitSafe_def]; exact ⟨L.h16, by grind, by grind, by grind, h⟩
   by_cases hmax1 : L.maxsize ≤ 1
   · have hft : FramedTriple w s₀ (partRoundInit d) 3 Set.univ fun r t => r = h₀ ∧ t = s₁ := by
       rw [partRoundInit_def]
@@ -211,9 +206,8 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     have hagree_exp := L.agree_outside_inSHPool hib₀ hnb₀ hexp_mod
     have hmod_all : ∀ x, s'.mem x ≠ s₀.mem x →
         InSHPool ic0 nc0 (2 * L.es.length) (4 * L.es.length) (L.emptySH ic0 nc0) x ∨
-        (L.bufBase + n ≤ x ∧ x < L.bufBase + 4 * n) := fun x hx =>
-      if hdiff : s'.mem x = s₁.mem x then .inr (hs1_mod x (hdiff ▸ hx))
-      else .inl (by simpa only [InSHPool, PartLayout.emptySH, hib₀, hnb₀] using hexp_mod x hdiff)
+        (L.bufBase + n ≤ x ∧ x < L.bufBase + 4 * n) := fun x hx => by
+      grind [hs1_mod x, hexp_mod x]
     have hrem_exp := remDeg_eq_of_agree_below L hagree_exp.1
       (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u})
     have ⟨hin_in', hin_out'⟩ := djp_inCur_transport hn_pos
@@ -221,18 +215,13 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     obtain ⟨W, hW_r, hW_tv⟩ := DjpWitness.of_singleton L s₀ dead0 inCur0 edgeState0 cid ic0 nc0
       tLen0 u hu_alive htLen_dead 1 h' roots' created' s' (hexp_fr.trans hfr₀)
       hmod_all ⟨hexp_ib.trans hib₀, hexp_nb.trans hnb₀, hexp_rt, hexp_ic1⟩ hexp_sh
-      hin_in' hin_out'
-      (by
-        rw [hrem_exp]
-        dsimp only [h']
-        omega)
-      hexp_nd
+      hin_in' hin_out' (by rw [hrem_exp]; dsimp only [h']; omega) hexp_nd
       (fun p hp => (hexp_ent p hp).elim (fun ⟨_, hc₀, _⟩ => by simp [forestEntries] at hc₀)
         fun ⟨e', h1, h2, h3, h4, h5⟩ => ⟨e', h1, h2, h3, h4, h5.imp
           (fun ⟨hu, _⟩ => hu ▸ Finset.mem_singleton_self _)
           (fun ⟨hv, _⟩ => hv ▸ Finset.mem_singleton_self _)⟩)
       (fun _ e' he' hcross =>
-        have ⟨p, hp, hp1, _⟩ := hexp_cov e' he' (edge_cross_insert_imp
+        let ⟨p, hp, hp1, _⟩ := hexp_cov e' he' (edge_cross_insert_imp
           (inCur := fun x => s₁.mem (L.bufBase + n + x)) (fun x hx => hs1_out x hx) hincur₀_ne
           (Finset.notMem_empty _) (Finset.notMem_empty _) (by simpa using hcross))
         ⟨p, hp, hp1⟩)
@@ -309,15 +298,11 @@ theorem partDjpLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u p.1 p.2
     let I (wt : WType) (a : PartDjpState) (s : Memory.State) : Prop := wt.1.1 = a ∧ wt.1.2 = s
     have hrank0 : djpRank (⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ : WType).2 ≤ 2 * m + 1 := by
-      have hlen := shInv_forestItems_length_le W₀.hsh
-      have h2 := W₀.hic_le
-      dsimp only [djpRank] at hlen h2 ⊢
-      simp only [Nat.one_ne_zero, ↓reduceIte]
-      omega
+      have := shInv_forestItems_length_le W₀.hsh; have := W₀.hic_le; grind
     have hbw := boundedWhile_rat_witness_spec (fun _ (s : PartDjpState) => s.cont ≠ 0)
       partDjpStep partDjpStepSafe w ⟨L.toEnv, cid⟩ (0 : ℚ) (le_refl 0)
       I (fun wt => djpRank wt.2) (fun wt => djpPot wt.2) S
-      (fun ⟨⟨_, _⟩, _⟩ _ _ ⟨rfl, rfl⟩ hr hne => by simp [djpRank, hne] at hr)
+      (fun ⟨⟨_, _⟩, _⟩ _ _ ⟨rfl, rfl⟩ hr hne => by grind)
       (fun ⟨⟨a', s'⟩, W⟩ _ _ ⟨rfl, rfl⟩ hne => by
         obtain ⟨hsafe_s, hv_s, hfr_s, hmod_s, W', hpot_s, hrank_s⟩ :=
           partDjpStep_spec L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
