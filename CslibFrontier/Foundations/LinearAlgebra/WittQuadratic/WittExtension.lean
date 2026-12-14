@@ -46,7 +46,7 @@ degenerate or totally isotropic, subspaces) over every field of characteristic `
 
 * `witt_cancellation` diagonalizes `C` via `exists_isMatCongruent_diagonal` and inducts on the
   size of `C`, canceling nonzero 1×1 blocks via Householder exchange (`witt_cancellation_one`) and
-  zero 1×1 blocks by matching diagonal nondegenerate cores (`witt_cancellation_zero`).
+  zero 1×1 blocks by direct block perturbation (`witt_cancellation_zero`).
 * `witt_isometric_extension` inducts on `Module.finrank K (U ⊓ orthCompl A U)`:
   - the nondegenerate base case (`witt_isometric_extension_nondegenerate`) applies
     `witt_cancellation` to the Gram matrices on `U⊥` and `f(U)⊥`;
@@ -284,188 +284,79 @@ private theorem matBlockDiag_diag_succ_reidx {m n : ℕ} (d : Fin (m + 1) → K)
           dite_eq_right (by omega : ¬ j.val - 1 < m)]
         congr 1 <;> apply Fin.ext <;> dsimp <;> omega
 
-private theorem isSymm_right_of_matBlockDiag_congr {m n : ℕ}
-    {C : Matrix (Fin m) (Fin m) K} {A B : Matrix (Fin n) (Fin n) K}
-    (hC : C.IsSymm) (hA : A.IsSymm)
-    (hcong : IsMatCongruent (matBlockDiag C A) (matBlockDiag C B)) :
-    B.IsSymm := by
-  rcases hcong with ⟨P, _, hPeq⟩
-  have hCB : (matBlockDiag C B).IsSymm := hPeq ▸ isSymm_conj (matBlockDiag_isSymm hC hA) P
-  ext i j
-  have h := congrFun (congrFun hCB (Fin.natAdd m i)) (Fin.natAdd m j)
-  simpa [Matrix.transpose_apply, matBlockDiag_apply] using h
-
-/-- Restricting a congruence `Pᵀ (0 ⊕ diag a) P = 0 ⊕ diag b` to the nonzero diagonal supports
-`I = {i // a i ≠ 0}` and `J = {j // b j ≠ 0}` gives `Qᵀ (diag a|_I) Q = diag b|_J` and `|J| ≤ |I|`.
--/
-private theorem zero_diag_extract {n : ℕ} {a b : Fin n → K} [DecidablePred fun i => a i ≠ 0]
-    [DecidablePred fun j => b j ≠ 0] (P : Matrix (Fin (1 + n)) (Fin (1 + n)) K)
-    (hPeq : P.transpose * matBlockDiag (Matrix.diagonal ![(0 : K)]) (Matrix.diagonal a) * P =
-      matBlockDiag (Matrix.diagonal ![(0 : K)]) (Matrix.diagonal b)) :
-    let I := {i : Fin n // a i ≠ 0}
-    let J := {j : Fin n // b j ≠ 0}
-    let Q : Matrix I J K := fun i j => P (Fin.natAdd 1 i.val) (Fin.natAdd 1 j.val)
-    Q.transpose * Matrix.diagonal (fun i : I => a i.val) * Q =
-        Matrix.diagonal (fun j : J => b j.val) ∧
-      Fintype.card J ≤ Fintype.card I := by
-  intro I J Q
-  have hdiagM : ∀ d : Fin n → K,
-      matBlockDiag (Matrix.diagonal ![(0 : K)]) (Matrix.diagonal d) =
-        Matrix.diagonal (Fin.addCases (fun _ : Fin 1 => (0 : K)) d) := by
-    intro d
-    ext x y
-    refine Fin.addCases (fun i => Fin.addCases (fun j => ?_) (fun j => ?_) y)
-      (fun i => Fin.addCases (fun j => ?_) (fun j => ?_) y) x
-    · simp [matBlockDiag_apply, Fin.eq_zero]
-    · simp [matBlockDiag_apply, Matrix.diagonal_apply, Fin.addCases_left]
-    · have hne : Fin.natAdd 1 i ≠ Fin.castAdd n j :=
-        ne_of_gt (Fin.lt_def.mpr (lt_of_lt_of_le j.isLt (Nat.le_add_right 1 i.val)))
-      simp [matBlockDiag_apply, hne]
-    · simp [matBlockDiag_apply, Matrix.diagonal_apply, Fin.natAdd_inj]
-  rw [hdiagM a, hdiagM b] at hPeq
-  have hQ : Q.transpose * Matrix.diagonal (fun i : I => a i.val) * Q =
-      Matrix.diagonal (fun j : J => b j.val) := by
-    ext j₁ j₂
-    have h := congrFun (congrFun hPeq (Fin.natAdd 1 j₁.val)) (Fin.natAdd 1 j₂.val)
-    rw [Matrix.mul_apply] at h
-    rw [Matrix.mul_apply]
-    simp only [Matrix.mul_diagonal, Matrix.transpose_apply, Matrix.diagonal_apply,
-      Fin.natAdd_inj, Fin.addCases_right, Subtype.val_inj, Q] at h ⊢
-    rw [← h, Fin.sum_univ_add]
-    have h0 : ∑ x : Fin 1, P (Fin.castAdd n x) (Fin.natAdd 1 j₁.val) *
-        Fin.addCases (fun _ : Fin 1 => (0 : K)) a (Fin.castAdd n x) *
-        P (Fin.castAdd n x) (Fin.natAdd 1 j₂.val) = 0 :=
-      Finset.sum_eq_zero fun x _ => by simp [Fin.addCases_left]
-    rw [h0, zero_add]
-    simp only [Fin.addCases_right]
-    rw [← Fintype.sum_subtype_add_sum_subtype (fun i : Fin n => a i ≠ 0)]
-    have hvanish : ∑ i : {i : Fin n // ¬ a i ≠ 0},
-        P (Fin.natAdd 1 i.val) (Fin.natAdd 1 j₁.val) * a i.val *
-          P (Fin.natAdd 1 i.val) (Fin.natAdd 1 j₂.val) = 0 :=
-      Finset.sum_eq_zero fun i _ => by simp [not_not.mp i.property]
-    rw [hvanish, add_zero]
-    rfl
-  have hQ_inj : Function.Injective Q.mulVecLin := by
-    intro x y hxy
-    have hsub : Q.mulVec (x - y) = 0 := by
-      rw [Matrix.mulVec_sub, sub_eq_zero]
-      exact hxy
-    have hdb : (Matrix.diagonal fun j : J => b j.val).mulVec (x - y) = 0 := by
-      rw [← hQ, Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, hsub,
-        Matrix.mulVec_zero, Matrix.mulVec_zero]
-    ext j
-    have hj := congrFun hdb j
-    simp only [Matrix.mulVec_diagonal, Pi.sub_apply, Pi.zero_apply, mul_eq_zero] at hj
-    exact sub_eq_zero.mp (hj.resolve_left j.property)
-  exact ⟨hQ, by simpa [Module.finrank_pi] using LinearMap.finrank_le_finrank_of_injective hQ_inj⟩
-
-/-- Reindexing a permuted diagonal matrix by `Equiv.sumCompl P` when the left block evaluates to
-`g` and the right block vanishes produces `diag g ⊕ 0`. -/
-private theorem diagonal_submatrix_eq_fromBlocks {n : ℕ} (P : Fin n → Prop) [DecidablePred P]
-    (f : Fin n → K) (τ : Equiv.Perm (Fin n)) (g : {j : Fin n // P j} → K)
-    (hf1 : ∀ u : {j : Fin n // P j}, f (τ u.val) = g u)
-    (hf0 : ∀ u : {j : Fin n // ¬ P j}, f (τ u.val) = 0) :
-    (Matrix.diagonal f).submatrix τ τ =
-      (Matrix.fromBlocks (Matrix.diagonal g) 0 0 0).submatrix
-        (Equiv.sumCompl P).symm (Equiv.sumCompl P).symm := by
-  let e := Equiv.sumCompl P
-  ext i j
-  rcases e.surjective i with ⟨si, rfl⟩
-  rcases e.surjective j with ⟨sj, rfl⟩
-  cases si with
-  | inl u => cases sj with
-    | inl v => simp [Matrix.diagonal_apply, Matrix.fromBlocks, e, Subtype.val_inj, hf1 u]
-    | inr v =>
-      have hne : τ u.val ≠ τ v.val := fun h => v.property (τ.injective h ▸ u.property)
-      simp [Matrix.fromBlocks, hne, e]
-  | inr u => cases sj with
-    | inl v =>
-      have hne : τ u.val ≠ τ v.val := fun h => u.property (τ.injective h ▸ v.property)
-      simp [Matrix.fromBlocks, hne, e]
-    | inr v =>
-      simp only [Matrix.submatrix_apply, Matrix.diagonal_apply, Equiv.symm_apply_apply,
-        Matrix.fromBlocks_apply₂₂, Matrix.zero_apply, e]
-      split_ifs with h
-      · exact hf0 u
-      · rfl
-
 /-- One-dimensional zero-block Witt cancellation: canceling a `1 × 1` zero block from
-`matBlockDiag (Matrix.diagonal ![0]) A ≅ matBlockDiag (Matrix.diagonal ![0]) B`. -/
-private theorem witt_cancellation_zero (h2 : (2 : K) ≠ 0) {n : ℕ}
-    {A B : Matrix (Fin n) (Fin n) K} (hA : A.IsSymm)
+`matBlockDiag (Matrix.diagonal ![0]) A ≅ matBlockDiag (Matrix.diagonal ![0]) B` by direct block
+perturbation of the congruence matrix (characteristic-free, no diagonalization needed). -/
+private theorem witt_cancellation_zero {n : ℕ} {A B : Matrix (Fin n) (Fin n) K}
     (hcong : IsMatCongruent (matBlockDiag (Matrix.diagonal ![(0 : K)]) A)
       (matBlockDiag (Matrix.diagonal ![(0 : K)]) B)) :
     IsMatCongruent A B := by
-  classical
-  have hB : B.IsSymm := isSymm_right_of_matBlockDiag_congr (Matrix.isSymm_diagonal _) hA hcong
-  obtain ⟨a, hAa⟩ := exists_isMatCongruent_diagonal h2 hA
-  obtain ⟨b, hBb⟩ := exists_isMatCongruent_diagonal h2 hB
-  rcases (matBlockDiag_congr (IsMatCongruent.refl _) hAa).symm.trans
-      (hcong.trans (matBlockDiag_congr (IsMatCongruent.refl _) hBb)) with ⟨P, hPdet, hPeq⟩
-  obtain ⟨hQ, hcardBA⟩ := zero_diag_extract P hPeq
-  rcases (IsMatCongruent.symm ⟨P, hPdet, hPeq⟩) with ⟨P', _, hP'eq⟩
-  obtain ⟨_, hcardAB⟩ := zero_diag_extract P' hP'eq
-  let I := {i : Fin n // a i ≠ 0}
-  let J := {j : Fin n // b j ≠ 0}
-  have hcard : Fintype.card I = Fintype.card J := le_antisymm hcardAB hcardBA
-  have hcard0 : Fintype.card {i : Fin n // ¬ a i ≠ 0} = Fintype.card {j : Fin n // ¬ b j ≠ 0} := by
-    have ha := Fintype.card_subtype_compl (fun i : Fin n => a i ≠ 0)
-    have hb := Fintype.card_subtype_compl (fun j : Fin n => b j ≠ 0)
-    omega
-  let eNZ : I ≃ J := Fintype.equivOfCardEq hcard
-  let eZ : {i : Fin n // ¬ a i ≠ 0} ≃ {j : Fin n // ¬ b j ≠ 0} := Fintype.equivOfCardEq hcard0
-  let eA := Equiv.sumCompl (fun i : Fin n => a i ≠ 0)
-  let eB := Equiv.sumCompl (fun j : Fin n => b j ≠ 0)
-  let σ : Equiv.Perm (Fin n) := (eB.symm.trans (Equiv.sumCongr eNZ.symm eZ.symm)).trans eA
-  let Q : Matrix I J K := fun i j => P (Fin.natAdd 1 i.val) (Fin.natAdd 1 j.val)
-  let Qsq : Matrix J J K := Q.submatrix eNZ.symm id
-  have hQsq : Qsq.transpose * Matrix.diagonal (fun j : J => a (eNZ.symm j).val) * Qsq =
-      Matrix.diagonal (fun j : J => b j.val) := by
-    have hdiagSub : Matrix.diagonal (fun j : J => a (eNZ.symm j).val) =
-        (Matrix.diagonal fun i : I => a i.val).submatrix eNZ.symm eNZ.symm := by
-      ext u v
-      simp [Matrix.diagonal_apply]
-    dsimp only [Qsq]
-    rw [hdiagSub, Matrix.transpose_submatrix, Matrix.submatrix_mul_equiv,
-      Matrix.submatrix_mul_equiv]
-    exact hQ
-  let R : Matrix (Fin n) (Fin n) K := (Matrix.fromBlocks Qsq 0 0 1).submatrix eB.symm eB.symm
-  have hRdet : IsUnit R.det := by
-    have hdet := congrArg Matrix.det hQsq
-    rw [Matrix.det_mul, Matrix.det_mul, Matrix.det_transpose] at hdet
-    have hbUnit : IsUnit (Matrix.diagonal fun j : J => b j.val).det := by
-      rw [Matrix.det_diagonal]
-      exact isUnit_iff_ne_zero.mpr (Finset.prod_ne_zero_iff.mpr fun j _ => j.property)
-    rw [← hdet] at hbUnit
-    dsimp only [R]
-    rw [Matrix.det_submatrix_equiv_self, Matrix.det_fromBlocks_zero₂₁, Matrix.det_one, mul_one]
-    exact isUnit_of_mul_isUnit_left (isUnit_of_mul_isUnit_left hbUnit)
-  have hReq : R.transpose * (Matrix.diagonal a).submatrix σ σ * R = Matrix.diagonal b := by
-    have haσ := diagonal_submatrix_eq_fromBlocks (fun j : Fin n => b j ≠ 0) a σ
-      (fun u => a (eNZ.symm u).val)
-      (fun u => congrArg a (by
-        change σ (eB (Sum.inl u)) = (eNZ.symm u).val
-        simp only [σ, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.sumCongr_apply, Sum.map_inl]
-        rfl))
-      (fun u => by
-        have h : σ (eB (Sum.inr u)) = (eZ.symm u).val := by
-          simp only [σ, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.sumCongr_apply,
-            Sum.map_inr]
-          rfl
-        change a (σ (eB (Sum.inr u))) = 0
-        rw [h]
-        exact not_not.mp (eZ.symm u).property)
-    have hbB := diagonal_submatrix_eq_fromBlocks (fun j : Fin n => b j ≠ 0) b (Equiv.refl _)
-      (fun u => b u.val) (fun _ => rfl) (fun u => not_not.mp u.property)
-    rw [haσ, show Matrix.diagonal b = (Matrix.diagonal b).submatrix (Equiv.refl _) (Equiv.refl _)
-      from rfl, hbB]
-    dsimp only [R, eB]
-    rw [Matrix.transpose_submatrix, Matrix.submatrix_mul_equiv, Matrix.submatrix_mul_equiv,
-      Matrix.fromBlocks_transpose, Matrix.fromBlocks_multiply, Matrix.fromBlocks_multiply]
-    simp only [Matrix.transpose_zero, Matrix.zero_mul, Matrix.mul_zero, add_zero]
-    exact congrArg (fun M => (Matrix.fromBlocks M 0 0 0).submatrix _ _) hQsq
-  exact ((hAa.trans (isMatCongruent_of_perm (Matrix.diagonal a) σ)).trans
-    ⟨R, hRdet, hReq⟩).trans hBb.symm
+  rcases hcong with ⟨P, hPdet, hPeq⟩
+  let P' : Matrix (Fin 1 ⊕ Fin n) (Fin 1 ⊕ Fin n) K := P.submatrix finSumFinEquiv finSumFinEquiv
+  have hP'det : IsUnit P'.det := by simpa [P', Matrix.det_submatrix_equiv_self] using hPdet
+  have hdiag0 : (Matrix.diagonal ![(0 : K)]) = 0 := Matrix.ext fun i j => by simp [Fin.eq_zero]
+  have hP'eq : P'.transpose * Matrix.fromBlocks (0 : Matrix (Fin 1) (Fin 1) K) 0 0 A * P' =
+      Matrix.fromBlocks 0 0 0 B := by
+    rw [show Matrix.fromBlocks (0 : Matrix (Fin 1) (Fin 1) K) 0 0 A =
+        (matBlockDiag (Matrix.diagonal ![(0 : K)]) A).submatrix finSumFinEquiv finSumFinEquiv by
+          simp [matBlockDiag, hdiag0]]
+    dsimp only [P']
+    rw [Matrix.transpose_submatrix, Matrix.submatrix_mul_equiv, Matrix.submatrix_mul_equiv, hPeq]
+    simp [matBlockDiag, hdiag0]
+  let u : Matrix (Fin n) (Fin 1) K := P'.toBlocks₂₁
+  let Q₀ : Matrix (Fin n) (Fin n) K := P'.toBlocks₂₂
+  rw [← Matrix.fromBlocks_toBlocks P', Matrix.fromBlocks_transpose, Matrix.fromBlocks_multiply,
+    Matrix.fromBlocks_multiply] at hP'eq
+  simp only [Matrix.zero_mul, Matrix.mul_zero, zero_add, add_zero] at hP'eq
+  have huAu : u.transpose * A * u = 0 := by
+    simpa [u, Matrix.mul_assoc] using congrArg Matrix.toBlocks₁₁ hP'eq
+  have huAQ : u.transpose * A * Q₀ = 0 := by
+    simpa [u, Q₀, Matrix.mul_assoc] using congrArg Matrix.toBlocks₁₂ hP'eq
+  have hQAu : Q₀.transpose * A * u = 0 := by
+    simpa [u, Q₀, Matrix.mul_assoc] using congrArg Matrix.toBlocks₂₁ hP'eq
+  have hQAQ : Q₀.transpose * A * Q₀ = B := by
+    simpa [Q₀, Matrix.mul_assoc] using congrArg Matrix.toBlocks₂₂ hP'eq
+  by_cases hQ₀ : IsUnit Q₀.det
+  · exact ⟨Q₀, hQ₀, hQAQ⟩
+  · obtain ⟨v₀, hv₀_ne, hQ₀v₀⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr (by simpa using hQ₀)
+    obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hv₀_ne
+    let u₀ : Fin n → K := fun i => u i 0
+    let X : Matrix (Fin 1) (Fin n) K := fun _ j => if j = i₀ then 1 else 0
+    let Q : Matrix (Fin n) (Fin n) K := Q₀ + u * X
+    have hQeq : Q.transpose * A * Q = B := by
+      have hexp : Q.transpose * A * Q = Q₀.transpose * A * Q₀ + (Q₀.transpose * A * u) * X +
+          X.transpose * (u.transpose * A * Q₀) + X.transpose * ((u.transpose * A * u) * X) := by
+        simp only [Q, Matrix.transpose_add, Matrix.transpose_mul, Matrix.add_mul, Matrix.mul_add,
+          Matrix.mul_assoc]
+        abel
+      simp [hexp, hQAQ, hQAu, huAQ, huAu]
+    have hQ_surj : Function.Surjective Q.mulVecLin := fun y => by
+      let v : Fin 1 ⊕ Fin n → K := P'⁻¹.mulVec (Sum.elim (0 : Fin 1 → K) y)
+      have hPv : P'.mulVec v = Sum.elim (0 : Fin 1 → K) y := by
+        simp [v, Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv P' hP'det]
+      have hy : Q₀.mulVec (v ∘ Sum.inr) + v (Sum.inl 0) • u₀ = y := by
+        ext i
+        have hi := congrFun hPv (Sum.inr i)
+        simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_one,
+          Sum.elim_inr] at hi
+        simpa [Matrix.mulVec, dotProduct, Q₀, u₀, u, Matrix.toBlocks₂₁, Matrix.toBlocks₂₂,
+          add_comm, mul_comm] using hi
+      refine ⟨(v ∘ Sum.inr) + ((v (Sum.inl 0) - v (Sum.inr i₀)) * (v₀ i₀)⁻¹) • v₀, ?_⟩
+      change Q.mulVec _ = y
+      have hXu : ∀ w : Fin n → K, (u * X).mulVec w = w i₀ • u₀ := fun w => by
+        ext i
+        rw [← Matrix.mulVec_mulVec]
+        simp [Matrix.mulVec, dotProduct, X, u₀, mul_comm]
+      have hwi₀ : ((v ∘ Sum.inr) + ((v (Sum.inl 0) - v (Sum.inr i₀)) * (v₀ i₀)⁻¹) • v₀) i₀ =
+          v (Sum.inl 0) := by
+        simp only [Pi.add_apply, Pi.smul_apply, Function.comp_apply, smul_eq_mul, mul_assoc,
+          inv_mul_cancel₀ hi₀, mul_one, add_sub_cancel]
+      rw [show Q = Q₀ + u * X from rfl, Matrix.add_mulVec, hXu, hwi₀, Matrix.mulVec_add,
+        Matrix.mulVec_smul, hQ₀v₀, smul_zero, add_zero, hy]
+    have hQdet : IsUnit Q.det := isUnit_iff_ne_zero.mpr fun h0 => by
+      obtain ⟨w, hw_ne, hQw⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr h0
+      exact hw_ne (LinearMap.injective_iff_surjective.mpr hQ_surj (by simpa using hQw))
+    exact ⟨Q, hQdet, hQeq⟩
 
 /-- **E. Witt's (1937) Cancellation Theorem** (block-diagonal form, allowing singular `C, A, B`):
 if `C` and `A` are symmetric over a field of characteristic `≠ 2` and `C ⊕ A ≅ C ⊕ B`, then
@@ -504,7 +395,7 @@ theorem witt_cancellation (h2 : (2 : K) ≠ 0) {m n : ℕ}
     have hA_tail := matBlockDiag_isSymm (Matrix.isSymm_diagonal d_tail) hA
     by_cases h0 : d 0 = 0
     · rw [h0] at hstep_cong
-      exact ih (d := d_tail) (witt_cancellation_zero h2 hA_tail hstep_cong)
+      exact ih (d := d_tail) (witt_cancellation_zero hstep_cong)
     · exact ih (d := d_tail) (witt_cancellation_one h2 h0 hA_tail hstep_cong)
 
 /-- **E. Witt's (1937) Cancellation Theorem** (`Matrix.fromBlocks` form, allowing singular
