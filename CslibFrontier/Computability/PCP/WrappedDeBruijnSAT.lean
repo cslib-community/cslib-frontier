@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
-public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
+import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
 
 /-!
 # SAT clauses on the selected wrapped de Bruijn graph
@@ -36,7 +37,7 @@ public section
 
 namespace Cslib.PCP
 
-open Cslib.Circuits Cslib.Complexity Cslib.Logic.PL
+open Cslib.Complexity Cslib.Logic.PL
 
 /-- Place the circuit of a formula on the verifier's selected wrapped de Bruijn clock.
 The labels use `⌈log₂ labels⌉` bits, and the request allows the full square routing segment
